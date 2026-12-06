@@ -1,37 +1,37 @@
-# RX7000 NR启动失败：核显/独显LUID映射
+# RX7000 NR startup failure: core graphics/discrete graphics LUID mapping
 
-用户补充cache.zip后续接原排查。分支codex/rdna3-nvapi-luid-20261103，基线ecfbb0f（继承本地NVENC导出修复、全屏及VFG实验）。不合main、不push/Release；不修改真实配置、AMD驱动、NVIDIA网络DLL、原ZLUDA/CUDA翻译器或已发布资产。
+The user added cache.zip and then continued the original troubleshooting. Branch codex/rdna3-nvapi-luid-20261103, baseline ecfbb0f (inherit local NVENC export repair, full screen and VFG experiments). Does not conform to main, does not push/Release; does not modify the actual configuration, AMD driver, NVIDIA network DLL, original ZLUDA/CUDA translator or published assets.
 
-## 证据与根因
+## Evidence and Root Causes
 
-原主日志三个会话52次CreateFeature均失败。补充包中52份worker日志逐字节相同：识别AMD Radeon RX7900 XTX，HIP看见gfx1036和gfx1100，缓存覆盖gfx11-generic/gfx1100，创建前可用显存24351/24560MB。NGX最新日志明确记录目标LUID 0x10100、m_gpuArch=0xe0，随后`Unsupported GPU architecture 0x0, minimum required 0x1b0`；兼容gate已登记内核。
+CreateFeature failed 52 times in three sessions of the original owner's log. The 52 worker logs in the supplement pack are identical byte-for-byte: AMD Radeon RX7900 XTX is recognized, HIP sees gfx1036 and gfx1100, the cache covers gfx11-generic/gfx1100, and the available video memory before creation is 24351/24560MB. The latest log of NGX clearly records the target LUID 0x10100, m_gpuArch=0xe0, and then`Unsupported GPU architecture 0x0, minimum required 0x1b0`; Compatible with gate registered kernel.
 
-固定来源RedDukeDev/ZLUDA b135e233bb7a6ff7f8690e49701f87f4944adcee的nvapi/src/lib.rs中，cuda_device_luid硬编码cuDeviceGet(...,0)，只枚举一个假NVAPI设备。Veyra的network已按选定D3D12 LUID创建CUDA上下文，但NVAPI仍把第一块（可能为核显）的LUID报给NGX，导致独显LUID匹配失败并落到GK100/0xe0。这是适配中遗漏的多GPU合同；不是用降低内部尺寸或重建缓存可以修正的身份映射。
+Fixed source RedDukeDev/ZLUDA b135e233bb7a6ff7f8690e49701f87f4944adcee In nvapi/src/lib.rs, cuda_device_luid is hardcoded in cuDeviceGet(...,0), which only enumerates a fake NVAPI device. Veyra's network has created a CUDA context based on the selected D3D12 LUID, but NVAPI still reports the first block of LUID (possibly for core graphics) to NGX, causing the independent graphics LUID matching to fail and fall to GK100/0xe0. This is a multi-GPU contract that is missed in the adaptation; it is not an identity mapping that can be corrected by reducing the internal size or rebuilding the cache.
 
-额外核对network::gpu_architectures按HIP ordinal顺序逐一输出，并非按名称排序；本例gfx1036先于gfx1100。固定ZLUDA的device::get直接调用hipDeviceGet，get_luid读取该设备HIP属性的LUID；这把实际日志顺序与源码硬编码第0设备的缺口关联起来，而非只凭“有核显”猜测。
+Additional verification: network::gpu_architectures is output one by one in HIP ordinal order, not by name; in this case, gfx1036 precedes gfx1100. Fixed ZLUDA's device::get directly calling hipDeviceGet, and get_luid reading the LUID of the HIP attribute of the device; this associates the actual log sequence with the gap of the 0th device hard-coded in the source code, rather than just guessing based on "core display".
 
-使用正式包同源的nvapi64.dll转发层与原zluda_nvapi.dll，在独立子进程载入CPU测试nvcuda.dll：模拟第0核显LUID0x12004、第1独显0x10100且当前上下文为独显，原库实测错误返回0x12004。即使模拟多GPU无上下文或LUID查询失败也错误返回成功。原库13组合同8组失败，保留shipped-before/RESULTS.json；不冒充AMD推理。
+Use the nvapi64.dll forwarding layer with the same origin as the official package and the original zluda_nvapi.dll, load the CPU in an independent sub-process to test nvcuda.dll: simulate the 0th core display LUID 0x12004, the 1st independent display 0x10100 and the current context is independent display, the original library measured error returns 0x12004. Even if there is no context for simulating multiple GPUs or the LUID query fails, an error returns success. Of the 13 combinations in the original library, 8 failed, and shipped-before/RESULTS.json is retained; do not pretend to be AMD inference.
 
-## 最小修复
+## minimal fix
 
-只修MIT OR Apache-2.0开源NVAPI实现并重新编译，不patch任何原二进制：优先cuCtxGetDevice获取当前上下文的设备，再查询其LUID；无当前上下文时只允许唯一设备回退，多设备/驱动错误明确失败，LUID查询失败向NVAPI调用方返回错误。保持NR原来的Blackwell兼容身份、参数、运行库和翻译缓存不变。
+Only repair the MIT OR Apache-2.0 open source NVAPI implementation and recompile, without patching any original binary: cuCtxGetDevice first obtains the device of the current context, and then queries its LUID; only the only device is allowed to fall back when there is no current context, multiple device/driver errors fail explicitly, and LUID query failure returns an error to the NVAPI caller. Keep NR's original Blackwell compatible identity, parameters, runtime library and translation cache unchanged.
 
-原nvapi64.dll是转发层，真实身份函数来自zluda_nvapi.dll；本地覆盖只替换后者，worker/主EXE/模型无需改变。补丁和完整许可证放third_party/redduke，固定源码、构建脚本、合同测试与SHA清单随本地更新提供。
+The original nvapi64.dll is the forwarding layer, and the real identity function comes from zluda_nvapi.dll; local coverage only replaces the latter, and the worker/main EXE/model does not need to be changed. Patches and full licenses are placed in third_party/redduke, and fixed source code, build scripts, contract tests and SHA manifests are provided with local updates.
 
-开发依赖E:/项目/Veyra/deps/rdna3-nvapi-luid-20261103；构建E:/项目/Veyra/build/rdna3-nvapi-luid-20261103，CARGO_HOME与TEMP均在E盘，cargo并发2、每次上限880秒；测试子进程120秒。原始日志只读，从压缩包读取小日志，不复制约100MB数据库。
+Development depends on E:/项目/Veyra/deps/rdna3-nvapi-luid-20261103; build E:/项目/Veyra/build/rdna3-nvapi-luid-20261103, CARGO_HOME and TEMP are both on the E drive, cargo concurrency is 2, and the upper limit is 880 seconds each time; the test sub-process is 120 seconds. The original log is read-only, the small log is read from the compressed package, and the approximately 100MB database is not copied.
 
-## 验证与交付
+## Verification and delivery
 
-上游未改源码首次构建48.5秒，修改后2.3秒；用源码仓库的构建脚本再从未修改源码重放patch并重建2.33秒通过。Rust1.96/MSVC、Cargo.lock保持原始版本，并发2；每次cargo进程上限880秒。DLL为215040字节，最终SHA256 `a7adb0431ed69f7245312634f08990704d839aae46f075d80f28fe85b409caeb`。同一源码重新链接的PE时间戳会改变文件SHA，因此最终合同使用最终重建DLL再次跑过，不沿用初版结果。
+The upstream unmodified source code was built in 48.5 seconds for the first time, and 2.3 seconds after modification; using the build script of the source code warehouse to replay the patch from the unmodified source code and rebuilding it passed in 2.33 seconds. Rust1.96/MSVC and Cargo.lock maintain the original version, with concurrency of 2; the upper limit of each cargo process is 880 seconds. DLL is 215040 bytes, final SHA256 `a7adb0431ed69f7245312634f08990704d839aae46f075d80f28fe85b409caeb`. PE timestamps relinked from the same source code will change the file SHA, so the final contract is run again using the final reconstructed DLL, and the first version results are not used.
 
-构建：`python -X utf8 -B scripts/amd-nr/build-rdna3-nvapi.py --source E:/项目/Veyra/deps/rdna3-nvapi-luid-20261103/ZLUDA --output-root E:/项目/Veyra/build/rdna3-nvapi-luid-20261103`。构建脚本验证固定HEAD、准确源文件差异及Cargo.lock，设置任务CARGO_HOME/target/TEMP，不安装到应用。
+Build:`python -X utf8 -B scripts/amd-nr/build-rdna3-nvapi.py --source E:/项目/Veyra/deps/rdna3-nvapi-luid-20261103/ZLUDA --output-root E:/项目/Veyra/build/rdna3-nvapi-luid-20261103`. The build script verifies the fixed HEAD, accurate source file differences and Cargo.lock, sets the task CARGO_HOME/target/TEMP, and does not install it into the application.
 
-测试：MSVC分别把tests/integration/Rdna3NvapiFakeCuda.cpp编成nvcuda.dll和带VEYRA_RDNA3_NR_CALLER宏的dlssnr-contract.dll（命令回执reports/rdna3-nvapi-luid-20261103/build-fixture.py与tests同名目录fixtures/compile.log）。调用`scripts/acceptance/verify-rdna3-nvapi.py --directory <新证据目录> --nvapi <受测zluda_nvapi.dll> --forwarder <原nvapi64.dll> --cuda-fixture <夹具nvcuda.dll> --nr-caller <夹具dlssnr-contract.dll>`，每子进程上限120秒。测试夹具不能打入任何产品运行目录。
+Test: MSVC compiles tests/integration/Rdna3NvapiFakeCuda.cpp into nvcuda.dll and dlssnr-contract.dll with VEYRA_RDNA3_NR_CALLER macro (command receipt reports/rdna3-nvapi-luid-20261103/build-fixture.py is in the directory fixtures/compile.log with the same name as tests). call`scripts/acceptance/verify-rdna3-nvapi.py --directory <new evidence directory> --nvapi <tested zluda_nvapi.dll> --forwarder <former nvapi64.dll> --cuda-fixture <fixture nvcuda.dll> --nr-caller <fixture dlssnr-contract.dll>`, the upper limit for each child process is 120 seconds. The test fixture cannot be entered into any product run directory.
 
-原正式2.1.2 AMD包的两份NVAPI文件与本轮对照件SHA完全一致：转发层2678a451…（349696字节），真实NVAPI b86425dd…（226304字节）。不是以不同版本上游代替真实发行件复现。
+The two NVAPI files of the original official 2.1.2 AMD package are completely consistent with the SHA of this round of comparison files: forwarding layer 2678a451... (349696 bytes), real NVAPI b86425dd... (226304 bytes). It is not a reproduction of the real release with different upstream versions.
 
-最终新DLL通过13组合同：核显首位/独显当前、首适配器当前、单设备无上下文兼容、多设备歧义/未知上下文/无设备/LUID失败/非法设备拒绝、双线程64次上下文隔离、NR调用方原Blackwell身份、空参数和可省略LUID缓冲。旧DLL13组中8失败，新DLL13通过。回执tests/rdna3-nvapi-luid-20261103/{shipped-before,final-fixed}/RESULTS.json。这里加载的是原转发层和实际新/旧NVAPI DLL，但CUDA是明确的CPU夹具，没有伪装成RX7000推理。
+In the end, the new DLL passed 13 combinations of contracts: core display first/independent display current, first adapter current, single device no context compatibility, multi-device ambiguity/unknown context/no device/LUID failure/illegal device rejection, 64 context isolations for dual threads, NR caller's original Blackwell identity, empty parameters and LUID buffering that can be omitted. 8 in the old DLL13 group failed, the new DLL13 passed. Receipt tests/rdna3-nvapi-luid-20261103/{shipped-before,final-fixed}/RESULTS.json. What is loaded here is the original forwarding layer and the actual new/old NVAPI DLLs, but CUDA is an explicit CPU fixture and is not disguised as RX7000 inference.
 
-本地补丁test-packages/codex-rdna3-nvapi-luid-20261103/Veyra-2.1.2-RX7000-NR-multiGPU-fix.zip：只替换runtime/amd-nr-rdna3/zluda/zluda_nvapi.dll，另带许可证、来源、源码差异、构建/验收脚本及清单。原工作app、原依赖组件和已发布ZIP不替换，主程序/模型/缓存不变；用户退出软件后覆盖2.1.2 AMD目录。未来重新组RX7000包须应用这份独立组件更新并重新生成manifest，不能从旧供体把b86425dd…带回来。大小、摘要、清理和证据总回执reports/rdna3-nvapi-luid-20261103/FINAL.json。
+Local patch test-packages/codex-rdna3-nvapi-luid-20261103/Veyra-2.1.2-RX7000-NR-multiGPU-fix.zip: only replaces runtime/amd-nr-rdna3/zluda/zluda_nvapi.dll, plus license, source, source code differences, build/acceptance script and manifest. The original working app, original dependent components and published ZIP will not be replaced, and the main program/model/cache will remain unchanged; the 2.1.2 AMD directory will be overwritten after the user exits the software. Future reconfiguration of RX7000 packages must apply this independent component update and regenerate the manifest. b86425dd... cannot be brought back from the old donor. Size, summary, cleanup, and evidence total receipt reports/rdna3-nvapi-luid-20261103/FINAL.json.
 
-本机无RX7000实卡，用户仍需单次验证实际模型创建/推理；如果后续出现新的错误继续依据新日志排查。本次没有重新跑无关QML、NVENC或NVIDIA推理测试，不以CPU合同宣称NR已在该用户机器跑通。
+This machine does not have an RX7000 real card, so users still need to verify the actual model creation/inference once; if new errors occur later, continue to troubleshoot based on new logs. There is no relevant QML, NVENC or NVIDIA inference test re-run this time, and the CPU contract is not used to claim that NR has been run on the user's machine.

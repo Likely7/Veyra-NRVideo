@@ -1,15 +1,15 @@
-# 2026-09-12 PS5 主机发现修复
+# 2026-09-12 PS5 console discovery and repair
 
-用户要求先修自动发现，不要求登录PSN，不改代理、防火墙或账号设置。
+Users are required to practice automatic discovery first, and are not required to log into PSN or change proxy, firewall or account settings.
 
-旧实现只用255.255.255.255、等待3秒且关闭Chiaki日志。当前通过GetAdaptersAddresses枚举活动IPv4接口，按前缀计算并去重定向广播地址，过滤loopback/tunnel/link-local与无广播的前缀；向Chiaki提供broadcast_addrs。全局广播仍保留，搜索6秒并可取消。新增DiscoveryReport，初始化/枚举/发送错误与零回应区分；日志有上限且不记录账号、配对密钥。发现不依赖Account ID；配对要求不变。
+The old implementation only used 255.255.255.255, waited 3 seconds and turned off the Chiaki log. Currently, active IPv4 interfaces are enumerated through GetAdaptersAddresses, broadcast addresses are calculated and redirected by prefix, loopback/tunnel/link-local and non-broadcast prefixes are filtered; broadcast_addrs are provided to Chiaki. The global broadcast is still retained, searched for 6 seconds and can be cancelled. Added DiscoveryReport to distinguish between initialization/enumeration/sending errors and zero responses; the log has an upper limit and does not record account numbers and pairing keys. Discovery does not rely on Account ID; pairing requirements remain unchanged.
 
-修改：Discovery.h/.cpp、VeyraRemotePlay.cmake（系统iphlpapi库）、RemotePlayPanel.cpp、ProductBoundaryTests.cpp。测试通过--discover显式调用产品发现实现；默认边界回归不自动探测网络。
+Modification: Discovery.h/.cpp, VeyraRemotePlay.cmake (system iphlpapi library), RemotePlayPanel.cpp, ProductBoundaryTests.cpp. The test passes --discover explicitly calls the product discovery implementation; the default boundary regression does not automatically detect the network.
 
-验证：
-- cmd /c out/remoteplay/audit-20260911/build-product.cmd：首次产品链接因运行中veyra.exe被占用报LNK1104（logs/remoteplay-discovery-build.log）；正常关闭旧窗口后重建成功（logs/remoteplay-discovery-build-retry.log）。
-- scripts/run-short-test.ps1，30秒上限，boundary executable --discover：6秒搜索，实际枚举198.18.0.3及192.168.6.255；收到真实PS5回应192.168.6.232，standby=0，hosts=1 error=0。logs/remoteplay-discovery-live.stdout.log。仅发现，不连接/配对/控制主机。
-- 同一boundary executable默认回归exit0，覆盖取消后不搜索、mailbox、invalid reopen、SDL；logs/remoteplay-discovery-boundary.stdout.log。
-- scripts/remoteplay/test-ui.ps1 -PlayerExe ./out/remoteplay/product-repair/veyra.exe -OutputDirectory ./logs/remoteplay-discovery-ui：PASS，面板开关/无效配对本地拒绝，未实际PS5配对。
+verify:
+- cmd /c out/remoteplay/audit-20260911/build-product.cmd: The first product link reported LNK1104 (logs/remoteplay-discovery-build.log) because the running veyra.exe was occupied; the old window was rebuilt successfully after closing the old window normally (logs/remoteplay-discovery-build-retry.log).
+- scripts/run-short-test.ps1, 30 seconds upper limit, boundary executable --discover: 6 seconds search, actual enumeration 198.18.0.3 and 192.168.6.255; received real PS5 response 192.168.6.232, standby=0, hosts=1 error=0. logs/remoteplay-discovery-live.stdout.log. Discover only, not connect/pair/control hosts.
+- The same boundary executable returns to exit0 by default, covering no search after cancellation, mailbox, invalid reopen, SDL; logs/remoteplay-discovery-boundary.stdout.log.
+- scripts/remoteplay/test-ui.ps1 -PlayerExe./out/remoteplay/product-repair/veyra.exe -OutputDirectory./logs/remoteplay-discovery-ui: PASS, panel switch/invalid pairing local rejection, no actual PS5 pairing.
 
-当前结果证明修复版在这台多网卡电脑上可发现PS5，不证明任意防火墙/路由环境，也不把发现成功当作串流已通过。没有修改音频/GPU链路或运行时，未重复完整GPU回归。下一步用户获取Account ID后配对。仅本地Git，无push或发布。
+The current results prove that the repaired version can discover the PS5 on this computer with multiple network cards. It does not prove any firewall/routing environment, nor does it regard the successful discovery as the stream has passed. Full GPU regression was not repeated without modifying the audio/GPU link or runtime. In the next step, the user obtains the Account ID and then pairs. Local Git only, no push or release.

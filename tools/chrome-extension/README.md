@@ -1,9 +1,9 @@
-# 在 Veyra 播放
+# Play on Veyra
 
-扩展把当前播放的 HTML5 视频的直接 HTTP 或 HTTPS 地址传给 Veyra，也支持打开直接媒体地址的标签页。网页登录、DRM、blob 地址和浏览器专属的视频流需要在浏览器里播放。
+The extension passes the direct HTTP or HTTPS address of the currently playing HTML5 video to Veyra, and also supports opening tabs with direct media addresses. Web page login, DRM, blob addresses and browser-specific video streams need to be played in the browser.
 
-1. 在 Chrome 或 Edge 打开扩展管理页，启用开发者模式。
-2. 选择「加载已解压的扩展程序」，选中此目录。
-3. 打开媒体地址，点击扩展按钮，再点击「用 Veyra 打开地址」。
+1. Open the extension management page in Chrome or Edge and enable developer mode.
+2. Select "Load unzipped extension" and select this directory.
+3. Open the media address, click the extension button, and then click "Open address with Veyra".
 
-Veyra 运行时，扩展通过 `127.0.0.1:18765` 发送地址。若希望从关闭状态启动 Veyra，可先运行本目录中的 `install-protocol.cmd` 注册 `veyra://play`。播放器内也可通过「播放地址」直接粘贴 HTTP、HTTPS 或 RTSP 媒体链接。
+When Veyra is running, extensions pass `127.0.0.1:18765` Shipping address. If you want to start Veyra from a shutdown state, you can first run the `install-protocol.cmd` register `veyra://play`. You can also paste HTTP, HTTPS or RTSP media links directly into the player through the "playback address".

@@ -1,39 +1,39 @@
-# 分支盘点（2026-10-02）
+# Branch Inventory (2026-10-02)
 
-接 `BRANCH_MAP_2026-10-01.md`。用户要求「把各分支内容整理好，合并到 main」。只描述**本地**仓库，没有 push、没有 Release。
+catch `BRANCH_MAP_2026-10-01.md`. The user requested "organize the contents of each branch and merge them into main". Only describes the **local** warehouse, no push, no release.
 
-## main 现状
+## main status quo
 
-`main` = `6360b62`。10-01 之后并入：
+`main` = `6360b62`. Incorporated after 10-01:
 
-| 合并提交 | 分支 | 内容 |
+| merge commit | branch | content |
 |---|---|---|
-| `ab1fe96` | `codex/xbox-20261001`（含 `codex/moonlight-20261001`） | PC 串流、Xbox 串流、美乐威低延迟、现场修复第 1–4 批 |
-| `931eade` | `codex/export-page-20261002` | 导出页队列、MKV / 多音轨 / 内嵌字幕、取消重试、完成提示音 |
-| `fb47a14` | `codex/tooltip-nr-20261002` | 悬停提示不被画面挡住、列表模式 NR 总开关、beta 7 说明 |
-| `b205d29` | `codex/export-xbox-fixes-20261002`（含 `codex/gpu-monitor-20261002`） | GPU 占用单卡监控、导出慢帧 / 显卡重置处理、导出默认值、第 6 批 |
-| `6360b62` | `codex/i18n-20261002` | 繁中 / 英 / 日界面语言 |
+| `ab1fe96` | `codex/xbox-20261001`(Including `codex/moonlight-20261001`) | PC streaming, Xbox streaming, Magewell low latency, field fixes batches 1–4 |
+| `931eade` | `codex/export-page-20261002` | Export page queue, MKV/multi-audio tracks/embedded subtitles, cancel retry, completion sound |
+| `fb47a14` | `codex/tooltip-nr-20261002` | Hover prompts are not blocked by the screen, list mode NR master switch, beta 7 instructions |
+| `b205d29` | `codex/export-xbox-fixes-20261002`(Including `codex/gpu-monitor-20261002`) | GPU occupancy single card monitoring, exporting slow frames/graphics card reset processing, exporting default values, batch 6 |
+| `6360b62` | `codex/i18n-20261002` | Traditional Chinese / English / Japanese interface language |
 
-本地 68 个分支里 63 个已完整并入 main（分支名只是旧指针，内容都在 main 里）。
+63 of the 68 local branches have been completely merged into main (the branch names are just old pointers, and the contents are all in main).
 
-## 没有并入 main 的分支（有意保留）
+## Branches not merged into main (retained intentionally)
 
-| 分支 | 未并入的提交 | 原因 |
+| branch | Unmerged commits | reason |
 |---|---|---|
-| `codex/github-source-archive` | `8556fc7` `2d2a3a6`（09-08） | GitHub 公开仓库的独立历史，和 main 没有共同祖先，不能也不应合并 |
-| `codex/smooth-motion-experiment` | `27c17eb`（09-14） | 软件内 Smooth Motion 强制互斥实验，已被 09-14 用户决定取代（只给 NVIDIA App 开启说明），AGENTS.md 要求保留作历史存档 |
-| `codex/beta-latency-ab-20260918` | `24bc11a`（09-18） | 给旧 1.4.2beta 引擎加的延迟对比测试；main 里的 `tests/integration/CaptureLatencyComparisonTests.cpp` 是功能更多的新版 |
-| `codex/avermedia-51-switch-20260917` | `8819ca8`（09-18） | 圆刚 5.1 任务关闭时存档的**未完成**诊断探针，提交说明即为存档，不是产品功能 |
+| `codex/github-source-archive` | `8556fc7` `2d2a3a6` (09-08) | The independent history of the GitHub public repository has no common ancestor with main and cannot and should not be merged. |
+| `codex/smooth-motion-experiment` | `27c17eb` (09-14) | The Smooth Motion forced mutual exclusion experiment in the software has been replaced by the 09-14 user decision (only instructions for opening the NVIDIA App), AGENTS.md is required to be retained for historical archiving |
+| `codex/beta-latency-ab-20260918` | `24bc11a` (09-18) | Latency comparison test added to the old 1.4.2beta engine; in main `tests/integration/CaptureLatencyComparisonTests.cpp` It’s a new version with more functions |
+| `codex/avermedia-51-switch-20260917` | `8819ca8` (09-18) | The **unfinished** diagnostic probe archived when the AVerMedia 5.1 task is closed. Submitting the description is an archive, not a product function. |
 
-## 工作区里的未提交改动（不并入）
+## Uncommitted changes in the workspace (not merged)
 
-| 位置 | 内容 | 处理 |
+| Location | content | deal with |
 |---|---|---|
-| 桌面原目录 `C:/Users/123/Desktop/Veyra DLSS Video Player`（`codex/ui-qml-migration-20260925`） | 62 个文件，全部停在 09-27 13:07 之前：P0/P1 调色工作搬到 E 盘之前的起点 | 与 10-01 存档 `archives/merge-2.0.0-20261001/desktop-tracked-changes.patch` 逐字节相同；之后的版本已在 main。按规定不改动桌面原目录 |
-| `worktrees/xess143-compare-20260921-r1`（游离） | 6 个文件：把 XeSS 节奏控制退回 1.4.3 行为的 A/B 对比实验 | 排查用的对照版本，不是产品改动 |
-| `worktrees/dlss-recovery-baseline-20260920`（游离） | 1 个测试文件：1.4.3 基线上的测试调整 | 同上 |
+| Desktop original directory `C:/Users/123/Desktop/Veyra DLSS Video Player` (`codex/ui-qml-migration-20260925`) | 62 files, all stopped before 09-27 13:07: the starting point before the P0/P1 color grading work was moved to the E disk | Archived with 10-01 `archives/merge-2.0.0-20261001/desktop-tracked-changes.patch` Byte-for-byte identical; later versions are in main. According to regulations, the original directory on the desktop will not be changed. |
+| `worktrees/xess143-compare-20260921-r1`(free) | 6 files: A/B comparison experiment of returning XeSS pacing control to 1.4.3 behavior | The comparison version used for troubleshooting is not a product change. |
+| `worktrees/dlss-recovery-baseline-20260920`(free) | 1 test file: 1.4.3 Test adjustments on baseline | Same as above |
 
-## 可选清理（未执行，需用户另行同意）
+## Optional cleanup (not performed, requires separate consent from the user)
 
-- 删除 63 个已并入 main 的旧分支名（提交本身都在 main 里，随时可以从提交号恢复）。
-- 删除已完成任务的 worktree 目录（`worktrees/` 下 17 个，及桌面 `out/` 下的旧工作区）。
+- Delete 63 old branch names that have been merged into main (the commits themselves are in main and can be restored from the commit number at any time).
+- Delete the worktree directory of completed tasks (`worktrees/` Next 17, and Desktop `out/` the old workspace under).

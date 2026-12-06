@@ -1,36 +1,36 @@
-# RTX 4060 持续欠速与音频卡顿诊断
+# RTX 4060 persistent underspeed and audio stutter diagnosis
 
-后续执行方案：[连续音频与实时视频调度修复](../plans/REALTIME_AV_SCHEDULING_REPAIR_PLAN_2026-09-11.md)。当前仍为方案阶段，未修改0.0.4产品行为。
+Follow-up implementation plan: [Continuous audio and real-time video scheduling repair](../plans/REALTIME_AV_SCHEDULING_REPAIR_PLAN_2026-09-11.md). It is still in the planning stage and the 0.0.4 product behavior has not been modified.
 
-用户在0.0.4中发现：60fps文件开启2X补帧，未达到120输出时仍有音频卡顿。此次只核对用户日志与当前源码，没有修改产品、测试或已发布资产。
+Users discovered in 0.0.4: 60fps files turn on 2X frame generation, and there is still audio stutter when the output does not reach 120. This time, we only checked the user logs and the current source code, and did not modify the product, test or released assets.
 
-## 日志事实
+## log facts
 
-输入日志 `C:/Users/123/Desktop/veyra-app.log`，本机只读分析后副本保存在忽略目录 `logs/4060-audio-20260911/veyra-app.log`，不提交原始日志。设备为RTX4060、7957MiB、驱动32.0.15.9186。主要会话为1080×1920、60fps文件，AAC44100Hz到WASAPI48000Hz；不是采集卡会话。
+input log `C:/Users/123/Desktop/veyra-app.log`, the local read-only analysis copy is saved in the ignored directory. `logs/4060-audio-20260911/veyra-app.log`, do not submit the original log. The device is RTX4060, 7957MiB, driver 32.0.15.9186. The main session is a 1080×1920, 60fps file, AAC44100Hz to WASAPI48000Hz; not a capture card session.
 
-按相邻 `player-timing` 的真实时间戳计算 `processed` 和 `displaySubmits` 累计计数差，只取同revision、0.5–2秒间隔及非负计数差；结果为这些窗口的速率均值，不是理论倍率FPS，也不是屏幕扫描帧率。重建/暂停窗口不作连续播放证明。
+press adjacent `player-timing` The real timestamp calculation of `processed` and `displaySubmits` The cumulative count difference only takes the same revision, 0.5-2 second interval and non-negative count difference; the result is the average rate of these windows, not the theoretical magnification FPS, nor the screen scanning frame rate. The rebuild/pause window does not prove continuous playback.
 
-| 设置revision | 样本窗口 | 源帧推进均值 | 呈现提交均值 | 说明 |
+| Set revision | sample window | Source frame advancing average | Presents commit average | Notes |
 | --- | --- | --- | --- | --- |
-| 8 | 29 | 47.39fps | 47.39fps | 未启用FG也持续低于60 |
-| 11 | 32 | 51.45fps | 102.89fps | DLSS2X/NVIDIA光流，约07:32:54–07:33:26 UTC |
-| 12 | 3 | 49.87fps | 99.73fps | DLSS2X/AMD光流，窗口短 |
-| 13 | 15 | 52.96fps | 52.96fps | XeSS子帧由SDK呈现，这列不可直接当总输出FPS |
-| 15 | 40 | 59.67fps | 59.67fps | XeSS另一设置，接近源时间线速度 |
+| 8 | 29 | 47.39fps | 47.39fps | FG continues to be below 60 even if FG is not enabled |
+| 11 | 32 | 51.45fps | 102.89fps | DLSS2X/NVIDIA optical flow, approximately 07:32:54–07:33:26 UTC |
+| 12 | 3 | 49.87fps | 99.73fps | DLSS2X/AMD optical flow, short window |
+| 13 | 15 | 52.96fps | 52.96fps | XeSS subframes are presented by the SDK. This column cannot be directly used as the total output FPS. |
+| 15 | 40 | 59.67fps | 59.67fps | Another setting for XeSS, close to source timeline speed |
 
-revision11退出时原帧呈现1712、生成帧呈现1711、生成帧过期丢弃0，符合逐对处理/逐帧呈现，未见通过舍弃生成工作主动追赶。正常日志没有记录每次AudioVideoContinuity状态变化；不能从该日志直接给出声音暂停次数或精确听觉时间点。未发现已记录的音频端点恢复事件，但这不足以排除所有音频问题。
+When revision 11 exits, the original frame is displayed as 1712, the generated frame is displayed as 1711, and the generated frame is expired and discarded as 0, which is consistent with pair-by-pair processing/frame-by-frame rendering. There is no active pursuit by discarding the generation work. The normal log does not record each AudioVideoContinuity status change; the number of sound pauses or the precise listening time cannot be directly given from the log. No logged audio endpoint recovery events were found, but this is not sufficient to rule out all audio issues.
 
-## 代码归因与限制
+## Code attribution and restrictions
 
-`AudioVideoContinuity.h` 仍在持续领先超20ms达100ms或领先80ms时进入等待，并在视频覆盖追上后恢复。`WasapiAudioSink.cpp` 将等待应用到WASAPI暂停。0.0.4修复短暂处理抖动与XeSS覆盖长度，没有改变持续欠速时靠停放音频维持时间线的策略。结合用户听感与日志欠速，周期性重缓冲是主要解释；日志缺少逐次音频事件，不能声称已做4060声学复现。
+`AudioVideoContinuity.h` When it continues to lead by more than 20ms and reaches 100ms or leads by 80ms, it enters waiting and resumes after the video coverage catches up.`WasapiAudioSink.cpp` Apply wait to WASAPI pause. 0.0.4 fixes the short-term processing of jitter and XeSS coverage length, and does not change the strategy of maintaining the timeline by parking audio when under continuous underspeed. Combining the user's sense of hearing and the log's underspeed, periodic rebuffering is the main explanation; the log lacks sequential audio events and cannot claim to have achieved 4060 acoustic reproduction.
 
-必须区分“输出帧数不足”和“源媒体时间推进不足”：60原帧+50生成帧仍可一倍速输出110张；55原帧+55生成帧只推进55/60秒媒体时间。后者每墙钟秒落后约83.3ms，固定增加缓冲或提高暂停阈值只能推迟再次不同步。
+It is necessary to distinguish between "insufficient number of output frames" and "insufficient source media time advancement": 60 original frames + 50 generated frames can still output 110 frames at one speed; 55 original frames + 55 generated frames only advance 55/60 seconds of media time. The latter is lagging behind by about 83.3ms per wall-clock second, and fixedly increasing buffering or raising the pause threshold will only delay desynchronizing again.
 
-## 后续修复方向
+## Follow-up repair directions
 
-1. 为欠速/音频等待新增带PTS、覆盖范围、领先量及原因的有界状态转换日志，不能只记FPS或成功计数。
-2. 实时预览以音频连续和源媒体时间推进为优先级；补帧预算不足时，在生成工作提交前减少可选生成工作，跳过过期生成呈现。只在生成完成后丢帧不能收回其GPU成本。DLSS与XeSS的控制边界分别核对。
-3. 单独NR也低于源帧率时，仅少补帧不足以解决。必须有明确的处理降档/旁路或视频预览跳帧策略；现有“不丢文件源帧”规则与自动降画质决定需明确处理，不能偷偷改为丢源帧，不能波及离线导出的完整性要求。
-4. 后续回归应覆盖60→120仅够110的持续欠速、NR单独欠速、间歇抖动、恢复足额预算、暂停/seek/设置重建。验收检查音频连续性与媒体时间速率，不能将“偏差有界但周期性停音频”当作连续性通过。
+1. Added a new bounded state transition log with PTS, coverage, lead amount and reason for underspeed/audio waiting. It cannot only record FPS or success count.
+2. The real-time preview prioritizes audio continuity and source media time advancement; when the frame generation budget is insufficient, optional generation work is reduced before generation work is submitted, and expired generation rendering is skipped. Simply dropping frames after the build is complete does not recoup its GPU cost. The control boundaries of DLSS and XeSS are checked separately.
+3. When NR alone is also lower than the source frame rate, less frame generation alone is not enough. There must be a clear strategy for handling downshifting/bypassing or video preview frame skipping; the existing "do not lose file source frames" rule and the decision to automatically downgrade image quality need to be dealt with clearly, and cannot be secretly changed to drop source frames, nor affect the integrity requirements of offline export.
+4. Subsequent regression should cover the continuous underspeed of 60 → 120 which is only enough for 110, NR single underspeed, intermittent jitter, restoration of full budget, pause/seek/set reconstruction. Acceptance checks audio continuity and media time rate, and "deviation is bounded but audio stops periodically" cannot be passed as continuity.
 
-本轮未运行新的构建、RTX runtime或4060硬件测试；仅分析用户4060运行日志及本地0.0.4源码。没有新的发布。
+No new builds, RTX runtime or 4060 hardware tests were run in this round; only user 4060 run logs and local 0.0.4 source code were analyzed. There are no new releases.

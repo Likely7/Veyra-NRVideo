@@ -1,252 +1,252 @@
-# XeSS 补帧与 AMD 光流接入方案
+# XeSS frame generation and AMD optical flow access solution
 
-> 当前续接：[后端切换、真实帧率与音画同步修复方案](CONTINUATION_REPAIR_PLAN_2026-09-10.md)。XeSS预览2X与AMD光流已有代码和RTX5070短测；XeSS实际UI可见性/切换、真实输出口径仍待修复，AMD NR本体未接入。本文早期“仅研究”与Phase顺序只代表当时状态，不代替当前验收。
+> Current continuation: [Backend switching, real frame rate and audio/video synchronization repair solution](CONTINUATION_REPAIR_PLAN_2026-09-10.md). XeSS preview 2X and AMD optical flow already have code and RTX5070 short test; XeSS actual UI visibility/switching and real output caliber still need to be fixed, and AMD NR body is not connected. The "research only" and phase order in the early stages of this article only represent the current status and do not replace the current acceptance.
 
-日期：2026-09-10。状态：研究完成；已有窄范围产品接入，仍处于 Phase 7 `in_progress`。本文不改变阶段门槛或默认处理路线。
+Date: 2026-09-10. Status: Research completed; narrow range products have been connected and are still in Phase 7 `in_progress`. This article does not change the stage thresholds or default processing routes.
 
-当前实现包含统一的 2K / 4K / 8K SR 目标、AMD FidelityFX 光流 provider 和 Intel XeSS-FG 代理交换链显示后端。RTX 5070 窄测记录了 AMD OF Create/Dispatch/Destroy 成功（48 次 dispatch），并以非周期纹理验证 canonical `current -> previous` 方向：源图右移 2 像素得到 `(-2, 0)`，左移 2 像素得到 `(2, 0)`；XeSS 初始化、资源标记和 Present 成功（43 次 SDK generated 计数，debugErrors=0）；SR 2K/8K 输出非黑。它们只证明该机器上的所测 SDK 调用链与 AMD OF 的已知平移方向，**不证明** AMD GPU 兼容性、实际扫描输出帧率、画质、8K 实时性或长时稳定性。
+The current implementation includes unified 2K/4K/8K SR targets, AMD FidelityFX optical flow provider, and Intel XeSS-FG proxy swap chain display backend. RTX 5070 narrow test records AMD OF Create/Dispatch/Destroy success (48 dispatches) and verifies canonical with aperiodic textures `current -> previous` Direction: Shift the source image 2 pixels to the right to obtain `(-2, 0)`, shifted 2 pixels to the left to get `(2, 0)`;XeSS initialization, resource tagging and Present successful (43 SDK generated counts, debugErrors=0); SR 2K/8K output non-black. They only certify the measured SDK call chain on that machine with the known translation direction of the AMD OF, **not ** AMD GPU compatibility, actual scan-out frame rates, image quality, 8K real-time performance, or long-term stability.
 
-最新扩展：[2K / 8K 超分与 AMD NR 接入方案](SR_TARGETS_AMD_NR_PLAN_2026-09-10.md)。AMD 光流与 AMD 执行 NR 是两个不同模块：当前接入不提供 AMD DLSS5/NR、DLSS SR、NVIDIA FRUC、DLSS 帧生成、NVENC 或 AMD AMF 导出。该文保留 AMD NR 的后续研究路线，不能把已有光流实现写成 AMD DLSS5。
+Latest expansion: [2K / 8K super resolution and AMD NR access solution](SR_TARGETS_AMD_NR_PLAN_2026-09-10.md). AMD Optical Flow and AMD Implementation NR are two different modules: AMD DLSS5/NR, DLSS SR, NVIDIA FRUC, DLSS Frame Generation, NVENC, or AMD AMF export are not currently available. This article retains the follow-up research route of AMD NR, and existing optical flow implementations cannot be written as AMD DLSS5.
 
-原始用户要求是研究截图中作者提到的“DLSS5 + XeSS FG，以 AMD 光流给前两者提供运动信息”。以下研究、接口合同和验收条件继续作为实现依据；其中“后续实施”段落应按当前已接入范围理解，尚未实际验收的部分仍需按证据完成。
+The original user request is "DLSS5 + XeSS FG, providing motion information to the first two with AMD optical flow" mentioned by the author in the research screenshot. The following research, interface contract and acceptance conditions continue to serve as the basis for implementation; the "subsequent implementation" paragraph should be understood based on the current access scope, and the parts that have not yet been actually accepted still need to be completed based on evidence.
 
-## 1. 结论与推荐
+## 1. Conclusion and recommendations
 
-这条路线有公开实现和官方接口，值得接成可选组合。Veyra 继续使用已有 NR 和超分，新增 **AMD FidelityFX 光流** 与 **Intel XeSS-FG 显示补帧**。它们都可以以 RTX 5070 为接入目标，不要求另外安装 AMD/Intel 显卡；实际初始化和输出仍须在本机验证。
+This route has a public implementation and official interface, which is worth adding as an optional combination. Veyra continues to use existing NR and super resolution, and adds **AMD FidelityFX optical flow** and **Intel XeSS-FG display frame generation**. They can all target RTX 5070 and do not require the installation of additional AMD/Intel graphics cards; the actual initialization and output must still be verified locally.
 
-推荐分开验证：先增加 AMD 光流，与 NVOF 在同一 NR 配置下对照；再增加 XeSS 2X，与现有 DLSS 2X、FRUC 2X 对照。保留现有后端和默认值，只有测到收益后再决定推荐组合。
+It is recommended to verify separately: first add AMD optical flow and compare with NVOF under the same NR configuration; then add XeSS 2X and compare with existing DLSS 2X and FRUC 2X. Keep the existing backend and default values, and decide on recommended combinations only after measuring the benefits.
 
-必须提前明确的边界：
+Boundaries that must be clear in advance:
 
-- 当前 Intel 官方文档明确规定：**非 Intel GPU 最多生成 1 个中间帧，即 2X 总倍率**。因此 RTX 5070 上的 XeSS 3X/4X 不列为本次可实现承诺。应用查询能力后决定选项，不因 Magpie 有 x2-x4 标记文件就开放所有倍率。
-- XeSS-FG 的公开接口在代理交换链的 `Present` 中生成和调度帧，没有本次查得的公开“输出中间帧纹理到调用方”接口。首批支持采集预览和视频观看；视频导出的 DLSS/FRUC 路径保留，不把录屏包装成 XeSS 离线导出。
-- AMD 光流运行在计算着色器上，可能与 NR/SR 争用 GPU。它不是把 NVIDIA 工作转移给另一张 AMD 显卡，也没有证据证明必然比 NVOF 快。
-- 光流改善运动估计、XeSS 改变补帧与呈现方式；二者都不能直接消除固定分辨率下 NR 推理自身的成本。作者的综合体验不等于纯 NR 耗时下降。
-- 15/30fps 输入可以作为实验场景，但 Intel 文档建议基础输入至少 40fps、推荐 60fps。该建议不是 API 硬拒绝 30fps 的证据，也不能被忽略后承诺所有 PS5 30fps 场景完美补帧。
+- The current Intel official documentation clearly states: **Non-Intel GPUs generate at most 1 intermediate frame, which is a 2X total magnification**. Therefore, XeSS 3X/4X on RTX 5070 is not listed as an achievable promise this time. Determine options after applying query capabilities, and don't open up all magnifications just because Magpie has x2-x4 tagged files.
+- The public interface of XeSS-FG is on the proxy exchange chain. `Present` There is no public "output intermediate frame texture to the caller" interface found this time. The first batch supports capture preview and video viewing; the DLSS/FRUC path for video export is retained, and the screen recording is not packaged into XeSS offline export.
+- AMD Optical Flow runs on compute shaders and may compete with NR/SR for the GPU. It's not offloading NVIDIA work to another AMD card, and there's no proof it's necessarily faster than NVOF.
+- Optical flow improves motion estimation, and XeSS changes frame generation and presentation methods; neither can directly eliminate the cost of NR inference itself at fixed resolution. The author's overall experience does not equate to pure NR time-consuming reduction.
+- 15/30fps input can be used as an experimental scenario, but Intel documentation recommends a base input of at least 40fps and 60fps recommended. This suggestion is not evidence of an API hard rejection of 30fps, nor can it be ignored with the promise of perfect frame generation for all PS5 30fps scenes.
 
-## 2. 核查来源与可证实范围
+## 2. Verification of sources and verifiable scope
 
-| 来源 | 固定身份 / 状态 | 证实的内容 |
+| source | Fixed identity/status | Confirmed content |
 | --- | --- | --- |
-| 用户截图 | “067内测”；没有帖子 URL 或内测构建身份 | 作者声称正在比较 DLSS5、XeSS FG 与 AMD 光流；不能确认 067 的全部修改或复现实测 |
-| Magpie `experimental` | `ac1cc8b0f2efc78323898395cc1336bcbecdc276`，提交时间 2026-09-07T20:00:14Z | 已有 `XeSSFGPresenter`、`AmdOpticalFlowProvider`、共享 Guidance 和 AMD 档位；不必等待 067 才知道接入方法 |
-| Magpie Releases | 本次 API 查询最新为 `v0.6.6-experimental`，2026-09-06 | 未查到公开 0.6.7 Release；不把公开代码冒充截图中的内测构建 |
-| 本机 Magpie | `E:/Ai/mg/Magpie-Experimental-x64`，manifest 0.6.6 / `9824d758b162ad3c5b5acc81e2e14c83f138e13d` | 实际存在 XeSS FG 标记文件、`libxess_fg.dll` 1.3.1.78、`libxell.dll` 1.3.0.5、`libxess.dll` 2.0.2.68；本轮只读版本，未加载或复制 DLL |
-| Intel XeSS 官方 `main` | `de0fb9c1c510661c571164e1418ceca8101dab69` | XeSS 3 SDK、FG guide 1.3、D3D12/C 接口、SM6.4 非 Intel 支持、XeLL 依赖、2X 上限 |
-| Intel 官方 Release | `v3.0.2`，commit `8fe81bdbbaf00b3c1b733fd0d830c333dc84e6f0` | XeLL 更新为 1.3.2.10，修正非 Intel GPU 停止 Present 仍打 marker 的内存泄漏，以及帧限单位错误 |
-| AMD 当前官方 SDK | `60f4ea81909200d8542eca14dccb2628b763a9a3`，仓库 README 为 FSR SDK 2.3.0 | 独立 Optical Flow context、D3D12 backend、GPU shader、8x8 block 输出、SCD 与对应文件许可证 |
-| AMD 官方独立 OF 说明 | `v1.1.4` / `c6efa6bf7f2027b3ec94f28578bb5965eabb9e55` 内的 Optical Flow 1.1.2 文档 | 输入/输出、SM6.2、wave、msad4、7级金字塔；旧文档用于解释算法，不当成当前 SDK 所有 ABI 的真源 |
+| User screenshots | "067 Internal Beta"; no post URL or internal beta build identity | Author claims to be comparing DLSS5, XeSS FG, and AMD optical flow; cannot confirm all modifications to 067 or replicate measurements |
+| Magpie `experimental` | `ac1cc8b0f2efc78323898395cc1336bcbecdc276`, Submission time 2026-09-07T20:00:14Z | Already `XeSSFGPresenter`, `AmdOpticalFlowProvider`, shared Guidance and AMD gear; no need to wait for 067 to find out how to access it |
+| Magpie Releases | The latest API query for this time is `v0.6.6-experimental`, 2026-09-06 | No public 0.6.7 Release found; do not pass the public code off as the internal test build in the screenshots |
+| Native Magpie | `E:/Ai/mg/Magpie-Experimental-x64`, manifest 0.6.6 / `9824d758b162ad3c5b5acc81e2e14c83f138e13d` | XeSS FG tag file actually exists,`libxess_fg.dll` 1.3.1.78, `libxell.dll` 1.3.0.5, `libxess.dll` 2.0.2.68; read-only version for this round, no DLL loaded or copied |
+| Intel XeSS official `main` | `de0fb9c1c510661c571164e1418ceca8101dab69` | XeSS 3 SDK, FG guide 1.3, D3D12/C interface, SM6.4 non-Intel support, XeLL dependency, 2X upper limit |
+| Intel Official Release | `v3.0.2`, commit `8fe81bdbbaf00b3c1b733fd0d830c333dc84e6f0` | XeLL is updated to 1.3.2.10, which fixes the memory leak of non-Intel GPU stopping Present and still displaying markers, and the frame limit unit error. |
+| AMD current official SDK | `60f4ea81909200d8542eca14dccb2628b763a9a3`, the warehouse README is FSR SDK 2.3.0 | Independent Optical Flow context, D3D12 backend, GPU shader, 8x8 block output, SCD and corresponding file license |
+| AMD official independent OF instructions | `v1.1.4` / `c6efa6bf7f2027b3ec94f28578bb5965eabb9e55` Optical Flow 1.1.2 documentation within | Input/output, SM6.2, wave, msad4, 7-level pyramid; old documents are used to explain algorithms and are not intended to be the true source of all ABIs in the current SDK |
 
-Intel `main` 对 v3.0.2 的差异只涉及部分头文件与 `inc/MIT.txt`；此次 compare 列表没有 FG DLL、FG 头文件和 FG guide 的变化。实施时优先锁定官方 v3.0.2 成套依赖，不能把本机 Magpie 的旧 XeLL 当最新组合。
+Intel `main` The differences to v3.0.2 only involve some header files and `inc/MIT.txt`;There are no changes to FG DLL, FG header files and FG guide in this compare list. When implementing, priority is given to locking the official v3.0.2 set of dependencies, and the old XeLL of native Magpie cannot be used as the latest combination.
 
-公开源码/文档缓存位于 Git 忽略目录 `logs/xess-amd-research-20260910/{magpie,intel,amd}/`。永久链接见文末；后续 Agent 必须按固定提交核对，不能把更新后的 `main` 与本文证据混用。
+The public source code/documentation cache is located in the Git ignore directory `logs/xess-amd-research-20260910/{magpie,intel,amd}/`. See the end of the article for the permanent link; subsequent Agents must be checked according to the fixed submission, and the updated ones cannot be `main` Mixed with evidence from this article.
 
-## 3. Magpie 实际怎么接
+## 3. How to actually connect Magpie
 
-### 3.1 “效果器”文件不是算法本体
+### 3.1 The "effector" file is not the algorithm itself
 
-`src/Effects/XeSSFG/XeSS_MultiFrameGeneration_ZeroMV.hlsl` 声明倍率、光流方式、档位，shader 本身只是返回输入采样。真正执行的是 `XeSSFGPresenter.cpp`，负责 XeLL、XeSS context、交换链、资源标记和 Present。
+`src/Effects/XeSSFG/XeSS_MultiFrameGeneration_ZeroMV.hlsl` Declare the magnification, optical flow mode, and gear. The shader itself just returns the input samples. What is actually implemented is `XeSSFGPresenter.cpp`, responsible for XeLL, XeSS context, swap chain, resource tagging and Present.
 
-所以把这个 HLSL 放进 Veyra 只会得到一个透传 shader，不会增加 XeSS 补帧。需要实现 SDK 后端和呈现生命周期。
+So putting this HLSL into Veyra will only get a pass-through shader and will not increase XeSS frame generation. Requires implementation of SDK backend and rendering lifecycle.
 
-### 3.2 AMD 光流
+### 3.2 AMD Optical Flow
 
-公开 `AmdOpticalFlowProvider.cpp` 调用：
+public `AmdOpticalFlowProvider.cpp` Call:
 
 ```text
 ffxGetInterfaceDX12
   -> ffxOpticalflowContextCreate
   -> ffxOpticalflowGetSharedResourceDescriptions
-  -> 每帧 ffxOpticalflowContextDispatch
-  -> 稀疏 R16G16_SINT 光流稠密化和尺度换算
-  -> motion / confidence 交给 Guidance 消费者
+  -> ffxOpticalflowContextDispatch per frame
+  -> Sparse R16G16_SINT optical flow densification and scale conversion
+  ->motion/confidence is handed over to Guidance consumer
 ```
 
-“性能”档把输入宽高各减半，处理像素数约四分之一；“质量”档为完整输入尺寸。返回消费者时按实际宽高比例缩放位移，不代表推理性能一定提高四倍。
+The "Performance" setting reduces the input width and height by half, processing about a quarter of the number of pixels; the "Quality" setting is the full input size. Scaling the displacement according to the actual width and height ratio when returning to the consumer does not mean that the inference performance will necessarily increase by four times.
 
-它不是 NVIDIA NVOF 的 S10.5 格式：AMD 当前 block 位移不能照抄 `/32`。8x8 是网格间隔，也不能把向量直接乘 8。具体符号、整数位移和像素中心必须用已知平移确认。
+It is not the S10.5 format of NVIDIA NVOF: AMD’s current block displacement cannot be copied `/32`. 8x8 is the grid interval, and the vector cannot be multiplied directly by 8. The specific signs, integer displacements, and pixel centers must be confirmed with known translations.
 
-公开实现的 AMD `DenseConfidence` 是固定 0.65，首帧/reset 清零，SDK 本身不返回 NVOF 那种 cost 表面。这个常数不是逐像素可靠性估计。Veyra 应保留已有回投亮度/出界校验，并为 AMD 单独构造置信度，不复制固定常数作为完成标准。
+Publicly implemented AMD `DenseConfidence` It is fixed at 0.65, cleared by first frame/reset, and the SDK itself does not return the NVOF cost surface. This constant is not an estimate of pixel-by-pixel reliability. Veyra should retain existing throwback brightness/out-of-bounds checks and construct confidence levels separately for AMD, without duplicating fixed constants as completion criteria.
 
-### 3.3 XeSS 补帧
+### 3.3 XeSS frame generation
 
-公开实现创建 XeLL 并关联 XeSS，查询 `maxSupportedInterpolations`，以 `xefgSwapChainD3D12InitFromSwapChainDesc` 建立代理交换链。每个真实帧标记运动向量、平面深度、单位 view/projection matrix、reset 和 Present ID，再调用代理 `Present`。
+Public implementation creates XeLL and associates XeSS, queries `maxSupportedInterpolations`,by `xefgSwapChainD3D12InitFromSwapChainDesc` Establish a proxy exchange chain. Each real frame is marked with motion vector, plane depth, unit view/projection matrix, reset and Present ID, and then calls the agent `Present`. 
 
-它使用 `R32_FLOAT` 固定平面深度及外部光流，或者明确的 Zero-MV 回退，不是恢复游戏的真实深度/相机。可以作为 Veyra 的视频适配试验起点，不能称为官方视频输入方案或原生游戏等价。
+it uses `R32_FLOAT` Fixed plane depth and external optical flow, or explicit Zero-MV fallback, do not restore the game's true depth/camera. It can be used as a starting point for Veyra's video adaptation experiments and cannot be called an official video input solution or native game equivalent.
 
-Magpie 主体是 D3D11，因此增加 D3D11/D3D12 共享纹理、fence 和拷贝。Veyra 本身是 D3D12，可直接把同设备资源交给 SDK，省去新建这套跨 API 桥接。SDK 自身仍可能复制资源，不能因此宣传全链零拷贝。
+The Magpie host is D3D11, so D3D11/D3D12 shared textures, fences and copies are added. Veyra itself is D3D12, which can directly hand over the same device resources to the SDK, eliminating the need to create a new set of cross-API bridges. The SDK itself may still copy resources and cannot therefore promote zero-copy in the entire chain.
 
-## 4. 对照 Veyra 当前实现
+## 4. Compare Veyra’s current implementation
 
-基线 HEAD：`f6d24d3798e48328c1acc2e7af67b946eee7a7a5`。工作树带上一轮 UI 闪白修复，完整保留。
+Baseline HEAD:`f6d24d3798e48328c1acc2e7af67b946eee7a7a5`. The working tree has undergone a round of UI flash fixes and is kept intact.
 
-| 当前位置 | 现状 | 本次接入需要的变化 |
+| Current location | status quo | Changes in access requirements this time |
 | --- | --- | --- |
-| `src/pipeline/EnhanceGraph.cpp` | 真实产品图；直接持有 `NvOfSession` 并调用 NVOF、稠密化、置信度；光流取原始源空间颜色 | 把这块封为真实可切换的 motion provider，保留原路径回归；增加 AMD provider |
-| `include/veyra/guidance/IGuidanceProvider.h` | 有设计接口，产品图没有通过它调用现有 NVOF | 不能只实现新类然后让 UI 假切换；补齐设备、command context、ready fence 后在产品图真正接通 |
-| `shaders/NvofDensify.hlsl`、`shaders/FlowAdapt.hlsl` | 已有 NVOF cost、回投残差、出界处理及消费者尺度转换 | 保留 NVOF 编码转换；增加 AMD 专用稠密化/可靠性，复用尺度合同 |
-| `include/veyra/pipeline/FrameBatch.h` | real/generated 色彩纹理 lease；没有对应每帧的 motion/depth lease | XeSS 必须获得该真实帧的不可变 guidance，不能呈现时读取 graph 的全局最新光流 |
-| `src/engine/VideoPresenter.cpp`、`src/gfx/PresentSink.cpp` | 普通 DXGI 交换链；presenter 画缩放、黑边、缩放预览和比较 | 增加独立 XeSS 交换链实现；复用公共 blit/视口逻辑 |
-| `src/engine/EngineController.cpp` | 采集两批次呈现 worker；文件按音频/PTS 调度；处理 FPS 已按 GPU 完成统计 | XeSS 模式只提交真实帧，SDK 负责子帧；避免旧子帧等待和 XeLL 重复限速 |
-| `include/veyra/engine/EnhancementSettings.h` | FG 为 DLSS/FRUC，flow 为 NVOF 三档 | 增加后端枚举与独立 AMD 两档，保持旧预设含义；查询实际能力决定倍率 |
+| `src/pipeline/EnhanceGraph.cpp` | Real product pictures; held directly `NvOfSession` And call NVOF, densification, confidence; optical flow takes the original source space color | Seal this piece as a real switchable motion provider, retain the original path and return; add AMD provider |
+| `include/veyra/guidance/IGuidanceProvider.h` | There is a design interface through which the product diagram does not call the existing NVOF | You can’t just implement a new class and then let the UI switch fakely; complete the device, command context, and ready fence and then really switch it on in the product diagram. |
+| `shaders/NvofDensify.hlsl`, `shaders/FlowAdapt.hlsl` | Existing NVOF cost, throwback residual, out-of-bounds processing and consumer scale conversion | Keep NVOF transcoding; add AMD-specific densification/reliability, reuse standard contracts |
+| `include/veyra/pipeline/FrameBatch.h` | real/generated color texture lease; no motion/depth lease corresponding to each frame | XeSS must obtain the immutable guidance of the real frame and cannot read the global latest optical flow of the graph during rendering. |
+| `src/engine/VideoPresenter.cpp`, `src/gfx/PresentSink.cpp` | Ordinary DXGI swap chain; presenter drawing scaling, black borders, scaling preview and comparison | Add independent XeSS swap chain implementation; reuse common blit/viewport logic |
+| `src/engine/EngineController.cpp` | capture renders workers in two batches; files are scheduled by audio/PTS; processing FPS statistics are completed by GPU | XeSS mode only submits real frames, and the SDK is responsible for subframes; avoiding old subframe waiting and XeLL repeated rate limiting |
+| `include/veyra/engine/EnhancementSettings.h` | FG is DLSS/FRUC, flow is NVOF third gear | Added two levels of back-end enumeration and independent AMD, keeping the old default meaning; query the actual capacity to determine the magnification |
 
-现有 flow 宽高由实时/原生 ResolutionPlan 决定，不总是完整源分辨率。新 UI/日志必须分别记录 source、flow、SR、NR、FG 插值区和交换链尺寸，不能把不同内部尺寸归为同一个“4K”性能结论。
+Existing flow width and height are determined by the real-time/native ResolutionPlan, which is not always the full source resolution. The new UI/log must record the source, flow, SR, NR, FG interpolation area and swap chain size respectively, and different internal sizes cannot be classified into the same "4K" performance conclusion.
 
-## 5. 目标管线
+## 5. Target pipeline
 
 ```text
-视频 / 采集 -> 原生颜色解析 -> 内容节奏处理
+Video/capture -> Native color analysis -> Content rhythm processing
                          |
-                         +-> NVOF 或 AMD OF -> 可靠性校验 -> 每帧 Guidance
+                         +-> NVOF or AMD OF -> Reliability check -> Guidance per frame
                          |                                   |
-                         +-> SR（可选）-> NR（可选）----------+
+                         +-> SR (optional) -> NR (optional) ----------+
                                            |
                        +-------------------+--------------------+
                        |                                        |
-                DLSS / FRUC 图内补帧                    XeSS 显示补帧
-                -> 有界帧批次                           -> 真实帧与 Guidance lease
-                -> 原有 Present / 导出                  -> XeLL + 代理交换链
-                                                        -> SDK 生成并呈现
+                DLSS / FRUC frame generation XeSS display frame generation
+                -> Bounded frame batches -> Real frames with Guidance lease
+                -> Legacy Present/Export -> XeLL + proxy swap chain
+                                                        -> SDK generates and renders
 ```
 
-SR 仍在 NR 前，补帧仍在 NR 后；同一颜色与 NR 图供所有来源使用。增加显示 sink 不等于复制第二套 NR/SR 引擎。图片不做补帧。
+SR is still before NR, frame generation is still after NR; the same color and NR map is used for all sources. Adding a display sink is not equivalent to duplicating a second set of NR/SR engines. Pictures don't do frame generation.
 
-### 5.1 AMD provider 的实施合同
+### 5.1 AMD provider implementation contract
 
-1. 采用当前官方 SDK 中最小 Optical Flow + D3D12 backend + 所需公共 shader 子集，锁定同一提交；不引入 FSR4、完整示例引擎或额外神经模型。
-2. 使用 Veyra 的 D3D12 device、队列和 command slot，按 API 查询共享资源描述，检查 SM/wave/格式能力、shader 编译和每次 FFX 返回码。保留 SDK 的硬件 permutation 选择，不能在 NVIDIA 上硬强制 Wave64。
-3. 为光流分支提供颜色语义明确的输入。例如复用显式 linear-to-sRGB 的 OF 输入变换并声明 SRGB；若选择 linear 输入，则按该版本支持的 transfer 值设置。不能把 linear 像素标成 SRGB 再做一次 gamma。主画面仍走现有一次颜色转换路径。
-4. `AMD Quality` 默认使用 ResolutionPlan 的已公布 flow 尺寸；`AMD Performance` 在该尺寸上宽高各减半。日志/UI显示实际数值。与 Magpie 完整源尺寸档比较时另建同尺寸用例，不暗中把 4K→1080→540 的快速结果当原生 4K 光流。
-5. AMD 稀疏向量先在 OF 尺寸内完成插值和可靠性验证，输出同一 canonical `current -> previous` 像素运动合同；再按目标 NR/SR/XeSS 尺度适配。使用已知 +/-X、+/-Y、斜向和奇数尺寸实验确认，不沿用 NVOF `/32`。
-6. 无 cost 表面时以回投残差、出界、局部歧义生成 confidence。双向检验先作独立质量实验，不能为了名义上“更好”默认再做整帧光流。SCD 是已有切镜逻辑的输入之一，不直接当无误判的全局 reset。
-7. 同一来源帧对、epoch、provider、档位和尺寸只计算一次，NR/XeSS 共享结果。资源持续保留至所有消费者 fence 完成；context reset 支持首帧、跳转、切镜、掉帧、重配置和设备丢失。
-8. 先顺序记录 AMD compute 工作，证明正确后才研究独立 compute queue。只有并行执行确实减少关键路径时再采用，不能以“异步”命名代替收益。
+1. Adopt the minimum Optical Flow + D3D12 backend + required public shader subset in the current official SDK, locking the same submission; do not introduce FSR4, full sample engine or additional neural models.
+2. Use Veyra's D3D12 device, queue and command slot to query shared resource descriptions by API, check SM/wave/format capabilities, shader compilation and each FFX return code. Preserves the SDK's hardware permutation selection and cannot hard force Wave64 on NVIDIA.
+3. Provide color semantically explicit input to the optical flow branch. For example, reuse the explicit linear-to-sRGB OF input transformation and declare SRGB; if linear input is selected, set it according to the transfer value supported by that version. You cannot mark linear pixels as SRGB and then do gamma again. The main screen still follows the existing color conversion path.
+4. `AMD Quality` The published flow dimensions of ResolutionPlan are used by default;`AMD Performance` The width and height are each halved in this dimension. Log/UI shows actual values. Create another same-size use case when comparing with Magpie's full source size file, and do not secretly treat the fast result of 4K→1080→540 as native 4K optical flow.
+5. AMD sparse vectors first complete interpolation and reliability verification within the OF size, and output the same canonical `current -> previous` Pixel motion contract; then adapted to target NR/SR/XeSS scale. Use known +/-X, +/-Y, oblique and odd size experimental confirmation, do not use NVOF `/32`. 
+6. When there is no cost surface, confidence is generated by projecting residuals, out-of-bounds, and local ambiguities. The two-way inspection first conducts independent quality experiments, and cannot default to the entire frame of optical flow just for the sake of nominal "better". SCD is one of the inputs of the existing mirror cutting logic and cannot be directly used as a global reset without misjudgment.
+7. The same source frame pair, epoch, provider, gear and size are calculated only once, and NR/XeSS shares the results. Resources are retained until all consumer fences are completed; context reset supports first frame, jump, mirror cut, frame drop, reconfiguration and device loss.
+8. First record the AMD compute work sequentially, and then study the independent compute queue after proving it is correct. Parallel execution should only be used if it really reduces the critical path, and "asynchronous" naming cannot be used in lieu of gains.
 
-### 5.2 XeSS 显示后端的实施合同
+### 5.2 XeSS Display Backend Implementation Contract
 
-**依赖与初始化：**
+**Dependencies and initialization:**
 
-- 新增可关闭的 XeSS runtime/交换链适配器，使用固定官方 `libxess_fg.dll`、`libxell.dll` 和匹配头文件。XeSS-SR 的 `libxess.dll` 不是 XeSS-FG 的必需前置，不替换现有 DLSS/RTX Video SR。
-- DLL 外置、绝对路径加载；所有依赖缺失/不支持只影响对应后端，不能让基础播放器启动失败。先创建 XeLL context，再 XeSS context、关联 latency reduction、查询 capability/properties，然后建立交换链。
-- 首选在新的后端生命周期里调用 `InitFromSwapChainDesc`，关闭并释放同一视频 HWND 的旧交换链。不能直接包裹仍被多个 COM 引用持有的旧对象：官方 `InitFromSwapChain` 会释放传入交换链，且要求引用计数为 1。
-- 最初只开 2X。查询 `maxSupportedInterpolations` 并验证请求；返回码 >=0 也可能是警告/跳帧，不能一律计为有效生成。
+- Added XeSS runtime/swap chain adapter that can be turned off, using fixed official `libxess_fg.dll`, `libxell.dll` and matching header files. XeSS-SR `libxess.dll` Not a required prerequisite for XeSS-FG and does not replace existing DLSS/RTX Video SR.
+- DLL external, absolute path loading; all dependencies are missing/unsupported only affect the corresponding backend, and cannot cause the basic player to fail to start. First create the XeLL context, then the XeSS context, associate latency reduction, query capability/properties, and then establish the exchange chain.
+- Preferred to be called in the new backend life cycle `InitFromSwapChainDesc`, close and release the old swap chain for the same video HWND. Cannot directly wrap old objects still held by multiple COM references: Official `InitFromSwapChain` The incoming swap chain is released and the reference count is required to be 1.
+- Initially only 2X will be opened. Query `maxSupportedInterpolations` And verify the request; return code >=0 may also be a warning/skip frame and cannot always be counted as a valid generation.
 
-**每帧输入与资源所有权：**
+**Per-frame input and resource ownership:**
 
-- 颜色使用 NR 后、播放器 OSD 前的 SDR 帧。提供 RG16F 运动、等尺寸 depth、frame ID、view/projection、reset；固定平面深度和单位矩阵必须在实验记录中明示。不额外引入默认深度模型。
-- 除 `sourceFrameId / settingsRevision / epoch`，记录 motion 对应的 previous source ID。XeSS 代理的上一真实帧必须和该光流上一帧一致；若呈现跳过源帧，reset 或重新建立正确帧对，不能把 B→A 光流用于 C→A。
-- 给每个在途真实帧附 guidance lease 或安全的快照纹理，不能直接借用下一次 `graph.process` 会覆盖的 `flowTex_`。颜色、motion、depth 的资源与描述符复用都受消费者 fence 约束。
-- `RV_UNTIL_NEXT_PRESENT` 的输入只能在对应 Present 后按队列顺序重用；额外记录 Present 后的 GPU signal 作为池回收依据。跨队列用 GPU wait；不能只看到函数返回就从别的队列覆盖资源。`RV_ONLY_NOW` 会要求 SDK 记录复制，须计入成本。
-- 首版按匹配的视频插值区适配运动/深度尺寸。光流计算分辨率与 SDK 接收 guidance 分辨率分别记录。Intel guide 推荐低分辨率 motion，但同版头文件已将 `HIGH_RES_MV` 标为 deprecated/no effect；不能靠切这个 flag 宣称优化成功，须以实际资源尺寸、结果和耗时验证。
+- SDR frame after color using NR, before player OSD. RG16F motion, equal-size depth, frame ID, view/projection, and reset are provided; the fixed plane depth and unit matrix must be clearly stated in the experiment record. No additional default depth model is introduced.
+- remove `sourceFrameId / settingsRevision / epoch`, record the previous source ID corresponding to motion. The last real frame of the XeSS agent must be consistent with the previous frame of this optical flow; if the source frame is skipped, reset or the correct frame pair is re-established, the B→A optical flow cannot be used for C→A.
+- Attach a guidance lease or secure snapshot texture to each real frame in transit and cannot directly borrow it for the next time `graph.process` will be covered `flowTex_`. Resource and descriptor reuse of color, motion, and depth are subject to consumer fence constraints.
+- `RV_UNTIL_NEXT_PRESENT` The input can only be reused in queue order after the corresponding Present; the GPU signal after the Present is additionally recorded as the basis for pool recycling. Use GPU wait across queues; you cannot overwrite resources from other queues just by seeing the function return.`RV_ONLY_NOW` SDK record copying will be required and must be included in the cost.
+- The first version adapts motion/depth dimensions to match the video interpolation area. The optical flow calculation resolution and the SDK guidance resolution are recorded separately. Intel guide recommends low-resolution motion, but the header file of the same version has `HIGH_RES_MV` Marked as deprecated/no effect; this flag cannot be relied upon to claim optimization success, and must be verified with actual resource size, results and time consumption.
 
-**调度与 UI：**
+**Scheduling and UI:**
 
-- XeSS 接管的是生成子帧和子帧节奏。Veyra 仍负责真实视频 PTS、文件背压、音频主时钟、采集取样和取消；不要给 XeSS 路线构造伪 `BatchFrame::Generated`。
-- 真实帧的 PTS/输入就绪等待放在 `xellSleep` 前；为一个真实帧 ID 提供准确的 simulation、render-submit、Present markers。窗口无需游戏输入模拟，marker 只描述本应用真实工作区间，不伪造采集延迟。
-- XeLL 的可选限帧由自身 API 管；旧 `PresentationScheduler` 的 generated 子帧 deadline 不再叠加在 XeSS 后面。采集 mailbox 仍为 1；内外队列、源帧年龄和 VSync/VRR 需要一起测，不能通过更深缓冲换漂亮 FPS。
-- `frameRenderTime` 仅填文档所述的真实基础帧时长；没有可信测量时允许填 0，不能拿单个 NR GPU ms 或倍率倒数顶替。
-- 播放器按钮/毛玻璃仍在视频区域外；已有独立字幕/OSD 层保持在生成之后。若字幕必须进入交换链则用公开 HUD-less/UI composition 资源合同。烧录 HUD 仍属于源像素，NR 的保护矩形不自动等于 XeSS 的 UI 保护。
-- 黑边使用明确的插值 subrect；宽高比、滚轮预览缩放/平移发生变化时同步变换 guidance 或 reset/bypass 该过渡。比较/分屏如无同帧匹配指导，则明确临时停止插值，不能让两条不同颜色历史混插。
-- 暂停、最小化、停流关闭插值；seek/切镜使用 `resetHistory` 跳过跨界插帧。销毁时先排空工作，释放 backbuffer/代理 COM 引用，销毁 XeSS，最后 XeLL。停止 Present 时不能继续无界提交 marker。
-- XeSS 不支持 DXGI exclusive fullscreen；现有播放器无边框视频全屏可以保留，须验证多屏、resize、模式展开和关闭重开。单进程仅一个活动 XeSS 代理交换链。
+- XeSS takes over the generation of subframes and subframe pacing. Veyra is still responsible for real video PTS, file backpressure, audio master clock, capture sampling and cancellation; do not construct fake `BatchFrame::Generated`. 
+- The PTS/input ready wait for the real frame is placed in `xellSleep` Ex; provide accurate simulation, render-submit, Present markers for a real frame ID. The window does not require game input simulation. The marker only describes the real working range of the application and does not fake the capture delay.
+- XeLL's optional frame limiting is managed by its own API; old `PresentationScheduler` The generated subframe deadline no longer stacks behind XeSS. The capture mailbox is still 1; the internal and external queues, source frame age and VSync/VRR need to be measured together, and beautiful FPS cannot be exchanged for deeper buffering.
+- `frameRenderTime` Only fill in the real basic frame duration described in the document; 0 is allowed when there is no credible measurement, and cannot be replaced by a single NR GPU ms or the reciprocal of the magnification.
+- Player button/frosted glass remains outside video area; existing independent subtitles/OSD layer remains after generation. If subtitles must enter the swap chain, use a public HUD-less/UI composition resource contract. The burned HUD still belongs to the source pixels, and NR's guard rectangle is not automatically equal to XeSS's UI guard.
+- Black borders use explicit interpolation subrect; synchronize transition guidance or reset/bypass the transition when aspect ratio, wheel preview zoom/pan changes. If there is no same-frame matching guidance in comparison/split screen, the interpolation will be explicitly stopped temporarily, and two different color histories cannot be interpolated together.
+- Pause, minimize, and stop flow to turn off interpolation; seek/cut lens use `resetHistory` Skip frame interpolation. When destroyed, first drain the work, release the backbuffer/proxy COM reference, destroy XeSS, and finally XeLL. Unbounded marker submission cannot continue while stopping Present.
+- XeSS does not support DXGI exclusive fullscreen; existing player borderless video full screen can be retained, multi-screen, resize, mode expansion and closing must be verified. There is only one active XeSS agent swap chain per process.
 
-**FPS 与导出：**
+**FPS & Export:**
 
-- 底栏“处理 fps”继续统计真实源帧 GPU 完成，不能乘 2。专业诊断另外显示代理应用 Present 率、SDK `framesPresented` 窗口计数、`frameGenResult`、启用状态与丢弃/重置。
-- Intel 将 `framesPresented` 作为输出帧率估计来源，但这不是物理扫描测量，也不独立证明每一帧有正确中间运动。必须和调试标记/输出内容观察结合。
-- 对视频导出，能力表标明 XeSS 当前仅实时显示可用；保留现有导出设置并让用户明确选择 DLSS/FRUC/关闭，不静默把 XeSS 导出改成别的算法。既有导出完整性检查保持现状。
+- The bottom bar "Processing fps" continues to count real source frames GPU completed and cannot be multiplied by 2. Professional diagnostics additionally show proxy application Present rate, SDK `framesPresented` window count,`frameGenResult`, enabled status and discard/reset.
+- Intel will `framesPresented` As a source of output frame rate estimates, this is not a physical scan measurement nor does it independently prove that each frame has correct intermediate motion. Must be combined with debug flag/output content observation.
+- For video export, the capabilities table indicates that XeSS is currently only available for real-time display; retain the existing export settings and let the user explicitly select DLSS/FRUC/Off, and do not silently change the XeSS export to another algorithm. Existing export integrity checks remain current.
 
-## 6. 专业模式的新增选项
+## 6. New options in professional mode
 
-| 控件 | 选项 / 行为 |
+| Control | Options/Behaviors |
 | --- | --- |
-| 运动估计 | `NVIDIA NVOF`、`AMD FidelityFX`；保留 NVOF 默认。关闭仅用于明确的诊断/回退 |
-| 光流档位 | NVOF 保留原三档；AMD 为 `性能` / `质量` 两段按钮，旁边显示实际 flow 尺寸 |
-| 补帧后端 | 保留 `DLSS` / `FRUC`，增加 `XeSS` |
-| 倍率 | XeSS 按本机能力显示可选值；5070 当前预期仅 `2X`，不显示可点击的假 3X/4X |
-| 状态 | requested/applied、正在重建、回退原因和实际处理尺寸；不把选择成功当作增强成功 |
+| motion estimation | `NVIDIA NVOF`, `AMD FidelityFX`;Keep NVOF default. Close only for explicit diagnostics/fallback |
+| Optical flow gear | NVOF retains the original three levels; AMD is `performance` / `quality` Two-segment button with actual flow size displayed next to it |
+| frame generation backend | reserve `DLSS` / `FRUC`,Increase `XeSS` |
+| magnification | XeSS displays optional values according to native capabilities; 5070 is currently expected only `2X`, don't show clickable fake 3X/4X |
+| state | requested/applied, rebuilding, rollback reason and actual processing size; do not regard selection success as enhancement success |
 
-全部沿用现有实时生效、失败回滚、还原默认、滚轮只滚页面的规则。新增 enum/预设字段保持旧文件值的解释不变。日常模式不新增整片参数面板。
+All the existing rules of taking effect in real time, rolling back on failure, restoring to default, and scrolling only the page will be used. New enum/default fields keep interpretation of old file values unchanged. The entire parameter panel is not added in daily mode.
 
-## 7. 分步施工与完成门槛
+## 7. Step-by-step construction and completion threshold
 
-| 顺序 | 交付 | 必须看到的证据 |
+| order | deliver | Must see evidence |
 | --- | --- | --- |
-| R0 固定依赖与基线 | 官方 SDK 来源、固定版本/文件清单、同素材现有后端基线；可选构建目标 | Git 无 SDK/runtime；实际 capability、源/内部/显示尺寸、输入/EXE/runtime 身份可追溯 |
-| R1 AMD OF 最小闭环 | `AmdOpticalFlowProvider` 与实际 graph 调用；NVOF 原路径保留；独立 motion 诊断 | FFX Create/Dispatch 成功；正负位移、奇数尺寸、reset 后正确；NR-only 同配置 A/B 与 GPU 时间 |
-| R2 XeSS 独立显示闭环 | 可复用的 XeSS runtime/交换链库，由薄 probe 组装；使用真实 NVOF/AMD guidance | 5070 实际能力、2X Present status、可见正确中间运动；Zero-MV 仅作诊断对照；暂停/恢复/resize 安全 |
-| R3 产品接入 | 每帧 guidance lease、graph/present 后端选择、XeLL 调度、字幕/预览/诊断 | 无跨帧/跨 epoch 资源污染；采集回放和文件 PTS/A/V；真实处理 FPS 不翻倍造假 |
-| R4 专业模式与回归 | 新选择项、持久化、错误提示、既有 UI 回归和现有 delivery | 当前代码/EXE 绑定的软件证据；原 DLSS/FRUC 与三入口功能无退步 |
-| R5 用户实卡比较 | 固定 PS5 30fps 场景，经采集60→处理30，比较后端 | 体验、画质、源帧年龄与实际帧节奏；才据此讨论默认推荐组合 |
+| R0 fixed dependency and baseline | Official SDK source, fixed version/file list, existing backend baseline for the same material; optional build targets | Git has no SDK/runtime; actual capability, source/internal/display size, input/EXE/runtime identity can be traced |
+| R1 AMD OF minimum closed loop | `AmdOpticalFlowProvider` Called with the actual graph; NVOF original path retained; independent motion diagnosis | FFX Create/Dispatch is successful; positive and negative displacement, odd size, correct after reset; NR-only with the same configuration A/B and GPU time |
+| R2 XeSS independent display closed loop | Reusable XeSS runtime/swap chain library, assembled by thin probe; uses real NVOF/AMD guidance | 5070 Actual capability, 2X Present status, visible correct intermediate motion; Zero-MV for diagnostic control only; pause/resume/resize safe |
+| R3 product access | Per-frame guidance lease, graph/present backend selection, XeLL scheduling, subtitles/preview/diagnostics | No cross-frame/cross-epoch resource pollution; capture playback and files PTS/A/V; real processing FPS without doubling and fraud |
+| R4 Pro Mode and Return | New options, persistence, error prompts, regression of existing UI and existing delivery | Software evidence of current code/EXE binding; original DLSS/FRUC and three-entry functions have no regression |
+| R5 user real card comparison | Fixed PS5 30fps scene, captured 60→process 30, comparison backend | Experience, image quality, source frame age and actual frame rhythm; discuss the default recommended combination based on this |
 
-probe 核心不能永久留在 `tools/*/main.cpp`。建议新增的实现位置为 `include/veyra/guidance` / `src/guidance` 的 AMD provider、`include/veyra/gfx` / `src/gfx` 的 XeSS runtime/交换链；通过现有 `VideoPresenter` 和 `EnhanceGraph` 使用。接口名以实施时最小改动为准，不要求额外造通用插件系统。
+The probe core cannot stay permanently `tools/*/main.cpp`. The recommended new implementation location is `include/veyra/guidance` / `src/guidance` AMD provider,`include/veyra/gfx` / `src/gfx` The XeSS runtime/swap chain; via existing `VideoPresenter` and `EnhanceGraph` use. The interface name is subject to minimal changes during implementation, and no additional general plug-in system is required.
 
-R1 如没有速度收益但能在明确场景改善运动/NR，可以作为用户可选质量档保留；若画质、性能均无收益，则停止扩建该候选。R2 独立成立，不以 AMD 胜出为必需条件。
+If R1 has no speed gain but can improve motion/NR in specific scenes, it can be retained as a user-selectable quality file; if there is no gain in image quality or performance, stop expanding this candidate. R2 is independent and does not require AMD to win.
 
-## 8. 怎样证明效果变好
+## 8. How to prove that the effect is getting better
 
-### 8.1 分离变量
+### 8.1 Separating variables
 
-同一素材、GPU/驱动、实际 SR/NR/FG/交换链尺寸、SR 档位、NR 参数、输出刷新方式、源处理帧率和 applied revision，按下面顺序比较：
+The same material, GPU/driver, actual SR/NR/FG/swap chain size, SR gear, NR parameters, output refresh method, source processing frame rate and applied revision are compared in the following order:
 
-1. 固定 SR/NR，FG 关闭：NVOF 对 AMD 性能/质量。
-2. 固定 NR/SR/光流：DLSS 2X 对 XeSS 2X；FRUC 2X 单列，因为它的内部光流无法由此 selector 替换。
-3. 比较完整 `SR + NR + XeSS 2X + AMD OF` 与当前完整链。
-4. 原生4K NR和实时内部NR分开，不用1080内部处理胜出冒充原生4K速度。
+1. Fixed SR/NR, FG off: NVOF on AMD performance/quality.
+2. Fixed NR/SR/optical flow: DLSS 2X vs. XeSS 2X; FRUC 2X single column because its internal optical flow cannot be replaced by this selector.
+3. relatively complete `SR + NR + XeSS 2X + AMD OF` with the current complete chain.
+4. Native 4K NR and real-time internal NR are separated, without 1080p internal processing to pass off native 4K speeds.
 
-测试输入以 1080p30/60→4K、原生4K18、原生4K30/60分组，先查 30 与 60 常用场景。15fps 是压力与伪影样本；30fps→XeSS2X目标60，15fps→XeSS2X目标30。**不能把 XeSS 2X 与旧 DLSS/FRUC 4X 的 GPU 占用直接对比后宣布算法更快。**
+The test input is grouped into 1080p30/60→4K, native 4K18, and native 4K30/60. Check the common scenarios of 30 and 60 first. 15fps is a stress and artifact sample; 30fps → XeSS2X target 60, 15fps → XeSS2X target 30. **You cannot directly compare the GPU usage of XeSS 2X to the old DLSS/FRUC 4X and declare the algorithm faster. **
 
-复用已有 capture60→30 取样选项，先在 graph 前进行。不把重复60帧送完全部增强再在 Present 减半；不得靠改写PTS假造“30fps内容”。
+Reuse the existing capture60→30 sampling option, first do it before graph. Do not send all the enhancements to the repeated 60 frames and then cut them in half in Present; do not fake "30fps content" by rewriting PTS.
 
-### 8.2 正确性和质量
+### 8.2 Correctness and quality
 
-- 光流：已知整/半像素位移、正负方向、遮挡、出界、细线、低纹理、固定文字、亮度突变；同时观察输入、flow 和 warp residual。
-- AMD 必须确认 reset 首帧及下一帧恢复，不能沿用旧 context 金字塔。固定 confidence=0.65 不算验证通过。
-- XeSS：使用官方 `SHOW_ONLY_INTERPOLATION`、`TAG_INTERPOLATED_FRAMES`、`PRESENT_FAILED_INTERPOLATION` 和 Present status 检查。这些 debug 开关只在短测启用。
-- `SHOW_ONLY_INTERPOLATION` 失败时可显示原帧，所以它单独不证明成功；SDK计数也不足。结合调试标记、确定性平移的中间位置和必要的测试录制/Inspector 抓取，排除重复帧、黑帧和简单混合。
-- 不能用当前 `readPresentedFrameForTest` 直接读应用 backbuffer来证明 XeSS 插值，因为生成帧在代理内部。诊断录屏只用于验证，不进入正常采集或导出路径。
-- 没有真实 depth 时重点观察显露区域、近远景、人物肢体、字幕和不规则运动。静止截图更锐不能证明时间稳定。
+- Optical flow: known whole/half pixel displacement, positive and negative directions, occlusion, out-of-bounds, thin lines, low texture, fixed text, brightness mutation; observe input, flow and warp residual at the same time.
+- AMD must confirm reset first frame and next frame recovery, and cannot continue to use the old context pyramid. Fixed confidence=0.65 does not count as verification passing.
+- XeSS: Use official `SHOW_ONLY_INTERPOLATION`, `TAG_INTERPOLATED_FRAMES`, `PRESENT_FAILED_INTERPOLATION` and Present status checks. These debug switches are only enabled for short tests.
+- `SHOW_ONLY_INTERPOLATION` The original frame can be displayed on failure, so it alone does not prove success; the SDK count is also insufficient. Combined with debug markers, deterministic panned mid-positions and necessary test recordings/Inspector grabs to exclude duplicate frames, black frames and simple blends.
+- Cannot use current `readPresentedFrameForTest` Direct reading of the application backbuffer demonstrates XeSS interpolation since the generated frames are internal to the agent. Diagnostic screen recording is only for verification and does not enter the normal capture or export path.
+- When there is no real depth, focus on observing exposed areas, near and far shots, character limbs, subtitles and irregular movements. Sharper still screenshots do not prove temporal stability.
 
-### 8.3 性能和节奏
+### 8.3 Performance and Cadence
 
-- 记录源到达/处理/有意取样丢弃、有效生成、SDK输出计数、Present间隔P95/最大值、源帧年龄、A/V、重置/重建耗时、显存和在途资源上限。
-- AMD OF GPU query与准备/稠密化/置信度分开；XeSS Present CPU耗时与内部GPU插值成本分开。没有可准确取得的纯内核时间时标未测，采用完整链吞吐、输出节奏及GPU trace对比，不用CPU调用时间充数。
-- 先做10–30秒窄测，有实际收益再做三次60–120秒固定配置对照。**每次完整测试独立外部上限290秒，不是所有测试合计5分钟。** GPU场景串行。
-- 候选推荐条件：收益可重复且大于波动，正确性和自然画质不退步，不靠增加延迟/队列深度换流畅。无测量前不许写“低于10ms”“GPU60%”或“比 Magpie 更快”。
+- Record source arrival/processing/intentional sample discarding, valid generation, SDK output count, Present interval P95/maximum value, source frame age, A/V, reset/rebuild time, video memory and in-transit resource limit.
+- AMD OF GPU query is separated from preparation/densification/confidence; XeSS Present CPU time consumption is separated from internal GPU interpolation cost. There is no pure kernel time scale that can be accurately obtained and has not been measured. The complete chain throughput, output rhythm and GPU trace are used for comparison without CPU call time.
+- First do a 10-30 second narrow test, and then do three 60-120 second fixed configuration comparisons if there are actual benefits. **Independent external cap of 290 seconds per full test, not 5 minutes total for all tests. ** GPU scene serialization.
+- Candidate recommendation conditions: The income is repeatable and greater than the fluctuation, the accuracy and natural image quality do not deteriorate, and the smoothness does not depend on increasing delay/queue depth. Do not write "less than 10ms", "GPU60%" or "faster than Magpie" without measurement.
 
-## 9. 依赖与复用方式
+## 9. Dependency and reuse methods
 
-本轮没有复制 Magpie 代码进入产品或引入新的受版本控制 DLL。AMD OF 和 XeSS 开发依赖仍在本地忽略目录，产品以其公开接口独立接入，不需要复制 Magpie 的整套 Renderer/UI。
+This round did not copy Magpie code into production or introduce new versioned DLLs. AMD OF and XeSS development dependencies still ignore the local directory, and the products are independently connected with their public interfaces, without copying Magpie's entire Renderer/UI.
 
-- AMD 当前大 SDK 是混合许可证；已核对 OF `.h/.cpp` 和相关 shader 在 MIT 文件清单内，源文件本身也有 MIT notice。可以使用该子集，但必须保留逐文件来源、版权和完整 notice，不能把整个 Redstone SDK 当 MIT。
-- Intel `LICENSE.txt` 允许原样再分发二进制并保留许可/版权，禁止修改与逆向。后续成套 DLL、运行库、notice 和 manifest 外置，头文件不因 `main` 新增部分 MIT 文件就假定全部开放。本文不更改 Veyra 的 GPLv3；分发集成版时须核对相容性/所需链接许可，不能仅凭外置 DLL 判定已解决。
-- 本项目已有开源复用授权与 GPLv3，不再因泛泛的“不能复制竞品”阻塞研究；若实施中采用 Magpie 原创实现，按实际复用文件保留 GPL 来源及对应源码义务，并另核对第三方二进制，不能机械改名抹去归因。
-- 官方 SDK开发资产保存在 `third_party_local`，运行时在 `runtime_local` 或受控 staging；不写进源码、Git LFS或资源文件。AMD源码子集未来若需版本化，只能按已核对许可单独引入，不能把整个SDK目录提交。
-- 本轮不下载/替换/执行运行时，不更新 Release 或远端。本机已有 XeLL 1.3.0.5 仅为观察对象；官方 v3.0.2 的暂停相关修复应纳入选版。
+- AMD's current large SDK is a hybrid license; checked OF `.h/.cpp` and related shaders are in the MIT file manifest, and the source file itself also has an MIT notice. This subset can be used, but file-by-file source, copyright, and complete notice must be retained. The entire Redstone SDK cannot be regarded as MIT.
+- Intel `LICENSE.txt` Redistribution of binaries as-is is allowed and license/copyright is retained, modification and reversing is prohibited. Subsequent sets of DLLs, runtime libraries, notices and manifests are externally installed, and the header files are not affected by the `main` Adding some MIT files assumes all are open. This article does not change Veyra's GPLv3; compatibility/required link permissions must be checked when distributing an integrated version, and cannot be determined based on external DLLs alone.
+- This project has open source reuse authorization and GPLv3, so it no longer blocks research due to the general "cannot copy competing products"; if Magpie original implementation is used in implementation, the GPL source and corresponding source code obligations shall be retained according to the actual reused files, and third-party binaries will also be checked, and attribution cannot be mechanically changed by name change.
+- Official SDK development assets are saved in `third_party_local`, when running `runtime_local` or controlled staging; does not write to source code, Git LFS, or resource files. If a subset of AMD source code needs to be versioned in the future, it can only be introduced separately according to the verified license, and the entire SDK directory cannot be submitted.
+- This round does not download/replace/execute the runtime, and does not update the Release or remote end. The machine already has XeLL 1.3.0.5 for observation only; the suspension-related fixes for official v3.0.2 should be included in the selection.
 
-## 10. 本轮结果与下一步
+## 10. Results of this round and next step
 
-实际执行：Git 状态/日志、`rg`与源码读取、`gh api` 查询 Magpie/Intel/AMD 的固定提交、树、Release和compare，以及官方 raw 文档/源码下载到忽略目录；本机 Magpie版本读取；应用和指定NR hash/签名核对。随后完成 Release 构建，并执行契约、预设、XeSS 和 AMD OF 短测。
+Actual execution: Git status/log,`rg`and source code reading,`gh api` Query the fixed commits, trees, releases and compares of Magpie/Intel/AMD, and download the official raw documents/source code to the ignore directory; read the native Magpie version; apply and specify NR hash/signature verification. Release builds are then completed and contracts, presets, XeSS and AMD OF short tests are performed.
 
-`veyra_repair_contract_tests.exe` 的 36 项检查通过；`veyra_repair_preset_tests.exe` 使用临时预设文件路径通过；`veyra_motion_validation_tests.exe` 的水平/垂直 confidence 验证及 D3D12 debug 检查通过。RTX 5070 上的 `veyra_experimental_backend_tests.exe xess` 成功完成 XeSS 初始化、资源标记和 Present，记录 `generated=43`、`debugErrors=0`；`... amd` 成功完成 AMD OF Create/Dispatch/Destroy，记录 `amdDispatches=48`、`debugErrors=0`，且非周期纹理平移的最终 canonical flow 为右移 `(-2, 0)`、左移 `(2, 0)`；`... sr2k` 与 `... sr8k` 各完成三次 DLSS SR Evaluate，并读回确认非黑的 `2560x1440` 与 `7680x4320` 输出。每项执行均少于五秒。这些短测只证明本机 SDK 调用、资源提交、AMD OF 所测方向和所测 SR 输出，不证明真实扫描输出帧率、画质、AMD GPU 兼容性、实卡效果、8K 实时性或长期稳定性。
+`veyra_repair_contract_tests.exe` Passed 36 inspections;`veyra_repair_preset_tests.exe` Use temporary default file path to pass;`veyra_motion_validation_tests.exe` The horizontal/vertical confidence verification and D3D12 debug check passed. on RTX 5070 `veyra_experimental_backend_tests.exe xess` Successful completion of XeSS initialization, resource tagging, and Present, logged `generated=43`, `debugErrors=0`; `... amd` Successful completion of AMD OF Create/Dispatch/Destroy, record `amdDispatches=48`, `debugErrors=0`, and the final canonical flow of aperiodic texture translation is right shift `(-2, 0)`, shift left `(2, 0)`; `... sr2k` and `... sr8k` Complete DLSS SR Evaluate three times each, and read back to confirm that it is not black `2560x1440` and `7680x4320` output. Each execution takes less than five seconds. These short tests only prove the native SDK call, resource submission, AMD OF measured direction and measured SR output, but do not prove the real scan output frame rate, image quality, AMD GPU compatibility, real card effect, 8K real-time performance or long-term stability.
 
-本轮应用 EXE 由当前 Release 构建生成；指定 NR hash 仍为 `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`，签名 Valid。没有修改控制面或原始产品方案，没有 push、Release 或 Runtime Pack 变更。
+This round of application EXE is generated by the current Release build; the specified NR hash is still `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`, signature Valid. There are no modifications to the control surface or original product solution, no push, release or runtime pack changes.
 
-查询失败留实记录：尝试 Intel Release 名称 `v3.0` 得到404，随后采用已核实存在的 `v3.0.2`；一次 Windows `rg`字面通配路径失败，已改用结构化manifest及实际文件枚举。均非效果测试失败或成功。
+If the query fails, leave a real record: try the Intel Release name `v3.0` Get 404, then use the verified existence `v3.0.2`;once Windows `rg`Literal wildcard paths failed, and structured manifests and actual file enumerations were used instead. None of the effectiveness tests failed or succeeded.
 
-本文原下一条任务为R0/R1的AMD光流诊断，现已完成窄范围实现与 SDK 提交测试。下一步是 AMD 实机兼容性、真实呈现节奏和画质对照；AMD NR 的后续边界仍以 [补充方案](SR_TARGETS_AMD_NR_PLAN_2026-09-10.md) 为准。当前不把实验后端标为可交付的 AMD DLSS5。
+The original next task of this article was AMD optical flow diagnosis for R0/R1, and now the narrow-range implementation and SDK submission testing have been completed. The next step is AMD real machine compatibility, real rendering rhythm and image quality comparison; the subsequent boundaries of AMD NR are still based on [Supplementary Plan](SR_TARGETS_AMD_NR_PLAN_2026-09-10.md) shall prevail. Experimental backends are not currently marked as shippable for AMD DLSS5.
 
-## 11. 原始来源
+## 11. Original Source
 
-- [Magpie 固定提交的 AMD 光流实现](https://github.com/SAOG0721/Magpie/blob/ac1cc8b0f2efc78323898395cc1336bcbecdc276/src/Magpie.Core/AmdOpticalFlowProvider.cpp)
-- [Magpie 固定提交的 XeSS 呈现实现](https://github.com/SAOG0721/Magpie/blob/ac1cc8b0f2efc78323898395cc1336bcbecdc276/src/Magpie.Core/XeSSFGPresenter.cpp)
-- [Magpie XeSS 效果器标记](https://github.com/SAOG0721/Magpie/blob/ac1cc8b0f2efc78323898395cc1336bcbecdc276/src/Effects/XeSSFG/XeSS_MultiFrameGeneration_ZeroMV.hlsl)
-- [Intel XeSS-FG 官方指南与硬件限制](https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/doc/xess_fg_developer_guide_english.md#requirements)
-- [Intel XeLL 官方调度指南](https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/doc/xell_developer_guide_english.md)
-- [Intel FG 头文件：HIGH_RES_MV 为 deprecated](https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/inc/xess_fg/xefg_swapchain.h)
-- [Intel v3.0.2 发布记录](https://github.com/intel/xess/releases/tag/v3.0.2)
-- [Intel SDK 许可证](https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/LICENSE.txt)
-- [AMD 官方 Optical Flow 算法与输入输出说明，v1.1.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/c6efa6bf7f2027b3ec94f28578bb5965eabb9e55/docs/techniques/optical-flow.md)
-- [AMD 当前 Optical Flow API](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/60f4ea81909200d8542eca14dccb2628b763a9a3/Kits/FidelityFX/framegeneration/fsr3/include/ffx_opticalflow.h)
-- [AMD 当前 Optical Flow 实现](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/60f4ea81909200d8542eca14dccb2628b763a9a3/Kits/FidelityFX/framegeneration/fsr3/internal/ffx_opticalflow.cpp)
-- [AMD 逐文件许可清单](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/60f4ea81909200d8542eca14dccb2628b763a9a3/Kits/FidelityFX/docs/license.md)
+- [Magpie fixed commit for AMD optical flow implementation](https://github.com/SAOG0721/Magpie/blob/ac1cc8b0f2efc78323898395cc1336bcbecdc276/src/Magpie.Core/AmdOpticalFlowProvider.cpp)
+- [Magpie fixed commit XeSS rendering implementation](https://github.com/SAOG0721/Magpie/blob/ac1cc8b0f2efc78323898395cc1336bcbecdc276/src/Magpie.Core/XeSSFGPresenter.cpp)
+- [Magpie XeSS Effect Marker](https://github.com/SAOG0721/Magpie/blob/ac1cc8b0f2efc78323898395cc1336bcbecdc276/src/Effects/XeSSFG/XeSS_MultiFrameGeneration_ZeroMV.hlsl)
+- [Intel XeSS-FG Official Guide and Hardware Limitations](https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/doc/xess_fg_developer_guide_english.md#requirements)
+- [Intel XeLL Official Scheduling Guide](https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/doc/xell_developer_guide_english.md)
+- [Intel FG header file: HIGH_RES_MV is deprecated](https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/inc/xess_fg/xefg_swapchain.h)
+- [Intel v3.0.2 release record](https://github.com/intel/xess/releases/tag/v3.0.2)
+- [Intel SDK License](https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/LICENSE.txt)
+- [AMD official Optical Flow algorithm and input and output instructions, v1.1.4](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/c6efa6bf7f2027b3ec94f28578bb5965eabb9e55/docs/techniques/optical-flow.md)
+- [AMD Current Optical Flow API](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/60f4ea81909200d8542eca14dccb2628b763a9a3/Kits/FidelityFX/framegeneration/fsr3/include/ffx_opticalflow.h)
+- [AMD’s current Optical Flow implementation](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/60f4ea81909200d8542eca14dccb2628b763a9a3/Kits/FidelityFX/framegeneration/fsr3/internal/ffx_opticalflow.cpp)
+- [AMD File-by-File License Checklist](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/60f4ea81909200d8542eca14dccb2628b763a9a3/Kits/FidelityFX/docs/license.md)

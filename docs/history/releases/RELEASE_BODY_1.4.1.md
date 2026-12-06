@@ -1,42 +1,42 @@
-Windows 视频播放器与采集卡增强工具。**1.4.1 重点修复 RTX 30/40 DLSS 补帧，以及持续运行后“补帧受限”的问题。**
+Windows video player and capture card enhancement tool. **1.4.1 focuses on fixing RTX 30/40 DLSS frame generation and the problem of "limited frame generation" after continuous operation. **
 
-下载 **`Veyra-1.4.1-win64-portable.zip`**，完整解压后运行 `Veyra.exe`。另两个 ZIP 是依赖对应源码，普通用户无需下载。
+download **`Veyra-1.4.1-win64-portable.zip`**, run after complete decompression `Veyra.exe`. The other two ZIPs rely on the corresponding source code, and ordinary users do not need to download them.
 
-## 重点修复
+## Key repairs
 
-- **RTX 30/40 最高 6X DLSS 补帧**：修复无法开启、请求高倍率却回到 2X，以及 **RTX 3060 开启后卡死**。修正兼容初始化、网络选择、资源处理和异常探测退出。
-- **运行一段时间后补帧受限**：修复统计、队列等待和恢复调度错误，避免显卡未满载却长期不再补帧；同步修复 6X 的批次数组、计时与资源交接。
-- **RTX 50 保持原生路径**。受影响用户已反馈最新测试包可用；30/40 兼容解锁仍属社区实验功能，未宣称所有型号和驱动组合均已验证。
+- **RTX 30/40 up to 6X DLSS frame generation **: Fixed issues with not being able to open, requesting high magnification but returning to 2X, and **RTX 3060 freezing after opening**. Fixed compatibility initialization, network selection, resource handling and exception detection exit.
+- **Frame generation is limited after running for a period of time**: Fix statistics, queue waiting and recovery scheduling errors to avoid long-term frame generation when the graphics card is not fully loaded; simultaneously fix the batch array, timing and resource handover of 6X.
+- **RTX 50 keeps native path**. Affected users have reported that the latest test package is available; 30/40 compatibility unlocking is still a community experimental function, and it is not claimed that all models and driver combinations have been verified.
 
-## 用户实测截图
+## User actual test screenshots
 
-**RTX 4070：4K IMAX 素材，DLSS 6X，NR/SR 关闭。** 软件显示提交 360.0 fps，当前状态正常。
+**RTX 4070: 4K IMAX footage, DLSS 6X, NR/SR off. ** The software shows submission at 360.0 fps, the current status is normal.
 
-<p align="center"><img src="https://github.com/Likely7/Veyra-NRVideo/releases/download/v1.4.1/rtx4070-dlss6x-imax.png" alt="RTX 4070：IMAX 素材与 DLSS 6X 设置" width="900"></p>
+<p align="center"><img src="https://github.com/Likely7/Veyra-NRVideo/releases/download/v1.4.1/rtx4070-dlss6x-imax.png" alt="RTX 4070: IMAX footage and DLSS 6X settings" width="900"></p>
 
-**RTX 4070：任务管理器与播放状态同屏。** 截图显示 GPU 64%，DLSS 6X，软件显示提交 360.0 fps。
+**RTX 4070: Task manager and playback status are on the same screen. **Screenshot shows GPU 64%, DLSS 6X, software shows submission 360.0 fps.
 
-<p align="center"><img src="https://github.com/Likely7/Veyra-NRVideo/releases/download/v1.4.1/rtx4070-dlss6x-gpu.png" alt="RTX 4070：DLSS 6X 播放与 GPU 状态" width="900"></p>
+<p align="center"><img src="https://github.com/Likely7/Veyra-NRVideo/releases/download/v1.4.1/rtx4070-dlss6x-gpu.png" alt="RTX 4070: DLSS 6X playback and GPU status" width="900"></p>
 
-**RTX 5070：4K 输入/输出，1080p 内部 NR 处理与 DLSS 6X。** 截图显示 GPU 61%，软件显示提交 180.0 fps，当前状态正常。
+**RTX 5070: 4K in/out, 1080p internal NR processing with DLSS 6X. **Screenshot shows GPU 61%, software shows submission 180.0 fps, current status is normal.
 
-<p align="center"><img src="https://github.com/Likely7/Veyra-NRVideo/releases/download/v1.4.1/rtx5070-nr-dlss6x.png" alt="RTX 5070：NR 与 DLSS 6X 同时运行" width="900"></p>
+<p align="center"><img src="https://github.com/Likely7/Veyra-NRVideo/releases/download/v1.4.1/rtx5070-nr-dlss6x.png" alt="RTX 5070: NR running simultaneously with DLSS 6X" width="900"></p>
 
-以上为用户提供的实测截图；帧率是软件“显示提交”读数，不代表显示器的物理刷新率，也不是所有素材与设置的性能承诺。
+The above are actual measured screenshots provided by users; the frame rate is the software's "display submission" reading and does not represent the physical refresh rate of the monitor, nor is it a performance commitment for all materials and settings.
 
-## 其他更新
+## Other updates
 
-- MKV **主/副字幕可选、内嵌音轨可切换**，导出跟随所选音轨；多字幕大文件改为单次后台扫描，优化打开速度和拖动定位。
-- 修复 **NR/SR 等设置重启后丢失**、启动增强时拖动卡住，以及无声视频欠速后播放变慢。
-- 播放期间阻止自动屏保和休眠；暂停、停止后恢复系统正常策略。
-- 修正先开 NR 再开 XeSS 时的呈现缓冲索引不一致。
-- 修复音频输出故障触发整个采集图误重启、画面突然卡顿；改进圆刚音频设备定位、初始化时序与诊断。
-- 修复 **NVENC 版本兼容与导出错误回传**；取消导出资格门禁和完成后的整片逐帧复检，编码封装完成即可结束。保留 VFR 时间间隔，HDR 自动选择 HEVC Main10，并修复 6X 资源容量和取消导出清理。
-- 整合色彩分组折叠、预设保存行与底部设置状态改进。
+- MKV **Main/subtitles are optional, and the embedded audio track can be switched**, and the export follows the selected audio track; large multi-subtitle files are changed to a single background scan, optimizing the opening speed and dragging positioning.
+- Fixes: **NR/SR and other settings are lost after restarting**, dragging gets stuck when starting enhancement, and playback of silent videos becomes slower after underspeeding.
+- Prevent automatic screensaver and hibernation during playback; restore the system to normal policy after pausing or stopping.
+- Fixed rendering buffer index inconsistency when opening NR first and then XeSS.
+- Fixed an audio output failure that triggered an erroneous restart of the entire capture graph and a sudden stutter on the screen; improved AVerMedia audio device positioning, initialization timing, and diagnosis.
+- Fix **NVENC version compatibility and export error return**; cancel the export qualification access control and complete frame-by-frame recheck of the entire film, and the encoding and encapsulation is completed to end. Preserve VFR time intervals, HDR auto-select HEVC Main10, and fix 6X resource capacity and cancel export cleanup.
+- Integrated color grouping collapse, preset save row and bottom setting status improvements.
 
-完整变更、测试与边界：[1.4.1 更新说明](https://github.com/Likely7/Veyra-NRVideo/blob/v1.4.1/docs/RELEASE_NOTES_1.4.1.md)。
+Complete changes, testing and boundaries: [1.4.1 Update Notes](https://github.com/Likely7/Veyra-NRVideo/blob/v1.4.1/docs/RELEASE_NOTES_1.4.1.md). 
 
-高分辨率全增强仍受单帧处理预算限制，本次不承诺所有设置满帧率。部分合成图案的 6X 插值位置误差仍有待改善。圆刚各型号 5.1、AMD/Intel 组合仍需对应硬件验证。实验运行组件不代表厂商认证；原有 DLL 身份、许可证和源码分离方式保持。
+High-resolution full enhancement is still limited by the single-frame processing budget, and this time we do not promise full frame rate for all settings. The 6X interpolated position error on some synthetic patterns still needs improvement. Each model of AVerMedia 5.1 and AMD/Intel combinations still require corresponding hardware verification. Experimental running components do not represent manufacturer certification; the original DLL identity, license and source code separation method are maintained.
 
 ## English
 
@@ -46,13 +46,13 @@ Also fixes embedded subtitle/audio selection, large-MKV startup and seeking, sav
 
 Download the portable ZIP. The other two archives provide corresponding dependency source. See the full notes for testing and remaining limitations.
 
-## 支持与反馈
+## Support and feedback
 
-如果这个项目帮到了你，可以请作者喝杯咖啡（微信扫码，完全自愿，不影响任何功能）；有问题或想第一时间拿到 beta 版，欢迎进群。
+If this project helps you, you can invite the author for a cup of coffee (scanning the code on WeChat is completely voluntary and does not affect any functions); if you have any questions or want to get the beta version as soon as possible, please join the group.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="微信赞助" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat Sponsored" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/community-group.jpg" alt="Veyra 交流群 / bug 反馈 / beta 版本" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/community-group.jpg" alt="Veyra communication group / bug feedback / beta version" width="220">
 </p>
-<p align="center"><small>左：微信赞助　右：Veyra 交流群（bug 反馈与 beta 版本发布）</small></p>
+<p align="center"><small>Left: WeChat sponsorship Right: Veyra communication group (bug feedback and beta version release)</small></p>

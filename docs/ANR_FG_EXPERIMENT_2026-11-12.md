@@ -1,69 +1,69 @@
-# ANR FG 本地完整接入（2026-11-12）
+# ANR FG local complete access (2026-11-12)
 
-本次实现上游现有 ANR FG 的完整本地接入：2X、3X、4X、5X、6X，SDR/HDR，列表/节点编辑，预设与会话恢复，NR/SR 共存，热切换、暂停恢复、尺寸/历史重置、错误回退，以及产品导出执行器。不是仅添加菜单或 SDR 2X 演示。ANR SR/RR 尚无可用组件，不放占位选项。节点模式沿用 Veyra 现有预览能力；所有后端的节点图导出当前都明确拒绝，本轮没有伪称支持它。
+This time, complete local access to the existing ANR FG upstream is achieved: 2X, 3X, 4X, 5X, 6X, SDR/HDR, list/node editing, preset and session recovery, NR/SR coexistence, hot switch, pause recovery, size/history reset, error fallback, and product export actuator. Not just adding menus or SDR 2X demos. ANR SR/RR There are no components available yet, and no placeholder options are included. Node mode inherits Veyra's existing preview capabilities; node graph exports from all backends are currently explicitly rejected, with no pretense of support for it this round.
 
-源码分支 `codex/anr-fg-experiment-20261112`，起点 `6e3747a66534f46231755367b1bf5c3653702f81`，标签 `checkpoint/pre-anr-fg-20261112`。工作树 `E:/项目/Veyra/worktrees/anr-fg-experiment-20261112`；构建/日志/测试/报告/临时文件分别在 `E:/项目/Veyra/{build,logs,tests,reports,tmp}/codex-anr-fg-20261112`。Claude 的另一棵脏树和共享构建保持独立；未合 main、push、发布或关机。
+Source branch `codex/anr-fg-experiment-20261112`,starting point `6e3747a66534f46231755367b1bf5c3653702f81`,Label `checkpoint/pre-anr-fg-20261112`. working tree `E:/项目/Veyra/worktrees/anr-fg-experiment-20261112`;Build/Log/Test/Report/Temporary files are respectively in `E:/项目/Veyra/{build,logs,tests,reports,tmp}/codex-anr-fg-20261112`. Claude's other dirty tree and the shared build remain separate; they are not mained, pushed, released, or shut down.
 
-## 上游与接口事实
+## Upstream and interface facts
 
-固定研究提交 `20a5e7731d899eca3a289904929879588448664d`，官方 [FG-V.B15](https://github.com/apex-compute/ANR/releases/tag/FG-V.B15)。本地使用已核验的官方 addon，19 个原始文件记录在报告 `ANR-RUNTIME.json`；DLL SHA-256 为 `ae7424b87d13a0e3a9a99dd02d1ea35b9de96c2caa9cd4300d73bac5bb0cf4e8`，3706880 字节，NotSigned。它是 ANR 的运行库，不能冒称 NVIDIA 原版。
+Fixed research submission `20a5e7731d899eca3a289904929879588448664d`, official [FG-V.B15](https://github.com/apex-compute/ANR/releases/tag/FG-V.B15). Local use of verified official addons, 19 original files recorded in the report `ANR-RUNTIME.json`;DLL SHA-256 is `ae7424b87d13a0e3a9a99dd02d1ea35b9de96c2caa9cd4300d73bac5bb0cf4e8`, 3706880 bytes, NotSigned. It is the runtime library of ANR and cannot be pretended to be the original version of NVIDIA.
 
-核心实现未公开，明确的核心集成/分发许可未找到；full 下载包中的 OptiScaler GPL 许可不能代替 ANR 核心许可。本轮按用户要求只做本地实验，不公开分发。上游提供的 5090 跑分不作为 Veyra 本机性能证明。参见 `THIRD_PARTY_NOTICES.md` 和独立研究报告 `E:/项目/Veyra/reports/codex-anr-research-20261112/FINDINGS.md`。
+The core implementation is not public and an explicit core integration/distribution license was not found; the OptiScaler GPL license in the full download package does not replace the ANR core license. This round only performs local experiments according to user requirements and will not be distributed publicly. The 5090 score provided by upstream does not serve as proof of Veyra's native performance. See `THIRD_PARTY_NOTICES.md` and independent research reports `E:/项目/Veyra/reports/codex-anr-research-20261112/FINDINGS.md`. 
 
-自主编写 `AnrProvider` 适配器，绝对路径加载独立 DLL，检查必要导出、初始化结果和实际倍率能力，复用现有 SDK 参数写入器与 Veyra 共享增强图；不复制无许可 ANR/OptiScaler 算法或安装器，不引入 Streamline。ANR 自身 Windows 二进制内部有 Vulkan 桥接和队列 hook，不能宣称它是完全不含 hook 的原生 D3D12 算法。
+Self-written `AnrProvider` Adapter, absolute path loads standalone DLL, checks necessary exports, initialization results and actual scaling capabilities, reuses existing SDK parameter writer to share enhancement graph with Veyra; does not copy unlicensed ANR/OptiScaler algorithms or installers, does not introduce Streamline. ANR's own Windows binary has Vulkan bridge and queue hooks inside, and it cannot be claimed to be a native D3D12 algorithm without hooks at all.
 
-每张图独立参数和 Feature；同设备/路径的初始化模块共享持有，最后一个使用者才 shutdown。最后释放与新建在同一锁内串行，避免换设置时旧图销毁把新图关闭。NVIDIA NR/SR/FG 保留自己的模块和生命周期。
+Each picture has independent parameters and features; they are shared with the initialization module of the device/path, and the last user shuts down. Finally, the release and creation are serialized in the same lock to avoid the destruction of the old picture and the closing of the new picture when changing settings. NVIDIA NR/SR/FG retains its own modules and lifecycle.
 
-两个实测发现必须在消费者边界转换：
+Two empirical findings must be translated at the consumer boundary:
 
-- 原生 DLSSG 使用归一化反向运动；ANR B15 使用 current→previous 像素运动。直接套用 DLSS 参数时 API 成功却没有正确中间位置。用精确平移真值比较五种参数后固定 ANR scale=(1,1)，不改共享光流。
-- ANR B15 Vulkan 桥接对 depth/motion 的进入/退出状态为 COPY_DEST；共享图是 NON_PIXEL_SHADER_RESOURCE。首次调试层报27项错误，适配器现在包围调用转换并恢复，原生 DLSS 的资源契约不变。
+- Native DLSSG uses normalized inverse motion; ANR B15 uses current→previous pixel motion. When applying DLSS parameters directly, the API succeeds but does not have the correct intermediate position. After comparing the five parameters with accurate translation true values, ANR scale=(1,1) is fixed, and the shared optical flow is not changed.
+- ANR B15 Vulkan bridge entry/exit status for depth/motion is COPY_DEST; shared graph is NON_PIXEL_SHADER_RESOURCE. The first debugging layer reported 27 errors. The adapter now surrounds the call conversion and restores it. The resource contract of the native DLSS remains unchanged.
 
-B15 实际模型覆盖的工作尺寸为640×360至7680×4320。超范围在创建前明确失败；可按需要先启用超分达到工作尺寸。模型/运行库不兼容时预览关闭 ANR 并继续基础播放，界面同步回退为1X且提示原因；导出则明确失败，不偷偷降低用户所选倍率。
+B15 actual model covers working sizes from 640×360 to 7680×4320. Superrange fails explicitly before creation; super resolution can be enabled first if needed to reach working size. When the model/runtime library is incompatible, the preview closes ANR and continues basic playback. The interface synchronizes back to 1X and prompts the reason; the export clearly fails and does not secretly reduce the user-selected magnification.
 
-## 已完成的真实检查
+## Completed reality check
 
-本机 NVIDIA RTX5070 / 驱动32.0.16.2101。以下都是本机软件/GPU证据，不等于其他显卡、PS5动态游戏、物理刷新或屏幕光学延迟验收。无独立 Reviewer；本轮单Agent自审。
+Native NVIDIA RTX5070 / driver 32.0.16.2101. The following is native software/GPU evidence and does not equate to other graphics cards, PS5 dynamic gaming, physical refresh, or screen optical latency acceptance. There is no independent Reviewer; this round of review is conducted by a single Agent.
 
-| 检查 | 证据与结果 |
+| examine | Evidence and results |
 | --- | --- |
-| SDR 全倍率真实像素 | `PIXEL-MATRIX.json`：估算光流2X及精确光流2–6X，176个生成帧全部通过；不同于前后端点、彼此不同、不是简单混合、运动位置与subframe PTS正确 |
-| 纵向/HDR运动 | `SECONDARY-DIAGNOSIS.json`：真实P010/PQ输入，横/纵向各11个中间位置正确；SDR纵向另11个 |
-| D3D12严格状态 | `FINAL-PIXELS-DEBUG.json`及最终共存复测：2X/6X、估算光流、HDR皆0调试错误。日志中的frame-pool拒绝覆盖是有意保留租约的负例，且断言通过 |
-| 共存/销毁 | `FINAL-COEXIST.json`：DLSS前台＋ANR、ANR前台＋DLSS、双ANR，销毁其中一图后另一图继续；实际像素和调试层均通过 |
-| HDR全倍率＋NR＋SR | `HDR-FIRST.json`/`HDR-MATRIX.json`：P010原生HDR，20次NR和20次SR/例，合计270个生成子帧，约998.9nit亮部保留，JXR与GPU读回比较通过；最终6X再次90帧通过 |
-| 设置落盘 | `CPU-FINAL.json`：ANR设置48、合同301、预设251、VFG设置683、时序230项通过。保存/恢复包括5X、列表和节点，不改变已有后端ID或首次默认值 |
-| UI真实热切换 | `UI-LATEST.json`：ANR5X→暂停改6X→恢复→DLSS2X→ANR2X→节点5X、保存预设和退出重启通过；软件提交约300/360FPS不是面板刷新率 |
-| UI真实失败恢复 | `UI-ROUTES.json`：320×180源触发尺寸拒绝，播放继续约60提交FPS，ANR活动false、倍率1、明确ANR提示 |
-| 生命周期 | `LIFECYCLE.json`及最终复测：同进程6→2→5→3→4→6，尺寸360/368切换，重置与重建均通过 |
-| 实时回放 | `LIVE-LATEST.json`：变帧率自动识别、每17次输入注入丢失、60→30、NR＋SR＋ANR，均无已观察新画面误丢/重复决策，内容PTS单调且不借未来时间；不能把人为/真实不等帧间隔都叫卡顿 |
-| 60→30节奏 | 实测约59.95提交FPS，Present返回间隔P99=17.35ms，半速采样间隔P99=34ms；NR＋SR自动30→60约59.83提交FPS、P99=17.41ms，仍有一次33.45ms间隔，不宣称零停顿 |
-| 完整60秒动态测试片 | `final-full60-anr.json`：3600个输入采样决策完整覆盖，0个已观察新画面误丢/重复、PTS合法，2084个生成候选；包含变帧率和静止/恢复段 |
-| 产品导出/取消 | `EXPORT-MATRIX.json`和最终复测：60源帧分别输出120/300/360帧，保留边界hold计数；NR＋4K SR导出和取消无最终残留文件通过；不使用raw pipe |
-| GUI导出子进程 | `UI-ROUTES.json`：ANR5X真正经过设置冻结/跨进程传递，输出300帧、236生成、0任务失败 |
-| HDR导出 | 最终270个HDR源帧输出1350帧（ANR5X），自动HEVC Main10/PQ。独立解码计数/时间戳/像素验证见最终 `EXPORT-INDEPENDENT.json` |
+| SDR full magnification real pixels | `PIXEL-MATRIX.json`: Estimated optical flow 2X and accurate optical flow 2-6X, all 176 generated frames passed; different from front and rear endpoints, different from each other, not simple mixing, motion position and subframe PTS are correct |
+| Portrait/HDR motion | `SECONDARY-DIAGNOSIS.json`: Real P010/PQ input, 11 horizontal/vertical middle positions are correct; SDR vertically the other 11 |
+| D3D12 strict state | `FINAL-PIXELS-DEBUG.json`And the final coexistence retest: 2X/6X, estimated optical flow, and HDR all had 0 debugging errors. The frame-pool denial override in the log is a negative example of intentional lease retention, and the assertion passes |
+| coexist/destroy | `FINAL-COEXIST.json`: DLSS frontend + ANR, ANR frontend + DLSS, double ANR, destroy one of the pictures and the other one will continue; the actual pixels and the debugging layer are passed |
+| HDR full magnification + NR + SR | `HDR-FIRST.json`/`HDR-MATRIX.json`: P010 native HDR, 20 times NR and 20 times SR/example, a total of 270 generated subframes, about 998.9nit highlight retention, JXR and GPU readback comparison passed; finally 6X passed again at 90 frames |
+| Set the placement | `CPU-FINAL.json`: ANR setting 48, contract 301, preset 251, VFG setting 683, timing 230 passed. Save/restore including 5X, lists and nodes without changing existing backend IDs or first time defaults |
+| UI real hot switching | `UI-LATEST.json`: ANR5X → Pause and change to 6X → Resume → DLSS2X → ANR2X → Node 5X, save the default and exit and restart; the software submits about 300/360FPS not the panel refresh rate |
+| UI real failure recovery | `UI-ROUTES.json`: 320×180 source trigger size rejection, playback continues for about 60 submitted FPS, ANR activity false, magnification 1, clear ANR prompt |
+| life cycle | `LIFECYCLE.json`And the final retest: the same process 6→2→5→3→4→6, size 360/368 switching, reset and reconstruction passed |
+| real time playback | `LIVE-LATEST.json`: Automatic recognition of variable frame rate, loss of input injection every 17 times, 60 → 30, NR + SR + ANR, no observed new pictures are lost or repeated decisions, the content PTS is monotonous and does not borrow future time; artificial / real unequal frame intervals cannot be called stutter |
+| 60→30 rhythm | The actual measured FPS is about 59.95, Present return interval P99=17.35ms, half-speed sampling interval P99=34ms; NR+SR automatic 30→60, about 59.83 FPS is submitted, P99=17.41ms, there is still an interval of 33.45ms, and zero pause is not claimed. |
+| Complete 60-second dynamic test film | `final-full60-anr.json`: 3600 input sampling decisions are fully covered, 0 observed new frames are lost/duplicated, PTS is legal, and 2084 generation candidates are included; including variable frame rate and still/recovery segments |
+| Product export/cancel | `EXPORT-MATRIX.json`And final retest: 60 source frames output 120/300/360 frames respectively, retaining the boundary hold count; NR+4K SR export and cancellation without final residual file passing; no raw pipe is used |
+| GUI export subprocess | `UI-ROUTES.json`: ANR5X is truly set to freeze/cross-process transfer, output 300 frames, 236 generated, 0 task failures |
+| HDR export | Final 270 HDR source frames output 1350 frames (ANR5X), automatic HEVC Main10/PQ. Independent decoding count/timestamp/pixel verification see end `EXPORT-INDEPENDENT.json` |
 
-构建命令：
+Build command:
 
 ```powershell
 py -3.11 -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task codex-anr-fg-20261112 --root E:/项目/Veyra/worktrees/anr-fg-experiment-20261112 --label 2.1.5-anr-test --jobs 2 veyra_qml_ui veyra_repair_fg_tests veyra_live_presentation_tests veyra_hdr_enhancement_tests veyra_vfg_export_probe veyra_fg_lifecycle_tests
 py -3.11 -X utf8 -B -I scripts/i18n/extract.py --check
 ```
 
-初次完整产品构建235.3秒；最终产品增量构建6.7秒，6目标通过。翻译2796条，zh-TW/en/ja无缺失或占位错误。旧 `delivery.ps1` 是legacy-only，不拿旧Win32脚本冒充当前QML验收；本轮使用真实QML接口探针和上述相关产品检查。可复现驱动脚本保存在任务报告目录，不含核心实现。
+The initial complete product build took 235.3 seconds; the final product incremental build took 6.7 seconds, and 6 goals were passed. 2796 items translated, no missing or placeholder errors in zh-TW/en/ja. old `delivery.ps1` It is legacy-only and does not use old Win32 scripts as pre-QML acceptance; this round uses real QML interface probes and the above-mentioned related product checks. The reproducible driver script is saved in the task report directory and does not contain the core implementation.
 
-## 失败保留与边界
+## Failure retention and boundaries
 
-旧错误运动参数、调试层27项错误、非法SDR→HDR测试设置和低于最小尺寸的创建失败日志均保留；修正契约后重测，不删失败来制造通过。另有测试脚本漏传VFG单测目录、HDR夹具缺少out目录的调用失败，修正后通过，均不是产品崩溃。
+Old incorrect motion parameters, 27 errors in the debug layer, illegal SDR→HDR test settings and creation failure logs below the minimum size are retained; retest after correcting the contract, and do not delete the failures to create a pass. There are also test scripts that missed the VFG single test directory and the HDR fixture that lacked the out directory and failed to call. After correction, the call passed. These are not product crashes.
 
-文件、DirectShow采集、PS5/其他串流消费同一增强图和ANR适配器；不各写一套补帧。实际网络主机/AMD/Intel/其他NVIDIA型号未在本轮验证。原用户日志中的外部输入长断档原因、旧停顿栈并未因此得到证明，不能说换ANR就根治上游断流。ANR质量是否优于DLSS，需要真实素材对照；本轮精确运动/颜色正确性不等于所有游戏遮挡、HUD和快速运动质量都更好。
+File, DirectShow capture, PS5/other streaming consume the same enhanced image and ANR adapter; do not write a separate frame generation each. Actual network hosts/AMD/Intel/other NVIDIA models are not verified in this round. The reasons for the long interruption of external input and the old pause stack in the original user log have not been proven. It cannot be said that changing ANR will completely cure the upstream interruption. Whether ANR quality is better than DLSS requires real material comparison; accurate motion/color correctness of this round does not mean that all game occlusion, HUD and fast motion quality are better.
 
-独立启动入口 `E:/项目/Veyra/tests/codex-anr-fg-20261112/启动ANR补帧测试.cmd` 使用本任务独立配置，不自动连接主机或抢采集设备；当前程序版本2.1.5-anr-test。运行组件和QML最终完整性、启动器实启退出、实卡短测边界及本地源码提交以外部 `FINAL.json` 与本页收尾记录为准。
+Independent startup entrance `E:/项目/Veyra/tests/codex-anr-fg-20261112/Start ANR frame generation test.cmd` Use this task to configure independently, without automatically connecting to the host or grabbing the capture device; the current program version is 2.1.5-anr-test. Except for the final integrity of running components and QML, the actual startup and exit of the launcher, the boundary of real card short test and local source code submission `FINAL.json` The record at the end of this page shall prevail.
 
-## 收尾验证
+## Closing Verification
 
-T911实卡额外三组通过：4K60 NV12＋1080p NR＋ANR2X，普通输入约120提交FPS，暂停/恢复/停止后重开正常；自动识别和60→30另各一组。自动组751条输入决策显示同一picture，maxDiff=0，证明当前采集画面静态；这不算动态游戏画质通过。三组无ERROR、无日志丢失，见 `PHYSICAL.json` 与对应实卡 receipt。
+Three additional groups of T911 real cards passed: 4K60 NV12+1080p NR+ANR2X, normal input is about 120 to submit FPS, pause/resume/stop and then restart normally; automatic recognition and 60→30 are another group each. Automatically group 751 input decisions to display the same picture, maxDiff=0, proving that the current capture picture is static; this does not count as dynamic game image quality passing. There is no ERROR or log loss in the three groups, see `PHYSICAL.json` Receipt with corresponding real card.
 
-独立FFmpeg/ffprobe解码六个输出（含GUI子进程、4K NR+SR和HDR5X）均通过：全部帧数正确、PTS严格递增，与源PTS分段插值的最大差≤0.667微秒，抽样画面非黑，HDR为HEVC Main10/BT.2020/PQ。首次验证错误要求“间隔必须绝对恒定”，但MKV源PTS本来按毫秒交替33/34ms；已改用独立源PTS真值比较，没有修改产品时间轴，失败回执保留。
+The six outputs of independent FFmpeg/ffprobe decoding (including GUI sub-process, 4K NR+SR and HDR5X) all passed: all frame numbers are correct, PTS is strictly incremented, the maximum difference from the source PTS segment interpolation is ≤0.667 microseconds, the sampled picture is not black, and the HDR is HEVC Main10/BT.2020/PQ. The first verification error requires that "the interval must be absolutely constant", but the MKV source PTS originally alternated 33/34ms in milliseconds; it has been switched to an independent source PTS true value comparison, the product timeline has not been modified, and the failure receipt is retained.
 
-最终97个既有运行二进制逐SHA与供体一致，ANR19原件逐SHA不变；ANR运行时自行生成的Vulkan loader/log另列，不冒充原始下载文件。104个QML逐文件与本工作树一致，探针恢复；Claude脏树的branch/head/diff SHA/status与开工记录完全一致。独立配置实启确认ANR2X并重启恢复，启动器真正启动子进程且正常退出。程序SHA-256 `ffee8327c84e86b70b37ac42fbe7f0c95a2911360458e1ce40e60a256223a752`，19587584字节。
+In the end, the SHA of the 97 existing running binaries is consistent with the donor, and the SHA of the ANR19 original remains unchanged; the Vulkan loader/log generated by ANR itself when running is separately listed, and does not pretend to be the original downloaded file. 104 QML files are consistent with this working tree, and the probe is restored; the branch/head/diff SHA/status of Claude's dirty tree is completely consistent with the start-up record. Independent configuration and actual startup confirms ANR2X and restarts recovery. The launcher actually starts the child process and exits normally. Program SHA-256 `ffee8327c84e86b70b37ac42fbe7f0c95a2911360458e1ce40e60a256223a752`, 19587584 bytes.

@@ -1,27 +1,27 @@
-# 截图八个PR整合计划
+# Screenshot of eight PR integration plans
 
-用户明确要求全部合并并做好兼容/适配：Likely7/Veyra-NRVideo #140/#136/#133/#127/#115/#99/#96/#75。当前授权包含完成审查、适配、构建验证后更新GitHub main；不包含新Release、运行包替换、关机或无关外发消息。
+The user explicitly requested that all be merged and compatible/adapted: Likely7/Veyra-NRVideo #140/#136/#133/#127/#115/#99/#96/#75. The current authorization includes updating GitHub main after completing review, adaptation, and build verification; it does not include new releases, running package replacements, shutdowns, or irrelevant outbound messages.
 
-隔离分支codex/pr-integration-20261118，起点本地main c11e166（包含未推送的完整虚拟摄像机与项目整理）；当前远端bf596e1，开工标签checkpoint/pre-pr-integration-20261118。全部产物E:/项目/Veyra/{build,tests,reports,logs,tmp,downloads,deps}/codex-pr-integration-20261118。单Agent，编译并发2/≤900秒，每测试≤300秒。
+Isolated branch codex/pr-integration-20261118, the starting point is local main c11e166 (including the complete virtual camera and project organization that has not been pushed); the current remote bf596e1, the start label checkpoint/pre-pr-integration-20261118. All products E:/项目/Veyra/{build,tests,reports,logs,tmp,downloads,deps}/codex-pr-integration-20261118. Single Agent, compilation concurrency 2/≤900 seconds, each test ≤300 seconds.
 
-## 固定输入
+## Fixed input
 
-| PR | 固定head | 重点 |
+| PR | Fixed head | focus |
 |---|---|---|
-| 140 | 9194693cdee681a8e74106a9b5cca60f81aaecb6 | Xbox损坏帧丢弃/IDR恢复，软件解码仅Xbox可选，缩放行数 |
-| 136 | db5a4e53b29be50182988af14ea7d6674a43e798 | Dolby Vision P7/EL、B站页面/弹幕/字幕、浏览器桥；保留当前虚拟摄像机/剔除/回放/时序/默认值 |
-| 133 | 01fef670fb9fdb14ddd1c41d916ad0f38eb793e5 | Chiaki反馈包回移、独立依赖stage与测试，不覆盖现依赖 |
-| 127 | 9e2b53919bea45aa2c596e5aa6e957631e41753c | Elgato4KX UVC一次探测、HDR元数据/BT2020，其他设备和手动选择 |
-| 115 | 4cab746301868841802261346b695d9b15a4baed | 韩语/字体/格式化/布局；补本轮新增字符串，原语言不退化 |
-| 99 | e18103423c704e426ef42fbfb060c5930e57b36c | SDR视频截图不透明，静态透明图片与HDR JXR保留 |
-| 96 | 719e2d89eaa3ff126d4130a4e3f7c2f48f8021d6 | 独立Linux OBS滤镜，Windows顶层构建不被改成Linux或依赖libobs |
-| 75 | 4422a85d95a9d2f7f85a850e8c904ae61e77626a | 音量0–300%，Unity/静音/限制器、所有控件与配置，采集录音不依赖本机监听 |
+| 140 | 9194693cdee681a8e74106a9b5cca60f81aaecb6 | Xbox corrupted frame drop/IDR recovery, software decoding is only available on Xbox, scaled line count |
+| 136 | db5a4e53b29be50182988af14ea7d6674a43e798 | Dolby Vision P7/EL, Bilibili page/barrage/subtitles, browser bridge; retain current virtual camera/culling/playback/timing/default values |
+| 133 | 01fef670fb9fdb14ddd1c41d916ad0f38eb793e5 | Chiaki feedback package is moved back, independent dependency stage and testing, and does not cover existing dependencies. |
+| 127 | 9e2b53919bea45aa2c596e5aa6e957631e41753c | Elgato4KX UVC single detection, HDR metadata/BT2020, other devices and manual selection |
+| 115 | 4cab746301868841802261346b695d9b15a4baed | Korean/Font/Formatting/Layout; add new strings in this round, the original language will not be degraded |
+| 99 | e18103423c704e426ef42fbfb060c5930e57b36c | SDR video screenshots are opaque, static transparent pictures are retained with HDR JXR |
+| 96 | 719e2d89eaa3ff126d4130a4e3f7c2f48f8021d6 | Independent Linux OBS filter, Windows top-level build will not be changed to Linux or rely on libobs |
+| 75 | 4422a85d95a9d2f7f85a850e8c904ae61e77626a | Volume 0–300%, Unity/Mute/Limiter, all controls and configurations, capture recording does not rely on local monitoring |
 
-## 执行
+## implement
 
-1. GitHub连接器读取元数据与完整patch；git fetch固定head，审查每个PR及组合冲突，不自动执行贡献分支脚本。报告存PR-info/patches.json与AUDIT.json。
-2. #75/#96已有冲突，#96是draft；在本隔离树处理和验证，不覆盖main/脏旧树。较小修复先整合，大型#136后对齐所有接口、颜色与时间戳。
-3. #136把已编译libdovi.dll/dovi.lib放在deps目录；沿用项目源码/二进制隔离，适配为E盘外部可重建依赖，不直接把DLL/LIB带入源码或新公开历史。libdovi来源/许可证/固定版本及构建记录须完整。若原PR历史无法直接合入，保留作者与来源的干净移植提交，准确说明原PR状态与已采用功能，不伪称原head已合并。
-4. 浏览器/HTTP入口审查输入、Origin、URL/协议、cookie日志与持久化；默认/现有偏好保持，不自动安装扩展或改系统协议注册。
-5. 用当前完整SDK配置构建Windows主程序与新测试；相关单元/UI、SDL/反馈、采集颜色、截图透明度、音频、DV合成和虚拟摄像机回归。Linux环境可用则真实构建/测试，环境缺项必须明确，不能称Windows通过等于Linux通过。
-6. 汇总组合验证与实际未验硬件，审查diff/依赖/源文件，最后按用户授权更新main并核对远端与PR状态；原发布ZIP/用户配置不动。
+1. The GitHub connector reads metadata and complete patches; git fetch fixes the head, reviews each PR and combination conflicts, and does not automatically execute contribution branch scripts. Reports are stored in PR-info/patches.json and AUDIT.json.
+2. #75/#96 already conflicts, #96 is a draft; it is processed and verified in this isolation tree, and the main/dirty old tree is not overwritten. Integrate smaller fixes first, align all interfaces, colors and timestamps later on large #136.
+3. #136 Place the compiled libdovi.dll/dovi.lib in the deps directory; continue to use the project source code/binary isolation, adapt it to an external rebuildable dependency on the E drive, and do not directly bring the DLL/LIB into the source code or new public history. libdovi source/license/fixed version and build records must be complete. If the original PR history cannot be directly merged, keep a clean ported submission from the author and source, accurately state the original PR status and adopted features, and do not falsely claim that the original head has been merged.
+4. Browser/HTTP entry review input, Origin, URL/protocol, cookie logs and persistence; default/existing preferences are maintained and extensions are not automatically installed or system protocol registration is changed.
+5. Build the main Windows program with new tests using the current full SDK configuration; relevant units/UI, SDL/feedback, capture color, screenshot transparency, audio, DV compositing and virtual camera regressions. If the Linux environment is available, it will be built/tested in real time. The missing items in the environment must be clear. Passing Windows cannot be said to be passing Linux.
+6. Summarize and combine the verified and actual unverified hardware, review the diff/dependency/source files, and finally update the main according to user authorization and check the remote and PR status; the original release ZIP/user configuration remains unchanged.

@@ -1,12 +1,12 @@
-# 2026-11-18 主线整合与项目整理
+# 2026-11-18 Main line integration and project organization
 
-用户明确授权：把Claude最新虚拟摄像机修复与各分支修复/功能合并main，整理项目。单Agent；仅本地整合，不推送、不新建/替换Release，不关机。
+Explicit authorization from the user: Merge Claude's latest virtual camera repairs and repairs/functions of each branch into main, and organize the project. Single Agent; only local integration, no push, no new/replacement of Release, no shutdown.
 
-1. 盘点全部本地分支/工作树/未提交文件；保留脏树原样，区分已纳入main的历史快照与新工作。原main 54aa357、远端跟踪bf596e1。4条明确暂停/未完成研究诊断线保持隔离，不恢复功能。
-2. 将虚拟摄像机同树Codex/Claude72文件工作原样提交740534e，检查无运行库/SDK/模型混入，连同3条已存在文档提交快进main。开工标签checkpoint/pre-main-integration-20261118，原始工作快照checkpoint/virtual-camera-claude-snapshot-20261118。
-3. 在唯一main源码树E:/项目/Veyra/worktrees/main-claude-anr-20261113重新配置构建，产物任务codex-main-integration-20261118。当前产品/两架构摄像机/组件安装器与相关CPU/GPU/QtQuick验证；实际4X动态送帧、冷热启动/并行录制回放按本次相关风险补测。每测试≤300秒，编译并发2/≤900秒，私有配置。
-4. 整理当前入口、历史状态和来源修改清单；旧CURRENT_STATUS归档保留，避免继续堆多份相互矛盾“最新”。完成分支先做tip映射和验证过的bundle，再仅移除已合入、干净且无本地专用文件/连接/在用进程的工作树和分支；脏树/暂停线/共享Git与依赖保护。
-5. 修复已确认硬链接误写的旧发行package-manifest，从原发行ZIP取回原字节、原子替换、保留误写版本及SHA；修正原测试脚本原地写入方法。原发行ZIP、运行组件与用户配置保持。
-6. WORKLOG和MAIN_INTEGRATION_2026-11-18.md记录本次实际结果，外部reports同任务FINAL.json记录提交/构建/验证/归档/未验范围。
+1. Inventory all local branches/working trees/uncommitted files; keep the dirty trees as they are, and distinguish historical snapshots that have been included in main from new work. Original main 54aa357, remote tracking bf596e1. The 4 clearly paused/unfinished research diagnostic lines remain isolated and do not restore functionality.
+2. Submit the virtual camera and Codex/Claude72 files to 740534e as is, check that there is no runtime library/SDK/model mixed in, and submit the fast-forward main together with 3 existing documents. Start label checkpoint/pre-main-integration-20261118, original working snapshot checkpoint/virtual-camera-claude-snapshot-20261118.
+3. Reconfigure the build in the only main source tree E:/项目/Veyra/worktrees/main-claude-anr-20261113, and the product task codex-main-integration-20261118. Current products/two-architecture cameras/component installers and related CPU/GPU/QtQuick verification; actual 4X dynamic frame sending, hot and cold startup/parallel recording and playback are supplementary tests based on this related risk. Each test ≤300 seconds, compilation concurrency 2/≤900 seconds, private configuration.
+4. Organize the current entry, historical status and source modification list; retain the old CURRENT_STATUS archive to avoid continuing to pile up multiple conflicting "latest" copies. To complete the branch, first do tip mapping and verified bundles, and then remove only the working tree and branches that have been merged, clean, and have no local special files/connections/in-use processes; dirty trees/suspended lines/shared Git and dependency protection.
+5. Fixed the old release package-manifest where it was confirmed that hard links were miswritten, retrieved the original bytes from the original release ZIP, atomic replacement, retained the miswritten version and SHA; corrected the method of writing the original test script in place. The original release ZIP, running components and user configuration are maintained.
+6. WORKLOG and MAIN_INTEGRATION_2026-11-18.md record the actual results of this time, and external reports and task FINAL.json record the submission/build/verification/archive/unverified range.
 
-产物统一E:/项目/Veyra/{build,tests,logs,reports,tmp,archives}/codex-main-integration-20261118。当前观察到系统安装仍为旧协议摄像机，管理员OBS需用户自行更新组件；本轮不自动处理Windows管理员授权，不以普通权限测试替代管理员验收。
+Product unified E:/项目/Veyra/{build,tests,logs,reports,tmp,archives}/codex-main-integration-20261118. It is currently observed that the system installation is still for cameras with the old protocol, and the administrator OBS requires users to update components by themselves; this round does not automatically process Windows administrator authorization, and does not replace administrator acceptance with normal permission testing.

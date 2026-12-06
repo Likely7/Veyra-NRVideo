@@ -1,65 +1,65 @@
-# XeSS 开启光流时的人物边缘果冻：修复计划（2026-10-12，Claude）
+# Character edge jelly when XeSS turns on optical flow: Repair plan (2026-10-12, Claude)
 
-## 授权与范围
+## Authorization and Scope
 
-- 用户看完 J0（`docs/JELLY_J0_2026-10-12.md`）后回复“可以，写计划开工”。随后纠正：“应该是xess模型的问题，用户反馈关闭光流就会好很多，所以不要管那个，你就修开启光流的情况下就行了”。
-- **只修运动来源选“光流”时**交给补帧的运动矢量：
-  - XeSS 送显端补帧（主要目标）；
-  - 顺带修“只开 FSR 补帧时光流根本不创建”的缺陷，这同属“开了光流却没用上”。
-- **不改**：
-  - XeSS“自动”仍给零矢量；
-  - 栏杆竖纹问题，按用户判断属 XeSS 模型本身，不处理；
-  - DLSS（它不读矢量）、VFG；
-  - NR / 超分使用的光流仍保留原校验（项目规则：交给 NGX 的低置信矢量必须衰减）；
-  - 运行库、模型、驱动、默认设置、用户配置。
-- 规则沿用：
-  - 存档：`checkpoint/pre-claude-jelly-20261012`（main）、`checkpoint/pre-claude-jelly-fix-20261012`（分支头 7fe3ea6），以及 `archives/claude-jelly-20261012/`（含 `branch-before-fix.bundle`）；
-  - 在 `claude/jelly-20261012` 上实施；
-  - 同一 EXE 用测试开关做 A/B，负优化当场撤回；
-  - 每种测试只跑一次；
-  - 不 merge、不 push、不 Release。
+- The user has finished reading J0 (`docs/JELLY_J0_2026-10-12.md`) and then reply "Okay, write a plan and start work." Then he corrected: "It should be a problem with the xess model. Users reported that it would be much better if the optical flow was turned off, so don't worry about that. Just fix it with the optical flow turned on."
+- **When only selecting "optical flow" as the motion source** the motion vector handed to frame generation:
+  - XeSS present side frame generation (primary goal);
+  - By the way, we will fix the defect that "optical flow is not created at all when only FSR frame generation is turned on", which is the same as "optical flow is turned on but not used".
+- **No changes**:
+  - XeSS "auto" still gives zero vector;
+  - The problem of vertical lines on railings is judged by the user as belonging to the XeSS model itself and will not be dealt with;
+  - DLSS (it doesn't read vectors), VFG;
+  - The optical flow used by NR/super resolution still retains the original verification (project rules: low-confidence vectors handed to NGX must be attenuated);
+  - Runtime library, model, driver, default settings, user configuration.
+- Rules apply:
+  - Archive:`checkpoint/pre-claude-jelly-20261012` (main), `checkpoint/pre-claude-jelly-fix-20261012`(branch head 7fe3ea6), and `archives/claude-jelly-20261012/`(Including `branch-before-fix.bundle`); 
+  - exist `claude/jelly-20261012` implementation;
+  - The same EXE uses the test switch to do A/B, and the negative optimization is withdrawn on the spot;
+  - Each test is run only once;
+  - No merge, no push, no release.
 
-## 依据（J0 实测，XeSS 侧跑场景，轮廓带误差）
+## Basis (J0 actual measurement, XeSS side running scenario, contour band error)
 
-| 运动输入 | 中速 27 px/帧 | 高速 80 px/帧 |
+| motion input | Medium 27 px/frame | High speed 80 px/frame |
 | --- | --- | --- |
-| 产品光流（现状“光流”） | 6.88 | 8.21 |
-| 产品光流，关闭逐像素清零 | 6.43 | 7.56 |
-| 理想矢量（上限参考） | 5.47 | 6.01 |
+| Product optical flow (current situation "optical flow") | 6.88 | 8.21 |
+| Product optical flow, turn off pixel-by-pixel clearing | 6.43 | 7.56 |
+| Ideal vector (upper limit reference) | 5.47 | 6.01 |
 
-剩余差距来自运动边界：
-- 8×8 方块矢量跨在人物和背景之间；
-- 新露出的背景被清零，或拿到错误的矢量。
+The remaining gap comes from the motion boundary:
+- An 8×8 square vector spans between the character and the background;
+- The newly exposed background is cleared, or gets the wrong vector.
 
-更细的 NVOF 网格、全分辨率光流、质量档都无效，所以要加新的处理步骤。
+Finer NVOF grids, full-resolution optical flow, and quality files are all ineffective, so new processing steps need to be added.
 
-## 设计
+## design
 
-在 NVOF 之后、交给 XeSS 之前，增加一条只给补帧用的分支。
+After NVOF and before handing it over to XeSS, add a branch only for frame generation.
 
-1. **逐像素选矢量**（新着色器 `FlowRefine.hlsl`，光流分辨率）：
-   - 每个光流像素从自己和周围 3×3 个 NVOF 网格的矢量里选一个：用 3×3 亮度块比较当前帧与上一帧对应位置，取差最小的；
-   - 平局时偏向自己格子的矢量；
-   - 不清零，并记下最小代价。
-2. **遮挡填充**（新着色器 `FlowFill.hlsl`）：
-   - 最小代价仍超过阈值的像素，说明哪个候选都对不上，通常是人物移开后露出的背景；
-   - 在 8 个方向、2–48 像素距离上找“能对上且当前颜色最接近”的像素，借它的矢量，代替错误矢量或 0。
-3. 用现有 `FlowAdapt` 放大到补帧分辨率，作为 XeSS 送显端的运动输入。NR、超分、DLSS 仍用原来的 `baseFlow`。
-4. 只在以下条件同时满足时启用：XeSS 补帧 + 运动来源“光流” + NVIDIA 光流后端。AMD 光流和 GPU DIS 保持原路径。测试开关 `VEYRA_TEST_FLOW_REFINE=0` 恢复旧行为，用于同一 EXE 的 A/B。
-5. FSR：`EnhanceGraph::initNvof` 的创建条件补上 FSR 补帧。FSR 是否也改用精修后的矢量，按实测决定。
+1. **Vector selection per pixel** (new shader `FlowRefine.hlsl`, optical flow resolution):
+   - Each optical flow pixel selects one from the vectors of itself and the surrounding 3×3 NVOF grids: use a 3×3 brightness block to compare the corresponding positions of the current frame and the previous frame, and take the smallest difference;
+   - The vector that is biased towards its own grid in case of a draw;
+   - Do not clear it and note the minimum cost.
+2. **Occlusion Fill** (new shader `FlowFill.hlsl`): 
+   - The pixels whose minimum cost still exceeds the threshold indicate that none of the candidates are suitable, usually the background exposed after the character moves away;
+   - Find the "matching and closest current color" pixel in 8 directions and a distance of 2-48 pixels, and use its vector to replace the error vector or 0.
+3. Use existing `FlowAdapt` Zoomed in to frame generation resolution as motion input to the XeSS present side. NR, super resolution, and DLSS still use the original `baseFlow`. 
+4. Only enabled when the following conditions are met: XeSS frame generation + motion source "optical flow" + NVIDIA optical flow backend. AMD optical flow and GPU DIS maintain the original path. test switch `VEYRA_TEST_FLOW_REFINE=0` Restore old behavior for A/B of same EXE.
+5. FSR: `EnhanceGraph::initNvof` The creation conditions are supplemented by FSR frame generation. Whether FSR also uses refined vectors will be determined based on actual measurements.
 
-## 验收
+## acceptance
 
-- XeSS 侧跑中速、高速（`veyra_fg_xess_boundary_tests`，每种只跑一次）：
-  - 新路径的轮廓带误差必须低于旧光流，目标是明显逼近理想矢量；
-  - 远处背景误差不能变差。
-- 栏杆场景（密集竖条横移）做一次对照：新路径不差于旧光流。
-- GPU 开销：同一 EXE、4K 播放、XeSS 加光流，记录开关前后的 GPU 就绪时间。目标在 RTX 5070 上增加约 1 ms 以内。
-- FSR：只开 FSR 补帧并选“光流”时，日志显示 NVOF 实际执行。
-- 回归：沿用合并构建的相关回归（链路、呈现、契约等），D3D12 调试层零错误。
-- 交付：本地测试版，供用户在真实游戏里看侧跑和高速镜头；同时写 WORKLOG 和 AGENTS 记录。
+- XeSS side running medium speed, high speed (`veyra_fg_xess_boundary_tests`, each type is run only once):
+  - The contour band error of the new path must be lower than the old optical flow, and the goal is to clearly approximate the ideal vector;
+  - Distant background errors cannot be worsened.
+- A comparison is made on the railing scene (dense vertical bars moving horizontally): the new path is no worse than the old optical flow.
+- GPU overhead: same EXE, 4K playback, XeSS plus optical flow, recording GPU ready time before and after switching. The target increases within about 1 ms on the RTX 5070.
+- FSR: When only FSR frame generation is turned on and "optical flow" is selected, the log shows that NVOF is actually executed.
+- Regressions: Zero bugs in the D3D12 debug layer following the relevant regressions built into the merge (links, renderings, contracts, etc.).
+- Delivery: Local beta version for users to watch side running and high-speed footage in real games; write WORKLOG and AGENTS records at the same time.
 
-## 风险
+## risk
 
-- 精修依赖光流输入图的亮度匹配。暗部、强噪声、重复纹理上可能选错；有平局偏向和代价阈值兜底。
-- 合成场景的提升不等于真实游戏也有同样幅度，最终以用户的实机观感为准。
+- Refinement of brightness matching of optical flow-dependent input maps. You may choose the wrong image for dark areas, strong noise, and repetitive textures; there is a draw bias and a cost threshold to protect you.
+- The improvement in synthetic scenes does not equal the same level in real games, and ultimately depends on the user’s perception of the actual game.

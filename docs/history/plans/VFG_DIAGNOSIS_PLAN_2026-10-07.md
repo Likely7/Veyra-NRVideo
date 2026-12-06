@@ -1,16 +1,16 @@
-# VFG 各档位与实时降档排查（2026-10-07）
+# VFG various gears and real-time downshift troubleshooting (2026-10-07)
 
-用户要求停止社区 NR 搜索，先用既有 GTA6 视频测 VFG 每个档位，解释 Medium 只能 2X、High 无法提高而性能球仍绿的原因。本轮先调查和正常负载测量，不先改算法或放宽截止时间。
+The user requested that the community NR search be stopped, and that the existing GTA6 video be used to test each VFG gear first, and explain why Medium can only be 2X, High cannot be improved, and the performance ball is still green. This round starts with investigation and normal load measurement without first changing the algorithm or relaxing the deadline.
 
-起点 main `af5bfc3a66afce3047868229a3070a91c0fc9c22`；独立工作树 `E:/项目/Veyra/worktrees/vfg-diagnosis-20261007`，分支 `codex/vfg-diagnosis-20261007`。保留桌面旧工作树、main、其他分支、用户配置、已发布包及全部运行库原字节。无子 Agent、压力/竞争负载、驱动/显示设置修改、merge/push/Release/关机。
+starting point main `af5bfc3a66afce3047868229a3070a91c0fc9c22`;Independent work tree `E:/项目/Veyra/worktrees/vfg-diagnosis-20261007`, branch `codex/vfg-diagnosis-20261007`. Keep the desktop's old working tree, main, other branches, user configurations, published packages and all runtime library original bytes. No sub-Agent, pressure/competition load, driver/display settings modification, merge/push/Release/shutdown.
 
-## 方法
+## method
 
-- 使用正式 2.0.5 NVIDIA 包的私有测试副本，只追加 QML 观察/操作 loader，不修改生产 C++、shader 或原包。
-- 同一原始 GTA6 3840×2160/30 H.264 视频，路径 `E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4`，已存 SHA256 `93db61292353f19aaf6bfa2fbd3a094d1140300785ab2d93b0c06aa7881f8b3f`，本轮核对文件身份与 ffprobe。
-- RTX5070/616.56，GPU Normal。私有 profile；NR 原版、单层内部1080p、强度1、风格0、调控关、零运动；SR/HDR/调色关；VFG 最终4K。先测 Low/Medium/High × 2..8，固定视频起始片段、每轮独立进程、预热5秒后观察20秒。补 NR 关对照、光流或截止时间对照按证据选择。
-- 默认 Auto 同步、输出限帧关；明确记录严格首帧准入开关、限帧、实际后端/分辨率、请求倍率、输出率、已测阶段时间与调度拒绝/减少/过期计数。单进程≤150秒；GPU用例串行，只结束本轮拥有的子进程。
-- 性能球是最近一秒**已执行工作**平均耗时，不能先假定其表示请求倍率可实现；核对完整组与2X减少组的测量口径、GPU时间是否包含CUDA handoff、统计和准入的P95区别。
-- 逐子帧检查 VFG Run 次数/共享同步/command ring、音频时钟截止时间、呈现同步/限帧、界面倍率。必要时与 SDK 公共文档/示例对照；不上未知二进制、不跳过真实生成来伪造倍率。
+- Using a private test copy of the official 2.0.5 NVIDIA package, only appending the QML watch/action loader, no modifications to the production C++, shader, or original package.
+- Same original GTA6 3840×2160/30 H.264 video, path `E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4`, SHA256 has been saved `93db61292353f19aaf6bfa2fbd3a094d1140300785ab2d93b0c06aa7881f8b3f`, this round checks the file identity with ffprobe.
+- RTX5070/616.56, GPU Normal. Private profile; NR original, single layer internal 1080p, intensity 1, style 0, controls off, zero motion; SR/HDR/color off; VFG final 4K. First test Low/Medium/High × 2..8, fix the starting clip of the video, process each round independently, warm up for 5 seconds and then observe for 20 seconds. Supplementary NR off control, optical flow or cutoff time control selected by evidence.
+- Default Auto synchronization, output frame limit off; clearly record strict first frame admission switch, frame limit, actual backend/resolution, request magnification, output rate, measured stage time and scheduling rejection/reduction/expiration count. Single process ≤150 seconds; GPU use case is serial, only ending the child process owned in this round.
+- The performance ball is the average time spent on **executed work** in the last second. It cannot be assumed that it indicates that the requested magnification is achievable; check the measurement caliber of the complete group and the 2X reduced group, and whether the GPU time includes the P95 difference of CUDA handoff, statistics and admission.
+- Check VFG Run times/shared synchronization/command ring, audio clock deadline, presentation synchronization/frame limit, and interface magnification on a subframe-by-subframe basis. Compare with SDK public documentation/examples when necessary; do not use unknown binaries, do not skip real generation to fake magnification.
 
-产物统一 `E:/项目/Veyra/{archives,tests,logs,tmp}/vfg-diagnosis-20261007/`。报告保存实际命令、源码/EXE/runtime身份、失败与未测范围。最终先给实测表、原因和有依据的优化方向；不将提交FPS冒充物理显示FPS或主观画质通过。
+product unity `E:/项目/Veyra/{archives,tests,logs,tmp}/vfg-diagnosis-20261007/`. The report saves the actual command, source code/EXE/runtime identity, failure and untested range. Finally, give the actual measurement table, reasons and well-founded optimization directions first; do not pass the submitted FPS as a physical display FPS or subjective image quality.

@@ -1,25 +1,25 @@
-# 手柄控制面板
+# Joystick control panel
 
-采集卡、PS5 串流和 Xbox 串流的「手柄映射」按钮都会打开右侧面板。专业模式工具栏、全屏控制栏和极简胶囊里的手柄图标也能打开面板。键鼠已释放时可用 Ctrl+Alt+F1。
+The Controller Mapping button for the capture card, PS5 stream, and Xbox stream will all open the right panel. The handle icon in the professional mode toolbar, full-screen control bar, and minimalist capsule can also open the panel. Ctrl+Alt+F1 is available when the mouse and keyboard are released.
 
-## 第一次设置
+## first time setup
 
-1. 在「连接」选 PS5 或 Xbox，配对或登录后选择主机。用采集卡看画面时，选择「只串流手柄」。
-2. 在「方式」选实体手柄或键盘鼠标。用实体手柄时，键位和手感页会停用。
-3. 在「键位」选步行或驾驶。每个手柄键下方是当前布局的键鼠映射，悬停可看完整主键与备用键。直接点按键、摇杆中心或周围的方向箭头即可录入主键，备用键在图下的编辑卡。L3 + R3 和 Xbox 的 LS + RS 在图示右上角，触摸板手势、慢走、菜单摇杆和半油门在「列表」。Esc 取消，Backspace 清除。撞键时可选择迁移原绑定。点「试一试」可以在本地查看输入。
-4. 在「手感」确认鼠标 DPI，再调灵敏度、横纵联动、平滑、反转和鼠标控制右摇杆。开镜、驾驶、曲线和校准可按需展开。
-5. 点击「开始键鼠控制」。默认 F1 释放，F2 打开速查，F6 切换步行和驾驶。实际键位以当前档案为准。速查里的「编辑」会打开当前布局。
+1. Select PS5 or Xbox in "Connect", select the console after pairing or logging in. When viewing the screen with a capture card, select "Stream controller only".
+2. Select physical controller or keyboard and mouse in "Method". When using a physical controller, the key and feel pages will be disabled.
+3. Select Walk or Drive in "Keys". Below each controller key is the keyboard and mouse mapping of the current layout. Hover to see the complete primary and backup keys. Simply click on the button, the center of the joystick, or the direction arrows around it to enter the primary key. The backup keys are on the editing card below the picture. L3 + R3 and Xbox LS + RS are in the upper right corner of the image, and touchpad gestures, jog, menu rocker and half-throttle are in the "list". Esc cancels, Backspace clears. You can choose to migrate the original binding when hitting keys. Click "Try it" to view the input locally.
+4. Confirm the mouse DPI in "Feel", and then adjust the sensitivity, horizontal and vertical linkage, smoothing, inversion and mouse control right joystick. Scoring, driving, curves and calibration can be expanded as needed.
+5. Click "Start Keyboard and Mouse Control". By default, F1 releases, F2 opens quick search, and F6 switches between walking and driving. The actual key position is based on the current file. "Edit" in the quick search will open the current layout.
 
-窗口足够宽时，视频让出右侧位置。窄窗中的面板可以收起成竖条。拖动左侧边缘可调整 380 至 520 逻辑像素的面板宽度。鼠标正在控制游戏时，按面板上显示的释放键恢复编辑。
+When the window is wide enough, the video gives way to the right. Panels in narrow windows can be folded into vertical strips. Drag the left edge to adjust the panel width from 380 to 520 logical pixels. While the mouse is controlling the game, press the release key shown on the panel to resume editing.
 
-## 双摇杆向内推和死区测试
+## Double rocker push inward and dead zone test
 
-- 步行和驾驶布局默认按住 T 将左摇杆向右、右摇杆向左推到底。松开后恢复普通输入。主键和备用键在「键位 → 列表 → 双摇杆向内推」修改，F2 速查会显示实际键位。旧档案的 T 已有用途时，保留原绑定。
-- 在「手感 → 游戏校准」选横向或纵向，再点「返回游戏开始测试」。镜头刚动时按空格保存，方向键会停住扫描以便微调。自动校准会转动镜头，约 20 秒。两种测试都可以按 Esc 取消。
-- 「高级 → 测输入延迟」统计摇杆发送到画面提交的时间。运行补帧时可以对照关闭和开启补帧的读数。
+- The walking and driving layouts default to holding T and pushing the left stick to the right and the right stick to the left. Normal input resumes after releasing. The primary and backup keys can be modified in "Keys → List → Double joystick push inward", and F2 quick check will display the actual key positions. When the T of the old file has been used, the original binding is retained.
+- Select landscape or portrait in "Feel → Game Calibration", then click "Return to game to start testing". When the camera is just moving, press space to save, and the direction keys will stop scanning for fine-tuning. Auto-calibration will rotate the lens for approximately 20 seconds. Both tests can be canceled by pressing Esc.
+- "Advanced → Measure Input Latency" counts the time it takes for the joystick to be sent to the screen submission. When running frame generation, you can compare the readings with frame generation turned off and on.
 
-## 实现约定
+## Fulfill the agreement
 
-- 使用跟随主窗口的不透明 Qt 工具窗口。位置和尺寸一起更新。拖动左侧边缘时先预览宽度，松手后应用，视频区域只更新一次。
-- 面板、游戏内提示和速查共用手柄图标、键帽与主题色。紧凑手柄图始终显示已分配的键位，较长的组合或备用键可悬停查看；列表展开完整的主键和备用键。交互控件使用可见的键盘焦点与读屏标签。
-- 布局沿用现有档案 JSON。新建、改名、删除和保存由输入模块处理。改键保留旧手感与未识别的档案字段。键盘与鼠标录入取面板窗口，游戏模式仍对准视频窗口。
+- Use an opaque Qt tool window that follows the main window. Position and size are updated together. When dragging the left edge, preview the width first and then apply it after letting go. The video area is only updated once.
+- The panel, in-game tips, and quick fixes share controller icons, keycaps, and theme colors. The compact controller map always shows assigned keys, and longer combinations or alternate keys can be viewed by hovering; the list expands to complete primary and alternate keys. Interactive controls use visible keyboard focus and screen-reading labels.
+- The layout inherits the existing archive JSON. New, rename, delete and save are handled by the input module. Changed keys to retain the old feel and unrecognized file fields. The keyboard and mouse are input into the panel window, and the game mode is still aimed at the video window.

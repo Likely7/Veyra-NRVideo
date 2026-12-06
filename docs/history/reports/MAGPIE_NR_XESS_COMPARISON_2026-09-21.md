@@ -96,7 +96,7 @@ Four color conversion shader binaries differ due to the shared hue-wrap fix.
 XessPresenter.cpp, XessPacing.cpp and PresentMotion.hlsl have no source diff
 against v1.4.3. Optional temporal NR and cap are off in these tests.
 
-Input: E:/项目/Likely7 个人账号/Deepseek Grok/p001.mp4.
+Input: E:/项目/Likely7 Personal Account/Deepseek Grok/p001.mp4.
 Arguments: --smoke-seconds 60 --smoke-view pro --nr --no-sr --fg-xess
 --fg-multiplier 4. Same NVOF/default settings, no UI interaction.
 Sequential ABBA, 90-second watchdog each, Start-Process -WindowStyle Hidden

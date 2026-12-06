@@ -1,33 +1,33 @@
-# Veyra 2.0.8 发布输入与验收
+# Veyra 2.0.8 Release Input and Acceptance
 
-用户已经实机试用两个2.0.8测试包并明确允许发布，只改外部文件名。产品/运行组件/包内文档没有变化，本轮只整理发布文档、检查原包和远端发布，不重新构建或制造新的性能对照。
+The user has tried two 2.0.8 test packages on a real machine and explicitly allowed the release, only changing the external file name. There are no changes to the product/running components/package documents. This round only organizes the release documents, checks the original package and remote release, and does not rebuild or create new performance comparisons.
 
-## 已绑定的输入
+## Bound input
 
-- 基线main3107e00；产品构建99435ae，679输入/35EXE；原包源归档80a3d7c。
-- NVIDIA718608815字节 / SHA256 `e89972d234fc79167c08b2183b42347c9ace606663b9ac363e2d09a547afe0ba`，1654payload/49运行组件。
-- AMD355816850字节 / SHA256 `1740d7dbc6c8307d0dd8deefb9aaafac4398ed0e40022b1e40e66a86092ecda9`，2093payload/534运行组件。
-- 两包相同EXE `a4676e9a5bf08738dcc85c6c6909045f0593ebadcf857e6108904e90d4df2432`，PE2.0.8.0，内部显示2.0.8-test；原测试清单状态不改写。
-- 应用源码2011文件，SHA256 `4ca39a70797c6080ef02646e1d2aec0a392346ea3594206c8809f188a64d3d99`；无新增专有SDK/runtime/模型进Git。
+- Baseline main3107e00; product build 99435ae, 679 input/35EXE; original package source archive 80a3d7c.
+- NVIDIA718608815 bytes/SHA256 `e89972d234fc79167c08b2183b42347c9ace606663b9ac363e2d09a547afe0ba`,1654payload/49 running component.
+- AMD355816850 bytes/SHA256 `1740d7dbc6c8307d0dd8deefb9aaafac4398ed0e40022b1e40e66a86092ecda9`, 2093payload/534 running component.
+- Two packages of the same EXE `a4676e9a5bf08738dcc85c6c6909045f0593ebadcf857e6108904e90d4df2432`, PE2.0.8.0, internally displays 2.0.8-test; the original test list status is not overwritten.
+- Application source code 2011 file, SHA256 `4ca39a70797c6080ef02646e1d2aec0a392346ea3594206c8809f188a64d3d99`;No new proprietary SDK/runtime/models are added to Git.
 
-## 原包验证
+## Original package verification
 
-35目标可构建。4场定向播放/回滚/半帧/33ms遥测通过；另40场中38场零失败，VFG合成首次22项异常，独立2425项复测通过，另人工延迟输入189项通过。原HDR桌面严格RGB5项阈值失败与原2.0.7基线相同。实际DLSS性能模式/VFGLow4X播放无GPU/QML错误，生成帧呈现提交1233/4768。
+35 goals to build. 4 fields of directional playback/rollback/half-frame/33ms telemetry passed; 38 of the other 40 fields had zero failures, 22 abnormalities were reported for the first time in VFG synthesis, 2425 independent retests passed, and 189 items of manual delayed input passed. The original HDR desktop's strict RGB5 item threshold failure is the same as the original 2.0.7 baseline. Actual DLSS performance mode/VFGLow4X playback without GPU/QML errors, generated frame rendering submission 1233/4768.
 
-最终ZIP独立解压，Windows-only PATH、私有配置，GTA4K原片、NVIDIA/AMD×D3D12/software四场通过；realPresented397/403/401/404。软件界面实际标识确认，sentinel设置保留。AMD包在NV机器上运行不作为AMD增强实卡验收。
+Finally, the ZIP was decompressed independently, Windows-only PATH, private configuration, GTA4K original film, NVIDIA/AMD×D3D12/software passed four games; realPresented397/403/401/404. The actual identification of the software interface is confirmed, and the sentinel settings are retained. AMD packages running on NV machines are not accepted as AMD enhanced real cards.
 
-原始回执：E:/项目/Veyra/test-packages/claude-release-2.0.8-20261015/{DELIVERY.json,cold-start.json}；reports/test-2.0.8-handoff-20261015/final.json；[原测试报告](../reports/TEST_2.0.8_REPORT_2026-10-15.md)。完整失败/复测保留。
+Original receipt: E:/项目/Veyra/test-packages/claude-release-2.0.8-20261015/{DELIVERY.json,cold-start.json}; reports/test-2.0.8-handoff-20261015/final.json; [original test report](../reports/TEST_2.0.8_REPORT_2026-10-15.md). Complete failure/retest retention.
 
-## 发布说明数据的含义
+## What the Release Notes Data Means
 
-延迟部分取自Claude实际T911和屏幕捕获验证（logs/claude-latency-min-20261013/r3-xess2x-nr-102052、对应screen-xess对照）；T9112K60NV12+NR+XeSS2X回调→Present返回10→3ms主要说明提交提前，GPU约8ms仍约束显示，不能宣传总延迟降低70%。无NR屏幕30fpsXeSS2X3.8→3.0ms和周期错位922/960→0/960为轻负载对照。没有采用理论PBP延迟表或旧时间归属问题中的数据作为屏幕收益。
+The delay part is taken from Claude's actual T911 and screen capture verification (logs/claude-latency-min-20261013/r3-xess2x-nr-102052, corresponding screen-xess comparison); T9112K60NV12+NR+XeSS2X callback→Present returns 10→3ms mainly indicating that the submission is in advance, the GPU is still constrained to display about 8ms, and the total delay cannot be reduced by 70%. No NR screen 30fpsXeSS2X3.8→3.0ms and cycle offset 922/960→0/960 are light load comparisons. No data from theoretical PBP delay tables or old time attribution problems were used as screen gains.
 
-DLSS性能模式取自logs/claude-fg-gpu-home-20261014/lite-{off,on}-6x-*及fg-ota-4x-*，RTX5070/T9112K60NV12+NR，稳定窗口统计的P95中位数：6XGPU8.1→3.3ms、过期7.7→1.0/s；4X5.6→2.8ms。可选模式可能改变画质，不外推RTX30/40。
+DLSS performance mode is taken from logs/claude-fg-gpu-home-20261014/lite-{off,on}-6x-* and fg-ota-4x-*, R TX5070/T9112K60NV12+NR, the median P95 of stability window statistics: 6XGPU8.1→3.3ms, expired 7.7→1.0/s; 4X5.6→2.8ms. Optional modes may change image quality, do not extrapolate to RTX30/40.
 
-GUI六效果器脚本原65–80ms→当前节点4.95/专业5.05ms；移动节点仍61–64ms。窗口捕获连续缩放只在约300ms稳定后重建一次，最终初始化仍约0.5s。33ms/250ms生产刷新节奏没有增加。
+GUI six-effector script original 65–80ms → current node 4.95/professional 5.05ms; mobile node still 61–64ms. Window capture continuous scaling only rebuilds once after about 300ms to stabilize, and the final initialization is still about 0.5s. The 33ms/250ms production refresh rhythm has not been increased.
 
-PS5手柄控制由用户反馈实机正常；本机此前只有控制失败/虚拟手柄/状态流程检查。真实VRR、GC550/BMD、AMD/Intel、真实直播伴侣并行负载和跨设备远程游戏仍需对应设备验证；已完成项、模拟与待验证不混同。
+The PS5 controller control was reported by users to be normal on the real machine; this machine had previously only had control failure/virtual controller/status process checks. Real VRR, GC550/BMD, AMD/Intel, real live broadcast companion parallel load and cross-device remote games still require corresponding device verification; completed items, simulations and pending verification are not confused.
 
-## 本轮发布核对
+## This round of release verification
 
-按发布计划核对原ZIP与正式命名ZIP相同SHA、CRC、所有payload/运行组件/EXE和源码；只上传两个用户包，源归档另列。77旧树/509脏文件、五原归档、既有分支和旧Release保护。远端实际发布结果另写RELEASE_2.0.8_REPORT_2026-10-15.md与E盘reports/release-2.0.8-20261015；不能从此检查清单推断已发布。
+According to the release plan, check that the original ZIP has the same SHA, CRC, all payloads/running components/EXE and source code as the officially named ZIP; only two user packages are uploaded, and the source archive is listed separately. 77 old tree/509 dirty files, five original archives, existing branches and old Release protection. The actual remote release results are separately written in RELEASE_2.0.8_REPORT_2026-10-15.md and E drive reports/release-2.0.8-20261015; it cannot be inferred from this checklist that it has been released.

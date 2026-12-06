@@ -1,61 +1,61 @@
-# 2.0.0 试用问题排查与修复方案（2026-09-29）
+# 2.0.0 Trial Problem Troubleshooting and Repair Plan (2026-09-29)
 
-来源：用户 2026-09-29 试用 `candidate-p4` 后的 18 条反馈（含截图 9–22）。每条先给排查结论（有证据的根因），再给方案。编号沿用用户原文（两个“7”记为 7a/7b）。
+Source: User 2026-09-29 Trial `candidate-p4` 18 comments after (including screenshots 9–22). For each article, the investigation conclusion (root cause with evidence) will be given first, and then the plan will be given. The numbering follows the user's original text (two "7"s are recorded as 7a/7b).
 
-## 排查结论与方案
+## Investigation conclusions and plans
 
-| # | 问题 | 根因（证据） | 方案 |
+| # | question | Root cause (evidence) | plan |
 |---|---|---|---|
-| 1 | 采集卡/串流等弹窗里点下拉、分段按钮，整个弹窗关闭 | `VSelect`/`VSeg`/`VButton`/`VSwitch` 用默认 `TapHandler`（DragThreshold 策略只拿**被动抓取**），点击不被消费，继续传到下层对话框遮罩的 `TapHandler`，遮罩执行 `host.close()`。`VConfirm` 的“拦截”`TapHandler{}` 同样无效 | 共享控件的 `TapHandler` 改 `gesturePolicy: WithinBounds`（按下即独占抓取）；对话框面板加吞点击的底层 `MouseArea`，遮罩只响应面板外的点击 |
-| 2 | 极简模式播放按钮不居中 | `CineBar` 三栏只设 `preferredWidth:230`，两侧实际宽度随内容变化，左右边距 14/18 不对称，中栏中心≠控制条中心（截图实测偏约 27px） | 两侧栏固定 230（min=max），左右边距对称 |
-| 3 | 有弹窗时窗口不能缩放；默认窗口小，弹窗/设置页上下被裁 | 对话框层 `z:100` 盖住窗口缩放边 `z:60`；弹窗高度 `min(720, 内容)` 不看窗口高度；窗口固定 1280×800 | 缩放边 z 提到弹窗之上；弹窗高度上限跟随窗口（留 24px）内容可滚动；设置→通用新增“启动窗口大小”：1280×800 / 1600×1000 / 1920×1200 / 记住上次，启动时应用并居中 |
-| 4 | 列表模式新增 NR 层应默认关闭 | `addEffect` 列表路径 `enabled=true` | 列表模式新 NR 层 `enabled=false`（节点模式不变） |
-| 5 | 所有滑条（含进度条）拖动时不生效，松手才应用 | `VSlider` 只在拖动结束 `commitValue`；进度条只在 `onReleased` 调 `seekTo` | 滑条拖动中按 40 ms 节流实时提交、松手再提交终值；进度条拖动中 120 ms 节流 seek |
-| 6 | XeSS 选 2X/3X 后 4X/3X 消失，需切 DLSS 再切回 | `xessCeiling()` 在运行会话报告插帧数>1 时用 `clamp(报告+1)` **覆盖**审计上限 4，3X 运行时上限变 3 | 会话报告只能**抬高**上限：`cap=max(cap, 报告+1)` |
-| 7a | 点开关会展开卡片 | 同 #1：`VSwitch` 被动抓取，卡头 `TapHandler` 同时触发展开 | 同 #1 独占抓取；卡头点击区排除开关 |
-| 7b | 多层 NR 不显示每层耗时 | bridge `nodeTimings` 列表模式已按层（NrLayer0–3）给出 P95，但列表 NR 卡未显示 | NR 卡摘要行加本层耗时（未测/等待样本如实显示） |
-| 8 | 列表模式 NR 保护区域不能画区域 | QML 只有四条边界滑条；1.4.4 是在画面上拖框（最多 4 个矩形），引擎只支持矩形 | 画面上拖拽绘制矩形/圆形（最多 4 个，分层子窗口画描边，与 1.4.4 相同坐标换算），区域列表可逐个删除/清空；引擎 `ProtectionRect` 加 `ellipse`，常量缓冲以“左右互换”编码椭圆（布局不变，矩形字节不变），`NrProtection.hlsli` 增椭圆分支；作用于全部 NR 层（沿用全局保护） |
-| 9 | 处理顺序点击不能跳转 | 芯片只设 `selectedEffect`，不切页签、不滚动 | 点击切到对应页签（补帧/画质），滚动检查器到对应卡片并展开 |
-| 10 | 删除 GPU DIS 光流 | — | 列表与节点两处选项移除；已保存为 GPU DIS 的配置显示“请重选” |
-| 11 | 曲线难选难拖难加点；列表模式显示“调色 · 实例 1” | 每次移动都往返 bridge→引擎，点位靠模型回写，拖动滞后且索引会错位；命中半径 12px、点 4px；加点只能双击 | 拖动时本地草稿（JS 移植引擎同款单调三次插值实时预览），40 ms 节流提交；单击曲线空白处即加点并开始拖；命中半径 16px、点 6px、悬停高亮；右键/双击点删除；列表模式标题改“调色” |
-| 12 | 声音面板缺 1.4.4 音频自动估算偏移 | 1.4.4 有“自动同步·软件估算/手动/关闭”（`AudioSyncMode`），QML 只接了手动偏移 | 声音页与音频对话框加同步方式三选一，自动时显示实时估算补偿（采集卡/PS5 实时输入，`captureAudio.compensationMs`） |
-| 13 | 帧率卡右侧空，要 3 个性能球 + 底部状态灯条 | 设计稿原型无此元素（按用户要求新增）；GPU 占用率引擎无数据 | 帧率卡右侧 3 个环形球：总处理耗时（占源帧预算比例）、GPU 占用率（PDH `GPU Engine` 按引擎类型汇总取最大，独立线程每秒采样）、负载预算（耗时/预算）；底部灯条沿用 1.4.4 `DashboardHistory::rateStatus`：正常/补帧调度降档/输出未达标/输入帧率不足/采样中/已暂停/错误 |
-| 14 | 节点：框选多选+Del 删除；默认无节点；声音设置放输出节点、光流放输入节点；两模式设置重启保持 | 画布左键只做选择；无 Delete 处理；`ChainSession::select` 首次进入节点模式复制列表链；光流是独立浮框 | 空白处左键拖框多选、Delete 删除所选（与右键删除同路径，逐个校验）；首次进入节点模式为空链（输入→输出）；光流选择并入输入节点、声音（音量/静音/同步/偏移/输出设备）并入输出节点；两模式会话已有 300 ms 去抖存盘，补重启回归测试确认 |
-| 15 | 节点耗时条应按已应用节点顺序、按耗时比例、未应用不显示；分隔条拖不动；删“已测增强 P95”换 3 性能球 | 耗时条用的是 8 个固定 GPU 阶段等宽格；分隔条只有悬停无拖动 | 耗时条改为当前运行路径上已启用节点，按 `nodeTimings` 比例分宽（未测节点给最小宽度并标“等待样本”），点段定位节点；分隔条可拖（视频区 180 至画布留 200，记忆）；统计条换 3 个小性能球 |
-| 16 | 节点右键菜单不在鼠标位置 | `nodeMenu.openAt(card,"down")` 以卡片为锚 | `VMenu` 增“指针处”弹出，节点/画布右键菜单在鼠标处出现 |
-| 17 | 导出范围应为入点/出点；输出设置粘连 | 双滑条；设置区行距/分组紧 | 单条时间线：播放头可拖动预览，“设为入点/设为出点/清除”（快捷键 I/O），区间高亮；输出设置分组加间距、说明文字换行 |
-| 18 | PS5 串流卡死 | 日志：连接成功、解码 45 帧后 PS5 侧视频/音频包同时停止（`packetWindowReceived=0`、`upstreamErrors` 增加），关键帧请求无响应，重连报 `error=2002`；失败后引擎收尾在 `graph shutdown` 后无后续日志（卡在收尾或被结束）。无法在不连接用户 PS5 的前提下复现 | 收尾各步加日志与超时定位；需用户在场联调：同网络下对比 1.4.4、列表模式无增强 vs 节点模式，确认是否与本机处理负载有关 |
+| 1 | Click the drop-down and segment buttons in pop-up windows such as capture card/streaming, and the entire pop-up window will close. | `VSelect`/`VSeg`/`VButton`/`VSwitch` Use default `TapHandler`(DragThreshold strategy only takes **passive capture**), the click is not consumed, and continues to be passed to the lower dialog box mask `TapHandler`, mask execution `host.close()`. `VConfirm` "intercept"`TapHandler{}` Also invalid | Shared controls `TapHandler` change `gesturePolicy: WithinBounds`(Exclusive capture when pressed); the dialog panel adds the bottom layer of the click `MouseArea`, the mask only responds to clicks outside the panel |
+| 2 | Minimalist mode play button is not centered | `CineBar` Three columns only `preferredWidth:230`, the actual width on both sides changes with the content, the left and right margins are 14/18 asymmetric, the center of the middle column ≠ the center of the control bar (the measured deviation in the screenshot is about 27px) | The columns on both sides are fixed at 230 (min=max), and the left and right margins are symmetrical |
+| 3 | The window cannot be zoomed when there is a pop-up window; the default window is small, and the pop-up window/settings page is cropped top and bottom. | dialog layer `z:100` Cover window zoom edges `z:60`; Pop-up window height `min(720, content)` Does not look at the window height; the window is fixed at 1280×800 | The zoom side z is mentioned above the pop-up window; the upper limit of the height of the pop-up window follows the window (leaving 24px) and the content is scrollable; Settings → General adds "Startup window size": 1280×800 / 1600×1000 / 1920×1200 / Remember the last time, apply and center at startup |
+| 4 | The new NR layer in list mode should be turned off by default | `addEffect` list path `enabled=true` | New NR layer for list mode `enabled=false`(Node mode remains unchanged) |
+| 5 | All sliders (including progress bars) will not take effect when you drag them and will only be applied when you let go. | `VSlider` Only at the end of dragging `commitValue`;The progress bar is only in `onReleased` tune `seekTo` | While dragging the slider, throttle for 40 ms to submit in real time, release and then submit the final value; while dragging the progress bar, throttle for 120 ms for seek. |
+| 6 | After selecting 2X/3X in XeSS, 4X/3X disappears. You need to switch to DLSS and then switch back. | `xessCeiling()` Used when running session reports frame interpolation count > 1 `clamp(report+1)` **Override** Audit limit 4, 3X runtime limit changed to 3 | Session reporting can only raise the upper limit:`cap=max(cap, report+1)` |
+| 7a | Clicking the switch will expand the card | Same as #1:`VSwitch` Passive grabbing, head jamming `TapHandler` Trigger expansion at the same time | Same as #1 exclusive capture; click area exclusion switch for card head |
+| 7b | Multi-layer NR does not display the time consumption of each layer | bridge `nodeTimings` List mode has given P95 by layer (NrLayer0–3) but list NR card is not showing | NR card summary row plus this layer time consumption (not tested/waiting for samples to be displayed truthfully) |
+| 8 | List mode NR protected area cannot be drawn. | QML only has four border sliders; 1.4.4 drags frames on the screen (up to 4 rectangles), and the engine only supports rectangles | Drag and drop on the screen to draw rectangles/circles (up to 4, draw strokes in layered sub-windows, the same coordinate conversion as 1.4.4), the area list can be deleted/cleared one by one; engine `ProtectionRect` add `ellipse`, the constant buffer encodes the ellipse with "left and right swapping" (layout unchanged, rectangular bytes unchanged),`NrProtection.hlsli` Add elliptical branch; affects all NR layers (inherit global protection) |
+| 9 | Clicking on the processing sequence cannot jump | The chip is only `selectedEffect`, no tabs, no scrolling | Click to switch to the corresponding tab (frame generation / image quality), scroll the inspector to the corresponding card and expand it |
+| 10 | Remove GPU DIS optical flow | — | The list and node options are removed; the configuration saved as GPU DIS displays "Please reselect" |
+| 11 | It is difficult to select a curve and difficult to drag and add points; the list mode displays "Color · Instance 1" | Every move goes back and forth to the bridge→engine, and the points are written back by the model. Dragging lags and the index will be misaligned; the hit radius is 12px, the point is 4px; points can only be added by double-clicking. | Local draft when dragging (real-time preview of the same monotonic cubic interpolation in the JS transplant engine), 40 ms throttle submission; click on the blank space of the curve to add a point and start dragging; hit radius 16px, point 6px, hover highlight; right-click/double-click point to delete; list mode title changed to "Coloring" |
+| 12 | The sound panel is missing 1.4.4 audio automatic estimation offset | 1.4.4 There is "Automatic synchronization·Software estimation/manual/off" (`AudioSyncMode`), QML only accepts manual offset | Add one of three synchronization methods to the sound page and audio dialog box, and display real-time estimated compensation when automatic (capture card/PS5 real-time input,`captureAudio.compensationMs`) |
+| 13 | The right side of the frame rate card is empty and requires 3 performance balls + bottom status light bar | The design draft prototype does not have this element (added according to user requirements); the GPU usage engine has no data | There are three circular balls on the right side of the frame rate card: total processing time (proportion of source frame budget), GPU usage (PDH `GPU Engine` Summarize the maximum by engine type, independent thread samples per second), load budget (time consumption/budget); the bottom light bar continues to use 1.4.4 `DashboardHistory::rateStatus`: Normal/frame generation scheduling downshift/output not up to standard/input frame rate insufficient/sampling/paused/error |
+| 14 | Node: box selection multi-select + Del delete; default no node; sound settings are placed on the output node, light exile is placed on the input node; the two mode settings are retained after restarting | The left click on the canvas only makes selection; there is no Delete processing;`ChainSession::select` Enter node mode for the first time to copy the list chain; optical flow is an independent floating frame | Left-click in the blank space to drag multiple selections, Delete to delete the selection (same path as right-click to delete, verify one by one); the first time you enter the node mode is an empty link (input→output); the optical flow selection is merged into the input node, and the sound (volume/mute/synchronization/offset/output device) is merged into the output node; the two-mode session has been debounced for 300 ms, and is confirmed by restarting the regression test |
+| 15 | The node time-consuming bar should be in the order of the applied nodes, according to the time-consuming ratio, and will not be displayed if it is not applied; the separator bar cannot be dragged; delete "Measured Enhancement P95" and replace it with 3 performance balls | The time-consuming bar uses 8 fixed GPU stages with equal width; the separator bar can only be hovered without dragging. | The time-consuming bar changes to the enabled node on the current running path, press `nodeTimings` Proportionally divide the width (unmeasured nodes are given the minimum width and marked "Waiting for Samples"), click segments to position the nodes; the separator bar can be dragged (180 from the video area to 200 on the canvas, memory); the statistics bar is replaced by 3 small performance balls |
+| 16 | Node right-click menu is not at the mouse location | `nodeMenu.openAt(card,"down")` card as anchor | `VMenu` Added "Pointer" pop-up, node/canvas right-click menu appears at the mouse point |
+| 17 | Export range should be in/out points; output settings are glued | Double slider; set area line spacing/grouping tightness | Single timeline: Playhead can be dragged to preview, "Set as in point/Set as out point/Clear" (shortcut key I/O), interval highlighting; output settings grouping and spacing, description text wrapping |
+| 18 | PS5 streaming stuck | Log: The connection is successful and the PS5 side video/audio package stops at the same time after decoding 45 frames (`packetWindowReceived=0`, `upstreamErrors` increase), no response to key frame request, reconnection report `error=2002`; After failure, the engine ends at `graph shutdown` There is no follow-up log (stuck at the end or ended). Unable to reproduce without connecting user's PS5 | Add logs and timeout positioning to each step at the end; users are required to conduct joint debugging on site: compare 1.4.4 under the same network, list mode without enhancement vs node mode, and confirm whether it is related to the local processing load |
 
-## 执行顺序
+## Execution order
 
-1. 交互共性（#1/#7a/#2/#3/#4/#6/#10/#16）——共享控件级修复，覆盖面最大。
-2. 实时滑条与进度条（#5）、曲线（#11）、处理顺序定位（#9）、NR 层耗时（#7b）。
-3. 性能球与状态灯条（#13/#15）、音频同步（#12）、导出入出点（#17）。
-4. 节点画布（#14）与保护区域绘制（#8，含着色器）。
-5. #18 诊断日志；全部完成后同一候选全量回归，再交用户试用。
+1. Interactive Commonalities (#1/#7a/#2/#3/#4/#6/#10/#16) - Shared control-level fixes for maximum coverage.
+2. Real-time slider and progress bar (#5), curve (#11), processing sequence positioning (#9), NR layer time consumption (#7b).
+3. Performance ball with status light bar (#13/#15), audio synchronization (#12), export and import points (#17).
+4. Node canvas (#14) and protected area drawing (#8, with shaders).
+5. #18 Diagnosis log; after all are completed, the same candidate will be returned in full and then handed over to the user for trial.
 
-范围：沿用 P4 续推授权（用户“逐个排查并写方案，然后修复他们”），新增允许修改的文件记入新范围基线 `scope-baseline-e.json`（继承哈希、只追加 allow）。不 commit/push。
+Scope: Follow the P4 renewal authorization (users "check and write solutions one by one, and then fix them"), and newly added files that are allowed to be modified will be recorded in the new scope baseline `scope-baseline-e.json`(Inherit hash, append only allow). No commit/push.
 
-## 结果（2026-09-29，同一候选 `E:/项目/Veyra/tests/trial-fixes-20260929/candidate-final`，EXE SHA256 `56b22f997a10efc461d38b4e511e81a2431f84a5970780b0a4386b2ad0e08287`）
+## Result (2026-09-29, same candidate `E:/项目/Veyra/tests/trial-fixes-20260929/candidate-final`, EXE SHA256 `56b22f997a10efc461d38b4e511e81a2431f84a5970780b0a4386b2ad0e08287`)
 
-| # | 状态 | 验证 |
+| # | state | verify |
 |---|---|---|
-| 1 | 已修 | 真实点击：音频对话框内下拉打开并选中、分段切“手动”、开关切换，对话框始终保持 |
-| 2 | 已修 | 极简页播放键中心 430.0 = 控制条中心 430.0 |
-| 3 | 已修 | 弹窗打开时拖右边缘 1280→1360；“记住上次”重启后 1500×900 居中 |
-| 4 | 已修 | 点击“增加 NR 层”→ 新层关闭 |
-| 5 | 已修 | 音量滑条拖动未松手时音量已 0.20→0.85；专业页进度条拖动中 1.7→31.5 s |
-| 6 | 已修（逻辑） | 会话报告只抬高 XeSS 上限；本机无 XeSS 会话实测 |
-| 7a | 已修 | 点 SR 开关：开关切换、卡片保持收起 |
-| 7b | 已修 | 播放中 NR 第 1 层卡片显示 6.72 ms |
-| 8 | 已修 | 画面上拖出矩形与椭圆，区域列表、删除、保护开启；着色器椭圆分支 |
-| 9 | 已修 | 补帧芯片→补帧页签；NR 芯片→展开对应卡片 |
-| 10 | 已修 | 列表与节点均无 GPU DIS；旧配置提示重选 |
-| 11 | 已修 | 单击曲线在曲线上加点（0.50,0.50），拖动中引擎实时更新到 y=0.80；列表标题“调色” |
-| 12 | 已修 | 同步方式三选一，切换与重启保持 |
-| 13 | 已修 | 处理耗时 11.04/16.7 ms、GPU 96%、输出比 1.00、灯条“正常 · 未补帧 · 源 60 fps” |
-| 14 | 已修 | 首次空图；框选 2 个 + Delete 全删；列表 SR/NR 与节点 nr,color 重启保持 |
-| 15 | 已修 | 分隔条 330→400；统计条三性能球，无“已测增强 P95”；耗时条按节点 |
-| 16 | 已修 | 菜单标题在指针 (664,399) 旁 (682,412)；Esc 关闭 |
-| 17 | 已修 | 3.00 s 设入点、8.00 s 设出点 |
-| 18 | 未解决 | 已加收尾诊断；需用户在场对比 1.4.4 |
+| 1 | Fixed | Real click: pull down in the audio dialog box to open and select, switch to "manual" in sections, switch on and off, the dialog box always remains |
+| 2 | Fixed | Minimalist page play button center 430.0 = Control bar center 430.0 |
+| 3 | Fixed | When the pop-up window opens, drag the right edge 1280→1360; after "Remember Last Time" restarts, 1500×900 is centered. |
+| 4 | Fixed | Click "Add NR layer" → New layer closes |
+| 5 | Fixed | The volume has gone from 0.20 to 0.85 while the volume slider is being dragged; the progress bar on the professional page is being dragged from 1.7 to 31.5 s. |
+| 6 | Fixed (logic) | Session reporting only raises the XeSS upper limit; there is no actual XeSS session measurement on this machine |
+| 7a | Fixed | Click the SR switch: switch the switch and keep the card hidden |
+| 7b | Fixed | Playing NR Layer 1 card display 6.72 ms |
+| 8 | Fixed | Drag rectangles and ellipses on the screen, area list, delete, and protection are turned on; shader ellipse branch |
+| 9 | Fixed | frame generation chip → frame generation tab; NR chip → expand the corresponding card |
+| 10 | Fixed | There is no GPU DIS in both the list and the node; the old configuration prompts reselection. |
+| 11 | Fixed | Click the curve to add a point (0.50, 0.50) on the curve, and the engine updates to y=0.80 in real time while dragging; the list title is "Color Adjustment" |
+| 12 | Fixed | Choose one of three synchronization methods, switch and restart |
+| 13 | Fixed | Processing took 11.04/16.7 ms, GPU 96%, output ratio 1.00, light bar "normal · no frame generation · source 60 fps" |
+| 14 | Fixed | Empty image for the first time; box select 2 + Delete to delete all; list SR/NR and node nr, color will be retained after restart |
+| 15 | Fixed | Separator bar 330→400; statistics bar three performance balls, no "measured enhancement P95"; time-consuming bar according to node |
+| 16 | Fixed | Menu title next to pointer (664,399) (682,412); Esc to close |
+| 17 | Fixed | 3.00 s is set as the in point, 8.00 s is set as the out point. |
+| 18 | unresolved | Finishing diagnosis has been added; user presence is required for comparison 1.4.4 |

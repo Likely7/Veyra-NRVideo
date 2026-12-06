@@ -1,9 +1,9 @@
 # Fixed-media DLSS cadence repair
 
-本轮继续施工前的深度排查合同见
-[`FG_CADENCE_DEEP_INVESTIGATION_PLAN_2026-09-20.md`](FG_CADENCE_DEEP_INVESTIGATION_PLAN_2026-09-20.md)。
-该计划把固定 6X 的计算服务时间、admission/recovery、呈现队头阻塞和资源等待分开验收；
-自动降档只保留为明确标注的 fallback，不构成固定 6X 完成。
+Please see the contract for in-depth inspection before continuing this round of construction.
+[`FG_CADENCE_DEEP_INVESTIGATION_PLAN_2026-09-20.md`](FG_CADENCE_DEEP_INVESTIGATION_PLAN_2026-09-20.md). 
+This plan separates the fixed 6X computing service time, admission/recovery, rendering queue head blocking and resource waiting for separate acceptance;
+Automatic downshifts are only reserved for clearly marked fallbacks and do not constitute fixed 6X completion.
 
 Continuation: affordable same-input reseeding removes a second lost group
 after budget rejection. Fixed6 now measures about280 submissions/s, still
@@ -51,7 +51,7 @@ and remaining fixed6X acceptance. No claim of a completed fixed6X repair.
 
 User authorized repair, checkpointing validated improvements, testing p001.mp4 with NR / 4K target / DLSS 6X and comparison to 2X, then shutdown after reporting. Starting checkpoint: dad189a, tag checkpoint/pre-fg-cadence-repair-20260920. Work remains on codex/fg-cadence-audit-20260920; no publish authorization.
 
-Media: E:/项目/Likely7 个人账号/Deepseek Grok/p001.mp4. ffprobe reports H.264 yuv420p 3840x2160 60/1, AAC, 333.764 seconds. A 4K target does not upscale an already 4K source; report actual graph sizes and enabled stages rather than claim SR execution from its UI flag.
+Media: E:/项目/Likely7 Personal Account/Deepseek Grok/p001.mp4. ffprobe reports H.264 yuv420p 3840x2160 60/1, AAC, 333.764 seconds. A 4K target does not upscale an already 4K source; report actual graph sizes and enabled stages rather than claim SR execution from its UI flag.
 
 1. Baseline matched file playback 2X/6X and bounded live replay as needed. Use original NR realtime policy and fixed 4K target, same display size, pacing disabled. Never interpret software FPS as scanout.
 2. Inspect submission, temporal recovery and deadline models; fix evidenced scheduling defects. Preserve real resets, bounded queues, audio speed and export behavior. Investigate increasing command slots or scheduling changes only with measured evidence and resource lifetime checks.

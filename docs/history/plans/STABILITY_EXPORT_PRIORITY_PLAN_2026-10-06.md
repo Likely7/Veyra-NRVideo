@@ -1,25 +1,25 @@
-# 2.0.4 稳定性、跨厂商导出和性能回归修复
+# 2.0.4 Stability, cross-vendor export and performance regression fixes
 
-用户本轮明确授权同时解决 AMD 补帧选择/导出失败、4K AMD NR 导出失效、跨来源撕裂和 2.0.3→2.0.4 NR 性能回退疑问。原版 NR、当前电脑、4K 视频输入、内部 1080p 单层为匹配对照。旧 UI-only 冻结不阻止本次明确授权的链路修复。
+This round of user explicit authorization also solves AMD frame generation selection/export failure, 4K AMD NR export failure, cross-source tearing and 2.0.3→2.0.4 NR performance regression issues. Original NR, current computer, 4K video input, internal 1080p single layer as matched controls. The old UI-only freeze does not prevent this explicitly authorized link repair.
 
-起点：main `578d63c3a0143429b306e26eeb89137473b4d99f`。隔离分支 `codex/stability-export-priority-20261006`，工作树 `E:/项目/Veyra/worktrees/stability-export-priority-20261006`。保留 25 个现有工作树及其本地改动、已发布 2.0.3/2.0.4 二进制；本轮不公开发布。每次施工先运行本轮 control；不使用旧 UI-only guard 制造授权冲突。
+Starting point: main `578d63c3a0143429b306e26eeb89137473b4d99f`. Isolate branch `codex/stability-export-priority-20261006`, working tree `E:/项目/Veyra/worktrees/stability-export-priority-20261006`. Preserve 25 existing working trees and their local changes, released 2.0.3/2.0.4 binaries; not publicly released in this round. Run this round of control first for each construction; do not use the old UI-only guard to create authorization conflicts.
 
-## 排查和实施
+## Troubleshoot and implement
 
-1. 追溯补帧后端、倍率和组件能力选择，纠正跨厂商导出被强行替换为 DLSS 的行为。FSR 使用已有应用自有输出纹理；XeSS 若仅有交换链接口，必须明确产品边界，不能伪装为其他后端或吞掉请求。
-2. 区分片源/输出尺寸与 AMD 模型内部输入预算。保留 lmxxf 的实际模型限制，在共享处理图实现可用的内部 NR 处理和原尺寸残差合成；NVIDIA 导出仍保持既有 native 合同。冻结设置、链配置与工作进程必须一致。
-3. 对照 2.0.3/2.0.4 的呈现标志、资源租约、跨队列 fence 和缓冲复用，查出跨来源共同的同步问题；不以增大队列、偷偷丢帧、停音频或调高全局优先级遮盖问题。
-4. 原发布包、同一媒体/运行库/设置/前台状态，串行匹配测量普通 GPU 优先级下的原版 NR 单层 1080p。记录 GPU interval、CPU/提交/等待、实际优先级和驱动信息。分别辨别算法、WDDM 调度和计时口径；增加 HIGH 比较仅用于诊断，不修改其他进程或驱动设置。
+1. Retrace frame generation backend, magnification and component capability selection to correct cross-vendor exports being forcibly replaced with DLSS. FSR uses the existing application's own output texture; if XeSS only has a switching link interface, the product boundaries must be clear and cannot be disguised as other backends or swallow requests.
+2. Distinguish between source/output size and AMD model internal input budget. The actual model limitations of lmxxf are preserved, with internal NR processing and full-scale residual synthesis available in the shared processing graph; NVIDIA exports still maintain the existing native contract. Freeze settings, chain configuration and worker processes must be consistent.
+3. Compare 2.0.3/2.0.4's presence flags, resource leases, cross-queue fences, and buffer reuse to identify common synchronization issues across sources; do not cover up issues by increasing the queue, secretly dropping frames, stopping audio, or raising the global priority.
+4. Original release package, same media/runtime/settings/foreground state, serial match measurement of original NR single layer 1080p at normal GPU priority. Logs GPU interval, CPU/submit/wait, actual priority and driver information. Identify the algorithm, WDDM scheduling and timing caliber respectively; adding HIGH comparison is only for diagnosis and does not modify other processes or driver settings.
 
-## 验证和交付
+## Verification and delivery
 
-2026-10-07 用户追加：AMD 默认补帧优先 FSR，可手动 XeSS，旧不可用 DLSS 会话一并迁移；随后必须先解决约 7% 性能差再打包。当前只保留内部构建/staging，禁止将未收敛性能的候选交付用户。继续以普通 GPU 档、同素材/运行库/分辨率/功能开关串行 A/B，分别核对逐帧 GPU 时间戳、UI GPU 负载、调度与统计。不得调高默认优先级或删除功能来消除差距；明确根因并完成针对性修复/反证后才封包。
+2026-10-07 User added: AMD defaults to frame generation priority FSR, manual XeSS can be used, and old unavailable DLSS sessions will be migrated together; then about 7% performance difference must be resolved before packaging. Currently only internal builds/staging are retained, and candidates with unconverged performance are prohibited from being delivered to users. Continue to use the normal GPU profile, switch serial A/B with the same material/runtime library/resolution/function, and check the frame-by-frame GPU timestamp, UI GPU load, scheduling and statistics respectively. Do not increase the default priority or delete functions to eliminate the gap; only block the packet after identifying the root cause and completing targeted repairs/counter-evidence.
 
-- 每项问题先保留复现证据，再做最小闭环修复；源码可构建、相关契约测试、真实导出和真实播放通过。每次测试进程 ≤300 秒，构建 ≤900 秒，不并行争抢 GPU。
-- 输出统一位于 `E:/项目/Veyra/{archives,build,tests,logs,tmp,test-packages}/stability-export-priority-20261006`，子进程 TEMP/TMP 单独定向。无运行库/SDK/模型入 Git、无二进制修改。
-- 真实 AMD HIP 推理及实际显示扫描无可用本机证据时单独列明；不得用 RTX 或模拟 AMD 身份测试代替实卡通过。
-- 交付可测本地修复包及 WORKLOG/报告；现有 HDR、OBS 重绘、NR 画面调控与 PR19/20 适配保持。公开发布、群消息、关机不属于本次新指令。
+- For each problem, evidence of recurrence is first retained, and then minimal closed-loop repairs are made; the source code can be constructed, relevant contract testing, real export and real playback pass. Each test process takes ≤300 seconds, and the build takes ≤900 seconds, with no parallel contention for the GPU.
+- The output is uniformly located at `E:/项目/Veyra/{archives,build,tests,logs,tmp,test-packages}/stability-export-priority-20261006`, the child process TEMP/TMP is directed separately. No runtime libraries/SDKs/models are added to Git, and no binary modifications are required.
+- Real AMD HIP inference and actual display scans are listed separately when no native evidence is available; RTX or simulated AMD identity tests may not be used in lieu of real card passes.
+- Deliver testable local repair packages and WORKLOG/reports; existing HDR, OBS redrawing, NR picture adjustment and PR19/20 adaptation are maintained. Public release, group messaging, and shutdown do not fall under this new directive.
 
-## 2026-10-07 性能闭环执行
+## 2026-10-07 Performance closed-loop execution
 
-先核对 v2.0.3 原源码及原 EXE 的 D3DKMT 只读查询：默认 Normal/class2，并非 High。使用用户 GTA VI 4K30/内部1080 NR及 M2 4K60，普通档串行匹配。问题主要为持续统计动画在本机320Hz下重绘并争抢NR；最终只改共享QML统计插值和像素精度，不改NR/视频帧率/队列/驱动，也不改GPU默认档来遮盖差距。新旧相邻GTA约6.559/6.559ms、M2约6.590/6.633ms，同EXE仅恢复旧统计动画GTA回到6.964ms。相关失败、逐轮收据和硬件边界见本轮报告；性能门槛满足后制作本地完整包，不扩大公开发布权限。
+First check the D3DKMT read-only query of v2.0.3 original source code and original EXE: the default is Normal/class2, not High. Using user GTA VI 4K30/internal 1080 NR and M2 4K60, normal file serial matching. The main problem is that the continuous statistics animation is redrawn and competes for NR at the native 320Hz; in the end, only the shared QML statistical interpolation and pixel precision were changed, and the NR/video frame rate/queue/driver was not changed, nor was the GPU default file changed to cover the gap. The old and new adjacent GTA is about 6.559/6.559ms, M2 is about 6.590/6.633ms, and the same EXE only restores the old statistics animation GTA back to 6.964ms. Relevant failures, round-by-round receipts and hardware boundaries are reported in this round; after the performance threshold is met, a local complete package will be produced, and public release permissions will not be expanded.

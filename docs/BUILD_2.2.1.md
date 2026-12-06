@@ -1,11 +1,11 @@
-# Veyra 2.2.1 构建与对应源码
+# Veyra 2.2.1 build and corresponding source code
 
-Windows x64 使用 MSVC 2022、CMake/Ninja Release、Qt 6.8.3 和 Inno Setup 7.1.1。AMD 与 NVIDIA 的安装器、便携包来自同一个产品构建。各包的 `package-manifest.json` 记录产品源码、逐文件身份和对应源码资产。包中的 Windows 虚拟摄像机组件同时提供 x86、x64。安装器的 Authenticode 与在线更新清单的 Ed25519 分别验证。
+Windows x64 uses MSVC 2022, CMake/Ninja Release, Qt 6.8.3 and Inno Setup 7.1.1. AMD and NVIDIA's installers and portable packages come from the same product build. Each package `package-manifest.json` Record product source code, file-by-file identity and corresponding source code assets. The Windows Virtual Camera component in the package is available for both x86 and x64. Authenticode for the installer and Ed25519 for the online update manifest are verified separately.
 
-- `project(veyra VERSION 2.2.1)`、`VEYRA_DISPLAY_VERSION=2.2.1`。发行配置保留 2.2.0 的 Ed25519 公钥，`VEYRA_UPDATE_TEST_PORT` 留空。自行构建可选择自己的信任根；无公钥时软件检查版本并打开发布页。
-- 2.2.1 FFmpeg 源码使用 n9.0.1、dav1d、zlib、256 slice 及 D3D12VA 参考帧池补丁。对应源码包 `FFmpeg-9.0.1-PS5-reference-pool-source.zip` 随 2.2.1 源码资产准备。
-- Chiaki 固定在 `0e16950165f06e5c3291537c2eeba6e852be7120`，应用 [锁定的 0001–0005 补丁](../scripts/remoteplay/dependency-lock.json)。libdovi 3.4.0 固定在 `d1abe0e27ff2c7ab3339614d06db9f8a058af6b2`。对应 `Veyra-2.2.1-remoteplay-dovi-source.zip`。
-- AMD RX 7000 使用已验证来源的网络源码重新编译 Veyra worker。网络源码和许可证在 `Veyra-2.2.1-rdna3-network-source.zip` 中。HIP 由 AMD 驱动提供。
-- 运行版沿用已审核的 2.2.0 厂商组件。实验 Runtime Pack 身份在 `release-runtime-manifest.json`。ANR 下载官方运行组件，实时翻译模型通过软件内安装。RIFE 通过[独立组件](RIFE_DIRECTML.md)启用。启动音乐只在用户运行包内。视频降噪随构建生成 `VideoDenoise.dxil`，算法来源和许可证见 [第三方许可](../THIRD_PARTY_NOTICES.md)。
+- `project(veyra VERSION 2.2.1)`, `VEYRA_DISPLAY_VERSION=2.2.1`. The release configuration retains the Ed25519 public key for 2.2.0,`VEYRA_UPDATE_TEST_PORT` Leave blank. If you build it yourself, you can choose your own root of trust; when there is no public key, the software checks the version and opens the release page.
+- 2.2.1 FFmpeg source code uses n9.0.1, dav1d, zlib, 256 slice and D3D12VA reference frame pool patches. Corresponding source code package `FFmpeg-9.0.1-PS5-reference-pool-source.zip` Prepared with 2.2.1 source code assets.
+- Chiaki pinned to `0e16950165f06e5c3291537c2eeba6e852be7120`, apply [Locked 0001–0005 patch](../scripts/remoteplay/dependency-lock.json). libdovi 3.4.0 fixed in `d1abe0e27ff2c7ab3339614d06db9f8a058af6b2`. correspond `Veyra-2.2.1-remoteplay-dovi-source.zip`. 
+- AMD RX 7000 recompiles Veyra worker using web sources from verified sources. Network source code and license are at `Veyra-2.2.1-rdna3-network-source.zip` middle. HIP is powered by AMD drivers.
+- The runtime version inherits audited 2.2.0 vendor components. Experimental Runtime Pack identity in `release-runtime-manifest.json`. ANR downloads the official running components, and the real-time translation model is installed within the software. RIFE via [Independent Components](RIFE_DIRECTML.md)Enable. Start music only in user run package. Video denoising generated with the build `VideoDenoise.dxil`, algorithm source and license see [Third Party License](../THIRD_PARTY_NOTICES.md). 
 
-未变更的基础依赖、去交错模块和 lmxxf 对应源码见 [2.2.0 构建记录](BUILD_2.2.0.md)。产品依赖安装、调试构建和私有测试见 [开发入口](DEVELOPMENT.md)。
+For the unchanged basic dependencies, deinterleaving module and lmxxf corresponding source code, please see [2.2.0 Build Record](BUILD_2.2.0.md). For product dependency installation, debugging build and private testing, see [Development Portal](DEVELOPMENT.md). 

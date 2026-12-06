@@ -1,25 +1,25 @@
-# XeSS 光流修复接手（2026-10-12）
+# XeSS optical flow repair takes over (2026-10-12)
 
-用户要求接手 Claude 未完成的 XeSS 修复。已读取最新本地会话 d6689aca：最后要求只修开启光流的情况，自动模式不改，延迟研究暂缓。原分支 7fe3ea6 的五文件修改已独立封存，原工作树保留；新分支 codex/xess-handoff-20261012。
+Users asked to take over Claude's unfinished XeSS fix. The latest local session d6689aca has been read: The final request is to only fix the case of turning on optical flow, the automatic mode will not be changed, and the delay research is suspended. The five file modifications of the original branch 7fe3ea6 have been archived independently, and the original working tree is retained; the new branch codex/xess-handoff-20261012.
 
-## 工作与完成门槛
+## Work and Completion Thresholds
 
-1. 审查 FlowRefine/FlowFill 及 EnhanceGraph 的半成品：初始化顺序、NVOF 后端实际创建、资源状态、reset、缩放、创建失败与释放。
-2. 只给 XeSS 的 NVIDIA 光流分支做精修，NR/SR 继续消费原有校验结果。默认自动模式、其他补帧、UI 统计节奏与 GPU 优先级保持。初次接手误把 Claude 计划中的 FSR 创建条件修复排除并还原；用户追问后重读原计划，确认是 Agent 漏项，随后按 docs/FSR_FLOW_FOLLOWUP_2026-10-12.md 补齐。精修不扩到 FSR。
-3. 完成 CMake 着色器登记、依赖闭包重编译与真实 GUI 构建。所有构建/测试/缓存写 E:/项目/Veyra/<用途>/xess-handoff-20261012。
-4. 同一 EXE 的旧路径/新路径跑 XeSS 中速、高速侧跑及背景横移，实际插值帧抓屏评分；检查远处背景和调试层错误。新路径无收益或负收益即撤回，不以理想矢量的上限冒充已实现收益。
-5. 测真实 GTA VI 4K30、1080 光流/NR 下的图 GPU 时间及资源占用；新增开销有实测证据。相关呈现/链路/设置测试、光流首帧/seek/reset/后端切换及 GUI 启停通过。
-6. 在 WORKLOG 和本文件补全实际命令、结果、失败、限制；保全旧工作树和运行组件。只提交本地分支；不合并 main、不推送、不发布、不关机。
+1. Review the work-in-progress of FlowRefine/FlowFill and EnhanceGraph: initialization sequence, actual creation of NVOF backend, resource status, reset, scaling, creation failure and release.
+2. Only the NVIDIA optical flow branch of XeSS is refined, and NR/SR continues to consume the original verification results. Default automatic mode, other frame generation, UI statistics rhythm and GPU priority are maintained. The first time I took over, I mistakenly excluded and restored the FSR creation conditions in Claude's plan. After questioning, the user reread the original plan and confirmed that it was an Agent missing item, and then filled it in according to docs/FSR_FLOW_FOLLOWUP_2026-10-12.md. Refinement does not extend to FSR.
+3. Complete CMake shader registration, dependency closure recompilation and real GUI construction. All build/test/cache writes E:/项目/Veyra/<Purpose>/xess-handoff-20261012. 
+4. Old path/new path of the same EXE running XeSS medium speed, high speed side running and background traverse, actual interpolated frame screen capture scoring; checking for distant background and debug layer errors. The new path will be withdrawn if it has no or negative returns, and the upper limit of the ideal vector will not be used as a pretense of realized returns.
+5. Measure the graphics GPU time and resource usage under real GTA VI 4K30, 1080 optical flow/NR; the new overhead has actual measurement evidence. Related presentation/link/setting tests, optical flow first frame/seek/reset/backend switching and GUI start and stop passed.
+6. Complete the actual commands, results, failures, limits in the WORKLOG and this file; preserve the old work tree and running components. Only submit local branches; do not merge main, do not push, do not publish, do not shut down.
 
-## 起点
+## starting point
 
-- main：76f41b3813972cf36b52fa0b1446f79713a1ba3e。
-- Claude：7fe3ea652b24db16c04557c7b58624f7efebbd53，2 已提交诊断改动，5 未完成文件。
-- 独立不可变快照：E:/项目/Veyra/archives/xess-handoff-20261012/start.json，61 工作树/509 脏文件；source-before.bundle 已 verify。
-- 开工时尚未构建或测试新的修复，不把 Claude J0 的历史结果当本轮通过。
+- main: 76f41b3813972cf36b52fa0b1446f79713a1ba3e. 
+- Claude: 7fe3ea652b24db16c04557c7b58624f7efebbd53, 2 diagnostic changes committed, 5 incomplete files.
+- Standalone immutable snapshot: E:/项目/Veyra/archives/xess-handoff-20261012/start.json, 61 work-tree/509 dirty files; source-before.bundle verified.
+- The new fix has not yet been built or tested at the time of the start of work, and the historical results of Claude J0 are not considered a pass this round.
 
-## 完成记录
+## Complete record
 
-已完成资源/描述符/初始化顺序、定向派发与释放、CMake、160 项 GPU 检查、六组完整插值帧画质对照、GTA6 普通优先级性能对照、实际 GUI 2X/4X 与生命周期回归。完整命令、回执、失败夹具修正及未验证范围见 docs/XESS_HANDOFF_REPORT_2026-10-12.md。本地构建为 2.0.6-xess-fix-test-20261012；未合入 main、推送或发布。
+Completed resource/descriptor/initialization sequence, directed dispatch and release, CMake, 160 GPU checks, six sets of complete interpolation frame image quality comparison, GTA6 normal priority performance comparison, actual GUI 2X/4X and life cycle regression. See docs/XESS_HANDOFF_REPORT_2026-10-12.md for the complete command, receipt, failed fixture fixes, and unvalidated scope. Locally built as 2.0.6-xess-fix-test-20261012; not merged into main, pushed or released.
 
-随后补齐 FSR 单独开启补帧的光流创建缺陷和密集竖条横移回归；原 f468dfb、构建、回执与 bundle 保留。联合本地版本 2.0.6-xess-fsr-fix-test-20261012 的结果、入口和硬件边界见 docs/FSR_FLOW_FOLLOWUP_2026-10-12.md。真实用户游戏观感仍待验收，不能把代码/本机回归完成写成果冻根治。
+Subsequently, the optical flow creation defect of FSR turning on frame generation alone and the return of dense vertical bar horizontal movement were patched; the original f468dfb, build, receipt and bundle were retained. Results, entries, and hardware boundaries for federated local version 2.0.6-xess-fsr-fix-test-20261012 are available in docs/FSR_FLOW_FOLLOWUP_2026-10-12.md. The game look and feel of real users still needs to be accepted, and the complete code/native regression cannot be written as a jelly cure.

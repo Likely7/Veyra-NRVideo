@@ -211,7 +211,7 @@ The user subsequently authorized implementation. The current isolated worktree
 contains the first reversible slice:
 
 - Subtitles now preserve the selected font size by default. The old fit loop is
-  behind an explicit `自动缩小字号以适应目标行数` option and is covered by the
+  behind an explicit `Automatically reduce font size to fit target number of lines` option and is covered by the
   overlay/panel tests.
 - Fullscreen has an explicit lock button and Ctrl+L toggle. Mouse activity is
   ignored while locked; Esc/F11 remain exit paths. The lock does not alter HDR

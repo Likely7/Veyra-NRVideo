@@ -1,102 +1,102 @@
-# Veyra 2.1.3｜三类 RTX 视频超分、NR 网状调节与兼容修复
+# Veyra 2.1.3|Three types of RTX video super resolution, NR mesh adjustment and compatibility repair
 
-本次汇总 **2.1.2 正式版之后** Claude 与 Codex 已合入主线的功能与修复。按显卡下载 NVIDIA 或 AMD 完整免安装包；普通使用无需下载源码。
+This summary **After the official version of 2.1.2** Claude and Codex have been integrated into the mainline functions and fixes. Download the NVIDIA or AMD complete installation-free package according to the graphics card; there is no need to download the source code for normal use.
 
-## 1. RTX 视频超分：三个版本、独立档位
+## 1. RTX video super resolution: three versions, independent gears
 
-- **标准**：保留原 RTX 视频超分，支持放大及同尺寸修复。
-- **高码率**：新增高码率模型，作为另一种细节重建选择。
-- **流媒体**：新增流媒体模型，提供针对压缩视频的另一种处理风格。
-- 数字档位改为 **低／中／高／超高**；标准、高码率各四档，流媒体提供 **中／超高**。三版本之间切换尽量保留对应档位。
-- 基础超分与第二次超分默认均为 **中档**；从 DLSS／FSR 首次切入 RTX 版本、尚无旧档位时也从中档开始。已有明确保存的选择和预设保持。
-- 高码率、流媒体用于放大；输入已经达到目标尺寸时不会运行，同尺寸修复请选择标准版本。流媒体需要 RTX 30 或更新显卡，功能是否可用以实际设备和运行组件为准。
+- **Standard**: Retain the original RTX video super resolution, support enlargement and same-size restoration.
+- **High bit rate**: Added high bit rate model as another detail reconstruction option.
+- **Streaming Media**: Added streaming media model, providing another processing style for compressed video.
+- The digital gears are changed to **Low/Medium/High/Ultra High**; there are four levels each for standard and high bit rates, and streaming media provides **Medium/Ultra High**. Try to keep the corresponding gears when switching between the three versions.
+- The basic super resolution and the second super resolution default to **mid-range**; when switching to the RTX version from DLSS/FSR for the first time and there is no old gear, it also starts from the mid-range. Explicitly saved selections and presets are maintained.
+- High bit rate and streaming media are used for amplification; it will not run when the input has reached the target size. Please choose the standard version for same-size repair. Streaming requires RTX 30 or newer graphics card, feature availability is subject to actual device and running components.
 
-### 新旧超分对比
+### Comparison of old and new super resolution
 
-![用户提供：普通放大、原标准超高、新高码率超高与新流媒体超高](https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v2.1.3/docs/images/2.1.3/sr-comparison.png)
+![User provides: normal amplification, original standard ultra-high, new high bit rate ultra-high and new streaming media ultra-high](https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v2.1.3/docs/images/2.1.3/sr-comparison.png)
 
-原图由用户提供，未经重绘。左上普通放大作参考；右上原 RTX 视频超分超高（4）；左下新高码率超高（19）；右下新流媒体超高（23）。括号内是模型模式编号，**不是帧率或性能分数**。可对照箭羽、头发、弓弦与背景枝叶观察纹理和边缘的变化。不同模型处理风格不同，按片源和个人观感选择；这张静态图不代表所有素材的效果或运行速度。
+The original image is provided by the user and has not been redrawn. Normal zoom on the upper left for reference; original RTX video super resolution on the upper right (4); new high bit rate on the lower left (19); new streaming media on the lower right super high (23). In parentheses is the model mode number, not the frame rate or performance score**. Compare arrow fletching, hair, bowstring, and background foliage to observe changes in texture and edges. Different models have different processing styles, which are selected according to the film source and personal perception; this static picture does not represent the effect or running speed of all materials.
 
-## 2. 双重超分与超采样适配三个版本
+## 2. Three versions of dual super resolution and super sampling adaptation
 
-- 第二次超分可独立选择标准／高码率／流媒体，以及自己的档位，允许与基础超分使用不同版本。
-- 保持“基础超分 → 缩至中间尺寸 → 第二次超分”的顺序，超分卡片会显示处理尺寸与两次模型摘要。
-- “超分后缩回到”同样支持三个版本，可将超分结果缩回选定尺寸。
-- 设置、预设和重启恢复统一保存模型选择；修正更改默认档位后预设格式判断仍写死旧默认值的问题。
+- The second super resolution can independently select standard/high bit rate/streaming media, as well as its own gear, allowing the use of different versions from the basic super resolution.
+- Maintaining the order of "basic super resolution → reduced to intermediate size → second super resolution", the super resolution card will display the processing size and two model summaries.
+- "Retract to after super resolution" also supports three versions, which can shrink the super resolution results to the selected size.
+- Settings, presets and restart restore unified saving of model selections; corrected the problem of preset format judgment still writing the old default value after changing the default gear.
 
-## 3. NR 参数：组内网状／列表切换
+## 3. NR parameter: intra-group mesh/list switching
 
-- 在 **增强变化量** 和 **画面调控的手动调节** 内，各自选择“网状”或“列表”，两组可以使用不同调节方式。
-- 增强变化量使用四轴网状调节，**总变化强度仍为滑条**。
-- 手动画面调控完整覆盖九项：**色相保护、色度保护、中性色保护、原图色彩保留、亮度保持、暗部保护、高光保护、局部压缩、时域稳定**。
-- 网状与列表共用同一组参数，切换不清零、不另存一套；保留数值调节、恢复默认及预设保存能力。
-- 自动／手动切换保留手动参数与所选视图；NR 模型、内部处理分辨率及其他设置仍在原区域。
+- In **Enhancement Change** and **Manual Adjustment of Screen Control**, select "Mesh" or "List" respectively, and the two groups can use different adjustment methods.
+- The amount of enhancement change is adjusted using a four-axis mesh, and the **total change intensity is still a slider**.
+- Manual picture control completely covers nine items: **hue protection, chroma protection, neutral color protection, original image color retention, brightness maintenance, shadow protection, highlight protection, local compression, and temporal stabilization**.
+- Mesh and list share the same set of parameters, and switching does not clear or save another set; the ability to adjust values, restore defaults, and save presets is retained.
+- Auto/manual switching retains manual parameters and selected view; NR model, internal processing resolution and other settings remain in the original area.
 
-## 4. RTX 30 VFG 与 RX 7000 NR
+## 4. RTX 30 VFG vs. RX 7000 NR
 
-- 增加 **RTX 30 系 VFG 实验兼容路径**，复用现有运行组件；RTX 40／50 继续使用原生路径。界面保留实验标识，实际可用性与性能取决于显卡和驱动。
-- 修正 **RX 7000 核显＋独显环境**的设备身份匹配：NVAPI LUID 跟随当前计算上下文，避免错误识别成另一块显卡。
-- NR worker 在初始化 HIP 前按目标显卡选择设备，避免独显权重分配使用核显流；尊重外部已有的设备可见性设置。
-- 补充 worker 初始化阶段、标准错误与异常诊断，便于定位设备创建失败。AMD 包已包含更新后的开源 NVAPI 与 worker，保留原模型身份和许可证。
+- Added **RTX 30 series VFG experiment compatible path** to reuse existing running components; RTX 40/50 continues to use the native path. The interface retains the experimental designation. Actual usability and performance depend on the graphics card and driver.
+- Fixed the device identity matching of **RX 7000 core graphics + independent graphics environment**: NVAPI LUID follows the current computing context to avoid misidentification as another graphics card.
+- NR worker selects the device according to the target graphics card before initializing HIP to avoid using the core graphics stream for independent graphics weight distribution; respects the external existing device visibility settings.
+- Supplemented worker initialization phase, standard error and exception diagnosis to facilitate locating device creation failure. AMD packages have included updated open source NVAPI and workers, retaining the original model identity and license.
 
-## 5. 播放、导出与界面修复
+## 5. Playback, export and interface repair
 
-- **全屏进度条**：修复拖动过程中全屏控制条状态变化导致拖动被取消；取消操作时正确清理待跳转状态。
-- **NVENC 导出跳转**：H.264／HEVC 显式同步 IDR 周期与现有 GOP，恢复周期随机访问帧和 MP4 跳转索引。不会把普通 I 帧一律标成安全关键帧。
-- **菜单文字抖动**：修正默认软件绘制下弹簧动画到达终点后的文字整像素回跳，保留原动画风格与 GPU 绘制路径。
-- **英伟达低延迟**：高负载警告改成红字，**仅选中“开＋增强”时出现**，“关”和普通“开”时隐藏。高负载可以优先使用普通“开”，按自身设备观察效果。
+- **Full screen progress bar**: Fixed the issue where the status change of the full screen control bar caused the drag to be canceled during the drag process; the pending jump state was correctly cleared when canceling the operation.
+- **NVENC Export Jump**: H.264/HEVC Explicit synchronization of IDR cycles with existing GOP, recovery of cycle random access frames and MP4 jump index. Ordinary I frames will not be marked as safety key frames.
+- **Menu text jitter**: Corrected the text bounce of the whole pixel after the spring animation reaches the end point drawn by the default software, retaining the original animation style and GPU drawing path.
+- **NVIDIA Low Latency**: The high load warning is changed to red text, **only appears when "On + Enhance" is selected**, and hidden when "Off" and normal "On" are selected. For high loads, you can give priority to normal "on" and observe the effect according to your own equipment.
 
-## 6. 验证数据
+## 6. Validate data
 
-- 最终完整软件 QtQuick 回归：**173 项通过、0 失败、0 跳过**；低延迟提示 GPU 绘制专项 **6 项通过**。
-- 实际程序检查新默认、列表／节点中的提示切换、保存设置及重启恢复。
-- 主线整合验证：**7 组超分及双重组合，每组 60 帧，共 420 帧对齐检查通过**。
-- H.264／HEVC 各 **270 帧**导出，周期 IDR 位于 **0／120／240**，MP4 索引为 **1／121／241**；专门修复验收覆盖 **14 组导出与 28 次跳转**。
-- NVIDIA／AMD 两个最终测试包均完成逐文件 SHA256／ZIP 校验、独立解压、最小 PATH 启动播放。软件验证主要在 RTX 5070 上完成；以上数字是相应用例的验证结果，不是所有显卡的性能承诺。
+- Final full software QtQuick return: **173 passes, 0 failures, 0 skips**; low latency prompt GPU drawing specialization **6 passes**.
+- The actual program checks for new defaults, toggles prompts in lists/nodes, saves settings, and restores on reboot.
+- Mainline integration verification: **7 groups of super resolution and dual combination, each group of 60 frames, a total of 420 frames passed the alignment check**.
+- H.264/HEVC each exports **270 frames**, the period IDR is located at **0/120/240**, and the MP4 index is **1/121/241**; specially fixed acceptance coverage **14 groups of exports and 28 jumps**.
+- The two final test packages of NVIDIA/AMD both completed file-by-file SHA256/ZIP verification, independent decompression, and minimum PATH to start playback. Software verification is primarily done on RTX 5070; the above numbers are verification results for the corresponding use cases and are not performance commitments for all graphics cards.
 
-## 升级并保留设置
+## Upgrade and keep settings
 
-1. 下载匹配 Veyra 实际使用显卡的包，**推荐完整解压到新的可写目录**。
-2. 完全退出旧版和新版。默认便携数据在旧版 `runtime_local/user-data-2.0.0`，复制到新版对应位置；自定义 LUT 另复制 `runtime_local/luts`。若改过数据目录，以软件“设置 → 关于”显示的实际路径为准。
-3. 启动新版，检查预设、片源与模型选择。保留旧目录，确认新版本正常后再自行整理。
-4. 退出后，同显卡类型的包可以覆盖解压，但容易留下旧组件；新目录迁移更清楚。**不要用整份旧 runtime 或旧 DLL 覆盖新版组件，也不要混用 NVIDIA／AMD 包。**
+1. Download the package that matches the actual graphics card used by Veyra. **It is recommended to completely unzip it to a new writable directory**.
+2. Completely exit the old and new versions. Default portable data in older versions `runtime_local/user-data-2.0.0`, copy to the corresponding location of the new version; copy the custom LUT separately `runtime_local/luts`. If the data directory is changed, the actual path displayed in "Settings → About" of the software shall prevail.
+3. Start a new version and check the presets, source and model selections. Keep the old directory and make sure the new version is normal before sorting it out yourself.
+4. After exiting, packages of the same graphics card type can be overwritten and decompressed, but old components are easily left behind; migration to the new directory is clearer. **Do not overwrite new versions of components with entire old runtimes or old DLLs, and do not mix NVIDIA/AMD packages. **
 
-新安装效果默认关闭；升级保留已有明确保存的设置，默认中档不会强制覆盖你的选择。
+The new installation effect is turned off by default; the upgrade retains the settings that have been explicitly saved, and the default mid-range will not force overwriting of your choices.
 
-## 下载、源码与组件
+## Downloads, source code and components
 
-- NVIDIA／AMD 完整运行包在本页 Assets；每个包携带逐文件清单、组件来源与许可证。`SHA256SUMS.txt` 提供下载校验值。
-- [应用及 RX 7000 网络对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.3-sources)；[构建和固定依赖源码](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.3/docs/BUILD_2.1.3.md)。源码与运行组件分开发布。
-- NR、RTX30 VFG 及相应社区运行组件保留实验性质，组件版本、来源、签名状态和 SHA256 见包内 manifest；不代表 NVIDIA 官方认证或合作。
+- NVIDIA/AMD complete runtime packages are on this Assets page; each package carries a file-by-file manifest, component sources, and licenses.`SHA256SUMS.txt` Provide download verification value.
+- [Application and RX 7000 network corresponding source code](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.3-sources);[Build and fix dependency source code](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.3/docs/BUILD_2.1.3.md). Source code and running components are released separately.
+- NR, RTX30 VFG and corresponding community-run components remain experimental. The component version, source, signature status and SHA256 are listed in the package manifest; they do not represent official certification or cooperation from NVIDIA.
 
 ## English summary
 
 Since 2.1.2: three RTX Video SR families with medium defaults; independently selectable second-pass models; inline NR web/list editing with all nine manual correction controls; experimental RTX30 VFG compatibility; RX7000 multi-GPU identity/HIP selection repairs; fullscreen seeking, periodic NVENC IDR/seek indexes and software-rendered menu text fixes. Boost warnings appear in red only when On + Boost is selected. Existing explicit settings are preserved. Extract into a fresh directory and migrate only your user-data/LUT folders after exiting both versions. The supplied comparison shows model modes, not performance measurements.
 
-## 支持与反馈 / Support & feedback
+## Support & feedback / Support & feedback
 
 <p align="center">
   <a href="https://discord.gg/c9aREyMj8"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join Veyra on Discord" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/cw/Likely7" title="Patreon 主页 / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon 主页 / Creator page" height="36"></a>
+  <a href="https://www.patreon.com/cw/Likely7" title="Patreon Home / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon Home / Creator page" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="请我喝杯咖啡 · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ 请我喝杯咖啡 · US$5 / Coffee support" height="36"></a>
+  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="Buy me a cup of coffee · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ Buy me a cup of coffee · US$5 / Coffee support" height="36"></a>
 </p>
 
 <p align="center">
-  Patreon 主页查看作者动态；☕ 咖啡按钮直达 US$5 赞助页面。<br>
+  Check out the author’s updates on the Patreon homepage; ☕ Click the coffee button to go directly to the US$5 sponsorship page.<br>
   Visit the creator page for updates, or open the US$5 coffee support page.
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="微信赞助" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat Sponsored" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v2.1.3/docs/images/community/group-8-20261102.png" alt="Veyra 交流群 8" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v2.1.3/docs/images/community/group-8-20261102.png" alt="Veyra Communication Group 8" width="220">
 </p>
 
-左：微信赞助（自愿，不影响功能）；右：交流群 8。群码按图片标注于 **2026-11-09 前**有效，过期请查看仓库更新。
+Left: WeChat sponsorship (voluntary, does not affect functionality); Right: Communication group 8. The group code is marked in the picture and is valid before **2026-11-09**. Please check the warehouse for updates when it expires.
 
 Left: optional donation; right: community group 8. QR valid before 2026-11-09.
 
-[Veyra 软件知识库 / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home)：四个群聊汇总的使用文档，涵盖软件与采集卡常见问题。
+[Veyra Software Knowledge Base / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home): A collection of usage documents for four group chats, covering software and capture card FAQs.
 

@@ -1,39 +1,39 @@
-# 三段式超分整机卡死：证据与防护（2026-10-28）
+# Three-stage super resolution The whole machine is stuck: Evidence and protection (2026-10-28)
 
-> **已被同日用户纠偏取代**：以下4K强制限制已撤回，当前分支为`codex/dual-sr-20261028`，普通8K与真正双重SR见[当前方案](DUAL_SR_PLAN_2026-10-28.md)。本报告保留原卡死证据和当时防护测试事实，不作为当前产品规则或原故障已修复证明。
+> **Has been superseded by user correction on the same day**: The following 4K mandatory restrictions have been withdrawn, and the current branch is`codex/dual-sr-20261028`, normal 8K and true dual SR see [current solution](DUAL_SR_PLAN_2026-10-28.md). This report retains the original jamming evidence and the protection test facts at that time, and does not serve as proof of current product rules or that the original fault has been repaired.
 
-用户在接手版`cf84762`选择“先降1080p→超分8K”后整机卡住并重启。此前短时SR测试不能证明这个完整组合稳定；该接手版不再作为推荐测试构建。当前修复分支`codex/sr-stage-freeze-20261028`，不合并main、不push、不Release。
+The user is taking over the version`cf84762`After selecting "Downgrade to 1080p → super resolution 8K first", the whole machine got stuck and restarted. Previous short SR testing could not prove that the complete combination was stable; this takeover version is no longer a recommended test build. Current fix branch`codex/sr-stage-freeze-20261028`, do not merge main, do not push, do not release.
 
-## 已确认的事实
+## Confirmed facts
 
-- 原测试目录有`veyra-hang-20261028-063350-33396.dmp`，约1.6MB；应用日志为0字节。原转储已保全到`E:/项目/Veyra/reports/sr-stage-freeze-20261028/user-hang.dmp`。
-- 系统记录06:34的Kernel-Power 41，证明非正常重启，不能单凭事件41判断显存不足、GPU故障或电源故障。重启后WER还处理了一批旧日期的141报告，不能把它们当本次GPU重置证据。
-- 用现有PresetLibrary解码器只读解析原会话：SR开启，RTX视频超分质量2，目标8K、先降1080p、再缩关闭；NR开启、Ampere运行时；VFG 2X开启。源视频信息未从配置推断。
-- 关键区别：`再缩关闭`让NR/补帧的工作纹理也成为8K。此前主要测试8K内部超分后缩回4K，SR单独运行的短测试不等于8K的完整NR/VFG链验收。
+- The original test directory has`veyra-hang-20261028-063350-33396.dmp`, about 1.6MB; the application log is 0 bytes. The original dump has been preserved to`E:/项目/Veyra/reports/sr-stage-freeze-20261028/user-hang.dmp`. 
+- The system records Kernel-Power 41 at 06:34, which proves that it restarted abnormally. Event 41 alone cannot be used to determine insufficient video memory, GPU failure, or power failure. After the restart, WER also processed a batch of 141 reports with old dates. They cannot be used as evidence of this GPU reset.
+- Use the existing PresetLibrary decoder to read-only parse the original session: SR is on, RTX video super resolution quality 2, target 8K, first downgrade to 1080p, then downscale off; NR is on, Ampere is running; VFG 2X is on. Source video information is not inferred from the configuration.
+- Key differences:`Close again`Let the working texture of NR/frame generation also become 8K. Previously, it mainly tested 8K internal super resolution and then retracted to 4K. The short test run by SR alone is not equal to the complete NR/VFG chain acceptance of 8K.
 
-## 转储说明与根因边界
+## Dump description and root cause boundaries
 
-原EXE没有PDB。用同一批OBJ/LIB离线重新链接生成MAP，重链接EXE与原构建的`.text`逐字节一致，再解析转储。保存了模块列表、各线程当前IP、原始栈指针扫描和本地符号映射。
+The original EXE has no PDB. Use the same batch of OBJ/LIB to relink offline to generate MAP, and relink the EXE with the original built`.text`Consistent byte by byte, then parse the dump. The module list, current IP of each thread, original stack pointer scan and local symbol mapping are saved.
 
-当时界面线程当前IP在`win32u!NtGdiBitBlt`；呈现相关线程当前IP在`win32u!NtGdiDdDDIQueryAdapterInfo`，栈中候选返回地址包括DXGI、D3D12与`PresentSink::resize`、`VideoPresenter::present`。这指向系统绘图/驱动路径阻塞，不是普通QML报错。**这些候选地址来自原始栈扫描，不是完整展开的调用栈；不能据此认定具体驱动内部缺陷。**
+At that time, the current IP of the interface thread was`win32u!NtGdiBitBlt`; Present the current IP of the relevant thread in`win32u!NtGdiDdDDIQueryAdapterInfo`, candidate return addresses in the stack include DXGI, D3D12 and`PresentSink::resize`, `VideoPresenter::present`. This points to system drawing/driver path blocking, not an ordinary QML error. **These candidate addresses come from the original stack scan, not the fully expanded call stack; this cannot be used to identify internal defects in the specific driver. **
 
-8K完整链的资源/调度压力是合理怀疑，但没有故障前显存采样、对应内核转储或可复现的底层错误，不能宣布“已证明显存耗尽”，也不能宣布已根治驱动挂死。本轮不重跑原危险组合。
+The resource/scheduling pressure of the 8K complete chain is reasonably doubtful, but without pre-failure memory sampling, corresponding core dumps or reproducible underlying errors, it cannot be declared that "video memory exhaustion has been proven", nor can it be declared that the driver hangup has been cured. The original dangerous combination will not be repeated this round.
 
-## 本轮防护
+## Protection this round
 
-1. 对新三段式SR，若NR或补帧开启，最终处理输出限制在4K像素预算内；SR仍可在8K执行，再缩回4K后交给NR和补帧。纯SR与旧单步路径的明确尺寸规则保持。
-2. 修改参数时在**同一个事务**中补齐4K输出，不先提交临时的8K NR/FG图。列表、节点共用逻辑；预设/旧会话恢复也做防护，并明确提示调整。保留NR、VFG倍率和内部SR目标。
-3. `EnhanceGraphDesc::validateFixedExecutionPlan`在GPU资源分配及SDK初始化之前拒绝绕过界面提交的高负载三段式组合；不能只靠界面禁用按钮。
-4. 超分编辑器显示限制原因，禁用不安全的“再缩”选项。新说明补齐繁中、英文、日文。
+1. For the new three-stage SR, if NR or frame generation is turned on, the final processing output is limited to the 4K pixel budget; SR can still be executed at 8K, and then scaled back to 4K before being handed over to NR and frame generation. Pure SR maintains explicit size rules with old single-step paths.
+2. When modifying parameters, complete the 4K output in the same transaction without submitting the temporary 8K NR/FG image first. Lists and nodes share logic; default/old session recovery is also protected, and adjustments are clearly prompted. NR, VFG magnification and internal SR targets are retained.
+3. `EnhanceGraphDesc::validateFixedExecutionPlan`Refuse to bypass the high-load three-stage combination submitted by the interface before GPU resource allocation and SDK initialization; the button cannot be disabled by the interface alone.
+4. The super resolution editor shows the reason for the limitation and disables the unsafe "re-reduction" option. New descriptions have been added in Traditional Chinese, English, and Japanese.
 
-这是一项针对已知触发路径的限制与安全恢复，**不是原8K NR/VFG组合的修复验收**，也不保证其他原因引起的系统挂起不会发生。
+This is a restriction and safe recovery for known trigger paths. It is not a repair acceptance of the original 8K NR/VFG combination, nor does it guarantee that system hangs caused by other reasons will not occur.
 
-## 验证与交付
+## Verification and delivery
 
-- 首次构建发现恢复节点文档是不可变共享对象，改为复制后再更新，避免原存档/快照被原地修改；后续产品及相关目标构建通过。
-- EffectChain新增7项：危险描述提前拒绝、原子输出修正、8K内部/4K最终允许、幂等、纯SR保留、旧单步不改、未知源恢复；完整EffectChain、PresetLibrary、UI i18n退出0。
-- QtQuick：117通过、0失败、1跳过；翻译缺失和占位符问题均0。
-- 实际文件测试使用原会话文件的**私有副本**，关闭自动恢复/预热，只打开本地4K测试视频，不使用采集卡。7项断言通过：启动前恢复为4K、保留NR/FG、取消再缩的危险编辑被原子修正、实际SR/NR/FG全开，尺寸链为`3840×2160→1920×1080→7680×4320→3840×2160`；整个日志没有`base=7680x4320`。稳定出帧约12秒后正常退出，不冒充长时压力测试。
-- 原会话文件逐SHA保持；注入的测试Main.qml已恢复，运行组件与正式供体身份保持。没有修改真实配置、驱动、模型或正式包。
+- During the first build, it was found that the recovery node document was an immutable shared object, so it was copied and then updated to prevent the original archive/snapshot from being modified in place; subsequent products and related target builds passed.
+- EffectChain adds 7 new items: danger description early rejection, atomic output correction, 8K internal/4K final permission, idempotence, pure SR retention, old single step unchanged, unknown source recovery; complete EffectChain, PresetLibrary, UI i18n exit 0.
+- QtQuick: 117 passed, 0 failed, 1 skipped; 0 missing translations and placeholder issues.
+- The actual file test uses a **private copy** of the original session file, turns off automatic recovery/warming, and only opens the local 4K test video, without using the capture card. 7 assertions passed: restored to 4K before startup, retained NR/FG, canceled and re-shrunk dangerous edits were atomically corrected, actual SR/NR/FG fully opened, size chain is`3840×2160→1920×1080→7680×4320→3840×2160`;The entire log does not`base=7680x4320`. It exits normally after stabilizing the frame for about 12 seconds, and does not pretend to be a long-term stress test.
+- The original session file is maintained SHA by SHA; the injected test Main.qml has been restored, and the running component maintains its official donor identity. No modifications were made to real configurations, drivers, models or official packages.
 
-运行目录仍为`E:/项目/Veyra/tests/claude-sr-stage-20261028/app`，其中EXE已更新。最终摘要和哈希见`E:/项目/Veyra/reports/sr-stage-freeze-20261028/FINAL.json`，原始证据/测试日志分别在同名reports与logs目录。
+The running directory is still`E:/项目/Veyra/tests/claude-sr-stage-20261028/app`, where the EXE has been updated. Final digest and hash see`E:/项目/Veyra/reports/sr-stage-freeze-20261028/FINAL.json`, the original evidence/test logs are in the reports and logs directories with the same names respectively.

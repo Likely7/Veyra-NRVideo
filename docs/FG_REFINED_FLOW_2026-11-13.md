@@ -1,89 +1,89 @@
-# DLSS / FSR / ANR 补帧接入精修光流（2026-11-13，Claude）
+# DLSS / FSR / ANR frame generation access refined optical flow (2026-11-13, Claude)
 
-- **背景**：用户反映高速运动下补帧容易把 UI 糊掉、UI 闪烁、屏幕边缘闪烁，选了"先接个精修光流"。
-- **分支与基线**：分支 `claude/fg-refined-flow-20261113`，基于 main `3682f8a`。
-- **目录**：工作树 `worktrees/claude-fg-refined-flow-20261113`，构建 `build/claude-fg-refined-flow-20261113`（标签 2.1.5-refined-flow-test）。
-- **状态**：未提交，未合 main，未 push / 发布。
+- **Background**: Users reported that frame generation easily blurs out the UI, flickers the UI, and flickers the edges of the screen during high-speed motion. They chose "Add Fine Optical Flow First".
+- **Branch vs. Baseline**: Branch `claude/fg-refined-flow-20261113`, based on main `3682f8a`. 
+- **Directory**: working tree `worktrees/claude-fg-refined-flow-20261113`, build `build/claude-fg-refined-flow-20261113`(tag 2.1.5-refined-flow-test).
+- **Status**: Not submitted, not merged into main, not pushed/published.
 
-## 改了什么
+## What has been changed
 
-### 原来
+### turn out to be
 
-- XeSS 走呈现器补帧，运动来源选"光流"时，用的是精修过的光流（边缘神盾）：
-  - `FlowRefine`：按像素在相邻 3×3 块的矢量里挑与上一帧最匹配的一个；NVOF 时附带前后向一致性检查，AMD 光流用 `FlowClaim`。
-  - `FlowFill`：找不到对应的像素（被遮挡后露出的背景），借相邻可信像素的矢量。
-- DLSS / FSR / ANR 在图里补帧，用的是按块复制的 `baseFlow_`；出界或代价高的矢量直接清零。
+- XeSS uses renderer frame generation, and when "optical flow" is selected as the motion source, refined optical flow (Edge Shield) is used:
+  - `FlowRefine`: Select the vector of adjacent 3×3 blocks that best matches the previous frame by pixel; NVOF comes with a forward and backward consistency check, and AMD optical flow uses `FlowClaim`. 
+  - `FlowFill`: If the corresponding pixel cannot be found (the background exposed after being blocked), borrow the vector of adjacent trusted pixels.
+- DLSS / FSR / ANR are in the picture frame generation, using block-by-block copying. `baseFlow_`; Out-of-bounds or high-cost vectors are cleared directly.
 
-### 现在
+### Now
 
-- **启用范围**：`flowRefine_` 改为"XeSS 呈现器补帧"或"图内补帧"都启用，但只限用光流运动的后端；VFG 自带运动估计，不涉及。
-- **运动来源**：图内补帧的运动输入（`EnhanceGraph.cpp` 中 DLSS、ANR、FSR 共用的那一处）在精修开启时改用 `fgBaseFlow_`。它与 `baseFlow_` 单位相同（当前→上一帧，工作分辨率像素），ANR 与 DLSS 各自的缩放约定不变。
-- **设置归一化**：`EnhancementSettings::activeVideoSettings` 对所有用光流运动的补帧保留 `fgMotionRefine`。XeSS 仍只在运动来源为"光流"时生效；VFG 以及零运动时回到默认值。
-- **图的原地套用检查**：图内补帧在"边缘神盾"变化时也要求重建，因为精修自带纹理、计算步骤，并会改变 NVOF 的方向配置。
-- **日志**：新增 `graph FG motion: refined NVOF (FlowRefine+FlowFill, forward-backward)` 一类记录；XeSS 仍写 `present-sink FG motion: …`。
-- **界面**：
-  - 列表页"边缘神盾"的提示改为"DLSS、FSR、ANR 补帧，及运动来源选'光流'的 XeSS 生效"；节点页去掉"XeSS"字样。
-  - 四种语言的词库原位替换两条，不重排。
-- **开关与默认**：开关仍是"边缘神盾"（`fgMotionRefine`），默认开启，并与原来一样保存在界面偏好里。
-- **测试**：
-  - `RepairFgTests` 新增 `-hud` 测量模式：在高速平移的细节纹理上叠一块静止条纹 UI。每张生成帧输出 UI 区域、左右各 48 像素边缘带、内部的平均绝对误差，基准是解析出的中间帧，边缘处移入的内容也有精确真值。
-  - 新增提供方参数 `fsr`。
-  - 不加新的通过门槛。
+- **Enabled Scope**:`flowRefine_` Change to "XeSS renderer frame generation" or "in-image frame generation" to enable them, but only for backends that use optical flow motion; VFG comes with motion estimation, which is not involved.
+- **Motion source**: Motion input of frame generation in the picture (`EnhanceGraph.cpp` (the one shared by DLSS, ANR, and FSR) is used instead when refinement is turned on. `fgBaseFlow_`. it is related to `baseFlow_` The units are the same (current → previous frame, working resolution pixels), and the respective scaling conventions of ANR and DLSS remain unchanged.
+- **Set normalization**:`EnhancementSettings::activeVideoSettings` Reserved for all frame generations that use optical flow motion `fgMotionRefine`. XeSS still only takes effect when the motion source is "optical flow"; VFG and zero motion return to default.
+- **In-place application check of the image**: The frame generation in the image also requires reconstruction when the "Edge Shield" changes, because the refinement comes with textures and calculation steps, and will change the direction configuration of the NVOF.
+- **Log**: New `graph FG motion: refined NVOF (FlowRefine+FlowFill, forward-backward)` A type of record; XeSS still writes `present-sink FG motion: …`. 
+- **interface**:
+  - The prompt for "Edge Shield" on the list page is changed to "DLSS, FSR, ANR frame generation, and XeSS with 'optical flow' selected as the motion source takes effect"; the word "XeSS" is removed from the node page.
+  - The lexicon of the four languages replaces two items in place without rearrangement.
+- **Switches and Defaults**: The switch is still "Edge Shield" (`fgMotionRefine`), is enabled by default and is saved in the interface preferences as before.
+- **test**:
+  - `RepairFgTests` New `-hud` Measurement mode: Overlay a stationary stripe UI on top of a high-speed panning detail texture. Each generated frame outputs the UI area, the left and right 48-pixel edge bands, and the internal average absolute error. The benchmark is the parsed intermediate frame, and the content moved in at the edge also has accurate true values.
+  - Added provider parameters `fsr`. 
+  - No new passing threshold will be added.
 
-## 代价
+## cost
 
-- **每对补帧的额外开销**：用 NVIDIA 光流时，精修会开启前后向一致性检查，NVOF 多跑一次反向光流，再加上 Refine、Fill、Adapt 三个计算步骤。推算每对补帧多约 1–1.5 ms GPU，计入 `gpuFlowP95Ms`。本轮只有合成测试，没有实测这部分耗时。
-- **显存**：约为 光流尺寸 × 13 字节 + 工作尺寸 × 4 字节。1080p 光流、4K 输出时约 60 MB，已计入显存预算估算。
+- **Extra overhead for each pair of frame generation**: When using NVIDIA optical flow, refinement will turn on the forward and backward consistency checks, and NVOF will run one more reverse optical flow, plus the three calculation steps of Refine, Fill, and Adapt. It is estimated that each pair of frame generation takes about 1–1.5 ms more GPU, including `gpuFlowP95Ms`. This round only has synthetic testing, and there is no time-consuming part of actual testing.
+- **Video Memory**: Approximately optical flow size × 13 bytes + working size × 4 bytes. Approximately 60 MB at 1080p optical flow, 4K output, factored into video memory budget estimate.
 
-## 验证
+## verify
 
-### 单测
+### Single test
 
-| 测试 | 结果 |
+| test | result |
 |---|---|
-| 效果链 | 475 通过，含改写的边缘神盾用例：DLSS/XeSS/FSR/ANR/VFG 五种后端 × 光流/自动/零运动 |
-| 修复合同 | 308 |
-| VFG 设置 | 683 / 0 |
-| 预设 | 629 |
-| 调度 | 179 |
-| 界面合同 | 3 |
-| QML 快速测试 | 199 / 0 / 0 |
-| 翻译 | 2797 条，缺失与占位符问题均为 0 |
+| effects chain | 475 passed, including rewritten Edge Shield use cases: DLSS/XeSS/FSR/ANR/VFG five backends × optical flow/auto/zero motion |
+| repair contract | 308 |
+| VFG settings | 683 / 0 |
+| Default | 629 |
+| Scheduling | 179 |
+| interface contract | 3 |
+| QML quick test | 199 / 0 / 0 |
+| translate | 2797 items, missing and placeholder issues are 0 |
 
-- QML 快速测试第一次运行时有两项失败：一项是导出截图目录不存在（测试环境问题）；另一项是 `test_rendered_spring_text`，即已知会间歇失败的菜单弹簧断言。建好目录后重跑全部通过。
+- There were two failures when the QML quick test was run for the first time: one was that the export screenshot directory did not exist (a test environment problem); the other was `test_rendered_spring_text`, a menu spring assertion known to fail intermittently. After creating the directory, re-run everything and everything passed.
 
 ### GPU
 
-用 `veyra_repair_fg_tests`，1920×1080，NVIDIA 光流，本机 RTX 5070。
+use `veyra_repair_fg_tests`, 1920×1080, NVIDIA Optical Flow, native RTX 5070.
 
-- **回归**：真实光流下的 DLSS 2X、DLSS 3X、ANR 2X、FSR 2X，以及 ANR 精确运动 2X，生成帧全部有效；开了调试层的用例均 0 错误。
-- **纯平移**：ANR 精修光流的误差（边缘 0.743、内部 0.322）几乎等于精确运动（0.736 / 0.322）。
+- **Regression**: DLSS 2X, DLSS 3X, ANR 2X, FSR 2X, and ANR precise motion 2X under real optical flow, the generated frames are all valid; use cases with the debugging layer turned on have 0 errors.
+- **Pure Translation**: The error of ANR refined optical flow (0.743 for edges, 0.322 for inside) is almost equal to the exact motion (0.736 / 0.322).
 
-`-hud` 测量，2X，平均绝对误差（0–255），10 张生成帧取平均：
+`-hud` Measurement, 2X, mean absolute error (0–255), averaged over 10 generated frames:
 
-| 后端 | 边缘带：精修 / 不精修 | UI 区域：精修 / 不精修 | 内部 |
+| rear end | Edge zone: finishing / not finishing | UI Area: Refinement / Not Refinement | internal |
 |---|---|---|---|
 | ANR | **0.80** / 5.08 | 7.12 / 6.97 | 0.322 / 0.322 |
 | FSR | **0.27** / 2.64 | 9.54 / 9.38 | 0.246 / 0.246 |
 | DLSS | 1.40 / 1.40 | 0.84 / 0.84 | 0.66 / 0.66 |
 
-### 结论与边界
+### Conclusion and boundaries
 
-- **边缘闪烁**：ANR、FSR 的画面边缘误差下降 84–90%。原来出界矢量被清零，边缘一带按静止处理；精修保留了真实运动。
-- **DLSS 基本不变**：DLSS 补帧内部还有自己的光流，我们送入的矢量对它影响小。它在这个测试里 UI 也处理得好。
-- **静止 UI 的糊不能靠精修解决**：被高速运动的纹理包围时，UI 内部和周围块的矢量都被带偏，3×3 候选里没有正确的零矢量，误差反而略增约 2%。需要另做 UI 自动保护（直接比较前后帧，判定静止的像素运动置零并合回）。
-- **未覆盖**：
-  - AMD FidelityFX 光流（走 `FlowClaim`）没有跑 `-hud` 测量。
-  - 实机效果和实际 GPU 耗时待用户用手动入口对比。
+- **Edge Flicker**: The edge error of ANR and FSR is reduced by 84–90%. It turns out that the out-of-bounds vector is cleared and the edge area is treated as static; the refinement retains the true motion.
+- **DLSS is basically unchanged**: DLSS frame generation also has its own optical flow inside, and the vector we send has little impact on it. It also handled the UI well in this test.
+- **The ambiguity of the static UI cannot be solved by refinement**: When surrounded by high-speed moving textures, the vectors inside and around the UI are biased. There is no correct zero vector in the 3×3 candidates, and the error increases slightly by about 2%. Additional UI automatic protection is required (directly compare the previous and next frames, determine static pixel motion, set it to zero and close it).
+- **Not Covered**:
+  - AMD FidelityFX optical flow (walk `FlowClaim`) did not run `-hud` Measurement.
+  - The actual machine effect and the actual GPU time consumption need to be compared by the user through manual entry.
 
-## 文件
+## document
 
-- **补丁脚本**：`E:/项目/Veyra/reports/claude-fg-refined-flow-20261113/`
-  - `patch_refine.py`、`patch_refine2.py`、`patch_catalog.py`、`patch_test_hud.py`。
-- **测试与暂存脚本**：同一目录下
-  - `stage_refine.py`、`cpu_qa.py`、`gpu_refine.py`。
-- **结果**：同一目录下 `GPU.json`、`CPU-QA.json`、`STAGE.json`、`SHADERS-CHECK.json`。着色器 88 个全部与本次构建一致。
-- **测试副本**：`tests/claude-fg-refined-flow-20261113/app`。
-  - 由当前 main 测试程序硬链接而来。
-  - 主程序 `fac1630c…`、补帧测试程序、两个 QML 文件和词库为私有副本。
-- **手动入口**：`tests/claude-fg-refined-flow-20261113/启动精修光流测试.cmd`，使用复制出来的独立配置。
+- **Patch Script**:`E:/项目/Veyra/reports/claude-fg-refined-flow-20261113/`
+  - `patch_refine.py`, `patch_refine2.py`, `patch_catalog.py`, `patch_test_hud.py`. 
+- **Testing and staging script**: in the same directory
+  - `stage_refine.py`, `cpu_qa.py`, `gpu_refine.py`. 
+- **Result**: In the same directory `GPU.json`, `CPU-QA.json`, `STAGE.json`, `SHADERS-CHECK.json`. Shaders 88 all consistent with this build.
+- **Test Copy**:`tests/claude-fg-refined-flow-20261113/app`. 
+  - Hard-linked from the current main test program.
+  - main program `fac1630c…`, the frame generation test program, the two QML files, and the lexicon are private copies.
+- **Manual Entry**:`tests/claude-fg-refined-flow-20261113/Start refined optical flow test.cmd`, using the copied independent configuration.

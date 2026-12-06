@@ -1,11 +1,11 @@
-# 采集录制与本机监听解耦
+# Capture recording is decoupled from local monitoring
 
-用户反馈2.1.6关闭音频监听后录不到采集卡声音。基线本地main 2f0e499，隔离分支codex/capture-record-audio-20261115。原脏树、Claude日落/AMD分支、真实配置、驱动与正式包保持。
+User Feedback 2.1.6 The capture card sound cannot be recorded after turning off audio monitoring. Baseline local main 2f0e499, isolated branch codex/capture-record-audio-20261115. The original dirty tree, Claude sunset/AMD branch, real configuration, driver and official package are maintained.
 
-对比v2.1.5/v2.1.6：AudioRenderer取录制PCM的位置与CaptureAudioSession未变，均在音量/静音前取声；采集对话框的“不监听音频”却映射kCaptureAudioDisabled，直接不建立音频输入。用户描述不足以证明麦克风改动引起回归，需区分关闭输入与关闭本机播放。
+Comparison with v2.1.5/v2.1.6: AudioRenderer takes the position of recording PCM and CaptureAudioSession unchanged, both take sound before volume/mute; "Do not monitor audio" in the capture dialog box maps kCaptureAudioDisabled, and no audio input is created directly. The user description is not enough to prove that the microphone change caused the regression. It is necessary to distinguish between turning off input and turning off local playback.
 
-实现：音频输入继续由用户明确选择，“不监听音频”改名“不采集音频”；独立“本机音频监听”开关只影响采集源输出增益，不停止输入、录制或回放，不影响文件与串流。保存到全局偏好，未保存时保持此前有输入便监听的行为。首次启动/重连前设置增益，运行中即时生效。录制说明明确输入选择与监听互不依赖。沿用既有PCM tap、时间轴和麦克风混音/双轨，不增加回读或第二录制管线。
+Implementation: Audio input continues to be explicitly selected by the user, "Do not monitor audio" is renamed "Do not capture audio"; the independent "Local audio monitoring" switch only affects the output gain of the capture source, does not stop input, recording or playback, and does not affect files and streaming. Save to global preferences. If not saved, the behavior of monitoring for previous input will be maintained. Set the gain before starting/reconnecting for the first time, and it will take effect immediately during operation. The recording instructions make it clear that input selection and monitoring are independent of each other. Use existing PCM taps, timelines, and mic mixes/double tracks, without adding readback or a second recording pipeline.
 
-验收：构建主程序与采集音频/录制相关测试；生产CaptureAudioSession在0增益下持续提供非零录制PCM并验证实际渲染PCM为零、录制/回放两个监听者同时工作；真实主程序开关/持久化及声源+麦克风混音/双轨输出独立解码。无Elgato实卡验收不宣称该设备已通过。
+Acceptance: Build the main program and capture audio/recording-related tests; produce CaptureAudioSession to continuously provide non-zero recording PCM at 0 gain and verify that the actual rendering PCM is zero, and the recording/playback two monitors work at the same time; the real main program switch/persistence and sound source + microphone mixing/dual-track output independent decoding. Acceptance without an Elgato real card does not declare that the device has passed.
 
-新产物统一E:/项目/Veyra/{build,tests,logs,tmp,reports,test-packages}/codex-capture-record-audio-20261115；命令、失败与最终结果记录WORKLOG及本任务执行记录。单Agent，构建2并发/900s，单测试300s；无push/Release/关机。
+The new product unifies E:/项目/Veyra/{build,tests,logs,tmp,reports,test-packages}/codex-capture-record-audio-20261115; command, failure and final result records WORKLOG and this task execution record. Single Agent, build 2 concurrently/900s, single test 300s; no push/Release/shutdown.

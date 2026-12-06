@@ -1,45 +1,45 @@
-# 采集音频卡画面排查与近期功能整合
+# Capture audio card screen troubleshooting and recent feature integration
 
-本轮仅整合本地 main，正式发布仍为2.1.0；未推送、未发布。施工从207555b开始，#67以merge提交保留6199212原历史；其余最近功能均保留原提交。准确main/source/package身份见 `E:/项目/Veyra/reports/capture-audio-main-20261025/` 的 integration-audit.json、update-package.json 与 FINAL.json。主线入口仍为此 E盘施工树，旧桌面及其它工作树不覆盖。
+This round only integrates the local main, and the official release is still 2.1.0; it has not been pushed or released. Construction started from 207555b, #67 was submitted by merge to retain the original history of 6199212; other recent functions retain the original submission. See the exact main/source/package identity `E:/项目/Veyra/reports/capture-audio-main-20261025/` of integration-audit.json, update-package.json and FINAL.json. The main line entrance is still the E disk construction tree, and the old desktop and other working trees are not covered.
 
-## CV710 日志与修复边界
+## CV710 Logging and Repair Boundaries
 
-RAR内只有veyra-qml.log，原件SHA256为809F6301DFD05977A3E8668728897A3BBF2AC0D05B967DECE770A3F48B834FCD，存archives/capture-audio-main-20261025。日志为3080Ti、AVerMedia U3/CV710、1080p59.94 YUY2。关监听时约60fps；启用同设备内置PCM48k/16bit/stereo后，音频持续299块，视频接收计数为0。默认/系统时钟轮换三次均不能恢复。音频首个无时间戳样本还造成host/流时钟切换和reset；这不证明它阻塞视频，也不能把平均输入不稳认定为原因。
+There is only veyra-qml.log in RAR, the original SHA256 is 809F6301DFD05977A3E8668728897A3BBF2AC0D05B967DECE770A3F48B834FCD, and it is stored in archives/capture-audio-main-20261025. The log is 3080Ti, AVerMedia U3/CV710, 1080p59.94 YUY2. About 60fps when monitoring is turned off; after enabling the built-in PCM48k/16bit/stereo of the same device, the audio lasts for 299 blocks and the video reception count is 0. The default/system clock cannot be restored after three rotations. The first non-timestamped sample of the audio also causes the host/stream clock to switch and reset; this does not prove that it is blocking the video, nor does it identify average input instability as the cause.
 
-确认源码缺陷：两个原生视频投递回调把GetTime的VFW_E_SAMPLE_TIME_NOT_SET直接作为失败返回给生产者。未设置时间戳是合法样本状态，流生产者可能在Receive失败后停止后续视频。现在只对这个明确状态返回S_OK并跳过，不生成帧、不补造PTS；真正错误继续返回。有效start但无stop仍保留真实start。加首3个视频Receive和限频的缺失/恢复日志，区分驱动从未调用与样本在处理前被拒绝。
+Confirmed source code defect: Two native video delivery callbacks return GetTime's VFW_E_SAMPLE_TIME_NOT_SET directly to the producer as failure. Not setting a timestamp is a legal sample state, and the stream producer may stop subsequent videos after Receive fails. Now only S_OK is returned for this clear status and skipped, no frame is generated, and PTS is not repaired; real errors continue to be returned. A valid start but no stop still retains the real start. Add the missing/recovery logs of the first 3 video Receives and frequency limiters to distinguish between drivers that are never called and samples that are rejected before processing.
 
-这是已复现的接收合同错误修复，**不是已证实CV710现场根因/原卡验收通过**。没有CV710/3080Ti原机；下一次原卡日志的capture-video-delivery/capture-video-time可验证这一假设。若仍无视频投递，不继续盲猜时钟或强行修改驱动/缓冲。没有改10ms音频协商、驱动、运行库或模型。
+This is a reproduced receiving contract error fix, **not the confirmed root cause of CV710 field/original card acceptance passed**. There is no original CV710/3080Ti machine; the next capture-video-delivery/capture-video-time of the original card log can verify this assumption. If there is still no video delivery, do not continue to blindly guess the clock or forcefully modify the driver/buffer. There are no changes to the 10ms audio negotiation, drivers, runtime libraries or models.
 
-依据：[Microsoft IMediaSample::GetTime](https://learn.microsoft.com/en-us/windows/win32/api/strmif/nf-strmif-imediasample-gettime) 区分VFW_E_SAMPLE_TIME_NOT_SET和VFW_S_NO_STOP_TIME；[libdshowcapture接收路径](https://github.com/obsproject/libdshowcapture/blob/master/source/device.cpp) 对缺时戳原始数据不送用户回调。这是契约参考，未复制第三方实现。
+Based on: [Microsoft IMediaSample::GetTime](https://learn.microsoft.com/en-us/windows/win32/api/strmif/nf-strmif-imediasample-gettime) Distinguish between VFW_E_SAMPLE_TIME_NOT_SET and VFW_S_NO_STOP_TIME; [libdshowcapture receiving path](https://github.com/obsproject/libdshowcapture/blob/master/source/device.cpp) No user callback is sent to the original data with missing timestamp. This is a contract reference, third-party implementations are not copied.
 
-## 全屏退出补丁的追加纠偏
+## Additional corrections to the full-screen exit patch
 
-完整存档原main-merge-20261002的未提交补丁、7个文件及哈希，原树保持不动。顶部还原在全屏调用既有toggleFullscreen，保留进入前的窗口/最大化状态。节点重复Esc合并，隐藏页不抢键，专业保护绘制与全屏Esc互斥。
+Completely archive the uncommitted patches, 7 files and hashes of the original main-merge-20261002, and the original tree remains unchanged. The top restore calls the existing toggleFullscreen in full screen, retaining the window/maximized state before entering. Nodes are merged with Esc repeatedly, hidden pages do not grab keys, and professional protected drawing and full-screen Esc are mutually exclusive.
 
-原待合补丁不完整：仅凭playlistWindow.active禁用主Esc；真实测试证实，隐藏的播放列表仍可能active=true。只补visible仍不足以正确表达工具窗口焦点。最终将播放列表Esc/Delete/Return放到它自己的FocusScope/Keys路径，ShortcutOverride防止主Esc抢键；主全屏Esc统一调度。这同时覆盖隐藏、显示但失焦、显示且获得焦点三种状态。
+The original patch to be merged is incomplete: only playlistWindow.active disables the main Esc; real testing confirms that hidden playlists may still have active=true. Just adding visible is still not enough to correctly express tool window focus. Finally, the playlist Esc/Delete/Return is placed in its own FocusScope/Keys path. ShortcutOverride prevents the main Esc from grabbing keys; the main full-screen Esc is scheduled uniformly. This simultaneously covers three states: hidden, shown but out of focus, and shown with focus.
 
-## 已整合范围
+## Integrated scope
 
-- Claude接手的录制生命周期/声音、AMD超分关闭修复。
-- 极简/专业共用90°画面旋转和随画面调整的呈现/坐标。
-- 每层NR手动25%–100%，保存/复制/节点/预设兼容。
-- fg1后台VRR查询，保留预算/告警/真实PTS。
-- 视频NR导出固定档与手动百分比，最终输出尺寸不变、图片完整处理、AMD预算保留。
-- #67进程级System32 NVAPI保留与成对关闭日志。
-- 本轮采集无时戳预备样本修复与上述全屏/Esc修复。
+- Recording lifecycle/sound taken over by Claude, AMD super resolution shutdown fixed.
+- Minimalist/professional share 90° screen rotation and presentation/coordinates that adjust with the screen.
+- NR manual 25%–100% per layer, save/copy/node/preset compatible.
+- fg1 background VRR query, retain budget/alarm/real PTS.
+- Video NR exports fixed file and manual percentage, the final output size remains unchanged, the image is completely processed, and AMD budget is retained.
+- #67 Process-level System32 NVAPI retention and paired shutdown logs.
+- This round of capture has no timestamp preparation sample repair and the above full screen/Esc repair.
 
-Lecram仍暂停；旧FSR4/NVIDIA实验等历史分支不混入。清理/依赖迁移文档随原提交保留，不再次删除历史目录。
+Lecram is still suspended; historical branches such as old FSR4/NVIDIA experiments are not mixed in. Cleanup/dependency migration documents are retained with the original submission, and the historical directory will not be deleted again.
 
-## 验证与局限
+## Validation and Limitations
 
-复用build/claude-screen-recording-20261022，脚本build-recording-handoff.py，标签2.1.0-int1，-j2，每次构建<=900秒；所有测试进程<=300秒。9个目标全部通过：采集颜色/原生接收285项（真实DirectShow allocator/IMediaSample复现缺时戳HRESULT、后续有时戳恢复、真错误仍传播）、NVAPI并发/模块固定、Repair272、UI384布局、EffectChain1008组合、异步显示查询、NR模型全76百分比与存储、真实WASAPI音频、QtQuick115项。
+Reuse build/claude-screen-recording-20261022, script build-recording-handoff.py, label 2.1.0-int1, -j2, each build <=900 seconds; all test processes <=300 seconds. All 9 goals passed: capture color/native reception 285 items (real DirectShow allocator/IMediaSample reproduces missing timestamp HRESULT, subsequent timestamp recovery, true errors are still propagated), NVAPI concurrency/module fixation, Repair272, UI384 layout, EffectChain1008 combination, asynchronous display query, NR model full 76% and storage, real WASAPI audio, QtQuick 115 items.
 
-真实引擎运行：SF性能/旧模型/原版切换均实际推理并保存图；NR开启状态停止157.685ms，同进程再次打开并NR开启停止通过，NGX Shutdown1成对成功。不冒充原3090/616.92复现通过。整合后再次真实worker导出4K/37%+NVOF，NR创建1420x798，HEVC输出3840x2160共6帧，ffprobe完整解码。
+Real engine running: SF performance/old model/original switching are all actually inferred and the graph is saved; NR is turned on and stopped for 157.685ms. The same process is turned on again and NR is turned on and stopped. The NGX Shutdown1 pair is successful. Passed by not pretending to be the original 3090/616.92. After integration, the real worker exports 4K/37%+NVOF again, NR creates 1420x798, HEVC outputs 3840x2160 for a total of 6 frames, and ffprobe fully decodes it.
 
-本机KUHAIMI G50显式请求2560x1440p60 NV12，独立HDMI音频48k短接收检查通过：configure不启动、Run后真实帧/52块音频、读者持帧时生产者继续、邮箱有界/Drop重置。此测试只有约1.2秒，含驱动启动期，打印callbackFps10.003；**不能用它宣称稳态60fps或CV710内置音频已恢复**。之前fg1的39秒2K60补帧A/B证据仍是之前提交的证据。
+The native KUHAIMI G50 explicitly requests 2560x1440p60 NV12, and the independent HDMI audio 48k short reception check passes: configure does not start, real frame/52 block audio after Run, producer continues when reader holds frame, mailbox is bounded/Drop reset. This test only takes about 1.2 seconds, including the driver startup period, and prints callbackFps10.003; **You cannot use it to claim that steady-state 60fps or CV710 built-in audio has been restored**. The previous 39 seconds 2K60 frame generation A/B evidence of fg1 is still the evidence submitted before.
 
-computer-use原生输入：软件UI专业F11/Esc、顶部还原、极简退出；GPU D3D11 UI F11/Esc；明确确认切换到实际节点模式，再测Ctrl+L锁定/Esc、窗口最大化→全屏→Esc恢复。暂停退出画面保留。日志native-software-final/native-gpu-final/native-gpu-node。播放列表三态按键由真实QML窗口、实际焦点QWindow事件测试覆盖。没有做全保护绘制/连线组合、真实CV710、HDR/长期或屏幕光学延迟验收，不承诺绝无bug。
+computer-use native input: software UI professional F11/Esc, top restore, minimalist exit; GPU D3D11 UI F11/Esc; clearly confirm switching to actual node mode, then test Ctrl+L lock/Esc, maximize window → full screen → Esc to restore. Pause and exit screen retention. Log native-software-final/native-gpu-final/native-gpu-node. The playlist three-state button is covered by the real QML window and the actual focus QWindow event test. There is no fully protected drawing/connection combination, real CV710, HDR/long-term or screen optical delay acceptance, and no guarantee that it will be bug-free.
 
-失败保留：首次命令误写测试目标nr_model_policy，Ninja未开始编译，修正为已有nr_model_settings；初始全屏夹具把QQuickView传给QML Window类型失败，后续QTest按键和active标志不能代表真实焦点，反复失败真实保留。最终夹具使用独立QML Window、等待QGuiApplication::focusWindow、给实际焦点窗口送Qt事件；Windows平台115通过。offscreen不能用来证明这类原生激活/键归属。新增测试辅助类不进入产品二进制。运行库177项SHA保持，未复制凭据/真实配置。
+Failed retention: The first command mistakenly wrote the test target nr_model_policy, Ninja did not start compilation, and corrected it to existing nr_model_settings; the initial full-screen fixture failed to pass QQuickView to the QML Window type, and subsequent QTest buttons and active flags could not represent the real focus, and repeated failures resulted in true retention. The final fixture uses an independent QML Window, waits for QGuiApplication::focusWindow, and sends Qt events to the actual focus window; Windows platform 115 passed. offscreen cannot be used to prove this type of native activation/key ownership. The new test auxiliary class does not enter the product binary. Runtime library 177 SHA entries maintained, credentials/real configuration not copied.
 
-命令：`python -X utf8 -B -I scripts/acceptance/capture-audio-main.py prepare|contracts|quick|gpu`，native launch用独立mode；构建/失败/运行原日志均在本任务logs。最终核对100个其它工作树的HEAD/status、全屏原脏文件哈希及旧refs，main用正常快进合并；保留隔离分支和检查点，不force/push/Release。
+Order:`python -X utf8 -B -I scripts/acceptance/capture-audio-main.py prepare|contracts|quick|gpu`, native launch uses independent mode; the original logs of build/failure/run are all in this task logs. Finally, check the HEAD/status, full-screen original dirty file hash and old refs of 100 other working trees, and merge main with normal fast forward; keep isolated branches and checkpoints without force/push/Release.

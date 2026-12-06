@@ -1,76 +1,76 @@
-# 2.2.3 发布前准备（2026-12-01，Claude）
+# 2.2.3 Preparation before release (2026-12-01, Claude)
 
-用户要求：审查当前各分支；修好「NR 画质精调工作台」的拖动条（上面的均衡器一拖就拖到窗口，下面的滑条一次只能拖一小截）；顺手修其他问题；做发布前准备，确认各效果器能正常运行；最后把分支合入 main。未 push、未发版。
+User requirements: Review the current branches; fix the drag bar of the "NR image quality fine-tuning workbench" (the equalizer above can be dragged to the window, and the slider below can only be dragged a small amount at a time); fix other problems; make preparations before release, confirm that each effector can run normally; and finally merge the branches into main. Not pushed, not released.
 
-- 施工分支 `claude/release-prep-20261201`，基于 Antigravity 的 `antigravity/2.2.3-beta4-20261202`（`d05df4d5`）。工作树 `worktrees/claude-release-prep-20261201`。
-- 构建 `build/claude-release-prep-20261201`（配置沿用 beta4 构建缓存，显示版本 `2.2.3-release-prep-test`）。全量 1278 步 0 错误，并发 2，771 s。
-- 私有测试运行目录 `tests/claude-release-prep-20261201/app`：以 beta4 便携包为底，大文件硬链接，QML 复制；本次构建的程序、着色器和 QML 以“新文件 + 原子替换”同步进去。
-- 脚本在 `tmp/claude-release-prep-20261201`，日志在 `logs/claude-release-prep-20261201`，实机记录在 `tests/claude-release-prep-20261201/runs`。
+- construction branch `claude/release-prep-20261201`, based on Antigravity `antigravity/2.2.3-beta4-20261202` (`d05df4d5`). working tree `worktrees/claude-release-prep-20261201`. 
+- Build `build/claude-release-prep-20261201`(The configuration follows the beta4 build cache, showing the version `2.2.3-release-prep-test`). Total 1278 steps, 0 errors, concurrency 2,771 s.
+- Private test run directory `tests/claude-release-prep-20261201/app`: Based on the beta4 portable package, large file hard link, QML copy; the program, shader and QML built this time are synchronized with "new file + atomic replacement".
+- The script is in `tmp/claude-release-prep-20261201`, the log is in `logs/claude-release-prep-20261201`, the actual machine is recorded in `tests/claude-release-prep-20261201/runs`. 
 
-## 分支审查
+## branch review
 
-**11-29 以后的新分支全部在 beta4 顶端里**：深度性能 1–7 批及满载回退（`claude/deep-perf-20261130`，Codex 接续）、补帧防闪烁、GPU 优化（VFG 渲染分辨率档、3X 高+中混合降档、边缘修补默认关、对比参考纹理懒分配）、超分优化（全部 RTX 视频超分改走原生 D3D12 NGX `nvngx_vsr` 1.8.3、HDR 原生 10-bit PQ、1:1 AI 去模糊 12–15、超分强度与 NIS 锐化滑条、SmartSR LDS 分块）、界面刷新（经典默认、浅色配色、统一浮动栏）、Codex 的 #391 AMD 前景稳流、补帧启用与 RIFE 激活校验、fence 复用校验、采集 DXGI 送显容量恢复，以及 Antigravity beta1–beta4（NR 精调工作台、神经引擎调谐热重载、RIFE 自动下载、#116、采集即插即用音频匹配、13 个社区 PR 等）。版本号在 beta4 已从 2.3.0 改回 2.2.3。
+**New branches after 11-29 are all in the top of beta4**: Deep performance 1–7 batches and full load rollback (`claude/deep-perf-20261130`, Codex continued), frame generation anti-flicker, GPU optimization (VFG rendering resolution, 3X high + medium mixed downshift, edge patching default off, comparison reference texture lazy allocation), super resolution optimization (all RTX video super resolution changed to native D3D12 NGX `nvngx_vsr` 1.8.3, HDR native 10-bit PQ, 1:1 AI deblurring 12–15, super resolution intensity and NIS sharpening slider, SmartSR LDS tiles), interface refresh (classic default, light color matching, unified floating bar), Codex’s #391 AMD foreground stabilization, frame generation enablement and RIFE activation verification, fence reuse verification, capture DXGI present capacity recovery, and Antigravity beta1–beta4 (NR fine-tuning workbench, neural engine tuning hot reload, RIFE auto-download, #116, capture plug-and-play audio matching, 13 community PRs, etc.). The version number has been changed from 2.3.0 back to 2.2.3 in beta4.
 
-`nvngx_vsr.dll` 自 2.1.3 起就随包，原生超分没有引入新的运行组件。RIFE 下载走 NuGet 与 vs-mlrt 发布页（另有 gh-proxy 镜像），压缩包和成员文件都校验固定 SHA-256。
+`nvngx_vsr.dll` Packaged since 2.1.3, native super resolution introduces no new runtime components. RIFE downloads NuGet and vs-mlrt release pages (there is also a gh-proxy image), and the compressed package and member files are verified with fixed SHA-256.
 
-**旧分支**：11-26/27 的 codex/github-* 等分支，凡内容未在 main 的提交，main 里都有同名的等价提交（重新整理过的版本），只有两条“Record …”纯文档提交未带入。仍按此前决定留在分支、本次未合入：
+**Old branch**: Codex/github-* and other branches of 11-26/27. All submissions whose content is not in main have equivalent submissions with the same name (rearranged versions) in main. Only two "Record..." pure document submissions are not included. Still staying in the branch as previously decided and not merged this time:
 
-| 分支 | 原因 |
+| branch | reason |
 | --- | --- |
-| 1080i 候选（`Preserve the bottom edge of NVIDIA 1080i…` 等 4 个提交，分布在多个 codex/github-* 分支上） | 2.2.2 整合结论：留分支 |
-| `codex/lecram-native-20261019`、`codex/lecram-nr-113-20261019` | Lecram 两线暂停 |
-| `codex/avermedia-51-switch-20260917` | 未完成的诊断，隔离保留 |
-| `codex/veyra-native-audio-20261109` | 原生音频驱动原型，隔离保留 |
-| `claude/perf-diagnostics-20261127` | 未完成 WIP，已由 2.2.2 收录的版本取代 |
-| 游离工作树 `codex-deep-perf-prep-20261130`（`a2325ed9`） | 深度性能第 6、7 批的早期版本，已被 `claude/deep-perf-20261130` 的同名批次取代 |
+| 1080i candidate (`Preserve the bottom edge of NVIDIA 1080i…` Waiting for 4 commits, distributed on multiple codex/github-* branches) | 2.2.2 Integration conclusion: leaving branches |
+| `codex/lecram-native-20261019`, `codex/lecram-nr-113-20261019` | Lecram two lines suspended |
+| `codex/avermedia-51-switch-20260917` | Unfinished diagnosis, reserved in isolation |
+| `codex/veyra-native-audio-20261109` | Native audio driver prototype, isolated and preserved |
+| `claude/perf-diagnostics-20261127` | Unfinished WIP, superseded by the version included in 2.2.2 |
+| Free working tree `codex-deep-perf-prep-20261130` (`a2325ed9`) | Early versions of Deep Performance Batch 6 and 7, have been `claude/deep-perf-20261130` replaced by the batch of the same name |
 
-**审查发现、本次未改（需要拍板或已知限制）**
+**Review discovery, unchanged this time (requires approval or known restrictions)**
 
-1. **VFG 高「480p / 448p」光流分辨率**（`VfgFlowScalePatch`）在内存里改写 NVIDIA VFG DLL 的一条指令立即数（RVA 0x25019，校验 DLL 的 SHA-256 与指令字节，失败保持 540p；默认 540p 不写内存）。不改磁盘文件，但它是对专有二进制的运行时代码修补，与项目规则“不得修改专有二进制”相抵触，也可能触及 NVIDIA SDK 许可。RTX30 兼容（`VfgAmpereCompat`）是改导入表和私有副本，性质不同。
-2. **满档试探退避**（用户决定还原 beta.2）：回退后的重试间隔为 8/16/32/64 秒。一次满档实测超过预算 2% 即停止试探，设置或场景成本变化后再恢复判断。连续 10 秒处于预算内才清除退避。本次调整先做本地验证。
-3. **神经引擎调谐“拖动实时热重载”的代价**：每次预览都要等 GPU 空闲并重建 NR 特征（实测约 128 ms）。播放中连续拖动时每 ~135 ms 一次，期间视频约 7 帧/秒，松手后立即恢复 30 帧。暂停时无此问题。
-4. 「均衡归平」重置模型 A 的整个“块强度”组，包括五段均衡器以外的 27 个轴（只能通过粘贴配方修改）。模型 B 只有均衡器的 30 个轴，不受影响。
-5. `NrBlockEqMatrix.qml` 已无界面使用（beta3 起由五段均衡器取代），仍在 qmldir 与词表中。
-6. beta4 便携测试包里的 4 个 QML/JS 文件与提交只差行尾（另少一个 README），没有漏提交的改动。
+1. **VFG high "480p / 448p" optical flow resolution** (`VfgFlowScalePatch`) Rewrite an instruction immediate value of NVIDIA VFG DLL in the memory (RVA 0x25019, verify the SHA-256 of the DLL and the instruction byte, and keep 540p if failed; the default 540p is not written to the memory). It does not modify the disk file, but it is a runtime code patch to a proprietary binary, which conflicts with the project rule "No modification of proprietary binaries" and may also violate the NVIDIA SDK license. RTX30 compatible (`VfgAmpereCompat`) are modified import tables and private copies, with different properties.
+2. **Full trial backoff** (user decides to restore beta.2): The retry interval after fallback is 8/16/32/64 seconds. If a full-scale actual test exceeds the budget by 2%, the test will be stopped, and the judgment will be resumed after the settings or scene costs change. Backoff is cleared after being within budget for 10 consecutive seconds. This adjustment will first be verified locally.
+3. **Cost of Neural Engine Tuning "Drag Live Hot Reload": Each preview has to wait for the GPU to idle and reconstruct NR features (measured ~128 ms). When dragging continuously during playback, the video will be played every ~135 ms, during which the video will be about 7 frames/second, and will resume to 30 frames immediately after letting go. There is no such problem when paused.
+4. Equalize Flat resets Model A's entire Block Strength group, including the 27 axes outside of the five-band EQ (can only be modified by pasting the recipe). Model B only has the 30 axes of the equalizer and is unaffected.
+5. `NrBlockEqMatrix.qml` No longer used with interface (replaced by five-band equalizer since beta3), still in qmldir and vocabulary.
+6. The four QML/JS files in the beta4 portable test package are only missing the end of the line from the submission (the other one missing is a README), and there are no missed changes in the submission.
 
-## 本次修复（3 个提交）
+## This fix (3 commits)
 
-**`27775228` NR 精调工作台拖动**
-- 均衡器“拖到窗口”：推子在可上下滚动的页面里，竖向拖过阈值后被页面接管成滚动。推子加 `preventStealing`，2D 质感触控板同样处理。旧版对照：页面被拖动 390 px。
-- 滑条“一次只能拖一小截”：每次实时预览，桥接都会发 `nrLayersChanged`，界面重读权重表，把带数值的新数组交给 Repeater/ListView，整列滑条被重建，正在拖的那根被销毁。工作台三组神经主控和主面板“神经引擎调谐”列表都有此问题。改为列表只随模型型号变化，各行自己读数值；均衡器拆成固定的 `bands` 与单独的 `values`。旧版对照：主面板实验室行在第一次预览后被销毁。
-- `VSlider.dragging` 改由拖动处理器在提交松手值之前清零。原先绑定 `drag.active`，松手回调里读到的仍是 true，NR 实验室把最终值当成又一次“预览”发出（撤销记录因此可能跨两步）。
-- 工作台在 NR 层移除或切换的瞬间直接判空（beta4 实机日志有 `NrTuningWindow.qml:113 TypeError`）。
-- 新测试 `tst_studio_drag`（6 项），`tst_nr_web_editor` 新增实验室拖动中途刷新用例；测试桩的实验室数值随提交更新。
+**`27775228` NR Fine Tuning Workbench Drag**
+- Equalizer "drag to window": The fader is in a page that can be scrolled up and down. After it is dragged vertically across the threshold, the page takes over and becomes scrolling. fader plus `preventStealing`, the 2D texture touchpad is handled similarly. Old version control: The page is dragged 390 px.
+- The slider can only be dragged a small amount at a time: every time it is previewed in real time, the bridge will `nrLayersChanged`, the interface rereads the weight table, and hands the new array with values to Repeater/ListView. The entire column of sliders is rebuilt, and the one being dragged is destroyed. The three groups of neural master controls on the workbench and the "Neural Engine Tuning" list on the main panel all have this problem. The list is changed to only change with the model model, and each row has its own reading value; the equalizer is split into a fixed `bands` with separate `values`. Legacy control: Main panel lab row destroyed after first preview.
+- `VSlider.dragging` Instead, the drag handler clears the release value before committing it. Originally bound `drag.active`, what is read in the release callback is still true, and NR Labs sends the final value as another "preview" (the undo record may therefore span two steps).
+- The workbench is directly empty when the NR layer is removed or switched (beta4 actual machine logs have `NrTuningWindow.qml:113 TypeError`). 
+- new test `tst_studio_drag`(6 items),`tst_nr_web_editor` Added a use case to refresh the laboratory during dragging; the laboratory value of the test pile is updated with the submission.
 
-**`47e30060` 测试与产品对齐**
-- `PresetLibraryTests`：beta.2 有意把四个残差分量增益上限从 2 提到 3.5，测试仍按 2 断言。
-- `tst_beauty_list_delete`：测试窗口受屏幕高度限制只有 1421 px，按钮在 y≈1693，点击落在窗口外，11-29 起的两项“已知失败”即此原因。功能本身正常。
+**`47e30060` Testing and product alignment**
+- `PresetLibraryTests`: beta.2 intentionally raises the upper limit of the gain of the four residual components from 2 to 3.5, and the test is still asserted as 2.
+- `tst_beauty_list_delete`: The test window is limited by the screen height to only 1421 px, the button is at y≈1693, and the click falls outside the window. This is the reason for the two "known failures" from 11-29. The function itself is normal.
 
-**`ed27bec9` 引擎级测试恢复可运行**
-- 15 个直接运行 `EngineController` 的集成测试没设产品的 8 MiB 栈。2.2.3 的 `EngineController::run` 单帧约 850 KiB，加调用链超过默认 1 MiB，启动即栈溢出（0xC00000FD）。产品程序是 8 MiB 栈，余量充足。
-- `live_presentation`：beta.2 起 NR 模型参数免重建，暂停时改走“缓存帧在运行中的图上重渲染”，断言改为两条路径之一即可。
-- 深度性能第 7 批把 `VEYRA_TEST_VIDEO_WORK_MS` 改为每进程只判断一次是否存在；三个开播后才设置它的测试改为首次打开前先设 `"0"`。产品代码不变。
+**`ed27bec9` Engine level test recovery is runnable**
+- 15 direct runs `EngineController` The integration tests are not based on the product's 8 MiB stack. 2.2.3 of `EngineController::run` A single frame is about 850 KiB, and the call chain exceeds the default 1 MiB, causing a stack overflow (0xC00000FD) at startup. The production program is an 8 MiB stack, which is plenty of headroom.
+- `live_presentation`: Starting from beta.2, NR model parameters do not need to be rebuilt. When paused, change to "cache frames and re-render on the running graph". The assertion can be changed to one of the two paths.
+- Deep Performance Batch 7 `VEYRA_TEST_VIDEO_WORK_MS` Changed to determine whether each process exists only once; the test that set it after three starts was changed to set it before opening for the first time `"0"`. The product code remains unchanged.
 
-## 验证（RTX 5070，驱动 32.0.16.2101，单机）
+## Verification (RTX 5070, driver 32.0.16.2101, standalone)
 
-| 项目 | 结果 |
+| project | result |
 | --- | --- |
-| 全量构建 | 1278 步 0 错误；之后的增量构建均 0 错误 |
-| 词表 `extract.py --check` | 4446 条，9 语 0 缺译、0 占位符问题 |
-| 单元测试 | effect_chain 627、live_timing 605、presentation_worker 314、preset_library 695、vfg_settings 683、video_ai_settings 355、repair_contract 391、nr_model_settings 57、frame_analysis 37 等 23 组全部通过 |
-| Qt Quick 界面测试 | 全量 338 通过、0 失败、1 跳过（11-29 起的两项“已知失败”已查明并修好测试）；拖动相关 4 个文件 81/0 |
-| GPU 着色器 | NR 降采样编码 0 字节差、NR 时域（调试层干净）、修补着色器、GPU 计时 8/0、NR 调控 FP32/FP16 各 63/0（含“关闭调控与 2.2.2 正式着色器一致”）、补帧防闪烁 SDR/HDR10 PASS、边缘修补 6/6、送显几何（含 --fine） |
-| NR 模型实验室真实回归 | 预览 17、图片 12、颜色顺序 60，共 89/0 |
-| 引擎级 | 设置事务（调试层 0 错误）、live_presentation 默认 28/0 / 设置重建 21/0 / 文件补帧恢复 8/0、补帧后端切换 16/0、调度链 11/0 |
-| 真实程序效果器矩阵 | 4 段 51 步，0 错误；见下 |
-| 用户实测 | 用户在同一测试程序里亲手拖动均衡器和滑条，确认没问题。驱动记录：中层 1.00→1.21、浅层 1.00→0.94，“全局语义重塑”一次连续拖动 1.00→0.83→1.27，页面滚动位置全程 0，热重载 21 次均成功 |
+| Full build | 1278 Step 0 errors; subsequent incremental builds all have 0 errors |
+| Vocabulary `extract.py --check` | 4446 items, 9 languages, 0 missing translations, 0 placeholder issues |
+| Unit testing | Effect_chain 627, live_timing 605, presentation_worker 314, preset_library 695, vfg_settings 683, video_ai_settings 355, repair_contract 391, nr_model_settings 57, frame_analysis 37 and other 23 groups all passed |
+| Qt Quick interface testing | Total 338 passed, 0 failed, 1 skipped (two "known failures" from 11-29 have been identified and tested); drag related 4 files 81/0 |
+| GPU shaders | NR downsampling encoding 0 byte difference, NR time domain (debug layer clean), patch shader, GPU timing 8/0, NR control FP32/FP16 each 63/0 (including "turn off control consistent with 2.2.2 official shader"), frame generation anti-flicker SDR/HDR10 PASS, edge patching 6/6, present geometry (including --fine) |
+| NR Model Lab Real Regression | Preview 17, picture 12, color sequence 60, total 89/0 |
+| engine level | Set transaction (debug layer 0 error), live_presentation default 28/0 / set rebuild 21/0 / file frame generation restore 8/0, frame generation backend switch 16/0, dispatch chain 11/0 |
+| Real program effects matrix | 4 segments, 51 steps, 0 errors; see below |
+| User actual test | The user manually drags the equalizer and slider in the same test program to confirm that there is no problem. Driver record: middle layer 1.00→1.21, shallow layer 1.00→0.94, "Global Semantic Reshaping" one continuous drag 1.00→0.83→1.27, page scroll position is 0 throughout, hot reload is successful 21 times |
 
-**效果器矩阵**（私有配置的真实 `veyra_qml_ui.exe`；每步关闭全部阶段后只开本步效果，等 5–6 s 再采样 4 s）
-- 720p30 SDR：NR 社区 SF 模型 A/B、NVIDIA 原版、NR+残差层；超分 RTX 标准中、高码率高、流媒体超高、1:1 去模糊高、DLSS SR（预设 K）、FSR 3.1.5、NIS、双重超分、NR+超分，全部激活、30 帧。补帧 VFG 低/中/高 2X 60 帧、高 3X 90 帧（预算降为高+中混合）、DLSS 2X 60 / 4X 120、FSR 3 2X、XeSS 2X；Video HDR；调色+抗锯齿+降噪+美颜；NR+稳定器+保护区；VFG+防闪烁+边缘修补；FSR 补帧+AMD 前景光流；NR+超分+VFG 全链路 60 帧。日志逐步确认实际后端与设置一致。
-- 4K30：1:1 去模糊低/中/高 30 帧，超高 24 帧（单帧约 41 ms，5070 跟不上 4K30，属档位性能上限）；NR、VFG 高 2X 60 帧、高 3X 89 帧（混合降档）、NR+VFG 60 帧、一键智能超分、一键去模糊（沿用当前档位）。
-- 720p30 HDR10：NR、三类超分（原生 10-bit PQ 路径，`hdrPq10=1`）、NR+超分、VFG、DLSS 补帧、全链路，全部正常。
-- 未覆盖：RIFE（需先下载约 250 MB 组件，本次不联网；Codex 12-01 已用下载版验证 720p 2X/3X）；XeSS 超分（需用户自备 `libxess.dll`，与 2.2.2 正式包相同）；AMD AMF FRC 与 AMD/Intel 独显；实体采集卡；串流来源。只在本机 RTX 5070 测过。
+**Effect Matrix** (privately configured real `veyra_qml_ui.exe`; After turning off all stages in each step, only turn on the effect of this step, wait 5–6 s and then sample for 4 s)
+- 720p30 SDR: NR community SF model A/B, NVIDIA original, NR+residual layer; super resolution RTX standard medium, high bitrate high, streaming ultra high, 1:1 deblurred high, DLSS SR (default K), FSR 3.1.5, NIS, dual super resolution, NR+ super resolution, all activated, 30 frames. frame generation VFG low/medium/high 2X 60 frames, high 3X 90 frames (budget reduced to high + medium mix), DLSS 2X 60/4X 120, FSR 3 2X, Foreground optical flow; NR+ super resolution +VFG full link 60 frames. The logs step by step confirm that the actual backend is consistent with the settings.
+- 4K30: 1:1 deblurred low/medium/high 30 frames, super high 24 frames (single frame is about 41 ms, 5070 cannot keep up with 4K30, and is the upper limit of gear performance); NR, VFG high 2X 60 frames, high 3X 89 frames (hybrid downshift), NR+VFG 60 frames, one-click smart super resolution, one-click deblurring (retain the current gear).
+- 720p30 HDR10: NR, Category 3 super resolution (native 10-bit PQ path,`hdrPq10=1`), NR+ super resolution, VFG, DLSS frame generation, full link, all normal.
+- Not covered: RIFE (needs to download about 250 MB components first, not connected to the Internet this time; Codex 12-01 has been verified with the downloaded version 720p 2X/3X); XeSS super resolution (needs to be prepared by the user) `libxess.dll`, the same as the 2.2.2 official package); AMD AMF FRC and AMD/Intel independent graphics; physical capture card; streaming source. Only tested on native RTX 5070.
 
-## 合并
+## merge
 
-`claude/release-prep-20261201` 以 `--no-ff` 合入本地 `main`。上表“留分支”的各项未合入。
+`claude/release-prep-20261201` by `--no-ff` merge into local `main`. The items in the "retained branches" in the above table are not included.

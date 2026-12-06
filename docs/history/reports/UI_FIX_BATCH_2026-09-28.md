@@ -1,45 +1,45 @@
-# P4前修复批次（2026-09-28，a30）
+# P4 pre-fix batch (2026-09-28, a30)
 
-> 用户手测 a29-v2 后提出9条问题，裁定“可以写好直接开干”。本批只修这9条及其直接回归，不进入P4新功能，不改引擎算法/shader/CMake/采集/解码/音频/Present。不commit/push。
-> 扩展基线 `E:/项目/Veyra/archives/p3-fixbatch-20260928-a30/scope-baseline.json`（a29哈希原样继承，仅新增本批QML/文档路径）。日志 `E:/项目/Veyra/logs/p3-fixbatch-20260928-a30/`，测试 `E:/项目/Veyra/tests/p3-fixbatch-20260928-a30/`。
+> After the user hand-tested a29-v2, he asked 9 questions and ruled that "you can start writing it and start working". This batch only fixes these 9 items and their direct regression, does not enter the new functions of P4, and does not change the engine algorithm/shader/CMake/capture/decoding/audio/Present. No commit/push.
+> extended baseline `E:/项目/Veyra/archives/p3-fixbatch-20260928-a30/scope-baseline.json`(The a29 hash is inherited as is, and only the QML/document path of this batch is added). log `E:/项目/Veyra/logs/p3-fixbatch-20260928-a30/`,test `E:/项目/Veyra/tests/p3-fixbatch-20260928-a30/`. 
 
-## 已定位根因与修法
+## The root causes and methods have been located
 
-| # | 问题 | 根因（已读代码确认） | 修法 | 验收 |
+| # | question | Root cause (confirmed by reading the code) | Amend the law | acceptance |
 |---|---|---|---|---|
-| 1 | 暂停后无法继续 | `QmlPlayerBridge::togglePlayPause()` 调 `engine.pause(snapshot.running)`；暂停时工作线程仍 running，永远发“暂停” | 照旧版AppShell：采集/图片/打开中/停止中忽略；已结束或未运行且有文件→重开；否则 `pause(transport==Playing)` | 真实app：播放→暂停→继续，位置前进；空格键同路径 |
-| 9 | 节点页胶囊显示“极简”；点专业回到列表UI但开关显示节点 | TopDock只有 min/pro/exp/set，node页找不到→落到索引0；dock/其他入口直接 `page="pro"`，不看 nodeMode | Main统一 `goPage()`：pro且nodeMode=1→node；dock高亮node视为pro；nodeMode变化时pro/node页随之切换 | 节点模式下点胶囊专业仍在node页且高亮专业；列表↔节点切换页面与开关一致 |
-| 4 | 极简“自定义”文字错位；“去专业模式管理预设”变全屏 | VPill的状态点是pill直接子项（落在左上角），空key仍占间距；窗口模式下FullscreenBar的 `onRequestPage` 无条件 `toggleFullscreen()` | VPill加行内前置槽、空key隐藏；仅全屏时才退出全屏，再 `goPage()` | 点预设菜单“去专业模式管理预设”→专业页且非全屏；截图核对文字居中 |
-| 3 | 窗口不能移动/缩放，无最小化/最大化/关闭 | 无边框窗口未实现系统移动/缩放 | 胶囊右侧加最小化/最大化(还原)/关闭；胶囊空白及顶部热区拖动移动窗口（`startSystemMove`），双击最大化；四边四角 `startSystemResize`；最大化时不套极简画幅高度规则 | 真实窗口：拖动位置变化、边缘缩放尺寸变化、三按钮生效 |
-| 5 | 列表模式无光流、HDR入口 | ProPage补帧/画质页未放 | 补帧页加“光流算法”（复用 `setOpticalFlowChoice`）；画质页加 RTX Video HDR 卡（复用 `videoHdr` 与状态文字） | 列表模式真实选择后设置生效、保存重启保持 |
-| 7 | 切换节点确认框不符UI；文案过时 | 两处用系统 `Dialog`+标准按钮；文案仍写“自由连线和任意顺序执行尚未接入” | 新 `VConfirm` 自绘确认框（主题色、VButton、视频遮挡cover）；更新文案 | 截图核对；确定/取消行为不变 |
-| 8 | 节点面板操作 | 左键拖空白平移、双击空白加节点；无工具栏 | 右键空白→添加菜单（落点即新节点位置）；中键拖动平移；左键点空白只取消选中；按设计稿底部工具栏：适配视图、自动排列、添加节点、链路摘要；提示文字同步 | 真实鼠标：右键加节点、中键平移、左键不平移、归位/自动排列生效且保存位置 |
-| 2 | 列表耗时面板超出 | 172px卡片纵向8行溢出 | 改两列×4行、裁剪 | 截图核对不溢出 |
-| 6 | 滚动条系统样式 | DialogHost/SettingsPage使用默认 `ScrollBar{}`，VMenu/设置子区无样式 | 统一 `VScrollBar`（沿ProPage已有细滚动条） | 截图核对管理预设/设置页 |
+| 1 | Cannot continue after pausing | `QmlPlayerBridge::togglePlayPause()` tune `engine.pause(snapshot.running)`;The working thread is still running when paused, and "pause" is always issued. | The same as the old version of AppShell: capture/picture/opening/stopping is ignored; it has ended or is not running and there are files → reopen; otherwise `pause(transport==Playing)` | Real app: Play → Pause → Continue, move forward; the space key is the same as the path |
+| 9 | The node page capsule displays "minimalist"; click Professional to return to the list UI but switch to display nodes | TopDock only has min/pro/exp/set, the node page cannot be found → it falls to index 0; dock/other entrances are direct `page="pro"`, do not look at nodeMode | Main unification `goPage()`: pro and nodeMode=1→node; the highlighted node in the dock is regarded as pro; the pro/node page switches when the nodeMode changes. | In node mode, the capsule major is still on the node page and the major is highlighted; the list ↔ node switching page is consistent with the switch. |
+| 4 | The minimalist "custom" text is misplaced; "Go to professional mode to manage presets" becomes full screen | The status point of VPill is the direct child of the pill (falling in the upper left corner), and the empty key still occupies the space; the FullscreenBar's in window mode `onRequestPage` unconditionally `toggleFullscreen()` | VPill adds in-line front slot and empty key to hide; exit full screen only when full screen, and then `goPage()` | Click the preset menu "Go to professional mode management presets" → the professional page is not full screen; take a screenshot to check that the text is centered |
+| 3 | Window cannot be moved/zoomed, no minimize/maximize/close | Borderless windows do not implement system movement/scaling | Add minimize/maximize (restore)/close on the right side of the capsule; drag the blank and top hot area of the capsule to move the window (`startSystemMove`), double-click to maximize; four sides and four corners `startSystemResize`; Minimalist frame height rules are not applied when maximizing | Real window: dragging position changes, edge zoom size changes, three buttons take effect |
+| 5 | List mode has no optical flow or HDR entrance | ProPage frame generation / image quality page not placed | The frame generation page adds "optical flow algorithm" (reuse `setOpticalFlowChoice`); image quality page plus RTX Video HDR card (multiplexed `videoHdr` with status text) | The settings will take effect after real selection in list mode, and will be retained after saving and restarting. |
+| 7 | The switching node confirmation box does not conform to the UI; the copywriting is outdated | Dual use system `Dialog`+Standard button; the copy still says "free connection and arbitrary order execution are not yet connected" | new `VConfirm` Self-drawn confirmation box (theme color, VButton, video cover); update copy | Screenshot verification; confirm/cancel behavior remains unchanged |
+| 8 | Node panel operations | Left-click the blank space to pan, double-click the blank space to add nodes; no toolbar | Right-click on the blank space → Add menu (the dropped point is the position of the new node); middle-click and drag to pan; left-click on the blank space to unselect; press the toolbar at the bottom of the design draft: adapt view, auto-arrange, add node, link summary; prompt text synchronization | Real mouse: right-click to add nodes, middle-click to pan, left-click not to pan, home/auto arrangement takes effect and the position is saved |
+| 2 | List time-consuming panel exceeds | 172px card overflows in 8 vertical lines | Change to two columns × 4 rows and crop | Screenshot verification does not overflow |
+| 6 | Scroll bar system style | DialogHost/SettingsPage uses default `ScrollBar{}`, VMenu/settings subarea has no style | unified `VScrollBar`(Already have thin scroll bars along ProPage) | Screenshot to verify the management preset/settings page |
 
-## 顺序与停止条件
-第一档 1→9→4→3，第二档 5→7→8，第三档 2→6。每档改完构建一次、真实app验证，失败同因最多两次有据修正；最终全量回归（P3回归集）+ 新候选 + 存档 + 四份文档。测试≤300秒、构建≤900秒。
+## Sequence and stopping conditions
+The first gear is 1→9→4→3, the second gear is 5→7→8, and the third gear is 2→6. Each file is built once after modification and verified by the real app. The same failure reason can be corrected up to two times with evidence; the final full regression (P3 regression set) + new candidate + archive + four documents. Test ≤300 seconds, build ≤900 seconds.
 
-## 结果（2026-09-28，全部完成）
+## Results (2026-09-28, all completed)
 
-| # | 结果 | 证据 |
+| # | result | evidence |
 |---|---|---|
-| 1 | **通过**：暂停后位置保持；真实Space键恢复（0.983→1.950 s）；API第二轮暂停/恢复 | tier1-v2 |
-| 9 | **通过**：节点模式点胶囊“专业”仍在node页且高亮专业；极简↔专业往返一致；列表模式回pro | tier1-v2 |
-| 4 | **通过**：窗口极简下预设菜单“去专业模式管理预设”→pro且未全屏；状态点行内、文字居中（pill.png） | tier1-v2 |
-| 3 | **通过**：最大化/还原/最小化；真实鼠标拖顶部条移动窗口(+138,+83)、拖右边缘缩放(1280→1373) | tier1-v2 |
-| 5 | **通过**：补帧页光流选择生效；画质页HDR开关+对比度/饱和度/中灰/峰值（鼠标922、越界5000拒绝）；重启保持 | tier23-v3 seed/restart |
-| 7 | **通过**：自绘确认框，取消不切换、确定进入节点页；文案更新（confirm.png） | tier23-v3 |
-| 8 | **通过**：右键空白添加（新节点落在点击处）、左键拖空白不平移、中键拖动平移、左键空白取消选中、适配视图/自动排列、输出锚点右移不重叠（node.png） | tier23-v3 |
-| 2 | **通过**：两列×4行，网格底121px ≤ 卡片172px（pro-quality.png） | tier23-v3 |
-| 6 | **通过**：全部10个滚动条为VScrollBar样式，管理预设长列表可滚动（manage.png） | scroll-v1 |
+| 1 | **Passed**: position maintained after pause; real Space key recovery (0.983→1.950 s); API second round of pause/resume | tier1-v2 |
+| 9 | **Passed**: Node mode point capsule "Professional" is still on the node page and highlights professional; minimalist ↔ professional round trip consistent; list mode returns to pro | tier1-v2 |
+| 4 | **Passed**: "Go to professional mode management presets" in the default menu under the minimalist window → pro and not full screen; the status point is inline and the text is centered (pill.png) | tier1-v2 |
+| 3 | **Passed**: maximize/restore/minimize; real mouse dragging the top bar to move the window (+138, +83), dragging the right edge to zoom (1280→1373) | tier1-v2 |
+| 5 | **Passed**: The frame generation page optical flow selection takes effect; the image quality page HDR switch + contrast/saturation/mid gray/peak (mouse 922, out of bounds 5000 rejection); restart to maintain | tier23-v3 seed/restart |
+| 7 | **Passed**: Self-drawn confirmation box, cancel without switching, confirm to enter the node page; copywriting update (confirm.png) | tier23-v3 |
+| 8 | **Passed**: Right-click on the blank space to add (new node falls at the clicked location), left-click on the blank space without panning, middle-click on the blank space to pan, left-click on the blank space to unselect, adapt view/auto-arrange, move the output anchor point to the right without overlapping (node.png) | tier23-v3 |
+| 2 | **Passed**: Two columns × 4 rows, grid bottom 121px ≤ card 172px (pro-quality.png) | tier23-v3 |
+| 6 | **Passed**: All 10 scroll bars are VScrollBar style, and the long list of management presets can be scrolled (manage.png) | scroll-v1 |
 
-回归：单测、QML组件21 passed、data/easing、S2合同、导出门禁、右键边界、深复制、复位、实播重启全过；逐节点计时实播复测通过（徽标正常、生成帧呈现100、untracked=0）。最终候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a30-v2`（EXE SHA256 `163eb9ea9feed1172b9daf3e8f39c5cea120880ef6fbdc759a93da0c20f82ae6`），存档`archives/p3-fixbatch-20260928-a30/fixbatch-slice`（251文件+1398候选manifest）。
+Regression: Single test, QML component 21 passed, data/easing, S2 contract, export access control, right-click boundary, deep copy, reset, live broadcast restart all passed; node-by-node timing live broadcast retest passed (logo normal, generated frame rendering 100, untracked=0). final candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a30-v2` (EXE SHA256 `163eb9ea9feed1172b9daf3e8f39c5cea120880ef6fbdc759a93da0c20f82ae6`), archive`archives/p3-fixbatch-20260928-a30/fixbatch-slice`(251 files + 1398 candidate manifests).
 
-测试过程记录：①Space首轮用QtTest keyClick因窗口非激活不触发快捷键，改外部真实按键通过；②外部助手ALT解锁前台会让无边框窗口进入键盘菜单模式，随后真实鼠标延迟约2秒送达（诊断3轮），已改为仅在非前台时使用ALT；③画布真实鼠标一次落到用户正在手测的另一实例窗口（pid 61652）上，为避免干扰用户，画布改用Qt合成事件（走同一事件分发/按钮过滤），窗口移动/缩放仍为真实OS输入。存档receipt把CineBar/FullscreenBar列为“相对a29存档新增”，仅因a29存档未含这两个路径，哈希与a29候选一致，未修改。已知未改：旧s1-ui-check夹具仍调用Dialog.standardButton，不在回归集。
+Test process records: ① QtTest keyClick in the first round of Space does not trigger shortcut keys because the window is inactive, so the external real keys pass; ② The external assistant ALT unlocks the foreground, which will make the borderless window enter the keyboard menu mode, and then the real mouse is delayed for about 2 seconds (diagnosis 3 rounds), and has been changed to use ALT only when not in the foreground; ③ The real mouse of the canvas falls once to another instance window that the user is testing by hand (pid 61652), in order to avoid disturbing users, the canvas uses Qt synthetic events (using the same event distribution/button filtering), and window movement/zooming is still a real OS input. The archive receipt lists CineBar/FullscreenBar as "new relative to the a29 archive", simply because the a29 archive does not contain these two paths, and the hash is consistent with the a29 candidate and has not been modified. Known unchanged: The old s1-ui-check fixture still calls Dialog.standardButton, which is not in the regression set.
 
-## 追加 a31（用户第二轮）
-补帧开关、DLSS 6X、XeSS“无效”、Alt 处理见 WORKLOG a31 节；候选 `candidate-a31-v2`，存档 `archives/p3-fgalt-20260928-a31/fgalt-slice`。
+## Append a31 (user's second round)
+Frame generation switch, DLSS 6X, XeSS "invalid", Alt handling see WORKLOG section a31; candidates `candidate-a31-v2`, archive `archives/p3-fgalt-20260928-a31/fgalt-slice`. 
 
-## 追加 a32（节点编辑器，P3）
-见 WORKLOG a32 节；候选 `candidate-a32`，存档 `archives/p3-nodeedit-20260928-a32/nodeedit-slice`。
+## Append a32 (Node Editor, P3)
+See WORKLOG section a32; Candidate `candidate-a32`, archive `archives/p3-nodeedit-20260928-a32/nodeedit-slice`. 

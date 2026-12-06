@@ -1,44 +1,44 @@
-# 独立补帧与剩余代码缺口修复
+# Independent frame generation and remaining code gap fixes
 
-## 用户报告与根因
+## User reports and root cause
 
-用户报告：全部效果关闭时直接选择帧生成无效，先打开NR、再关NR后才正常。核对后，直接原因位于UI总开关，不是缺少一条强制光流初始化调用。
+User report: When all effects are turned off, directly selecting frame generation is invalid. First turn on NR and then turn off NR before it works properly. After checking, the direct cause lies in the UI master switch, not the lack of a forced optical flow initialization call.
 
-`SettingsWindow::liveField(202)`原来走通用参数提交；`AppShell::applySettings`在总增强关闭时只保存草稿，因此FG请求未送入EngineController。NR/SR按钮走独立消息，能够开启总增强；开一次NR也顺带启用了先前保存的FG配置。底层 `initNvof()` / `runMotion` 本来就包含DLSS和XeSS独立依赖。
+`SettingsWindow::liveField(202)`It turns out that general parameter submission is used;`AppShell::applySettings`Only the draft is saved when total enhancement is turned off, so the FG request is not fed to the EngineController. The NR/SR button sends independent messages and can turn on the total enhancement; turning on NR once also enables the previously saved FG configuration. Ground floor `initNvof()` / `runMotion` It originally contains independent dependencies on DLSS and XeSS.
 
-现在FG倍率选择与NR/SR按钮走同一显式开关事务：选2X及以上时允许开启总增强，选择关闭补帧不会开启总增强；仍保留参数校验和事务回退。修改后从全关启动实际DLSS、XeSS，NR始终未执行，不使用“先偷偷运行一次NR”的变通方案。
+Now the FG magnification selection and the NR/SR button follow the same explicit switch transaction: selecting 2X and above allows the total enhancement to be turned on, and selecting to turn off frame generation will not turn on the total enhancement; the parameter check and transaction rollback are still retained. After the modification, when the actual DLSS and XeSS are started from full shutdown, NR is never executed, and the workaround of "running NR secretly first" is not used.
 
-## 一起处理的缺口
+## Gap to deal with together
 
-- `FgRecoveryBudget::complete`接受可缺失的GPU时间，缺失时不添加CPU轮询耗时。已有样本会过期；每个候选仍按真实截止时间判断，不把未知当零或取消过载保护。
-- 非NVIDIA的NR/SR/DLSS请求在建图前归一化为实际支持状态，重算处理尺寸并同步已应用设置/警告，保留XeSS选择。实际AMD/Intel硬件仍待验收；不自动替换用户光流后端。
-- 面板在关闭补帧但处理欠速时显示“处理过载”，不再显示“补帧受限”。
-- 采集音频增加独立PCM进度监测：按数据包计数判断，静音包继续到达不触发恢复；3秒无进展后按1至5秒退避重试原DirectShow音频端点。复用原连接和格式协商函数，没有复制两套音频接入。
-- DirectShow共享图重建音频pin前先Stop，失败时不继续改图；成功时保留视频filter及格式，移除旧音频分支后重新连接、恢复音量/同步设置、Run。停止/移除/恢复HRESULT均记录；下一张视频帧显式标记Discontinuity并增加源epoch，防止接上旧光流历史。
-- 音频修复会短暂停共享DirectShow图，不承诺视频完全不中断。WASAPI沿用自己的端点恢复；未自行改成默认麦克风或其他设备。驱动Stop异常的最终关闭仍依赖驱动释放行为，记录错误不等于已证明任意故障驱动安全退出。
+- `FgRecoveryBudget::complete`Accepts missing GPU time and does not add CPU polling time when missing. Existing samples will expire; each candidate is still judged according to the real deadline, and unknowns are not treated as zero or overload protection is cancelled.
+- Non-NVIDIA NR/SR/DLSS requests are normalized to the actual supported state before mapping, the processing size is recalculated and applied settings/warnings are synchronized, and XeSS selection is retained. Actual AMD/Intel hardware is still pending acceptance; user optical flow backends will not be automatically replaced.
+- The panel no longer displays "Processing Overload" when frame generation is turned off but processing is under-paced, and "Frame generation limited" is no longer displayed.
+- Capture audio adds independent PCM progress monitoring: judged by packet count, silent packets continue to arrive without triggering recovery; after 3 seconds of no progress, press 1 to 5 seconds to back off and retry the original DirectShow audio endpoint. Reuse the original connection and format negotiation functions without duplicating two sets of audio access.
+- Stop before rebuilding the audio pin in the DirectShow shared image. If it fails, the image will not be changed. If it succeeds, the video filter and format will be retained. Remove the old audio branch and then reconnect, restore the volume/synchronization settings, and run. Stop/remove/resume HRESULT recording; the next video frame is explicitly marked Discontinuity and the source epoch is added to prevent the old optical flow history from being connected.
+- The audio fix will briefly pause the sharing of DirectShow images and does not guarantee that the video will be completely uninterrupted. WASAPI continues to use its own endpoint recovery; it does not change to the default microphone or other devices. The final shutdown of the driver Stop exception still relies on the driver release behavior, and recording errors does not mean that it has been proven that any faulty driver can exit safely.
 
-## XeSS数值的复核
+## Review of XeSS values
 
-用户关于“旧版/其他机器可以显示”的描述尚未有对应版本与截图。已检索历史 `9057d2f`、`83f90ba` 的面板代码，都对XeSS FG耗时明确显示“不可测”。本机使用的XeSS 3.0.2头文件 `xefg_swapchain_present_status_t`提供framesPresented、frameGenResult、isFrameGenEnabled，当前接入没有内部GPU耗时字段。
+The user's description of "old version/can be displayed on other machines" does not yet have a corresponding version and screenshot. Searched history `9057d2f`, `83f90ba` The panel codes all clearly show "unmeasured" for the XeSS FG time consumption. XeSS 3.0.2 header files used natively `xefg_swapchain_present_status_t`Provides framesPresented, frameGenResult, and isFrameGenEnabled. There is no internal GPU time-consuming field in the current access.
 
-这些证据不能推出用户没看到数字，也不能推出所有历史版本都一样。当前能读到的是SDK报告的帧数/生成状态，以及Veyra自身GPU阶段和CPU Present调用耗时；它们不是同一个指标。不同机器性能不会改变这段UI主动显示“不可测”的条件。未拿到对应旧版本证据前，不用CPU耗时或缓存值冒充精确XeSS GPU耗时。
+This evidence cannot infer that the user did not see the numbers, nor can it infer that all historical versions are the same. What can currently be read is the number of frames/generation status reported by the SDK, as well as the time spent on Veyra's own GPU stage and CPU Present call; they are not the same metric. Different machine capabilities will not change the conditions under which this UI automatically displays "untestable". Before obtaining evidence corresponding to the old version, do not use CPU time or cache values to pretend to be accurate XeSS GPU time.
 
-## 验证
+## verify
 
-候选目录 `out/build/audio-continuity-repair-20260915`；入口 `out/start-user-issues-candidate.cmd`。最终EXE SHA256：`00DD5FD72B1849006F86041723B150E9EDF3D19575DFBCC5B0E47CE2BF86AD8E`。原runtime和patched FFmpeg不变。
+candidate directory `out/build/audio-continuity-repair-20260915`;Entrance `out/start-user-issues-candidate.cmd`. Final EXE SHA256:`00DD5FD72B1849006F86041723B150E9EDF3D19575DFBCC5B0E47CE2BF86AD8E`. The original runtime and patched FFmpeg remain unchanged.
 
-实际执行：
+Actual execution:
 
-1. `cmd.exe /c out\build\veyra-build-x64-release.cmd` 两次最终均exit0。主构建 `logs/fg-standalone-recovery-build-20260915.log` 79/79；补显式Discontinuity与FG日志标签后 `logs/fg-standalone-recovery-build-final-20260915.log` 30/30。
-2. `veyra.exe <用户4K视频> --no-nr --no-sr --no-fg --smoke-fg-only --smoke-seconds 30`，经run-short-test限制55秒，exit0。新增 `FgOnlyChecks.h`通过实际控件CBN_SELCHANGE路径，不直接调用engine来绕开故障UI。依次确认全关、DLSS实际生成、关总增强、XeSS实际生成，两个后端均有NVOF且NR评估为0。日志 `logs/fg-only-selector-test-20260915.log`。NVOF CreateInstanceD3D12/CreateOpticalFlowD3D12状态0；XeSS Init/GetSwapChain/Present结果0，持续framesPresented=2。此短测位于最后一次仅音频断点/日志标签修改之前。
-3. `veyra_repair_contract_tests.exe`：144 checks / 0 failures，包含新增非NVIDIA设置归一化和PCM进度恢复策略，exit0，`logs/fg-recovery-contract-20260915.log`。
-4. `veyra_presentation_worker_tests.exe`：exit0，包含新增缺失GPU时间不污染预算、超期仍拒绝，`logs/fg-recovery-budget-20260915.log`。首次误写为不存在的veyra_live_gpu_scheduler_tests.exe，命令未执行；按CMake目标名纠正后通过，不采纳那次失败为测试结果。
-5. 最终候选重跑 `--smoke-transport --smoke-seconds 18`，run-short-test上限45秒，exit0，`logs/fullscreen-transport-isolated-20260915.log`。专业/日常全屏完整命中区、长按拖动时不隐藏/不提前seek、松手目标呈现、暂停左右10秒、音量焦点全屏快捷键、窗口音量键隔离均通过。前轮自动测试失败保留；本次独立通过与用户确认共同构成第5项证据。
+1. `cmd.exe /c out\build\veyra-build-x64-release.cmd` Both times ended up exit0. main build `logs/fg-standalone-recovery-build-20260915.log` 79/79; After adding explicit Discontinuity and FG log tags `logs/fg-standalone-recovery-build-final-20260915.log` 30/30. 
+2. `veyra.exe <User 4K video> --no-nr --no-sr --no-fg --smoke-fg-only --smoke-seconds 30`, limited by run-short-test to 55 seconds, exit0. New `FgOnlyChecks.h`Pass the actual control CBN_SELCHANGE path and do not call the engine directly to bypass the faulty UI. Confirm the full shutdown, DLSS actual generation, total shutdown enhancement, and XeSS actual generation in order. Both backends have NVOF and the NR evaluation is 0. log `logs/fg-only-selector-test-20260915.log`. NVOF CreateInstanceD3D12/CreateOpticalFlowD3D12 status 0; XeSS Init/GetSwapChain/Present result 0, continuous framesPresented=2. This short test is before the last audio-only breakpoint/log label modification.
+3. `veyra_repair_contract_tests.exe`: 144 checks / 0 failures, including new non-NVIDIA settings normalization and PCM progress recovery strategy, exit0,`logs/fg-recovery-contract-20260915.log`. 
+4. `veyra_presentation_worker_tests.exe`:exit0, including new missing GPU time without polluting the budget, still rejected after expiration,`logs/fg-recovery-budget-20260915.log`. The first time it was mistakenly written as non-existent veyra_live_gpu_scheduler_tests.exe, the command was not executed; it passed after correcting it according to the CMake target name, and that failure was not adopted as the test result.
+5. final candidate rerun `--smoke-transport --smoke-seconds 18`, run-short-test upper limit 45 seconds, exit0,`logs/fullscreen-transport-isolated-20260915.log`. Professional/daily full-screen complete hit area, no hiding/no advance seeking when long-pressing and dragging, release target presentation, left and right pause for 10 seconds, volume focus full-screen shortcut key, and window volume key isolation all passed. The failure of the front wheel automatic test will be retained; this independent pass and user confirmation together constitute the fifth piece of evidence.
 
-DirectShow音频分支热恢复尚未在反馈者实卡测试；恢复策略合同不冒充真实拔插和声音恢复。非NVIDIA处理仅做合同验证。本机NR/DLSS/XeSS证据不扩大到4070/4070Ti或其他设备。
+DirectShow audio branch hot recovery has not been tested on the real card of the commentator; the recovery strategy contract does not pretend to be real unplugging and sound recovery. Non-NVIDIA processing only does contract verification. Native NR/DLSS/XeSS evidence does not extend to 4070/4070Ti or other devices.
 
-6. 最终执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root . -BuildDirectory out/build/audio-continuity-repair-20260915`，exit0，结果 `logs/delivery/1987bb07e103441591d6dacf2e632cac/result.json`。实际NR/NVOF、原生4K、GUI播放/暂停seek、图片、H.264/HEVC 4K 2X帧数/音轨/取消检查通过；capture仍明确awaiting_user_capture_test。该结果对应最终候选hash，未把实卡边界抹掉。
+6. final execution `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root . -BuildDirectory out/build/audio-continuity-repair-20260915`,exit0,result `logs/delivery/1987bb07e103441591d6dacf2e632cac/result.json`. Actual NR/NVOF, native 4K, GUI play/pause seek, picture, H.264/HEVC 4K 2X frame rate/audio track/cancel check passed; capture still clearly awaiting_user_capture_test. This result corresponds to the final candidate hash, without erasing the actual card boundary.
 
-## 剩余边界
+## residual boundary
 
-原生Dolby Vision、XeSS内部精确计时未实现。HDR转SDR的问题映射需要对应素材/输出路由支持，不能凭“发灰”统一再改gamma。OBS/PS5、40系过载及原问题文件导出仍按14项审计保留问题设备验收要求；没有因新增恢复代码就把它们标记根治。源码提交与本地候选交付不代表发布授权。
+Native Dolby Vision and XeSS internal precise timing are not implemented. The problem mapping of HDR to SDR requires corresponding material/output routing support, and gamma cannot be changed based on "graying". OBS/PS5 and 40 series overloads and original problem file exports are still subject to the 14-item audit retention problem equipment acceptance requirements; they are not marked and eradicated due to the addition of new recovery codes. Source code submission and local candidate delivery do not constitute release authorization.

@@ -1,70 +1,70 @@
-# PS5 模糊：客户端处理与主机输出边界
+# PS5 blur: client processing vs. console output boundaries
 
-基线 `082db52`，分支 `codex/ps5-source-quality`。用户明确要求不再依赖 Agent 看图，检查软件内部与主机限制，清晰度由用户肉眼测试。本轮新增诊断，不修改产品像素算法、主机参数或运行时，不发布。
+baseline `082db52`, branch `codex/ps5-source-quality`. Users explicitly request that they no longer rely on the Agent to view images, check the internal software and host limitations, and test the clarity with the user's naked eyes. The new diagnostics added in this round will not be released without modifying the product pixel algorithm, host parameters or runtime.
 
-## 当前判断
+## current judgment
 
-不能把严重模糊全归咎于索尼，也没有证据把它归咎于“Veyra把100Mbps限成15Mbps”。已确认输入是压缩的1080p / 4:2:0；本地普通显示有算法质量差异，但尚未证明这能解释用户反馈的全部模糊。流量低、解码成功、能识别人物，都不是画质通过标准。
+You can't blame Sony entirely for the severe blurring, and there's no evidence to blame it on "Veyra limiting 100Mbps to 15Mbps." It has been confirmed that the input is compressed 1080p/4:2:0; there are algorithmic quality differences with local normal displays, but this has not been proven to explain all the blurriness reported by users. Low traffic, successful decoding, and being able to identify people are not acceptable image quality standards.
 
-| 环节 | 核查结果 | 能说明什么 / 不能说明什么 |
+| link | Verification results | What can be explained/what cannot be explained |
 | --- | --- | --- |
-| 码率请求 | UI100000Kbps原样进入Chiaki launchspec，先前实机反馈97087000bit/s；15000请求反馈14563000 | 请求已传递，未发现15Mbps夹限；不证明实际码率、量化精度或视觉清晰 |
-| 输入压缩 | 实机H.264/H.265，解码尺寸1920×1080，SDR硬解NV12 | 亮度1920×1080，Cb/Cr各960×540；增加Mbps不会自动变成4:4:4或原生4K |
-| 自动降分辨率 | Veyra `video_profile_auto_downgrade=false`，但上游launchspec仍为 `adaptiveStreamMode=resize` | 不能宣称关闭了主机全部自适应；先前三轮实际尺寸均1080p，未观察到降尺寸 |
-| 解码 | RemotePlaySource未设置lowres、跳过去块滤波或FAST画质降级；修复过的avcodec哈希仍正确 | 不存在已发现的主动低质量解码开关；本轮没有重连PS5验证其所有码流 |
-| 共享硬解导入 | 本轮普通H.264文件四帧软硬解误差0，并发黑白纹理错误0 | 排除该测试中的硬解导入损伤；不能用普通文件代替完整PS5实机回归 |
-| 关闭增强的内部尺寸 | ResolutionPlan的base/output保留源尺寸；1080p不会因实时NR策略变720p | 未发现固定偷偷降分辨率；不能排除尚未覆盖的运行时切换故障 |
-| SDR灰阶转换 | 新1080p单像素横/竖细线和合法范围灰阶测试通过，灰阶最大误差0.584/255 | 没有发现该契约下range重复展开、全图低通或亮度精度异常；不证明主机所有HDR/SDR信号意图正确 |
-| 1:1最终呈现 | NV12和YUV420P输入，两种交换链，呈现缓冲与图输出逐像素误差0 | 不存在本次正常1:1路径的额外模糊；检查止于交换链缓冲，不包括DWM、显示器或UI动画 |
-| 放大显示 | 1080p→1440p/2160p与CPU双线性参考最大误差0.547/255 | 实际就是一次双线性，不是意外多次缩放；双线性自身会柔化细线 |
+| Code rate request | UI100000Kbps enters the Chiaki launchspec as it is, and the previous actual machine feedback was 97087000bit/s; 15000 request feedback was 14563000 | Request passed, no 15Mbps clip found; no proof of actual bitrate, quantization accuracy, or visual clarity |
+| input compression | Actual H.264/H.265, decoding size 1920×1080, SDR hardware decoding NV12 | Brightness 1920×1080, Cb/Cr 960×540 each; increasing Mbps will not automatically change to 4:4:4 or native 4K |
+| Automatically reduce resolution | Veyra `video_profile_auto_downgrade=false`, but the upstream launchspec is still `adaptiveStreamMode=resize` | It cannot be claimed that all adaptation of the host has been turned off; the actual sizes of the previous three rounds were all 1080p, and no size reduction was observed. |
+| decoding | RemotePlaySource does not set lowres, skip deblocking filtering, or degrade FAST image quality; fixed avcodec hash still correct | There is no active low-quality decoding switch that has been discovered; the PS5 has not been reconnected to verify all its code streams this round. |
+| Shared hardware decoding import | This round of ordinary H.264 files has four frames of soft hardware decoding error 0, and concurrent black and white texture error 0 | Exclude hardware decoding import damage in this test; ordinary files cannot be used to replace the full PS5 real machine regression |
+| Turn off enhanced internal dimensions | ResolutionPlan's base/output retains the source size; 1080p will not become 720p due to real-time NR strategy | Fixed sneaky resolution downgrade not found; runtime switching failure not yet covered cannot be ruled out |
+| SDR grayscale conversion | The new 1080p single pixel horizontal/vertical thin line and legal range gray scale test passed, the maximum gray scale error is 0.584/255 | No repeated range expansion, full-image low-pass, or brightness accuracy abnormality was found under this contract; it does not prove that all HDR/SDR signal intentions of the host are correct. |
+| 1:1 final presentation | NV12 and YUV420P input, two exchange chains, rendering buffer and image output pixel-by-pixel error 0 | There is no additional ambiguity of this normal 1:1 path; the inspection stops at the swap chain buffer and does not include DWM, display, or UI animations |
+| Enlarge display | The maximum error between 1080p→1440p/2160p and CPU bilinear reference is 0.547/255 | It is actually a bilinear, not an accidental multiple scaling; the bilinear itself will soften the thin lines. |
 
-## 确认的本地质量差异
+## Confirmed local quality differences
 
-### 1. 普通缩放较简单
+### 1. Ordinary scaling is simpler
 
-`shaders/PresentBlit.hlsl` 使用linearClamp，`ScaleBlit.hlsl`异尺寸也是双线性。未开启AI超分，1080p仍需缩放到较大的视频窗口；这一步本来就会混合邻居像素。它和DLSS/RTX Video SR是两回事。
+`shaders/PresentBlit.hlsl` Using linearClamp,`ScaleBlit.hlsl`Different sizes are also bilinear. Without AI super resolution turned on, 1080p still needs to be scaled to a larger video window; this step will inherently mix neighboring pixels. It is two different things from DLSS/RTX Video SR.
 
-本机固定Chiaki源码 `gui/src/qmlmainwindow.cpp` 使用libplacebo的fast/default/high-quality参数；上游当前libplacebo默认放大采用Lanczos，高质量为EWA LanczosSharp，还包含不同的色度重建、色调映射和抖动选项。不能把“都没开NR/SR”当作渲染器完全相同，也不能据算法名承诺视觉胜负。在线libplacebo不是本机正在运行chiaki二进制的版本证明。
+Native fixed Chiaki source code `gui/src/qmlmainwindow.cpp` Use the fast/default/high-quality parameters of libplacebo; the upstream current libplacebo default amplification uses Lanczos, the high quality is EWA LanczosSharp, and also contains different chroma reconstruction, tone mapping and jitter options. "None of them turn on NR/SR" cannot be regarded as the same renderer, nor can the visual outcome be guaranteed based on the algorithm name. Online proof that libplacebo is not native to the version running the chiaki binary.
 
-这是本地可改进的显示环节，不是修复PS5编码器，也不能恢复源头已经被压掉的细节。
+This is a display aspect that can be improved locally. It does not repair the PS5 encoder, nor can it restore details that have been suppressed at the source.
 
-### 2. 色度采样位置未纳入契约
+### 2. The chroma sampling location is not included in the contract
 
-`YuvToLinearRgb.hlsl` 直接读取 `chromaPlane[x/2,y/2]`，将一个色度值复制到2×2亮度像素；`ColorDescription`/解析未携带 `AVFrame::chroma_location`。这是已确认的重建能力缺口，可能导致彩色边缘块状、相位偏差，不能直接断言它造成了全画面严重模糊或发灰。
+`YuvToLinearRgb.hlsl` read directly `chromaPlane[x/2,y/2]`, copies a chroma value to a 2×2 luma pixel;`ColorDescription`/parse not carried `AVFrame::chroma_location`. This is a confirmed gap in reconstruction capabilities, which may result in blocky color edges and phase deviation. It cannot be directly concluded that it causes severe blurring or graying of the entire screen.
 
-后续若修，应显式传递色度位置，再按位置重建Cb/Cr，覆盖NV12/P010/planar、软硬解一致性；不能直接加锐化或不分位置地糊一遍色度。保留源亮度像素，不把色度插值扩成亮度降噪。必须先独立shader色值测试，再让用户验收。
+For subsequent repairs, the chroma position should be passed explicitly, and Cb/Cr should be reconstructed according to the position, covering the consistency of NV12/P010/planar and software hardware decoding; it is not possible to directly sharpen or blur the chroma regardless of position. Preserve source luminance pixels without denoising chroma interpolation into luminance. The shader color value must be tested independently before the user accepts it.
 
-## 主机侧已知与未知
+## Known and unknown on the host side
 
-实测只证明主机给了1080p有损压缩输入及不同目标码率反馈。当前请求协议只有已验证的分辨率/帧率/codec/HDR/带宽等设置，未找到可验证的无损、4:4:4、固定QP或强制实际100Mbps接口；不能靠改字段名字声称解锁。
+The actual measurement only proves that the host gives 1080p lossy compression input and different target bit rate feedback. The current request protocol only has verified settings such as resolution/frame rate/codec/HDR/bandwidth, and no verifiable lossless, 4:4:4, fixed QP or forced actual 100Mbps interface has been found; it cannot be claimed to be unlocked by changing the field name.
 
-索尼2026-03-17公告介绍Portal的1080p High Quality模式，明确比Standard提高码率，重启会话生效。这说明“官方1080p就只能达到当前画质”的说法没有依据。公告没有公开客户端协议、准确码率或编码参数，不能推断Veyra的100Mbps请求已等价启用该模式，也不能推断存在隐藏魔法参数。
+Sony's 2026-03-17 announcement introduces Portal's 1080p High Quality mode, which clearly increases the bit rate compared to Standard and will take effect after restarting the session. This shows that there is no basis for the statement that "official 1080p can only achieve the current image quality". The announcement does not disclose the client protocol, exact bit rate or encoding parameters. It cannot be inferred that Veyra's 100Mbps request has equivalently enabled this mode, nor can it be inferred that there are hidden magic parameters.
 
-本次在线Chiaki主线launchspec仍包含 `videoEncoderProfile=hw4.1`、`minBandwidth=0`、`adaptiveStreamMode=resize`；与本机固定版本这一部分一致。仅凭字段名字不能把hw4.1改成其他值、把minBandwidth当作CBR开关。未改协议、未伪造网络反馈。
+This online Chiaki mainline launchspec still contains `videoEncoderProfile=hw4.1`, `minBandwidth=0`, `adaptiveStreamMode=resize`; Consistent with this part of the local fixed version. The field name alone cannot change hw4.1 to other values, and minBandwidth can be used as a CBR switch. The protocol has not been changed and the network feedback has not been forged.
 
-4:2:0会减少颜色细节，但不等于亮度只有540p，不能单凭这个解释人物整体模糊或灰。HDR/SDR转换错误是独立待比较项，不能当作码率问题处理。
+4:2:0 will reduce color details, but it does not mean that the brightness is only 540p. This alone cannot explain the overall blurry or gray character. HDR/SDR conversion errors are independent items to be compared and cannot be treated as bit rate issues.
 
-## 本轮代码与实际测试
+## This round of code and actual testing
 
-- 新 `tests/integration/SourceFidelityTests.cpp`，CMake目标 `veyra_source_fidelity_tests`。只组合共享EnhanceGraph/VideoPresenter及既有显式测试回读接口；不建立第二套播放器，不向正常播放加入GPU回读。使用自身生成的灰阶/单像素图，无PS5连接、主机操作或保存游戏截图。
-- `cmd /c out\remoteplay\build-source-fidelity.cmd`：MSVC环境下等价 `cmake --build out/remoteplay/product-repair --target veyra_source_fidelity_tests -j8`，成功；日志 `logs/source-fidelity-build.log`。现有依赖探测警告未改变。
-- `out/remoteplay/product-repair/veyra_source_fidelity_tests.exe`：约4秒，exit0。两组颜色/像素检查、12组呈现检查通过。NV12/planar输出一致，单像素边缘错误0，1:1误差0，1440p/2160p双线性最大误差分别0.546875/0.5；日志 `logs/source-fidelity-result.log`。
-- `veyra_yuy2_color_tests.exe --remote-yuv`：四组limited/full、601/709通过，颜色参考最大误差1/255，呈现误差0；日志 `logs/source-fidelity-color.log`。
-- `veyra_hw_import_image_tests.exe logs/ps5-p1-1080p30-long.mp4 logs/source-fidelity-hw`：四帧软硬解误差0，两种texture array并发错误0，约5秒exit0；日志 `logs/source-fidelity-hw.log`。生成的诊断PNG未查看、未提交。
-- 确认开发包avcodec-63.dll SHA256仍为 `0710F0D87A7FFCC9F998F1A35D0500345F6C66EB9A5A39C51D60D293142BD84F`，保留多slice修复。本轮未更换DLL。
-- 先前真实PS5同AU软硬解误差0证据为 `logs/ps5-live-patched.log`；明确是此前证据，本轮未再次执行该实机项。
-- 本轮没有NR/FG/SR Create/Evaluate；新测试使用RTX5070进行颜色转换与呈现。产品算法未改，因此没有新的产品画质修复版。本轮没有检查PS5真实H265的同AU软硬解、HDR到显示器、游戏时变码率/量化，也没有宣称这些通过。
+- new `tests/integration/SourceFidelityTests.cpp`, CMake target `veyra_source_fidelity_tests`. Only combine the shared EnhanceGraph/VideoPresenter and the existing explicit test readback interface; do not create a second set of players, and do not add GPU readback to normal playback. Use self-generated grayscale/single pixel images, no PS5 connection, console operation or saving game screenshots required.
+- `cmd /c out\remoteplay\build-source-fidelity.cmd`: Equivalent in MSVC environment `cmake --build out/remoteplay/product-repair --target veyra_source_fidelity_tests -j8`, success; log `logs/source-fidelity-build.log`. Existing dependency detection warnings are unchanged.
+- `out/remoteplay/product-repair/veyra_source_fidelity_tests.exe`: About 4 seconds, exit0. Two sets of color/pixel inspections and 12 sets of presentation inspections passed. NV12/planar output is consistent, single pixel edge error 0, 1:1 error 0, 1440p/2160p bilinear maximum error 0.546875/0.5 respectively; log `logs/source-fidelity-result.log`. 
+- `veyra_yuy2_color_tests.exe --remote-yuv`: Four groups of limited/full, 601/709 passed, the color reference maximum error is 1/255, the display error is 0; log `logs/source-fidelity-color.log`. 
+- `veyra_hw_import_image_tests.exe logs/ps5-p1-1080p30-long.mp4 logs/source-fidelity-hw`: Four frames of soft hardware decoding error 0, two texture array concurrent errors 0, about 5 seconds exit0; log `logs/source-fidelity-hw.log`. The generated diagnostic PNG has not been viewed or submitted.
+- Confirm that the development package avcodec-63.dll SHA256 is still `0710F0D87A7FFCC9F998F1A35D0500345F6C66EB9A5A39C51D60D293142BD84F`, retain multi-slice repair. The DLL was not replaced this round.
+- The previous evidence of the hardware decoding error between the real PS5 and AU software is 0 `logs/ps5-live-patched.log`; It is clear that this is previous evidence, and this actual machine item has not been implemented again this round.
+- There is no NR/FG/SR Create/Evaluate in this round; the new test uses RTX5070 for color conversion and presentation. The product algorithm has not been changed, so there is no new product image quality fix. This round did not check the PS5's real H265 AU software hardware decoding, HDR to the display, and game-time variable bitrate/quantization, nor did it declare that these passed.
 
-## 接续顺序
+## Continuation sequence
 
-1. 客户端优先补齐色度位置与可对照的普通缩放，保持1:1直通、无AI增强；用已知像素验证不新增损伤，实际清晰度由用户验收。不强制用户换场景，不抢占正在运行的Chiaki串流。
-2. 主机侧若要继续追究源头压缩，采集同一压缩序列的SPS/PPS/VUI/量化与实际帧尺寸/字节统计，并做两解码器数值对照。只保存忽略目录；QP只能作为编码损失线索，没有原始未压缩参考不能据QP宣布视觉质量。
-3. Portal高质量模式仅列研究线索，必须找到实现/协议和实机差异证据后再改协商；不以网络流量填满为成功标准。
+1. The client gives priority to complementing the chromaticity position and the comparable normal scaling, maintaining 1:1 pass-through and no AI enhancement; using known pixels to verify that no new damage is added, and the actual clarity is accepted by the user. It does not force users to change scenes and does not preempt the running Chiaki stream.
+2. If the host side wants to continue to investigate the source compression, capture the SPS/PPS/VUI/quantization and actual frame size/byte statistics of the same compression sequence, and compare the two decoder values. Save only ignore directories; QP can only serve as a clue to encoding losses, no visual quality can be declared based on QP without the original uncompressed reference.
+3. The high-quality model of Portal only lists research clues. You must find evidence of implementation/protocol and actual machine differences before changing and negotiating; the success criterion is not based on full network traffic.
 
-## 一手来源
+## primary source
 
-- [Sony：Portal 1080p High Quality](https://blog.playstation.com/?p=416772)，2026-03-17公告。
-- [Chiaki launchspec](https://raw.githubusercontent.com/streetpea/chiaki-ng/main/lib/src/launchspec.c)，本机固定提交 `0e16950165f06e5c3291537c2eeba6e852be7120` 同文件另作对照。
-- [libplacebo渲染参数](https://raw.githubusercontent.com/haasn/libplacebo/master/src/renderer.c)，default/high-quality与采样分派；仅作公开上游算法证据。
+- [Sony: Portal 1080p High Quality](https://blog.playstation.com/?p=416772), announced on 2026-03-17.
+- [Chiaki launchspec](https://raw.githubusercontent.com/streetpea/chiaki-ng/main/lib/src/launchspec.c), native fixed commit `0e16950165f06e5c3291537c2eeba6e852be7120` Please refer to the same document for comparison.
+- [libplacebo rendering parameters](https://raw.githubusercontent.com/haasn/libplacebo/master/src/renderer.c), default/high-quality and sampling dispatch; only for public upstream algorithm evidence.
 
-未推送、未发布；SDK、DLL、凭据、日志与测试媒体均不进入Git。当前结论是定位边界与本地能力差异，不是“模糊已经修好”。
+Not pushed or published; SDK, DLL, credentials, logs and test media do not enter Git. The current conclusion is that the difference between positioning boundaries and local capabilities is not "the blur has been fixed".

@@ -1,36 +1,36 @@
-# E3：真实WGC重复比例与精确GPU比较成本
+# E3: Real WGC duplication ratio vs exact GPU cost comparison
 
-本机RTX5070 / 616.56，Windows显示器处于HDR；只捕获隔离测试的GDI子进程窗口，不读取用户桌面或其他应用。原生程序使用产品ScreenCaptureSource、真实生产者fence与有界AVFrame租约，再调用精确GPU比较器；FP16源比较RGBA。不运行任何NR/SR跳帧候选。
+Native RTX5070/616.56, Windows monitor in HDR; only captures the GDI child process window for isolation testing, no reading of the user desktop or other applications. The native program uses the product ScreenCaptureSource, the real producer fence and the bounded AVFrame lease, and then calls the accurate GPU comparator; the FP16 source compares RGBA. No NR/SR frame skip candidates are run.
 
-## 真实屏幕来源
+## real screen source
 
-`E3-own-window-v3-capture-r1` 连续三阶段，各60秒，native exit0、D3D12 debug error0、设备正常、生产者丢帧0。
+`E3-own-window-v3-capture-r1` Three consecutive stages, 60 seconds each, native exit0, D3D12 debug error0, device normal, producer dropped frames 0.
 
-| 实际来源阶段 | 收到帧数 | 精确重复帧 | 重复比例（含第一帧作分母） |
+| actual source stage | Number of frames received | Repeat frames exactly | Repeat ratio (including the first frame as the denominator) |
 |---|---:|---:|---:|
-| 静止条纹，每16ms请求重绘 | 1476 | 1475 | 99.932% |
-| 条纹中的白框持续移动 | 1481 | 8 | 0.540% |
-| 拖动本测试窗口位置，内部条纹不动 | 1589 | 1588 | 99.937% |
+| Stationary stripes, requesting redraw every 16ms | 1476 | 1475 | 99.932% |
+| The white frame in the stripe keeps moving | 1481 | 8 | 0.540% |
+| Drag the position of this test window and the internal stripes will not move. | 1589 | 1588 | 99.937% |
 
-请求60fps不等于实际60fps：本次实际交付24.60、24.68、26.48fps。等待轮询不是重复帧，不纳入分母。移动窗口位置不会必然改变“捕获该窗口内部”的像素；此阶段不是全桌面窗口拖动的统计，更不是主机游戏统计。WGC日志的compositorToReadMs含时钟/CPU观察误差，出现少量负值，未用于物理延迟结论。
+The requested 60fps is not equal to the actual 60fps: 24.60, 24.68, and 26.48fps were actually delivered this time. Waiting for polling is not a duplicate frame and is not included in the denominator. Moving the window position will not necessarily change the pixels "captured inside the window"; this stage is not a statistics of the entire desktop window dragging, let alone a console game statistics. The compositorToReadMs of the WGC log contains clock/CPU observation errors, with a small number of negative values, and is not used for physical delay conclusions.
 
-原始日志、逐帧sequence/PTS/精确结果/GPU timestamp/等待时间位于 `E:/项目/Veyra/logs/perf-nr-20261004/E3-own-window-v3-capture-r1/`；运行与文件身份见result.json及 `E3-own-window-v3-summary.json`。
+The original log, frame-by-frame sequence/PTS/accurate results/GPU timestamp/waiting time are located in `E:/项目/Veyra/logs/perf-nr-20261004/E3-own-window-v3-capture-r1/`;For running and file identities, see result.json and `E3-own-window-v3-summary.json`. 
 
-## GPU比较正确性和成本
+## GPU comparison correctness and cost
 
-从GPL-3.0来源SAOG0721/Magpie固定提交27c5df91177a29b33be612e98274169f3d2fca49移植8×8组归并及每组单次原子；四次有界Load替换Gather，适配现有无sampler根签名。来源、修改和原件SHA见THIRD_PARTY_NOTICES及shader头；只用于测试。19×17奇数尺寸末像素单LSB、SDR忽略alpha/FP16比较alpha、历史更新、epoch失效均通过；每尺寸300重复+300变化帧、三轮共3600次check调用，其中12次建立历史。第一帧不当作重复。
+From the GPL-3.0 source SAOG0721/Magpie fixed commit 27c5df91177a29b33be612e98274169f3d2fca49, port the 8×8 group merge and each group of single-shot atoms; four bounded loads replace Gather to adapt to the existing sampler-less root signature. See THIRD_PARTY_NOTICES and shader headers for source, modification, and original SHA; used for testing only. 19×17 odd size last pixel single LSB, SDR ignores alpha/FP16 comparison alpha, history update, epoch failure all passed; 300 repetitions + 300 change frames per size, three rounds of 3600 check calls in total, 12 of which established history. The first frame is not considered a repeat.
 
-下表排除每段前11帧，取各轮中位，再取三轮中位。readback等待与history拷贝均是真实完成后才读取；未将未就绪结果作为相同。
+The following table excludes the first 11 frames of each segment, takes the median of each round, and then takes the median of the three rounds. Both readback waiting and history copy are read after they are actually completed; the unready results are not treated as the same.
 
-| 尺寸/内容 | GPU dispatch ms | CPU fence等待 us | 总比较路径 us（含变化时保存历史） |
+| Dimensions/Contents | GPU dispatch ms | CPU fence waits for us | Total comparison path us (including saving history when changing) |
 |---|---:|---:|---:|
-| 1080p重复 | 0.0091 | 52.3 | 113.6 |
-| 1080p变化 | 0.0091 | 49.0 | 195.9 |
-| 4K重复 | 0.0279 | 75.0 | 166.6 |
-| 4K变化 | 0.0304 | 78.0 | 306.7 |
+| 1080p repeat | 0.0091 | 52.3 | 113.6 |
+| 1080p changes | 0.0091 | 49.0 | 195.9 |
+| 4K repeat | 0.0279 | 75.0 | 166.6 |
+| 4K changes | 0.0304 | 78.0 | 306.7 |
 
-变化组1080p总成本三轮195.5–246.8us、4K297.9–348.1us，超过方案无重复时≤0.1ms门槛。此测试每次空闲queue等待，不能冒充整合到实际播放后的CPU关键路径收益；全卡频率快照附result.json。还存在完整EnhanceGraph输出不等价反例，见PERF_1A_DUPLICATE_REUSE，因此不将比较器加入默认产品。
+The total cost of the change group is 195.5-246.8us for three rounds of 1080p and 297.9-348.1us for 4K, exceeding the 0.1ms threshold when there is no duplication in the plan. Each time this test waits in the idle queue, it cannot be pretended to be integrated into the CPU critical path income after actual playback; the full card frequency snapshot is attached with result.json. There is also a counterexample that the complete EnhanceGraph output is not equivalent, see PERF_1A_DUPLICATE_REUSE, so the comparator is not added to the default product.
 
-失败证据保留：v1运行包D3DCompile不支持cs_5_1，修订为不需要5.1特性的cs_5_0；v2同进程测试窗口被产品ScreenCaptureSource正常拒绝（防自身采集），改为拥有的子进程，未放宽产品限制。v2三轮纯比较有效，但v2捕获失败；只用v3完整结果。
+Failure evidence is retained: v1 running package D3DCompile does not support cs_5_1, and was revised to cs_5_0 that does not require 5.1 features; v2 same-process test window was normally rejected by the product ScreenCaptureSource (to prevent self-capture), and was changed to an owned sub-process without relaxing product restrictions. Three rounds of v2 pure comparison are effective, but v2 capture fails; only v3 is used for complete results.
 
-E3屏幕部分完成；KUHAIMI27P实卡虽可枚举，主机信号、30/40/60帧模式尚未经用户确认，未采卡、不用合成素材代替。1a拒绝不依赖这项外部缺口；其余优化继续。
+The E3 screen is partially completed; although the KUHAIMI27P real card can be enumerated, the host signal and 30/40/60 frame mode have not yet been confirmed by the user, and the card has not been collected and does not need to be replaced by synthetic materials. 1a refuses not to rely on this external notch; the rest of the optimization continues.

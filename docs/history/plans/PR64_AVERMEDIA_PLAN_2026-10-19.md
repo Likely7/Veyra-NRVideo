@@ -1,11 +1,11 @@
-# PR64 圆刚音频修正适配
+# PR64 AVerMedia Audio Correction Adapter
 
-用户授权继续合并适配 PR64；基线 main786efeb，原 PR head a7034d67ab75e16f85a17e123b9b07d391a7c75c。在 codex/pr64-avermedia-20261019 保留原提交合入、补必要音频源/解码器/状态/测试/CMake/文档接点，验收后合并本地和 GitHub main、正常 push；不发布、不改其他分支、不代发消息、不关机、不派 Agent。
+User authorization continues to merge and adapt PR64; baseline main786efeb, original PR head a7034d67ab75e16f85a17e123b9b07d391a7c75c. In codex/pr64-avermedia-20261019, keep the original submission and merge it, add the necessary audio source/decoder/status/test/CMake/documentation points, merge the local and GitHub main after acceptance, and push normally; do not publish, do not change other branches, do not send messages, do not shut down, and do not send agents.
 
-存档 E:/项目/Veyra/archives/pr64-avermedia-20261019：91旧工作树、104分支、509个脏路径哈希（桌面466个，其他旧工作树43个）、桌面既有脏文件ZIP对照、全引用bundle verify及原PR。旧工作树/配置/运行库/SDK不修改，Claude工作保持独立。
+Archive E:/项目/Veyra/archives/pr64-avermedia-20261019: 91 old working trees, 104 branches, 509 dirty path hashes (466 on the desktop, 43 on other old working trees), ZIP comparison of existing dirty files on the desktop, full reference bundle verify and original PR. The old working tree/configuration/runtime library/SDK will not be modified, and Claude's work will remain independent.
 
-1. 保留 PR 的 non-PCM flag 查询/条件开启、芯片格式低字节识别。补未知/查询失败/旧组件缺可选导出时不盲写；禁止关闭已开启的 passthrough，开启后回读验证，清理重用状态；图Start前暂停旧监测再查询/补写，Start后启动监测，保留旧默认入口。以本机自写 SDK ABI 夹具验证正/负格式、已开启、关闭、失败及缺导出；不以模拟代替圆刚实卡。
-2. 保留完整编码帧直送解码器，真实编码检查 AC3 首帧即时1536采样、原解析流需下一帧；验证 EAC3 合并负载是否全部解出，不能把一个 IEC 突发一律当一个编码帧丢尾音频。保留普通原始流/分片流解析器契约。
-3. 单块 PCM 拒收不拆源；补连续拒收的有限恢复和断点，避免永久吞错、无限刷日志或跨缺口续接旧时钟。
-4. 完整Windows应用构建、相关单元/真实编解码/ABI/现有音频和 T911 实卡回归；UI33ms/250ms、NR/SR/FG/视频队列保持。不制造竞争负载。全产物E盘任务目录，构建-j2/≤900秒，每测试≤300秒。
-5. 逐项记录来源、测试/失败与修正、未测圆刚硬件及驱动边界；合并前重核原 PR/main head，元数据合并需与已验树一致；禁止force或夹带AMD/全屏/Claude工作。
+1. Keep PR's non-PCM flag query/condition enablement and chip format low byte identification. Complement unknown/failed query/missing old components without blind writing when exporting. It is forbidden to close the enabled passthrough, read back the verification after opening, and clean up the reuse status. Pause the old monitoring before starting the graph and then query/replenish it. Start the monitoring after starting, and keep the old default entry. Use natively written SDK ABI fixtures to verify positive/negative formats, opened, closed, failed, and missing exports; do not use simulation to replace AVerMedia real cards.
+2. Keep the complete encoded frame and send it directly to the decoder. Check the actual encoding. AC3 first frame instant 1536 samples, the original parsed stream requires the next frame; verify whether the EAC3 combined load is fully decoded. An IEC burst cannot be treated as an encoded frame and the audio is dropped. Preserves the normal raw stream/sharded stream parser contract.
+3. Single-block PCM rejection does not remove the source; it compensates for limited recovery and breakpoints of continuous rejection to avoid permanent error swallowing, infinite log flushing, or continuing the old clock across gaps.
+4. Complete Windows application construction, related units/real codec/ABI/existing audio and T911 real card return; UI33ms/250ms, NR/SR/FG/video queue retention. Do not create competing loads. Full product E disk working directory, build-j2/≤900 seconds, each test ≤300 seconds.
+5. Record the sources, tests/failures and corrections, untested AVerMedia hardware and driver boundaries item by item; recheck the original PR/main head before merging, and the metadata merge must be consistent with the verified tree; force or entrainment of AMD/Full Screen/Claude work is prohibited.

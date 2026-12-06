@@ -1,240 +1,240 @@
-# 全链路卡顿、闪烁与采集清晰度复核方案
+# Full-link stutter, flicker and capture clarity review solution
 
-日期：2026-09-22。本文件保留方案阶段的事实；后续用户已授权实施，
-最新结果见 [有界修复执行记录](../reports/BOUNDED_REPAIR_EXECUTION_2026-09-22.md)。
-下文“本轮未实施/未运行”仅指当时的只读排查，不覆盖后续执行记录。
+Date: 2026-09-22. This document retains the facts of the project stage; subsequent users have authorized implementation,
+For the latest results, see [Bounded Repair Execution Record](../reports/BOUNDED_REPAIR_EXECUTION_2026-09-22.md). 
+"Not implemented/not run this round" below only refers to the read-only troubleshooting at that time and does not cover subsequent execution records.
 
-基线：`edfd886`，分支 `codex/5090-capture-fg-20260921`，工作区
-`E:/项目/Veyra/worktrees/playback-nr-20260920`。桌面 checkout 不是本轮开发基线。
-本文件取代旧方案的执行顺序；历史文档继续作为证据，不自动转成待办。
+Baseline:`edfd886`, branch `codex/5090-capture-fg-20260921`, workspace
+`E:/项目/Veyra/worktrees/playback-nr-20260920`. Desktop checkout is not a baseline for this round of development.
+This document replaces the execution sequence of the old plan; historical documents continue to be used as evidence and are not automatically converted to to-do.
 
-范围补全：[全软件问题台账](../reports/WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md) 是完整问题入口，
-单列历史 DLSS 6X、XeSS 4X 重负载倒退、低倍率不足及其他模块的遗留问题。
-下文 A–E 是按边界组织的施工项，不表示必须先完成所有采集问题才处理历史补帧；
-优先级按台账第 5 节，D1/D2/X1–X4/F1 同属首要任务。
+Scope completion: [Full software problem ledger](../reports/WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md) It is the entrance to the complete question.
+Single column history DLSS 6X, XeSS 4X heavy load regression, low magnification deficiency and legacy issues from other modules.
+The following A–E are construction items organized by boundaries, which does not mean that all capture issues must be completed before processing historical frame generation;
+The priority is according to Section 5 of the ledger, and D1/D2/X1–X4/F1 are all top priorities.
 
-## 1. 判断及边界
+## 1. Judgment and boundaries
 
-目前不能把所有反馈归为补帧预算过严，也不能把低 GPU 占用解释为必然有余量。
-连续输出至少要求：输入持续到达、源画面被处理、时间历史匹配、生成图像有效、
-图像按正确时间顺序呈现。这些环节中任意一处断档，都可能得到很高的平均 FPS
-和很差的观感。不能只修 FPS 数字。
+At this time, all feedback cannot be attributed to frame generation budget being too strict, nor can low GPU usage be interpreted as necessarily having headroom.
+Continuous output requires at least: the input continues to arrive, the source image is processed, the time history matches, the generated image is valid,
+Images are presented in correct chronological order. If you interrupt any of these links, you may get a very high average FPS.
+and a very poor look and feel. You can’t just fix the FPS numbers.
 
-用户报告的“约 15 秒”只表示间歇性，不是固定周期。用户观察到欠速与闪烁相关，
-这是关键复现条件，但还没有证明“丢帧必然导致亮度闪烁”。必须区分：
+The "about 15 seconds" reported by users only means intermittent, not regular periods. Users observed underspeed associated with flickering,
+This is a key reproducibility condition, but it has not been proven that "dropped frames will inevitably cause brightness flickering". It is necessary to distinguish:
 
-- 运动停顿/追赶：画面时间位置或输出节奏不连续。
-- 纹理、亮度交替：历史恢复、原帧/生成帧颜色或图像内容不一致。
-- 整屏色调变化：HDR 输出状态/交换链重建或系统显示路径变化。
+- Motion pause/catch-up: Discontinuity in picture time position or output rhythm.
+- Texture, brightness alternation: history recovery, original frame/generated frame color or image content inconsistency.
+- Full screen tone changes: HDR output status/swap chain rebuild or system display path changes.
 
-本轮没有新增性能运行，也未复现用户的实际闪烁。不能宣称已找出唯一根因，
-不能给成功概率保证。正式版、已有测试包、本地未提交候选分别记录。
+There are no new performance runs in this round, and the user's actual flickering has not been reproduced. We cannot claim to have found the single root cause;
+The probability of success cannot be guaranteed. The official version, existing test packages, and local unsubmitted candidates are recorded separately.
 
-## 2. 新日志能证明什么
+## 2. What can the new log prove?
 
-用户日志：`C:/Users/123/Desktop/那天就是用着4k跑着的感觉挺清晰的，但突然屏幕卡住了，然后我重启了下软件，再打开发现画面就很糊了.log`。
-RTX 5070 Ti；采集设备 VID 07ca/PID 2553，未核实具体型号。
+User log:`C:/Users/123/Desktop/ I was running in 4k that day and it felt very clear, but suddenly the screen got stuck. Then I restarted the software and opened it again and found that the screen was very blurry.log`. 
+RTX 5070 Ti; capture device VID 07ca/PID 2553, specific model not verified.
 
-**8 次处理图打开全部是 `sr=0 nr=0 fg=0 nvof=0`。这份日志中的卡顿不能归因于正在执行 NR 或补帧。**
+**All 8 processed pictures are opened `sr=0 nr=0 fg=0 nvof=0`. The stutter in this log cannot be attributed to executing NR or frame generation. **
 
-| 位置/时间（日志 UTC） | 事实 | 不能据此推断 |
+| Location/Time (log UTC) | fact | It cannot be inferred from this |
 | --- | --- | --- |
-| 行 370，13:13:43 | 输入 P010 3840×2160/30；处理/输出尺寸保持 4K | 分辨率计划里 NR=1080 不代表开启了 NR 或暗中缩图 |
-| 行 484，13:13:56 | 源 311：PTS 跳 1187.52ms，回调到达间隔 1184.06ms | 不能区分驱动停供、前一次回调阻塞、线程失调度或应用锁竞争 |
-| 行 497，13:13:58 | 源 330：PTS 跳 1314.37ms，回调到达间隔 1314.98ms | 不是只有显示线程漏报 FPS；也不是已证明采集卡硬件故障 |
-| 行 496/509 | 恢复帧 Present CPU 约 0.40/0.43ms | 恢复帧快不代表断档期间没有应用阻塞 |
-| 13:14:14 | 有序关闭 presenter/graph/device；14:08 再开 | 约 53 分钟空白不是已证明的死锁或自动重启 |
+| Line 370, 13:13:43 | Input P010 3840×2160/30; processing/output dimensions remain 4K | NR=1080 in the resolution plan does not mean that NR or dark thumbnails are turned on |
+| Line 484, 13:13:56 | Source 311: PTS jump 1187.52ms, callback arrival interval 1184.06ms | Unable to differentiate between driver outage, previous callback blocking, thread imbalance, or application lock contention |
+| Line 497, 13:13:58 | Source 330: PTS jump 1314.37ms, callback arrival interval 1314.98ms | It's not just the display thread that's missing FPS; it's not a documented capture card hardware failure either |
+| Line 496/509 | Recovery frame Present CPU about 0.40/0.43ms | Restoring the frame rate does not mean that there is no application blocking during the interruption. |
+| 13:14:14 | Orderly shutdown presenter/graph/device; restart at 14:08 | The ~53 minute blank is not a proven deadlock or automatic restart |
 
-8 次实际输入按顺序是：NV12 1440p120、P010 1440p60、P010 4K30、
-NV12 1440p120、NV12 4K60、NV12 720p60、NV12 1080p120、NV12 1920×1200/60。
-日志有 UI 选择提交，不能把这些模式变化都称为软件静默降级。
-4K30 前后没有新的应用启动记录；提供的文件无法还原用户所说的完整“崩溃后重启”过程。
-文件结尾仍有正常运行统计，没有对应终止崩溃栈。
+The 8 actual inputs in order are: NV12 1440p120, P010 1440p60, P010 4K30,
+NV12 1440p120, NV12 4K60, NV12 720p60, NV12 1080p120, NV12 1920×1200/60. 
+Logs have UI options to submit, and these mode changes cannot be called silent software downgrades.
+There are no new application launch records before and after 4K30; the provided files cannot restore the complete "restart after crash" process as described by users.
+There are still normal operation statistics at the end of the file, and there is no corresponding termination crash stack.
 
-其他排除项：原生输入 ConnectDirect，没有系统解码/颜色转换器；P010 是未压缩输入，
-不能称为“P010 解码太慢”。此设备没有嵌入音频 pin，音频恢复已停用，不能用反复音频重连
-解释这段日志。驱动给出 10 个 allocator buffer 不等于已测得积压 10 帧。
-断点日志有采样限频，回调耗时也不是全量记录，不能用后面没有警告证明断档不再发生。
+Other exclusions: native input ConnectDirect, no system decode/color converter; P010 is uncompressed input,
+It cannot be called "P010 decoding too slow". This device does not have an embedded audio pin, audio recovery is disabled and cannot be reconnected with repeated audio
+Explain this log. The 10 allocator buffers given by the driver are not equal to the measured backlog of 10 frames.
+The breakpoint log has a sampling frequency limit, and the callback time is not recorded in full. The absence of subsequent warnings cannot be used to prove that the break will no longer occur.
 
-### 与 5090 反馈的区别
+### Differences from 5090 feedback
 
-此前 5090 日志是 4K P010/60、原生 NR、DLSS 2X。质量光流后处理接近源周期，
-存在 mailbox 丢源帧和历史重置；1000 次预算判断约 999 接受/1 拒绝，
-690 有效生成/0 无效，689 生成呈现/1 过期。不是大规模 admission 拒绝。
-切换重建约 1.618 秒和约 95 帧丢失单列，不能混进稳态平均值。
+Previous 5090 logs were 4K P010/60, native NR, DLSS 2X. Mass optical flow post-processing is close to the source period,
+There is mailbox loss of source frames and history reset; 1000 budget judgments are about 999 acceptance/1 rejection,
+690 valid generated/0 invalid, 689 generated rendering/1 expired. Not mass admission rejection.
+Switch rebuild takes about 1.618 seconds and about 95 frames are lost in a single column, which cannot be blended into the steady-state average.
 
-`edfd886` 已接受的 P010/P016 冗余 CPU 上传消除，使本机 P010 中位值约
-2.4ms 降至 0.93–0.98ms，18 个 GPU 输出指纹一致。这是独立优化，
-不是证明上述断档、5090 整链路或闪烁已修好。
+`edfd886` Accepted P010/P016 redundant CPU uploads eliminated, bringing the local median P010 value to approx.
+2.4ms dropped to 0.93–0.98ms, 18 GPU output fingerprints consistent. This is an independent optimization,
+It does not prove that the above-mentioned outage, 5090 link or flickering has been repaired.
 
-## 3. 全链路源码复核
+## 3. Full link source code review
 
-以下位置基于当前工作区；“代码缺口”不等于“用户问题根因已证实”。
+The following locations are based on the current workspace; "code gap" does not equal "user issue root cause confirmed."
 
-| 环节 | 证据/现状 | 结论 |
+| link | Evidence/current situation | in conclusion |
 | --- | --- | --- |
-| 采集模式身份 | `CapturePanel.cpp:114` 已按稳定 formatKey 恢复；`CaptureCardSource.cpp:484` URI 只带数字 format index；`AppShell.cpp:330,659` 原样保存/重开该 URI | 最近打开和初次打开的格式身份合同不完整；枚举顺序变化存在打开另一种模式的风险 |
-| 实际协商核对 | `CaptureCardSource.cpp:565` 重新 GetStreamCaps(index)，SetFormat/GetFormat；没有与 UI 原选稳定格式键完整对照；`:1165` 重连比尺寸/颜色，但未比较默认模式 FPS | 应补齐请求与实际模式核对；不能重复发明 UI 已有的稳定键存储 |
-| 回调/锁/I/O | `NativeCaptureSink.cpp:136` Receive 持有 sink 锁调用回调；`CaptureCardSource.cpp:386` 回调持源锁复制并可能写警告；`Log.cpp:95` 统一锁内格式诊断/写文件/flush | 同步阻塞风险成立，实际 1 秒断档归因未知；日志 flush 是 250ms/64KiB/警告触发，不能臆造 15 秒计时器 |
-| 原始采集帧所有权 | mailbox 交换和复制在同一锁内；sink 检查动态媒体类型和样本大小 | 未发现此前“双帧覆盖”复发证据，不以重写采集架构作为方案 |
-| 文件/压缩输入 | EAGAIN 重送、B 帧 PTS/metadata 对齐、关键帧恢复已有修复及局部验收 | 不重复修；压缩断流、真实卡队列仍需相关工况验证，不能把原生卡问题归因于压缩解码 |
-| 读源与呈现 | `EngineController.cpp:947` 实卡 tryRead 不阻塞；同 owner 仍处理提交、呈现及管理调用 | 不存在“采集每次阻塞 read”这一现成结论；要定位确切等待边界 |
-| 历史/重置 | `EnhanceGraph.cpp:1305,1361` PTS/场景分析可重置；`:1928` DLSS 跳过后播种；CPU 原始帧与 GPU 导入的亮度分析覆盖有差异 | 核对同一内容不同入口的断点判定及恢复内容；不能关闭所有 reset 来掩盖 |
-| DLSS 恢复 | 当前无历史时一次 2X 播种，后续恢复用户倍率；v1.4.0 曾做整组 reset；已有 SDR 资源测试通过 | 不能把已接受的单次播种优化回退重试；欠速恢复后的真实图像/颜色一致性仍未验收 |
-| XeSS 历史 | `VideoPresenter.cpp:171` 已比较 epoch、revision、motionPreviousSource；reset 时保留当前图作历史，非逐帧关闭 | 不能声称没有帧身份检查；需核验标记、纹理、provider 实际消费与提交身份一致 |
-| 呈现资源 | 输出 lease/fence、双批上限已存在，SDR 早原帧/生成帧资源回归通过 | 完整 HDR/guidance/descriptor/provider 消费结束仍需按实际跨队列合同验证；未发现错误前不改队列结构 |
-| HDR 状态 | 旧 `queryHdrDisplay` 把查询失败当 false，owner 周期查询可能触发 SDR 重建 | 确认存在状态区分缺口；工作区三态候选尚未运行验收，不能解释所有 SDR 闪烁 |
-| 清晰度 | `EnhanceGraph.cpp:1569` 采集通常不启用 chroma reconstruction；`YuvToLinearRgb.hlsl:73` 最近邻取色度；`EngineController.cpp:292` 高质量显示采样仅 remote 开；`PresentBlit.hlsl:77` 其余双线性 | 可能解释彩边/非整数缩放观感差异，不证明整画面突然变糊；不能靠全局锐化或改颜色公式处理 |
-| 界面/音频管理 | HDR 查询、设置事务、截图同步、音频状态/恢复都可能占用 owner；另有 UI 读取日志状态 | 与卡顿时间对齐后再定点移除阻塞；不盲拆 owner 或重做 UI |
+| capture mode identity | `CapturePanel.cpp:114` Restored by stable formatKey;`CaptureCardSource.cpp:484` URI only takes numeric format index;`AppShell.cpp:330,659` Save/reopen the URI as is | The most recently opened and first opened format identity contracts are incomplete; enumeration order changes risk opening another mode |
+| Actual negotiation and verification | `CaptureCardSource.cpp:565` Re-GetStreamCaps(index), SetFormat/GetFormat; no complete comparison with the original stable format key selected by the UI;`:1165` Reframe size/color, but not default mode FPS | Completion requests should be checked against the actual schema; the UI's existing stable key store must not be re-invented |
+| callback/lock/I/O | `NativeCaptureSink.cpp:136` Receive holds the sink lock and calls the callback;`CaptureCardSource.cpp:386` The callback holds the source lock copy and may write warnings;`Log.cpp:95` Unified lock format diagnosis/write file/flush | The risk of synchronization blocking is established, and the actual attribution of the 1-second outage is unknown; the log flush is triggered by 250ms/64KiB/warning, and the 15-second timer cannot be fabricated. |
+| Original capture frame ownership | Mailbox exchange and replication are within the same lock; sink checks dynamic media type and sample size | No evidence of recurrence of the previous "double frame coverage" has been found, and rewriting the capture architecture is not a solution. |
+| File/compressed input | EAGAIN retransmission, B-frame PTS/metadata alignment, key frame recovery have been fixed and partially accepted | No repeated repairs; compression interruption and real card queue still need to be verified under relevant working conditions, and native card problems cannot be attributed to compression decoding. |
+| Reading sources and presentation | `EngineController.cpp:947` Real card tryRead does not block; the same owner still handles submission, rendering and management calls | There is no ready conclusion that "capture blocks read every time"; the exact wait boundary needs to be located |
+| History/Reset | `EnhanceGraph.cpp:1305,1361` PTS/scenario analysis can be reset;`:1928` DLSS skip post-seeding; difference between CPU raw frame and GPU imported luminance analysis overlay | Check the breakpoint determination and recovery content of different entries of the same content; cannot close all resets to cover up |
+| DLSS recovery | There is a 2X seeding once when there is no history, and the user multiplier will be restored later; v1.4.0 has done a whole group reset; there are SDR resources that have passed the test | Accepted single seeding optimization cannot be rolled back and retried; the real image/color consistency after underspeed recovery has not yet been accepted |
+| XeSS History | `VideoPresenter.cpp:171` epoch, revision, motionPreviousSource have been compared; the current image history is retained during reset and is not closed frame by frame. | It cannot be claimed that there is no frame identity check; it is necessary to verify that the actual consumption of tags, textures, and providers is consistent with the submitted identity |
+| Present resources | Output lease/fence and double batch upper limit exist, SDR early original frame/generated frame resource regression passed | Complete HDR/guidance/descriptor/provider The end of consumption still needs to be verified according to the actual cross-queue contract; the queue structure will not be changed until no errors are found. |
+| HDR status | old `queryHdrDisplay` Treat query failure as false, owner periodic query may trigger SDR reconstruction | Confirmed that there is a state differentiation gap; the workspace tri-state candidate has not yet run acceptance and cannot account for all SDR flickers |
+| clarity | `EnhanceGraph.cpp:1569` capture usually does not enable chroma reconstruction;`YuvToLinearRgb.hlsl:73` nearest neighbor takes chroma;`EngineController.cpp:292` High quality display sampling is only remote on;`PresentBlit.hlsl:77` remaining bilinear | It may explain the difference in the look and feel of color fringing/non-integer scaling, but it does not prove that the entire picture suddenly becomes blurry; it cannot be processed by global sharpening or changing the color formula. |
+| Interface/audio management | HDR query, setting transaction, screenshot synchronization, audio status/recovery may all occupy the owner; there is also a UI to read the log status | Align with the stutter time and then remove the blocking at a fixed point; do not blindly remove the owner or redo the UI |
 
-## 4. 修复顺序与具体交付
+## 4. Repair sequence and specific delivery
 
-### A. 先补采集身份合同，独立解决重开选错模式风险
+### A. First supplement the capture identity contract and independently solve the risk of restarting the wrong mode.
 
-让采集打开请求携带稳定设备路径和已选格式键，打开时重新解析匹配项，
-最近打开复用相同合同。旧数字 URI 兼容解析，但不能凭不存在的键假装验证成功；
-无法可靠还原时交回选择器确认。GetFormat/最终连接类型核对尺寸、格式、
-默认或自定义帧周期，以及用户色彩覆盖，不擅自降分辨率或换格式。
-重连沿用现有稳定键逻辑，补默认 FPS 核对；合法驱动帧周期舍入需容差，不能要求浮点相等。
+Have the capture open request carry the stable device path and selected format key, and reparse the match when opening,
+Recently opened to reuse the same contract. Old numeric URIs are compatible with parsing, but you cannot pretend successful validation based on non-existent keys;
+Return the selector for confirmation when it cannot be restored reliably. GetFormat/final connection type checks size, format,
+Default or customized frame period, as well as user color overlay, no resolution reduction or format change without authorization.
+Reconnection follows the existing stable key logic and supplements the default FPS check; legal driver frame period rounding requires tolerance and floating point equality cannot be required.
 
-验收：枚举重排、模式删除、驱动拒绝/改写请求、旧 URI、最近打开、断线重连；
-明确区分用户改选与程序恢复。修改边界为 capture request/parser/store/open，不改 NGX。
-这个缺口可以直接修，仍不得宣传为用户变糊已确认修复。
+Acceptance: enumeration rearrangement, schema deletion, driver rejection/rewrite request, old URI, recently opened, disconnection and reconnection;
+Clearly distinguish between user reselection and program recovery. Modify the boundary to capture request/parser/store/open without changing NGX.
+This gap can be repaired directly, but it is still not allowed to be advertised as a confirmed fix for users to become confused.
 
-### B. 找到第一次断供的位置，再修卡顿放大链
+### B. Find the location where the supply was cut off for the first time, and then repair the stutter amplification chain.
 
-复用现有 frame-flow、reset、callback、CPU stall 和 fence 信息，按异常前后关联：
-采集回调进入/退出 -> mailbox -> 读源 -> 图提交/完成 -> 呈现进入/退出。
-视频输入对应为 demux/decode -> 已解码帧 -> 后续公共链，不能只跑文件就宣布实卡通过。
+Reuse existing frame-flow, reset, callback, CPU stall and fence information, and correlate them according to exceptions:
+capture callback entry/exit -> mailbox -> read source -> graph submission/completion -> render entry/exit.
+The video input corresponds to demux/decode -> decoded frame -> subsequent public chain. You cannot just run the file and declare that the real card has passed.
 
-只补缺失的关键边界：必要时用固定容量内存环保存异常前后片段，一次导出，
-不用逐帧字符串/磁盘记录。CPU 长调用用短 ETW 等待栈区分被抢占、互斥锁、驱动调用、
-磁盘写和 GPU 等待；现有约第 605 帧 NR Evaluate 30ms 是 CPU 墙钟观察，不是 NR GPU 耗时证明。
+Only fill in the missing key boundaries: if necessary, use a fixed-capacity memory ring to save the fragments before and after the exception, and export them once.
+No frame-by-frame string/disk logging. Long CPU calls use short ETW wait stacks to distinguish preempted, mutex locks, driver calls,
+Disk writes and GPU waits; the existing NR Evaluate 30ms around frame 605 is a CPU wall clock observation, not a proof of NR GPU time consumption.
 
-按证据采取对应修改：
+Make corresponding modifications based on the evidence:
 
-- 若回调被应用锁/I/O拖住，移出锁内日志/管理操作；必要时使用有界日志写出，
-  实时回调不等待磁盘。先用受控慢 writer 验证隔离，再测实际收益。
-  历史“关逐帧日志仍卡”的反证保留，此项不重复作为通用 FPS 优化。
-- 若 owner 被非呈现管理调用拖住，仅把该已确认调用改成有界状态查询/缓存交接，
-  不移动整个 GPU/Present owner，不添加视频排队。
-- 若 CPU 在运行而 GPU 依赖未完成，定位具体依赖/工作，不删除 fence，不用占用率判空闲。
-- 若应用没有阻塞而驱动确实停供，保留真实断点，修恢复后的额外停顿；
-  不伪造缺失输入，不以此推断其他机器都是硬件问题。
+- If the callback is held by the application lock/I/O, remove the log/management operation within the lock; use bounded log writing if necessary,
+  Live callbacks do not wait for disk. First use a controlled slow writer to verify the isolation, and then measure the actual benefits.
+  The historical evidence of "the frame-by-frame log is still stuck after turning off the frame-by-frame log" is retained, and this item will not be repeated as a general FPS optimization.
+- If the owner is held by a non-present management call, just change the confirmed call to a bounded state query/cache handover,
+  No moving the entire GPU/Present owner, no video queuing added.
+- If the CPU is running but the GPU dependency is not completed, locate the specific dependency/job, do not delete the fence, and determine idle status without using the occupancy rate.
+- If the application is not blocked and the driver is indeed stopped, the real breakpoint is retained and the extra pause after recovery is repaired;
+  Don't fake missing input, don't use it to infer that other machines are hardware problems.
 
-验收：在相同输入/效果下减少已归因的停顿，源覆盖与帧龄不退步；有意断供时
-恢复时间和图像状态正确。不能只比较异常恢复后的快帧，必须包含整个断档。
+Acceptance: Reduce attributed pauses under the same input/effect, source coverage and frame age do not regress; when supply is intentionally discontinued
+Recovery time and image status are correct. You cannot only compare the fast frames after abnormal recovery, but must include the entire frame break.
 
-### C. 两后端一起验欠速恢复的画面，先 2X
+### C. Check the under-speed recovery screen of both backends together, first 2X
 
-复现正常 -> 短时处理延迟/输入断点 -> 恢复，分别控制每个边界，避免同时改多个因素。
-用确定运动轨迹及含静态灰块/色块的素材区分画面运动和亮度脉冲，
-对照相同真实源帧在连续运行与中断恢复时的输出。像素抓取仅用于独立诊断运行。
+Reproduce normally -> short-term processing delay/input breakpoint -> recovery, control each boundary separately to avoid changing multiple factors at the same time.
+Use determined motion trajectories and materials containing static gray blocks/color blocks to distinguish picture motion and brightness pulses.
+Compare the output of the same real source frames during continuous operation and recovery from interruption. Pixel scraping is for standalone diagnostic runs only.
 
-DLSS 核对源对、子帧时间位置、有效状态、播种后第一完整组，以及原帧/生成帧
-进入最终 SDR/HDR 输出时是否使用同一颜色合同。XeSS 核对 source identity、
-motionPreviousSource、XeLL 周期、reset 与 provider 实际消费的纹理对应，
-消费结束以前不得复用资源；不能把外层 Present 返回当成组内每帧完成。
-NR/SR 也一起核对：重置前后残差、保护合成和 HDR 基底是否与当前源对一致。
+DLSS checks source pairs, subframe time positions, valid status, first complete group after seeding, and original/generated frames
+Whether to use the same color contract going into the final SDR/HDR output. XeSS checks source identity,
+motionPreviousSource, XeLL cycle, and reset correspond to the texture actually consumed by the provider.
+Resources must not be reused before consumption is completed; the outer Present return cannot be regarded as completion of each frame in the group.
+NR/SR is also checked together: whether the pre- and post-reset residuals, guard synthesis and HDR base are consistent with the current source pair.
 
-只修改被测试击中的身份、资源退休或恢复状态错误；保留真实断点 reset，
-不把“生成失败”“没有显示”“算法历史无效”混成同一种状态。
-不撤销已验证的单次播种、不引入默认防闪滤镜掩盖错误、不靠锐化减少所谓果冻。
-当前没有证据支持直接全盘重写算法模块。
+Only modify the identity, resource retirement or recovery state errors hit by the test; retain the real breakpoint reset,
+Do not confuse "generation failed", "no display" and "algorithm history invalid" into the same status.
+No undoing of verified single seedings, no introduction of default anti-flare filters to cover up errors, no sharpening to reduce so-called jelly.
+There is currently no evidence to support a direct complete rewrite of the algorithm module.
 
-有源断档时不能创造缺失的真实运动；目标是恢复正确且不额外闪烁/反复播种。
-若画面内容正确但呈现仍突发，再处理确切的期限/已就绪帧错序问题。
-没有错误拒绝证据时不改 admission；5090 当前记录尤其不支持放宽限制。
+There is no way to create missing true motion when active out of gear; the goal is to get it back right without extra flickering/re-seeding.
+If the content is correct but the rendering is still bursty, then address the exact deadline/ready frame misordering issue.
+Do not change admission when there is no evidence of erroneous rejection; 5090 The current record specifically does not support relaxing restrictions.
 
-### D. 单独验收 HDR 查询失败候选
+### D. Accept HDR Query Failure Candidates Individually
 
-本轮开始前已有 `HdrDisplayState`/optional 查询未提交修改。区分 HDR、SDR、查询失败：
-同显示目标查询失败不应伪装为用户关闭 HDR；新会话/显示目标变化必须重新建立状态，
-不能无限沿用旧显示器状态。测试失败注入、明确关闭 HDR、切换显示目标和结束重开。
-现有候选只构建未运行，不算完成；此轮不继续改代码。
-若欠速 SDR 也闪，必须继续 C，不能用 D 结案。
+Already existed before the start of this round `HdrDisplayState`/optional query has no modifications committed. Distinguish HDR, SDR, query failed:
+Failure with the display target query should not be disguised as the user turning off HDR; new sessions/display target changes must re-establish the state,
+The old monitor state cannot be carried over indefinitely. Testing failure injection, explicitly turning off HDR, switching display targets and ending on restart.
+Existing candidates are only built but not run, and are not considered completed; no further code changes will be made in this round.
+If the under-speed SDR also flashes, C must be continued and the case cannot be closed with D.
 
-### E. 采集清晰度独立验收
+### E. capture independent acceptance of clarity
 
-先确认实际输入模式与全关效果的 1:1 像素，核对步长、平面、裁切、range/matrix/transfer。
-再用同模式、同窗口可视尺寸比较 PotPlayer；若两程序不能同时打开卡，采用可重复信号顺序采集。
-不能拿 HDMI 直连或不同锐化/缩放档作为无损对照。
+First confirm the actual input mode and the 1:1 pixel of the full off effect, and check the step size, plane, cropping, range/matrix/transfer.
+Then use the same mode and the same window visual size to compare PotPlayer; if the two programs cannot open the card at the same time, use repeatable signal sequence capture.
+HDMI direct connection or different sharpening/scaling files cannot be used as lossless comparisons.
 
-若损失发生在色度重建或最终缩放，复用项目已有正确采样实现，按色度位置/缩放比接入，
-逐项测线条、彩色边缘、文字、HDR 数值和 GPU 成本。不全局抬锐度，不伪造 4:4:4 细节。
-若原始 4K 样本已模糊而软件 1:1 正确，记录输入端差异，不能再加“软件清晰度修复”。
+If the loss occurs in chroma reconstruction or final scaling, the multiplexing project has correct sampling implementation and is accessed according to chroma position/scaling ratio.
+Lines, colored edges, text, HDR values, and GPU cost measured step-by-step. No overall sharpness, no fake 4:4:4 details.
+If the original 4K sample is blurry and the software is 1:1 correct, the input differences are recorded and no "software sharpness fix" can be added.
 
-## 5. 明确不再安排的旧实验
+## 5. Identify old experiments that are no longer scheduled
 
-已对照 [实验索引](../reports/FG_EXPERIMENT_INDEX_2026-09-21.md)、
-[非 NR 回退](../reports/FG_NON_NR_EXPERIMENTS_2026-09-20.md)、
-[恢复修复反证](../reports/DLSS_RECOVERY_REPAIR_2026-09-20.md)、
-[修复总账](../reports/POST_1_4_3_REPAIR_LEDGER_2026-09-21.md)。以下没有进入本方案施工项：
+Controlled [Experiment Index](../reports/FG_EXPERIMENT_INDEX_2026-09-21.md), 
+[Non-NR fallback](../reports/FG_NON_NR_EXPERIMENTS_2026-09-20.md), 
+[Restore and repair counter-evidence](../reports/DLSS_RECOVERY_REPAIR_2026-09-20.md), 
+[Repair General Ledger](../reports/POST_1_4_3_REPAIR_LEDGER_2026-09-21.md). The following are not included in the construction items of this plan:
 
-- 全局取消 admission/无限接纳晚到 FG（204.10 -> 184.76 提交/s，丢源/过期更多）。
-- 同组 GPU 成本估算器、取消呈现清屏、光流历史复制、原生光流尺寸直传、提高队列优先级。
-- XeSS 缩成一组 pending（约 52.25 -> 49.48 源帧/s，另有启动问题）。
-- NVOF/SR 重叠、简单拆 CPU/presenter/owner、逐输出发布，以及换名的 FG/Enhance 并行重叠。
-- 扩队列、固定 20/35/50ms 等待、自动降倍率/减画质、拖动时停止生成。
-- 把含 provider 等待的 Present 周期反馈给 XeSS；采集设置固定 2 秒超时。
-- 取消全部 discontinuity/reset，或把已有 sticky driver flag 修复重新实现一次。
+- Global cancellation of admission/infinite admission of late FG (204.10 -> 184.76 commits/s, more lost sources/expirations).
+- Same-group GPU cost estimator, cancel rendering screen clearing, optical flow history copy, native optical flow size direct transmission, and increase queue priority.
+- XeSS is reduced to a set of pending (~52.25 -> 49.48 source frames/s, plus startup issues).
+- NVOF/SR overlay, simple split CPU/presenter/owner, output-by-output release, and renamed FG/Enhance parallel overlay.
+- Expand the queue, fix 20/35/50ms waiting, automatically reduce magnification/image quality, and stop generation when dragging.
+- Feedback the Present cycle including provider wait to XeSS; capture sets a fixed 2-second timeout.
+- Cancel all discontinuity/reset, or repair and re-implement the existing sticky driver flag.
 
-**已有候选不是新方向：** `VEYRA_TEST_XESS_SOURCE_TIMING` 默认关闭，有吞吐收益，
-完整节奏/图像未验收；仅在 C 的输入身份和资源合同通过后完成候选验收，不重新包装为新优化。
-SDK 允许 frameRenderTime=0，不能把当前默认值直接判为违规。
+**Existing candidates are not new directions:** `VEYRA_TEST_XESS_SOURCE_TIMING` It is turned off by default and has throughput benefits.
+Full cadence/image not accepted; candidate acceptance is only done after C's input identity and resource contract are passed, not repackaged as a new optimization.
+The SDK allows frameRenderTime=0, and the current default value cannot be directly judged as a violation.
 
-## 6. 验收及有限停止条件
+## 6. Acceptance and limited suspension conditions
 
-先验证效果全关，再 DLSS 2X / XeSS 2X；追加 NR+FG、SR+NR+FG、HDR 组合，
-效果顺序、原生/内部/输出尺寸和光流档固定。之后覆盖 DLSS 3/4/6X、XeSS 3/4X，
-源 30/60fps 及文件 24fps；XeSS 没有 6X。文件、原生采集、压缩采集分别标记覆盖。
-1.4.0 当前对照构建未成功，不能声称已做可运行版本对比；后续用能运行的固定基线，
-版本差异缩小到出问题的合同，不把整个旧版替换当前修复。
+First verify that the effect is all off, then DLSS 2X / XeSS 2X; add NR+FG, SR+NR+FG, HDR combinations,
+Effect order, native/internal/output sizes and optical flow levels are fixed. Later covering DLSS 3/4/6X, XeSS 3/4X,
+Source 30/60fps and file 24fps; XeSS does not have 6X. File, native capture, and compressed capture are marked for coverage respectively.
+1.4.0 The current comparison construction has not been successful, and it cannot be claimed that a runnable version comparison has been done; in the future, a fixed baseline that can be run will be used.
+Version differences are narrowed down to the contract in question, without replacing the entire older version with the current fix.
 
-先做最小 30 秒交错对照；有收益再 120 秒，单次不超过 300 秒。
-比较全段源覆盖、有效生成、间隔 P95/P99/最大值、长空档/突发比例、同起止点帧龄、
-像素/运动正确性、CPU/GPU 关键路径。同期监测本身开销单列；不同阶段 P95 不能相加。
-GPU 利用率和功率只作辅助。应用/SDK 提交不等于系统显示，更不等于屏幕到人眼延迟。
+Do a minimum of 30 seconds of staggered comparison first; then 120 seconds if there is a profit, and no more than 300 seconds in a single time.
+Compare full-segment source coverage, effective generation, interval P95/P99/maximum value, long gap/burst ratio, same start and end point frame age,
+Pixel/motion correctness, CPU/GPU critical path. The expenses for monitoring in the same period are listed separately; P95 at different stages cannot be added up.
+GPU utilization and power are assistive only. Application/SDK submission does not equal system display, nor does it equal screen-to-eye delay.
 
-满速工况沿用 [运行方案验收标准](FG_RUNTIME_REPAIR_PLAN_2026-09-21.md#7-验收标准)，
-逐输出事件可观测时才计算组内节奏。欠速优化至少要求长间隔/P99改善超过基线波动，
-源覆盖、有效生成、画质和帧龄不退步；不能通过丢更多原帧、多排一帧或重复画面达标。
-正确性修复和性能收益分开，不能以单元测试通过宣称用户闪烁消失。
+The full speed operating condition will be used [Operating plan acceptance criteria]](FG_RUNTIME_REPAIR_PLAN_2026-09-21.md#7-Acceptance Criteria), 
+The intra-group rhythm is calculated only when the output events are observable. Underspeed optimization requires at least long interval/P99 improvement over baseline fluctuations,
+Source coverage, efficient generation, image quality and frame age are not degraded; standards cannot be met by dropping more original frames, queuing an extra frame, or duplicating images.
+Correctness fixes and performance gains are separate and cannot be passed by unit tests claiming that user flickering is gone.
 
-每项独立 checkpoint；一次最小实现，最多一次有新证据的修订，无收益或负优化则撤回
-本项改动并记录。发现纯运行时/GPU关键路径超预算且没有已证实的可去除阻塞，就停止
-该性能实验，报告可用边界，不自动降档，也不以 GPU 百分比低继续无限尝试。
+Each independent checkpoint; a minimum implementation, at most one revision with new evidence, withdrawn if there is no benefit or negative optimization
+This change is recorded. Stop when pure runtime/GPU critical path is found to be over budget and has no proven removable blocks
+This performance experiment, reports usable boundaries, does not automatically downshift, nor continues infinite attempts at a low GPU percentage.
 
-相关回归：后端/倍率切换、seek、暂停/恢复、切镜、resize/跨屏、中键拖动、退出、
-输入断开、HDR、字幕、截图；共享处理图变更加导出回归。没有实卡/第二屏就明确未测。
-不把本机 RTX 5070 结果代替 30/40/5090 或反馈者实机结果。
+Related regressions: backend/magnification switching, seek, pause/resume, mirror cutting, resize/cross-screen, middle-click drag, exit,
+Input disconnection, HDR, subtitles, screenshots; share processing map changes and export regression. If there is no real card/second screen, it is definitely untested.
+Do not replace the native RTX 5070 results with the 30/40/5090 or feedback actual machine results.
 
-## 7. 其他已知问题与范围
+## 7. Other known issues and scope
 
-本节仅保留摘要，完整状态、证据和关闭条件见
-[全软件已知问题台账](../reports/WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md)。
-不能用这张简表替代历史 XeSS/DLSS 问题审查。
+Only abstracts remain in this section; full status, evidence and closing conditions are available in
+[Full software known issue ledger](../reports/WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md). 
+This summary table should not be used as a substitute for a review of historical XeSS/DLSS issues.
 
-| 项目 | 当前状态/处理 |
+| project | Current status/processing |
 | --- | --- |
-| DLSS/XeSS 高低倍率欠速闪烁、间歇卡顿 | 本计划主线，根因未完整确认 |
-| XeSS 果冻/功耗波动 | 身份/运动/节奏一起验证；没有证据证明锐化是共同原因 |
-| 采集冻结、重开变糊、总体清晰度 | A/B/E；不要把三种症状强行归为一个问题 |
-| GC573 RGB 低于标称、GC551 音频 | 历史修复未等于反馈者实卡解决；本轮无该卡新证据，不编造已解决 |
-| HDR 浮窗色调变化、多屏/UI快速滚动 | 局部修复已保留，物理显示观感未全面验收；D 只覆盖查询失败，不包办全部 |
-| 独立输入降噪、NR 防闪 | 独立降噪未交付；NR 残差防闪默认关闭，不作为补帧闪烁的替代修复 |
-| XeSS/FSR 最终输出自定义限帧、Reflex+FG | 前者未支持；后者仍非完整原生 Reflex 链路，不冒充已完成 |
-| 字幕布局/设置、导出、颜色预设等已修事项 | 保留已有验收，相关改动时回归；没有新证据不列为再次修复任务 |
-| 杜比视界、NR 叠层、NVIDIA FSR4 | 前两项按用户决定暂缓，FSR4保持撤回 |
+| DLSS/XeSS high and low magnification under-speed flickering, intermittent stutter | The main line of this plan, the root cause has not been fully confirmed |
+| XeSS jelly/power consumption fluctuations | Identity/movement/rhythm verified together; no evidence sharpening is a common cause |
+| capture freezes, blurs when reopened, overall clarity | A/B/E; don’t lump three symptoms into one problem |
+| GC573 RGB below nominal, GC551 Audio | The historical restoration does not mean that the feedbacker actually solved the card; there is no new evidence of the card in this round, so it is not solved by fabricating it. |
+| HDR floating window tone changes, multi-screen/UI fast scrolling | Partial repairs have been retained, and the physical display and look and feel have not been fully accepted; D only covers query failures, but does not cover everything |
+| Independent input denoising, NR anti-flicker | Standalone denoising not delivered; NR residual anti-flicker is off by default and not used as an alternative fix for frame generation flickering |
+| XeSS/FSR final output custom frame limit, Reflex+FG | The former is not supported; the latter is still not a complete native Reflex link and does not pretend to be completed. |
+| Fixed matters such as subtitle layout/settings, export, color presets, etc. | Keep the existing acceptance and return when relevant changes are made; if there is no new evidence, it will not be listed as a repair task again. |
+| Dolby Vision, NR overlay, NVIDIA FSR4 | The first two items are suspended according to the user's decision, and FSR4 remains withdrawn. |
 
-这是当前报告、源码和历史验收的合并复核，不是“全软件所有 bug 已穷尽”。
+This is a combined review of current reports, source code and historical acceptance, not "all bugs in the entire software have been exhausted".
 
-## 8. 本轮交付状态
+## 8. Current round of delivery status
 
-仅新增本方案并更新 CURRENT_STATUS/WORKLOG 和旧方案入口提示；无新产品代码修改、
-编译、GPU运行、打包、提交、合并或发布。已有未提交 HDR 候选和 SDR 测试改动保留。
-后续产物按用途写入 `E:/项目/Veyra/{tests,logs,tmp,build}/full-chain-20260922/`，本轮尚未创建。
+Only add this plan and update CURRENT_STATUS/WORKLOG and the old plan entry prompt; no new product code modifications,
+Compile, run on GPU, package, commit, merge or publish. There are uncommitted HDR candidates and SDR test changes reserved.
+Subsequent products are written according to their uses. `E:/项目/Veyra/{tests,logs,tmp,build}/full-chain-20260922/`, this round has not been created yet.
 
-现有证据：[5090 上传优化和运行记录](../reports/RTX5090_CAPTURE_FG_REPAIR_2026-09-21.md)、
-[七项审查验收](../reports/SEVEN_AUDIT_REPAIR_2026-09-19.md)、
-[版本对照](../releases/RELEASE_143_SCHEDULING_COMPARISON_2026-09-21.md)。
+Existing evidence: [5090 Upload optimization and operation records](../reports/RTX5090_CAPTURE_FG_REPAIR_2026-09-21.md), 
+[Seven points of review and acceptance](../reports/SEVEN_AUDIT_REPAIR_2026-09-19.md), 
+[Version comparison](../releases/RELEASE_143_SCHEDULING_COMPARISON_2026-09-21.md). 

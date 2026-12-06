@@ -1,57 +1,57 @@
-# 窗口捕获游戏模式修正（2026-10-17）
+# Window capture game mode correction (2026-10-17)
 
-用户要求取消进入穿透前的等待，修正窗口捕获拉伸、退出穿透快捷键与源窗口缩放跟随；任务栏残留暂缓，用户正在远程操作。
+The user requested to cancel the waiting before entering penetration, and correct the window capture stretching, exit penetration shortcut keys and source window zoom follow; the taskbar remains suspended and the user is operating remotely.
 
-基线 `d68d6be9c37127350698a1d4d47fc01b36b29475`，分支 `codex/window-game-fixes-20261017`，隔离工作树 `/workspace/veyra-window-fixes`。原 `/workspace/Veyra-NRVideo` 的 main 和文件不变。本轮为 Linux 云环境源码修改，没有连接用户 Windows、改变真实偏好、运行库、模型或驱动。未打包、合并 main、推送或发布。
+baseline `d68d6be9c37127350698a1d4d47fc01b36b29475`, branch `codex/window-game-fixes-20261017`, isolate the working tree `/workspace/veyra-window-fixes`. Original `/workspace/Veyra-NRVideo` The main and files are unchanged. This round is a Linux cloud environment source code modification. There is no connection to user Windows, changes to real preferences, runtime libraries, models or drivers. Not packaged, merged into main, pushed or published.
 
-## 进入与退出
+## Entry and exit
 
-主线没有固定的 3 秒入口倒计时；原来穿透需要等待引擎 running（包含增强初始化），从首页还会等待 820ms 页面动画。本轮游戏模式绕过动画等待，在捕获会话已创建、全屏且键盘监听就绪时立即接管输入，增强继续异步初始化。不承诺视频首帧或模型初始化耗时为零。
+The main line does not have a fixed 3-second entry countdown; it turns out that penetration requires waiting for the engine to run (including enhanced initialization), and 820ms of page animation from the home page. This round of game mode bypasses animation waits and takes over input immediately when the capture session is created, full screen and keyboard listeners are ready, enhanced to continue asynchronous initialization. There is no guarantee that the video first frame or model initialization time will be zero.
 
-保留原有 3 秒 GUI 卡死保护，它是异常恢复机制。停止/失败的 Opening 会话也释放输入。
+The original 3-second GUI stuck protection is retained, which is an exception recovery mechanism. Stopped/failed Opening sessions also release input.
 
-全局键盘钩子投递到生命周期稳定的 message-only HWND，不再依赖 QML 主窗口 HWND。检测投递失败后恢复普通输入。Qt 平台窗口创建/替换时更新控制器绑定；看门狗通过原子 HWND 读取目标。
+The global keyboard hook is delivered to the message-only HWND with a stable life cycle and no longer relies on the QML main window HWND. Normal input is restored after failed delivery detection. Update controller bindings on Qt platform window creation/replacement; watchdog reads target via atomic HWND.
 
-退出动作先由控制器清除穿透/不激活状态，再通知 QML 退出全屏。QML 不再因 fullscreen 状态已变化而忽略退出动作。快捷键沿用用户配置。
+In the exit action, the controller first clears the penetration/inactive status, and then notifies QML to exit the full screen. QML no longer ignores the exit action because the fullscreen state has changed. Shortcut keys inherit user configuration.
 
-## 显示与输入
+## display and input
 
-- 捕获对话框“贴合原窗口”：画面按源窗口原尺寸和位置显示，支持真实鼠标精确穿透。
-- “填满屏幕”及后续面板的拉伸、原生像素、固定比例选择真正应用到显示器大小的视频区域，不再被游戏模式强制改为模式 0。
-- 全屏缩放时，源窗口继续获得键盘/手柄焦点，鼠标点击由宿主拦截，避免放大画面上的位置误点到未放大的源窗口。对话框及首次进入缩放状态提示此限制；切回适应模式恢复原窗口对齐与精确穿透。
-- “填满”沿用模式 2（保比例覆盖，可能裁边），面板“拉伸”沿用模式 3（两个方向填充），二者不混用。
-- 新捕获以对话框选择为初始显示方式，不继承上一个影片的拉伸状态；之后的面板选择可替换该会话设置。
+- The capture dialog box "fits the original window": the picture is displayed according to the original size and position of the source window, and supports accurate penetration of the real mouse.
+- The stretch, native pixel, and fixed ratio selections for "Fill Screen" and subsequent panels actually apply to the monitor-sized video area and are no longer forced to Mode 0 by Game Mode.
+- When zooming in full screen, the source window continues to gain keyboard/handle focus, and mouse clicks are intercepted by the host to avoid accidentally clicking on the unenlarged source window on the enlarged screen. The dialog box and the first entry into the zoom state prompt this limitation; switching back to adaptation mode restores the original window alignment and precise penetration.
+- "Fill" follows mode 2 (proportional coverage, possibly cropping), and panel "stretch" follows mode 3 (fill in two directions). The two are not mixed.
+- New captures initialize with dialog selections and do not inherit the stretch state of the previous movie; subsequent panel selections override this session setting.
 
-本轮**没有实现任意缩放窗口的绝对鼠标坐标映射**，没有向游戏注入或重发鼠标消息。需要鼠标操作的窗口游戏使用贴合原窗口，或让游戏本身使用无边框全屏。真实键盘/手柄兼容性仍需实机验收。
+This round** does not implement absolute mouse coordinate mapping** for any zoom window, and does not inject or resend mouse messages to the game. For window games that require mouse operation, use Fit to the original window, or make the game itself use borderless full screen. Real keyboard/handle compatibility still requires actual machine acceptance.
 
-## 源窗口缩放
+## Source window zoom
 
-WGC 交付新尺寸帧时同时更新 SourceInfo 的 width、height、displayAspect 和 Resize 标记；引擎重建处理图时同步更新屏幕捕获的 UI 快照源尺寸/宽高比。显示比例缓存增加 DAR，避免固定输出尺寸未变时继续沿用旧比例。
+WGC updates the SourceInfo's width, height, displayAspect, and Resize tags when delivering a new size frame; the UI snapshot source size/aspect ratio of the screen capture is updated simultaneously when the engine rebuilds the processing graph. The display scale cache increases DAR to avoid continuing to use the old scale when the fixed output size does not change.
 
-保留 300ms 尺寸稳定等待和 250ms 几何心跳，不增加逐帧 GPU 等待或提高 UI 轮询频率。拖拽期间仍可能按旧尺寸裁切/补边；停止拖拽后更新实际采集尺寸，模型资源重建耗时需实测。
+Retains the 300ms dimension stabilization wait and 250ms geometry heartbeat, without increasing frame-by-frame GPU waits or increasing UI polling frequency. During dragging, it is still possible to crop/fill edges according to the old size; after stopping dragging, the actual capture size is updated, and the time required to rebuild model resources needs to be measured in practice.
 
-任务栏 Shell 标记与原 fullscreen 实现未修改。显示器大小的视频区域属于缩放所需布局，不代表本轮修复或验收了任务栏问题。
+The taskbar shell tag is unchanged from the original fullscreen implementation. The monitor-sized video area belongs to the layout required for scaling, which does not mean that the taskbar problem has been fixed or accepted in this round.
 
-## 修改范围
+## Modify range
 
-`GameModePolicy.h` 封装无平台依赖的输入状态规则；`GameHotkeys.h`、`GamePassthrough.h` 管理接收端、失败恢复、平台窗口重绑定和缩放输入模式；`QmlPlayerBridge.h/.cpp` 修改入口、退出、显示方式和比例缓存。`ScreenCaptureSource.cpp`、`EngineController.cpp` 补齐尺寸元数据传播；`Main.qml`、`DialogHost.qml` 与 catalog 同步输入状态和提示。CMake 与三个测试文件加入针对性回归。
+`GameModePolicy.h` Encapsulates input status rules without platform dependency;`GameHotkeys.h`, `GamePassthrough.h` Manage sinks, failure recovery, platform window rebinding, and zoom input modes;`QmlPlayerBridge.h/.cpp` Modify entry, exit, display mode and scale cache.`ScreenCaptureSource.cpp`, `EngineController.cpp` Complement size metadata propagation;`Main.qml`, `DialogHost.qml` Synchronize input status and prompts with catalog. CMake added targeted regression with three test files.
 
-## 本轮验证
+## This round of verification
 
-回执目录 `/workspace/scratch/veyra-window-checks`，不引用历史 Windows 测试作为本轮通过证据。
+Return receipt directory `/workspace/scratch/veyra-window-checks`, do not cite historical Windows tests as evidence of passing this round.
 
-| 检查 | 结果 |
+| examine | result |
 | --- | --- |
-| Linux C++20 编译运行 GameModePolicyTests | 44 项通过，覆盖 Opening、退出/失败、面板、缩放输入及实际 PreviewView 几何 |
-| Qt 6.8.3 qmlcachegen：Main / DialogHost | 字节码与 basic-block 验证通过 |
-| `python -B scripts/i18n/extract.py --check` | 2428 条，繁中/英/日缺失均 0，占位符问题 0 |
-| `git diff --check` | 通过 |
-| MinGW-w64 GCC14 Windows 目标语法检查 GamePassthroughTests | 通过，包含真实热键/穿透头文件 |
-| 同一翻译单元的 Windows 对象编译 | 通过，生成 x86-64 COFF；命令/退出码见 windows-object-command.json |
-| 完整产品 Windows/MSVC 构建与链接 | 未执行 |
-| Windows WGC/GPU/实际 QML bridge/真实游戏运行 | 未执行 |
+| Compile and run GameModePolicyTests on Linux C++20 | 44 passes, covering Opening, exit/fail, panels, zoom input, and actual PreviewView geometry |
+| Qt 6.8.3 qmlcachegen: Main / DialogHost | Bytecode and basic-block verification passed |
+| `python -B scripts/i18n/extract.py --check` | 2428 items, 0 missing items in Traditional Chinese/English/Japanese, 0 placeholder issues |
+| `git diff --check` | Pass |
+| MinGW-w64 GCC14 Windows target syntax checking GamePassthroughTests | Passes, includes real hotkey/penetration headers |
+| Windows object compilation in the same translation unit | Pass, generate x86-64 COFF; see windows-object-command.json for command/exit code |
+| Full product Windows/MSVC build and link | Not executed |
+| Windows WGC/GPU/real QML bridge/real game running | Not executed |
 
-实际便携检查命令：
+Actual portable check command:
 
 ```sh
 g++ -std=c++20 -Wall -Wextra -Werror -Wno-misleading-indentation -I include tests/unit/GameModePolicyTests.cpp -o /workspace/scratch/veyra-window-checks/game-mode-policy-tests
@@ -60,19 +60,19 @@ python -B scripts/i18n/extract.py --check
 git diff --check
 ```
 
-Qt 命令为 `/workspace/shared/veyra-qt-tools/PySide6/Qt/libexec/qmlcachegen --only-bytecode --validate-basic-blocks -o <scratch输出> <QML文件>`，两个文件分别执行，命令及退出码在 checks.json。
+The Qt command is `/workspace/shared/veyra-qt-tools/PySide6/Qt/libexec/qmlcachegen --only-bytecode --validate-basic-blocks -o <scratch output> <QML file>`, the two files are executed separately, and the command and exit code are in checks.json.
 
-Linux 原生 CMake 配置已尝试，在 project 阶段因缺少 RC 编译器停止，没有记作产品构建成功。交叉工具准备时 apt 索引不含所需包，改用公开 Debian 工具包并核对 SHA；Qt 使用公开 6.8.2 头文件及对应上游 Windows 公共头。工具仅在 `/workspace/shared/veyra-cross-check`，不进入源码 Git。首次对象编译因缺少 Windows 汇编器调用了 Linux 汇编器，已保存失败日志并补齐工具；最终对象编译结果单列回执。这些检查不替代 MSVC、Windows Qt 链接或运行。
+The Linux native CMake configuration was tried, but it was stopped during the project phase due to lack of RC compiler, and was not recorded as a successful product build. When preparing cross-tools, the apt index does not contain the required packages. Instead, use the public Debian tool package and check the SHA; Qt uses the public 6.8.2 header file and the corresponding upstream Windows public header. Tools only in `/workspace/shared/veyra-cross-check`, without entering the source code Git. The first object compilation called the Linux assembler due to the lack of Windows assembler. The failure log was saved and the tools were supplemented; the final object compilation result was received in a single column. These checks do not replace MSVC, Windows Qt linking or running.
 
-## Windows 待执行验收
+## Windows acceptance pending
 
-新增但本轮未运行的回归：
+Regressions added but not run this round:
 
-- `veyra_game_passthrough_tests`：保留原发键用例，增加真实 QQuickWindow 全屏/穿透标志切换、面板恢复、源窗口缩放、缩放输入样式、强制平台窗口替换后的退出组合键与原生样式恢复。此测试验证 Qt 宿主和 GamePassthrough，不等同于完整播放器端到端验收。
-- `veyra_screen_capture_tests`：源宽高比更新、横向转纵向的 Resize 标记和真实 RGB 内容；`--engine` 再验证增强运行时的 UI 尺寸/比例快照与持续帧输出。
+- `veyra_game_passthrough_tests`: Retain the original key use case, add real QQuickWindow full screen/penetration flag switching, panel recovery, source window scaling, scaling input style, exit key combination and native style recovery after forcing platform window replacement. This test validates Qt hosting and GamePassthrough and is not equivalent to full player end-to-end acceptance.
+- `veyra_screen_capture_tests`: Source aspect ratio update, landscape to portrait resize markers and true RGB content;`--engine` Revalidation of enhanced runtime UI size/scale snapshots and persistent frame output.
 
-在隔离 Windows 构建目录构建 `veyra_qml_ui`、上述集成测试与 `veyra_game_mode_policy_tests`，每测试不超过 300 秒、每构建不超过 900 秒。实际播放器连续操作“捕获 A → 全屏 → 面板键 → 调整 A 大小 → 关闭面板 → 退出键”，分别检查原尺寸鼠标落点、填满/拉伸输出、帧号持续更新和退出后原生输入样式；普通窗口、独立 Raw Input 程序、真实窗口化/无边框游戏分开记录。显示器捕获作为对照。
+Build in an isolated Windows build directory `veyra_qml_ui`, the above integration test and `veyra_game_mode_policy_tests`, no more than 300 seconds per test and no more than 900 seconds per build. The actual player continuously operates "Capture A → Full Screen → Panel Key → Resize A → Close Panel → Exit Key", respectively checking the original size mouse landing point, fill/stretch output, continuous update of frame number and native input style after exit; ordinary window, independent Raw Input program, real windowed/borderless game are recorded separately. Monitor capture served as control.
 
-远程测试需确认组合键送达目标机：部分远程客户端截获 Ctrl+Alt+Home；未转发的按键无法被目标机钩子接收，此时使用已有设置换键。混合 DPI、跨显示器、不同权限和真实硬件输入尚未验收。
+Remote testing needs to confirm that the key combination is delivered to the target machine: some remote clients intercept Ctrl+Alt+Home; unforwarded keys cannot be received by the target machine hook, so use the existing settings to change keys. Mixed DPI, cross-monitors, different permissions and real hardware input have not yet been accepted.
 
-下一条唯一任务：Windows 隔离构建及上述连续流程实测，按失败证据定点修正；通过前不生成“已验收”发布包。
+The next only task: Windows isolation build and actual measurement of the above-mentioned continuous process, fixed-point correction based on failure evidence; no "accepted" release package will be generated before passing.

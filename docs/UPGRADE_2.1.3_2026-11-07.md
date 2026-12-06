@@ -1,96 +1,96 @@
-# 升级到 2.1.3（定制版 + 作者版双切换）
+# Upgrade to 2.1.3 (customized version + author version double switching)
 
-2026-11-07。用户说作者发布了 2.1.3，包在 `D:\下载\DLSS5\Veyra-2.1.3-NVIDIA-win64-portable`，要求更新成 2.1.3 并保留个人定制版 / 作者完整版双切换。
+2026-11-07. The user said that the author released 2.1.3, packaged in `D:\Download\DLSS5\Veyra-2.1.3-NVIDIA-win64-portable`, it is required to update to 2.1.3 and retain the dual switching of customized version/author's full version.
 
-## 结果
+## result
 
-- 定制源码分支：`test/merge-213`（`ae1c95b1` Merge v2.1.3 into the local custom line），基于 `test/merge-212` 的 18 个定制提交合并上游 `v2.1.3`（`0a09d376`）。
-- 部署目录：`D:\Program\Veyra-2.1.3-NVIDIA-win64-portable`，含两个启动脚本与 `.orig` / `.custom` 两套备份。
-- 定制 exe：`c1e130ec09c2ea7ec28fdd106133a21f…`（Ninja 构建，`build/`），PE 2.1.3。曾先用 VS 生成器构建 `f1a30ca3…` 应急，Ninja 修复后已整体换成 Ninja 产物，VS 构建目录 `build-vs213` 已删除。
-- 作者 exe：`76c4a44ee582dcd4150152c4e32e5e45f61fee1a35a285818dc7ee1464940f7a`（与作者包一致）。
-- 两个启动脚本实测互切并各自启动成功（见下）。
+- Custom source code branch:`test/merge-213` (`ae1c95b1` Merge v2.1.3 into the local custom line), based on `test/merge-212` 18 custom commits merged upstream `v2.1.3` (`0a09d376`). 
+- Deployment directory:`D:\Program\Veyra-2.1.3-NVIDIA-win64-portable`, including two startup scripts and `.orig` / `.custom` Two sets of backups.
+- Custom exe:`c1e130ec09c2ea7ec28fdd106133a21f…`(Built by Ninja,`build/`), PE 2.1.3. Used to build with VS generator first `f1a30ca3…` Emergency, Ninja has been completely replaced with Ninja products after repair, VS build directory `build-vs213` Deleted.
+- Author exe:`76c4a44ee582dcd4150152c4e32e5e45f61fee1a35a285818dc7ee1464940f7a`(Consistent with author package).
+- The two startup scripts were tested to be mutually exclusive and each started successfully (see below).
 
-## 上游 2.1.3 更新（2.1.2..v2.1.3，35 个提交）
+## Upstream 2.1.3 update (2.1.2..v2.1.3, 35 commits)
 
-- 三类 RTX 视频超分（标准 / 高码率 / 流媒体），档位改为低 / 中 / 高 / 超高，默认中档；双重超分与超采样可分别选版本和档位。
-- NR 参数组内「网状 / 列表」切换，九项手动调控共用同一组参数。
-- RTX 30 系 VFG 实验兼容路径；RX 7000 核显 + 独显环境的 NVAPI LUID / HIP 选卡修复。
-- 播放与导出：**全屏进度条拖动不再被取消**、NVENC 周期 IDR 与 MP4 跳转索引、菜单文字弹簧回跳修正、低延迟高负载警告只在「开＋增强」显示。
-- 验证：QtQuick 173 通过 / 0 失败 / 0 跳过（作者口径）。
+- Three types of RTX video super resolution (standard/high bit rate/streaming media), the gear is changed to low/medium/high/ultra high, the default is mid-range; dual super resolution and super sampling can select the version and gear respectively.
+- Switch between "mesh/list" in the NR parameter group, and nine manual controls share the same set of parameters.
+- RTX 30 series VFG experimental compatibility path; NVAPI LUID / HIP card selection repair for RX 7000 core graphics + independent graphics environment.
+- Playback and export: **Full-screen progress bar dragging is no longer cancelled**, NVENC cycle IDR and MP4 jump index, menu text spring bounce correction, low latency and high load warning are only displayed in "On + Enhance".
+- Verification: QtQuick 173 passed / 0 failed / 0 skipped (author's opinion).
 
-## 合并与冲突
+## Merges and conflicts
 
-`git merge v2.1.3` 自动合并了绝大多数文件，冲突 4 个：
+`git merge v2.1.3` Most files were automatically merged, with 4 conflicts:
 
-| 文件 | 处理 |
+| document | deal with |
 |---|---|
-| `i18n/catalog.json` | 用脚本按 `(zh, ctx)` 合并两份条目（v2.1.3 在前、HEAD 独有追加），再跑 `scripts/i18n/extract.py` 按当前源码重建：2953 条，占位符问题 0，缺译 189（其中 171 条是 B 站模块本来就未翻译的界面文字，18 条为新增文案，均回退显示中文原文）。 |
-| `qml/Veyra/CineBar.qml` | 保留本仓库「拖动停稳再 seek」的节流（250 ms + `lastSeekTarget` 去重），同时接收上游的 `interacting` 含 `scrubbing`、`DragHandler` 用 `!bar.interacting`、`onEnabledChanged` 清理——这正是全屏拖动被取消的修复。 |
-| `src/engine/PresetLibrary.cpp` | 预设库 / 会话版本号两边都占了 18 / 13，重新分配见下。 |
-| `src/ui/bridge/Preferences.cpp` | 白名单两边并列：B 站（biliQuality / biliCodec / biliAudio / danmaku*）与上游 nrResidualView / nrCorrectionView 都保留。 |
+| `i18n/catalog.json` | Press with script `(zh, ctx)` Merge the two entries (v2.1.3 first, HEAD exclusive addition), and then run `scripts/i18n/extract.py` Rebuilt according to the current source code: 2953 items, 0 placeholder issues, 189 missing translations (171 of them are interface texts that have not been translated by the Bilibili module, and 18 are newly added copywriting, all of which fall back to display the original Chinese text). |
+| `qml/Veyra/CineBar.qml` | Keep the throttling of "drag to stop and then seek" in this warehouse (250 ms + `lastSeekTarget` deduplication), while receiving the upstream `interacting` Contains `scrubbing`, `DragHandler` use `!bar.interacting`, `onEnabledChanged` Cleanup - This is exactly the fix for full screen drag being canceled. |
+| `src/engine/PresetLibrary.cpp` | Default library/session version numbers occupy 18 / 13 on both sides, redistributed below. |
+| `src/ui/bridge/Preferences.cpp` | The whitelist is juxtaposed on both sides: Bilibili (biliQuality / biliCodec / biliAudio / danmaku*) and upstream nrResidualView / nrCorrectionView are both retained. |
 
-### 预设库与会话版本号（关键）
+### Default library and session version number (key)
 
-上游 v2.1.3 把库 v18、会话 v13 给了「RTX Video SR 高码率 / 流媒体」（`vfxVideoSr` 值 16..23），本仓库原来用 18 / 13 表示「自动补帧倍数」。两边同时占用会写读错位（2.0.4 时踩过一次），因此：
+Upstream v2.1.3 gives library v18 and session v13 to "RTX Video SR high bit rate/streaming media" (`vfxVideoSr` Value 16..23), this warehouse originally used 18 / 13 to represent "automatic frame generation multiple". If both sides are occupied at the same time, writing and reading will be misaligned (stepped once in 2.0.4), therefore:
 
-- 库：`autoFg ? 19 : videoAi ? 18 : dual ? 17 : srStage ? 16 : …`，autoFg 字段仍从 v16 起写入（历史存档兼容）。
-- 会话：`autoFg ? 14 : videoAi ? 13 : dual ? 12 : srStage ? 11 : …`，解码上限 13 → 14。
-- 内嵌库版本映射：`version>=14?19 : version>=13?18 : version>=12?17 : version>=10?16 : version>=9?14 : version>=8?13 : 11`。
-- 扩展名：库 v19 写 `.auto-fg`、会话 v14 写 `.auto-fg`；load 在 `.video-ai` 之后检测 `.auto-fg`，优先级最高。
+- Library:`autoFg ? 19 : videoAi ? 18 : dual ? 17 : srStage ? 16 : …`, the autoFg field is still written as of v16 (historical archive compatibility).
+- Session:`autoFg ? 14 : videoAi ? 13 : dual ? 12 : srStage ? 11 : …`, the decoding upper limit is 13 → 14.
+- Embedded library version mapping:`version>=14?19 : version>=13?18 : version>=12?17 : version>=10?16 : version>=9?14 : version>=8?13 : 11`. 
+- Extension: library v19 write `.auto-fg`, session v14 write `.auto-fg`;load in `.video-ai` Detect later `.auto-fg`, the highest priority.
 
-影响：用户 2.1.2 的 v18 存档读入时按 18 解析（含 autoFg 字段，因为 v16+ 都写），保存时升到 v19 / `.auto-fg`，旧文件不覆盖。作者版 2.1.3 写的 v18 存档不含 autoFg 字段，只在两个版本数据目录混用时才会错位——两个 `.cmd` 各带 `--data-dir`，文档已写明不要混。
+Impact: The v18 archive of user 2.1.2 is parsed as 18 when read (including the autoFg field, because v16+ is written), and upgraded to v19/ `.auto-fg`, old files are not overwritten. The v18 archive written in author version 2.1.3 does not contain the autoFg field, and will only be misaligned when the two version data directories are mixed - two `.cmd` Each belt `--data-dir`, the documentation states not to mix.
 
-## 构建
+## Build
 
-`build-vs213`，Visual Studio 17 2022 生成器 + 8 路并行（`UseMultiToolTask`），Release x64，参数与 2.1.2 一致：QML UI、DLSSNR、DLSS SR/FG、NVOF、CUDA driver 头、FFmpeg、Qt 6.8.3、D3D12 调试层。
+`build-vs213`, Visual Studio 17 2022 Generator + 8-Way Parallel (`UseMultiToolTask`), Release x64, parameters are consistent with 2.1.2: QML UI, DLSSNR, DLSS SR/FG, NVOF, CUDA driver header, FFmpeg, Qt 6.8.3, D3D12 debugging layer.
 
-**Ninja 规则文件问题（已修复，2026-11-07）**：本机上 CMake 生成的 `build.ninja` 引用 `CXX_COMPILER__*_unscanned_Release`，却不写 `CMakeFiles/rules.ninja`，ninja 报 `unknown build rule`。与中文路径无关（纯 ASCII 全新目录可复现，CMake 3.30.9 / 3.31.6 / 4.4.5 都一样），最小项目正常。
+**Ninja rules file issue (fixed, 2026-11-07)**: generated by CMake on this machine `build.ninja` Quote `CXX_COMPILER__*_unscanned_Release`, but don’t write `CMakeFiles/rules.ninja`, ninja newspaper `unknown build rule`. It has nothing to do with the Chinese path (pure ASCII new directory can be reproduced, CMake 3.30.9 / 3.31.6 / 4.4.5 are the same), the smallest project is normal.
 
-根因在 `CMakeLists.txt` 第 19–30 行的 MSVC include 前缀探测：`cl.exe` 在中文 Windows 上输出 **GBK 字节**的 `注意: 包含文件: `（实测 `d7a2d2e2 3a20 b0fcbaac cec4bcfe 3a20`），这段被 `set(CMAKE_CL_SHOWINCLUDES_PREFIX "${CMAKE_MATCH_2}")` 交给 CMake；CMake 写 `rules.ninja` 时按 UTF-8 处理，写不出来就删掉临时文件且不报错，于是只剩一个引用空规则的 `build.ninja`。
+The root cause is `CMakeLists.txt` MSVC include prefix detection on lines 19–30:`cl.exe` Output **GBK bytes** on Chinese Windows `NOTE: Included files:`(Actual measurement `d7a2d2e2 3a20 b0fcbaac cec4bcfe 3a20`), this paragraph is `set(CMAKE_CL_SHOWINCLUDES_PREFIX "${CMAKE_MATCH_2}")` Leave it to CMake; CMake writes `rules.ninja` When it is processed, it is processed as UTF-8. If it cannot be written, the temporary file will be deleted and no error will be reported, so there will be only one reference to the empty rule. `build.ninja`. 
 
-修法：探测保留，但只转发**纯 ASCII** 前缀（`if(CMAKE_MATCH_2 MATCHES "^[ -~]*$")`）；中文环境回退到 CMake 默认英文前缀。代价是本地化环境下头文件依赖前缀不匹配（改头文件不触发重编），构建本身正常。修复后 `rules.ninja` 511 KB / 1044 条规则，`veyra_base` 与 `veyra_qml_ui` 均编译通过。提交 `acbc7b84`。
+Fix: Probe retained, but only forward **Pure ASCII** prefix (`if(CMAKE_MATCH_2 MATCHES "^[ -~]*$")`); Chinese environment falls back to CMake default English prefix. The price is that the header file dependency prefix does not match in the localized environment (modifying the header file does not trigger re-editing), and the build itself is normal. After repair `rules.ninja` 511 KB / 1044 rules,`veyra_base` and `veyra_qml_ui` All compiled and passed. submit `acbc7b84`. 
 
-## 部署与验证
+## Deployment and verification
 
 ```
 D:\Program\Veyra-2.1.3-NVIDIA-win64-portable\
-  veyra_qml_ui.exe          生效（当前 = 定制版 f1a30ca3…）
-  veyra_qml_ui.exe.custom   定制版
-  veyra_qml_ui.exe.orig     作者版 76c4a44e…
-  qml\Veyra                 生效（= qml.custom，93 文件）
-  qml.orig\Veyra            作者版 92 文件
-  qml.custom\Veyra          定制版 93 文件
-  shaders\                  PresentBlit_ps.dxil、YuvToLinearRgb.dxil 与作者版不同，各有 .orig/.custom；新增 19 个 dis\*.dxil
-  启动-个人定制版.cmd / 启动-作者完整版.cmd / 版本切换说明.txt
+  veyra_qml_ui.exe takes effect (current = customized version f1a30ca3...)
+  veyra_qml_ui.exe.custom customized version
+  veyra_qml_ui.exe.orig author version 76c4a44e...
+  qml\Veyra takes effect (= qml.custom, 93 files)
+  qml.orig\Veyra Author Edition 92 File
+  qml.custom\Veyra customized version 93 file
+  shaders\ PresentBlit_ps.dxil, YuvToLinearRgb.dxil are different from the author's version, each has.orig/.custom; 19 new dis\*.dxil
+  Start-personalized version.cmd / Start-author's full version.cmd / Version switching instructions.txt
 ```
 
-- 定制版启动：`--data-dir runtime_local\user-data-2.0.0-test213 --exit-after 8000`，退出码 0，日志无 `Unexpected token` / `no root object` / `Type ... unavailable` / 绑定错误。
-- 双切换实测：`启动-作者完整版.cmd --exit-after 8000` → exe 变 `76c4a44e…` 并启动；`启动-个人定制版.cmd --exit-after 8000` → exe 变 `f1a30ca3…` 并启动；当前停在定制版。
-- 作者版启动时 `[update-check] current`，说明更新检查把 2.1.3 认成最新，不会误报有新版本。
+- Customized version starts:`--data-dir runtime_local\user-data-2.0.0-test213 --exit-after 8000`, exit code 0, no logs `Unexpected token` / `no root object` / `Type ... unavailable` /Binding error.
+- Actual measurement of double switching:`Start-author full version.cmd --exit-after 8000` → exe becomes `76c4a44e…` and start;`Start-personalized version.cmd --exit-after 8000` → exe becomes `f1a30ca3…` and start; currently stopped at the customized version.
+- When author version starts `[update-check] current`, indicating that the update check recognizes 2.1.3 as the latest, and will not falsely report that there is a new version.
 
-## 未验证 / 注意事项
+## Not verified / Notes
 
-- 没有在真实采集卡 / 真实 60 Hz 屏 / AMD 实卡上跑功能验收；只做了启动与切换检查。
-- 2.1.3 上游的 SR 三版本、NR 网状编辑、RTX30 VFG 实验路径都未逐项实测。
-- 用户 2.1.2 的数据（`runtime_local\user-data-2.0.0-p5`、`runtime_local\luts`）尚未迁移到 2.1.3 目录，需要用户确认后复制。
-- 旧目录 `D:\Program\Veyra-2.1.2-NVIDIA-win64-portable` 保持原样未动，可随时回退。
-- 代码只在本地提交，未 push。
+- There is no functional acceptance run on a real capture card/real 60 Hz screen/AMD real card; only startup and switching checks are done.
+- 2.1.3 The upstream third version of SR, NR mesh editing, and RTX30 VFG experimental paths have not been tested one by one.
+- User 2.1.2's data (`runtime_local\user-data-2.0.0-p5`, `runtime_local\luts`) has not been migrated to the 2.1.3 directory and needs user confirmation before copying.
+- old directory `D:\Program\Veyra-2.1.2-NVIDIA-win64-portable` Leave it as is and you can roll back at any time.
+- The code is only submitted locally and not pushed.
 
-## 合并遗漏审计与修复（2026-11-07，用户验收通过）
+## Merge omission audit and repair (2026-11-07, user acceptance passed)
 
-`814ec867`（把定制从 2.1.1 搬到 2.1.2、同时拆分 `QmlPlayerBridge.cpp` → `src/ui/bridge/*`）丢了 8 段代码。2.1.3 merge 本身没有额外丢失——PR #80 分支（`7b72a241`）同样缺这 8 段，说明丢失早于这次 merge。
+`814ec867`(Move customization from 2.1.1 to 2.1.2 and split it at the same time `QmlPlayerBridge.cpp` → `src/ui/bridge/*`) lost 8 pieces of code. 2.1.3 The merge itself has no additional losses - PR #80 branch (`7b72a241`) are also missing these 8 segments, indicating that the loss occurred earlier than this merge.
 
-| # | 位置 | 后果 | 提交 |
+| # | Location | as a result of | submit |
 |---|---|---|---|
-| 1 | `tickSubtitles()` 位置追踪 | 从不写真实进度，详情页不能续播 | `598b1a54` |
-| 2 | `togglePlayPause()` 播完 B 站分支 | 用过期 CDN 地址重连，403 | `2fb53b61` |
-| 3 | `openPath()` B 站状态清理 | 本地文件继承上一部音频/Referer；弹幕不清 | `2fb53b61` |
-| 4 | `openPath()` options 泄漏 | 同上（本仓库直接写 `impl_->options` 导致） | `37349c5c` |
-| 5 | `openSourceUri()` 镜像重试重置 | 采集/串流打开不取消待触发的镜像重试 | `37349c5c` |
-| 6 | `hdrSourceInfo()` DV 字段 | HDR 页看不到 profile/RPU/峰值/HDR10+ | `37349c5c` |
-| 7 | `store/loadHdrTitleProfile()` | 路径归一化与 doviFollow/doviP7Compose 每片记忆丢失 | `37349c5c` |
-| 8 | `openNetworkAddress()` B 站 URL 解析 | 粘贴 B 站链接不播放 | `37349c5c` |
+| 1 | `tickSubtitles()` location tracking | Never write the real progress, the details page cannot be continued | `598b1a54` |
+| 2 | `togglePlayPause()` Finished broadcasting Bilibili branch | Reconnecting with an expired CDN address, 403 | `2fb53b61` |
+| 3 | `openPath()` Bilibili status cleanup | The local file inherits the previous audio/Referer; the barrage is unclear | `2fb53b61` |
+| 4 | `openPath()` options leak | Same as above (this warehouse writes directly `impl_->options` lead to) | `37349c5c` |
+| 5 | `openSourceUri()` Mirror retry reset | capture/stream opening does not cancel the mirroring retry to be triggered | `37349c5c` |
+| 6 | `hdrSourceInfo()` DV field | The HDR page cannot see profile/RPU/Peak/HDR10+ | `37349c5c` |
+| 7 | `store/loadHdrTitleProfile()` | Path normalization with doviFollow/doviP7Compose memory loss per slice | `37349c5c` |
+| 8 | `openNetworkAddress()` Bilibili URL parsing | Pasting the Bilibili link does not play | `37349c5c` |
 
-同时清理了 2.1.1 遗留的 `pendingHeaders/pendingUserAgent/pendingAudioPath`（B 站改直写 `impl_->options` 后只剩赋值与 clear，无读取）。编译器 `/W4 /WX`、61 个偏好键白名单、505 个 QML 桥接成员均通过检查。
+At the same time, the legacy of 2.1.1 was cleaned up. `pendingHeaders/pendingUserAgent/pendingAudioPath`(Bilibili changed to literal writing `impl_->options` Only assignment and clear are left, no reading). compiler `/W4 /WX`, 61 preference key whitelists, and 505 QML bridge members all passed the check.
 
-用户 2026-11-07 验收：8 项（续播、播完重播、本地文件音频、采集/捕获切换、DV 源信息、HDR 每片记忆、B 站链接播放）全部通过。部署 exe `78c0a584…`；未 push。
+User 2026-11-07 Acceptance: 8 items (resume playback, replay after playback, local file audio, capture/capture switching, DV source information, HDR per-film memory, Bilibili link playback) all passed. Deploy exe `78c0a584…`; not pushed.

@@ -1,51 +1,51 @@
-# 2.0.2 现场问题修复与 AMD NR 接入方案
+# 2.0.2 field problem fix and AMD NR access solution
 
-用户 2026-10-03 请求五项工作：Xbox 无声音和运行后断开；接入 lmxxf 的 AMD RX 9000 NR；导出码率编辑回跳和设置无效；小飞机兼容模式背景透明；取消截图中的 NVIDIA App 插件检测。先存档、写方案、创建分支，再修改产品。此授权仅覆盖这些问题的必要后端、QML、构建和定向验收接点，不继续历史 UI migration 队列。
+User 2026-10-03 requested five tasks: Xbox has no sound and disconnects after running; AMD RX 9000 NR connected to lmxxf; export bitrate editing bounces and settings are invalid; small aircraft compatibility mode background is transparent; cancel NVIDIA App plug-in detection in screenshots. First archive, write a plan, create a branch, and then modify the product. This authorization only covers the necessary backend, QML, build, and directed acceptance touchpoints for these issues and does not continue the historical UI migration queue.
 
-## 开工基线与隔离
+## Start-up Baseline and Isolation
 
-- 基于已发布 2.0.2 的本地 main `66cd3e50590766e5a654528ab61e491dc4d30c83`，新分支 `codex/field-upgrade-20261003`。
-- 工作区 `E:/项目/Veyra/worktrees/field-upgrade-20261003`。桌面旧迁移工作区及其它工作区保持原样。
-- 开工存档 `E:/项目/Veyra/archives/field-upgrade-20261003-start`：全引用 Git bundle（已 verify）、桌面 tracked binary diff/index diff、未跟踪源码、状态和 SHA256 清单；标签 `checkpoint/pre-field-upgrade-20261003` 指向上述 main。首次 PowerShell 的 git --output 参数解析失败，已在产品修改前重新生成并核对 working patch 258615 bytes、index patch 0 bytes。
-- 输入证据复制到 `E:/项目/Veyra/logs/field-upgrade-20261003/inputs`，原微信日志和截图不改、不提交。
-- 新建构建、tests、logs、tmp、候选包都使用 `E:/项目/Veyra/<用途>/field-upgrade-20261003`。每个测试最多 300 秒，单次构建最多 900 秒；仅对子进程设置 TEMP/TMP。
-- 旧桌面 scope guard 固定旧目录、旧分支和已过期 main；本轮独立授权与分支不使用它证明通过，也不修改旧 guard/baseline。每片修改和测试前检查新分支文件范围。
-- 不派子 Agent；不合并 main、不 push、不发布、不删除旧 UI，不改变用户设置或 RTSS/OBS 配置。开工标签为用户明确要求的存档，代码先保留为可审查 diff。
+- Local main based on released 2.0.2 `66cd3e50590766e5a654528ab61e491dc4d30c83`, new branch `codex/field-upgrade-20261003`. 
+- workspace `E:/项目/Veyra/worktrees/field-upgrade-20261003`. The desktop old migration workspace and other workspaces remain intact.
+- Start of construction archive `E:/项目/Veyra/archives/field-upgrade-20261003-start`: Full reference Git bundle (verified), desktop tracked binary diff/index diff, untracked source code, status and SHA256 manifest; tags `checkpoint/pre-field-upgrade-20261003` Points to main above. For the first time, PowerShell's git --output parameter parsing failed. The working patch 258615 bytes and index patch 0 bytes were regenerated and checked before product modification.
+- Input evidence copied to `E:/项目/Veyra/logs/field-upgrade-20261003/inputs`, the original WeChat logs and screenshots will not be changed or submitted.
+- New builds, tests, logs, tmp, and candidate packages are all used `E:/项目/Veyra/<purpose>/field-upgrade-20261003`. Maximum 300 seconds per test, 900 seconds maximum for a single build; set TEMP/TMP only for child processes.
+- The old desktop scope guard fixes the old directory, old branch and expired main; this round of independent authorization and branches will not use it to prove the pass, nor will the old guard/baseline be modified. Check the new branch file scope before each piece is modified and tested.
+- No sub-Agents will be dispatched; no main will be merged, no push will be published, no old UI will be deleted, and no user settings or RTSS/OBS configuration will be changed. The start tag is an archive explicitly requested by the user, and the code is first retained as a reviewable diff.
 
-## 已确认事实与待证假设
+## Confirmed facts and unsubstantiated assumptions
 
-1. 日志 16/17 存在 Xbox `WNSError / WaitingForServerToRegister`，也有成功完成 ICE/DTLS/SCTP、握手和持续视频的会话。前者是服务端主机注册失败，不能靠本地重试隐藏成成功。日志 2 的文本只有 `device / nvppex.dll`，只证明出错时该模块在进程里，不能证明它造成错误。
-2. Xbox 音频现有代码按解码样本数从零生成 PTS，视频按 90 kHz RTP 生成 PTS；需要核对共享实时音频入口是否要求视频时钟域。还需验证 RTCP 接收统计、反馈发送和关闭回调，不能只延长超时称稳定。
-3. 导出 UI/bridge 接受 0–2000 Mbps，而 `EnhancementSettings::validate` 上限 300 Mbps；`VTextField` 只在 editingFinished 提交，exportChanged 会刷新文字绑定。两个缺陷都需真实交互复现；VBR 的实际平均码率不保证等于目标，不能单凭约 7000 kbps 断言编码器没接码率。
-4. `Main.qml` 窗口透明；背景 `VBackdrop.qml` 使用 Qt Quick Shape/纹理填充。RTSS/OBS 兼容会切到软件 UI，必须检查其不支持的绘制节点，提供可见、不透明的背景路径，保留单一 D3D12 视频窗口。
-5. NVIDIA App 注入模块目前会在设备失败/上次失败后推断原因并提示。按用户要求删除这类检测和因果提示；保留真实 D3D12 错误及 RTSS 必需的兼容模式选择。
+1. Log 16/17 Exist Xbox `WNSError / WaitingForServerToRegister`, there are also sessions that successfully complete ICE/DTLS/SCTP, handshakes, and persistent video. The former is a server host registration failure that cannot be hidden as a success by local retries. The text of log 2 is only `device / nvppex.dll`, it only proves that the module was in the process when the error occurred, but cannot prove that it caused the error.
+2. Existing code for Xbox audio generates PTS from zero by the number of decoded samples, and video generates PTS by 90 kHz RTP; need to check whether the shared real-time audio entry requires the video clock domain. It is also necessary to verify RTCP reception statistics, feedback sending and closing callbacks. You cannot just extend the timeout to call it stable.
+3. Export UI/bridge accepts 0–2000 Mbps while `EnhancementSettings::validate` Maximum 300 Mbps;`VTextField` Only submitted in editingFinished, exportChanged will refresh the text binding. Both defects need to be reproduced in real interactions; the actual average bit rate of VBR is not guaranteed to be equal to the target, and it cannot be concluded that the encoder is not picking up the bit rate based on about 7000 kbps.
+4. `Main.qml` window transparent; background `VBackdrop.qml` Use Qt Quick Shape/Texture fill. RTSS/OBS compatibility cuts to the software UI, which must check for unsupported draw nodes, provide a visible, opaque background path, and preserve a single D3D12 video window.
+5. The NVIDIA App Injection module currently infers the cause and prompts after a device failure/last failure. Removed such detection and causality hints by user request; retained real D3D12 bugs and required compatibility mode selection for RTSS.
 
-## 施工顺序与验收
+## Construction sequence and acceptance
 
-### A. 导出码率
+### A. Export bit rate
 
-逐键提交有效输入，防止无关 exportChanged 覆盖正在编辑的文字；范围与后端 1–300 Mbps 一致，空输入/非数字不得静默生成无效设置。开始导出前使用同一份已提交参数冻结任务；错误显示具体验证原因。检查输入后切编码/容器/分辨率/质量/预设、直接点击开始、离开页面重回、CBR/VBR/CQ 切换、300 边界及超界输入。用产品短片导出记录 worker 实际 rateControl/bitrateMbps，再用 ffprobe 核对输出，区分目标和实测码率。
+Submit valid input key by key to prevent irrelevant exportChanged from overwriting text being edited; range is consistent with backend 1–300 Mbps, empty input/non-numbers must not silently generate invalid settings. Freeze the task using the same submitted parameters before starting the export; the error displays the specific verification reason. Check the input and then switch to encoding/container/resolution/quality/preset, click start directly, leave the page and return, CBR/VBR/CQ switching, 300 boundary and out-of-bounds input. Use the product video to export and record the actual rateControl/bitrateMbps of the worker, and then use ffprobe to check the output to distinguish the target and actual measured bit rates.
 
-### B. RTSS 背景和 NVIDIA 检测
+### B. RTSS Background and NVIDIA Detection
 
-软件 UI 提供普通 Rectangle/Image 背景，不依赖 GPU Shape/MultiEffect；各页面和极简/全屏、不同背景强度不出现桌面透出。GPU UI 保持原有圆角背景。删除 NVIDIA App 插件检测、旧 marker 引发的该类提示和“已知会崩溃”的归因文字，真实 GPU 故障仍按实际错误报告。RTSS Auto/Off 和 OBS 兼容开关做交互截图；不更改外部软件配置。
+The software UI provides ordinary Rectangle/Image backgrounds and does not rely on GPU Shape/MultiEffect; no desktop leakage occurs on each page, minimalist/full screen, and different background intensities. GPU UI maintains the original rounded background. Removed NVIDIA App plug-in detection, such prompts caused by old markers, and "known to crash" attribution text, real GPU failures are still reported as actual errors. Interactive screenshots of RTSS Auto/Off and OBS compatible switches; no external software configuration changes.
 
-### C. Xbox 音频和会话
+### C. Xbox Audio and Sessions
 
-先从日志建立会话时间线，再对照已固定的 Greenlight/libdatachannel 源码查协议。音频加入包计数、Opus 错误、配置/输出计数和时钟域诊断；修正已证实的 RTP/实时音频域或处理链缺陷。网络失败、服务端拒绝、视频处理失败分开记录；RTCP/心跳/反馈必须依据协议并用真实本地 peer 验证。保留有界队列、关闭期间不抛异常、不回调已释放对象，音频不因 GPU 慢而停摆。自动重连若必要，限制次数并显式显示，不无界重试。单测试 300 秒以内；真实 Xbox 长稳和声音须由持机反馈验证，不冒充本机已验。
+First establish a session timeline from the log, and then check the protocol against the fixed Greenlight/libdatachannel source code. Audio adds packet counts, Opus errors, configuration/output counts, and clock domain diagnostics; fixes proven RTP/real-time audio domain or processing chain flaws. Network failures, server rejections, and video processing failures are recorded separately; RTCP/heartbeat/feedback must be based on the protocol and verified with real local peers. The bounded queue is retained, exceptions are not thrown during shutdown, released objects are not called back, and the audio does not stop due to slow GPU. If necessary, the number of automatic reconnections will be limited and explicitly displayed, and there will be no unbounded retries. The single test takes less than 300 seconds; the real Xbox stability and sound must be verified by the feedback of the machine, and it cannot be pretended to be the machine.
 
 ### D. AMD RX 9000 NR
 
-已定位上游 `https://github.com/lmxxf/dlss5-on-amd-9070xt-porting`（用户写作 Imxxf/MTI）。获取官方源码到 E 盘 deps，固定 commit 和 MIT 原文；核对 `include/LmxxfNrApi.h` 的 standalone Runtime API、GPU 架构、D3D12/HIP 互操作、输入颜色/codec、异步 fence 与会话销毁规则。优先调用上游独立 Runtime，禁止依赖 ReShade/游戏注入，禁止另造网络。源码 MIT 不代表 NVIDIA 衍生权重也属 MIT；权重、HIP 模块/SDK/Runtime 均不进源码 Git，也不未经身份和来源记录加入公开包。
+Positioned upstream `https://github.com/lmxxf/dlss5-on-amd-9070xt-porting`(User wrote Imxxf/MTI). Get the official source code to the E disk deps, fix the commit and MIT original text; check `include/LmxxfNrApi.h` standalone Runtime API, GPU architecture, D3D12/HIP interop, input color/codec, asynchronous fence and session destruction rules. Prioritize calling the upstream independent Runtime, prohibit relying on ReShade/game injection, and prohibit creating another network. Source code MIT does not mean that NVIDIA-derived weights also belong to MIT; weights, HIP modules/SDK/Runtime are not included in the source code Git, nor are they added to public packages without identity and source records.
 
-AMD 后端接入共享 NR 实例和图，列表/节点/图片/视频导出一致；保留 NVIDIA 路线，按 GPU/Runtime 能力选择。RX 9000 的 gfx1200/gfx1201、同一 D3D12 设备与 HIP 设备对应、缺失 DLL/模型、API 版本不匹配、创建/执行失败、resize/reset/多实例/源切换都需显式处理。不让 AMD 卡尝试 NVIDIA NGX/NVOF；既有 FSR SR/FG 保持。若上游契约无法满足现有同步/颜色/授权边界，记录具体缺口，不用接口桩或 UI 开关冒充接入。当前只有 RTX 5070，AMD 真正推理和性能/画质必须标未验，软件模拟 ABI 测试仅证明宿主契约。
+AMD backend access shares NR instances and graphs, and the list/node/picture/video exports are consistent; the NVIDIA route is retained and selected according to GPU/Runtime capabilities. gfx1200/gfx1201 of RX 9000, the same D3D12 device corresponding to the HIP device, missing DLL/model, API version mismatch, creation/execution failure, resize/reset/multi-instance/source switching all need to be handled explicitly. Don't let AMD cards try NVIDIA NGX/NVOF; existing FSR SR/FG persist. If the upstream contract cannot meet the existing synchronization/color/authorization boundaries, record the specific gaps and pretend to access without using interface stubs or UI switches. Currently there is only RTX 5070, AMD's real reasoning and performance/image quality must be unverified, and the software simulation ABI test only proves the host contract.
 
-## 交付记录
+## Delivery record
 
-每片在本文件和 WORKLOG 记录修改符号、实际命令、结果、失败修复与证据路径。构建统一当前分支产物，针对性 unit/QML/本地 WebRTC/短片 GPU 导出及非 AMD 回归通过后生成独立本地候选。结束核对 source Git 没有 SDK/DLL/模型、main/桌面原状态未改，保存最终 diff 和源码证据。未运行或无对应硬件的项目明确列出，禁止将编译、上游声明或本地 peer 当作 Xbox/RX 9000 实机通过。
+Each slice records modification symbols, actual commands, results, failure repairs and evidence paths in this file and WORKLOG. Build a unified current branch product, and generate independent local candidates after targeted unit/QML/local WebRTC/short video GPU export and non-AMD regression pass. End checking that there is no SDK/DLL/model in source Git, the original state of main/desktop has not changed, and save the final diff and source code evidence. Projects that are not running or do not have corresponding hardware are explicitly listed and are prohibited from passing compilation, upstream declarations, or local peers as actual Xbox/RX 9000 machines.
 
-当前状态：必要代码与本机回归已完成。Xbox 输出线程与有界重连已实现；导出与
-真实 RTSS 软件绘制通过；AMD 独立运行时和用户 0.39 完整资产已接入。RX9000
-推理、真实 Xbox 有声/长稳仍待实机；原生 4K AMD NR/HDR 未支持。证据见
-`FIELD_UPGRADE_ACCEPTANCE_2026-10-03.md` 和 `AMD_NR_INTEGRATION_2026-10-03.md`。
-只生成本地候选，不发布。
+Current status: Necessary code and native regression completed. Xbox output threading and bounded reconnection have been implemented; exporting and
+Real RTSS software rendering passed; AMD standalone runtime and user 0.39 full assets plugged in. RX9000
+Inference and real Xbox sound/long-term stability are still waiting for the actual machine; native 4K AMD NR/HDR is not supported. See evidence
+`FIELD_UPGRADE_ACCEPTANCE_2026-10-03.md` and `AMD_NR_INTEGRATION_2026-10-03.md`. 
+Only local candidates are generated and not published.

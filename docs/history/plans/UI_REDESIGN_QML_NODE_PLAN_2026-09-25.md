@@ -1,150 +1,150 @@
-# 历史方案：Veyra 界面重做方案（不可执行）
+# Historical plan: Veyra interface redo plan (not executable)
 
-> 本文件保留已确认的设计需求和修订，是需求证据，不是可直接执行的旧施工队列。2026-09-27 最新完整路线图见 [2.0.0 完整升级与恢复总方案](UI_V2_0_0_MASTER_PLAN_2026-09-27.md)：恢复完整 UI 与新增功能，R5.3 优先。当前代码安全锁仍保留，先完成新方案 P0，再按统一队列施工；不要直接执行下面历史步骤，也不要将 UI-only 止损等同于取消原需求。
+> This document retains the identified design requirements and revisions and is evidence of requirements and is not a legacy construction queue that can be directly executed. 2026-09-27 For the latest complete roadmap, please see [2.0.0 Complete Upgrade and Recovery Plan](UI_V2_0_0_MASTER_PLAN_2026-09-27.md): Restore the complete UI and new features, R5.3 takes priority. The current code safety lock is still retained. Complete the new plan P0 first, and then construct according to the unified queue; do not directly perform the following historical steps, and do not equate UI-only stop loss with canceling the original demand.
 
-# Veyra 界面重做方案：Qt Quick/QML、三页面与节点模式（历史内容）
+# Veyra interface redesign plan: Qt Quick/QML, three pages and node mode (historical content)
 
-日期：2026-09-25
-状态：只读调研与方案。未修改产品代码，未安装 Qt，未构建或运行程序，也未开始浏览器原型。
-方案仍需用户确认；本文件不代表已授权施工、合并或发布。
+Date: 2026-09-25
+Status: Read-only research and projects. The product code has not been modified, Qt has not been installed, the program has not been built or run, and the browser prototype has not been started.
+The plan still needs to be confirmed by the user; this document does not mean that it has been authorized for construction, merger or release.
 
-> **2026-09-25 用户补充（覆盖下文相冲突内容）**：
-> - Magpie 只参考其底层效果器链路（效果链数据模型、参数元数据、执行顺序），UI 不参考；
-> - Qt 直接用最新版本；
-> - 新增独立的**设置页**，页面变为极简 / 专业 / 导出 / 设置；
-> - 页面切换采用 `侧边栏.jpg` 那种黑色图标栏，但不一定放在侧面，原型提供左侧 / 顶部 / 底部浮动三种位置；
-> - 新 Logo 已有透明底原件（`C:\Users\123\Desktop\UI\新logo.png`，1536×1024，带 Alpha），§7 中“需要透明底 Logo”一条作废；
-> - 浏览器设计原型放在白底无限画布上，位置是 `prototypes/ui-redesign-2026-09-25/index.html`。
+> **2026-09-25 User supplement (covering conflicting content below)**:
+> - Magpie only refers to its underlying effect chain (effect chain data model, parameter metadata, execution order), and the UI does not;
+> - Use the latest version of Qt directly;
+> - Added a new independent **Settings page**, which changes to minimalist/professional/export/settings;
+> - Used for page switching `Sidebar.jpg` That kind of black icon bar, but not necessarily placed on the side, the prototype provides three floating positions: left/top/bottom;
+> - The new logo already has a transparent bottom original (`C:\Users\123\Desktop\UI\new logo.png`, 1536×1024, with Alpha), the "transparent logo required" in §7 is invalid;
+> - The browser design prototype is placed on the infinite canvas with a white background, and the position is `prototypes/ui-redesign-2026-09-25/index.html`. 
 >
-> **2026-09-25 第二轮用户修订（覆盖 §3–§5 中相冲突内容）**：
-> - 窗口外框圆角用 Windows 默认的小圆角，视频画面一律直角（圆角会裁掉画面）；
-> - 切换栏放在顶部正中，缩小，平时隐藏，鼠标碰到顶部边缘才弹下；点 Logo 回首页（选择片源的空状态页）；
-> - 首页三个片源入口（采集卡 / PS5 / 屏幕捕获）各自有设置窗口；字幕、音轨各有详细设置窗口；
-> - 设置新增“打开时的默认页面”：首页 / 极简 / 专业 / 上次；
-> - 极简模式的“画质”改为“预设”，只选专业模式里保存的预设；画面铺满窗口，四周不留黑边；
-> - **专业列表不允许调整顺序**：固定为现有链路（超分 → NR → 保护 → HDR → 补帧），只能增加 NR 层，新层插在最后一层 NR 之后；保留“处理顺序”条点击定位；
-> - 色彩页保持现有调色页结构（亮 / 颜色 / 曲线 / 混色器 / 颜色分级 / 校准 / LUT），只换风格，不再加效果器；
-> - **节点模式是独立的第二种模式**，不是列表的另一种显示：画面在上、节点画布在下；参数全部直接在节点上调（参考 Blender）；节点可以放在一旁不接入，再拖到连线上插入，也能断开；同类节点可加多个（如首尾各一个调色），会出问题的类型限制为一个；第一版仍为单链路。
-> - 因此 §5.2 与 §6.1 中“列表与节点编辑同一份 EffectChain”的说法作废：两种模式各自保存配置，引擎侧仍用同一个链描述格式执行。
+> **2026-09-25 Second round of user revisions (covering conflicting content in §3–§5)**:
+> - The rounded corners of the window frame use the Windows default small rounded corners, and the video images are always at right angles (rounded corners will crop the screen);
+> - Place the switching bar in the center of the top, shrink it, and hide it normally. The mouse will not pop up until it touches the top edge; click the logo to return to the homepage (select the empty status page of the video source);
+> - The three film source entrances (capture card / PS5 / screen capture) on the homepage each have setting windows; subtitles and audio tracks each have detailed setting windows;
+> - Added "Default page when opening" in settings: Home / Minimalist / Professional / Last;
+> - Change "image quality" in minimalist mode to "preset", and only select the presets saved in professional mode; the screen will fill the window without leaving black borders around it;
+> - **Professional list does not allow adjustment of the order**: Fixed to the existing link (super resolution → NR → Protection → HDR → frame generation), only NR layers can be added, and the new layer is inserted after the last layer of NR; keep the "Processing Order" bar and click to locate;
+> - The color page maintains the existing color page structure (Light/Color/Curves/Color Mixer/Color Grading/Calibration/LUT), only changing the style and no longer adding effects;
+> - **Node mode is an independent second mode**, not another display of the list: the picture is on top, and the node canvas is on the bottom; all parameters are adjusted directly on the node (refer to Blender); the node can be placed aside without being connected, and then dragged to the connection to insert, or it can be disconnected; multiple nodes of the same type can be added (such as one for color adjustment at the beginning and the end), and the type of problem is limited to one; the first version is still a single link.
+> - Therefore, the statement in §5.2 and §6.1 that "list and node editing use the same EffectChain" is invalid: the two modes save configurations separately, and the engine side still uses the same chain description format for execution.
 >
-> **2026-09-25 第三轮用户修订**：
-> - 极简模式只为观影：窗口按影片画幅适配（无上下黑边），无片源时纯黑；大圆角播放条一半压在画面下沿；去掉性能读数；顶部切换栏照旧。
-> - 专业列表底部读数不得超出窗口；帧率区先显示“显示 fps”（需系统显示事件，取不到标“未测”），后接“提交 fps”。
-> - 补帧页按现有软件：DLSS 帧生成最高 6X，Intel XeSS 最高 4X；AMD FSR 补帧保持隐藏；严格补帧节奏（帧同步）、光流来源 / AMD 性能档 / 运动估算质量 / 内容节奏、低延迟队列、显示同步、输出上限（关闭 / 跟随显示器 / 自定义任意帧率）、Smooth Motion 说明。
-> - 预设：另存为弹窗列出将保存的内容并命名；管理页可重命名 / 复制 / 删除 / 设启动默认。**列表预设与节点预设完全分开。**
-> - 节点模式是独立的第二套链路：切换需确认，切回列表恢复列表原设置；节点带全部参数（调色含曲线、混色器、颜色分级、校准、LUT）；读数显示在画面下方空位；每个节点标耗时，底部彩色条按节点拆分链路耗时；节点放下后自动推开，不重叠。
-> - 导出：只从预设中选（列表或节点预设），不再单独设补帧；码率可任意填写。
-> - 设置去掉采集卡页；采集卡窗口“节奏”补上现有的“限定输入帧率”（设备帧率，0 = 沿用格式）。
+> **2026-09-25 Third round of user revisions**:
+> - Minimalist mode is only for watching movies: the window is adapted to the video frame (no upper and lower black borders), and is completely black when there is no video source; half of the large rounded playback bar is pressed against the bottom edge of the screen; performance readings are removed; the top switching bar remains the same.
+> - The reading at the bottom of the professional list must not exceed the window; the frame rate area first displays "Show fps" (the system needs to display the event, and the mark "Untested" cannot be obtained), followed by "Submit fps".
+> - The frame generation page is based on existing software: DLSS frame generation up to 6X, Intel XeSS up to 4X; AMD FSR frame generation remains hidden; strict frame generation cadence (frame synchronization), optical flow source / AMD performance profile / motion estimation quality / content cadence, low latency queue, display synchronization, output cap (off / follow the monitor / customize any frame rate), Smooth Motion instructions.
+> - Default: Save as pop-up window lists the content to be saved and names it; the management page can rename/copy/delete/set startup default. **List presets are completely separate from node presets. **
+> - Node mode is an independent second set of links: switching requires confirmation, and switching back to the list restores the original settings of the list; nodes have all parameters (color adjustment including curves, color mixers, color grading, calibration, LUT); readings are displayed in the empty space at the bottom of the screen; each node is timed, and the color bar at the bottom splits the link time by node; nodes are automatically pushed apart after being put down without overlapping.
+> - Export: Only select from presets (list or node preset), no longer set frame generation separately; code rate can be filled in arbitrarily.
+> - Settings removes the capture card page; the capture card window "tempo" replaces the existing "limit input frame rate" (device frame rate, 0 = inherit format).
 
-前置文档：[`QT_QML_UI_MIGRATION_RESEARCH_PLAN_2026-09-24.md`](QT_QML_UI_MIGRATION_RESEARCH_PLAN_2026-09-24.md)
-（窗口集成和停止条件仍然有效，本文件在它的基础上扩展到整体改版、效果链改造和节点模式）。
+Prerequisite documentation: [`QT_QML_UI_MIGRATION_RESEARCH_PLAN_2026-09-24.md`](QT_QML_UI_MIGRATION_RESEARCH_PLAN_2026-09-24.md)
+(Window integration and stop conditions are still valid, and this document expands on it to the overall revamp, effects chain revamp, and node mode).
 
-## 0. 一句话结论
+## 0. One sentence conclusion
 
-用户提出的顺序是：先做浏览器原型，再改造链路，最后迁移 UI。这个方向是对的，建议做三处调整：
+The order proposed by the user is: first make a browser prototype, then modify the link, and finally migrate the UI. This is the right direction. It is recommended to make three adjustments:
 
-1. **最前面加一个 1–2 天的 Qt 窗口探针。** 先确认 Qt 窗口能不能稳定托管现有视频窗口；如果不行，后面所有 QML 设计都要改，所以最先验证。
-2. **链路改造分两步。** 第一步只加“效果链数据模型 + 效果注册表”，输出与现在逐像素一致；第二步才拆分执行器、放开顺序和 NR 叠层。第一步风险低，而新 UI 必须以它为基础。
-3. **节点模式最后做，并先限定为“单链路自由排序”。** 分支、混合等真正的有向图（DAG）放到以后。
+1. **Add a 1–2 day Qt window probe to the front. ** First confirm whether the Qt window can stably host the existing video window; if not, all subsequent QML designs will have to be changed, so verify it first.
+2. **Link reconstruction is divided into two steps. ** In the first step, only the "effect chain data model + effect registry" is added, and the output is consistent with the current pixel-by-pixel; in the second step, the actuator is split, the sequence and the NR stack are released. The first step is low risk and the new UI must be based on it.
+3. **The node mode is done last and is first limited to "single link free sorting". ** The real directed graph (DAG) such as branching and mixing will be left for later.
 
-原因：极简和专业（列表）两个页面不依赖节点能力，可以先迁到 QML 并交付；节点模式需要引擎支持可变顺序，风险最大，放最后，不拖累前面。
+Reason: The minimalist and professional (list) pages do not rely on node capabilities and can be moved to QML first and delivered; node mode requires the engine to support variable order, which has the greatest risk. Put it last so as not to drag down the front.
 
-## 1. 调研事实（本轮核实）
+## 1. Research facts (verification in this round)
 
-### 1.1 Veyra 现状
+### 1.1 Veyra Current Situation
 
-| 项目 | 现状 | 对本方案的影响 |
+| project | status quo | Impact on this program |
 | --- | --- | --- |
-| UI 技术 | 纯 Win32 控件子类化，用 GDI+ 自绘，背景是 DWM 亚克力（`GlassMaterial.h`，`DWMWA_SYSTEMBACKDROP_TYPE=3`）；没有 Direct2D 和 Qt | 整体替换，不是局部换皮 |
-| UI 规模 | `AppShell.cpp` 1360 行，`SettingsWindow.cpp` 1991 行，另有采集、PS5、屏幕捕获、字幕等面板和约 20 个头文件 | 要迁移的功能点多，需要一份对等清单 |
-| 模式 | 代码里是 `Mode::Daily / Professional` 两种（`UiSessionState.h`）；切换只动布局，不重开源、不提交设置 | 这条“切换不碰引擎”的规则继续保留 |
-| 动画 | 只有 `WorkspaceTransition`，240 ms smoothstep；动画期间推迟约 390 ms 再 `ResizeBuffers` | 新 UI 的动画也必须遵守“视频区尺寸变化不能逐帧 ResizeBuffers” |
-| UI↔引擎边界 | UI 只调用 `EngineController`，没有直接引用 `EnhanceGraph`。例外：`engine` 是全局静态对象，`SettingsWindow` 自己持有 `PresetStore`，少量规则在 UI 重复实现 | 边界基本干净，适合包一层 `PlayerUiFacade` |
-| 快照 | `PlayerSnapshot` 约 70 个扁平字段；UI 每 100 ms / 250 ms 轮询，引擎不主动推送 | QML 侧改为“按差异更新属性”，不整份复制 |
-| 设置提交 | `requestSettings` 整体校验；视频配置变化时 revision+1；失败整套回滚。“哪些改动要重建”由 `EngineController.cpp:855` 附近一长串手写条件决定 | 改成由效果注册表自动推导，避免每加一个效果就改这串条件 |
-| 增强链 | `EnhanceGraph` 是一个约 2190 行的类，`EnhanceGraphDesc` 是一组布尔开关，顺序写死：SR→NR→残差→(Video HDR)→FG，低延迟模式为 NR→SR→FG | 节点模式和 NR 叠层都要求把“固定顺序”改成“数据描述的链” |
-| NR 单实例 | 整个图只有一套 NR 句柄、参数块和纹理，时域历史也只有一份；`DlssNrRuntimeAdapter` 的 IAT 钩子由进程全局标志保护，注释写明同一时刻只能有一个 adapter 会话占用 | NR 叠层需要引擎改造，并且先要验证一个 adapter 能否创建多个 NGX feature |
-| 色彩 | 调色和 3D LUT 合并在导入着色器里 | 如果节点模式允许移动“色彩”节点，需要拆成独立 pass |
-| 预设存储 | 自定义文本格式 `VEYRA_PRESETS` v21，放在 `runtime_local/`，逐版本迁移（mode 6 → RTX VSR 高档就在这里） | 新增 JSON 效果链格式，保留旧格式的读取和迁移 |
-| 历史决定 | “NR 叠层暂缓”（`WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md` Z1、`CURRENT_STATUS.md`）；“多次 NR 本方案不采用”（`QUALITY_OPTIMIZATION_PLAN_2026-09-08.md`） | 这次用户提出恢复 NR 叠层，属于新决定，需用户在确认本方案时明确 |
-| Qt | 没有 `find_package(Qt*)`，也没有 `.qml`；本机未检测到 Qt 工具链 | 需要选定 Qt 版本和安装位置（按规则放在 `E:\项目\Veyra\deps\`） |
+| UI technology | Pure Win32 control subclassing, self-drawn with GDI+, background is DWM acrylic (`GlassMaterial.h`, `DWMWA_SYSTEMBACKDROP_TYPE=3`); no Direct2D and Qt | Whole replacement, not partial skin transplantation |
+| UI scale | `AppShell.cpp` 1360 lines,`SettingsWindow.cpp` Line 1991, plus capture, PS5, screen capture, subtitles and other panels and about 20 header files | There are many functions to be migrated and a peer list is required. |
+| model | The code is `Mode::Daily / Professional` Two kinds (`UiSessionState.h`); switching only moves the layout, does not re-open the source or submit the settings. | This "switching without touching the engine" rule continues to be retained |
+| animation | only `WorkspaceTransition`, 240 ms smoothstep; delay about 390 ms during animation `ResizeBuffers` | The animation of the new UI must also comply with "Video area size changes cannot be frame-by-frame ResizeBuffers" |
+| UI↔Engine Boundary | UI only calls `EngineController`, no direct reference `EnhanceGraph`. exception:`engine` is a global static object,`SettingsWindow` own `PresetStore`, a small number of rules are repeatedly implemented in the UI | The border is basically clean, suitable for wrapping with one layer `PlayerUiFacade` |
+| Snapshot | `PlayerSnapshot` ~70 flat fields; UI polls every 100 ms / 250 ms, engine does not actively push | On the QML side, it is changed to "Update attributes according to differences" and does not copy the entire copy. |
+| Set up submission | `requestSettings` Overall verification; revision+1 when video configuration changes; complete rollback if failed. "What changes need to be rebuilt" by `EngineController.cpp:855` A long list of handwritten conditions nearby determines | Change it to be automatically derived from the effect registry to avoid changing this string of conditions every time an effect is added. |
+| reinforcement chain | `EnhanceGraph` is a class of about 2190 lines,`EnhanceGraphDesc` It is a set of Boolean switches, the order is hard-coded: SR→NR→Residual→(Video HDR)→FG, the low latency mode is NR→SR→FG | Both node mode and NR stackup require changing "fixed order" to "chain of data descriptions" |
+| NR single instance | The entire graph has only one set of NR handles, parameter blocks and textures, and only one copy of the time domain history;`DlssNrRuntimeAdapter` The IAT hook is protected by the process global flag, and the comment states that only one adapter session can be occupied at the same time. | NR overlay requires engine modification, and it must first be verified whether an adapter can create multiple NGX features |
+| color | Color grading and 3D LUTs merged into imported shaders | If the node mode allows moving "color" nodes, it needs to be split into independent passes. |
+| Preset storage | Custom text format `VEYRA_PRESETS` v21, put in `runtime_local/`, migrate version by version (mode 6 → RTX VSR high-end is here) | Added JSON effect chain format, retaining the reading and migration of the old format |
+| historical decision | "NR stack-up hold" (`WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md` Z1, `CURRENT_STATUS.md`); "Multiple NRs are not used in this plan" (`QUALITY_OPTIMIZATION_PLAN_2026-09-08.md`) | This time the user proposes to restore the NR overlay, which is a new decision and needs to be made clear by the user when confirming this plan. |
+| Qt | No `find_package(Qt*)`, nor `.qml`;The Qt toolchain is not detected natively | You need to select the Qt version and installation location (placed according to rules `E:\项目\Veyra\deps\`) |
 
-### 1.2 Magpie（SAOG0721 实验分支）
+### 1.2 Magpie (SAOG0721 experimental branch)
 
-查看的提交：分支 `experimental` 最新提交 `3841698348bfb246623d4acf791984c8b68a577b`；上游 `Blinue/Magpie` 为 `69d6105d56a74d9160716adb4359c3f80909f971`。两者都是 GPLv3。
+Viewed commit: branch `experimental` latest commit `3841698348bfb246623d4acf791984c8b68a577b`; upstream `Blinue/Magpie` for `69d6105d56a74d9160716adb4359c3f80909f971`. Both are GPLv3.
 
-- **数据模型**：一个“缩放模式”就是一串有序效果，每个效果记录 `{名称, 参数表(float), 缩放方式(Normal/Fit/Absolute/Fill), 缩放值}`，全部存在 `config.json` 里。
-- **严格线性链**：`Renderer::_BuildEffects()` 把一张纹理依次穿过所有效果。单个 `.hlsl` 内部可以有多 pass、多输入，但效果和效果之间不能分支或混合。**Magpie 没有节点编辑器。**
-- **参数元数据**：参数在效果文件里用 `//!PARAMETER`、`LABEL`、`DEFAULT`、`MIN`、`MAX`、`STEP` 声明，UI 据此自动生成。该分支还加了：
-  - `//!GROUP` 分组、`//!OPTION` 下拉选项；
-  - 按条件显示或隐藏参数的规则（`EffectParameterRules.h`）；
-  - “改了需重启才生效”的参数队列（`EffectParameterRestart.h`）。
-- **交互**：按分类搜索的“添加效果”选择器；每个效果一张卡片，参数放在弹出面板里；自绘拖动手柄排序（不是上下按钮）；可在工具栏实时调参，双击滑条复位。
-- **该分支新增的效果**：`DLSSNR_AI_Filter` 最多 3 次串行 pass，可配残差、防闪、光流（None/AMDOF/NVOF）；另有 DLSS SR/FG、XeSS FG、FSR2/3/4 和 RTX Video 的 VSR/降噪/HDR。
-- **UI 技术**：UWP XAML（WinUI 2，XAML Islands）加 C++/WinRT。**界面代码无法直接移植到 QML。**
+- **Data Model**: A "zoom mode" is a sequence of ordered effects, each effect is recorded `{name, parameter list (float), scaling method (Normal/Fit/Absolute/Fill), scaling value}`, all exist `config.json` inside.
+- **Strictly linear chain**:`Renderer::_BuildEffects()` Pass a texture through all effects in sequence. single `.hlsl` There can be multiple passes and multiple inputs inside, but effects cannot be branched or mixed. **Magpie does not have a node editor. **
+- **Parameter metadata**: Parameters are used in effect files `//!PARAMETER`, `LABEL`, `DEFAULT`, `MIN`, `MAX`, `STEP` A statement from which the UI is automatically generated. This branch also adds:
+  - `//!GROUP` grouping,`//!OPTION` drop-down options;
+  - Rules to conditionally show or hide parameters (`EffectParameterRules.h`); 
+  - "Changes require restarting to take effect" parameter queue (`EffectParameterRestart.h`). 
+- **Interaction**: "Add Effect" selector searched by category; one card for each effect, parameters are placed in the pop-up panel; self-drawn drag handle sorting (not up and down buttons); parameters can be adjusted in real time on the toolbar, and the slider can be reset by double-clicking.
+- **New effects added to this branch**:`DLSSNR_AI_Filter` Up to 3 serial passes, configurable for residual, anti-flash, optical flow (None/AMDOF/NVOF); and VSR/ denoising /HDR for DLSS SR/FG, XeSS FG, FSR2/3/4 and RTX Video.
+- **UI Technologies**: UWP XAML (WinUI 2, XAML Islands) plus C++/WinRT. **Interface code cannot be directly ported to QML. **
 
-**可以搬的**：
-- 效果“注册表 + 参数元数据”的思路；
-- 条件显示和“实时 / 需重建”的参数标注；
-- 分类搜索式添加效果；
-- 线性链的 JSON 存储格式；
-- DLSSNR 多次串行 pass 的实现方式（作为 NR 叠层的技术参考）。
+**Can be moved**:
+- The idea of effect "registry + parameter metadata";
+- Conditional display and parameter annotation of "real-time/needs reconstruction";
+- Category search-style adding effects;
+- JSON storage format for linear chains;
+- DLSSNR implementation of multiple serial passes (as a technical reference for NR stacking).
 
-按项目规则，移植代码要记录来源仓库、固定提交、许可证和改动，写入 `THIRD_PARTY_NOTICES.md`。
+According to project rules, the source repository, fixed commits, licenses and changes of the transplanted code must be recorded in `THIRD_PARTY_NOTICES.md`. 
 
-**需要自己做的**：节点画布本身，以及 Veyra 的 D3D12 执行器。Magpie 走 D3D11，NGX 接法也不同。
+**What you need to do yourself**: The node canvas itself, and Veyra's D3D12 executor. Magpie uses D3D11, and the NGX connection method is also different.
 
-### 1.3 Qt 相关能力（官方文档）
+### 1.3 Qt related capabilities (official documents)
 
-- **`WindowContainer`（Qt 6.7+）**：可以把外部原生窗口（`QWindow::fromWinId`）放进 QML 场景，并同步位置、尺寸、可见性和裁剪。官方明确说明：被嵌入的窗口**永远盖在 QML 场景之上**，同级或子级 Item 都无法盖住它，要盖住只能再开一个子窗口。
-  [文档](https://doc.qt.io/qt-6/qml-qtquick-windowcontainer.html) ·
-  [Window embedding 博客](https://www.qt.io/blog/window-embedding-in-qt-quick) ·
-  [示例](https://doc.qt.io/qt-6/qtdoc-demos-windowembedding-example.html)
-- **`Popup.popupType: Popup.Window`（Qt 6.8+）**：菜单、提示、下拉可以作为独立顶层窗口显示，外观仍由 QML 绘制，所以能浮在视频窗口上方。
-  [文档](https://doc.qt.io/qt-6/qml-qtquick-controls-popup.html) ·
-  [博客](https://www.qt.io/blog/popups-and-menus-in-qt-quick-6.8)
-- **QuickQanava**：Qt6/QML 节点图库，BSD-3 许可（与 GPLv3 兼容），最低 Qt 6.5。
-  [仓库](https://github.com/cneben/QuickQanava)
+- **`WindowContainer`(Qt 6.7+)**: You can put external native windows (`QWindow::fromWinId`) into a QML scene and synchronize position, size, visibility and cropping. The official statement clearly states: The embedded window is **always covered on the QML scene**. No sibling or sub-level Item can cover it. To cover it, you can only open another sub-window.
+  [document](https://doc.qt.io/qt-6/qml-qtquick-windowcontainer.html) ·
+  [Window embedding blog](https://www.qt.io/blog/window-embedding-in-qt-quick) ·
+  [Example](https://doc.qt.io/qt-6/qtdoc-demos-windowembedding-example.html)
+- **`Popup.popupType: Popup.Window`(Qt 6.8+)**: Menus, prompts, and drop-downs can be displayed as independent top-level windows. The appearance is still drawn by QML, so they can float above the video window.
+  [document](https://doc.qt.io/qt-6/qml-qtquick-controls-popup.html) ·
+  [blog](https://www.qt.io/blog/popups-and-menus-in-qt-quick-6.8)
+- **QuickQanava**: Qt6/QML Node Library, BSD-3 licensed (GPLv3 compatible), minimum Qt 6.5.
+  [storehouse](https://github.com/cneben/QuickQanava)
 
-**由此得出的版本要求**：至少 Qt 6.8。具体版本在探针阶段按当时的 LTS 固定。
+**The resulting version requirements**: at least Qt 6.8. The specific version is fixed according to the LTS at that time during the probe stage.
 
-## 2. 整体视觉方向
+## 2. Overall visual direction
 
-### 2.1 基调
+### 2.1 Tone
 
-- **背景**：取消 DWM 亚克力和半透明玻璃，改为深黑带极轻渐变。例如从左上 `#101014` 径向过渡到 `#08080A`，亮度差控制在 3–4%。
-  - **必须加极轻噪点或抖动**：8 位显示上的暗部渐变很容易出现色带。
-- **层级**：统一用“卡片”：
-  - 底色 `#16161A`，1 px 描边 `rgba(255,255,255,0.06)`，圆角 16–20 px；
-  - 悬停时提亮描边；选中时描边用强调色；
-  - 不用大面积模糊。
-- **文字**：只用三级透明度，即主文字 92%、次要 60%、禁用或提示 38%。
-  - 字号收敛为 12 / 13 / 15 / 20 / 28 五档；
-  - 数字用等宽数字（tabular figures），避免读数跳动。
-- **字体**：随包附带开源字体（如 Noto Sans SC / 思源黑体 + Inter，均为 OFL），不依赖系统里有没有“微软雅黑”。
-- **强调色**：保留现在的橙色作唯一强调色；另有语义色：成功绿、警告黄、错误红、实验紫。节点端口按数据类型着色：SDR 画面白、HDR 画面琥珀、光流蓝。
-- **图标**：继续用现有 Lucide（ISC 许可），统一 1.5 px 线宽。
-- **Logo**：新像素手柄 Logo 用于启动动画和侧栏顶部。**问题**：现在的 `新logo.png` 是 1536×1024、黑底、1.2 MB 的位图。需要一份透明底的矢量版（SVG）或至少透明 PNG，否则侧栏小尺寸会糊，光晕也会带出黑底。
+- **Background**: Removed DWM acrylic and translucent glass, changed to deep black with very light gradient. For example, from the top left `#101014` radial transition to `#08080A`, the brightness difference is controlled at 3–4%.
+  - **Requires minimal noise or jitter**: Dark gradients on 8-bit displays are prone to banding.
+- **Level**: Use "cards" uniformly:
+  - background color `#16161A`, 1 px stroke `rgba(255,255,255,0.06)`, rounded corners 16–20 px;
+  - Brighten the stroke when hovering; use accent color for the stroke when selected;
+  - No need to blur large areas.
+- **Text**: Use only three levels of transparency, 92% for primary text, 60% for secondary, and 38% for disabled or suggested text.
+  - The font size converges to five levels: 12 / 13 / 15 / 20 / 28;
+  - Use tabular figures for numbers to avoid jittery readings.
+- **Font**: The package comes with open source fonts (such as Noto Sans SC / Siyuan Heidi + Inter, both OFL), which does not depend on whether there is "Microsoft Yahei" in the system.
+- **Accent Color**: Keep the current orange as the only accent color; there are also semantic colors: success green, warning yellow, error red, and experimental purple. Node ports are colored by data type: SDR picture white, HDR picture amber, optical flow blue.
+- **Icon**: Continue to use existing Lucide (ISC licensed), unified 1.5 px line width.
+- **Logo**: New pixel handle logo for startup animation and top of sidebar. **Question**: Current `new logo.png` It is a 1536×1024, black background, 1.2 MB bitmap. A vector version (SVG) with a transparent background or at least a transparent PNG is required, otherwise the small size of the sidebar will be blurry and the halo will bring out the black background.
 
-### 2.2 参考图对应
+### 2.2 Reference picture correspondence
 
-| 参考图 | 取什么 | 不取什么 |
+| Reference picture | What to take | Not taking anything |
 | --- | --- | --- |
-| `侧边栏.jpg` | 纯黑窄图标栏包住圆角内容区；图标单色；选中项加底色圆 | 像素云背景 |
-| `专业模式.jpg` | 大视频区在左上，右侧一列信息卡，底部一条卡片带；卡片之间的间距和圆角 | 视频上叠的半透明信息块（技术限制见 §7-1）；无人机罗盘等装饰性仪表 |
-| `性能图标.jpg` | 黑色“流体凹槽”侧标签内竖排环形读数，下方齿轮；环形进度加百分比 | 彩色壁纸 |
-| `节点参考.jpg` | 顶部胶囊标签页；卡片之间用细线连接；链路“时间线”式总览 | 医疗内容 |
-| `节点参考 (2).jpg` | 点阵无限画布；深色节点卡；左右彩色端口点；贝塞尔连线；节点内直接放参数；右侧输出预览卡；底部浮动工具条 | 多人协作光标 |
+| `Sidebar.jpg` | Pure black narrow icon bar surrounds the rounded content area; icons are single color; selected items are circled with a background color | Pixel cloud background |
+| `Professional mode.jpg` | The large video area is on the upper left, a column of information cards on the right, and a card strip on the bottom; the spacing and rounded corners between cards | Translucent information blocks superimposed on the video (see §7-1 for technical limitations); decorative instruments such as drone compasses |
+| `Performance icon.jpg` | Vertical circular readout inside black "Fluid Groove" side label, gear below; circular progress plus percentage | Color wallpaper |
+| `Node reference.jpg` | Capsule tabs at top; thin lines connecting cards; "timeline" overview of links | medical content |
+| `Node reference (2).jpg` | Dot matrix infinite canvas; dark node card; left and right colored port points; Bezier connection; parameters placed directly in the node; output preview card on the right; floating toolbar at the bottom | Multi-person collaboration cursor |
 
-## 3. 三页面与切换
+## 3. Three pages and switching
 
-### 3.1 导航骨架
+### 3.1 Navigation skeleton
 
 ```text
 ┌──┬──────────────────────────────────────────────┐
 │◉ │                                              │
 │  │                                              │
-│▶ │   当前页面内容（极简 / 专业 / 导出）          │
+│▶ │ Current page content (minimalist / professional / export) │
 │⚙︎ │                                              │
 │⇪ │                                              │
 │  │                                              │
@@ -152,285 +152,285 @@
 │♡ │                                              │
 │⋯ │                                              │
 └──┴──────────────────────────────────────────────┘
- 56px 黑色图标栏
+ 56px black icon bar
 ```
 
-- **图标栏**（56 px，纯黑，参考 `侧边栏.jpg`）：
-  - 顶部依次是 Logo、**观影（极简）**、**专业**、**导出**；
-  - 底部依次是 **设置**（全局偏好、组件页、关于）、**支持**（交流群 / 赞助 / 反馈）、**诊断**。
-- **全屏**：图标栏隐藏，只保留全屏控制条。
-- **页面切换**：图标栏的选中指示块用弹性位移动画滑到新图标；内容区做“共享元素”过渡：
-  - 视频区原地缩放到新位置，而不是淡出再淡入；
-  - 右侧面板和底部卡片带弹性滑入，卡片之间错开 30–40 ms 依次出现。
-- **切换规则**：沿用现有约定，切换页面不重开源、不提交设置、不改 revision。
+- **Icon Bar** (56 px, solid black, reference `Sidebar.jpg`): 
+  - The top is Logo, **Viewing (minimalist)**, **Professional**, **Export**;
+  - At the bottom are **Settings** (Global Preferences, Component Page, About), **Support** (Communication Group/Sponsorship/Feedback), and **Diagnosis**.
+- **Full Screen**: The icon bar is hidden, leaving only the full screen control bar.
+- **Page switching**: The selected indicator block of the icon bar slides to the new icon with elastic displacement animation; the content area makes a "shared element" transition:
+  - The video area is zoomed to the new position in place instead of fading out and then fading in;
+  - The right panel and bottom card strips slide in elastically, and the cards appear one after another with a 30–40 ms stagger between them.
+- **Switching Rules**: Following the existing convention, switching pages will not re-source, submit settings, or change revisions.
 
-**为什么不用顶部标签页**：以后功能会越来越多，竖栏能放下更多入口且不挤占视频宽度，也和参考图一致。
+**Why not use the top tab**: In the future, there will be more and more functions. The vertical column can accommodate more entrances without occupying the width of the video, which is consistent with the reference picture.
 
-**关于命名**：代码里叫 Daily，界面上改叫“极简”，内部枚举同步改名，避免文档和代码对不上。
+**About naming**: It’s called Daily in the code, and it’s called "Minimalist" on the interface. The internal enumerations are renamed simultaneously to avoid inconsistency between documents and code.
 
-### 3.2 片源入口（三页共享）
+### 3.2 Film source entrance (three pages shared)
 
-“打开文件 / 采集卡 / PS5 / 屏幕捕获”是**片源**，和“极简 / 专业 / 导出”这三个**工作区**是两件事，不放进图标栏。
+"Open file/capture card/PS5/screen capture" is the **film source**, and the three **workspaces** of "minimalist/professional/export" are two different things and are not placed in the icon bar.
 
-- **极简页**：放在空状态和底栏的“片源”按钮里。
-- **专业页**：放在左上片源卡里。
-- **导出页**：放在“选择输入”里。
-- 三处调用同一个片源面板组件，不写三份。
+- **Minimalist page**: Place it in an empty state and in the "Source" button in the bottom column.
+- **Professional page**: Place it in the source card on the upper left.
+- **Export page**: Place it in "Select Input".
+- Call the same source panel component in three places, do not write three copies.
 
-## 4. 极简模式（观影 / 快速开玩）
+## 4. Minimalist mode (watch movies/quickly start playing)
 
-沿用现在的布局：大画面加底部播放条。重做的是字、按钮和状态表达。
+Keep the current layout: large screen with playback bar at the bottom. Words, buttons and status expressions have been redone.
 
-### 4.1 空状态（没有片源时）
+### 4.1 Empty state (when there is no video source)
 
 ```text
-            [像素手柄 Logo，呼吸光晕]
+            [Pixel handle logo, breathing halo]
 
    ┌──────────┐ ┌──────────┐ ┌──────────┐
-   │ 打开视频  │ │ 采集卡    │ │ PS5 串流  │
+   │ Open video │ │ capture card │ │ PS5 streaming │
    └──────────┘ └──────────┘ └──────────┘
 
-   继续上次：Elgato 4K60 · 1080p60 · YUY2      [开始 ▶]
-   最近文件：xxx.mkv   yyy.mp4
+   Continuing from last time: Elgato 4K60 · 1080p60 · YUY2 [Start ▶]
+   Recent files: xxx.mkv yyy.mp4
 ```
 
-- **“继续上次”**：给游戏玩家一键回到上次的采集设备和格式，这是快速开玩的核心。
-- **三张入口卡**：悬停时轻微上浮并加描边光，点击后弹出对应面板（弹性展开）。
+- **"Continue last time"**: Give gamers one click to return to the last capture device and format, which is the core of quick play.
+- **Three entrance cards**: When hovering, they float slightly and add a stroke light. After clicking, the corresponding panel pops up (elastic expansion).
 
-### 4.2 播放中
+### 4.2 Playing
 
 ```text
 ┌──────────────────────────────────────────────┐
 │                                              │
-│                  视  频                      │
+│ Video │
 │                                              │
 ├──────────────────────────────────────────────┤
 │ ▶  00:12:03 ━━━━━━━●──────────── 01:45:10     │
-│ 🔊━━  字幕  音轨     [画质: 均衡 ▾] [补帧: 2X ▾] ⛶ │
+│ 🔊━━ subtitle audio track [ image quality: balanced ▾] [ frame generation: 2X ▾] ⛶ │
 └──────────────────────────────────────────────┘
 ```
 
-- **画质胶囊**：一键档位 `关 / 流畅 / 均衡 / 极致 / 我的预设…`。档位只是切换预设，背后仍是同一条效果链，和专业模式互通。
-- **补帧胶囊**：`关 / 2X / 3X / 4X…`，只列当前显卡实际可用的倍率。
-- **状态点**：胶囊左侧的小圆点表示状态：绿 = 已生效，黄 = 应用中，红 = 失败已回滚（悬停显示原因）。替代现在一整行的技术文字。
-- **性能小环**：侧边可选一个“流体凹槽”标签，内含 2–3 个环，参考 `性能图标.jpg`，默认折叠。
-  - 可显示：GPU 占用、增强耗时占帧预算百分比、软件提交帧率 / 目标。
-  - 每个环必须写明测的是什么，不能把“软件提交 FPS”写成屏幕刷新率。
-- **播放条交互**：
-  - 播放 / 暂停图标做形变动画；
-  - 进度条悬停时加粗并显示预览；
-  - 音量滑条回弹；
-  - 按钮点击有 0.96 的按压缩放。
+- ** image quality capsule **: one-click gear `Off/Smooth/Balanced/Extreme/My Presets...`. The gears are just switching presets, but there is still the same effect chain behind it, which is interoperable with professional mode.
+- **frame generation capsule**:`Off / 2X / 3X / 4X...`, only lists the magnifications actually available for the current graphics card.
+- **Status dot**: The small dot on the left side of the capsule indicates the status: green = effective, yellow = in application, red = failed and rolled back (hover to display the reason). Replaces the current full line of technical text.
+- **Performance Mini Ring**: Optional "Fluid Groove" label on the side, containing 2–3 rings, ref. `Performance icon.jpg`, folded by default.
+  - Can display: GPU usage, enhancement time-consuming percentage of frame budget, software submission frame rate/target.
+  - Each ring must clearly state what is measured, and "software submission FPS" cannot be written as the screen refresh rate.
+- **Play bar interaction**:
+  - Play/pause icon deformation animation;
+  - The progress bar is bold and displays a preview when hovered;
+  - The volume slider rebounds;
+  - Button clicks have a compression scaling of 0.96.
 
-### 4.3 全屏
+### 4.3 Full screen
 
-保留自动隐藏和 Ctrl+L 锁定。控制条外观与窗口模式统一。它必须是盖在视频上的独立窗口，技术路线见 §7-1。
+Keep auto-hide and Ctrl+L locked. The appearance of the control bar is consistent with the window mode. It must be an independent window covering the video. See §7-1 for technical instructions.
 
-## 5. 专业模式
+## 5. Professional mode
 
-### 5.1 列表视图（默认）
+### 5.1 List view (default)
 
 ```text
 ┌──┬─────────────────────────────┬──────────────────┐
-│  │                             │ [画质][补帧][色彩][声音][显示] │
-│  │         视  频              │ ─────────────── │
-│  │                             │ 效果链 ▸ 超分 → NR×2 → HDR    │
+│ │ │ [ image quality ][ frame generation ][color][sound][display] │
+│ │ Video │ ─────────────── │
+│ │ │ Effect chain ▸ super resolution → NR×2 → HDR │
 │  │                             │                  │
-│  ├─────────────────────────────┤ ▾ 超分辨率  [开]  │
-│  │ 源 1080p60 │ 输出 4K │ 性能 │   RTX VSR · 4K · 高 │
-│  │ 延迟分解   │ 光流 NVOF │ … │ ▾ NR 层 1   [开] ≡ │
-│  └─────────────────────────────┘   原版 · 强度0.8… │
-│                                 │ ▸ NR 层 2   [开] ≡ │
-│                                 │ [+ 添加 NR 层]     │
+│ ├─────────────────────────────┤ ▾ super resolution resolution [on] │
+│ │ Source 1080p60 │ Output 4K │ Performance │ RTX VSR · 4K · High │
+│ │ Delayed Decomposition │ Optical Flow NVOF │ ... │ ▾ NR Layer 1 [On] ≡ │
+│ └────────────────────────────┘ Original version · Strength 0.8... │
+│ │ ▸ NR Layer 2 [On] ≡ │
+│ │ [+ Add NR layer] │
 │                                 │ ▸ RTX Video HDR    │
 └──┴─────────────────────────────┴──────────────────┘
 ```
 
-**右侧检查器**的顶部是一排胶囊分类标签：画质 / 补帧 / 色彩 / 声音 / 显示。**预设**和**截图**在检查器标题栏右侧。导出已独立成页面。
+*At the top of the right inspector** is a row of capsule classification labels: image quality / frame generation / color / sound / display. **Presets** and **Screenshots** are to the right of the Inspector title bar. The export has been separated into pages.
 
-**画质页**解决“东西太多”的办法：
+** image quality page ** Solutions to "too much stuff":
 
-- **链路总览条**：最上方一条细的链路总览，例如“超分 → NR×2 → HDR”，风格参考 `节点参考.jpg` 的连线胶囊。点某一段，下方滚动到并展开对应卡片。
-- **手风琴卡片**：每个效果一张卡。
-  - 标题行：开关、名称、一行摘要（例如“原版 · 强度 0.80 · 实时”）、拖动手柄 ≡、更多菜单（复制 / 删除 / 恢复默认）。
-  - 展开后：先放常用参数，“精细调整”再折叠一层；实验参数带紫色“实验”标签。
-  - 展开和折叠：弹性高度动画，箭头旋转，内容淡入并轻微上移。
-- **NR 叠层**：
-  - “+ 添加 NR 层”在 NR 卡组末尾，新层从按钮位置弹出展开；
-  - 每层独立折叠，可拖动排序、复制、删除；
-  - 层数上限先由引擎能力决定（§6.4），UI 不写死 4。
-- **禁用项保留**：不支持当前显卡的效果仍显示标题和原因（例如“需要 RTX 40 以上”），不直接消失，方便用户找到。
+- **Link overview bar**: A thin link overview at the top, such as "super resolution → NR×2 → HDR", style reference `Node reference.jpg` of connected capsules. Click on a section, scroll below to expand the corresponding card.
+- **Accordion Cards**: One card per effect.
+  - Title row: switch, name, one-line summary (e.g. "Original · Strength 0.80 · Live"), drag handle ≡, more menu (Copy/Delete/Restore Default).
+  - After expansion: put the commonly used parameters first, "fine adjustment" and then collapse one layer; the experimental parameters have a purple "experiment" label.
+  - Expand and collapse: elastic height animation, arrow rotation, content fades in and moves up slightly.
+- **NR Stackup**:
+  - "+ Add NR layer" At the end of the NR deck, the new layer pops up and expands from the button position;
+  - Each layer is folded independently and can be dragged, sorted, copied, and deleted;
+  - The upper limit of the number of layers is first determined by the engine capability (§6.4), and the UI is not hard-coded 4.
+- **Disabled Items Retained**: Effects that do not support the current graphics card will still display the title and reason (such as "requires RTX 40 or above"), and will not disappear directly, making it easier for users to find.
 
-**底部卡片带**参考 `专业模式.jpg`，是只读仪表：
+**Bottom Card Band** Reference `Professional mode.jpg`, is a read-only instrument:
 
-- 源信息：分辨率、帧率、色彩；
-- 输出尺寸；
-- 每个 pass 的 GPU 耗时（沿用现有 GPU timestamp）；
-- 软件排队与显示事件（沿用 09-18 帧同步口径）；
-- 光流后端。
+- Source information: resolution, frame rate, color;
+- output size;
+- GPU time consumption of each pass (inheriting the existing GPU timestamp);
+- Software queuing and display events (following the 09-18 frame synchronization caliber);
+- Optical flow backend.
 
-底部卡片只在专业页显示，更新频率 2–4 Hz。
+The bottom card is only displayed on professional pages and is updated at 2–4 Hz.
 
-**补帧页、色彩页、声音页、显示页**：沿用 `PROFESSIONAL_UI_LAYOUT_PLAN_2026-09-11.md` 已认可的分类和文案表，只换成新卡片样式。
+** frame generation page, color page, sound page, display page**: Inherited `PROFESSIONAL_UI_LAYOUT_PLAN_2026-09-11.md` Approved categories and copy sheets will only be replaced with new card styles.
 
-### 5.2 节点视图（专业模式内切换）
+### 5.2 Node view (switching in professional mode)
 
-专业页右上角有一个“列表 ⇄ 节点”切换。切到节点视图后，主区域变成无限画布。
+There is a "List ⇄ Node" switch in the upper right corner of the professional page. After switching to the node view, the main area becomes an infinite canvas.
 
 ```text
 ┌──┬──────────────────────────────────────┬───────────┐
-│  │ · · · · · · · · · · · · · · · · · · ·│ 预览（视频）│
+│ │ · · · · · · · · · · · · · · · · · ·│ Preview (Video)│
 │  │ ┌────┐   ┌──────┐   ┌──────┐  ┌────┐ │           │
-│  │ │输入 ●──▶●│ 超分  │●──▶●│ NR 1 │●─▶●│输出│ │           │
+│ │ │Input ●──▶●│ super resolution │●──▶●│ NR 1 │●─▶●│Output│ │ │
 │  │ └────┘   │RTX VSR│   │0.8 ▾ │  └────┘ │───────────│
-│  │          └──────┘   └──────┘         │ 选中节点参数│
-│  │     右键：添加效果 ▸ 画质 / 色彩 / …   │ （检查器）  │
-│  │ [适配] [网格吸附] [自动排列] [撤销]    │           │
+│ │ └──────┘ └──────┘ │ Select node parameters│
+│ │ Right click: Add effect ▸ image quality / color / ... │ (Inspector) │
+│ │ [Adapt] [Grid Adsorption] [Auto Arrange] [Undo] │ │
 └──┴──────────────────────────────────────┴───────────┘
 ```
 
-**画布交互**：
+**Canvas Interaction**:
 
-- 滚轮缩放，中键或空格拖动平移，框选；
-- 右键打开分类搜索菜单来添加效果（参考 Magpie 的效果选择器）；
-- 从端口拖线连接；
-- 把节点拖到已有连线上会自动插入；
-- 双击节点展开内嵌参数；
-- 常用参数直接在节点卡内调（像 `节点参考 (2).jpg`），完整参数在右侧检查器。
+- Scroll wheel to zoom, middle key or space drag to pan, frame selection;
+- Right-click to open the category search menu to add effects (refer to Magpie’s effect selector);
+- Drag wires from ports to connect;
+- Dragging a node onto an existing connection will automatically insert it;
+- Double-click the node to expand the embedded parameters;
+- Commonly used parameters can be adjusted directly in the node card (like `Node reference (2).jpg`), complete parameters are in the inspector on the right.
 
-**动画**：新节点弹性落位；连线以流光动画示意“数据方向”，**仅在编辑时播放，播放视频时静止**，避免持续消耗 GPU。
+**Animation**: New nodes are flexibly placed; connections use streamer animation to indicate the "data direction", **only played during editing, and static during video playback** to avoid continuous consumption of the GPU.
 
-**固定节点**：输入节点在左、输出节点在右，都不可删除。补帧放在输出前的专用槽位，不能放到中间（原因见 §6.3）。
+**Fixed Node**: The input node is on the left and the output node is on the right. Neither can be deleted. The frame generation is placed in a dedicated slot before the output and cannot be placed in the middle (see §6.3 for the reason).
 
-**视频放在哪里**是节点视图最大的设计问题，见 §7-4。建议右侧停靠一个固定的“预览”面板显示真实播放画面，下方是选中节点的检查器；预览面板可以用分隔条调整大小，也可以弹出为独立窗口。
+**Where to place the video** is the biggest design issue for node views, see §7-4. It is recommended to dock a fixed "Preview" panel on the right side to display the real playback screen. Below is the inspector for the selected node; the preview panel can be resized using the divider bar, or it can pop up as an independent window.
 
-**第一版只允许单链路**：从输入到输出只有一条路径，可以任意排序、插入、删除、旁路（bypass）。不允许分支和两路混合；UI 给出提示“混合节点以后支持”。
+**The first version only allows a single link**: There is only one path from input to output, which can be ordered, inserted, deleted, and bypassed arbitrarily. Branching and two-way mixing are not allowed; the UI prompts "Mixed nodes will be supported in the future".
 
-- **原因**：单链路可以无损地映射回列表视图，两种视图始终编辑同一份数据；分支需要执行器支持多输入，GPU 开销也会成倍增加。
-- **非法连接**：连线变红，并说明原因，例如“补帧必须是最后一步”“HDR 输出后不能再接仅支持 SDR 的效果”。
+- **Reason**: A single link can be mapped back to the list view losslessly, and the two views always edit the same data; branching requires the executor to support multiple inputs, and the GPU overhead will also increase exponentially.
+- **Illegal connection**: The connection turns red and the reason is explained, such as "frame generation must be the last step" and "cannot be connected after HDR output. Only SDR effects are supported."
 
-**两种视图的关系**：列表视图和节点视图是同一份 `EffectChain` 的两种显示方式。节点坐标另存为“布局元数据”，拖动节点不提交设置、不增加 revision。
+**Relationship between the two views**: List view and node view are the same `EffectChain` two display modes. Node coordinates are saved as "layout metadata", and dragging nodes does not commit settings or add revisions.
 
-## 6. 链路改造（为节点模式和叠层打基础）
+## 6. Link transformation (laying the foundation for node mode and overlay)
 
-原则：解码、音频、采集、PS5、Present、帧同步、导出编码这些链路都不动。只改 `EnhanceGraph` 内部“效果如何被描述和串起来”。每一步都要能与改造前的输出做逐像素对比。
+Principle: The decoding, audio, capture, PS5, Present, frame synchronization, and export encoding links will not move. Only change `EnhanceGraph` Internally "how effects are described and strung together". Each step must be compared pixel by pixel with the output before transformation.
 
-### 6.1 第一步：效果链数据模型 + 效果注册表（不改变行为）
+### 6.1 Step one: Effect chain data model + effect registry (does not change behavior)
 
-- **`EffectChain`**：一个有序的 `EffectInstance` 列表，每项包含 `{instanceId, typeId, enabled, 参数(按类型), 版本}`；另有全局项，如处理尺寸策略、HDR 输出。
-- **`EffectRegistry`**：每种效果注册以下元数据（参考 Magpie 的元数据做法）：
-  - 名称、分类、图标；
-  - 参数表：类型、最小 / 最大 / 步进 / 默认、分组、选项、显示条件；
-  - 每个参数属于“实时生效”还是“需要重建”；
-  - 输入输出能力：SDR/HDR、是否改变分辨率、是否需要光流 / 历史帧；
-  - 位置约束：必须在最后、每条链最多一个、与谁互斥；
-  - 硬件要求：RTX 30/40/50、AMD、Intel。
-- **双向转换**：`EffectChain` 与现有 `EnhancementSettings` 互相转换。测试要求所有现有预设（含 v20 mode 6 迁移）“转过去再转回来”完全一致。
-- **自动推导重建条件**：`EngineController` 的重建判断改为由注册表推导，替换 `:855` 附近的手写列表。旧列表保留作对照测试，对齐后再删。
-- **存储**：新增 JSON 预设格式（`veyra.chain` schema v1），保留 `VEYRA_PRESETS` v21 的读取和迁移。节点布局单独存。
-- **收益**：以后新增效果只需“注册元数据 + 实现 pass”，列表视图、节点检查器、预设存储和重建判断全部自动跟上，UI 不再每次手写一堆控件。这正是现在 UI 越改越乱的根因。
+- **`EffectChain`**: an ordered `EffectInstance` List, each item contains `{instanceId, typeId, enabled, parameters (by type), version}`;There are also global items, such as processing size strategy and HDR output.
+- **`EffectRegistry`**: Each effect registers the following metadata (refer to Magpie’s metadata practice):
+  - Name, category, icon;
+  - Parameter table: type, minimum/maximum/step/default, grouping, options, display conditions;
+  - Whether each parameter is "effective in real time" or "requires reconstruction";
+  - Input and output capabilities: SDR/HDR, whether to change resolution, whether optical flow/historical frames are required;
+  - Position constraints: must be at the end, at most one in each chain, mutually exclusive with whom;
+  - Hardware requirements: RTX 30/40/50, AMD, Intel.
+- **Bidirectional conversion**:`EffectChain` with existing `EnhancementSettings` Convert each other. Testing requires that all existing presets (including v20 mode 6 migrations) be "rolled over and back" exactly the same.
+- **Automatically derive reconstruction conditions**:`EngineController` The reconstruction judgment is changed to be derived from the registry, replacing `:855` Nearby handwritten list. The old list is retained for comparison testing and then deleted after alignment.
+- **Storage**: Added JSON default format (`veyra.chain` schema v1), reserved `VEYRA_PRESETS` Reading and migration for v21. Node layout is stored separately.
+- **Benefits**: New effects in the future only need to "register metadata + implementation pass", and the list view, node inspector, preset storage and reconstruction judgment will all automatically follow. The UI no longer has to hand-write a bunch of controls every time. This is the root cause of the current UI becoming more and more messy as it changes.
 
-### 6.2 第二步：执行器拆分
+### 6.2 Step 2: Executor splitting
 
-- **拆 pass**：把 `EnhanceGraph` 里写死的各个 pass 拆成独立的 `IEffectPass`，统一接口为 `create(尺寸, 格式)`、`execute(命令列表, 输入, 输出, 帧上下文)`、`reset()` 和 GPU 计时。
-- **初期不改顺序**：执行器先严格按现有固定顺序组装。与改造前对比输出像素、每个 pass 的 GPU 时间、reset 行为和日志，必须一致或在记录的误差内。
-- **再开放顺序**：通过校验后，才允许按 `EffectChain` 的顺序执行，非法顺序在提交阶段直接拒绝并回滚。
-- **色彩独立**：色彩 / LUT 目前合并在导入着色器里。只有当用户把色彩节点移出开头位置时，才需要独立 pass；默认位置继续走合并路径，性能不变。
-- **不变的规则**：reset 规则（seek、换源、resize、scene cut 等清空全部历史）改为对链上每个实例逐个执行；导出继续冻结一份链快照。
+- **Remove pass**: Put `EnhanceGraph` Each pass hard-coded in it is separated into independent ones. `IEffectPass`, the unified interface is `create(size, format)`, `execute(command list, input, output, frame context)`, `reset()` and GPU timing.
+- **The order will not be changed in the initial stage**: The actuator is first assembled in strict accordance with the existing fixed order. The output pixels, GPU time of each pass, reset behavior and logs must be consistent or within the recorded error compared to before the transformation.
+- **Re-opening sequence**: After passing the verification, you can press `EffectChain` The order is executed, and the illegal order is directly rejected and rolled back during the submission phase.
+- **Color Independent**: Colors/LUTs are now merged into imported shaders. Only when the user moves the color node out of the starting position, an independent pass is required; the default position continues to follow the merge path, and the performance remains unchanged.
+- **Unchanging rules**: The reset rules (clear all history of seek, source change, resize, scene cut, etc.) are changed to be executed one by one for each instance on the chain; the export continues to freeze a chain snapshot.
 
-### 6.3 顺序约束（节点模式也必须遵守）
+### 6.3 Sequence constraints (node patterns must also comply)
 
-- **补帧（DLSSG / XeSS FG / FSR FG）固定在最后**：XeSS / FSR FG 本来就在 Present Sink 里，OSD 和字幕在补帧之后合成。这是 AGENTS 规定的边界，节点模式不能打破。
-- **SR 与 NR 的两种顺序**已有实现（默认 / 低延迟），其他排列需要逐个验证画质和时域稳定性后才标记为“已验证”。
-- **RTX Video HDR 之后**只允许接支持 HDR 的效果。
-- **允许但未验证的组合**：节点模式可以放开，但要标“未验证”，不能宣称画质提升。
+- ** frame generation (DLSSG / XeSS FG / FSR FG) is fixed at the end**: XeSS / FSR FG is originally in Present Sink, OSD and subtitles are synthesized after frame generation. This is the boundary specified by AGENTS and the node mode cannot break it.
+- **Two orders of SR and NR** have been implemented (default/low latency). Other arrangements need to be verified one by one for image quality and temporal stability before being marked as "verified".
+- **After RTX Video HDR** only effects that support HDR are allowed to be connected.
+- **Allowed but unverified combinations**: Node mode can be released, but it must be marked "unverified" and image quality improvement cannot be claimed.
 
-### 6.4 NR 叠层（单独的技术与画质探针）
+### 6.4 NR stack (separate technology and image quality probe)
 
-这件事以前被暂缓过，建议 UI 设计照做，但**引擎能力先用探针确认**：
+This matter has been postponed before, and it is recommended that UI designers follow this, but **engine capabilities must first be confirmed with probes**:
 
-1. **能力**：同一个 `DlssNrRuntimeAdapter`（全局 IAT 钩子、单一占用标志）能否创建 2–4 个 NR feature 并逐个执行？如果不能，另一条路是像 Magpie 分支那样对同一个 feature 串行执行多次，但这样每层参数不能独立，只能部分满足需求。
-2. **历史**：每层独立的时域历史、`kReset` 和防闪状态。
-3. **成本**：每层的 GPU 时间和显存。1080p 内部处理下叠 2 层是否还能实时，4K 原生下是否可行。结果用来决定默认上限和实时 / 导出分别允许几层。
-4. **画质**：叠层是否真的更好，还是会过锐、出油画感、闪烁。用同一素材做 1 / 2 / 3 层对比，由用户看效果决定是否公开这个功能。
+1. **Ability**: Same `DlssNrRuntimeAdapter`(Global IAT hook, single occupancy flag) Is it possible to create 2–4 NR features and execute them one by one? If not, another way is to execute the same feature serially multiple times like the Magpie branch, but in this way the parameters of each layer cannot be independent and can only partially meet the requirements.
+2. **History**: independent time domain history for each layer,`kReset` and anti-flash status.
+3. **Cost**: GPU time and memory per layer. Can the 1080p internal processing of two layers be overlaid in real time? Is it feasible in 4K native mode? The results are used to determine how many layers are allowed for the default cap and live/export respectively.
+4. ** image quality **: Is overlay really better, or will it be over-sharp, oil-painted, and flickering? Use the same material for 1/2/3 layer comparison, and the user will decide whether to expose this function based on the effect.
 
-探针不通过时：UI 保留“NR 层”结构但上限为 1，或只在导出中允许多层。
+When probe fails: UI retains "NR layers" structure but caps it at 1, or only allows multiple layers in export.
 
-## 7. 问题与风险（用户需要知道的）
+## 7. Problems and risks (what users need to know)
 
-1. **QML 盖不住视频窗口。** 视频是 D3D12 直接画在一个原生子窗口上。Qt 官方说明嵌入的原生窗口总在 QML 之上，因此：
-   - 视频上的半透明信息块、圆角遮罩、毛玻璃这类 `专业模式.jpg` 式的叠加效果，不能用普通 QML 实现；
-   - 全屏控制条、字幕、右键菜单、下拉框都必须是独立的小窗口。菜单类可用 Qt 6.8 的 `Popup.Window`；全屏控制条要单独做一个透明 QML 窗口，或先保留原生的；
-   - 专业页的视频圆角：要么接受直角（视频贴边，外框用卡片描边），要么在最终输出着色器里画圆角遮罩。后者会碰到 Present 路径，改动虽小，也要单独验收。**建议直角。**
-2. **视频区尺寸动画。** 每次改变视频窗口大小都要清空 GPU 队列再 `ResizeBuffers`，会造成卡顿。动画过程中只移动 / 拉伸，结束时再做一次真实 resize，这是现有做法。“弹性动画”对视频区只能用短而克制的曲线，回弹不能让视频反复变大变小。
-3. **UI 动画会和增强抢 GPU。** Qt Quick 只在画面变化时重绘，但长时间循环的发光、流光、呼吸动画会让它每帧都画。规则如下：
-   - 播放时 UI 应静止；
-   - 关键过渡用在渲染线程执行的 Animator；
-   - 性能读数低频刷新；
-   - 设置里提供“减少动画”；
-   - 用同一素材对比 UI 动画开 / 关时的提交间隔和 GPU 时间。
-4. **节点视图里视频放哪。** 把视频放进画布（例如输出节点里）意味着平移和缩放画布时要不停移动 / 改变视频窗口大小，还会被节点遮挡关系卡住；画缩略图则要 GPU→CPU 回读，这是正常播放路径的禁区。所以建议：固定的停靠预览面板 + 可弹出的独立预览窗口，画布只放节点。
-5. **节点自由度越大，测试组合越多。** 每多一种可排序效果，组合数就成倍增加。单链路 + 约束 + “未验证”标注，是可控的范围；分支和混合要等执行器和测试跟上。
-6. **改连线会触发重建。** 创建 NGX feature 可能要几百毫秒，画面会短暂停顿。参数分两类：
-   - 实时参数：拖动时立即生效；
-   - 结构变化（加删节点、改顺序）：松手后才提交，显示“应用中”，失败则整套回滚到上一条可用链。
-7. **两个编辑器、一份数据。** 列表和节点必须编辑同一个 `EffectChain`；预设、极简页的画质档位、导出冻结设置也都基于它。不能出现“节点模式里一套、列表里另一套”。
-8. **导出页独立后的边界。** 旧方案写过“导出期间仍能观看需要补齐工程”。本轮没有核对它当前是否已实现，做导出页前要先确认，不能用 UI 隐藏来冒充后台导出。
-9. **全屏与 HDR、OBS、多显示器。** 换成 Qt 宿主后，这些都要重测：
-   - 独立翻转资格；
-   - HDR 输出状态；
-   - OBS 窗口捕获层级；
-   - 跨 DPI 拖动（U2 曾出过跨屏卡死）。
-10. **体积、启动和许可。**
-    - Qt Quick 运行库大约增加几十 MB（以实际 `windeployqt` 结果为准）。
-    - QML 首次加载要编译，用 `qt_add_qml_module` 的预编译和缓存可以缓解。
-    - Qt 各模块多为 LGPLv3 / GPL，与 Veyra 的 GPLv3 兼容，但要逐模块核对（尤其是特效类模块），动态链接，并写进 `THIRD_PARTY_NOTICES.md`；不能用只有商业许可的模块。
-11. **测试体系要重建。** 现有 `veyra_ui_contract_tests`、`veyra_settings_layout_tests` 等是针对 Win32 的，需要改成：
-    - Facade / 模型的 C++ 单元测试；
-    - Qt Quick Test 页面测试；
-    - 保留“UI 操作不触发重开、seek、revision、图重置”的自动检查。
-12. **过渡期两套 UI。** 在 QML 版与旧版功能对等之前，保留旧 Win32 UI 作为构建选项和回退，不一次性删除。
-13. **暗色渐变色带。** 见 §2.1，要加抖动，并在真机 8 位和 HDR 两种桌面下都看一眼。
-14. **语言。** 从第一天起所有文字用 `qsTr`，以后做英文版不需要返工。
+1. **QML cannot cover the video window. ** Video is D3D12 drawn directly on a native child window. Qt officially states that embedded native windows are always on top of QML, therefore:
+   - Translucent information blocks, rounded corner masks, frosted glass, etc. on the video `Professional mode.jpg` The superposition effect cannot be achieved with ordinary QML;
+   - The full-screen control bar, subtitles, right-click menu, and drop-down box must be independent small windows. Menu classes available for Qt 6.8 `Popup.Window`;The full-screen control bar must be made into a separate transparent QML window, or the native one must be retained first;
+   - Video rounding on the professional page: either accept right angles (video border, outline with card stroke), or draw a rounding mask in the final output shader. The latter will encounter the Present path, and although the changes are small, they must be accepted separately. **Right angle recommended. **
+2. **Video area size animation. ** Every time the video window size is changed, the GPU queue must be cleared and then `ResizeBuffers`, will cause stutter. This is the existing practice of only moving/stretching during the animation, and then doing a real resize at the end. "Elastic animation" can only use short and restrained curves for the video area, and rebound cannot make the video become larger or smaller repeatedly.
+3. **UI animations and enhancements compete with the GPU. ** Qt Quick only redraws when the screen changes, but long-term looping of glow, streamer, and breathing animations will make it redraw every frame. The rules are as follows:
+   - The UI should be still while playing;
+   - Key transitions are used in Animators executed on the rendering thread;
+   - Performance readings are refreshed at low frequency;
+   - "Reduce animation" is available in the settings;
+   - Compare commit interval and GPU time when UI animation is on/off using the same footage.
+4. **Where to place the video in the node view. ** Putting the video into the canvas (such as the output node) means that when panning and zooming the canvas, you have to keep moving/changing the size of the video window, and it will also be stuck by the node occlusion relationship; drawing thumbnails requires GPU→CPU readback, which is a restricted area of the normal playback path. Therefore, it is recommended: fixed docked preview panel + pop-up independent preview window, and only nodes are placed on the canvas.
+5. **The greater the node freedom, the more test combinations. ** For each additional sortable effect, the number of combinations increases exponentially. Single link + constraint + "unverified" label is a controllable range; branching and mixing have to wait for the executor and testing to catch up.
+6. **Changing the connection will trigger a rebuild. ** It may take hundreds of milliseconds to create an NGX feature, and the screen will pause briefly. Parameters are divided into two categories:
+   - Real-time parameters: take effect immediately when dragging;
+   - Structural changes (adding, deleting nodes, changing order): Submit after letting go, and it will display "Applying". If it fails, the entire set will be rolled back to the previous available chain.
+7. **Two editors, one data. ** List and node must be edited in the same `EffectChain`; Presets, minimalist page image quality levels, and export freeze settings are also based on it. There cannot be "one set in node mode and another set in list".
+8. **The boundary of the exported page after it is independent. ** The old plan said that "the project needs to be completed to still be able to be viewed during export". This round has not checked whether it has been implemented. You must confirm it before exporting the page. You cannot use UI hiding to pretend to be a background export.
+9. **Full screen with HDR, OBS, multi-monitor. **After switching to Qt host, these must be retested:
+   - Independent flipping qualifications;
+   - HDR output status;
+   - OBS window capture level;
+   - Drag across DPI (U2 has experienced cross-screen freezes).
+10. **Volume, launch and licensing. **
+    - The Qt Quick runtime library increases by approximately tens of MB (in actual `windeployqt` The result shall prevail).
+    - To compile QML when loading it for the first time, use `qt_add_qml_module` Precompilation and caching can alleviate this.
+    - Most of Qt's modules are LGPLv3/GPL, which is compatible with Veyra's GPLv3, but they need to be checked module by module (especially special effects modules), dynamically linked, and written into `THIRD_PARTY_NOTICES.md`;You cannot use modules with commercial licenses only.
+11. **The testing system needs to be rebuilt. ** Existing `veyra_ui_contract_tests`, `veyra_settings_layout_tests` etc. are for Win32 and need to be changed to:
+    - C++ unit testing of Facade/Model;
+    - Qt Quick Test page test;
+    - Keep the automatic check of "UI operations do not trigger restart, seek, revision, graph reset".
+12. **Two sets of UI during the transition period. ** Keep the old Win32 UI as a build option and fallback until the QML version is functionally equivalent to the old version, not removed in one go.
+13. **Dark gradient ribbon. ** See §2.1, add jitter, and take a look at both real machine 8-bit and HDR desktops.
+14. **language. ** All text from day one `qsTr`, there is no need to rework when making an English version in the future.
 
-## 8. 分阶段计划
+## 8. Phased plan
 
-| 阶段 | 内容 | 产出 / 通过标准 | 规模 |
+| Stage | content | Output / passing standards | scale |
 | --- | --- | --- | --- |
-| **P0 Qt 窗口探针** | 隔离分支；`qt_ui_probe` 目标；Qt 顶层窗口 + `WindowContainer` 托管现有视频 `HWND`，接真实 `EngineController`；测 resize、全屏、`Popup.Window` 菜单盖视频、字幕窗口、DPI、HDR 状态 | 回答 09-24 文档的 5 个问题；有可重复退化就停，改走其他路线 | 小 |
-| **P1 浏览器原型** | 纯 HTML/CSS/JS（不需要 npm，下载即开，也可发布成私有网页链接给内测群看）；做极简、专业列表、专业节点、导出、设置和全部过渡动画；用真实的效果和参数清单做假数据 | 用户逐页确认；冻结设计变量（颜色、间距、圆角、字号、动画时长和弹性参数），导出为一份 JSON，后面直接生成 QML 主题 | 中 |
-| **P2 效果链模型 + 注册表** | §6.1 | 所有现有预设往返一致；重建判断新旧一致；构建 + 现有回归通过；**不改变任何画面输出** | 中 |
-| **P3a NR 叠层探针** | §6.4 | 多实例是否可行、成本表、1/2/3 层对比素材交用户判断 | 小–中 |
-| **P3b 执行器拆分** | §6.2 | 固定顺序下逐像素 / GPU 时间与改造前一致；再开放可验证的顺序；叠层按 P3a 结论接入 | 大 |
-| **P4 QML 极简 + 专业列表 + 导出** | `PlayerUiFacade` + `EffectChainModel` / `EffectCatalogModel`；逐项迁移功能（对等清单包含采集、PS5、屏幕捕获、字幕、比较、截图、预设、诊断、组件页、支持页）；旧 UI 保留为回退 | 功能对等清单全部勾完；UI 命令 P95 ≤ 16 ms；页面切换附加提交间隔 ≤ 100 ms（沿用 09-08 目标，需实测）；HDR / 全屏 / OBS / 多屏回归 | 大 |
-| **P5 节点视图（实验）** | 画布（先评估 QuickQanava，不合适再基于 Qt Quick Shapes 自己写）；单链路编辑；约束校验；右键添加；停靠预览 | 与列表视图双向一致；非法连接全部被拦截并给出原因 | 中–大 |
-| **P6 收尾** | 删除旧 Win32 UI；打包清单与许可；双语 README | 按发布规则另行授权 | 中 |
+| **P0 Qt window probe** | isolate branches;`qt_ui_probe` Target; Qt top-level window + `WindowContainer` Host existing videos `HWND`, then true `EngineController`;Test resize, full screen,`Popup.Window` Menu cover video, subtitle window, DPI, HDR status | Answer 5 questions in the 09-24 document; stop if there is repeatable degradation and take another route | Small |
+| **P1 Browser Prototype** | Pure HTML/CSS/JS (no need for npm, download and open, or publish it as a private web page link for the internal test group to see); make minimalist, professional lists, professional nodes, export, settings and all transition animations; use real effects and parameter lists to make fake data | The user confirms page by page; freezes the design variables (color, spacing, rounded corners, font size, animation duration and elastic parameters), exports it to a JSON, and directly generates a QML theme later | 中 |
+| **P2 Effect Chain Model + Registry** | §6.1 | All existing presets are consistent round-trip; reconstruction judgment is consistent with old and new; build + existing regression passes; **does not change any screen output** | 中 |
+| **P3a NR stacked probe** | §6.4 | Whether multiple instances are feasible, cost table, and 1/2/3 layer comparison materials are left to the user’s judgment. | Small – Medium |
+| **P3b executor split** | §6.2 | The pixel-by-pixel/GPU time under the fixed order is the same as before the transformation; the verifiable order is opened again; the stack is connected according to the P3a conclusion | big |
+| **P4 QML minimalist + professional list + export** | `PlayerUiFacade` + `EffectChainModel` / `EffectCatalogModel`;Migrating features item by item (peer list includes capture, PS5, screen capture, subtitles, comparison, screenshots, presets, diagnostics, component page, support page); old UI retained as fallback | The functional equivalence list is all checked; UI command P95 ≤ 16 ms; additional submission interval for page switching ≤ 100 ms (inherited from 09-08 target, actual measurement required); HDR / full screen / OBS / multi-screen regression | big |
+| **P5 Node View (Experimental)** | Canvas (evaluate QuickQanava first, if not suitable then write your own based on Qt Quick Shapes); single link editing; constraint verification; right-click to add; dock preview | Consistent with the list view in both directions; all illegal connections are intercepted and the reasons are given. | Medium – Large |
+| **P6 Ending** | Remove old Win32 UI; Packaging manifest and licensing; Bilingual README | Separately authorized according to publishing rules | 中 |
 
-说明：
+illustrate:
 
-- P1 与 P0 可以同时进行，互不依赖。
-- P2 完成后，P3 和 P4 理论上可以并行，但建议 P3b 在 P4 之前或至少先合入，避免两边同时大改导致冲突。
-- 每个阶段都在独立分支完成，先打存档点；产物放在 `E:\项目\Veyra\` 对应子目录；合并 main 需要用户验收。
-- 按“有成熟开源就直接搬”的规则：节点画布优先评估 QuickQanava（BSD-3），参数元数据、条件显示和效果选择器参考并按需移植 Magpie 分支（GPLv3，固定提交见 §1.2），逐项登记来源。
+- P1 and P0 can be executed simultaneously and are independent of each other.
+- After P2 is completed, P3 and P4 can theoretically run in parallel, but it is recommended that P3b be merged before P4 or at least first to avoid conflicts caused by major changes on both sides at the same time.
+- Each stage is completed in an independent branch, and the save point is opened first; the product is placed in `E:\项目\Veyra\` Corresponding subdirectory; merging main requires user acceptance.
+- According to the rule of "move directly if there is a mature open source": Node Canvas gives priority to evaluation QuickQanava (BSD-3), parameter metadata, conditional display and effect selector reference and transplant the Magpie branch (GPLv3, see §1.2 for fixed submissions) as needed, and register the source item by item.
 
-## 9. 需要用户确认的决定
+## 9. Decisions that require user confirmation
 
-1. **页面**：确认三个工作区为“极简 / 专业 / 导出”，片源（文件 / 采集 / PS5 / 屏幕）作为三页共享的入口，不放进图标栏。
-2. **节点模式范围**：第一版只做单链路自由排序（推荐），还是一开始就要分支和混合？
-3. **节点视图里的视频**：停靠预览面板 + 可弹出独立窗口（推荐），还是有其他想法？
-4. **NR 叠层**：是否恢复此前“暂缓”的决定，先做 P3a 探针再决定上限（推荐）？
-5. **专业页视频圆角**：直角（推荐，不碰 Present），还是在输出着色器里做圆角？
-6. **强调色**：继续用橙色，还是随新 Logo 改成白色光晕为主的中性配色？
-7. **依赖**：是否接受引入 Qt 6.8+（包体增大、LGPL 模块、需要装到 `E:\项目\Veyra\deps\`）？
-8. **Logo 素材**：能否提供透明底或矢量版的新 Logo？
-9. **执行顺序**：是否同意 P0 探针先行（和 P1 原型并行），再按 P2 → P3 → P4 → P5 推进？
+1. **Page**: Confirm that the three workspaces are "Minimalist/Professional/Export", and the film source (File/Capture/PS5/Screen) is used as the entrance to the three-page sharing and is not placed in the icon bar.
+2. **Node mode range**: Will the first version only do single-link free ordering (recommended), or will it be branched and mixed from the beginning?
+3. **Video in node view**: dock the preview panel + pop up an independent window (recommended), or have other ideas?
+4. **NR Stackup**: Revert to the previous decision to "hold on hold" and do the P3a probe first before deciding on the upper limit (recommended)?
+5. **Professional Page Video Rounded Corners**: Right angles (recommended, don’t touch Present), or rounded corners in the output shader?
+6. **Accent color**: Continue to use orange, or change to a neutral color scheme with a white halo as the new logo?
+7. **Dependencies**: Whether to accept the introduction of Qt 6.8+ (increased package body, LGPL module, need to be installed into `E:\项目\Veyra\deps\`)? 
+8. **Logo Material**: Can you provide a transparent background or vector version of the new logo?
+9. **Execution order**: Do you agree that the P0 probe goes first (in parallel with the P1 prototype), and then advances by P2 → P3 → P4 → P5?
 
-## 10. 本轮记录
+## 10. Record of this round
 
-- **只读检查**：
-  - UI 文件结构、`EngineController` / `PlayerSnapshot` / `EnhancementSettings` 边界、`EnhanceGraph` 顺序与 NR 单实例、预设存储格式；
-  - 既有 UI 方案（09-08 双模式、09-11 专业布局、09-24 Qt 调研）及问题台账 U1/U2/F1/Z1；
-  - `C:\Users\123\Desktop\UI` 下 6 张参考图。
-- **远程只读**：通过 GitHub API 阅读 `SAOG0721/Magpie`（`3841698…`）与上游 `Blinue/Magpie`（`69d6105…`），未下载、未构建。
-- **网络查阅**：Qt `WindowContainer`、`Popup.popupType` 官方文档和博客，QuickQanava 仓库说明。
-- **未执行**：未改代码、未建分支、未装 Qt、未构建、未运行；所有性能、HDR、OBS、全屏结论都是待验证的风险，不是测试结果。
+- **Read Only Check**:
+  - UI file structure,`EngineController` / `PlayerSnapshot` / `EnhancementSettings` boundary,`EnhanceGraph` Sequential and NR single-instance, preset storage formats;
+  - Existing UI solutions (09-08 dual mode, 09-11 professional layout, 09-24 Qt survey) and problem ledger U1/U2/F1/Z1;
+  - `C:\Users\123\Desktop\UI` Next 6 reference pictures.
+- **Remote Read Only**: Read via GitHub API `SAOG0721/Magpie` (`3841698…`) and upstream `Blinue/Magpie` (`69d6105…`), not downloaded or built.
+- **Online View**: Qt `WindowContainer`, `Popup.popupType` Official documentation and blog, QuickQanava repository instructions.
+- **Not executed**: The code has not been changed, no branches have been created, Qt has not been installed, not built, and not run; all performance, HDR, OBS, and full-screen conclusions are risks to be verified, not test results.

@@ -1,123 +1,123 @@
-# 可完全关闭的帧同步方案（2026-09-18）
+# Frame synchronization solution that can be completely turned off (2026-09-18)
 
-## 状态与目标
+## status and goals
 
-状态：隔离实现与本机软件短测已交付，完整硬件验收未完成，结果见[验收报告](../reports/FRAME_PACING_ACCEPTANCE_2026-09-18.md)。开工存档 `6e69eeb` / `checkpoint/pre-frame-pacing-20260918`，施工分支 `codex/frame-pacing-20260918`，工作区 `E:/项目/Veyra/worktrees/frame-pacing-20260918`。未合并 main、推送、发布或重新打包。
+Status: The isolation implementation and the short test of the native software have been delivered, and the complete hardware acceptance has not been completed. The results can be found in [Acceptance Report](../reports/FRAME_PACING_ACCEPTANCE_2026-09-18.md). Start of construction archive `6e69eeb` / `checkpoint/pre-frame-pacing-20260918`, construction branch `codex/frame-pacing-20260918`, workspace `E:/项目/Veyra/worktrees/frame-pacing-20260918`. Not merged into main, pushed, published or repackaged.
 
-实际范围相对原计划的差异：原生 Reflex 仅在无补帧时开放实验调用；FG 下所选 Reflex 显式回退低排队，保留倍率，不宣称 Reflex+FG 完成。XeSS/FSR 提供方路径不施加外部节奏。未迁移输入/呈现线程，未证明本次反馈的唯一根因。PresentMon ETW 权限不足，只有软件驻留与提交间隔实测；真实显示延迟和下文完整硬件矩阵仍待验证。
+The actual scope is different from the original plan: native Reflex only opens experimental calls when there is no frame generation; Reflex selected under FG explicitly falls back to low queuing, retains the magnification, and does not declare Reflex+FG completed. The XeSS/FSR provider path does not impose external cadences. The input/rendering thread was not migrated and the sole root cause of this feedback was not proven. PresentMon ETW has insufficient permissions, and only the software residency and submission intervals are measured; the real display delay and the complete hardware matrix below still need to be verified.
 
-依据用户最新要求：新增功能必须能完全关闭，并提供多个选项供用户权衡节奏与延迟。研发基线是 `codex/fsr41-nvidia-20260918` 当前工作树，包括尚未提交的 FSR4 回退和 1.4.2beta 改动；不能只从当前 HEAD 分支而遗漏这些改动。相关代码证据和官方资料见 [研究记录](../reports/FRAME_PACING_RESEARCH_2026-09-18.md)。
+Based on the latest user requirements: new features must be able to be completely turned off, and multiple options must be provided for users to weigh rhythm and latency. The R&D baseline is `codex/fsr41-nvidia-20260918` The current working tree, including uncommitted FSR4 rollbacks and 1.4.2beta changes; these changes cannot be missed just from the current HEAD branch. For relevant code evidence and official information, see [Research Record](../reports/FRAME_PACING_RESEARCH_2026-09-18.md). 
 
-目标是减少可避免的排队、迟到后突发提交和呈现间隔波动，同时保护音画同步。FPS 数字平滑不等于画面平滑，不能修改统计口径制造改善。当前只确认共享 CPU 线程存在阻塞呈现的结构风险，尚未取得本次反馈的逐帧记录，不能宣称已找到用户机器的唯一根因。
+The goal is to reduce avoidable queuing, late post-burst commits, and render interval fluctuations while protecting audio/video synchronization. FPS digital smoothing is not equal to picture smoothing, and the statistical caliber cannot be modified to make improvements. Currently, it is only confirmed that the shared CPU thread has a structural risk of blocking the presentation. The frame-by-frame record of this feedback has not yet been obtained, and it cannot be claimed that the unique root cause of the user's machine has been found.
 
-新装与升级均默认关闭。保留 RTX 30/40/50 的现有 DLSS 2X–6X 选择，不通过降低倍数、停音频或放慢媒体时钟完成本功能。范围为文件、采集和 PS5 的实时预览；图片、暂停单帧处理和视频导出不受新增限速策略影响。
+New installations and upgrades are turned off by default. Preserving the existing DLSS 2X–6X selection for RTX 30/40/50, this feature is accomplished without lowering the multiplier, stopping audio, or slowing down the media clock. The scope is files, capture, and real-time preview of PS5; pictures, paused single-frame processing, and video export are not affected by the new rate limiting policy.
 
-## 设置与用户可见行为
+## Settings and user-visible behaviors
 
-在现有播放/补帧设置区域增加“帧同步”总开关，默认关闭。开启后可选以下三个模式，总计四种状态：
+Add the "frame synchronization" master switch in the existing playback/frame generation setting area, which is turned off by default. After turning it on, the following three modes can be selected, with a total of four states:
 
-| 状态/模式 | 具体行为 | 延迟与限制 |
+| Status/Mode | specific behavior | Delays and Limitations |
 | --- | --- | --- |
-| 关闭 | 不启用本功能增加的节奏等待、队列限制、VSync 请求或 Reflex 调用；恢复关闭基线 | 仍有正常音画同步、补帧前后帧依赖及系统呈现延迟 |
-| 低排队 | 根据真实 PTS、处理耗时和可用呈现容量安排工作，减少提前堆积；不额外缓存一整张源帧 | 以降低队列驻留为目标；输入断供时不能保证均匀输出，也不保证所有机器延迟下降 |
-| 均匀呈现（前沿） | 在最终 Present 前按输出时间线安排提交，结合资源就绪与显示背压；迟到不成串追赶 | 允许有限余量换节奏，新增软件保留时间设计上最多一个输出帧间隔；不是端到端延迟上限 |
-| NVIDIA Reflex（实验） | 无补帧时原生 NVAPI Sleep/markers；开启 FG 时显式回退低排队 | 本机接口成功、可关闭；未证明额外性能收益，多帧原生标记整合未完成 |
+| closure | Do not enable the cadence waits, queue limits, VSync requests, or Reflex calls added by this feature; resume off baseline | There are still normal audio/video synchronization, frame generation dependencies and system rendering delays. |
+| low queuing | Schedule work based on real PTS, processing time, and available rendering capacity to reduce early accumulation; no additional buffering of an entire source frame is required | The goal is to reduce queue retention; when input is out of supply, uniform output cannot be guaranteed, nor is the delay of all machines guaranteed to be reduced. |
+| Uniform presentation (frontier) | Arrange submissions according to the output timeline before the final Present, combining resource readiness and display back pressure; latecomers will not catch up in a row | Allows limited margin for rhythm changes, and the new software retention time is designed to be at most one output frame interval; it is not the end-to-end delay upper limit |
+| NVIDIA Reflex (experimental) | Native NVAPI Sleep/markers when there is no frame generation; explicit fallback to low queuing when FG is enabled | Native interface successful, can be shut down; additional performance gains not demonstrated, multi-frame native mark integration not completed |
 
-总开关首次开启时默认选“低排队”，之后记住用户最后选择。上述“低排队”与现有改变 NR/SR 执行顺序的“低延迟模式”是不同设置，不能复用其字段或自动修改处理顺序。
+When the main switch is turned on for the first time, "Low Queuing" is selected by default, and the user's last selection is remembered thereafter. The above-mentioned "low queuing" is a different setting from the existing "low latency mode" that changes the order of NR/SR execution, and cannot reuse its fields or automatically modify the processing order.
 
-总开关下另设“显示同步”下拉选项，与节奏模式分开保存：
+There is also a "Display synchronization" drop-down option under the main switch, which is saved separately from the rhythm mode:
 
-- **允许撕裂（默认）**：支持时使用 Present(0) 与 tearing，不请求 VSync；可能出现撕裂。此路径并不天然排斥 VRR。
-- **垂直同步**：请求 VSync，避免撕裂；可能增加显示背压与延迟，不承诺最低延迟。
-- **自动**：按当前输出与呈现能力选择经过验证的同步策略；无法确认 VRR 生效时保守采用兼容的 VSync 路径，状态显示实际选择。硬件支持 VRR 不等于当前 G-SYNC 正在生效。
+- **Allow tearing (default)**: Use Present(0) with tearing when supported, do not request VSync; tearing may occur. This pathway is not naturally exclusive to VRR.
+- **Vertical Sync**: Request VSync to avoid tearing; may increase display backpressure and latency, and does not promise the lowest latency.
+- **Automatic**: Select a verified synchronization strategy based on current output and rendering capabilities; conservatively use a compatible VSync path when VRR cannot be confirmed to be effective, and the status displays the actual selection. Hardware supporting VRR does not mean that G-SYNC is currently in effect.
 
-总开关关闭时，上述下拉控件禁用但保留偏好，实际撤销本功能的显示同步请求。模式切换不覆盖用户的显示同步选择。软件不更改 NVIDIA App、控制面板或显示器设置，不将“刷新率减 3”当作通用规则。首轮不增加自定义 FPS 上限，避免再增加一套相互冲突的限速器。
+When the main switch is turned off, the above drop-down control is disabled but the preferences are retained, which actually cancels the display synchronization request of this function. Mode switching does not override the user's display sync selection. The software does not change the NVIDIA App, control panel, or monitor settings, and does not treat "refresh rate minus 3" as a general rule. The custom FPS limit will not be increased in the first round to avoid adding another set of conflicting speed limiters.
 
-24fps×6=144fps，但 120Hz 屏幕无法每秒完整显示 144 张不同画面。保持用户 6X 设置；需要选择预览呈现帧时如实记录跳过数量，不偷偷改变源速率。23.976 等时间基保持有理数精度，不四舍五入成 24/144 后长期累积误差。
+24fps×6=144fps, but a 120Hz screen cannot fully display 144 different frames per second. Maintain user 6X settings; need to choose the preview to faithfully record the number of skips when rendering frames and not secretly change the source rate. 23.976 etc. The time base maintains rational number accuracy without rounding to 24/144 which accumulates error over time.
 
-## “完全关闭”的执行合同
+## "Completely Closed" Execution Contract
 
-关闭必须是运行时撤销，不只是隐藏 UI 或保存布尔值：
+Closing must be a runtime undo, not just hide the UI or save a boolean:
 
-1. 在拥有线程应用新的策略版本，唤醒本功能的定时等待、容量等待和暂停等待；废止旧策略的 deadline 与排队额度，不继续执行旧版本回调。
-2. 若启用过 Reflex，调用关闭配置撤销低延迟模式、限速与 boost，检查返回值；之后停止本功能的周期性 Sleep/markers 调用。关闭失败必须显示真实状态，不冒充已关闭。
-3. 恢复基线交换链呈现参数与最大帧延迟配置；若需要重建交换链，按生命周期规则一次性排空相关资源，不逐帧等待 GPU，不中断稳态音频。
-4. 模式转换使用 requested/effective/revision 状态；只在拥有线程提交有效状态，UI 不先显示“已生效”。失败时明确保留原生效模式或退回关闭，不暗中换另一种模式。
-5. 用户关闭决定立即持久化，下次启动不得重新启用；其他模式在成功应用后保存。退出时再次保存，画质预设不携带该设置。
+1. Apply the new policy version to the owning thread, and wake up the scheduled waiting, capacity waiting and pause waiting of this function; abolish the deadline and queuing quota of the old policy, and do not continue to execute the old version callback.
+2. If Reflex is enabled, call the shutdown configuration to cancel low-latency mode, speed limit, and boost, and check the return value; then stop the periodic Sleep/markers call of this function. The shutdown failure must show the true status and do not pretend to be closed.
+3. Restore the baseline swap chain rendering parameters and maximum frame delay configuration; if the swap chain needs to be rebuilt, relevant resources will be drained at one time according to life cycle rules, without waiting for the GPU frame by frame, and without interrupting steady-state audio.
+4. Mode conversion uses the requested/effective/revision state; only the owning thread submits the effective state, and the UI does not display "Effective" first. In case of failure, explicitly retain the original effective mode or return to shutdown, and do not secretly change to another mode.
+5. The user-closed decision is persisted immediately and must not be re-enabled on the next startup; other modes are saved after successful application. Save again when exiting, the image quality default will not carry this setting.
 
-关闭不能撤销 GPU fence 的资源安全约束、原有 PTS/音画同步、补帧算法等待后一帧、提供方自身必要调度或 Windows/DWM/驱动设置。它的准确含义是完全关闭本次新增策略，不是承诺零等待或零延迟。
+Turning off cannot revoke the resource security constraints of the GPU fence, the original PTS/audio/video synchronization, the frame generation algorithm waiting for the next frame, the provider's own necessary scheduling or Windows/DWM/driver settings. Its precise meaning is to completely close this new strategy, not to promise zero waiting or zero delay.
 
-独立确认的错误调度与资源生命周期修复对所有模式保留，关闭不应重新启用已修复的 bug。关闭的验收针对“没有新增可选策略开销”，同时用原始基线比较行为。
+Independently confirmed bug scheduling and resource lifecycle fixes are retained for all modes, closing should not re-enable fixed bugs. Closed acceptance is for "no new optional policy overhead" while comparing behavior with the original baseline.
 
-## 调度与后端边界
+## Scheduling and backend boundaries
 
-每条呈现路径只有一个节奏控制拥有者。统一处理媒体 PTS、GPU 就绪、显示容量和取消信号，不叠加多个互相争用的等待循环。不在每个 pass 增加 CPU fence wait，不创建第二套 EnhanceGraph 或播放循环。
+There is only one tempo control owner per rendering path. Unified handling of media PTS, GPU ready, display capacity, and cancel signals without stacking multiple competing wait loops. No additional CPU fence waits for each pass, no second set of EnhanceGraphs or playback loops created.
 
-| 路径 | 处理原则 |
+| path | Processing principles |
 | --- | --- |
-| 自有交换链，无补帧 / DLSS 2X–6X | 软件模式主要接入点；复用现有独立 GPU present queue 与有界 lease/fence 生命周期 |
-| XeSS 或现存 FSR 提供方呈现 | 保留提供方调度拥有权；只有确认其公开能力后才传递对应策略，不在外层重复 pacing。暂不支持的模式显示未生效原因，保持补帧开启及用户偏好，不恢复已撤掉的 FSR UI |
-| Smooth Motion | 不改驱动设置，不控制或统计驱动生成帧；外部 RTSS/驱动限速可能叠加，纳入对照记录 |
-| 导出 / 图片 / 暂停单帧 | 不套用预览节奏控制，不恢复导出资格门禁或结束逐帧扫描 |
+| Own swap chain, no frame generation / DLSS 2X–6X | Main access point for software mode; reuses existing independent GPU present queue with bounded lease/fence lifecycle |
+| Presented by XeSS or an existing FSR provider | Retain the provider's scheduling ownership; only deliver the corresponding policy after confirming its public capabilities, and do not repeat pacing at the outer layer. The currently unsupported mode displays the reason why it is not effective. Keep frame generation enabled and user preferences, and do not restore the removed FSR UI. |
+| Smooth Motion | Do not change the driver settings, do not control or count the frames generated by the driver; external RTSS/driver speed limits may be superimposed and included in the comparison record |
+| Export / Picture / Pause Single Frame | Does not apply preview tempo controls, restore export eligibility gates, or end frame-by-frame scanning |
 
-RTSS 的 Async、Front Edge Sync 和 Reflex limiter 是不同机制，不能当作同一种 NVIDIA 技术。Front Edge Sync 指在原始 Present 调用前等待，不等于在 GPU 开始渲染前等待；Async 不代表没有阻塞或自动异步解码。本方案借鉴其等待位置的区分，不宣称复刻 RTSS 算法。
+RTSS's Async, Front Edge Sync and Reflex limiter are different mechanisms and cannot be regarded as the same NVIDIA technology. Front Edge Sync refers to waiting before the original Present call, which does not mean waiting before the GPU starts rendering; Async does not mean no blocking or automatic asynchronous decoding. This solution draws on its distinction of waiting positions and does not claim to replicate the RTSS algorithm.
 
-RTSS 作者讨论入口：<https://forums.guru3d.com/threads/understanding-fes-mode-is-front-edge-sync-mode-visually-smoother-looking-than-async-back-edge.456412/>。本轮此前仅检索到搜索摘要，论坛正文返回 403；未审计其实现源码和许可，不移植 RTSS 二进制。官方接口依据沿用研究记录中的 NVIDIA/NVAPI 文档，施工时固定实际版本与许可。
+RTSS author discussion entrance:<https://forums.guru3d.com/threads/understanding-fes-mode-is-front-edge-sync-mode-visually-smoother-looking-than-async-back-edge.456412/>. Previously in this round, only the search summary was retrieved, and the forum text returned 403; its implementation source code and license were not audited, and the RTSS binary was not ported. The official interface follows the NVIDIA/NVAPI documents in the research records, and the actual version and license are fixed during construction.
 
-### 阻塞与迟到
+### Blocked and late
 
-先测同步 demux/decode、graph CPU 提交、GPU 依赖和 Present 的分别耗时。如果输入读取阻塞已就绪帧的呈现，优先增加有界预取与可中断读取；队列上限同时约束帧数、时间跨度及内存。不能照搬实时采集的容量 1 mailbox 到文件播放并随意丢弃解码帧。
+First, measure the time taken to synchronize demux/decode, graph CPU submission, GPU dependency and Present. If input reading blocks the rendering of ready frames, increase bounded prefetching and interruptible reading first; the upper limit of the queue also constrains the number of frames, time span, and memory. Cannot copy the capacity of a live capture 1 mailbox to file playback and arbitrarily discard decoded frames.
 
-如果输入隔离后仍需独立呈现线程，先完成显式拥有权设计：图提交线程产生不可变帧任务，呈现拥有线程处理最终字幕/OSD 与 Present；跨线程只传带版本和 fence 的 lease。等待 GPU 依赖使用队列机制，CPU 只在资源轮转必要时等待，不复制纹理形成无界缓存。
+If you still need an independent rendering thread after input isolation, complete the explicit ownership design first: the graph submission thread generates immutable frame tasks, and the rendering owning thread handles the final subtitles/OSD and Present; only the lease version and fence are transferred across threads. Waiting for GPU relies on the use of a queue mechanism. The CPU only waits when resource rotation is necessary and does not copy textures to form an unbounded cache.
 
-均匀模式使用绝对 deadline，避免按“上次醒来时间 + 间隔”累计漂移。迟到时按真实媒体时钟选取仍有显示价值的预览帧，不将过期子帧挤成一串，也不通过延后整条媒体时钟偿还积压。只在受影响的历史边界执行必要 reset，不能每漏呈现一张生成帧就无条件重建全部特征。
+Uniform mode uses absolute deadlines to avoid accumulated drift based on "last wake up time + interval". When late, preview frames that still have display value are selected according to the real media clock, without squeezing expired subframes into a bunch or repaying the backlog by delaying the entire media clock. Only perform necessary resets on affected historical boundaries, and cannot unconditionally reconstruct all features every time a generated frame is missed.
 
-seek、源切换、resize、暂停恢复和 device lost 统一使旧任务失效，保持既有历史 reset 合同，禁止旧 epoch 帧重新出现在画面上。
+seek, source switching, resize, pause recovery and device lost uniformly invalidate old tasks, maintain the existing historical reset contract, and prohibit old epoch frames from reappearing on the screen.
 
-### Reflex 可行性关口
+### Reflex feasibility threshold
 
-保持直接 NGX，不引入 Streamline。先核对 `NvAPI_D3D_SetSleepMode`、`NvAPI_D3D_Sleep` 和 `NvAPI_D3D_SetLatencyMarker` 的设备、线程与帧边界合同，明确源帧和 MFG 子帧的 ID 对应。不能对每张子帧套用源帧限速，不能拿不存在的游戏 simulation/input 阶段制造延迟读数。
+Keep NGX straight, don't introduce Streamline. Check first `NvAPI_D3D_SetSleepMode`, `NvAPI_D3D_Sleep` and `NvAPI_D3D_SetLatencyMarker` The device, thread and frame boundary contract clearly identify the ID correspondence between the source frame and the MFG subframe. Source frame rate limiting cannot be applied to each subframe, and non-existent game simulation/input stages cannot be used to create delay readings.
 
-完整 Reflex+FG 原计划要求接口成功、实际排队变化、可关闭、2X/4X/6X 稳定及音画证据。本轮只交付无补帧的 Reflex 实验调用和有明确状态提示的 FG 回退，不能把整个 Reflex 计划标记完成。无补帧实测未显示优于低排队的额外收益。50 系硬件 Flip Metering 仍是单独研究项，不凭型号或接口成功声称已经接入。
+The full Reflex+FG original plan required interface success, actual queuing changes, switchability, 2X/4X/6X stabilization and audio/video evidence. This round only delivers Reflex experimental calls without frame generation and FG rollback with clear status prompts, and cannot mark the entire Reflex plan as completed. No frame generation. Experimental measurements show no additional benefit over low queuing. 50 series hardware Flip Metering is still a separate research project, and it does not claim to have been successfully connected based on the model or interface.
 
-## 设置存储与改动范围
+## Set storage and change range
 
-- 新建独立 `PresentationSettings` 值类型并传入 EngineController；不塞进 `EnhancementSettings`，不触发无关 NR/SR 重建，也不污染导出参数。
-- `apps/veyra/ui/UiPreferenceStore.h` 当前 `VEYRA_UI 5` 升级为 6；读写字段数量一致，旧 1–5 默认关闭。未知版本或损坏配置保留原文件，沿用原子替换与刷盘。
-- `AppShell.cpp` 负责初始化、切换与持久化；可使用 `save(p, nullptr)` 单独保存 UI 偏好，不覆盖最后应用的画质设置。现有 `PresetStore` v20 不因本功能升级。
-- `SettingsWindow.cpp` 增加总开关、模式和显示同步选择，显示请求/实际状态及失败原因；总开关关闭仍保留上次选择。
-- `EngineController`、`VideoPresenter`、`PresentSink`、相关调度模块处理策略生命周期与背压；仅在证据要求时扩展输入预取或呈现线程。
-- 诊断增加源序号/PTS、子帧序号、目标时间、CPU 观测 GPU 就绪时间、Present 起止、等待原因/时长、队列深度、丢弃原因与策略版本。CPU 观测就绪时间不冒充 GPU 完成 timestamp；显示事件缺失则明确不可用。
+- new independent `PresentationSettings` Value type and passed into EngineController; not stuffed `EnhancementSettings`, does not trigger irrelevant NR/SR reconstructions and does not pollute derived parameters.
+- `apps/veyra/ui/UiPreferenceStore.h` current `VEYRA_UI 5` Upgraded to 6; the number of read and write fields is the same, the old 1–5 are turned off by default. Unknown versions or damaged configurations retain the original files and use atomic replacement and disk flushing.
+- `AppShell.cpp` Responsible for initialization, switching and persistence; can be used `save(p, nullptr)` Save UI preferences separately without overwriting the last applied image quality setting. existing `PresetStore` v20 will not be upgraded with this feature.
+- `SettingsWindow.cpp` Added main switch, mode and display synchronization selection to display request/actual status and failure reasons; the last selection will be retained when the main switch is turned off.
+- `EngineController`, `VideoPresenter`, `PresentSink`The associated scheduling module handles policy lifecycle and backpressure; expanding input prefetch or rendering threads only when evidence requires it.
+- The diagnosis adds source serial number/PTS, subframe serial number, target time, CPU observation GPU ready time, Present start and end, waiting reason/duration, queue depth, discard reason and policy version. The CPU observation ready time does not pretend to be a GPU completion timestamp; the missing event is clearly unavailable.
 
-## 施工顺序与交付物
+## Construction sequence and deliverables
 
-1. 保存当前实际工作树的源码存档，确认包含 FSR4 回退；随后开 `codex/frame-pacing-20260918` 隔离分支/工作区。已完成，存档 `6e69eeb`；不推送、不发布。
-2. 增加低开销测量，取得关闭基线，并用 PresentMon/FrameView 对齐实际显示事件；区分计数窗口波动、输入断供、计算欠速、提交突发和显示失配。
-3. 按证据修复阻塞与迟到追赶，完成拥有权和取消合同；先验证关闭路径，再实施两个软件模式及显示同步。
-4. 接 UI 与独立持久化，完成开启/关闭/重启/跨后端切换回归。
-5. 完成 Reflex 原生接口试验，通过上述可行性关口后开放实验模式；采用成熟开源实现时记录来源、固定提交、许可和改动，不重复造已有可靠实现。
-6. 构建并完成相关自动和实机短测，记录真实失败与未覆盖硬件。用户要求测试包时再打包；不会仅凭本方案发布新版。
+1. Save the source code archive of the current actual working tree and confirm that the FSR4 fallback is included; then start `codex/frame-pacing-20260918` Isolate branches/workspaces. Completed, archived `6e69eeb`;Do not push or publish.
+2. Add low-overhead measurements to obtain shutdown baselines and align actual display events with PresentMon/FrameView; differentiate between count window fluctuations, input blackouts, compute underruns, commit bursts, and display mismatches.
+3. Fix blocking and late catch-up by evidence, complete ownership and cancel contracts; verify closure path before implementing two software modes and display synchronization.
+4. Connect UI and independent persistence to complete opening/closing/restarting/cross-backend switching and regression.
+5. Complete the Reflex native interface test and open the experimental mode after passing the above feasibility threshold; when using mature open source implementation, record the source, fixed submission, license and changes, and do not repeat the existing reliable implementation.
+6. Build and complete relevant automatic and real-machine short tests, and record real failures and uncovered hardware. The test package will be packaged when users request it; no new version will be released based on this solution alone.
 
-本轮产物根目录统一为 `E:/项目/Veyra/`，已生成 `build/frame-pacing-20260918`、`tests/frame-pacing-20260918`、`logs/frame-pacing-20260918`、`tmp/frame-pacing-20260918` 与 `worktrees/frame-pacing-20260918`。未生成新测试包。
+The root directory of this round of products is unified as `E:/项目/Veyra/`, generated `build/frame-pacing-20260918`, `tests/frame-pacing-20260918`, `logs/frame-pacing-20260918`, `tmp/frame-pacing-20260918` and `worktrees/frame-pacing-20260918`. No new test package generated.
 
-## 验收与反证
+## Acceptance and counter-evidence
 
-每项短测不超过 300 秒；稳态对照建议单项 180 秒，单独记录预热。先验证窄范围，再按失败和改动风险扩展组合，不能用庞大矩阵掩盖未实测。
+Each short test should last no more than 300 seconds; the steady-state control recommends a single test of 180 seconds, with a separate warm-up record. Verify the narrow range first, and then expand the combination based on failure and change risks. You cannot use a huge matrix to cover up untested results.
 
-| 检查 | 完成条件 |
+| examine | Completion conditions |
 | --- | --- |
-| 完全关闭 | 各模式开启后关闭，包括等待中、暂停中关闭；旧策略等待被取消，新增周期性限速/Reflex 调用为零，重启仍关闭，既有音画/资源安全正常 |
-| 多选项和保存 | 旧配置迁移、往返、损坏文件保护、关闭后重启、画质预设切换均正确；请求与实际状态不混淆 |
-| 阻塞与追赶 | 可控输入/提交延迟注入可复现；队列有界，取消及时，过期子帧不突发追赶，不让音频变慢 |
-| 节奏和延迟 | 同源同设置对照提交与实际显示间隔 P50/P95/P99、最大断档、队列驻留、音画偏移、丢帧；节奏改善不能靠未报告的延迟积累换取 |
-| 有理数与倍率 | 23.976/24/25/30/60fps，DLSS 2X/4X/6X；不偷改倍率或源 PTS，跨不同刷新率如实记录显示限制 |
-| 生命周期 | 开关连续切换、跨后端、seek、暂停恢复、stop、resize、跨屏、device lost，无死锁、旧帧、悬挂 lease 或关闭失效 |
-| 实际场景 | 固定 60/120/144Hz 与可用 VRR、窗口/全屏、字幕/HDR/窗口捕获；文件先验收，真实采集和 PS5 分别验收，缺设备标未执行 |
-| 硬件与 Reflex | 30/40/50 各有持卡证据；本机 5070 不代替 30/40。记录 NVAPI 返回值与可关闭证据，接口成功不等于性能成功 |
-| 非预览路径 | 导出参数和处理行为不受新增配置影响，未新增产品逐帧结束校验 |
+| Completely closed | Each mode is turned off after being turned on, including waiting and stopping; the old policy waiting is cancelled, the new periodic speed limit/Reflex call is zero, the restart is still turned off, and the existing audio/video/resources are safe and normal. |
+| Multiple options and save | Old configuration migration, round trip, damaged file protection, shutdown and restart, image quality preset switching are all correct; the request and the actual status are not confused |
+| blocking and catching up | Controllable input/submission delay injection is reproducible; the queue is bounded, cancellation is timely, expired subframes do not catch up suddenly, and the audio does not slow down |
+| tempo and delay | Compare the submission and actual display intervals of P50/P95/P99, maximum break, queue dwell, audio/video offset, dropped frames from the same source and settings; rhythm improvement cannot be exchanged for unreported delay accumulation. |
+| Rational numbers and multiples | 23.976/24/25/30/60fps, DLSS 2X/4X/6X; do not change magnification or source PTS, faithfully record display limits across different refresh rates |
+| life cycle | Continuous switch switching, cross-backend, seek, pause and resume, stop, resize, cross-screen, device lost, no deadlock, old frames, suspended lease or shutdown failure |
+| Actual scene | Fixed 60/120/144Hz with available VRR, window/full screen, subtitle/HDR/window capture; files are accepted first, real capture and PS5 are accepted separately, missing device flags are not implemented |
+| Hardware and Reflex | 30/40/50 each have card holding evidence; this machine 5070 does not replace 30/40. Record NVAPI return value and closeability evidence, interface success does not equal performance success |
+| non-preview path | Export parameters and processing behavior are not affected by new configurations. Products that are not added will be verified frame by frame. |
 
-关闭模式对比基线不能出现超出测量波动的新增延迟/吞吐回退；出现则先查开关是否真正旁路。均匀模式若只让 FPS 曲线更平、实际显示间隔未改善，判定收益未证实。Reflex 若未降低排队或导致音画/多帧回归，不宣传降低延迟。
+When comparing the shutdown mode to the baseline, new delays/throughput regressions that exceed the measurement fluctuations cannot occur; if they do, first check whether the switch is truly bypassed. If the uniform mode only makes the FPS curve flatter and the actual display interval does not improve, the benefits are not proven. Reflex is not advertised to reduce latency if it does not reduce queuing or cause audio/video/multi-frame regressions.
 
-主要风险是提供方重复 pacing、VRR 实际状态不可确认和外部限速叠加，本轮没有迁移线程。呈现事件不是屏幕光子延迟测量，未做高速摄影或专用设备测量就不宣称测到端到端显示延迟。已测软件数据和未测项目见验收报告。
+The main risks are repeated pacing by the provider, unconfirmable VRR actual status and superposition of external speed limits. There is no migration thread in this round. Rendering events are not screen photon delay measurements, and we do not claim to have measured end-to-end display latency without high-speed photography or dedicated equipment measurements. Tested software data and untested items are shown in the acceptance report.
 
-下一项唯一验收任务：在反馈者 RTX30/40 机器上以同源、同效果、同倍率对照关闭/低排队/均匀呈现，取得显示事件和音画证据，再决定是否合入发布；本机短测不能证明原用户的长时间波动已经根治。
+The next only acceptance task: use the same source, same effect, and same magnification to control off/low queuing/uniform presentation on the respondent's RTX30/40 machine, obtain display events and audio/video evidence, and then decide whether to merge it into the release; the short test of this machine cannot prove that the long-term fluctuations of the original user have been eradicated.

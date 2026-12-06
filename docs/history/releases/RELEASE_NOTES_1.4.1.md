@@ -1,51 +1,51 @@
 # Veyra 1.4.1
 
-相对公开版本 1.4.0 的修复汇总。发布日期：2026-09-18。
+Summary of fixes relative to public version 1.4.0. Release date: 2026-09-18.
 
-## 重点：RTX 30/40 DLSS 与持续补帧
+## Focus: RTX 30/40 DLSS and continuous frame generation
 
-- 修复 RTX 30/40 无法开启 DLSS 补帧、能力识别不完整及请求高倍率却回落到 2X 的问题，支持最高 6X。兼容初始化覆盖 NGX 初始化、能力查询、Feature 创建与释放，不再只改界面倍率。
-- 修复 RTX 3060 开启补帧直接卡死：恢复真实架构参与网络选择，按上游范围重建兼容程序，修正程序长度、压缩段和字体资源处理。预览兼容探测失败后及时结束子进程，避免异常清理继续拖死播放器。
-- 修复 DLSS 4X/6X 正常运行一段时间后一直“补帧受限”：修正软重置后的统计饥饿、过期呈现成本、重复计入 GPU 等待和固定退避；负载恢复后可重新生成帧。
-- DLSS 增强与呈现使用独立队列和资源交接，实时采集限制在途增强批次，避免旧任务积压、生成帧尚未显示便过期。保持真实时间戳，不以降低播放速度掩盖欠速。
-- 修复 6X 批次数组容量、编码描述符容量和第 4/5 张生成帧的 GPU 计时槽覆盖；播放中切换倍率、暂停、拖动与恢复后同步实际能力。
-- RTX 50 继续使用原生路径，不安装 RTX 30/40 兼容补丁。磁盘上的 NVIDIA DLL 未修改。
+- Fixed the issue of RTX 30/40 being unable to enable DLSS frame generation, incomplete capability recognition, and requesting high magnification but falling back to 2X. Supports up to 6X. Compatible initialization covers NGX initialization, capability query, Feature creation and release, and no longer only changes the interface magnification.
+- Fix RTX 3060 stuck directly when opening frame generation: restore the real architecture to participate in network selection, rebuild compatible programs according to the upstream range, correct program length, compression segment and font resource processing. After the preview compatibility detection fails, the child process is terminated promptly to avoid abnormal cleanup from continuing to drag the player to death.
+- Fix for "frame generation throttling" in DLSS 4X/6X after running normally for a while: Fixed stat starvation after soft reset, expired rendering costs, double counting of GPU waits and fixed backoff; frames can be regenerated after load resumes.
+- DLSS enhancement and rendering use independent queues and resource handovers, and real-time capture limits enhancement batches in progress to avoid the backlog of old tasks and the expiration of generated frames before they are displayed. Keep real timestamps and don't cover up underspeed by slowing down the playback speed.
+- Fixed GPU timing slot coverage for 6X batch array capacity, encoding descriptor capacity, and 4th/5th generated frame; actual ability to synchronize after switching magnification, pausing, dragging, and resuming during playback.
+- RTX 50 continues to use the native path and does not install the RTX 30/40 compatibility patch. The NVIDIA DLL on disk is not modified.
 
-受影响用户已在本轮测试后确认“测试好了都可用”；这是用户实卡反馈，不是开发机对所有 30/40 型号的覆盖。兼容解锁仍为社区实验功能，来源、固定提交及改动见 `THIRD_PARTY_NOTICES.md`。
+Affected users have confirmed after this round of testing that "everything is usable after testing"; this is user feedback on actual cards, not coverage of all 30/40 models by development machines. Compatibility unlocking is still a community experimental function, please see the source, fixed submissions and changes `THIRD_PARTY_NOTICES.md`. 
 
-## 播放器
+## player
 
-- MKV 内嵌字幕可以选择，主字幕和副字幕独立设置，选中即启用。多轨字幕改为单次后台扫描并渐进显示，不再为每条字幕重复扫描整部影片。
-- 增加内嵌音轨选择，可切换英语、西班牙语等语言，保留播放位置、暂停状态与音量；导出也使用所选音轨。
-- 优化大 MKV 打开与拖动：音频跳转使用视频索引定位后裁切，去掉拖动结束的重复 seek。测试文件含 32 条字幕、17 条音轨；本机热缓存首帧约 367ms，数次跳转约 31ms，其他机器和冷缓存可能不同。
-- 修复启动增强期间拖动导致音视频互相等待；无声文件欠速时保持媒体时钟推进，按真实时间均匀跳过过期预览机会。
-- 修复 NR、SR、NR 运行版本等设置关闭软件后丢失；效果总开关关闭时仍保存已调好的参数。
-- 播放时阻止系统自动休眠和屏保，全屏观看无需定时触碰鼠标；暂停、停止和关闭时释放请求。
-- 修正先开 NR 再开 XeSS 时代理交换链缓冲索引不一致，资源屏障、绘制和呈现使用同一个缓冲区索引。
-- 整合 1.4.0 发布后的色彩分组折叠、预设保存行、底部设置状态和测试启动脚本改进。
+- MKV embedded subtitles can be selected, and the main subtitles and subtitles can be set independently. They are enabled when selected. Multi-track subtitles are changed to a single background scan and progressive display, instead of repeatedly scanning the entire video for each subtitle.
+- Added built-in audio track selection, you can switch between English, Spanish and other languages, and retain the playback position, pause state and volume; the selected audio track will also be used for export.
+- Optimize large MKV opening and dragging: audio jumps are cropped after positioning using the video index, and repeated seek at the end of dragging is removed. The test file contains 32 subtitles and 17 audio tracks; the local hot cache first frame is about 367ms, and several jumps are about 31ms. Other machines and cold cache may be different.
+- Fixed the issue where dragging during startup enhancement causes audio and video to wait for each other; when silent files are underspeed, the media clock is kept advanced and expired preview opportunities are evenly skipped according to the real time.
+- Fixed the problem of NR, SR, NR running version and other settings being lost after closing the software; the adjusted parameters are still saved when the effect master switch is turned off.
+- Prevent the system from automatically sleeping and screensaver when playing, and watch full screen without touching the mouse regularly; release the request when pausing, stopping and closing.
+- Fixed the inconsistency in the agent swap chain buffer index when opening NR first and then XeSS. Resource barrier, drawing and rendering use the same buffer index.
+- Integrates color grouping collapse, preset save row, bottom settings status and test launch script improvements since the 1.4.0 release.
 
-## 采集与音频
+## capture and audio
 
-- 修复音频输出设备短暂故障时，仍在输入的音频未被统计，进而被误判断流并重启整个采集图的问题；恢复输出期间不积压陈旧音频，真正的输入断流仍能恢复。
-- 修复音频恢复和启动 seek 的状态切换，补充持续欠速、输出中断和恢复的回归检查。
-- 合并 AVerMedia 音频切换修复：使用设备树中的真实名称定位视频功能，按组件要求等待初始化与卸载，在当前连接内尝试另一 USB 功能，并保留厂商组件自身的错误日志。具体圆刚型号的 5.1 直通仍需逐台验收。
+- Fixed the problem that when the audio output device fails briefly, the audio that is still input is not counted, and the stream is misjudged and the entire capture graph is restarted; stale audio is not accumulated during the output recovery period, and the real input interruption can still be restored.
+- Fixed state switching for audio recovery and seek startup, and added regression checks for persistent underspeed, output interruption, and recovery.
+- Merged AVerMedia audio switching fixes: Locate the video function using its real name in the device tree, wait for initialization and uninstallation as required by the component, try another USB function within the current connection, and keep the manufacturer component's own error log. The 5.1 pass-through of specific AVerMedia models still needs to be accepted on a unit-by-unit basis.
 
-## 导出
+## Export
 
-- 固定匹配的 NVENC 13.0 ABI，修复只回退 apiVersion 却沿用另一套结构定义的问题；能力/版本查询用于诊断，实际调用失败时保留系统编码器回退和具体错误。
-- 取消 120 帧资格扫描、严格 CFR 资格门禁、独立 FG 预探测、音轨查询/损坏标记的提前拦截，以及结束后重新打开成片逐帧解码检查。编码、封装、关闭文件完成后直接结束，避免额外等待整片复检。
-- 可变帧率按真实源帧时间间隔封装，编码帧号与封装时间戳分开管理；缺失或倒退时间戳自动补齐并记录。源帧全部保留，生成帧按相邻源帧间隔分配。
-- 修复 6X 导出资源容量、帧池回调释放顺序、取消后清理和 worker 错误回传；导出不再静默改成 2X 或关闭补帧。
-- 导出使用当前请求的效果与所选音轨，不再等待预览先成功出帧；HDR 选择 H.264 时自动改用 HEVC Main10。
-- 实际编码、封装、写盘失败仍报告错误，已有文件保护仍保留。重复帧只用于时间槽补齐，不计作 DLSS 生成帧。
+- Fixed matching NVENC 13.0 ABI, fixed the problem of only rolling back apiVersion but using another set of structure definitions; capability/version query is used for diagnosis, and the system encoder fallback and specific errors are retained when the actual call fails.
+- Eliminates 120-frame qualification scans, strict CFR qualification gates, independent FG pre-detection, early interception of track queries/corruption flags, and reopens finished film frame-by-frame decoding checks after completion. Encoding, encapsulation, and file closing are completed directly to avoid additional waiting for the entire film to be re-inspected.
+- The variable frame rate is encapsulated according to the real source frame time interval, and the encoding frame number and encapsulation timestamp are managed separately; missing or backward timestamps are automatically completed and recorded. All source frames are retained, and generated frames are distributed according to the intervals between adjacent source frames.
+- Fixed 6X export resource capacity, frame pool callback release sequence, post-cancellation cleanup and worker error postback; export no longer silently changes to 2X or turns off frame generation.
+- Export uses the currently requested effect and selected audio track, no longer waiting for the preview to successfully frame out first; HDR automatically switches to HEVC Main10 when H.264 is selected.
+- If the actual encoding, encapsulation, or disk writing fails, an error will still be reported, and existing file protection will still be retained. Duplicate frames are only used for time slot completion and are not counted as DLSS generated frames.
 
-## 验证与边界
+## Validation and Boundaries
 
-- 用户确认最新测试包可用；开发机为 RTX 5070 / 616.56。此前本机通过真实 NR/FG、强制 Ampere/Ada 2X 至 6X 生命周期、实际异常探测恢复、字幕/音轨/设置、音频连续性、导出和 USB3 采集故障恢复测试。正式版本构建、交付短测和解压包证据见 [发布记录](RELEASE_1.4.1_EXECUTION.md)。
-- 部分合成图案仍存在内容相关的 6X 插值位置偏差。高分辨率 NR+SR+FG 可能超过单帧预算，低总 GPU 占用不代表串行链路一定能达到目标帧率；本次不承诺 4K 全增强 360fps。
-- 原 5090 NR→XeSS 故障未在本机复现，已修正确定的缓冲索引问题并验证两种启用顺序；不能据此认定所有类似卡死均已覆盖。
-- AMD/Intel 导出、全部采集卡/音频设备和长片整段播放未逐一验收；HDR MaxCLL/MaxFALL 仍沿用来源，未重新计算。
-- 运行组件沿用原包，社区 NR 组件保留 `HashMismatch` 标识；不代表 NVIDIA、Intel 或 AMD 认证。附 patched FFmpeg 与 Remote Play 对应源码和第三方许可证。
+- The user confirmed that the latest test package is available; the development machine is RTX 5070 / 616.56. This unit was previously tested with real NR/FG, forced Ampere/Ada 2X to 6X lifecycle, real anomaly detection recovery, subtitles/tracks/settings, audio continuity, export and USB3 capture crash recovery. For the official version construction, short test delivery and decompression package evidence, please see [Release Record](RELEASE_1.4.1_EXECUTION.md). 
+- Some composite patterns still suffer from content-dependent 6X interpolated position bias. High-resolution NR+SR+FG may exceed the single frame budget, and the low total GPU usage does not mean that the serial link will definitely reach the target frame rate; this time there is no commitment to 4K fully enhanced 360fps.
+- The original 5090 NR→XeSS failure has not been reproduced on this machine. The identified buffer index problem has been corrected and the two enabling sequences have been verified; it cannot be concluded that all similar stucks have been covered.
+- AMD/Intel export, all capture cards/audio devices and full-length playback are not accepted one by one; HDR MaxCLL/MaxFALL still uses the source and is not recalculated.
+- The running components continue to use the original package, and the community NR components are retained. `HashMismatch` logo; does not imply NVIDIA, Intel or AMD certification. Attached is patched FFmpeg and Remote Play corresponding source code and third-party licenses.
 
 ## English
 

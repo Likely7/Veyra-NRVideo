@@ -1,15 +1,15 @@
-# 浏览器窗口捕获全屏挂起修复
+# Browser window capture full screen hang fix
 
-用户提供三份日志、三个2026-11-15挂起转储。独立codex/browser-capture-hang-20261115，基线main2f0e499；此前采集录音分支、Claude日落/AMD分支、主线与原正式包保留。
+The user provides three logs and three 2026-11-15 hang dumps. Independent codex/browser-capture-hang-20261115, baseline main2f0e499; the previous capture recording branch, Claude sunset/AMD branch, mainline and original official package are retained.
 
-两个转储分别对应owner34588、6284，2.1.6映像时间戳/尺寸匹配公开原件。使用原发布构建的对象/库在E盘新目录只重链接映射，.text起点与13681664字节逐字节相同；不改原build/EXE。栈和寄存器证实在FrameCompletionRates::xess逐次写入deque的循环中，剩余计数接近UINT64_MAX。日志显示3840x2159→3840x2160后XeSS交换链重建，累计数归零，而EngineController无符号减去旧值。第三个转储在NVIDIA PTX JIT，15.253秒后日志继续处理，不与前两次永久挂起混同。REA MCP工具未连接，实际证据来自本机PE/转储解析与链接映射，不伪称REA工具返回Evidence。
+The two dumps correspond to owner34588 and 6284 respectively, and the 2.1.6 image timestamp/size matches the public original. The objects/libraries built using the original release will only be relinked and mapped in the new directory on drive E. The starting point of.text will be the same as 13681664 bytes byte by byte; the original build/EXE will not be changed. The stack and registers confirm that in the loop where FrameCompletionRates::xess writes to the deque one after another, the remaining count is close to UINT64_MAX. The log shows that after 3840x2159→3840x2160, the XeSS swap chain is rebuilt, the cumulative number returns to zero, and EngineController subtracts the old value unsigned. The third dump is in NVIDIA PTX JIT, and the log continues to be processed after 15.253 seconds, which is not to be confused with the first two permanent hangs. The REA MCP tool is not connected. The actual evidence comes from the native PE/dump parsing and link mapping. It is not falsely claimed that the REA tool returns Evidence.
 
-修复两层：提供方计数以会话代数及回退识别重置，单独消费presented/generated增量、设置修订用当前总数作基线；统计窗口按带权批次计数、工作量不再随外部count增长。保持吞吐语义，不把计数当物理屏幕FPS，不更改FG算法/倍数/颜色/采集API。
+Two levels of repairs: Provider counts are reset with session generation and rollback identification, presented/generated increments are consumed separately, setting revisions use the current total as the baseline; the statistics window is counted in weighted batches, and the workload no longer increases with the external count. Keep throughput semantics, don't count counts as physical screen FPS, don't change FG algorithm/multiplier/color/capture API.
 
-验证：现场近2^64输入旧版有限时负例/新版回归、计数代数/回退/延迟生成报告；构建主程序和相关合同/调度；真实WGC动态窗口重复尺寸变化＋XeSS2X/4X/HDR，若本机可用再做浏览器视频全屏/退出切换。无同硬件实测不宣称用户RTX5090实卡已验。所有输出E:/项目/Veyra/{build,tests,logs,tmp,reports,test-packages}/codex-browser-capture-hang-20261115；构建2并发/≤900秒、每测试≤300秒。无合main/push/Release/关机。
+Verification: Field nearly 2^64 input old version limited time negative example/new version regression, counting algebra/rewind/delay generation report; build the main program and related contracts/scheduling; real WGC dynamic window repeated size changes + XeSS2X/4X/HDR, if the machine is available, then do the browser video full screen/exit switch. There is no actual testing of the same hardware and it does not claim that the user's RTX5090 real card has been verified. All output E:/项目/Veyra/{build,tests,logs,tmp,reports,test-packages}/codex-browser-capture-hang-20261115; build 2 concurrent/≤900 seconds, each test ≤300 seconds. No combination of main/push/Release/shutdown.
 
-## 已执行结果与后续整合
+## Executed results and subsequent integration
 
-主程序构建317秒，增量4.4秒；live_timing、repair_contract、presentation_worker退出0。真实WGC自建动态窗口＋XeSS 2X/4X各约21秒，分别六次尺寸变化，约490/512帧，停止正常回收；两组控制台各有六条provider-count-reset，无ERROR。测试结果JSON的counterResets未包含控制台日志，不能将其空数组理解成没有重置。尚未完成真实浏览器视频全屏操作或用户RTX5090复测；第三份转储的JIT等待不是本次无符号下溢。
+The main program takes 317 seconds to build, with an increment of 4.4 seconds; live_timing, repair_contract, and presentation_worker exit 0. The real WGC self-built dynamic window + XeSS 2X/4X each takes about 21 seconds, changes in size six times, about 490/512 frames, and stops normal recycling; the two consoles each have six provider-count-resets and no ERROR. The counterResets of the test result JSON does not contain the console log, and its empty array cannot be understood as no reset. The real browser video full-screen operation or user RTX5090 retest has not yet been completed; the JIT wait of the third dump is not this unsigned underflow.
 
-用户最新授权整理全部修复、合并本地main并构建2.1.9，本分支按原代码保留快照后进入该整合；不推送、不发布、不关机。
+The user's latest authorization is to organize all repairs, merge the local main and build 2.1.9. This branch retains the snapshot according to the original code and then enters the integration; no push, no release, no shutdown.

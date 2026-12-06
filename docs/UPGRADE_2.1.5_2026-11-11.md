@@ -1,47 +1,47 @@
-# 升级到 2.1.5（定制版 + 作者版双切换）
+# Upgrade to 2.1.5 (customized version + author version double switching)
 
-2026-11-11。作者发布 2.1.5，包在 `D:\下载\DLSS5\Veyra-2.1.5-NVIDIA-win64-portable`。
+2026-11-11. The author releases 2.1.5, packaged in `D:\Download\DLSS5\Veyra-2.1.5-NVIDIA-win64-portable`. 
 
-## 结果
+## result
 
-- 定制分支：`test/merge-215`（`eee01fbe`），在 `test/merge-214` 基础上 merge `v2.1.5`（`dc6f6e1e`）。
-- 部署目录：`D:\Program\Veyra-2.1.5-NVIDIA-win64-portable`。
-- 定制 exe：`1f5b20167929da0003069072bae14820ffa4a44d3b5bfa25da4bfdb1bf529895`（Ninja 构建）。
-- 作者 exe：`87d6b491bd3fdb793c6e3feb2a8ae0b2c9edeb3be0f392b32be4661a510509bd`（与作者包 manifest 一致）。
-- 双切换实测：作者版 ↔ 定制版均启动成功，当前停在定制版。
-- `scripts/verify-build.ps1` 全过：构建、三个单元测试（567/462/334）、部署一致性、运行时 0 条 ERROR。
+- Custom branch:`test/merge-215` (`eee01fbe`),exist `test/merge-214` Based on merge `v2.1.5` (`dc6f6e1e`). 
+- Deployment directory:`D:\Program\Veyra-2.1.5-NVIDIA-win64-portable`. 
+- Custom exe:`1f5b20167929da0003069072bae14820ffa4a44d3b5bfa25da4bfdb1bf529895`(Ninja build).
+- Author exe:`87d6b491bd3fdb793c6e3feb2a8ae0b2c9edeb3be0f392b32be4661a510509bd`(Same as author package manifest).
+- Actual test of double switching: author version ↔ customized version are all started successfully, and currently stop at the customized version.
+- `scripts/verify-build.ps1` Passed all: build, three unit tests (567/462/334), deployment consistency, 0 runtime ERRORs.
 
-## 上游 2.1.5 更新（2.1.4..v2.1.5，7 个提交、16 文件）
+## Upstream 2.1.5 update (2.1.4..v2.1.5, 7 commits, 16 files)
 
-- **去重后的补帧节奏**：图内补帧按去重后的内容时间轴安排呈现，减少 40 FPS 内容 / 60 Hz 采集时相邻帧忽快忽慢。
-- **异常采集时间戳校正**：驱动时间戳持续偏离稳定回调节奏时按实际采集节奏推进；正常 59.94/60 Hz 时间戳照常使用，音频同步仍读驱动原始时间。
-- 其余为发布记录（版本号、更新说明、微信群二维码）。
+- **Rhythm of frame generation after deduplication**: The frame generation in the picture is arranged according to the content timeline after deduplication. When reducing 40 FPS content/60 Hz capture, adjacent frames are fast and slow.
+- **Abnormal capture timestamp correction**: When the driver timestamp continues to deviate from the stable callback rhythm, it is advanced according to the actual capture rhythm; the normal 59.94/60 Hz timestamp is used as usual, and the audio synchronization still reads the original time of the driver.
+- The rest are release records (version number, update instructions, WeChat group QR code).
 
-## 合并与冲突
+## Merges and conflicts
 
-2 个冲突：
+2 conflicts:
 
-| 文件 | 处理 |
+| document | deal with |
 |---|---|
-| `docs/CURRENT_STATUS.md` | 保留两边（上游段在前、本地记录在后） |
-| `src/engine/EngineController.cpp` | `liveLoop` 的 lambda 捕获列表：采用上游 2.1.5 版本（`smoothAnchor` → `smoothTransportAnchor` 改名，新增 `captureClockCorrected`、`driverPts100ns`），并补回本地定制的 `seekDemuxDone` |
+| `docs/CURRENT_STATUS.md` | Keep both sides (upstream segment first, local record last) |
+| `src/engine/EngineController.cpp` | `liveLoop` lambda capture list: using upstream version 2.1.5 (`smoothAnchor` → `smoothTransportAnchor` Rename, add `captureClockCorrected`, `driverPts100ns`), and fill in the locally customized `seekDemuxDone` |
 
-`seekDemuxDone` 是本地 seek 修复带来的捕获变量，上游 2.1.3/2.1.4/2.1.5 都没有，合并时容易丢。
+`seekDemuxDone` It is a capture variable brought by the local seek repair. It is not available in the upstream 2.1.3/2.1.4/2.1.5 and is easily lost during merging.
 
-## 部署与验证
+## Deployment and verification
 
-- 部署结构同前：`.orig`（作者）/ `.custom`（定制）、`qml.orig` / `qml.custom`、两个 `.cmd`、`版本切换说明.txt`。
-- 着色器差异仍为 2 个（`PresentBlit_ps.dxil`、`YuvToLinearRgb.dxil`）。
-- 用户数据从 2.1.4 迁移：`user-data-2.0.0-p5`（8 文件）与 `user-data-2.0.0-author`（3 文件）；预设库/会话版本号未变（库 21 / 会话 16），2.1.4 的存档直接可用。
-- B 站登录态在 `%LOCALAPPDATA%\Veyra`，不受影响。
+- The deployment structure is the same as before:`.orig`(author)/ `.custom`(custom made),`qml.orig` / `qml.custom`,two `.cmd`, `Version switching instructions.txt`. 
+- The shader difference is still 2 (`PresentBlit_ps.dxil`, `YuvToLinearRgb.dxil`). 
+- User data migrated from 2.1.4:`user-data-2.0.0-p5`(8 files) with `user-data-2.0.0-author`(3 files); default library/session version numbers unchanged (bank 21/session 16), 2.1.4 archives available out of the box.
+- Bilibili login status is now `%LOCALAPPDATA%\Veyra`, not affected.
 
-## 未验证
+## Not verified
 
-- 2.1.5 的采集预览改动只在采集卡上体现（40 FPS 内容 / 60 Hz 采集 / VFG 3× 的 P99 与 1% low），本机无采集卡，未实测；
-- 本地定制功能（B 站、DV、字幕、缓冲门控、自动补帧倍数）只做了启动检查，未逐项回归。
+- The capture preview changes in 2.1.5 are only reflected on the capture card (40 FPS content / 60 Hz capture / VFG 3× P99 and 1% low). This machine does not have a capture card and has not been tested;
+- Local customization functions (Bilibili, DV, subtitles, buffer gating, automatic frame generation multiples) only have startup checks and have not been returned item by item.
 
-## 其它
+## other
 
-- `scripts/verify-build.ps1` 的默认部署目录已更新为 2.1.5。
-- 2.1.4 部署目录保留，可回退。
-- PR #80 未随本次升级更新（只推代码的规则不变）。
+- `scripts/verify-build.ps1` The default deployment directory has been updated to 2.1.5.
+- 2.1.4 The deployment directory is retained and can be rolled back.
+- PR #80 has not been updated with this upgrade (the rule of only pushing code remains unchanged).

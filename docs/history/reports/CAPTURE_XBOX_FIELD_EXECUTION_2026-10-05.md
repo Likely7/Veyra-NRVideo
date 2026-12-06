@@ -1,71 +1,71 @@
-# 采集帧率与 Xbox 解码恢复：现场修复记录
+# capture frame rate and Xbox decoding recovery: field fix recording
 
-本轮按用户最后确认的 `veyra-qml(28).log` 处理 Xbox 补帧后画面停止，
-保留 `logs(4).7z` 的采集帧率诊断。26 是被更正的本地文件播放日志，不代替 Xbox。
-日志、SDP 和转储只作证据；没有连接用户账号、Xbox 或真实 AMD 主机。
+This round is based on the last confirmed by the user `veyra-qml(28).log` Screen freezes after processing Xbox frame generation,
+reserve `logs(4).7z` The capture frame rate diagnostics. 26 is a corrected local file play log, not a replacement for Xbox.
+Logs, SDPs, and dumps are for evidence only; there is no connection to a user account, Xbox, or real AMD console.
 
-## 证据能够说明什么
+## What can the evidence show?
 
-- Xbox：RX9070XT，H.264 D3D12VA，1080p 输入，4K 工作尺寸。
-  原日志第 2597 行首次报错，时间 `2026-10-05T06:35:07.516Z`；第 9341 行最后报错，
-  `06:41:00.274Z`。487 条 ERROR 全部是
-  `decoder: send_packet failed code=-22 text=Invalid argument`。
-  FSR4 FG provider 4.0.1 的独立 context 在 `06:35:07.658Z` 有初始化记录，
-  但解码错误继续；有声音和已建好的 FG context 不代表视频仍推进。
-  一次 engine-stall 的 total 为 34528.187ms、tail 为 34124.415ms。
-  这些证据确定了解码持续失败、宿主恢复缺口，不能确定触发 EINVAL 的 driver/FG/位流原因。
-- 采集：RTX5080，2560×1440 RGB24，标称 60Hz，4K RTX SR + 1440p NR + DLSS3X。
-  session2/revision16 的 59 个窗口，callback FPS 中位 60、GPU 完成 FPS 中位 55；
-  source PTS 和 sample duration 中位 16.667ms。
-  第 5565→6363 行的 55.608s，received +3337（60.009/s）、processed +3028（54.453/s）、
-  mailbox dropped +308。源输入继续约 60Hz，消费处理欠速。
-  滚动 GPU-ready P95 的窗口中位为 18.269ms，不能把 P95 当平均单帧耗时或把各阶段 P95 相加。
-  软件提交/完成 FPS 也不是物理屏幕刷新率或屏幕端到端延迟。
-- 7z 中另有 crash dump，保留原始证据，本次不对它作未经定位的根因归属。
+- Xbox: RX9070XT, H.264 D3D12VA, 1080p input, 4K working size.
+  The first error was reported at line 2597 of the original log, time `2026-10-05T06:35:07.516Z`;The last error is reported at line 9341,
+  `06:41:00.274Z`. 487 ERRORs all
+  `decoder: send_packet failed code=-22 text=Invalid argument`. 
+  The independent context of FSR4 FG provider 4.0.1 is in `06:35:07.658Z` There is an initialization record,
+  But decoding errors continue; the presence of sound and the established FG context does not mean that the video is still advancing.
+  The total of an engine-stall is 34528.187ms and the tail is 34124.415ms.
+  This evidence identifies persistent decoding failures, host recovery gaps, and does not identify the driver/FG/bitstream cause that triggered EINVAL.
+- capture: RTX5080, 2560×1440 RGB24, nominal 60Hz, 4K RTX SR + 1440p NR + DLSS3X.
+  59 windows of session2/revision16, the median callback FPS is 60, and the median GPU completion FPS is 55;
+  The median source PTS and sample duration is 16.667ms.
+  55.608s of line 5565→6363, received +3337 (60.009/s), processed +3028 (54.453/s),
+  mailbox dropped +308. Source input continues at around 60Hz, consumer processing is underpowered.
+  The window median of rolling GPU-ready P95 is 18.269ms. P95 cannot be regarded as the average single frame time or the P95 of each stage is added.
+  Software submission/completion FPS is also not physical screen refresh rate or screen end-to-end latency.
+- There is also a crash dump in 7z, the original evidence is retained, and no unlocated root cause will be attributed to it this time.
 
-输入复本与 manifest 在 `E:/项目/Veyra/logs/capture-xbox-field-20261005/input/`；
-`capture-xbox-evidence.py` 校验原 SHA256 并写不含 SDP/凭据的 `field-evidence.json`。
-原始日志和转储不进 Git、源码包或用户便携包。
+Enter the copy and manifest in `E:/项目/Veyra/logs/capture-xbox-field-20261005/input/`; 
+`capture-xbox-evidence.py` Verify original SHA256 and write without SDP/credentials `field-evidence.json`. 
+Raw logs and dumps do not go into Git, source packages, or user packages.
 
-## 修改与对抗检查
+## Modification and adversarial checking
 
-1. `XboxSessionSource.cpp` 的错误路径原先只请求关键帧。现在在硬错误以及压缩 AU 队列溢出后
-   调用现有 `recoverAtKeyframe()` 清参考链、清待匹配元数据，并沿用 500ms 的关键帧请求限流。
-   队列丢帧的断点挂在第一条幸存 AU；反复溢出会传递断点，连续输入不会凭空多次 reset。
-2. `VideoDecodeRecovery.h` 给每个连接一份有界预算：单次错误清历史；三个连续硬错误才允许
-   一次硬解重开；再次持续失败可回退一次软件。成功出帧只清连续错误，不补充重开预算。
-   软件仍连续失败则明确结束，不循环挂着旧画面。NeedInput 不计入硬错误。
-3. 首个恢复画面带 Discontinuity，复用共享图的 SR/NR/FG/flow 历史 reset；latest mailbox
-   已有的 flags 传播保留此断点。原始 RTP、arrival、音频和序号继续，不重新编造一条 60fps 时间线。
-4. 会话的 ready/end 更新原先可能覆盖 decoder 的 Failed 状态并清空原因，现在保留失败状态和信息。
-   状态查询改读原子 `hardwareDecodeStatus`，不并发读取正在 close/open 的 worker-owned decoder。
-   decoder 的所有操作仍在原解码线程；没有给逐帧增加 CPU fence wait 或像素回读。
-5. `EngineController.cpp` 只把采集诊断的 pacing 条件从 `pairAnchoredLive` 改为实际 `pairPacing`。
-   无 FG 的物理采集原本 ready-driven，日志却可能写 capture-pair；调度行为和帧率数字未改。
-   Claude 已完成的 source-step cadence、丢帧相位和电源节流修复仍保留。
+1. `XboxSessionSource.cpp` The error path originally requested only keyframes. Now after hard error and compressed AU queue overflow
+   call existing `recoverAtKeyframe()` Clear the reference chain, clear the metadata to be matched, and continue to use the 500ms keyframe request current limit.
+   The breakpoint of queue dropped frames is hung on the first surviving AU; repeated overflows will pass the breakpoint, and continuous input will not reset multiple times out of thin air.
+2. `VideoDecodeRecovery.h` Give each connection a bounded budget: a single error clears the history; only three consecutive hard errors are allowed
+   Once hardware decoding is restarted; if it continues to fail again, the software can be rolled back once. Successful frame out only clears consecutive errors and does not replenish the reopening budget.
+   If the software still fails continuously, it will be clearly terminated and the old screen will not be hung in a loop. NeedInput does not count hard errors.
+3. The first recovery screen with Discontinuity, reuse the SR/NR/FG/flow history of the shared graph reset; latest mailbox
+   Existing flags propagation retains this breakpoint. Original RTP, arrival, audio and sequence numbers continue without remaking a 60fps timeline.
+4. The session's ready/end updates, which might previously overwrite the decoder's Failed status and clear the reason, now retain the failure status and information.
+   status query read atom `hardwareDecodeStatus`, do not concurrently read the worker-owned decoder that is closing/opening.
+   All operations of the decoder are still in the original decoding thread; no CPU fence wait or pixel readback is added to the frame by frame.
+5. `EngineController.cpp` Only remove the pacing condition of the capture diagnostic from `pairAnchoredLive` Change to actual `pairPacing`. 
+   Physical capture without FG is originally ready-driven, but the log may write capture-pair; the scheduling behavior and frame rate numbers have not changed.
+   The source-step cadence, dropped frames phasing and power throttling fixes done by Claude remain.
 
-没有修改 NR/颜色/SR/补帧算法、协议、音频链或运行库字节。
-新增及修改共 14 个作用域文件：上述三个产品文件，两个现有测试文件，五个
-`scripts/acceptance/capture-xbox-*.py`，AGENTS/WORKLOG/本轮 PLAN/本记录。
+No modifications to NR/color/SR/frame generation algorithms, protocols, audio chains, or runtime library bytes.
+A total of 14 scope files were added and modified: the three product files mentioned above, two existing test files, and five
+`scripts/acceptance/capture-xbox-*.py`, AGENTS/WORKLOG/this round PLAN/this record.
 
-## 构建与本地验收
+## Build and local acceptance
 
-工作树 `E:/项目/Veyra/worktrees/capture-xbox-field-20261005`，
-分支 `codex/capture-xbox-field-20261005`，起点 `33d6685a3a75d3d4e8ac5d32996b163ef1f488dc`。
-测试每进程 timeout≤290s，构建≤890s；仅普通负载，一个 GPU 测试进程一次，没有竞争/压力程序。
-所有 TEMP/TMP 只对子进程定向到 E 盘本任务。
+working tree `E:/项目/Veyra/worktrees/capture-xbox-field-20261005`, 
+branch `codex/capture-xbox-field-20261005`,starting point `33d6685a3a75d3d4e8ac5d32996b163ef1f488dc`. 
+Test timeout ≤ 290s per process, build ≤ 890s; only normal load, one GPU test process once, no competition/stress program.
+All TEMP/TMP are directed to E disk tasks only for child processes.
 
-| 检查 | 命令与实际证据 |
+| examine | Orders and actual evidence |
 | --- | --- |
-| 生产构建 | `py -3.11 -B scripts/acceptance/capture-xbox-build.py build7`；QML app、Xbox、codec、scene、timing 五目标退出 0。继承 field-fixes/B 的 patched FFmpeg + dav1d、Qt6.8.3、静态 libass，保留已有第三方编译 warning，未把 warning 称为零。`logs/.../build7.log`。 |
-| Xbox 本地协议及预算 | `capture-xbox-tests.py xbox1 xbox`：97 checks / 0 failures，包含新恢复策略/队列断点反例及本地 loopback WebRTC。未传 `--live-device-code`，没有远端登录。 |
-| 既有场景节奏 | `capture-xbox-tests.py scene1 scene`：18 / 0，真实断档仍 reset，预览跳源帧不引起伪节奏断档。 |
-| 既有采集/实时调度合同 | `capture-xbox-tests.py timing1 timing`：78 PASS，包含标称间隔、真实源 PTS、缺 B 输入保留旧完整 pair、mailbox 边界、实际 FPS 衰减等。 |
-| H.264 真实解码 | 最终 `codec10`（无 B）/`codec11`（B2）均 ALL PASS 0；使用现有 GTA6 片段在 E 盘生成 1080p30/4s、GOP30 的本地夹具，明确传媒体参数，不接受 SKIP。验证 EAGAIN 重送、D3D11VA 反复 open/close、软/硬解、丢 AU 后关键帧的像素/PTS、坏包后的 flush、硬解重开与软件替换，并持有旧 D3D12 AVFrame lease 跨 close/open。无 B 输出120/120；B2 在未发送 EOF 的实时接口下输出118/118，完整 EOF packet-retry 对照120帧。两种后端恢复 IDR PTS 都是10000000。 |
-| 完整便携包 | 最终 `smoke-AMD3` / `smoke-NVIDIA3` 均 PASS / exit0；干净 PATH、独立 `--data-dir`，MKV ASS events=5、内嵌字体 container=1，无 Qt/产品 ERROR。AMD 包在 RTX 上仅验证可启动及基础路径，不冒充 AMD NR/FSR4 推理。 |
-| 生产补帧/NR 回归 | 最终 `hot-NVIDIA3` 43.828s / PASS：FSR3.1→XeSS2X→DLSS2X→FSR3.1→关闭，实际 provider 和源位置继续；再测试原版 NR 两层强度5、风格1自动/风格2手动及 PNG，Main.qml 注入在 finally 原字节恢复。实际软件提交读数均60FPS，非物理屏幕或真实Xbox读数。 |
+| Production build | `py -3.11 -B scripts/acceptance/capture-xbox-build.py build7`; QML app, Xbox, codec, scene, timing five targets exit 0. Inherits field-fixes/B's patched FFmpeg + dav1d, Qt6.8.3, static libass, retains existing third-party compilation warnings, and does not call warnings zero.`logs/.../build7.log`.  |
+| Xbox local agreements and budgets | `capture-xbox-tests.py xbox1 xbox`: 97 checks / 0 failures, including new recovery strategy/queue breakpoint counterexample and native loopback WebRTC. Not passed on `--live-device-code`, there is no remote login. |
+| Existing scene rhythm | `capture-xbox-tests.py scene1 scene`: 18 / 0, the real break is still reset, and the preview jump source frame does not cause pseudo-rhythm break. |
+| Existing capture/real-time scheduling contract | `capture-xbox-tests.py timing1 timing`: 78 PASS, including nominal interval, true source PTS, missing B input to retain the old complete pair, mailbox boundaries, actual FPS attenuation, etc. |
+| H.264 real decoding | final `codec10`(no B)/`codec11`(B2) ALL PASS 0; use existing GTA6 fragments to generate 1080p30/4s, GOP30 local fixtures on drive E, specify the transmission media parameters, and do not accept SKIP. Verify EAGAIN retransmissions, D3D11VA repeated open/close, soft/hardware decoding, pixel/PTS of keyframes after losing AU, flush after bad packets, hardware decoding reopening and software replacement, and holding old D3D12 AVFrame lease across close/open. No B outputs 120/120; B2 outputs 118/118 under the real-time interface that does not send EOF, and the complete EOF packet-retry compares 120 frames. The recovery IDR PTS for both backends is 10000000. |
+| Complete carrying case | final `smoke-AMD3` / `smoke-NVIDIA3` both PASS/exit0; clean PATH, independent `--data-dir`, MKV ASS events=5, embedded font container=1, no Qt/product ERROR. AMD packages only verify bootable and base paths on RTX and do not pretend to be AMD NR/FSR4 inference. |
+| Production frame generation /NR regression | final `hot-NVIDIA3` 43.828s/PASS: FSR3.1→XeSS2X→DLSS2X→FSR3.1→off, actual provider and source locations continue; Then test the original NR two-layer strength 5, style 1 automatic/style 2 manual and PNG, Main.qml is injected into finally the original bytes are restored. Actual software submission readings are all 60FPS, not physical screen or real Xbox readings. |
 
-以上脚本从本工作树运行：
+The above script is run from this working tree:
 
 ```powershell
 py -3.11 -B scripts/acceptance/capture-xbox-control.py
@@ -78,48 +78,48 @@ py -3.11 -B scripts/acceptance/capture-xbox-tests.py hot-NVIDIA3 hot 'E:/项目/
 py -3.11 -B scripts/acceptance/capture-xbox-package.py finalize
 ```
 
-### 失败和测试判据修正
+### Failure and test criterion modification
 
-- `codec1` 因继承测试入口的 ANSI argv 无法打开中文绝对路径而 SKIP，runner 明确判失败；
-  改为 E 盘独立 cwd 下的 ASCII 相对文件名，并 hash 验证夹具复制。
-- `codec2` 的旧 12s 长 GOP/B 帧夹具不适合这个有界恢复验证；原断言还把当前输入包 PTS 当成
-  重排序输出的 PTS。改为 GOP30 的多 IDR 夹具，按下一 IDR 自己的 PTS 检查，不通过改产品 PTS 取巧。
-- `codec4/5` 想用连续坏包制造九次硬错误，但 NONKEY discard 会合法地将部分坏包变为 NeedInput。
-  保留失败记录；CPU 预算测试验证连续错误决策，真实 codec 测试分别验证真实坏包后 flush 和
-  decoder 替换/旧帧寿命，不把等待输入伪造成错误。本地坏包为 InvalidData，未复制 AMD 的 EINVAL 触发器。
-- `hot-NVIDIA1` 以固定 5s 等待误判 DLSS 源位置停止；记录显示 context 创建 9293.573ms，
-  断言退出前已经有真实/生成帧提交。改为 provider ready 后再观察位置的连续推进，保留 180s 总期限；
-  不把首次初始化耗时当成永久卡死，也不因此改补帧算法。`hot-NVIDIA2` 已通过修正判据。
-- 首次 staging 复制了旧 NVIDIA 包后来生成的五份本地配置。副本从本轮候选移至本轮私有 logs
-  下 quarantine；原包和配置不修改。打包现在只复制原 manifest 列出的 payload，明确排除 user-data。
-  refresh 曾因源包新增配置不存在于候选而中止，未以忽略运行库 hash 的方式放过；该错误已修复。
+- `codec1` Because the ANSI argv of the inherited test entry cannot open the Chinese absolute path and SKIP, the runner clearly fails;
+  Change to the ASCII relative file name under the independent cwd of the E drive, and hash to verify the fixture copy.
+- `codec2` The old 12s long GOP/B frame fixture is not suitable for this bounded recovery verification; the original assertion also treats the current input packet PTS as
+  Reorder output PTS. Change to multi-IDR fixture of GOP30, press one IDR's own PTS check, don't cheat by changing product PTS.
+- `codec4/5` Want to make nine hard errors with consecutive bad packets, but NONKEY discard will legitimately turn some bad packets into NeedInput.
+  Keep failure records; the CPU budget test verifies continuous error decisions, and the real codec test verifies flush and
+  decoder replaces/old frame lifetime without falsely reporting waiting for input as an error. The local bad packet is InvalidData, and AMD's EINVAL trigger is not copied.
+- `hot-NVIDIA1` Waiting for a fixed 5s to stop misjudging the DLSS source location; the record shows that the context was created for 9293.573ms,
+  Asserts that a real/generated frame has been committed before exiting. After changing to provider ready, observe the continuous advancement of the position and retain the total period of 180s;
+  Do not regard the first initialization time as a permanent stuck, nor change the frame generation algorithm accordingly.`hot-NVIDIA2` The correction criterion has been passed.
+- The first staging copied five local configurations later generated by the old NVIDIA package. The copy is moved from the current round candidate to the current round private logs
+  Next quarantine; the original package and configuration will not be modified. Packaging now only copies the payload listed in the original manifest, explicitly excluding user-data.
+  The refresh was aborted because the new configuration of the source package did not exist in the candidates and was not passed by ignoring the runtime hash; this bug has been fixed.
 
-## 交付、存档与剩余缺口
+## Delivery, archiving and remaining gaps
 
-新候选在 `E:/项目/Veyra/test-packages/capture-xbox-field-20261005/`，AMD/NVIDIA 同一个 EXE，
-版本 `2.0.3-streamfix1`，最终 SHA256/源码 commit/所有 payload hash 以该目录 `DELIVERY.json` 为准。
-生产 EXE SHA256 `0450db056d0611cb416d5594981fa1ac6e28128fc5b0e4ef5e1f14b96e1c0ddb`，
-Main.qml SHA256 `d33df73b6f84efd7109e4dcfd428453740d04b9d8538e37800a19c49c98a4632`。
-最终打包在上述检查通过后执行，不以本机短测称为已验真实主机。
-本地验收存档标签为 `checkpoint/capture-xbox-field-code-verified-20261005`；
-源码 ZIP、已验证的 final bundle 和两包 ZIP 的最终身份在外置 DELIVERY/日志中记录。
-finalize 只有在 git clean、测试对应同一个 EXE、QML 原字节恢复、所有组件 hash 一致时才执行，
-并验证 ZIP CRC 与每个 payload 的 SHA256。SOURCE/代码验收与真实 Xbox 未验边界分开报告。
+New candidates are in `E:/项目/Veyra/test-packages/capture-xbox-field-20261005/`, the same EXE for AMD/NVIDIA,
+Version `2.0.3-streamfix1`, the final SHA256/source code commit/all payload hashes are in this directory `DELIVERY.json` shall prevail.
+PRODUCTION EXE SHA256 `0450db056d0611cb416d5594981fa1ac6e28128fc5b0e4ef5e1f14b96e1c0ddb`, 
+Main.qml SHA256 `d33df73b6f84efd7109e4dcfd428453740d04b9d8538e37800a19c49c98a4632`. 
+The final packaging is executed after the above checks are passed, and the short test of the local machine is not called a verified real host.
+The local acceptance archive label is `checkpoint/capture-xbox-field-code-verified-20261005`; 
+The final identity of the source ZIP, verified final bundle, and two-pack ZIP is logged in the external DELIVERY/log.
+finalize is only executed when git clean, the test corresponds to the same EXE, QML original bytes are restored, and all component hashes are consistent.
+And verify ZIP CRC with SHA256 of each payload. SOURCE/code acceptance is reported separately from the actual Xbox unchecked boundaries.
 
-继承的运行组件原字节：NVIDIA 215 项、AMD 686 项；没有新 proprietary runtime、模型、DLL 修改。
-旧 AMD 模板早于 libass，补入同 EXE 的八份已审计 libass/字体依赖版权通知；
-保留原依赖源码下载地址和 vcpkg `30ef65cad9` 的 libass 对应构建说明。
-新 application source ZIP 只含 tracked 文件；final bundle 单独验证，原始媒体/日志/SDK 不进去。
+Inherited runtime component original bytes: NVIDIA 215 items, AMD 686 items; no new proprietary runtime, model, DLL modifications.
+The old AMD template predates libass, and is supplemented with eight audited libass/font dependency copyright notices for the same EXE;
+Keep the original dependency source code download address and vcpkg `30ef65cad9` The libass corresponding build instructions.
+The new application source ZIP only contains tracked files; the final bundle is verified separately, and the original media/logs/SDK are not included.
 
-开工 `source-before.bundle` SHA256 `6169096ddd64ad7a4728f8d348c41b3781fdac6b542060be40e7411c01a81f51`。
-不可变 `start.json` SHA256 `c18ad29c8cc6664a408dbcefdf455a23d626d79196d21b40f32b371733926bd5`，
-所有 guard 保持另外 18 个 worktree 的 HEAD/status/diff/未跟踪内容身份，包括桌面和 main。
-产物分别在本任务的 build/tests/logs/tmp/test-packages/archives 目录，保留构建及必要失败证据；
-没有新 merge、push、Release、关机或子 Agent。
+start `source-before.bundle` SHA256 `6169096ddd64ad7a4728f8d348c41b3781fdac6b542060be40e7411c01a81f51`. 
+immutable `start.json` SHA256 `c18ad29c8cc6664a408dbcefdf455a23d626d79196d21b40f32b371733926bd5`, 
+All guards maintain the HEAD/status/diff/untracked content identity of another 18 worktrees, including desktop and main.
+The products are in the build/tests/logs/tmp/test-packages/archives directory of this task, and the build and necessary failure evidence are retained;
+No new merge, push, release, shutdown or child agents.
 
-本机 RTX5070 的短测不等于 RX9070XT + Xbox 真机验收。软件回退可能增加 CPU 使用和解码延迟，
-耗尽恢复后远端会话实际结束及 UI 提示的真人验证仍未执行；只证明本地策略和 codec/resource 合同。
-NR 风格保护效果、AMD NR 无效果不是本次第二项，不借本修复宣称已修。
-采集没有做新的降低画质/倍率或调度优化，不保证原 NR+4K SR+3X 组合必达60fps。
-下一步：受影响用户用 AMD 新候选重连 Xbox，按原先失败的 FSR/XeSS 切换复测，
-仍有卡住时保留新的 `xbox-decode-recovery` 动作与恢复出帧日志。
+The short test of the native RTX5070 is not equivalent to the RX9070XT + Xbox real machine acceptance. Software rollbacks may increase CPU usage and decoding latency,
+After exhaust recovery, the actual end of the remote session and the human verification of the UI prompt are still not performed; only the local policy and codec/resource contract are proven.
+NR style protection effect, AMD NR no effect are not the second item this time, do not claim to have been repaired by this repair.
+Capture has not made new image quality/magnification reduction or scheduling optimization, and there is no guarantee that the original NR+4K SR+3X combination will reach 60fps.
+Next step: Affected users reconnect to Xbox with new AMD candidates and retest according to the original failed FSR/XeSS switch.
+Keep the new one if it's still stuck `xbox-decode-recovery` Action and recovery out-of-frame logs.

@@ -1,34 +1,34 @@
-# PR44 HDR 显示调节整合与验收
+# PR44 HDR display adjustment integration and acceptance
 
-用户要求研究并合并 [PR44](https://github.com/Likely7/Veyra-NRVideo/pull/44)。固定贡献 head `3ee17b62f00154fd3efef2d91f6053ce12470f06`，原作者 georgeg911；以本地 main `8d8eb094f9930390600a62af7ac1c4f2bae053f1` 为基线，在 `codex/pr44-hdr-display-20261016` 保留原始十个提交合并并适配。产品构建输入为 `26db779c3bb021189b005d8347eb141d44522035`。本报告和 WORKLOG 的后续提交不改变产品输入，最终本地/远端 main、PR 合并状态和保护检查以 E 盘 `reports/pr44-hdr-display-20261016/final.json` 为准。
+User requests studied and merged [PR44](https://github.com/Likely7/Veyra-NRVideo/pull/44). fixed contribution head `3ee17b62f00154fd3efef2d91f6053ce12470f06`, original author georgeg911; with local main `8d8eb094f9930390600a62af7ac1c4f2bae053f1` is the baseline, at `codex/pr44-hdr-display-20261016` Keep the original ten commits to merge and adapt. The product build input is `26db779c3bb021189b005d8347eb141d44522035`. This report and subsequent submissions of WORKLOG do not change the product input. The final local/remote main, PR merge status and protection check are based on the E drive. `reports/pr44-hdr-display-20261016/final.json` shall prevail.
 
-## 保留的功能
+## reserved functionality
 
-- 显示页的 HDR 曲线分为读数、快捷选档、基础调节、精确参数、记忆与自动化五张卡片。整档预设和内容×环境自由组合修改同一条曲线；切换选档界面本身不改画面。
-- 暗部、整体明暗、高光保护的简化调节与精确参数联动；强度和显示器峰值不被换预设覆盖。曲线图使用实际解析后的强度/显示峰值。
-- 影片记忆、显示设备记忆与片源元数据推荐。推荐依据容器亮度信息和系统显示信息，不是逐帧识别剧情或测量实体屏幕。首次自动选档默认关闭，已有明确保存的选择保留；记忆的影片优先于自动推荐。
+- The HDR curve on the display page is divided into five cards: reading, quick gear selection, basic adjustment, precise parameters, memory and automation. The entire file preset and content×environment can be freely combined to modify the same curve; switching the file selection interface itself does not change the screen.
+- Simplified adjustments for shadows, overall shading, and highlight protection are linked to precise parameters; intensity and display peaking are not overwritten by changing presets. The graph uses the actual resolved intensity/display peak.
+- Video memory, display device memory and source metadata recommendations. It is recommended to use container brightness information and system display information instead of identifying the plot frame by frame or measuring the physical screen. Automatic file selection is turned off by default for the first time, and explicitly saved selections are retained; memorized videos take precedence over automatic recommendations.
 
-## 必须补齐的适配
+## Adaptations that must be completed
 
-1. **绘制与播放性能边界**：移除原 PR 每 15 帧读取 64×36 像素的方案。GPU 在显示页读数卡展开、曲线生效时至多每 250ms 抽样一次，仅异步读回五个整数（20 字节），不读取像素、不额外提交命令、不增加 CPU fence 等待。隐藏时停止采样；首次需要时才分配统计资源。保留现有 UI/遥测更新节奏，Canvas 仅在设置或尺寸变化时重绘，统计复用现有引擎快照锁；显示设备身份在 monitor 不变时缓存，写入采用 400ms 单次防抖。此为结构约束与功能验证，不是“开销为零”或性能提高百分比的测量。
-2. **输出兼容**：曲线以 HDR 输出为条件，继续支持原生 HDR10、scRGB，以及 SDR 经 RTX Video HDR 转换的画面。元数据和曲线图使用相同解析参数，避免强度/显示峰值被重复应用；显示器系统报告不冒充校准测量，也不因高峰值/低黑位就擅自否定真实设备。源亮度字段拒绝非有限值并限于有效范围；默认 SDR 不伪造 HDR 亮度推荐。
-3. **统计准确性**：黑画面为有效零读数。统计按实际高光滚降后的硬上限判断，软压缩不冒充硬裁剪；源 epoch、设置版本、曲线改变及关闭卡片会清除过期读数。HDR10/scRGB 均有实际 GPU 验证。
-4. **保存与失败语义**：修复 Opening 阶段提前标记影片、退出/停止/切源未保存、清除后立即重建记忆的问题。只将用户修改标为待保存，恢复记忆不覆盖显示器基准。限制 60 部影片/32 个显示设备；拒绝非法组合，兼容旧 bright/dark 环境 ID；只有引擎接受后才修改“已应用”来源并提示推荐成功。
-5. **界面与语言**：修复 custom 被误标为标准预设、没有片源亮度信息却显示安全；补齐英/日/繁中。2401 条目录项，缺译和占位符错误均为 0。1040×800 窄窗口、304px 内层卡片逐张展开检查，包含繁体 OBS 软件界面，无 QML 引用/类型/绑定错误。
+1. **Drawing and Playback Performance Boundary**: Remove the original PR solution of reading 64×36 pixels every 15 frames. When the display page reading card is expanded and the curve is in effect, the GPU samples at most once every 250ms, and only reads back five integers (20 bytes) asynchronously, without reading pixels, submitting additional commands, or increasing the CPU fence wait. Stop sampling when hidden; allocate statistical resources only when needed for the first time. Preserve the existing UI/telemetry update rhythm, Canvas only redraws when settings or dimensions change, statistics reuse existing engine snapshot locks; display device identity is cached when monitor remains unchanged, writes use 400ms single anti-shake. This is a structural constraint and functional verification, not a measure of "zero overhead" or a percentage improvement in performance.
+2. **Output Compatibility**: The curve is conditioned on HDR output and continues to support native HDR10, scRGB, and SDR images converted by RTX Video HDR. Metadata and graphs use the same parsing parameters to avoid repeated application of intensity/display peaks; display system reports do not pretend to be calibration measurements, nor do they deny the real device due to high peaks/low black levels. The source brightness field rejects non-finite values and is limited to the valid range; default SDR does not falsify HDR brightness recommendations.
+3. **Statistical Accuracy**: Black frames are valid zero readings. Statistics are judged according to the hard upper limit after the actual highlight roll-off, soft compression does not pretend to be hard clipping; source epoch, set version, curve change and closing the card will clear out-of-date readings. HDR10/scRGB are verified with actual GPUs.
+4. **Save and Failure Semantics**: Fixed the problem of marking the movie in advance during the Opening stage, exiting/stopping/cutting the source without saving, and rebuilding the memory immediately after clearing. Only user modifications are marked as pending; restoring memory does not overwrite the monitor baseline. Limit 60 videos/32 display devices; reject illegal combinations and be compatible with old bright/dark environment IDs; modify the "applied" source and prompt the recommendation success only after the engine accepts it.
+5. **Interface and Language**: Fixed custom being mistakenly marked as a standard preset and displaying safe without source brightness information; English/Japanese/Traditional Chinese corrected. 2401 catalog items, missing translation and placeholder errors are all 0. 1040×800 narrow window, 304px inner cards are expanded and checked one by one, including traditional Chinese OBS software interface, no QML reference/type/binding errors.
 
-## 本机证据与限制
+## Native Evidence and Limitations
 
-全部证据位于 `E:/项目/Veyra/` 下的 `build/`、`tests/`、`logs/`、`reports/`、`archives/`、`tmp/pr44-hdr-display-20261016`，不在源码仓库保存运行组件或测试媒体。
+All evidence is located at `E:/项目/Veyra/` down `build/`, `tests/`, `logs/`, `reports/`, `archives/`, `tmp/pr44-hdr-display-20261016`, do not save running components or test media in the source code repository.
 
-- 新构建 37 个应用/测试目标通过；`reports/pr44-hdr-display-20261016/build.json` 指向完整命令、SDK 路径、输入 SHA 和 EXE SHA 回执。
-- HDR 曲线/图示/推荐/元数据/预设及持久化单测、效果链/预设库/数据迁移/设置事务/颜色契约/预览几何回归通过，Qt Quick 76 项通过。逐项命令、结果及对应 EXE SHA 在 `checks.json` 所指回执。
-- 真实 D3D12→DXGI HDR10/scRGB 验证曲线、强度 0 原像素恢复、比较视图、窗口缩放、元数据启停、纯黑/过期统计、宽色域带符号 RGB、graph/export surface 未被预览曲线改写；D3D12 ERROR/CORRUPTION 为 0。测试的 GPU 像素回读/等待仅在诊断夹具使用。
-- 使用已批准 TrueHDR 原件（SHA256 `9A80575F247190C05FE80EAC0C4BAA1D0D4D932348F26808310B5EC4BF9EEB4B`）实际执行 SDR→TrueHDR→呈现曲线；`sourceHdr=0`、`videoHdrActive=1`、像素验证通过，曲线强度 0 恢复恒等。该诊断的 200/400nit 曲线是测试参数，不是推荐用户的显示器校准值。
-- 两个真实本地视频 A/B 切换，A 的暗部值 37 能恢复；关闭并清除影片记忆后为 0 项，手动值 19/强度 60/显示峰值 900 在英/日/繁中重启保持。非法预设/无推荐信息不会改变参数或来源标签，旧环境别名和自定义/未知亮度状态通过。`ui.json`、`cards.json` 各指向实际回执与截图。
-- 没有实体投影仪、跨显示器切换、AMD/Intel 实卡或光学亮度/显示延迟测量；未给出这些设备通过结论，也未把上游自述的测试数量当成本机证据。
+- Newly built 37 application/test targets passed;`reports/pr44-hdr-display-20261016/build.json` Point to full command, SDK path, input SHA and EXE SHA receipt.
+- HDR Curve/Image/Recommendation/Metadata/Preset and Persistence Single Test, Effect Chain/Preset Library/Data Migration/Setting Transaction/Color Contract/Preview Geometry Regression passed, Qt Quick passed 76 items. Item-by-item commands, results and corresponding EXE SHA in `checks.json` Refers to receipt.
+- Real D3D12→DXGI HDR10/scRGB verification curve, intensity 0 original pixel restoration, comparison view, window scaling, metadata start and stop, pure black/expired statistics, wide color gamut signed RGB, graph/export surface is not overwritten by the preview curve; D3D12 ERROR/CORRUPTION is 0. Tested GPU pixel readback/wait is only used in diagnostic fixtures.
+- Use approved TrueHDR originals (SHA256 `9A80575F247190C05FE80EAC0C4BAA1D0D4D932348F26808310B5EC4BF9EEB4B`) Actual execution of SDR→TrueHDR→presentation curve;`sourceHdr=0`, `videoHdrActive=1`, the pixel verification is passed, and the curve intensity is restored to 0 to be constant. The diagnostic 200/400nit curve is a test parameter and is not a recommended user monitor calibration value.
+- Two real local video A/B switching, A's shadow value 37 can be restored; after closing and clearing the video memory, it is 0 items, manual value 19/intensity 60/display peak 900 maintained in English/Japanese/Traditional Chinese restart. Illegal presets/no recommended information do not change parameters or source tags, old environment aliases and custom/unknown brightness states pass through.`ui.json`, `cards.json` Each point to the actual receipt and screenshot.
+- There is no physical projector, cross-monitor switching, AMD/Intel real card or optical brightness/display delay measurement; no conclusion is given that these devices have passed, nor is the number of tests reported by the upstream as evidence of the machine.
 
-首轮自写 GPU 统计适配曾被 D3D12 验证层指出 6 项描述符/ClearUAV 错误；已改为直接建 SRV、独立 CPU 可读 UAV 描述符与 typed uint 缓冲，修复后回归通过。黑帧夹具最初未恢复灰阶导致两项曲线对照失败，已修复夹具后重测。测试驱动漏传设置事务目录和未建 Quick 截图目录曾导致环境失败，已修正后重新运行；旧失败日志保留，不删除或冒充通过。
+In the first round of self-written GPU statistical adaptation, 6 descriptor/ClearUAV errors were pointed out by the D3D12 verification layer; it has been changed to directly build SRV, independent CPU-readable UAV descriptors and typed uint buffers, and returned to pass after repair. The black frame fixture did not restore the gray scale initially, causing the two curve comparisons to fail. The fixture was repaired and the test was retested. The test driver's missed transmission of the set transaction directory and the uncreated Quick screenshot directory once caused the environment to fail. It has been corrected and re-run; the old failure log is retained and is not deleted or passed.
 
-## 代码与原状态保护
+## Code and original state protection
 
-原贡献作者/提交保留，来源与改动记录在 THIRD_PARTY_NOTICES。只合 PR44 及上述必要适配；上一轮 issues41–45 分支 `ab0a266` 保持独立。开工快照包含 78 个旧工作树、90 个旧分支及 509 个脏文件。合并前后校验旧工作树/引用；只允许 main 推进，旧未提交文件按 SHA 保持。普通推进 main 并同步 `nrvideo`，不使用强制推送；最终增量 Git bundle 与保护回执留在 E 盘。本轮没有修改运行组件、模型或 SDK，没有新增 Release/用户包。
+Original contributing author/commit remains, sources and changes are recorded in THIRD_PARTY_NOTICES. Only compatible with PR44 and the above necessary adaptations; last round of issues41–45 branch `ab0a266` Stay independent. The start-up snapshot contains 78 old working trees, 90 old branches and 509 dirty files. Verify old working trees/references before and after merging; only main is allowed to advance, and old uncommitted files are kept according to SHA. Normally advance main and synchronize `nrvideo`, no force push is used; the final incremental Git bundle and protection receipt remain on the E drive. This round does not modify the running components, models or SDK, and does not add Release/user packages.

@@ -1,13 +1,13 @@
-# 2.1.9 本地整合与验收
+# 2.1.9 Local integration and acceptance
 
-用户当前明确授权：全效果剔除显示红框、选中拖移；整理Claude与Codex改动合入本地main；启动音乐独立于动画播放一次，发起媒体打开或手动关闭立即停止；BGM只进用户运行包，不进Git或源码包；跳到2.1.9并测试。没有本轮push/Release/关机授权。
+The user currently explicitly authorizes: remove all effects and display red boxes, select and drag; organize Claude and Codex changes and merge them into the local main; start music to play once independent of the animation, initiate media opening or manual closing to stop immediately; BGM only enters the user running package, not Git or source code package; jump to 2.1.9 and test. There is no push/Release/shutdown authorization for this round.
 
-开工前各工作树HEAD、改动路径/SHA、脏文件补丁与未跟踪源码备份见E:/项目/Veyra/reports/codex-build-2.1.9-20261115/BEFORE.json及archives同任务；原桌面脏树不改。main原2f0e499，checkpoint/pre-integrate-2.1.9-20261115；隔离codex/integrate-2.1.9-20261115施工。
+Before starting the work, please see the same tasks as E:/项目/Veyra/reports/codex-build-2.1.9-20261115/BEFORE.json and archives for the HEAD, changed path/SHA, dirty file patch and untracked source code backup; the original desktop dirty tree will not be changed. main original 2f0e499, checkpoint/pre-integrate-2.1.9-20261115; isolate codex/integrate-2.1.9-20261115 construction.
 
-整合：Claude日落界面/启动动画原样快照81498ed；AMF/FSR4 b31d536（含f1cd59c）；Codex录音10e502e；浏览器捕获挂起61c9f9c；远端README/教程c327d45。WORKLOG保留双方，Preferences同时保留监听与音乐开关。暂停Lecram/未完成驱动诊断不恢复，旧已合分支不重复导入脏快照。
+Integration: Claude sunset interface/startup animation original snapshot 81498ed; AMF/FSR4 b31d536 (including f1cd59c); Codex recording 10e502e; browser capture hang 61c9f9c; remote README/tutorial c327d45. WORKLOG retains both sides, and Preferences retains both monitoring and music switches. Pausing Lecram/unfinished driver diagnosis will not be restored, and old merged branches will not be repeatedly imported into dirty snapshots.
 
-区域编辑显示层独立于交换链，不进入录制/导出。按同一PreviewView坐标变换处理旋转/缩放/黑边，拖动只预览，释放提交一次，源切换/节点删除取消。默认隐藏，显示开关和效果启用互相独立。
+The zone editing display layer is independent of the swap chain and does not go into recording/exporting. Process rotation/scaling/black edges according to the same PreviewView coordinate transformation, drag only to preview, release and submit once, source switching/node deletion is cancelled. Hidden by default, the display switch and effect enablement are independent of each other.
 
-BGM原件1847011字节，SHA256 3005aa601f06a97d3968fd9fa171e870fceb4ec47586f1e950c9ed3c7875fb6a，用户授权仅运行包；受控副本deps/startup-music-20261115/startup-music.mp3。软件包media路径，独立清单说明用户提供并确认分发；不冒称第三方许可证审计。
+BGM original 1847011 bytes, SHA256 3005aa601f06a97d3968fd9fa171e870fceb4ec47586f1e950c9ed3c7875fb6a, user authorized to run package only; controlled copy deps/startup-music-20261115/startup-music.mp3. Software package media path, independent manifest description provided by the user and confirmed distribution; do not pretend to be a third-party license audit.
 
-构建≤2并发/每次≤900秒；测试每次≤300秒。目标：CPU合同/坐标/计数、QtQuick、实际启动音乐完整一次/取消/禁用/缺文件、区域选择移动及导出无红框、相关GPU回归、两包完整文件SHA/ZIP/最小PATH冷启动。其他显卡实卡和屏幕端到端延迟不以本机结果替代。全部产物E:/项目/Veyra下同任务目录。最终以实际回执、WORKLOG和交付记录为准。
+Build ≤2 concurrency/≤900 seconds each time; test each time ≤300 seconds. Goals: CPU contract/coordinates/counts, QtQuick, actual startup music complete once/cancel/disable/missing files, area selection movement and export without red box, related GPU regression, two complete files SHA/ZIP/minimum PATH cold start. The end-to-end latencies of other graphics cards and screens are not replaced by native results. All products are in the same working directory under E:/项目/Veyra. In the end, the actual receipt, WORKLOG and delivery record shall prevail.

@@ -1,65 +1,65 @@
-# FSR 4.1 NVIDIA 与 RTX HDR 接入调研
+# FSR 4.1 NVIDIA and RTX HDR access survey
 
-日期：2026-09-18。基线：main `3c994e8`，Veyra 1.4.1 发布后的文档提交。
+Date: 2026-09-18. Baseline:main `3c994e8`, documentation submission after Veyra 1.4.1 release.
 
-本轮范围是可行性调研和接入方案，没有实现功能、修改驱动配置、加载新 DLL、构建或执行 GPU 测试。上游测试均为上游报告，不是 Veyra 验收。用户本轮要求重新调查 NVIDIA FSR 4.1，不能用 09-16 的旧观察结论拒绝调查。
+The scope of this round is feasibility research and access solutions, and does not implement functions, modify driver configurations, load new DLLs, build or perform GPU tests. Upstream testing is an upstream report, not Veyra acceptance. Users requested to re-investigate NVIDIA FSR 4.1 this round, and the old observations from 09-16 cannot be used to refuse the investigation.
 
-## 结论
+## in conclusion
 
-| 目标 | 当前证据 | 建议 |
+| Target | current evidence | suggestion |
 | --- | --- | --- |
-| NVIDIA 上 FSR 4.1 AI 超分 | 找到 4.1.1 INT8 的开源研究 provider；有限离线验证与单机实跑反馈，尚非成熟产品 | 固定版本做隔离验证，不直接当正式超分选项交付 |
-| RTX Video HDR | 本地官方 SDK 1.1.0 有 D3D12 TrueHDR API；NVEnc 已有视频处理集成 | 优先接入共享处理图，覆盖文件、采集、串流及视频导出 |
-| 游戏 RTX HDR | NVIDIA App/驱动后处理，开源工具可读写相关应用配置；未找到等价的公开纹理处理 SDK | 作为外部显示兼容路线验证，不能冒充内部滤镜或导出功能 |
+| FSR 4.1 AI super resolution on NVIDIA | Found the open source research provider of 4.1.1 INT8; limited offline verification and single-machine running feedback, not yet a mature product | The fixed version does isolated verification and is not directly delivered as a formal super resolution option. |
+| RTX Video HDR | Local official SDK 1.1.0 has D3D12 TrueHDR API; NVEnc has video processing integration | Prioritize access to shared processing maps, covering files, capture, streaming and video export |
+| Game RTX HDR | NVIDIA App/driver post-processing, open source tools can read and write related application configurations; no equivalent public texture processing SDK found | Verified as an external display compatible route, cannot impersonate internal filters or export functions |
 
-## FSR 4.1 的实际进展
+## Actual progress on FSR 4.1
 
-AMD FidelityFX SDK 2.3.0 包含 FSR Upscaling 4.1.1，官方新增 RX 7000/RDNA3 独显支持，不能据此声称官方支持 NVIDIA。FSR 4.0.2 的社区跨厂商路径也不能改名为 4.1。
+AMD FidelityFX SDK 2.3.0 includes FSR Upscaling 4.1.1, which officially adds RX 7000/RDNA3 independent graphics support. This cannot be used to claim official support for NVIDIA. The community cross-vendor path of FSR 4.0.2 cannot be renamed to 4.1.
 
-最接近目标的是 `int3rrobang/fsr4-int8-reverse-engineering`：
+The one closest to the goal is `int3rrobang/fsr4-int8-reverse-engineering`: 
 
-- 固定提交 `88635b94083965a7c3b5f64e099808b8ba2ce576`。
-- 研究 NVIDIA Turing GTX 1650/TU117 上的 FSR INT8，含 FFX 兼容的 4.1.1 provider。
-- README 报告 11 个重实现 kernel 在相同输入状态的离线 replay 中逐字节一致；Quality/Balanced/Performance 有一次用户报告的正常实时画面。
-- 上游明确称 research preview：未完成整个端到端的逐像素对齐，也没有该实时反馈的性能测量。部分完整 GPU 测试依赖未公开的私有输入，不能直接复现为我们的通过证据。
-- provider 构建需要官方 4.1.1 DLL：编译 11 个重实现 kernel，提取 16 个 shader container 和 128 KiB t18 初始化数据，另用自有近似自动曝光及 host 实现。不是直接拿一份纯源码即可完整构建的成熟替代品。
-- 最新 README 已记录分辨率参数化修复，不能把较早的固定尺寸说明当成最新全部能力；仍须实测各输入尺寸。
+- fixed commit `88635b94083965a7c3b5f64e099808b8ba2ce576`. 
+- Studying FSR INT8 on NVIDIA Turing GTX 1650/TU117 with FFX compatible 4.1.1 provider.
+- README reports that 11 reimplemented kernels are consistent byte-for-byte in offline replays of the same input state; Quality/Balanced/Performance has a normal live picture reported by a user.
+- The upstream clearly calls the research preview: The entire end-to-end pixel-by-pixel alignment has not been completed, and there is no performance measurement of this real-time feedback. Some of the full GPU tests rely on undisclosed private inputs and cannot be directly reproduced as our proof of passing.
+- Provider construction requires the official 4.1.1 DLL: compile 11 re-implemented kernels, extract 16 shader containers and 128 KiB t18 initialization data, and use its own approximate automatic exposure and host implementation. It is not a mature alternative that can be fully constructed by simply taking a copy of the pure source code.
+- The latest README has recorded resolution parameterization fixes. The earlier fixed size description cannot be regarded as the latest full capabilities; each input size must still be measured.
 
-许可证核对：AMD v2.3.0 `docs/license.md` 虽以二进制限制条款开头，但明确把 `Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll` 列入后面的 MIT 例外。不能笼统称该 DLL 禁止修改，也不能把例外扩大到 SDK 全部文件。研究仓库保留 AMD 通知并要求构建产物、提取数据留在本地。接入时按固定来源逐项归因，SDK、模型、生成二进制继续不进入 Veyra 源码 Git。
+License Check: AMD v2.3.0 `docs/license.md` Although it begins with a binary restriction clause, it clearly `Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll` Include the MIT exception later. It cannot be said that the DLL is prohibited from modification, nor can the exception be extended to all files in the SDK. The research repository retains AMD notifications and requires building products and extracting data to stay local. When accessing, attribution is based on fixed sources one by one. SDKs, models, and generated binaries continue to not enter Veyra source code Git.
 
-其他核对：
+Other checks:
 
-- OptiScaler `07d360b89e5a8c7aaaca95eea29c4d555ecbb732`，GPL-3.0。有 FSR4 provider/model 选择实现及 4.1.1 INT8 支持判断，但其兼容说明不能作为 NVIDIA 4.1 已成熟可用的证明。
-- `Rolaand-Jayz/RE-of-FSR-4.1.0-Upscaling`，`b75f3482bfae948e46e0569d0fe0c2b2bc2392b1`。主要是静态逆向与参考重建，作者代码 MIT，不能将它当成已验证完整替代运行库。
-- `Rolaand-Jayz/Temporal-Forge-Player`，`593b23f054abbb52f69c08f7786fce03af5bf26a`，Apache-2.0。2026-09-15 已结束以 FSR 为中心的视频研究，未获得可重复的画质优势。这是视频输入语义的风险证据，不证明 FSR 在任何视频上都无效。
+- OptiScaler `07d360b89e5a8c7aaaca95eea29c4d555ecbb732`,GPL-3.0. There is FSR4 provider/model selection implementation and 4.1.1 INT8 support judgment, but its compatibility statement cannot be used as proof that NVIDIA 4.1 is mature and available.
+- `Rolaand-Jayz/RE-of-FSR-4.1.0-Upscaling`, `b75f3482bfae948e46e0569d0fe0c2b2bc2392b1`. Mainly static reverse engineering and reference reconstruction, the author code is MIT, it cannot be regarded as a verified complete replacement runtime library.
+- `Rolaand-Jayz/Temporal-Forge-Player`, `593b23f054abbb52f69c08f7786fce03af5bf26a`, Apache-2.0. 2026-09-15 FSR-centric video research concluded with no repeatable image quality benefits. This is risky evidence for video input semantics and does not prove that FSR is invalid on any video.
 
-Veyra 当前 `src/gfx/FsrSrBackend.cpp` 已有 FFX provider 查询和 dispatch，适合复用入口。但输入是估计光流、固定渲染深度、零 jitter，不是游戏引擎的真实深度、运动和抖动采样。把已采样视频平移并不能补回真实亚像素采样信息。即使推理成功，也必须与现有 SR、VSR 和普通缩放做动态画质比较。
+Veyra Current `src/gfx/FsrSrBackend.cpp` There is already FFX provider query and dispatch, which is suitable for reuse entry. But the input is estimated optical flow, fixed render depth, zero jitter, not the game engine's true depth, motion, and jitter samples. Panning the sampled video cannot compensate for the real sub-pixel sampling information. Even if the inference is successful, dynamic image quality comparison must be done with existing SR, VSR and normal scaling.
 
-建议的隔离验证顺序：
+Recommended Seggregation Verification sequence:
 
-1. 固定官方 4.1.1 DLL/SDK 和上述 provider 提交，记录哈希、许可证及所有改动。
-2. 在独立验证进程中构建、创建、持续 dispatch；确认真正在运行 4.1.1 ML，而非静默回退 3.1。
-3. 测试 720p/1080p/2160p、不同宽高比、切换尺寸、seek/reset、分配失败和退出，记录 GPU 耗时、显存及设备移除错误。
-4. 同一视频同一时间戳做静态和动态 A/B，特别观察文字、头发、快速运动、遮挡和场景切换。验证完成前不宣传“提升画质”。
-5. 本机通过后再分别验收 RTX 30/40/50；不能以 GTX 1650 的上游反馈或本机 RTX 50 代替所有显卡。
+1. Fixed official 4.1.1 DLL/SDK and above provider commits, logging hashes, licenses and all changes.
+2. Build, create, and persist dispatch in a separate verification process; confirm that you are actually running 4.1.1 ML and not silently falling back to 3.1.
+3. Test 720p/1080p/2160p, different aspect ratios, switch sizes, seek/reset, allocation failure and exit, record GPU time consumption, video memory and device removal errors.
+4. Do static and dynamic A/B on the same video at the same timestamp, especially observing text, hair, fast movement, occlusion and scene switching. Do not promote "improve image quality" before verification is completed.
+5. After this machine passes, RTX 30/40/50 will be accepted separately; all graphics cards cannot be replaced by the upstream feedback of GTX 1650 or the native RTX 50.
 
-## 两种 RTX HDR 的区别
+## The difference between two types of RTX HDR
 
-RTX Video HDR 是直接处理视频纹理的 TrueHDR 功能，可取回输出供播放器显示和编码器导出。游戏 RTX HDR 主要经 NVIDIA App/Overlay/驱动对最终显示画面处理；公开资料没有证明它与视频版完全相同，也没有证明游戏版画质必然更好。
+RTX Video HDR is a TrueHDR feature that processes video textures directly, retrieving output for player display and encoder export. Game RTX HDR is mainly processed by NVIDIA App/Overlay/driver for the final display screen; public information does not prove that it is exactly the same as the video version, nor does it prove that the image quality of the game version is necessarily better.
 
-采集卡、PS5 串流即使来自游戏，进入 Veyra 后也是视频帧，可以使用 Video HDR。为这些入口实现 SDR 转 HDR 不依赖先接通游戏版。
+Even if the capture card and PS5 stream are from games, they are still video frames after entering Veyra, and Video HDR can be used. Achieving SDR to HDR for these portals does not rely on plugging in the game version first.
 
-### Video HDR 的本地基础
+### Native foundation for Video HDR
 
-已检查既有 `third_party_local/nvidia/RTX_Video_SDK_1.1.0`：
+Checked existing `third_party_local/nvidia/RTX_Video_SDK_1.1.0`: 
 
-- `include/nvsdk_ngx_defs_truehdr.h`、`nvsdk_ngx_helpers_truehdr.h` 提供直接 NGX D3D12 API；Feature 为 TrueHDR/Reserved14。
-- 查询 `TrueHDR.Available`、`NeedsUpdatedDriver`、最低驱动版本与初始化结果，不依据显卡名称假定创建成功。
-- 支持 SDR RGBA8/BGRA8/RGB10 输入；输出可走 RGB10 PQ/BT.2020 或 FP16 linear scRGB/BT.709。当前图的 linear FP16 不能原样当作 SDR 输入送入。
-- 可调对比度 0-200、饱和度 0-200、中灰 10-100、峰值亮度 400-2000 nits。UI 是否需要完整开放应结合实际画面和屏幕能力决定。
-- SDK 指南明确 VSR 先于 TrueHDR；若使用既有 SR/NR，也应先处理 SDR，再执行 SDR 转 HDR。
+- `include/nvsdk_ngx_defs_truehdr.h`, `nvsdk_ngx_helpers_truehdr.h` Provides direct NGX D3D12 API; Feature is TrueHDR/Reserved14.
+- Query `TrueHDR.Available`, `NeedsUpdatedDriver`, minimum driver version and initialization result, it is assumed that the creation is successful regardless of the graphics card name.
+- Supports SDR RGBA8/BGRA8/RGB10 input; output can be RGB10 PQ/BT.2020 or FP16 linear scRGB/BT.709. The linear FP16 of the current graph cannot be fed as SDR input as is.
+- Adjustable contrast 0-200, saturation 0-200, mid-grey 10-100, peak brightness 400-2000 nits. Whether the UI needs to be fully open should be determined based on the actual picture and screen capabilities.
+- The SDK guide makes it clear that VSR precedes TrueHDR; if you use existing SR/NR, you should also process SDR first and then perform SDR to HDR conversion.
 
-现有 release DLL 的只读身份核对：
+Read-only identity check for existing release DLL:
 
 ```text
 bin/Windows/x64/rel/nvngx_truehdr.dll
@@ -69,54 +69,54 @@ Version: 1,1,0,0
 Signature: Valid, NVIDIA
 ```
 
-这只证明文件身份，本轮没有加载或验证功能。SDK 指南第 38 页说明发布使用 rel DLL，只带所用功能；本地许可证第 1-2 节提供应用集成分发条件，第 4.e 节限制让 SDK 受开源许可证约束。应保持运行库独立许可，发布前核对与 Veyra GPL 源码的结合及对应源码义务，不能把私有 SDK 重新标为 GPL/MIT。现行官网已转为 NVIDIA AI for Media，不能把官网新产品条款直接套用到既有 1.1.0 文件。
+This only proves the identity of the document, there is no loading or verification function in this round. Page 38 of the SDK Guide states that distribution uses the rel DLL with only the functionality used; sections 1-2 of the local license provide application integration distribution conditions, and section 4.e restrictions make the SDK subject to the open source license. The independent license of the runtime library should be maintained, and the combination with the Veyra GPL source code and corresponding source code obligations should be checked before release. The private SDK cannot be relabeled as GPL/MIT. The current official website has been converted to NVIDIA AI for Media, and the new product terms on the official website cannot be directly applied to the existing 1.1.0 documents.
 
-成熟应用参考：`rigaya/NVEnc`，固定 `4cb3101f451e3f932334c994323e743808502995`，相关作者代码 MIT。已有 `--vpp-ngx-truehdr`、参数和 PQ/BT.2020 导出处理。其当前实现用 CUDA；参考 API 行为与色彩约定，Veyra 沿用现有 D3D12 后端，避免增加逐帧跨 API 拷贝。
+Mature application reference:`rigaya/NVEnc`,fixed `4cb3101f451e3f932334c994323e743808502995`, associated author code MIT. Already `--vpp-ngx-truehdr`, parameters and PQ/BT.2020 export processing. Its current implementation uses CUDA; referring to API behavior and color conventions, Veyra follows the existing D3D12 backend to avoid increasing frame-by-frame cross-API copying.
 
-### Veyra 接入位置与必要改动
+### Veyra access location and necessary changes
 
-当前 `EnhanceGraph` 拒绝 SDR 输入直接声明 HDR 输出，而且多个位置将 `hdrOutput` 同时用于工作图判断。只删除检查会破坏颜色解释；必须分清源传递函数、工作空间、SDR 转 HDR 模式和输出编码。
+current `EnhanceGraph` Reject SDR input to declare HDR output directly, and multiple locations will `hdrOutput` It is also used for working diagram judgment. Simply removing the check breaks color interpretation; one must distinguish between source transfer function, workspace, SDR-to-HDR mode, and output encoding.
 
-建议先验证以下处理顺序：
+It is recommended to verify the following processing sequence first:
 
 ```text
-SDR 解码 -> 现有 NR/SR/调色 -> 明确的 SDR 编码纹理
-         -> TrueHDR（每个源帧一次）-> HDR FG
-         -> 受控白电平的字幕/OSD -> HDR 显示或 P010/HEVC Main10 导出
+SDR decoding -> Existing NR/SR/Coloring -> Explicit SDR encoded textures
+         -> TrueHDR (once per source frame) -> HDR FG
+         -> Subtitles/OSD with controlled white level -> HDR display or P010/HEVC Main10 export
 ```
 
-NR/SR 的先后保持现有模式规则；光流仍属于 guidance 支路。TrueHDR 放在 FG 前可避免 6X 时对每张生成帧重复 AI 转换，但此顺序及 HDR FG 的兼容性必须实测，不能以 SDR 6X 已通过代替。
+The sequence of NR/SR maintains the existing mode rules; optical flow still belongs to the guidance branch. Placing TrueHDR before FG can avoid repeating AI conversion for each generated frame in 6X, but this order and the compatibility of HDR FG must be tested and cannot be replaced by SDR 6X.
 
-- 复用 `VideoSrBackend` 的直接 NGX 生命周期风格，新增专用 TrueHDR backend 并接入共享 EnhanceGraph，不复制三套入口。
-- 复用 command slots/队列/fence；不得照搬样例的逐帧 CPU 阻塞等待，也不做像素 GPU->CPU 回读。
-- 原生 HDR 不经过 SDR 转 HDR；对比画面的原始 SDR 需要按白电平映射进 HDR 容器，不能错误套 PQ 或额外 AI 化。
-- `VideoPresenter` 已有 HDR 交换链，`NvencD3D12Encoder` 已有 P010/Main10 基础；补齐 SDR 源启用后的颜色元数据和资源格式合同。
-- 开关、参数保存、暂停即时刷新、源切换、resize、seek、显示器/Windows HDR 切换及退出均需验证。
-- HDR 显示需要合适显示器与 Windows HDR；离屏 HDR 导出应单独查询能力，不能仅因当前显示器 SDR 就拦截导出。
-- AI 重新分配亮度不会恢复 SDR 素材中已经被剪掉的真实高光细节。
+- Reuse `VideoSrBackend` The direct NGX life cycle style adds a dedicated TrueHDR backend and accesses the shared EnhanceGraph without duplicating three sets of entries.
+- Reuse command slots/queue/fence; do not copy the example's frame-by-frame CPU blocking wait, nor do pixel GPU->CPU readback.
+- Native HDR does not go through SDR conversion to HDR; the original SDR of the comparison picture needs to be mapped into the HDR container according to the white level, and PQ or additional AI cannot be applied incorrectly.
+- `VideoPresenter` Already have an HDR swap chain,`NvencD3D12Encoder` Already have P010/Main10 basis; complete the color metadata and resource format contract after SDR source is enabled.
+- Switches, parameter saving, pause instant refresh, source switching, resize, seek, display/Windows HDR switching and exit all require verification.
+- HDR display requires a suitable monitor and Windows HDR; off-screen HDR export should be independently queried for capabilities, and the export cannot be blocked just because of the current monitor SDR.
+- AI redistribution of brightness does not restore true highlight detail that has been clipped in SDR footage.
 
-### 游戏版的边界
+### game board borders
 
-`Orbmu2k/nvidiaProfileInspector`，固定 `2f50c388b3a4d661cade66b32746bec096d1eee1`，MIT，提供应用配置项参考：RTX HDR 开关 `0x00DD48FB`，峰值/中灰/对比度/饱和度 `0x00DD48FC` 至 `0x00DD48FF`，driver flags `0x00432F84`。其注释指出某些 driver 路线不支持 Overlay 路线的自定义亮度/对比度/饱和度，不能把能写配置等同于效果已生效。
+`Orbmu2k/nvidiaProfileInspector`,fixed `2f50c388b3a4d661cade66b32746bec096d1eee1`, MIT, provides application configuration item reference: RTX HDR switch `0x00DD48FB`, Peak/Middle Gray/Contrast/Saturation `0x00DD48FC` to `0x00DD48FF`, driver flags `0x00432F84`. The comment points out that some driver routes do not support the custom brightness/contrast/saturation of the Overlay route, and being able to write the configuration cannot be equated to the effect having taken effect.
 
-先验证 Veyra SDR 交换链是否实际被 RTX HDR 处理；若未来加配置入口，仅操作 Veyra 应用项并提供备份恢复。本轮没有写任何驱动项。该模式只承诺经验证的显示效果，内部截图和导出不能宣称含驱动处理结果。内部 Video HDR 与外部游戏 HDR 避免重复转换；与 Smooth Motion/内部 FG 的组合需独立实测。
+First verify whether the Veyra SDR swap chain is actually processed by RTX HDR; if a configuration entry is added in the future, only operate the Veyra application and provide backup and recovery. No driving items are written in this round. This mode only promises verified display effects, and internal screenshots and exports cannot claim to contain driver processing results. Internal Video HDR and external game HDR avoid repeated conversion; the combination with Smooth Motion/internal FG needs to be independently measured.
 
-## 建议施工顺序与证据
+## Recommended construction sequence and evidence
 
-优先完成 Video HDR 最小可用链路与 HDR 导出，再做 FSR 4.1.1 NVIDIA provider 的隔离画质/性能验证；游戏 RTX HDR 作为外部兼容性支线验证。没有成熟实现的部分不以 UI 选项或 provider 名称冒充完成。
+Prioritize the completion of the minimum available link and HDR export of Video HDR, and then conduct the isolation image quality/performance verification of FSR 4.1.1 NVIDIA provider; the game RTX HDR is used as an external compatibility branch line verification. Parts without a mature implementation are not completed impersonating UI options or provider names.
 
-后续新产物统一放 `E:/项目/Veyra/` 的 `deps`、`worktrees`、`build`、`tests`、`logs` 子目录。本轮网络资料只读入内存，PDF 只读提取，未创建外部产物。未修改 THIRD_PARTY_NOTICES，因为尚未移植任何源码；移植发生时补充逐文件归因。
+Subsequent new products will be released together `E:/项目/Veyra/` of `deps`, `worktrees`, `build`, `tests`, `logs` subdirectory. This round of network data is only read into the memory, PDF is only read and extracted, and no external products are created. THIRD_PARTY_NOTICES has not been modified because no source code has been ported yet; per-file attribution will be added when porting occurs.
 
-本轮实际检查：`git status --short --branch`；`rg`/PowerShell 读取现有 FSR、NGX、图、呈现及编码代码；`gh api` 和 `Invoke-WebRequest` 读取固定提交/发行说明；`Get-FileHash`、Authenticode/版本读取；用 bundled Python `pypdf.PdfReader` 只读检查 SDK 指南和许可证。系统 Python 缺 pypdf 后使用已有 bundled runtime，未安装依赖。PDF 有对象偏移警告但成功提取所需页。构建、Create/Evaluate、GPU 性能和画质检查均未执行。
+This round of actual inspection:`git status --short --branch`; `rg`/PowerShell reads existing FSR, NGX, graph, rendering and encoding code;`gh api` and `Invoke-WebRequest` Read fixed commit/release notes;`Get-FileHash`, Authenticode/version reading; using bundled Python `pypdf.PdfReader` Read only Check SDK Guide and License. After the system Python lacks pypdf, the existing bundled runtime is used, and the dependencies are not installed. PDF has object offset warning but required page extracted successfully. Build, Create/Evaluate, GPU performance, and image quality checks are not performed.
 
-## 来源
+## source
 
 - AMD 2.3.0: https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/releases/tag/v2.3.0
-- AMD 逐文件许可: https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v2.3.0/docs/license.md
-- NVIDIA INT8 研究: https://github.com/int3rrobang/fsr4-int8-reverse-engineering/tree/88635b94083965a7c3b5f64e099808b8ba2ce576
-- OptiScaler 兼容说明: https://github.com/optiscaler/OptiScaler/wiki/FSR4-Compatibility-List
-- 视频研究结论: https://github.com/Rolaand-Jayz/Temporal-Forge-Player/tree/593b23f054abbb52f69c08f7786fce03af5bf26a
-- NVIDIA SDK 入口: https://developer.nvidia.com/rtx-video-sdk
-- NVIDIA App HDR 说明: https://www.nvidia.com/en-us/geforce/news/nvidia-app-download-and-features/
+- AMD file-by-file licensing: https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v2.3.0/docs/license.md
+- NVIDIA INT8 research: https://github.com/int3rrobang/fsr4-int8-reverse-engineering/tree/88635b94083965a7c3b5f64e099808b8ba2ce576
+- OptiScaler compatibility instructions: https://github.com/optiscaler/OptiScaler/wiki/FSR4-Compatibility-List
+- Video research conclusion: https://github.com/Rolaand-Jayz/Temporal-Forge-Player/tree/593b23f054abbb52f69c08f7786fce03af5bf26a
+- NVIDIA SDK entrance: https://developer.nvidia.com/rtx-video-sdk
+- NVIDIA App HDR Instructions: https://www.nvidia.com/en-us/geforce/news/nvidia-app-download-and-features/
 - NVEnc: https://github.com/rigaya/NVEnc/tree/4cb3101f451e3f932334c994323e743808502995
 - NVIDIA Profile Inspector: https://github.com/Orbmu2k/nvidiaProfileInspector/tree/2f50c388b3a4d661cade66b32746bec096d1eee1

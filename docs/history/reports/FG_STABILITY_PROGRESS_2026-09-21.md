@@ -70,7 +70,7 @@ per-frame file writes. It records return times, not physical display events.
 
 Root for all artifacts: E:/项目/Veyra/.
 Build: scripts/build-isolated.ps1 -Root . -BuildDirectory
-E:/项目/Veyra/build/playback-nr-20260920 -DependencyCache
+E:/项目/Veyra/build/playback-nr-20260920-DependencyCache
 E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory
 E:/项目/Veyra/tmp/fg-stability-20260921 -Targets veyra -DisplayVersion 1.4.4beta.
 Build logs: logs/fg-stability-{source-timing,output-trace}-20260921.log; exit0.

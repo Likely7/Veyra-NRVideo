@@ -1,27 +1,27 @@
-# Claude 修复本地合并与交互验收
+# Claude fixes local merge and interactive acceptance
 
-用户要求“把目前分支claude做的一些修复合并到main”。按最近未合入的完整修复分支整合；历史 no-merge 被本次明确授权覆盖。没有新推送、包、发布或关机。
+The user requested "merge some fixes made by the current branch claude into main". Integrate as a complete fix branch that has not been recently merged; historical no-merge is overwritten by this explicit authorization. No new pushes, packages, releases or shutdowns.
 
-## 来源固定
+## Source fixed
 
-| 分支 | tip | 最终范围 |
+| branch | tip | final scope |
 | --- | --- | --- |
-| claude/vfg-20261010 | d3803ab | 跳过预算组时保留VFG输入历史、测试诊断、负载提示；倍率降档和连续CUDA实验已撤回 |
-| claude/pipeline-20261010 | be834fd | Present统计、重复/失效组配对校准、同步说明；交换链预等实验已撤回 |
-| claude/freeze-fix-20261010 | d0694d7 | NVIDIA浮窗/游戏加加兼容、引擎无进展诊断、有限等待退出 |
-| claude/dedup-cadence-20261011 | 67574f2 | CPU画面内容去重与有界内容节奏；硬解来源保留原兜底 |
-| claude/audio-reader-20261011 | 87ca1e5 | 文件音频独立读包、有界队列、读盘阻塞诊断 |
-| claude/elgato-hdr-20261011 | 147e76c | Elgato格式/色调映射和P010混合色度范围 |
-| codex/ui-smear-handoff-20261011 | 29e33df | 软件图标/虚线裁剪、保持局部更新与33ms统计 |
+| claude/vfg-20261010 | d3803ab | VFG input history, test diagnosis, and load prompts are retained when skipping the budget group; the rate downshift and continuous CUDA experiments have been withdrawn |
+| claude/pipeline-20261010 | be834fd | Present statistics, duplicate/failure group pairing calibration, synchronization instructions; swap chain pre-experiment has been withdrawn |
+| claude/freeze-fix-20261010 | d0694d7 | NVIDIA floating window/game plus compatibility, engine no progress diagnosis, limited wait to exit |
+| claude/dedup-cadence-20261011 | 67574f2 | CPU screen content deduplication and bounded content rhythm; hardware decoding source retains the original content |
+| claude/audio-reader-20261011 | 87ca1e5 | Independent file and audio reading packets, bounded queues, and disk reading blocking diagnosis |
+| claude/elgato-hdr-20261011 | 147e76c | Elgato format/tone mapping and P010 mixed chroma range |
+| codex/ui-smear-handoff-20261011 | 29e33df | Software icon/dashed line cropping, keeping local updates and 33ms statistics |
 
-各分支详细原因、失败与边界分别见自身同日记录，不将待实卡确认的候选宣传为根治。
+The detailed reasons, failures and boundaries of each branch can be found in their own records on the same day. Candidates awaiting confirmation of the actual card will not be promoted as a cure.
 
-## 顺序及保护
+## Order and protection
 
-1. main基线5ba186a；独立不可变archives/merge-claude-fixes-20261011/start.json与source-before.bundle保护54旧工作树/496脏文件，保留各来源tip。隔离worktrees/merge-claude-fixes-20261011，所有产物E:/项目/Veyra对应用途子目录。
-2. 按表顺序merge --no-ff完整tip，防止挑选提交漏掉负优化revert。AGENTS/WORKLOG独立历史追加冲突用三方union保留记录，源码/翻译不用union。初次整合源码自动合并，无源文件冲突。
-3. 复查共同接点：EngineController的去重/配对/看门狗、EnhanceGraph的VFG/输入范围、QmlPlayerBridge的状态/浮窗、软件UI的clip。已发现看门狗通知读取的hangPreviousStatus在watchdog成员前销毁，须在控制器析构体内join后解除回调，以避免退出竞态。
-4. 重编所有变更及头文件依赖闭包，显式新Watchdog/DeckLink、MOC、catalog和YUV shader；复用已验不可变对象时核对SHA并如实标明。实际CMake配置检查新增源、测试栈选项及依赖，不用关闭功能的配置冒充最终GUI能力。
-5. 合并后定向覆盖音频拖动/恢复/慢读、内容节奏/60→30、Elgato颜色/采集合同、VFG GPU、设置重建/回退/关闭项、生命周期、QML输入布局、真实GTA播放、软件UI裁剪与卡死诊断。GPU测试串行、不加竞争负载，每进程≤300秒。优先复用既有测试入口，只在共同接点确有缺口时补充。
-6. 保持VTelemetryValue SHA、默认GPU优先级、既有SR实验撤回；核对DLL/SDK/模型及原测试包逐文件SHA，真实配置不动。记录所有失败并修复后再计通过。
-7. 测试通过后冻结整合tip，main --no-ff合入，确认完整Git树相同；文档记录源码/构建/日志/现场边界。源分支/其它工作树不改、不删除；本地main最终干净，checkpoint/bundle/最终回执保全。
+1. main baseline 5ba186a; independent immutable archives/merge-claude-fixes-20261011/start.json and source-before.bundle protect 54 old working trees/496 dirty files and retain each source tip. Isolate worktrees/merge-claude-fixes-20261011 and all products in E:/项目/Veyra corresponding use subdirectories.
+2. Merge --no-ff complete tips in table order to prevent selection and submission from missing negative optimization reverts. AGENTS/WORKLOG independent history append conflicts use a three-party union to retain records, and source code/translation does not use a union. The source code is automatically merged for the first time, and there is no source file conflict.
+3. Review the common contacts: EngineController's deduplication/pairing/watchdog, EnhanceGraph's VFG/input range, QmlPlayerBridge's status/floating window, and software UI's clip. It has been found that hangPreviousStatus read by the watchdog notification is destroyed before the watchdog member. The callback must be released after joining in the controller destructor to avoid exiting the race state.
+4. Rewrite all changes and header file dependency closures, explicitly new Watchdog/DeckLink, MOC, catalog and YUV shader; check SHA and mark it truthfully when reusing verified immutable objects. The actual CMake configuration checks the new sources, test stack options and dependencies, and the configuration without turning off the function pretends to be the final GUI capability.
+5. After merging, the directional coverage covers audio drag/resume/slow reading, content rhythm/60→30, Elgato color/capture contract, VFG GPU, setting rebuild/rollback/close items, life cycle, QML input layout, real GTA playback, software UI cropping and stuck diagnosis. GPU test is serial, without competitive load, and each process takes ≤300 seconds. Prioritize the reuse of existing test entrances and only add them when there are gaps in the common contacts.
+6. Keep VTelemetryValue SHA, default GPU priority, and withdraw existing SR experiments; check DLL/SDK/model and original test package file-by-file SHA, and the real configuration remains unchanged. Record all failures and fix them before passing.
+7. After the test passes, freeze the integration tip and merge main --no-ff to confirm that the complete Git tree is the same; the document records the source code/build/log/field boundary. The source branch/other working trees are not changed or deleted; the local main is finally clean, and the checkpoint/bundle/final receipt is preserved.

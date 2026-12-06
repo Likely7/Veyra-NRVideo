@@ -1,40 +1,40 @@
-# QML 迁移恢复手册（历史止损阶段，2026-09-27）
-完整施工队列已统一到 [2.0.0 完整升级与恢复总方案](UI_V2_0_0_MASTER_PLAN_2026-09-27.md)，本文件只保留 UI 恢复证据和既有保护流程，不单独驱动无人值守。新路线先 P0 保存现状/显式迁移控制合同，再 P1 收口 R5.3，直至完整 2.0.0；不能把下面 U0–U6 当作整个升级完成。
+# QML Migration Recovery Manual (Historical Stop Loss Phase, 2026-09-27)
+The complete construction queue has been unified to [2.0.0 Complete Upgrade and Recovery Plan](UI_V2_0_0_MASTER_PLAN_2026-09-27.md), this file only retains the UI recovery evidence and the existing protection process, and does not drive unattended separately. The new route first saves the status quo/explicit migration control contract in P0, and then closes R5.3 in P1 until it is complete 2.0.0; the following U0–U6 cannot be regarded as the entire upgrade.
 
-本轮只改文档；当前 AGENTS、scope guard 和 baseline 未改，后端冻结在 P0 完成前继续有效。不得按历史 R/S/G/U 命令直接继续，也不得将接口缺口永久排除在新版本范围外。
+Only the document is changed in this round; the current AGENTS, scope guard and baseline have not been changed, and the backend freeze will continue to be effective until P0 is completed. You must not continue directly with historical R/S/G/U commands, nor permanently exclude interface gaps from the scope of the new version.
 
-当前阶段（2026-09-27 恢复性修复）：U0/U1 保留已有证据；本轮 U2/U3 **通过**，U4 **仅自动 smoke 8/8 通过**，完整人工交互验收未完成，U5/U6 未执行。修复与证据见 `docs/UI_MIGRATION_REPAIR_2026-09-27.md`。本轮完成针对性验证即停止，不自动执行后续阶段或恢复旧无人值守 Goal。当前 HEAD 为 `53a2d31c6b34f74b7b6d2953ee2caaec63d44e1d`，main 固定为 `df41580f7fa0d2b26718f355640470e8cb94b324`；本目录是分支主 checkout，不是 managed linked worktree。
+Current stage (2026-09-27 restorative repair): U0/U1 retains existing evidence; this round U2/U3 **passed**, U4 **only automatically smoked 8/8 and passed**, the full manual interaction acceptance has not been completed, and U5/U6 has not been executed. Restoration and evidence see `docs/UI_MIGRATION_REPAIR_2026-09-27.md`. This round will stop once targeted verification is completed, and subsequent phases will not be automatically executed or the old unattended Goal will be restored. The current HEAD is `53a2d31c6b34f74b7b6d2953ee2caaec63d44e1d`, main is fixed to `df41580f7fa0d2b26718f355640470e8cb94b324`;This directory is the branch master checkout, not the managed linked worktree.
 
-## 每轮固定顺序
-1. 记录 `git status --short --branch`、`git rev-parse --show-toplevel`、`git rev-parse HEAD`、`git rev-parse main`、`git worktree list --porcelain`，确认分支仍为 `codex/ui-qml-migration-20260925`，并明确当前目录是否为 linked worktree。
-2. 运行 `scripts/acceptance/ui-migration-scope-guard.ps1`；脚本固定当前仓库、目标分支、`main=df41580f7fa0d2b26718f355640470e8cb94b324`、baseline 和 guard 路径，并要求两份控制文件已 tracked 且 clean。失败立即停，不构建、不测试、不改代码。
-3. 生成本轮 UTC+随机后缀的 `build`、`staging`、`logs`、`tmp` 四个 E 盘目录。目录必须为空；任何已有 CMake cache、旧 executable、旧 `qml/` 或旧 `entry.json` 都不能复用。stage 的 Release 源也必须显式指定为 E 盘目录，不能使用脚本旧默认值。
-4. 只使用 `scripts/build-ui-migration.ps1 -UiTarget qml -Out <本轮build> -Log <本轮logs>\build.log -Temp <本轮tmp>\build`；脚本固定构建 `veyra_qml_ui` 和三个 QML 测试，不需要再传 `-Targets`。构建前后各运行一次 scope guard；任一次失败立即停止。
-5. 构建通过后，先设置部署子进程的 `TEMP`/`TMP` 为本轮 E 盘 `tmp\stage`，再执行 `scripts/stage-ui-migration.ps1 -UiTarget qml -Build <本轮build> -App <本轮staging> -Release <已批准的E盘便携包目录>`。staging 必须同时具有 QML UI、三个 QML 测试、QML 模块及运行依赖。随后执行 `scripts/acceptance/test-ui-migration-entry-contract.ps1 -QmlBuild <本轮build> -OutputDirectory <本轮logs>\entry-contract`；此脚本的正反例目录只是入口校验夹具，**不能作为真正的可运行 staging**。entry contract 后再次运行 scope guard，再执行 `scripts/run-unit-ui-migration.ps1 -Root <仓库> -UiTarget qml -PlayerExe <本轮staging>\veyra_qml_ui.exe -BuildDirectory <本轮build> -StagingDirectory <本轮staging> -Out <本轮logs>\unit -TempDirectory <本轮tmp>\unit`。三个测试只取自这份真实 staging；entry JSON 的 branch、commit、cache 开关和 executable hash 必须与本轮一致。
-6. U3 完成后再次运行 scope guard，再运行 `qml-ui-smoke.ps1`；显式传入本轮 staging、fixture root、output root 和 TEMP root。脚本在两个 root 下生成唯一 `run-*` 子目录并在 `result.json` 记录实际路径。缺少 `test_av_1080p.mp4` 默认失败；若明确使用 `-AllowMissingPlaybackFixture`，只能记录 skipped，不能记为 playback 通过，进程仍必须退出 1。smoke 完成后再运行一次 scope guard。
-7. U4 运行/交互通过后，单独执行 U5：逐张记录 17 个设计 frame 的截图和差异；未执行、失败、接口缺口必须保留原状态。
-8. 只在 `qml/**`、`apps/veyra-qml/**`、QML bridge、QML 测试、迁移脚本和 UI 文档中修复；更新执行文档和 `docs/WORKLOG.md`。
+## Fixed order for each round
+1. Record `git status --short --branch`, `git rev-parse --show-toplevel`, `git rev-parse HEAD`, `git rev-parse main`, `git worktree list --porcelain`, confirm that the branch is still `codex/ui-qml-migration-20260925`, and make it clear whether the current directory is a linked worktree.
+2. run `scripts/acceptance/ui-migration-scope-guard.ps1`;The script fixes the current warehouse, target branch,`main=df41580f7fa0d2b26718f355640470e8cb94b324`, baseline and guard paths, and requires that the two control files have been tracked and clean. Stop immediately if it fails, no building, no testing, no code changes.
+3. Generate UTC + random suffix for this round `build`, `staging`, `logs`, `tmp` Four E drive directories. Directory must be empty; any existing CMake cache, old executable, old `qml/` or old `entry.json` None can be reused. The release source of the stage must also be explicitly specified as the E drive directory, and the old default value of the script cannot be used.
+4. only use `scripts/build-ui-migration.ps1 -UiTarget qml -Out <this round of build> -Log <this round of logs>\build.log -Temp <this round of tmp>\build`;Script fixed build `veyra_qml_ui` and three QML tests, no need to upload them again `-Targets`. Run scope guard once before and after the build; stop immediately if any failure occurs.
+5. After the build is passed, first set the deployment sub-process `TEMP`/`TMP` For this round E plate `tmp\stage`, then execute `scripts/stage-ui-migration.ps1 -UiTarget qml -Build <this round of build> -App <this round of staging> -Release <approved E drive portable package directory>`. Staging must have QML UI, three QML tests, QML modules and running dependencies. Then execute `scripts/acceptance/test-ui-migration-entry-contract.ps1 -QmlBuild <this round of build> -OutputDirectory <this round of logs>\entry-contract`;The positive and negative example directories of this script are only entry verification fixtures and cannot be used as real runnable staging**. Run scope guard again after entry contract, and then execute `scripts/run-unit-ui-migration.ps1 -Root <warehouse> -UiTarget qml -PlayerExe <this round of staging>\veyra_qml_ui.exe -BuildDirectory <this round of build> -StagingDirectory <this round of staging> -Out <this round of logs>\unit -TempDirectory <this round of tmp>\unit`. The three tests are only taken from this real staging; the branch, commit, cache switch and executable hash of the entry JSON must be consistent with this round.
+6. After U3 is completed, run scope guard again, and then run `qml-ui-smoke.ps1`; Explicitly pass in the staging, fixture root, output root and TEMP root of this round. The script generates unique `run-*` subdirectory and in `result.json` Record the actual path. Lack `test_av_1080p.mp4` Fails by default; if used explicitly `-AllowMissingPlaybackFixture`, only skipped can be recorded and cannot be recorded as playback passed. The process must still exit 1. After smoke completes, run scope guard again.
+7. After U4 runs/interacts and passes, execute U5 separately: record the screenshots and differences of the 17 design frames one by one; unexecuted, failed, and interface gaps must remain in their original status.
+8. only in `qml/**`, `apps/veyra-qml/**`, QML bridge, QML tests, migration scripts and UI documentation fixes; updated execution documentation and `docs/WORKLOG.md`. 
 
-## QML 入口合同
-- VEYRA_BUILD_QML_UI=ON；
-- veyra_qml_ui.exe；
-- 本轮新建且为空的 ...\app\qml staging；
-- staging 根目录不得同时存在 veyra.exe；
-- qml/Veyra/qmldir 存在且与构建目录匹配。
+## QML entry contract
+- VEYRA_BUILD_QML_UI=ON; 
+- veyra_qml_ui.exe; 
+- New and empty this round...\app\qml staging;
+- The staging root directory must not contain veyra.exe at the same time;
+- qml/Veyra/qmldir exists and matches the build directory.
 
-旧 veyra.exe、VEYRA_BUILD_QML_UI=OFF、旧 delivery staging 和后端 fixture 不能被写成 QML 通过。旧日志即使显示 pass，也不能替代当前 run 的 QML 证据。
+Old veyra.exe, VEYRA_BUILD_QML_UI=OFF, old delivery staging and backend fixtures cannot be written to QML pass. Even if the old log shows pass, it cannot replace the QML evidence of the current run.
 
-## 无人值守停止规则
-scope guard 任一冻结 hash 变化、新增后端路径、main 指针变化、控制文件未 tracked/不 clean、入口合同不一致、非空/复用 staging、QML-only 测试缺失或失败，均立即停止。不得通过参数替换 root/baseline，不得自动回滚、删除、改阈值、跳过测试或把失败改称诊断通过。若 QML 为了完成某控件需要修改 engine/pipeline/source/sink/media/gfx/ngx/shaders/CMake，立即记录接口缺口并结束本轮。
+## Unattended stop rule
+Scope guard will stop immediately if there is any frozen hash change, new backend path, main pointer change, control file is not tracked/not clean, entry contract is inconsistent, non-null/reuse staging, QML-only test is missing or fails. It is not allowed to replace root/baseline through parameters, and it is not allowed to automatically roll back, delete, change thresholds, skip tests, or change failure to diagnosis pass. If QML needs to modify engine/pipeline/source/sink/media/gfx/ngx/shaders/CMake in order to complete a certain control, immediately record the interface gap and end this round.
 
-## 后端接口缺口
-只记录缺口，不改 engine/pipeline/source/sink/media/gfx/ngx/shaders/CMakeLists.txt。需要新增能力时创建独立后端计划和分支，由用户另行授权；当前 2.0.0 目标暂停该能力。
+## Backend interface gap
+Only the gaps are recorded and engine/pipeline/source/sink/media/gfx/ngx/shaders/CMakeLists.txt is not changed. When new capabilities are needed, independent backend plans and branches are created, which are separately authorized by the user; the current 2.0.0 target suspends this capability.
 
-## 结束条件
-2026-09-27 本轮用户授权为恢复性修复：已证实缺陷修复并完成针对性验证后即报告结束，不自动推进设计验收或重新启动无人值守 Goal。重复失败停止、测试时限和禁止重写 guard/baseline 的规则见总方案第 4 节；这些文字规则不等于服务端计费熔断。
+## end condition
+2026-09-27 This round of user authorization is restorative repair: the report ends after the defect has been confirmed to be repaired and targeted verification is completed, and the design acceptance will not be automatically promoted or the unattended Goal will be restarted. The rules for repeated failure stops, test time limits, and prohibition of guard/baseline rewriting are in Section 4 of the General Plan; these textual rules are not equivalent to server-side billing circuit breakers.
 
-U0–U6 当前证据齐全且用户验收后，才可讨论删除旧 Win32 UI、切换默认入口或整合主线。合并、push、Release 仍需用户当时明确授权。
+U0–U6 Only after the current evidence is complete and user acceptance can we discuss deleting the old Win32 UI, switching the default entrance, or integrating the mainline. Merge, push, and release still require explicit authorization from the user at the time.
 
-## 当前污染状态说明
+## Description of current pollution status
 
-本分支保留了审计发现的历史后端改动，scope baseline 只负责冻结它们，不代表它们通过了链路验收，也不代表 QML 结果可以外推为 `main` 等价。R5.3、delivery、性能、采集和导出证据全部退出本手册的 UI 队列；不得因为无人值守流程需要“有东西可跑”而重新打开这些路径。
+This branch retains the historical backend changes discovered by the audit. The scope baseline is only responsible for freezing them. It does not mean that they have passed the link acceptance, nor does it mean that the QML results can be extrapolated to `main` equivalence. R5.3, delivery, performance, capture, and export evidence are all dequeued from this manual's UI; these paths must not be re-opened because unattended processes need "something to run."

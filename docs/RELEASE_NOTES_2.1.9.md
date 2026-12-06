@@ -1,8 +1,8 @@
-# Veyra 2.1.9 ·《迎接GTA6降临》
+# Veyra 2.1.9 · "Welcoming the arrival of GTA6"
 
-本次汇总 **公开版2.1.6之后** 的全部功能、修复和兼容调整。2.1.7/2.1.8未单独发布，直接升级至2.1.9。
+This summary summarizes all the functions, fixes and compatibility adjustments of the **public version after 2.1.6**. 2.1.7/2.1.8 are not released separately and are directly upgraded to 2.1.9.
 
-### 💜 Community Support / 社区支持
+### 💜 Community Support / Community Support
 
 **English**
 
@@ -10,84 +10,84 @@ A huge thank you to the Pump.fun community for supporting Veyra!
 
 I've received creator fees from a community-created Veyra token. These contributions will help support the continued development of Veyra.
 
-**中文**
+**Chinese**
 
-非常感谢 Pump.fun 社区对 Veyra 的支持！
+Big thanks to the Pump.fun community for supporting Veyra!
 
-我已经从社区自行创建的 Veyra 代币中领取了创作者手续费。这些收入将帮助支持 Veyra 的持续开发。
+I have received creator fees from Veyra tokens created by the community themselves. These revenues will help support Veyra's continued development.
 
-**Token Contract Address (CA) / 代币合约地址：**
+**Token Contract Address (CA) / Token Contract Address: **
 
 `i6Aop7z5qLaY47kseaoUt6kGq4Pi2ySg8j7cxRkpump`
 
-**Disclaimer / 免责声明：** This token was independently created by the community and is not an official Veyra release or investment recommendation. Veyra remains free and open-source.
+**Disclaimer / Disclaimer: ** This token was independently created by the community and is not an official Veyra release or investment recommendation. Veyra remains free and open-source.
 
-该代币由社区独立创建，并非 Veyra 官方发行的代币，也不构成投资建议。Veyra 仍然是免费开源软件。
+This token is independently created by the community and is not an officially issued token by Veyra, nor does it constitute investment advice. Veyra remains free and open source.
 
 ---
 
-## 日落界面、启动动画与音乐
+## Sunset interface, startup animation and music
 
-- 新增默认的**日落配色**、新版霓虹手柄Logo与Veyra NR字标、分层启动动画；设置→外观可切回经典配色，也可单独关闭启动动画。经典配色保留原有取值。
-- 启动音乐**每次打开软件播放一遍**，片头结束或跳过后继续，不循环；经典配色、关闭动画或减少动态效果也可播放。
-- 打开视频、图片、采集或串流等媒体时，发起打开就停止音乐，打开失败也不重新响起。角落按钮只停止本次，重开软件仍会播放；设置里的“启动音乐”开关才是保存的长期选择。
-- 修复角落停止按钮误写永久关闭，导致第二次启动没有音乐的问题。动画与音乐设置、四语说明同步。
-- 音乐为用户提供并确认可随运行包分发的文件，放在`media/startup-music.mp3`，**不进入源码Git或源码ZIP**，也不纳入Veyra源码的GPL许可。
+- Added the default **Sunset Color**, new version of the neon controller logo and Veyra NR wordmark, and layered startup animation; Settings → Appearance can switch back to the classic color scheme, or turn off the startup animation separately. Classic colors retain their original values.
+- Start the music and play it once every time you open the software. It will continue after the opening or skipping without looping. Classic color matching, turning off animation or reducing dynamic effects can also be played.
+- When opening media such as videos, pictures, capture or streaming, the music will stop when you initiate the opening, and the music will not start again if the opening fails. The corner button only stops this time and will still play when you restart the software; the "Start Music" switch in the settings is the long-term option for saving.
+- Fixed the issue where the corner stop button was mistakenly written to be permanently closed, resulting in no music on the second startup. Animations are synchronized with music settings and four-language descriptions.
+- Music provides users with and confirms files that can be distributed with the runtime package, placed in`media/startup-music.mp3`, **does not enter source code Git or source code ZIP**, and does not include the GPL license of Veyra source code.
 
-## 全效果剔除：区域终于看得见、拖得动
+## Full effect culling: areas are finally visible and draggable
 
-- 新增**“显示区域红框”**开关；绘制结束后可以持续显示已有区域。
-- 在区域列表点“选中”，或直接在画面里点选后拖动位置；支持矩形和椭圆，移动保持大小并限制在画面内。选中区域有更粗边框与角标。
-- 窗口/全屏、列表/节点/极简共用坐标变换，跟随缩放、平移、旋转和画面黑边。拖动先预览，松手后一次提交；Esc取消移动，切源或切换处理链会取消旧编辑。
-- 隐藏红框不会删除区域或关闭剔除效果。红框是编辑显示层，**不写入截图、录制或导出**。
+- Added **"Display area red frame"** switch; existing areas can continue to be displayed after drawing is completed.
+- Click "Select" in the area list, or directly click and drag the position in the screen; rectangles and ellipses are supported, and the movement maintains the size and is limited to the screen. Selected areas have thicker borders and corner markers.
+- Window/full screen, list/node/minimalist shared coordinate transformation, following scaling, translation, rotation and screen black borders. Drag to preview first, then release and submit once; Esc cancels the move, and cutting the source or switching the processing chain will cancel the old edit.
+- Hiding the red frame does not delete the area or turn off the culling effect. The red box is the editing display layer, **no screenshots, recording or exporting** will be written.
 
-## 修复浏览器窗口捕获全屏后卡死
+## Fixed browser window getting stuck after capturing full screen
 
-- 修复XeSS在窗口尺寸变化、交换链重建后累计呈现计数归零，却继续减旧计数引发无符号下溢、统计循环失控的问题。
-- 提供方计数按会话/回退识别重置，统计窗口按批次计数，不再随外部计数逐次循环；保留实际生成/提交统计语义。
-- 根据用户转储定位；本机真实WGC动态窗口＋XeSS2X/4X分别完成六次尺寸变化与正常停止。另一份日志中的NVIDIA冷启动JIT等待不属于这个死循环，未把它宣传为同时根治。
+- Fixed the issue where XeSS's cumulative rendering count returns to zero after the window size changes and the swap chain is rebuilt, but continues to decrement the old count, causing unsigned underflow and out-of-control statistical loops.
+- Provider counts are reset by session/rollback recognition, statistics windows are counted by batch, and no longer cycle sequentially with external counts; actual generation/commit statistics semantics are preserved.
+- According to user dump positioning; the real WGC dynamic window of this machine + XeSS2X/4X completed six size changes and normal stops respectively. The NVIDIA cold start JIT wait in another log does not belong to this infinite loop, and it is not promoted as a simultaneous cure.
 
-## 采集卡声音：监听和录制分开
+## capture card sound: monitoring and recording separately
 
-- 将**音频输入**和**本机音频监听**拆开。关闭监听后本机不播放采集声音，录制、即时回放仍可取得游戏音频；麦克风选项保持独立。
-- 原“不监听音频”实际关闭输入，现准确改名“不采集音频”。要静音录制，请先选采集卡音频输入，再关闭“本机音频监听”，不要选“不采集音频”。
-- 采集对话框、专业音频面板和影院音频设置共用开关；首次打开、实时切换、恢复与重连均应用保存值。
+- Separate the **audio input** and **local audio monitoring**. After turning off monitoring, the unit will not play capture sound. Game audio can still be obtained during recording and instant playback; the microphone option remains independent.
+- The original "Don't monitor audio" actually turns off the input, and now it is accurately renamed to "Don't capture audio". To record silently, please select the capture card audio input first, and then turn off "Local audio monitoring". Do not select "Do not capture audio".
+- Switches shared by the capture dialog, Pro Audio panel, and Cinema Audio settings; saved values apply when first opened, live switching, resume, and reconnect.
 
-## 捕获、G-SYNC和双显卡
+## Capture, G-SYNC and dual graphics cards
 
-- 合入[PR #104](https://github.com/Likely7/Veyra-NRVideo/pull/104)：屏幕捕获可列出并选择**其他Windows虚拟桌面**上的窗口，当前桌面的窗口优先显示。
-- 合入[PR #108](https://github.com/Likely7/Veyra-NRVideo/pull/108)：新增Veyra自己的**NVIDIA G-SYNC配置检查、修复和恢复**。仅点击相应按钮时修改应用驱动配置，写入前先备份。
-- 增加捕获目标显示器所属显卡、Veyra处理显卡及跨卡路径识别。跨卡时显示两张卡的名称、复制代价提示，并记录日志。
-- 指定副卡：设置→性能→“GPU占用监控”选择显卡→开启“同时用这块显卡运算”→重新打开媒体。增强、补帧和导出一起使用所选显卡，暂不支持将NR和补帧分别分配两卡。
-- **本次双卡相关新增是路径识别与提示，跨卡掉帧未宣称根治。** 既有RX7000＋核显设备选择修复继续保留并自动生效。
+- Incorporated [PR #104](https://github.com/Likely7/Veyra-NRVideo/pull/104): Screen capture lists and selects windows on **other Windows virtual desktops**, with windows on the current desktop showing first.
+- Incorporated [PR #108](https://github.com/Likely7/Veyra-NRVideo/pull/108): Added Veyra's own **NVIDIA G-SYNC configuration check, repair and recovery**. Only modify the application driver configuration when clicking the corresponding button, and back it up before writing.
+- Added capture target monitor's graphics card, Veyra processing graphics card and cross-card path identification. When crossing cards, the names of the two cards, copy cost prompts, and logs are recorded.
+- Specify the secondary card: Settings → Performance → "GPU Usage Monitoring" select the graphics card → turn on "Also use this graphics card for computing" → reopen the media. Enhancement, frame generation and export use the selected graphics card together. It is not currently supported to assign NR and frame generation to two cards respectively.
+- **The new addition related to dual-SIM is path identification and prompts. Cross-SIM frame drops are not claimed to be cured. ** Existing RX7000+ core display device selection repair will be retained and automatically effective.
 
-## AMD补帧
+## AMD frame generation
 
-- 新增**AMD FRC · 视频补帧 · 2X**，通过AMD驱动自带AMF FRC运行库，在GPU上处理前后帧，不依赖游戏引擎运动矢量。仅AMD显卡且对应驱动运行库可用时提供选项；AMF SDK和驱动DLL不随包分发。
-- RX9000新配置优先使用已有的**FSR4 ML 2X**；明确保存的FSR3.1选择保留。ML提供方不可用、创建失败或预览运行失败时，改用FSR3.1并保持2X，界面提示实际后端。
-- 导出仍严格使用所选后端，不静默替换。FSR4 ML本身仍缺RX9000实卡验证；AMF本机核显结果不能扩展成所有AMD独显或所有画质场景通过。
+- Added **AMD FRC · Video frame generation · 2X**, which uses the AMD driver’s own AMF FRC runtime library to process the front and rear frames on the GPU without relying on game engine motion vectors. The option is only provided when the AMD graphics card and the corresponding driver runtime library are available; the AMF SDK and driver DLL are not distributed with the package.
+- The new RX9000 configuration will give priority to the existing **FSR4 ML 2X**; the explicitly saved FSR3.1 will be retained. When the ML provider is unavailable, creation fails, or the preview operation fails, FSR3.1 is used instead and 2X is maintained, and the interface prompts the actual backend.
+- Export still strictly uses the selected backend and does not replace silently. FSR4 ML itself still lacks RX9000 real card verification; the AMF native verification results cannot be extended to pass all AMD independent graphics or all image quality scenes.
 
-## 验证数据与已有功能
+## Verify data and existing functions
 
-| 检查与条件 | 本机结果 |
+| Inspections and Conditions | native results |
 |---|---|
-| QtQuick组件回归 | 209通过、0失败、0跳过；音乐后续修复另做实际程序重启验证 |
-| 同一配置连续启动、临时停止/长期关闭/重新开启 | 8次实际进程全部通过 |
-| 原BGM完整播放 | 约115.8秒自然结束一次，无循环；音频位置跨过约3.26秒片头 |
-| 区域编辑 | 四语实际程序；窗口/全屏各真实鼠标拖动一次，区域大小保持；截图和14个抽样录制帧检查不带编辑红边 |
-| WGC＋XeSS2X/4X动态尺寸切换 | 每组6次，共12次；计数重置与停止回收正常 |
-| AMF：本机AMD核显，640×360合成移动条 | 48输入帧，历史重置后45张生成帧；45/45中间位置检查通过，最大误差0.5像素，D3D12调试层0错误 |
-| 采集音频零增益 | 本机输出静音；录制/回放消费者分别取得52800/105600帧、非零声音、时间戳单调 |
+| QtQuick component returns | 209 passed, 0 failed, 0 skipped; subsequent music repair will require actual program restart verification. |
+| Continuous startup, temporary stop/long-term shutdown/restart of the same configuration | All 8 actual processes passed |
+| Play the original BGM in full | It ends naturally at about 115.8 seconds without looping; the audio position spans the beginning of about 3.26 seconds |
+| Region editor | Actual program in four languages; drag the real mouse once for each window/full screen, the area size is maintained; screenshots and 14 sample recording frame checks without editing red edges |
+| WGC+XeSS2X/4X dynamic size switching | 6 reps per set, 12 reps in total; count reset and stop recovery normal |
+| AMF: Native AMD core display, 640×360 synthetic moving bar | 48 input frames, 45 generated frames after history reset; 45/45 intermediate position check passed, maximum error 0.5 pixels, D3D12 debugging layer 0 error |
+| capture audio zero gain | The local output is muted; the recording/playback consumer obtains 52800/105600 frames, non-zero sound, and timestamp monotonic respectively. |
 
-这些数据来自对应模块与阶段，不相加当独立用例总数，不代表游戏FPS提升或物理屏幕端到端延迟。[详细条件和限制](RELEASE_VALIDATION_2.1.9.md)。用户已确认本轮本地测试“没毛病”；其他硬件仍按已测范围说明。
+These data come from the corresponding modules and stages and do not add up to the total number of independent use cases. They do not represent game FPS improvements or physical screen end-to-end delays. [Detailed conditions and restrictions](RELEASE_VALIDATION_2.1.9.md). The user has confirmed that there is "nothing wrong" with this round of local testing; other hardware is still specified according to the tested range.
 
-**自动帧率/去重、60→30、NV12回调优化、即时回放/F9、麦克风混音/双轨、GPU优先级默认高和VFG自动调控默认关闭，2.1.6已包含，本次保留，不重复算新增。** [上版完整更新与性能数据](RELEASE_NOTES_2.1.6.md)。ANR自写适配保留，公开包继续不带上游禁止Beta再分发的DLL/模型/程序包。
+**Automatic frame rate/deduplication, 60→30, NV12 callback optimization, instant playback/F9, microphone mixing/dual track, GPU priority is high by default, and VFG automatic control is turned off by default. It is already included in 2.1.6 and is retained this time. It will be added if it is not repeated. ** [Complete updates and performance data from previous version](RELEASE_NOTES_2.1.6.md). ANR self-written adaptation is retained, and public packages continue to not include DLLs/models/packages that are prohibited from beta redistribution by upstream.
 
-## 下载与升级
+## Download and upgrade
 
-- 按Veyra实际使用的显卡选择NVIDIA或AMD完整便携包，完整解压到新的可写目录，运行`veyra_qml_ui.exe`；只需一个运行包，源码包用于重编译。
-- 原有明确保存的设置继续保留。启动音乐：角落按钮只停止本次；要一直关闭，请到设置→外观关闭启动音乐。
-- 最新交流群换为**13群**，原图标注于**2026-11-23前有效**；赞助、Discord、作者主页和英中教程保留，英文视频从零开始播放。
+- Select the NVIDIA or AMD complete portable package according to the actual graphics card used by Veyra, completely unzip it to a new writable directory, and run`veyra_qml_ui.exe`; Only one running package is needed, and the source code package is used for recompilation.
+- The original explicitly saved settings are retained. Start music: The corner button only stops this time; to turn it off all the time, go to Settings → Appearance to turn off startup music.
+- The latest communication group has been changed to **Group 13**, the original image is marked as valid until **2026-11-23**; sponsorship, Discord, author homepage and English-Chinese tutorials are retained, and English videos are played from scratch.
 
 ## English
 

@@ -1,114 +1,114 @@
-# VFG 混合档位与 GPU 镜头切换判断（2026-10-11，Claude）
+# VFG hybrid gear and GPU lens switching judgment (2026-10-11, Claude)
 
-## 授权与范围
+## Authorization and Scope
 
-- 用户先要求联网调研 VFG 能否像 DLSS/XeSS 一样子帧只算一次。看完调研报告 `reports/vfg-deep-opt-20261011/方案选项.md` 后回复：“可以，先做1+2吧，创建存档开分支，然后直接做好，混合档位要做三档 一个高+中 一个高+低 一个中+低 适配各种机型”。
-- 本次只改 VFG 后端、它在图里的一处调用、VFG 质量设置的取值范围（含界面、翻译和状态提示），以及对应测试。默认值保持“中”；DLSS/XeSS/FSR、NR/SR、运行库/模型、驱动和用户配置都不改。不 merge/push/Release。
-- 沿用的规则：先存档再开分支；负优化直接退回；每种测试只测一次。
+- The user first asked to go online to investigate whether VFG can count subframes only once like DLSS/XeSS. After reading the research report `reports/vfg-deep-opt-20261011/scheme options.md` Later he replied: "Okay, let's do 1+2 first, create a save file and open a branch, and then do it directly. The mixed gears should be three levels, one high + medium, one high + low, and one medium + low. It is suitable for various models."
+- This time, only the VFG backend, its call in the picture, the value range of the VFG quality settings (including interface, translation and status prompts), and the corresponding tests are changed. The default value remains "Medium"; DLSS/XeSS/FSR, NR/SR, runtime/model, driver and user configuration are unchanged. No merge/push/Release.
+- The following rules are used: archive first and then open a branch; negative optimization will be returned directly; each test is only tested once.
 
-## 存档与分支
+## Archives and branches
 
-- 标签 `checkpoint/pre-claude-vfg-mixed-20261011`，指向 main 049902b。
-- E 盘 `archives/claude-vfg-mixed-20261011/` 下有 `source-before.bundle`（已 verify）和 `start.json`（记录 55 个工作树、495 个脏文件）。
-- 分支 `claude/vfg-mixed-20261011`，工作树 `worktrees/vfg-mixed-20261011`。
-- 构建：`py -3.11 -I E:/项目/Veyra/tmp/claude-vfg-mixed-20261011/build.py`。复用 vfg-next 的 CMake 图，以及 Codex 为 main 049902b 编出的对象（其 592 个源文件哈希已逐个核对，与 main 一致），只重编改动及其包含闭包。
+- Label `checkpoint/pre-claude-vfg-mixed-20261011`, pointing to main 049902b.
+- E drive `archives/claude-vfg-mixed-20261011/` There is `source-before.bundle`(verified) and `start.json`(Logged 55 working trees, 495 dirty files).
+- branch `claude/vfg-mixed-20261011`, working tree `worktrees/vfg-mixed-20261011`. 
+- Build:`py -3.11 -I E:/项目/Veyra/tmp/claude-vfg-mixed-20261011/build.py`. Reuse the CMake graph of vfg-next and the Codex object compiled for main 049902b (its 592 source file hashes have been checked one by one and are consistent with main), and only recode the changes and their containing closures.
 
-## 依据（调研时实测）
+## Basis (actual measurement during survey)
 
-- VFG 的每张子帧都是一次完整推理：4K Medium 每张约 3.55 ms，2X、4X、8X 都一样。按 NVIDIA 官方样例的方式调用、每张换输出、同一张重复调用，结果全都一样，说明 SDK 内部没有任何跨子帧缓存。外部无法让它“重的部分只算一次”。
-- 产品原来开着 `AutomaticShotChangeDetectionEnabled=1`。这会让每次 `NvVFX_Run` 等 GPU 跑完才返回：主机耗时约 3.5 ms，关掉后 0.13 ms。而且检测在每张子帧上重做一遍，每张多约 0.2 ms GPU。
-- 详见 `reports/vfg-deep-opt-20261011/方案选项.md` 以及 `logs/claude-vfg-deep-20261011/*.json`。
+- Each subframe of VFG is a complete inference: 4K Medium takes about 3.55 ms per frame, the same for 2X, 4X, and 8X. Calling according to the official NVIDIA sample, changing the output for each picture, and calling the same picture repeatedly, the results are all the same, indicating that there is no cross-subframe buffering inside the SDK. There's no way the outside can make it "the heavy part only counts once."
+- The product was originally on `AutomaticShotChangeDetectionEnabled=1`. This will make every time `NvVFX_Run` Wait for the GPU to finish running before returning: the host takes about 3.5 ms, and 0.13 ms after turning off. And the detection is redone on every subframe, which takes about 0.2 ms more GPU per frame.
+- See details `reports/vfg-deep-opt-20261011/scheme options.md` as well as `logs/claude-vfg-deep-20261011/*.json`. 
 
-## 改动
+## change
 
-### 1. GPU 镜头切换判断，替代 SDK 自带检测
+### 1. GPU lens switching judgment, replacing SDK built-in detection
 
-- 新着色器 `shaders/VfgShotChange.hlsl`：用 VFG 自己读取的 A/B 两份编码输入缓冲，各取 64×36 个亮度点，计算 256 级直方图距离（L1/2）和归一化 SAD。阈值和“闪光不算切换”的规则与 CPU 路径的 `core::SceneCadenceAnalyzer` 完全相同，阈值由 C++ 的 `Config` 默认值传入。
-- 每对 A/B 只在 `capture()` 的同一个命令列表里跑一次（1 个线程组），不随子帧重复。结果写进一个 64 位标志。
-- `copyOutput()` 用 D3D12 predication 在 GPU 上选择拷贝源：没有切换就拷 VFG 输出；有切换就拷当前输入 B，这与 SDK 自带检测的行为一致。全程没有回读，CPU 不等待，也没有额外 pass。
-- 现在所有来源都有切换判断。原来 Veyra 自己的判断只在 CPU 有画面的路径（采集、软解）上运行，硬解只能依赖 SDK 自带检测。图里原有的 `ShotChange`（重置、拖动、CPU 判定的切换）保持不变；重置对传 `comparePrevious=false`。
-- SDK 自带检测改为关闭。测试开关 `VEYRA_TEST_VFG_AUTO_SHOT_CHANGE=1` 可恢复旧行为（打开 SDK 检测、跳过 GPU 判断），用于同一个 EXE 的 A/B。
+- new shader `shaders/VfgShotChange.hlsl`: Use the A/B two encoding input buffers read by VFG itself, take 64×36 brightness points each, and calculate the 256-level histogram distance (L1/2) and normalized SAD. Thresholds and "flash does not count as toggle" rules vs. CPU paths `core::SceneCadenceAnalyzer` Exactly the same, the threshold is set by C++'s `Config` The default value is passed in.
+- Each pair A/B is only in `capture()` Run once in the same command list (1 thread group) and not repeated with subframes. The result is written into a 64-bit flag.
+- `copyOutput()` Use D3D12 prediction to select the copy source on the GPU: if there is no switching, copy the VFG output; if there is switching, copy the current input B. This is consistent with the behavior of the SDK's own detection. There is no readback in the whole process, the CPU does not wait, and there are no extra passes.
+- All sources now have switch judgment. It turns out that Veyra's own judgment only runs on the path where the CPU has pictures (capture, software decoding), and hardware decoding can only rely on the SDK's own detection. original in tuli `ShotChange`(reset, drag, CPU decision switching) remains unchanged; reset the transmission `comparePrevious=false`. 
+- SDK built-in detection is turned off. test switch `VEYRA_TEST_VFG_AUTO_SHOT_CHANGE=1` Restores old behavior (turn on SDK detection, skip GPU judgment) for A/B of the same EXE.
 
-### 2. 混合档位（vfgQuality 3–5）
+### 2. Mixed gear (vfgQuality 3–5)
 
-| vfgQuality | 名称 | 中间那张子帧 | 其余子帧 |
+| vfgQuality | name | The middle subframe | remaining subframes |
 | --- | --- | --- | --- |
-| 0 / 1 / 2 | 低 / 中 / 高 | 同一个模型 | 同一个模型 |
-| 3 | 高+中 | 高 | 中 |
-| 4 | 高+低 | 高 | 低 |
-| 5 | 中+低 | 中 | 低 |
+| 0 / 1 / 2 | low/medium/high | same model | same model |
+| 3 | High School + Middle School | high | 中 |
+| 4 | high+low | high | Low |
+| 5 | Medium + Low | 中 | Low |
 
-- 每对原帧只有一张子帧用前一档模型：偶数倍率是 t=1/2 那张，奇数倍率是紧挨中点之后的那张；2X 只有一张子帧，所以就是前一档。其余子帧用后一档。依据是插值误差在正中间最大，越靠近真实帧越小。
-- 实现：VfgBackend 加载第二个 NvVFX 实例（后一档模型），两个实例共用同一条 CUDA 流，所以 CUDA 工作仍然串行，生产者/完成栅栏都不变。每个实例每对输入只绑定一次（`pairSerial`），绑定规则与 NVIDIA 样例一致。
-- 设置：`EnhancementSettings::vfgQuality` 的合法范围是 0–5，辅助函数为 `vfgMixedQuality`、`vfgPrimaryMode`、`vfgSecondaryMode`、`vfgPrimarySubframe`。bridge、列表页和节点页的“VFG 质量”下拉增加“高+中 / 高+低 / 中+低”，提示文字同步更新；四种语言都已翻译。
-- 状态提示：混合档显示“VFG 中间帧约 X ms、其余每张约 Y ms，当前负载约可稳定 NX”，按一张前一档加若干张后一档估算。
-- 测试画像（`VEYRA_TEST_VFG_GPU_PROFILE`）里，后一档的运行时间单独记为 `runSecond`。
-- 旧版本兼容：2.0.6 及更早版本不认识 3–5。打开含混合档的预设库或会话时，会提示“预设库补帧后端或倍率无效”，并按现有逻辑**拒绝覆盖原文件**，所以用户预设不会被抹掉。
+- Only one subframe of each pair of original frames uses the previous model: the even magnification is the one with t=1/2, and the odd magnification is the one immediately after the midpoint; 2X has only one subframe, so it is the previous one. The remaining subframes use the latter level. The basis is that the interpolation error is largest in the middle and becomes smaller closer to the real frame.
+- Implementation: VfgBackend loads a second NvVFX instance (the latter model). The two instances share the same CUDA stream, so the CUDA work is still serial and the producer/completion fence remains unchanged. Each instance is bound only once per pair of inputs (`pairSerial`), the binding rules are consistent with NVIDIA samples.
+- set up:`EnhancementSettings::vfgQuality` The legal range of is 0–5, and the auxiliary function is `vfgMixedQuality`, `vfgPrimaryMode`, `vfgSecondaryMode`, `vfgPrimarySubframe`. The "VFG Quality" drop-down of the bridge, list page and node page adds "High + Medium / High + Low / Medium + Low", and the prompt text is updated simultaneously; all four languages have been translated.
+- Status prompt: The mixed file shows "VFG middle frame is about
+- test image (`VEYRA_TEST_VFG_GPU_PROFILE`), the running time of the latter gear is recorded separately as `runSecond`. 
+- Older version compatibility: 2.0.6 and earlier versions do not recognize 3–5. When opening a preset library or session containing mixed files, you will be prompted "The frame generation backend or magnification of the default library is invalid" and will refuse to overwrite the original file according to the existing logic, so the user default will not be erased.
 
-## 测试
+## test
 
-本机 RTX 5070，驱动 616.56，VFX SDK 1.3.0（运行库与 2.0.6 包内 `runtime/nvidia-vfg` 逐字节相同）。每种测试只跑一次。
+Native RTX 5070, driver 616.56, VFX SDK 1.3.0 (runtime library and 2.0.6 package `runtime/nvidia-vfg` byte-for-byte identical). Each test is run only once.
 
-### 单元与 GPU 测试
+### Unit and GPU testing
 
-- `veyra_vfg_settings_tests`：683 项全部通过。覆盖 0–5 档在旧设置库、预设库和会话中的保存与恢复、档位与模型的映射、中间子帧编号，以及非法值 6 被拒绝。
-- `veyra_vfg_gpu_tests 1280 720 async`（开 D3D12 调试层）：2425 项全部通过，日志在 `logs/claude-vfg-mixed-20261011/tests/vfg-gpu-async.log`。
-  - 6 档 × 两种格式（RGBA8、RGB10A2）× 2X–8X 全部通过原有的位置、互异、重置、刷新和乱序子帧检查。
-  - 混合档中每张子帧与对应单模型输出**逐位相同**：中间那张等于前一档，其余等于后一档。说明混合本身不引入额外失真。
-  - 未声明的硬切换（ShotChange 不置位）：12 种组合下，所有子帧都等于 B，误差为 0。GPU 判断计数恰好为 2（切入、切出各一次），正常和相同画面的对都没有误判。切换对的 SAD/直方图距离为 0.366/1.0，正常对为 0.0028/0.016。
-- 720p 每组墙钟时间（含等待，仅看趋势）：
+- `veyra_vfg_settings_tests`: All 683 items passed. Overriding the save and restore of gears 0–5 in old settings banks, preset banks, and sessions, the mapping of gears to models, intermediate subframe numbers, and the illegal value 6 were rejected.
+- `veyra_vfg_gpu_tests 1280 720 async`(Open D3D12 debugging layer): All 2425 items passed, the log is in `logs/claude-vfg-mixed-20261011/tests/vfg-gpu-async.log`. 
+  - 6 stops × two formats (RGBA8, RGB10A2) × 2X–8X All pass original position, difference, reset, refresh and out-of-order subframe checks.
+  - Each subframe in the mixed file is **bit by bit identical** to the corresponding single model output: the middle one is equal to the previous file, and the rest are equal to the next file. Note that the mixing itself introduces no additional distortion.
+  - Undeclared hard switching (ShotChange is not set): All subframes are equal to B for 12 combinations, and the error is 0. The GPU judgment count is exactly 2 (one cut-in and one cut-out), and there are no misjudgments for normal and identical picture pairs. The SAD/histogram distance is 0.366/1.0 for the switched pair and 0.0028/0.016 for the normal pair.
+- 720p Wall clock time for each group (including waiting, only looking at trends):
 
-| 档 | 4X 每组 | 8X 每组 |
+| files | 4X per group | 8X per group |
 | --- | --- | --- |
-| 低 | 2.6 ms | 6.1 ms |
+| Low | 2.6 ms | 6.1 ms |
 | 中 | 9.3 ms | 21.6 ms |
-| 高 | 45.2 ms | 106.7 ms |
-| 高+中 | 21.1 ms | 33.7 ms |
-| 高+低 | 17.0 ms | 20.5 ms |
-| 中+低 | 4.9 ms | 8.6 ms |
+| high | 45.2 ms | 106.7 ms |
+| High School + Middle School | 21.1 ms | 33.7 ms |
+| high+low | 17.0 ms | 20.5 ms |
+| Medium + Low | 4.9 ms | 8.6 ms |
 
-### 播放器实测（同一 EXE A/B）
+### Player actual measurement (same EXE A/B)
 
-条件：`tests/claude-vfg-mixed-20261011/harness/ab.py`，私有副本，GTA 4K30 文件（`GTAVI_An_Extended_Look_4K_Native.mp4`），1 层 NR，VFG，测 20 秒，预热 8 秒，开 `VEYRA_TEST_VFG_GPU_PROFILE=1`。“旧”指用 `VEYRA_TEST_VFG_AUTO_SHOT_CHANGE=1` 恢复 SDK 自带检测。EXE 18298b93…（与当前构建 64a831bd… 源码和对象相同，只是重新链接）。
+condition:`tests/claude-vfg-mixed-20261011/harness/ab.py`, private copy, GTA 4K30 file (`GTAVI_An_Extended_Look_4K_Native.mp4`), 1 layer NR, VFG, test for 20 seconds, warm up for 8 seconds, turn on `VEYRA_TEST_VFG_GPU_PROFILE=1`. "Old" means using `VEYRA_TEST_VFG_AUTO_SHOT_CHANGE=1` Recovery SDK comes with detection. EXE 18298b93... (same sources and objects as current build 64a831bd..., just relinked).
 
-4X（目标 120 fps）：
+4X (target 120 fps):
 
-| | 提交帧率 | GPU 占用 | 第一档每次 Run | 第二档每次 Run | 补帧整组 p95 | 增强总耗时 | 过期 |
+| | Submit frame rate | GPU usage | Run every time in the first gear | Run every time in the second gear | frame generation whole group p95 | Enhancement total time | Expired |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 旧：中 + SDK 检测 | 120 | 60% | 3.66 ms | — | 12.62 ms | 19.39 ms | 0 |
-| 新：中 | 120 | 58% | 3.24 ms | — | 11.45 ms | 18.19 ms | 0 |
-| 新：中+低 | 120 | 45% | 3.17 ms | 1.04 ms | 6.92 ms | 13.73 ms | 1（累计，共送显 2596 张生成帧） |
-| 新：高+低 | 120 | 82% | 16.09 ms | 1.05 ms | 19.80 ms | 26.75 ms | 0 |
-| 新：高+中 | 120（有跳过） | 95% | 16.03 ms | 3.25 ms | 24.29 ms | 31.34 ms | 22（另有 10 对被拒、25 张未生成、5 组降档） |
-| 纯高（未跑，按实测单张推算） | — | — | 约 16 ms × 3 ≈ 48 ms，超过 33 ms 帧间隔 | | | | |
+| Old: Medium + SDK Detection | 120 | 60% | 3.66 ms | — | 12.62 ms | 19.39 ms | 0 |
+| New: Medium | 120 | 58% | 3.24 ms | — | 11.45 ms | 18.19 ms | 0 |
+| New: Medium + Low | 120 | 45% | 3.17 ms | 1.04 ms | 6.92 ms | 13.73 ms | 1 (cumulatively, a total of 2596 generated frames are presented) |
+| New: High + Low | 120 | 82% | 16.09 ms | 1.05 ms | 19.80 ms | 26.75 ms | 0 |
+| New: High + Middle | 120 (with skipping) | 95% | 16.03 ms | 3.25 ms | 24.29 ms | 31.34 ms | 22 (another 10 pairs were rejected, 25 were not generated, and 5 groups were downgraded) |
+| Pure high (not tested, estimated based on actual measured sheets) | — | — | About 16 ms × 3 ≈ 48 ms, over 33 ms frame interval | | | | |
 
-高+低 / 高+中两组使用当前构建 EXE 64a831bd…。
+The two sets of High+Low/High+Medium use the current build EXE 64a831bd....
 
-8X（目标 240 fps；在本机这是旧版到不了的负载）：
+8X (targeting 240 fps; natively a load that older versions couldn’t reach):
 
-| | 提交帧率 | GPU 占用 | 被拒原帧对 | 未生成子帧 | 降档组 | 过期 | 补帧整组 p95 |
+| | Submit frame rate | GPU usage | Rejected original frame pair | No subframe generated | downshift group | Expired | frame generation whole group p95 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 旧：中 + SDK 检测 | 210 | 98% | 95 | 810 | 135 | 3 | 29.9 ms |
-| 新：中 | 228 | 98% | 38 | 336 | 56 | 1 | 27.2 ms |
-| 新：中+低 | **240** | **64%** | 0 | 0 | 0 | 0 | 13.2 ms |
+| Old: Medium + SDK Detection | 210 | 98% | 95 | 810 | 135 | 3 | 29.9 ms |
+| New: Medium | 228 | 98% | 38 | 336 | 56 | 1 | 27.2 ms |
+| New: Medium + Low | **240** | **64%** | 0 | 0 | 0 | 0 | 13.2 ms |
 
-- 显存（整卡峰值）：4X 时中档约 6.27 GB，中+低 6.65 GB，高+低 6.36 GB，高+中 7.87 GB；8X 时中档 6.66–6.79 GB，中+低 7.16 GB。
-- 本机（RTX 5070，4K30 + NR）的选档参考：中+低在 8X 仍满帧；高+低在 4X 满帧且有余量；高+中在 4X 已到边缘；纯中在 8X 跑不满（228/240）；纯高连 4X 都做不到。低于 5070 的卡和 60fps 片源需要更低的组合，这一点本机无法验证。
-- 证据：`logs/claude-vfg-mixed-20261011/vfg/<label>/`（player.log、receipt.json、meters.json）和 `summary.json`。
+- Video memory (full card peak): mid-range at 4X, about 6.27 GB, mid+low 6.65 GB, high+low 6.36 GB, high+mid 7.87 GB; mid-range 6.66–6.79 GB at 8X, mid+low 7.16 GB.
+- Reference for gear selection of this machine (RTX 5070, 4K30 + NR): medium + low is still full frame at 8X; high + low is full frame at 4X with margin; high + medium is on the edge at 4X; pure medium is not enough to run at 8X (228/240); pure high cannot even do 4X. Cards below 5070 and 60fps sources require lower combinations, which this unit cannot verify.
+- Evidence:`logs/claude-vfg-mixed-20261011/vfg/<label>/`(player.log, receipt.json, meters.json) and `summary.json`. 
 
-### 回归
+### return
 
-`tests/claude-vfg-mixed-20261011/harness/regress.py`，私有运行目录，donor 包逐文件核对未改。结果目录 `logs/claude-vfg-mixed-20261011/vfgmix/tests-20261011-201448`，6 项全部通过：
+`tests/claude-vfg-mixed-20261011/harness/regress.py`, private running directory, donor package file-by-file check has not been changed. Results directory `logs/claude-vfg-mixed-20261011/vfgmix/tests-20261011-201448`, all 6 items passed:
 
-- inactive：真实播放器关闭时保存 VFG 选择，打开后按该选择实际出补帧。
-- chain、contracts 通过。
-- hdr：含 Elgato 全范围色度，说明 main 的 YUV 着色器已正确编入。
-- vfg-gpu-sync：导出用的同步提交路径，2425 项全部通过。
-- vfg-settings 通过。
+- inactive: Save the VFG selection when the real player is closed, and press the selection to actually generate the frame generation after opening.
+- chain, contracts passed.
+- hdr: Contains the full range of Elgato chromaticity, indicating that the YUV shader of main has been compiled correctly.
+- vfg-gpu-sync: Synchronous submission path for export, all 2425 items passed.
+- vfg-settings passed.
 
-## 未验证与边界
+## Unvalidated and borderline
 
-- 混合档的**实际观感**：每张子帧都是官方模型的原样输出，但相邻子帧来自不同档，细纹理、头发、字幕边缘可能出现可感知的“呼吸”或闪动。需要用户实际观看判断，所以保留为可选档，默认仍是“中”。
-- 只在 RTX 5070 上测过。其他显卡（特别是 40 系和显存 8 GB 的卡）的耗时和显存未测；带“高”的两档需要同时加载高档模型。
-- 只测了文件播放（4K30），没测采集卡和 60fps 片源，也没有测 HDR 的实际播放（10 位格式只在 GPU 测试里覆盖）。
-- GPU 镜头切换判断与 CPU 路径同指标、同阈值，但取样点来自增强后的画面；硬解来源以前靠 SDK 检测，两者对“软切换”（淡入淡出等）的判定可能不同。
+- **Actual look and feel** of mixed files: Each subframe is the original output of the official model, but adjacent subframes are from different files, and fine textures, hair, and subtitle edges may have perceptible "breathing" or flickering. It requires the user to actually watch and judge, so it is left as an optional file, and the default is still "Medium".
+- Only tested on RTX 5070. The time consumption and video memory of other graphics cards (especially 40 series and cards with 8 GB of video memory) have not been measured; the two gears with "high" need to load the high-end model at the same time.
+- Only file playback (4K30) was tested, capture card and 60fps video sources were not tested, and actual playback of HDR was not tested (the 10-bit format is only covered in the GPU test).
+- The GPU lens switching judgment has the same indicators and thresholds as the CPU path, but the sampling points come from the enhanced picture; the hardware decoding source was previously detected by the SDK, and the two may have different judgments on "soft switching" (fade in, fade out, etc.).

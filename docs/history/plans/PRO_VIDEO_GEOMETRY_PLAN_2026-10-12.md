@@ -1,11 +1,11 @@
-# 专业模式原生视频遮挡播放条修复
+# Repair of native video blocking playback bar in professional mode
 
-用户反馈专业模式画面向下盖住播放条，要求追溯是哪项修复导致。基线34f479e（含已验采集节奏修复），隔离codex/pro-video-geometry-20261012；不改变main、其它工作树或用户正在使用的程序。开工start/bundle位于E:/项目/Veyra/archives/pro-video-geometry-20261012，保护65旧树/509脏文件。
+Users reported that the professional mode screen covered the playback bar downwards, and asked to trace which fix caused it. Baseline 34f479e (with verified capture cadence fixes), isolate codex/pro-video-geometry-20261012; does not change main, other work-trees, or programs the user is using. The start/bundle is located in E:/项目/Veyra/archives/pro-video-geometry-20261012, protecting 65 old trees/509 dirty files.
 
-已查到4557ab6将专业页统计区由固定172改为按状态说明动态增高，但Main.videoRect仍减固定172；同时旧公式长期固定32像素标题、36像素播放条和多减14像素宽度，与实际响应式布局不同。先用原生产EXE/原QML记录实际videoArea、transport与原生HWND边界，保留失败负对照，不能只用不含原生子窗口的Qt截图证明修复。
+It has been found that 4557ab6 changed the statistics area of the professional page from a fixed 172 to a dynamically increased height according to the status description, but Main.videoRect is still reduced to a fixed 172; at the same time, the old formula has a long-term fixed 32 pixel title, 36 pixel play bar and an increase of 14 pixels in width, which is different from the actual responsive layout. First use the original production EXE/original QML to record the actual videoArea, transport and native HWND boundaries, and retain the failed negative comparison. You cannot just use Qt screenshots without native child windows to prove the repair.
 
-只统一ProPage持有的布局尺寸，Main原生视频几何使用同一份尺寸并在几何变更时同步。保留打开源前可计算的非零尺寸，覆盖普通/窄窗口、检查器调整、状态选项/语言变化、页面切换及全屏恢复。不添加生产Timer/update/requestUpdate，不修改33ms统计、250ms状态发布、GPU优先级、引擎/算法/驱动/运行库或真实用户配置。
+Only the layout size held by ProPage is unified. Main native video geometry uses the same size and is synchronized when the geometry changes. Preserves non-zero dimensions that were computed before opening the source, covering normal/narrow windows, inspector adjustments, status options/language changes, page switching, and full-screen restoration. Do not add production Timer/update/requestUpdate, do not modify 33ms statistics, 250ms status release, GPU priority, engine/algorithm/driver/runtime library or real user configuration.
 
-独立运行目录和data-dir，原子替换QML，运行时保持原字节；所有产物写入E:/项目/Veyra/{tests,logs,tmp,reports,archives}/pro-video-geometry-20261012。每个测试进程≤300秒；必要构建≤900秒。定向检查实际HWND与QML区域一致、播放条不重叠、图标软件/GPU模式、无QML错误，以及UI绘制节奏未被改变；性能数字只按实测口径报告。
+Independent running directory and data-dir, atomic replacement of QML, keeping the original bytes during runtime; all products are written to E:/项目/Veyra/{tests,logs,tmp,reports,archives}/pro-video-geometry-20261012. ≤300 seconds per test process; ≤900 seconds required to build. Directional check: The actual HWND is consistent with the QML area, the playback bars do not overlap, the icon software/GPU mode is in icon software/GPU mode, there are no QML errors, and the UI drawing rhythm has not been changed; performance numbers are only reported based on actual measurements.
 
-本次没有合并main、push、打包、Release或关机授权。完成后记录WORKLOG与报告，提供原因、修正、验证和未测边界。
+There is no main, push, package, release or shutdown authorization merged this time. After completion, record the WORKLOG and report to provide reasons, corrections, verification and untested boundaries.

@@ -1,16 +1,16 @@
-# 全效果剔除修复（2026-11-13）
+# Full effect culling repair (2026-11-13)
 
-起点为本地main 2271bc9。用户反馈画了两个区域、开关开启却无作用，并明确要求完成后关机；无push/Release授权。
+The starting point is local main 2271bc9. Users reported that two areas were drawn, the switch was turned on but had no effect, and they were clearly required to shut down after completion; there was no push/Release authorization.
 
-## 原因与改动
+## Reasons and changes
 
-- manual.log记录选区accepted=true，但16:17–16:18反复报EffectExclusion.dxil missing。Agent的私有stage继承旧包shaders而未同步本次build，漏了该文件，PresentBlit_ps也仍是旧版。这是交付遗漏，不是用户选区错误。已原子替换两项，全部88个build着色器逐SHA一致。
-- 补齐文件后，GPU回归另抓到ANR生成帧未恢复原图，区域平均差57.55/255。ANR Vulkan桥接在命令列表提交时完成生成，同列表的遮罩合成提前执行、随后被覆盖。仅“ANR＋全效果剔除”先提交生成，再用同队列下一列表合成；不加CPU fence wait或未来源帧窗口，其余后端/关闭遮罩路径不变。
-- 新增scripts/acceptance/sync-built-shaders.py，默认只检查，显式--apply才原子替换、避免写穿硬链接；目标app运行时拒绝变更，已实测该保护。开发指南要求手工stage也必须使用，正式package-qml-release.py原本就从build/shaders复制。
+- manual.log records that the selection accepted=true, but EffectExclusion.dxil missing is repeatedly reported from 16:17 to 16:18. The Agent's private stage inherits the old package shaders but does not synchronize this build. This file is missing and PresentBlit_ps is still the old version. This is a delivery omission, not a user selection error. Two items have been replaced atomically, and all 88 build shaders are consistent SHA by SHA.
+- After completing the files, GPU regression captured another ANR generated frame and did not restore the original image, with a regional average difference of 57.55/255. The ANR Vulkan bridge is generated when the command list is submitted, and the mask composition of the same list is performed in advance and subsequently overwritten. Only "ANR + full effect culling" is submitted for generation first, and then synthesized with the next list in the same queue; no CPU fence wait or unsourced frame window is added, and the remaining backend/closed mask paths remain unchanged.
+- Added scripts/acceptance/sync-built-shaders.py, which only checks by default. Explicit --apply only allows for atomic replacement and avoids writing through hard links. Changes are rejected when the target app is running. This protection has been tested. The development guide requires that manual stages must also be used. The official package-qml-release.py is originally copied from build/shaders.
 
-## 本次验证
+## This verification
 
-源/build仍位于E:/项目/Veyra的worktrees/main-claude-anr-20261113、build/codex-main-claude-anr-20261113；本轮logs/reports/tests/tmp/archives任务名codex-effect-exclusion-repair-20261113。
+The source/build is still located in worktrees/main-claude-anr-20261113 and build/codex-main-claude-anr-20261113 of E:/项目/Veyra; the task name of this round of logs/reports/tests/tmp/archives is codex-effect-exclusion-repair-20261113.
 
 ```powershell
 py -3.11 -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task codex-effect-exclusion-repair-20261113 --root E:/项目/Veyra/worktrees/main-claude-anr-20261113 --build-dir E:/项目/Veyra/build/codex-main-claude-anr-20261113 --label 2.1.5-main-integration-test --jobs 2 veyra_repair_fg_tests veyra_qml_ui veyra_repair_contract_tests veyra_preset_library_tests
@@ -21,17 +21,17 @@ py -3.11 -X utf8 -B -I E:/项目/Veyra/reports/codex-effect-exclusion-repair-202
 py -3.11 -X utf8 -B -I E:/项目/Veyra/reports/codex-effect-exclusion-repair-20261113/verify-export.py
 ```
 
-- 最终4目标构建28.4s；完善夹具后单目标4.3s通过。合同308/0、预设629通过；翻译2797条缺失/占位0。
-- 11组GPU、66真实/80生成帧：矩形/椭圆/羽化/尺寸适配/SDR/PQ HDR/VFG3X/DLSS2X/ANR2X和6X/NR＋SR共存通过，D3D12错误0。独立无效果图为原图真值，真实B恢复原始B、生成帧恢复原始A；内部采样平均差≤0.424/255，区域外采样差0，椭圆框角落保持增强。羽化边界用独立线性光混合判据，增强与原图确有差异。
-- 真实UI绘制矩形/椭圆、39px羽化、启停、切ANR、seek及导出通过，最终0ERROR。GUI真实ANR2X worker60源→120输出；FFmpeg独立解码120帧，PTS单调、源插值最大差0.333us；生成帧遮罩内与原始A的编码后采样均差0.80–1.48/255，区域外仍有31.67/255增强差异。
-- 最终程序实启/正常退出0，0ERROR；活动app资产变更保护拒绝通过。19个ANR原件与104个QML模块文件核验，运行组件/用户配置/默认值/金红标注保持。
+- The final 4-target build took 28.4 seconds; after perfecting the fixture, the single target passed in 4.3 seconds. Contract 308/0, preset 629 approved; 2797 translation items missing/0 occupied.
+- 11 groups of GPUs, 66 real/80 generated frames: rectangle/ellipse/feathering/size adaptation/SDR/PQ HDR/VFG3X/DLSS2X/ANR2X and 6X/NR+SR coexistence passed, D3D12 error 0. The independent non-effect image is the true value of the original image, the real B is restored to the original B, and the generated frame is restored to the original A; the average internal sampling difference is ≤0.424/255, the sampling difference outside the area is 0, and the corners of the elliptical frame remain enhanced. The feathered boundary uses an independent linear light mixing criterion, and the enhancement is indeed different from the original image.
+- The real UI draws rectangle/ellipse, 39px feathering, start and stop, cut ANR, seek and export, and finally 0ERROR. GUI real ANR2X worker 60 source → 120 output; FFmpeg independently decodes 120 frames, PTS monotonic, source interpolation maximum difference is 0.333us; the average difference between the encoded sampling within the generated frame mask and the original A is 0.80–1.48/255, and there is still a 31.67/255 enhancement difference outside the area.
+- The final program actually started/exited normally with 0, 0ERROR; the active app asset change protection refused to pass. 19 ANR originals and 104 QML module files are verified, and the running component/user configuration/default value/gold-red mark is maintained.
 
-失败回执SHADERS-BEFORE、GPU-first、GPU-before-anr-fix保留。最初HDR夹具仅开HDR输出却给SDR输入，被产品合同正确拒绝；改为明确P010/PQ后通过。UI首轮漏--export-out进入目录选择并出现createDIB错误，仅终止本任务实例；保留UI-first.json及logs/ui，补参数/新配置重试0ERROR，未将失败轮次当通过，也未声称根治独立createDIB问题。
+Failure receipts SHADERS-BEFORE, GPU-first, and GPU-before-anr-fix are retained. Initially, the HDR fixture only enabled HDR output but provided SDR input, which was correctly rejected by the product contract; it was changed to clear P010/PQ and passed. The first round of UI failed --export-out to enter directory selection and a createDIB error occurred, and only terminated this task instance; retained UI-first.json and logs/ui, added parameters/new configurations and retried with 0ERROR, failed to pass the failed round, and did not claim to cure the independent createDIB problem.
 
-XeSS本轮仅图内真实帧/遮罩资源，未复验SDK生成帧UI叠加节奏；未测其他显卡实卡或屏幕光学延迟，不据此给出新画质评级。
+This round of XeSS only has real frame/mask resources in the image, and has not re-tested the frame UI superposition rhythm generated by the SDK; it has not tested other graphics cards or screen optical delays, and does not give new image quality ratings based on this.
 
-## 交付与清理
+## Delivery and Cleanup
 
-原入口tests/codex-main-claude-anr-20261113/启动main整合测试.cmd不变，仍指向tests/codex-fg-quality-labels-20261113/app并保留原manual-profile。新EXE SHA256为00b39a4f89ad4d12a55abbdbab558a589ceb012927c7c52e958e73155b8d171f；旧3b5d20a3单EXE归档archives本任务，没有整工程备份。
+The original entrance tests/codex-main-claude-anr-20261113/start main integration test.cmd remains unchanged, still points to tests/codex-fg-quality-labels-20261113/app and retains the original manual-profile. The new EXE SHA256 is 00b39a4f89ad4d12a55abbdbab558a589ceb012927c7c52e958e73155b8d171f; the old 3b5d20a3 single EXE archive archives this task, and there is no full project backup.
 
-临时QA app核对绝对路径、无reparse、无活动进程后退役1779文件；逻辑1,087,848,888字节不等于物理回收，E盘可用当时实测增加46,112,768字节。保留当前app/build、测试源与必要图片/输出视频/失败回执/配置。证据为reports同任务CLEANUP.json、DEPLOY.json、EXPORT-INDEPENDENT.json、FINAL.json。源码仅本地main，未push/发布；记录完成后按本轮用户要求正常关机，不强制结束其他应用。
+The temporary QA app retired 1779 files after checking the absolute path, no reparse, and no active process; the logical 1,087,848,888 bytes does not equal physical recycling. When the E disk was available, the measured increase was 46,112,768 bytes. Keep the current app/build, test source and necessary pictures/output videos/failure receipts/configurations. The evidence is that reports have the same tasks as CLEANUP.json, DEPLOY.json, EXPORT-INDEPENDENT.json, and FINAL.json. The source code is only the local main, not pushed/released; after the recording is completed, it is shut down normally according to the requirements of this round of users, and other applications are not forced to end.

@@ -1,37 +1,37 @@
-# 单层三段式超分接手记录（2026-10-28）
+# Single-layer three-stage super resolution takeover record (2026-10-28)
 
-> **同日后续纠偏**：本文单层“先降→超分→再缩”现为历史。当前实现是基础SR→降低第一次AI结果→第二次SR，普通8K不做4K限制，见[真正双重SR](DUAL_SR_PLAN_2026-10-28.md)。旧验证只证明当时实现，不代表当前链已验。
+> **Subsequent correction on the same day**: This article’s single-layer "first down → super resolution → then shrink" is now history. The current implementation is basic SR → reduce the first AI result → second SR, ordinary 8K does not impose 4K restrictions, see [True Dual SR](DUAL_SR_PLAN_2026-10-28.md). The old verification only proves that it was implemented at that time, and does not mean that the current chain has been verified.
 
-> 后续用户在8K最终输出＋NR＋VFG组合遇到整机卡死；本记录仅保留当时短测事实，不能作为该组合稳定的依据。当前测试目录已更新为防护版，证据、限制与验证见[整机卡死后续记录](SR_STAGE_FREEZE_2026-10-28.md)。
+> Subsequent users encountered machine freezes in the final 8K output + NR + VFG combination; this record only retains the short test facts at that time and cannot be used as a basis for the stability of the combination. The current test directory has been updated to the protective version. For evidence, restrictions and verification, please see [Subsequent records of the whole machine stuck.](SR_STAGE_FREEZE_2026-10-28.md). 
 
-用户要求接手 Claude 未完成的超分功能。已阅读其对话与现场改动，按最后确认的范围完成：**单层、RTX 视频超分，先降到 → 超分到 → 再缩到**。没有把本轮扩成多层、多次 AI 推理、DLSS/FSR 三段式或细节混合。分支 `claude/sr-stage-20261028`，基线 `7b0b64b`；本轮不合并 main、不推送、不发布。
+Users requested to take over Claude's unfinished super resolution function. Have read the dialogue and field changes, and completed according to the last confirmed range: **Single layer, RTX video super resolution, first reduced to → super resolution to → and then reduced to **. There is no expansion of this round into multiple layers, multiple AI inferences, DLSS/FSR three-stage or detailed mixing. branch `claude/sr-stage-20261028`, baseline `7b0b64b`; Main will not be merged, pushed, or released in this round.
 
-## 功能与使用
+## Function and use
 
-- 专业列表的超分卡片、节点模式的超分节点共用 `SrStageEditor.qml`。
-- 先降：关闭、720p、900p、1080p、1440p，或手动50–90%（滑条5%步进，松开提交）；按片源比例处理。
-- 超分：保留2K、4K、5K、6K、7K、8K目标。再缩：不缩、片源尺寸、2K至7K；无效尺寸组合给出原因。
-- 两个例子：糊4K → 先降1080p → RTX视频超分4K；原生2K → RTX视频超分8K → 再缩4K。
-- 界面显示实际已应用的尺寸；预设、模式会话、独立导出传递这两个新参数。非RTX视频超分后端禁用两行，并保留保存值供切回。
-- 默认关闭先降、再缩，保持原单步规则。新功能会丢掉先降阶段被过滤的原生细节；HUD、字幕或清晰4K素材不保证改善。
+- Super resolution cards for professional lists and super resolution nodes for node mode are shared. `SrStageEditor.qml`. 
+- Decrease first: off, 720p, 900p, 1080p, 1440p, or manual 50–90% (slider 5% step, release to submit); processed according to the source ratio.
+- super resolution: retain 2K, 4K, 5K, 6K, 7K, 8K targets. Re-reduction: no reduction, source size, 2K to 7K; reasons for invalid size combinations are given.
+- Two examples: blur 4K → first reduce to 1080p → RTX video super resolution 4K; native 2K → RTX video super resolution 8K → then reduce to 4K.
+- The interface shows the actual applied dimensions; two new parameters are passed for presets, mode sessions, and independent exports. The non-RTX video super resolution backend disables two lines and retains the saved value for switching back.
+- By default, first drop, then shrink, the original single-step rule is maintained. The new feature will lose native detail that was filtered in the first downstage; there is no guarantee of improvement in HUD, subtitles or clear 4K footage.
 
-## Claude 已完成的部分
+## What Claude has done
 
-设置与尺寸规划、处理图资源和GPU pass、预设格式、桥接/QML、翻译、图片A/B及首轮测试已写好，但尚未提交和收尾。原方案与原测试报告保留于 [方案](SR_STAGE_PLAN_2026-10-28.md)、[Claude实施报告](SR_STAGE_REPORT_2026-10-28.md)。原报告的GPU耗时、PSNR/SSIM是Claude当时的数据，不能当成本轮独立性能测量。
+Settings and size planning, processing image resources and GPU passes, preset formats, bridging/QML, translation, image A/B and the first round of testing have been written, but have not yet been submitted and completed. The original plan and original test report are retained in [Program](SR_STAGE_PLAN_2026-10-28.md), [Claude Implementation Report](SR_STAGE_REPORT_2026-10-28.md). The original reported GPU time consumption and PSNR/SSIM were Claude's data at the time and cannot be regarded as independent performance measurements of this round.
 
-接手前33个改动文件及binary patch按SHA保全至 `E:/项目/Veyra/archives/codex-sr-stage-handoff-20261028/claude-uncommitted.zip`，已逐项复核。起点标签 `checkpoint/pre-codex-sr-stage-handoff-20261028`。其他分支及用户数据未改。
+Save the 33 modified files and binary patches before taking over by SHA to `E:/项目/Veyra/archives/codex-sr-stage-handoff-20261028/claude-uncommitted.zip`, reviewed item by item. start tag `checkpoint/pre-codex-sr-stage-handoff-20261028`. Other branches and user data remain unchanged.
 
-## 接手修复
+## Take over the repair
 
-1. **NR先行与缩小后输出的衔接**：旧全局校验要求NR尺寸不超过最终工作尺寸。新流程能把4K片源最终输出为2K，但先行NR仍在4K处理；因此合法组合被拒绝。新增真实GPU边界测试先复现 `invalid NR extent`，修为按 `desc.nrFullExtent(0)` 校验，不降低NR分辨率、不绕过每层尺寸校验。修复后同一组合6帧实际处理通过。
-2. **导出进程协议**：`EnhancementSettings`追加字段改变共享内存布局，独立导出协议由11升级为12，防止旧worker按旧布局解释新参数。真实D3D12 NVENC导出验证冻结值、实际SR尺寸和完整帧数。
-3. 补充24个RTX视频超分尺寸/质量组合、NR先行、最终尺寸小于源、非整数面积缩回的GPU测试；真实界面验收覆盖节点模式。
+1. **The connection between NR first and reduced output**: The old global verification requires that the NR size does not exceed the final working size. The new process can finally output the 4K source to 2K, but the advanced NR is still processed in 4K; therefore, the legal combination is rejected. Added real GPU boundary test to reproduce first `invalid NR extent`, cultivation base press `desc.nrFullExtent(0)` Verification, without reducing NR resolution and without bypassing each layer size verification. After repair, 6 frames of the same combination were actually processed through.
+2. **Export Process Protocol**:`EnhancementSettings`The additional fields change the shared memory layout, and the independent export protocol is upgraded from 11 to 12 to prevent old workers from interpreting new parameters according to the old layout. Real D3D12 NVENC export verifying freeze values, actual SR dimensions and full framerate.
+3. Supplemented the GPU test of 24 RTX video super resolution size/quality combinations, NR first, final size smaller than the source, non-integer area retraction; real interface acceptance coverage node mode.
 
-界面测试首次扩展误以为进入节点模式会带入列表的SR；产品合同实际是首次进入空图。已保留失败回执，修正测试夹具先通过 `addEffect("sr")` 添加节点后复验，不修改产品的空图行为。第一次只终止本轮明确识别的测试进程，没有停止用户软件。
+The first expansion of the interface test mistakenly believed that entering node mode would bring in the SR of the list; the product contract actually entered an empty graph for the first time. The failure receipt has been retained, and the corrected test fixture passed first `addEffect("sr")` Retest after adding nodes, and do not modify the empty graph behavior of the product. The first time only the clearly identified test process of this round is terminated, and the user software is not stopped.
 
-## 本轮验证
+## This round of verification
 
-复用 `E:/项目/Veyra/build/claude-screen-recording-20261022`，MSVC/Ninja并发2，每次构建≤900秒；测试每进程≤300秒。主要命令：
+Reuse `E:/项目/Veyra/build/claude-screen-recording-20261022`, MSVC/Ninja concurrency 2, each build ≤900 seconds; test each process ≤300 seconds. Main commands:
 
 ```text
 python E:/项目/Veyra/tmp/claude-sr-stage-20261028/build/build.py veyra_qml_ui veyra_sr_quality_tests veyra_export_workflow_tests
@@ -39,24 +39,24 @@ python scripts/acceptance/sr-stage-ui.py --task codex-sr-stage-handoff-20261028
 python scripts/i18n/extract.py --check
 ```
 
-其余定向测试由 `reports/codex-sr-stage-handoff-20261028/run.py` 启动；准确参数、退出码、耗时在同目录JSON，日志在 `logs/codex-sr-stage-handoff-20261028`。
+The remaining directed tests are conducted by `reports/codex-sr-stage-handoff-20261028/run.py` Start; the exact parameters, exit code, and time consumption are in the same directory as JSON, and the logs are in `logs/codex-sr-stage-handoff-20261028`. 
 
-| 检查 | 本轮结果 |
+| examine | Results of this round |
 |---|---|
-| EffectChain、RepairPreset、PresetLibrary、RepairContract、UI i18n、QtQuick | 六组退出0；契约272项0失败，翻译缺失0 |
-| `stage-boundaries` | 修复前失败、修复后退出0；源4K先行原生NR/最终2K，及非整数缩回实际处理通过 |
-| `stage` | SDR先降面积参考、SDR/HDR再缩、HDR底图/亮度检查退出0 |
-| `stage-capabilities` | 24个组合通过：质量1–4，每档5K/6K/7K/8K后缩4K、720p→4K、21:9 |
-| 原有单步SR集成测试 | 退出0，覆盖原尺寸视频修复、质量差异、前置调色、DLSS与FSR路径 |
-| 独立导出 | 两个真实NVENC任务各4源帧/4编码帧；输出分别2560×1440、3840×2160，ffprobe独立检查 |
-| 实际界面 | 列表/节点操作、手动比例、无效项提示、后端切换、关闭恢复；最终回执见FINAL.json |
+| EffectChain, RepairPreset, PresetLibrary, RepairContract, UI i18n, QtQuick | Six groups exited 0; contract 272 items 0 failed, 0 translations were missing |
+| `stage-boundaries` | Failed before repair, exited 0 after repair; source 4K first native NR/final 2K, and non-integer retraction actual processing passed |
+| `stage` | SDR first decreases the area reference, SDR/HDR then decreases, HDR basemap/brightness check exits to 0 |
+| `stage-capabilities` | 24 combinations passed: Quality 1–4, 5K/6K/7K/8K per step, 4K decompressed, 720p→4K, 21:9 |
+| Original single-step SR integration test | Exit 0, covering original size video repair, quality difference, pre-color grading, DLSS and FSR paths |
+| Independent export | Two real NVENC tasks each have 4 source frames/4 encoded frames; the outputs are 2560×1440 and 3840×2160 respectively, independently checked by ffprobe |
+| actual interface | List/node operations, manual scaling, invalid item prompts, backend switching, shutdown recovery; see FINAL.json for the final receipt |
 
-GPU四组首次runner使用同一stdout日志名，前几组stdout被后组覆盖；各组退出码/末尾标记保留在 `gpu.json`，各组独立GPU事件日志仍在对应tests目录。runner已改用用例序号，不重复运行测试来填补旧输出。
+The first four groups of GPU runners use the same stdout log name. The first few groups of stdout are overwritten by the subsequent groups; the exit code/end mark of each group is retained in `gpu.json`, each group of independent GPU event logs still corresponds to the tests directory. The runner has switched to using case serial numbers and does not rerun tests to fill in old output.
 
-## 交付与边界
+## Delivery and boundaries
 
-共享测试运行目录：`E:/项目/Veyra/tests/claude-sr-stage-20261028/app`，可运行其中 `veyra_qml_ui.exe`；本轮替换EXE/QML时先创建新文件，避免写穿正式供体硬链接。最终确认运行目录组件与供体manifest一致、测试注入的Main.qml已恢复。
+Shared test run directory:`E:/项目/Veyra/tests/claude-sr-stage-20261028/app`, which can be run `veyra_qml_ui.exe`;When replacing EXE/QML in this round, create a new file first to avoid writing through the official donor hard link. Finally, confirm that the running directory component is consistent with the donor manifest, and the Main.qml injected by the test has been restored.
 
-本轮未占用采集卡或连接真实主机，未重做显存峰值、长时动态画质、端到端延迟、main二进制逐像素对照，也未扩展为全显卡支持。Claude图片A/B表明有些2K→8K→4K裁切过锐较轻；这是有限样本，不能承诺所有老游戏/电影变清晰。先降导致的原生HUD细节损失保留明确提示。
+This round does not occupy the capture card or connect to a real host. The video memory peak value, long-term dynamic image quality, end-to-end delay, main binary pixel-by-pixel comparison have not been redone, and it has not been expanded to support full graphics cards. Claude Pictures A/B show some 2K→8K→4K cropping that is slightly over-sharpened; this is a limited sample and cannot promise that all old games/movies will be sharper. The loss of native HUD details caused by first drop remains clear.
 
-最终机器回执：`E:/项目/Veyra/reports/codex-sr-stage-handoff-20261028/FINAL.json`。当前正式2.1.1包和GitHub Release保持不变。
+Final machine receipt:`E:/项目/Veyra/reports/codex-sr-stage-handoff-20261028/FINAL.json`. The current official 2.1.1 package and GitHub Release remain unchanged.

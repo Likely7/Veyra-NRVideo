@@ -8,15 +8,15 @@ browser, not in Veyra.
 ## Connect
 
 1. Open the PlayStation streaming dialog (the Home entry is named PS5 in the
-   upstream interface) and choose **PSN 远程**.
-2. Click **登录 PSN** and sign into the same PSN account used on the console.
+   upstream interface) and choose **PSN remote**.
+2. Click **Sign in to PSN** and sign into the same PSN account used on the console.
 3. Copy the complete final `https://remoteplay.dl.playstation.net/remoteplay/redirect?...`
-   URL from the browser into **登录结果网址**, then submit it. The app validates
+   URL from the browser into **Login result URL**, then submit it. The app validates
    the exact callback origin, one-time state and ten-minute login window.
-4. Select a listed PS5, or **主 PS4**, choose video settings and click **连接**.
+4. Select a listed PS5, or **Main PS4**, choose video settings and click **Connect**.
    The PSN handshake registers the session remotely; a previous LAN pairing
    and the eight-digit LAN pairing code are not required for this route.
-5. To disconnect, reopen this dialog and click **断开**, or use Veyra's existing
+5. To disconnect, reopen this dialog and click **disconnect**, or use Veyra's existing
    Stop action. Cancellation also interrupts in-progress PSN setup.
 
 The console must already have Remote Play enabled and use the signed-in account.
@@ -327,10 +327,10 @@ power operation was performed by these tests.
 
 ## 2026-11-22 fix5: home copy and startup music setting
 
-The home card now reads "PS5 / PS4 串流" with "PSN 远程 / 局域网" as its
+The home card now reads "PS5 / PS4 Streaming" with "PSN Remote / LAN" as its
 subtitle, including when a local host was previously saved. Moved the existing
 saved startup-music switch from Appearance to the top of Startup and Window
-(设置 → 启动与窗口), renamed it "启动时播放音乐", and explained its persistent
+(Settings → Startup & Windows), renamed it "Play music on startup", and explained its persistent
 effect. The corner button still stops only the current launch; its tooltip now
 points to the permanent setting. The existing `introMusic` preference, default
 and native playback behavior are preserved.

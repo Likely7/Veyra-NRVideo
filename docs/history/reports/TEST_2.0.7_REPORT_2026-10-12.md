@@ -1,42 +1,42 @@
-# 2.0.7 本地整合测试记录
+# 2.0.7 Local integration test records
 
-本轮整合 Claude e46bbdf 的 XeSS 边界精修/边缘神盾（包含 Codex f0fafdf 与 J0 测试），Codex d883216 的专业模式视频区域修复（包含34f479e采集节奏修复），以及用户构建前追加的采集格式约束。main起点a167831；隔离分支codex/test-2.0.7-20261012。已在main的字幕、播放列表、DLSS SR K/M/L、VFG混合档和设置修复保留。
+This round integrates Claude e46bbdf's XeSS boundary refinement/edge shield (including Codex f0fafdf and J0 testing), Codex d883216's professional mode video area repair (including 34f479e capture rhythm repair), and capture format constraints added before user builds. Main starting point is a167831; isolate branch codex/test-2.0.7-20261012. Main's subtitles, playlists, DLSS SR K/M/L, VFG mixed files and settings have been fixed and retained.
 
-本报告记录产品验收；随后按授权本地合并main并封包。实际合并commit、最终ZIP哈希、解压启动结果以本轮archives/reports回执及交付目录DELIVERY.json、cold-start.json为准，包级检查完成前不交付。没有新的GitHub push、Release、上传或关机授权。
+This report records product acceptance; then the main is merged locally and packaged as authorized. The actual merge commit, final ZIP hash, and decompression startup results are subject to the archives/reports receipt of this round and the delivery directories DELIVERY.json and cold-start.json, and will not be delivered until the package-level check is completed. There are no new GitHub push, release, upload, or shutdown authorizations.
 
-## 采集格式修正
+## capture format correction
 
-- 新设备首次选择留空分辨率，帧率/像素格式选择器在先决选择完成前禁用。先选分辨率，再选该分辨率实际支持的帧率和像素格式；完整有效上次配置仍自动恢复。
-- 改分辨率或帧率清空具体格式，用户重新确认像素格式。两轴草稿按设备存现有JSON，未升级capture-preferences.v1，未把不完整草稿编造成可连接格式。
-- MJPEG/MJPG名称不分大小写，在下拉项和选中值标红并加“（不建议使用）”；仍允许用户明确选择。
-- 对完整媒体key和两轴做一致性验证。无效/过期组合弹“此采集卡无此格式……”并拒绝连接；源配置也拒绝不存在的key或旧索引。驱动SetFormat拒绝会给出错误，压缩连接/解码失败不再自动重试RGB路径。解码器失败明确写解码失败，不冒充设备无此格式。显式RGB诊断入口保留。
-- 没有改采集缓冲、mailbox容量、逐帧传输、UI刷新Timer或默认GPU优先级。
+- New devices leave the resolution blank for first time selection, and the frame rate/pixel format selector is disabled until prerequisite selections are made. Select the resolution first, and then select the frame rate and pixel format actually supported by the resolution; the complete and valid last configuration will still be automatically restored.
+- Change the resolution or frame rate to clear the specific format, and the user re-confirms the pixel format. The two-axis draft saves existing JSON by device, capture-preferences.v1 has not been upgraded, and the incomplete draft has not been compiled into a connectable format.
+- MJPEG/MJPG names are not case-sensitive, and the drop-down items and selected values are marked in red with "(not recommended)"; users are still allowed to make clear choices.
+- Perform consistency verification on the complete media key and two axes. The invalid/expired combination pops up "This capture card does not have this format..." and refuses the connection; the source configuration also rejects non-existent keys or old indexes. Driver SetFormat rejection will give an error, compression connection/decoding failure no longer automatically retries RGB paths. Decoder failure explicitly writes decoding failure and does not pretend that the device does not have this format. Explicit RGB diagnostic entry reserved.
+- There are no changes to the capture buffer, mailbox capacity, frame-by-frame transfer, UI refresh timer, or default GPU priority.
 
-## 当前实测
+## Current actual measurement
 
-产物根目录E:/项目/Veyra；任务目录test-2.0.7-20261012，几何测试单列test-207-geometry-20261012。
+Product root directory E:/项目/Veyra; task directory test-2.0.7-20261012, geometry test single column test-207-geometry-20261012.
 
-| 项目 | 本轮结果与证据 |
+| project | Results and evidence of this round |
 | --- | --- |
-| 构建 | 新建独立构建目录完整CMake配置/编译；修正依赖与测试代码页后最后75步成功，27个目标，47.2秒。logs/test-2.0.7-20261012/build-20261012-191841/receipt.json。显示2.0.7-test，PE2.0.7.0 |
-| 定向回归 | 28组最终通过：格式组合、菜单/组件/数字滑块、采集颜色/DeckLink/cadence、XeSS运动合同、FSR调度、效果链/预设/设置、HDR、呈现生命周期、字幕/播放列表、VFG异步/同步、真实文件切换/关闭效果编辑/失败恢复、物理采集源。最新逐项回执见reports/.../product-validation.json |
-| 新采集选择器 | 本机USB卡上报378个完整媒体身份，遍历全部分辨率/帧率组合可达378/378；新设备依赖选择禁用、MJPEG警示、错误组合不连接、同一错误key纠正、部分草稿重启通过。logs/.../ui-fresh-20261012-192932、ui-draft-restore-20261012-193030 |
-| 采集保存/继续 | 15个GUI逻辑场景通过：四种语言布局、全设置恢复、查询排队、连接、继续上次、启动恢复、连接后修改再恢复、缺失格式/音频/设备不替换且保留配置。1080p30 NV12实际约30fps，FPS填0/手填30均有验证。reports/.../capture-gui.json；本机结果不是BMD/所有采集卡通过 |
-| 直接采集源 | 稳定媒体身份压过失效旧索引，不存在key拒绝；显式30FPS连接与重连两个6秒窗口通过。logs/.../integration/tests-20261012-194034/capture-rate |
-| XeSS真实GUI | 边缘神盾开关默认/关闭/重启保存、NVIDIA双向与FidelityFX认领路径；原版NR1080+4K视频的跳转、暂停恢复、2X/4X、零运动/光流、FG关闭再开通过。logs/.../gui-aegis-20261012-193506、gui-20261012-193527 |
-| 播放条与原生窗口 | D3D12/软件UI ×100%/150%，每组13状态，共52；长文字/语言、窄窗口、检查器、极简/专业、全屏往返，播放条遮挡0逻辑像素，原生窗口偏差均在1物理像素内。reports/test-207-geometry-20261012 |
-| 已有工作保护 | 合并前66旧工作树/509脏文件和所有来源分支tip逐项保持；archives/.../audit-check.json。完成合并后仅main按授权变化，最终保护回执另列 |
-| 便携目录 | NVIDIA/AMD分别继承已审原件；PE、全部文件、runtime清单、许可证、厂商边界及导入闭包已通过。FFmpeg保持PS5 slices256和zlib，两个包共享本轮应用/QML/shader。最终ZIP/解压启动以随包回执为准 |
+| Build | Create a new independent build directory with complete CMake configuration/compilation; after correcting dependencies and test code pages, the last 75 steps were successful, 27 targets, 47.2 seconds. logs/test-2.0.7-20261012/build-20261012-191841/receipt.json. Display 2.0.7-test, PE2.0.7.0 |
+| directional regression | 28 groups finally passed: format combination, menu/component/numeric slider, capture color/DeckLink/cadence, XeSS motion contract, FSR scheduling, effects chain/preset/setup, HDR, rendering life cycle, subtitles/playlist, VFG async/sync, real file switching/off effects editing/failure recovery, physical capture source. For the latest itemized receipt, see reports/.../product-validation.json |
+| New capture selector | The local USB card reports 378 complete media identities, and traverses all resolution/frame rate combinations up to 378/378; new device dependency selection is disabled, MJPEG warning, incorrect combinations are not connected, the same error key is corrected, and some drafts are restarted and passed. logs/.../ui-fresh-20261012-192932, ui-draft-restore-20261012-193030 |
+| capture save/continue | 15 GUI logic scenarios passed: four language layouts, full settings recovery, query queuing, connection, continue from last time, start recovery, modify and then recover after connection, missing formats/audio/devices are not replaced and configurations are retained. The actual 1080p30 NV12 is about 30fps, and the FPS filled in 0/manually filled in 30 has been verified. reports/.../capture-gui.json; The native result is not BMD/all capture card passes |
+| Direct capture source | The stable media identity overwhelms the expired old index, and there is no key rejection; the two 6-second windows of explicit 30FPS connection and reconnection pass. logs/.../integration/tests-20261012-194034/capture-rate |
+| XeSS real GUI | Edge Shield switch default/off/restart save, NVIDIA two-way and FidelityFX claim path; original NR1080+4K video jump, pause and resume, 2X/4X, zero motion/optical flow, FG closed and reopened. logs/.../gui-aegis-20261012-193506, gui-20261012-193527 |
+| Play bar and native window | D3D12/Software UI ×100%/150%, 13 states in each group, 52 in total; long text/language, narrow window, inspector, minimalist/professional, full-screen round trip, play bar blocking 0 logical pixels, native window deviations are all within 1 physical pixel. reports/test-207-geometry-20261012 |
+| Already have job protection | Before merging, 66 old working trees/509 dirty files and all source branch tips are kept item by item; archives/.../audit-check.json. After the merger is completed, only the main changes will be subject to authorization, and the final protection receipt will be listed separately. |
+| portable directory | NVIDIA/AMD respectively inherit the reviewed originals; PE, all files, runtime list, license, vendor boundary and import closure have been passed. FFmpeg maintains PS5 slices256 and zlib, and the two packages share current round application/QML/shader. The final ZIP/decompression start is subject to the receipt included with the package. |
 
-GTA VI原生4K30、原版NR内部1080、一层、XeSS2X、NVOF1080、边缘神盾开启，本机RTX5070，私有配置明确GPU普通class2。20个独立样本（控制台/引擎重复记录去重）：软件提交60fps；应用GPU图统计均值8.54ms，NR采样5.85ms、光流2.39ms。见reports/.../performance.json。应用GPU timestamp不包含完整XeSS驱动/显示工作，FG那一项不代表SDK实际插帧耗时；这些数值不冒充屏幕刷新率或端到端延迟。本轮没有新的性能A/B或提速百分比声明。产品未设置优先级的默认仍为既有实时class5，并未偷偷改成普通。
+GTA VI native 4K30, original NR internal 1080, one layer, XeSS2X, NVOF1080, edge shield on, native RTX5070, private configuration clear GPU normal class2. 20 independent samples (console/engine duplicate records deduplication): software submission 60fps; applied GPU graph statistics mean 8.54ms, NR sampling 5.85ms, optical flow 2.39ms. See reports/.../performance.json. The application GPU timestamp does not include the full XeSS driver/display work, and the FG item does not represent the SDK's actual frame interpolation time; these values do not pretend to be screen refresh rate or end-to-end latency. There are no new performance A/B or speedup percentage claims this round. If the product does not set a priority, the default is still the existing real-time class 5 and has not been secretly changed to normal.
 
-## 失败记录、复测和限制
+## Failure records, retests and restrictions
 
-1. 首次CMake配置发现最新FFmpeg安装目录只有DLL/DEF而无import LIB；从匹配DEF在本轮build目录生成库，原DLL不变。随后完整编译在capture_format_selection_tests缺MSVC /utf-8失败；明确该目标代码页后通过。原日志build-20261012-163711、build-20261012-163842保留，不称为一次无故障clean build。
-2. 第一批字幕/播放列表/数据目录测试脚本传错夹具或使用已存在目录，四项失败；修正参数及Windows短路径后原测试通过（tests-20261012-192638），没有修改产品掩盖失败。
-3. 新采集安全探针第一次完成后Timer又排队触发，产生已完成状态的错误；停止测试Timer后复测通过。继续采集探针过早在起播约300ms判断实际FPS，遇驱动初始丢样失败；按6秒稳定窗口复测通过，连接实际契约始终30fps。二者只改测试夹具，不改生产时序。
-4. 几何测试任务名含点，被脚本路径约束拒绝；改为test-207-geometry-20261012，四组通过。
-5. 附加原生源旧索引测试最初展开同index第一项240FPS，驱动实际约101FPS，故测试失败；保留证据tests-20261012-193734。改用显式设备支持30FPS验证，双窗口通过；不能据此说所有378种模式都达到标称帧率。GUI的FPS0测试独立使用完整1080p30key并通过。
-6. 本轮未重做Claude的合成画质A/B，不把上游/历史百分比冒称新结果。边缘神盾增加计算，四肢/栏杆等画面瑕疵仍需用户对照；AMD/Intel增强、BMD实卡、HDR用户闪黑、屏幕延迟及长期NV显存增长未在本机彻底验收。
+1. The first CMake configuration found that the latest FFmpeg installation directory only has DLL/DEF without import LIB; the library is generated from the matching DEF in this round of build directory, and the original DLL remains unchanged. Subsequent full compilation failed when capture_format_selection_tests lacked MSVC/utf-8; it passed after specifying the target code page. The original logs build-20261012-163711 and build-20261012-163842 are retained and are not called a fault-free clean build.
+2. The first batch of subtitle/playlist/data directory test scripts transferred the wrong fixture or used an existing directory, and four failed. After correcting the parameters and Windows short path, the original test passed (tests-20261012-192638), and the product was not modified to cover up the failure.
+3. After the new capture security probe is completed for the first time, the Timer is queued to trigger again, resulting in an error in the completed state; after stopping the test Timer, the retest passes. Continue to capture the probe to judge the actual FPS too early about 300ms after the broadcast, and the driver fails to initially lose the sample; the retest passes according to the 6-second stable window, and the actual contract is always 30fps when connected. Both only change the test fixture and do not change the production sequence.
+4. The geometry test task name contained a dot and was rejected by the script path constraint; it was changed to test-207-geometry-20261012, and four groups passed.
+5. The test of appending the old index of the original source initially expanded the first item of the same index at 240FPS, and the actual driver was about 101FPS, so the test failed; the evidence tests-20261012-193734 was retained. Switch to explicit device support for 30FPS verification, dual window passes; it cannot be said that all 378 modes achieve the nominal frame rate. The GUI's FPS0 test independently uses the full 1080p30key and passes.
+6. Claude's synthetic image quality A/B was not redone in this round, and the upstream/historical percentages were not pretended to be new results. Edge Shield increases calculations, and screen defects such as limbs/rails still need to be checked by the user; AMD/Intel enhancements, BMD real cards, HDR user flash black, screen lag, and long-term NV memory growth have not been fully accepted on this machine.
 
-旧RTSS分支剩余两项只是性能计划文档，RTSS产品修复已在main；其它未合旧分支为历史归档/未完诊断/已撤回Smooth Motion互斥实验，不恢复。逐分支祖先/patch等价证据见reports/.../branches.json。自查重点为无效key/自动模式索引-1、草稿持久化、关闭与恢复、原生窗口边界、运行库原件与测试证据一致性；没有独立Reviewer或子Agent验收声明。
+The remaining two items of the old RTSS branch are just performance plan documents, and the RTSS product repair has been in main; the other unconsolidated old branches are historical archives/unfinished diagnosis/withdrawn Smooth Motion mutually exclusive experiments and will not be restored. For evidence of branch-by-branch ancestor/patch equivalence, see reports/.../branches.json. The self-examination focuses on invalid key/automatic mode index-1, draft persistence, shutdown and recovery, native window boundaries, consistency of runtime original and test evidence; there is no independent Reviewer or sub-Agent acceptance statement.

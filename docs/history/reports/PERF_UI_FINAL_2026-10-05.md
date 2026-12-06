@@ -1,17 +1,17 @@
-# 性能界面最终编排及可用边界
+# Final orchestration and available boundaries of the performance interface
 
-本轮只显示已保留并实测的能力，不把被拒绝的重复帧/黑边实验做成无效开关。旧监控软件兼容设置位置保留，其后是性能分组。
+This round only displays the capabilities that have been reserved and tested, and the rejected repeated frames/black border experiments will not be made into invalid switches. Legacy monitoring software compatibility sets location retention, followed by performance grouping.
 
-| 入口 | 实际行为及默认 | 依据 |
+| Entrance | Actual behavior and default | in accordance with |
 |---|---|---|
-| 设置 → GPU优先级 | 普通/高/实时，仅当前Veyra进程；默认普通。Set后Get读回，待设备、拒绝或不支持状态如实显示，保存非法值按普通处理 | 3a普通负载及40次读回/保存重启；High没有稳定收益，拒绝原草案高优先级默认 |
-| 设置 → 启动时预热增强组件 | 默认开启；首页空闲2秒后在现有dispatcher建立一次可接管会话，关闭可避免这段预建工作；未求值、不建第二设备 | 2d真实Qt首次成功Present及原生/生命周期对照；工作从首次打开转到首页空闲，非稳态NR加速 |
-| NR → 内部处理分辨率 → 自动（按负载） | 旧0–5编号保留，追加6；默认不选，仅列表第一NR层。实际档位/尺寸在共享编辑器和性能详情显示，其他层及不满足准入的配置置灰并说明原因 | 3b产品菜单、保存重启、倍速/暂停seek、失效及API拒绝回退；RTX5070/Lecram/1080 SDR普通文件1–2NR窄准入 |
-| 多层NR提示 | 建议按需要尝试两层720/1080或三层480/720/1080，明确画面会变；不自动套用、不增加强制默认预设，AMD未验不提示 | 4b既有逐层尺寸合同、完整画面与普通播放实测 |
-| 核心/单NR缓存、限定COMPUTE、暂停和NVENC调度 | 按各节点已验证条件自动工作；不新增重复的用户开关或把实验ENV当产品设置。未准入保持既有路径 | 2a/2c/3c/5c/5b节点证据；统一引擎/生命周期 |
+| Settings → GPU Priority | Normal/High/Real-time, only the current Veyra process; default normal. Get reads it back after Set, waits for the device, rejected or unsupported status to be displayed truthfully, save the illegal value and handle it normally. | 3a normal load and 40 readback/save restarts; High has no stable income and rejects the original draft high priority default |
+| Settings → Warm up enhanced components on startup | Enabled by default; after the homepage is idle for 2 seconds, a session can be established in the existing dispatcher that can be taken over. Turning it off can avoid this pre-construction work; it is not evaluated and the second device is not built. | 2d real Qt successfully presents and native/life cycle comparison for the first time; the work changes from opening for the first time to idle on the home page, and non-steady NR acceleration |
+| NR → Internal processing resolution → Auto (by load) | The old numbers 0–5 are retained and 6 is added; not selected by default, only the first NR layer is listed. The actual gear/size is displayed in the shared editor and performance details. Other layers and configurations that do not meet the requirements are grayed out and the reasons are explained. | 3b product menu, save and restart, double speed/pause seek, invalidation and API rejection fallback; RTX5070/Lecram/1080 SDR ordinary file 1–2NR narrow access |
+| Multi-layer NR tips | It is recommended to try two-layer 720/1080 or three-layer 480/720/1080 as needed, and be sure that the screen will change; no automatic application, no forced default default added, no prompt if AMD is not tested | 4b has layer-by-layer size contract, complete picture and ordinary playback actual test |
+| Core/single NR cache, qualified COMPUTE, pause and NVENC scheduling | Work automatically according to the verified conditions of each node; do not add duplicate user switches or use experimental ENV as product settings. Keep existing path if not allowed | 2a/2c/3c/5c/5b node evidence; unified engine/life cycle |
 
-三语翻译已补齐。`scripts/i18n/extract.py --check`为1960条，zh-TW/en/ja缺失0、占位问题0、dropped=[]。最终构建的`R0-contracts-final-v6`16项全部通过，Qt Quick39通过/0失败/0跳过；`R0-product-ui-final-v2`真实GPU及OBS软件兼容模式的功能/布局4项通过；`R0-qml-smoke-final-v5`无测试Loader的8页启动全部通过。旧独立QML夹具初始undefined/focus警告仍单列在R0记录，真实产品无对应ERROR/ReferenceError/TypeError。
+Trilingual translations have been completed.`scripts/i18n/extract.py --check`There are 1960 items, zh-TW/en/ja is missing 0, 0 placeholder issues, dropped=[]. finally built`R0-contracts-final-v6`All 16 items passed, Qt Quick39 passed/0 failed/0 skipped;`R0-product-ui-final-v2`The function/layout of real GPU and OBS software compatibility mode passed 4 items;`R0-qml-smoke-final-v5`All 8 pages of startup without test Loader passed. The initial undefined/focus warning of the old independent QML fixture is still listed separately in the R0 record, and the real product has no corresponding ERROR/ReferenceError/TypeError.
 
-Auto低尺寸与先粗后细会改变纹理、亮度和运动细节。客观PSNR/SSIM及配对图已保存，未获用户主观画质确认，保持明确可选并不改默认尺寸。完整原生图片/导出边界分别按合同及实际NVENC回归记录，不能用UI灰态替代GPU推理。
+Auto low size and first thick then thin will change texture, brightness and motion details. The objective PSNR/SSIM and matching images have been saved and have not been confirmed by the user's subjective image quality. They remain clearly selectable and do not change the default size. The complete native image/export boundary is recorded according to the contract and actual NVENC regression respectively. UI gray state cannot be used to replace GPU inference.
 
-最终身份与包内回归统一见`PERF_R0_ACCEPTANCE_2026-10-05.md`；本地优化分支不代表远端2.0.3已包含，也不代表AMD、RTX30/40或用户616.92实卡通过。
+The final identity and return within the package are unified.`PERF_R0_ACCEPTANCE_2026-10-05.md`; The local optimization branch does not mean that the remote 2.0.3 has been included, nor does it mean that AMD, RTX30/40 or user 616.92 real cards have passed.

@@ -1,20 +1,20 @@
-# 去除重复帧入口精简
+# Remove duplicate frames and streamline entry
 
-用户要求将“内容节奏”改名为“去除重复帧”，选项只保留 60→30、自动去除。基线 288772b，分支 codex/dedup-mode-simplify-20261111，包含此前未构建的软件修改。
+Users requested that "Content Rhythm" be renamed "Remove Duplicate Frames", and the options only retained 60→30 and automatic removal. Baseline 288772b, branch codex/dedup-mode-simplify-20261111, contains previously unbuilt software modifications.
 
-- 列表和节点共用同一控件，独立开关保留默认关闭；下拉只保留两项。
-- 保留已有存储数值 0（关闭）、1（自动）、5（60→30），不重新编号。旧 2/3/4 档在界面设置及旧预设应用时归一化为自动；非法值仍拒绝。
-- 同步预设摘要、状态文字和多语言，不调整实际去重/补帧调度算法。
-- 针对两个选项的绑定、开关、模式切换和旧预设应用执行回归；继续暂缓应用构建和打包。
+- Lists and nodes share the same control, and the independent switches remain off by default; only two items are retained in the drop-down.
+- Keep the existing stored values 0 (off), 1 (automatic), 5 (60→30) without renumbering. The old 2/3/4 files are normalized to automatic when the interface settings and the old default are applied; illegal values are still rejected.
+- Synchronizes preset summaries, status text, and multiple languages without adjusting the actual deduplication/frame generation scheduling algorithm.
+- Performing regressions for bindings, switches, mode switching, and old preset apps for both options; app building and packaging continues to be suspended.
 
-证据 E:/项目/Veyra/{reports,logs,tmp,tests}/codex-dedup-modes-20261111。
+Evidence E:/项目/Veyra/{reports,logs,tmp,tests}/codex-dedup-modes-20261111.
 
-## 实现与验证
+## Implementation and verification
 
-- `DedupModeRow.qml` 共用于列表/节点；标签“去除重复帧”，下拉为“60→30”“自动去除”。默认开关关闭，关闭时下拉禁用；当前界面会记住关掉前的模式。读取当前值按 ID 查找，不把持久化 ID 5 当成两项数组下标。
-- 不改 `contentRate` 偏好键、枚举存储编号和 worker ABI。旧偏好 2/3/4 迁为 1；旧预设保持文件原件不变，应用时转为自动，新保存的选择使用当前编号。0 保持关闭，5 保持固定隔帧。非法 99 等仍被拒绝。
-- 界面待定设置、提交、预设应用、摘要和状态统一归一化。没有修改采集、去重比较、帧时间戳或补帧调度算法。
-- Qt 6.8.3 离屏软件回归 7/0/0、无 QWARN：两项选择、默认不自行开启、两处控件同步、5号稀疏ID、外部值更新、开关恢复模式、旧值显示及240px宽布局。
-- 单独编译预设测试工具，执行 `--dedup-migration`：251项通过，包含实际旧文件保存/重读/应用/不覆盖、非法ID拒绝、全部32种预设内容组合及光流选项组合。只生成测试工具，不构建应用；复用现有未修改的 veyra_base.lib。
-- MSVC `/Zs` 8个翻译单元通过；测试工具另外实际编译3个单元并链接运行。QML检查无语法错误，动态上下文等静态警告仍存在；多语言2797条、三语言缺失和占位符错误均0。
-- 实际应用和GPU画面未运行，未合main、推送或发布。用户随后明确取消关机。已检查无待执行的系统关机或本任务关机辅助进程，不执行关机。
+- `DedupModeRow.qml` Commonly used for lists/nodes; label "Remove Duplicate Frames", drop down to "60→30" "Automatically Remove". The switch is turned off by default, and the pull-down is disabled when it is turned off; the current interface will remember the mode before it was turned off. Read the current value and search by ID, and do not treat the persistent ID 5 as a two-item array subscript.
+- Don't change `contentRate` Preference keys, enum storage numbers, and worker ABI. Old preference 2/3/4 moved to 1; old preset keeps original file unchanged, switches to automatic when applied, new saved selection uses current number. 0 keeps it off, 5 keeps it fixed every other frame. Illegal 99 etc. are still rejected.
+- The interface pending settings, submission, default application, summary and status are unified and normalized. There are no modifications to the capture, deduplication comparison, frame timestamp, or frame generation scheduling algorithms.
+- Qt 6.8.3 Off-screen software returns 7/0/0, no QWARN: two options, not automatically enabled by default, synchronization of two controls, sparse ID No. 5, external value update, switch recovery mode, old value display and 240px wide layout.
+- Compile the preset test tools separately and execute `--dedup-migration`: 251 passes, including actual old file save/reread/apply/no overwrite, illegal ID rejection, all 32 preset content combinations and optical flow option combinations. Only generate test tools, do not build applications; reuse existing unmodified veyra_base.lib.
+- MSVC `/Zs` 8 translation units passed; the test tool actually compiled 3 additional units and linked them to run. There are no syntax errors in the QML check, but static warnings such as dynamic context still exist; there are 2797 multi-language items, three missing languages, and placeholder errors all 0.
+- The actual application and GPU screen are not running, main, pushed or released. The user then explicitly cancels the shutdown. It has been checked that there is no pending system shutdown or shutdown auxiliary process for this task, and no shutdown will be performed.

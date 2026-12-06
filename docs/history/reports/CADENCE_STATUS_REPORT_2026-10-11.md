@@ -1,39 +1,39 @@
-# 内容节奏、同步与正常限速状态修正
+# Content rhythm, synchronization and normal speed limit status correction
 
-基线 e8300d9，分支 codex/cadence-status-20261011，保留刚验收的新超分接入；本轮只修状态与说明，以及实测发现的设置应用确认遗漏。没有修改采集、去重、补帧、NR/SR、呈现算法，没有提高界面刷新频率或 GPU 优先级。
+Baseline e8300d9, branch codex/cadence-status-20261011, retains the new super resolution access that has just been accepted; this round only repairs the status and description, and confirms the omissions of the settings and application found in the actual measurement. There are no modifications to capture, deduplication, frame generation, NR/SR, rendering algorithms, and no increase in interface refresh frequency or GPU priority.
 
-## 原因和修正
+## Cause and correction
 
-旧状态把源传输帧率乘补帧倍率当成目标。60 Hz 传输中的30张独立画面去重后只需处理30张，屏幕同步、有效输出上限、慢放、对比暂停补帧也会改变目标，原比较会误报。
+The old state regarded the source transmission frame rate multiplied by the frame generation multiplier as the target. Only 30 of the 30 independent pictures in the 60 Hz transmission need to be processed after deduplication. Screen synchronization, effective output upper limit, slow playback, and comparison pause frame generation will also change the target, and the original comparison will cause false positives.
 
-- 共享 DashboardHistory 用已有 captureRateSkipped 的有界一秒窗口扣除主动跳过的帧，60→30只计算一次；不能仅因为勾选Auto或存在内容帧率提示就降低目标。静止画面的正常去重也计入，目标下限1fps，停住不能伪装正常。
-- 输出目标依次考虑内容帧率、播放速度、实际补帧倍率、对比暂停、已生效限帧、实际视频窗口所在屏幕的同步上限。XeSS采用SDK提交口径，被provider取消的请求上限不能当作已生效。屏幕刷新率只读Qt缓存，不猜未知值。
-- 保留原95%阈值和8次连续采样确认；输入不足、时间线异常、真正低于有效目标或无正常限速理由的补帧降档继续告警。不用实测输出直接充当目标。
-- 性能球预算按进入增强的内容帧间隔计算。去重和慢放会改变这个间隔，输出限帧和垂直同步本身不会虚增处理预算。
-- 列表状态条上方、节点统计区显示已开启选项、当前内容节奏或未生效原因；状态详情显示有效目标。长文本换行并提供完整悬停提示。列表原固定172像素统计区会随文本适当增高，避免说明把状态挤出窗口；四种语言共补16条翻译。
+- Shared DashboardHistory uses the bounded one-second window of the existing captureRateSkipped to deduct actively skipped frames. 60→30 is only calculated once; the target cannot be lowered just because Auto is checked or there is a content frame rate prompt. Normal deduplication of still images is also included. The target lower limit is 1fps. It cannot be pretended to be normal when stopped.
+- The output target considers the content frame rate, playback speed, actual frame generation magnification, comparison pause, effective frame limit, and the synchronization upper limit of the screen where the actual video window is located in order. XeSS adopts the SDK submission method, and the request limit canceled by the provider cannot be regarded as having taken effect. The screen refresh rate is read-only from the Qt cache and does not guess unknown values.
+- The original 95% threshold and 8 consecutive sampling confirmations are retained; the frame generation downshift will continue to alarm if there is insufficient input, abnormal timeline, truly lower than the effective target or no reason for normal speed limit. No measured output is used directly as a target.
+- The performance ball budget is calculated at the interval of frames entering enhanced content. Deduplication and slow playback will change this interval, and output frame limiting and V-sync will not inflate the processing budget by themselves.
+- Above the list status bar, the node statistics area displays enabled options, current content rhythm, or reasons for not taking effect; status details display valid targets. Long text wraps and provides full hover hints. The originally fixed 172-pixel statistics area of the list will increase appropriately with the text to avoid extruding the status from the window; a total of 16 translations will be added in the four languages.
 
-实际GUI还复现：同一回调关闭DLSS 4X并设0.5X，速度修改触发seek，重建后的缓存帧在discardBefore处跳过。局部transaction标记丢失，实际已经15fps，applied仍为4X，界面永久“调整中”。EngineController增加pendingSettingsAck跨循环保留确认，只在新设置首帧成功process后发布实际applied；不提前确认，不加逐帧锁、等待或额外重建。真实GUI同一序列及永久集成用例都通过。
+The actual GUI also reproduces: the same callback turns off DLSS 4X and sets 0.5X, the speed modification triggers seek, and the reconstructed cache frame is skipped at discardBefore. The local transaction mark is lost, it is actually 15fps, applied is still 4X, and the interface is permanently "under adjustment". EngineController adds pendingSettingsAck to retain confirmation across loops, and only releases the actual applied after the new setting first frame successfully processes; no early confirmation, no frame-by-frame locking, waiting or additional reconstruction. The same sequence of real GUI and permanent integration use cases are passed.
 
-## 本轮验证
+## This round of verification
 
-全部路径前缀为 E:/项目/Veyra/。
+All paths are prefixed with E:/项目/Veyra/.
 
-| 检查 | 结果及证据 |
+| examine | Results and evidence |
 | --- | --- |
-| 增量构建 | tmp/cadence-status-20261011/build.py；最终 logs/cadence-status-20261011/build-20261011-215110/receipt.json，15.0秒，7个源依赖对象及资源/MOC、10个EXE。复用已验构建缓存、DeckLink和patched FFmpeg，不能冒称全量clean构建。新apps/veyra/ui include优先于旧缓存路径。 |
-| 状态策略 | harness/regress.py ui-contracts；logs/cadence-status-20261011/cadence-status/tests-20261011-213440，27条新策略断言和原UI契约通过；覆盖去重/静止/半率/同步/限帧/provider/倍速/对比及真正欠速、未知刷新率、策略切换失效。 |
-| 真实生产GUI | harness/ui-smoke.py；logs/cadence-status-20261011/ui-20261011-215150，48.2秒，9种状态、6次布局检查通过；GTA 1080p30素材，真实提交30、限帧15、DLSS 4X+VSync提交120、对比30、慢放15、组合限帧12。简中/繁中/英文/日文，列表与节点、1120和1440宽度通过，无Binding loop/TypeError/D3D12 error。截图为Qt界面，不包含独立原生视频子窗口，不能用它判断视频是否黑屏。 |
-| 设置重建与跳转 | harness/regress.py video；logs/cadence-status-20261011/cadence-status/tests-20261011-215330/video，原4K GTA输入、1080p NR，43.0秒，8轮NR/FG/SR切换及新增全效果关闭+0.5X+seek确认通过。 |
-| 失败回滚 | 同批 rollback，17.8秒，原回滚诊断与恢复出帧检查通过。 |
-| 翻译/静态 | scripts/i18n/extract.py --check，placeholder problems=0；原有29条未翻译保留，没有删除旧词条。git diff --check通过。 |
-| 原件保护 | archives/cadence-status-20261011/protect.py verify：58个原工作树、504个脏文件及source-before.bundle不变；每次staging/回归前后核验donor原包1626文件。最终再次核验见logs/cadence-status-20261011/final.json。 |
+| incremental build | tmp/cadence-status-20261011/build.py; final logs/cadence-status-20261011/build-20261011-215110/receipt.json, 15.0 seconds, 7 source dependent objects and resources/MOC, and 10 EXE. Reuse the verified build cache, DeckLink and patched FFmpeg, and do not pretend to be a full clean build. New apps/veyra/ui include takes precedence over old cache paths. |
+| state strategy | harness/regress.py ui-contracts; logs/cadence-status-20261011/cadence-status/tests-20261011-213440, 27 new policy assertions and the original UI contract passed; covering deduplication/static/half rate/synchronization/frame limit/provider/double speed/contrast and true underspeed, unknown refresh rate, policy switching failure. |
+| Real production GUI | harness/ui-smoke.py; logs/cadence-status-20261011/ui-20261011-215150, 48.2 seconds, 9 states, 6 layout checks passed; GTA 1080p30 material, real submission 30, frame limit 15, DLSS 4X+VSync submission 120, comparison 30, slow play 15, combined frame limit 12. Simplified Chinese/Traditional Chinese/English/Japanese, list and node, 1120 and 1440 width passed, no Binding loop/TypeError/D3D12 error. The screenshot is the Qt interface, which does not include an independent native video sub-window. It cannot be used to determine whether the video screen is black. |
+| Setup rebuild and jump | harness/regress.py video; logs/cadence-status-20261011/cadence-status/tests-20261011-215330/video, original 4K GTA input, 1080p NR, 43.0 seconds, 8 rounds of NR/FG/SR switching and new full effect off +0.5X+seek to confirm and pass. |
+| Rollback on failure | The same batch of rollback took 17.8 seconds, and the original rollback diagnosis and recovery frame check passed. |
+| translation/static | scripts/i18n/extract.py --check, placeholder problems=0; the original 29 entries are not translated and retained, and the old entries are not deleted. git diff --check passed. |
+| Original protection | archives/cadence-status-20261011/protect.py verify: 58 original working trees, 504 dirty files and source-before.bundle remain unchanged; verify the donor original package 1626 files before and after each staging/regression. For final verification, see logs/cadence-status-20261011/final.json. |
 
-失败证据完整保留：213650首次GUI发现统计卡片越界并修正；213826为重启夹具在打开文件前等待applying的错误；213957/214052为夹具未等补帧冷初始化/250ms状态发布完成；214312/214630真实复现同回调FG关闭+速度seek后应用确认丢失，修复后215150通过。没有将这些失败批次记成通过。
+The failure evidence is completely preserved: 213650 The first time the GUI found that the statistics card was out of bounds and corrected it; 213826 was the error of restarting the fixture and waiting for applying before opening the file; 213957/214052 was the fixture did not wait for the frame generation cold initialization/250ms status release to be completed; 214312/214630 The real reproduction was the same as the callback FG closing + speed seek after the application confirmation was lost, and 215150 passed after the repair. These failed batches were not recorded as passes.
 
-最终GUI SHA256：be00985661932e578f305e454589999c1dc8117f45bad787f10c1eee0a0ac442；显示版本2.0.6-cadence-status-test-20261011。独立运行目录 tests/cadence-status-20261011/app，测试夹具已从生产Main.qml移除并恢复源码字节。用户测试profile复制先前私有测试配置，GUI自动验证使用另一个gui-profile；不改真实用户配置。
+Final GUI SHA256: be00985661932e578f305e454589999c1dc8117f45bad787f10c1eee0a0ac442; showing version 2.0.6-cadence-status-test-20261011. Independently run the directory tests/cadence-status-20261011/app, the test fixture has been removed from the production Main.qml and the source code bytes have been restored. The user test profile copies the previous private test configuration, and the GUI automatically verifies using another gui-profile; the real user configuration is not changed.
 
-## 验证边界
+## Validation boundaries
 
-本机RTX5070与320Hz显示器；本次真实VSync 4X提交120fps未触及320Hz上限，60Hz上限的降目标与低于上限告警由契约矩阵验证。没有现场连接30-in-60采集卡，也未实际运行其它显卡/provider组合；去重计数与这些策略的交互由共享判定用例验证，仍需用户实卡复核。提交FPS和SDK计数不是物理扫描帧率。本轮没有性能A/B或画质评测，不能宣称提速；保留原统计采样和有限动画，没有新增生产Timer。
+Native RTX5070 and 320Hz monitor; this time the real VSync 4X submitted 120fps without touching the 320Hz upper limit. The lowering target of the 60Hz upper limit and the lower than upper limit alarm were verified by the contract matrix. There is no field connected to the 30-in-60 capture card, and other graphics card/provider combinations are not actually running; the interaction between deduplication counting and these policies is verified by the shared determination use case and still needs to be reviewed by the user's actual card. Submitted FPS and SDK counts are not physical scan frame rates. There is no performance A/B or image quality evaluation in this round, and no speed improvement can be claimed; the original statistical sampling and limited animation are retained, and no new production timer is added.
 
-源码、构建、测试、日志、临时缓存与增量归档分别留在worktrees/build/tests/logs/tmp/archives的cadence-status-20261011子目录。必要证据保留，失败GUI的临时CUDA/Qt缓存清理记录在final.json。未合并main、push、打包、发布或关机。
+Source code, build, test, log, temporary cache and incremental archive are left in the cadence-status-20261011 subdirectory of worktrees/build/tests/logs/tmp/archives respectively. Necessary evidence is retained, and the temporary CUDA/Qt cache cleanup of the failed GUI is recorded in final.json. Main, push, package, release or shutdown are not merged.

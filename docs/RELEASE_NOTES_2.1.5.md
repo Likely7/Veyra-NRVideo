@@ -1,16 +1,16 @@
-# Veyra 2.1.5 更新说明
+# Veyra 2.1.5 update instructions
 
-## 采集预览
+## capture preview
 
-- **改善开启去重后的补帧节奏。** 例如 40 FPS 游戏通过 60 Hz 采集时，去重后相邻有效画面的到达间隔会在约 17 和 33 ms 之间交替。现在图内补帧按去重后的内容时间轴安排呈现，减少相邻帧忽快忽慢的情况。
-- **校正部分采集设备报告的异常帧时间戳。** 当原始采集回调稳定、驱动时间戳持续明显偏离时，预览按实际采集节奏推进。正常的 59.94 / 60 Hz 时间戳照常使用。音频同步继续读取驱动原始时间。
-- **本机数据。** T911 采集 4K60 NV12、约 40 FPS 内容、VFG 3 倍的 A/B 中，提交帧率保持约 120 FPS，提交间隔 P99 从 17.33 ms 降到 9.04 ms，界面 1% low 中位数从 57.66 升到 110.03 FPS。真实帧从采集回调到呈现提交返回的中位耗时由 24.12 ms 增至 31.54 ms。以上为软件侧计时。
+- **Improve the frame generation rhythm after deduplication is enabled. ** For example, when a 40 FPS game passes 60 Hz capture, the arrival interval between adjacent valid frames after deduplication will alternate between approximately 17 and 33 ms. The frame generation in the picture is now arranged according to the content timeline after deduplication, reducing the situation where adjacent frames are fast and slow.
+- **Correction of abnormal frame timestamps reported by some capture devices. ** When the original capture callback is stable and the driving timestamp continues to deviate significantly, the preview advances at the actual capture pace. The normal 59.94/60 Hz timestamps are used as usual. Audio sync continues to read the driver's original time.
+- **Native data. ** In T911 capture 4K60 NV12, about 40 FPS content, and VFG 3 times A/B, the submission frame rate remains at about 120 FPS, the submission interval P99 drops from 17.33 ms to 9.04 ms, and the interface 1% low median rises from 57.66 to 110.03 FPS. The median time for a real frame to return from capture callback to rendering submission increased from 24.12 ms to 31.54 ms. The above is the software side timing.
 
-## 下载与设置
+## Download and setup
 
-选择与 Veyra 实际使用显卡匹配的 **NVIDIA** 或 **AMD** 便携包，完整解压并运行 veyra_qml_ui.exe。可在退出 2.1.4 后覆盖解压同显卡包。若解压到新目录，复制旧目录的 runtime_local/user-data-2.0.0 和自定义 runtime_local/luts。自定义数据目录以「设置 → 关于」显示为准。
+Select the **NVIDIA** or **AMD** portable package that matches the actual graphics card used by Veyra, fully unzip and run veyra_qml_ui.exe. You can overwrite and decompress the same graphics card package after exiting 2.1.4. If unzipped to a new directory, copy runtime_local/user-data-2.0.0 and customized runtime_local/luts from the old directory. The custom data directory is displayed in "Settings → About".
 
-已安装的 VB-CABLE 可继续使用。便携包中的社区实验增强运行时、版本、许可和哈希见包内清单。
+Already installed VB-CABLE can continue to be used. The community experiment enhanced runtimes, versions, licenses and hashes in the portable package are listed in the package manifest.
 
 ## English
 

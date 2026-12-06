@@ -29,7 +29,7 @@ Evidence: `E:/项目/Veyra/tests/fg-backend-switch-20260919` and `E:/项目/Veyr
 Commands (PowerShell array syntax for Targets/Arguments):
 
 ```powershell
-scripts/build-isolated.ps1 -Root . -BuildDirectory 'E:/项目/Veyra/build/slider-reset-20260919' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/fg-backend-switch-20260919' -Targets @('veyra','veyra_fg_settings_tests')
+scripts/build-isolated.ps1 -Root. -BuildDirectory 'E:/项目/Veyra/build/slider-reset-20260919' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/fg-backend-switch-20260919' -Targets @('veyra','veyra_fg_settings_tests')
 scripts/run-short-test.ps1 -Exe 'E:/项目/Veyra/build/slider-reset-20260919/veyra_fg_settings_tests.exe' -Arguments @('E:/项目/Veyra/tests/1.4.2beta/visible-scene.mp4','E:/项目/Veyra/tests/fg-backend-switch-20260919/engine-final','backend-switch') -TimeoutSeconds 220 -LogPrefix 'E:/项目/Veyra/logs/fg-backend-switch-20260919/engine-final'
 python scripts/acceptance/ui-fg-backends.py 'E:/项目/Veyra/build/slider-reset-20260919/veyra.exe' 'E:/项目/Veyra/tests/1.4.2beta/visible-scene.mp4' 'E:/项目/Veyra/tests/fg-backend-switch-20260919/ui-final'
 python scripts/acceptance/ui-fg-backends.py 'E:/项目/Veyra/build/slider-reset-20260919/veyra.exe' 'E:/项目/Veyra/tests/1.4.2beta/visible-scene.mp4' 'E:/项目/Veyra/tests/fg-backend-switch-20260919/ui-reject-verified' --reject-xess

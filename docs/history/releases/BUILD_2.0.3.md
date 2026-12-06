@@ -17,6 +17,6 @@ Both GPU packages use **the same executable, QML and shaders**. Run `package-qml
 
 Veyra's original code is GPL-3.0; the combined Chiaki application is also subject to AGPL-3.0 and its documented OpenSSL exception. Qt remains dynamically linked and replaceable. See `THIRD_PARTY_NOTICES.md`, the source manifests and the packaged licenses for exact component terms. NR models and NVIDIA VFG runtimes are not made MIT by their open-source host/sample code. No claim of independent legal review or vendor certification is made.
 
-## 中文
+## Chinese
 
-重编译需同时下载上面的 **v2.0.3 应用源码** 和 **2.0.3 依赖源码包**。后者内嵌原样核验的 2.0.0 依赖包，并增加实际使用的 lmxxf MIT 源码/编译适配（FSR 2.3.0 对应源码沿用）和 MIT VFG 参考代码。Qt、patched FFmpeg、串流与 SoundTouch 构建材料保持完整；必须保留 PS5 slice 补丁。模型、HIP 内核和专有运行库与源码分开。AMD 推理仍需 RX9000 实卡验收；NVIDIA 的本机测试不能替代它。
+To recompile, you need to download the above **v2.0.3 application source code** and **2.0.3 dependency source code package** at the same time. The latter embeds the 2.0.0 dependency package that is verified as it is, and adds the actually used lmxxf MIT source code/compilation adaptation (FSR 2.3.0 corresponding source code is inherited) and MIT VFG reference code. Qt, patched FFmpeg, streaming and SoundTouch build materials remain intact; PS5 slice patches must be retained. Models, HIP kernels, and proprietary runtime libraries are separated from the source code. AMD inference still requires RX9000 real card acceptance; NVIDIA's native testing does not replace it.

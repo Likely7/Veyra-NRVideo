@@ -1,36 +1,36 @@
-# 3c 完整图普通负载对照
+# 3c complete picture normal load comparison
 
-同一 B2d 产品 EXE、M1 自然视频、RTX5070 / 616.56、F95 Lecram NR、双层1080p NR、DLSS SR 4K、DLSS 2X/3X、普通进程GPU优先级。未启动额外GPU竞争程序，未做显存压力。DIRECT普通、COMPUTE普通、COMPUTE+DIRECT HIGH各三轮交错，18/18产品退出与效果身份检查通过；全部EXE/DLL/QML测试前后SHA不变。原始设置、身份、命令、日志、timing.csv及异常全部保留。
+Same B2d product EXE, M1 Natural Video, RTX5070/616.56, F95 Lecram NR, dual-layer 1080p NR, DLSS SR 4K, DLSS 2X/3X, normal process GPU priority. No additional GPU competition programs are started, and no video memory pressure is exerted. Three rounds of DIRECT normal, COMPUTE normal, and COMPUTE+DIRECT HIGH are interleaved. The 18/18 product exit and effect identity check passed; all EXE/DLL/QML tests have SHA unchanged before and after. The original settings, identities, commands, logs, timing.csv and exceptions are all retained.
 
-| 倍率 / 队列 | 最后一层NR滚动P95中位ms | 增强区间滚动均值中位ms | 成功软件Present间隔P99中位ms | 三轮最大间隔范围ms |
+| Magnification / Queue | Last layer NR rolling P95 median ms | Enhanced interval rolling mean median ms | Success software Present interval P99 median ms | Maximum interval range of three rounds ms |
 |---|---:|---:|---:|---:|
-| 2X DIRECT普通 | 7.363 | 21.386 | 17.2667 | 73.117–79.0399 |
-| 2X COMPUTE普通 | 6.595 | 19.477 | 17.2431 | 68.0892–75.5360 |
-| 2X COMPUTE / HIGH呈现 | 6.415 | 19.236 | 17.2641 | 73.0872–76.6468 |
-| 3X DIRECT普通 | 7.236 | 23.330 | 11.6395 | 71.7813–78.5822 |
-| 3X COMPUTE普通 | 6.545 | 21.542 | 11.6505 | 71.9619–76.4113 |
-| 3X COMPUTE / HIGH呈现 | 6.163 | 21.190 | 11.6600 | 75.9802–77.3189 |
+| 2X DIRECTNormal | 7.363 | 21.386 | 17.2667 | 73.117–79.0399 |
+| 2X COMPUTENormal | 6.595 | 19.477 | 17.2431 | 68.0892–75.5360 |
+| 2X COMPUTE / HIGH PRESENT | 6.415 | 19.236 | 17.2641 | 73.0872–76.6468 |
+| 3X DIRECT normal | 7.236 | 23.330 | 11.6395 | 71.7813–78.5822 |
+| 3X COMPUTENormal | 6.545 | 21.542 | 11.6505 | 71.9619–76.4113 |
+| 3X COMPUTE / HIGH PRESENTATION | 6.163 | 21.190 | 11.6600 | 75.9802–77.3189 |
 
-COMPUTE普通增强区间中位降低8.93%（2X）/7.66%（3X）。这不是纯模型算术、物理显示延迟或全产品提速；该NR字段仍仅最后一层，不能乘层数充当总耗时。呈现P99基本不变；HIGH没有稳定的呈现收益，继续拒绝默认HIGH。
+The median reduction in the COMPUTE normal enhancement interval is 8.93% (2X)/7.66% (3X). This is not pure model arithmetic, physical display latency, or full-product speedup; the NR field is still only the last layer and cannot be multiplied by the number of layers to serve as the total time. The presentation of P99 is basically unchanged; HIGH does not have a stable presentation income, so the default of HIGH continues to be rejected.
 
-全部源帧跳过计数0。2X各轮生成过期2；3X DIRECT各轮3，COMPUTE普通4/4/5，HIGH各轮4；不隐藏这一差异。UI Timer最大片段83ms，不能冒充渲染帧率或证明全程无卡顿。多数轮在源帧303/304处仍有约98–109ms engine循环，graphSubmit约66–77ms；DIRECT/COMPUTE都有，R0根因继续排查。
+All source frames have a skip count of 0. 2X generates expired 2 each round; 3X DIRECT each round 3, COMPUTE normal 4/4/5, HIGH 4 each round; this difference is not hidden. The maximum fragment of UI Timer is 83ms. It cannot pretend to be a rendering frame rate or prove that there is no stutter in the whole process. Most rounds still have about 98-109ms engine loop at source frame 303/304, graphSubmit is about 66-77ms; both DIRECT/COMPUTE, R0 root cause continues to be investigated.
 
-命令：`py -3.11 -B scripts/perf/nr-graph-normal.py B2d B3c-graph-normal-v1`。原始18轮：`E:/项目/Veyra/logs/perf-nr-20261004/B3c-graph-normal-v1-*`；汇总`B3c-graph-normal-v1-summary/comparison.json`、`per-run.csv`、`artifacts.json`。当前计算队列仍是测试环境变量候选，尚未自动扩大到AMD/VFG/FSR/XeSS/HDR/节点模式；需补队列迁移/后端回退/预热/最近实例缓存验收后才能保留生产入口。
+Order:`py -3.11 -B scripts/perf/nr-graph-normal.py B2d B3c-graph-normal-v1`. Original 18 rounds:`E:/项目/Veyra/logs/perf-nr-20261004/B3c-graph-normal-v1-*`; Summary`B3c-graph-normal-v1-summary/comparison.json`, `per-run.csv`, `artifacts.json`. The current computing queue is still a candidate for test environment variables and has not been automatically expanded to AMD/VFG/FSR/XeSS/HDR/node mode; the production entry can only be retained after queue migration/backend rollback/preheating/recent instance cache acceptance.
 
-## 生产准入候选与验收边界
+## Production access candidates and acceptance boundaries
 
-自动COMPUTE仅准入本机已测PCI 10DE:2F04、文件1920×1080、双层非时域1080p NR、Lecram选择、DLSS SR 4K、DLSS2X/3X、NVOF、SDR列表图。其他设备、采集、图片、HDR、VFG/FSR/XeSS、节点图、时域NR和其他尺寸保留DIRECT，不以5070证据扩大支持承诺。没有新增HIGH默认或篡改运行库/驱动。未来拓宽准入需补该组合证据。
+Automatic COMPUTE only admits the tested PCI 10DE:2F04, file 1920×1080, dual-layer non-time domain 1080p NR, Lecram selection, DLSS SR 4K, DLSS2X/3X, NVOF, SDR list map. Other devices, captures, images, HDR, VFG/FSR/XeSS, node graphs, temporal NR and other sizes retain DIRECT and do not extend support commitments with 5070 evidence. There is no new HIGH default or tampering with the runtime library/driver. This combination of evidence will need to be supplemented to expand access in the future.
 
-队列只在排空后的图重建切换：先创建替代allocator/list/timestamp资源，成功后排空旧队列再交换，保留同一fence递增值。失败保留旧DIRECT，不能降为无效果伪装成功；回到DIRECT失败则旧配置恢复或停止报告。队列变化驱逐最近图，单NR缓存/预热仍走原DIRECT，不破坏已保留优化。修正discardRecording失败重建列表时固定DIRECT的类型错误。定向native逐帧全图/PTS测试包含4次往返、十项不兼容准入及队列创建失败回退，真实Qt再检查后端切换；尚未执行结果不标通过。
+The queue is only switched after the empty graph is rebuilt: first create a replacement allocator/list/timestamp resource, and after success, empty the old queue and then exchange it, retaining the same fence increment value. If it fails, the old DIRECT will be retained and cannot be reduced to no effect to pretend to be successful; if it fails to return to DIRECT, the old configuration will be restored or the report will stop. Queue changes evict the latest graph, single NR cache/warm up still uses the original DIRECT, without destroying the retained optimization. Fixed DIRECT type error when discardRecording fails to rebuild the list. The directed native frame-by-frame full-image/PTS test includes 4 round-trips, ten incompatible admissions, and queue creation failure rollbacks. The real Qt rechecks the backend switching; the results have not been passed yet.
 
-构建v1/v3通过。v2新增fixture误写不存在的Fsr3枚举导致编译失败，改为既有Fsr；日志build-queue-admission-v2.log保留。新增测试只在E盘隔离profile和产物运行，无压力或用户应用修改。
+Build v1/v3 passed. The new fixture in v2 mistakenly writes the non-existent Fsr3 enumeration, causing compilation failure. It is changed to the existing Fsr; the log build-queue-admission-v2.log is retained. The new test is only run on the E disk to isolate the profile and product, without any pressure or user application modification.
 
-## 队列迁移与真实UI结果
+## Queue migration with real UI results
 
-`nr-queue-migration.py B2d B3c-migration-v1`九组（DIRECT / 自动 / 注入创建失败，各三次）通过，864真实+414生成=1278完整图像SHA/尺寸/PTS逐行一致，A-A差异0；每个自动进程四次队列往返，fence严格递增（最终453），D3D12 debug错误/设备移除0。十项不兼容准入检查各进程通过。注入E_OUTOFMEMORY只验证错误分支，不冒充真实资源耗尽或设备移除试验；没有制造显存压力。
+`nr-queue-migration.py B2d B3c-migration-v1`Nine groups (DIRECT/automatic/injection creation failed, three times each) passed, 864 real + 414 generated = 1278 full image SHA/size/PTS line-by-line consistent, A-A difference 0; four queue round-trips per automatic process, fence strictly incremented (final 453), D3D12 debug errors/device removal 0. Each process passed the ten incompatible access checks. Injecting E_OUTOFMEMORY only verifies the error branch and does not pretend to be a real resource exhaustion or device removal test; it does not create video memory pressure.
 
-真实Qt：FSR3.1 `B3c-queue-ui-v3-fsr3/phase-review.json`、XeSS `B3c-queue-ui-v4-xess/result.json`、VFG `B3c-queue-ui-v5-vfg/result.json`通过。每组八个已稳定增强阶段的实际队列为COMPUTE、DIRECT、COMPUTE、DIRECT、DIRECT、COMPUTE、DIRECT、COMPUTE，覆盖DLSS2→其他provider→DLSS3→FG关闭→调色开启/关闭→时域开启/关闭和停止。全部NR/SR/FG效果真实启用，结束没有SDK/debug/退出错误。单NR预热/缓存没有改变准入，完整R0仍待。
+Real Qt: FSR3.1 `B3c-queue-ui-v3-fsr3/phase-review.json`, XeSS `B3c-queue-ui-v4-xess/result.json`, VFG `B3c-queue-ui-v5-vfg/result.json`pass. The actual queues of each group of eight stable enhancement stages are COMPUTE, DIRECT, COMPUTE, DIRECT, DIRECT, COMPUTE, DIRECT, COMPUTE, covering DLSS2 → other providers → DLSS3 → FG off → color adjustment on/off → time domain on/off and stop. All NR/SR/FG effects are truly enabled, and there are no SDK/debug/exit errors at the end. Single NR warm-up/caching has not changed admission, full R0 is still pending.
 
-保留失败证据：v1脚本把UI后端写成fsr（实际是fsr3），退出后脚本仍改设置，引发创建swapchain失败和退出时C0000005；修正断言终止后没有复现崩溃，但退出/重建竞态列R0，不当成已修复。v2/v4-VFG断言在相邻两次重建尚未完全出生成帧时过早检查FG，改为等待实际3X/稳定有效状态，18秒硬超时不掩盖永久失败。v3-FSR原收据按固定七次队列变化误判：两个UI请求中间实际有一次合法COMPUTE图，共九次变化；保留原false收据，新增phase-review独立按已稳定阶段审核，全部八阶段队列正确。未删除/重写原始日志或收据。该回归不证明切换无停顿，重建仍有约1.6–1.9秒成本。
+Preserve failure evidence: The v1 script writes the UI backend as fsr (actually fsr3), and the script still changes the settings after exiting, causing a failure to create the swapchain and C0000005 on exit; the crash is not reproduced after the assertion is terminated, but the exit/rebuild race column R0 is not considered fixed. v2/v4-VFG asserts that the FG is checked prematurely when two adjacent reconstructions have not completely generated frames, and instead waits for the actual 3X/stable valid state, the 18-second hard timeout does not cover up the permanent failure. The original v3-FSR receipt was misjudged according to the fixed seven queue changes: there was actually a legal COMPUTE diagram between the two UI requests, with a total of nine changes; the original false receipt was retained, and the new phase-review was independently reviewed according to the stable stage, and all eight-phase queues were correct. Original logs or receipts are not deleted/overwritten. This regression does not prove that the switch is stall-free, and the rebuild still costs about 1.6–1.9 seconds.
 
-结论：保留限定准入的自动COMPUTE，约8%的增强区间收益仅限已测组合；HIGH不作为默认，其他设备/组合仍DIRECT。源码逐节点存档，R0最终产品回归未完成。
+Conclusion: The automatic COMPUTE with limited access is retained, and about 8% of the enhanced interval income is limited to the tested combination; HIGH is not used as the default, and other devices/combinations are still DIRECT. The source code is archived node by node, and the R0 final product return is not yet complete.

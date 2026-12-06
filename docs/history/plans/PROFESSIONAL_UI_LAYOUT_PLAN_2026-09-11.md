@@ -1,101 +1,101 @@
-# 专业模式文字与布局调整方案
+# Professional mode text and layout adjustment plan
 
-状态：待用户确认，尚未实施面板重排。本轮仅增加直播兼容实验开关。
+Status: Pending user confirmation, panel rearrangement has not yet been implemented. This round only adds the live broadcast compatibility experimental switch.
 
-## 当前问题
+## Current issues
 
-当前 `SettingsWindow.cpp` 的增强页混放NR总开关、运行版本、超分、NR尺寸策略、保护区域和12组模型/残差参数；音频藏在补帧页底部。大量通过逐次增加y偏移插入的控件没有统一分组。固定区域占128逻辑像素，常驻版本/请求解释和大号还原按钮，实际可操作区偏小。用户必须记住参数位置并反复滚动，部分下拉框仅靠选项内容说明用途。
+current `SettingsWindow.cpp` The enhancement page mixes the NR master switch, running version, super resolution, NR size strategy, protection area and 12 sets of model/residual parameters; the audio is hidden at the bottom of the frame generation page. A large number of controls inserted by incrementally increasing y offsets are not grouped uniformly. The fixed area occupies 128 logical pixels, with resident version/request explanation and large restore button. The actual operable area is too small. Users must remember the location of parameters and scroll repeatedly, and some drop-down boxes only rely on the option content to explain their purpose.
 
-本方案的目标是：先找到功能，再调整参数。保持日常模式、玻璃视觉和视频区域布局；不以缩小字体和隐藏常用设置腾空间。重排不改变增强顺序、参数含义或算法。
+The goal of this program is to find the function first and then adjust the parameters. Keep the layout of daily mode, glass vision, and video areas; don’t make space by reducing font size and hiding frequently used settings. Rearrangement does not change the order of enhancements, parameter meanings, or algorithms.
 
-## 面板结构
+## Panel structure
 
-专业面板采用六个固定分类，窄面板也完整显示，不做横向隐藏滚动：
+The professional panel uses six fixed categories, and the narrow panel is also fully displayed without horizontal hidden scrolling:
 
 ```text
-画质          补帧          声音
-显示          预设          导出
+image quality frame generation sound
+Show Preset Export
 --------------------------------
-当前分类标题              重置本页
-本分类常用设置
-本分类精细设置
+Current category title Reset this page
+Commonly used settings in this category
+Fine settings for this category
 ```
 
-六个分类使用两行三列、同宽按钮，位置始终固定。分类条总高约72逻辑像素。取消当前常驻两段技术提示，正常状态只保留一行“已生效 / 应用中 / 失败已恢复”。错误出现时展示原因，不用请求revision数字占主操作区；revision等移至诊断。全局还原默认保留在预设页，旁边明确作用范围。
+The six categories use two rows and three columns of buttons of the same width, and their positions are always fixed. The total height of the classification bar is approximately 72 logical pixels. Cancel the current two-section technical prompt, and only retain one line of "Effective/Applying/Failure Recovered" in the normal state. When an error occurs, the reason is displayed, and there is no need to request a revision number to occupy the main operating area; revision, etc. are moved to diagnosis. Global restore is left on the default page by default, with the scope of action clearly stated next to it.
 
-| 分类 | 常用区域 | 后续区域 |
+| Classification | Common areas | Follow-up area |
 | --- | --- | --- |
-| 画质 | 超分开关、算法、目标尺寸、质量；NR开关、运行版本、处理尺寸 | NR强度与局部调整、NR保护区域、残差细调、实验参数 |
-| 补帧 | 补帧方式、倍率、内容帧率策略 | 光流来源与质量、AMD半尺寸选项；不再放声音 |
-| 声音 | 同步方式、手动偏移、音量 | 音画偏差和设备恢复状态；当前没有的设备选择不伪造 |
-| 显示 | 直播兼容模式、适应窗口/原始比例、全屏 | 原画/增强对比、分屏；明确区别于导出目标尺寸 |
-| 预设 | 当前预设、保存、另存为、载入 | 重命名、删除、启动默认、还原全部默认 |
-| 导出 | 格式、位置、开始导出 | 进度、暂停/取消、优先观看、限制说明 |
+| image quality | super resolution switch, algorithm, target size, quality; NR switch, running version, processing size | NR intensity and local adjustment, NR protection area, residual fine adjustment, experimental parameters |
+| Frame generation | frame generation method, magnification, content frame rate strategy | Optical flow source and quality, AMD half-size option; no more sound |
+| sound | Sync mode, manual offset, volume | audio/video deviation and device recovery status; currently unavailable device options are not forged |
+| show | Live broadcast compatibility mode, adapt to window/original ratio, full screen | Original painting/enhanced contrast, split screen; clearly differentiated from the export target size |
+| Default | Current preset, save, save as, load | Rename, delete, start default, restore all defaults |
+| Export | Format, location, start export | Progress, Pause/Cancel, Priority Viewing, Restrictions |
 
-画质页再提供固定的“超分 / NR / 保护 / 细调”段落定位入口。点击滚动到对应段落，不另建四个深层页面，段落始终保持相同顺序。各分类记住自己的滚动位置。
+The image quality page also provides a fixed "super resolution / NR / protection / fine adjustment" section positioning entry. Click to scroll to the corresponding paragraph, without creating four additional deep pages, and the paragraphs will always remain in the same order. Each category remembers its own scroll position.
 
-## 画质页示意
+## image quality page view
 
 ```text
-超分辨率                         [开关]
-算法                    [RTX 视频超分]
-目标尺寸                [2K] [4K] [8K]
-质量                    [低][中][高][最高]
+super resolution resolution [switch]
+Algorithm [RTX video super resolution]
+Target size [2K] [4K] [8K]
+Quality [Low][Medium][High][Highest]
 
-NR 画面增强                      [开关]
-运行版本                [NVIDIA 原版]
-处理尺寸                [实时] [原生]
-增强强度                         1.00
--------------------------------- 滑条
+NR picture enhancement [switch]
+Running version [NVIDIA original]
+Processing dimensions [real-time] [native]
+Increase Strength 1.00
+----------------------------------- Slider
 
-NR保护区域                       [开关]
-已选区域                         0 / 4
-[框选]                       [清除]
+NR protection area [switch]
+Selected area 0 / 4
+[Frame selection] [Clear]
 
-精细调整                     [展开箭头]
-实验参数                     [展开箭头]
+Fine adjustments [expand arrow]
+Experimental parameters [expand arrow]
 ```
 
-算法、运行版本使用现有玻璃选择器，选项集较小的尺寸/质量/倍率采用分段按钮。只在选中RTX Video SR时显示其质量档位；选择DLSS SR时不留下无效质量控件。禁用的整组设置仍保留标题和当前值，以便找到并开启；不把常用设置默认收进高级区域。
+Algorithm, running version uses existing glass selector, option set smaller size/mass/magnification uses segmented buttons. The quality level is only displayed when RTX Video SR is selected; no invalid quality control is left when DLSS SR is selected. The entire set of disabled settings retains the title and current value for easy finding and opening; frequently used settings are not included in the advanced area by default.
 
-## 文案统一
+## Unified copywriting
 
-| 当前文字 | 建议文字 | 说明位置 |
+| current text | Suggested text | Describe location |
 | --- | --- | --- |
-| 实验性 NVIDIA NR 增强 | NR 画面增强，旁附“实验”标记 | 悬停解释社区实验集成 |
-| NVIDIA 原版 · RTX 50 | NVIDIA 原版 | 选项副文案：RTX 50；社区版RTX 40/50需实机验证 |
-| 社区兼容 · RTX 40/50 实验 | 社区兼容版 | 实验标记与硬件验证范围保留 |
-| 实时NR · 约1080内部处理 | 实时 | 始终显示实际内部处理尺寸，不只写“1080” |
-| 原生NR · 高性能成本 | 原生 | 始终显示实际尺寸；性能成本放提示 |
-| NR / DLSS光流 · 性能/平衡/质量 | 运动估算质量 | 选项仅写性能、平衡、质量 |
-| 采集60→30fps处理（PS5 30帧） | 60Hz输入按30fps处理 | 提示说明这是处理策略，不是采集卡模式 |
-| 采集音频同步 | 音画同步 | 文件和采集都使用；实际能力差异在状态中说明 |
-| 增强变化量 | 增强混合 | 根据代码的残差含义逐项复核，不能写成锐化/降噪 |
-| 局部明暗 / 局部结构 | 保留当前名称 | 没有画质证据前不擅自赋予算法新含义 |
-| UI修正键 | UI修正（实验） | 与“NR保护区域”分开，不宣称可剔除游戏HUD |
+| Experimental NVIDIA NR enhancements | NR picture enhancement, with "experimental" mark next to it | Hover Explain Community Experiment Integration |
+| NVIDIA Original · RTX 50 | NVIDIA Original | Option copy: RTX 50; community version RTX 40/50 needs actual machine verification |
+| Community Compatible · RTX 40/50 Experiment | Community Compatible Edition | Experimental flags and hardware verification scope retention |
+| Real-time NR · ~1080 internal processing | real time | Always show actual internal processing dimensions, don't just write "1080" |
+| Native NR · High performance cost | Native | Actual dimensions always shown; performance cost tips |
+| NR/DLSS Optical Flow · Performance/Balance/Quality | Motion estimation quality | Options only write performance, balance, quality |
+| capture 60→30fps processing (PS5 30 frames) | 60Hz input is processed at 30fps | The prompt explains that this is a processing strategy, not a capture card mode. |
+| capture audio sync | audio/video sync | Both file and capture are used; actual capability differences are stated in the status |
+| Enhanced variation | Enhance blending | Review item by item based on the residual meaning of the code and cannot be written as sharpening/denoising |
+| Local shading/local structure | keep current name | Do not give new meaning to the algorithm without evidence of image quality. |
+| UI correction key | UI fixes (experimental) | Separate from "NR Protection Area", does not claim to be able to cull game HUD |
 
-不在选择框里重复字段名和长解释。中文字段为主，NR、DLSS、XeSS保留用于识别算法；厂商/API/数据格式等放组件页或悬停。数值统一小数位，单位贴在值后；未知延迟显示“未测”，不用0冒充。
+Do not repeat field names and long explanations in select boxes. Chinese fields are mainly used, NR, DLSS, and XeSS are reserved for identification algorithms; manufacturers/APIs/data formats, etc. are placed on the component page or hovered. Values have uniform decimal places, and the unit is pasted after the value; unknown delays are displayed as "unmeasured", and do not use 0 as a pretense.
 
-## 实时状态
+## real time status
 
-实时处理状态保留独立区域，首屏优先显示：源帧处理fps、有效补帧fps、显示提交fps、软件延迟。明确“软件延迟”测量起止；不得改叫包含采集卡和显示器的端到端总延迟。
+The real-time processing status retains an independent area, and the first screen displays priority: source frame processing fps, effective frame generation fps, display submission fps, and software delay. Specify where the "software latency" measurement starts and ends; it must not be renamed to include the total end-to-end latency of the capture card and display.
 
-下方为可展开阶段耗时：取帧、颜色、超分、光流、NR、补帧、呈现；并列阶段不可直接相加冒充总耗时。实际生效的运行版本、显示模式及失败原因放在这里，不在参数页重复多处。
+The following is the time spent in the expandable stages: frame acquisition, color, super resolution, optical flow, NR, frame generation, and rendering; the parallel stages cannot be directly added to pretend to be the total time spent. The actual running version, display mode and failure reason are placed here and will not be repeated on the parameter page.
 
-## 尺寸与交互
+## Size and interaction
 
-- 面板宽度延续296至420逻辑像素可拖动范围；14px主字段、12px次要文字、16px组标题，按DPI缩放，不按窗口宽度缩字。
-- 行高32至36，控件高度32，组间距16至20，标签到控件间距4至6；数值右对齐，长选项换到下一行。
-- 面板顶部固定分类和状态，不滚动；内容按分类独立滚动。数值框、滑条、选择器继续禁止滚轮改值。
-- 键盘Tab顺序与视觉顺序一致；焦点进入屏外控件时自动滚动定位。
-- 提供面板设置搜索：输入“40 / 直播 / 30帧 / 音画 / 超分”等可列出对应字段，选中后跳到分类和位置并短暂高亮。搜索不能替代可见分组。
-- 切换正在应用时显示“应用中”，失败显示恢复状态；避免进度文字刷新导致整块布局闪烁。
+- The panel width extends from 296 to 420 logical pixels and can be dragged within the range; 14px main field, 12px secondary text, 16px group title, scaled according to DPI, not abbreviated according to window width.
+- The row height is 32 to 36, the control height is 32, the group spacing is 16 to 20, and the spacing between labels and controls is 4 to 6; the values are right-aligned, and long options are moved to the next line.
+- The category and status are fixed at the top of the panel and do not scroll; the content scrolls independently by category. Value boxes, sliders, and selectors continue to prohibit scroll wheel changes.
+- The keyboard tab order is consistent with the visual order; automatic scrolling occurs when the focus enters the off-screen control.
+- Provides panel setting search: enter "40 / live broadcast / 30 frames / audio/video / super resolution" to list the corresponding fields. After selecting, jump to the category and location and highlight it briefly. Search is not a substitute for visible grouping.
+- When the switch is being applied, "Applying" is displayed, and if it fails, the recovery status is displayed; to avoid the refresh of the progress text causing the entire layout to flicker.
 
-## 实施顺序和验收
+## Implementation sequence and acceptance
 
-1. 将绝对y偏移链改为各分类的顺序行布局；保持现有控件ID和回调，优先避免行为回归。
-2. 实施六分类及声音迁移、画质段落定位、每页滚动记忆。
-3. 整理文案、数字、单位及条件可用状态，再做搜索与状态压缩。
-4. 验证所有原有设置仍能找到、修改、保存和恢复；日常模式不新增专业参数堆叠。
+1. Change the absolute y offset chain to the sequential row layout of each category; keep the existing control ID and callback, and prioritize avoiding behavioral regressions.
+2. Implement six classifications and sound migration, image quality paragraph positioning, and scrolling memory for each page.
+3. Organize the copy, numbers, units and conditions available status, and then search and compress the status.
+4. Verify that all original settings can still be found, modified, saved and restored; no new professional parameter stacks are added in daily mode.
 
-至少检查720x540、1040x540和1280x900，96/144/192 DPI下无重叠或截断，所有字段通过滚动和键盘可达。用户查找超分目标、NR版本、30fps处理、音画同步、直播兼容和导出，各自最多一次分类点击；画质细项最多再一次段落定位。实测交互和截图后才可称布局完成。
+Checked at least 720x540, 1040x540 and 1280x900, no overlap or truncation at 96/144/192 DPI, all fields accessible via scrolling and keyboard. Users search for super resolution targets, NR versions, 30fps processing, audio/video synchronization, live broadcast compatibility and export, each with a maximum of one classification click; image quality details can have a maximum of one paragraph positioning. The layout can be said to be complete only after the actual interaction and screenshots have been measured.

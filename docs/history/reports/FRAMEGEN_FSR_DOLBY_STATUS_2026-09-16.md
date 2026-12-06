@@ -1,139 +1,139 @@
-# 帧生成 / FSR / 杜比：施工状态（2026-09-16）
+# Frame Generation / FSR / Dolby: Construction Status (2026-09-16)
 
-给人工验收/继续施工用。**已合并到 main（merge `24e7de7`）；未推送、未发布。**
+For manual acceptance/continuation of construction. ** Merged into main(merge `24e7de7`); not pushed or published. **
 
-- 存档点（main）：`693db07`，tag `checkpoint/pre-framegen-fsr-dolby-2026-09-16`
-- 施工分支：`codex/framegen-fsr-dolby-20260916`
-- 分支提交（关键节点）：`35dd632`（DLSS 6X）→ `4124a9d`（XeSS MFG）→ `ef0fb50`（FSR 探针）→ `27656a6`（FSR 帧生成接入）→ `950f46d`（FSR 超分）→ `9179449`/`aa168ab`（40 系解锁）→ `4154733`/`3dd5add`（30 系解锁）→ `ef016ba`（A-2 节奏 hook）→ `56bb0f6`/`275c3f2`（杜比解码/直通）→ `015f8a4`（PS5+RGB24 修复）→ `d5f7383`。完整列表见 `git log`。
-- delivery 短测：本分支多次 23/23 通过（早期 `89286afb…`/`c6b3294d…`/`9951994f…`，后续 id 见 `docs/WORKLOG.md`）；分支 tip 最近一次 `45aefe5dcbdc44f79ecba8167b83f1f0`，均在 `logs/delivery/` 下
-- 计划：`docs/FRAMEGEN_FSR_DOLBY_PLAN_2026-09-16.md`
-- 合并存档：前 `checkpoint/pre-merge-framegen-20260916`（main `87ad4cd`）、分支 tip `checkpoint/framegen-fsr-dolby-branch-tip-20260916`（`ad7442d`）、后 `checkpoint/merged-framegen-20260916`
+- Save point (main):`693db07`, tag `checkpoint/pre-framegen-fsr-dolby-2026-09-16`
+- Construction branch:`codex/framegen-fsr-dolby-20260916`
+- Branch submission (key node):`35dd632` (DLSS 6X)→ `4124a9d` (XeSS MFG)→ `ef0fb50`(FSR probe)→ `27656a6`(FSR frame generation access)→ `950f46d`(FSR super resolution) → `9179449`/`aa168ab`(40 series unlocked)→ `4154733`/`3dd5add`(30 series unlocked)→ `ef016ba`(A-2 rhythm hook) → `56bb0f6`/`275c3f2`(Dolby decode/pass-through) → `015f8a4`(PS5+RGB24 fixed) → `d5f7383`. For a complete list see `git log`. 
+- delivery short test: This branch passed 23/23 multiple times (early `89286afb…`/`c6b3294d…`/`9951994f…`, see the id later. `docs/WORKLOG.md`); branch tip latest `45aefe5dcbdc44f79ecba8167b83f1f0`, both in `logs/delivery/` Down
+- plan:`docs/FRAMEGEN_FSR_DOLBY_PLAN_2026-09-16.md`
+- Merged Archives: Former `checkpoint/pre-merge-framegen-20260916` (main `87ad4cd`), branch tip `checkpoint/framegen-fsr-dolby-branch-tip-20260916` (`ad7442d`),back `checkpoint/merged-framegen-20260916`
 
-## 一、已完成并实测（可直接验收）
+## 1. Completed and measured (can be directly accepted)
 
-### 1. DLSS 6X（50 系原生，B 工作流）
+### 1. DLSS 6X (50 series native, B workflow)
 
-- 改动：生成帧池 3→5/parity（`kGeneratedPoolSlots=10`）、`FrameBatch` 4→6、`interpolate` 上限 6、present SRV 堆 8→12、DLSSG 后端 `multiFrameCount` 上限 3→5、`validate()` 1..6；新增**能力驱动倍率**：UI 按运行时的 `MultiFrameCountMax` 只给 关闭/2X/3X/4X/6X，超上限的请求被 `requestSettings` 明确拒绝并保留原值，后端失败时**按上限降级并提示**（不再把补帧整档关掉）。
-- 实测（RTX 5070 / 616.56 / DLSSG 310.7.0.0）：
-  - `--fg-multiplier 6`：`FG capability available=true multiFrameMax=5`、`fg=1`、**445 真帧 / 2215 生成帧**（每帧 5 张）、exit 0。
-  - 模拟 40 系上限（`VEYRA_TEST_FG_MULTIFRAME_MAX=1`）：`requested multiplier 4 exceeds GPU capability maxGeneratedFrames=1; applying 2X with frame generation kept`，312 真帧 / 310 生成帧，exit 0。
-- 测试：`veyra_ui_contract_tests` PASS；`veyra_repair_contract_tests` 146 项 0 失败（新增 5X/6X 合法、7X 拒绝）；`veyra_repair_preset_tests` 48 组 PASS；`scripts/gates/delivery.ps1` 23/23 PASS，48.9 秒（`logs/delivery/89286afbb28d4785925ae3772e0409c4`），EXE SHA256 `9B8EA46AECF7A95E99472B7A31D60F9B5B9D8008D7B6BE0966C261095FDD0263`。
+- Change: Generate frame pool 3→5/parity (`kGeneratedPoolSlots=10`), `FrameBatch` 4→6, `interpolate` Upper limit 6, present SRV heap 8→12, DLSSG backend `multiFrameCount` Upper limit 3→5,`validate()` 1..6; Added **ability driven magnification**: UI according to runtime `MultiFrameCountMax` Only close /2X/3X/4X/6X, requests exceeding the upper limit will be `requestSettings` Explicitly reject and retain the original value. When the backend fails, **downgrade according to the upper limit and prompt** (no longer turn off the entire frame generation).
+- Actual measurement (RTX 5070 / 616.56 / DLSSG 310.7.0.0):
+  - `--fg-multiplier 6`: `FG capability available=true multiFrameMax=5`, `fg=1`, **445 real frames / 2215 generated frames** (5 frames per frame), exit 0.
+  - Analog 40 series upper limit (`VEYRA_TEST_FG_MULTIFRAME_MAX=1`): `requested multiplier 4 exceeds GPU capability maxGeneratedFrames=1; applying 2X with frame generation kept`, 312 real frames / 310 generated frames, exit 0.
+- test:`veyra_ui_contract_tests` PASS; `veyra_repair_contract_tests` 146 items 0 failed (added 5X/6X legal, 7X rejected);`veyra_repair_preset_tests` 48 sets of PASS;`scripts/gates/delivery.ps1` 23/23 PASS, 48.9 seconds (`logs/delivery/89286afbb28d4785925ae3772e0409c4`), EXE SHA256 `9B8EA46AECF7A95E99472B7A31D60F9B5B9D8008D7B6BE0966C261095FDD0263`. 
 
-### 2. XeSS MFG 解锁（A 工作流，2X/3X/4X）
+### 2. XeSS MFG unlocking (A workflow, 2X/3X/4X)
 
-- 改动：新增 `include/veyra/gfx/XessMfgUnlock.h` + `src/gfx/XessMfgUnlock.cpp`，移植 OptiScaler（GPL-3.0，`70676c5f`）的**五处字节补丁**（U1–U5）：只改进程内映射、不改磁盘；补丁前校验模块身份（大小 + SHA-256 + PE TimeDateStamp/SizeOfImage）与每一处原始字节；全部位置先验证再写入，写入后回读校验，失败即回滚；XeFG/XeLL 上下文销毁后**恢复原字节**。`XessPresenter` 现在加载 `xefgSwapChainGetProperties` / `xefgSwapChainSetNumInterpolatedFrames`，查询真实上限、设置 `init.maxInterpolatedFrames` 并调用 setter；UI 只在"审计版运行库存在或会话已上报 >2X"时给出 XeSS 3X/4X。
-- DLL 审计（本机随包 `runtime_local/intel/experimental/libxess_fg.dll`）：1.3.1.78 / 22,957,432 字节 / `EC5E0C65…AB27`；TimeDateStamp `0x69CB0F4D`、SizeOfImage `0x015ED000`；**U1–U5 五处原始字节全部匹配**。
-- 实测（RTX 5070）：`--fg-xess --fg-multiplier 4` → `maxInterpolatedFrames=3 unlockApplied=true => maxMultiplier=4`、`framesPresented=4`（每真实帧 4 帧）、**563 真帧 / 1677 生成帧**、exit 0，退出时 `unlock rolled back 5/5 patch(es)`。
-- 归属：`THIRD_PARTY_NOTICES.md` 已按 GPLv3 义务登记 OptiScaler（含固定提交）与 Magpie fork 的结构参考。
+- Change: Added `include/veyra/gfx/XessMfgUnlock.h` + `src/gfx/XessMfgUnlock.cpp`, port OptiScaler (GPL-3.0,`70676c5f`)'s **five-byte patch** (U1–U5): only improves the in-process mapping and does not change the disk; verify the module identity (size + SHA-256 + PE TimeDateStamp/SizeOfImage) and each original byte before patching; verify all locations before writing, read back for verification after writing, and roll back if failed; **restore the original bytes** after the XeFG/XeLL context is destroyed.`XessPresenter` Loading now `xefgSwapChainGetProperties` / `xefgSwapChainSetNumInterpolatedFrames`, query the real upper limit and settings `init.maxInterpolatedFrames` and calls the setter; the UI only gives XeSS 3X/4X if "an audit version of the runtime exists or the session has been reported >2X".
+- DLL audit (natively packaged) `runtime_local/intel/experimental/libxess_fg.dll`): 1.3.1.78 / 22,957,432 bytes / `EC5E0C65…AB27`; TimeDateStamp `0x69CB0F4D`, SizeOfImage `0x015ED000`;**U1–U5 all five raw bytes match**.
+- Actual measurement (RTX 5070):`--fg-xess --fg-multiplier 4` → `maxInterpolatedFrames=3 unlockApplied=true => maxMultiplier=4`, `framesPresented=4`(4 frames per real frame), **563 real frames / 1677 generated frames**, exit 0, on exit `unlock rolled back 5/5 patch(es)`. 
+- Attribution:`THIRD_PARTY_NOTICES.md` Structural references to OptiScaler (with fixed commits) and the Magpie fork have been registered under GPLv3 obligations.
 
-### 3. 杜比位流能力探测（G-1）
+### 3. Dolby bit stream capability detection (G-1)
 
-- `CaptureCardSource` 现在会分类压缩音频 subtype（AC-3 / E-AC-3(DD+) / DD+ Atmos / TrueHD-MLP / DTS 系列）并输出每设备汇总行。
-- 实测（参考采集卡 USB3 Digital Audio）：`device bitstream types=0 [none] pcmTypes=15` —— **这张卡在硬件层就不提供任何杜比/DTS 位流**，因此"支持 Atmos"在当前设备上不可达；位流直通工作必须先换支持位流的采集设备（或改走 HDMI 直通链路）。
+- `CaptureCardSource` Compressed audio subtypes (AC-3 / E-AC-3(DD+) / DD+ Atmos / TrueHD-MLP / DTS series) are now classified and a per-device summary row is output.
+- Actual measurement (refer to capture card USB3 Digital Audio):`device bitstream types=0 [none] pcmTypes=15` -- **This card does not provide any Dolby/DTS bitstream at the hardware layer**, so "support Atmos" is not accessible on the current device; to work with bitstream passthrough, you must first change to a capture device that supports bitstream (or switch to an HDMI passthrough link).
 
-### 4. 40 系 MFG 前置实验开关（C-1）
+### 4. 40 series MFG front experimental switch (C-1)
 
-- `VEYRA_TEST_FG_FORCE_MULTIPLIER=1`（仅测试用，UI 不可达）：绕过"请求倍率超过上报上限"的拒绝，让 40 系机器可以直接请求 3X/4X，观察运行库是**真的生成帧**、**重复帧**还是**黑屏/失败**。
-- 用法（在 4060 反馈机上）：
+- `VEYRA_TEST_FG_FORCE_MULTIPLIER=1`(Only for testing, the UI is not reachable): Bypass the rejection of "The request ratio exceeds the upper limit of the report", so that the 40 series machine can directly request 3X/4X, and observe whether the runtime library **really generates frames**, **duplicates frames**, or **black screen/fails**.
+- Usage (on 4060 feedback machine):
 
 ```powershell
 $env:VEYRA_TEST_FG_FORCE_MULTIPLIER='1'
-.\veyra.exe --fg-multiplier 4 --smoke-seconds 15 <一段本地视频>
-# 看日志：requested MFG multiplier unsupported / test-only FG multiplier forced above capability
-# 以及 [app] smoke frames=... generated=... 与画面是否真的更顺（重复帧=数字翻倍但运动不增加）
+.\veyra.exe --fg-multiplier 4 --smoke-seconds 15 <a local video>
+# Look at the log: requested MFG multiplier unsupported / test-only FG multiplier forced above capability
+# And [app] smoke frames=... generated=... and whether the picture is really smoother (repeated frames = double the number but no increase in motion)
 ```
 
-### 5. AMD FSR 帧生成接入（E 工作流，**已完成并实测**）
+### 5. AMD FSR frame generation access (E workflow, **completed and tested**)
 
-完整设计、API 顺序、失败模式与命令清单见 [AMD FSR 帧生成接入记录](FSR_FRAMEGEN_INTEGRATION_2026-09-16.md)。
+The complete design, API sequence, failure modes and command list can be found in [AMD FSR Frame Generation Access Record](FSR_FRAMEGEN_INTEGRATION_2026-09-16.md). 
 
-- 新增 `FsrFgPresenter`：FidelityFX loader + 代理交换链上下文 + 帧生成上下文 +
-  每帧 prepare/configure/插帧 dispatch + 提供方 present 回调（合成与真实/生成帧计数）。
-- `PresentSink`/`VideoPresenter`/`EnhanceGraph`/`EngineController`/设置 UI/预设 schema v13 全部接入，
-  命令行开关 `--fg-fsr`；导出与 XeSS 一样明确拒绝（交换链插帧无编码器输出合同）。
-- **实测（RTX 5070 / 提供方 3.1.6+3.1.7）**：
-  - 1080p：226 真实帧 / **222 生成帧**，exit 0（`logs/fsr/smoke-fsr-final.log`）；
-  - 4K 渲染（render 3840×2160 → display 1280×712）：559 真实 / **555 生成**，exit 0（`logs/fsr/smoke-fsr-4k.log`）；
-  - 设置事务重建后继续补帧：`using the retained AMD proxy swapchain`，exit 0（`logs/fsr/smoke-fsr-rebuild2.log`）；
-  - 回归：DLSS 6X 875 生成/177 真实、XeSS 4X 639 生成/217 真实，均 exit 0；
-  - `scripts/gates/delivery.ps1` PASS（`logs/delivery/4f387d93def9440f8fa9f7efe92d6bd3/result.json`）。
-- **上限实测为 2X**：请求 2 或 3 张生成帧时，present 回调仍只收到每真实帧 1 张
-  （`logs/fsr/probe-3x-20260916.log`、`probe-4x-20260916.log`）。引擎与预设据此把 FSR 倍率门限设为 2X，
-  超过即拒绝而不是"标 4X 实际 2X"。
-- **生成帧带真实运动（E-1 门槛）**：探针 `motion` 模式让白方块每帧移动 40 像素，回读插帧目标得到
-  方块中心 1041.5，理论中点 1040.0（真实帧 1060、前一帧 1020）→ 不是重复帧也不是外推帧
-   (`logs/fsr/probe-motion.log`)。同一探针的提交间隔均值 9.52ms、最大 15.57ms、<5ms 仅 3/47，
-   没有成串突发（提供方提交节奏，非屏幕扫描实测）。
-- **已知约束（已实测）**：提供方在 `ffxDestroyContext` 后不释放真实 DXGI 交换链，同一 HWND 无法再建交换链，
-  因此代理交换链在窗口生命周期内保留（详情见接入记录第 4 节）。
-- **未验证**：AMD 显卡实机、HDR10 输出、采集卡实时输入下的 FSR 帧生成；FSR 4.0.1 ML 提供方在本机未被枚举。
+- New `FsrFgPresenter`: FidelityFX loader + proxy swap chain context + frame generation context +
+  Per-frame prepare/configure/ frame interpolation dispatch + provider present callback (synthetic vs. real/generated frame count).
+- `PresentSink`/`VideoPresenter`/`EnhanceGraph`/`EngineController`/Settings UI/Default schema v13 all access,
+  command line switches `--fg-fsr`;Exports are explicitly rejected as in XeSS (exchange chain frame interpolation without encoder output contract).
+- **Actual measurement (RTX 5070 / Provider 3.1.6+3.1.7)**:
+  - 1080p: 226 real frames / **222 generated frames**, exit 0 (`logs/fsr/smoke-fsr-final.log`); 
+  - 4K rendering (render 3840×2160 → display 1280×712): 559 real / **555 generated**, exit 0 (`logs/fsr/smoke-fsr-4k.log`); 
+  - Set up transaction to continue frame generation after rebuilding:`using the retained AMD proxy swapchain`, exit 0 (`logs/fsr/smoke-fsr-rebuild2.log`); 
+  - Regression: DLSS 6X 875 builds/177 true, XeSS 4X 639 builds/217 true, both exit 0;
+  - `scripts/gates/delivery.ps1` PASS (`logs/delivery/4f387d93def9440f8fa9f7efe92d6bd3/result.json`). 
+- **The upper limit is measured to be 2X**: When requesting 2 or 3 generated frames, the present callback still only receives 1 frame per real frame
+   (`logs/fsr/probe-3x-20260916.log`, `probe-4x-20260916.log`). The engine and presets accordingly set the FSR magnification threshold to 2X,
+  Exceed is rejected instead of "marked 4X but actually 2X".
+- **Generate frames with real motion (E-1 threshold)**: Probe `motion` mode makes the white square move 40 pixels per frame, and reading back the frame interpolation target gets
+  Center of box 1041.5, theoretical midpoint 1040.0 (real frame 1060, previous frame 1020) → not a duplicate frame nor an extrapolation frame
+   (`logs/fsr/probe-motion.log`). The average submission interval of the same probe is 9.52ms, the maximum is 15.57ms, and <5ms is only 3/47.
+   There are no bursts of bursts (provider submission rhythm, non-screen scan actual measurement).
+- **Known constraints (tested)**: The provider is `ffxDestroyContext` If the real DXGI swap chain is not released, the same HWND cannot build another swap chain.
+  The proxy swap chain therefore persists for the lifetime of the window (see Access Records section 4 for details).
+- **Not verified**: FSR frame generation under AMD graphics card actual machine, HDR10 output, capture card real-time input; FSR 4.0.1 ML provider is not enumerated on this machine.
 
-### 6. AMD FSR 探针（E/F 前置证据，提交 `ef0fb50`）
+### 6. AMD FSR probe (E/F pre-evidence, submitted `ef0fb50`)
 
-`tools/fsr_probe`（CMake 目标 `veyra_fsr_probe`）加载 AMD FSR SDK 2.3.0 的签名 loader DLL，在真实 D3D12 设备上枚举 provider 并创建帧生成代理交换链。本机 NVIDIA RTX 5070 实测结果：
+`tools/fsr_probe`(CMake target `veyra_fsr_probe`) loads the signed loader DLL of AMD FSR SDK 2.3.0, enumerates providers on a real D3D12 device and creates a frame generation proxy swap chain. Native NVIDIA RTX 5070 actual measurement results:
 
-- `framegen-swapchain` 3.1.7、`framegen` 3.1.6 被枚举到（带真实 device 的 version 变体同样）；
-- **`CreateContext(framegen swapchain for hwnd) = OK`**（返回非空 context 与代理交换链），`DestroyContext = OK`；
-- 4.0.1(ML) 在这些 desc 类型下**未被枚举**——与"4.x 面向 AMD 支持列表"的分档假设一致，需要在 AMD 卡上复测；
-- 实现约束：loader 只在 **DLL 所在目录可被搜索**时才发现 provider（工作目录切到 `signedbin` 才成功；仅 `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR` 会得到 `NO_PROVIDER`/`ERROR_UNKNOWN_DESCTYPE`）。播放器集成必须显式把 AMD DLL 目录加入加载搜索路径。
+- `framegen-swapchain` 3.1.7, `framegen` 3.1.6 is enumerated to (the same version variant with real device);
+- **`CreateContext(framegen swapchain for hwnd) = OK`** (returns non-empty context and proxy exchange chain),`DestroyContext = OK`; 
+- 4.0.1(ML) **not enumerated** under these desc types - consistent with binning assumption of "4.x for AMD Support List", needs to be retested on AMD cards;
+- Implementation constraints: The loader only discovers the provider when the directory where the DLL is located can be searched (the working directory is switched to `signedbin` only succeed; only `LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR` will get `NO_PROVIDER`/`ERROR_UNKNOWN_DESCTYPE`). Player integration must explicitly add the AMD DLL directory to the load search path.
 
-含义：**FSR 帧生成 3.1.x 后端在 NVIDIA 上可做，API 路径已用本机证据验证**；4.0.x ML 等 AMD 卡验证。详细身份与调用序列见 [AMD FSR SDK 2.3.0 本地落地记录](AMD_FSR_SDK_2.3.0_LOCAL.md)。
+Meaning: **FSR frame generation 3.1.x backend works on NVIDIA, API path verified with native evidence**; 4.0.x ML and other AMD cards verified. For detailed identity and calling sequence, please see [AMD FSR SDK 2.3.0 local implementation record](AMD_FSR_SDK_2.3.0_LOCAL.md). 
 
-## 二、未完成（明早需要决策或继续施工）
+## 2. Not completed (need to make a decision tomorrow morning or continue construction)
 
-| 项 | 状态 | 说明 / 下一步 |
+| item | state | Description/Next step |
 | --- | --- | --- |
-| XeSS 节奏 hook（A-2） | **已移植并实测（`9dd…`：见提交记录）** | present thunk `0x25C0` 接管 + 提供方调度器 `0x21EE30`，只在 >2X 安装、退出回滚。4K/30fps 素材 4X 实测：`refused=0`、同 burst 内间距 mean≈**8.303ms**（目标 33.33/4=8.33ms）、min≈8.14ms、max≈8.42ms，339 真实 / 1005 生成、exit 0；关掉 hook 的对照里 4X 完全没有调度发生。**未移植**：上游时间戳/截止时间层与墙钟回退。顺带修掉 XeSS 2X 静默退回原生呈现的 bug（现在 280 真实 / 276 生成） |
-| 40 系 DLSS MFG 解锁（C-2 完整版） | **已实现（`9179449` 初版 + 2026-09-16 补齐）** | 两个 MIT 上游合并移植：`ImDreamt/MFGAdaUnlock-RenoDx` 的两处 `0x1b0` 架构比较改写、PTX 中点修正（104 处 0.5 替换 + fatbin 截断逼 JIT）、8 个 `dlfg_kernel` 槽位重定向；`dashdogy/RTX40MFG-Unlock` v1.3.3 的 count/index validator 补丁（v1.3.3 修复"卡 2x"的机制）+ 三段 SHA-256 身份链（source fatbin `5A8E0284…` → PTX `46C05996…` → **重建 fatbin `19FB3CD5…` 与上游逐位一致**）+ sm120/sm89 字段校验。重建 fatbin 哈希作为发布闸：不一致即拒绝并回滚。本机三个场景全过：原版 apply/readBack/restored=1/1/1；篡改 fatbin 1 字节 → 干净拒绝+完整回滚（同时修复了原版回滚路径写只读页的崩溃 bug）；篡改 gate 模式 → 预检拒绝。50 系 6X 路径不受影响（Ada 专属门控）。**行为未验证**：3X/4X/6X 是否真出运动帧、Ada 缺硬件 flip metering 是否冻结，需要 40 系实机 |
-| 30 系原生 DLSS-G（A 路线） | **已实现（2026-09-16，`4154733` + `3dd5add`）** | 用户授权开工。实测解析 310.7 的 69 个 fatbin（25 注册表程序 + 38 网络 + 6 辅助）与 200 指针槽 + 44 lea 引用；全部重建为 sm_86 单条目 PTX（拒绝 Ada/Blackwell 专有构造）、temporal 中点修正、±1.25 GiB 可达分配、私有 CUDA context 预验证（本机 `preflight=69/69`）、200+44+2 全量发布与回滚；架构门 0x1b0→0x170。产品接入：FG 查询前自动应用（仅 RTX 30 窗口），provider 报不可用时按审计上限宽限。probe 全周期 `applied=1 readBack=1 restored=1`；delivery `548a606d…` PASS。**未验证**：30 系实机行为（额外 gate、质量、性能、稳定性），dashdogy 自述该路线 "very early and experimental" |
-| 30 系 FSR 备选（B） | 保留 | Veyra 自带 AMD FidelityFX 帧生成在 30 系上可作为即时可用路径（AMD 官方 FSR3 FG 支持 RTX 30+）。**未验证**：30 系实机 |
-| FSR 帧生成（E） | **已完成并实测（2X）** | 见上文 §一.5 与 [接入记录](FSR_FRAMEGEN_INTEGRATION_2026-09-16.md)；4.0.1 ML 需 AMD 卡复测 |
-| FSR 超分（F） | **已接入并实测（3.1.x）** | 图内 SR 阶段新分支 + `videoSrQuality=5` 档位；播放器 205–226 次 dispatch 0 失败，AMD 光流形状 exit 0，同帧对照平均绝对差 0.31/255；**相对画质略软（梯度能量比 0.888）如实记录**；4.x ML 需 AMD 实机。见 [FSR 超分接入记录](../plans/FSR_UPSCALING_PLAN_2026-09-16.md) |
-| 杜比直通 / 解码（G-2） | **解码兜底已实现并本地验证（`56bb0f6`）** | FFmpeg 解码 AC-3/E-AC-3(含 DD+ Atmos 载体)/DTS/DTS-HD，IEC 61937 解框；采集端在无 PCM 可用时按优先级走位流直通并解码进既有 5.1 管线。本地用真实 AC-3/E-AC-3 位流验证了 6 声道与幅度映射。**未验证**：真实位流采集卡协商（本机设备不提供位流）、TrueHD/DTS-HD 无真实素材 |
+| XeSS rhythm hook (A-2) | **Has been transplanted and tested (`9dd…`: See submission record)** | present thunk `0x25C0` Takeover + Provider Scheduler `0x21EE30`, only in >2X installation, exit rollback. 4K/30fps material 4X actual measurement:`refused=0`, the same burst internal spacing mean≈**8.303ms** (target 33.33/4=8.33ms), min≈8.14ms, max≈8.42ms, 339 real / 1005 generated, exit 0; 4X no scheduling occurs at all in the comparison with hook turned off. **UNPORTED**: Upstream timestamp/deadline layer and wall clock fallback. By the way, the bug of XeSS 2X silently returning to native rendering has been fixed (now 280 real / 276 generated) |
+| Series 40 DLSS MFG Unlocked (C-2 Full Version) | **Achieved (`9179449` First edition + completed on 2026-09-16)** | Two MIT upstream merged ports:`ImDreamt/MFGAdaUnlock-RenoDx` two places `0x1b0` Architecture comparison rewrite, PTX midpoint correction (104 0.5 replacements + fatbin truncation to force JIT), 8 `dlfg_kernel` slot redirection;`dashdogy/RTX40MFG-Unlock` v1.3.3 count/index validator patch (v1.3.3 fixes the "stuck 2x" mechanism) + three-segment SHA-256 identity chain (source fatbin `5A8E0284…` → PTX `46C05996…` → **Rebuild fatbin `19FB3CD5…` Bit-by-bit consistent with upstream**) + sm120/sm89 field check. Rebuild fatbin hash as release gate: reject and rollback if inconsistent. This machine has passed all three scenarios: original apply/readBack/restored=1/1/1; tampering with fatbin 1 byte → clean rejection + complete rollback (also fixes the crash bug of writing read-only pages in the original rollback path); tampering with gate mode → preflight rejection. Series 50 6X paths are not affected (Ada exclusive gating). **Behavior not verified**: Whether 3X/4X/6X actually produces motion frames, Ada lacks hardware flip metering, whether it freezes, a 40 series real machine is required |
+| Series 30 native DLSS-G (Route A) | **Achieved (2026-09-16,`4154733` + `3dd5add`)** | Start work with user authorization. Measured parsing of 310.7 of 69 fatbins (25 registry + 38 network + 6 auxiliary) with 200 pointer slots + 44 lea references; all rebuilt as sm_86 single-entry PTX (rejecting Ada/Blackwell proprietary constructs), temporal midpoint correction, ±1.25 GiB reachable allocation, private CUDA context prevalidation (native) `preflight=69/69`), 200+44+2 full release and rollback; architecture gate 0x1b0→0x170. Product access: Automatically applied before FG query (RTX 30 window only). When the provider reports that it is unavailable, it will be graced by the audit upper limit. probe full cycle `applied=1 readBack=1 restored=1`; delivery `548a606d…` PASS. **Unverified**: 30 series actual machine behavior (extra gate, quality, performance, stability), dashdogy self-described this route as "very early and experimental" |
+| Series 30 FSR Alternative (B) | reserve | Veyra comes with AMD FidelityFX frame generation as an out-of-the-box path on the 30 series (AMD’s official FSR3 FG supports RTX 30+). **Not verified**: 30 series actual machine |
+| FSR frame generation (E) | **Completed and tested (2X)** | See §1.5 above with [Access Record](FSR_FRAMEGEN_INTEGRATION_2026-09-16.md);4.0.1 ML requires AMD card retesting |
+| FSR super resolution (F) | **Connected and tested (3.1.x)** | New branch in the SR stage in the figure + `videoSrQuality=5` Gear level; player 205–226 times dispatch 0 failed, AMD optical flow shape exit 0, same frame comparison average absolute difference 0.31/255; ** Relative image quality is slightly soft (gradient energy ratio 0.888) truthfully recorded**; 4.x ML requires AMD actual machine. See [FSR super resolution access record](../plans/FSR_UPSCALING_PLAN_2026-09-16.md) |
+| Dolby pass-through/decoding (G-2) | **Decoding the bottom line has been implemented and verified locally (`56bb0f6`)** | FFmpeg decodes AC-3/E-AC-3 (including DD+ Atmos carrier)/DTS/DTS-HD, IEC 61937 de-frame; when no PCM is available, the capture end passes through the bit stream according to priority and decodes into the existing 5.1 pipeline. 6-channel and amplitude mapping verified natively with real AC-3/E-AC-3 bitstream. **Unverified**: Real bitstream capture card negotiation (native device does not provide bitstream), TrueHD/DTS-HD no real material |
 
-### A-2 节奏 hook：已完成的准备与勘察结论
+### A-2 rhythm hook: completed preparation and survey conclusion
 
-本轮已落地 detour 基础设施并用单测验证：
+This round has implemented the detour infrastructure and verified it with single testing:
 
-- 新增 `include/veyra/ThunkHook.h` + `src/base/ThunkHook.cpp`：面向"五字节 `E9 rel32` + 0xCC 填充"的跳转 thunk 做函数级 hook。它会校验 thunk 形状（非 thunk 直接拒绝，不猜）、在目标 ±2GB 内分配一页放两个绝对跳转桩（trampoline 指回原目标、entry 指向替换函数）、打补丁后回读校验、移除时按原字节恢复。替换函数可在任意地址（不受 rel32 限制）。
-- 单测（`veyra_repair_contract_tests`，现 154 项 0 失败）覆盖：thunk 到达原函数、安装 hook、替换函数执行并经 trampoline 转发、移除后恢复、非 thunk 目标被拒绝。
+- New `include/veyra/ThunkHook.h` + `src/base/ThunkHook.cpp`: Oriented to "five-byte `E9 rel32` + 0xCC fills "jump thunk as a function-level hook. It will verify the thunk shape (non-thunk will be rejected directly, no guessing), allocate a page within the target ±2GB to put two absolute jump stubs (trampoline points back to the original target, entry points to the replacement function), read back the verification after patching, and restore according to the original bytes when removed. The replacement function can be at any address (not restricted by rel32).
+- Single test (`veyra_repair_contract_tests`, now 154 items with 0 failures) coverage: thunk reaches the original function, hook is installed, replacement function is executed and forwarded by trampoline, restored after removal, non-thunk target is rejected.
 
-上游 `XeFGPacing.h`（OptiScaler 固定提交 `70676c5f`）的施工坐标已勘察完毕，供下一轮直接移植：
+upstream `XeFGPacing.h`(OptiScaler fixed commit `70676c5f`) has been surveyed and ready for direct transplantation in the next round:
 
-| 项 | 值 |
+| item | value |
 | --- | --- |
-| Present thunk | RVA `0x25C0`（`jmp 0x21F730`，后接 11 字节 0xCC 填充，正好可被 `ThunkHook` 接管） |
-| 原生 present 目标 | RVA `0x21F730` |
-| 调度 thunk | RVA `0x3100`（→ `0x21EE30`） |
-| 每帧间隔计算点 | RVA `0x220254`（`count=[r8+8]`、`div rcx`、结果存 `r12`） |
-| burst 循环 / 最后一帧调用 | RVA `0x2202E8`（循环内）；`0x220462`（最后一帧，arg7=0，入口 `0x220467`） |
-| 限流块触发条件 | RVA `0x220317`：`[rsi+0x340]!=0`、`[r8+8]>2`、`[r8+0x28]==0` |
-| 上下文偏移 | `LimiterEnabled=0x340`、`SchedEnable=0x341`、`BurstGate=0xC0`、`Ring=0x168`、`BurstLimiterField=0x28` |
-| ring 快照函数 | RVA `0x224CF0`（经 `0x4DA0` 调用；调用点 `0x22023D..0x22024B`） |
-| 上游实现要点 | 需要重建 present 调用的参数（上游用 1500 字节 helper `0x3F570`）；全局时序变量需按上下文管理；hook 回调不得抛异常或做大分配/同步日志 |
+| Present thunk | RVA `0x25C0` (`jmp 0x21F730`, followed by 11 bytes of 0xCC padding, which can be `ThunkHook` take over) |
+| native present target | RVA `0x21F730` |
+| Scheduling thunk | RVA `0x3100` (→ `0x21EE30`) |
+| Calculate points every frame interval | RVA `0x220254` (`count=[r8+8]`, `div rcx`, result storage `r12`) |
+| burst loop / last frame call | RVA `0x2202E8`(inside the loop);`0x220462`(Last frame, arg7=0, entry `0x220467`) |
+| Current limiting block trigger conditions | RVA `0x220317`: `[rsi+0x340]!=0`, `[r8+8]>2`, `[r8+0x28]==0` |
+| context offset | `LimiterEnabled=0x340`, `SchedEnable=0x341`, `BurstGate=0xC0`, `Ring=0x168`, `BurstLimiterField=0x28` |
+| ring snapshot function | RVA `0x224CF0`(through `0x4DA0` call; call point `0x22023D..0x22024B`) |
+| Upstream implementation key points | Need to reconstruct the parameters of present call (upstream uses 1500 byte helper `0x3F570`); global timing variables need to be managed according to context; hook callbacks must not throw exceptions or enlarge the allocation/synchronization log |
 
-结论（2026-09-16 晚更新）：hook 体已按上述坐标移植并实测（`ef016ba`），4X 同 burst 间距 mean 8.303ms、refused=0；结果见上文 §二 A-2 行与 `docs/WORKLOG.md`。
+Conclusion (late update on 2026-09-16): The hook body has been transplanted according to the above coordinates and measured (`ef016ba`), 4X is the same as burst spacing mean 8.303ms, refused=0; the results are shown in §2 A-2 line above `docs/WORKLOG.md`. 
 
-## 三、验收清单（建议顺序，2026-09-16 晚更新）
+## 3. Acceptance Checklist (recommended order, updated late on 2026-09-16)
 
-0. `git log --oneline -12` 确认工作已合并在 `main`（merge `24e7de7`，含本分支全部提交）；未推送、未发布。
-   构建 `cmd.exe /c out\build\veyra-build-x64-release.cmd` exit 0；分支 tip 的 delivery 短测 PASS（`logs/delivery/45aefe5dcbdc44f79ecba8167b83f1f0/result.json`）。
-   EXE 哈希会随 PE 时间戳漂移（无 `/Brepro`），不在此冻结；最终构建/门禁数字以 `docs/WORKLOG.md` 顶部条目为准。
-   40 系解锁验收：在 40 系机器上跑 `veyra.exe --fg-multiplier 4 --smoke-seconds 15 <视频>`，
-   期望 `[ada-mfg] ... unlock applied=1 gates=2 descriptors=8 kernel=1` 与 `multiFrameMax=5`；
-   杜比验收：在支持位流的采集卡上跑一次采集，期望 `capture-audio-bitstream` 行
-   （直通 `passthrough to receiver kind=...`，或解码回 PCM 并显示"位流解码为 N 声道"）。
-1. **AMD FSR 补帧**：`out\build\audio-continuity-repair-20260915\veyra.exe --fg-fsr --smoke-seconds 10 <视频>`，
-   期望日志出现 `[fsr-fg] provider=3.1.6` 与 `using the retained AMD proxy swapchain`，结尾
-   `generated ≈ frames`（2X）且 exit 0；顺手看设置里「补帧方式」是否出现 `AMD FSR 帧生成 · 2X`。
-   最近一次实跑：284 真实 / 280 生成（`logs/fsr/smoke-fsr-final2.log`）。
-2. DLSS 6X：`out\build\audio-continuity-repair-20260915\veyra.exe --fg-multiplier 6 --smoke-seconds 10 loop\local\fixed_clips\test_av_1080p.mp4`，看日志 `maxMultiplier=6` 与 `generated ≈ 5×frames`；UI 里补帧下拉应出现 `6X · 五张中间帧`。
-3. XeSS 4X：`--fg-xess --fg-multiplier 4 --smoke-seconds 10 <视频>`，看 `unlock applied`、`framesPresented=4`、`pacing installed`、退出时 `rolled back 5/5`；节奏 hook 已移植（`ef016ba`，§二）：4K/30fps 4X 实测同 burst 间距 mean 8.303ms、refused=0；观感是否均匀仍请人工判断。
-4. 40 系：用 `final-40x6x` 包的 EXE 在 4060 上直接跑 `--fg-multiplier 4`（或 6），确认 `[ada-mfg]` unlock 行与真实出帧；不再需要 `VEYRA_TEST_FG_FORCE_MULTIPLIER`。30 系用 `final-30x86` 系列包，看 `[ampere-mfg]` 行与真实出帧。
-5. 杜比：用 `--smoke-seconds 10 <capture2:...>` 跑一次，确认 `capture-audio-bitstream` 行；直通路径应出现 `passthrough to receiver kind=...`，回退路径应显示解码后的声道数。
+0. `git log --oneline -12` Confirm that the work has been merged in `main` (merge `24e7de7`, including all submissions of this branch); not pushed or released.
+   Build `cmd.exe /c out\build\veyra-build-x64-release.cmd` exit 0; delivery short test PASS of branch tip (`logs/delivery/45aefe5dcbdc44f79ecba8167b83f1f0/result.json`). 
+   EXE hash drifts with PE timestamp (no `/Brepro`), are not frozen here; final build/gate numbers end with `docs/WORKLOG.md` The top entry prevails.
+   40 series unlocking and acceptance: running on 40 series machine `veyra.exe --fg-multiplier 4 --smoke-seconds 15 <video>`, 
+   Expected `[ada-mfg] ... unlock applied=1 gates=2 descriptors=8 kernel=1` and `multiFrameMax=5`; 
+   Dolby Acceptance: Run capture on a capture card that supports bitstream, and expect `capture-audio-bitstream` OK
+   (Through `passthrough to receiver kind=...`, or decode back to PCM and display "Bitstream decoded to N channels").
+1. **AMD FSR frame generation**:`out\build\audio-continuity-repair-20260915\veyra.exe --fg-fsr --smoke-seconds 10 <video>`, 
+   Expect the log to appear `[fsr-fg] provider=3.1.6` and `using the retained AMD proxy swapchain`, end
+   `generated ≈ frames`(2X) and exit 0; check whether "frame generation mode" appears in the settings `AMD FSR Frame Generation · 2X`. 
+   Last live run: 284 real / 280 generated (`logs/fsr/smoke-fsr-final2.log`). 
+2. DLSS 6X: `out\build\audio-continuity-repair-20260915\veyra.exe --fg-multiplier 6 --smoke-seconds 10 loop\local\fixed_clips\test_av_1080p.mp4`, read the log `maxMultiplier=6` and `generated ≈ 5×frames`;The frame generation drop-down should appear in the UI `6X · Five in-between frames`. 
+3. XeSS 4X: `--fg-xess --fg-multiplier 4 --smoke-seconds 10 <video>`,look `unlock applied`, `framesPresented=4`, `pacing installed`, when exiting `rolled back 5/5`;Rhythm hook has been ported (`ef016ba`, § 2): 4K/30fps 4X, the actual measurement is the same as the burst spacing, mean 8.303ms, refused=0; please manually judge whether the look and feel is uniform.
+4. 40 series: use `final-40x6x` The packaged EXE runs directly on the 4060 `--fg-multiplier 4`(or 6), confirm `[ada-mfg]` unlock line with true out-of-frame; no longer needed `VEYRA_TEST_FG_FORCE_MULTIPLIER`. 30 series `final-30x86` Series bags, see `[ampere-mfg]` Line and true out-of-frame.
+5. Dolby: use `--smoke-seconds 10 <capture2:...>` Run once to confirm `capture-audio-bitstream` OK; the through path should appear `passthrough to receiver kind=...`, the fallback path should show the number of decoded channels.
 
-## 四、边界声明
+## 4. Boundary Statement
 
-- 已合并 main（merge `24e7de7`，tag `checkpoint/merged-framegen-20260916`）；未推送远端；未发布。
-- 磁盘上的 `libxess_fg.dll` 未修改（哈希与审计值一致）；所有运行库修改仅在进程内存，退出即恢复。
-- 隔离分支上的 delivery 短测 23/23 通过，但**实卡 40 系、XeSS 节奏、FSR、杜比直通均未验证**，不作为已完成能力对外描述。
+- Merged main(merge `24e7de7`, tag `checkpoint/merged-framegen-20260916`); not pushed to the remote end; not published.
+- on disk `libxess_fg.dll` Unmodified (the hash is consistent with the audit value); all runtime modifications are only in the process memory and will be restored upon exit.
+- The delivery short test on the isolated branch passed on 23/23, but the **actual card 40 series, XeSS rhythm, FSR, and Dolby passthrough have not been verified** and are not described as completed capabilities to the outside world.

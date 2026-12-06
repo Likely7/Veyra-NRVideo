@@ -1,49 +1,49 @@
-# 2026-10-23 依赖迁移与历史产物清理结果
+# 2026-10-23 Dependency migration and historical product cleanup results
 
-用户授权C盘Veyra-deps迁往E盘、记录AGENTS，并清理历史测试/包，仅保留2.0.7及以后正式发布。主迁移和清理已完成；另补查的C盘五项旧测试产物被自动审批拒绝，仍保留。没有合并、推送、发布或远端删除。
+The user authorizes Veyra-deps from C drive to be moved to E drive, records AGENTS, and cleans up historical tests/packages, leaving only 2.0.7 and later for official release. The main migration and cleanup have been completed; five old test products on drive C that were additionally checked were automatically rejected for approval and are still retained. There are no merges, pushes, releases or remote deletes.
 
-## 依赖与会话入口
+## Dependencies and session entry
 
-- 实体依赖：`E:\项目\Veyra\deps\core`。149125普通文件、15139684399字节（14.10 GiB逻辑），从C盘复制后逐一SHA256核验，源大小/mtime未变化；旧C实体已删除，迁移备份目录已不存在。
-- `C:\veyra-deps` 仅为到上述E盘目录的Junction，供历史脚本/CMake缓存使用。不是C/E双份，不是跨盘文件硬链接。新任务用E盘路径，不要删除兼容入口或在C盘重建依赖实体。
-- Qt没有重复复制：原 `C:\veyra-deps\qt-veyra` 是连接；新 `E:\项目\Veyra\deps\core\qt-veyra` 指向原有 `E:\项目\Veyra\deps\qt`，Qt版本目录 `6.8.3\msvc2022_64`。
-- 共享规则 `E:\项目\Veyra\AGENTS.md`、机器清单 `E:\项目\Veyra\deps\DEPENDENCY_ROOTS.json`，以及当前 `screen-recording-fix-20261022`、旧桌面和 `main-merge-20261002` 三个主要源码入口的AGENTS均有新记录。没有批量改101个源码树；旧任务仍可通过兼容入口找到相同实体。
+- Entity dependencies:`E:\项目\Veyra\deps\core`. 149125 ordinary files, 15139684399 bytes (14.10 GiB logic), copied from the C drive and verified by SHA256 one by one. The source size/mtime has not changed; the old C entity has been deleted, and the migration backup directory no longer exists.
+- `C:\veyra-deps` Only the Junction to the above E disk directory is used for historical scripts/CMake cache. It is not a C/E double copy or a cross-disk file hard link. Use the E drive path for new tasks. Do not delete the compatible entry or rebuild dependent entities on the C drive.
+- Qt no duplicate copy:original `C:\veyra-deps\qt-veyra` is connection; new `E:\项目\Veyra\deps\core\qt-veyra` Point to the original `E:\项目\Veyra\deps\qt`, Qt version directory `6.8.3\msvc2022_64`. 
+- sharing rules `E:\项目\Veyra\AGENTS.md`, machine list `E:\项目\Veyra\deps\DEPENDENCY_ROOTS.json`, and the current `screen-recording-fix-20261022`, old desktop and `main-merge-20261002` There are new records for the AGENTS of the three main source code entrances. There is no batch modification of 101 source trees; old tasks can still find the same entities through the compatibility portal.
 
-## 已执行的历史清理
+## History cleanup performed
 
-绝对路径白名单在 `E:\项目\Veyra\reports\dependency-migration-cleanup-20261023\approved-cleanup-plan.json`；原生PowerShell脚本 `Cleanup-History.ps1` 先预览校验，再执行，逐项回执 `cleanup-executed.jsonl`。
+The absolute path whitelist is in `E:\项目\Veyra\reports\dependency-migration-cleanup-20261023\approved-cleanup-plan.json`;Native PowerShell script `Cleanup-History.ps1` Preview and verify first, then execute, and receive receipts item by item `cleanup-executed.jsonl`. 
 
-| E盘类别 | 删除顶层历史项 | 文件路径数 | 逻辑GiB（含硬链接重复） |
+| E disk category | Delete top-level history items | Number of file paths | Logical GiB (including hard link duplication) |
 | --- | ---: | ---: | ---: |
 | tests | 218 | 798418 | 206.15 |
 | verify | 39 | 86465 | 24.41 |
 | test-packages | 64 | 102077 | 72.42 |
 | releases | 18 | 31941 | 34.20 |
-| 合计 | 339 | 1018901 | 337.18 |
+| total | 339 | 1018901 | 337.18 |
 
-另外385个目录连接先非递归移除，不遍历其目标；随后只删除独立批准的旧产物根目录。回执中的targetPreserved字段表示unlink没有沿连接操作，并非保证目标目录永久保留：若目标自身也在旧产物清单，仍按它自己的批准路径删除。源码工作树/SDK不在清单。
+An additional 385 directory connections are first removed non-recursively, without traversing their targets; then only independently approved old product roots are deleted. The targetPreserved field in the receipt indicates that unlink does not operate along the connection, and does not guarantee that the target directory will be permanently retained: if the target itself is also in the old product list, it will still be deleted according to its own approved path. The source working tree/SDK is not in the list.
 
-主删除窗口E盘可用空间从806181445632升至991469101056字节，净增加 **172.56 GiB**。这是磁盘快照净变化，可能夹有后台I/O，不能把337.18 GiB逻辑合计当物理释放量，也不把本轮开始前其它清理算入。当前C/E空闲以外部 `disks-final.json` 为准。
+The available space of disk E in the main deletion window increased from 806181445632 to 991469101056 bytes, a net increase of **172.56 GiB**. This is the net change of the disk snapshot, which may include background I/O. The 337.18 GiB logical total cannot be regarded as the physical release amount, and other cleanups before the start of this round are not included. Outside the current C/E idle time `disks-final.json` shall prevail.
 
-## 保留内容
+## Reserved content
 
-- 正式包及源码只保留2.0.7、2.0.8、2.0.9、2.1.0，共15个GitHub正式资产，全部与GitHub API资产SHA256核对，清理后再次复核。保存在 `E:\项目\Veyra\releases\release-<版本>-<日期>`；2.0.7源码文件名带test-r2仍是正式已发布资产，不能按名字删除。来源页：[2.0.7](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.7)、[2.0.8](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.8)、[2.0.9](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.9)、[2.1.0](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.0)，对应源码页在 `formal-retention-assets.json`。
-- 正式2.1.0两ZIP原样解出唯一活动供体 `E:\项目\Veyra\releases\release-2.1.0-20261019\runtime-base\NVIDIA`、`AMD`，manifest分别1728/2286文件逐一验证。当前五个接手/旋转验收、打包脚本改用此路径；旋转打包脚本显式携带接手报告，不依赖已清掉的rec2/Bilibili临时供体。
-- 当前未合入正式版的rot1双包单独保留在 `E:\项目\Veyra\test-packages\codex-picture-rotation-20261023`。两ZIP与1739/2292个目录文件清理前后SHA256一致，冷启动后再次复核；不冒充正式发布。test-packages只剩这一任务目录。tests只剩本轮迁移回归的私有配置；verify已空。
-- `releases\article-2.1.0-20261019` 和 `promo-2.0.0` 是宣传文稿/素材，保留，不是旧应用包。源码、101工作树、全部分支、SDK、downloads、logs、reports及原有archives保留；Lecram仍暂停。
-- 旧包中独有的依赖对应源码按内容去重，保留 `archives\dependency-migration-cleanup-20261023\dependency-corresponding-source` 的2.0.0/2.0.3/2.0.6三个依赖源码ZIP，其余与正式保留源资产相同，不重复复制。许可和重建材料不因旧应用包被删而丢失。
-- 32396份小型文本验收/脚本以原相对路径打包为 `archives\dependency-migration-cleanup-20261023\historical-test-evidence.zip`，199490970字节，全部条目SHA复核。73个历史模型路径均匹配保留的SDK/正式供体/当前交付中的模型，没有丢独有权重。所有个人盘外素材和真实配置保持。
+- The official packages and source codes only retain 2.0.7, 2.0.8, 2.0.9, and 2.1.0, a total of 15 official GitHub assets. All of them are checked with the GitHub API asset SHA256, and then reviewed again after cleaning. Save in `E:\项目\Veyra\releases\release-<version>-<date>`;2.0.7 source code files with test-r2 in their names are still officially released assets and cannot be deleted by name. Source page: [2.0.7](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.7), [2.0.8](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.8), [2.0.9](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.9), [2.1.0](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.0), the corresponding source code page is at `formal-retention-assets.json`. 
+- Official 2.1.0 two ZIPs to unlock the only active donor `E:\项目\Veyra\releases\release-2.1.0-20261019\runtime-base\NVIDIA`, `AMD`, the manifest verifies 1728/2286 files one by one. The current five takeover/rotation acceptance and packaging scripts use this path instead; the rotation packaging script explicitly carries the takeover report and does not rely on the cleared rec2/Bilibili temporary donor.
+- The rot1 double packs that are currently not merged into the official version are kept separately in `E:\项目\Veyra\test-packages\codex-picture-rotation-20261023`. The two ZIPs are consistent with the SHA256 of 1739/2292 directory files before and after cleaning, and will be reviewed again after a cold start; they are not pretending to be officially released. Only this task directory is left in test-packages. Only the private configuration returned by this round of migration remains in tests; verify is empty.
+- `releases\article-2.1.0-20261019` and `promo-2.0.0` It is a promotional document/material, retained, not an old application package. The source code, 101 working tree, all branches, SDK, downloads, logs, reports and original archives are retained; Lecram is still suspended.
+- The source code corresponding to the unique dependencies in the old package is deduplicated according to content and retained. `archives\dependency-migration-cleanup-20261023\dependency-corresponding-source` The 2.0.0/2.0.3/2.0.6 three depend on the source code ZIP. The rest are the same as the officially reserved source assets and will not be copied repeatedly. Licensing and rebuilding materials are not lost when old application packages are deleted.
+- 32396 small text acceptance/scripts are packaged with the original relative path as `archives\dependency-migration-cleanup-20261023\historical-test-evidence.zip`, 199490970 bytes, SHA review of all entries. The 73 historical model paths all match the reserved SDK/official donor/models in current delivery, without losing unique weights. All personal off-board materials and real configurations are maintained.
 
-## 验证、失败及边界
+## Validation, failure and boundaries
 
-证据统一在 `E:\项目\Veyra\reports\dependency-migration-cleanup-20261023`，构建/回归日志 `E:\项目\Veyra\logs\codex-dependency-migration-20261023`。
+The evidence is unified in `E:\项目\Veyra\reports\dependency-migration-cleanup-20261023`, build/regression log `E:\项目\Veyra\logs\codex-dependency-migration-20261023`. 
 
-1. `robocopy C:\veyra-deps E:\项目\Veyra\deps\core /E /COPY:DAT /DCOPY:DAT /XJ /SL /R:1 /W:1`；全量清单/目标SHA验证零差异，Qt另建连接。第一次收尾守卫把本机PowerShell的字符串Target当数组，创建兼容入口后停止，未删除旧备份；检查两根路径实际状态后修正字符串判断继续，旧备份成功删除，没有丢文件或中断依赖路径。证据 `deps-source-manifest.json`、`deps-verification.json`、`migration-result.json`。
-2. `python -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task codex-dependency-migration-20261023 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --label 2.1.0-rec veyra_qml_ui veyra_qml_quick_tests veyra_ui_contract_tests veyra_ui_i18n_tests veyra_repair_contract_tests`：现有同源增量构建通过，1.2秒，限-j2；不是全新全量编译。
-3. Repair272检查零失败，UI契约（含384布局）通过，i18n2660条零失败；QtQuick109通过/零失败。第一次Quick控制台没提供文本，追加显式-o文件输出；文件使用Windows编码，UTF8读取失败，随后按mbcs读取同一份已通过日志，不改测试结果。NVIDIA/AMD旋转包各一次私有配置冷启动通过。qmake6.8.3可执行，四个代表性头文件/库/工具的C旧路径和E新路径 `os.path.samefile` 为真。脚本语法检查通过。没有产品代码/运行组件/驱动修改，不重新做无关画质或硬件验收。
-4. 101工作树存在，清理前111份脏文件SHA匹配；此快照在本轮AGENTS更新之后取得，不能据此声称AGENTS未修改。与开工状态比较，只有本轮AGENTS、当前验收脚本和文档的预期变化，未发现其它源码变化。证明 `preservation-check.json`、`dirty-source-before-cleanup.json`、`worktrees-before.json`、`worktrees-after-cleanup.json`。
-5. 旧 `reports\storage-cleanup-20261023` 的删除/恢复供体清单已被本轮保留策略取代，不再据旧测试包路径执行；该轮压缩证据仍保留。本轮未清理历史构建缓存/SDK/混有源码的C盘out目录整体，不能把它们当纯垃圾递归删。
+1. `robocopy C:\veyra-deps E:\项目\Veyra\deps\core /E /COPY:DAT /DCOPY:DAT /XJ /SL /R:1 /W:1`;Full inventory/target SHA verification zero difference, Qt creates another connection. For the first time, the finishing guard treats the string Target of the local PowerShell as an array and stops after creating a compatible entry. The old backup is not deleted. After checking the actual status of the two paths, the string judgment is corrected and continued. The old backup is successfully deleted without losing files or interrupting dependent paths. evidence `deps-source-manifest.json`, `deps-verification.json`, `migration-result.json`. 
+2. `python -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task codex-dependency-migration-20261023 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --label 2.1.0-rec veyra_qml_ui veyra_qml_quick_tests veyra_ui_contract_tests veyra_ui_i18n_tests veyra_repair_contract_tests`: The existing same-origin incremental build passes, 1.2 seconds, limited to -j2; it is not a new full compilation.
+3. Repair272 check has zero failure, UI contract (including 384 layout) passes, i18n2660 has zero failure; QtQuick109 passes/zero failure. The first time the Quick console did not provide text, appended explicit -o file output; the file used Windows encoding, UTF8 reading failed, and then pressed mbcs to read the same passed log without changing the test results. NVIDIA/AMD rotation package each passed a private configuration cold start. qmake6.8.3 executable, C old path and E new path of four representative header files/libraries/tools `os.path.samefile` is true. Script syntax check passed. There are no product code/runtime component/driver modifications, and no redoing related to image quality or hardware acceptance.
+4. 101 working trees exist, and the SHA matches of 111 dirty files before cleaning; this snapshot was obtained after the current round of AGENTS update, and it cannot be claimed that AGENTS has not been modified based on this. Compared with the start-up status, there are only expected changes in the current round of AGENTS, current acceptance scripts and documents, and no other source code changes were found. prove `preservation-check.json`, `dirty-source-before-cleanup.json`, `worktrees-before.json`, `worktrees-after-cleanup.json`. 
+5. old `reports\storage-cleanup-20261023` The deletion/restoration donor list has been replaced by the retention policy of this round and is no longer executed according to the old test package path; the compression evidence of this round is still retained. The historical build cache/SDK/out directory of the C drive mixed with source code has not been cleaned in this round. They cannot be recursively deleted as pure garbage.
 
-补查C盘旧桌面仓库下 `veyra_preset_library_tests`、`veyra_qml_easing_tests` 两个生成构建目录，以及out下三个 `veyra-51-audio-test-20260917*.zip`：共409779162字节（0.38 GiB），已核验无Git跟踪，102份小型脚本/配置留证。但实际删除调用被自动审批 **blocked by policy** 拒绝，未给更具体原因，五项均原样保留，未换工具或移动绕过。`policy-rejection.json` 记录；供用户手动审阅的 `Cleanup-C-Remaining.ps1` 默认预览，-Execute仅限这五项；只做AST语法检查，Agent没有执行此手动脚本。
+Check the old desktop repository on drive C `veyra_preset_library_tests`, `veyra_qml_easing_tests` Two generated build directories, and three under out `veyra-51-audio-test-20260917*.zip`: A total of 409779162 bytes (0.38 GiB), verified to have no Git tracking, and 102 small scripts/configuration certificates. However, the actual deletion call was rejected by automatic approval **blocked by policy**. No more specific reasons were given. All five items were kept as they were without changing tools or moving to bypass them.`policy-rejection.json` Records; for manual review by users `Cleanup-C-Remaining.ps1` The default preview, -Execute is limited to these five items; only AST syntax check is performed, and the Agent does not execute this manual script.
 
-机器结果 `FINAL.json` 区分已完成和这五项受阻；不以计划代替执行事实。
+machine results `FINAL.json` Distinguish between completed and blocked; do not substitute plans for execution.

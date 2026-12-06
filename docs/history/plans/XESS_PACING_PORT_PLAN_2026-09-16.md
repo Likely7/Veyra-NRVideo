@@ -1,53 +1,53 @@
-# XeSS 多帧节奏移植计划（A-2，未开工）
+# XeSS multi-frame rhythm migration plan (A-2, not yet started)
 
-上游：`Coldwood1026/OptiScaler`（GPL-3.0，固定提交 `70676c5f`，
-`OptiScaler/proxies/XeFGPacing.h`，853 行）。本地克隆在
-`third_party_local/community/OptiScaler`（gitignore，不入 Git）。
-提供方：`runtime_local/intel/experimental/libxess_fg.dll` 1.3.1.78（与 A-1 解锁同一份审计身份）。
+Upstream:`Coldwood1026/OptiScaler`(GPL-3.0, fixed commit `70676c5f`, 
+`OptiScaler/proxies/XeFGPacing.h`, line 853). local clone in
+`third_party_local/community/OptiScaler`(gitignore, not included in Git).
+Provided by:`runtime_local/intel/experimental/libxess_fg.dll` 1.3.1.78 (same audit identity as unlocked by A-1).
 
-## 问题
+## question
 
-只有 2X 时生成帧每帧恰好一张，间距没问题。>2X 时提供方把一次 burst 里的生成帧**背靠背**
-交给交换链，最后才由限流块压住最后一帧 → 观感是"一串挤在一起然后空一截"，
-帧计数器翻倍但运动不均匀。"最后一帧"还带两个相同时间戳（4X 实测 `0, i, 2i, 2i`）。
+When only 2X is used, the generated frames are exactly one per frame, and the spacing is no problem. >2X when the provider puts the generated frames in a burst **back to back**
+It is handed over to the swap chain, and finally the last frame is suppressed by the current limiting block → the look and feel is "a string squeezed together and then an empty section",
+The frame counter doubles but the motion is uneven. The "last frame" also carries two identical timestamps (4X actual measurement `0, i, 2i, 2i`). 
 
-## 上游做法（逐项核实过）
+## Upstream practices (verified item by item)
 
-| 项 | RVA | 说明 |
+| item | RVA | Notes |
 | --- | --- | --- |
-| Present thunk | `0x25C0` | `jmp 0x21F730` + 11 字节 int3 填充 → 16 字节槽位，可整槽重定向，无需代码洞 |
-| 循环内 present 调用点返回地址 | `0x2202ED` | 唯一需要被节奏化的循环调用 |
-| 最后一帧 present 返回地址 | `0x220467` | 提供方自己调度，不能重复打时间戳 |
-| 调度 thunk / 函数 | `0x3100` → `0x21EE30` | 提供方自己的帧调度器；签名 `bool(ctx, burst, gate, timing, index)` |
-| ring 快照 thunk / 函数 | `0x4DA0` → `0x224CF0` | 填 16 字节 `{样本数, 中位时长}`；`timing` 参数就是它 |
-| burst 相对 present arg5 | `-0x38` | `count = *(u64*)(burst+8)` = 本次 burst 的生成帧数 |
-| gate 字节 | `burst+0xC0` | 调度器 arg3 = `gate & 1` |
-| 调度器开关 | `ctx+0x340`(限流) / `ctx+0x341`(使能) | 两者与限流互斥：限流接管时调度器是空转，必须先问这两个字节 |
+| Present thunk | `0x25C0` | `jmp 0x21F730` + 11-byte int3 padding → 16-byte slot, whole slot redirection possible, no code holes required |
+| Present call point return address within the loop | `0x2202ED` | The only loop call that needs to be rhythmic |
+| Last frame present return address | `0x220467` | The provider schedules it himself and cannot repeatedly timestamp it. |
+| Scheduling thunk / function | `0x3100` → `0x21EE30` | Provider's own frame scheduler; signature `bool(ctx, burst, gate, timing, index)` |
+| ring snapshot thunk / function | `0x4DA0` → `0x224CF0` | Fill in 16 bytes `{number of samples, median duration}`; `timing` The parameter is it |
+| burst relative to present arg5 | `-0x38` | `count = *(u64*)(burst+8)` = Number of frames generated in this burst |
+| gate bytes | `burst+0xC0` | scheduler arg3 = `gate & 1` |
+| scheduler switch | `ctx+0x340`(current limit) / `ctx+0x341`(enable) | Both are mutually exclusive with current limiting: the scheduler is idling when current limiting takes over, and these two bytes must be asked first. |
 
-上游 `Detour` 只在返回地址等于上表两个 RVA 时才介入，其它 present 原样转发。
-如果调度器不可用（限流接管），退回墙钟节流；上游后来还加了时间戳 hook 做更细的对齐。
+upstream `Detour` It only intervenes when the return address is equal to the two RVAs in the above table, and other present are forwarded as they are.
+If the scheduler is unavailable (current limiting takeover), wall clock throttling is returned; the upstream later added a timestamp hook for more detailed alignment.
 
-## 我们的移植范围（本轮决定）
+## Our transplant scope (decided in this round)
 
-**只移植核心调度调用**（对应上游文档里"ScheduleFrame is the call"那一层）：
-1. `ThunkHook`（已存在，A-2 前置提交 `50e4c9c`，含 8 项单测）接管 `0x25C0`，校验 16 字节形状后整体重定向；
-2. 替换函数按返回地址过滤，只对 `0x2202ED` 的循环 present 调 `ScheduleFrame(ctx, burst, index)`；
-3. `ScheduleFrame` 复刻上游参数重建：`gate = burst[0xC0]&1`、`timing = ringSnapshot(ctx+0x168, &block)`、
-   先检查 `ctx[0x340]==0 && ctx[0x341]!=0`，不满足就不调用（避免"静默空转被当成已生效"）；
-4. 不移植时间戳/截止时间 hook（上游 0x3430/0x7A30 那一层）与墙钟回退——
-   先看核心调度是否已经解决 burst 挤压，再决定要不要加；
-5. 只在 XeSS 会话且请求倍率 > 2X 时安装，退出时回滚；失败即回滚并保留 2X。
+**Only transplant the core scheduling call** (corresponding to the "ScheduleFrame is the call" layer in the upstream document):
+1. `ThunkHook`(Already exists, A-2 forward submission `50e4c9c`, including 8 single tests) take over `0x25C0`, overall redirection after verifying the 16-byte shape;
+2. Replacement functions are filtered by return address, only for `0x2202ED` loop present tune `ScheduleFrame(ctx, burst, index)`; 
+3. `ScheduleFrame` Replicate upstream parameter reconstruction:`gate = burst[0xC0]&1`, `timing = ringSnapshot(ctx+0x168, &block)`, 
+   Check first `ctx[0x340]==0 && ctx[0x341]!=0`, it will not be called if it is not satisfied (to avoid "silent idling being regarded as having taken effect");
+4. Do not migrate the timestamp/deadline hook (upstream 0x3430/0x7A30 layer) and wall clock fallback--
+   First check whether the core scheduling has solved the burst squeeze, and then decide whether to add it;
+5. Install only in XeSS sessions and request ratio > 2X, rollback on exit; rollback on failure and keep 2X.
 
-## 验收方式（本机可做）
+## Acceptance method (can be done on this machine)
 
-- 安装后跑 `veyra.exe --fg-xess --fg-multiplier 4 --smoke-seconds 15 <视频>`；
-- 采集 present 间隔（XeSS 呈现回调已有计数与 presentId），看生成帧间隔是否从"成串+空档"
-  变成接近 `真实帧周期 / 倍数`；
-- 反例检查：返回地址不是两个调用点时必须完全转发（对照 2X 行为不变）；
-- 崩溃/挂起即视为移植失败并回滚，不允许用"能跑起来"通过。
+- After installation, run `veyra.exe --fg-xess --fg-multiplier 4 --smoke-seconds 15 <video>`; 
+- capture present interval (the XeSS presentation callback has count and presentId) to see whether the generated frame interval is from "string + gap"
+  become close `Real frame period / multiple`; 
+- Counterexample check: the return address must be completely forwarded when it is not two call points (the behavior is unchanged compared to 2X);
+- Crash/hang will be regarded as a migration failure and rolled back, and "can run" is not allowed to pass.
 
-## 风险
+## risk
 
-这是全项目最深的一处内部改写：present thunk 被重定向后，任何参数重建错误都会直接
-打到交换链提交路径。风险控制只能是：严格返回地址过滤、调度器开关预检、可回滚、
-以及只在高倍率 XeSS 会话内启用。**未完成前，>2X 的生成帧间距继续标注"未验证"。**
+This is the deepest internal rewrite of the entire project: after the present thunk is redirected, any parameter reconstruction errors will be directly
+Hit the swap chain commit path. Risk control can only be: strict return address filtering, scheduler switch pre-check, rollback,
+and enabled only within high-magnification XeSS sessions. **Until it is completed, generated frame spacing >2X will continue to be marked "Unverified". **

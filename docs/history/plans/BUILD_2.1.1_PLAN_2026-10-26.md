@@ -1,19 +1,19 @@
-# 2.1.1 本地完整便携包构建
+# 2.1.1 Local complete portable package construction
 
-用户于2026-10-26要求构建2.1.1正式包供其测试。本任务交付Release配置、正式版本号2.1.1的NVIDIA/AMD完整便携包；属于本地待测交付，不进行GitHub发布、推送或main合并。
+The user requested to build the 2.1.1 official package for testing on 2026-10-26. This task delivers a complete portable package of NVIDIA/AMD with Release configuration and official version number 2.1.1; it is a local delivery for testing and does not require GitHub release, push or main merging.
 
-起点26aa9dd，分支codex/build-2.1.1-20261026。原有日志诊断文档与WORKLOG已在archives/codex-build-2.1.1-20261026存档后保留。只调整版本和打包/验收材料；功能来自现有已验采集审查分支，独立软件UI默认分支不擅自并入，Lecram暂停。
+Starting point 26aa9dd, branch codex/build-2.1.1-20261026. The original log diagnosis documents and WORKLOG have been retained after being archived in archives/codex-build-2.1.1-20261026. Only the version and packaging/acceptance materials will be adjusted; the functions come from the existing captured capture review branch, the independent software UI default branch will not be incorporated without authorization, and Lecram is suspended.
 
-1. 版本升为2.1.1 / PE 2.1.1.0，使用原MSVC/Qt/FFmpeg配置复用build/claude-screen-recording-20261022，-j2、单次构建<=900秒。
-2. 执行本版相关效果链、显示状态、UI、翻译、NR导出、呈现/预览、录制等已有定向回归；单项<=300秒。无需重复占用采集卡。已验同帧AA与实卡结果按原证据报告，不用新版本号冒充新硬件验收。
-3. 从releases/release-2.1.0-20261019/runtime-base/{NVIDIA,AMD}供体按manifest逐文件核验，复制到test-packages/codex-build-2.1.1-20261026。运行库/模型/许可证保持身份；更新EXE、全部QML/i18n、实际编译着色器和本版说明，禁止测试媒体/日志/配置/SDK/开发文件混入。
-4. 校验厂商边界、模型白名单、运行库身份、PE版本、依赖闭包及源码对应；为两ZIP做全文件SHA/CRC核验，并用私有配置与隔离PATH进行NVIDIA/AMD包GPU/软件UI冷启动播放。无AMD实卡，不宣称AMD推理通过。
-5. 输出包、SHA256、对应应用源码及未变依赖源码、DELIVERY/验收报告。所有产物在E盘；真实配置、其它工作树、用户进程保持。
+1. The version is upgraded to 2.1.1 / PE 2.1.1.0, using the original MSVC/Qt/FFmpeg configuration reuse build/claude-screen-recording-20261022, -j2, single build <=900 seconds.
+2. Execution of this version's related effect chain, display status, UI, translation, NR export, presentation/preview, recording, etc. has directed regression; single item <=300 seconds. No need to occupy the capture card repeatedly. The verified AA and real card results of the same frame are reported according to the original evidence, and no new version number is used to pretend to be new hardware acceptance.
+3. Check the manifest file by file from releases/release-2.1.0-20261019/runtime-base/{NVIDIA,AMD} and copy it to test-packages/codex-build-2.1.1-20261026. Runtime libraries/models/licenses maintain identity; update EXE, all QML/i18n, actual compiled shaders and version notes, prohibit mixing of test media/log/config/SDK/development files.
+4. Verify the manufacturer boundary, model whitelist, runtime identity, PE version, dependency closure and source code correspondence; perform full file SHA/CRC verification for the two ZIPs, and use private configuration and isolation PATH to perform NVIDIA/AMD package GPU/software UI cold start playback. There is no actual AMD card, and it is not claimed that AMD reasoning has been passed.
+5. Output package, SHA256, corresponding application source code and unchanged dependency source code, DELIVERY/acceptance report. All products are on drive E; the actual configuration, other working trees, and user processes are maintained.
 
-本次4K约53fps用户问题只有诊断，不能列为修复。CV710/3090原机、AMD实卡、长期显存与实际VRR/屏幕端到端延迟仍受原验收边界约束。
+This user issue of about 53fps in 4K can only be diagnosed and cannot be listed as a fix. CV710/3090 original machine, AMD real card, long-term video memory and actual VRR/screen end-to-end delay are still subject to the original acceptance boundaries.
 
-## 2026-10-26 用户恢复封包
+## 2026-10-26 User recovery packet
 
-从41488c2继续，新分支codex/build-2.1.1-resume-20261026，task同名。带入菜单首次布局与AMD HDR代理/还原修复。产品版本已经是2.1.1，保留；旧stage过期，另建干净目录。本轮将已完成外部日志诊断纳入源码/已知问题说明，T911停流不列为修复，不加新插桩。先保存603个refs与原诊断脏文件，再提交本地构建材料以生成可追溯源码；main/旧分支保持。
+Continuing from 41488c2, the new branch codex/build-2.1.1-resume-20261026 has the same task name. Bringing in menu first layout with AMD HDR proxy/restore fixes. The product version is already 2.1.1 and will be retained; the old stage will expire and a new clean directory will be created. In this round, the completed external log diagnosis will be included in the source code/known problem description. T911 flow stop will not be listed as a fix, and no new instrumentation will be added. First save 603 refs and the original diagnosed dirty files, and then submit local construction materials to generate traceable source code; the main/old branch is maintained.
 
-package-2.1.1.py新增--task，使重新构建/封包不复用旧回执。运行本版定向合同/117 QML/翻译核验，重建当前EXE和AMD HDR着色器，核验运行库身份、PE版本与依赖闭包，封包CRC/逐SHA并四组解压冷启动。实卡采集不重复，AMD HIP实卡未验如实记录。最后整理本轮可替代的stage/解压副本，保留最终ZIP、源码、当前构建与证据。
+Package-2.1.1.py adds --task so that old receipts are not reused when rebuilding/packaging. Run this version of the directed contract/117 QML/translation verification, rebuild the current EXE and AMD HDR shader, verify the runtime identity, PE version and dependency closures, package CRC/SHA by SHA and four sets of decompression cold start. Real card capture is not repeated, AMD HIP real card has not been verified and recorded truthfully. Finally, organize the replaceable stage/decompression copy of this round, retaining the final ZIP, source code, current build and evidence.

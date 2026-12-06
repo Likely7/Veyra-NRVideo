@@ -1,50 +1,50 @@
-# 屏幕捕获：Windows 虚拟桌面（多桌面）支持
+# Screen Capture: Windows Virtual Desktop (Multiple Desktops) Support
 
-## 目标
+## Target
 
-Windows 的多个虚拟桌面（Win+Ctrl+D 新建，Win+Ctrl+←/→ 切换，任务视图 Win+Tab）之间：
+Between multiple virtual desktops in Windows (Win+Ctrl+D to create new, Win+Ctrl+←/→ to switch, task view Win+Tab):
 
-- 程序（游戏、播放器）放在 **桌面 2**，Veyra 放在 **桌面 1** 显示增强后的画面，不用切过去就能选中并捕获那个窗口。
-- 捕获开始后，无论用户切到哪个桌面、或把源窗口移到别的桌面，捕获会话都保持，不中断、不重开。
+- The program (game, player) is placed on **Desktop 2**, and Veyra is placed on **Desktop 1** to display the enhanced screen, and you can select and capture that window without switching over.
+- After the capture starts, no matter which desktop the user switches to or moves the source window to another desktop, the capture session is maintained without interruption or reopening.
 
-多显示器此前已支持（“显示器”类型逐个列出每块屏幕），本次改动不涉及。
+Multiple monitors were previously supported (the "Monitor" type listed each screen one by one), which is not affected by this change.
 
-## 原因
+## reason
 
-Shell 会对不在当前桌面上的窗口做 DWM cloak（`DWMWA_CLOAKED == DWM_CLOAKED_SHELL`）。
-原来的窗口枚举把所有 cloaked 窗口都过滤掉，所以其他桌面上的窗口不出现在列表里。
-Windows Graphics Capture（WGC）对 cloaked 窗口仍然合成并出帧，因此只需要让这些窗口进入列表即可。
+The Shell will do DWM cloak (`DWMWA_CLOAKED == DWM_CLOAKED_SHELL`). 
+The original window enumeration filters out all cloaked windows, so other windows on the desktop do not appear in the list.
+Windows Graphics Capture (WGC) still composites and frames cloaked windows, so you just need to get those windows into the list.
 
-## 实现
+## accomplish
 
-| 位置 | 改动 |
+| Location | change |
 |---|---|
-| `include/veyra/source/VirtualDesktop.h`、`src/source/VirtualDesktop.cpp` | 新模块。用公开的 `IVirtualDesktopManager`（`IsWindowOnCurrentVirtualDesktop`、`GetWindowDesktopId`）判断窗口是否在其他桌面；从 Explorer 的 `HKCU\...\Explorer\VirtualDesktops` 只读取得任务视图顺序（桌面编号）和用户自定义的桌面名。注册表布局不认识时编号/名称为未知，功能仍可用。 |
-| `ScreenCaptureSource::targets()` | cloaked 窗口中，仅当 **shell cloak + 管理器确认不在当前桌面 + 桌面 GUID 在任务视图列表中** 才列出；其他 cloaked 窗口（挂起的商店应用框架、开始菜单等 shell 界面）仍排除。当前桌面窗口保持 Z 序排在前面（默认选中项不变），其他桌面按任务视图顺序排在后面。 |
-| `ScreenCaptureTarget` | 新增 `otherDesktop`、`desktopNumber`、`desktopName`。 |
-| `ScreenCaptureSource::open()/read()` | 引擎线程上不调用 COM，只用 `DwmGetWindowAttribute` 每秒检查一次源窗口是否在隐藏桌面，日志记录切换；源窗口在隐藏桌面且 2 秒无新帧时，状态提示“部分程序（如 Chrome、Edge）在所在桌面不显示时会暂停绘制”，有新帧或回到当前桌面后清除。会话本身不重建。 |
-| `src/ui/bridge/Capture.cpp`、`qml/Veyra/ScreenSourceDialog.qml` | 目标列表显示 `[桌面 2] 标题`（重命名过的桌面显示 `[桌面 2 · 名称]`）；选中其他桌面窗口时给出提示。 |
-| 游戏模式 | 游戏模式会把前台交给源窗口，而激活其他桌面上的窗口会让 Windows 切换桌面、离开 Veyra 画面，所以源窗口在其他桌面时拒绝开启游戏模式并提示移动窗口或关闭游戏模式（开始前实时检查）。 |
-| `apps/veyra/ui/ScreenCapturePanel.cpp` | 旧 Win32 面板同样显示桌面标记。 |
-| `i18n/catalog.json` | 新增 6 条文案的繁中/英/日翻译。 |
+| `include/veyra/source/VirtualDesktop.h`, `src/source/VirtualDesktop.cpp` | New module. Use public `IVirtualDesktopManager` (`IsWindowOnCurrentVirtualDesktop`, `GetWindowDesktopId`) to determine whether the window is on another desktop; from Explorer's `HKCU\...\Explorer\VirtualDesktops` Read-only obtains the task view order (desktop number) and user-defined desktop name. When the registry layout is not recognized, the number/name is unknown and the function is still available. |
+| `ScreenCaptureSource::targets()` | In cloaked windows, only if **shell cloak + manager confirms that it is not on the current desktop + desktop GUID is in the task view list**, it will be listed; other cloaked windows (hanging store application frames, start menu and other shell interfaces) are still excluded. The current desktop window remains at the front in Z order (the default selected items remain unchanged), and other desktops are arranged at the back in task view order. |
+| `ScreenCaptureTarget` | New `otherDesktop`, `desktopNumber`, `desktopName`.  |
+| `ScreenCaptureSource::open()/read()` | COM is not called on the engine thread, only `DwmGetWindowAttribute` Check once every second whether the source window is hiding the desktop, and the log record is switched; when the source window is hiding the desktop and there are no new frames for 2 seconds, the status prompts "Some programs (such as Chrome, Edge) will pause drawing when the desktop is not displayed." It will be cleared when there are new frames or when returning to the current desktop. The session itself is not rebuilt. |
+| `src/ui/bridge/Capture.cpp`, `qml/Veyra/ScreenSourceDialog.qml` | Target list display `[Desktop 2] Title`(renamed desktop display `[Desktop 2 · Name]`); prompts when selecting other desktop windows. |
+| game mode | Game mode will give the foreground to the source window, and activating windows on other desktops will cause Windows to switch desktops and leave the Veyra screen, so the source window refuses to open game mode on other desktops and prompts to move the window or turn off game mode (check in real time before starting). |
+| `apps/veyra/ui/ScreenCapturePanel.cpp` | The old Win32 panel also displays the desktop badge. |
+| `i18n/catalog.json` | Added Traditional Chinese/English/Japanese translation of 6 new articles. |
 
-## 已知边界
+## known boundaries
 
-- **程序自己停止绘制**：WGC 能捕获隐藏桌面上的窗口，但有些程序在不可见时会暂停渲染。典型的是 Chromium 系浏览器（Chrome、Edge 及基于它的应用）的窗口遮挡检测会把其他桌面上的窗口当作被遮挡；这时画面会停在最后一帧。可以把浏览器放回当前桌面，或用其启动参数关闭遮挡计算（`--disable-features=CalculateNativeWinOcclusion`）。多数游戏和播放器不受影响。
-- **最小化窗口**依旧无法捕获（与之前一致，返回“窗口已最小化，等待恢复”）。
-- **显示器捕获**只能捕获显示器当前显示的内容，即当前桌面；Windows 没有按虚拟桌面单独输出整块桌面画面的公开接口。要捕获某个隐藏桌面上的内容，请使用窗口捕获。
-- **游戏模式**需要源窗口与 Veyra 在同一桌面（见上）。
+- **Program stops drawing on its own**: WGC can capture windows on a hidden desktop, but some programs will pause rendering when invisible. Typically, the window occlusion detection of Chromium-based browsers (Chrome, Edge and applications based on it) will treat windows on other desktops as being blocked; at this time, the screen will stop at the last frame. You can put the browser back on the current desktop, or turn off occlusion calculations using its startup parameters (`--disable-features=CalculateNativeWinOcclusion`). Most games and players are not affected.
+- **Minimizing the window** still cannot be captured (consistent with before, returning "the window has been minimized and waiting to be restored").
+- **Monitor Capture** can only capture the content currently displayed on the monitor, that is, the current desktop; Windows does not have a public interface to output the entire desktop screen separately according to the virtual desktop. To capture the contents of a hidden desktop, use window capture.
+- **Game Mode** requires the source window to be on the same desktop as Veyra (see above).
 
-## 验证
+## verify
 
-- 在 Linux 上用 MinGW-w64（g++ 13，`-Wall -Wextra -Wpedantic`）编译并链接了 `VirtualDesktop.cpp`，无警告。
-- 其余改动依赖 MSVC、Qt、C++/WinRT、FFmpeg，**尚未在 Windows 上构建或运行**；需要在 Windows 上完成构建和以下测试。
-- `veyra_screen_capture_tests`（`tests/integration/ScreenCaptureTests.cpp`）新增虚拟桌面用例：系统中有至少 2 个虚拟桌面时，测试图案窗口把自己移到另一个桌面（Windows 只允许进程移动自己的窗口），检查
-  1. 窗口被 shell cloak；
-  2. `targets()` 仍列出它，且带桌面编号；
-  3. WGC 打开后读到真实的红/绿/蓝条纹像素；
-  4. 隐藏期间 1 秒内持续出帧（>20 帧）；
-  5. 移回原桌面后不再 cloaked。
+- On Linux with MinGW-w64 (g++ 13,`-Wall -Wextra -Wpedantic`) compiled and linked `VirtualDesktop.cpp`, no warning.
+- The rest of the changes rely on MSVC, Qt, C++/WinRT, FFmpeg, and are **not yet built or run on Windows**; build and following tests need to be completed on Windows.
+- `veyra_screen_capture_tests` (`tests/integration/ScreenCaptureTests.cpp`) New virtual desktop use case: When there are at least 2 virtual desktops in the system, test the pattern window to move itself to another desktop (Windows only allows processes to move their own windows), check
+  1. The window is cloaked by the shell;
+  2. `targets()` It is still listed with a desktop number;
+  3. WGC reads real red/green/blue stripe pixels after opening;
+  4. Continuously output frames within 1 second during hiding (>20 frames);
+  5. It is no longer cloaked after moving back to the original desktop.
 
-  只有一个桌面时打印 `SCREEN virtual desktop cases skipped` 并跳过。运行前先按 Win+Ctrl+D 新建一个桌面，再切回原桌面运行测试。
-- 手动验证建议：桌面 2 打开一个持续变化的窗口（游戏或本地播放器），桌面 1 打开 Veyra → 屏幕捕获 → 窗口，确认列表中出现 `[桌面 2] …`，开始捕获后画面持续更新；再切到桌面 2、移动窗口到桌面 3，确认捕获不中断。
+  Printing when there is only one desktop `SCREEN virtual desktop cases skipped` and skip. Before running, press Win+Ctrl+D to create a new desktop, and then switch back to the original desktop to run the test.
+- Manual verification suggestions: Desktop 2 opens a continuously changing window (game or local player), Desktop 1 opens Veyra → Screen Capture → Window, appears in confirmation list `[Desktop 2]...`, the screen will continue to update after the capture is started; then switch to the desktop 2. Move the window to the desktop 3. Confirm that the capture will not be interrupted.

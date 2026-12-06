@@ -1,69 +1,69 @@
-# VFG 调研与接入方案（2026-10-03）
+# VFG Research and Access Plan (2026-10-03)
 
-## 结论与本轮范围
+## Conclusion and scope of this cycle
 
-NVIDIA Video Frame Generation（VFG）确实已提供公开文档、MIT 示例和可下载的官方运行包。Veyra 接入在技术上可行，值得优先做 2X / 4X 的独立补帧后端；本机 RTX 5070 已成功运行 SDK 1.3.0、生成中间帧并通过切镜头旁路短测。当前只完成调研、独立调用和施工方案，没有把 VFG 加入播放器，不能将下表当作完整 Veyra 性能或真实影片画质验收。
+NVIDIA Video Frame Generation (VFG) does provide public documentation, MIT samples, and downloadable official runtime packages. Veyra access is technically feasible, and it is worth prioritizing the 2X / 4X independent frame generation backend; the native RTX 5070 has successfully run SDK 1.3.0, generated intermediate frames and bypassed short testing by cutting the lens. Currently, only research, independent calls and construction plans have been completed. VFG has not been added to the player. The following table cannot be regarded as complete Veyra performance or real video image quality acceptance.
 
-源码基线 `a93af429930fd83563e0e4f1ae4e3c6a24623b25`，调研分支 `codex/vfg-research-20261003`。产品源码修改前建立 `checkpoint/pre-vfg-research-20261003` 和 `E:/项目/Veyra/archives/vfg-research-20261003/source-before-vfg.bundle`，verify 通过（71,358,976 bytes，SHA256 C5C5A64A401A3BC880B4715285313FF4327CD9A736BCB6ABFD31675A340AAFE2）。独立 SDK 探针先于此源码存档执行，期间没有修改产品；本方案是之后实施的依据。原五项修复分支仍为 a93af42，main、桌面旧目录和已交付候选未改。
+Source code baseline `a93af429930fd83563e0e4f1ae4e3c6a24623b25`, research branch `codex/vfg-research-20261003`. Created before product source code modification `checkpoint/pre-vfg-research-20261003` and `E:/项目/Veyra/archives/vfg-research-20261003/source-before-vfg.bundle`, verify passes (71,358,976 bytes, SHA256 C5C5A64A401A3BC880B4715285313FF4327CD9A736BCB6ABFD31675A340AAFE2). The independent SDK probe was executed before this source code archive, and the product was not modified during this period; this plan is the basis for subsequent implementation. The original five repair branches are still a93af42, and main, desktop old directory and delivered candidates have not been changed.
 
-## 官方开放程度与硬件
+## Official openness and hardware
 
-- [官方功能文档（固定 SDK 1.3.0）](https://docs.nvidia.com/maxine/vfx/1.3.0/Filters/VideoFrameGeneration.html)：两张同尺寸帧输入，每次返回一个中间帧；倍率 API 为 2–8，也能指定 `(0,1)` 中的任意时间位置，提供 Low / Medium / High。输出缓冲会被下一次调用覆盖，需要及时消费或复制。
-- [官方 AI for Media 页面](https://developer.nvidia.com/topics/ai/generative-ai/ai-for-media)：2X / 4X 标为生产使用，6X / 8X 标为实验/评估。[R22 公告](https://forums.developer.nvidia.com/t/ai-for-media-r22-rel/382943)说明 6X 以上早期体验。公开包本机接受 6X、8X 的短调用，不据此把它们升级为产品验收。
-- Windows x64 的 VFG 官方支持 Ada / Blackwell，即 RTX 40 / 50 系；RTX 20 / 30、AMD / Intel 不在该功能官方范围。SDK 总体支持的显卡更多，不能拿总体支持表替代 VFG 的专项表。
-- [Windows SDK 前提](https://docs.nvidia.com/maxine/vfx/1.3.0/WindowsVFXSDK/GetStartedonWindows.html)：SDK 通用 x64 驱动基线为 570.65，具体功能仍需实际初始化。本机 RTX 5070 / 616.56 实际创建、加载、执行成功；用户 616.92 未直接测试。
-- [NGC VFG](https://catalog.ngc.nvidia.com/orgs/nvidia/maxine/collections/nvvfxvideoframegeneration/-)、[Core](https://catalog.ngc.nvidia.com/orgs/nvidia/maxine/resources/vfx_sdk_core/-)提供下载入口，Core 原生头文件与安装工具需 NGC 访问权限。正确 API 的匿名版本请求返回 401；最初旧 URL 404 只是路径错误。
-- [NVIDIA Python 包 0.2.0.0](https://pypi.org/project/nvidia-vfx/0.2.0.0/)于 2026-09-30 发布，内部 SDK 1.3.0.0；官方 `https://pypi.nvidia.com/nvidia-vfx/` 可匿名取得 Windows wheel，已实测。无需为本次独立调用向用户索要 NGC API key。
+- [Official Feature Documentation (Fixed SDK 1.3.0)](https://docs.nvidia.com/maxine/vfx/1.3.0/Filters/VideoFrameGeneration.html): Two frames of the same size are input, and an intermediate frame is returned each time; the magnification API is 2–8 and can also be specified. `(0,1)` Any time position in, providing Low / Medium / High. The output buffer will be overwritten by the next call and needs to be consumed or copied in time.
+- [Official AI for Media Page](https://developer.nvidia.com/topics/ai/generative-ai/ai-for-media): 2X/4X are marked for production use, 6X/8X are marked for experimental/evaluation. [R22 Announcement](https://forums.developer.nvidia.com/t/ai-for-media-r22-rel/382943)Description 6X or above early experience. The public package natively accepts short calls of 6X and 8X and does not upgrade them to product acceptance accordingly.
+- VFG for Windows x64 officially supports Ada/Blackwell, that is, RTX 40/50 series; RTX 20/30, AMD/Intel are not officially within the scope of this function. The SDK overall supports more graphics cards, and the overall support table cannot replace VFG's special table.
+- [Windows SDK Prerequisites](https://docs.nvidia.com/maxine/vfx/1.3.0/WindowsVFXSDK/GetStartedonWindows.html): The SDK universal x64 driver baseline is 570.65, and specific functions still need to be actually initialized. Native RTX 5070/616.56 was actually created, loaded, and executed successfully; user 616.92 did not test directly.
+- [NGC VFG](https://catalog.ngc.nvidia.com/orgs/nvidia/maxine/collections/nvvfxvideoframegeneration/-), [Core](https://catalog.ngc.nvidia.com/orgs/nvidia/maxine/resources/vfx_sdk_core/-)A download entrance is provided. Core native header files and installation tools require NGC access permissions. Requests to the anonymous version of the correct API returned 401; originally the old URL 404 was just the wrong path.
+- [NVIDIA Python package 0.2.0.0](https://pypi.org/project/nvidia-vfx/0.2.0.0/)Released on 2026-09-30, internal SDK 1.3.0.0; official `https://pypi.nvidia.com/nvidia-vfx/` Windows wheel can be obtained anonymously and has been tested. There is no need to ask the user for an NGC API key for this independent call.
 
-## 已固定的来源与身份
+## Fixed origin and identity
 
-官方样例 [NVIDIA-Maxine/VFX-SDK-Samples](https://github.com/NVIDIA-Maxine/VFX-SDK-Samples)，commit `52011f89c1741d06b40ea312af1f20be8be9ec62`（2026-09-30，v1.3.0.1）。MIT 原文、VFG README、CMake 和调用示例保存在 `E:/项目/Veyra/deps/vfg-samples-20261003`；它们展示 API 配置，不将样例的 OpenCV CPU 来回搬运路径用于正常播放。
+Official samples [NVIDIA-Maxine/VFX-SDK-Samples](https://github.com/NVIDIA-Maxine/VFX-SDK-Samples), commit `52011f89c1741d06b40ea312af1f20be8be9ec62`(2026-09-30, v1.3.0.1). The original MIT text, VFG README, CMake and calling examples are saved in `E:/项目/Veyra/deps/vfg-samples-20261003`; They show the API configuration and do not use the sample's OpenCV CPU round-trip path for normal playback.
 
-官方包 `nvidia_vfx-0.2.0.0-cp311-cp311-win_amd64.whl`，435,809,365 bytes，SHA256 `5aaf6a42bc6b6dbbf52fcb714194c994a6893cbbf7ada38bc2165a1f83e4a6fc`，与 NVIDIA index 一致。下载 `E:/项目/Veyra/downloads/vfg-research-20261003`；解压 `E:/项目/Veyra/deps/vfg-python-20261003`，35 文件、562,709,656 bytes，没有覆盖旧 0.1.0.1 / 1.2.0 审计目录。
+official package `nvidia_vfx-0.2.0.0-cp311-cp311-win_amd64.whl`, 435,809,365 bytes, SHA256 `5aaf6a42bc6b6dbbf52fcb714194c994a6893cbbf7ada38bc2165a1f83e4a6fc`, consistent with the NVIDIA index. download `E:/项目/Veyra/downloads/vfg-research-20261003`;Unzip `E:/项目/Veyra/deps/vfg-python-20261003`, 35 files, 562,709,656 bytes, does not overwrite the old 0.1.0.1 / 1.2.0 audit directory.
 
-关键文件均 Authenticode Valid / NVIDIA：
+Key files are Authenticode Valid/NVIDIA:
 
-| 文件 | 大小 | SHA256 |
+| document | size | SHA256 |
 |---|---:|---|
-| NVVideoEffects.dll（1.3.0.0） | 104560 | C6B042FC57BDB6BEA88C9C52CB951582377D3F1643ACF52A52D197195A1EA8F4 |
+| NVVideoEffects.dll (1.3.0.0) | 104560 | C6B042FC57BDB6BEA88C9C52CB951582377D3F1643ACF52A52D197195A1EA8F4 |
 | NVCVImage.dll | 2694256 | 689A64586C804468127647B7ED24ACC36A9A9780502FFE95AD11AA4FE3286A39 |
 | nvVFXVideoFrameGeneration.dll | 207321712 | 270CF4FFF9329908F9770D306CB51B910EE04323AF5520CD02A98A2E22ABA795 |
 | cudart64_12.dll | 584304 | 663B5FE65AA6C654B8B085A879F49DEB19F2CB033B8F2FF8DFFD06CDEFE0D1DB |
 
-样例 MIT、运行库的 NVIDIA 软件许可、模型的 NVIDIA Open Model License 分开记录。NGC 标注可商用/非商用；能下载和本地研发不直接证明每种包的再分发条件。正式包需核对实际组件许可证和源码许可证关系，不把 runtime/模型放源码 Git，不把这批新文件混进原白名单，不擅自上传。本次 wheel 内附许可仍是其实际提供的版本；网页更新条款及 Developer Program 的开发用途限制需在选择公开分发渠道时核实。
+The sample MIT, the NVIDIA software license of the runtime library, and the NVIDIA Open Model License of the model are recorded separately. The NGC annotation for commercial/non-commercial use; downloadability and local development does not directly prove the redistribution conditions of each package. The official package needs to check the relationship between the actual component license and the source code license. Do not put the runtime/model in the source code Git, do not mix these new files into the original whitelist, and do not upload them without authorization. The license included with this wheel is still the version actually provided; the web page update terms and the development usage restrictions of the Developer Program need to be verified when choosing a public distribution channel.
 
-## 本机短测结果
+## Short test results of this machine
 
-探针 `E:/项目/Veyra/tests/vfg-research-20261003/{first-probe,benchmark,benchmark-varying}.py`，日志 `E:/项目/Veyra/logs/vfg-research-20261003`；TEMP/TMP、CUDA/CuPy cache 均在 E 盘本任务 tmp。单探针超时分别 120 / 240 / 180 秒，实际正常结束。
+probe `E:/项目/Veyra/tests/vfg-research-20261003/{first-probe,benchmark,benchmark-varying}.py`,log `E:/项目/Veyra/logs/vfg-research-20261003`;TEMP/TMP and CUDA/CuPy cache are all in the E disk task tmp. The single probe timeout is 120/240/180 seconds respectively, and actually ends normally.
 
-- first-probe：1280×720 Medium / 2X 产生有限数值的真实输出；手动 shot_change 输出当前帧，最大误差 0.001961，在 RGB8 量化范围内。加载约 143ms、第一帧约 7.70ms，首次/热身成本与稳态分开。
-- benchmark：720p / 1080p / 4K Medium、1080p Low / High、1080p RGB10A2 各 2X / 4X，12 组全部正常返回。10-bit 仅证明打包输入调用，不据此宣称 PQ/HLG/scRGB 颜色或 HDR 画质通过。
-- benchmark-varying：3 套预分配的移动图块帧对轮换，热身后每档 12 个帧对；统计 CPU 提交到 CUDA deviceSynchronize 完成的整组耗时，包含 Python 包转换/提交，不是裸神经网络 GPU 时间。4X 为生成三张帧的合计，不是单张时间。
+- first-probe: 1280×720 Medium / 2X produces real output with limited values; manual shot_change outputs the current frame with a maximum error of 0.001961, within the RGB8 quantization range. Loading ~143ms, first frame ~7.70ms, first time/warmup cost separate from steady state.
+- benchmark: 720p / 1080p / 4K Medium, 1080p Low / High, 1080p RGB10A2 each 2X / 4X, all 12 groups returned normally. 10-bit only certifies packed input calls and does not make claims about PQ/HLG/scRGB color or HDR image quality.
+- benchmark-varying: 3 sets of pre-allocated moving tile frame pairs are rotated, 12 frame pairs per gear after warm-up; statistics of the entire set of time taken by the CPU to be submitted to CUDA deviceSynchronize, including Python package conversion/submission, not bare neural network GPU time. 4X is the total of three frames generated, not the time of a single frame.
 
-| 模式 | 2X 整组中位数 | 4X 整组中位数 |
+| model | 2X the median of the entire group | 4X the median of the entire group |
 |---|---:|---:|
 | 1080p Medium | 2.89ms | 8.46ms |
 | 4K Medium | 3.88ms | 11.97ms |
 | 1080p High | 14.59ms | 44.05ms |
 
-初次固定帧对的 1080p Low 为 0.73 / 2.18ms，RGB10A2 Medium 为 2.69 / 8.20ms；这两项没有轮换输入复测。初次 JSON 的 `allocatedCudaBytes` 字段实际为 `memGetInfo` 的 free/total，不能当作进程分配显存；轮换报告改为准确名称 `cudaFreeAndTotalBytes`。
+The initial fixed frame pair of 1080p Low is 0.73 / 2.18ms, and the RGB10A2 Medium is 2.69 / 8.20ms; these two items are not rotated for retesting. First time JSON `allocatedCudaBytes` The field is actually `memGetInfo` free/total, cannot be used as a process to allocate video memory; the rotation report is changed to the accurate name `cudaFreeAndTotalBytes`. 
 
-4X 的三个输出 SHA256 不同，红块质心随 t=0.25/0.5/0.75 从 714.65→722.00→729.81 推进；显式 t=0.4 输出正常，6X / 8X 公共 API 接受短调用。没有真实影片 AB、与 DLSS/XeSS/FSR 的同素材比较、Veyra NR+SR 叠加、D3D12/CUDA 互操作、呈现节奏或屏幕/操作延迟验收。最高档 1080p / 4X 单阶段约 44ms，已超过 30fps 的 33.3ms 源帧预算，不能默认全开。
+The three outputs of 4X are SHA256 different, the red block centroid advances from 714.65→722.00→729.81 with t=0.25/0.5/0.75; the explicit t=0.4 output is fine, and the 6X/8X public API accepts short calls. No real movie AB, same-material comparison with DLSS/XeSS/FSR, Veyra NR+SR overlay, D3D12/CUDA interop, rendering cadence or screen/operation latency acceptance. The highest-grade 1080p/4X single stage is about 44ms, which exceeds the 33.3ms source frame budget of 30fps and cannot be fully turned on by default.
 
-## 接入方式
+## Access method
 
-1. **独立 backend、共享图。** 新增 C++ VfgBackend，仅在支持的 NVIDIA adapter 上从绝对路径加载对应库，使用原生 NvVFX / NvCVImage API。先按 MIT 样例的 CreateEffect、SetCudaStream、SetU32(InputWidth/Height/Mode)、SetImage(previous/current/output)、Load、FrameMultiplier/FrameIndex、Run 顺序验证，不把 Python/CuPy 加为产品依赖。缺库、CUDA adapter LUID 不同、初始化失败时明确失败并保留可运行的已选后端。
-2. **GPU 互操作。** 现有 NVOF 是 D3D12 原生路径，不能当作已有 CUDA bridge。使用 [CUDA 外部资源互操作](https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/graphics-interop.html)共享 D3D12 buffer / fence，借 GPU 拷贝将输出纹理映射到 NvCVImage 的线性 CUDA buffer；producer signal→CUDA wait→Run/复制每个结果→CUDA signal→D3D12 queue wait，资源创建时注册、销毁时排空，不逐帧 CPU fence 等待，不做正常播放像素回读。
-3. **帧时序与资源。** 放在现有所有增强之后、字幕/OSD 之前，保留一套 A/B 源 PTS 与 FrameBatch/FrameLease、现有有界池和 consumer fence。每个生成帧按 A+(B-A)×t 标记时间与当前 epoch/revision，先消费/复制复用输出缓冲再调用下一张。VFG 从两帧推断运动，不需要外部深度、游戏运动向量或强制 NVOF；NR/SR 若仍需要光流，就保留其原有执行。
-4. **颜色与 reset。** 输入支持 RGBA/BGRA u8 或 RGB10A2，同一帧对三张图的尺寸/编码家族一致。利用图中现有最终编码边界，不能将 linear FP16 直接伪装为 u8 / PQ，也不能把 10-bit 等同 HDR 已验。seek、断点、丢帧、源切换、resize、暂停恢复、device-lost 清空 A/B 和租约，切镜头手动 ShotChange 只覆盖对应帧对，避免持续残留。
-5. **设置与导出。** 为 VFG 追加稳定 backend ID，原 0..3 不重排；保存 Low/Medium/High 与 2X/4X，列表/节点/会话/预设/导出任务快照同源。VFG 与其它 FG 共用当前最后一个补帧节点。导出使用返回的生成纹理和原 NVENC D3D12 路径，不靠录屏、不落到 CPU raw pipe；复核旧 crossVendorFrameGeneration 的替换分支，避免新 VFG 被误换成 DLSS。FrameBatch 当前容量 6，首期 2X/4X 可复用；8X 要单独扩大 pool、lease、倍率验证和测试，不能只加菜单项。
+1. **Independent backend, shared graph. ** Added C++ VfgBackend, only loads the corresponding library from the absolute path on the supported NVIDIA adapter, using the native NvVFX / NvCVImage API. First, verify the order of CreateEffect, SetCudaStream, SetU32(InputWidth/Height/Mode), SetImage(previous/current/output), Load, FrameMultiplier/FrameIndex, and Run of the MIT sample, and do not add Python/CuPy as a product dependency. Missing library, different CUDA adapter LUID, explicit failure on initialization failure and leaving the selected backend operational.
+2. **GPU interop. ** The existing NVOF is the D3D12 native path and cannot be regarded as an existing CUDA bridge. Using [CUDA External Resource Interop](https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/graphics-interop.html)Share D3D12 buffer/fence, use GPU copy to map the output texture to the linear CUDA buffer of NvCVImage; producer signal→CUDA wait→Run/copy each result→CUDA signal→D3D12 queue wait, register when the resource is created and empty when it is destroyed, no frame-by-frame CPU fence waiting, no normal playback pixel readback.
+3. **Frame timing and resources. ** Placed after all existing enhancements and before subtitles/OSD, keep a set of A/B source PTS with FrameBatch/FrameLease, existing bounded pools and consumer fences. Each generated frame is marked with time and current epoch/revision according to A+(B-A)×t, and the multiplexed output buffer is consumed/copied first and then the next frame is called. VFG infers motion from two frames without requiring external depth, game motion vectors, or forced NVOF; NR/SR retains its original implementation if optical flow is still required.
+4. **Color and reset. ** The input supports RGBA/BGRA u8 or RGB10A2, and the size/encoding family of the three images of the same frame are consistent. With the existing final encoding boundaries in the figure, linear FP16 cannot be directly disguised as u8 / PQ, nor can 10-bit be equated to HDR proven. seek, breakpoint, dropped frames, source switching, resize, pause and resume, device-lost clear A/B and lease, and manually switch shots with ShotChange to only cover the corresponding frame pair to avoid continued residue.
+5. **Setup and Export. ** Add stable backend ID to VFG, the original 0..3 will not be rearranged; save Low/Medium/High and 2X/4X, list/node/session/preset/export task snapshot from the same source. The VFG shares the current last frame generation node with other FGs. The export uses the returned generated texture and the original NVENC D3D12 path, without relying on screen recording or falling into the CPU raw pipe; review the replacement branch of the old crossVendorFrameGeneration to avoid the new VFG being mistakenly replaced by DLSS. The current capacity of FrameBatch is 6, and the first phase 2X/4X can be reused; 8X requires separately expanding the pool, lease, rate verification and testing, and cannot just add menu items.
 
-## 实施切片与验收
+## Implement slicing and acceptance
 
-- **P0 已完成：** 官方来源/API/硬件/许可调查、固定包与样例身份、独立 GPU 生成、档位预算短测；产品接入尚未实施。
-- **P1：** 原生 C++ SDK 头文件/依赖固定与 GPU bridge；先做传输 identity 和独立 VFG 输出，验证同 LUID、异步跨队列 fence、alpha/行距/格式、关闭/错误/resize，不能用假后端当实际推理通过。
-- **P2：** 共享图和列表/节点 UI、2X/4X、默认 Medium、参数保存与热切换。多来源保留媒体时间；NR/SR 支持既有链路，输出过载走现有预览调度策略。
-- **P3：** 视频导出接入与真实文件验证（源帧/生成帧/hold 计数、PTS/音频、24/30/60fps、1080p/4K、HDR 专项、取消/恢复）；不得以出口数量当生成质量。
-- **P4：** 同素材对照 DLSS/XeSS/FSR，快摇镜头、遮挡、细线、内嵌字幕/HUD、切镜头和真实采集/主机输入，低/中/高分开测；实机 cadence、持续播放、显存与操作延迟通过后再决定默认推荐。6X/8X 与任意目标帧率转换另验。
+- **P0 Completed:** Official source/API/hardware/license survey, fixed package and sample identity, independent GPU generation, stall budget short test; product integration has not been implemented yet.
+- **P1:** Native C++ SDK header file/dependency fixation and GPU bridge; first do the transmission identity and independent VFG output, verify the same LUID, asynchronous cross-queue fence, alpha/line spacing/format, close/error/resize, and cannot use a fake backend when the actual inference passes.
+- **P2:** Shared graph and list/node UI, 2X/4X, default Medium, parameter saving and hot switching. Preserve media time from multiple sources; NR/SR supports existing links, and the existing preview scheduling policy is adopted for output overload.
+- **P3:** Video export access and real file verification (source frame/generated frame/hold count, PTS/audio, 24/30/60fps, 1080p/4K, HDR specialization, cancel/restore); export quantity shall not be used as generation quality.
+- **P4:** Compare DLSS/XeSS/FSR with the same material, quick pan, occlusion, thin lines, embedded subtitles/HUD, camera cut and real capture/host input, low/medium/high separate testing; the default recommendation will be determined after passing the real machine cadence, continuous playback, video memory and operation delay. 6X/8X and any target frame rate conversion is verified separately.
 
-VFG 要等后一帧 B 到达，30fps 的源间隔是 33.3ms，60fps 是 16.7ms；这是两帧插值的前提，不是本机屏幕延迟测量，也不能假定它比现有 A/B 补帧再多一个源帧。文件可预读，实时采集/串流必须测完整延迟。基于目前证据，建议进入 P1/P2，保留已支持的后端；最终画质优劣和性能收益由同素材实测决定。
+The VFG has to wait for the next frame B to arrive. The source interval at 30fps is 33.3ms and at 60fps it is 16.7ms; this is the premise of two-frame interpolation, not a native screen delay measurement, nor can it be assumed that it has one more source frame than the existing A/B frame generation. Files are pre-readable, real-time capture/streaming must measure full latency. Based on the current evidence, it is recommended to enter P1/P2 and retain the supported backend; the final image quality and performance benefits will be determined by actual measurements of the same material.

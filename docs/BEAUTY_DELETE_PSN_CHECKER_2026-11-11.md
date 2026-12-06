@@ -1,24 +1,24 @@
-# 列表美颜删除与 PSNTools Account ID 入口
+# List beauty deletion and PSNTools Account ID entry
 
-分支 `codex/beauty-delete-psn-checker-20261111`，基线 `3e179db`，包含上一轮遮罩和 Patreon 源码。用户继续追加修复，应用构建仍暂缓。
+branch `codex/beauty-delete-psn-checker-20261111`, baseline `3e179db`, including the previous round of masks and Patreon source code. Users continue to add fixes, and application building is still suspended.
 
-- 列表美颜删除必须向实时引擎提交，最后一层也能删除，失败时保留可见卡片。
-- 去除美颜删除的淡出回调，删除被拒绝时仍保持卡片可见；新增可直接点击的垃圾桶按钮，菜单删除保留。
-- 删除内置 PSN OAuth 登录/回调/刷新实现，串流与设置页统一通过默认浏览器打开用户给定的 `https://www.psntools.com/psn/checker`。不附带账号或配对信息。
-- Account ID 手动粘贴到现有配对栏，继续支持数字和 8 字节 Base64，主机八位配对码、设备登录 PIN、唤醒和已保存配对保持。
-- 不清理用户数据中的历史授权文件或主机档案。当前代码不再读取或刷新旧 PSN 授权。
-- 更新双语说明与历史来源标注；Chiaki、JSON 等其他仍在使用的许可和依赖不删除。
+- List beauty deletion must be submitted to the real-time engine, and the last layer can also be deleted, leaving visible cards in case of failure.
+- Removed the fade-out callback for beauty deletion and kept the card visible when the deletion was rejected; added a directly clickable trash can button and retained the menu deletion.
+- Remove the built-in PSN OAuth login/callback/refresh implementation, and unify the streaming and settings pages to open the user-given page through the default browser. `https://www.psntools.com/psn/checker`. Does not come with account or pairing information.
+- Account IDs are manually pasted into existing pairing fields, continuing to support numbers and 8-byte Base64, host eight-digit pairing codes, device login PINs, wake-up and saved pairing retention.
+- Does not clean historical authorization files or host files in user data. The current code no longer reads or refreshes old PSN licenses.
+- Updated bilingual descriptions and historical source annotations; licenses and dependencies such as Chiaki, JSON, etc. that are still in use will not be deleted.
 
-验收分别记录 QML 删除与查询按钮回归、旧版复现、C++ 语法和多语言检查。网页自动读取返回 HTTP403，不能宣称已经验证该站查询或实际账号登录。应用、GPU 与真实主机未运行。
+Acceptance records QML deletion and query button regression, old version reappearance, C++ syntax and multi-language checks respectively. The web page is automatically read and HTTP 403 is returned. It cannot be claimed that the site query or actual account login has been verified. Application, GPU and real host are not running.
 
-报告、日志、临时文件、测试入口分别位于 `E:/项目/Veyra/{reports,logs,tmp,tests}/codex-beauty-psn-20261111`。
+Reports, logs, temporary files, and test entrances are located in `E:/项目/Veyra/{reports,logs,tmp,tests}/codex-beauty-psn-20261111`. 
 
-## 已执行检查
+## Check performed
 
-- 新 QML 删除测试 6/0/0：菜单删除中间层后剩余层可见、鼠标点击删除启用/关闭的最后一层、引擎拒绝后卡片仍可见。PS5 配对窗口测试 5/0/0：查询按钮路由、Account ID 编辑信号、旧 OAuth 操作消失、现有主机字段保留；两组均无 QML 警告，使用模拟桥接，不发起浏览器/真实主机请求。
-- 从基线 `3e179db` 提取旧 ProPage 的对照：3 passed、3 failed。旧版没有新增直接删除按钮（两种启停状态）；拒绝删除后卡片 opacity=0。中间层删除后的复用隐藏未在此对照复现，不将其列为已证实根因。首次旧版对照缺少测试目录内私有组件导入，补齐导入后才得到上述结果；初次失败日志保留。
-- MSVC `/Zs`：Chain、RemotePlay、QuickSmokeTests、ProfileStoreTests 四个翻译单元通过，不生成 OBJ/应用程序；相关单元启用现有实际工程宏。
-- 移除旧 OAuth 的源码、头文件、产品目标引用、桥接声明与调用、界面登录状态及已失效回调专用断言。保留本机配对存储测试和全部配对协议实现。
-- 多语言 2803 条，繁体/英文/日文缺失均 0，格式占位符错误 0。QML 语法和 Git 差异检查按本轮日志记录；未构建应用、未运行 C++ 回归程序或实际 PS5 串流。
+- New QML deletion test 6/0/0: The remaining layers are visible after the middle layer is deleted in the menu, the last layer that is enabled/disabled is deleted by mouse click, and the card is still visible after the engine rejects it. PS5 Pairing Window Test 5/0/0: Query button routing, Account ID edit signal, old OAuth actions gone, existing host field retained; no QML warnings for both groups, using simulated bridging, no browser/real host requests.
+- from baseline `3e179db` Controls for extracting old ProPage: 3 passed, 3 failed. The old version does not have a new direct delete button (two start and stop states); the card opacity=0 after refusing to delete. The reuse hidden after deletion of the middle layer is not reproduced in this comparison, and it is not listed as a confirmed root cause. The first old version comparison lacked the import of private components in the test directory, and the above results were obtained after completing the import; the log of the first failure was retained.
+- MSVC `/Zs`: Chain, RemotePlay, QuickSmokeTests, ProfileStoreTests four translation units pass, no OBJ/application is generated; the relevant units enable existing actual project macros.
+- Remove the old OAuth source code, header files, product target references, bridge declarations and calls, interface login status, and expired callback-specific assertions. Preserve native pairing store testing and full pairing protocol implementation.
+- There are 2803 items in multiple languages, 0 are missing in Traditional Chinese/English/Japanese, and 0 are in wrong format placeholders. QML syntax and Git diff checks are logged per round; no app is built, C++ regression is run, or actual PS5 streaming is done.
 
-最终复测指定 QML_DISK_CACHE_PATH 到任务 tmp。初轮未指定此项，检查到 Qt 默认共享缓存 C:/Users/123/AppData/Local/qmltestrunner 共72文件、1,647,592字节，未将其认定为本轮独占或删除。清单见 qt-cache.json。
+Final retest specifies QML_DISK_CACHE_PATH to task tmp. This item was not specified in the first round. Qt's default shared cache C:/Users/123/AppData/Local/qmltestrunner was found to have a total of 72 files and 1,647,592 bytes. It was not recognized as exclusive or deleted in this round. See qt-cache.json for the list.

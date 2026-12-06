@@ -590,7 +590,7 @@ The sponsor page (2026-10-19) adds Lucide `coffee` and `external-link` (as `exte
 
 ## Simple Icons brand glyphs (sponsor page, 2026-10-19)
 
-设置 → 赞助作者 draws the TikTok (Douyin uses the same mark), X, GitHub, YouTube, Ko-fi, WeChat and Alipay
+Settings → Sponsored Authors draws the TikTok (Douyin uses the same mark), X, GitHub, YouTube, Ko-fi, WeChat and Alipay
 glyphs from [Simple Icons](https://github.com/simple-icons/simple-icons) 16.34.0 (npm `simple-icons`, CC0-1.0).
 `tools/qt_probe/make-sponsor-icons.py` places the unmodified path data on coloured tiles in `qml/Veyra/sponsor/*.svg`;
 the Ko-fi glyph is split into its subpaths to colour the cup the way Ko-fi's own button does. CC0 covers the
@@ -762,7 +762,7 @@ project's rule against driver-cache binaries. It ships only as a Release runtime
 asset (never in Git), listed in `release-runtime-manifest.json` by
 `scripts/package-portable.ps1` from 2.0.8.
 
-Veyra's "DLSS 性能模式" switch adds this directory ahead of
+Veyra's "DLSS performance mode" switch adds this directory ahead of
 `runtime/experimental` in the NGX feature path and creates DLSS-G with NVIDIA's
 create-time parameter `DLSSG.LiteCandidateBlendingEnabled = 1`. The switch is
 off by default, export keeps the standard model, and RTX 40/30 (whose
@@ -988,21 +988,21 @@ Create/Evaluate preflight, with inherited mapping, process job, exact adapter
 selection and cancellation; it is not upstream wrapper code or a quality gate.
 
 
-## Media Foundation encoder（系统硬件编码路径，移植自 FFmpeg mfenc.c）
+## Media Foundation encoder (system hardware encoding path, ported from FFmpeg mfenc.c)
 
-Source: FFmpeg n9.0.1 `libavcodec/mfenc.c` 与 `libavcodec/mf_utils.c`
-（LGPL-2.1-or-later；本地源码 `C:\veyra-deps\ffmpeg-ps5-slices-source`）。
-`src/sink/MfVideoEncoder.cpp` 移植了其中被证明可用的部分：`MFTEnumEx` 硬件枚举与激活、
-`MF_TRANSFORM_ASYNC_UNLOCK` 异步解锁、输入/输出媒体类型协商、`ICodecAPI`
-（码率/低延迟/GOP/B 帧/质量）设置、事件驱动的 `ProcessInput`/`ProcessOutput` 循环、
-`MFT_MESSAGE_COMMAND_DRAIN` 收尾，以及 `MF_MT_MPEG_SEQUENCE_HEADER`（SPS/PPS）
-作为封装 extradata。
+Source: FFmpeg n9.0.1 `libavcodec/mfenc.c` and `libavcodec/mf_utils.c`
+(LGPL-2.1-or-later; local source code `C:\veyra-deps\ffmpeg-ps5-slices-source`). 
+`src/sink/MfVideoEncoder.cpp` Ported the parts that proved useful:`MFTEnumEx` Hardware enumeration and activation,
+`MF_TRANSFORM_ASYNC_UNLOCK` Asynchronous unlocking, input/output media type negotiation,`ICodecAPI`
+(Bitrate/Low Latency/GOP/B Frame/Quality) settings, event driven `ProcessInput`/`ProcessOutput` cycle,
+`MFT_MESSAGE_COMMAND_DRAIN` finishing, and `MF_MT_MPEG_SEQUENCE_HEADER` (SPS/PPS)
+as encapsulated extradata.
 
-Veyra 的差异（非上游代码）：输入不是 AVFrame，而是 Veyra 自己 D3D12 图渲染出的 NV12
-经 readback 打包；枚举结果按当前显卡厂商优选并对每个候选做完整契约协商（一台机器上可能
-同时装着多家驱动的编码 MFT）；首个样本与 GOP 边界强制关键帧；码流直接交给 Veyra 的
-MP4 封装路径。MFT 本身属于 Windows 与显卡驱动，不随包分发。FFmpeg 采用
-LGPL-2.1-or-later，与 Veyra 的 GPLv3 兼容；上游作者归属见上。
+Veyra's difference (not upstream code): the input is not AVFrame, but NV12 rendered by Veyra's own D3D12 graph
+Packaged by readback; the enumeration results are selected according to the current graphics card manufacturer and a complete contract negotiation is performed for each candidate (possible on one machine)
+Encoding MFT with multiple drivers installed at the same time); first sample and GOP boundary forced keyframe; code stream is passed directly to Veyra's
+MP4 encapsulation path. MFT itself belongs to Windows and graphics card driver and is not distributed with the package. FFmpeg adopts
+LGPL-2.1-or-later, compatible with Veyra's GPLv3; upstream author attribution as above.
 
 ## RTX Video HDR (local integration, 2026-09-18)
 
@@ -1041,7 +1041,7 @@ files, the QueryInterface IDs of NvAPI_DISP_GetDisplayIdByDisplayName,
 NvAPI_Disp_GetVRRInfo and NvAPI_DISP_GetMonitorCapabilities and renamed
 NV_GET_VRR_INFO_V1 and NV_MONITOR_CAPABILITIES_V1 (generic capability bits)
 layouts (checked against the commit above). It only reads the monitor's
-variable-refresh support and state, for diagnostics and to enable the 可变刷新
+variable-refresh support and state, for diagnostics and to enable the variable refresh
 switch; this monitor query never changes driver settings. Same loading rules and the same
 license as above.
 
@@ -1333,7 +1333,7 @@ and local validation details are in `docs/PR44_HDR_DISPLAY_REPORT_2026-10-16.md`
 
 The user supplied `veyra-2.0.8-local-changes.patch` (16,129 bytes, SHA256
 `f0c74f69c37c82f3efeb4e7d89d972352fad12258328dc01d0e09237e7612b1c`)
-and `Veyra-2.0.8-源码改动说明.md` (SHA256
+and `Veyra-2.0.8-Source code change instructions.md` (SHA256
 `a06ee46d6df240b2380ee08283b23088577c0ac28f4d313e236c0166aca53c16`),
 based on Veyra `33b22b9138a00ffc9a5e5077215d997ce328a2d1` (GPL-3.0).
 The supplied files contain no author name; none is invented here. Originals and

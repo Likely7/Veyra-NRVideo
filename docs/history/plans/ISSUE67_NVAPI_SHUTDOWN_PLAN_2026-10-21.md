@@ -1,43 +1,43 @@
-# #67 NR 退出卡住修复
+# #67 NR exit stuck fix
 
-用户停止 Lecram，改为修复 Likely7/Veyra-NRVideo#67。从 nrvideo/main 4ae285b 在 codex/issue67-nvapi-shutdown-20261021 隔离实施，存档 checkpoint/pre-issue67-nvapi-shutdown-20261021；Lecram、全屏及其他任务保持。
+User stopped Lecram and instead fixed Likely7/Veyra-NRVideo#67. Isolated implementation from nrvideo/main 4ae285b in codex/issue67-nvapi-shutdown-20261021, archived checkpoint/pre-issue67-nvapi-shutdown-20261021; Lecram, fullscreen and other tasks remain.
 
-## 证据与边界
+## evidence and boundaries
 
-报告为 RTX3090、616.92、SF310.9.16，关闭后等待20秒被 watchdog终止。日志最后为 snippet module freed，但同份报告写明 architecture rewrite not installed。该版本策略早于 NVAPI 加载即返回，archLookupSlot_为空，因此 hadAmpere=false，不执行 ClearAmpereContext。作者认定的阻塞调用和跨进程遗留状态都没有堆栈证明，不能作为已确认根因。
+The report is RTX3090, 616.92, SF310.9.16. After shutting down, wait 20 seconds and be terminated by watchdog. The log ends with snippet module freed, but the same report states architecture rewrite not installed. This version policy is returned earlier than NVAPI loading, archLookupSlot_ is empty, so hadAmpere=false, ClearAmpereContext is not executed. The blocking calls and cross-process legacy states identified by the author have no stack proof and cannot be used as confirmed root causes.
 
-旧兼容路径确实存在逐图 FreeLibrary(nvapi64.dll)；SF 的 NR/NGX 也可能持有该驱动模块。修复加载的生命周期隐患，并将原先未区分的 adapter结束、core保留检查、Shutdown1外调分开记录。仍复现时需对应阶段的线程堆栈，不能仅根据最后日志猜测。
+The old compatibility path does exist for image-by-image FreeLibrary(nvapi64.dll); SF's NR/NGX may also hold this driver module. Fix the hidden life cycle risks of loading, and record the previously undifferentiated adapter termination, core retention check, and Shutdown1 external call separately. When reproducing, the thread stack of the corresponding stage must be used, and cannot be guessed based on the last log alone.
 
-## 实施
+## implement
 
-1. NR DLL 加载前，通过绝对 System32 路径一次性加载并 PIN 系统 NVAPI。并发首次调用只执行一次；后续返回借用句柄。不在析构中卸载，也不调用全局 NvAPI_Unload，不改驱动/文件/模型。加载或固定失败明确拒绝 NR，不伪报成功。
-2. 旧 Ampere 上下文只借用该句柄，失败回滚/正常卸载清理本图指针及IAT，仍正常释放 NR features、参数、NR模块、NGX核心和GPU纹理。SF版本仍不安装架构改写。不会按图累积模块引用/显存。
-3. 增加关闭阶段成对日志，保留20秒保护，不改变UI刷新、补帧/颜色/采集/调度。
-4. 实际系统 NVAPI 并发/消费者释放/PIN回归，旧NR兼容安装/恢复循环，SF/原版实际视频与运行库切换、关闭后重新启动。单测≤300秒，构建≤900秒、并发2；本机5070不能代表3090验收。
+1. Before loading the NR DLL, load it once and PIN the system NVAPI via an absolute System32 path. The first concurrent call is executed only once; subsequent calls return the borrowed handle. It will not be unloaded in the destructor, nor will it call the global NvAPI_Unload, and will not change the driver/file/model. Explicitly reject NR on loading or pinning failure and do not falsely report success.
+2. The old Ampere context only borrows this handle. Failure rollback/normal uninstallation cleans up the image pointer and IAT, and still releases NR features, parameters, NR modules, NGX cores and GPU textures normally. The SF version still does not install schema overrides. Module references/video memory are not accumulated per graph.
+3. Add paired logs in the shutdown phase, retain 20 seconds of protection, and do not change UI refresh, frame generation/color/capture/scheduling.
+4. Actual system NVAPI concurrency/consumer release/PIN regression, old NR compatible installation/restore loop, SF/original actual video and runtime switching, shutdown and restart. Single test ≤300 seconds, build ≤900 seconds, concurrency 2; local 5070 cannot represent 3090 acceptance.
 
-Windows PIN契约：https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandleexw （固定模块保留到进程结束）。只保留驱动模块映射，不保留NR feature/视频资源，也不保证第三方驱动内部Shutdown不阻塞。
+Windows PIN contract: https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandleexw (fixed module is retained until the end of the process). Only the driver module mapping is retained, NR feature/video resources are not retained, and there is no guarantee that the internal Shutdown of the third-party driver will not block.
 
-所有构建、测试、日志、临时文件和存档：E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/issue67-nvapi-shutdown-20261021。仅本地修复/验证，不合main/push/发布/评论/关机，不派Agent。结果补充 WORKLOG。
+All builds, tests, logs, temporary files and archives: E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/issue67-nvapi-shutdown-20261021. Only local repair/verification, not compatible with main/push/publish/comment/shutdown, no agent will be sent. Results supplement WORKLOG.
 
-## 实际验收
+## Actual acceptance
 
-2026-10-21，本机 RTX5070 / 616.56，独立构建7目标通过（241.2秒、Ninja并发2）。命令：`py -3.11 -X utf8 -B E:/项目/Veyra/tmp/issue67-nvapi-shutdown-20261021/build.py`；其调用本树 `scripts/acceptance/claude-beauty-build.py --task issue67-nvapi-shutdown-20261021 --label 2.1.0-issue67 --template-cache E:/项目/Veyra/build/bilibili-2.1.0-20261019/CMakeCache.txt --parallel 2`，逐项传入下表目标及 veyra_qml_ui。
+2026-10-21, native RTX5070 / 616.56, independent build 7 goals passed (241.2 seconds, Ninja concurrency 2). Order:`py -3.11 -X utf8 -B E:/项目/Veyra/tmp/issue67-nvapi-shutdown-20261021/build.py`;which calls this tree `scripts/acceptance/claude-beauty-build.py --task issue67-nvapi-shutdown-20261021 --label 2.1.0-issue67 --template-cache E:/项目/Veyra/build/bilibili-2.1.0-20261019/CMakeCache.txt --parallel 2`, pass in the following table targets and veyra_qml_ui item by item.
 
-私有运行目录 `E:/项目/Veyra/tests/issue67-nvapi-shutdown-20261021/app`，只借用已发布包的运行组件，配置独立复制，不复制真实用户偏好。单次测试命令及回执在 `logs/issue67-nvapi-shutdown-20261021/checks-20261021-223100/receipt.json`（所有路径相对 E:/项目/Veyra）。执行脚本为同任务 tmp/checks.py；全部单测≤14秒。
+Private run directory `E:/项目/Veyra/tests/issue67-nvapi-shutdown-20261021/app`, only borrowing the running components of the published package, the configuration is copied independently, and the real user preferences are not copied. The single test command and receipt are in `logs/issue67-nvapi-shutdown-20261021/checks-20261021-223100/receipt.json`(All paths are relative to E:/项目/Veyra). The execution script is the same task tmp/checks.py; all single tests are ≤14 seconds.
 
-| 测试目标 | 结果 |
+| Test target | result |
 | --- | --- |
-| veyra_nvapi_lifetime_tests | 8线程首次竞态、512次借用、64次配对加载释放、额外释放后PIN仍有效，系统路径正确，退出0 |
-| veyra_nr_ampere_tests | 实际旧310.8.0模块，兼容IAT安装/恢复3次、重复unload、系统函数不变，退出0；未在30系执行NR |
-| veyra_nr_runtime_assertion_tests | 版本/架构策略断言通过，SF310.9.16仍走真实架构 |
-| veyra_nr_model_settings_tests | 模型开关/预设/会话与AMD设置回归通过，failures=0 |
-| veyra_nr_core_cache_contract_tests | 真实NGX参数容量失败/借用拒绝/重建/最终关闭通过，参数归零，deviceRemoved=0；Shutdown1成功、48.400ms |
-| veyra_nr_runtime_switch_tests ×2独立进程 | GTA6 4K输入，SF性能/旧模型/原版切换均推理并保存实际输出；NR直接开启状态下停止233.588ms、201.799ms；同进程重新打开视频并再次NR停止成功，进程正常退出0 |
+| veyra_nvapi_lifetime_tests | 8 threads first race, 512 borrows, 64 pairing load releases, PIN is still valid after additional releases, system path is correct, exit 0 |
+| veyra_nr_ampere_tests | Actual old 310.8.0 module, compatible with IAT installation/restoration 3 times, repeated unload, system functions unchanged, exit 0; NR not executed in 30 series |
+| veyra_nr_runtime_assertion_tests | Version/architecture policy assertion passed, SF310.9.16 still follows the real architecture |
+| veyra_nr_model_settings_tests | Model switch/preset/session with AMD settings regression passed, failures=0 |
+| veyra_nr_core_cache_contract_tests | Real NGX parameter capacity failed/borrowing refused/rebuilding/final shutdown passed, parameters reset to zero, deviceRemoved=0; Shutdown1 successful, 48.400ms |
+| veyra_nr_runtime_switch_tests ×2 independent processes | GTA6 4K input, SF performance/old model/original switching all infer and save the actual output; NR is directly turned on and stops at 233.588ms and 201.799ms; reopen the video in the same process and stop NR again successfully, and the process exits normally 0 |
 
-两个真实视频进程各只加载/固定NVAPI一次，分别5次NR卸载完成、4对NGX Shutdown1完整返回（35.943–43.705ms），各4次SF绕过架构兼容；无engine-hang。8张实际输出均3840×2160且非黑帧（只验证输出有效，不宣称画质提升）。供体及私有两种NR DLL SHA不变，未改任何运行库字节。
+The two real video processes each load/fix NVAPI only once, complete NR uninstallation 5 times respectively, complete NGX Shutdown1 returns 4 times (35.943–43.705ms), and bypass SF architecture compatibility 4 times each; no engine-hang. The actual output of the 8 pictures is all 3840×2160 and non-black frames (only verifying that the output is valid, not claiming improvement in image quality). The SHA of both donor and private NR DLLs remains unchanged, and no runtime library bytes are changed.
 
-结果索引：`E:/项目/Veyra/reports/issue67-nvapi-shutdown-20261021/final.json`；构建日志 `logs/issue67-nvapi-shutdown-20261021/build-20261021-222653/`。源改动仅NR驱动模块生命周期与关闭日志，不增加逐帧处理/等待，不改变UI频率、GPU优先级或20秒watchdog。PIN保留的是固定一份NVAPI模块映射；NR模型、特征、参数、纹理和NGX核心仍释放，不是保留显存资源规避问题。
+Result index:`E:/项目/Veyra/reports/issue67-nvapi-shutdown-20261021/final.json`;Build log `logs/issue67-nvapi-shutdown-20261021/build-20261021-222653/`. The source changes only include the NR driver module life cycle and shutdown logs, do not increase frame-by-frame processing/waiting, and do not change the UI frequency, GPU priority or 20-second watchdog. What PIN retains is a fixed copy of the NVAPI module mapping; NR models, features, parameters, textures and NGX cores are still released, instead of retaining video memory resources to avoid problems.
 
-验收过程中一次汇总脚本因混合编码日志按严格UTF8读取失败（UnicodeDecodeError）；改为保留原文件、容错读取ASCII阶段字段后汇总通过，没有重跑或修改原始结果。第一次停止视频时出现FFmpeg packet corrupt/Invalid NAL size文字，第二轮未出现；两轮重开均正常，未触发引擎失败。另有既存swscaler d3d12输入警告，本轮不改解码路径，也不宣称修复这些文字。
+During the acceptance process, a summary script failed to read the mixed encoding log according to strict UTF8 (UnicodeDecodeError); instead, the original file was retained, the ASCII stage fields were read with fault tolerance, and the summary passed without re-running or modifying the original results. The FFmpeg packet corrupt/Invalid NAL size text appeared when the video was stopped for the first time, but did not appear in the second round; both restarts were normal and the engine failed was not triggered. There are also existing swscaler d3d12 input warnings. This round does not change the decoding path, nor does it claim to repair these words.
 
-**限制**：没有RTX3090或616.92，未在本机复现原20秒阻塞，也没有该用户dump。本改动是针对可确认的卸载风险的修复与SF路径防护，不能据此宣称已经证实原用户根因或彻底修好3090。若原机仍复现，用新增成对日志区分NR卸载、core设备健康检查、Shutdown1，并取对应线程dump，避免继续猜驱动内部行为。未发布测试包、未合main、未push、未关闭issue。
+**Limitations**: There is no RTX3090 or 616.92, the original 20-second blocking is not reproduced on this machine, and there is no dump for this user. This change is for the repair and SF path protection of identifiable uninstall risks. It cannot be claimed that the original user root cause has been confirmed or 3090 has been completely repaired. If the original machine still reappears, use the new paired logs to distinguish NR uninstallation, core device health check, and Shutdown1, and take the corresponding thread dump to avoid continuing to guess the internal behavior of the driver. The test package has not been released, the main has not been merged, the issue has not been pushed, and the issue has not been closed.

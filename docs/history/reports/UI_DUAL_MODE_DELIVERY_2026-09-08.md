@@ -1,61 +1,61 @@
-# Veyra 双模式原生界面交付记录
+# Veyra dual-mode native interface delivery record
 
-日期：2026-09-08。用户授权先建立本地Git存档、完成已批准UI0–UI9方案，并在完成后关机。基线存档：`ddc515d`。本次不使用用户拒绝的设计技能，不修改专有运行时，不占用采集视频流，不发布或上传项目。
+Date: 2026-09-08. User authorization first creates a local Git archive, completes the approved UI0–UI9 scheme, and shuts down the computer after completion. Baseline archive:`ddc515d`. This time, no user-rejected design skills are used, no proprietary runtime modifications are made, no capture video streams are used, and no projects are published or uploaded.
 
-状态：UI0–UI9限定本机软件施工与短测完成，用户视觉/实卡验收待进行。受保护旧delivery gate仍因23帧断言失败，未改文件或冒充PASS。旧Phase 0–7字段保留历史含义，不用UI改版宣布公开首发完成。
+Status: UI0–UI9 limited local software construction and short testing completed, user visual/actual card acceptance is pending. The protected old delivery gate still failed to assert due to frame 23, the file was not changed or PASS was impersonated. The old Phase 0–7 fields retain their historical meaning, and no UI revision is required to announce the completion of the public launch.
 
-## 1. 实际界面与交互
+## 1. Actual interface and interaction
 
-- 默认日常模式：深蓝渐变背景、单一影院画面、橙色细进度条、居中圆形播放键和矢量音量/字幕/全屏图标。提供视频、采集配置、最近文件、总增强和预设选择。
-- 专业模式：黑色外壳、窄图标栏、圆角视频与参数卡片、底部播放/尺寸信息卡、独立NR阶段耗时仪表。增强、补帧、预设、导出集中在右侧。
-- 模式切换保持同一个video HWND和source session，不重新打开媒体、不加载另一套增强预设。专业比较状态单独记住；返回日常恢复正常增强显示。
-- 800×600窗口可展开参数栏，展开时预览收窄，参数与画面各有独立区域。右栏可滚动，期望/已应用版本和错误区固定。窗口控件使用原生编辑/选择语义和统一深色绘制。
-- 全屏支持F11、Alt+Enter、视频双击、按钮及Esc恢复。编辑框内V、空格保持输入；专业V比较不会占用输入框。
-- 总开关真实旁路NR/SR/补帧，恢复时使用配置快照；失败按来源会话与被拒绝的确切事务恢复UI，不把任意新版本号误判为失败。
-- 独立字幕层在FG后的桌面合成阶段显示，中文和英文两行透明字幕已在实际窗口验证。应用内音量通过真实PCM增益渐变生效。
+- Default daily mode: dark blue gradient background, single cinema screen, orange thin progress bar, centered circular play button and vector volume/subtitle/full screen icons. Provides video, capture configuration, recent files, total enhancement and preset selection.
+- Professional mode: black shell, narrow icon bar, rounded corner video and parameter cards, bottom playback/size information card, independent NR stage time-consuming meter. Enhancement, frame generation, presets, and export are concentrated on the right.
+- Mode switching maintains the same video HWND and source session without reopening the media or loading another set of enhanced presets. The professional comparison status is remembered separately; return to daily to restore normal enhanced display.
+- The parameter bar can be expanded in the 800×600 window, and the preview will be narrowed when expanded. The parameters and the screen each have independent areas. Right column scrollable, expected/applied version and error areas fixed. Window controls use native edit/selection semantics and uniform dark drawing.
+- Full screen supports F11, Alt+Enter, video double-click, button and Esc recovery. Keep input with V and spaces in the edit box; professional V will not occupy the input box.
+- The master switch truly bypasses NR/SR/frame generation, and uses configuration snapshots during recovery; failure restores the UI based on the source session and the exact rejected transaction, and does not misjudge any new version number as a failure.
+- The independent subtitle layer is displayed in the desktop synthesis stage after FG, and the two lines of Chinese and English transparent subtitles have been verified in the actual window. In-app volume is effected via real PCM gain ramps.
 
-本次复现参考图的配色、空间关系、卡片形态、控制条与图标语言。它是实际播放器界面；未把参考图贴进程序冒充实现，也不宣称无人机仪表、影视素材和每个像素均与参考图相同。
+This reproduction refers to the color matching, spatial relationship, card form, control strips and icon language of the reference image. It is an actual player interface; no reference pictures are pasted into the program to pretend to be implemented, nor are the drone instruments, film and television materials, and every pixel claimed to be the same as the reference pictures.
 
-## 2. 已补齐的工程功能
+## 2. Completed engineering functions
 
-| 区域 | 实现与边界 |
+| area | Realization and boundaries |
 |---|---|
-| UI组织 | `main.cpp`只保留入口，壳、布局、主题、采集配置、字幕、偏好各自独立；继续使用Win32/D3D12共享引擎 |
-| 参数 | 7项模型与5项变化量参数、严格值域/整数验证、120ms滑杆去抖、整套应用及回滚；隐藏/换页取消未发出的提交 |
-| 偏好 | UI偏好独立版本化文件；确认成功的增强快照另存；坏文件保留；正常重启始终日常模式 |
-| 采集配置 | 设备与格式查询在独立COM工作任务中进行，连接需要明确选择；本次只看配置/枚举，未开始采集 |
-| 音量 | 文件WASAPI浮点PCM约5ms增益渐变；采集使用自身DirectShow图音量能力，不修改系统总音量 |
-| 后台导出 | 同EXE无界面worker、匿名映射冻结完整设置、受限继承句柄列表、Job Object随父进程关闭清理；继续调用共享VideoExportJob |
-| 导出控制 | 暂停/继续、取消、观看优先、封装/验证状态；源帧/生成/Hold/编码实数计数和作业ID/冻结版本；取消保留partial |
-| 进度 | 使用源PTS减视频起始PTS；编码阶段最多99%，IPC最多99.9%，确认子进程成功退出才给100% |
-| 诊断 | 在专业区域显示实际GPU/CPU/帧身份和失败信息；先脱敏预览再复制，无自动上传 |
+| UI organization | `main.cpp`Only the entrance is retained, and the shell, layout, theme, capture configuration, subtitles, and preferences are independent; continue to use the Win32/D3D12 shared engine |
+| parameter | 7 models and 5 variation parameters, strict range/integer verification, 120ms slider debounce, complete application and rollback; hide/page change to cancel unsent submissions |
+| Preference | UI preference for independent versioned files; confirmed successful enhanced snapshot save; bad files retained; normal restart always in daily mode |
+| capture configuration | The device and format query is performed in an independent COM task, and the connection needs to be explicitly selected; this time only the configuration/enumeration is looked at, and capture has not been started. |
+| volume | The file WASAPI floating point PCM has a gain gradient of about 5ms; capture uses its own DirectShow graphic volume capability and does not modify the total system volume. |
+| Background export | Same as EXE interfaceless worker, anonymous mapping freezes complete settings, restricted inheritance handle list, Job Object is closed and cleaned up with the parent process; continue to call the shared VideoExportJob |
+| export control | Pause/Resume, Cancel, View Priority, Encapsulation/Verification Status; Source Frame/Generate/Hold/Encoded Real Count and Job ID/Freeze Version; Cancel Hold Partial |
+| schedule | Use the source PTS minus the video starting PTS; the encoding stage is up to 99%, the IPC is up to 99.9%, and 100% will be given after confirming that the child process exits successfully. |
+| diagnosis | Display actual GPU/CPU/frame identity and failure information in the professional area; desensitize preview first and then copy, no automatic upload |
 
-观看优先只在完整导出源帧之间让出时间，不丢源帧、不暗中降低导出质量。两个作业仍共享物理GPU，不保证任意4K/4X组合同时实时。NR仪表显示单阶段GPU测量，不是整图耗时或显示延迟。
+View Priority only allows time between complete exports of source frames, without losing source frames or implicitly degrading export quality. The two jobs still share the physical GPU, and there is no guarantee that any 4K/4X combination will be real-time at the same time. The NR meter shows single-stage GPU measurements, not overall image time or latency.
 
-## 3. 文件与构建
+## 3. Files and Build
 
-主要改动：
+Major changes:
 
-- `apps/veyra/main.cpp`、`apps/veyra/ui/*`、`SettingsWindow.*`、`TelemetryWindow.*`、`veyra.manifest`。
-- `include/veyra/engine/*`和`src/engine/*`中的EngineController、ExportJobManager、VideoExportJob。
-- `FFmpegVideoDecoder.*`、`MediaFileSource.cpp`、`EnhanceGraph.cpp`：有上限的文件解码并行和上传拷贝优化。
-- `include/veyra/sink/AudioGain.h`、`WasapiAudioSink.*`、`CaptureCardSource.*`。
-- `CMakeLists.txt`、`tests/unit/UiContractTests.cpp`、`tests/integration/MediaFileSourceTests.cpp`、`scripts/acceptance/ui-dual-mode.ps1`及`ui-4k-regression.ps1`。
-- 本报告、使用指南、交付状态、WORKLOG和loop恢复记录。
+- `apps/veyra/main.cpp`, `apps/veyra/ui/*`, `SettingsWindow.*`, `TelemetryWindow.*`, `veyra.manifest`. 
+- `include/veyra/engine/*`and`src/engine/*`EngineController, ExportJobManager, VideoExportJob in.
+- `FFmpegVideoDecoder.*`, `MediaFileSource.cpp`, `EnhanceGraph.cpp`: Capped file decoding parallelism and upload copy optimization.
+- `include/veyra/sink/AudioGain.h`, `WasapiAudioSink.*`, `CaptureCardSource.*`. 
+- `CMakeLists.txt`, `tests/unit/UiContractTests.cpp`, `tests/integration/MediaFileSourceTests.cpp`, `scripts/acceptance/ui-dual-mode.ps1`and`ui-4k-regression.ps1`. 
+- This report, usage guide, delivery status, WORKLOG and loop recovery records.
 
-构建命令：
+Build command:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root . -Preset x64-release
 ```
 
-最终应用构建日志：`logs/ui-dual-mode/build-upload-direct.log`，exit0；随后仅增加解码集成检查，`build-threaded-test.log`构建exit0、约2.48秒，未改变应用二进制。EXE SHA256：`2DE33230CD3A6556BC8E1399DD93BB8959B8EF37B2BACEF23D1486590AA4D3C6`。入口仍为项目根目录`Veyra.cmd`，不是安装包，不应移动项目路径。
+Final application build log:`logs/ui-dual-mode/build-upload-direct.log`,exit0; then only add decoding integration check,`build-threaded-test.log`Build exit0, about 2.48 seconds, no changes to the application binary. EXE SHA256:`2DE33230CD3A6556BC8E1399DD93BB8959B8EF37B2BACEF23D1486590AA4D3C6`. The entry is still the project root directory`Veyra.cmd`, is not an installation package and the project path should not be moved.
 
-透明子窗口需要现代Windows兼容性声明；已补入manifest，并对PARGB画布直接绘制，记录UpdateLayeredWindow结果。技术依据：[Microsoft Window Features](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features)、[应用兼容性manifest](https://learn.microsoft.com/en-us/windows/win32/w8cookbook/application--executable--manifest)。
+Transparent child windows require a modern Windows compatibility statement; the manifest has been added, and the PARGB canvas is drawn directly, and the UpdateLayeredWindow results are recorded. Technical basis: [Microsoft Window Features](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features), [Application compatibility manifest](https://learn.microsoft.com/en-us/windows/win32/w8cookbook/application--executable--manifest). 
 
-## 4. 实测与证据
+## 4. Actual measurements and evidence
 
-每次测试调用最多300秒，构建单独计时；历史累计保留而不作为后续调用剩余额度。所有视频来自项目合成素材或由它生成的测试音视频；没有使用用户采集内容。
+Each test call lasts up to 300 seconds, and the build is timed separately; the historical accumulation is retained and is not used as the remaining quota for subsequent calls. All videos come from project composites or test audio and video generated by it; no user capture content is used.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-dual-mode.ps1 -Root . -MaxRuntimeSeconds 300 -Case all
@@ -64,70 +64,70 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.p
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-4k-regression.ps1 -Root . -MaxRuntimeSeconds 300
 ```
 
-| 调用 | 真实结果 |
+| call | real results |
 |---|---|
-| UI全套 `de337338b71e43618c4beaa488d54afb` | PASS，15子检查exit0，109.583秒；EXE为上列2DE332… |
-| Repair v2 `joint-91436d0b0f4145c2b6fe6794ff146c68` | 18项全部exit0；子进程计时合计70.712秒（不是整个脚本墙钟）；整次调用受300秒限制 |
-| 受保护delivery `39c5c9d100234c92beaf7eb5d5cab1c0` | **FAIL**，34.736秒；14检查先通过，旧23帧断言失败，后续HEVC/cancel未在该gate执行 |
-| 当前4K合同补测 `4k-f764b1a5ef894f46b050cbbf728103ec` | PASS，23检查，14.178秒；两codec原生4K CFR、AAC、实际解码、取消，以及4K B帧多线程输入的EOF/seek均通过；不替代受保护gate |
+| UI complete set `de337338b71e43618c4beaa488d54afb` | PASS, 15 sub-check exit0, 109.583 seconds; EXE is 2DE332 listed above... |
+| Repair v2 `joint-91436d0b0f4145c2b6fe6794ff146c68` | All 18 items exit0; the total child process timing is 70.712 seconds (not the entire script wall clock); the entire call is limited to 300 seconds |
+| protected delivery `39c5c9d100234c92beaf7eb5d5cab1c0` | **FAIL**, 34.736 seconds; 14 check passed first, old 23 frame assertion failed, subsequent HEVC/cancel was not executed on this gate |
+| Current 4K contract supplementary testing `4k-f764b1a5ef894f46b050cbbf728103ec` | PASS, 23 checks, 14.178 seconds; both codec native 4K CFR, AAC, actual decoding, cancellation, and EOF/seek of 4K B-frame multi-thread input all passed; does not replace the protected gate |
 
-模式切换40次（20往返）：P95 **4.200ms**，最大13.591ms；区间446次提交、唯一epoch1、最大提交间隔20.3844ms，无Feature创建/reset/source open。GDI13→13、handles718→718，播放切换期间private bytes不增长。暂停中40次切换保持PTS和源帧计数。CPU命令耗时和主机提交间隔不是物理显示延迟。
+Mode switching 40 times (20 round-trips): P95 **4.200ms**, maximum 13.591ms; interval 446 submissions, only epoch1, maximum submission interval 20.3844ms, no Feature creation/reset/source open. GDI13→13, handles718→718, private bytes does not increase during playback switching. 40 switches during pause to maintain PTS and source frame count. CPU command time and host submission interval are not physical display delays.
 
-后台导出：冻结revision3/intensity1，前台后续成功应用0.65，实际worker仍使用冻结值；前台累计540帧，导出source120/generated0/hold0/encoded120。导出暂停时前台位置0.333→2.967秒且session1不变。ffmpeg全流解码和ffprobe确认H264/AAC。取消/父进程退出均已有活动worker和源帧，未留下孤儿PID或伪成功文件，partial保留。
+Background export: freeze revision3/intensity1, and successfully apply 0.65 in the frontend. The actual worker still uses the frozen value; the frontend accumulates 540 frames, and exports source120/generated0/hold0/encoded120. When the export is paused, the foreground position is 0.333→2.967 seconds and session1 remains unchanged. ffmpeg full stream decoding and ffprobe confirm H264/AAC. There are already active workers and source frames in the cancellation/parent process exit, no orphan PID or pseudo-success file is left, and the partial is retained.
 
-当前RTX/NVIDIA runtime真实执行：`player.stdout.log`记录Feature18 Create `0x1 / Success / handle=non-null / seh=0`，DLSSG Create `3840×2160`同样成功；最终NR248、NVOF247、有效generated247，FG Evaluate返回`0x1`。4K输入/底图/光流/FG/输出保持3840×2160，内部NR1920×1080，源处理59.55fps、绝对落后P95 1.77ms。1080诊断60次NR、59次NVOF、2294个非零motion、D3D诊断0错，正常路径回读0；native4K12次NR只证明短片正确运行，不证明4K NR实时或高质量motion（该4K样本nonZeroMotionCount为0）。诊断输出PNG实际查看非黑。
+Current RTX/NVIDIA runtime actual execution:`player.stdout.log`RecordFeature18 Create `0x1 / Success / handle=non-null / seh=0`, DLSSG Create `3840×2160`Same success; finally NR248, NVOF247, valid generated247, FG Evaluate returns`0x1`. 4K input/basemap/optical flow/FG/output remains at 3840×2160, internal NR1920×1080, source processing is 59.55fps, absolutely 1.77ms behind P95. 1080 diagnoses 60 times NR, 59 times NVOF, 2294 non-zero motion, D3D diagnosis 0 errors, normal path readback 0; native4K 12 times NR only proves that the clip runs correctly, but does not prove 4K NR real-time or high-quality motion (the 4K sample nonZeroMotionCount is 0). The diagnostic output PNG is actually not black when viewed.
 
-历史Repair计时账本累计487.669秒，失败与此前运行均保留；并未清零来绕过限制。该累计不是本轮单次测试上限。
+The historical Repair timing ledger has accumulated 487.669 seconds. Failures and previous runs are retained; it is not cleared to bypass restrictions. This accumulation is not the upper limit for a single test in this round.
 
-4K输入检查使用24帧真实B帧H264/HEVC合成素材：首遍读取和EOS后seek0重读，共两遍；每帧有效YUV像素的Adler32和PTS与1线程基线均匹配。脚本明确断言实际4线程日志与9项检查零失败，也断言导出图全部尺寸为原生4K、source/generated/hold/output分项计数及AAC编码，避免只靠进程exit0放行。
+The 4K input check uses 24 real B-frame H264/HEVC composite materials: the first pass of reading and the seek0 re-reading after EOS, a total of two passes; the Adler32 and PTS of the effective YUV pixels of each frame match the 1-thread baseline. The script clearly asserts that there are actual 4 thread logs and 9 checks with zero failures. It also asserts that all sizes of exported images are native 4K, source/generated/hold/output sub-counts, and AAC encoding to avoid relying solely on process exit0 for release.
 
-UI套件覆盖默认状态/384组合的纯布局数据与四种DPI比例、真实PCM增益、偏好与坏文件保护；播放和暂停各40次模式切换；真实增强关闭/恢复及故障注入后的UI恢复；音量；边看边导出/暂停/继续/冻结设置；取消及活跃worker退出清理。纯数据DPI检查不等于多屏物理缩放验收。
+The UI kit covers the default state/384 combination of pure layout data and four DPI ratios, true PCM gain, preference and bad file protection; 40 mode switches each for play and pause; true enhanced shutdown/resume and UI recovery after fault injection; volume; export while watching/pause/continue/freeze settings; cancellation and active worker exit cleanup. Pure data DPI inspection does not equal multi-screen physical scaling acceptance.
 
-成功导出会同时核对保存的完整冻结快照和真正worker日志中的revision/intensity，并检查ffmpeg解码、ffprobe音视频流。取消和父进程关闭检查明确活动标记、无孤儿PID、无成功文件、已有partial保留。
+A successful export will simultaneously check the saved complete frozen snapshot and the revision/intensity in the real worker log, and check the ffmpeg decoding and ffprobe audio and video streams. Cancellation and parent process shutdown checks for clear active flags, no orphan PIDs, no successful files, and partial reservations.
 
-## 5. 实际窗口截图
+## 5. Screenshot of the actual window
 
-目录：`logs/ui-dual-mode/visual-candidate/`。
+Table of contents:`logs/ui-dual-mode/visual-candidate/`. 
 
-| 文件 | 实际观察 |
+| document | actual observation |
 |---|---|
-| `daily-current.jpg` | 当前2DE332… EXE的日常影院式界面和透明双语字幕 |
-| `professional-current.jpg` | 当前2DE332… EXE的黑色四区工作台；结束后保留画面及最近处理样本 |
-| `export.png` | 专业导出页、输出选择和任务控制 |
-| `diagnostics.png` | 指标/脱敏区域覆盖正确，无底层播放器控件穿透 |
-| `capture-setup.png` | 实际采集配置窗口；未选择格式、未连接设备 |
-| `empty.png` | 空白首页提示可见，已去掉灰色占位覆盖 |
-| `fullscreen.png` | 实际2560×1440窗口画面；Esc恢复原窗口 |
-| `small.png` / `small-drawer.png` | 800×600窗口和修复后的参数栏布局 |
-| `keyboard.png` | 编辑框内实际V/空格输入，未触发播放或比较 |
+| `daily-current.jpg` | Current 2DE332... EXE’s everyday cinematic interface and transparent bilingual subtitles |
+| `professional-current.jpg` | The current black four-zone workbench of 2DE332... EXE; retain the screen and recently processed samples after the end |
+| `export.png` | Professional export page, output selection and mission control |
+| `diagnostics.png` | Indicators/desensitization areas are covered correctly, and there is no penetration of underlying player controls. |
+| `capture-setup.png` | Actual capture configuration window; no format selected, no device connected |
+| `empty.png` | The blank home page prompt is visible, and the gray placeholder overlay has been removed. |
+| `fullscreen.png` | Actual 2560×1440 window screen; Esc restores the original window |
+| `small.png` / `small-drawer.png` | 800×600 window and fixed parameter bar layout |
+| `keyboard.png` | Actual V/space input in the edit box does not trigger playback or comparison |
 
-其余状态截图来自本轮较早视觉候选，用于记录相同主视觉；最终EXE的日常/专业复查另有上述明确文件。`subtitles.png`及`professional-final.png`是上一候选DBAD5B…的字幕检查，并非当前二进制截图。截图未经合成或美化。早期失败的`small-drawer-before-fix.png`仅是缺陷记录，不是交付截图。
+The remaining status screenshots are from earlier visual candidates in this round and are used to record the same main visual; the final EXE's daily/professional review also has the above-mentioned clear documents.`subtitles.png`and`professional-final.png`It is a subtitle check of the previous candidate DBAD5B..., not the current binary screenshot. Screenshots are not synthesized or beautified. early failure`small-drawer-before-fix.png`This is a defect record only, not a delivery screenshot.
 
-## 6. 本轮暴露并修正的问题
+## 6. Problems exposed and corrected in this round
 
-1. 最初的普通Win32控件排布不符合用户参考。重新实现了整体壳、影院控制条、矢量图标、圆角卡片、原生控件主题和仪表。
-2. 延迟布局重复登记同一HWND，造成按钮缺失；修正布局清单。
-3. GDI+依赖头文件顺序导致一次编译失败；补COM头文件。一次链接失败因为自己的视觉测试EXE仍运行，等待测试退出后再构建。
-4. 增强开关失败后UI仍显示新状态；增加事务归属与确切拒绝版本，修正合法后续调参/换源的竞态。
-5. 隐藏页120ms定时器仍可能提交；隐藏/换页取消定时器。空闲停止状态、活跃导出退出提示、导出终态文案一起修正。
-6. 诊断面板被视频/控件覆盖；修正同级裁剪与z序。空白首页提示也恢复到视频上方。
-7. 模式耗时P95约23ms超出16ms目标。分段计时定位到EndDeferWindowPos触发隐藏面板重复布局；隐藏页改为保留尺寸，批量失效交由绘制消息处理。修复单项实测P95 3.754ms、最大14.208ms；446次提交最大间隔20.1665ms，epoch不变，无Create/reset/source open。
-8. 800×600参数抽屉与视频/仪表重叠；改为独立列，三组尺寸文字自适应列宽，真实窗口复查无重叠。
-9. 字幕初次实际窗口检查不可见；补compatibility manifest、显式PARGB绘制与隐藏字幕几何初始化。最终日志`subtitle-run.log`记录成功1112×108，截图显示透明双行文字。
-10. 非零起始PTS可能提前显示100%；按相对视频时间计算并限制成功前进度。
-11. 真4K底图/光流/FG/输出的实时档初测45.95fps、落后P95约895ms。历史通过日志的光流/FG/输出实际1080，不能直接比较；4K分辨率修复在本轮基线ddc515d中已存在。本次只对高分辨率文件解码使用最多4线程，直接将8位YUV转换写入已受fence保护的上传slot，并缩短有上限的FG就绪轮询间隔。最终59.55源fps、落后P95 1.77ms；保持4K输出及1080内部NR，不是原生4K NR实时承诺。
-12. 受保护delivery脚本随后在旧的23帧断言停止。本轮基线已使用12 source + 11 generated + 1 tail hold = 24帧，120fps/0.2秒才保持原时长。该gate保持FAIL，文件hash未改；单独补测当前CFR合同，两codec真实解码/音轨/取消通过，不能用补测宣布旧Phase门禁通过。
+1. The initial arrangement of common Win32 controls does not meet user references. Reimplemented overall shell, cinema control strip, vector icons, rounded corner cards, native control themes and gauges.
+2. Delayed layout repeatedly registers the same HWND, resulting in missing buttons; correct the layout list.
+3. GDI+ relies on the order of header files, causing a compilation failure; supplement the COM header files. One link failed because my visual test EXE was still running, waiting for the test to exit before building again.
+4. The UI still displays the new status after the enhancement switch fails; the transaction ownership and exact rejection version are added, and the race condition of legal subsequent parameter adjustment/source change is corrected.
+5. The 120ms timer for hidden pages may still be submitted; the timer is canceled for hiding/page changing. The idle stop state, active export exit prompt, and export final state copy are all corrected.
+6. The diagnostic panel is covered by video/controls; corrected same-level cropping and z-ordering. The blank home page prompt is also restored above the video.
+7. The mode takes about 23ms for P95, exceeding the 16ms target. The segmented timing is positioned at EndDeferWindowPos to trigger the repeated layout of the hidden panel; the hidden page is changed to retain its size, and batch invalidation is handled by the drawing message. Fixed single measured P95 3.754ms, maximum 14.208ms; maximum interval of 446 submissions 20.1665ms, epoch unchanged, no Create/reset/source open.
+8. The 800×600 parameter drawer overlaps with the video/instrument; it is changed to an independent column, and the three groups of text sizes adapt to the column width, and there is no overlap in the real window review.
+9. The first actual window check of subtitles is not visible; the compatibility manifest, explicit PARGB drawing and closed subtitle geometry initialization are fixed. final log`subtitle-run.log`The record is successfully 1112×108, and the screenshot shows transparent double lines of text.
+10. Non-zero starting PTS may show 100% in advance; calculated relative to video time and limiting successful progress.
+11. The initial test of real-time file of true 4K basemap/optical flow/FG/output is 45.95fps, which is about 895ms behind P95. The historical optical flow/FG/output of the log is actually 1080 and cannot be compared directly; the 4K resolution fix is already present in this round of baseline ddc515d. This time, only up to 4 threads are used for high-resolution file decoding, 8-bit YUV conversion is directly written into the fence-protected upload slot, and the capped FG ready polling interval is shortened. The final source fps was 59.55, 1.77ms behind the P95; maintaining 4K output and 1080 internal NR, not the native 4K NR real-time commitment.
+12. The protected delivery script then asserts a stop at the old frame 23. This round of baseline has used 12 source + 11 generated + 1 tail hold = 24 frames, 120fps/0.2 seconds to maintain the original duration. The gate remains FAIL, and the file hash has not been changed; the current CFR contract is retested separately, and the two codec real decoding/audio track/cancellation passes. The old Phase gate cannot be announced as passed through the retest.
 
-没有删除失败日志，也没有放宽门槛让失败通过。
+Failure logs were not deleted, and the threshold was not relaxed to allow failures to pass.
 
-## 7. 独立复核与未测范围
+## 7. Independent review and untested range
 
-独立新上下文只读Reviewer `review_dual_mode`最终结论：**UI0–UI9限定的软件实现与短测范围通过复核，未发现尚未关闭的代码阻断。** 已核对代码、实际窗口截图、同一EXE的UI15项/Repair18项/4K23项证据，前次防漏断言已关闭。Reviewer未写文件或启动测试/GPU/采集；不是独立重跑证明。完整归档见[独立复核记录](REVIEW_UI_DUAL_MODE_2026-09-08.md)。
+Independent new context read-only Reviewer `review_dual_mode`Final conclusion: **The software implementation and short test range limited to UI0–UI9 passed review, and no code blocks that have not been closed were found. ** The code, actual window screenshots, UI15 items/Repair18 items/4K23 items of evidence of the same EXE have been verified, and the previous leak prevention assertion has been turned off. Reviewer did not write files or start test/GPU/capture; it is not an independent rerun proof. For the complete archive, see [Independent Review Records](REVIEW_UI_DUAL_MODE_2026-09-08.md). 
 
-七个受保护文件与R0基线hash一致，根目录/暂存NR和addon身份一致，用户删除的测试视频仍不存在，运行时/SDK/日志与图像仍被Git忽略。索引：`logs/ui-dual-mode/evidence-index.json`；保护核对：`logs/ui-dual-mode/protected-final.json`。
+The seven protected files are consistent with the R0 baseline hash, the root directory/temporary NR and addon identities are consistent, the test video deleted by the user still does not exist, and the runtime/SDK/log and image are still ignored by Git. index:`logs/ui-dual-mode/evidence-index.json`; Protection check:`logs/ui-dual-mode/protected-final.json`. 
 
-当前Phase仍为历史Phase7本机候选，UI0–UI9单独记状态。已有NVOF+confidence路线、DLSSNR实验身份及NR实时档边界不变；Depth provider、原生游戏输入等未实现能力不会因为UI更新被标成完成。
+The current Phase is still a local candidate for historical Phase 7, and UI0–UI9 record the status separately. The existing NVOF+confidence route, DLSSNR experimental identity, and NR real-time file boundaries remain unchanged; unimplemented capabilities such as depth provider and native game input will not be marked as completed due to UI updates.
 
-尚未验收：本版本实卡视频/声音/断线恢复、多屏物理DPI穿越、实际扫描/光子延迟、长时间稳定，以及所有4K SR+4X组合的实时性能。采集设备驱动若长时间卡住查询，底层驱动兼容性仍需实卡判断。本次不把无设备或仅枚举算采集端到端通过。
+Not yet accepted: This version has real-card video/sound/disconnection recovery, multi-screen physical DPI traversal, actual scanning/photon delay, long-term stability, and real-time performance of all 4K SR+4X combinations. If the capture device driver is stuck in query for a long time, the compatibility of the underlying driver still needs to be judged by the actual card. This time, no device or only enumeration will be counted as capture end-to-end pass.
 
-下一条唯一用户验收任务：用`Veyra.cmd`启动新界面，在实际采集卡上验收日常/专业切换、声音和体感延迟。专有runtime分发权仍未解决，仅本机研发交付。
+The next unique user acceptance task: use`Veyra.cmd`Launch the new interface and verify daily/professional switching, sound and motion latency on the actual capture card. Proprietary runtime distribution rights are still unresolved, only native R&D is delivered.

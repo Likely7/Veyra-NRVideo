@@ -1,27 +1,27 @@
-# 2026-11-08 本地 main 修复整合
+# 2026-11-08 Local main repair and integration
 
-本轮按用户要求合并当前修复。main 基线 `0079ed9`，验收的组合代码为 `77d6c09`。防闪烁方案暂停。
+This round merges current fixes as requested by users. main baseline `0079ed9`, the acceptance combination code is `77d6c09`. The anti-flicker scheme is suspended.
 
-| 来源 | 合入内容 |
+| source | Incorporate content |
 |---|---|
-| `claude/volume-dual-sr-20261108`，`84e2cb5` | 音量自动保存和恢复，DLSS SR／FSR／RTX 视频超分可混合执行两次超分 |
-| `claude/record-hdr-dlaa-20261108`，`8123c82` | 录制快捷键防重复与触发日志，HDR 广色域恢复，DLAA 及 11 条审查修复。该提交包含音量和双重超分分支 |
-| `claude/nr-reuse-20261107`，`a375afa` | 原 39 个工作树文件按接手时内容提交。包含默认关闭的 NR 复用、色温修正、提交帧率和 1% low、NR 界面与图标 |
+| `claude/volume-dual-sr-20261108`, `84e2cb5` | Automatically save and restore volume, DLSS SR/FSR/RTX video super resolution can be mixed and executed twice super resolution |
+| `claude/record-hdr-dlaa-20261108`, `8123c82` | Recording shortcut key duplication prevention and trigger logging, HDR wide color gamut recovery, DLAA and 11 review repairs. This commit contains volume and double super resolution branches |
+| `claude/nr-reuse-20261107`, `a375afa` | The original 39 working tree files are submitted according to their contents when they were taken over. Contains NR multiplexing, color temperature correction, submission frame rate and 1% low, NR interface and icons turned off by default |
 
-旧分支按 Git 祖先关系和先前整合记录检查。已合入的缓存、HIP 自检、全屏进度条及 RTX SR 无需重放。历史脏树保存原状，Lecram 及 AverMedia 诊断存档保留独立。用户授权本地 main 整合，GitHub 仍使用原发布版本。
+Old branches are checked by Git ancestry and previous integration records. Incorporated cache, HIP self-test, full screen progress bar and RTX SR without replay. The historical dirty tree remains intact, and the Lecram and AverMedia diagnostic archives remain independent. Users authorize local main integration, and GitHub still uses the original release version.
 
-## 组合冲突
+## combinatorial conflict
 
-- `docs/WORKLOG.md` 保留共同基线和双方追加。
-- `EnhanceGraph.cpp` 的显存估算合计 NR 复用、DLAA 和 HDR 恢复。DLAA 读取相邻帧的光流并先完成源尺寸阶段，NR 可以为自己的历史推理改写跨帧运动。DLAA 在需要新尺寸时使用专用适配纹理。
+- `docs/WORKLOG.md` Preserve the common baseline and append to both sides.
+- `EnhanceGraph.cpp` Memory estimates total NR multiplexing, DLAA, and HDR recovery. DLAA reads the optical flow of adjacent frames and completes the source size stage first, and NR can rewrite the cross-frame motion for its own historical reasoning. DLAA uses a dedicated adaptation texture when new dimensions are required.
 
-## 验收
+## acceptance
 
-- 重用 `E:/项目/Veyra/build/claude-screen-recording-20261022`，标签 `2.1.3-main-fixes-test`，16 目标构建 147.7 秒。回执 `E:/项目/Veyra/logs/codex-main-fixes-20261108/build-20261108-214335/receipt.json`。
-- `verify.py` 的 25 项检查中，初次 QtQuick 异常退出 `0xC0000409`，事件记录指向测试目录的 Qt6Core。使用固定 Qt SDK、独立数据目录和日志重新运行同一可执行文件，175/0/0。保留首次日志，原因未确认。
-- NR 复用单元和 GPU、色温表、呈现计时、预设与设置、翻译、设置事务通过。AMD 模拟链路 128/0，D3D12 错误 0，适用的是合成合同。
-- DLAA 1440p 光流适配、双实例、HDR、DLSS SR／FSR HDR 和 5 组 HDR 双重超分通过。真实程序在 1440p 片源开启 4K 超分、DLAA 与 NR 每 2 帧复用 1 帧，三项同时生效，无 engine ERROR。音量 29% 重启恢复。
-- FSR→DLSS SR 的实际 4K 混合导出完整输出 60 帧，逐帧相邻对齐比较错位 0。
-- 共用测试运行目录仍是 `E:/项目/Veyra/tests/codex-claude-merge-20261106/app`。88 个界面文件一致、101 个运行 DLL 哈希保持。复用现有构建和运行目录，仅新增针对性测试证据和私有测试配置。
+- Reuse `E:/项目/Veyra/build/claude-screen-recording-20261022`,Label `2.1.3-main-fixes-test`, 16 target build in 147.7 seconds. receipt `E:/项目/Veyra/logs/codex-main-fixes-20261108/build-20261108-214335/receipt.json`. 
+- `verify.py` Among the 25 checks, QtQuick exited abnormally for the first time `0xC0000409`, the event record points to Qt6Core in the test directory. Rerun the same executable with fixed Qt SDK, independent data directory and logs, 175/0/0. The first log is retained, the reason is unconfirmed.
+- NR mux unit and GPU, color temperature meter, render timing, presets and settings, translation, settings transactions passed. AMD emulation link 128/0, D3D12 error 0, synthetic contract applies.
+- DLAA 1440p optical flow adaptation, dual instance, HDR, DLSS SR/FSR HDR and 5 groups of HDR dual super resolution passed. The real program turns on 4K super resolution, DLAA and NR on a 1440p source, multiplexing 1 frame every 2 frames, all three are effective at the same time, and there is no engine ERROR. Volume 29% Reboot recovery.
+- Actual 4K hybrid export of FSR→DLSS SR complete output 60 frames with frame by frame adjacent alignment comparison misalignment of 0.
+- The shared test run directory is still `E:/项目/Veyra/tests/codex-claude-merge-20261106/app`. 88 interface files are consistent, 101 running DLL hashes are maintained. Reuse the existing build and run directories, and only add targeted test evidence and private test configurations.
 
-测试入口 `E:/项目/Veyra/tests/codex-main-fixes-20261108/启动main组合测试.cmd`，独立 `manual-profile`。最终回执 `E:/项目/Veyra/reports/codex-main-fixes-20261108/FINAL.json`。真实增强验收为 RTX 5070，现场录制误触根因和 AMD 实卡结论沿用对应修复记录。
+Test entrance `E:/项目/Veyra/tests/codex-main-fixes-20261108/Start main combination test.cmd`,independent `manual-profile`. final receipt `E:/项目/Veyra/reports/codex-main-fixes-20261108/FINAL.json`. The real enhanced acceptance is for RTX 5070, and the root causes of field recording false triggers and the conclusions of AMD's actual card are inherited from the corresponding repair records.

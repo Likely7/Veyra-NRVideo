@@ -1,18 +1,18 @@
-Veyra 2.1.0 已发布！
+Veyra 2.1.0 is released!
 
-这次重点更新：
+The key updates this time:
 
-1. AMD NR升级至lmxxf 0.44，RX9000可通过“启用性能优化版”切换Small/原模型，默认开启，支持每层独立选择并保存。此次不新增RX6000/7000的NR支持。
-2. 新增FXAA/SMAA/MLAA抗锯齿，列表和节点都能用，可搭配超分改善边缘锯齿。RTX5070的4K标准测试开销约0.15–0.30ms，具体随素材变化。
-3. 新增独立美颜效果器：磨皮与人脸原画保护分别开关，支持468点脸型轮廓、五官保护及多项调节。人脸原画保护可恢复之前全部效果处理前的人脸，减少NR过度改变人物。最终网格版单脸实测1080p约0.93ms、4K约1.42ms。
-4. 修复采集卡分辨率、帧率和像素格式选不到/缺项，新增可搜索旧版完整列表及自定义尺寸检查；驱动不支持或擅自换格式时明确报错，相关设置与继续上次共用保存。
+1. AMD NR is upgraded to lmxxf 0.44. RX9000 can switch Small/original model through "Enable Performance Optimized Version", which is enabled by default and supports independent selection and saving of each layer. This time there is no new NR support for RX6000/7000.
+2. Added FXAA/SMAA/MLAA anti-aliasing, which can be used for lists and nodes. It can be used with super resolution to improve edge aliasing. The 4K standard test overhead of RTX5070 is about 0.15–0.30ms, which varies depending on the material.
+3. A new independent beauty effector is added: dermabrasion and face original painting protection are switched on and off separately, supporting 468-point facial contours, facial features protection and multiple adjustments. Face original painting protection can restore the face before all effects are processed and reduce NR excessive changes to the character. The final measured single-face grid version is about 0.93ms for 1080p and about 1.42ms for 4K.
+4. Fixed the unselectable/missing items of capture card resolution, frame rate and pixel format, added a new searchable complete list of old versions and custom size check; clearly reported an error when the driver did not support it or changed the format without authorization, related settings and continued saving from the last shared session.
 
-同时整合网络缓冲/重连、慢服务器播放、圆刚多声道音频、窗口捕获缩放恢复、专业全屏误暂停、极简全屏鼠标不隐藏及导出/节点保存等修复。新6群二维码已更新到README和发布页。
+At the same time, fixes such as network buffering/reconnection, slow server playback, AVerMedia multi-channel audio, window capture zoom recovery, professional full-screen accidental pause, minimalist full-screen mouse not hiding, and export/node saving are integrated. The QR code of the new 6 groups has been updated to the README and release page.
 
-下载与完整更新：
+Downloads and full updates:
 https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.0
 
-软件知识库（软件、采集卡常见问题）：
+Software knowledge base (software, capture card FAQ):
 https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home
 
-按显卡选择NVIDIA或AMD包，完整解压到新目录。本次直接发布大家验收的原包，没有重新打包，界面显示2.1.0-test属于正常。AMD新模型尚无本机实卡性能数据，欢迎反馈具体型号、设置和日志。
+Select the NVIDIA or AMD package according to the graphics card and completely extract it to the new directory. This time, the original package accepted by everyone is released directly without repackaging. The interface shows that 2.1.0-test is normal. AMD's new model does not yet have native card performance data. Feedback on specific models, settings and logs is welcome.

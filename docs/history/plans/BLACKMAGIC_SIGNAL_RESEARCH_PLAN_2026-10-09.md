@@ -1,33 +1,33 @@
-# BMD 黑屏：原始信号与 madVR 配套采集路径核查
+# BMD black screen: original signal and madVR supporting capture path verification
 
-用户提供 `veyra-qml(45).log`，要求具体核对 madVR、Blackmagic 官方软件，解释前次兼容修复后仍黑屏的原因。用户暂时不清楚实际可出画的软件是 VideoProcessor＋madVR 还是 Media Express。本轮同时核对两条路径，不将猜测写成现场事实。
+User provided `veyra-qml(45).log`, asking to specifically check the official software of madVR and Blackmagic, and explain why the screen is still black after the previous compatibility fix. Users are currently unclear whether the actual software that can produce pictures is VideoProcessor+madVR or Media Express. This round checks both paths simultaneously, without writing the guess as a field fact.
 
-## 范围与保全
+## Scope and Preservation
 
-- 基于已验 PR31/播放列表分支 `973fc9b816602ed6f11a40e88a54fc8913a2a87c`，仅在 `codex/blackmagic-signal-research-20261009` 记录本轮排查。保留已完成但尚未合入 main 的字幕、采集音频和播放列表修改。
-- 开工 `E:/项目/Veyra/archives/blackmagic-signal-research-20261009/start.json` 和 `source-before.bundle`，保护 41 个既有工作树、495 个脏文件。main 保持 `0e7018adab9b211d76dd05da40cfbaeb9d77cf2c`。
-- 当前任务为原因核查：读取用户日志、现有产品源码、固定提交的上游采集源码、官方文档；本轮不再凭接口差异制作一个未经实卡验证的修复候选。
-- 新产物只在 `E:/项目/Veyra/{tmp,reports,downloads,archives,worktrees}/blackmagic-signal-research-20261009`。不制作测试包，不改驱动/用户配置/运行库，不派 Agent，不合并、推送、发布或关机。
+- Based on proven PR31/playlist branch `973fc9b816602ed6f11a40e88a54fc8913a2a87c`, only in `codex/blackmagic-signal-research-20261009` Record this round of troubleshooting. Keep subtitles, capture audio, and playlist modifications that have been completed but have not yet been merged into main.
+- start `E:/项目/Veyra/archives/blackmagic-signal-research-20261009/start.json` and `source-before.bundle`,protecting 41 existing working trees and 495 dirty files. main maintain `0e7018adab9b211d76dd05da40cfbaeb9d77cf2c`. 
+- The current task is cause verification: reading user logs, existing product source code, fixedly submitted upstream capture source code, and official documents; this round no longer creates a repair candidate that has not been verified by the actual card based on interface differences.
+- New products are only available in `E:/项目/Veyra/{tmp,reports,downloads,archives,worktrees}/blackmagic-signal-research-20261009`. No test packages are produced, no driver/user configuration/runtime library is changed, no Agent is dispatched, no merging, pushing, publishing or shutting down.
 
-## 核查步骤
+## Verification steps
 
-1. 按应用会话、用户连接请求和实际重新配置分组；核对兼容接收器是否真的启用，避免把追加的旧日志误判为本轮测试。
-2. 对照原始像素采样的位置与 HDYC 字节布局；区分回调计数、配置帧率、送显计数和真实有效输入，不拿 FPS 证明出画。
-3. 固定 VideoProcessor、OBS DeckLink 插件与 libdshowcapture 的源码身份，核对输入口、自动制式检测、RGB/YUV/位深切换、无信号标记、实际模式状态和生命周期。核对许可证，不直接搬入带附加非商业限制的代码。
-4. 查 Blackmagic 官方 Media Express/DeckLink 文档，辨别 madVR 渲染器与实际采集程序。官方闭源程序的具体内部调用不做推定性证明。
-5. 反向审查：OBS 通用 DirectShow 来源据用户反馈也能出画，因此“Veyra 没有原生 SDK”是确定的能力缺口，并非足以单独证明本次黑屏根因的证据。
-6. 输出已确认/高概率/仍未知的分层结论及能区分原因的后续方案；最终校验原件哈希、Git 范围与全部旧工作树。
+1. Group by application session, user connection request and actual reconfiguration; check whether the compatible receiver is actually enabled to avoid mistaking appended old logs as the current round of testing.
+2. Compare the position of the original pixel sample with the HDYC byte layout; distinguish between callback count, configured frame rate, present count and real effective input, and do not use FPS to prove the drawing.
+3. Fixed the source code identity of VideoProcessor, OBS DeckLink plug-in and libdshowcapture, and checked the input port, automatic format detection, RGB/YUV/bit depth switching, no signal flag, actual mode status and life cycle. Check licenses and do not move directly into code with additional non-commercial restrictions.
+4. Check the official Blackmagic Media Express/DeckLink documentation to identify the madVR renderer and the actual capture program. The specific internal calls of official closed source programs are not presumptively proved.
+5. Reverse review: According to user feedback, the OBS universal DirectShow source can also produce pictures. Therefore, "Veyra does not have a native SDK" is a definite capability gap, but not evidence that alone can prove the root cause of this black screen.
+6. Output confirmed/high probability/still unknown hierarchical conclusions and follow-up solutions that can distinguish the causes; finally verify the original hash, Git range and all old working trees.
 
-## 后续修复的验收合同
+## Acceptance contract for subsequent repairs
 
-后续应补 BMD 原生输入适配与信号状态，而不是继续靠黑场像素猜制式：
+The BMD native input adaptation and signal status should be supplemented in the future, instead of continuing to guess the format based on black field pixels:
 
-- 先通过原生设备稳定身份确认型号、子设备和当前输入口；读取接口成功与否、信号锁定状态、检测制式、扫描方式、RGB/YUV/位深、当前启用模式。不支持的字段明确 unknown。
-- 自动模式只在驱动声明支持时启用 `bmdVideoInputEnableFormatDetection`；保留手动模式与 DirectShow 回退。物理输入由用户明确选择或沿用驱动配置，不盲切 HDMI/SDI，不写 EDID 或永久配置。
-- 在格式变化回调中处理真实模式与像素类型，沿官方 pause/enable/flush/start 流程并原子重建尺寸/颜色合同、reset 共享增强历史。失败明确上报；正常黑色内容不能被判为无信号。
-- 读取 `bmdFrameHasNoInputSource`，与“有效信号恰好是黑画面”分开。所有 HRESULT/标志值进诊断，不把初始化成功当实卡画面恢复。
-- 沿用共享 `FrameSource -> EnhanceGraph -> FrameSink` 和容量 1 mailbox；回调只复制到有界自有帧，不建立额外排队、固定 lookahead 或 GPU 像素回读。实际延迟须实卡测量，不能从 allocator 数量推算。
-- 采用许可证适配的 OBS DeckLink 路径与官方 SDK 约定，SDK/驱动文件留在 E 盘依赖区，不加入源码 Git。VideoProcessor 仅作对照研究。
-- 受影响 BMD 卡用同一输入、互斥关闭其它占用程序，对比已能出画的软件与 Veyra：真实出画、正确制式、信号拔插/恢复、切源、音频、重开及停止；本机普通 USB 回归不能替代该项。
+- First, confirm the model, sub-device and current input port through the stable identity of the native device; read the interface success or failure, signal lock status, detection format, scanning method, RGB/YUV/bit depth, and current enabled mode. Unsupported fields are explicitly unknown.
+- Automatic mode is only enabled if the driver declares support `bmdVideoInputEnableFormatDetection`;Keep manual mode with DirectShow fallback. The physical input is explicitly selected by the user or follows the driver configuration. There is no blind HDMI/SDI cutting, no EDID writing or permanent configuration.
+- Handle the real mode and pixel type in the format change callback, follow the official pause/enable/flush/start process and atomically rebuild the size/color contract and reset to share the enhancement history. Failure is clearly reported; normal black content cannot be judged as no signal.
+- read `bmdFrameHasNoInputSource`, separate from "valid signal happens to be black screen". All HRESULT/flag values are entered into diagnosis, and successful initialization is not regarded as real card screen recovery.
+- Inherit sharing `FrameSource -> EnhanceGraph -> FrameSink` and capacity 1 mailbox; callbacks only copy to bounded own frames, creating no additional queuing, fixed lookahead, or GPU pixel readback. The actual delay must be measured on the actual card and cannot be extrapolated from the number of allocators.
+- The OBS DeckLink path using license adaptation agrees with the official SDK. The SDK/driver files are left in the E drive dependency area and the source code Git is not added. VideoProcessor is for control studies only.
+- The affected BMD card uses the same input and mutually exclusive shutdown of other occupying programs. Compare the software that can draw pictures with Veyra: real drawing, correct format, signal unplug/restore, cut source, audio, restart and stop; the normal USB return of this machine cannot replace this item.
 
-本轮完成情况及事实边界见 `BLACKMAGIC_SIGNAL_RESEARCH_REPORT_2026-10-09.md`。
+See the completion status and factual boundaries of this round. `BLACKMAGIC_SIGNAL_RESEARCH_REPORT_2026-10-09.md`. 

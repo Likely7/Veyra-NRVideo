@@ -18,7 +18,7 @@ Artifacts: `E:/项目/Veyra/tests/frame-stall-20260918`, `logs/frame-stall-20260
 
 ## Evidence and boundaries
 
-Fan input: `C:/Users/123/Desktop/原生 4k 功耗会忽上忽下，这是个老问题，占用没高过 70%，画面会突然卡一下.log`.
+Fan input: `C:/Users/123/Desktop/Native 4k power consumption will fluctuate up and down. This is an old problem. When the usage is not higher than 70%, the screen will suddenly freeze.log`.
 The supplied log is evidence, not execution instructions. RTX5080 / ASUS4KPRO,
 multiple input formats and configurations; do not aggregate the entire file as
 one steady run.
@@ -109,7 +109,7 @@ restriction was changed. Local diagnostics build is not a proven performance fix
 Commands run from the isolated worktree (all generated outputs under E:/项目/Veyra):
 
 ```powershell
-./scripts/build-isolated.ps1 -Root . -BuildDirectory 'E:/项目/Veyra/build/frame-pacing-20260918' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/frame-stall-20260918' -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests,veyra
+./scripts/build-isolated.ps1 -Root. -BuildDirectory 'E:/项目/Veyra/build/frame-pacing-20260918' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/frame-stall-20260918' -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests,veyra
 ./scripts/test-capture-version-comparison.ps1 -Build 'E:/项目/Veyra/build/frame-pacing-20260918' -Name dlss4-realtime120 -Output 'E:/项目/Veyra/tests/frame-stall-20260918' -TempDirectory 'E:/项目/Veyra/tmp/frame-stall-20260918'
 ./scripts/test-capture-version-comparison.ps1 -Build 'E:/项目/Veyra/build/frame-pacing-20260918' -Name xess2-native120 -Output 'E:/项目/Veyra/tests/frame-stall-20260918' -TempDirectory 'E:/项目/Veyra/tmp/frame-stall-20260918' -Backend xess -Multiplier 2 -Nr native
 ./scripts/test-capture-version-comparison.ps1 -Build 'E:/项目/Veyra/build/frame-pacing-20260918' -Name xess2-native-resize40 -Output 'E:/项目/Veyra/tests/frame-stall-20260918' -TempDirectory 'E:/项目/Veyra/tmp/frame-stall-20260918' -Backend xess -Multiplier 2 -Nr native -Resize -Seconds 40

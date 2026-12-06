@@ -1,159 +1,159 @@
-# Veyra 导出页面与批量导出优化方案
+# Veyra export page and batch export optimization solution
 
-> 本文保留最初研究时的判断；“尚未实现／下一步”指研究阶段。随后用户已授权目标模式实施，最终实现、验收和限制见 [执行记录](../reports/EXPORT_PAGE_EXECUTION_2026-10-02.md)。
+> This article retains the judgment made during the initial research; "not yet realized/next step" refers to the research stage. The user has subsequently authorized the implementation of the target schema and the final implementation, acceptance and limitations are provided in [Execution Record](../reports/EXPORT_PAGE_EXECUTION_2026-10-02.md). 
 
-本方案针对用户提供的导出页截图和四项需求：控件越界、可整理的多文件队列、多音轨与内嵌字幕保留、取消后重新导出，以及成功提示音。建议先修任务退出和重试，再接可编辑队列，最后补齐封装与轨道保留。现有独立导出 worker 和增强链继续复用。
+This solution is based on the screenshots of the export page provided by the user and four requirements: out-of-bounds control, organizeable multi-file queue, retention of multiple audio tracks and embedded subtitles, re-export after cancellation, and success notification sound. It is recommended to exit and retry the repair task first, then connect to the editable queue, and finally complete the encapsulation and track retention. Existing independent export workers and enhancement chains continue to be reused.
 
-研究日期：2026-10-02。当前交付是研究方案，尚未修改产品代码或完成 Veyra 导出验收。
+Study date: 2026-10-02. The current delivery is a research proposal and no product code modifications or Veyra export acceptance have been completed.
 
-## 工作区和协作边界
+## Workspace and collaboration boundaries
 
-- 已从本地 `main` 固定提交 `09392c4d66b267cc75269b068aaffe3189830d37` 创建分支 `codex/export-page-20261002`。
-- 独立源码目录：`E:/项目/Veyra/worktrees/export-page-20261002`。
-- 本轮只新增本方案、更新该工作区的 `docs/WORKLOG.md`；研究日志和样本在 `E:/项目/Veyra/{logs,tests,tmp}/export-page-20261002/`。
-- 桌面 checkout 保持旧迁移分支及其未提交内容。没有切换、stash、reset、清理或写入 Claude 的工作区，也没有改动既有分支指针。
-- `codex/xbox-20261001`、`codex/moonlight-20261001` 的已提交内容都涉及 `QmlPlayerBridge.cpp/.h` 和 `CMakeLists.txt`。独立 worktree 避免运行时相互覆盖，但不能保证未来合并没有冲突。实施时只改导出相关函数，新增队列和封装逻辑放到职责明确的文件，避免整文件格式化；未来按函数核对并合并。
-- 本轮不启动 Veyra、GPU 导出或共享构建，不占用 Claude 的候选目录、用户配置或运行中的程序。后续构建、测试、TEMP/TMP、日志、测试配置均使用本任务专用 E 盘目录。
-- 这不是继续旧桌面 QML migration 无人值守任务。旧 guard 固定桌面目录、旧分支和 `main=df41580`，不能用来证明本任务隔离；本轮未运行或修改它。后续实施前基于本分支建立独立文件范围和哈希记录，不改旧 baseline。本方案明确列出后端依赖，不把它们算成纯 UI 修改。
-- 未 commit、merge、push 或发布；未修改 AGENTS、SDK、运行库、用户文件。
+- Already downloaded from local `main` fixed commit `09392c4d66b267cc75269b068aaffe3189830d37` Create a branch `codex/export-page-20261002`. 
+- Independent source code directory:`E:/项目/Veyra/worktrees/export-page-20261002`. 
+- In this round, only this plan will be added and the workspace will be updated. `docs/WORKLOG.md`;Research logs and samples at `E:/项目/Veyra/{logs,tests,tmp}/export-page-20261002/`. 
+- Desktop checkout keeps old migration branches and their uncommitted contents. There is no switching, stash, reset, cleaning, or writing to Claude's workspace, and no existing branch pointers are modified.
+- `codex/xbox-20261001`, `codex/moonlight-20261001` of submitted content involves `QmlPlayerBridge.cpp/.h` and `CMakeLists.txt`. Independent worktrees avoid overwriting each other at runtime, but do not guarantee that future merges will be conflict-free. During implementation, only relevant functions will be modified and exported, and new queues and encapsulation logic will be placed in files with clear responsibilities to avoid formatting the entire file; in the future, they will be checked and merged by function.
+- This round does not launch Veyra, GPU exports, or shared builds, and does not occupy Claude's candidate directory, user configuration, or running programs. Subsequent builds, tests, TEMP/TMP, logs, and test configurations all use the E disk directory dedicated to this task.
+- This is not about continuing the old desktop QML migration unattended task. old guard pinned desktop directory, old branches and `main=df41580`, cannot be used to prove the isolation of this task; it has not been run or modified this round. Before subsequent implementation, an independent file range and hash record will be established based on this branch without changing the old baseline. This solution explicitly lists backend dependencies and does not count them as pure UI modifications.
+- No commit, merge, push or release; no modification of AGENTS, SDK, runtime library and user files.
 
-## 源码确认的现状
+## Current status of source code verification
 
-以下行号对应上述固定提交，后续改动后应以符号为准。
+The following line numbers correspond to the above fixed submissions, and subsequent changes should be based on the symbols.
 
-| 项目 | 源码证据 | 判断 |
+| project | Source code evidence | judge |
 |---|---|---|
-| 分辨率选项越界 | `qml/Veyra/ExportPage.qml:226` 右栏固定 330；`:297` 一行塞入 8 个分辨率选项。`VSeg.qml` 按每个按钮的文字宽度加 20 计算固有宽度；`VRow.qml` 按子项宽度给控件槽分配空间 | 与截图一致的布局约束冲突。右栏两级边距后约剩 278 逻辑像素，还需放标签和间距；不能靠裁切或缩小文字解决 |
-| 大队列和短窗口 | `ExportPage.qml:136` 左栏是 ColumnLayout + Repeater，右栏 `:232` 也是固定高度的 ColumnLayout | 缺少列表虚拟化和纵向滚动；增加文件和轨道设置会放大问题 |
-| 视频区域单独计算 | `qml/Veyra/Main.qml:190` 重复写死 250/330 两栏及底部 120 高度，实际 trim 卡为 92 | 导出页布局改变必须同步原生视频区域，不能只改可见 QML 卡片 |
-| 添加即执行 | `QmlPlayerBridge.cpp:4539` 选文件后立刻问输出目录，再逐项 enqueue；`ExportJobManager.cpp:108` 空闲时 enqueue 立即 start | 已有串行执行基础，但没有“先整理、后启动”的待处理列表 |
-| 队列不可编辑 | `ExportPage.qml:169` 队列行没有点击预览、删除或拖排处理；`QmlPlayerBridge.cpp:5339` 只能清除已结束记录 | 需要队列模型和真实任务操作接口 |
-| 状态映射不可靠 | `QmlPlayerBridge.cpp:3424` 按输出路径匹配行，并将“不再是当前任务”的 running 行推为 done | 重试、重名和连续失败时可能串状态；成功提示音不能依赖这套推断 |
-| 取消后同名重试失败 | `VideoExportJob.cpp:287` 保留 partial；`ExportJobManager.cpp:81` 和 `VideoExportJob.cpp:26` 拒绝同名 partial；`QmlPlayerBridge.cpp:4027` 隐藏具体启动失败原因 | 可由代码直接确认的失败路径；尚无本轮用户错误日志，不能断言它是用户遇到的唯一原因 |
-| 退出回收竞态 | worker 在 `ExportJobManager.cpp:166` 先发布终态再退出；父进程只有 `:126–134` 观察到进程退出才清理 shared；bridge 的 `:803` 只在 active/queued 时轮询，start 的 `:74` 又拒绝残留 shared | 静态确认存在窗口：UI 提前看到终态并停轮询，之后一直 busy。发生概率及是否命中本次反馈尚待受控复现 |
-| 封装和轨道限制 | `VideoExportJob.cpp:136` 写死 mp4；`:154–172` 只复制一个 audio stream，没有 subtitle/attachment 映射；文件选择器与批量命名固定 mp4 | MKV、全部音轨和内嵌字幕需要真实封装改造，仅增加下拉框无效 |
-| 预览影响剪辑设置 | `QmlPlayerBridge.cpp:3651` 的 openPath 会清空全局 trim | 每项剪辑与轨道选择必须独立保存，点击其他文件不能丢失前一项设置 |
+| Resolution option out of bounds | `qml/Veyra/ExportPage.qml:226` Right column fixed 330;`:297` 8 resolution options crammed into one row.`VSeg.qml` Calculate the inherent width by adding 20 to the text width of each button;`VRow.qml` Allocate space to control slots based on child item width | Layout constraint violation consistent with screenshot. There are about 278 logical pixels left after the two-level margin in the right column, and labels and spacing still need to be placed; this cannot be solved by cropping or reducing the text. |
+| Large queues and short windows | `ExportPage.qml:136` The left column is ColumnLayout + Repeater, the right column `:232` Also a fixed-height ColumnLayout | Missing list virtualization and vertical scrolling; adding file and track settings magnifies the problem |
+| Video area is calculated separately | `qml/Veyra/Main.qml:190` Duplicate the two columns of 250/330 and the height of 120 at the bottom, the actual trim card is 92 | The layout change of the export page must be synchronized with the native video area and cannot only change the visible QML card. |
+| Add and execute | `QmlPlayerBridge.cpp:4539` After selecting the file, immediately ask for the output directory, and then enqueue item by item;`ExportJobManager.cpp:108` enqueue starts immediately when idle | There is a basis for serial execution, but there is no to-be-processed list of "organize first, start later" |
+| Queue cannot be edited | `ExportPage.qml:169` Queue rows are not clicked to preview, delete or drag and drop;`QmlPlayerBridge.cpp:5339` Only ended records can be cleared | Requires queue model and real task operation interface |
+| State mapping is unreliable | `QmlPlayerBridge.cpp:3424` Match lines by output path and push running lines that are "no longer the current task" to done | The status may change during retries, duplicate names, and consecutive failures; success prompts cannot rely on this set of inferences. |
+| Retry with the same name failed after cancellation | `VideoExportJob.cpp:287` retain partial;`ExportJobManager.cpp:81` and `VideoExportJob.cpp:26` Reject partial with the same name;`QmlPlayerBridge.cpp:4027` Hide specific reasons for startup failure | Failure path that can be directly confirmed by the code; there are no user error logs for this cycle, and it cannot be concluded that it is the only reason users encounter it |
+| Exit the recycling race | worker is `ExportJobManager.cpp:166` Release the final state first and then exit; the parent process only `:126–134` Observe that the process exits before cleaning up shared; bridge's `:803` Only poll when active/queued, start `:74` and reject residual shared | Static confirmation window exists: the UI sees the final state in advance and stops polling, and remains busy thereafter. The probability of occurrence and whether this feedback is a hit have yet to be reproduced under control. |
+| Packaging and track limitations | `VideoExportJob.cpp:136` Hard-coded mp4;`:154–172` Only copies one audio stream, no subtitle/attachment mapping; file picker and batch naming fixed mp4 | MKV, all audio tracks and embedded subtitles need to be encapsulated and transformed. Simply adding a drop-down box will not work. |
+| Preview affects clip settings | `QmlPlayerBridge.cpp:3651` The openPath will clear the global trim | Each clip and track selection must be saved independently, and the previous settings cannot be lost by clicking on other files. |
 
-历史 P4 测试证明过局部暂停、取消和顺序导出，但没有证明“取消后同路径重新开始”。本轮不把历史通过当成这个问题已经解决。
+Historical P4 tests have proven partial suspension, cancellation and sequential export, but have not proven "restarting with the same path after cancellation". This round does not take the passing of history as this issue has been resolved.
 
-## 页面和队列交互
+## Page and queue interaction
 
-保留现有深色三栏结构：左侧管理文件，中间预览与入出点，右侧设置与开始操作。
+Retain the existing dark three-column structure: manage files on the left, preview and entry and exit points in the middle, and set up and start operations on the right.
 
-| 区域 | 拟定行为 |
+| area | proposed behavior |
 |---|---|
-| 左侧顶部 | “文件队列 N”及“添加文件”；支持多选和拖入文件。添加只登记文件和异步读取信息，不导出、不弹输出目录，也不强制切走正在预览的文件 |
-| 左侧列表 | 可滚动、虚拟化的 ListView；显示拖动柄、缩略图、文件名、时长、状态与删除按钮。单击文件选中并在中间预览；预览选择与执行中的任务分别标识 |
-| 列表管理 | 空闲时可单项移除、清空列表、拖动排序；这些操作只移除记录。运行中可调整等待项；当前任务锁定，需先取消再移除。“清空队列”在运行时改为“清空等待” |
-| 中间 | 显示所选文件，入点/出点归属于该文件。新增文件默认整片；切换预览时保存并恢复该项范围。预览另一文件不更改已经提交的导出输入和参数 |
-| 右侧 | 分开呈现封装、视频编码、输出尺寸、质量、增强预设、音轨、字幕、保存目录。分辨率的 8 段按钮改成现有风格的下拉选择；多轨选项单独占行 |
-| 右侧底部 | 进度、当前第几项、当前任务状态和“开始导出 N 项”固定在底部；上方设置区纵向滚动。CQ 显示恒定质量，避免同时把无效 Mbps 展示为正在使用的码率 |
+| top left | "File Queue N" and "Add File"; support multiple selection and drag-in files. Added only registration of files and asynchronous reading of information, no export, no ejection of the output directory, and no forced removal of files being previewed. |
+| left list | Scrollable, virtualized ListView; displays drag handles, thumbnails, file name, duration, status, and delete button. Click the file to select it and preview it in the middle; the preview selection and the task being executed are identified separately. |
+| List management | When you are free, you can remove individual items, clear the list, and drag and sort; these operations only remove records. The waiting items can be adjusted during operation; the current task is locked and needs to be canceled first and then removed. "Clear queue" is changed to "Clear waiting" at runtime |
+| middle | Displays the selected file to which the in/out points belong. New files default to the entire file; the range is saved and restored when switching previews. Previewing another file does not change the submitted export input and parameters |
+| right side | Present packaging, video encoding, output size, quality, enhancement presets, audio tracks, subtitles, and save directories separately. Resolution 8-segment button changed to existing style drop-down selection; multi-track options occupy separate rows |
+| right bottom | The progress, current item number, current task status and "Start exporting N items" are fixed at the bottom; the upper setting area scrolls vertically. CQ displays constant quality to avoid simultaneously displaying invalid Mbps as the bitrate in use |
 
-正常窗口沿用三栏。低于三栏可用宽度时建议改为导出页内部“文件 / 预览 / 设置”切换，底部任务状态仍可达；不通过修改全局最小窗口尺寸掩盖布局问题。现有主窗口允许 720×260，验收必须覆盖这个下限及常用窗口、100%/125%/150%/200% DPI。控件尺寸采用明确的布局约束，依据 [Qt Quick 布局说明](https://doc.qt.io/qt-6/qtquicklayouts-overview.html)核对 implicit size、minimum size 和可分配空间。
+The normal window continues to use three columns. When the available width is less than three columns, it is recommended to switch to "File/Preview/Settings" inside the export page. The task status at the bottom is still accessible; do not cover up layout problems by modifying the global minimum window size. The existing main window allows 720×260, and acceptance must cover this lower limit and common windows, 100%/125%/150%/200% DPI. Control sizes use explicit layout constraints, according to [Qt Quick Layout Description](https://doc.qt.io/qt-6/qtquicklayouts-overview.html)Check implicit size, minimum size and allocable space.
 
-导出页和 `Main.qml` 的原生视频区域使用同一份导出布局尺寸/断点计算，初始化时提供确定的非零矩形；隐藏预览时同步隐藏对应视频区域。保留单一 videoHost。验证切页、打开文件首帧和 DPI 切换，防止视频覆盖按钮或出现 1×1 交换链。
+export page and `Main.qml` The native video area uses the same exported layout size/breakpoint calculation, and provides a certain non-zero rectangle during initialization; when hiding the preview, the corresponding video area is hidden simultaneously. Keep a single videoHost. Validates page cuts, opening files first frame, and DPI switching to prevent video from covering buttons or 1×1 swap chains.
 
-### 队列执行规则
+### Queue execution rules
 
-1. 点击开始时才确定输出目录、预检文件并冻结本批设置。增强预设、编码/封装/质量为批次默认值；每项保存自己的剪辑范围和轨道选择。导出中修改预览设置不改变本批任务。
-2. 一次只运行一个导出 worker，按列表顺序逐项完成。继续复用既有 worker 隔离和增强图，不创建多套 NGX 或多个并行 GPU 导出。
-3. 每项有稳定 itemId，每次尝试有独立 jobId，整批有 batchId。结果按 ID 归属；模型存储输入、输出、设置快照、状态、错误和进度，不按文件名猜状态。
-4. Qt 列表只是任务模型的呈现。扩展现有 ExportJobManager 的队列管理与事件，避免 QML 维护一套顺序、C++ deque 又维护另一套顺序。使用 QAbstractListModel 适配任务模型，拖排按 ID 和插入位置完成。
-5. 新增的待处理列表不能继续直接调用旧的“空闲即启动”enqueue。提供明确 add/startBatch/move/remove/clearWaiting/retry 接口；原调用方兼容包装只保留已有语义，不顺手改旧 Win32 行为。
-6. 文件级失败标为失败并保留原因，继续后续文件；目标目录整体不可写、磁盘满等批次级问题停止调度，保留等待项。失败项由“重试”重新置为待处理，避免自动无限重试。
-7. 点击取消停止本批自动调度、取消当前项并保留等待项。回收完成后再点开始，会从取消项重新编码，然后处理等待项；成功项跳过。暂停/继续仅保留当前进程，不与取消后从头重试混用。
-8. 开始时冻结当前批次成员；运行中新增文件作为下一批待处理项，不偷偷加入当前批次。允许调整本批尚未开始项目的先后；已开始项的输入/参数不变。
-9. 默认输出采用 `<原名>_veyra.<容器>`；同名文件、不同目录同名源、与输入同路径等在启动前解决并展示目标。预留名称且最终落盘不覆盖已有文件；多实例竞争要报告真实冲突。
+1. Click Start to determine the output directory, preflight files and freeze this batch of settings. Enhancement presets, encoding/encapsulation/quality are batch defaults; each saves its own clip range and track selection. Modifying preview settings during export will not change this batch of tasks.
+2. Only one export worker is run at a time, one at a time, in list order. Continue to reuse existing worker isolation and enhancement graphs without creating multiple sets of NGX or multiple parallel GPU exports.
+3. Each item has a stable itemId, each attempt has an independent jobId, and the entire batch has a batchId. Results are attributed by ID; the model stores input, output, settings snapshots, status, errors, and progress, and does not guess status by file name.
+4. Qt lists are just representations of the task model. Expand the queue management and events of the existing ExportJobManager to avoid QML maintaining one set of sequences and C++ deque maintaining another set of sequences. Use QAbstractListModel to adapt the task model, and drag and drop is completed by ID and insertion position.
+5. The new pending list cannot continue to directly call the old "idle-start" enqueue. Provide clear add/startBatch/move/remove/clearWaiting/retry interface; the original caller-compatible wrapper only retains the existing semantics and does not change the old Win32 behavior.
+6. File-level failures are marked as failures and the reasons are retained, and subsequent files are continued; batch-level issues such as the entire target directory being unwritable or the disk being full stop scheduling and the waiting items are retained. Failed items are reset from "Retry" to pending to avoid automatic infinite retries.
+7. Click Cancel to stop the automatic scheduling of this batch, cancel the current item and keep the waiting items. If you click Start again after the recycling is completed, the canceled items will be recoded, and then the waiting items will be processed; the successful items will be skipped. Pause/resume only retains the current process and is not mixed with canceling and retrying from the beginning.
+8. Freeze the current batch members at the beginning; add files during operation as the next batch of pending items and do not secretly add them to the current batch. It is allowed to adjust the order of unstarted items in this batch; the input/parameters of started items remain unchanged.
+9. The default output uses `<original name>_veyra.<container>`; Files with the same name, sources with the same name in different directories, and paths with the same input are resolved and displayed before starting. The name is reserved and the final placement does not overwrite existing files; multi-instance competition must report real conflicts.
 
-本轮视频队列覆盖上述完整流程。图片模式保留现有单帧/批量图片入口并补完成提醒；混合视频与图片的一套执行队列不列入本次视频队列改造。
+This round of video queue covers the complete process mentioned above. The picture mode retains the existing single frame/batch picture entry and completes the completion reminder; a set of execution queues for mixed videos and pictures is not included in this video queue transformation.
 
-## 封装与音轨字幕
+## Encapsulation and audio track subtitles
 
-**MKV 是封装，不是编码。** 界面应为“封装：MP4 / MKV”和“视频编码：H.264 / HEVC”。MP4 可以包含多音轨和兼容的内嵌字幕；不能把多轨能力宣传成 MKV 独有。需要保留电影的原始音轨及复杂字幕时优先推荐 MKV。[FFmpeg 流映射说明](https://ffmpeg.org/ffmpeg.html#Stream-selection)、[Matroska 编码映射](https://www.matroska.org/technical/codec_specs.html)。
+**MKV is encapsulation, not encoding. ** The interface should be "Encapsulation: MP4/MKV" and "Video Encoding: H.264/HEVC". MP4 can contain multiple audio tracks and compatible embedded subtitles; multi-track capabilities cannot be promoted as exclusive to MKV. MKV is preferred when you need to preserve the original audio track and complex subtitles of the movie. [FFmpeg stream mapping instructions](https://ffmpeg.org/ffmpeg.html#Stream-selection), [Matroska encoding mapping](https://www.matroska.org/technical/codec_specs.html). 
 
-| 设置 | 方案 |
+| Setting | plan |
 |---|---|
-| 音轨 | “保留全部 / 选择轨道 / 不保留”，新任务建议保留全部；预览只播放当前选中的一条音轨，不能把预览选择误当导出筛选 |
-| 内嵌字幕 | “保留全部 / 选择轨道 / 不保留”；默认保留建议与容器兼容预检一起呈现。独立可切换字幕轨保留，不增加字幕烧录流程 |
-| MP4 | 兼容音轨可多条复制；兼容文本字幕可封装，部分输入需转为 mov_text。复杂 ASS 样式、PGS/VobSub 图片字幕不能承诺无损进入 MP4 |
-| MKV | 优先复制兼容音轨、SRT、ASS/SSA、PGS 等轨道。保留 ASS 所需字体附件、轨道语言/标题、default/forced 标记。目标是兼容轨道的完整保留，不承诺任意 codec 都能直接复制 |
-| 不兼容 | 开始前逐轨给出“复制 / 需转换 / 不支持”。明确建议切换 MKV或排除此轨；不能静默丢轨、降混、烧录或转码。用户明确选 MP4 时不能暗中更换扩展名 |
+| audio track | "Keep all / select track / do not keep", it is recommended to keep all for new tasks; the preview only plays the currently selected track, and the preview selection cannot be mistaken for export filtering |
+| Embedded subtitles | "Keep All/Select Tracks/Don't Keep"; default keep suggestions presented with container-compatible preflight. Independently switchable subtitle track retention without adding to the subtitle burning process |
+| MP4 | Compatible audio tracks can be copied multiple times; compatible text subtitles can be encapsulated, and some input needs to be converted to mov_text. Complex ASS styles, PGS/VobSub picture subtitles cannot be guaranteed to be lossless into MP4 |
+| MKV | Prioritize copying compatible audio tracks, SRT, ASS/SSA, PGS, etc. tracks. Preserves ASS required font attachments, track language/titles, default/forced tags. The goal is to keep the compatible tracks intact and does not promise that any codec can be copied directly. |
+| Not compatible | Before starting, "Copy/Need to Convert/Not Supported" is displayed track by track. It is explicitly recommended to switch MKV or exclude this track; it is not possible to silently drop tracks, downmix, burn or transcode. Users cannot secretly change extensions when explicitly selecting MP4 |
 
-MKV 对部分 MP4 字幕如 mov_text 也未必支持直接 packet copy，必须按实际输入判断。字幕转换复用已有 FFmpeg 编解码能力并标明转换后的格式；复杂样式不能保真时推荐保留原兼容容器或明确提示。字体附件原样封装，不安装到系统、不执行附件。Matroska 的 ASS、PGS 与字体附件映射见[官方定义](https://www.matroska.org/technical/codec_specs.html#s_textass)。
+MKV may not support direct packet copy for some MP4 subtitles such as mov_text, and must be judged based on actual input. Subtitle conversion reuses the existing FFmpeg encoding and decoding capabilities and indicates the converted format; when complex styles cannot be retained, it is recommended to retain the original compatible container or provide a clear prompt. Font attachments are packaged as they are and are not installed into the system or executed. Matroska’s ASS, PGS and font attachment mappings can be found in [Official definition](https://www.matroska.org/technical/codec_specs.html#s_textass). 
 
-### 后端实现
+### Backend implementation
 
-- 给导出作业增加 container、audioPolicy、subtitlePolicy 与所选轨道描述。映射到 FFmpeg 的 mp4/matroska muxer；不能只换文件后缀。worker 的 Shared 协议升级版本并验证字段，不能直接跨进程复制含指针的容器对象。“全部”在 worker 枚举全部适用流，不设一个隐含条数上限截断音轨。
-- 将单 audioIndex/audioStream 改成明确的输入流到输出流映射。视频仍走现有 GPU 增强与 NVENC/MF 编码；音频、字幕、附件沿用 FFmpeg 库的压缩包处理。不接 raw video pipe、不增加常态 GPU 像素回读，不重新实现容器格式。
-- 输出保留支持的轨道 codec 参数、声道布局、语言、标题和标记；AAC/AC3/EAC3/DTS/TrueHD/FLAC/PCM 等是否可复制按实际 muxer 和本机版本预检，不以“支持 MKV”代替逐轨兼容判断。
-- 无剪辑时尽量原样复制附属轨道；剪辑时视频、所有音轨、字幕共用同一源时间基准并统一平移时间戳。原有声音偏移保持，不能把每条音轨各自强行归零。音频直接复制存在包边界精度，不宣称任意采样点精确裁切。
-- 跨越入点的文字字幕需要保留并裁剪有效时段，不能因开始时间早于入点就整条丢弃；字幕末尾不得超出剪辑区间。PGS/VobSub 等还需保留解码初始化/显示状态并验证入点画面，不能把它们当成普通 SRT 包减时间戳。缺少可靠裁剪路径时在预检明确拒绝该组合，不能标整项验收完成。
-- 复用 FFmpeg interleaved mux，设置有界缓冲；稀疏字幕不能阻塞音频输出，不把整段音轨或字幕提前读入无限队列。用短样本、长间隔字幕和长音轨分别验收。
-- 复用现有 HDR/颜色与增强合同，不在本任务扩大 Dolby Vision、补帧后端或新视频编码支持；节点链离线导出仍按当前实际支持边界提示。
+- Add container, audioPolicy, subtitlePolicy and selected track description to the export job. Maps to FFmpeg's mp4/matroska muxer; you cannot just change the file suffix. The worker's Shared protocol upgrades the version and validates the fields. Container objects containing pointers cannot be copied directly across processes. "All" enumerates all applicable streams in the worker, without setting an implicit upper limit on the number of tracks to truncate.
+- Changed single audioIndex/audioStream to explicit input stream to output stream mapping. Video still uses the existing GPU enhancement and NVENC/MF encoding; audio, subtitles, and attachments continue to use the compression package processing of the FFmpeg library. No raw video pipe is connected, no normal GPU pixel readback is added, and the container format is not re-implemented.
+- The output retains the supported track codec parameters, channel layout, language, title and tags; whether AAC/AC3/EAC3/DTS/TrueHD/FLAC/PCM, etc. can be copied is pre-checked based on the actual muxer and native version, and "MKV supported" is not used instead of track-by-track compatibility judgment.
+- When there is no editing, try to copy the attached tracks as they are; when editing, the video, all audio tracks, and subtitles share the same source time base and the pan timestamps are unified. The original sound offset is maintained, and each track cannot be forcibly reset to zero. Direct audio copying has packet boundary accuracy and does not claim to be precise cropping of arbitrary sample points.
+- Text subtitles that cross the entry point need to be retained and trimmed for a valid period. They cannot be discarded entirely because the start time is earlier than the entry point; the end of the subtitle must not exceed the editing interval. PGS/VobSub, etc. also need to retain the decoding initialization/display status and verify the entry point screen. They cannot be treated as ordinary SRT packets minus the timestamp. In the absence of a reliable clipping path, the combination is explicitly rejected in the pre-inspection and the entire acceptance cannot be marked.
+- Multiplex FFmpeg interleaved mux, set up bounded buffering; sparse subtitles cannot block audio output, and do not read the entire audio track or subtitles into an infinite queue in advance. Separate acceptance with short samples, long spaced subtitles and long audio tracks.
+- Reuse existing HDR/color and enhancement contracts and do not expand Dolby Vision, frame generation backend or new video encoding support in this task; node chain offline export is still prompted according to the current actual support boundaries.
 
-### 本轮实际做过的容器验证
+### Container verification actually done in this round
 
-使用系统 FFmpeg `8.1.1-full_build-www.gyan.dev`，生成独立两秒 64×64、10 fps、两条 AAC 音轨和两条字幕的样本。只使用 CPU，没有调用 Veyra 或 NVIDIA runtime，也没有替换项目要求的 patched FFmpeg。
+Using system FFmpeg `8.1.1-full_build-www.gyan.dev`, generating independent two-second samples of 64×64, 10 fps, two AAC audio tracks, and two subtitles. Only uses the CPU, no calls to Veyra or NVIDIA runtime, and no replacement of patched FFmpeg required by the project.
 
-| 文件 | ffprobe 视频帧数 | 音轨数 | 字幕数及格式 |
+| document | ffprobe video frame number | Number of tracks | Number and format of subtitles |
 |---|---:|---:|---|
 | `E:/项目/Veyra/tests/export-page-20261002/container-probe/multi.mp4` | 20 | 2 | 2 × mov_text |
 | `E:/项目/Veyra/tests/export-page-20261002/container-probe/multi.mkv` | 20 | 2 | 2 × subrip |
 
-生成命令的完整参数、工具路径与结果保存在 `E:/项目/Veyra/logs/export-page-20261002/container-probe/result.json`；独立执行了 `ffprobe -v error -count_frames -show_streams -show_format -of json <样本>`，原始报告为同目录 `mp4-streams.json`、`mkv-streams.json`。两次生成和两次探测均 exit 0。
+The complete parameters, tool paths and results of the generated command are saved in `E:/项目/Veyra/logs/export-page-20261002/container-probe/result.json`;Executed independently `ffprobe -v error -count_frames -show_streams -show_format -of json <sample>`, the original report is in the same directory `mp4-streams.json`, `mkv-streams.json`. Both builds and both probes exit 0.
 
-这证明封装本身可以多音轨/多字幕，不证明 Veyra 已实现，也不证明 ASS 字体、PGS、剪辑或音画同步已验收。
+This proves that the package itself can be multi-audio/multi-subtitled, does not prove that Veyra has implemented it, nor does it prove that ASS fonts, PGS, editing or audio/video synchronization have been accepted.
 
-## 取消和重新导出
+## Cancel and re-export
 
-这部分先做，因为不稳定的单任务生命周期会破坏批量队列。
+Do this part first, because unstable single task life cycle will destroy the batch queue.
 
-1. 增加“取消中/等待回收”状态，期间不能启动新 worker。停止新帧提交，按现有顺序停止编码、关闭封装、释放文件和 GPU 资源；保留当前有界退出超时及只针对本任务 Job Object 的兜底。
-2. 区分“worker 报告了结果”和“进程已退出、父进程已回收”。只要进程或 IPC 句柄仍需处理，UI 调度就继续 poll；shared 终态不能单独关停轮询。最终终态由管理器在退出回收后发布，start 也应防御性回收已退出进程。
-3. 每次尝试使用专属临时输出名，如 `.片名.veyra-<jobId>.partial`，并记录所属任务。失败/取消后只能清理自己创建的文件，且必须等 worker 退出、文件关闭。清理失败保留准确路径和原因，但不让历史 partial 永久阻塞新的尝试。
-4. 既有同名 partial、其他任务 partial、源文件和已成功文件全部保留；不全目录扫描删除。开始下一次时创建新临时文件，成功关闭 mux 后再安全改为正式名，目标已存在则拒绝覆盖。
-5. 启动失败立即读取/返回具体原因并通知界面，例如目标冲突、设置错误、设备错误；不再统一替换成“详见诊断”。任务行保留错误及对应日志路径。
-6. 重试创建新的 jobId、cancel/pause 标志、计时和进度，不复用旧通信状态。取消发生在保存正式文件附近时，以实际安全落盘结果定义最终状态，不能出现已经成功却被删除或失败却播成功音。
+1. Added "cancelling/waiting for recycling" status, during which new workers cannot be started. Stop new frame submission, stop encoding, close encapsulation, release files and GPU resources in the existing order; retain the current bounded exit timeout and cover only for this task Job Object.
+2. Distinguish between "the worker reported the result" and "the process has exited and the parent process has been recycled". As long as the process or IPC handle still needs to be processed, the UI scheduler continues to poll; the shared final state cannot shut down polling alone. The final final state is released by the manager after exiting the collection, and start should also defensively collect the exited process.
+3. Use a unique temporary output name for each attempt, such as `.filmtitle.veyra-<jobId>.partial`, and record the assigned tasks. After failure/cancellation, you can only clean up the files you created, and you must wait for the worker to exit and the file to be closed. Cleanup failures preserve the exact path and reason, but don't let historical partials permanently block new attempts.
+4. Existing partials with the same name, other task partials, source files, and successful files are all retained; they are deleted without full directory scanning. Create a new temporary file the next time you start, and then safely change it to the official name after successfully closing the mux. If the target already exists, overwrite is refused.
+5. If startup fails, the specific reasons are immediately read/returned and notified to the interface, such as target conflicts, setting errors, and device errors; they are no longer uniformly replaced with "See Diagnosis for details." The task line retains errors and corresponding log paths.
+6. Retry creating new jobId, cancel/pause flag, timing and progress without reusing old communication state. Cancellation occurs when the official file is saved, and the final status is defined by the actual safe placement result. It cannot be deleted after success or the success sound is played after failure.
 
-本轮未运行原程序复现这个竞态，也未执行重试修复；上述结论分为已确认代码路径与待验证的竞态触发，不能写成“已修复”。
+In this round, the original program was not run to reproduce this race condition, and no retry was performed to fix it. The above conclusion is divided into confirmed code paths and race condition triggers that need to be verified, and cannot be written as "fixed".
 
-## 完成提示音
+## Completion tone
 
-- 默认建议开启，提供“完成提示音”开关。使用 Windows 现成系统提示音 `MessageBeep(MB_OK)`，不引入新的媒体播放库。[Microsoft 接口说明](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messagebeep)。
-- 单文件导出成功响一次；批量全部成功后响一次，不在每个文件结束时连续响。已有图片批量入口在确认全部完成后采用相同通知规则。
-- 依据管理器已回收后的真实成功事件，以 batchId/jobId 去重；不能监听 exportRunning 从 true 变 false 就播放，因为失败、取消也会产生同样变化。
-- 部分失败显示成功/失败数量，不播全成功提示音。取消、失败、空队列和清空队列均不播。
-- 声音调用异步、不阻塞 UI；由系统声音设置决定是否可闻，仍保留可见完成提示。开关关闭后不得触发声音。
+- Suggestion is turned on by default, and the "completion sound" switch is provided. Use Windows ready-made system tones `MessageBeep(MB_OK)`, no new media playback library is introduced. [Microsoft Interface Description](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messagebeep). 
+- It will beep once when a single file is successfully exported; it will beep once when all batches are successfully exported, and it will not beep continuously at the end of each file. Existing image batch entries will use the same notification rules after confirming that all are completed.
+- Based on the actual successful events after the manager has recycled them, use batchId/jobId to remove duplicates; you cannot monitor exportRunning and play it when it changes from true to false, because failure and cancellation will also produce the same changes.
+- Partial failure displays the number of successes/failures, and does not play the full success prompt. Cancellation, failure, empty queue and cleared queue are not broadcast.
+- The sound call is asynchronous and does not block the UI; whether it is audible or not is determined by the system sound setting, and the completion prompt is still visible. The sound must not be triggered when the switch is closed.
 
-## 实施切片和验收
+## Implement slicing and acceptance
 
-| 顺序 | 最小交付 | 必须验证的行为 |
+| order | minimum delivery | Behavior that must be verified |
 |---|---|---|
-| 1 | 取消、回收、临时文件及具体错误 | 同一路径开始→取消→再次开始，多轮成功；准备/编码/暂停/收尾期间取消；共享终态先于进程退出；清理失败；已有正式文件与其他任务 partial 不变 |
-| 2 | 页面布局与文件队列 | 添加至少 20 个文件不启动 worker；点击预览、单项移除、清空、拖排；A/B/C 改 C/A/B 后实际按此顺序输出；等待项编辑与当前任务互不串状态；切换文件保留各自 trim |
-| 3 | MKV 与附属轨道 | MP4/MKV × H.264/HEVC；无音轨、双音轨、多声道、多个字幕；ASS 字体、PGS、语言和 default/forced；容器不兼容明确提示；剪辑前后 A/V 和字幕时间、跨入点字幕正确 |
-| 4 | 完成提示与合并回归 | 单个/整批成功仅一个成功事件；取消/失败/混合结果不播成功音；关闭提示音有效；播放与导出并行不改当前任务配置 |
+| 1 | Cancellation, recycling, temporary files and specific errors | The same path starts → cancels → starts again, multiple rounds are successful; canceled during preparation/encoding/pause/finishing; shared final state exits before the process; cleanup fails; existing formal files and other tasks are partially unchanged |
+| 2 | Page layout and file queue | Add at least 20 files without starting the worker; click preview, single item removal, clear, drag and drop; change A/B/C to C/A/B and actually output in this order; the waiting item editing and the current task are not mutually exclusive; switching files retains their respective trims |
+| 3 | MKV and accessory tracks | MP4/MKV × H.264/HEVC; no audio track, dual audio track, multi-channel, multiple subtitles; ASS font, PGS, language and default/forced; container incompatibility clear prompt; A/V and subtitle time before and after editing, and cross-in point subtitles are correct |
+| 4 | Completion tips and merge regressions | There is only one success event for single/batch success; no success sound will be played for cancellation/failure/mixed results; turning off the prompt sound is effective; parallel playback and export will not change the current task configuration |
 
-页面检查覆盖 720×260、1280×720、1366×768、1920×1080 和不同 DPI；除静态截图外，还检查菜单可达、列表滚动、拖动命中、视频区域遮挡和错误长文本。不能用 clip=true 把超出部分藏掉算通过。
+Page checking covers 720×260, 1280×720, 1366×768, 1920×1080 and different DPIs; in addition to static screenshots, it also checks for menu reachability, list scrolling, drag hits, video area occlusion and incorrect long text. You cannot use clip=true to hide the excess part and count it as passing.
 
-测试分为无需 GPU 的队列/状态测试、QML 交互测试、真实短片导出及 ffprobe/重放检查。取消竞态用受控 worker 在发布终态后延迟退出的方式稳定复现；不用反复碰运气。轨道完整性检查数量、codec、语言、标记、声道、内容和时间戳，不只检查文件存在或 exit 0。每个测试最多 300 秒；真实 NVIDIA Create/Evaluate、编码错误和未测硬件单独记录。
+Testing is divided into GPU-free queue/status testing, QML interaction testing, real clip export, and ffprobe/replay checks. Cancel the race condition and use the controlled worker to delay exit after releasing the final state to reappear stably; there is no need to try your luck again and again. Track integrity checks number, codec, language, tags, channels, content and timestamps, not just file existence or exit 0. Maximum 300 seconds per test; real NVIDIA Create/Evaluate, encoding errors, and untested hardware logged separately.
 
-预期触及文件：
+Expected files to be touched:
 
-- `qml/Veyra/ExportPage.qml`、`qml/Veyra/Main.qml` 的导出布局分支及按需新增的导出组件；公共 VRow/VSeg 先不全局改版。
-- `src/ui/QmlPlayerBridge.cpp`、`include/veyra/ui/QmlPlayerBridge.h` 的导出接口、轮询和通知，按需新增队列模型适配文件。
-- `src/engine/ExportJobManager.cpp`、`include/veyra/engine/ExportJobManager.h`、`src/engine/VideoExportJob.cpp` 及导出参数头；多流封装可拆为独立导出 helper。
-- `include/veyra/engine/EngineController.h` 当前承载 PlayerOptions，只按需扩展导出用字段；不扩改播放器、采集或声音时钟。
-- 定向 unit/QML/integration 测试；新增编译单元时才最小修改 `CMakeLists.txt`。每个切片开工前固定实际文件清单。
+- `qml/Veyra/ExportPage.qml`, `qml/Veyra/Main.qml` Export layout branch and new export components as needed; public VRow/VSeg will not be globally revised yet.
+- `src/ui/QmlPlayerBridge.cpp`, `include/veyra/ui/QmlPlayerBridge.h` Export interface, polling and notification, and add queue model adaptation files as needed.
+- `src/engine/ExportJobManager.cpp`, `include/veyra/engine/ExportJobManager.h`, `src/engine/VideoExportJob.cpp` and export parameter header; multi-stream encapsulation can be split into independent export helpers.
+- `include/veyra/engine/EngineController.h` Currently hosts PlayerOptions, which only expands exported fields as needed; does not expand the player, capture, or sound clock.
+- Targeted unit/QML/integration testing; minimal modifications when adding new compilation units `CMakeLists.txt`. The actual document list is fixed before the start of each slice.
 
-后端上述接点属于本次后续实现的必要范围，当前仍只给方案。增强算法、shader、运行库、旧 Win32、Claude 的串流分支及与本次无关的解码/采集链路不包含在改造里。
+The above-mentioned contacts on the back end are necessary for this subsequent implementation, and currently only solutions are provided. Enhanced algorithms, shaders, runtime libraries, old Win32, Claude's streaming branch, and decoding/capture links unrelated to this time are not included in the transformation.
 
-## 审查结论和下一步
+## Review conclusion and next steps
 
-方案复用已有 worker、FFmpeg 与 Qt 组件，主要工作是把“文件清单、任务执行、预览选择”分清并建立可核对的结果归属。最大风险是取消回收竞态和带剪辑的字幕/多轨时间处理，工作量高于移动按钮或加 MKV 下拉框。
+The solution reuses existing worker, FFmpeg and Qt components. The main task is to distinguish "file list, task execution, preview selection" and establish verifiable result attribution. The biggest risk is un-recycling race conditions and subtitle/multi-track timing processing with clipping, which requires more work than moving buttons or adding MKV drop-down boxes.
 
-已做源码反向核对：没有把 MKV 当编码；没有把系统 FFmpeg 样本当产品通过；没有把“进程报告完成”当成“资源已回收”；没有用文件名或列表切换推断成功；没有把工作区隔离等同于未来无合并冲突。
+The source code has been reverse checked: MKV is not regarded as encoding; system FFmpeg samples are not passed as products; "process report completed" is not regarded as "resources have been recycled"; file names or list switches are not used to infer success; workspace isolation is not equated with no future merge conflicts.
 
-下一步实施先建立本分支独立范围记录，稳定复现取消后的同路径重试与退出竞态，完成切片 1 后再接批量队列。本轮产品构建、QML 截图回归、真实 GPU 导出、提示音试听全部未执行。
+The next step is to establish an independent range record for this branch, stably reproduce the same path retry and exit the race state after cancellation, and then connect to the batch queue after completing slice 1. This round of product construction, QML screenshot regression, real GPU export, and prompt sound audition have not been executed.
 
-研究收尾检查：`git diff --check` 通过；原桌面工作区 status 清单无变化，既有分支指针无变化，唯一新增引用是本任务分支。证据为 `E:/项目/Veyra/logs/export-page-20261002/isolation-check.json`。当前变更仅本方案和该工作区 WORKLOG。
+Study closing checks:`git diff --check` Passed; there is no change in the status list of the original desktop workspace, there is no change in the existing branch pointer, and the only new reference is this task branch. The evidence is `E:/项目/Veyra/logs/export-page-20261002/isolation-check.json`. Currently, only this scheme and the workspace WORKLOG are changed.

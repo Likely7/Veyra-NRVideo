@@ -1,36 +1,36 @@
-# Blackmagic / DeckLink DirectShow 黑屏兼容
+# Blackmagic / DeckLink DirectShow black screen compatible
 
-2026-10-07，用户要求兼容日志中的两个采集条目，并补充截图名称为 `Blackmagic WDM Capture`、`Decklink Video Capture`；用户无法确认物理卡数。两个名称是两条驱动入口，不据名称合并设备、不宣称两张卡。
+On 2026-10-07, the user requested two capture entries in the compatibility log and added that the screenshot name is `Blackmagic WDM Capture`, `Decklink Video Capture`;The user cannot confirm the physical card number. The two names are two driver entries. Devices are not merged according to the names, and the two cards are not claimed.
 
-从已验 VFG 候选 cc22e88 在 `E:/项目/Veyra/worktrees/blackmagic-capture-20261007` 隔离施工，保留其 VFG 优化。Desktop 脏工作区及其它 31 工作树不改。独立不可变 start.json、完整 Git bundle、原始日志/截图副本分别存放 `E:/项目/Veyra/archives/blackmagic-capture-20261007`、`logs/blackmagic-capture-20261007/input`。先执行本轮 blackmagic-control.py，不修改旧 guard/baseline。构建、测试、临时、候选包统一 E 盘同任务目录。无 Agent、竞争压力、驱动/用户配置修改、merge/push/Release/关机授权。
+From the verified VFG candidate cc22e88 in `E:/项目/Veyra/worktrees/blackmagic-capture-20261007` Isolate construction, retaining its VFG optimization. Desktop Dirty Workspace and Others 31 The work tree is not changed. Independent and immutable start.json, complete Git bundle, and original log/screenshot copies are stored separately. `E:/项目/Veyra/archives/blackmagic-capture-20261007`, `logs/blackmagic-capture-20261007/input`. Execute this round of blackmagic-control.py first without modifying the old guard/baseline. Build, test, temporary, and candidate packages are unified into the same task directory on the E disk. No Agent, competitive pressure, driver/user configuration modification, merge/push/Release/shutdown authorization.
 
-## 事实和未证实项
+## Facts and unsubstantiated items
 
-- 用户日志来自 2.0.4 / RTX5070Ti / 驱动576.88，五次连接均有连续原始帧、增强和送显记录。ARGB32 720p50、UYVY 720×486/29.97、HDYC1080p30、v2101080p30均被尝试。
-- HDYC 被识别为未知格式，绕到系统 RGB32 转换。原生直连只连接视频输出与 Veyra sink，没有按 OBS 为 WDM 设备寻找/连接上游 crossbar。UI 无驱动属性入口，默认格式只按性能排序取第一项，不能代表实际信号制式。
-- 五次连接社区 NR 均发生 BAD00002 / SEH C0000005，现有回退继续播放；此为独立故障记录，不以更换用户运行库掩盖采集问题。
-- 收到帧/Present 返回成功不能证明像素非黑。日志没有像素统计，也没有 Blackmagic SDK 的信号状态。实际型号、HDMI/SDI、输入制式未知；不能直接断言 root cause。
+- User logs are from 2.0.4 / RTX5070Ti / driver 576.88, with continuous original frame, enhancement and present records for five connections. ARGB32 720p50, UYVY 720×486/29.97, HDYC1080p30, v2101080p30 were all tried.
+- HDYC is recognized as an unknown format and bypasses system RGB32 conversion. The native direct connection only connects the video output to the Veyra sink, without finding/connecting the upstream crossbar for the WDM device according to OBS. There is no driver attribute entry in the UI. The default format only takes the first item sorted by performance, which cannot represent the actual signal format.
+- BAD00002/SEH C0000005 occurred in five attempts to connect to the community NR, and the current fallback continues to play; this is an independent fault record, and the capture problem cannot be covered up by replacing the user runtime library.
+- Received frame/Present return success does not prove that the pixel is not black. The logs have no pixel statistics and no signal status from the Blackmagic SDK. The actual model, HDMI/SDI, and input format are unknown; the root cause cannot be directly asserted.
 
-## 最小闭环
+## minimum closed loop
 
-1. 从既已登记的 obsproject/libdshowcapture 固定提交 c13d4b7b0c66979396ba0a9060c9aafc15bb7b22（LGPL2.1+）移植 WDM medium 查找与上游 crossbar 连接。对已连接 pin 不重复连接；没有 crossbar 的普通 UVC 保持直通；找到但连不上显式报错。保留硬件已设路由，绝不随意切 HDMI/SDI。
-2. HDYC 复用已有 UYVY GPU 解包并按 subtype 提供 BT709 缺省，明确元数据与用户覆盖仍优先。保留尺寸/stride/方向/颜色防错及 CPU 诊断回退。v210 保持既有系统转换，不伪称原生10bit支持。
-3. 提供设备/输入选择器的系统属性页入口，用户主动打开；采集使用中禁止争抢同一设备，提示先断开。关页后重新查询能力；优先显示驱动当前格式（仅 Blackmagic），仍保留已记住的用户选择。注明59.94与60、逐行与隔行必须匹配；不自动遍历打开所有模式。
+1. Ported WDM medium lookup from the already registered obsproject/libdshowcapture fixed commit c13d4b7b0c66979396ba0a9060c9aafc15bb7b22 (LGPL2.1+) with the upstream crossbar connection. The connected pin will not be reconnected; ordinary UVC without crossbar will remain through; an explicit error will be reported if it is found but cannot be connected. Keep the routing set by the hardware and never switch HDMI/SDI at will.
+2. HDYC reuses the existing UYVY GPU unpackage and provides BT709 defaults by subtype. Clear metadata and user coverage still take precedence. Preserve size/stride/orientation/color error-proofing and CPU diagnostic fallback. v210 maintains the existing system conversion and does not pretend to be native 10bit support.
+3. Provides the system property page entrance of the device/input selector, and the user actively opens it; competition for the same device is prohibited during capture use, and prompts to disconnect first. Ability to query again after closing the page; prioritizes the current format of the display driver (Blackmagic only), retaining remembered user selections. Note that 59.94 and 60, progressive and interlaced must match; do not automatically traverse and open all modes.
 
-补充已发现的格式身份缺口：旧 VideoInfo2 key 没有 dwInterlaceFlags，p30/i60 和不同场序可能碰撞。新 key 保存扫描标志；旧 key 仅唯一匹配时迁移，歧义必须重选。驱动属性页的实例内 SetFormat 变更须携带精确 key，避免关页释放 filter 后丢弃用户所选模式。驱动 GetFormat 仅是配置默认，不能冒充实时信号检测。
-4. Blackmagic 输入端只对已在 CPU 的原始样本做低频有界网格统计，不能新增 GPU 回读。持续黑采样仅提示检查输入/制式，不将黑场内容等同无信号；日志区分源像素与后续呈现。
+Added discovered format identity gap: old VideoInfo2 key without dwInterlaceFlags, p30/i60 and different field sequences could collide. The new key saves the scan flag; the old key is migrated only when there is a unique match, and ambiguities must be reselected. The SetFormat change in the instance of the driver property page must carry the exact key to avoid discarding the user-selected mode after closing the page and releasing the filter. Driver GetFormat only configures defaults and cannot pretend to be full-time signal detection.
+4. The Blackmagic input terminal only performs low-frequency bounded grid statistics on the original samples already in the CPU, and cannot add new GPU readbacks. Continuous black sampling only prompts to check the input/format, and does not equate black field content to no signal; the log distinguishes source pixels from subsequent rendering.
 
-## 验收和交付
+## Acceptance and delivery
 
-- 构建本轮 EXE 与既有采集颜色/格式/GPU目标；单进程测试≤300秒、构建≤900秒。
-- 检查 HDYC VideoInfo/2、padding、短样本、矩阵缺省与明确覆盖、上下翻转、native sink 交付；真实 GPU 色卡输出非黑且等同 UYVY BT709，不能只检查 exit0。
-- crossbar 合成接口覆盖 medium 匹配/方向/已有连接/失败回传和属性页缺失；原生 USB 卡回归若本机可用，真实卡与合成证据分开记录。
-- 检查 QML/驱动对话入口、黑采样提示及恢复、保存格式优先、普通卡无额外开卡/制式变更。保留其它算法/运行库原字节。
-- 交付独立本地测试候选、对应源码和简明实卡步骤。Blackmagic 真卡不在本机，不把 mock/USB/RTX 通过外推该卡已解决。
+- Build this round of EXE with existing capture color/format/GPU target; single process test ≤300 seconds, build ≤900 seconds.
+- Check HDYC VideoInfo/2, padding, short samples, matrix default and explicit coverage, flipping up and down, native sink delivery; the real GPU color card output is not black and equal to UYVY BT709, you cannot just check exit0.
+- Crossbar synthesis interface covers medium matching/direction/existing connection/failure postback and property page missing; native USB card returns if the machine is available, real card and synthetic evidence are recorded separately.
+- Check the QML/driver dialogue entry, black sampling prompts and recovery, save format priority, and no additional card opening/format change for ordinary cards. Keep the original bytes of other algorithms/runtime libraries.
+- Deliver independent local test candidates, corresponding source code and concise implementation steps. The real Blackmagic card is not native and the mock/USB/RTX not being pushed to the card has been resolved.
 
-## 参考
+## refer to
 
-- https://github.com/obsproject/libdshowcapture/tree/c13d4b7b0c66979396ba0a9060c9aafc15bb7b22/source ：device.cpp FindCrossbar/ConnectPins；dshow-base.cpp medium 和直连帮助函数。
-- https://sdk-doc.blackmagicdesign.com/decklink-sdk/section1.html ：Desktop Video 的 DirectShow/WDM 两类过滤器与设备配置工具。
-- https://documents.blackmagicdesign.com/UserManuals/DesktopVideoManual.pdf ：物理输入/信号制式设置。
-- https://learn.microsoft.com/en-us/windows/win32/directshow/displaying-a-filters-property-pages ：标准 ISpecifyPropertyPages/OleCreatePropertyFrame。
+- https://github.com/obsproject/libdshowcapture/tree/c13d4b7b0c66979396ba0a9060c9aafc15bb7b22/source: device.cpp FindCrossbar/ConnectPins; dshow-base.cpp medium and direct connection helper functions.
+- https://sdk-doc.blackmagicdesign.com/decklink-sdk/section1.html: Desktop Video’s DirectShow/WDM two-type filter and device configuration tool.
+- https://documents.blackmagicdesign.com/UserManuals/DesktopVideoManual.pdf: Physical input/signal format settings.
+- https://learn.microsoft.com/en-us/windows/win32/directshow/displaying-a-filters-property-pages: Standard ISpecifyPropertyPages/OleCreatePropertyFrame.

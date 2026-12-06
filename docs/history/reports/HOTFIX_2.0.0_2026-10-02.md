@@ -1,31 +1,31 @@
-# 2.0.0 修复更新（2026-10-02 晚）
+# 2.0.0 repair update (2026-10-02 night)
 
-用户要求修复以下反馈并替换 GitHub 上 2.0.0 的包（不发新版本号），同时把 5 秒宣传动画放到 README 顶部。
+The user requested to fix the following feedback and replace the 2.0.0 package on GitHub (no new version number will be issued), and put the 5-second promotional animation at the top of the README.
 
-## 修复
+## repair
 
-| 反馈 | 原因 | 改动 | 验证 |
+| feedback | reason | change | verify |
 |---|---|---|---|
-| 输出稳定器·抗闪烁开了再关，画面定住只有声音 | 关闭后管线重建，但 `EnhanceGraph::createComputePasses` 只在强度 > 0 时才重建稳定器，`shutdown` 也不释放它；旧的 `NrHoldPass` 留在新图里，每帧把它最后一张结果拷回 `residualRgba_`（还持有旧图已释放纹理的裸指针） | 总是调用 `createNrHoldPass()`（强度 0 时只做释放）；`shutdown` 释放 | `scripts/ui-check/stabiliser-toggle.qml` 关闭后每秒截图：修前连续 0 差异（画面静止），修后每张都有变化；SR+NR、SR+NR+FG 两组 |
-| 首页"继续上次"采集卡没有声音，要去采集面板重选 | 继续上次（查询 kind 2）只恢复设备/格式/色彩，没有恢复音频输入和帧率，连接时 audio=-1（现场日志 1 次 audio=0 后每次 audio=-1） | 抽出 `restoreRememberedAudio`，面板和继续上次共用 | 本机无采集卡，**未实机验证** |
-| 性能球（负载）多层 NR 只算一层，已满载仍显示绿色 | 每层 NR 都写同一个 `GpuStage::Nr` 计时槽，只剩最后一层；总耗时 `enhancementProcessingMs` 只看这个槽。稳定器开启时还用第二对 `Residual` 时间戳覆盖了残差合成 | 总耗时并入 `NrLayer0..3` 各层区间（重叠只算一次）；稳定器在残差区间内收尾 | `veyra_repair_contract_tests` 243/243（单层、重叠区间、缺测阶段等原有用例不变） |
-| 调色"效果"组的纹理/清晰度/去朦胧没效果 | 三个滑块只存值，着色器从未实现（注释写着留到 P2） | 新增 `ColorDetailPass`（`ColorDetailReduce/Blur/Apply.hlsl`）：约 1/8 块统计 log 亮度与暗通道最小值 → 可分离高斯 → 全尺寸应用。纹理=细节环，清晰度=中间调局部对比，去朦胧=暗通道去雾（按像素自身暗通道封顶防光晕）/负值加雾。列表模式接在输入转换（融合调色）之后，节点调色接在 `ColorGradeInstance` 之后；全为 0 时不分配不调度，改值不重建 | `scripts/ui-check/colour-effects.qml` 暂停同一帧截图对比：清晰度 ± 使亮度标准差 26.7→29.7/24.9，纹理 + 27.3，去朦胧 + 层次加深无黑边，− 均匀雾 |
-| 选择采集后卡死（4070 SUPER，改 scRGB 后好了） | 开始出画面约 60 ms 后整个进程的 GPU 设备被移除（0x887A002B），Qt 界面设备一起丢失；进程内注入了 RTSS 与 NVIDIA 叠加层。日志里输出是 SDR，HDR 输出格式只在 HDR 输出时生效，代码上找不到 scRGB 起作用的依据 | 不能替用户关驱动/叠加层功能：失败提示点名注入组件并给出关闭位置；同时写 `veyra-last-failure.txt`，下次启动再提示一次 | 编译；提示路径**未实机触发** |
-| 点击开始采集后卡死（5080，logs.7z） | 两次 GPU 挂起（nvlddmkm 153）时进程里有 NVIDIA 呈现层（Smooth Motion）；两次崩溃在 `nvppex.dll`（NVIDIA App 的 RTX HDR / Smooth Motion / 动态鲜艳度插件） | 同上；崩溃处理器记录崩溃模块和已注入组件，下次启动提示 | 同上 |
-| 点击任务栏图标不能最小化 | Qt 无边框窗口是裸 `WS_POPUP`，没有最小化框，任务栏点击不处理 | 主窗口加 `WS_MINIMIZEBOX | WS_SYSMENU`（不加边框/标题），每次可见性变化后补回 | 日志确认样式 `0x960A0000`；任务栏实际点击**需用户确认** |
-| Xbox 串流 SDP 交换失败 `type must be string, but is null` | `getExchange` 用 `json::value()` 读 `exchangeResponse` / `errorDetails.code`，服务器给 null 时直接抛异常，真实原因被吞 | 只读字符串字段；空应答时记录完整应答（不含凭据）并报"主机拒绝（原因）" | `veyra_xbox_tests` 72/72；真实失败原因要等用户下一份日志 |
-| 抗闪烁两个滑块 QML 报错 | `onMoved` 用了已弃用的参数注入 | 改为形式参数（顺带音量、音频延迟两处） | QML quick 29/29 |
+| When the output stabilizer and anti-flicker are turned on and off, the picture freezes and there is only sound. | The pipeline is rebuilt after shutdown, but `EnhanceGraph::createComputePasses` Rebuild the stabilizer only if strength > 0,`shutdown` nor release it; old `NrHoldPass` Stay in the new picture and copy its last result back every frame `residualRgba_`(Also holds the bare pointer of the old released texture) | always call `createNrHoldPass()`(Only release when intensity is 0);`shutdown` release | `scripts/ui-check/stabiliser-toggle.qml` Screenshots per second after turning off: continuous 0 difference before editing (the picture is still), and changes after editing; two groups of SR+NR, SR+NR+FG |
+| Home page "Continue last time" There is no sound from the capture card. Please go to the capture panel to reselect it. | Continuing the last time (query kind 2) only restores the device/format/color, but does not restore the audio input and frame rate. Audio=-1 when connected (field log audio=0 once and then audio=-1 every time) | draw out `restoreRememberedAudio`, panel and continue last shared | This machine does not have a capture card, **not verified on the actual machine** |
+| Performance ball (load) multi-layer NR only counts one layer, it still displays green when it is fully loaded. | Each layer of NR writes the same `GpuStage::Nr` Timing slot, only the last level is left; total time taken `enhancementProcessingMs` Just look at this slot. Use the second pair when the stabilizer is on `Residual` Timestamp overrides residual synthesis | The total time taken is incorporated into `NrLayer0..3` Each layer interval (overlap is only counted once); the stabilizer ends in the residual interval | `veyra_repair_contract_tests` 243/243 (Original use cases such as single layer, overlapping interval, and missing testing phase remain unchanged) |
+| Texture/Sharpness/Dehazing in the Color Adjustment "Effects" group has no effect | The three sliders only store values, the shader was never implemented (comments say left to P2) | New `ColorDetailPass` (`ColorDetailReduce/Blur/Apply.hlsl`): Approximately 1/8 block statistics log brightness and dark channel minimum → separable Gaussian → full size application. Texture = detail ring, clarity = mid-tone local contrast, dehazing = dark channel dehazing (capping the dark channel of the pixel to prevent halo) / negative value fogging. List mode is followed by input transformation (fusion color correction), and node color correction is followed by `ColorGradeInstance` Afterwards; when all are 0, no allocation or scheduling will occur, and no reconstruction will occur if the value is changed. | `scripts/ui-check/colour-effects.qml` Pause the same frame for screenshot comparison: sharpness ± make the brightness standard deviation 26.7→29.7/24.9, texture + 27.3, remove haze + layer deepening without black edges, − uniform fog |
+| It freezes after selecting capture (4070 SUPER, it got better after changing to scRGB) | About 60 ms after the screen started to appear, the GPU device of the entire process was removed (0x887A002B), and the Qt interface device was lost together; RTSS and NVIDIA overlays were injected into the process. The output in the log is SDR, and the HDR output format only takes effect during HDR output. There is no basis for scRGB to work in the code. | Unable to turn off the driver/overlay function for the user: failure prompts to name the injected component and give the shutdown position; at the same time write `veyra-last-failure.txt`, prompt again next time you start | Compile; prompt path **not triggered on actual machine** |
+| After clicking to start capture, it freezes (5080, logs.7z) | Two GPU hangs (nvlddmkm 153) with NVIDIA rendering layer (Smooth Motion) in process; two crashes in `nvppex.dll`(RTX HDR/Smooth Motion/Dynamic Vividness plug-in for NVIDIA App) | Same as above; the crash handler records the crash module and injected components, and prompts for the next startup | Same as above |
+| Cannot minimize by clicking taskbar icon | Qt borderless window is naked `WS_POPUP`, there is no minimize box, taskbar clicks are not processed | Main window plus `WS_MINIMIZEBOX | WS_SYSMENU`(No borders/titles), added after each visibility change | Log confirmation style `0x960A0000`;The actual click on the taskbar **requires user confirmation** |
+| Xbox streaming SDP exchange failed `type must be string, but is null` | `getExchange` use `json::value()` read `exchangeResponse` / `errorDetails.code`, the server directly throws an exception when providing null, and the real reason is swallowed | Read-only string field; if the response is empty, the complete response (without credentials) will be recorded and "Host Rejected (Reason)" will be reported. | `veyra_xbox_tests` 72/72; The real reason for the failure will have to wait for the user’s next log. |
+| Anti-flicker two sliders QML error reporting | `onMoved` Used deprecated parameter injection | Changed to formal parameters (incidentally volume and audio delay) | QML quick 29/29 |
 
-## 未处理 / 未验证
+## Not processed / not verified
 
-- **闪烁（3070 Ti 笔记本，logs.rar）**：日志中没有对应"闪烁"的错误；两次崩溃在 NVIDIA 驱动 `nvwgf2umx.dll`（一次窗口缩放、一次关闭 XeSS 补帧交换链）。需要用户说明闪烁的样子（整屏黑闪/局部/只在补帧时）或录屏，暂不盲改。
-- 采集卡音频恢复、注入提示、任务栏最小化、Xbox 新日志都需要实机。
-- 清晰度/去朦胧的强度系数是本机按 1080p 画面调的，HDR 工作域仅按单位换算，未在 HDR 显示器上看过。
-- 多层 NR 的负载数值未在实机多层场景下截图核对（单测与编译通过）。
+- **Flash (3070 Ti notebook, logs.rar)**: There is no error corresponding to "flash" in the log; two crashes in NVIDIA driver `nvwgf2umx.dll`(One window scaling, one closing of the XeSS frame generation swap chain). The user needs to explain the flashing appearance (the whole screen is black flashing/partially/only during frame generation) or record the screen, and blind modification is not available for the time being.
+- Capture card audio recovery, injection prompts, taskbar minimization, and Xbox new logs all require a real machine.
+- The intensity coefficient of sharpness/dehazing is adjusted by this machine according to the 1080p picture. The HDR working domain is only converted by units. I have not seen it on an HDR monitor.
+- The load value of multi-layer NR has not been verified by screenshots in the actual multi-layer scenario (single test and compilation passed).
 
-## 构建与测试
+## Build and test
 
-- 构建：`E:/项目/Veyra/tmp/main-merge-20261002/build.py`，日志 `E:/项目/Veyra/logs/main-merge-20261002/hotfix-build*.log`。
-- 测试产物：`E:/项目/Veyra/tests/hotfix-2.0.0-20261002/`（stab*/hold*/colour*/final-hold）。
-- 现场日志副本：`E:/项目/Veyra/tmp/hotfix-2.0.0-20261002/field/`。
-- `scripts/ui-check/ui-check.py`：日志尾部未写完的半行不再算已读（之前会丢截图指令）。
+- Build:`E:/项目/Veyra/tmp/main-merge-20261002/build.py`,log `E:/项目/Veyra/logs/main-merge-20261002/hotfix-build*.log`. 
+- Test product:`E:/项目/Veyra/tests/hotfix-2.0.0-20261002/` (stab*/hold*/colour*/final-hold). 
+- field log copy:`E:/项目/Veyra/tmp/hotfix-2.0.0-20261002/field/`. 
+- `scripts/ui-check/ui-check.py`: The unfinished half-line at the end of the log is no longer counted as read (previously, the screenshot command would be lost).

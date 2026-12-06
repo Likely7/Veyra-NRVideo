@@ -1,34 +1,34 @@
-# AMD NR 开关无变化：已复现的资源交接错误和测试候选
+# No changes to AMD NR switch: Reproduced resource handover bug and test candidates
 
-1080p 文件和 XSX 的日志都存在同一条确定错误：NR 已执行并合成到源尺寸结果，但普通 NR → FSR 顺序让 FSR 重新读原始画面，最终输出丢弃了 NR 的变化。没有有效光流的首帧/断点回退缩放也读了原图。本轮已修复这两处并通过共享 GPU 链路像素回归；RX 9070 XT/HIP 与真实 XSX 串流仍待用户复测。
+Both the 1080p file and the XSX log have the same deterministic error: NR is performed and composited to the source size result, but the normal NR → FSR sequence causes FSR to re-read the original frame, and the final output discards the NR changes. First frame/breakpoint rewind without effective optical flow also reads the original image. These two issues have been fixed in this round and pixels have returned through the shared GPU link; RX 9070 XT/HIP and real XSX streaming are still to be retested by users.
 
-## 证据与原因
+## Evidence and Reasons
 
-用户 veyra-qml(37).log（SHA256 b0e8ce013adf600fd033133e26235fc2cf195612e9f39085ed04bb3f71ac90bf）记录 RX 9070 XT、文件1920×1080/23.976与串流1920×1080/60。两者均为 NR → residual(source) → FSR SR(3840×2160) → XeSS FG，FSR枚举选中4.1.1。NR开关触发了设置版本应用和graph重建；AMD session 1–5有成功enqueue、HIP=1、modules_ok=62、共享合成记录，文件NR计时约11.1–11.47ms。这说明有工作执行，不说明结果已经送显。
+User veyra-qml(37).log (SHA256 b0e8ce013adf600fd033133e26235fc2cf195612e9f39085ed04bb3f71ac90bf) records RX 9070 XT, file 1920×1080/23.976 and stream 1920×1080/60. Both are NR → residual(source) → FSR SR(3840×2160) → XeSS FG, FSR enumeration selected 4.1.1. The NR switch triggers the setting version application and graph reconstruction; AMD session 1–5 has successful enqueue, HIP=1, modules_ok=62, shared synthesis record, and file NR timing is about 11.1–11.47ms. This shows that work has been performed, but does not mean that the results have been presented.
 
-EnhanceGraph::runSr 中，非split且无独立pre-SR调色时，FSR color参数被指向srcRgba_；应使用已包含NR残差、保护和边界调色的srStageInput()。普通blit也只在split或调色存在时选择该边界。代码在已发布2.0.5/main af5bfc3中已经存在；git -S追溯至4fbc2b0的2.0.0整合，当前VFG/Blackmagic候选没有引入它。此追溯只说明Git首次出现，不猜测历史作者的具体编辑时刻。
+In EnhanceGraph::runSr, when it is not split and there is no independent pre-SR color correction, the FSR color parameter is pointed to srcRgba_; srStageInput() which already contains NR residual, protection and boundary color correction should be used. Ordinary blit also only selects the boundary when split or toning exists. Code already exists in released 2.0.5/main af5bfc3; git -S traces back to the 2.0.0 integration of 4fbc2b0, which is not introduced by the current VFG/Blackmagic candidate. This traceback only shows the first appearance of Git and does not guess the specific editing moment of the historical author.
 
-生产改动仅 EnhanceGraph.cpp：FSR color统一取srStageInput；普通缩放统一读已有描述符18并设置读取状态。NR推理、模型、FSR provider选择、XeSS/DLSS/FSR/VFG补帧、解码器、采集及着色器均未改。该修复纠正结果路径，不宣称AMD推理耗时降低。
+Production changes are only made to EnhanceGraph.cpp: FSR color uniformly takes srStageInput; normal scaling uniformly reads existing descriptor 18 and sets the read status. NR inference, model, FSR provider selection, XeSS/DLSS/FSR/VFG frame generation, decoder, capture and shader have not been changed. This fix corrects the result path and does not claim a reduction in AMD inference time.
 
-旧AMD测试provider原样复制输入，原图与NR输出相同，无法检测“后续读错原图”。新增测试marker为确定的线性FP16颜色(0.5,0.125,0.0625)，GPU一次上传后按原ABI交付，与源(32,96,160)的sRGB代码明显不同；最终送显纹理必须保留该变化。测试provider只用于测试，不能进入产品包。正常播放没有新增像素回读或CPU等待。
+The old AMD test provider copies the input as it is, and the original image is the same as the NR output, so it cannot detect "subsequent misreading of the original image". The new test marker is a determined linear FP16 color (0.5, 0.125, 0.0625). The GPU delivers it according to the original ABI after uploading it once, which is obviously different from the sRGB code of the source (32, 96, 160); the final present texture must retain this change. The test provider is only used for testing and cannot be included in the product package. There is no new pixel readback or CPU wait for normal playback.
 
-## 本机验证
+## native authentication
 
-本机为RTX5070，真实FSR provider为3.1.5；AMD NR使用仅供测试的C ABI provider，测试专用graph只替换AMD厂商准入条件。生产厂商准入保持原样。以下结果不能替代AMD/HIP、FSR4.1.1画质/性能或真实Xbox网络串流验收。
+This machine is RTX5070, and the real FSR provider is 3.1.5; AMD NR uses the C ABI provider only for testing, and the test-specific graph only replaces the AMD manufacturer access conditions. Manufacturer access remains unchanged. The results below are not a substitute for AMD/HIP, FSR4.1.1 image quality/performance or real Xbox network streaming acceptance.
 
-| 检查 | 结果 |
+| examine | result |
 | --- | --- |
-| 修复前同一非恒等测试 | 6个NR-before-SR用例失败；NR和FSR均有执行，最终仍是原图；期望marker的最大8bit代码误差156 |
-| 修复后10个交接用例 | 全通过，所采样位置最大代码误差0；包含23.976/60fps合成时间戳、单/双层、时域、NR零强度、NR关闭、SR→NR对照、普通缩放及光流首帧/断点回退 |
-| 1080p→4K交接 | 合成1920×1080/60fps PTS输入、3840×2160输出、2次reset、6次NR/4次真实FSR执行通过；不是实际XSX播放性能测试 |
-| 原有7个GPU恒等合成用例 | 单/双/四层及时域开关全通过；逐像素最大误差0 |
-| 原有3个4K导出图用例 | NR关闭/单层/双层，完整3840×2160输出及内部1080p预算全通过；这不是实际编码导出测试 |
-| D3D12 debug | 修复前后均0个ERROR/CORRUPTION，设备存活 |
-| C ABI/失败处理回归 | 62项，0失败，含旧ABI、厂商拒绝、缺失运行库、坏函数表、enqueue失败 |
-| 既有effect chain检查 | 264条PASS，最终all checks passed |
-| 产品冷启动/基础文件播放 | 13.140秒，退出0，26个Qt/FFmpeg模块均从候选自身目录加载；无QML/引擎ERROR，独立E盘profile，默认效果关闭 |
+| Same non-identity test before fix | Six NR-before-SR use cases failed; both NR and FSR were executed, and the final image was still the original image; the maximum 8-bit code error of the expected marker was 156 |
+| 10 handover use cases after fix | All passed, the maximum code error at the sampled position is 0; including 23.976/60fps synthesis timestamp, single/double layer, time domain, NR zero intensity, NR off, SR→NR comparison, normal zoom and optical flow first frame/breakpoint rollback |
+| 1080p→4K handover | Synthetic 1920×1080/60fps PTS input, 3840×2160 output, 2 resets, 6 NR/4 real FSR execution passes; not an actual XSX playback performance test |
+| Original 7 GPU identity synthesis use cases | Single/dual/four-layer and time domain switching all pass; maximum error per pixel is 0 |
+| Original 3 4K export image use cases | NR off/single layer/dual layer, full 3840×2160 output and internal 1080p budget all passed; this is not an actual encoding export test |
+| D3D12 debug | There are 0 ERROR/CORRUPTIONs before and after repair, and the device survives. |
+| C ABI/failure handling regression | 62 items, 0 failures, including old ABI, manufacturer rejection, missing runtime library, bad function table, enqueue failure |
+| Existing effect chain check | 264 PASS, finally all checks passed |
+| Product cold start/basic file playback | 13.140 seconds, exit 0, 26 Qt/FFmpeg modules are loaded from the candidate's own directory; no QML/engine ERROR, independent E disk profile, default effect is turned off |
 
-命令（均在本轮E盘worktree，python为本机3.11，-B不创建源码pycache）：
+Commands (all in this round of E drive worktree, python is native 3.11, -B does not create source code pycache):
 
 ```text
 python -B scripts/acceptance/amd-nr-fsr-build.py build-before veyra_amd_nr_graph_tests veyra_lmxxf_nr_tests veyra_effect_chain_tests
@@ -42,20 +42,20 @@ python -B scripts/acceptance/amd-nr-fsr-package.py cold cold-after
 python -B scripts/acceptance/amd-nr-fsr-package.py final
 ```
 
-两次构建分别77.094/81.829秒exit0；修复前GPU测试3.812秒exit1为明确预期失败，修复后2.500秒exit0；ABI0.390秒、chain0.031秒。全部串行GPU测试，无竞争负载，每进程≤300秒，构建≤900秒。日志、各步JSON回执在E:/项目/Veyra/logs/amd-nr-fsr-handoff-20261007；构建在build/同任务，测试/profile在tests/同任务，临时目录在tmp/同任务。原始日志副本含私人会话数据，只留私有证据目录，不进入源码和便携包。
+The two builds were 77.094/81.829 seconds exit0 respectively; the GPU test 3.812 seconds exit1 before the repair was a clear expected failure, and the exit0 was 2.500 seconds after the repair; ABI 0.390 seconds, chain 0.031 seconds. All serial GPU tests, no competing loads, ≤300 seconds per process, ≤900 seconds build. The logs and JSON receipts of each step are in E:/项目/Veyra/logs/amd-nr-fsr-handoff-20261007; the build is in build/the same task, the test/profile is in tests/the same task, and the temporary directory is in tmp/the same task. The original log copy contains private session data, leaving only the private evidence directory and not entering the source code and portable package.
 
-## 候选与实机复测
+## Candidate and actual machine retest
 
-- 本地便携目录：E:/项目/Veyra/test-packages/amd-nr-fsr-handoff-20261007/Veyra-2.0.5-amd-nr-test-AMD-win64-portable
-- 便携ZIP：上述目录名.zip；对应源码：同目录下Veyra-2.0.5-amd-nr-test-source.zip。
-- EXE显示版本2.0.5-amd-nr-test，SHA256 c57ef5fa2db6d297d5f9393b45c5866faa1504a7ffabe9621d52f91d2ecc6b9b。
-- 沿用正式2.0.5 AMD运行库/模型/许可证/patched FFmpeg原字节；包内保留先前VFG cc22e88和Blackmagic4294341候选改动。更新EXE、既有Blackmagic界面/notice及本轮说明/manifest，没有替换NR DLL、模型或FSR运行库。包内shader与本次GPU测试使用的build/shaders逐文件相同。
-- 最终审计由amd-nr-fsr-package.py final在打包后写入E:/项目/Veyra/verify/amd-nr-fsr-handoff-20261007/final-check.json，包含源码对应、ZIP CRC与每项payload hash、候选/原包隔离和测试provider不入包的检查。主分支和其它32个工作树保持。
+- Local portable directory: E:/项目/Veyra/test-packages/amd-nr-fsr-handoff-20261007/Veyra-2.0.5-amd-nr-test-AMD-win64-portable
+- Portable ZIP: the above directory name.zip; corresponding source code: Veyra-2.0.5-amd-nr-test-source.zip in the same directory.
+- The EXE shows version 2.0.5-amd-nr-test, SHA256 c57ef5fa2db6d297d5f9393b45c5866faa1504a7ffabe9621d52f91d2ecc6b9b.
+- The official 2.0.5 AMD runtime/model/license/patched FFmpeg original bytes are used; the previous VFG cc22e88 and Blackmagic4294341 candidate changes are retained in the package. Updated EXE, existing Blackmagic interface/notice and current round of instructions/manifest, without replacing NR DLL, model or FSR runtime library. The shader in the package is the same file by file as the build/shaders used in this GPU test.
+- The final audit is written by amd-nr-fsr-package.py final to E:/项目/Veyra/verify/amd-nr-fsr-handoff-20261007/final-check.json after packaging, including source code correspondence, ZIP CRC and each payload hash, candidate/original package isolation and check that the test provider is not included in the package. The master branch and the other 32 working trees are maintained.
 
-请完整解压到新目录，先用原1080p视频和相同预设保持NR→FSR顺序，确认打开/关闭NR能改变同一段或暂停帧；再复测XSX1080p60。需先确认NR该层和FSR已启用，总变化强度大于0。对比时可暂关自动画面调控并设总变化强度2，减少保护参数抵消变化的干扰；测试后恢复个人设置。开关需要graph重建，等待状态完成再判断。
+Please completely unzip to the new directory, first use the original 1080p video and the same preset to maintain the NR→FSR sequence, and confirm that turning on/off NR can change the same segment or pause frame; then retest XSX1080p60. It is necessary to first confirm that the NR layer and FSR are enabled, and the total change intensity is greater than 0. When comparing, you can temporarily turn off automatic picture control and set the total change intensity to 2 to reduce the interference of protection parameters to offset changes; restore personal settings after the test. The switch requires graph reconstruction and waits for the status to be completed before judging.
 
-## 另一个独立记录与限制
+## Another independent record with restrictions
 
-XSX日志另有6次D3D12VA send_packet -22，硬解重启仍失败后回退软解并恢复帧。这不能解释正常本地文件同样无NR变化，本轮未改该解码路径；若测试时串流出帧异常，需要按该独立故障继续取证。
+There are another 6 times of D3D12VA send_packet -22 in the XSX log. After the hardware decoding restart still fails, the software decoding is rolled back and the frame is restored. This cannot explain that normal local files also have no NR changes, and the decoding path has not been changed in this round; if the outgoing frame is abnormal during the test, it is necessary to continue to collect evidence according to this independent fault.
 
-自查确认修复没有绕过生产AMD准入，没有以identity输出或Create/Enqueue成功代替增强像素证明；NR关闭、零强度和SR→NR对照均保持原图/预期结果，原多层和4K输出未截断。没有独立Reviewer或AMD实卡验收记录。物理Blackmagic兼容、此前NVIDIA显存持续增长和较高VFG倍率限制仍保留原候选边界。本轮只交本地测试候选，不改变正式发布版本。
+Self-examination confirmed that the repair did not bypass production AMD access, and did not successfully replace enhanced pixel proof with identity output or Create/Enqueue; NR off, zero intensity and SR→NR control all maintained the original image/expected results, and the original multi-layer and 4K output were not truncated. There is no independent reviewer or AMD real card acceptance record. Physical Blackmagic compatibility, previous continued growth in NVIDIA memory, and higher VFG magnification limits still retain the original candidate boundaries. In this round, only local test candidates will be submitted, and the official release version will not be changed.

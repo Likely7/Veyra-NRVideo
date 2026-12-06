@@ -1,50 +1,50 @@
-# 关闭效果器参数编辑卡顿修复（2026-10-10）
+# Turn off effect parameter editing stutter fix (2026-10-10)
 
-本轮基点 `30c6f6095fc099963908945fcb1f11a3c84de5ff`，分支 `codex/inactive-effects-20261010`。用户反馈：效果器关闭时，仅调其中的设置，画面也顿一下。已在实际 GTA6 4K 文件播放中复现设置错误地触发 GPU revision 变化，并完成针对性修复。没有制作测试包、合并 main、推送、发布或再次关机。
+Base point of this round `30c6f6095fc099963908945fcb1f11a3c84de5ff`, branch `codex/inactive-effects-20261010`. User feedback: When the effector is turned off, only the settings are adjusted and the screen pauses. Settings incorrectly triggering GPU revision changes have been reproduced in actual GTA6 4K file playback, and targeted fixes have been completed. No testing packages made, main merged, pushed, published, or shut down again.
 
-## 原因及行为变化
+## Causes and behavioral changes
 
-旧 `requestSettings()` 比较完整视频参数；关闭 NR 后修改模型/内部尺寸、关闭 SR 后选档、关闭补帧后选后端等，仍会改变 GPU revision，进入排空队列、重置历史和重建处理图的路径。这些参数没有参与当前画面，重建没有必要。另一个入口是同 revision 的实时参数更新：`EnhanceGraph::applySettings()` 会重置 NR 历史，即使真正修改的只是旁路效果。只在 UI 上拦一两项无法修全。
+old `requestSettings()` Compare complete video parameters; modifying the model/internal dimensions after turning off NR, selecting a file after turning off SR, selecting a backend after turning off frame generation, etc. will still change the GPU revision, enter the path of draining the queue, resetting history, and rebuilding the processing graph. These parameters are not involved in the current picture and reconstruction is not necessary. Another entry is the real-time parameter update with revision:`EnhanceGraph::applySettings()` NR history is reset even if all that is really modified is the bypass effect. Just blocking one or two items on the UI will not fix the problem.
 
-现在完整设置继续保存，另取比较用的 `activeVideoSettings()`，只决定当前视频处理是否发生变化；不会把关闭项的参数改回默认。仅保存关闭项或非视频项时，控制器更新设置快照，不调用图更新、不排空 GPU 队列、不重置历史、不重处理暂停帧。之后开启效果时，以完整最新设置创建资源。效果开关、正在使用的模型/资源/后端等变化仍按原流程应用，必要时重建并保留失败回退。
+Now continue to save the complete settings and select another one for comparison. `activeVideoSettings()`, only determines whether the current video processing has changed; it will not change the parameters of the closed item back to the default. When only saving closed items or non-video items, the controller updates the settings snapshot, does not call graph updates, does not drain the GPU queue, does not reset the history, and does not reprocess pause frames. When you turn on the effect later, the asset is created with the full, latest settings. Changes such as effect switches, models/resources/backends being used, etc. are still applied according to the original process. If necessary, rebuild and retain failure fallback.
 
-多层 NR 按每层 enabled 判断；在用的第二层不会因为第一层旁路而被误判。SR/NR/FG 共享光流按实际消费者判断：例如 NR 关闭、DLSS 2X 仍使用光流时，修改共享光流质量仍会应用。VFG 自带光流不被误算成外部光流消费者。HDR 曲线关闭时，其 displayPeak 仍可能参与已启用 HDR 元数据的缩放，保留这一依赖；不能只看曲线开关就忽略它。
+Multi-layer NR is judged based on the enabled status of each layer; the second layer in use will not be misjudged due to the bypass of the first layer. SR/NR/FG shared optical flow is judged by actual consumers: for example, when NR is turned off and DLSS 2X still uses optical flow, the modified shared optical flow quality will still be applied. VFG's own optical flow will not be miscalculated as an external optical flow consumer. When HDR curves are turned off, its displayPeak may still participate in scaling with HDR metadata enabled, retaining this dependency; you cannot ignore it just by looking at the curves switch.
 
-同一事务混合修改开启项与关闭项时，图中的旧旁路参数不再导致有效实时更新被拒绝；关闭调色不会加载新选中的 LUT。实际开启项的实时更新维持现有历史处理，本轮没有借机修改算法、GPU 优先级、帧调度或画质参数。
+When mixing on and off items in the same transaction, the old bypass parameters in the graph no longer cause valid live updates to be rejected; turning off color correction does not load the newly selected LUT. Real-time updates of actual open items maintain existing historical processing, and there is no opportunity to modify algorithms, GPU priorities, frame scheduling, or image quality parameters in this round.
 
-QML 重启检查另发现全局抗闪烁强度/容差原来没有进入新链会话。仅在已有 `qml-preferences.v1.json` 中补存、补读；引擎接受设置后才保存，缺字段保持默认关闭，非法值不覆盖默认值。没有扩展链会话版本。
+QML restart check also found that the global anti-flicker strength/tolerance did not enter the new chain session. only if there is already `qml-preferences.v1.json` Re-save and re-read; the engine saves after accepting the settings. Missing fields remain closed by default, and illegal values do not overwrite the default values. There is no extended chain session version.
 
-## 实际验证
+## Actual verification
 
-硬件：本机 RTX 5070，约 11,943 MiB 显存，驱动 616.56。媒体直接只读 `E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4`（14,115,273,308 字节，既有 SHA-256 `93db6129…`），没有复制视频。每个测试进程小于 300 秒。
+Hardware: Native RTX 5070, ~11,943 MiB of video memory, driver 616.56. Media direct read only `E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4`(14,115,273,308 bytes, both SHA-256 `93db6129…`), the video is not copied. Each test session takes less than 300 seconds.
 
-所有下述相对证据路径均位于 **`E:/项目/Veyra/logs/inactive-effects-20261010/`**。
+All relative evidence paths described below are located at **`E:/项目/Veyra/logs/inactive-effects-20261010/`**. 
 
-| 检查 | 证据及结果 |
+| examine | Evidence and results |
 | --- | --- |
-| 修复前重现 | `build-20261010-103623/receipt.json`、`tests-20261010-103731/receipt.json`：原产品实现加同一个真实 GPU 测试，关闭 NR 后编辑被接受，但“GPU revision 应保持”断言失败。不是只凭代码推测。 |
-| 最终原生 GPU 行为 | `tests-20261010-104836/receipt.json`：列表/节点各 9 次设置事务通过；70 项 PASS/模式，28.047 / 27.750 秒。关闭项保存保持 revision、epoch、reset 记录，真实帧/生成帧继续呈现；暂停时编辑不新增处理，恢复后继续播放。 |
-| 开启采用保存值 | 同上：实际启用已保存的第二层 NR（原版、720p、style 1、总强度 1.7）；开启 Video SR 使用保存的 quality 2；开启 VFG 2X 使用保存的 quality 0，并有实际生成帧呈现。包括混合开启调色＋旁路参数和共享光流必须更新的反例。 |
-| 单元/契约 | 最终 `tests-20261010-105835/receipt.json`：effect chain 287 PASS、repair contracts 259 PASS，exit 0。包含 HDR 元数据依赖和有效模型修改必须改变视频身份的反例。 |
-| 失败恢复/HDR | `tests-20261010-104836/receipt.json`：注入失败后的设置回退、音频/暂停/4X/停止回归 18.375 秒通过；HDR 合同测试 5.344 秒 exit 0。 |
-| 实际 QML 编辑与重启 | `gui-20261010-105839/receipt.json`：生产 GUI、真实 bridge、独立配置、同一 GTA6 文件。9 次关闭项编辑，GPU revision 始终 2、settings reset 0、graph update 0，媒体时间持续推进；重启 NR/SR/VFG/Video HDR/调色/抗闪烁保存值恢复，非法抗闪烁偏好保持默认，三个阶段均通过。 |
-| 辅助切换回归 | `tests-20261010-104256/receipt.json`：当时产品的 8 次 NR/FG/SR/viewport 切换 41.656 秒、呈现事务 SDR/HDR 各 8 次切换 21.094 秒通过。此组早于最后的 HDR 参数依赖反例和 QML 保存补齐，单独列为辅助证据。 |
+| Reproduce before repair | `build-20261010-103623/receipt.json`, `tests-20261010-103731/receipt.json`: Original product implementation plus the same real GPU test, edits are accepted after turning off NR, but the "GPU revision should remain" assertion fails. It's not just speculation based on code. |
+| Final native GPU behavior | `tests-20261010-104836/receipt.json`: 9 settings transaction passes for each list/node; 70 PASS/mode, 28.047 / 27.750 seconds. The closed item saves and retains the revision, epoch, and reset records, and the real frames/generated frames continue to be presented; editing does not add new processing when paused, and playback continues after resumption. |
+| Turn on using saved values | Same as above: actually enable the saved second layer NR (original, 720p, style 1, total intensity 1.7); turn on Video SR to use the saved quality 2; turn on VFG 2X to use the saved quality 0, with actual generated frame rendering. Including counter-examples where the mixed-on color grading + bypass parameters and shared optical flow must be updated. |
+| Unit/Contract | final `tests-20261010-105835/receipt.json`: effect chain 287 PASS, repair contracts 259 PASS, exit 0. Contains HDR metadata dependencies and counterexamples where valid model modifications must change the identity of the video. |
+| Failure recovery/HDR | `tests-20261010-104836/receipt.json`: Settings rollback and audio/pause/4X/stop regression after injection failure passed in 18.375 seconds; HDR contract test exited in 5.344 seconds 0. |
+| Actual QML editing and restarting | `gui-20261010-105839/receipt.json`: Production GUI, real bridge, independent configuration, same GTA6 file. Turn off item editing 9 times, GPU revision is always 2, settings reset 0, graph update 0, media time continues to advance; restart NR/SR/VFG/Video HDR/color correction/anti-flicker saved value restoration, illegal anti-flicker preference remains default, all three stages passed. |
+| Auxiliary switching returns | `tests-20261010-104256/receipt.json`: At that time, the product passed 8 times of NR/FG/SR/viewport switching in 41.656 seconds and 8 times of rendering transaction SDR/HDR switching in 21.094 seconds. This group relies on counterexamples and QML save completions earlier than the last HDR parameters, which are listed separately as supporting evidence. |
 
-最终构建 `build-20261010-105757/receipt.json`：16 个 EXE 链接成功，30.109 秒；37 个当前源/头依赖闭包对象已编译或按源与依赖 SHA 重用，303 个旧缓存/库/SDK/工具等输入前后 SHA 不变。最后一次构建相比 `build-20261010-104636`，只有 QmlPlayerBridge 对象改变；原生 GPU 回归对应的引擎、管线、测试对象均相同，由收尾回执逐项核对，不重复将它们冒充新一轮实测。
+final build `build-20261010-105757/receipt.json`: 16 EXE links were successfully linked, 30.109 seconds; 37 current source/head dependency closure objects have been compiled or reused according to source and dependency SHA, and 303 old caches/libraries/SDKs/tools, etc. have unchanged SHA before and after input. Compared to the last build `build-20261010-104636`, only the QmlPlayerBridge object has changed; the engine, pipeline, and test objects corresponding to the native GPU regression are all the same. They are checked one by one by the closing receipt, and they are not repeatedly passed off as a new round of actual testing.
 
-最终 GUI SHA-256：`f10aadd55c54c93e4d356884e160aff09439c7b56e26655195b009e8589d7856`。
+Final GUI SHA-256:`f10aadd55c54c93e4d356884e160aff09439c7b56e26655195b009e8589d7856`. 
 
-## 失败记录与审查
+## Failure recording and review
 
-- 首次源码 bundle 用裸 SHA 作为 tip，被 Git 拒绝为 empty bundle；改用真实分支名和 `^main`，已生成并验证开工增量备份，没有重写 start。
-- `tests-20261010-104227` 的链测试出现 29 个失败。另行编译未改动的上一任务源，`baseline-chain/receipt.json` 复现同样 29 个断言：旧 fixture 只把 SR 当放大操作，而前一任务已允许 Video SR 1:1。只更新 fixture 的 NR-before-SR 期望，不改生产尺寸逻辑，原失败证据保留。
-- 首次 QML 编辑阶段已通过，但 `gui-20261010-105102` 的重启阶段失败，定位为上述全局抗闪烁容差未保存。补齐后最新三阶段通过，没有删掉重启断言来造通过。
-- 自行对抗审查涵盖：共享光流仍在用、旁路 NR＋活动 NR、HDR 曲线关闭但元数据在用、关闭 LUT 不应加载、混合事务、暂停帧和失败回退。没有声称外部 Reviewer 验收。
+- The first source code bundle uses bare SHA as tip, which is rejected by Git as an empty bundle; instead, the real branch name and `^main`, the start incremental backup has been generated and verified, without start being rewritten.
+- `tests-20261010-104227` There were 29 failures in the chain test. Separately compile the unmodified previous task source,`baseline-chain/receipt.json` Reproduce the same 29 assertions: the old fixture only treated SR as a zoom operation, while the previous task already allowed Video SR 1:1. Only the fixture's NR-before-SR expectations are updated, the production size logic is not changed, and the original failure evidence is retained.
+- First QML editing phase passed, but `gui-20261010-105102` The restart phase failed, positioning that the above global anti-flicker tolerance was not saved. After the completion, the latest three stages passed without deleting the restart assertion to make it pass.
+- Self-adversarial review covers: shared optical flow still in use, bypassed NR + active NR, HDR curves off but metadata in use, off LUTs that shouldn't be loaded, mixed transactions, paused frames and fallback on failure. No external reviewer acceptance is claimed.
 
-## 输出、保护与边界
+## Output, protection and boundaries
 
-源码：`E:/项目/Veyra/worktrees/inactive-effects-20261010`。构建、私有运行、日志、子进程临时文件、回执、源码增量归档分别在 `E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/inactive-effects-20261010`，没有生成新完整便携包或复制整工程。
+Source code:`E:/项目/Veyra/worktrees/inactive-effects-20261010`. Build, private run, logs, sub-process temporary files, receipts, source code incremental archives are respectively in `E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/inactive-effects-20261010`, without generating a new complete portable package or copying the entire project.
 
-原始 `archives/inactive-effects-20261010/start.json` 保护 44 个既有工作树、495 份脏文件及 main `0e7018adab9b211d76dd05da40cfbaeb9d77cf2c`。所有改动只在本轮允许文件；donor 便携包 1,614 个文件前后 SHA 不变，运行库/模型/SDK 不入 Git。GUI 测试只使用 `--data-dir` 私有配置，注入的测试 Loader 完成后恢复私有 Main.qml 原字节。收尾 manifest 在 `reports/inactive-effects-20261010/final.json`，含实际提交、checkpoint、bundle、产物/输入 SHA 和保护检查。
+original `archives/inactive-effects-20261010/start.json` Protect 44 existing working trees, 495 dirty files and main `0e7018adab9b211d76dd05da40cfbaeb9d77cf2c`. All changes only allow files in this round; the SHA before and after the 1,614 files in the donor portable package remain unchanged, and the runtime library/model/SDK are not included in Git. GUI tests only use `--data-dir` Private configuration, the original bytes of the private Main.qml are restored after the injected test Loader completes. The closing manifest is in `reports/inactive-effects-20261010/final.json`, including actual commit, checkpoint, bundle, product/input SHA and protection checks.
 
-这证明本机关闭效果器参数编辑不再触发无意义的 GPU 重建/历史重置，不能据此宣称所有设备绝无卡顿、屏幕端到端延迟降低或 AMD/BMD 实卡通过。用户真正开启效果、改变在用资源和共享参数时，必要初始化仍可能有切换耗时；本轮没有隐藏这一工作。
+This proves that turning off effect parameter editing natively no longer triggers meaningless GPU rebuilds/history resets, and cannot be used to claim that all devices have absolutely no stutter, screen end-to-end latency is reduced, or AMD/BMD real cards pass. When the user actually turns on the effect and changes the resources in use and shared parameters, the necessary initialization may still take time to switch; this work is not hidden in this round.

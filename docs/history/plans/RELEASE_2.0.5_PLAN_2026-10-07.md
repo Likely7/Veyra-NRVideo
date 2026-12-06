@@ -1,14 +1,14 @@
-# 2.0.5 已完成修复整合与本地测试交付
+# 2.0.5 Completed repair integration and local test delivery
 
-用户指令：将目前已完成修复合入main，构建2.0.5测试；显存问题下个版本再深入排查。本轮无新的公开推送、Release、上传或关机授权。
+User instructions: Integrate the currently completed fixes into main and build 2.0.5 for testing; video memory issues will be investigated in depth in the next version. There are no new public push, release, upload or shutdown authorizations in this round.
 
-main起点578d63c3a0143429b306e26eeb89137473b4d99f；候选工作树 `E:/项目/Veyra/worktrees/release-2.0.5-20261007`，分支 `codex/release-2.0.5-20261007`，起点71483d56f17d85784f6ff1cbb40f83b90747b0d4。已完成的产品修复来自ef2069f、4c917aa，后续仅调查/验收文档及只读采集脚本。
+main starting point 578d63c3a0143429b306e26eeb89137473b4d99f; candidate working tree `E:/项目/Veyra/worktrees/release-2.0.5-20261007`, branch `codex/release-2.0.5-20261007`, starting point 71483d56f17d85784f6ff1cbb40f83b90747b0d4. The completed product fixes are from ef2069f and 4c917aa, and only the follow-up investigation/acceptance documents and read-only capture scripts will be included.
 
-1. 保留PR19/20、OBS软件重绘、AMD NR合成、列表预设等main已有改动；核对全部分支，避免重复覆盖。冻结27个既有工作树及发布包的独立基线，main只允许按本轮实测源树推进。
-2. CMake项目/显示/PE版本统一2.0.5；不修改本轮已经验收的产品算法、默认优先级、DLL、模型或驱动。NR缺失Shutdown及NV/AMD显存所有权猜测均不施工。
-3. 继承固定Qt6.8.3、patched FFmpeg/libass/串流依赖和运行组件字节，单一生产EXE生成NVIDIA/AMD两个完整便携包。源码/SDK/模型继续隔离。
-4. 构建生产及相关定向目标；串行执行契约/预设/统计组件、真实NR播放与FSR导出、AMD缺组件下的入口/选择、窗口及全屏显示同步等检查。AMD HIP/编码与用户显示器实测缺口明确报告。每个测试进程≤300秒，构建≤900秒；不制造压力或竞争负载。
-5. 冻结实际源输入、EXE/测试收据，提交实测候选并本地--no-ff合入main；验证合并树与实测树一致。生成对应源码、完整ZIP及逐文件manifest，从最终ZIP独立解压、仅系统PATH和私有profile启动，核对PE版本及包内模块来源。
-6. 以DELIVERY.json、main-merge.json和final-check.json交付；公开Release/已发布文件保持。保留必要构建、最终包、源码和验收证据，清理仅本轮重复副本且不得绕过自动审批拒绝。
+1. Keep the existing main changes such as PR19/20, OBS software redrawing, AMD NR synthesis, list presets, etc.; check all branches to avoid repeated coverage. Freeze the independent baselines of 27 existing working trees and release packages, and main is only allowed to be advanced according to the measured source tree of this round.
+2. The CMake project/display/PE versions are unified to 2.0.5; the product algorithms, default priorities, DLLs, models or drivers that have been accepted in this round will not be modified. NR missing shutdown and NV/AMD memory ownership speculation are not supported.
+3. Inheriting fixed Qt6.8.3, patched FFmpeg/libass/streaming dependencies and running component bytes, a single production EXE generates two complete portable packages for NVIDIA/AMD. Source code/SDK/models continue to be isolated.
+4. Build production and related directional targets; serially execute contract/preset/statistics components, real NR playback and FSR export, entry/selection under AMD missing components, window and full-screen display synchronization and other checks. AMD HIP/encoding and user monitor measured gaps are clearly reported. ≤300 seconds per test process, ≤900 seconds per build; does not create stress or contention load.
+5. Freeze the actual source input, EXE/test receipt, submit the measured candidate and merge it into main locally with --no-ff; verify that the merged tree is consistent with the measured tree. Generate the corresponding source code, complete ZIP and file-by-file manifest, independently decompress the final ZIP, start only the system PATH and private profile, and check the PE version and source of modules in the package.
+6. Delivered as DELIVERY.json, main-merge.json, and final-check.json; public Release/published files remain. Keep necessary builds, final packages, source code and acceptance evidence, clean up duplicate copies of this round only and do not bypass automatic approval rejections.
 
-全部新产物 `E:/项目/Veyra/{archives,build,tests,logs,tmp,test-packages,verify}/release-2.0.5-20261007`。先运行 `python -B scripts/acceptance/release-2.0.5-control.py`；独立start SHA256 `48b998d583676c9c39b14cc417c89d294639060f2e2fd4aa1986b366113625c8`，旧任务guard/baseline不修改。
+All new products `E:/项目/Veyra/{archives,build,tests,logs,tmp,test-packages,verify}/release-2.0.5-20261007`. Run first `python -B scripts/acceptance/release-2.0.5-control.py`;Independent start SHA256 `48b998d583676c9c39b14cc417c89d294639060f2e2fd4aa1986b366113625c8`, the old task guard/baseline will not be modified.

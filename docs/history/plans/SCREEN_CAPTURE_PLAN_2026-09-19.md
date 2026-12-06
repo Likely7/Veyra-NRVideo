@@ -34,7 +34,7 @@ Audio controls and the provisional loopback implementation were removed at the
 user's request. Original application audio is neither captured nor delayed;
 enhancement can therefore make the displayed picture lag behind that audio.
 
-Build: `scripts/build-isolated.ps1 -Root . -BuildDirectory E:/项目/Veyra/build/screen-capture-20260919 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/screen-capture-20260919 -DisplayVersion 1.4.2beta -Targets veyra_screen_capture_tests,veyra`.
+Build: `scripts/build-isolated.ps1 -Root. -BuildDirectory E:/项目/Veyra/build/screen-capture-20260919 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/screen-capture-20260919 -DisplayVersion 1.4.2beta -Targets veyra_screen_capture_tests,veyra`.
 Latest `build9.log` linked both targets successfully. `build8.log` also built
 the HDR color, capture color contract and existing WASAPI test targets.
 

@@ -1,37 +1,37 @@
-# XeSS 修复后的画质复测与图片（2026-10-12）
+# XeSS repaired image quality retest and pictures (2026-10-12)
 
-用户要求使用 Claude 已有的测试程序测量 XeSS 改善幅度，并直接展示图片。沿用本地 e7af5d8 联合构建的 veyra_fg_xess_boundary_tests，不改产品、运行组件、模型、默认设置、UI刷新或真实配置；新产物统一 E:/项目/Veyra/{用途}/xess-visual-ab-20261012。旧测试及回执保留。
+The user requested to use Claude's existing test program to measure the XeSS improvement and directly display the picture. Use the veyra_fg_xess_boundary_tests jointly built by local e7af5d8 without changing the product, running components, model, default settings, UI refresh or real configuration; the new product is unified E:/项目/Veyra/{purpose}/xess-visual-ab-20261012. Old tests and receipts are retained.
 
-本轮按用户追加要求重新执行对照。使用同一 EXE、同一确定性场景，VEYRA_TEST_FLOW_REFINE=0/1 切换旧光流/精修光流。固定 XeSS2X、2560×1440、NVOF1280×720、NR/SR关闭；测 run27/run80/orbit80/bars27 四场景，每路径完整评分暖机后11个目标中间帧，D3D12/采集错误必须0。27/80是每个30fps源帧的位移，不是输出fps。诊断故意放慢送显便于抓屏，不作为性能测试。
+This round of comparison will be re-executed according to the user's additional requirements. Using the same EXE, the same deterministic scene, VEYRA_TEST_FLOW_REFINE=0/1 switches old optical flow/refined optical flow. Fixed XeSS2X, 2560×1440, NVOF1280×720, NR/SR off; test run27/run80/orbit80/bars27 four scenes, 11 target intermediate frames after each path is fully scored after warm-up, D3D12/capture error must be 0. 27/80 is the displacement of each 30fps source frame, not the output fps. Diagnostics are intentionally slowed down to facilitate screen capture, not as a performance test.
 
-为直接展示理论真值，在run27/run80额外执行zero用例，让同一诊断程序导出理论中间帧。展示固定末尾帧对14→15的中点14.5、同一腿部448×448裁切，不挑最大收益帧。理论真值图取zero用例输出的gt图，不把zero插值结果冒充真值。误差图沿用测试程序相同的绝对RGB误差×4灰度映射（越黑越接近真值）。图片只排版、加标签，不修饰测试像素。
+In order to directly display the theoretical true value, the zero use case is additionally executed in run27/run80, and the same diagnostic program exports the theoretical intermediate frame. Show the fixed end frame pair 14→15 at the midpoint 14.5, the same leg 448×448 cropping, without picking the maximum profit frame. The theoretical truth map takes the gt map output by the zero use case, and does not pass the zero interpolation result as the true value. The error map follows the same absolute RGB error × 4 grayscale mapping as the test program (the darker the closer to the true value). The pictures are only typeset and labeled, and the test pixels are not modified.
 
-执行命令、全部结果、原图与合成图哈希，以及原构建/旧证据保护检查随后记录。改善百分比指本组合成场景的轮廓带MAE下降，不能解释为真实游戏果冻减少相同比例。
+The execution command, full results, original and synthetic graph hashes, and original build/old evidence protection checks are subsequently logged. The improvement percentage refers to the decrease in MAE of the contour band of this combined scene, which cannot be interpreted as the same percentage reduction in the real game jelly.
 
-## 复测结果
+## Retest results
 
-Python3.11 -X utf8 -B -I E:/项目/Veyra/tmp/xess-visual-ab-20261012/run.py：10个用例全部exit0，各评分11/11个暖机后目标中间帧，D3D12/采集错误0、matchedReal0，单次3.69–4.22秒。结果 logs/xess-visual-ab-20261012/results.json，汇总 reports/xess-visual-ab-20261012/measurement.json。诊断EXE SHA256 050740291e5cbb07a39da07da801dae03c192737a2f95b2a3bc07708f9ea49b7，与e7af5d8交付相同，未重编或替换。
+Python3.11 -X utf8 -B -I E:/项目/Veyra/tmp/xess-visual-ab-20261012/run.py: 10 use cases all exit0, each score 11/11 target intermediate frame after warm-up, D3D12/capture error 0, matchedReal0, single 3.69–4.22 seconds. Results logs/xess-visual-ab-20261012/results.json, summary reports/xess-visual-ab-20261012/measurement.json. Diagnostic EXE SHA256 050740291e5cbb07a39da07da801dae03c192737a2f95b2a3bc07708f9ea49b7, same as delivered with e7af5d8, not recoded or replaced.
 
-| 场景 | 旧轮廓带 MAE8 | 新轮廓带 MAE8 | 误差降低 | 旧/新远背景 MAE8 |
+| scene | Old Contour Band MAE8 | New Contour Band MAE8 | Error reduction | Old/New Far Background MAE8 |
 | --- | ---: | ---: | ---: | ---: |
-| 中速侧跑 27px/源帧 | 6.8755 | 6.3781 | 7.23% | 1.3340 / 1.2589 |
-| 高速侧跑 80px/源帧 | 8.2148 | 7.4180 | 9.70% | 0.4784 / 0.3884 |
-| 背景横移 80px/源帧 | 3.7651 | 3.0332 | 19.44% | 0.5131 / 0.3873 |
-| 密集竖条横移 27px/源帧 | 10.1397 | 9.7037 | 4.30% | 12.4370 / 10.2953 |
+| Medium speed side running 27px/source frame | 6.8755 | 6.3781 | 7.23% | 1.3340 / 1.2589 |
+| High-speed side running 80px/source frame | 8.2148 | 7.4180 | 9.70% | 0.4784 / 0.3884 |
+| Background traverse 80px/source frame | 3.7651 | 3.0332 | 19.44% | 0.5131 / 0.3873 |
+| Dense vertical bars horizontal shift 27px/source frame | 10.1397 | 9.7037 | 4.30% | 12.4370 / 10.2953 |
 
-本次独立重跑的聚合数值与此前已验结果一致；未重复拿旧JSON当新测试。侧跑改善是有限的，仍与理论中间帧有差距。远背景在这四组中均改善，但并非所有区域都变好：高速人物内部MAE8为0.2814→0.2849，横移人物内部0.0004→0.0483，后者仍小但确有增加。不能称为处处无副作用或果冻根治，也没有测量帧率提速。
+The aggregated value of this independent re-run is consistent with the previously verified results; the old JSON is not used as the new test again. The improvement in side running is limited, and there is still a gap between the theoretical middle frame. The far background improves in all four groups, but not all areas are better: MAE8 is 0.2814 → 0.2849 inside high-speed figures and 0.0004 → 0.0483 inside horizontal figures, the latter still small but a definite increase. It cannot be called side effects everywhere or a jelly cure, and there is no measured frame rate increase.
 
-额外两个zero用例只用于让诊断程序直接导出相同帧对的理论真值，并作为零运动参考：中速/高速轮廓带MAE8为7.6751/9.6532。这些真值来自场景公式，并非“理想矢量送入XeSS后的图”。
+The additional two zero use cases are only used to allow the diagnostic program to directly derive the theoretical truth value of the same frame pair and serve as a zero motion reference: medium speed/high speed contour zone MAE8 is 7.6751/9.6532. These truth values come from the scene formula, not the "picture of ideal vectors fed into XeSS".
 
-## 展示图片与来源
+## Display images and sources
 
-Python3.11 -X utf8 -B -I E:/项目/Veyra/tmp/xess-visual-ab-20261012/images.py 生成：
+Python3.11 -X utf8 -B -I E:/项目/Veyra/tmp/xess-visual-ab-20261012/images.py generates:
 
-- reports/xess-visual-ab-20261012/images/xess-side-run-comparison.png：上中速、下高速；每行左合成真值、中旧光流、右精修光流。固定14→15中间时刻14.5，中心(1280,1250)，448×448原始腿部裁切。图中文字的百分比来自11帧轮廓带均值，不是单张截图或整个裁切的百分比。
-- reports/xess-visual-ab-20261012/images/xess-fast-error-comparison.png：同一高速帧/裁切的原诊断误差PNG，旧/新均为min(255,(|R误差|+|G误差|+|B误差|)×4/3)灰度，越黑越接近真值。只放大显示误差，没有增强或修图。该单帧腿部整个裁切MAE8为6.6951→6.2269；中速对应裁切7.0968→6.9294，与11帧轮廓指标定义不同。
+- reports/xess-visual-ab-20261012/images/xess-side-run-comparison.png: Upper medium speed, lower high speed; each row left synthesized true value, middle old optical flow, right refined optical flow. Fixed 14→15 intermediate moment 14.5, center (1280,1250), 448×448 original leg crop. The percentage of text in the picture comes from the average of 11 frames of outlines, not the percentage of a single screenshot or the entire crop.
+- reports/xess-visual-ab-20261012/images/xess-fast-error-comparison.png: Original diagnostic error PNG of the same high-speed frame/crop, old/new are min(255,(|R error|+|G error|+|B error|)×4/3) grayscale, the darker the closer to the true value. Only magnification shows errors, no enhancement or retouching. The entire leg cropping MAE8 of this single frame is 6.6951→6.2269; the medium speed corresponds to cropping 7.0968→6.9294, which is different from the 11-frame outline index definition.
 
-图片排版直接粘贴PNG解码后的RGB像素，未缩放、锐化或生成填补；images.json记录每张原图/拼图SHA、坐标、固定帧对与指标。图已人工查看，标签/裁切正确。高速伪影可见改善，仍有明显轮廓偏差；中速部分边缘依然不平整。由此只能认定所测光流边界有小幅改善，真实游戏观感仍待用户。
+Image layout directly pastes the decoded RGB pixels of PNG without scaling, sharpening or generating padding; images.json records the SHA, coordinates, fixed frame pairs and indicators of each original image/puzzle. Figure has been manually reviewed and labeled/cropped correctly. High-speed artifacts can be seen to be improved, but there are still obvious contour deviations; the edges of the medium-speed part are still uneven. From this, it can only be concluded that the measured optical flow boundary has been slightly improved, and the real game look and feel is still waiting for the user.
 
-## 保护与收尾
+## Protection and finishing
 
-archives/xess-visual-ab-20261012/start.json保存开工HEAD e7af5d8、main、测试目录全部受保护文件哈希及既有不可变回执/旧画质JSON/bundle哈希。audit.py核对当前诊断/GUI/shader/QML/运行组件、所有数据和图像实际复制区域、旧证据及61旧工作树/509脏文件；报告 reports/xess-visual-ab-20261012/final.json。只有本文件和WORKLOG是源码树改动；图/抓帧/运行组件未入Git，原测试目录不覆盖，用户配置保持。无子Agent、main合并、push、Release或关机。
+archives/xess-visual-ab-20261012/start.json saves all protected file hashes in the start HEAD e7af5d8, main, and test directories and existing immutable receipts/old image quality JSON/bundle hashes. audit.py checks the current diagnostics/GUI/shader/QML/running components, all data and image actual copy areas, old evidence and 61 old working trees/509 dirty files; report reports/xess-visual-ab-20261012/final.json. Only this file and WORKLOG are changes to the source tree; the image/frame capture/run components are not included in Git, the original test directory is not overwritten, and the user configuration remains. No sub-Agent, main merge, push, release or shutdown.

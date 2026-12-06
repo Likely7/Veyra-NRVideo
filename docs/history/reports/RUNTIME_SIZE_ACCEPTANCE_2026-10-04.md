@@ -1,83 +1,83 @@
-# VFG / AMD NR 瘦身验收（2026-10-04）
+# VFG / AMD NR slimming acceptance (2026-10-04)
 
-本轮在 `codex/runtime-size-20261004`，基线 `fc2ca716`，先存档/方案再施工。
-只修改 VFG 依赖加载与本地打包/验证脚本，没有改模型、HIP 内核、HDR 算法或功能档位。
-包含极简窗口像素缺口修复；HDR/DV PR #13/#14 仍等待审批，未合并 main、未推送、未发布。
+This cycle is in `codex/runtime-size-20261004`, baseline `fc2ca716`, archive/scheme first and then construct.
+Only the VFG dependency loading and local packaging/verification scripts were modified, without changing the model, HIP core, HDR algorithm or function level.
+Contains minimalist window pixel gap repair; HDR/DV PR #13/#14 is still waiting for approval, not merged into main, not pushed, not released.
 
-## 大小与可删范围
+## Size and deletable range
 
-| 部分 | 原运行目录 | 新运行目录 | 处理 |
+| part | Original running directory | New running directory | deal with |
 | --- | ---: | ---: | --- |
-| VFG | 497,894,432 bytes（474.83 MiB） | 210,788,400 bytes（201.02 MiB） | 移除九个未使用的 NPP DLL，共 287,106,032 bytes（273.81 MiB，57.7%）。 |
-| AMD NR | 615,032,656 bytes（586.54 MiB） | 同原件 | 186 权重、2映射、62 HIP内核及原有回退保留。 |
+| VFG | 497,894,432 bytes (474.83 MiB) | 210,788,400 bytes (201.02 MiB) | Removed nine unused NPP DLLs totaling 287,106,032 bytes (273.81 MiB, 57.7%). |
+| AMD NR | 615,032,656 bytes (586.54 MiB) | Same as original | 186 weights, 2 mappings, 62 HIP cores and original fallback retained. |
 
-VFG 原包把通用 CUDA/NPP 图像处理库一起打入。当前后端直接包装编码好的共享 CUDA buffer，
-没有调用 NvCVImage_Transfer/NPP 转换；PE import/delay-import 与实际进程模块检查一致。
-五个保留文件为 cudart64_12.dll、NVCVImage.dll、nvngxruntime.dll、NVVideoEffects.dll、
-nvVFXVideoFrameGeneration.dll，原 SHA/签名/字节不变。小型 nvngxruntime 保留，未为 84KB 扩大裁剪。
-207MB 的 VFG 插件是必要运行组件，不拆 PE、不量化模型。全部 2X–8X 和三种质量保留。
+The original VFG package integrates the general CUDA/NPP image processing library. The current front-end directly packages the encoded shared CUDA buffer.
+NvCVImage_Transfer/NPP conversion is not called; PE import/delay-import is consistent with the actual process module check.
+The five reserved files are cudart64_12.dll, NVCVImage.dll, nvngxruntime.dll, NVVideoEffects.dll,
+nvVFXVideoFrameGeneration.dll, original SHA/signature/bytes unchanged. Small nvngxruntime reserved, not trimmed for 84KB expansion.
+The 207MB VFG plug-in is a necessary component to run. It does not need to disassemble the PE or quantify the model. All 2X–8X and three qualities retained.
 
-AMD 的 `noise.f32`（201,326,592 bytes）是模型输入噪声表；`normalized-output.f32`
-（33,554,432 bytes）是时域采样 reciprocal 表。上游生产路径实际读取，删掉会破坏运行。
-仅发现两对 7KB shader 完全重复；它们的别名是现有路径合同，保留，不为几KB改上游加载。
-默认 skip blocks 也不能据此删权重：其他设置/回退仍可能使用，本机无 RX9000 无法证明安全。
-不引入运行时自解压、下载依赖、裁剪显卡架构或降低精度。
+AMD's `noise.f32`(201,326,592 bytes) is the model input noise table;`normalized-output.f32`
+(33,554,432 bytes) is the time domain sampling reciprocal table. The upstream production path is actually read, and deleting it will break the operation.
+Only two pairs of 7KB shaders were found to be exact duplicates; their aliases were existing path contracts, retained, and not changed for a few KB to be loaded upstream.
+Default skip blocks also cannot be used to delete weights accordingly: other settings/fallbacks may still be used and cannot be proven safe without RX9000 natively.
+It does not introduce runtime self-extraction, download dependencies, crop the graphics card architecture, or reduce accuracy.
 
-无损压缩样本 450,593,392 bytes（AMD两大表/一权重/VFG插件）：ZIP9 277,853,065 bytes，
-7z LZMA2/32MiB 166,108,485 bytes，比同样本 ZIP 小40.2%。样本不能冒充完整包大小。
-最终提供相同载荷的完整 7z 和 ZIP；正式数值/SHA/独立解压结果在交付目录 `DELIVERY.json` / `DELIVERY.md`。
-7z 只减传输大小，AMD 解压后的资源量没有减少；每个文件还原后必须匹配原 SHA。
+Lossless compression sample 450,593,392 bytes (AMD two tables/one weight/VFG plug-in): ZIP9 277,853,065 bytes,
+7z LZMA2/32MiB 166,108,485 bytes, 40.2% smaller than the same sample ZIP. Samples cannot pretend to be full package sizes.
+Complete 7z and ZIP of the same payload are eventually provided; official numerical/SHA/independent decompression results are in the delivery directory `DELIVERY.json` / `DELIVERY.md`. 
+7z only reduces the transfer size, the amount of resources after AMD decompression is not reduced; each file must match the original SHA after restoration.
 
-## 当前真实检查
+## current reality check
 
-实际机器 RTX5070 / 驱动616.56；不是反馈者616.92。全部 child TEMP/TMP/CUDA cache 在E盘，
-VFG/native/export/UI child PATH 限 Windows，无 SDK 路径、无 NPP 文件。
+Actual machine RTX5070/driver 616.56; not feedbacker 616.92. All child TEMP/TMP/CUDA cache is on drive E,
+VFG/native/export/UI child PATH Windows only, no SDK path, no NPP file.
 
-- fresh build 481步：QML、native VFG、NVENC probe、settings，exit0。已有 C4244 警告未掩盖。
-- native 720p 和3840×2160，各463 checks / 0 failures：RGBA8/RGB10A2、三质量、2X–8X、
-  七张输出不同、切镜 identity、参数拒绝、设备存活、debug errors检查通过。
-  两进程观测只从精简运行目录加载五个 VFG组件，没有 NPP。
-- settings 331 checks / 0 failures，保存/恢复与原枚举合同保持。
-- 720p30 的21种真实 D3D12 NVENC HEVC导出全部通过，16–64帧、60–240fps、时长/音轨准确。
-- 2K30 AVI + 原生4K NR + 最高SR4K + VFG8、24→192 / 60→480fps、取消、缺失全部runtime通过。
-- 单独缺 cudart 的真实导出：记录 LoadLibrary失败、exit1、无最终文件，这是正确拒绝，不是成功导出。
-- GUI热切换/list↔node/DLSS6↔VFG8/seek/resize/暂停恢复、预设与重启、缺库基础播放恢复通过。
-  独立 High8 worker在父进程改 Low2 后仍输出64帧/240fps；日志证实冻结质量=2。
-- AMD原529记录逐文件哈希、真实C ABI144 bytes/ABI1、62模块布局验证通过。
-  caps.hip=0，本机没有RX9000；没有执行 HIP 推理，不能称AMD画质/性能/稳定性验收。
+- Fresh build step 481: QML, native VFG, NVENC probe, settings, exit0. Already C4244 warning not masked.
+- native 720p and 3840×2160, 463 checks / 0 failures each: RGBA8/RGB10A2, triple quality, 2X–8X,
+  The seven outputs are different, the lens identity is cut, the parameters are rejected, the device is alive, and the debug errors check is passed.
+  Two-process observation only loads five VFG components from the reduced run directory, without NPP.
+- settings 331 checks / 0 failures, save/restore to keep the original enumeration contract.
+- All 21 real D3D12 NVENC HEVC exports of 720p30 passed, 16–64 frames, 60–240fps, and duration/audio tracks were accurate.
+- 2K30 AVI + native 4K NR + highest SR4K + VFG8, 24→192 / 60→480fps, all runtime passed with cancellation and missing.
+- The real export of cudart alone is missing: Record LoadLibrary failure, exit1, and no final file. This is a correct rejection, not a successful export.
+- GUI hot switching/list↔node/DLSS6↔VFG8/seek/resize/pause recovery, preset and restart, and basic playback recovery for missing libraries passed.
+  Standalone High8 worker still outputs 64 frames/240fps after changing parent process to Low2; log confirms freeze quality=2.
+- AMD original 529 record file-by-file hash, real C ABI144 bytes/ABI1, 62 module layout verification passed.
+  caps.hip=0, this machine does not have RX9000; HIP inference is not performed, and it cannot be called AMD image quality/performance/stability acceptance.
 
-极简新EXE的6例分数DPR回归通过，右/底native gap0。最终2076载荷+manifest独立解压SHA通过，
-官方7-Zip26.03 CRC/兼容性通过；Windows-only PATH下包内VFG真实run/restore/missing与High8 worker通过，
-GPU/软件各六页背景alpha255和正常退出通过，运行前后所有载荷哈希一致。
-本文件包内版本为组包前快照，最终报告/交付索引在包同目录，避免为自身哈希反复改包。
-当前应用 SHA256 `88597f61c8d01105533927859726815aaf3c67034e71bddf17852fb13c341bfc`。
+6 cases of minimalist new EXE score DPR regression passed, right/bottom native gap0. Finally, the 2076 payload + manifest independent decompression SHA passed.
+The official 7-Zip26.03 CRC/compatibility passed; the VFG real run/restore/missing and High8 worker in the package under Windows-only PATH passed,
+GPU/software each has six pages of background alpha255 and normal exit. All load hashes are consistent before and after running.
+The version in this file package is a snapshot before package assembly, and the final report/delivery index is in the same directory as the package to avoid repeatedly changing the package for its own hash.
+Currently applying SHA256 `88597f61c8d01105533927859726815aaf3c67034e71bddf17852fb13c341bfc`. 
 
-## 最终完整包
+## final complete package
 
-| 产物 | bytes | MiB | SHA256 |
+| product | bytes | MiB | SHA256 |
 | --- | ---: | ---: | --- |
-| 首选7z / LZMA2 256MiB字典 | 523327604 | 499.08 | dcb38d16f59d9578b66d1f759092c2d5dd5c95606c3411c863cd5eb5fea5d94f |
-| 备用ZIP / deflate9 | 943265095 | 899.57 | 40b44bfea5d358fa94cc9cb6bbd303e11c18cc861471847c2bed9086bd3c4b98 |
+| Preferred 7z/LZMA2 256MiB dictionary | 523327604 | 499.08 | dcb38d16f59d9578b66d1f759092c2d5dd5c95606c3411c863cd5eb5fea5d94f |
+| Alternate ZIP/deflate9 | 943265095 | 899.57 | 40b44bfea5d358fa94cc9cb6bbd303e11c18cc861471847c2bed9086bd3c4b98 |
 
-原完整VFG ZIP1151602649 bytes / 1098.25MiB → 首选499.08MiB，传输体积减少54.56%。
-这是裁未用依赖再换无损压缩格式，不能说AMD模型本身缩小了54.56%。
-32MiB字典7z728771789 bytes；256MiB字典进一步省205444185 bytes（28.19%）。
-两份NR DLL对齐1MiB chunk中146966128/165840496 bytes相同（88.62%）；大字典跨文件复用，
-不合并、patch或省略任何运行DLL。解压额外约256MiB字典内存，运行显存/内存不因此变化，ZIP备用保持。
+Original complete VFG ZIP1151602649 bytes / 1098.25MiB → 499.08MiB is preferred, and the transmission volume is reduced by 54.56%.
+This is cutting out unused dependencies and switching to a lossless compression format. It cannot be said that the AMD model itself has shrunk by 54.56%.
+The 32MiB dictionary saves 7z728771789 bytes; the 256MiB dictionary further saves 205444185 bytes (28.19%).
+The two NR DLLs align 146966128/165840496 bytes in the 1MiB chunk to be the same (88.62%); large dictionaries are reused across files.
+Do not merge, patch or omit any running DLLs. About 256MiB of additional dictionary memory is decompressed, the running video memory/memory does not change due to this, and the ZIP backup is maintained.
 
-产品代码存档 `2df6dd729b9fe7d32ed41753ab3422e5cc7eda0c` / `checkpoint/runtime-size-code-20261004`。
-最终报告/验收脚本源码commit、项目源码ZIP和verify过的完整bundle见DELIVERY.json；产品代码保持相同。
-桌面status/working与index patch/11未跟踪源码、main66cd3e5、原2077载荷哈希全部复核一致。
-清理本轮中间压缩包与解压/测试APP副本的单一PowerShell命令被自动审批拒绝，仅给blocked by policy无细节。
-命令未执行，未重试或绕过，副本保留在E盘task目录，不影响交付/核验；不能报告它们已删除。
+Product code archive `2df6dd729b9fe7d32ed41753ab3422e5cc7eda0c` / `checkpoint/runtime-size-code-20261004`. 
+The final report/acceptance script source code commit, project source code ZIP and verified complete bundle can be found in DELIVERY.json; the product code remains the same.
+Desktop status/working is consistent with index patch/11 untracked source code, main66cd3e5, and original 2077 payload hash.
+A single PowerShell command to clean up the intermediate compressed package of this round and decompress/test the APP copy was automatically rejected for approval and was only blocked by policy without details.
+The command was not executed, retried or bypassed, and the copies remained in the task directory on drive E, which did not affect delivery/verification; they could not be reported as deleted.
 
-## 未验与复现位置
+## Untested and recurring locations
 
-未验：RX9000实际推理/颜色/性能/长稳，Xbox真机有声/长稳，RTX40实卡、616.92，
-HDR色度、实显示器DPI移动、物理显示节奏/端到端延迟、VFG影片画质AB与长稳。
-软件短测通过不外推这些项目。原高倍率High预览预算/跳帧行为保留，离线导出不丢源帧。
+Not tested: RX9000 actual reasoning/color/performance/long-term stability, Xbox real machine with sound/long-term stability, RTX40 real card, 616.92,
+HDR colorimetric, real display DPI movement, physical display rhythm/end-to-end delay, VFG video image quality AB and long-term stability.
+These items will not be extrapolated if the software passes the short test. The original high magnification High preview budget/frame skipping behavior is retained, and the source frame is not lost during offline export.
 
-运行 `python -B scripts/acceptance/runtime-size-*.py`；命令/结果在 WORKLOG。
-所有 build/tests/logs/tmp/test-packages/verify/archives 位于 `E:/项目/Veyra/<用途>/runtime-size-20261004`。
-模型/DLL/SDK不进源码Git；固定来源/许可证原样保留，完整第三方源码公开发布审计不在本地交付范围。
-用户要求完成存档后关机，只有所有交付与必要检查完成后才执行。
+run `python -B scripts/acceptance/runtime-size-*.py`;Commands/results in WORKLOG.
+All build/tests/logs/tmp/test-packages/verify/archives are located in `E:/项目/Veyra/<purpose>/runtime-size-20261004`. 
+Models/DLLs/SDKs are not included in the source code Git; fixed sources/licenses are retained as they are, and public release and auditing of complete third-party source codes are not included in the scope of local delivery.
+The user requires that the computer be shut down after archiving is completed, and this will be executed only after all deliveries and necessary checks are completed.

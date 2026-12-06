@@ -1,55 +1,55 @@
-# 全屏发糊/像素化：送显缩放改为高质量（2026-11-18/19）
+# Full screen blurry/pixelated: present zoom changed to high quality (2026-11-18/19)
 
-多位用户反馈"全屏之后很糊、像素化"。用户要求：必须直接输出最高规格画面。
+Many users reported that "the full screen is very blurry and pixelated". User requirements: The highest specification screen must be output directly.
 
-## 原因
+## reason
 
-画面最后一步由 `PresentBlit.hlsl` 把处理结果（工作尺寸）画到交换链（窗口客户区的物理像素；全屏即显示器分辨率，高 DPI 下也是物理像素，已核对 `syncVideoGeometry`/`GetClientRect`）。
+The last step of the screen consists of `PresentBlit.hlsl` Draw the processing result (working size) to the exchange chain (physical pixels in the window client area; full screen is the monitor resolution, and it is also physical pixels under high DPI, checked `syncVideoGeometry`/`GetClientRect`). 
 
-此前只有 PS5 远程游玩（`isRemote && reconstructChroma`）打开"精细采样"，其他所有来源（采集卡、屏幕捕获、文件、图片）都用一次硬件双线性采样：
+Previously only PS5 remote play (`isRemote && reconstructChroma`) turns on "fine sampling", and all other sources (capture card, screen capture, files, pictures) use one hardware bilinear sampling:
 
-- **放大**（如 1080p 采集在 1440p/4K 屏全屏）：双线性只看 2×2 像素，画面整体发软。
-- **缩小**（如 4K 采集或超分到 4K 后在 1440p/1080p 屏全屏，或放在窗口里）：双线性每个屏幕像素只取 2×2 源像素，其余源像素被跳过，细节锯齿、闪烁，看起来"像素化"。原 PS5 精细路径在缩小时也退回双线性。
+- **Zoom-in** (such as 1080p capture in 1440p/4K full screen): Bilinear only sees 2×2 pixels, and the overall picture is soft.
+- **Downsizing** (such as 4K capture or super resolution to 4K then full screen at 1440p/1080p, or placed in a window): Bilinear only takes 2×2 source pixels for each screen pixel, the remaining source pixels are skipped, details are jagged, flickering, and look "pixelated". The original PS5 fine path also falls back to bilinear when zoomed out.
 
-## 修改
+## Revise
 
-- `EngineController::run`：所有来源 `highQualityPresentation=true`；大图预览（`runLargeImage`）同样打开。测试用环境变量 `VEYRA_TEST_PRESENT_BILINEAR=1` 恢复旧双线性，用于 A/B 对比。
-- `PresentBlit.hlsl` 精细路径：
-  - 1:1 且像素对齐：逐像素原样拷贝（与旧版一致，HDR/颜色检查依赖它）。
-  - 放大：保持原 PS5 路径的 Catmull-Rom 4×4，限制在相邻 2×2 范围内防振铃。
-  - 缩小（新增）：Catmull-Rom 按缩小倍数加宽（每个轴各自计算，四分之一旋转时轴向互换），权重归一化，在工作帧自身编码中计算（SDR 输出是 sRGB 码值，scRGB HDR 是线性光，HDR10 是 PQ 码值；图输出格式见 `EnhanceGraph::outputFormat()`）。
-    - ≤2:1：每轴 4 个配对采样，共 16 次取样；每对只配同一瓣内的两个像素，由硬件双线性一次混合，结果与逐像素卷积一致（误差仅为硬件 8 位插值分数）。
-    - 2:1–4:1：同样的配对方式，64 次取样。
-    - >4:1（大画面放进很小的窗口）：采样点跨度大、缓存命中差，改用 16 次取样、核宽封顶 2:1，耗时有界（仍有滤波，远好于旧双线性）。
-    - HDR 防振铃：任一取样值 >1.0（scRGB 线性 HDR，1.0=80 尼特）时，结果限制在正瓣样本的取值范围内，避免极亮高光旁出现暗圈；SDR 范围画面和 PQ 码值（≤1.0）保持完整 Catmull-Rom 锐度。
-- 核函数选择：在真实 GTA 画面上对比，Mitchell 缩小后高频比旧双线性还低（2.69 vs 3.03，更糊），Catmull-Rom 3.12 接近 Lanczos-2/3 而负瓣更小，采用 Catmull-Rom。
-- 虚拟摄像机的转换着色器跟随同一标志：非 1:1 时从双线性变为它已有的有界三次插值（原 PS5 行为），未加宽缩小。
+- `EngineController::run`: All sources `highQualityPresentation=true`;Large image preview(`runLargeImage`) is also opened. Environment variables for testing `VEYRA_TEST_PRESENT_BILINEAR=1` Restore old bilinearity for A/B comparison.
+- `PresentBlit.hlsl` Fine path:
+  - 1:1 and pixel-aligned: copy pixel-by-pixel as is (consistent with legacy, HDR/color checking relies on it).
+  - Amplification: Catmull-Rom 4×4 maintaining original PS5 path, limited to adjacent 2×2 for anti-ringing.
+  - Reduce (newly added): Catmull-Rom is widened according to the reduction factor (each axis is calculated separately, and the axis direction is interchanged during a quarter rotation), the weight is normalized, and is calculated in the working frame's own encoding (SDR output is sRGB code value, scRGB HDR is linear light, HDR10 is PQ code value; see the image output format `EnhanceGraph::outputFormat()`). 
+    - ≤2:1: 4 paired samples per axis, 16 samples in total; each pair is only paired with two pixels in the same lobe, mixed by hardware bilinear once, and the result is consistent with pixel-by-pixel convolution (the error is only the hardware 8-bit interpolation fraction).
+    - 2:1–4:1: Same pairing, 64 samples.
+    - >4:1 (a large picture is put into a small window): The sampling point span is large and the cache hit is poor. Switch to 16 samples and the core width is capped at 2:1. The time consumption is bounded (there is still filtering, which is much better than the old bilinear).
+    - HDR anti-ringing: When any sampling value is >1.0 (scRGB linear HDR, 1.0=80 nits), the result is limited to the value range of the positive lobe sample to avoid dark circles next to extremely bright highlights; SDR range images and PQ code values (≤1.0) maintain full Catmull-Rom sharpness.
+- Kernel function selection: Comparing on the real GTA screen, the high frequency after Mitchell reduction is lower than the old bilinear (2.69 vs 3.03, more blurry), Catmull-Rom 3.12 is close to Lanczos-2/3 and the negative lobe is smaller, using Catmull-Rom.
+- The virtual camera's transform shader follows the same flag: going from bilinear to the bounded cubic interpolation it already has (original PS5 behavior) without widening or shrinking when not 1:1.
 
-## 验证（RTX 5070，本机）
+## Verification (RTX 5070, native)
 
-新测试 `veyra_present_scaling_tests`（`tests/integration/PresentScalingGpuTests.cpp`）离屏运行真实 `PresentBlit` 着色器，与 CPU 模型逐像素对照：
+new test `veyra_present_scaling_tests` (`tests/integration/PresentScalingGpuTests.cpp`) run real off-screen `PresentBlit` Shader, pixel-by-pixel comparison with the CPU model:
 
-| 检查 | 结果 |
+| examine | result |
 |---|---|
-| 1:1 2560×1440 | 与源逐像素相同（最大差 0） |
-| 放大 1080p→1440p / 1080p→4K / 720p→1440p | 与 Catmull-Rom 模型最大差 ≤0.00077 |
-| 缩小 4K→1440p / 4K→1080p / 4K→720p / 4K→360p / 1440p→1080p | 最大差 ≤0.0046（旧双线性自身对模型也是 0.0045，同为硬件插值精度） |
-| 黑边 1080p→2560×1600 | 黑边严格为不透明黑 |
-| 四分之一旋转 | 与模型一致 |
-| HDR 亮块（100.0 在 0.2 背景上） | 4 个尺寸最小 0.1998、最大 100.0，无暗圈（未防振铃时会到负值） |
-| 波带片与 Lanczos-3 参考的均方根误差 | 旧 0.077–0.098 → 新 0.030–0.043，接近 2.1–2.5 倍 |
-| 真实 GTA 帧 1080p→1440p 与原生 1440p 渲染 | PSNR 44.62 → 46.91 dB；车牌文字明显更锐 |
+| 1:1 2560×1440 | Identical to source pixel-by-pixel (maximum difference 0) |
+| Zoom in 1080p→1440p / 1080p→4K / 720p→1440p | The maximum difference from the Catmull-Rom model is ≤0.00077 |
+| Downsize 4K→1440p / 4K→1080p / 4K→720p / 4K→360p / 1440p→1080p | The maximum difference is ≤0.0046 (the old bilinear model itself is also 0.0045, the same is the hardware interpolation accuracy) |
+| Black border 1080p→2560×1600 | The black edges are strictly opaque black |
+| quarter rotation | consistent with model |
+| HDR highlights (100.0 on 0.2 background) | 4 sizes, minimum 0.1998, maximum 100.0, no dark circles (negative values will be reached when ringing is not prevented) |
+| Root mean square error of zone plate to Lanczos-3 reference | Old 0.077–0.098 → New 0.030–0.043, nearly 2.1–2.5 times |
+| Real GTA frames 1080p→1440p vs. native 1440p rendering | PSNR 44.62 → 46.91 dB; license plate text is significantly sharper |
 
-每次送显 GPU 耗时（旧→新，ms）：4K 1:1 0.109→0.116；1440p 1:1 0.059→0.037；1080p→1440p 0.060→0.095；1080p→4K 0.085→0.262；1440p→4K 0.109→0.270；720p→1440p 0.041→0.131；4K→1440p 0.044→0.295；4K→1080p 0.040→0.154；1440p→1080p 0.020→0.119；4K→720p 0.086→0.338；4K→360p 0.005→0.171。补帧时每张输出帧各算一次。
+GPU time consumption per present (old → new, ms): 4K 1:1 0.109 → 0.116; 1440p 1:1 0.059 → 0.037; 1080p → 1440p 0.060 → 0.095; 1080p → 4K 0.085 → 0.262; 1440p → 4K 0.109→0.270; 720p→1440p 0.041→0.131; 4K→1440p 0.044→0.295; 4K→1080p 0.040→0.154; 1440p→1080p 0.020→0.119; 4K→720p 0.086→0.338; 4K→360p 0.005→0.171. During frame generation, each output frame is counted once.
 
-真实 `VideoPresenter` 回归：`veyra_preview_geometry_tests` 新增 `--fine`，适配、缩放、平移、对比参考、90/180/270 旋转、拉伸、原生、DAR、窗口改尺寸保留缓冲等 23 项，旧模式与精细模式均 23/23。虚拟摄像机 GPU 523/0。
+reality `VideoPresenter` return:`veyra_preview_geometry_tests` New `--fine`, 23 items such as adaptation, scaling, translation, comparison reference, 90/180/270 rotation, stretching, native, DAR, window resize retention buffer, etc., both old mode and fine mode are 23/23. Virtual Camera GPU 523/0.
 
-## 未验证
+## Not verified
 
-- 真实程序窗口 A/B（`reports/claude-present-scaling-20261118/app_check.py`）因用户正在运行正式 2.1.9 和 OBS 而在启动前的检查处中止，未启动任何实例。
-- 用户真实采集卡全屏画质、其他显卡（AMD/Intel、较弱的 NVIDIA）的耗时与画质未测。
-- 极小窗口（>4:1）核宽封顶 2:1，仍有部分混叠。
+- Real program window A/B (`reports/claude-present-scaling-20261118/app_check.py`) aborted at the pre-launch checkpoint because the user was running official 2.1.9 and OBS, no instances were launched.
+- The real user capture card full-screen image quality, the time consumption and image quality of other graphics cards (AMD/Intel, weaker NVIDIA) have not been measured.
+- Very small window (>4:1) core width is capped at 2:1, and there is still some aliasing.
 
-## 位置
+## Location
 
-工作树 `worktrees/claude-present-scaling-20261118`（分支 `claude/present-scaling-20261118`，基于 main 20a75845，未提交）；构建 `build/claude-present-scaling-20261118`（标签 2.1.9-sharp-present-test）；测试程序 `tests/claude-present-scaling-20261118/app`（硬链接自 Codex PS5 stage，EXE 与 PresentBlit_ps 以新文件替换）；入口 `启动清晰送显测试.cmd` 与 `启动清晰送显测试-旧算法对比.cmd`（共用从用户 2.1.9 复制的 manual-profile）；报告与回执 `reports/claude-present-scaling-20261118/`。
+working tree `worktrees/claude-present-scaling-20261118`(branch `claude/present-scaling-20261118`, based on main 20a75845, uncommitted); build `build/claude-present-scaling-20261118`(tag 2.1.9-sharp-present-test); test program `tests/claude-present-scaling-20261118/app`(Hard link from Codex PS5 stage, EXE and PresentBlit_ps replaced with new files); Entry `Start clear present test.cmd` and `Start clear present test-old algorithm comparison.cmd`(Shared manual-profile copied from user 2.1.9); Reports and Receipts `reports/claude-present-scaling-20261118/`. 

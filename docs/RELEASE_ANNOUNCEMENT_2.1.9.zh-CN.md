@@ -1,17 +1,17 @@
-【Veyra 2.1.9《迎接GTA6降临》已发布】
+[Veyra 2.1.9 "Welcome the arrival of GTA6" has been released]
 
-这次从2.1.6直接升级到2.1.9，主要更新：
+This time, we directly upgraded from 2.1.6 to 2.1.9. The main updates are:
 
-① 日落新配色、全新字标与启动动画，设置里可切回经典。
-② 启动音乐每次打开播放一遍，动画结束后继续、不循环；打开媒体立即停止。角落按钮只停止本次，重开仍播放；设置开关才会长期关闭。
-③ 全效果剔除新增红框显示、选中和拖动，窗口/全屏可调整位置，隐藏不丢区域，截图和录制不带红框。
-④ 修复XeSS在捕获窗口尺寸变化、浏览器视频全屏切换时可能触发的统计死循环卡死。
-⑤ 采集卡音频输入与本机监听分开：选好音频输入后关闭监听，录制和即时回放仍有游戏声。不要选择“不采集音频”。
-⑥ 支持捕获其他Windows虚拟桌面的窗口；增加G-SYNC应用配置检查、修复与恢复。
-⑦ 双显卡增加显示卡/处理卡识别和跨卡提示。副卡在设置→性能中选择并开启“同时用这块显卡运算”，重新打开媒体生效；跨卡掉帧尚未根治。
-⑧ AMD新增AMF FRC视频补帧2X；RX9000新配置优先FSR4 ML，预览不可用时回退FSR3.1。RX9000 ML仍待更多实卡反馈。
+① New sunset color, new wordmark and startup animation, you can switch back to classic in settings.
+② Start the music and play it once every time you open it. It will continue after the animation ends without looping; it will stop immediately when you open the media. The corner button only stops this time and will still play when reopened; only the setting switch will be closed permanently.
+③ Full effect removal adds new red frame display, selection and dragging, the window/full screen position can be adjusted, hiding does not lose the area, screenshots and recordings do not have red frames.
+④ Fixed the statistical infinite loop stuck that may be triggered by XeSS when capturing window size changes and browser video switching to full screen.
+⑤ The audio input of the capture card is separated from the local monitoring: after selecting the audio input, turn off the monitoring, and there will still be game sounds during recording and instant playback. Do not select "Don't capture audio".
+⑥ Supports capturing windows of other Windows virtual desktops; adds G-SYNC application configuration checking, repair and recovery.
+⑦ For dual graphics cards, display card/processing card identification and cross-card prompts are added. For the secondary card, select and enable "Also use this graphics card for computing" in Settings → Performance, and reopen the media to take effect; cross-card frame dropping has not yet been cured.
+⑧ AMD has added AMF FRC video frame generation 2X; the new configuration of RX9000 gives priority to FSR4 ML, and falls back to FSR3.1 when preview is unavailable. RX9000 ML is still waiting for more feedback from actual cards.
 
-组件回归209项通过；音乐同配置8次重启通过。自动去重、60→30、F9回放和麦克风等此前功能继续保留。ANR运行组件仍不随包分发。
+209 component regression items passed; music with the same configuration passed 8 restarts. Previous functions such as automatic deduplication, 60→30, F9 playback and microphone will continue to be retained. The ANR runtime component is still not distributed with the package.
 
-下载：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.9
-按实际使用的显卡选NVIDIA或AMD包，解压到新目录。交流群已更新为12群，二维码在发布页，11月22日前有效。
+Download: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.9
+Select the NVIDIA or AMD package according to the actual graphics card used, and extract it to a new directory. The communication group has been updated to 12 groups. The QR code is on the release page and is valid until November 22.

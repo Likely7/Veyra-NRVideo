@@ -1,12 +1,12 @@
-# 2026-10-23 依赖迁移与历史产物清理
+# 2026-10-23 Dependency migration and historical product cleanup
 
-用户授权：C盘Veyra-deps全部迁到E盘项目目录并记录AGENTS；清理历史测试及非正式包，正式发布保留到2.0.7。按已告知口径保留2.0.7及以后四版正式资产，当前未合旋转rot1单独保留。
+User authorization: Move all Veyra-deps on drive C to the project directory on drive E and record AGENTS; clean up historical tests and informal packages, and keep them for official release until 2.0.7. The official assets of 2.0.7 and the following four versions will be retained according to the notified standards, and the current uncombined rotation of rot1 will be retained separately.
 
-1. 先存101工作树HEAD/状态及磁盘快照；不重置、删除工作树/源码/分支/未提交改动。
-2. C依赖普通文件全SHA256清单；robocopy复制到E:/项目/Veyra/deps/core，排除Qt Junction。全文件核验后将C旧实体改名、建兼容Junction，再非递归移除旧Qt链接并清理旧实体。新Qt链接指向原有E盘Qt，禁止重复复制或递归删除Qt目标。
-3. 按GitHub正式发布API的资产SHA保留2.0.7/2.0.8/2.0.9/2.1.0共15资产及对应源码。旧包中的独有依赖对应源码留档；验收小型文本/脚本留证，不保留大批运行库/抓帧/测试媒体副本。日志/报告/源码归档/SDK不在删除范围。
-4. 以正式2.1.0双ZIP建立唯一活动运行供体，逐manifest验证；当前验收脚本改引用该供体。迁移路径同步共享E盘AGENTS/机器路径清单及当前/旧桌面/main三个主要入口AGENTS，其余工作树通过共享规则及兼容路径继续可用。
-5. 对绝对路径白名单逐项复核scope、无Git/重解析点、无活动任务；原生PowerShell删除。实际结果逐项记录，不从逻辑大小冒充空间收益。若自动审批拒绝，不换工具绕过。
-6. 迁移后构建/相关快速回归、正式ZIP与当前交付哈希复核、旧未提交源码保持检查；报告命令/失败/修正/实际空间变化。
+1. First save the 101 working tree HEAD/status and disk snapshot; do not reset or delete the working tree/source code/branch/uncommitted changes.
+2. C relies on the full SHA256 list of ordinary files; robocopy copies it to E:/项目/Veyra/deps/core, excluding Qt Junction. After verifying the entire file, rename the old C entity, create a compatible Junction, and then non-recursively remove the old Qt link and clean up the old entity. The new Qt link points to the original E disk Qt, and repeated copying or recursive deletion of Qt targets is prohibited.
+3. According to the asset SHA of the officially released API on GitHub, a total of 15 assets and corresponding source codes of 2.0.7/2.0.8/2.0.9/2.1.0 are retained. The unique dependencies in the old package correspond to source code files; small text/scripts are accepted as certificates, and a large number of runtime library/frame capture/test media copies are not retained. Logs/reports/source code archives/SDK are not included in the deletion scope.
+4. Create a unique active running donor with the official 2.1.0 double ZIP and verify it manifest by manifest; the current acceptance script changes to reference this donor. The migration path synchronizes the shared E disk AGENTS/machine path list and the three main entry AGENTS of current/old desktop/main. The rest of the work tree continues to be available through sharing rules and compatible paths.
+5. Check the scope of the absolute path whitelist item by item, no Git/reparse points, and no active tasks; delete the native PowerShell. Actual results are recorded item by item, without pretending to be space gains from logical size. If the automatic approval is rejected, you can bypass it without changing tools.
+6. Post-migration build/related quick regression, formal ZIP and current delivery hash review, old uncommitted source code retention check; report commands/failures/fixes/actual space changes.
 
-本轮不改产品链路/运行组件字节/驱动/真实配置；无merge/push/Release/远端删除，不继续Lecram，不派Agent。所有新产物E:/项目/Veyra/{tmp,reports,archives}/dependency-migration-cleanup-20261023。
+This round does not change the product link/running component bytes/driver/real configuration; there is no merge/push/Release/remote deletion, Lecram will not continue, and Agent will not be dispatched. All new products E:/项目/Veyra/{tmp,reports,archives}/dependency-migration-cleanup-20261023.

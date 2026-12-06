@@ -1,40 +1,40 @@
-# FRUC 移除与诊断收尾
+# FRUC removal and diagnostic closure
 
-日期：2026-09-11。基线 `da5c1b4`。本次软件构建与相关回归通过；用户实卡验收未执行。
+Date: 2026-09-11. baseline `da5c1b4`. This software construction and related regression passed; the user's actual card acceptance has not been executed.
 
-## 本次范围
+## This scope
 
-按最新用户决定：收尾 FRUC 移除；已有帧率/计时保留，修复尚存的诊断缺口。性能优化暂缓，音画同步由用户实卡验收，UI/跨屏 DPI 保持现状，发布不急。AMD NR 暂时搁置，不是当前交付阻塞项，也不宣称已经实现。
+Per latest user decision: Endgame FRUC removed; existing framerate/timing preserved, remaining diagnostic gaps fixed. Performance optimization is on hold, audio/video synchronization will be accepted by the user's actual card, UI/cross-screen DPI will remain as it is, and there is no rush for release. AMD NR is on hold, is not a current delivery blocker, and is not claimed to be implemented.
 
-## FRUC 移除
+## FRUC Remove
 
-- 删除 `FrucBackend`、`FrucWorker`、IPC 协议、独立集成测试及旧 UI 测试脚本。此前提交已移除 CMake targets 和共享图执行分支，本次彻底删除残留源码与 `Fruc = Dlss` 别名、`--fruc` 参数。
-- 专业模式只提供 DLSS / XeSS，修正对应 UI 测试索引及 XeSS 初始化失败回退检查；保留 XeSS 预览 2X 边界。
-- 预设写入格式升到 v8：v4/v5 的旧 FRUC=1、v6/v7 的 FRUC=1 均迁移为 DLSS，原倍率保留；v6/v7 的 XeSS=2 迁移为新 XeSS=1。v8 的 2 是非法值，不会再写含糊的 v7。无效配置继续拒绝并保护原文件。
-- 修正 `package-portable.ps1` 的末尾逗号语法错误；应用 allowlist 不含 FRUC worker，runtime allowlist 不含 NvOFFRUC/CUDA11。未制作新包或修改已发布资产。
-- 删除本机开发运行目录的 `NvOFFRUC.dll`、`cudart64_110.dll` 和构建目录的两个旧 FRUC EXE。仅清理这四个明确路径；本地 SDK 原件、历史日志和旧发布资产保留。
-- 修正上一轮删分支后 `resolveGeneration` 日志仍引用未定义 `disabled` 的编译错误；保留 DLSS disable readback 原有语义。
+- delete `FrucBackend`, `FrucWorker`, IPC protocols, standalone integration tests and legacy UI test scripts. Previous submissions have removed CMake targets and shared graph execution branches. This time, the remaining source code and `Fruc = Dlss` alias,`--fruc` parameter.
+- Professional mode only provides DLSS / XeSS, corrects the corresponding UI test index and XeSS initialization failure fallback check; retains the XeSS preview 2X boundary.
+- The default writing format is upgraded to v8: the old FRUC=1 of v4/v5 and the FRUC=1 of v6/v7 are all migrated to DLSS, and the original magnification is retained; the XeSS=2 of v6/v7 is migrated to the new XeSS=1. 2 in v8 is an illegal value, and the ambiguous v7 will no longer be written. Invalid configurations continue to reject and protect the original file.
+- Correction `package-portable.ps1` Syntax error with trailing comma; application allowlist does not contain FRUC worker, runtime allowlist does not contain NvOFFRUC/CUDA11. No new packages are made or published assets are modified.
+- Delete the local development run directory `NvOFFRUC.dll`, `cudart64_110.dll` and two old FRUC EXEs in the build directory. Only these four explicit paths are cleaned; local SDK originals, history logs, and old release assets remain.
+- After correcting the deletion of branches in the previous round `resolveGeneration` Log still references undefined `disabled` Compilation error; retain the original semantics of DLSS disable readback.
 
-旧软件不理解 v8 预设；本次不提供把新预设直接交回旧版本使用的保证。历史 FRUC 文档保留为当时证据，不是当前功能清单。
+Older software does not understand v8 presets; there is no guarantee that new presets will be returned directly to older versions for use. Historical FRUC documentation is retained as contemporary evidence and is not a current feature inventory.
 
-## 诊断修复
+## Diagnosis and Repair
 
-此前普通 reset 原因最终默认成 SceneCut，设置切换一律记 Resize。现在明确保留 Seek / PauseResume / Settings，来源 Drop 与 PTS discontinuity 分开；共享图返回实际检测的 PTS 跳变、切镜或 cadence break。没有原因时保留 None，不编造切镜。
+Previously, the common reset reason finally defaulted to SceneCut, and all setting switches were recorded as Resize. Seek / PauseResume / Settings are now explicitly preserved, and source Drops are separated from PTS discontinuity; shared graphs return actual detected PTS transitions, cuts, or cadence breaks. Leave None if there is no reason, do not make up the cut lens.
 
-新增 `diagnostics/ResetCause.h` 和 `FrameTrace.h`，接入 `EngineController` 与现有 Logger 诊断预览：
+New `diagnostics/ResetCause.h` and `FrameTrace.h`, access `EngineController` Diagnostic preview with existing Logger:
 
-- 固定 8192 条事件环、覆盖计数、按记录顺序导出；独立于64条去重错误记录。
-- 保存会话、revision、epoch、source、batch、fence、PTS、主机单调时间，记录 Submitted / Ready / Present / Gpu / Reset / Cancelled。
-- Submitted 的耗时是图 CPU 提交，Ready 是观察到 fence 完成，Gpu 是真实 GPU timestamp 样本，Present 是提交返回，均不等于屏幕扫描。
-- Reset 的 detail 对应 `ResetReason`，count 对应 `ResetOutcome`，总耗时为现有生命周期 CPU 观测；原因9=Settings、10=PtsDiscontinuity、11=CadenceBreak，原枚举编号保留。
-- 每秒只写轨迹容量/覆盖汇总；热路径记录不格式化、不写磁盘、不增加 GPU 像素回读。诊断预览读取固定上限快照后再格式化，格式化期间不占轨迹锁。
-- 实卡、物理 device lost 和屏幕扫描仍未测。轨迹是近期窗口，不是无限历史，不承诺崩溃后恢复尚未导出的内存事件。
+- Fixed 8192 event loops, coverage count, export in record order; independent of 64 deduplication error records.
+- Save session, revision, epoch, source, batch, fence, PTS, host monotonic time, record Submitted / Ready / Present / Gpu / Reset / Cancelled.
+- Submitted's time consumption refers to the CPU submission, Ready refers to the fence completion observed, Gpu refers to the real GPU timestamp sample, and Present refers to the submission return, which are not equal to screen scanning.
+- The detail corresponding to Reset `ResetReason`, count corresponds to `ResetOutcome`, the total time consumption is the existing life cycle CPU observation; reasons 9=Settings, 10=PtsDiscontinuity, 11=CadenceBreak, the original enumeration number is retained.
+- Only trace capacity/coverage summaries are written per second; hot path recording is not formatted, does not write to disk, and does not add GPU pixel readback. The diagnostic preview reads a fixed-limit snapshot before formatting, and does not occupy the track lock during formatting.
+- Real cards, physical device lost and screen scanning are still untested. The trace is a recent window, not an infinite history, and there is no promise to recover unexported memory events after a crash.
 
-没有修改画质参数、SR -> NR -> FG 顺序、源帧淘汰策略或导出完整性检查。
+There are no modifications to the image quality parameters, SR -> NR -> FG order, source frame elimination policy, or export integrity checks.
 
-## 实际验证
+## Actual verification
 
-以下命令从项目根目录执行，日志位于 gitignored 目录。每个测试进程少于300秒；GPU测试串行。
+The following commands are executed from the project root directory, and the logs are located in the gitignored directory. Less than 300 seconds per test process; GPU tests serial.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root "C:\Users\123\Desktop\Veyra DLSS Video Player" -Preset x64-release
@@ -46,26 +46,26 @@ python scripts/acceptance/ui-fg-backends.py --reject-xess
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root "C:\Users\123\Desktop\Veyra DLSS Video Player"
 ```
 
-使用旧目录中的固定测试视频不代表启用旧 Loop。
+Using the fixed test videos from the old directory does not enable the old loops.
 
-| 项目 | 实际结果 / 证据 |
+| project | Actual results/evidence |
 | --- | --- |
-| Release 构建 | exit0；`logs/continuation-repair-20260910/fruc-trace-build-final.log` |
-| 合同 | 77项PASS，0.073秒；`logs/scheduler-repair-20260910/fruc-final-contract.result.json` |
-| 预设 | 原有roundtrip及30组v4-v8后端/倍率迁移PASS，0.177秒；`fruc-final-presets.result.json` |
-| 实际引擎回放 | 28项PASS，4.792秒；NR+DLSS2X/4X、设置、暂停恢复、诊断导出；`fruc-final-live.result.json` |
-| 后端UI切换 | XeSS -> DLSS -> off PASS；`logs/continuation-repair-20260910/ui-fg-1789091809460815600/result.json` |
-| UI故障回退 | XeSS拒绝后保留DLSS，再关闭PASS；`ui-fg-1789091833910763700/result.json` |
-| delivery | 23项PASS，42.852秒；`logs/delivery/ef265e2874624e6aa6e80f7a8c34f8d8/result.json` |
-| 脚本/残留 | PowerShell Parser解析打包脚本PASS；运行代码/构建/测试仅保留预设迁移注释中的FRUC；`git diff --check`通过 |
+| Release build | exit0; `logs/continuation-repair-20260910/fruc-trace-build-final.log` |
+| contract | 77 items PASS, 0.073 seconds;`logs/scheduler-repair-20260910/fruc-final-contract.result.json` |
+| Default | Original roundtrip and 30 sets of v4-v8 backend/magnification migration PASS, 0.177 seconds;`fruc-final-presets.result.json` |
+| Actual engine replay | 28-item PASS, 4.792 seconds; NR+DLSS2X/4X, settings, pause and resume, diagnostic export;`fruc-final-live.result.json` |
+| Backend UI switching | XeSS -> DLSS -> off PASS; `logs/continuation-repair-20260910/ui-fg-1789091809460815600/result.json` |
+| UI failure fallback | Keep DLSS after XeSS rejects it, and then close PASS;`ui-fg-1789091833910763700/result.json` |
+| delivery | 23 items PASS, 42.852 seconds;`logs/delivery/ef265e2874624e6aa6e80f7a8c34f8d8/result.json` |
+| script/residue | PowerShell Parser parses packaging script PASS; running code/build/test only retains FRUC in preset migration annotations;`git diff --check`Pass |
 
-真实 RTX 日志 `logs/continuation-repair-20260910/fruc-final-live/engine.log`：Feature18 Create `result=0x1 handle=non-null seh=0`；DLSSG Create / Evaluate `result=0x1 seh=0`。暂停恢复生命周期 reason=7/outcome=1；设置重建 reason=9。实际诊断导出465条事件、overwritten=0，见同目录 `diagnostics.txt`。delivery实际覆盖NR/NVOF、原生4K正确性、文件/图片、NVENC H.264/HEVC及取消，不是性能或实体采集验收。
+Real RTX logs `logs/continuation-repair-20260910/fruc-final-live/engine.log`: Feature18 Create `result=0x1 handle=non-null seh=0`; DLSSG Create / Evaluate `result=0x1 seh=0`. Pause the recovery life cycle reason=7/outcome=1; set rebuild reason=9. The actual diagnosis exports 465 events, overwritten=0, see the same directory `diagnostics.txt`. Delivery actually covers NR/NVOF, native 4K correctness, files/pictures, NVENC H.264/HEVC and cancellation, not performance or physical capture acceptance.
 
-最终应用 SHA256：`E078E0B9348841E8A109E1160E704862F175B43F7C5E07C1ADB1D50F73432804`。
-本机 NR DLL SHA256仍为 `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`，Authenticode Valid；无SDK/runtime/模型进入Git。
+Final application SHA256:`E078E0B9348841E8A109E1160E704862F175B43F7C5E07C1ADB1D50F73432804`. 
+Native NR DLL SHA256 is still `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`, Authenticode Valid; no SDK/runtime/model entered Git.
 
-失败留档：第一轮新增轨迹编译因 `runSessionId` 声明顺序失败（`fruc-trace-build.log`），调整声明顺序后完整构建通过；一次由 Windows PowerShell `-File` 传数组导致测试参数绑定失败，尚未启动测试程序，改在当前PowerShell直接调用脚本后通过。前置纯FRUC构建与预设检查另存 `fruc-removal-build.log`、`fruc-removal-presets-first.result.json`，不替代最终证据。
+Failed to leave a file: the first round of new trajectory compilation reasons `runSessionId` Declaration order failed (`fruc-trace-build.log`), the complete build passes after adjusting the declaration order; once by Windows PowerShell `-File` Passing an array causes the test parameter binding to fail, and the test program has not been started yet. Instead, it passes after the current PowerShell directly calls the script. Pre-pure FRUC build and preset check saved as `fruc-removal-build.log`, `fruc-removal-presets-first.result.json`, does not replace final evidence.
 
-## 下一步
+## Next step
 
-本次授权软件收尾完成，等待用户用本机 `Veyra.cmd` 启动新EXE实测。原生4K高成本组合性能、真实采集音画同步、物理音频设备拔插、真实跨屏DPI和AMD NR不宣称通过；按用户决定不继续扩展、打包或发布。仅建立本地源码存档。
+The authorization software has been finalized and is waiting for users to use the machine. `Veyra.cmd` Start the new EXE test. Native 4K high-cost combination performance, true capture audio/video synchronization, physical audio device plugging and unplugging, true cross-screen DPI and AMD NR are not declared passed; will not be continued to be expanded, packaged or released at the user's discretion. Only create local source code archives.

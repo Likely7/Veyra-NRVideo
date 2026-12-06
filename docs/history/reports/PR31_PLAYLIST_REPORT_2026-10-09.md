@@ -1,59 +1,59 @@
-# PR31 与 issue21 本机实施结果
+# PR31 and issue21 native implementation results
 
-## 结果
+## result
 
-已在 `codex/pr31-playlist-20261009` 完成代码接入、当前GUI构建和定向回归。本轮没有制作测试包，没有推送或发布，也没有改动main/其它工作树。起点27cf4b4已包含上一轮已验字幕修复，不能把本分支误当成只包含播放列表的主线补丁。
+Already in `codex/pr31-playlist-20261009` Complete code access, current GUI construction and directed regression. There is no test package produced, no push or release, and no changes to main/other working trees in this round. Starting point 27cf4b4 already contains the last round of verified subtitle fixes. This branch cannot be mistaken as a mainline patch that only contains playlists.
 
-PR31：https://github.com/Likely7/Veyra-NRVideo/pull/31 。作者GeT-LeFt，原提交a0a3c098d72bb24bb46ffbadaa86fa8c5258e684，本地接入51591bc，保留原作者。它属于本项目GPLv3源码贡献，未引入外部运行库。仅WORKLOG追加冲突，保留双方完整记录。
+PR31: https://github.com/Likely7/Veyra-NRVideo/pull/31. Author GeT-LeFt, original submission a0a3c098d72bb24bb46ffbadaa86fa8c5258e684, local access 51591bc, retain the original author. It is a GPLv3 source code contribution of this project and does not introduce external runtime libraries. Only WORKLOG appends conflicts and keeps complete records of both parties.
 
-issue21：https://github.com/Likely7/Veyra-NRVideo/issues/21 。本次实现用户追加的极简底栏入口、独立浮窗、拖入追加及播放标记，不止原issue的目录清单。
+issue21: https://github.com/Likely7/Veyra-NRVideo/issues/21. This time, the user-added minimalist bottom bar entrance, independent floating window, drag-in append and playback mark are implemented, which is not only the directory list of the original issue.
 
-## PR31适配
+## PR31 adaptation
 
-原先选择新音频输出后，WASAPI端点generation失效不会必然让事件等待或填充缓冲报错，采集音频线程因此继续使用旧输出。补充检查 `renderer.lastError()`，沿原恢复函数在音频所属线程重开端点，文件播放已有类似检查。
+After the new audio output was originally selected, failure of the WASAPI endpoint generation will not necessarily cause the event to wait or fill the buffer to report an error, so the capture audio thread continues to use the old output. Supplementary examination `renderer.lastError()`, along with the original recovery function, at the restart point of the audio thread, file playback has similar checks.
 
-本机真实静音PCM/WASAPI会话验证A→B→A→系统默认，选择相同设备不重新初始化；输入持续增加，恢复后的缓冲有界。端点丢失、慢启动、瞬态转换与Xbox float/RTP原点回归通过。不改变Windows系统默认设备，不添加视频排队，不修改采集画面、NR、补帧或驱动。本机测试是合成PCM进入真实输出，不等于全部实体采集卡、USB扬声器或硬件端到端延迟验收。上游WORKLOG的硬件/耗时是作者的历史证据，未冒充本机结果。
+Native silent PCM/WASAPI session verification A→B→A→system default, select the same device without re-initialization; input continues to increase, buffering after recovery is bounded. Endpoint loss, slow start, transient transitions and Xbox float/RTP origin return passed. No changes to the Windows system default device, no video queuing, no modifications to the capture screen, NR, frame generation or driver. Native testing is the synthesis of PCM into the real output and is not equivalent to end-to-end delay acceptance of all physical capture cards, USB speakers or hardware. The hardware/time consumption of the upstream WORKLOG is the author's historical evidence and does not pretend to be native results.
 
-## 播放列表
+## playlist
 
-- 首页与极简/全屏共用底栏均有入口，未打开视频也可打开列表。
-- 独立Qt工具窗口由主播放器拥有，标题栏调用系统移动，四边/四角调用系统缩放；关闭列表仅隐藏，重新打开保留本次运行的位置/尺寸。
-- 导入文件夹包含子文件夹；添加文件或拖入文件/多文件/文件夹均追加。单个文件拖到主视频区域仍沿原拖放打开行为，多文件/文件夹放到主窗口进入列表。
-- `ListView`虚拟化；双击播放，左侧手柄拖动顺序并支持边缘自动滚动，单项移除/清空只改清单；上/下一项和定位当前文件按钮。
-- 自然名称顺序（2在10前）及逆序、修改时间、文件大小双向排序。路径身份不会因排序/移除其它行而变化。
-- 状态来自真实引擎会话，区分正在打开/正在播放/暂停/已播完/失败/图片查看；移除正在播放的条目不停止视频，也不把下一行误标正在播放。
-- 播完自动下一项可关闭，默认开启，只响应当前文件的真实Ended；手动停止、失败、图片和直播不触发。旧会话快照不跳过下一部，列表末尾不自动循环。
-- `playlist.v1.json`在现有应用数据目录原子保存顺序、元数据和续播选项；重启恢复列表，不伪造正在播放状态；缺失文件保留条目并明确提示。
-- 一个可取消后台线程只读取目录/文件元数据，最多10000条目、16个导入任务、单任务100000次目录项检查。跳过重解析/链接目录，清空会使旧结果失效。没有逐文件媒体解码/封面探测，没有新增播放器循环。
-- 补充简中/繁中/英文/日文文案。
+- There are entrances to both the homepage and the minimalist/full-screen shared bottom bar, and the list can be opened even if the video is not open.
+- The independent Qt tool window is owned by the main player, the title bar calls the system movement, and the four sides/corners call the system scaling; closing the list only hides it, and reopening it retains the position/size of this run.
+- Imported folders contain subfolders; adding files or dragging files/multiple files/folders are appended. Dragging a single file to the main video area still follows the original drag and drop opening behavior, and dragging multiple files/folders into the main window enters the list.
+- `ListView`Virtualization; double-click to play, left handle drag sequence and support edge automatic scrolling, single item removal/clearing only changes the list; buttons for up/next item and positioning the current file.
+- Bidirectional sorting by natural name order (2 before 10) and reverse order, modification time, and file size. Path identity does not change by sorting/removing other rows.
+- The status comes from the real engine session, distinguishing between opening/playing/paused/finished/failed/picture viewing; removing the currently playing item does not stop the video, nor does it mistakenly mark the next line as playing.
+- The automatic next item after playing can be turned off. It is turned on by default and only responds to the actual Ended of the current file; manual stop, failure, pictures and live broadcasts are not triggered. Old session snapshots do not skip the next part, and the end of the list does not automatically cycle.
+- `playlist.v1.json`Atomicly save the order, metadata and resumption options in the existing application data directory; restart the recovery list without forging the playing status; retain entries for missing files and clearly prompt them.
+- A cancelable background thread only reads directory/file metadata, up to 10,000 entries, 16 import tasks, and 100,000 directory entry checks in a single task. Skip reparsing/linking directories, clearing them will invalidate old results. No per-file media decoding/cover detection, no new player loops.
+- Supplement Simplified Chinese/Traditional Chinese/English/Japanese copywriting.
 
-## 当前构建与本机证据
+## Current build vs. native evidence
 
-所有产物均在 `E:/项目/Veyra/`，命令在当前隔离工作树执行。
+All products are in `E:/项目/Veyra/`, the command is executed in the current isolated working tree.
 
-| 命令 | 结果与证据 |
+| Order | Results and evidence |
 | --- | --- |
-| `py -3.11 -B scripts/acceptance/pr31-playlist-build.py` | GUI、音频测试、生产模型与窗口测试均编译/链接成功；28.250秒。重生成两个Q_OBJECT的meta-object；保留当前HDR/BMD与字幕全部必要对象，原缓存只读哈希核验。 |
-| `py -3.11 -B scripts/acceptance/pr31-playlist-test.py` | 7项均exit0：model/window/endpoint-switch/endpoint-loss/slow-start/transient/xbox-float-rtp。 |
-| `py -3.11 -B scripts/acceptance/pr31-playlist-gui-test.py all` | functional/next/english/empty四个实际播放器用例均exit0，36项检查，无QML/引擎错误。 |
-| `py -3.11 -B scripts/i18n/extract.py --check` | 新增41个来源键全部有三种翻译、占位符无错误；全项目遗留30个未翻译键与27cf4b4基线一致，未扩改。 |
-| `py -3.11 -B scripts/acceptance/pr31-playlist-control.py …` | 40既有工作树、495脏文件不变，本轮变更在白名单内；最终复核见reports目录。 |
+| `py -3.11 -B scripts/acceptance/pr31-playlist-build.py` | GUI, audio test, production model and window test all compile/link successfully; 28.250 seconds. Regenerate two Q_OBJECT meta-objects; retain all necessary objects of current HDR/BMD and subtitles, and read-only hash verification of the original cache. |
+| `py -3.11 -B scripts/acceptance/pr31-playlist-test.py` | All 7 items exit0: model/window/endpoint-switch/endpoint-loss/slow-start/transient/xbox-float-rtp. |
+| `py -3.11 -B scripts/acceptance/pr31-playlist-gui-test.py all` | The four actual player use cases of functional/next/english/empty all exit0, 36 checks, and no QML/engine errors. |
+| `py -3.11 -B scripts/i18n/extract.py --check` | The 41 new source keys all have three translations and the placeholders are error-free; the remaining 30 untranslated keys in the entire project are consistent with the 27cf4b4 baseline and have not been expanded or modified. |
+| `py -3.11 -B scripts/acceptance/pr31-playlist-control.py …` | 40 The existing working tree and 495 dirty files remain unchanged, and this round of changes are in the whitelist; see the reports directory for final review. |
 
-当前GUI SHA256：`357C3583D54DC8193421D3348B1548230F81B2A159279AF1E30411C1E0F60119`。
+Current GUI SHA256:`357C3583D54DC8193421D3348B1548230F81B2A159279AF1E30411C1E0F60119`. 
 
-- 构建回执：`E:/项目/Veyra/logs/pr31-playlist-20261009/build-20261009-144612/receipt.json`。
-- 本机测试回执：`E:/项目/Veyra/logs/pr31-playlist-20261009/tests-20261009-144657/receipt.json`。
-- 模型1642个断言通过，包含fixture生成、321条目逐行检查、元数据排序、持久化逐行一致、删除不删文件、取消/销毁/去重/缺失/损坏配置等；不是1642个独立功能场景。提交导入调用0毫秒，后台扫描321文件9毫秒，导入期间UI计时器继续运行。仅代表本机热缓存目录元数据测试，不是媒体解码或所有硬盘性能。
-- 窗口24个检查通过，使用真实生产模型、Qt鼠标事件与原生URL拖放事件，覆盖重排、双击、删除、文件夹/多文件/单文件拖入、尺寸适配、关闭再开和所属窗口关闭。
-- GUI证据：`gui-functional-20261009-144744`、`gui-next-20261009-144751`、`gui-english-20261009-144757`、`gui-empty-20261009-144803`，均在同一logs目录。输入为既有20秒测试影片的硬链接，使用私有配置与私有app；原便携包1614文件每次前后哈希不变。
+- Build receipt:`E:/项目/Veyra/logs/pr31-playlist-20261009/build-20261009-144612/receipt.json`. 
+- Native test receipt:`E:/项目/Veyra/logs/pr31-playlist-20261009/tests-20261009-144657/receipt.json`. 
+- The model passed 1642 assertions, including fixture generation, line-by-line inspection of 321 items, metadata sorting, persistence line-by-line consistency, deletion but not deletion of files, cancellation/destroy/deduplication/missing/damaged configurations, etc.; it is not 1642 independent functional scenarios. It takes 0ms to submit the import call, 9ms to scan the 321 file in the background, and the UI timer continues to run during the import. Represents native hot cache directory metadata testing only, not media decoding or all hard drive performance.
+- 24 window inspections passed, using real production models, Qt mouse events and native URL drag and drop events, covering rearrangement, double-click, delete, folder/multi-file/single-file drag-in, size adaptation, close and reopen, and closing of the associated window.
+- GUI evidence:`gui-functional-20261009-144744`, `gui-next-20261009-144751`, `gui-english-20261009-144757`, `gui-empty-20261009-144803`, both in the same logs directory. The input is a hard link to an existing 20-second test video, using private configuration and private app; the hash of the original portable package 1614 file remains unchanged each time.
 
-## 排查中修正与边界
+## Corrections and boundaries during troubleshooting
 
-1. 新工作树的Git CRLF转换导致旧构建来源字节哈希不同。构建脚本只允许原件回执哈希匹配且逐字节规范化换行后内容完全相等的复用，没有绕过源代码身份校验。
-2. 初版窗口测试把原生C++ QQuickWindow传给QML Window属性，类型不匹配。测试宿主改为真实QML Window，随后验证实际窗口交互；该次失败没有当通过处理。
-3. 原生URL拖入的QML→C++转换用QVariantList时没有添加条目；改为明确的QList<QUrl>，文件夹/多文件/单文件原生事件均通过。主窗口也使用相同明确类型。
-4. 移除后旧导入摘要中的总数会过期，现移除时清除该摘要；JSON数值改用安全整数读取，避免异常数值转换。
-5. 最终对抗审查发现行间距的indexAt返回-1会被误当成列表端点；补充邻近行解析，新增真实鼠标拖入行间隙用例通过。
-6. 尚未实测实体采集卡换输出、操作系统标题栏持续拖动/四角拖拽、多显示器/DPI组合与全部媒体格式。已验证系统API接线、程序调整尺寸后的布局和本机GUI，不扩大为全设备通过。
+1. Git CRLF conversion of new working tree results in old build source byte hash being different. The build script only allows reuse where the original receipt hash matches and the contents are exactly equal after byte-by-byte normalization and line breaks, without bypassing source code identity verification.
+2. The first version of the window test passed the native C++ QQuickWindow to the QML Window property, and the types did not match. The test host was changed to a real QML Window, and then the actual window interaction was verified; this failure was not treated as a pass.
+3. When using QVariantList for the QML→C++ conversion dragged in by the native URL, no entries were added; instead, it was changed to a clear QList<QUrl>, folder/multi-file/single-file native events all pass. The main window also uses the same explicit type.
+4. The total number in the old import summary will expire after removal. The summary is now cleared when removed; JSON values are read using safe integers to avoid abnormal value conversion.
+5. In the final confrontation review, it was found that the indexAt return of -1 for the line spacing would be mistaken for a list endpoint; adjacent line parsing was supplemented, and a new use case of real mouse dragging into the line gap was passed.
+6. It has not yet been measured in real-life capture card swapping output, operating system title bar continuous dragging/four-corner dragging, multi-monitor/DPI combination and all media formats. Verified system API wiring, program-resized layout, and native GUI are not enlarged to pass for the full device.
 
-GUI/测试/脚本源文件及对应回执已保留；没有SDK、DLL、模型、用户配置或私有媒体进入源码Git。
+GUI/test/script source files and corresponding receipts have been retained; no SDKs, DLLs, models, user configurations or private media have entered the source code Git.

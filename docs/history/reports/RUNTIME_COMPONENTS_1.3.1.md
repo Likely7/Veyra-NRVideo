@@ -1,12 +1,12 @@
 # Veyra 1.3.1 Runtime Components
 
-发布包组件清单 / Shipped components. NVIDIA and Intel DLLs are separate Release assets and never source Git content. NR and DLSS FG are community-experimental integrations, not vendor endorsement or certification.
+Shipped components. NVIDIA and Intel DLLs are separate Release assets and never source Git content. NR and DLSS FG are community-experimental integrations, not vendor endorsement or certification.
 
 ## Locations and replacement
 
 NVIDIA files are in `runtime/experimental/`; XeSS/XeLL files are in `runtime_local/intel/experimental/`. Exit Veyra before replacing a DLL and preserve its filename. The manifests record the publisher package only and do not lock user replacement; ABI, API, driver, and hardware compatibility still apply.
 
-允许用户自行替换 DLL，但不保证兼容。删除某个运行组件只会禁用对应增强功能；不需要修改 manifest。完整解压包不包含个人预设、凭据、SDK、模型、PDB、LIB、测试媒体或日志。
+Users are allowed to replace the DLL themselves, but compatibility is not guaranteed. Deleting a running component will only disable the corresponding enhancement; no manifest modification is required. The complete unzipped package does not contain personal presets, credentials, SDKs, models, PDBs, LIBs, test media or logs.
 
 ## Enhancement runtime records
 
@@ -28,20 +28,20 @@ The package includes FFmpeg 9.0.1#1 DLLs, application-local x64 Visual C++ redis
 The shipped FFmpeg includes the Veyra PS5 H.264 32-to-256 slice-capacity patch. `licenses/FFMPEG-VEYRA-BUILD.json` records the binary identity; the separate FFmpeg source asset contains the exact patched source, patch, build configuration, port provenance, and notices.
 
 AV1 playback adds app-local dav1d 1.5.4 (SHA256 `38E09F960822A081FC46FC296FB3EF5F841D1A6C15A39F20684C2F9D88A9FC52`). FFmpeg is rebuilt with `--enable-libdav1d` while retaining the PS5 slice patch; avcodec SHA256 `22D1321B8D31161E7CB0920EC08C43B51884436A066E62C70A0C564ACD4C813E`. The portable package carries dav1d notices and provenance; the FFmpeg source asset includes dav1d source and its vcpkg port. All eight enhancement runtimes keep the previously approved identities.
-# Veyra 1.3.1beta 运行组件清单（测试包）
+# Veyra 1.3.1beta running component list (test package)
 
-本清单说明测试包里 `runtime/` 与 `runtime_local/` 下的运行组件来源与身份，
-与 `release-runtime-manifest.json` 一一对应。1.3.1beta 相对 1.3.0 **新增 AMD FidelityFX 组件**
-（MIT 许可，AMD 签名），用于 FSR 帧生成与 FSR 超分；NVIDIA / Intel 组件身份不变。
+This listing describes the test package `runtime/` and `runtime_local/` The source and identity of the running components under
+and `release-runtime-manifest.json` One-to-one correspondence. 1.3.1beta relative to 1.3.0 **New AMD FidelityFX component**
+(MIT License, AMD Signed), for FSR frame generation and FSR super resolution; NVIDIA/Intel component identity unchanged.
 
-## 新增（1.3.1beta）
+## New (1.3.1beta)
 
-| 文件 | 目录 | 版本 | 类别 |
+| document | Table of contents | Version | category |
 | --- | --- | --- | --- |
 | `amd_fidelityfx_loader_dx12.dll` | `runtime_local/amd/fidelityfx` | 2.3.0.2740 | AMD FidelityFX SDK 2.3.0 loader |
-| `amd_fidelityfx_framegeneration_dx12.dll` | `runtime_local/amd/fidelityfx` | 4.0.1.2740 | 帧生成提供方（本机枚举到 3.1.6/3.1.7 能力） |
-| `amd_fidelityfx_upscaler_dx12.dll` | `runtime_local/amd/fidelityfx` | 4.1.1.2740 | 超分提供方（本机枚举到 3.1.5/2.3.4） |
+| `amd_fidelityfx_framegeneration_dx12.dll` | `runtime_local/amd/fidelityfx` | 4.0.1.2740 | Frame generation provider (native enumeration to 3.1.6/3.1.7 capable) |
+| `amd_fidelityfx_upscaler_dx12.dll` | `runtime_local/amd/fidelityfx` | 4.1.1.2740 | super resolution provider (native enumeration to 3.1.5/2.3.4) |
 
-三者的 SHA-256、签名状态（AMD 有效签名）与大小见 manifest；许可证文本在
-`licenses/AMD-FIDELITYFX-LICENSE.txt`（MIT）。**注意**：这些是 AMD 官方签名产物，
-不是 NVIDIA 运行库，不受 NVIDIA EULA 的 Release Runtime Pack 限制。
+The SHA-256, signature status (AMD valid signature) and size of the three are shown in the manifest; the license text is in
+`licenses/AMD-FIDELITYFX-LICENSE.txt`(MIT). **Note**: These are official AMD signature products,
+It is not an NVIDIA runtime library and is not subject to the Release Runtime Pack restrictions of the NVIDIA EULA.

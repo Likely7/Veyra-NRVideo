@@ -1,208 +1,208 @@
-# 连续音频与实时视频调度修复方案
+# Continuous audio and real-time video scheduling repair solution
 
-日期：2026-09-11。状态：**已实施（隔离分支 `agent/av-scheduling-repair`，提交 `9885759`+`5bc91cd`）**。基线：0.0.4，产品提交 `cecf34e`；开工存档点 tag `checkpoint/av-scheduling-2026-09-11`（提交 `21ce5d3`，与 0.0.4 产品无 C++ 源码差异）。P0–P4 代码与本机（RTX 5070）回归完成：A/B 证明 0.0.4 音频策略在持续欠速断言上失败、修复后全过；采集生产算法按 §3.2 未改动，采集 XeSS 欠速门控本轮仅文件路径+单元覆盖。完整命令、证据与未执行项见 `docs/WORKLOG.md` “连续音频与实时视频调度修复”条。4060 实机复验、物理声画测量与长期稳定性仍待用户验收。
+Date: 2026-09-11. Status: **Implemented (isolated branch `agent/av-scheduling-repair`,submit `9885759`+`5bc91cd`)**. Baseline: 0.0.4, product commit `cecf34e`;Start save point tag `checkpoint/av-scheduling-2026-09-11`(submit `21ce5d3`, no C++ source code differences from the 0.0.4 product). P0–P4 code and native (RTX 5070) regression completed: A/B proof 0.0.4 audio policy failed on persistent underspeed assertion, passed after repair; capture production algorithm is unchanged according to §3.2, capture XeSS underspeed gating only file path + unit coverage this round. See the complete order, evidence and outstanding items `docs/WORKLOG.md` "Continuous Audio and Live Video Scheduling Fixes" bar. 4060 actual machine re-inspection, physical sound and picture measurement and long-term stability still need to be accepted by the user.
 
-目标：播放或采集增强处理达不到请求帧率时，保持声音连续、媒体时间正常推进、视频延迟有界；短暂耗时波动不反复停声音。用明确的预览帧取舍处理算力不足，不以音频暂停掩盖欠速，不声称提高 NR 本身的算力。
+Goal: When playback or capture enhancement processing cannot reach the requested frame rate, keep the sound continuous, the media time advances normally, and the video delay is bounded; short-term time-consuming fluctuations do not stop the sound repeatedly. Use clear preview frame selection to deal with insufficient computing power, do not cover underspeed with audio pauses, and do not claim to improve the computing power of NR itself.
 
-## 1. 本次问题与证据
+## 1. This issue and evidence
 
-用户4060日志的主会话是60fps文件，DLSS2X的32个连续统计窗口平均推进51.45张源帧/秒、提交102.89张画面/秒；不开FG的一段也仅47.39张源帧/秒。依据及统计口径见 [4060诊断](../reports/RTX4060_AUDIO_UNDERRATE_2026-09-11.md)。日志没有逐次音频暂停事件，不将推断写成已测得的停音次数。
+The main session of the user 4060 log is a 60fps file. The 32 consecutive statistical windows of DLSS2X advance an average of 51.45 source frames/second and submit 102.89 pictures/second; the section without FG is only 47.39 source frames/second. For the basis and statistical caliber, see [4060 Diagnosis](../reports/RTX4060_AUDIO_UNDERRATE_2026-09-11.md). The log has no sequential audio pause events and does not write inferences as the measured number of pauses.
 
-0.0.4 的 `AudioVideoContinuity` 在领先超过20ms持续100ms或领先达到80ms时暂停WASAPI，视频覆盖追上再恢复。它能容忍短暂抖动，但持续欠速仍周期性停音。此前回归中的“偏差有界、过载能暂停和恢复”不能作为本次连续播放通过条件。
+0.0.4 of `AudioVideoContinuity` When the lead exceeds 20ms and lasts for 100ms or when the lead reaches 80ms, WASAPI is paused, and the video coverage catches up and then resumes. It tolerates brief jitters, but continues to undershoot periodically. The "deviation is bounded, overload can be paused and resumed" in the previous regression cannot be used as the passing conditions for this continuous playback.
 
-必须分开三个指标：
+Three indicators must be separated:
 
-| 情况 | 源媒体时间 | 音频要求 |
+| Condition | Source media time | Audio requirements |
 | --- | --- | --- |
-| 60原帧＋50生成帧/秒 | 正常推进1秒 | 连续正常播放，不因不足120而暂停 |
-| 55原帧＋55生成帧/秒，原片60fps | 仅推进约0.917秒 | 当前策略会停音；新策略必须纠正视频选择与工作量 |
-| 30fps原片只显示15帧，但PTS均匀覆盖该秒 | 正常推进1秒 | 音频连续，代价为视频动作更不连贯 |
+| 60 original frames + 50 generated frames/second | Normal advancement for 1 second | Continuous normal playback without pausing due to less than 120 |
+| 55 original frames + 55 generated frames/second, original film 60fps | Only advances for about 0.917 seconds | Current strategy will silence; new strategy must correct video selection and workload |
+| The 30fps original film only shows 15 frames, but the PTS evenly covers that second | Normal advancement for 1 second | The audio is continuous at the expense of more incoherent video actions. |
 
-修复针对截止时间和媒体时间，不写成“FPS低于目标就切换某模式”。任何一秒统计窗口都有波动，120的请求不是声音开关。
+Fixed the issue of not writing "Switch to a certain mode if the FPS is lower than the target" for the deadline and media time. There are fluctuations in the statistics window at any one second, and the request of 120 is not a sound switch.
 
-## 2. 拟定产品规则与范围
+## 2. Formulate product rules and scope
 
-本方案建议文件播放和采集预览默认采用“声音连续、正常速度、允许过载时少显示帧”。不新增自动切换NR画质、SR分辨率或后端；按用户选定画质处理被选中的视频帧，优先减少可选补帧工作。不恢复FRUC、AMD NR或增加新SDK。
+This solution recommends that file playback and capture preview adopt "continuous sound, normal speed, and less display of frames when overloading is allowed" by default. No new automatic switching of NR image quality, SR resolution or backend is added; the selected video frames are processed according to the user-selected image quality, and priority is given to reducing optional frame generation work. FRUC, AMD NR or new SDK will not be restored.
 
-原帧不足时按真实PTS取样，30→15应接近 `1、3、5…29` 或 `2、4、6…30`，而不是先播 `1…15` 再慢慢播放剩余半秒。实际选帧随完成时间变化，不保证固定奇偶。丢的是本次预览的增强/显示机会，不修改源文件，不随之丢PCM、音轨或字幕时间。
+When the original frame is insufficient, sample according to the real PTS, 30 → 15 should be close `1, 3, 5...29` or `2, 4, 6...30`, instead of broadcasting first `1…15` Then slowly play the remaining half second. The actual frame selection varies with completion time and fixed parity is not guaranteed. What is lost is the opportunity to enhance/display this preview. The source file is not modified, and the PCM, audio track or subtitle time is not lost accordingly.
 
-范围隔离：
+Scope isolation:
 
-- 文件实时播放：允许跳过过期或无法及时处理的预览原帧。
-- 采集预览：保留现有容量1最新帧邮箱，在增强提交和呈现阶段继续抑制过期工作。
-- 图片处理、单帧暂停查看：完成指定画面，不能因实时截止时间跳过用户要求的帧。
-- 视频导出：逐帧处理、完整音轨及原有CFR尾帧政策；现有完整性检查保持原样，不继承预览的丢帧策略。
+- File real-time playback: allows skipping the original preview frames that are expired or cannot be processed in time.
+- capture preview: retain the current capacity of 1 latest frame mailbox, continue to suppress expired work during the enhancement submission and rendering phases.
+- Image processing, single frame pause viewing: complete the specified picture, and cannot skip the frame requested by the user due to the real-time deadline.
+- Video export: frame-by-frame processing, complete audio track, and original CFR last frame policy; existing integrity checks remain intact and the preview's dropped frames policy is not inherited.
 
-**与历史规则的关系：** `AGENTS.md` 实现纪律及旧产品规格有“播放器/导出不得丢源帧”。本方案提出仅为实时文件预览修订播放器部分，导出约束保留。本轮不改规则或产品；用户要求按本方案开工时，在实施首步同步这条明确范围，不能让后续Agent重新用旧规则恢复停音策略，也不能擅自将例外扩大到导出。
+**Relationship to historical rules:** `AGENTS.md` Implementation discipline and old product specs were "Player/Export must not drop source frames". This solution proposes to only revise the player part for real-time file preview, and the export constraints are retained. No rules or products will be changed in this round; when users request to start work according to this plan, the clear scope of the first step of synchronization cannot be allowed to allow subsequent agents to reuse the old rules to restore the suspension policy, nor can exceptions be expanded to export without authorization.
 
-不增加第二套增强引擎。保留共享 `FrameSource → EnhanceGraph → FrameSink`、单GPU所有者、绝对路径加载、现有色彩与SR→NR→FG顺序。
+No second set of enhanced engines will be added. Keep sharing `FrameSource → EnhanceGraph → FrameSink`, single GPU owner, absolute path loading, existing colors and SR→NR→FG order.
 
-## 3. 时钟和链路设计
+## 3. Clock and link design
 
-### 3.1 文件播放：音频时钟推进，视频提前准备
+### 3.1 File playback: audio clock advance, video preparation
 
-音频解码、PCM队列及WASAPI线程继续独立工作。稳态以实际音频设备时钟映射的媒体PTS为主时钟；静音仍推进该时钟，不能将音量0视作没有音轨。无音轨文件使用单调主时钟；合法音轨结束后才切换到视频尾部时钟。
+Audio decoding, PCM queue and WASAPI threads continue to work independently. The steady state uses the media PTS mapped to the actual audio device clock as the main clock; mute still advances this clock, and volume 0 cannot be regarded as no audio track. Files without audio tracks use a monotonic main clock; they switch to the video tail clock only after the legal audio track ends.
 
 ```text
-文件音轨 → 音频解码 → 有界PCM缓冲 → WASAPI连续输出 → 实际媒体时钟
+File Track → Audio Decoding → Bounded PCM Buffering → WASAPI Continuous Output → Actual Media Clock
                                                         ↓
-文件画面 → 有界预解码 → 选取将到显示时间的帧 → SR/NR → 可选FG → 按PTS呈现
+File screen → Bounded pre-decoding → Select the frame that is about to be displayed → SR/NR → Optional FG → Present by PTS
 ```
 
-- 打开和seek仍先对齐音视频媒体起点，允许有限预热与音频预填充；共同起点建立后，不能因普通GPU欠速调用音频Stop/Reset或反复移动音频锚点。
-- 视频的目标呈现时刻来自原始PTS与该共同锚点。文件可以提前解码/增强，不能等音频已经走到该帧才开始全部GPU工作。
-- 引入受限的提前处理窗口，初始按同设置下实测完成耗时估计，再依据当前队列修正；限制持有的解码帧、GPU槽位和可呈现结果数量，不把整个文件预解码进内存。
-- 文件预处理耗时主要由启动预热和提前计算吸收，不能把每帧 `gpuNrP95Ms` 直接加成一个新的音频延迟；那会重复补偿并与主时钟调度互相追赶。
-- 只因画面落后而调用 `holdForVideo()` 的正常播放分支移除；首帧/seek/明确暂停/端点恢复等显式状态另行保留。
+- When opening and seeking, the starting point of the audio and video media is still aligned first, allowing limited warm-up and audio pre-filling; after the common starting point is established, audio Stop/Reset cannot be called or the audio anchor point is repeatedly moved due to ordinary GPU underspeed.
+- The target presentation moment of the video comes from the original PTS with this common anchor. Files can be decoded/enhanced ahead of time, rather than waiting for the audio to reach the frame before starting all GPU work.
+- Introduce a limited advance processing window, initially estimate the completion time according to the actual measurement under the same settings, and then modify it based on the current queue; limit the number of decoded frames held, GPU slots and presentable results, and do not pre-decode the entire file into the memory.
+- The time consuming of file preprocessing is mainly absorbed by startup warm-up and advance calculation. Each frame cannot be `gpuNrP95Ms` Simply add a new audio delay; that will repeatedly compensate and catch up with the master clock schedule.
+- Only called because the screen is lagging behind `holdForVideo()` The normal playback branch is removed; explicit states such as first frame /seek/explicit pause/endpoint resume are retained separately.
 
-### 3.2 采集卡：保留输入时钟映射，仅补偿软件新增等待
+### 3.2 capture card: retain input clock mapping, only compensate for new software waiting
 
-采集卡没有免费未来帧。持续采集音频与视频已经共同经历的输入延迟不得再补一次。
+There are no free future frames for the capture card. Continuous capture The input lag already experienced by both audio and video must not be compensated again.
 
-自动补偿沿用可验证的映射：
+Automatic compensation follows a verifiable mapping:
 
 ```text
-M = 音频输入host时间 − 音频输入PTS
-D样本 = 视频Present返回host时间 − 视频PTS − M
+M = audio input host time − audio input PTS
+D sample = Video Present return host time − Video PTS − M
 ```
 
-`D样本`包括软件中等待未来帧、增强和呈现调度产生的等待，但Present返回不是屏幕扫描时刻。按真实采集输入时间戳计算，不用目标FPS的倒数冒充实测延迟。
+`D sample`Including waiting for future frames, enhancement and rendering scheduling in the software, but the Present return is not the screen scan moment. Calculate based on the real capture input timestamp, do not use the reciprocal of the target FPS to pretend to be a measured delay.
 
-- 音频保持有界延迟缓冲，输出连续。现有采集重采样/时钟修正优先复用，先补诊断证明哪个分支导致停音，再修改。
-- 视频通过最新帧与过期工作剔除维持稳定年龄；补偿器不负责吞掉无限视频积压。
-- 自动补偿保留已有1500ms上限和2000ms总音频队列预算，本轮不再扩大。手动音频偏移及关闭同步设置仍有效。
-- 输入端点中断、设备断开或源PTS跳变单独处理，不能归入正常NR波动。
+- Audio remains buffered with bounded delay and output is continuous. The existing capture resampling/clock correction is multiplexed first, and the diagnosis is first made to prove which branch causes the sound to stop, and then modified.
+- The video maintains a stable age through latest frame and expired work culling; the compensator is not responsible for eating up the infinite video backlog.
+- Automatic compensation retains the existing 1500ms upper limit and 2000ms total audio queue budget, which will not be expanded this round. Manual audio offset and off sync settings are still in effect.
+- Input endpoint interruptions, device disconnections, or source PTS transitions are handled separately and cannot be classified as normal NR fluctuations.
 
-### 3.3 小波动与大变化
+### 3.3 Small fluctuations and big changes
 
-建议初始参数作为待验证策略值，不能当作已测结果：延迟观测窗口约1秒，每100ms更新一次估计；围绕稳定目标保留±10ms死区。观测剔除暂停、seek、重建、失效epoch及异常时间戳，延迟毛刺不直接重锚。
+It is recommended that the initial parameters be used as strategy values to be verified and cannot be regarded as measured results: the observation window is delayed by about 1 second, and the estimate is updated every 100ms; a ±10ms dead zone is reserved around the stable target. Observation eliminates pauses, seek, reconstruction, failed epochs and abnormal timestamps, and delay glitches are not directly re-anchored.
 
-文件的微小抖动优先由提前处理窗口和视频呈现截止时间吸收。采集端小范围时钟修正沿现有有界重采样实现，不能插入静音、截掉PCM块或改变音频PTS伪造连续。修正速率及最大比例必须依据实际听感/连续性测试确定并记录，不在本计划承诺某种变速无损或完全不可闻。
+The file's tiny jitter priority is absorbed by the early processing window and video rendering deadline. Capture-side small-scale clock correction is implemented along existing bounded resampling, and cannot insert silence, truncate PCM blocks, or change audio PTS to fake continuity. The correction rate and maximum ratio must be determined and recorded based on actual listening/continuity tests. This plan does not promise that a certain speed change will be lossless or completely inaudible.
 
-设置大幅变化导致延迟阶跃，允许一次明确的重新同步/短淡出；不必承诺重建NGX期间也绝无中断。新的稳定区间不得残留旧补偿。没有改设置的30/35ms波动不能走这个分支。
+Large changes in settings result in latency steps, allowing for an explicit resync/short fade; no commitment required and no interruption during NGX rebuild. The new stability interval must not contain any residual compensation. The 30/35ms fluctuation without changing the settings cannot take this branch.
 
-## 4. 视频选帧与提交策略
+## 4. Video frame selection and submission strategy
 
-### 4.1 先省补帧工作
+### 4.1 Let’s save the work of frame generation first
 
-先测已经完成的源帧处理、FG及Present成本。预测使用相同后端、设置revision和尺寸的有效样本；剔除创建/预热异常。CPU提交时间、GPU执行时间、排队/就绪时间分开，不能相加重复计费。新配置样本不足时保守预热，再有限探测FG，不因缺样本永久关闭。
+First measure the completed source frame processing, FG and Present costs. Predict valid samples using the same backend, setting revision and size; reject creation/warmup anomalies. CPU submission time, GPU execution time, and queuing/ready time are separated and cannot be added together for repeated billing. When the newly configured samples are insufficient, the system will be preheated conservatively, and then limited detection of FG will not be permanently shut down due to lack of samples.
 
-DLSS现有 `EnhanceGraph::FgAdmission` 是整对布尔准入，当前只在采集路径使用。文件预览也应在FG Evaluate提交前判断：这对生成帧是否仍有显示机会、是否会挤掉接下来原帧的截止时间。预算不足则跳过这一对的可选生成工作，保持正常源帧节奏。
+DLSS existing `EnhanceGraph::FgAdmission` Is a pair of boolean permissions, currently only used in the capture path. The file preview should also be judged before submitting FG Evaluate: whether the generated frame still has a chance to be displayed, and whether it will squeeze out the deadline of the next original frame. If the budget is insufficient, this pair of optional generation work will be skipped and the normal source frame rhythm will be maintained.
 
-3X/4X初版可沿用整批允许/跳过，不为省某一个子帧擅自改变SDK的multiFrameCount/index契约。按批次分散选择，避免一长段全补、一长段全关。若恢复FG需额外warmup，就必须计入实际成本；宁可在持续欠速时稳定少补或暂时不补，不能频繁开关反而更慢。
+The first version of 3X/4X can continue to use the entire batch permission/skip, and does not change the multiFrameCount/index contract of the SDK without authorization to save a certain subframe. Scatter the selections according to batches to avoid a long section of full complements and a long section of full closures. If additional warmup is required to restore FG, it must be included in the actual cost; it is better to stably reduce the supply or temporarily not supply it when the speed continues to be low, and not to switch frequently, which will make it slower.
 
-对已经提交且结果过期的生成帧，仍应跳过呈现；但另记“算完未显示”，不能把它算成节省GPU工作。所有被跳过结果仍等待其实际fence后回收，绝不能提前覆盖资源。
+For generated frames that have been submitted and have expired results, rendering should still be skipped; however, "not displayed after calculation" is recorded separately and cannot be counted as saving GPU work. All skipped results are still waiting to be recycled after their actual fence, and resources must not be overwritten in advance.
 
-### 4.2 XeSS独立接入准入
+### 4.2 XeSS independent access admission
 
-XeSS生成发生在SDK交换链内，不能复用“引擎看见每张生成帧”的假设，也不能仅少调用普通Present来宣称跳过了SDK生成。
+XeSS generation occurs within the SDK swap chain, and you cannot reuse the assumption that "the engine sees every generated frame", nor can you just call a normal Present to claim that SDK generation has been skipped.
 
-当前 `XessPresenter::tag()` 已调用 `xefgSwapChainSetEnabled`。实施时核对本机已固定SDK的禁用、重新启用、资源有效期与history要求，验证能否按选定帧/稳定区间临时禁用生成而继续真实原帧呈现。若逐帧切换收益或正确性不成立，使用有迟滞的稳定停用/恢复区间，不每帧重建交换链。
+current `XessPresenter::tag()` has been called `xefgSwapChainSetEnabled`. During implementation, check the disabling, re-enabling, resource validity period and history requirements of the local fixed SDK, and verify whether the generation can be temporarily disabled according to the selected frame/stable interval and continue to present the real original frame. If frame-by-frame switching gains or correctness do not hold, use a stable deactivation/resumption interval with hysteresis and do not rebuild the swap chain every frame.
 
-实际SDK生成计数、开关返回值、原帧进度分别记录；不以引擎Present次数乘2推算实际输出。恢复时按当前有效A/B输入重新建立FG历史。
+The actual SDK generation count, switch return value, and original frame progress are recorded separately; the actual output is not calculated by multiplying the number of engine Presents by 2. During recovery, the FG history is re-established according to the currently valid A/B input.
 
-### 4.3 原帧增强也处理不完
+### 4.3 The original frame enhancement cannot be processed completely
 
-这时才跳过部分预览原帧的昂贵增强。按主时钟、完成耗时预测和PTS选择将到呈现时刻的候选，确保画面内容持续覆盖现在播放的位置。算法不能简单地“每次取文件下一个帧”，也不能只处理每秒前半段。
+This is when the expensive enhancement of part of the preview of the original frame is skipped. Use the main clock, completion time prediction and PTS to select candidates that will be presented at the moment to ensure that the screen content continues to cover the current playing position. The algorithm cannot simply "take the next frame of the file at a time", nor can it only process the first half of each second.
 
-文件解码保持编码参考关系和显示PTS排序。先正常解码，再丢弃不再需要增强的输出帧；不得随意丢H.264/HEVC压缩包，否则参考帧可能损坏。初版不使用不断seek到关键帧的粗暴追赶。若解码本身长期低于实时速率，单靠GPU前丢帧无法解决，必须单列“解码不足”，不能算整体修复通过。
+File decoding maintains encoding reference relationships and display PTS ordering. Decode normally first, and then discard output frames that no longer require enhancement; do not discard H.264/HEVC compressed packets at will, otherwise the reference frame may be damaged. The first version does not use rude pursuit of constantly seeking key frames. If the decoding itself is lower than the real-time rate for a long time, it cannot be solved by dropping frames before the GPU alone. "Insufficient decoding" must be listed separately, and the overall repair cannot be considered passed.
 
-建议新增最多3个持有引用的解码候选，GPU继续使用现有固定command slots和严格有界的结果池；解码器内部参考帧单独统计。解码所有者可为单独CPU worker，所有D3D/NGX调用仍归唯一GPU所有者。`MediaFileSource::read()` 返回借用AVFrame，跨调用必须clone/ref并用RAII释放，不能把悬空裸指针放入队列。
+It is recommended to add up to 3 decoding candidates that hold references. The GPU continues to use the existing fixed command slots and strictly bounded result pool; the internal reference frames of the decoder are counted separately. The decoding owner can be a separate CPU worker, and all D3D/NGX calls still belong to the single GPU owner.`MediaFileSource::read()` To return a borrowed AVFrame, cross-calls must be cloned/refed and released with RAII, and dangling raw pointers cannot be put into the queue.
 
-帧取舍规则：
+Frame selection rules:
 
-1. 已过显示窗口且有更合适候选：在上传/颜色/SR/NR前跳过。
-2. 还有时间且预计能完成：提交必要原帧处理，再评估可选FG。
-3. 完成后发现过期：有更新的就绪画面时淘汰旧结果；没有更新结果时保留上一显示并选择下一次可完成的机会，不能出现“所有帧都过期所以永远黑屏”。
-4. 固定欠速时尽量形成均匀的有效显示间隔，处理恢复后平滑回到全源帧速率，不回放积压旧画面。
+1. The display window has passed and a more suitable candidate is available: Skip before uploading /color/SR/NR.
+2. There is still time and it is expected to be completed: submit the necessary original frame processing, and then evaluate the optional FG.
+3. It is found that it is expired after completion: when there is an updated ready screen, the old results are eliminated; when there is no updated result, the previous display is retained and the next opportunity to complete is selected. "All frames are expired so the screen is always black".
+4. When the underspeed is fixed, try to form a uniform effective display interval. After the processing is restored, it will smoothly return to the full source frame rate without replaying the backlog of old pictures.
 
-源PTS、序列号及duration保持真实；不能重编号成连续15fps后说未丢帧，也不能把重复保持画面计作新处理/生成帧。
+The source PTS, sequence number and duration remain true; it cannot be renumbered into continuous 15fps and then said to be undropped frames, nor can repeated held frames be counted as new processed/generated frames.
 
-### 4.4 时序历史与降帧画质
+### 4.4 Timing history and frame reduction image quality
 
-跳过源帧会改变运动估计的时间跨度。SR/NR/flow/FG必须看到一致的实际源序列与PTS；不能给跨两帧的运动输入继续配一帧时间。
+Skipping source frames changes the time span of motion estimation. SR/NR/flow/FG must see a consistent actual source sequence and PTS; motion input spanning two frames cannot be assigned a frame time.
 
-初版对预览源帧跳过按显式历史断点处理，复用统一reset coordinator，保留资源lease/fence。只跳生成工作而原帧连续时，按现有 `fgHistorySkipped_` 恢复FG，不顺带重建全部增强功能。软历史reset不等于反复销毁/创建Feature。
+In the first version, preview source frames are skipped and processed according to explicit historical breakpoints, the unified reset coordinator is reused, and the resource lease/fence is retained. When only the generation work is skipped and the original frame is continuous, press the existing `fgHistorySkipped_` Restore FG without rebuilding all enhancements. Soft history reset does not mean repeatedly destroying/creating Features.
 
-持续30→15可能频繁失去时序历史，降低NR/FG效果。必须纳入动态画质和吞吐验证，不能只测声音。如果要优化成稳定采样节奏下保留历史，必须另证真实PTS跨度、flow匹配与SDK行为，并将其定义为明确的新采样契约，不能偷偷忽略断点。
+Lasting for 30→15, the timing history may be lost frequently, reducing the NR/FG effect. Dynamic image quality and throughput verification must be included, not just sound. If you want to optimize to retain history under a stable sampling rhythm, you must additionally prove the true PTS span, flow matching and SDK behavior, and define it as a clear new sampling contract, and breakpoints cannot be ignored secretly.
 
-## 5. 状态与异常恢复
+## 5. Status and exception recovery
 
-| 状态/事件 | 音频 | 视频及历史 |
+| status/event | Audio | Video & History |
 | --- | --- | --- |
-| 打开/seek预热 | 有界预填充，首个有效共同锚点前不播放 | 清旧队列，重新定位；处理负起始音频PTS、B帧和非零起点 |
-| 稳态或算力欠速 | 连续，普通GPU等待不能Stop/Reset | 补帧准入、按时选帧、过期淘汰 |
-| 用户暂停/恢复 | 显式暂停，恢复重新建立共同时间关系 | 暂停截图/单帧仍准确；不应用连续播放丢帧 |
-| 设置重建 | 可一次有界淡出/重同步，报告原因 | 合并最新设置；隔离旧revision；失败按现有回滚 |
-| resize/全屏/显示模式 | 普通短重排不反复停音；必要资源重建明确记录 | 只失效必需资源与历史；防跨旧epoch提交 |
-| 音频端点失效 | 真实失败与恢复状态，不假报声音连续 | 冻结共同时钟或受控恢复，不使用失效音频时钟无界推进 |
-| 音轨先结束/无音轨 | 正确切换单调时钟 | 保留媒体尾段，不因音频EOS卡死 |
-| 设备丢失/源切换/PTS断点 | 清理并重新锚定 | 取消旧任务、等待fence、全历史reset |
+| Open/seek preheat | Bounded pre-filling, no playback before the first valid common anchor point | Clear old queue, reposition; handle negative starting audio PTS, B-frames and non-zero starting points |
+| Steady state or underspeed of computing power | Continuous, ordinary GPU waiting cannot Stop/Reset | frame generation admission, timely frame selection, expiration elimination |
+| User pause/resume | Explicit pause, resume re-establishes co-temporal relationship | Paused screenshots/single frames are still accurate; continuous playback of dropped frames is not applied |
+| Setup rebuild | One-time bounded fade/resync available, report reason | Merge the latest settings; isolate the old revision; roll back to the existing version if it fails |
+| resize/full screen/display mode | Ordinary short rearrangement does not stop the sound repeatedly; necessary resources are clearly recorded for reconstruction | Only invalidate necessary resources and history; prevent submission across old epochs |
+| Audio endpoint failed | Real failure and recovery status, no false reporting of sound continuity | Freeze common clock or controlled recovery without unbounded advancement of stale audio clocks |
+| Audio track ends first/no audio track | Properly switching monotonic clocks | Keep the end of the media and avoid audio EOS freezes |
+| Device lost/source switching/PTS breakpoint | Clean and re-anchor | Cancel old tasks, wait for fence, and reset the entire history |
 
-当前4060日志还出现首个文件音频起点 `-1.3ms`、首张原帧直到切换文件都未呈现的现象。未确认因果，本轮把负PTS/音频起点纳入启动回归，不能因为只修欠速而遗漏首帧死等。
+Currently, the first file audio starting point appears in the 4060 log. `-1.3ms`, the first original frame is not displayed until the file is switched. The cause and effect has not been confirmed. This round, the negative PTS/audio starting point is included in the startup regression. We cannot miss the first frame because we only repair the underspeed.
 
-## 6. 用户可见状态与诊断
+## 6. User visible status and diagnosis
 
-复用专业模式“实时处理状态”，只补必要信息，不在本轮大改布局或新增一排调参选项：
+Reuse the "real-time processing status" of the professional mode and only fill in the necessary information. There will be no major changes to the layout or a new row of parameter adjustment options in this round:
 
-- 请求输出：例如120fps；实际源帧处理、有效生成帧、呈现提交分别显示。
-- 正常播放速度：根据媒体PTS/墙钟实测，例如1.00×，不要用实际处理FPS/源FPS直接冒充播放速度。
-- 状态：“正常”“补帧预算不足”“预览已跳帧”“解码不足”“正在重新同步”。不擅自更改用户勾选的NR/画质参数。
-- 音频补偿、音画软件偏差、被跳过原帧/FG计算、计算完成后过期数。Present/SDK提交与实际屏幕刷新仍分别标注。
+- Request output: For example, 120fps; actual source frame processing, valid generated frames, and rendering submission are displayed separately.
+- Normal playback speed: According to actual measurement of media PTS/wall clock, for example 1.00×, do not use actual processing FPS/source FPS to directly pretend to be playback speed.
+- Status: "Normal", "Insufficient frame generation budget", "Preview skipped frame", "Insufficient decoding", "Resynchronizing". Do not change the NR/image quality parameters selected by the user without authorization.
+- Audio compensation, audio/video software deviation, skipped original frame/FG calculation, expiration number after calculation is completed. Present/SDK submission and actual screen refresh are still marked separately.
 
-普通日志每秒汇总，状态转变立即记录并限频：音频时钟PTS、视频PTS/覆盖范围、同步目标、原因为何进入/退出等待、累计Stop/Reset、补帧准入/恢复、各队列高水位、输入/设置/epoch及后端。日志写入沿已有批量机制，正常路径不强开逐帧刷盘或像素回读。
+Ordinary logs are summarized every second, and status changes are immediately recorded and frequency limited: audio clock PTS, video PTS/coverage, synchronization target, reason for entering/exiting waiting, cumulative Stop/Reset, frame generation admission/recovery, high buffer level of each queue, input/setting/epoch and backend. There is already a batch mechanism along the log writing path, and the normal path does not force frame-by-frame disk flushing or pixel readback.
 
-诊断必须能回答：算了多少原帧，跳过多少增强，算了多少有效补帧，浪费了多少过期结果，声音有没有停过，媒体时间有没有变慢。日志/原片不进入Git。
+The diagnosis must be able to answer: how many original frames were counted, how many enhancements were skipped, how many valid frame generations were counted, how many expired results were wasted, whether the sound stopped, and whether the media time slowed down. Logs/originals do not enter Git.
 
-## 7. 分步施工与文件落点
+## 7. Step-by-step construction and document placement
 
-每步完成构建和相关窄测再继续，形成一个产品闭环，不将大段核心实现堆入测试main。
+Each step completes the construction and related narrow testing before continuing, forming a closed product loop, without stacking large sections of core implementation into the test main.
 
-| 步骤 | 改动 | 主要文件/落点 | 完成证据 |
+| step | change | Main documents/drop points | complete evidence |
 | --- | --- | --- | --- |
-| P0 证据与新契约 | 同步实时预览可跳帧的规则；增加音频状态事件与确定性欠速用例，保存0.0.4失败 | AGENTS、当前计划、FrameFlow指标、AudioTimeline/LivePresentation测试 | 旧代码在60→120欠速及30→15连续性用例失败，而非修改旧结果 |
-| P1 时钟解耦 | 独立稳态音频推进，显式hold原因，文件共同锚点/端点恢复 | WasapiAudioSink、AudioVideoContinuity、EngineController；必要的小时钟策略类 | 正常/轻抖动音频不Stop；明确暂停/seek仍正确 |
-| P2 视频实时闭环 | 有界候选/提前处理、按PTS选择、DLSS准入、过期结果回收、历史断点 | MediaFileSource、EngineController、LiveFgAdmission/LiveGpuScheduler、EnhanceGraph | 持续欠速媒体仍1×，不积压；NR-only欠速也覆盖 |
-| P3 XeSS与采集 | SDK生成准入迟滞、采集软件延迟平滑与断点恢复 | XessPresenter、VideoPresenter、CaptureAudioSession、CaptureCardSource | 两后端分别真跑，合成/实卡证据分别报告 |
-| P4 状态与完整回归 | 专业状态计数、生命周期/导出回归、用户包前端点验证 | PlayerMetrics/FrameFlowWindow、AppShell/诊断UI、对应integration tests | 新验收矩阵完成；导出完整性不降低 |
+| P0 Evidence and New Contract | Synchronized real-time preview of frame skipping rules; added audio status events and deterministic underspeed use cases, failed to save 0.0.4 | AGENTS, current plan, FrameFlow indicators, AudioTimeline/LivePresentation test | The old code failed at 60→120 underspeed and 30→15 continuity use cases instead of modifying the old results |
+| P1 clock decoupling | Independent steady-state audio advancement, explicit hold reason, file common anchor/endpoint recovery | WasapiAudioSink, AudioVideoContinuity, EngineController; necessary small clock strategy classes | Normal/light jitter audio does not stop; clear pause/seek is still correct |
+| P2 video real-time closed loop | Bounded candidate/advance processing, selection by PTS, DLSS admission, expired result recycling, historical breakpoints | MediaFileSource, EngineController, LiveFgAdmission/LiveGpuScheduler, EnhanceGraph | Continuous under-speed media is still 1× and there is no backlog; NR-only under-speed is also covered |
+| P3 XeSS and capture | SDK generates admission lag, capture software delay smoothing and breakpoint recovery | XessPresenter, VideoPresenter, CaptureAudioSession, CaptureCardSource | The two backends are run separately, and the synthetic/real card evidence is reported separately. |
+| P4 status and full return | Professional status counting, lifecycle/export regression, user package front endpoint verification | PlayerMetrics/FrameFlowWindow, AppShell/Diagnostic UI, corresponding integration tests | New acceptance matrix completed; export integrity not reduced |
 
-P1不能单独交付成“已修好”，否则只是声音不断而视频越来越落后。P2不能只在呈现端丢帧，必须证明FG Evaluate或原帧增强提交工作有所减少。
+P1 cannot be delivered as "fixed" alone, otherwise the sound will just keep going and the video will lag further and further. P2 cannot just drop frames on the rendering side, it must prove that FG Evaluate or the original frame enhancement submission work has been reduced.
 
-若需增加策略开关，仅保留内部诊断A/B开关以比较0.0.4，不把旧停音模式默认为用户回退，不新增用户必须理解的调度参数。未要求本轮改版本号、推送GitHub或替换已发布0.0.4。
+If you need to add policy switches, only retain the internal diagnostic A/B switch to compare with 0.0.4, do not default the old silence mode to user fallback, and do not add new scheduling parameters that users must understand. There is no requirement to change the version number, push to GitHub or replace the already released 0.0.4 in this round.
 
-## 8. 验收矩阵
+## 8. Acceptance Matrix
 
-以下均为实施后的待执行项；本方案编写时没有新增GPU或声学实测。单次测试最多300秒，建议20–60秒稳态样本；启动/显式交互窗口与稳态分开，不抹掉失败。
+The following are all items to be executed after implementation; no new GPU or acoustic measurements were added when this plan was written. A single test can last up to 300 seconds, and 20–60 seconds of steady-state samples are recommended; the startup/explicit interaction window is separate from the steady-state, and failures are not erased.
 
-| 用例 | 必须证明 |
+| use case | must prove |
 | --- | --- |
-| 60fps→2X，容量控制到约110提交/秒 | 声音正常一倍速；预算不足时优先省FG；源PTS完整覆盖真实时间，不能重现55原帧/秒慢播 |
-| 30fps原片，NR容量约15帧/秒 | 被选PTS覆盖整秒、间隔接近均匀；显示非只有前半秒；音频不随帧停放 |
-| 30/35ms交替及±10ms短波动 | 0额外音频Stop/Reset/PCM欠载；不发生每帧补偿跳变或频繁FG开关 |
-| 充足→持续不足→恢复，60秒 | 欠速期间媒体正常推进、队列有界；恢复后回到全帧而不回放积压；日志有明确原因 |
-| FG关闭的NR欠速、仅SR、仅基础播放 | 不把全部问题误归因于FG，测真实处理而非理论计数 |
-| DLSS2X/3X/4X与XeSS2X | 独立准入/恢复/真实生成验证；XeSS不能用普通Present计数×2作为成功 |
-| 暂停seek、负音频PTS、音轨EOS、无音轨/静音、端点恢复 | 无首帧死锁、旧PCM/旧epoch污染、时间倒退、EOS丢尾 |
-| 设置修改/失败回滚/resize/全屏/源切换 | 显式重同步次数有界、状态可解释、无悬空引用或旧帧闪回 |
-| 合成采集共同输入延迟＋软件30/35ms、80/160/400ms阶跃 | 不重复补偿共同输入延迟；小波动连续，大阶跃仅一次受控重同步；队列不增长 |
-| 真实运动、文字、场景切换与15fps采样 | 历史reset/FG恢复无错误跨帧、严重闪烁、旧纹理或假生成计数 |
-| NVENC H264/HEVC及图片导出 | 原有帧数/时长/音轨/尾帧/取消检查通过；导出没有任何预览跳帧计数 |
+| 60fps→2X, capacity controlled to about 110 submissions/second | The sound speed is double the normal speed; when the budget is insufficient, priority is given to saving FG; the source PTS completely covers the real time and cannot reproduce the 55 original frames/second slow playback |
+| 30fps original film, NR capacity is about 15 frames/second | The selected PTS covers the entire second, and the intervals are nearly even; the display is not only the first half second; the audio does not stop with the frame |
+| 30/35ms alternation and ±10ms short fluctuation | 0 extra audio Stop/Reset/PCM underrun; no compensation jumps or frequent FG switches per frame occur |
+| Sufficient→continuously insufficient→recovery, 60 seconds | During the underspeed period, the media advances normally and the queue is bounded; after recovery, it returns to the full frame without replaying the backlog; the log has clear reasons |
+| NR underspeed with FG turned off, SR only, basic playback only | Don’t misattribute all problems to FG, measure real processing rather than theoretical counts |
+| DLSS2X/3X/4X and XeSS2X | Independent admission/recovery/authentic generation verification; XeSS cannot use normal Present count x 2 as success |
+| Pause seek, negative audio PTS, audio track EOS, no audio track/mute, endpoint recovery | No first frame deadlock, old PCM/old epoch pollution, time regression, EOS tail loss |
+| Setting modification/failure rollback/resize/full screen/source switching | Bounded number of explicit resynchronizations, interpretable state, no dangling references or old frame flashbacks |
+| Synthetic capture common input delay + software 30/35ms, 80/160/400ms steps | Compensation for common input delays is not repeated; small fluctuations are continuous, large steps are only controlled by one resynchronization; the queue does not grow |
+| Real motion, text, scene switching and 15fps sampling | Historical reset/FG recovery without error across frames, severe flickering, old textures or false generation counts |
+| NVENC H264/HEVC and image export | The original frame number/duration/audio track/last frame/cancel check passed; the export does not have any preview skip frame count |
 
-拟定量化门槛：
+Proposed quantitative threshold:
 
-1. 排除用户明确暂停/seek/设置重建/端点断连，稳态30秒音频媒体进度与墙钟之差不超过100ms，且音频额外Stop/Reset/欠载为0。不能靠循环静音、丢PCM或偷偷放慢声音通过。
-2. 文件选帧后实际呈现的PTS持续覆盖主时钟位置，不能欠半段媒体；30→15的15张应分布在整秒。目标110是负载用例，不要求恰好每秒110张。
-3. 软件同步误差使用呈现时刻音频PTS与该视频PTS比较。采集若音视频PTS原点不同，先按输入映射统一原点；原点一致后不能再减一次补偿D，否则会重复扣除。补偿量和剩余同步误差分列。拟定P95不超过 `max(35ms, 源帧间隔＋实际音频端点缓冲时长)`，同时报告最大值、斜率及观测点。画面保持到下次显示产生的离散误差另记，不能将15fps天然帧间隔伪装成测量精度1ms。
-4. 队列、候选帧、在途GPU资源有固定上限；60秒持续欠速不得产生随时间增长的延迟/内存趋势。具体时钟不确定性和稀疏采样写入报告，不只给平均值。
-5. 候选源码改变后执行适用的 `scripts/build.ps1`、integration tests及 `scripts/gates/delivery.ps1`；沿用`run-short-test.ps1`外部超时。既有导出gate保持原判断，针对新预览语义更新旧“过载应该停音”断言时保留新旧A/B证据。
+1. Excluding the user's explicit pause/seek/setup reconstruction/endpoint disconnection, the difference between the steady-state 30-second audio media progress and the wall clock does not exceed 100ms, and the audio additional Stop/Reset/underload is 0. You can't rely on looping silence, throwing out PCM, or sneaking the sound through.
+2. The PTS actually presented after file frame selection continues to cover the main clock position and cannot be less than half of the media; the 15 pictures from 30→15 should be distributed throughout the second. Target 110 is a load use case and does not require exactly 110 pictures per second.
+3. The software synchronization error uses the presentation time audio PTS to compare with the video PTS. capture If the audio and video PTS origins are different, first unify the origin according to the input mapping; after the origins are consistent, the compensation D cannot be subtracted again, otherwise the deduction will be repeated. The compensation amount and remaining synchronization error are listed. It is planned that P95 will not exceed `max(35ms, source frame interval + actual audio endpoint buffering time)`, reporting the maximum value, slope and observation point at the same time. The discrete error caused by keeping the picture until the next display is separately noted. The natural frame interval of 15fps cannot be disguised as a measurement accuracy of 1ms.
+4. There are fixed upper limits for queues, candidate frames, and in-transit GPU resources; 60 seconds of continuous underrun must not produce latency/memory trends that increase over time. Specific clock uncertainty and sparse sampling are written in the report, not just the average value.
+5. After the candidate source code is changed, execute the applicable `scripts/build.ps1`, integration tests and `scripts/gates/delivery.ps1`;Follow`run-short-test.ps1`External timeout. The existing export gate maintains the original judgment, and retains the old and new A/B evidence when updating the old "overload should stop sound" assertion based on the new preview semantics.
 
-不因本机5070通过就写4060通过。4060应由用户在相同60fps文件与同设置上复验；日志要能独立说明真实处理速率、媒体速度、音频停放与跳帧原因。物理扬声器/屏幕同步与长时间直播稳定性仍需单列，不用软件PTS代替。
+Do not write 4060 passed because the local machine passed 5070. 4060 should be re-verified by the user on the same 60fps file with the same settings; the logs should independently illustrate the true processing rate, media speed, audio stalling and frame skipping reasons. Physical speaker/screen synchronization and long-term live broadcast stability still need to be in separate columns and should not be replaced by software PTS.
 
-## 9. 主要风险与停止条件
+## 9. Main risks and stopping conditions
 
-- 低处理帧率会损失短暂画面信息，这是正常速度与固定算力下的取舍；不能宣传为“所有帧保留、画质完全不变”。
-- 跳原帧频繁reset可能损失NR时序收益，FG重新预热可能抵消节省；出现该问题先固定采样节奏和禁用无效生成，不能无限扩大队列。
-- 解码不足、音频源自身断流、驱动故障、一次GPU任务极长阻塞，不承诺靠本策略完全消除；必须与正常欠速分开诊断。
-- 不接受新代码只做到音频连续而视频越来越落后，也不接受偏差小但周期性静音。若拟定同步门槛失败，记录原因并修实现，不默默放宽门槛制造通过。
+- Low processing frame rate will cause the loss of short-term picture information. This is a trade-off between normal speed and fixed computing power; it cannot be promoted as "all frames are retained and image quality is completely unchanged".
+- Frequent reset of the original frame may lose NR timing benefits, and FG re-warming may offset the savings; if this problem occurs, first fix the sampling rhythm and disable invalid generation, and the queue cannot be expanded infinitely.
+- Insufficient decoding, audio source interruption, driver failure, and extremely long blocking of a GPU task are not guaranteed to be completely eliminated by this strategy; they must be diagnosed separately from normal underspeed.
+- It does not accept new codes that only make the audio continuous while the video falls behind, nor does it accept small deviations but periodic silence. If the proposed synchronization threshold fails, the reason will be recorded and implemented, and the threshold will not be relaxed silently to make it pass.
 
-下一条任务：P0——同步实时预览帧取舍契约，补可观察音频事件和能在0.0.4稳定失败的持续欠速回归；随后将P1/P2作为同一可交付闭环完成。
+Next task: P0 - Synchronize the real-time preview frame trade-off contract, add observable audio events and persistent underspeed regression to stabilize failure in 0.0.4; then complete P1/P2 as the same deliverable closed loop.

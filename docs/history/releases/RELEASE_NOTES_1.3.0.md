@@ -1,51 +1,51 @@
 # Veyra 1.3.0
 
-本次整合1.2.0发布后的播放器、采集音频、颜色和补帧修复。首次启动仍默认关闭所有增强，已有明确保存的设置继续保留。
+This integration fixes the player, capture audio, color and frame generation after the release of 1.2.0. All enhancements are still turned off by default when starting for the first time, and settings that have been explicitly saved will continue to be retained.
 
-## 播放器与操作
+## Player and operations
 
-- 增加AV1软件解码（dav1d），改善MOV/ProRes等文件播放；文件硬解首帧失败可安全回退。修复部分MOV因负音频时间戳而黑屏。
-- 优化拖动进度条：保留最新目标，避免先弹回旧位置；拖动过程中持续请求预览，不必等松手才更新。实际响应仍受关键帧间隔、解码与增强速度影响。
-- 全屏可拖动进度条，并用左右方向键前进/后退10秒；修复控件遮挡、命中范围和焦点问题。
-- 减少视频区域重绘闪烁；普通窗口尺寸变化避免不必要的整条增强链重建。
+- Added AV1 software decoding (dav1d) to improve MOV/ProRes and other file playback; file hardware decoding first frame failure can be safely rolled back. Fixed the problem of black screen for some MOVs due to negative audio timestamps.
+- Optimize the dragging progress bar: retain the latest target to avoid bouncing back to the old position first; continuously request preview during the dragging process, and do not need to wait for letting go before updating. Actual response is still affected by keyframe spacing, decoding and enhancement speed.
+- The progress bar can be dragged in full screen, and the left and right arrow keys can be used to move forward/backward for 10 seconds; the control occlusion, hit range and focus issues have been fixed.
+- Reduce video area redraw flicker; normal window size changes avoid unnecessary rebuilding of the entire enhancement chain.
 
-## 采集与声音
+## capture and sound
 
-- 记住上次视频设备、采集格式、音频端点和颜色选择；按稳定设备标识恢复。
-- 采集断开后尝试重连同一设备，核对格式并重置处理历史；增加音频端点独立恢复。不同设备驱动的拔插行为仍需实机验证。
-- 支持明确选择DirectShow音频、采集设备内置音频或WASAPI录音端点。
-- 修复自动同步被异常时间戳带偏、启动积压以及播放过程中音频延迟不断增长的部分原因；不会将用户所述VRR关联直接当作已证实根因。
-- 修复重采样连续性、PCM格式解析及端点恢复；修复自动同步逐渐耗尽音频播放储备、造成随音乐出现沙沙/滋滋声的问题。本机真实录音对照已消除所复现的间隙，不代表所有采集卡均已验收。
+- Remember the last video device, capture format, audio endpoint, and color selection; restore by stable device ID.
+- After capture attempts to reconnect to the same device after disconnection, check the format and reset the processing history; add independent recovery of audio endpoints. The unplugging and plugging behavior of different device drivers still needs to be verified on the actual machine.
+- Supports explicit selection of DirectShow audio, capture device built-in audio, or WASAPI recording endpoint.
+- Fixed some of the reasons why automatic synchronization was biased by abnormal timestamps, startup backlog, and increasing audio delay during playback; the VRR correlation stated by the user will not be directly regarded as a confirmed root cause.
+- Fixed resampling continuity, PCM format parsing and endpoint recovery; fixed the problem of automatic synchronization gradually depleting the audio playback reserve, causing rustling/sizzling sounds along with the music. The real recording comparison of this machine has eliminated the reproduced gaps, which does not mean that all capture cards have been accepted.
 
-## 颜色与增强
+## Color and Enhancement
 
-- 修正关闭增强时SDR输入/输出曲线不匹配导致的颜色变化，按明确的range、matrix和transfer处理。
-- HDR转SDR改进亮度映射及色域压缩：PQ优先使用有效MaxCLL或母版峰值，缺失时明确回退；减少逐RGB通道硬裁切造成的颜色偏移。HDR转SDR不等于无损保留HDR。
-- 修复BT.2020 NCL输入误入仅支持BT.601/709的转换路径，以及部分导出颜色元数据问题。
-- NR内部处理新增480p、720p、900p、1440p，保留1080p与原生；降低NR尺寸不等于超分、补帧和输出尺寸同时降低。
-- 修复NR强度高于1时暗部残差外推过度压黑。
+- Fixed color changes caused by SDR input/output curve mismatch when enhancement is turned off, handled by explicit range, matrix and transfer.
+- HDR to SDR conversion improves brightness mapping and color gamut compression: PQ gives priority to using valid MaxCLL or master peak, and explicitly falls back when missing; reducing color shifts caused by hard cropping of RGB channels by channels. Converting HDR to SDR does not mean lossless preservation of HDR.
+- Fixed the problem that BT.2020 NCL input mistakenly enters the conversion path that only supports BT.601/709, and some exported color metadata issues.
+- NR internal processing adds 480p, 720p, 900p, and 1440p, retaining 1080p and native; reducing NR size does not mean reducing super resolution, frame generation, and output size at the same time.
+- Fixed the issue where the residual extrapolation of dark parts is excessively blackened when the NR intensity is higher than 1.
 
-## 补帧、性能与恢复
+## frame generation, performance and recovery
 
-- 修复全关状态直接选择补帧不生效、必须先开一次NR的问题。
-- 修复实时补帧时钟漂移、将CPU轮询延迟误计入GPU预算及恢复不稳定的问题。
-- 实时DLSS多帧生成按子帧就绪提交，避免第一张已完成仍等待整批结束、随后被判过期。本机同设置3X对照：修前32秒420张生成帧过期，修后120秒14050张有效生成帧全部提交、过期0，稳定段显示提交180fps。该数据不代表所有显卡性能或屏幕扫描实测。
-- 右侧帧率统一为显示提交；详细面板区分处理产出、原帧/生成帧提交及过期丢弃，避免处理产出180fps掩盖输出不足。
-- 修复GPU计时样本消费与阶段汇总。XeSS内部精确GPU耗时仍显示不可测，总增强耗时明确不包含该部分。
-- 改善NR/SR/FG/光流故障的归属与降级；XeSS呈现失败后可恢复基础播放并在同会话重试。
-- 修复合法交换链模式被误拒绝，以及ResizeBuffers暂时受占用时直接进入错误的问题，涉及OBS捕获和PS5连接初始化路径。反馈者设备仍需复测。
+- Fixed the problem that directly selecting frame generation in the fully closed state does not take effect and NR must be turned on first.
+- Fixed issues with real-time frame generation clock drift, CPU polling delays being incorrectly factored into the GPU budget, and unstable recovery.
+- Real-time DLSS multi-frame generation is submitted based on subframe readiness to avoid waiting for the entire batch to end after the first frame is completed, and then being expired. This machine is compared with the setting 3X: 420 generated frames expired 32 seconds before the repair, 14050 valid generated frames 120 seconds after the repair were all submitted, expired 0, and the stable segment showed submission of 180fps. This data does not represent all graphics card performance or screen scan measurements.
+- The frame rate on the right is unified as display submission; the detailed panel distinguishes processing output, original frame/generated frame submission and expired discarding to avoid processing output of 180fps covering up insufficient output.
+- Fix GPU timing sample consumption and stage aggregation. The precise GPU time consumption within XeSS is still unmeasurable, and the total enhancement time consumption clearly does not include this part.
+- Improved attribution and degradation of NR/SR/FG/optical flow faults; basic playback can be restored and retried in the same session after XeSS presentation failure.
+- Fixed the problem of legitimate swap chain mode being mistakenly rejected, and the problem of directly entering the error when ResizeBuffers is temporarily occupied, involving OBS capture and PS5 connection initialization path. The feedback device still needs to be retested.
 
-## 导出
+## Export
 
-- 修复部分状态下点击导出无选择位置弹窗。
-- 改善导出末尾计数、封装收尾、验证与文件改名的错误处理和日志，方便定位99%失败；不将反馈者未提供的原始文件故障一概宣称根治。
-- 保留H.264/HEVC视频导出和HEVC Main10 HDR导出；没有新增AV1或ProRes编码导出。
+- Fixed the issue where the pop-up window where no location is selected when clicking Export in some states.
+- Improve error handling and logs for export end count, package closing, verification, and file renaming to facilitate locating 99% failures; do not claim to have cured all original file failures not provided by the feedback provider.
+- H.264/HEVC video export and HEVC Main10 HDR export are retained; there are no new AV1 or ProRes encoding exports.
 
-## 支持边界与下载
+## Support borders and downloads
 
-下载 `Veyra-1.3.0-win64-portable.zip`，解压后运行Veyra.exe。另外两个source ZIP是依赖对应源码，普通用户无需下载。
+download `Veyra-1.3.0-win64-portable.zip`, decompress and run Veyra.exe. The other two source ZIPs rely on the corresponding source code, and ordinary users do not need to download them.
 
-尚未提供完整Dolby Vision RPU/增强层输出、Atmos对象渲染或Dolby/DTS码流直通。部分DV文件仅按明确兼容的基础层播放。NR/SR使用HDR基底保留与SDR代理时，不宣称模型原生HDR推理。RTX30/40、不同HDR屏幕、OBS、PS5和采集设备的具体表现仍可能不同。Smooth Motion继续由NVIDIA App管理，软件提供开启指引。
+Full Dolby Vision RPU/enhancement layer output, Atmos object rendering, or Dolby/DTS stream passthrough are not yet available. Some DV files are only played with explicitly compatible base layers. NR/SR does not claim model native HDR inference when using HDR base preservation and SDR proxy. The specific performance of RTX30/40, different HDR screens, OBS, PS5 and capture devices may still be different. Smooth Motion continues to be managed by the NVIDIA App, and the software provides startup guidance.
 
 ## English
 

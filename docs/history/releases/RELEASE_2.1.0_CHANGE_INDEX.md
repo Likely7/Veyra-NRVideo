@@ -1,8 +1,8 @@
-# 2.0.9 → 2.1.0 全部变更索引
+# 2.0.9 → 2.1.0 All changes index
 
-范围：v2.0.9（08832f6）至已验main d91ec9f；共86提交（非merge 74），223变更路径。包含双方提交、云端PR、合并与验收文档；下列提交标题不是逐条新功能声明。产品总结见 RELEASE_NOTES_2.1.0.md。Lecram实验不在本范围。
+Range: v2.0.9 (08832f6) to verified main d91ec9f; 86 commits in total (non-merge 74), 223 changed paths. Includes submissions from both parties, cloud PR, merger and acceptance documents; the following submission titles are not a statement of new features one by one. See RELEASE_NOTES_2.1.0.md for a product summary. The Lecram experiment is outside the scope of this study.
 
-## 全部提交
+## Submit all
 
 - `d68d6be9c371` Record verified Veyra 2.0.9 publication and unchanged asset digests
 - `1295d6bc6c90` Fix window game capture entry, recovery and resize geometry
@@ -78,12 +78,12 @@
 - `f21b27317180` Merge pull request #64: AVerMedia passthrough arming and immediate framed audio decoding
 - `4facb8144a44` Merge GitHub PR64 result into validated audio integration
 - `1dc8c18869c2` docs: finalize PR64 main integration record
-- `20ab49304c35` feat(ui): home sponsor line and 设置 → 赞助作者 page
+- `20ab49304c35` feat(ui): home sponsor line and settings → sponsor author page
 - `dcd95b640177` fix(ui): sponsor page puts Ko-fi first, the codes for mainland China
 - `c4e7872b16b2` Merge codex/fullscreen-input-20261018 (with AMD NR 0.44) into 2.1.0
 - `92f04d100fee` Merge claude/network-buffer-48-20261017 (#48 network buffering) into 2.1.0
 - `576ed84bf734` Merge claude/beauty-20261017 (E0 effects infrastructure, #53 anti-aliasing, beauty with face mesh) into 2.1.0
-- `a4bd6dd1656d` Merge claude/sponsor-20261019 (home title, 设置 → 赞助作者) into 2.1.0
+- `a4bd6dd1656d` Merge claude/sponsor-20261019 (home title, Settings → Sponsored Author) into 2.1.0
 - `a9f38fc3d76b` Version 2.1.0
 - `f3ab441daf36` 2.1.0 test build records, beauty model packaging rule, task-aware beauty GUI test
 - `e3453c2aa8f7` docs: 2.1.0-test package and cold-start receipts
@@ -91,7 +91,7 @@
 - `66b321051bef` Record corrected 2.1.0 local build and packaging recipe
 - `d91ec9f7214f` Record 2.1.0 corrected package verification
 
-## 全部路径（A新增 / M修改 / D删除）
+## All paths (A add/M modify/D delete)
 
 ```text
 M	.gitattributes

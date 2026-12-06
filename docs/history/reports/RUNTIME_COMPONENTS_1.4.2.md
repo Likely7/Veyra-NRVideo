@@ -1,14 +1,14 @@
 # Veyra 1.4.2 Runtime Components
 
-发布包组件清单 / Shipped components. NVIDIA and Intel DLLs are separate Release assets and never source Git content. NR and DLSS FG are community-experimental integrations, not vendor endorsement or certification.
+Shipped components. NVIDIA and Intel DLLs are separate Release assets and never source Git content. NR and DLSS FG are community-experimental integrations, not vendor endorsement or certification.
 
-1.4.2 正式包沿用 1.4.2beta 已审计的全部组件身份，包括以下官方 TrueHDR 原件，不修改磁盘 DLL。本轮设备帧率与 UI 修复没有新增运行组件。
+1.The 4.2 official package inherits all audited component identities of 1.4.2beta, including the following official TrueHDR originals, without modifying the disk DLL. This round of device frame rate and UI fixes does not include new running components.
 
-TrueHDR 来源：RTX Video SDK 1.1.0，文件 nvngx_truehdr.dll，3955752 bytes，版本 1.1.0.0，签名 Valid（NVIDIA），SHA256 `9A80575F247190C05FE80EAC0C4BAA1D0D4D932348F26808310B5EC4BF9EEB4B`。放在 runtime/experimental/，许可证为 licenses/NVIDIA_RTX_VIDEO_SDK_LICENSE.pdf，单独登记 manifest。用户于 2026-09-19 授权随 1.4.2 GitHub Release 分发该原件。
+TrueHDR Source: RTX Video SDK 1.1.0, file nvngx_truehdr.dll, 3955752 bytes, version 1.1.0.0, signature Valid (NVIDIA), SHA256 `9A80575F247190C05FE80EAC0C4BAA1D0D4D932348F26808310B5EC4BF9EEB4B`. Place it in runtime/experimental/, the license is licenses/NVIDIA_RTX_VIDEO_SDK_LICENSE.pdf, and register the manifest separately. The user authorized distribution of this original with the 1.4.2 GitHub Release on 2026-09-19.
 
-NVIDIA FSR4 INT8 研究 provider 已撤回，不在包内；官方 AMD upscaler 保留原文件与原有 FSR3 能力。
-RTX30/40 补帧兼容修复在进程内完成，RTX50 保持原生路径；FSR 补帧界面入口继续隐藏。
-对应移植代码的许可证见包内 RTX40MFG_LICENSE.txt 和 HDE_LICENSE.txt。
+The NVIDIA FSR4 INT8 research provider has been withdrawn and is no longer included in the package; the official AMD upscaler retains the original files and original FSR3 capabilities.
+RTX30/40 frame generation compatibility repair is completed in-process, RTX50 maintains the native path; the FSR frame generation interface entrance continues to be hidden.
+The license corresponding to the ported code is found in RTX40MFG_LICENSE.txt and HDE_LICENSE.txt in the package.
 
 ## Locations and replacement
 
@@ -16,8 +16,8 @@ NVIDIA files are in `runtime/experimental/`; XeSS/XeLL files are in `runtime_loc
 Exit Veyra before replacing a DLL and preserve its filename. The manifests record the publisher package
 only and do not lock user replacement; ABI, API, driver, and hardware compatibility still apply.
 
-允许用户自行替换 DLL，但不保证兼容。删除某个运行组件只会禁用对应增强功能；不需要修改 manifest。
-完整解压包不包含个人预设、凭据、SDK、模型、PDB、LIB、测试媒体或日志。
+Users are allowed to replace the DLL themselves, but compatibility is not guaranteed. Deleting a running component will only disable the corresponding enhancement; no manifest modification is required.
+The complete unzipped package does not contain personal presets, credentials, SDKs, models, PDBs, LIBs, test media or logs.
 
 ## Enhancement runtime records
 
@@ -32,9 +32,9 @@ only and do not lock user replacement; ABI, API, driver, and hardware compatibil
 | `runtime_local/intel/experimental/libxell.dll` | 1.3.2.10 | `D2030DCD694FDA8F2EC7E044B13E6DB8F0B56D4BA9113A5EFAD334E3F3DED8C7` | Valid; XeLL timing |
 | `runtime/experimental/nr-community/nvngx_dlssnr.dll` | 310.8.0.0 | `984BEE0F775C277D5829B8FD6775D53A7B0F75396C852B3AAF06A18375F81014` | **HashMismatch**; user-provided RTX40/50 community experimental NR |
 | `runtime/experimental/nr-ampere/nvngx_dlssnr.dll` | 310.8.0.0 | `DCC0DC2414AEDEC4A8E084647070383BE068554042587180C20C784D4772D36F` | **HashMismatch**; user-provided RTX30 experimental NR |
-| `runtime_local/amd/fidelityfx/amd_fidelityfx_loader_dx12.dll` | 2.3.0.2740 | 见 manifest | Valid (AMD); MIT；FSR 提供方装载器 |
-| `runtime_local/amd/fidelityfx/amd_fidelityfx_framegeneration_dx12.dll` | 4.0.1.2740 | 见 manifest | Valid (AMD)；**1.4.0 起界面不再提供 FSR 补帧入口**，后端保留 |
-| `runtime_local/amd/fidelityfx/amd_fidelityfx_upscaler_dx12.dll` | 4.1.1.2740 | 见 manifest | Valid (AMD)；FSR 超分（3.1.x 能力） |
+| `runtime_local/amd/fidelityfx/amd_fidelityfx_loader_dx12.dll` | 2.3.0.2740 | See manifest | Valid (AMD); MIT; FSR provider loader |
+| `runtime_local/amd/fidelityfx/amd_fidelityfx_framegeneration_dx12.dll` | 4.0.1.2740 | See manifest | Valid (AMD); **The interface no longer provides FSR frame generation entry** starting from 1.4.0, the backend is retained |
+| `runtime_local/amd/fidelityfx/amd_fidelityfx_upscaler_dx12.dll` | 4.1.1.2740 | See manifest | Valid (AMD); FSR super resolution (3.1.x capability) |
 
 The two community NR binaries are copied unchanged and are explicitly marked `HashMismatch`; their
 included NVIDIA notices do not establish a general redistribution grant or NVIDIA support. The RTX30 file

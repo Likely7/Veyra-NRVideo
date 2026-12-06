@@ -1,123 +1,123 @@
-# 界面与切换问题修复（2026-10-01，beta 6）
+# Interface and switching issues fixed (2026-10-01, beta 6)
 
-来源：用户在本机用 beta 5 试用后的 7 条反馈（截图 + `logs\veyra-qml.log`）。
+Source: 7 feedbacks from users after trying beta 5 on this machine (screenshot + `logs\veyra-qml.log`). 
 
-| # | 反馈 | 原因 | 修改 |
+| # | feedback | reason | Revise |
 |---|------|------|------|
-| 1 | 极简模式播放条空白处按住要能拖动窗口 | 播放条是独立的小窗口，没有处理拖动 | `CineBar.qml` 加 DragHandler（只在窗口化极简模式生效），按钮、进度条、音量条照常；拖动交给系统移动主窗口（`startSystemMove`，和顶栏胶囊一样） |
-| 2 | 全屏时点顶栏「专业模式」进不去 | 全屏只显示画面，换页后页面不显示，看起来没反应 | 全屏时从顶栏换到别的页，先退出全屏再换页（播放条菜单本来就是这样） |
-| 3 | 专业模式 GPU 阶段耗时条 0 / 5.8 / 0 / 5.8 来回跳 | 条的列表每次刷新（每秒 4 次）都是新数组，Repeater 整组重建，每根条都从 0 重新动画 | Repeater 改用条数做模型，每行按序号读当前值；条只在数值变化时平滑过渡 |
-| 4 | 负载预算百分比不准 | 实际显示的是"输出帧率 / 目标帧率"，只要不掉帧就是 100%；设计时定的是"耗时 / 预算" | 改为增强链 GPU 耗时 P95 占一个源帧时间的比例（例：30 fps、NR 3.8 ms → 11%）；超过 100% 表示跟不上源帧率。掉帧状态仍看下方状态灯 |
-| 5 | 先开采集卡再连 PS5，软件像卡住，有声音，过一会才出画面 | 日志：第一次连 PS5 主机 20 秒没连上（`connected=false`），这期间视频窗口一直留着采集卡最后一帧（采集卡接的正是 PS5，所以看起来像 PS5 画面卡住）；PS5 连接没清掉上一次的会话号，"连接中"状态提前结束；再点连接时，没连上的旧会话又花了 18 秒才关掉 | 新片源打开期间，视频窗口的显示区域清空，露出黑底和"正在连接 PS5"提示，新画面出来后恢复；PS5 / PC / Xbox 三种串流连接都清掉旧会话号；引擎读当前串流会话改为在锁内取指针（原来与关闭过程有竞争） |
-| 6 | 极简模式什么都没打开时，点画面要弹出片源菜单 | 没有这个入口 | 空画面上点一下，在点击位置弹出片源菜单（与专业页「片源」按钮相同）；提示文字改为"点击画面选择片源" |
-| 7 | 屏幕捕获竖屏窗口、打开竖屏视频，窗口超出屏幕 | 极简模式窗口高度 = 宽度 ÷ 画面比例，没有上限 | 画面高度不超过屏幕可用高度（留出播放条 46 px）；放不下时窗口变窄并保持居中，底部超出时上移；之后打开横屏片源或离开极简模式，宽度恢复。极简模式最小宽度 360（顶栏约 330 宽）；播放条至少 760 宽，竖屏时可以比画面宽，并保持在屏幕内 |
+| 1 | In minimalist mode, press and hold on the blank space of the playback bar to drag the window. | The play bar is an independent small window and does not handle dragging. | `CineBar.qml` Add DragHandler (only effective in windowed minimalist mode), the buttons, progress bar, and volume bar are as usual; dragging is handed over to the system to move the main window (`startSystemMove`, the same as the top column capsule) |
+| 2 | Can't enter "Professional Mode" on the top bar when full screen | Only the screen is displayed in full screen. The page is not displayed after page change. It seems unresponsive. | To switch to another page from the top bar when in full screen, exit full screen first and then change pages (this is how the playback menu is originally) |
+| 3 | Professional mode GPU stage time consumption bar 0 / 5.8 / 0 / 5.8 Jump back and forth | Each time the list of bars is refreshed (4 times per second), it is a new array. Repeater rebuilds the entire group, and each bar is re-animated from 0 | Repeater uses the number of bars as the model instead. Each line reads the current value according to the serial number; the bars only transition smoothly when the value changes. |
+| 4 | Load budget percentage is incorrect | What is actually displayed is "output frame rate/target frame rate", which is 100% as long as there is no frame drop; what is set during design is "time consumption/budget" | Change to the ratio of enhancement chain GPU time consumption P95 to a source frame time (for example: 30 fps, NR 3.8 ms → 11%); more than 100% means that it cannot keep up with the source frame rate. If the frame is dropped, still look at the status light below. |
+| 5 | Open the capture card first and then connect to the PS5. The software seems to be stuck, there is sound, and the screen will appear after a while. | Log: The first time I connected to the PS5 console, I couldn’t connect to it for 20 seconds (`connected=false`), during this period the video window has kept the last frame of the capture card (the capture card is connected to the PS5, so it looks like the PS5 screen is stuck); the PS5 connection did not clear the last session number, and the "Connecting" status ended early; when I clicked to connect again, it took another 18 seconds to close the old unconnected session. | During the opening of a new video source, the display area of the video window is cleared, revealing a black background and the "Connecting to PS5" prompt, which is restored after the new screen comes out; the old session number is cleared for the three streaming connections of PS5 / PC / Xbox; the engine reads the current streaming session and takes the pointer in the lock instead (it originally competes with the closing process) |
+| 6 | When nothing is opened in minimalist mode, click on the screen to pop up the source menu. | There is no such entrance | Click on the empty screen, and the film source menu will pop up at the clicked position (same as the "Film Source" button on the professional page); the prompt text is changed to "Click the screen to select the film source." |
+| 7 | Screen capture vertical screen window, open vertical screen video, window exceeds the screen | Minimalist mode window height = width ÷ aspect ratio, no upper limit | The height of the picture does not exceed the available height of the screen (leave 46 px for the playback bar); when it cannot be placed, the window becomes narrower and remains centered, and when the bottom exceeds the limit, it moves up; then open the horizontal screen source or leave the minimalist mode, and the width will be restored. The minimum width of minimalist mode is 360 (the top bar is about 330 wide); the playback bar is at least 760 wide. In portrait mode, it can be wider than the screen and remain within the screen. |
 
-## 验证
+## verify
 
-- 构建：`veyra_qml_ui`、`veyra_qml_quick_tests`、`veyra_qml_easing_tests`、`veyra_qml_data_tests` 通过；三项 QML 测试全部通过。
-- 新增 `scripts/ui-check/ui-check.py` + `field-ui-20261001.qml`：用真实程序跑一遍，真实鼠标点击和拖动，截图在 `E:\项目\Veyra\tests\ui-fixes-20261001\run5\`，结果 PASS：
-  - 空画面点击 → 片源菜单打开（02）；
-  - 720×1280 竖屏图片：窗口 748×1330，屏幕可用高 1392，播放条在屏幕内（03）；
-  - 拖播放条空白处 −160 px → 窗口移动 −144 px（前 10 px 左右是拖动起步阈值）（04）；
-  - 再打开横屏视频 → 宽度回到 1280（05）；
-  - 开 NR 播放 30 fps 视频，3 秒内 32 次采样，每根耗时条宽度稳定（NR 3.1–3.3 px，无归零）；负载预算 11%（旧算法会显示 100%）（06）；
-  - 全屏 → 顶栏点专业 → 退出全屏并进入专业页（07）。
-- 第 5 条：日志确认每次切换来源都先清空视频窗口（`blank video until the new source presents`），新来源出画面后恢复。**没有连 PS5 实测**，慢连接期间的实际观感要你用 PS5 再试一次。
+- Build:`veyra_qml_ui`, `veyra_qml_quick_tests`, `veyra_qml_easing_tests`, `veyra_qml_data_tests` Passed; all three QML tests passed.
+- New `scripts/ui-check/ui-check.py` + `field-ui-20261001.qml`: Run it with a real program, click and drag with a real mouse, and take screenshots in `E:\项目\Veyra\tests\ui-fixes-20261001\run5\`, the result PASS:
+  - Click on the empty screen → the source menu opens (02);
+  - 720×1280 vertical screen image: window 748×1330, available screen height 1392, play bar within the screen (03);
+  - Drag the blank space of the playbar to −160 px → move the window to −144 px (the first 10 px or so is the drag starting threshold) (04);
+  - Open the horizontal screen video again → the width returns to 1280 (05);
+  - Play 30 fps video with NR on, 32 samples in 3 seconds, stable bar width per bar (NR 3.1–3.3 px, no zeroing); load budget 11% (old algorithm will show 100%) (06);
+  - Full screen → click Professional on the top bar → exit full screen and enter the professional page (07).
+- Article 5: The log confirms that the video window should be cleared first every time when switching sources (`blank video until the new source presents`), and then resume after the new source comes out of the screen. **No actual test with PS5**, the actual feeling during slow connection requires you to try again with PS5.
 
-## 第二批：采集卡与美乐威（同日，用户本机 beta 5 日志 + 美乐威用户日志/转储）
+## Second batch: capture card and Magewell (same day, user native beta 5 logs + Magewell user logs/dumps)
 
-美乐威用户：RTX 5090 + Pro Capture HDMI 4K+，3840×2160 59.94 P010，音频走 WASAPI，`D:\Veyra-2.0.0beta5`。
+Magewell users: RTX 5090 + Pro Capture HDMI 4K+, 3840×2160 59.94 P010, audio via WASAPI,`D:\Veyra-2.0.0beta5`. 
 
-| 现象 | 日志证据 | 原因 | 修改 |
+| Phenomenon | Log evidence | reason | Revise |
 |------|----------|------|------|
-| 美乐威低延迟"不确定是否生效"、输入时间线异常、补帧 2X 游戏帧不稳 | 低延迟确实启动（`low-latency video started`），但只送出 20–40 帧（600 帧用 21.6 秒）；"开始进卡到完整进内存" 42–49 ms（正常约 17 ms）；35 秒内时间线重置 319 次，全部是 `PtsDiscontinuity`；软件因此误判为 30 帧内容（`capture60To30=true`） | SDK 低延迟线程采集时，DirectShow 视频采集仍在运行（只是帧被丢弃）。4K60 P010 一路约 1.5 GB/s，两路同时 DMA 超过卡的 PCIe 带宽，两路都掉到约 28 帧；帧间隔超过 41.7 ms 被判为断点 | 低延迟送出 30 帧后停止 DirectShow 图（只在音频不在图里时，如 WASAPI 或无音频）；SDK 线程意外结束时自动恢复 DirectShow。音频来自 DirectShow 设备时保持原样并在日志提示改用 WASAPI 音频 |
-| 改光流 / 画质后"视频初始化失败" | `CreateSwapChainForHwnd failed hr=0x80070005`，`设置失败且旧资源恢复失败，已停止` | 旧交换链被外部钩子拿着没释放，系统拒绝在同一窗口建新的 | 重建交换链时被拒绝，重试由 2 次约 0.1 秒延长到 8 次约 1.3 秒；根因见下一行 |
-| 全屏底部留一条任务栏；窗口化后崩溃 | 视频交换链 `ResizeBuffers` 每次都失败（0x887A0001）；**界面自己的 D3D11 交换链也失败**（`Failed to resize D3D11 swapchain`）；转储：崩溃在 NVIDIA 驱动 nvwgf2umx.dll 的 D3D11 工作线程，进程里注入了游加加（GamePP）的 `GPP64.dll`、`GameTracker64.dll`、`shade64.dll` | 两个互不相干的交换链同时改不了大小，说明是进程外注入的叠加层（游加加的帧数显示 / 滤镜）拿着缓冲区 | 启动后检测游加加、RTSS、OBS 游戏捕获、Discord、Steam 叠加层并记日志；发现游加加时弹出提示，建议关闭它对 Veyra 的帧数显示 / 滤镜或退出。ResizeBuffers 失败后重试间隔从每 100 ms 改为 0.2 → 3.2 秒逐步拉长，日志不再刷屏 |
+| Magewell low latency "uncertain whether it takes effect", input timeline abnormality, frame generation 2X game frame instability | Low latency does start (`low-latency video started`), but only sends out 20–40 frames (21.6 seconds for 600 frames); "start loading card to complete loading memory" 42–49 ms (normally about 17 ms); the timeline is reset 319 times in 35 seconds, all `PtsDiscontinuity`;So the software misjudged it as 30 frames of content (`capture60To30=true`) | When the SDK low-latency thread captures, the DirectShow video capture is still running (just frames are dropped). 4K60 P010 One channel is about 1.5 GB/s, and the simultaneous DMA of two channels exceeds the PCIe bandwidth of the card. Both channels drop to about 28 frames; the frame interval exceeds 41.7 ms and is regarded as a breakpoint | Stop the DirectShow graph after sending 30 frames with low latency (only when the audio is not in the graph, such as WASAPI or no audio); automatically resume DirectShow when the SDK thread ends unexpectedly. Keep audio as is when coming from a DirectShow device and use WASAPI audio instead when prompted in the log |
+| "Video initialization failed" after changing optical flow/image quality | `CreateSwapChainForHwnd failed hr=0x80070005`, `Setup failed and recovery of old resource failed, stopped` | The old swap chain is held by an external hook and has not been released. The system refuses to create a new one in the same window. | The swap chain was rejected when rebuilding, and the retries were extended from 2 times for about 0.1 seconds to 8 times for about 1.3 seconds; the root cause is shown in the next line |
+| Leave a taskbar at the bottom of full screen; crash after windowing | video swap chain `ResizeBuffers` Fails every time (0x887A0001); **The interface's own D3D11 swap chain also fails** (`Failed to resize D3D11 swapchain`); Dump: crashed in the D3D11 worker thread of NVIDIA driver nvwgf2umx.dll, GamePP was injected into the process `GPP64.dll`, `GameTracker64.dll`, `shade64.dll` | The size of two unrelated swap chains cannot be changed at the same time, indicating that the overlay injected out of the process (Yugajia's frame number display/filter) is holding the buffer. | After startup, it detects Yugajia, RTSS, OBS game capture, Discord, and Steam overlays and records logs; when Yugajia is found, a prompt pops up and it is recommended to turn off its frame number display/filter for Veyra or exit. After ResizeBuffers fails, the retry interval is changed from every 100 ms to 0.2 → 3.2 seconds and gradually lengthened, and the log no longer refreshes the screen. |
 
-用户本机（KUHAIMI 27P，2560×1440 60，beta 5）：
+User native machine (KUHAIMI 27P, 2560×1440 60, beta 5):
 
-| 现象 | 日志证据 | 原因 | 处理 |
+| Phenomenon | Log evidence | reason | deal with |
 |------|----------|------|------|
-| 调参数时画面卡住、有声音 | 每次改补帧方式 / 光流算法等，`engine-stall` 1.6–3.1 秒后恢复；一次重建：销毁 0.16 s，创建 1.56 s，其中 NVIDIA NGX 核心重新初始化 1.07 s | 这类参数要重建整条处理链，期间不出画面，声音照常 | **本轮未改**：NGX 核心的装卸和 40/30 系补帧解锁补丁绑在一起，保留核心需要重排补丁顺序，风险大，单独立项 |
+| The screen freezes and there is sound when adjusting parameters. | Each time you change the frame generation method/optical flow algorithm, etc.`engine-stall` 1.Recovers after 6–3.1 seconds; one rebuild: 0.16 s to destroy, 1.56 s to create, of which 1.07 s NVIDIA NGX core reinitializes | This type of parameter requires rebuilding the entire processing chain. During this period, there will be no picture and the sound will remain as normal. | **Unchanged in this round**: The loading and unloading of NGX core is tied to the 40/30 series frame generation unlocking patch. Retaining the core requires rearranging the patch sequence, which is risky and is an independent project. |
 
-GC573 采集延迟（`veyra-app(1).log`，1.4.4，RTX 5080，4K60 YUY2/P010）：软件内部从收到帧到提交显示约 3 ms；驱动无视了"1 个缓冲"的请求，实际用 4 个（`driver ignored`）；该会话开了"采集 60→30"。延迟若在驱动内部排队，现有日志测不到。新增 `[capture-driver-age]`：每 600 帧记录一次"驱动时间戳到我们收到"的 p50/p95 和驱动缓冲数。本机 KUHAIMI 1080p120 实测 p50 26 ms、10 个缓冲。
+GC573 capture delay (`veyra-app(1).log`, 1.4.4, RTX 5080, 4K60 YUY2/P010): The software internally takes about 3 ms from receiving the frame to submitting the display; the driver ignores the "1 buffer" request and actually uses 4 (`driver ignored`); the session has "capture 60→30" enabled. If the delay is queued inside the driver, it cannot be measured in the existing logs. New `[capture-driver-age]`: Log the "driver timestamp to the p50/p95 we received" and drive buffer count every 600 frames. Native KUHAIMI 1080p120 measured p50 26 ms, 10 buffers.
 
-另：34 处 `onToggled` 处理器改为显式参数（日志里的 `Parameter "checked" is not declared` 报错）。
+Also: 34 places `onToggled` The processor is changed to explicit parameters (in the log `Parameter "checked" is not declared` error).
 
-### 第二批验证
+### Second batch of verification
 
-- 构建通过；QML 组件测试通过；本机 KUHAIMI 采集 25 秒：120 fps、0 丢帧，`capture-driver-age` 正常输出（`tests/ui-fixes-20261001/capture1`）。
-- **未验证**：美乐威停掉 DirectShow 后的帧率与延迟（没有美乐威卡）；游加加提示（本机没装游加加）；交换链重试延长对游加加是否够用。
+- Build passed; QML component test passed; native KUHAIMI capture 25 seconds: 120 fps, 0 dropped frames,`capture-driver-age` Normal output (`tests/ui-fixes-20261001/capture1`). 
+- **Unverified**: Frame rate and delay after Magewell stops DirectShow (without Magewell card); GamePlus prompt (YagaPlus is not installed on this machine); whether the swap chain retry extension is enough for GamePlus.
 
-## 第三批（同日晚，beta 7）
+## The third batch (same night, beta 7)
 
-| # | 反馈 | 原因（证据） | 修改 |
+| # | feedback | Reason (evidence) | Revise |
 |---|------|--------------|------|
-| 10 | 反复闪退（游加加 / 微星小飞机） | logs6、logs7 共 8 个转储：进程里都有 RTSS（`RTSSHooks64.dll`），每次都在开启 XeSS 补帧后一两秒崩在 d3d11（RTSS 用 D3D11On12 往 XeSS 接管的显示链里画帧数） | 检测到 RTSS / 游加加注入时不创建 XeSS 显示链（底层保险）；界面拒绝选 XeSS 并提示，已保存的 XeSS 自动改 DLSS（N 卡）或 FSR 3.1 |
-| 1 | N 卡选 FSR4 ML 就崩溃；FSR4 只有 2X？ | FSR 4 ML 补帧只支持 AMD RX 9000 | 非 AMD 显卡拒绝选择并保持原选项；已保存的自动改掉。FSR 3.1 / 4 的补帧本身只有 2X（每两帧插一帧），不是我们限制的 |
-| 5 | 有视频时拖到副屏 / 副屏全屏就闪退 | logs4 五个转储全部崩在 `QQuickItem::childItems`，用户两块 4K 屏缩放 150% / 200%，每次崩前 0.5 秒底部播放条窗口刚出现 | Qt 的 `layer.effect` 写法在换到不同缩放的屏幕时会重建效果元素，遍历中碰到已删除的元素；四处改为独立 MultiEffect（音量滑块、封面、状态灯、首页 logo）。**单屏无法复现，未实测** |
-| 9 | OBS 游戏采集只有界面没有画面 | 1.4.4 进程里只有视频一条 D3D 显示链；2.0 的界面也是 D3D，且静止时每帧都在重画（320 Hz 屏上约 320 次/秒），OBS 锁到界面 | 停掉看不见时还在跑的动画；关闭的对话框、没显示的页面从窗口上摘下；播放条进度每 0.5 秒更新。采集卡 120 帧时主界面 0 帧/3 秒。用你的 OBS（便携副本）实测：改前 6/6 张全黑，改后 6/6 张是游戏画面、无界面 |
-| 2 | 只能在顶部胶囊拖窗口 | — | 各页面顶部 56 px 空白处可拖动、双击最大化（极简页除外，节点页仅上边距） |
-| 3 | 三连屏时开在两块屏中间 | 居中用了 Qt 的 `desktopAvailableWidth`，那是所有屏幕拼起来的宽度 | 改为在启动时鼠标所在的屏幕上居中；极简模式的高度上限也改按当前屏幕 |
-| 4 | 滑块键盘微调 | — | 点一下滑块后 ← → 按 设置 → 滑块键盘微调（1 / 0.1 / 0.01）调整，Esc 交还方向键 |
-| 6 | 专业模式加字幕和音轨 | — | 专业页视频栏右下角（全屏按钮左边）加"字幕""音轨"按钮 |
-| 8 | 极简播放条挡游戏 | — | 播放条加"隐藏"按钮；顶部胶囊里有眼睛按钮可显示 / 隐藏，记住选择 |
-| 11 | 采集卡音频监听没保存 | 只在点"连接并开始"时保存 | 选择改了就立即保存（实测重启后选择还在） |
-| 12 | 改显示后 DLSS 失灵 | logs4 里 DLSS 补帧一直在生成帧；输出上限 120 + 24 帧片源时按规则就是 6X | 没找到问题；需要那位用户的日志 |
-| 7 | 4070S 开 NR 后"视频队列或呈现失败" | **更正（10-02）**：当时看错了文件，4070 SUPER 的日志是 `veyra-qml(4).log`。beta 6 中 3 次失败都是开 NR（SF-v2 社区版，NR 2560×1440，NV 光流）后显卡卡死、被 Windows 重置（nvlddmkm 事件 153，随后 DEVICE_HUNG 0x887A0006），分别在开 NR 后 0.24 秒、16 秒、17 分钟；同次不开 NR 的 7 段运行正常。与 1.4.4 用社区版 984BEE0F 时的 40 系卡死特征相同，说明 9-30 方案 A3c（Ada 改用 SF-v2）**无效**。卡死诊断开着，但只在超时那一刻读取，当时设备尚未判定移除，没读到卡在哪条命令 | 未解决，见"未解决" |
-| — | Xbox 连不上（Greenlight 可以） | 会话直接 `Failed`（原因没进日志）；或主机拒绝连接请求时返回 `"sdp": null`，我们解析时报类型错误，把真正的原因吞掉了 | 记录会话失败码和主机拒绝的状态 / 原因并显示在界面上；**没有账号和主机，未实测，需要下一份日志** |
-| — | 输出稳定器节点模式没有 | 只放在列表页 | 节点页"输出"卡片加开关和强度；另修：中途打开不生效、拖强度不生效（引擎没有重建 / 没有传参数） |
-| — | NR 耗时比 1.4.4 高 | 1.4.4 主界面显示"最近一秒平均"，2.0 专业页显示 P95，同样的负载 P95 数字更高 | 改为显示平均值，P95 放悬停提示。同一采集卡、同设置（2560×1440、NR 1080p、NV 光流、XeSS 2X，RTX 5070）实测 NR P95：1.4.4 7.77 ms、beta 6 6.78 ms、本版 6.61 ms |
+| 10 | Repeated crashes (YugaJia/MSI Small Aircraft) | A total of 8 dumps of logs6 and logs7: RTSS is included in the process (`RTSSHooks64.dll`), every time it crashes in d3d11 a second or two after turning on XeSS frame generation (RTSS uses D3D11On12 to draw the number of frames in the display chain taken over by XeSS) | XeSS display chain (underlying insurance) is not created when RTSS/YugaJia injection is detected; the interface refuses to select XeSS and prompts that the saved XeSS automatically changes to DLSS (N card) or FSR 3.1 |
+| 1 | N card crashes when selecting FSR4 ML; FSR4 only has 2X? | FSR 4 ML frame generation only supports AMD RX 9000 | Non-AMD graphics cards reject the selection and keep the original options; saved ones are automatically changed. The frame generation of FSR 3.1/4 itself is only 2X (one frame is inserted every two frames), which is not limited by us. |
+| 5 | When there is a video, drag it to the secondary screen/full screen and the secondary screen will crash. | All five logs4 dumps crashed `QQuickItem::childItems`, the user's two 4K screens are zoomed 150% / 200%, and the bottom playback bar window just appears 0.5 seconds before each crash. | Qt `layer.effect` The writing method will rebuild the effect elements when switching to a different zoom screen, and the deleted elements will be encountered during traversal; all parts will be changed to independent MultiEffect (volume slider, cover, status light, home page logo). **Single screen cannot be reproduced, not tested** |
+| 9 | OBS game capture only has interface but no screen | 1.There is only one D3D display chain for video in the 4.4 process; the interface of 2.0 is also D3D, and every frame is redrawn when stationary (about 320 times/second on a 320 Hz screen), and OBS is locked to the interface. | Stop animations that are still running when invisible; close dialog boxes and undisplayed pages are removed from the window; the progress of the playback bar is updated every 0.5 seconds. When the capture card is 120 frames, the main interface is 0 frames/3 seconds. Actual measurement using your OBS (portable copy): 6/6 pictures before the change are all black, and 6/6 pictures after the change are game screens without interface |
+| 2 | You can only drag windows on the top capsule | — | The 56 px blank space at the top of each page can be maximized by dragging and double-clicking (except for minimalist pages, which only have top margin on node pages) |
+| 3 | When using three screens, open it between the two screens. | Centered using Qt `desktopAvailableWidth`, that is the width of all screens put together | Changed to center on the screen where the mouse is at startup; the maximum height of minimalist mode is also changed to the current screen |
+| 4 | Slider keyboard fine-tuning | — | After clicking the slider ← → press Settings → slider keyboard fine-tuning (1 / 0.1 / 0.01) adjustment, Esc returns the direction key |
+| 6 | Professional mode with subtitles and audio tracks | — | Add "Subtitles" and "Audio Track" buttons to the lower right corner of the video bar on the professional page (left of the full screen button) |
+| 8 | Minimalist play bar game | — | Add a "hide" button to the playback bar; there is an eye button in the top capsule to show/hide, remember to choose |
+| 11 | capture card audio monitoring not saved | Only save when clicking "Connect and start" | Select to save immediately after making changes (the selection will still be there after the actual test restarts) |
+| 12 | DLSS failed after changing the display | In logs4, DLSS frame generation is always generating frames; when outputting the upper limit of 120 + 24 frames of film source, the rule is 6X | No problem found; need the user's log |
+| 7 | 4070S "Video queue or rendering failed" after turning on NR | **Correction (10-02)**: I read the wrong file at that time. The log of 4070 SUPER is `veyra-qml(4).log`. The three failures in beta 6 were caused by the graphics card being stuck and being reset by Windows (nvlddmkm event 153, followed by DEVICE_HUNG 0x887A0006) after turning on NR (SF-v2 Community Edition, NR 2560×1440, NV optical flow), respectively 0.24 seconds, 16 seconds, and 17 minutes after turning on NR; 7 times without turning on NR at the same time. The segment is running normally. It is the same as the 40 series stuck feature when using the community version 984BEE0F in 1.4.4, indicating that the 9-30 solution A3c (Ada switches to SF-v2) is **invalid**. The stuck diagnosis is on, but it is only read at the moment of timeout. At that time, the device has not yet been determined to be removed, and the command that is stuck is not read. | Not resolved, see "Unresolved" |
+| — | Xbox cannot connect (Greenlight can) | Conversation direct `Failed`(The reason is not entered in the log); or returned when the host refuses the connection request. `"sdp": null`, we parsed the type error and swallowed the real reason | Record the session failure code and host rejection status/reason and display it on the interface; **No account and host, not tested, next log required** |
+| — | Output stabilizer node mode no | Only on list page | Added switch and strength to the "Output" card on the node page; another fix: opening midway does not take effect, dragging strength does not take effect (the engine is not rebuilt/no parameters are passed) |
+| — | NR takes longer than 1.4.4 | 1.4.4 The main interface displays "average of the last second", the 2.0 professional page displays P95, and the P95 number is higher for the same load. | Change to display average, P95 put hover prompt. The same capture card, the same settings (2560×1440, NR 1080p, NV optical flow, XeSS 2X, RTX 5070) measured NR P95: 1.4.4 7.77 ms, beta 6 6.78 ms, this version 6.61 ms |
 
-未改：改补帧方式 / 光流算法时画面停约 1.7 秒（NGX 核心重新初始化），已单独立项。
+Unchanged: When changing the frame generation method/optical flow algorithm, the screen freezes for about 1.7 seconds (NGX core is reinitialized), which has been made a separate item.
 
-## 第四批（10-01 夜 ~ 10-02，随 beta 7 发布）
+## The fourth batch (10-01 night ~ 10-02, released with beta 7)
 
-| # | 反馈 | 原因（证据） | 修改 |
+| # | feedback | Reason (evidence) | Revise |
 |---|------|--------------|------|
-| D1 | 采集卡"设备帧率 FPS"改了不保存 | 输入框只在回车或焦点离开时提交；改完直接点"连接并开始"（按钮不抢焦点）或关对话框，新值丢了 | 输入合法数字立即生效并写入该设备的采集偏好。顺带修复：f4f0150 把关闭的对话框摘下时写成 `visible ? host : null`，没有父项的元素永远读到不可见，**所有对话框打不开只剩遮罩**（未发布，本批修复并截图确认） |
-| D2 | 2.0 采集延迟是 1.4.4 两倍多 | 用户 2.0 日志：手动选了垂直同步（display=1）且 DXGI 队列 3 帧；1.4.4 是撕裂模式。软件内 回调→呈现 P95：1.4.4 3.73 ms、2.0 5.66 ms，差的主要在显示队列 | 垂直同步时队列固定 1 帧（低延迟队列没开也一样） |
-| D3 | 玩一会越来越卡，最后 5 fps（RTX 5060 Ti） | 显存每分钟涨约 3 GB，**只在全屏 + 画面在动时涨**（采集卡、PC 串流都会），退出全屏不回落，超出预算后每个处理步骤一起变慢。本机文件 / 屏幕捕获 / beta 6 都复现不了 | 显存看门狗：设置没变而显存涨超 max(2 GB, 预算 1/4) 时，日志写出进程里所有第三方模块，先重建显示链、不够再重建处理链（预留 15% 预算才做），各自回收多少写进日志，界面提示。怀疑 NVIDIA Smooth Motion（驱动补帧，只在全屏生效，`NvPresent64.dll`），已加检测。**根因待下一份日志确认** |
-| D3b | 负载预算 130%（RTX 5090，logs8；用户说开始开 8K 不会，后面才会） | 不是越用越慢：同样 8K 超分，输入从 1080p（超分 3.4 ms、一帧共 10.3 ms）变成了 4K（超分 9.2 ms、一帧 19 ms），60 fps 一帧只有 16.7 ms。4K 期间耗时平稳 | 开着 60→30 半速时负载预算按两个源帧时间算（之前仍按一个算，显示偏红）。建议 4K 输入时超分目标别超过 4K |
-| D4 | 滑条数值要能手动输入 | — | 双击滑块（或选中后按回车）弹出输入框，回车生效、超出范围自动夹住、Esc 取消；音量按百分比输入 |
-| D5 | 多层 NR 时专业页只显示一层耗时 | 每层都写同一个计时槽，只剩最后一层 | 两层以上时按"NR 第N层"分行显示（每层有独立计时槽） |
-| E1 | 小飞机 / 游戏加加 / 直播软件共存 | logs9（RTX 5090 D）5 个转储：RTSS 注入，开 XeSS 补帧后一两秒崩在 d3d11，栈上 RTSSHooks64 与 d3d11on12 互相递归。XeSS 运行库（1.3.1.78）和接入代码与 1.4.4 相同；不同的是 2.0 界面用 Qt 的 D3D11 绘制，进程里多了 D3D11 设备 | 界面改用 Direct3D 12 绘制（进程和 1.4.4 一样只有 D3D12），`VEYRA_UI_RHI=d3d11` 可退回。实测：界面、对话框、播放正常；OBS 游戏采集仍 6/6 抓到视频；XeSS 补帧正常。按要求去掉了"检测到小飞机 / 游戏加加就改用 DLSS/FSR"的保护，只记日志。**本机没有 RTSS / 游戏加加，是否不再闪退未实测** |
-| E2 | 拖进度条时窗口被拖走 | 极简播放条"拖空白处移动窗口"的拖动手势按 Qt 默认权限会从进度条手里抢走拖动 | 移动窗口的手势不再抢控件的拖动。实测：改前窗口移动 94 px、进度没变；改后进度到 60%、窗口不动 |
-| E3 | 单击画面暂停 / 播放；←→ 5 秒；↑↓ 音量 | ↑↓ 原本就是音量；←→ 原为 10 秒；滑块获得焦点后会占住方向键 | 播放文件时单击画面暂停 / 继续（双击仍是全屏，双击的第二下抵消第一下）；采集卡和串流不响应单击（避免游戏里点窗口就停）；单击画面会收回滑块占用的方向键；←→ 改 5 秒 |
-| E4 | 极简模式加图标打开载入窗口 | 没收到"图二"，按首页"今天看点什么"理解 | 播放条字幕按钮左边加文件夹图标，弹出 6 个片源（打开视频 / 采集卡 / PS5 / PC / Xbox / 屏幕捕获） |
-| E5 | 采集 / 串流时暂停停止、播放继续 | 引擎本来支持，界面层把采集类片源的暂停直接忽略了 | 放开。暂停时不读新帧、不跑增强、停在当前画面，设备和连接保持；继续后 1 秒内回到 119 fps（采集卡实测） |
-| E6 | 一位用户开启补帧无效（logs9） | XeSS 每一段停止生成都正好是开着"原画 / 增强对比"的时候（13:21:16–13:45:00 分屏对比）。对比只能用真实帧，补帧按设计暂停，状态灯却显示"输出未达标"，看起来像补帧坏了 | 开对比且开着补帧时弹提示；状态显示"对比中 · 补帧暂停"；对比选项下加说明。实测 XeSS：对比时停、关对比立即恢复 |
+| D1 | Capture card "Device frame rate FPS" is not saved after changing it | The input box is only submitted when you press Enter or when the focus leaves; after making changes, just click "Connect and Start" (the button does not grab focus) or close the dialog box, and the new value will be lost. | Entering a valid number takes effect immediately and is written to the device's capture preferences. Incidentally fixed: f4f0150 When removing the closed dialog box, write `visible ? host : null`, elements without parents will always be read as invisible, **all dialog boxes cannot be opened and only masks remain** (not released, this batch has been fixed and confirmed with screenshots) |
+| D2 | 2.0 capture latency is more than twice that of 1.4.4 | User 2.0 log: Vertical sync manually selected (display=1) and DXGI queue 3 frames; 1.4.4 is tearing mode. In-software callback→presentation P95: 1.4.4 3.73 ms, 2.0 5.66 ms, the difference is mainly in the display queue | During vertical synchronization, the queue is fixed at 1 frame (the same applies if the low-latency queue is not enabled) |
+| D3 | After playing for a while, it becomes more and more laggy, and finally 5 fps (RTX 5060 Ti) | The video memory increases by about 3 GB per minute, **only increases when the screen is in full screen + motion** (capture card, PC streaming), does not fall back when exiting full screen, and every processing step slows down after exceeding the budget. Native files/screen captures/beta 6 cannot be reproduced | Video memory watchdog: When the settings remain unchanged but the video memory exceeds max (2 GB, 1/4 of the budget), the log will be written to all third-party modules in the process. The display chain will be rebuilt first, and then the processing chain will be rebuilt if it is not enough (reserve 15% of the budget before doing this). How much of each recovery will be written to the log, the interface prompts. Suspected NVIDIA Smooth Motion (driver frame generation, only effective in full screen,`NvPresent64.dll`), has been tested. **The root cause is to be confirmed in the next log** |
+| D3b | Load budget 130% (RTX 5090, logs8; users say they can’t turn on 8K at first, but they will later) | It doesn’t get slower with more use: for the same 8K super resolution, the input changes from 1080p (super resolution 3.4 ms, one frame total 10.3 ms) to 4K (super resolution 9.2 ms, one frame 19 ms), and 60 fps one frame only 16.7 ms. Time consumption is stable during 4K | When turning on 60→30 half speed, the load budget is calculated based on two source frame times (previously, it was still calculated based on one, and the display was reddish). It is recommended that the super resolution target not exceed 4K when inputting 4K |
+| D4 | The slider value must be entered manually | — | Double-click the slider (or press Enter after selecting it) to pop up the input box. Enter to take effect, automatically clamp when out of range, and Esc to cancel; the volume is entered as a percentage. |
+| D5 | When using multi-layer NR, the professional page only displays the time consumption of one layer. | Write the same timing slot for each layer, leaving only the last layer | When there are more than two layers, press "NR Layer N" to display in separate lines (each layer has an independent timing slot) |
+| E1 | Small plane / game plus / live broadcast software coexistence | logs9 (RTX 5090 D) 5 dumps: RTSS injection, crash in d3d11 one or two seconds after opening XeSS frame generation, RTSSHooks64 and d3d11on12 recurse each other on the stack. The XeSS runtime library (1.3.1.78) and access code are the same as 1.4.4; the difference is that the 2.0 interface is drawn with Qt's D3D11, and there are more D3D11 devices in the process | The interface is switched to Direct3D 12 drawing (the process is the same as 1.4.4, only D3D12),`VEYRA_UI_RHI=d3d11` Returnable. Actual measurement: The interface, dialog box, and playback are normal; OBS game capture still captures 6/6 videos; XeSS frame generation is normal. As required, the protection of "Switch to DLSS/FSR when small aircraft is detected/Game Plus" is removed and only logs are recorded. **This machine does not have RTSS / Game Plus, whether it will no longer crash has not been tested** |
+| E2 | The window is dragged away when dragging the progress bar | The drag gesture of the minimalist play bar "drag the blank space to move the window" according to Qt's default permission will take away the drag from the progress bar. | Gestures for moving windows no longer compete with dragging controls. Actual measurement: Before the change, the window moved 94 px, and the progress did not change; after the change, the progress reached 60%, and the window did not move. |
+| E3 | Click the screen to pause/play; ←→ 5 seconds; ↑↓ volume | ↑↓ Originally it was volume; ←→ It was originally 10 seconds; the slider will occupy the direction keys after gaining focus | When playing a file, click the screen to pause/resume (double-click is still full screen, and the second double-click offsets the first click); capture card and streaming do not respond to clicks (to avoid stopping when the window is clicked in the game); clicking the screen will retract the arrow keys occupied by the slider; ←→ Change to 5 seconds |
+| E4 | Minimalist mode adds icon to open loading window | I didn't receive "Picture 2", please click "What to watch today" on the home page to understand. | Add a folder icon to the left of the subtitle button in the play bar to pop up 6 video sources (open video / capture card / PS5 / PC / Xbox / screen capture) |
+| E5 | capture / Pause and stop while streaming, playback continues | The engine originally supports it, but the interface layer directly ignores the pause of the capture source. | open. When paused, new frames are not read, enhancement is not run, the current screen is stopped, and the device and connection are maintained; after continuing, it returns to 119 fps within 1 second (capture card actual measurement) |
+| E6 | A user enabling frame generation is invalid (logs9) | Each section of XeSS stops generating exactly when "original painting/enhanced contrast" is turned on (13:21:16–13:45:00 split-screen comparison). The comparison can only use real frames. The frame generation is suspended as designed, but the status light shows "output not up to standard". It looks like the frame generation is broken. | A prompt will pop up when comparison is enabled and frame generation is enabled; the status shows "Comparing · Frame generation paused"; a description is added under the comparison option. Actual measurement XeSS: Stop and turn off comparison and resume immediately |
 
-## 第五批（10-02，随 beta 7 发布）
+## The fifth batch (10-02, released with beta 7)
 
-| # | 反馈 | 原因（证据） | 修改 |
+| # | feedback | Reason (evidence) | Revise |
 |---|------|--------------|------|
-| F1 | 部分鼠标悬停提示被画面挡住 | 画面是压在整个界面之上的原生窗口；菜单、对话框会在它上面"挖洞"，悬停提示没有。极简 / 全屏播放条是单独的小窗口，窗口形状只留了胶囊本身，胶囊上方的提示被裁掉 | 主窗口所有悬停提示都挖洞；鼠标在播放条上时窗口形状向上多留 56 px 放提示。实测专业页全屏按钮、极简"载入片源"提示均完整显示，画面区域随提示出现 / 消失更新 |
-| F2 | 列表模式 NR 加总开关 | — | NR 卡片标题栏加开关：一键关掉全部 NR 层，再打开恢复关之前各层的开关状态（中途增删过层则全部打开）。实测 101→000→101，手动开单层后总开关显示为开 |
-| F3 | 导出页（Codex 实现，Claude 验收） | 见 `EXPORT_PAGE_EXECUTION_2026-10-02.md` | 多文件队列、MKV、全部音轨 / 内嵌字幕、取消后可重试、完成提示音。验收修正：默认"保留全部"遇到当前封装装不下的轨道（如 MP4 + PGS 图片字幕、剪辑时的图片字幕）原来整项失败，改为跳过并提示，手动选中的轨道装不下仍报错 |
-| F4 | 5090 8K 超分后来变红（logs8，用户补充"1.4.4 一下午没事""测完 1080p 再切回 4K 就红"） | 同为 4K→8K：只开超分 + DLSS 补帧一帧约 12 ms，满 60 帧；14:12:25 起叠加降噪（4K 下 4.7 ms）→ 约 17 ms，超出 16.7 ms；之后又换 NVOF、开半速、补帧 3 倍。降噪在 1080p 下只要约 3.5 ms，所以测 1080p 时不红。超分代码与 1.4.4 完全相同；1.4.4 没有负载预算指示 | 未改代码；建议 4K 输入超分 8K 时关降噪，或超分目标降到 6K / 4K |
+| F1 | Part of the mouseover prompt is blocked by the screen | The screen is a native window pressed on top of the entire interface; menus and dialog boxes will "dig holes" in it, but there will be no hover prompts. The minimalist/full-screen playback bar is a separate small window. Only the capsule itself is left in the window shape, and the prompt above the capsule is cut off. | All hover prompts in the main window are dug; when the mouse is on the play bar, the window shape leaves an extra 56 px upward to place the prompt. The measured professional page full-screen button and the minimalist "loading source" prompt are fully displayed, and the screen area appears/disappears and is updated with the prompt. |
+| F2 | List mode NR summation switch | — | Add a switch to the NR card title bar: turn off all NR layers with one click, and then turn it on to restore the switch state of each layer before turning it off (if layers are added or deleted in the middle, all layers will be turned on). Actual measurement: 101→000→101, after manually opening the single layer, the main switch displays on |
+| F3 | Export page (Codex implementation, Claude acceptance) | See `EXPORT_PAGE_EXECUTION_2026-10-02.md` | Multi-file queue, MKV, all audio tracks/embedded subtitles, retry after cancellation, completion sound. Acceptance correction: The default "Keep All" is used when encountering tracks that cannot be installed in the current package (such as MP4 + PGS picture subtitles, picture subtitles during editing). Originally, the entire item failed, and was changed to skip and prompt. If the manually selected track cannot be installed, an error is still reported. |
+| F4 | 5090 8K super resolution later turned red (logs8, the user added "1.4.4 was fine all afternoon" and "after measuring 1080p and then switching back to 4K it turned red") | Same as 4K → 8K: only super resolution + DLSS frame generation is turned on, one frame takes about 12 ms, full 60 frames; starting from 14:12:25, denoising is superimposed (4.7 ms under 4K) → about 17 ms, exceeding 16.7 ms; then switch to NVOF, turn on half speed, and frame generation 3 times. Denoising only takes about 3.5 ms at 1080p, so it is not red when measuring 1080p. super resolution code is identical to 1.4.4; 1.4.4 has no load budget indication | The code has not been changed; it is recommended to turn off denoising when inputting super resolution 8K at 4K, or reduce the super resolution target to 6K / 4K |
 
-## 第六批（10-02）
+## The sixth batch (10-02)
 
-| # | 反馈 | 原因（证据） | 修改 |
+| # | feedback | Reason (evidence) | Revise |
 |---|------|--------------|------|
-| G1 | GPU 占用把集显和独显加在一起 | 采样把所有显卡的 "GPU Engine" 计数器按引擎类型相加 | 只统计一块显卡（按 LUID 过滤）；设置 → 通用与外观 → GPU 占用监控 可选，默认按 Windows"高性能"顺序取独显；没有计数器的影子显卡（虚拟显示器借用独显生成的）不列出。本机 RTX 5070 + AMD 集显实测：默认 5070，切集显读数 0 |
-| G2 | 8K VR 导出中途报错（1.4.4，RTX 4070 Ti SUPER，日志 export-worker-6384） | 8K 原生 NR + 8K 光流时某一帧 GPU 超过 2 秒，导出每帧固定只等 2 秒；无法从 1.4.4 日志分辨是慢帧还是驱动重置（该卡是 40 系，社区版 NR）。出错时第 2091 帧左右（全片约 11900 帧），不在结尾 | 每帧最多等 30 秒，期间每 250 ms 检查显卡是否被系统重置，重置则立即失败并说明原因和建议；慢帧写日志（等待时长、显存）。实测注入 3 秒慢帧：导出完成；注入 31 秒：明确失败并留诊断 |
-| G3 | 4070S 卡死诊断读不到位置 | 只在超时时刻读一次，设备尚未判定移除 | 呈现失败后最多等 5 秒设备移除再读一次 DRED；队列和命令列表命名，DRED 记录停止点前后的操作类型 |
-| H1 | 导出时默认关闭正在播放的内容 | — | 开始导出时关闭当前播放 / 采集 / 串流并提示；导出页开关"导出时关闭正在播放的内容"（默认开） |
-| H2 | 导出暂停时剩余时间还在走 | 剩余时间按"开始至今"推算，包含暂停时长 | 扣除暂停时长；暂停时显示"已暂停"。实测暂停 6 秒剩余时间不变 |
-| H3 | 导出码率默认 8 Mbps | 原默认 CQ、码率 0 | 默认 VBR 8 Mbps |
-| H4 | 剩余时间显示了两个 | 旧导出页同时有"预计还需"和"剩余约"；新导出页一个都没有 | 底部状态行只显示一个"当前文件剩余约 …" |
-| H5 | 点 Xbox 有时出来的是 PS5 窗口 | **未复现**：所有入口绑定都正确；8 次连续真实点击首页 Xbox 卡片都打开 Xbox。发现首页 6 张卡片在 Xbox / PC 串流状态每次变化时整体重建，重建瞬间的点击可能丢失 | 卡片改为固定列表，只更新副标题；日志记录首页卡片点击、菜单选择和每次打开的对话框（`ui-source` / `ui-menu` / `ui-dialog`），再出现时可确认 |
+| G1 | GPU usage is calculated by adding integrated graphics and independent graphics together. | Sampling adds the "GPU Engine" counters of all graphics cards by engine type | Only one graphics card is counted (filtered by LUID); Settings → General and Appearance → GPU Occupancy Monitoring is optional, and the default is to select independent graphics in the order of Windows "High Performance"; shadow graphics cards without counters (virtual displays borrowed from independent graphics) are not listed. Native RTX 5070 + AMD integrated display actual measurement: default 5070, switching to integrated display reading 0 |
+| G2 | Error reported during 8K VR export (1.4.4, RTX 4070 Ti SUPER, log export-worker-6384) | When using 8K native NR + 8K optical flow, the GPU of a certain frame exceeds 2 seconds, and each exported frame only waits for 2 seconds; it is impossible to tell from the 1.4.4 log whether it is a slow frame or a driver reset (the card is a 40 series, community version NR). The error occurred around frame 2091 (the entire film is about 11,900 frames), not at the end | Each frame waits for up to 30 seconds. During this period, it checks every 250 ms whether the graphics card has been reset by the system. If the reset fails immediately, the reason and suggestions are explained; slow frames are logged (waiting time, video memory). Actual measured injection of 3 seconds slow frame: export completed; injection of 31 seconds: clear failure and leaving for diagnosis |
+| G3 | 4070S stuck diagnosis cannot read the position | It is only read once at the timeout moment, and the device has not yet been determined to be removed. | After rendering failure, wait up to 5 seconds and remove the device before reading DRED again; queue and command list naming, DRED records the type of operations before and after the stop point |
+| H1 | Turn off currently playing content by default when exporting | — | When starting to export, close the current playback/capture/streaming and prompt; switch "Close the currently playing content when exporting" on the export page (on by default) |
+| H2 | The remaining time is still running when the export is paused | The remaining time is calculated based on "start to date", including the duration of the pause. | The pause duration is deducted; "Paused" is displayed when paused. The actual measured pause time is 6 seconds and the remaining time remains unchanged. |
+| H3 | The export bitrate defaults to 8 Mbps | Original default CQ, code rate 0 | Default VBR 8 Mbps |
+| H4 | The remaining time shows two | The old export page has both "Estimated Still Needed" and "Remaining Approximately"; the new export page has neither. | The bottom status line only shows a "Current file remaining about..." |
+| H5 | When I click Xbox, the PS5 window sometimes appears. | **Never reproduced**: All portal bindings are correct; 8 consecutive real clicks on the homepage Xbox card all open Xbox. It was found that the 6 cards on the homepage are completely rebuilt every time the Xbox / PC streaming status changes, and the clicks at the moment of reconstruction may be lost. | The card is changed to a fixed list, and only the subtitle is updated; the log records home page card clicks, menu selections, and each opened dialog box (`ui-source` / `ui-menu` / `ui-dialog`), you can confirm it when it appears again |
 
-## 未解决
+## unresolved
 
-- **40 系（4070S）开 NR 显卡卡死**：两个社区版 NR（984BEE0F、SF-v2）在 Ada 上都会卡死，NVIDIA 原版在 Ada 上不支持。待做：设备移除后再读一次卡死诊断，分清是 NR 还是光流；卡死后自动恢复，同一 NR 短时间内两次卡死就自动关 NR 并提示；请用户 A/B（光流换 AMD / NR 内部分辨率 1080p）。
+- **40 series (4070S) freezes when opening NR graphics card**: Both community versions of NR (984BEE0F, SF-v2) will freeze on Ada, and the original NVIDIA version is not supported on Ada. To be done: Read the stuck diagnosis again after the device is removed to distinguish whether it is NR or optical flow; automatically recover after the freeze occurs. If the same NR freezes twice in a short period of time, it will automatically turn off NR and prompt; please user A/B (optical flow to AMD / NR internal resolution 1080p).
 
-- 第 5 条里，没连上的 PS5 旧会话关闭要 18 秒，是串流库停止连接时在等它自己的超时；这段时间现在显示"正在连接"，但第二次连接仍要等它关完。
-- 第一次 PS5 连接 20 秒没连上的原因看不出来（主机没有回应）；如果经常这样，请再发日志。
-- 反馈里"有声音"：日志里第一次连接期间 PS5 没有任何音频数据，采集卡音频也已停止，声音来源不明。
-- 改参数重建处理链约 1.7 秒不出画面（其中 NGX 核心重新初始化 1.07 秒），需单独优化。
-- GC573 部分用户延迟高：等两位用户（高延迟 / 正常）用 beta 6 同设置各发一份日志，对比 `capture-driver-age`。
-- 显存泄漏（D3）根因待确认：请出现卡顿的用户用新版再发一份日志，看 `vram-watch` 两行（第三方模块清单、重建显示链回收了多少）。如果日志里有 `NvPresent64.dll`，请让他在 NVIDIA App 里对本软件关闭 Smooth Motion 再试。
-- RTSS / 游戏加加与 XeSS 补帧共存（E1）需要装了它们的机器验证（保护已按要求去掉）。
+- In item 5, it takes 18 seconds for the unconnected old PS5 session to close. This is because the streaming library is waiting for its own timeout when it stops connecting. This period of time now displays "Connecting", but the second connection still has to wait for it to close.
+- The reason why the PS5 failed to connect for 20 seconds for the first time is not clear (the console did not respond); if this happens frequently, please send another log.
+- "There is sound" in the feedback: During the first connection in the log, the PS5 did not have any audio data, the capture card audio has also stopped, and the source of the sound is unknown.
+- After changing the parameters and rebuilding the processing chain, the screen will not appear for about 1.7 seconds (including 1.07 seconds for the NGX core to be reinitialized), which needs to be optimized separately.
+- GC573 Some users have high latency: Wait for two users (high latency/normal) to use beta 6 with the same settings and send a log to each for comparison. `capture-driver-age`. 
+- The root cause of the video memory leak (D3) needs to be confirmed: users who have stutter, please use the new version to send another log, see `vram-watch` Two lines (third-party module list, rebuild showing how much of the chain has been recycled). If there is in the log `NvPresent64.dll`, please ask him to turn off Smooth Motion for this software in the NVIDIA App and try again.
+- Coexistence of RTSS/GamePlus with the XeSS frame generation (E1) requires verification on the machine where they are installed (protection has been removed as required).

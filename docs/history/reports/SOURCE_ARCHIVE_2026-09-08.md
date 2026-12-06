@@ -1,37 +1,37 @@
-# 2026-09-08 源码存档
+# 2026-09-08 Source code archive
 
-目标仓库：[Likely7/Veyra-DLSS-Video-Player](https://github.com/Likely7/Veyra-DLSS-Video-Player)。用户明确授权本次源码上传。此记录说明存档范围，不代表成品安装包或专有组件获准分发。
+Target repository: [Likely7/Veyra-DLSS-Video-Player](https://github.com/Likely7/Veyra-DLSS-Video-Player). The user explicitly authorizes this source code upload. This record describes the scope of the archive and does not imply that the finished installation package or proprietary components are approved for distribution.
 
-## 两份历史的关系
+## The relationship between two histories
 
-- 本地开发基线为 `c557d5f6237164610f323634594026ac7b7b42b1`，完整开发历史保留在本机 `agent/veyra-v1-loop`。
-- 本次更新 README、保留远端既有 GPL v3 LICENSE、增加此文档和工作日志后，建立新的本地 checkpoint。
-- 公开源码存档使用相同文件树，父提交仅为远端已有的 `8556fc7e5c03797f557a955c0172ceacc2a0b0b5`；本地分支名为 `codex/github-source-archive`，目标为远端 `main`。
-- 本地开发分支与公开存档分支提交身份不同。源码树一致，但不会通过 merge 把旧本地历史连接到公开分支；无需重写或删除本地历史。
+- The local development baseline is `c557d5f6237164610f323634594026ac7b7b42b1`, the complete development history is retained on the local machine `agent/veyra-v1-loop`. 
+- After updating the README this time, retaining the existing remote GPL v3 LICENSE, adding this document and work log, a new local checkpoint will be created.
+- The open source archive uses the same file tree, and the parent commit is only the one that exists on the remote end. `8556fc7e5c03797f557a955c0172ceacc2a0b0b5`;The local branch is named `codex/github-source-archive`, the target is the remote `main`. 
+- The local development branch has a different commit identity than the public archive branch. The source tree is consistent, but the old local history is not connected to the public branch through merge; there is no need to rewrite or delete the local history.
 
-这样处理是因为本地 94 次历史提交中，存在一个已移除的测试视频和本地 depth manifest。当前 248 个文件不含这些路径；忽略规则只能防止新文件入库，不能使已提交的旧文件从历史消失。
+This is done because there is a removed test video and local depth manifest among the 94 local historical submissions. The current 248 files do not contain these paths; ignoring the rules can only prevent new files from being entered into the database, but cannot make old submitted files disappear from history.
 
-## 包含与排除
+## Inclusions and Exclusions
 
-包含当前产品源码、shader、测试 / 构建脚本、开发文档、23 份 Lucide SVG 及完整通知、GitHub 原有 LICENSE。README 说明实际功能、构建依赖、测试证据与尚未完成项。
+Contains the current product source code, shader, test/build scripts, development documents, 23 Lucide SVGs and complete notifications, and GitHub's original LICENSE. README describes actual functionality, build dependencies, test evidence, and unfinished items.
 
-不上传 NVIDIA DLL / SDK、RenoDX add-on、FFmpeg 二进制、测试媒体、截图、运行日志、个人配置、构建产物或完整本地旧历史。不创建安装包、GitHub Release 或自动上传 artifact 的工作流。
+Do not upload NVIDIA DLL/SDK, RenoDX add-on, FFmpeg binaries, test media, screenshots, run logs, personal configurations, build artifacts, or complete local history. No workflows for creating installation packages, GitHub Releases, or automatically uploading artifacts.
 
-既有开发文档保留其历史内容，包括已被后续修正的状态、当时的本地路径和旧提交编号；当前状态以 README 与最新交付报告为准。本地 `logs/` 引用不是公开附件，旧本地提交编号也不保证能在公开仓库解析。
+Existing development documents retain their historical content, including the status that has been subsequently revised, the local path and old submission number at that time; the current status is based on the README and the latest delivery report. local `logs/` The reference is not a public attachment, and the old local commit number is not guaranteed to be resolved in the public repository.
 
-## 实际检查与证据位置
+## Physical inspection and location of evidence
 
-- `git status --short`、`git log`、`git rev-list --objects HEAD` 和 `git cat-file`：初始工作区干净；检查 661 个历史 blob、文件类型与受限路径。
-- 对历史 blob 扫描常见 token、私钥头和凭据 URL 等模式，仅输出路径 / 规则，不输出凭据内容；本次未发现匹配。结果：`logs/github-archive/preflight-audit.json`。
-- `gh repo view`、`git ls-remote` 和只读 `fetch`：目标为用户有 ADMIN 权限的公开仓库，原始 `main` 只有 README 与 GPL v3 LICENSE。
-- 根目录及 staged NR SHA256、RenoDX add-on SHA256 与固定身份一致；不修改这些文件。
-- 提交前检查 README 相对链接、代码围栏、`git diff --check`、图标 SHA256 与远端许可证原始字节。上传前检查公开提交的可达历史和文件树；上传后核对远端 HEAD、文件树与 README blob。
-- 原始审计与最终提交映射保留于忽略目录 `logs/github-archive/`；这些记录本身不上传。
+- `git status --short`, `git log`, `git rev-list --objects HEAD` and `git cat-file`: Clean initial workspace; checks 661 historical blobs, file types and restricted paths.
+- Scan historical blobs for patterns such as common tokens, private key headers, and credential URLs, and only output paths/rules, not credential content; no matches were found this time. result:`logs/github-archive/preflight-audit.json`. 
+- `gh repo view`, `git ls-remote` and readonly `fetch`: The target is a public warehouse where the user has ADMIN permissions, original `main` Only README and GPL v3 LICENSE.
+- The root directory and staged NR SHA256 and RenoDX add-on SHA256 are consistent with the fixed identity; these files are not modified.
+- Check README relative links, code fences,`git diff --check`, icon SHA256 and remote license raw bytes. Check the publicly submitted reachability history and file tree before uploading; check the remote HEAD, file tree and README blob after uploading.
+- Original audit and final commit mappings remain in the ignore directory `logs/github-archive/`;The records themselves are not uploaded.
 
-本次为文档与源码存档工作，未重新执行构建、RTX / NGX、采集卡或性能测试。最近真实 GPU Create / Evaluate 证据见 [UI v4 交付报告](UI_CONTROLS_V4_DELIVERY_2026-09-08.md)。整体仍为 Phase 7 / needs_review。
+This is documentation and source code archiving work, and no build, RTX/NGX, capture card or performance testing has been re-executed. Recent real-world GPU Create / Evaluate evidence see [UI v4 Delivery Report](UI_CONTROLS_V4_DELIVERY_2026-09-08.md). Overall still Phase 7/needs_review.
 
-## 后续同步
+## Subsequent synchronization
 
-继续本地开发可保留原分支。下次上传前应再次检查远端变化和当前源码树，从公开分支已有历史追加经过检查的更改；不要直接将完整本地开发分支合并到公开 `main`，也不要使用 `git push --all`、`--mirror`、`--tags` 或 force push。
+Continue local development to keep the original branch. Before the next upload, you should check the remote changes and the current source tree again, and add the checked changes from the public branch's existing history; do not directly merge the complete local development branch into the public `main`, also do not use `git push --all`, `--mirror`, `--tags` or force push.
 
-此仓库沿用初始化时已有的 GPL v3 LICENSE。历史文档中针对闭源复用的讨论属于当时的约束和记录，不改变远端已有许可证，也不为 NVIDIA 或其他第三方组件新增分发权。
+This repository inherits the GPL v3 LICENSE that existed when it was initialized. Discussions of closed-source reuse in historical documents are within the constraints and records of that time, and do not change existing licenses on the remote end, nor do they add distribution rights for NVIDIA or other third-party components.

@@ -1,49 +1,49 @@
-# 软件 UI 残影与超分图标裁剪修复记录
+# Software UI afterimage and super resolution icon cropping repair record
 
-最终生产改动只有 main.cpp、VIcon.qml、ProPage.qml。OBS / RTSS 软件 UI 中，相同图标路径先光栅化成缓存 SVG Image，普通 Image 节点处理父级裁剪；GPU UI 保留原 Shape。虚线 NR 添加边框同样处理。旧无效环境变量及误导日志删除，CMake、引擎、NR、补帧、GPU 优先级、运行库不改；VTelemetryValue 的 33ms 策略字节不变。
+The final production changes are only main.cpp, VIcon.qml, and ProPage.qml. In the OBS/RTSS software UI, the same icon path is first rasterized into a cached SVG Image, and the ordinary Image node handles parent cropping; the GPU UI retains the original Shape. Dotted line NR adds a border and is processed in the same way. Old invalid environment variables and misleading logs are deleted, CMake, engine, NR, frame generation, GPU priority, and runtime library remain unchanged; the 33ms policy byte of VTelemetryValue remains unchanged.
 
-## 原因及撤回
+## Reasons and withdrawal
 
-Claude 仅删除旧变量并加入两个私有头，未完成替代实现。Qt6Quick.dll 实际没有读取 QSG_SOFTWARE_RENDERER_FORCE_PARTIAL_UPDATES，因此以前的“局部更新已关闭”日志不是事实。
+Claude only removed the old variables and added two private headers, not completing the replacement implementation. Qt6Quick.dll doesn't actually read QSG_SOFTWARE_RENDERER_FORCE_PARTIAL_UPDATES, so the previous "Partial updates are off" log is not factual.
 
-[Qt 6.8.3 软件 Shape](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quickshapes/qquickshapesoftwarerenderer.cpp) 在空 clip 时跳过 setClipRegion 仍 drawPath；[软件 RenderNode](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quick/scenegraph/adaptations/software/qsgsoftwarerenderablenode.cpp) 对空 damage 的处理与普通 Image 不同。实际完整重绘仍把超分星形和箭头画到固定头部，证明全窗重绘不能解决裁剪。
+[Qt 6.8.3 Software Shape](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quickshapes/qquickshapesoftwarerenderer.cpp) Skip setClipRegion and still drawPath when empty clip; [Software RenderNode](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quick/scenegraph/adaptations/software/qsgsoftwarerenderablenode.cpp) Empty damage is handled differently than normal Image. The actual full redraw still draws super resolution stars and arrows to the fixed head, proving that full-window redraw cannot solve clipping.
 
-已撤回完整/条件重绘及软件 Shape layer 原型。完整重绘原型虽然 NR 没变慢，一次配对 CPU 0.197661 → 0.325101 CPU 秒/秒，增加约64.5%，仍有图标越界；layer 还出现位置异常。原型 performance.json、withdrawn-adaptive-repaint.patch 留作失败记录，不能当最终证据。最终没有私有 QtQuick 依赖、绘制钩子、新 Timer/动画、update/requestUpdate 或每帧整窗刷屏。SVG 插件是原包已有依赖。
+Full/conditional repaint and software shape layer prototypes have been withdrawn. Although NR did not slow down after completely redrawing the prototype, one pairing CPU 0.197661 → 0.325101 CPU seconds/second, an increase of about 64.5%, there are still icons out of bounds; the layer also has position abnormalities. The prototype performance.json and withdrawn-adaptive-repaint.patch are left as failure records and cannot be used as final evidence. Finally no private QtQuick dependencies, draw hooks, new timers/animations, update/requestUpdate or full window refresh every frame. The SVG plug-in is an existing dependency of the original package.
 
-## 实际滚动和裁剪
+## Actual scrolling and cropping
 
-scripts/acceptance/ui-software-damage-test.py pixels-expanded：真实 Main/ProPage、1280×800逻辑尺寸、150% DPI，3个NR层/首层展开，80次1.25px滚动至100px。独立私有EXE只加测试驱动；QScreen读已呈现窗口，截图没有触发渲染。滚动后与同位置完整重绘参考比较，另用固定头部与初始图像比较，避免将“重绘参考本身也越界”误当成功。
+scripts/acceptance/ui-software-damage-test.py pixels-expanded: real Main/ProPage, 1280×800 logical size, 150% DPI, 3 NR layers/first layer expansion, 80 times scrolling from 1.25px to 100px. The independent private EXE only adds a test driver; QScreen reads the rendered window and the screenshot does not trigger rendering. After scrolling, compare with the complete redraw reference at the same position, and use a fixed head to compare with the initial image to avoid mistaking "the redraw reference itself is also out of bounds" as success.
 
-| 软件路径 | 滚动区域及边缘残留像素（最大通道差>10） | 完整重绘后固定头部改变像素 |
+| Software path | Residual pixels in scrolling area and edges (maximum channel difference >10) | Fixed header changing pixels after full redraw |
 | --- | ---: | ---: |
-| 原 OBS QML | 1237 | 209 |
-| 修复 OBS QML | 0 | 0 |
-| 修复 RTSS 选择路径 | 0 | 0 |
+| Original OBS QML | 1237 | 209 |
+| Fix OBS QML | 0 | 0 |
+| Fix RTSS selection path | 0 | 0 |
 
-37个可见图标全部 Image.Ready；人工核对超分/NR/HDR图标、箭头及工具栏位置，未见异常。RTSS整窗差62像素来自独立GPU状态区域，相关裁剪区域为0。空闲3秒只有3/6次自然状态更新，未形成持续高频绘制。RTSS测试验证兼容选择路径，没有重新注入RTSS DLL、没有重做OBS实际抓流。记录：reports同名/pixels-expanded.json、clipping.json；PNG与每个probe.json在logs同名/pixels-*-raster2。
+All 37 visible icons are Image.Ready; manual checking of super resolution/NR/HDR icons, arrows and toolbar positions found no abnormalities. The RTSS whole window difference of 62 pixels comes from the independent GPU state area, and the relevant cropping area is 0. There are only 3/6 natural state updates in 3 seconds of idle time, and no sustained high-frequency drawing is formed. The RTSS test verifies the compatible path selection, without re-injecting the RTSS DLL or redoing the actual capture of OBS streams. Records: reports have the same name/pixels-expanded.json, clipping.json; PNG has the same name as each probe.json in logs/pixels-*-raster2.
 
-## GTA 1080p NR 性能保护
+## GTA 1080p NR performance protection
 
-顺序执行 performance-final，用户原始 GTA 4K30 视频，原版NVIDIA NR、单层内部1080p、强度1/风格0，画面调控/SR/FG关闭，普通GPU调度实际读取class2。RTX5070/616.56、本机320Hz显示环境。每例40秒有效播放、墙钟53–56秒；每例29个前台有效一秒样本，NR为一秒均值的中位数。CPU是进程CPU秒/墙钟秒（一个CPU核的时间口径），不是整机百分比或纯UI耗时。
+Performance-final is executed sequentially, user's original GTA 4K30 video, original NVIDIA NR, single-layer internal 1080p, intensity 1/style 0, picture control/SR/FG turned off, ordinary GPU scheduling actually reads class2. RTX5070/616.56, native 320Hz display environment. Each case has 40 seconds of effective playback and 53–56 seconds of wall clock; each case has 29 valid one-second front-end samples, and NR is the median of the one-second average. CPU refers to process CPU seconds/wall clock seconds (the time caliber of a CPU core), not the percentage of the entire machine or pure UI time consumption.
 
-| 路径 | NR GPU ms | NR变化 | UI提交次数/秒 | 进程CPU秒/秒 |
+| path | NR GPU ms | NR change | UI submission times/second | Process CPU seconds/second |
 | --- | --- | --- | --- | --- |
-| 普通 GPU UI | 5.919221 → 5.898998 | -0.34% | 35 → 35 | 0.265282 → 0.270664 (+2.03%) |
-| OBS 软件 UI | 5.863204 → 5.835594 | -0.47% | 38 → 37.5 | 0.258953 → 0.223809 (-13.57%) |
+| Normal GPU UI | 5.919221 → 5.898998 | -0.34% | 35 → 35 | 0.265282 → 0.270664 (+2.03%) |
+| OBS software UI | 5.863204 → 5.835594 | -0.47% | 38 → 37.5 | 0.258953 → 0.223809 (-13.57%) |
 
-两种路径视频提交FPS均30，不是物理显示刷新率。普通GPU用原包EXE+QML对照当前EXE+QML；软件路径使用同一当前EXE，仅切换原/新VIcon与ProPage，隔离本次QML修复。UI没有恢复到320Hz；本次短测未看到NR回退、软件CPU没有增长。小幅NR差异不能当算法收益；软件CPU的本次差值也不能推广为所有机器都降低同样比例。没有以提高优先级或减少NR画质掩盖问题。
+The video submission FPS of both paths is 30, not the physical display refresh rate. Ordinary GPUs use the original package EXE+QML to compare with the current EXE+QML; the software path uses the same current EXE, and only switches the original/new VIcon and ProPage to isolate this QML repair. The UI did not return to 320Hz; in this short test, no NR regression was seen, and the software CPU did not increase. A small difference in NR cannot be regarded as an algorithm benefit; nor can this difference in software CPU be generalized to mean that all machines are reduced by the same ratio. There is no masking the problem by increasing priority or reducing NR image quality.
 
-原始证据 reports同名/performance-final.json；logs同名/perf-final-* 的命令、日志、29个样本和GPU调度读取完整保存。原版NR SHA e16bcf15e16e13f527491cdf7845b2fe6521a738d8f7c9c721866a8496e1fc8e；统计QML SHA e88541114240fad417f7d1f08bde0b8236964ff7e9005c8fc8214743c006958b。
+Original evidence reports the same name/performance-final.json; logs the same name/perf-final-* commands, logs, 29 samples and GPU scheduling read are completely saved. Original NR SHA e16bcf15e16e13f527491cdf7845b2fe6521a738d8f7c9c721866a8496e1fc8e; Statistics QML SHA e88541114240fad417f7d1f08bde0b8236964ff7e9005c8fc8214743c006958b.
 
-## 构建、保护和限制
+## Build, protect and limit
 
-ui-software-damage-build.py：实际CMake配置通过；仅重编本次变更main.cpp，重链接已验不可变引擎/依赖对象，不冒称全工程clean重编。构建9秒，独立probe构建8秒，旧缓存/库输入SHA不变。正式EXE SHA bed99662e2be2dbde65fd41fd946cb5c4a627b42f50d305e0a47127e4356273a。生产EXE不含测试驱动。
+ui-software-damage-build.py: The actual CMake configuration passed; only main.cpp of this change will be rewritten, and the verified immutable engine/dependent objects will be relinked, and the whole project will not be pretended to be clean and rebuilt. 9 seconds to build, 8 seconds to build with standalone probe, old cache/library input SHA unchanged. Official EXE SHA bed99662e2be2dbde65fd41fd946cb5c4a627b42f50d305e0a47127e4356273a. The production EXE does not contain test drivers.
 
-初次SVG回归发现sourceSize.height引用同组sourceSize.width造成绑定循环，已改为两个独立DPR表达式；失败logs/pixels-fixed-obs-raster保留，最终raster2没有绑定循环。更早expanded像素测试因时间点不一致导致参考位置不同，保留pixels-expanded-invalid-timing.json，不计通过；最终改为滚动完成回调后截图并核对contentY/contentHeight一致。
+The first SVG regression found that sourceSize.height referenced the same group of sourceSize.width, causing a binding loop, which was changed to two independent DPR expressions; failed logs/pixels-fixed-obs-raster was retained, and finally raster2 had no binding loop. In the earlier expanded pixel test, the reference position was different due to inconsistent time points. The pixels-expanded-invalid-timing.json was retained and was not counted as passed. In the end, it was changed to take a screenshot after the scrolling completion callback and check that the contentY/contentHeight was consistent.
 
-1626文件原包每次前后SHA核对通过；测试使用私有app/data-dir，测试Main注入已原子恢复。旧53工作树/496未提交文件与main保护守卫另行收尾核对。没有改DLL/SDK/模型/驱动或真实用户配置。所有产物E盘，只有一份以硬链接复用不可变原包的私有运行目录；没有新用户包、main合并、push或Release。对应验证源SHA、构建回执/不可变输入和证据SHA在reports同名/validation.json，最终commit/bundle/守卫见final.json。
+The original package of 1626 files passed SHA verification each time; the test used private app/data-dir, and the test Main injection was restored atomically. The old 53 working tree/496 uncommitted files will be checked separately with the main protection guard. No changes to DLL/SDK/models/drivers or real user configuration. All product E disks only have a private running directory that reuses the immutable original package with a hard link; there is no new user package, main merge, push or release. The corresponding verification source SHA, build receipt/immutable input and evidence SHA are in reports with the same name/validation.json, and the final commit/bundle/guard is in final.json.
 
-本机短测和生产页面复现修复已闭环；反馈者完整overlay环境、不同DPI/主题/驱动、长时间运行及全部播放入口仍需现场回归，不声称这些都已经验收。NV显存问题不属于本次修复。
+The short-term test and production page recurrence repair of this machine has been closed; the feedbacker's complete overlay environment, different DPI/theme/driver, long-term operation and all playback entrances still require field return, and we do not claim that these have been accepted. NV video memory issues are not part of this fix.
 
 
-本轮临时缓存清理被自动审批拒绝：目标E:/项目/Veyra/tmp/ui-smear-handoff-20261011的PowerShell递归删除返回blocked by policy，命令未执行。560文件/80127256逻辑字节保留，未绕过重试，不计为已释放磁盘；cleanup.json如实记录。修复、构建和验收结果不受影响。
+This round of temporary cache cleaning was rejected by automatic approval: the PowerShell recursive deletion of target E:/项目/Veyra/tmp/ui-smear-handoff-20261011 returned blocked by policy, and the command was not executed. 560 files/80127256 logical bytes are reserved, retry is not bypassed, and the disk is not counted as released; cleanup.json records it truthfully. Repair, build, and acceptance results are not affected.

@@ -1,13 +1,13 @@
 # Xbox transport: V1 native and V2 enhanced (Chromium/WebView2)
 
-Xbox home streaming offers two selectable transports (传输引擎 in the Xbox
-dialog, persisted; default **V2 增强版**):
+Xbox home streaming offers two selectable transports (Transport Engine in the Xbox
+dialog, persisted; default **V2 enhanced version**):
 
-- **V1 原版** — the native libdatachannel session (`XboxSessionSource`):
+- **V1 original** - the native libdatachannel session (`XboxSessionSource`):
   in-process WebRTC, Veyra's own NACK/reordering/keyframe recovery, native
   keyboard/mouse reports, and controller-only sessions alongside capture cards
   (`controlOnly`). Slightly lower latency on a clean network.
-- **V2 增强版** — the same receive stack as the reference clients
+- **V2 enhanced version** - the same receive stack as the reference clients
   (XStreaming / Greenlight): the forked `xstreaming-player` (MIT) runs inside
   an offscreen WebView2. Chromium's libwebrtc owns NACK, the jitter buffer and
   reordering; an `RTCRtpScriptTransform` exports the reassembled encoded frames

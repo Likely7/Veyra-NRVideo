@@ -1,24 +1,24 @@
-# 采集稳定性与直播播放
+# capture stability and live playback
 
-从本地 main af5ec15e 建立隔离工作树。修复范围为 #169、#164、#145、#121、#150、#170、#126。功能范围为 #131、#120、全屏 Home 耗时、#157、#49。
+Build an isolated working tree from local main af5ec15e. Repairs ranged from #169, #164, #145, #121, #150, #170, #126. Feature range is #131, #120, full screen Home time consuming, #157, #49.
 
-- 采集验证分别检查输入样本、去重、GPU 处理、呈现和音频。用报告数据、转储、同源对照及故障注入辅助定位。合成、实卡和报告人硬件的结论分别记账。
-- 录制按时长或体积分段，复用现有分文件与编码生命周期。每段从可独立解码的画面开始，并对齐音轨时间。
-- 拖拽裁切使用源像素坐标，可精确输入并重复应用。全屏 Home 使用现有专业面板和 GPU/CPU 计时数据。
-- RTP/UDP MPEG-TS 由既有 FFmpeg 解复用路径接收。网络时移保存有上限的压缩包窗口，支持回退与返回直播，音视频一起定位并重置处理历史。
-- 产物位置为 E:/项目/Veyra/{build,tests,logs,reports,tmp,downloads}/codex-capture-and-live-20261119。
+- Capture validation checks input samples, deduplication, GPU processing, rendering, and audio separately. Use report data, dumps, homology comparison and fault injection to assist positioning. Conclusions for synthetic, real card, and reporter hardware are accounted for separately.
+- Recordings are segmented by duration or volume, and existing segmented files and encoding lifecycles are reused. Each segment starts with an independently decodable frame and is time-aligned to the audio track.
+- Drag-and-drop cropping uses source pixel coordinates, which can be accurately entered and applied repeatedly. Full screen Home uses existing pro panels and GPU/CPU timing data.
+- RTP/UDP MPEG-TS is received by the existing FFmpeg demultiplexing path. Network time shift saves a compressed package window with an upper limit, supports rollback and return to live broadcast, and audio and video can be located together and reset the processing history.
+- The product location is E:/项目/Veyra/{build,tests,logs,reports,tmp,downloads}/codex-capture-and-live-20261119.
 
-## 使用入口
+## Use the entrance
 
-- 在「屏幕捕获」选择窗口或显示器，点「预览并拖拽」。拖边缘调整范围，拖框内移动，点「应用裁剪」后开始用新范围采集。
-- 在「设置」的录制区填写分段秒数、MiB 或两者。达到任一限制后等关键帧，分段大小可能超过设置值。每段使用同一编码时间线并独立封装。
-- 全屏按 Home 打开专业参数或节点画布及性能面板。耗时来自当前处理图和 CPU 调度观测，平均值与 P95 的口径分别标明。
-- 在「播放地址」打开 HTTP／HTTPS／RTSP 或 RTP／UDP MPEG-TS 地址。组播地址需要端口，多网卡时可使用 FFmpeg 支持的 `localaddr` 参数。打开直播前可选择 1、2 或 5 分钟时移窗口。播放器进度条可以回看并返回直播边缘，压缩包缓存有 256 MiB 上限。
+- Select the window or monitor in "Screen Capture" and click "Preview and Drag". Drag the edge to adjust the range, drag within the frame, click "Apply Crop" and start capturing with the new range.
+- Enter segment seconds, MiB, or both in the recording area of Settings. Waiting for keyframes after either limit is reached, the segment size may exceed the set value. Each segment uses the same encoding timeline and is packaged independently.
+- Press Home in full screen to open the professional parameters or node canvas and performance panel. Elapsed time is derived from current processing graph and CPU scheduling observations, with average values and P95 values indicated respectively.
+- Open the HTTP/HTTPS/RTSP or RTP/UDP MPEG-TS address in "Playback Address". The multicast address requires a port, which FFmpeg supports when using multiple network cards. `localaddr` parameter. You can choose a 1, 2 or 5 minute time-shift window before opening the live broadcast. The player progress bar can be replayed and returned to the live edge, and the compressed package cache has a 256 MiB limit.
 
-## 修复边界
+## fix borders
 
-- #121 在 DirectShow 视频接收端确认空压缩样本并跳过，原始视频短包、空压缩音频包和真正的解码错误继续按各自的契约处理。
-- #126 用实际显示刷新周期约束 60→30 后的 2X 生成帧等待，留出真实帧的显示容量。内容去重链路使用已有回调抖动估计。依据为软件提交和时序模型。
-- #150/#170 采集音频启动和重锚时保留一块回调余量，连续 500 ms 的同向大偏差才触发重锚，防止设备时钟倒退造成无符号下溢。实卡和软件注入结果分别记录。
-- #145 Ada 中档使用独立 CUDA 上下文，检测到异步失败时释放交给 D3D12 的等待。SDK 主机接口的模拟拒绝可以复测同进程恢复，真实 CUDA 700／驱动重置依赖报告人的显卡和驱动。
-- #164 的转储记录 D3D12Core 访问冲突。FSR 修正失败初始化、资源描述和可释放的模块引用。#169 缩小 XeSS 对 swapchain backbuffer 的资源标注范围并验证指导纹理尺寸。原报告硬件的根因仍需该组合复测。
+- #121 On the DirectShow video sink side, empty compressed samples are acknowledged and skipped, raw video short packets, empty compressed audio packets, and real decoding errors continue to be handled according to their respective contracts.
+- #126 Use the actual display refresh cycle to constrain the 2X generated frame wait after 60→30, leaving the display capacity of the real frame. The content deduplication link uses the existing callback jitter estimation. Based on software submission and timing models.
+- #150/#170 capture A callback margin is reserved when audio is started and re-anchored. A large deviation in the same direction for 500 ms will trigger re-anchoring to prevent unsigned underflow caused by device clock regression. Real card and software injection results are recorded separately.
+- #145 Ada mid-range uses a standalone CUDA context and releases waits handed to D3D12 when an async failure is detected. Simulated rejection of the SDK host interface can be retested with the same process, and real CUDA 700/driver resets depend on the reporter's graphics card and driver.
+- Dump logging for #164 D3D12Core access violation. FSR fixes failed initialization, resource descriptions, and releasable module references. #169 Narrow XeSS resource annotation scope for swapchain backbuffer and verify guide texture size. The root cause of the originally reported hardware still needs to be retested by the combination.

@@ -1,33 +1,33 @@
-# Veyra 2.0.0 — 本地稳定性测试包
+# Veyra 2.0.0 - Local Stability Test Package
 
-本包使用正式版本号 2.0.0，从 main `aafdeb061e45ae8cdaebfaf68e16c3d589771c05` 全量构建；包含当前主线的 QML 界面、多语言、导出队列、多音轨/字幕、PC 与 Xbox 串流等功能。没有加入已取消的游戏加加 / RTSS 适配改动，没有公开发布。
+This package uses the official version number 2.0.0, starting from main `aafdeb061e45ae8cdaebfaf68e16c3d589771c05` Fully built; includes the current mainline QML interface, multi-language, export queue, multi-audio tracks/subtitles, PC and Xbox streaming, etc. The canceled Game Plus/RTSS adaptation changes have not been added and have not been released publicly.
 
-## 运行
+## run
 
-1. 完整解压到新的可写目录，运行 **veyra_qml_ui.exe**。不要覆盖旧版本；不需要安装 Qt、SDK 或开发工具。
-2. 先保持增强效果关闭，确认文件或采集卡的画面、声音，再逐项开启 NR、超分、补帧。
-3. 本版设置与旧版分开保存。PS5、PC、Xbox 的配对或登录身份不随便携包分发；不要把自己的配置、账号目录再打进分享包。
+1. Completely unzip to a new writable directory and run **veyra_qml_ui.exe**. Do not overwrite old versions; no Qt, SDK or development tools installation is required.
+2. First keep the enhancement effect turned off, confirm the picture and sound of the file or capture card, and then turn on NR, super resolution, and frame generation one by one.
+3. The settings for this version are saved separately from the previous version. The pairing or login identities of PS5, PC, and Xbox cannot be distributed casually in the package; do not put your own configuration and account directory into the sharing package.
 
-## 稳定性测试建议
+## Stability testing recommendations
 
-按实际日常素材连续播放，分别试效果全关、NR、超分和常用补帧方式；反复暂停/继续、拖进度、切全屏、换片源。关注显存是否持续上涨、音画是否逐渐偏移，以及关闭程序能否正常退出。
+Play continuously based on actual daily material, try all-off, NR, super resolution and common frame generation methods; repeatedly pause/continue, drag progress, switch to full screen, and change film sources. Pay attention to whether the video memory continues to increase, whether the audio/video gradually shifts, and whether the closed program can exit normally.
 
-再试导出队列、取消后重试、MP4/MKV 音轨和字幕；采集卡及 PS5/PC/Xbox 串流需要对应设备实测。出现异常时记录时间、显卡/驱动、素材规格和开关组合，保留 `logs/veyra-qml.log` 及同目录的 `veyra-crash-*.dmp`。日志和转储可能包含本机路径，不自动上传。
+Retry the export queue, cancel and retry, MP4/MKV audio tracks and subtitles; capture card and PS5/PC/Xbox streaming need to be tested on the corresponding device. When an exception occurs, record the time, graphics card/driver, material specifications, and switch combinations and retain them. `logs/veyra-qml.log` and the same directory `veyra-crash-*.dmp`. Logs and dumps may contain local paths and are not automatically uploaded.
 
-## 已知边界
+## known boundaries
 
-- **RTSS / 游戏加加注入兼容问题未修复。** 本机已见 RTSS 下打开视频时设备丢失；D3D11 界面对照在 XeSS 下崩溃。测试本包时请关闭它们对 Veyra 的注入；这不代表适配已完成。
-- 历史反馈的 RTX 4070S NR TDR、部分 5060 Ti 显存增长没有在本轮修复。短测通过不代表长时间、所有显卡或所有采集设备稳定。
-- 社区 NR、补帧优化内核、30/40 系兼容、FSR 4 ML 和串流仍保留各自的实验边界。版本号 2.0.0 不代表 NVIDIA/Intel/AMD/Microsoft 官方认证。
-- 组件页的“已加载”来自静态清单，不能替代实际启用日志。逐文件身份见 `release-runtime-manifest.json`；它是发行者审计清单，不限制用户自行替换运行库。
-- 随附 `veyra-source.zip` 仅是本次 Veyra 源码快照；公开分发前仍需补齐新增依赖的完整对应源码和构建材料。本轮没有公开上传。
+- **RTSS / Game Plus injection compatibility issue has not been fixed. ** This machine has seen device loss when opening videos under RTSS; D3D11 interface control crashes under XeSS. Please turn off their injection into Veyra when testing this package; this does not mean that the adaptation is complete.
+- According to historical feedback, the memory growth of RTX 4070S NR TDR and some 5060 Ti has not been fixed in this round. Passing the short-term test does not mean that it is stable for a long time, all graphics cards or all capture devices.
+- Community NR, frame generation optimized kernels, 30/40 series compatibility, FSR 4 ML and streaming still retain their respective experimental boundaries. Version number 2.0.0 does not represent official NVIDIA/Intel/AMD/Microsoft certification.
+- "Loaded" on the component page comes from the static manifest and is not a substitute for actually enabling the log. See document by document `release-runtime-manifest.json`; It is an audit list by the publisher and does not restrict users from replacing the runtime library by themselves.
+- Comes with `veyra-source.zip` This is only a snapshot of the Veyra source code; the complete corresponding source code and construction materials for new dependencies still need to be completed before public distribution. There are no public uploads for this round.
 
-自动回归与实际运行结果另附 `STABILITY_REPORT.md`。未测试的项目不会写成通过。
+Automatic regression and actual operation results are attached separately. `STABILITY_REPORT.md`. Items that are not tested will not be written as passed.
 
-## 本次更新：OBS 兼容与新图标
+## This update: OBS compatibility and new icons
 
-设置 → 通用与外观新增“OBS 游戏采集兼容”（默认关闭）。修改立即保存；需要切换当前绘制模式时弹出“需要重启软件”，选“是”正常退出并重新启动，选“否”保留当前会话、下次启动生效。重启会停止当前播放/串流；正在导出时请等导出完成再重启。
+Settings → General and Appearance added "OBS game capture compatibility" (off by default). Modifications are saved immediately; when you need to switch the current drawing mode, "Need to restart the software" pops up, select "Yes" to exit normally and restart, select "No" to retain the current session and take effect next time it is started. Restarting will stop the current playback/streaming; when exporting, please wait until the export is completed before restarting.
 
-兼容模式以软件绘制 UI，部分阴影/模糊简化，D3D12 视频与 NR/SR/FG 保持原路径。OBS 游戏采集针对视频，录完整界面请使用 Windows 10 (1903+) 窗口采集。用户已确认此前候选有效；四种增强组合合计 720 次缩放短测通过，不代表长期或跨硬件全部稳定。
+Compatibility mode uses software-drawn UI, partial shading/blurring is simplified, and D3D12 video and NR/SR/FG maintain the original path. OBS game capture For video, please use Windows 10 (1903+) window capture to record the entire interface. Users have confirmed that the previous candidates are valid; the four enhancement combinations have passed a total of 720 zoom short tests, which does not mean that they are all stable in the long term or across hardware.
 
-本包整合圆角渐变黑底新 EXE 图标及 Qt 窗口/任务栏图标。源码基于上述 main 加本地隔离修复，不是未修改的 main 快照。未公开发布。
+This package integrates new EXE icons with rounded corners and gradient black background and Qt window/taskbar icons. The source code is based on the above main plus local isolation repair, not an unmodified main snapshot. Not released publicly.

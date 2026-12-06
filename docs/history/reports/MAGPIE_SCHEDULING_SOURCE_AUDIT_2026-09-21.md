@@ -1,107 +1,107 @@
-# Magpie 帧生成源码复核
+# Magpie frame generation source code review
 
-2026-09-21，按用户要求同步上游并检查实际链路。仅源码调查，未改 Veyra 产品代码，未执行新的 Magpie 性能测试。
+2026-09-21, synchronize the upstream and check the actual link according to user requirements. Only source code investigation, no changes to Veyra product code, no new Magpie performance tests performed.
 
-## 来源与同步
+## Source and sync
 
-- 仓库：https://github.com/SAOG0721/Magpie ，experimental 分支，GPLv3。
-- 本地：`E:/项目/Veyra/downloads/magpie-six-issue-audit-20260920`。
-- 已执行 `git fetch origin --prune`、`git ls-remote --symref origin HEAD`。
-- 上游 HEAD 与本地均为 `3841698348bfb246623d4acf791984c8b68a577b`，没有发现比此前固定版本更新的源码；工作区干净。
-- 下列位置均相对此固定提交的 `src/Magpie.Core/`。源码能力不证明用户安装二进制对应此提交。
+- Repository: https://github.com/SAOG0721/Magpie, experimental branch, GPLv3.
+- local:`E:/项目/Veyra/downloads/magpie-six-issue-audit-20260920`. 
+- Executed `git fetch origin --prune`, `git ls-remote --symref origin HEAD`. 
+- Both upstream HEAD and local `3841698348bfb246623d4acf791984c8b68a577b`, no source code newer than the previous fixed version was found; the workspace is clean.
+- The following locations are all submitted relative to this fixed `src/Magpie.Core/`. Source code capabilities do not prove that users install binaries corresponding to this submission.
 
-## DLSS 实际链路
+## DLSS actual link
 
-`Renderer.cpp:493,2794` 创建独立后台线程处理采集和效果，前端负责显示。
-`Renderer.cpp:3539` 附近的 `_CompleteBackendFrame` 在效果完成提交后执行 DLSS，逐张发布生成帧，最后发布原帧。
+`Renderer.cpp:493,2794` Create an independent background thread to handle capture and effects, and the front end is responsible for display.
+`Renderer.cpp:3539` nearby `_CompleteBackendFrame` After the effect is submitted, DLSS is executed, the generated frames are published one by one, and the original frames are finally published.
 
-`DLSSFrameGenerator.cpp:850-892` 每次生成提交 D3D12 命令、Signal，安排 D3D11 Wait，
-随后还在 CPU 上 `WaitForFence(outputReady)`。读取 SDK 的有效性标志后才发布这一张。
-同一生成纹理/allocator 的复用受等待保护。这是逐张串行等待，不是五张补帧免费并发。
-`DLSSFrameGenerator.cpp:523` 将最大生成数 clamp 到3，因此此版本 DLSS 最高4X，不提供6X证明。
+`DLSSFrameGenerator.cpp:850-892` Each build submits D3D12 command, Signal, schedules D3D11 Wait,
+Then also on the CPU `WaitForFence(outputReady)`. This one is published after reading the validity flag of the SDK.
+Reuse of the same generated texture/allocator is protected by wait. This is a frame-by-frame serial wait, not five frame generation free concurrency.
+`DLSSFrameGenerator.cpp:523` Clamp the maximum number of generations to 3, so this version of DLSS is up to 4X and does not provide 6X proof.
 
-`Renderer.cpp:3680-3715` 在同步发布路径等待共享纹理槽可用。前端未消费会反压后台，
-不是无限缓存。`Renderer.cpp:1438` 附近遇到未来呈现期限返回 Retry，让前端继续处理消息，
-不在 FIFO 作业里直接睡到期限。
+`Renderer.cpp:3680-3715` Waiting for the shared texture slot to become available on the synchronous release path. If the front-end is not consumed, it will back-pressure the back-end.
+Not unlimited cache.`Renderer.cpp:1438` Return to Retry when a future rendering deadline is encountered nearby, allowing the front end to continue processing the message.
+Do not sleep until the deadline in the FIFO job.
 
-`FramePresentationTiming.h` 的 CaptureFrameCadence 扣除单独累计的下游槽位等待并平滑
-估计输入周期，再除以倍率；FramePresentationClock 长时间停顿后重新锚定，避免无限追赶。
-这控制的是采集增强器的输出节奏。Veyra 文件播放另有真实 PTS 和音频时钟，不能直接
-用处理速度替代媒体时钟，否则可能引入慢放、音画偏离或更多延迟。
+`FramePresentationTiming.h` The CaptureFrameCadence deducts the separately accumulated downstream slot waits and smoothes
+Estimate the input period and divide it by the magnification; FramePresentationClock re-anchors after a long pause to avoid infinite catching up.
+This controls the output cadence of the capture enhancer. Veyra file playback also has real PTS and audio clocks, which cannot be directly
+Use processing speed instead of media clock, which may introduce slow playback, audio/video skew, or more latency.
 
-## XeSS 实际链路
+## XeSS actual link
 
-`XeSSFGPresenter.cpp:477-487` 创建独立 D3D12 device/direct queue；效果侧是 D3D11。
-`:857-862` 通过共享 fence 的 Signal/Flush/queue Wait 交接输入；`:1043-1044`
-再通过 Signal/D3D11 Wait 约束消费后的复用。独立队列仍有真实数据依赖。
+`XeSSFGPresenter.cpp:477-487` Create a separate D3D12 device/direct queue; the effects side is D3D11.
+`:857-862` Handle input through Signal/Flush/queue Wait of shared fence;`:1043-1044`
+Then use Signal/D3D11 Wait to constrain the reuse after consumption. Independent queues still have real data dependencies.
 
-`XeSSFGTiming.h:14` 的 Submit：优先相邻已接受采集帧的真实时间戳；无可用时间戳时，
-用提交间隔减去已记录的额外等待，使用9样本窗口中位数（启动前两样本取较短者）。
-序列/资源代次/帧号和时间异常触发重置。已接受采集帧间隔不等于游戏产生帧的间隔。
-`:948-951` 将估计同时传给 SDK frameRenderTime 和补丁 sourcePeriodNs。
+`XeSSFGTiming.h:14` Submit: Prioritize the real timestamp of the adjacent accepted capture frame; when no timestamp is available,
+Subtract the recorded extra wait from the commit interval, using the 9-sample window median (the shorter of the first two samples to start).
+Sequence/resource generation/frame number and time exceptions trigger resets. Accepted capture frame interval is not equal to the interval between frames produced by the game.
+`:948-951` Pass estimates to both SDK frameRenderTime and patch sourcePeriodNs.
 
-`XeSSFGPacing.h:362` 的 TsDetour **修改** SDK 时间戳，不只是观察：保留原生锚点，
-按估计输入周期/倍率确定同组子帧步长，修正原生最小值钳制带来的步长。
-过期槽位不逐个顺延到现在，每组重新取锚点，仍允许本组有限追赶突发。
-`:250-269` 的 ScheduleFrame 仍调用原生 scheduler；不能假定 scheduler 只有睡眠，
-Veyra 本轮已证实该处可等待未完成 fence。
+`XeSSFGPacing.h:362` The TsDetour **modifies** SDK timestamps, not just observations: preserves native anchors,
+Determine the step size of the same group of subframes based on the estimated input period/magnification, and correct the step size caused by the original minimum value clamping.
+The expired slots will not be postponed one by one to the present. Each group will retake the anchor point, and this group will still be allowed to catch up with bursts in a limited way.
+`:250-269` The ScheduleFrame still calls the native scheduler; it cannot be assumed that the scheduler only sleeps,
+Veyra has confirmed this round that there is an unfinished fence waiting there.
 
-Veyra 当前候选仅传真实源间隔，默认关闭；时间戳 hook 是只读诊断，未照搬上述改写。
-还有一个需谨慎核对的细节：Magpie extraWaitNs 累计整个 scheduler 调用的墙钟时间，
-可能包含资源等待，不能一律解释为纯节奏等待后扣除。其有有效采集时间戳时优先用时间戳。
+Veyra's current candidate only faxes the true source interval, which is turned off by default; the timestamp hook is a read-only diagnostic and does not copy the above modifications.
+There is another detail that needs to be checked carefully: Magpie extraWaitNs accumulates the wall clock time of the entire scheduler call.
+It may include resource waiting and cannot always be interpreted as pure rhythm waiting and then deduction. If it has a valid capture timestamp, the timestamp will be used first.
 
-## 对 Veyra 的可用价值与边界
+## Available values and boundaries for Veyra
 
-1. **优先价值：明确增强与呈现的所有权交接。** Magpie 两线程和有界槽位降低 CPU
-   相互阻塞的可能；Veyra XeSS 共享图形队列已观察到增强排队对 provider 等待的影响。
-   下一候选必须先证明 provider 消费完毕后的退休 fence，以及 resize/seek/退出如何
-   取消和释放；仅开一个新队列会制造纹理提前复用。已有失败拆队列方案不能原样重试。
-2. **XeSS 时间戳改写可研究，但不是现成成功结论。** 先判断剩余长间隔中资源等待与
-   截止时间等待的占比，再决定是否有必要移植。不得绕过 fence 或人为追加固定延迟。
-3. **前端非阻塞期限处理可作合同参照。** Veyra 已有调度器和 DLSS 独立呈现队列，
-   应检查具体阻塞点，不能把同类架构换名当成新优化。
-4. **不照搬逐张 CPU fence 等待。** 这可能限制提交并降低并行度；Magpie 的复用合同
-   需要它，Veyra 应保留自己的多槽/fence 保护，不能删除安全等待也不能凭空添加等待。
-5. **没有证据证明 Magpie 同负载更稳。** 原生4K与真超分、采集帧率与媒体帧率、
-   DLSS4X与6X、软件提交与屏幕显示都需区分。源码未提供重负载满倍率保证。
+1. **Priority value: Clear enhancement and presentation of ownership handover. ** Magpie two threads and bounded slots reduce CPU
+   Possibility of mutual blocking; effects of enhanced queuing on provider waits have been observed with the Veyra XeSS shared graphics queue.
+   The next candidate must first prove the retirement fence after the provider is consumed, and how to resize/seek/exit
+   Cancel and release; simply opening a new queue will cause textures to be reused early. A failed dequeue solution cannot be retried as it is.
+2. **XeSS timestamp rewriting can be studied, but is not a guaranteed success. ** First determine the resource waiting and the remaining long interval
+   The proportion of waiting time will determine whether transplantation is necessary. No fence bypassing or artificial fixed delays are allowed.
+3. **Front-end non-blocking period processing can be used as a contract reference. ** Veyra already has scheduler and DLSS independent rendering queue,
+   Specific blocking points should be checked, and renaming of similar architectures should not be regarded as new optimizations.
+4. **Does not copy CPU fence waits one by one. ** This may limit commits and reduce parallelism; Magpie's reuse contract
+   It is required that Veyra should retain its own multi-slot/fence protection and cannot remove safe waits nor add waits out of thin air.
+5. **There is no evidence that Magpie is more stable for the same load. ** Native 4K and true super resolution, capture frame rate and media frame rate,
+   DLSS4X and 6X, software submission and screen display all need to be distinguished. The source code does not provide a full rate guarantee for heavy loads.
 
-重试前查 [实验索引](FG_EXPERIMENT_INDEX_2026-09-21.md)。本轮无代码移植，故不新增
-第三方衍生源码；将来移植须记录此固定提交、GPLv3、具体文件和改动至 THIRD_PARTY_NOTICES。
+Check before retry [Experiment Index](FG_EXPERIMENT_INDEX_2026-09-21.md). There is no code migration in this round, so no new additions will be made.
+Third-party derived source code; future ports must record this fixed commit, GPLv3, specific files, and changes to THIRD_PARTY_NOTICES.
 
-## 继续复核：CPU 阻塞与资源归还合同
+## Continue to review: CPU blocking and resource return contracts
 
-2026-09-21 继续只读核对当前 Veyra，未运行新性能测试，未改变产品行为。
+2026-09-21 Continued read-only verification of current Veyra, no new performance tests were run, no product behavior was changed.
 
-- `include/veyra/engine/LiveGpuScheduler.h` 的任务直接在 graph owner 线程执行。
-  `EngineController.cpp:1275,1349` 的任务回调直接调用 presenter；Future deadline
-  可以返回 Pending，但进入 provider Present 后的阻塞不会让出此工作线程。
-  因此 XeSS 的 SDK 等待会阻止同一线程提交下一帧增强。这是源码事实，尚不是
-  已证明可消除的 GPU 空闲：已有 GPU 命令可能仍在执行。
-- `VideoPresenter.cpp:28` 仅为 DLSS 创建独立呈现队列。独立 GPU queue 不等于
-  独立 CPU 提交线程；不能把 Veyra 已有的队列重复包装成 Magpie 式双线程优化。
-- `VideoPresenter.cpp` 在 `ring.submitAndSignal` 后登记
-  `graph.presentationSubmitted`，随后才调用 `sink_.present`。这枚 fence 覆盖
-  应用 blit，不覆盖之后 XeSS 在 Present 中追加的命令。当前 XeSS 未走该独立
-  队列分支，同线程提交和同 GPU 队列排序是现有保护的一部分；未发现据此即可
-  判定当前存在提前复用的证据。
-- `XessPresenter.cpp:262` 使用 UNTIL_NEXT_PRESENT 输入有效期。
-  Magpie `XeSSFGPresenter.cpp:1043` 在 Present 返回后 Signal，再让 D3D11
-  等待这个值。若移植此架构，须查清所用 SDK 对输入消费/内部队列交接的合同，
-  不能把前置 blit fence 当 provider 退休 fence，也不能只凭 CPU 返回判断 GPU 完成。
-- `EnhanceGraph.h:186` 同时检查输出 lease 和 consumer fence；
-  `EnhanceGraph.cpp:1330` 在复用前安排 GPU Wait。但深度、映射运动纹理、
-  presenter 的 backbuffer、描述符和 XeLL cycle 也要有明确归属，单独保护彩色
-  输出不足以允许两个 CPU 线程并发访问现有对象。
+- `include/veyra/engine/LiveGpuScheduler.h` The task is executed directly on the graph owner thread.
+  `EngineController.cpp:1275,1349` The task callback directly calls presenter; Future deadline
+  You can return to Pending, but blocking after entering provider Present will not give up this worker thread.
+  Therefore XeSS's SDK wait prevents the same thread from submitting the next frame of enhancement. This is the source code fact, not yet
+  Proven Eligible GPU Idle: Existing GPU commands may still be executing.
+- `VideoPresenter.cpp:28` Create independent render queues only for DLSS. The discrete GPU queue is not equal to
+  Independent CPU submission thread; Veyra's existing queue cannot be repeatedly packaged into Magpie-style dual-thread optimization.
+- `VideoPresenter.cpp` exist `ring.submitAndSignal` Post registration
+  `graph.presentationSubmitted`, and then call `sink_.present`. This fence covers
+  Applying blit does not overwrite commands that XeSS appends later in Present. Currently XeSS does not have this independent
+  Queue branching, same-thread commit, and same-GPU queue ordering are part of the existing protections; no discovery is made based on this
+  Determine that there is currently evidence of early reuse.
+- `XessPresenter.cpp:262` Use UNTIL_NEXT_PRESENT to enter a validity period.
+  Magpie `XeSSFGPresenter.cpp:1043` After Present returns Signal, let D3D11
+  Wait for this value. If you transplant this architecture, you must find out the contract for input consumption/internal queue handover of the SDK used.
+  You cannot treat the pre-blit fence as a provider retirement fence, nor can you just rely on the CPU return to judge the GPU completion.
+- `EnhanceGraph.h:186` Also check the output lease and consumer fence;
+  `EnhanceGraph.cpp:1330` Schedule GPU Wait before reuse. But depth, mapped motion textures,
+  The presenter's backbuffer, descriptor and XeLL cycle must also have clear ownership, and the colors must be protected separately.
+  The output is not sufficient to allow two CPU threads to access the existing object concurrently.
 
-### 下一候选的准入条件
+### Admission criteria for next candidate
 
-仅在时间线显示 Present 阻塞期间存在可提前提交的独立工作时，考虑有界的
-producer/presenter 交接；不加深队列、不改变倍率、不增加固定等待。
-先建立不可变帧描述与完整输入资源租约，指定 producer-ready 和 provider-consumed
-两端 fence，串行化 Tag/Present/XeLL，定义 seek/resize/退出取消与退休顺序。
-记录当前排队深度下可重叠的实际工作，再做一个有界对照；若 GPU 已持续占满关键
-执行资源，则拆线程可能只有风险，没有吞吐收益。
+Bounded is considered only if there is independent work that can be submitted early while the timeline shows Present blocking
+Producer/presenter handover; does not deepen the queue, does not change the magnification, and does not increase the fixed wait.
+First establish an immutable frame description and a complete input resource lease, specify producer-ready and provider-consumed
+Fence on both ends, serialize Tag/Present/XeLL, define seek/resize/exit cancellation and retirement sequence.
+Record the actual work that can be overlapped under the current queue depth, and then make a bounded comparison; if the GPU continues to fill up the key
+Execution resources, then splitting threads may only have risks and no throughput benefits.
 
-另一路是 Magpie 的 XeSS 时间戳策略，但必须先分离资源等待与期限等待。不能靠
-压短期限把五张图挤在一起、提高 FPS 数字来冒充流畅改善。DLSS 不采用这条 XeSS
-补丁；其预算拒绝/历史预热仍按 P2 单独归因。
+The other way is Magpie's XeSS timestamp strategy, but resource waiting and deadline waiting must be separated first. Can't rely on
+Shorten the deadline, squeeze five images together, and increase the FPS number to pretend to be a smooth improvement. DLSS does not use this XeSS
+Patch; its budget rejection/historical warmup is still attributed separately as P2.

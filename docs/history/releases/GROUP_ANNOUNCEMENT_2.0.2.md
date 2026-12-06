@@ -1,16 +1,16 @@
-Veyra 2.0.2 已发布，本次把 2.0.0 新功能和后续修复一起整理了：
+Veyra 2.0.2 has been released. This time we have organized the new features and subsequent fixes of 2.0.0:
 
-• 全新界面：极简/专业模式、节点编辑、最多四层 NR、独立调色和新版导出队列，支持四种语言。
-• 增加 PC（Sunshine/Moonlight）与实验性 Xbox 串流，与 PS5、采集卡共用增强链。
-• NR 现在有三版可切换：50 系 NVIDIA 原版、Lecram、20–50 系 SF-v2，原有设置保留。
-• 新增自动继续上次：设置中开启后，启动自动恢复视频及进度，或按上次配置打开采集卡；启动页可选极简/专业。
-• 极简和专业模式都加入 1× / 1.5× / 2× / 3× 视频倍速，声音保调。
-• 修复小飞机 RTSS 叠加导致的卡死/异常，默认自动兼容，监控数值只叠在视频上。
-• 修复 Xbox 协商空值和断开时异常，补齐视频反馈；修正 VRR 采集输入反复清空补帧历史的问题。
-• 包含导出遇到 GPU 重置后的断点恢复、抗闪烁关闭后画面定住、继续采集没声音、多层 NR 负载显示和调色效果等修复。
+• New interface: Minimalist/Professional mode, node editing, up to four layers of NR, independent color correction and a new export queue, supporting four languages.
+• Added PC (Sunshine/Moonlight) and experimental Xbox streaming, sharing enhancement chain with PS5 and capture card.
+• NR now has three switchable versions: 50-series NVIDIA original, Lecram, and 20–50 series SF-v2. The original settings are retained.
+• Added automatic resume from last time: After turning it on in settings, start automatic recovery of video and progress, or open the capture card according to the last configuration; the startup page can be minimalist/professional.
+• Both minimalist and professional modes add 1× / 1.5× / 2× / 3× video speed and maintain sound tone.
+• Fixed the stuck/abnormality caused by RTSS superposition of small aircraft. It is automatically compatible by default and the monitoring values are only superimposed on the video.
+• Fix the exception when Xbox negotiates null values and disconnects, and completes the video feedback; fixes the problem of VRR capture input repeatedly clearing the frame generation history.
+• Includes fixes such as breakpoint recovery after GPU reset during export, screen freezing after anti-flicker is turned off, no sound when continuing to capture, multi-layer NR load display and color grading effects.
 
-全屏显存异常自动退窗已改为设置开关，默认关闭。5060 Ti 显存增长根因仍未确认；Xbox 长时间稳定性和主机 VRR 采集效果请受影响的朋友继续反馈，不能保证所有设备都已解决。
+The automatic exit window for abnormal full-screen memory has been changed to a setting switch and is turned off by default. The root cause of the 5060 Ti graphics memory increase has not yet been confirmed; affected friends are asked to continue to provide feedback on the long-term stability of the Xbox and the VRR capture effect of the host. There is no guarantee that all devices have been resolved.
 
-下载只需一个压缩包，完整解压运行 veyra_qml_ui.exe。建议解压到新目录，保留旧版方便回退。小飞机和 OBS 游戏采集同时用时，在 RTSS 给 Veyra 开启 “Use Microsoft Detours API hooking”，或改用 OBS 窗口采集。
+You only need to download a compressed package, decompress it completely and run veyra_qml_ui.exe. It is recommended to unzip to a new directory and keep the old version for easy rollback. When using small aircraft and OBS game capture at the same time, enable "Use Microsoft Detours API hooking" for Veyra in RTSS, or use OBS window capture instead.
 
-下载：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.2
+Download: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.2

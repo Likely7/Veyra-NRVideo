@@ -1,66 +1,66 @@
-# Veyra 2.0.5 · 稳定性、跨厂商导出与性能回归修复
+# Veyra 2.0.5 · Stability, cross-vendor export and performance regression fixes
 
-2026-10-07 · Windows 11 x64 · 正式应用版本。增强运行组件仍保留各自实验/社区性质，不代表NVIDIA、AMD或Intel认证，也不是完整官方DLSS 5集成。
+2026-10-07 · Windows 11 x64 · Official application version. Enhanced runtime components remain experimental/community in nature and do not represent NVIDIA, AMD or Intel certification, nor are they full official DLSS 5 integration.
 
-本次包含公开2.0.4之后的OBS/AMD NR/多层导出修复、PR #19/#20适配，以及补帧选择、FSR导出、显示同步和统计界面性能回归修复。NR强度5、自动/手动画面调控和统一列表/节点预设等2.0.4功能继续保留。
+This time includes OBS/AMD NR/multi-layer export fixes, PR #19/#20 adaptation after the release of 2.0.4, as well as frame generation selection, FSR export, display synchronization and statistics interface performance regression fixes. 2.0.4 functions such as NR intensity 5, automatic/manual picture control and unified list/node presets will continue to be retained.
 
-## 下载与升级
+## Download and upgrade
 
-- NVIDIA：Veyra-2.0.5-NVIDIA-win64-portable.zip。
-- AMD：Veyra-2.0.5-AMD-win64-portable.zip；lmxxf NR目前限定RX9000，需驱动提供HIP 7。
-- 运行只需适合当前显卡的一个完整包。在可写新目录完整解压后启动veyra_qml_ui.exe，先确认基础播放，再逐项开启效果。保留旧版便于回退，勿混装旧DLL或整个runtime目录。
-- 重编译使用本Release的应用源码和依赖源码两个资产；SHA256SUMS及包内manifest用于核对发布者文件，不限制用户自行替换兼容运行库。[源码/构建](BUILD_2.0.5.md)。
+- NVIDIA: Veyra-2.0.5-NVIDIA-win64-portable.zip. 
+- AMD: Veyra-2.0.5-AMD-win64-portable.zip; lmxxf NR is currently limited to RX9000 and requires the driver to provide HIP 7.
+- Running only requires a complete package suitable for your current graphics card. After complete decompression in the writable new directory, start veyra_qml_ui.exe, first confirm the basic playback, and then enable the effects one by one. Keep the old version for easy rollback, and do not mix and install old DLLs or the entire runtime directory.
+- Recompile and use the application source code and dependent source code of this Release; SHA256SUMS and the manifest in the package are used to check the publisher files, and users are not restricted from replacing compatible runtime libraries. [source/build](BUILD_2.0.5.md). 
 
-## 已修复的问题
+## Fixed issues
 
-**统计界面性能回退。** 高频读数不断重启数值动画，在本机320Hz环境产生约320次/秒UI提交，与NR竞争GPU。改为有界33ms更新和像素精度变化判断，保持读数推进、交互与动画；隐藏、关闭动效和零时长时停止无效更新。未减少NR工作、切换软件界面或提高GPU优先级掩盖差距。已确认2.0.3默认是普通优先级，不是高。
+**Statistics interface performance regression. ** High-frequency readings continuously restart numerical animations, resulting in about 320 UI submissions/second in the native 320Hz environment, competing with NR for the GPU. Changed to bounded 33ms update and pixel accuracy change judgment, maintaining reading advancement, interaction and animation; hiding, turning off animation and stopping invalid updates with zero duration. No reduction in NR work, switching software interfaces, or increasing GPU priority masked the gap. It has been confirmed that 2.0.3 defaults to normal priority, not high.
 
-**AMD/Intel补帧默认和旧配置。** 新配置优先选择可用FSR，再回退XeSS；旧配置中不可用DLSS/VFG也按此迁移，保留启用状态及独立列表/节点设置。已可用的手动选择不被覆盖。通用“添加补帧”按所有后端实际能力判断，避免FSR/XeSS可用却因DLSS不可用而禁用入口。
+**AMD/Intel frame generation default and legacy configurations. ** The new configuration will give priority to available FSR, and then fall back to XeSS; DLSS/VFG that are not available in the old configuration will also be migrated accordingly, retaining the enabled status and independent list/node settings. Already available manual selections are not overwritten. The general "Add frame generation" is judged based on the actual capabilities of all backends to avoid disabling the entry because FSR/XeSS is available but DLSS is unavailable.
 
-**FSR补帧视频导出。** 冻结、规划和工作进程保留所选后端与倍率，不再偷偷替换为DLSS而产生错误限制。FSR使用共享图生成可编码帧；FSR4硬件/provider检查保持。XeSS当前接口不提供离线可编码补帧纹理，界面和工作进程会明确拒绝并提示替代选项，本版未实现XeSS补帧导出。
+**FSR frame generation video export. ** Freezing, planning and working processes retain the selected backend and scaling, no longer secretly replacing them with DLSS and causing incorrect restrictions. FSR uses a shared graph to generate codable frames; FSR4 hardware/provider checks remain. The current interface of XeSS does not provide offline encodeable frame generation textures. The interface and work process will explicitly reject it and prompt alternative options. This version does not implement XeSS frame generation export.
 
-**AMD NR黑屏及视频分辨率限制。** 修正lmxxf输出线性颜色契约和共享残差/时域合成。RX9000预览已获用户实卡可用反馈。视频导出最高内部1080p推理，再合成到原工作/输出尺寸，避免把4K输入直接当4K模型推理拒绝；这不等于原生4K NR。图片原尺寸模型预算限制保持，AMD真实HIP高分辨率导出/硬编码仍待实卡复测。
+**AMD NR black screen and video resolution limitations. ** Fix lmxxf output linear color contract and shared residual/temporal synthesis. The RX9000 preview has received feedback from users on the availability of real cards. The video is exported up to internal 1080p inference and then synthesized to the original working/output size to avoid rejecting 4K input directly as 4K model inference; this is not equivalent to native 4K NR. The budget limit of the original size model of the picture is maintained, and AMD's real HIP high-resolution export/hard coding is still to be retested on the actual card.
 
-**多层NR导出。** 冻结每层/全局设置和执行计划，修正离线native尺寸及旧汇总字段不一致，避免预览正常、导出失败或参数遗漏。原版双层NR和SR→NR→FSR→编码链已验证。
+**Multi-layer NR export. ** Freeze each layer/global settings and execution plan, correct the inconsistency of offline native size and old summary fields, and avoid normal preview, export failure or missing parameters. The original double-layer NR and SR→NR→FSR→coding chains have been verified.
 
-**OBS兼容模式UI拖影。** 修正软件QML重绘/脏区域更新导致的滚动残影，保留现有兼容模式和视频GPU处理。完整UI采集仍建议Windows窗口采集；不宣称GPU界面游戏采集限制已消失。
+**OBS compatibility mode UI shadow. ** Fixed scrolling afterimage caused by software QML redraw/dirty area update, retaining existing compatibility mode and video GPU processing. Full UI capture is still recommended for Windows window capture; it is not claimed that GPU interface game capture limitations are gone.
 
-**窗口/全屏显示同步。** Auto明确使用Present(1,0)，手动允许撕裂保留Present(0,ALLOW_TEARING)，同步低排队深度1保持，增加实际参数日志。12组窗口/全屏、队列和同步组合通过API/像素验证；未直接复现用户物理屏幕扫描/VRR的所有撕裂现象，不能保证全部来源/驱动设置消除撕裂。
+** Window/full screen display synchronization. ** Auto explicitly uses Present(1,0), manually allows tearing to retain Present(0, ALLOW_TEARING), synchronizes low queuing depth 1 to retain, and adds actual parameter logs. 12 groups of window/full screen, queue and synchronization combinations have passed API/pixel verification; all tearing phenomena of user physical screen scanning/VRR are not directly reproduced, and tearing cannot be guaranteed to be eliminated by all sources/driver settings.
 
-**GPU优先级。** 请求档位已生效时避免重复写入调度API，保留用户保存选择。该项未单独测得提速，不计入性能收益。
+**GPU priority. ** Avoid repeatedly writing to the scheduling API when the requested gear is already in effect, and retain the user's saved selection. This item has not been independently measured as a speed increase and is not included in the performance gain.
 
-## PR #19 / #20 适配
+## PR #19 / #20 Adaptation
 
-- PR #19：HDR显示输出曲线、调优预设、力度、显示峰值及HDR10 metadata生命周期，适配列表/节点、预设/会话和QML接口。调优默认关闭，关闭/力度0保留原像素；属于显示输出处理，不烘焙进离线导出，不宣称新增自动HDR导出算法。
-- PR #20：MSVC UTF-8日志转换与RemotePlay条件编译；关闭PS5 RemotePlay时保留Moonlight/Xbox所需C编译链。标准和RemotePlay-off构建均通过。
-- HDR验证为GPU像素/软件契约及metadata调用结果，未测实体显示器亮度/色差，未证明Windows/显示器实际采用metadata。暂缓PR #13/#14不在本版。
+- PR #19: HDR display output curve, tuning preset, intensity, display peak and HDR10 metadata life cycle, adaptation list/node, preset/session and QML interface. Tuning is turned off by default, turning off/strength 0 retains the original pixels; it belongs to display output processing, does not bake into offline export, and does not declare a new automatic HDR export algorithm.
+- PR #20: MSVC UTF-8 log conversion and RemotePlay conditional compilation; retain the C compilation chain required by Moonlight/Xbox when turning off PS5 RemotePlay. Both standard and RemotePlay-off builds pass.
+- HDR verification is the result of GPU pixel/software contract and metadata call. The brightness/color difference of the physical display is not measured, and it is not proven that Windows/display actually uses metadata. Suspended PR #13/#14 are not in this version.
 
-## 优化数据与条件
+## Optimize data and conditions
 
-RTX5070/驱动616.56/320Hz；用户GTA VI 4K30，NVIDIA原版NR310.8.0.0，单层内部1080p、总变化1/风格0，画面调控/时域及SR/FG/HDR关闭，实际GPU普通class2。每轮正常播放35–40秒，无压力/竞争负载。数值为一秒GPU平均读数的中位数，不是逐帧P95或屏幕延迟。
+RTX5070/driver 616.56/320Hz; user GTA VI 4K30, NVIDIA original NR310.8.0.0, single-layer internal 1080p, total change 1/style 0, picture control/time domain and SR/FG/HDR turned off, actual GPU ordinary class2. Each round plays normally 35–40 seconds, no pressure/competition load. Values are median one-second average GPU readings, not frame-by-frame P95 or screen latency.
 
-| 对照 | 修复前/旧版 | 修复后 | 结果 |
+| control | Before fix/old version | After repair | result |
 |---|---:|---:|---|
-| 同EXE仅恢复旧统计动画，GTA NR区间 | 6.964ms | 6.559ms | 降低5.80% |
-| 上述同组UI提交 | 320次/秒 | 35次/秒 | 减少89.06% |
-| 原2.0.3与修复后，GTA相邻匹配 | 6.558881ms | 6.559476ms | +0.009%，未再出现约7%差距 |
-| 原2.0.3与修复后，另一4K60素材 | 6.632515ms | 6.590205ms | −0.638% |
+| Same as EXE, only the old statistics animation is restored, GTA NR interval | 6.964ms | 6.559ms | Reduced by 5.80% |
+| The above same group UI submission | 320 times/second | 35 times/second | Reduced by 89.06% |
+| Original 2.0.3 and after fix, GTA adjacent matching | 6.558881ms | 6.559476ms | +0.009%, no more gap of about 7% |
+| Original 2.0.3 and after repair, another 4K60 material | 6.632515ms | 6.590205ms | −0.638% |
 
-上述是fix2阶段匹配/反向因果证据，本版保留同一产品修复。全新2.0.5另用用户GTA视频复核，普通优先级32次观测NR中位6.295ms、视频提交30fps；这是独立单轮检查，不与前表拼接计算额外提速。时钟/覆盖层及其他活动未锁定，结果限列明环境/设置。UI提交减少不等于GPU总占用、端到端延迟或显存减少。[完整调查](../reports/STABILITY_EXPORT_PRIORITY_REPORT_2026-10-06.md)。
+The above is the fix2 stage matching/reverse causality evidence, and this version retains the same product fix. The new 2.0.5 also uses user GTA video review. The median NR of 32 observations with normal priority is 6.295ms and the video submission is 30fps. This is an independent single-round check and is not spliced with the previous table to calculate additional speedup. Clocks/overlays and other activities are unlocked and results are limited to the listed environment/settings. A reduction in UI submissions does not equal a reduction in total GPU usage, end-to-end latency, or video memory. [Full Survey](../reports/STABILITY_EXPORT_PRIORITY_REPORT_2026-10-06.md). 
 
-## 2.0.5实际验收
+## 2.0.5 Actual acceptance
 
-全新生产/相关目标构建13项/513步通过；7项CPU契约套件、真实统计组件6/6、AMD共享图10例、显示同步12组和真实DLSS4X/6X/4X像素/生命周期检查通过。AMD共享图是恒等诊断提供器，不是HIP实卡推理。
+New production/related target build 13 items/513 steps passed; 7 CPU contract suites, 6/6 real statistics components, 10 examples of AMD shared graphs, 12 groups of display synchronization and real DLSS4X/6X/4X pixels/lifecycle checks passed. The AMD shared graph is an identity diagnostic provider, not a HIP real card inference.
 
-FSR2X→H.264及FSR SR→原版NR→FSR2X→HEVC实际导出均60源帧→120编码帧，后者2560×1440；双层原版NR→HEVC为60→60帧。4份输出全部逐帧解码及严格CFR PTS核验通过。实际QML播放、暂停恢复、seek、全屏切换、列表/节点、FSR GUI导出和重启恢复通过。缺NVIDIA运行库的AMD包在RTX上验证选择迁移/入口，不伪装AMD实卡。
+FSR2X→H.264 and FSR SR→original NR→FSR2X→HEVC actually export 60 source frames→120 encoded frames, the latter is 2560×1440; the dual-layer original NR→HEVC is 60→60 frames. All 4 outputs have been decoded frame by frame and passed strict CFR PTS verification. Actual QML playback, pause resume, seek, full screen switching, list/node, FSR GUI export and restart resume passed. For AMD packages that lack NVIDIA runtime libraries, verify and select migration/entry on RTX without pretending to be an AMD real card.
 
-正式包与已测2.0.5共用相同EXE/QML/shaders，分别保留NVIDIA215/AMD694项原组件身份。发布仅更新文档/包元数据，重新进行最终ZIP逐文件/CRC、PE依赖与隔离冷启动核验；实际结果见发布回执。[2.0.5构建验收](RELEASE_2.0.5_ACCEPTANCE_2026-10-07.md)。
+The official package shares the same EXE/QML/shaders as the tested 2.0.5, and retains the original component identities of NVIDIA215/AMD694 respectively. The release only updates the document/package metadata, and re-runs the final ZIP file-by-file/CRC, PE dependency and isolation cold start verification; the actual results are shown in the release receipt. [2.0.5 Build Acceptance](RELEASE_2.0.5_ACCEPTANCE_2026-10-07.md). 
 
-## 已知问题与边界
+## Known issues and boundaries
 
-**NVIDIA显存持续增长尚未定位/修复，按用户决定留待下一版本深入排查。** 本机短测不证明长期不增长，不能把缺失Shutdown、驱动或AMD内存池假说写成根因。本版没有基于这些猜测的生命周期改动。
+**The continued growth of NVIDIA graphics memory has not yet been located/fixed, and will be left for in-depth investigation in the next version according to the user's decision. ** The short-term test of this machine does not prove that it will not grow in the long term, and the hypothesis of missing shutdown, driver or AMD memory pool cannot be written as the root cause. This version has no lifecycle changes based on these speculations.
 
-AMD真实HIP高分辨率导出/硬编码、FSR4 ML实卡、RTX20/30/40全部组合、主机/采集长稳、物理撕裂/VRR/HDR仍有验证缺口。XeSS补帧离线导出、节点离线导出及节点全局NR保护区仍不支持。严重后台掉帧/部分NR TDR不宣称根治。运行库/模型不升级不修改；源码与专有组件隔离，保留patched FFmpeg PS5 slice补丁和静态字幕依赖。
+AMD real HIP high-resolution export/hard coding, FSR4 ML real card, all RTX20/30/40 combinations, host/capture stability, physical tearing/VRR/HDR still have verification gaps. XeSS frame generation offline export, node offline export and node global NR protection zone are still not supported. Serious background frame drops/some NR TDR does not claim to be a cure. The runtime library/model is not upgraded or modified; the source code is isolated from proprietary components, and patched FFmpeg PS5 slice patches and static subtitle dependencies are retained.
 
 ## English
 

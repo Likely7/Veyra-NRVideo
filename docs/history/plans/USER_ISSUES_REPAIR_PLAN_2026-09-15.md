@@ -1,234 +1,234 @@
-# 用户集中反馈修复计划（2026-09-15）
+# User centralized feedback repair plan (2026-09-15)
 
-状态：本地候选已构建并通过软件短测；硬件验收及受限功能仍见第 8 节。分支 `codex/user-issues-repair-20260915`，基线 `6206b5a`。
-范围：视频播放器、采集卡、PS5 串流、增强管线、视频导出和颜色管理。  
-本计划不授权发布新版本、不替换运行组件、不修改显卡驱动。
+Status: The local candidate has been built and passed the software short test; hardware acceptance and limited functionality still see Section 8. branch `codex/user-issues-repair-20260915`, baseline `6206b5a`. 
+Scope: video player, capture card, PS5 streaming, enhancement pipeline, video export and color management.  
+This plan does not authorize the release of new versions, replacement of running components, or modification of graphics card drivers.
 
-## 1. 目标与原则
+## 1. Goals and Principles
 
-本轮目标是把用户反馈拆成可复现、可定位、可回归的工程任务。每项修复必须同时具备：
+The goal of this round is to break down user feedback into reproducible, positionable, and regressable engineering tasks. Each fix must also have:
 
-- 现象对应的日志或测试证据；
-- 明确的状态、队列、时间戳和颜色契约；
-- 可独立回归的自动测试或手工验收步骤；
-- 失败时保留真实错误码，不用“回退成功”掩盖后端失败；
-- 不把一台显卡、一个采集卡或一次成功启动当作全设备兼容证明。
+- Logs or test evidence corresponding to the phenomenon;
+- Explicit status, queues, timestamps, and color contracts;
+- Automated testing or manual acceptance steps that can be independently regressed;
+- Keep the real error code when it fails, and don't use "rollback success" to cover up the backend failure;
+- Do not consider one graphics card, one capture card, or one successful boot as proof of full device compatibility.
 
-播放器、采集卡和串流继续共享 `FrameSource -> EnhanceGraph -> FrameSink`。本轮不复制第二套增强链，也不通过无限队列或阻塞 UI 来掩盖性能问题。
+Players, capture cards and streams continue to be shared `FrameSource -> EnhanceGraph -> FrameSink`. This round does not replicate a second set of enhancement chains, nor does it mask performance issues with infinite queues or blocking UI.
 
-## 2. 当前已知证据
+## 2. Current known evidence
 
-### 已有证据
+### There is evidence
 
-- 采集音频自动同步和启动积压已有独立修复候选；其测试使用合成采集时序和真实 WASAPI 静音输出，仍需反馈用户的真实采集卡复测。
-- 现有串流异常日志中，视频已收到、D3D12VA 已解码，NVOF、SR、FG 初始化均返回成功；随后出现 `swapchain mode rejected requested=3 actual=4`，会话被取消。当前更像显示交换链模式回退处理错误，不能直接归咎于配对或网络。
-- OBS 捕获兼容模式和窗口 resize 已有历史修复文档，但 1.2.0 后仍需用 1.1.0 对照确认是否回归。
-- HDR/SDR 和 HDR10/5.1 已有颜色合同和施工记录，但用户反馈“都发灰”，必须增加端到端灰阶和色块证据。
+- Capture audio automatic synchronization and startup backlog have independent fix candidates; their testing uses synthetic capture timing and real WASAPI mute output, and still requires user feedback for real capture card retesting.
+- In the existing streaming exception log, the video has been received, D3D12VA has been decoded, and the NVOF, SR, and FG initializations have all returned successfully; then an error message appears `swapchain mode rejected requested=3 actual=4`, the session is cancelled. Currently it's more like showing a swap chain mode fallback handling error that can't be directly blamed on the pairing or network.
+- There are historical repair documents for OBS capture compatibility mode and window resize, but after 1.2.0, you still need to check with 1.1.0 to confirm whether it is returning.
+- HDR/SDR and HDR10/5.1 already have color contracts and construction records, but users have reported that they are all gray, and end-to-end grayscale and color block evidence must be added.
 
-### 尚未证明
+### not proven yet
 
-- Dolby Vision 原生解码、RPU 保留和原生输出；不能用 HDR10 代称 Dolby Vision。
-- RTX 4060/4070/4070 Ti 的真实过载边界；不能用 RTX 5070 或 RTX 50 代替 40 系验收。
-- 用户导出日志中 `completed sample queue overflow` 与 BT.2020 错误的完整上下文；需要原始导出日志和输入媒体信息。
-- “PS5 VRR 导致音频数秒延迟”的因果关系；需同一采集卡 VRR 开/关对照。
+- Dolby Vision native decoding, RPU preservation and native output; HDR10 cannot be used as a proxy for Dolby Vision.
+- True overload boundaries for RTX 4060/4070/4070 Ti; RTX 5070 or RTX 50 cannot be substituted for 40 series acceptance.
+- User export log `completed sample queue overflow` Full context with BT.2020 error; original export log and input media information required.
+- The cause and effect relationship of "PS5 VRR causes audio delay of several seconds"; it needs to be compared with the same capture card VRR on/off.
 
-## 3. 分阶段施工顺序
+## 3. Phased construction sequence
 
-### 阶段 A：不可用状态与恢复
+### Phase A: Unavailable state and recovery
 
-优先修复会让用户无法继续使用的错误状态。
+Prioritize fixing error states that will prevent users from continuing to use.
 
-#### A1. PS5 串流增强初始化失败
+#### A1. PS5 streaming enhanced initialization failed
 
-现象：配对成功、收到视频，但点击增强后显示初始化失败或会话被关闭。
+Phenomenon: The pairing is successful and the video is received, but after clicking Enhance, it shows that the initialization failed or the session was closed.
 
-实施：
+Implementation:
 
-1. 将交换链能力探测、请求模式和实际生效模式分开记录。
-2. SDR、HDR、直播兼容和窗口 resize 使用明确的回退顺序；实际模式改变时重新绑定呈现资源，不直接终止串流。
-3. 利用已有传输/解码状态及增强/呈现日志分别定位失败阶段；本轮没有另建五层连接状态机。
-4. NGX/NVOF/XeSS 失败只禁用对应后端，基础视频仍可显示。
-5. 为每个阶段记录 HRESULT、NGX/XeSS 返回值、交换链格式、色彩空间和窗口尺寸。
+1. Record the swap chain capability detection, request mode and actual effective mode separately.
+2. SDR, HDR, live broadcast compatibility and window resize use explicit fallback order; rebind rendering resources when the actual mode changes and do not directly terminate the stream.
+3. Use the existing transmission/decoding status and enhancement/rendering logs to locate the failure stages respectively; no additional five-layer connection state machine was built in this round.
+4. If NGX/NVOF/XeSS fails, only the corresponding backend is disabled, and the basic video can still be displayed.
+5. Log HRESULT, NGX/XeSS return values, swap chain format, color space, and window size for each stage.
 
-验收：配对成功后无增强、NR、SR、DLSS FG、XeSS FG、HDR/SDR、全屏/窗口各启动一次；任何单项失败都不能关闭基础视频。
+Acceptance: After successful pairing, no enhancement, NR, SR, DLSS FG, XeSS FG, HDR/SDR, full screen/window will be started once each; any single failure cannot close the basic video.
 
-#### A2. OBS resize 回归
+#### A2. OBS resize return
 
-现象：1.2.0 起使用 OBS 游戏采集，放大缩小窗口后进入错误状态；1.1.0 无此问题。
+Phenomenon: When using OBS game capture starting from 1.2.0, the error state will occur after zooming in and out of the window; this problem does not exist in 1.1.0.
 
-实施：核查 resize 的实际资源所有权，等待相关旧资源 fence 后重建呈现缓冲；只有增强输入/工作尺寸改变才重建相应图和 reset 历史，纯窗口缩放不能一律重建全部增强。禁止旧 backbuffer 在 GPU 使用期间被释放或复用。
+Implementation: Check the actual resource ownership of resize, wait for relevant old resources to be fenced and rebuild the rendering buffer; only rebuild the corresponding graph and reset history when the enhancement input/working size changes, pure window scaling cannot rebuild all enhancements uniformly. Disables old backbuffers from being freed or reused during GPU use.
 
-验收：连续拖动窗口、最大化/还原、全屏切换、DPI 改变、OBS 同时捕获；检查无黑帧、无错误状态、无旧尺寸资源访问。
+Acceptance: Continuously drag the window, maximize/restore, full-screen switching, DPI change, OBS simultaneous capture; check that there are no black frames, no error status, and no old size resource access.
 
-#### A3. 采集卡断开自动重连
+#### A3. Capture card disconnects and automatically reconnects
 
-实施：检测 DirectShow 设备失效事件、视频样本停止和 WASAPI 端点错误；保留 UI/设置，按 1 至 5 秒封顶退避持续重试原设备，停止可中断等待。成功后恢复原视频格式并重置历史。设备路径或格式合同改变需要重新选择。独立 WASAPI 音频自行恢复；DirectShow 音频启动失败时保留视频，本轮未实现独立音频 pin 热重建。
+Implementation: Detect DirectShow device failure events, video sample stops and WASAPI endpoint errors; retain UI/settings, cap back off by 1 to 5 seconds to continuously retry the original device, stop to interrupt the wait. After success, the original video format will be restored and the history will be reset. Changes to the device path or format contract require reselection. Independent WASAPI audio recovers on its own; video is retained when DirectShow audio startup fails, and independent audio pin hot rebuild is not implemented this time.
 
-验收：拔线/插回、设备被 OBS 占用、设备格式改变、音频端点单独断开、连续断开重连；不切到其他设备，不丢失用户选择。
+Acceptance: unplug/plug back, device occupied by OBS, device format changed, audio endpoint disconnected individually, continuous disconnection and reconnection; no switching to other devices, no loss of user selection.
 
-#### A4. 采集卡选择记忆
+#### A4. capture card select memory
 
-实施：以稳定 `DevicePath` 为主键，显示名仅作展示；保存视频格式、帧率、像素格式和音频端点。启动时优先匹配上次设备，设备不存在时显示未连接，不静默选别的设备。
+Implementation: to stabilize `DevicePath` Main key, display name is for display only; saves video format, frame rate, pixel format and audio endpoint. When starting, the last device will be matched first. If the device does not exist, it will be displayed as not connected, and other devices will not be selected silently.
 
-验收：重启软件、拔插设备、同名设备并存、设备顺序改变、旧配置升级；配置文件不得保存临时枚举序号作为唯一标识。
+Acceptance: Restart the software, unplug and unplug devices, coexistence of devices with the same name, change of device order, and upgrade of old configurations; configuration files must not save temporary enumeration serial numbers as unique identifiers.
 
-### 阶段 B：颜色与输入格式
+### Phase B: Color and Input Format
 
-#### B1. HDR/SDR 发灰
+#### B1. HDR/SDR gray
 
-实施：每帧或每源显式记录 `matrix/range/transfer/format`，统一进入 linear working color；SDR 不走 HDR tone mapping，HDR 根据显示器能力选择 HDR 输出或明确 tone map 到 SDR；禁止重复转换。
+Implementation: Explicit logging per frame or per source `matrix/range/transfer/format`, uniformly enter linear working color; SDR does not use HDR tone mapping, HDR selects HDR output or clear tone map to SDR according to the display capability; repeated conversion is prohibited.
 
-验收素材：SDR 黑白灰阶、BT.709 色块、BT.2020/PQ、HLG、full/limited range。验收日志必须能解释输入、工作空间和输出，不以截图肉眼作为唯一证据。
+Acceptable materials: SDR black and white gray scale, BT.709 color block, BT.2020/PQ, HLG, full/limited range. The acceptance log must be able to explain the input, workspace and output, and not use screenshots to the naked eye as the only evidence.
 
-#### B2. 视频导出 BT.2020 转换失败
+#### B2. Video export BT.2020 conversion failed
 
-实施：导出前以首个实际解码帧确定颜色合同，保留首帧供导出。SDR 支持 BT.601/709 和 BT.2020 NCL 转换；HDR 使用 PQ/HLG 到 HEVC Main10 HDR10。当前未新增 HDR 转 SDR 导出选择器；预览强制 SDR 不改变导出合同。BT.2020 CL 仍明确拒绝。
+Implementation: Use the first actual decoded frame to determine the color contract before exporting, and reserve the first frame for export. SDR supports BT.601/709 and BT.2020 NCL conversion; HDR uses PQ/HLG to HEVC Main10 HDR10. There is currently no new HDR to SDR export selector; preview forcing SDR does not change the export contract. BT.2020 CL remains unequivocally rejected.
 
-验收：导出输出帧数、PTS、颜色元数据和解码回验一致；HDR 输入不得触发 `BT.2020 input is not supported by BT.601/709 SDR conversion`。
+Acceptance: Export output frame number, PTS, color metadata and decoding backtest are consistent; HDR input must not trigger `BT.2020 input is not supported by BT.601/709 SDR conversion`. 
 
 #### B3. Dolby Vision
 
-分三层交付：
+Delivered in three tiers:
 
-1. 识别 Profile、基础层和 RPU 是否存在；
-2. 先提供基础层兼容播放，或明确转换为 HDR10/SDR；
-3. 只有确认 RPU 解码、编码器、Windows 显示链和授权后，才评估原生 Dolby Vision 输出。
+1. Identify whether Profile, base layer and RPU exist;
+2. Provide base layer compatible playback first, or explicitly convert to HDR10/SDR;
+3. Native Dolby Vision output is only evaluated after confirming RPU decoding, encoder, Windows display chain, and authorization.
 
-完成前 UI 必须标明“兼容播放/转换”，不得宣称原生 Dolby Vision。
+The UI must be labeled "Compatible for playback/conversion" before completion and must not claim to be native Dolby Vision.
 
-### 阶段 C：播放器交互和流畅性
+### Phase C: Player interaction and fluidity
 
-#### C1. Seek、全屏进度和快捷键
+#### C1. Seek, full screen progress and shortcut keys
 
-实施：沿用拖动期间显示目标位置、松开提交与最新请求覆盖旧请求的机制；清理首帧缓存和过期 seek 结果。解码和 seek 在现有 EngineController 工作线程执行，UI 不等待；本轮没有增加独立预解码线程。全屏保留进度条、鼠标唤醒和键盘焦点；左右方向键默认前后10秒。
+Implementation: Inherit the mechanism of displaying the target position during dragging, releasing the commit and overwriting the old request with the latest request; cleaning up the first frame cache and expired seek results. Decoding and seek are executed in the existing EngineController worker thread, and the UI does not wait; no independent pre-decoding thread is added in this round. The progress bar, mouse wake-up and keyboard focus are retained in full screen; the left and right arrow keys default to 10 seconds before and after.
 
-验收：4K 文件连续拖动、拖到末尾、反复前后跳、全屏/窗口切换、音频恢复；不出现先弹回旧位置再跳转的视觉回弹。
+Acceptance: Continuous dragging of 4K files, dragging to the end, repeated forward and backward jumps, full screen/window switching, audio recovery; no visual rebound of first bouncing back to the old position and then jumping.
 
-#### C2. 播放器流畅性
+#### C2. Player fluency
 
-先测量再优化：记录解码等待、增强等待、GPU fence、呈现 deadline、UI 消息延迟、队列长度和丢弃原因。消除 UI 等待解码、每帧 CPU fence wait、旧 seek 结果提交和无界任务队列。
+Measure first, then optimize: log decode waits, boost waits, GPU fences, rendering deadlines, UI message delays, queue lengths, and drop reasons. Eliminate UI waits for decoding, per-frame CPU fence waits, old seek result submissions, and unbounded task queues.
 
-实时预览可以丢弃过期增强工作，但不能把导出路径改成丢帧，也不能放慢音频制造同步假象。
+Live preview can discard expired enhancement work, but it cannot change the export path to dropped frames, nor can it slow down the audio to create synchronization artifacts.
 
-#### C3. UI 闪烁
+#### C3. UI flickering
 
-排查 Win32 无效区域、交换链重建清屏、DPI resize 和控件重建。改为差异更新控件，画面层与 UI 层分离，交换链重建期间保留上一帧或明确的加载状态。
+Troubleshoot Win32 invalid areas, swap chain rebuild clear screen, DPI resize and control rebuild. Change to differential update control, the picture layer is separated from the UI layer, and the previous frame or explicit loading state is retained during swap chain reconstruction.
 
-验收：模式切换、全屏、resize、错误提示、滚动和参数实时修改截图回归；检查无黑屏闪烁和控件跳动。
+Acceptance: Mode switching, full screen, resize, error prompts, scrolling and parameter real-time modification screenshots return; check that there is no black screen flickering and control jumping.
 
-### 阶段 D：内部处理分辨率和性能
+### Phase D: Internal Processing Resolution and Performance
 
-#### D1. NR 内部处理分辨率
+#### D1. NR internal processing resolution
 
-增加 `480p / 720p / 900p / 1080p / 1440p` 挡位。它们表示 NR/增强工作尺寸，不改变最终输出尺寸；按源宽高比计算实际 extent，显示源/内部/输出三组分辨率。
+Increase `480p / 720p / 900p / 1080p / 1440p` gear. They represent the NR/enhanced working size, which does not change the final output size; the actual extent is calculated according to the source aspect ratio, and the three sets of source/internal/output resolutions are displayed.
 
-每档记录显存、GPU 时间、实际处理 FPS 和丢帧；默认仍保持现有设置兼容，不擅自替换用户已保存的设置。
+Each file records video memory, GPU time, actual processing FPS and dropped frames; the default settings remain compatible with existing settings and do not replace user-saved settings without authorization.
 
-#### D2. 40 系过载
+#### D2. 40 series overload
 
-先区分真实 GPU 超时、队列积压、显存不足和错误阈值。记录每阶段 GPU 时间、显存预算/占用、队列深度、后端和驱动版本。持续过载沿用有界实时预览调度，并提示用户选择较低内部尺寸；不擅自修改已选分辨率或效果，不能直接把目标帧率锁30并伪装成正常。
+Let’s first differentiate between real GPU timeouts, queue backlogs, memory shortages, and error thresholds. Record GPU time, memory budget/occupancy, queue depth, backend and driver version for each stage. Continuous Overload continues to use bounded real-time preview scheduling, and prompts the user to select a lower internal size; the selected resolution or effect cannot be modified without authorization, and the target frame rate cannot be directly locked at 30 and pretended to be normal.
 
-验收至少覆盖 RTX 4060、4070、4070 Ti；本机没有对应实卡时只做代码和日志验证，不宣称硬件通过。
+The acceptance test covers at least RTX 4060, 4070, and 4070 Ti; if the machine does not have a corresponding real card, only code and log verification will be performed, and the hardware will not be declared to have passed.
 
-#### D3. FG/XeSS 计时与冗余
+#### D3. FG/XeSS Timing and Redundancy
 
-统一 GPU timestamp/fence 接口，分开显示 GPU 执行、CPU 提交、等待和呈现时间。后端不提供硬件时间戳时显示“未提供”，不能把0或未知参与总延迟。审计 NR、SR、光流、FG 是否重复等待或重复计入总延迟。
+Unify the GPU timestamp/fence interface to display GPU execution, CPU submission, waiting and rendering times separately. When the backend does not provide hardware timestamps, "Not Provided" is displayed, and 0 or unknown cannot be added to the total delay. Audit whether NR, SR, optical flow, and FG are repeatedly waited or included in the total delay.
 
-#### D4. FG 后端失败
+#### D4. FG backend failed
 
-按 NR/SR/FG/光流/NGX 核心/基础资源标注失败归属，原始 SDK/HRESULT/SEH 在日志保留。UI 显示后端及失败恢复提示，错误码当前需查看日志。健康 GPU 上禁用失败后端及其依赖，保留基础播放；设备丢失等基础故障仍报错。XeSS 呈现失败需丢弃未提交命令、重建调度器和交换链，不能仅 cancel 后继续使用已失败调度器。
+Mark the failure attribution according to NR/SR/FG/optical flow/NGX core/basic resources, and the original SDK/HRESULT/SEH is retained in the log. The UI displays backend and failure recovery prompts. You need to check the log for error codes. Disable the failed backend and its dependencies on healthy GPUs and retain basic playback; basic faults such as device loss will still report errors. XeSS rendering failure requires discarding uncommitted commands, rebuilding the scheduler and swap chain. You cannot just cancel and continue to use the failed scheduler.
 
-### 阶段 E：视频导出队列
+### Stage E: Video Export Queue
 
 #### E1. completed sample queue overflow
 
-源码确认该告警来自 `include/veyra/diagnostics/GpuTimer.h` 的 GPU 计时样本队列（上限64），并非视频帧队列。先核对订阅者和消费路径，修复无消费者时的订阅及计时样本丢失，日志明确区分遥测与视频帧。另独立审计真实导出帧队列与背压，不能凭此告警断言导出帧堆积。`flow=0 fallback=single-image` 需按实际来源与是否有历史判断，不能与样本溢出合并归因。
+The source code confirms that the alarm comes from `include/veyra/diagnostics/GpuTimer.h` The GPU timing sample queue (maximum 64), not the video frame queue. First check the subscribers and consumption paths, fix the loss of subscription and timing samples when there are no consumers, and clearly distinguish telemetry and video frames in the log. In addition, the actual export frame queue and back pressure are independently audited, and this alarm cannot be used to assert export frame accumulation.`flow=0 fallback=single-image` It needs to be judged based on the actual source and whether there is history, and the attribution cannot be combined with sample overflow.
 
-验收：导出长视频、4K、FG 开关、场景切换和 HDR；检查队列峰值、最终归零、帧数、PTS 连续性、取消清理和输出可解码。
+Acceptance: Export long video, 4K, FG switches, scene switches, and HDR; check queue spikes, final zero, framerate, PTS continuity, cancel cleanup, and output decodability.
 
-## 4. 依赖关系与交付批次
+## 4. Dependencies and delivery batches
 
-### 批次 1：A1、A2、A3
+### Batch 1: A1, A2, A3
 
-目标：不再因串流初始化、窗口变化或采集卡断开进入不可恢复状态。
+Goal: No longer enter an unrecoverable state due to stream initialization, window change or capture card disconnection.
 
-### 批次 2：B1、B2、C1
+### Batch 2: B1, B2, C1
 
-目标：先统一颜色，再修 seek/全屏交互；否则后续性能对比没有可信画面和时间线。
+Goal: Unify the colors first, and then fix the seek/full-screen interaction; otherwise, there will be no credible images and timelines for subsequent performance comparisons.
 
-### 批次 3：A4、C2、C3、D1
+### Batch 3: A4, C2, C3, D1
 
-目标：改善重复操作、低配置可用性和日常流畅度。
+Goal: Improve repetitive operations, low-configuration usability, and daily smoothness.
 
-### 批次 4：D2、D3、D4、E1
+### Batch 4: D2, D3, D4, E1
 
-目标：处理后端失败、40系过载、计时不完整和导出队列问题。
+Goal: Handle backend failure, 40 series overload, incomplete timing and export queue issues.
 
-### 批次 5：B3
+### Lot 5: B3
 
-目标：在兼容播放和 HDR 转换稳定后再评估 Dolby Vision，不把未验证的原生输出塞进主线。
+Goal: Evaluate Dolby Vision after compatible playback and HDR conversion are stable, without stuffing unverified native output into the mainline.
 
-## 5. 每批次固定验收合同
+## 5. Fixed acceptance contract for each batch
 
-- 构建成功，记录实际构建命令和依赖路径；
-- 相关单元/集成测试通过，失败日志保留；
-- 至少一个真实 GUI 短测；
-- 记录输入、工作、输出分辨率与颜色合同；
-- GPU/NGX/XeSS/NVOF 返回值和 HRESULT 进入日志；
-- 不将运行组件、SDK、模型、用户配置或测试媒体提交源码 Git；
-- 未接用户硬件时明确写“未执行”，不拿合成测试冒充实卡验收；
-- 本轮不自动发布版本，发布需要另行明确授权。
+- The build is successful and the actual build command and dependency path are recorded;
+- Relevant unit/integration tests pass and failure logs are retained;
+- At least one short test of a real GUI;
+- Document input, job, output resolution and color contracts;
+- GPU/NGX/XeSS/NVOF return values and HRESULT are entered into the log;
+- Do not submit source code for running components, SDKs, models, user configurations or test media to Git;
+- When the user hardware is not connected, clearly write "not executed", and do not use synthetic tests to pretend to be full card acceptance;
+- Versions will not be released automatically in this round, and release requires explicit authorization.
 
-## 6. 当前需要的外部证据
+## 6. External evidence currently required
 
-施工前优先收集：
+Priority collection before construction:
 
-1. 桌面“串流异常.log”已读取：呈现模式 requested=3 actual=4 被误拒绝，修复后还需反馈设备复测；
-2. 视频导出失败的完整日志、输入文件信息和导出设置；
-3. 4070/4070 Ti 过载日志，包含驱动版本、源分辨率、内部处理分辨率和所有效果开关；
-4. HDR/SDR 发灰各一份源媒体或采集卡颜色日志；
-5. OBS resize 回归的1.1.0与1.2.0日志；
-6. 采集卡断连、重新插入和设备枚举日志。
+1. Desktop "Streaming exception.log" has been read: the presentation mode requested=3 actual=4 was mistakenly rejected. After repair, the device needs to be fed back for retest;
+2. Complete log of video export failures, input file information and export settings;
+3. 4070/4070 Ti overdrive log, including driver version, source resolution, internal processing resolution and all effects switches;
+4. HDR/SDR gray each source media or capture card color log;
+5. OBS resize regression 1.1.0 and 1.2.0 logs;
+6. capture card disconnect, reinsertion and device enumeration logs.
 
-在这些证据到齐前，可以先施工 A4、C1、C3 和日志/状态框架；不能声称已经解决用户设备上的 B1、D2、E1 或 A1。
+Until this evidence is available, A4, C1, C3, and the log/status framework can be constructed; one cannot claim to have resolved B1, D2, E1, or A1 on the user's device.
 
-上述文字是最初证据收集顺序；截至本次候选，本机可执行的修复和检查已推进，以下记录为实际交付状态。
+The above text is the initial evidence collection sequence; as of this candidate, the repairs and inspections that can be performed on this machine have been advanced, and the following records are the actual delivery status.
 
-## 7. 明确不做的事情
+## 7. Make it clear what not to do
 
-- 不通过增加缓冲解决卡顿；这会把卡顿变成更高延迟。
-- 不用“系统 HDR 没开”解释所有发灰现象；必须先核对颜色合同。
-- 不把 HDR10、HLG 或基础层播放宣称为 Dolby Vision。
-- 不把一台 RTX 50 的结果推广到 RTX 40 全系列。
-- 不用0、未知或软件提交时间伪造 XeSS/FG GPU 耗时。
-- 不把导出队列溢出、flow fallback 和颜色转换错误合并成一个笼统的“性能不足”。
+- Don't solve stutter by increasing buffering; this will turn stutter into a higher latency.
+- Don't use "system HDR is not turned on" to explain all graying; you must check the color contract first.
+- HDR10, HLG or base layer playback is not claimed as Dolby Vision.
+- Do not generalize the results of one RTX 50 to the entire RTX 40 series.
+- Do not use 0, unknown or software submission time to fake XeSS/FG GPU time.
+- Not combining export queue overflow, flow fallback, and color conversion errors into one general "performance shortcoming".
 
-## 8. 逐项交付状态
+## 8. Item-by-item delivery status
 
-**颜色结论修订：**用户随后报告同视频、无增强时Veyra偏暗。第6项及第9节的BT.1886旧测试只能证明代码按错误预期执行，不能证明播放颜色正确。已用同一实际视频的软/硬解逐像素和呈现缓冲检查推翻并修复；最新证据与候选身份以 `SDR_CODE_VALUE_ROUNDTRIP_REPAIR_2026-09-15.md` 为准，旧候选hash及色彩通过记录保留作追溯。
+**Color conclusion revised: **Users subsequently reported that the same video, without enhancement, was darker on Veyra. The old BT.1886 tests in Item 6 and Section 9 can only prove that the code executes as expected, but cannot prove that the colors played are correct. Overturned and fixed with software/hardware decoding of the same actual video, pixel-by-pixel and render buffer checks; latest evidence and candidate identification with `SDR_CODE_VALUE_ROUNDTRIP_REPAIR_2026-09-15.md` The old candidate hashes and colors are retained for retroactive purposes through record keeping.
 
-| 用户序号 | 本轮实现 | 当前证据与剩余验收 |
+| User serial number | This round of realization | Current evidence and remaining acceptance |
 | --- | --- | --- |
-| 1 采集卡记忆 | 原子保存稳定视频路径、格式语义键、音频端点及颜色选择；缺失时提示重新选择 | Unicode/配置往返测试通过；同名多卡、枚举变序待实卡 |
-| 2 播放器 seek/流畅性 | 清除过期首帧缓存、跳过已被替代目标、记录解码至首帧耗时；保留 UI 即时目标 | 用户 4K 文件 6 次远距跳转及暂停连续跳转通过，157 至339ms；没有修改前对照，不宣称达到 PotPlayer 速度 |
-| 3 UI 闪烁 | 正在播放的视频 surface 不再被 GDI WM_PAINT 涂黑；窗口 resize 不重建整条增强图 | UI 合同与 GUI 短测通过；尚未逐页视觉验收，不能认定所有闪烁消除 |
-| 4 采集断开重连 | DirectShow 事件/3秒断帧触发同设备重连，1至5秒退避，恢复原格式/颜色合同及新 epoch；WASAPI 原端点持续恢复 | WASAPI 无效端点超过旧3次限制及中止退避测试通过；物理拔插未执行；DirectShow 音频单独初始失败没有自动 pin 重建 |
-| 5 全屏进度/快进 | 沿用全屏自动隐藏/唤醒进度条；增加左右方向键前后10秒，不占用其他数值滑条或输入框 | 暂停 seek/resume 与 UI 合同通过；方向键实操待用户验收 |
-| 6 HDR/SDR 灰 | 修正BT.1886工作解码与sRGB输出不互逆导致的压暗；文件与显式BT.709采集保留SDR代码值；保留HDR及广色域合同 | 真实文件软/硬解同帧最大偏差从13.31降至0.63级，呈现新增偏差0；HDR回归通过。其他播放器设置及用户设备仍需复测 |
-| 7 NR 分辨率 | 480/720/900/1080/1440/native，保持宽高比，缩小内部 NR/flow，输出及导出尺寸不随档位缩水 | 设置往返、纵横比和导出尺寸合同通过；各档硬件性能曲线未测 |
-| 8 OBS resize | 接受合法 flip 模式替代；暂时 ResizeBuffers 失败时保留旧缓冲并延迟重试，检查设备状态 | 同一窗口1920/2560/3840反复 resize、普通/捕获兼容模式真实GPU读回一致；未加载 OBS hook 复现反馈设备 |
-| 9 Dolby Vision | 识别配置/RPU，P7及明确兼容的P8/P10走HDR10/HLG/SDR基础层；P5/未知兼容或颜色不匹配拒绝并说明 | 路由合同通过；真实DV媒体未验收。未实现 RPU/增强层重建或原生 DV 输出 |
-| 10 FG 后端失败 | 初始化/运行按失败组件降低效果，UI显示实际应用设置；XeSS呈现失败重建后继续播放，可手动重新启用 | 真实 NR/XeSS 启用、注入故障、恢复、同会话重开均通过；注入故障不是反馈者真实硬件错误复现 |
-| 11 XeSS计时/冗余 | 外层循环持续收取GPU计时，暂停/图像也消费；XeSS内部计时明确不可测，不填假0 | 合同与软件短测通过；SDK未提供内部GPU计时，不能声称实现精确XeSS耗时 |
-| 12 导出问题 | 确认旧overflow为遥测队列；修正订阅消费和日志；导出由实际首帧确定HDR/bitdepth，完整保留源帧 | H.264/HEVC原生4K 2X帧数、音轨、取消检查通过；PQ导出30帧Main10/2020/PQ+5.1通过；反馈者原文件/完整日志仍缺 |
-| 13 40系过载 | 用同帧GPU执行区间估算恢复预算，排除CPU迟轮询，把同帧FG成本从同帧总成本扣除，避免误锁补帧 | 本机NR+2X注入70ms阻塞后自动恢复，约13→46fps、生成约19fps；不是稳定60fps或40系实卡证明 |
-| 14 PS5初始化失败 | 修复 requested=3 actual=4 合法flip交换链被误拒绝，后端失败可保留基础播放 | 本地交换链/恢复测试通过；未重新连接用户PS5实测，不宣称网络或配对故障根治 |
+| 1 capture card memory | Atomic save stabilizes video path, format semantic key, audio endpoint and color selection; prompts to reselect if missing | Unicode/configuration round-trip test passed; multiple cards with the same name, enumeration change order waiting for real cards |
+| 2 player seek/fluency | Clear the expired first frame cache, skip the replaced target, record the time taken to decode to the first frame; retain the UI instant target | User 4K file passed 6 long-distance jumps and paused continuous jumps, 157 to 339ms; no comparison before modification, no claim to reach PotPlayer speed |
+| 3 UI flashing | The video surface being played is no longer blackened by GDI WM_PAINT; window resize does not rebuild the entire enhancement map | UI contract and GUI short test passed; page-by-page visual acceptance has not yet been completed, and all flickering cannot be determined to be eliminated. |
+| 4 capture disconnect and reconnect | DirectShow event/3 seconds frame break triggers reconnection to the same device, 1 to 5 seconds back off, restores original format/color contract and new epoch; WASAPI original endpoint continues to restore | WASAPI invalid endpoint exceeded the old 3 times limit and the abort backoff test passed; physical unplugging was not performed; DirectShow audio alone failed initialization without automatic pin reconstruction |
+| 5 Full screen progress/fast forward | Continue to use the full-screen automatic hiding/awakening progress bar; add the left and right direction keys for 10 seconds, and do not occupy other value sliders or input boxes | Pause seek/resume and UI contract approved; direction key operation awaits user acceptance |
+| 6 HDR/SDR gray | Corrected the suppression caused by non-reciprocity between BT.1886 working decoding and sRGB output; retain SDR code values for files and explicit BT.709 capture; retain HDR and wide color gamut contracts | The maximum deviation of real file soft/hardware decoding in the same frame dropped from 13.31 to 0.63, showing a new deviation of 0; HDR regression passed. Other player settings and user equipment still need to be retested |
+| 7NR resolution | 480/720/900/1080/1440/native, maintain the aspect ratio, reduce the internal NR/flow, and the output and export size will not shrink with the gear. | The contract for setting round trip, aspect ratio and export size is passed; the performance curve of each hardware level has not been tested. |
+| 8 OBS resize | Accept legal flip mode overrides; retain old buffers and delay retry on temporary ResizeBuffers failure, check device status | The same window 1920/2560/3840 is repeatedly resized, and the real GPU read back is consistent in normal/capture compatibility mode; OBS hook recurrence feedback device is not loaded |
+| 9 Dolby Vision | Identify the configuration/RPU, P7 and clearly compatible P8/P10 go to the HDR10/HLG/SDR base layer; P5/unknown compatibility or color mismatch reject and explain | The routing contract passed; the real DV media was not accepted. No RPU/enhancement layer reconstruction or native DV output implemented |
+| 10 FG backend failed | Initialization/running reduces the effect according to failed components, and the UI displays the actual application settings; XeSS continues to play after failure and reconstruction, and can be manually re-enabled. | Real NR/XeSS enablement, fault injection, recovery, and re-opening of the same session all pass; the fault injection is not a recurrence of the reporter's real hardware error |
+| 11 XeSS Timing/Redundancy | The outer loop continuously collects GPU timing, and pauses/images are also consumed; XeSS internal timing is clearly unmeasured, so do not fill in false 0 | The contract and software short test passed; the SDK does not provide internal GPU timing and cannot claim to achieve accurate XeSS time-consuming |
+| 12 Export issues | Confirm that the old overflow is the telemetry queue; correct subscription consumption and logs; export the HDR/bitdepth determined by the actual first frame, and completely retain the source frame | H.264/HEVC native 4K 2X frame number, audio track, cancellation check passed; PQ export 30 frames Main10/2020/PQ+5.1 passed; the original file/complete log of the feedback person is still missing |
+| 13 40 series overload | Use the GPU execution interval of the same frame to estimate the recovery budget, eliminate CPU late polling, and deduct the FG cost of the same frame from the total cost of the same frame to avoid accidentally locking the frame generation | The native NR+2X injects 70ms of blocking and automatically recovers, about 13→46fps, generating about 19fps; it is not a stable 60fps or 40 series real card proof |
+| 14 PS5 initialization failed | Repair requested=3 actual=4 legal flip swap chain was mistakenly rejected, backend failure can retain basic playback | Local swap chain/recovery test passed; actual test on user PS5 without reconnecting, no claim to have cured the network or pairing failure |
 
-## 9. 实际验证与候选入口
+## 9. Actual verification and candidate entries
 
-最终构建目录：`out/build/audio-continuity-repair-20260915`。依赖仍为带PS5 slice补丁及dav1d的FFmpeg，RemotePlay ON，原有运行组件未替换。
+Final build directory:`out/build/audio-continuity-repair-20260915`. The dependency is still FFmpeg with PS5 slice patch and dav1d, RemotePlay ON, and the original running components have not been replaced.
 
-命令均在项目根目录执行，单项限制不超过300秒：
+The commands are executed in the project root directory, and the single limit does not exceed 300 seconds:
 
 ```powershell
 cmd.exe /c out\build\veyra-build-x64-release.cmd
@@ -236,38 +236,38 @@ out/build/audio-continuity-repair-20260915/veyra_repair_contract_tests.exe
 out/build/audio-continuity-repair-20260915/veyra_ui_contract_tests.exe out/user-issues-ui-unique
 out/build/audio-continuity-repair-20260915/veyra_wasapi_input_tests.exe --invalid
 out/build/audio-continuity-repair-20260915/veyra_source_fidelity_tests.exe
-# 下列集成测试经 scripts/run-short-test.ps1 包装，最长180秒：
-# veyra_live_presentation_tests.exe <用户4K文件> <独立日志目录> --backend-recovery
-# 同上 --seek-stress / --file-fg-recovery
+# The following integration tests are wrapped in scripts/run-short-test.ps1 and can last up to 180 seconds:
+# veyra_live_presentation_tests.exe <User 4K file> <Independent log directory> --backend-recovery
+# Same as above --seek-stress / --file-fg-recovery
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root . -BuildDirectory out/build/audio-continuity-repair-20260915
 ```
 
-- 最终构建 `logs/user-issues-build-20260915-k.log` exit0。
-- 合同137项失败0：`logs/user-issues-contract-i.log`；UI：`logs/user-issues-ui-j.log`；WASAPI：`logs/user-issues-wasapi-invalid-i.log`；重复resize：`logs/user-issues-resize-i.log`，均exit0。
-- NR及XeSS完整恢复：`logs/user-issues-backend-recovery-k.stdout.log` 与同名目录 `engine.log`，12项全部通过，exit0。实际NGX Init/CreateFeature18返回0x1（Success），NVOF Create状态0；故障注入均明确标注 `backend-test`。
-- seek：`logs/user-issues-seek-j/engine.log`，344.930/643.709/12/450/28/700秒目标首次呈现耗时266.533/157.017/284.033/339.187/236.143/288.996ms，解码96/48/112/150/92/106帧；暂停最新61秒目标221.771ms。关键帧至目标解码仍是主要等待来源。
-- 过载恢复：`logs/user-issues-fg-recovery-h.log`；无重开音频、无修改所选配置即恢复补帧。
-- HDR GPU：`logs/user-issues-hdr-color-20260915.log`；SDR/采集色块和源保真见对应 `user-issues-source-fidelity-20260915`、`user-issues-capture-color-20260915` 日志。
-- 最终delivery：`logs/delivery/23d9cf72ba7a463aacda42f56be591e3/result.json`，47.98秒，软件短测通过，明确标注采集实卡待验收。先前j版也通过，本次因补XeSS恢复重跑。
-- HDR导出：`scripts/run-short-test.ps1` 使用 `pq-tagged-51.mp4 --no-nr --no-sr --no-fg --hevc --export-out logs/user-issues-hdr-export-k.mp4`，60秒上限，exit0；外部ffprobe完整解码计数得到HEVC Main10/yuv420p10le/BT.2020 NCL/PQ/30帧、AAC 6声道5.1。
-- 中途失败：ResetReason枚举名与缺少标准头导致构建失败已修复；backend-recovery-i因测试参数白名单遗漏提前exit2，补白名单后j/k通过。一次ffprobe使用了不存在的依赖bin路径，改用已安装CLI后成功；这些失败不计为通过。
+- final build `logs/user-issues-build-20260915-k.log` exit0. 
+- Contract item 137 failed 0:`logs/user-issues-contract-i.log`; UI: `logs/user-issues-ui-j.log`; WASAPI: `logs/user-issues-wasapi-invalid-i.log`; Repeat resize:`logs/user-issues-resize-i.log`, both exit0.
+- NR and XeSS complete recovery:`logs/user-issues-backend-recovery-k.stdout.log` directory with the same name `engine.log`, all 12 items passed, exit0. Actual NGX Init/CreateFeature18 returns 0x1 (Success), NVOF Create status is 0; fault injection is clearly marked `backend-test`. 
+- seek: `logs/user-issues-seek-j/engine.log`, 344.930/643.709/12/450/28/700 seconds The first presentation of the target takes 266.533/157.017/284.033/339.187/236.143/288.996ms, decoded 96/48/112/150/92/106 frames; paused latest 61 second target 221.771ms. Keyframe-to-target decoding is still the main source of waits.
+- Overload recovery:`logs/user-issues-fg-recovery-h.log`;Restore frame generation without restarting audio or modifying selected configuration.
+- HDR GPU: `logs/user-issues-hdr-color-20260915.log`;SDR/capture color block and source fidelity see corresponding `user-issues-source-fidelity-20260915`, `user-issues-capture-color-20260915` log.
+- Final delivery:`logs/delivery/23d9cf72ba7a463aacda42f56be591e3/result.json`, 47.98 seconds, the software short test passed, and the capture real card is clearly marked for acceptance. The previous j version also passed, but this time it was resumed due to the supplementary XeSS.
+- HDR export:`scripts/run-short-test.ps1` use `pq-tagged-51.mp4 --no-nr --no-sr --no-fg --hevc --export-out logs/user-issues-hdr-export-k.mp4`, 60 seconds upper limit, exit0; external ffprobe complete decoding count obtains HEVC Main10/yuv420p10le/BT.2020 NCL/PQ/30 frames, AAC 6-channel 5.1.
+- Failed midway: The ResetReason enumeration name and the lack of standard headers caused the build to fail. This has been fixed; backend-recovery-i exited 2 early due to the omission of the test parameter whitelist, and j/k passed after the whitelist was filled. Once ffprobe used a dependent bin path that did not exist, it succeeded after using the installed CLI instead; these failures are not counted as passes.
 
-本地入口：`out/start-user-issues-candidate.cmd`。根目录 `Veyra.cmd` 仍指向原x64-release，不能据此认定桌面旧入口已更新。最终候选EXE SHA256：`9DC754D09BB3835E605D32A8825040DFD25A24669D81789B8924D47351EEBAD3`。未push、未发布、未升版本、未关机。
+Local entrance:`out/start-user-issues-candidate.cmd`. root directory `Veyra.cmd` It still points to the original x64-release, so it cannot be concluded that the old desktop entry has been updated. Final candidate EXE SHA256:`9DC754D09BB3835E605D32A8825040DFD25A24669D81789B8924D47351EEBAD3`. Not pushed, not released, not upgraded, not shut down.
 
-## 10. 实机验收顺序与回退
+## 10. Actual machine acceptance sequence and rollback
 
-1. 从候选入口启动，先不开增强，核对采集卡/格式/音频记忆、HDR/SDR颜色，再拔插同一设备。选WASAPI时另测音频端点恢复。
-2. 4070/4070Ti从900p NR+2X开始，记录实际处理率/生成率、错误码和30秒以上过载恢复；随后对比1080p，不能以显卡型号预测必然达标。
-3. OBS游戏捕获候选，连续最大化/还原、全屏/窗口；核对播放未进入错误状态。
-4. 文件全屏方向键、拖动、暂停跳转；用原问题媒体导出，保留对应日志和完整设置。
-5. PS5按已保存主机连接；失败时分别核对接收/解码/呈现，不要求重新配对掩盖显示错误。
+1. Start from the candidate entrance, do not enable enhancement first, check capture card/format/audio memory, HDR/SDR color, and then unplug and plug in the same device. Also test audio endpoint recovery when WASAPI is selected.
+2. Starting from 900p NR+2X, 4070/4070Ti records the actual processing rate/generation rate, error code and overload recovery of more than 30 seconds; then compared with 1080p, it cannot be predicted based on the graphics card model that it will definitely meet the standard.
+3. OBS game capture candidates, continuous maximize/restore, full screen/window; check that playback does not enter an error state.
+4. File full-screen direction keys, drag, pause and jump; export with the original problem media, retaining the corresponding logs and complete settings.
+5. PS5 presses the saved console connection; if it fails, the reception/decoding/rendering are checked separately, and re-pairing is not required to cover up the display error.
 
-代码回退基线 `6206b5a`；本轮在独立分支提交，验证期间保留原应用目录。不要重置用户未提交改动，不把回退扩大成删除运行组件/配对/配置。
+code fallback baseline `6206b5a`;This round is submitted in an independent branch, and the original application directory is retained during verification. Don't reset the user's uncommitted changes and don't extend the rollback to remove running components/pairs/configurations.
 
-下一步是以上问题设备的候选验收及按原始日志追踪剩余缺陷。原生Dolby Vision、XeSS内部计时、DirectShow音频pin独立热重建和PotPlayer级seek预解码仍未交付，不能将本轮报告称为14项全部实机修复完成。
+The next step is the candidate acceptance of the above problematic equipment and tracking the remaining defects according to the original logs. Native Dolby Vision, XeSS internal timing, DirectShow audio pin independent hot reconstruction and PotPlayer-level seek pre-decoding have not yet been delivered. This round of reporting cannot be called the completion of all 14 real-machine fixes.
 
-## 11. 用户验收与审计更新
+## 11. User acceptance and audit updates
 
-2026-09-15后续施工见 [独立补帧与恢复修复](../reports/FG_STANDALONE_AND_RECOVERY_REPAIR_2026-09-15.md)：FG选择遗漏开启总增强的UI根因已修，DLSS/XeSS均在NR执行0次时通过；音频分支恢复、GPU预算缺失样本、非NVIDIA实际设置及欠速文案补齐。完整软件gate通过，硬件和未实现功能边界继续保留。
+2026-09-15 Follow-up construction see [Independent frame generation and restoration](../reports/FG_STANDALONE_AND_RECOVERY_REPAIR_2026-09-15.md): The UI root cause of FG missing to enable total enhancement has been fixed, DLSS/XeSS are all passed when NR is executed 0 times; audio branch recovery, GPU budget missing samples, non-NVIDIA actual settings and under-speed copywriting have been completed. The complete software gate is passed, and the boundaries of hardware and unimplemented functions continue to be retained.
 
-用户2026-09-15确认第1、2、3项成功；全屏交互再次修正后确认第5项测试正常。最新逐项判定、已推翻的修复方向、未交付项及当前候选身份见 [14项复核](../reports/USER_ISSUES_REPAIR_AUDIT_2026-09-15.md)。以上旧状态/候选hash保留作追溯，不覆盖最新结论。第9项原生DV、第11项XeSS内部精确计时未完成；第4、6的HDR、8、10、12、13、14不具备全部问题设备验收证明。
+User 2026-09-15 confirmed that items 1, 2, and 3 were successful; the full-screen interaction was revised again and confirmed that item 5 was tested normally. For the latest item-by-item determinations, overturned repair directions, undelivered items and current candidate status, please see [14 Reviews](../reports/USER_ISSUES_REPAIR_AUDIT_2026-09-15.md). The above old status/candidate hash is reserved for retrospection and does not cover the latest conclusion. The 9th item of native DV and the 11th item of XeSS internal precise timing have not been completed; the 4th and 6th items of HDR, 8, 10, 12, 13 and 14 do not have all the problem equipment acceptance certificates.

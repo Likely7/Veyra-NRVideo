@@ -1,80 +1,80 @@
-# 性能诊断
+# Performance diagnostics
 
-在「设置 → 关于 → 性能诊断」选择 3、5 或 10 分钟，再正常播放或采集。遇到卡顿时按 Ctrl+Alt+M。可以提前结束，分析器会处理已经记录的部分。结束后在录制目录下的「诊断」看到报告文件夹和 ZIP。
+Select 3, 5 or 10 minutes in "Settings → About → Performance Diagnosis" and then play or capture normally. Press Ctrl+Alt+M when encountering stutter. You can end it early and the analyzer will process the recorded part. After completion, you will see the report folder and ZIP in "Diagnosis" under the recording directory.
 
-报告包含输入和送显帧时间、设置变化、系统负载、手动标记和与当次会话相关的日志。屏幕实际刷新与端到端延迟需要单独测量。诊断包由 Veyra 保存到本机，分析器在本机运行。
+Reports include input and present frame times, settings changes, system load, manual flags, and logs related to the current session. Actual screen refresh and end-to-end latency need to be measured separately. The diagnostic package is saved to the local machine by Veyra and the analyzer is run locally.
 
-- `report.html` 用于查看卡顿发生时间、帧间隔和软件能确认的原因。
-- `SUMMARY.md` 和 `report.json` 提供可读摘要和结构化指标。
-- `frames.csv` 和 `raw/` 保留逐帧数据和原始诊断信息。
+- `report.html` Used to view stutter occurrence time, frame interval and reasons that can be confirmed by the software.
+- `SUMMARY.md` and `report.json` Provides readable summaries and structured metrics.
+- `frames.csv` and `raw/` Preserve frame-by-frame data and original diagnostic information.
 
-随程序附带的 `veyra_frame_analyzer.exe` 可以重新分析一个诊断文件夹、ZIP、旧版逐帧 CSV 或播放日志。命令行示例使用当前目录里的文件。
+Comes with the program `veyra_frame_analyzer.exe` A diagnostics folder, ZIP, legacy frame-by-frame CSV or playback log can be reanalyzed. The command line examples use files in the current directory.
 
 ```powershell
-.\veyra_frame_analyzer.exe analyze .\Veyra诊断.zip --out .\analysis
+.\veyra_frame_analyzer.exe analyze.\Veyra diagnostic.zip --out.\analysis
 .\veyra_frame_analyzer.exe compare .\baseline.zip .\candidate.zip --out .\comparison
 ```
 
-做版本对照时，使用相同的画面、采集格式、补帧档位和显示同步设置。把开始播放时的准备阶段和稳定运行的帧时间分开查看。
+When doing version comparison, use the same screen, capture format, frame generation gear and display synchronization settings. Separately view the preparation stage when starting playback and the frame time of stable operation.
 
-## 数据包里的文件
+## Files in the data package
 
-| 文件 | 内容 |
+| document | content |
 |---|---|
-| `raw/trace.csv` | 逐帧记录，格式与 [私有逐帧记录](PRIVATE_FRAME_TRACE.md) 相同（`veyra-frame-trace/1`），由流式写入器边记录边写盘，另含用户标记 `Mark`。头部多出 `writer=veyra-diagnostic-stream/2`、`started_utc_ms`（与日志时间对齐）、`finalized`。 |
-| `raw/telemetry.csv` | 每秒一行：系统与 Veyra 的 CPU、Veyra 内存、各 GPU 引擎占用（Windows “GPU Engine” 计数器，分 Veyra 与其他进程，并记下占用最高的其他进程名）、GPU 专用显存、NVIDIA 频率/功耗/温度/降频原因（驱动自带 `nvml.dll`，没有就留空）、界面线程最长间隔，以及引擎每秒统计（提交帧率、1% low、采集帧率、P95 等）。 |
-| `raw/snapshot.json` | 开始时的环境：系统版本、CPU、内存、各显卡与驱动、HAGS（内核驱动报告的实际状态）、显示器（分辨率、刷新率、接口、HDR）、游戏模式与“窗口化游戏优化”、电源计划与电源模式、是否用电池、注入 Veyra 的已知模块、正在运行的已知叠加与录屏软件、其他 Veyra 实例数；Veyra 版本、界面上的设置项、部分播放偏好。 |
-| `raw/events.json` | 标记、记录期间界面设置的变化（名称、前后值、时间）、结束方式、记录条数与丢弃数。 |
-| `raw/veyra-log.txt`、`raw/veyra-log-head.txt` | 记录期间写入的日志，以及本次启动的开头部分。 |
+| `raw/trace.csv` | Frame-by-frame recording, the format is the same as [Private Frame-by-Frame Recording](PRIVATE_FRAME_TRACE.md) same(`veyra-frame-trace/1`), the streaming writer writes to the disk while recording, and also contains user marks `Mark`. extra head `writer=veyra-diagnostic-stream/2`, `started_utc_ms`(aligned with log time),`finalized`.  |
+| `raw/telemetry.csv` | One line per second: system and Veyra's CPU, Veyra memory, each GPU engine usage (Windows "GPU Engine" counter, divide Veyra and other processes, and note the names of other processes with the highest occupancy), GPU dedicated video memory, NVIDIA frequency/power consumption/temperature/frequency reduction reasons (driver comes with `nvml.dll`, leave it blank if not), the longest interface thread interval, and engine statistics per second (submit frame rate, 1% low, capture frame rate, P95, etc.). |
+| `raw/snapshot.json` | Environment at the beginning: system version, CPU, memory, each graphics card and driver, HAGS (actual status reported by the kernel driver), display (resolution, refresh rate, interface, HDR), game mode and "windowed game optimization", power plan and power mode, whether to use battery, known modules injected into Veyra, known overlay and screen recording software running, number of other Veyra instances; Veyra version, settings on the interface, some playback preferences. |
+| `raw/events.json` | Marks, changes in interface settings during recording (name, before and after values, time), ending method, number of records and number of discards. |
+| `raw/veyra-log.txt`, `raw/veyra-log-head.txt` | Logs written during recording, as well as the beginning of this startup. |
 
-## 分析方法
+## Analytical methods
 
-- **时间线**：所有事件使用同一单调时钟（100 ns），日志按 `started_utc_ms` 换算到同一时间线。
-- **稳定段**：每次播放开始和每次重建后 2 秒不计入统计，但仍出现在逐帧表和图上。
-- **期望间隔**：按设置版本分别取送显间隔的中位数；记录中途改了倍数或档位时，每段各用各的期望值，报告另列“按设置版本”表。
-- **卡顿**：一次送显间隔超过期望间隔的 1.5 倍且多出 4 ms 以上。1 秒内相邻的卡顿合并为一个事件，持续卡顿每 2 秒切一段。
-- **归因**：比较这一帧在“到达→开始处理→GPU 就绪→送显调用”各段比平时多花的时间，多出最多且占额外时间 30% 以上的一段即为原因；附近有重建记为“重建”，该批补帧在评估前被跳过（预算拒绝或降倍数）记为“生成帧被跳过或丢弃”。GPU 原因再找同一时间耗时偏离最大的 GPU 阶段。引擎循环里的等待（`controlAndSchedule`、`ReadyWait`、`DeadlineWait`）不算 CPU 开销。
-- **1% low**：同时给出“帧间隔第 99 百分位换算”（界面和 RTSS 的读法）与“最慢 1% 帧的平均”，并按 10 秒窗口逐秒计算。
-- **显示端**：只有 DXGI 帧统计（日志里的 `display-latency`、`display-stats`），是近似值；屏幕实际刷新需要外部工具。
-- **GPU 时间线**：记录器每秒为处理队列和送显队列各写一个 `GpuClock`（`GetClockCalibration` 得到的 GPU 时间戳与同一时刻的记录时钟），分析器据此把 GPU 时间戳换到记录时间线上，给出“送显调用→可上屏”（这一帧的送显缩放在 GPU 上完成，按真实帧/生成帧分开）、“开始处理→GPU 开工”，以及相邻两帧处理之间 GPU 的空闲（不需要校准）。旧记录没有 `GpuClock` 时只给空闲一项。
-- **画面窗口与优先级**：从日志统计画面窗口无区域/矩形/被挖洞的秒数，以及 GPU 优先级切换和超载守卫触发次数。
+- **Timeline**: All events use the same monotonic clock (100 ns), logs are `started_utc_ms` Converted to the same timeline.
+- **Stable Segment**: The 2 seconds after the start of each playback and each rebuild are not counted in statistics, but still appear on the frame-by-frame tables and graphs.
+- **Expected interval**: Take the median of the present interval according to the setting version; when the multiple or gear is changed midway through the record, each segment will use its own expected value, and a separate "by setting version" table will be listed in the report.
+- ** stutter **: A present interval exceeds 1.5 times the expected interval and is more than 4 ms longer. Adjacent stutters within 1 second are merged into one event, and the stutter continues to be cut into a section every 2 seconds.
+- **Attribution**: Compare the time spent by this frame in each segment of "Arrival→Start Processing→GPU Ready→Present Call" than usual. The period with the largest increase and accounting for more than 30% of the extra time is the reason; there is reconstruction nearby and is recorded as "reconstruction". The batch of frame generation that was skipped before evaluation (budget rejection or multiple reduction) is recorded as "generated frames were skipped or discarded". The GPU reason is to find the GPU stage with the largest deviation in time consumption at the same time. Waiting in the engine loop (`controlAndSchedule`, `ReadyWait`, `DeadlineWait`) does not count CPU overhead.
+- **1% low**: Gives both the "99th percentile scaled frame interval" (how the interface and RTSS read it) and the "average of the slowest 1% of frames", calculated second by second over a 10 second window.
+- **Display side**: Only DXGI frame statistics (in the log `display-latency`, `display-stats`), are approximate; actual screen refresh requires external tools.
+- **GPU Timeline**: The logger writes one file per second to the processing queue and the present queue. `GpuClock` (`GetClockCalibration` The obtained GPU timestamp and the recording clock at the same moment), the analyzer switches the GPU timestamp to the recording timeline accordingly, and gives "present call→can be on-screen" (the present scaling of this frame is completed on the GPU, separated by real frame/generated frame), "start processing→GPU starts", and the idle time of the GPU between the processing of two adjacent frames (no calibration required). No old records `GpuClock` Only one free item is given.
+- **Screen Window and Priority**: From the log statistics, the number of seconds the screen window has no area/rectangle/burrowed, as well as the number of GPU priority switching and overload guard triggers.
 
-自动化录制（`--diagnostic-trace`）是安静模式：不显示计时小胶囊和提示，避免它盖在画面上改变送显路径；手动录制时，全屏且控制栏隐藏时小胶囊也不盖在画面上。
+Automated recording (`--diagnostic-trace`) is a quiet mode: the timing capsule and prompts are not displayed to prevent it from covering the screen and changing the present path; when recording manually, the small capsule will not cover the screen when the screen is full screen and the control bar is hidden.
 
-## 规则
+## rule
 
-| 编号 | 发现 | 主要依据 |
+| serial number | Discover | Main basis |
 |---|---|---|
-| R1 | NVIDIA Smooth Motion 作用于 Veyra | 进程里加载了 `NvPresent64.dll`（证据里附每秒 Present 次数与 DXGI 计数，开启时后者约为前者两倍） |
-| R2 | RTSS、GamePP 注入 | `RTSSHooks64.dll`、`GPP64.dll` 等已加载；卡顿额外时间多在送显调用上时升为严重 |
-| R3 | 驱动可能强制关闭垂直同步 | 固定刷新下送显到上屏中位时间低于 1 ms |
-| R4 | 显示器可变刷新跟随 Veyra | 半数以上秒数可变刷新生效，而 Veyra 的可变刷新开关关着 |
-| R5 | 卡顿按固定周期出现（拍频） | 卡顿起点间隔稳定（离散小于 25%），且卡顿主要是节拍、送显或未归因 |
-| R6 | 采集卡送帧不均匀 | 到达间隔标准差大于 1 ms 且 P99 大于 1.3 倍中位 |
-| R7 | 采集卡时钟漂移 | 首尾十分之一时段的“到达减时间戳”变化超过 300 ppm（时间戳连续时才计算） |
-| R8 | 去重判定不稳定 | 去重丢掉的输入在 5%–42% 之间 |
-| R9 | 补帧超出 GPU 预算 | 生成帧丢弃或评估前跳过超过 5%，或补帧对拒绝超过 5%，或补帧 GPU P95 接近源间隔；周期性重试会写进证据 |
-| R10 | 别的程序大量使用 GPU | 其他进程 GPU 占用 P90 超过 30% |
-| R11 | GPU 被限制频率 | 用电池或节能模式，或 NVIDIA 报告功耗/温度降频的秒数占比高 |
-| R12 | CPU 不足或引擎线程被拖住 | 系统 CPU P90 超过 90%、引擎卡顿记录多，或卡顿主要在引擎排队 |
-| R13 | 多次改设置或跳转 | 每分钟一次以上重建，且至少 3 次 |
-| R14 | 画面由系统合成（窗口模式） | 八成以上秒数合成方式为 composed |
-| R15 | 启动或首次开启效果编译很久 | 日志开头的创建或编译耗时超过 5 秒 |
-| R16 | 显存紧张 | Veyra 显存超过预算的 90% |
-| R17 | “1% low”读数台阶跳动 | 10 秒窗口 P99 读数波动大，而最慢 1% 平均变化不到一半 |
-| R18 | 卡顿主要发生在 GPU 处理 | 未超补帧预算，但卡顿额外时间一半以上在 GPU 段 |
-| R19 | 长间隔来自片源本身的时间戳（变帧率片源） | 文件片源的时间戳在长间隔处跳变 ≥ 中位的 1.5 倍；这类卡顿归为“片源时间戳不连续”，不参与 R5 周期判断 |
-| R20 | 画面上一直盖着界面元素，画面走系统合成 | 日志里画面窗口被界面挖洞（regionType=3）的时间超过一半 |
-| G0/G1/G2 | 整体流畅 / 记录不完整 / 未命中规则时说明主要阶段 | — |
+| R1 | NVIDIA Smooth Motion for Veyra | loaded in process `NvPresent64.dll`(The evidence includes the number of Presents per second and the DXGI count. When turned on, the latter is approximately twice the former) |
+| R2 | RTSS, GamePP injection | `RTSSHooks64.dll`, `GPP64.dll` Wait has been loaded; stutter extra time will become severe when present is called. |
+| R3 | The driver may force vertical synchronization to be turned off | The median time from present to on-screen under fixed refresh is less than 1 ms |
+| R4 | Monitor variable refresh follows Veyra | More than half a second variable refresh is in effect while Veyra's variable refresh switch is off |
+| R5 | Stutter appears at a fixed period (beat frequency) | stutter start intervals are stable (dispersion less than 25%), and stutter is mostly beat, present, or unattributed |
+| R6 | The capture card sends frames unevenly | Inter-arrival standard deviation is greater than 1 ms and P99 is greater than 1.3 times the median |
+| R7 | capture card clock drift | The "arrival minus timestamp" change in the first and last tenth period exceeds 300 ppm (calculated only when the timestamps are consecutive) |
+| R8 | Deduplication judgment is unstable | The input lost by deduplication is between 5%–42% |
+| R9 | frame generation exceeds GPU budget | Generation frames dropped or evaluated before skipped by more than 5%, or frame generation pair rejected by more than 5%, or frame generation GPU P95 close to source interval; periodic retries will write evidence |
+| R10 | Other programs heavily use the GPU | Other processes GPU occupy more than 30% of P90 |
+| R11 | GPU is frequency limited | On battery or power save mode, or NVIDIA reports high percentage of seconds where power consumption/temperature is downclocked |
+| R12 | Insufficient CPU or engine thread is stuck | The system CPU P90 exceeds 90%, the engine has many stutter records, or the stutter is mainly queued in the engine. |
+| R13 | Change settings or jump multiple times | Rebuild more than once per minute, and at least 3 times |
+| R14 | The picture is synthesized by the system (window mode) | More than 80% of the seconds are composed using composed |
+| R15 | It takes a long time to start or turn on effect compilation for the first time | The creation or compilation at the beginning of the log takes more than 5 seconds |
+| R16 | Video memory is tight | Veyra VRAM exceeds 90% of budget |
+| R17 | "1% low" reading step jumps | The 10-second window P99 readings fluctuate widely, while the slowest 1% average change is less than half |
+| R18 | Stutter mainly occurs in GPU processing | The frame generation budget is not exceeded, but more than half of the extra stutter time is in the GPU segment. |
+| R19 | The long interval comes from the timestamp of the video source itself (variable frame rate video source) | The timestamp of the file source jumps at long intervals ≥ 1.5 times the median; this type of stutter is classified as "discontinuous source timestamps" and does not participate in the R5 cycle judgment |
+| R20 | The screen is always covered with interface elements, and the screen is synthesized by the system. | In the log, more than half of the time the screen window is dug by the interface (regionType=3) |
+| G0/G1/G2 | Overall smoothness / Incomplete recording / Main stages explained when rules are missed | — |
 
-界面只显示前三条，标题和建议随界面语言显示；`report.json` 里的 `id`、`evidence`、`params` 给开发排查用。
+The interface only displays the first three items, and the titles and suggestions are displayed according to the interface language;`report.json` inside `id`, `evidence`, `params` For development troubleshooting.
 
-## 隐私
+## privacy
 
-- 路径里的用户名替换为 `%USERNAME%`；不含画面、截图和录像。
-- 界面设置只取开关、数值和短文本，名称里含账号、主机地址、PIN、令牌、密码等的项目不记录；播放偏好只保留与播放和渲染有关的少数几项，不含播放历史、下载地址和路径。
-- 其他进程只记录 GPU 占用最高的那个的进程名，以及已知叠加和录屏软件是否在运行。
+- Replace the username in the path with `%USERNAME%`;Does not include images, screenshots and videos.
+- The interface settings only take switches, values, and short texts. Items whose names include account numbers, host addresses, PINs, tokens, passwords, etc. are not recorded; playback preferences only retain a few items related to playback and rendering, excluding playback history, download addresses, and paths.
+- Other processes only record the process name of the one with the highest GPU usage, and whether known overlay and screen recording software is running.
 
-## 自动化
+## automation
 
-`--diagnostic-trace <目录> --diagnostic-seconds <30–1800>` 在启动时开始一次记录，结束后同样分析和打包，供自动化测试和版本对照使用。不认识这个参数的旧版本会把后面的目录当作片源打开，不要传给旧版本。
+`--diagnostic-trace <directory> --diagnostic-seconds <30–1800>` A recording is started at startup and analyzed and packaged after completion for automated testing and version comparison. Older versions that do not recognize this parameter will open the following directories as film sources, and do not pass them to older versions.

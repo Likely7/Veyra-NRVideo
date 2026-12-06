@@ -1,4 +1,4 @@
-# Veyra 2.0.5 corresponding source and build / 对应源码与构建
+# Veyra 2.0.5 corresponding source and build / corresponding source code and build
 
 Download both [2.0.5 application source](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.0.5/Veyra-2.0.5-source.zip) and [2.0.5 dependency source](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.0.5/Veyra-2.0.5-dependency-source.zip). Use a GPU-matching complete portable package to run the application. Exact source commit, executable identity and hashes are recorded in package-manifest.json and SHA256SUMS.txt.
 
@@ -16,4 +16,4 @@ The application ZIP comes from the exact clean release commit. One historical tr
 
 Veyra original code is GPL-3.0; the combined Chiaki application also carries AGPL-3.0 and its OpenSSL exception. Preserve THIRD_PARTY_NOTICES.md, runtime/source manifests and licenses. MIT host/sample code does not relicense proprietary models or NVIDIA runtimes. Publisher manifests do not lock compatible user runtime replacements.
 
-中文：重编译同时使用本Release应用源码与依赖源码；依赖ZIP与2.0.4逐字节相同，仅改名2.0.5，应用源码必须用本版。保留FFmpeg slice补丁、静态字幕依赖源码/重链接材料。项目数字/显示版本2.0.5，PE版本2.0.5.0。其他机器显式配置自己的外置目录，不能照搬本机E盘路径。RX9000预览可用来自用户反馈，AMD高分辨率HIP离线导出/硬编码仍待实卡验证，NV显存持续增长未修复。
+Chinese: Recompile and use this Release application source code and dependent source code at the same time; the dependent ZIP is the same as 2.0.4 byte by byte, only renamed to 2.0.5, and the application source code must use this version. Keep FFmpeg slice patch and static subtitle dependent source code/relink material. Project numbers/display version 2.0.5, PE version 2.0.5.0. Other machines explicitly configure their own external directories and cannot copy the local machine's E drive path. RX9000 preview is available based on user feedback, AMD high-resolution HIP offline export/hard coding is still to be verified on the actual card, and NV memory continues to grow and has not been fixed.

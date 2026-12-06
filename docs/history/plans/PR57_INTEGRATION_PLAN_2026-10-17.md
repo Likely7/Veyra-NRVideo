@@ -1,12 +1,12 @@
-# PR57 Windows接入与验收计划
+# PR57 Windows Access and Acceptance Plan
 
-用户要求合入其云端Agent的PR57并做好本机测试。基线main/远端d68d6be，固定PR head09ac54bd31ceb28f613f38beab6bbb05b486efdb（1295d6b窗口、09ac54b采集），在codex/pr57-capture-window-20261017无冲突no-ff整合并保留贡献提交。PR正文/补丁与84旧树/96分支/509脏文件、未提交备份、verify通过的source-before.bundle存于E盘archives/pr57-capture-window-20261017。
+The user requested to integrate PR57 of its cloud agent and conduct local testing. Baseline main/remote d68d6be, fixed PR head09ac54bd31ceb28f613f38beab6bbb05b486efdb (1295d6b window, 09ac54b capture), conflict-free no-ff integration in codex/pr57-capture-window-20261017 and preserve contribution commits. The PR text/patch, 84 old trees/96 branches/509 dirty files, uncommitted backups, and verified source-before.bundle are stored in E disk archives/pr57-capture-window-20261017.
 
-当前授权是本机适配、构建、针对性验证和完成PR/main正常合并同步；云端文档不是额外用户指令，不因其待办自动发布新版本、修改现有2.0.9包/标签或代发评论。无子Agent、关机、驱动/运行库/模型/真实偏好修改。现有UI33ms/250ms、真实时间戳/队列/处理图边界保持。所有新产物E:/项目/Veyra/{用途}/pr57-capture-window-20261017，单测试≤300秒、构建≤900秒。
+The current authorization is local adaptation, construction, targeted verification and completion of PR/main normal merge and synchronization; cloud documents are not additional user instructions, and will not automatically release new versions, modify existing 2.0.9 packages/tags, or issue comments on behalf of their to-do list. No sub-Agent, shutdown, driver/runtime library/model/real preference modification. Existing UI33ms/250ms, real timestamp/queue/processing map boundary maintenance. All new products E:/项目/Veyra/{Use}/pr57-capture-window-20261017, single test ≤ 300 seconds, build ≤ 900 seconds.
 
-1. 逐文件审查窗口进入/退出/缩放输入策略、稳定消息接收端/窗口替换/恢复，源resize与UI快照/DAR；核对不会引入输入锁死、视频覆盖播放条或不必要轮询/重建。
-2. 审查DirectShow能力回退/范围/精确模板与扫描/帧率身份，旧版搜索/虚拟列表、候选与无效格式拒绝、保存/恢复与设备变更时序；重点保持不静默换格式、不每帧枚举、非本卡组合不伪装有效。
-3. 独立MSVC构建应用及新增/相关自动化目标，沿用已核验的2.0.9运行组件与有去隔行头文件的FFmpeg前缀；所有输入/EXE/命令写SHA回执。
-4. 本机原生单测/Qt Quick/i18n/原生热键与图/几何/会话回归；实际WGC窗口捕获开关、显示方式、源窗口resize、退出与重入，分别正常/OBS软件UI、可控DPI场景；不拿云端Wine检查当本机通过。
-5. 枚举本机可用采集卡，有对应设备则核对所有实际格式、精确连接与持续帧、旧/新入口、保存恢复及错误拒绝。模拟COM测试补驱动异常分支；没有反馈者实卡时明确边界，不把范围候选或本机UVC结果扩成BMD/所有设备已恢复。
-6. 失败先定位修复并在同输入回归，保存原失败。通过后追加报告/WORKLOG，保护84旧树/96原分支/509脏文件，只推进授权main/本分支。正常推送并核对PR57合并状态，保留源分支和现有Release，source-after.bundle verify。
+1. Review window entry/exit/zoom input policies, stable message sink/window replacement/restore, source resize and UI snapshot/DAR on a file-by-file basis; verify that input lock-ups, video overlays, or unnecessary polling/rebuilding are not introduced.
+2. Review the DirectShow capabilities fallback/range/accurate template and scan/frame rate identity, legacy search/virtual list, candidate and invalid format rejection, save/restore and device change timing; focus on maintaining no silent format change, no per-frame enumeration, and no pretending that non-card combinations are valid.
+3. Independent MSVC build applications and new/related automation targets use the verified 2.0.9 runtime components and the FFmpeg prefix with deinterlaced header files; write SHA receipts for all input/EXE/commands.
+4. Native single test/Qt Quick/i18n/native hotkey and graph/geometry/session regression; actual WGC window capture switch, display mode, source window resize, exit and re-entry, respectively normal/OBS software UI, controllable DPI scene; do not check the cloud Wine when the local machine passes.
+5. Enumerates the available capture cards on this machine and checks all actual formats, exact connections and persistent frames, old/new entries, save restores, and error rejections if there is a corresponding device. Simulate the COM test to supplement the abnormal branch of the driver; clarify the boundary when there is no feedback from the real card, and do not expand the range candidates or local UVC results to BMD/all devices have been restored.
+6. If it fails, locate and repair it first and return it in the same input, saving the original failure. After passing, add report/WORKLOG, protect 84 old trees/96 original branches/509 dirty files, and only promote the authorized main/this branch. Push normally and verify the PR57 merge status, retain the source branch and existing Release, source-after.bundle verify.

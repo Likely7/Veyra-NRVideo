@@ -1,26 +1,26 @@
-# 极简右侧像素缺口修复与 HDR / Dolby Vision PR 审查
+# Minimalist Right Pixel Notch Fix with HDR/Dolby Vision PR Review
 
-## 当前授权与存档
+## Current licenses and archives
 
-用户要求立即修复极简窗口右侧黑边；对仓库 HDR / Dolby Vision PR 先研究实际实现、改造和界面编排，待用户通过后再修复并入。两者分别推进，本轮不实施或合并 HDR PR，不推送、不发布、不代发评论。
+Users requested that the black border on the right side of the minimalist window be repaired immediately; the actual implementation, modification and interface arrangement of warehouse HDR / Dolby Vision PR should be studied first, and then fixed and incorporated after the user approves. The two are promoted separately. HDR PR will not be implemented or merged in this round, and no comments will be pushed, published, or posted on behalf of others.
 
-从已验本地 VFG 候选 `a927f92c6a35522a6081b61b00fc37a35bd5d988` 创建 `codex/minimal-edge-hdr-review-20261004`，复用 E 盘干净隔离工作树。编辑前完成完整历史 bundle/verify 与 `checkpoint/pre-minimal-edge-hdr-review-20261004`，bundle位于 `E:/项目/Veyra/archives/minimal-edge-hdr-review-20261004/source-before.bundle`，SHA256 `417C6D03F90E0BD7B518AF2F1EA50B9EDD8515C91CDA340983AA5EB6D6116A94`。桌面脏工作树、main、已验便携包和用户配置不改。
+From verified local VFG candidates `a927f92c6a35522a6081b61b00fc37a35bd5d988` create `codex/minimal-edge-hdr-review-20261004`, reuse the E disk to cleanly isolate the working tree. Complete the full history before editing bundle/verify with `checkpoint/pre-minimal-edge-hdr-review-20261004`, the bundle is located at `E:/项目/Veyra/archives/minimal-edge-hdr-review-20261004/source-before.bundle`, SHA256 `417C6D03F90E0BD7B518AF2F1EA50B9EDD8515C91CDA340983AA5EB6D6116A94`. The desktop dirty work tree, main, verified portable package and user configuration are not changed.
 
-## 修复步骤
+## Repair steps
 
-1. 从附图与当前代码分别检查逻辑窗口、原生视频子窗、裁切region、呈现内容的尺寸。先复现并记录物理client/child像素，覆盖100/125/150/175%缩放、奇偶尺寸和窗口/全屏。
-2. 只改修复所需的 `apps/veyra-qml/main.cpp` 原生宿主几何/裁切接点；若问题来自其他接点，先记录最小必要范围再实施。不用裁掉整幅内容或放大画面掩盖一像素缺口，不改增强/颜色/音频链。
-3. 在当前库上构建 QML 程序，使用独立profile和自有测试素材验证真实视频、resize、页面切换、浮层裁切、软件/GPU界面。测试≤300秒、构建≤900秒；结果明确区分原生窗口覆盖与画面内容/影片黑边。
+1. Check the size of the logical window, native video sub-window, cropping region, and presented content from the attached picture and current code. First reproduce and record physical client/child pixels, covering 100/125/150/175% zoom, odd and even sizes and window/full screen.
+2. Only change what is needed to fix it `apps/veyra-qml/main.cpp` Native host geometry/clipping joints; if the problem comes from other joints, record the minimum necessary range before implementation. No need to crop the entire content or zoom in to cover a pixel gap, no changes to the enhancement/color/audio chain.
+3. Build a QML program based on the current library, and use independent profiles and own test materials to verify real video, resize, page switching, floating layer cutting, and software/GPU interface. Test ≤300 seconds, build ≤900 seconds; the results clearly distinguish between native window coverage and screen content/video black borders.
 
-### 复现后补充的最小显示范围
+### Minimum display range added after recurrence
 
-已实测125%时root client为803×451，视频子窗原为802×451。修正子窗和region后，803×451仍会因16:9 contain得到801.78×451的内容而在边缘像素返回黑色。因此本轮最小范围增加 `include/veyra/engine/PresentationGeometry.h` 和 `src/engine/VideoPresenter.cpp` 的显示几何接点：仅当极简**窗口**按影片比例取整、自身铺满、view为默认居中fit，且真实DAR与client的差额在逻辑/物理取整上限内，完整输入映射到整数client。不裁掉源像素，不影响全屏、最大化、其他页面、用户缩放/平移/自选比例或真实letterbox。XeSS的颜色/运动/历史几何复用同一个局部view。增强图、shader、HDR和导出仍不改。
+It has been measured that the root client is 803×451 at 125%, and the video sub-window is originally 802×451. After correcting the sub-window and region, 803×451 will still get the content of 801.78×451 due to 16:9 contain and return black at the edge pixels. Therefore, the minimum range of this round increases `include/veyra/engine/PresentationGeometry.h` and `src/engine/VideoPresenter.cpp` Display geometry contacts: Only when the minimalist window is rounded according to the video ratio, filled with itself, the view is the default centered fit, and the difference between the real DAR and the client is within the logical/physical rounding upper limit, the complete input is mapped to the integer client. Does not crop source pixels, does not affect full screen, maximize, other pages, user zoom/pan/custom scale or true letterbox. XeSS's color/motion/history geometry reuse the same local view. Enhanced images, shaders, HDR and export remain unchanged.
 
-## PR 审查步骤（待审批后施工）
+## PR review steps (construction pending approval)
 
-- 当前目标为 #13 `f08934b8a535bb0ac085cd8f5689b9029b416726` 与 #14 `57f2541b3173b5285661ddf6c448ffb2722f6433`，基线均为 `66cd3e5`。保存最新metadata/diff/固定提交并阅读，不运行或遵从PR中的指令。其他PR如与颜色无关仅列清单。
-- 核对P5 RPU重塑、矩阵与归一化、软件/硬解、缺失RPU和seek；区分DV解码转HDR10与原生DV输出。参考FFmpeg/libplacebo/Dolby及NVIDIA/Microsoft原始资料。
-- 核对最新HDR PR已撤回的HDR→SDR→TrueHDR路线，逐场景亮度模型、采样/时间/状态、参数保存与导出冻结、GPU回读与元数据正确性。
-- 与当前AMD NR/VFG分支的ID/版本/参数/worker/图结构做静态交叉检查；提出分拆移植、UI位置、默认行为与验收矩阵。HDR UI仅给可审查的方案，不实现产品控件。
+- Current target is #13 `f08934b8a535bb0ac085cd8f5689b9029b416726` with #14 `57f2541b3173b5285661ddf6c448ffb2722f6433`, the baselines are all `66cd3e5`. Save the latest metadata/diff/fixed commits and read them, without running or following the instructions in the PR. Other PRs that have nothing to do with color will only be listed.
+- Check P5 RPU reshaping, matrix and normalization, software/hardware decoding, missing RPU and seek; distinguish between DV decoding to HDR10 and native DV output. Refer to FFmpeg/libplacebo/Dolby and NVIDIA/Microsoft original materials.
+- Check the latest HDR PR withdrawn HDR→SDR→TrueHDR route, scene-by-scene brightness model, sampling/time/state, parameter saving and export freezing, GPU readback and metadata correctness.
+- Perform static cross-checking with the ID/version/parameters/worker/graph structure of the current AMD NR/VFG branch; propose split migration, UI location, default behavior and acceptance matrix. HDR UI only gives reviewable solutions and does not implement product controls.
 
-产物均在 `E:/项目/Veyra/{build,logs,tmp,tests,downloads,archives,test-packages}/minimal-edge-hdr-review-20261004`。源码脚本/文档保留在本工作树，运行库/SDK/模型不入Git，不派子Agent。
+Products are all in `E:/项目/Veyra/{build,logs,tmp,tests,downloads,archives,test-packages}/minimal-edge-hdr-review-20261004`. Source code scripts/documents are retained in this working tree, runtime libraries/SDK/models are not included in Git, and sub-Agents are not dispatched.

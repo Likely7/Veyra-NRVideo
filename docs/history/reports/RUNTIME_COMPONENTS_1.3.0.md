@@ -1,12 +1,12 @@
 # Veyra 1.3.0 Runtime Components
 
-发布包组件清单 / Shipped components. NVIDIA and Intel DLLs are separate Release assets and never source Git content. NR and DLSS FG are community-experimental integrations, not vendor endorsement or certification.
+Shipped components. NVIDIA and Intel DLLs are separate Release assets and never source Git content. NR and DLSS FG are community-experimental integrations, not vendor endorsement or certification.
 
 ## Locations and replacement
 
 NVIDIA files are in `runtime/experimental/`; XeSS/XeLL files are in `runtime_local/intel/experimental/`. Exit Veyra before replacing a DLL and preserve its filename. The manifests record the publisher package only and do not lock user replacement; ABI, API, driver, and hardware compatibility still apply.
 
-允许用户自行替换 DLL，但不保证兼容。删除某个运行组件只会禁用对应增强功能；不需要修改 manifest。完整解压包不包含个人预设、凭据、SDK、模型、PDB、LIB、测试媒体或日志。
+Users are allowed to replace the DLL themselves, but compatibility is not guaranteed. Deleting a running component will only disable the corresponding enhancement; no manifest modification is required. The complete unzipped package does not contain personal presets, credentials, SDKs, models, PDBs, LIBs, test media or logs.
 
 ## Enhancement runtime records
 

@@ -1,46 +1,46 @@
-# VC-007PRO / NR / DLSS 4X 实卡延迟对比
+# VC-007PRO / NR / DLSS 4X real card latency comparison
 
-## 测量合同
+## survey contract
 
-用户将原请求中的 XeSS 4X 改为 DLSS 4X。本轮在 `codex/frame-pacing-20260918`、基准提交 `a471474a972ef4618002925255cf999123bc0e6f` 上增加诊断与实卡测试入口，不修改同步算法。
+The user changed the original request from XeSS 4X to DLSS 4X. This cycle is in `codex/frame-pacing-20260918`, benchmark submission `a471474a972ef4618002925255cf999123bc0e6f` Add diagnostic and real card test entrances without modifying the synchronization algorithm.
 
-- 实卡：VC-007PRO，DirectShow 格式索引 12，3840x2160、请求 30fps、NV12。实际回调接近 29.97fps。
-- 效果：NR 实时档，NR/光流内部 1920x1080；源图、DLSS FG、图输出均为 3840x2160；SR 关闭。不是原生 4K NR。
-- 本机：RTX 5070、驱动 616.56；2560x1440 / 100Hz SDR 显示器；测试窗口外框 1280x760，最后 blit 缩放到窗口。
-- 四轮分别低排队、均匀呈现（用户称前端同步）、Reflex 请求、完全关闭。显示同步统一允许撕裂；均匀呈现是 Veyra 自身实现，不是集成 RTSS。
-- 每轮启动后预热 10 秒，再正式采样 120 秒。真实 HDMI WASAPI 音频入口打开，输出静音；没有停掉音频链路来降低视频延迟。
-- 当前 Reflex 与 FG 同开显式回退低排队。因此这次可以测 Reflex 选项的实际行为，不能宣称测到了原生 Reflex + DLSS 4X 的延迟。
+- Real card: VC-007PRO, DirectShow format index 12, 3840x2160, request 30fps, NV12. The actual callback is closer to 29.97fps.
+- Effect: NR real-time file, NR/optical flow internal 1920x1080; source image, DLSS FG, image output are all 3840x2160; SR is turned off. Not native 4K NR.
+- Native machine: RTX 5070, driver 616.56; 2560x1440 / 100Hz SDR monitor; test window frame 1280x760, and finally blit zoom to the window.
+- The four rounds are low queuing, uniform rendering (users call it front-end synchronization), Reflex request, and complete shutdown. Display synchronization uniformity allows tearing; uniform rendering is Veyra's own implementation, not integrated RTSS.
+- After each round of start-up, it is warmed up for 10 seconds and then officially sampled for 120 seconds. The real HDMI WASAPI audio inlet is turned on and the output is muted; the audio link is not stopped to reduce video latency.
+- Currently, Reflex and FG enable explicit fallback and low queuing. So this time we can test the actual behavior of the Reflex option and cannot claim to have measured the latency of native Reflex + DLSS 4X.
 
-## 计时边界
+## timing boundaries
 
-起点是采集驱动调用 `SampleCB` 的软件时刻；终点是呈现函数返回后的软件时刻。HDMI 扫描/采集卡内部处理/USB/驱动在回调前的延迟、DWM/显示扫描/像素响应在 Present 后的延迟均没有外部参考测量。这里的总耗时不能称为 HDMI 到屏幕的物理端到端延迟。
+The starting point is the capture driver call `SampleCB` the software time; the endpoint is the software time after the render function returns. HDMI scan/capture card internal processing/USB/driver delay before callback, DWM/display scan/pixel response delay after Present are not measured with external reference. The total elapsed time here cannot be called the physical end-to-end delay from HDMI to the screen.
 
-NV12 是未压缩图像，本路径没有 H.264/HEVC/MJPEG 解码器，不能捏造一个“采集卡解码耗时”。入站包含采集校验、锁和 CPU 拷贝，随后 mailbox 读取、GPU 上传/颜色变换、光流、NR、残差合成、三张 DLSS 插值帧、呈现等待、blit 和 Present。
+NV12 is an uncompressed image. There is no H.264/HEVC/MJPEG decoder in this path, so you cannot fabricate a "capture card decoding time". Inbound includes capture checksums, locks and CPU copies, followed by mailbox reading, GPU upload/color transformation, optical flow, NR, residual composition, three DLSS interpolated frames, render wait, blit and Present.
 
-CPU 与 GPU 并行，不能把 GPU 阶段再加到 CPU 总耗时里；各阶段 P95 也不能直接相加。GPU FG batch 已含 FG1/2/3。GPU 全图区间以同帧首尾 timestamp 求包络，包含依赖间隙，排除另列的 blit。CPU ready 是轮询观察到 fence 完成的时刻，并非精确 GPU 完成时刻。
+The CPU and GPU are parallel, so the GPU stage cannot be added to the total CPU time; the P95 of each stage cannot be added directly. GPU FG batch already contains FG1/2/3. The entire GPU image interval is enveloped based on the first and last timestamps of the same frame, including dependent gaps and excluding blits in other columns. CPU ready is the time when the fence is completed when polling is observed, not the precise GPU completion time.
 
-按 source/arrival 关联入站与读帧，按 source/epoch/revision 关联处理与 GPU 阶段。CPU 使用同一 steady_clock；GPU 仅在 GPU 时间域求差，不跨时钟直接减。呈现延迟按正式时间窗内 Present 返回的事件统计；GPU/处理耗时按正式时间窗内到达的源帧统计。快照计数因 50ms 采样边界可能比完整事件窗少一两帧。
+Link inbound to read frames by source/arrival, and processing to GPU stages by source/epoch/revision. The CPU uses the same steady_clock; the GPU only takes the difference in the GPU time domain and does not subtract directly across clocks. The presentation delay is calculated based on the events returned by Present within the official time window; the GPU/processing time consumption is calculated based on the source frames arriving within the official time window. The snapshot count may be a frame or two less than the full event window due to the 50ms sampling boundary.
 
-逐帧日志全部开启、控制台日志关闭、文件沿用 64KiB/250ms 缓冲。日志本身有测量开销，四种模式配置一致；没有加入 GPU 像素回读或额外逐 pass fence wait。只有一轮/模式，细小差异不能宣称普适收益。
+All frame-by-frame logs are turned on, console logs are turned off, and files use 64KiB/250ms buffering. The log itself has measurement overhead, and the configurations of the four modes are consistent; no GPU pixel readback or additional pass-by-pass fence wait is added. With only one round/mode, small differences cannot claim universal benefits.
 
-驱动拒绝了请求 3 个缓冲的协商，实际分配 10 个缓冲，每个 12441600 bytes。分配容量不等于积压十帧，不能由此推算 333ms 延迟；应用 mailbox 实际积压另看测量。
+The driver rejected the request for 3 buffers and instead allocated 10 buffers, each of 12441600 bytes. The allocated capacity is not equal to the backlog of ten frames, and the 333ms delay cannot be deduced from this; the actual backlog of the mailbox should be used for another measurement.
 
-## 执行与证据
+## Execution and Evidence
 
-所有产物位于 `E:/项目/Veyra/`：
+All products are located in `E:/项目/Veyra/`: 
 
-- 构建：`build/frame-pacing-20260918`。
-- 构建日志：`logs/capture-latency-20260918/build.log`。
-- 原始日志、结果、快照、关联 CSV、汇总：`tests/capture-latency-20260918`。
-- 子进程临时目录：`tmp/frame-pacing-20260918`。
+- Build:`build/frame-pacing-20260918`. 
+- Build log:`logs/capture-latency-20260918/build.log`. 
+- Raw logs, results, snapshots, associated CSV, summaries:`tests/capture-latency-20260918`. 
+- Child process temporary directory:`tmp/frame-pacing-20260918`. 
 
-工作目录 `E:/项目/Veyra/worktrees/frame-pacing-20260918`，构建命令：
+working directory `E:/项目/Veyra/worktrees/frame-pacing-20260918`, build command:
 
 ```powershell
-./scripts/build-isolated.ps1 -Root . -BuildDirectory E:/项目/Veyra/build/frame-pacing-20260918 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/frame-pacing-20260918 -DisplayVersion 1.4.2beta -Targets veyra_presentation_pacing_tests,veyra_capture_tests
+./scripts/build-isolated.ps1 -Root. -BuildDirectory E:/项目/Veyra/build/frame-pacing-20260918 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/frame-pacing-20260918 -DisplayVersion 1.4.2beta -Targets veyra_presentation_pacing_tests,veyra_capture_tests
 ```
 
-构建 exit0，仅更新诊断测试程序及其产品库；GUI 可执行程序没有在本轮重新链接。实卡枚举使用 `veyra_capture_tests.exe --list`，结果见 `devices.txt`。正式测试使用：
+Build exit0, updating only the diagnostic test program and its product libraries; the GUI executable is not relinked this round. Real card enumeration use `veyra_capture_tests.exe --list`, the results are shown in `devices.txt`. Formal testing uses:
 
 ```powershell
 ./scripts/test-frame-pacing.ps1 -Output E:/项目/Veyra/tests/capture-latency-20260918 -Name low -Mode 0 -Sync 0 -Multiplier 4 -Seconds 120 -Scenario capture-nr
@@ -50,83 +50,83 @@ CPU 与 GPU 并行，不能把 GPU 阶段再加到 CPU 总耗时里；各阶段 
 python scripts/acceptance/analyze-capture-latency.py E:/项目/Veyra/tests/capture-latency-20260918
 ```
 
-## 实测结果
+## Actual measurement results
 
-四轮退出码均为 0，实际测量分别 120.010、120.042、120.020、120.047 秒。P95 表示 95% 样本不超过该值，不是最坏情况。单位均为毫秒。
+The exit codes of the four rounds are all 0, and the actual measurements are 120.010, 120.042, 120.020, and 120.047 seconds respectively. P95 means that 95% of the samples do not exceed this value, which is not the worst case scenario. The units are all in milliseconds.
 
-| 模式 | 原帧回调到 Present 返回 P50 | P95 | 最大 | 提交 FPS | 实际模式 |
+| model | Call back the original frame to Present and return P50 | P95 | Max | Submit FPS | actual mode |
 | --- | ---: | ---: | ---: | ---: | --- |
-| 低排队 | 42.211 | 42.553 | 43.223 | 119.873 | 低排队 |
-| 均匀呈现（前端同步） | 42.290 | 44.784 | 48.074 | 119.883 | 均匀呈现 |
-| Reflex 请求 | 42.188 | 42.518 | 43.408 | 119.880 | 回退低排队 |
-| 完全关闭 | 42.184 | 42.507 | 43.105 | 119.886 | 关闭 |
+| low queuing | 42.211 | 42.553 | 43.223 | 119.873 | low queuing |
+| Uniform rendering (front-end synchronization) | 42.290 | 44.784 | 48.074 | 119.883 | Even presentation |
+| Reflex request | 42.188 | 42.518 | 43.408 | 119.880 | Fallback low queue |
+| Completely closed | 42.184 | 42.507 | 43.105 | 119.886 | closure |
 
-这台机器、这组配置没有测出低排队或 Reflex 选项相对关闭的显著降延迟收益。均匀呈现的尾部等待更高，提交间隔 P95 也从关闭的 8.750ms 增到 9.670ms，不能宣称它在本场景更平滑。显示器只有 100Hz，表中约 119.88 是 Present 提交率，不是屏幕完整显示率。
+This machine, this set of configurations did not measure significant latency gains from low queuing or the Reflex option being turned off. The tail wait for uniform rendering is higher, and the commit interval P95 also increases from 8.750ms off to 9.670ms, which cannot be claimed to be smoother in this scenario. The monitor is only 100Hz, and the approximately 119.88 in the table is the Present submission rate, not the full screen display rate.
 
-### CPU / 调度分段
+### CPU/Scheduling Segmentation
 
-每格为 P50 / P95。原帧就绪后仍在等同一对 A/B 的生成帧依次呈现，因此原帧就绪早于整批 FG 完成。
+P50/P95 per square. After the original frame is ready, the generated frames of the same pair of A/B are still presented sequentially, so the original frame is ready earlier than the entire batch of FGs.
 
-| 阶段 | 低排队 | 均匀呈现 | Reflex 请求 | 关闭 |
+| Stage | low queuing | Even presentation | Reflex request | closure |
 | --- | ---: | ---: | ---: | ---: |
-| 回调校验、锁与 CPU 拷贝 | 1.013 / 1.165 | 0.998 / 1.163 | 1.008 / 1.173 | 0.993 / 1.149 |
-| 拷贝完成到 mailbox 读取 | 0.007 / 0.012 | 0.007 / 0.017 | 0.007 / 0.011 | 0.007 / 0.012 |
-| 读取到处理图开始 | 0.014 / 0.018 | 0.014 / 0.018 | 0.013 / 0.018 | 0.013 / 0.018 |
-| CPU 处理图提交（与 GPU 重叠） | 2.035 / 2.412 | 2.076 / 2.484 | 2.010 / 2.379 | 2.062 / 2.464 |
-| 其中 command slot 等待 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| 提交结束到原帧 ready 观察 | 7.027 / 7.509 | 7.077 / 7.764 | 7.058 / 7.535 | 7.014 / 7.493 |
-| 原帧 ready 到 Present 开始 | 31.825 / 32.319 | 31.924 / 34.261 | 31.816 / 32.282 | 31.798 / 32.269 |
-| 原帧呈现函数调用及紧邻 bookkeeping | 0.213 / 0.344 | 0.213 / 0.340 | 0.211 / 0.342 | 0.214 / 0.344 |
-| 回调到原帧 ready（累计） | 10.145 / 10.614 | 10.235 / 10.936 | 10.151 / 10.610 | 10.143 / 10.608 |
+| Callback verification, locking and CPU copying | 1.013 / 1.165 | 0.998 / 1.163 | 1.008 / 1.173 | 0.993 / 1.149 |
+| Copy completed to mailbox for reading | 0.007 / 0.012 | 0.007 / 0.017 | 0.007 / 0.011 | 0.007 / 0.012 |
+| Start reading the processing map | 0.014 / 0.018 | 0.014 / 0.018 | 0.013 / 0.018 | 0.013 / 0.018 |
+| CPU processing graph submission (overlap with GPU) | 2.035 / 2.412 | 2.076 / 2.484 | 2.010 / 2.379 | 2.062 / 2.464 |
+| where command slot waits | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Submission ends to the original frame ready observation | 7.027 / 7.509 | 7.077 / 7.764 | 7.058 / 7.535 | 7.014 / 7.493 |
+| Original frame ready to Present start | 31.825 / 32.319 | 31.924 / 34.261 | 31.816 / 32.282 | 31.798 / 32.269 |
+| Original frame rendering function call and adjacent bookkeeping | 0.213 / 0.344 | 0.213 / 0.340 | 0.211 / 0.342 | 0.214 / 0.344 |
+| Call back to the original frame ready (accumulated) | 10.145 / 10.614 | 10.235 / 10.936 | 10.151 / 10.610 | 10.143 / 10.608 |
 
-NV12 压缩解码：不适用。GPU 上传/颜色转换见下一表。CPU 提交中还包含写上传缓冲、驱动调用等，本次没有把它进一步硬拆成未经测量的数值。
+NV12 compression decoding: Not applicable. GPU upload/color conversion see next table. The CPU submission also includes write upload buffering, driver calls, etc. This time it is not further hard-coded into unmeasured values.
 
-### GPU 阶段
+### GPU stage
 
-| 阶段 | 低排队 | 均匀呈现 | Reflex 请求 | 关闭 |
+| Stage | low queuing | Even presentation | Reflex request | closure |
 | --- | ---: | ---: | ---: | ---: |
-| NV12 GPU 上传/颜色转换 | 0.190 / 0.198 | 0.192 / 0.200 | 0.191 / 0.198 | 0.188 / 0.197 |
-| 光流及其准备 | 1.029 / 1.170 | 1.028 / 1.160 | 1.031 / 1.162 | 1.030 / 1.164 |
+| NV12 GPU upload/color conversion | 0.190 / 0.198 | 0.192 / 0.200 | 0.191 / 0.198 | 0.188 / 0.197 |
+| Optical flow and its preparation | 1.029 / 1.170 | 1.028 / 1.160 | 1.031 / 1.162 | 1.030 / 1.164 |
 | NR | 6.130 / 6.501 | 6.126 / 6.524 | 6.126 / 6.494 | 6.126 / 6.462 |
-| 残差合成 | 0.232 / 0.418 | 0.233 / 0.414 | 0.232 / 0.419 | 0.233 / 0.419 |
-| DLSS 插值第 1 张 | 2.609 / 2.835 | 2.638 / 2.868 | 2.635 / 2.863 | 2.607 / 2.827 |
-| DLSS 插值第 2 张 | 1.485 / 1.708 | 1.505 / 1.739 | 1.508 / 1.734 | 1.483 / 1.705 |
-| DLSS 插值第 3 张 | 1.482 / 1.700 | 1.503 / 1.722 | 1.507 / 1.723 | 1.482 / 1.698 |
-| DLSS 三张总批次（含上三行） | 5.647 / 6.009 | 5.830 / 6.156 | 5.724 / 6.089 | 5.638 / 5.999 |
-| 图 GPU 首尾区间（排除 blit） | 13.717 / 14.169 | 13.822 / 14.308 | 13.792 / 14.252 | 13.708 / 14.124 |
-| 最后 blit 到窗口（每次呈现） | 0.027 / 0.029 | 0.028 / 0.029 | 0.027 / 0.029 | 0.027 / 0.029 |
+| Residual synthesis | 0.232 / 0.418 | 0.233 / 0.414 | 0.232 / 0.419 | 0.233 / 0.419 |
+| DLSS interpolation picture 1 | 2.609 / 2.835 | 2.638 / 2.868 | 2.635 / 2.863 | 2.607 / 2.827 |
+| DLSS interpolation picture 2 | 1.485 / 1.708 | 1.505 / 1.739 | 1.508 / 1.734 | 1.483 / 1.705 |
+| DLSS interpolation picture 3 | 1.482 / 1.700 | 1.503 / 1.722 | 1.507 / 1.723 | 1.482 / 1.698 |
+| DLSS three total batches (including the above three lines) | 5.647 / 6.009 | 5.830 / 6.156 | 5.724 / 6.089 | 5.638 / 5.999 |
+| Figure GPU head and tail interval (excluding blit) | 13.717 / 14.169 | 13.822 / 14.308 | 13.792 / 14.252 | 13.708 / 14.124 |
+| Finally blit to window (per rendering) | 0.027 / 0.029 | 0.028 / 0.029 | 0.027 / 0.029 | 0.027 / 0.029 |
 
-SR 与 Video HDR 关闭，没有对应 GPU 样本。以上是既有阶段 timestamp 覆盖的完整区段，NR/光流阶段包含相关准备步骤，不等于只量供应商单个内核。
+SR with Video HDR turned off, no corresponding GPU samples. The above is the complete section covered by the timestamp of the existing stage. The NR/optical flow stage includes related preparation steps, which does not mean that it only covers a single core of the supplier.
 
-### 生成帧、稳定性和计数
+### Generate frames, stability and counts
 
-| 指标 | 低排队 | 均匀呈现 | Reflex 请求 | 关闭 |
+| index | low queuing | Even presentation | Reflex request | closure |
 | --- | ---: | ---: | ---: | ---: |
-| B 回调到生成帧 Present P50 / P95 | 25.538 / 34.227 | 25.607 / 36.672 | 25.518 / 34.181 | 25.502 / 34.181 |
-| A 回调到生成帧 Present P50 / P95 | 58.904 / 67.598 | 58.981 / 70.040 | 58.883 / 67.554 | 58.869 / 67.558 |
-| 全部提交间隔 P50 / P95 | 8.364 / 8.774 | 8.310 / 9.670 | 8.367 / 8.762 | 8.372 / 8.750 |
-| 原帧延迟首 30s / 尾 30s 的 P50 | 42.250 / 42.216 | 42.327 / 42.223 | 42.208 / 42.177 | 42.196 / 42.166 |
-| 原帧呈现事件样本数 | 3597 | 3598 | 3597 | 3598 |
-| 生成帧呈现事件样本数 | 10789 | 10793 | 10791 | 10794 |
+| B callback to generate frame Present P50 / P95 | 25.538 / 34.227 | 25.607 / 36.672 | 25.518 / 34.181 | 25.502 / 34.181 |
+| A callback to generate frame Present P50 / P95 | 58.904 / 67.598 | 58.981 / 70.040 | 58.883 / 67.554 | 58.869 / 67.558 |
+| All submission intervals P50 / P95 | 8.364 / 8.774 | 8.310 / 9.670 | 8.367 / 8.762 | 8.372 / 8.750 |
+| The original frame is delayed for the first 30s/last 30s of P50 | 42.250 / 42.216 | 42.327 / 42.223 | 42.208 / 42.177 | 42.196 / 42.166 |
+| Original frame rendering event sample number | 3597 | 3598 | 3597 | 3598 |
+| Number of generated frame rendering event samples | 10789 | 10793 | 10791 | 10794 |
 
-生成帧包含 A 与 B 的信息，约 25ms 的 B 年龄不能当成整张画面的输入响应延迟。A/B 实测到达间隔中位数约 33.37ms；4X 不会把输入采样从 30Hz 变成真实 120Hz。
+The generated frame contains information about A and B. The B age of about 25ms cannot be regarded as the input response delay of the entire picture. The median A/B measured arrival interval is about 33.37ms; 4X does not change the input sampling from 30Hz to true 120Hz.
 
-四轮正式采样段：NR/FG 始终激活，采集 dropped 增量 0，补帧执行前跳过增量 0，执行后过期增量 0；command slot wait 为 0；未见随运行时间积累的排队。预热期间各有 3 个跳过机会及 provider warmup，正式窗最初约 0.85 秒仍采到最近一次跳过的受限状态，limited 样本约占 0.72%，不能将整次运行描述为从未出现受限标记。正式段没有新增跳过。
+Four rounds of formal sampling segments: NR/FG is always activated, capture dropped increment 0, frame generation skips increment 0 before execution, and expires increment 0 after execution; command slot wait is 0; no queuing accumulated over running time. There are 3 skip opportunities and provider warmup each during the warm-up period. In the first 0.85 seconds of the official window, the most recently skipped restricted state is still adopted. Limited samples account for about 0.72%. The entire run cannot be described as the restricted mark never appears. There is no new skip in the formal paragraph.
 
-少量生成帧缺少 CPU ready 观察值：低排队 18、均匀 7、Reflex 7、关闭 12。相关 ready 分段跳过这些样本；有完整 callback/Present 的总耗时仍保留。没有把缺失值填 0，全部原帧 ready 样本完整。
+Few generated frames are missing CPU ready Observations: Low Queuing 18, Even 7, Reflex 7, Off 12. Relevant ready segments skip these samples; total elapsed time with complete callback/Present remains. Missing values are not filled with 0, and all original frame ready samples are complete.
 
-## 根因范围与建议
+## Root cause scope and recommendations
 
-主要可见延迟是原帧 ready 后约 32ms 的呈现等待，并不是 GPU 运算花了 42ms。`EngineController.cpp` 使用 `liveInterval + processingAllowance` 为实卡 DLSS 成对调度：本机源间隔约 33.33ms，原帧增强预算约 8.3ms，因此原帧目标约在 B 回调之后 41.6ms，再叠加实际调度和 Present。`FgRecoveryBudget.h` 的预算来自近期 GPU 基础处理成本，`PresentationScheduler.h` 再按子帧 PTS 排布三张插值与 B。
+The main visible delay is the approximately 32ms rendering wait after the original frame is ready, not the 42ms spent on GPU operations.`EngineController.cpp` use `liveInterval + processingAllowance` For real card DLSS pairwise scheduling: the native source interval is about 33.33ms, and the original frame enhancement budget is about 8.3ms. Therefore, the original frame target is about 41.6ms after the B callback, and then the actual scheduling and Present are superimposed.`FgRecoveryBudget.h` The budget comes from recent GPU base processing costs,`PresentationScheduler.h` Then arrange three interpolations and B according to the subframe PTS.
 
-四种可选模式共用这个基础时序。关闭撤销新增同步行为，但保留补帧基础排序；低排队也不能凭名字省掉这段。30fps 插值必须等后帧到达，这是因果约束；但是当前具体的整帧延后量是实现策略，不能直接宣称所有约 32ms 都是物理上不可减少的。要降低它，需要验证整套 A/B/原帧时序，而不是删一个 sleep 导致帧成串、倒序或丢弃。
+Four selectable modes share this basic timing. Turn off and undo the new synchronization behavior, but retain the basic ordering of frame generation; low queuing cannot omit this section just by name. The 30fps interpolation must wait for the subsequent frame to arrive, which is a causal constraint; however, the current specific whole frame delay amount is an implementation strategy, and it cannot be directly claimed that all approximately 32ms are physically irreducible. To reduce it, you need to verify the entire set of A/B/original frame timing, rather than deleting a sleep and causing frames to be serialized, reversed, or dropped.
 
-本场景优先保持关闭或低排队；没有证据支持推荐均匀呈现来降延迟。下一项唯一任务是用同一动态输入配合外部高帧率拍摄，测 HDMI 源画面与采集预览的差值，再评估基础补帧时序的可减少部分。本轮只测量，未更改调度来制造收益。
+In this scenario, priority is given to keeping closed or low queuing; there is no evidence to support recommending uniform presentation to reduce latency. The next only task is to use the same dynamic input with external high frame rate shooting, measure the difference between the HDMI source picture and the capture preview, and then evaluate the reducible part of the basic frame generation timing. This round is only measured, and the schedule is not changed to create benefits.
 
-## 真实性与交付检查
+## Authenticity and delivery checks
 
-真实运行日志四轮均有 NR `CreateFeature id=18 result=0x1 seh=0`、DLSSG `Create ... result=0x1 seh=0`、DLSSG `Evaluate ... generatedCount=3 ... result=0x1 seh=0`，NVOF Create/execute 成功；四轮没有 `[ERROR]`，正常释放并 clean stop。未在 RTX 30/40 上执行，不把 RTX 5070 结果扩展到这些卡。
+The real running log has NR in all four rounds. `CreateFeature id=18 result=0x1 seh=0`, DLSSG `Create ... result=0x1 seh=0`, DLSSG `Evaluate ... generatedCount=3 ... result=0x1 seh=0`, NVOF Create/execute is successful; the fourth round is not `[ERROR]`, release normally and clean stop. Not performed on RTX 30/40, does not scale to RTX 5070 results to these cards.
 
-补充 20 秒 `signal-check`（同配置、关闭模式）exit0，截图独立于四轮数据：`scripts/acceptance/capture-test-window.py` 第一次因窗口遮挡拒绝截图，之后仅将测试窗口置前重试成功。`signal-check.png` 已目视核对为 PS5 PlayStation Plus 主界面，非黑帧、非设备测试图；RGB 均值约 39.45/38.35/35.15，范围 0..255。没有自动操作用户主机进入游戏，场景以静态主界面为主，动态游戏最坏耗时和插值画质未验收。截图仅留本地，没有上传。
+Add 20 seconds `signal-check`(Same configuration, shutdown mode) exit0, screenshot is independent of four rounds of data:`scripts/acceptance/capture-test-window.py` The first time the screenshot was refused due to window occlusion, then the test window was only brought to the front and the retry was successful.`signal-check.png` It has been visually verified that it is the main interface of PS5 PlayStation Plus, not a black frame, not a device test picture; the RGB average is about 39.45/38.35/35.15, and the range is 0..255. There is no automatic operation of the user's host to enter the game. The scene is mainly based on the static main interface. The worst time-consuming and interpolated image quality of the dynamic game has not been accepted. The screenshots are only saved locally and are not uploaded.
 
-修改文件：`CaptureCardSource.cpp`、`EngineController.cpp`（仅增加详细日志）、`PresentationPacingTests.cpp`（实卡入口与采样）、`scripts/acceptance/analyze-capture-latency.py`、`scripts/acceptance/capture-test-window.py`、本报告和 WORKLOG。分析生成 `comparison.json`、`comparison.csv`、`stages.md` 与各组 `joined-presents.csv`，包含各阶段样本数、均值、P50/P95/P99/最大值。保留约 110MB 原始正式测试日志作为证据，无中间包或解压副本。
+Modify file:`CaptureCardSource.cpp`, `EngineController.cpp`(Only add detailed log),`PresentationPacingTests.cpp`(Real card entrance and sampling),`scripts/acceptance/analyze-capture-latency.py`, `scripts/acceptance/capture-test-window.py`, this report and WORKLOG. Analysis and generation `comparison.json`, `comparison.csv`, `stages.md` with each group `joined-presents.csv`, including the number of samples at each stage, mean value, P50/P95/P99/maximum value. Approximately 110MB of original formal test logs are retained as evidence, without intermediate packages or decompressed copies.

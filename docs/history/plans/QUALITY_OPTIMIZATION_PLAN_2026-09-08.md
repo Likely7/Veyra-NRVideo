@@ -1,264 +1,264 @@
-# Veyra 画质、4K 超分与帧生成优化方案
+# Veyra image quality, 4K super resolution and frame generation optimization solution
 
-日期：2026-09-08。代码基线：`f79ef95deb2dc0375e7a2adb936e7d4d4298f93a`。这是调研与优化方案，尚未修改产品实现。
+Date: 2026-09-08. Code baseline:`f79ef95deb2dc0375e7a2adb936e7d4d4298f93a`. This is a research and optimization plan, and the product implementation has not yet been modified.
 
-## 1. 决策与范围
+## 1. Decision and Scope
 
-**值得继续优化，但不能承诺仅靠视频画面达到游戏原生接入的全部效果。优先级是：输入颜色与时序正确 → SR 参数正确 → 可靠运动与 UI 保护 → 对比视频专用超分 → FG 质量调优。深度模型先做收益验证，不作为默认新增负担。**
+**It is worth continuing to optimize, but we cannot promise to achieve the full effect of native access to the game by relying on video images alone. The priorities are: Correct input color and timing → Correct SR parameters → Reliable motion and UI protection → Comparative video-specific super resolution → FG quality tuning. The deep model is first verified for benefits and is not added as a default burden. **
 
-本次采用用户的最新决定：**导出完整性检查保持现状**。不增加每次导出后的全片解码、逐帧检查、音轨扫描或常驻分析任务。下文测试均为开发阶段的独立短测，不进入正常播放或导出流程。
+This time the latest decision of the user is adopted: **Export integrity check maintains the status quo**. No additional full-film decoding, frame-by-frame inspection, track scanning or resident analysis tasks after each export. The tests below are all independent short tests in the development stage and do not enter the normal playback or export process.
 
-继续保留已有决定：
+The decision has been made to continue to retain:
 
-- Windows / C++20 / Win32 / D3D12，直接 NGX；三个入口复用现有 `EnhanceGraph`，不更换整套引擎。
-- 默认实时档允许约 1080p NR 内部处理与高分辨率残差回填；原生 NR 可选，视频导出维持原生处理要求。界面如实区分“4K 输出”和“原生 4K NR”。
-- 保留 DLSS SR、实际 DLSSG 2X / 3X / 4X、采集、播放和导出；新增候选方案先独立比较，不强行替换。
-- 每次测试最多 300 秒，累计测试不限于 300 秒；实卡延迟与体验仍由用户验收。
+- Windows / C++20 / Win32 / D3D12, direct NGX; three entries reuse existing `EnhanceGraph`, without replacing the entire engine.
+- The default real-time file allows approximately 1080p NR internal processing and high-resolution residual backfill; native NR is optional, and video export maintains native processing requirements. The interface faithfully differentiates between "4K output" and "native 4K NR."
+- Keep DLSS SR, actual DLSSG 2X/3X/4X, capture, playback and export; newly added candidates will be compared independently first without forced replacement.
+- Each test lasts up to 300 seconds, and the cumulative test is not limited to 300 seconds; the actual card delay and experience are still subject to user acceptance.
 
-本方案综合了[原始架构审计](../reports/ARCHITECTURE_AUDIT_2026-09-08.md)、[接管计划](ACTIVE_DELIVERY_PLAN.md)、[修复方案](REPAIR_EXECUTION_PLAN_2026-09-07.md)、[原施工手册](../../../VEYRA_AGENT_EXECUTION_PLAYBOOK_V1.md)与当前公开资料。架构审计中“扩大每次导出的完整性验证”的建议由本次决定替代；深度接入也调整为先验证收益。
+This solution combines [Original Architecture Audit](../reports/ARCHITECTURE_AUDIT_2026-09-08.md),[takeover plan](ACTIVE_DELIVERY_PLAN.md), [repair plan](REPAIR_EXECUTION_PLAN_2026-09-07.md), [original construction manual](../../../VEYRA_AGENT_EXECUTION_PLAYBOOK_V1.md)with current public information. The suggestion in the architecture audit to "expand the integrity verification of each export" is replaced by this decision; deep access has also been adjusted to verify the benefits first.
 
-## 2. 为什么视频后处理与游戏内效果不同
+## 2. Why are video post-processing different from in-game effects?
 
-需要分清三种技术：NR 改变画面的材质与光照表现；SR 重建更高分辨率画面；FG 生成中间时刻的画面。NR 输出尺寸是 4K，不能单独证明超分质量；FG 显示帧率提高，也不能单独证明运动正确。
+Three technologies need to be distinguished: NR changes the material and lighting performance of the picture; SR reconstructs a higher-resolution picture; FG generates the picture at the intermediate moment. NR output size is 4K, which alone cannot prove super resolution quality; FG shows increased frame rate, which alone cannot prove motion correct.
 
-NVIDIA 9 月 1 日研究页面把 DLSS5 的推理条件列为当前渲染画面、引擎运动向量、延续的时序状态和艺术控制值；渲染器场景属性还用于训练监督。因此，**不能把“缺少深度图”直接认定为 NR 效果差的主因，也不能把训练数据与运行时必需输入混为一谈**。[NVIDIA 研究说明](https://research.nvidia.com/labs/adlr/DLSS5/)
+NVIDIA's September 1 research page lists the inference conditions for DLSS5 as the current rendered frame, engine motion vectors, continued timing states, and art control values; renderer scene properties are also used for training supervision. Therefore, "lack of depth maps" cannot be directly identified as the main reason for poor NR performance, nor can training data be confused with runtime required inputs. [NVIDIA Research Notes](https://research.nvidia.com/labs/adlr/DLSS5/)
 
-对 Veyra 的工程判断如下，属于据上述机制和当前代码作出的推论：
+The engineering judgment for Veyra is as follows, which is an inference based on the above mechanism and the current code:
 
-| 差异 | 对效果的影响 | Veyra 能做什么 |
+| difference | impact on performance | What Veyra can do |
 |---|---|---|
-| 视频 / HDMI 已经合成完毕 | UI、字幕、抗锯齿、动态模糊、压缩损失可能已写入像素 | 减少后续颜色损失；保护已知 UI 区域；不能假装拥有独立原始图层 |
-| 光流来自图像估计 | 遮挡、重复纹理、粒子、镜头切换容易产生错误对应 | 双向一致性、出界与亮度残差检查，坏区域回退 |
-| 没有引擎真实 jitter / 深度 / 相机状态 | SR / FG 的部分指导信息只能近似 | 明确接口单位与回退；比较更适合普通视频的算法 |
-| 游戏有艺术控制与特定内容适配 | 同一个全局“强度最大”不适合所有素材 | 分开调节结构、明暗和总变化；制作经过对照的内容预设 |
-| 当前使用固定实验 Feature 18 | 可调用和有输出不证明与官方游戏模型、配置及接入位置相同 | 固定 DLL 身份，针对当前输出优化，不承诺官方游戏等价 |
+| Video / HDMI synthesis has been completed | UI, subtitles, anti-aliasing, motion blur, compression losses may have been written to pixels | Reduce subsequent color loss; protect known UI areas; cannot pretend to have separate original layers |
+| Optical flow from image estimation | Occlusion, repeated textures, particles, and camera switching are prone to incorrect correspondences. | Bidirectional consistency, out-of-bounds and brightness residual checks, bad area fallback |
+| No engine real jitter / depth / camera status | Part of the guidance information for SR/FG can only be approximated | Clarify interface units and fallback; compare algorithms more suitable for ordinary videos |
+| The game has artistic controls and content-specific adaptations | The same global "maximum intensity" is not suitable for all materials | Separately adjust structure, shading, and overall variation; create controlled content presets |
+| Currently using fixed experiment Feature 18 | Being callable and having output does not prove to be the same as the official game model, configuration and access location. | Fixed DLL identity, optimized for current output, no official game equivalence promised |
 
-游戏内接入的价值可以从 Odyssey 项目看得更具体：它在 TAA 路径取得颜色、游戏运动向量、深度与 jitter，再把 NR 放在后续游戏处理和 UI 之前。这些条件不能从采集卡最终画面原样恢复。[Odyssey DLAA / NR 接入说明](https://github.com/SAOG0721/Assassins-Creed-Odyssey-DLAA/blob/e8e46e43e0bde6c47e60d80aaef78f7ea364b380/README.md)
+The value of in-game access can be seen more specifically from the Odyssey project: it obtains color, game motion vectors, depth and jitter in the TAA path, and then puts NR before subsequent game processing and UI. These conditions cannot be restored intact from the final frame of the capture card. [Odyssey DLAA/NR Access Instructions](https://github.com/SAOG0721/Assassins-Creed-Odyssey-DLAA/blob/e8e46e43e0bde6c47e60d80aaef78f7ea364b380/README.md)
 
-本次检查的 NVIDIA/DLSS 与 NVIDIA-RTX/Streamline 公开主分支包含 SR / FG 等接口资料，未找到与本机 Feature 18 匹配、可直接替换现有私有参数路径的公开 NR 接口文档。这个结论限定于本次检查的公开树，不代表 NVIDIA 内部接口不存在。[DLSS SDK 快照](https://github.com/NVIDIA/DLSS/tree/a291cc7d2cc642a51566f3dfd5376f635cd1b284)、[Streamline 快照](https://github.com/NVIDIA-RTX/Streamline/tree/e8aaa6eaac968711fb62473d4ae8256dde20919b)
+The public main branches of NVIDIA/DLSS and NVIDIA-RTX/Streamline checked this time contain interface materials such as SR/FG. No public NR interface document that matches the native Feature 18 and can directly replace the existing private parameter path was found. This conclusion is limited to the public tree examined this time and does not mean that NVIDIA internal interfaces do not exist. [DLSS SDK Snapshot](https://github.com/NVIDIA/DLSS/tree/a291cc7d2cc642a51566f3dfd5376f635cd1b284), [Streamline snapshot](https://github.com/NVIDIA-RTX/Streamline/tree/e8aaa6eaac968711fb62473d4ae8256dde20919b)
 
-## 3. 类似项目实际采用的方式
+## 3. The actual methods used in similar projects
 
-以下区分“源码 / 作者实验表明了什么”和“在本机已经验证了什么”。本次没有运行这些项目的二进制，也没有复现它们的整体性能或画质宣传。
+The following distinguishes between "what the source code/author's experiments show" and "what has been verified on this machine". We did not run binaries of these projects, nor did we replicate their overall performance or image quality claims.
 
-| 项目与本次固定版本 | 实际方式与证据 | 对 Veyra 的价值与限制 |
+| Project and this fixed version | Practical methods and evidence | Value and Limitations for Veyra |
 |---|---|---|
-| [Magpie Experimental](https://github.com/SAOG0721/Magpie/tree/ac1cc8b0f2efc78323898395cc1336bcbecdc276)，9 月 7 日 | 共享 Guidance；NVOF 前后向估计及 cost / 回投误差置信度；实验 SR、NR 与 FG。当前深度实际来自 ZeroDepth | 优先借鉴运动验证、分辨率适配和调度。**最新源码没有运行 DAV2 深度模型**，不能继续用旧版本描述当前架构 |
-| [DLSS5-Reshade-AIO 私有接口实验](https://github.com/kibblerz/DLSS5-Reshade-AIO/blob/5112b4f5ed5ed0865cb56709ece751ce53c039f1/lab/PRIVATE-CONTRACT-FINDINGS.md)，9 月 7 日 | 作者对 310.8 包进行像素实验，发现 `ControlMask` 与 `UIAlpha + Backbuffer` 可分别控制 NR 作用区域与 UI 保护 | 是当前 UI 问题的重要线索；资源格式、极性和效果仍须在 Veyra 固定 hash 上复验，不能只搬参数名 |
-| [DLSS5-Feeder](https://github.com/jlrouzies-fr/DLSS5-Feeder/blob/d69d9174ef055f95a657750db814c93ac1ad6c1d/README.md)，9 月 5 日 | ReShade 场景深度与估算运动，D3D12 同设备路径；合成 DLAA / SR 输入。普通 Present 路径的 UI 仍随场景一起处理 | 可研究资源共享。合成 jitter 的 SR 是实验，不是恢复游戏原始采样；README 明确 UI 分离仍有缺口 |
-| [video2dlssnr](https://github.com/DaniilSokolyuk/video2dlssnr/tree/55a4ceb588a419b9b56497aa0b563d0c9e2b6c77)，9 月 3 日 | 存在直接 SR / NR、光流相关实现；图片 SR 路径可对同一源图做多次偏移采样与积累 | 可比较 SR 参数和图片实验。重复重采样不产生新的真实视频细节；本次未发现明确许可证，不复用代码 |
-| [2600th/dlss5-video-player](https://github.com/2600th/dlss5-video-player/tree/335ddc4523e3614e6dfc507c7d271b8fe0c71ebb)，9 月 3 日 | FFmpeg / D3D12、估算时序指导和深度代理，构造 DLSS 类资源供拦截；架构文档标明 FG 不可用 | 不能作为“已解决高质量 FG”的证据；代理深度也不等于真实几何 |
-| [dlss5-infinity-studio](https://github.com/SamG-Coder/dlss5-infinity-studio/blob/4e936b4c3df4a448a86e197396913491354ba312/README.md)，9 月 1 日 | DAV2 / DirectML 深度、Streamline 与离线导出；README 同时列出零运动和切镜 reset 缺口 | **有深度模型不代表完整的时序质量链**；不因此给 Veyra 强接 Streamline 或每帧深度 |
-| [dlss5-visual-enhancer](https://github.com/Merserk/dlss5-visual-enhancer/blob/3ad3da9c259636f80b5681088d711de470c895f7/README.md)，9 月 7 日 | Gradio / 原生 worker；README 宣称多种 FG 目标与分段实时处理；实时缓冲配置为 2–30 秒，默认 6 秒 | 可以参考离线工作流；秒级缓冲不适合 Veyra 采集卡低延迟目标。目标 FPS 选项不证明每档都是单次原生 FG |
-| [mpv 官方视频滤镜](https://github.com/mpv-player/mpv/blob/master/DOCS/man/vf.rst)，9 月 8 日查阅 | `d3d11vpp` 已有 NVIDIA RTX Super Resolution 扩展入口，受设备与驱动条件影响 | 视频专用 SR 已有实际播放器接入路线；Veyra 优先研究 SDK 的 D3D12 路径，避免为此重写成 D3D11 播放器 |
-| [Video2X](https://github.com/k4yt3x/video2x/tree/7db9c18d6278bbad9c3eda0e4e4ae210f9a688eb)、[RIFE 原作者项目](https://github.com/hzwer/ECCV2022-RIFE) | 面向普通视频的超分与插帧路线；Video2X 可选 Real-ESRGAN / Real-CUGAN / RIFE 等 | 适合作为离线质量参照；不能由低分辨率演示推断本机 4K 实时性能，也不把整套模型与 Python 环境塞入默认软件 |
+| [Magpie Experimental](https://github.com/SAOG0721/Magpie/tree/ac1cc8b0f2efc78323898395cc1336bcbecdc276), September 7 | Shared Guidance; NVOF forward and backward estimation and cost / backprojection error confidence; experiment SR, NR and FG. The current depth actually comes from ZeroDepth | Prioritize learning from motion verification, resolution adaptation and scheduling. **The latest source code does not run the DAV2 depth model** and cannot continue to use the old version to describe the current architecture. |
+| [DLSS5-Reshade-AIO private interface experiment](https://github.com/kibblerz/DLSS5-Reshade-AIO/blob/5112b4f5ed5ed0865cb56709ece751ce53c039f1/lab/PRIVATE-CONTRACT-FINDINGS.md), September 7 | The author conducted pixel experiments on the 310.8 package and found that `ControlMask` and `UIAlpha + Backbuffer` NR action area and UI protection can be controlled separately | It is an important clue to the current UI problem; the resource format, polarity and effect must still be re-verified on the Veyra fixed hash, and you cannot just change the parameter name |
+| [DLSS5-Feeder](https://github.com/jlrouzies-fr/DLSS5-Feeder/blob/d69d9174ef055f95a657750db814c93ac1ad6c1d/README.md), September 5 | ReShade scene depth and estimated motion, D3D12 same device path; synthesized DLAA/SR input. UI for normal Present paths is still handled along with the scene | Resource sharing can be studied. The SR of synthetic jitter is an experiment, not a restoration of the original sampling of the game; the README makes it clear that there are still gaps in UI separation |
+| [video2dlssnr](https://github.com/DaniilSokolyuk/video2dlssnr/tree/55a4ceb588a419b9b56497aa0b563d0c9e2b6c77), September 3 | There are direct SR/NR and optical flow related implementations; the image SR path can perform multiple offset sampling and accumulation on the same source image | Comparable SR parameters and picture experiments. Repeated resampling does not produce new real video details; no explicit license was found this time, and the code is not reused |
+| [2600th/dlss5-video-player](https://github.com/2600th/dlss5-video-player/tree/335ddc4523e3614e6dfc507c7d271b8fe0c71ebb), September 3 | FFmpeg/D3D12, estimated timing guidance and depth proxies, constructing DLSS-like resources for interception; architecture documentation indicates that FG is not available | Does not serve as evidence of "solved high-quality FG"; nor does proxy depth equal true geometry |
+| [dlss5-infinity-studio](https://github.com/SamG-Coder/dlss5-infinity-studio/blob/4e936b4c3df4a448a86e197396913491354ba312/README.md), September 1 | DAV2 / DirectML depth, Streamline and offline export; README lists both zero motion and cut lens reset notch | **A deep model does not represent a complete timing quality chain**; it does not force Veyra to connect to Streamline or per-frame depth. |
+| [dlss5-visual-enhancer](https://github.com/Merserk/dlss5-visual-enhancer/blob/3ad3da9c259636f80b5681088d711de470c895f7/README.md), September 7 | Gradio / native worker; README claims multiple FG targets and segmented real-time processing; real-time buffering configured for 2–30 seconds, default 6 seconds | You can refer to the offline workflow; second-level buffering is not suitable for Veyra capture card low-latency goals. Target FPS option does not prove a single native FG per frame |
+| [mpv official video filter](https://github.com/mpv-player/mpv/blob/master/DOCS/man/vf.rst), accessed September 8 | `d3d11vpp` There is an NVIDIA RTX Super Resolution extension entrance, which is affected by device and driver conditions. | The video-specific SR already has an actual player access route; Veyra prioritizes studying the D3D12 path of the SDK to avoid rewriting it into a D3D11 player. |
+| [Video2X](https://github.com/k4yt3x/video2x/tree/7db9c18d6278bbad9c3eda0e4e4ae210f9a688eb), [RIFE original author project](https://github.com/hzwer/ECCV2022-RIFE) | Super resolution and frame interpolation route for ordinary videos; Video2X optional Real-ESRGAN / Real-CUGAN / RIFE, etc. | Suitable as an offline quality reference; native 4K real-time performance cannot be inferred from low-resolution demos, nor can the entire model and Python environment be stuffed into the default software |
 
-**对旧竞品文档的更正：**[9 月 3 日竞品审计](../reports/COMPETITOR_AUDIT_2026-09-03.md)中 Magpie 的 DAV2 路径属于历史版本。本次读取的 `FrameGuidanceService::_Produce` 绑定的是 `zeroDepth.depth`；历史深度 provider 在后续整合提交中被移除。这里只能证明架构改变，不能反推作者已经证明“深度无用”。[当前 Guidance 源码](https://github.com/SAOG0721/Magpie/blob/ac1cc8b0f2efc78323898395cc1336bcbecdc276/src/Magpie.Core/FrameGuidanceService.cpp)、[整合提交](https://github.com/SAOG0721/Magpie/commit/1cde1baedab4d15934720ece4513b6a3fcc7de57)
+**Correction to old competitor documentation: **[September 3 Competitor Audit](../reports/COMPETITOR_AUDIT_2026-09-03.md)The DAV2 path in Magpie belongs to the historical version. Read this time `FrameGuidanceService::_Produce` What is bound is `zeroDepth.depth`;The historical depth provider will be removed in subsequent integration commits. This can only prove the architectural changes, and it cannot be inferred that the author has proved that "depth is useless". [Current Guidance source code](https://github.com/SAOG0721/Magpie/blob/ac1cc8b0f2efc78323898395cc1336bcbecdc276/src/Magpie.Core/FrameGuidanceService.cpp), [Integrate submission](https://github.com/SAOG0721/Magpie/commit/1cde1baedab4d15934720ece4513b6a3fcc7de57)
 
-还查阅了教程与社区问题。教程会建议打开 UI correction，社区也有开启后 UI 仍异常的反馈；两者都不足以证明当前 Veyra 的开关有效。因此下面的结论以本地接线和像素实验为依据。[Igor'sLAB 使用教程](https://www.igorslab.de/en/install-dlss-5-reshade-compatible-games/)、[UI 异常反馈](https://github.com/rakanki911/DLSS5-Swapper/issues/27)
+Also checked out the tutorials and community issues. The tutorial recommends turning on UI correction, and there is feedback from the community that the UI is still abnormal after turning it on; neither of which is enough to prove that the current Veyra switch is effective. Therefore the following conclusions are based on local wiring and pixel experiments. [Igor'sLAB usage tutorial](https://www.igorslab.de/en/install-dlss-5-reshade-compatible-games/),[UI exception feedback](https://github.com/rakanki911/DLSS5-Swapper/issues/27)
 
-## 4. “剔除 UI”检查结果
+## 4. "Strip UI" inspection results
 
-### 4.1 接线存在，实际保护资源缺失
+### 4.1 Wiring exists, but actual protection resources are missing
 
-当前面板对应项叫“UI修正 · 未证实”。它会经过设置验证、控制器、共享增强图，最终调用 `DLSSNR.UICorrection` 的整数参数设置，**不是单纯没有连接的 UI 按钮**。
+The corresponding item on the current panel is called "UI Correction · Unconfirmed". It goes through setup validation, controllers, shared enhancement graphs, and finally calls `DLSSNR.UICorrection` The integer parameter settings are not simply unconnected UI buttons.
 
-但当前 NR 图没有提供 `DLSSNR.UI`、`UIAlpha`、`Backbuffer` 或 `ControlMask` 资源。FG 后端也明确标记其独立的 HUD-less / UI / UIAlpha 资源未提供。NR 的 UI correction 与 FG 的 UI 合成是两条不同接口，打开前者不会自动补齐后者。
+But currently the NR graph is not provided `DLSSNR.UI`, `UIAlpha`, `Backbuffer` or `ControlMask` resource. The FG backend also explicitly marks that its standalone HUD-less/UI/UIAlpha resources are not provided. NR's UI correction and FG's UI synthesis are two different interfaces. Opening the former will not automatically complete the latter.
 
-源码定位：[面板读取与验证](../../../apps/veyra/SettingsWindow.cpp)第 32–39 行；[NR 参数提交](../../../src/pipeline/EnhanceGraph.cpp)第 876–893 行；[FG 资源声明](../../../src/ngx/DlssFgBackend.cpp)第 163–175 行。
+Source code positioning: [Panel reading and verification](../../../apps/veyra/SettingsWindow.cpp)Lines 32–39; [NR parameter submission](../../../src/pipeline/EnhanceGraph.cpp)Lines 876–893; [FG resource declaration](../../../src/ngx/DlssFgBackend.cpp)Lines 163–175.
 
-### 4.2 本机像素实测
+### 4.2 Native pixel measurement
 
-在 RTX 5070 上直接调用当前产品 `EnhanceGraph`，使用 1280×720 测试画面：静态背景与移动背景各一组，包含固定文字、字幕、数字、彩色 HUD 条。每个配置处理 16 帧，在第 0 / 3 / 7 / 15 帧取样；相同场景每组从 reset 开始。SR / FG 关闭，NR 与 NVOF 开启，以隔离这个参数的作用。
+Call current products directly on RTX 5070 `EnhanceGraph`, using 1280×720 test images: one set each of static background and moving background, including fixed text, subtitles, numbers, and color HUD bars. Each configuration processes 16 frames, sampling at frames 0 / 3 / 7 / 15; each group of the same scene starts from reset. SR/FG is off, NR and NVOF are on, to isolate the effect of this parameter.
 
-| 对照 | 静态背景 | 移动背景 | 解释 |
+| control | static background | moving background | explain |
 |---|---:|---:|---|
-| 相同基线重复运行 | RGB 差异为 0 | RGB 差异为 0 | 当前实验可重复 |
-| UI 修正 0 → 1，自动遮罩关闭 | RGB 差异为 0 | RGB 差异为 0 | 未观察到 UI 开关效果 |
-| UI 修正 0 → 1，自动遮罩开启 | RGB 差异为 0 | RGB 差异为 0 | 自动遮罩没有令该开关在样本上生效 |
-| 自动遮罩 0 → 1 | 全图 MAE 0.538；HUD 0.566 | 全图 MAE 0.576；HUD 0.543 | 阳性对照：自动遮罩会改变像素，但不证明能识别并保护 UI |
-| 模型强度降到 0 | 全图 MAE 3.180；HUD 5.314 | 全图 MAE 3.482；HUD 5.343 | 阳性对照：NR 输出与参数链确实工作 |
+| Repeat the same baseline | RGB difference is 0 | RGB difference is 0 | The current experiment is repeatable |
+| UI fix 0 → 1, auto mask off | RGB difference is 0 | RGB difference is 0 | No UI switch effect observed |
+| UI correction 0 → 1, auto-masking is on | RGB difference is 0 | RGB difference is 0 | Automask does not enable this switch to take effect on the sample |
+| Automask 0 → 1 | Full image MAE 0.538; HUD 0.566 | Full image MAE 0.576; HUD 0.543 | Positive control: Automasking changes pixels but is not proven to identify and protect the UI |
+| Model strength dropped to 0 | Full image MAE 3.180; HUD 5.314 | Full image MAE 3.482; HUD 5.343 | Positive control: NR output and parameter chain actually work |
 
-MAE 按 8 位 RGB 通道值计算。最新有效运行 exit 0，用时 **4.600 秒**，包含 **192 次 NR Evaluate、180 次 NVOF Execute**；Feature 18 Create 返回 `0x1 / NVSDK_NGX_Result_Success`，非空句柄，SEH 0。比较发生在 GPU 结果回读后的内存中、PNG 编码之前。
+MAE is calculated as an 8-bit RGB channel value. The latest effective execution of exit 0 took **4.600 seconds**, including **192 times of NR Evaluate and 180 times of NVOF Execute**; Feature 18 Create returns `0x1 / NVSDK_NGX_Result_Success`, non-null handle, SEH 0. The comparison occurs in memory after the GPU results are read back, but before PNG encoding.
 
-结论：**当前版本不能把这个选项当作有效的“自动剔除 UI”。在上述两类场景、自动遮罩开 / 关组合下，它没有改变取样输出。** 这不是“任何版本、任何内容下该参数永远无效”的证明；本次也没有自动点击原生控件，而是检查控件接线并用设置 API 驱动同一个产品图。
+Conclusion: **The current version does not treat this option as a valid "auto-culling UI". It does not change the sampling output in the above two types of scenarios and auto mask on/off combinations. ** This is not proof that "this parameter is never valid in any version and under any content"; this time, instead of automatically clicking on the native control, we checked the control wiring and used the settings API to drive the same product image.
 
-AIO 作者的实验进一步指出：UI 修正需要配套的保护遮罩与原图资源；其 `ControlMask` 是 1 表示应用 NR，而 `UIAlpha` 是 1 表示保护，极性相反。结合本地缺失的资源，这构成下一步最有价值的验证方向，**尚不能写成 Veyra 已完成该资源合同**。[AIO 像素实验记录](https://github.com/kibblerz/DLSS5-Reshade-AIO/blob/5112b4f5ed5ed0865cb56709ece751ce53c039f1/lab/PRIVATE-CONTRACT-FINDINGS.md)
+The AIO author's experiments further pointed out: UI correction requires matching protective masks and original image resources; `ControlMask` is 1 to apply NR, while `UIAlpha` Yes 1 means protection, reverse polarity. Combined with the local missing resources, this constitutes the most valuable verification direction for the next step. **It cannot be written that Veyra has completed the resource contract**. [AIO pixel experiment record](https://github.com/kibblerz/DLSS5-Reshade-AIO/blob/5112b4f5ed5ed0865cb56709ece751ce53c039f1/lab/PRIVATE-CONTRACT-FINDINGS.md)
 
-### 4.3 建议怎样做成有效功能
+### 4.3 Suggest how to make effective functions
 
-先实现可预测的“保护区域”，再讨论自动识别：
+First implement a predictable "protection area", and then discuss automatic identification:
 
-1. 专业模式允许框选少量 UI / 字幕区域并保存为来源预设；保持原有实验参数如实标识，不能继续把它包装成已生效的自动剔除。
-2. 在现有 GPU 残差合成中使用保护遮罩：`结果 = 底图 + (1 - 保护遮罩) × NR变化`。完全保护区不叠加 NR 变化；边缘少量羽化。尽量并入已有 pass，避免独立模型和 CPU 像素往返。
-3. 对已被 SR 处理的文字，单纯取“SR 后底图”只能避免 NR 进一步破坏。需要保护 SR 本身时，使用从原始源图按相同几何缩放的参考区域，并明确其清晰度折中。
-4. 用固定 runtime 做全零、全一、矩形、单通道的可选 NR 资源实验。仅在保护区与非保护区像素表现符合预期后，才考虑接入 `UIAlpha + Backbuffer` 或 `ControlMask`。不把 motion confidence、NR 作用遮罩、UI 遮罩混用。
-5. Veyra 自己的字幕 / OSD 继续放在 FG 后；源视频自带 HUD 没有真实透明图层，框选可能同时保留区域内的运动背景。FG 期间选择邻近真实帧保护区域，会有更新节奏或边缘接缝的折中，不能称为完美 HUD-less 分离。
+1. Professional mode allows you to frame-select a small amount of UI/subtitle areas and save them as source presets; keep the original experimental parameters faithfully identified and cannot continue to package them into effective automatic elimination.
+2. Use guard masks in existing GPU residual composition:`Result = basemap + (1 - protection mask) × NR change`. Completely protected area with no superimposed NR changes; edges slightly feathered. Try to incorporate existing passes as much as possible to avoid independent model and CPU pixel round-trips.
+3. For text that has been processed by SR, simply taking the "post-SR base image" can only avoid further damage by NR. When it is necessary to preserve the SR itself, use a reference region scaled with the same geometry from the original source image and specify its sharpness trade-off.
+4. Experiment with optional NR resources of all zeros, all ones, rectangle, and single channel with fixed runtime. Access will only be considered after the pixel performance in protected areas and non-protected areas meets expectations. `UIAlpha + Backbuffer` or `ControlMask`. Do not mix motion confidence, NR effect mask, and UI mask.
+5. Veyra's own subtitles/OSD continue to be placed after the FG; the source video comes with a HUD that does not have a real transparent layer, and the frame selection may simultaneously retain the motion background in the area. Selecting adjacent real frame protection areas during FG, there will be compromises in update rhythm or edge seams, which cannot be called perfect HUD-less separation.
 
-自动文字 / HUD 检测暂不进入默认路线：既有误检成本，也有模型、显存与推理成本。如果后来做，必须具备时间稳定、来源切换清空、尺寸坐标变换和用户修正能力。
+Automatic text/HUD detection does not enter the default route for the time being: there are not only false detection costs, but also model, video memory and inference costs. If it is done later, it must have time stabilization, source switching clearing, size coordinate transformation and user correction capabilities.
 
-## 5. 执行顺序与具体改动
+## 5. Execution sequence and specific changes
 
-建议目标结构如下；虚线为指导数据。沿用共享图，分别验证模块合同，不把三个功能混成一个增强开关。源自带 HUD 的 FG 保护仍需第 4.3 节所述单独处理。
+The recommended target structure is as follows; the dotted lines are guidance data. Use the sharing diagram to verify the module contracts separately, and do not mix the three functions into one enhancement switch. Protection originating from FG with HUD still needs to be dealt with separately as described in Section 4.3.
 
 ```mermaid
 flowchart LR
-    A[来源帧与真实时间] --> B[统一颜色与 reset]
-    B --> C[一个超分器或原尺寸旁路]
-    C --> D[NR 实时档或原生档]
-    C --> E[残差回填与 NR 保护区域]
+    A[source frame and real time] --> B[unified color and reset]
+    B --> C [a super resolution or full-size bypass]
+    C --> D[NR real-time file or native file]
+    C --> E[Residual backfill and NR protection area]
     D --> E
-    E --> F[DLSSG 与有效帧调度]
-    F --> G[自有字幕与 OSD]
-    G --> H[显示或现有导出路径]
-    B --> M[源空间光流与可信度]
+    E --> F[DLSSG and effective frame scheduling]
+    F --> G[Own subtitles and OSD]
+    G --> H[Display or existing export path]
+    B --> M[source space optical flow and credibility]
     M -.-> C
     M -.-> D
     M -.-> F
 ```
 
-### P0：修正输入与现有接口，收益不依赖新增模型
+### P0: Correct the input and existing interface, and the income does not depend on the new model
 
-| 任务 | 当前证据与改法 | 成本与验证 |
+| Task | Current evidence and law changes | Cost and Verification |
 |---|---|---|
-| 时间与 reset | 采集 packet 未填 duration，默认已知零值会进入约 8.33ms 的调度 clamp；贯通真实 PTS / duration，统一来源切换、seek、cut、drop、resize、pause / resume 的历史失效 | 属于必要正确性修复，不需要额外未来帧；用 30 / 60fps 与不连续 PTS 短测 |
-| 颜色元数据 | source 与 graph 对缺失 range / matrix / transfer 的默认解释不一致；统一一次解析，确保实际输入进入正确 linear 域 | 用灰阶、肤色和彩条检查；不要先靠 NR 明暗参数掩盖颜色错误 |
-| RGB 输入 | 检查图片 / RGB 路径绕经 NV12 4:2:0 的额外色度损失，保留可行的直接 RGB 上传路径 | 可减少文字和彩边损失；保留视频原生 YUV 的正常解码路线 |
-| PNG 红蓝通道 | 本次无 NR 的原始色块 RGB 为 245/128/38，经当前 PNG 保存后独立解码变成 38/128/245。`SetPixelFormat` 后没有检查实际协商格式 | 已证实保存路径通道交换；协商格式不匹配是待确认的具体原因。修编码格式与字节排列，不扩大每次导出的完整性检查 |
-| SR 参数合同 | 当前创建参数未显式设置 feature flags；Evaluate 未显式填 `InExposureScale`、没有曝光纹理或明确自动曝光；需要逐项对照本地 NGX 头文件和官方约定 | 属于静态风险，尚未证明是哪一项造成可见缺陷。固定单变量、测实际输出，不能只看 Evaluate 成功 |
+| Time and reset | Capture packet duration is not filled in. By default, it is known that a zero value will enter the scheduling clamp of about 8.33ms; through the real PTS/duration, unify the historical failures of source switching, seek, cut, drop, resize, pause/resume | Necessary correctness fix, no additional future frames required; short test at 30/60fps with discontinuous PTS |
+| Color metadata | The default interpretations of source and graph for missing range / matrix / transfer are inconsistent; unify one parsing to ensure that the actual input enters the correct linear domain | Check with grayscale, skin tones, and color bars; don't rely on NR shading parameters to mask color errors first |
+| RGB input | Check image/RGB path for additional chroma loss by bypassing NV12 4:2:0, leaving direct RGB upload path viable | Can reduce text and color edge loss; retain the normal decoding route of the video’s native YUV |
+| PNG red and blue channels | The original color block RGB without NR this time is 245/128/38, which is independently decoded into 38/128/245 after being saved in the current PNG.`SetPixelFormat` without checking the actual negotiated format after | Save path channel exchange confirmed; negotiated format mismatch is the specific cause to be confirmed. Modify the encoding format and byte arrangement, and do not expand the integrity check of each export |
+| SR parameter contract | The current creation parameters are not explicitly set feature flags; Evaluate is not explicitly filled in `InExposureScale`, no exposure texture or clear automatic exposure; need to compare local NGX header files and official conventions item by item | It is a static risk, and it has not been proven which item caused the visible defect. Fix a single variable and measure the actual output. You cannot just look at the success of Evaluate. |
 
-SR 要同时确认输入 / 输出尺寸、linear / HDR 标志语义、曝光、subrect、motion 单位及纹理分辨率。当前 graph 给 SR 的 motion 已适配到输出空间，**不能不改资源就照抄其他项目的 `MVLowRes` 标志**。Streamline 示例的向量约定也不能机械套入直接 NGX。已经栅格化的视频没有引擎原始 jitter；人为给同一图偏移采样属于实验，不是恢复真实采样序列。[官方 DLSS 接入要求](https://developer.nvidia.com/blog/how-to-integrate-nvidia-dlss-4-into-your-game-with-nvidia-streamline/)
+SR must also confirm input/output size, linear/HDR flag semantics, exposure, subrect, motion units and texture resolution. The motion given to SR by the current graph has been adapted to the output space. You cannot copy other projects without changing the resources. `MVLowRes` Logo**. The vector conventions of the Streamline example also do not mechanically translate to direct NGX. The rasterized video does not have the original jitter of the engine; artificially sampling the same image with offset is an experiment and does not restore the real sampling sequence. [Official DLSS access requirements](https://developer.nvidia.com/blog/how-to-integrate-nvidia-dlss-4-into-your-game-with-nvidia-streamline/)
 
-相关文件：[CaptureCardSource](../../../src/source/CaptureCardSource.cpp)、[MediaFileSource](../../../src/source/MediaFileSource.cpp)、[EngineController](../../../src/engine/EngineController.cpp)、[EnhanceGraph](../../../src/pipeline/EnhanceGraph.cpp)、[SR 后端](../../../src/ngx/DlssSrBackend.cpp)、[图片输出](../../../src/sink/ImageExportSink.cpp)。先做局部数据贯通，不借此重构整个播放器。
+Related documents: [CaptureCardSource](../../../src/source/CaptureCardSource.cpp), [MediaFileSource](../../../src/source/MediaFileSource.cpp), [EngineController](../../../src/engine/EngineController.cpp), [EnhanceGraph](../../../src/pipeline/EnhanceGraph.cpp),[SR backend](../../../src/ngx/DlssSrBackend.cpp),[Picture output](../../../src/sink/ImageExportSink.cpp). Do local data connection first, instead of reconstructing the entire player.
 
-### P1：提高 NR 的运动可靠性，并接入 UI 保护
+### P1: Improve the motion reliability of NR and integrate UI protection
 
-保留当前 source-space NVOF，共用一次运动估计，再分别适配各消费者。当前 cost 阈值清零能挡住部分坏向量，但没有完整的出界、遮挡和回投一致性检验。
+The current source-space NVOF is retained, the motion estimation is shared, and then adapted to each consumer separately. The current cost threshold clearing can block some bad vectors, but there is no complete consistency check for out-of-bounds, occlusion and return projection.
 
-建议分两档验证：基础档先加入出界 / 切镜拒绝与低成本亮度重投影残差；质量档再加 **同一对 A/B 的前向、后向光流一致性**。计算方向相反不等于还要等下一张 C 帧，但会增加 GPU 工作，必须实测耗时。NVOF cost 不能独立当作绝对可信的置信度。[NVOF 编程指南](https://docs.nvidia.com/video-technologies/optical-flow-sdk/nvofa-programming-guide/index.html)、[双向光流能力说明](https://developer.nvidia.com/blog/whats-new-in-optical-flow-sdk-3-0/)
+It is recommended to verify in two levels: the basic level first adds out-of-bounds/cut lens rejection and low-cost brightness reprojection residuals; the quality level adds **forward and backward optical flow consistency of the same pair of A/B**. The opposite calculation direction does not mean that you have to wait for the next C frame, but it will increase the GPU work and must be measured in real time. NVOF cost cannot independently be regarded as an absolute confidence level. [NVOF Programming Guide](https://docs.nvidia.com/video-technologies/optical-flow-sdk/nvofa-programming-guide/index.html),[Bidirectional optical flow capability description](https://developer.nvidia.com/blog/whats-new-in-optical-flow-sdk-3-0/)
 
-在运动不可信区域按现有合同衰减 / 清零 motion，并在独立验证通过后限制 NR 变化或降低历史依赖。清零运动本身不等于历史被安全排除；不能只把所有向量缩短就宣称解决拖影。合成遮罩需要短期稳定和切镜清空，避免保护区边缘自己闪烁。
+Attenuate/clear motion according to the existing contract in motion-untrusted areas, and limit NR changes or reduce historical dependence after independent verification passes. The clearing movement itself does not mean that history is safely eliminated; one cannot claim to have solved smear by simply shortening all vectors. The synthetic mask requires short-term stabilization and lens clearing to prevent the edges of the protected area from flickering on their own.
 
-UI 保护按第 4.3 节落地。它与运动可靠性可共享遮罩合成设施，但保持独立语义和开关。
+UI protection is implemented according to Section 4.3. It shares mask compositing facilities with motion reliability, but maintains independent semantics and switches.
 
-随后比较 Style 0 / 1 / 2、模型强度、结构与明暗保留、总变化回填。优先做自然保真和较强重塑两类可解释预设，保留用户精细调整；不宣称某个未测试参数组合对真人、动漫、游戏都最佳。不引入默认多次串行 NR，也不套用论坛面向 HDR 的 paper-white 数值到当前 SDR 主线。
+Then compare Style 0 / 1 / 2, model strength, structure and light and dark preservation, and total change backfill. Prioritize two types of explainable presets, natural fidelity and strong reconstruction, and reserve fine adjustments by users; we do not claim that a certain untested parameter combination is the best for real people, animations, and games. Do not introduce the default multi-serial NR, nor apply the forum's paper-white value for HDR to the current SDR mainline.
 
-### P2：4K 超分保留 DLSS，并比较 RTX Video SR
+### P2: 4K super resolution retains DLSS and compares to RTX Video SR
 
-**最值得新增验证的候选是 RTX Video Super Resolution。** 它针对视频超分和压缩伪影处理，官方 SDK 提供 DX12 接口并支持 RTX 50 系列，输入条件比游戏 SR 更贴近普通视频。但“更适合输入类型”是选择实验的理由，不是已经测得更清晰或更快。[RTX Video SDK 官方说明](https://developer.nvidia.com/rtx-video-sdk/getting-started)
+**The most worthy candidate for new verification is RTX Video Super Resolution. ** It targets video super resolution and compression artifact processing. The official SDK provides a DX12 interface and supports the RTX 50 series. The input conditions are closer to ordinary videos than game SR. But "better suited to the input type" is the reason for choosing the experiment, not that it has measured clearer or faster. [RTX Video SDK official description](https://developer.nvidia.com/rtx-video-sdk/getting-started)
 
-对照三条路径：
+Compare three paths:
 
-| 路径 | 用途 | 决策标准 |
+| path | use | decision criteria |
 |---|---|---|
-| 空间缩放基线 | 判断所谓提升是否只是尺寸变化或锐化 | 颜色、振铃、文字和时间稳定性基准 |
-| 修正合同后的 DLSS SR | 保留现有能力，评估估算运动能带来的时序细节 | 实际纹理、遮挡边缘、运动拖影与 GPU 成本 |
-| RTX Video SR 独立原型 | 比较压缩视频、低清片源、字幕场景 | 明确优于基线且成本可接受才进入产品选项 |
+| spatial scaling baseline | Determine whether the so-called improvement is just a size change or sharpening | Color, ringing, text and timing stability benchmarks |
+| DLSS SR after amended contract | Retain existing capabilities to evaluate the timing details that estimation motion can bring | Actual textures, occlusion edges, motion smearing and GPU cost |
+| RTX Video SR Standalone Prototype | Compare compressed videos, low-definition sources, and subtitled scenes | Only enter product options when it is clearly better than the baseline and the cost is acceptable. |
 
-实现边界：只选择一个主超分器放在 NR 前，不默认叠加 DLSS SR 与 RTX Video SR；原生 4K 输入不把 1:1 输出称为“超分提升”。保留正确宽高比、源裁剪与输出尺寸，不通过拉伸制造“4K”。
+Implementation boundaries: Only choose one main super resolution device in front of NR, and do not superimpose DLSS SR and RTX Video SR by default; native 4K input does not refer to 1:1 output as "super resolution improvement". Preserves the correct aspect ratio, source crop and output dimensions without stretching to create "4K".
 
-RTX Video SR 原型先核实当前 SDK 的资源格式、同步与生命周期，在现有 D3D12 图中评估。若产生 CPU 回读、额外设备桥接或明显排队成本，不直接纳入正常路径。此次没有下载或接入 SDK；若后续采用，只引入实际需要的模块，不扩展 HDR 范围。
+The RTX Video SR prototype first verifies the resource format, synchronization and life cycle of the current SDK and evaluates it in the existing D3D12 graph. If it incurs CPU readback, additional device bridging, or significant queuing costs, it is not directly included in the normal path. There is no download or access to the SDK this time; if it is used later, only the modules that are actually needed will be introduced and the HDR range will not be expanded.
 
-### P3：帧生成优先解决错误帧与调度
+### P3: Frame generation prioritizes resolution of error frames and scheduling
 
-已有 DLSSG 真正生成帧，保留 2X / 3X / 4X 和有界 frame batch / 资源租约。下一阶段先核对每张源帧、生成帧与尾部占位的身份和 PTS；切镜、掉帧、暂停恢复时丢弃失效历史，不让旧画面插入新镜头。
+There is already DLSSG that actually generates frames, preserving 2X/3X/4X and bounded frame batches/resource leases. The next stage is to check the identity and PTS of each source frame, generated frame and tail occupancy; discard the invalid history during lens cutting, dropped frames, pause and recovery, and prevent old pictures from being inserted into new lenses.
 
-官方 FG 文档的 UI 保护使用独立的 HUD-less / UI 资源合同；只有最终视频画面时，不能伪造出原本没有的透明 UI 或干净背景。[官方 DLSSG 接入指南](https://github.com/NVIDIA-RTX/Streamline/blob/e8aaa6eaac968711fb62473d4ae8256dde20919b/docs/ProgrammingGuideDLSS_G.md)
+The UI protection of the official FG documentation uses a separate HUD-less/UI resource contract; when only the final video screen is available, it cannot fake a transparent UI or clean background that does not exist originally. [Official DLSSG Access Guide](https://github.com/NVIDIA-RTX/Streamline/blob/e8aaa6eaac968711fb62473d4ae8256dde20919b/docs/ProgrammingGuideDLSS_G.md)
 
-| 优化 | 处理方式 | 不应作出的承诺 |
+| optimization | Processing method | Promises that should not be made |
 |---|---|---|
-| 正确的 A/B 时间 | 优先完成 P0；按真实帧间隔生成中间 PTS，实测 present 节奏 | 生成 FPS 不等于降低输入延迟 |
-| 遮挡与坏运动 | 复用 P1 验证结果；不可靠或切镜时跳过失效生成，明确记录回退 / 占位 | 重复帧不能计作成功生成帧 |
-| UI 与字幕 | 自有 OSD 后合成；已有来源 HUD 使用经过验证的保护区域或真实外部图层 | 手工矩形回填不等于完美去除 HUD |
-| 倍率与预算 | 逐档测 GPU 时间、输出节奏与伪影；负载不足时明确提示，不静默改变用户画质档 | 4X 无法补救源帧处理已经超时 |
-| 质量参照 | 可离线比较 RIFE 与 NVIDIA FRUC 的运动 / 遮挡处理思路 | FRUC / RIFE 不是 DLSSG，不能用它们的输出冒充 DLSSG |
+| Correct A/B timing | Prioritize completion of P0; generate intermediate PTS according to real frame interval, measured present rhythm | Generating FPS does not equal reducing input lag |
+| Occlusion and bad motion | Reuse P1 verification results; skip failure generation when unreliable or cutting the lens, and clearly record fallback/placeholder | Duplicate frames do not count as successfully generated frames |
+| UI and subtitles | Own OSD post-composite; sourced HUD uses proven protected areas or real exterior layers | Manual rectangular backfill does not equal perfect HUD removal |
+| Magnification and budget | Measure GPU time, output rhythm and artifacts step by step; clearly prompt when the load is insufficient, and do not silently change the user's image quality profile | 4X Unable to remedy source frame processing has timed out |
+| quality reference | Offline comparison of motion/occlusion processing ideas between RIFE and NVIDIA FRUC | FRUC/RIFE are not DLSSG and their output cannot be passed off as DLSSG |
 
-NVIDIA FRUC 文档说明其插帧涉及前后向运动与遮挡处理，可用于算法对照，但不构成 Veyra 切换后端的决定。[FRUC 编程指南](https://docs.nvidia.com/video-technologies/optical-flow-sdk/nvfruc-programming-guide/index.html)
+The NVIDIA FRUC document explains that its frame interpolation involves forward and backward motion and occlusion processing, which can be used for algorithm comparison, but does not constitute Veyra's decision to switch backends. [FRUC Programming Guide](https://docs.nvidia.com/video-technologies/optical-flow-sdk/nvfruc-programming-guide/index.html)
 
-实时采集生成 A/B 之间的帧必须等到 B；额外使用 C 会再增加源帧等待。默认路线不引入 C 或竞品那种秒级播放缓冲。离线未来帧方案可另行比较，不能把采集卡内部延迟当作免费 lookahead。
+Real-time capture generates frames between A/B that must wait until B; additional use of C will increase the source frame wait. The default route does not introduce second-level playback buffering like C or competing products. The offline future frame scheme can be compared separately, and the internal delay of the capture card cannot be regarded as a free lookahead.
 
-### P4：深度与较大架构改动暂缓
+### P4: Depth and major architectural changes postponed
 
-深度实验先回答三个独立问题：当前 NR 是否对它有实际响应？当前 SR 是否受益？当前 FG 是否减少了遮挡错误？比较固定深度、受控变化与估算深度，使用同一输入和 motion，避免把多个变量一起改掉。
+The in-depth experiment first answers three separate questions: Is the current NR actually responsive to it? Are current SRs benefiting? Does the current FG reduce occlusion errors? Compare fixed depth, controlled variation and estimated depth, using the same input and motion to avoid changing multiple variables together.
 
-相对深度不能未经适配就当作引擎的投影 Z；不同模块的单位、近远方向、空间分辨率与历史规则需独立核验。只有产生稳定视觉收益，才进入 DAV2 Small / DirectML、时间稳定和 GPU 常驻资源设计。不默认增加每帧深度推理、OCR 或重型模型依赖。
+The relative depth cannot be used as the engine's projection Z without adaptation; the units, near and far directions, spatial resolution and historical rules of different modules need to be independently verified. Enter DAV2 Small/DirectML, temporal stabilization, and GPU-resident resource designs only if they yield stable visual gains. Does not default to adding per-frame depth inference, OCR, or heavy model dependencies.
 
-硬解值得后续恢复，但要同时补上硬件帧路径的切镜检测和 reset，不能只把 `preferHardwareDecode` 改成 true。统一 Guidance 接口可以随着实际功能抽取，不为了“架构看起来完整”重写共享引擎、增加三套后端或拆更多进程。
+Hardware decoding is worthy of subsequent recovery, but it must also be supplemented with lens cut detection and reset of the hardware frame path. It cannot just be `preferHardwareDecode` Change to true. The unified Guidance interface can be extracted along with the actual functions, without rewriting the shared engine, adding three sets of backends, or tearing down more processes just to make the "architecture look complete".
 
-## 6. 原方案事项的取舍
+## 6. Choice of matters in the original plan
 
-| 原方案 / 审计事项 | 本轮优化判断 |
+| Original plan/audit matters | Optimization judgment of this round |
 |---|---|
-| 帧颜色、PTS / duration、统一历史 reset | 必须做，优先级最高 |
-| source-space flow、多信号 confidence | 保留并补强；先便宜的拒绝条件，再测 A/B 双向成本 |
-| Depth Anything V2 | 保留可选研究方向；先证明收益，暂不进入默认工作量 |
-| C 帧验证、离线双向完整分支 | 暂缓；A/B 双向光流检查不需要等 C，应先做小闭环 |
-| 每次导出完整性扫描 | **按用户决定维持现状，不扩展** |
-| PNG 通道交换 | 修已证实的编码正确性问题，不增加检查负担 |
-| SR / FG 参数、真实状态、有效 UI 保护 | 必须补，属于已经暴露的产品质量问题 |
-| RTX Video SR | 新增独立对照候选；以本机画质 / 成本决定是否纳入 |
-| 硬解、显存准入 | 后续按实际瓶颈处理；不抢占颜色 / 时序 / UI 修复 |
-| MKV / AAC / 完整字幕 / 恢复等产品范围 | 保留既有范围与缺口记录，不混入本次画质优化工作包，也不冒充完成 |
-| 引擎注入、Streamline 迁移、默认多模型、多次 NR | 本方案不采用 |
+| Frame color, PTS/duration, unified history reset | Must do, highest priority |
+| source-space flow, multi-signal confidence | Keep and enhance; start with cheap rejection conditions, then test A/B two-way costs |
+| Depth Anything V2 | Keep optional research directions; prove the benefits first, and do not enter the default workload for the time being. |
+| C-frame verification, offline bidirectional complete branch | Suspended; A/B bidirectional optical flow inspection does not need to wait for C, a small closed loop should be done first |
+| Integrity scan for each export | **Maintain status quo as determined by users, no expansion** |
+| PNG channel swap | Fix proven coding correctness issues without increasing inspection burden |
+| SR/FG parameters, real state, effective UI protection | It must be replenished, it is a product quality problem that has been exposed. |
+| RTX Video SR | Added independent control candidates; inclusion will be determined based on local image quality/cost |
+| hardware decoding, video memory access | Subsequent processing will be based on actual bottlenecks; color/timing/UI repairs will not be preempted |
+| MKV/AAC/Full Subtitles/Restore and other product range | Keep the existing range and gap records, do not mix them into this image quality optimization work package, and do not pretend to complete it. |
+| Engine injection, Streamline migration, default multi-model, multiple NR | This plan does not use |
 
-## 7. 验证方法与轻量约束
+## 7. Verification methods and lightweight constraints
 
-以下是开发实验，不是附加在用户播放 / 导出上的检查系统。
+The following is a development experiment, not a check system attached to user playback/export.
 
-| 对象 | 样本与方法 | 必须看什么 |
+| object | Samples and methods | What must see |
 |---|---|---|
-| 基础正确性 | SDR 灰阶 / 彩条、RGB 图片、30 / 60fps、seek / 切镜 / resize | 通道、色阶、真实帧时长、所有历史 reset |
-| NR | 人脸、游戏、动画、细纹理、暗场；固定参数与相同历史，原图 / 低强度 / 候选盲比 | 自然程度、结构保留、文字损坏、运动对齐后的闪烁；不能只拿与原图的 PSNR 评价重塑效果 |
-| UI | 全零 / 全一 / 矩形遮罩、静态 HUD + 运动背景、字幕更替 | 保护区遵守合成合同、非保护区仍增强、边缘不闪；正负对照都要有 |
-| 4K SR | 已知 4K 源下采样后重建，以及真实压缩低清素材 | 真实细节、文字、振铃、运动稳定、颜色；输出尺寸正确只是必要条件 |
-| FG | 快速平移、遮挡、新出现物体、粒子、切镜、HUD | 中间帧是否有效、时间位置、重复 / 占位区分、呈现节奏 |
-| 成本 | 同一 GPU / 输入 / 参数，预热后记录各 pass GPU 时间与显存 | 平均和 P95、排队 / CPU 等待；未实测前不承诺提升百分比 |
+| basic correctness | SDR grayscale/color bar, RGB picture, 30/60fps, seek/cut lens/resize | Channels, color levels, real frame duration, all history reset |
+| NR | Faces, games, animations, fine textures, dark fields; fixed parameters and the same history, original image/low intensity/candidate blind ratio | Naturalness, structure preservation, text damage, flickering after motion alignment; the reshaping effect cannot be evaluated only by the PSNR of the original image |
+| UI | All zeros / all ones / rectangular mask, static HUD + moving background, subtitle replacement | Protected areas abide by the composite contract, non-protected areas are still enhanced, and edges do not flicker; both positive and negative comparisons must be |
+| 4K SR | Downsampling and reconstruction of known 4K sources, as well as truly compressed low-definition footage | True details, text, ringing, motion stability, color; correct output size is just a must |
+| FG | Fast panning, occlusion, emerging objects, particles, mirror cutting, HUD | Whether the intermediate frame is valid, time position, repetition/placeholder distinction, presentation rhythm |
+| cost | The same GPU/input/parameters, record the GPU time and video memory of each pass after warm-up | Average sum P95, queuing/CPU waiting; no commitment to increase percentage before actual testing |
 
-每个实验进程设不超过 300 秒的退出限制，失败保留日志。同一组只改变一个因素，保存输入、源码 / EXE / runtime 身份、配置、重复基线和阳性对照。
+Each experimental process is set to have an exit limit of no more than 300 seconds, and logs are retained for failures. The same group changes only one factor, saving input, source/EXE/runtime identity, configuration, repeated baseline and positive control.
 
-资源原则：默认新增模型数为零；正常路径不增加 GPU→CPU 像素回读；不增加无界历史；能融合进现有残差 / 颜色 pass 的遮罩不另开重型处理链。A/B 双向、RTX Video SR、深度等开销需要实测，未证明收益前不能默默加入默认档。
+Resource principles: The default number of new models is zero; the normal path does not increase GPU → CPU pixel readback; does not increase unbounded history; masks that can be integrated into the existing residual/color pass do not open a new heavy processing chain. A/B two-way, RTX Video SR, depth and other overheads need to be measured, and the default file cannot be added silently before the benefits are proven.
 
-首个实施闭环建议：**P0 的帧时长与颜色合同修复**。随后完成现有 SR 参数核验与 UI 保护。后端选型和深度实验都不应该抢在这些基础正确性之前。
+The first closed-loop implementation recommendation: **P0 frame duration and color contract fix**. Then complete the existing SR parameter verification and UI protection. Neither backend selection nor in-depth experimentation should take precedence over getting these fundamentals right.
 
-## 8. 本次执行证据与边界
+## 8. Evidence and boundaries of this execution
 
-实际执行：本地源码 / 文档读取，Git 状态与身份检查，GitHub API 及公开资料核对，隔离诊断程序构建和 RTX GPU 短测。没有构建新产品 EXE、没有运行全部 delivery gate、没有执行实卡验收、没有测试新 SR / FG 性能，也没有确认第三方项目在本机的速度或画质。
+Actual execution: local source code/document reading, Git status and identity check, GitHub API and public data verification, isolation diagnostic program construction and RTX GPU short test. No new product EXE was built, all delivery gates were not run, real card acceptance was not performed, new SR/FG performance was not tested, and third-party projects were not confirmed for native speed or image quality.
 
-本次未改应用源码、用户配置、SDK / runtime 或保护门禁；只新增本方案、更新架构审计的建议说明与 WORKLOG。公开资料缓存和临时诊断程序均位于被 Git 忽略的 `logs/research/20260908/`，未复制到产品源码或上传。第三方可借鉴机制不等于自动取得代码 / SDK / runtime 分发权，现有项目许可边界保持。
+This time, no changes have been made to the application source code, user configuration, SDK/runtime, or access protection; only this solution has been added, and the recommended instructions and WORKLOG for the architecture audit have been updated. The public data cache and temporary diagnostics are located in a directory ignored by Git `logs/research/20260908/`, not copied to the product source code or uploaded. The third-party reference mechanism does not mean automatically obtaining code/SDK/runtime distribution rights, and the existing project license boundaries are maintained.
 
-应用 EXE SHA256 保持：
+Apply EXE SHA256 to keep:
 
 ```text
 7EEA31511FFA649F3E6B0829F5D1D3A5D454010167A70137786D4430F71E9514
 ```
 
-实际使用的 NR 文件仍为规定的 310.8.0.0、165840496 字节、有效 NVIDIA 签名：
+The actual NR file used is still the specified 310.8.0.0, 165840496 bytes, valid NVIDIA signature:
 
 ```text
 E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E
 ```
 
-最新实验命令（在项目根目录）：
+The latest experimental command (in the project root directory):
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\logs\research\20260908\build-run-ui-probe.ps1
 ```
 
-该脚本仅借用当前构建的编译参数与产品库，在忽略目录编译自写 probe；使用无窗口进程运行，测试内部 245 秒截止、外部约 275 秒 watchdog。
+This script only borrows the compilation parameters and product libraries of the current build, and compiles a self-written probe in the ignored directory; it runs using a windowless process, and the internal test cutoff is 245 seconds, and the external watchdog is about 275 seconds.
 
-实验过程包括：首次程序输出完成但旧 runner 未取得 ExitCode，脚本失败，不作为通过；修复进程结果读取后短测 exit 0 / 4.230 秒；发现 PNG 色块异常后增加 NR-off 与原始图片对照，最新短测 exit 0 / 4.600 秒。失败记录保留，未只保留成功结果。
+The experimental process includes: the first program output is completed but the old runner does not obtain the ExitCode, the script fails and the inaction is passed; the short exit test is 0 / 4.230 seconds after the repair process results are read; the NR-off is added after discovering the PNG color block abnormality and compared with the original image, and the latest short exit test is 0 / 4.600 seconds. Failure records are retained, not only successful results are retained.
 
-最新证据：
+Latest evidence:
 
-- 结果与构建时间（历史产物路径：`../../../logs/research/20260908/ui-1f853a0238804d8db3b26e3f763d7033/ui-probe-result.json`，原产物不随当前源码保留）：诊断构建 2.684 秒；进程 4.600 秒。
-- 实际 Create / Evaluate、参数与色块日志（历史产物路径：`../../../logs/research/20260908/ui-1f853a0238804d8db3b26e3f763d7033/ui-probe.stdout.log`，原产物不随当前源码保留）：Create 在第 33 行，汇总在第 1079 行。
-- 逐组像素对照（历史产物路径：`../../../logs/research/20260908/ui-1f853a0238804d8db3b26e3f763d7033/ui-effect-results.csv`，原产物不随当前源码保留）：`changed_rgb` 是发生变化的 RGB 通道样本数，不是独立像素数量。
-- 诊断源码（历史产物路径：`../../../logs/research/20260908/ui_effect_probe.cpp`，原产物不随当前源码保留）、构建与运行脚本（历史产物路径：`../../../logs/research/20260908/build-run-ui-probe.ps1`，原产物不随当前源码保留）。
+- Results and build time (historical product path:`../../../logs/research/20260908/ui-1f853a0238804d8db3b26e3f763d7033/ui-probe-result.json`, the original product is not retained with the current source code): diagnostic build 2.684 seconds; process 4.600 seconds.
+- Actual Create/Evaluate, parameters and color patch logs (historical product path:`../../../logs/research/20260908/ui-1f853a0238804d8db3b26e3f763d7033/ui-probe.stdout.log`, the original product is not retained with the current source code): Create on line 33, summarized on line 1079.
+- Group-by-group pixel comparison (historical product path:`../../../logs/research/20260908/ui-1f853a0238804d8db3b26e3f763d7033/ui-effect-results.csv`, the original product is not retained with the current source code):`changed_rgb` is the number of RGB channel samples that changed, not the number of individual pixels.
+- Diagnostic source code (historical product path:`../../../logs/research/20260908/ui_effect_probe.cpp`, the original product is not retained with the current source code), build and run scripts (historical product path:`../../../logs/research/20260908/build-run-ui-probe.ps1`, the original product is not retained with the current source code).
 
-诊断 EXE SHA256：`0B0674016A029EAA81A0C6111EF3F895DFA601377D76A20FD6E204F13C62C405`；源码 SHA256：`DBEE9D6D215ED37EC741CCE47515B75C154EB42E7877B953194EE6438C62DE35`。
+Diagnosis EXE SHA256:`0B0674016A029EAA81A0C6111EF3F895DFA601377D76A20FD6E204F13C62C405`;Source code SHA256:`DBEE9D6D215ED37EC741CCE47515B75C154EB42E7877B953194EE6438C62DE35`. 
 
-PNG 的独立解码使用 Windows `System.Drawing.Bitmap.GetPixel(1100,140)`：源图保存后 RGB 为 38/128/245；NR-off 保存后为 36/128/244，而内存分别为 245/128/38 与 244/128/36。它定位到保存路径，不能据此误报“NR 把颜色变蓝”。本次尚未记录 WIC 协商返回的 GUID，因此没有把具体编码协商原因写成已经完全证明。独立像素读取记录（历史产物路径：`../../../logs/research/20260908/ui-1f853a0238804d8db3b26e3f763d7033/png-channel-check.json`，原产物不随当前源码保留）
+Standalone decoding of PNG using Windows `System.Drawing.Bitmap.GetPixel(1100,140)`: After the source image is saved, the RGB is 38/128/245; after NR-off is saved, it is 36/128/244, and the memory is 245/128/38 and 244/128/36 respectively. It locates the save path and cannot falsely report "NR changes the color to blue" accordingly. The GUID returned by WIC negotiation has not been recorded this time, so the specific encoding negotiation reason has not been fully proven. Independent pixel read record (history product path:`../../../logs/research/20260908/ui-1f853a0238804d8db3b26e3f763d7033/png-channel-check.json`, the original product is not retained with the current source code)
 
-文档检查：本方案、架构审计与 WORKLOG 的本地链接有效、代码围栏成对、无行尾空格；`git diff --check` 通过。Git 状态仅包含这三份文档，应用 EXE 与诊断源码 hash 均重新核对一致。
+Document check: The local link between this plan, architecture audit and WORKLOG is valid, code fences are in pairs, and there are no trailing spaces;`git diff --check` pass. The Git status only contains these three documents, and the application EXE and diagnostic source code hashes are rechecked for consistency.
 
-整体状态仍为 **Phase 7 / needs_review**。现有统一 delivery gate 的尾帧计数差异、实卡与其他原合同缺口没有被本次专项替代，也没有修改门禁来取得通过。本次交付完成的是优化方案和 UI 参数检查。
+Overall status remains **Phase 7/needs_review**. The differences in the last frame count of the existing unified delivery gate, the gap between the real card and other original contracts were not replaced by this special project, and the access control was not modified to obtain approval. What is completed in this delivery is the optimization plan and UI parameter inspection.

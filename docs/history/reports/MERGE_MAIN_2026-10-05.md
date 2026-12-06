@@ -1,34 +1,34 @@
-# 2026-10-05 性能优化与 Claude 现场修复合入本地 main
+# 2026-10-05 Performance optimization and Claude field repair merged into local main
 
-用户明确要求“先合并到main，然后有其他修复等你做”。本次只完成继承修复提交、本地合并、存档及进度同步，没有推送或发布，没有实施新的修复。
+The user explicitly requested "merge to main first, and then there will be other fixes waiting for you to do". This time, only the inheritance repair submission, local merging, archiving and progress synchronization were completed. There was no push or release, and no new fixes were implemented.
 
-## 合并结果
+## Merge results
 
-- main 工作树：`E:/项目/Veyra/worktrees/main-merge-20261002`。
-- 合并前 main：`354b1c6e39ba0f62b2e6aac4c161f682dea9c2ff`。
-- 来源工作树：`E:/项目/Veyra/worktrees/field-fixes-20261005`，分支 `claude/field-fixes-20261005`，继承 HEAD `2dbf26c`，包含 `codex/perf-nr-20261004` 的完整性能优化历史。
-- 29 个未提交文件提交为 `6e9d8273c1d3ae5182d07cfec8c370b68bb4da23`，涵盖预热默认关闭/设置分类、采集节奏与电源节流、AMD NR 规范化、libass ASS 字幕、图重建后 GPU 计时以及验收文档。
-- main 是来源分支祖先；`git merge --no-ff -m "Merge verified NR performance optimization and Claude field fixes" claude/field-fixes-20261005` 无冲突，合并提交 `f7ced91d920f072fb9637e95811e701b7e1bd876`，两个父提交分别为上述 main 和来源修复提交。
-- 合并树 `b35201b90e1911da492f4aecf92ed59a41092d41` 与来源提交完全相同；后续 main 提交只更新 AGENTS/CURRENT_STATUS/WORKLOG/FIELD_FIXES/本合并记录。
+- main working tree:`E:/项目/Veyra/worktrees/main-merge-20261002`. 
+- Main before merging:`354b1c6e39ba0f62b2e6aac4c161f682dea9c2ff`. 
+- Source working tree:`E:/项目/Veyra/worktrees/field-fixes-20261005`, branch `claude/field-fixes-20261005`, inherit HEAD `2dbf26c`,Include `codex/perf-nr-20261004` A complete history of performance optimizations.
+- 29 unsubmitted documents were submitted as `6e9d8273c1d3ae5182d07cfec8c370b68bb4da23`, covering warm-up default off/set classification, capture cadence and power throttling, AMD NR normalization, libass ASS subtitles, GPU timing after graph reconstruction, and acceptance documentation.
+- main is the source branch ancestor;`git merge --no-ff -m "Merge verified NR performance optimization and Claude field fixes" claude/field-fixes-20261005` No conflicts, merge commit `f7ced91d920f072fb9637e95811e701b7e1bd876`, the two parent commits are the main and source fix commits mentioned above.
+- merge trees `b35201b90e1911da492f4aecf92ed59a41092d41` Identical to the source commit; subsequent main commits only update AGENTS/CURRENT_STATUS/WORKLOG/FIELD_FIXES/this merge record.
 
-## 存档与标签
+## Archives and Tags
 
-Run：`merge-20261005T063850Z-1b5fef`。本轮所有新研发产物均在 `E:/项目/Veyra/`：
+Run: `merge-20261005T063850Z-1b5fef`. All new R&D products in this round are in `E:/项目/Veyra/`: 
 
-- `archives/merge-main-20261005/merge-20261005T063850Z-1b5fef/`：合并前 `before.bundle`、`before.json`、未提交原字节 ZIP、binary patch/index patch 和 SHA 清单；合并后增量 bundle 与最终 receipt。
-- `logs/merge-main-20261005/merge-20261005T063850Z-1b5fef/`：逐命令日志、bundle 核验、进度 JSON 和独立合并核验。
-- `tmp/merge-main-20261005/merge-20261005T063850Z-1b5fef/`：合并/核验夹具和 commit 文本，子进程 TEMP/TMP 同在此处。
-- `before.bundle` SHA256：`15b44fccbd73f090d05c894b62035a34560ae0113059fdc6bc2660fc8a6f984b`。
-- `checkpoint/pre-merge-perf-field-main-20261005` → `354b1c6`。
-- `checkpoint/perf-field-branch-tip-20261005` → `6e9d827`。
-- `checkpoint/merged-perf-field-main-20261005` → `f7ced91`。
+- `archives/merge-main-20261005/merge-20261005T063850Z-1b5fef/`: Before merger `before.bundle`, `before.json`, the original byte ZIP, binary patch/index patch and SHA list were not submitted; the incremental bundle and final receipt were merged.
+- `logs/merge-main-20261005/merge-20261005T063850Z-1b5fef/`: Command-by-command log, bundle verification, progress JSON and independent merge verification.
+- `tmp/merge-main-20261005/merge-20261005T063850Z-1b5fef/`: Merge/verify fixtures and commit text, subprocess TEMP/TMP are also here.
+- `before.bundle` SHA256: `15b44fccbd73f090d05c894b62035a34560ae0113059fdc6bc2660fc8a6f984b`. 
+- `checkpoint/pre-merge-perf-field-main-20261005` → `354b1c6`. 
+- `checkpoint/perf-field-branch-tip-20261005` → `6e9d827`. 
+- `checkpoint/merged-perf-field-main-20261005` → `f7ced91`. 
 
-## 验证与边界
+## Validation and Boundaries
 
-合并前已实际完成的验证见 `FIELD_FIXES_2026-10-05.md` 第 6 节，证据为 `E:/项目/Veyra/logs/claude-handoff-20261005/takeover-20261005T061823Z-1ad4ac/`：既有 build-6 成功；第二版 NVIDIA ZIP CRC/1578 载荷/1605 对应源码/123 运行组件审核通过；五个相关测试 exit 0；约 45 秒七阶段真实播放切换、缓存命中及 GPU 计时通过。主程序 SHA256 为 `09b439d8faf4df121a0749b6eaaccf71de0b8c344d144feb1ea743cc7d973a14`。
+For verification that has actually been completed before the merger, see `FIELD_FIXES_2026-10-05.md` Section 6, the evidence is `E:/项目/Veyra/logs/claude-handoff-20261005/takeover-20261005T061823Z-1ad4ac/`: The existing build-6 is successful; the second version of NVIDIA ZIP CRC/1578 payload/1605 corresponding source code/123 running component is reviewed and passed; five related tests exit 0; about 45 seconds seven-stage real playback switching, cache hit and GPU timing passed. The main program SHA256 is `09b439d8faf4df121a0749b6eaaccf71de0b8c344d144feb1ea743cc7d973a14`. 
 
-本轮使用 `py -3.11 -B <本轮tmp>/merge-local.py commit-source|merge|tag-merge` 完成操作，`verify-merge.py pre-docs-v2` 确认合并父提交/树、两目标工作树清洁、桌面与其余 14 个工作树逐文件 SHA 保持。初次核验只因桌面 untracked 状态的目录折叠与归档逐文件枚举口径不同而失败；原失败 JSON 保留，改为同样的 `--untracked-files=all` 后通过，没有改变文件或放宽字节断言。最终文档提交后再核验允许的五个文档差异、源码一致性、清洁状态和其他工作树保护，并核验增量 bundle。
+Use this round `py -3.11 -B <this round tmp>/merge-local.py commit-source|merge|tag-merge` Complete the operation,`verify-merge.py pre-docs-v2` Confirmed merging of parent commits/trees, cleaning of both target worktrees, and file-by-file SHA preservation of desktop and remaining 14 worktrees. The initial verification failed only because the directory folding in the desktop untracked state was different from the file-by-file enumeration caliber of the archive; the original failed JSON was retained and changed to the same `--untracked-files=all` After passing, no files were changed or byte assertions were relaxed. After the final document is submitted, the five allowed document differences, source code consistency, clean status and other work tree protections are verified, and the incremental bundle is verified.
 
-本次不需要重建：没有新增产品代码，合并 Git 树与已构建/复测版本相同；不把历史构建冒称本轮重新编译。未新提交 runtime/SDK/模型；既有测试包不变，分支和工作树均保留。
+There is no need to rebuild this time: there is no new product code, the merged Git tree is the same as the built/retested version; the historical build is not pretended to be this round of recompilation. No new runtime/SDK/model has been submitted; the existing test package remains unchanged, and the branches and working trees are retained.
 
-暂停后新接 OBS、用户采集卡后台问题、RX9000 实卡、其他 RTX 生命周期及可选尺寸主观画质仍是未验项。Claude 原性能验收仍为有条件通过；本地合并不把这些条件改写成通过。HDR/Dolby Vision PR、旧 Win32 删除、推送及 Release 没有本次授权。
+Newly connected OBS after suspension, user capture card background issues, RX9000 real card, other RTX life cycles and optional size subjective image quality are still unchecked. Claude's original performance acceptance is still conditional pass; the local merge does not rewrite these conditions to pass. HDR/Dolby Vision PR, old Win32 deletion, push and release do not have this authorization.

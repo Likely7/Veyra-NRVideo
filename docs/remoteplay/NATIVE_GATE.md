@@ -1,10 +1,10 @@
-# Windows 原生 Chiaki 构建门槛
+# Windows native Chiaki build threshold
 
-> 当前状态已由 [修复执行记录](../history/reports/REMOTEPLAY_REPAIR_EXECUTION_2026-09-11.md) 更新：metadata patch 已恢复、共享生产 CMake 和 UI 已接入，旧主体保留供追溯，不作为当前失败/成功结论。
+> The current status has been resolved by [Fix Execution Log](../history/reports/REMOTEPLAY_REPAIR_EXECUTION_2026-09-11.md) Update: metadata patch has been restored, shared production CMake and UI have been connected, the old body is retained for traceability and is not used as the current failure/success conclusion.
 
-**当前状态：Windows x64/MSVC 原生门槛已通过。** 固定 chiaki-ng 提交 `0e16950165f06e5c3291537c2eeba6e852be7120` 在本机完成 248/248 个构建步骤；真实 probe 退出码为 0，并输出 `REAL_CHIAKI_CORE_INITIALIZED upstream_video_callback=1`。这只证明真实 `chiaki-lib` 能构建、链接和初始化，PS5 连接、真码流解码、音频、手柄、Windows 播放器和增强均未执行。当前状态和后续任务以 [`../REMOTEPLAY_INTEGRATION_HANDOFF_2026-09-11.md`](../history/reports/REMOTEPLAY_INTEGRATION_HANDOFF_2026-09-11.md) 为准。
+**Current status: Windows x64/MSVC native threshold passed. ** Fixed chiaki-ng commit `0e16950165f06e5c3291537c2eeba6e852be7120` Complete 248/248 build steps on this machine; the real probe exit code is 0 and output `REAL_CHIAKI_CORE_INITIALIZED upstream_video_callback=1`. This only proves the truth `chiaki-lib` Able to build, link and initialize, PS5 connection, true stream decoding, audio, controller, Windows player and enhancements were not performed. The current status and subsequent tasks start with [`../REMOTEPLAY_INTEGRATION_HANDOFF_2026-09-11.md`](../history/reports/REMOTEPLAY_INTEGRATION_HANDOFF_2026-09-11.md) shall prevail.
 
-本次通过使用的目录：
+Directory used this time:
 
 ```text
 Clean checkout: C:\veyra-deps\chiaki-source
@@ -13,26 +13,26 @@ Dependencies:   C:\veyra-deps\remoteplay-installed\x64-windows-static
 Build:          out\remoteplay\native-fresh5
 ```
 
-原生 probe 的完整边界输出：
+Full bounds output from native probe:
 
 ```text
 REAL_CHIAKI_CORE_INITIALIZED upstream_video_callback=1
 PS5_CONNECTION_NOT_TESTED VIDEO_DECODE_NOT_TESTED WINDOWS_PLAYER_NOT_TESTED
 ```
 
-**二次审计补充：** `upstream_video_callback=1` 是 probe 的固定文字，不是实际回调次数，probe 没有启动会话或执行视频回调。主程序适配层已有真实离线失败，详见交接第18节。此前构建248步的记录仍有效，但旧命令漏了工具参数，不能凭成功 cache 认为新目录可直接复现。
+**Second audit supplement:** `upstream_video_callback=1` It is the fixed text of the probe, not the actual number of callbacks. The probe does not start a session or perform a video callback. The main program adaptation layer has experienced a true offline failure. Please refer to Section 18 of Handover for details. The record of the previous build step 248 is still valid, but the old command missed the tool parameters, so it cannot be considered that the new directory can be directly reproduced based on the successful cache.
 
-## 1. 输入条件
+## 1. Enter the conditions
 
-在与 Veyra 一致的 Windows x64 MSVC 环境准备 CMake 3.24+、Ninja、Python 和真实开发依赖。协议库使用 C，Veyra 新基础库保持 C++20；静态 MSVC runtime 与原应用统一。不要把 MinGW `.a` 当成 MSVC `.lib` 混用。
+Prepare CMake 3.24+, Ninja, Python and real development dependencies in a Windows x64 MSVC environment consistent with Veyra. The protocol library uses C, and Veyra's new base library remains C++20; the static MSVC runtime is unified with the original application. Don't put MinGW `.a` as MSVC `.lib` Mix it up.
 
-准备：Opus、OpenSSL、json-c、libevent、miniupnpc 的匹配工具链版本及 pkg-config／CMake 包配置；nanopb 和 protobuf 生成工具；固定上游的 Jerasure、gf-complete、curl 递归子模块。关闭 RUDP 不代表这些 CMake 依赖会自动消失。
+Preparation: Matching toolchain versions and pkg-config/CMake package configurations for Opus, OpenSSL, json-c, libevent, miniupnpc; nanopb and protobuf generation tools; fixed upstream Jerasure, gf-complete, curl recursive submodules. Turning off RUDP does not mean that these CMake dependencies will automatically disappear.
 
-本门槛不引入 Qt、libplacebo、另一套 FFmpeg 或任何 NVIDIA SDK。不要因为配置失败创建空 imported target、删除 FEC 源码或忽略链接错误。
+This threshold does not introduce Qt, libplacebo, another set of FFmpeg, or any NVIDIA SDK. Do not create empty imported targets, delete FEC source code, or ignore link errors due to configuration failures.
 
-## 2. 固定上游源代码
+## 2. Fix upstream source code
 
-以下目录为例子，不能覆盖已有工作区；这些命令需要联网：
+The following directories are examples and cannot overwrite existing workspaces; these commands require an Internet connection:
 
 ```powershell
 git clone --no-checkout https://github.com/streetpea/chiaki-ng.git C:/veyra-deps/chiaki-source
@@ -41,13 +41,13 @@ git -C C:/veyra-deps/chiaki-source submodule update --init --recursive
 git -C C:/veyra-deps/chiaki-source status --short
 ```
 
-当前使用 `scripts/remoteplay/build-native.ps1` 创建独立 git worktree，并应用 `patches/0001-chiaki-msvc-vla-compat.patch`。原用户包的 `prepare_chiaki.py` 与 metadata JSON 没有导入；当前 backend 使用未扩展的上游 callback，缺少真实帧号/实际 profile 元数据，这已列为必修项。不要把原包的两文件 metadata patch 误当成当前本机五文件 MSVC patch。
+currently in use `scripts/remoteplay/build-native.ps1` Create an independent git worktree and apply `patches/0001-chiaki-msvc-vla-compat.patch`. Original user package `prepare_chiaki.py` There is no import with the metadata JSON; the current backend uses an unexpanded upstream callback and lacks the real frame number/real profile metadata, which is listed as required. Do not mistake the two-file metadata patch in the original package for the current native five-file MSVC patch.
 
-当前 stage 差异全文经本次审计与 MSVC patch 比较一致；但脚本只凭文件名和 reverse-apply 检查，尚不足以拒绝同文件内的额外修改。下一位必须完善全量 stage、index、commit 和递归子模块验证。恢复元数据扩展时，新 header 与库必须共同重建，不得混用旧二进制。
+The full text of the current stage difference is relatively consistent with the MSVC patch after this audit; however, the script only checks the file name and reverse-apply, which is not enough to reject additional modifications in the same file. The next person must complete the full stage, index, commit and recursive submodule verification. When restoring metadata extensions, the new headers must be rebuilt together with the library, and old binaries must not be mixed.
 
-## 3. 运行原生构建
+## 3. Run native build
 
-在 Veyra 根目录、已配置 MSVC 的 x64 Developer PowerShell 中：
+In the Veyra root directory, x64 Developer PowerShell with MSVC configured:
 
 ```powershell
 powershell.exe -NoProfile -File scripts/remoteplay/build-native.ps1 `
@@ -60,9 +60,9 @@ powershell.exe -NoProfile -File scripts/remoteplay/build-native.ps1 `
   -PkgConfigPath C:/veyra-deps/vcpkg/downloads/tools/msys2/3e71d1f8e22ab23f/mingw64/bin/pkg-config.exe
 ```
 
-以上依赖路径来自本机成功 cache，换机需定位实际文件。旧参数组没有 ProtocPath，在全新目录真实失败 `Could not find protoc`，日志 `logs/remoteplay-audit-20260911/configure-from-handoff.log`；这份补全后的命令尚未重新全量执行。使用 vcpkg 时可通过 `-ToolchainFile` 指定真实文件；库要选择与 `/MT` 一致的 triplet。脚本不自动切换／覆盖 Veyra 原 FFmpeg 包。
+The above dependency path comes from the successful cache of the local machine, and the actual file needs to be located when changing machines. The old parameter group does not have a ProtocPath and actually fails in a new directory. `Could not find protoc`,log `logs/remoteplay-audit-20260911/configure-from-handoff.log`;This completed command has not been re-executed in full. When using vcpkg you can pass `-ToolchainFile` Specify the real file; the library should be selected with `/MT` Consistent triplet. The script does not automatically switch/overwrite Veyra's original FFmpeg package.
 
-若此前已生成本机 staging 且要直接运行 CMake，不删除旧目录；须同时传 clean verify checkout 和工具位置：
+If native staging has been generated before and you want to run CMake directly, do not delete the old directory; you must pass clean verify checkout and tool location at the same time:
 
 ```powershell
 cmake -S services/remoteplay-probe -B out/remoteplay/native-handoff -G Ninja `
@@ -77,28 +77,28 @@ cmake --build out/remoteplay/native-handoff --config Release --target veyra_remo
 ctest --test-dir out/remoteplay/native-handoff -C Release -L native-core --output-on-failure --timeout 30
 ```
 
-## 4. 真实通过标准
+## 4. True passing standards
 
-必须链接实际 `chiaki-lib`，执行 `chiaki_lib_init`、上游 profile 预设和手柄 idle 契约检查。记录 CMakeCache、编译器、架构、依赖版本、完整命令及退出码。
+Must be linked to actual `chiaki-lib`,implement `chiaki_lib_init`, upstream profile presets and handle idle contract checks. Log CMakeCache, compiler, architecture, dependency versions, complete command and exit code.
 
-只有真实执行后打印的 `REAL_CHIAKI_CORE_INITIALIZED` 才能作为这个小门槛的结果；字符串出现在源码里不算执行。**即使通过，也未测试 PS5 连接、解码、音频播放、GPU 和增强。**
+Only printed after actual execution `REAL_CHIAKI_CORE_INITIALIZED` The ability is the result of this small threshold; strings appearing in the source code do not count as execution. **Even if passed, PS5 connectivity, decoding, audio playback, GPU and enhancement were not tested. **
 
-## 5. 协议桥使用契约
+## 5. Protocol bridge usage contract
 
-所有 `ChiakiBackend` 操作（包括 snapshot）在同一个会话 owner 线程调用。网络回调仅复制输入、投递到 SessionInbox；不调用增强图、Present、UI、磁盘日志或 join。
+all `ChiakiBackend` Operations (including snapshot) are called on the same session owner thread. Network callbacks only copy input and post to the SessionInbox; no enhancement graph, Present, UI, disk log, or join calls are made.
 
-每次建立会话：`SessionInbox.begin(commonOrigin)` → 将其 token 传给 `ChiakiBackend.start(request, token)`。请求含明确的 host、720/1080p 30/60 SDR 预设和 8/16/16 字节配对凭据；不把它们塞进路径、环境变量或命令行。
+Each time you create a session:`SessionInbox.begin(commonOrigin)` → Pass its token to `ChiakiBackend.start(request, token)`. Requests include explicit host, 720/1080p 30/60 SDR presets, and 8/16/16 byte pairing credentials; do not stuff them into paths, environment variables, or the command line.
 
-解码消费端 `RemotePlaySource` 已落盘但有未修缺陷。`configBefore` 必须与 AU 形成经真解码验证的输入契约；当前单独送 H.264 配置头已复现失败，不能照旧代码直接接 UI。decoder reset、PTS/尺寸、EAGAIN adapter 与 metadata 的详细动作见主交接。`PacketPump` 的独立测试不能证明实际 source 使用了它。
+Decoding the consumer side `RemotePlaySource` Already placed but has unrepaired defects.`configBefore` An input contract must be formed with the AU that has been verified by true decoding; currently, sending the H.264 configuration header alone has failed, and the UI cannot be directly connected as usual. See the main handover for detailed actions of decoder reset, PTS/size, EAGAIN adapter and metadata.`PacketPump` Independent testing cannot prove that the actual source uses it.
 
-`takeIdrRequest()` 须由 owner 周期性取走并调用 `backend.requestIdr()`，当前 source 尚未转发。PCM 经 Remote Play 专用音频 owner 适配现有 AudioRenderer/WASAPI，不套用采集卡 DirectShow 的 CaptureAudioSession。样本按每声道计数，固定音频段锚点＋样本偏移，不逐块用arrival重建时钟。
+`takeIdrRequest()` Must be taken and called periodically by owner `backend.requestIdr()`, the current source has not been forwarded yet. PCM adapts to the existing AudioRenderer/WASAPI via the Remote Play dedicated audio owner, and does not apply the CaptureAudioSession of the capture card DirectShow. Samples are counted per channel, the audio segment anchor point + sample offset is fixed, and the clock is not reconstructed block by block with arrival.
 
-终止必须：inbox.invalidate → backend.stop（包含 stop/join/fini）→ 确认成功清理 → inbox.finishStop。新会话前先真实关闭旧 backend，不能只重置 inbox 来假装线程已经停止。
+Termination must be: inbox.invalidate → backend.stop (contains stop/join/fini) → confirm successful cleanup → inbox.finishStop. Really close the old backend before the new session. You can't just reset the inbox to pretend that the thread has stopped.
 
-## 6. 未完成项和策略风险
+## 6. Unfinished items and strategic risks
 
-保守的丢包处理会等待 IDR；H.265 CRA 并不被当作 IDR。需要真机确认编码习惯和恢复行为。`pairLocalPs5` 的超时是请求取消的时点，不是已证实的底层 join 时限；UI 不应同步等待它。
+Conservative packet loss handling waits for an IDR; H.265 CRA is not considered an IDR. Real machines are needed to confirm coding habits and recovery behaviors.`pairLocalPs5` The timeout is the point at which the request is canceled, not the underlying join timeout; the UI should not wait for it synchronously.
 
-日志仅记录安全计数和操作错误码，未开启原始上游日志／hexdump。后续若引入更详细诊断，需要逐项脱敏，不能直接转发含注册响应的字符串。
+The log only records safety counts and operation error codes, and the original upstream log/hexdump is not enabled. If more detailed diagnosis is introduced in the future, desensitization is required one by one, and the string containing the registration response cannot be forwarded directly.
 
-本机原生门槛已记录为通过，但不能据此假定其他 Windows 环境或完整产品 CMake 已兼容。下一批工作是修复 `RemotePlaySource` 正确性并建立生产 CMake 的 ON/OFF 两种稳定配置。
+The native threshold is documented as passing, but it cannot be assumed that other Windows environments or full product CMake are compatible. The next batch of work is to repair `RemotePlaySource` Correctness and build stable ON/OFF configurations of production CMake.

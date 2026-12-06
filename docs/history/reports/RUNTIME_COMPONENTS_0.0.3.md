@@ -1,12 +1,12 @@
 # Veyra 0.0.3 Runtime Components
 
-发布包组件清单 / Shipped components. NVIDIA/Intel DLLs are separate Release assets, never source Git content. NR and DLSS FG are community-experimental integrations, not vendor endorsement or certification.
+Shipped components. NVIDIA/Intel DLLs are separate Release assets, never source Git content. NR and DLSS FG are community-experimental integrations, not vendor endorsement or certification.
 
 ## Locations and Replacement
 
 NVIDIA components: `runtime/experimental/`. XeSS/XeLL: `runtime_local/intel/experimental/`. Exit Veyra before replacing a DLL and preserve its filename. No runtime hash, signature, or manifest lock is enforced. Manifests describe the original package only; users do not need to edit them after replacement. ABI/API and hardware compatibility still determine whether a feature works.
 
-允许自行替换DLL，但替换不代表兼容。出现初始化错误时还原原件或关闭对应增强。清单是发布记录，不是加载锁。退出软件并删除解压目录即可卸载；需要保留设置时先备份`runtime_local`中的设置文件。移除某个增强DLL会使对应功能不可用。
+You are allowed to replace the DLL yourself, but replacement does not mean compatibility. Restore the original or turn off the corresponding enhancement when an initialization error occurs. Manifests are release records, not load locks. Exit the software and delete the decompression directory to uninstall; back up the settings first if you need to retain them.`runtime_local`settings file in. Removing an enhancement DLL will make the corresponding functionality unavailable.
 
 ## NVIDIA and Intel
 
@@ -36,7 +36,7 @@ NVIDIA license files: `licenses/NVIDIA_RTX_SDK_LICENSE.txt`, `NVIDIA_RTX_VIDEO_S
 
 The user-selected community NR file is also included, unmodified, in `runtime/experimental/nr-community/nvngx_dlssnr.dll`. Source category: user-provided community-modified RTX40/RTX50 runtime. File version: 310.8.0.0. Size: 165840496 bytes. SHA256: `984BEE0F775C277D5829B8FD6775D53A7B0F75396C852B3AAF06A18375F81014`. Authenticode: **HashMismatch**; retained signer metadata does not make this a valid NVIDIA signature.
 
-社区版为用户指定的实验文件，本次明确授权随Release分发；与原版独立存放，默认仍选原版。不能把NVIDIA SDK许可证解释为对社区修改文件的通用授权。未修改、重签名或隐藏该文件。要移除社区版，先切回原版、退出Veyra，再删除`nr-community`目录；主包manifest仅为发布记录，无需修改。RTX40实机兼容性未验证，不将本机RTX5070结果扩大为全系列支持。
+The community version is an experimental file specified by the user. This time it is explicitly authorized to be distributed with the Release; it is stored independently from the original version, and the original version is still selected by default. The NVIDIA SDK license should not be interpreted as a general authorization for community-modified files. The file has not been modified, resigned, or hidden. To remove the community version, first switch back to the original version, exit Veyra, and then delete it.`nr-community`Directory; the main package manifest is only a release record and does not need to be modified. RTX40 actual machine compatibility has not been verified, and the native RTX5070 results will not be expanded to support the full series.
 
 Both variants are recorded with distinct paths in `runtime/experimental/release-runtime-manifest.json`. Delete only the community subdirectory to remove that variant. Neither DLL, the SDKs, nor models are part of source Git history.
 

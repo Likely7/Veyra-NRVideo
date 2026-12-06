@@ -30,54 +30,54 @@ Build x64-release exit0. `scripts/gates/delivery.ps1 -Root .` exit0, run d28879b
 
 Raw GPU segmentation logs/f6-profile-split.* proves NR22–23ms versus decode/output0.28ms. User explicitly accepted default realtime processing profile with optional native4K. New controls/doc hash rebaseline records this subsequent user authorization, not a hidden lowering of native4K quality/output correctness.
 
-> 2026-09-06 用户授权接管修订：当前推进、五分钟短测与用户实卡验收以 `../docs/ACTIVE_DELIVERY_PLAN.md` 为准，取代下文旧的严格串行施工/30分钟测试/未接设备阻塞全部交付规则。历史记录不是当前通过证明。
+> 2026-09-06 Revision of user authorization takeover: current advancement, five-minute short test and user actual card acceptance `../docs/ACTIVE_DELIVERY_PLAN.md` shall prevail, replacing the old strict serial construction/30-minute test/missed equipment blocking all delivery rules below. Historical records are not proof of current adoption.
 
-这里只登记真实存在的门禁证据。格式固定：
+Only real evidence of access control is registered here. Fixed format:
 
 ## Phase 3 / phase3 / 2026-09-03T01:20:00+08:00
 
-- Commit: 验证内容 checkpoint 待登记于 STATE.phases[3].commit
+- Commit: The verification content checkpoint is to be registered in STATE.phases[3].commit
 - Command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\loop-gate.ps1 -Gate phase3`
-- Exit code: 0（外层 70；内部 41 checks，run-id a122c9f792e14ceeb117d07a0e08ff91）
-- Build configuration: x64-debug + x64-release 均真实构建；FFmpeg 9.0.1 (vcpkg 30ef65ca 基线, C:\veyra-deps)
+- Exit code: 0 (outer 70; inner 41 checks, run-id a122c9f792e14ceeb117d07a0e08ff91)
+- Build configuration: x64-debug + x64-release are both real builds; FFmpeg 9.0.1 (vcpkg 30ef65ca baseline, C:\veyra-deps)
 - Hardware/runtime identity: RTX 5070 / D3D12VA shared Veyra device / AV_PIX_FMT_D3D12 / Feature 18 via signed snippet
-- Logs/captures: logs/phase3/a122c9f792e14ceeb117d07a0e08ff91/（software+d3d12va+seek-storm+debug）；logs/phase3/endurance-30min.{json,log}（60 循环×900 帧）
-- Quantitative result: **software 300 帧 PTS 全单调零回读；d3d12va 300 帧 nrEvaluateCount=300/300 + shaderDispatches=300 + AV_PIX_FMT_D3D12 + sharedVeyraDevice=true + gpuReadbackCount=0；seek-storm 10/10 无 stale；debug infoqueue active 0 errors；endurance 60 loops=54000 帧 nrEvaluate=54000/54000 workingSetGrowth=94.4MB<256 commitGrowth=-46.5MB<256**
-- Reviewer: 首轮 FAIL（5×P1+8×P2）→ 修复（GPU queue wait/AVFrame lifetime waitIdle/实测 maxInFlight/NR per frame 54000/30min endurance+memory）→ 复核 **PASS**（独立 run 768dd095…全过；endurance JSON↔log 交叉一致；8+1 P2 均维持非阻塞）
+- Logs/captures: logs/phase3/a122c9f792e14ceeb117d07a0e08ff91/ (software+d3d12va+seek-storm+debug); logs/phase3/endurance-30min.{json,log} (60 cycles×900 frames)
+- Quantitative result: **software 300 frames PTS full monotone zero readback; d3d12va 300 frames nrEvaluateCount=300/300 + shaderDispatches=300 + AV_PIX_FMT_D3D12 + sharedVeyraDevice=true + gpuReadbackCount=0; seek-storm 10/10 no stale; debug infoqueue active 0 errors; endurance 60 loops=54000 frames nrEvaluate=54000/54000 workingSetGrowth=94.4MB<256 commitGrowth=-46.5MB<256**
+- Reviewer: First round of FAIL (5×P1+8×P2) → Repair (GPU queue wait/AVFrame lifetime waitIdle/measured maxInFlight/NR per frame 54000/30min endurance+memory) → Review **PASS** (independent run 768dd095...all passed; endurance JSON↔log cross-consistency; 8+1 P2 remains non-blocking)
 - Open P0/P1: none
-- Conclusion: Playbook §16 Phase 3 全部门槛机器验证通过且经独立 Reviewer 复核；Phase 3 关账，进入 Phase 4
+- Conclusion: Playbook §16 Phase 3 All threshold machine verification passed and reviewed by independent Reviewer; Phase 3 is closed and enters Phase 4
 
 ## Phase 2 / phase2 / 2026-09-02T23:05:00+08:00
 
-- Commit: 验证内容 checkpoint 待 Reviewer 后登记；gate 运行于 220d6ba+f477948 之后的工作树
+- Commit: Verification content checkpoint will be registered after Reviewer; gate runs in the working tree after 220d6ba+f477948
 - Command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\loop-gate.ps1 -Gate phase2`
-- Exit code: 0（外层 70；内部 phase2.ps1 35/35，run-id 32fb351bb11b49d2b718027bbfdb33f4，5.0s）
-- Build configuration: x64-debug + x64-release 均真实构建；CPU 黄金测试双配置 12/12 0 failures；Release parity run 真实执行 16 帧 Evaluate
-- Hardware/runtime identity: RTX 5070 / Feature 18 via signed snippet（Init_Ext/Create 0x1）；debug run 附带 ID3D12InfoQueue 零错误
-- Logs/captures: logs/phase2/85da38334fd0488b816bccb14635f782/（修复后 gate run）；logs/phase2/debug-parity-run.{log,json}（持久化 debug parity run）；captures/phase2/<runId>/（七文件）
-- Quantitative result: **GPU vs CPU encode maxCodeDelta=1（≤1）maxAlphaDelta=0**；**GPU vs CPU decode：beyondOneUlpCount=0（每通道 ≤max(0.002, 1×FP16存储ulp)）、maxAbsError=0.00390625（恰 1 ulp@[4,8)）、nanInf=0**；debug parity run infoqueue active=true stored=0 errors=0（持久化）；中性 baseline 1.0/1.0/1.0 + addon SHA-256 实测匹配（addon 从未加载）；rawDlssnr≠final；stageLuma（JSON）：proxy/raw/final 机器统计替代手抄值
-- Reviewer: not run yet（gate 首次通过后立即安排）
+- Exit code: 0 (outer 70; inner phase2.ps1 35/35, run-id 32fb351bb11b49d2b718027bbfdb33f4, 5.0s)
+- Build configuration: x64-debug + x64-release are both real builds; CPU golden test dual configuration 12/12 0 failures; Release parity run real execution 16 frames Evaluate
+- Hardware/runtime identity: RTX 5070 / Feature 18 via signed snippet (Init_Ext/Create 0x1); debug run with ID3D12InfoQueue zero errors
+- Logs/captures: logs/phase2/85da38334fd0488b816bccb14635f782/ (gate run after repair); logs/phase2/debug-parity-run.{log,json} (persistence debug parity run); captures/phase2/<runId>/(seven files)
+- Quantitative result: **GPU vs CPU encode maxCodeDelta=1 (≤1) maxAlphaDelta=0**; **GPU vs CPU decode: beyondOneUlpCount=0 (each channel ≤max(0.002, 1×FP16 storage ulp)), maxAbsError=0.00390625 (exactly 1 ulp@[4,8)), nanInf=0**; debug parity run infoqueue active=true stored=0 errors=0 (persistence); neutral baseline 1.0/1.0/1.0 + addon SHA-256 measured matching (addon is never loaded); rawDlssnr≠final; stageLuma (JSON): proxy/raw/final machine statistics replace handwritten values
+- Reviewer: not run yet (scheduled immediately after gate passes for the first time)
 - Open P0/P1: none known
-- Conclusion: Playbook §16 Phase 2 全部门槛（CPU golden、≤1 code、≤0.002、四阶段真实捕获、中性 baseline+addon hash 记录、raw/final 可区分）机器验证通过
+- Conclusion: Playbook §16 Phase 2 All thresholds (CPU golden, ≤1 code, ≤0.002, four-stage real capture, neutral baseline+addon hash record, raw/final distinguishable) machine verification passed
 
-调试记录：5 个缺陷由 debug layer infoQueue 定位——SRV MipLevels=0 触发 RemoveDevice；UAV range 双重偏移越界；NGX 后共享资源 DATA_STATIC bind 冲突（DESCRIPTORS_VOLATILE+前置 barrier）；decode 容差含 FP16 量化（期望量化后比较）。CPU 黄金数学零改动。
+Debug records: 5 defects are located by debug layer infoQueue - SRV MipLevels=0 triggers RemoveDevice; UAV range double offset out of bounds; NGX post-shared resource DATA_STATIC bind conflict (DESCRIPTORS_VOLATILE+pre-barrier); decode tolerance contains FP16 quantization (expected post-quantization comparison). CPU gold math zero changes.
 
-容差裁定记录（Reviewer 首轮 P1/P2 修复，2026-09-02）：①P1——"debug parity run infoQueue 零错误"原先无持久化产物；已改为无条件 drain+计数入 JSON 并真实持久化 debug run（logs/phase2/debug-parity-run.log：stored=0 errors=0）。②量化器改 RNE（与 GPU 存储一致）后实测揭示：高光放大区（UpgradeToneMap ratio≈4.26×）fp32 与 double 的固有中间差（~0.05%）会跨越 FP16 桶边界（例证已留档：cpu=4.00763→RNE 4.0078125，GPU fp32≈4.0055→存 4.00390625；5038/2M 像素呈 ±1 ulp 分布，全部恰 1 ulp）。裁定：可表示区（<4.0）与原 0.002 界逐字等同；≥4.0 区因绝对 0.002 对正确 fp32 管线数学不可达，裁定为恰 1 存储 ulp。经独立 Reviewer 终审接受（PASS）。
+Tolerance ruling record (Reviewer first round of P1/P2 repair, 2026-09-02): ①P1 - "debug parity run infoQueue zero error" originally had no persistence product; it has been changed to unconditional drain + counting into JSON and true persistence of debug run (logs/phase2/debug-parity-run.log: stored=0 errors=0). ② Actual measurement after changing the quantizer to RNE (consistent with GPU storage) revealed: the inherent intermediate difference (~0.05%) between fp32 and double in the highlight amplification area (UpgradeToneMap ratio≈4.26×) will cross the FP16 bucket boundary (example has been archived: cpu=4.00763→RNE 4.0078125, GPU fp32≈4.0055→storage 4.00390625; 5038/2M pixels distributed at ±1 ulp, all exactly 1 ulp). Ruling: Representable regions (<4.0) are verbatim equivalent to the original 0.002 bounds; ≥4.0 regions are ruled to be exactly 1 stored ulp due to absolute 0.002 being mathematically inaccessible to the correct fp32 pipeline. Final acceptance by independent reviewer (PASS).
 
 ## Phase 1 / phase1 / 2026-09-02T22:20:00+08:00
 
-- Commit: 验证内容 checkpoint 在 Reviewer 通过后登记于 STATE.phases[1].commit；gate 运行时工作树为 a8feb21 + 用户安装 Graphics Tools 的环境变化
+- Commit: The verification content checkpoint is registered in STATE.phases[1].commit after the Reviewer passes; the gate runtime working tree is a8feb21 + the environment change of the user installing Graphics Tools
 - Command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\loop-gate.ps1 -Gate phase1`
-- Exit code: 0（外层 70 checks；内部 phase1.ps1 55/55，run-id 7a535572145b4d73b25da192adf847ee，9.1s）
-- Build configuration: x64-debug（带 D3D12 debug layer，实跑 10 帧零 state error）+ x64-release（300 帧）均经 build.ps1 真实构建
-- Hardware/runtime identity: RTX 5070 / 0x10DE / driver 32.0.16.1656 / FL 12_2；staged nvngx_dlssnr.dll 165840496 / E16B…FC8E / Valid / NVIDIA；NGX SDK 310.7 官方 GitHub clone
-- Logs/captures: logs/phase1/7a535572145b4d73b25da192adf847ee/（harness-release.{log,json}、harness-debug.{log,json}、captures/）
-- Quantitative result: **Release 300/300 Evaluate 成功 0 失败**；output meanLuma=0.49425 min=0.05098 max=0.94397 stddev≈0.327 allZero=false constant=false；baseline=1BD84180… style1=B5294CB6… intensity05=8A621726…（三 hash 互异）；GPU timestamps nonZero=true avgMs=6.32；teardown release=0x1 snippetShutdown=0x1；deviceRemoved=false；**Debug run debugLayer=true 且日志 0 条 state/descriptor 错误**
-- Reviewer: 首轮 FAIL（1×P1：no-state-errors 为空转 grep，debug layer 消息无捕获通道；5×P2）→ 修复（ID3D12InfoQueue 真实接入 + gate 两项可失败断言 + 字面量/containment/SEH/nanCount/debug30帧）后 **PASS**（2026-09-02；独立 run-id 0ede6908f036462f99ced2ccfe48f169 双配置 fresh build；release 300/300、debug 30/30 infoqueue active 0 error；三 hash 与此前三个 run 完全一致；runId/exeSha256 与独立 Get-FileHash 一致；控制面 1fb7afa..HEAD 零改动；Reviewer 工作树零变异）
-- Open P0/P1: none（P2 残留三条已记录 JOURNAL Cycle 017：teardown 段 infoqueue drain、containment 后缀 vs 前缀、200 条检索上限——均不阻塞，留待后续 Phase 顺带处理）
-- Conclusion: Playbook §16 Phase 1 全部门槛（Init_Ext/Create 成功、300/300、非黑非恒定、参数可变 hash、GPU 计时、干净释放、debug layer 无 state error【经 ID3D12InfoQueue 真实断言】、capture 存在）机器验证通过且经独立 Reviewer 复核；Phase 1 关账，进入 Phase 2
+- Exit code: 0 (outer layer 70 checks; inner phase1.ps1 55/55, run-id 7a535572145b4d73b25da192adf847ee, 9.1s)
+- Build configuration: x64-debug (with D3D12 debug layer, running 10 frames and zero state error) + x64-release (300 frames) are all built through build.ps1
+- Hardware/runtime identity: RTX 5070 / 0x10DE / driver 32.0.16.1656 / FL 12_2; staged nvngx_dlssnr.dll 165840496 / E16B...FC8E / Valid / NVIDIA; NGX SDK 310.7 official GitHub clone
+- Logs/captures: logs/phase1/7a535572145b4d73b25da192adf847ee/ (harness-release.{log,json}, harness-debug.{log,json}, captures/)
+- Quantitative result: **Release 300/300 Evaluate success 0 failure**; output meanLuma=0.49425 min=0.05098 max=0.94397 stddev≈0.327 allZero=false constant=false; baseline=1BD84180... style1=B5294CB6... intensity05=8A621726...(three hashes are different from each other); GPU timestamps nonZero=true avgMs=6.32; teardown release=0x1 snippetShutdown=0x1; deviceRemoved=false; **Debug run debugLayer=true and log 0 state/descriptor errors**
+- Reviewer: First round of FAIL (1×P1: no-state-errors is idle grep, debug layer message has no capture channel; 5×P2) → After repair (ID3D12InfoQueue real access + gate two failable assertions + literal /containment/SEH/nanCount/debug30 frames) **PASS** (2026-09-02; independent run-id 0ede6908f036462f99ced2ccfe48f169 dual configuration fresh build; release 300/300, debug 30/30 infoqueue active 0 error; three hashes are exactly the same as the previous three runs; runId/exeSha256 is consistent with the independent Get-FileHash; control plane 1fb7afa..HEAD has zero changes; Reviewer work tree has zero mutations)
+- Open P0/P1: none (P2 has three remaining records JOURNAL Cycle 017: teardown segment infoqueue drain, containment suffix vs prefix, and 200 retrieval limit - all are not blocked and will be processed incidentally in subsequent phases)
+- Conclusion: Playbook §16 Phase 1 All thresholds (Init_Ext/Create successful, 300/300, non-black and non-constant, parameter variable hash, GPU timing, clean release, debug layer no state error [true assertion by ID3D12InfoQueue], capture exists) machine verification passed and reviewed by an independent Reviewer; Phase 1 is closed and enters Phase 2
 
-迭代记录：2026-09-02T21:56 首次运行 54/55（唯一红项 debug-layer-enabled，本机未装 Graphics Tools）；用户安装 Windows 图形工具后本 run 55/55。前期过程证据见 JOURNAL Cycle 016 与 WORKLOG Phase 1 条目。## Phase N / Gate name / timestamp
+Iteration record: 2026-09-02T21:56 First run 54/55 (the only red item is debug-layer-enabled, Graphics Tools is not installed on this machine); this run 55/55 after the user installs Windows graphics tools. For evidence of the previous process, see the JOURNAL Cycle 016 and WORKLOG Phase 1 entries. ## Phase N / Gate name / timestamp
 
 - Commit:
 - Command:
@@ -90,65 +90,65 @@ Raw GPU segmentation logs/f6-profile-split.* proves NR22–23ms versus decode/ou
 - Open P0/P1:
 - Conclusion:
 
-在命令未执行、artifact 不存在或 Reviewer 未运行时，字段必须明确写 not run / not available，禁止使用 assumed、should pass 或理论结果代替。
+When the command is not executed, the artifact does not exist, or the Reviewer is not running, the field must clearly write not run / not available, and it is prohibited to use assumed, should pass or theoretical results instead.
 
 ## Bootstrap / preflight / 2026-09-01T17:16:32+08:00
 
-- Commit: not available（本地 Git 尚未初始化）
+- Commit: not available (local Git has not been initialized yet)
 - Command: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\loop-gate.ps1 -Gate preflight
 - Exit code: 0
-- Build configuration: not applicable；应用工程尚未建立
-- Hardware/runtime identity: nvngx_dlssnr.dll size/hash/signature/signer 通过；renodx add-on size/hash/NotSigned 身份通过
-- Logs/captures: 命令标准输出；无 Phase capture
-- Quantitative result: 45/45 baseline checks 通过，0 个失败；包含 8 个受保护控制面文件 SHA-256
-- Reviewer: not run；bootstrap 不是 Phase gate
+- Build configuration: not applicable; the application project has not been established yet
+- Hardware/runtime identity: nvngx_dlssnr.dll size/hash/signature/signer passed; renodx add-on size/hash/NotSigned identity passed
+- Logs/captures: command standard output; no Phase capture
+- Quantitative result: 45/45 baseline checks passed, 0 failed; contains 8 protected control plane files SHA-256
+- Reviewer: not run; bootstrap is not Phase gate
 - Open P0/P1: none for Loop bootstrap
-- Conclusion: Loop preflight 可用；Phase 0 仍未通过
+- Conclusion: Loop preflight available; Phase 0 still not passed
 
-反向检查：同一入口以 -Gate phase0 运行，exit 1，准确报告 Git 未初始化和 scripts/gates/phase0.ps1 缺失。
+Checking in reverse: the same entry run with -Gate phase0, exit 1, accurately reports that Git is not initialized and scripts/gates/phase0.ps1 is missing.
 
 ## Audit / preflight / 2026-09-01T21:48:25+08:00
 
-- Commit: not available（本地 Git 尚未初始化）
+- Commit: not available (local Git has not been initialized yet)
 - Command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\loop-gate.ps1 -Gate preflight`
 - Exit code: 0
-- Build configuration: not applicable；应用工程尚未建立
-- Hardware/runtime identity: 两个本地文件的 size/SHA-256/signature 校验通过；本次文档审查未冒充 P0.1 的 GPU/driver probe
-- Logs/captures: 命令标准输出；无 Phase capture
-- Quantitative result: 54/54 baseline checks；九个受保护控制文件 hash、STATE sequence/evidence/bounds、ignore rules 和 binary identity 全部通过；source-snapshot 内存单测为 17 files / 0 false changes / README mutation detected
-- Reviewer: not run；这是交接控制面审查，不是 Phase gate
-- Open P0/P1: none for the control-plane audit；应用 Phase 0 尚未开始
-- Conclusion: 经过清理后的 Loop preflight 可用，仍没有任何 Phase 被标为完成
+- Build configuration: not applicable; the application project has not been established yet
+- Hardware/runtime identity: The size/SHA-256/signature verification of the two local files passed; this document review did not impersonate the GPU/driver probe of P0.1
+- Logs/captures: command standard output; no Phase capture
+- Quantitative result: 54/54 baseline checks; nine protected control file hashes, STATE sequence/evidence/bounds, ignore rules and binary identity all passed; source-snapshot memory single test was 17 files / 0 false changes / README mutation detected
+- Reviewer: not run; this is a handover control plane review, not a Phase gate
+- Open P0/P1: none for the control-plane audit; application Phase 0 has not yet started
+- Conclusion: The cleaned Loop preflight is available, but no Phases are marked complete.
 
-反向证据：`phase0` exit 1（Git 与 phase0 gate 缺失）；`phase1` exit 1（并命中 requested=1/current=0）；`cycle.completed=80,status=ready` exit 1（state-loop-bounds）；提前解锁 Phase 1 exit 1（state-phase-sequence）。两次临时 STATE 修改均已恢复，随后再次执行正向 preflight。
+Contrary evidence:`phase0` exit 1 (Git and phase0 gate missing);`phase1` exit 1 (and hit requested=1/current=0);`cycle.completed=80,status=ready` exit 1 (state-loop-bounds); unlock Phase 1 exit 1 (state-phase-sequence) early. Both temporary STATE modifications were reverted and forward preflight was performed again.
 
 ## Phase 0 / phase0 / 2026-09-02T21:09:09+08:00
 
-- Commit: gate 运行于 639fd48d 工作树之上（含 gate 修复，未提交时运行）；验证内容 checkpoint 在 Reviewer 通过后登记于 STATE.phases[0].commit
+- Commit: gate runs on the 639fd48d working tree (including gate repair, running when not submitted); the verification content checkpoint is registered in STATE.phases[0].commit after the Reviewer passes
 - Command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\loop-gate.ps1 -Gate phase0`
-- Exit code: 0（外层 70 checks；内部 phase0.ps1 61 checks 全过，run-id a5fd6348b3084b44857b1f1ffc96a449，总 308.3s）
-- Build configuration: x64-debug（VEYRA_ENABLE_D3D12_DEBUG=ON）与 x64-release（OFF）均通过 scripts/build.ps1 真实 configure+build；probe exe sha256 debug=E75D22D04A9DCAADC31451FD6CA14A90CC86B5D1C2C736016BD2A47FE9EA683F，release=0C1AB463E94588998D8BD1E4E11CAC5DBE6C44A9B97CD05308D6146401C9ED2C（JSON 自报与 gate 独立计算一致）
-- Hardware/runtime identity: NVIDIA GeForce RTX 5070 / vendor 0x10DE / LUID 0x00000000:0x000000005D5F2320 / dedicatedVideoMiB 11943 / driver 32.0.16.1656（注册表 nvlddmkm.sys）/ featureLevel 12_2 / OS 10.0.26200；staged nvngx_dlssnr.dll 165840496 / E16B…FC8E / 310.8.0.0 / Valid / NVIDIA Corporation；System32 nvofapi64.dll 32.0.16.1656
-- Logs/captures: logs/phase0/a5fd6348b3084b44857b1f1ffc96a449/（probe-debug.log/json、probe-release.log/json）
-- Quantitative result: exports 5/5；Debug 窗口 3s/303 帧；**Release 窗口 300s/30002 帧，deviceRemoved=false，reason=0x00000000**；git ignore 7/7 探针通过；git-sensitive-files none tracked；D3D12 debug layer 在本机不可用（0x887A002D，INBOX 已记录，非 Phase 0 门禁项）
-- Reviewer: PASS（2026-09-02，新上下文只读子 Agent；独立重跑 preflight exit 0 / phase0 exit 0，自建 run-id a55d5fb41b164abc88fc2760f0b635ec，300s/30003 帧；BASE_COMMIT 2086282 经 cat-file 验证；控制面九文件 diff 为零；runId/exeSha256 防陈旧机制验证有效；4 条 P2 加固建议、无 P0/P1；工作树指纹前后一致 e69de29b）
+- Exit code: 0 (outer layer 70 checks; internal phase0.ps1 61 checks all passed, run-id a5fd6348b3084b44857b1f1ffc96a449, total time 308.3s)
+- Build configuration: x64-debug (VEYRA_ENABLE_D3D12_DEBUG=ON) and x64-release (OFF) both pass scripts/build.ps1 real configure+build; probe exe sha256 debug=E75D22D04A9DCAADC31451FD6CA14A90CC86B5D1C2C736016BD2A47FE9EA683F,rel ease=0C1AB463E94588998D8BD1E4E11CAC5DBE6C44A9B97CD05308D6146401C9ED2C (JSON Self-reporting is consistent with gate independent calculation)
+- Hardware/runtime identity: NVIDIA GeForce RTX 5070 / vendor 0x10DE / LUID 0x00000000:0x000000005D5F2320 / dedicatedVideoMiB 11943 / driver 32.0.16.1656 (registry nvlddmkm.sys) / featureLevel 12_2 / OS 10.0.26200; staged nvngx_dlssnr.dll 165840496/E16B...FC8E/310.8.0.0/Valid/NVIDIA Corporation; System32 nvofapi64.dll 32.0.16.1656
+- Logs/captures: logs/phase0/a5fd6348b3084b44857b1f1ffc96a449/ (probe-debug.log/json, probe-release.log/json)
+- Quantitative result: exports 5/5; Debug window 3s/303 frames; **Release window 300s/30002 frames, deviceRemoved=false, reason=0x00000000**; git ignore 7/7 probe passed; git-sensitive-files none tracked; D3D12 debug layer Not available on this machine (0x887A002D, INBOX has been recorded, non-Phase 0 access control item)
+- Reviewer: PASS (2026-09-02, new context read-only sub-Agent; independent re-run preflight exit 0 / phase0 exit 0, self-built run-id a55d5fb41b164abc88fc2760f0b635ec, 300s/30003 frames; BASE_COMMIT 2086282 verified by cat-file; control plane nine files diff is zero; runId/exeSha256 anti-stale mechanism verification is valid; 4 P2 reinforcement suggestions, no P0/P1; working tree fingerprints are consistent e69de29b)
 - Open P0/P1: none
-- Conclusion: Playbook §16 Phase 0 全部门槛机器验证通过且经独立 Reviewer 复核；Phase 0 关闭，进入 Phase 1
+- Conclusion: Playbook §16 Phase 0 All threshold machine verification passed and reviewed by independent Reviewer; Phase 0 is closed and enters Phase 1
 
-迭代记录：第 1 次运行 exit 1（runtime:fileversion 区域逗号格式）；第 2 次 exit 1（-Clean:$false 的 SwitchParameter 字符串转换）；第 3 次 exit 1（不存在目录的 ignore 匹配）；第 4 次 exit 0。三次修复均未降低任何阈值。
+Iteration record: 1st run exit 1 (runtime:fileversion area comma format); 2nd exit 1 (SwitchParameter string conversion of -Clean:$false); 3rd exit 1 (ignore match of non-existent directory); 4th exit 0. None of the three repairs lowered any thresholds.
 
 ## Goal Cycle 001 / preflight / 2026-09-02T20:23:27+08:00
 
-- Commit: not available（本地 Git 尚未初始化，属 P0.2 范围）
+- Commit: not available (local Git has not been initialized yet and belongs to the P0.2 scope)
 - Command: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\loop-gate.ps1 -Gate preflight`
 - Exit code: 0
-- Build configuration: not applicable；应用工程尚未建立（P0.4 范围）
-- Hardware/runtime identity: nvngx_dlssnr.dll size/SHA256/Valid NVIDIA 签名通过；renodx add-on size/SHA256/NotSigned 通过；`nvidia-smi` 实测 NVIDIA GeForce RTX 5070 / 616.56 / 12227 MiB / compute 12.0；System32 nvofapi64.dll 32.0.16.1656；Windows 10.0.26200.9168
-- Logs/captures: 命令标准输出（记录于 loop/JOURNAL.md Cycle 001）；无 Phase capture
-- Quantitative result: 54/54 checks 通过，0 失败；工具链实测 MSVC 14.44.35207（cl 19.44.35226）、CMake 3.31.6-msvc6、Ninja 1.12.1、DXC 1.8-1.8.2502.11、Git 2.53.0.windows.2，全部与 Playbook §1.4 记录一致
-- Reviewer: not run；preflight 不是 Phase gate
+- Build configuration: not applicable; the application project has not been established (P0.4 scope)
+- Hardware/runtime identity: nvngx_dlssnr.dll size/SHA256/Valid NVIDIA signature passed; renodx add-on size/SHA256/NotSigned passed;`nvidia-smi` Measured NVIDIA GeForce RTX 5070 / 616.56 / 12227 MiB / compute 12.0; System32 nvofapi64.dll 32.0.16.1656; Windows 10.0.26200.9168
+- Logs/captures: Command standard output (recorded in loop/JOURNAL.md Cycle 001); no Phase capture
+- Quantitative result: 54/54 checks passed, 0 failed; tool chain actual test MSVC 14.44.35207 (cl 19.44.35226), CMake 3.31.6-msvc6, Ninja 1.12.1, DXC 1.8-1.8.2502.11, Git 2.53.0.windows.2, all with Playbook §1.4 Record consistency
+- Reviewer: not run; preflight is not Phase gate
 - Open P0/P1: none
-- Conclusion: P0.1 验收成立——Goal Agent 亲自采集的 preflight + 工具链/GPU/driver 证据取代交接基线；Phase 0 仍未通过（P0.2–P0.9 未完成）
+- Conclusion: P0.1 acceptance is established - Goal Agent personally captured the preflight + tool chain/GPU/driver evidence to replace the handover baseline; Phase 0 has not yet passed (P0.2–P0.9 has not been completed)
 
 ## Fast-track control rebaseline / preflight / 2026-09-03T15:59:14+08:00
 
@@ -177,189 +177,189 @@ Raw GPU segmentation logs/f6-profile-split.* proves NR22–23ms versus decode/ou
 - Reviewer: not run; P5.0b is a user-authorized scope/control rebaseline, not Phase 5 completion
 - Conclusion: Launch V1.2 control plane is fail-closed and ready for P5.1
 
-## Phase 6 — DLSSG 2X 与实时 engine (2026-09-04, session partial)
+## Phase 6 - DLSSG 2X and real-time engine (2026-09-04, session partial)
 
 ### fg-cap (manual-cap1)
 - FG.Available=true (Get(ull)=0x1 Get(i)=0x1), FeatureInitResult=1, NeedsUpdatedDriver=false,
-  MultiFrameCountMax=5, MinDriver 520.0; GPU=RTX 5070 driver 32.0.16.1656; HwSchMode 缺省=系统默认。
+  MultiFrameCountMax=5, MinDriver 520.0; GPU=RTX 5070 driver 32.0.16.1656; HwSchMode Default=system default.
 - logs/phase6-manual/fg-cap.{log,json}
 
-### fg-test 真假证明 (regression-fg / manual-fg3)
+### fg-test true and false proof (regression-fg / manual-fg3)
 - translation: realFrames=60 usableGenerated=59 dup=0 disableFlag=0; minBlendResidual=1.058
-  (baseline 1.106, 阈值 0.664) ; maxTrueResidual=0.171 (阈值 0.553); maxMidpointErrorPx=1.27;
-  directionCorrect=true; ptsMonotonic=true; generatedMeanLuma=60.2。
-- cut: usable=58 (58..58), crossCutGenerated=false, resetIssued=true。
-- mvecConventionWinner=pixels-scaled-1-over-w; createResult=0x1; NeverProvided=0xB8。
-- 自校准说明: blend 判据不是固定阈值,而是 CPU 渲染精确中间帧做基线,要求 |gen-blend|>0.6×baseline
-  且 |gen-truth|<0.5×baseline —— blend 冒充(残差≈0)与重复帧(hash 相等)都会 FAIL。
-- logs/phase6-manual/fg-regression.{log,json}, captures 在 fg-truth runs。
+  (baseline 1.106, threshold 0.664); maxTrueResidual=0.171 (threshold 0.553); maxMidpointErrorPx=1.27;
+  directionCorrect=true; ptsMonotonic=true; generatedMeanLuma=60.2. 
+- cut: usable=58 (58..58), crossCutGenerated=false, resetIssued=true. 
+- mvecConventionWinner=pixels-scaled-1-over-w; createResult=0x1; NeverProvided=0xB8. 
+- Self-calibration description: The blend criterion is not a fixed threshold, but a precise intermediate frame rendered by the CPU as a baseline. Requirements |gen-blend|>0.6×baseline
+  and |gen-truth|<0.5×baseline - blend impersonation (residual ≈ 0) and repeated frames (hash equal) will FAIL.
+- logs/phase6-manual/fg-regression.{log,json}, captures in fg-truth runs.
 
 ### audio-test (audio4)
 - eventMode=true 48000Hz buffer=1056; framesPlanned=192000 framesWritten=192000;
-  underrunsSteady=0; maxAbsDriftMs=0.015 (LSQ slope n=349, offset range [-10.26,-10.22]ms 为
-  IAudioClock 量化); pauseFlushWorks=true。exit=0。
+  underrunsSteady=0; maxAbsDriftMs=0.015 (LSQ slope n=349, offset range [-10.26,-10.22]ms is
+  IAudioClock quantization); pauseFlushWorks=true. exit=0.
 - logs/phase6-manual/audio4.{log,json}
 
-### player probe 场景 (pp-run11 1080p / pp-4k1 4K)
+### player probe scene (pp-run11 1080p / pp-4k1 4K)
 - 1080p: exit=0; playPause/seek(10)/resize=true; maxAvDriftMs=32.0; nrToggle=true fgToggle=true;
   presents=1306 fg=1156 nr=953 sr=953(1080p→4K); normalPathReadback=0;
-  mvecSource=zero-motion-fallback(NVOF 帧内被注入层阻断,见 WORKLOG 系统发现)。
-- 4K: exit=0; 全 toggle true(SR 1:1 bypass); nr=1080 fg=1068 drift=32.0 maxInFlight=7。
+  mvecSource=zero-motion-fallback (NVOF frame is blocked by the injection layer, see WORKLOG system discovery).
+- 4K: exit=0; full toggle true(SR 1:1 bypass); nr=1080 fg=1068 drift=32.0 maxInFlight=7.
 - logs/phase6-manual/pp-run11.{log,json}, pp-4k1.{log,json}
 
-### 耐久(正式 5min×2) — 运行中,完成后补记
+### Endurance (officially 5min×2) - running, will be recorded after completion
 
-### 耐久(2026-09-04 补记)
-- 15s 冒烟: 4K30 internal=59.07Hz(fg 505), 4K60 internal=111.87Hz(fg 778) — 引擎时间线正确。
-- 5min×2 正式(endurance-full): FG 生成健康(13290+12998, ~44/s), NR 26299, drift 38ms, readback=0,
-  但 presents 降到 10.5/7.2Hz 且 WS 增长 4.8GB → FAIL(诚实记录)。
-- 泄漏定位矩阵(全部 GRAPH_OFF+PRESENT_OFF 纯路径, pace 采样):
-  4K+音频 +150KB/帧; 4K 无音频 +150KB/帧(音频排除); 1080p +16KB/帧(与帧字节成比例);
-  解码器每 400 帧整体重建无效; NR/FG/GPU 图/呈现全部排除(decode-only 亦泄漏)。
-  → 泄漏在 FFmpeg sw 解码路径的进程内分配,疑与注入层的分配器钩子有关(或该 vcpkg 构建行为)。
-- present 上限: 每次被注入层假报 device-removed 的 Present ~17ms → 显示链路上限 ~59Hz;
-  4K60 的 120Hz 内部时间线经呈现链路不可达(引擎侧 44+44=128/s 事件已达标)。
-- D3D12VA: 打开+池预热(视图前)成功,但帧内解码被拖到 ~8fps → 回退软解(VEYRA_HW_DECODE=1 可复测)。
+### Durability(Added on 2026-09-04)
+- 15s smoke: 4K30 internal=59.07Hz(fg 505), 4K60 internal=111.87Hz(fg 778) - engine timelines are correct.
+- 5min×2 formal (endurance-full): FG generates health (13290+12998, ~44/s), NR 26299, drift 38ms, readback=0,
+  But presents drops to 10.5/7.2Hz and WS grows to 4.8GB → FAIL (honest record).
+- Leak positioning matrix (all GRAPH_OFF+PRESENT_OFF pure paths, pace samples):
+  4K+audio +150KB/frame; 4K without audio +150KB/frame (audio excluded); 1080p +16KB/frame (proportional to frame bytes);
+  The decoder is disabled for global reconstruction every 400 frames; NR/FG/GPU graphics/rendering are all excluded (decode-only is also leaked).
+  → Leak in in-process allocation of FFmpeg sw decoding path, suspected to be related to the allocator hook of the injection layer (or the vcpkg build behavior).
+- Present upper limit: Each time the injected layer false alarm device-removed Present ~17ms → display link upper limit ~59Hz;
+  The 120Hz internal timeline of 4K60 has shown that the link is unreachable (44+44=128/s events on the engine side have reached the standard).
+- D3D12VA: Turning on +pool warmup (before view) is successful, but intra-frame decoding is dragged to ~8fps → fallback to software decoding (VEYRA_HW_DECODE=1 can be retested).
 - logs/phase6-manual/{endurance-full,diag-*,recycle-test}.{log,json}
 
-### Phase 6 组件结论
-- 已验证(green): P6.0 gate fail-closed; P6.1 FG capability/create/eval/release; P6.2 FG 真假
-  (自校准 blend 基线); P6.4 WASAPI; P6.3 PresentSink(flip-discard+图形呈现+窗口缩放回退);
-  P6.5 引擎(有界队列/迟到丢弃/seek 重同步); P6.6 双场景 player probe exit=0。
-- 阻塞(red, 系统级): 5min 4K 耐久的内存增长与呈现速率上限; NVOF 帧内引导(DLSSG 以零引导降级,
-  JSON mvecSource 显式标注)。
+### Phase 6 Component Conclusion
+- Verified (green): P6.0 gate fail-closed; P6.1 FG capability/create/eval/release; P6.2 FG true or false
+  (Self-calibration blend baseline); P6.4 WASAPI; P6.3 PresentSink (flip-discard+graphic presentation+window zoom fallback);
+  P6.5 engine (bounded queue/late discard/seek resynchronization); P6.6 dual scene player probe exit=0.
+- Blocking (red, system level): 5min 4K durable memory growth and rendering rate cap; NVOF in-frame boot (DLSSG degrades with zero boot,
+  JSON mvecSource explicit annotation).
 
-## Phase 6 session 2 证据补录 (2026-09-04)
+## Phase 6 session 2 Supplementary Recording of Evidence (2026-09-04)
 
-### AVPacket 泄漏根除(src/media/FFmpegDemuxer.cpp av_packet_unref 显式化)
-- FFmpeg-only 40s(VEYRA_GRAPH_OFF+PRESENT_OFF+NR/FG/AUDIO off;每 10s pace 采样):
-  4K+音频 536/536/536MB;4K 无音频 537/538MB;1080p 523MB —— 全部平稳(logs/phase6-manual/leak-{avaudio,decode,1080}.log)
-- 对照:修复前 4K 5 分钟 WS 增长 4835MB(endurance-full.json)。
+### AVPacket leak eradication (src/media/FFmpegDemuxer.cpp av_packet_unref explicit)
+- FFmpeg-only 40s(VEYRA_GRAPH_OFF+PRESENT_OFF+NR/FG/AUDIO off; sampling every 10s pace):
+  4K+audio 536/536/536MB; 4K without audio 537/538MB; 1080p 523MB - all stable (logs/phase6-manual/leak-{avaudio,decode,1080}.log)
+- Control: 4K 5-minute WS growth of 4835MB before repair (endurance-full.json).
 
-### phase6 gate 自检
-- gate:self-control-chars :: clean(脚本含 CR/LF/TAB 外控制字符即 FAIL)。
-- 修复行:178/179(clip 路径 U+000C)与 182(ffmpeg bin 路径 U+000B/U+0008/'installedd'),字节级修复。
+### phase6 gate self-test
+- gate:self-control-chars::clean (the script contains CR/LF/TAB external control characters, which is FAIL).
+- Repair lines: 178/179 (clip path U+000C) and 182 (ffmpeg bin path U+000B/U+0008/'installedd'), byte level repair.
 
-### Present 失败判别矩阵(同一二进制,600 次/轮)
-| 配置 | 结果 |
+### Present failure discrimination matrix (same binary, 600 times/round)
+| Configuration | result |
 |---|---|
-| 裸(窗口+交换链+清屏) | ok=600 |
+| Naked (window + swap chain + clear screen) | ok=600 |
 | +NGX core / +snippet / +capability / +FG create | ok=600 ×4 |
-| +SRV 直写可见堆 | ok=0(全 DEVICE_REMOVED,INVALID_CALL,无 DRED) |
-| +SRV 直写非可见堆 | ok=600 |
-| +UAV / +CBV 直写可见堆 | ok=600 ×2 |
-| +SRV 经 staging 复制 | ok=600(复测×2) |
-| 同语义探针不同地址(stage13,mask=0..64) | ok=0(复测×2;vsync=1 同败) |
-| 引擎(无视图) | 681 presents 0 失败 |
-| 引擎+仅 UAV / 仅 raw-SRV | 440/439 次后败于 resize+1s |
-| 引擎+任何纹理 SRV | 第 1 次即败 |
-| 进程模块扫描 | 仅 NvTelemetry×2 为外来模块 |
-日志: logs/phase6-manual/{bare-s*,mtx-s*,r9-*,r13*,b13-*,kn-*,vg-*,bis*,nofeat-*,nopso-*,small-sink}.*
+| +SRV writes directly to the visible heap | ok=0 (all DEVICE_REMOVED, INVALID_CALL, no DRED) |
+| +SRV writes directly to the invisible heap | ok=600 |
+| +UAV / +CBV write directly to the visible heap | ok=600 ×2 |
+| +SRV copied by staging | ok=600(retest×2) |
+| Same semantic probe but different address (stage13,mask=0..64) | ok=0 (retest × 2; vsync=1 both failed) |
+| Engine (no view) | 681 presents 0 failed |
+| Engine + UAV only / raw-SRV only | Lost to resize+1s after 440/439 times |
+| Engine + any texture SRV | Lost on the 1st time |
+| Process module scan | Only NvTelemetry×2 is a foreign module |
+Log: logs/phase6-manual/{bare-s*,mtx-s*,r9-*,r13*,b13-*,kn-*,vg-*,bis*,nofeat-*,nopso-*,small-sink}.*
 
-### 状态
-- 等待用户 A/B(关闭捕获/覆盖软件后重跑 stage13 探针)→ 决定根因为覆盖软件钩子或驱动缺陷。
+### state
+- Wait for user A/B (close the capture/coverage software and then rerun the stage13 probe) → determine the root cause of the overlay software hook or driver defect.
 
-## Phase 6 session 3 证据 (2026-09-04)
+## Phase 6 session 3 Evidence (2026-09-04)
 
-### descriptor_present_probe(独立、无 NGX/FFmpeg/NVOF/WASAPI;诊断全开)
-7 案例 × 3 轮全 PASS(exit 0,presentSucceeded=600,presentFailed=0,removedReason=S_OK,
+### descriptor_present_probe (standalone, no NGX/FFmpeg/NVOF/WASAPI; diagnostics fully on)
+7 cases × 3 rounds PASS(exit 0,presentSucceeded=600,presentFailed=0,removedReason=S_OK,
 errMessages=0,corruptionMessages=0):
 A bareClear / B nonVisibleSrv / **C directVisibleSrv** / D copiedVisibleSrv / E boundHeapNoDraw /
-F sampledSrvDraw / G uavThenSample。logs/phase6-manual/dpp/r{1,2,3}c{A..G}.{log,json}
+F sampledSrvDraw / G uavThenSample. logs/phase6-manual/dpp/r{1,2,3}c{A..G}.{log,json}
 
-### 根因实锤
-- nr_harness/parity_compare.cpp:543 既有注释 "MipLevels = 1; // 0 is invalid; the debug layer removes
-  the device" —— 旧 makeSrv 恰好 MipLevels=0(非法)→ 设备移除在 Present 上显现。全部旧矩阵由此闭环。
+### Root cause real hammer
+- nr_harness/parity_compare.cpp:543 Existing comment "MipLevels = 1; // 0 is invalid; the debug layer removes
+  the device" - the old makeSrv happens to have MipLevels=0 (illegal) → device removal is shown on Present. All old matrices are thus closed.
 
-### 修复后播放器
+### Player after repair
 - 1080p(fixed-1080):Present FAILED=0;NVOF 305/0;FG 305;NR 331;SR 353;mvecSource=nvof;WS +206MB;
-  seek 10/10;resize OK;drift 262ms(超标, pacing 待修)。
-- 4K(fixed-4k):Present FAILED=0;NVOF 288/0;FG 288;全部 toggle OK;drift 262ms(同上)。
+  seek 10/10;resize OK;drift 262ms (exceeding the standard, pacing needs to be repaired).
+- 4K(fixed-4k):Present FAILED=0;NVOF 288/0;FG 288;all toggle OK;drift 262ms (same as above).
 
-### 作废更正
-- 上一 session 的 stage9/stage13 判别矩阵、"staging workaround 有效"、"驱动 616.56 缺陷/注入层"结论
-  全部作废(嵌套括号导致 stage9 未执行,假阳性)。
+### void correction
+- The stage9/stage13 discriminant matrix of the previous session, "staging workaround effective", "driving 616.56 defect/injection layer" conclusions
+  All are invalid (nested brackets cause stage9 to not be executed, false positive).
 
-## Phase 6 session 4 证据 (2026-09-04, 用户指令 s5)
+## Phase 6 session 4 evidence (2026-09-04, user command s5)
 
-### P0.1 音频验收(A 短测)
+### P0.1 Audio acceptance (A short test)
 - p4b-1080.json: audioUnderruns=0, audioOverruns=0, audioBufferedMsEnd=1007.3,
-  audioClockPtsMsEnd=55382.7(60s 片尾一致), audioSeekCount 含 10 seek。
-- 旧 decodeUntil 绝对时间比较 bug(16974 overrun)已根除。
+  audioClockPtsMsEnd=55382.7 (60s consistent ending), audioSeekCount contains 10 seek.
+- The old decodeUntil absolute time comparison bug (16974 overrun) has been eradicated.
 
-### P0.2 drift 分位数(无截断)
+### P0.2 drift quantile (no truncation)
 - p0-1080.json: driftMinMs=-1049.0 p50=853.2 p95=3776.6 p99=4402.9 max=4502.5,
-  latenessSampleCount=565(全部 present 前记录)。
-- p4b-1080(NVOF grid-4 后): p50=821.4 p95=2844.6。droppedLatePresents=0。
+  latenessSampleCount=565 (all records before present).
+- p4b-1080(NVOF grid-4 rear): p50=821.4 p95=2844.6. droppedLatePresents=0.
 
-### P0.4 NVOF S10.5/grid-4/方向
-- nvof-dots.json + log: 随机点 +8px(grid-4 SHORT2): dx p50=-32.06(raw=-1026)dy=0;
-  像素单位=raw/(32*gridSize)(实测 4 倍因子);方向 current->previous(负)。
-- caps: nvOFGetCaps 调用成功但 grids 列表返回空、min=max=32(如实记录,待查参数)。
+### P0.4 NVOF S10.5/grid-4/direction
+- nvof-dots.json + log: random dots +8px(grid-4 SHORT2): dx p50=-32.06(raw=-1026)dy=0;
+  Pixel unit=raw/(32*gridSize) (actually measured 4 times factor); direction current->previous (negative).
+- caps: nvOFGetCaps is called successfully but the grids list returns empty, min=max=32 (recorded truthfully, parameters to be checked).
 
-### P0.5 逐 pass GPU(串行 fence+QPC,VEYRA_GPU_TS=1)
+### P0.5 pass GPU (serial fence+QPC,VEYRA_GPU_TS=1)
 - ts-1080.log gpu-pass-ms: upload 0.01 | yuv 0.00 | sr 0.00 | encode 0.00 |
   nvof_call 0.18 | nr 2.34/2.75 | decode_blit 24.68/26.01 | fg 2.37/2.70 (p50/p95, ms)
 
 ### P0.3/P0.6
-- PresentItem 资源绑定/epoch/fence 在源码(present 用 item.textureSlot;seek++resetEpoch);
-- ResizeBuffers:queue-idle fence + 引用释放 + 硬失败(无 DWM 回退)。
+- PresentItem resource binding/epoch/fence is in the source code (present uses item.textureSlot;seek++resetEpoch);
+- ResizeBuffers: queue-idle fence + reference release + hard fail (no DWM fallback).
 
-## Phase 6 session 8 证据 (s9, 2026-09-05)
+## Phase 6 session 8 Evidence (s9, 2026-09-05)
 
 ### fault-injection(nvof-fault-inject.json,exit 0)
-7/7 REJECTED-CLEAN(null-device/inputA/inputB/flowOut/costOut/inFence/outFence 各一例,
-均 return false + InvalidArgument + initialized=false,无崩溃,无 NVOF 副作用)。
+7/7 REJECTED-CLEAN(null-device/inputA/inputB/flowOut/costOut/inFence/outFence, one example each,
+All return false + InvalidArgument + initialized=false, no crash, no NVOF side effects).
 
-### InfoQueue 三阶段(iso11-full-L1)
+### InfoQueue three stages (iso11-full-L1)
 startup: stored-cleared=1 | runtime: stored=3178 retrieved=3178 failures=0 err=0 corr=0
-warn=0 info=3178 cap=unlimited saturated=0 | (teardown 阶段因交换链崩溃未达)。
-旧缺陷对照:容量 1024 时 failures==stored(两段式检索在 GBV 下全败)——已修。
-### message-ID 样本
-全部 3178 条为 INFO 级(调试层常规跟踪);ERROR/CORRUPTION=0。代表性 ID 直方图在
-JSON diagHistogram(按需读取)。
+warn=0 info=3178 cap=unlimited saturated=0 | (The teardown stage has not been reached due to the swap chain crash).
+Old bug comparison: failures==stored at capacity 1024 (two-stage retrieval fails completely under GBV) - fixed.
+### message-ID sample
+All 3178 entries are INFO level (debug layer general tracing); ERROR/CORRUPTION=0. Representative ID histogram at
+JSON diagHistogram (read on demand).
 
 ## s10 — NVOF/GPU/InfoQueue teardown ownership — 2026-09-05T01:45:00+08:00
 
-**任务**:修复并验证 NVOF/GPU/InfoQueue teardown 所有权(用户 session-8 指令 s10-I~V)。
+**Task**: Fix and verify NVOF/GPU/InfoQueue teardown ownership (user session-8 command s10-I~V).
 
-**结果**:全部自然 return;矩阵 8/8;三根因修复(非抑制)。
+**Result**: All natural return; matrix 8/8; three root causes repair (non-suppression).
 
-### 释放顺序(实现)
-- in-scope:lastNvofSignal 保存 → stub JSON(INCOMPLETE)→ 停生产者/音频 → ring-wait-idle →
-  nvof-out-fence-drain(HRESULT+waitResult 检查,硬失败)→ ring-wait-idle-2 → queue-final-drain
-  → NR/FG/SR release → nvof-unregister(纹理存活)→ release-nvof-resources(4 纹理,DLL 加载中)
+### Release order (implementation)
+- in-scope:lastNvofSignal save → stub JSON(INCOMPLETE) → stop producer/audio → ring-wait-idle →
+  nvof-out-fence-drain(HRESULT+waitResult check, hard failure)→ ring-wait-idle-2 → queue-final-drain
+  → NR/FG/SR release → nvof-unregister (texture alive) → release-nvof-resources (4 textures, DLL loading)
   → nvof-shutdown(destroy+FreeLibrary)→ nvof-event-close → ngx-params-destroy → iat-shim-restore
-  → ngx-core-shutdown → staged 资源显式释放(rtvHeap/passes/guidance/frame/working/upload)。
-- scope end:资源自然析构(device 存活)。
-- post-scope:sink-shutdown(交换链先于队列;backbuffers→swapchain→window→factory)→
+  → ngx-core-shutdown → staged resources are explicitly released (rtvHeap/passes/guidance/frame/working/upload).
+- Scope end: Natural destruction of resources (device survival).
+- post-scope: sink-shutdown (swap chain before queue; backbuffers→swapchain→window→factory)→
   ring-shutdown → teardown scan → ReportLiveDeviceObjects → final scan → InfoQueue.Reset →
-  context-shutdown → demuxer/decoder → final JSON(processCompleted=true 仅自然 return 前)。
+  context-shutdown → demuxer/decoder → final JSON (processCompleted=true only before natural return).
 
-### 根因证据
-1. NVOF 纹理 FreeLibrary 后 Release SEGV:t10-L0-r2(17:11)"before release-nvof-resources"
-   后崩溃;修复后同组标记通过。所有权规则已写入 NvOfSession.h。
+### root cause evidence
+1. NVOF texture FreeLibrary post-Release SEGV:t10-L0-r2(17:11)"before release-nvof-resources"
+   Post-crash; post-fix same-group tag passed. Ownership rules have been written to NvOfSession.h.
 2. 0x87D:WER event 1000(exception 0x0000087D,KERNELBASE.dll);PowerShell Start-Process
-   实测 TRUE_EXIT=2173(0x87D);SEH 捕获后 InfoQueue 立即扫出触发消息:
-   id=921 ID3D12Resource final-release with GPU operations in-flight on Command Queue。
-   根因=最后 Present 在最终 fence signal 之后提交,waitIdle 不覆盖。drainQueue 修复后
-   L1/L2 三阶段 0 ERROR(修复非抑制;与 NVOF 无关,s9 三方交互结论撤回)。
-3. NF 空句柄:NR evaluate seh=0xC0000005(nrHandle==nullptr)→ break 跳过 in-scope teardown
-   → return 时析构顺序颠倒 SEGV。toggle 按 nrHandle 门控后 NF 自然 12。
+   Actual measurement TRUE_EXIT=2173(0x87D); After SEH capture, the InfoQueue immediately sweeps out the trigger message:
+   id=921 ID3D12Resource final-release with GPU operations in-flight on Command Queue. 
+   Root cause = last Present is submitted after the final fence signal, waitIdle is not overridden. drainQueue after repair
+   L1/L2 three-stage 0 ERROR (repair non-suppression; irrelevant to NVOF, s9 three-party interaction conclusion withdrawn).
+3. NF empty handle: NR evaluate seh=0xC0000005(nrHandle==nullptr)→ break skip in-scope teardown
+   → Reverse the destruction order on return SEGV. toggle press nrHandle Post-Gating NF Natural 12.
 
-### 矩阵(全部自然 return,禁 ExitProcess)
+### Matrix (all natural return, ExitProcess prohibited)
 | run | exit | nvof exec/fail | diag rt/td/fin err |
 |---|---|---|---|
 | L0-r1/r2 | 12/12 | 450/0 | off |
 | L1-r1/r2 | 12/12 | 450-451/0 | 0/0/0 |
 | L2-r1/r2 | 12/12 | 427-430/0 | 1764-1772(runtime GBV id=938)/0/0 |
 | NF-r1/r2 | 12/12 | 0/0 | off |
-- fence drain 每轮 expected==completed==lastSignal waitResult=0;mvecSource=nvof。
-- 新 blocker:L2 GBV id=938 GPU_BASED_VALIDATION_DESCRIPTOR_UNINITIALIZED(引擎运行期,
-  非 teardown;样本在 JSON diagErrorSamples;verdict 正确 FAIL)。
+- fence drain every round expected==completed==lastSignal waitResult=0;mvecSource=nvof.
+- New blocker:L2 GBV id=938 GPU_BASED_VALIDATION_DESCRIPTOR_UNINITIALIZED (engine runtime,
+  Non-teardown;Samples in JSON diagErrorSamples;verdict correct FAIL).
 
-**原始日志**:logs/phase6-manual/t10/{L0,L1,L2,NF}-{r1,r2}.{log,json};L1-r3.json 为修复前
-INCOMPLETE stub 崩溃样本。
+**Original log**: logs/phase6-manual/t10/{L0,L1,L2,NF}-{r1,r2}.{log,json};L1-r3.json is before repair
+INCOMPLETE stub crash sample.
 
 ## Control rebaseline audit / 2026-09-06T13:50:17+08:00
 
@@ -599,50 +599,50 @@ Phase7 overall optimization remains in_progress. Scope PASS does not resolve his
 Cycle86 safety stop: build passed (logs/video-sdk-trial-20260909/build-cycle86.log), but preflight reports file:loop/GOAL_PROMPT.md and control:loop/GOAL_PROMPT.md missing. This deletion was present before Cycle86 edits. Per AGENTS control-plane rule, stopped before GPU regression, independent review and checkpoint; no manifest/gate rebaseline and no restoration of user deletion. UI changes remain unverified candidate. Ask user to authorize restoring the exact tracked GOAL_PROMPT.md from HEAD, then resume verification/documentation/local checkpoint.
 
 
-## Cycle86 最终独立验收与交接
+## Cycle86 final independent acceptance and handover
 
-只读review_video_sr限定范围PASS，无新增P0/P1/P2。preflight69 PASS，phase7 73 PASS，实际命令 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/loop-gate.ps1 -Gate preflight` / `-Gate phase7`；delivery `logs/delivery/9f7468b334bc457db4b8bf125d4f5ddb/result.json`。减少的2项仅为用户明确删除的GOAL_PROMPT文件存在/hash检查，剩余10个控制文件身份保持。
+Read only review_video_sr limited range PASS, no new P0/P1/P2. preflight69 PASS, phase7 73 PASS, actual command `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/loop-gate.ps1 -Gate preflight` / `-Gate phase7`; delivery `logs/delivery/9f7468b334bc457db4b8bf125d4f5ddb/result.json`. The two reduced items are only the existence/hash check of GOAL_PROMPT files explicitly deleted by the user, and the remaining 10 control file identities are maintained.
 
-实际RTX独立UI回归通过（`python scripts/acceptance/ui-settings-page-scope.py`）；额外回归确认master-off保存.55/style1/FG2、重新开启真实应用；焦点内无效文本保留，失焦恢复；注入style2失败后回滚style1且按钮状态同步；滚轮确实滚页但不调参；还原默认生效。证据 `logs/video-sdk-trial-20260909/review86-ui.stdout.log`、`review86-extra-final.stdout.log`、`logs/settings-page-scope-79d029d4883e42fea08d53eecfcc65c6.log`。初次补测1秒等待不足，改为最长5秒观察真实回滚后通过，未用固定短等待误报产品失败。
+Actual RTX standalone UI regression passed (`python scripts/acceptance/ui-settings-page-scope.py`); Additional regression confirms master-off save.55/style1/FG2, re-open the real application; invalid text in the focus is retained, and out-of-focus is restored; style1 is rolled back after the injection of style2 fails and the button status is synchronized; the scroll wheel does scroll the page but does not adjust parameters; restoration to default takes effect. evidence `logs/video-sdk-trial-20260909/review86-ui.stdout.log`, `review86-extra-final.stdout.log`, `logs/settings-page-scope-79d029d4883e42fea08d53eecfcc65c6.log`. The 1-second wait for the first supplementary test is insufficient. It is changed to a maximum of 5 seconds to observe the actual rollback and then passes. The fixed short wait is not used and falsely reports product failure.
 
-EXE SHA256: `3BD470D51AD43F7C461F23AB6F9F9B7234DC6F33D84C9DDEB35A463663264E2C`。构建日志 `logs/video-sdk-trial-20260909/build-cycle86.log`；独立review前后跟踪指纹 `9d45fe7ff6b19a67b3a42db2215928b1aecf5b4f`不变，之后仅更新交接记录。单次测试均不足300秒。Cycle86修复可交本机实测；整体Phase7优化仍in_progress，既有统计窗口/间歇时序/实卡体验/长期稳定风险未宣称消失。下一任务见HANDOFF优先处理配置相关统计窗口。
+EXE SHA256: `3BD470D51AD43F7C461F23AB6F9F9B7234DC6F33D84C9DDEB35A463663264E2C`. Build log `logs/video-sdk-trial-20260909/build-cycle86.log`;Track fingerprints before and after independent review `9d45fe7ff6b19a67b3a42db2215928b1aecf5b4f`No change, only the handover record will be updated thereafter. Each test lasted less than 300 seconds. Cycle86 repairs can be submitted to local actual testing; the overall Phase7 optimization is still in_progress, and the existing statistical window/intermittent timing/real card experience/long-term stability risks are not claimed to have disappeared. For the next task, see the statistics window related to HANDOFF priority processing configuration.
 
-本地Git checkpoint包括Cycles78–86已核对源码、使用指南、交接报告与授权的GOAL_PROMPT删除；不包含runtime/SDK/个人媒体，不push。实际提交ID以本次 `git log -1` 为准，避免在commit内容中制造自指hash。
+Local Git checkpoint includes Cycles78–86 verified source code, usage guide, handover report and authorized GOAL_PROMPT deletion; it does not include runtime/SDK/personal media and does not push. The actual submission ID is this time `git log -1` To avoid creating self-referential hashes in commit content.
 
 
 ## Cycle87–88 FRUC/high-FPS candidate
 
-User requested1000fps support andFRUC2/3/4. Source timing admission120→1000, exact timestamp validation retained. OptionalFRUC behind sharedgraph, UI/preset/export propagated, DLSS retained. Same-process multiinstance required per-instanceCUDAcontext; destroy/recreate repeatedlyRegister4/warpSEH, so stopped that approach and isolated runtime in hidden ownedworker with GPUsharedtextures/fence. No normal pixelreadback. Fullreset freshworker is correct in triple-reset tests but has startupcost/capture-drop feedbackrisk. Maker pixel/PTS2/3/4PASS; playbackknownpan有效5/10/15子帧与实际播放计数、NVENC24/36/48frame输出、1000fps2000frames/999.34processedfps及UI切换PASS. Specificcommands/logs/failures in docs/FRUC_INTEGRATION_2026-09-09.md. 最终lazy创建候选等待独立review/preflight/phase7；整体Phase7未完成，不push。
+User requested1000fps support andFRUC2/3/4. Source timing admission120→1000, exact timestamp validation retained. OptionalFRUC behind sharedgraph, UI/preset/export propagated, DLSS retained. Same-process multiinstance required per-instanceCUDAcontext; destroy/recreate repeatedlyRegister4/warpSEH, so stopped that approach and isolated runtime in hidden ownedworker with GPUsharedtextures/fence. No normal pixelreadback. Fullreset freshworker is correct in triple-reset tests but has startupcost/capture-drop feedbackrisk. Maker pixel/PTS2/3/4PASS; playbackknownpan valid 5/10/15 subframes and actual playback count, NVENC24/36/48frame output, 1000fps2000frames/999.34processedfps and UI switching PASS. Specificcommands/logs/failures in docs/FRUC_INTEGRATION_2026-09-09.md. Finally, lazy creation candidates are waiting for independent review/preflight/phase7; the overall Phase7 is not completed and will not be pushed.
 
 
-## 独立检查与用户反馈补充
+## Independent review and user feedback supplement
 
-独立review_fruc已报告CPU16+27项/preset、实际2/3/4pixel/PTS/连续reset、UI全后端切换和自有worker进程故障测试通过，无新增已确认P0/P1/P2消息。preflight69 PASS；其实际phase7日志 `logs/video-sdk-trial-20260909/review-fruc-gate-phase7.log` 为73 PASS，delivery `logs/delivery/1c195ef6d3684879b220fc8c13439e83/result.json`。Reviewer随后额度耗尽，未返回最终整体结论；因此记录为independent_checks_passed / final_verdict_unavailable，不伪造最终Reviewer PASS。用户随后明确“我已经测试没问题”，记录用户本次体验通过，不外推其未说明的配置与长期稳定性。程序SHA256 BD76BA1F3D66DF30286E450AD1742E773F48989B5815C175BDC0A297ABF4E94D；workerSHA256 B6F267C3B1C73DE0CB99C4BAD4B5DA9355C42DF7E7F37F21C9891B02B80412A3。
+Independent review_fruc has reported that CPU16+27 items/preset, actual 2/3/4pixel/PTS/continuous reset, UI full backend switching and its own worker process failure test passed, and there are no new confirmed P0/P1/P2 messages. preflight69 PASS; its actual phase7 log `logs/video-sdk-trial-20260909/review-fruc-gate-phase7.log` For 73 PASS, delivery `logs/delivery/1c195ef6d3684879b220fc8c13439e83/result.json`. The Reviewer subsequently exhausted its quota and did not return the final overall conclusion; therefore, the record was independent_checks_passed / final_verdict_unavailable, and the final Reviewer PASS was not forged. The user then made it clear that "I have tested it and there was no problem", recording that the user's experience passed, without extrapolating its unspecified configuration and long-term stability. Program SHA256 BD76BA1F3D66DF30286E450AD1742E773F48989B5815C175BDC0A297ABF4E94D; workerSHA256 B6F267C3B1C73DE0CB99C4BAD4B5DA9355C42DF7E7F37F21C9891B02B80412A3.
 
 
-## 用户新请求：GitHub性能归因
+## New user request: GitHub performance attribution
 
-已固定7个仓库head，只读源码/官方文档+既有GPU日志；报告docs/GITHUB_PERFORMANCE_AUDIT_2026-09-09.md。确认原生4KNR硬预算与软件同步/日志/重置/统计问题并存，不提供未测占比。未运行竞品、未改runtime/产品代码、未占实卡。下一条任务：配置revision隔离统计，再同源逐项A/B定位等待与计算；不先建议换卡。
+7 warehouse heads have been fixed, read-only source code/official documents + existing GPU logs; report docs/GITHUB_PERFORMANCE_AUDIT_2026-09-09.md. It is confirmed that the native 4KNR hard budget and software synchronization/log/reset/statistics issues coexist, and the unmeasured proportion is not provided. Competing products are not running, runtime/product codes are not changed, and real cards are not occupied. Next task: Configure revision isolation statistics, and then wait and calculate the A/B positioning of the same source item by item; it is not recommended to change the card first.
 
-## 2026-09-09 竞品对照改进方案（仅文档）
+## 2026-09-09 Competitive product comparison improvement plan (document only)
 
-用户暂停间歇卡顿现场追查，要求先对照已有竞品写改进方案。新增 docs/COMPETITOR_IMPROVEMENT_PLAN_2026-09-09.md，按固定 GitHub 审计、当前 controller/FRUC 源码、旧质量方案及已完成专项整理。先统计/日志/有界调度与 reset，再做 CUDA FRUC、硬解和拷贝消减实验；深度/缓存不加入默认路径。明确每项证据、动作、验收与回退，保留导出完整性检查和单次 300 秒约定。最新自然日志未包含用户所述卡顿的处理证据，不给周期性卡顿下确定归因。同步 HANDOFF 索引和 STATE 文档条目，未改产品代码/依赖/默认设置或保护门禁。未运行新的构建/GPU/实卡测试，未推进 Phase 7 或补造 Reviewer 结论。
-## 2026-09-09 基础画质审计 — 已执行范围
+The user paused intermittent stutter field tracking and asked to first write an improvement plan based on existing competing products. Added docs/COMPETITOR_IMPROVEMENT_PLAN_2026-09-09.md, organized by fixed GitHub audit, current controller/FRUC source code, old quality plan and completed special projects. Statistics/log/bounded scheduling and reset are performed first, and then CUDA FRUC, hardware decoding and copy reduction experiments are performed; depth/cache is not added to the default path. Clarify each piece of evidence, action, acceptance, and rollback, and retain export integrity checks and single 300-second commitments. The latest natural logs do not contain evidence of the processing of the stutter described by the user, and no definite attribution is given to the periodic stutter. Synchronized HANDOFF index and STATE document entries without changing product code/dependencies/default settings or protection gates. No new builds/GPU/real card tests were run, no Phase 7 was advanced or Reviewer conclusions were rebuilt.
+## 2026-09-09 Basic image quality audit - Executed scope
 
-新交接 docs/BASELINE_QUALITY_PERFORMANCE_REPAIR_2026-09-09.md；本地证据 logs/obs-magpie-rootcause-20260909/audit-manifest.json。真实 GPU 合成 RGB/BGR0 无增强旁路：python logs/obs-magpie-rootcause-20260909/build_probe.py，最终 build/run exit 0，两项 maxError8=0；只覆盖已编译共享图，不包含实卡转换与 VideoPresenter/DWM。未新执行 NR/SR/FG、同条件竞品性能、delivery 或独立 Reviewer。原生 YUY2 强制转 RGB32 的元数据缺口和显示缩放为优先排查方向；色带根因未闭环，产品未修。
+New handover docs/BASELINE_QUALITY_PERFORMANCE_REPAIR_2026-09-09.md; local evidence logs/obs-magpie-rootcause-20260909/audit-manifest.json. Real GPU synthesis RGB/BGR0 without enhanced bypass: python logs/obs-magpie-rootcause-20260909/build_probe.py, final build/run exit 0, two items maxError8=0; only covers the compiled shared graph, and does not include real card conversion and VideoPresenter/DWM. No new implementation of NR/SR/FG, performance of competing products under the same conditions, delivery or independent Reviewer. The metadata gap and display scaling of native YUY2 forced conversion to RGB32 are the priority for troubleshooting; the root cause of the ribbon is not closed, and the product has not been repaired.
 
-Magpie 本地日志显示多数 1440p 处理，不能由 GPU60% 推断同4K速度。用户授权必要兼容 OSS 模块复用，归因/许可证和运行时分离保持。远端 v0.0.1 已公开经 gh 查询确认，本轮未变更。Phase7 仍 in_progress；下一条 R1 同帧四段定位。
+Magpie local logs show majority 1440p processing, which cannot be inferred by GPU60% at the same 4K speed. User authorization must be compatible with OSS module reuse, and attribution/license and runtime separation must be maintained. The remote v0.0.1 has been published and confirmed by gh query, and has not been changed this round. Phase7 is still in_progress; the next R1 is positioned in four segments of the same frame.
 
-## 2026-09-09 原生 YUY2 与实时呈现修复交付
+## 2026-09-09 Native YUY2 and real-time rendering repair delivery
 
-用户撤回实卡 A/B（“不用测试这个，可以确定就是YUY2的转换”），本轮未打开采集设备。实际实现见 docs/BASELINE_REPAIR_IMPLEMENTATION_2026-09-09.md：原生 YUY2/NV12 DirectShow 接收、一次 GPU YUY2→linearFP16、颜色元数据/stride/方向校正，同尺寸 blit/copy 消减、两个批次的异步采集呈现、revision 隔离统计与批量文件日志。保存/暂停/重配置/退出仍按 lease/fence 排空。不能说已同帧实测证明全部色带只有一个根因。
+The user withdraws the real card A/B ("No need to test this, I can be sure it is YUY2 conversion"), and the capture device is not opened this round. See docs/BASELINE_REPAIR_IMPLEMENTATION_2026-09-09.md for the actual implementation: native YUY2/NV12 DirectShow reception, one-time GPU YUY2→linearFP16, color metadata/stride/direction correction, same-size blit/copy reduction, asynchronous capture rendering of two batches, revision isolation statistics and batch file logging. Save/pause/reconfigure/exit still drains by lease/fence. It cannot be said that the actual measurement in the same frame has proved that all color bands have only one root cause.
 
-Release 构建 final-build4.log exit0；CPU契约26项、worker11项；YUY2 601/709×full/limited、原生4K及RGB范围 GPU 基准最大误差<=1/255，显示误差0。YUY2八帧NR含7次NVOF/7帧motion；实际Engine文件回放live worker的DLSS2X/4X/暂停恢复/设置/退出10项PASS，FRUC已知15fps平移素材同样10项PASS。没有占实卡。单项均外部timeout290秒。
+Release build final-build4.log exit0; CPU contract 26 items, worker 11 items; YUY2 601/709×full/limited, native 4K and RGB range GPU benchmark maximum error <=1/255, display error 0. YUY2 eight-frame NR includes 7 times of NVOF/7 frames of motion; the actual Engine file playback live worker's DLSS2X/4X/pause and resume/setup/exit 10 PASS, FRUC's known 15fps panning material also has 10 PASS. There is no accounting card. Each item has an external timeout of 290 seconds.
 
-delivery最终 logs/delivery/37bd4fedc5604642a2a2afeeca46c99e/result.json，23项PASS、42.569秒；NR/NVOF/GBV零错误、4K播放、4K图像、NVENC H264/HEVC音频和2X CFR、取消检查通过。第一次delivery所有功能检查通过但最后Get-FileHash模块未加载而exit1，保留2d62b4ad日志，仅包装导入平台Utility模块后重跑，未改原gate。早期编译头文件遗漏、temporal测试未开启NVOF配置的失败与修正也保留。
+Delivery final logs/delivery/37bd4fedc5604642a2a2afeeca46c99e/result.json, 23 items PASS, 42.569 seconds; NR/NVOF/GBV zero error, 4K playback, 4K image, NVENC H264/HEVC audio and 2X CFR, cancellation check passed. All function checks of the first delivery passed, but in the end the Get-FileHash module was not loaded and exited1. The 2d62b4ad log was retained. It was only packaged and imported into the platform Utility module and re-run without changing the original gate. The failures and corrections of omission of early compilation header files and failure to enable NVOF configuration in temporal tests are also retained.
 
-独立review_native_capture最终限定复核：所提动态格式/RGB范围/异步统计问题均关闭，审查范围无其他未修P0/P1/P2；它核对源码和真实日志，没有自行执行GPU或实卡，不记整体Phase7 PASS。
+Independent review_native_capture final limited review: The mentioned dynamic format/RGB range/asynchronous statistics issues are all closed, and there are no other unfixed P0/P1/P2 in the review scope; it checks the source code and real logs, does not execute the GPU or real card by itself, and does not record the overall Phase7 PASS.
 
-另发现旧路径迁移导致本机FRUC运行目录缺NvOFFRUC.dll及其直接依赖cudart64_110.dll。由已有本地SDK复制固定SHA/有效NVIDIA签名的两项到gitignored runtime_local，不修改文件内容。打包allowlist添加固定cudart依赖；仅语法检查，未执行打包或发布。实际FRUC平移回放通过；通用test_av素材返回repeated=true的失败保留，不当有效生成。已发布旧包未更新。
+It was also found that the old path migration resulted in the local FRUC running directory missing NvOFFRUC.dll and its direct dependence on cudart64_110.dll. Copy the two fixed SHA/valid NVIDIA signatures from the existing local SDK to gitignored runtime_local without modifying the file content. Add fixed cudart dependency to the packaging allowlist; only syntax checking, packaging or publishing is not performed. The actual FRUC panning playback passes; the general test_av material returns failed retention of repeated=true, which is not effectively generated. Published old packages are not updated.
 
-EXE SHA256: 61618AF18F7B985BD4C1FECA06EBE7A07C30EAA01B2CC0682A217E89EAD3C372。原版NR固定SHA一致。已有控制面漂移保留，不改AGENTS/README/CONTROL_HASHES、不声称preflight通过。整体Phase7仍in_progress；下一条任务是用户实测本机新YUY2路径，再按同尺寸同配置证据继续性能优化。FRUC互通/重建等待、GPU临界区、自然运动效果和长期稳定性仍有边界。未push、未重新发布Release。
+EXE SHA256: 61618AF18F7B985BD4C1FECA06EBE7A07C30EAA01B2CC0682A217E89EAD3C372. The original NR fixed SHA is consistent. The existing control surface drift is retained, AGENTS/README/CONTROL_HASHES is not changed, and preflight is not claimed to pass. The overall Phase7 is still in_progress; the next task is for the user to measure the new YUY2 path on the local machine, and then continue performance optimization based on the same size and configuration evidence. There are still boundaries for FRUC interoperability/reconstruction waiting, GPU critical sections, natural motion effects, and long-term stability. Not pushed or re-released.

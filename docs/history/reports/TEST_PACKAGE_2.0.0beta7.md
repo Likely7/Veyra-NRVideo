@@ -1,181 +1,181 @@
-# Veyra 2.0.0 beta 7 测试说明
+# Veyra 2.0.0 beta 7 test instructions
 
-本包在 beta 6 基础上合入了 10-01 晚到 10-02 的全部修复和新的导出页。程序仍是 `veyra_qml_ui.exe`，整个文件夹可拷到别的电脑运行，设置和日志都在这个文件夹里（`logs\veyra-qml.log`）。
+Based on beta 6, this package incorporates all the fixes from 10-01 to 10-02 and a new export page. The program is still `veyra_qml_ui.exe`, the entire folder can be copied to another computer for operation, and the settings and logs are all in this folder (`logs\veyra-qml.log`). 
 
-## 导出页（新）
+## Export page (new)
 
-- 左侧是导出队列：可一次添加多个文件（也可拖进来），添加后不会马上导出；点文件可预览、单独设置剪辑入点 / 出点和要保留的轨道；可删除单项、清空、拖动排序。点「开始导出」按顺序一个一个导出。
-- 封装可选 **MP4 / MKV**，视频编码仍是 H.264 / HEVC。音轨和内嵌字幕默认**全部保留**，也可以按文件手动选。
-  - MKV 能保留更多：ASS 样式字幕和字体、PGS 图片字幕、TrueHD 等音轨。
-  - 选"全部"时，当前封装装不下的轨道会**跳过并在队列里写明**（比如 MP4 装不下 PGS 图片字幕；剪辑时图片字幕也只能整片保留）；手动选中的轨道装不下会直接报错，不会悄悄丢掉。全部音轨都被跳过时会提示"导出的视频将没有声音"。
-- 取消导出后可以直接再开始（原来取消后再导出会报错）。
-- 整批全部成功会响一声提示音，可在导出页关闭。
-- 窗口很小时导出页分成「文件 / 预览 / 设置」三个页签，设置栏不再超出窗口。
+- On the left is the export queue: you can add multiple files at one time (you can also drag them in), and they will not be exported immediately after being added; you can click on the file to preview, individually set the clip in/out points and the tracks to be retained; you can delete individual items, clear them, and drag them to sort. Click "Start Export" to export one by one in order.
+- Encapsulation is optional **MP4/MKV**, video encoding is still H.264/HEVC. Audio tracks and embedded subtitles are **all kept** by default, but can also be manually selected by file.
+  - MKV can retain more: ASS style subtitles and fonts, PGS picture subtitles, TrueHD and other audio tracks.
+  - When "All" is selected, tracks that cannot fit in the current package will be skipped and noted in the queue (for example, MP4 cannot fit PGS picture subtitles; picture subtitles can only be retained in the entire film during editing); manually selected tracks that cannot fit will report an error directly and will not be quietly discarded. When all audio tracks are skipped, it will prompt "The exported video will have no sound."
+- After canceling the export, you can start it again directly (originally, an error will be reported when exporting again after canceling).
+- If the entire batch is successful, a beep will sound, which can be turned off on the export page.
+- When the window is small, the export page is divided into three tabs: "File/Preview/Settings", and the settings bar no longer exceeds the window.
 
-## 其他修改
+## Other modifications
 
-- **小飞机（RTSS）/ 游戏加加 + XeSS 补帧闪退**：界面改用 Direct3D 12 绘制（与 1.4.4 一样进程里只有 D3D12），按要求去掉了"检测到它们就改用 DLSS/FSR"的保护。**作者没有这两个软件，是否不再闪退需要你们测**，闪退请发 `logs` 里的转储。
-- **OBS 游戏采集只抓到界面**：界面静止时不再一直重画。
-- **悬停提示被画面挡住**：已修复（专业页、极简 / 全屏播放条）。
-- **列表模式 NR 总开关**：NR 卡片标题栏的开关一键关闭 / 恢复全部 NR 层。
-- **滑条可以手动输入数值**：双击滑块（或选中后按回车）弹出输入框。
-- **多层 NR**：专业页耗时按"NR 第 N 层"分行显示。
-- **播放**：单击画面暂停 / 继续（双击仍是全屏）；← → 改为 5 秒；采集卡和串流也可以暂停（停在当前画面，设备不断开），继续即恢复。
-- **极简播放条**：拖进度条不再拖动窗口；加了「载入片源」图标（文件夹）；加了隐藏按钮。
-- **采集卡"设备帧率"改了不保存**：已修复。
-- **采集延迟比 1.4.4 高**：开垂直同步时显示队列固定 1 帧。
-- **开着"原画 / 增强对比"时补帧不工作**：这是设计如此（对比只能用真实帧），现在会提示，状态显示"对比中 · 补帧暂停"，关掉对比自动恢复。
-- **显存越用越多、最后只剩几帧**：还没找到根因。新版会在显存无故上涨时自动回收并写日志（搜 `vram-watch`）。遇到时请发日志；如果开着 NVIDIA Smooth Motion，请先对本软件关掉试试。
-- **负载预算变红**：4K 输入超分到 8K 再叠加降噪，一帧会超过 60 帧的时间（RTX 5090 上约 17 ms）。4K 输入超分 8K 时建议关降噪，或把超分目标降到 6K / 4K。
-- 专业页加字幕 / 音轨按钮；页面顶部空白处可拖动窗口；多屏时在鼠标所在屏幕居中；采集卡音频监听选择会保存；N 卡不能选 FSR4 ML 补帧（只支持 AMD RX 9000）；带视频拖到不同缩放的副屏闪退已修复；Xbox 连接失败时显示主机返回的原因。
+- **Small Plane (RTSS)/Game Plus + XeSS frame generation crash**: The interface is switched to Direct3D 12 for drawing (same as 1.4.4, there is only D3D12 in the process), Removed "use DLSS/FSR instead if they are detected" protection as requested. **The author does not own these two software, You need to test whether it will no longer crash. Please post if it crashes `logs` Dump inside.
+- **OBS game capture only captures the interface**: The interface no longer keeps redrawing when it is static.
+- **Hover prompt is blocked by the screen**: Fixed (professional page, minimalist/full-screen playback bar).
+- **List mode NR master switch**: The switch in the NR card title bar closes/restores all NR layers with one click.
+- **Values can be entered manually on the slider**: Double-click the slider (or press Enter after selecting it) to pop up the input box.
+- **Multi-layer NR**: The time consumption of the professional page is displayed in rows according to "NR Nth layer".
+- **Playback**: Click the screen to pause/continue (double-click to still be in full screen); ← → change to 5 seconds; capture card and streaming can also be paused (stopped at the current screen, the device is not disconnected), and resumed when continued.
+- **Minimalist Play Bar**: Dragging the progress bar no longer drags the window; added a "load source" icon (folder); added a hidden button.
+- ** Capture card "Device Frame Rate" is not saved after being changed**: Fixed.
+- **The capture delay is higher than 1.4.4**: When vertical synchronization is turned on, the display queue is fixed at 1 frame.
+- **Frame generation does not work when "original painting/enhanced contrast" is turned on**: This is the design (only real frames can be used for comparison). Now it will prompt and the status shows "Comparing · Frame generation paused". Turn off the comparison and automatically resume.
+- **Video memory is used more and more, and finally there are only a few frames left**: The root cause has not been found yet. The new version will automatically recycle and write logs when the video memory increases for no reason (search `vram-watch`). Please post a log when you encounter it; if NVIDIA Smooth Motion is turned on, please try turning off the software first.
+- **Load budget turns red**: 4K input super resolution to 8K and then superimpose denoising, one frame will exceed 60 frames (about 17 ms on RTX 5090). When 4K inputs super resolution 8K, it is recommended to turn off denoising, or reduce the super resolution target to 6K / 4K.
+- A subtitle/audio track button is added to the professional page; the window can be dragged in the blank space at the top of the page; the mouse is centered on the screen when using multiple screens; the capture card audio monitoring selection will be saved; the N card cannot select FSR4 ML frame generation (only supports AMD RX 9000); the crash with video dragged to the secondary screen with different scaling has been fixed; the reason why the host returns when the Xbox connection fails is displayed.
 
-详细记录见包内 `docs/UI_FIELD_FIXES_2026-10-01.md` 和 `docs/EXPORT_PAGE_EXECUTION_2026-10-02.md`。
+Detailed records are included in the package. `docs/UI_FIELD_FIXES_2026-10-01.md` and `docs/EXPORT_PAGE_EXECUTION_2026-10-02.md`. 
 
-## 已知问题
+## Known issues
 
-- 改补帧方式、光流算法等参数时画面停约 1.7 秒（声音不停），不是死机。
-- 显存问题、小飞机 / 游戏加加共存、GC573 部分用户延迟偏高，都在等日志确认。
-
----
-
-# Veyra 2.0.0 beta 6（PC 串流 + Xbox 串流 + 美乐威低延迟）测试说明
-
-## beta 6 修改（根据 beta 5 试用反馈）
-
-- **极简模式播放条**：按住播放条空白处可以拖动窗口。
-- **全屏时点顶栏「专业模式」**：现在会退出全屏并进入专业页（原来没反应）。
-- **专业模式 GPU 阶段耗时条来回跳（0 / 5.8 / 0 / 5.8）**：已修复，条现在稳定显示。
-- **负载预算**：改为"增强链耗时占一帧时间的比例"（例：30 帧视频开 NR 3.8 ms → 11%）。原来显示的是输出帧率是否达标，不掉帧就一直是 100%。
-- **先开采集卡再连 PS5 像卡死**：连接期间不再留着采集卡最后一帧，而是显示黑底和"正在连接 PS5"。日志显示那次是 PS5 主机 20 秒没回应；如果经常连不上，请发日志。
-- **极简模式什么都没打开**：点画面弹出片源菜单。
-- **竖屏视频 / 竖屏窗口捕获，窗口超出屏幕**：窗口高度不再超过屏幕，放不下时窗口变窄；换回横屏片源或离开极简模式会恢复宽度。
-
-- **美乐威低延迟只有二三十帧、输入时间线异常、补帧不稳**：低延迟其实启动了，但原来的普通采集还在后台同时跑，两路 4K 数据抢采集卡带宽，都掉到约 28 帧。
-  现在低延迟出帧后会停掉普通采集（音频选的是 WASAPI 端点或不要音频时）；低延迟意外停止会自动切回普通采集。**美乐威用户请把音频选成采集卡的 WASAPI 端点**，再测一次帧率和延迟，日志搜 `magewell`。
-- **装了游加加（GamePP）的电脑**：游加加的帧数显示 / 滤镜会注入本软件，导致改窗口大小失败、全屏底部露出任务栏、改设置后"视频初始化失败"、窗口化时崩溃。
-  软件检测到会弹提示。请在游加加里关闭对 Veyra 的帧数显示 / 滤镜，或退出游加加。
-- **改补帧方式、光流算法等参数时画面停一两秒（声音不停）**：这是重建处理链，目前约 1.7 秒，暂未优化；不是死机。
-- **GC573 采集延迟**：新版日志每 10 秒记录一次驱动交帧时这一帧已经多旧（搜 `capture-driver-age`）。请延迟高和正常的 GC573 用户用同样的格式各发一份日志。
-
-详细记录见包内 `docs/UI_FIELD_FIXES_2026-10-01.md`。
+- When changing the frame generation method, optical flow algorithm and other parameters, the screen freezes for about 1.7 seconds (the sound does not stop), which is not a crash.
+- Video memory issues, coexistence of small planes and game Plus, and high latency for some GC573 users are all waiting for log confirmation.
 
 ---
 
-## beta 5 新增：美乐威 Pro Capture 低延迟模式
+# Veyra 2.0.0 beta 6 (PC streaming + Xbox streaming + Magewell low latency) test instructions
 
-- 采集卡对话框「设备」里新增 **美乐威低延迟模式** 开关。只有美乐威 **Pro Capture（PCIe 内置卡）** 能用；USB Capture 系列和其他品牌的卡开关是灰的。
-- 原理：采集卡收到 64 行就开始往电脑传，整帧更早到达。美乐威官方数据：1080p60 约省 5 ms，4K60 约省 15 ms。
-- 用法：选美乐威设备 → 格式选 NV12（YUY2、P010、RGB32 也行）→ 打开开关 → 点「连接并开始」。开关下面那行会显示"低延迟采集中 · 一帧从开始进卡到完整进内存 x ms"。
-- 美乐威的运行库已经放在包里（`runtime\magewell\LibMWCapture.dll`），不用另装 SDK；美乐威驱动照常要装。
-- 如果低延迟启动失败，会自动回到普通采集，画面不会断，那行会写原因。
-- **作者手上没有美乐威卡，这个功能完全没在真卡上跑过。** 请有 Pro Capture 的群友测：能不能出画面、颜色对不对、开关前后延迟手感、音画是否同步、长时间是否稳定；
-  日志 `logs\veyra-qml.log` 搜 `magewell` 发给我。
+## Beta 6 modifications (based on beta 5 trial feedback)
 
-beta 4 的修改见下。
+- **Minimalist mode play bar**: Press and hold the blank space of the play bar to drag the window.
+- **When in full screen, click "Professional Mode" on the top bar**: Now it will exit full screen and enter the professional page (it didn't respond before).
+- **Pro mode GPU phase elapsed time bar jumping back and forth (0 / 5.8 / 0 / 5.8) **: Fixed, the bar is now displayed stably.
+- **Load budget**: Change to "the proportion of the enhancement chain time taken to one frame" (for example: 30 frames of video with NR on 3.8 ms → 11%). It turns out that what is displayed is whether the output frame rate reaches the standard. It is always 100% without frame drops.
+- **Opening the capture card first and then connecting to the PS5 seems to be stuck**: During the connection, the last frame of the capture card is no longer retained, but a black background and "Connecting to PS5" are displayed. The log shows that the PS5 console did not respond for 20 seconds; if it often fails to connect, please send the log.
+- **Nothing is opened in minimalist mode**: Click on the screen to pop up the source menu.
+- **Vertical screen video/vertical screen window capture, window exceeds the screen**: The height of the window no longer exceeds the screen, and the window becomes narrower when it cannot fit; switching back to the horizontal screen source or leaving the minimalist mode will restore the width.
+
+- **Magewell's low latency is only 20 to 30 frames, the input timeline is abnormal, and the frame generation is unstable**: Low latency is actually started, but the original ordinary capture is still running in the background at the same time, and the two channels of 4K data compete for the capture card bandwidth, and both dropped to about 28 frames.
+  Now low-latency will stop normal capture after outgoing frames (when the audio is selected as WASAPI endpoint or no audio is required); low-latency will automatically switch back to normal capture if it stops unexpectedly. **Magewell users please select audio as the WASAPI endpoint of the capture card**, test the frame rate and delay again, and log search `magewell`. 
+- **Computers with GamePP installed**: GamePP's frame number display/filter will be injected into this software, resulting in failure to change the window size, the taskbar appearing at the bottom of the full screen, "video initialization failed" after changing settings, and crash during windowing.
+  When the software detects it, a prompt will pop up. Please turn off the frame rate display/filter for Veyra in Yugajia, or exit Yugajia.
+- **When changing the frame generation method, optical flow algorithm and other parameters, the screen will stop for a second or two (the sound will not stop)**: This is the reconstruction processing chain, which currently takes about 1.7 seconds and has not been optimized yet; it is not a crash.
+- **GC573 capture delay**: The new version of the log records how old the frame is when the driver crosses the frame every 10 seconds (search `capture-driver-age`). Please send a log in the same format to GC573 users with high latency and normal latency.
+
+Detailed records are included in the package. `docs/UI_FIELD_FIXES_2026-10-01.md`. 
 
 ---
 
+## New in beta 5: Magewell Pro Capture low latency mode
 
-## beta 4 相对 beta 3 的修改（根据双机测试反馈）
+- A new **Mageway Low Latency Mode** switch is added to the "Device" in the capture card dialog box. Only Magewell **Pro Capture (PCIe built-in card)** can be used; the card switches of the USB Capture series and other brands are gray.
+- Principle: The capture card starts transmitting to the computer after receiving 64 lines, and the entire frame arrives earlier. Magewell official data: 1080p60 saves about 5 ms, 4K60 saves about 15 ms.
+- Usage: Select the Rovi device → select NV12 as the format (YUY2, P010, RGB32 is also acceptable) → turn on the switch → click "Connect and Start". The line below the switch will display "Low latency capture · One frame from the beginning of the card to the complete memory x ms".
+- Magewell's runtime library has been placed in the package (`runtime\magewell\LibMWCapture.dll`), there is no need to install an additional SDK; the Magewell driver needs to be installed as usual.
+- If the low-latency startup fails, it will automatically return to normal capture, the screen will not be interrupted, and the reason will be written on that line.
+- **The author does not have a Melowell card, and this function has never been used on a real card. ** Please ask Pro Capture friends to test: whether the picture can be produced, whether the color is correct, the delay feeling before and after switching, whether the audio/video is synchronized, and whether it is stable for a long time;
+  log `logs\veyra-qml.log` search `magewell` Send it to me.
 
-- **PC 串流一顿一顿、帧率上不去**：根因是选 AV1 时实际一直在用单线程软件解码（每帧 25–36 ms，跟不上 60 帧，解码队列反复溢出）。
-  现在 AV1 / H.264 走 D3D12 硬件解码，HEVC 走 D3D11 硬件解码（原来 HEVC 4K 硬解会失败）。本机 150 Mbps 测试流 1080p/4K 都稳定 60 帧。
-- **码率**：默认 150 Mbps，设置里改成滑块，5–500 Mbps 任意调。有线千兆可以拉到 300–500；无线卡顿就调低。
-  主机画面简单时实际码率会远低于上限，这是编码器正常行为。统计浮层（Ctrl+Alt+Shift+S）现在显示**实际码率**和收/解帧率。
-- **第二次要重新配对、配完连不上**：软件把局域网发现时主机的"未配对"（Sunshine 对不带证书的查询一律这么回答）当真了。已修复。
-  **已经遇到这个问题的电脑**：先在主机 Sunshine 网页的已配对列表里删掉旧的 Veyra，再在本机删除主机、重新配对一次，以后就不会再丢。
-- **退出时偶尔崩溃**：转储指向 NVIDIA Reflex 关闭时卸载了 nvapi，已改为不再卸载。如果还崩，请继续发 `veyra-crash-*.dmp`。
-- **开光流后 1440p 只有 52 帧**：查过了，不是新 bug。RTX 5060 Ti 上 NR 内部 1440p 一项就要约 15 ms，光流再加 2.5 ms，超过 60 帧的 16.7 ms；
-  1.4.4 开 NR 时也总是跑光流。建议 NR 内部分辨率用 1080p（NR 9 ms + 光流 2 ms，稳 60），或者光流后端换成 AMD（约 0.5 ms）。
-- **玩一段时间掉到 10 帧**：还没定位。日志现在每秒记录显存占用；再出现时请记下时间、看一下显卡温度和频率，并发日志。
-- 聊天截图里有一条关于**鼠标**的问题，图太小看不清，请再描述一次。
-
-详细排查记录见包内 `docs/STREAM_FIELD_FIXES_2026-10-01.md`。
+Modifications for beta 4 are shown below.
 
 ---
 
 
-本包（与 beta 3 相同）在 2.0.0 beta 的基础上新增 **PC 串流** 和 **Xbox 串流**（见文末）。PC 串流：把另一台电脑（装了 Sunshine 的主机）的画面串流到本机播放，
-再交给软件自己的降噪、超分、补帧和调色。**这是第一次接入，只在没有真实主机的情况下做过离线测试，
-请有两台电脑的测试者重点验证。**其余功能与 2.0.0 beta 相同，见同目录 `RELEASE_NOTES.md`。
+## Modifications of beta 4 relative to beta 3 (based on feedback from dual-machine testing)
 
-新界面程序是 `veyra_qml_ui.exe`，整个文件夹可拷到别的电脑运行，设置和日志都在这个文件夹里。
-PC 串流的主机列表、设置和配对身份存在 `%LOCALAPPDATA%\Veyra\moonlight\`（身份文件用 Windows DPAPI 加密）。
+- **PC streaming is choppy and the frame rate cannot be improved**: The root cause is that when selecting AV1, single-threaded software decoding is actually being used (25–36 ms per frame, which cannot keep up with 60 frames, and the decoding queue overflows repeatedly).
+  Now AV1 / H.264 uses D3D12 hardware decoding, and HEVC uses D3D11 hardware decoding (originally HEVC 4K hardware decoding will fail). Native 150 Mbps test streams 1080p/4K were both stable at 60fps.
+- **Bit rate**: Default is 150 Mbps, change to slider in settings, 5-500 Mbps can be adjusted at will. Wired Gigabit can be pulled up to 300–500; wireless stutter can be lowered.
+  When the host screen is simple, the actual bit rate will be far lower than the upper limit. This is the normal behavior of the encoder. Statistics overlay (Ctrl+Alt+Shift+S) now displays **actual bitrate** and capture/decode frame rate.
+- **Re-pairing is required for the second time, but the connection cannot be made after configuration**: The software takes the host's "not paired" when it is discovered on the LAN seriously (Sunshine always responds to queries without a certificate) seriously. Fixed.
+  **Computers that have already encountered this problem**: First delete the old Veyra from the paired list on the Sunshine web page of the host, then delete the host locally and re-pair it, so that it will not be lost again in the future.
+- **Occasional crash on exit**: Dump pointing to NVIDIA Reflex unloading nvapi on shutdown, has been changed to no longer unload it. If it still crashes, please continue posting. `veyra-crash-*.dmp`. 
+- **Only 52 frames in 1440p after turning on light streaming**: I checked it, it’s not a new bug. NR internal 1440p on RTX 5060 Ti takes about 15 ms alone, and optical flow adds 2.5 ms, exceeding 16.7 ms at 60 frames;
+  1.4.4 Optical flow is always run when NR is turned on. It is recommended to use 1080p for NR internal resolution (NR 9 ms + optical flow 2 ms, stable at 60), or replace the optical flow backend with AMD (about 0.5 ms).
+- **After playing for a while, it dropped to 10 frames**: Not yet positioned. The log now records video memory usage every second; when it appears again, please note the time, check the video card temperature and frequency, and log concurrently.
+- There is a question about **mouse** in the chat screenshot. The picture is too small to see clearly. Please describe it again.
 
-## 准备（两台电脑）
+Detailed investigation records are included in the package. `docs/STREAM_FIELD_FIXES_2026-10-01.md`. 
 
-1. **被串流的电脑（主机）**：安装 [Sunshine](https://app.lizardbyte.dev/Sunshine)（本软件不自带，也不代为下载）。
-   显卡需要能硬件编码（NVIDIA / AMD / Intel 均可）。在 Sunshine 网页（`https://主机IP:47990`）里确认有「Desktop」或游戏条目。
-2. **播放的电脑（本机）**：两台电脑在同一个局域网，最好有线。主机防火墙放行 Sunshine（安装时默认处理）。
-3. 打开本软件 → 首页 **「PC 串流」** 卡（或专业/节点页的片源菜单 → PC 串流…）。
+---
 
-## 测试步骤
 
-1. 主机应自动出现在列表里（没有就在「手动添加」填它的 IP）。状态为「未配对」。
-2. 点「配对」：软件显示 4 位 PIN；到主机的 Sunshine 网页 → **PIN** 页，输入这个 PIN 并提交。成功后出现游戏列表。
-3. 选「Desktop」或一个游戏，点「开始串流」。先用默认设置（1080p · 60 fps · 150 Mbps · 自动编码）。
-4. 连上后：画面是否出现、声音是否正常、键盘鼠标是否在主机上生效（连上后键鼠会自动交给主机）、手柄是否可用、手柄震动是否回传。
-5. 键盘鼠标被主机占用时：**Ctrl+Alt+Shift+Z 释放**，点击画面重新捕获，**Ctrl+Alt+Shift+Q 断开**，**Ctrl+Alt+Shift+S** 显示/隐藏统计浮层。
-6. 在专业页打开 NR / 超分 / 补帧，看串流画面能否正常增强（补帧默认是关的，和其它片源一样由你打开）。
-7. 再试：4K · 60 fps、HEVC、AV1、HDR（主机显示器需开 HDR，编码选 HEVC 或 AV1）、5.1 声道、断开后再「继续」同一个游戏。
-8. 局域网内故意拔网线几秒再接上，看是否报错、是否能重连（**重连还没有做，预期是报「连接中断」，请记录现象**）。
+This pack (same as beta 3) builds on the 2.0.0 beta by adding **PC streaming** and **Xbox streaming** (see end of article). PC streaming: Stream the screen of another computer (the host with Sunshine installed) to this computer for playback.
+Then leave it to the software's own denoising, super resolution, frame generation and color correction. **This is the first time to connect. I have only done offline testing without a real host.
+Testers with two computers please focus on verification. **The rest of the functions are the same as 2.0.0 beta, see the same directory `RELEASE_NOTES.md`. 
 
-## 请重点记录
+The new interface program is `veyra_qml_ui.exe`, the entire folder can be copied to another computer for operation, and the settings and logs are all in this folder.
+Host list, settings and pairing identity present for PC streaming `%LOCALAPPDATA%\Veyra\moonlight\`(Identity files are encrypted using Windows DPAPI).
 
-- 能否连上、从点「开始串流」到出画面要几秒；
-- 延迟感受（画面里的鼠标移动、按键反应）；统计浮层里的「主机 / 往返 / 接收 / 排队 / 解码」各几毫秒；
-- 4K60 是否稳定，FEC「未恢复」包数和丢帧数是否持续增长；
-- HDR 颜色是否正确（和主机屏幕对比）；
-- 任何崩溃、卡死、花屏、声音断续。
+## Preparation (two computers)
 
-## 反馈时请附上
+1. **Computer being streamed (host)**: Install [Sunshine](https://app.lizardbyte.dev/Sunshine)(This software does not come with it, nor can it be downloaded for you).
+   The graphics card needs to be capable of hardware encoding (NVIDIA / AMD / Intel are all acceptable). On the Sunshine webpage (`https://Host IP:47990`), confirm that there is a "Desktop" or game entry.
+2. **Playing computer (local machine)**: The two computers are on the same LAN, preferably wired. The host firewall allows Sunshine (handled by default during installation).
+3. Open this software → Home page **"PC Streaming"** card (or source menu on the professional/node page → PC Streaming...).
 
-- 主机：显卡型号、Sunshine 版本、编码器（Sunshine 网页里看）；本机：显卡、驱动、Windows 版本；
-- `logs\veyra-qml.log`（出问题后先退出软件再拷，搜 `moonlight`）；
-- 统计浮层截图或录屏。
+## Test steps
 
-## 已知情况与限制
+1. The host should automatically appear in the list (if not, fill in its IP in "Manual Add"). The status is "Unpaired".
+2. Click "Pair": the software displays a 4-digit PIN; go to the host's Sunshine webpage → **PIN** page, enter this PIN and submit. After success, a game list appears.
+3. Select "Desktop" or a game and click "Start Streaming". Start with the default settings (1080p · 60 fps · 150 Mbps · Autoencode).
+4. After connecting: whether the screen appears, whether the sound is normal, whether the keyboard and mouse are effective on the host (the keyboard and mouse will be automatically handed over to the host after connecting), whether the controller is available, and whether the vibration of the controller is returned.
+5. When the keyboard and mouse are occupied by the host: **Ctrl+Alt+Shift+Z to release**, click the screen to re-capture, **Ctrl+Alt+Shift+Q to disconnect**, **Ctrl+Alt+Shift+S** to show/hide the statistics floating layer.
+6. Open NR / super resolution / frame generation on the professional page to see if the streaming picture can be enhanced normally (frame generation is off by default and can be turned on by you like other video sources).
+7. Try again: 4K · 60 fps, HEVC, AV1, HDR (the host monitor needs to turn on HDR, and select HEVC or AV1 for encoding), 5.1 channel, disconnect and then "continue" the same game.
+8. Deliberately unplug the network cable in the LAN for a few seconds and then reconnect it to see if an error is reported and whether it can be reconnected (**The reconnection has not been done yet. It is expected that "Connection Interrupted" will be reported, please record the phenomenon**).
 
-- **未在真实 Sunshine 上验证过任何串流**：连接、画面、声音、输入、HDR、4K60 都是未知数，这正是本次要测的。
-  离线只验证了协议解析、配对、界面流程和输入转换。
-- 设备名以「Veyra」向主机报到；若某个主机拒绝配对或在它的已配对列表里显示异常，请告诉我主机软件和版本。
-- 没有做：断线自动重连、陀螺仪与触摸板、多手柄、扳机震动、游戏封面图、Windows 键/Alt+Tab 的捕获（这些仍归系统）。
-- 解码用硬件（AV1/H.264 用 D3D12VA，HEVC 用 D3D11VA）；显卡不支持该编码时自动退回软件解码，但软件解码在高码率下跟不上 60 帧，只输出 8 位，HDR 需要硬解。
-- AV1 只在你明确选择时才使用；「自动」只在 HEVC 与 H.264 之间选。
-- 「让主机切换到串流分辨率」默认关：主机保持自己的分辨率，画面由主机缩放。
-- 补帧优化内核和社区 NR 运行库仍是实验组件，见 2.0.0 beta 说明；仅供内部测试，请勿外传。
+## Please focus on recording
+
+- Can it be connected? How many seconds does it take from clicking "Start Streaming" to the screen appearing?
+- Latency experience (mouse movement in the screen, key press response); count the milliseconds of each "host/round trip/receiving/queuing/decoding" in the floating layer;
+- Whether 4K60 is stable, and whether the number of FEC "unrecovered" packets and dropped frames continues to grow;
+- Whether the HDR color is correct (compared with the host screen);
+- Any crashes, freezes, screen distortion, or intermittent sound.
+
+## Please include when giving feedback
+
+- Host: graphics card model, Sunshine version, encoder (see Sunshine web page); local machine: graphics card, driver, Windows version;
+- `logs\veyra-qml.log`(After a problem occurs, exit the software first and then copy, search `moonlight`); 
+- Statistics floating layer screenshot or screen recording.
+
+## Known facts and limitations
+
+- **No streaming verified on real Sunshine**: Connection, picture, sound, input, HDR, 4K60 are all unknown, which is what this test is about.
+  Only protocol parsing, pairing, interface flow and input conversion were verified offline.
+- The device name is reported to the host as "Veyra"; if a host refuses to pair or displays abnormally in its paired list, please tell me the host software and version.
+- Not done: automatic reconnection after disconnection, gyroscope and touchpad, multi-handle, trigger vibration, game cover image, Windows key/Alt+Tab capture (these are still owned by the system).
+- Hardware is used for decoding (AV1/H.264 uses D3D12VA, HEVC uses D3D11VA); when the graphics card does not support the encoding, it automatically returns to software decoding, but software decoding cannot keep up with 60 frames at high bit rates and only outputs 8 bits. HDR requires hardware decoding.
+- AV1 is only used if you explicitly select it; Auto only chooses between HEVC and H.264.
+- "Let host switch to streaming resolution" is off by default: the host maintains its own resolution and the screen is scaled by the host.
+- The frame generation optimized kernel and community NR runtime are still experimental components, see the 2.0.0 beta description; they are for internal testing only, please do not share them externally.
 
 
 ---
 
-# Xbox 串流（非官方、实验）
+# Xbox Streaming (unofficial, experimental)
 
-在首页点 **「Xbox 串流」**（或片源菜单 → Xbox 串流…）。串流的是**你自己的** Xbox 主机，画面同样交给软件的降噪/超分/补帧/调色。
+Click **"Xbox Streaming"** on the homepage (or source menu → Xbox Streaming...). What is being streamed is **your own** Xbox console, and the image is also handed over to the software's denoising/super resolution/frame generation/color grading.
 
-**非官方**：与 Greenlight 等开源客户端相同的方式连接微软的串流服务，不隶属于微软；微软随时可能改动导致失效。账号风险由使用者自行承担（你已确认接受）。
+**Unofficial**: Connects to Microsoft's streaming services in the same way as open source clients such as Greenlight. It is not affiliated with Microsoft; Microsoft may change it at any time and cause it to become invalid. Account risks are borne by the user (you have confirmed your acceptance).
 
-## 准备
+## Prepare
 
-1. 主机：用你的账号登录；**设置 → 设备和连接 → 远程功能** 里打开"启用远程功能"；电源模式选"睡眠"（即时启动）才能被远程唤醒。
-2. 本机和主机最好在同一个局域网（有线更好）。开着代理/加速器/TUN 的电脑也可以，软件已经处理了这类网卡带来的一个连接问题；如果仍连不上，先试着关掉代理再连。
+1. Host: Log in with your account; turn on "Enable Remote Function" in **Settings → Device and Connection → Remote Function**; select "Sleep" (instant start) for the power mode to be woken up remotely.
+2. It is best that the local machine and the host are on the same LAN (wired is better). A computer with a proxy/accelerator/TUN turned on is also ok. The software has already solved a connection problem caused by this type of network card; if you still can't connect, try turning off the proxy and trying to connect again.
 
-## 步骤
+## step
 
-1. 点「登录」：对话框显示一个登录码。用手机或浏览器打开 **microsoft.com/link**，输入登录码，用你的 Xbox（微软）账号登录。软件看不到你的密码；登录信息加密保存在本机，"退出登录"会删除它。
-2. 登录后自动列出账号下的主机（型号、电源状态）。选一台，点「开始串流」。主机在睡眠时会被唤醒，可能要等十几秒。
-3. 连上后：画面、声音、手柄（默认把电脑手柄当作主机手柄）、震动。Ctrl+Alt+Shift+S 显示统计（往返、解码、码率、丢帧）。
-4. 在专业页打开 NR / 超分 / 补帧，看画面能否正常增强。
+1. Click "Login": the dialog box displays a login code. Open **microsoft.com/link** on your phone or browser, enter the login code, and log in with your Xbox (Microsoft) account. The software cannot see your password; the login information is encrypted and stored locally, and "log out" will delete it.
+2. After logging in, the hosts under the account (model, power status) are automatically listed. Select one and click "Start Streaming". The host will wake up when sleeping, and it may take more than ten seconds.
+3. After connecting: picture, sound, controller (the computer controller is regarded as the host controller by default), vibration. Ctrl+Alt+Shift+S Show statistics (round trip, decoding, bit rate, dropped frames).
+4. Open NR / super resolution / frame generation on the professional page to see if the picture can be enhanced normally.
 
-## 请记录并反馈
+## Please record and give feedback
 
-- 登录是否成功；主机能否列出；从"开始串流"到出画面要几秒；
-- 画面分辨率（统计浮层第一行）、码率、延迟感受；手柄和震动是否正常；
-- 任何错误提示的原文、崩溃、卡死。
-- 日志：`logs\veyra-qml.log`，搜 `xbox`。连不上时，用环境变量 `VEYRA_XBOX_RTC_DEBUG=1` 启动一次（详细网络日志，含本机局域网地址，发给我前可以自行查看）。
+- Whether the login is successful; whether the host can be listed; how many seconds it takes from "Start Streaming" to the screen;
+- Picture resolution (the first row of statistics floating layer), bit rate, and latency experience; whether the handle and vibration are normal;
+- The original text of any error message, crash, or freeze.
+- log:`logs\veyra-qml.log`,search `xbox`. When unable to connect, use environment variables `VEYRA_XBOX_RTC_DEBUG=1` Start it once (detailed network log, including local area network address, you can check it yourself before sending it to me).
 
-## 已知情况
+## What is known
 
-- **从未在真实账号和主机上测试过**：除了"微软能正常给出登录码"这一步，登录后的每一步都是第一次见真机。这正是本次要测的。
-- 只协商 H.264（参考客户端的做法），通常最高 1080p60，画质不如 PC 串流。
-- 不支持：键盘鼠标、多手柄、语音聊天、云游戏（xCloud）。
-- 断线不会自动重连，需要重新开始。
+- **Never tested on real accounts and hosts**: Except for the step "Microsoft can give the login code normally", every step after logging in is the first time to see a real machine. This is exactly what was tested this time.
+- Only H.264 is negotiated (refer to client practice), usually up to 1080p60, image quality is not as good as PC streaming.
+- Not supported: keyboard and mouse, multi-handle, voice chat, cloud gaming (xCloud).
+- Disconnection will not automatically reconnect and you need to restart.

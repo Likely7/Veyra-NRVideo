@@ -1,12 +1,12 @@
-# 分支与工作树归档
+# Branch and work-tree archiving
 
-## 2026-11-18追加归档
+## 2026-11-18 Additional archive
 
-本轮23个已合main、干净且无本地专用文件/reparse/在用进程的E盘工作树退出，连同22个无工作树的已合分支，共45个分支引用归档。脏树原样保留，虚拟摄像机原树暂留对照；Lecram两线、AverMedia诊断和原生音频驱动原型仍隔离。没有删除远端分支、标签、构建、用户配置、依赖或发布ZIP。
+In this round, 23 merged main, clean, and no local special file /reparse/ E disk working trees in the active process exited, together with 22 merged branches without working trees, a total of 45 branch reference archives. The dirty tree is retained as it is, and the original virtual camera tree is retained for temporary control; Lecram two-line, AverMedia diagnostics, and native audio driver prototypes are still isolated. No remote branches, tags, builds, user configurations, dependencies or release ZIPs were deleted.
 
-原tip映射：`E:/项目/Veyra/archives/codex-main-integration-20261118/branch-tips.json`；恢复包：同目录`completed-branches.bundle`（已bundle verify并逐ref核对）；逐工作树路径/保全检查与执行结果：`E:/项目/Veyra/reports/codex-main-integration-20261118/ARCHIVE-PLAN.json`、`ARCHIVE-RESULT.json`。
+Original tip mapping:`E:/项目/Veyra/archives/codex-main-integration-20261118/branch-tips.json`;Recovery package: same directory`completed-branches.bundle`(Bundle verified and checked ref by ref); Working tree path/security check and execution results:`E:/项目/Veyra/reports/codex-main-integration-20261118/ARCHIVE-PLAN.json`, `ARCHIVE-RESULT.json`. 
 
-恢复示例（把具名分支替换为映射中的真实名称）：
+Restoration example (replace named branches with real names in the map):
 
 ```powershell
 git bundle verify 'E:/项目/Veyra/archives/codex-main-integration-20261118/completed-branches.bundle'
@@ -14,30 +14,30 @@ git fetch 'E:/项目/Veyra/archives/codex-main-integration-20261118/completed-br
 git worktree add 'E:/项目/Veyra/worktrees/restore-amf-frc' claude/amf-frc-20261114
 ```
 
-以下为2026-10-27既有归档，不与本轮数量相加冒充新增回收。
+The following are the existing archives from 2026-10-27, which are not added to the current round of numbers to pretend to be new recycling.
 
-122个旧分支的完整tip保存在下表及已verify的bundle中，89个干净工作树已经退休。远端分支和发行标签没有删除。
+The complete tips of 122 old branches are saved in the table below and the verified bundle, and 89 clean working trees have been retired. The remote branch and release tag are not deleted.
 
-恢复原件：E:/项目/Veyra/archives/project-maintenance-execution-20261027/source-before.bundle。完整索引、脏树保全与产物恢复映射在E:/项目/Veyra/reports/project-maintenance-execution-20261027及同任务archives。
+Restore original: E:/项目/Veyra/archives/project-maintenance-execution-20261027/source-before.bundle. The complete index, dirty tree preservation and product recovery mapping are in E:/项目/Veyra/reports/project-maintenance-execution-20261027 and the same task archives.
 
-## 恢复方法
+## Recovery method
 
-先验证bundle，然后把原ref取回；工作树另用git worktree add创建。示例（按表中具名分支替换）：
+Verify the bundle first, and then retrieve the original ref; the work tree is created using git worktree add. Example (replace by named branch in table):
 
 ```powershell
 git bundle verify E:/项目/Veyra/archives/project-maintenance-execution-20261027/source-before.bundle
 git fetch E:/项目/Veyra/archives/project-maintenance-execution-20261027/source-before.bundle refs/heads/codex/release-2.1.1-20261027:refs/heads/codex/release-2.1.1-20261027
 ```
 
-6个脏树保留原位，index/worktree patch和未跟踪文件在dirty-files.zip中逐项SHA校验；不要直接把备份压到现有源树。退休构建/测试包的脚本、配置、日志和必要EXE在retired-artifact-evidence.zip及restore-map.json里按SHA寻址。已删除的完整运行副本按正式供体/固定依赖重建，不把删除说成完整打包存档。
+The 6 dirty trees are kept in place, and the index/worktree patch and untracked files are SHA verified item by item in dirty-files.zip; do not directly push the backup to the existing source tree. The scripts, configurations, logs and necessary EXEs of the retired build/test package are addressed by SHA in retired-artifact-evidence.zip and restore-map.json. The deleted full running copy is rebuilt as an official donor/fixed dependency, and the deletion is not described as a complete package archive.
 
-## 保留项
+## Reserved items
 
-main为产品基线；本轮施工分支验证后本地整合。6个旧脏树、Lecram两条暂停线、C盘带忽略文件的旧诊断/owner基线和既有Codex托管的脱离分支工作树保留。共用Git库仍在桌面.git。
+main is the product baseline; it will be integrated locally after verification of this round of construction branches. 6 old dirty trees, two Lecram pause lines, the old diagnostic/owner baseline of the C drive with ignored files, and the existing Codex-hosted off-branch working tree remain. The shared Git repository is still in desktop.git.
 
-## 已退休分支
+## Retired branch
 
-| 分支 | 完整tip | 原先是否为main祖先 |
+| branch | Complete tip | Whether it was originally the ancestor of main |
 |---|---|---|
 | claude/aa-53-20261017 | 6571e5d37765a40f403adbc9400bf51928a7d2f6 | True |
 | claude/amd-sr-off-20261022 | 1b94bae8e162266f7702455c96e906ec296a41e1 | False |

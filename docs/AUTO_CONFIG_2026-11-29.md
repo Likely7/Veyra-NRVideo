@@ -1,52 +1,52 @@
-# 一键适配与自动配置（2026-11-29，Claude）
+# One-click adaptation and automatic configuration (2026-11-29, Claude)
 
-- 分支：`claude/auto-config-20261129`，在 `claude/223-stabilize-20261129` 之上（含全部稳定化修复）。工作树与构建沿用 `worktrees/claude-223-stabilize-20261129`、`build/claude-223-stabilize-20261129`。
-- 依据：用户需求（Antigravity 对话 cc392ac8，11-29 09:59 UTC）与其方案 `veyra_auto_tune_blueprint.md`；用户补充：采集卡市场的四档规格、优先 60 帧采集再去重到 30。
-- 未合 main、未 push、未发版。
+- Branch:`claude/auto-config-20261129`,exist `claude/223-stabilize-20261129` Above (including all stabilization fixes). Work tree and build inheritance `worktrees/claude-223-stabilize-20261129`, `build/claude-223-stabilize-20261129`. 
+- Basis: User needs (Antigravity talk cc392ac8, 11-29 09:59 UTC) and its solutions `veyra_auto_tune_blueprint.md`; User added: The capture card market has four specifications, giving priority to 60-frame capture and then deduplicating it to 30.
+- Not merged with main, not pushed, not released.
 
-## 对 Antigravity 方案的调整
+## Adjustments to the Antigravity scheme
 
-| 方案原文 | 现在的做法 | 原因 |
+| Original plan | Current practice | reason |
 |---|---|---|
-| 按方案槽位直接挑格式 | 先按卡实际支持的**非压缩**格式分四档：入门 1080p60/2K30（MS2131 类）、5G 4K30/2K60（ITE/瑞昱）、10G 4K60、旗舰 4K60 全格式（PCIe / 20G FPGA） | 用户给的市场分档；挑方案和给用户的说明都按这一档来 |
-| 低延迟方案颜色设 SDR · 709 | SDR 方案一律“自动”，颜色范围也回到自动 | 8-bit 格式自动就是 709；“自动”不会被某张卡的元数据误导，也清掉以前按设备存下的 PQ / 范围覆盖 |
-| 只在屏幕分辨率没有 60 帧时给 30 帧兜底 | 60 帧只在更低分辨率有时，同时给“低延迟（低一档 60 帧）”和“原生分辨率（30 帧）”；推荐 60 帧 | 用户：5G 卡配 4K 屏给 2K60 低延迟，也可以选 4K30 |
-| 去重在专业模式第 1 屏才选 | 采集页就问游戏帧率：稳定 30 → 固定 60→30，会掉帧 → 智能兼容，60 → 关闭，不确定 → 自动识别；和格式、颜色一起应用 | 用户：60 帧采集再去重到 30 延迟更低；格式和去重分开设容易漏 |
-| HDR 方案在系统没开 HDR 时隐藏 | 灰显并写明到 Windows 哪里打开 | 用户知道有这个选项、知道怎么打开 |
-| 多卡时列出全部设备 | 只列真实采集卡（虚拟摄像头没有内核 DevicePath）；只有一张时直接选中 | 本机 4 个视频设备里 3 个是虚拟摄像头 |
-| 自动配置先做单项成本探针、按公式剪枝出 6–9 套 | 直接按补帧强弱顺序实测最多 6 套，倍数不超过“屏幕刷新率 ÷ 内容帧率”；持续降档 3 s 提前结束 | 探针加公式本身就要几十秒且估不准；直接测更可信、总时长相近 |
-| NR 由引擎自动搭配 1080p/1440p/性能层 | 勾选的 NR / 超分沿用用户自己现在的设置一起测 | 用户已经调好的 NR 层不被覆盖；搭配 NR 规格留到后续 |
-| 测试期间锁 GPU 优先级为高 | 不需要单独处理 | 稳定化后“自动”就是高，手动实时由引擎超载保护 |
-| 折叠成角落迷你进度条 | 对话框保持（视频在对话框旁边仍可见），显示实时帧率、显卡占用，可跳过当前一套或停止 | 先保证流程可靠；迷你条以后再做 |
+| Select the format directly according to the plan slot | First, it is divided into four levels according to the **non-compressed** format actually supported by the card: entry-level 1080p60/2K30 (MS2131 type), 5G 4K30/2K60 (ITE/Realtek), 10G 4K60, flagship 4K60 full format (PCIe/20G FPGA) | The market classification given by users; the selection of solutions and the instructions given to users are all based on this classification |
+| Low latency scheme color setting SDR · 709 | The SDR scheme is always "Auto", and the color range is also returned to Auto | The 8-bit format is automatically 709; "automatic" will not be misled by the metadata of a certain card, and will also clear the PQ / range coverage previously saved by device. |
+| Only give 30 frames when the screen resolution does not have 60 frames | 60 frames is only available at lower resolutions, giving both "low latency (lower 60 frames)" and "native resolution (30 frames)"; 60 frames is recommended | User: 5G card equipped with 4K screen gives 2K60 low latency, you can also choose 4K30 |
+| To remove duplicates, select it on the first screen of professional mode. | On the capture page, ask about the game frame rate: stable 30 → fixed 60 → 30, frames will drop → intelligent compatibility, 60 → off, uncertain → automatic recognition; applied together with format and color | User: 60 frame capture and then deduplication to 30 for lower latency; separation of formatting and deduplication makes it easy to leak |
+| HDR scheme is hidden when HDR is not turned on in the system | Gray out and indicate where to open it in Windows | Users know that this option exists and how to open it |
+| List all devices when using multiple cards | Only list real capture cards (virtual cameras do not have kernel DevicePath); if there is only one card, select it directly | Three of the four video devices on this machine are virtual cameras. |
+| For automatic configuration, individual cost probes are first made and 6-9 sets are pruned according to the formula. | Directly according to the order of frame generation strength, up to 6 sets have been measured, and the multiple does not exceed "screen refresh rate ÷ content frame rate"; continuous downshifting for 3 s will end early. | The probe plus formula itself takes tens of seconds and cannot be estimated accurately; direct measurement is more reliable and the total duration is similar. |
+| NR automatically paired with 1080p/1440p/performance tier by the engine | The checked NR / super resolution will be tested together with the user’s current settings. | The NR layer that has been adjusted by the user will not be overwritten; the matching NR specifications will be left for later |
+| Lock GPU priority is high during testing | No need to deal with it separately | After stabilization, "automatic" is high, and manual is protected by engine overload in real time. |
+| Collapse into corner mini progress bar | The dialog box remains (the video is still visible next to the dialog box), displays real-time frame rate, graphics card usage, and can skip the current set or stop | Make sure the process is reliable first; do the mini bar later |
 
-## 一键适配（采集卡对话框）
+## One-click adaptation (capture card dialog box)
 
-入口：采集卡对话框顶部「一键适配」（旁边是“如何选择采集格式？”）。
+Entrance: "One-click adaptation" at the top of the capture card dialog box (next to "How to choose the capture format?").
 
-1. 多张真实采集卡时先选一张；一张时直接选中；没有时提示。
-2. 显示：采集卡名、当前屏幕（物理分辨率 · 刷新率 · Windows HDR 开关）、识别出的档位。
-3. 选游戏帧率（决定去重方式）。
-4. 方案卡片（推荐排第一）：低延迟、HDR 画面、原生分辨率、SDR 高规格、高刷新率、低负载、仅压缩格式；每张写明格式、延迟档、去重方式和一句说明。「应用」一次写入格式、颜色（范围回到自动）、去重；之后点「连接并开始」。
+1. If there are multiple real capture cards, select one first; if there is one, select it directly; if there is no real capture card, you will be prompted.
+2. Display: capture card name, current screen (physical resolution · refresh rate · Windows HDR switch), recognized gear.
+3. Select the game frame rate (determine the deduplication method).
+4. Solution card (recommended number one): low latency, HDR picture, native resolution, SDR high specification, high refresh rate, low load, only compression format; each card states the format, delay file, deduplication method and one sentence explanation. "Apply" once to write the format, color (the range returns to automatic), and deduplication; then click "Connect and Start".
 
-规划逻辑在 `include/veyra/source/CaptureAutoAdapt.h`（纯函数，不碰设备），单测 `tests/unit/CaptureAutoAdaptTests.cpp`（47 项：四档卡 + 仅 MJPEG 卡 + 隔行/不支持格式 + 去重映射 + 屏幕分档）。
+The planning logic is `include/veyra/source/CaptureAutoAdapt.h`(Pure function, does not touch the device), single test `tests/unit/CaptureAutoAdaptTests.cpp`(47 items: Quad-level card + MJPEG card only + Interlaced/unsupported formats + De-remapping + Screen binning).
 
-## 自动配置（专业模式顶栏「自动配置」）
+## Automatic configuration ("Automatic configuration" in the top bar of professional mode)
 
-1. 前提：有画面在播放（采集卡、串流、屏幕捕获或视频文件）。
-2. 选择：游戏帧率（视频文件不需要）、要不要 NR / RTX 视频 HDR（系统没开 HDR 时灰显）/ AI 超分 / 抗锯齿（提示主机游戏不建议）、测试时长（每套 8 / 15 / 30 秒）。
-3. 开始后先把当前设置存为预设“自动配置前的设置 时间”，然后依次应用每一套，等 3.5 s 稳定再采样：平均帧率（对目标 = 内容帧率 × 倍数）、1% low、过期帧、降档/跳过、丢弃的源帧、显卡占用。计数按相邻两次采样累加，跳转或循环清零不会变成负数；XeSS 按 SDK 自己送显的帧计，1% low 记为“—”。
-4. 结束（或停止、关闭对话框、画面停止）时恢复原设置并删除备份预设。结果：低负载（<55%）、中负载（<80%）、高负载（<92%）、超载（降档、过期 ≥2% 或帧率不到目标 90%），再选出推荐（补帧最强的通过方案里负载不超过中的第一套）、最高帧率、最省显卡；每套可「应用」或「存为预设」。
+1. Prerequisite: There is a picture playing (capture card, stream, screen capture or video file).
+2. Select: game frame rate (not required for video files), whether to use NR/RTX video HDR (displayed gray when the system does not turn on HDR)/AI super resolution/anti-aliasing (not recommended for host games), test duration (8/15/30 seconds per set).
+3. Start by saving the current settings as a preset "Setting time before auto-configuration", then apply each set in sequence, wait 3.5 s for stabilization and then sample: average frame rate (for target = content frame rate × multiple), 1% low, expired frames, downshift/skip, dropped source frames, graphics card usage. The count is accumulated based on two adjacent samples, and it will not become a negative number after jump or loop clearing; XeSS is calculated based on the frames presented by the SDK itself, and 1% low is recorded as "-".
+4. When finished (or stopped, the dialog box is closed, the screen is stopped) the original settings are restored and the backup preset is deleted. Results: low load (<55%), medium load (<80%), high load (<92%), overload (downshift, expiration ≥2% or frame rate less than 90% of the target), and then select the recommendation (the load does not exceed the first set in the strongest passing scheme of frame generation), the highest frame rate, the most economical graphics card; each set can be "applied" or "save as default".
 
-## 验证
+## verify
 
-- 构建通过；单测：采集适配 47/0、ui_contract、ui_i18n 0 失败；词表 3991 条 0 缺失（新增 102 条，10 种语言）。
-- Qt Quick：307 通过、2 失败（BeautyListDelete，原始 2.2.3 构建上同样失败，见稳定化说明补充）、1 跳过。
-- 真实程序（私有运行目录、注入驱动，本机 HWS PCIe 采集卡 + 2560×1440 320 Hz HDR 屏）：
-  - 一键适配：只列出真实卡并自动选中（4 个视频设备中 3 个虚拟摄像头）；识别为旗舰级；方案为 2K60 NV12（推荐，固定 60→30）、2K60 P010（自动 HDR · PQ）、2K60 RGB32、2K120 NV12（自动识别）；应用后格式、颜色、去重都对。
-  - 自动配置（4K30 视频文件，快速档）：6 套全部测完约 90 s；VFG 高 2X 59.6/59.7 fps、显卡 61% → 推荐；VFG 混合 4X 119/119.5、85% → 高负载；VFG 中 4X 119.4、44% → 最高帧率；XeSS 2X 59.2、17% → 最省显卡；结束后设置与测试前逐项相同、备份预设已删；应用推荐方案生效。
+- The build passed; single test: capture adaptation 47/0, ui_contract, ui_i18n 0 failed; 3991 vocabulary entries, 0 missing (102 new entries, 10 languages).
+- Qt Quick: 307 passed, 2 failed (BeautyListDelete, also failed on the original 2.2.3 build, see the stabilization instructions supplement), 1 skipped.
+- Real program (private running directory, injected driver, native HWS PCIe capture card + 2560×1440 320 Hz HDR screen):
+  - One-click adaptation: only real cards are listed and automatically selected (3 virtual cameras out of 4 video devices); recognized as flagship; the solution is 2K60 NV12 (recommended, fixed 60→30), 2K60 P010 (auto HDR · PQ), 2K60 RGB32, 2K120 NV12 (automatic recognition); after application, the format, color, and deduplication are all correct.
+  - Automatic configuration (4K30 video files, fast mode): 6 sets all measured in about 90 s; VFG high 2X 59.6/59.7 fps, graphics card 61% → recommended; VFG mixed 4X 119/119.5, 85% → high load; VFG medium 4X 119.4, 44% → highest frame rate; XeSS 2X 59.2, 17% → The most economical graphics card; after the end, the settings are the same as before the test, the backup presets have been deleted; the recommended solution takes effect.
 
-## 没做 / 留给后续
+## Not done / left for later
 
-- 没有在接了游戏信号的真实采集卡上跑自动配置（本机卡没有信号，用视频文件代替）；去重相关的帧率判断只验了映射，没在真实 30 帧游戏上验。
-- NR 规格（1080p / 1440p / 性能层）的自动搭配、RTX 视频超分档位搭配、导出测试报告、测试时的角落迷你条。
-- AMD / Intel 显卡上的候选（FSR 4 / FSR 3.1 / AMD FRC）只按可用性列入，未实测。
+- There is no automatic configuration run on the real capture card connected to the game signal (the local card has no signal, so a video file is used instead); the frame rate judgment related to deduplication only checks the mapping, not the real 30-frame game.
+- Automatic matching of NR specifications (1080p / 1440p / performance tier), RTX video super resolution gear matching, exported test reports, corner mini bars during testing.
+- Candidates on AMD/Intel graphics cards (FSR 4/FSR 3.1/AMD FRC) are listed by availability only and not tested.

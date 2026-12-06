@@ -1,45 +1,45 @@
-# Video HDR 与 NVIDIA FSR 4.1 施工方案
+# Video HDR and NVIDIA FSR 4.1 construction plan
 
-> 2026-09-18 最终决定：用户取消 FSR4 修复并要求回退，实验入口和接入已撤除。RTX Video HDR 保留；下文 FSR4 目标、测试和下一步均为已终止计划的历史记录，不再执行。回退结果见 WORKLOG。
+> 2026-09-18 Final decision: The user canceled the FSR4 fix and requested a rollback, and the experimental entrance and access have been removed. RTX Video HDR reserved; the FSR4 targets, tests, and next steps below are historical records of a terminated plan and will no longer be executed. See WORKLOG for rollback results.
 
-日期：2026-09-18
+Date: 2026-09-18
 
-用户后续授权本地测试 UI：在超分算法下拉中加入「FSR 4.1 AI（实验）」并随本地测试包携带独立 provider，取代本文此前仅诊断入口的阶段限制。默认仍关闭增强，不授予公开发布；画质与 RTX30/40 矩阵仍待验收。
+The user subsequently authorizes the local test UI: Add "FSR 4.1 AI (Experimental)" in the super resolution algorithm drop-down and carry an independent provider with the local test package, replacing the previous stage restriction of only diagnosis entry in this article. Enhancements are still turned off by default and will not be released to the public; image quality and RTX30/40 matrices are still pending acceptance.
 
-本方案对应用户决定：先接入 RTX Video HDR，再设法把 FSR 4.1 AI 超分接入 NVIDIA 路径。用户已授权施工、构建和本地测试；不改全局驱动设置、不推送、不发布。当前进度见下方执行记录与 WORKLOG，不由计划推断测试成功。
+This solution corresponds to the user's decision: first connect to RTX Video HDR, and then try to connect FSR 4.1 AI super resolution to the NVIDIA path. The user has been authorized for construction, building and local testing; global driver settings will not be changed, pushed or released. The current progress can be seen in the execution record and WORKLOG below. The success of the test cannot be inferred from the plan.
 
-## 目标与边界
+## goals and boundaries
 
-### 首要目标：RTX Video HDR
+### Primary target: RTX Video HDR
 
-在不破坏原生 HDR 直通的前提下，让 SDR 文件、采集卡和 Remote Play 视频可以在 Veyra 内转换为 HDR，并继续经过已有 NR、SR、FG、字幕和输出链。目标包含：
+Allows SDR files, capture card and Remote Play video to be converted to HDR within Veyra and continue through existing NR, SR, FG, subtitles and output chains without breaking native HDR pass-through. Goals include:
 
-- HDR 显示：HDR10/PQ、BT.2020、RGB10/P010 合同明确。
-- HDR 导出：HEVC Main10/P010，正确写入色彩参数；不把普通 PNG/JPEG 冒充 HDR。
-- 转换只对 SDR 输入执行；原生 PQ/HLG 输入不重复 TrueHDR。
-- Video HDR 输出可继续进入内部 FG；生成帧不得再次执行 TrueHDR。
-- 能力不可用时只关闭 HDR 转换，播放器、普通 SDR 显示和导出仍可用，并记录真实 NGX 结果、SEH 和驱动原因。
+- HDR display: HDR10/PQ, BT.2020, RGB10/P010 Contract clear.
+- HDR export: HEVC Main10/P010, correctly write color parameters; do not pass ordinary PNG/JPEG as HDR.
+- Conversion is only performed on SDR input; native PQ/HLG input does not duplicate TrueHDR.
+- Video HDR output can continue into the internal FG; generated frames must not perform TrueHDR again.
+- Only HDR conversion is turned off when the capability is unavailable, the player, normal SDR display and export are still available, and real NGX results, SEH and driver reasons are logged.
 
-### 第二目标：NVIDIA FSR 4.1.1
+### Second target: NVIDIA FSR 4.1.1
 
-把 `int3rrobang/fsr4-int8-reverse-engineering` 的 provider 作为隔离实验后端，验证它是否能在 Veyra 的视频输入合同下稳定运行。目标不是把研究预览伪装成官方支持：
+Bundle `int3rrobang/fsr4-int8-reverse-engineering` provider serves as an isolated experimental backend to verify whether it can run stably under Veyra's video input contract. The goal is not to disguise research previews as official support:
 
-- 固定上游提交 `88635b94083965a7c3b5f64e099808b8ba2ce576`。
-- 使用本机用户提供的官方 AMD 4.1.1 provider/SDK 数据，仅在 `E:/项目/Veyra/` 下构建；官方 DLL、提取 container、权重和生成 DLL 不进入 Git。
-- 运行时必须记录 provider 版本、是否确实进入 4.1.1 INT8 ML、输入/输出尺寸和回退原因；禁止静默回退 FSR 3.1。
-- 先做诊断工具和 A/B，未通过画质、时序、性能及设备移除门槛前，不把它加入默认 UI 或发布包。
-- 失败时回退现有 FSR 3.1/普通缩放，不能让打开 FSR4 使播放链路失效。
+- Fixed upstream commit `88635b94083965a7c3b5f64e099808b8ba2ce576`. 
+- Uses official AMD 4.1.1 provider/SDK data provided by native users, only in `E:/项目/Veyra/` Build under; the official DLL, extract container, weights, and build DLL do not go into Git.
+- The runtime must log the provider version, whether it actually entered 4.1.1 INT8 ML, input/output sizes and fallback reasons; silent fallback to FSR 3.1 is prohibited.
+- Do diagnostic tools and A/B first, and do not add it to the default UI or release package before it passes the image quality, timing, performance, and device removal thresholds.
+- Fallback to existing FSR 3.1/Normal scaling on failure, cannot disable playback links by turning on FSR4.
 
-## 开工前固定证据
+## Secure evidence before commencing work
 
-施工前创建两个隔离点：
+Create two isolation points before construction:
 
-1. `codex/video-hdr-20260918`：从当前 main 创建；先完成 Video HDR 最小闭环和导出。
-2. `codex/fsr41-nvidia-20260918`：从 Video HDR 分支的稳定提交创建；只放 FSR 4.1 provider/适配和实验探针。
+1. `codex/video-hdr-20260918`: Created from the current main; complete Video HDR minimum closed loop and export first.
+2. `codex/fsr41-nvidia-20260918`: Created from stable commits of the Video HDR branch; only puts FSR 4.1 providers/adaptations and experimental probes.
 
-开工已保存 Git 状态并创建存档 `0e3d4ac` / `checkpoint/pre-video-hdr-fsr41-20260918`，HDR 隔离工作区为 `E:/项目/Veyra/worktrees/video-hdr-20260918`。FSR 分支在 HDR 稳定提交后创建。所有构建、SDK 副本、日志、测试包和临时目录遵守 AGENTS.md 的 `E:/项目/Veyra/` 规则。
+Started saving Git status and creating archive `0e3d4ac` / `checkpoint/pre-video-hdr-fsr41-20260918`, the HDR isolation workspace is `E:/项目/Veyra/worktrees/video-hdr-20260918`. The FSR branch is created after the HDR stable commit. All builds, SDK copies, logs, test packages and temporary directories comply with AGENTS.md's `E:/项目/Veyra/` rule.
 
-Video HDR 现有运行库身份（只读记录，不代表已执行）：
+Video HDR existing runtime identity (read-only record, does not mean it has been executed):
 
 ```text
 third_party_local/nvidia/RTX_Video_SDK_1.1.0/bin/Windows/x64/rel/nvngx_truehdr.dll
@@ -47,141 +47,141 @@ SHA256 9A80575F247190C05FE80EAC0C4BAA1D0D4D932348F26808310B5EC4BF9EEB4B
 Size 3955752 bytes, Version 1.1.0.0, Authenticode Valid NVIDIA
 ```
 
-FSR 4.1 provider 的官方 DLL、SDK 路径和 SHA-256 在开工时重新登记；不能从游戏目录、驱动缓存或网络临时地址取文件。没有官方 4.1.1 provider 数据时，只能先编译无专有数据的 smoke/接口检查，不能宣称 FSR4 已接入。
+The official DLL, SDK path and SHA-256 of the FSR 4.1 provider are re-registered at startup; files cannot be retrieved from the game directory, driver cache or network temporary address. When there is no official 4.1.1 provider data, you can only compile the smoke/interface check without proprietary data first, and cannot claim that FSR4 is connected.
 
-## A 阶段：Video HDR 颜色合同
+## Phase A: Video HDR Color Contract
 
-### A1. 拆分输入、工作和输出状态
+### A1. Split input, work and output states
 
-修改 `EnhanceGraphDesc` 与相关状态，使下列字段独立存在：
+Revise `EnhanceGraphDesc` With related status, make the following fields stand alone:
 
-- `sourceTransfer/sourcePrimaries/sourceRange/sourceBitDepth`：实际输入颜色描述。
-- `hdrInput`：输入是否已经是 HDR；不能用输出目标推断。
-- `hdrConversion`：SDR→TrueHDR 是否启用及其能力状态。
-- `workingTransfer/workingPrimaries`：图内纹理的真实合同。
-- `hdrOutput/hdr10Output`：显示或导出目标，不再作为输入 HDR 的代理。
+- `sourceTransfer/sourcePrimaries/sourceRange/sourceBitDepth`: Actual input color description.
+- `hdrInput`: Whether the input is already HDR; cannot be inferred with the output target.
+- `hdrConversion`:SDR→TrueHDR is enabled and its capability status.
+- `workingTransfer/workingPrimaries`: The real contract of the texture in the picture.
+- `hdrOutput/hdr10Output`: Display or export target no longer acts as a proxy for input HDR.
 
-重点检查 `src/pipeline/EnhanceGraph.cpp` 当前的 `hdrOutput && !hdrInput` 拒绝、FSR HDR 禁止、HDR 视频 SR 代理、调色/残差合成和 FG 输入资源。删除保护前先把所有使用 `desc_.hdrOutput` 的分支逐一改成正确字段。
+Key inspections `src/pipeline/EnhanceGraph.cpp` current `hdrOutput && !hdrInput` Deny, FSR HDR Disable, HDR Video SR Proxy, Color Correction/Residual Compositing and FG Input Assets. Remove all uses before removing protection `desc_.hdrOutput` Change the branches to the correct fields one by one.
 
-### A2. 新增 TrueHDR backend
+### A2. Added TrueHDR backend
 
-新增 `include/veyra/ngx/TrueHdrBackend.h`、`src/ngx/TrueHdrBackend.cpp`，独立封装：
+New `include/veyra/ngx/TrueHdrBackend.h`, `src/ngx/TrueHdrBackend.cpp`, independent package:
 
-- 绝对路径 `LoadLibraryExW` 加载 `nvngx_truehdr.dll`，不依赖当前工作目录。
-- 初始化/关闭、参数分配、`Available`、最低驱动版本、`FeatureInitResult` 查询。
-- 建立一次 Feature；帧级 Evaluate 使用共享 D3D12 资源、command slot 和 fence。
-- 输入使用 SDK 支持的 RGBA8/BGRA8/RGB10 SDR 资源；从线性 FP16 工作图先做一次明确 SDR 编码，不把 FP16 直接伪装成 SDR。
-- 输出使用 RGB10 PQ/BT.2020 或 FP16 scRGB 的一种明确路径；首个产品闭环优先 RGB10/PQ，以匹配已有 HDR10/HEVC 输出。
-- 所有返回值、SEH、资源尺寸/格式、GPU 时间和失败参数进入日志；不照搬样例的逐帧 CPU 阻塞等待。
+- absolute path `LoadLibraryExW` load `nvngx_truehdr.dll`, does not depend on the current working directory.
+- Initialization/shutdown, parameter assignment,`Available`, minimum driver version,`FeatureInitResult` Query.
+- Create a Feature once; frame-level Evaluate uses shared D3D12 resources, command slots, and fences.
+- Input the RGBA8/BGRA8/RGB10 SDR resources supported by the SDK; first do a clear SDR encoding from the linear FP16 working diagram, and do not directly disguise FP16 as SDR.
+- An explicit path for output using RGB10 PQ/BT.2020 or FP16 scRGB; first product closed-loop priority RGB10/PQ to match existing HDR10/HEVC output.
+- All return values, SEH, resource size/format, GPU time and failure parameters are entered into the log; the frame-by-frame CPU blocking wait of the example is not copied.
 
-TrueHDR 每个源帧最多执行一次，结果进入后续 FG。实际 SDK 没有时序 reset 参数；暂停/seek 复用同一逐帧 Feature，其他历史模块仍按图合同 reset。尺寸、源、输出 HDR 状态及设备生命周期变化时随图释放/重建，退出释放。不能为暂停/seek 的每次刷新引入额外 CPU/GPU 等待。
+TrueHDR is performed at most once per source frame, and the results go into subsequent FGs. The actual SDK does not have a timing reset parameter; pause/seek reuses the same frame-by-frame Feature, and other historical modules are still reset according to the diagram. When the size, source, output HDR status and device life cycle change, it will be released/rebuilt with the image and exited. Cannot introduce additional CPU/GPU waits for each refresh of pause/seek.
 
-### A3. 接入共享 EnhanceGraph
+### A3. Access Sharing EnhanceGraph
 
-推荐首个顺序：
+Recommended first order:
 
 ```text
-SDR decode -> NR/SR/调色 -> SDR 编码纹理 -> TrueHDR -> FG -> 字幕/OSD -> sink
-原生 HDR decode -> 现有 HDR 合同 -> FG -> 字幕/OSD -> sink
+SDR decode -> NR/SR/Coloring -> SDR encoding texture -> TrueHDR -> FG -> Subtitles/OSD -> sink
+Native HDR decode -> existing HDR contract -> FG -> subtitles/OSD -> sink
 ```
 
-实现要点：
+Implementation points:
 
-- 对文件、采集、Remote Play 共用同一 graph；不复制三条 TrueHDR 链路。
-- 现有 SR→NR 与低延迟 NR→SR 都支持，但 TrueHDR 只放在最终 SDR 源结果到 FG 之间。
-- NR/SR 关闭时，TrueHDR 仍必须能独立工作；TrueHDR 关闭时，原 SDR 行为逐像素保持。
-- 字幕/OSD 在 FG 后按 HDR 参考白合成；避免字幕被 AI 转换或补帧。
-- 光流、depth、confidence 继续作为 guidance 支路，不从最终 PQ 数值计算错误 motion。
-- 原生 HDR 不经过 SDR→HDR；HDR 输入的 transfer/matrix/range 解析和旁路行为保持可追溯。
+- File, capture, and Remote Play share the same graph; the three TrueHDR links are not copied.
+- Both existing SR→NR and low-latency NR→SR are supported, but TrueHDR is only placed between the final SDR source result and FG.
+- When NR/SR is turned off, TrueHDR must still work independently; when TrueHDR is turned off, the original SDR behavior is maintained pixel by pixel.
+- Subtitles/OSD are synthesized according to HDR reference white after FG; avoid subtitles being converted by AI or frame generation.
+- Optical flow, depth, and confidence continue to serve as guidance branches, and error motion is not calculated from the final PQ value.
+- Native HDR does not go through SDR→HDR; transfer/matrix/range parsing and bypass behavior of HDR input remains traceable.
 
-### A4. 显示和导出
+### A4. Display and export
 
-检查并修改：
+Check and modify:
 
-- `src/engine/VideoPresenter.cpp`：HDR swapchain、DXGI color space、跨屏/全屏重建和 HDR 开关。
-- `src/sink/NvencD3D12Encoder.cpp`：P010/HEVC Main10 输入、fence、BT.2020/PQ metadata；不依赖显示器是否 HDR 才允许离屏导出。
-- `src/engine/VideoExportJob.cpp`：SDR 输入启用 TrueHDR 后，导出颜色描述、MaxCLL/MaxFALL 只在有可信来源时写入；不能复制错误旧 metadata。
-- 截图链：明确提供 HDR 原始格式或 SDR 映射图，普通 PNG/JPEG 标明为 SDR。
+- `src/engine/VideoPresenter.cpp`: HDR swapchain, DXGI color space, cross-screen/full-screen reconstruction and HDR switch.
+- `src/sink/NvencD3D12Encoder.cpp`: P010/HEVC Main10 input, fence, BT.2020/PQ metadata; off-screen export is allowed regardless of whether the display is HDR.
+- `src/engine/VideoExportJob.cpp`: SDR input When TrueHDR is enabled, exported color descriptions, MaxCLL/MaxFALL are only written when there is a trusted source; incorrect old metadata cannot be copied.
+- Screenshot chain: HDR raw format or SDR map provided explicitly, plain PNG/JPEG marked as SDR.
 
-上述验收是开发期针对性检查，不恢复用户已经取消的导出门禁、结束逐帧扫描或额外耗时的强制校验。保留 API 错误处理和真实输出格式合同即可。
+The above acceptance is a targeted inspection during the development period and does not restore the export access control that has been canceled by the user, end frame-by-frame scanning, or require additional time-consuming mandatory verification. Just keep the API error handling and true output format contracts.
 
-UI 首版只提供总开关、峰值亮度、对比度、饱和度、中灰和状态原因。参数范围遵循 SDK；保存设置并在暂停时立即刷新。显示“请求值”和“实际生效值”分开，失败不能只显示已开启。
+The first version of the UI only provides master switches, peak brightness, contrast, saturation, neutral gray and status reasons. Parameter ranges follow the SDK; settings are saved and refreshed immediately on pause. The "requested value" and "actual effective value" are displayed separately. Failure cannot only show that it is enabled.
 
-### A5. Video HDR 验收门
+### A5. Video HDR Acceptance Gate
 
-自动检查：
+Automatic check:
 
-- TrueHDR DLL 身份、绝对加载路径、Available/driver/FeatureInitResult。
-- Create/Evaluate/Release 每阶段真实返回值和异常日志。
-- 8-bit SDR、RGB10 SDR、原生 PQ、混合色彩描述、full/limited range。
-- 720p/1080p/2160p、宽高比、resize、seek、暂停恢复、源切换、device lost。
-- SDR 播放、采集、Remote Play、HDR 显示、HDR 导出、FG 2X/4X/6X 组合。
-- 没有 HDR 显示器时仍可完成离屏导出和日志验证；没有 TrueHDR 能力时回退 SDR。
+- TrueHDR DLL identity, absolute load path, Available/driver/FeatureInitResult.
+- Create/Evaluate/Release real return value and exception log in each stage.
+- 8-bit SDR, RGB10 SDR, native PQ, mixed color description, full/limited range.
+- 720p/1080p/2160p, aspect ratio, resize, seek, pause and resume, source switching, device lost.
+- SDR playback, capture, Remote Play, HDR display, HDR export, FG 2X/4X/6X combination.
+- Off-screen export and log verification can still be completed without an HDR display; fallback to SDR without TrueHDR capability.
 
-人工/画质检查：黑位、近黑渐变、203/400/1000 nit 色块、BT.2020 边界色、移动高光、字幕白位和场景切换。不能用“画面变亮”代替 HDR 正确性，也不能把显示器截图当作 HDR 数值证明。
+Artificial/image quality checks: black level, near-black gradient, 203/400/1000 nit color blocking, BT.2020 border color, moving highlights, subtitle white level, and scene transitions. "Screen brightening" cannot be used as a substitute for HDR correctness, nor can monitor screenshots be used as proof of HDR values.
 
-Video HDR 阶段只有在“播放不回退错误、导出可解码、颜色 metadata 正确、FG 组合通过”后才允许合并到 FSR 分支。
+The Video HDR stage is only allowed to be merged into the FSR branch after "playback does not fall back error, export is decodable, color metadata is correct, and FG combination passes".
 
-## B 阶段：NVIDIA FSR 4.1.1 实验后端
+## Phase B: NVIDIA FSR 4.1.1 Experimental Backend
 
-### B1. 外部 provider 构建与隔离
+### B1. External provider construction and isolation
 
-在 `E:/项目/Veyra/deps/fsr41-nvidia-20260918/` 保存上游 checkout 和用户提供的 SDK 引用；在 `E:/项目/Veyra/build/fsr41-nvidia-20260918/` 构建。不得把官方 DLL、提取 container、t18、权重、生成 DLL 或完整 SDK 复制到 Git 工作区。
+exist `E:/项目/Veyra/deps/fsr41-nvidia-20260918/` Save upstream checkout and user-supplied SDK references; in `E:/项目/Veyra/build/fsr41-nvidia-20260918/` Build. Official DLLs, extract containers, t18s, weights, generated DLLs, or full SDKs may not be copied to the Git workspace.
 
-先运行上游 CPU smoke 和 provider 查询；再固定 FFX API 版本、导出符号、尺寸查询和质量档映射。输出文件名按 provider 要求保留，不在产品目录覆盖现有 AMD provider。
+Run the upstream CPU smoke and provider queries first; then fix the FFX API version, export symbols, size queries, and quality file mapping. Output file names are preserved as required by the provider and do not overwrite existing AMD providers in the product directory.
 
-### B2. Veyra 适配层
+### B2. Veyra adaptation layer
 
-在现有 `FsrSrBackend` 内新增显式实验 provider 分支，复用 graph 入口和资源生命周期；由绝对路径、精确版本与调用方槽位 ABI 区分，不另建重复 backend，也不把 4.1 provider 伪装成现有 AMD 3.1 provider：
+in existing `FsrSrBackend` An explicit experimental provider branch is added to reuse the graph entry and resource life cycle; it is distinguished by the absolute path, precise version and caller slot ABI, without creating a duplicate backend or disguising the 4.1 provider as an existing AMD 3.1 provider:
 
-- provider 路径、版本、哈希和实验状态显式记录。
-- 查询版本后只选择确实为 4.1.1 INT8 的 provider；未知版本拒绝创建。
-- 资源尺寸、dispatch 线程组、quality ratio、HDR 输入能力和 reset 合同逐项适配。
-- Veyra 视频 guidance 只有估计光流和常量/代理 depth；按现有 current→previous、post-SR 像素单位合同传入，保留低置信度衰减。
-- 不制造 jitter：视频没有真实引擎抖动；固定零 jitter 必须记录为视频模式限制。
-- provider 创建/dispatch 失败时按帧或会话级回退现有 FSR 3.1/普通缩放，不锁死播放。
-- seek、scene cut、PTS discontinuity、capture drop、resize、pause/resume、source switch、device lost 原子 reset。
+- Provider path, version, hash, and experimental status are logged explicitly.
+- After querying the version, only select the provider that is indeed 4.1.1 INT8; unknown versions refuse to be created.
+- Resource size, dispatch thread group, quality ratio, HDR input capability and reset contract are adapted one by one.
+- Veyra video guidance only estimates optical flow and constant/agent depth; passed in according to the existing current→previous, post-SR pixel unit contract, retaining low-confidence attenuation.
+- Don't make jitter: Video has no real engine jitter; fixed zero jitter must be logged as a video mode limitation.
+- When provider creation/dispatch fails, fallback to existing FSR 3.1/normal scaling on a frame or session level basis without locking playback.
+- seek, scene cut, PTS discontinuity, capture drop, resize, pause/resume, source switch, device lost atomic reset.
 
-### B3. 实验探针和 A/B
+### B3. Experimental Probes and A/B
 
-增加独立探针或扩展现有 `fsr_probe`，只组装产品 backend：
+Add stand-alone probes or extend existing `fsr_probe`, only assemble the product backend:
 
-- 固定单帧、连续序列、reset 和 destroy；记录 provider 版本及每次 dispatch GPU 时间。
-- 720p→1080p、1080p→1440p/2160p、2160p 原生、不同宽高比和奇数尺寸。
-- 静态文字、细线、头发、纹理、快速移动、遮挡、scene cut、字幕前后。
-- 对照普通缩放、现有 FSR 3.1、DLSS SR/VSR；同一输入帧、同一 PTS、同一输出尺寸。
-- 记录显存、GPU 利用率、掉帧、设备移除、长时间稳定性和画质差异；不能只验证 Create 成功。
+- Fixed single frame, continuous sequence, reset and destroy; record provider version and each dispatch GPU time.
+- 720p→1080p, 1080p→1440p/2160p, 2160p native, different aspect ratios and odd sizes.
+- Static text, thin lines, hair, texture, fast movement, occlusion, scene cut, before and after subtitles.
+- Compared to normal scaling, existing FSR 3.1, DLSS SR/VSR; same input frame, same PTS, same output size.
+- Records video memory, GPU utilization, frame drops, device removal, long-term stability, and image quality differences; cannot just verify that Create was successful.
 
-通过条件：至少两段各不超过 300 秒的持续处理无设备移除/卡死，记录两段之间是否重启，不能冒充连续十分钟；所有 reset 场景可恢复；相同素材动态 A/B 没有系统性拖影/闪烁/文字破碎。分别报告各分辨率的 GPU 时间、显存及可实时帧率，不承诺所有显卡原生 4K 实时。画质或稳定性未通过时保持隔离诊断入口；单纯性能不足应给出可用的尺寸/质量档及离线导出结果，不把整个后端一概判为不能用。
+Passing conditions: at least two segments of continuous processing lasting no more than 300 seconds each without device removal/stuck, recording whether restarts occur between the two segments, and not pretending to last for ten minutes; all reset scenes can be restored; dynamic A/B of the same material has no systematic smearing/flickering/broken text. The GPU time, video memory and real-time frame rate of each resolution are reported separately, and there is no guarantee that all graphics cards will be natively 4K real-time. If the image quality or stability fails, the isolated diagnostic entry should be kept; if the performance is simply insufficient, the available size/quality files and offline export results should be given, and the entire backend should not be judged as unusable.
 
-### B4. 硬件矩阵
+### B4. Hardware Matrix
 
-先在能运行 INT8 provider 的 NVIDIA 卡上完成证据，再分别测试 RTX 30、RTX 40、RTX 50。不能用上游 GTX 1650 报告代替 Veyra 测试，也不能用 RTX 50 的结果替代 30/40。每张卡记录驱动版本、显存、provider 身份、输入尺寸、质量档、平均/P95 GPU 时间和失败码。
+First complete the evidence on an NVIDIA card that can run the INT8 provider, and then test RTX 30, RTX 40, and RTX 50 respectively. You can't substitute upstream GTX 1650 reports for Veyra testing, nor can you substitute RTX 50 results for 30/40. Each card records driver version, video memory, provider identity, input size, quality level, average/P95 GPU time and failure code.
 
-FSR 4.1 实验不修改 NVAPI 伪装、DLSS MFG 解锁或现有 FG 调度；这三者分别记录，以便定位是 provider、资源合同还是帧调度造成的失败。
+The FSR 4.1 experiment does not modify NVAPI camouflage, DLSS MFG unlocking, or existing FG scheduling; these three are recorded separately to locate the failure caused by the provider, resource contract, or frame scheduling.
 
-## 许可与发布门
+## Licensing and Release Gate
 
-- Veyra 源码仍不包含 NVIDIA SDK/runtime、AMD 官方 DLL、FSR4 提取数据或本地构建 DLL。
-- 发生源码移植时，在 `THIRD_PARTY_NOTICES.md` 增加固定仓库、提交、许可证、文件清单和 Veyra 改动；只借鉴参考项目不复制实现时也记录来源。
-- RTX Video SDK 运行库适用 NVIDIA SDK 许可证，不能重新标为 GPL/MIT；发布前需要独立的 runtime manifest 和用户授权。
-- FSR 4.1 研究 provider 的上游源码为 MIT，但 AMD 官方数据、提取字节和各 SDK 文件按其逐文件许可处理；不能把研究仓库的 README 当成分发授权。
-- Video HDR 代码通过验收后仍不自动发布；新的运行库进入 Release 需要当前对话单独授权。
+- Veyra source code still does not contain NVIDIA SDK/runtime, AMD official DLL, FSR4 extraction data or native build DLL.
+- When source code migration occurs, in `THIRD_PARTY_NOTICES.md` Added fixed repositories, commits, licenses, file lists, and Veyra changes; only borrows from reference projects and records sources when not copying implementations.
+- The RTX Video SDK runtime library applies to the NVIDIA SDK license and cannot be relabeled as GPL/MIT; independent runtime manifest and user authorization are required before release.
+- The upstream source code of the FSR 4.1 research provider is MIT, but AMD official data, extracted bytes, and each SDK file are processed according to their file-by-file license; the README of the research repository cannot be regarded as a distribution authorization.
+- Video HDR code will not be released automatically after passing acceptance; new runtime libraries entering Release require separate authorization from the current session.
 
-## 交付顺序
+## Delivery order
 
-1. 建立 Video HDR 隔离分支、状态存档和本地 TrueHDR 身份记录。
-2. 完成颜色合同拆分、TrueHDR backend、共享 graph 和 SDR HDR10 显示。
-3. 完成 Main10 导出、字幕/OSD、设置保存、回退和专项日志。
-4. 运行 Video HDR 自动门与实机矩阵；未通过项写明，不用旧 HDR 记录替代。
-5. 从 HDR 稳定提交建立 FSR4 实验分支，构建上游 provider smoke。
-6. 接入 FsrSrBackend 实验分支和独立探针，完成本机 A/B 并记录硬件矩阵缺项。
-7. 只有两阶段证据齐全后才讨论 UI 默认项、Release runtime 和版本号。
+1. Establish Video HDR isolation branches, state archives, and local TrueHDR identity records.
+2. Complete color contract splitting, TrueHDR backend, shared graph and SDR HDR10 display.
+3. Complete Main10 export, subtitles/OSD, settings save, rollback and special log.
+4. Run the Video HDR automatic gate with the real machine matrix; if the failed item is specified, do not replace it with the old HDR recording.
+5. Establish FSR4 experimental branch from HDR stable commit and build upstream provider smoke.
+6. Connect to the FsrSrBackend experimental branch and independent probe to complete local A/B and record missing items in the hardware matrix.
+7. UI defaults, Release runtime, and version numbers are discussed only after the two-stage evidence is complete.
 
-## 执行记录
+## Execution record
 
-2026-09-18：已完成文档刷新及 Video HDR 首轮实现。最终颜色路线选择 RGBA8 SDR -> TrueHDR FP16 scRGB（1=80 nit）-> 既有 HDR sink，非直接 PQ 输出。共用图、live 参数、schema 20 保存、请求/生效状态、SDR 显示回退、HEVC Main10 导出已接入。
+2026-09-18: Document refresh and first round of Video HDR implementation completed. The final color route selection is RGBA8 SDR -> TrueHDR FP16 scRGB (1=80 nit) -> existing HDR sink, non-direct PQ output. Shared graph, live parameters, schema 20 saving, request/validation status, SDR display fallback, HEVC Main10 export has been accessed.
 
-RTX 5070 / 616.56：Create/Evaluate/Release 0x1、SEH 0；HDR 独立、2X/4X/6X、NR+DLSS SR+6X、原生 HDR 回归通过。90 帧导出为 Main10/P010 等价编码、BT.2020/PQ，开发期 ffprobe/解码通过；移走 TrueHDR 后导出 SDR 通过。预设 roundtrip/迁移通过。实际 HDR 显示（当前 Windows HDR 未开启）、跨屏、物理采集、PS5 和 RTX 30/40 未执行，不据离屏测试宣称全链路实卡验收。
+RTX 5070 / 616.56: Create/Evaluate/Release 0x1, SEH 0; HDR independent, 2X/4X/6X, NR+DLSS SR+6X, native HDR regression passed. 90 frames are exported to Main10/P010 equivalent encoding, BT.2020/PQ, and passed ffprobe/decoding during the development period; exporting SDR after removing TrueHDR passed. Default roundtrip/migration pass. Actual HDR display (currently Windows HDR is not turned on), cross-screen, physical capture, PS5 and RTX 30/40 are not implemented, and full-link real card acceptance is not claimed based on off-screen testing.
 
-FSR provider 已从固定上游提交在外部目录生成/构建，完成六槽资源与同队列 reset 适配。CPU smoke、RTX 5070 真实影片和合成序列、奇数尺寸、NR+HDR+6X 组合均通过；首次创建耗时 23.7 秒，后续进程约 0.5 秒，不能忽略冷启动成本。画质尚未通过正式开放标准，保持诊断入口；30/40、实际 HDR 显示和完整动态场景矩阵未执行。实际命令和结果见 WORKLOG 与 LOCAL_HDR_FSR41_TEST_2026-09-18.md。
+The FSR provider has been generated/built in the external directory from the fixed upstream submission, and the six-slot resource has been adapted to the same queue reset. CPU smoke, RTX 5070 real video and synthetic sequences, odd sizes, NR+HDR+6X combination all passed; the first creation took 23.7 seconds, and subsequent processes took about 0.5 seconds. The cold start cost cannot be ignored. Image quality has not yet passed a formal open standard, diagnostic entry remains; 30/40, actual HDR display and full dynamic scene matrix have not been implemented. See WORKLOG and LOCAL_HDR_FSR41_TEST_2026-09-18.md for actual commands and results.

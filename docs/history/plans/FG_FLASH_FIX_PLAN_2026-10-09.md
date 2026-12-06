@@ -1,25 +1,25 @@
-# HDR 补帧闪黑兼容修复与现场证据
+# HDR frame generation flash black compatibility repair and field evidence
 
-用户提供 diagnostic ZIP 与日志44，确认诊断版不闪、原版闪，授权排查修复并在收尾关机。本轮从 main `dbfceabee804cd81bac4a4781f0b7b4cf272902e` 开隔离分支 `codex/fg-flash-fix-20261009`；不包含新 main 合并或公开发布。历史 UI 冻结不覆盖本次明确授权的 presenter 修复。单进程测试≤300秒，构建≤900秒，无子 Agent、竞争负载或驱动/用户配置修改。
+The user provides the diagnostic ZIP and log 44, confirms that the diagnostic version does not flash and the original version flashes, authorizes troubleshooting, repairs and shuts down at the end. This round starts from main `dbfceabee804cd81bac4a4781f0b7b4cf272902e` Open an isolated branch `codex/fg-flash-fix-20261009`; Does not contain new main merges or public releases. Historical UI freezes do not override this explicitly authorized presenter fix. Single process test ≤300 seconds, build ≤900 seconds, no sub-agents, competing loads or driver/user configuration modifications.
 
-## 已知事实与不能推断的内容
+## Known facts and what cannot be inferred
 
-- ZIP EXE SHA256 与交付诊断版一致。它在约28.6秒实际采集期间记录3278次呈现，源纹理及交换链9点均未全黑，Present全部成功；这不是90秒连续视频测试，也不代表面板实际扫描验证。
-- 与原版末次设置对齐：RTX5090/617.42、4K PQ HDR59.94、DLSS2X、AMD光流、NR4K+1440p、原始时间戳、VSync队列1；原版最后一段约65秒，诊断版约29秒，不能当等长A/B。
-- 诊断版逐呈现额外18次单像素GPU拷贝与额外资源屏障，使用私有配置并关闭QML磁盘缓存。取样仅在退出时读取，无逐帧CPU fence等待。它会改变GPU时间与访问路径，不能以“不闪”证明已经修复。
-- 租约/producer→consumer→producer GPU fence及同线程有界调度暂未发现确定越界。不能将推测写成确定驱动、NGX或采集卡故障。
+- ZIP EXE SHA256 is consistent with the delivered diagnostic version. It recorded 3278 presentations during the actual capture period of approximately 28.6 seconds. Neither the source texture nor the swap chain were completely black at 9 o'clock, and all Presents were successful; this is not a 90-second continuous video test, nor does it represent actual scan verification of the panel.
+- Aligned with the last settings of the original version: RTX5090/617.42, 4K PQ HDR59.94, DLSS2X, AMD optical flow, NR4K+1440p, original timestamp, VSync queue 1; the last segment of the original version is about 65 seconds, and the diagnostic version is about 29 seconds. It cannot be used as equal-length A/B.
+- The diagnostic version renders an additional 18 single-pixel GPU copies per pixel with additional resource barriers, using a private configuration and turning off QML disk caching. Samples are only read on exit, no frame-by-frame CPU fence wait. It will change the GPU time and access path, and "no flashing" cannot be used to prove that it has been fixed.
+- Lease/producer→consumer→producer GPU fence and same-thread bounded scheduling have not yet been found to be out of bounds. Speculation cannot be written as a definite driver, NGX, or capture card failure.
 
-## 候选与最小实现范围
+## Candidates and minimum implementation scope
 
-NVIDIA HDR10 + 应用侧补帧使用独立合成纹理，再通过GPU完整复制到交换链。目的：保留诊断实验中改变最终GPU访问路径的方向，用实际最终图像复制代替读取像素、空转或额外睡眠。原帧和生成帧采用同一链路；不改媒体时间、补帧倍率、过期判断、算法或显示同步。
+NVIDIA HDR10 + application-side frame generation uses independently synthesized textures, which are then completely copied to the swap chain through the GPU. Purpose: Preserve the direction of changing the final GPU access path in diagnostic experiments, replacing reading pixels, idling or extra sleep with actual final image copies. The original frame and the generated frame use the same link; the media time, frame generation multiplier, expiration judgment, algorithm or display synchronization are not changed.
 
-只改 `VideoPresenter.h/.cpp` 及必要回归脚本/测试/文档。单个与实际交换链同尺寸/格式的 DEFAULT 纹理，有界复用；正常逐帧仅GPU屏障/CopyResource，无CPU像素回读/新fence等待。重建必须在呈现队列排空后，分配失败明确记录并回退现有直接路径。SDR/非NVIDIA/关闭补帧/XeSS保持现有路径。测试环境变量允许切回直接路径，便于同EXE同配置A/B。
+Only change `VideoPresenter.h/.cpp` and necessary regression scripts/tests/documents. A single DEFAULT texture with the same size/format as the actual swap chain, bounded multiplexing; normal frame-by-frame only GPU barrier/CopyResource, no CPU pixel readback/new fence waiting. Rebuilding must occur after the render queue is drained, allocation failures are logged explicitly and fallback to the existing direct path. SDR/non-NVIDIA/turn off frame generation/XeSS keep existing path. Test environment variables allow switching back to the direct path, making it easier to configure A/B with the EXE.
 
-## 验收与交付
+## Acceptance and delivery
 
-1. 编译全部受 presenter 布局改变影响的3个产品源文件，链接GUI与定向原生回归；缓存构建及运行组件前后SHA保持。
-2. 无损HDR10像素一致、原帧/生成帧、窗口/全屏、resize/rebuild/close、开启/关闭补帧、SDR及无增强回归。D3D12 debug错误为0。正常GUI不加像素探针。
-3. GTA6 4K视频/1080 NR普通负载对照，记录最终合成GPU耗时、FPS、固定纹理内存；不得以短测或时间戳替代物理扫描。
-4. 本地可回退候选+精确源码/哈希/说明；37个原工作树及495份脏文件独立基线保持。主报告如实区分“兼容候选”与“5090现场确认”。保存全部证据后按用户要求关机，无强制结束其它应用。
+1. Compile all three product source files affected by the presenter layout change, link the GUI and directed native regression; cache the build and maintain SHA before and after running the component.
+2. Lossless HDR10 pixel consistency, original frame/generated frame, window/full screen, resize/rebuild/close, open/close frame generation, SDR and non-enhanced regression. D3D12 debug error is 0. Normal GUI does not add pixel probes.
+3. GTA6 4K video/1080 NR normal load comparison, recording final synthesis GPU time, FPS, fixed texture memory; short measurements or timestamps are not allowed to replace physical scanning.
+4. Local rollback candidates + accurate source code/hash/description; 37 original working trees and 495 dirty files independent baseline maintenance. The main report faithfully differentiates between "Compatible Candidates" and "5090 Field Confirmed". After saving all the evidence, shut down the machine as required by the user without forcing the end of other applications.
 
-所有产物：`E:/项目/Veyra/{reports,tests,logs,tmp,test-packages}/fg-flash-fix-20261009`。开工基线：reports目录的 `pre-document-state.json`（不可改写）。
+All products:`E:/项目/Veyra/{reports,tests,logs,tmp,test-packages}/fg-flash-fix-20261009`. Start baseline: reports directory `pre-document-state.json`(cannot be rewritten).

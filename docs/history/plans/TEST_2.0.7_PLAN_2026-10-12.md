@@ -1,24 +1,24 @@
-# 2.0.7 本地整合测试包
+# 2.0.7 Local integration test package
 
-用户授权将 Claude 最新 XeSS 已验修复及各分支已完成修复合入本地 main，构建 2.0.7 测试包。起点 main a167831；独立分支 codex/test-2.0.7-20261012。66 旧工作树、509 脏文件、来源 tip 由 archives/test-2.0.7-20261012/start.json 和已 verify 的增量 bundle 保护，原树不改。
+The user is authorized to merge Claude's latest XeSS verified repairs and completed repairs of each branch into the local main to build the 2.0.7 test package. Starting point main a167831; independent branch codex/test-2.0.7-20261012. 66 old working tree, 509 dirty files, source tip are protected by archives/test-2.0.7-20261012/start.json and verified incremental bundle, and the original tree remains unchanged.
 
-## 合并范围
+## scope
 
-- Claude e46bbdf：包含 Codex f0fafdf 的 XeSS 光流接线和 FSR-only 光流初始化修复；新增 NVIDIA 前后向一致性、AMD FidelityFX 认领检查及默认开启的边缘神盾开关。Automatic 零运动与 NR/SR guidance 保持原路径。
-- Codex d883216：包含 34f479e 的异常短采集时间戳误重置修复、专业模式原生视频与 QML 实际区域统一及测试。
-- 已在 main 的 UI、字幕、播放列表、采集保存、VFG 混合档、DLSS 4.5 SR、卡死/叠加兼容与音频修复保留。不重合并旧 RTSS 研究、已结束诊断或被撤回的 SR/性能实验。
-- 文档冲突保留双方记录；翻译按 (zh,ctx) 保留 main 全部值，补入 Claude 四条新键。只做有证据的必要整合适配。
+- Claude e46bbdf: Includes XeSS optical flow wiring and FSR-only optical flow initialization fixes for Codex f0fafdf; adds NVIDIA forward and backward consistency, AMD FidelityFX claim check and edge shield switch turned on by default. Automatic zero motion and NR/SR guidance maintain original path.
+- Codex d883216: Contains 34f479e abnormally short capture timestamp incorrect reset fix, professional mode native video and QML real area unification and testing.
+- Already maintained in main's UI, subtitles, playlists, capture saves, VFG mixes, DLSS 4.5 SR, freeze/overlay compatibility and audio fixes. Do not merge old RTSS studies, closed diagnostics, or withdrawn SR/Performance experiments.
+- Document conflicts are recorded by both parties; the translation key (zh, ctx) retains all the values of main and adds Claude's four new keys. Only make necessary integration matches based on evidence.
 
-## 构建与验收
+## Build and Acceptance
 
-1. 完整配置并构建当前应用和有关测试目标；版本资源 2.0.7.0、显示 2.0.7-test。依赖沿用已审 SDK，明确 DeckLink，FFmpeg 保留 PS5 slices256 与 zlib 字幕支持；不改运行库/驱动/模型。
-2. 定向回归 XeSS motion、FSR-only、采集 cadence、图/设置/预设、呈现生命周期、HDR、字幕及 UI 契约；每测试子进程不超过 300 秒、单次构建不超过 900 秒。
-3. GTA VI 原生 4K 输入、内部 1080p NR：XeSS 开关、后端/倍率/运动来源切换、重启保存；专业窗口实际 HWND 与播放条边界回归，GPU/软件 UI。保持 33ms 统计和 250ms 状态发布，不加入生产 Timer 或提高 GPU 优先级。
-4. GPU 无竞争时核对必要性能与开关增量；只报告本机 RTX 5070 的软件/GPU 指标，不冒充 AMD 实卡、物理屏幕刷新/端到端延迟或长期显存验收。
-5. 封存实测产品源码后本地 main --no-ff 合并，核对完整 Git 树及旧树/脏文件。制作 NVIDIA、AMD 两个完整便携测试包，审计 PE、全部文件、运行组件 manifest、许可证、源码/依赖源码及 ZIP 哈希，并使用最终包私有 data-dir 冷启动。
+1. Completely configure and build the current application and related test targets; version resource 2.0.7.0, display 2.0.7-test. Dependencies continue to use the reviewed SDK, DeckLink is clear, and FFmpeg retains PS5 slices256 and zlib subtitle support; the runtime library/driver/model is not changed.
+2. Directional regression XeSS motion, FSR-only, capture cadence, graph/settings/presets, rendering lifecycle, HDR, subtitles and UI contracts; No more than 300 seconds for each sub-process tested and no more than 900 seconds for a single build.
+3. GTA VI native 4K input, internal 1080p NR: XeSS switch, backend/magnification/motion source switch, restart save; professional window actual HWND and playback bar boundary return, GPU/software UI. Keep 33ms statistics and 250ms status publishing without adding production timers or increasing GPU priority.
+4. Checks necessary performance and switch increments when there is no GPU competition; only reports software/GPU metrics for the native RTX 5070, without pretending to be an AMD real card, physical screen refresh/end-to-end latency, or long-term memory acceptance.
+5. After sealing the measured product source code, merge it locally with main --no-ff and check the complete Git tree and old trees/dirty files. Create two complete portable test packages for NVIDIA and AMD, audit the PE, all files, running component manifest, license, source code/dependency source code and ZIP hash, and use the final package private data-dir to cold start.
 
-产物统一 E:/项目/Veyra/{archives,build,tests,logs,tmp,reports,test-packages}/test-2.0.7-20261012。原测试包/正式包不覆盖。当前授权不包含 GitHub push、Release、上传或关机。未验证项和失败证据写入报告及 WORKLOG。
+Product unified E:/项目/Veyra/{archives,build,tests,logs,tmp,reports,test-packages}/test-2.0.7-20261012. The original test package/official package is not covered. Current authorization does not include GitHub push, Release, upload, or shutdown. Unvalidated items and failure evidence are written to reports and WORKLOG.
 
-## 构建前追加的采集格式约束
+## Capture format constraints appended before building
 
-用户要求先选分辨率再选格式，MJPEG 标红并括号“不建议使用”，实际不存在的组合弹错误而不换格式。首次新设备不默认选分辨率；有效历史设置继续恢复。分辨率/帧率改变清空具体格式，列表仅显示设备在所选两轴下提供的完整媒体身份。无效 key、驱动拒绝及连接失败均明确报错，压缩连接/解码失败不再自动转 RGB；显式诊断 RGB 入口保留。草稿两轴按设备写入现有 JSON，capture-preferences.v1 格式不升级。增加严格组合/MJPEG 单测、红色菜单 Qt 测试、新设备/草稿重启/无效选择/全格式可达及原保存/继续/自动恢复真实 GUI 回归。
+The user is required to select the resolution first and then the format. MJPEG is marked in red with "not recommended" in parentheses, and the combination that does not actually exist causes an error without changing the format. The resolution will not be selected by default for a new device for the first time; valid historical settings will continue to be restored. Resolution/Framerate changes clear the specific format and the list only shows the full media identity provided by the device in the selected two axes. Invalid keys, driver rejections and connection failures are all clearly reported as errors. Compression connection/decoding failures are no longer automatically converted to RGB; explicit diagnostic RGB entries are retained. Draft two axes write existing JSON by device, and the capture-preferences.v1 format is not upgraded. Added strict combination/MJPEG single test, red menu Qt test, new device/draft restart/invalid selection/full format reachable and original save/continue/auto-restore real GUI return.

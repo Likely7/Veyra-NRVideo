@@ -1,98 +1,98 @@
-# 5060、命名调色预设与图形字幕修复
+# 5060. Named color grading presets and graphic subtitle repairs
 
-## 基线与范围
+## Baseline and Range
 
-- 用户授权本地修复、构建验收、报告后关机；不发布、不推送。
-- 基线 `050811b`，存档 `checkpoint/pre-5060-presets-subtitles-20260918`。
-- 隔离分支 `codex/5060-presets-subtitles-20260918`，工作区沿用 `E:/项目/Veyra/worktrees/frame-pacing-20260918`。
-- 构建沿用 `E:/项目/Veyra/build/frame-pacing-20260918`；新增证据、日志、临时文件分别放 `E:/项目/Veyra/{tests,logs,tmp}/5060-presets-subtitles-20260918`。
+- The user authorizes local repair, build acceptance, and shutdown after reporting; no publishing or pushing.
+- baseline `050811b`, archive `checkpoint/pre-5060-presets-subtitles-20260918`. 
+- Isolate branch `codex/5060-presets-subtitles-20260918`, the workspace inherits `E:/项目/Veyra/worktrees/frame-pacing-20260918`. 
+- Build inheritance `E:/项目/Veyra/build/frame-pacing-20260918`;Place new evidence, logs, and temporary files separately `E:/项目/Veyra/{tests,logs,tmp}/5060-presets-subtitles-20260918`. 
 
-## 实施与验收
+## Implementation and acceptance
 
-1. 对照5060完整日志与UI能力/状态流，修复有证据的开启或状态问题；不以GPU占用反推限帧原因。本机5070测试不冒充5060验收。
-2. 调色保存入口提供命名、重名处理、失败反馈，验证磁盘持久化与重新加载。
-3. 复用FFmpeg图形字幕解码器和现有FG后字幕层，支持位置、透明度、时间、清屏与切换，缓存有界；验证真实解码及显示，不把文字转换冒充图形字幕。
-4. 构建相关目标，运行针对性单测、集成测试与实际GPU/界面验证。记录失败、未验证范围与可用构建。
+1. Compare the 5060 complete log with the UI capability/status flow to fix evident startup or status issues; do not use GPU usage to infer the cause of the frame limit. The native 5070 test does not pretend to be 5060 acceptance.
+2. The color saving entrance provides naming, rename processing, failure feedback, and verification of disk persistence and reloading.
+3. Reuse the FFmpeg graphic subtitle decoder and the existing FG post-subtitle layer, support position, transparency, time, screen clearing and switching, and the cache is bounded; verify the true decoding and display, and do not convert text into posing as graphic subtitles.
+4. Build relevant targets and run targeted single tests, integration tests and actual GPU/interface verification. Log failures, unverified scopes, and available builds.
 
-## 实施结果（2026-09-19 本地时间）
+## Implementation results (2026-09-19 local time)
 
-### 5060：修正误分类，保留尚未确定的原因
+### 5060: Correct misclassification, retain undetermined reasons
 
-用户日志 `C:/Users/123/Desktop/5060补帧受限，显卡占用百分之5.log` 中两个处理图均 `sr=0 nr=0 fg=0 nvof=0`，生成数为零，没有 NGX 初始化失败或用户启用效果的记录。因此不能声称该日志证明了 DLSS 在 5060 上调用失败，也不能把低占用等同于显卡算力不足。
+User log `C:/Users/123/Desktop/5060 frame generation is limited, the graphics card takes up 5%.log` Both processing figures in the `sr=0 nr=0 fg=0 nvof=0`, the build count is zero, and there are no records of NGX initialization failures or user-enabled effects. Therefore, we cannot claim that this log proves that DLSS calls failed on the 5060, nor can we equate low usage with insufficient graphics card computing power.
 
-2560x1440 YUY2 会话标称60fps、实际约40fps，出现逐帧 `PtsDiscontinuity`（reason10）重置；1920x1080 会话实际约60fps。25ms间隔未超过现有41.67ms断点阈值，旧日志不足以区分设备 discontinuity 标记与原始时间戳异常。没有擅自忽略驱动标记、伪造连续时间戳或取消真实历史 reset。
+2560x1440 YUY2 session nominal 60fps, actual about 40fps, frame by frame `PtsDiscontinuity`(reason10) Reset; 1920x1080 session actual ~60fps. The 25ms interval does not exceed the existing 41.67ms breakpoint threshold, and the old log is insufficient to distinguish the device discontinuity mark from the original timestamp anomaly. There is no attempt to ignore driver flags, falsify consecutive timestamps, or cancel real history resets.
 
-- 状态面板按实际采集速率计算输出目标，区分“输入帧率不足”“输入时间线异常”“补帧调度降档”“输出未达标”；关闭FG时不报补帧降档。40fps输入输出160fps的4X不再因未达标称240fps而误判FG受限。
-- 新增限频 `capture-discontinuity` 日志，包含 driverFlag、clockBreak、原始PTS、回调间隔与样本时间，供该用户复测定位。
-- 基线已有仅开补帧自动打开总增强/光流的修复，本次真实UI回归确认 DLSS/XeSS 单独选择均能生成帧、NR未执行；不将基线修复重复算作本次新增。
-- **5060 实卡根因仍未完全确定，未宣称已经根治。** 下一步唯一远端任务：该用户在此构建明确选择DLSS4X后复现并回传新日志；核对设置事务与新增时间线原因，再决定设备兼容处理。本机5070结果不代替5060/616.92验收。
+- The status panel calculates the output target based on the actual capture rate, and distinguishes "insufficient input frame rate", "input timeline abnormality", "frame generation scheduling downshift" and "output not up to standard"; frame generation downshift is not reported when closing FG. The 4X with 40fps input and output 160fps no longer misjudges that the FG is limited because it does not reach the nominal 240fps.
+- Added frequency limit `capture-discontinuity` Log, including driverFlag, clockBreak, original PTS, callback interval and sample time, for the user to reset the position.
+- The baseline has only turned on frame generation and automatically turned on the repair of total enhancement/optical flow. This real UI return confirms that DLSS/XeSS can generate frames by selecting alone, and NR is not executed; repeated baseline repairs will not be counted as this new addition.
+- **5060 The root cause of real cardia has not yet been fully determined, and it has not been claimed to have been cured. ** The only remote task in the next step: After the user explicitly selects DLSS4X in this build, it will reproduce and send back new logs; check the setting transaction and the reason for the new timeline, and then decide on device compatibility. The local 5070 result does not replace the 5060/616.92 acceptance.
 
-### 命名调色预设
+### Name a color grading preset
 
-根因是保存/应用/删除/导出/导入五个按钮重叠在同一位置；实测又发现调整窗口大小时布局读取旧面板宽度，窄窗口按钮会落到可视区外。
+The root cause is that the five buttons of Save/App/Delete/Export/Import overlap in the same position; actual testing also found that when the window is resized, the layout reads the old panel width, and the narrow window buttons will fall outside the visual area.
 
-已修复两组工具栏的分列换行与当前宽度布局，名称框有“预设名称”占位。保存要求名称非空，同名确认覆盖，失败弹出明确原因，成功更新选中项和状态。入口：专业模式 → 调色 → 填名称 → 保存为预设。保存至当前应用本地数据目录的 `color-looks.v1`；本机构建为 `E:/项目/Veyra/build/frame-pacing-20260918/runtime_local/color-looks.v1`。
+The column wrapping and current width layout of the two sets of toolbars have been fixed, and the name box has a "default name" placeholder. Saving requires a non-empty name, confirmation of overwriting with the same name, a pop-up with clear reasons for failure, and successful update of selected items and status. Entrance: Professional mode → Color correction → Fill in the name → Save as preset. Saved to the local data directory of the current application `color-looks.v1`;Natively built as `E:/项目/Veyra/build/frame-pacing-20260918/runtime_local/color-looks.v1`. 
 
-### 图形字幕
+### graphic subtitles
 
-复用现有FFmpeg的PGS/DVD/DVB解码器，支持MKV内嵌位图字幕；保留作者画布、多个矩形、调色板、透明度、起止时间及清屏事件。在现有FG后的字幕层显示，随视频区域缩放和平移；字幕菜单沿用主/副轨选择。
+Reuse the existing FFmpeg PGS/DVD/DVB decoder and support MKV embedded bitmap subtitles; retain the author canvas, multiple rectangles, color palette, transparency, start and end time, and screen clear events. The subtitle layer is displayed behind the existing FG, zooming and panning with the video area; the subtitle menu follows the main/sub track selection.
 
-缓存采用索引色游程数据与共享不可变图像，沿用异步渐进加载；正常视频处理未新增GPU像素回读。未重编译/替换FFmpeg，PS5 H.264 slice补丁和dav1d依赖保持。
+The cache uses indexed color run data and shared immutable images, and continues to use asynchronous progressive loading; no new GPU pixel readback is added for normal video processing. FFmpeg is not recompiled/replaced, PS5 H.264 slice patch and dav1d dependencies remain.
 
-边界：缓存上限仍为全文件64MiB/12万cue，达到上限会在轨道注记中报告后续未加载；多图形语言的长片需要后续按需缓存改造，不能保证任意数量轨道整片都容纳。位图不能通过字体/字号设置重新排字，不新增OCR或导出烧录字幕。未用用户真实PGS长片验收，已用有效封装样本验证三种解码器。
+Boundary: The upper limit of the cache is still 64MiB/120,000 cues for the full file. When the upper limit is reached, subsequent non-loading will be reported in the track notes; feature films in multiple graphics languages require subsequent on-demand cache modifications, and there is no guarantee that any number of tracks can be accommodated in the entire film. Bitmaps cannot be retyped through font/font size settings, and OCR cannot be added or burned subtitles can be exported. The user's real PGS long film has not been used for acceptance, and the three decoders have been verified using valid packaging samples.
 
-## 实际验收
+## Actual acceptance
 
-| 检查 | 结果 |
+| examine | result |
 | --- | --- |
-| Release构建、UI合同、ColorLookStore、LiveTiming、RepairContract | 通过；命名保存、原子写入、损坏文件保护、状态误分类回归均通过 |
-| 调色UI烟测 | 保存、应用恢复实际参数、删除通过 |
-| 跨进程界面操作 | 1180/900像素宽按钮命中、中文名称保存、真正退出重启后找回通过 |
-| PGS/DVD/DVB解码集成 | 三者通过；时间、清屏、随机/后退查找、位置、透明度等检查 |
-| 图形字幕实际窗口 | 像素差分验证窗口/缩放/全屏两个作者位置、开关、定时清屏通过；截图留存 |
-| Money Heist 文本回归 | 32轨均可用、15720cue；异步渐进结果可用，完整扫描约10.1秒，不等同首帧等待时间 |
-| RTX5070 DLSS2X/4X/6X | 各15秒，实际原帧增量358/358/360、生成增量358/1074/1800，零预览跳帧；媒体速度约0.996，干净退出 |
-| 冷启动只开FG界面 | DLSS和XeSS均实际光流/生成成功，NR未执行 |
-| VC-007PRO 4K30 NV12 + NR实时1080 + DLSS4X | 10秒预热后15秒测量，449输入、1347生成、零采集丢帧，正常退出 |
+| Release build, UI contract, ColorLookStore, LiveTiming, RepairContract | Passed; named saving, atomic writing, damaged file protection, and state misclassification regression all passed |
+| Color UI smoke test | Save, apply, restore actual parameters, delete passed |
+| Cross-process interface operations | 1180/900 pixel wide button hit, Chinese name saved, real exit and retrieval after restart |
+| PGS/DVD/DVB decoding integration | Passed all three; time, clear screen, random/backward search, location, transparency and other checks |
+| Graphics subtitle actual window | Pixel difference verification window/zoom/full screen two author positions, switches, timed screen clearing pass; screenshots are retained |
+| Money Heist Text Return | All 32 tracks are available, 15720cue; asynchronous progressive results are available, the complete scan is about 10.1 seconds, not equal to the first frame waiting time |
+| RTX5070 DLSS2X/4X/6X | 15 seconds each, the actual original frame increment is 358/358/360, the generated increment is 358/1074/1800, zero preview frame skipping; the media speed is about 0.996, clean exit |
+| Cold start only opens the FG interface | Both DLSS and XeSS actual optical flow/generation is successful, NR is not executed |
+| VC-007PRO 4K30 NV12 + NR Live 1080 + DLSS4X | Measured 15 seconds after 10 seconds of warm-up, 449 input, 1347 generated, zero capture dropped frames, normal exit |
 
-GPU证据：RTX5070/616.56，DLSS `Create result=0x1 (NVSDK_NGX_Result_Success), handle=non-null, seh=0`；Evaluate真实计数和逐帧日志见各 `engine.log`。显示器100Hz，以上为应用生成/提交数，不是物理屏幕刷新数。
+GPU evidence: RTX5070/616.56, DLSS `Create result=0x1 (NVSDK_NGX_Result_Success), handle=non-null, seh=0`;Evaluate real count and frame-by-frame log see each `engine.log`. The monitor is 100Hz. The above is the number of application generation/submissions, not the number of physical screen refreshes.
 
-失败记录：初版PGS封装缺 `-copyts`、转DVD/DVB缺 `-fix_sub_duration`，导致测试样本时间改变，修正后通过。跨进程编辑测试用 `SetWindowTextW` 未写入文本，改用系统封送 `WM_SETTEXT` 后通过。首轮采集 `Run hr=0x800705AA`、零输入（FAIL，证据保留）；正常关闭原先运行的旧版Veyra窗口后，同参数复测通过，符合资源占用冲突，未把该轮失败冒充通过。
+Failure record: The first version of PGS package is missing `-copyts`, Convert to DVD/DVB `-fix_sub_duration`, causing the test sample time to change, and passed after correction. For cross-process editing testing `SetWindowTextW` No text written, use system marshaling instead `WM_SETTEXT` Passed later. first round capture `Run hr=0x800705AA`, zero input (FAIL, evidence retained); after normally closing the old version of Veyra window that was originally running, the retest with the same parameters passed, which is consistent with resource occupation conflicts, and the failure of this round was not passed off as a pass.
 
-未运行无关全量旧delivery脚本（其固定媒体/产物路径仍为旧布局）；本次运行以上针对性构建、CPU、GPU、界面及采集回归。未做长时稳定性、真实5060、30/40系列或远端卡顿复现验收。
+All relevant old delivery scripts have not been run (its fixed media/product path is still the old structure); this time running the above targeted build, CPU, GPU, interface and capture returns. No long-term stability, real 5060, 30/40 series or remote stutter reproduction acceptance has been done.
 
-## 命令与证据
+## Orders and Evidence
 
-工作目录为隔离源码，所有子进程TEMP/TMP设为本任务tmp目录。实际执行的命令形式如下，转码与测试日志均保留：
+The working directory is the isolated source code, and all sub-processes TEMP/TMP are set to the tmp directory of this task. The actual executed command form is as follows, and both transcoding and test logs are retained:
 
 ```powershell
-./scripts/build-isolated.ps1 -Root . -BuildDirectory 'E:/项目/Veyra/build/frame-pacing-20260918' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/5060-presets-subtitles-20260918' -DisplayVersion 1.4.2beta -Targets veyra,veyra_color_look_tests,veyra_subtitle_loading_tests,veyra_bitmap_subtitle_tests,veyra_live_timing_tests,veyra_repair_contract_tests,veyra_ui_contract_tests
-# 后续布局修复另构建 veyra,veyra_bitmap_subtitle_tests,veyra_presentation_pacing_tests
+./scripts/build-isolated.ps1 -Root. -BuildDirectory 'E:/项目/Veyra/build/frame-pacing-20260918' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/5060-presets-subtitles-20260918' -DisplayVersion 1.4.2beta -Targets veyra,veyra_color_look_tests,veyra_subtitle_loading_tests,veyra_bitmap_subtitle_tests,veyra_live_timing_tests,veyra_repair_contract_tests,veyra_ui_contract_tests
+# Subsequent layout repairs will be done by building veyra, veyra_bitmap_subtitle_tests, veyra_presentation_pacing_tests
 python scripts/tests/make-bitmap-subtitle-fixture.py E:/项目/Veyra/tests/5060-presets-subtitles-20260918/bitmap.sup
 ffmpeg -hide_banner -y -copyts -f lavfi -i 'testsrc2=size=1280x720:rate=30:duration=9' -i bitmap.sup -map 0:v -map 1:s -c:v libx264 -preset ultrafast -crf 28 -c:s copy bitmap.mkv
 ffmpeg -hide_banner -y -copyts -fix_sub_duration -i bitmap.mkv -map 0 -c:v copy -c:s dvdsub bitmap-dvd.mkv
-# dvbsub 同上，实际输入/输出均为本任务 tests 下绝对路径
+# dvbsub is the same as above. The actual input/output is the absolute path under tests of this task.
 veyra_bitmap_subtitle_tests.exe <bitmap/bitmap-dvd/bitmap-dvb.mkv>
 veyra_subtitle_loading_tests.exe 'C:/Users/123/Desktop/Money.Heist.2019.S03E02.V2.1080p.NF.WEB-DL.H264.DDP5.1-LeagueNF.mkv'
-veyra_ui_contract_tests.exe <本任务独立测试目录>
-veyra_color_look_tests.exe <本任务独立测试目录>
+veyra_ui_contract_tests.exe <Independent test directory for this task>
+veyra_color_look_tests.exe <Independent test directory for this task>
 veyra_live_timing_tests.exe
 veyra_repair_contract_tests.exe
 veyra.exe <visible-scene.mkv> --smoke-color --smoke-seconds 30
 python scripts/acceptance/ui-bitmap-presets.py E:/项目/Veyra/build/frame-pacing-20260918 E:/项目/Veyra/tests/5060-presets-subtitles-20260918/ui E:/项目/Veyra/tests/5060-presets-subtitles-20260918/bitmap.mkv
-veyra_presentation_pacing_tests.exe E:/项目/Veyra/tests/1.4.2beta/visible-scene.mkv <dlss2/4/6证据目录> -1 0 <2/4/6> 15 normal
+veyra_presentation_pacing_tests.exe E:/项目/Veyra/tests/1.4.2beta/visible-scene.mkv <dlss2/4/6 evidence directory> -1 0 <2/4/6> 15 normal
 veyra.exe E:/项目/Veyra/tests/1.4.2beta/visible-scene.mkv --smoke-fg-only --smoke-seconds 30
-veyra_presentation_pacing_tests.exe capture <capture4-retry证据目录> -1 0 4 15 capture-nr
+veyra_presentation_pacing_tests.exe capture <capture4-retry evidence directory> -1 0 4 15 capture-nr
 ```
 
-- 可运行构建：`E:/项目/Veyra/build/frame-pacing-20260918/veyra.exe`，本机运行库引用保留；不是新的便携发布包。
-- EXE SHA256：`05EB267EEE624538E02A8C452F4EA1D5B804DD884FCD1CD09B838F8E77BFED4E`。
-- 构建/CPU/UI结果：`E:/项目/Veyra/logs/5060-presets-subtitles-20260918`。
-- GPU日志/CSV、位图样本、界面截图及 `ui/result.json`：`E:/项目/Veyra/tests/5060-presets-subtitles-20260918`。
-- 仅清理本任务无效转码中间文件；保留可用构建、有效样本、失败与成功证据。未修改用户源日志/电影文件，没有新包、合并main、推送或发布。
+- Runnable build:`E:/项目/Veyra/build/frame-pacing-20260918/veyra.exe`, the native runtime reference is retained; not a new portable release package.
+- EXE SHA256: `05EB267EEE624538E02A8C452F4EA1D5B804DD884FCD1CD09B838F8E77BFED4E`. 
+- Build/CPU/UI results:`E:/项目/Veyra/logs/5060-presets-subtitles-20260918`. 
+- GPU log/CSV, bitmap samples, interface screenshots and `ui/result.json`: `E:/项目/Veyra/tests/5060-presets-subtitles-20260918`. 
+- Only clean the invalid transcoding intermediate files for this task; keep available builds, valid samples, failure and success evidence. No user source log/movie files have been modified, no new packages, main merges, pushes or releases.
 
-## 关机与次日复核
+## Shut down and review the next day
 
-2026-09-19 次日恢复任务时核对 Windows System 日志：00:08:18 的 User32/1074 记录本任务 `shutdown.exe` 发起关机，00:08:25 的 EventLog/6006 记录服务停止；08:41:56 的6005记录再次启动。关机脚本日志 exit=0，授权的关机动作已履行，不在自动续接时重复关机。
+2026-09-19 Check the Windows System log during the recovery task the next day: User32/1074 recorded this task at 00:08:18 `shutdown.exe` A shutdown is initiated, and the EventLog/6006 recording service stops at 00:08:25; the 6005 recording service starts again at 08:41:56. Shutdown script log exit=0, the authorized shutdown action has been performed, and the shutdown will not be repeated during automatic resumption.
 
-源码修复提交 `4c41ffa`，交付存档 `checkpoint/5060-presets-subtitles-local-20260919`；次日工作区干净、EXE SHA256与上述记录一致。5060原日志仍为4419693字节、最后修改2026-09-18 20:35:12，未收到新构建复现证据，不能关闭其根因待办或将整个目标标成完成。
+Source code repair submission `4c41ffa`, delivery archive `checkpoint/5060-presets-subtitles-local-20260919`;The next day the workspace is clean and the EXE SHA256 is consistent with the above record. 5060 The original log is still 4419693 bytes and was last modified at 2026-09-18 20:35:12. No new build recurrence evidence has been received, and its root cause to-do cannot be closed or the entire goal can be marked as completed.

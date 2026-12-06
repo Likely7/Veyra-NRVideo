@@ -71,7 +71,7 @@ without new skipped outputs. All warmup evidence remains in engine.log.
 From the isolated worktree:
 
 ```powershell
-./scripts/build-isolated.ps1 -Root . -BuildDirectory 'E:/项目/Veyra/build/frame-pacing-20260918' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/capture-1440p60-20260918' -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests
+./scripts/build-isolated.ps1 -Root. -BuildDirectory 'E:/项目/Veyra/build/frame-pacing-20260918' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/capture-1440p60-20260918' -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests
 ./scripts/test-capture-version-comparison.ps1 -Build 'E:/项目/Veyra/build/frame-pacing-20260918' -Name dlss4-1440p60-120 -CaptureProfile 1440p60 -Output 'E:/项目/Veyra/tests/capture-1440p60-20260918' -TempDirectory 'E:/项目/Veyra/tmp/capture-1440p60-20260918'
 ./scripts/test-capture-version-comparison.ps1 -Build 'E:/项目/Veyra/build/frame-pacing-20260918' -Name dlss4-4k30-120 -CaptureProfile 4k30 -Output 'E:/项目/Veyra/tests/capture-1440p60-20260918' -TempDirectory 'E:/项目/Veyra/tmp/capture-1440p60-20260918'
 python scripts/acceptance/analyze-capture-version-comparison.py 'E:/项目/Veyra/tests/capture-1440p60-20260918' dlss4-1440p60-120 dlss4-4k30-120

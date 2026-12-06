@@ -1,119 +1,119 @@
-# Veyra 1.4.3 之后修复总账
+# Fixed ledger after Veyra 1.4.3
 
-日期：2026-09-21
-范围：公开标签 `v1.4.3`（`3b4570e`）之后，到当前分支
-`codex/fg-stability-20260921` 的 `0de0a1d`，并单独标出工作区未提交内容。
+Date: 2026-09-21
+Scope: public label `v1.4.3` (`3b4570e`), go to the current branch
+`codex/fg-stability-20260921` of `0de0a1d`, and separately mark the uncommitted content in the workspace.
 
-这份文档是工程总账，不是新的发布说明。它把真正进入产品的修复、只用于
-诊断的改动、已经撤回的实验和仍未解决的问题分开。正式 GitHub 最新版仍是
-1.4.3；1.4.4 目前只有本地 beta 包。
+This document is a project ledger, not new release notes. It takes the repairs that really go into the product and only uses them
+Separate changes in diagnostics, experiments that have been withdrawn, and questions that remain unresolved. The latest version of official GitHub is still
+1.4.3; 1.4.4 currently only has local beta packages.
 
-## 结论
+## in conclusion
 
-1.4.3 之后已经完成并保留的主要工作集中在采集颜色/HDR、字幕与全屏操作、
-输出限帧、NR 时间域防闪烁、设置与界面回归、以及补帧诊断。补帧模块没有被
-“修好到所有负载稳定满 4X/6X”：真 1080p→4K 超分加 NR 时，DLSS 4X/6X
-仍有长间隔，XeSS 4X 的重负载连续性比 1.4.3 更差；这两个结论都以实测为准。
-RTX Video HDR 的核心功能和 FSR4.1 回退决定属于更早阶段；本时间段没有重新
-引入 FSR4.1，也没有改写 RTX Video HDR 的核心算法，新增的是采集卡颜色合同和
-Elgato 专用元数据路径。
+1.The main work that has been completed and retained after 4.3 focuses on capturing color/HDR, subtitles and full-screen operations,
+Output frame limiting, NR time domain anti-flicker, setup and interface regression, and frame generation diagnostics. The frame generation module is not
+"Repaired until all loads are stable and full 4X/6X": true 1080p→4K super resolution when adding NR, DLSS 4X/6X
+There are still long gaps, and XeSS 4X's heavy load continuity is worse than 1.4.3; both conclusions are based on actual measurements.
+The core functionality of RTX Video HDR and the FSR4.1 rollback decision belong to an earlier stage; there is no rollback during this time.
+The introduction of FSR4.1 did not rewrite the core algorithm of RTX Video HDR. The new ones are the capture card color contract and
+Elgato private metadata path.
 
-## 已进入当前产品分支的修复
+## Fixes have entered the current product branch
 
-| 范围 | 主要改动 | 状态与边界 | 代码/证据 |
+| scope | Main changes | status and boundaries | code/evidence |
 | --- | --- | --- | --- |
-| 采集颜色 | 采集卡增加输入色彩空间选择：自动、PQ、HLG、Rec.709；增加自动/有限/完整范围；按设备路径保存，兼容旧配置；P010/P016 才允许手动 HDR 覆盖；修复色轮跨红色色相零点和分区响应空洞 | 单元、GPU 和 UI 合同通过；真实设备仍需按型号复测 | `275f561`；`RELEASE_NOTES_1.4.4.md` |
-| Elgato 4K60 Pro MK.2 | 读取驱动私有 HDR InfoFrame，原生 HDR 时关闭卡内 HDR→SDR 映射；停止采集时恢复可读的原状态；失败时记录诊断，不改全局色彩公式 | 只针对 MK.2 + P010；代码/模拟合同通过，未在本机接到该卡做最终实卡验收 | `be3e2e6`；`ELGATO_MK2_HDR_PLAN_2026-09-20.md` |
-| 采集时间线 | 对原生未压缩帧过滤“持续粘住”的驱动 discontinuity 标志，但要求连续时间戳和到达节奏；孤立标志、压缩输入、真正断点仍保留 | 解决的是已证实的历史重置问题，不保证驱动时间元数据永远正确 | `ed00218`；`CAPTURE_STICKY_DISCONTINUITY_2026-09-20.md` |
-| 输出节奏 | 增加关闭/跟随显示器/自定义 FPS 三种输出限帧；最终默认是关闭；限帧只选择呈现候选，不改媒体时钟、补帧倍率或源输入 | XeSS/FSR 由提供方持有交换链，当前明确显示“不支持独立输出限帧”，不会偷偷压低输入帧率 | `6404eda`、`dcf1d9e`、`dd69e1f`；`CORRECTIVE_AUDIT_2026-09-21.md` |
-| 字幕与全屏 | 字幕默认保留字号，双行不再自动缩小；行数/适配选项可保存；全屏锁定按钮和快捷键，锁定时鼠标活动不弹控制条，Esc/F11 仍可退出 | 文本布局回归通过；位图字幕保留原始几何；HDR 浮窗颜色问题没有被宣称解决 | `6404eda`、`dd69e1f` |
-| 设置与 NR 页面 | 增强页改为顺序布局，修复新增控件后的错位/空白块/滚动重绘问题；恢复“NR 增强”术语；保留现有 0/1/2 三个真实模型档 | 003/033 只作为参数映射和参考，不是新增模型 ID；快速滚动、真实多屏仍不是全面视觉验收 | `dd69e1f`、`dcf1d9e`；`CORRECTIVE_AUDIT_2026-09-21.md` |
-| NR 时间域防闪烁 | 新增默认关闭的时间域残差稳定：双历史纹理、光流重投影、邻域一致性、保护区/羽化、无效时间和切镜 reset；保留 HDR 有符号分量；复用 GPU 邻域工作降低重复开销 | 合成 GPU/指纹回归通过；自然样本稳定源残差波动下降约 71–76%；不是独立输入降噪，快速游戏鬼影/主观画质未完全验收 | `6404eda`、`ab7979c`；`NR_QUALITY_PERFORMANCE_ACCEPTANCE_2026-09-21.md` |
-| NR 预设 | 新增可命名预设的保存/覆盖、应用、删除；预设只覆盖 NR 模型、残差、剔除区和时间域开关，不碰 SR/FG/颜色/音频/采集 | 预设/UI 回归通过 | `73795ef`；`NR_FG_FOLLOWUP_ACCEPTANCE_2026-09-21.md` |
-| 补帧开关与历史 | 移除文件播放中按媒体迟到自动 suppress/resume XeSS 的隐式门；保留用户选择的倍率和有界预览跳过；修正采集未同步时的呈现节奏计算 | 这是取消“软件偷偷降档”的修复，不等于高负载 XeSS 已稳定；重负载真 SR 连续性仍开放问题 | `dd69e1f`；`CORRECTIVE_AUDIT_2026-09-21.md` |
-| 统计与诊断 | Present 入口/返回分开采样，附带 decode/process/ready/queue/PTS lineage；避免把过期采样或 Present 等待重复算成 GPU 计算；补充 FG/XeSS timeline、fence、deadline 和 provider output 诊断 | 这些数据用于归因，不是屏幕到人眼延迟，也不是性能提升本身 | `f029707` 及后续诊断提交；`NR_FG_FOLLOWUP_ACCEPTANCE_2026-09-21.md` |
+| capture color | capture card adds input color space selection: automatic, PQ, HLG, Rec.709; adds automatic/limited/full range; saves by device path, compatible with old configurations; manual HDR coverage is only allowed for P010/P016; fixes the color wheel crossing the red hue zero point and partition response holes | Unit, GPU and UI contracts approved; real devices still need to be retested by model | `275f561`; `RELEASE_NOTES_1.4.4.md` |
+| Elgato 4K60 Pro MK.2 | Read the driver's private HDR InfoFrame, turn off the in-card HDR→SDR mapping when native HDR is used; restore the original readable state when stopping capture; record the diagnosis when it fails, and do not change the global color formula | Only for MK.2 + P010; the code/simulation contract is passed, but the card is not received on the machine for final acceptance of the actual card. | `be3e2e6`; `ELGATO_MK2_HDR_PLAN_2026-09-20.md` |
+| capture timeline | Filters "sticky" driver discontinuity flags for native uncompressed frames, but requires continuous timestamps and arrival cadence; orphan flags, compressed input, and true breakpoints are still retained | This solves a proven history reset issue and does not guarantee that drive time metadata will always be correct. | `ed00218`; `CAPTURE_STICKY_DISCONTINUITY_2026-09-20.md` |
+| output rhythm | Added three types of output frame limiting: off/follow monitor/custom FPS; the final default is off; frame limiting only selects rendering candidates and does not change the media clock, frame generation ratio or source input | XeSS/FSR is held by the provider. The exchange chain is currently clearly displayed as "independent output frame limiting is not supported" and will not secretly lower the input frame rate. | `6404eda`, `dcf1d9e`, `dd69e1f`; `CORRECTIVE_AUDIT_2026-09-21.md` |
+| Subtitles and full screen | The font size of subtitles is retained by default, and double lines are no longer automatically reduced; the number of lines/adaptation options can be saved; the full screen lock button and shortcut keys, the control bar will not pop up when the mouse is locked, and Esc/F11 can still exit | Text layout regression passed; bitmap subtitles retain original geometry; HDR floating window color issue not claimed to be resolved | `6404eda`, `dd69e1f` |
+| Settings and NR page | The enhancement page is changed to a sequential layout, and the misalignment/blank block/scrolling redrawing problems after adding new controls are fixed; the "NR enhancement" terminology is restored; the existing three real model files of 0/1/2 are retained | 003/033 is only used as parameter mapping and reference, not a new model ID; fast scrolling, real multi-screen is still not a comprehensive visual acceptance | `dd69e1f`, `dcf1d9e`; `CORRECTIVE_AUDIT_2026-09-21.md` |
+| NR time domain anti-flicker | Added time-domain residual stabilization that is turned off by default: dual history textures, optical flow reprojection, neighborhood consistency, protection zone/feathering, invalid time and lens cut reset; retain HDR signed components; reuse GPU neighborhood work to reduce duplication overhead | Synthetic GPU/fingerprint regression passed; natural sample stable source residual fluctuation dropped by about 71–76%; not independent input denoising, fast game ghosting/subjective image quality not fully accepted | `6404eda`, `ab7979c`; `NR_QUALITY_PERFORMANCE_ACCEPTANCE_2026-09-21.md` |
+| NR default | Added save/overwrite, apply, and delete nameable presets; the presets only cover the NR model, residual, culling area, and time domain switches, and do not touch SR/FG/color/audio/capture | Default/UI regression passed | `73795ef`; `NR_FG_FOLLOWUP_ACCEPTANCE_2026-09-21.md` |
+| frame generation switch and history | Remove the implicit gate of automatically suppressing/resume XeSS when media is late during file playback; retain the user-selected magnification and bounded preview skip; correct the rendering rhythm calculation when capture is not synchronized | This is a fix to cancel the "software secret downshift", which does not mean that XeSS under heavy load has stabilized; the true SR continuity under heavy load is still an open issue | `dd69e1f`; `CORRECTIVE_AUDIT_2026-09-21.md` |
+| Statistics and Diagnostics | Present entry/return separate sampling, with decode/process/ready/queue/PTS lineage; avoid counting expired sampling or Present waiting repeatedly as GPU calculation; supplement FG/XeSS timeline, fence, deadline and provider output diagnostics | This data is for attribution purposes, not screen-to-eye latency, nor performance improvements per se | `f029707` and subsequent diagnostic submission;`NR_FG_FOLLOWUP_ACCEPTANCE_2026-09-21.md` |
 
-## 交付和测试层面的修复
+## Delivery and testing level fixes
 
-- 修正了早期手工 1.4.4 beta 包漏带 FFmpeg/dav1d DLL 的打包错误，并重新做了
-  便携包启动、依赖隔离、manifest 大小/SHA-256 和禁止文件扫描。
-- 最新保留的本地包是：
-  `E:/项目/Veyra/test-packages/1.4.4beta-20260921-nr-followup/`，ZIP SHA-256
-  为 `A035A8C1956E1C539D39FEC917A273692A685B0A2184A026196700268B453ACB`，
-  对应源码 checkpoint `f029707`。后续 XeSS/调度诊断没有重新打包进该 ZIP；
-  这是本地 beta，不是 GitHub Release。
-- 最新包的便携 smoke 7/7、后端切换/失败回退、UI 合同、字幕、时间域 shader
-  和 124 个载荷的哈希检查通过。RTX 5070 的通过结果不能替代 30/40 系、真实
-  GC551/GC573、第二显示器或物理屏幕延迟验收。
+- Fixed the packaging error of FFmpeg/dav1d DLL in the early manual 1.4.4 beta package and reworked it
+  Portable package startup, dependency isolation, manifest size/SHA-256 and disabling file scanning.
+- The latest retained local packages are:
+  `E:/项目/Veyra/test-packages/1.4.4beta-20260921-nr-followup/`, ZIP SHA-256
+  for `A035A8C1956E1C539D39FEC917A273692A685B0A2184A026196700268B453ACB`, 
+  Corresponding source code checkpoint `f029707`. Subsequent XeSS/Scheduling diagnostics are not repackaged into this ZIP;
+  This is a local beta, not a GitHub release.
+- The latest package of portable smoke 7/7, backend switching/failure fallback, UI contract, subtitles, time domain shader
+  And the hash check for 124 payloads passed. The passing result of RTX 5070 cannot replace the 30/40 series, real
+  Delayed acceptance of GC551/GC573, second monitor or physical screen.
 
-## 只用于诊断或研究，不能算“已修复”
+## Used only for diagnosis or research, not considered "repaired"
 
-这些提交增加了证据和分析能力，但没有把结果伪装成产品性能修复：
+These commits add evidence and analytical capabilities without disguising the results as product performance fixes:
 
-- XeSS 源 PTS → `frameRenderTime` 的候选入口，仅由
-  `VEYRA_TEST_XESS_SOURCE_TIMING=1` 启用，默认关闭；重负载源吞吐有改善，仍有
-  短长突发，尚未通过均匀 4X 和图像对应验收。
-- XeSS provider fence/deadline 只读追踪，用来区分资源未就绪、截止时间等待和
-  SDK 内部呈现；不能据此删除 fence 或声称找到了唯一根因。
-- Magpie experimental 固定提交源码审查，记录了 presenter owner、XeLL、时间戳
-  和交换链边界；没有复制 Magpie 二进制或运行库。
-- 1.4.3 与当前版本的同条件矩阵：原生输入 DLSS 约相当，真 SR DLSS 4X/6X
-  仍失败均匀节奏；真 SR XeSS 4X 当前源连续性低于 1.4.3，但旧版通过频繁
-  suppress/resume 偷停补帧，不能把旧版更高源速率当成成功。
+- XeSS Source PTS → `frameRenderTime` Candidate entry for, only consists of
+  `VEYRA_TEST_XESS_SOURCE_TIMING=1` Enabled, off by default; heavy load source throughput has improved, but there is still
+  Short and long bursts, not yet passed uniform 4X and image correspondence acceptance.
+- XeSS provider fence/deadline read-only tracing is used to distinguish between resource not ready, deadline waiting and
+  Rendered internally by the SDK; it cannot be used to remove the fence or claim to have found the unique root cause.
+- Magpie experimental is fixedly submitted for source code review, and the presenter owner, XeLL, and timestamp are recorded
+  and swap chain boundaries; no Magpie binaries or runtime libraries are copied.
+- 1.4.3 Identical matrix with the current version: native input DLSS is approximately equivalent, true SR DLSS 4X/6X
+  Still failing even cadence; true SR XeSS 4X current source continuity is lower than 1.4.3, but older versions pass frequently
+  suppress/resume steals the frame generation, and cannot regard the higher source rate of the older version as a success.
 
-## 已尝试并撤回，今后不要重复
+## Tried and withdrawn, do not repeat in the future
 
-以下方向已有 A/B 反证或会破坏产品契约，已从当前方案删除；原始数据仍保留在
-`FG_EXPERIMENT_INDEX_2026-09-21.md` 和对应实验记录中：
+There are A/B counter-proofs in the following directions, which may damage the product contract, and have been deleted from the current plan; the original data remains in
+`FG_EXPERIMENT_INDEX_2026-09-21.md` And in the corresponding experiment record:
 
-- 同组 GPU 成本估算器、去掉 Present 清屏、光流历史复制、原生光流尺寸直传 DLSSG；
-- 提高图形队列优先级、XeSS 只保留一组 pending 源帧、NVOF 与 Video SR 重叠；
-- 全局取消 DLSS admission、无条件接纳晚到生成、固定等待和盲目增加队列；
-- 简单 CPU/presenter 拆线程、拆 owner、逐输出发布和未经新证据支持的
-  `FG(B)`/`Enhance(C)` 并行重叠。
+- Same-group GPU cost estimator, remove Present screen clearing, optical flow history copy, native optical flow size direct transmission to DLSSG;
+- Increase graphics queue priority, XeSS only retains a set of pending source frames, NVOF overlaps with Video SR;
+- Global cancellation of DLSS admission, unconditional admission of late arrivals, fixed waiting and blind addition of queues;
+- Simple CPU/presenter thread splitting, owner splitting, output-by-output release and not supported by new evidence
+  `FG(B)`/`Enhance(C)` Parallel overlap.
 
-另外两项曾短暂加入、后来明确回退：
+Two other items were briefly added and later explicitly withdrawn:
 
-- 用已接受 Present 间隔作为 XeSS `frameRenderTime`：该间隔混入了 provider 等待，
-  已恢复为未知时传 0；
-- 采集设置事务等待首帧的固定 2 秒超时：会把慢设备误判为错误，已撤回，保留
-  原有恢复路径。
+- Use accepted Present interval as XeSS `frameRenderTime`: This interval is mixed with provider waits,
+  Passed 0 when restored to unknown;
+- capture sets a fixed 2-second timeout for the transaction to wait for the first frame: the slow device will be misjudged as an error, withdrawn, and retained.
+  Original recovery path.
 
-## 目前仍未解决
+## It is still unresolved
 
-1. 真 1080p→4K 超分 + NR 下 DLSS 4X/6X 的均匀呈现和长间隔。
-2. 真 SR + NR 下 XeSS 4X 的连续性、功耗波动和用户所说的果冻观感。
-3. 独立输入降噪；时间域防闪烁不等于源画面去噪。
-4. XeSS/FSR 提供方交换链的最终输出限帧。
-5. 杜比视界 P5/RPU 重建（按用户决定暂缓）。
-6. GC551/GC573、Elgato 实卡和多显示器物理验收，以及 input-to-photon 延迟。
-7. NVIDIA FSR4.1 实验仍保持回退，本时间段没有重新接入。
+1. True 1080p→4K super resolution + DLSS 4X/6X uniform rendering and long gaps in NR.
+2. XeSS 4X continuity, power consumption fluctuations and what users call a jelly look at true SR + NR.
+3. Independent input denoising; time domain anti-flicker is not equal to source picture denoising.
+4. The final output frame limit of the XeSS/FSR provider switch chain.
+5. Dolby Vision P5/RPU rebuild (on hold at user discretion).
+6. GC551/GC573, Elgato real card and multi-monitor physical acceptance, and input-to-photon latency.
+7. The NVIDIA FSR4.1 experiment still remains in rollback, and there is no reconnection during this period.
 
-## 当前 Git 状态
+## Current Git status
 
-当前分支上的产品代码基线仍是上述提交；工作区还有一组未提交的实验清理：
-删除已失败的全局 admission A/B、Video SR overlap 环境入口和 overload-baseline
-测试选项，并同步更新实验索引和运行方案。它们尚未进入 beta 包、尚未合并 main、
-尚未推送或发布。不要把工作区未提交内容当成已发布修复。
+The product code baseline on the current branch is still the commit mentioned above; the workspace also has a set of uncommitted experimental cleanups:
+Delete the failed global admission A/B, Video SR overlap environment entry and overload-baseline
+Test options and update experimental indexes and running plans simultaneously. They have not yet entered the beta package, have not been merged into main,
+Not pushed or published yet. Do not treat workspace uncommits as published fixes.
 
-## 提交范围索引
+## commit range index
 
-产品代码修复提交：`275f561`、`be3e2e6`、`ed00218`、`6404eda`、`73795ef`、
-`dcf1d9e`、`dd69e1f`、`ab7979c`、`f029707`。
+Product code fix commits:`275f561`, `be3e2e6`, `ed00218`, `6404eda`, `73795ef`, 
+`dcf1d9e`, `dd69e1f`, `ab7979c`, `f029707`. 
 
-发布/打包/回归记录提交：`05998da`、`7618072`、`c84eb72`、`8285153`、
-`8bc4c0b`、`8006d21`、`8e25f6a`、`e71d715`。
+Release/packaging/regression record submission:`05998da`, `7618072`, `c84eb72`, `8285153`, 
+`8bc4c0b`, `8006d21`, `8e25f6a`, `e71d715`. 
 
-补帧诊断、实验边界和方案提交：`d2ae8ee`、`0143baf`、`f049a13`、`d76577d`、
-`512de1c`、`a0e39ea`、`53490a6`、`38f00da`、`d5e7ed2`、`b69d22c`、
-`4eff0e8`、`0de0a1d`。这些提交中只有明确标为产品修复的部分进入上面的“已进入
-当前产品分支”清单，其余是证据或已撤回实验。
+Frame generation diagnostics, experiment boundaries, and protocol submission:`d2ae8ee`, `0143baf`, `f049a13`, `d76577d`, 
+`512de1c`, `a0e39ea`, `53490a6`, `38f00da`, `d5e7ed2`, `b69d22c`, 
+`4eff0e8`, `0de0a1d`. Only those commits explicitly marked as product fixes make it into the "Entered" box above
+Current product branches" list, the rest are evidence or withdrawn experiments.
 
-## 证据入口
+## evidence entrance
 
-- [1.4.3 正式版说明](../releases/RELEASE_NOTES_1.4.3.md)
-- [1.4.4beta 说明](../releases/RELEASE_NOTES_1.4.4.md)
-- [NR/FG 本地验收](NR_FG_FOLLOWUP_ACCEPTANCE_2026-09-21.md)
-- [补帧实验索引](FG_EXPERIMENT_INDEX_2026-09-21.md)
-- [Magpie 调度源码审查](MAGPIE_SCHEDULING_SOURCE_AUDIT_2026-09-21.md)
-- [当前状态](../../CURRENT_STATUS.md)
+- [1.4.3 Official version description](../releases/RELEASE_NOTES_1.4.3.md)
+- [1.4.4beta description](../releases/RELEASE_NOTES_1.4.4.md)
+- [NR/FG Local Acceptance](NR_FG_FOLLOWUP_ACCEPTANCE_2026-09-21.md)
+- [frame generation experiment index](FG_EXPERIMENT_INDEX_2026-09-21.md)
+- [Magpie Scheduling Source Code Review](MAGPIE_SCHEDULING_SOURCE_AUDIT_2026-09-21.md)
+- [Current status](../../CURRENT_STATUS.md)

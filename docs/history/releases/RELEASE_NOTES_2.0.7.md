@@ -1,150 +1,150 @@
-# Veyra 2.0.7 · 混合补帧、内容节奏重做与兼容修复
+# Veyra 2.0.7 · Mixed frame generation, content pacing rework, and compatibility fixes
 
-2026-10-13。相对正式版 **2.0.6** 的完整更新。此次直接采用已交付并经用户测试的 **2.0.7-test-r2** 完整包；包内显示标识仍为 2.0.7-test-r2，Windows 数字版本为 2.0.7.0，程序、运行组件和模型没有为发布再次替换。包内测试说明/清单保留原交付状态；当前发布状态与在线源码入口以本页为准。
+2026-10-13. A complete update relative to the official version **2.0.6**. This time, the **2.0.7-test-r2** complete package that has been delivered and tested by users is directly used; the display identification in the package is still 2.0.7-test-r2, the Windows digital version is 2.0.7.0, and the program, running components and models have not been replaced again for release. The test instructions/list in the package remain in the original delivery state; the current release status and online source code entry are subject to this page.
 
-[NVIDIA 完整包](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.0.7/Veyra-2.0.7-NVIDIA-win64-portable.zip) · [AMD 完整包](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.0.7/Veyra-2.0.7-AMD-win64-portable.zip)
+[NVIDIA Complete Package](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.0.7/Veyra-2.0.7-NVIDIA-win64-portable.zip) · [AMD Complete Package](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.0.7/Veyra-2.0.7-AMD-win64-portable.zip)
 
-按 Veyra 使用的显卡选一个，完整解压到新目录后运行 `veyra_qml_ui.exe`。两个包不需要同时下载。模型/后端各有硬件要求，“AMD 包”不代表所有 AMD 型号都支持所有功能。
+Select one according to the graphics card used by Veyra, completely unzip it to a new directory and run it `veyra_qml_ui.exe`. Both packages do not need to be downloaded at the same time. Each model/backend has its own hardware requirements, and "AMD packages" do not mean that all features are supported on all AMD models.
 
-**[Veyra 软件知识库](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home)**：由社区整理四个群聊的消息，汇总成 Veyra 使用文档；大部分软件设置、常见故障和采集卡问题可以先在这里查找。反馈仍可附日志到 [Issues](https://github.com/Likely7/Veyra-NRVideo/issues)。
+**[Veyra Software Knowledge Base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home)**: Messages from four group chats are compiled by the community and summarized into Veyra usage documents; most software settings, common faults and capture card issues can be found here first. Feedback can still be attached to [Issues](https://github.com/Likely7/Veyra-NRVideo/issues). 
 
-## 1. VFG 混合档位：Veyra 最新研究成果
+## 1. VFG hybrid gear: Veyra’s latest research results
 
-这次的“科研”是 **Veyra 对现有模型的调度与质量分配研究**：将有限 GPU 时间优先分配给较难生成的中间位置。底层使用 NVIDIA VFG 官方模型，没有声称训练出新模型，也没有把 VFG 变成一次推理生成全部子帧的算法。
+This "scientific research" is **Veyra's research on scheduling and quality allocation of existing models**: allocating limited GPU time to intermediate positions that are more difficult to generate first. The bottom layer uses the NVIDIA VFG official model. It does not claim to train a new model, nor does it turn VFG into an algorithm that generates all subframes in one inference.
 
-VFG 在一对原帧 A、B 之间，每生成一张中间帧都需要单独推理。**4X 是原来的 1 个帧间隔分成 4 份，需要 3 张生成帧；8X 需要 7 张，不是分别插入 4、8 张。** 全部用高档时，高倍成本会迅速增加。中间位置通常离两张真实帧都最远，更依赖运动/遮挡估计，因此本方案给它优先使用较高档模型。
+VFG is between a pair of original frames A and B. Each intermediate frame generated requires separate reasoning. **4X is the original frame interval divided into 4 parts, requiring 3 frames to generate frames; 8X requires 7 frames, instead of inserting 4 and 8 frames respectively. ** When all high-end products are used, the cost will increase rapidly. The middle position is usually the farthest from the two real frames and relies more on motion/occlusion estimation, so this solution gives it priority to use higher-end models.
 
-| 档位 | 最靠近中点的一张生成帧 | 其余生成帧 | 适用取舍 |
+| gear | The generated frame closest to the midpoint | remaining generated frames | Applicable trade-offs |
 | --- | --- | --- | --- |
-| 高+中 | 高 | 中 | 保留高档中点，其余兼顾画质；开销仍高 |
-| 高+低 | 高 | 低 | 高档中点与更低总开销之间折中 |
-| 中+低 | 中 | 低 | 更重视高倍率的可运行性 |
+| High School + Middle School | high | 中 | Keep the high-end midpoint, and take the rest into consideration for image quality; the overhead is still high |
+| high+low | high | Low | A compromise between an upscale midpoint and lower total cost |
+| Medium + Low | 中 | Low | Pay more attention to high-magnification operability |
 
-以 4X 为例：A → 低档 t=¼ → 高档 t=½ → 低档 t=¾ → B，即“高+低”。偶数倍率选正中点；奇数倍率选中点之后紧邻的那一张。**2X 只有一张生成帧，混合档等同前一档，不能期待混合省时。** 其它倍率也始终只有一张使用前一档。
+Take 4X as an example: A → low gear t=¼ → high gear t=½ → low gear t=¾ → B, that is, "high + low". Even-numbered magnifications select the midpoint; odd-numbered magnifications select the image immediately after the point. **2X There is only one generated frame, and the mixed file is the same as the previous one. You cannot expect mixing to save time. ** For other magnifications, only one magnification will always use the previous level.
 
-两个模型实例共享同一 CUDA 流，每对输入各绑定一次，推理仍按序执行。它不是把两张图混色、不是锐化，也不是自动在高/中/低之间切换。**默认仍为中档**，用户在列表/节点的 VFG 质量中自行选择。预设/会话可保存新档位；2.0.6 及更早版本不认识混合档，回退前请保留新版预设副本，不用旧版强行覆盖。
+Both model instances share the same CUDA stream, each pair of inputs is bound once, and inference is still performed sequentially. It doesn't blend the two images, it doesn't sharpen, and it doesn't automatically switch between high/medium/low. **The default is still mid-range**, user chooses between VFG quality of list/node. Defaults/sessions can save new files; 2.0.6 and earlier versions do not recognize mixed files. Please keep a copy of the new version of the default before rolling back, and do not forcibly overwrite the old version.
 
-同时把 SDK 内“每张子帧都重复做”的自动镜头切换检测，改为 **每对 A/B 一次 GPU 检测**；硬切时在 GPU 上选择当前原帧，避免跨镜头生成假画面，不将检测结果读回 CPU。减少检测引起的主机等待和重复工作。它仍有一次专用检测派发，并非零成本；淡入淡出等软切判定也可能与 SDK 不同。
+At the same time, the automatic lens switching detection of "repeat for each subframe" in the SDK is changed to **GPU detection once for each A/B pair**; during hard cutting, the current original frame is selected on the GPU to avoid generating false images across lenses, and the detection results are not read back to the CPU. Reduce host waits and duplication of work caused by detection. It still has a dedicated detection distribution, which is not zero cost; soft cut decisions such as fade in and fade out may also be different from the SDK.
 
-### 本机数据与选档参考
+### Local data and file selection reference
 
-RTX 5070、驱动 616.56、GTA VI 原生 4K30、单层 NR；每组 20 秒、预热 8 秒。来自本次开发期间的同 EXE 对照，**不是所有机器的承诺，也不是发布时新跑出的全硬件数据**。FPS 为软件提交读数，不是物理屏幕刷新率。
+RTX 5070, driver 616.56, GTA VI native 4K30, single-layer NR; 20 seconds per group, 8 seconds warm-up. Same EXE comparison from this development period, **not a commitment for all machines, nor the full hardware data newly run at the time of release**. FPS is the software submission reading, not the physical screen refresh rate.
 
-| 4X / 目标 120fps | 软件提交 FPS | GPU 占用 | 补帧整组 P95 |
+| 4X / target 120fps | Software submission FPS | GPU usage | frame generation whole group P95 |
 | --- | ---: | ---: | ---: |
-| 原中档＋SDK 切镜检测 | 120 | 60% | 12.62ms |
-| 新中档 | 120 | 58% | 11.45ms |
-| 新中+低 | 120 | 45% | 6.92ms |
-| 新高+低 | 120 | 82% | 19.80ms |
-| 新高+中 | 120，存在跳过/降档 | 95% | 24.29ms |
+| Original mid-range + SDK lens cutting test | 120 | 60% | 12.62ms |
+| New mid-range | 120 | 58% | 11.45ms |
+| new medium + low | 120 | 45% | 6.92ms |
+| new high + low | 120 | 82% | 19.80ms |
+| new high+medium | 120, skip/downshift present | 95% | 24.29ms |
 
-相同中档下，整组 P95 12.62→11.45ms，约 **降低 9.3%**。新中档换成中+低后，11.45→6.92ms，约 **降低 39.6%**，GPU 占用 58%→45%，下降 **13 个百分点**；后者包含较低档模型带来的质量取舍，不能宣传为同画质提速。
+At the same mid-range, the entire set of P95 is 12.62→11.45ms, about **reduced by 9.3%**. After the new mid-range is changed to medium + low, 11.45→6.92ms, about **a reduction of 39.6%**, and the GPU usage is 58%→45%, a decrease of **13 percentage points**; the latter includes the quality trade-off caused by the lower-end model and cannot be promoted as speeding up the same image quality.
 
-| 8X / 目标 240fps | 软件提交 FPS | GPU 占用 | 补帧整组 P95 |
+| 8X / target 240fps | Software submission FPS | GPU usage | frame generation whole group P95 |
 | --- | ---: | ---: | ---: |
-| 原中档＋SDK 切镜检测 | 210 | 98% | 29.9ms |
-| 新中档 | 228 | 98% | 27.2ms |
-| 新中+低 | 240 | 64% | 13.2ms |
+| Original mid-range + SDK lens cutting test | 210 | 98% | 29.9ms |
+| New mid-range | 228 | 98% | 27.2ms |
+| new medium + low | 240 | 64% | 13.2ms |
 
-该场景中，中+低把 8X 从跑不满变为 240fps；不是说所有显卡都能 4K 8X。两实例可能增加显存，例如该 4X 测试整卡峰值中档约 6.27GB、中+低 6.65GB、高+中 7.87GB。相邻生成帧来自不同档，细纹理、发丝和字幕边缘可能出现质感变化/闪动，实际观感请对照。高+中在本机 4X 已接近极限，保留高档并不代表每张都有高档质量。
+In this scene, medium + low changes 8X from running unsatisfactorily to 240fps; this does not mean that all graphics cards can run 4K 8X. Two instances may increase the video memory. For example, in the 4X test, the peak of the entire card is about 6.27GB in the mid-range, 6.65GB in the medium + low range, and 7.87GB in the high + mid range. Adjacent generated frames come from different files, and fine textures, hairlines, and subtitle edges may have texture changes/flickers. Please check for actual viewing experience. High + Medium is close to the limit of 4X in this machine. Keeping high-end does not mean that every picture has high-end quality.
 
-此外保留跳过超预算组时的输入历史，减少无用种子推理；细化单张/整组预算、严重超载估计和有界恢复探测；状态会说明每张成本、可稳定倍率及屏幕限制。此前实验中的自动选最大倍率、连续 CUDA 运算和交换链预等出现负收益，**已经撤回，未混入正式包**。当前调度仍可能按预算少生成或跳过超时工作，混合档并不保证请求倍率永远达标。
+In addition, the input history when skipping over-budget groups is retained to reduce useless seed inferences; single-shot/whole-group budgets, severe overload estimation and bounded recovery detection are refined; the status will explain the cost of each shot, the stable magnification and the screen limit. The automatic maximum magnification selection, continuous CUDA operation, and swap chain preset in previous experiments showed negative returns, and have been withdrawn and have not been included in the official package. The current schedule may still generate less work according to the budget or skip overtime work, and the mixed file does not guarantee that the request rate will always reach the standard.
 
-详见 [混合档原理与原始数据](../reports/VFG_MIXED_TIERS_2026-10-11.md)、[此前预算修复](../reports/VFG_NEXT_REPORT_2026-10-07.md)、[后续尝试与撤回](../reports/VFG_TASK_2026-10-10.md)。2.0.6 已公布的 80→120fps 等数据不重复算成本版新增收益。
+For details, see [Mixed File Principle and Original Data](../reports/VFG_MIXED_TIERS_2026-10-11.md), [previous budget repair](../reports/VFG_NEXT_REPORT_2026-10-07.md), [Follow-up attempts and withdrawals](../reports/VFG_TASK_2026-10-10.md). 2.0.6 The published data such as 80→120fps will not be counted repeatedly in the new revenue of this version.
 
-## 2. 自动识别内容节奏重做，固定 60→30 还原
+## 2. Automatically identify the content rhythm and redo it, fixed at 60→30 and restore
 
-60Hz 传输不一定有 60 张不同画面，30fps 游戏常是 AABBCC。重复画面进入 NR/补帧会浪费处理机会，内容去重在增强之前进行。
+60Hz transmission does not necessarily have 60 different frames, 30fps games are often AABBCC. Duplicate images entering NR/frame generation will waste processing opportunities, and content deduplication is performed before enhancement.
 
-旧方案只看 64×36 个稀疏亮度点，较小/较暗的移动容易漏掉，P010 又只取高 8 位；原地站立的小动作可能被错当静止，出现 6–16fps 以及 GPU/VFG 耗时波动。最终方案改为：
+The old solution only looks at 64×36 sparse brightness points, and smaller/darker movements are easily missed, and P010 only takes the high 8 bits; small movements standing in place may be mistaken for stillness, resulting in 6–16fps and GPU/VFG time-consuming fluctuations. The final plan was changed to:
 
-- **自动识别/识别 30、50、60fps 内容**：整幅画面、所有平面逐像素与“上一张保留的新画面”比较。每个分量都在采集噪声容差内才算重复，任一超出即保留；慢变化会累积，不是只与上一张输入比较。
-- 容差是 8 位刻度 **±3 级**，10 位为 ±12 级；部分打包格式用完全相同判断。采集回调只在去重开启时比较驱动样本并编号，引擎消费画面号，不为此从 GPU 回读图像。
-- 逐字节完全相同曾实测无效：T911 同一画面每次输出也有 1–3 级噪声。因此本版不是“百分之百无损识别”：整张画面变化都落在容差内仍可能被视为重复；压缩/噪声更大的重复画面也可能识别不出。
-- 持续静止时按已学习内容节奏保留画面，避免只能靠低频兜底放行造成 6fps。硬解串流和 MJPEG 缺少合适 CPU 原图，当前不做这种内容去重，不宣称覆盖所有来源。
-- **“采集 60→30”回到独立固定隔帧采样**：AABBCCDD→ABCD，保留真实输入时间戳，不经过画面判断。输入确为稳定 60 时输出稳定 30；它不能把本来欠速/不规则的输入修造成完美 30。
+- **Automatic recognition/recognition of 30, 50, 60fps content**: Compare the entire frame, all planes, pixel-by-pixel to the "last saved new frame". Each component is considered repeated only if it is within the capture noise tolerance, and if it exceeds it, it is retained; slow changes will be accumulated, not just compared with the previous input.
+- The tolerance is **±3 steps** on an 8-digit scale, and ±12 steps on a 10-digit scale; some packaging formats are judged to be exactly the same. The capture callback only compares the driver samples and numbers them when deduplication is enabled. The engine consumes the frame number and does not read back the image from the GPU for this purpose.
+- It is identical byte by byte and has been tested to no avail: T911 also has 1-3 levels of noise in each output of the same picture. Therefore, this version is not "100% lossless recognition": the entire picture change may still be regarded as a duplicate if it falls within the tolerance; repeated pictures with greater compression/noise may not be recognized.
+- When remaining still, the screen is retained according to the rhythm of the learned content to avoid 6fps caused by having to rely on low frequency to release the video. Hardware decoding streaming and MJPEG lack suitable CPU originals, currently do not do this kind of content deduplication, and do not claim to cover all sources.
+- **"capture 60→30" returns to independent fixed every other frame sampling**: AABBCCDD→ABCD, retains the real input timestamp without judging the screen. The output is a stable 30 when the input is indeed a stable 60; it cannot fix an originally underspeed/irregular input to a perfect 30.
 
-T911、2560×1440@60、30fps 游戏、NR＋VFG 4X：NV12 自动模式每秒保留约 30–31 张、提交 **119.7±1.1fps**；固定 60→30 保留恒 30、提交 **119.9±0.6fps**；P010 自动也约 30–31 张。用户已实机确认该修复。小低对比运动离线样本旧法仅留 134/600，新法留 **598/600**，另两张变化本身不超过容差，不能写成零误判。
+T911, 2560×1440@60, 30fps game, NR+VFG 4X: NV12 automatic mode retains about 30–31 frames per second and submits **119.7±1.1fps**; fixed 60→30 retains constant 30 and submits **119.9±0.6fps**; P010 automatic also retains about 30–31 frames. Users have confirmed the fix on real machines. For small low-contrast motion offline samples, only 134/600 was left in the old method, and **598/600** was left in the new method. The other two changes themselves did not exceed the tolerance and could not be written as zero misjudgment.
 
-整画面比较有成本：该卡 1440p 回调复制/比较 NV12 约 0.27→0.5–0.8ms，P010 约 0.6→1.35–1.6ms；仅内容去重模式承担，固定 60→30 与源时间戳模式不增加这项比较。其它卡噪声、CPU 和格式表现仍需实测。
+The whole picture is more expensive: the card's 1440p callback copy/compare is about 0.27→0.5–0.8ms for NV12, and about 0.6→1.35–1.6ms for P010; only the content deduplication mode is responsible, fixed 60→30 and the source timestamp mode do not increase this comparison. Other card noise, CPU and format performance still need to be measured.
 
-详见 [节奏重做、实卡与误判边界](../reports/CONTENT_CADENCE_EXACT_2026-10-12.md)。
+For details, see [Rhythm Rework, Real Cards and Misjudgment Boundaries](../reports/CONTENT_CADENCE_EXACT_2026-10-12.md). 
 
-## 3. XeSS「边缘神盾」：略微改善，保留开关
+## 3. XeSS "Edge Shield": slightly improved, retaining the switch
 
-人物轮廓附近错误运动会把前景向量带入刚露出的背景，产生弯曲/果冻。新增 **边缘神盾（Edge Aegis）**，位于列表“补帧 → 光流·运动估算”及节点输入光流卡的算法选择下面；默认开，可关闭对照，选择自动保存。
+Erroneous motion near the outline of a character can bring the foreground vector into the newly revealed background, producing bending/jelly. Added **Edge Aegis**, located under the list "frame generation → Optical flow·motion estimation" and the algorithm selection of the node input optical flow card; it is on by default, you can turn off the comparison and select automatic saving.
 
-- 仅 **XeSS＋运动来源“光流”** 生效。先按图像匹配精修边界，再判定不可靠的露出背景，从附近可信区域填补向量。
-- NVIDIA NVOF 用前后向光流一致性检查；FidelityFX 光流用“上一帧位置认领”检查。后者没有真实后向光流，效果不等价。
-- 保持 NR/SR 的光流输入以及其它补帧算法；零运动模式不额外精修。不是升级 XeSS 模型，也不把光流提高到全分辨率来堆成本。
+- Only **XeSS+motion source "optical flow"** takes effect. The boundaries are first refined based on image matching, and then unreliable exposed backgrounds are determined, and vectors are filled from nearby credible areas.
+- NVIDIA NVOF uses forward and backward optical flow consistency checks; FidelityFX optical flow uses "previous frame position claim" checks. The latter does not have real backward optical flow and the effect is not equivalent.
+- Maintains optical flow input for NR/SR and other frame generation algorithms; zero motion mode requires no additional refinement. It’s not about upgrading the XeSS model, nor increasing the optical flow to full resolution to pile up costs.
 
-RTX5070、2560×1440、XeSS2X、合成人物/背景，每场景 11 张真实插值帧：NVOF 路径相对本轮最初未精修版，轮廓带 MAE 侧跑 6.8755→6.4016、高速侧跑 8.2148→7.3042、横移背景 3.7651→2.5901、密集栏杆 10.1397→9.6196。**这是合成误差指标，不能换算成真实游戏观感改善百分比。** 进一步前后向检查相对最初精修版，有些场景改善小，慢侧跑还小幅变差（6.3781→6.4016）；四肢高速摆动与栏杆残差未解决。
+RTX5070, 2560×1440, XeSS2X, synthetic characters/backgrounds, 11 real interpolated frames per scene: NVOF path relative to the original unrefined version of this round, outline with MAE side running 6.8755→6.4016, high-speed side running 8.2148→7.3042, traverse background 3.7651→2.5901, dense railings 10.1397→9.6196. **This is a synthetic error indicator and cannot be converted into a real game look and feel improvement percentage. ** Further forward and backward inspection compared to the initial refined version, some scenes have little improvement, slow side running has slightly deteriorated (6.3781 → 6.4016); high-speed swinging of limbs and railing residuals have not been resolved.
 
-开启有 GPU 成本：该机 4K 源、1080p 光流，无窗口 NVOF 光流阶段约 1.03→2.29ms，FidelityFX 约 0.41→1.01ms。FidelityFX 的合成轮廓误差约降低 4%–29%，**同样是在 RTX5070 上运行该后端，不是 AMD 显卡实测**。对观感不合适或预算紧张的场景可关闭；本版只称有限改善。
+Cost with GPU enabled: 4K source, 1080p optical flow, windowless NVOF optical flow stage is about 1.03→2.29ms, FidelityFX is about 0.41→1.01ms. The synthetic contour error of FidelityFX is reduced by approximately 4%–29%. **This backend is also run on RTX5070, not actual measurement on AMD graphics cards**. Scenes that look inappropriate or have tight budgets can be turned off; this version only offers limited improvements.
 
-详见 [边缘神盾、数据与剩余问题](../reports/XESS_FLOW_REVIEW_2026-10-12.md)。
+For details, see [Edge Aegis, Data and Remaining Issues](../reports/XESS_FLOW_REVIEW_2026-10-12.md). 
 
-## 4. 其它补帧、超分与状态
+## 4. Other frame generation, super resolution and status
 
-- **FSR 单独补帧的光流初始化**：以前 NR/SR/独立光流全关时，FSR 虽能生成帧却拿到零运动。补齐 FSR/FSR4 消费者条件，显式光流和引擎原有自动规则实际初始化光流；主动选择零运动仍保留。FSR 不使用 XeSS 专用精修。实际用光流会增加必要成本，不称提速。见 [修复与负对照](../reports/FSR_FLOW_FOLLOWUP_2026-10-12.md)。
-- **DLSS SR 增加 K/M/L 选择**：保留 K 默认，可请求 DLSS4.5 M/L；列表、节点、草稿、预设和会话分别保存，新格式采用旁文件保护旧配置。接口提交的是 preset hint，成功出图不等于能读取厂商内部选用的模型，也不保证普通视频必然更清楚。见 [接入验收](../reports/DLSS45_SR_REPORT_2026-10-11.md)。
-- **RTX Video SR/FSR 执行缺口**：原尺寸 VSR 恢复处理不再被当作“不放大所以跳过”；FSR 首帧/无有效运动时使用原有空间缩放路径。导出说明按共享图实际 SR 状态判断。这是执行正确性修复，不宣称全面画质提升；原来没做的工作现在会消耗 GPU。
-- **超分负优化全部撤回**：静态运动归零、局部/整帧静态检测等画质实验没有证明全面收益，额外 GPU pass 和纹理已移除，不为更锐而强加滤镜。见 [测试与撤回](../plans/SR_VISUAL_QUALITY_PLAN_2026-10-10.md)。
-- **正常限速不再误报**：按去重后的有效内容节奏、播放速度、实际补帧、对比暂停、已生效输出上限及视频所在屏幕的垂直同步上限计算目标。状态上方显示启用选项/原因，把合理限速标为正常；真正欠速、时间线异常和预算降档仍告警，不是单凭开关亮着就放绿。
-- **设置应用确认**：修复同时关补帧、改速度、seek 后首帧被跳过导致一直“调整中”。新设置首帧实际成功后再确认。见 [状态规则与真实 GUI](../reports/CADENCE_STATUS_REPORT_2026-10-11.md)。
+- **Optical flow initialization of FSR independent frame generation**: In the past, when NR/SR/independent optical flow was fully turned off, FSR could generate frames but get zero motion. Completed FSR/FSR4 consumer conditions, explicit optical flow and the engine's original automatic rules actually initialize optical flow; active selection of zero motion is still retained. FSR does not use XeSS-specific refinements. Actual use of optical flow will increase necessary costs and is not considered to increase speed. See [Repair and Negative Control](../reports/FSR_FLOW_FOLLOWUP_2026-10-12.md). 
+- **DLSS SR adds K/M/L selection**: Keep K as default, you can request DLSS4.5 M/L; lists, nodes, drafts, presets and sessions are saved separately, and the new format uses side files to protect old configurations. The interface submits a preset hint. Successful rendering does not mean that the model selected internally by the manufacturer can be read, nor does it guarantee that ordinary videos will be clearer. See [Access Acceptance](../reports/DLSS45_SR_REPORT_2026-10-11.md). 
+- **RTX Video SR/FSR execution gap**: Original size VSR recovery processing is no longer treated as "no zoom so skip"; FSR first frame / original space scaling path is used when there is no valid motion. The export description is judged based on the actual SR status of the shared graph. This is a performative correctness fix and does not claim to be an overall image quality improvement; work that was not done before is now consuming the GPU.
+- **Super resolution negative optimizations are all withdrawn**: static motion zeroing, local/whole frame static detection, etc. Image quality experiments have not proven overall gains, additional GPU passes and textures have been removed, and no filters are imposed for sharper. See [Testing and Withdrawal](../plans/SR_VISUAL_QUALITY_PLAN_2026-10-10.md). 
+- **No more false positives for normal speed limit**: Calculate the target based on the effective content rhythm after deduplication, playback speed, actual frame generation, comparison pause, effective output upper limit and vertical synchronization upper limit of the screen where the video is located. The enabling options/reasons are displayed above the status, and reasonable speed limits are marked as normal; real underspeed, timeline abnormalities and budget downshifts are still alarmed, and it does not turn green just because the switch is on.
+- **Settings application confirmation**: Fixed the problem where the first frame is skipped after turning off frame generation, changing speed, and seek at the same time, causing it to remain "adjusting". Confirm the new setting first frame after it actually succeeds. See [State Rules and Real GUI](../reports/CADENCE_STATUS_REPORT_2026-10-11.md). 
 
-## 5. 采集格式、自动保存与补帧稳定性
+## 5. Capture format, automatic saving and frame generation stability
 
-接入并适配 [PR34](https://github.com/Likely7/Veyra-NRVideo/pull/34)（GeT-LeFt），补齐三个选择框背后的能力枚举及持久化：
+Connect and adapt [PR34](https://github.com/Likely7/Veyra-NRVideo/pull/34)(GeT-LeFt), complete the ability enumeration and persistence behind the three selection boxes:
 
-- **先分辨率，再帧率，再像素格式**。后两项受实际驱动组合约束；更改前项后需重新确认具体格式，有效历史完整配置仍恢复。
-- 枚举驱动公开的所有离散媒体类型/帧率，保留扫描方式、字段顺序与精确时间间隔，不固定几个常用格式、不根据范围凭空补模式。当前输入能力以驱动公开数据为边界；超出播放器接入能力的条目仍列出并标不可用。
-- **MJPEG 标红“（不建议使用）”**，仍可明确选择。无效、过期或设备不支持的组合提示 **“此采集卡无此格式”** 并拒绝连接，不偷偷改成 RGB 或其它模式。真正解码失败单独报解码错误。
-- 设备、格式、帧率、音频、色彩/范围在修改时保存；翻转、转 SDR、设备缓冲、音频入口模式、Blackmagic/美乐威选项一起恢复。**不必点连接才保存**。继续上次/启动自动继续共用最新表单，缺失设备/格式/端点保留原配置并提示，不静默换卡或关音频。
-- 连续刷新/切卡只接受最新异步查询；设置原子写入，保存失败提示；旧格式键仅在唯一匹配时迁移。
-- 修复部分 Elgato 时间线的 **1ms 短间隔污染下一帧基线**：用最近 5 个有效间隔的稳健中位数，避免正常下一帧被误认断点、反复重置 NR/光流/补帧。只是保存 5 个数字，**不是再缓存 5 帧或增加 5 帧延迟**；真实 PTS、VRR 和真正断点仍保留。
+- **Resolution first, then frame rate, then pixel format**. The latter two items are subject to the actual driver combination; after changing the previous item, you need to reconfirm the specific format, and the effective historical complete configuration will still be restored.
+- Enumerates all discrete media types/frame rates exposed by the driver, retains the scanning method, field order and precise time interval, does not fix a few common formats, and does not fill in the pattern based on the range. The current input capabilities are bounded by driver public data; entries that exceed the player's access capabilities are still listed and marked as unavailable.
+- **MJPEG is marked "(not recommended)" in red and can still be selected explicitly. If the combination is invalid, expired or not supported by the device, it will prompt **"This capture card does not have this format"** and refuse the connection, and do not secretly change it to RGB or other modes. If the actual decoding fails, a decoding error will be reported separately.
+- Device, format, frame rate, audio, color/range are saved when modified; flip, convert to SDR, device buffering, audio entry mode, Blackmagic/Magewell options are restored together. **No need to click link to save**. Continue from last time/start and automatically continue sharing the latest form. Missing devices/formats/endpoints retain the original configuration and prompt, and do not silently change cards or turn off audio.
+- Continuous refresh/cut cards only accept the latest asynchronous query; set atomic write, save failure prompt; old format keys are only migrated when uniquely matched.
+- Fix the **1ms short interval contaminating the next frame baseline** in some Elgato timelines: use the robust median of the last 5 valid intervals to avoid the normal next frame being mistakenly recognized as a breakpoint and repeatedly resetting NR/optical flow/frame generation. Just saving 5 numbers, **not buffering 5 more frames or adding 5 frames of latency**; the real PTS, VRR and real breakpoints are still preserved.
 
-本机 T911：驱动公开能力展开为 **378 个组合，界面 378/378 可达**；1080p30 的连接/重连/继续/启动恢复通过。该数字不是 378 种信号都实测出画，也不是所有采集卡拥有相同列表。异常时间线 GPU 回放修复前误重置、修复后四组均 0 次误重置；原现场 5070Ti/Elgato 仍需复测。
+Native T911: The driver exposure capability is expanded to **378 combinations, and the interface 378/378 can be reached**; 1080p30 connection/reconnection/continue/start recovery passed. This number does not mean that all 378 signals are actually measured, nor does all capture cards have the same list. Abnormal timeline GPU playback shows 0 false resets before repair and 0 false resets in all four groups after repair; the original field 5070Ti/Elgato still needs to be retested.
 
-详见 [格式与保存](../reports/PR34_CAPTURE_SETTINGS_REPORT_2026-10-12.md)、[最终选择安全](../reports/TEST_2.0.7_REPORT_2026-10-12.md)、[时间线修复](../reports/FG_CAPTURE_RECOVERY_REPORT_2026-10-12.md)。
+For details, see [Format and Save](../reports/PR34_CAPTURE_SETTINGS_REPORT_2026-10-12.md),[Finally choose safety](../reports/TEST_2.0.7_REPORT_2026-10-12.md),[Timeline fix](../reports/FG_CAPTURE_RECOVERY_REPORT_2026-10-12.md). 
 
-## 6. Blackmagic、Elgato 与 HDR 兼容
+## 6. Blackmagic, Elgato and HDR compatible
 
-- **Blackmagic 原生采集开关**：在采集页与美乐威模式并列，默认关；关闭走 DirectShow，开启走已安装 Desktop Video 的 DeckLink 原生接口，重新选择对应设备/格式后连接。支持的卡可自动检测实际信号，其余手动；记录无输入、实际制式与位深变化。HDMI/SDI 沿用驱动配置，不盲切端口、不改 EDID。内置音频当前为 48kHz/16bit/立体声。
-- DirectShow 路径参考 OBS 的驱动 allocator 协商和 renderer 标记，尊重驱动 DIB 方向、严格检查实际连接合同。**此前兼容修复在反馈者现场仍黑屏**，新增原生接口是进一步解决路径，不能写成全型号黑屏已根治。本机无 BMD 卡；状态机/10位 GPU 颜色/普通 USB 回归通过，实际出画和输入到屏幕延迟待实卡。见 [原生采集说明](../reports/DECKLINK_NATIVE_REPORT_2026-10-09.md)。
-- **Elgato HDR/SDR**：扩展设备识别，支持属性的设备在 8 位格式连接时请求卡内 HDR→SDR；关闭时恢复可读原值。非 MK.2 P010 自动范围按“亮度有限、色度全范围”处理，手动范围优先，改善已复现的 GPU 过饱和计算缺口。保留 MK.2 严格合同。USB HID 控制未移植，不能声称所有 Elgato 型号都恢复 RGB/HDR。见 [条件与未验型号](../reports/ELGATO_HDR_PARITY_2026-10-11.md)。
-- **HDR 补帧闪黑兼容**：设置页新增开关，**默认关闭**、立即保存；仅符合 NVIDIA HDR10 应用补帧条件的直接呈现路径采用单张合成纹理复制，XeSS 保持原路径。可能增加显存带宽/纹理开销，切换会短暂停顿。默认路径不分配这张纹理。现场闪黑根因未最终确认，不宣称默认已全部修好，也没有改变 HDR 导出能力。见 [开关与代价](../plans/HDR_FG_COMPAT_TOGGLE_PLAN_2026-10-09.md)。
+- **Blackmagic native capture switch**: Aligned with Magewell mode on the capture page, off by default; turn off DirectShow, turn on the DeckLink native interface of Desktop Video installed, reselect the corresponding device/format and connect. Supported cards can automatically detect the actual signal, and the rest manually; record no input, actual format and bit depth changes. HDMI/SDI follows the driver configuration and does not blindly switch ports or change EDID. Built-in audio is currently 48kHz/16bit/stereo.
+- The DirectShow path refers to the driver allocator negotiation and renderer tag of OBS, respects the driver DIB direction, and strictly checks the actual connection contract. **Previous compatibility fixes still show a black screen in the feedback field**. Adding a native interface is a further solution. It cannot be written that the black screen has been cured in all models. This machine does not have a BMD card; the state machine/10-bit GPU color/normal USB return is passed, and the actual drawing and input to the screen are delayed until the actual card is installed. See [native capture description](../reports/DECKLINK_NATIVE_REPORT_2026-10-09.md). 
+- **Elgato HDR/SDR**: Extended device identification, devices that support attributes request in-card HDR→SDR when connected in 8-bit format; restore readable original value when closed. Non-MK.2 P010 automatic range is processed as "brightness limited, chroma full range", manual range is prioritized, and the recurring GPU oversaturation calculation gap is improved. Retain MK.2 strictly contract. The USB HID control is not ported and it cannot be claimed that all Elgato models restore RGB/HDR. See [Conditions and Untested Models](../reports/ELGATO_HDR_PARITY_2026-10-11.md). 
+- **HDR frame generation flash black compatible**: New switches are added in the settings page, **off by default**, and save immediately; only the direct rendering path that meets the NVIDIA HDR10 application frame generation conditions uses a single synthetic texture copy, and XeSS maintains the original path. May increase memory bandwidth/texture overhead, switching will pause briefly. The default path does not allocate this texture. Since field Flash Black Root has not been finalized, it does not claim that all the defaults have been fixed, nor does it change the HDR export capability. See [Switches and Prices](../plans/HDR_FG_COMPAT_TOGGLE_PLAN_2026-10-09.md). 
 
-## 7. 设置切换、快捷键、界面与叠加层
+## 7. Set up switches, shortcut keys, interfaces and overlays
 
-- **改选项后“软件错误”、要重启**：相同窗口/设备/输出合同的效果图重建复用交换链，避免旧引用尚存时再次 `CreateSwapChainForHwnd` 被拒；resize 失败仍保留可用旧缓冲，释放外部引用后可恢复。保留失败回退诊断，真正 HDR/SDR/窗口等合同改变仍按需重建。不能据此声称所有驱动/叠加层概率故障都已现场根治。
-- **关闭的效果器编辑卡顿**：保存全部新值，但只比较实际启用效果的有效参数；编辑未开启 NR/SR/FG/LUT 等不再排空/重置 GPU 图，开启时用最新设置。逐层 NR 和共享光流按真实消费者判断，正常开启项的重建与错误回退保留。全局抗闪烁强度/容差保存也补齐。
-- **数字手输后快捷键失效**：提交、Esc、失焦正确释放隐藏编辑器焦点；切到另一输入框不会抢走其焦点。滑杆、限幅和非法输入保持。
-- **OBS/RTSS 软件 UI 滚动拖影、图标越界**：软件模式把同一路径图标/虚线边框栅格化成缓存 Image，正确遵守 clip；GPU 模式保持 Shape。没有整窗强制刷新、新 Timer 或抬高 GPU 优先级。统计仍为原 33ms 插值/约250ms状态节奏，避免重回2.0.4高频UI绘制问题。生产页面滚动对照相关残留 **1237→0 像素**、固定头部越界 **209→0**；这是对应测试区域结果，不是性能百分比。
-- **专业模式画面挡播放条**：统一宿主与专业页的响应式布局尺寸，原生视频 HWND 跟随正确可见区域。GPU/软件 UI、100%/150%、窗口/全屏等 **52 个状态**，播放条遮挡 0，原生窗口误差在 1 物理像素内。
-- **长文字与多语言**：菜单按实际文字测量并限于窗口，正文/说明换行，有界滚动；节点右键、窄窗口统计、操作提示、采集格式选项与按钮处理截断并可看全文。简中/繁中/英文/日文适配，未宣称所有历史词条已翻译完整。
-- **NVIDIA 信息浮窗/游戏加加兼容**：监控兼容“自动”检测后使用软件 UI，仅视频保留 D3D12；运行中才出现时提示重启。引擎 8 秒无进展记录阶段、栈与每进程最多一份小转储；退出有界等待，避免永远挂进程。修复看门狗退出回调生命周期。驱动首次冷编译也可能触发提示后自行恢复，诊断并非根因证明。
+- **"Software error" after changing options, need to restart**: Rebuild the reuse exchange chain with the renderings of the same window/device/output contract to avoid reusing it when the old reference still exists `CreateSwapChainForHwnd` Rejected; resize failure still retains the available old buffer, which can be restored after releasing the external reference. Failure fallback diagnostics are retained, and contract changes such as true HDR/SDR/windows are still rebuilt on demand. It cannot be claimed that all driver/overlay probabilistic failures have been cured.
+- **Closed effect editing stutter**: Save all new values, but only compare the effective parameters of the actual enabled effect; editing NR/SR/FG/LUT, etc. that are not turned on will no longer drain/reset the GPU graph, and use the latest settings when turned on. Layer-by-layer NR and shared optical flow are judged by real consumers, and reconstruction and error fallback of normally enabled items are retained. Global anti-flicker strength/tolerance saving has also been completed.
+- **Shortcut keys become invalid after manual input of numbers**: Submit, Esc, and Defocus correctly release the focus of the hidden editor; switching to another input box will not steal its focus. Slider, clipping and illegal input hold.
+- **OBS/RTSS software UI scrolling smear, icon out-of-bounds**: Software mode rasterizes the same path icon/dotted border into a cached image, correctly complying with the clip; GPU mode maintains Shape. No full-window force refresh, new timer, or boosted GPU priority. The statistics are still the original 33ms interpolation/approximately 250ms state rhythm to avoid returning to the high-frequency UI drawing problem of 2.0.4. The production page scrolling comparison related residuals are **1237→0 pixels**, and the fixed head is out of bounds **209→0**; this is the result of the corresponding test area, not the performance percentage.
+- **Professional mode screen block playback bar**: Unify the responsive layout size of the host and professional pages, and the native video HWND follows the correct visible area. GPU/software UI, 100%/150%, window/full screen, etc. **52 states**, play bar occlusion 0, native window error within 1 physical pixel.
+- **Long text and multi-language**: The menu is measured according to the actual text and limited to the window, the text/description is wrapped, and bounded scrolling; node right-click, narrow window statistics, operation prompts, capture format options and button processing are truncated and the full text can be viewed. Adapted to Simplified Chinese/Traditional Chinese/English/Japanese, it is not claimed that all historical entries have been fully translated.
+- **NVIDIA Information Floating Window/Game Plus Compatible**: Use software UI after "automatic" detection of monitoring compatibility, only the video remains D3D12; prompt to restart when it is running. The engine records no progress in the 8-second phase, stacks, and at most one small dump per process; exits bounded waiting to avoid hanging the process forever. Fix watchdog exit callback lifecycle. The first cold compilation of the driver may also trigger a prompt and then recover on its own. The diagnosis does not prove the root cause.
 
-详见 [设置/快捷键/布局](../reports/SETTINGS_SR_UI_REPORT_2026-10-10.md)、[关闭项编辑](../reports/INACTIVE_EFFECTS_REPORT_2026-10-10.md)、[软件 UI 与性能保护](../reports/UI_SOFTWARE_DAMAGE_REPORT_2026-10-11.md)、[画面位置](../reports/PRO_VIDEO_GEOMETRY_REPORT_2026-10-12.md)、[叠加层与看门狗](../reports/FREEZE_FIX_2026-10-10.md)。
+For details, see [Settings/Shortcut Keys/Layout](../reports/SETTINGS_SR_UI_REPORT_2026-10-10.md), [Close item editing](../reports/INACTIVE_EFFECTS_REPORT_2026-10-10.md), [Software UI and performance protection](../reports/UI_SOFTWARE_DAMAGE_REPORT_2026-10-11.md),[Screen position](../reports/PRO_VIDEO_GEOMETRY_REPORT_2026-10-12.md),[Overlays and Watchdogs](../reports/FREEZE_FIX_2026-10-10.md). 
 
-## 8. 音频、字幕与播放列表
+## 8. Audio, subtitles and playlists
 
-- **文件音频预读**：读包移到独立线程，有界队列上限 2.5秒/4096包/16MiB，稳态输出线程不再同步读盘，降低慢存储阻塞音频时钟进而拖住视频的风险。seek 清空/预填、暂停、倍速、端点重开沿用既有规则；不是额外固定播放延迟，也不能保证所有存储不会卡顿。见 [证据与回归](../reports/AUDIO_READ_AHEAD_2026-10-11.md)。
-- **PR31 采集音频输出切换**：保留 [GeT-LeFt 的修复](https://github.com/Likely7/Veyra-NRVideo/pull/31)，端点 generation 改变后正确重开，避免切耳机/音箱继续占旧端点；实际静音 PCM/端点恢复回归通过，不修改 Windows 默认设备。
-- **内嵌 PGS 不可用**：FFmpeg 开启 zlib，修复 Matroska 压缩 PGS 能列轨却解不出内容；保留 PS5 H.264 slices256 补丁。补齐 BlockDuration 结束时机、清屏/seek 和“正在读取/无数据/失败/缺 decoder/缓存上限”状态，不能假定所有用户原片都是同一原因。
-- **外挂字幕**：支持 SUP/PGS、VobSub IDX+SUB 多语言；接通并实测 MicroDVD、SubViewer/SBV、SAMI、MPL2、Spruce 文本 STL，保留 SRT/ASS/SSA/WebVTT。后台可取消加载、主副轨/各自延时、同名发现和错误保留现有字幕。TTML、EBU 二进制 STL 不在此次支持声明，缓存仍有上限。见 [字幕格式实测](../reports/SUBTITLE_FORMATS_REPORT_2026-10-09.md)。
-- **issue21 播放列表**：极简底栏/全屏入口，独立浮窗可移动、放大缩小；导入文件夹/子文件夹，继续拖入其它目录/文件，拖动重排，按名称自然顺序/时间/大小排序，单项移除、去重、持久化、正在播放/暂停标记；自然播完自动下一项，追加/排序不打断当前播放。移除不删除磁盘文件，手动停止/失败/直播不冒充自然播完。后台扫描和虚拟化支持200+文件，不遍历解码每部影片。见 [列表与音频回归](../reports/PR31_PLAYLIST_REPORT_2026-10-09.md)。
+- **File audio pre-reading**: Read packets are moved to independent threads, with a bounded queue limit of 2.5 seconds/4096 packets/16MiB. The steady-state output thread no longer reads disks synchronously, reducing the risk of slow storage blocking the audio clock and stalling the video. Seek clear/prefill, pause, double speed, and endpoint restart follow the existing rules; it is not an additional fixed playback delay, and there is no guarantee that all storage will not stutter. See [Evidence and Regression](../reports/AUDIO_READ_AHEAD_2026-10-11.md). 
+- **PR31 capture audio output switching**: Keep [GeT-LeFt's fix](https://github.com/Likely7/Veyra-NRVideo/pull/31), the endpoint generation is correctly reopened after changing, to avoid switching headphones/speakers from continuing to occupy the old endpoint; the actual mute PCM/endpoint recovery is passed without modifying the Windows default device.
+- **Embedded PGS is not available**: FFmpeg turns on zlib and fixes the problem that Matroska compressed PGS can track but cannot decode the content; retain the PS5 H.264 slices256 patch. Complete the BlockDuration end timing, clear screen/seek and "reading/no data/failed/missing decoder/cache upper limit" status. It cannot be assumed that all user original movies have the same reason.
+- **External subtitles**: Support SUP/PGS, VobSub IDX+SUB multi-language; connect and test MicroDVD, SubViewer/SBV, SAMI, MPL2, Spruce text STL, retain SRT/ASS/SSA/WebVTT. The background can cancel loading, main and sub track/respective delay, same name discovery and error retention of existing subtitles. TTML and EBU binary STL are not supported in this statement, and the cache still has an upper limit. See [Subtitle Format Measurement](../reports/SUBTITLE_FORMATS_REPORT_2026-10-09.md). 
+- **issue21 playlist**: minimalist bottom bar/full screen entry, independent floating window that can be moved, zoomed in and out; import folders/subfolders, continue to drag in other directories/files, drag and rearrange, sort by name natural order/time/size, single item removal, deduplication, persistence, playing/pause mark; automatically next item after natural playback, appending/sorting does not interrupt the current playback. Removal does not delete disk files, manual stop/failure/live broadcast does not pretend to finish naturally. Background scanning and virtualization supports 200+ files without going through and decoding each video. See [Lists with Audio Returns](../reports/PR31_PLAYLIST_REPORT_2026-10-09.md). 
 
-## 9. 诊断、交付与已知边界
+## 9. Diagnosis, Delivery and Known Boundaries
 
-- 补充输入/实际呈现像素的闪黑诊断、NVIDIA 显存增长现场收集、CUDA 分阶段时间与 DXGI Present→显示事件统计。专用采集脚本需按对应文档运行，不是默认抓取全部画面；Present 统计不是屏幕光学延迟。
-- 2.0.7 首轮整合28组定向回归，刷新版完整 CMake/Ninja548步骤、27目标；16组定向回归、100项时间线断言、3组内容真值回放，以及最终 NVIDIA/AMD ZIP 各 GPU/真实软件 UI 共4次解压启动通过。来源旧测试数据与最终包验收分开记录。
-- **扩展 NR＋DLSS 热切换回放未全绿**：刷新版31/34，旧原2.0.7同场33/34，均出现驱动/NGX冷初始化长停后追赶超时；当时用户另一个播放器仍在运行，不能断言并发是唯一原因。失败保留，没有放宽门槛或包装成全部验收通过。详见 [最终包验收](../reports/TEST_2.0.7_REFRESH_2026-10-12.md)。
-- **NVIDIA 长期显存增长尚未根治**。不同 AMD/Intel、BMD/Elgato 实卡、HDR现场闪黑、长时间稳定性及输入到屏幕延迟没有全面验收；社区 NR/运行库继续为实验性质，不代表厂商认证。
-- 公开 AV1 4K 高码率样本的软件回退极慢在旧版也复现，本版没有修复该情况。节点离线导出、原生 BMD 多声道等既有限制不因本次发布自动解除。
-- 下载区只提供两个运行包；[独立对应源码归档](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.7-sources)保留本次应用源码、patched FFmpeg/dav1d/zlib，以及未改变依赖源码的固定链接。源码不含专有 SDK/运行库/模型，包内 manifest 是发行审计清单，不是用户 DLL 哈希锁。
+- Supplementary input/actual rendering pixel flash black diagnosis, NVIDIA memory growth field collection, CUDA staging time and DXGI Present→display event statistics. The dedicated capture script needs to be run according to the corresponding document and does not capture all the images by default; the Present statistics are not the screen optical delay.
+- 2.0.7 integrates 28 sets of directional regression in the first round, and the refreshed version has complete CMake/Ninja548 steps and 27 goals; 16 sets of directional regression, 100 timeline assertions, 3 sets of content truth playback, and finally the NVIDIA/AMD ZIP GPU/real software UI has been decompressed and started a total of 4 times. Source legacy test data is recorded separately from final package acceptance.
+- **Extended NR+DLSS hot switch playback is not fully green**: Refreshed version 31/34, old original 2.0.7 same game 33/34, both have driver/NGX cold initialization and catch-up timeout after a long pause; at that time, the user's other player was still running, and it cannot be concluded that concurrency is the only reason. Failure is retained without relaxing the threshold or packaging into full acceptance passes. For details, see [Final Package Acceptance](../reports/TEST_2.0.7_REFRESH_2026-10-12.md). 
+- **NVIDIA’s long-term graphics memory growth has yet to be cured**. Different AMD/Intel, BMD/Elgato real cards, HDR field flash black, long-term stability and input to screen delay have not been fully accepted; the community NR/runtime library continues to be experimental and does not represent manufacturer certification.
+- The extremely slow software rollback of public AV1 4K high-bitrate samples also occurs in the old version. This situation has not been fixed in this version. Existing restrictions such as node offline export and native BMD multi-channel will not be automatically lifted with this release.
+- The download area only provides two running packages; [Independent corresponding source code archive](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.7-sources)Keep the source code of this application, patched FFmpeg/dav1d/zlib, and the fixed links of unchanged source code dependencies. The source code does not contain proprietary SDK/runtime libraries/models, and the manifest in the package is a release audit list, not a user DLL hash lock.
 
-全部提交及最终产品文件清单见 [2.0.6→2.0.7 变更索引](RELEASE_2.0.7_CHANGE_INDEX.md)。
+For a list of all submitted and final product documents, see [2.0.6→2.0.7 Change Index](RELEASE_2.0.7_CHANGE_INDEX.md). 
 
 ## English
 

@@ -1,20 +1,20 @@
-# VFG 真实 GTA6 各档位排查（2026-10-07）
+# VFG real GTA6 gear review (2026-10-07)
 
-结论：复现用户反馈。Medium 在本机这段素材中只有 2X 达标；GPU 平均耗时低于源帧预算，并不保证插帧能按输出间隔及时提交。存在两个独立问题：生成与送显共用 CPU owner 导致已就绪帧错过截止时间；降档后性能球只反映实际减少的工作，不能表示请求倍率的余量。High 高倍率另有真实计算成本不足及恢复重试尖峰。**本轮只排查，尚未修改产品实现或宣称优化完成。**
+Conclusion: Replicate user feedback. Medium only achieves 2X standard in this native material; the average GPU time consumption is lower than the source frame budget, and there is no guarantee that frame interpolation can be submitted in time according to the output interval. There are two independent problems: generation and present share the CPU owner, causing ready frames to miss the deadline; after downshifting, the performance ball only reflects the actual reduced work and cannot represent the margin of the request rate. High high magnification also has insufficient real calculation cost and recovery retry spike. **This round is only for troubleshooting, and the product implementation has not been modified or optimization has been declared completed. **
 
-## 身份、条件和口径
+## Identity, conditions and caliber
 
-- 源码起点 `af5bfc3a66afce3047868229a3070a91c0fc9c22`，独立分支 `codex/vfg-diagnosis-20261007`；不改桌面、main 或其他工作树。
-- 使用正式 2.0.5 NVIDIA 包原 EXE，SHA256 `acd49a23074b58ec9698d260d63b2d5a59a640627e09a9b83f0127ae47ebb936`。私有副本仅加 QML 自动设置与观察 loader，无 C++/shader/DLL 修改、无重编译。VFG SDK 1.3.0 / nvidia-vfx 0.2.0.0，随包五 DLL 按原 manifest 核对 SHA256。
-- RTX5070 12GB / 驱动616.56；GPU Normal，日志 `requested=2 actual=2`；独立呈现队列 Priority0。窗口1280×800，Auto同步、限帧关、严格首帧准入关。每秒维持自有 PID 窗口前台；原生视频子窗口取得焦点时，主 QML `active=false` 不能用于判定后台。
-- 原片 `E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4`，本轮 ffprobe：3840×2160、H.264、30/1fps、BT.709、1608.066667秒。14115273308字节，mtimeNs1789034773254693400，与既有完整散列收据一致；复用既有 SHA256 `93db61292353f19aaf6bfa2fbd3a094d1140300785ab2d93b0c06aa7881f8b3f`，**本轮没有重新散列14GB全片**。
-- NR 原版 runtime3，SHA256 `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`；单层内部1080p、风格0、强度1、零运动、调控/抗闪关。SR、HDR、调色关，音频静音但保留正常媒体时钟。**VFG 仍在最终3840×2160上运行**，1080p只限定NR内部推理尺寸。
-- 21组质量×倍率，固定从同一原片起始位置播放，独立进程串行；约5秒预热后观察20秒，每组20–21次1Hz样本，单进程约30–40秒。没有压力/竞争GPU负载或驱动、显示设置修改。
-- 下表 FPS 是观察窗口内每秒**应用呈现提交读数的中位数**，不是物理显示FPS、ETW PresentMode或屏幕延迟。耗时是每秒已完成工作平均值的中位数；CPU P95是日志滚动窗口P95的中位数，不能称合并全段P95。脚本 `passed` 只表示采样/后端/退出契约通过，**不表示该倍率性能达标**。
+- Source code starting point `af5bfc3a66afce3047868229a3070a91c0fc9c22`, independent branch `codex/vfg-diagnosis-20261007`;Does not change the desktop, main, or other working trees.
+- Use official 2.0.5 NVIDIA package original EXE, SHA256 `acd49a23074b58ec9698d260d63b2d5a59a640627e09a9b83f0127ae47ebb936`. The private copy only adds QML automatic settings and observation loaders, no C++/shader/DLL modifications, and no recompilation. VFG SDK 1.3.0 / nvidia-vfx 0.2.0.0, comes with five DLLs and checks SHA256 according to the original manifest.
+- RTX5070 12GB / driver 616.56; GPU Normal, log `requested=2 actual=2`;Independent rendering queue Priority0. Window 1280×800, Auto synchronization, frame limit, strict first frame access. Maintain its own PID window in the foreground every second; when the native video sub-window gets focus, the main QML `active=false` Cannot be used to determine the background.
+- original film `E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4`, this round of ffprobe: 3840×2160, H.264, 30/1fps, BT.709, 1608.066667 seconds. 14115273308 bytes, mtimeNs1789034773254693400, consistent with the existing complete hash receipt; reuses the existing SHA256 `93db61292353f19aaf6bfa2fbd3a094d1140300785ab2d93b0c06aa7881f8b3f`, **The entire 14GB film was not rehashed in this round**.
+- NR original runtime3, SHA256 `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`;Single layer internal 1080p, style 0, intensity 1, zero motion, control/anti-flash. SR, HDR, Color Off, mute audio but retain normal media clock. **VFG still runs at final 3840×2160**, 1080p is limited to NR internal inference size only.
+- 21 groups of quality × magnification, fixed from the same starting position of the original film, independent process serialization; about 5 seconds of warm-up and then observation for 20 seconds, each group of 20-21 1Hz samples, a single process of about 30-40 seconds. No pressure/competition for GPU load or driver or display settings modifications.
+- The FPS in the table below is the median application presentation submission reading per second within the observation window, not the physical display FPS, ETW PresentMode, or screen latency. The time consumption is the median of the average value of completed work per second; CPU P95 is the median of the log rolling window P95, and cannot be called the combined P95 of the entire segment. script `passed` It only means that the sampling/backend/exit contract is passed, **it does not mean that the rate performance reaches the standard**.
 
-## 全档位结果
+## All gear results
 
-| 倍率 | 30fps源目标 | Low实际提交fps | Medium实际提交fps | High实际提交fps |
+| magnification | 30fps source target | Low actual submitted fps | Medium actual submission fps | High actual submitted fps |
 | --- | ---: | ---: | ---: | ---: |
 | 2X | 60 | 60 | 60 | 37 |
 | 3X | 90 | 90 | 82 | 30 |
@@ -24,71 +24,71 @@
 | 7X | 210 | 131.5 | 34.5 | 32.5 |
 | 8X | 240 | 128.5 | 30 | 32 |
 
-Medium8与High3–8触发调度降档；High高倍率不是实际连续完成请求倍率。Low4与Medium3起已低于目标，不能因为平均FPS比2X高就写成稳定达标。这里没有电影全长或长稳验收。
+Medium8 and High3–8 trigger scheduling downshift; High rate is not the actual continuous completion request rate. Low4 and Medium3 are already below the target. Just because the average FPS is higher than 2X does not mean it is stable and meets the target. There are no full-length movies or long-term acceptance here.
 
-| 用例 | 增强总耗时ms | FG阶段ms | GPU占用% | CPU提交滚动P95ms |
+| use case | Enhancement total time taken ms | FG stage ms | GPU usage % | CPU commit rolling P95ms |
 | --- | ---: | ---: | ---: | ---: |
 | Low3 + NR | 10.48 | 3.77 | 37.7 | 12.55 |
 | Medium2 + NR | 11.51 | 4.49 | 39.8 | 13.52 |
 | Medium4 + NR | 19.04 | 12.27 | 60.9 | 21.86 |
 | High2 + NR | 25.02 | 18.12 | 77.7 | 29.12 |
-| High5 + NR（降档混合） | 18.74 | 19.66 | 67.8 | 28.77 |
+| High5 + NR (downshift hybrid) | 18.74 | 19.66 | 67.8 | 28.77 |
 
-FG阶段包含CUDA/D3D12交接及对应工作，不能称纯模型内核时间。降档/seed组与完整组混在时间窗口里，各阶段有效样本数不同、各列分别取中位数，不能将这些中位数直接相加。源帧预算为33.33ms；High5的增强总耗时与GPU占用均低于70%绿球阈值，但实际33fps远低于150fps目标。
+The FG stage includes CUDA/D3D12 handover and corresponding work, and cannot be called pure model kernel time. The downshift/seed group and the complete group are mixed in the time window. The number of effective samples in each stage is different, and the medians are taken in each column. These medians cannot be added directly. The source frame budget is 33.33ms; the total enhancement time and GPU usage of High5 are both lower than the 70% green ball threshold, but the actual 33fps is far lower than the 150fps target.
 
-## 已确认的原因
+## Confirmed reason
 
-### 1. GPU队列已经分开，CPU送显仍会被整组生成占住
+### 1. The GPU queue has been separated, and the CPU present will still be occupied by the entire group of generations.
 
-`VideoPresenter::open` 已为应用补帧创建独立queue/fence与3个command slots；不能把“再开一条GPU队列”当成尚未完成的修复。`LiveGpuScheduler`明确要求所有回调在graph owner执行。`EngineController`同一线程调用整次 `graph->process`，然后才重新推进呈现；`EnhanceGraph`逐张调用VFG直到一组生成工作都提交完，中途没有推进旧组送显。
+`VideoPresenter::open` An independent queue/fence and 3 command slots have been created for the application frame generation; "opening another GPU queue" cannot be regarded as an unfinished fix.`LiveGpuScheduler`Explicitly require all callbacks to be executed on the graph owner.`EngineController`Called the entire time on the same thread `graph->process`, and then advance the presentation again;`EnhanceGraph`VFG is called one by one until a group of generation work is submitted, and the old group present is not advanced in the middle.
 
-Medium4没有GPU准入拒绝、没有reduced、没有源帧预览跳过、没有command-slot CPU fence等待：整次会话 `fgEvaluated=2299`、`fgReadyValid=2295`、`fgInvalid=0`、`fgReduced=0`；但 `generatedPresented=1355`、`generatedExpiredAfterEval=928`。约40.4%的已判有效生成帧在送显前过期。原帧仍大致30fps，媒体时间大致一倍速。
+Medium4 has no GPU admission denial, no reduced, no source frame preview skipping, no command-slot CPU fence wait: the entire session `fgEvaluated=2299`, `fgReadyValid=2295`, `fgInvalid=0`, `fgReduced=0`;but `generatedPresented=1355`, `generatedExpiredAfterEval=928`. About 40.4% of the determined valid generated frames expire before present. The original frame is still roughly 30fps, and the media time is roughly twice as fast.
 
-稳态18.334秒日志差分：550张源帧被处理、1541次呈现提交、659张生成帧过期、previewSkipped=0、slotWaits=0。解码滚动P95约0.468ms、Present CPU约0.340ms，CPU整组提交滚动P95约21.856ms。4X应每8.333ms提交一帧，实测提交间隔P95约21.752ms。
+Steady state 18.334 seconds log difference: 550 source frames processed, 1541 rendering submissions, 659 generated frames expired, previewSkipped=0, slotWaits=0. The decoding rolling P95 is about 0.468ms, the Present CPU is about 0.340ms, and the entire CPU group submits the rolling P95 about 21.856ms. 4X should submit a frame every 8.333ms, and the measured submission interval P95 is about 21.752ms.
 
-逐帧 `pacing-sample` 的单调host时间与 `frame-batch` 日志交叉定位，在观察段找到569个这样的长间隔：上一组下一张图已就绪，却被下一组CPU处理覆盖超过该送显间隔的80%。具体例子：下一张属于batch177，早在batch178处理开始前14.264ms已观测就绪；batch178处理约18.047ms，两次呈现之间空了19.119ms，PTS从5833.333直接到5850ms。中间5841.667ms的候选没有及时呈现。
+frame by frame `pacing-sample` The monotonic host time is related to `frame-batch` Log cross-positioning found 569 such long intervals in the observation segment: the next picture in the previous group is ready, but it is covered by the next group of CPU processing for more than 80% of the present interval. Specific example: The next picture belongs to batch177 and has been observed 14.264ms before the start of batch178 processing; batch178 is processed for about 18.047ms, and there is 19.119ms between the two presentations. The PTS goes from 5833.333 directly to 5850ms. The candidates in the middle 5841.667ms were not presented in time.
 
-CPU处理起点来自单调host原始记录，结束点借助UTC毫秒日志映射，近似区间存在约毫秒级量化误差；不能用它宣称微秒精度。但19ms阻塞与8.33ms目标间隔的差异，以及独立的 `graphSubmitP95Ms` 与过期计数，结论一致。**已确认阻塞发生在整组process/提交期间，尚未按单个SDK调用测量，不能断言具体是哪一个NvVFX/CUDA API在内部等待。** 产品虽传 `NvVFX_Run(effect,1)`，仍不能把该标志当成CPU必定立即返回的实测证明。
+The starting point of CPU processing comes from the monotonic host original record, and the end point is mapped with UTC millisecond logs. There is a quantization error of about milliseconds in the approximate interval; it cannot be used to claim microsecond accuracy. But the difference between 19ms blocking and 8.33ms target interval, and independent `graphSubmitP95Ms` The conclusion is consistent with the expired count. ** It has been confirmed that blocking occurs during the entire group of processes/commits. It has not been measured by individual SDK calls. It is impossible to say which NvVFX/CUDA API is waiting internally. ** Although the product is passed on `NvVFX_Run(effect,1)`, this flag still cannot be regarded as actual measurement proof that the CPU must return immediately.
 
-### 2. 性能球表示实际开销，不能判断请求倍率能否按时送显
+### 2. The performance ball represents the actual overhead and cannot determine whether the requested rate can be presented on time.
 
-QML三个球分别使用 `chainTotalMs/stageBudgetMs`、系统最忙GPU引擎占用、再次使用 `chainTotalMs/stageBudgetMs`。第三个“预算”球并没有采用实际输出达成率；CPU整组提交间隔与过期生成帧也没有进入这三个颜色条件。
+QML three balls are used separately `chainTotalMs/stageBudgetMs`, the busiest GPU engine in the system is occupied, use it again `chainTotalMs/stageBudgetMs`. The third "budget" ball does not use the actual output achievement rate; the CPU entire set of commit intervals and expired generated frames do not enter these three color conditions.
 
-Medium4：19.04/33.33=57.1%，GPU60.9%，三个球可全绿，但提交只有84/120fps。High5：18.74/33.33=56.2%，GPU67.8%，同样全绿，实际仅33/150fps；原因包括大量reduced/seed/skip，测量的是已经少做工作的结果。不能从这组绿球反推完整High5只需18.74ms。
+Medium4: 19.04/33.33=57.1%, GPU 60.9%, three balls can be all green, but the submission is only 84/120fps. High5: 18.74/33.33=56.2%, GPU 67.8%, also all green, actual only 33/150fps; the reason includes a large amount of reduced/seed/skip, the measurement is the result of less work. It only takes 18.74ms to infer the complete High5 from this set of green balls.
 
-现有运行状态有“输出未达标/调度降档”提示，并不是完全不报告失败；问题是球的语义容易被理解成倍率容量评估。
+The existing running status has a prompt of "output not up to standard/scheduling downshift", which does not mean that failure is not reported at all; the problem is that the semantics of the ball can easily be understood as a rate capacity assessment.
 
-### 3. High高倍率计算不足之外，恢复探测会制造额外尖峰
+### 3. In addition to the insufficient calculation of High high magnification, recovery detection will create additional spikes.
 
-High2的单张FG阶段约18.12ms，Medium2约4.49ms；完整High5必须生成4张中间帧，不能由单张或降档组成本代替。
+The single FG stage of High2 is about 18.12ms, and that of Medium2 is about 4.49ms; the complete High5 must generate 4 intermediate frames, which cannot be replaced by single or downshift group costs.
 
-High5会话 `fgCandidate=3056`、`fgSkippedBeforeEval=2577`、`fgReduced=352`、`fgReadyValid=428`，生成帧实际呈现81、过期347。日志完整成本预测在7.578–79.798ms之间跳动。`FgRecoveryBudget::predicted` 的完整FG样本超过2秒未更新后，用 `value_or(0)` 合并基础成本；reduced组又不允许更新完整FG成本，因此会重新以近似基础成本放行昂贵完整组。例：source711预测7.883ms准入，source712预测76.326ms再次拒绝。High8 FG阶段的某一秒平均值曾到123.31ms。
+High5 session `fgCandidate=3056`, `fgSkippedBeforeEval=2577`, `fgReduced=352`, `fgReadyValid=428`, the generated frame actually renders 81 and expires 347. Log full cost prediction jumps between 7.578–79.798ms.`FgRecoveryBudget::predicted` After the complete FG sample has not been updated for more than 2 seconds, use `value_or(0)` Combine the base cost; the reduced group is not allowed to update the full FG cost, so the expensive full group will be released again at the approximate base cost. Example: source711 predicts admission at 7.883ms, source712 predicts admission at 76.326ms and rejects it again. The average value of a certain second in the High8 FG stage reached 123.31ms.
 
-这解释了“低负载一会儿、突然长停顿、再降档”的恢复摆动，是可改的调度问题；但不能因此宣称4K High5/8在5070上拥有完整实时计算余量。单纯放宽过期阈值会保留更旧的图并增加延迟，没有消除计算或CPU阻塞。
+This explains the recovery swing of "low load for a while, sudden long pause, and then downshifting", which is a changeable scheduling problem; but it cannot be claimed that 4K High5/8 has a complete real-time computing margin on the 5070. Simply relaxing the expiration threshold will retain older graphs and increase latency without eliminating computation or CPU blocking.
 
-## 对照实验
+## Controlled experiment
 
-- Medium4 + NR，Auto→手动允许撕裂：两组都84fps，19.04→18.92ms；此次现象不是由等待垂直同步造成。
-- Medium4，关闭NR：84→113fps，总耗时19.04→12.35ms，仍低于120目标。说明减少基础处理可缓解，但不能消除VFG整组提交期间的节奏问题。
-- High2，关闭NR：37→58fps，FG阶段约18.10ms，仍有未达标样本。不能将NR开销减少冒充VFG自身已优化。
-- Medium4 + NR，关闭逐帧详细日志：仍84fps，总耗时19.04→19.02ms；详细日志开销不是本次丢帧的主导原因。
+- Medium4 + NR, Auto→Manual allows tearing: 84fps for both groups, 19.04→18.92ms; this phenomenon is not caused by waiting for vertical synchronization.
+- Medium4, turn off NR: 84→113fps, total time 19.04→12.35ms, still lower than the 120 target. Explain that reducing base processing can alleviate, but not eliminate, pacing issues during the entire set of VFG submissions.
+- High2, turn off NR: 37→58fps, the FG stage is about 18.10ms, and there are still samples that do not meet the standard. NR overhead reduction cannot be used to pretend that the VFG itself is optimized.
+- Medium4 + NR, turn off frame-by-frame detailed logging: still 84fps, total time consuming 19.04→19.02ms; detailed logging overhead is not the dominant reason for dropped frames this time.
 
-## 优化顺序与验收条件
+## Optimization sequence and acceptance conditions
 
-1. 先用可关闭的分段CPU计时定位SetImage/SetU32/NvVFX_Run、CUDA交接各调用的阻塞。与官方样例对照验证：同一pair的输入绑定、未变化倍率不必每张子帧重复设置；现实现每张子帧重设FrameMultiplier，而文档规定该设置重置FrameIndex/Timestep。**尚无A/B证据证明这些重复设置造成缓存失效，不能直接声称删掉就提速。**
-2. 若SDK提交仍会长时间占用owner，将耗时提交与按PTS送显解耦，或采用安全的分段协作推进。已有独立呈现GPU队列保留。保持容量上限、跨线程所有权、producer/consumer fence、失败signal、批次租约及seek/reset/退出顺序；不能靠扩大队列、丢源帧或拉长音频时间线伪造达标。
-3. 修正完整档位成本过期后的恢复探测：未知成本应显式标未知，保留可解释的历史/单子帧信息并受控重试，避免每轮重新把完整FG算成0。不能简单永远保存一次高成本而使降档永不恢复。
-4. 性能显示同时给出请求倍率、实际输出达成率和降档/过期原因；第三球可恢复输出达成率语义。当前负载预算可继续显示，但不能代替达标判断。
-5. 用相同原片、EXE/运行时身份与私有配置A/B。首要目标是Medium3/4减少已就绪帧过期、改善提交间隔与实际FPS；High2也需要复核。High完整倍率必须分别通过真实预算，不预先承诺High4/8稳定。
+1. First use the segmented CPU timing that can be turned off to locate the blocking of SetImage/SetU32/NvVFX_Run and CUDA handover calls. Compare and verify with the official sample: the input binding and unchanged magnification of the same pair do not need to be set repeatedly for each subframe; now the FrameMultiplier is reset for each subframe, and the document stipulates that this setting resets the FrameIndex/Timestep. **There is no A/B evidence to prove that these repeated settings cause cache failure, and we cannot directly claim that deleting them will speed up the cache. **
+2. If SDK submission will still occupy the owner for a long time, decouple the time-consuming submission from PTS present, or use safe segmented collaboration to advance. There is already independent rendering GPU queue reservation. Maintain capacity caps, cross-thread ownership, producer/consumer fences, failure signals, batch leases, and seek/reset/exit sequences; you cannot fake compliance by expanding the queue, dropping source frames, or stretching the audio timeline.
+3. Correct the recovery detection after the complete gear cost expires: the unknown cost should be explicitly marked as unknown, retain interpretable history/single subframe information and retry in a controlled manner to avoid recalculating the complete FG to 0 in each round. You can't simply save a high cost forever so that downshifting never resumes.
+4. The performance display also gives the request magnification, actual output achievement rate and downshift/expiration reasons; the third ball can restore the output achievement rate semantics. The current load budget can continue to be displayed, but it cannot replace the judgment of compliance.
+5. Use the same original file, EXE/runtime identity and private configuration A/B. The primary goal is to reduce ready frame expiration, improve commit interval and actual FPS for Medium3/4; High2 also needs to be reviewed. High full magnification must pass the real budget separately, High4/8 stability is not promised in advance.
 
-官方资料：[VFG 1.3.0](https://docs.nvidia.com/maxine/vfx/1.3.0/Filters/VideoFrameGeneration.html)、[固定官方样例](https://github.com/NVIDIA-Maxine/VFX-SDK-Samples/blob/52011f89c1741d06b40ea312af1f20be8be9ec62/apps/VideoFrameGenerationEffectApp/VideoFrameGenerationEffectApp.cpp)。每次Run只产生一张中间帧，倍率M需M−1次，VFG只支持batch size1；不把其他VFX滤镜的batch优化套用到VFG。本轮没有下载、替换或修改运行库。
+Official information: [VFG 1.3.0](https://docs.nvidia.com/maxine/vfx/1.3.0/Filters/VideoFrameGeneration.html), [Fixed official sample](https://github.com/NVIDIA-Maxine/VFX-SDK-Samples/blob/52011f89c1741d06b40ea312af1f20be8be9ec62/apps/VideoFrameGenerationEffectApp/VideoFrameGenerationEffectApp.cpp). Each run only generates one intermediate frame, and the magnification M requires M-1 times. VFG only supports batch size 1; the batch optimization of other VFX filters is not applied to VFG. There is no download, replacement or modification of the runtime library in this round.
 
-## 复查与产物
+## Review and product
 
-源码仅新增本报告、方案及测量/分析脚本，最后追加WORKLOG。命令：`python -B scripts/acceptance/vfg-diagnosis.py prepare`；`case medium2-nr --quality 1 --multiplier 2`；`case medium4-nr --quality 1 --multiplier 4`；`case medium4-nr-tearing --quality 1 --multiplier 4 --tearing`；`matrix`；对照 `case medium4-no-nr --quality 1 --multiplier 4 --no-nr`、`case high2-no-nr --quality 2 --multiplier 2 --no-nr`、`case medium4-nr-quiet --quality 1 --multiplier 4 --no-verbose`；`python -B scripts/acceptance/vfg-diagnosis-report.py`；`audit`、Python AST、`git diff --check`。
+The source code only adds this report, plan and measurement/analysis script, and finally adds WORKLOG. Order:`python -B scripts/acceptance/vfg-diagnosis.py prepare`; `case medium2-nr --quality 1 --multiplier 2`; `case medium4-nr --quality 1 --multiplier 4`; `case medium4-nr-tearing --quality 1 --multiplier 4 --tearing`; `matrix`;Contrast `case medium4-no-nr --quality 1 --multiplier 4 --no-nr`, `case high2-no-nr --quality 2 --multiplier 2 --no-nr`, `case medium4-nr-quiet --quality 1 --multiplier 4 --no-verbose`; `python -B scripts/acceptance/vfg-diagnosis-report.py`; `audit`, Python AST, `git diff --check`. 
 
-日志/JSON：`E:/项目/Veyra/logs/vfg-diagnosis-20261007/<case>/`；汇总 `analysis.json`；私有app/profile：`tests/vfg-diagnosis-20261007/`；子进程TEMP/TMP/CUDA缓存：`tmp/vfg-diagnosis-20261007/`；原始身份与其他工作树脏改动基线：`archives/vfg-diagnosis-20261007/start.json`。保留一份私有app及必要配置、日志供后续优化复测，没有生成额外交付包或删除其他任务文件。
+Log/JSON:`E:/项目/Veyra/logs/vfg-diagnosis-20261007/<case>/`; Summary `analysis.json`;Private app/profile:`tests/vfg-diagnosis-20261007/`;Subprocess TEMP/TMP/CUDA cache:`tmp/vfg-diagnosis-20261007/`;Original identity with other work-tree dirty changes baseline:`archives/vfg-diagnosis-20261007/start.json`. Keep a copy of the private app and necessary configurations and logs for subsequent optimization and retesting, without generating additional delivery packages or deleting other task files.
 
-脚本早期失败如实保留：prepare首次编码名`utf8-sig`无效，修为`utf-8-sig`后执行成功，失败时尚未创建基线/app；分析首次假定每种admission日志都有admittedPairs而KeyError，修为按实际字段读取；随后修正同一行解释文本重复字段覆盖真实字段的问题，统一保留首次出现的实际值，重算分析JSON。均未发生产品异常，也未用失败测量当通过证据。21组主矩阵与4组对照的最终核验、原包/其他工作树保全结果在最终收据。
+Early failure of the script is retained faithfully: prepare first encoding name`utf8-sig`Invalid, repair`utf-8-sig`After the execution was successful, the baseline/app had not been created when it failed; for the first time, the analysis assumed that each admission log has admittedPairs and KeyError, and the correction was to read according to the actual fields; then the problem of repeated fields covering the real fields in the same line of explanation text was corrected, the actual value that appeared for the first time was uniformly retained, and the JSON was recalculated and analyzed. No product abnormalities occurred, and failed measurements were not used as evidence of passing. The final verification of 21 sets of main matrices and 4 sets of comparisons, and the original package/other working tree preservation results are in the final receipt.
 
-没有merge/push/Release/关机。未测试其他显卡/驱动、全屏、真实采集/串流、全片长稳或物理显示延迟；本轮结论限定上述4K文件播放条件。自查不是独立Reviewer验收。
+No merge/push/Release/shutdown. Other graphics cards/drivers, full screen, real capture/streaming, full movie stability or physical display delay were not tested; this round of conclusions is limited to the above 4K file playback conditions. Self-examination is not independent reviewer acceptance.

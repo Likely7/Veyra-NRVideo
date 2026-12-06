@@ -1,74 +1,74 @@
-# Veyra 1.3.1beta 测试包说明（隔离分支构建，未发布）
+# Veyra 1.3.1beta test package instructions (isolated branch build, not released)
 
-**这是给用户实机测试用的 beta 包，不是正式发布。** 构建来源：分支
-`codex/framegen-fsr-dolby-20260916`（2026-09-16 已合并进 main，merge `24e7de7`；未推送、未创建 Release）。
+**This is a beta package for users to test on actual machines, not an official release. ** Build source: branch
+`codex/framegen-fsr-dolby-20260916`(2026-09-16 Merged into main, merge `24e7de7`; Release not pushed, not created).
 
-## 帧生成
+## frame generation
 
-- **DLSS 6X（50 系）**：能力驱动倍率，UI 只提供该 GPU 真正支持的上限（Ada=2X、Blackwell 到 6X）；
-  超上限请求被明确拒绝并提示，不再把补帧整档关掉。实测 6X：445 真实帧 / 2215 生成帧。
-- **XeSS MFG 解锁（2X/3X/4X）**：移植 OptiScaler 五处字节补丁，进程内修改、逐项校验、退出回滚。
-  实测 4X：563 真实 / 1677 生成，退出 `rolled back 5/5`。
-- **XeSS 节奏修正（本次重点）**：>2X 时提供方把一 burst 的生成帧背靠背推出，观感是"挤一串 + 空一截"。
-  现在把中间帧交给提供方自己的调度器。4K/30fps 素材 4X 实测同 burst 内间距
-  mean≈8.30ms（目标 8.33ms，min 8.19 / max 8.39），`refused=0`。
-- **修掉 XeSS 2X 静默失效**：以前选 2X 会因为"无需解锁"被判失败，整个 XeSS 会话退回原生呈现
-  （等于没补帧）。现在 2X 走 Intel 原生路径，实测 280 真实 / 276 生成。
-- **AMD FSR 帧生成（2X，厂商无关）**：新增 `--fg-fsr` 与设置项「AMD FSR 帧生成 · 2X」。
-  实测 1080p 226/222、4K 559/555；生成帧经时间中点验证（方块中心 1041.5 vs 理论 1040）。
-- **40 系 DLSS MFG 解锁**：移植 MFGAdaUnlock-RenoDx（MIT）：两处架构比较 + PTX 中点修正
-  + 8 个 kernel 描述符重定向，全部进程内；只在 Ada（deviceId 0x2680-0x28FF）生效，
-  **50 系完全不进这段代码**（实测 6X 不受影响）。
+- **DLSS 6X (50 series)**: Capability drives the magnification, and the UI only provides the upper limit that the GPU really supports (Ada=2X, Blackwell to 6X);
+  Requests that exceed the upper limit are explicitly rejected and prompted, and the entire frame generation is no longer turned off. Measured 6X: 445 real frames / 2215 generated frames.
+- **XeSS MFG unlocking (2X/3X/4X)**: transplant OptiScaler five byte patches, in-process modification, item-by-item verification, and exit rollback.
+  Measured 4X: 563 real / 1677 generated, exited `rolled back 5/5`. 
+- **XeSS rhythm correction (the focus of this article)**: When >2X, the provider pushes the generated frames of a burst back to back, and the look and feel is "squeezed + empty".
+  Now hand off the intermediate frames to the provider's own scheduler. 4K/30fps material 4X measured same as burst inner spacing
+  mean≈8.30ms (target 8.33ms, min 8.19 / max 8.39),`refused=0`. 
+- **Fix XeSS 2X silent failure**: Previously, selecting 2X would fail due to "no need to unlock", and the entire XeSS session would return to native rendering.
+  (Equal to no frame generation). Now 2X takes the Intel native path, with a measured 280 real/276 generated.
+- **AMD FSR frame generation (2X, vendor independent)**: New `--fg-fsr` And the setting item "AMD FSR frame generation · 2X".
+  Measured 1080p 226/222, 4K 559/555; generated frames verified at midpoint in time (square center 1041.5 vs theoretical 1040).
+- **40 Series DLSS MFG Unlock**: Porting MFGAdaUnlock-RenoDx (MIT): Comparison of two architectures + PTX midpoint correction
+  + 8 kernel descriptor redirections, all within the process; only effective in Ada (deviceId 0x2680-0x28FF),
+  **50 series does not enter this code at all** (actually measured 6X is not affected).
 
-## 超分
+## super resolution
 
-- **AMD FSR 超分（3.1.x）**：图内 SR 新档位「AMD FSR 超分 · 3.1.x（N卡可用）」，
-  支持非 NVIDIA 形状（AMD 光流 + FSR 超分）。实测 205-226 次 dispatch 0 失败；
-  同帧 4K 对照平均绝对差 0.31/255（内容正确）。
-  **注意**：本片段上它比直通缩放略软（梯度能量比 0.888），不宣称更清晰。
+- **AMD FSR super resolution (3.1.x)**: The new SR gear in the picture "AMD FSR super resolution · 3.1.x (N card available)",
+  Supports non-NVIDIA shapes (AMD optical flow + FSR super resolution). Actual measurement: 205-226 dispatch 0 failures;
+  Same-frame 4K comparison average absolute difference 0.31/255 (content correct).
+  **Note**: It is slightly softer than pass-through scaling on this clip (gradient energy ratio 0.888) and does not claim to be sharper.
 
-## 音频
+## Audio
 
-- **杜比/DTS 位流解码兜底**：采集卡送 Dolby Atmos / Dolby Audio / DTS 位流时解码回 PCM
-  进既有 5.1 管线（AC-3 / E-AC-3 / TrueHD / DTS / DTS-HD，含 IEC 61937 解框）。
-  本地用真实 AC-3/E-AC-3 位流验证过 6 声道与幅度映射。
-- **采集音频手动选择**（用户要求）：采集面板新增「采集音频（变更需重连）」：
-  自动 / 强制线性 PCM / 位流优先。
+- **Dolby/DTS bit stream decoding details**: When the capture card sends Dolby Atmos / Dolby Audio / DTS bit stream, it is decoded back to PCM.
+  Integrate existing 5.1 pipelines (AC-3/E-AC-3/TrueHD/DTS/DTS-HD with IEC 61937 decoding).
+  Locally verified 6-channel and amplitude mapping with real AC-3/E-AC-3 bitstream.
+- **Manual selection of capture audio** (user requirement): Added "capture audio (change requires reconnection)" in the capture panel:
+  Auto/force linear PCM/bitstream priority.
 
-## 其它
+## other
 
-- 采集卡窗口标题修复（连接串不再当文件名显示）。
-- 工具层看门狗与内存闸：防止验证层挂住把机器内存打爆。
+- The capture card window title is fixed (the connection string is no longer displayed as the file name).
+- Tool layer watchdog and memory gate: prevent the verification layer from hanging and exploding the machine memory.
 
-## 测试重点（按显卡）
+## Test focus (by graphics card)
 
-| 显卡 | 建议测试项 |
+| graphics card | Suggested test items |
 | --- | --- |
-| RTX 50 | DLSS 6X、FSR 帧生成 2X、FSR 超分 |
-| RTX 40 | DLSS MFG 解锁 3X/4X（本次重点）、XeSS 4X 节奏、FSR 全系 |
-| RTX 30 | FSR 帧生成 2X（未在 30 系实机验证）、FSR 超分、NR 兼容选项 |
-| 任意 | 杜比/DTS 位流采集（需支持位流的采集设备 + PS5 设 Dolby 输出） |
+| RTX 50 | DLSS 6X, FSR frame generation 2X, FSR super resolution |
+| RTX 40 | DLSS MFG unlocks 3X/4X (the focus of this article), XeSS 4X rhythm, and the entire FSR series |
+| RTX 30 | FSR frame generation 2X (not verified on 30 series actual machines), FSR super resolution, NR compatible options |
+| arbitrary | Dolby/DTS bit stream capture (requires a capture device that supports bit stream + PS5 with Dolby output) |
 
-40 系验收命令与期望日志：
+Department 40 acceptance command and expectation log:
 
 ```powershell
-.\Veyra.exe --fg-multiplier 4 --smoke-seconds 15 <视频>
-# 期望：[ada-mfg] ... unlock applied=1 gates=2 descriptors=8 kernel=1
+.\Veyra.exe --fg-multiplier 4 --smoke-seconds 15 <Video>
+# Expect: [ada-mfg] ... unlock applied=1 gates=2 descriptors=8 kernel=1
 #       [graph] FG capability available=true multiFrameMax=5
 ```
 
-## 已知边界
+## known boundaries
 
-- FSR 帧生成上限就是 2X（3.1.x 提供方每个真实帧只生成一张），UI 只给 2X。
-- FSR 超分：HDR 输出下不启用；光流分辨率必须与源一致，否则退回直通。
-- 杜比：本机采集卡不提供位流，位流分支需在有 Dolby 输出+支持位流的设备上验收；
-  TrueHD / DTS-HD 只验证了解码器存在，没有真实素材。
-- 40 系解锁行为未在本机验证（本机只有 50 系）；Ada 缺硬件 flip metering 是否冻结需实机结论。
-- XeSS 4X 未移植上游时间戳/截止时间层；若仍不匀，那是下一层工作。
+- The upper limit of FSR frame generation is 2X (the 3.1.x provider only generates one real frame per real frame), and the UI only gives 2X.
+- FSR super resolution: Not enabled under HDR output; the optical flow resolution must be consistent with the source, otherwise it will return to pass-through.
+- Dolby: The native capture card does not provide bit stream, and the bit stream branch needs to be accepted on a device with Dolby output + bit stream support;
+  TrueHD/DTS-HD only verifies that the codec exists, not the actual footage.
+- The unlocking behavior of 40 series has not been verified on this machine (this machine only has 50 series); Ada lacks hardware flip metering. Whether it freezes needs to be determined by the actual machine.
+- XeSS 4X has not migrated the upstream timestamp/deadline layer; if it is still uneven, that is the next layer of work.
 
-## 包内容
+## Package contents
 
-- `Veyra.exe`、FFmpeg 运行库、VC 运行库、`shaders/`
-- `runtime/experimental/`（NVIDIA 组件）、`runtime_local/intel/experimental/`（XeSS）、
-  `runtime_local/amd/fidelityfx/`（AMD FidelityFX SDK 2.3.0，MIT，AMD 签名）
-- 许可证、第三方 notices、`release-runtime-manifest.json`
+- `Veyra.exe`, FFmpeg runtime library, VC runtime library,`shaders/`
+- `runtime/experimental/`(NVIDIA components),`runtime_local/intel/experimental/` (XeSS), 
+  `runtime_local/amd/fidelityfx/`(AMD FidelityFX SDK 2.3.0, MIT, AMD Signature)
+- Licenses, third-party notices,`release-runtime-manifest.json`

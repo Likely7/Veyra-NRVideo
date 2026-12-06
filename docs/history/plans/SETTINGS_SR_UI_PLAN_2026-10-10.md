@@ -1,18 +1,18 @@
-# 设置切换、数字输入、超分及布局修复（2026-10-10）
+# Setting switching, digital input, super resolution and layout fixes (2026-10-10)
 
-## 范围和保护
+## scope and protection
 
-用户提供日志46与截图并要求四项修复、汇报及关机。基点 af2edf4052857c7db99d7c33f92827f02ab34319；分支 codex/settings-sr-ui-20261010，工作树 E:/项目/Veyra/worktrees/settings-sr-ui-20261010。沿用已验DeckLink/字幕/播放列表。不可变 archives/settings-sr-ui-20261010/start.json 保护43旧工作树、495脏文件及main。只改本次必要接点，不派Agent，不修改第三方运行库、驱动、模型或真实用户配置，不打测试包，不发布或合并。
+The user provided log 46 and screenshots and requested four repairs, reporting and shutdown. Base point af2edf4052857c7db99d7c33f92827f02ab34319; branch codex/settings-sr-ui-20261010, worktree E:/项目/Veyra/worktrees/settings-sr-ui-20261010. Inherit the proven DeckLink/subtitles/playlist. Immutable archives/settings-sr-ui-20261010/start.json protects 43 old working trees, 495 dirty files and main. Only the necessary contacts will be modified this time, no Agent will be sent, no third-party runtime libraries, drivers, models or real user configurations will be modified, no test packages will be created, and no publishing or merging will be done.
 
-## 已知证据及实施顺序
+## Known evidence and implementation sequence
 
-1. 日志46在15:12:34/36 UTC重建显示时重复 CreateSwapChainForHwnd E_ACCESSDENIED，设置回退亦失败。核对资源/窗口/队列所有权，在同一显示合同下保留原生交换链并重新绑定已排空的新图资源；不靠延长sleep掩盖。不兼容合同必须保留正确关闭/重建路径。针对拒绝访问、前后设置切换及恢复做真实呈现回归；叠加层持有对象等未证实的原因如实区分。
-2. VSliderValue 隐藏输入框但未明确释放其focus；检查快捷键的输入判断。修复提交/取消/点击外部路径，不能抢走另一个正在编辑的输入框的焦点。用真实键盘事件验证快捷键和数值绑定。
-3. 检查各SR后端的实际执行、尺寸、NR交接、颜色及降级路径；以真实GPU输出对照开启/关闭、不同档位，修复明确失效接点，采用适合视频的现有超分能力。拒绝把仅增加锐化或插值当作模型细节重建收益。源尺寸已达目标等情况明确提示；不编造画质百分比。
-4. 从共享VMenu/VSelect/VRow等组件修复长文本测量、边界限宽、换行/完整信息查看及滚动；核查节点右键与采集格式，验证简中/繁中/英语/日语和小窗口/DPI情形。不得改引擎数据以适配UI。
+1. Log 46 repeatedly shows CreateSwapChainForHwnd E_ACCESSDENIED at 15:12:34/36 UTC reconstruction, and the fallback setting also fails. Check resource/window/queue ownership, keep the native swap chain under the same display contract and rebind drained new graphics resources; do not rely on extended sleep to cover up. Incompatible contracts must preserve correct shutdown/rebuild paths. Make realistic regressions for access denial, forward and backward setting switching and restoration; truthfully distinguish unconfirmed reasons such as overlay holding objects.
+2. VSliderValue hides the input box but does not explicitly release its focus; check the input judgment of shortcut keys. Fixed the issue where submitting/cancel/clicking an external path cannot steal the focus of another input box being edited. Verify shortcut key and value bindings with real keyboard events.
+3. Check the actual execution, size, NR handover, color and degradation path of each SR backend; use real GPU output to compare on/off, different gears, repair clear failed contacts, and use existing super resolution capabilities suitable for video. Reject the mere addition of sharpening or interpolation as a gain in model detail reconstruction. Clearly indicate when the source size has reached the target; do not make up image quality percentages.
+4. Fix long text measurement, border width, line wrap/full information viewing and scrolling from shared VMenu/VSelect/VRow and other components; check node right-click and capture format, verify Simplified Chinese/Traditional Chinese/English/Japanese and small window/DPI situations. Engine data must not be modified to fit the UI.
 
-## 验证与收尾
+## Verification and closing
 
-实施补充：SR 已确认原尺寸 VSR 和 FSR 无运动首帧两处旁路；普通调色被绕过的假设已被像素对照否定，未改正常输入描述符。共享视频导出文案以图的enableSr为准，避免原尺寸修复启用却提示关闭。呈现保留HDR元数据已发送状态、重绑定时释放兼容复制旧纹理；失败注入推动修复回退记录被暖机覆盖。截图复核扩展到节点窄窗口统计栏和长操作提示，并等待页面过渡完成后截图。具体已执行证据与现场边界见同轮REPORT。
+Implementation supplement: SR has confirmed two bypasses of original-size VSR and FSR motion-free first frame; the assumption that ordinary color grading is bypassed has been rejected by pixel comparison, and the normal input descriptor has not been changed. The shared video export copy shall be based on the enableSr of the image to avoid being prompted to close the original size repair when it is enabled. The rendering retains the sent status of HDR metadata, and releases compatible copied old textures when rebinding; failed injection drives the repair of the rollback record being overwritten by the warm-up machine. Screenshot review is extended to the node narrow window statistics bar and long operation prompts, and screenshots are taken after the page transition is completed. For specific evidence of execution and field boundary, see the same round of REPORT.
 
-新任务control检查旧工作树/脏文件/main不变，所有新构建、私有运行目录、日志、截图、缓存和报告在E:/项目/Veyra对应任务目录。复用已验对象须核对源/头依赖闭包与输入哈希，保留patched FFmpeg、外部DeckLink SDK及运行组件身份。每测试≤300秒、构建≤900秒，不造竞争压力。定向QML键盘/几何、真实呈现/设置恢复、超分实际输出和相关旧回归；没有AMD/BMD实卡不得外推验收。记录失败与修复、必要日志、源码commit/checkpoint/incremental bundle及新增磁盘占用，审查后交付报告，再按用户要求安排非强制关机。
+The new task control checks that the old working tree/dirty files/main remains unchanged, and all new builds, private running directories, logs, screenshots, caches and reports are in the corresponding task directory of E:/项目/Veyra. Reusing verified objects must check source/header dependency closures and input hashes, and preserve patched FFmpeg, external DeckLink SDK, and runtime component identities. Each test takes ≤300 seconds and construction takes ≤900 seconds, so there is no competitive pressure. Oriented QML keyboard/geometry, real rendering/setting recovery, super resolution actual output and related old regressions; no extrapolation acceptance without AMD/BMD real card. Record failures and repairs, necessary logs, source code commit/checkpoint/incremental bundles and new disk usage, deliver the report after review, and then arrange non-forced shutdown according to user requirements.

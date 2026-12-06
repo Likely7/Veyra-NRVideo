@@ -1,41 +1,41 @@
-# Elgato HDR 红色溢出与 RGB 黑屏：对齐 Nitlink / OBS（2026-10-11）
+# Elgato HDR Red Spill vs. RGB Black Screen: Alignment Nitlink/OBS (2026-10-11)
 
-## 授权与范围
+## Authorization and Scope
 
-- 用户：1.x 时为 Elgato HDR 红色溢出接入过 Nitlink（当时修好了），现在又出现同样问题，怀疑 2.0 把它弄没了；另外 Elgato 采 RGB 格式黑屏；这些问题在 Nitlink 和 OBS 里都不存在。
-- 沿用规则：先存档、开分支，负优化退回；不 merge/push/Release。只改 Elgato 厂商控制、P010 色度解码开关与对应测试；其它采集卡、默认设置、补帧/NR、运行库、驱动、用户配置不变。
+- User: Elgato HDR red overflow was connected to Nitlink in 1.x (it was fixed at the time), and now the same problem occurs. It is suspected that 2.0 has destroyed it; in addition, Elgato uses RGB format and the screen is black; these problems do not exist in Nitlink and OBS.
+- Inheritance rules: archive first, open a branch, return to negative optimization; no merge/push/Release. Only the Elgato manufacturer control, P010 chroma decoding switch and corresponding tests are changed; other capture card, default settings, frame generation/NR, runtime library, driver, and user configuration remain unchanged.
 
-## 存档与分支
+## Archives and branches
 
-- 与同日 logs16 任务共用存档：`checkpoint/pre-claude-logs16-20261011`（main 5ba186a）、`archives/claude-logs16-20261011/`。
-- 分支 `claude/elgato-hdr-20261011`，工作树 `worktrees/elgato-hdr-20261011`；构建 `py -3.11 -I tmp/claude-logs16-20261011/build.py elgato`。
+- Share the archive with the logs16 task on the same day:`checkpoint/pre-claude-logs16-20261011` (main 5ba186a), `archives/claude-logs16-20261011/`. 
+- branch `claude/elgato-hdr-20261011`, working tree `worktrees/elgato-hdr-20261011`;Build `py -3.11 -I tmp/claude-logs16-20261011/build.py elgato`. 
 
-## 核查结论：2.0 没有删掉 1.x 的接入，但它只覆盖了一种情况
+## Verification conclusion: 2.0 does not delete the access of 1.x, but it only covers one case
 
-- 1.x 的提交 be3e2e6（`ElgatoHdrControl`）完整保留在 2.0 / 当前 main 里，全仓库也只有这一个 Elgato 提交。
-- 它只在“设备名精确等于 4K60 Pro MK.2”且“格式是 P010”时生效：读取 HDR InfoFrame，按需关闭/打开卡内色调映射（厂商属性 722）。
-- 与参考实现对比（本地固定源码：Nitlink 4f8a723、OBS libdshowcapture c13d4b7、Elgato 官方 capture-device-support fe96309）：
-  1. **其它型号**：Nitlink 对所有 Elgato 卡都尝试关闭卡内色调映射；OBS 每次连接都对任何支持该属性的设备设置。Veyra 只管 MK.2。
-  2. **8 位格式（NV12/YUY2/RGB）**：OBS 在非 P010 格式时**打开**卡内色调映射，让 HDR 信号由卡转成正常 SDR。Veyra 从不处理 8 位格式，卡上的状态取决于上一个软件留下的设置（例如 Nitlink 启动时会把它关掉且不恢复）。
-  3. **色度范围**：Nitlink 实测（4K Pro 对照电视上的 PS5 原生画面）：MK.2 以外的 Elgato 卡输出的 HDR P010 是“亮度有限范围、色度全范围”，按有限范围解色度会过饱和（橙色皮肤）。MK.2 例外，是标准有限范围色度。Veyra 一直按标准有限范围解所有卡。
+- 1.x commit be3e2e6 (`ElgatoHdrControl`) is completely retained in 2.0/current main, and there is only one Elgato submission in the entire warehouse.
+- It only takes effect if "Device name is exactly equal to 4K60 Pro MK.2" and "Format is P010": Read HDR InfoFrame, turn off/on in-card tone mapping as needed (Vendor Property 722).
+- Comparison with the reference implementation (local fixed source code: Nitlink 4f8a723, OBS libdshowcapture c13d4b7, Elgato official capture-device-support fe96309):
+  1. **Other models**: Nitlink attempts to turn off in-card tone mapping for all Elgato cards; OBS is set on every connection for any device that supports this property. Veyra only cares about MK.2.
+  2. **8-bit format (NV12/YUY2/RGB)**: OBS **turns on** the in-card tone mapping in non-P010 formats, allowing the HDR signal to be converted from the card to normal SDR. Veyra never handles 8-bit formats, and the state on the card depends on the settings left by the previous software (e.g. Nitlink turns it off on startup and doesn't restore it).
+  3. **Chroma Range**: Nitlink actual measurement (4K Pro vs. PS5 native picture on TV): The HDR P010 output by Elgato cards other than MK.2 is "limited range of brightness, full range of chroma", and the chroma solution in the limited range will be oversaturated (orange skin). The exception is MK.2, which is a standard limited range colorimetric. Veyra has always solved all cards at the standard limited range.
 
-## 修改
+## Revise
 
-- `isElgatoDevice()`：名字含 “Elgato” 或属于 “Game Capture …” 系列（Nitlink 的规则加厂商自己的滤镜名）；通用名字不进入厂商路径。
-- 卡内色调映射（属性 722），在 Run 之前、每次原生格式连接时执行：
-  - P010：保持原来的 HDR 配对逻辑；仅 MK.2 失败时拒绝连接（原合同），其它型号不支持该属性（如 4K X/4K S 返回 E_PROP_SET_UNSUPPORTED）时保持卡的状态继续连接。
-  - 8 位格式：请求打开卡内色调映射（OBS 行为）；已是打开则不写；关闭会话时恢复可读的原值。
-- 色度：新增 `ColorDescription::fullRangeChroma`。MK.2 以外的 Elgato 卡在 P010 且范围为“自动”时置位；`YuvToLinearRgb.hlsl` 的范围参数 2 = 亮度有限、色度全范围。用户手动选的范围优先。
+- `isElgatoDevice()`: The name contains "Elgato" or belongs to the "Game Capture..." series (Nitlink's rules plus the manufacturer's own filter name); common names do not enter the manufacturer's path.
+- In-card tone mapping (property 722), executed before Run, every time a native format is connected:
+  - P010: Keep the original HDR pairing logic; only MK.2 will refuse the connection when it fails (original contract), other models do not support this attribute (such as 4K X/4K S returns E_PROP_SET_UNSUPPORTED) and keep the card status to continue connecting.
+  - 8-bit format: Requests to open on-card tone mapping (OBS behavior); does not write if it is already open; restores readable original values when closing the session.
+- Chroma: New `ColorDescription::fullRangeChroma`. Elgato cards other than MK.2 are set when P010 is set and the range is "auto";`YuvToLinearRgb.hlsl` Range parameter 2 = limited luminance, full range of chroma. The range manually selected by the user takes precedence.
 
-## 测试
+## test
 
-- `veyra_capture_color_tests`：270/270 通过，其中 Elgato 合同 13 项新增/更新（身份识别；8 位打开/恢复/已打开不写；无厂商属性的卡仍能连接；非 MK.2 的 P010 色度；手动有限范围；驱动声明全范围；其它设备零厂商调用）。原有 MK.2 合同（InfoFrame 校验、严格失败、回读矛盾拒绝、手动 Rec.709、只写属性）全部保留通过。
-- `veyra_hdr_color_tests` 新增 GPU 等价测试：同一 P010 像素（约 800 cd/m² 的红），色度全范围解码 = 把码值按 896/1023 换算后的标准解码（误差 1.7%），而旧的有限范围解码红色高 27%（scRGB R 13.13 对 10.34）。全部通过。
-- 回归：hdr、capture-color、chain、contracts、timing、lifecycle、video 通过（`logs/claude-logs16-20261011/elgato/`）。`veyra_capture_tests` 需要实卡参数，未运行。
+- `veyra_capture_color_tests`: 270/270 passed, including 13 additions/updates to the Elgato contract (identification; 8-bit open/recovery/opened without writing; cards without manufacturer attributes can still be connected; non-MK.2 P010 chromaticity; manual limited range; driver declaration full range; other equipment zero-manufacturer calls). The original MK.2 contracts (InfoFrame verification, strict failure, readback contradiction rejection, manual Rec.709, write-only attribute) are all retained and passed.
+- `veyra_hdr_color_tests` New GPU equivalent test: same P010 pixel (about 800 cd/m² of red), chroma full range decoding = code value decoded according to 896/1023 converted standard (error 1.7%), while the old limited range decoding red is 27% higher (scRGB R 13.13 vs. 10.34). All passed.
+- Return: hdr, capture-color, chain, contracts, timing, lifecycle, video via (`logs/claude-logs16-20261011/elgato/`). `veyra_capture_tests` Real card parameters are required and are not running.
 
-## 未验证与需要的信息
+## Unverified and required information
 
-- 本机没有 Elgato 卡，以上全是软件/模拟/GPU 计算验证，真实颜色和 RGB 黑屏都需要反馈者确认。
-- RGB 黑屏的原因目前只是推断：最可能是 HDR 信号 + 卡内色调映射被关掉（例如 Nitlink 关掉后没恢复）时，8 位/RGB 格式拿不到正常画面；本次按 OBS 行为在 8 位格式时打开它。如果不是这个原因，需要反馈者的日志（`capture-elgato`、`capture-color`、`capture-callback`、`capture-source-pixels` 行）。
-- 需要反馈者提供：卡的具体型号，复现时的 `veyra-qml.log`，所选格式（P010 还是 RGB/YUY2/NV12），信号源是否 HDR。
-- USB 款（HD60 X / HD60 S+）在 OBS 里走 Elgato 官方 HID 协议控制色调映射，本次未移植；4K X / 4K S 在 Nitlink 里也没有色调映射写入，只做来源识别。
+- This machine does not have an Elgato card. The above are all software/simulation/GPU calculation verifications. The real colors and RGB black screens need to be confirmed by the feedback provider.
+- The reason for the RGB black screen is currently only inferred: the most likely reason is that when the HDR signal + tone mapping in the card is turned off (for example, Nitlink is not restored after being turned off), the 8-bit/RGB format cannot get a normal picture; this time, according to the OBS behavior, it is turned on in the 8-bit format. If this is not the reason, the feedback giver’s log is required (`capture-elgato`, `capture-color`, `capture-callback`, `capture-source-pixels` OK).
+- Feedback is required: the specific model of the card, the time of recurrence `veyra-qml.log`, the selected format (P010 or RGB/YUY2/NV12), whether the signal source is HDR.
+- The USB model (HD60 4K X / 4K S does not write tone mapping in Nitlink, only source recognition.

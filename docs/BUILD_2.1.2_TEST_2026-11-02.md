@@ -1,18 +1,18 @@
-# 2.1.2 本地 main 整合与测试构建
+# 2.1.2 Local main integration and test build
 
-用户授权：合并当前各修复（含 Claude）到 main，构建 2.1.2 供测试；不包含 GitHub 推送或发布。
+User authorization: Merge current fixes (including Claude) into main, build 2.1.2 for testing; does not include GitHub push or release.
 
-## 整合范围
+## Integration scope
 
-起点 main `8535791`。当前 14 个未提交文件已保全，提交 `9e836ab` 后 main 快进合入，无冲突。之前双重超分/超采样、英伟达低延迟、RX7000、采集帧率/音频/屏幕捕获、补帧返工及 VFG 自动调控等分支 tip 均已是 main 祖先，无需重复合并。最新 Claude 会话未在接手后继续产生新改动。
+starting point main `8535791`. Currently 14 unsubmitted files have been preserved and submitted. `9e836ab` Then main is fast forwarded and merged without conflict. Previous branch tips such as dual super resolution/supersampling, NVIDIA low latency, RX7000, capture frame rate/audio/screen capture, frame generation rework, and VFG automatic regulation are all main ancestors, and there is no need to merge repeatedly. The latest Claude session did not continue to produce new changes after taking over.
 
-只有 Lecram 两条暂停分支及 AverMedia 诊断存档还含独立提交，不纳入可交付修复；旧脏工作树原位保护。完整分支/工作树状态及原文件 SHA 见 `reports/codex-build-2.1.2-20261102/before.json`；原补丁与文件 ZIP 在同任务 `archives`。合并前标签 `checkpoint/pre-main-2.1.2-20261102` 指向原 main。
+Only Lecram's two suspended branches and the AverMedia diagnostic archive still contain independent commits and are not included in deliverable fixes; the old dirty working tree is protected in place. For complete branch/working tree status and original file SHA see `reports/codex-build-2.1.2-20261102/before.json`;The original patch and file ZIP are in the same task `archives`. pre-merge label `checkpoint/pre-main-2.1.2-20261102` Points to the original main.
 
-新增：用户选择的自适应容量等待上限 3 ms、极简音量拖动/键盘/空白提交。等待按**实际垂直同步呈现路径**生效：自动＋VRR 也可能转入此路径；普通自动或允许撕裂不走该队列。输出≤80fps且使用平滑锚点时跟随抖动，XeSS提供方/串流/内容去重按原路径。此前“仅显式垂直同步”文字过窄，以实际路径为准。提交计数不等于扫描显示，原上屏估算不作为验收证明。
+New: User-selected adaptive capacity wait cap 3 ms, minimalist volume drag/keyboard/blank submission. Waiting for the **actual vertical synchronization rendering path** to take effect: automatic + VRR may also transfer to this path; normal automatic or allowed tearing will not use this queue. When outputting ≤80fps and using smooth anchors, follow the jitter and XeSS provider/stream/content de-retrieve the original path. Previously, the text "Only explicit vertical synchronization" was too narrow, and the actual path prevailed. Submission count does not equal scan display, and original on-screen estimate does not serve as proof of acceptance.
 
-## 构建与打包
+## Build and package
 
-项目与显示版本 2.1.2，主 EXE 的 PE 文件/产品版本 2.1.2.0。复用既有 Release 构建，并发2、单次≤900秒，子测试≤300秒。SDK/模型不进源码 Git。
+Project and display version 2.1.2, PE file/product version 2.1.2.0 for the main EXE. Reuse the existing Release build, concurrency 2, single time ≤900 seconds, sub-test ≤300 seconds. SDK/model does not enter the source code Git.
 
 ```powershell
 python -X utf8 -B scripts/acceptance/build-recording-handoff.py --task codex-build-2.1.2-20261102 --root 'E:/项目/Veyra/worktrees/screen-recording-fix-20261022' --build-dir 'E:/项目/Veyra/build/claude-screen-recording-20261022' --reconfigure --label 2.1.2 --jobs 2 --option VEYRA_RDNA3_NETWORK_SOURCE_DIR=E:/项目/Veyra/deps/amd-rdna3-nr-20261029/prepared veyra_qml_ui veyra_amd_nr_worker veyra_live_timing_tests veyra_realtime_preview_tests veyra_presentation_worker_tests veyra_presentation_pacing_tests veyra_repair_contract_tests veyra_ui_i18n_tests veyra_effect_chain_tests veyra_nr_model_settings_tests veyra_preset_library_tests veyra_qml_quick_tests
@@ -21,63 +21,63 @@ python -X utf8 -B scripts/acceptance/package-2.1.2.py seal
 python -X utf8 -B scripts/acceptance/package-2.1.2.py cold
 ```
 
-包以已发布2.1.1的逐文件manifest为供体，不从使用过的应用目录复制。更新已构建EXE/worker/着色器、受控QML/翻译/说明。NVIDIA包保留既有运行组件；AMD包保留RX9000 lmxxf并加入此前已核验的本地RX7000子集（RedDuke 1.3.0，27项清单，原版310.9.16.0网络、固定ZLUDA shim、内核/缓存/许可证及自有host）。不带真实驱动/HIP SDK，不向主进程根目录放ZLUDA替身；发行白名单不自动扩展。
+The package uses the file-by-file manifest of released 2.1.1 as the donor and is not copied from the used application directory. Updated built EXE/worker/shaders, controlled QML/translations/descriptions. The NVIDIA package retains the existing running components; the AMD package retains the RX9000 lmxxf and adds the previously verified local RX7000 subset (RedDuke 1.3.0, 27-item list, original 310.9.16.0 network, fixed ZLUDA shim, kernel/cache/license and own host). There is no real driver/HIP SDK, and ZLUDA substitutes are not placed in the root directory of the main process; the release whitelist is not automatically expanded.
 
-归档前检查每项默认运行文件哈希、PE版本/依赖、双GPU包边界、源代码隔离，ZIP逐项 SHA/大小/CRC，解压后的实际冷启动/本地播放使用独立配置和只含系统目录的PATH。RX7000/RX9000实卡推理不由本机RTX5070冷启动替代。
+Before archiving, check each default running file hash, PE version/dependency, dual GPU package boundary, source code isolation, ZIP item-by-item SHA/size/CRC, and the actual cold boot/local playback after decompression uses independent configuration and PATH containing only system directories. RX7000/RX9000 real card inference is not replaced by the native RTX5070 cold boot.
 
-## 对应源码
+## Corresponding source code
 
-本次应用源码 `Veyra-2.1.2-source.zip` 从 main 的已提交源码快照生成；`Veyra-2.1.2-rdna3-network-source.zip` 包含实际prepared网络源码及固定来源/修改manifest；SHA见DELIVERY。没有专有SDK、DLL、模型或私有配置。
+The source code of this application `Veyra-2.1.2-source.zip` Generated from the submitted source code snapshot of main;`Veyra-2.1.2-rdna3-network-source.zip` Contains actual prepared network source code and fixed source/modification manifest; see DELIVERY for SHA. No proprietary SDKs, DLLs, models or private configurations.
 
-未改变的依赖对应源码继续使用已核验固定资产（本地已有原件，不为测试重复复制大档）：
+The source code corresponding to unchanged dependencies continues to use the verified fixed assets (the originals are already available locally, and large files are not copied repeatedly for testing):
 
-- `Veyra-2.0.6-dependency-source.zip`：`4eccde6343d66e0511b641aaacc12b999e424738a383fcce268d762abb3dceb9`
-- `FFmpeg-9.0.1-slices256-dav1d-zlib-source.zip`：`49db22049f072bd5448faa664aa736074dccfe6e72b4a933f673d8ae954b0bb6`
-- `FFmpeg-9.0.1-deinterlace-module-source.zip`：`f993629b6587bac09d26c3b365b59f009edd01e539c79436aae7775fc4448152`
-- `lmxxf-044-corresponding-source.zip`：`f83267c40fee6b36b183169e9e192089994628aa7b524357c8a0af5d4225070b`
+- `Veyra-2.0.6-dependency-source.zip`: `4eccde6343d66e0511b641aaacc12b999e424738a383fcce268d762abb3dceb9`
+- `FFmpeg-9.0.1-slices256-dav1d-zlib-source.zip`: `49db22049f072bd5448faa664aa736074dccfe6e72b4a933f673d8ae954b0bb6`
+- `FFmpeg-9.0.1-deinterlace-module-source.zip`: `f993629b6587bac09d26c3b365b59f009edd01e539c79436aae7775fc4448152`
+- `lmxxf-044-corresponding-source.zip`: `f83267c40fee6b36b183169e9e192089994628aa7b524357c8a0af5d4225070b`
 
-固定公开来源见 [2.1.1对应源码说明](BUILD_2.1.1.md)，实际文件在本机 `archives/dependency-migration-cleanup-20261023/dependency-corresponding-source` 及 `releases` 对应版本目录。保留 patched FFmpeg 和所有许可证，不把旧 vcpkg 元数据冒充实际修改源码。
+For fixed public sources, see [2.1.1 Corresponding source code description](BUILD_2.1.1.md), the actual file is on this machine `archives/dependency-migration-cleanup-20261023/dependency-corresponding-source` and `releases` Corresponding version directory. Keep patched FFmpeg and all licenses, and don't pass off old vcpkg metadata as actual modified source code.
 
-## 交付记录
+## Delivery record
 
-输出 `E:/项目/Veyra/test-packages/codex-build-2.1.2-20261102`，NVIDIA/AMD 两个完整ZIP与可直接启动目录，附应用/网络源码和SHA256。测试结果、失败及保护核验以 `E:/项目/Veyra/reports/codex-build-2.1.2-20261102/FINAL.json` 为准；本计划不是通过证明。正式公开版仍2.1.1，未推送/发布。
+output `E:/项目/Veyra/test-packages/codex-build-2.1.2-20261102`, NVIDIA/AMD two complete ZIPs and directly bootable directories, with application/network source code and SHA256 attached. Test results, failures and protection verification with `E:/项目/Veyra/reports/codex-build-2.1.2-20261102/FINAL.json` subject; this plan is not a certification. The official public version is still 2.1.1 and has not been pushed/released.
 
 
-## 2026-11-02 实际完成结果
+## 2026-11-02 Actual completion results
 
-产品快照 `47b5e84`，main 已包含合入修复 `9e836ab`。上面的12个目标构建87.8秒通过；8组合同/设置通过，QtQuick132/0/1既有跳过，2718条翻译缺失及占位符问题0。VFG运行中自动调控切换、DLSS请求6X、XeSS2X三组实际提供方生成并干净退出，无D3D12错误；这是短测功能回归，不是吞吐/显示延迟保证。CPU与QtQuick重叠但GPU阶段没有其他Veyra测试，压缩与GPU重叠，不引用其时刻作性能结论。
+product snapshot `47b5e84`, main already contains merge fixes `9e836ab`. The above 12 target builds passed in 87.8 seconds; 8 combinations/settings passed, QtQuick132/0/1 was skipped, 2718 translations were missing and there were 0 placeholder issues. During VFG operation, automatic control switching, DLSS request 6X, and XeSS2X three sets of actual providers are generated and exited cleanly without D3D12 errors; this is a short test function regression, not a throughput/display delay guarantee. The CPU overlaps with QtQuick but there are no other Veyra tests in the GPU phase. Compression overlaps with the GPU and its time is not quoted for performance conclusions.
 
-NVIDIA ZIP 676470641字节、1634项payload；AMD ZIP716404207字节、2260项payload（含27项RX7000子集），主EXE SHA256 `7f9ee826282a5e86698853a833978475632b3f034e9bf76b37db2d56d7880723`，两包PE文件/产品版本2.1.2.0，ZIP逐文件大小/SHA/CRC通过。独立源码ZIP73378474字节，实际prepared网络源码29191字节，4个未变依赖对应源码档在原位逐SHA核验，不重复复制大档。
+NVIDIA ZIP 676470641 bytes, 1634 payloads; AMD ZIP716404207 bytes, 2260 payloads (including 27 RX7000 subsets), main EXE SHA256 `7f9ee826282a5e86698853a833978475632b3f034e9bf76b37db2d56d7880723`, two packages of PE files/product version 2.1.2.0, ZIP by file size/SHA/CRC passed. The independent source code ZIP is 73378474 bytes, and the actual prepared network source code is 29191 bytes. The 4 unchanged dependency corresponding source code files are verified in situ one by one by SHA, and large files are not copied repeatedly.
 
-冷启动从已校验ZIP重新解压，最小PATH、独立配置、预热/恢复关闭：NVIDIA/AMD各约10.5秒退出0，本地播放分别提交214/222真实帧，无QML/D3D12错误；这仍是RTX5070默认效果关闭的冷启动，不冒充AMD7000/9000实卡推理。两个解压副本逐SHA确认与保留目录完全一致后，原生PowerShell删除，逻辑字节合计2623969881；未测净物理回收。最终用户包目录、ZIP、源码、SHA及证据保留。
+Cold start re-decompression from the verified ZIP, minimum PATH, independent configuration, warm-up/recovery turned off: NVIDIA/AMD each exited 0 in about 10.5 seconds, local playback submitted 214/222 real frames respectively, no QML/D3D12 errors; this is still a cold start with the default effect of RTX5070 turned off, and does not pretend to be an AMD7000/9000 real card inference. After the two decompressed copies were confirmed to be completely consistent with the reserved directory by SHA, the native PowerShell deleted them, and the total logical bytes were 2623969881; no net physical recovery was measured. End-user package directory, ZIP, source code, SHA and evidence retention.
 
-阶段纠正：最初 `py_compile` 生成单个未跟踪pyc，导致stage的干净源码检查正确拒绝；核对绝对路径后只删除该自生成文件，再stage成功，源码ZIP无pyc/测试缓存。没有修改校验规则绕过检查。新27项模型/兼容组件来自此前已授权本地研发的固定子集，原默认运行组件原字节保持；没有新发布授权扩展。
+Stage Correction: Initially `py_compile` Generating a single untracked pyc caused the stage's clean source code check to be correctly rejected; after checking the absolute path, only the self-generated file was deleted, and then the stage was successful, and the source code ZIP had no pyc/test cache. The verification rules are not modified to bypass the inspection. The new 27 models/compatible components come from a fixed subset of previously authorized local research and development, and the original default running components remain unchanged; there are no newly released authorized extensions.
 
-输出根目录 `E:/项目/Veyra/test-packages/codex-build-2.1.2-20261102`；独立启动脚本 `启动2.1.2-NVIDIA测试.cmd` / `启动2.1.2-AMD测试.cmd`，使用 `tests/codex-build-2.1.2-20261102/interactive-*` 配置。原共享开发运行目录也已更新，旧真实配置及所有旧脏树保护核验见FINAL。后续提交只补文档，用户包源码快照和产品二进制仍对应47b5e84；未push/Release，公开正式版仍2.1.1。
+output root directory `E:/项目/Veyra/test-packages/codex-build-2.1.2-20261102`;Independent startup script `launch2.1.2-NVIDIA-test.cmd` / `Start 2.1.2-AMD test.cmd`,use `tests/codex-build-2.1.2-20261102/interactive-*` configuration. The original shared development run directory has also been updated, and the old real configuration and all old dirty tree protection verification can be found in FINAL. Subsequent submissions will only supplement the documentation, and the user package source code snapshot and product binary still correspond to 47b5e84; it has not been pushed/Release, and the public official version is still 2.1.1.
 
-## 2026-11-02 重新打包：加入自动剔除重复帧修复（Claude）
+## 2026-11-02 Repackage: Add automatic elimination of duplicate frames and repair (Claude)
 
-用户在去重修复实测后要求“把修复合并到main，然后重新打包2.1.2”。修复见[执行记录](DEDUP_PRECISE_2026-11-02.md)：整画面去重允许约百万分之五的超界分量，并删除图内64×36弃帧。版本仍为2.1.2（PE 2.1.2.0）。
+After the actual test of deduplication and repair, the user requested "merge the repair into main and then repackage 2.1.2". For fixes, see [Execution Record](DEDUP_PRECISE_2026-11-02.md): Full screen deduplication allows about 5 millionths of out-of-bounds components and deletes 64×36 discarded frames in the picture. The version is still 2.1.2 (PE 2.1.2.0).
 
-- 新包输出到 `E:/项目/Veyra/test-packages/claude-build-2.1.2-dedup-20261102`，任务名 `claude-build-2.1.2-dedup-20261102`。
-- `package-2.1.2.py` 增加 `--task` 参数，不传时仍为原任务名。
-- 上面Codex的首个2.1.2包目录原样保留，包括用户运行它时生成的 `runtime_local/user-data-2.0.0`。
-- 步骤与上面相同：`build-recording-handoff.py --task claude-build-2.1.2-dedup-20261102 ...`，随后执行 `package-2.1.2.py --task claude-build-2.1.2-dedup-20261102 stage|seal|cold`。
-- 合同、QtQuick、GPU短测沿用Codex的同组检查。
+- New packages are output to `E:/项目/Veyra/test-packages/claude-build-2.1.2-dedup-20261102`, task name `claude-build-2.1.2-dedup-20261102`. 
+- `package-2.1.2.py` Increase `--task` Parameter, if not passed, it will still be the original task name.
+- The first 2.1.2 package directory of the Codex above is left intact, including the files generated when the user runs it. `runtime_local/user-data-2.0.0`. 
+- The steps are the same as above:`build-recording-handoff.py --task claude-build-2.1.2-dedup-20261102 ...`, then execute `package-2.1.2.py --task claude-build-2.1.2-dedup-20261102 stage|seal|cold`. 
+- Contract, QtQuick, and GPU short tests continue to use the same set of Codex checks.
 
-实际结果（2026-11-02）：
-- **提交**：main `30337c8`→`a90b4a9`（Codex未提交的监测记录，原样单独提交）→`358be8c`（去重修复），快进合入；产品源码快照为`358be8c`。
-- **构建**：12个目标61.5秒，回执head `358be8c`、dirty=false。主EXE SHA256 `33d8e615666365ba…`，两包PE文件/产品版本均为2.1.2.0。
-- **检查**：
-  - 8组合同全部通过；QtQuick 132/0/1（1项为既有跳过）。
-  - GPU短测3组（VFG运行中切换自动调控、DLSS 6X、XeSS 2X）均退出0、无D3D12错误。期间用户自己的Veyra测试实例在运行，这是功能短测，不作性能对比。
-- **打包**：
-  - stage 20秒，两包通过。
-  - seal 147秒：NVIDIA ZIP 676472179字节/1634项；AMD ZIP 716405735字节/2260项（含27项RX7000子集）；逐项大小/SHA/CRC通过。
-  - 源码ZIP 73389714字节，网络源码29191字节。
-- **冷启动**：从ZIP重新解压，最小PATH、独立配置。NVIDIA/AMD各约10.5秒退出0，本地播放分别提交214/222帧，无QML/D3D12错误。这仍是RTX5070默认效果关闭的冷启动，不能代替AMD实卡推理。
-- **清理**：两个解压副本逐SHA核对后删除，逻辑字节合计2623978645。
-- **旧包保护**：Codex首个2.1.2包目录、其中用户运行时生成的7个配置文件、4个ZIP，均与打包前快照逐字节一致。
-- **共享开发运行目录**：只替换了`veyra_presentation_pacing_tests.exe`。其中的`veyra_qml_ui.exe`被用户正在用的测试实例占用，仍是同一源码早一次的构建`fb1e3ad7…`。
-- **交付**：`E:/项目/Veyra/test-packages/claude-build-2.1.2-dedup-20261102`，内含两包目录、ZIP、源码、SHA256、DELIVERY.json，以及启动脚本`启动2.1.2-NVIDIA测试.cmd`/`启动2.1.2-AMD测试.cmd`（独立配置在`tests/claude-build-2.1.2-dedup-20261102/interactive-*`）。
-- 回执：`E:/项目/Veyra/reports/claude-build-2.1.2-dedup-20261102/FINAL.json`。未push/Release，公开正式版仍为2.1.1。
+Actual results (2026-11-02):
+- **Submit**: main `30337c8`→`a90b4a9`(Monitoring records not submitted by Codex should be submitted separately as they are) →`358be8c`(Removal and repair), fast forward and merge; the product source code snapshot is`358be8c`. 
+- **Build**: 61.5 seconds for 12 targets, receipt head `358be8c`,dirty=false. Main EXE SHA256 `33d8e615666365ba…`, both packages of PE files/product versions are 2.1.2.0.
+- **examine**:
+  - All 8 combinations were passed; QtQuick 132/0/1 (1 item was skipped).
+  - The three groups of GPU short tests (VFG switching automatic control during operation, DLSS 6X, and XeSS 2X) all exited at 0 and had no D3D12 errors. During this period, the user's own Veyra test instance was running. This was a short function test and no performance comparison was made.
+- **Pack**:
+  - Stage 20 seconds, two packets passed.
+  - seal 147 seconds: NVIDIA ZIP 676472179 bytes/1634 items; AMD ZIP 716405735 bytes/2260 items (including 27 RX7000 subset); item size/SHA/CRC passed.
+  - The source code ZIP is 73389714 bytes, and the network source code is 29191 bytes.
+- **Cold start**: Re-unzip from ZIP, minimum PATH, independent configuration. NVIDIA/AMD each exited 0 in about 10.5 seconds, and local playback submitted 214/222 frames respectively, with no QML/D3D12 errors. This is still a cold start with the RTX5070's default effect turned off, and cannot replace AMD's real card inference.
+- **Cleaning**: The two decompressed copies are checked SHA by SHA and then deleted. The total logical bytes are 2623978645.
+- **Old package protection**: Codex’s first 2.1.2 package directory, including the 7 configuration files and 4 ZIPs generated by the user when running, are all consistent with the pre-packaging snapshot byte by byte.
+- **Shared development run directory**: only replaced`veyra_presentation_pacing_tests.exe`. of which`veyra_qml_ui.exe`Occupied by the test instance currently being used by the user, it is still an earlier build of the same source code`fb1e3ad7…`. 
+- **deliver**:`E:/项目/Veyra/test-packages/claude-build-2.1.2-dedup-20261102`, containing two packages of directories, ZIP, source code, SHA256, DELIVERY.json, and startup script`launch2.1.2-NVIDIA-test.cmd`/`Start 2.1.2-AMD test.cmd`(Separately configured in`tests/claude-build-2.1.2-dedup-20261102/interactive-*`). 
+- receipt:`E:/项目/Veyra/reports/claude-build-2.1.2-dedup-20261102/FINAL.json`. It has not been pushed/released, and the official public version is still 2.1.1.

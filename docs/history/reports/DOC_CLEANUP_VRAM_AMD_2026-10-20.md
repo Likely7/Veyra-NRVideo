@@ -1,43 +1,43 @@
-# 文档清理：NV 显存增长与 AMD 实卡口径（2026-10-20）
+# Document cleaning: NV memory growth and AMD real card caliber (2026-10-20)
 
-## 一、本轮授权与事实来源
+## 1. Authorization and factual sources for this round
 
-用户于 2026-10-20 在当前对话明确给出两条事实，并授权删除仓库内与之冲突的错误记录：
+The user clearly stated two facts in the current conversation on 2026-10-20, and authorized the deletion of the conflicting error records in the warehouse:
 
-1. **NV 显存持续增长问题已解决**。用户原话：问题已经解决，「目前好几个版本没有人提到了」——即 2.0.6 之后的多个版本已无相关反馈。
-2. **AMD 实测已无问题**。用户原话：AMD 实测没问题。
+1. **NV graphics memory continued growth issue has been resolved**. User's original words: The problem has been solved, "No one has mentioned it in several versions so far" - that is, there is no relevant feedback in multiple versions after 2.0.6.
+2. **AMD actual testing has no problems**. User's original words: AMD has no problem in actual testing.
 
-这两条是**用户现场口径**，来源为用户本人在当前对话的确认，不是本轮新做的复现测试。本轮不重新构建、不跑 GPU 回归、不做实卡测量，也**不把「用户确认已解决」扩写成「本机已复现验证」**。
+These two items are **user field caliber**, and the source is the confirmation of the user himself in the current conversation, not a new recurrence test in this round. This round does not involve rebuilding, running GPU regression, or performing actual card measurements, nor will "user confirmed that the problem has been solved" be expanded to "this machine has been reproduced and verified"**.
 
-## 二、清理规则
+## 2. Cleanup rules
 
-| 类别 | 处理方式 |
+| category | Processing method |
 | --- | --- |
-| 当前状态类文档（README / CURRENT_STATUS / WORKLOG 顶部 / 2.1.0 说明） | 直接删除「NV 显存未修复」「AMD 实卡未验」等错误结论，改写为当前真实状态 |
-| 历史调查、排查与验收记录 | **保留原件与调查过程**，只把「仍未修复 / 未定位 / 未根治 / 仍待实卡验证」这类当下仍成立的措辞改成日期化的已解决标注，不删除取证内容 |
-| 已发布的 GitHub Release 正文 | **本轮不动**。远端 v2.0.5–v2.0.9 的历史正文保持原样，修订需另行授权 |
+| Current status class document (README / CURRENT_STATUS / WORKLOG top / 2.1.0 description) | Directly delete erroneous conclusions such as "NV memory has not been repaired" and "AMD real card has not been verified" and rewrite them to the current true status. |
+| Historical investigation, troubleshooting and acceptance records | **Retain the original documents and investigation process**, only change the wording that is still valid at the moment, such as "not repaired/not located/not cured/still pending real card verification", into dated resolved annotations, without deleting the evidence collection content. |
+| Published GitHub Release text | **Not moving this round**. The historical text of remote v2.0.5–v2.0.9 remains unchanged, and revisions require separate authorization. |
 
-标注统一写作：`（2026-10-20 用户确认已解决）`，AMD 相关写作 `（2026-10-20 用户确认 AMD 实测无问题）`，避免以后再被当成待办重新捡起。
+Annotation unified writing:`(2026-10-20 user confirmed that it has been resolved)`, AMD related writing `(2026-10-20 User confirmed that AMD’s actual test has no problems)`, to avoid being picked up again as a to-do in the future.
 
-## 三、本轮实际改动范围
+## 3. The actual scope of changes in this round
 
-- 当前对外文档：`README.md`、`README_CN.md`、`docs/CURRENT_STATUS.md`、`docs/WORKLOG.md`、`docs/RELEASE_NOTES_2.1.0.md`。
-- 历史记录：2.0.0–2.0.9 的发布说明、验收与合并报告，以及 2026-10-07 至 2026-10-12 的显存排查、AMD 集成、合并类文档。
-- 只改 `docs/`、`README*.md` 与 `AGENTS.md`；**不碰产品代码、运行库、模型、驱动、用户真实配置、桌面 checkout 的 64 份未提交改动**。
-- 实际规模：修改 55 个既有文档 + 新增本文件 1 个，合计 56 个文件，**全部为 `.md`，无任何代码/脚本/资源文件改动**；`git diff --check` 通过，无行尾混用。
-- 不 push、不发布、不改 GitHub 上已发布的任何 Release 或标签。
+- Current external documents:`README.md`, `README_CN.md`, `docs/CURRENT_STATUS.md`, `docs/WORKLOG.md`, `docs/RELEASE_NOTES_2.1.0.md`. 
+- History: Release notes, acceptance and merge reports for 2.0.0–2.0.9, and graphics memory troubleshooting, AMD integration, and merge documents from 2026-10-07 to 2026-10-12.
+- Only change `docs/`, `README*.md` and `AGENTS.md`;** 64 uncommitted changes that do not touch product code, runtime libraries, models, drivers, real user configurations, and desktop checkouts**.
+- Actual scale: modified 55 existing documents + added 1 new document, totaling 56 documents, ** all `.md`, without any code/script/resource file changes**;`git diff --check` Passed, no end-of-line mixing.
+- Do not push, publish, or change any Releases or tags published on GitHub.
 
-## 四、仍然保留的边界
+## 4. Boundaries that remain
 
-本次只纠正上述两条被用户否定的口径，**以下未验项不因此视为通过**：
+This time, only the above two criteria that have been rejected by users will be corrected. **The following untested items will not be considered passed**:
 
-- RTX20/30/40、Intel 等其它型号的完整覆盖仍未做。
-- 圆刚其它型号（GC553G2 等）、Blackmagic 实卡、真实 VRR 与跨屏/实体投影仍待现场复测。
-- 光学端到端延迟、屏幕刷新率与肉眼流畅度仍无法由软件提交帧率替代。
-- AMD 侧本次为用户实测反馈；本机没有 AMD 显卡，本仓库未新增任何 AMD 实测数据或性能百分比。
+- Complete coverage of RTX20/30/40, Intel and other models is still not done.
+- AVerMedia's other models (GC553G2, etc.), Blackmagic real cards, real VRR and cross-screen/physical projection are still to be re-tested by the field.
+- Optical end-to-end latency, screen refresh rate, and visual smoothness still cannot be replaced by software-submitted frame rates.
+- On the AMD side, this is user actual measurement feedback; this machine does not have an AMD graphics card, and no AMD actual measurement data or performance percentages have been added to this warehouse.
 
-## 五、验证
+## 5. Verification
 
-- 清理后对全仓库 `docs/` 与 `README*.md` 复查「显存持续增长 / 未修复 / 未定位 / 未根治」与「AMD 实卡未验 / 无 AMD 显卡 / 仍待实卡验证」等措辞，残留项逐条人工确认属于历史事实陈述而非当前待办。
-- `git diff --check` 通过，文档内链与图片引用未因本次编辑失效。
-- 详见 [WORKLOG](../../WORKLOG.md) 顶部对应条目。
+- After cleaning the entire warehouse `docs/` and `README*.md` Review the words "Video memory continues to grow / not repaired / not located / not cured" and "AMD real card has not been verified / no AMD graphics card / still to be verified by real card", etc. The remaining items are manually confirmed one by one as statements of historical facts rather than current to-dos.
+- `git diff --check` Passed, the links within the document and the image references have not been invalidated due to this edit.
+- See [WORKLOG for details](../../WORKLOG.md) The corresponding entry at the top.

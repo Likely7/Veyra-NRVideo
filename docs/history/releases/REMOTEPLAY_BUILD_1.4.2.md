@@ -1,11 +1,11 @@
-# Veyra 1.4.2构建与对应源码
+# Veyra 1.4.2 build and corresponding source code
 
-本发布构建启用 Remote Play，应用源码对应 Git tag v1.4.2，整合此前隔离分支的已验证修改。NVIDIA FSR4 实验已回退。
+This release build enables Remote Play, the application source code corresponds to Git tag v1.4.2, and integrates the verified modifications of the previously isolated branch. NVIDIA FSR4 experiments have been rolled back.
 
-Veyra-1.4.2-source.zip 提供当前应用源码与构建脚本，并附未改变的 1.4.1 FFmpeg 和 RemotePlay 对应源码 ZIP。依赖版本未改变，保留原文件名以准确标注来源。source-manifest.json 记录发布提交、分支、工作树状态和逐文件 SHA256。
+Veyra-1.4.2-source.zip provides the current application source code and build scripts, as well as the unchanged 1.4.1 FFmpeg and RemotePlay corresponding source code ZIP. The dependent version has not been changed, and the original file name is retained to accurately mark the source. source-manifest.json records release commits, branches, work-tree status and per-file SHA256.
 
-Chiaki 固定于 streetpea/chiaki-ng 的 0e16950165f06e5c3291537c2eeba6e852be7120，补丁位于 scripts/remoteplay/patches。组合程序适用 Chiaki 的 AGPL-3.0-only 及 OpenSSL exception，Veyra 自身源码为 GPLv3。各依赖许可证见 licenses/remoteplay。
+Chiaki is fixed at 0e16950165f06e5c3291537c2eeba6e852be7120 in streetpea/chiaki-ng, with patches in scripts/remoteplay/patches. The combined program is applicable to Chiaki's AGPL-3.0-only and OpenSSL exception, and Veyra's own source code is GPLv3. See licenses/remoteplay for each dependent license.
 
-FFmpeg 使用现有 32→256 slices 的 PS5 H.264 修补版本和 dav1d，便携包 licenses/FFMPEG-VEYRA-BUILD.json 记录二进制身份；依赖源码包保留实际补丁与构建说明。
+FFmpeg uses the existing 32→256 slices PS5 H.264 patched version and dav1d, and the portable package licenses/FFMPEG-VEYRA-BUILD.json records the binary identity; relies on the source package to retain the actual patch and build instructions.
 
-用 VS2022 x64、CMake/Ninja 和自行准备的授权 SDK 构建；详见 BUILD.md。隔离构建脚本 scripts/build-isolated.ps1 接受 Root、BuildDirectory、DependencyCache、TempDirectory 与 DisplayVersion=1.4.2。运行库、NVIDIA/Intel SDK、凭据和测试媒体不在源码包内。
+Build with VS2022 x64, CMake/Ninja and self-prepared authorized SDK; see BUILD.md for details. The isolated build script scripts/build-isolated.ps1 accepts Root, BuildDirectory, DependencyCache, TempDirectory and DisplayVersion=1.4.2. The runtime, NVIDIA/Intel SDK, credentials, and test media are not included in the source package.

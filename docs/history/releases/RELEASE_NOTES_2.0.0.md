@@ -1,79 +1,79 @@
 # Veyra 2.0.0
 
-从 1.4.4 升级：全新 QML 界面、节点处理、多层 NR、PC/Xbox 串流与新的导出工作流。以下按“新增与改进 → 修复 → 已知边界”排列。English follows the Chinese section.
+Upgraded from 1.4.4: New QML interface, node handling, multi-layer NR, PC/Xbox streaming and new export workflow. The following are arranged by "News and Improvements → Fixes → Known Boundaries". English follows the Chinese section.
 
-## 中文
+## Chinese
 
-### 新功能与重要改进
+### New features and important improvements
 
-**1. 全新界面与操作**
+**1. Brand new interface and operation**
 
-- 新首页、最近使用/继续上次、极简观影、专业列表、节点画布、独立调色、导出和设置页；统一暗色外观、图标、字体、菜单、确认框、滚动条与动效。
-- 全新圆角渐变黑底 Logo，EXE 与 Qt 窗口/任务栏图标统一。README 用新版专业模式截图替换旧动图，并重写操作教程。
-- 简体中文、繁体中文、English、日本語，支持跟随系统；设置包含界面缩放、启动尺寸、快捷键、音频设备和单显卡 GPU 占用监控。
-- 极简悬浮播放条可隐藏；全屏自动隐藏控制、顶部极简/专业切换、Home 快速调节与控制锁定。文件画面点击暂停、双击全屏、左右键跳转。
-- 文件比例/旋转信息、适应/原始/填充、原画/增强分屏、按住 V 对比、强制 SDR 预览、截图、字幕/音轨入口和高级字幕设置接入新界面。
+- New home page, recently used/continue last, minimalist viewing, professional list, node canvas, independent color correction, export and settings page; unified dark appearance, icons, fonts, menus, confirmation boxes, scroll bars and animations.
+- Brand new rounded gradient black background logo, EXE and Qt window/taskbar icons are unified. README Replace old animations with new version of professional mode screenshots and rewrite the operation tutorial.
+- Simplified Chinese, Traditional Chinese, English, Japanese, support following the system; settings include interface scaling, startup size, shortcut keys, audio equipment and single graphics card GPU usage monitoring.
+- The minimalist floating playback bar can be hidden; full-screen automatic hiding control, minimalist/professional switch at the top, Home quick adjustment and control lock. Click to pause the file screen, double-click to full screen, and use the left and right keys to jump.
+- File ratio/rotation information, adapt/original/fill, original/enhanced split screen, hold V contrast, forced SDR preview, screenshots, subtitle/audio track entry and advanced subtitle settings are integrated into the new interface.
 
-**2. 节点模式与多层增强**
+**2. Node mode and multi-layer enhancement**
 
-- 新增真实节点处理链：添加、端口拖拽/点击连接、拖到线上插入、拖离断开、右键删除/复制/重置、中键平移、滚轮缩放、适配视图与自动排列。
-- NR 最多四层，每层独立 Feature 实例、内部尺寸与参数；列表总开关支持恢复各层开关状态。调色可多实例，NR/调色可在允许拓扑中穿插于超分前后。
-- 复制节点保留参数并旁置为未连接副本；编辑草稿与最后有效运行链区分，非法/断线状态明确提示，不将可见节点冒充运行节点。
-- 列表/节点参数、会话和预设独立保存；切换恢复各自状态。个人预设支持内容选项、导入/导出、启动默认，取消强加内置预设。
-- 输入后共享光流、单个超分、Video HDR 在补帧前、单个末端补帧；不是任意分支混合图。**节点离线导出延期，2.0.0 只支持列表离线导出。**
-- 列表提供全局 NR 保护区域（含形状参数），排除区域内全部 NR 层并保留非 NR 处理；节点不提供保护区域。
-- 调色补齐曲线、八色混色器、色轮、黑白/校准、组旁路/复位、逐参数复位、LUT 文件导入、颜色预设和原图对比。
+- New real node processing chain: add, port drag/click to connect, drag to line to insert, drag to disconnect, right-click to delete/copy/reset, middle-click pan, wheel zoom, adapt view and automatic arrangement.
+- NR has up to four layers, each layer has independent Feature instances, internal dimensions and parameters; the list master switch supports restoring the switch status of each layer. Color grading can be multi-instanced, and NR/color grading can be interspersed before and after super resolution in the allowed topology.
+- The copied node retains parameters and is set aside as an unconnected copy; the editing draft is distinguished from the last valid running chain, the illegal/disconnected status is clearly prompted, and visible nodes are not pretended to be running nodes.
+- List/node parameters, sessions and presets are saved independently; switching restores their respective states. Personal presets support content options, import/export, launch defaults, and cancel the imposition of built-in presets.
+- Shared optical flow after input, single super resolution, Video HDR before frame generation, single end frame generation; not an arbitrary branch blend graph. **Node offline export is postponed. 2.0.0 only supports list offline export. **
+- The list provides global NR protection areas (including shape parameters), excludes all NR layers in the area and retains non-NR processing; nodes do not provide protection areas.
+- Color correction curve, eight-color mixer, color wheel, black and white/calibration, group bypass/reset, parameter-by-parameter reset, LUT file import, color presets and original image comparison.
 
-**3. 增强后端、补帧与诊断**
+**3. Enhanced backend, frame generation and diagnostics**
 
-- NR 提供 Lecram / SF-v2 社区运行版本选择并全链切换；新配置按显卡分档选择（RTX20/30/40 SF-v2，RTX50 Lecram），保留实验边界。
-- DLSS FG 运行库升级 310.9.1，接入记录来源的 Transfusion 兼容路径；50 系原生路径保留，30/40 系实卡仍待验证。DLSS 倍率按能力提供 2/3/4/6×。
-- XeSS 选项与 SDK 能力对齐，支持适用环境中的 2/3/4×；FSR 3.1 与 FSR 4 ML 分开显示，FSR 为 2×，FSR 4 限 AMD 且需实际匹配 provider，不把回退 3.1 标成 4。
-- 超分增加 5K/6K/7K 尺寸选项与独立运动输入设置；运动估算质量、AMD 半分辨率光流、内容节奏、同步/低队列/输出上限在新版页面可调。
-- 输出稳定器/抗闪烁控制、逐层 NR/节点 GPU 最近一秒平均耗时、帧时间折线、处理预算与排队诊断。软件提交 FPS 不等于物理显示帧数。
-- 崩溃转储、设备移除/DRED 停止点、加载模块、采集驱动帧龄、显存回收诊断与分阶段重建 watchdog；这些诊断不等于已根治 TDR/显存增长。
+- NR provides Lecram / SF-v2 community running version selection and full-chain switching; new configurations are selected according to graphics card classification (RTX20/30/40 SF-v2, RTX50 Lecram), retaining experimental boundaries.
+- The DLSS FG runtime library is upgraded to 310.9.1, and the Transfusion compatible path of the access record source is retained; the native path of the 50 series is retained, and the real card of the 30/40 series still needs to be verified. DLSS magnification is available in 2/3/4/6× by capacity.
+- XeSS options are aligned with SDK capabilities and support 2/3/4× in the applicable environment; FSR 3.1 and FSR 4 ML are displayed separately, FSR is 2×, FSR 4 is limited to AMD and needs to actually match the provider, and the fallback 3.1 is not marked as 4.
+- super resolution adds 5K/6K/7K size options and independent motion input settings; motion estimation quality, AMD half-resolution optical flow, content rhythm, sync/low queue/output ceiling are adjustable on the new page.
+- Output stabilizer/anti-flicker control, layer-by-layer NR/node GPU last second average time, frame time curve, processing budget and queuing diagnostics. The FPS submitted by the software is not equal to the number of physical display frames.
+- Crash dumps, device removal/DRED stop points, loading modules, capture driver frame age, memory reclamation diagnostics and staged rebuild watchdog; these diagnostics do not equate to a cure for TDR/memory growth.
 
-**4. 更多来源与采集优化**
+**4. More sources and capture optimization**
 
-- PC 串流：Moonlight/Sunshine 协议、发现/手填主机、PIN 配对、应用列表、身份保存、键鼠/手柄输入与统计。主机 Sunshine 自行安装。
-- Xbox：账号设备码登录、主机会话与原生 WebRTC、首页/弹窗入口；非官方实验功能，不保证所有服务/主机环境可用。
-- 串流接入硬件 AV1/HEVC 解码、配对保持与高码率默认配置；PS5、PC、Xbox 共用现有增强链，不另造三套效果器。
-- 美乐威 Pro Capture SDK 低延迟入口；普通采集路径保留。原生格式采集上传减少拷贝，MJPEG 多解码器并行并直接写 NV12；高负载下减少额外排队。
-- 已有特定 KUHAIMI 27P/RTX5070 静态测试中，2K60 NV12 采集回调至 Present 返回约 1.95→0.90 ms，4K30 约 3.2→1.47 ms；**只代表该软件内部区间，不是采集卡固有延迟或屏幕端到端延迟，不外推所有设备。**
+- PC streaming: Moonlight/Sunshine protocol, discovery/hand-fill host, PIN pairing, application list, identity saving, keyboard/mouse/gamepad input and statistics. Host Sunshine installs itself.
+- Xbox: Account device code login, host session and native WebRTC, homepage/pop-up window entrance; unofficial experimental function, not guaranteed to be available in all services/host environments.
+- Streaming access hardware AV1/HEVC decoding, pairing maintenance and high bit rate default configuration; PS5, PC, Xbox share the existing enhancement chain, without building three additional sets of effects.
+- Magewell Pro Capture SDK low-latency entry; ordinary capture path reserved. Native format capture upload reduces copying, MJPEG multiple decoders are parallelized and directly written to NV12; additional queuing is reduced under high load.
+- In the static test of specific KUHAIMI 27P/RTX5070, the 2K60 NV12 capture callback to Present returns about 1.95→0.90 ms, and the 4K30 returns about 3.2→1.47 ms; ** only represents the internal interval of the software, not the inherent delay of the capture card or the end-to-end delay of the screen, and does not extrapolate to all devices. **
 
-**5. 新导出工作流**
+**5. New export workflow**
 
-- 多文件可编辑顺序队列、每任务独立设置快照、剪辑范围/缩略图、MP4/MKV、码率直接输入、预计体积与单项剩余时间。
-- 多音轨与内嵌字幕保留全部/指定轨道；自动保留时跳过不支持封装的轨道并提示，手选不兼容轨道则明确失败。
-- 暂停、取消、重试、完成提示音；默认 VBR 8 Mbps。默认开始导出即关闭当前播放/采集/串流以释放 GPU，可关闭此选项。
-- 离线导出完整处理源帧；节点模式不导出，FSR/XeSS 实时补帧不等于新增对应离线补帧支持。
+- Multiple files can be edited in sequence queue, each task can independently set snapshot, clipping range/thumbnail, MP4/MKV, direct input of code rate, estimated volume and single item remaining time.
+- Multi-audio tracks and embedded subtitles retain all/specified tracks; when automatically retained, tracks that do not support encapsulation will be skipped and a prompt will appear. Manually selected incompatible tracks will clearly fail.
+- Pause, cancel, retry, completion tone; default VBR 8 Mbps. By default, the current playback/capture/streaming will be closed when exporting starts to release the GPU. This option can be turned off.
+- Offline export fully processes source frames; node mode is not exported, and FSR/XeSS real-time frame generation does not equal the new corresponding offline frame generation support.
 
-**6. OBS 游戏采集兼容**
+**6. OBS game capture compatible**
 
-- 设置 → 通用与外观新增持久化开关（默认关闭），保存后询问“是/否”重启。是正常释放播放器后重新启动，否下次生效；导出时提示等待。
-- 软件绘制 UI 避免 UI 与视频 DXGI 交换链竞争，视频/NR/SR/FG 仍走原 GPU 链；部分界面阴影和模糊简化。
-- 游戏采集针对视频，完整 UI 使用 Windows 10 (1903+) 窗口采集。该开关不是 RTSS/游戏加加适配。
+- Settings → General and Appearance Added a persistence switch (off by default), and asked "Yes/No" to restart after saving. Yes, the player is released normally and then restarted, otherwise it takes effect next time; it prompts to wait when exporting.
+- The software draws the UI to avoid competition between the UI and the video DXGI swap chain. Video/NR/SR/FG still follow the original GPU chain; some interface shadows and blurs are simplified.
+- Game capture is for video, and the full UI uses Windows 10 (1903+) window capture. This switch is not RTSS/Game Plus compliant.
 
-### Bug 修复
+### Bug fix
 
-- **多层与状态**：修复堆叠 NR 黑帧/仅一层时域执行、层参数复制隔离、列表/节点配置互相污染、预设恢复混用、断线草稿改动污染运行链、非法倍率写入预设、参数复位与滑条外部状态不同步。
-- **补帧与呈现**：FSR 改独立生成纹理，修复同窗口热切换资源生命周期；FSR 4 拒绝后 UI 正确回滚；修复 XeSS 临时字符串迭代器未定义行为和倍率入口；低延迟队列不再误改 NR/SR 顺序；垂直同步保持低深度排队。对比模式明确显示“补帧暂停”，避免误报无效。
-- **窗口与 UI**：修复切屏/DPI 崩溃、视频覆盖控制条/菜单/提示、极简黑边与播放条裁剪、拖进度误拖窗口、空页面无法选源、竖屏适配、全屏任务栏/模式切换、Alt 导致输入停顿、弹窗不再出现、输入帧率被刷新打断、滑条支持直接输入与方向键。
-- **信息显示**：GPU 占用不再累加多块显卡；阶段时间条不反复重建闪跳；列表显示每层 NR 耗时；负载预算跟随半速节奏；首页卡片稳定更新副标题，减少重建时点击丢失并增加导航日志（未将未复现的 Xbox/PS5 误开报告宣称为已完全定位）。
-- **采集/串流**：美乐威 SDK 模式停止并行 DirectShow 视频以避免争用；ResizeBuffers 失败退避；修正采集颜色控制边界、MJPEG 丢帧过度重置历史、音频设备选择保存、源切换残留画面；采集/串流可以暂停再恢复；保存配对、解码路径与 Reflex 卸载修复。
-- **导出**：取消后可重试、队列顺序/条目状态、格式不兼容字幕处理、暂停时 ETA 继续走、重复 ETA、慢 GPU 帧被固定两秒超时误杀。现按设备状态等待并记录慢帧/故障，不将真实 GPU 卡死当作导出成功。
-- **OBS**：默认 GPU UI 下复现缩放崩溃和捕获 UI 而非视频；新兼容模式规避多交换链冲突。此前 Vulkan 方案弃用，不计入成果。
-- **图标**：EXE 新图标及 Qt 窗口/任务栏图标显式设置，解决任务栏默认占位图标。
+- **Multiple layers and states**: Fixed stacked NR black frames/only one layer of time domain execution, layer parameter copy isolation, list/node configuration mutual contamination, preset recovery mixing, disconnected draft changes contaminating the run chain, illegal magnification write preset, parameter reset and slider external state out of sync.
+- ** Frame generation and rendering **: FSR changed to independently generate textures and fixed the life cycle of hot-swapped resources in the same window; UI correctly rolled back after FSR 4 rejection; fixed XeSS temporary string iterator undefined behavior and magnification entry; low-latency queue no longer mistakenly changes NR/SR order; vertical synchronization maintains low-depth queuing. Comparison mode clearly shows "frame generation paused" to avoid false positives.
+- **Window and UI**: Fixed screen cutting/DPI crash, video overlay control bar/menu/prompt, minimalist black border and play bar cropping, dragging the window by mistake, inability to select sources on empty pages, vertical screen adaptation, full-screen taskbar/mode switching, Alt causing input pauses, pop-ups no longer appearing, input frame rate interrupted by refresh, slider supports direct input and arrow keys.
+- **Information display**: GPU usage no longer accumulates across multiple graphics cards; the stage time bar no longer flashes repeatedly during reconstruction; the list displays the NR time consumption of each layer; the load budget follows the half-speed rhythm; the homepage card stably updates the subtitle, reduces click loss during reconstruction and increases the navigation log (the unrecurred Xbox/PS5 mis-opening report is not declared as fully positioned).
+- ** capture/streaming**: Magewell SDK mode stops parallel DirectShow video to avoid contention; ResizeBuffers fail backoff; fix capture color control boundaries, MJPEG dropped frames excessive reset history, audio device selection save, source switch residual picture; capture/streaming can be paused and resumed; save pairing, decoding path and Reflex unloading fixes.
+- **Export**: Can be retried after cancellation, queue order/entry status, format incompatible subtitle processing, ETA continues when paused, repeated ETA, slow GPU frame is accidentally killed by a fixed two-second timeout. Now wait and record slow frames/faults according to device status, and do not regard real GPU stuck as export success.
+- **OBS**: Recurring scaling crash and capturing UI instead of video under default GPU UI; new compatibility mode to avoid multi-swap chain conflicts. The previous Vulkan solution was abandoned and was not included in the results.
+- **Icon**: EXE new icon and Qt window/taskbar icon are explicitly set to solve the taskbar default placeholder icon.
 
-### 下载、验证与已知边界
+### Download, Verification and Known Boundaries
 
-下载 `Veyra-2.0.0-win64-portable.zip`，完整解压运行 `veyra_qml_ui.exe`；保留旧版，勿用旧配置目录覆盖。新版操作、节点教程与架构见 README。附源码、依赖源码、运行清单与 SHA256。
+download `Veyra-2.0.0-win64-portable.zip`, completely decompress and run `veyra_qml_ui.exe`;Keep the old version and do not overwrite it with the old configuration directory. Please see the README for new version operations, node tutorials and architecture. Attached is the source code, dependent source code, running list and SHA256.
 
-本地基底完成 19 组回归、10 项导出场景；OBS 候选四种增强组合 720 次缩放、8 轮最大化/还原通过，用户确认有效。最终开关重启三路径和实际 ZIP 解压播放短测通过。不同阶段证据分别记录，**不等于同一二进制已通过所有硬件和长期压力测试**。
+The local base has completed 19 sets of regressions and 10 export scenarios; the OBS candidate four enhancement combinations have passed 720 times of zooming and 8 rounds of maximization/reduction, and are confirmed to be valid by the user. The final switch restarts the three paths and the actual ZIP decompression playback short test passes. Evidence at different stages is recorded separately, which does not mean that the same binary has passed all hardware and long-term stress tests.
 
-仍未解决/未验证：部分 RTX40 NR TDR、显存持续增长根因、5090 特定 XeSS 闪退/内容节奏重复帧、部分 GC573/4K X 行为、长时间运行、真实 HDR 屏幕与端到端延迟、跨设备串流/手柄；30/40 FG 与 SF-v2、RX9000 FSR4 ML 不以本机5070代验。参数重建可能短暂停顿。RTSS/游戏加加适配取消，请避免对 Veyra 注入。
+Still unsolved/unverified: some RTX40 NR TDR, root cause of continued memory growth, 5090 specific XeSS crashes/content rhythm duplicate frames, some GC573/4K Parameter reconstruction may pause briefly. RTSS/Game Plus adaptation cancelled, please avoid injecting Veyra.
 
-正式应用版本号不改变实验运行库边界：社区 NR、FG 优化内核等不是厂商认证；不宣称完整官方 DLSS 5 集成。允许用户替换 DLL，但不保证 ABI/驱动兼容。
+The official application version number does not change the boundary of the experimental runtime library: community NR, FG optimized kernel, etc. are not manufacturer certified; it does not claim to be a complete official DLSS 5 integration. Allows user replacement of DLLs, but does not guarantee ABI/driver compatibility.
 
 ## English
 
@@ -111,14 +111,14 @@ Outstanding: some RTX40 NR TDRs, VRAM growth root causes, specific RTX5090 XeSS/
 
 The application version does not remove experimental runtime limits. Community NR/FG kernels are not vendor certification or a complete official DLSS5 integration. DLL replacement is allowed without an ABI/driver compatibility guarantee.
 
-## 支持与反馈 / Support & feedback
+## Support & feedback / Support & feedback
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="微信赞助" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat Sponsored" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v2.0.0/docs/images/2.0.0/community-group.png" alt="Veyra 交流群 4" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v2.0.0/docs/images/2.0.0/community-group.png" alt="Veyra Communication Group 4" width="220">
 </p>
 
-左：微信赞助（自愿，不影响功能）；右：交流群。群码按图片标注于 **2026-10-09 前**有效，过期请查看仓库更新。
+Left: WeChat sponsorship (voluntary, does not affect functionality); right: communication group. The group code is marked in the picture and is valid before **2026-10-09**. Please check the warehouse for updates when it expires.
 
 Left: optional donation; right: community group. QR valid before 2026-10-09.

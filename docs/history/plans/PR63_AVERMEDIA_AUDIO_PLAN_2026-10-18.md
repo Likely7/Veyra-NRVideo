@@ -1,21 +1,21 @@
-# PR63 圆刚厂商音频图接入与适配
+# PR63 AVerMedia audio map access and adaptation
 
-用户要求合并适配PR63。开工main26c0d61，远端main f0cbbbf（仅星图更新）；PR head4db24dada13748364d7e613bc4160224b330a7d2。90工作树/103分支状态哈希、旧桌面466脏路径ZIP（另四旧树43，合计509；按原始快照更正统计口径）及Claude美颜21在改文件哈希、已验证source-before.bundle和原PR归档在E:/项目/Veyra/archives/pr63-avermedia-audio-20261018。独立codex/pr63-avermedia-audio-20261018完成三方合并8147496，保留PR57格式枚举/精确连接代码。AMD0.44、全屏输入和Claude未合分支保持独立。
+Users requested to merge and adapt PR63. Start main26c0d61, remote main f0cbbbf (only star map update); PR head4db24dada13748364d7e613bc4160224b330a7d2. 90 working tree/103 branch status hash, old desktop 466 dirty path ZIP (the other four old trees 43, total 509; correct the statistical caliber according to the original snapshot) And Claude Beauty 21 is changing the file hash, verified source-before.bundle and the original PR archive in E:/项目/Veyra/archives/pr63-avermedia-audio-20261018. Independent codex/pr63-avermedia-audio-20261018 completes the three-party merge 8147496, retaining the PR57 format enumeration/precise connection code. AMD0.44, full-screen input and Claude unmerged branches remain independent.
 
-## 发现的真实缺口
+## real gap found
 
-- 单独音频路径仅检查组件存在，就可能选中其他圆刚卡；有identity时仍回退任意音频，违反用户选择。
-- 厂商公开7d1250b4头文件回调为BOOL(AUDIO_SAMPLE_INFO按值,BYTE*,LONG)，原PR忽略元数据且多一个参数，另读取私有core+0x18布局。
-- 日志extra实际是va_list，却当C字符串解引用；外部调用没有已有开关模块的SEH保护。早期失败漏RemoveDllDirectory，启动持锁睡眠，异步失败不回退。
-- 6ch→2ch/采样率变化不重配CaptureAudioSession，原模型声道mask猜测；手动PCM/接收器位流偏好被绕过。
-- 回调无数据或无新AC3时在监测前return，6秒恢复失效；PCM模式不再检测新位流，可能播放压缩噪声；初始缓存4秒PCM重放造成延迟/队列拒绝。
+- The separate audio path only checks the existence of the component, which may select other AVerMedia cards; even if there is an identity, any audio is still rolled back, which violates the user's choice.
+- The manufacturer's public 7d1250b4 header file callback is BOOL (AUDIO_SAMPLE_INFO by value, BYTE*, LONG). The original PR ignores metadata and has one more parameter, and also reads the private core+0x18 layout.
+- The log extra is actually va_list, but it is dereferenced as a C string; external calls do not have the SEH protection of the existing switch module. Early failure leaks RemoveDllDirectory, starts lock-holding sleep, and does not roll back if asynchronous failure occurs.
+- 6ch → 2ch/sampling rate change does not reconfigure CaptureAudioSession, the original model channel mask is guessed; manual PCM/receiver bit stream preference is bypassed.
+- When the callback has no data or no new AC3, return before monitoring, and the 6-second recovery fails; PCM mode no longer detects new bit streams and may play compression noise; the initial cache 4-second PCM replay causes delay/queue rejection.
 
-## 适配范围
+## Adaptation range
 
-1. 严格选择本次所选设备，其他设备、PCM-only、接收器透传偏好沿用原路径；不共享厂商图到错误设备。
-2. 按公开API ABI镜像，去私有偏移，受限绝对路径加载/释放、外部故障保护、STA消息泵、无锁睡眠和明确启动/失败状态。回调退出后再释放会话。
-3. 提取有界载波处理供真实解码测试：分片头/负载、有效突发计数、Pc/长度/字序、连续检测及格式切换；压缩载波不作为PCM直出，不积压数秒PCM。
-4. 使用实际解码布局/采样率，格式变化重启原CaptureAudioSession并reset时钟/历史；保留音量/同步/录制及诊断。必要修补共享BitstreamDecoder的格式切换与输入padding/无进展边界。
-5. 真实音频编码夹具、fake厂商ABI/故障/线程/恢复测试、既有音频与采集回归；独立完整Windows应用构建。若本机无圆刚实卡，明确未验，不使用作者截图替代本机证明。
+1. Strictly select the device selected this time. Other devices, PCM-only, and receiver transparent transmission preferences will follow the original path; do not share the manufacturer's image to the wrong device.
+2. According to the public API ABI mirror, remove private offsets, restricted absolute path loading/release, external fault protection, STA message pump, lock-free sleep and clear start/failure status. Release the session after the callback exits.
+3. Extract bounded carrier processing for real decoding testing: slice header/payload, effective burst count, PC/length/word order, continuity detection and format switching; the compressed carrier is not directly output as PCM, and there is no backlog of PCM for several seconds.
+4. Use actual decoding layout/sampling rate, format changes to restart the original CaptureAudioSession and reset clock/history; retain volume/sync/recording and diagnostics. Necessary fixes for shared BitstreamDecoder format switching and input padding/no progress boundaries.
+5. Real audio encoding fixture, fake manufacturer ABI/fault/thread/recovery testing, existing audio and capture regression; independent and complete Windows application construction. If the machine does not have a real card from AVerMedia, it is clearly not verified and the author’s screenshots will not be used to replace the certificate of the machine.
 
-所有产物在E盘pr63-avermedia-audio-20261018目录，构建-j2/≤900秒，每次测试≤300秒。新源码/测试/说明可入Git；不下载/分发厂商二进制，不修改驱动/组件/用户配置，不派Agent，不提高33ms/250ms/UI重绘频率。验收后按用户授权合并PR63及适配到main并普通同步GitHub，不发布新版本/改Release、不代发评论/关机。合并前重新核对远端head和本地main，禁止force。
+All products are in the pr63-avermedia-audio-20261018 directory on the E drive. It takes ≤900 seconds to build -j2/, and ≤300 seconds for each test. New source code/tests/instructions can be entered into Git; manufacturer binaries are not downloaded/distributed, drivers/components/user configurations are not modified, Agents are not dispatched, and 33ms/250ms/UI redraw frequency is not increased. After acceptance, PR63 will be merged according to user authorization and adapted to main and synchronized with GitHub normally. No new version will be released/Release will be changed, no comments will be posted on behalf of the user, or the system will be shut down. Recheck the remote head and local main before merging, and disable force.

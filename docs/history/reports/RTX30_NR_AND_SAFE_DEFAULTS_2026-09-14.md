@@ -1,39 +1,39 @@
-# RTX 30 实验 NR 与首次启动全关
+# RTX 30 Experimental NR is all about first launch
 
-用户于 2026-09-14 授权实施。分支 `codex/rtx30-nr-safe-defaults`，开工前审计存档 `11977ab`。本轮仅本地实现与验证，不发布新版本。此前调研见 [运行组件审计](RTX30_NEURALSCREEN_AUDIT_2026-09-14.md)。
+User authorized implementation on 2026-09-14. branch `codex/rtx30-nr-safe-defaults`, audit and archive before starting work `11977ab`. This round is only implemented and verified locally, and no new version will be released. For previous research, see [Run Component Audit](RTX30_NEURALSCREEN_AUDIT_2026-09-14.md). 
 
-## 实现与边界
+## Realization and boundaries
 
-- NR 运行版本新增「RTX 30 兼容 · 实验」。原版和 RTX 40/50 社区版保留，设置枚举追加为 2，不改变已有预设含义。
-- 用户提供的 `neuralscreen-v1.8.2-full/native/nvngx_dlssnr.dll` 原样复制至忽略的 `runtime_local/nvidia/nr-ampere/`。SHA256 `DCC0DC2414AEDEC4A8E084647070383BE068554042587180C20C784D4772D36F`，165840496 bytes，310.8.0.0，签名 `HashMismatch`。未修改、重签或提交 DLL，未扩大 Release 默认运行文件白名单。
-- 兼容适配独立实现，只更换所选 NR 模块自身的 GetProcAddress 导入指针，使其架构查询进入专用包装。仅当查询成功、物理 GPU 属于实际 D3D12 adapter LUID、且为 Ampere 架构时返回兼容架构值。未知句柄、其他查询、其他 GPU 均保留原结果；系统 NVAPI 函数入口不修改。RTX20 不在支持尝试范围。
-- 与上游行为参考的区别：不使用全进程 NVAPI 函数指令补丁，不把未知句柄默认为显卡索引 0；使用原有图重建与 GPU drain 顺序，卸载时恢复导入指针。未复制上游 worker 实现。
-- 开启该选项不会解锁 DLSS FG。NR 是否成功、性能和画质需 RTX30 用户实际测试；本机只有 RTX5070。
-- 首次启动默认 NR=false、SR=false、内部 FG 倍率=1，总增强=false；底层 PlayerOptions 同步关闭。光流等参数保留默认选择，但全关状态不因这些选择自动执行增强。
-- 已保存的预设、上次确认设置继续恢复，不清除个人配置。效果全关指干净首次安装；已有配置若开启 NR，升级后不会自动替用户关闭。软件也不会修改 NVIDIA App 中的 Smooth Motion。
-- 便携包扫描新增禁止个人设置文件检查。后续发布仍需沿用脚本白名单、重新制作干净包；GitHub 现有 1.1.0 资产没有被替换。
+- The NR running version adds "RTX 30 Compatible·Experimental". The original version and RTX 40/50 Community Edition are retained, the setting enumeration is added to 2, and the existing preset meaning is not changed.
+- User provided `neuralscreen-v1.8.2-full/native/nvngx_dlssnr.dll` Copy as is to ignored `runtime_local/nvidia/nr-ampere/`. SHA256 `DCC0DC2414AEDEC4A8E084647070383BE068554042587180C20C784D4772D36F`, 165840496 bytes, 310.8.0.0, signature `HashMismatch`. The DLL has not been modified, re-signed or submitted, and the Release default run file whitelist has not been expanded.
+- Compatible adaptation is implemented independently, only replacing the GetProcAddress import pointer of the selected NR module itself, so that its schema query enters a dedicated wrapper. Compatible architecture values are only returned if the query is successful, the physical GPU belongs to the actual D3D12 adapter LUID, and is the Ampere architecture. Unknown handles, other queries, and other GPUs retain the original results; the system NVAPI function entry is not modified. RTX20 is not supported.
+- Differences from the upstream behavioral reference: do not use the full-process NVAPI function instruction patch, do not default unknown handles to graphics card index 0; use the original graph reconstruction and GPU drain sequence, and restore the import pointer when uninstalling. The upstream worker implementation is not copied.
+- Turning this option on does not unlock DLSS FG. Whether NR is successful, performance and image quality need to be tested by RTX30 users; this machine only has RTX5070.
+- The default settings for first startup are NR=false, SR=false, internal FG multiplier=1, and total enhancement=false; the underlying PlayerOptions are closed synchronously. Parameters such as optical flow retain the default selections, but the fully-off state does not automatically perform enhancements due to these selections.
+- Saved presets and last confirmed settings will continue to be restored without clearing personal configurations. The full effect refers to a clean first installation; if NR is turned on for existing configurations, it will not be turned off automatically for the user after the upgrade. The software also does not modify Smooth Motion in the NVIDIA App.
+- Carrying bag scanning has been added to disable personal settings file checks. Subsequent releases still need to use the script whitelist and re-create clean packages; GitHub's existing 1.1.0 assets have not been replaced.
 
-## 操作方法
+## How to operate
 
-启动本地 `out/remoteplay/product-repair/veyra.exe`（桌面「Veyra PS5 测试版」快捷方式也指向它）。专业模式选择 NR 运行版本「RTX 30 兼容 · 实验」，再开启 NR。只选择运行版本不会自动开启效果。首次在 RTX30 上先保留实时档、关闭 SR/FG，确认 NR 单项有效后再逐项开启。
+Start local `out/remoteplay/product-repair/veyra.exe`(The desktop "Veyra PS5 Beta" shortcut also points to it). In professional mode, select the NR running version "RTX 30 Compatible·Experimental", and then turn on NR. Simply selecting the running version will not automatically turn on the effect. For the first time on RTX30, keep the real-time file, turn off SR/FG, confirm that NR is individually valid, and then turn it on one by one.
 
-本机组件已经放好。单独拷贝 EXE 到其他电脑不会附带运行组件；未来发布需独立处理新组件的来源、manifest 与分发范围。缺少该组件时应报告加载失败并恢复原管线，不能偷偷改用其他版本。
+The native components have been placed. Copying the EXE to other computers alone will not come with running components; future releases need to independently handle the source, manifest and distribution scope of new components. When this component is missing, a loading failure should be reported and the original pipeline should be restored. You cannot secretly switch to another version.
 
-## 验证记录
+## Verify records
 
-证据目录：`logs/rtx30-defaults/`，不提交本地日志或测试图。
+Evidence catalog:`logs/rtx30-defaults/`, do not submit local logs or test graphs.
 
-1. `out/release-1.1.0-build.cmd`：完整增量编译通过；之后新增同进程切换测试重新构建通过。日志 `build.log`、`build-final.log`、`build-switch.log`。
-2. `veyra_repair_preset_tests.exe out/rtx30-preset-test.v1`：预设与 42 组旧后端迁移通过；新增 Ampere 预设往返、48 组架构/选中句柄/查询结果策略检查通过。
-3. `veyra_ui_contract_tests.exe out/rtx30-ui-clean-test`：通过，含首次全关、已保存参数恢复和损坏配置保护、四种 DPI 的布局测试。该测试参数应是独立新目录。
-4. `veyra_nr_ampere_tests.exe runtime_local/nvidia/nr-ampere`：真实 NVAPI 路由/选中 GPU 查询/未修改系统入口、三次安装与卸载通过。RTX5070 架构 0x1B0，因此 rewrite=false；这不是 Ampere 真机通过证据。
-5. `veyra.exe <用户4K视频> --smoke-seconds 12 --nr --nr-ampere --realtime`：本机 RTX5070 创建 NR Feature 18 成功（0x1、SEH=0），输出 162 帧，failed=false。`ampere-play.log` 包含历史追加日志，只以 2026-09-14T06:48:23Z 开始的当前会话为此次证据。最初 `--smoke-save` 未与对应截图测试开关联用，因此该次未生成截图；下项补充实际输出验证。
-6. `veyra_nr_runtime_switch_tests.exe <用户4K视频> logs/rtx30-defaults/switch`：同进程先全关播放，再 Ampere → Original → Community → Ampere → 全关，16 项断言通过。四次真实 Feature 18 Create 均 0x1/SEH0，各次确认当前 revision 已生效且有实际 NR Evaluate；保存四张 3840×2160 PNG（文件有效、RGB 标准差非零）。该检查证明输出和切换，不是画质优劣评判。两次 Ampere 卸载均 restore=true，系统架构未伪装。
+1. `out/release-1.1.0-build.cmd`: The complete incremental compilation passed; later the new same-process switching test was rebuilt and passed. log `build.log`, `build-final.log`, `build-switch.log`. 
+2. `veyra_repair_preset_tests.exe out/rtx30-preset-test.v1`: Default and 42 groups of old backend migration passed; newly added Ampere default round-trip, 48 groups of architecture/selected handle/query result policy check passed.
+3. `veyra_ui_contract_tests.exe out/rtx30-ui-clean-test`: Passed, including the first full shutdown, saved parameter recovery and damaged configuration protection, and layout testing of four DPIs. The test parameter should be a separate new directory.
+4. `veyra_nr_ampere_tests.exe runtime_local/nvidia/nr-ampere`: Real NVAPI routing/selected GPU query/unmodified system entry, three installation and uninstall passes. The RTX5070 architecture is 0x1B0, so rewrite=false; this is not evidence of Ampere’s real machine passing.
+5. `veyra.exe <User 4K video> --smoke-seconds 12 --nr --nr-ampere --realtime`: The native RTX5070 created NR Feature 18 successfully (0x1, SEH=0), output 162 frames, failed=false.`ampere-play.log` Contains historical append logs, and only the current session starting at 2026-09-14T06:48:23Z is used as evidence for this time. initial `--smoke-save` It is not associated with the corresponding screenshot test switch, so no screenshot was generated this time; the following item adds actual output verification.
+6. `veyra_nr_runtime_switch_tests.exe <User 4K video> logs/rtx30-defaults/switch`: In the same process, first turn off all playback, then Ampere → Original → Community → Ampere → All off, 16 assertions passed. Four real Feature 18 Creates were all 0x1/SEH0. Each time it was confirmed that the current revision has taken effect and there is an actual NR Evaluate; four 3840×2160 PNGs were saved (the files are valid and the RGB standard deviation is non-zero). This check verifies output and switching, not a judgment of image quality. Both Ampere uninstalls have restore=true, and the system architecture is not disguised.
 
-7. `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root <项目根> -BuildDirectory <项目根>/out/remoteplay/product-repair`：23/23 通过，47.26 秒。证据 `logs/delivery/e4d638da6ada4df58e208c1545a35171/result.json`。覆盖真实 NR/NVOF、原生4K、播放/暂停seek、JPEG、H.264/HEVC NVENC带音轨导出与取消。统一门禁显式增加 `--nr`，防止首次默认全关后把原 NR 回归变成旁路测试。
+7. `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root <project root> -BuildDirectory <project root>/out/remoteplay/product-repair`:23/23 passed, 47.26 seconds. evidence `logs/delivery/e4d638da6ada4df58e208c1545a35171/result.json`. Covers true NR/NVOF, native 4K, play/pause seek, JPEG, H.264/HEVC NVENC with audio track export and cancellation. Unified access control is explicitly added `--nr`, to prevent the original NR regression from turning into a bypass test after the first default of full shutdown.
 
-已构建本地 EXE SHA256：`7E3A86371544D27173195E9D6E9071B467CB6261F2E1370D2FF3AC1E69F785B5`。原有桌面 PS5 测试快捷方式直接指向此文件，不需要再次替换。旧 `Veyra.cmd` 引用的 `out/build/x64-release` 已不存在，本轮不将旧启动脚本冒充有效入口。源码扫描没有受版本控制的 DLL/LIB/PDB/EXE/ONNX；复制前后新 NR 文件哈希一致，仍为 HashMismatch。
+Local EXE SHA256 built:`7E3A86371544D27173195E9D6E9071B467CB6261F2E1370D2FF3AC1E69F785B5`. The original desktop PS5 test shortcut points directly to this file and does not need to be replaced again. old `Veyra.cmd` quoted `out/build/x64-release` No longer exists, and the old startup script will not be passed off as a valid entry this round. Source code scanning does not contain version-controlled DLL/LIB/PDB/EXE/ONNX; the hash of the new NR file before and after copying is consistent and is still HashMismatch.
 
-## 待验证
+## To be verified
 
-唯一下一步是 RTX30 实卡验收：确认 NR Create/Evaluate、输入输出画面、耗时与显存、持续播放以及切回其他运行版本。未执行 RTX30/RTX40 真机、新版本 PS5/采集实卡、长时间压力或驱动补帧叠加测试。不宣称 30 系全型号可用、性能充足或画质与官方 DLSS 等价。
+The only next step is RTX30 real card acceptance: confirm NR Create/Evaluate, input and output screens, time consumption and video memory, continuous playback, and switch back to other running versions. RTX30/RTX40 real machine, new version PS5/capture real card, long-term stress or driver frame generation superposition test has not been performed. No claims are made that all 30 Series models are available, that performance is adequate, or that image quality is equivalent to official DLSS.

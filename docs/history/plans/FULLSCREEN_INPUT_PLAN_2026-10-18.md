@@ -1,19 +1,19 @@
-# 全屏点击与鼠标隐藏修复
+# Full screen click and mouse hiding repair
 
-用户要求同时修复专业模式点击全屏误暂停/恢复、极简全屏指针不隐藏。隔离分支 codex/fullscreen-input-20261018，基于已完成 AMD0.44 分支 f6c4fd9；不改 main 或 Claude 正在施工的分支，不发布。
+Users requested that the professional mode click on full screen to pause/resume incorrectly and the minimalist full screen pointer not be hidden should also be fixed. Isolate branch codex/fullscreen-input-20261018, based on the completed AMD0.44 branch f6c4fd9; do not change main or the branch under construction by Claude and will not release it.
 
-## 已复现
+## Recurred
 
-- 独立私有配置 GTA4K 播放，专业模式点击全屏按钮，同一时刻出现 ui-fullscreen enabled=true 与 ui-transport pause。按下在播放条，松开时全屏使画面几何扩大，窗口级 TapHandler 误将其视为画面点击。
-- fullControls=false、Qt.BlankCursor=10 后实际屏幕仍可见箭头。Qt 画面层与原生视频 HWND 的指针策略没有同步。
-- 基线证据 E:/项目/Veyra/logs/fullscreen-input-20261018/baseline；仅基线 staging 添加观察探针，生产 QML 不添加观察 Timer。
+- Independent private configuration GTA4K playback, click the full screen button in professional mode, ui-fullscreen enabled=true and ui-transport pause appear at the same time. Pressing the play bar and releasing it will make the screen geometrically expand to full screen, and the window-level TapHandler mistakenly regards it as a screen click.
+- After fullControls=false and Qt.BlankCursor=10, the arrow is still visible on the actual screen. The Qt picture layer and native video HWND pointer strategies are not synchronized.
+- Baseline evidence E:/项目/Veyra/logs/fullscreen-input-20261018/baseline; only baseline staging adds observation probes, production QML does not add observation timers.
 
-## 最小修改
+## Minimal modification
 
-1. 画面 TapHandler 按下时记录是否在画面内，按钮改变布局不再改变该次点击的归属。保留画面单击暂停、双击全屏及串流捕获的既有行为。
-2. 统一 QML/原生视频的隐藏条件，用现有 afterAnimating/snapshotChanged 跟随及 WM_SETCURSOR 同步。只影响当前前台视频区域，尊重浮层裁剪，退出全屏/显示控件恢复；不使用全局 ShowCursor 计数。
-3. UI33ms/250ms、1.6秒自动隐藏不变，不新增播放 Timer/requestUpdate/全量重绘，不改媒体/效果/调度。
+1. The screen TapHandler records whether it is in the screen when pressed. Changing the layout of the button will not change the ownership of the click. Preserves the existing behavior of single-click pause, double-click full screen, and streaming capture.
+2. Unify QML/native video hiding conditions, use existing afterAnimating/snapshotChanged following and WM_SETCURSOR synchronization. Only affects the current foreground video area, respects floating layer cropping, and exits full screen/display control recovery; does not use the global ShowCursor count.
+3. UI33ms/250ms, 1.6 seconds automatically hides unchanged, does not add playback Timer/requestUpdate/full redraw, does not change media/effects/scheduling.
 
-## 验证
+## verify
 
-限并发独立构建、Qt Quick/布局/预览几何回归；Windows 原生真实鼠标检查专业模式播放与暂停两种状态进出全屏、极简全屏空闲隐藏/活动恢复、菜单/锁定及退出。记录操作后的真实 OS cursorShowing 与传输日志，不能只用 QML 请求值充当通过。正常/软件 UI 在可行范围分别验证。所有产物 E:/项目/Veyra 对应 fullscreen-input-20261018 目录；单测试≤300秒、构建≤900秒。未覆盖硬件/输入须明示。
+Limited concurrency independent build, Qt Quick/layout/preview geometry regression; Windows native real mouse check professional mode play and pause two states to enter and exit full screen, minimalist full screen idle hiding/activity recovery, menu/lock and exit. Record the real OS cursorShowing and transfer logs after the operation. You cannot just use the QML request value to pass. Normal/software UI verified separately to the extent feasible. All products E:/项目/Veyra correspond to the fullscreen-input-20261018 directory; single test ≤300 seconds, build ≤900 seconds. Hardware/inputs not covered must be stated clearly.

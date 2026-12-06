@@ -1,282 +1,282 @@
-# P3 剩余执行计划 — 2026-09-28 重写（a27）
+# P3 remaining execution plan - 2026-09-28 rewritten (a27)
 
-> **a29（2026-09-28）P3完成。** 用户“全部同意，把p3给我干完”授权三项收尾，扩展基线`archives/p3-finish-20260928-a29/scope-baseline.json`（SHA256 `9eaa733b…8a09`，a8哈希原样继承+3条allow）。①逐节点GPU计时：`GpuStage`新增NrLayer0–3/ColorNode0–5，EnhanceGraph在每层NR推理+解码、每个独立Color pass打时间戳；bridge `nodeTimings`按真实接线路径映射卡片，NodePage显示P95 ms或原因（并入输入/SDK内部/已停用/未连接/草稿未运行/SDR显示未转换/预算拒绝）。真实app实播：NR1 7.17、Color 0.02、SR 2.58、NR2 7.28、Color2 0.11 ms；轻链DLSS FG 1.85 ms，生成帧呈现104。②TrueHDR能力参数块改为直接`NVSDK_NGX_D3D12_DestroyParameters`并记返回值：离线两例`result=0x1`、untracked=0。③补验：TrueHDR+NR+SR+DLSS FG 2x离线GPU（合成/真实素材各10生成批次、峰值384/398 nit、HDR截图）；原图像素（按住原图显示的sourceReference与无效果输入逐字节相同，处理后差3914856字节）；真实OS失焦（外部进程SetForegroundWindow切到独立顶层窗口，主窗active=false后自动松开原图，连续两次通过；Codex 108/109失败根因是探针窗为transient子窗，Qt视父窗仍active）。回归（单测/QML组件21 passed/合同/导出门禁/右键/复制/复位/实播重启）与新库保护/叠层像素oracle（debugErrors=0）全过。最终候选`tests/p3-node-backend-20260927/candidate-a29-v2`，EXE SHA256 `cf761b566542f6c5ca5ac6660f56404b20f4eb2170debbf62d6d97259028a01e`；存档`archives/p3-finish-20260928-a29/p3-final-slice`（241文件+1396候选manifest）。边界：本机SDR显示器，HDR实时呈现未上屏；RTX5070不代表30/40/AMD/Intel。未commit/push，未进入P4。
+> **a29 (2026-09-28) P3 completed. ** The user "agree to all, finish p3 for me" authorizes three endings and expands the baseline`archives/p3-finish-20260928-a29/scope-baseline.json` (SHA256 `9eaa733b…8a09`, the a8 hash is inherited as is +3 allow). ①Node-by-node GPU timing:`GpuStage`Added NrLayer0–3/ColorNode0–5, EnhanceGraph timestamps NR inference + decoding on each layer and each independent Color pass; bridge `nodeTimings`Mapping cards by real wiring path, NodePage shows P95 ms or reason (incorporated into input/SDK internal/deactivated/not connected/draft not running/SDR shows not converted/budget rejected). Real app broadcast: NR1 7.17, Color 0.02, SR 2.58, NR2 7.28, Color2 0.11 ms; light link DLSS FG 1.85 ms, generated frame rendering 104. ②TrueHDR capability parameter block changed to direct`NVSDK_NGX_D3D12_DestroyParameters`And remember the return value: two offline examples`result=0x1`, untracked=0. ③ Supplementary inspection: TrueHDR+NR+SR+DLSS FG 2x offline GPU (generated batch of 10 synthetic/real materials each, peak value 384/398 nit, HDR screenshot); the original image pixels (the sourceReference displayed by holding down the original image is the same as the non-effect input byte by byte, and the difference after processing is 3914856 bytes); the real OS is out of focus (the external process SetForegroundWindow switches to an independent top-level window, and the main window automatically releases the original image after active=false, and passes twice in a row; the root cause of Codex 108/109 failure is that the probe window is a transient child window, and Qt views the parent window as still active). Regression (single test/QML component 21 passed/contract/export access control/right click/copy/reset/live broadcast restart) and new library protection/overlay pixel oracle (debugErrors=0) all passed. final candidate`tests/p3-node-backend-20260927/candidate-a29-v2`, EXE SHA256 `cf761b566542f6c5ca5ac6660f56404b20f4eb2170debbf62d6d97259028a01e`;Archive`archives/p3-finish-20260928-a29/p3-final-slice`(241 files + 1396 candidate manifests). Boundary: Native SDR monitor, HDR real-time rendering not on-screen; RTX5070 does not represent 30/40/AMD/Intel. Not committed/push, not entered P4.
 
-> **a28 131–143（2026-09-28，Codex额度中断后由Claude Code接续）：** 131存档已在；132/133当前库跨SR代表像素、134实播+两进程重启、135/136列表保护（1/4层+Color、羽化）结果已补记并存档`s4-s5-list-protection-slice`（120文件）。137/138新增外部驱动（探针副本+3选项，未改产品/仓库测试源）：列表全局保护在NR→SR与SR→NR、1/4层下区域内NR全栈剔除（3帧逐字节=NR base），同区域关保护负对照确认NR确实改动像素；S1关闭。139–141最终构建`ninja: no work to do`（EXE与源码一致，SHA256 `8d466007…6d39`），stage后发现5个QML仍为build旧版，已显式从源码同步并逐文件核对。142/143在`candidate-a28-p3-final`上回归：EffectChain/PresetLibrary单测、QML组件21 passed、data/easing、S2合同、导出门禁、右键边界、深复制、复位、实播重启全部通过；原图按钮仅失焦子项失败，即108/109已停测路径，不重试。存档`s7-final-candidate-slice`（140文件+1396文件候选manifest）。
-> **P3状态：交付候选已出，但不标完成。** 仍需用户裁定的冻结缺口：①S6逐节点GPU计时需改冻结诊断接口；②133条TrueHDR能力查询untracked warning位于冻结NGX后端，销毁返回值无证据；③原图对比像素、窗口失焦、HDR/FG实卡生成帧未验。未关机、未commit/push。
+> **a28 131–143 (2026-09-28, continued by Claude Code after the Codex quota was interrupted): ** 131 archive is already there; 132/133 current library cross-SR representative pixels, 134 live broadcast + two process restarts, 135/136 list protection (1/4 layer + Color, feathering) results have been added and archived`s4-s5-list-protection-slice`(120 files). 137/138 Added external driver (probe copy + 3 options, product/warehouse test source unchanged): list global protection in NR→SR and SR→NR, NR full stack elimination in the area under the 1/4 layer (3 frames byte by byte = NR base), negative control of the same area protection to confirm that NR does change pixels; S1 is closed. 139–141 final build`ninja: no work to do`(EXE is consistent with the source code, SHA256 `8d466007…6d39`), after stage, it was found that the 5 QMLs were still old versions of the build, which had been explicitly synchronized from the source code and checked file by file. 142/143 in`candidate-a28-p3-final`Previous regression: EffectChain/PresetLibrary single test, QML component 21 passed, data/easing, S2 contract, export access control, right-click boundary, deep copy, reset, live broadcast restart all passed; the original image button only failed the out-of-focus sub-item, that is, 108/109 has stopped the test path and will not be retried. Archive`s7-final-candidate-slice`(140 files + 1396 file candidate manifest).
+> **P3 status: The delivery candidate has been released, but is not marked as completed. ** Freeze gaps that still need to be adjudicated by the user: ① S6 node-by-node GPU timing needs to be changed to the freeze diagnosis interface; ② 133 TrueHDR capability query untracked warnings are located in the frozen NGX backend, and the destruction return value has no evidence; ③ Original image comparison pixels, window out-of-focus, and HDR/FG real card generated frames are not verified. Not shut down, not commit/push.
 
-> **a28 128–130通过：** 重叠卡滑条点击穿透已通过组件红绿及原重叠几何生产回归修复；组件21 passed（含init/cleanup）。NR紧凑卡3滑条改值/复位/外部同步、另一NR隔离完成，覆盖下方122–127待修状态。仅共享VSlider点击独占及测试变更，无后端改动。后续转S4/S5尚无当前证据的代表画面/实际运行重启；不重刷50切换/200链/已停失焦。P3整体未完成。
+> **a28 128–130 passed:** The click penetration of the overlapping card slider has been repaired through the regression of component red and green and original overlapping geometry production; component 21 passed (including init/cleanup). NR compact card 3 slider value change/reset/external synchronization, another NR isolation is completed, covering the pending repair status of 122–127 below. Only shared VSlider click exclusive and test changes, no backend changes. Subsequent transfer to S4/S5 does not have a representative picture of the current evidence/restart of actual operation; no re-flash of 50 switches/200 chains/stopped and out of focus. P3 is not finished as a whole.
 
-> **a28 122–127当前切片：** 122绑定修复存档已核验73文件/32源码。127补齐分离卡片的3个NR紧凑滑条改值/复位/外部同步，不重跑。123–126失败定位为夹具把NR覆盖Color后，滑条点击同时命中下层完整参数按钮；已保留失败证据。夹具移开不等于产品重叠交互修复；下一片只修VSlider点击穿透并做组件/生产重叠回归。其余未验及冻结边界保持，P3未完成。
+> **a28 122–127 current slice:** 122 binding repair archive has verified 73 files/32 source code. 127 completes the three NR compact slider changes/resets/external synchronization of separate cards without re-running. 123–126 Failure is positioned as the fixture covers NR with Color, click the slider and hit the lower complete parameter button at the same time; the failure evidence has been retained. Removing the fixture does not mean product overlap interactive repair; the next piece only repairs the VSlider click penetration and does component/production overlap regression. The rest have not been checked and frozen boundaries have been maintained, and P3 has not been completed.
 
-> **a28 日志117–121：S3滑条状态同步修复。** 117红测证实鼠标赋值打断VSlider外部binding（模型35、滑条仍75）。参数控件改为显式model-owned，拖动预览独立，点击/释放/复位只提交给原接口，不写断value绑定；普通独立滑条维持旧行为。118定向9 passed，119完整组件20 passed（各含init/cleanup），120真实调色页38个滑条、121真实NR参数页9个滑条全部鼠标改值/复位通过，整实例快照无其他字段污染、另一实例保留，NR肤质恢复-1并隐藏数值行。候选临时QML均恢复，未启动媒体、不证明像素/保存闭环或紧凑节点卡三个滑条全覆盖。S3只关闭上述控件子项，不整关出关；新修复需纳入最终独立候选。
+> **a28 Log 117–121: S3 slider status synchronization repair. ** The 117 red test confirmed that mouse assignment interrupts VSlider external binding (model 35, slider still 75). The parameter control is changed to explicit model-owned, the drag preview is independent, click/release/reset are only submitted to the original interface, and the value binding is not broken; the ordinary independent slider maintains the old behavior. 118 orientation 9 passed, 119 complete components 20 passed (each including init/cleanup), 120 real color page 38 sliders, 121 real NR parameter page 9 sliders all mouse value change/reset passed, the entire instance snapshot has no other field contamination, another instance is retained, NR skin quality is restored -1 and the value row is hidden. Candidate temporary QMLs are all restored, no media is started, no proof pixel/save closed loop or compact node card three sliders are fully covered. S3 only closes the above-mentioned control sub-items and does not exit the whole process; new fixes need to be included in the final independent candidates.
 
-> **a28 114–116接续裁定：** 114当前候选的真实光流鼠标选择、FG共槽/互斥、禁用SR仍单例、端点复制拒绝及两模式保存重启合同通过；这是对既有ui-s2-v1合同的定向复核，不是新实现，不再重复此矩阵。115逐份manifest核验：已知合法旧Protection数据为线性session v1；编辑侧车引入时已拒绝Protection。撤销“旧Protection编辑侧车必须成功迁移”这一没有历史格式依据的阻塞，保留100–104合法旧线性迁移、损坏编辑图保留原件并原子拒绝的合同。实际媒体/光流/FG执行、列表保护像素和P3整体仍未完成。116开工双守卫通过。下方旧开工卡和旧待验表述为历史，不覆盖本裁定。
+> **a28 114–116 continued ruling: ** 114 The current candidate's real optical flow mouse selection, FG co-slot/mutex, disabled SR still singleton, endpoint copy rejection and two-mode save restart contract passed; this is a directed review of the existing ui-s2-v1 contract, not a new implementation, and this matrix will not be repeated. 115 Manifest verification: It is known that the legal old Protection data is linear session v1; Protection has been rejected when editing the sidecar introduction. Undo the blockage of "Old Protection editing sidecars must be successfully migrated" which has no historical format basis, retain the contract of 100-104 legal old linear migration, retain the original version of the damaged editing diagram and reject it atomically. The actual media/optical flow/FG implementation, list protected pixels and P3 overall are still not complete. 116 starts the double guard pass. The old start-up card and old pending verification statements below are historical and do not cover this ruling.
 
-> **a28 111当前切片：** 仅补P3-10真实ExportJobManager配置值隔离的有限CPU验收，生命周期替身不执行编码，因此不能勾完整列表导出或GUI端到端通过。不改冻结导出后端/CMake；失败两次或无新证据停止，不复测已过200链/50切换。P3目标active；文末a27的paused/未开工仅为历史状态。
+> **a28 111 current slice:** Only limited CPU acceptance of P3-10 real ExportJobManager configuration value isolation, life cycle avatar does not perform encoding, so full list export or GUI end-to-end pass cannot be checked. Do not change and freeze the exported backend/CMake; fail twice or stop without new evidence, do not retest after 200 chains/50 switches. The P3 target is active; the paused/not started in a27 at the end of the article is only a historical status.
 
-> **a28 105–109完成子项与停测边界：** 调色面板原图按钮接已有holdOriginal；107真实鼠标按压/松手、页面与tab隐藏复位、组旁路/恢复及组还原字段隔离通过。106是staging旧QML，源码显式同步已纠正。108/109辅助窗口未产生可验证的root失焦事件，只有取消后的off日志，不能称失焦通过；该路径本轮停止，不换参数继续刷。未做原图像素对比，S3整关不勾完成。
+> **a28 105–109 Completion of sub-items and stop testing boundaries: ** The original button connection of the color palette has holdOriginal; 107 real mouse press/release, page and tab hidden reset, group bypass/restore and group restore fields are isolated and passed. 106 is staging old QML, source code explicit synchronization has been corrected. The 108/109 auxiliary window does not generate a verifiable root defocus event, only the off log after cancellation, which cannot be said to have passed the defocus; the path is stopped this round, and the brushing continues without changing the parameters. The original image pixel comparison is not done, and the S3 level is completed without checking.
 
-> **a28 105开工卡（P3-06原图入口）：** 现有holdOriginal调用原版engine.comparison(1,false)，QML调色面板无鼠标入口，现有V键过滤只在pro页生效。本片只给ColourPanel加按住原图按钮并使用原接口；松手/取消/切页隐藏/窗口失焦/销毁须复位。真实鼠标验回调、组旁路/还原与参数不被原图操作改写；同身份候选同步QML。不得用只关当前Color替代原图，不改engine/算法/旧Win32/键盘过滤。不据接线测试冒称像素或全P3通过。
+> **a28 105 start card (P3-06 original image entry):** The existing holdOriginal calls the original engine.comparison(1,false), the QML color palette has no mouse entry, and the existing V key filtering only takes effect on the pro page. This film only adds the original image button to ColourPanel and uses the original interface; release/cancel/cut page to hide/window out of focus/destroy must be reset. Real mouse verification callback, group bypass/restore and parameters are not overwritten by the original image operation; QML is synchronized with the same identity candidate. It is not allowed to replace the original image with only the current Color, without changing the engine/algorithm/old Win32/keyboard filtering. It is falsely claimed that pixel or full P3 passed according to the wiring test.
 
-> **a28 100–104完成子项：** 八种旧线性保护预设迁移精确保全剩余节点/布局、原文件及新reader；四种损坏编辑侧车（重复ID、悬空边、旁置自环、合流）原子拒绝且不覆盖原文件，旁置Protection新保存拒绝。104完整PresetLibrary 187断言通过，产品代码/候选未变。旧带Protection编辑侧车迁移尚无成功证据，不得把拒绝算迁移完成；S1仍保留。接续可做S3既有原图/旁路/还原接线验收；不重复200链/50切换或本迁移矩阵。
+> **a28 100–104 completed sub-items:** Eight old linear protection preset migrations accurately ensure all remaining nodes/layouts, original files and new readers; four damage editing sidecars (duplicate ID, dangling edge, bypassed self-loop, merge) atoms are rejected and do not overwrite the original file, and bypassed Protection new saves are rejected. 104 Complete PresetLibrary 187 assertion passed, product code/candidate unchanged. There is no evidence of success in the sidecar migration of the old Protection editor, so rejection cannot be considered as migration completion; S1 is still retained. The connection can be done for S3's existing original/bypass/restore wiring acceptance; 200 chain/50 switching or this migration matrix will not be repeated.
 
-> **a28 100开工卡（P3-01迁移补验）：** 只补PresetLibraryTests中线性旧预设的SR前/SR后/NR层间/全栈后、启用/禁用八种保护迁移，比较全部剩余节点字段及原文件不改、侧车重启；随后定向检查旧编辑侧车保护/损坏拓扑的安全拒绝边界。不改产品解析器或冻结后端；新缺口明确保留。一次定向构建≤900秒、CPU测试≤60秒；证据放本轮logs，原200链及50切换不重跑。
+> **a28 100 start-up card (P3-01 migration supplementary check): ** Only supplement the linear old preset SR pre/SR post/NR interlayer/full stack post in PresetLibraryTests, enable/disable eight protection migrations, compare all remaining node fields and original files unchanged, sidecar restart; then check the safety rejection boundary of the old edited sidecar protection/damage topology. No product resolver changes or backend freezes; new gaps are explicitly preserved. A directed build takes ≤900 seconds, and the CPU test takes ≤60 seconds; the evidence is stored in the logs of this round, and the original 200 chains and 50 switches will not be rerun.
 
-> **a28 095–098完成子项：** 导出start/enqueue在空字段检查之前拒绝节点模式，chooseExportPath/addExportFilesDialog在弹框之前拒绝。095红测复现，096构建和097stage成功，098真实QML/API/鼠标与预设门禁绿测通过；Main已恢复，无QML错误，不创建编码作业。S2只关闭这组入口验收，不勾整关或冻结作业设置隔离。候选`candidate-a28-export-gates`，存档`s2-export-gates-slice`以receipt为准。下一项为S1旧Protection迁移层间/SR前后/禁用/旁置/损坏拓扑边界；复用已有渲染证据，不重跑200链/50切换。
+> **a28 095–098 Completed subitems:** Export start/enqueue rejects node mode before empty field check, chooseExportPath/addExportFilesDialog rejects before popup. 095 red test reappears, 096 build and 097 stage are successful, 098 real QML/API/mouse and preset access control green test passes; Main has been restored, no QML errors, no coding job is created. S2 only closes this group of entrance acceptance, and does not check the integration or freeze the job to set up isolation. candidate`candidate-a28-export-gates`, archive`s2-export-gates-slice`Subject to receipt. The next item is S1 old Protection migration between layers/before and after SR/disable/bypass/damage topological boundaries; reuse existing rendering evidence and do not rerun the 200 chain/50 switch.
 
-> **a28 095开工卡（S2导出入口）：** 局部阅读确认节点模式的addExportFilesDialog先打开两个系统对话框才由enqueue拒绝；chooseExportPath也无提前提示，startExport/enqueue的空字段错误先于节点模式拒绝。只修`QmlPlayerBridge.cpp`这四个入口的先行模式检查，不改导出引擎/编码/图片/截图。先用独立data-dir的真实bridge复现空字段时错误提示，再修复并构建新候选；实测所有入口节点拒绝且不弹框、不改模式/队列，列表仍保留原验证，列表/节点预设过滤与真实按钮回调分别验证。完整列表编码仍属P4；S1迁移下一片，不混入本修复。
+> **a28 095 start card (S2 export entrance): ** Partial reading confirms that addExportFilesDialog in node mode opens two system dialog boxes before being rejected by enqueue; chooseExportPath has no advance prompt, and the empty field error of startExport/enqueue is rejected before node mode. Only repair`QmlPlayerBridge.cpp`The advance mode check of these four entrances does not modify the export engine/encoding/pictures/screenshots. First, use the real bridge of the independent data-dir to reproduce the error message when empty fields are displayed, and then repair and build new candidates; in actual testing, all entry nodes are rejected without pop-up boxes, and the mode/queue is not changed. The list still retains the original verification, and the list/node preset filtering and real button callbacks are verified separately. The complete list of encodings is still P4; S1 migrates to the next piece and is not mixed into this fix.
 
-> **a28 084–093完成子项：** 200条新固定种子真实生产建图通过，最长批次44.537秒，363个NR参数块创建/显式销毁对应；不重复此矩阵或082的50切换。133条TrueHDR能力查询untracked warning已定位为冻结后端跟踪口径问题，销毁返回值没有证据，不屏蔽、不冒称无泄漏。当前候选不变，证据`production-plans/result.json`，恢复点`s6-production-plans-slice`以receipt为准。下一片先S1迁移/S2导出未验边界，S4代表像素、S5完整迁移/运行、S6逐节点计时与S7仍未齐，不关机。
+> **a28 084–093 completed sub-items:** 200 new fixed seeds passed real production mapping, the longest batch was 44.537 seconds, 363 NR parameter block creation/explicit destruction corresponding; do not repeat this matrix or 082's 50 switch. The 133 TrueHDR capability query untracked warnings have been positioned as a problem of freezing the backend tracking caliber, destroying the return value without evidence, not blocking, and not pretending to be leak-free. Current candidate remains unchanged, evidence`production-plans/result.json`, recovery point`s6-production-plans-slice`Subject to receipt. For the next piece, S1 migrates first/S2 exports unverified boundaries, S4 represents pixels, S5 completes migration/run, S6 node-by-node timing is still not consistent with S7, and it does not shut down.
 
-> **a28 084开工卡（200链生产建图）：** 保留075–083已验与存档，不重跑50切换。外部测试驱动放`E:/项目/Veyra/tests/p3-execution-20260928-a28/production-plans/`，链接当前生产库，固定种子生成200条合法节点顺序，经`fromChain/runtimeOrder/describeStages`及真实`EnhanceGraph::initialize/createViews/shutdown`验证；禁止noFeatures/noNgx跳过增强。先1例验证驱动再按有界批次执行，每批≤300秒，遇同因失败最多两次有据修正，不改CMake/算法/运行库。记录每例顺序、实例/尺寸合同、实际能力、退出资源与失败编号。这里是生产建图而非逐链视频/像素证明；XeSS呈现端、旁置编辑文档和端到端画面继续使用各自验收，不能借200项覆盖冒称通过。逐节点计时接口缺口保留，P3不据此关机。
+> **a28 084 start-up card (200 chain production drawing):** Keep 075–083 verified and archived, and do not rerun 50 to switch. external test driver`E:/项目/Veyra/tests/p3-execution-20260928-a28/production-plans/`, link the current production library, and fix the seed to generate 200 legal node sequences.`fromChain/runtimeOrder/describeStages`and true`EnhanceGraph::initialize/createViews/shutdown`Verify; disable noFeatures/noNgx from skipping enhancements. First, verify the driver with one example and then execute it in bounded batches. Each batch takes ≤300 seconds. If it fails for the same reason, it can be corrected up to two times with evidence, without changing CMake/algorithm/runtime library. Document order, instance/size contract, actual capacity, exit resources and failure number for each case. This is production mapping rather than chain-by-chain video/pixel proof; the XeSS rendering end, side-editing documents and end-to-end images continue to be used for their own acceptance, and cannot be pretended to be passed through 200 items of coverage. The node-by-node timing interface gap is retained, and P3 will not be shut down accordingly.
 
-> **a28 075–082当前队列：** 阶段GPU/待呈现/输出尺寸诊断和逐层参数块正常释放已修；单层/四层退出、6次预热后50次同进程真实模式切换通过，925条系统采样满足预设delta/slope/peak阈值。内存有增长，不宣称长期无泄漏。证据见WORKLOG及resources-v1，不重跑已验切片。下一项应补200链生产建图或独立S1/S2未验边界；逐节点计时停在明确冻结接口缺口，不能平均分配或算完成。S4/S5完整生产/重启及S6/S7仍未完成，P3不勾完成、不关机。
+> **a28 075–082 Current queue: ** Stage GPU/to-be-rendered/output size diagnosis and normal release of layer-by-layer parameter blocks have been fixed; single-layer/four-layer exit, 50 real mode switches in the same process after 6 warm-ups passed, and 925 system samples met the preset delta/slope/peak thresholds. The memory has grown, and we do not claim that it will be leak-free in the long term. For evidence, see WORKLOG and resources-v1. Do not rerun the verified slices. The next item should be supplemented by 200 chain production maps or independent S1/S2 untested boundaries; node-by-node timing stops at a clear frozen interface gap and cannot be evenly distributed or completed. S4/S5 complete production/restart and S6/S7 are not completed yet, P3 is not checked to complete and does not shut down.
 
-> **a28 061–074最新进度：** 断线/旁置SR target/quality、FG backend及光流草稿已与最后运行全局参数隔离，session v3/preset v5独立保存；运行DLSS6X/草稿XeSS2X双进程恢复通过。CPU及菜单/完整参数复制回归通过；成功request计数断线0/重连1/旁置SR0。这里只关闭API/持久化隔离子项，不代表GPU零影响或整关通过。下一步收口既有运行/GPU及S1/S2迁移、导出入口边界，不重跑已通过切片。S4–S7继续保留，P3未完成、不关机。
+> **a28 061–074 latest progress:** Disconnected/bypassed SR target/quality, FG backend and optical flow draft have been isolated from the last running global parameters, session v3/preset v5 is saved independently; running DLSS6X/draft XeSS2X dual-process recovery passed. CPU and menu/complete parameter copy return passed; successful request count disconnected 0/reconnected 1/bypassed SR0. This only closes the API/persistence isolation sub-item, which does not mean that there is zero impact on the GPU or that the whole level is passed. The next step is to close the existing run/GPU and S1/S2 migrations and export the entry boundaries without re-running the slices. S4–S7 continue to be retained, and P3 is not completed and does not shut down.
 
-> **a28 053–060最新进度：** 三项右键中的真实删除/重置、目标隔离、禁用副本和4NR/6Color上限已补验；整页reset默认坐标叠放已修，完整曲线/HSL/分级/LUT强度和NR六档参数深复制/重启通过。下一片定向核对断线/旁置SR目标与quality、FG backend/flow的全局commit隔离，再补必要GPU/生产证据；不可据API通过勾S3/S5整关。S1/S2待验和S4–S7保留，不关机。
+> **a28 053–060 latest progress: ** The three right-click options of real deletion/reset, target isolation, disabled copy, and 4NR/6Color upper limit have been verified; the default coordinate stacking of the full-page reset has been corrected, and the complete curve/HSL/grading/LUT intensity and NR six-level parameter deep copy/restart have been passed. The next piece of directed verification is to isolate the disconnection/bypass SR target from the global commit of quality and FG backend/flow, and then add the necessary GPU/production evidence; it is not possible to pass the S3/S5 check according to the API. S1/S2 is pending verification and S4–S7 are reserved and will not be shut down.
 
-> **a28 045–052接续：** 上条037–044所列部分预设、SR完整复位、断线显示和页面reset遗留已补修，CPU与真实QML保存重启通过；新增完整编辑预设v4独立sidecar，旧库不覆盖。下一片右键删除/重置、选中B右键A、旁置/连接删除和容量边界；不重复已验切片。S1/S2待验、S3/S5完整验收和S4–S7继续保留，P3未完成，不关机。
+> **a28 045–052 continues: ** Some of the presets listed in 037–044 above, SR complete reset, disconnected display and page reset legacy have been patched, CPU and real QML save and restart passed; a new full edit preset v4 independent sidecar is added, and the old library is not overwritten. Right-click on the next slice to delete/reset, select B and right-click A, bypass/connect delete and capacity boundary; do not repeat the verified slice. S1/S2 is pending inspection, S3/S5 is fully accepted, and S4–S7 will continue to be retained. P3 is not completed and will not be shut down.
 
-> **a28 037–044接续：** 编辑图/最后有效运行链分离、三项右键与端口已接真实QML，CPU及鼠标/保存重启切片通过。下一片先修合法部分预设拓扑适配（不得以临时拒绝交差）、SR完整复位、断线草稿显示和页面reset保护遗留，再补删除/重置/上限边界。未有GPU或资源趋势证据，S3/S5不勾完成，S1/S2待验及S4–S7保留。失败与候选哈希见WORKLOG及`s3-editor-wired-slice`存档。
+> **a28 037–044 continues: ** Edit the picture/The last effective running chain is separated, the three right-clicks and the port are connected to the real QML, the CPU and mouse/save and restart the slice pass. The next piece will first repair the preset topology adaptation of the legal part (cannot temporarily refuse to cross), complete SR reset, disconnected draft display and page reset protection legacy, and then delete/reset/upper limit boundaries. There is no evidence of GPU or resource trends, S3/S5 is unchecked, S1/S2 is pending, and S4–S7 are reserved. Failure and candidate hashes see WORKLOG and`s3-editor-wired-slice`Archive.
 
-> **a28 032–036补修：** SR/HDR/FG属性被旧chain覆盖的问题已先复现后修复，列表开关统一提交；API与保存重启边界通过，尚非GPU验收。下一片先修旁置NR/Color选择应按editor而非runtime验证的持久化边界，再接S3三项右键/编辑文档/最后有效运行链隔离；不得把断线文档提交GPU，不得用旧capture丢弃editor。S1/S2未验项和S4–S7保留，P3未完成。
+> **a28 032–036 patch:** The problem of SR/HDR/FG attributes being overwritten by the old chain has been reproduced and then fixed, and the list switch has been submitted uniformly; the API and save restart boundaries have passed, but it has not yet been accepted by the GPU. In the next piece, first repair and bypass NR/Color, select the persistence boundary that should be verified by editor instead of runtime, and then connect to the S3 three-item right-click/edit document/last effective run chain isolation; the disconnected document must not be submitted to the GPU, and the old capture must not be used to discard the editor. S1/S2 untested items and S4–S7 are retained, and P3 is not completed.
 
-> **a28 S3复位切片027–031：** 参数滑条复位及默认值、字段隔离、真实bridge重启测试通过，见WORKLOG。S3右键/旁置编辑图尚未接UI，不勾整关完成。下一片隔离编辑文档和最后接受运行链并接保存/加载，保持既有CPU拓扑规则。
+> **a28 S3 reset slice 027–031:** Parameter slider reset and default value, field isolation, real bridge restart test passed, see WORKLOG. The S3 right-click/side edit picture has not yet been connected to the UI, and the level is completed if it is not checked. The next piece of isolation edits the document and finally accepts the running link to save/load, maintaining the existing CPU topology rules.
 
-> **a28 S3基础（022–026）：** 编辑图/独立存储已构建及CPU验证；尚未接bridge/QML。下一片先做逐参数滑条复位与真实鼠标测试，再补稳定ID选择、旁置/连线提交、currentSession/capture/加载切换保存闭环。不能让未连接副本进入运行链或旧capture丢失编辑文档。S3/S5不打完成，S1/S2待验边界保留；P3未完成，不关机。
+> **a28 S3 Basics (022–026):** Editing diagram/independent storage has been built and CPU verified; bridge/QML has not yet been connected. The next piece will first do parameter-by-parameter slider reset and real mouse testing, and then add stable ID selection, bypass/connection submission, currentSession/capture/load switching and save closed loop. Unconnected copies cannot be allowed to enter the run chain or old captures can be lost to edit documents. S3/S5 is not completed, and the boundary of S1/S2 is retained for verification; P3 is not completed and does not shut down.
 
-> **a28 S2入口切片019–021：** 最终构建、独立candidate-a28-s2部署和真实QML两进程通过；光流/互斥FG/禁用SR重复拒绝/节点队列门禁/保存隔离已有证据。实际GPU及完整入口边界仍待验，S2不打全通过。下一片S3编辑图身份与旁置基础；S1未验边界仍保留。详见WORKLOG与s2-verified-slice存档。
+> **a28 S2 entrance slice 019–021:** Final build, independent candidate-a28-s2 deployment and real QML two processes passed; optical flow/mutex FG/disable SR duplicate rejection/node queue gate control/save isolation has evidence. The actual GPU and complete entry boundaries are still to be verified, and S2 will not pass. The identity and side-by-side basis of the next S3 editing picture are retained; the unchecked boundaries of S1 are still retained. See the WORKLOG and s2-verified-slice archives for details.
 
-> **a28切片证据001–017：** S0完成；S1节点Protection清理、非覆盖迁移、列表全局区域UI已实现，CPU/四项GPU/真实UI双进程通过。S1完整边界尚待补，不打全通过；后续独立S2入口可施工，但不以待验项为通过前提。切片存档`E:/项目/Veyra/archives/p3-execution-20260928-a28/s1-verified-slice/`，详细失败与修复见WORKLOG。
+> **a28 slice evidence 001–017:** S0 completed; S1 node Protection cleanup, non-coverage migration, list global area UI has been implemented, and the CPU/four GPU/real UI dual processes have passed. The complete boundary of S1 needs to be completed, and it will not be passed completely; the subsequent independent S2 entrance can be constructed, but the items to be inspected are not a prerequisite for passing. slice archive`E:/项目/Veyra/archives/p3-execution-20260928-a28/s1-verified-slice/`, see WORKLOG for details of failure and repair.
 
-> **2026-09-28 a28 开工授权覆盖下方a27暂停状态。** 用户要求开启目标、施工前同步文档、完成阶段留存档，P3全部验收后关机。当前新建Goal为active，仅执行本文件S0–S7，既有32路径范围及冻结项不变。阶段存档采用E盘外部逐文件原件/结果/哈希/差异，不擅自commit/tag。每阶段通过后存档并更新真实状态；失败保留证据，不冒称完成、不提前关机。最终验收、文档和恢复点全部落盘后才安排系统关机，不使用强制关闭应用参数。
-> a28开工双守卫均pass。证据目录`E:/项目/Veyra/logs/p3-execution-20260928-a28/`，开工文档原件`E:/项目/Veyra/archives/p3-execution-20260928-a28/start/`。当前S1进行中，其余仍待验。没有配置消费硬上限。
+> **2026-09-28 a28 construction start authorization covers the suspension status of a27 below. ** The user requires opening the target, synchronizing documents before construction, keeping archives during the completion phase, and shutting down the P3 after all acceptance. Currently, the newly created Goal is active and only this file S0-S7 will be executed. The existing 32 path range and frozen items will remain unchanged. The stage archive adopts the file-by-file original/result/hash/difference outside the E drive, and no unauthorized commit/tag is allowed. Archive and update the true status after passing each stage; retain evidence of failure, do not pretend to be complete, and do not shut down in advance. Arrange system shutdown after final acceptance, documents and recovery points have been placed, and do not use forced shutdown application parameters.
+> a28 starts working and both guards pass. Evidence Catalog`E:/项目/Veyra/logs/p3-execution-20260928-a28/`, original start-up documents`E:/项目/Veyra/archives/p3-execution-20260928-a28/start/`. S1 is currently in progress, and the rest are still to be tested. There is no hard limit on consumption configured.
 
-> **唯一活动队列。** 保留原文件路径，替换旧A–E流水账式待办；不另建并行计划。总合同见`docs/UI_V2_0_0_MASTER_PLAN_2026-09-27.md`。用户本次决定优先于旧Goal中的“不缩减目标”和历史Protection要求。
-> **当前事实：P3未完成，本轮仅改文档。** 2026-09-28只读`get_goal`返回`paused`；本次不启动/恢复无人值守、不修改Goal状态。以下是下次获准执行后的方案，不是已实现清单。旧方案原件：`E:/项目/Veyra/archives/p3-replan-20260928-a27/UI_P3_REMAINING_EXECUTION_2026-09-27.md`；历史命令和失败保留于WORKLOG及原证据，不再排成待办。
+> **The only active queue. ** Keep the original file path and replace the old A-E running account to-do; do not create another parallel plan. Meet the general contract`docs/UI_V2_0_0_MASTER_PLAN_2026-09-27.md`. The user's decision this time takes precedence over the "no reduction target" and historical Protection requirements in the old Goal.
+> **Current facts: P3 is not completed, only the documentation is changed in this round. ** 2026-09-28 Read only`get_goal`return`paused`;This time it will not be started/restored unattended and the Goal status will not be modified. The following is the plan after the next approval, not a list of what has been implemented. Original old plan:`E:/项目/Veyra/archives/p3-replan-20260928-a27/UI_P3_REMAINING_EXECUTION_2026-09-27.md`;Historical commands and failures are retained in the WORKLOG and original evidence, and are no longer queued to be done.
 
-## 1. 用户决定与不可偷换的合同
+## 1. The user decides on a contract that cannot be exchanged
 
-| 项目 | 当前有效范围 | 禁止的替代 |
+| project | Current valid range | Prohibited substitution |
 |---|---|---|
-| NR跨SR | 继续完成`NR→SR→NR`等合法排列，各层按声明尺寸和参数执行 | 不退回仅支持整组NR在SR一侧 |
-| 多Color穿插 | 继续完成NR前、层间、SR前后和尾部的合法排列 | 不缩成一个调色节点，不将顺序折叠成列表 |
-| NR保护 | 节点取消；列表只留一个全局保护配置，区域内剔除所有NR层，保留应有非NR效果 | 不只隐藏菜单，不只抵消最后一层，不研究跨SR保护参考图 |
-| 光流 | 输入之后固定一个共享配置位，选择既有后端 | 不是FG后的效果，不挪算法时机，不按NR层数重复计算 |
-| 补帧 | DLSS/XeSS两个入口，共用一个互斥FrameGeneration槽，FG最后 | 不叠加两个FG，不重写SDK算法 |
-| 超分 | 最多一个SR节点、一个运行实例，算法在节点内选择 | 旁置/禁用/复制/导入也不能绕过，禁止第二个参考SR实例 |
-| 编辑 | 节点右键删除/复制/重置；每个参数滑条旁保留单项重置符号 | 不新增完整Undo/Redo历史或独立参数复制粘贴工具栏，不放假按钮 |
-| 复制 | 全参数一致的新独立节点，放原节点旁边，默认未连接 | 不共享ID/可变参数/历史，不自动插入或改变当前画面 |
-| 工作台 | 断开、重连、旁置、防重叠、位置持久化继续做 | 不借简化菜单删除工作台行为 |
-| 导出 | 本版离线导出仅支持列表模式/列表预设；节点导出延期 | 不静默转列表，不继续将节点导出缺失列作P3/2.0阻塞 |
-| 其他 | 真实节点诊断、字幕/屏幕等总方案需求保留；原图对比、颜色预设、LUT导入、真曲线/混色器/色轮保留 | 不将本轮决定扩成删除其他低频功能 |
+| NR across SR | Continue to complete`NR→SR→NR`Legal arrangement, each layer is executed according to declared size and parameters | No fallback only supports the entire set of NR on the SR side |
+| Multiple colors interspersed | Continue to complete the legal arrangement before NR, between layers, before and after SR and at the tail. | Do not collapse into a coloring node, do not collapse the sequence into a list |
+| NR protection | Nodes are cancelled; only one global protection configuration is left in the list, all NR layers are removed from the area, and non-NR effects are retained. | Don’t just hide the menu, don’t just offset the last layer, don’t study cross-SR protection reference images |
+| optical flow | After entering, fix a shared configuration bit and select the existing backend. | It is not the effect after FG, does not take away the algorithm timing, and does not repeat calculations based on the number of NR layers. |
+| Frame generation | The two entrances of DLSS/XeSS share a mutually exclusive FrameGeneration slot, and FG is the last | No superposition of two FGs, no rewriting of the SDK algorithm |
+| super resolution | At most one SR node, one running instance, the algorithm is selected within the node | Bypass/disable/copy/import cannot be bypassed, and the second reference SR instance is prohibited. |
+| edit | Right-click the node to delete/copy/reset; retain the single reset symbol next to each parameter slider | No new complete Undo/Redo history or independent parameter copy and paste toolbar, no holiday button |
+| copy | A new independent node with the same parameters is placed next to the original node. It is not connected by default. | No sharing of ID/variable parameters/history, no automatic insertion or change of the current screen |
+| workbench | Continue with disconnection, reconnection, bypassing, anti-overlap, and location persistence. | Remove workbench behavior without simplifying menu |
+| Export | This version of offline export only supports list mode/list preset; node export is postponed | Do not transfer the list silently, and do not continue to list missing nodes as P3/2.0 blocking |
+| other | Real node diagnosis, subtitles/screens and other overall solution requirements are retained; original image comparison, color preset, LUT import, true curve/color mixer/color wheel are retained | Do not expand this decision to delete other low-frequency functions |
 
-### 1.1 呈现、数量与默认值
+### 1.1 Presentation, quantity and default values
 
-- 七类呈现：光流配置、调色、超分、NR、RTX Video HDR、DLSS补帧、XeSS补帧；输入/输出另计。光流是固定配置位，不为UI目录新增像素pass或另一套流水线。
-- 界面结构：`输入 → 光流配置（固定）→ 合法NR/Color/SR单链 → RTX Video HDR（可选）→ DLSS或XeSS补帧（可选）→ 输出`。HDR之后不得再NR/Color；FG最后。
-- NR≤4、Color≤6、SR/HDR/FG各≤1，总容量沿既有合同。未连接、禁用节点也计入已存在节点数量；固定光流如何映射执行角色沿现有定义，不因界面新增一个卡片擅自扩容。
-- NR新建/整节点重置默认1080p内部处理，范围沿1.4.4六档；复制继承原值，已有保存值保留，不强制改成1080p。
-- 范围/默认值/步长/单位复用现有共享定义。重置不是一律设0；混合、LUT强度、倍率、比例等非零默认值须有断言。
+- Seven categories of presentation: optical flow configuration, color correction, super resolution, NR, RTX Video HDR, DLSS frame generation, XeSS frame generation; input/output is additional. Optical flow is a fixed configuration bit and does not add a pixel pass or another set of pipelines to the UI directory.
+- Interface structure:`Input → Optical flow configuration (fixed) → Legal NR/Color/SR single chain → RTX Video HDR (optional) → DLSS or XeSS frame generation (optional) → Output`. There must be no NR/Color after HDR; FG last.
+- NR≤4, Color≤6, SR/HDR/FG each ≤1, the total capacity follows the existing contract. Unconnected and disabled nodes are also counted into the number of existing nodes; the fixed optical flow mapping execution role follows the existing definition and will not be expanded without permission due to the addition of a new card to the interface.
+- NR new/whole node reset defaults to 1080p internal processing, and the range is along the six levels of 1.4.4; copy inherits the original value, existing saved values are retained, and the change to 1080p is not forced.
+- Range/default/step/unit reuse existing shared definitions. Reset is not always set to 0; non-zero default values such as blending, LUT intensity, magnification, and scale must be asserted.
 
-### 1.2 右键菜单与滑条重置
+### 1.2 Right-click menu and slider reset
 
-| 操作 | 必須行为 | 保持不变 |
+| operate | Must act | remain unchanged |
 |---|---|---|
-| 删除节点 | 操作右键命中的实例；有效单链可合法重接时接前后邻居，否则解释失效/回滚；释放相应资源 | 其他节点参数、另一模式、用户旧文件 |
-| 复制节点 | 复制类型、启用状态、算法设置、全部参数，包括NR尺寸、曲线/HSL/色轮及LUT引用/强度；新ID、旁边合理偏移、防重叠；不自动连接、不提前分配GPU资源 | 当前运行链及原节点参数/历史 |
-| 重置节点 | 参数恢复该类型默认，按改变字段触发现有更新/reset | ID、位置、连接、类型、启用状态及其他实例 |
-| 单滑条重置 | 滑条旁符号仅复位对应参数；滑轨、数值、实际实例、保存值一致 | 同组其他字段、其他节点、另一模式 |
+| Delete node | Operate the instance hit by the right click; a valid single link can be reconnected legally to connect to the front and rear neighbors, otherwise the explanation will be invalid/rollback; release the corresponding resources | Other node parameters, another mode, user old files |
+| Copy node | Copy type, enable status, algorithm settings, all parameters, including NR size, curve/HSL/color wheel and LUT reference/intensity; new ID, reasonable side offset, anti-overlap; no automatic connection, no advance allocation of GPU resources | Current running chain and original node parameters/history |
+| reset node | The parameter restores the default of this type, and pressing the change field triggers the existing update/reset | ID, location, connection, type, enabled status, and other instances |
+| Single slider reset | The symbol next to the slider only resets the corresponding parameter; the slide rail, numerical value, actual instance, and saved value are consistent. | Other fields in the same group, other nodes, another schema |
 
-- 右键编辑只三项；空白画布/既有添加入口的搜索继续保留。右键目标用被点击节点ID，不能误用上次选中对象。
-- 输入/输出/固定光流不可删除或复制；光流设置可从参数入口按原默认值重置；端点不显示无意义重置。
-- SR/HDR/FG单例不可复制成第二个，哪怕旁置也不行；NR/Color到上限同样禁用复制并解释原因，不留下半个副本。
-- 原件/副本的可变参数和实例状态独立。LUT文件允许沿既有缓存只读复用，不得共用可变调色表；复制不克隆GPU资源或时域历史。
-- 单滑条重置热区不遮挡拖动，使用现有控件风格；折叠分组也不能遗漏。组旁路/还原保留，不能拿组还原代替单参数复位。
-- 取消的是新增完整编辑历史/独立参数复制粘贴工具栏的必交要求，不顺手删除旧版已工作的操作。仅本次明确修改的交互可偏离旧稿，其余外观/动效继续按认可原型。
+- There are only three items for right-click editing; blank canvas/search for existing added entries will continue to be retained. The right-click target uses the clicked node ID, and the last selected object cannot be misused.
+- Input/output/fixed optical flow cannot be deleted or copied; optical flow settings can be reset to the original default values from the parameter entrance; endpoints are not displayed and meaningless reset.
+- SR/HDR/FG singleton cannot be copied into a second one, even if it is placed aside; NR/Color also disables copying when it reaches the upper limit and explains the reason, leaving no half copy.
+- The original/copy's variadic parameters and instance state are independent. LUT files are allowed read-only reuse along existing caches and may not share variable color tables; copying does not clone GPU resources or temporal history.
+- The single slider resets the hot area without blocking the drag, and uses the existing control style; folding and grouping cannot be omitted. Group bypass/restore is retained, group restore cannot be used instead of single parameter reset.
+- What has been canceled is the mandatory requirement for adding a complete editing history/independent parameter copy and paste toolbar, and it is not easy to delete the old version of the already working operation. Only the interactions that have been explicitly modified this time can deviate from the old draft, and the rest of the appearance/animation will continue to be based on the approved prototype.
 
-## 2. 工作区、授权与开工守卫
+## 2. Work area, authorization and start-up guarding
 
-- 唯一工作区：`E:/项目/Veyra/worktrees/p0-p1-r53-20260927`；分支`codex/p3-node-backend-20260927`；HEAD=`53a2d31c6b34f74b7b6d2953ee2caaec63d44e1d`，main=`df41580f7fa0d2b26718f355640470e8cb94b324`。不改原桌面checkout、main、1.4.4、用户配置、手测候选、运行库或设计稿。
-- 仅允许P3节点执行、独立配置、保存恢复必要接点和直接验收。不改采集/解码/音频/Present、防闪/1080p240、NR/颜色算法、shader、CMake、旧Win32。不派子Agent，不commit/tag/merge/push/Release。
-- 使用不可变32路径基线。基线不等于额外授权，不修改旧基线洗白；每片仍须写具体文件/函数与需求关系。白名单外依赖停在明确缺口，不能以“P3必须完成”扩大范围。
-- 允许的常用落点：EffectChain、GraphDescription、EnhanceGraph必要接线/生命周期、EngineController节点接点、PresetLibrary、Facade/bridge、允许QML及直接测试；以guard完整名单为准。不能顺手修改名单外ExportJobManager、GPU测试源或shader。
-- 新产物全部在`E:/项目/Veyra/{build,tests,logs,tmp,archives}/<唯一切片名>`。独立data-dir，TEMP/TMP仅对子进程设置；源码/文档留隔离区。不复制整工程备份、不修改真实用户预设。
-- 每轮开工和收尾各一次双守卫/身份检查；失败立即停，不重建baseline放行，不无变化反复刷检查。
+- Only workspace:`E:/项目/Veyra/worktrees/p0-p1-r53-20260927`;branch`codex/p3-node-backend-20260927`; HEAD=`53a2d31c6b34f74b7b6d2953ee2caaec63d44e1d`, main=`df41580f7fa0d2b26718f355640470e8cb94b324`. The original desktop checkout, main, 1.4.4, user configuration, hand test candidates, runtime library or design draft will not be changed.
+- Only P3 nodes are allowed to execute, independently configure, save and restore necessary contacts and directly accept. Do not change capture/decoding/audio/Present, anti-flash/1080p240, NR/color algorithm, shader, CMake, old Win32. Do not send sub-Agent, do not commit/tag/merge/push/Release.
+- Use an immutable 32-path baseline. Baseline is not equal to additional authorization, and the old baseline is not modified to clean up; each piece still needs to write specific files/functions and requirements. Dependencies outside the whitelist stop at a clear gap and cannot be expanded with "P3 must be completed".
+- Allowed common landing points: EffectChain, GraphDescription, EnhanceGraph necessary wiring/life cycle, EngineController node contacts, PresetLibrary, Facade/bridge, QML and direct testing allowed; please refer to guard for the complete list. You cannot easily modify the ExportJobManager, GPU test source or shader that is not in the list.
+- All new products are in`E:/项目/Veyra/{build,tests,logs,tmp,archives}/<unique slice name>`. Independent data-dir, TEMP/TMP are only set for child processes; source code/documents are kept in isolation. No copying of the entire project backup, no modification of real user defaults.
+- There is a double guard/identity check at the start and end of each round; if it fails, it will stop immediately, the baseline will not be rebuilt, and the check will be repeated until there are no changes.
 
 ```powershell
-& 'C:/Users/123/Desktop/Veyra DLSS Video Player/scripts/acceptance/ui-migration-scope-guard.ps1' -Evidence 'E:/项目/Veyra/logs/<本轮>/original-scope-start.json'
+& 'C:/Users/123/Desktop/Veyra DLSS Video Player/scripts/acceptance/ui-migration-scope-guard.ps1' -Evidence 'E:/项目/Veyra/logs/<This round>/original-scope-start.json'
 python -B scripts/acceptance/p0-p1-r53-control.py guard --baseline 'E:/项目/Veyra/archives/p3-colour-controls-20260927-a8/scope-baseline.json' --sha256 0e5dd714ce5717219d6b8f02493a7060e456bbfb557a5fcfa51476bea70e2412
 ```
 
-## 3. 已有成果：复用证据，不重新排队
+## 3. Existing results: reuse evidence without requeuing
 
-| 切片 | 已有证据可覆盖 | 不能据此声称 |
+| slice | Existing evidence can cover | It cannot be claimed based on this |
 |---|---|---|
-| P0/P1、P2已验部分 | 颜色内核、NR叠层/参数/六档定义及相关旧路径 | 全2.0/防闪/其他显卡均通过 |
-| `session-a2`、`preset-a4` | 两模式独立状态、预设/重启基础 | 新光流/FG/复制重置字段也已覆盖 |
-| `runtime-order-a9-v3/result.json` | 原B保存重启、实际顺序/尺寸通过 | a7/v1/v2失败需再从头调查；新schema无需回归 |
-| a11–a14 | 真曲线/混色器/色轮、局部布局动效、桥接/旁路还原 | 整页或17屏/42动效通过 |
-| a16–a20 | 前后/层间Color、跨SR多NR的部分本机RTX SDR切片 | 所有DLSS/FSR/HDR组合或鼠标编辑闭环通过 |
-| a21–a22 | 历史Protection实验和最后已验切片候选 | Protection仍是待办；成功/失败均不再产生新探索任务 |
-| a23→a24 | 第二SR参考路线失败，三个文件已定向恢复 | 恢复后已重新构建/回归，或a23候选可以交付 |
+| P0/P1, P2 verified part | Color kernel, NR overlay/parameter/sixth file definition and related old paths | All 2.0/anti-flash/other graphics cards passed |
+| `session-a2`, `preset-a4` | Two modes independent status, preset/restart basics | The new optical flow/FG/copy reset fields are also covered |
+| `runtime-order-a9-v3/result.json` | The original B is saved and restarted, and the actual sequence/size is passed. | If a7/v1/v2 fails, you need to re-investigate; the new schema does not need to be returned |
+| a11–a14 | True curve/color mixer/color wheel, local layout animation, bridge/bypass restoration | Full page or 17 screens/42 animations passed |
+| a16–a20 | Front and rear/inter-layer Color, partial native RTX SDR slicing across SR and multiple NRs | All DLSS/FSR/HDR combinations or mouse editing closed loop passed |
+| a21–a22 | Historical Protection experiments and last verified slice candidates | Protection is still to-do; success/failure will no longer generate new exploration tasks. |
+| a23→a24 | Second SR reference route failed, three files have been directed to restore | Has been rebuilt/regressed after recovery, or a23 candidate can be delivered |
 
-- a24恢复记录：`E:/项目/Veyra/logs/p3-single-sr-20260928-a24/restore.json`。不再恢复一次；把当前源码的构建/定向回归合进S1首个代码候选。
-- 最后已验切片候选：`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a22/veyra_qml_ui.exe`，SHA256=`788aa7b5ca5e862b2a4e94e0dc869a4cf75dab32aa6316bbbe02cf1f39514cfd`，不是已实现本方案的交付候选。
-- 证据入口：`E:/项目/Veyra/tests/p3-node-backend-20260927/`、`E:/项目/Veyra/logs/p3-colour-controls-20260927-a14/`及WORKLOG对应编号。只读当前片依赖的记录，不重扫全部历史。
+- a24 recovery record:`E:/项目/Veyra/logs/p3-single-sr-20260928-a24/restore.json`. No need to restore again; merge the current source code construction/directed regression into the first code candidate of S1.
+- Last verified slice candidate:`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a22/veyra_qml_ui.exe`, SHA256=`788aa7b5ca5e862b2a4e94e0dc869a4cf75dab32aa6316bbbe02cf1f39514cfd`, are not delivery candidates that have implemented this solution.
+- Evidence entry:`E:/项目/Veyra/tests/p3-node-backend-20260927/`, `E:/项目/Veyra/logs/p3-colour-controls-20260927-a14/`and the corresponding number of WORKLOG. Only the records that the current slice depends on are read, and the entire history is not scanned.
 
-## 4. 顺序施工：S0→S1→S2→S3→S4→S5→S6→S7
+## 4. Sequential construction: S0→S1→S2→S3→S4→S5→S6→S7
 
-先清掉被否定的遗留和新入口合同，再继续难链路。每阶段可拆2–3个有独立证据的小切片，不一次大改整套执行器。
+First clear out the negative legacy and new entrance contracts before continuing the difficult link. At each stage, 2-3 small slices with independent evidence can be disassembled without major modification of the entire set of actuators at one time.
 
-### [x] S0. 开工身份与范围（一次必要起步）
+### [x] S0. Start-up status and scope (one necessary start)
 
-1. 执行双守卫，确认工作区、分支、现有dirty；不覆盖已有修改。写本片卡：唯一目标、文件/函数、成功断言、命令/超时、失败计数和产物目录。
-2. 确认将用新版QML、正确EXE/外置QML/shader、独立data-dir。旧a22不覆盖，a23不交付。
-3. a24撤回后验证合并S1首个候选，不先空跑大矩阵。只读局部接口，不再做全工程审计。
+1. Execute double guarding to confirm the workspace, branches, and existing dirty; existing modifications will not be overwritten. Write this card: unique target, file/function, success assertion, command/timeout, failure count, and product directory.
+2. Confirm that the new version of QML, correct EXE/external QML/shader, and independent data-dir will be used. The old a22 is not covered and the a23 is not delivered.
+3. After a24 is withdrawn, the first candidate of S1 is verified and merged, and the large matrix is not run empty first. Only partial interfaces are read, and full project audits are no longer performed.
 
-**出关：** 守卫通过、最小落点明确、不会改用户数据；这一步不证明任何功能通过。
+**Exit:** The guard has passed, the minimum landing point is clear, and user data will not be changed; this step does not prove that any function has passed.
 
-### [x] S1. 优先清理节点NR保护遗留，列表保留全栈保护
+### [x] S1. Prioritize cleaning up the legacy node NR protection, and retain the full stack protection in the list.
 
-**落点：** 节点catalog/QML/bridge、EffectChain/预设兼容、已授权执行接线；不改NR/保护算法或shader。
+**Placement:** Node catalog/QML/bridge, EffectChain/default compatible, authorized to perform wiring; no changes to NR/protection algorithm or shader.
 
-1. 删除节点添加菜单、卡片/参数入口、新节点链中的Protection执行及合法位置规则；不能只隐藏入口而运行时还生效。
-2. 共用枚举/解析仍用于列表或旧配置时不全局删；按模式区分。列表保护界面、字段和处理保留；节点不得继承列表的enable/mask暗中施加保护。
-3. 旧节点配置明确提示Protection已取消；可确定单链旁路它，保留其余节点ID、顺序、参数、布局。多义/损坏拓扑不猜重接，解释原因并保留最后有效状态。迁移不静默覆写用户原文件，不把旧节点保护写进列表。
-4. 列表只有一个全局保护配置：区域内排除1–4层全部NR贡献，区域外仍有叠层效果，并保留应有SR/Color等非NR效果。参考图按列表既有阶段/顺序语义，不无条件使用解码原图。
-5. 不新增第二SR实例、另一套完整图或算法。若现有接点无法满足全NR栈语义，记录准确缺口并停该路径；不复活a23，不以只消除最后一层交差。
+1. Delete the node addition menu, card/parameter entry, Protection execution and legal position rules in the new node chain; you cannot just hide the entry and still take effect at runtime.
+2. Shared enums/parses are not globally deleted when still used in lists or old configurations; differentiated by mode. List protection interfaces, fields, and processing are reserved; nodes must not inherit the list's enable/mask to implicitly impose protection.
+3. The old node configuration clearly indicates that Protection has been cancelled; it can be determined to bypass it with a single link and retain the remaining node IDs, order, parameters, and layout. Ambiguous/corrupted topology does not guess the reconnection, explains the reason and retains the last valid state. Migration does not silently overwrite the user's original files and does not write the old node protection into the list.
+4. There is only one global protection configuration in the list: all NR contributions of layers 1–4 are excluded within the area, there are still overlay effects outside the area, and non-NR effects such as SR/Color are retained. The reference picture has stage/sequence semantics according to the list, and the decoded original picture is not used unconditionally.
+5. No second SR instance, another complete set of graphs or algorithms is added. If the existing contacts cannot satisfy the full NR stack semantics, record the exact gap and stop the path; do not resurrect a23, or only eliminate the last layer of intersections.
 
-**验收：**
-- 菜单/画布无保护节点，节点生产计划/实际日志无保护执行，列表入口仍可操作。
-- 旧配置覆盖层间、SR前后、禁用/旁置Protection，仅验证迁移及剩余链/参数保全；不重跑历史保护渲染矩阵。
-- 列表1/4层及必要2/3层代表，开关/区域内外、全图/局部边界、既有SR顺序、NR关闭/总增强关闭；同条件无NR参照证明剔除全栈且非NR效果保留。
-- 首个代码候选构建及a24受影响基础单测/单SR路径通过，失败证据留存。
+**acceptance:**
+- The menu/canvas has no protected nodes, the node production plan/actual log is executed without protection, and the list entry is still operable.
+- The old configuration covers inter-layer, before and after SR, disables/bypasses Protection, and only verifies migration and remaining chain/parameter preservation; the historical protection rendering matrix is not rerun.
+- List 1/4 layer and necessary 2/3 layer representatives, switch/inside and outside the area, full image/local boundary, existing SR order, NR off/total enhancement off; the same condition without NR reference proves that the full stack is eliminated and the non-NR effect is retained.
+- The first code candidate build and a24 affected basic single test/single SR path passed, and the failure evidence was retained.
 
-**出关：** 入口、保存和执行清理一致，列表未退化；节点Protection从活动矩阵退出。
+**Exit:** Entry, save and execution cleanup are consistent, the list is not degraded; node Protection exits from the activity matrix.
 
-### [x] S2. 固定光流、拆分补帧、单超分及列表导出边界
+### [x] S2. Fixed optical flow, split frame generation, single super resolution and list export boundary
 
-**落点：** NodePage/既有添加入口、Facade/bridge、已有设置、EffectChain/预设；不改算法、SDK或调度。
+**Placement:** NodePage/existing added entrance, Facade/bridge, existing settings, EffectChain/default; no changes to the algorithm, SDK or scheduling.
 
-1. 输入后固定一个光流配置位；现有NVOF、AMD FidelityFX Optical Flow、GPU DIS按能力展示。QML目前只读的光流状态须接真实设置与应用结果，不只换名称。
-2. 关闭FG不切断NR/部分SR的共享光流依赖；计算时机、向量方向/尺度、置信度和reset沿现有实现。固定界面位置不意味着挪动处理步骤。
-3. DLSS/XeSS两个入口共用一个FrameGeneration槽，名称/backend/倍率一致；已有FG不能再加另一个。换后端通过既有能力检查和失败恢复，不创建双FG。
-4. 单SR约束覆盖添加、复制、旁置、启停、拖入、旧配置/预设加载、共享提交及实际资源；检查a23第二实例路径未复活。不仅在UI数到一个。
-5. UI与生产验证同时约束固定光流、HDR尾端、FG最后；非法操作说明原因并保留上个有效运行链。
-6. 所有离线导出入口仅接列表模式/列表预设：页面、菜单/快捷键、预设选择、单项/批量/图片及共享提交入口一致。节点模式提示先切回列表，不自动切模式或摊平；形似列表的节点链也不例外。
-7. 若已有门禁有效，只补受影响验收；缺口需要越过白名单修改导出引擎则停并报告。P4负责列表trim/音频/编码/队列的完整闭环，不在P3重做。旧截图若只是保存呈现帧，保留原行为，不误当离线导出删除。
+1. After input, an optical flow configuration bit is fixed; existing NVOF, AMD FidelityFX Optical Flow, and GPU DIS are displayed according to capabilities. QML's current read-only optical flow state must be connected to the actual settings and application results, not just changing the name.
+2. Turning off FG does not cut off the shared optical flow dependencies of NR/partial SR; calculation timing, vector direction/scale, confidence and reset are along the lines of existing implementations. Fixed interface position does not mean moving processing steps.
+3. The two entrances of DLSS/XeSS share a FrameGeneration slot with the same name/backend/magnification; you cannot add another one to an existing FG. When the backend is replaced, it passes the existing capability check and fails to recover without creating a double FG.
+4. Single SR constraints cover adding, copying, bypassing, starting and stopping, dragging in, old configuration/preset loading, shared submission and actual resources; check that the a23 second instance path is not resurrected. Not just counting to one in the UI.
+5. UI and production verification simultaneously constrain fixed optical flow, HDR tail end, and FG last; explain the reason for illegal operations and retain the last valid running chain.
+6. All offline export entries are only connected to list mode/list presets: page, menu/shortcut keys, default selection, single item/batch/picture and shared submission entries are the same. The node mode prompts to switch back to the list first, and does not automatically switch to mode or flatten; the node chain that looks like a list is no exception.
+7. If the access control is already valid, only affected acceptance will be made; if the gap needs to be modified beyond the whitelist, the export engine will be stopped and reported. P4 is responsible for the complete closed loop of list trim/audio/encoding/queuing and will not be redone in P3. If the old screenshot only saves the rendering frame, the original behavior will be retained and will not be accidentally deleted when exported offline.
 
-**验收：** 真实选择→应用→保存→重启；本机可用光流/两FG及不可用原因；关闭FG的NR光流依赖；单例绕过尝试不创建第二资源；节点导出各入口拒绝、列表未误关；两模式新字段互不污染。
+**Acceptance:** Real selection→Apply→Save→Restart; local optical flow/two FGs and unavailability reasons; turn off the NR optical flow dependency of FG; singleton bypass attempt does not create a second resource; node exports each entry is rejected, the list is not closed by mistake; the new fields of the two modes do not contaminate each other.
 
-**出关：** 七类呈现与真实设置一致，单SR/互斥FG有效，无新底层算法和静默导出转换。
+**Exit:** The seven categories of presentation are consistent with the real settings, single SR/mutually exclusive FG is valid, no new underlying algorithm and silent export conversion.
 
-### [x] S3. 右键编辑、滑条重置及本轮调色控件
+### [x] S3. Right-click editing, slider reset and current round color control
 
-**落点：** 允许QML/共享控件、bridge/Facade/已有状态操作及直接测试；不建立第二套参数系统。
+**Implementation point:** Allows QML/shared controls, bridge/Facade/existing state operations and direct testing; does not establish a second set of parameter systems.
 
-1. 按第1.2节实现三项菜单。右键A而原来选中B时仍操作A；固定节点/单例/数量上限有明确禁用原因，失败不留下半节点。
-2. 用不同NR参数/尺寸、非默认Color曲线/HSL/LUT强度验证完整复制。副本在旁边、可独立编辑/拖动/保存；分别改原件/副本证明互不污染。未连接不创建GPU资源或改画面。
-3. 删除未连接节点不重建引擎；删除有效节点只做必要更新/释放。失败回滚不丢其他连接/参数、不清空全链。
-4. 整节点重置按类型默认；每滑条符号只改一个字段，保持其他节点/模式。应用次数与真实变更一致，不能无关全图重建；历史reset按既有依赖处理。
-5. 节点面板所有参数滑条均覆盖，含折叠NR分组、调色各组及其他可编辑节点。枚举/曲线等非滑条沿既有节点/组重置，不新设计编辑器。
-6. 复用a11–a14成果，只核被本轮改变的组头/几何/弹簧/快速切换/减少动画。真曲线、混色器、色轮及1.4.4参数合同保留，不能重新退成普通滑条。
-7. P3调色旁路、还原、真实应用、原图对比消费既有接口；原图对比沿旧版旁路定义，不仅关闭当前Color冒充原图，不复活保护参考图探索。完整颜色预设管理/LUT文件工具仍按原P4分工；这里补P3操作不可缺的接点。
-8. 去掉本次取消的新增编辑历史/独立参数剪贴板要求，不静默删其他工具。仍保留的P3必要动作若需越界接点，明确阻塞，不用假按钮替代。
+1. Implement three menus according to Section 1.2. Right-click A and still operate A when B was originally selected; fixed nodes/single cases/number upper limits have clear reasons for disabling, and no half-node will be left after failure.
+2. Verify complete replication with different NR parameters/sizes, non-default Color curves/HSL/LUT intensities. The copy is next to it and can be edited/drag/saved independently; changing the original/copy separately proves that there is no contamination of each other. If not connected, no GPU resources will be created or the screen will be changed.
+3. Deleting unconnected nodes does not rebuild the engine; deleting valid nodes only performs necessary updates/releases. Rollback on failure does not lose other connections/parameters and does not clear the entire chain.
+4. The entire node is reset to default by type; only one field is changed for each slider symbol, while other nodes/modes are kept. The number of applications is consistent with the actual changes, and the entire graph cannot be reconstructed; historical resets are processed according to existing dependencies.
+5. All parameter sliders in the node panel are covered, including folded NR groups, color adjustment groups and other editable nodes. Non-sliders such as enumerations/curves are reset along existing nodes/groups without new design editors.
+6. Reuse the results of a11–a14, and only check the group header/geometry/spring/quick switching/reduce animation changed in this round. The True Curve, Color Mixer, Color Wheel and 1.4.4 parameter contracts are retained and cannot be returned to normal sliders.
+7. P3 color grading bypass, restoration, real application, original image comparison consumption existing interfaces; original image comparison is defined along the old version of bypass, not only closes the current Color to pretend to be the original image, but does not revive and protect the reference image exploration. The complete color preset management/LUT file tool still follows the original P4 division of labor; here are the indispensable contacts for P3 operations.
+8. Remove the new editing history/independent parameter clipboard requirement that was canceled this time, and do not delete other tools silently. If the necessary actions of P3 that are still retained need to cross the boundary contact, they are clearly blocked and do not need to be replaced by fake buttons.
 
-**验收：** 真实右键/鼠标、深复制独立性、上限/单例拒绝、删除回滚、节点/单滑条重置前后字段差分、非零默认值、保存重启和代表实际画面。只直接调用bridge不证明菜单可达。
+**Acceptance:** True right click/mouse, deep copy independence, upper limit/single case rejection, delete rollback, node/single slider reset field difference before and after, non-zero default value, save restart and represent the actual screen. Simply calling bridge directly does not prove that the menu is reachable.
 
-**出关：** 三项编辑和逐参数复位可用，控件/实例/运行/保存一致，无未实现新增历史占位。
+**Exit:** Three items of editing and parameter-by-parameter reset are available, the control/instance/run/save are consistent, and no new historical placeholder is implemented.
 
-### [x] S4. 完成NR/Color/SR合法交错的真实执行
+### [x] S4. Complete the actual execution of NR/Color/SR legal interleaving
 
-**落点：** 当前授权逐步骤接线、资源生命周期和直接验证；不重写算法或播放循环。用户明确保留，不能用限制合法顺序缩减。
+**Placement:** Step-by-step wiring, resource lifecycle and direct verification of current authorization; no rewriting of algorithms or playback loops. It is explicitly reserved by the user and cannot be reduced by restricting the legal order.
 
-1. 先区分已通过且未受影响、受影响需定向回归、从未验证、明确失败；不重做a16–a20已完成成果。
-2. 每次只取一条当前缺失/未验链，明确输入纹理、尺寸/色彩域、独立参数和历史依赖。生产日志与实际输入/输出共同证明，不只CPU计划。
-3. SR两侧NR按各层尺寸独立运行；每个Color表/LUT独立；禁用/移动/上游改值仅使必要下游失效。保持原默认/低延迟列表路径。
-4. 用非交换参数证明顺序，不能全中性参数蒙混；独立参考/已核验旧执行结果作oracle，不用待测同一实现自证。
-5. RTX/DLSS/FSR按真实能力分别验证；SDR/HDR沿现有颜色合同，FG最后。有硬件限制就明确边界；已有支持却跑不通仍待修，不偷换为“不支持”。
+1. First distinguish between passed and unaffected, affected and requiring directional regression, never verified, and clearly failed; do not redo the completed results of a16-a20.
+2. Only take one current missing/untested chain at a time, explicitly input texture, size/color range, independent parameters and historical dependencies. Production logs demonstrate together with actual input/output, not just CPU plans.
+3. NR on both sides of the SR operates independently according to the size of each layer; each Color table/LUT is independent; disabling/moving/upstream value changes only invalidate necessary downstream. Keep the original default/low latency list path.
+4. Use non-exchange parameters to prove the sequence, and cannot fool around with all neutral parameters; use independent reference/verified old execution results as oracles, and do not need to self-certify the same implementation under test.
+5. RTX/DLSS/FSR are verified separately according to real capabilities; SDR/HDR follows the existing color contract, and FG comes last. If there are hardware limitations, make the boundaries clear; if there is support but it doesn't work, it still needs to be fixed. If you don't change it secretly, it will be "not supported".
 
-| 代表链组 | 要证明什么 |
+| Represent chain group | What to prove |
 |---|---|
-| 默认SR→NR、低延迟NR→SR | 单层/全关/旧固定路径不退化 |
-| `Color→NR→Color`、`NR→Color→NR` | 前后/层间Color真正进入下游，独立参数/表 |
-| `NR→Color→SR`、`SR→Color→NR` | SR两侧输入引用与尺寸正确 |
-| `NR→SR→NR`、四NR跨SR | 各层尺寸/历史/参数不串 |
-| 多Color连续/穿插、禁用槽 | 上限、非连续有效索引、上游改动和调换顺序 |
-| 有效链→HDR→FG / 无FG | HDR边界、尾部规则和真实生成帧，不仅UI开启 |
+| Default SR→NR, low latency NR→SR | Single layer/fully closed/old fixed path does not degrade |
+| `Color→NR→Color`, `NR→Color→NR` | Color before and after/between layers truly enters the downstream, independent parameters/tables |
+| `NR→Color→SR`, `SR→Color→NR` | The input references and sizes on both sides of the SR are correct |
+| `NR→SR→NR`, four NR across SR | The size/history/parameters of each layer are not consistent |
+| Multi-Color continuous/interspersed, disabled slots | Caps, non-consecutive valid indexes, upstream changes and reordering |
+| Effective chain→HDR→FG / No FG | HDR boundaries, tail rules and real generated frames, not only the UI is turned on |
 
-**出关：** 保留的合法单链可经生产入口建图/执行，代表输出有证据。Protection不参与，节点导出拒绝不算此关失败，也不引出导出后端改造。
+**Exit:** The retained legal single chain can be mapped/executed through the production entrance, which means the output has evidence. Protection does not participate, and node export rejection does not count as a failure of this level, nor does it lead to export backend modification.
 
-### [x] S5. 节点编辑→运行→保存→恢复完整闭环
+### [x] S5. Node edit→Run→Save→Restore complete closed loop
 
-1. 真实画布操作覆盖添加/拖入/插入/断开/重连/旁置/增删/复制/改参/两级重置；明确编辑图、最后有效运行图与提交结果。
-2. 不完整/非法图不得半图运行、崩溃或静默退列表；保留最后有效运行链并显示未连接/错误原因，失败原子回滚。旁置参数可保存但不拥有活跃GPU资源。
-3. 单纯移动坐标只更新布局，不引擎重建、光流重算、NR历史清空或呈现Resize；只有有效结构/相应字段变化走必要重建。
-4. 两模式确认/取消/切回恢复独立链、布局、光流、FG、NR尺寸、Color参数；列表保护不进节点，也不被节点删Protection牵连。
-5. 双进程独立data-dir保存/重启，等实际帧进展再验SR/NR/FG、顺序、尺寸及输出；不以`hasSource && !applying`代替执行。复用a9-v3方法，不重造存储。
-6. 旧配置迁移和副本恢复无ID冲突，固定光流/单SR/FG互斥/容量保持；不自动覆盖真实用户旧文件。
-7. 已冻结的列表导出配置不因后来改节点而串值；P3验门禁/隔离接点，完整成品编码仍归P4。
+1. Real canvas operations cover add/drag/insert/disconnect/reconnect/bypass/add/delete/copy/change parameters/two-level reset; clearly edit the graph, the last valid running graph and submit the result.
+2. Incomplete/illegal graphs must not run half-graph, crash or exit the list silently; the last valid running chain is retained and the reason for disconnection/error is displayed, and failure is atomically rolled back. Side parameters can be saved but do not have active GPU resources.
+3. Simply moving coordinates only updates the layout, without engine reconstruction, optical flow recalculation, NR history clearing or presentation resize; only changes in the effective structure/corresponding fields require reconstruction.
+4. Two modes confirm/cancel/switch back to restore independent chain, layout, optical flow, FG, NR size, Color parameters; list protection will not enter the node, and will not be affected by node deletion Protection.
+5. Dual-process independent data-dir save/restart, wait for actual frame progress and then check SR/NR/FG, sequence, size and output; do not use`hasSource && !applying`Instead of execution. Reuse a9-v3 method without rebuilding storage.
+6. There is no ID conflict in old configuration migration and copy recovery, fixed optical flow/single SR/FG mutual exclusion/capacity retention; real user old files are not automatically overwritten.
+7. The frozen list export configuration will not be changed due to subsequent node changes; P3 checks access control/isolation contacts, and the complete finished product code still belongs to P4.
 
-**出关：** 鼠标操作、生产日志、画面和重启一致；不是旧列表执行加静态画布。完整节点美术/全画布动效留P5，不把可用性也推后。
+**Exit:** The mouse operation, production log, screen and restart are consistent; it is not the old list execution plus static canvas. Full node art/full canvas animation effects are left on P5, and availability will not be postponed.
 
-### [x] S6. 真实诊断、合法链矩阵和资源稳定性
+### [x] S6. Real diagnosis, legal chain matrix and resource stability
 
-1. **诊断保留：** 节点/阶段GPU耗时、状态、彩条、队列按总方案继续做，先用已有测量/接口；区分CPU/GPU时间和提交FPS，不平均分摊总耗时。固有不可测项写未测/原因；单纯尚未接线不能借“未测”算完成。需要越过冻结接口则报告，不偷偷新写整套分析器。
-2. **200条固定种子合法链：** 使用新目录/约束，不含Protection，覆盖交错、单SR、HDR/FG、禁用/旁置/数量边界；验证CPU计划与真实生产建图，不是200次全量播放器回归。像素/真实播放选S4代表链。记录种子、链、生产路径和失败编号，不复用旧纯CPU结果冒充。
-3. **非法/迁移单列：** 双SR、双FG、固定光流移动/复制、超上限、环/非法连接、旧Protection配置；拒绝或显式迁移不污染有效状态，不删除失败输入制造pass。
-4. **50次模式切换：** 预先定义预热、采样点、句柄/显存判据；覆盖光流/FG、列表保护、旁置副本及恢复。旧只统计切换次数不算GPU资源趋势。每次测试≤300秒；分段须记录进程身份/连续性，重启数据不冒充同进程趋势；不偷减次数或无限延长。
-5. **退出参数块warning：** 查首个警告对应创建/释放证据。不能仅凭字面认定泄漏，也不能屏蔽日志交差；确认泄漏则最小修复，证明非泄漏则提供依据，未查明保持未完成。
-6. **相关reset/性能：** 切源/seek/暂停恢复及图变化按原合同；不得重新加入1.4.4已取消的普通预览丢帧/重复呈现无条件reset。列表单NR/全关/固定顺序不能新增逐帧全图重建或多余pass。
-7. **有界回归：** 必要单测/QML交互、代表GPU/重启、既定性能门槛；全产品矩阵留P6。本机RTX5070不替代30/40/AMD/Intel实卡，未支持和未验证区别报告。
+1. **Diagnosis retained:** Node/stage GPU time consumption, status, color bars, and queues will continue to be processed according to the overall plan, using existing measurements/interfaces first; distinguishing between CPU/GPU time and submitted FPS, the total time consumption will not be evenly distributed. Inherently unmeasurable items are written as unmeasured/reason; simply not being connected yet cannot be calculated as "unmeasured". If it is necessary to cross the frozen interface, it will be reported, and the entire set of analyzers will not be secretly written.
+2. **200 fixed seed legal chains:** Use new directory/constraints, excluding Protection, covering interleaved, single SR, HDR/FG, disabled/bypass/quantity boundaries; verify the CPU plan and real production mapping, not 200 full player returns. Pixel/Real Playback selects S4 to represent the chain. Record the seed, chain, production path and failure number, and do not reuse the old pure CPU results for impersonation.
+3. **Illegal/migrating single column:** Double SR, double FG, fixed optical flow move/copy, exceeding upper limit, ring/illegal connection, old Protection configuration; rejecting or explicit migration does not pollute the valid state, and does not delete failed input manufacturing passes.
+4. **50 mode switches:** Pre-defined preheating, sampling points, handle/memory criteria; covering optical flow/FG, list protection, side copy and recovery. The old statistics only count the number of switching times and do not count the GPU resource trend. Each test is ≤300 seconds; the process identity/continuity must be recorded in each segment, and the restart data does not pretend to be the same process trend; the number of times must not be reduced or extended indefinitely.
+5. **Exit parameter block warning:** Check the creation/release evidence corresponding to the first warning. Leakage cannot be confirmed based on words alone, nor can log cross-existence be blocked; if leakage is confirmed, minimal repairs will be made, and evidence will be provided to prove non-leakage. If the leakage is not identified, it will remain incomplete.
+6. **Related reset/performance:** Source cut/seek/pause recovery and image changes are subject to the original contract; normal previews canceled in 1.4.4 are not allowed to be rejoined. Dropped frames/repeated presentation are unconditionally reset. The list list NR/Full Off/Fixed Order cannot add frame-by-frame full image reconstruction or redundant passes.
+7. **Bounded regression:** Necessary single test/QML interaction, representative GPU/restart, established performance threshold; full product matrix remains P6. The native RTX5070 does not replace 30/40/AMD/Intel real cards, and the difference reports are not supported and not verified.
 
-**出关：** 新合同矩阵和资源证据齐全，无已知未处置P3严重故障。不得放宽阈值、关功能或用一种证据替代另一种。
+**Exit:** The new contract matrix and resource evidence are complete, and there are no known serious P3 failures that have not been resolved. Thresholds may not be relaxed, thresholds closed, or one type of evidence substituted for another.
 
-### [x] S7. P3交付及停止
+### [x] S7. P3 delivery and discontinuation
 
-1. 逐项关闭第5节，引用当前或经身份/影响复核可复用的证据，不能只有“已完成”。
-2. 新独立候选manifest锁源码/dirty、EXE、外置QML/shader、schema、运行库和测试入口；显式同步QML，不依赖可能没触发的POST_BUILD。启动核对是新UI，不是旧版。
-3. 一次用户路径短验：进入节点→七类/约束→复制/独立改参/重置→运行→切换→保存重启→节点导出提示、列表入口有效；补本轮原图/调色/局部设计操作。不重演所有历史矩阵。
-4. 更新本计划、WORKLOG、CURRENT_STATUS和总方案；分清取消/延期/此前通过/本次通过/失败/未测，保留旧失败/候选/原计划。
-5. 最终双守卫、范围外哈希、差异检查通过；只整理本轮产物，不删其他任务或用户文件。
-6. 全部P3必需项有证据才报告完成；冻结接口、严重故障、必需设备缺口仍在就报告具体阻塞，不自砍功能。完成后停止，不自动P4/P5、不合并发布、不删旧UI。暂停Goal不由计划擅自恢复。
+1. Close Section 5 item by item, citing evidence that is current or reusable after identity/impact review, cannot just be "completed".
+2. New independent candidate manifest locks source code/dirty, EXE, external QML/shader, schema, runtime library and test entry; explicitly synchronizes QML and does not rely on POST_BUILD that may not be triggered. Startup verification is the new UI, not the old version.
+3. A short user path test: enter the node → seven categories / constraints → copy / change parameters independently / reset → run → switch → save and restart → node export prompt, list entry is valid; supplement the current round of original image / color correction / partial design operations. Not repeating all historical matrices.
+4. Update this plan, WORKLOG, CURRENT_STATUS and the overall plan; distinguish between cancellation/postponement/previously passed/this time passed/failed/untested, and retain the old failed/candidate/original plan.
+5. In the end, the double guard, out-of-range hash, and difference checks passed; only the products of this round were sorted, and other tasks or user files were not deleted.
+6. All P3 required items will be reported as completed only if there is evidence; frozen interfaces, serious faults, and required equipment gaps will be reported as specific obstructions, and the function will not be automatically cut off. Stop after completion, no automatic P4/P5, no merge release, no deletion of the old UI. Suspended Goal cannot be resumed without planning.
 
-## 5. 必需验收清单（按a28切片证据更新，非P3整体通过）
+## 5. Required acceptance list (updated according to a28 slice evidence, non-P3 passed as a whole)
 
-| ID | 结果 | 步骤 | 当前状态 |
+| ID | result | step | Current status |
 |---|---|---|---|
-| P3-01 | 节点Protection清理/旧配置兼容，列表全NR栈保护 | S1 | **通过**：100–104迁移/拒绝；136列表1/4层+Color/羽化；138 NR→SR、SR→NR 1/4层全栈剔除及关保护负对照（中心裁剪，非全帧边缘/HDR） |
-| P3-02 | 输入后固定光流、真实选择与共享依赖 | S2 | **通过**：114选择/保存；a29实播NVOF光流1.69 ms与NR/FG共享 |
-| P3-03 | DLSS/XeSS入口、互斥、倍率/保存一致 | S2 | **通过**：114互斥合同；a29 DLSS FG实卡生成帧（实播104、离线10批次） |
-| P3-04 | 单SR全入口及运行约束，a24撤回后验证 | S1/S2 | **通过**：114单SR合同、S4代表执行 |
-| P3-05 | 三项右键编辑、独立副本、逐滑条重置 | S3 | **通过**：117–130及a29回归；右键/复制/逐滑条复位真实鼠标与保存重启 |
-| P3-06 | 真调色控件/参数、P3旁路/还原/原图及局部交互 | S3 | **通过**：107原图入口；a29原图sourceReference逐字节=无效果输入；真实OS失焦自动松开（2/2） |
-| P3-07 | NR跨SR、多Color交错真实生产执行 | S4 | **通过**：132/133跨SR像素oracle、a29新库叠层/保护oracle、实播交错链逐节点计时 |
-| P3-08 | 鼠标编辑/旁置/失败回滚/模式隔离/运行 | S5 | **通过**：077/082及S5实播，a29回归重启一致 |
-| P3-09 | 新入口/副本/旧配置迁移保存重启 | S5 | **通过**：session v3/preset v5、a29实播两进程重启同态 |
-| P3-10 | 列表独占离线导出门禁/配置隔离 | S2/S5 | **通过（P3范围）**：098门禁、112配置隔离；完整编码归P4 |
-| P3-11 | 真实节点/阶段诊断，无伪造计时/帧率 | S6 | **通过**：a29逐NR层/逐Color实例GPU时间戳+节点卡P95；不可测项显示原因，不伪造 |
-| P3-12 | 新200链生产建图、50切换资源趋势、warning及回归 | S6 | **通过**：200链/50切换/退出参数块；a29 TrueHDR能力块直接销毁result=0x1、untracked=0 |
-| P3-13 | 同身份新候选、守卫/证据/明确未测边界 | S7 | **通过**：`candidate-a28-p3-final`，QML与源码逐文件一致，142/143回归通过（失焦子项除外），存档`s7-final-candidate-slice` |
+| P3-01 | Node Protection cleanup/old configuration compatibility, list full NR stack protection | S1 | **Passed**: 100–104 Migrate/Reject; 136 List 1/4 layer + Color/Feathering; 138 NR→SR, SR→NR 1/4 layer full stack culling and off-protection negative control (center crop, non-full frame edge/HDR) |
+| P3-02 | Fixed optical flow, real selection and shared dependencies after input | S2 | **Passed**: 114 selected/saved; a29 live NVOF optical flow 1.69 ms shared with NR/FG |
+| P3-03 | DLSS/XeSS entry, mutual exclusion, magnification/save consistency | S2 | **Passed**: 114 mutually exclusive contract; a29 DLSS FG real card generated frame (104 live broadcast, 10 offline batches) |
+| P3-04 | Single SR full entrance and operational constraints, verified after a24 withdrawal | S1/S2 | **Passed**: 114 single SR contract, executed by S4 representative |
+| P3-05 | Three right-click edits, independent copies, and slider-by-slider reset | S3 | **Passed**: 117–130 and a29 return; right click/copy/reset real mouse by slider and save and restart |
+| P3-06 | True color grading controls/parameters, P3 bypass/restoration/original image and local interaction | S3 | **Passed**: 107 original image entry; a29 original image sourceReference byte by byte = no effect input; real OS out-of-focus automatic release (2/2) |
+| P3-07 | NR cross-SR, multi-Color interleaved real production execution | S4 | **Passed**: 132/133 cross-SR pixel oracle, a29 new library overlay/protection oracle, live broadcast interleaved chain node-by-node timing |
+| P3-08 | Mouse editing/bypass/failure rollback/mode isolation/run | S5 | **Passed**: 077/082 and S5 live broadcast, a29 returns and restarts consistent |
+| P3-09 | New entrance/copy/old configuration migration, save and restart | S5 | **Passed**: session v3/preset v5, a29 live broadcast two processes restart homomorphism |
+| P3-10 | List exclusive offline export access control/configuration isolation | S2/S5 | **Pass (P3 range)**: 098 access control, 112 configuration isolation; complete coding belongs to P4 |
+| P3-11 | Real node/stage diagnostics, no fake timings/framerates | S6 | **Passed**: a29 per NR layer/per Color instance GPU timestamp + node card P95; unmeasured items display reasons, not forged |
+| P3-12 | New 200 chain production mapping, 50 switching resource trends, warnings and regressions | S6 | **Passed**: 200 chain/50 switch/exit parameter block; a29 TrueHDR capability block is directly destroyed result=0x1, untracked=0 |
+| P3-13 | New candidates with the same identity, guard/evidence/clear unmeasured boundaries | S7 | **pass**:`candidate-a28-p3-final`, QML is consistent with the source code file by file, 142/143 regression passed (except out-of-focus sub-items), archived`s7-final-candidate-slice` |
 
-旧A映射S3，B证据映射S5，C映射S4，D映射S2/S3/S5，E映射S6/S7；S1是本次优先遗留清理。旧目标顺序不能拖延用户指定的S1/S2，也不能复活取消功能。
+The old A maps to S3, B evidence maps to S5, C maps to S4, D maps to S2/S3/S5, and E maps to S6/S7; S1 is the priority legacy cleanup this time. The old target sequence cannot delay user-specified S1/S2, nor can the cancel function be revived.
 
-## 6. 防循环、预算和停止条件
+## 6. Anti-looping, budgeting and stopping conditions
 
-- 切片卡：`需求ID｜唯一问题｜具体文件/函数｜可观察结果｜验证命令/时限｜累计失败次数｜产物目录｜停止条件`。没有明确问题和新证据，不启动下一轮编译/GPU测试。
-- 测试≤300秒、构建≤900秒，启动前有可执行超时及子进程回收；不靠不断起后台任务绕上限，不并行污染GPU数据。
-- 同因首次失败定位后最多两次有依据修复，计数跨接续/压缩/重写计划保留；再失败或20分钟无新证据就停该路径。报告首错、两次已尝试、证据和需要什么，不换参数/名字无限重试。
-- 守卫/身份/用户数据或运行库安全失败立即停全部本轮执行。普通独立功能阻塞可明确记下后做不依赖它且已授权的下一片；不能将未验失败结果作成功前提，S7仍据实不完成。
-- 不再研究节点Protection、第二SR、防闪、1080p240或冻结算法；不能靠计划或白名单自授新权限。
-- 未受影响已过切片只引用证据。禁止循环审方案/刷哈希/重述状态当作产品进度；新切片尽快局部读取后做有意义改动或决定性验证。
-- UI交互、生产建图、GPU像素、实卡/长期验收分别报告；不改阈值、删断言、降低规格或关闭保留功能制造通过。
-- **本计划不是消费硬熔断。** 未设置服务端支出上限，本轮没有启动目标或自动化；不能保证无人值守不会耗尽余额。未来恢复前如实说明可用的执行/预算限制，达到实际设置的限制即停，不虚构预算保护。
-- S7完成或必须真人/外部条件才能解决的阻塞出现后结束，不自动延伸到2.0后续阶段。保留的高级字幕/屏幕/列表导出/完整设计与全产品回归按总方案分阶段推进，不遗漏，也不无限塞进P3。
+- Slice card:`Requirement ID | Unique problem | Specific files/functions | Observable results | Verification commands/time limit | Cumulative number of failures | Product catalog | Stop conditions`. Without clear problems and new evidence, the next round of compilation/GPU testing will not be started.
+- The test takes ≤300 seconds and the build takes ≤900 seconds. There is an executable timeout and child process recycling before starting; it does not rely on continuous background tasks to circumvent the upper limit and does not pollute GPU data in parallel.
+- After the first failure to locate the same cause, up to two repairs can be based on evidence, and the count is retained across the connection/compression/rewrite plan; if it fails again or there is no new evidence for 20 minutes, the path will be stopped. Report the first error, two attempts, evidence and what is needed, and retry infinitely without changing parameters/names.
+- If the security of guard/identity/user data or runtime library fails, all current round of execution will be stopped immediately. Ordinary independent function blocking can be clearly noted and then the next piece that does not depend on it and has been authorized can be used; the unverified failure result cannot be used as a prerequisite for success, and S7 is still incomplete.
+- No more research on node protection, second SR, anti-flash, 1080p240 or freezing algorithms; you cannot rely on plans or whitelists to self-grant new permissions.
+- Unaffected sliced evidence only cited. It is forbidden to cycle through plan review/hash/restatement status as product progress; new slices should be partially read as soon as possible before meaningful changes or decisive verification are made.
+- UI interaction, production mapping, GPU pixels, real card/long-term acceptance are reported separately; production passes without changing the threshold, deleting assertions, lowering specifications or turning off reserved functions.
+- **This plan is not a hard circuit breaker for consumption. ** No server-side spending cap has been set, and no goals or automations have been activated this round; there is no guarantee that unattended balances will not be depleted. Truthfully state the available execution/budget limits before future recovery, stop when the actual set limits are reached, and do not fabricate budget protection.
+- It ends after S7 is completed or a blockage that requires real people/external conditions to be resolved occurs, and will not automatically extend to subsequent stages of 2.0. The retained advanced subtitles/screens/list exports/complete designs and full product returns will be advanced in phases according to the overall plan, with no omissions or unlimited stuffing into P3.
 
-## 7. 本轮文档记录与真正下一步
+## 7. This round of documentation and the real next step
 
-- 原四份文档保全：`E:/项目/Veyra/archives/p3-replan-20260928-a27/`；本轮核验：`E:/项目/Veyra/logs/p3-replan-20260928-a27/`。没有修改产品代码或完成新功能。
-- **下一次获准开工：S0之后直接S1，完成再S2。** 不重复a24恢复，不先调保护算法，不按历史下一切片跑偏。未开始前保持待完成；Goal当前paused，本次不改变。
+- The original four documents are preserved:`E:/项目/Veyra/archives/p3-replan-20260928-a27/`;This round of verification:`E:/项目/Veyra/logs/p3-replan-20260928-a27/`. No product code has been modified or new features implemented.
+- **The next time you are allowed to start work: S1 directly after S0, and then S2 after completion. ** No repeated a24 recovery, no adjustment of the protection algorithm first, no deviation of the next slice according to history. It remains to be completed before it starts; Goal is currently paused and will not change this time.

@@ -1,46 +1,46 @@
-# 全屏输入修复验收
+# Full screen input repair and acceptance
 
-修复在 `codex/fullscreen-input-20261018`；基于 AMD0.44 已完成分支 `f6c4fd9`。产品代码为 `33ec229`、`2065efb`，只改 `qml/Veyra/Main.qml` 与 `apps/veyra-qml/main.cpp`。没有合入 main、推送或发布。
+fixed in `codex/fullscreen-input-20261018`; Based on AMD0.44 Completed branch `f6c4fd9`. The product code is `33ec229`, `2065efb`, only change `qml/Veyra/Main.qml` and `apps/veyra-qml/main.cpp`. Not merged into main, pushed or published.
 
-## 原因和处理
+## Cause and treatment
 
-专业模式的全屏按钮在播放条内。按钮先切换全屏，窗口级画面 TapHandler 随后处理同一次松开；此时画面矩形已经扩大，误认为用户点击了画面，于是暂停或恢复。基线实测同一时刻出现 `ui-fullscreen enabled=true` 和 `ui-transport pause`。
+The full screen button for professional mode is within the playback bar. The button first switches to full screen, and the window-level screen TapHandler then processes the release at the same time; at this time, the screen rectangle has been expanded, and it is mistakenly thought that the user clicked on the screen, so it pauses or resumes. The baseline measurement appears at the same time `ui-fullscreen enabled=true` and `ui-transport pause`. 
 
-现在在按下时同时记录“是否在画面内”和“是否在浮层上”，用这个来源判定点击归属。全屏按钮不再触发画面单击；真正的画面单击仍可暂停/恢复。回归另发现双击退出全屏时，第二次画面单击会被缩小后的矩形拒绝，无法抵消第一次暂停；也移除了这处松开后重判，最终播放和暂停两种状态双击退出均保持原状态。
+Now when pressed, both "whether it is within the screen" and "whether it is on the floating layer" are recorded simultaneously, and this source is used to determine the click ownership. The full screen button no longer triggers a screen click; actual screen clicks can still be paused/resumed. I also found that when double-clicking to exit full screen, the second click on the screen will be rejected by the reduced rectangle, which cannot offset the first pause. This feature has also been removed and the re-judgment after releasing is removed. In the end, double-clicking to exit in both playback and pause states remains in the original state.
 
-极简全屏原先只请求 Qt.BlankCursor。视频是 Qt 之外的原生 HWND，其窗口类有箭头指针，缺少与 Qt 隐藏策略同步的原生处理。现在 QML 与原生共享一个隐藏条件，现有 afterAnimating/snapshotChanged 跟随在状态变化时同步 SetCursor，并处理视频及其父窗口的 WM_SETCURSOR。只作用于当前前台视频区域，尊重浮层裁剪，不改其他应用的指针，不使用 ShowCursor 全局计数。打开调节面板或对话框时保留指针。
+Minimalist fullscreen originally only requested Qt.BlankCursor. Video is a native HWND outside of Qt, its window class has an arrow pointer, and lacks native handling of synchronization with Qt's hiding strategy. QML now shares a hidden condition with native, existing afterAnimating/snapshotChanged following synchronizes SetCursor on state change, and handles WM_SETCURSOR for the video and its parent window. It only acts on the current foreground video area, respects floating layer cropping, does not change the pointers of other applications, and does not use the ShowCursor global count. Preserves the pointer when opening an adjustment panel or dialog box.
 
-参考：[Microsoft SetCursor](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcursor)、[WM_SETCURSOR](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-setcursor)。这些接口说明支持原生指针处理方式；实际成功以本机日志为准。
+Reference: [Microsoft SetCursor](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcursor), [WM_SETCURSOR](https://learn.microsoft.com/en-us/windows/win32/menurc/wm-setcursor). These interface descriptions support native pointer processing; actual success is subject to local logs.
 
-## 实测
+## Actual measurement
 
-Windows、RTX5070、Qt6.8.3，使用 `E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4` 和每轮独立配置。通过 computer-use 的原生鼠标/键盘操作验证，未使用旧 SendInput 脚本。
+Windows, RTX5070, Qt6.8.3, use `E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4` and independent configuration for each round. Verification of native mouse/keyboard operation via computer-use, without using the old SendInput script.
 
-| 检查 | 结果 |
+| examine | result |
 | --- | --- |
-| 专业模式播放中点击全屏按钮 | 持续播放，无误暂停 |
-| 专业模式暂停时点击全屏按钮 | 保持暂停，无误恢复 |
-| 播放/暂停两种状态双击退出全屏 | 两次画面点击抵消，最终状态保持 |
-| 画面单击暂停/恢复 | 保留 |
-| 极简全屏静止隐藏、活动恢复 | 通过，包含暂停时 |
-| Home 调节面板、Ctrl+L 锁定/解锁 | 通过 |
-| OBS 兼容软件界面极简全屏隐藏/恢复、Home、F11退出 | 通过 |
+| Click the full screen button during professional mode playback | Play continuously, pause without error |
+| Click the full screen button while professional mode is paused | Stay paused and resume without error |
+| Play/pause two states, double-click to exit full screen | Two screen clicks offset each other and the final state remains. |
+| Screen click to pause/resume | reserve |
+| Minimalist full-screen static hiding, activity recovery | Pass, including pause |
+| Home adjustment panel, Ctrl+L lock/unlock | Pass |
+| OBS compatible software interface minimalist full screen hide/restore, Home, F11 exit | Pass |
 
-最终 GPU 日志：`logs/fullscreen-input-20261018/gpu-pro-153358/player.log`。15:34:09 和15:34:32进入全屏，按钮操作附近均没有传输切换；双击退出两次分别出现 pause→resume、resume→pause，保持操作前状态。15:34:10.866 和15:34:34.214记录 `hidden=true overVideo=true applied=true cursorKnown=true cursorShowing=false`，实际活动后对应 `cursorShowing=true`。
+Final GPU log:`logs/fullscreen-input-20261018/gpu-pro-153358/player.log`. Enter full screen at 15:34:09 and 15:34:32, and there is no transmission switch near the button operation; double-click to exit twice and pause→resume and resume→pause appear respectively, maintaining the state before the operation. 15:34:10.866 and 15:34:34.214 records `hidden=true overVideo=true applied=true cursorKnown=true cursorShowing=false`, corresponding after actual activities `cursorShowing=true`. 
 
-最终软件界面日志：`logs/fullscreen-input-20261018/software-min-153508/player.log`。15:35:42.119记录系统指针已隐藏，15:35:52.311活动恢复，15:35:56.977打开面板恢复；15:36:05正常退出全屏。时间为台北本地时间，原始日志为UTC。操作时间、原始截图、机器校验汇总在 `E:/项目/Veyra/reports/fullscreen-input-20261018/native-actions.json` 和 `final.json`；不以截图工具可能显示的指针标记替代系统 cursorShowing 读数。
+Final software interface log:`logs/fullscreen-input-20261018/software-min-153508/player.log`. 15:35:42.119 The recording system pointer has been hidden, 15:35:52.311 the activity is restored, 15:35:56.977 the panel is opened and restored; 15:36:05 the full screen is exited normally. The time is Taipei local time, and the original log is UTC. Operation time, original screenshots, and machine verification are summarized in `E:/项目/Veyra/reports/fullscreen-input-20261018/native-actions.json` and `final.json`;Do not replace system cursorShowing readouts with pointer markers that may be displayed by the snipping tool.
 
-## 构建和回归
+## Build and return
 
-- `python E:/项目/Veyra/tmp/fullscreen-input-20261018/build.py`：5目标从零构建258.6秒通过；补齐双击后增量构建17.6秒通过。实际输入/二进制SHA见 `reports/fullscreen-input-20261018/build.json` 指向的回执。
-- `stage.py`、`checks.py`：最终82项 Qt Quick、384组布局、18项真实D3D12预览几何及2449条翻译检查通过。最终回执 `logs/fullscreen-input-20261018/checks-153313/receipt.json`。
-- `verify.py`：源/构建/运行目录QML一致，5个可执行文件一致，2014个共享依赖文件与原测试目录SHA一致；传输切换及系统指针状态断言通过，QML Timer数量不变，main仍为26c0d61。
-- 未提高33ms/250ms刷新频率，保留1.6秒隐藏定时器；无新增Timer、update/requestUpdate、全量重绘或视频处理修改。软件界面静止窗口期已有主窗口0次/10秒呈现记录，未用它冒充NR/补帧性能测量。
+- `python E:/项目/Veyra/tmp/fullscreen-input-20261018/build.py`: The 5 target was built from scratch in 258.6 seconds; the incremental build after double-clicking was completed in 17.6 seconds. Actual input/binary SHA see `reports/fullscreen-input-20261018/build.json` Pointed to receipt.
+- `stage.py`, `checks.py`: In the end, 82 items of Qt Quick, 384 group layouts, 18 items of real D3D12 preview geometry and 2449 translation checks passed. final receipt `logs/fullscreen-input-20261018/checks-153313/receipt.json`. 
+- `verify.py`: The source/build/run directory QML is consistent, the five executable files are consistent, and the 2014 shared dependency files are consistent with the original test directory SHA; the transmission switch and system pointer status assertion pass, the number of QML Timers remains unchanged, and main is still 26c0d61.
+- The 33ms/250ms refresh frequency is not increased, and the 1.6 second hidden timer is retained; there is no new Timer, update/requestUpdate, full redraw or video processing modification. During the static window period of the software interface, the main window has been recorded 0 times/10 seconds, and it is not used to pretend to be NR/frame generation performance measurement.
 
-首轮Quick失败是本任务staging误跳过全部qml目录、漏部署Qt模块；修正为只跳过应用Veyra模块并原样链接Qt模块后82项通过，失败日志保留在checks-152840。首次原生回归发现并保留双击退出的失败证据，补齐后用最终2065efb重新实测及自动检查。中途有点击落在已变化的播放条位置，日志未出现对应操作，未计为通过，重新观察后点击实际按钮。
+The first round of Quick failure was that the staging of this task mistakenly skipped all qml directories and missed deploying the Qt module. It was corrected to only skip the application of the Veyra module and link the Qt module as it is. After 82 items passed, the failure log was retained in checks-152840. The first native regression found and retained the failure evidence of double-click exit, and then re-measured and automatically checked using the final 2065efb after completing the correction. If there is a click on the changed position of the play bar during the process, the corresponding operation does not appear in the log, and it is not counted as passed. Click the actual button after re-observation.
 
-## 交付与边界
+## Delivery and boundaries
 
-本地可用构建：`E:/项目/Veyra/tests/fullscreen-input-20261018/app/veyra_qml_ui.exe`；这是独立QA目录，没有制作正式ZIP。所有测试实例已正常退出。构建、日志、私有配置、截图、临时文件均在E盘任务目录；没有写入桌面旧脏树或Claude目录，没有改驱动、专有运行时或真实用户配置。
+Locally available builds:`E:/项目/Veyra/tests/fullscreen-input-20261018/app/veyra_qml_ui.exe`;This is an independent QA directory and no official ZIP has been produced. All test instances have exited normally. Builds, logs, private configurations, screenshots, and temporary files are all in the E drive task directory; there is no writing to the old dirty tree on the desktop or the Claude directory, and no changes to drivers, proprietary runtimes, or real user configurations.
 
-未做AMD实卡、Moonlight/PC游戏穿透会话、多显示器混合DPI及NR/FG负载性能基准。第一轮工具发送Escape未观察到退出，不将Esc列为已验；F11和真实画面双击退出已独立验证。没有把上述未覆盖项计入本次两项修复通过证明。
+No AMD real card, Moonlight/PC game penetration session, multi-monitor mixed DPI and NR/FG load performance benchmarks have been conducted. In the first round of tools sending Escape, no exit was observed, and Esc is not listed as verified; F11 and double-clicking the real screen to exit have been independently verified. The above-mentioned uncovered items were not included in the two repair certificates.

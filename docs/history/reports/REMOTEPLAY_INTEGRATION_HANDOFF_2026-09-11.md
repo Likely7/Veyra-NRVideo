@@ -1,22 +1,22 @@
-# Veyra PS5 Remote Play 集成交接
+# Veyra PS5 Remote Play Integrated Handover
 
-> 施工已继续并形成可执行本机测试版。**当前结果、Git节点、证据与剩余实机项以 [执行记录最终节](REMOTEPLAY_REPAIR_EXECUTION_2026-09-11.md#最终交付状态等待用户-ps5-实机连接) 和 [PS5验收步骤](REMOTEPLAY_PS5_ACCEPTANCE_2026-09-11.md) 为准。** 下文尤其第18节保留修复前事实，不是当前缺陷清单。
+> Construction has continued and resulted in an executable native beta version. **The current results, Git nodes, evidence and remaining actual machine items are listed in [Final section of execution record](REMOTEPLAY_REPAIR_EXECUTION_2026-09-11.md#Final delivery status waiting for user-ps5-real machine connection) and [PS5 Acceptance Steps](REMOTEPLAY_PS5_ACCEPTANCE_2026-09-11.md) shall prevail. ** The following, especially Section 18, retains pre-repair facts and is not a current defect list.
 
-> 二次审计后用户授权当前 Agent 继续施工，节点状态改由 [修复执行记录](REMOTEPLAY_REPAIR_EXECUTION_2026-09-11.md) 维护。本文第18节保留修复前证据，不应据旧缺陷表断言新代码仍未修。
+> After the second audit, the user authorized the current Agent to continue construction, and the node status changed to [Repair Execution Record](REMOTEPLAY_REPAIR_EXECUTION_2026-09-11.md) maintain. Section 18 of this article retains pre-fix evidence and should not rely on the old defect list to conclude that the new code is still unfixed.
 
-日期：2026-09-11  
-当前分支：`agent/remoteplay-integration`  
-代码基线：`0f78cc29f34365589bcd4757e7017236e3ac9cb1`  
-开工存档：`checkpoint/remoteplay-preintegration-2026-09-11`  
-Chiaki 固定提交：`0e16950165f06e5c3291537c2eeba6e852be7120`
+Date: 2026-09-11  
+Current branch:`agent/remoteplay-integration`  
+Code baseline:`0f78cc29f34365589bcd4757e7017236e3ac9cb1`  
+Start of construction archive:`checkpoint/remoteplay-preintegration-2026-09-11`  
+Chiaki fixed commits:`0e16950165f06e5c3291537c2eeba6e852be7120`
 
-**2026-09-11 二次代码审计修订：本工作树不能作为可用串流功能交付。** 除原交接列出的缺陷，已真实复现 H.264 配置头导致首帧失败，并确认元数据回调被移植过程删去、音频重启丢弃、尺寸和构建复现问题。先读第 18 节的审计与证据，再按第 17 节执行；旧交接的音频 PTS 修法已经纠正。以下“已通过”仅在各自测试范围内成立。
+**2026-09-11 Second code audit revision: This working tree cannot be delivered as a usable streaming function. ** In addition to the flaws listed in the original handover, we have actually reproduced the H.264 configuration header causing the first frame to fail, and confirmed that the metadata callback was deleted by the migration process, the audio restart was discarded, and the size and build recurrence issues were confirmed. Read Section 18 Audit and Evidence first, then follow Section 17; the audio PTS revision of the old handover has been corrected. The following "passed" is only true within the respective test scope.
 
-本文是 Remote Play 后续施工的唯一交接入口。`docs/remoteplay/WORKLOG_CODE01.md` 和用户提供包中的报告是历史阶段记录。`NATIVE_GATE.md` 已更新本机状态；“Windows native 未执行”已经过期，但 native 初始化通过不代表视频回调运行或主程序已接通。
+This article is the only handover entry for the subsequent construction of Remote Play.`docs/remoteplay/WORKLOG_CODE01.md` And the reports in the user-provided package are historical stage records.`NATIVE_GATE.md` The native status has been updated; "Windows native not executed" has expired, but passing native initialization does not mean that the video callback is running or the main program is connected.
 
-## 1. 最终目标
+## 1. Ultimate Goal
 
-把 PS5 Remote Play 作为 Veyra 的第四种输入源接入现有产品：
+Plug PS5 Remote Play into existing products as Veyra’s fourth input source:
 
 ```text
 PS5 / Chiaki transport
@@ -31,50 +31,50 @@ RemotePlay PCM
   -> existing AudioRenderer / WASAPI
 ```
 
-必须复用现有 `FrameSource -> EnhanceGraph -> FrameSink`，不能复制 `EngineController::run()`、增强图、Presenter、NR/SR/FG 或 reset 逻辑。Remote Play 是实时预览源，不进入视频导出路径。
+Must reuse existing `FrameSource -> EnhanceGraph -> FrameSink`, cannot be copied `EngineController::run()`, Enhancement Graph, Presenter, NR/SR/FG or reset logic. Remote Play is a real-time preview source and does not enter the video export path.
 
-完成状态的含义是：用户能在 Win32 界面配对或选择已保存的 PS5，连接串流，看到视频，听到连续音频，使用手柄，正常停止/重连，并能在同一条 Veyra 增强链上启用 NR/SR/FG。只有 probe 初始化不算完成。
+Complete status means that the user can pair or select a saved PS5 in the Win32 interface, connect to stream, see video, hear continuous audio, use controllers, stop/reconnect normally, and enable NR/SR/FG on the same Veyra enhancement chain. Only probe initialization is not completed.
 
-## 2. 当前结论
+## 2. Current conclusions
 
-用户提供的 `C:\Users\123\Desktop\Veyra_RemotePlay_Code_01` 不是可直接交付的 PS5 功能，而是一套质量尚可的协议桥原型。可以继续用，但必须先修数据正确性，再接主程序。
+User provided `C:\Users\123\Desktop\Veyra_RemotePlay_Code_01` Not a shippable PS5 feature, but a set of acceptable quality protocol bridge prototypes. You can continue to use it, but you must first correct the data accuracy before connecting to the main program.
 
-已经成立的事实：
+Established facts:
 
-- 固定的 chiaki-ng 源码能在本机 Windows x64/MSVC 下真实编译并链接。
-- `ChiakiBackend` 能调用真实 `chiaki_lib_init()`，不是 stub。
-- 回调边界、有界压缩队列、PCM 队列、代次隔离和基础输入校验已有实现；IDR 请求只接到队列，尚未从 source 转发给 backend，不能称恢复链已经跑通。
-- `RemotePlaySource.cpp` 已经能与 Veyra 的 FFmpeg、source 和 sink 库编译链接。
-- 当前代码没有进入 `EngineController` 或 `AppShell`，所以用户现在仍看不到 Remote Play 入口。
-- 没有 PS5 实机连接、PS5 码流解码、Remote Play 音频播放、手柄、增强、OBS 或延迟验证证据。二次审计新增了本地合成 H.264 经真实 FFmpeg 解码的故障复现，不冒充 PS5 实测。
+- Fixed chiaki-ng source code to actually compile and link under native Windows x64/MSVC.
+- `ChiakiBackend` able to call truth `chiaki_lib_init()`, not a stub.
+- The callback boundary, bounded compression queue, PCM queue, generation isolation and basic input verification have been implemented; the IDR request is only received in the queue and has not been forwarded from the source to the backend, so the recovery chain cannot be said to have run through.
+- `RemotePlaySource.cpp` Already compiled and linked with Veyra's FFmpeg, source and sink libraries.
+- The current code is not entered `EngineController` or `AppShell`, so users still cannot see the Remote Play entrance.
+- There is no proof of physical PS5 connection, PS5 stream decoding, Remote Play audio playback, controllers, enhancements, OBS or latency verification. The second audit added a fault reproduction of local synthesized H.264 decoded by real FFmpeg, which does not pretend to be a PS5 actual test.
 
-## 3. 已验证证据
+## 3. Verified evidence
 
-### 3.1 离线核心
+### 3.1 Offline core
 
-当前可执行文件：
+Current executable file:
 
 ```text
 out/remoteplay/core-windows/veyra_remoteplay_core_tests.exe
 ```
 
-本次交接前重新运行结果：
+The results of re-running before this handover:
 
 ```text
 TOTAL 67 PASS 67 FAIL 0
 ```
 
-覆盖：输入校验、Base64 Account ID、序号展开、相对时钟、Annex-B 分类、有界视频/PCM 队列、IDR 恢复、EAGAIN 状态机、输入失焦归零和 SessionInbox 生命周期。它不包含完整 FFmpeg 解码、WASAPI、PS5 或 GPU。
+Covered: input validation, Base64 Account ID, sequence number expansion, relative clocks, Annex-B classification, bounded video/PCM queues, IDR recovery, EAGAIN state machine, input defocus zeroing, and SessionInbox life cycle. It does not include full FFmpeg decoding, WASAPI, PS5 or GPU.
 
-### 3.2 Windows 原生 Chiaki 核心
+### 3.2 Windows native Chiaki core
 
-真实构建目录：
+Real build directory:
 
 ```text
 out/remoteplay/native-fresh5
 ```
 
-实际环境：
+Actual environment:
 
 ```text
 Generator: Ninja
@@ -85,7 +85,7 @@ Clean verification checkout: C:/veyra-deps/chiaki-source
 Static dependency prefix: C:/veyra-deps/remoteplay-installed/x64-windows-static
 ```
 
-构建完成 248/248 个步骤。`Testing/Temporary/LastTest.log` 记录：
+Build completed in 248/248 steps.`Testing/Temporary/LastTest.log` Record:
 
 ```text
 rp.native_core_initialization PASS
@@ -93,19 +93,19 @@ REAL_CHIAKI_CORE_INITIALIZED upstream_video_callback=1
 PS5_CONNECTION_NOT_TESTED VIDEO_DECODE_NOT_TESTED WINDOWS_PLAYER_NOT_TESTED
 ```
 
-本次交接前直接重跑 `veyra_remoteplay_native_probe.exe`，退出码为 0，输出相同。普通 PowerShell 当前没有把 `ctest.exe` 加入 `PATH`；需要使用 VS Developer PowerShell 或 CMake 自带工具的绝对路径。这不是产品失败。
+Rerun directly before this handover `veyra_remoteplay_native_probe.exe`, the exit code is 0, and the output is the same. Normal PowerShell currently does not `ctest.exe` join in `PATH`;You need to use the absolute path of VS Developer PowerShell or CMake’s built-in tool. This is not a product failure.
 
-注意：`upstream_video_callback=1` 是 `native_main.cpp:15` 的固定文字，**不是回调计数**。该 probe 只调用 `initializeChiaki()`、profile preset 和手柄 idle 初始化；没有 start session、注册/触发视频回调、pairing 或输入发送。下一位 Agent 应把文案改成不可能被误解为回调实测成功的标识。
+Notice:`upstream_video_callback=1` yes `native_main.cpp:15` The fixed literal, **not the callback count**. The probe only calls `initializeChiaki()`, profile preset and handle idle initialization; no start session, registration/triggering video callback, pairing or input sending. The next Agent should change the copy to a sign that cannot be misinterpreted as a successful callback test.
 
-### 3.3 Veyra source 回归
+### 3.3 Veyra source returns
 
-`out/build/x64-release/veyra_source_tests.exe` 本次重跑结果：23 checks，0 failures。它验证现有文件源，没有验证 Remote Play 真码流。
+`out/build/x64-release/veyra_source_tests.exe` The results of this rerun: 23 checks, 0 failures. It validates existing file sources and does not validate Remote Play real streams.
 
-此前主项目已编译出 `veyra_sources.lib` 和 `veyra_engine.lib`。旧的 `veyra.exe` 链接尝试只因正在运行的程序占用目标文件而报 `LNK1104`；下一位 Agent 应使用全新的构建目录，不要关闭用户正在使用的程序。
+The main project has been compiled before `veyra_sources.lib` and `veyra_engine.lib`. old `veyra.exe` Link attempts only report because a running program occupies the target file `LNK1104`;The next Agent should use a completely new build directory and do not close the program the user is using.
 
-## 4. 工作树与外部依赖
+## 4. Working tree and external dependencies
 
-当前未提交代码改动：
+No code changes are currently committed:
 
 ```text
 M  CMakeLists.txt
@@ -120,114 +120,114 @@ M  include/veyra/pipeline/FramePacket.h
 ?? tests/remoteplay/
 ```
 
-本交接还会修改 `docs/WORKLOG.md` 并新增本文。不要 reset、checkout 或重新运行用户包的 `apply.py`；代码已经合入工作树，再跑可能覆盖已经完成的本机修复。
+This handover will also be modified `docs/WORKLOG.md` and added this article. Do not reset, checkout, or rerun user packages `apply.py`;The code has been merged into the working tree, and running it again may overwrite the completed local repairs.
 
-本机依赖位置：
+Native dependency location:
 
 ```text
-干净 chiaki-ng checkout:
+clean chiaki-ng checkout:
   C:\veyra-deps\chiaki-source
 
-只含已审查 MSVC 兼容补丁的 stage:
+Stages containing only censored MSVC compatible patches:
   C:\Users\123\Desktop\Veyra DLSS Video Player\out\remoteplay\chiaki-msvc-stage
 
-静态依赖 prefix:
+Static dependency prefix:
   C:\veyra-deps\remoteplay-installed\x64-windows-static
 ```
 
-干净 checkout 当前 HEAD 已核对为固定提交，tracked status 为空。不要把上述依赖目录、生成物、凭据、PS5 抓包或日志提交到 Git。
+Clean checkout: The current HEAD has been checked as a fixed commit, and the tracked status is empty. Do not submit the above dependency directories, builds, credentials, PS5 captures or logs to Git.
 
-## 5. 当前代码职责
+## 5. Current Code Responsibilities
 
-| 模块 | 位置 | 当前职责 | 当前状态 |
+| module | Location | Current responsibilities | Current status |
 |---|---|---|---|
-| 类型与校验 | `include/veyra/remoteplay/Types.h`, `src/remoteplay/Validation.cpp` | 主机、Account ID、PIN、profile、PCM/视频数据结构 | 离线通过 |
-| Annex-B | `src/remoteplay/AnnexB.cpp` | H.264/H.265 config/picture/IDR 分类 | 合成输入通过；真码流未测 |
-| 有界 ingress | `VideoIngress.cpp`, `SessionInbox.cpp` | 代次隔离、积压恢复、IDR 请求、PCM 队列 | 离线通过 |
-| Chiaki 协议桥 | `ChiakiBackend.cpp`, `ChiakiRegistration.cpp` | 会话、回调、Opus、配对、控制输入 | 原生初始化通过；PS5 未测 |
-| Veyra source 适配 | `RemotePlaySource.cpp` | AU -> FFmpeg AVFrame，PCM -> AudioPcmSource | 可编译；存在下列正确性缺陷 |
-| 主引擎 | `EngineController.cpp` | 现有文件/采集/图片增强与呈现 | Remote Play 未接 |
-| UI | `apps/veyra/ui/AppShell.cpp` | 现有本地媒体、采集、专业设置 | Remote Play 未接 |
-| 凭据存储 | 无 | DPAPI profile | 未实现 |
-| 发现/唤醒 | 无 | LAN discovery / wakeup | 未实现 |
-| 手柄 | 只有 `InputGate` | 状态门控 | 设备枚举和轮询未实现 |
+| Type and validation | `include/veyra/remoteplay/Types.h`, `src/remoteplay/Validation.cpp` | Host, Account ID, PIN, profile, PCM/video data structure | Pass offline |
+| Annex-B | `src/remoteplay/AnnexB.cpp` | H.264/H.265 config/picture/IDR classification | Synthetic input passed; real code stream not tested |
+| bounded ingress | `VideoIngress.cpp`, `SessionInbox.cpp` | Generation isolation, backlog recovery, IDR requests, PCM queues | Pass offline |
+| Chiaki protocol bridge | `ChiakiBackend.cpp`, `ChiakiRegistration.cpp` | Session, Callback, Opus, Pairing, Control Input | Passed native initialization; not tested on PS5 |
+| Veyra source adaptation | `RemotePlaySource.cpp` | AU -> FFmpeg AVFrame, PCM -> AudioPcmSource | Compilable; has the following correctness defects |
+| main engine | `EngineController.cpp` | Existing file/capture/image enhancement and rendering | Remote Play Missed |
+| UI | `apps/veyra/ui/AppShell.cpp` | Existing local media, capture, professional settings | Remote Play Missed |
+| Credential storage | none | DPAPI profile | Not implemented |
+| Discover/Awaken | none | LAN discovery / wakeup | Not implemented |
+| handle | only `InputGate` | state gating | Device enumeration and polling are not implemented |
 
-## 6. 必须先修的正确性问题
+## 6. Correctness issues that must be solved first
 
-这些问题必须在主程序接线之前修。否则实机联调会把基础数据错误伪装成网络、性能或 PS5 问题。下列 `P0.x` 是原交接步骤编号；本次审计的缺陷优先级和复现状态统一见第 18 节，不能把这些编号当作“已修复”。
+These problems must be fixed before wiring the main program. Otherwise, real-machine joint debugging will disguise basic data errors as network, performance or PS5 problems. the following `P0.x` It is the original handover step number; the defect priority and recurrence status of this audit are unified in Section 18. These numbers cannot be regarded as "fixed".
 
-### 新增首要阻断：H.264 配置头提交失败（审计 R01，P1）
+### Added primary blocking: H.264 configuration header submission failed (audit R01, P1)
 
-`read()` 先单独 `submitPacket(configBefore)`，当前 FFmpeg H.264 decoder 对仅 SPS/PPS 的包实际返回 `AVERROR_INVALIDDATA`（`-1094995529`，stderr `no frame!`），source 在首个 AU 提交前就返回 Error。审计使用本地生成的合法 1280×720 H.264：两条 ingress 投递成功，`read_status=2 frame=0`；同样的 SPS/PPS 与首个 AU 合并后 `decoded=1`。
+`read()` alone first `submitPacket(configBefore)`, the current FFmpeg H.264 decoder actually returns only SPS/PPS packets `AVERROR_INVALIDDATA` (`-1094995529`, stderr `no frame!`), source returns Error before the first AU is submitted. The audit uses locally generated legal 1280×720 H.264: two ingresses are delivered successfully,`read_status=2 frame=0`;The same SPS/PPS merged with the first AU `decoded=1`. 
 
-需要为 config 与 AU 建立正确的解码输入契约，例如把配置前缀与首个 AU 组成一个合法包，或在经过 H.264/H.265 真解码验证的初始化流程中设置 extradata。不能单纯吞掉所有 INVALIDDATA 当作成功。恢复/更换配置时同样适用。首先添加能够复现当前首帧失败的 source 测试，再修实现。
+It is necessary to establish a correct decoding input contract between config and AU, such as combining the configuration prefix and the first AU into a legal package, or setting extradata in the initialization process that has been verified by H.264/H.265 true decoding. You cannot simply swallow all INVALIDATA as success. The same applies when restoring/changing configurations. First add a source test that can reproduce the current first frame failure, and then fix the implementation.
 
-### P0.1 PCM 尾部被永久丢弃
+### P0.1 PCM tail is permanently discarded
 
-位置：`src/source/RemotePlaySource.cpp` 的 `pullAudio()`，约 320 行。
+Location:`src/source/RemotePlaySource.cpp` of `pullAudio()`, about 320 lines.
 
-当前每次从 `SessionInbox` 取出整个 `PcmBlock`，只复制调用者还需要的帧。如果输出缓冲比块小，未复制的块尾直接丢失。必须给 `RemotePlaySource` 增加当前 PCM block 和帧偏移 cursor，例如：
+Currently every time from `SessionInbox` take out the whole `PcmBlock`, copying only those frames that the caller still needs. If the output buffer is smaller than the block, the uncopied block tail is simply lost. must give `RemotePlaySource` Increase the current PCM block and frame offset cursor, for example:
 
 ```cpp
 std::optional<remoteplay::PcmBlock> audioBlock_;
 std::size_t audioOffsetFrames_ = 0;
 ```
 
-一个 block 必须被完整消费后才能弹下一个。discontinuity 到来时不要在一次 `pull()` 中跨越两个时间段拼接；返回当前段，让 AudioRenderer 下一次拉取并重新锚定或显式 reset。
+A block must be completely consumed before the next one can be played. discontinuity comes not once `pull()` Splice across two time periods; return the current segment and let the AudioRenderer pull and re-anchor next time or explicitly reset.
 
-### P0.2 音频 PTS 和视频 PTS 零点不一致
+### P0.2 Audio PTS and video PTS zero points are inconsistent
 
-位置：`pullAudio()` 约 329 行。
+Location:`pullAudio()` About 329 lines.
 
-视频 `RemotePlayClock::video()` 输出相对 common origin 的 100ns PTS；音频当前把 `commonOrigin100ns` 绝对值再次加回，得到 steady-clock 绝对时间。两条时间线不能比较。
+video `RemotePlayClock::video()` Outputs 100ns PTS relative to common origin; audio is currently `commonOrigin100ns` The absolute value is added back again to get the steady-clock absolute time. The two timelines cannot be compared.
 
-**撤回旧交接的逐块 `audioPts(firstSample, rate, arrival100ns)` 建议。** 这个函数的第三参数是固定的 `audioStart`；每块都传当前 arrival，会同时加上到达时间增长与累计样本增长，重复计时。实际离线演示中，两块相隔 10ms、样本数增加 480，计算结果却增加 20ms。
+**Withdrawal of old handovers block by block `audioPts(firstSample, rate, arrival100ns)` suggestion. ** The third parameter of this function is fixed `audioStart`; Each block transmits the current arrival, and the arrival time increase and cumulative sample increase are added at the same time, and the timing is repeated. In the actual offline demonstration, the two blocks are 10ms apart and the number of samples increases by 480, but the calculation result increases by 20ms.
 
-每个连续音频段固定一个起始锚点：首块到达的共同相对时间对应首样本序号，后续只加 `(block.firstSample - firstBlockSample + cursor) / rate`。arrival 仅用于首锚、网络断点和诊断，不逐块追逐到达抖动。由于到达时间不是远端音视频采样时间，仍需实机校准/估计固定相对偏移；“共用 steady-clock origin”本身不证明物理同步。首块采样序号可能非零，恢复时要同时保存段起始序号。
+Each continuous audio segment is fixed with a starting anchor point: the common relative time of the arrival of the first block corresponds to the first sample sequence number, and only subsequent `(block.firstSample - firstBlockSample + cursor) / rate`. arrival is only used for first anchors, network breakpoints and diagnostics, and does not chase arrival jitter block by block. Since the arrival time is not the remote audio and video sampling time, the actual machine still needs to be calibrated/estimated to fix the relative offset; "shared steady-clock origin" itself does not prove physical synchronization. The sampling sequence number of the first block may be non-zero, and the segment starting sequence number must be saved at the same time during recovery.
 
-### P0.3 decoder 重建会覆盖 `decoderFrame_`
+### P0.3 decoder reconstruction will overwrite `decoderFrame_`
 
-位置：`openDecoder()` 约 135-174 行。
+Location:`openDecoder()` Approximately lines 135-174.
 
-编码或尺寸变化时先释放 `codecContext_`，随后直接把新 `av_frame_alloc()` 赋给旧 `decoderFrame_`。旧 frame 需要先 `av_frame_free(&decoderFrame_)`。失败路径也要保持对象可再次连接。
+Release first when encoding or size changes `codecContext_`, and then directly add the new `av_frame_alloc()` assigned to the old `decoderFrame_`. The old frame needs to be `av_frame_free(&decoderFrame_)`. Failed paths should also keep objects reconnectable.
 
-### P0.4 首帧状态永远没有进入 Streaming
+### P0.4 first frame state never enters Streaming
 
-位置：`read()` 约 300-311 行。
+Location:`read()` About lines 300-311.
 
-第一张 AVFrame 成功交付后必须调用：
+Must be called after the first AVFrame is successfully delivered:
 
 ```cpp
 inbox_->decodedFrameReady(sample.generation);
 ```
 
-只在对应 generation 的第一张真实解码帧上调用。`waitingForFirstFrame_` 应成为这个一次性门控，或者删除并用明确状态替代。不能在收到压缩包时提前标记 Streaming。
+Only called on the first real decoded frame of the corresponding generation.`waitingForFirstFrame_` Should become this one-time gate, or be removed and replaced with an explicit state. Streaming cannot be marked in advance when compressed packets are received.
 
-### P0.5 IDR 请求没有送回 PS5
+### P0.5 IDR request not sent back to PS5
 
-`VideoIngress` 会在丢包、积压或配置变化时设置 IDR 请求，但 `RemotePlaySource` 从不消费 `inbox_->takeIdrRequest(now)`。
+`VideoIngress` IDR requests are set in response to packet loss, backlog, or configuration changes, but `RemotePlaySource` never consume `inbox_->takeIdrRequest(now)`. 
 
-会话 owner 线程必须周期性检查并调用 `backend_.requestIdr()`。记录固定操作名和错误码，不记录未过滤的 Chiaki 原始文本。调用必须留在创建 `ChiakiBackend` 的同一线程。
+The session owner thread must periodically check and call `backend_.requestIdr()`. Fixed operation names and error codes are logged, unfiltered Chiaki raw text is not logged. The call must remain in the create `ChiakiBackend` of the same thread.
 
-### P0.6 解码输出 PTS 错配
+### P0.6 decoding output PTS mismatch
 
-位置：`submitPacket()` / `drainDecoder()`，约 206-259 行。
+Location:`submitPacket()` / `drainDecoder()`, about lines 206-259.
 
-当前把 `sourceIndex` 写入 `AVPacket::pts`，但 `drainDecoder()` 无条件使用“当前输入包”的 `sourcePacket`。有 B 帧、decoder delay、EAGAIN drain 或单包多帧时，输出可能对应更早的包。
+Currently `sourceIndex` write `AVPacket::pts`,but `drainDecoder()` Unconditionally use the "current input package" `sourcePacket`. When there are B frames, decoder delay, EAGAIN drain or single packet multiple frames, the output may correspond to earlier packets.
 
-应维护严格有界的输入 timestamp/packet 元数据表，以 `AVFrame::best_effort_timestamp` / `frame->pts` 按真实解码契约查回对应输入 packet，并设置一致的 `pkt_timebase`。没有匹配时显式失败或按已定义的估计策略处理、标记 LocalEstimated，不能静默套用当前包或把重建值称为真实源 PTS。多帧输出的时间必须有可验证来源；同 timestamp 不能直接复制成几帧相同 PTS。flush、config change、stop、reconnect 时清空 timestamp 历史。
+Strictly bounded input timestamp/packet metadata tables should be maintained to `AVFrame::best_effort_timestamp` / `frame->pts` Check the corresponding input packet according to the real decoding contract, and set the consistent `pkt_timebase`. Fail explicitly when there is no match or process according to the defined estimation strategy, mark LocalEstimated, cannot silently apply the current package or refer to the reconstructed value as the true source PTS. The time of multi-frame output must have a verifiable source; the same timestamp cannot be directly copied into the same PTS for several frames. Clear timestamp history when flush, config change, stop, reconnect.
 
-建议不要只用 `std::map<int64_t, FramePacket>`：同 timestamp 可能有多帧。用带上限的 deque entry，包含 timestamp、基础 packet 和已发出子帧数；上限与 decoder reorder 深度绑定，异常超限触发 reset/IDR。
+It is recommended not to use only `std::map<int64_t, FramePacket>`: There may be multiple frames with the same timestamp. Use a deque entry with an upper limit, including timestamp, basic packet and number of sent subframes; the upper limit is deeply bound to the decoder reorder, and an exception exceeding the limit triggers reset/IDR.
 
-### P0.7 Opus 采样率契约过宽
+### P0.7 Opus sampling rate contract is too wide
 
-位置：`src/remoteplay/ChiakiBackend.cpp` 的 `opusSettings()`，约 94 行。
+Location:`src/remoteplay/ChiakiBackend.cpp` of `opusSettings()`, about 94 lines.
 
-现有 WASAPI 路径固定 48 kHz，backend 却接受 8 kHz 到 192 kHz。当前最小安全实现只接受 1/2 声道和 48000 Hz；其他 rate 明确失败。后续若确有非 48 kHz 设备证据，再增加 libswresample，不要假定 AudioRenderer 会自动重采样。
+The existing WASAPI path is fixed at 48 kHz, but the backend accepts 8 kHz to 192 kHz. The current minimally safe implementation only accepts 1/2 channel and 48000 Hz; other rates fail explicitly. If there is evidence of a non-48 kHz device later, add libswresample, and do not assume that AudioRenderer will automatically resample.
 
-### P0.8 stop 和失败状态需要完整覆盖
+### P0.8 stop and failure status need to be completely covered
 
-当前正确顺序已经改为：
+The current correct order has been changed to:
 
 ```text
 inbox.invalidate
@@ -235,11 +235,11 @@ inbox.invalidate
   -> inbox.finishStop
 ```
 
-这只是正常成功路径的顺序，**当前失败路径不正确**：`close()` 丢弃 `backend_.stop()` 返回值后无条件 finishStop 并清空 token；wrong-owner/join 失败时旧 session 可能仍存在。必须确认 stop/join/fini 的实际结果，失败留在明确故障状态，不得宣称 Idle 或开启新会话。新增音频、手柄和 pairing worker 后，先停止输入和音频 owner，再销毁 source；callback join 前不得释放 inbox、decoder 或 credential storage。成功 close 与 connect 失败后还应清零 `request_.credentials`，不能仅依赖最终析构。
+This is just the order of the normal success paths, **The current failure path is incorrect**:`close()` throw away `backend_.stop()` After returning the value, unconditionally finishStop and clear the token; the old session may still exist when wrong-owner/join fails. The actual results of stop/join/fini must be confirmed, failures are left in an explicit fault state, and Idle must not be declared or new sessions started. After adding audio, controllers and pairing workers, stop input and audio owner first, and then destroy the source; inbox, decoder or credential storage must not be released before callback join. Successful close and connect should be cleared after failure. `request_.credentials`, cannot rely solely on final destruction.
 
-## 7. CMake 和构建问题
+## 7. CMake and build issues
 
-根 `CMakeLists.txt` 当前无条件把 `RemotePlaySource.cpp` 和 remoteplay core 编进 `veyra_sources`，但 `ChiakiBackend.cpp` 只在三个未正式声明的变量都成立时加入：
+root `CMakeLists.txt` Currently unconditional `RemotePlaySource.cpp` Integrated with remoteplay core `veyra_sources`,but `ChiakiBackend.cpp` Only added if all three undeclared variables are true:
 
 ```cmake
 VEYRA_ENABLE_REMOTEPLAY
@@ -247,9 +247,9 @@ VEYRA_REMOTEPLAY_INCLUDE_DIR
 VEYRA_REMOTEPLAY_LIBRARY
 ```
 
-这不是可维护的产品配置。静态库暂时可能因没人引用 `RemotePlaySource` 而隐藏悬空符号；一旦 UI 真正引用就会在默认配置链接失败。
+This is not a maintainable product configuration. The static library may be temporarily referenced by no one. `RemotePlaySource` While dangling symbols are hidden; the link will fail in the default configuration once the UI actually references it.
 
-必须显式声明：
+Must be declared explicitly:
 
 ```cmake
 option(VEYRA_ENABLE_REMOTEPLAY "Enable PS5 Remote Play through pinned chiaki-ng" OFF)
@@ -257,15 +257,15 @@ set(VEYRA_REMOTEPLAY_CHIAKI_SOURCE_DIR "" CACHE PATH "...")
 set(VEYRA_REMOTEPLAY_CHIAKI_VERIFY_DIR "" CACHE PATH "...")
 ```
 
-启用时提取/完善 `services/remoteplay-probe/NativeChiaki.cmake` 的真实 `add_subdirectory()` 接法，直接链接 `chiaki-lib`；不要把 probe 的完整 target 定义原样复制到主工程。现有 provenance 检查还需修复：clean verify checkout 的 HEAD 不能证明另一个 stage 的内容，限定改动文件名与 reverse-apply 检查也不能证明文件中没有额外改动。必须核对 stage HEAD、全部差异内容、index/worktree 和递归子模块。不要发明只有 include/lib 路径、无法追溯 commit 的旁路。关闭时应排除 backend、`RemotePlaySource`、Remote Play UI 和相应测试，或者提供完整的编译期 disabled 实现。
+Fetch/refinement when enabled `services/remoteplay-probe/NativeChiaki.cmake` of reality `add_subdirectory()` Connection method, direct link `chiaki-lib`;Do not copy the complete target definition of the probe to the main project as it is. The existing provenance check still needs to be fixed: the HEAD of clean verify checkout cannot prove the content of another stage, and the restricted file name change and reverse-apply checks cannot prove that there are no additional changes in the file. Stage HEAD, all diffs, index/worktree and recursive submodules must be checked. Don't invent a bypass that only has the include/lib path and cannot trace commits. Backend and backend should be excluded when closing.`RemotePlaySource`, Remote Play UI and corresponding tests, or provide a complete compile-time disabled implementation.
 
-`scripts/build.ps1` 还没有传 Remote Play 参数。应检测上述三个本机目录，在明确启用时追加 CMake 参数。不要把机器路径写进 `CMakePresets.json`。本机 Ninja/MSVC 曾受代码页 936 的 `/showIncludes` 影响并生成缺失的 `rules.ninja`；构建批处理先执行 `chcp 65001 >nul`，并使用 Windows本地 TEMP。
+`scripts/build.ps1` The Remote Play parameter has not been passed yet. The above three native directories should be detected and CMake parameters appended when explicitly enabled. Do not write the machine path into `CMakePresets.json`. Native Ninja/MSVC was affected by code page 936 `/showIncludes` affect and generate missing `rules.ninja`;Build batch processing and execute it first `chcp 65001 >nul`, and use Windows native TEMP.
 
-## 8. 主程序接线方案
+## 8. Main program wiring scheme
 
-### 8.1 请求模型
+### 8.1 Request model
 
-`EngineController::open(HWND, path, options)` 现在靠字符串前缀识别采集卡，不适合塞入密钥。增加独立入口：
+`EngineController::open(HWND, path, options)` Currently, the capture card is identified by the string prefix, which is not suitable for inserting the key. Add independent entrance:
 
 ```cpp
 void openRemotePlay(
@@ -274,11 +274,11 @@ void openRemotePlay(
     PlayerOptions options);
 ```
 
-`PairingCredentials` 是 move-only，现有 `post(std::function<void()>)` 要求闭包可复制。不要为了方便把凭据类型改成可复制。可把请求放入 `std::shared_ptr<RemotePlayConnectDesc>`，闭包复制 shared_ptr，worker 取得后立刻移动到只属于本次会话的对象，并在关闭时清零。更彻底的方案是让任务队列支持 move-only callable，但不要在本次顺手重写整个 dispatcher。
+`PairingCredentials` is move-only, existing `post(std::function<void()>)` Requires closures to be copyable. Don't change the credential type to copyable just for convenience. Requests can be placed in `std::shared_ptr<RemotePlayConnectDesc>`, the closure copies the shared_ptr, and immediately moves it to the object that belongs only to this session after the worker obtains it, and clears it when it is closed. A more thorough solution is to make the task queue support move-only callable, but don't rewrite the entire dispatcher this time.
 
-### 8.2 统一 run 路径
+### 8.2 Unify run paths
 
-不要新增一份 `runRemotePlay()` 复制约千行播放循环。将 source 选择收敛为内部 `OpenRequest`/variant：
+Don't add a new one `runRemotePlay()` Copy about a thousand lines of playback loop. Converge source selection to internal `OpenRequest`/variant: 
 
 ```text
 Local file/image request
@@ -286,17 +286,17 @@ Capture request
 RemotePlay request
 ```
 
-完成 source 创建和 open/connect 后，仍走同一个 extent、ResolutionPlan、EnhanceGraph、LiveGpuScheduler、FrameFlowWindow 和 VideoPresenter。Remote Play 需要与 physical capture 一样走实时 admission/latest-deadline 策略，但 source identity 必须保持 `SourceKind::RemotePlay`，不能把它伪装成 CaptureCard。
+After completing source creation and open/connect, still use the same extent, ResolutionPlan, EnhanceGraph, LiveGpuScheduler, FrameFlowWindow and VideoPresenter. Remote Play needs to follow the same real-time admission/latest-deadline policy as physical capture, but source identity must be maintained `SourceKind::RemotePlay`, it cannot be disguised as a CaptureCard.
 
-`gd.rgbInput`、`gd.yuy2Input` 必须根据实际解码 AVFrame 格式设置。源码已确认现有 `EnhanceGraph.cpp:818` 支持 YUV420P/YUVJ420P/NV12 的上传路径，不要另加一套重复颜色转换。图在 `:663` 会通过 `resolveFrameColor` 读取明确 VUI，能缓解 source 未解析颜色的问题；但 source 当前的 720p BT.601 fallback 错误，VUI 缺省时会透传到图。需在 source 输出统一正确的 metadata、assumed 标记，并验证未知格式/不支持 HDR 的拒绝行为。
+`gd.rgbInput`, `gd.yuy2Input` Must be set according to the actual decoded AVFrame format. The source code has been confirmed to be available `EnhanceGraph.cpp:818` Supports the upload path of YUV420P/YUVJ420P/NV12. Do not add another set of repeated color conversions. Pictured in `:663` will pass `resolveFrameColor` Reading the clear VUI can alleviate the problem of unresolved colors in the source; however, the current 720p BT.601 fallback error in the source will be transparently transmitted to the image by default in the VUI. It is necessary to output uniform and correct metadata and assumed tags in the source, and verify the rejection behavior of unknown formats/unsupported HDR.
 
-新增独立解码 owner 是实时集成的必要环节：Chiaki 网络回调只投递，CPU owner 按压缩参考顺序持续解码，再通过现有 `LatestMailbox<owned AVFrame>` 或同等有界候选把解码结果交给唯一 GPU owner。保持同一个引擎/graph/presenter，不等于把协议、解码和慢 NR 全串在一个线程。当前 source 的 FFmpeg 工作就在 `read()` 内；若直接由每次增强后调用一次 read，4 个 AU/100ms 队列会在 GPU 欠速时反复溢出并等待 IDR，不能靠扩大队列解决。
+The new independent decoding owner is a necessary link for real-time integration: Chiaki network callbacks are only delivered, and the CPU owner continues to decode in the compression reference order, and then passes the existing `LatestMailbox<owned AVFrame>` Or equivalent bounded candidates hand the decoded results to the sole GPU owner. Keeping the same engine/graph/presenter does not mean stringing the protocol, decoding and slow NR all in one thread. The FFmpeg job of the current source is `read()` within; if read is called directly after each enhancement, the 4 AU/100ms queue will repeatedly overflow and wait for IDR when the GPU is underspeed, which cannot be solved by expanding the queue.
 
-### 8.3 实时调度和 reset
+### 8.3 Real-time scheduling and reset
 
-Remote Play 适用现有实时预览规则：持续欠速时按真实 PTS 均匀跳过过期增强机会，音频保持一倍速，不能堆积无界延迟。网络丢包、IDR 恢复、codec config、分辨率变化、重连和 decoder flush 必须原子 reset SR/NR/FG/NVOF 历史。
+Remote Play is applicable to the existing real-time preview rules: when the speed is continuous, the real PTS will be used to evenly skip expired enhancement opportunities, the audio will remain at one speed, and unbounded delays cannot be accumulated. Network packet loss, IDR recovery, codec config, resolution changes, reconnection and decoder flush must atomically reset SR/NR/FG/NVOF history.
 
-至少增加这些 reset cause 的日志：
+At least add these reset cause logs:
 
 ```text
 RemotePlayOpen
@@ -306,13 +306,13 @@ RemotePlayReconnect
 RemotePlayResolutionChange
 ```
 
-如果现有 enum 不允许扩展，映射到已有准确语义并在日志 detail 中标出 remote source；不要写成 Seek。
+If the existing enum does not allow expansion, map to the existing accurate semantics and mark the remote source in the log detail; do not write Seek.
 
-## 9. Remote Play 音频
+## 9. Remote Play Audio
 
-Remote Play PCM 已由 Chiaki 的 Opus decoder callback 产出，不能走文件 `AudioPipeline::open(path)`，也不应该套采集卡 DirectShow 音频类。
+Remote Play PCM has been generated by Chiaki's Opus decoder callback and cannot save files. `AudioPipeline::open(path)`, nor should it cover the capture card DirectShow audio class.
 
-增加 Remote Play 专用音频 owner：
+Add Remote Play dedicated audio owner:
 
 ```text
 wait until first real PCM block is available
@@ -321,81 +321,81 @@ wait until first real PCM block is available
   -> event-driven AudioRenderer::pumpOnce(...)
 ```
 
-具体实现可作为 `RemotePlayAudioSession`，持有 `RemotePlayAudioSource`、`AudioRenderer`、stop token 和线程。WASAPI 对象只在音频 owner 线程创建、pump、reset 和销毁。引擎线程只发布音量、暂停和诊断状态。
+The specific implementation can be as `RemotePlayAudioSession`,hold `RemotePlayAudioSource`, `AudioRenderer`, stop token and thread. WASAPI objects are only created, pumped, reset and destroyed in the audio owner thread. The engine thread only publishes volume, pause, and diagnostic status.
 
-音频以共同相对 PTS 为媒体时钟。视频处理变慢时跳过过期视频机会，不能停 PCM、丢 PCM 或频繁重锚来追逐 5-10 ms 抖动。真正的网络 discontinuity、队列 overflow 或 reconnect 才允许一次受控 reset/re-anchor。把 underrun、buffered ms、音频 PTS、视频 PTS、A/V delta 和 reset 次数放进现有实时状态。
+Audio uses a common relative PTS as the media clock. Skip expired video opportunities when video processing slows down, can't stop PCM, drop PCM, or re-anchor frequently to chase 5-10 ms jitter. True network discontinuity, queue overflow or reconnect only allows a controlled reset/re-anchor. Put underrun, buffered ms, audio PTS, video PTS, A/V delta and reset times into the existing real-time state.
 
-生命周期顺序：停止 Remote Play 音频线程并 shutdown endpoint，然后停止/加入 Chiaki session，最后销毁 source。不能让音频线程在 source 析构后继续调用 `pullAudio()`。
+Lifecycle sequence: stop the Remote Play audio thread and shutdown endpoint, then stop/join the Chiaki session, and finally destroy the source. The audio thread cannot be allowed to continue calling after source is destroyed `pullAudio()`. 
 
-## 10. 配对、凭据和 UI
+## 10. Pairing, Credentials and UI
 
 ### 10.1 DPAPI profile
 
-实现独立的 `RemotePlayProfileStore`：
+achieve independence `RemotePlayProfileStore`: 
 
-- profile 元数据可保存 nickname、host、MAC、最后使用的 video profile。
-- Account ID、registration key、session key 使用 Windows DPAPI `CryptProtectData`，绑定当前用户。
-- 磁盘文件写到 `runtime::localDataDirectory()` 下的 Remote Play 子目录。
-- 使用原子临时文件 + rename，设置合理 ACL；解析长度严格有界。
-- 解密后的 buffer 和临时 `PairingCredentials` 用后立即清零。
-- 禁止写入 INI、命令行、环境变量、日志、崩溃诊断或 UI 文本。
+- Profile metadata can save nickname, host, MAC, and the last used video profile.
+- Account ID, registration key, session key use Windows DPAPI `CryptProtectData`, bind the current user.
+- disk file written to `runtime::localDataDirectory()` Remote Play subdirectory under.
+- Use atomic temporary files + rename, set reasonable ACL; parse length is strictly bounded.
+- Decrypted buffer and temporary `PairingCredentials` Clear immediately after use.
+- Writing to INI, command line, environment variables, logs, crash diagnostics, or UI text is prohibited.
 
-### 10.2 配对流程
+### 10.2 Pairing process
 
-`pairLocalPs5()` 是同步所有权操作，最长可到 30 秒，必须在独立 setup worker 执行。UI 提供取消，退出窗口时 request stop 并等待 worker 清理。不能在 HWND 线程调用。
+`pairLocalPs5()` This is a synchronous ownership operation that can take up to 30 seconds and must be performed on a separate setup worker. The UI provides cancellation, request stop when exiting the window and wait for the worker to clean up. Cannot be called on the HWND thread.
 
-首版页面至少包含：
+The first page contains at least:
 
-- 手动 IP/主机名。
-- PSN Account ID，支持当前校验器接受的十进制或 Base64。
-- PS5 显示的 8 位配对码，保留前导零。
-- 配对、取消。
-- 已保存主机列表：连接、删除、重新配对。
-- 720p/1080p、30/60、H.264/H.265 和 bitrate 选择。
-- 连接状态：正在连接、等待首帧、串流中、需要登录 PIN、失败码。
+- Manual IP/Hostname.
+- PSN Account ID, supports decimal or Base64 as accepted by the current validator.
+- The 8-digit pairing code displayed by the PS5, leading zeros retained.
+- Pair, cancel.
+- List of saved hosts: connect, delete, re-pair.
+- 720p/1080p, 30/60, H.264/H.265 and bitrate options.
+- Connection status: Connecting, waiting for first frame, streaming, login PIN required, failure code.
 
-Remote Play 应作为专业模式左侧 rail 的独立入口，不要塞进“采集卡”弹窗。日常模式可以在已有空页面增加“PS5 串流”命令，但精细连接参数放专业模式。
+Remote Play should be used as an independent entrance to the left rail of professional mode, and should not be inserted into the "capture card" pop-up window. In the daily mode, you can add the "PS5 streaming" command to the existing empty page, but the fine connection parameters are left in the professional mode.
 
-### 10.3 发现和唤醒
+### 10.3 Discovery and awakening
 
-先完成手动 IP 的真实连接，再接 discovery/wakeup。复用固定 chiaki-ng commit 的 discovery 和 wakeup API，不抄 chiaki-ng GUI/Qt 页面。发现结果是易变网络状态，不能直接覆盖持久 profile。唤醒失败不应删除配对凭据。
+Complete the real connection of the manual IP first, and then connect to discovery/wakeup. Reuse the discovery and wakeup APIs of fixed chiaki-ng commit, and do not copy the chiaki-ng GUI/Qt page. The discovery result is a volatile network state and cannot directly override the persistent profile. Failure to wake up should not delete pairing credentials.
 
-## 11. 手柄
+## 11. Handle
 
-`InputGate` 只做 generation、焦点和 stale timeout 门控，不负责发现设备。需要新增设备服务，把 Windows 手柄状态映射到 `remoteplay::ControllerState`，在 session owner 线程调用 `backend_.submitController()`。
+`InputGate` Only performs generation, focus and stale timeout gating, and is not responsible for discovering devices. It is necessary to add a new device service and map the Windows controller status to `remoteplay::ControllerState`, called in the session owner thread `backend_.submitController()`. 
 
-最低行为：
+Minimum behavior:
 
-- 有焦点时按固定频率采样并去重发送。
-- 窗口失焦、设备拔出、停止、重连时立即发送一次中立状态。
-- 输入线程不能等待 GPU 或网络 callback。
-- 连接代次变化时旧输入不能进入新 session。
-- 先覆盖常用按键、双摇杆、L2/R2、方向键、Options/Create、PS、触摸板点击。
+- When there is focus, the sample is sampled at a fixed frequency and sent without duplicates.
+- A neutral status is sent immediately when the window is out of focus, the device is unplugged, stopped, or reconnected.
+- Input threads cannot wait for GPU or network callbacks.
+- When the connection generation changes, old input cannot enter the new session.
+- First cover the commonly used buttons, dual joysticks, L2/R2, direction keys, Options/Create, PS, and touchpad clicks.
 
-可以选 SDL 或 Windows 原生 GameInput/XInput，但只能引入一套明确依赖。若使用 SDL，记录版本、许可证、构建和 Release 文件；不要把 chiaki-ng GUI 整体编进 Veyra。
+You can choose SDL or Windows native GameInput/XInput, but you can only introduce an explicit set of dependencies. If using SDL, document version, license, build and Release files; do not integrate the chiaki-ng GUI entirely into Veyra.
 
-## 12. 推荐施工顺序
+## 12. Recommended construction sequence
 
-每一步通过后再进入下一步，单次测试不超过 300 秒。
+After passing each step, you can proceed to the next step. A single test should not exceed 300 seconds.
 
-1. **源层正确性**：首先修 H.264 config/AU 首帧失败；然后按第 18 节修 PCM cursor/共同音频锚点、元数据与解码 PTS、尺寸/颜色、IDR/恢复、首帧状态、48 kHz/音频段重启和清理失败。
-2. **源层测试**：给上述每个缺陷写独立回归；增加真实 FFmpeg config + AU 解码 fixture，验证输出帧数、PTS、flush 和尺寸变化。
-3. **生产 CMake**：显式 option，固定上游验证，主项目链接真实 `chiaki-lib`，更新 `scripts/build.ps1`，Remote Play OFF/ON 两种全新构建都通过。
-4. **引擎接线**：新增安全的 remote open request，复用同一 run loop、增强图、实时调度、reset 和诊断。
-5. **音频**：专用 owner thread + AudioRenderer，共同 PTS，停止/重连完整生命周期。
-6. **DPAPI 和配对 UI**：后台配对、取消、保存主机、连接/删除/重配。
-7. **发现、唤醒和手柄**：手动 IP 基线通过后再加；后台 owner 须能接收 login PIN、IDR、控制输入且不能等待 GPU。当前 source 还没有公开这些控制入口。
-8. **离线总回归**：Remote Play tests、source tests、engine tests、UI smoke、`scripts/gates/delivery.ps1`。
-9. **PS5 实机验收**：视频、音频、手柄、断线恢复、暂停/停止、NR/SR/FG、OBS、窗口调整和延迟。
-10. **许可证和提交**：补 notices、exact source/build recipe，扫描 Git 不含凭据/依赖/二进制；经用户明确授权后才能 push 或 Release。
+1. **Source layer correctness**: First fix H.264 config/AU first frame failure; then fix PCM cursor/common audio anchor point, metadata and decoding PTS, size/color, IDR/recovery, first frame status, 48 kHz/audio segment restart and cleanup failure according to Section 18.
+2. **Source layer testing**: Write independent regression for each of the above defects; add real FFmpeg config + AU decoding fixture to verify the output frame number, PTS, flush and size changes.
+3. **Production CMake**: explicit option, fixed upstream validation, main project link real `chiaki-lib`,renew `scripts/build.ps1`, Remote Play OFF/ON Both new builds pass.
+4. **Engine wiring**: Add a new secure remote open request to reuse the same run loop, enhanced graph, real-time scheduling, reset and diagnosis.
+5. **Audio**: Dedicated owner thread + AudioRenderer, common PTS, stop/reconnect complete life cycle.
+6. **DPAPI and Pairing UI**: Background pairing, cancel, save host, connect/delete/reconfigure.
+7. **Discovery, Wake and Handle**: Added after manual IP baseline is passed; background owner must be able to receive login PIN, IDR, control input and cannot wait for GPU. Currently the source does not expose these control entries.
+8. **Offline total regression**: Remote Play tests, source tests, engine tests, UI smoke,`scripts/gates/delivery.ps1`. 
+9. **PS5 actual machine acceptance**: video, audio, controller, disconnection recovery, pause/stop, NR/SR/FG, OBS, window adjustment and delay.
+10. **License and Submission**: Supplement notices, exact source/build recipe, scan Git without credentials/dependencies/binaries; push or release only after explicit authorization from the user.
 
-不要先写完整 UI 再回头修 PTS，也不要先接硬件解码。首个实机基线使用当前软件解码，先证明协议、时序和生命周期正确；基线稳定后再评估 D3D12VA 零拷贝是否值得做。
+Don't write the complete UI first and then go back to fix the PTS, and don't connect the hardware decoding first. The first real machine baseline is decoded using the current software to first prove that the protocol, timing and life cycle are correct; after the baseline is stable, we can then evaluate whether D3D12VA zero copy is worth doing.
 
-## 13. 构建命令
+## 13. Build command
 
-### 13.1 离线 core
+### 13.1 Offline core
 
-在已配置 MSVC 的 x64 Developer PowerShell：
+In x64 Developer PowerShell with MSVC configured:
 
 ```powershell
 powershell.exe -NoProfile -File scripts/remoteplay/test-core.ps1 `
@@ -404,9 +404,9 @@ powershell.exe -NoProfile -File scripts/remoteplay/test-core.ps1 `
   -Configuration Release
 ```
 
-### 13.2 原生 Chiaki probe
+### 13.2 Native Chiaki probe
 
-若现有 stage 已在，不要删除或覆盖，脚本会验证补丁：
+If the existing stage already exists, do not delete or overwrite it. The script will verify the patch:
 
 ```powershell
 powershell.exe -NoProfile -File scripts/remoteplay/build-native.ps1 `
@@ -419,11 +419,11 @@ powershell.exe -NoProfile -File scripts/remoteplay/build-native.ps1 `
   -PkgConfigPath C:/veyra-deps/vcpkg/downloads/tools/msys2/3e71d1f8e22ab23f/mingw64/bin/pkg-config.exe
 ```
 
-前版漏掉后两项，在相同机器全新配置目录真实复现 `Could not find protoc`（exit 1）；不能依赖 `native-fresh5` 的旧 cache。以上路径来自成功目录的 CMakeCache，换机需要定位实际工具。二次审计仅复现旧命令的失败，没有重新执行这份修订命令的完整 248 步构建。
+The last two items were missed in the previous version and can be reproduced in the new configuration directory of the same machine. `Could not find protoc`(exit 1); cannot be relied upon `native-fresh5` old cache. The above path comes from the CMakeCache of the success directory. You need to locate the actual tools when changing machines. The secondary audit only reproduced the failure of the old command, without re-executing the complete 248-step build of this revised command.
 
-### 13.3 主项目
+### 13.3 Main project
 
-用户可能仍在运行旧 `out/build/x64-release/veyra.exe`。使用新目录：
+Users may still be running old `out/build/x64-release/veyra.exe`. Use new directory:
 
 ```powershell
 powershell.exe -NoProfile -File scripts/build.ps1 `
@@ -432,127 +432,127 @@ powershell.exe -NoProfile -File scripts/build.ps1 `
   -BuildDirectory "C:/Users/123/Desktop/Veyra DLSS Video Player/out/build/remoteplay-main-fresh"
 ```
 
-完成生产 CMake 接线后，命令必须在 Remote Play ON 和 OFF 两种模式分别执行。ON 模式的具体参数应由更新后的 `scripts/build.ps1` 生成，不要手写不可审计的 `.lib` 旁路。
+After completing the production CMake wiring, the command must be executed in Remote Play ON and OFF modes respectively. The specific parameters of the ON mode should be changed from the updated `scripts/build.ps1` Generate, do not handwrite non-auditable `.lib` bypass.
 
-## 14. 验收矩阵
+## 14. Acceptance Matrix
 
-| 项目 | 当前 | 完成标准 |
+| project | current | Completion standards |
 |---|---|---|
-| Offline core | PASS 67/67 | 新回归加入后仍全绿 |
-| Native Chiaki init | PASS | 固定 commit、真实库、干净 source 复现 |
-| Production OFF build | 未形成稳定配置 | 全新目录构建和原有 gate 通过 |
-| Production ON build | 未完成 | `veyra.exe` 链接真实 chiaki-lib |
-| FFmpeg 合成真 AU 解码 | 审计失败：split H.264 首帧、重排 PTS | 修复后 H.264/H.265 fixture 帧数和 PTS 正确；PS5 输入单独验收 |
-| Pairing | 未执行 | 后台配对、取消、DPAPI 保存成功 |
-| PS5 video | 未执行 | 连续画面、真实分辨率/帧率、断线可恢复 |
-| PS5 audio | 未执行 | 48 kHz 连续、无 PCM 尾丢失、A/V 维持同步 |
-| Controller | 未执行 | 常用输入、失焦/拔插归零、无 stuck input |
-| EnhanceGraph | 未执行 | NR/SR/FG 复用同图且 reset 正确 |
-| OBS/window/fullscreen | 未执行 | Windows Graphics Capture 可见，调整窗口稳定 |
-| Latency | 未执行 | 分别测回调后排队、解码、增强、呈现及软件总延迟；PS5渲染/编码/网络与屏幕扫描无证据时明确未测，不能把回调时刻冒充源端时间 |
-| License/package | 未完成 | AGPL 对应源码、notices、依赖清单和包扫描完整 |
+| Offline core | PASS 67/67 | After the new return is added, it is still all green |
+| Native Chiaki init | PASS | Fixed commit, real library, clean source reproduction |
+| Production OFF build | No stable configuration has been formed | New directory construction and original gate passing |
+| Production ON build | Not completed | `veyra.exe` Link to real chiaki-lib |
+| FFmpeg synthesizes true AU decoding | Audit failure: split H.264 first frame, rearrange PTS | After repair, H.264/H.265 fixture frame number and PTS are correct; PS5 input is individually accepted |
+| Pairing | Not executed | Background pairing, cancellation, DPAPI save successfully |
+| PS5 video | Not executed | Continuous pictures, real resolution/frame rate, recoverable after disconnection |
+| PS5 audio | Not executed | 48 kHz continuous, no PCM tail loss, A/V maintained sync |
+| Controller | Not executed | Commonly used inputs, out of focus/reset to zero by plugging and unplugging, no stuck input |
+| EnhanceGraph | Not executed | NR/SR/FG reuse the same image and the reset is correct |
+| OBS/window/fullscreen | Not executed | Windows Graphics Capture is visible and the adjustment window is stable |
+| Latency | Not executed | Queuing, decoding, enhancement, rendering and total software delay after callback are respectively measured; PS5 rendering/encoding/network and screen scanning are clearly not measured if there is no evidence. The callback time cannot be passed off as the source time. |
+| License/package | Not completed | AGPL corresponds to complete source code, notices, dependency list and package scanning |
 
-## 15. 许可证和安全边界
+## 15. Licensing and Security Boundaries
 
-chiaki-ng 固定提交的许可证是 `AGPL-3.0-only`，附 OpenSSL exception。Veyra 当前根许可证是 GPLv3。把 Chiaki 链接进发布的 Veyra 组合程序时，不能只保留当前 GPL 文件并声称已经满足要求；发布物需要履行适用于组合程序的 AGPL 条款，提供用于构建该二进制的完整对应源码、Veyra 修改、Chiaki 固定源码/补丁、构建脚本和许可证/例外文本。发布前应把准确归因加入 `THIRD_PARTY_NOTICES.md`，并由项目维护者确认整个发行方式。
+The license for chiaki-ng fixed commits is `AGPL-3.0-only`, with OpenSSL exception. Veyra's current root license is GPLv3. When linking Chiaki into a released Veyra package, you can't just keep the current GPL files and claim to have met the requirements; the release needs to fulfill the terms of the AGPL applicable to the combined program, providing the complete corresponding source code used to build the binary, Veyra modifications, Chiaki fixed source code/patches, build scripts, and license/exception text. Accurate attribution should be added before publishing `THIRD_PARTY_NOTICES.md`, and the entire distribution method is confirmed by the project maintainer.
 
-允许参考或调用 chiaki-ng 的协议库，不等于可以机械复制它的 Qt GUI。若复制任何上游实现，保留版权、来源路径和修改记录。优先调用 upstream `chiaki-lib` API，并独立实现 Veyra UI/engine adapter。
+Allowing reference or calling chiaki-ng's protocol library does not mean that its Qt GUI can be mechanically copied. If any upstream implementation is copied, the copyright, source path, and modification records are retained. Call upstream first `chiaki-lib` API, and independently implement the Veyra UI/engine adapter.
 
-严禁：
+Strictly prohibited:
 
-- 提交 `C:\veyra-deps`、stage、静态依赖、构建目录或用户提供包中的缓存。
-- 提交 Account ID、registration key、session key、配对码、PS5 MAC、抓包或含密钥日志。
-- 直接转发 Chiaki 原始日志或 hexdump；当前 backend 故意只计 warning/error。
-- 把 NVIDIA SDK、runtime、模型或其他本机二进制混入 Remote Play 源码提交。
-- 未经用户明确授权 push、创建 Release 或上传任何二进制。
+- submit `C:\veyra-deps`, stages, static dependencies, caches in build directories or user-provided packages.
+- Submit Account ID, registration key, session key, pairing code, PS5 MAC, packet capture or key log.
+- Directly forward Chiaki original logs or hexdump; the current backend deliberately only counts warning/error.
+- Mix NVIDIA SDK, runtime, models or other native binaries into Remote Play source code submissions.
+- Push, create a Release, or upload any binary without explicit authorization from the user.
 
-## 16. 对抗式检查清单
+## 16. Confrontation Checklist
 
-下一位 Agent 每次声称完成前都要反问并给证据：
+The next Agent must ask questions and give evidence every time before claiming completion:
 
-- 初始化通过是否被误说成 PS5 已连接？
-- 收到压缩包是否被误说成解码帧已显示？
-- `SourceReadStatus::Frame` 是否真的带有效 AVFrame、真实 PTS 和正确 pixel format？
-- 处理欠速时是否在丢过期视频机会，而不是堆积延迟、停音频或丢 PCM？
-- 断线/重连时旧 callback、音频和手柄是否可能进入新 generation？
-- UI 是否在等待 30 秒同步 pairing？
-- 运行目录是否因 DLL/依赖搜索顺序加载了未审计文件？
-- Git diff 是否包含凭据、上游 checkout、SDK、DLL、LIB、PDB、日志或抓帧？
-- AGPL 对应源码是否与发布二进制完全一致？
+- Is the initialization passed mistakenly said that the PS5 is connected?
+- Is the receipt of a compressed packet mistakenly stated as a decoded frame being displayed?
+- `SourceReadStatus::Frame` Does it really come with valid AVFrame, real PTS and correct pixel format?
+- Are you throwing away expired video opportunities when dealing with underclocking, rather than piling up lag, stalled audio, or missing PCM?
+- Is it possible for old callbacks, audio and controllers to enter the new generation when disconnected/reconnected?
+- Is the UI waiting 30 seconds for synchronized pairing?
+- Does the run directory have unaudited files loaded due to DLL/dependency search order?
+- Does the Git diff include credentials, upstream checkout, SDK, DLL, LIB, PDB, logs, or frame grabs?
+- Is the source code corresponding to AGPL exactly the same as the released binary?
 
-任何一项没有证据就保持 `NOT_RUN` 或 `INCOMPLETE`，不得用“应该可用”代替。
+Maintain any item without evidence `NOT_RUN` or `INCOMPLETE`, must not be replaced by "should be available".
 
-## 17. 下一步唯一任务
+## 17. The only next step
 
-只做第 6、18 节的源层正确性修复和对应测试。先写出当前会失败的真实 H.264 config/AU 测试，再修首帧；不要先接 UI。完成门槛：
+Only do the source layer correctness repair and corresponding testing in Sections 6 and 18. First write the real H.264 config/AU test that will currently fail, and then fix the first frame; do not connect to the UI first. Completion threshold:
 
-1. 配置与真实 AU 可解码，H.264/H.265 及更新配置均有独立证据。
-2. PCM 任意分块拉取不丢样本；固定锚点加样本偏移，连续段、溢出和重启不混接。
-3. 解码实际尺寸/颜色与 source/graph 契约一致；重建无 frame 泄漏。
-4. 第一张真实解码帧进入 Streaming；IDR 确实转发，解码可恢复错误不直接终止整个播放器。
-5. decoder delay/重排不会配错 PTS，真实帧号完整展开；没有源时间则标记本机估计。
-6. 48 kHz 契约和同格式音频重启正确；停止失败不得冒充已停止，凭据及时清零。
-7. core、新增 source tests、既有 23 项文件 source 回归通过；故障复现日志不能作为成功测试计数。
+1. Configuration and real AU decodable, H.264/H.265 and newer configurations have independent evidence.
+2. PCM pulls in any block without losing samples; fixed anchor point plus sample offset, no mixing of continuous segments, overflows and restarts.
+3. Decoded actual size/color consistent with source/graph contract; reconstructed without frame leaks.
+4. The first real decoded frame enters Streaming; the IDR is indeed forwarded, and decoding recoverable errors do not directly terminate the entire player.
+5. Decoder delay/rearrangement will not mismatch PTS, the real frame number is fully expanded; without source time, the native estimate is marked.
+6. The 48 kHz contract and audio in the same format are restarted correctly; if the stop fails, it must not be pretended to have been stopped, and the credentials are cleared in time.
+7. core, new source tests, existing 23 file source regressions passed; fault recurrence logs cannot be counted as successful tests.
 
-完成后把命令、退出码、日志路径和仍未执行的硬件项追加到 `docs/WORKLOG.md`，再进入生产 CMake 接线。
+After completion, append the command, exit code, log path, and hardware items that have not yet been executed to `docs/WORKLOG.md`, and then enter the production CMake wiring.
 
-## 18. 2026-09-11 二次代码审计（用户要求交给其他 Agent 修）
+## 18. 2026-09-11 Second code audit (user’s request is handed over to other Agents for repair)
 
-### 18.1 审查范围、代码来源与结论
+### 18.1 Review Scope, Code Sources and Conclusions
 
-这轮审查从用户要求移植 Remote Play 的存档 `0f78cc29` 起覆盖全部工作树增量：根 CMake、`FramePacket.h`、全部 Remote Play header/cpp、`RemotePlaySource`、独立 probe、67 项 core tests、构建脚本和 MSVC patch，并核对用户 Code 01 原包、固定 Chiaki 上游与现有 EnhanceGraph/AudioRenderer 接口。是本 Agent 的重新审查，没有第二位 Reviewer，也不能根据截图确认平台路由到过哪个模型。
+This round of review comes from an archive of users requesting a port of Remote Play `0f78cc29` Cover all working tree increments: root CMake,`FramePacket.h`, all Remote Play header/cpp,`RemotePlaySource`, independent probe, 67 core tests, build scripts and MSVC patches, and check the user's Code 01 original package, fixed Chiaki upstream and existing EnhanceGraph/AudioRenderer interface. This is a re-review of this Agent. There is no second Reviewer, and it is impossible to confirm which model the platform has routed to based on the screenshots.
 
-按 UTF-8 文本统一换行后比较，原包的 core headers、Validation/Timeline/Ingress/Registration 和 CoreTests 没有实质改写；移植中实质改写了 `ChiakiBackend.cpp`、native 构建/probe，新增 `RemotePlaySource`、根 CMake 接线、SourceKind 和 MSVC patch。逐字节初比把 CRLF 差异也计入 changed，因此以 `origin-comparison-normalized.json` 为准。原包 `prepare_chiaki.py`、`chiaki_metadata_patch.json` 和 `PatchToolsTests.py` 没有进入当前工作树，文档仍引用它们是错误。
+After comparing the text with UTF-8 unified line breaks, the core headers, Validation/Timeline/Ingress/Registration and CoreTests of the original package have not been substantially rewritten; they have been substantially rewritten during the transplant. `ChiakiBackend.cpp`, native build/probe, new `RemotePlaySource`, root CMake wiring, SourceKind and MSVC patches. The byte-by-byte initial comparison also includes the CRLF difference as changed, so the `origin-comparison-normalized.json` shall prevail. original package `prepare_chiaki.py`, `chiaki_metadata_patch.json` and `PatchToolsTests.py` It is an error for documents to still reference them without entering the current working tree.
 
-**结论：基础模块可以保留；不能把这一批代码直接接 UI 后交付。** 问题集中在真实数据适配层、原包元数据契约被移除以及文档/测试覆盖误读。下面区分实际失败、静态确认、接线后才触发的风险；不把尚未实现的 UI/手柄说成“写坏了”。
+**Conclusion: The basic modules can be retained; this batch of code cannot be directly connected to the UI and then delivered. ** The problems focus on the real data adaptation layer, the removal of the original package metadata contract and the misreading of documentation/test coverage. The following distinguishes the risks of actual failure, static confirmation, and triggering after wiring; do not describe the UI/controller that has not yet been implemented as "badly written."
 
-### 18.2 缺陷清单与修复要求
+### 18.2 Defect List and Repair Requirements
 
-| 编号 | 优先级 | 位置（审计时行号） | 确认的问题与触发 | 下一位 Agent 的动作 |
+| serial number | priority | Location (line number at the time of audit) | Confirmed issues and triggers | The action of the next Agent |
 | --- | --- | --- | --- | --- |
-| R01 | P1 | `RemotePlaySource.cpp:296` | 配置头独立 send 导致合法 H.264 首帧 Error；真实 FFmpeg 已复现 | 明确 config/AU 输入契约，首帧/配置更新均写真解码回归；见第 6 节 |
-| R02 | P1 | `RemotePlaySource.cpp:320–346` | PCM block 尾部永久丢弃；480 帧分两次拉取只得到 100 帧 | 保存 block/cursor，任何合法拉取粒度总样本一致 |
-| R03 | P1 | `RemotePlaySource.cpp:329`、`Timeline.cpp:44` | source 输出绝对 PTS；旧交接的“当前 arrival＋累计样本”方案又会双重计时 | 固定音频段锚点＋样本偏移；处理首样本非零、断点，不混拼时间段 |
-| R04 | P1 | `RemotePlaySource.cpp:206–227` | 解码输出一律套当前输入 packet；B 帧样本 10 张输出全部错配 PTS；多帧注释与实际相同 PTS 也不一致 | 有界元数据匹配和真实 send/receive adapter；不能拿独立 FakeCodec 测试代替 source 测试 |
-| R05 | P1 | `ChiakiBackend.cpp:77–91,152` | 原包 metadata callback 被替换为普通回调，wireFrameIndex 永远缺失，width/height 用请求值冒充实际值 | 恢复经过审查的元数据通道，或实现并证明等价的受限方案；不要整包 apply 覆盖修订 |
-| R06 | P1 | `RemotePlaySource.cpp:282,286,219` | decoderReady 后不再调用 openDecoder；reset 只 flush。实际尺寸变化未更新 SourceInfo/Resize/graph 契约；观测 info.width=1920 而 AVFrame.width=1280 | 首帧按实际帧建立图，配置/尺寸改变发原子重建；先拒绝不匹配，防 YUV 上传使用错误 buffer/stride |
-| R07 | P1 | `RemotePlaySource.cpp:275–302` | 没有消费 takeIdrRequest；可恢复 decode error 虽 requireKeyframe 却返回终止性 Error | owner 周期转发 IDR，区分恢复中的 Waiting 与致命错误；真实错误码、节流、取消/恢复超时需可观测 |
-| R08 | P1 | `ChiakiBackend.cpp:94–97`、`VideoIngress.cpp:111–112` | 同格式 Opus settings 重来会把 sampleIndex 归零，AudioIngress 的 nextSample 仍为旧值；标记 discontinuity 也被判乱序拒绝，静音直到计数追上 | 使用明确音频段/代次重启或连续计数契约；不能仅凭任意乱序块带 discontinuity 就接受旧数据 |
-| R09 | P1 | `RemotePlaySource.cpp:353–358,89–95` | stop 返回值丢弃，未确认 join 就标 Idle 并丢 token；后续重连失败，可能隔离泄漏旧 session | 成功和失败清理分别建状态机；wrong-owner/join/启动失败注入测试，失败不重新连接 |
-| R10 | P1（接线门槛） | 根 `CMakeLists.txt:412–441` | 默认无条件编入 source，却条件性定义其 backend；没人引用时静态库能藏住未解析符号；ON 也没有正式选项/依赖闭环 | 生产 OFF/ON 全新构建，ON 可执行文件真实引用/链接 source，完整依赖 target 和构建参数 |
-| R11 | P2 | `RemotePlaySource.cpp:168` | decoder 真正重建时覆写旧 AVFrame 指针，未 free；当前 read 的重建缺陷还把它部分掩盖 | RAII/先释放；在修 R06 后加重复重建/分配失败回归 |
-| R12 | P2 | `RemotePlaySource.cpp:262–311` | 成功交付真实帧仍不调用 decodedFrameReady；观测 Frame 返回、状态仍 WaitingFirstFrame | 两处交付路径统一更新状态，generation 一致，失败/恢复不能复活旧帧 |
-| R13 | P2 | `RemotePlaySource.cpp:110,219` | 720p fallback 错设 BT.601；source 不解析 VUI。明确 VUI 会被现有图再次解析缓解，缺省时仍错 | HD SDR fallback BT.709；复用颜色解析并保留 assumed；明确 VUI/缺省 VUI 各测，勿重复色彩转换 |
-| R14 | P2 | `RemotePlaySource.cpp:292–294`、`VideoIngress.cpp:59` | queue 的 16 位展开结果未向 source 传递；source 直接用原始 16 位数，65535→0 后 PTS unknown | 将扩展序号传到 source 并统一使用；当前普通 callback 无 wire index，此项是恢复 R05 后必然暴露的潜伏问题，非已证明当前 PS5 每18分钟卡死 |
-| R15 | P2 | `ChiakiBackend.cpp:94–108`、`RemotePlayAudioSource::pull` | Opus 接受多个 rate，而 AudioRenderer/尾 PTS 写死 48000；有效24k等会以48k解释 | 当前范围显式要求48k且传出失败；或加入真实测试的重采样，不静默按48k播放 |
-| R16 | P2 | `RemotePlaySource.cpp:72–77,348–364` | 手工复制凭据到 request_，成功 close 和部分连接失败不清除，直到下次 connect/最终析构 | 限制凭据所有者和存活时间，及时清零临时/会话副本；当前未发现真实凭据被提交 |
-| R17 | P2 | `NativeChiaki.cmake:10–32`、`build-native.ps1:43–48` | stage 验证只看文件名/补丁可反向应用，不核对完整内容；直接 CMake 未核对 stage HEAD、index/子模块闭环 | 收紧源码构建可追溯性，不是恢复 NVIDIA DLL 加载哈希锁；本次当前 stage 差异全文与审查 patch 一致，没有证据表明已混入异常改动 |
-| R18 | P2 | 第13节旧命令、`NATIVE_GATE.md`、`SOURCES_CODE01.md`、`dependency-lock.json` | 旧命令缺 protoc（已复现配置失败），文档引用不存在 metadata 脚本；probe 固定输出容易误读为回调验证 | 本轮已修交接/文档入口；后续改 native probe 文案、构建依赖发现和相应测试/机器可读状态 |
+| R01 | P1 | `RemotePlaySource.cpp:296` | Independent send of configuration header leads to legal H.264 first frame Error; real FFmpeg has reproduced it | Clarify the config/AU input contract, first frame/configuration updates are all photo decoding returns; see Section 6 |
+| R02 | P1 | `RemotePlaySource.cpp:320–346` | The tail of the PCM block is permanently discarded; 480 frames are pulled twice and only 100 frames are obtained. | Save block/cursor, the total samples of any legal pull granularity are consistent |
+| R03 | P1 | `RemotePlaySource.cpp:329`, `Timeline.cpp:44` | source outputs absolute PTS; the old handover's "current arrival + accumulated samples" scheme will double time again | Fixed audio segment anchor point + sample offset; handles non-zero first samples and breakpoints, and does not mix time periods |
+| R04 | P1 | `RemotePlaySource.cpp:206–227` | The decoded output always matches the current input packet; all 10 B-frame sample outputs have mismatched PTS; the multi-frame annotation is the same as the actual PTS, and the PTS is also inconsistent. | Bounded metadata matching and real send/receive adapter; cannot replace source test with standalone FakeCodec test |
+| R05 | P1 | `ChiakiBackend.cpp:77–91,152` | The original package metadata callback is replaced by a normal callback, wireFrameIndex is forever missing, and width/height uses the requested value to pretend to be the actual value. | Restore censored metadata channels, or implement and prove equivalent restricted schemes; do not apply the entire package to overwrite revisions |
+| R06 | P1 | `RemotePlaySource.cpp:282,286,219` | openDecoder is no longer called after decoderReady; reset only flushes. SourceInfo/Resize/graph contract not updated for actual size change; observed info.width=1920 and AVFrame.width=1280 | First frame creates the image according to the actual frame, and configures/sizes changes to trigger atomic reconstruction; reject mismatches first to prevent YUV upload from using wrong buffer/stride |
+| R07 | P1 | `RemotePlaySource.cpp:275–302` | No consumption of takeIdrRequest; recoverable decode error although requireKeyframe returns terminating Error | The owner periodically forwards the IDR to distinguish between Waiting and fatal errors during recovery; the real error code, throttling, cancellation/recovery timeout must be observable |
+| R08 | P1 | `ChiakiBackend.cpp:94–97`, `VideoIngress.cpp:111–112` | In the same format, Opus settings will reset the sampleIndex to zero, and the nextSample of AudioIngress will still be the old value; the discontinuity mark will also be rejected out of order, and the sound will be muted until the count catches up. | Use explicit audio segment/generation restart or continuous counting contracts; cannot accept old data just based on arbitrary out-of-order block discontinuity |
+| R09 | P1 | `RemotePlaySource.cpp:353–358,89–95` | The return value of stop is discarded. If the join is not confirmed, it will be marked as Idle and the token will be lost. Subsequent reconnection fails and the old session may be isolated and leaked. | Separate state machines are built for success and failure cleanup; wrong-owner/join/ startup failure is injected into the test, and failure is not reconnected. |
+| R10 | P1 (wiring threshold) | root `CMakeLists.txt:412–441` | The source is unconditionally compiled by default, but its backend is conditionally defined; static libraries can hide unresolved symbols when no one references them; ON has no formal options/dependency closures | Production OFF/ON New build, ON executable file real reference/link source, complete dependence on target and build parameters |
+| R11 | P2 | `RemotePlaySource.cpp:168` | When the decoder is actually reconstructed, it overwrites the old AVFrame pointer and is not free; the reconstruction defect of the current read also partially covers it | RAII/release first; add repeated reconstruction/allocation failure regression after fixing R06 |
+| R12 | P2 | `RemotePlaySource.cpp:262–311` | The real frame is successfully delivered and decodedFrameReady is still not called; the observation Frame returns and the status is still WaitingFirstFrame | The status of the two delivery paths is updated uniformly, and the generation is consistent. Failure/recovery cannot resurrect old frames. |
+| R13 | P2 | `RemotePlaySource.cpp:110,219` | 720p fallback incorrectly sets BT.601; source does not parse VUI. Clarify that VUI will be parsed again by existing graphs, which is still wrong by default. | HD SDR fallback BT.709; reuse color analysis and keep assumed; specify VUI/default VUI for each test, do not repeat color conversion |
+| R14 | P2 | `RemotePlaySource.cpp:292–294`, `VideoIngress.cpp:59` | The 16-bit expansion result of the queue is not passed to the source; the source directly uses the original 16-digit number, and PTS unknown after 65535→0 | Pass the extension serial number to the source and use it uniformly; the current ordinary callback does not have a wire index. This is a potential problem that will inevitably be exposed after restoring R05. It has been proven that the current PS5 freezes every 18 minutes. |
+| R15 | P2 | `ChiakiBackend.cpp:94–108`, `RemotePlayAudioSource::pull` | Opus accepts multiple rates, and the AudioRenderer/tail PTS is hard-coded to 48000; the effective 24k, etc. will be interpreted as 48k | The current range explicitly requires 48k and the outgoing fails; or add resampling of the real test and play in 48k without silence |
+| R16 | P2 | `RemotePlaySource.cpp:72–77,348–364` | Manually copy the credentials to request_, successful close and partial connection failure will not be cleared until the next connect/final destruction | Limit the credential owner and survival time, and clear temporary/session copies in time; no real credentials have been found to be submitted. |
+| R17 | P2 | `NativeChiaki.cmake:10–32`, `build-native.ps1:43–48` | The stage verification only looks at the file name/patch and can be applied in reverse, without checking the complete content; directly CMake does not check the stage HEAD, index/submodule closed loop | Tighten source code build traceability, not restore NVIDIA DLL loading hash lock; the full text of the current stage difference is consistent with the review patch, and there is no evidence that abnormal changes have been mixed in |
+| R18 | P2 | Section 13 Old Orders,`NATIVE_GATE.md`, `SOURCES_CODE01.md`, `dependency-lock.json` | The old command lacks protoc (configuration failure has been reproduced), and the document reference does not exist in the metadata script; the fixed output of the probe is easily misread as callback verification | The handover/document entry has been revised in this round; the native probe copywriting, build dependency discovery and corresponding test/machine-readable status will be revised in the future. |
 
-R02/R03/R04/R06/R07/R11/R12/R14/R16 主要位于移植时新增的 source；R05 是对原包 backend 的实质退化。R08/R15 的基础行为已存在原包，移植者仍需负责在接 AudioRenderer 前修正，不能仅以“另一个 AI 写的”放行。
+R02/R03/R04/R06/R07/R11/R12/R14/R16 are mainly located in the sources added during migration; R05 is a substantial degradation of the original package backend. The basic behavior of R08/R15 already exists in the original package. The transplanter still needs to be responsible for making corrections before connecting to the AudioRenderer, and cannot just release it as "written by another AI".
 
-R06 必须在接 graph 前解决：现有 YUV 分支会按 graph 的 `srcW_/srcH_` 分配/采样，而 source 可能返回另一尺寸的 AVFrame。这里只复现尺寸契约错配，未运行 GPU 越界测试、未声称已发生崩溃。
+R06 must be resolved before connecting to graph: the existing YUV branch will be `srcW_/srcH_` Allocate/sample, while source may return an AVFrame of another size. Only the size contract mismatch is reproduced here, no GPU out-of-bounds test is run, and no crash is claimed.
 
-R05 的普通回调只带数据、frames_lost 和 reference_recovered，不带真实帧号与实际 profile。当前 fallbackSourceIndex 只按被消费 AU 自增，不是远端帧号；FramePacket.sequence 也只是已解码输出编号。不能把本机名义 cadence PTS 当远端原生 PTS 或端到端延迟依据。`TimestampProvenance::LocalEstimated` 在时钟类型中存在，但 source 未把这个来源信息传到产品诊断，后续必须保留。
+The ordinary callback of R05 only carries data, frames_lost and reference_recovered, but does not carry the real frame number and actual profile. The current fallbackSourceIndex only increments according to the consumed AU, not the remote frame number; FramePacket.sequence is only the decoded output number. The local nominal cadence PTS cannot be used as the remote native PTS or end-to-end delay basis.`TimestampProvenance::LocalEstimated` It exists in the clock type, but source does not transmit this source information to product diagnosis, and must be retained later.
 
-### 18.3 未完成的架构工作，不能与已修缺陷混为一谈
+### 18.3 Unfinished architectural work cannot be confused with fixed defects
 
-- 生产引擎和 UI 仍没有 Remote Play 入口；本轮没有改现有文件/采集的播放循环。未发现这批移植修改了已经完成的欠速音频策略。
-- 必须把压缩流连续解码与 GPU 慢任务解耦，复用已有参考帧 mailbox/有限候选。`PacketPump` 和 `LatestMailbox` 都已有单测，但实际 source 没用它们，`ready_` 也没有显式容量/时间预算。不能据此声称正常 FFmpeg 会无限产帧；应建立可测试的上界和取消点。
-- Remote Play 音频 owner、DPAPI、异步配对/取消、发现/唤醒、手柄轮询，以及公开的 login PIN/控制消息入口都未接。`SessionInbox` 不替代 owner 线程，`InputGate` 不替代设备服务。
-- 保留完整 source 错误原因、帧 provenance、队列/时钟统计；超时、源断流、GPU 欠速需分别报告。回调后计时不能命名为 PS5→屏幕总延迟。
-- MSVC VLA patch 的 Windows 分配/释放、错误分支已静态审阅；没有发现必须直接撤销的证据。其修改包含大小检查和错误处理，不能仅以“编译兼容”宣称所有网络行为等价；RUDP/洞穿/配对/OOM 分支均没有实机执行。当前任务先做 LAN，不能把编译了这些文件写成公网串流可用。
+- There is still no Remote Play entry for the production engine and UI; the playback loop of existing files/captures has not been changed this round. This batch of transplants was not found to modify the already completed underspeed audio strategy.
+- It is necessary to decouple the continuous decoding of the compressed stream from the GPU slow task and reuse the existing reference frame mailbox/limited candidate.`PacketPump` and `LatestMailbox` There are already single tests, but the actual source does not use them.`ready_` There is also no explicit capacity/time budget. This cannot be used to claim that normal FFmpeg will produce infinite frames; testable upper bounds and cancellation points should be established.
+- Remote Play audio owner, DPAPI, asynchronous pairing/unpairing, discovery/wakeup, controller polling, and public login PIN/control message entries are all missed.`SessionInbox` Does not replace the owner thread,`InputGate` Not a substitute for equipment service.
+- Keep the complete source error cause, frame provenance, queue/clock statistics; timeout, source interruption, and GPU underspeed need to be reported separately. Timing after callback cannot be named PS5→Total Screen Delay.
+- The Windows allocation/free, error branch of the MSVC VLA patch was statically reviewed; no evidence was found that warranted immediate retraction. Its modifications include size checking and error handling, and it cannot be claimed that all network behaviors are equivalent simply as "compilation compatibility"; the RUDP/penetration/pairing/OOM branches have not been implemented in real machines. The current task is to do LAN first, and these files cannot be compiled and made available for public network streaming.
 
-### 18.4 本轮实际命令、结果与可复现证据
+### 18.4 Actual orders, results and reproducible evidence of this round
 
-证据目录：`logs/remoteplay-audit-20260911/`。临时观察程序和合成样本：`out/remoteplay/audit-20260911/`（全部 gitignored）。程序只把 RemotePlaySource 的访问控制在隔离 shadow header 中改为 public 以注入 inbox；**实际编译的是当前未改动的 `src/source/RemotePlaySource.cpp`**，链接本机真实 FFmpeg DLL、Veyra base 和既有真实 Chiaki/core 静态库。没有伪造 backend 初始化/连接成功，没有网络连接、WASAPI 或 GPU 操作。
+Evidence catalog:`logs/remoteplay-audit-20260911/`. Temporary observation procedures and synthetic samples:`out/remoteplay/audit-20260911/`(all gitignored). The program only changes the access control of RemotePlaySource in the isolation shadow header to public to inject it into the inbox; **The actual compilation is the currently unchanged one. `src/source/RemotePlaySource.cpp`**, linking against native real FFmpeg DLLs, Veyra base and existing real Chiaki/core static libraries. No fake backend initialization/connection success, no network connections, WASAPI or GPU operations.
 
 ```powershell
-# 创建诊断编译参数和两个本地合成 H.264 样本；每个 ffmpeg 进程有60秒上限
+# Create diagnostic compile parameters and two natively synthesized H.264 samples; each ffmpeg process has a 60 second cap
 python out/remoteplay/audit-20260911/prepare.py
-# MSVC x64 /MT；build.cmd 内载入 vcvars64、codepage65001
+# MSVC x64 /MT; load vcvars64, codepage65001 in build.cmd
 cmd.exe /d /c out\remoteplay\audit-20260911\build.cmd
-# 给本次诊断进程定位现有FFmpeg DLL，无文件复制/替换
+# Locate the existing FFmpeg DLL for this diagnostic process, no file copy/replacement
 $env:PATH='C:\veyra-deps\installed\x64-windows\bin;'+$env:PATH
 & scripts/run-short-test.ps1 `
   -Exe out/remoteplay/audit-20260911/audit.exe `
@@ -560,7 +560,7 @@ $env:PATH='C:\veyra-deps\installed\x64-windows\bin;'+$env:PATH
   -TimeoutSeconds 30 -LogPrefix logs/remoteplay-audit-20260911/observations2
 ```
 
-观察程序 exit 0 仅代表收集完结果，**不是产品 PASS**。`build.log/build2.log` 记录两次诊断编译；`observations.stdout.log` 是初次输出，`observations2.stdout.log` 补充颜色解析和真实帧状态对照；两次均保留。代表性结果：
+Observer exit 0 only means that the results have been collected, not the product PASS.`build.log/build2.log` Log two diagnostic compilations;`observations.stdout.log` It is the first output,`observations2.stdout.log` Supplementary color analysis and real frame status comparison; both times are retained. Representative results:
 
 ```text
 PCM supplied=480 pulled=100 first_pts_ms=1.36365e+08 expected_relative_ms=30
@@ -574,22 +574,22 @@ REAL_FRAME_STATE read_status=0 frame=1 session_state=2 streaming_enum=3
 REORDER input=12 output_before_eof=10 wrong_pts=10
 ```
 
-这里 `REORDER` 故意没有发送 EOF drain，所以没有输出的两帧不是额外“丢尾”结论；错误是已经输出的 10 帧都套了另一个 packet 的 PTS。颜色枚举的 AV 与 Veyra 数字不同，必须按类型解释；`resolved_matrix=2` 在 Veyra 表示 BT.709，证明图能读取明确 VUI，不能只看 raw 数值不同判颜色错误。
+here `REORDER` EOF drain was not sent intentionally, so the two frames that were not output were not extra "lost tails"; the error was that the 10 frames that had been output were all covered with the PTS of another packet. AVs for color enums are different from Veyra numbers and must be interpreted by type;`resolved_matrix=2` Veyra expressed BT.709, which proves that the image can be read clearly VUI, and color errors cannot be judged just by looking at the different raw values.
 
-既有测试重跑（均通过 `scripts/run-short-test.ps1`、每进程30秒上限）：
+Rerun existing tests (all passed `scripts/run-short-test.ps1`, 30 seconds upper limit per process):
 
-| Exe | LogPrefix | 实际结果 | 范围 |
+| Exe | LogPrefix | actual results | scope |
 | --- | --- | --- | --- |
-| `out/remoteplay/core-windows/veyra_remoteplay_core_tests.exe` | `logs/remoteplay-audit-20260911/core` | exit0，67/67 | 基础模块，未包含真实 source adapter |
-| `out/remoteplay/native-fresh5/veyra_remoteplay_native_probe.exe` | `logs/remoteplay-audit-20260911/native` | exit0，初始化成功 | 不执行配对/视频callback/session |
-| `out/build/x64-release/veyra_source_tests.exe` | `logs/remoteplay-audit-20260911/source` | exit0，23 checks/0 failures | 既有文件source，未覆盖Remote Play |
+| `out/remoteplay/core-windows/veyra_remoteplay_core_tests.exe` | `logs/remoteplay-audit-20260911/core` | exit0, 67/67 | Basic module, does not contain real source adapter |
+| `out/remoteplay/native-fresh5/veyra_remoteplay_native_probe.exe` | `logs/remoteplay-audit-20260911/native` | exit0, initialization successful | Do not perform pairing/video callback/session |
+| `out/build/x64-release/veyra_source_tests.exe` | `logs/remoteplay-audit-20260911/source` | exit0, 23 checks/0 failures | Existing file source, Remote Play is not covered |
 
-构建复现：执行隔离 `out/remoteplay/audit-20260911/configure.cmd`（vcvars64＋UTF-8＋Windows TEMP，从第13节旧参数组创建全新 native-doc-repro 目录），CMake exit1，`Could not find protoc`，日志 `configure-from-handoff.log`。这证明旧交接命令不完整，不推翻此前成功目录真实构建/初始化的记录。修订命令的 ProtocPath/PkgConfigPath 取自成功 cache，尚待下一位执行完整复现。
+Build Reproduction: Execution Isolation `out/remoteplay/audit-20260911/configure.cmd`(vcvars64+UTF-8+Windows TEMP, create a new native-doc-repro directory from the old parameter group in Section 13), CMake exit1,`Could not find protoc`,log `configure-from-handoff.log`. This proves that the old handover command is incomplete and does not overturn the previous record of successful directory real build/initialization. The ProtocPath/PkgConfigPath of the revised command is taken from the successful cache and is yet to be fully reproduced by the next execution.
 
-源码证据：`origin-comparison-normalized.json` 保存与用户原包的文本差异列表；`reviewed-files-sha256.json` 保存审查范围内的文件 hash；`stage-current.patch` 与项目 MSVC patch 的文本一致性比较为 True，stage submodule status 版本匹配。不要把这些日志、二进制或本机依赖提交到 Git。
+Source code evidence:`origin-comparison-normalized.json` Save a list of text differences from the user's original package;`reviewed-files-sha256.json` Save file hashes within the scope of review;`stage-current.patch` Text consistency comparison with project MSVC patch is True, stage submodule status version matches. Do not commit these log, binary or native dependencies to Git.
 
-### 18.5 本轮更新和未做项
+### 18.5 This round of updates and unfinished items
 
-本轮仅更正本交接、文档入口/原生指南/来源记录与 WORKLOG，并在忽略目录建立审计工具。没有修产品、修改 SDK/runtime、关闭用户程序、连接 PS5、commit、push 或 Release。没有新增完整 Veyra 构建/delivery/GPU测试；下一位必须以修复后新代码重新构建和验证，不能拿本次故障观察程序 exit0 或旧67项结果放行。
+This round only corrects the handover, document entry/native guide/source record and WORKLOG, and creates an audit tool in the ignored directory. There is no product repair, SDK/runtime modification, user program shutdown, PS5 connection, commit, push or release. There is no new complete Veyra build/delivery/GPU test; the next one must re-build and verify with the new code after repair, and cannot be released with the exit0 or old 67 results of this fault observation program.
 
-API核对参考：[FFmpeg send/receive 官方契约](https://ffmpeg.org/doxygen/trunk/group__lavc__encdec.html)、[固定版本 Chiaki decoder](https://github.com/streetpea/chiaki-ng/blob/0e16950165f06e5c3291537c2eeba6e852be7120/lib/src/ffmpegdecoder.c)、[固定版本 video receiver](https://github.com/streetpea/chiaki-ng/blob/0e16950165f06e5c3291537c2eeba6e852be7120/lib/src/videoreceiver.c)。源码定位使用同一提交的本地 clean checkout；上游播放器的简化解码处理不构成照抄许可之外的正确性证明。
+API check reference: [FFmpeg send/receive official contract](https://ffmpeg.org/doxygen/trunk/group__lavc__encdec.html), [Fixed version Chiaki decoder](https://github.com/streetpea/chiaki-ng/blob/0e16950165f06e5c3291537c2eeba6e852be7120/lib/src/ffmpegdecoder.c),[Fixed version video receiver](https://github.com/streetpea/chiaki-ng/blob/0e16950165f06e5c3291537c2eeba6e852be7120/lib/src/videoreceiver.c). Source code location uses a local clean checkout of the same submission; the simplified decoding processing of the upstream player does not constitute proof of correctness beyond the copying license.

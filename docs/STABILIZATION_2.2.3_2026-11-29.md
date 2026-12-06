@@ -1,101 +1,101 @@
-# 2.2.3 稳定化修复（2026-11-29，Claude）
+# 2.2.3 Stabilization fix (2026-11-29, Claude)
 
-- 分支：`claude/223-stabilize-20261129`，从 Antigravity 改造的 `06cac58c` 拉出；工作树 `worktrees/claude-223-stabilize-20261129`，构建 `build/claude-223-stabilize-20261129`，私有运行目录 `tests/claude-223-stabilize-20261129/app`。
-- 依据：`reports/claude-antigravity-review-20261129/{REVIEW,RECTIFICATION,CODEX-HANDOFF}.md` 与 `reports/claude-stability-223-20261129/STABILITY-TEST.md`。用户要求“先全部修复，让当前版本回到相对稳定的状态”。
-- 未合 main、未 push、未发版。每条修复单独提交，提交说明写明编号。
+- Branch:`claude/223-stabilize-20261129`, modified from Antigravity `06cac58c` pull; working tree `worktrees/claude-223-stabilize-20261129`, build `build/claude-223-stabilize-20261129`, private running directory `tests/claude-223-stabilize-20261129/app`. 
+- in accordance with:`reports/claude-antigravity-review-20261129/{REVIEW,RECTIFICATION,CODEX-HANDOFF}.md` and `reports/claude-stability-223-20261129/STABILITY-TEST.md`. Users requested "to fix everything first and bring the current version back to a relatively stable state."
+- Not merged with main, not pushed, not released. Submit each fix separately and indicate the number in the submission instructions.
 
-## 需要用户拍板的事项（未答复，按交接默认值处理）
+## Matters that require the user’s decision (unanswered, handled by handover default value)
 
-| 编号 | 事项 | 本分支的处理 |
+| serial number | matter | Processing of this branch |
 |---|---|---|
-| U1 | 英伟达低延迟“开＋增强” | 删除，恢复 11-12（1cd2ff74）的行为和测试；存档值 2 读成“开”；“极速竞技”也不再开 Boost |
-| U2 | 压缩 4K 片源的 1:1 RTX 视频超分修复（#357） | 保持 2.2.3 的删除，未改代码；更新说明需写清楚 |
-| U3 | 自动去重帧对的补帧相位 | 恢复 11-13 的排除 |
-| U4 | AMD NR 处理上限 | 恢复 1080p（含 RDNA3 协议尺寸检查与界面说明） |
-| U5 | DRED 默认值 | 恢复始终开启 |
-| U6 | 送显队列优先级 | 恢复默认普通 |
-| U7 | GPU 优先级“自动” | 一律“高”；“实时”仅手动，满载时引擎自动退回“高”（见 P0-1） |
-| — | 画面边缘修补默认开 | 未改；4K 下每张生成帧约 +0.5 ms，降档提示里已写明，可由用户决定默认值 |
+| U1 | NVIDIA low latency "on + enhanced" | Delete and restore the behavior and testing of 11-12 (1cd2ff74); the archive value 2 reads "on"; "Speed Racing" is no longer on Boost |
+| U2 | 1:1 RTX video super resolution fix for compressed 4K source (#357) | Keep the deletion of 2.2.3 and do not change the code; the update instructions must be written clearly |
+| U3 | Frame generation phase of automatic deduplication frame pairs | Restore exclusions for 11-13 |
+| U4 | AMD NR processing caps | Restore 1080p (including RDNA3 protocol size check and interface description) |
+| U5 | DRED default value | Recovery is always on |
+| U6 | present queue priority | Restore default normal |
+| U7 | GPU priority "auto" | Always "High"; "Real-time" is manual only, and the engine automatically returns to "High" when fully loaded (see P0-1) |
+| — | Screen edge patching is enabled by default | Unchanged; each generated frame under 4K is about +0.5 ms. It is stated in the downshift prompt and the default value can be determined by the user. |
 
-## 修复清单
+## Fix list
 
-| 编号 | 提交 | 内容 |
+| serial number | submit | content |
 |---|---|---|
-| U1/B1 | df2b2e32 | 去掉“开＋增强”，NvidiaLowLatencyTests.h 与 2.2.2 一致 |
-| U3/B2 | ce9d94e6 | 去重帧对不加补帧相位（保留 #401 的名义间隔） |
-| U4/B4 | 26662e44、dafd6d70 | AMD NR 1080p；EffectAvailability/NrModelSettings/EffectChain/tst_nr_web_editor 断言恢复 2.2.2 |
-| U5/B8 | 15b7b5d4 | DRED 始终开，删掉“下次启动才开”的标记文件 |
-| U6/B7 | 31d884c2 | 送显队列默认普通优先级 |
-| P0-4/A5 | c30699e2 | HDR 输出不在处理中途送显 |
-| P0-5/A2 | ddc0751a | 采集卡补帧相位超预算即为 0（去掉 1.00–1.10 倍的保留） |
-| P0-3/A3+A4 | 54c60e00 | GPU 等待不再喂看门狗/中途送显；删除 GPU 软恢复；新增 `VEYRA_TEST_SLOT_FENCE_STALL_MS` 注入 |
-| build | 8da5f0dd | 修好被改造弄坏的 amd_nr_graph 与 remoteplay_profile 两个测试目标 |
-| P0-1 | 5e181e8e | “自动”=高；新增引擎侧 GpuOverloadGuard：手动“实时”在持续超载 1 s 后退回“高”，连续 10 s 正常才恢复 |
-| P0-2 | a59daeba、e8ce9edd、57f90d89 | 降档提示（状态栏、补帧面板）；满档成本保留；试探退避 8→16→32→64 s，超预算 2% 停止试探 |
-| P0-6 | c6564d5e | 文件播放排进 GPU 的活最多一个源帧间隔 |
-| P1/B5 | b6d7f3c8 | 恢复每 2 秒刷新功能可用性 |
-| P1/B6 | 44f6f75c | 恢复影子显卡过滤；计数器名单由 GPU 采样线程带回，不占启动时间 |
-| P3/D1 | a90e9403 | VFG CUDA 流恢复默认创建 |
-| P3/D2 + i18n | 22eb692f | 词表检查缺译文就失败；补齐全部新文案和 SettingsPage:240 |
-| P2/C1 | 99239c91 | 启动目录以版本记录为准；app\ 存在时切换失败不退回旧式激活；启动器端到端检查 |
+| U1/B1 | df2b2e32 | Remove "On + Enhance", NvidiaLowLatencyTests.h is consistent with 2.2.2 |
+| U3/B2 | ce9d94e6 | Deduplicate frame pairs without adding frame generation phase (preserving the nominal interval of #401) |
+| U4/B4 | 26662e44, dafd6d70 | AMD NR 1080p; EffectAvailability/NrModelSettings/EffectChain/tst_nr_web_editor assertion recovery 2.2.2 |
+| U5/B8 | 15b7b5d4 | DRED is always on, delete the marked file "Only open next time" |
+| U6/B7 | 31d884c2 | The present queue defaults to normal priority. |
+| P0-4/A5 | c30699e2 | HDR output is not present mid-process |
+| P0-5/A2 | ddc0751a | Capture card frame generation phase over budget is 0 (remove 1.00–1.10 times reservation) |
+| P0-3/A3+A4 | 54c60e00 | GPU wait no longer feeds watchdog/midway present; removes GPU soft recovery; adds new `VEYRA_TEST_SLOT_FENCE_STALL_MS` injection |
+| build | 8da5f0dd | Fixed the amd_nr_graph and remoteplay_profile test targets that were damaged by modification. |
+| P0-1 | 5e181e8e | "Auto" = High; Added engine side GpuOverloadGuard: Manual "Real-time" returns to "High" after continuous overload for 1 s, and recovers after 10 s of continuous overload. |
+| P0-2 | a59daeba, e8ce9edd, 57f90d89 | Downshift prompt (status bar, frame generation panel); retain full cost; trial backoff 8→16→32→64 s, stop trial when 2% over budget |
+| P0-6 | c6564d5e | File playback is queued into the GPU at most one source frame interval |
+| P1/B5 | b6d7f3c8 | Restore refresh every 2 seconds feature availability |
+| P1/B6 | 44f6f75c | Restore shadow graphics card filtering; the counter list is brought back by the GPU sampling thread and does not account for startup time |
+| P3/D1 | a90e9403 | VFG CUDA stream restores default creation |
+| P3/D2 + i18n | 22eb692f | The word list check will fail if there is no translation; complete all new copy and SettingsPage:240 |
+| P2/C1 | 99239c91 | The startup directory is subject to the version record; if the switch fails when app\ exists, it will not fall back to the old activation; the launcher is checked end-to-end. |
 
-## D4：2.2.3 改造改过的旧测试（相对 2.2.2）
+## D4: 2.2.3 Modify the old test (relative to 2.2.2)
 
-| 测试 | 2.2.3 的改动 | 本分支处理 |
+| test | 2.Changes in 2.3 | This branch handles |
 |---|---|---|
-| NvidiaLowLatencyTests.h、tst_nvidia_low_latency.qml | 改成“开＋增强”可用 | 恢复 2.2.2（U1）；采集延迟策略的新测试保留 |
-| EffectAvailabilityTests、NrModelSettingsTests、EffectChainTests（AMD 尺寸）、tst_nr_web_editor.qml | 改成 AMD 1440p | 恢复 2.2.2（U4） |
-| LiveGpuSchedulerTests（phaseAllowance） | 新增“1.05 倍平滑保留” | 改成“1.05 倍为 0”（P0-5）；2.2.2 原有断言不变 |
-| LiveGpuSchedulerTests（FgCostSettling 常量） | 试探组数 4→3、最多翻倍 2→4（2/4/8/16/32 s） | 保留：更保守，与稳定化方向一致；仍请用户知悉 |
-| EffectChainTests（1:1 RTX 视频超分） | 改成不做同尺寸修复（#357） | 保留，对应 U2 默认“保持删除”，待用户决定 |
-| EffectChainTests（AMD 光流尺寸） | 改成只有 NR 用光流时跟随 NR 第一层 | 保留（Wave 1 的正确修复，与 11-28 交接一致） |
-| tst_dedup_modes.qml | 去重模式文案改名（Wave 3） | 保留，界面文案属产品决定，请用户知悉 |
-| tst_mask_editor.qml | 剔除编辑器默认展开状态 | 保留，请用户知悉 |
-| NrCorrectionGpuTests、NrTemporalGpuTests | 跟随性能 NR 层着色器绑定变化 | 保留；D3 的客观画质对比未做 |
+| NvidiaLowLatencyTests.h, tst_nvidia_low_latency.qml | Available when changed to "On + Enhance" | Reverting to 2.2.2 (U1); new test retention for capture delay policy |
+| EffectAvailabilityTests, NrModelSettingsTests, EffectChainTests (AMD size), tst_nr_web_editor.qml | Change to AMD 1440p | Recovery 2.2.2 (U4) |
+| LiveGpuSchedulerTests (phaseAllowance) | Added "1.05x Smooth Preservation" | Change to "1.05 times is 0" (P0-5); 2.2.2 The original assertion remains unchanged |
+| LiveGpuSchedulerTests(FgCostSettling constant) | Number of trial groups 4→3, maximum doubled 2→4 (2/4/8/16/32 s) | Retention: more conservative, consistent with the direction of stabilization; users are still advised to inform |
+| EffectChainTests (1:1 RTX video super resolution) | Changed to not doing same-size repairs (#357) | Reserved, corresponding to U2’s default "keep deleted", pending user decision |
+| EffectChainTests (AMD Optical Flow Dimensions) | Change to only NR and follow the first layer of NR when using optical flow | Reserved (correct fix for Wave 1, consistent with 11-28 transition) |
+| tst_dedup_modes.qml | Copywriting renaming in deduplication mode (Wave 3) | Reserved, interface copywriting is a product decision, please inform users |
+| tst_mask_editor.qml | Eliminate the default expansion state of the editor | Reserved, please inform users |
+| NrCorrectionGpuTests, NrTemporalGpuTests | Follow performance NR layer shader binding changes | Reserved; objective image quality comparison of D3 has not been done. |
 
-## 验证
+## verify
 
-完整报告与对照表：`reports/claude-223-stabilize-20261129/REPORT.md`，回执 `FINAL.json`，原始数据 `tests/claude-223-stabilize-20261129/runs/`。
+Full report and comparison table:`reports/claude-223-stabilize-20261129/REPORT.md`,receipt `FINAL.json`, original data `tests/claude-223-stabilize-20261129/runs/`. 
 
-- 构建：完整构建（2 并发）通过，含原本编不过的两个测试目标。
-- 单元/契约：presentation_worker 278、repair_contract 390、effect_chain 593、effect_availability 83、nr_model_settings 46、live_timing 577、realtime_preview 57、preset_library 691、ui_contract、ui_i18n 等全部 0 失败；Qt Quick 309/0/1；词表 3889 条 0 缺失。
-- 实机（RTX 5070，监测窗口空闲 320 帧）：
-  - 4K 文件 VFG 高 3X 窗口（你卡死的场景）：2.2.2 监测窗口平均 17 帧、最长卡 1–1.9 s；修复版平均 295 帧、最长停顿 18.7 ms、桌面最长 11 ms，Veyra 自动改用 2X 并提示“VFG 高 3X 每对约 39.2 ms，超出 33.5 ms 预算，已自动改用 2X”。
-  - 全屏同场景：平均 297 帧、最长 18.7 ms；手动“实时”：第 5 秒自动退回“高”，最长 31.4 ms。
-  - 采集卡回放 4K 3X（手动实时）：第 2 秒退回“高”；试探一次（37.6 ms，超预算 2% 以上）后停止，60 秒每秒 59–60 帧；开播初始化时有一次 115.7 ms 停顿。
-  - 文件接近满载（VFG 高+中 3X）：GPU 就绪 P95 中位 26.8 ms（帧间隔 33.5 ms）。
-  - 长跑 4K NR + VFG 高 2X 120 s：0 错误，显存不涨，最长停顿 15.8 ms。
-  - 热切换：停住采样点 26/72，与 2.2.2 相同；最长连续停住 10–14 s，2.2.2 这次 8 s（未达“不超过 2.2.2”）。
-  - 看门狗注入：命令槽卡 9 s，第 8.06 s 写出转储，之后恢复。
-- 启动器端到端：修复版 6/6，06cac58c 在“记录新版/app 旧版”场景跑了旧版。
+- Build: The complete build (2 concurrent) passed, including two test targets that could not be compiled originally.
+- Units/contracts: presentation_worker 278, repair_contract 390, effect_chain 593, effect_availability 83, nr_model_settings 46, live_timing 577, realtime_preview 57, preset_library 691, ui_contract, ui_i18n, etc. all 0 failed; Qt Quick 309/0/1; glossary 3889 entries 0 missing.
+- Real machine (RTX 5070, monitoring window idle 320 frames):
+  - 4K file VFG high 3X window (the scene where you are stuck): 2.2.2 monitoring window has an average of 17 frames, the longest freeze is 1–1.9 s; the repaired version has an average of 295 frames, the longest pause is 18.7 ms, and the longest desktop is 11 ms. Veyra automatically switches to 2X and prompts "VFG high 3X each pair is about 39.2 ms, exceeding 33.5 ms Budget, automatically switched to 2X".
+  - Full-screen same scene: average 297 frames, maximum 18.7 ms; manual "real-time": automatically returns to "high" at the 5th second, maximum 31.4 ms.
+  - Capture card playback 4K 3X (manual real-time): returns to "High" at 2 seconds; stops after one trial (37.6 ms, more than 2% over budget), 59–60 frames per second for 60 seconds; there is a 115.7 ms pause during broadcast initialization.
+  - File Near Full (VFG High + Medium 3X): GPU Ready P95 Mid 26.8 ms (33.5 ms between frames).
+  - Long run 4K NR + VFG high 2X 120 s: 0 errors, no memory increase, maximum pause 15.8 ms.
+  - Hot switch: pause at sampling point 26/72, same as 2.2.2; maximum continuous pause 10–14 s, 2.2.2 this time 8 s (not up to "not to exceed 2.2.2").
+  - Watchdog injection: command slot stuck for 9 s, dump written out at 8.06 s, restored later.
+- Launcher end-to-end: Fixed version 6/6, 06cac58c ran the old version in the "record new version/app old version" scenario.
 
-## 没做或没验证的
+## Not done or verified
 
-- P0-2 第 4 条：2.2.3 的 4K 3X 每对比 2.2.2 贵约 0.35 ms，来源没有逐波次二分，未优化。
-- P0-3：没有做 D3D12 调试层下 2 分钟 4K NR + VFG 3X 的 0 报错验证（需要调试层构建）；栅栏超时（>10 s）后的失败路径沿用 2.2.2，未新增注入。
-- P2：更新器只做了启动器布局端到端检查（假播放器 6 个场景）。真实 2.2.2→2.2.3 升级、2.2.3→2.2.4 签名更新包的原子切换、切换时文件被占用、启动器自我替换都需要签名的更新包和正式打包脚本，本次没有跑。
-- P3/D3：已在下方“补充”里完成（SDR 三段素材）；HDR 片源没有测。
-- RECTIFICATION 第三节的性能重测（开 QML 缓存、同优先级、交替 3 次、CPU 斜率）没有做；本次只验稳定性。
-- 30 分钟长跑、真实采集卡、其他显卡（AMD/Intel/30/40 系）都没有测；所有实机数据来自本机 RTX 5070、320 Hz HDR/VRR 屏，后台开着 UU 远程。
-- U2（1:1 RTX 视频超分修复删除）、画面边缘修补默认开，仍待用户决定。
+- P0-2 Item 4: 4K 3X of 2.2.3 is about 0.35 ms more expensive than 2.2.2. The source is not bi-divided wave by wave and is not optimized.
+- P0-3: No error verification of 2 minutes of 4K NR + VFG 3X under the D3D12 debug layer is performed (debug layer construction is required); the failure path after the fence timeout (>10 s) follows 2.2.2, and no new injection is added.
+- P2: The updater only does the launcher layout end-to-end check (fake player 6 scenes). Real 2.2.2→2.2.3 upgrade, 2.2.3→2.2.4 atomic switching of signed update packages, files being occupied during switching, and launcher self-replacement all require signed update packages and formal packaging scripts, which were not run this time.
+- P3/D3: Completed in "Supplement" below (three segments of SDR material); HDR source has not been tested.
+- RECTIFICATION The performance retest in Section 3 (QML cache on, same priority, 3 alternations, CPU slope) has not been done; this time only the stability is tested.
+- 30-minute long-distance running, real capture card, and other graphics cards (AMD/Intel/30/40 series) are not tested; all real machine data comes from the local RTX 5070, 320 Hz HDR/VRR screen, and UU remote is turned on in the background.
+- U2 (1:1 RTX video super resolution repair and delete) and screen edge patching are enabled by default, still to be decided by the user.
 
-## 补充（同日下午）：Antigravity 方案里其余诉求的实测与修复
+## Supplement (afternoon of the same day): Actual testing and repair of other requirements in the Antigravity solution
 
-用户要求把 Antigravity 那轮对话里提过、还没收尾的问题一起处理：60→30 / 自动去重时“疯狂重置补帧模型”、高负载 VFG 过期帧、#401、设置页变全屏、NR 性能档颜色怪。实测用采集回放（引擎同一套调度代码；软件解码，去重的整画面比较才会生效——硬件解码回放的帧没有画面标识，两版都不去重）和真实程序注入驱动，素材是 Antigravity 生成的两段变帧率片源（1080p60 内部 40/30/20 帧；1440p 59.94 内部 30→26→22→27.5→30 帧，模拟 #401）。
+Users requested that the issues mentioned in the Antigravity round of dialogue that have not yet been completed be addressed: 60 → 30 / "Crazy reset of frame generation model" during automatic deduplication, high-load VFG expired frames, #401, settings page becomes full screen, NR performance file color is strange. The actual measurement uses capture playback (the engine has the same set of scheduling codes; software decoding and deduplication will only take effect when comparing the entire picture - the frames played back by hardware decoding have no picture identification, and neither version is deduplicated) and the real program injection driver. The material is two variable frame rate sources generated by Antigravity (1080p60 internal 40/30/20 frames; 1440p 59.94 internal 30→26→22→27.5→30 frames, simulation #401).
 
-| 提交 | 内容 |
+| submit | content |
 |---|---|
-| 884a52fa | 2X 恢复 2.2.2 的逐对准入（整档可持续判断和满档冷却只用于 3X/4X）；Wave 9“提前取帧”只在整组耗时放得进帧间隔时启用；60→30 拉长帧对恢复 2.2.2 的相位学习与按实际跨度的基础延迟，#401 的相位上限保留 |
-| 78112eec | 懒加载对话框首次打开不执行“打开时”逻辑：DialogLayer 新增 opened()，7 个对话框改挂 onOpened |
+| 884a52fa | 2X restores the pair-by-pair admission of 2.2.2 (full-scale sustainable judgment and full-scale cooling are only used for 3X/4X); Wave 9 "advance frame fetching" is only enabled when the entire group takes time to fit into the frame interval; 60→30 stretched frame pair restores the phase learning of 2.2.2 and the basic delay according to the actual span, and the phase upper limit of #401 is retained |
+| 78112eec | Lazy loading of the dialog box does not execute the "when opening" logic when opening it for the first time: DialogLayer adds opened(), and 7 dialog boxes are changed to onOpened |
 
-实测结果（RTX 5070，采集回放，2.2.2 对比修复版）：
+Actual measurement results (RTX 5070, capture playback, 2.2.2 compared to the repaired version):
 
-- 自动去重（两段素材）：两版逐秒一致，输出精确跟随游戏帧率（40/30/20 → 80/60/40；26/22 → 52/44），0 次补帧历史重置、0 过期帧、没有掉帧秒。本机回放没有复现“疯狂重置补帧模型”。
-- 60→30（智能兼容）在游戏掉帧段：2.2.3 每个拉长帧对（一张画面占 3 格 50 ms）都显示成 33 + 17 ms（100% 不均匀），1% low 30.6；修复后 25.1 + 25.1 ms（0% 不均匀），1% low 39.4（2.2.2 为 38.2）。相位在掉帧段 36 → 44 ms，回到稳定 30 帧后回 36 ms，没有 #401 那样的漂移。
-- 60 帧内容 + VFG 高 2X 1080p（每对 P95 17–19 ms，帧间隔 16.7 ms）：2.2.2 110 fps / 15 个过期；修复前整段关掉补帧（60 fps），去掉 2X 的整档判断后又变成几乎全部生成帧过期（60 fps、GPU 88%），原因是 Wave 9 的提前取帧把下一帧排在正在跑的补帧后面；两处都修后 112 fps / 9 个过期，自动去重模式 113 / 3（2.2.2 110 / 1）。
-- 对话框（真实程序，13 个，窗口 1280×800 与全屏 2560×1440）：全部是居中的浮动卡片，尺寸与 2.2.2 逐个相同。另发现懒加载回归：采集卡、PS5、Moonlight、Xbox、屏幕捕获、音频、网络地址 7 个对话框打开时的刷新/读取从不执行（本机 PCIe 采集卡在采集卡对话框里列表为空），已修。
-- NR 性能层颜色（真实程序截图，三段 GTA VI 实录 × 3 个暂停帧，Oklab）：现在的 Oklab 版本 ΔE 均值 0.17–1.22、色相偏移 >10° 的有色像素 ≤1%、中性色偏色 ≤0.002%、暗部 a/b 漂移 ≤0.26、亮度变化方向与 NR 本身一致（相关 0.96–0.995）。同一画面按 Wave 4 原来的线性公式离线计算，色相偏移 >10° 的有色像素白天 6–14%、夜景最高 28%，暗部约 0.8% 像素出现负值——这就是“颜色诡异”的来源；Antigravity 06cac58c 的 Oklab 改法是对的，着色器不改。
-- NR 输出对比 2.2.2（同一暂停帧，源画面完全相同）：ΔE 均值 0.14–0.26、p99 1.4–1.9；修复版两次运行逐像素相同，所以这是 2.2.3 NR 管线改动（合并的下采样编码、输出编码）带来的小差异，低于可见阈值，未追查。
-- Qt Quick：307 通过、2 失败、1 跳过。失败的是 BeautyListDelete 的两项，把今天改动的 QML 全部换回原版、以及在 Antigravity 原始 2.2.3 构建上都同样失败，早上同一测试通过，判断为本机当时的环境问题，未查明。
+- Automatic deduplication (two pieces of material): the two versions are consistent second by second, the output accurately follows the game frame rate (40/30/20 → 80/60/40; 26/22 → 52/44), 0 frame generation history resets, 0 expired frames, and no dropped frame seconds. Native playback does not reproduce the "crazy reset frame generation model".
+- 60→30 (intelligent compatibility) in the game frame drop segment: 2.2.3 Each stretched frame pair (one frame occupies 3 frames and 50 ms) is displayed as 33 + 17 ms (100% uneven), 1% low 30.6; after repair, 25.1 + 25.1 ms (0% uneven), 1% low 39.4 (2.2.2 is 38.2). The phase is from 36 → 44 ms in the frame-dropping period, and returns to 36 ms after stable 30 frames. There is no drift like #401.
+- 60 frame content + VFG high 2X 1080p (P95 17–19 ms per pair, frame interval 16.7 ms): 2.2.2 110 fps / 15 expiration; before the repair, the entire frame generation was turned off (60 fps), and after the 2X whole-frame judgment was removed, almost all generated frames were expired (60 fps, GPU 88%), due to Wave 9's early frame fetching queues the next frame behind the running frame generation; both repaired 112 fps / 9 expired, automatic deduplication mode 113 / 3 (2.2.2 110 / 1).
+- Dialogs (real program, 13, window 1280×800 and full screen 2560×1440): all centered floating cards, the same dimensions as 2.2.2 one by one. It was also discovered that lazy loading regression: refresh/read when 7 dialog boxes of capture card, PS5, Moonlight, Xbox, screen capture, audio, and network address are opened are never executed (the native PCIe capture card list in the capture card dialog box is empty), which has been fixed.
+- NR performance layer color (real program screenshots, three GTA VI recordings × 3 pause frames, Oklab): Current Oklab version ΔE mean 0.17–1.22, colored pixels with hue shift >10° ≤1%, neutral color shift ≤0.002%, dark a/b drift ≤0.26, brightness change direction consistent with NR itself (related 0.96–0.995). The same picture was calculated offline according to the original linear formula of Wave 4. The number of colored pixels with a hue shift of >10° is 6–14% during the day, up to 28% at night, and about 0.8% of the pixels in the dark area have negative values-this is the source of the "weird color"; Antigravity 06cac58c’s Oklab modification is correct, and the shader is not changed.
+- NR output comparison 2.2.2 (same pause frame, identical source picture): ΔE mean 0.14–0.26, p99 1.4–1.9; the two runs of the repaired version are the same pixel-by-pixel, so this is a small difference caused by the 2.2.3 NR pipeline changes (merged downsampling encoding, output encoding), below the visible threshold, not traced.
+- Qt Quick: 307 passed, 2 failed, 1 skipped. What failed was the two items of BeautyListDelete. Replacing all the QML that was changed today back to the original version, and the original 2.2.3 build of Antigravity also failed. The same test passed in the morning, and it was determined that the environment problem of the machine at that time was not identified.
 
-仍未做：HDR 片源的颜色对比、30 分钟长跑、真实采集卡上的去重/60→30（本机 PCIe 卡没接游戏信号，回放代替）。
+Still haven’t done yet: color comparison of HDR source, 30-minute long run, deduplication/60→30 on the real capture card (the PCIe card of this machine is not connected to the game signal, so playback is used instead).

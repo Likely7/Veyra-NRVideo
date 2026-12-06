@@ -1,137 +1,137 @@
-# 全软件清扫排查与整改方案
+# Full software cleaning, troubleshooting and rectification plan
 
-日期：2026-09-22。基线 `codex/fg-independent-repair-20260922` `dc2e76a`（含本日 FG 修复）。
-方法：只读源码审计（引擎/管线/gfx 由本人逐点核对；UI/源/汇由审计代理通读后本人抽样
-复核关键条目）加既有运行证据。本文列出的每条都有 `file:line`，未运行新的性能测试；
-"预计收益"是按代码路径估算，不是实测。已有台账
-[WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22](WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md) 里的
-未解决项不重复列出，只列本次新发现或新证据。
+Date: 2026-09-22. baseline `codex/fg-independent-repair-20260922` `dc2e76a`(Including today's FG fix).
+Method: Read-only source code audit (engine/pipeline/gfx is checked point by point by myself; UI/source/sink is sampled by myself after being read through by the audit agent
+Review key items) plus evidence of existing operations. Each item listed in this article has `file:line`, new performance tests were not run;
+"Estimated revenue" is an estimate based on the code path, not an actual measurement. Already have a ledger
+[WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22](WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md) inside
+Unresolved items are not listed repeatedly, only new discoveries or new evidence are listed this time.
 
-判定口径：**确认**＝代码路径成立且能给出触发条件；**推断**＝代码成立但用户可见度依赖
-工况；**可疑**＝需要一次实验确认。行号对应本工作树，将来按符号定位。
+Judgment caliber: **confirmation** = the code path is established and trigger conditions can be given; **inference** = the code is established but user visibility depends on it
+Working conditions; **suspicious** = requires an experimental confirmation. The line number corresponds to this working tree and will be positioned by symbol in the future.
 
-## 0. 总览
+## 0. Overview
 
-| 类别 | 条数 | 最高优先级 |
+| category | number of items | highest priority |
 | --- | --- | ---: |
-| A 引擎/管线性能拖累 | 8 | P1 |
-| B 引擎/管线隐性 bug 与生命周期 | 7 | P1 |
-| C 输入源/解码/音频 | 9 | P1 |
-| D UI 交互与绘制 | 15 | P1 |
-| E 日志/诊断/导出 | 6 | P2 |
+| A Engine/pipeline performance drag | 8 | P1 |
+| B engine/pipeline hidden bugs and life cycle | 7 | P1 |
+| C input source/decoding/audio | 9 | P1 |
+| D UI interaction and drawing | 15 | P1 |
+| E Log/Diagnostics/Export | 6 | P2 |
 
-全库无 `TODO/FIXME/HACK` 注释；`WM_ERASEBKGND`、双缓冲、`WS_CLIPCHILDREN`、DPI 合并
-刷新、全屏切换、seek 预览单飞、导出进程隔离、偏好原子写入均已核查为正确，不列入。
+None in the database `TODO/FIXME/HACK` annotation;`WM_ERASEBKGND`, double buffering,`WS_CLIPCHILDREN`, DPI merge
+Refresh, full-screen switching, seek preview solo, export process isolation, and preference atomic writing have all been verified as correct and are not included.
 
-## A. 引擎/管线性能拖累
+## A. Engine/pipeline performance drag
 
-| 编号 | 位置 | 问题 | 触发/代价 | 判定 | 最小修复 |
+| serial number | Location | question | trigger/cost | determination | minimal fix |
 | --- | --- | --- | --- | --- | --- |
-| A1/P1 | `EngineController.cpp:727–732`，`PresentSink.cpp:27–58` | HDR 输入或 Video HDR 开启时，owner 线程每 2 s 调 `displayHdrActive()`：`CreateDXGIFactory1` + 枚举全部适配器/输出 + `GetDesc1` | 每次约 1–5 ms（驱动侧），在 owner 线程上，与用户"间歇卡顿"周期量级相近；只影响 HDR 工况 | 确认 | 缓存 `IDXGIFactory`/`IDXGIOutput6`，仅在 `WM_DISPLAYCHANGE`/监视器变化时重建；查询移到 UI 线程投递结果 |
-| A2/P1 | `EngineController.cpp:1327`，`D3D12DeviceContext.cpp:274` | `graph.process` 入口 `waitForFenceValue(uploadFences_[parity])` 是 CPU 阻塞等待，`uploadFences_` 在 FG 之后赋值（`EnhanceGraph.cpp:2014`），即等待"两帧前整组含 FG 的 GPU 工作"完成 | DLSS 6X 每组 19–24 ms GPU，两帧前工作通常已完成，但 SR+NR+6X 下会周期性阻塞 owner 数 ms；这是 `gpuReadyP95` 25 ms 的组成部分之一 | 推断 | 把 upload fence 改为"上传+颜色转换"阶段的 fence（在 `submitAndSignal` 后 FG 前记录），FG 输出用已有 `generatedLeases_` 保护 |
-| A3/P2 | `EngineController.cpp:1303,1314,1319` | 每源帧 2 个 `make_shared` + 1 个大捕获 `std::function`（捕获 12 个值），再加 `LiveGpuScheduler::push` 的 `std::function` 拷贝 | 每帧约 3–4 次堆分配，60 fps 下可忽略，但 6X 时 step lambda 每次执行都触摸 shared_ptr | 确认 | 预分配 2 个 `CompletionWatch`/`LiveStepState` 对象池（occupancy 上限 2） |
-| A4/P2 | `EnhanceGraph.cpp:1266–1268` | 每帧构造 `DiagnosticEvent`（8 个 `std::string` + `std::to_string`）并 `move` 到 thread_local | 每帧约 8 次字符串分配，只在 warn/error 时被读取 | 确认 | 改为只存 POD（identity、分辨率、指针到静态字符串），或仅在 `verboseFrameLogs()` 时构造 |
-| A5/P2 | `EnhanceGraph.cpp:1344–1360` | 每帧 `std::vector<double> hist(256)` + `std::vector<uint8_t> sample(2304)` + `previousLuma_` move；CPU 采样 64×36 像素 | 每帧 2 次分配 + 2304 次访存；硬解路径下这是从 GPU 纹理读的？否，从 CPU 帧读，硬解时 `sampleLuma` 走 `frame->data[0]`，D3D12VA 帧 `data[0]` 是 `AVD3D12VAFrame*`，不会走这里 | 确认（仅软解/上传路径） | 复用成员缓冲；直方图用 `std::array<double,256>` |
-| A6/P2 | `EngineController.cpp:1151,1460,1559,1601` | 每源帧 3–4 次 `frameFlow->snapshot()`，每次在互斥内深拷贝 `FrameFlowMetrics`（4 个 `std::array` + optional），且每 250 ms 一次对 8192 条 timing 环做 `nth_element` | 每帧约 1 KB 拷贝 ×4，加 UI 线程每 100 ms 再拷 3 次（见 D）；互斥竞争 owner 与 UI | 确认 | `:1151` 只需 Fg1 p95，改为专用 getter；`:1559` 每帧一次即可；UI 侧取一次 |
-| A7/P2 | `CommandSlotRing.cpp:133–141` | 每次 `acquire` 都 `Map/Unmap` 时间戳回读缓冲（每帧 3–8 次）并 `push_back` 到 `gpuCommandTimesMs_`（16384 上限后不再记录，不清理） | 每帧多次 Map 调用（驱动锁），且诊断向量在 16384 后静默失效 | 确认 | 仅 `verboseFrameLogs()` 或显式 profile 开关下回读；向量改环形 |
-| A8/P3 | `EngineController.cpp:908–921` | 暂停循环每 16 ms：`drainLivePresentation()`（cancel 调度器）+ `present()` 同一帧 + `sleep_for(16)` | 暂停时 60 次/秒重新 blit 同一帧并 Present；XeSS 暂停时 provider 仍被喂帧 | 确认 | 暂停后只在 `refreshPausedFrame_`/尺寸变化/视图变化时 present，否则 `WaitMessage`-式等待 100 ms |
+| A1/P1 | `EngineController.cpp:727–732`, `PresentSink.cpp:27–58` | When HDR input or Video HDR is turned on, the owner thread calls `displayHdrActive()`: `CreateDXGIFactory1` + Enumerate all adapters/outputs + `GetDesc1` | About 1–5 ms each time (driver side), on the owner thread, similar in magnitude to the user's "intermittent stutter" cycle; only affects HDR conditions | confirm | cache `IDXGIFactory`/`IDXGIOutput6`, only in `WM_DISPLAYCHANGE`/Rebuild when monitor changes; query moved to UI thread to deliver results |
+| A2/P1 | `EngineController.cpp:1327`, `D3D12DeviceContext.cpp:274` | `graph.process` Entrance `waitForFenceValue(uploadFences_[parity])` Is the CPU blocked waiting,`uploadFences_` Assignment after FG (`EnhanceGraph.cpp:2014`), that is, waiting for the completion of "the entire set of GPU work containing FG two frames ago" | DLSS 6X 19–24 ms per group GPU, work is usually completed two frames ago, but will periodically block owner for ms under SR+NR+6X; this is `gpuReadyP95` One component of 25 ms | infer | Change the upload fence to the fence in the "upload + color conversion" stage (in `submitAndSignal` recorded before FG), FG output uses existing `generatedLeases_` Protect |
+| A3/P2 | `EngineController.cpp:1303,1314,1319` | 2 per source frame `make_shared` + 1 big catch `std::function`(capturing 12 values), plus `LiveGpuScheduler::push` of `std::function` copy | ~3–4 heap allocations per frame, negligible at 60 fps, but at 6X step lambda touches shared_ptr every execution | confirm | 2 pre-allocated `CompletionWatch`/`LiveStepState` Object pool (occupancy limit 2) |
+| A4/P2 | `EnhanceGraph.cpp:1266–1268` | Constructed per frame `DiagnosticEvent`(8 `std::string` + `std::to_string`)and `move` to thread_local | About 8 string allocations per frame, only read during warn/error | confirm | Instead only store the POD (identity, resolution, pointer to static string), or only the `verboseFrameLogs()` time structure |
+| A5/P2 | `EnhanceGraph.cpp:1344–1360` | per frame `std::vector<double> hist(256)` + `std::vector<uint8_t> sample(2304)` + `previousLuma_` move; CPU samples 64×36 pixels | 2 allocations + 2304 memory accesses per frame; is this read from the GPU texture under the hardware decoding path? No, when reading from CPU frame, hardware decoding `sampleLuma` Walk `frame->data[0]`,D3D12VA frame `data[0]` yes `AVD3D12VAFrame*`, won’t go here | Confirm (only software decoding/upload path) | Reuse member buffer; for histogram `std::array<double,256>` |
+| A6/P2 | `EngineController.cpp:1151,1460,1559,1601` | 3–4 times per source frame `frameFlow->snapshot()`, each time a deep copy is made within the mutex `FrameFlowMetrics`(4 `std::array` + optional), and do this on 8192 timing rings every 250 ms. `nth_element` | Each frame is about 1 KB copied ×4, plus the UI thread copies 3 times every 100 ms (see D); mutual exclusion competition between owner and UI | confirm | `:1151` Just Fg1 p95, changed to dedicated getter;`:1559` Once per frame; fetch once on UI side |
+| A7/P2 | `CommandSlotRing.cpp:133–141` | every time `acquire` All `Map/Unmap` Timestamp readback buffering (3–8 times per frame) and `push_back` arrive `gpuCommandTimesMs_`(No more recording or cleaning after the 16384 upper limit) | Multiple Map calls per frame (driver lock), and the diagnostic vector silently fails after 16384 | confirm | only `verboseFrameLogs()` Or read back under explicit profile switch; vector changes to circular shape |
+| A8/P3 | `EngineController.cpp:908–921` | Pause loop every 16 ms:`drainLivePresentation()`(cancel scheduler) + `present()` same frame + `sleep_for(16)` | Re-blit the same frame and present it 60 times/second when paused; the provider is still fed frames when XeSS is paused | confirm | After pause only in `refreshPausedFrame_`/Present when size changes/view changes, otherwise `WaitMessage`-Wait 100 ms |
 
-## B. 引擎/管线隐性 bug 与生命周期
+## B. Engine/pipeline hidden bugs and life cycle
 
-| 编号 | 位置 | 问题 | 失败场景 | 判定 | 最小修复 |
+| serial number | Location | question | failure scenario | determination | minimal fix |
 | --- | --- | --- | --- | --- | --- |
-| B1/P1 | `EngineController.cpp:1319` step lambda `[&]` | 捕获整个 `run()` 作用域引用，包含 `nowMs`、`audioPipe`、`cadence`、`presentationEffective`，lambda 在 `LiveGpuScheduler` 队列中最多存活 2 个源帧；`run()` 退出前 `OnExit stopPresentation` 先 `liveScheduler.reset()`，顺序正确 | 目前无悬垂；但任何在 `stopPresentation` 之后声明的新局部变量被 lambda 引用就会悬垂，且编译器不会报错 | 推断（结构风险） | 把 step 需要的状态收进一个 `LiveStepContext` 结构体，lambda 只捕获它的引用；加静态断言/注释锁定声明顺序 |
-| B2/P1 | `EngineController.cpp:63` `dispatch()` | 只捕获 `std::exception`；SEH（访问违规、NGX 内部异常）直接终止进程，无日志 flush | NGX/XeSS 运行库内崩溃时诊断日志最后 250 ms 丢失，用户只看到程序消失 | 确认 | `run()` 外层加 `__try/__except` 包装（独立无对象析构的 helper）并在 filter 中 `Logger::flush()`；或进程级 `SetUnhandledExceptionFilter` 写 minidump + flush |
-| B3/P1 | `EngineController.cpp:141–159` `snapshot()` | 在 `mutex_` 内调用 `activeFlow_->snapshot()`（另一互斥 + 可能的 `nth_element`），而 owner 线程每帧 36 处 `lock_guard(mutex_)` | UI 每 100 ms 3 次、设置窗 4 次/秒、诊断窗 4 次/秒：owner 在 `mutex_` 上的等待会进入 `engine-stall` 的 `controlAndSchedule` 段（已观察到 p90 58 ms 的段，虽主因是 Present） | 推断 | `snapshot()` 先拷贝 `snapshot_` 再释放 `mutex_`，然后再取 flow 快照；flow 快照结果缓存 100 ms |
-| B4/P2 | `EngineController.cpp:967` + `MediaFileSource.cpp:307–311` | 任一解码帧 `pts==AV_NOPTS_VALUE` 即 `status("视频解码或时间戳错误",true)` 停播；解码器已算好 `best_effort_timestamp`（`FFmpegVideoDecoder.cpp:701`）但源不用 | 裸 H.264/部分 TS/AVI 在中途一帧缺 pts 就整段停止 | 确认 | 源侧 `pts` 取 `best_effort_timestamp`，再退化 `pkt_dts`；仍未知才报错 |
-| B5/P2 | `MediaFileSource.cpp:39` | 硬解→软解回退只允许 `framesRead_==0` | 播放中途驱动/池失败（`receiveStatus()==Error`）直接"视频解码失败" | 确认（有注释说明为首帧策略） | 中途失败记录当前 PTS，重开软解并 seek 回该位置，历史 reset |
-| B6/P2 | `EngineController.cpp:1091` + `FgRecoveryBudget` | 设置 revision 变化时 `fgBudget.reset()`，但 XeSS 后端下 `fgBudget` 从不喂样本，`fgBudgetLimited` 快照字段永远 false；DLSS 侧 `recovering()` 无人读取 | 无功能错误；死状态 | 确认 | 删除 `recovering()` 或接到 UI 提示 |
-| B7/P3 | `EnhanceGraph.cpp:2039–2043` | 每个生成帧 `resolveFrame` 时 `Map/Unmap` 4 字节回读 | 6X 每源帧 5 次 Map；`Map` 是驱动调用非 GPU 等待，代价小但可合并 | 确认 | 一次 Map 常驻（READBACK 堆允许持久映射），只读指针 |
+| B1/P1 | `EngineController.cpp:1319` step lambda `[&]` | capture the entire `run()` scope reference, including `nowMs`, `audioPipe`, `cadence`, `presentationEffective`, lambda in `LiveGpuScheduler` At most 2 source frames survive in the queue;`run()` Before exiting `OnExit stopPresentation` First `liveScheduler.reset()`, the order is correct | There are currently no overhangs; but any `stopPresentation` New local variables declared later will be dangling when referenced by lambda, and the compiler will not report an error. | Inference (structural risk) | Collect the state required by step into one `LiveStepContext` Structure, lambda only captures its reference; add static assertions/annotations to lock the declaration order |
+| B2/P1 | `EngineController.cpp:63` `dispatch()` | capture only `std::exception`; SEH (access violation, NGX internal exception) directly terminates the process, no log flush | When the NGX/XeSS runtime library crashes, the last 250 ms of the diagnostic log are lost, and the user only sees the program disappear. | confirm | `run()` outer layer plus `__try/__except` wrapper (standalone helper without object destruction) and in filter `Logger::flush()`;or process level `SetUnhandledExceptionFilter` Write minidump + flush |
+| B3/P1 | `EngineController.cpp:141–159` `snapshot()` | exist `mutex_` call within `activeFlow_->snapshot()`(another mutex + possible `nth_element`), while the owner thread is at 36 per frame `lock_guard(mutex_)` | UI 3 times every 100 ms, setting window 4 times/second, diagnostic window 4 times/second: owner is `mutex_` Waiting on will enter `engine-stall` of `controlAndSchedule` Segment (segment of p90 58 ms has been observed, although the main reason is Present) | infer | `snapshot()` Copy first `snapshot_` release again `mutex_`, and then take the flow snapshot; the flow snapshot result is cached for 100 ms |
+| B4/P2 | `EngineController.cpp:967` + `MediaFileSource.cpp:307–311` | Any decoded frame `pts==AV_NOPTS_VALUE` Right now `status("Video decoding or timestamp error",true)` Off the air; the decoder has been calculated `best_effort_timestamp` (`FFmpegVideoDecoder.cpp:701`) but the source is not used | Naked H.264/partial TS/AVI will stop the whole segment if pts are missing in one frame. | confirm | source side `pts` Pick `best_effort_timestamp`, then degrade `pkt_dts`; An error will be reported if it is still unknown. |
+| B5/P2 | `MediaFileSource.cpp:39` | hardware decoding → software decoding fallback only allowed `framesRead_==0` | Drive/Pool failed mid-play (`receiveStatus()==Error`) Directly "Video decoding failed" | Confirm (there is a comment explaining the first frame strategy) | Failed to record the current PTS, restart software decoding and seek back to the position, reset the history |
+| B6/P2 | `EngineController.cpp:1091` + `FgRecoveryBudget` | When setting revision changes `fgBudget.reset()`, but under the XeSS backend `fgBudget` Never feed samples,`fgBudgetLimited` Snapshot field is always false; DLSS side `recovering()` no one reads | No functional error; dead state | confirm | delete `recovering()` Or receive a UI prompt |
+| B7/P3 | `EnhanceGraph.cpp:2039–2043` | Each generated frame `resolveFrame` hour `Map/Unmap` 4-byte readback | 6X 5 Maps per source frame;`Map` The driver calls non-GPU wait, which is cheap but can be combined. | confirm | Once Map is resident (READBACK heap allows persistent mapping), read-only pointer |
 
-## C. 输入源 / 解码 / 音频
+## C. Input Source/Decoding/Audio
 
-| 编号 | 位置 | 问题 | 用户可见 | 判定 | 最小修复 |
+| serial number | Location | question | Visible to users | determination | minimal fix |
 | --- | --- | --- | --- | --- | --- |
-| C1/P1 | `Log.cpp:101–108` | 每条 warn/error 在全局 `mutex_` 内构造 4 个 `std::regex`（编译毫秒级）再 `fflush`；调用方含采集回调线程（`CaptureCardSource.cpp:409/418/435`，且在采集 `mutex` 内）、音频线程 | 警告风暴期间采集回调与音频线程在日志锁上排队；这是台账 C1"1 秒断供"未排除的软件侧候选之一 | 确认 | `static const std::regex` 预编译；诊断事件提取移到锁外；采集回调内只计数，锁外限频记录 |
-| C2/P1 | `MediaFileSource.cpp:52,173` | ≤1080p 软解只用 1 个线程 | 无硬解时 1080p60 H.264/HEVC 软解低于实时 → 卡顿 | 确认 | `min(4, hardware_concurrency())`，仅低延迟采集限 1 |
-| C3/P1 | `CaptureCardSource.cpp:394–459` | 4K 帧 `copyCaptureSample`（memcpy 12–24 MB）在采集 `mutex` 内，`tryRead` 同锁 | 回调期间 owner 的 `tryRead` 被阻塞约 1–3 ms/帧；与 A/B 无关但叠加进 owner 预算 | 推断 | 双缓冲：回调持锁只交换指针，复制在锁外进行 |
-| C4/P2 | `CaptureCardSource.cpp:429` | 压缩路径每样本 `vector::assign` 新分配（MJPEG 4K 数 MB）在锁内 | 分配抖动进入采集回调 | 确认 | 预分配 payload 池 |
-| C5/P2 | `CaptureAudioSession.cpp:51–63` | `pull()` 逐样本 `deque` 拷贝与 `pop_front`（8ch/48k 每 10 ms 约 3840 次） | 与 `push()`（采集线程）争锁 | 确认 | 环形 `std::vector<float>` + 游标 |
-| C6/P2 | `WasapiAudioSink.cpp:358,633` | 渲染端点固定默认设备，无 `IMMNotificationClient`；设备切换靠出错后 500 ms 重试 | 插拔耳机先静音报错再恢复 | 确认 | 注册端点通知，收到默认设备变化时主动重建 |
-| C7/P2 | `WasapiAudioSink.cpp:164–168` | 解码音频布局/采样率中途变化只写日志并 `stopFlag_=true`，`snapshot_.status` 不更新 | 无声且 UI 无提示 | 确认 | 上报 `audioEndpointError` 并尝试重建 resampler |
-| C8/P3 | `NativeCaptureSink.cpp:137–149` | `Receive` 在 `recursive_mutex` 内调回调（含 4K memcpy），`Stop()/GetState()` 被整个回调阻塞 | 仅关闭延迟 | 确认（DirectShow 语义可接受） | 与 C3 一并处理 |
-| C9/P3 | `FFmpegVideoDecoder.cpp:643` | EAGAIN 缓冲上限 16 帧，D3D11VA 时每帧持有一张池表面 | 目前调用方 send 后立即 receive，难触发 | 可疑 | 注释级提醒，上限改为与池大小关联 |
+| C1/P1 | `Log.cpp:101–108` | Each warn/error is globally `mutex_` 4 internal structures `std::regex`(Compilation millisecond level) Then `fflush`;The caller contains capture callback thread (`CaptureCardSource.cpp:409/418/435`, and in capture `mutex` (inside), audio thread | The capture callback and audio thread are queued on the log lock during the warning storm; this is one of the software-side candidates not excluded by ledger C1's "1-second power outage" | confirm | `static const std::regex` Pre-compilation; diagnostic event extraction is moved outside the lock; only counting is done within the capture callback, and frequency-limited recording is outside the lock |
+| C2/P1 | `MediaFileSource.cpp:52,173` | ≤1080p software decoding uses only 1 thread | Without hardware decoding 1080p60 H.264/HEVC software decoding is slower than real time → stutter | confirm | `min(4, hardware_concurrency())`, only low latency capture limited to 1 |
+| C3/P1 | `CaptureCardSource.cpp:394–459` | 4K frames `copyCaptureSample`(memcpy 12–24 MB) in capture `mutex` Inside,`tryRead` Same lock | owner during callback `tryRead` Blocked for ~1–3 ms/frame; not related to A/B but adds to owner budget | infer | Double buffering: The callback holds the lock and only exchanges pointers, and the copy is performed outside the lock. |
+| C4/P2 | `CaptureCardSource.cpp:429` | Compression path per sample `vector::assign` New allocation (MJPEG 4K MB) in lock | Assign jitter into capture callback | confirm | Pre-allocated payload pool |
+| C5/P2 | `CaptureAudioSession.cpp:51–63` | `pull()` sample by sample `deque` copy with `pop_front`(8ch/48k approximately 3840 times per 10 ms) | and `push()`(capture thread) lock contention | confirm | ring `std::vector<float>` + cursor |
+| C6/P2 | `WasapiAudioSink.cpp:358,633` | Render endpoint fixed default device, None `IMMNotificationClient`;Retry 500 ms after device switching error | When plugging or unplugging the headset, mute the sound first and then report the error and then restore it. | confirm | Register for endpoint notifications and proactively rebuild when default device changes are received |
+| C7/P2 | `WasapiAudioSink.cpp:164–168` | Decoding audio layout/sampling rate changes mid-stream just writes log and `stopFlag_=true`, `snapshot_.status` Not updated | Silent and silent UI | confirm | Report `audioEndpointError` and try to rebuild resampler |
+| C8/P3 | `NativeCaptureSink.cpp:137–149` | `Receive` exist `recursive_mutex` Internal callback (including 4K memcpy),`Stop()/GetState()` Blocked by the entire callback | Turn off delay only | Confirm (acceptable by DirectShow semantics) | Processed together with C3 |
+| C9/P3 | `FFmpegVideoDecoder.cpp:643` | The EAGAIN buffer limit is 16 frames. In D3D11VA, each frame holds a pool surface. | Currently, the caller receives immediately after sending, which is difficult to trigger. | suspicious | Annotation level reminder, the upper limit is changed to be related to the pool size |
 
-## D. UI 交互与绘制
+## D. UI interaction and drawing
 
-| 编号 | 位置 | 问题 | 用户可见 | 判定 | 最小修复 |
+| serial number | Location | question | Visible to users | determination | minimal fix |
 | --- | --- | --- | --- | --- | --- |
-| D1/P1 | `AppShell.cpp:399,773,790` | `statusBar` 每次 `layout()` 都被 `pos(...,false)` 隐藏，但字幕快捷键/自动对齐/失败原因文本都写进它 | 按 Z/X/T/Y/B、自动对齐、打开失败时屏幕无任何反馈；`s.status` 失败原因从不显示 | 确认 | 路由到可见的 `ColourStatus` 或字幕 overlay 2 s toast；`EmptyHint` 在 `currentFile.empty()||s.failed` 时真正显示 |
-| D2/P1 | `TelemetryWindow.cpp:43,47,53` | 诊断面板 250 ms `SetWindowText` 整段 EDIT；面板隐藏时也在跑（`WS_CHILD` 不可见仍收 `WM_TIMER`） | 用户无法在诊断文本里滚动/选中；进程全程每 250 ms 多一次完整快照 + 字符串拼装 | 确认 | `WM_TIMER` 首行 `if(!IsWindowVisible(h))return 0;`；更新前后保存/恢复 `EM_GETFIRSTVISIBLELINE`、`EM_GETSEL` |
-| D3/P1 | `AppShell.cpp:378,384` | `ColourStatus`（x=tw−600…tw−160）与 `MediaTitle`（右端 tw−162）区域重叠，两者不透明；`front()` 只含 MediaTitle | 设置状态文字被文件名盖住/互相闪烁 | 确认 | 状态非空时缩 MediaTitle 宽度，或独立一行 |
-| D4/P1 | `AppShell.cpp:363,365`，`WorkspaceChrome.h:11` | 专业模式 `w<772` 时 `Save`[312,388] 与 `InspectorDrawer`[336,412] 重叠 52 px（最小宽 720） | 两按钮互盖、点击命中错乱 | 确认 | Drawer x 取 `max(w-384, g.left+244+84)` |
-| D5/P1 | `AppShell.cpp:649` | 总增强开关忽略 `requestSettings` 返回值；能力门拒绝时 `desired_` 不变，`masterPendingRevision` 回滚条件永不成立 | 按钮显示"已开启"而引擎仍关闭 | 确认 | 返回 false 时立刻还原 `uiState.enhanced` 并提示（`enhancementCommand` :636 已这样做） |
-| D6/P1 | `AppShell.cpp:222,243`，`Subtitles.cpp:650–670` | `subtitleAlignWorker` jthread 的 lambda 不接 `stop_token`，对齐循环无取消检查（上限 1800 s）；静态析构 `join()` | 对齐进行中关窗，进程后台挂到分析完成；`WM_DESTROY` 已释放 engine 后仍写日志 | 确认 | `alignSubtitleToAudio` 增加 `stop_token`，读包循环检查；`WM_DESTROY` 里 `request_stop()` |
-| D7/P1 | `PopupSelector.h:68` | 弹窗嵌套 `GetMessageW(nullptr)` 循环分发主窗 `WM_TIMER`，`windowTimer` 内可 `layout()`/`MessageBoxW`/`openFile` | 菜单被布局刷新自动关闭；模态套模态；与历史"UI 栈耗尽"同类 | 确认 | `windowTimer` 开头 `if(popupSelectorOpen())return 0;` |
-| D8/P1 | `AppShell.cpp:1190,358,406–411`，`SettingsWindow.cpp:1217` | 交互式缩放每个 `WM_SIZE` 完整 `layout()`：新建 `SetWindowRgn`、约 25 次 z-order `SetWindowPos`、`RedrawWindow(RDW_UPDATENOW)` 同步重绘色彩页 | 拖边框卡顿、控件跳动 | 确认 | `WM_ENTERSIZEMOVE` 期间把 layout 合并到 16 ms 定时器；region 只在尺寸变化时重建；去 `RDW_UPDATENOW` |
-| D9/P2 | `AppShell.cpp:720,812`，`SeekPreview.h:23`，`CapturePanel.cpp:93–95`，`LiveStatusPanel.h:15,23`，`SettingsWindow.cpp:1809` | 每 100 ms tick 内 4–7 次完整 `PlayerSnapshot` 拷贝（含 wstring、vector、metrics 数组、flow 快照） | 与 B3 叠加，owner 互斥竞争 | 确认 | tick 内取一次快照传引用；CapturePanel 三个 getter 共用 |
-| D10/P2 | `AppShell.cpp:812`，`Theme.h:121,45` | 音量滑块每 100 ms 无条件 `TBM_SETPOS` → 无条件 `InvalidateRect` | 每 tick 重绘滑块 | 确认 | 与 seekBar 一样先 `TBM_GETPOS` 判等 |
-| D11/P2 | `AppShell.cpp:592`，`SettingsWindow.cpp:1815` | 状态 sink 直接 `SetWindowTextW`（不 diff）；有 `backendWarning` 时每 250 ms `message()` | XeSS/FSR 降级期间底栏文字 4 Hz 闪 | 确认 | sink 用 `setText`；`message()` 记上次文本 |
-| D12/P2 | `AppShell.cpp:619`，`SettingsWindow.cpp:274–279` | 呈现页任一下拉变更同步写盘（`CreateFile/WriteFile/Flush/MoveFileEx`）；折叠点击先 load 再 save | UI 线程磁盘 IO | 确认 | 1 s 合并延迟保存，或 `WM_CLOSE` 统一保存 |
-| D13/P2 | `WorkspaceChrome.h:18`，`LiveStatusDashboard.h` | 仪表盘每 250 ms 画 20–40 个文本，每个 `CreateFontW/DeleteObject` | GDI 对象抖动 | 确认 | 按 (size,weight,dpi) 缓存 HFONT |
-| D14/P2 | `SubtitleOverlay.cpp:43,74` | 签名含 `preview.zoom/center`，缩放/拖动每 tick 重新 `CreateDIBSection`（4K 约 33 MB）并 GDI+ 重绘整幅 | 中键拖动时卡顿 | 确认 | 复用 DIB，仅尺寸变化时重建 |
-| D15/P3 | `AppShell.cpp:648,1308`，`RemotePlayPanel.cpp:216`，`CapturePanel.cpp:64` | "最大化"按钮实际执行全屏；'V' 不排除 Ctrl；面板销毁在 UI 线程 join 工作线程；全局 `std::future` 退出时阻塞设备枚举 | 语义/退出延迟 | 确认 | 分别：`SW_MAXIMIZE`；检查 `VK_CONTROL`；worker 用世代号 detached |
+| D1/P1 | `AppShell.cpp:399,773,790` | `statusBar` every time `layout()` All were `pos(...,false)` Hide, but subtitle shortcuts/auto-align/failure reason text are written into it | Press Z/X/T/Y/B, automatic alignment, no feedback on the screen when opening fails;`s.status` Reason for failure never shown | confirm | route to visible `ColourStatus` or subtitle overlay 2 s toast;`EmptyHint` exist `currentFile.empty()||s.failed` real display |
+| D2/P1 | `TelemetryWindow.cpp:43,47,53` | Diagnostic panel 250 ms `SetWindowText` The entire EDIT; also runs when the panel is hidden (`WS_CHILD` Even if invisible, still collected `WM_TIMER`) | Users cannot scroll/select in diagnostic text; full snapshot + string assembly is added every 250 ms throughout the process | confirm | `WM_TIMER` First line `if(!IsWindowVisible(h))return 0;`;Save/restore before and after update `EM_GETFIRSTVISIBLELINE`, `EM_GETSEL` |
+| D3/P1 | `AppShell.cpp:378,384` | `ColourStatus`(x=tw−600...tw−160) and `MediaTitle`(right end tw−162) areas overlap and both are opaque;`front()` MediaTitle only | Set the status text to be covered by the file name/flashing with each other | confirm | Shrink the MediaTitle width when the status is not empty, or stand on a separate line |
+| D4/P1 | `AppShell.cpp:363,365`, `WorkspaceChrome.h:11` | Professional mode `w<772` hour `Save`[312,388] and `InspectorDrawer`[336,412] overlap 52 px (minimum width 720) | The two buttons cover each other and the click hits are confusing. | confirm | Drawer x takes `max(w-384, g.left+244+84)` |
+| D5/P1 | `AppShell.cpp:649` | Total boost switch ignore `requestSettings` Return value; when the ability gate is rejected `desired_` constant,`masterPendingRevision` The rollback condition never holds | The button says "On" but the engine is still off | confirm | Restore immediately when false is returned `uiState.enhanced` and prompt (`enhancementCommand` :636 has done so) |
+| D6/P1 | `AppShell.cpp:222,243`, `Subtitles.cpp:650–670` | `subtitleAlignWorker` The lambda of jthread is not connected `stop_token`, alignment loop without cancellation check (upper limit 1800 s); static destruction `join()` | Close the window while the alignment is in progress, and the process will hang in the background until the analysis is completed;`WM_DESTROY` Still writing logs after engine is released | confirm | `alignSubtitleToAudio` Increase `stop_token`, read packet loop check;`WM_DESTROY` inside `request_stop()` |
+| D7/P1 | `PopupSelector.h:68` | Pop-up window nesting `GetMessageW(nullptr)` Loop distribution main window `WM_TIMER`, `windowTimer` Nei Ke `layout()`/`MessageBoxW`/`openFile` | The menu is automatically closed by layout refresh; modal nests modal; similar to the historical "UI stack exhaustion" | confirm | `windowTimer` beginning `if(popupSelectorOpen())return 0;` |
+| D8/P1 | `AppShell.cpp:1190,358,406–411`, `SettingsWindow.cpp:1217` | Interactively zoom each `WM_SIZE` whole `layout()`: New `SetWindowRgn`, about 25 times z-order `SetWindowPos`, `RedrawWindow(RDW_UPDATENOW)` Synchronous repaint of color page | Drag border stutter, control jump | confirm | `WM_ENTERSIZEMOVE` During this period, the layout is merged into a 16 ms timer; the region is only rebuilt when the size changes; go `RDW_UPDATENOW` |
+| D9/P2 | `AppShell.cpp:720,812`, `SeekPreview.h:23`, `CapturePanel.cpp:93–95`, `LiveStatusPanel.h:15,23`, `SettingsWindow.cpp:1809` | 4–7 complete times per 100 ms tick `PlayerSnapshot` Copy (including wstring, vector, metrics array, flow snapshot) | Superimposed with B3, owner mutually exclusive competition | confirm | Take a snapshot within a tick and pass the reference; the three getters of CapturePanel are shared |
+| D10/P2 | `AppShell.cpp:812`, `Theme.h:121,45` | Volume slider unconditional every 100 ms `TBM_SETPOS` → unconditional `InvalidateRect` | Redraw slider every tick | confirm | Same as seekBar first `TBM_GETPOS` Judge and wait |
+| D11/P2 | `AppShell.cpp:592`, `SettingsWindow.cpp:1815` | status sink direct `SetWindowTextW`(no diff); yes `backendWarning` every 250 ms `message()` | Bottom bar text flickers at 4 Hz during XeSS/FSR downgrade | confirm | For sink `setText`; `message()` Remember the previous text |
+| D12/P2 | `AppShell.cpp:619`, `SettingsWindow.cpp:274–279` | Any pull-down changes on the displayed page will be written to the disk simultaneously (`CreateFile/WriteFile/Flush/MoveFileEx`); fold and click to load first and then save | UI thread disk IO | confirm | 1 s merge delayed save, or `WM_CLOSE` Save in one place |
+| D13/P2 | `WorkspaceChrome.h:18`, `LiveStatusDashboard.h` | The dashboard draws 20–40 texts every 250 ms, each `CreateFontW/DeleteObject` | GDI object jitter | confirm | Cache HFONT by (size,weight,dpi) |
+| D14/P2 | `SubtitleOverlay.cpp:43,74` | Signature contains `preview.zoom/center`, zoom/drag re-starts every tick `CreateDIBSection`(4K ~33 MB) and GDI+ redraws the entire image | Stutter when dragging with middle button | confirm | Reuse DIBs and rebuild only when size changes |
+| D15/P3 | `AppShell.cpp:648,1308`, `RemotePlayPanel.cpp:216`, `CapturePanel.cpp:64` | "Maximize" button actually performs full screen; 'V' does not exclude Ctrl; panel destroyed in UI thread join worker thread; global `std::future` Block device enumeration on exit | Semantics/Exit Delay | confirm | respectively:`SW_MAXIMIZE`;examine `VK_CONTROL`;The worker is detached using the generation number |
 
-## E. 日志 / 诊断 / 导出
+## E. Log/Diagnosis/Export
 
-| 编号 | 位置 | 问题 | 判定 | 最小修复 |
+| serial number | Location | question | determination | minimal fix |
 | --- | --- | --- | --- | --- |
-| E1/P2 | `NvencD3D12Encoder.cpp:28,33,35,157` | `check()` 无条件 info 日志，每帧 3 条；4X 60fps 导出 720 行/秒 + 250 ms flush | 确认 | 仅失败或前 N 次记录 |
-| E2/P2 | `Subtitles.cpp:609,613,615,618` | `detail` 未赋值时打印"auto align skipped:"，每次成功对齐产生 4 条空误导日志 | 确认 | 删除这 4 行 |
-| E3/P2 | `VideoExportJob.cpp:225–229,274` | `resolveGeneration` 2 s 超时/取消未设 `failureReason`，用户只见通用失败文案 | 确认 | 设置具体原因 |
-| E4/P2 | `ExportJobManager.cpp:40` | 析构 `WaitForSingleObject(process,5000)`；退出时若 worker 在 NVENC drain（每槽最多 10 s）卡满 5 s | 确认 | 退出路径先 cancel 再限时 1 s，超时交给 Job 对象 KILL_ON_CLOSE |
-| E5/P3 | `EngineController.cpp:1601`（`output-queue` 行）等 | 每秒固定 4–5 条 info 日志（player-timing/present-deviation/output-queue/frame-trace/present-cost/display-stats），30 s 运行日志 200 KB | 确认 | 合并为一条 JSON 行或改为 `verboseFrameLogs()` 下输出 |
-| E6/P3 | `CommandSlotRing.h:112` | `gpuCommandTimesMs_` 达 16384 后不再记录且不清理 | 确认 | 见 A7 |
+| E1/P2 | `NvencD3D12Encoder.cpp:28,33,35,157` | `check()` Unconditional info logs, 3 per frame; 4X 60fps export 720 lines/second + 250 ms flush | confirm | Only failures or first N times recorded |
+| E2/P2 | `Subtitles.cpp:609,613,615,618` | `detail` When no value is assigned, "auto align skipped:" is printed, and each successful alignment generates 4 empty misleading logs. | confirm | Delete these 4 lines |
+| E3/P2 | `VideoExportJob.cpp:225–229,274` | `resolveGeneration` 2 s timeout/cancel not set `failureReason`, the user only sees the generic failure copy | confirm | Set specific reasons |
+| E4/P2 | `ExportJobManager.cpp:40` | Destruction `WaitForSingleObject(process,5000)`; When exiting, if the worker is stuck in NVENC drain (maximum 10 s per slot) for 5 s | confirm | The exit path is first canceled and then limited to 1 s. The timeout is handed over to the Job object KILL_ON_CLOSE. |
+| E5/P3 | `EngineController.cpp:1601` (`output-queue` OK) etc. | Fixed 4–5 info logs per second (player-timing/present-deviation/output-queue/frame-trace/present-cost/display-stats), 30 s running log 200 KB | confirm | Merge into one JSON line or change to `verboseFrameLogs()` Lower output |
+| E6/P3 | `CommandSlotRing.h:112` | `gpuCommandTimesMs_` After reaching 16384, it will no longer be recorded and will not be cleared. | confirm | See A7 |
 
-## F. 已核查无问题（不再排查）
+## F. It has been verified that there are no problems (no further troubleshooting)
 
-`WM_ERASEBKGND` 各窗返回 1 且经 `PaintBuffer` 双缓冲；`WS_CLIPCHILDREN/CLIPSIBLINGS` 齐全；
-`WM_DPICHANGED` 用 `PostMessage` 合并；ALT+ENTER/F11/ESC/双击全屏路径一致并保存
-`WINDOWPLACEMENT`；`SeekPreview` 单飞；`ExportJobManager` 进程隔离 + Job KILL_ON_CLOSE；
-`UiPreferenceStore` 原子替换；文件 `seek()` `flushBuffers` + epoch + `discardBefore`；
-`SubtitleLoader` `interrupt_callback` 可取消，`cuesAt` 二分；D3D12 调试层仅测试工具启用；
-命令槽环 16 槽在所有重负载运行中 `slotWaits=0`；NVOF 输出用队列侧 Wait 无 CPU 等待；
-`FrameFlowWindow` 各容器有上限；`LivePairLatency`/`FgRecoveryBudget` 样本有 64 上限与时间过期。
+`WM_ERASEBKGND` Each window returns 1 and `PaintBuffer` double buffering;`WS_CLIPCHILDREN/CLIPSIBLINGS` complete;
+`WM_DPICHANGED` use `PostMessage` Merge; ALT+ENTER/F11/ESC/double-click the full screen path to match and save
+`WINDOWPLACEMENT`; `SeekPreview` Solo;`ExportJobManager` Process isolation + Job KILL_ON_CLOSE;
+`UiPreferenceStore` Atomic replacement; file `seek()` `flushBuffers` + epoch + `discardBefore`; 
+`SubtitleLoader` `interrupt_callback` Cancellable,`cuesAt` Two points; D3D12 debug layer only test tools are enabled;
+Command slot ring 16 slots in all heavy load operations `slotWaits=0`; NVOF output queue side Wait No CPU waiting;
+`FrameFlowWindow` Each container has an upper limit;`LivePairLatency`/`FgRecoveryBudget` The sample has 64 caps with time expiry.
 
-## G. 整改方案
+## G. Correction plan
 
-### G1. 分批与顺序
+### G1. Batch and sequence
 
-按"用户可见 × 风险低"优先，每批一个隔离 checkpoint，一次最小实现，回归后再下一批。
+Prioritize according to "user visible × low risk", each batch has an isolation checkpoint, a minimum implementation, and then the next batch after regression.
 
-| 批次 | 内容 | 涉及文件 | 回归门槛 |
+| batch | content | Involving documents | regression threshold |
 | --- | --- | --- | --- |
-| 第 1 批：UI 正确性（1 天） | D1、D3、D4、D5、D7、D11、D15（最大化语义） | `AppShell.cpp`、`SettingsWindow.cpp`、`PopupSelector.h` | `veyra_ui_contract_tests`、`ui-layout-dpi.py`、`ui-fg-backends.py`；手工：720/960/1080 三宽度截图对比，能力门拒绝时按钮状态 |
-| 第 2 批：UI 性能与退出（1 天） | D2、D6、D8、D9、D10、D12、D13、D14、E4 | 同上 + `TelemetryWindow.cpp`、`SubtitleOverlay.cpp`、`WorkspaceChrome.h`、`Subtitles.cpp`、`ExportJobManager.cpp` | 拖边框 5 s 内 `WM_SIZE` 次数与 layout 耗时日志；对齐进行中关窗 ≤1 s 退出；`ui-stack-budget.py` |
-| 第 3 批：日志与采集线程（1 天） | C1、C3、C4、C5、E1、E2、E5 | `Log.cpp`、`CaptureCardSource.cpp`、`CaptureAudioSession.cpp`、`NvencD3D12Encoder.cpp` | `veyra_capture_tests --rate-test`；实卡 4K60 120 s：`capture-callback entryToLockMs` p95 下降、无新 `capture-discontinuity`；导出 30 s 日志行数 |
-| 第 4 批：解码与音频韧性（1 天） | B4、B5、C2、C6、C7、E3 | `MediaFileSource.cpp`、`FFmpegVideoDecoder.cpp`、`WasapiAudioSink.cpp`、`VideoExportJob.cpp` | 三段测试素材：无 pts 裸 H.264、1080p60 软解、播放中拔耳机；`veyra_capture_compressed_tests` |
-| 第 5 批：引擎热路径（2 天，需 A/B） | A1、A2、A6、B3、A4、A5、A7、B7、A8 | `EngineController.cpp`、`EnhanceGraph.cpp`、`CommandSlotRing.cpp`、`PresentSink.cpp`、`GpuTimer.h` | `fg-independent-ab.py` 同工况 30 s 交错 A/B：`gpuReadyP95`、`engine-stall` 段数、源率不退步；HDR 工况 owner 无 `hdr-query-stall` |
-| 第 6 批：健壮性（1 天） | B1、B2、B6、C8、C9、E6 | `EngineController.cpp`、`main.cpp` | 注入 SEH（测试开关）后日志末尾完整；生命周期测试 `veyra_fg_presentation_tests`、backend-switch |
+| Batch 1: UI Correctness (1 day) | D1, D3, D4, D5, D7, D11, D15 (maximizing semantics) | `AppShell.cpp`, `SettingsWindow.cpp`, `PopupSelector.h` | `veyra_ui_contract_tests`, `ui-layout-dpi.py`, `ui-fg-backends.py`;Manual: 720/960/1080 three-width screenshot comparison, button status when ability gate is rejected |
+| Batch 2: UI Performance and Exits (1 day) | D2, D6, D8, D9, D10, D12, D13, D14, E4 | Same as above + `TelemetryWindow.cpp`, `SubtitleOverlay.cpp`, `WorkspaceChrome.h`, `Subtitles.cpp`, `ExportJobManager.cpp` | Drag the border within 5 s `WM_SIZE` Log of times and layout time consumption; close the window during alignment and exit in ≤1 s;`ui-stack-budget.py` |
+| Batch 3: Logging and capture thread (1 day) | C1, C3, C4, C5, E1, E2, E5 | `Log.cpp`, `CaptureCardSource.cpp`, `CaptureAudioSession.cpp`, `NvencD3D12Encoder.cpp` | `veyra_capture_tests --rate-test`;Real card 4K60 120 s:`capture-callback entryToLockMs` p95 dropped, nothing new `capture-discontinuity`;Export the number of 30 s log lines |
+| Batch 4: Decoding and Audio Resilience (1 day) | B4, B5, C2, C6, C7, E3 | `MediaFileSource.cpp`, `FFmpegVideoDecoder.cpp`, `WasapiAudioSink.cpp`, `VideoExportJob.cpp` | Three test materials: naked H.264 without pts, 1080p60 software decoding, and headphones unplugged during playback;`veyra_capture_compressed_tests` |
+| Batch 5: Engine Hot Path (2 days, A/B required) | A1, A2, A6, B3, A4, A5, A7, B7, A8 | `EngineController.cpp`, `EnhanceGraph.cpp`, `CommandSlotRing.cpp`, `PresentSink.cpp`, `GpuTimer.h` | `fg-independent-ab.py` Same working condition as 30 s staggered A/B:`gpuReadyP95`, `engine-stall` The number of segments and source rate will not degrade; HDR working condition owner None `hdr-query-stall` |
+| Batch 6: Robustness (1 day) | B1, B2, B6, C8, C9, E6 | `EngineController.cpp`, `main.cpp` | The end of the log is complete after SEH (test switch) injection; life cycle test `veyra_fg_presentation_tests`, backend-switch |
 
-### G2. 每批的停止/回退条件
+### G2. Stop/return conditions for each batch
 
-- 任何一批使 `fg-independent-ab.py` 的源率、`epoch`、`gapsOver16_667ms` 中任一项退步超过
-  30 s 短测的两次基线波动范围（源率 ±3/s、gaps ±10），该批中对应条目撤回。
-- UI 批次以截图对比和合同测试为准，出现新的重叠/闪烁即撤回该条。
-- 第 5 批 A2 若引入 `frame-pool still leased` 错误或 `fgInvalid>0`，立即撤回。
+- Any group of envoys `fg-independent-ab.py` source rate,`epoch`, `gapsOver16_667ms` any one of them regresses by more than
+  The two baseline fluctuation ranges of the 30 s short test (source rate ±3/s, gaps ±10), the corresponding entries in this batch were withdrawn.
+- UI batches are subject to screenshot comparison and contract testing. If new overlap/flicker occurs, the article will be withdrawn.
+- If Batch 5 A2 is introduced `frame-pool still leased` error or `fgInvalid>0`, withdraw immediately.
 
-### G3. 不做的事
+### G3. Things not to do
 
-- 不重写 UI 框架、不引入新依赖、不改 NGX/XeSS 调用顺序。
-- 不把 A 类"预计收益"当已测收益；每条在第 5 批 A/B 后才计入。
-- 台账里已标"未解决/性能上限"的 D1/X1 等不因本清扫改变状态。
+- No rewriting of the UI framework, no introduction of new dependencies, and no change of the NGX/XeSS calling sequence.
+- Category A "estimated income" is not regarded as measured income; each item is not included until the 5th batch A/B.
+- D1/X1, etc. that have been marked as "Unresolved/Performance Upper Limit" in the ledger will not change their status due to this cleaning.
 
-### G4. 验证产物
+### G4. Verify product
 
-所有批次产物写入 `E:/项目/Veyra/{tests,logs,tmp}/sweep-<批次>-<日期>/`，每批在 WORKLOG
-记录命令、结果与撤回项；本文档的"判定"列在每批结束后更新为"已修/已撤回/保留"。
+All batches of products are written `E:/项目/Veyra/{tests,logs,tmp}/sweep-<batch>-<date>/`, each batch is in WORKLOG
+Record commands, results and withdrawn items; the "Judgment" column of this document is updated to "Revised/Withdrawn/Retained" after the end of each batch.

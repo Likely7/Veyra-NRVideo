@@ -3,7 +3,7 @@
 ## Scope and checkpoint
 
 - Pre-change checkpoint: `3953bff`; branch `codex/5090-capture-fg-20260921`.
-- User log: `C:/Users/123/Desktop/logs-4knr+dlss质量光流X2，跑不满120，GPU占用60，5090(1).log`.
+- User log: `C:/Users/123/Desktop/logs-4knr+dlss quality optical flow X2, running less than 120, GPU occupied 60, 5090(1).log`.
 - Investigate DLSS/XeSS throughput, intermittent flicker and reported 15-second hitches. No quality reduction, automatic multiplier downgrade or fixed extra delay.
 - Existing rejected experiments remain rejected; see `FG_EXPERIMENT_INDEX_2026-09-21.md`.
 

@@ -1,57 +1,57 @@
-# 自动识别、60→30 与间歇卡顿修复验收
+# Automatic recognition, 60→30 and intermittent stutter repair and acceptance
 
-本轮完成本地修复与下述覆盖验证。分支 `codex/dedup-stutter-repair-20261112`，基线 `57c75cd`，检查点 `checkpoint/pre-dedup-stutter-repair-20261112`。活动树仍为 `E:/项目/Veyra/worktrees/screen-recording-fix-20261022`，桌面旧脏树未改。方案见 `docs/DEDUP_STUTTER_REPAIR_PLAN_2026-11-12.md`。本轮单Agent自审，没有独立Reviewer；没有merge、push、Release或关机。
+This round completes local repairs and the following coverage verification. branch `codex/dedup-stutter-repair-20261112`, baseline `57c75cd`, checkpoint `checkpoint/pre-dedup-stutter-repair-20261112`. The activity tree is still `E:/项目/Veyra/worktrees/screen-recording-fix-20261022`, the old dirty tree on the desktop has not been changed. See the plan `docs/DEDUP_STUTTER_REPAIR_PLAN_2026-11-12.md`. This round of single-Agent self-review has no independent Reviewer; there is no merge, push, release or shutdown.
 
-当前构建 `2.1.5-dedup-stutter-test`，应用SHA256：
-`e0e8d66ad55387cfc0c8b22e996d5f2a61aa42d501cae2a030206330f257eb60`。
+Current build `2.1.5-dedup-stutter-test`, apply SHA256:
+`e0e8d66ad55387cfc0c8b22e996d5f2a61aa42d501cae2a030206330f257eb60`. 
 
-## 原因与修复
+## Cause and fix
 
-- 自动模式原先把“拟合不出固定周期”当成“没有内容帧率”。现以独立的滚动画面变化窗口观测变帧率，固定周期拟合只负责稳定内容的时间戳校正。静止刷新不伪造新画面；有回调端picture serial时，区分软件漏读和内容降帧，CPU回放不猜测未观察画面。原像素噪声容差保持。
-- 60→30原先把连续静止的重复图像当成第二份相位证据，恢复时可能额外取相邻帧；软件Drop又会重启采样器。现在只有相邻的“新图→重复图”才算证据，优先以回调序列每对取一份，漏读后不连续追取，驱动PTS漂移不改变半速采样。59–61 Hz外不强行减半。它仍是固定半速采样，40/60fps内容必然舍去部分新图，不能冒充自动去重。
-- 软件mailbox漏读不再重置整个内容时钟。调度相位采用独立内容周期，静止刷新携带自己的周期，不把此前83ms等停顿跨度作为后续每对的等待时间。真实A/B时间戳保持；硬断点重置FG预算、VFG成本／过载／重试及到达相位，旧呈现代的延迟成本样本不能污染新代。
-- QML实时进程启用异步日志；播放／采集生产者不执行stdout／文件写入与flush，sink锁和诊断锁分离。队列上限4096行、2MiB排队字节，优先保留近期警告／错误，溢出或单条截断明确计数并报告，显式flush／关闭排空保留记录。这个上限是等待队列的上限，不包含正在写的一条记录。工具默认仍同步。
-- 测试发现输入Waiting和EOF期间完成／呈现统计停留在上次输入，尾帧实际提交了但快照少2帧。现只发布真实FrameFlow进展，不补造帧或计数，不改GPU提交和计时。
+- The automatic mode originally regarded "cannot fit a fixed period" as "no content frame rate". Now the variable frame rate is observed with an independent rolling screen change window, and the fixed period fitting is only responsible for the timestamp correction of stable content. Static refresh does not forge new pictures; when there is a callback terminal picture serial, the software misses the read and the content drops the frame, and the CPU playback does not guess the unobserved picture. Original pixel noise tolerance is maintained.
+- 60→30 originally regarded the repeated still images as the second phase evidence, and additional adjacent frames may be taken during recovery; the software Drop will restart the sampler. Now only the adjacent "new picture → duplicate picture" is considered evidence. Priority is given to taking one copy of each pair in the callback sequence. After missing reading, the pursuit is discontinuous and the PTS drift is driven without changing the half-speed sampling. There is no forced halving except for 59–61 Hz. It is still a fixed half-speed sampling, and 40/60fps content will inevitably discard some new images, and cannot pretend to be automatic deduplication.
+- Software mailbox misses no longer reset the entire content clock. The scheduling phase adopts an independent content cycle, and the static refresh carries its own cycle. The previous pause span of 83ms is not used as the waiting time of each subsequent pair. True A/B timestamps are maintained; hard breakpoints reset FG budget, VFG cost/overload/retry and arrival phase, and delay cost samples from the old rendering generation cannot pollute the new generation.
+- QML real-time processes enable asynchronous logging; play/capture producers do not perform stdout/file writes decoupled from flush, sink locks and diagnostic locks. The queue has an upper limit of 4096 lines and 2MiB queuing bytes. Recent warnings/errors are retained first. Overflows or single truncation are clearly counted and reported. Explicit flush/turn off emptying to retain records. This upper limit is the upper limit of the waiting queue and does not include a record being written. Tools remain synchronized by default.
+- The test found that the completion/rendering statistics during input Waiting and EOF stayed at the last input, and the last frame was actually submitted but the snapshot was 2 frames short. Now only the real FrameFlow progress is released, no frames or counts are made, and GPU submission and timing are not changed.
 
-附件的348ms CPU停顿中，相邻日志相差328ms；同步日志I/O／锁或线程失去调度是嫌疑，没有当时调用栈，不能称唯一根因。5070附件约1.28秒回调断档是输入侧事件，软件恢复修复不会凭空补出断档画面，也未证明究竟是USB、HDMI、驱动还是回调被阻塞。5080附件的60输入／48处理仍可能受GPU或调度欠速限制。详见上一轮 `reports/codex-user-stutter-logs-20261112/FINDINGS.md`。
+In the attached 348ms CPU pause, the difference between adjacent logs is 328ms; synchronization log I/O/lock or thread loss of scheduling are suspected. Without the current call stack, it cannot be called the only root cause. The callback interruption of about 1.28 seconds in the 5070 attachment is an input side event. The software recovery and repair will not make up for the interruption screen out of thin air, and it has not been proven whether USB, HDMI, driver or callback is blocked. The 5080 attachment's 60-input/48-bit processing may still be limited by GPU or scheduling undershoot. See the previous round for details `reports/codex-user-stutter-logs-20261112/FINDINGS.md`. 
 
-## 最终验证
+## final verification
 
-证据根目录：`E:/项目/Veyra/reports/codex-dedup-stutter-20261112`；原始日志在 `E:/项目/Veyra/logs/codex-dedup-stutter-20261112`。中间失败回执原样保留，最终结果使用下表指定文件，不能把旧失败行删掉后称通过。
+Evidence root directory:`E:/项目/Veyra/reports/codex-dedup-stutter-20261112`;The original log is in `E:/项目/Veyra/logs/codex-dedup-stutter-20261112`. The intermediate failure receipts are retained as they are, and the final result uses the file specified in the table below. The old failure lines cannot be deleted and then called passed.
 
-| 检查 | 结果／证据 |
+| examine | results/evidence |
 |---|---|
-| 构建 | 应用及相关目标构建通过；共享build为 `build/claude-screen-recording-20261022`。最初完整8目标213.2秒；最终产品相关4目标13.3秒，`logs/<task>/build-20261112-172824/receipt.json`；随后仅回放测试工具增加全片时长入口，5.3秒。并发2。最终仅再改一条锁归属注释，不影响行为。 |
-| CPU／计时／调度 | `CPU-QA.json`：日志12、时序230、呈现调度156、实时预览57、合同301、等待9，全部0失败。覆盖24/25/29.97/30/40/45/50/60内容与58/59.94/60传输、变帧率、静止、噪声、PTS漂移、漏读、断点。 |
-| 阻塞日志sink | 实际堵住stdout管道约500ms，5000次生产者调用数毫秒内完成；排队有界、压力丢弃可见、近期关键事件保留、恢复后flush、轮转／重开／析构排空通过。压力测试故意丢弃3070条，不能把它报成正常测试丢日志；13组正常回放无溢出。 |
-| 生产引擎矩阵 | `REPLAY-MATRIX-final.json`：13组无FG／DLSS／VFG／XeSS／FSR／NR+VFG、自动／半速及注入漏读全部通过。保留所有观察到的新图，PTS单调且不超前；注入丢失本身明确记账。XeSS内部子帧不由应用Present数代表。 |
-| 最后产品复测 | `FINAL-FOLLOWUP.json`：源Waiting／EOF共6项通过，1800处理、1800完成、1800真实呈现；稳定30→DLSS60约59.952提交fps、相邻提交P99 16.999ms；半速+VFG约59.953、P99 17.371ms；自动VFG漏读恢复相位最大35.277ms。 |
-| 设置／UI | 预设迁移251、半速热切换34、回滚33通过；SDR／HDR各8次真实图切换，`SETTINGS_RESULT passed=1 debugErrors=0`。QML以 `qml-dedup-final.txt` 的实际7/0/0为准，首次只有退出码无文本的运行未计通过。 |
-| 新视频全片 | `DIAGNOSTIC-MATRIX.json`、`DIAGNOSTIC-AUDIT.json`：自动无FG、半速无FG、NR+VFG三组完整回放通过。自动两组各连续检查全部3600采样，1898次画面变化全部保留，包括最后一次；半速保留1800帧，索引0至3598、步长2，间隔33.3333/33.3334ms，无额外追取。三组日志溢出均0。 |
-| 实卡兼容 | `PHYSICAL-MATRIX.json`：T911 4K60 NV12、一层1080p NR，自动DLSS2X、半速DLSS4X、自动VFG2X，窗口／全屏请求共6段，生命周期通过。源像素完全静止（maxDiff=0），只证明静态输入下运行兼容，未证明动态游戏识别。窗口／全屏状态取应用日志，没有光学刷新或显示延迟测量。 |
-| 启动／身份 | `LAUNCHER-SMOKE.json`：实际cmd启动正确EXE，私有manual-profile、session0未自动连接，定时关闭正常退出0，无ERROR；104个QML文件与源码一致，无遗留探针。`INTEGRITY.json`：97个运行组件与既有供体逐字节一致。 |
+| Build | The application and related target build passes; the shared build is `build/claude-screen-recording-20261022`. Initial full 8-goal 213.2 seconds; final product related 4-goal 13.3 seconds,`logs/<task>/build-20261112-172824/receipt.json`;Then only the playback test tool adds the entire film duration entry to 5.3 seconds. Concurrency 2. In the end, only one more lock ownership comment is changed, which does not affect the behavior. |
+| CPU/timing/scheduling | `CPU-QA.json`: Log 12, Timing 230, Presentation Scheduling 156, Real-time Preview 57, Contract 301, Wait 9, all 0 failed. Covers 24/25/29.97/30/40/45/50/60 content and 58/59.94/60 transmission, variable frame rate, stillness, noise, PTS drift, missed reads, and breakpoints. |
+| Blocking log sink | The stdout pipe is actually blocked for about 500ms, and 5000 producer calls are completed within a few milliseconds; the queue is bounded, pressure discarding is visible, recent key events are retained, flushed after recovery, and rotation/reopening/destruction draining is passed. The stress test deliberately discarded 3070 records, and it cannot be reported as a normal test to discard logs; 13 groups of normal playbacks showed no overflow. |
+| Production engine matrix | `REPLAY-MATRIX-final.json`: 13 groups without FG/DLSS/VFG/XeSS/FSR/NR+VFG, automatic/half-speed and injected missed reading all passed. All observed new graphs are retained, PTS is monotonic and does not look ahead; injection loss itself is explicitly accounted for. XeSS internal subframes are not represented by application Present numbers. |
+| Final product retest | `FINAL-FOLLOWUP.json`: Source Waiting/EOF passed a total of 6 items, 1800 processing, 1800 completion, 1800 real presentation; stable 30 → DLSS60 about 59.952 submission fps, adjacent submission P99 16.999ms; half speed + VFG about 59.953, P99 17.371ms; automatic VFG missed read recovery phase maximum 35.277ms. |
+| Settings/UI | Default migration 251, half-speed hot switching 34, rollback 33 passed; SDR/HDR 8 real image switching each,`SETTINGS_RESULT passed=1 debugErrors=0`. QML starts with `qml-dedup-final.txt` The actual 7/0/0 shall prevail. The first run with only exit code and no text will not be counted. |
+| new video full movie | `DIAGNOSTIC-MATRIX.json`, `DIAGNOSTIC-AUDIT.json`: Automatic no FG, half speed no FG, NR+VFG complete playback passed. Each of the two groups automatically checks all 3600 samples continuously, retaining all 1898 picture changes, including the last one; retaining 1800 frames at half speed, index 0 to 3598, step size 2, interval 33.3333/33.3334ms, no additional pursuit. The log overflows of the three groups are all 0. |
+| Real card compatible | `PHYSICAL-MATRIX.json`: T911 4K60 NV12, one-layer 1080p NR, automatic DLSS2X, half-speed DLSS4X, automatic VFG2X, window/full-screen request in total 6 segments, life cycle passed. The source pixel is completely static (maxDiff=0), which only proves compatibility under static input, but does not prove dynamic game recognition. Windowed/full screen state taken from application log, no optical refresh or display latency measured. |
+| Start/Identity | `LAUNCHER-SMOKE.json`: The actual cmd starts the EXE correctly, the private manual-profile and session0 are not automatically connected, the scheduled shutdown exits normally with 0, and no ERROR; 104 QML files are consistent with the source code, and there are no legacy probes.`INTEGRITY.json`: 97 running components are byte-for-byte consistent with existing donors. |
 
-矩阵中的稳定帧率性能数是软件Present提交计时，非物理屏幕刷新。帧迹环有容量限制，相邻提交分位数取回执指定采样窗口；完整60秒去重结论来自连续输入决策日志与逐帧真值。VFR、静止及视频内已知250ms源停顿有意包含非均匀间隔，不能据此宣称固定60fps，也不能把所有长间隔当新软件故障。
+The stable frame rate performance numbers in the matrix are software Present submission timings, not physical screen refreshes. The frame trace loop has a capacity limit, and adjacent submission quantiles are obtained to specify the sampling window; the complete 60-second deduplication conclusion comes from the continuous input decision log and the frame-by-frame true value. Known 250ms source pauses in VFR, stills, and video intentionally contain non-uniform intervals. This cannot be used to claim a fixed 60fps, nor can all long intervals be treated as new software glitches.
 
-## 用户要求制作的测试视频
+## Test video requested by users
 
-目录 `E:/项目/Veyra/tests/codex-dedup-stutter-20261112/media`：
+Table of contents `E:/项目/Veyra/tests/codex-dedup-stutter-20261112/media`: 
 
-- `diagnostic60.mp4`：1920×1080、60Hz、60秒／3600帧，H.264全I帧固定QP精确测试版，374011919字节。SHA256 `009e37ea094237e3d823da91fc2cfadaf4ef19131f9d7103de889090ae7ce0f9`。
-- `diagnostic60.mkv`：FFV1无损参考，284983614字节。两份均完整解码核验，重复图不一致0、新图不可见0；`DIAGNOSTIC-VIDEO.json`及framemd5保存结果。
-- `diagnostic60-preview.mp4`：1280×720观看版，1725756字节，普通有损压缩，不能用于像素去重真值。预览JPG已视觉检查。
-- `diagnostic60-truth.csv`／`diagnostic60.json`：逐采样图像编号和已知停顿；生成脚本在报告目录 `make_diagnostic_video.py`。画面文字／编号只在内容变化时更新，重复画面不会因计数器变化变成新图。
+- `diagnostic60.mp4`: 1920×1080, 60Hz, 60 seconds/3600 frames, H.264 full I frame fixed QP accurate test version, 374011919 bytes. SHA256 `009e37ea094237e3d823da91fc2cfadaf4ef19131f9d7103de889090ae7ce0f9`. 
+- `diagnostic60.mkv`: FFV1 lossless reference, 284983614 bytes. Both copies were completely decoded and verified, the duplicate pictures were inconsistent 0, and the new pictures were invisible 0;`DIAGNOSTIC-VIDEO.json`and framemd5 to save the results.
+- `diagnostic60-preview.mp4`: 1280×720 viewing version, 1725756 bytes, ordinary lossy compression, cannot be used to remove true pixel values. Preview JPG has been visually inspected.
+- `diagnostic60-truth.csv`/`diagnostic60.json`: Sample-by-sample image number and known pauses; generation script in report directory `make_diagnostic_video.py`. The screen text/number is only updated when the content changes. Repeated screens will not become new pictures due to counter changes.
 
-片段顺序：0–8秒30fps；8–16秒40fps；16–24秒20/30/60浮动；24–32秒60fps；32–40秒30fps并含250ms源停顿；40–48秒完全静止；48–60秒恢复30fps。本轮用生产引擎的测试采集回放入口运行，普通播放文件只是查看素材，不等于实卡输入。
+Clip order: 0–8 seconds 30fps; 8–16 seconds 40fps; 16–24 seconds 20/30/60 floating; 24–32 seconds 60fps; 32–40 seconds 30fps with 250ms source pause; 40–48 seconds dead still; 48–60 seconds recovery 30fps. This round uses the test capture playback port of the production engine to run. Normal playback of the file is only for viewing the material, which is not equivalent to real card input.
 
-## 首次失败与纠正
+## First failure and correction
 
-两项新回归在旧实现上失败（静止恢复半速相位、VFR帧率归零），`BASELINE-REGRESSIONS.json`保留。日志测试首次在启动前栈溢出：多个含大FrameTrace的Logger测试对象占栈，改为堆分配，非生产单例改造；对应Windows dump已确认PID／异常0xC00000FD与失败回执时间相同，SHA核验迁至本任务E盘日志，见 `CRASH-DUMP-RELOCATION.json`。
+Two new regressions failed on the old implementation (static recovery half speed phase, VFR frame rate zero),`BASELINE-REGRESSIONS.json`reserve. For the first time, the stack overflowed before starting the log test: multiple Logger test objects with large FrameTrace occupy the stack, which was changed to heap allocation and non-production singleton transformation; the corresponding Windows dump has confirmed PID/exception 0xC00000FD and the failure receipt time is the same, SHA verification is moved to the E disk log of this task, see `CRASH-DUMP-RELOCATION.json`. 
 
-第一版随机整图夹具触发365次合法scene cut，不能当稳态补帧素材；保留失败日志和原素材后，改为连续移动图案，没有关闭场景检测。冷缓存NR+FG初始化约10秒超过测试最初8秒等待，测试启动上限调整为30秒，仍须在第12帧同一400ms断档中观察到完成。EOF快照少2帧是实际发现并修正的产品统计问题，最终1800／1800／1800。第三方日志含ANSI路径字节，解析器只在非数值行允许替换解码，原字节保留。启动器首次测试调用多嵌套了cmd引号，后续观察脚本又受管道等待／Unicode路径影响；实际cmd入口用独立进程句柄和UTF8进程查询复测通过，未修改产品绕过失败。
+The first version of the random whole-image fixture triggered 365 legal scene cuts and could not be used as steady-state frame generation material; after retaining the failure log and original material, it was changed to a continuous moving pattern without turning off scene detection. The initialization of cold cache NR+FG takes about 10 seconds longer than the initial 8 seconds of waiting in the test. The upper limit of test start is adjusted to 30 seconds, and the completion must still be observed in the same 400ms interval in the 12th frame. The 2 frames less EOF snapshot is a product statistics issue that was actually discovered and corrected, and ended up being 1800/1800/1800. The third-party log contains ANSI path bytes. The parser only allows replacement decoding on non-numeric lines, and the original bytes are retained. The first test call of the launcher contained many nested cmd quotes, and subsequent observation scripts were affected by pipeline waiting/Unicode paths; the actual cmd entry passed the retest using independent process handles and UTF8 process queries, but failed to bypass the unmodified product.
 
-## 本地交付与边界
+## Local delivery and borders
 
-双击 `E:/项目/Veyra/tests/codex-dedup-stutter-20261112/启动自动与60转30修复测试.cmd`，首次自行选输入／效果。独立配置在同目录manual-profile，原应用配置和驱动保持；默认不开采集。所有TEMP／TMP、CUDA／QML缓存均限本任务E盘目录。源码提交、最终身份及清理占用由外部 `FINAL.json`、`SOURCE-COMMIT.json`、`CLEANUP.json`记录。
+double click `E:/项目/Veyra/tests/codex-dedup-stutter-20261112/Start automatic and 60 to 30 repair test.cmd`, choose your own input/effect for the first time. Independent configuration is in the same directory as manual-profile, and the original application configuration and driver are maintained; capture is not enabled by default. All TEMP/TMP and CUDA/QML caches are limited to the E disk directory of this task. Source code submission, final identity and cleanup are occupied by external `FINAL.json`, `SOURCE-COMMIT.json`, `CLEANUP.json`Record.
 
-用户当前不在电脑前，动态PS5实卡、其他现场GPU／驱动、HDR动态去重和屏幕端到端延迟未验。本轮修复已验证的软件故障与阻塞机制，不承诺任何输入、任意负载或所有机器绝不再卡。没有修改或重新分发运行库；测试媒体、SDK、模型、dump、二进制与用户配置均未进入Git。
+The user is currently not in front of the computer, and the dynamic PS5 real card, other field GPU/drivers, HDR dynamic deduplication and screen end-to-end delay have not been tested. This round fixes proven software faults and blocking mechanisms, and does not promise that any input, any load, or all machines will never freeze again. No runtime libraries have been modified or redistributed; test media, SDKs, models, dumps, binaries, and user configurations have not entered Git.

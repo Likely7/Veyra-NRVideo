@@ -17,12 +17,12 @@ Both GPU packages use **the same executable, QML and shaders**. Run `package-qml
 
 Veyra's original code is GPL-3.0; the combined Chiaki application is also subject to AGPL-3.0 and its documented OpenSSL exception. Qt remains dynamically linked and replaceable. See `THIRD_PARTY_NOTICES.md`, the source manifests and the packaged licenses for exact component terms. NR models and NVIDIA VFG runtimes are not made MIT by their open-source host/sample code. No claim of independent legal review or vendor certification is made.
 
-## 中文
+## Chinese
 
-重编译需同时下载上面的 **v2.0.4 应用源码** 和 **2.0.4 依赖源码包**。后者内嵌原样核验的 2.0.0 依赖包，并增加实际使用的 lmxxf MIT 源码/编译适配（FSR 2.3.0 对应源码沿用）和 MIT VFG 参考代码。Qt、patched FFmpeg、串流与 SoundTouch 构建材料保持完整；必须保留 PS5 slice 补丁。模型、HIP 内核和专有运行库与源码分开。AMD 推理仍需 RX9000 实卡验收；NVIDIA 的本机测试不能替代它。
+To recompile, you need to download the above **v2.0.4 application source code** and **2.0.4 dependency source code package** at the same time. The latter embeds the 2.0.0 dependency package that is verified as it is, and adds the actually used lmxxf MIT source code/compilation adaptation (FSR 2.3.0 corresponding source code is inherited) and MIT VFG reference code. Qt, patched FFmpeg, streaming and SoundTouch build materials remain intact; PS5 slice patches must be retained. Models, HIP kernels, and proprietary runtime libraries are separated from the source code. AMD inference still requires RX9000 real card acceptance; NVIDIA's native testing does not replace it.
 
 ## libass and static subtitle dependencies
 
 +The 2.0.4 dependency asset additionally includes the actual downloaded upstream source archives for libass0.17.5, FreeType2.14.3, FriBidi1.0.16, HarfBuzz14.4.0, libpng1.6.58, zlib1.3.2, Brotli1.2.0 and bzip2 1.0.8, plus their vcpkg30ef65cad98f08e7197c9a1656fbd871bcb72f2d port recipes/patches, installed source metadata and static triplet. Extract subtitle-sources/ and use the pinned vcpkg checkout with those ports; place the source tarballs in its downloads directory. Build libass:x64-windows-static and point -DVEYRA_LIBASS_ROOT=<installed/x64-windows-static> at that installation. Preserve the upstream licenses and compile/link options in the provided metadata. Application source includes the actual LibassRenderer integration. Rebuilding/relinking the application allows replacing these static LGPL/permissive libraries; no proprietary runtime or SDK is included in either source asset. Build tools may be obtained from their official authors.
 
-+本次依赖源码额外带实际libass及七个字体/压缩依赖源码、固定vcpkg配方/补丁和来源元数据。可从源码替换静态字幕依赖并重编译/重链接应用。Qt仍动态链接；patched FFmpeg与PS5 slice补丁必须保持。所有源码包带逐文件SHA清单。
++This dependency source code also comes with actual libass and seven font/compression dependency source codes, fixed vcpkg recipes/patches and source metadata. Static subtitle dependencies can be replaced from source and the application recompiled/relinked. Qt is still dynamically linked; patched FFmpeg and PS5 slice patches must be maintained. All source packages come with file-by-file SHA manifests.

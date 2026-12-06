@@ -1,43 +1,43 @@
-# NR 网状调节器施工与验收
+# Construction and acceptance of NR mesh regulator
 
-> 最新用户纠偏：独立块已撤销，改为两组内各选“网状／列表”，手动画面调控改为九轴全参数。当前按[分组内修订与验收](NR_INLINE_EDITOR_2026-11-05.md)执行；下文是684d906时的第一版历史，不再恢复全局接管布局。
+> The latest user correction: the independent block has been cancelled, and has been changed to "mesh/list" for each of the two groups, and the manual screen control has been changed to nine-axis full parameters. Currently press [Revision and Acceptance within Group](NR_INLINE_EDITOR_2026-11-05.md)Execute; the following is the history of the first version at 684d906, and the global takeover layout will no longer be restored.
 
-用户已选择分组网方案并授权实施，基线 main `f1f8298`，分支 `codex/nr-web-editor-20261105`。本轮只本地实现、构建及验收，不合main、不push／发布。
+The user has selected the packet network solution and authorized the implementation, baseline main `f1f8298`, branch `codex/nr-web-editor-20261105`. This round is only implemented, built and accepted locally, not main, push/release.
 
-- 默认关闭的全局 UI 偏好：列表与节点共享；启用后网状面板负责编辑，原有整套滑条保留、同步但置灰。切换本身不改图像参数，不建立第二套参数／预设。
-- 四轴变化网：暗化、亮化、色彩、明度；总强度另用滑条。六轴保护网：原色、亮度、暗部、高光、局部压缩、时域稳定。所有点仅径向调整，保留精确数值、默认参考、键盘和取消操作。
-- 复用同一完整参数组件，网外统一列出版本／性能／尺寸百分比／运动／模型风格与实验开关、三项额外保护、自动力度、防闪烁及顺序、层操作等原有功能；继承现有条件与AMD能力限制。
-- 自动保护由C++现有计算结果提供只读显示；不用QML另算一套风格映射。手动／自动切换保留原有保存规则，不因切换控制器覆盖旧手动值。
-- 层／模式／硬件变化中止旧手势，不能把旧层拖动提交给新层。更新节流40ms，不新增GPU回读或推理路径。
+- Global UI preferences that are turned off by default: list and node sharing; when enabled, the mesh panel is responsible for editing, and the original set of sliders is retained, synchronized, but grayed out. The switch itself does not change the image parameters and does not create a second set of parameters/presets.
+- Four-axis change network: darkening, lightening, color, brightness; additional slider for total intensity. Six-axis protection network: primary color, brightness, shadows, highlights, local compression, and temporal stability. All points are adjusted radially only, retaining exact values, default references, keyboard and cancel operations.
+- The same complete parameter components are reused, and original functions such as version/performance/size percentage/motion/model style and experimental switches, three additional protections, automatic strength, anti-flicker and sequence, and layer operations are listed outside the network; existing conditions and AMD capability limitations are inherited.
+- Automatic protection provides read-only display of existing calculation results in C++; no need to use QML to calculate a separate set of style mapping. Manual/automatic switching retains the original saving rules and does not overwrite old manual values due to switching controllers.
+- Layer/mode/hardware changes abort old gestures and old layer drags cannot be submitted to new layers. The update is throttled to 40ms, and no new GPU readback or inference paths are added.
 
-验证：控件几何、范围／默认、径向拖动、中心重合点选择、键盘／数字输入、Esc、越界／禁用／层切换、自动实际值、全参数覆盖、两种界面同步和保存恢复；完整QtQuick与翻译／UI合同回归；私有配置实际主程序操作、截图与重启验证。构建并发2，单测试≤300秒，产物统一E盘本任务目录。
+Verification: control geometry, range/default, radial drag, center coincidence point selection, keyboard/numeric input, Esc, out-of-bounds/disable/layer switching, automatic actual value, full parameter coverage, synchronization of two interfaces and save and restore; complete QtQuick and translation/UI contract regression; private configuration actual main program operation, screenshot and restart verification. Build concurrency 2, single test ≤300 seconds, product unified E disk task directory.
 
-进度、实际命令与失败／修正继续写WORKLOG及本文件；不以接口桩替代真实界面和保存证据。
+Progress, actual commands, and failures/corrections continue to be written in the WORKLOG and this file; interface stubs are not used to replace the real interface and save evidence.
 
-## 已完成的实现
+## Completed implementation
 
-- `NrLayerEditor` 只管理控制器开关与输入归属；`NrParameterEditor` 保留整套原控件，并供两种控制器共同使用，防止参数清单分叉。
-- `NrWebControls` 组合两张网、总强度与本层旁路对比，其他项目仍在同一面板内；原有组默认展开。`NrWebPad` 提供轴向拖动、点标签选择、数值输入／键盘、默认虚线、恢复默认、单步撤销与Esc回滚。
-- 开关保存为已有JSON偏好中的 `nrWebEditor`，默认false，不进入增强设置／预设／导出协议；其余编辑仍调用既有接口，两个编辑器没有独立参数副本。
-- 自动网的六个值来自 `NrCorrectionSettings::constants()` 同一结果；只在桥接返回字段，不变更计算。切手动依旧恢复保存的手动值，不隐式覆盖。
-- 所有原控件及AMD条件保留。原列表禁用时也阻断其迟到的参数信号。拖动取消、禁用、层变化会停止定时提交；数字滑条同样检查交互所属层，拒绝迟到更新。
-- 标签适配窄侧栏与多语言，颜色跟随既有主题；没有新增淡入淡出。
+- `NrLayerEditor` Only manages controller switches and input ownership;`NrParameterEditor` The entire set of original controls is retained and used by both controllers to prevent the parameter list from bifurcating.
+- `NrWebControls` Combine the two nets and compare the total intensity with the bypass of this layer. Other items are still in the same panel; the original group is expanded by default.`NrWebPad` Provides axial drag, point label selection, numerical input/keyboard, default dotted line, restore to default, single-step undo and Esc rollback.
+- Switches saved as existing JSON preferences `nrWebEditor`, the default is false, and does not enter the enhanced settings/presets/export protocol; other editors still call the existing interface, and the two editors do not have independent parameter copies.
+- The six values of the automatic net come from `NrCorrectionSettings::constants()` Same result; only fields returned in the bridge, no calculations changed. Switching to manual still restores the saved manual value and does not overwrite it implicitly.
+- All original controls and AMD conditions are retained. When the original list is disabled, its late parameter signals are also blocked. Dragging to cancel, disable, or layer changes will stop timed submission; the digital slider also checks the layer to which the interaction belongs and rejects late updates.
+- The label adapts to narrow sidebars and multiple languages, and the color follows the existing theme; there is no new fade-in and fade-out.
 
-## 构建及验收
+## Construction and acceptance
 
-实际构建：`python -X utf8 -B scripts/acceptance/build-recording-handoff.py --task codex-nr-web-editor-20261105 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --reconfigure --label 2.1.2-nr-web-test --jobs 2 --option VEYRA_RDNA3_NETWORK_SOURCE_DIR=E:/项目/Veyra/deps/amd-rdna3-nr-20261029/prepared veyra_qml_ui veyra_qml_quick_tests veyra_ui_contract_tests veyra_ui_i18n_tests veyra_nr_model_settings_tests`，121.4秒通过；测试快照更新后增量1.1秒通过。最终提交再执行同目标增量以记录准确源码身份。
+Actual build:`python -X utf8 -B scripts/acceptance/build-recording-handoff.py --task codex-nr-web-editor-20261105 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --reconfigure --label 2.1.2-nr-web-test --jobs 2 --option VEYRA_RDNA3_NETWORK_SOURCE_DIR=E:/项目/Veyra/deps/amd-rdna3-nr-20261029/prepared veyra_qml_ui veyra_qml_quick_tests veyra_ui_contract_tests veyra_ui_i18n_tests veyra_nr_model_settings_tests`, passed in 121.4 seconds; passed in 1.1 seconds after the test snapshot was updated. After final submission, execute the same target increment to record the accurate source code identity.
 
-- 完整QtQuick：默认GPU绘制首轮163/0/0；补齐滚动／跨层／缺组件预设边界后软件绘制最终 **166/0/0**。新Pad在GPU绘制最终 **12/0/0**；完整两种编辑器用例 **8/0/0**（含在完整套件中）。覆盖Flickable滚动仲裁、重合中心点、数字滑条迟到提交、切换模式后无旧写入等。
-- UI合同、i18n、NR模型/尺寸/保存测试通过；16条新文案补齐繁中／英语／日语，extract检查2746条，缺译和占位错误均0。
-- 私有真实程序：`nr-web-ui.qml` 13项通过；启用真正SF NR，日志Feature18创建成功，内部792×446、输出1280×720；检查两网与原滑条同值、手动/自动有效值、额外滑条、百分比、旁路对比及截图。最终重复检查与重启检查均通过，engine/QML错误为空。
-- 默认软件绘制的实际长面板截图已查看：`E:/项目/Veyra/tests/codex-nr-web-editor-20261105/nr-web-ui-final.png`。最终程序无测试Loader，Main.qml与源码摘要一致。
+- Complete QtQuick: The default GPU draws the first round of 163/0/0; after filling in the scrolling/cross-layer/missing component preset boundaries, the software draws the final **166/0/0**. New Pad draws final on GPU **12/0/0**; complete two editor use cases **8/0/0** (included in the complete package). Covers Flickable scrolling arbitration, coincident center points, late submission of digital sliders, no old writing after switching modes, etc.
+- UI contract, i18n, NR model/size/save test passed; 16 new copywriting items were completed in Traditional Chinese/English/Japanese, 2746 items were extracted, and there were 0 missing translations and placeholder errors.
+- Private real program:`nr-web-ui.qml` 13 items passed; real SF NR is enabled, log Feature18 is created successfully, internal 792×446, output 1280×720; check the two networks have the same value as the original slider, manual/automatic effective value, additional slider, percentage, bypass comparison and screenshots. In the end, both the repeat check and the restart check passed, and the engine/QML error was empty.
+- A screenshot of the actual long panel drawn by the default software has been viewed:`E:/项目/Veyra/tests/codex-nr-web-editor-20261105/nr-web-ui-final.png`. The final program has no test Loader, and Main.qml is consistent with the source code summary.
 
-测试首次出现的失败保留在日志：QML属性声明的逗号语法；测试夹具误用Item默认data属性导致脱离可视树；软件绘制下不能用GPU帧信号等待，改用已有polish等待；绑定更新顺序导致恢复默认首次被错误归属过滤，已改按轴索引取key；数字滑条跨层连续live更新必须一直拒绝到release，已补测；Flickable滚动测试需模拟超过阈值后的持续移动。没有降低断言或用截图代替参数检查。最终逐控件对照还修正了新网错误继承的硬件禁用条件：变化／保护与旧残差滑条一样允许在缺组件时预先编辑预设，模型控件仍按原条件禁用。新增对应回归并完整重跑通过。
+The first failure of the test is retained in the log: the comma syntax of the QML attribute declaration; the test fixture misuses the Item default data attribute, causing it to leave the visual tree; the GPU frame signal cannot be used to wait for software drawing, and the existing polish wait is used instead; the binding update sequence causes the default to be restored to the default first time filtering by wrong attribution, and the key has been changed to the axis index; the cross-layer continuous live update of the digital slider must be rejected until release, and has been supplemented; the Flickable rolling test needs to simulate the continuous movement after exceeding the threshold. There is no lowering assertions or replacing parameter checks with screenshots. The final control-by-control comparison also fixes the incorrectly inherited hardware disable condition of the new network: Change/Protect allows pre-editing of presets when components are missing, as does the old residual slider, and model controls remain disabled as they were. Add corresponding regression and complete rerun.
 
-首次真实程序启用SF NR时，原SDK初始化链在nvapi64_impl／nvngx_dlssd约8秒没有进展，诊断保留，随后创建成功；最终复测无此诊断。这不等于初始化等待已修复。全量Quick中既有PlaybackRate测试快照有两条范围undefined警告，未改无关模块；真实程序无QML错误。
+When SF NR was enabled for the first time in a real program, the original SDK initialization chain made no progress in nvapi64_impl/nvngx_dlssd for about 8 seconds, the diagnosis was retained, and then the creation was successful; there was no such diagnosis in the final retest. This does not equal initialization wait has been fixed. The existing PlaybackRate test snapshot in the full version of Quick has two range undefined warnings, and the irrelevant modules have not been changed; the real program has no QML errors.
 
-## 交付与边界
+## Delivery and boundaries
 
-回执及命令：`E:/项目/Veyra/reports/nr-web-editor-20261105`；日志：`E:/项目/Veyra/logs/codex-nr-web-editor-20261105`；独立程序与配置：`E:/项目/Veyra/tests/codex-nr-web-editor-20261105`；临时与CUDA缓存：`E:/项目/Veyra/tmp/codex-nr-web-editor-20261105`。
+Receipt and order:`E:/项目/Veyra/reports/nr-web-editor-20261105`;log:`E:/项目/Veyra/logs/codex-nr-web-editor-20261105`;Independent program and configuration:`E:/项目/Veyra/tests/codex-nr-web-editor-20261105`;Temporary and CUDA cache:`E:/项目/Veyra/tmp/codex-nr-web-editor-20261105`. 
 
-本机RTX5070，仅为本轮交互与既有NR链路短测；AMD能力用界面合同验证，没有新增实卡结论。未改引擎、着色器、运行组件、导出协议或正式包。main仍f1f8298，未合并、未push／发布。手动测试入口使用单独manual-profile，默认打开网状模式，不碰真实配置。
+The native RTX5070 is only a short test of this round of interaction and the existing NR link; the AMD capability is verified with the interface contract, and there is no conclusion of new real cards. No changes to the engine, shaders, runtime components, export protocols or official packages. main is still f1f8298, not merged, not pushed/released. The manual test entry uses a separate manual-profile, which turns on the mesh mode by default and does not touch the real configuration.

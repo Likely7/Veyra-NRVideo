@@ -1,151 +1,151 @@
-# #48 网络播放稳定性与服务器视频缓冲：实施方案与记录
+# #48 Network playback stability and server video buffering: implementation plan and records
 
-日期：2026-10-17　分支：`claude/network-buffer-48-20261017`（基线 main `26c0d61`）　作者：Claude（子会话）
+Date: 2026-10-17 Branch:`claude/network-buffer-48-20261017`(baseline main `26c0d61`) Author: Claude (subsession)
 
-授权与范围见 `AGENTS.md` 顶部 2026-10-17 “#48 网络稳定与服务器缓冲授权”。用户原话：“http点播你随便找个Twitch的试试吧，我也没试过这玩意，然后服务器视频也可能是他的服务器速率太慢了，跑那种超大MKV根本跑不动，我自己手里也没有服务器不能测试，所以你就看着弄吧……开工吧”。#48 报错原文：`The source video contains corrupt data; processing stopped`（`源视频包含损坏数据，已停止处理`）。
+See Authorization and Scope `AGENTS.md` Top 2026-10-17 "#48 Network Stability and Server Buffer Authorization". The user's original words: "You can try http on-demand streaming on Twitch. I haven't tried this thing before. And the server video may be too slow. It can't run that kind of super large MKV. I don't have a server to test it myself, so you can just watch and start working." #48 Original error message:`The source video contains corrupt data; processing stopped` (`The source video contains corrupted data and has been stopped.`). 
 
-存档：`checkpoint/pre-claude-network-buffer-48-20261017`（main 26c0d61）；`E:/项目/Veyra/archives/claude-network-buffer-48-20261017/{source-before.bundle,start.json}`（全引用 bundle 已 verify，75,282,603 字节，记录 88 个工作树 / 108 个脏文件）。产物目录统一 `E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/claude-network-buffer-48-20261017`。
+Archive:`checkpoint/pre-claude-network-buffer-48-20261017` (main 26c0d61); `E:/项目/Veyra/archives/claude-network-buffer-48-20261017/{source-before.bundle,start.json}`(Full reference bundle verified, 75,282,603 bytes, 88 working trees / 108 dirty files logged). Product catalog unification `E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/claude-network-buffer-48-20261017`. 
 
 ---
 
-## 1. 现状核对（main 26c0d61 实际代码）
+## 1. Current status check (main 26c0d61 actual code)
 
-| 事实 | 位置 |
+| fact | Location |
 | --- | --- |
-| 损坏包 / 损坏帧 / 读包失败一律停止 | `src/source/MediaFileSource.cpp` `read()`：`AV_PKT_FLAG_CORRUPT` → “源视频包含损坏数据，已停止处理”；解码帧 `AV_FRAME_FLAG_CORRUPT`/`decode_error_flags` → “源视频包含损坏画面”；`readVideoPacket` 失败 → “源视频读取失败” |
-| 网络期限 | `include/veyra/media/NetworkInput.h`：`rw_timeout`/`timeout`=5 s，`InputInterrupt::arm()` 每次操作 5 s；打开、探测、读包共用 |
-| 视频、音频各开一个 `avformat` 连接 | 视频 `FFmpegDemuxer::open`（同步读，丢弃非视频包）；音频 `AudioPipeline::open`（自带读包线程与 2.5 秒包队列） |
-| 内嵌字幕扫描 | `SubtitleLoader` 整流读取；**网络地址不扫描**（`QmlPlayerBridge::openPath` 对网络传空路径），UNC/映射盘按本地文件整文件扫描 |
-| 直播暂停恢复 | `QmlPlayerBridge::togglePlayPause`：`liveKind=="url"` 且时长未知时恢复 = 重新打开地址 |
-| 引擎读帧 | `EngineController::run`：首帧预读 `read()` 只接受 Frame/Error；主循环 `Waiting` 路径对所有源通用（`advanceLive(); waitLive(); continue;`） |
-| 音频主时钟 | 文件播放以 WASAPI 设备时钟为主；断粮补静音且静音计入媒体时间 |
+| Damaged packets/damaged frames/failed to read packets will stop | `src/source/MediaFileSource.cpp` `read()`: `AV_PKT_FLAG_CORRUPT` → "The source video contains corrupted data and processing has stopped"; decoding frame `AV_FRAME_FLAG_CORRUPT`/`decode_error_flags` → "The source video contains corrupted footage";`readVideoPacket` Failed → "Source video read failed" |
+| network deadline | `include/veyra/media/NetworkInput.h`: `rw_timeout`/`timeout`=5 s, `InputInterrupt::arm()` Each operation takes 5 s; open, detect, and read packets are shared |
+| Open one each for video and audio `avformat` connect | video `FFmpegDemuxer::open`(synchronous reading, discarding non-video packets); audio `AudioPipeline::open`(Comes with packet reading thread and 2.5 second packet queue) |
+| Scanning of embedded subtitles | `SubtitleLoader` Rectified read; **Network address not scanned**(`QmlPlayerBridge::openPath` Pass an empty path to the network), UNC/mapped disk scans the entire file based on local files |
+| Live broadcast pause and resume | `QmlPlayerBridge::togglePlayPause`: `liveKind=="url"` Restore with unknown duration = reopen address |
+| Engine reads frame | `EngineController::run`: first frame pre-reading `read()` Only accept Frame/Error; main loop `Waiting` The path is common to all sources (`advanceLive(); waitLive(); continue;`) |
+| audio master clock | File playback is based on the WASAPI device clock; silence will be replenished and the silence will be included in the media time |
 
-计划文档 §1.2 “字幕加载器对 http/https/rtsp 也会再开第三个连接”与实际不符：网络地址已不扫描字幕（见上表）。C5 的实质是 NAS 路径与网络点播的内嵌字幕获取方式。
+Planning document §1.2 "The subtitle loader will also open a third connection for http/https/rtsp" is inconsistent with the actual situation: the network address is no longer scanned for subtitles (see the table above). The essence of C5 is the way to obtain embedded subtitles through NAS paths and network on-demand.
 
-## 2. 与计划的差异及理由（实现细节按代码实际调整）
+## 2. Differences from the plan and reasons (implementation details are adjusted according to the actual code)
 
-计划 C4 写成两套机制：点播/NAS 用“内存字节缓存 + 每个读者一个自定义 AVIO”，直播用“单解复用线程 + 包队列”。核对代码后改为**一套**：
+Plan C4 is written in two sets of mechanisms: "memory byte cache + one custom AVIO for each reader" for on-demand/NAS, and "single demultiplexing thread + packet queue" for live broadcast. After checking the code, change it to **set**:
 
-- **网络与 NAS 输入统一走“共享解复用会话”（`media::DemuxSession`）**：一个 `avformat` 上下文、一个解复用线程，按流把包放进有界队列；视频（`FFmpegDemuxer`）和音频（`AudioPipeline`）都从该会话取包。点播与直播不再区分机制，只是点播额外支持 seek。
-- 理由：
-  1. 字节缓存只能挂在“顶层 URL 的字节流”上。Twitch 回放等 HLS 点播的分片由 HLS 解复用器内部开连接，字节缓存无法让两个 `avformat` 共用分片下载（带宽仍翻倍）；RTSP 同理。包级共享对 HTTP 文件、HLS、RTSP、HTTP-TS 全部有效，保证“每会话一个连接”。
-  2. 包队列天然给出“缓冲秒数”“下载速度”“码率”“暂停缓冲”的判据（对应 mpv 的 demuxer cache + cache-pause），比字节窗口更直接。
-  3. 重连时队列里已有的包仍可播放，足够长的缓冲可完全掩盖短断流；点播重连后按“最后入队包的 DTS”续读并去重，解码器无需重置。
-  4. 本地 SSD 文件完全不进会话，保持 2.0.9 的直读路径逐字节不变。
-- 未实现 / 推迟：字节级回看窗口（小幅回退 seek 仍重新定位底层连接，与 2.0.9 相同）；记入“已知限制”。
-- 会话使用范围：`http/https/rtsp` 地址，UNC 路径（`\\server\share\…`，不含 `\\?\C:\` 本地扩展路径）与 `GetDriveType==DRIVE_REMOTE` 的映射盘。测试开关 `VEYRA_TEST_FORCE_DEMUX_SESSION=1` 可让本地文件也走会话，用于与直读路径逐帧对照。
-- 测试用慢速 IO：`VEYRA_TEST_SLOW_IO=<MB/s>[,<ms 延迟>]` 在会话的自定义文件 AVIO 上限速并加读延迟，模拟 NAS；不新建系统共享。
+- **Network and NAS input are unified through "shared demultiplexing session" (`media::DemuxSession`)**:one `avformat` Context, a demultiplexing thread, puts packets into bounded queues by stream; video (`FFmpegDemuxer`) and audio (`AudioPipeline`) all get packets from this session. There is no longer any distinguishing mechanism between on-demand and live streaming, but on-demand additionally supports seek.
+- reason:
+  1. Byte caching can only be hung on the "byte stream of the top URL". HLS on-demand fragments such as Twitch replays are connected internally by the HLS demultiplexer, and the byte cache cannot allow two `avformat` Shared shard download (bandwidth is still doubled); RTSP is the same. Package-level sharing is effective for HTTP files, HLS, RTSP, and HTTP-TS, guaranteeing "one connection per session."
+  2. The packet queue naturally provides the criteria of "buffering seconds", "download speed", "code rate" and "pause buffering" (corresponding to mpv's demuxer cache + cache-pause), which is more direct than the byte window.
+  3. During reconnection, existing packets in the queue can still be played, and a long enough buffer can completely cover up short interruptions; after on-demand reconnection, press "DTS of the last enqueued packet" to continue reading and deduplication, and the decoder does not need to be reset.
+  4. Local SSD files do not enter the session at all, keeping the direct read path of 2.0.9 unchanged byte by byte.
+- Not implemented/deferred: byte-level lookback window (small backoff of seek still repositions underlying connection, same as in 2.0.9); credited as a "known limitation".
+- Session usage scope:`http/https/rtsp` Address, UNC path (`\\server\share\…`, excluding `\\?\C:\` local extension path) with `GetDriveType==DRIVE_REMOTE` mapping disk. test switch `VEYRA_TEST_FORCE_DEMUX_SESSION=1` Local files can also be processed in session for frame-by-frame comparison with the direct reading path.
+- Slow IO for testing:`VEYRA_TEST_SLOW_IO=<MB/s>[,<ms latency>]` Limit the speed and add read delay in the session's custom file AVIO to simulate NAS; no new system shares will be created.
 
-实施中另有这些与计划文字不同的地方（均已按下面的“设计”一节更新）：
+There are other differences from the plan text in the implementation (all have been updated according to the "Design" section below):
 
-- **重连退避**：1 s，之后每 2 s 一次（计划为 1/2/4/8 s 封顶 8 s），总预算 60 s；HTTP 内层 `reconnect_delay_max=2`。服务端无论何时恢复，下一次重试最多 2 秒后到来，给“等关键帧 + 起播缓冲”留出 5 秒内恢复的余量（首轮实测封顶 4 s 时直播 8 秒断流的恢复为 4.47 s，余量只有 0.5 s，所以改成 2 s）。
-- **恢复目标上限**：慢服务器的“暂停缓冲”攒够 `clamp(60×(1−速度/码率), 起播目标, 上限)` 秒再放行，上限 20 s（“大”档 45 s），不是计划里的“约一分钟”。慢服务器填满 60 秒窗口所需的时间与播放它一样长，用户要等太久；改为较短的多次放行，每次停顿都带原因提示。
-- **损坏画面**：不用 `recoverAtKeyframe()`（`skip_frame=NONKEY` 与帧线程并用时输出异常）；“等下一个关键帧”改为清空解码器并丢包到干净关键帧（最长 5 秒后放行）；解码器报错用漏桶计数，2 秒内超过 12 次才算真正失败。
-- **被截断的包按断线处理**：包带 `AV_PKT_FLAG_CORRUPT` 且 `pb->error<0` 说明连接在包中间断了。2.0.9 的 HTTP 点播遇到服务器中途断开，MP4 解复用器正是交出这种截断包，被 `MediaFileSource` 报成“源视频包含损坏数据，已停止处理”——这是 #48 的另一个来源。现在丢弃该包并走重连。
-- **HLS 主播放列表**：打开后只保留画质最高的一个变体，其余变体的流设 `AVDISCARD_ALL`，HLS 解复用器随即不再下载它们（FFmpeg 在读头时仍会取每个变体的前 1–2 个分片）。按代码推断，2.0.9 的视频解复用器只丢弃非视频流、音频管线另开一个上下文，所有画质的视频流都会持续下载；未在 2.0.9 构建上实测。
-- **字幕旁路未做**：2.0.9 本来就不对网络地址扫描字幕，保持不变（网络地址不开任何字幕连接）；只做 NAS 路径的“延后 + 限速 + 让出”，见 §3.5。
-- 引擎在 `open()` 里经 `PlayerOptions::from()` 往返会丢掉 `PlayerOptions::deinterlace`（2.0.9 已有的缺陷，设置里的“自动去隔行”开关因此不起作用）；与本任务无关，只在 `network` 字段旁保留了同样的往返，缺陷本身未改，列为后续。
+- **Reconnection backoff**: 1 s, then every 2 s (planned to be 1/2/4/8 s, capped at 8 s), total budget 60 s; HTTP inner layer `reconnect_delay_max=2`. Whenever the server recovers, the next retry will arrive in at most 2 seconds, leaving a margin of 5 seconds for "waiting for key frames + starting buffering" (when the first round of actual measurement capped 4 s, the recovery of an 8-second interruption of the live broadcast was 4.47 s, and the margin was only 0.5 s, so it was changed to 2 s).
+- **Recovery target upper limit**: The slow server has enough "pause buffer" `clamp(60×(1−speed/bitrate), starting target, upper limit)` Seconds for release, the upper limit is 20 s (45 s for "large" mode), not "about one minute" as planned. Slow servers take as long to fill a 60-second window as it does to play it, leaving users waiting too long; switch to shorter multiple passes with a reason for each pause.
+- **Damaged Screen**: No need `recoverAtKeyframe()` (`skip_frame=NONKEY` When used together with the frame thread, an exception is output); "Waiting for the next key frame" is changed to clearing the decoder and discarding packets to a clean key frame (released after a maximum of 5 seconds); decoder errors are counted using leaky buckets, and more than 12 times within 2 seconds are considered true failures.
+- **Truncated packages are treated as disconnected**: package tape `AV_PKT_FLAG_CORRUPT` and `pb->error<0` Indicates that the connection was interrupted in the middle of the packet. When the HTTP on-demand version of 2.0.9 encountered a server disconnection, the MP4 demultiplexer handed over this truncated packet and was `MediaFileSource` Reports as "The source video contains corrupt data and has stopped processing" - This is another source of #48. Now discard the packet and reconnect.
+- **HLS master playlist**: After opening, only the variant with the highest image quality is retained, and the streaming settings of the other variants are `AVDISCARD_ALL`, the HLS demuxer then no longer downloads them (FFmpeg still takes the first 1–2 shards of each variant when reading the header). Judging from the code, the video demultiplexer of 2.0.9 only discards non-video streams, opens a new context for the audio pipeline, and all image quality video streams will continue to be downloaded; it has not been tested on the 2.0.9 build.
+- **Subtitle bypass is not implemented**: 2.0.9 originally did not scan the network address for subtitles and remains unchanged (no subtitle connections are opened for the network address); only the "delay + speed limit + yield" of the NAS path is performed, see §3.5.
+- The engine is `open()` Li Jing `PlayerOptions::from()` Will be lost on round trip `PlayerOptions::deinterlace`(Existing defect in 2.0.9, the "automatic deinterlacing" switch in the settings does not work); has nothing to do with this task, only in `network` The same round trip remains next to the field, and the defect itself is unchanged and listed as a follow-up.
 
-## 3. 设计
+## 3. Design
 
-### 3.1 新增 / 修改的代码
+### 3.1 New/modified code
 
-| 文件 | 变更 |
+| document | change |
 | --- | --- |
-| `include/veyra/media/NetworkInput.h` | 拆分连接/读超时；`NetworkSettings`（档位、起播预缓冲、自动重连、损坏画面策略）；`NetworkStats`；`remoteMediaPath()`（UNC/映射盘）；HTTP `reconnect*` 选项 |
-| `include/veyra/media/DemuxSession.h`、`src/media/DemuxSession.cpp`（新） | 共享解复用会话：线程、包队列、seek、重连、码率与下载速度测算、缓冲状态机、慢速 IO 测试文件 AVIO |
-| `src/media/FFmpegDemuxer.cpp`、`include/…/FFmpegDemuxer.h` | 会话模式：流参数读自会话上下文，`readVideoPacket` 取队列包，新增非阻塞结果 |
-| `src/source/MediaFileSource.cpp`、`include/…/MediaFileSource.h` | 网络容错（C1）、会话接入、`Waiting`、重连不连续标记、统计出口 |
-| `include/veyra/source/IFrameSource.h` | `SourceOpenDesc` 增加 `NetworkSettings`、`nonBlocking`、`tolerateCorruption` |
-| `src/sink/WasapiAudioSink.cpp`、`include/…/WasapiAudioSink.h` | `AudioPipeline::open(session)`：从会话音频队列取包；网络缓冲暂停时挂起端点（时钟冻结） |
-| `src/engine/EngineController.cpp`、`include/…/EngineController.h` | 首帧预读等待缓冲；`Waiting` 状态文案；`PlayerSnapshot::network`；`PlayerOptions::network` |
-| `src/engine/Subtitles.cpp` 等 | C5：NAS 扫描延迟与限速 |
-| `src/ui/QmlPlayerBridge.cpp`、`include/…/QmlPlayerBridge.h`、`qml/Veyra/SettingsPage.qml`、`qml/Veyra/ProPage.qml`、`i18n/catalog.json` | C6：设置项、信号面板“网络”行、四语翻译 |
-| `tests/network/slow_server.py`、`tests/integration/NetworkBufferTests.cpp`（新） | 本地测试服务端与回归 |
+| `include/veyra/media/NetworkInput.h` | split connection/read timeout;`NetworkSettings`(gear, start-up pre-buffering, automatic reconnection, damaged picture strategy);`NetworkStats`; `remoteMediaPath()`(UNC/Mapped Disk); HTTP `reconnect*` Options |
+| `include/veyra/media/DemuxSession.h`, `src/media/DemuxSession.cpp`(new) | Shared demultiplexing session: thread, packet queue, seek, reconnection, bit rate and download speed measurement, buffer state machine, slow IO test file AVIO |
+| `src/media/FFmpegDemuxer.cpp`, `include/…/FFmpegDemuxer.h` | Session mode: stream parameters are read from the session context,`readVideoPacket` Get queue packets and add non-blocking results |
+| `src/source/MediaFileSource.cpp`, `include/…/MediaFileSource.h` | Network fault tolerance (C1), session access,`Waiting`, reconnection discontinuity mark, statistics export |
+| `include/veyra/source/IFrameSource.h` | `SourceOpenDesc` Increase `NetworkSettings`, `nonBlocking`, `tolerateCorruption` |
+| `src/sink/WasapiAudioSink.cpp`, `include/…/WasapiAudioSink.h` | `AudioPipeline::open(session)`: Fetch packets from session audio queue; suspend endpoint while network buffering is paused (clock frozen) |
+| `src/engine/EngineController.cpp`, `include/…/EngineController.h` | first frame pre-reading and waiting for buffering;`Waiting` Status copy;`PlayerSnapshot::network`; `PlayerOptions::network` |
+| `src/engine/Subtitles.cpp` wait | C5: NAS scanning delay and speed limit |
+| `src/ui/QmlPlayerBridge.cpp`, `include/…/QmlPlayerBridge.h`, `qml/Veyra/SettingsPage.qml`, `qml/Veyra/ProPage.qml`, `i18n/catalog.json` | C6: Setting items, signal panel "Network" row, four-language translation |
+| `tests/network/slow_server.py`, `tests/integration/NetworkBufferTests.cpp`(new) | Local testing server and regression |
 
-### 3.2 解复用会话
+### 3.2 Demultiplexing sessions
 
-- 解复用线程循环：`av_read_frame` → 视频包进视频队列，所选音轨的包进音频队列，其它流（含字幕）设 `AVDISCARD_ALL`。每次读包前设读期限（点播 20 s、直播 10 s），打开用连接期限 15 s、探测 30 s；用户停止或切源（`cancelled`）、会话销毁、seek 请求都会立即打断阻塞读。
-- 队列上限：软目标 S（点播：小 8 s / 中·自动 30 s / 大 120 s；直播抖动缓冲 小 1.5 s / 中 3 s / 大 6 s，自动 3 s；实现见 `NetworkBufferPlan`），按“最短一路相对播放位置的前瞻”判断；同时有字节硬上限（点播 64 / 256 / 1024 MB，直播 32 / 64 / 128 MB）。自动档在服务器偏慢时窗口可放大到 120 s / 1024 MB。任一路前瞻 < S 就继续读，另一路最多超出到硬上限，避免交错偏移饿死另一路。
-- 播放位置由引擎每轮写入（音频时钟或最后呈现 PTS）。**前瞻（lead）= 队列里等待的包的时长之和 + 消费方已取走但尚未播到的部分（上限 5 s）**，不再用“最后入队包结束时间 − 播放位置”：10 分钟 1% 丢包测试中，HTTP-TS 流中途重新开始（时间戳回跳 600 s），旧算法的前瞻一直“满”，队列已空却不再读，永久卡死；换成与时间戳无关的时长累加后消除。另有保险：视频消费方发现队列空，生产者无视前瞻继续读（仍受字节上限约束）。
-- 码率估计：容器 `bit_rate` 或队列字节 / PTS 跨度（≥3 s 样本后取实测）；下载速度 = 解复用线程“读包中”的字节 / 读包耗时（EMA），另报 2 秒窗口平均。
-- 状态机：`Prebuffering`（起播或 seek 后，前瞻 ≥ 起播目标或 EOF 才放行）→ `Playing`（前瞻 < 低水位（0.25–0.5 s，随档位）且未 EOF → `Buffering`）→ `Buffering`（前瞻 ≥ 恢复目标或 EOF → `Playing`）；`Reconnecting` 叠加在读线程上，消费方继续用队列里的包，队列见底才进入 `Buffering`。档位“关闭”不停顿（`holds=false`）。
-- 自适应恢复目标（C7）：持续（≥5 s 读包时间）下载速度 < 码率 × 0.95 时置 `bandwidthLow`（带滞回），恢复目标 = clamp(60 × (1 − 速度/码率), 起播目标, 20 s（“大”档 45 s）)；界面提示“服务器速度 x MB/s 低于视频码率 y MB/s，建议加大缓冲或下载后播放”。绝不降速播放、不报错黑屏。
-- 暂停缓冲：会话告知 `MediaFileSource::read()` 返回 `Waiting`（引擎主循环已按活源处理，画面停在当前帧）；音频线程因会话 hold 而暂停端点，设备时钟冻结，恢复后继续，不丢 PCM、不拿静音冒充同步。
+- Demultiplexing thread loops:`av_read_frame` → The video packets are put into the video queue, the packets of the selected audio track are put into the audio queue, and other streams (including subtitles) are set `AVDISCARD_ALL`. Set a reading period before each packet reading (20 s for on-demand, 10 s for live broadcast), 15 s for open connection, and 30 s for detection; the user stops or cuts the source (`cancelled`), session destruction, and seek requests will immediately interrupt blocking reads.
+- Queue upper limit: soft target S (on-demand: small 8 s / medium · automatic 30 s / large 120 s; live jitter buffer small 1.5 s / medium 3 s / large 6 s, automatic 3 s; see the implementation `NetworkBufferPlan`), judged by "the shortest path relative to the playback position in advance"; there is also a hard upper limit of bytes (on-demand 64/256/1024 MB, live broadcast 32/64/128 MB). The automatic file can enlarge the window to 120 s / 1024 MB when the server is slow. If any path looks forward < S, continue reading. The other path will exceed the hard upper limit at most to avoid starving the other path due to interleaved offsets.
+- The playback position is written by the engine each round (audio clock or last rendered PTS). **Look ahead (lead) = the sum of the duration of packets waiting in the queue + the part that has been taken but not yet broadcast by the consumer (upper limit 5 s)**, the "end time of the last enqueued packet − play position" is no longer used: 10 minutes 1% packet loss test, the HTTP-TS stream restarts midway (the timestamp jumps back 600 s), the look-ahead of the old algorithm is always "full", the queue is empty but no longer read, and it is permanently stuck; it is replaced by a duration that is independent of the timestamp and is eliminated after accumulation. There is also insurance: the video consumer finds that the queue is empty, and the producer ignores the lookahead and continues reading (still subject to the byte upper limit).
+- Code rate estimation: container `bit_rate` Or queue bytes/PTS span (actual measurement after ≥3 s sample); download speed = bytes of the demultiplexing thread "reading the packet"/reading packet time (EMA), and a 2-second window average is also reported.
+- State machine:`Prebuffering`(After starting playback or seek, look ahead ≥ start playback target or EOF before releasing) → `Playing`(lookahead < low buffer level (0.25–0.5 s, depending on gear) and no EOF → `Buffering`)→ `Buffering`(Look ahead ≥ recovery target or EOF → `Playing`); `Reconnecting` Superimposed on the reading thread, the consumer continues to use the packets in the queue and only enters when the queue bottoms out. `Buffering`. The gear position is "off" without pause (`holds=false`). 
+- Adaptive recovery goal (C7): continuous (≥5 s packet reading time) download speed < bit rate × 0.95 time setting `bandwidthLow`(with hysteresis), recovery target = clamp(60 × (1 − speed/bit rate), starting target, 20 s ("large" file 45 s)); the interface prompts "Server speed x MB/s is lower than the video bit rate y MB/s, it is recommended to increase the buffer or download and play". It will never slow down playback or report a black screen error.
+- Pause buffering: session notification `MediaFileSource::read()` return `Waiting`(The main loop of the engine has been processed as a live source, and the picture is stopped at the current frame); the audio thread pauses the endpoint due to session hold, and the device clock is frozen. It will continue after recovery, without losing PCM or using mute to pretend to be synchronized.
 
-### 3.3 重连（C2）
+### 3.3 Reconnect (C2)
 
-- 触发：读包返回非 EOF 错误、读期限超时、连续 10 秒只有损坏数据。关闭用户设置“断线自动重连”时直接报错（带原因）。
-- 退避 1 s，之后每 2 s 一次，总预算 60 s（测试开关 `VEYRA_TEST_RECONNECT_BUDGET_MS` 可改）；用户停止立即中断；每次尝试用连接期限 15 s。读包返回的截断包（`AV_PKT_FLAG_CORRUPT` 且 `pb->error<0`）与读期限超时同样触发重连。
-- 点播（可 seek 且时长已知）：重新打开后 `av_seek_frame(最后入队视频 DTS, BACKWARD)`，每路丢弃 DTS ≤ 该路最后入队 DTS 的重复包，队列已有的包照常播放，解码器不重置。HLS 点播同理（按分片重新定位）。
-- 直播（不可 seek）：重新打开，丢弃首个视频关键帧之前的包，时间戳平移使新连接首个关键帧紧接上一连接结束时间（连续时间线，音视频同一平移量），队列首包带“不连续”标记，解码器 `flushBuffers()`，帧带 `Discontinuity` 使图历史重置；重连后的音频包若解码报 `AVERROR_INVALIDDATA` 视为坏包跳过（连续 8 次才算失败）。
-- **直播流中途重新开始 / 时间戳突变**（编码器重启、损坏的时间戳；只对直播）：视频关键帧的时间戳相对上一个入队包回跳超过 1 s 或前跳超过 3 s，就按重连同样的方式重新锚定（同一平移量让时间线连续，不连续标记，解码器与图历史重置，3 s 内到达的旧时间线音频包丢弃）；带突变的非关键视频包按损坏时间戳丢弃，等关键帧。只有音频的突变视为声音的缺口，原样通过。点播只记日志。没有这一条，引擎在流重启后画面冻结到新时间戳追上时钟为止（实测 28 s）。
-- HTTP 同时打开 FFmpeg `reconnect`、`reconnect_streamed`、`reconnect_on_network_error`、`reconnect_delay_max`（内层快速重试），HLS 设 `seg_max_retry`。
+- Trigger: Read packet returns non-EOF error, read period times out, only damaged data for 10 consecutive seconds. When the user setting "Automatic reconnection after disconnection" is turned off, an error will be reported directly (with reason).
+- Backoff 1 s, then every 2 s, total budget 60 s (test switch `VEYRA_TEST_RECONNECT_BUDGET_MS` Can be changed); the user stops immediately and the connection period is 15 seconds for each attempt. Read the truncated packet returned by the packet (`AV_PKT_FLAG_CORRUPT` and `pb->error<0`) and the read period timeout also trigger reconnection.
+- On-demand (seekable and duration known): after reopening `av_seek_frame (last video DTS, BACKWARD)`, each channel discards the duplicate packets whose DTS ≤ the last enqueued DTS of this channel, the existing packets in the queue are played as usual, and the decoder is not reset. The same applies to HLS on-demand (relocation by shard).
+- Live broadcast (not seekable): Re-open, discard the packets before the first video key frame, the timestamp is shifted so that the first key frame of the new connection is immediately following the end time of the previous connection (continuous timeline, the same shift amount for audio and video), the first packet in the queue is marked as "discontinuous", the decoder `flushBuffers()`, frame band `Discontinuity` Reset the graph history; if the audio packet after reconnection is decoded, it will report `AVERROR_INVALIDDATA` Treated as bad packets and skipped (8 consecutive times is considered a failure).
+- **Live stream restarts midway/timestamp mutation** (encoder restart, corrupted timestamp; only for live broadcast): If the timestamp of the video key frame jumps back more than 1 s or jumps forward more than 3 s relative to the previous enqueue packet, re-anchor it in the same way as reconnection (the same translation amount makes the timeline continuous, discontinuous marking, decoder and graph history reset, 3 s Old timeline audio packets arriving within 10 seconds are discarded); non-critical video packets with mutations are discarded according to the damage timestamp, etc. Key frames. Only audio mutations are treated as sound gaps and passed through unchanged. On-demand only logs. Without this item, the engine will freeze the screen after the stream is restarted until the new timestamp catches up with the clock (measured 28 s).
+- HTTP while opening FFmpeg `reconnect`, `reconnect_streamed`, `reconnect_on_network_error`, `reconnect_delay_max`(inner layer fast retry), HLS settings `seg_max_retry`. 
 
-### 3.4 损坏容错（C1）
+### 3.4 Damage Tolerance (C1)
 
-- `SourceOpenDesc::tolerateCorruption`：引擎对网络源与 `mpegts` 容器默认置真；导出、测试工具、`MediaFileSource` 默认值保持严格。
-- 损坏包照常送解码器（FFmpeg 自带隐藏/修补）；解码失败的单个包记数后继续；带 `AV_FRAME_FLAG_CORRUPT`/`decode_error_flags` 的帧按“损坏画面”策略：`保持画面`（默认，显示解码器修补结果）或 `等待关键帧`（清空解码器并丢包到干净关键帧，最长 5 秒后放行）。解码器报错用漏桶计数，2 秒内超过 12 次才算真正失败。
-- 计数与限频日志（≥1 秒一条）；界面提示“检测到网络丢包，已自动跳过 n 处”（每会话至少隔 20 秒一次）；连续 10 秒无输出 → 强制重连（两次之间至少隔 30 秒）。
+- `SourceOpenDesc::tolerateCorruption`: The engine pairs network sources with `mpegts` Containers are set to true by default; export, test tools,`MediaFileSource` The default value remains strict.
+- Damaged packets are sent to the decoder as usual (FFmpeg comes with hidden/patch); individual packets that fail to decode are counted and continued; with `AV_FRAME_FLAG_CORRUPT`/`decode_error_flags` Frames according to the "Corrupted Frame" strategy:`keep screen`(Default, shows decoder patch results) or `Wait for keyframe`(Clear the decoder and drop packets to clean key frames, and release after a maximum of 5 seconds). Decoder error reports are counted using leaky buckets, and a real failure is considered when more than 12 times within 2 seconds.
+- Counting and frequency limiting logs (≥1 second); the interface prompts "Network packet loss detected, n places have been automatically skipped" (at least once every 20 seconds per session); no output for 10 consecutive seconds → forced reconnection (at least 30 seconds between two times).
 
-### 3.5 字幕（C5）
+### 3.5 Subtitles (C5)
 
-- 网络地址：不开任何字幕连接（与 2.0.9 相同：网络地址不扫描内嵌字幕，也没有字幕旁路；已知限制）。
-- NAS / 映射盘（`engine::subtitleServerFile`）：`SubtitleLoader::setReadGate` 由桥接按引擎的网络统计开关——会话 `Playing`、前瞻 ≥ 3 s 且服务器不比码流慢才放行（前瞻 < 1 s 即关，播放读完整个文件时也放行）。扫描在放行前不打开文件；放行后经 64 KiB 缓冲的限速 AVIO 读（≤ 40 MB/s，`VEYRA_TEST_SLOW_IO` 同样生效），门一关读取立即停住。Matroska 等容器为找字幕包要读完整个文件，所以这是整文件流量；服务器比码流慢时整个扫描不会开始。外部字幕文件（小文件）与本地文件走原来的路径。
+- Network Address: Does not open any subtitle connections (same as 2.0.9: Network Address does not scan for embedded subtitles, and has no subtitle bypass; known limitations).
+- NAS / mapped disk (`engine::subtitleServerFile`): `SubtitleLoader::setReadGate` Network statistics switch by bridge per engine - session `Playing`, the lookahead is ≥ 3 s and the server is not slower than the code stream (the lookahead is < 1 s, it is off, and the playback is allowed when the entire file is read). Scan does not open file before passing; rate-limited AVIO read with 64 KiB buffer after passing (≤ 40 MB/s,`VEYRA_TEST_SLOW_IO` The same applies), and reading will stop as soon as the door is closed. Containers such as Matroska need to read the entire file to find the subtitle package, so this is the entire file traffic; the entire scan will not start when the server is slower than the code stream. External subtitle files (small files) and local files follow the original path.
 
-### 3.6 设置与状态（C6）
+### 3.6 Settings and status (C6)
 
-- 设置→播放：`网络缓冲`（自动/关闭/小/中/大，默认自动）、`起播预缓冲`（跟随缓冲档/不等待/3/5/10/20/30 秒）、`断线自动重连`（默认开）、`损坏画面处理`（保持画面/等待关键帧）。均为保存的偏好（`networkBuffer` / `networkPrebuffer` / `networkAutoReconnect` / `networkCorrupt`），下次打开网络视频生效。
-- 信号面板（ProPage 的“信号”卡）新增“网络”行：`缓冲 18.2 s · 下载 12.4 MB/s · 重连 0`（有丢包时追加 `丢包 n`，窄卡片换行）；暂停缓冲或重连时极简页在画面下方显示药丸（含原因），状态灯显示“缓冲中”而不是“输出未达标”，状态栏沿用引擎的网络提示。重连成功与丢包汇总各弹一次提示。四语翻译进 `i18n/catalog.json`（共 38 条新增）。UI 变化检测把网络统计计入（位置冻结时仍会刷新）。
+- Settings→Playback:`network buffering`(Auto/Off/Small/Medium/Large, default automatic),`Start broadcast pre-buffering`(Follow buffer file/no wait/3/5/10/20/30 seconds),`Automatic reconnection after disconnection`(on by default),`Broken screen processing`(Hold frame/wait for keyframe). are saved preferences (`networkBuffer` / `networkPrebuffer` / `networkAutoReconnect` / `networkCorrupt`), it will take effect next time you open an online video.
+- A new "Network" row has been added to the Signal panel (ProPage's "Signal" card):`Buffer 18.2 s · Download 12.4 MB/s · Reconnect 0`(Added when there is packet loss `Packet loss n`, narrow card line wrapping); when buffering is paused or reconnected, the minimalist page displays pills (including reasons) at the bottom of the screen, the status light displays "buffering" instead of "output not up to standard", and the status bar follows the engine's network prompts. There will be one prompt each for successful reconnection and packet loss summary. Four language translation `i18n/catalog.json`(38 new items in total). UI change detection takes into account network statistics (still refreshed when location is frozen).
 
-## 4. 测试计划与验收（每类只测一次，不做压力测试）
+## 4. Test plan and acceptance (only one test per category, no stress test)
 
-测试服务端 `tests/network/slow_server.py`（Python 标准库）：Range、限速（低于/高于码率两档）、定时卡顿 8–12 s、中途断开、按比例破坏 TS 包、连接数统计。素材：本机已有高码率大文件（≥60 Mbps 4K，不改原件）。
+Test server `tests/network/slow_server.py`(Python standard library): Range, speed limit (two levels below/above the code rate), scheduled stutter 8–12 s, disconnection in the middle, proportional destruction of TS packets, connection number statistics. Material: This machine already has large files with high bit rates (≥60 Mbps 4K, the originals will not be changed).
 
-| 指标 | 方法 |
+| index | method |
 | --- | --- |
-| 1% TS 丢包播放 10 分钟不停止 | 服务端按 1% 破坏 TS 包；“10 分钟”用环回加速读取（按内容时间 10 分钟计）并如实说明 |
-| 8 秒断流后 5 秒内恢复 | 服务端卡顿/断开 8 s，量测恢复出画时间 |
-| 点播每会话连接数 = 1 | 服务端连接计数 |
-| 缓存不超上限 | 会话字节统计 |
-| 音画偏差 < 40 ms | 引擎遥测 / 音频时钟与视频 PTS 对照 |
-| 带宽低于码率 | 限速低于码率档：进入暂停缓冲，提示含原因，无报错 |
-| RTSP 单会话 | mediamtx 连接计数 |
-| 本地文件回放与 2.0.9 一致 | 同一素材：直读路径输出与 2.0.9 构建逐帧 PTS/像素 SHA 对照；强制会话路径与直读路径对照 |
-| 真实 HTTP 点播（用户指定） | Twitch 回放 HLS / 剪辑 MP4 在 Veyra 内试播；令牌脱敏；拿不到则改用 Mux/Apple HLS 测试流与 W3C Sintel，如实记录 |
+| 1% TS packet loss, playback for 10 minutes without stopping | The server destroys TS packets at 1%; use loopback to speed up reading in "10 minutes" (based on 10 minutes of content time) and explain it truthfully |
+| After 8 seconds of interruption, it will resume within 5 seconds. | Server-side stutter/disconnect for 8 seconds, measure the recovery time |
+| On-demand connections per session = 1 | Server connection count |
+| The cache does not exceed the upper limit | Session byte statistics |
+| audio/video deviation < 40 ms | Engine Telemetry/Audio Clock vs Video PTS Comparison |
+| Bandwidth is lower than bit rate | The speed limit is lower than the code rate level: enter the pause buffer, prompt with reason, no error |
+| RTSP single session | mediamtx connection count |
+| Local file playback is consistent with 2.0.9 | Same material: Direct read path output versus 2.0.9 build frame-by-frame PTS/pixel SHA; forced session path versus direct read path |
+| True HTTP on-demand (user specified) | Twitch playback HLS/edit MP4 trial broadcast in Veyra; token desensitization; if you can’t get it, use Mux/Apple HLS test stream and W3C Sintel to record truthfully |
 
-真实 NAS 与用户的直播源本机无法验证，列为现场待验。
+The real NAS and the user's live broadcast source cannot be verified locally and are listed as fields to be verified.
 
-## 5. 进度记录
+## 5. Progress record
 
-（随实施逐项更新；详细命令、日志路径见 `docs/WORKLOG.md` 与 `reports/claude-network-buffer-48-20261017`。）
+(Updated item by item with implementation; see detailed commands and log paths. `docs/WORKLOG.md` and `reports/claude-network-buffer-48-20261017`. )
 
-- [x] 存档、AGENTS.md 授权、方案文档（本文件）
-- [x] 共享解复用会话（C2/C3/C4/C7 核心）`c6d933c`；引擎接入、测试服务端与 `veyra_network_buffer_tests` `c4da72d`；直播重连修正 `2ad5559`
-- [x] 设置、信号面板与缓冲界面（C6/C7）`0d07c9d`；服务器文件字幕扫描等待播放并限速（C5）`3e513c1`
-- [x] 与时间戳无关的流控、直播时间线重启、重连间隔上限 `d46d47a`
-- [x] 收尾（子会话额度用尽后由协调会话接手提交）：HLS 主列表只打开最佳码率变体（Twitch 回放需要；与 mpv `hls-bitrate=max` 同法）、直播重连只做短探测并以 0.5 s 起播缓冲、带宽判定需 3 s 读包证据、码率历史按读包时间老化、`selectAudioStream()` 与解复用线程的锁、重连退避（前 15 s 每秒一次、之后每 2 s）、连接期限改为整个打开过程 40 s（死连接仍由 15 s 读期限切断）。
-- [x] 隔行网络电视（1080i IPTV）的损坏画面：此前隔行分支遇到损坏帧仍直接停止（“隔行视频画面损坏或尺寸改变”），现与逐行同一策略（显示修补结果 / 等待关键帧，尺寸变化仍停止；去隔行输出不再重复计数）。新增测试素材 `av-1080i25-60s.ts`（x264 隔行 TFF）与用例 `ts-flip-1pct-interlaced`；测试程序增加 `deinterlace=1` 选项。
+- [x] Archive, AGENTS.md authorization, solution document (this file)
+- [x] Shared demultiplexing sessions (C2/C3/C4/C7 cores)`c6d933c`;Engine access, test server and `veyra_network_buffer_tests` `c4da72d`;Live broadcast reconnection correction `2ad5559`
+- [x] Settings, signal panel and buffer interface (C6/C7)`0d07c9d`;Server file subtitle scanning waiting for playback and speed limit (C5)`3e513c1`
+- [x] Flow control, live broadcast timeline restart, and reconnection interval limit independent of timestamps `d46d47a`
+- [x] Closing (after the sub-session quota is exhausted, the coordination session takes over submission): HLS master list only opens the best bitrate variant (required for Twitch replay; with mpv `hls-bitrate=max` Same method), live reconnection only performs short detection and starts buffering in 0.5 s, bandwidth determination requires 3 s of packet reading evidence, bit rate history ages according to packet reading time,`selectAudioStream()` Locks with demultiplexing threads, reconnection backoff (once every second for the first 15 s, and every 2 s thereafter), and the connection period are changed to 40 s for the entire opening process (dead connections are still cut off by the 15 s read period).
+- [x] Corrupted picture of interlaced Internet TV (1080i IPTV): Previously, the interlaced branch still stopped directly when encountering a damaged frame ("Interlaced video picture is damaged or the size changes"). Now it has the same strategy as progressive (display repair results/wait for key frames, size changes still stop; deinterlaced output is no longer counted repeatedly). Add test material `av-1080i25-60s.ts`(x264 interlaced TFF) with use cases `ts-flip-1pct-interlaced`;Test program added `deinterlace=1` options.
 
-### 验收结果（2026-10-18，本机 RTX 5070，单次运行）
+### Acceptance results (2026-10-18, native RTX 5070, single run)
 
-完整矩阵 `tests/claude-network-buffer-48-20261017/results/matrix-claude-verify`（收尾改动编译后的同一套程序）：19/19 通过。
+complete matrix `tests/claude-network-buffer-48-20261017/results/matrix-claude-verify`(The same set of programs compiled with final changes): Passed on 19/19.
 
-| 用例 | 结果 | 秒 | 用例 | 结果 | 秒 |
+| use case | result | Second | use case | result | Second |
 |---|---|---|---|---|---|
-| selftest | 通过 | 0.1 | live-outage-8s | 通过 | 46.1 |
-| local-ab（本地直读与会话逐帧/像素哈希一致） | 通过 | 2.8 | stop-latency | 通过 | 37.0 |
-| local-engine（本地文件不走会话） | 通过 | 12.2 | ts-flip-1pct-10min-decode | 通过 | 11.2 |
-| vod-fast | 通过 | 22.3 | ts-drop-1pct-10min-decode | 通过 | 11.2 |
-| vod-slow（服务器慢于码率：暂停缓冲并说明原因） | 通过 | 45.4 | ts-loss-1pct-realtime | 通过 | 200.4 |
-| vod-big-4k-mkv（约 70 Mbps 4K MKV，慢服务器） | 通过 | 100.4 | live-restart | 通过 | 65.3 |
-| vod-stall | 通过 | 50.4 | hls（单码率 / 多码率） | 通过 | 1.0 |
-| vod-outage-8s | 通过 | 27.9 | rtsp（mediamtx 只见 1 个读者会话） | 通过 | 25.1 |
-| vod-reconnect-off | 通过 | 10.1 | nas-slow-io（慢速 IO 模拟） | 通过 | 40.2 |
-| subtitle-scan-nas | 通过 | 18.2 | | | |
+| selftest | Pass | 0.1 | live-outage-8s | Pass | 46.1 |
+| local-ab (local direct reading consistent with session frame-by-frame/pixel hash) | Pass | 2.8 | stop-latency | Pass | 37.0 |
+| local-engine (local files do not go into the session) | Pass | 12.2 | ts-flip-1pct-10min-decode | Pass | 11.2 |
+| vod-fast | Pass | 22.3 | ts-drop-1pct-10min-decode | Pass | 11.2 |
+| vod-slow (the server is slower than the code rate: pause buffering and explain the reason) | Pass | 45.4 | ts-loss-1pct-realtime | Pass | 200.4 |
+| vod-big-4k-mkv (~70 Mbps 4K MKV, slow server) | Pass | 100.4 | live-restart | Pass | 65.3 |
+| vod-stall | Pass | 50.4 | hls (single code rate / multiple code rates) | Pass | 1.0 |
+| vod-outage-8s | Pass | 27.9 | rtsp (mediamtx only 1 reader session seen) | Pass | 25.1 |
+| vod-reconnect-off | Pass | 10.1 | nas-slow-io (slow IO simulation) | Pass | 40.2 |
+| subtitle-scan-nas | Pass | 18.2 | | | |
 
-隔行损坏补测 `results/claude-interlaced`：`ts-flip-1pct-interlaced` 通过（去隔行输出 2974 场、1363 张损坏画面被容忍、无错误无重连），`ts-flip-1pct-10min-decode` 与 `local-ab` 复测通过。
+Interlaced damage supplementary testing `results/claude-interlaced`: `ts-flip-1pct-interlaced` Passed (deinterlaced output 2974 fields, 1363 corrupted frames tolerated, no errors and no reconnection),`ts-flip-1pct-10min-decode` and `local-ab` Passed the retest.
 
-真实点播（用户指定“随便找个 Twitch 试试”）`tests/claude-network-buffer-48-20261017/twitch`：公开 Twitch 回放（HLS）在引擎里播放 69 s，首帧 5.3 s、1 个连接、0 卡顿 0 重连、服务器 6.4 MB/s / 码率 0.74 MB/s、音画偏差 p95 1 ms；Twitch 剪辑（直链 MP4）30 s 播完，首帧 2.3 s、1 个连接、0 卡顿。带签名令牌的地址只在测试进程内存里，没有写进提交、文档或日志。
+Real on-demand (user specifies "try any Twitch")`tests/claude-network-buffer-48-20261017/twitch`: Public Twitch replay (HLS) played in the engine for 69 s, first frame 5.3 s, 1 connection, 0 stutter 0 reconnects, server 6.4 MB/s / bitrate 0.74 MB/s, audio/video deviation p95 1 ms; Twitch clip (straight-link MP4) played out in 30 s, first frame 2.3 s, 1 connection, 0 stutter. The address with the signed token is only in the test process memory and is not written into commits, documentation or logs.
 
-未验证：用户自己的直播 / 点播地址（#48 原始源）、真实 NAS / SMB 服务器（用户无服务器，用慢速 IO 与限速服务端模拟）、AMD 实卡、长时间运行。
+Unverified: User's own live broadcast/on-demand address (#48 original source), real NAS/SMB server (user has no server, simulated with slow IO and speed-limited server), AMD real card, long running time.
