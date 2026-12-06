@@ -172,6 +172,32 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     apply(dict(clothing=[overloaded['clothing'][2]]),short)
     check('an unsupported third-person-only snapshot does not create an empty status card',
           not visible('policeAppearanceRow') and not val(hud,'hasAnyStatus'))
+    anonymous = dict(appearance=dict(subjectId='unattributed', description='身高已通报', reportId='one-report', updatedAt=99),
+                     clothing=[dict(subjectId='unattributed', reportId='one-report', parts=dict(top=part('开衫','brown')))])
+    apply(anonymous, short)
+    check('appearance and clothing in the same report share one generic person column',
+          len(val(hud,'appearanceColumns')) == 1 and len(visible('policeAppearanceRow')) == 1)
+    separate = copy.deepcopy(anonymous)
+    separate['clothing'][0]['reportId'] = 'another-report'
+    apply(separate, short)
+    check('unbound reports keep distinct stable presentation keys',
+          len(val(hud,'appearanceColumns')) == 2
+          and len({p['columnKey'] for p in val(hud,'appearanceColumns')}) == 2)
+    named = dict(appearance=dict(subjectId='jason_duval', name='杰森·杜瓦尔',
+                                 identityConfirmed=True, updatedAt=99))
+    apply(named, short)
+    check('confirmed name alone opens the existing appearance section',
+          val(hud,'hasAnyStatus') and len(visible('policeAppearanceRow')) == 1
+          and any(val(item,'text') == '杰森·杜瓦尔' for item in visible('policeAppearanceSubject')))
+    check('normalized named identity uses the existing confirmation badge',
+          any(val(item,'text') == '身份已确认' for item in visible('policeIdentityLabel')))
+    apply(dict(appearances=[named['appearance'],dict(subjectId='lucia_caminos', name='露西娅·卡米诺斯',
+                                                   identityConfirmed=True, updatedAt=99)]), short)
+    check('two confirmed names keep two separate centered person columns',
+          {val(item,'text') for item in visible('policeAppearanceSubject')} == {'杰森·杜瓦尔','露西娅·卡米诺斯'}
+          and len(val(hud,'appearanceColumns')) == 2)
+    apply(dict(appearance=dict(named['appearance'], identityConfirmed=False)), short)
+    check('an unconfirmed name alone does not imply identified appearance', not val(hud,'hasAnyStatus'))
     apply(base,short)
     descriptions = visible('policeClothingDescription')
     check('reported blue/red clothing hues remain distinct',

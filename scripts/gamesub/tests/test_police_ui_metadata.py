@@ -216,6 +216,16 @@ class ReviewedStateTests(unittest.TestCase):
         result = self.apply(effect("appearance", {"subjectId":"unattributed","description":"太阳镜","attribute":"eyewear"}))
         self.assertEqual(result["appearance"]["description"], "太阳镜")
 
+    def test_confirmed_named_people_keep_separate_appearance_updates(self):
+        self.apply(effect("appearance", {"subjectId":"jason_duval", "identityConfirmed":True, "name":"杰森·杜瓦尔"}))
+        self.apply(effect("appearance", {"subjectId":"lucia_caminos", "identityConfirmed":True, "name":"露西娅·卡米诺斯"}))
+        result = self.apply(effect("appearance", {"subjectId":"jason_duval", "attribute":"eyewear", "description":"太阳镜"}))
+        people = {p["subjectId"]:p for p in result.get("appearances", [])}
+        self.assertEqual(set(people), {"jason_duval", "lucia_caminos"})
+        self.assertEqual(people["jason_duval"]["description"], "太阳镜")
+        self.assertEqual(people["lucia_caminos"]["description"], "")
+        self.assertEqual(people["lucia_caminos"]["updatedAt"], 2)
+
     def test_single_disabled_air_unit_does_not_erase_fleet_on_scene(self):
         self.apply(effect("deployment", {"unit":"空中单位","stage":"on_scene"}))
         result = self.apply(effect("deployment", {"unit":"空中单位","stage":"unavailable", "instanceScope":"single_unspecified","label":"一架直升机受损"}))
@@ -448,6 +458,43 @@ class CatalogTests(unittest.TestCase):
         report = cat.resolve(("a",))
         self.assertTrue(report["semantic_review_verified"])
         self.assertEqual(report["updates"], {"_ui_effects":[]})
+
+    def test_complete_native_identity_reports_apply_the_reviewed_identity(self):
+        for subject, name in (("jason_duval", "杰森·杜瓦尔"), ("lucia_caminos", "露西娅·卡米诺斯")):
+            for with_priors in (False, True):
+                rule = "dispatch: suspect known" + (" with priors" if with_priors else "") + " - " + subject.replace("_", " ")
+                with self.subTest(rule=rule):
+                    item = effect("appearance", {"subjectId":subject, "identityConfirmed":True, "name":name})
+                    doc = document([])
+                    doc["metadata_status"] = "verified_event"
+                    doc["confirmed"]["events"] = [{"event_id":442,"native_rule_name":rule}]
+                    doc["ui_annotation"].update(application_scope="composed_only", contextual_effects=[item])
+                    cat = self.catalog({"a":doc})
+                    report = dict(cat.resolve(("a",)), updatedAt=10, occurrence=1)
+                    state = PoliceState()
+                    state.apply(report)
+                    snapshot = state.snapshot()
+                    people = snapshot.get("appearances", []) + [snapshot.get("appearance", {})]
+                    self.assertTrue(any(p.get("name") == name and p.get("identityConfirmed") for p in people))
+
+    def test_contextual_identity_fragment_without_the_native_identity_rule_stays_inert(self):
+        item = effect("appearance", {"subjectId":"jason_duval", "identityConfirmed":True, "name":"杰森·杜瓦尔"})
+        for rule in (None, "dispatch: suspect spotted in location"):
+            doc = document([])
+            doc["metadata_status"] = "verified_event"
+            doc["confirmed"]["events"] = [{"event_id":442,"native_rule_name":rule}] if rule else []
+            doc["ui_annotation"].update(application_scope="composed_only", contextual_effects=[item])
+            self.assertEqual(self.catalog({"a":doc}).resolve(("a",))["updates"], {"_ui_effects":[]})
+
+    def test_native_identity_rule_cannot_promote_a_conflicting_or_unverified_subject(self):
+        for status, subject in (("agent_reviewed_resource_subtitle", "jason_duval"),
+                                ("verified_event", "lucia_caminos")):
+            doc = document([])
+            doc["metadata_status"] = status
+            doc["confirmed"]["events"] = [{"event_id":442,"native_rule_name":"dispatch: suspect known - jason duval"}]
+            doc["ui_annotation"].update(application_scope="composed_only", contextual_effects=[
+                effect("appearance", {"subjectId":subject, "identityConfirmed":True, "name":"姓名"})])
+            self.assertEqual(self.catalog({"a":doc}).resolve(("a",))["updates"], {"_ui_effects":[]})
 
 
 if __name__ == "__main__":

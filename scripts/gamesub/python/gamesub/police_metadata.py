@@ -19,6 +19,9 @@ from .police_ui_metadata import annotation_is_accepted, common_effects, apply_re
 VERIFIED = {'verified_event', 'verified_speech_context', 'verified_grammar_no_event_id'}
 ROLES = {'dispatch_central': 'dispatcher', 'dispatch_heli': 'air_dispatch',
          'police_radio': 'officer'}
+NATIVE_NAMED_IDENTITIES = {
+    f'dispatch: suspect known{priors} - {name}': name.replace(' ', '_')
+    for name in ('jason duval', 'lucia caminos') for priors in ('', ' with priors')}
 
 # These native descriptors do not identify a single paint hue.
 COLOR_DESCRIPTORS = {'branded', 'wrapped', 'multi-colored', 'brightly colored',
@@ -62,7 +65,25 @@ def project(document):
         annotation = document["ui_annotation"]
         if not annotation_is_accepted(document):
             return {}
-        effects = annotation.get("effects", []) if annotation.get("ui_relevance") == "update" else []
+        effects = list(annotation.get("effects", [])) if annotation.get("ui_relevance") == "update" else []
+        # These complete, verified native identity events were exported with
+        # their reviewed identities in contextual_effects. Unlike vocabulary
+        # fragments, the event itself already confirms the named suspect.
+        if annotation.get("ui_relevance") == "update" and document.get("metadata_status") in VERIFIED:
+            confirmed = document.get("confirmed", {})
+            subjects = {NATIVE_NAMED_IDENTITIES[row["native_rule_name"]]
+                        for key in ("events", "grammar_expansions") for row in confirmed.get(key, [])
+                        if row.get("native_rule_name") in NATIVE_NAMED_IDENTITIES}
+            if len(subjects) == 1:
+                subject = next(iter(subjects))
+                for item in annotation.get("contextual_effects", []):
+                    values, qualifiers = item.get("values", {}), item.get("qualifiers", {})
+                    if (item.get("target") == "appearance" and item.get("operation", "set") == "set"
+                            and values.get("subjectId") == subject and values.get("identityConfirmed") is True
+                            and isinstance(values.get("name"), str) and values["name"].strip()
+                            and qualifiers.get("time_scope") == "current"
+                            and qualifiers.get("certainty") == "asserted" and item not in effects):
+                        effects.append(item)
         return {"_ui_effects": deepcopy(effects)}
     c = document.get('confirmed', {})
     names = {e['native_rule_name'] for e in c.get('events', []) if e.get('native_rule_name')}

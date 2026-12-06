@@ -22,6 +22,7 @@ import QtQuick.Layouts
 Item {
     id: root
     objectName: "policeOverlay"
+    property real pixelRatio: Screen.devicePixelRatio
 
     // --- 1. Geometry anchored to actual video content rect -----------------
     // Callers pass the displayed video rect in this item's coordinate space
@@ -184,7 +185,8 @@ Item {
             || locationForDisplay(value) !== null
             || inputFact(value.suspects) && ["identified","multiple","split"].indexOf(value.suspects.state)>=0) return true
         const people = value.appearances != null ? value.appearances : value.appearance ? [value.appearance] : []
-        if (people.some(p => inputFact(p) && (p.description || p.marking))) return true
+        if (people.some(p => inputFact(p) && (p.description || p.marking
+            || p.identityConfirmed === true && String(p.name || "").trim()))) return true
         if ((value.clothing || []).some(p => p.subjectId !== "suspect_c"
             && ["headgear","top","bottom","fullBody"].some(k => inputFact((p.parts || {})[k]) && p.parts[k].description))) return true
         return settledDeployments.some(item => availableDeploymentItems.some(current => current.unit === item.unit))
@@ -272,10 +274,42 @@ Item {
     component HudText: Text {
         font.family: root.uiFont
         font.weight: Font.Medium
-        // This tree is scaled with the video. Preserve antialiasing and use a
-        // higher resolution distance field for the small HUD glyphs.
-        renderType: Text.QtRendering
-        renderTypeQuality: Text.HighRenderTypeQuality
+        // Rasterize curves at the final video-scaled pixel size. Avoid scaling
+        // cached glyph bitmaps or filtering small distance-field glyphs.
+        renderType: Text.CurveRendering
+    }
+
+    // Keep layout on the 1080p design grid, but paint each glyph and the
+    // panel outline at its displayed size. Canvas applies the window DPR.
+    component HudCanvas: Item {
+        id: artwork
+        signal paint(var painter)
+        readonly property real rasterScale: Math.max(1,root.hudScale)
+        readonly property real pixelRatio: root.pixelRatio
+        function requestPaint() { raster.requestPaint() }
+        Canvas {
+            id: raster
+            objectName: "policeHudRaster"
+            width: Math.ceil(artwork.width*artwork.rasterScale)
+            height: Math.ceil(artwork.height*artwork.rasterScale)
+            antialiasing: artwork.antialiasing
+            transform: Scale {
+                xScale: raster.width > 0 ? artwork.width/raster.width : 1
+                yScale: raster.height > 0 ? artwork.height/raster.height : 1
+            }
+            onPaint: {
+                if (artwork.width<=0 || artwork.height<=0) return
+                const ctx=getContext("2d")
+                ctx.reset()
+                ctx.clearRect(0,0,width,height)
+                ctx.scale(width/artwork.width,height/artwork.height)
+                artwork.paint(ctx)
+            }
+        }
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onRasterScaleChanged: requestPaint()
+        onPixelRatioChanged: requestPaint()
     }
 
     function dur(ms) { return reducedMotion ? 0 : ms }
@@ -974,7 +1008,8 @@ Item {
         // old aggregate description after the caller has cleared the people.
         const candidates = displayedStatus.appearances != null ? displayedStatus.appearances
             : displayedStatus.appearance ? [displayedStatus.appearance] : []
-        return candidates.filter(item => item && (item.description || item.marking) && reportedFact(item) !== null)
+        return candidates.filter(item => item && (item.description || item.marking
+            || item.identityConfirmed === true && String(item.name || "").trim()) && reportedFact(item) !== null)
     }
     // Kept for existing single-report callers; all rendering uses the list.
     readonly property var appearanceObj: appearanceItems.length > 0 ? appearanceItems[0] : null
@@ -997,15 +1032,20 @@ Item {
         }
         return rows
     }
+    function appearanceColumnKey(person, source) {
+        return person.subjectId !== "unattributed" ? person.subjectId
+            : "unattributed:" + source
+    }
     readonly property var appearanceColumns: {
-        const columns = appearanceItems.map(p => Object.assign({}, p, {rows: []}))
+        const columns = appearanceItems.map(p => Object.assign({}, p,
+            {rows: [], columnKey: appearanceColumnKey(p,"appearance")}))
         for (const person of (displayedStatus && displayedStatus.clothing || [])) {
             const rows = clothingRows.filter(r => r.subjectId === person.subjectId)
             if (!rows.length) continue
-            let found = person.subjectId !== "unattributed"
-                ? columns.find(p => p.subjectId === person.subjectId) : null
+            const found = columns.find(p => p.subjectId === person.subjectId
+                && (person.subjectId !== "unattributed" || person.reportId && p.reportId === person.reportId))
             if (found) found.rows = rows
-            else columns.push(Object.assign({}, person, {rows: rows,
+            else columns.push(Object.assign({}, person, {rows: rows, columnKey: appearanceColumnKey(person,"clothing"),
                 updatedAt: Math.min(...rows.map(r => r.updatedAt))}))
         }
         const rank = {suspect_a: 0, suspect_b: 1, suspect_single: 2}
@@ -1218,20 +1258,20 @@ Item {
     ListModel { id: peopleModel; dynamicRoles: true }
     function personIndex(key) {
         for (let i=0; i<peopleModel.count; ++i)
-            if (peopleModel.get(i).fact.subjectId === key) return i
+            if (peopleModel.get(i).fact.columnKey === key) return i
         return -1
     }
     function syncPeopleModel() {
-        const wanted = appearanceColumns.map(p => p.subjectId)
+        const wanted = appearanceColumns.map(p => p.columnKey)
         for (let i=peopleModel.count-1; i>=0; --i) {
             const row=peopleModel.get(i)
-            if (wanted.indexOf(row.fact.subjectId) < 0) {
+            if (wanted.indexOf(row.fact.columnKey) < 0) {
                 if (reducedMotion) peopleModel.remove(i)
                 else peopleModel.setProperty(i,"retiring",true)
             }
         }
         appearanceColumns.forEach(function(person, slot) {
-            const i=personIndex(person.subjectId), signature=JSON.stringify(person)
+            const i=personIndex(person.columnKey), signature=JSON.stringify(person)
             if (i < 0) {
                 // A replacement must not briefly expose a third column while
                 // an old unattributed report is still fading out.
@@ -1314,8 +1354,9 @@ Item {
     readonly property bool supportArrived: deploymentItems.some(item => item.stage === "on_scene")
     // A general identity report may refer to someone else. Keep its own age in
     // a quiet header badge; never drop it merely because one named row exists.
-    readonly property bool identityInAppearanceHeader: suspectsObj !== null
-        && suspectsObj.state === "identified" && appearanceItems.length > 0
+    readonly property bool identityInAppearanceHeader: appearanceItems.length > 0
+        && (suspectsObj !== null && suspectsObj.state === "identified"
+            || appearanceItems.some(person => person.identityConfirmed === true && String(person.name || "").trim()))
     readonly property bool showSuspectsChip: suspectsObj !== null && !identityInAppearanceHeader
     readonly property bool threatConfirmed: threatObj !== null && threatObj.certainty === "confirmed"
     function inputMajorEvent() {
@@ -1589,7 +1630,7 @@ Item {
                                         Layout.maximumWidth: headerRow.edgeWidth
                                         Layout.preferredHeight: 18
                                         // Crisp vector glyph drawn in Canvas (color-independent shape!)
-                                        Canvas {
+                                        HudCanvas {
                                             id: visualIcon
                                             width: 18; height: 18
                                             anchors.left: parent.left
@@ -1598,9 +1639,7 @@ Item {
                                             property color accentColor: root.visualAccent
                                             onStateKeyChanged: requestPaint()
                                             onAccentColorChanged: requestPaint()
-                                            onPaint: {
-                                                const ctx = getContext("2d")
-                                                ctx.reset()
+                                            onPaint: ctx => {
                                                 const w = width, h = height
                                                 const cx = w / 2, cy = h / 2
                                                 ctx.strokeStyle = accentColor
@@ -1800,7 +1839,7 @@ Item {
                                         }
 
                                         // Mode micro-glyph (car / foot / boat)
-                                        Canvas {
+                                        HudCanvas {
                                             objectName: "policeMobilityGlyph"
                                             Layout.preferredWidth: root.glyphColumnWidth
                                             Layout.minimumWidth: root.glyphColumnWidth
@@ -1809,9 +1848,7 @@ Item {
                                             Layout.alignment: Qt.AlignVCenter
                                             property string modeKey: mobilityBlock.presented ? (mobilityBlock.presented.mode || "car") : "car"
                                             onModeKeyChanged: requestPaint()
-                                            onPaint: {
-                                                const ctx = getContext("2d")
-                                                ctx.reset()
+                                            onPaint: ctx => {
                                                 ctx.strokeStyle = root.cInkSecondary
                                                 ctx.fillStyle = root.cInkSecondary
                                                 ctx.lineWidth = 1.35
@@ -1908,7 +1945,7 @@ Item {
                                         }
 
                                         // Crisp location pin glyph (aligns column identically with vehicle row!)
-                                        Canvas {
+                                        HudCanvas {
                                             objectName: "policeLocationGlyph"
                                             Layout.preferredWidth: root.glyphColumnWidth
                                             Layout.minimumWidth: root.glyphColumnWidth
@@ -1918,9 +1955,7 @@ Item {
                                             baselineOffset: 11
                                             property color pinInk: root.locationAccent
                                             onPinInkChanged: requestPaint()
-                                            onPaint: {
-                                                const ctx = getContext("2d")
-                                                ctx.reset()
+                                            onPaint: ctx => {
                                                 ctx.strokeStyle = pinInk
                                                 ctx.fillStyle = pinInk
                                                 ctx.lineWidth = 1.35
@@ -1982,12 +2017,11 @@ Item {
                                         objectName: "policeAppearanceHeader"
                                         width: parent.width
                                         implicitHeight: Math.max(18,metaMetrics.height,appearanceBadges.implicitHeight)
-                                        Canvas {
+                                        HudCanvas {
                                             width: 18; height: 14
                                             anchors.left: parent.left
                                             anchors.verticalCenter: parent.verticalCenter
-                                            onPaint: {
-                                                const ctx = getContext("2d"); ctx.reset()
+                                            onPaint: ctx => {
                                                 ctx.translate(2,0)
                                                 ctx.strokeStyle = root.cInkMuted; ctx.lineWidth = 1.2
                                                 ctx.lineJoin = "round"; ctx.beginPath()
@@ -2054,7 +2088,7 @@ Item {
                                                     objectName: "policeIdentityLabel"
                                                     anchors.centerIn: parent
                                                     text: root.suspectsObj ? String(root.suspectsObj.label || "身份已确认")
-                                                        : ""
+                                                        : "身份已确认"
                                                     color: root.cInkSecondary
                                                     font.pixelSize: Math.max(11, root.pxMeta - 1)
                                                 }
@@ -2081,6 +2115,7 @@ Item {
                                                 required property int activeSlot
                                                 readonly property var modelData: fact
                                                 readonly property string subjectId: String(fact.subjectId || "unattributed")
+                                                readonly property string columnKey: String(fact.columnKey)
                                                 readonly property real updatedAt: fact.rows.length
                                                     ? Math.min(...fact.rows.map(r => r.updatedAt)) : Number(fact.updatedAt)
                                                 DampedScalar { id: personX; target: (personAppearance.activeSlot%peopleGrid.columns)*(peopleGrid.targetColWidth+24); frozen: personAppearance.retiring }
@@ -2095,7 +2130,7 @@ Item {
                                                 transform: Translate { x: (personAppearance.retiring ? 6 : 8)*(1-personPresence.level) }
                                                 Timer {
                                                     interval: 90; running: personAppearance.retiring && !root.reducedMotion
-                                                    onTriggered: root.finishPersonExit(personAppearance.subjectId)
+                                                    onTriggered: root.finishPersonExit(personAppearance.columnKey)
                                                 }
                                                 Column {
                                                     id: personContent
@@ -2371,7 +2406,7 @@ Item {
                                 }
                             }
                         }
-                        Canvas {
+                        HudCanvas {
                             objectName: "policeStatusOutline"
                             anchors.fill: parent
                             readonly property bool dashed: root.wantedOutline
@@ -2384,11 +2419,7 @@ Item {
                             onStrokeColorChanged: requestPaint()
                             onStrokeWidthChanged: requestPaint()
                             onCornerRadiusChanged: requestPaint()
-                            onWidthChanged: requestPaint()
-                            onHeightChanged: requestPaint()
-                            onPaint: {
-                                const ctx = getContext("2d")
-                                ctx.reset()
+                            onPaint: ctx => {
                                 if (width <= 2.1 && height <= 2.1) {
                                     ctx.fillStyle = strokeColor
                                     ctx.beginPath(); ctx.arc(width/2,height/2,Math.min(width,height)/2,0,Math.PI*2); ctx.fill()
@@ -2905,7 +2936,7 @@ Item {
                             width: 16 + captionBadgeLabel.implicitWidth
                             height: Math.max(12, captionBadgeLabel.inkHeight)
 
-                            Canvas {
+                            HudCanvas {
                                 objectName: "policeCaptionSpeakerIcon"
                                 x: 0
                                 anchors.verticalCenter: parent.verticalCenter
@@ -2915,8 +2946,7 @@ Item {
                                 opacity: 0.78+0.22*plate.iconPulse
                                 onSpeakerRoleChanged: requestPaint()
                                 onInkChanged: requestPaint()
-                                onPaint: {
-                                    const ctx = getContext("2d"); ctx.reset()
+                                onPaint: ctx => {
                                     ctx.strokeStyle = ink; ctx.fillStyle = ink
                                     ctx.lineWidth = 1.2; ctx.lineCap = "round"; ctx.lineJoin = "round"
                                     if (speakerRole === "dispatcher") {

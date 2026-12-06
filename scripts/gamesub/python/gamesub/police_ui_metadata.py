@@ -661,7 +661,7 @@ def apply_reviewed_effects(state, effects, stamp, report):
             value.update(description=_appearance_description(value), updatedAt=stamp)
             value.update(timeScope=time_scope, certainty=q.get("certainty", "unknown"),
                          reportId=report_id)
-            if values["subjectId"] in ("suspect_a", "suspect_b", "suspect_c", "suspect_single"):
+            if subject != "unattributed":
                 people = [x for x in state.status.get("appearances", [])
                           if x.get("subjectId") != values["subjectId"]]
                 state.status["appearances"] = people+[value]

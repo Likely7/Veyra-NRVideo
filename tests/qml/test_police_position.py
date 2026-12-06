@@ -138,6 +138,12 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         apply(policeDisplayMode=1, policeStatus=full, caption=short, layout=dict(videoRect=video))
         scale = min(video.width()/1920, video.height()/1080)
         edges(str((width,height)), video.right()-32*scale, video.bottom()-132*scale)
+        outline = win.findChild(QQuickItem, 'policeStatusOutline')
+        raster = outline.findChild(QQuickItem, 'policeHudRaster')
+        density = max(1, scale)
+        check(str((width,height))+' draws the outline at display density',
+              abs(raster.width()-outline.width()*density) < 1.01
+              and abs(raster.height()-outline.height()*density) < 1.01)
         apply(policeDisplayMode=0)
         simple_bounds = rect(plate())
         check(str((width,height))+' simple radio clears the scaled native prompt band',
