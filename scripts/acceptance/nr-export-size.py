@@ -2,7 +2,7 @@
 from pathlib import Path
 import argparse,json,os,subprocess,hashlib,shutil,re,statistics,time
 parser=argparse.ArgumentParser();parser.add_argument('--case',default='all');a=parser.parse_args()
-B=Path('E:/项目/Veyra');T='export-nr-scale-20261025';R=Path(__file__).resolve().parents[2];D=B/'build/claude-screen-recording-20261022';A=B/'tests'/T/'app';M=B/'tests'/T/'media';L=B/'logs'/T/'exports';O=B/'reports'/T;TMP=B/'tmp'/T/'exports'
+B=Path('E:/projects/Veyra');T='export-nr-scale-20261025';R=Path(__file__).resolve().parents[2];D=B/'build/claude-screen-recording-20261022';A=B/'tests'/T/'app';M=B/'tests'/T/'media';L=B/'logs'/T/'exports';O=B/'reports'/T;TMP=B/'tmp'/T/'exports'
 for p in [M,L,O,TMP]:p.mkdir(parents=True,exist_ok=True)
 ff=shutil.which('ffmpeg');fp=shutil.which('ffprobe');assert ff and fp
 def sha(p):

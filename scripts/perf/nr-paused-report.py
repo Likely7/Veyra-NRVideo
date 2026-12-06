@@ -4,7 +4,7 @@ import csv
 import json
 import statistics
 import sys
-BASE=Path('E:/项目/Veyra/logs/perf-nr-20261004');labels=sys.argv[1:4];assert len(labels)==3
+BASE=Path('E:/project/Veyra/logs/perf-nr-20261004');labels=sys.argv[1:4];assert len(labels)==3
 result={'labels':labels,'groups':{},'passed':True}
 for mode in ('nr','srnr','temporal','layers'):
     groups={};reference=None

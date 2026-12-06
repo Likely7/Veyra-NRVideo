@@ -8,7 +8,7 @@
             if(step===0) {
                 if(ticks<4)return
                 root.page="pro";veyra.muted=true;veyra.nrEnabled=false;veyra.srEnabled=false;veyra.fgEnabled=false
-                veyra.openPath("E:/项目/Veyra/tests/nr-sfv2-lecram-20260930/media/gta6-native-4k30-silent-90s.mp4")
+                veyra.openPath("E:/Projects/Veyra/tests/nr-sfv2-lecram-20260930/media/gta6-native-4k30-silent-90s.mp4")
                 step=1;ticks=0;return
             }
             if(step===1) {

@@ -4,7 +4,7 @@ import json,sys
 import numpy as np
 from PIL import Image
 folder=Path(sys.argv[1]);output=Path(sys.argv[2])
-BASE=Path('E:/项目/Veyra')
+BASE=Path('E:/projects/Veyra')
 assert folder.resolve().is_relative_to(BASE.resolve()) and output.resolve().is_relative_to(BASE.resolve())
 def lab(path):
     rgb=np.asarray(Image.open(path).convert('RGB'),dtype=np.float64)/255

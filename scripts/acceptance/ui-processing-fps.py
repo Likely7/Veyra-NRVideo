@@ -37,7 +37,7 @@ for mode in ("daily", "professional", "small"):
         def child(handle, unused):
             text = c.create_unicode_buffer(512)
             user.GetWindowTextW(handle, text, len(text))
-            if text.value.startswith("处理 ") and text.value.endswith(" fps"):
+            if text.value.startswith("deal with ") and text.value.endswith(" fps"):
                 observed["label"] = handle
                 observed["text"] = text.value
             return True
@@ -71,7 +71,7 @@ for mode in ("daily", "professional", "small"):
         assert user.SendMessageTimeoutW(observed["window"], 0x111, 102, 0, 2, 1000, c.byref(result))
         time.sleep(.3)
         user.EnumWindows(top, 0)
-        assert observed["text"] == "处理 0.0 fps", observed
+        assert observed["text"] == "Processing 0.0 fps", observed
         assert process.wait(timeout=12) == 0
         print("PASS", mode, "visible bounded FPS, live value, pause zero", flush=True)
     finally:

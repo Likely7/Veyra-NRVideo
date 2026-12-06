@@ -3,7 +3,7 @@ from pathlib import Path
 import ctypes, hashlib, json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='decklink-native-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='decklink-native-20261009'
 CACHE=BASE/'build/vfg-next-20261007';OUT=BASE/'build'/TASK
 SDK=BASE/'deps/decklink-sdk-obs31-20261009'
 LOG=BASE/'logs'/TASK/('build-'+time.strftime('%Y%m%d-%H%M%S'));TMP=BASE/'tmp'/TASK/'build'

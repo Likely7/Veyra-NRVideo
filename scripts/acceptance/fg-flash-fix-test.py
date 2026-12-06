@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,os,re,shutil,statistics,subprocess,sys,time
 import psutil
-SRC=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='fg-flash-fix-20261009'
+SRC=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='fg-flash-fix-20261009'
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 APP=BASE/'tests'/TASK/'app';BUILD=BASE/'build'/TASK
 def sha(p):
@@ -57,7 +57,7 @@ else:
         veyra.fgEnabled = false; veyra.nrEnabled = true; veyra.fgMultiplier = 2;
         veyra.fgBackendName = "%s"; veyra.contentRate = 0;
         veyra.fgEnabled = %s;
-        veyra.openPath("E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4");
+        veyra.openPath("E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4");
     } }
 '''%(backend if backend!='off' else 'dlss','true' if backend!='off' else 'false')
  # Match the source invocation used by the earlier private QML smoke tests.

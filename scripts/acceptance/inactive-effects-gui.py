@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,os,re,subprocess,time
 import psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='inactive-effects-20261010'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='inactive-effects-20261010'
 APP=BASE/'tests'/TASK/'app';BUILD=BASE/'build'/TASK
 LOG=BASE/'logs'/TASK/('gui-'+time.strftime('%Y%m%d-%H%M%S'));LOG.mkdir(parents=True)
 profile=BASE/'tests'/TASK/'profiles'/LOG.name;profile.mkdir(parents=True)

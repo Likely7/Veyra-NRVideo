@@ -14,7 +14,7 @@ from PIL import Image, ImageOps
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACTS = Path("E:/项目/Veyra")
+ARTIFACTS = Path("E:/projects/Veyra")
 
 
 def load_packaging_module(name, filename):

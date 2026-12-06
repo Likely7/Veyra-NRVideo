@@ -1,7 +1,7 @@
 """Create the two 2.0.4 candidates from audited payload lists and one production EXE."""
 from pathlib import Path
 import hashlib,json,shutil,subprocess,sys,zipfile
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.4-20261005';VERSION='2.0.4'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.4-20261005';VERSION='2.0.4'
 PACK=BASE/'test-packages'/TASK;BUILD=BASE/'build'/TASK;LOG=BASE/'logs'/TASK;ARCH=BASE/'archives'/TASK
 mode=sys.argv[1];assert mode in ('stage','refresh','finalize')
 label=sys.argv[2] if len(sys.argv)>2 else mode
@@ -80,12 +80,12 @@ for vendor in ('AMD','NVIDIA'):
         for name in ('RELEASE_2.0.4_PLAN_2026-10-05.md','RELEASE_2.0.4_ACCEPTANCE_2026-10-05.md','RELEASE_NOTES_2.0.4.md','BRANCH_MAP_2026-10-05.md'):
             p=ROOT/'docs'/name
             if p.is_file():shutil.copy2(p,app/'docs'/name)
-        (app/'TEST_2.0.4.md').write_text('Veyra 2.0.4 本地测试候选 / local test candidate\n\n'
-            '整合 NR 强度5及三风格自动/手动调控、Xbox解码错误恢复、Claude UI修复、性能/计时/AMD NR/字幕及此前本地修复。'
-            '公开版本仍为2.0.3，本包用于发布前测试。请先在新目录解压，不复制旧配置目录或混装DLL。\n\n'
-            '重点复测：真实Xbox补帧热切换、采集60帧及后台播放、RX9000 NR、数字输入/列表宽度/补帧预设。'
-            '本机RTX5070短测不能代替对应显卡或主机实测，软件解码回退可能增加CPU与延迟；默认GPU优先级为实时，旧选择保留。\n\n'
-            '详见docs/RELEASE_NOTES_2.0.4.md和docs/RELEASE_2.0.4_ACCEPTANCE_2026-10-05.md。\n',encoding='utf8')
+        (app/'TEST_2.0.4.md').write_text('Veyra 2.0.4 local test candidate / local test candidate\n\n'
+            'Integrated NR intensity 5 and three-style automatic/manual control, Xbox decoding error recovery, Claude UI repair, performance/timing/AMD NR/subtitles and previous local repairs.'
+            'The public version is still 2.0.3, and this package is used for pre-release testing. Please unzip it in the new directory first, do not copy the old configuration directory or mix-install DLLs.\n\n'
+            'Key retests: real Xbox frame generation hot switching, capture 60 frames and background playback, RX9000 NR, digital input/list width/frame generation defaults.'
+            'The native RTX5070 short test cannot replace the actual test of the corresponding graphics card or host. Software decoding rollback may increase CPU and latency; the default GPU priority is real-time, and the old selection is retained.\n\n'
+            'For details, see docs/RELEASE_NOTES_2.0.4.md and docs/RELEASE_2.0.4_ACCEPTANCE_2026-10-05.md.\n',encoding='utf8')
     assert sha(app/'veyra_qml_ui.exe')==sha(BUILD/'veyra_qml_ui.exe')
     for p in (ROOT/'qml').rglob('*'):
         if p.is_file():assert sha(app/'qml'/p.relative_to(ROOT/'qml'))==sha(p)

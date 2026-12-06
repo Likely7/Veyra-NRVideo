@@ -10,7 +10,7 @@ import sys
 import time
 import psutil
 
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='subtitle-formats-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='subtitle-formats-20261009'
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 APP=BASE/'tests'/TASK/'app';BUILD=BASE/'build'/TASK;FIX=BASE/'tests'/TASK/'formats'
 FFMPEG=BASE/'deps'/('ffmpeg-'+TASK)/'installed/bin'
@@ -77,7 +77,7 @@ timer=r'''
             if(root.subTestStep===0) {
                 if(!veyra.running || !tracks.length || !tracks.every(t=>t.usable)) return
                 if(!root.subTestCheck(!veyra.preferences.hdrFgCompatibility,"HDR compatibility stays off by default"))return
-                if(!root.subTestCheck(tracks.every(t=>t.note.indexOf("不可用")<0),"decoded PGS is selectable"))return
+                if(!root.subTestCheck(tracks.every(t=>t.note.indexOf("not available")<0),"decoded PGS is selectable"))return
                 console.log("SUBGUI_TRACKS",JSON.stringify(tracks))
                 if(mode==="sidecar") {
                     if(!root.subTestCheck(tracks.length===2 && !tracks[0].embedded && tracks[1].embedded,"same-name bitmap file is loaded beside embedded PGS"))return
@@ -105,7 +105,7 @@ timer=r'''
                 if(!root.subTestCheck(veyra.subtitlePrimary===0&&veyra.subtitleSecondary===1&&veyra.subtitleTracks[0].offsetMs===-250&&veyra.subtitleTracks[1].offsetMs===375,"primary secondary and per-track offsets remain independent"))return
                 veyra.loadSubtitleFile(BROKEN);root.subTestStep=2
             } else if(root.subTestStep===2) {
-                if(veyra.subtitleStatus.indexOf("加载失败")<0)return
+                if(veyra.subtitleStatus.indexOf("Loading failed")<0)return
                 if(!root.subTestCheck(tracks.length===root.subTestBase+2&&veyra.subtitlePrimary===0,"bad file preserves current subtitles"))return
                 veyra.loadSubtitleFile(UNICODE);root.subTestStep=3
             } else if(root.subTestStep===3) {
@@ -135,7 +135,7 @@ timer=r'''
         }
     }
 '''
-replacements={'MODE':case,'VOBSUB':str(FIX/'vobsub.idx'),'BROKEN':str(FIX/'broken.sup'),'UNICODE':str(FIX/'中文 路径.srt'),'SUP':str(FIX/'bitmap.sup'),'MEDIA':str(media),'SCREENSHOT':str(LOG/'subtitle-dialog.png')}
+replacements={'MODE':case,'VOBSUB':str(FIX/'vobsub.idx'),'BROKEN':str(FIX/'broken.sup'),'UNICODE':str(FIX/'Chinese path.srt'),'SUP':str(FIX/'bitmap.sup'),'MEDIA':str(media),'SCREENSHOT':str(LOG/'subtitle-dialog.png')}
 for token,value in replacements.items():timer=timer.replace(token,json.dumps(value.replace('\\','/'),ensure_ascii=False))
 main=APP/'qml/Veyra/Main.qml';original=main.read_bytes()
 assert original.decode('utf8').count('    id: root')==1

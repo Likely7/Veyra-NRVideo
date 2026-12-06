@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 
 ROOT=Path(__file__).resolve().parents[2]
-OUT=Path('E:/项目/Veyra/logs/minimal-edge-hdr-review-20261004')
+OUT=Path('E:/project/Veyra/logs/minimal-edge-hdr-review-20261004')
 HEAD13='f08934b8a535bb0ac085cd8f5689b9029b416726'
 HEAD14='57f2541b3173b5285661ddf6c448ffb2722f6433'
 def show(head,path):return subprocess.check_output(['git','show',head+':'+path],cwd=ROOT).decode('utf-8-sig')

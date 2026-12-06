@@ -1,7 +1,7 @@
 """Build merged production and regression targets without replacing dependencies."""
 from pathlib import Path
 import hashlib,json,os,subprocess,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='obs-export-amdnr-20261006'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='obs-export-amdnr-20261006'
 label=sys.argv[1];assert label.replace('-','').isalnum()
 BUILD=BASE/'build'/TASK;TMP=BASE/'tmp'/TASK/'build';LOG=BASE/'logs'/TASK/(label+'.log')
 for p in (BUILD,TMP,LOG.parent):p.mkdir(parents=True,exist_ok=True)

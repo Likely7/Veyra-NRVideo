@@ -10,7 +10,7 @@ parser.add_argument('--extra-target',action='append',default=[])
 args=parser.parse_args()
 assert re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,79}',args.task)
 assert re.fullmatch(r'2\.0\.8-[A-Za-z0-9.-]+',args.label)
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK=args.task;LABEL=args.label
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK=args.task;LABEL=args.label
 BUILD=BASE/'build'/TASK;TMP=BASE/'tmp'/TASK/'build';LOG=BASE/'logs'/TASK/('build-'+time.strftime('%Y%m%d-%H%M%S'))
 for p in (BUILD,TMP,LOG):p.mkdir(parents=True,exist_ok=True)
 def sha(p):

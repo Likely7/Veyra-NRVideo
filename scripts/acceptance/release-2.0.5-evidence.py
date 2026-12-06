@@ -1,7 +1,7 @@
 """Freeze this build's real receipts; check the local main merge and final ZIPs."""
 from pathlib import Path
 import ast,hashlib,json,subprocess,sys,zipfile
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.5-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.5-20261007'
 LOG=BASE/'logs'/TASK;PACK=BASE/'test-packages'/TASK;ARCH=BASE/'archives'/TASK
 def sha(path):
     with Path(path).open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()

@@ -22,7 +22,7 @@
                 check(veyra.hdrOutputMode===0,"fresh HDR10 default")
                 veyra.fgBackendName="xess";check(veyra.fgMotionSource===0,"XeSS fresh zero motion")
                 veyra.fgBackendName="dlss";check(veyra.fgMotionSource===1,"DLSS preserves prior flow default")
-                veyra.openPath("E:/项目/Veyra/tests/field-issues-20260930/media/gta6-1080p30-45s.mp4")
+                veyra.openPath("E:/projects/Veyra/tests/field-issues-20260930/media/gta6-1080p30-45s.mp4")
                 next(1);return
             }
             if(ticks<16||veyra.applying||!veyra.running)return

@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-ROOT = Path('E:/项目/Veyra/worktrees/p0-p1-r53-20260927')
-ARCHIVE = Path('E:/项目/Veyra/archives/field-issues-20260930-start')
+ROOT = Path('E:/Projects/Veyra/worktrees/p0-p1-r53-20260927')
+ARCHIVE = Path('E:/projects/Veyra/archives/field-issues-20260930-start')
 BASELINE_SHA = '9914a06b381fb6d5b90247d4169065b0c9503f84c48dd2272f571b771a18d354'
 def guard():
     raw = (ARCHIVE / 'scope-baseline.json').read_bytes()

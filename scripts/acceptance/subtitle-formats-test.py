@@ -6,7 +6,7 @@ import os
 import subprocess
 import time
 
-BASE=Path('E:/项目/Veyra');TASK='subtitle-formats-20261009'
+BASE=Path('E:/projects/Veyra');TASK='subtitle-formats-20261009'
 BUILD=BASE/'build'/TASK;FIXTURES=BASE/'tests'/TASK/'formats'
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 FFMPEG=BASE/'deps'/('ffmpeg-'+TASK)/'installed/bin'

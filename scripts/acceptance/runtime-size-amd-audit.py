@@ -1,7 +1,7 @@
 """Real AMD ABI/layout validation only; no HIP inference on our NVIDIA card."""
 import ctypes, hashlib, json, sys
 from pathlib import Path
-BASE=Path('E:/项目/Veyra');TASK='runtime-size-20261004'
+BASE=Path('E:/projects/Veyra');TASK='runtime-size-20261004'
 amd=Path(sys.argv[1]) if len(sys.argv)>1 else BASE/'test-packages'/TASK/'Veyra-2.0.2-slim-20261004-win64-portable/runtime/amd-nr'
 manifest=json.loads((amd/'amd-nr-local-manifest.json').read_text(encoding='utf8'))
 assert manifest['upstream']=='78f548749e74824327b8458c57be31a1df78376a'

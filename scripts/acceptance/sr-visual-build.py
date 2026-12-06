@@ -3,7 +3,7 @@ from pathlib import Path
 import ctypes, hashlib, json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='sr-visual-quality-20261010'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='sr-visual-quality-20261010'
 CACHE=BASE/'build/vfg-next-20261007';OUT=BASE/'build'/TASK
 SDK=BASE/'deps/decklink-sdk-obs31-20261009'
 LABEL='2.0.6-fixes-20261010'

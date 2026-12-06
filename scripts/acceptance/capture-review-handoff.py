@@ -3,7 +3,7 @@ from pathlib import Path
 import argparse,hashlib,json,os,shutil,subprocess,time,sys
 import numpy as np
 from PIL import Image
-B=Path('E:/项目/Veyra');T='codex-capture-review-handoff-20261026';R=Path(__file__).resolve().parents[2]
+B=Path('E:/projects/Veyra');T='codex-capture-review-handoff-20261026';R=Path(__file__).resolve().parents[2]
 A=B/'tests'/T/'app';O=B/'reports'/T;L=B/'logs'/T;TMP=B/'tmp'/T;D=B/'build/claude-screen-recording-20261022'
 arg=argparse.ArgumentParser();arg.add_argument('stage',choices=['prepare','aa','analyze','contracts','ui']);arg.add_argument('--case');arg.add_argument('--run',default='final');arg.add_argument('--extra-python-packages');args=arg.parse_args()
 if args.extra_python_packages:sys.path.append(args.extra_python_packages)

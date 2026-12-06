@@ -3,7 +3,7 @@ from pathlib import Path
 import datetime, hashlib, json, os, re, subprocess, sys
 from PIL import Image, ImageChops, ImageStat
 
-BASE=Path('E:/项目/Veyra');TASK='perf-nr-20261004'
+BASE=Path('E:/projects/Veyra');TASK='perf-nr-20261004'
 label=sys.argv[1];assert label.replace('-','').isalnum()
 review_label=sys.argv[2] if len(sys.argv)>2 else 'v1';assert review_label.replace('-','').isalnum()
 root=BASE/'logs'/TASK/label

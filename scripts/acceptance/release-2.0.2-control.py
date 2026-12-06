@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BASELINE = Path('E:/项目/Veyra/archives/release-2.0.2-20261003/scope-baseline.json')
+BASELINE = Path('E:/project/Veyra/archives/release-2.0.2-20261003/scope-baseline.json')
 ALLOWED = {
     'CMakeLists.txt', 'README.md', 'README_EN.md', 'README_CN.md', 'THIRD_PARTY_NOTICES.md',
     'include/veyra/engine/EnhancementSettings.h', 'src/pipeline/EnhanceGraph.cpp',

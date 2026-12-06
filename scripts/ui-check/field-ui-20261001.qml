@@ -87,7 +87,7 @@
         [2000, () => { uiGeometry("fullscreen"); if (!root.fullscreen) return uiFail("fullscreen did not start"); dock.requestPage("pro") }],
         [1800, () => {
             uiGeometry("after dock")
-            if (root.fullscreen || (root.page !== "pro" && root.page !== "node")) return uiFail("dock 专业 in fullscreen: page=" + root.page + " fullscreen=" + root.fullscreen)
+            if (root.fullscreen || (root.page !== "pro" && root.page !== "node")) return uiFail("dock professional in fullscreen: page=" + root.page + " fullscreen=" + root.fullscreen)
             uiLog("UITEST_SHOT 07-pro-from-fullscreen")
         }],
         [1200, () => uiLog("UITEST_DONE")]

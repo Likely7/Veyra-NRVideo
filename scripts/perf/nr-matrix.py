@@ -13,7 +13,7 @@ import time
 import psutil
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 TASK = 'perf-nr-20261004'
 PACKAGE = BASE / 'test-packages/playback-smoothness-20261004/Veyra-2.0.3-smoothfix-NVIDIA-win64-portable'
 BUILD = BASE / 'build' / TASK

@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,subprocess
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra');TASK='release-2.0.4-20261005';ARCH=BASE/'archives'/TASK
+BASE=Path('E:/projects/Veyra');TASK='release-2.0.4-20261005';ARCH=BASE/'archives'/TASK
 def git(root,*args):return subprocess.check_output(['git','-c','core.safecrlf=false','-C',str(root),*args],stderr=subprocess.PIPE)
 def sha(data):return hashlib.sha256(data).hexdigest()
 data=(ARCH/'start.json').read_bytes()

@@ -1,7 +1,7 @@
 """Local NVIDIA candidate from the approved package; independent file copies."""
 from pathlib import Path
 import hashlib,json,os,shutil,subprocess,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-optimization-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-optimization-20261007'
 PACKAGE=BASE/'releases/publish-2.0.5-20261007/packages/Veyra-2.0.5-NVIDIA-win64-portable'
 OUT=BASE/'test-packages'/TASK;APP=OUT/'Veyra-2.0.5-VFG-test-NVIDIA-win64-portable'
 def sha(p):
@@ -15,7 +15,7 @@ assert not APP.exists();OUT.mkdir(parents=True,exist_ok=True)
 shutil.copytree(PACKAGE,APP,copy_function=shutil.copy2)
 shutil.copy2(BASE/'build'/TASK/'veyra_qml_ui.exe',APP/'veyra_qml_ui.exe')
 notes=ROOT/'docs/VFG_OPTIMIZATION_REPORT_2026-10-07.md';assert notes.is_file()
-assert '状态：本机VFG专项短测通过' in notes.read_text(encoding='utf8') and '<!--' not in notes.read_text(encoding='utf8')
+assert 'Status: The local VFG special short test passed' in notes.read_text(encoding='utf8') and '<!--' not in notes.read_text(encoding='utf8')
 shutil.copy2(notes,APP/'VFG-TEST-NOTES.zh-CN.md')
 source=OUT/'Veyra-2.0.5-VFG-test-source.zip';assert not source.exists()
 subprocess.run(['git','archive','--format=zip','--prefix=Veyra-vfg-test/','--output='+str(source),head],cwd=ROOT,check=True,timeout=90)

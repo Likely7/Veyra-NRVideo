@@ -224,7 +224,7 @@ int main(int argc, char** argv)
     std::string dumpPath;
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     // argv is in the ANSI code page, which cannot hold every Unicode path (the
-    // logs live under E:\项目). Take the arguments from the UTF-16 command line
+    // logs live under E:\Project). Take the arguments from the UTF-16 command line
     // and keep them as UTF-8 in the std::string fields below.
     std::vector<std::string> args;
     {

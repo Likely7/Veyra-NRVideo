@@ -84,7 +84,7 @@ texts = {
     'sami.smi': '<SAMI>\n<HEAD><STYLE TYPE="text/css">.ENCC {Name: English; lang: en-US; SAMIType: CC;}</STYLE></HEAD>\n'
                 '<BODY>\n<SYNC Start=1000><P Class=ENCC>First<br>Two\n<SYNC Start=3000><P Class=ENCC>&nbsp;\n'
                 '<SYNC Start=5000><P Class=ENCC>Second\n<SYNC Start=7000><P Class=ENCC>&nbsp;\n</BODY></SAMI>\n',
-    '中文 路径.srt': '1\n00:00:01,000 --> 00:00:03,000\n中文，第一行\nEnglish, second line\n\n'
+    'Chinese path.srt': '1\n00:00:01,000 --> 00:00:03,000\n Chinese, first line\nEnglish, second line\n\n'
                    '2\n00:00:05,000 --> 00:00:07,000\nSecond\n',
     'broken.sup': 'PG truncated',
     'missing.idx': '# VobSub index file, v7 (do not modify this line!)\n',
@@ -92,7 +92,7 @@ texts = {
 for name, text in texts.items():
     (root/name).write_text(text,encoding='utf8',newline='\n')
 (root/'sami.sami').write_bytes((root/'sami.smi').read_bytes())
-(root/'字幕.txt').write_bytes((root/'中文 路径.srt').read_bytes())
+(root/'subtitles.txt').write_bytes((root/'Chinese path.srt').read_bytes())
 (root/'orphan.sub').write_bytes(b'\0\0\1\xba'+b'\0'*12)
 with (root/'oversized.srt').open('wb') as oversized:
     oversized.truncate(17*1024*1024)

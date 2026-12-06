@@ -1,7 +1,7 @@
 """Real shared graph/NVENC edge cases. Each product invocation is bounded to 290s."""
 import json, os, re, subprocess, sys
 from pathlib import Path
-BASE=Path('E:/项目/Veyra');TASK='vfg-integration-20261003';APP=BASE/'tests'/TASK/'app'
+BASE=Path('E:/projects/Veyra');TASK='vfg-integration-20261003';APP=BASE/'tests'/TASK/'app'
 label=sys.argv[1];out=BASE/'tests'/TASK/label;logs=BASE/'logs'/TASK/label;tmp=BASE/'tmp'/TASK/label
 for p in (out,logs,tmp):p.mkdir(parents=True,exist_ok=False)
 env=os.environ.copy();env.update(TEMP=str(tmp),TMP=str(tmp),CUDA_CACHE_PATH=str(tmp/'cuda-cache'),VEYRA_VFG_RUNTIME=str(BASE/'deps/vfg-python-20261003/nvvfx/libs'))

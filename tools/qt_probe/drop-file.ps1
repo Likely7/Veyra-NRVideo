@@ -2,11 +2,11 @@
 # source form starts DoDragDrop while injected mouse moves carry it to the target
 # point in the app window and release. Window-relative target point.
 param(
-  [string]$App = 'E:\项目\Veyra\tests\ui-qml-migration-20260925\qml-app',
+  [string]$App = 'E:\Projects\Veyra\tests\ui-qml-migration-20260925\qml-app',
   [string]$Page = 'home',
   [Parameter(Mandatory)] [string]$File,
   [int]$X = 640, [int]$Y = 400,
-  [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\drop',
+  [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\drop',
   [int]$WaitSeconds = 6, [int]$AfterMs = 3000,
   # Move the pointer a little after the release, as a hand would.
   [switch]$Wiggle,

@@ -69,7 +69,7 @@ def main():
     ap.add_argument("--output", type=Path, required=True)
     args = ap.parse_args()
     stage, out = args.stage.resolve(), args.output.resolve()
-    tests = Path("E:/项目/Veyra/tests").resolve()
+    tests = Path("E:/projects/Veyra/tests").resolve()
     if not stage.is_relative_to(tests) or not out.is_relative_to(tests):
         ap.error("stage and output must belong to Veyra's private test directory")
     executable = stage / "veyra_qml_ui.exe"

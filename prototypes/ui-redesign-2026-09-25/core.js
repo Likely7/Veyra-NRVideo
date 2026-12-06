@@ -83,22 +83,22 @@
   window.VeyraApp = function (host, cfg = {}) {
     const st = Object.assign({
       page: 'min', chain: VY_DEFAULT_CHAIN(), preset: 'max', tab: 'quality', accent: 'orange', reduced: false,
-      status: ['ok', '已生效'], startPage: 'home', uid: Math.random().toString(36).slice(2, 7), open: new Set()
+      status: ['ok', 'Already effective'], startPage: 'home', uid: Math.random().toString(36).slice(2, 7), open: new Set()
     }, cfg);
     st.open.add(st.chain[0].id); st.open.add(st.chain[1].id); st.open.add('nr');
     const root = h(`<div class="vy">
       <div class="dock-zone"></div><span class="dock-handle"></span>
-      <nav class="dock" aria-label="页面切换">
-        <button class="logo" data-go="home" aria-label="首页"><img src="logo.png" alt=""></button>
+      <nav class="dock" aria-label="Page switching">
+        <button class="logo" data-go="home" aria-label="front page"><img src="logo.png" alt=""></button>
         <span class="dock-sep"></span>
         <div class="dock-items" role="tablist"><span class="dock-ind"></span></div>
         <span class="dock-sep"></span>
-        <span class="dock-live" title="引擎运行中"></span>
+        <span class="dock-live" title="Engine running"></span>
       </nav>
       <div class="pop" role="menu"></div>
     </div>`);
     const items = root.querySelector('.dock-items'), ind = root.querySelector('.dock-ind'), pop = root.querySelector('.pop'), dock = root.querySelector('.dock');
-    [['min', 'tv', '极简'], ['pro', 'sliders', '专业'], ['exp', 'upload', '导出'], ['set', 'settings', '设置']].forEach(([id, ic, tip]) =>
+    [['min', 'tv', 'minimalist'], ['pro', 'sliders', 'major'], ['exp', 'upload', 'Export'], ['set', 'settings', 'Setting']].forEach(([id, ic, tip]) =>
       items.appendChild(h(`<button class="dock-btn" role="tab" data-go="${id}" aria-label="${tip}">${I(ic)}<span class="tip">${tip}</span></button>`)));
     const app = { root, st, pages: {}, cur: null };
     app.scale = () => root.getBoundingClientRect().width / root.offsetWidth || 1;
@@ -141,7 +141,7 @@
     app.on = fn => listeners.push(fn);
     app.emit = (k, d) => listeners.forEach(fn => fn(k, d));
     app.setStatus = (k, t) => { st.status = [k, t]; app.emit('status'); };
-    app.applyChange = rebuild => { clearTimeout(stT); if (rebuild) { app.setStatus('warn', '应用中…'); stT = setTimeout(() => app.setStatus('ok', '已生效'), 750); } else app.setStatus('ok', '实时生效'); };
+    app.applyChange = rebuild => { clearTimeout(stT); if (rebuild) { app.setStatus('warn', 'Applying...'); stT = setTimeout(() => app.setStatus('ok', 'Already effective'), 750); } else app.setStatus('ok', 'Effective in real time'); };
 
     // popover menu
     function closeMenu() { pop.classList.remove('open'); pop._anchor = null; }
@@ -172,7 +172,7 @@
     app.dialog = key => {
       const spec = DIALOGS[key](app); app.closeMenu();
       const scrim = h(`<div class="scrim"><div class="dlg" role="dialog" aria-modal="true">
-        <div class="dlg-h"><span class="ico">${I(spec.icon)}</span><div class="t"><div class="h2">${spec.title}</div>${spec.sub ? `<small>${spec.sub}</small>` : ''}</div><button class="btn ghost icon" data-x aria-label="关闭">${I('x')}</button></div>
+        <div class="dlg-h"><span class="ico">${I(spec.icon)}</span><div class="t"><div class="h2">${spec.title}</div>${spec.sub ? `<small>${spec.sub}</small>` : ''}</div><button class="btn ghost icon" data-x aria-label="closure">${I('x')}</button></div>
         <div class="dlg-b"></div><div class="dlg-f"><span class="faint" style="font-size:12px">${spec.foot || ''}</span><span class="sp"></span></div></div></div>`);
       if (spec.width) scrim.firstElementChild.style.width = spec.width + 'px';
       scrim.querySelector('.dlg-b').appendChild(spec.body);

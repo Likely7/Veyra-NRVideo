@@ -17,7 +17,7 @@
             if (ticks === 18) veyra.logUi("uitest", "UITEST_SHOT pro")
             if (ticks === 19) {
                 const labels = veyra.stageTimings.map(r => r.label)
-                const ok = labels.indexOf("NR 第1层") >= 0 && labels.indexOf("NR 第2层") >= 0
+                const ok = labels.indexOf("NR Tier 1") >= 0 && labels.indexOf("NR Tier 2") >= 0
                 veyra.logUi("uitest", ok ? "UITEST_DONE" : "UITEST_FAIL " + labels.join(","))
                 running = false
             }

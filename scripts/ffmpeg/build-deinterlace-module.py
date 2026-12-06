@@ -3,7 +3,7 @@ import hashlib,json,os,subprocess,time,urllib.request,zipfile
 
 import argparse
 parser=argparse.ArgumentParser();parser.add_argument('--task',default='issues41-45-20261016');parser.add_argument('--compile-only',action='store_true');args=parser.parse_args()
-base=Path('E:/项目/Veyra');task=args.task
+base=Path('E:/projects/Veyra');task=args.task
 import re
 assert re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,79}',task)
 root=Path(__file__).resolve().parents[2]

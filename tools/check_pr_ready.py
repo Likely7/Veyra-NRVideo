@@ -1,14 +1,14 @@
-"""提 PR 前的自动检查：防止本地专有内容污染上游。
+"""Automated checks before PR submission: Prevent local proprietary content from polluting upstream.
 
-用法：
-    python check_pr_ready.py <分支名>
+usage:
+    python check_pr_ready.py <branch name>
 
-检查项：
-    1. 分支是否从 origin/main 开出（而不是从 custom）
-    2. 是否夹带本地专有文件
-    3. 改动规模是否合理
-    4. 是否删除了上游已有的功能
-    5. 提交信息是否合格
+Check items:
+    1. Whether the branch is opened from origin/main (not from custom)
+    2. Whether to entrain local proprietary files
+    3. Is the scale of the changes reasonable?
+    4. Whether the existing functions in the upstream have been deleted?
+    5. Is the submitted information qualified?
 """
 import re
 import subprocess
@@ -20,9 +20,9 @@ try:
 except Exception:
     pass
 
-REPO = r"D:\项目\Veyra-NV\Veyra-NRVideo"
+REPO = r"D:\Projects\Veyra-NV\Veyra-NRVideo"
 
-# 只属于本地、绝不该进上游的文件
+# Files that only belong locally and should never go upstream
 LOCAL_ONLY = {
     "CUSTOM_LEDGER.md",
     "docs/VeyraNV_LOCAL_BUILD_NOTES.md",
@@ -34,7 +34,7 @@ LOCAL_ONLY = {
     "tools/dovi_p5_probe/compare_raw.py",
 }
 
-# 本地专有的设置字段/开关名（改动里出现要提醒）
+# Locally exclusive setting field/switch name (please be reminded when making changes)
 LOCAL_MARKERS = [
     "doviP7Compose",
     "doviFollowAverage",
@@ -51,8 +51,8 @@ def run(*args, check=False):
 
 
 def base_of(branch):
-    """找出这个分支的实际分叉点。"""
-    # 与 custom 的合并基 vs 与 origin/main 的合并基
+    """Find the actual fork point of this branch."""
+    # Merge base with custom vs merge base with origin/main
     mb_custom = run("merge-base", "custom", branch).strip()
     mb_main = run("merge-base", "origin/main", branch).strip()
     return mb_custom, mb_main
@@ -65,62 +65,62 @@ def main():
     branch = sys.argv[1]
     ok = True
 
-    print(f"检查分支: {branch}\n")
+    print(f"Check branch: {branch}\n")
 
-    # 1. 分叉点
+    # 1. bifurcation point
     mb_custom, mb_main = base_of(branch)
     main_head = run("rev-parse", "origin/main").strip()
     if mb_custom == mb_main:
-        print("[1] [OK] 从上游干净开出（不含 custom 的定制）")
+        print("[1] [OK] Open cleanly from upstream (excluding customization)")
     else:
-        print("[1] [FAIL] 分支基于 custom，会夹带本地定制！")
+        print("[1] [FAIL] The branch is based on custom and will contain local customization!")
         print(f"     merge-base(custom)={mb_custom[:8]}  merge-base(origin/main)={mb_main[:8]}")
         ok = False
 
-    # 2. 本地专有文件
+    # 2. local proprietary files
     files = [l for l in run("diff", "--name-only", f"origin/main..{branch}").splitlines() if l]
     bad = [f for f in files if f in LOCAL_ONLY]
     if bad:
-        print(f"[2] [FAIL] 夹带本地专有文件: {', '.join(bad)}")
+        print(f"[2] [FAIL] Local proprietary files included: {', '.join(bad)}")
         ok = False
     else:
-        print(f"[2] [OK] 无本地专有文件（共 {len(files)} 个文件）")
+        print(f"[2] [OK] No local proprietary files ({len(files)} files in total)")
 
-    # 3. 规模
+    # 3. scale
     stat = run("diff", "--shortstat", f"origin/main..{branch}").strip()
     print(f"[3] [INFO]  {stat}")
     m = re.search(r"(\d+) insertions", stat)
     ins = int(m.group(1)) if m else 0
     if ins > 800:
-        print(f"     [WARN]  改动超过 800 行，作者审查负担大。考虑拆分。")
+        print(f"     [WARN] More than 800 lines of changes require a heavy review burden on the author. Consider splitting.")
 
-    # 4. 是否删除上游功能
+    # 4. Whether to delete upstream functions
     deleted = [l for l in run("diff", "--name-status", f"origin/main..{branch}").splitlines()
                if l.startswith("D\t")]
     if deleted:
-        print(f"[4] [WARN]  删除了上游文件: {', '.join(l.split(chr(9))[1] for l in deleted)}")
-        print("     删除上游功能需要作者明确同意，否则不要提。")
+        print(f"[4] [WARN] Upstream file deleted: {', '.join(l.split(chr(9))[1] for l in deleted)}")
+        print("     Removal of upstream features requires explicit consent from the author, otherwise don't mention it.")
 
-    # 5. 本地专有名称
+    # 5. local distinguished name
     diff_text = run("diff", f"origin/main..{branch}")
     hits = [k for k in LOCAL_MARKERS if k in diff_text]
     if hits:
-        print(f"[5] [WARN]  改动里出现本地专有开关: {', '.join(hits)}")
-        print("     确认这些不是只在你本地才有的字段。")
+        print(f"[5] [WARN] A local exclusive switch appears in the change: {', '.join(hits)}")
+        print("     Make sure these are not fields that are only available locally.")
 
-    # 6. 提交信息
+    # 6. Submit information
     subjects = [l for l in run("log", "--format=%s", f"origin/main..{branch}").splitlines() if l]
-    weak = [s for s in subjects if len(s) < 20 or s.lower() in ("fix", "update", "wip", "改了一下")]
+    weak = [s for s in subjects if len(s) < 20 or s.lower() in ("fix", "update", "wip", "Changed it a bit")]
     if weak:
-        print(f"[6] [WARN]  提交信息过简: {weak}")
+        print(f"[6] [WARN] Submission information is too simple: {weak}")
     else:
-        print(f"[6] [OK] {len(subjects)} 个提交，信息合格")
+        print(f"[6] [OK] {len(subjects)} submissions, information is qualified")
 
     print()
     if ok:
-        print("结论：可以提 PR")
+        print("Conclusion: PR can be raised")
     else:
-        print("结论：不要提，先修掉上面的问题")
+        print("Conclusion: Don’t mention it, fix the above problems first")
         sys.exit(1)
 
 

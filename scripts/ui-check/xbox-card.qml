@@ -1,4 +1,4 @@
-    // ---- home 「Xbox 串流」 card must open the Xbox dialog every time ----
+    // ---- home "Xbox Streaming" card must open the Xbox dialog every time ----
     function uitestCard(item, act) {
         if (!item) return null
         if (item.modelData !== undefined && item.modelData && item.modelData.act === act && item.width === 164) return item

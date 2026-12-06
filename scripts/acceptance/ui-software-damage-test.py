@@ -7,12 +7,12 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra'); TASK = 'ui-smear-handoff-20261011'
+BASE = Path('E:/projects/Veyra'); TASK = 'ui-smear-handoff-20261011'
 TEST = BASE / 'tests' / TASK; APP = TEST / 'app'
 BUILD = BASE / 'build' / TASK
 DONOR = BASE / 'test-packages/fixes-20261010/Veyra-2.0.6-fixes-20261010-NVIDIA-win64-portable'
 LOG = BASE / 'logs' / TASK
-MEDIA = Path('E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4')
+MEDIA = Path('E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4')
 
 def sha(p):
     with Path(p).open('rb') as f: return hashlib.file_digest(f, 'sha256').hexdigest()

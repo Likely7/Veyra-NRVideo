@@ -12,7 +12,7 @@ usage: py -3.11 -X utf8 -B -I scripts/acceptance/vrr-event-query.py --case nativ
 from pathlib import Path
 import argparse, hashlib, json, os, re, shutil, subprocess
 
-B = Path('E:/项目/Veyra'); T = 'claude-vrr-event-query-20261025'; R = Path(__file__).resolve().parents[2]
+B = Path('E:/projects/Veyra'); T = 'claude-vrr-event-query-20261025'; R = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser(); parser.add_argument('--case', choices=['native', 'novrr'], required=True)
 args = parser.parse_args()
 D = B/'build/claude-screen-recording-20261022'; A = B/'tests'/T/'app'; P = B/'tests'/T/('profile-'+args.case)

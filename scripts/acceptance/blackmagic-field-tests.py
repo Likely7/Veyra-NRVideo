@@ -1,7 +1,7 @@
 """Local USB and production GUI regressions; this does not validate Blackmagic hardware."""
 from pathlib import Path
 import hashlib,json,os,re,shutil,subprocess,sys,time,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='blackmagic-capture-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='blackmagic-capture-20261007'
 APP=BASE/'test-packages'/TASK/'Veyra-2.0.5-capture-test-NVIDIA-win64-portable'
 PACKAGE=BASE/'releases/publish-2.0.5-20261007/packages/Veyra-2.0.5-NVIDIA-win64-portable'
 BUILD=BASE/'build'/TASK

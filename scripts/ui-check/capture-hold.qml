@@ -1,5 +1,5 @@
 
-    // ---- capture card running in 极简 for 70 s (external OBS game-capture check) -----------
+    // ---- capture card running in minimalist for 70 s (external OBS game-capture check) -----------
     Timer { interval: 150; running: true; repeat: true; onTriggered: veyra.logUi("uitest-tick", "") }
     Timer {
         interval: 1000; running: true; repeat: true

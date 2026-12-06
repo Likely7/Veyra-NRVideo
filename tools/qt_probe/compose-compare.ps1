@@ -2,9 +2,9 @@
 # labelled, for the frame-by-frame comparison. Missing sides are drawn as a grey box
 # with the reason, not skipped, so a gap is visible in the set.
 param(
-  [string]$Design = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\design-ref',
-  [string]$Qml = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\qml-ref',
-  [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\compare',
+  [string]$Design = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\design-ref',
+  [string]$Qml = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\qml-ref',
+  [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\compare',
   [string[]]$Frames = @()
 )
 Add-Type -AssemblyName System.Drawing
@@ -23,8 +23,8 @@ foreach ($id in $ids) {
   $bmp = New-Object Drawing.Bitmap ($d.Width + $gap + $qw), ($head + [Math]::Max($d.Height, $qh))
   $g = [Drawing.Graphics]::FromImage($bmp)
   $g.Clear([Drawing.Color]::FromArgb(40, 40, 46))
-  $g.DrawString("$id  设计稿 $($d.Width)x$($d.Height)", $font, $white, 8, 4)
-  $g.DrawString("QML $(if ($q) { "$($q.Width)x$($q.Height)" } else { '缺失' })", $font, $white, $d.Width + $gap + 8, 4)
+  $g.DrawString("$id design draft $($d.Width)x$($d.Height)", $font, $white, 8, 4)
+  $g.DrawString("QML $(if ($q) { "$($q.Width)x$($q.Height)" } else { 'missing' })", $font, $white, $d.Width + $gap + 8, 4)
   $g.DrawImage($d, 0, $head, $d.Width, $d.Height)
   if ($q) { $g.DrawImage($q, $d.Width + $gap, $head, $q.Width, $q.Height); $q.Dispose() }
   else { $g.FillRectangle([Drawing.Brushes]::DimGray, $d.Width + $gap, $head, $qw, $qh) }

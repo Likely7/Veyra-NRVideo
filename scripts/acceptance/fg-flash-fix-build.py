@@ -3,7 +3,7 @@ from pathlib import Path
 import ctypes,hashlib,json,os,re,subprocess,sys,time
 
 SRC=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra');TASK='fg-flash-fix-20261009'
+BASE=Path('E:/projects/Veyra');TASK='fg-flash-fix-20261009'
 BUILD=BASE/'build/vfg-next-20261007';OUT=BASE/'build'/TASK;LOG=BASE/'logs'/TASK/'build';TMP=BASE/'tmp'/TASK
 for p in (OUT,LOG,TMP):p.mkdir(parents=True,exist_ok=True)
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()

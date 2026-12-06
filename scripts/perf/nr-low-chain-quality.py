@@ -3,7 +3,7 @@ from pathlib import Path
 import csv,hashlib,json,math,statistics,sys
 import numpy as np
 from PIL import Image
-BASE=Path('E:/项目/Veyra/logs/perf-nr-20261004');label=sys.argv[1];assert label.replace('-','').isalnum()
+BASE=Path('E:/project/Veyra/logs/perf-nr-20261004');label=sys.argv[1];assert label.replace('-','').isalnum()
 source=json.loads((BASE/(label+'-summary.json')).read_text(encoding='utf-8'));comparisons=[]
 for group in [c['group'] for c in source['comparisons']]:
  off,on=[r for r in source['results'] if r['group']==group];rows=[]
@@ -25,14 +25,14 @@ for group in [c['group'] for c in source['comparisons']]:
  comparisons.append(result);print('LOW_CHAIN_PIXELS',json.dumps({k:v for k,v in result.items() if k!='frames'}),flush=True)
 folder=BASE/(label+'-quality');folder.mkdir(parents=True,exist_ok=False)
 (folder/'comparison.json').write_text(json.dumps({'comparisons':comparisons,'measurement':'Difference from former per-layer full-resolution composites, not ground-truth fidelity or human approval; full PNG/native SHA and alpha verified'},ensure_ascii=False,indent=2),encoding='utf-8')
-html=['<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>4a完整输出对照</title><style>body{background:#18191c;color:#eee;font-family:system-ui;margin:32px}article{margin:32px 0}.pair{display:flex;gap:12px}figure{margin:0;flex:1}img{width:100%;cursor:zoom-in}p{color:#bbc1ca}a{color:#9abaff}</style><h1>多层NR低分辨率链 · 完整输出对照</h1><p>左：原每层全尺寸叠回；右：低分辨率逐层保留残差，出口一次叠回。点击打开完整PNG。PSNR只描述变化，不能证明画质更好。默认关闭，未获人工画质确认。</p>']
+html=['<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>4a complete output comparison</title><style>body{background:#18191c;color:#eee;font-family:system-ui;margin:32px}article{margin:32px 0}.pair{display:flex;gap:12px}figure{margin:0;flex:1}img{width:100%;cursor:zoom-in}p{color:#bbc1ca}a{color:#9abaff}</style><h1>Multi-layer NR low-resolution chain · Complete output comparison</h1><p>Left: Original full-size stacking of each layer; Right: Low-resolution residuals are retained layer by layer, and one stacking is exported. Click to open the full PNG. PSNR only describes changes and cannot prove that the image quality is better. Off by default, without manual image quality confirmation.</p>']
 for comp in comparisons:
  if not comp['active']:continue
  off,on=[r for r in source['results'] if r['group']==comp['group']]
  for frame in (0,10,20,39):
-  row=comp['frames'][frame];psnr=f'{row["psnrRgb8Db"]:.2f}dB' if row['psnrRgb8Db'] is not None else '完全一致'
-  html.append(f'<article><h2>{comp["group"]} · 源帧{frame}</h2><p>变化像素{row["changedRgbPixelsPercent"]:.2f}% · PSNR {psnr} · 最大RGB8差{row["maxRgb8"]:.0f}</p><div class="pair">')
-  for run,caption in ((off,'原链'),(on,'低分辨率链')):
+  row=comp['frames'][frame];psnr=f'{row["psnrRgb8Db"]:.2f}dB' if row['psnrRgb8Db'] is not None else 'completely consistent'
+  html.append(f'<article><h2>{comp["group"]} · Source frame {frame}</h2><p>Changed pixels {row["changedRgbPixelsPercent"]:.2f}% · PSNR {psnr} · Maximum RGB8 difference {row["maxRgb8"]:.0f}</p><div class="pair">')
+  for run,caption in ((off,'Original chain'),(on,'low resolution chain')):
    uri=(BASE/run['name']/f'frame-{frame}.png').as_uri();html.append(f'<figure><figcaption>{caption}</figcaption><a href="{uri}"><img src="{uri}"></a></figure>')
   html.append('</div></article>')
 html.append('</html>');(folder/'review.html').write_text('\n'.join(html),encoding='utf-8');print('LOW_CHAIN_QUALITY_REPORT',folder,flush=True)

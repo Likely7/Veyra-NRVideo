@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='subtitle-formats-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='subtitle-formats-20261009'
 start=json.loads((BASE/'archives'/TASK/'start.json').read_text(encoding='utf8'))
 def git(*args,cwd=ROOT):return subprocess.check_output(['git',*args],cwd=cwd)
 def sha(p):

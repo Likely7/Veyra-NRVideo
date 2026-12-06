@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra');TASK='rtss-restart-loop-20261004'
+BASE=Path('E:/projects/Veyra');TASK='rtss-restart-loop-20261004'
 OUT=BASE/'test-packages'/TASK; LOGS=BASE/'logs'/TASK; TMP=BASE/'tmp'/TASK
 APP=OUT/'Veyra-2.0.3-rtssfix-NVIDIA-win64-portable'
 PUBLISHED=BASE/'releases/release-2.0.3-20261004/Veyra-2.0.3-NVIDIA-win64-portable'
@@ -40,25 +40,25 @@ for name in ('Main.qml','SettingsPage.qml'):
 for name in doc_changes:
     if (APP/name).exists():shutil.copy2(ROOT/name,APP/name)
 shutil.copy2(ROOT/'docs/RTSS_RESTART_LOOP_PLAN_2026-10-04.md',APP/'docs/RTSS_RESTART_LOOP_PLAN_2026-10-04.md')
-(APP/'RTSS-修复说明.md').write_text('''# Veyra 2.0.3 RTSS 本地修复版（NVIDIA）
+(APP/'RTSS-Repair Instructions.md').write_text('''# Veyra 2.0.3 RTSS local fix (NVIDIA)
 
-在本目录运行 veyra_qml_ui.exe 即可，组件已齐全。默认监控软件兼容为自动。
+Just run veyra_qml_ui.exe in this directory, and the components are complete. The default monitoring software compatibility is automatic.
 
-修复：孤立 RTSS 加载器或残留共享内存不再被当作 RTSS 屏显服务运行；
-点击兼容重启携带本次启动意图，避免重启后再次弹同一提示。
-提示区分 RTSS 与 MSI Afterburner，软件绘制背景保持不透明。
+Fix: Orphaned RTSS loaders or residual shared memory are no longer run as RTSS screen display services;
+Click Compatible Restart to carry the startup intention to avoid the same prompt popping up again after restarting.
+Tips to distinguish between RTSS and MSI Afterburner, the background drawn by the software remains opaque.
 
-RTX 5070 / 616.56、用户实际安装的 RTSS 7.3.5.28314：
-11 项启动/重启及 3 套 RTSS 配置 × 11 项真实播放/效果/窗口组合通过。
-包括 NR 参数、最高 RTX 4K 超分、DLSS 2X/6X、XeSS 4X、FSR3.1 2X、
-VFG 2X Low/4X Medium/8X High、暂停/seek/全屏/窗口恢复。
-OSD 2/3 倍、位置、颜色、背景、检测级别、OSD 开关与 60 帧限制实际设置并读回。
-这属于短测；VFG 8X High 在 2K30 实时播放会调度降档，不保证 240 fps。
+RTX 5070 / 616.56, RTSS 7.3.5.28314 actually installed by users:
+11 startup/restart and 3 RTSS configurations × 11 real playback/effect/window combinations passed.
+Including NR parameters, up to RTX 4K super resolution, DLSS 2X/6X, XeSS 4X, FSR3.1 2X,
+VFG 2X Low/4X Medium/8X High, pause/seek/full screen/window resume.
+OSD 2/3x, position, color, background, detection level, OSD switch and 60 frame limit actual settings and readback.
+This is a short test; VFG 8X High's real-time playback at 2K30 will be downshifted and 240 fps is not guaranteed.
 
-RTSS 测试配置已恢复，测试主进程与加载器已退出。
-本包没有带入用户配置、测试脚本、媒体或日志；运行组件字节与正式 NVIDIA 2.0.3 包相同。
-本地修复尚未合入 main 或上传 GitHub，原正式包保持原样。
-对应 Veyra 源码 ZIP 在本目录的上级；未变的依赖源码沿用正式 2.0.3 资产。
+The RTSS test configuration has been restored and the test main process and loader have exited.
+This package brings no user configuration, test scripts, media, or logs; the running component bytes are the same as the official NVIDIA 2.0.3 package.
+The local fix has not yet been merged into main or uploaded to GitHub, and the original official package remains intact.
+The corresponding Veyra source code ZIP is in the upper level of this directory; unchanged source code dependencies use the official 2.0.3 assets.
 ''',encoding='utf8')
 changed=[]
 for row in old['files']:

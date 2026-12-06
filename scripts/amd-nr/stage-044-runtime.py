@@ -8,7 +8,7 @@ ARCHIVE_SHA='cf812fe7909fbd53b38f54da8abd584698525f81f7ea71cab19ba14bab48e030'
 p=argparse.ArgumentParser()
 for name in ('archive','source','dll','original-dll','out'):p.add_argument('--'+name,type=Path,required=True)
 a=p.parse_args()
-a.out.resolve().relative_to(Path('E:/项目/Veyra').resolve())
+a.out.resolve().relative_to(Path('E:/projects/Veyra').resolve())
 if a.out.exists():raise SystemExit('Output must be a new directory')
 def sha(file):
     with file.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

@@ -1,7 +1,7 @@
 """Audit same-input native captures; do not confuse color distance with quality."""
 from pathlib import Path
 import hashlib,json
-BASE=Path('E:/项目/Veyra');TASK='nr-strength-protection-20261005';LOG=BASE/'logs'/TASK
+BASE=Path('E:/projects/Veyra');TASK='nr-strength-protection-20261005';LOG=BASE/'logs'/TASK
 def read(label,file):return json.loads((LOG/('styles-'+label)/file).read_text(encoding='utf8'))
 old=read('original-baseline3','result.json');new=read('original-fixed3','result.json')
 oldImages={c['label']:c['sha256'] for c in old['captures']};newImages={c['label']:c['sha256'] for c in new['captures']}

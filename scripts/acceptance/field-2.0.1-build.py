@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 TASK = 'field-2.0.1-20261002'
 BUILD, TMP, LOGS = (BASE / part / TASK for part in ('build', 'tmp', 'logs'))
 CONTROL = ROOT / 'scripts/acceptance/field-2.0.1-control.py'

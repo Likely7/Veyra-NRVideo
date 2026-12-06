@@ -1,7 +1,7 @@
 """Read-only scope and preservation gate for the BMD follow-up."""
 from pathlib import Path
 import hashlib,json,subprocess,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='blackmagic-followup-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='blackmagic-followup-20261009'
 subprocess.run([sys.executable,'-B',str(BASE/'reports'/TASK/'state.py'),'verify'],check=True)
 allowed={'AGENTS.md','THIRD_PARTY_NOTICES.md','docs/WORKLOG.md','docs/BLACKMAGIC_FOLLOWUP_PLAN_2026-10-09.md','docs/BLACKMAGIC_FOLLOWUP_REPORT_2026-10-09.md',
  'include/veyra/source/NativeCaptureSink.h','src/source/NativeCaptureSink.cpp','src/source/CaptureCardSource.cpp',

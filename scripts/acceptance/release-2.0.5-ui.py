@@ -1,7 +1,7 @@
 """Real QML bridge and isolated portable package; no fake GPU vendor."""
 from pathlib import Path
 import os,sys,json,subprocess,shutil,time,hashlib
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.5-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.5-20261007'
 label,vendor,case=sys.argv[1:4];assert label.replace('-','').isalnum() and vendor in ('AMD','NVIDIA')
 out=BASE/'tests'/TASK/label;tmp=BASE/'tmp'/TASK/label;logs=BASE/'logs'/TASK
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/release-2.0.5-control.py')],check=True)

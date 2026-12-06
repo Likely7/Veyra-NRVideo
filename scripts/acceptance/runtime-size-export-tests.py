@@ -1,7 +1,7 @@
 """All 21 VFG combinations through the real shared graph and D3D12 NVENC."""
 import json, os, re, shutil, subprocess, sys
 from pathlib import Path
-BASE=Path('E:/项目/Veyra');TASK='runtime-size-20261004';APP=BASE/'tests'/TASK/'app'
+BASE=Path('E:/projects/Veyra');TASK='runtime-size-20261004';APP=BASE/'tests'/TASK/'app'
 label=sys.argv[1];out,logs,tmp=(BASE/p/TASK/label for p in ('tests','logs','tmp'))
 for p in (out,logs,tmp):p.mkdir(parents=True,exist_ok=False)
 probe=shutil.which('ffprobe');assert probe

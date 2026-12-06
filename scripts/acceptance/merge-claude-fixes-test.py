@@ -4,14 +4,14 @@ Usage: py -3.11 -I merge-claude-fixes-test.py case ...
 from pathlib import Path
 import hashlib, json, os, re, shutil, subprocess, sys, time
 
-BASE = Path('E:/项目/Veyra'); TASK = 'merge-claude-fixes-20261011'
+BASE = Path('E:/projects/Veyra'); TASK = 'merge-claude-fixes-20261011'
 NAME = 'merged'
 ROOT = BASE / 'worktrees' / TASK
 DONOR = BASE / 'test-packages/fixes-20261010/Veyra-2.0.6-fixes-20261010-NVIDIA-win64-portable'
 BUILD = BASE / 'build' / TASK; APP = BASE / 'tests' / TASK / ('regress-' + NAME)
 QT = Path('C:/veyra-deps/qt-veyra/6.8.3/msvc2022_64')
 FFMPEG = BASE / 'deps/ffmpeg-subtitle-formats-20261009/installed/bin'
-GTA4K = 'E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4'
+GTA4K = 'E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4'
 cases = sys.argv[1:]; assert cases
 manifest = json.loads((DONOR / 'package-manifest.json').read_text(encoding='utf8'))
 

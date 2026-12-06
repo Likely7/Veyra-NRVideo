@@ -12,7 +12,7 @@ import subprocess
 import sys
 import time
 
-BASE = Path("E:/项目/Veyra")
+BASE = Path("E:/projects/Veyra")
 TAG = "fg-fsr-xess-20260930"
 ROOT = BASE / "worktrees/p0-p1-r53-20260927"
 BASELINE = BASE / "archives/fg-fsr-xess-20260930-start/scope-baseline-d.json"
@@ -149,7 +149,7 @@ def main():
     out = args.out or BASE / "logs" / TAG / args.group
     for path in (args.app, out):
         if not path.resolve().is_relative_to(BASE.resolve()):
-            raise RuntimeError("acceptance paths must stay under E:/项目/Veyra")
+            raise RuntimeError("acceptance paths must stay under E:/project/Veyra")
     if out.exists() and any(out.iterdir()):
         raise RuntimeError("use a new output directory; prior test evidence is immutable")
     out.mkdir(parents=True, exist_ok=True)

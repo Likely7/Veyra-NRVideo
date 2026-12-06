@@ -39,7 +39,7 @@ Item {
             require(!field("capture-frame-rate").enabled&&!field("capture-format").enabled,"dependent selectors disabled before resolution")
             require(veyra.capturePixelOptions.length===0,"no pixels offered before resolution")
             veyra.capturePixelId=all[0].id
-            require(messages.some(x=>x.indexOf("请先选择分辨率")>=0),"premature pixel reports resolution requirement")
+            require(messages.some(x=>x.indexOf("Please select resolution first")>=0),"premature pixel reports resolution requirement")
             const reached={}
             for(const resolution of veyra.captureResolutionOptions.slice()){
                 field("capture-resolution").picked(resolution.id)
@@ -51,7 +51,7 @@ Item {
                         reached[pixel.id]=true
                         const format=all.find(f=>f.id===pixel.id)
                         if(format.pixel.toUpperCase()==="MJPEG"||format.pixel.toUpperCase()==="MJPG"){
-                            require(pixel.danger&&pixel.label.indexOf("（不建议使用）")>=0,"MJPEG warning metadata")
+                            require(pixel.danger&&pixel.label.indexOf("(not recommended)")>=0,"MJPEG warning metadata")
                             field("capture-format").picked(pixel.id)
                             require(String(field("capture-format").valueColor)==="#ff5d5d","selected MJPEG remains red")
                         }
@@ -69,7 +69,7 @@ Item {
             require(veyra.captureFormatKey.length===0,"stale media key cleared on size change")
             veyra.capturePixelId=desired.id
             require(veyra.capturePixelId.length===0&&!veyra.startCaptureSession()&&!veyra.running,"mismatched key cannot connect previous format")
-            require(messages.some(x=>x.indexOf("此采集卡无此格式")>=0),"mismatched key emits visible format error")
+            require(messages.some(x=>x.indexOf("This capture card does not have this format")>=0),"mismatched key emits visible format error")
             // Correcting the same formerly invalid identity must restore both axes.
             veyra.captureFormatKey=desired.id
             require(veyra.captureResolutionId==="1920x1080"&&veyra.capturePixelId===desired.id,"correction of invalid identity works")

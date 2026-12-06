@@ -1,7 +1,7 @@
 """Calibrated cross-queue dependency overlap, separate from untraced performance."""
 from pathlib import Path
 import json,re,statistics as st,sys
-BASE=Path('E:/项目/Veyra/logs/perf-nr-20261004');label=sys.argv[1]
+BASE=Path('E:/project/Veyra/logs/perf-nr-20261004');label=sys.argv[1]
 summary=json.loads((BASE/(label+'-summary/summary.json')).read_text(encoding='utf-8'));results=[]
 for run in summary['runs']:
  log=(BASE/run['name']/'engine.log').read_text(encoding='utf-8',errors='replace');clocks={};timings=[]

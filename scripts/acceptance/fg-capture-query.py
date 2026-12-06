@@ -2,7 +2,7 @@
 from pathlib import Path
 import os,json,hashlib,subprocess,time,argparse
 parser=argparse.ArgumentParser();parser.add_argument('--case',required=True);parser.add_argument('--baseline',action='store_true');parser.add_argument('--half',action='store_true');parser.add_argument('--seconds',type=int,default=40);a=parser.parse_args()
-B=Path('E:/项目/Veyra');T='fg-scheduling-repair-20261024';R=Path(__file__).resolve().parents[2]
+B=Path('E:/projects/Veyra');T='fg-scheduling-repair-20261024';R=Path(__file__).resolve().parents[2]
 A=B/'tests'/T/'app';P=B/'tests'/T/('capture-'+a.case);L=B/'logs'/T/('capture-'+a.case);TMP=B/'tmp'/T/('capture-'+a.case);OUT=B/'reports'/T
 assert A.exists() and not P.exists(),P
 for p in [P,L,TMP,OUT]:p.mkdir(parents=True,exist_ok=True)

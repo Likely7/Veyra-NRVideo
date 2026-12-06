@@ -1,7 +1,7 @@
 """Independent official 7-Zip compatibility/CRC check, using only an E: build tool."""
 import hashlib, json, os, subprocess, sys
 from pathlib import Path
-BASE=Path('E:/项目/Veyra');TASK='runtime-size-20261004'
+BASE=Path('E:/projects/Veyra');TASK='runtime-size-20261004'
 archive=Path(sys.argv[1]).resolve();archive.relative_to((BASE/'test-packages'/TASK).resolve())
 label=sys.argv[2];assert label.replace('-','').isalnum()
 tool=BASE/'deps/7zip-26.03-runtime-size-20261004/x64/7za.exe'

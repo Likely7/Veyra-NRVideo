@@ -17,7 +17,7 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACTS = Path('E:/项目/Veyra')
+ARTIFACTS = Path('E:/projects/Veyra')
 FORBIDDEN = {'.pdb', '.lib', '.obj', '.h', '.hpp', '.cpp', '.c', '.zip', '.7z',
              '.pth', '.onnx', '.log', '.dmp', '.mp4', '.mkv', '.partial', '.addon64'}
 # Optional shader compilers on a build host's PATH (for example Chromium/Dawn
@@ -45,7 +45,7 @@ ALLOWED_UNSIGNED_FILES = {
     'Veyra.exe',
     'veyra_qml_ui.exe',
     'veyra_update_worker.exe',
-    # 性能诊断 analyzer (docs/PERF_DIAGNOSTICS.md): own C++ build, no Python inside.
+    # Performance diagnostic analyzer (docs/PERF_DIAGNOSTICS.md): own C++ build, no Python inside.
     'veyra_frame_analyzer.exe',
     'runtime/amd-nr-rdna3/veyra_amd_nr_worker.exe',
     'runtime/amd-nr-rdna3/zluda/nvapi64.dll',
@@ -106,7 +106,7 @@ def validate_payload(name):
     parts = {part.lower() for part in p.parts}
     if p.name.casefold() in FORBIDDEN_FILES:
         raise ValueError('Forbidden third-party or compiler DLL in candidate: ' + name)
-    # Only the compiled analyzer ships (性能诊断). The Python analyzer, its tests and
+    # Only the compiled analyzer ships (performance diagnostics). The Python analyzer, its tests and
     # anything frozen from it (PyInstaller) stay out of packages.
     if name != 'veyra_frame_analyzer.exe' and (
             'frame_analyzer' in parts or p.stem.casefold() in {'veyra_frame_analyzer', 'test_frame_analyzer'}):

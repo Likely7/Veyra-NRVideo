@@ -11,7 +11,7 @@ Item {
     property int total: 0
     property real beforePosition: 0
     property var notices: []
-    property string shot: ""         // PNG of the QML scene (显示 tab): the 重新检测 button beside the switch
+    property string shot: ""         // PNG of the QML scene (show tab): the redetection button beside the switch
     property bool shotSaved: false
     function check(ok,why){if(!ok)throw new Error(why)}
     function mark(name){veyra.logUi("vrr-test","mark "+name);console.log("VRR_MARK",name)}
@@ -43,10 +43,10 @@ Item {
                 // Mark first: the presenter may start the query before this handler returns.
                 test.notices=[];next(4,"recheck");veyra.recheckDisplay()
                 // The spinner shows at once; the next 250 ms status update may already clear it.
-                check(veyra.displayChecking,"刷新显示器状态 shows the spinner at once")
+                check(veyra.displayChecking,"Refresh display status shows the spinner at once")
             }else if(test.phase===4){
                 if(test.ticks<16)return
-                check(test.notices.some(t=>t.indexOf("已刷新显示器状态")===0),"re-check notice: "+JSON.stringify(test.notices))
+                check(test.notices.some(t=>t.indexOf("Display status refreshed")===0),"re-check notice: "+JSON.stringify(test.notices))
                 check(!veyra.displayChecking,"displayChecking cleared after the answer")
                 next(5,"vrr-on");veyra.variableRefresh=true
             }else if(test.phase===5){
@@ -54,8 +54,8 @@ Item {
                 if(test.ticks<24||veyra.applying)return
                 active()
                 proPage.tab="display"
-                if(test.mode==="novrr")check(veyra.vrrState===1&&veyra.presentationStatus.indexOf("可变刷新")<0,"no VRR presentation: "+veyra.vrrState+" "+veyra.presentationStatus)
-                else if(veyra.vrrState>=3)check(veyra.presentationStatus.indexOf("可变刷新")>=0,"VRR presentation: "+veyra.presentationStatus)
+                if(test.mode==="novrr")check(veyra.vrrState===1&&veyra.presentationStatus.indexOf("variable refresh")<0,"no VRR presentation: "+veyra.vrrState+" "+veyra.presentationStatus)
+                else if(veyra.vrrState>=3)check(veyra.presentationStatus.indexOf("variable refresh")>=0,"VRR presentation: "+veyra.presentationStatus)
                 console.log("VRR_CASE","vrr-on",veyra.vrrState,veyra.presentationStatus)
                 // A window size change (as entering/leaving fullscreen does).
                 next(6,"resize");root.width=root.width-120

@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,os,subprocess,sys
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra');TASK='nr-strength-protection-20261005'
+BASE=Path('E:/projects/Veyra');TASK='nr-strength-protection-20261005'
 APP=BASE/'test-packages'/TASK/'Veyra-2.0.3-nr-controls-NVIDIA-win64-portable'
 styles='--styles' in sys.argv
 if styles:

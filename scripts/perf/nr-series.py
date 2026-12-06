@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 variant = sys.argv[1]
 settings = sys.argv[2:] or ['S1', 'S2-720', 'S3', 'S4', 'S5-existing']
 logs = BASE / 'logs/perf-nr-20261004'

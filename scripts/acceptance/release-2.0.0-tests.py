@@ -10,7 +10,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 TASK = 'release-2.0.0-20261002'
 BUILD = BASE / 'build' / TASK
 

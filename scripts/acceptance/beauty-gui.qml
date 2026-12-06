@@ -1,5 +1,5 @@
 // Loaded into a private copy of Main.qml by beauty-gui.py: drives the real bridge,
-// the list page's 美颜 group and the engine while a clip with a face plays.
+// the list page's beauty group and the engine while a clip with a face plays.
 import QtQuick
 import QtQuick.Window
 Item {
@@ -43,7 +43,7 @@ Item {
                 const ids = veyra.effectCatalog.map(e => e.id)
                 test.require(ids.indexOf("beauty") >= 0 && ids.indexOf("aa") >= 0, "the catalog offers beauty next to anti-aliasing")
                 const stage = test.find(test.window(), "list-beauty-stage")
-                test.require(stage && stage.visible && !stage.enabledSwitch, "the 美颜 group sits on the 画质 tab, without a switch while empty")
+                test.require(stage && stage.visible && !stage.enabledSwitch, "the beauty group sits on the image quality tab, without a switch while empty")
                 veyra.volume = 0
                 veyra.openPath(test.media)
                 test.step = 1; return
@@ -86,12 +86,12 @@ Item {
             }
             if (test.step === 4) {
                 // The shared tracker reports the face within a few detections.
-                if (veyra.beautyStatus.indexOf("检测到") !== 0) {
+                if (veyra.beautyStatus.indexOf("detected") !== 0) {
                     if (++test.waitFaces < 30) return
                     throw new Error("no face reported: '" + veyra.beautyStatus + "'")
                 }
                 test.require(true, "status: " + veyra.beautyStatus)
-                const rows = veyra.stageTimings.filter(r => r.label === "美颜" || r.label === "人脸识别")
+                const rows = veyra.stageTimings.filter(r => r.label === "Beauty" || r.label === "face recognition")
                 console.log("BEAUTY_UI_INFO timing", JSON.stringify(rows.map(r => ({label: r.label, ms: r.ms, measured: r.measured}))))
                 veyra.logUi("beauty-gui", "BEGIN live beauty values")
                 test.require(veyra.setBeautyParameterAt(test.layerIndex, "smoothAmount", 0.8) &&

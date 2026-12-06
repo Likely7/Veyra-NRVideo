@@ -5,10 +5,10 @@ from ctypes import wintypes
 import psutil
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra'); TASK='release-2.0.6-20261007'
+BASE=Path('E:/projects/Veyra'); TASK='release-2.0.6-20261007'
 PACKAGE=BASE/'releases/publish-2.0.5-20261007/packages/Veyra-2.0.5-NVIDIA-win64-portable'
 APP=BASE/'tests'/TASK/'app'
-MEDIA=Path('E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4')
+MEDIA=Path('E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4')
 EXPECTED_EXE='acd49a23074b58ec9698d260d63b2d5a59a640627e09a9b83f0127ae47ebb936'
 
 def sha(path):

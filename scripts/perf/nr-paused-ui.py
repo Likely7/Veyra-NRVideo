@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 import psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='perf-nr-20261004'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='perf-nr-20261004'
 spec=importlib.util.spec_from_file_location('matrix',ROOT/'scripts/perf/nr-matrix.py');matrix=importlib.util.module_from_spec(spec);spec.loader.exec_module(matrix)
 gpu_spec=importlib.util.spec_from_file_location('gpu_meter',ROOT/'scripts/perf/gpu-process-meter.py');gpu_module=importlib.util.module_from_spec(gpu_spec);gpu_spec.loader.exec_module(gpu_module)
 variant,label=sys.argv[1:3];groups=sys.argv[3:] or ['nr','srnr','temporal']

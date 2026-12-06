@@ -7,7 +7,7 @@ from pathlib import Path
 import hashlib, importlib.util, json, re, shutil, stat, subprocess, zipfile
 
 R = Path(__file__).resolve().parents[2]
-B = Path('E:/项目/Veyra')
+B = Path('E:/projects/Veyra')
 T = 'codex-release-2.1.2-20261102'
 O = B/'releases'/T
 REPORT = B/'reports'/T

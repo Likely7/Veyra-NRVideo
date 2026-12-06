@@ -1,4 +1,4 @@
-# Generates qml/Veyra/logo-light.png from qml/Veyra/logo.png for the 浅色 (light)
+# Generates qml/Veyra/logo-light.png from qml/Veyra/logo.png for the light color (light)
 # palette. Preserves the exact 3:2 canvas, bounding box, and weathered pixel-gamepad
 # silhouette while shifting the body to refined deep slate-graphite (#181C26 -> #2B3242)
 # with a subtle directional highlight so it reads crisply on light surfaces.

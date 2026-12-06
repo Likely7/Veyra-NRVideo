@@ -1,7 +1,7 @@
 """Verify the final ZIP, then exercise six pages in two renderers after extraction."""
 import json, os, subprocess, sys, zipfile
 from pathlib import Path
-BASE=Path('E:/项目/Veyra');TASK='field-upgrade-20261003';LABEL='2.0.2-field-20261003'
+BASE=Path('E:/projects/Veyra');TASK='field-upgrade-20261003';LABEL='2.0.2-field-20261003'
 ROOT=Path(__file__).resolve().parents[2]
 archive=BASE/'test-packages'/TASK/('Veyra-'+LABEL+'-win64-portable.zip')
 verify=BASE/'verify'/TASK;verify.mkdir(parents=True,exist_ok=False)

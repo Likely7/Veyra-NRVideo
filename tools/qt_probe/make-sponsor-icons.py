@@ -12,7 +12,7 @@ import pathlib, re, sys
 
 root = pathlib.Path(__file__).resolve().parents[2]
 icons = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else
-                     "E:/项目/Veyra/deps/claude-sponsor-20261019/simple-icons-16.34.0") / "icons"
+                     "E:/projects/Veyra/deps/claude-sponsor-20261019/simple-icons-16.34.0") / "icons"
 out = root / "qml/Veyra/sponsor"
 out.mkdir(parents=True, exist_ok=True)
 

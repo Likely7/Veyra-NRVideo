@@ -1,7 +1,7 @@
 """Bounded real-GPU native SDK/interop checks, isolated logs/TEMP on E:."""
 import json, os, subprocess, sys
 from pathlib import Path
-BASE=Path('E:/项目/Veyra');TASK='vfg-integration-20261003'
+BASE=Path('E:/projects/Veyra');TASK='vfg-integration-20261003'
 logs,tests,tmp=(BASE/p/TASK for p in ('logs','tests','tmp'))
 for p in (logs,tests,tmp):p.mkdir(parents=True,exist_ok=True)
 label=sys.argv[1] if len(sys.argv)>1 else 'native-v1'

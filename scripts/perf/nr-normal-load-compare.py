@@ -14,7 +14,7 @@ import statistics
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 TASK = 'perf-nr-20261004'
 spec = importlib.util.spec_from_file_location('matrix', ROOT/'scripts/perf/nr-matrix.py')
 matrix = importlib.util.module_from_spec(spec)

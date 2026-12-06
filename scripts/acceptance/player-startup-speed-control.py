@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BASELINE = Path('E:/项目/Veyra/archives/player-startup-speed-20261003/scope-baseline.json')
+BASELINE = Path('E:/project/Veyra/archives/player-startup-speed-20261003/scope-baseline.json')
 ALLOWED = {'qml/Veyra/CineBar.qml', 'scripts/acceptance/player-startup-speed-control.py', 'include/veyra/sink/WasapiAudioSink.h', 'scripts/acceptance/player-startup-speed-build.py', 'include/veyra/ui/QmlPlayerBridge.h', 'src/ui/QmlPlayerBridge.cpp', 'qml/Veyra/PlaybackRateButton.qml', 'include/veyra/engine/EngineController.h', 'src/sink/WasapiAudioSink.cpp', 'tests/qml/quick/tst_components.qml', 'THIRD_PARTY_NOTICES.md', 'CMakeLists.txt', 'scripts/package-qml-release.py', 'docs/RELEASE_NOTES_2.0.1.md', 'src/engine/EngineController.cpp', 'src/ui/PlayerUiFacade.cpp', 'tests/integration/AudioPlaybackRateTests.cpp', 'qml/Veyra/qmldir', 'apps/veyra-qml/main.cpp', 'qml/Veyra/SettingsPage.qml', 'i18n/catalog.json', 'scripts/acceptance/player-startup-speed-tests.py', 'docs/WORKLOG.md', 'docs/PLAYER_STARTUP_SPEED_PLAN_2026-10-03.md', 'qml/Veyra/ProPage.qml', 'docs/CURRENT_STATUS.md'}
 
 baseline = json.loads(BASELINE.read_text(encoding='utf8'))

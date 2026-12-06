@@ -13,7 +13,7 @@ p.add_argument('--media-dir',type=Path,required=True)
 p.add_argument('--stage-label',default='')
 a=p.parse_args();assert re.fullmatch(r'[a-z0-9-]+',a.task)
 assert not a.stage_label or re.fullmatch(r'[a-z0-9-]+',a.stage_label)
-base=Path('E:/项目/Veyra');root=Path(__file__).resolve().parents[2]
+base=Path('E:/projects/Veyra');root=Path(__file__).resolve().parents[2]
 stage=base/'tests'/a.task/('rotation-'+a.variant+('-'+a.stage_label if a.stage_label else ''));log=base/'logs'/a.task/('rotation-'+a.variant+'-'+time.strftime('%H%M%S'));log.mkdir()
 temp=base/'tmp'/a.task/log.name;temp.mkdir(parents=True)
 running=subprocess.check_output(['tasklist','/fo','csv','/nh'],text=True,encoding='mbcs',errors='replace')

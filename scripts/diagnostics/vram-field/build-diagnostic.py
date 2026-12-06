@@ -3,7 +3,7 @@ from pathlib import Path
 import ctypes, hashlib, json, os, re, shutil, subprocess
 
 TASK='nv-vram-field-20261008'
-BASE=Path('E:/项目/Veyra')
+BASE=Path('E:/projects/Veyra')
 HERE=Path(__file__).parent
 SOURCE=HERE.parents[2]
 BUILD=BASE/'build/vfg-next-20261007'

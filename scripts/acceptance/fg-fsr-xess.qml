@@ -48,7 +48,7 @@
                 }
                 veyra.muted=true; veyra.nrEnabled=false; veyra.srEnabled=false
                 root.page="pro"
-                veyra.openPath("E:/项目/Veyra/tests/nr-fg-opt-20260929/media/gta6-4k30-silent-180s.mp4")
+                veyra.openPath("E:/Projects/Veyra/tests/nr-fg-opt-20260929/media/gta6-4k30-silent-180s.mp4")
                 next(1); return
             }
             if (step===1) {

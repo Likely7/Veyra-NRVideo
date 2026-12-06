@@ -3,7 +3,7 @@ import hashlib, json, os, sys
 from pathlib import Path
 import pefile
 
-BASE=Path('E:/项目/Veyra'); TASK='list-preset-flow-20261006'
+BASE=Path('E:/projects/Veyra'); TASK='list-preset-flow-20261006'
 app=Path(sys.argv[1]).resolve(); flavor=sys.argv[2]; label=sys.argv[3]
 assert app.is_relative_to(BASE.resolve()) and flavor in ('NVIDIA','AMD')
 out=BASE/'logs'/TASK/(label+'.json'); assert not out.exists()

@@ -2,7 +2,7 @@
 
 Mirrors scripts/acceptance/test-2.0.8-build.py: dependency paths are taken from the most recent accepted
 CMake cache, FFmpeg import libraries are generated from the pinned DEF files inside this build tree, and
-nothing outside E:/项目/Veyra/{build,logs,tmp}/<task> is written. No downloads, no packaging.
+nothing outside E:/project/Veyra/{build,logs,tmp}/<task> is written. No downloads, no packaging.
 
 usage (run from a console whose output code page is 65001, see memory build-console-codepage):
   chcp.com 65001 >/dev/null && py -3.11 -B scripts/acceptance/claude-beauty-build.py --target veyra_beauty_p0_tests
@@ -14,7 +14,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--task', default='claude-beauty-20261017')
 parser.add_argument('--label', default='2.0.9-beauty')
 parser.add_argument('--target', action='append', default=[])
-parser.add_argument('--template-cache', default='E:/项目/Veyra/build/pr57-capture-window-20261017/CMakeCache.txt')
+parser.add_argument('--template-cache', default='E:/Project/Veyra/build/pr57-capture-window-20261017/CMakeCache.txt')
 parser.add_argument('--reconfigure', action='store_true')
 parser.add_argument('--parallel', default='8')
 args = parser.parse_args()
@@ -22,7 +22,7 @@ assert re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,79}', args.task)
 assert args.target, 'pass at least one --target'
 assert all(re.fullmatch(r'veyra_[a-z0-9_]+', t) for t in args.target)
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 TASK = args.task
 BUILD = BASE / 'build' / TASK
 TMP = BASE / 'tmp' / TASK / 'build'

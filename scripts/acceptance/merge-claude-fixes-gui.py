@@ -6,7 +6,7 @@ from pathlib import Path
 import importlib.util, json, os, re, subprocess, sys, time
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra'); TASK = 'merge-claude-fixes-20261011'
+BASE = Path('E:/projects/Veyra'); TASK = 'merge-claude-fixes-20261011'
 spec = importlib.util.spec_from_file_location('damage_harness', ROOT / 'scripts/acceptance/ui-software-damage-test.py')
 h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
 h.TASK = TASK; h.TEST = BASE / 'tests' / TASK; h.APP = h.TEST / 'regress-merged'

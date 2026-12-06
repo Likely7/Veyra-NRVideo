@@ -28,7 +28,7 @@
                 root.page="pro";veyra.muted=true;veyra.srEnabled=false;veyra.fgEnabled=false
                 veyra.nrEnabled=true
                 check(veyra.nrLayers[0].runtime===0,"5070 fresh Lecram default")
-                veyra.openPath("E:/项目/Veyra/tests/nr-sfv2-lecram-20260930/media/gta6-native-4k30-silent-90s.mp4")
+                veyra.openPath("E:/Projects/Veyra/tests/nr-sfv2-lecram-20260930/media/gta6-native-4k30-silent-90s.mp4")
                 next(1);return
             }
             if(step===1) {

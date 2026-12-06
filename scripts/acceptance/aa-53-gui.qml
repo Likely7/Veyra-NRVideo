@@ -53,7 +53,7 @@ Item {
                 const card = test.find(test.Window.window.contentItem, "list-anti-alias")
                 const sr = test.find(test.Window.window.contentItem, "list-sr")
                 test.require(card && sr && card.visible && card.mapToItem(null, 0, 0).y < sr.mapToItem(null, 0, 0).y,
-                             "the card sits above 超分辨率 on the 画质 tab")
+                             "the card sits above super resolution on the image quality tab")
                 test.require(String(p.summary).indexOf("SMAA") === 0, "the card summary names the method")
                 test.step = 3; return
             }

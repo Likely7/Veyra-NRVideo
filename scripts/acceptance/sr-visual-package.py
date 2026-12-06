@@ -4,7 +4,7 @@ import hashlib, importlib.util, json, os, re, shutil, subprocess, sys, time, zip
 import psutil
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra');TASK='sr-visual-quality-20261010';LABEL='2.0.6-fixes-20261010'
+BASE=Path('E:/projects/Veyra');TASK='sr-visual-quality-20261010';LABEL='2.0.6-fixes-20261010'
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 BUILD=BASE/'build'/TASK;OUT=BASE/'test-packages/fixes-20261010'
 STAGE=OUT/('Veyra-'+LABEL+'-NVIDIA-win64-portable')
@@ -78,22 +78,22 @@ def refresh():
     runtime.update(package='2.0.6',candidate=LABEL,localOnly=True)
     for name in ('release-runtime-manifest.json','runtime/experimental/release-runtime-manifest.json'):
         document(STAGE/name,runtime)
-    notes='''# Veyra 2.0.6-fixes-20261010 本地测试版（NVIDIA）
+    notes='''# Veyra 2.0.6-fixes-20261010 local beta (NVIDIA)
 
-完整解压到新目录，运行 veyra_qml_ui.exe；不要只复制 EXE 覆盖旧版。
-本包为本地测试候选，未发布正式新版。优先复测：播放中切换设置后的软件错误、手动输入数字后快捷键、关闭效果器时编辑参数的卡顿、长文字菜单和窄窗口布局。
+Completely unzip to a new directory and run veyra_qml_ui.exe; do not just copy the EXE over the old version.
+This package is a candidate for local testing and has not yet been released as an official new version. Prioritize retesting: software errors after switching settings during playback, shortcut keys after manually entering numbers, stutter for editing parameters when closing the effector, long text menus and narrow window layouts.
 
-包含已完成的播放列表/文件夹导入、PGS/SUP 等字幕、Blackmagic 原生采集开关和 HDR 补帧兼容开关。两个兼容开关默认关闭；Blackmagic 开关在采集设置，美乐威开关旁。BMD 原生驱动由 Desktop Video 提供，包内不安装驱动。显存持续增长的问题仍未根治。
+Includes completed playlist/folder import, subtitles such as PGS/SUP, Blackmagic native capture switches and HDR frame generation compatibility switches. Both compatible switches are off by default; the Blackmagic switch is in the capture settings, next to the Magewell switch. The BMD native driver is provided by Desktop Video, and the driver is not installed in the package. The problem of continuous growth of video memory has not yet been solved.
 
-超分保留此前实现：原尺寸 RTX Video SR 的执行门控及 FSR 首帧修复仍在。此次画质实验全部撤回，没有新增锐化、局部静态检测、整帧检测或额外 SR GPU pass，不宣称全面画质提升。实际开启/切换效果时仍有必要的初始化。
+super resolution retains the previous implementation: execution gating of original size RTX Video SR and FSR first frame repair are still there. All image quality experiments have been withdrawn this time. There are no new sharpening, local static detection, whole frame detection or additional SR GPU passes, and no overall image quality improvement is claimed. There is still necessary initialization when actually turning on/switching the effect.
 
-本机 RTX 5070 回归通过；这不是 AMD、BMD 实卡或所有用户环境通过的证明。
-已批准的 NVIDIA/Intel/AMD 运行组件原样沿用，社区 NR 的 HashMismatch/NotSigned 身份保留在 release-runtime-manifest.json，软件不以清单锁定用户自行替换的 DLL。
+Native RTX 5070 regression passes; this is not proof of passing for AMD, BMD real cards, or all user environments.
+Approved NVIDIA/Intel/AMD runtime components are used as they are, the HashMismatch/NotSigned status of community NR is retained in release-runtime-manifest.json, and the software does not use the manifest to lock DLLs replaced by users.
 
-应用源码：同目录上一级 Veyra-2.0.6-fixes-20261010-source.zip。
-本次 FFmpeg/dav1d/zlib 对应源码：同目录上一级 FFmpeg-9.0.1-slices256-dav1d-zlib-source.zip；保留 PS5 H.264 slices256 补丁。
-其余未变依赖源码： https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.0.6/Veyra-2.0.6-dependency-source.zip
-构建方法见 docs/BUILD_2.0.6.md；本测试版增加 -DVEYRA_DISPLAY_VERSION=2.0.6-fixes-20261010，并明确配置 DeckLink SDK。源码包不含 SDK、运行库、模型、凭据或测试视频。
+Application source code: Veyra-2.0.6-fixes-20261010-source.zip in the same directory.
+The source code corresponding to FFmpeg/dav1d/zlib this time: FFmpeg-9.0.1-slices256-dav1d-zlib-source.zip in the same directory; retain the PS5 H.264 slices256 patch.
+Remaining unchanged dependency source code: https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.0.6/Veyra-2.0.6-dependency-source.zip
+For the construction method, see docs/BUILD_2.0.6.md; this beta version adds -DVEYRA_DISPLAY_VERSION=2.0.6-fixes-20261010, and explicitly configures DeckLink SDK. The source code package does not contain the SDK, runtime libraries, models, credentials, or test videos.
 '''
     write(STAGE/'README-TEST.zh-CN.md',notes.encode('utf8'))
 
@@ -139,7 +139,7 @@ def smoke():
             VEYRA_LOG_FILE=str(logs/'engine.log'),QT_FORCE_STDERR_LOGGING='1')
         if mode=='software':env['QT_QUICK_BACKEND']='software'
         command=[str(STAGE/'veyra_qml_ui.exe'),'--data-dir',str(profile),'--page','pro','--size','1280x900',
-                 '--exit-after','16000','E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4']
+                 '--exit-after','16000','E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4']
         with (logs/'console.log').open('wb') as f:
             run=subprocess.run(command,cwd=STAGE,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=40)
         console=(logs/'console.log').read_text(encoding='utf8',errors='replace')

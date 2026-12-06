@@ -2,7 +2,7 @@
 import json, os, shutil, subprocess, sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra'); TASK='field-upgrade-20261003'
+BASE=Path('E:/projects/Veyra'); TASK='field-upgrade-20261003'
 BUILD=BASE/'build'/TASK; TESTS=BASE/'tests'/TASK; APP=TESTS/'app'
 QT=Path('C:/veyra-deps/qt-veyra/6.8.3/msvc2022_64')
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/field-upgrade-control.py')],check=True)

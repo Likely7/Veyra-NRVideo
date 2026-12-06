@@ -5,9 +5,9 @@
 # app has no command-line page switch: adding one just for tests would be a
 # feature the product does not need.
 param(
-  [string]$App = 'E:\项目\Veyra\tests\ui-qml-migration-20260925\qml-app',
+  [string]$App = 'E:\Projects\Veyra\tests\ui-qml-migration-20260925\qml-app',
   [string]$Page = 'pro',
-  [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\qml-shots',
+  [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\qml-shots',
   [string]$Clip = '',
   [int]$WaitSeconds = 7
 )

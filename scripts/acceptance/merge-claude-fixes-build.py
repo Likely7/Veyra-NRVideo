@@ -6,7 +6,7 @@ from pathlib import Path
 import ctypes, hashlib, json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 NAME = 'merged'
 TASK = 'merge-claude-fixes-20261011'
 ROOT = BASE / 'worktrees' / TASK

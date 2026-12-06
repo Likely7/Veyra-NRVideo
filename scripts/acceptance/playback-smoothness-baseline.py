@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra'); TASK='playback-smoothness-20261004'
+BASE=Path('E:/projects/Veyra'); TASK='playback-smoothness-20261004'
 sources={
     '202':BASE/'releases/2.0.2/Veyra-2.0.2-win64-portable',
     '203':BASE/'releases/release-2.0.3-20261004/Veyra-2.0.3-NVIDIA-win64-portable',

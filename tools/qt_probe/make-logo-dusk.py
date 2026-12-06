@@ -1,4 +1,4 @@
-# Generates qml/Veyra/logo-dusk.png, the in-app logo of the 日落 (dusk) palette, from
+# Generates qml/Veyra/logo-dusk.png, the in-app logo of the sunset (dusk) palette, from
 # the art in assets/veyra-logo-dusk.webp (a pixel gamepad, lavender -> pink -> peach,
 # with its neon glow already in the alpha channel).
 #

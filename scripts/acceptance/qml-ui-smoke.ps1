@@ -28,7 +28,7 @@ $outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 $tempRoot = [IO.Path]::GetFullPath($TempDirectory)
 foreach ($path in @($outputRoot, $tempRoot)) {
   if (-not $path.StartsWith($artifactRoot, [StringComparison]::OrdinalIgnoreCase)) {
-    throw "Smoke output and TEMP must be under E:\项目\Veyra: $path"
+    throw "Smoke output and TEMP must be under E:\Project\Veyra: $path"
   }
 }
 $runId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' + ([Guid]::NewGuid().ToString('N').Substring(0, 8))

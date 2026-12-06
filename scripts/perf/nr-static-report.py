@@ -4,7 +4,7 @@ import csv
 import json
 import statistics
 import sys
-base=Path('E:/项目/Veyra/logs/perf-nr-20261004');label=sys.argv[1]
+base=Path('E:/project/Veyra/logs/perf-nr-20261004');label=sys.argv[1]
 runs=json.loads((base/(label+'-summary.json')).read_text(encoding='utf-8'))
 report={'label':label,'modes':{},'candidate':'Reuse first accepted complete output on exact identical inputs; no product change'}
 for mode in sorted(set(r['mode'] for r in runs)):

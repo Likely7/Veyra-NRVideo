@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
-$repairTestsRoot = [IO.Path]::GetFullPath('E:\项目\Veyra\tests\obs-export-amdnr-20261006')
-$repairVerifyRoot = [IO.Path]::GetFullPath('E:\项目\Veyra\verify\obs-export-amdnr-20261006')
-$repairLogsRoot = [IO.Path]::GetFullPath('E:\项目\Veyra\logs\obs-export-amdnr-20261006')
+$repairTestsRoot = [IO.Path]::GetFullPath('E:\Projects\Veyra\tests\obs-export-amdnr-20261006')
+$repairVerifyRoot = [IO.Path]::GetFullPath('E:\Project\Veyra\verify\obs-export-amdnr-20261006')
+$repairLogsRoot = [IO.Path]::GetFullPath('E:\Project\Veyra\logs\obs-export-amdnr-20261006')
 $repairReceipt = Join-Path $repairLogsRoot 'cleanup.json'
 if (Test-Path -LiteralPath $repairReceipt) { throw 'Do not overwrite cleanup evidence' }
 foreach ($repairProcess in Get-Process) {

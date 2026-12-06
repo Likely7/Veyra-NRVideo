@@ -1,6 +1,6 @@
 from pathlib import Path
 import hashlib,json,subprocess
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='list-preset-flow-20261006';ARCH=BASE/'archives'/TASK
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='list-preset-flow-20261006';ARCH=BASE/'archives'/TASK
 def git(root,*args):return subprocess.check_output(['git','-c','core.safecrlf=false','-C',str(root),*args],stderr=subprocess.PIPE)
 def sha(data):return hashlib.sha256(data).hexdigest()
 raw=(ARCH/'start.json').read_bytes();assert sha(raw)==(ARCH/'start.sha256').read_text().strip();start=json.loads(raw)

@@ -13,7 +13,7 @@
                 if(ticks<4)return
                 root.page="pro";veyra.muted=true;veyra.nrEnabled=true;veyra.srEnabled=true;veyra.fgEnabled=false
                 veyra.srTargetIndex=4
-                veyra.openPath("E:/项目/Veyra/tests/field-issues-20260930/media/gta6-1080p30-45s.mp4")
+                veyra.openPath("E:/projects/Veyra/tests/field-issues-20260930/media/gta6-1080p30-45s.mp4")
                 next(1);return
             }
             if(step===1||step===3||step===5) {

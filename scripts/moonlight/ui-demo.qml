@@ -86,7 +86,7 @@
                     return
                 }
                 log("MLTEST_STREAM failed " + veyra.statusText)
-                check(veyra.statusText.indexOf("10061") >= 0 || veyra.statusText.indexOf("连接") >= 0, "the failure is explained: " + veyra.statusText)
+                check(veyra.statusText.indexOf("10061") >= 0 || veyra.statusText.indexOf("connect") >= 0, "the failure is explained: " + veyra.statusText)
                 shot("06-connect-failed")
                 next(7); return
             }

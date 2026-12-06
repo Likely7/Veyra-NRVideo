@@ -12,9 +12,9 @@ reg add "HKCU\Software\Classes\veyra" /ve /d "URL:Veyra Protocol" /f >nul
 reg add "HKCU\Software\Classes\veyra" /v "URL Protocol" /d "" /f >nul
 reg add "HKCU\Software\Classes\veyra\shell\open\command" /ve /d "\"%EXE%\" \"%%1\"" /f >nul
 if errorlevel 1 (
-  echo [错误] 注册 veyra:// 协议失败
+  echo [Error] Failed to register veyra:// protocol
   pause
   exit /b 1
 )
-echo 已注册 veyra:// 协议：%EXE%
+echo registered veyra:// protocol: %EXE%
 pause

@@ -1,7 +1,7 @@
 """Bounded serial VFG GPU interop/pixel tests; all outputs stay on E:."""
 from pathlib import Path
 import argparse,json,os,subprocess,time,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-next-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-next-20261007'
 p=argparse.ArgumentParser();p.add_argument('label');p.add_argument('--width',type=int,default=1280);p.add_argument('--height',type=int,default=720);p.add_argument('--async-submit',action='store_true');p.add_argument('--original',action='store_true');p.add_argument('--per-frame-producer',action='store_true');a=p.parse_args()
 assert a.label.replace('-','').isalnum()
 subprocess.run(['python','-B',str(ROOT/'scripts/acceptance/vfg-next-control.py')],cwd=ROOT,check=True)

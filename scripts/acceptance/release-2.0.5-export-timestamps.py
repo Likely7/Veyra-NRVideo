@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,shutil,subprocess,os
 from fractions import Fraction
-BASE=Path('E:/项目/Veyra');TASK='release-2.0.5-20261007'
+BASE=Path('E:/projects/Veyra');TASK='release-2.0.5-20261007'
 paths=[BASE/'tests'/TASK/label/'result.mp4' for label in ('fsr-h264','fsr-nr-hevc','nr-stack-hevc')]
 paths+=list((BASE/'tests'/TASK/'gui-fsr-export-second/outputs').glob('*.mp4'))
 assert len(paths)==4

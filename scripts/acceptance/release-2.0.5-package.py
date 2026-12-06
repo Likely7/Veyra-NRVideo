@@ -2,7 +2,7 @@
 from pathlib import Path,PurePosixPath
 import ctypes,hashlib,json,shutil,subprocess,sys,zipfile
 from ctypes import wintypes
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.5-20261007';VERSION='2.0.5'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.5-20261007';VERSION='2.0.5'
 PACK=BASE/'test-packages'/TASK;BUILD=BASE/'build'/TASK/'standard';LOG=BASE/'logs'/TASK;ARCH=BASE/'archives'/TASK
 DEPS=BASE/'releases/publish-2.0.4-20261006/Veyra-2.0.4-dependency-source.zip'
 def sha(path):

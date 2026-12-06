@@ -1,4 +1,4 @@
-"""Sponsor page in the real app (2026-10-19): the home coffee line, 设置 → 赞助作者, every link.
+"""Sponsor page in the real app (2026-10-19): the home coffee line, Settings → Sponsored Authors, every link.
 
 usage: py -3.11 -B scripts/acceptance/sponsor-gui.py APP [one]
 
@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra'); TASK = 'claude-sponsor-20261019'
+BASE = Path('E:/projects/Veyra'); TASK = 'claude-sponsor-20261019'
 APP = Path(sys.argv[1])
 LOG = BASE / 'logs' / TASK / ('gui-' + time.strftime('%Y%m%d-%H%M%S')); LOG.mkdir(parents=True)
 LINKS = [('douyin', 'https://v.douyin.com/9s06Bf2Inqc/'),
@@ -65,7 +65,7 @@ for proc in subprocess.run(['tasklist', '/fo', 'csv', '/nh'], capture_output=Tru
 
 main = APP / 'qml/Veyra/Main.qml'
 saved = main.read_bytes()
-# The last case draws the interface with Qt's software renderer (OBS 游戏捕获兼容, the same
+# The last case draws the interface with Qt's software renderer (OBS game capture compatible, the same
 # path as the RTSS / overlay compatibility mode).
 cases = [('zh-CN', 1280, 900, '1', False), ('en', 1280, 900, '1', False), ('ja', 900, 800, '1', False),
          ('zh-TW', 900, 800, '1', False), ('en', 900, 800, '1.5', False), ('zh-CN', 1280, 900, '1', True)]

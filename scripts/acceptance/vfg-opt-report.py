@@ -3,7 +3,7 @@ from pathlib import Path
 from datetime import datetime
 import json, re, statistics
 
-BASE=Path('E:/项目/Veyra/logs/vfg-optimization-20261007')
+BASE=Path('E:/project/Veyra/logs/vfg-optimization-20261007')
 def fields(text):
  result={}
  for k,v in re.findall(r'([A-Za-z][A-Za-z0-9]*)=([^\s]+)',text):result.setdefault(k,v)

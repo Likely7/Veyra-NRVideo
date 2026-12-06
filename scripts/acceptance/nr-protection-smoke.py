@@ -1,7 +1,7 @@
 """Verify inherited libass remains active in the actual local executable."""
 from pathlib import Path
 import hashlib,json,os,subprocess,sys
-BASE=Path('E:/项目/Veyra');TASK='nr-strength-protection-20261005'
+BASE=Path('E:/projects/Veyra');TASK='nr-strength-protection-20261005'
 label=sys.argv[1];assert label.replace('-','').isalnum()
 APP=Path(sys.argv[2]) if len(sys.argv)>2 else BASE/'test-packages'/TASK/'Veyra-2.0.3-nr-controls-NVIDIA-win64-portable'
 assert APP.resolve().is_relative_to(BASE.resolve())

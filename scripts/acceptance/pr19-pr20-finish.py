@@ -1,7 +1,7 @@
 """Freeze tested inputs, commit preserved PR history, advance main without force."""
 from pathlib import Path
 import datetime,hashlib,json,subprocess,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='pr19-pr20-20261006'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='pr19-pr20-20261006'
 LOG=BASE/'logs'/TASK;ARCHIVE=BASE/'archives'/TASK
 start=json.loads((ARCHIVE/'start.json').read_text(encoding='utf8'));MAIN=Path(start['mainPath'])
 mode=sys.argv[1];assert mode in ('freeze','commit','merge','push','verify')

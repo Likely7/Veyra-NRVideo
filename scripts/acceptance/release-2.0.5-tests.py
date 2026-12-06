@@ -1,7 +1,7 @@
 """Serial, bounded GPU checks with immutable approved runtime components."""
 from pathlib import Path
 import os,json,sys,subprocess,shutil,hashlib,time
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.5-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.5-20261007'
 label,case=sys.argv[1:3];assert label.replace('-','').isalnum()
 out=BASE/'tests'/TASK/label;tmp=BASE/'tmp'/TASK/label;logs=BASE/'logs'/TASK
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/release-2.0.5-control.py')],check=True)

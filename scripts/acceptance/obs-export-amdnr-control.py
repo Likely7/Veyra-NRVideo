@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib, json, subprocess, sys
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra'); TASK='obs-export-amdnr-20261006'
+BASE=Path('E:/projects/Veyra'); TASK='obs-export-amdnr-20261006'
 START=BASE/'archives'/TASK/'start.json'
 assert hashlib.sha256(START.read_bytes()).hexdigest()=='67b1dd86b3550dc92ef9094a370dd09714c7b132e6db5185dddbb01b83f78f38'
 s=json.loads(START.read_text(encoding='utf8'))

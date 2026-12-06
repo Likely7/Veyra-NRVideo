@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 TASK = 'nr-strength-protection-20261005'
 START = 'de18fc4f71843049dc7fd691898598c17af308f0'
 BRANCH = 'codex/' + TASK

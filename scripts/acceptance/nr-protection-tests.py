@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra');TASK='nr-strength-protection-20261005'
+BASE=Path('E:/projects/Veyra');TASK='nr-strength-protection-20261005'
 BUILD=BASE/'build'/TASK
 label=sys.argv[1];assert label.replace('-', '').isalnum()
 LOG=BASE/'logs'/TASK/label;OUT=BASE/'tests'/TASK/label;TMP=BASE/'tmp'/TASK/label

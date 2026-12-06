@@ -91,7 +91,7 @@ def text(hwnd):
 
 
 exe = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'out/build/audio-continuity-repair-20260915/veyra.exe').resolve()
-default_media = pathlib.Path(r'E:\Ai\知识\小七姐\GTAVI_An_Extended_Look_4K_Native.mp4')
+default_media = pathlib.Path(r'E:\Ai\Knowledge\Xiao Qijie\GTAVI_An_Extended_Look_4K_Native.mp4')
 if not default_media.exists():
     default_media = pathlib.Path('logs/video-sdk-trial-20260909/known-pan15.mp4')
 media = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else default_media).resolve()

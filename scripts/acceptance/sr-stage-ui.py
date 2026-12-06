@@ -11,12 +11,12 @@ from pathlib import Path
 import argparse, json, os, shutil, subprocess, sys
 
 parser=argparse.ArgumentParser()
-parser.add_argument('media',nargs='?',default='E:/项目/Veyra/tests/nr-manual-scale-20261024/media/nr-1080p30.mp4')
+parser.add_argument('media',nargs='?',default='E:/projects/Veyra/tests/nr-manual-scale-20261024/media/nr-1080p30.mp4')
 parser.add_argument('--task',default='claude-sr-stage-20261028')
 parser.add_argument('--fixture',default='dual-sr-ui.qml')
 args=parser.parse_args()
 assert args.task.startswith(('codex-','claude-')) and '/' not in args.task and '\\' not in args.task and '..' not in args.task
-B = Path('E:/项目/Veyra'); T = args.task; R = Path(__file__).resolve().parents[2]
+B = Path('E:/projects/Veyra'); T = args.task; R = Path(__file__).resolve().parents[2]
 A = B/'tests/claude-sr-stage-20261028/app'; P = B/'tests'/T/'profile-ui'; L = B/'logs'/T/'ui'; TMP = B/'tmp'/T/'ui'; OUT = B/'reports'/T
 MEDIA = Path(args.media)
 assert (A/'veyra_qml_ui.exe').exists(), 'run the task stage_app.py first'

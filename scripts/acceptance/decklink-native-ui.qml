@@ -59,7 +59,7 @@ Item {
                 test.require(usb !== undefined, "real local USB regression fixture is present")
                 if (veyra.captureDeviceId !== usb.id) { veyra.captureDeviceId = usb.id; return }
                 test.require(!veyra.captureBlackmagicDevice && !toggle.enabled, "ordinary USB cannot enable the BMD-only switch")
-                test.require(row.label === (test.phase === "english" ? "Blackmagic native capture" : "Blackmagic 原生采集"), "switch label uses the selected language")
+                test.require(row.label === (test.phase === "english" ? "Blackmagic native capture" : "Blackmagic native capture"), "switch label uses the selected language")
                 test.before = veyra.captureDevices.map(x => x.id)
                 // Exercise the actual saved-preference API; this PC has no BMD
                 // endpoint on which a user could enable the disabled switch.

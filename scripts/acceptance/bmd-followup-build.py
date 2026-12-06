@@ -1,7 +1,7 @@
 """Build only the two capture sources and related tests; preserve cached inputs."""
 from pathlib import Path
 import ctypes,hashlib,json,os,re,subprocess,time,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='blackmagic-followup-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='blackmagic-followup-20261009'
 CACHE=BASE/'build/vfg-next-20261007';OUT=BASE/'build'/TASK;LOG=BASE/'logs'/TASK/('build-'+time.strftime('%Y%m%d-%H%M%S'));TMP=BASE/'tmp'/TASK/'build'
 for p in (OUT,LOG,TMP):p.mkdir(parents=True,exist_ok=True)
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/bmd-followup-control.py')],check=True)

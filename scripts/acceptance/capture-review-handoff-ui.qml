@@ -22,7 +22,7 @@ Item {
     Connections {
         target: veyra
         function onNotice(text,error) {
-            if(text.indexOf("截图保存到：")===0)test.screenshotNotice=text
+            if(text.indexOf("Save the screenshot to:")===0)test.screenshotNotice=text
         }
     }
     Timer {

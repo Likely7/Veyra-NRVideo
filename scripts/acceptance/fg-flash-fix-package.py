@@ -1,7 +1,7 @@
 """Local overlay with exact corresponding source; no runtime/SDK/model upload."""
 from pathlib import Path
 import hashlib,io,json,os,shutil,subprocess,zipfile
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='fg-flash-fix-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='fg-flash-fix-20261009'
 OUT=BASE/'test-packages'/TASK;OUT.mkdir(parents=True,exist_ok=True)
 def sha(p):
  with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -28,27 +28,27 @@ for name in ('LICENSE','LICENSE.md','LICENSE.txt','THIRD_PARTY_NOTICES.md'):
  if (ROOT/name).is_file():shutil.copy2(ROOT/name,stage/name)
 for name,variant in [('01-Test-Compatible.cmd','Compatible'),('02-Test-Direct-Control.cmd','Direct')]:
  (stage/name).write_text('@echo off\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Start-HDR-Flash-Fix.ps1" -AppDirectory "%~dp0." -Variant '+variant+'\npause\n',encoding='ascii')
-text='''Veyra 2.0.6 · HDR补帧闪黑兼容候选（2026-10-09）
+text='''Veyra 2.0.6 · HDR frame generation flash black compatible candidate (2026-10-09)
 
-这是可回退测试候选，本机验证通过；用户RTX5090/采集卡上的闪黑是否消失仍待复测，不能认定已经根治。
+This is a candidate for rollback testing, and the local verification has passed; whether the black flash on the user's RTX5090/capture card disappears still needs to be retested, and it cannot be considered to have been cured.
 
-使用：
-1. 关闭所有Veyra。先把原目录的veyra_qml_ui.exe复制为veyra_qml_ui.original.exe.bak保留，再将本包覆盖到完整2.0.6 NVIDIA便携目录。不要改EXE名字，不要放到缺少Qt/运行库的空目录直接运行。
-2. 原版提前保存好同一输入与画质/补帧设置。双击01-Test-Compatible.cmd，使用原来会闪的4K HDR采集、源时间戳和补帧设置。默认不会定时退出，测完手动关闭即可。
-3. 双击02-Test-Direct-Control.cmd，用同一输入/设置再测。它运行同一个EXE、同一路径，只关闭新复制路径。两个启动器都从原设置复制到私有目录，测试内修改不会写回原设置；不要在两次之间改驱动配置。
-4. 日志与回执自动打包在logs/hdr-flash-*.zip，只包含日志，不含私有配置/凭据。把两次ZIP与是否闪的结果一起反馈。Compatible不闪、Direct闪才支持呈现路径假说；两者都不闪仍不能认定根治。
+use:
+1. Close all Veyra. First copy veyra_qml_ui.exe in the original directory to veyra_qml_ui.original.exe.bak and keep it, and then cover this package to the complete 2.0.6 NVIDIA portable directory. Do not change the EXE name, and do not put it in an empty directory that lacks Qt/runtime library and run it directly.
+2. The original saves the same input and image quality / frame generation settings in advance. Double-click 01-Test-Compatible.cmd and use the original 4K HDR capture, source timestamp and frame generation settings that will flash. By default, it will not exit regularly. You can close it manually after testing.
+3. Double-click 02-Test-Direct-Control.cmd and test again with the same input/settings. It runs the same EXE, same path, and just closes the new copy path. Both launchers are copied from the original settings to the private directory, and modifications within the test will not be written back to the original settings; do not change the driver configuration between times.
+4. Logs and receipts are automatically packaged in logs/hdr-flash-*.zip, which only contains logs and does not include private configurations/credentials. Feedback the two ZIPs together with the result of whether to flash or not. Only if Compatible does not flash and Direct flashes does it support the presentation path hypothesis; if both do not flash, it still cannot be considered a cure.
 
-改变：NVIDIA HDR10 + DLSS/VFG/应用侧FSR补帧，先GPU合成到独立纹理再复制到交换链。默认SDR、无补帧、AMD、XeSS保持直接呈现。没有像素采样、额外CPU等待或自动降倍率。4K额外纹理固定约31.9MiB。
-本机GTA6 4K输入/1080p原版NR/DLSS2X测试：两路径播放速率1.000、跳源0；1280×720合成GPU窗口P95中位数0.034→0.039ms。该数据不能外推5090或面板扫描。
+Change: NVIDIA HDR10 + DLSS/VFG/application-side FSR frame generation, first GPU synthesizes to independent texture and then copies to swap chain. Default SDR, no frame generation, AMD, XeSS maintain direct rendering. There's no pixel sampling, extra CPU waiting, or automatic downscaling. 4K additional textures are fixed at approximately 31.9MiB.
+Native GTA6 4K input/1080p original NR/DLSS2X test: two-path playback rate 1.000, jump source 0; 1280×720 synthetic GPU window P95 median 0.034→0.039ms. This data cannot be extrapolated to 5090 or panel scans.
 
-基于当前main，包含此前已经合入的VFG优化。Direct只代表当前main原呈现路径，不能完全替代旧2.0.6整包对照。
-没有更换运行库/模型，没有修改NVIDIA App/RTSS或驱动设置。若只有改EXE名字就不闪，需要另查程序级配置，不能归功于本候选。
+Based on the current main, including VFG optimization that has been merged before. Direct only represents the current main original rendering path and cannot completely replace the old 2.0.6 whole package comparison.
+There is no change of runtime library/model, no modification of NVIDIA App/RTSS or driver settings. If the problem persists only after changing the EXE name, you need to check the program-level configuration separately, which cannot be attributed to this candidate.
 
-回退：关闭Veyra，把备份EXE复制回veyra_qml_ui.exe即可；DLL和原用户设置保持。标准双击EXE会按正常产品行为使用原设置，两个测试启动器则使用私有副本。
-精确完整源码：同包Veyra-2.0.6-HDR-flash-fix-source.zip；源码和构建身份见hdr-flash-fix-manifest.json。完整2.0.6依赖/许可证沿用原包。
+Rollback: Close Veyra and copy the backup EXE back to veyra_qml_ui.exe; the DLL and original user settings will remain. A standard double-click on the EXE will use the original settings as per normal product behavior, and the two test launchers will use private copies.
+Accurate and complete source code: Veyra-2.0.6-HDR-flash-fix-source.zip from the same package; see hdr-flash-fix-manifest.json for source code and build identity. All 2.0.6 dependencies/licenses remain in the original package.
 '''
-(stage/'使用说明.txt').write_text(text,encoding='utf-8-sig')
-shutil.copy2(ROOT/'docs/FG_FLASH_FIX_REPORT_2026-10-09.md',stage/'排查与测试报告.md')
+(stage/'Instructions for use.txt').write_text(text,encoding='utf-8-sig')
+shutil.copy2(ROOT/'docs/FG_FLASH_FIX_REPORT_2026-10-09.md',stage/'Troubleshooting and testing report.md')
 manifest={'kind':'local-hdr-flash-compatibility-candidate','version':'2.0.6','sourceCommit':commit,'baseMain':'dbfceabee804cd81bac4a4781f0b7b4cf272902e','baseProduct':'71723e0249a17764696796fd204a6eb69d6da276','executableSha256':sha(exe),'sourceArchive':source.name,'sourceSha256':sha(source),'runtimeIncluded':False,'pixelProbeIncluded':False,'field5090Validated':False}
 (stage/'hdr-flash-fix-manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
 files={p.name:sha(p) for p in stage.iterdir() if p.is_file()}

@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra/archives/export-page-20261002-start')
+BASE = Path('E:/project/Veyra/archives/export-page-20261002-start')
 BASELINE = BASE / 'scope-baseline.json'
 BRANCH = 'codex/export-page-20261002'
 ALLOW = {
@@ -38,7 +38,7 @@ def sha(path):
 
 if git('branch', '--show-current') != BRANCH:
     raise SystemExit('FAIL: wrong branch')
-if ROOT != Path('E:/项目/Veyra/worktrees/export-page-20261002'):
+if ROOT != Path('E:/project/Veyra/worktrees/export-page-20261002'):
     raise SystemExit('FAIL: wrong workspace')
 if len(sys.argv) > 1 and sys.argv[1] == 'init':
     if BASELINE.exists():

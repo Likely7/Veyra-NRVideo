@@ -37,7 +37,7 @@ Item {
                 if (test.phase === "restore") { test.values(); test.require(!veyra.running, "restoring private settings does not auto-play"); console.log("INACTIVE_UI_PASS restore"); Qt.quit(); return }
                 test.require(veyra.nrHoldStrength === 0 && Math.abs(veyra.nrHoldTolerance - .02) < .001, "old profile keeps stabiliser disabled by default")
                 veyra.volume = 0
-                veyra.openPath("E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4")
+                veyra.openPath("E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4")
                 test.step = 1; return
             }
             test.require(!veyra.failed, "real player has no error")

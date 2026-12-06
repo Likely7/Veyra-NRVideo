@@ -1,7 +1,7 @@
 """Check the independent AMD NR -> FSR repair scope and preserved inputs."""
 from pathlib import Path
 import hashlib,json,subprocess
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.6-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.6-20261007'
 START=BASE/'archives'/TASK/'start.json'
 ALLOWED={'AGENTS.md','CMakeLists.txt','README.md','README_CN.md','docs/WORKLOG.md','docs/CURRENT_STATUS.md','docs/RELEASE_SUPPORT.md','docs/images/2.0.6/community-group.png'}
 def sha(p):

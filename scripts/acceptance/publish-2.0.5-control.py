@@ -1,7 +1,7 @@
 """Protect the independently captured publication baseline and tested product."""
 from pathlib import Path
 import hashlib,json,subprocess
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='publish-2.0.5-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='publish-2.0.5-20261007'
 ARCH=BASE/'archives'/TASK;LOG=BASE/'logs'/TASK
 def sha(p):
     with Path(p).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

@@ -1,5 +1,5 @@
 
-    // ---- dragging the 极简 pill's seek rail seeks and does not move the window ----
+    // ---- dragging the minimalist pill's seek rail seeks and does not move the window ----
     function uitestFind(item, name) {
         if (!item) return null
         if (item.objectName === name) return item

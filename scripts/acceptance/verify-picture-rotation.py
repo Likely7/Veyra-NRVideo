@@ -6,7 +6,7 @@ hashed against one manifest. Cold-started profiles and caches live on E: only.
 from pathlib import Path
 import hashlib,json,os,subprocess,time,zipfile
 
-B=Path('E:/项目/Veyra');T='codex-picture-rotation-20261023'
+B=Path('E:/projects/Veyra');T='codex-picture-rotation-20261023'
 REPORT=B/'reports'/T
 receipts=json.loads((REPORT/'packages.json').read_text('utf8'));results=[]
 

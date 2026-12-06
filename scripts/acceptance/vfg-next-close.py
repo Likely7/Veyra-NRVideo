@@ -1,7 +1,7 @@
 """Close the local candidate with source/ZIP evidence and safe task-only cleanup."""
 from pathlib import Path
 import ast,hashlib,json,re,shutil,subprocess,sys,zipfile,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-next-20261007';VERIFY=BASE/'verify'/TASK;LOG=BASE/'logs'/TASK
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-next-20261007';VERIFY=BASE/'verify'/TASK;LOG=BASE/'logs'/TASK
 def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
 def sha(p):
  with Path(p).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

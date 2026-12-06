@@ -6,7 +6,7 @@ usage: python -X utf8 -B scripts/acceptance/package-recording-handoff.py [--zip]
 from pathlib import Path
 import argparse, hashlib, json, os, subprocess, time, zipfile
 
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 TASK = 'codex-claude-handoff-20261022'
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = BASE / 'build/claude-screen-recording-20261022'
@@ -30,24 +30,24 @@ def replace(path, data):
         path.unlink()
     path.write_bytes(data)
 
-note = '''# Veyra 2.1.0 录制修复测试版（rec2）
+note = '''# Veyra 2.1.0 recording repair beta version (rec2)
 
-完整解压后运行 veyra_qml_ui.exe。软件内仍显示 2.1.0-rec；这是本地测试构建。
+Run veyra_qml_ui.exe after complete decompression. The software still shows 2.1.0-rec; this is a local test build.
 
-- AMD 超分关闭修复已包含。
-- 专业模式截图旁录制按钮：3 秒倒计时，可取消；录制中显示时间，点击停止。
-- 设置 → 播放 → 录制：保存位置、自动/指定码率、帧率、H.264/HEVC、录制声音。
-- 录制处理后的画面和播放器的声音，播放器音量/静音不影响录音；采集卡需开启音频监听。
-- 改效果继续录制，输出尺寸或 HDR 模式变化时接着写 -2、-3 等新文件。
-- 暂停保留真实时间间隔，播放器停止或换片源会保存录制。
-- XeSS 插件内部生成帧不在引擎纹理池里，不能宣称录到这些生成帧。
-- NVIDIA 录制使用 D3D12 NVENC。AMD/Intel 使用系统硬件编码器，像素回读和编码在录制工作线程上；不把这个后端称为零拷贝。
-- HDR 录制仅 NVIDIA HEVC 10bit；本轮未做 HDR 录制验收。
+- AMD super resolution shutdown fix included.
+- Record button next to professional mode screenshot: 3-second countdown, can be canceled; time is displayed during recording, click to stop.
+- Settings → Playback → Recording: Save location, automatic/specified bitrate, frame rate, H.264/HEVC, record sound.
+- Record the processed picture and player sound. Player volume/mute does not affect the recording; the capture card needs to enable audio monitoring.
+- Change the effect and continue recording, and continue writing new files such as -2, -3 when the output size or HDR mode changes.
+- Pause retains the real time interval. Stopping the player or changing the source will save the recording.
+- The internally generated frames of the XeSS plug-in are not in the engine texture pool, and these generated frames cannot be claimed to be recorded.
+- NVIDIA recording using D3D12 NVENC. AMD/Intel uses the system hardware encoder, with pixel readback and encoding on the recording worker thread; this backend is not called zero-copy.
+- HDR recording is only available with NVIDIA HEVC 10bit; no HDR recording acceptance was carried out this round.
 
-本机通过：AMD 核显超分开关、1080p60 带声录制、约62秒连续录制、4倍补帧、FSR切分辨率、暂停恢复、4K文件录制、H.264/HEVC、限帧/静音/关闭音轨、连续启停和错误目录。
-详见 docs/CLAUDE_HANDOFF_REPORT_2026-10-22.md。未做长时间稳定性、真实采集卡/主机串流、其他显卡和屏幕光学延迟验收。
-隔离环境中切到 DLSS SR 有 CreateFeature 卡住的问题，不录制对照也会出现；此项单列，不能说已经修复。
-Lecram 按用户要求暂停，不包含在此包。未合并 main、未推送或公开发布。
+This machine passes: AMD core display super resolution switch, 1080p60 recording with sound, about 62 seconds of continuous recording, 4x frame generation, FSR resolution switching, pause and resume, 4K file recording, H.264/HEVC, frame limit/mute/close audio track, continuous start and stop, and error directory.
+See docs/CLAUDE_HANDOFF_REPORT_2026-10-22.md for details. Long-term stability, real capture card/host streaming, other graphics cards and screen optical delay acceptance have not been done.
+There is a problem of CreateFeature getting stuck when switching to DLSS SR in an isolation environment, and the comparison will occur even if the comparison is not recorded; this item is single column, so it cannot be said that it has been fixed.
+Lecram is suspended at user request and is not included in this package. Not merged into main, pushed or published publicly.
 '''
 receipts = []
 for vendor in ('NVIDIA', 'AMD'):

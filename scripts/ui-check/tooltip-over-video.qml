@@ -1,4 +1,4 @@
-    // ---- hover tips over the picture: pro page bar (main window) and the 极简 pill window ----
+    // ---- hover tips over the picture: pro page bar (main window) and the minimalist pill window ----
     function uitestFind(item, name) {
         if (!item) return null
         if (item.objectName === name) return item

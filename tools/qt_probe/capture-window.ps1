@@ -5,10 +5,10 @@
 # terminal that holds the foreground. PrintWindow with PW_RENDERFULLCONTENT asks the
 # window to render itself, so the capture does not depend on z-order.
 param(
-  [string]$App = 'E:\项目\Veyra\tests\ui-qml-migration-20260925\qml-app',
+  [string]$App = 'E:\Projects\Veyra\tests\ui-qml-migration-20260925\qml-app',
   [string]$Page = 'pro',
   [string]$Clip = '',
-  [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\qml-shots',
+  [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\qml-shots',
   [string]$Name = '',
   [int]$WaitSeconds = 9,
   # Test switches passed straight to the app (G0.3), one string: '--tab fg --reduced-motion'.

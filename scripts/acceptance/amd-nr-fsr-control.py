@@ -1,7 +1,7 @@
 """Check the independent AMD NR -> FSR repair scope and preserved inputs."""
 from pathlib import Path
 import hashlib,json,subprocess
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='amd-nr-fsr-handoff-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='amd-nr-fsr-handoff-20261007'
 START=BASE/'archives'/TASK/'start.json'
 ALLOWED={'AGENTS.md','docs/WORKLOG.md','src/pipeline/EnhanceGraph.cpp',
  'tests/unit/LmxxfNrFakeRuntime.cpp','tests/integration/LmxxfNrGraphTests.cpp'}

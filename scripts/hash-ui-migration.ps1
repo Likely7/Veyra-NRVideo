@@ -1,14 +1,14 @@
 ﻿# Runs veyra_chain_hash_probe for every case and compares with a stored baseline.
 #   -Record : write the result as the new baseline (S0.3 only)
 #   default : compare against the baseline and report every mismatching case
-param([string]$App = 'E:\项目\Veyra\tests\ui-qml-migration-20260925\app',
+param([string]$App = 'E:\Projects\Veyra\tests\ui-qml-migration-20260925\app',
       [string]$Clip = 'C:\Users\123\Desktop\Veyra DLSS Video Player\loop\local\fixed_clips\test_av_1080p.mp4',
-      [string]$Baseline = 'E:\项目\Veyra\tests\ui-qml-migration-20260925\hash-baseline.json',
-      [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\hash',
+      [string]$Baseline = 'E:\Projects\Veyra\tests\ui-qml-migration-20260925\hash-baseline.json',
+      [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\hash',
       [int]$Frames = 24,
       [string[]]$Cases = @('passthrough','nr','nr-style2','nr-residual','nr-protect','nr-temporal','dlss-sr','vsr','sr-nr','nr-sr','vsr-nr','color','color-nr','nr2','nr3','nr2-temporal','nr4'),
       [switch]$Record)
-$env:TEMP = 'E:\项目\Veyra\tmp\ui-qml-migration-20260925'; $env:TMP = $env:TEMP
+$env:TEMP = 'E:\Projects\Veyra\tmp\ui-qml-migration-20260925'; $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force $Out | Out-Null
 $probe = Join-Path $App 'veyra_chain_hash_probe.exe'
 $result = [ordered]@{}

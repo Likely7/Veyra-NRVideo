@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib, json, os, re, shutil, subprocess, sys, time
 import psutil
 
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='decklink-native-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='decklink-native-20261009'
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 BUILD=BASE/'build'/TASK;APP=BASE/'tests'/TASK/'app'
 FFMPEG=BASE/'deps/ffmpeg-subtitle-formats-20261009/installed/bin'

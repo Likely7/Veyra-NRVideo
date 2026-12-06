@@ -1,7 +1,7 @@
 // Loaded only into a private staging copy, never the user's running package.
 // claude-software-ui-default-20261026: one launch of a four-launch sequence on
-// one private profile. Opens 设置 → 兼容, logs the actual renderer and the
-// 界面绘制 choice, picks a value through the real control and records whether
+// one private profile. Opens Settings → Compatibility, logs the actual renderer and the
+// Interface drawing choice, picks a value through the real control and records whether
 // the restart confirmation opened.
 import QtQuick
 Item {
@@ -29,7 +29,7 @@ Item {
             }else if(test.phase===1){
                 if(test.ticks<8)return
                 const seg=find(settingsPage,"set-ui-renderer"),confirm=find(settingsPage,"obs-restart-confirm")
-                check(seg!==null&&confirm!==null,"界面绘制 control and restart confirmation found")
+                check(seg!==null&&confirm!==null,"Interface drawing control and restart confirmation found")
                 const expectedSr=test.step===1?4:test.step===4?5:0
                 check(veyra.videoSrQuality===expectedSr,"fresh RTX Video SR or saved SR selection restored")
                 check(!veyra.srEnabled,"SR stays off while its model choice changes")
@@ -43,8 +43,8 @@ Item {
                 if(test.shot!==""&&!test.shotSaved&&test.ticks<20)return
                 check(test.shot===""||test.shotSaved,"screenshot saved")
                 const seg=find(settingsPage,"set-ui-renderer"),confirm=find(settingsPage,"obs-restart-confirm")
-                // 1 picks GPU from the software default, 2 picks 软件 from GPU (then GPU is
-                // stored again for 3), 3 picks 软件 while compatibility keeps it in software.
+                // 1 picks GPU from the software default, 2 picks software from GPU (then GPU is
+                // stored again for 3), 3 picks software while compatibility keeps it in software.
                 const target=test.step===1?"gpu":test.step===2||test.step===3?"software":""
                 if(target!==""){
                     seg.picked(target)

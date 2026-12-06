@@ -2,7 +2,7 @@
 import hashlib, json, os, subprocess, sys
 from pathlib import Path
 from PIL import Image
-BASE=Path('E:/项目/Veyra');TASK='runtime-size-20261004';LABEL='2.0.2-slim-20261004';ROOT=Path(__file__).resolve().parents[2]
+BASE=Path('E:/projects/Veyra');TASK='runtime-size-20261004';LABEL='2.0.2-slim-20261004';ROOT=Path(__file__).resolve().parents[2]
 archive=BASE/'test-packages'/TASK/('Veyra-'+LABEL+'-win64-portable.7z')
 app=Path(sys.argv[1]).resolve();app.relative_to((BASE/'verify'/TASK).resolve());assert app.is_dir()
 verify=app.parent;logs=BASE/'logs'/TASK/'clean-smoke';tmp=BASE/'tmp'/TASK/'clean-smoke'

@@ -10,7 +10,7 @@ import zipfile
 SPEC = importlib.util.spec_from_file_location('package', Path(__file__).resolve().parents[1] / 'package-qml-release.py')
 PACKAGE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PACKAGE)
-OUT = Path('E:/项目/Veyra/tests/release-2.0.0-20261002/package-validator')
+OUT = Path('E:/project/Veyra/tests/release-2.0.0-20261002/package-validator')
 OUT.mkdir(parents=True, exist_ok=False)
 
 class PackageTests(unittest.TestCase):

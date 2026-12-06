@@ -1,4 +1,4 @@
-# Generates the 日落 (dusk) home-page wordmark and the images that go with it, from the
+# Generates the sunset (dusk) home-page wordmark and the images that go with it, from the
 # user's art in assets/veyra-wordmark-dusk.webp ("Veyra NR", the letters filled with a
 # palm-tree sunset; transparent background, sRGB). 2026-11-15.
 #

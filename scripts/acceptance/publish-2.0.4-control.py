@@ -1,7 +1,7 @@
 """Protect prior worktrees/packages and the exact product inputs already tested."""
 from pathlib import Path
 import subprocess,json,hashlib
-BASE=Path('E:/项目/Veyra');TASK='publish-2.0.4-20261006';ROOT=Path(__file__).resolve().parents[2];ARCH=BASE/'archives'/TASK
+BASE=Path('E:/projects/Veyra');TASK='publish-2.0.4-20261006';ROOT=Path(__file__).resolve().parents[2];ARCH=BASE/'archives'/TASK
 def sha(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 def git(p,*a):return subprocess.check_output(['git','-C',str(p),*a],stderr=subprocess.PIPE).decode('utf8').strip()

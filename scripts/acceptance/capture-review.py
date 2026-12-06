@@ -3,15 +3,15 @@
 The task build runs in a hard-linked copy of the 2.1.0 NVIDIA runtime base with this
 tree's QML/i18n, on a private profile seeded read-only from the user's own
 user-data (capture device/format/audio and effect chain); screenshots go to the
-task folder. capture-review.qml drives it: 60 s steady state, the 信号 card and
-刷新显示器状态, then anti-aliasing screenshots on a paused game.
+task folder. capture-review.qml drives it: 60 s steady state, the signal card and
+Refresh monitor status, then anti-aliasing screenshots on a paused game.
 The user's own player must be closed first (the capture card is exclusive).
 usage: py -3.11 -X utf8 -B -I scripts/acceptance/capture-review.py
 """
 from pathlib import Path
 import hashlib, json, os, re, shutil, subprocess, time
 
-B = Path('E:/项目/Veyra'); T = 'claude-capture-review-20261026'; R = Path(__file__).resolve().parents[2]
+B = Path('E:/projects/Veyra'); T = 'claude-capture-review-20261026'; R = Path(__file__).resolve().parents[2]
 D = B/'build/claude-screen-recording-20261022'; A = B/'tests'/T/'app'; P = B/'tests'/T/'profile'
 L = B/'logs'/T/'capture'; TMP = B/'tmp'/T/'capture'; OUT = B/'reports'/T; SHOTS = B/'tests'/T/'shots'
 USER_DATA = Path('E:/App/Veyra-2.1.0-test-NVIDIA-win64-portable/runtime_local/user-data-2.0.0')

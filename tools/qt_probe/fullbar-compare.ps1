@@ -3,9 +3,9 @@
 # averages the engine's own [player-timing] P95 fields over the steady part of each
 # run. PresentMon is not on this machine; this compares the engine's present timing.
 param(
-  [string]$App = 'E:\项目\Veyra\tests\ui-qml-migration-20260925\qml-app',
+  [string]$App = 'E:\Projects\Veyra\tests\ui-qml-migration-20260925\qml-app',
   [string]$Clip = 'C:\Users\123\Desktop\Veyra DLSS Video Player\loop\local\fixed_clips\test_av_1080p.mp4',
-  [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\goal\g2.5\compare',
+  [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\goal\g2.5\compare',
   [int]$Seconds = 20,
   [int]$Rounds = 2
 )

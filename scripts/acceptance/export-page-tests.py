@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 TEST = BASE / 'tests/export-page-20261002'
 LOG = BASE / 'logs/export-page-20261002'
 APP = TEST / 'engine-app'

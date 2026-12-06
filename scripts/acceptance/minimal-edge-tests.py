@@ -12,7 +12,7 @@ import time
 from PIL import ImageGrab
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/项目/Veyra')
+BASE = Path('E:/projects/Veyra')
 TASK = 'minimal-edge-hdr-review-20261004'
 APP = BASE/'tests'/TASK/'app'
 REFERENCE = BASE/'test-packages/vfg-integration-20261003/Veyra-2.0.2-vfg-20261003-win64-portable'

@@ -129,7 +129,7 @@ def find_ffmpeg(exe_path: Path | None) -> Path | None:
     if exe_path is not None:
         candidates.append(exe_path.parent / "ffmpeg.exe")
     candidates.extend([
-        Path(r"E:\项目\Veyra\deps\core\ffmpeg\bin\ffmpeg.exe"),
+        Path(r"E:\Project\Veyra\deps\core\ffmpeg\bin\ffmpeg.exe"),
         Path(r"C:\veyra-deps\ffmpeg\bin\ffmpeg.exe"),
     ])
     for c in candidates:

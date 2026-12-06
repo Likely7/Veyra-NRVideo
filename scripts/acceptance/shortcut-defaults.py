@@ -9,7 +9,7 @@ usage: py -3.11 -X utf8 -B -I scripts/acceptance/shortcut-defaults.py
 from pathlib import Path
 import json, os, shutil, subprocess
 
-B = Path('E:/项目/Veyra'); T = 'claude-capture-fps-audio-20261027'; R = Path(__file__).resolve().parents[2]
+B = Path('E:/projects/Veyra'); T = 'claude-capture-fps-audio-20261027'; R = Path(__file__).resolve().parents[2]
 D = B/'build/claude-screen-recording-20261022'; A = B/'tests'/T/'app'; L = B/'logs'/T/'shortcuts'; TMP = B/'tmp'/T/'shortcuts'
 assert (A/'veyra_qml_ui.exe').exists(), 'run screen-capture-rate.py --exe build first (it stages the app)'
 for p in [L, TMP]: p.mkdir(parents=True, exist_ok=True)

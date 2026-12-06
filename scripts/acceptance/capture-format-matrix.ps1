@@ -10,7 +10,7 @@ param(
   [Parameter(Mandatory = $true)][ValidateSet('legacy')][string]$UiTarget,
   [int]$Device = 0,
   [int]$CaseSeconds = 10,
-  [string]$OutputDirectory = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\capture-matrix',
+  [string]$OutputDirectory = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\capture-matrix',
   [int[]]$Only = @()
 )
 $ErrorActionPreference = 'Stop'

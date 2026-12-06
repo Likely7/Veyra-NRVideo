@@ -7,7 +7,7 @@ from pathlib import Path
 p=argparse.ArgumentParser()
 for name in ('dependency-root','components','build-dir','app','report'):p.add_argument('--'+name,type=Path,required=True)
 p.add_argument('--network-source-manifest',type=Path,help='Source receipt used to build this worker; defaults to the dependency root receipt')
-a=p.parse_args();base=Path('E:/项目/Veyra').resolve()
+a=p.parse_args();base=Path('E:/projects/Veyra').resolve()
 for x in (a.dependency_root,a.build_dir,a.app,a.report):x.resolve().relative_to(base)
 def sha(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

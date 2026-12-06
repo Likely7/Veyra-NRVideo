@@ -2,7 +2,7 @@
 from pathlib import Path
 import json,os,shutil,subprocess,sys
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/项目/Veyra');TASK='nr-strength-protection-20261005'
+BASE=Path('E:/projects/Veyra');TASK='nr-strength-protection-20261005'
 label=sys.argv[1];assert label.replace('-','').isalnum()
 OUT=BASE/'tests'/TASK/('qml-'+label);TMP=BASE/'tmp'/TASK/('qml-'+label)
 LOG=BASE/'logs'/TASK/('qml-'+label)

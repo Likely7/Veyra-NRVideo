@@ -1,11 +1,11 @@
-"""设置 → 界面绘制 across real launches (claude-software-ui-default-20261026).
+"""Settings → Interface drawing across real launches (claude-software-ui-default-20261026).
 
 Four launches of the task build on one fresh private profile, in a hard-linked copy of
 the 2.1.0 NVIDIA runtime base with this tree's QML/i18n; no media, capture or user
-package. ui-renderer-default.qml picks values through the real 设置 control.
+package.ui-renderer-default.qml picks values through the real settings control.
   1 fresh profile          -> software by default; picking GPU asks to restart
-  2 preference GPU         -> D3D12 interface; picking 软件 asks to restart (GPU kept)
-  3 GPU + --overlay-compat-restart -> software (compatibility); picking 软件 needs no restart
+  2 preference GPU -> D3D12 interface; picking software asks to restart (GPU kept)
+  3 GPU + --overlay-compat-restart -> software (compatibility); picking software needs no restart
   4 preference software    -> software by default
 usage: py -3.11 -X utf8 -B -I scripts/acceptance/ui-renderer-default.py
 """
@@ -17,7 +17,7 @@ parser.add_argument('--task',default='claude-software-ui-default-20261026')
 parser.add_argument('--package-dir',type=Path)
 options=parser.parse_args()
 assert re.fullmatch(r'(claude|codex)-[a-z0-9.-]+',options.task)
-B = Path('E:/项目/Veyra'); T = options.task; R = Path(__file__).resolve().parents[2]
+B = Path('E:/projects/Veyra'); T = options.task; R = Path(__file__).resolve().parents[2]
 D = B/'build/claude-screen-recording-20261022'; A = B/'tests'/T/'app'; P = B/'tests'/T/'profile'
 L = B/'logs'/T/'launches'; TMP = B/'tmp'/T/'launches'; OUT = B/'reports'/T; SHOTS = B/'tests'/T/'shots'
 for p in [L, TMP, OUT, SHOTS]: p.mkdir(parents=True, exist_ok=True)
@@ -102,6 +102,6 @@ finally:
     replace(A/'qml/Veyra/Main.qml', (R/'qml/Veyra/Main.qml').read_bytes())
 passed = all(r['passed'] for r in results) and len(results) == 4
 (OUT/'launches.json').write_text(json.dumps(dict(passed=passed, exeSha256=sha(A/'veyra_qml_ui.exe'), launches=results,
-    scope='four real launches on one private profile; 设置 control picked through its own signal; renderer read from the app log'),
+    scope='four real launches on one private profile; setting control picked through its own signal; renderer read from the app log'),
     ensure_ascii=False, indent=1), 'utf8')
 assert passed, 'see ' + str(OUT/'launches.json')
