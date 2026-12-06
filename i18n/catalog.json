@@ -4985,6 +4985,20 @@
       "tr": "NR katmanları arasında korumalı alan varken kullanılmaz"
     },
     {
+      "zh": "NR 开关",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "NR 開關",
+      "en": "Toggle NR",
+      "ja": "NR オン / オフ",
+      "ko": "NR 켜기 / 끄기",
+      "es": "Activar / desactivar NR",
+      "fr": "Activer / désactiver le NR",
+      "de": "NR ein / aus",
+      "pt-BR": "Alternar NR",
+      "ru": "Вкл / выкл NR",
+      "tr": "NR'yi Aç/Kapat"
+    },
+    {
       "zh": "NR 未运行",
       "src": "src/ui/bridge/Playback.cpp",
       "zh-TW": "NR 未執行",
@@ -9507,6 +9521,20 @@
       "tr": "Hızlı Düşür: FG %1X → %2X"
     },
     {
+      "zh": "上一个预设",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "上一個預設",
+      "en": "Previous Preset",
+      "ja": "前のプリセット",
+      "ko": "이전 프리셋",
+      "es": "Preajuste anterior",
+      "fr": "Préréglage précédent",
+      "de": "Vorheriges Preset",
+      "pt-BR": "Predefinição anterior",
+      "ru": "Предыдущий пресет",
+      "tr": "Önceki Ön Ayar"
+    },
+    {
       "zh": "上一任务仍在回收，请等待取消完成",
       "src": "src/engine/ExportJobManager.cpp",
       "zh-TW": "上一任務仍在回收，請等待取消完成",
@@ -9953,6 +9981,20 @@
       "pt-BR": "Com \"Auto\" acima, o mais poderoso GPU ainda é usado; escolha um GPU acima para computar nele também",
       "ru": "С «Auto» выше все еще используется самый мощный GPU; выберите GPU выше, чтобы вычислить на нем тоже.",
       "tr": "Yukarıda \"Otomatik\" seçiliyken yine en güçlü ekran kartı kullanılır; onunla da hesaplamak için yukarıdan bir ekran kartı seçin"
+    },
+    {
+      "zh": "下一个预设",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "下一個預設",
+      "en": "Next Preset",
+      "ja": "次のプリセット",
+      "ko": "다음 프리셋",
+      "es": "Preajuste siguiente",
+      "fr": "Préréglage suivant",
+      "de": "Nächstes Preset",
+      "pt-BR": "Próxima predefinição",
+      "ru": "Следующий пресет",
+      "tr": "Sonraki Ön Ayar"
     },
     {
       "zh": "下一步",
@@ -16422,6 +16464,20 @@
       "pt-BR": "Alternar predefinição de qualidade",
       "ru": "Переключить пресет качества",
       "tr": "Görüntü ön ayarını değiştir"
+    },
+    {
+      "zh": "切换补帧倍率",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "切換補幀倍率",
+      "en": "Cycle Frame Gen Multiplier",
+      "ja": "フレーム生成倍率を切替",
+      "ko": "프레임 생성 배율 전환",
+      "es": "Cambiar multiplicador de interpolación",
+      "fr": "Changer le multiplicateur d'interpolation",
+      "de": "Zwischenbild-Faktor wechseln",
+      "pt-BR": "Alternar multiplicador de interpolação",
+      "ru": "Переключить множитель интерполяции",
+      "tr": "Kare Üretimi Çarpanını Değiştir"
     },
     {
       "zh": "列出离散帧率及驱动范围内的候选；设备帧率填 0 时沿用此选择，连接时验证实际值",
@@ -23719,7 +23775,7 @@
     },
     {
       "zh": "对比模式下补帧暂停（对比只能用真实帧），关闭对比后自动恢复",
-      "src": "src/ui/bridge/View.cpp",
+      "src": "src/ui/bridge/Hotkeys.cpp",
       "zh-TW": "對比模式下補幀暫停（對比只能用真實幀），關閉對比後自動恢復",
       "en": "Frame generation pauses in compare mode (comparison can only use real frames) and resumes automatically when it is off",
       "ja": "比較モード中はフレーム生成を一時停止します（比較は実フレームでのみ可能）。比較をオフにすると自動で再開します",
@@ -43501,6 +43557,20 @@
       "tr": "Kaydedilecek görüntü yok"
     },
     {
+      "zh": "没有可切换的预设",
+      "src": "src/ui/bridge/Hotkeys.cpp",
+      "zh-TW": "沒有可切換的預設",
+      "en": "No presets to switch to",
+      "ja": "切り替えられるプリセットがありません",
+      "ko": "전환할 프리셋이 없습니다",
+      "es": "No hay preajustes para cambiar",
+      "fr": "Aucun préréglage à parcourir",
+      "de": "Keine Presets zum Wechseln",
+      "pt-BR": "Nenhuma predefinição para alternar",
+      "ru": "Нет пресетов для переключения",
+      "tr": "Geçilecek ön ayar yok"
+    },
+    {
       "zh": "没有可用的 AAC 编码器，本次录制不含声音",
       "src": "src/engine/LiveRecorder.cpp",
       "zh-TW": "沒有可用的 AAC 編碼器，本次錄製不含聲音",
@@ -46299,6 +46369,20 @@
       "pt-BR": "Comparação de imagens · geração de quadros pausados",
       "ru": "Сравнение изображений · генерация кадров приостановлена",
       "tr": "Görüntü karşılaştırma · kare üretimi duraklatıldı"
+    },
+    {
+      "zh": "画面对比开关",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "畫面對比開關",
+      "en": "Toggle Compare View",
+      "ja": "比較表示オン / オフ",
+      "ko": "비교 보기 켜기 / 끄기",
+      "es": "Activar / desactivar comparación",
+      "fr": "Activer / désactiver la comparaison",
+      "de": "Vergleichsansicht ein / aus",
+      "pt-BR": "Alternar comparação",
+      "ru": "Вкл / выкл сравнение",
+      "tr": "Karşılaştırmayı Aç/Kapat"
     },
     {
       "zh": "画面尚未就绪。请先进入游戏并确认画面正常播放。",
@@ -53217,6 +53301,20 @@
       "tr": "Kare Üretimi"
     },
     {
+      "zh": "补帧 %1X",
+      "src": "src/ui/bridge/Hotkeys.cpp",
+      "zh-TW": "補幀 %1X",
+      "en": "Frame Gen %1X",
+      "ja": "フレーム生成 %1X",
+      "ko": "프레임 생성 %1X",
+      "es": "Interpolación %1X",
+      "fr": "Interpolation %1X",
+      "de": "Zwischenbilder %1X",
+      "pt-BR": "Interpolação %1X",
+      "ru": "Интерполяция %1X",
+      "tr": "Kare Üretimi %1X"
+    },
+    {
       "zh": "补帧 %1X · %2",
       "src": "src/ui/bridge/Status.cpp",
       "zh-TW": "補幀 %1X · %2",
@@ -53229,6 +53327,34 @@
       "pt-BR": "Geração de quadros %1 X · %2",
       "ru": "Генерация кадров %1 X · %2",
       "tr": "Kare üretimi %1X · %2"
+    },
+    {
+      "zh": "补帧 %1X（图片来源不补帧）",
+      "src": "src/ui/bridge/Hotkeys.cpp",
+      "zh-TW": "補幀 %1X（圖片來源不補幀）",
+      "en": "Frame Gen %1X (not applied to images)",
+      "ja": "フレーム生成 %1X（画像には適用されません）",
+      "ko": "프레임 생성 %1X (이미지에는 적용되지 않음)",
+      "es": "Interpolación %1X (no se aplica a imágenes)",
+      "fr": "Interpolation %1X (non appliquée aux images)",
+      "de": "Zwischenbilder %1X (nicht bei Bildern)",
+      "pt-BR": "Interpolação %1X (não se aplica a imagens)",
+      "ru": "Интерполяция %1X (не применяется к изображениям)",
+      "tr": "Kare Üretimi %1X (görüntülere uygulanmaz)"
+    },
+    {
+      "zh": "补帧 %1X（当前后端上限）",
+      "src": "src/ui/bridge/Hotkeys.cpp",
+      "zh-TW": "補幀 %1X（目前後端上限）",
+      "en": "Frame Gen %1X (backend maximum)",
+      "ja": "フレーム生成 %1X（現在のバックエンドの上限）",
+      "ko": "프레임 생성 %1X (현재 백엔드 최대)",
+      "es": "Interpolación %1X (máximo del backend actual)",
+      "fr": "Interpolation %1X (maximum du backend actuel)",
+      "de": "Zwischenbilder %1X (Maximum des aktuellen Backends)",
+      "pt-BR": "Interpolação %1X (máximo do backend atual)",
+      "ru": "Интерполяция %1X (максимум текущего бэкенда)",
+      "tr": "Kare Üretimi %1X (geçerli arka uç sınırı)"
     },
     {
       "zh": "补帧与 NR 共用，输入后计算一次，不随节点重复。",
@@ -53427,6 +53553,20 @@
       "tr": "kare üretimi şimdilik atlandı"
     },
     {
+      "zh": "补帧开关",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "補幀開關",
+      "en": "Toggle Frame Gen",
+      "ja": "フレーム生成オン / オフ",
+      "ko": "프레임 생성 켜기 / 끄기",
+      "es": "Activar / desactivar interpolación",
+      "fr": "Activer / désactiver l'interpolation",
+      "de": "Zwischenbilder ein / aus",
+      "pt-BR": "Alternar interpolação",
+      "ru": "Вкл / выкл интерполяцию",
+      "tr": "Kare Üretimini Aç/Kapat"
+    },
+    {
       "zh": "补帧方式",
       "src": "qml/NodePage.qml",
       "zh-TW": "補幀方式",
@@ -53453,6 +53593,20 @@
       "pt-BR": "Geração de quadros pausada",
       "ru": "Генерация кадров на паузе",
       "tr": "Kare üretimi duraklatıldı"
+    },
+    {
+      "zh": "补帧未开启",
+      "src": "src/ui/bridge/Hotkeys.cpp",
+      "zh-TW": "補幀未開啟",
+      "en": "Frame gen is off",
+      "ja": "フレーム生成はオフです",
+      "ko": "프레임 생성이 꺼져 있습니다",
+      "es": "La interpolación está desactivada",
+      "fr": "L'interpolation est désactivée",
+      "de": "Zwischenbilder sind aus",
+      "pt-BR": "A interpolação está desligada",
+      "ru": "Интерполяция выключена",
+      "tr": "Kare üretimi kapalı"
     },
     {
       "zh": "补帧模型和档位怎么挑",
@@ -57093,6 +57247,20 @@
       "pt-BR": "Encolher depois SR é atualmente suportado por RTX Vídeo Apenas SR",
       "ru": "Сократить после SR В настоящее время поддерживается RTX Видео SR Только",
       "tr": "SR sonrası küçültme şu an yalnızca RTX Video SR tarafından destekleniyor"
+    },
+    {
+      "zh": "超分开关",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "超解析開關",
+      "en": "Toggle SR",
+      "ja": "超解像オン / オフ",
+      "ko": "SR 켜기 / 끄기",
+      "es": "Activar / desactivar SR",
+      "fr": "Activer / désactiver la SR",
+      "de": "SR ein / aus",
+      "pt-BR": "Alternar SR",
+      "ru": "Вкл / выкл SR",
+      "tr": "SR'yi Aç/Kapat"
     },
     {
       "zh": "超分强度（RTX VSR）",
@@ -62163,6 +62331,20 @@
       "tr": "Klavye ve fare modunda kullanılabilir"
     },
     {
+      "zh": "键鼠交给 PS5 / Xbox 串流时，预设、补帧、超分、NR 和画面对比快捷键只有绑定到 F7–F10 才生效；交给 PC 串流时不生效。需要时请先释放键鼠。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "鍵鼠交給 PS5 / Xbox 串流時，預設、補幀、超解析、NR 與畫面對比快捷鍵只有綁定到 F7–F10 才生效；交給 PC 串流時不生效。需要時請先釋放鍵鼠。",
+      "en": "While the keyboard and mouse are handed to a PS5 / Xbox stream, preset, frame gen, SR, NR and compare shortcuts only work when bound to F7–F10; during a PC stream they don't work. Release keyboard & mouse first if needed.",
+      "ja": "キーボードとマウスを PS5 / Xbox ストリームに渡している間は、プリセット・フレーム生成・超解像・NR・比較のショートカットは F7〜F10 に割り当てた場合のみ有効です。PC ストリーム中は無効です。必要に応じて先にキーボードとマウスの操作を解除してください。",
+      "ko": "키보드와 마우스를 PS5 / Xbox 스트림에 넘긴 동안에는 프리셋, 프레임 생성, SR, NR, 비교 단축키가 F7~F10에 지정된 경우에만 작동하며, PC 스트림 중에는 작동하지 않습니다. 필요하면 먼저 키보드·마우스 제어를 해제하세요.",
+      "es": "Mientras el teclado y el ratón están cedidos a una transmisión de PS5 / Xbox, los atajos de preajuste, interpolación, SR, NR y comparación solo funcionan si están asignados a F7–F10; durante una transmisión de PC no funcionan. Si hace falta, libera primero el teclado y el ratón.",
+      "fr": "Lorsque le clavier et la souris sont confiés à un stream PS5 / Xbox, les raccourcis de préréglage, d'interpolation, de SR, de NR et de comparaison ne fonctionnent que s'ils sont assignés à F7–F10 ; pendant un stream PC, ils ne fonctionnent pas. Si besoin, libérez d'abord le clavier et la souris.",
+      "de": "Solange Tastatur und Maus an einen PS5- / Xbox-Stream übergeben sind, funktionieren Preset-, Zwischenbild-, SR-, NR- und Vergleichs-Tastenkürzel nur auf F7–F10; während eines PC-Streams gar nicht. Bei Bedarf zuerst Tastatur und Maus freigeben.",
+      "pt-BR": "Enquanto teclado e mouse estão entregues a um stream de PS5 / Xbox, os atalhos de predefinição, interpolação, SR, NR e comparação só funcionam se atribuídos a F7–F10; durante um stream de PC não funcionam. Se precisar, libere o teclado e o mouse primeiro.",
+      "ru": "Пока клавиатура и мышь переданы трансляции PS5 / Xbox, сочетания для пресетов, интерполяции, SR, NR и сравнения работают только на F7–F10; во время трансляции с ПК они не работают. При необходимости сначала освободите клавиатуру и мышь.",
+      "tr": "Klavye ve fare PS5 / Xbox yayınına devredildiğinde ön ayar, kare üretimi, SR, NR ve karşılaştırma kısayolları yalnızca F7–F10'a atanmışsa çalışır; PC yayını sırasında çalışmaz. Gerekirse önce klavye ve fareyi serbest bırakın."
+    },
+    {
       "zh": "键鼠控制中",
       "src": "qml/ControllerPanelWindow.qml",
       "zh-TW": "鍵鼠控制中",
@@ -64975,6 +65157,20 @@
       "pt-BR": "Predefinição: ",
       "ru": "Пресет: ",
       "tr": "Ön ayar: "
+    },
+    {
+      "zh": "预设：%1",
+      "src": "src/ui/bridge/Hotkeys.cpp",
+      "zh-TW": "預設：%1",
+      "en": "Preset: %1",
+      "ja": "プリセット：%1",
+      "ko": "프리셋: %1",
+      "es": "Preajuste: %1",
+      "fr": "Préréglage : %1",
+      "de": "Preset: %1",
+      "pt-BR": "Predefinição: %1",
+      "ru": "Пресет: %1",
+      "tr": "Ön ayar: %1"
     },
     {
       "zh": "颗粒质感倾向",

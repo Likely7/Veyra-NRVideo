@@ -192,6 +192,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 #endif
     connect(&impl_->exportQueue,&QmlExportQueueModel::changed,this,&QmlPlayerBridge::exportChanged);
     if (qApp) qApp->installEventFilter(this);
+    if (qGuiApp) connect(qGuiApp, &QGuiApplication::focusObjectChanged, this, &QmlPlayerBridge::textInputFocusChanged);
     impl_->displayEventFilter.changed = &impl_->displayChanged;
     if (qApp) qApp->installNativeEventFilter(&impl_->displayEventFilter);
 #ifdef VEYRA_ENABLE_MOONLIGHT

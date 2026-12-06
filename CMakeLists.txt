@@ -1648,6 +1648,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/Recording.cpp
     src/ui/bridge/VirtualCamera.cpp
     src/ui/bridge/View.cpp
+    src/ui/bridge/Hotkeys.cpp
     # Custom (Chrome bridge): local HTTP endpoint the browser extension posts to.
     src/ui/bridge/PlaybackServer.cpp
     include/veyra/ui/PlaybackServer.h
@@ -1782,7 +1783,19 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     target_include_directories(veyra_playlist_window_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_compile_definitions(veyra_playlist_window_tests PRIVATE VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
     target_link_libraries(veyra_playlist_window_tests PRIVATE veyra_qml_bridge Qt6::Test)
+    # Enhancement hotkeys: bridge actions, persistence and the production shell.
+    add_executable(veyra_enhancement_hotkey_tests tests/integration/EnhancementHotkeyTests.cpp)
+    target_compile_features(veyra_enhancement_hotkey_tests PRIVATE cxx_std_20)
+    target_compile_options(veyra_enhancement_hotkey_tests PRIVATE /utf-8)
+    target_link_options(veyra_enhancement_hotkey_tests PRIVATE /STACK:8388608)
+    target_include_directories(veyra_enhancement_hotkey_tests PRIVATE ${FFMPEG_INCLUDE_DIRS} apps/veyra/ui)
+    target_compile_definitions(veyra_enhancement_hotkey_tests PRIVATE VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    target_link_libraries(veyra_enhancement_hotkey_tests PRIVATE veyra_qml_bridge Qt6::Test)
   endif()
+  # Wrap rules of the enhancement hotkeys: header-only, no Qt.
+  add_executable(veyra_hotkey_cycle_tests tests/unit/HotkeyCycleTests.cpp)
+  target_compile_features(veyra_hotkey_cycle_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_hotkey_cycle_tests PRIVATE /utf-8)
   # VEYRA_DISPLAY_VERSION is the human-readable version the app reports; it is
   # the same value the resource file uses, so the UI cannot drift from it.
   target_compile_definitions(veyra_qml_bridge PRIVATE VEYRA_DISPLAY_VERSION="${VEYRA_DISPLAY_VERSION}")
