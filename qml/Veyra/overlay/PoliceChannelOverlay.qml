@@ -43,8 +43,6 @@ Item {
     readonly property bool bottomRight: position === "bottomRight"
     property bool showSourceText: false     // Optional English original, OFF by default
     property real factExpireSec: 45         // Freshness threshold; silence never erases reported facts
-    readonly property real statusIdleSec: 60
-    readonly property real statusRadioGap: 12
     property real majorEventDurationSec: 6.5
     property real deploymentDurationSec: 20 // Minimum display lifetime; matching subtitles may extend it.
     property real deploymentCaptionTailSec: 5
@@ -68,14 +66,12 @@ Item {
         if (JSON.stringify(previous) !== JSON.stringify(next)) deploymentHoldUntil = next
     }
     onStatusChanged: {
-        if (!status) lastRadioCaptionAt = -1
         updateDeploymentHolds()
         syncCaptionClock()
         refreshStatusPresentation()
     }
     onCaptionChanged: { updateDeploymentHolds(); syncCaptionClock() }
     onCaptionsChanged: updateDeploymentHolds()
-    onCaptionInputsChanged: Qt.callLater(updateRadioActivity)
     onCurrentTimeSecChanged: { updateDeploymentHolds(); refreshStatusPresentation() }
 
     // --- 4. Simulation / playback clock (seconds) --------------------------
@@ -99,22 +95,6 @@ Item {
     // Identity belongs to an utterance, never to its dispatcher/officer role.
     property var captions: null
     readonly property var captionInputs: captions !== null ? captions : caption ? [caption] : []
-    property var activeConfirmedRadioKeys: []
-    property real lastRadioCaptionAt: -1
-    function updateRadioActivity() {
-        const keys = []
-        let at = lastRadioCaptionAt
-        for (const value of (captionInputs || [])) {
-            if (!value || value.visible === false || value.provisional === true || !captionPlain(value).trim()) continue
-            const key = captionKey(value)
-            keys.push(key)
-            if (activeConfirmedRadioKeys.indexOf(key) >= 0) continue
-            const stamp = captionTime(value)
-            at = Math.max(at, stamp >= 0 && stamp <= currentTimeSec ? stamp : currentTimeSec)
-        }
-        activeConfirmedRadioKeys = keys
-        lastRadioCaptionAt = at
-    }
     readonly property var visibleCaptionInputs: {
         const seen = {}, values = []
         for (const value of captionInputs) {
@@ -169,29 +149,17 @@ Item {
     }
     function inputStatusVisible(value) {
         if (!showStatus || !hasVideoArea || !value) return false
-        const report = value.lastReport
-        const reportAt = report && report.confirmed === true && inputFact(report) ? Number(report.updatedAt) : -1
-        const radioAt = Math.max(reportAt, lastRadioCaptionAt <= currentTimeSec ? lastRadioCaptionAt : -1)
-        const stopAt = value.search && value.search.state === "standdown" && inputFact(value.search)
-            ? Number(value.search.updatedAt) : -1
-        function eligible(fact) {
-            return inputFact(fact) && Number(fact.updatedAt) > stopAt
-                && currentTimeSec-Math.max(radioAt,Number(fact.updatedAt)) < statusIdleSec
-        }
-        return hasStatusDetail(value, eligible)
-            || (value.deployments || []).some(p => eligible(p) && p.stage)
-    }
-    function hasStatusDetail(value, eligible) {
-        if (eligible(value.visual) && value.visual.state
-            || eligible(value.search) && value.search.state && value.search.state !== "standdown"
-            || eligible(value.wantedStyle) || eligible(value.threat) && value.threat.label
-            || eligible(value.mobility) && (value.mobility.description || value.mobility.mode)
-            || eligible(value.location) && String(value.location.place || "").trim()
-            || eligible(value.suspects) && ["identified","multiple","split"].indexOf(value.suspects.state)>=0) return true
+        if (inputFact(value.visual) && value.visual.state || inputFact(value.search) && value.search.state
+            || inputFact(value.wantedStyle) || inputFact(value.threat) && value.threat.label
+            || inputFact(value.mobility) && (value.mobility.description || value.mobility.mode)
+            || inputFact(value.location) && String(value.location.place || "").trim()
+            || inputFact(value.suspects) && ["identified","multiple","split"].indexOf(value.suspects.state)>=0) return true
         const people = value.appearances != null ? value.appearances : value.appearance ? [value.appearance] : []
-        if (people.some(p => eligible(p) && (p.description || p.marking))) return true
-        return (value.clothing || []).some(p => p.subjectId !== "suspect_c"
-            && ["headgear","top","bottom","fullBody"].some(k => eligible((p.parts || {})[k]) && p.parts[k].description))
+        if (people.some(p => inputFact(p) && (p.description || p.marking))) return true
+        if ((value.clothing || []).some(p => p.subjectId !== "suspect_c"
+            && ["headgear","top","bottom","fullBody"].some(k => inputFact((p.parts || {})[k]) && p.parts[k].description))) return true
+        return (value.deployments || []).some(p => inputFact(p) && p.stage && currentTimeSec <= Math.max(
+            Number(p.updatedAt)+deploymentDurationSec, Number(deploymentHoldUntil[p.unit+":"+p.updatedAt] || 0)))
     }
     function refreshStatusPresentation() {
         if (!presentationReady) return
@@ -340,8 +308,9 @@ Item {
     }
 
 
-    // One frame clock for all geometry. Retargeting keeps both position and
-    // velocity; idle HUDs do not run a frame callback.
+    // One frame clock for all geometry. Keep fractional positions through
+    // intermediate frames so scaled HUDs do not jump between whole pixels.
+    // Retargeting preserves velocity; idle HUDs do not run a frame callback.
     property var motionScalars: []
     property bool geometryHolding: false
     property var previousStructure: []
@@ -434,8 +403,8 @@ Item {
             settleHidden: !layoutShift.frozen && layoutShift.item.opacity < 0.01
         }
         property DampedScalar horizontal: DampedScalar { target: layoutShift.item.x; frozen: layoutShift.frozen }
-        x: Math.round(horizontal.value)-item.x
-        y: Math.round(position.value)-item.y+lift
+        x: horizontal.value-item.x
+        y: position.value-item.y+lift
     }
     component SidePresence: QtObject {
         id: side
@@ -692,6 +661,9 @@ Item {
         readonly property real overflow: Math.max(0, Math.ceil(metrics.advanceWidth(singleLine))-width)
         readonly property bool motionAllowed: !root.reducedMotion
         readonly property var pages: {
+            // Scrolling never needs pagination. Avoid measuring every prefix
+            // again on each intermediate width during a live resize.
+            if (motionAllowed) return [singleLine]
             const out = [], chars = Array.from(singleLine)
             let line = ""
             for (const ch of chars) {
@@ -878,12 +850,12 @@ Item {
     readonly property var visualObj: displayedStatus && displayedStatus.visual && displayedStatus.visual.state
                                       ? reportedFact(displayedStatus.visual) : null
     readonly property var searchObj: displayedStatus && displayedStatus.search && displayedStatus.search.state
-                                      && displayedStatus.search.state !== "standdown"
                                       ? reportedFact(displayedStatus.search) : null
     readonly property string visualState: visualObj ? String(visualObj.state) : ""
     readonly property bool visualStale: visualObj !== null && !isFreshEnough(visualObj.updatedAt)
     readonly property bool isVisualConfirmed: !visualStale && (visualState === "visual" || visualState === "regained")
     readonly property bool isVisualLost: visualState === "lost"
+    readonly property bool isStandDown: searchObj !== null && searchObj.state === "standdown"
     readonly property color visualAccent: wantedRailTone
     readonly property string visualIconState: wantedHeat ? "reported" : visualState
     readonly property string visualStateLabel: {
@@ -894,7 +866,7 @@ Item {
         case "reported": return "接到报案"
         case "suspected": return "疑似发现"
         default: return visualObj && visualObj.detail ? String(visualObj.detail)
-                       : searchObj ? "搜索通报" : ""
+                       : searchObj ? (isStandDown ? "各单位撤回" : "搜索通报") : ""
         }
     }
     readonly property string visualHeadline: visualStale ? "末次：" + visualStateLabel : visualStateLabel
@@ -903,6 +875,7 @@ Item {
         switch (searchObj.state) {
         case "active": return "继续搜索"
         case "ordered": return "已下达搜索指令"
+        case "standdown": return "已下达撤回指令"
         default: return searchObj.label || ""
         }
     }
@@ -1083,16 +1056,13 @@ Item {
     }
     readonly property var deploymentItems: {
         if (!displayedStatus || !displayedStatus.deployments) return []
-        // A support-only detail card follows the card's own lifetime. In a
-        // fuller card, individual support rows still retire independently.
-        const supportOnly = !hasStatusDetail(displayedStatus, value => reportedFact(value) !== null)
         const ranks = {on_scene:0, incoming:1, deploying:1, pending:2,
                        reported:3, unavailable:4, leaving:5, withdrawn:6}
         return displayedStatus.deployments.filter(function(item) {
             if (!item || !item.stage || !reportedFact(item)) return false
             const until = Math.max(Number(item.updatedAt) + root.deploymentDurationSec,
                                   Number(root.deploymentHoldUntil[item.unit + ":" + item.updatedAt] || 0))
-            if (!supportOnly && root.displayTimeSec > until) return false
+            if (root.displayTimeSec > until) return false
             return true
         }).slice().sort(function(a, b) {
             return (ranks[root.supportPhase(a.stage)] ?? 99)
@@ -1360,7 +1330,7 @@ Item {
                     x: root.bottomRight ? policeStack.width-width : 0
                     y: root.bottomRight ? topCaptionHost.height+majorEventWrapper.height : 0
                     width: statusWrapper.width
-                    height: Math.round(statusSlotH.value)
+                    height: statusSlotH.value
                     DampedScalar {
                         id: statusSlotH
                         target: statusPresence.shown ? statusWrapper.height : 0
@@ -1375,8 +1345,8 @@ Item {
                     objectName: "policeStatusCard"
                     x: statusSlot.x
                     y: statusSlot.y + (root.bottomRight ? statusSlot.height-height : 0)
-                    width: Math.min(root.nativeMinimapWidth,Math.round(cardW.value))
-                    height: Math.round(cardH.value)
+                    width: Math.min(root.nativeMinimapWidth,cardW.value)
+                    height: cardH.value
                     visible: statusPresence.shown
                     property bool entryLayoutReady: true
                     opacity: entryLayoutReady ? 1 : 0
@@ -1566,7 +1536,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: root.headerLabel
                                         horizontalAlignment: Text.AlignHCenter
-                                        color: root.cInkPrimary
+                                        color: root.isStandDown ? root.cInkSecondary : root.cInkPrimary
                                         font.pixelSize: root.mergeSearch ? root.pxBody : root.pxHeadline
                                         elide: Text.ElideRight
                                     }
@@ -1627,7 +1597,7 @@ Item {
                                     width: parent.width
                                     height: 1
                                     color: root.cDivider
-                                    visible: root.visualObj !== null
+                                    visible: root.visualObj !== null && !root.isStandDown
                                         && (root.mobilityObj !== null || root.locationObj !== null
                                             || root.appearanceColumns.length > 0 || root.threatObj !== null
                                             || root.showSuspectsChip || root.showDeploymentChip)
@@ -1642,11 +1612,12 @@ Item {
                                     transform: LayoutShift { item: factsCol }
                                     width: parent.width
                                     spacing: 5
+                                    visible: !root.isStandDown
 
                                 MotionBlock {
                                     id: mobilityBlock
                                     width: parent.width
-                                    source: root.mobilityObj
+                                    source: root.mobilityObj && !root.isStandDown ? root.mobilityObj : null
                                     // Structured Vehicle/Mode row
                                     RowLayout {
                                         id: mobilityRow
@@ -1996,9 +1967,9 @@ Item {
                                                 DampedScalar { id: personX; target: (personAppearance.activeSlot%peopleGrid.columns)*(peopleGrid.targetColWidth+24); frozen: personAppearance.retiring }
                                                 DampedScalar { id: personY; target: Math.floor(personAppearance.activeSlot/peopleGrid.columns)*(peopleGrid.rowHeight+8); frozen: personAppearance.retiring }
                                                 DampedScalar { id: personW; target: peopleGrid.targetColWidth; frozen: personAppearance.retiring }
-                                                x: personX.animating ? Math.round(personX.value) : personX.value
-                                                y: Math.round(personY.value)
-                                                width: personW.animating ? Math.round(personW.value) : personW.value
+                                                x: personX.value
+                                                y: personY.value
+                                                width: personW.value
                                                 height: personContent.implicitHeight
                                                 FactPresence { id: personPresence; source: personAppearance.retiring ? null : personAppearance.fact; enterDelay: 40 }
                                                 opacity: personPresence.level
@@ -2067,7 +2038,7 @@ Item {
                                                                         *garmentArea.height/personAppearance.fact.rows.length-garment.height/2 : 0
                                                                     frozen: personAppearance.retiring || !garment.part
                                                                 }
-                                                                y: Math.round(garmentY.value)
+                                                                y: garmentY.value
                                                                 width: personContent.width; height: root.clothingBandHeight(modelData)
                                                                 FactPresence { id: garmentPresence; source: garment.part }
                                                                 visible: garmentPresence.shown
@@ -2170,8 +2141,8 @@ Item {
                                                 DampedScalar { id: unitX; target: (depChip.activeSlot%supportUnits.columns)*(supportUnits.unitWidth+supportUnits.spacing); frozen: depChip.retiring }
                                                 DampedScalar { id: unitY; target: Math.floor(depChip.activeSlot/supportUnits.columns)*(root.chipHeight+supportUnits.spacing); frozen: depChip.retiring }
                                                 DampedScalar { id: unitW; target: supportUnits.unitWidth; frozen: depChip.retiring }
-                                                x: unitX.animating ? Math.round(unitX.value) : unitX.value
-                                                y: Math.round(unitY.value)
+                                                x: unitX.value
+                                                y: unitY.value
                                                 readonly property var modelData: fact
                                                 property real arrivalGlow: 0
                                                 FactPresence { id: deploymentPresence; source: depChip.retiring ? null : depChip.fact }
@@ -2207,7 +2178,7 @@ Item {
                                                 readonly property bool mobilizing: phase === "incoming"
                                                 readonly property bool inactive: ["unavailable","withdrawn","leaving"].indexOf(phase) >= 0
                                                 implicitWidth: supportUnits.unitWidth
-                                                width: unitW.animating ? Math.round(unitW.value) : unitW.value
+                                                width: unitW.value
                                                 implicitHeight: root.chipHeight
                                                 radius: root.radiusBadge
                                                 ToneTransition {
@@ -2337,7 +2308,7 @@ Item {
                     x: root.bottomRight ? policeStack.width-width : 0
                     y: root.bottomRight ? topCaptionHost.height : statusSlot.height
                     width: statusWrapper.width
-                    height: Math.round(majorH.value)
+                    height: majorH.value
                     visible: height > 0 || majorPresence.shown
                     SidePresence { id: majorPresence; revealReady: majorEventWrapper.height+0.5 >= majorEventCard.nominalHeight+8 }
                     DampedScalar {
@@ -2425,12 +2396,9 @@ Item {
                     x: root.bottomRight ? policeStack.width-width : 0
                     y: root.bottomRight ? 0 : statusSlot.height+majorEventWrapper.height
                     visible: !root.captionOutsideStack
-                    DampedScalar {
-                        id: captionGap
-                        target: statusPresence.shown ? root.statusRadioGap : majorPresence.shown ? 8 : 0
-                    }
+                    DampedScalar { id: captionGap; target: statusPresence.shown || majorPresence.shown ? 8 : 0 }
                     width: captionBoxTop.width
-                    height: !root.captionOutsideStack && captionBoxTop.shown ? captionBoxTop.height+Math.round(captionGap.value) : 0
+                    height: !root.captionOutsideStack && captionBoxTop.shown ? captionBoxTop.height+captionGap.value : 0
                 }
             }
 
@@ -2443,7 +2411,7 @@ Item {
                 x: root.captionOutsideStack ? videoStage.marginX : policeStack.x+topCaptionHost.x
                 y: root.captionOutsideStack ? videoStage.height - Math.round(Math.max(videoStage.height * 0.255,
                     (root.hudScale > 0 ? root.bottomInset/root.hudScale : 0) + 20)) - height
-                    : policeStack.y+topCaptionHost.y+(root.bottomRight ? 0 : Math.round(captionGap.value))
+                    : policeStack.y+topCaptionHost.y+(root.bottomRight ? 0 : captionGap.value)
                 minWidth: root.captionMinWidth
                 maxWidth: videoStage.captionMaxWidth
             }
@@ -2463,7 +2431,7 @@ Item {
         readonly property bool shown: first.shown || second.shown
         readonly property bool entering: (!first.shown || first.entering) && (!second.shown || second.entering)
         width: Math.max(minWidth,first.shown ? first.width : 0,second.shown ? second.width : 0)
-        height: Math.round(firstSpace.value+secondSpace.value+gap.value)
+        height: firstSpace.value+secondSpace.value+gap.value
         visible: shown || height > 0
         function sync() {
             if (!ready) return
@@ -2714,7 +2682,7 @@ Item {
             else { stopContentMotion(); pending = null; switchPhase = "idle" }
         }
         Component.onCompleted: { ready = true; Qt.callLater(receiveCaption) }
-        width: Math.min(maxWidth,Math.max(minWidth,Math.round(frameWidth)))
+        width: Math.min(maxWidth,Math.max(minWidth,frameWidth))
         height: Math.ceil(frameHeight)
         visible: shown
 

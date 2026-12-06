@@ -244,7 +244,12 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     # New short message and place reset their own scroll, not another fact clock.
     apply(base, short)
     check('new caption and place reset to their starts', val(ticker(),'offset') == 0 and val(visible('policeLocationValue')[0],'offset') == 0)
-    QTest.qWait(250)
+    # Fractional intermediate positions stay visible until the spring settles;
+    # wait for the actual geometry clock rather than its former rounded output.
+    for _ in range(100):
+        QTest.qWait(10)
+        if not val(hud, 'layoutAnimating'):
+            break
     check('panels shrink again after a long message', card.width() == short_card and plate().width() == short_caption)
     # Only unambiguous status-only repetitions can disappear; extra detail survives.
     pure = dict(short, text='失去目视，继续搜索。', identity='pure')
@@ -420,11 +425,10 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
               pixel == caption_stroke_pixel and abs(val(caption_frame,'strokeColor').alphaF()-.22) < .01
               and val(caption_frame,'radius') == 2)
         image.save(str(args.out_dir/(state+'.png')))
-    # The idle deadline only hides the UI; it does not rewrite the confirmed snapshot.
+    # A real, already confirmed heat report does not vanish with a UI age threshold.
     hud.setProperty('currentTimeSec',200.)
     QTest.qWait(80)
-    check('silence hides the card without replacing the explicit wanted style',
-          not card.isVisible() and val(hud,'status')['wantedStyle']['state'] == 'inactive')
+    check('silence does not erase explicit wanted-style state',val(hud,'wantedDisplayState') == 'inactive')
     check('no QML warnings', not warnings)
     result = dict(success=True, checks=checks, count=len(checks), warnings=warnings,
                   status_max=300, caption_max=500, Windows_player_built=False)

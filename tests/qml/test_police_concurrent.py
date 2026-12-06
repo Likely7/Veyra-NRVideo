@@ -92,7 +92,7 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
         check(corner+' surviving caption keeps scrolling during its neighbour exit',val(t2,'offset')>before and val(h,'hasContent'))
         apply(wait=650)
         check(corner+' retired first slot closes its gap and survivor keeps safety edge',len(shown())==1 and
-            (abs(rect(p2).top()-rect(card).bottom()-12)<.1 if corner=='topLeft' else abs(rect(p2).bottom()-rect(card).top()+12)<.1))
+            (abs(rect(p2).top()-rect(card).bottom()-8)<.1 if corner=='topLeft' else abs(rect(p2).bottom()-rect(card).top()+8)<.1))
         apply([],wait=80,policeStatus=None)
         check(corner+' last caption retains host until its own reverse reveal finishes',val(h,'hasContent') and bool(val(p2,'presented')['text']))
         apply(wait=650)

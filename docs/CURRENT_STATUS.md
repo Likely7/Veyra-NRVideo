@@ -1,6 +1,12 @@
 # 当前项目状态
 
-本维护分支已于 **2026-12-05** 升级至官方 **Veyra 2.2.4**（`v2.2.4`，`d4f731fe9e5cd136c024aa57fcd74299b9b9804e`），保留当前 GameSub 功能。用户明确确认采用官方 2.2.4 补帧方案。实际工作树为 `/Users/liusihang/.codex/worktrees/veyra-version-223/Veyra-GameSub`，分支名仍为 `codex/veyra-2.2.3`。本次完成源码合并和本机回归，未生成新的 Windows 播放器或发行包。详见 [2.2.4 基底升级记录](GAMESUB_BASE_2.2.4.md)。
+本仓库自 **2026-12-06** 起以 **Veyra 2.2.4 + GameSub** 作为 `main` 主线。官方基底为 `v2.2.4`（`d4f731fe9e5cd136c024aa57fcd74299b9b9804e`），沿用该版本补帧方案，并保留警频、电台、路人和歌曲功能。
+
+本机主线工作树为 `/Users/liusihang/.codex/worktrees/veyra-version-223/Veyra-GameSub`；目录名沿用历史名称，当前分支为 `main`。`codex/veyra-2.2.4` 保留本次整合版本；`codex/veyra-2.2.2` 继续独立维护。旧 `main` 提交历史通过合并保留，文件内容采用 2.2.4 维护版本。
+
+主线包含全量规范化警频 metadata 的读取、归并和既有 HUD 联动代码，以及按用户指定双布局演示恢复的警频 UI、分辨率适配和动画优化。语音数据库作为独立资源交付，不写入源码 Git。本次额外执行 55 项 metadata 联动测试通过；HUD 沿用同一源码已完成的 583 项相关检查及 2.2.4 的 78 项状态与动画检查。
+
+本次只切换和同步源码主线，未新建 Windows 构建或 Release。已存在的安装包不会因主线切换自动更新。官方基底升级过程见 [2.2.4 基底升级记录](GAMESUB_BASE_2.2.4.md)。
 
 以下为上游及前序任务的历史状态。
 

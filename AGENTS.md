@@ -1,12 +1,12 @@
 # Veyra Agent 执行规则
 
-更新：2026-11-19。当前任务为整合各功能与修复至本地 main，版本源码 2.2.0。用户要求本轮先不构建。旧规则全文在[归档](docs/history/rules/AGENTS_before_main_2026-11-18.md)，其中带日期的施工树、版本与授权属于当时记录，不能覆盖用户后续指令。
+更新：2026-12-06。用户已指定以 Veyra 2.2.4 + GameSub 作为本仓库 main 主线，2.2.2 继续独立维护。本次主线切换不构建或发布新运行包。旧规则全文在[归档](docs/history/rules/AGENTS_before_main_2026-11-18.md)，其中带日期的施工树、版本与授权属于当时记录，不能覆盖用户后续指令。
 
 ## 入口与当前状态
 
-- 唯一主线源码：`E:/项目/Veyra/worktrees/main-claude-anr-20261113`，分支`main`。桌面旧工程保留共用`.git`与未提交工作，不能按旧副本删除。
+- 本仓库主线为 `main`，基于官方 2.2.4 并保留 GameSub。本机当前工作树为 `/Users/liusihang/.codex/worktrees/veyra-version-223/Veyra-GameSub`，目录名沿用历史名称。`E:/项目/Veyra/worktrees/main-claude-anr-20261113` 是上游历史主线位置；重新执行旧 Windows 任务前应确认实际源码。保留旧工程共用 `.git` 和未提交工作。
 - 历史 PS5 SDR 修复构建/验证任务：`codex-ps5-sdr-code-values-20261119`，目录分别为`E:/项目/Veyra/{build,tests,logs,reports,tmp}/codex-ps5-sdr-code-values-20261119`。主线已包含完整处理后虚拟摄像机及Claude协议2/有序送帧/OBS节拍修复；实际验证结果以[本轮记录](docs/PS5_SDR_CODE_VALUES_2026-11-19.md)及外部FINAL回执为准。
-- 公开发行版本仍为 2.1.9。本地整合记录见 [当前状态](docs/CURRENT_STATUS.md) 和 WORKLOG。11月17日虚拟摄像机附加包的既有发布记录见WORKLOG；八项PR已按先前授权推送；当前PS5截图修复不新增push/Release/代发消息或关机授权。
+- 以下公开发行记录属于 2026-11-19 的历史状态，不代表当前源码版本：当时公开发行版本为 2.1.9。本地整合记录见 [当前状态](docs/CURRENT_STATUS.md) 和 WORKLOG。11月17日虚拟摄像机附加包的既有发布记录见WORKLOG；八项PR已按先前授权推送；当前PS5截图修复不新增push/Release/代发消息或关机授权。
 - 先读[当前状态](docs/CURRENT_STATUS.md)、[开发验证](docs/DEVELOPMENT.md)、任务对应计划/记录及[WORKLOG](docs/WORKLOG.md)，按需查[历史索引](docs/history/INDEX.md)。不要重新执行旧Loop、STOP、控制哈希或旧UI-only scope guard来阻塞后续已授权工作。
 
 ## 工作纪律

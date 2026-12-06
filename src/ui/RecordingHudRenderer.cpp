@@ -139,7 +139,10 @@ struct RecordingHudRenderer::Impl {
 
 RecordingHudRenderer::RecordingHudRenderer(std::shared_ptr<engine::RecordingHud> mailbox, QUrl source)
     : d_(std::make_unique<Impl>(std::move(mailbox),std::move(source))) {
-    d_->timer.setInterval(33);
+    // The offscreen HUD has its own cadence. A 33 ms timer drops half the
+    // animation frames in a 60 fps recording even when the preview is smooth.
+    d_->timer.setTimerType(Qt::PreciseTimer);
+    d_->timer.setInterval(16);
     connect(&d_->timer,&QTimer::timeout,this,[this]{tick();});
 }
 

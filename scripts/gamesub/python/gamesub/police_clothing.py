@@ -10,9 +10,9 @@ def bare(value):
     return re.sub(r'^(?:an? |一[顶条个件套])', '', value.strip(), flags=re.I)
 
 
-def clothing_update(confirmed, rules):
+def clothing_update(confirmed, rules, *, parameter_bases=('verified_original_grammar_expansion',)):
     parameters = [p for p in confirmed.get('parameters', [])
-                  if p.get('value_basis') == 'verified_original_grammar_expansion']
+                  if p.get('value_basis') in parameter_bases]
     sentence = confirmed.get('utterance_en', '').lower()
     parts = {}
     for part, slots in PARTS.items():

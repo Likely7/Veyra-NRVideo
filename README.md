@@ -30,7 +30,7 @@
 <!-- veyra-creator-and-tutorials:end -->
 
 <!-- veyra-main-pr-integration -->
-**Veyra 2.2.2** · [Download and release notes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.2)
+**Veyra 2.2.4 + GameSub · `main` source** · [Current branch and validation](docs/CURRENT_STATUS.md) · [Official Veyra releases](https://github.com/Likely7/Veyra-NRVideo/releases)
 
 
 ### Real-time GPU Video Enhancement for Windows

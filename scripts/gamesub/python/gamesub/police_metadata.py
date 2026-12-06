@@ -13,6 +13,7 @@ import sqlite3
 
 from .police_clothing import clothing_update, merge_clothing
 from .police_support import support_update
+from .police_ui_metadata import annotation_is_accepted, common_effects, apply_reviewed_effects
 
 
 VERIFIED = {'verified_event', 'verified_speech_context', 'verified_grammar_no_event_id'}
@@ -37,13 +38,15 @@ def _vehicle_name(text):
 def _mobility_description(fact):
     name = fact.get('model') or fact.get('vehicleClass') or {
         'foot': '徒步', 'motorcycle': '摩托车', 'bicycle': '自行车',
-        'aircraft': '航空器', 'boat': '船只'}.get(fact.get('mode'), '未知车辆')
-    qualifiers = [fact.get('modifier', '')]
+        'aircraft': '航空器', 'boat': '船只', 'parachute': '降落伞',
+        'swimming': '游泳', 'train': '列车', 'airborne': '空中移动',
+        'vehicle': '载具'}.get(fact.get('mode'), fact.get('movementDetail') or fact.get('description') or '未知车辆')
+    qualifiers = [fact.get('movementDetail', ''), fact.get('modifier', '')]
     if fact.get('colorKey') in COLOR_DESCRIPTORS:
         qualifiers.append(fact.get('colorLabel', ''))
     if fact.get('model'):
         qualifiers.append(fact.get('era', ''))
-    return ' · '.join(v for v in (*qualifiers, name) if v)
+    return ' · '.join(dict.fromkeys(v for v in (*qualifiers, name) if v))
 
 
 def _important_alert(report):
@@ -55,6 +58,12 @@ def _important_alert(report):
 
 def project(document):
     """An audio shared by several rules contributes only facts common to all."""
+    if "ui_annotation" in document:
+        annotation = document["ui_annotation"]
+        if not annotation_is_accepted(document):
+            return {}
+        effects = annotation.get("effects", []) if annotation.get("ui_relevance") == "update" else []
+        return {"_ui_effects": deepcopy(effects)}
     c = document.get('confirmed', {})
     names = {e['native_rule_name'] for e in c.get('events', []) if e.get('native_rule_name')}
     names.update(e['native_rule_name'] for e in c.get('grammar_expansions', []) if e.get('native_rule_name'))
@@ -262,17 +271,22 @@ class PoliceCatalog:
             documents.append(d)
         if not documents:
             return None
-        verified = all(d.get('metadata_status') in VERIFIED for d in documents)
+        native_verified = all(d.get('metadata_status') in VERIFIED for d in documents)
+        semantic_verified = all(annotation_is_accepted(d) for d in documents)
+        verified = native_verified or semantic_verified
         projections = [project(d) for d in documents]
         common = {k: v for k, v in projections[0].items() if all(p.get(k) == v for p in projections[1:])}
+        if semantic_verified:
+            common = {"_ui_effects": common_effects([p.get("_ui_effects", []) for p in projections])}
         first = documents[0]
         c = first.get('confirmed', {})
         a = first.get('semantic_annotation', {})
         meanings = {d.get('semantic_annotation', {}).get('meaning_zh') or
                     d.get('source_interpretation', {}).get('meaning_zh', '') for d in documents}
-        roles = {ROLES[d['category']] for d in documents}
+        roles = {d.get("ui_annotation", {}).get("speaker_role") or ROLES[d['category']] for d in documents}
         utterances = {d.get('confirmed', {}).get('utterance_en', '') for d in documents}
         return dict(asset_id=asset_ids[0], candidate_asset_ids=list(asset_ids), confirmed=verified,
+                    native_association_verified=native_verified, semantic_review_verified=semantic_verified,
                     metadata_status=sorted({d.get('metadata_status', '') for d in documents}),
                     category=first.get('category'), event_system=first.get('event_system'),
                     event_ids=sorted({e['event_id'] for d in documents for e in d.get('confirmed', {}).get('events', [])}),
@@ -285,6 +299,8 @@ class PoliceCatalog:
                     utterance_en=next(iter(utterances)) if len(utterances) == 1 else '',
                     message_intent=a.get('message_intent'), action_phase=a.get('action_phase'),
                     meaning_zh=next(iter(meanings)) if len(meanings) == 1 else '',
+                    normalized_effects=deepcopy(common.get('_ui_effects', [])),
+                    semantic_review_refs=[d.get('ui_annotation', {}).get('review_refs', []) for d in documents],
                     updates=common if verified else {}, alias_metadata_agrees=all(p == projections[0] for p in projections))
 
     def _translate(self, document):
@@ -347,17 +363,20 @@ class PoliceState:
         if stamp < last.get('updatedAt', -1):
             return  # A slower worker cannot undo a newer report.
         delta = report.get('updates', {})
-        if delta.get('clear'):
-            self.status.clear()
-        for k, v in delta.items():
-            if k not in ('clear', 'deployment', 'identity', 'clothing'):
-                self.status[k] = self._mobility(v, stamp) if k == 'mobility' else dict(v, updatedAt=stamp)
-        if 'clothing' in delta:
-            self.status['clothing'] = merge_clothing(self.status.get('clothing'), delta['clothing'], stamp, report.get('subject_id'))
-        if 'deployment' in delta:
-            item = dict(delta['deployment'], updatedAt=stamp, assetId=report.get('asset_id',''))
-            old = self.status.get('deployments', [])
-            self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
+        if "_ui_effects" in delta:
+            apply_reviewed_effects(self, delta["_ui_effects"], stamp, report)
+        else:
+            if delta.get('clear'):
+                self.status.clear()
+            for k, v in delta.items():
+                if k not in ('clear', 'deployment', 'identity', 'clothing'):
+                    self.status[k] = self._mobility(v, stamp) if k == 'mobility' else dict(v, updatedAt=stamp)
+            if 'clothing' in delta:
+                self.status['clothing'] = merge_clothing(self.status.get('clothing'), delta['clothing'], stamp, report.get('subject_id'))
+            if 'deployment' in delta:
+                item = dict(delta['deployment'], updatedAt=stamp, assetId=report.get('asset_id',''))
+                old = self.status.get('deployments', [])
+                self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
         phase = self.status.get('wantedPhase', {}).get('state')
         if phase:
             vehicle = self.status.get('mobility', {})
@@ -376,14 +395,16 @@ class PoliceState:
         # Keep the complete recognized information, even where no HUD fact is defined.
         self.status['lastReport'] = {k: deepcopy(v) for k, v in report.items() if k != 'updates'}
 
-    def _mobility(self, update, stamp):
+    def _mobility(self, update, stamp, *, replace_conflicts=True):
         old = self.status.get('mobility', {})
         # Description pt 1 and pt 2 can supply class/color and model separately.
         # An explicit replacement or conflicting description starts a new vehicle.
-        replace = (update.get('newVehicle') or old.get('mode') != update.get('mode')
+        refinement = (not replace_conflicts and update.get('mode') == 'car'
+                      and old.get('mode') in (None, 'unknown', 'vehicle'))
+        replace = (update.get('newVehicle') or (old.get('mode') != update.get('mode') and not refinement)
                    or update.get('mode') == 'foot'
-                   or any(old.get(k) and update.get(k) and old[k] != update[k]
-                          for k in ('modelKey', 'vehicleClassKey', 'colorKey')))
+                   or (replace_conflicts and any(old.get(k) and update.get(k) and old[k] != update[k]
+                          for k in ('modelKey', 'vehicleClassKey', 'colorKey'))))
         fact = {} if replace else dict(old)
         fact.update({k: v for k, v in update.items() if k not in ('description', 'newVehicle')})
         for key in ('model', 'vehicleClass', 'colorKey', 'modifier', 'era'):
@@ -400,7 +421,38 @@ class PoliceState:
         return fact
 
     def snapshot(self):
-        return deepcopy(self.status) if self.status else None
+        if not self.status:
+            return None
+        result = deepcopy(self.status)
+        # Native data also contains unused third-suspect sentences. Preserve
+        # their canonical facts, while the approved HUD only has two people.
+        for key in ('appearances','clothing'):
+            if key in result:
+                result[key] = [person for person in result[key] if person.get('subjectId') != 'suspect_c']
+        if result.get('appearance',{}).get('subjectId') == 'suspect_c':
+            result.pop('appearance')
+        movement = result.get('mobility',{})
+        if movement.get('mode') in ('swimming','parachute','airborne'):
+            # The approved HUD has a movement bucket and vehicle buckets.
+            # Keep the precise mode in data; reuse its existing movement row.
+            movement['reportedMode'] = movement['mode']
+            movement['mode'] = 'foot'
+        # Interface 1 renders these existing text fields. Preserve a sentence's
+        # possibility in its value without adding QML rows or new HUD states.
+        def qualify(fact, field):
+            text = fact.get(field)
+            if fact.get('certainty') == 'possible' and text and not str(text).startswith(('可能','疑似')):
+                fact[field] = '可能：'+str(text)
+        qualify(result.get('mobility',{}),'description')
+        qualify(result.get('location',{}),'place')
+        qualify(result.get('appearance',{}),'description')
+        for person in result.get('appearances',[]):
+            qualify(person,'description')
+        for person in result.get('clothing',[]):
+            for part in person.get('parts',{}).values():
+                qualify(part,'type')
+                qualify(part,'description')
+        return result
 
 
 def update_from_audio_id(catalog, state, audio_id, *, confirmed, timestamp, occurrence, aliases=(), subject_id=None):
