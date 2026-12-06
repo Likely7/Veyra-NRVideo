@@ -294,13 +294,47 @@ $vsOverride = '--quiet --wait --norestart --nocache ' +
     '--add Microsoft.VisualStudio.Component.Windows11SDK.22621 ' +
     '--includeRecommended --addProductLang En-us'
 
+# winget only lists OpenSSL 3.6.1/3.6.2 (whose downloads the publisher has
+# removed, HTTP 404) and 4.x, but CI builds against 3.x. Install the newest
+# 3.x full (developer) build straight from the publisher, verified with the
+# SHA-256 the publisher lists in its hash manifest.
+function Install-OpenSsl3Direct {
+    $fallback = @{ basever = '3.6.5'; url = 'https://slproweb.com/download/Win64OpenSSL-3_6_5.exe';
+                   sha256 = '8b2fcf66088fa0d13fa5729ef374a182adf72edfffde89089b3b1bf48c3f257f' }
+    $pick = $null
+    try {
+        $manifest = Invoke-RestMethod -Uri 'https://raw.githubusercontent.com/slproweb/opensslhashes/master/win32_openssl_hashes.json' -TimeoutSec 60
+        $pick = $manifest.files.PSObject.Properties.Value |
+            Where-Object { $_.arch -eq 'INTEL' -and $_.bits -eq 64 -and -not $_.light -and $_.installer -eq 'exe' -and $_.basever -like '3.*' } |
+            Sort-Object { [version]$_.basever } -Descending | Select-Object -First 1
+    } catch { Add-BuildLog "OpenSSL hash manifest unavailable: $_" }
+    if (-not $pick) { $pick = $fallback }
+    $exe = Join-Path $env:TEMP ("Win64OpenSSL-" + $pick.basever + ".exe")
+    Say "  Downloading OpenSSL $($pick.basever) (about 250 MB) ..."
+    Add-BuildLog ">> download $($pick.url) -> $exe"
+    $oldProgress = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+    try { Invoke-WebRequest -Uri $pick.url -OutFile $exe -UserAgent 'Mozilla/5.0' -TimeoutSec 1800 }
+    finally { $ProgressPreference = $oldProgress }
+    $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($hash -ne $pick.sha256.ToLowerInvariant()) {
+        Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
+        throw "OpenSSL download failed its checksum (got $hash, expected $($pick.sha256))"
+    }
+    $dir = Join-Path $env:ProgramFiles 'OpenSSL-Win64'
+    $iargs = @('/VERYSILENT', '/SP-', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$dir`"")
+    Add-BuildLog ">> $exe $($iargs -join ' ')"
+    $proc = Start-Process -FilePath $exe -ArgumentList $iargs -Verb RunAs -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { throw "The OpenSSL installer failed (exit code $($proc.ExitCode))" }
+    Remove-Item -LiteralPath $exe -Force -ErrorAction SilentlyContinue
+}
+
 $needs = [System.Collections.Generic.List[object]]::new()
 if (-not (Test-Tool git))    { $needs.Add(@{ Name = 'Git';    Id = 'Git.Git' }) }
 if (-not (Find-Python))      { $needs.Add(@{ Name = 'Python 3.12'; Id = 'Python.Python.3.12' }) }
 if (-not (Test-Tool cmake))  { $needs.Add(@{ Name = 'CMake';  Id = 'Kitware.CMake' }) }
 if (-not (Test-Tool ninja))  { $needs.Add(@{ Name = 'Ninja';  Id = 'Ninja-build.Ninja' }) }
 if (-not ((Test-Tool cargo) -or (Test-Tool rustup))) { $needs.Add(@{ Name = 'Rust (rustup)'; Id = 'Rustlang.Rustup' }) }
-if (-not (Find-OpenSsl))     { $needs.Add(@{ Name = 'OpenSSL 3.6 (developer files)'; Id = 'ShiningLight.OpenSSL.Dev'; Version = '3.6.2' }) }
+if (-not (Find-OpenSsl))     { $needs.Add(@{ Name = 'OpenSSL 3.x (developer files)'; Id = 'ShiningLight.OpenSSL'; Direct = $true }) }
 $vsPath = Find-VsWithVc
 if (-not $vsPath -or -not (Find-Dxc)) {
     $needs.Add(@{ Name = 'Visual Studio 2022 Build Tools (C++ x64 + Windows SDK, ~7 GB)'; Id = 'Microsoft.VisualStudio.2022.BuildTools'; Override = $vsOverride })
@@ -324,6 +358,11 @@ if ($needs.Count -gt 0) {
         if ($n.ContainsKey('Override')) { $wargs += @('--override', $n.Override) }
         # CI builds against OpenSSL 3.x (runner image); pin the same major version.
         if ($n.ContainsKey('Version')) { $wargs += @('--version', $n.Version) }
+        if ($n.ContainsKey('Direct')) {
+            $script:CurrentHint = "Install OpenSSL 3.x for Windows x64 (the full, non-Light installer) by hand from https://slproweb.com/products/Win32OpenSSL.html into C:\Program Files\OpenSSL-Win64, then run again."
+            Install-OpenSsl3Direct
+            continue
+        }
         if ($n.Id -eq 'Microsoft.VisualStudio.2022.BuildTools' -and $vsPath) {
             # Visual Studio is present but misses a component: add it to the existing install.
             $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
