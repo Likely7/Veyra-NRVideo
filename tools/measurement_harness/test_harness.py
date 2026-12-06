@@ -642,6 +642,33 @@ class HostCompareTests(unittest.TestCase):
             self.assertFalse(report["fork_stages_ms"]["available"])
 
 
+    def test_compare_hosts_reads_original_and_fork_inside_the_session_folder(self):
+        # The layout compare-veyra.ps1 and Settings > Compare with original write.
+        with tempfile.TemporaryDirectory() as directory:
+            session = Path(directory) / "2026-12-06_10-00-00"
+            write_host_collection(
+                session / "original", [5, 7, 9], ["8", "NA", "NA"], [10], [10], [], ["Composed: Flip"],
+            )
+            write_host_collection(
+                session / "fork", [4, 6, 8], ["6", "NA", "NA"], [12], [14], [], ["Composed: Flip"],
+            )
+            manifest = session / "fork" / host_compare.MANIFEST_FILE
+            manifest.write_text(json.dumps({
+                "schema": host_compare.COLLECT_SCHEMA, "collector": "veyra-in-app/1", "app": "fork",
+                "exe_name": "veyra_qml_ui.exe", "seconds_requested": 60, "changed_driver_settings": False,
+                "presentmon_started": True, "notes": ["in-app"],
+            }), encoding="utf-8")
+            completed = subprocess.run(
+                [sys.executable, str(HERE / "harness.py"), "compare-hosts", "--work-dir", str(session)],
+                check=False, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            report = json.loads((session / "host-compare.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["metrics"]["presentmon_frame_time_ms"]["delta"]["p50"], -1.0)
+            self.assertEqual(report["apps"]["fork"]["exe_name"], "veyra_qml_ui.exe")
+            self.assertEqual(report["apps"]["fork"]["seconds_requested"], 60)
+            self.assertTrue((session / "host-compare.md").is_file())
+
 class CollectorScriptTests(unittest.TestCase):
     def test_windows_script_is_query_only_and_matches_the_csv_contract(self):
         text = (HERE / "collect-compare.ps1").read_text(encoding="utf-8")
@@ -670,6 +697,19 @@ class CollectorScriptTests(unittest.TestCase):
         self.assertIn("2560", readme)
         self.assertIn("200 Hz", readme)
         self.assertIn("collect-compare.ps1", readme)
+
+    def test_one_command_wrapper_drives_the_collector_and_stays_query_only(self):
+        text = (HERE / "compare-veyra.ps1").read_text(encoding="utf-8")
+        self.assertIn("collect-compare.ps1", text)
+        self.assertIn("Compare with original", text)
+        code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        self.assertIn("App = $App", code)
+        self.assertIn("Compare = $true", code)
+        for forbidden in ("--restart_as_admin", "-lgc", "-lmc", "persistence-mode", "Stop-Process", "RunAs"):
+            self.assertNotIn(forbidden, code)
+        readme = (HERE / "README.md").read_text(encoding="utf-8")
+        self.assertIn("compare-veyra.ps1", readme)
+        self.assertIn("Settings > Compare with original", readme)
 
 
 if __name__ == "__main__":

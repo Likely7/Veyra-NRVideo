@@ -12,6 +12,27 @@ As contas de GPU repetem o código do produto:
 
 O relatório sai em `report.json`, schema `veyra-measurement-harness/1`.
 
+## Quick start (English)
+
+**Original Veyra vs this fork, easiest route:** in the app, open Settings > Compare with original. Choose the original `veyra_qml_ui.exe`, press **Open original** and **Measure**, close it, then press **Measure this build**. The page shows both sides and the difference, and writes a session folder in `Documents\Veyra Compare\` in the layout below. The app samples per-process CPU and working set and a query-only `nvidia-smi` row once a second. When PresentMon is installed, it also records PresentMon.
+
+**Same thing from a terminal**, in one command (60 s per side by default):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\measurement_harness\compare-veyra.ps1 `
+  -OriginalExe 'C:\Program Files\Veyra\veyra_qml_ui.exe' -ForkExe 'D:\VeyraFork\veyra_qml_ui.exe'
+```
+
+`compare-veyra.ps1` opens each install (unless `-NoLaunch` is passed) and waits for Enter so you can set up the same input. It then runs `collect-compare.ps1` for the original and for the fork, and writes and opens `host-compare.md`. Options: `-Seconds`, `-WorkDir`, `-PresentMon`, `-StartDelay`, `-NoOpen`, `-Python`.
+
+**Full report for any session folder** (from the app or the script). `--original` and `--fork` default to `<work-dir>/original` and `<work-dir>/fork`:
+
+```powershell
+py -3 tools\measurement_harness\harness.py compare-hosts --work-dir "C:\Users\me\Documents\Veyra Compare\2026-12-06_10-00-00"
+```
+
+The rest of this file (in Portuguese) defines every number, as well as the trace, log and image tools.
+
 ## Como rodar
 
 Na raiz do repositório, com Python 3.10+ e NumPy:
