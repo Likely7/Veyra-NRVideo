@@ -11,8 +11,7 @@ cd /d "%~dp0"
 title Building CodyKoInABox's Veyra
 
 set "PWSH="
-where pwsh >nul 2>&1 && set "PWSH=pwsh"
-if not defined PWSH if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "PWSH=%ProgramFiles%\PowerShell\7\pwsh.exe"
+call :findpwsh
 if defined PWSH goto run
 
 echo PowerShell 7 is needed for the build and is not installed yet.
@@ -24,12 +23,26 @@ if errorlevel 1 (
 )
 echo Installing PowerShell 7 with winget...
 winget install --id Microsoft.PowerShell --exact --source winget --accept-package-agreements --accept-source-agreements
-if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "PWSH=%ProgramFiles%\PowerShell\7\pwsh.exe"
+call :findpwsh
 if not defined PWSH (
-  echo PowerShell 7 could not be installed. Install it from https://aka.ms/powershell and run this file again.
+  rem winget updates PATH in the registry, but this window still has the old
+  rem PATH. Re-read it from the registry and look again.
+  for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"`) do set "PATH=%%P;%PATH%"
+  call :findpwsh
+)
+if not defined PWSH (
+  echo PowerShell 7 seems to be installed, but this window cannot find it yet.
+  echo Close this window and double-click Build-Veyra.cmd again.
+  echo If that still fails, install it from https://aka.ms/powershell and run this file again.
   pause
   exit /b 1
 )
+goto run
+
+:findpwsh
+where pwsh >nul 2>&1 && (set "PWSH=pwsh" & exit /b 0)
+for %%D in ("%ProgramFiles%\PowerShell\7" "%ProgramFiles%\PowerShell\7-preview" "%LOCALAPPDATA%\Microsoft\PowerShell" "%LOCALAPPDATA%\Microsoft\WindowsApps") do if exist "%%~D\pwsh.exe" (set "PWSH=%%~D\pwsh.exe" & exit /b 0)
+exit /b 0
 
 :run
 "%PWSH%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\build-veyra-easy.ps1" %*
