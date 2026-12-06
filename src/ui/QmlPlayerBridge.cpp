@@ -172,6 +172,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     });
     capabilityTimer->start(2000);
     applyPreference(QStringLiteral("gpuPriority"));
+    applyPreference(QStringLiteral("preciseSystemTimer"));
     impl_->obsRunning=qApp&&qApp->property("veyraObsAtStartup").toBool();
     updateLiveCompanionCompat();
     applyCoRunningCap();

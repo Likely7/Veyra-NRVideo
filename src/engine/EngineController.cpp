@@ -156,6 +156,18 @@ bool adapterIsAda(const gfx::AdapterInfo& adapter) {
     return adapter.description.find(L"RTX 40") != std::wstring::npos ||
         adapter.description.find(L"Ada Generation") != std::wstring::npos;
 }
+// VEYRA_VFG_OVERLAP=0|1 overrides the vfgOverlapCapture preference for A/B runs.
+// The environment is fixed for the process, so read it once instead of on every
+// frame of the live loop (twice per frame before).
+bool vfgOverlapCaptureEnabled(bool preference) {
+    static const int envOverride = [] {
+        wchar_t value[8]{};
+        const DWORD length = GetEnvironmentVariableW(L"VEYRA_VFG_OVERLAP", value, 8);
+        if (length == 0 || length >= 8) return -1;
+        return (length == 1 && value[0] == L'0') ? 0 : 1;
+    }();
+    return envOverride < 0 ? preference : envOverride == 1;
+}
 bool vfgWantsFastFallback(const EnhancementSettings& s, bool isImage, bool avoidVfgMedium, bool isAda) {
     if (isImage || s.frameGenerationBackend != FrameGenerationBackend::Vfg || s.multiplier < 2) return false;
     if (GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT", nullptr, 0) != 0) return false;
@@ -301,6 +313,7 @@ bool EngineController::setPlaybackRate(double rate){
     requestedPlaybackRate_=rate;snapshot_.playbackRate=rate;
     if(seekSeconds_<0){snapshot_.seekTarget=snapshot_.position;++snapshot_.seekRequested;seekSeconds_=snapshot_.position;}
     veyra::log::info("playback-rate",std::format("requested {:.2f}x at {:.3f}s",rate,snapshot_.position));
+    idleWake_.notify();
     return true;
 }
 void EngineController::setFullscreenMemoryProtection(bool enabled){
@@ -368,14 +381,15 @@ void EngineController::stop(){
      snapshot_.captureEnhancementLoading=false;
      if(!busy_)pending_=[this]{prewarmed_.reset();};}
     wake_.notify_one();
+    idleWake_.notify();
 }
-void EngineController::pause(bool p){paused_=p;std::lock_guard lock(mutex_);if(snapshot_.running)snapshot_.transport=p?TransportState::Paused:TransportState::Playing;}
+void EngineController::pause(bool p){paused_=p;idleWake_.notify();std::lock_guard lock(mutex_);if(snapshot_.running)snapshot_.transport=p?TransportState::Paused:TransportState::Playing;}
 void EngineController::setVolume(float gain,bool mute){if(!std::isfinite(gain))return;volume_=std::clamp(gain,0.0f,1.0f);muted_=mute;}
 bool EngineController::selectAudioTrack(uint64_t session,int streamIndex){
     std::lock_guard lock(mutex_);
     if(session!=snapshot_.sessionId||!snapshot_.running||snapshot_.failed||snapshot_.capture||snapshot_.image)return false;
     if(std::none_of(snapshot_.audioTracks.begin(),snapshot_.audioTracks.end(),[&](const auto& t){return t.streamIndex==streamIndex;}))return false;
-    pendingAudioSession_=session;pendingAudioTrack_=streamIndex;return true;
+    pendingAudioSession_=session;pendingAudioTrack_=streamIndex;idleWake_.notify();return true;
 }
 bool EngineController::requestSettings(EnhancementSettings s,std::optional<ChainRuntimeOrder> order,uint64_t* acceptedRevision){
     if(!s.validate().empty()){veyra::log::warn("settings","invalid whole settings transaction rejected");status(L"The whole set of settings is invalid; nothing was applied",false);return false;}
@@ -429,11 +443,13 @@ uint64_t EngineController::publishSettingsRequest(EnhancementSettings s, std::op
     if(s==desired_&&order==desiredNodeOrder_)return desired_.revision;
     if(!s.sameVideoConfiguration(desired_)||order!=desiredNodeOrder_)s.revision=++nextRevision_;
     desiredNodeOrder_=order;desired_=s;snapshot_.desired=s;snapshot_.applying=snapshot_.applied!=desired_;
+    idleWake_.notify();
     return s.revision;
 }
 void EngineController::saveFrame(const std::wstring& path,uint64_t requiredRevision,sink::HdrScreenshotMode hdrMode){
     std::lock_guard lock(mutex_);savePath_=path;saveRevision_=requiredRevision;saveHdrMode_=hdrMode;
     snapshot_.savedFramePath.clear();snapshot_.savedFrameSecondaryPath.clear();snapshot_.savedFrameConvertedToSdr=false;
+    idleWake_.notify();
 }
 bool EngineController::requestRecording(const RecordingSettings& options,std::wstring& error){return recorder_->start(options,error);}
 void EngineController::stopRecording(){recorder_->stop();}
@@ -472,6 +488,7 @@ void EngineController::requestPresentation(PresentationSettings settings){
     }
     if(presentation_==settings)return;
     presentation_=settings;++presentationRevision_;
+    idleWake_.notify();
 }
 bool EngineController::setConsoleRenderMode(ConsoleRenderMode mode) {
     std::lock_guard lock(mutex_);
@@ -2486,7 +2503,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!result){
                         capturePreviewWindow.dispatchMessages();
                         const auto idleStart=Clock::now();
-                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                        // Same 10 ms bound as the old sleep, but the driver thread's
+                        // result ends the wait at once (sleep_for(10) was ~15.6 ms
+                        // at the default system tick and always ran to the end).
+                        captureDriver->waitForResult(std::chrono::milliseconds(10));
                         loopTrace.excludeIdle(Clock::now()-idleStart);
                         continue;
                     }
@@ -2508,7 +2528,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                 }
                 if(captureRetryAt){
-                    if(Clock::now()<*captureRetryAt){const auto idleStart=Clock::now();std::this_thread::sleep_for(std::chrono::milliseconds(20));loopTrace.excludeIdle(Clock::now()-idleStart);continue;}
+                    if(const auto now=Clock::now();now<*captureRetryAt){
+                        // Wait out the reconnect backoff in slices of at most 20 ms, but
+                        // never past the retry time, and let stop()/control calls end
+                        // the wait at once (sleep_for(20) could overshoot by a tick).
+                        const auto idleStart=now;
+                        idleWake_.waitFor(std::min<Clock::duration>(*captureRetryAt-now,std::chrono::milliseconds(20)));
+                        loopTrace.excludeIdle(Clock::now()-idleStart);continue;
+                    }
                     captureRetryAt.reset();
                     captureRetries.attemptStarted();
                     {std::lock_guard lock(mutex_);snapshot_.captureReconnectAttempts=captureRetries.attempts();}
@@ -3005,8 +3032,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(hasOutput&&graph->resolveGeneration(out))completeReset(out.batch.identity);
                     // Poll live view/size changes at 50 ms; unchanged flip
                     // buffers are retained without commands or another Present.
+                    // Control calls (resume, seek, settings, view, save, stop)
+                    // wake this wait at once instead of after the full poll.
                     const auto idleStarted=Clock::now();
-                    std::this_thread::sleep_for(std::chrono::milliseconds(refreshPausedFrame_?1:50));
+                    idleWake_.waitFor(std::chrono::milliseconds(refreshPausedFrame_?1:50));
                     loopTrace.excludeIdle(Clock::now()-idleStarted);
                     continue;
                 }
@@ -3056,10 +3085,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // dropped at their deadline instead of being shown into the next slot.
                             const bool videoDone=pendingCompletions.size()==1&&pendingCompletions[0]->output.videoFenceObject&&
                                 pipeline::fenceComplete(pendingCompletions[0]->output.videoFenceObject.Get(),pendingCompletions[0]->output.videoFenceValue);
-                            bool overlap=options.settings.vfgOverlapCapture;
-                            wchar_t overlapEnv[8]{};
-                            const DWORD overlapEnvLen=GetEnvironmentVariableW(L"VEYRA_VFG_OVERLAP",overlapEnv,8);
-                            if(overlapEnvLen>0&&overlapEnvLen<8)overlap=!(overlapEnvLen==1&&overlapEnv[0]==L'0');
+                            const bool overlap=vfgOverlapCaptureEnabled(options.settings.vfgOverlapCapture);
                             const bool earlyIngestAllowed=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg
                                 ?pipeline::vfgOverlapIngestAllowed(pipeline::VfgOverlapIngest{
                                     overlap,fgRunning,true,presentSinkFrameGeneration(options.settings.frameGenerationBackend),
@@ -4798,10 +4824,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     overloadGuardIntervalMs=isCapture?sourceIntervalMs:sourceIntervalMs/std::max(0.01,double(playbackRate));
                     const double loadRatioNow=(isCapture&&nominalPhaseInterval>0)?
                         fgBudget.predicted(host100ns(),false).value_or(0.0)/(double(nominalPhaseInterval)/10000.0):0.0;
-                    bool vfgOverlapOn=options.settings.vfgOverlapCapture;
-                    wchar_t vfgOverlapEnv[8]{};
-                    const DWORD vfgOverlapEnvLen=GetEnvironmentVariableW(L"VEYRA_VFG_OVERLAP",vfgOverlapEnv,8);
-                    if(vfgOverlapEnvLen>0&&vfgOverlapEnvLen<8)vfgOverlapOn=!(vfgOverlapEnvLen==1&&vfgOverlapEnv[0]==L'0');
+                    const bool vfgOverlapOn=vfgOverlapCaptureEnabled(options.settings.vfgOverlapCapture);
                     const bool vfgDropLate=vfgOverlapOn&&isCapture&&options.fg&&
                         options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&nominalPhaseInterval>0&&
                         !fgBudget.sustainableForInterval(host100ns(),nominalPhaseInterval,livePresentGpu.p95(),0.0);

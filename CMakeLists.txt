@@ -83,6 +83,39 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(VeyraWarnings)
 include(VeyraShaders)
 
+# ---------------------------------------------------------------------------
+# Release code generation. Must come before the first target: the IPO
+# variables only initialise targets created after them.
+# ---------------------------------------------------------------------------
+# Whole-program optimisation (/GL + /LTCG): lets MSVC inline and specialise
+# across translation units and static libraries (engine -> pipeline -> gfx ->
+# base), which a per-object build cannot. No source or behaviour change.
+option(VEYRA_ENABLE_LTO "Link-time code generation (/GL + /LTCG) for Release and RelWithDebInfo" ON)
+if(VEYRA_ENABLE_LTO)
+  include(CheckIPOSupported)
+  check_ipo_supported(RESULT VEYRA_IPO_SUPPORTED OUTPUT VEYRA_IPO_OUTPUT LANGUAGES C CXX)
+  if(VEYRA_IPO_SUPPORTED)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)
+    message(STATUS "Veyra: link-time code generation enabled for optimised configurations")
+  else()
+    message(STATUS "Veyra: link-time code generation unavailable: ${VEYRA_IPO_OUTPUT}")
+  endif()
+endif()
+if(MSVC)
+  # /Gw puts each global in its own COMDAT so the linker drops unreferenced
+  # data (pairs with /GL). Code generation only; no semantic change.
+  add_compile_options("$<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:Release,RelWithDebInfo>>:/Gw>")
+endif()
+# Opt-in: let the compiler auto-vectorise with AVX2 (any Intel since Haswell,
+# any AMD since Excavator/Zen, e.g. the i9-9900K this fork targets). The
+# binary then crashes on CPUs without AVX2, so it stays off by default.
+option(VEYRA_CPU_AVX2 "Compile C/C++ with /arch:AVX2 (binary requires an AVX2 CPU)" OFF)
+if(VEYRA_CPU_AVX2 AND MSVC)
+  add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/arch:AVX2>")
+  message(STATUS "Veyra: /arch:AVX2 enabled; the build requires an AVX2-capable CPU")
+endif()
+
 # NVIDIA's static NGX core shim (nvsdk_ngx_s*.lib) is built against the
 # static CRT (MT/MTd); match it for the diagnostic tools that link it.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -1088,6 +1121,18 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_features(veyra_decode_packet_buffer_tests PRIVATE cxx_std_20)
   target_include_directories(veyra_decode_packet_buffer_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_test(NAME veyra_decode_packet_buffer COMMAND veyra_decode_packet_buffer_tests)
+  add_executable(veyra_idle_wake_tests tests/unit/IdleWakeTests.cpp)
+  target_compile_features(veyra_idle_wake_tests PRIVATE cxx_std_20)
+  target_include_directories(veyra_idle_wake_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_idle_wake COMMAND veyra_idle_wake_tests)
+  # CI builds an explicit list of unit-test targets; build this one with the
+  # live timing tests so ctest finds its executable.
+  add_dependencies(veyra_live_timing_tests veyra_idle_wake_tests)
+  add_executable(veyra_timer_resolution_tests tests/unit/TimerResolutionRequestTests.cpp)
+  target_compile_features(veyra_timer_resolution_tests PRIVATE cxx_std_20)
+  target_include_directories(veyra_timer_resolution_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_timer_resolution COMMAND veyra_timer_resolution_tests)
+  add_dependencies(veyra_live_timing_tests veyra_timer_resolution_tests)
   add_executable(veyra_control_paint_tests tests/integration/ControlPaintTests.cpp)
   target_compile_features(veyra_control_paint_tests PRIVATE cxx_std_20)
   target_compile_definitions(veyra_control_paint_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)

@@ -11,8 +11,22 @@
 #include "veyra/gfx/RifeDmlBackend.h"
 #include "veyra/pipeline/VfgAmdDmlBackend.h"
 #include "veyra/ui/UpdateChecker.h"
+#include "veyra/base/TimerResolutionRequest.h"
+#include <windows.h>
+#include <mmsystem.h>
+#pragma comment(lib, "winmm.lib")
 
 namespace veyra::ui {
+namespace {
+// Process-wide 1 ms timer request behind the opt-in "preciseSystemTimer"
+// preference (default off). Released at exit by the static destructor.
+base::TimerResolutionRequest& preciseSystemTimer() {
+    static base::TimerResolutionRequest request(
+        [](unsigned period) { return unsigned(timeBeginPeriod(period)); },
+        [](unsigned period) { return unsigned(timeEndPeriod(period)); });
+    return request;
+}
+}
 // --- shell preferences -------------------------------------------------------
 bool QmlPlayerBridge::reducedMotion() const { return impl_->facade.reducedMotion(); }
 int QmlPlayerBridge::uiDeviceGeneration() const { return impl_->uiDeviceGeneration; }
@@ -409,7 +423,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    // Node canvas: left-drag pan for a keyboard or trackpad with no middle button.
                                    "nodeHandPan",
                                    "sourcePresetMemory", "playlistPinned", "fgBorderGuard", "fgAntiFlicker", "amdFlowPyramid", "amdFlowObject",
-                                   "vfgPerfOptimized", "fsr4Win10Unlock", "autoWindowsHdr", "proMetersCollapsed"};
+                                   "vfgPerfOptimized", "fsr4Win10Unlock", "autoWindowsHdr", "proMetersCollapsed",
+                                   // Settings -> Performance -> Precise system timer (opt-in, default off).
+                                   "preciseSystemTimer"};
     QVariant stored;
     if (ranges.contains(key)) {
         bool ok = false; const int n = value.toInt(&ok);
@@ -595,6 +611,13 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         gfx::requestGpuPriority(value==QLatin1String("normal")?gfx::GpuPriority::Normal:
                                 value==QLatin1String("realtime")?gfx::GpuPriority::Realtime:
                                 value==QLatin1String("high")?gfx::GpuPriority::High:automaticGpuPriority(impl_->presentation.fullscreen),!explicitClass);
+    }
+    if(key==QLatin1String("preciseSystemTimer")){
+        const bool wanted=impl_->prefBool("preciseSystemTimer",false);
+        const bool held=preciseSystemTimer().set(wanted);
+        if(wanted||held)veyra::log::info("timer-resolution",std::format("precise system timer wanted={} held={} periodMs={}",wanted,held,preciseSystemTimer().periodMs()));
+        if(wanted&&!held)emit notice(tr("Windows refused the 1 ms timer; the default timer stays in use"),true);
+        return;
     }
     if(key==QLatin1String("overlayCompat"))updateLiveCompanionCompat();
     if(key==QLatin1String("obsCompat"))applyCoRunningCap();

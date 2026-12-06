@@ -190,6 +190,12 @@ private:
     bool ensureExtradata(IMFSample* sample, const uint8_t* data, size_t size);
     bool createOutputSample(IMFSample** sample);
     bool waitEvents();
+    // Pause between async MFT event polls. sleep_for(1 ms) rounds up to the
+    // system tick (15.6 ms by default: the app does not raise the global timer
+    // resolution), which let a single encode wait a whole frame for
+    // METransformNeedInput. A high-resolution waitable timer sleeps ~0.25 ms.
+    void pauseBetweenEventPolls();
+    HANDLE eventPollTimer_=nullptr;
     bool drainOutputs(bool waitForOutput);
     bool writeSample(IMFSample* sample);
     bool convertToNv12(unsigned frameSlot,bool generated);
@@ -558,6 +564,14 @@ bool MfVideoEncoder::createOutputSample(IMFSample** sample){
     return true;
 }
 
+void MfVideoEncoder::pauseBetweenEventPolls(){
+    if(!eventPollTimer_)eventPollTimer_=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
+    LARGE_INTEGER due{};due.QuadPart=-2500; // 0.25 ms, relative, in 100 ns units
+    if(eventPollTimer_&&SetWaitableTimer(eventPollTimer_,&due,0,nullptr,nullptr,FALSE)&&
+       WaitForSingleObject(eventPollTimer_,2)!=WAIT_FAILED)return;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+
 bool MfVideoEncoder::waitEvents(){
     const auto start=GetTickCount64();
     for(;;){
@@ -570,7 +584,7 @@ bool MfVideoEncoder::waitEvents(){
                 log::error("mf-encoder","timeout waiting for an encoder MFT event");
                 return false;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            pauseBetweenEventPolls();
             continue;
         }
         if(FAILED(hr)){
@@ -903,6 +917,7 @@ void MfVideoEncoder::close(){
     convert_=ComputePass{};
     y_.Reset();uv_.Reset();yRead_.Reset();uvRead_.Reset();
     if(fenceEvent_){CloseHandle(fenceEvent_);fenceEvent_=nullptr;}
+    if(eventPollTimer_){CloseHandle(eventPollTimer_);eventPollTimer_=nullptr;}
     if(mfAcquired_){releaseMediaFoundation();mfAcquired_=false;}
 }
 } // namespace
