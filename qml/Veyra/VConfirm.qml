@@ -13,9 +13,9 @@ Item {
     property string title: ""
     property string text: ""
     property string glyph: "info"
-    property string acceptText: qsTr("确定")
+    property string acceptText: qsTr("OK")
     property bool acceptEnabled: true
-    property string rejectText: qsTr("取消")
+    property string rejectText: qsTr("Cancel")
     property bool shown: false
     // Wider cards and custom content (the design's 列表 / 节点 comparison) go
     // between the text and the buttons.
@@ -30,16 +30,16 @@ Item {
     function ask(titleText, bodyText, acceptLabel, action) {
         title = titleText
         text = bodyText || ""
-        acceptText = acceptLabel || qsTr("确定")
+        acceptText = acceptLabel || qsTr("OK")
         pendingAction = action || null
         open()
     }
     // The shared copy for deleting or resetting a layer or node (no undo).
     function askRemove(name, bodyText, action) {
-        ask(qsTr("删除%1？").arg(name), bodyText, qsTr("删除"), action)
+        ask(qsTr("Delete %1?").arg(name), bodyText, qsTr("Delete"), action)
     }
     function askReset(name, action) {
-        ask(qsTr("恢复%1的默认参数？").arg(name), qsTr("当前调整会被覆盖，无法撤销。"), qsTr("恢复默认"), action)
+        ask(qsTr("Restore the defaults of %1?").arg(name), qsTr("Your current adjustments will be replaced. This cannot be undone."), qsTr("Reset to default"), action)
     }
     function accept() {
         const action = pendingAction

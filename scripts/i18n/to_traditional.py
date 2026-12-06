@@ -57,6 +57,9 @@ def to_traditional(text):
 
 
 def main():
+    # CodyKoInABox Edition is English-only. Do not recreate a zh-TW column.
+    print('CodyKoInABox Edition is English-only; zh-TW is not generated.')
+    return
     data = json.loads(CATALOG.read_text(encoding='utf-8'))
     filled = 0
     for e in data['entries']:

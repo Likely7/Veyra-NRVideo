@@ -54,21 +54,21 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 8
                 Text {
-                    text: qsTr("一键适配")
+                    text: qsTr("One-click setup")
                     color: Theme.t1
                     font.family: Theme.fontUi; font.pixelSize: Theme.fsH3; font.weight: Font.DemiBold
                 }
                 Item { Layout.fillWidth: true }
                 VButton {
                     objectName: "capture-auto-adapt-close"
-                    ghost: true; icon: true; iconName: "x"; tip: qsTr("收起")
+                    ghost: true; icon: true; iconName: "x"; tip: qsTr("Collapse")
                     onClicked: panel.open = false
                 }
             }
             Text {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("按这张采集卡支持的格式和你的屏幕给出几套采集方案。不选 MJPEG，优先 60 帧采集；选好后点「连接并开始」。")
+                text: qsTr("Suggests capture plans from this card’s formats and your monitor. MJPEG is avoided and 60 fps capture preferred; then press “Connect and start”.")
                 color: Theme.t2
                 font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
             }
@@ -79,7 +79,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 6
                 Text {
-                    text: qsTr("检测到 %1 张采集卡，先选择要适配的一张：").arg(panel.deviceCount)
+                    text: qsTr("%1 capture cards found — pick the one to set up first:").arg(panel.deviceCount)
                     color: Theme.t1
                     font.family: Theme.fontUi; font.pixelSize: Theme.fsBody
                 }
@@ -111,7 +111,7 @@ ColumnLayout {
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        text: qsTr("采集卡：") + (veyra.captureDeviceLabel || "—")
+                        text: qsTr("Capture card: ") + (veyra.captureDeviceLabel || "—")
                         color: Theme.t1
                         font.family: Theme.fontUi; font.pixelSize: Theme.fsBody
                     }
@@ -119,14 +119,14 @@ ColumnLayout {
                         objectName: "capture-auto-adapt-switch-device"
                         visible: panel.deviceCount >= 2
                         ghost: true
-                        text: qsTr("换一张")
+                        text: qsTr("Another card")
                         onClicked: panel.deviceChosen = false
                     }
                 }
                 Text {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: qsTr("当前屏幕：") + (panel.result.display ? panel.result.display.label : "—")
+                    text: qsTr("Monitor: ") + (panel.result.display ? panel.result.display.label : "—")
                     color: Theme.t2
                     font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
                 }
@@ -134,20 +134,20 @@ ColumnLayout {
                     Layout.fillWidth: true
                     visible: !!panel.result.ready
                     wrapMode: Text.WordWrap
-                    text: qsTr("识别为：") + (panel.result.tierLabel || "")
+                    text: qsTr("Recognised as: ") + (panel.result.tierLabel || "")
                     color: Theme.t2
                     font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
                 }
                 Text {
                     Layout.topMargin: 4
-                    text: qsTr("游戏帧率（决定去除重复帧的方式）")
+                    text: qsTr("Game frame rate (sets duplicate-frame removal)")
                     color: Theme.t1
                     font.family: Theme.fontUi; font.pixelSize: Theme.fsBody
                 }
                 VSeg {
                     objectName: "capture-auto-adapt-game"
-                    options: [{id: "2", label: qsTr("稳定 30 帧")}, {id: "3", label: qsTr("30 帧但会掉帧")},
-                              {id: "1", label: qsTr("60 帧")}, {id: "0", label: qsTr("不确定")}]
+                    options: [{id: "2", label: qsTr("Steady 30 fps")}, {id: "3", label: qsTr("30 fps with drops")},
+                              {id: "1", label: qsTr("60 fps")}, {id: "0", label: qsTr("Not sure")}]
                     current: String(panel.game)
                     onPicked: id => panel.game = Number(id)
                 }
@@ -156,19 +156,19 @@ ColumnLayout {
                     spacing: 6
                     VSpinner {}
                     Text {
-                        text: qsTr("正在读取采集卡支持的格式…")
+                        text: qsTr("Reading the formats this card supports…")
                         color: Theme.t2
                         font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
                     }
                 }
                 DialogNote {
                     visible: !panel.result.busy && !panel.result.ready
-                    text: veyra.captureDevices.length === 0 ? qsTr("未检测到采集设备")
-                                                            : qsTr("还没有读到这张卡的格式：点上方“刷新设备”后再试")
+                    text: veyra.captureDevices.length === 0 ? qsTr("No capture device detected")
+                                                            : qsTr("This card’s formats have not been read yet: press “Refresh devices” above and try again")
                 }
                 DialogNote {
                     visible: !!panel.result.ready && panel.plans.length === 0
-                    text: qsTr("这张卡没有可用的采集格式，请检查驱动或换一个接口")
+                    text: qsTr("This card reports no usable capture format; check the driver or try another port")
                 }
 
                 Repeater {
@@ -205,13 +205,13 @@ ColumnLayout {
                                         required property int index
                                         text: modelData
                                         kind: index === 0 && card.modelData.recommended ? "acc"
-                                              : modelData === qsTr("高延迟") ? "warn" : ""
+                                              : modelData === qsTr("High latency") ? "warn" : ""
                                     }
                                 }
                                 Item { Layout.fillWidth: true }
                                 VButton {
                                     objectName: "capture-auto-adapt-apply-" + card.modelData.id
-                                    text: card.modelData.selected ? qsTr("已应用") : qsTr("应用")
+                                    text: card.modelData.selected ? qsTr("Applied") : qsTr("Apply")
                                     primary: !card.modelData.selected && card.modelData.recommended
                                     enabled: card.modelData.available && !veyra.captureQueryBusy
                                     onClicked: veyra.applyCaptureAutoAdapt(card.modelData.key, card.modelData.colorSpace, card.modelData.contentRate)

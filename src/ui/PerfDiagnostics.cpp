@@ -108,14 +108,14 @@ QJsonValue simpleValue(const QVariant& value) {
 }
 
 QString causeText(const QString& id) {
-    if (id == QLatin1String("input")) return PerfDiagnostics::tr("输入断档（采集或解码没按时送来新画面）");
-    if (id == QLatin1String("engine")) return PerfDiagnostics::tr("引擎排队（CPU 侧处理晚了）");
-    if (id == QLatin1String("gpu")) return PerfDiagnostics::tr("GPU 处理超时");
-    if (id == QLatin1String("present")) return PerfDiagnostics::tr("送显调用阻塞（驱动、系统或叠加层）");
-    if (id == QLatin1String("pacing")) return PerfDiagnostics::tr("节拍等待");
-    if (id == QLatin1String("discard")) return PerfDiagnostics::tr("生成帧被跳过或丢弃（补帧没赶上）");
-    if (id == QLatin1String("reset")) return PerfDiagnostics::tr("重建（改设置、切换或跳转）");
-    return PerfDiagnostics::tr("未能归因");
+    if (id == QLatin1String("input")) return PerfDiagnostics::tr("Input gap (capture or decoding did not deliver a new frame on time)");
+    if (id == QLatin1String("engine")) return PerfDiagnostics::tr("Engine queue (CPU-side processing late)");
+    if (id == QLatin1String("gpu")) return PerfDiagnostics::tr("GPU processing ran late");
+    if (id == QLatin1String("present")) return PerfDiagnostics::tr("Present call blocked (driver, system or overlay)");
+    if (id == QLatin1String("pacing")) return PerfDiagnostics::tr("Pacing wait");
+    if (id == QLatin1String("discard")) return PerfDiagnostics::tr("Generated frames skipped or discarded (frame generation fell behind)");
+    if (id == QLatin1String("reset")) return PerfDiagnostics::tr("Rebuild (setting change, switch or seek)");
+    return PerfDiagnostics::tr("Not attributed");
 }
 
 QString formatCompactNumber(double value, int maxDecimals) {
@@ -159,13 +159,13 @@ QVariantMap buildScanoutSummary(const QJsonObject& scanout, bool noFrames) {
 
     QString verdictText;
     if (verdict == QLatin1String("pass")) {
-        verdictText = P::tr("通过 · 无丢帧");
+        verdictText = P::tr("Pass · No drops");
     } else if (verdict == QLatin1String("warn")) {
-        verdictText = drops > 0 ? P::tr("存在上屏丢帧") : P::tr("上屏波动偏大");
+        verdictText = drops > 0 ? P::tr("Scanout drops") : P::tr("Scanout pacing unstable");
     } else if (verdict == QLatin1String("fail")) {
-        verdictText = drops > 0 ? P::tr("上屏丢帧异常") : P::tr("真实上屏异常");
+        verdictText = drops > 0 ? P::tr("Scanout drops detected") : P::tr("Scanout degraded");
     } else {
-        verdictText = P::tr("未测量");
+        verdictText = P::tr("Not measured");
     }
 
     QString metricsText;
@@ -173,26 +173,26 @@ QVariantMap buildScanoutSummary(const QJsonObject& scanout, bool noFrames) {
     if (supported) {
         const QString fpsText = fpsMean > 0.0 ? QString::number(fpsMean, 'f', 1) : QStringLiteral("—");
         const QString low1Text = low1FpsP50 > 0.0 ? QString::number(low1FpsP50, 'f', 1) : QStringLiteral("—");
-        metricsText = P::tr("上屏 %1 fps · 1% low %2 · 丢帧 %3 · 重复 %4")
+        metricsText = P::tr("Display %1 fps · 1% low %2 · Drops %3 · Repeats %4")
                           .arg(fpsText)
                           .arg(low1Text)
                           .arg(drops)
                           .arg(repeats);
         if (composed && drops > 0) {
-            detail = P::tr("检测到系统合成，全屏可避免被顶掉");
+            detail = P::tr("System composition detected · Fullscreen avoids dropped frames");
         } else if (displayLockActive && refreshHz > 0.0) {
-            detail = P::tr("%1 Hz 固定刷新 · 锁帧已生效").arg(formatCompactNumber(refreshHz, 2));
+            detail = P::tr("%1 Hz fixed refresh · Display lock active").arg(formatCompactNumber(refreshHz, 2));
         } else if (displayLockActive) {
-            detail = P::tr("固定刷新锁帧已生效");
+            detail = P::tr("Fixed-refresh display lock active");
         } else if (multiRepeats > 0) {
-            detail = P::tr("连续重复 ≥3 次刷新：%1 次").arg(multiRepeats);
+            detail = P::tr("Stalls repeating ≥3 refreshes: %1").arg(multiRepeats);
         }
     } else if (unsupportedReason == QLatin1String("tearing")) {
-        detail = P::tr("允许撕裂模式下无法统计真实上屏");
+        detail = P::tr("True display scanout cannot be measured in Allow tearing mode");
     } else if (unsupportedReason == QLatin1String("xess")) {
-        detail = P::tr("XeSS 模式下无法统计真实上屏");
+        detail = P::tr("True display scanout cannot be measured in XeSS mode");
     } else {
-        detail = P::tr("当前会话未采集到真实上屏数据");
+        detail = P::tr("No true display scanout data was captured in this session");
     }
 
     QVariantMap out;
@@ -223,36 +223,36 @@ QVariantMap buildScanoutSummary(const QJsonObject& scanout, bool noFrames) {
 // in Chinese with the same rule IDs (docs/PERF_DIAGNOSTICS.md).
 std::pair<QString, QString> findingText(const QString& id, const QJsonObject& params) {
     using P = PerfDiagnostics;
-    if (id == QLatin1String("R1")) return {P::tr("NVIDIA Smooth Motion 正作用于 Veyra"), P::tr("在 NVIDIA App → 图形 → 程序设置里对 Veyra（veyra_qml_ui.exe）关闭 Smooth Motion。")};
-    if (id == QLatin1String("R2")) return {P::tr("%1 注入了 Veyra").arg(params.value(QStringLiteral("product")).toString()), P::tr("关闭它，或在它的设置里把 veyra_qml_ui.exe 加入排除列表。")};
-    if (id == QLatin1String("R3")) return {P::tr("驱动可能强制关闭了垂直同步（会撕裂）"), P::tr("NVIDIA 控制面板 → 管理 3D 设置 → 程序设置：把 veyra_qml_ui.exe 的“垂直同步”改为“使用 3D 应用程序设置”。")};
-    if (id == QLatin1String("R4")) return {P::tr("显示器的可变刷新正在跟随 Veyra"), P::tr("若画面闪烁或有果冻感：在 NVIDIA 控制面板对 Veyra 设“显示器技术：固定刷新”，或在 Veyra 里开启可变刷新。")};
-    if (id == QLatin1String("R5")) return {P::tr("卡顿按固定周期出现（约每 %1 秒）").arg(params.value(QStringLiteral("periodSeconds")).toDouble(), 0, 'f', 1), P::tr("通常是输出帧率与屏幕刷新率不成整数倍造成的拍频：让输出帧率等于刷新率或其整数分之一，或开启可变刷新。")};
-    if (id == QLatin1String("R6")) return {P::tr("采集卡送帧时间不均匀"), P::tr("换 USB 口（直连机身 USB 3）或换线，关闭 USB 选择性暂停；可换一张采集卡对比。")};
-    if (id == QLatin1String("R7")) return {P::tr("采集卡时钟与系统时钟漂移"), P::tr("长时间运行后若帧率减半，拔插采集卡即可恢复；可向采集卡厂商反馈。")};
-    if (id == QLatin1String("R8")) return {P::tr("去重判定不稳定"), P::tr("30 帧游戏可改用“60→30”；或把采集格式改为 NV12/P010 再试自动去重。")};
-    if (id == QLatin1String("R9")) return {P::tr("补帧超出 GPU 预算"), P::tr("降低补帧档位（VFG 高→中）或倍数，或少开一层 NR、把内部处理分辨率降到 1080p 或自动。")};
-    if (id == QLatin1String("R10")) return {P::tr("别的程序在大量使用 GPU"), P::tr("关闭或暂停这些程序（游戏、录屏、壁纸等）后再看；同一台电脑上玩游戏时可限制游戏帧率。")};
-    if (id == QLatin1String("R11")) return {P::tr("GPU 被限制频率（电源、功耗或温度）"), P::tr("笔记本请接电源；Windows 电源模式选“最佳性能”；检查散热。")};
-    if (id == QLatin1String("R12")) return {P::tr("CPU 不足或引擎线程被拖住"), P::tr("关闭后台占用 CPU 的程序；同一台电脑上玩游戏时 CPU 可能被游戏占满。")};
-    if (id == QLatin1String("R13")) return {P::tr("记录期间多次改设置或跳转，每次都会重建"), P::tr("这类停顿是正常的重建过程；比较流畅度时请看不改设置的一段。")};
-    if (id == QLatin1String("R14")) return {P::tr("画面由系统合成（窗口模式）"), P::tr("全屏播放可减少约一帧的显示延迟，也能避免窗口下补帧被合成器丢帧。")};
-    if (id == QLatin1String("R15")) return {P::tr("启动或首次开启效果时编译耗时很长"), P::tr("首次运行或驱动更新后会重新编译着色器，等一次跑完即可；每次都很慢请检查驱动的着色器缓存设置。")};
-    if (id == QLatin1String("R16")) return {P::tr("显存紧张"), P::tr("降低处理分辨率或补帧档位，关闭同时运行的游戏或其他占用显存的程序。")};
-    if (id == QLatin1String("R17")) return {P::tr("“1% low”读数在台阶式跳动，帧时间本身稳定"), P::tr("界面的 1% low 取最近 10 秒帧间隔的第 99 百分位；长间隔次数刚好跨过门槛时读数会成台阶跳，不代表变卡。")};
-    if (id == QLatin1String("R18")) return {P::tr("卡顿主要发生在 GPU 处理"), P::tr("降低增强档位或分辨率；报告的“GPU 阶段”里可以看到哪一步最耗时。")};
+    if (id == QLatin1String("R1")) return {P::tr("NVIDIA Smooth Motion is acting on Veyra"), P::tr("In NVIDIA App → Graphics → Program Settings, turn Smooth Motion off for Veyra (veyra_qml_ui.exe).")};
+    if (id == QLatin1String("R2")) return {P::tr("%1 is injected into Veyra").arg(params.value(QStringLiteral("product")).toString()), P::tr("Close it, or add veyra_qml_ui.exe to its exclusion list.")};
+    if (id == QLatin1String("R3")) return {P::tr("The driver may be forcing V-Sync off (tearing)"), P::tr("NVIDIA Control Panel → Manage 3D settings → Program Settings: set “Vertical sync” for veyra_qml_ui.exe to “Use the 3D application setting”.")};
+    if (id == QLatin1String("R4")) return {P::tr("The display's variable refresh is following Veyra"), P::tr("If the picture flickers or looks wobbly: set “Monitor technology: Fixed refresh” for Veyra in the NVIDIA Control Panel, or turn on variable refresh in Veyra.")};
+    if (id == QLatin1String("R5")) return {P::tr("Stutters repeat at a fixed period (about every %1 s)").arg(params.value(QStringLiteral("periodSeconds")).toDouble(), 0, 'f', 1), P::tr("Usually a beat between the output frame rate and a refresh rate that is not a whole multiple: make the output rate equal to the refresh rate or a whole fraction of it, or turn on variable refresh.")};
+    if (id == QLatin1String("R6")) return {P::tr("The capture card delivers frames unevenly"), P::tr("Use another USB port (a USB 3 port on the PC itself) or cable and turn off USB selective suspend; compare with another capture card.")};
+    if (id == QLatin1String("R7")) return {P::tr("The capture card's clock drifts against the system clock"), P::tr("If the frame rate halves after hours, unplug and replug the capture card; you can also report it to the card's maker.")};
+    if (id == QLatin1String("R8")) return {P::tr("Deduplication decisions are unstable"), P::tr("For 30 fps games use “60→30” instead, or switch the capture format to NV12/P010 and try automatic deduplication again.")};
+    if (id == QLatin1String("R9")) return {P::tr("Frame generation exceeds the GPU budget"), P::tr("Lower the frame generation tier (VFG High → Medium) or multiplier, use one NR layer less, or set the internal processing resolution to 1080p or Auto.")};
+    if (id == QLatin1String("R10")) return {P::tr("Another program is using the GPU heavily"), P::tr("Close or pause these programs (games, recorders, wallpapers…) and check again; when a game runs on the same PC, cap its frame rate.")};
+    if (id == QLatin1String("R11")) return {P::tr("GPU clocks are held down (power source, power limit or temperature)"), P::tr("Plug in the laptop, set the Windows power mode to “Best performance” and check the cooling.")};
+    if (id == QLatin1String("R12")) return {P::tr("CPU is short or the engine thread is held up"), P::tr("Close programs that use the CPU in the background; a game running on the same PC can take all of it.")};
+    if (id == QLatin1String("R13")) return {P::tr("Settings changed or playback jumped several times; each one rebuilds the pipeline"), P::tr("These pauses are normal rebuilds; to judge smoothness, look at a stretch without setting changes.")};
+    if (id == QLatin1String("R14")) return {P::tr("The picture is composed by the system (windowed)"), P::tr("Fullscreen saves about one frame of display latency and keeps the compositor from dropping generated frames.")};
+    if (id == QLatin1String("R15")) return {P::tr("Compiling took a long time at start-up or on first use of an effect"), P::tr("Shaders are recompiled on first run or after a driver update; let it finish once. If it is slow every time, check the driver's shader cache setting.")};
+    if (id == QLatin1String("R16")) return {P::tr("Video memory is tight"), P::tr("Lower the processing resolution or the frame generation tier, and close games or other programs using video memory.")};
+    if (id == QLatin1String("R17")) return {P::tr("The “1% low” readout jumps in steps while frame times are steady"), P::tr("The interface's 1% low is the 99th percentile of the last 10 s of frame intervals; it jumps in steps when the number of long intervals just crosses the threshold, which does not mean it got worse.")};
+    if (id == QLatin1String("R18")) return {P::tr("Most stutters happen in GPU processing"), P::tr("Lower the enhancement tier or resolution; the report's “GPU stages” shows which step costs the most.")};
     if (id == QLatin1String("R21")) {
         const qint64 drops = params.value(QStringLiteral("drops")).toInteger(0);
         const double dropsPerMin = params.value(QStringLiteral("dropsPerMinute")).toDouble(0.0);
         const bool composed = params.value(QStringLiteral("composed")).toBool(false);
         const QString title = drops > 0
             ? (dropsPerMin > 0.0
-                ? P::tr("真实上屏存在丢帧（稳态 %1 帧，约 %2 帧/分钟）").arg(drops).arg(dropsPerMin, 0, 'f', 1)
-                : P::tr("真实上屏存在丢帧（稳态 %1 帧）").arg(drops))
-            : P::tr("真实上屏存在丢帧");
+                ? P::tr("True display scanout dropped frames (%1 steady, ~%2/min)").arg(drops).arg(dropsPerMin, 0, 'f', 1)
+                : P::tr("True display scanout dropped frames (%1 steady)").arg(drops))
+            : P::tr("True display scanout dropped frames");
         const QString advice = composed
-            ? P::tr("当前处于窗口系统合成，容易顶掉补帧画面；建议切换全屏播放，或在同步设置中开启自动同步并避免额外叠加层。")
-            : P::tr("部分帧提交偏晚被下一帧顶掉或屏幕重复显示上一帧；检查是否开启了同步模式“自动”、全屏独占并降低 GPU 负载。");
+            ? P::tr("Windowed system composition easily overwrites generated frames; switch to fullscreen playback, keep Sync set to Auto, and avoid extra overlays.")
+            : P::tr("Some frames were presented late and overwritten by the next frame or caused repeated refreshes; verify Sync is “Auto”, use fullscreen, and reduce GPU load.");
         return {title, advice};
     }
     if (id == QLatin1String("R22")) {
@@ -260,22 +260,22 @@ std::pair<QString, QString> findingText(const QString& id, const QJsonObject& pa
         const double threshold = params.value(QStringLiteral("threshold")).toDouble(-1.0);
         const double submitLow1 = params.value(QStringLiteral("submitLow1Fps")).toDouble(-1.0);
         const QString title = (scanoutLow1 > 0.0 && threshold > 0.0)
-            ? P::tr("真实上屏 1% low 偏低（中位 %1 fps，达标线 %2 fps）")
+            ? P::tr("True display 1% low is low (median %1 fps, target %2 fps)")
                   .arg(scanoutLow1, 0, 'f', 1)
                   .arg(formatCompactNumber(threshold, 1))
             : (scanoutLow1 > 0.0
-                ? P::tr("真实上屏 1% low 偏低（中位 %1 fps）").arg(scanoutLow1, 0, 'f', 1)
-                : P::tr("真实上屏 1% low 偏低"));
+                ? P::tr("True display 1% low is low (median %1 fps)").arg(scanoutLow1, 0, 'f', 1)
+                : P::tr("True display 1% low is low"));
         const QString advice = (submitLow1 > 0.0 && scanoutLow1 > 0.0 && submitLow1 - scanoutLow1 >= 5.0)
-            ? P::tr("提交侧 1% low 看似较高（%1 fps），但屏幕上仍有明显长间隔；建议切换全屏、确认同步模式为“自动”并降低 GPU 压力。")
+            ? P::tr("Submit-side 1% low looks high (%1 fps), yet the screen still had noticeable long intervals; switch to fullscreen, confirm Sync is “Auto”, and reduce GPU load.")
                   .arg(submitLow1, 0, 'f', 1)
-            : P::tr("屏幕实际呈现存在明显长帧间隔；请确认全屏播放、同步模式为“自动”，必要时降低补帧档位或处理分辨率。");
+            : P::tr("Noticeable long intervals occurred on the display; confirm fullscreen playback and Sync set to “Auto”, and lower the frame generation tier or processing resolution if needed.");
         return {title, advice};
     }
-    if (id == QLatin1String("G0")) return {P::tr("整体流畅"), P::tr("这段记录里没有发现明显问题。")};
-    if (id == QLatin1String("G1")) return {P::tr("记录不完整"), P::tr("数据仍可分析；如果反复出现，请缩短诊断时长。")};
-    if (id == QLatin1String("G4")) return {P::tr("记录期间没有在播放"), P::tr("请在播放或采集画面时开始诊断；这次只记录到系统负载和日志。")};
-    if (id == QLatin1String("G2")) return {P::tr("卡顿主要发生在：%1").arg(causeText(params.value(QStringLiteral("cause")).toString())), P::tr("请把诊断包发给开发者以便定位。")};
+    if (id == QLatin1String("G0")) return {P::tr("Smooth overall"), P::tr("No obvious problem in this recording.")};
+    if (id == QLatin1String("G1")) return {P::tr("Recording incomplete"), P::tr("The data can still be analysed; if this keeps happening, use a shorter recording.")};
+    if (id == QLatin1String("G4")) return {P::tr("Nothing was playing during the recording"), P::tr("Start diagnostics while a video or capture is playing; this time only system load and the log were recorded.")};
+    if (id == QLatin1String("G2")) return {P::tr("Most stutters happen in: %1").arg(causeText(params.value(QStringLiteral("cause")).toString())), P::tr("Please send the package to the developer so the cause can be found.")};
     return {};
 }
 
@@ -353,7 +353,7 @@ int PerfDiagnostics::elapsedSeconds() const {
 
 QString PerfDiagnostics::outputRoot() const {
     const QString root = hooks_.outputRoot ? hooks_.outputRoot() : QString();
-    return QDir(root.isEmpty() ? QDir::homePath() : root).filePath(QStringLiteral("诊断"));
+    return QDir(root.isEmpty() ? QDir::homePath() : root).filePath(QStringLiteral("Diagnostics"));
 }
 
 bool PerfDiagnostics::analyzerAvailable() const { return QFileInfo::exists(analyzerExe()); }
@@ -374,11 +374,11 @@ bool PerfDiagnostics::begin(const QString& root, int seconds, bool quiet) {
     findings_.clear(); scanoutSummary_.clear(); headline_.clear(); zip_.clear(); events_ = {}; marks_ = 0; changeCounts_.clear();
     quiet_ = quiet;
     QDir rootDir(root);
-    QString name = QStringLiteral("Veyra诊断_%1").arg(stamp());
+    QString name = QStringLiteral("Veyra-diagnostics_%1").arg(stamp());
     for (int n = 2; rootDir.exists(name) || QFileInfo::exists(rootDir.filePath(name + QStringLiteral(".zip"))); ++n)
-        name = QStringLiteral("Veyra诊断_%1-%2").arg(stamp()).arg(n);
+        name = QStringLiteral("Veyra-diagnostics_%1-%2").arg(stamp()).arg(n);
     if (!rootDir.mkpath(QStringLiteral("."))) {
-        setState(QStringLiteral("failed"), tr("无法创建诊断文件夹：%1").arg(QDir::toNativeSeparators(rootDir.filePath(name))));
+        setState(QStringLiteral("failed"), tr("Cannot create the diagnostics folder: %1").arg(QDir::toNativeSeparators(rootDir.filePath(name))));
         return false;
     }
     rootDir.mkpath(name + QStringLiteral("/raw"));
@@ -404,7 +404,7 @@ bool PerfDiagnostics::begin(const QString& root, int seconds, bool quiet) {
     const auto trace = std::filesystem::path(QDir::toNativeSeparators(QDir(raw).filePath(QStringLiteral("trace.csv"))).toStdWString());
     // The trace's own limit is a safety net past the interface timer.
     if (!diagnostics::startDiagnosticTrace(trace, std::chrono::seconds(seconds + 60))) {
-        setState(QStringLiteral("failed"), tr("诊断记录无法开始（可能已有一次记录在进行）"));
+        setState(QStringLiteral("failed"), tr("Diagnostics could not start (another recording may be running)"));
         return false;
     }
     startedHost_ = diagnostics::diagnosticTraceStatus().startedHost;
@@ -490,7 +490,7 @@ void PerfDiagnostics::finish(bool early) {
     QJsonObject events{{"events", events_}, {"interfaceAtEnd", bridgeProperties()}};
     veyra::log::info("perf-diagnostics", std::format("recording ended early={} marks={}", early, marks_));
     if (hooks_.flushLog) hooks_.flushLog();
-    setState(QStringLiteral("analyzing"), tr("正在分析…"));
+    setState(QStringLiteral("analyzing"), tr("Analysing…"));
     if (worker_.joinable()) worker_.join();
     g_cancelWorker = false;
     worker_ = std::thread([this, events, log = logPath_, early] { finishWorker(events, log, early); });
@@ -514,14 +514,14 @@ void PerfDiagnostics::finishWorker(QJsonObject events, QString logFile, bool ear
     QString message;
     bool analysed = false;
     if (g_cancelWorker) {
-        message = tr("程序退出，未分析；原始数据已保存");
+        message = tr("The program exited before analysis; the raw data was kept");
     } else if (!QFileInfo::exists(analyzerExe())) {
-        message = tr("未找到分析器 veyra_frame_analyzer.exe，原始数据已保存");
+        message = tr("Analyzer veyra_frame_analyzer.exe not found; the raw data was kept");
     } else {
         const int code = runChild(analyzerExe(), L"analyze " + quoted(folder_) + L" --quiet", folder_,
                                   QDir(raw).filePath(QStringLiteral("analyzer.log")), 180000, BELOW_NORMAL_PRIORITY_CLASS);
         analysed = code == 0 && QFileInfo::exists(folder.filePath(QStringLiteral("report.json")));
-        if (!analysed) message = tr("分析失败（代码 %1），原始数据已保存").arg(code);
+        if (!analysed) message = tr("Analysis failed (code %1); the raw data was kept").arg(code);
     }
     // Pack with Windows' own tar.exe. Names inside are ASCII and relative so the
     // archive does not depend on the code page; the result is renamed after.
@@ -545,7 +545,7 @@ void PerfDiagnostics::finishWorker(QJsonObject events, QString logFile, bool ear
             zip = target;
         } else {
             QFile::remove(built);
-            if (message.isEmpty()) message = tr("打包失败，文件夹里的数据仍可使用");
+            if (message.isEmpty()) message = tr("Packing failed; the data in the folder is still usable");
         }
     }
     QMetaObject::invokeMethod(this, [this, analysed, message, zip] { finished_(analysed, message, zip); }, Qt::QueuedConnection);
@@ -564,8 +564,8 @@ void PerfDiagnostics::finished_(bool ok, QString message, QString zip) {
         const QJsonObject summary = report.value(QStringLiteral("summary")).toObject();
         const bool chinese = i18n::current().startsWith(QLatin1String("zh"));
         const bool noFrames = summary.value(QStringLiteral("noFrames")).toBool();
-        if (noFrames) headline_ = tr("记录期间没有在播放，没有帧数据");
-        else headline_ = tr("平均 %1 fps · 最慢 1% 平均 %2 fps · 卡顿 %3 次")
+        if (noFrames) headline_ = tr("Nothing was playing during the recording; no frame data");
+        else headline_ = tr("Average %1 fps · slowest 1% average %2 fps · %3 stutters")
                         .arg(summary.value(QStringLiteral("averageFps")).toDouble(), 0, 'f', 1)
                         .arg(summary.value(QStringLiteral("low1FpsSlowestAverage")).toDouble(), 0, 'f', 1)
                         .arg(summary.value(QStringLiteral("hitches")).toInt());
@@ -614,7 +614,7 @@ void PerfDiagnostics::openFolder() const {
 void PerfDiagnostics::copyPath() {
     if (auto* clipboard = QGuiApplication::clipboard()) {
         clipboard->setText(QDir::toNativeSeparators(zip_.isEmpty() ? folder_ : zip_));
-        emit notice(tr("路径已复制"), false);
+        emit notice(tr("Path copied"), false);
     }
 }
 

@@ -202,7 +202,7 @@ Item {
         function test_controls_and_more_button_fit_cleanly_data() {
             const longPreset = "Long custom preset name ".repeat(8)
             return [
-                {tag:"minimal-840", width:840, full:false, capture:false, preset:"自定义"},
+                {tag:"minimal-840", width:840, full:false, capture:false, preset:"Custom"},
                 {tag:"minimal-400", width:400, full:false, capture:false, preset:longPreset},
                 {tag:"full-960",    width:960, full:true,  capture:false, preset:longPreset},
                 {tag:"full-capture",width:720, full:true,  capture:true,  preset:longPreset}

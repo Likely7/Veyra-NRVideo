@@ -245,7 +245,7 @@ int reopenAfterUpdate(const fs::path& root, const fs::path& updates, const QStri
         Sleep(25);
     } while (GetTickCount64() < deadline);
     writeSmallFile(updates / L"result.txt", "restart-failed\n");
-    MessageBoxW(nullptr, L"Veyra 未能自动重启，请再次打开 Veyra。\nVeyra could not restart. Please open Veyra again.",
+    MessageBoxW(nullptr, L"Veyra could not restart. Please open Veyra again.",
                 L"Veyra", MB_OK | MB_ICONWARNING);
     return 1;
 }

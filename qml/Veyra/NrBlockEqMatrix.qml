@@ -10,7 +10,7 @@ ColumnLayout {
     required property int nodeIndex
     required property int modelId
     required property bool labActive
-    property string metricTitle: qsTr("块响应强度")
+    property string metricTitle: qsTr("Block Response Strength")
     signal commitBatch(var edits)
     signal resetGroup()
 
@@ -89,9 +89,9 @@ ColumnLayout {
         visible: eqRoot.blockAxes.length >= 3
         Repeater {
             model: [
-                { band: 0, title: qsTr("浅层质感"), sub: qsTr("前段神经块") },
-                { band: 1, title: qsTr("中层结构"), sub: qsTr("中段神经块") },
-                { band: 2, title: qsTr("深层光影"), sub: qsTr("后段神经块") }
+                { band: 0, title: qsTr("Shallow Texture"), sub: qsTr("Early Neural Blocks") },
+                { band: 1, title: qsTr("Mid Structure"), sub: qsTr("Mid Neural Blocks") },
+                { band: 2, title: qsTr("Deep Lighting"), sub: qsTr("Deep Neural Blocks") }
             ]
             delegate: Rectangle {
                 id: bandCard
@@ -163,7 +163,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 8
                 Text {
-                    text: eqRoot.metricTitle + qsTr(" · 鼠标按住直接涂抹曲线")
+                    text: eqRoot.metricTitle + qsTr(" · Drag to paint the curve")
                     color: Theme.t2
                     font.family: Theme.fontUi
                     font.pixelSize: Theme.fsSmall
@@ -173,13 +173,13 @@ ColumnLayout {
                     readonly property int activeIdx: eqRoot.hoveredIdx >= 0 ? eqRoot.hoveredIdx : eqRoot.selectedIdx
                     text: activeIdx >= 0 && activeIdx < eqRoot.blockAxes.length
                           ? eqRoot.blockAxes[activeIdx].label + "  " + eqRoot.valueAt(activeIdx).toFixed(2)
-                          : qsTr("共 %1 个神经块").arg(eqRoot.blockAxes.length)
+                          : qsTr("%1 neural blocks").arg(eqRoot.blockAxes.length)
                     color: activeIdx >= 0 ? Theme.accent : Theme.t3
                     font.family: Theme.fontMono
                     font.pixelSize: Theme.fsSmall
                 }
                 VButton {
-                    text: qsTr("归零本组")
+                    text: qsTr("Zero Group")
                     ghost: true
                     fontSize: Theme.fsSmall
                     onClicked: eqRoot.resetGroup()
@@ -399,7 +399,7 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignRight
             }
             VButton {
-                text: qsTr("重置")
+                text: qsTr("Reset")
                 ghost: true
                 fontSize: Theme.fsSmall
                 onClicked: if (parent.parent.sel) eqRoot.commitBatch([{ id: parent.parent.sel.id, value: parent.parent.sel.neutral }])

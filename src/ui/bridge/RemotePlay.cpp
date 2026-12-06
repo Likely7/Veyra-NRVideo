@@ -101,7 +101,7 @@ void QmlPlayerBridge::moonlightDisconnect() {
 
 void QmlPlayerBridge::tickMoonlight() {}
 void QmlPlayerBridge::ps5Load() {
-    impl_->ps5Status = tr("此版本未包含 PS5 远程游玩组件。");
+    impl_->ps5Status = tr("This version does not include the PS5 Remote Play component.");
     emit ps5Changed();
 }
 bool QmlPlayerBridge::ps5Set(const QString& key, const QVariant& value) {
@@ -134,10 +134,10 @@ void QmlPlayerBridge::ps5SelectProfile(const QString& id) {
 // One worker at a time, as the 1.4.4 panel; results are picked up in tickPs5().
 #define VEYRA_PS5_LAUNCH(body) \
     do { if (impl_->ps5Busy) return; if (impl_->ps5Worker.joinable()) impl_->ps5Worker.join(); \
-         impl_->ps5Busy = true; impl_->ps5Done = false; impl_->ps5Status = tr("正在处理…可随时取消"); emit ps5Changed(); \
+         impl_->ps5Busy = true; impl_->ps5Done = false; impl_->ps5Status = tr("Processing… you can cancel at any time"); emit ps5Changed(); \
          impl_->ps5Worker = std::jthread([this, fn = std::move(body)](std::stop_token stop) mutable { \
              Impl::Ps5Outcome result; \
-             try { result = fn(stop); } catch (...) { result.message = L"操作失败；请检查网络、输入和可用磁盘空间。"; } \
+             try { result = fn(stop); } catch (...) { result.message = L"The operation failed; check the network, input and free disk space."; } \
              { std::lock_guard lock(impl_->ps5Mutex); impl_->ps5Outcome = std::move(result); } impl_->ps5Done = true; }); } while (0)
 void QmlPlayerBridge::ps5Scan() {
 }
@@ -160,8 +160,8 @@ void QmlPlayerBridge::ps5OpenAccountChecker() {
     // Fixed public URL; no account IDs, pairing credentials or login tokens leave Veyra.
     const bool opened=QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/Likely7/Veyra-NRVideo/blob/main/docs/PSN_ACCOUNT_ID.md")));
     impl_->ps5Status=opened
-        ? tr("在网页获取 PSN Account ID 后，复制到配对栏，再填写主机的 8 位配对码。")
-        : tr("无法打开浏览器，请检查默认浏览器设置。");
+        ? tr("Copy the PSN Account ID from the website into the pairing field, then enter the console’s 8-digit pairing code.")
+        : tr("Could not open the browser; check the default browser setting.");
     emit ps5Changed();
 }
 QVariantMap QmlPlayerBridge::ps5LoginPrompt() const {
@@ -242,7 +242,7 @@ void QmlPlayerBridge::ps5ControlSet(const QString& key, const QVariant& value) {
     const bool on = value.toBool();
     const auto previous = impl_->prefs;
     impl_->prefs[keys.value(key)] = on;
-    if (!impl_->savePrefs()) { impl_->prefs = previous; emit notice(tr("PS5 手柄控制设置保存失败"), true); emit ps5ControlChanged(); return; }
+    if (!impl_->savePrefs()) { impl_->prefs = previous; emit notice(tr("PS5 controller control setting could not be saved"), true); emit ps5ControlChanged(); return; }
     veyra::log::info("remoteplay-control", std::format("ui {}={}", key.toStdString(), on));
     if (key == QLatin1String("enabled")) {
         impl_->ps5ControlPinCanceledSession = 0;

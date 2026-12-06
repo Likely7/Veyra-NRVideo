@@ -8,16 +8,16 @@ DialogLayer {
     objectName: "network-dialog"
     key: "network"
     glyph: "cast"
-    title: qsTr("播放地址")
-    sub: qsTr("直接打开 HTTP、HTTPS、RTSP、RTP 或 UDP 视频流")
+    title: qsTr("Open media URL")
+    sub: qsTr("Open a video stream over HTTP, HTTPS, RTSP, RTP, or UDP.")
     dialogWidth: 640
     enterTriggersPrimary: true
     onOpened: Qt.callLater(() => {
         if (networkDialog.shown) networkAddress.focusEditor()
     })
-    actions: [{label:qsTr("取消")},{label:qsTr("打开"),primary:true,icon:"play"}]
+    actions: [{label:qsTr("Cancel")},{label:qsTr("Open"),primary:true,icon:"play"}]
     onActionTriggered: label => {
-        if(label!==qsTr("打开")){dialogHost.close();return}
+        if(label!==qsTr("Open")){dialogHost.close();return}
         if(veyra.openNetworkAddress(networkAddress.text))dialogHost.close()
     }
     DialogTextField {
@@ -28,19 +28,19 @@ DialogLayer {
     }
     Text {
         Layout.fillWidth: true
-        text: qsTr("请使用直接媒体地址。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。")
+        text: qsTr("Use a direct media URL. Include a port in RTP and UDP MPEG-TS URLs.")
         wrapMode: Text.Wrap
         color: Theme.t3
         font.family: Theme.fontUi
         font.pixelSize: 12
     }
     VRow {
-        label: qsTr("直播时移")
-        hint: qsTr("保留最近的直播内容。最多使用 256 MiB 内存，高码率时可回看时间会缩短。")
+        label: qsTr("Live timeshift")
+        hint: qsTr("Keep recent live content in up to 256 MiB of memory. Higher bitrates shorten the available window.")
         VSeg {
             objectName: "network-timeshift"
-            options: [{id:"0",label:qsTr("关闭","off")},{id:"60",label:qsTr("1 分钟")},
-                      {id:"120",label:qsTr("2 分钟")},{id:"300",label:qsTr("5 分钟")}]
+            options: [{id:"0",label:qsTr("Close","off")},{id:"60",label:qsTr("1 min")},
+                      {id:"120",label:qsTr("2 min")},{id:"300",label:qsTr("5 min")}]
             current: String(veyra.preferences.networkTimeshift || 0)
             onPicked: id => veyra.setPreference("networkTimeshift", Number(id))
         }

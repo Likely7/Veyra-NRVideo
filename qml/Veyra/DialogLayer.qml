@@ -222,7 +222,7 @@ Rectangle {
                     wrapMode: Text.WordWrap
                 }
             }
-            VButton { icon: true; iconName: "x"; ghost: true; tip: qsTr("关闭"); onClicked: dialogHost.close() }
+            VButton { icon: true; iconName: "x"; ghost: true; tip: qsTr("Close"); onClicked: dialogHost.close() }
         }
 
         DialogNote {
@@ -233,7 +233,7 @@ Rectangle {
             Layout.bottomMargin: 8
             Layout.leftMargin: 20
             Layout.rightMargin: 20
-            text: (dlg.statusBusy ? qsTr("处理中 · ") : "") + dlg.status
+            text: (dlg.statusBusy ? qsTr("Processing · ") : "") + dlg.status
         }
 
         Flickable {

@@ -144,10 +144,10 @@ ModelAssets::ModelAssets(QString root, std::span<const ModelAsset> assets)
     connect(&extract_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (!downloading() || error != QProcess::FailedToStart) return;
         extractDeadline_.stop();
-        if (cancelled_) { finish(tr("模型下载已取消")); return; }
+        if (cancelled_) { finish(tr("Model download canceled")); return; }
         log::warn("model-assets", std::format("extract start failed asset={} error={}",
             assets_[asset_].destination, extract_.errorString().toStdString()));
-        retry(tr("无法启动 Windows 解压工具"));
+        retry(tr("Could not start the Windows archive tool"));
     });
     connect(&extract_, &QProcess::finished, this, &ModelAssets::finishArchive);
     refreshInstalled();
@@ -195,12 +195,12 @@ void ModelAssets::download() {
     if (downloading() || extract_.state() != QProcess::NotRunning) return;
     const QDir root(root_);
     if (!root.mkpath(QStringLiteral("."))) {
-        finish(tr("无法创建模型下载目录"));
+        finish(tr("Could not create the model download folder"));
         return;
     }
     lock_ = tryModelLock(root_);
     if (!lock_) {
-        finish(tr("另一个 Veyra 窗口正在下载模型"));
+        finish(tr("Another Veyra window is downloading the model"));
         return;
     }
     qint64 required = 0;
@@ -214,12 +214,12 @@ void ModelAssets::download() {
     }
     const auto free = QStorageInfo(root_).bytesAvailable();
     if (free >= 0 && free < required) {
-        finish(tr("磁盘可用空间不足，至少需要 %1 MB").arg((required + 999999) / 1000000));
+        finish(tr("Not enough disk space. At least %1 MB required.").arg((required + 999999) / 1000000));
         return;
     }
     stage_ = std::make_unique<QTemporaryDir>(root.filePath(QStringLiteral("download-XXXXXX")));
     if (!stage_->isValid()) {
-        finish(tr("无法创建模型下载目录"));
+        finish(tr("Could not create the model download folder"));
         return;
     }
     cancelled_ = false;
@@ -232,7 +232,7 @@ void ModelAssets::next() {
     while (asset_ < assets_.size() && verify(root_, assets_[asset_], assets_[asset_].verifyExisting))
         complete_ += assets_[asset_++].bytes;
     if (asset_ == assets_.size()) {
-        finish(tr("本地模型已就绪"));
+        finish(tr("Local model ready"));
         return;
     }
     source_ = 0;
@@ -253,7 +253,7 @@ void ModelAssets::startSource() {
     const auto* alternate = fallback();
     transfer_ = std::make_unique<QTemporaryDir>(stage_->filePath(QStringLiteral("payload-XXXXXX")));
     if (!transfer_->isValid()) {
-        finish(tr("无法创建模型下载目录"));
+        finish(tr("Could not create the model download folder"));
         return;
     }
     member_ = 0;
@@ -288,12 +288,12 @@ void ModelAssets::startFile() {
     bytes_ = 0;
     hash_.reset();
     if (!QDir().mkpath(QFileInfo(target).absolutePath())) {
-        finish(tr("无法创建模型下载目录"));
+        finish(tr("Could not create the model download folder"));
         return;
     }
     file_ = std::make_unique<QSaveFile>(target);
     if (!file_->open(QIODevice::WriteOnly)) {
-        finish(tr("无法保存模型下载文件"));
+        finish(tr("Could not save the model download"));
         return;
     }
     QNetworkRequest request{QUrl(url)};
@@ -305,7 +305,7 @@ void ModelAssets::startFile() {
     reply_->setReadBufferSize(1024 * 1024);
     connect(reply_, &QNetworkReply::readyRead, this, &ModelAssets::readFile);
     connect(reply_, &QNetworkReply::finished, this, &ModelAssets::finishFile);
-    status_ = tr("正在下载模型与运行库…") + QStringLiteral(" · ")
+    status_ = tr("Downloading model and runtime…") + QStringLiteral(" · ")
         + QString::fromLatin1(asset.destination) + QStringLiteral(" · ") + request.url().host();
     emit changed();
 }
@@ -316,11 +316,11 @@ void ModelAssets::readFile() {
     if (data.size() > expectedBytes_ - bytes_) {
         log::warn("model-assets", std::format("download size mismatch asset={} expected={} receivedAtLeast={}",
             assets_[asset_].destination, expectedBytes_, bytes_ + data.size()));
-        retry(tr("下载文件的大小与预期不符"));
+        retry(tr("The download has an unexpected file size"));
         return;
     }
     if (file_->write(data) != data.size()) {
-        finish(tr("无法保存模型下载文件"));
+        finish(tr("Could not save the model download"));
         return;
     }
     hash_.addData(data);
@@ -341,27 +341,27 @@ void ModelAssets::finishFile() {
             assets_[asset_].destination, completed->request().url().host().toStdString(), completed->url().host().toStdString(),
             completed->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), int(completed->error()),
             bytes_, expectedBytes_));
-        retry(tr("模型下载失败，请检查网络后重试"));
+        retry(tr("Model download failed. Check the connection and try again."));
         return;
     }
     if (bytes_ != expectedBytes_) {
         log::warn("model-assets", std::format("download size mismatch asset={} expected={} received={}",
             assets_[asset_].destination, expectedBytes_, bytes_));
-        retry(tr("下载文件的大小与预期不符"));
+        retry(tr("The download has an unexpected file size"));
         return;
     }
     const auto actualSha = hash_.result().toHex();
     if (actualSha != expectedSha_) {
         log::warn("model-assets", std::format("download SHA-256 mismatch asset={} expected={} actual={}",
             assets_[asset_].destination, expectedSha_, actualSha.toStdString()));
-        retry(tr("下载文件校验失败，请重新下载"));
+        retry(tr("The download failed verification. Download it again."));
         return;
     }
     clearReply();
     if (!file_->commit()) {
         log::warn("model-assets", std::format("download commit failed asset={} error={}",
             assets_[asset_].destination, int(file_->error())));
-        finish(tr("无法保存模型下载文件") + QStringLiteral(" · ") + QString::fromLatin1(assets_[asset_].destination));
+        finish(tr("Could not save the model download") + QStringLiteral(" · ") + QString::fromLatin1(assets_[asset_].destination));
         return;
     }
     file_.reset();
@@ -394,7 +394,7 @@ void ModelAssets::retry(QString reason) {
 void ModelAssets::extractArchive() {
     const QString target = transfer_->filePath(QStringLiteral("model"));
     if (!QDir().mkpath(target)) {
-        finish(tr("无法解压模型文件"));
+        finish(tr("Couldn't extract model files"));
         return;
     }
     const auto& asset = assets_[asset_];
@@ -409,7 +409,7 @@ void ModelAssets::extractArchive() {
     for (const auto& member : asset.members)
         arguments << QString::fromLatin1(asset.archivePrefix) + QString::fromLatin1(member.name);
     received_ = complete_ + asset.bytes;
-    status_ = tr("正在解压并验证模型…") + QStringLiteral(" · ") + QString::fromLatin1(asset.destination);
+    status_ = tr("Extracting and verifying model…") + QStringLiteral(" · ") + QString::fromLatin1(asset.destination);
     extractError_.clear();
     extractTimedOut_ = false;
     log::info("model-assets", std::format("verified archive committed asset={} bytes={}", asset.destination, bytes_));
@@ -427,12 +427,12 @@ void ModelAssets::finishArchive(int code, QProcess::ExitStatus exit) {
     extractDeadline_.stop();
     readExtractError();
     if (!downloading() || !stage_) return;
-    if (cancelled_) { finish(tr("模型下载已取消")); return; }
+    if (cancelled_) { finish(tr("Model download canceled")); return; }
     if (extractTimedOut_ || exit != QProcess::NormalExit || code != 0) {
         log::warn("model-assets", std::format("extract failed asset={} code={} status={} timeout={} stderr={}",
             assets_[asset_].destination, code, int(exit), extractTimedOut_,
             QString::fromLocal8Bit(extractError_).simplified().toStdString()));
-        retry(extractTimedOut_ ? tr("模型解压超时，请重试") : tr("无法解压模型文件"));
+        retry(extractTimedOut_ ? tr("Model extraction timed out. Try again.") : tr("Couldn't extract model files"));
         return;
     }
     installDirectory();
@@ -445,25 +445,25 @@ void ModelAssets::installDirectory() {
     if (!verifyMembers(unpacked, asset, asset.verifyExisting, &problem)) {
         log::warn("model-assets", std::format("install member verification failed asset={} detail={}",
             asset.destination, problem.toStdString()));
-        retry(tr("模型成员文件校验失败") + QStringLiteral(" · ") + problem.section(QStringLiteral(": "), 0, 0));
+        retry(tr("A model component file failed verification") + QStringLiteral(" · ") + problem.section(QStringLiteral(": "), 0, 0));
         return;
     }
     const QString previous = stage_->filePath(QStringLiteral("previous-%1").arg(asset_));
     const QString target = path(root_, asset);
     if (!QDir().mkpath(QFileInfo(target).absolutePath())) {
-        finish(tr("无法创建模型下载目录"));
+        finish(tr("Could not create the model download folder"));
         return;
     }
     const bool replacing = QFileInfo::exists(target);
     if (replacing && !QDir().rename(target, previous)) {
-        finish(tr("模型文件正在使用，请稍后重试"));
+        finish(tr("Model files are in use. Try again later."));
         return;
     }
     if (!QDir().rename(unpacked, target)) {
         if (replacing && !QDir().rename(previous, target)) {
             stage_->setAutoRemove(false);
-            finish(tr("无法恢复现有模型，备份保留在 %1").arg(QDir::toNativeSeparators(previous)));
-        } else finish(tr("无法保存模型下载文件") + QStringLiteral(" · ") + QString::fromLatin1(asset.destination));
+            finish(tr("Could not restore the existing model. Its backup is at %1").arg(QDir::toNativeSeparators(previous)));
+        } else finish(tr("Could not save the model download") + QStringLiteral(" · ") + QString::fromLatin1(asset.destination));
         return;
     }
     transfer_.reset();
@@ -497,7 +497,7 @@ void ModelAssets::cancel() {
     if (extract_.state() != QProcess::NotRunning) {
         cancelled_ = true;
         extract_.kill();
-    } else finish(tr("模型下载已取消"));
+    } else finish(tr("Model download canceled"));
 }
 
 bool ModelAssets::remove(const ModelAsset& asset) {
@@ -523,7 +523,7 @@ bool ModelAssets::remove(const ModelAsset& asset) {
         stage.setAutoRemove(false);
         removed = false;
     }
-    status_ = removed ? tr("识别模型已删除") : tr("无法完整删除模型文件");
+    status_ = removed ? tr("Speech model deleted") : tr("Couldn't delete all model files");
     refreshInstalled();
     emit changed();
     return removed;

@@ -108,40 +108,40 @@ static QVariantMap scanEffectCapabilities() {
     QVariantMap out;
     auto add = [&](const QString& id, H hardware, bool files, const QString& requirement) {
         const bool supported = ui::hardwareSupports(hardware, gpu);
-        out[id] = QVariantMap{{"available", supported && files}, {"reason", !supported ? requirement : !files ? QObject::tr("当前包缺少此功能的运行组件") : QString{}}};
+        out[id] = QVariantMap{{"available", supported && files}, {"reason", !supported ? requirement : !files ? QObject::tr("This package lacks the runtime components for this feature") : QString{}}};
     };
-    add("nr2", H::NvidiaNrSf, exists(nr / "nr-ampere/nvngx_dlssnr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
+    add("nr2", H::NvidiaNrSf, exists(nr / "nr-ampere/nvngx_dlssnr.dll"), QObject::tr("Requires an NVIDIA RTX GPU"));
     out["nr0"]=out["nr2"]; // Retired preset ID; no retired runtime is loaded.
     out["nrAuto"]=QVariantMap{{"available",gpu.vendor==0x10DE&&gpu.deviceId==0x2f04&&out.value("nr0").toMap().value("available").toBool()},
-        {"reason",gpu.deviceId!=0x2f04?QObject::tr("自动 NR 当前仅验证 RTX 5070"):!out.value("nr0").toMap().value("available").toBool()?QObject::tr("当前包缺少此功能的运行组件"):QString{}}};
-    add("nr3", H::NvidiaNr50, exists(nr / "nr-original/nvngx_dlssnr.dll"), QObject::tr("需要 NVIDIA RTX 50 / Blackwell"));
+        {"reason",gpu.deviceId!=0x2f04?QObject::tr("Auto NR is currently verified only on RTX 5070"):!out.value("nr0").toMap().value("available").toBool()?QObject::tr("This package lacks the runtime components for this feature"):QString{}}};
+    add("nr3", H::NvidiaNr50, exists(nr / "nr-original/nvngx_dlssnr.dll"), QObject::tr("Requires NVIDIA RTX 50 / Blackwell"));
     const auto rdna3Directory=(nr/"../amd-nr-rdna3").lexically_normal();
     const bool nativeD3d12=gpu.rx7000&&pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(rdna3Directory);
     const bool amdNrFiles=gpu.rx7000?pipeline::Rdna3NrBackend::runtimeAvailable(rdna3Directory):exists(nr / "../amd-nr/LmxxfNrRuntime.dll");
-    add("nr4", H::AmdNr, amdNrFiles, QObject::tr("需要 AMD RX 7000 / 9000"));
-    if(gpu.rx7000&&!amdNrFiles){auto cap=out.value("nr4").toMap();cap["reason"]=QObject::tr("当前包缺少 RX 7000 NR 运行组件");out["nr4"]=cap;}
+    add("nr4", H::AmdNr, amdNrFiles, QObject::tr("Requires AMD RX 7000 / 9000"));
+    if(gpu.rx7000&&!amdNrFiles){auto cap=out.value("nr4").toMap();cap["reason"]=QObject::tr("This package is missing the RX 7000 NR runtime components");out["nr4"]=cap;}
     wchar_t systemDir[MAX_PATH]{};
     const bool hipMissing=gpu.rx7000?(!nativeD3d12&&!pipeline::Rdna3NrBackend::hipRuntimeAvailable()):
         GetSystemDirectoryW(systemDir, MAX_PATH)&&!exists(std::filesystem::path(systemDir)/"amdhip64_7.dll")&&!GetModuleHandleW(L"amdhip64_7.dll");
     if (hipMissing) {
         auto cap = out.value("nr4").toMap();
-        if (cap.value("available").toBool()) { cap["available"] = false; cap["reason"] = QObject::tr("需要 AMD HIP 7 驱动运行组件"); out["nr4"] = cap; }
+        if (cap.value("available").toBool()) { cap["available"] = false; cap["reason"] = QObject::tr("Requires the AMD HIP 7 driver runtime"); out["nr4"] = cap; }
     }
-    add("sr0", H::Nvidia, exists(nr / "nvngx_dlss.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
+    add("sr0", H::Nvidia, exists(nr / "nvngx_dlss.dll"), QObject::tr("Requires an NVIDIA RTX GPU"));
     const auto vfgDir = pipeline::VfgBackend::runtimeDirectory(nr.wstring());
     const bool vsr183 = !vfgDir.empty() && exists(std::filesystem::path(vfgDir) / "nvngx_vsr.dll");
-    for (int i = 1; i <= 4; ++i) add("sr" + QString::number(i), H::Nvidia, exists(nr / "nvngx_vsr.dll") || vsr183, QObject::tr("需要 NVIDIA RTX 显卡"));
+    for (int i = 1; i <= 4; ++i) add("sr" + QString::number(i), H::Nvidia, exists(nr / "nvngx_vsr.dll") || vsr183, QObject::tr("Requires an NVIDIA RTX GPU"));
     // RTX Video SR 1:1 AI Deblur (12..15): native D3D12 NGX v1.8.3.0 (Turing / RTX 20+).
-    for (int q : {12, 13, 14, 15}) add("sr" + QString::number(q), H::Nvidia, vsr183, QObject::tr("需要 NVIDIA RTX 显卡"));
+    for (int q : {12, 13, 14, 15}) add("sr" + QString::number(q), H::Nvidia, vsr183, QObject::tr("Requires an NVIDIA RTX GPU"));
     // RTX Video SR high bitrate / streaming: native D3D12 NGX v1.8.3.0 (or legacy Video Effects fallback).
     const bool vfxSr = vsr183 || pipeline::VfxSrBackend::runtimeAvailable(nr.wstring());
-    for (int q : {16, 17, 18, 19}) add("sr" + QString::number(q), H::Nvidia, vfxSr, QObject::tr("需要 NVIDIA RTX 显卡"));
-    for (int q : {21, 23}) add("sr" + QString::number(q), H::NvidiaAmpere, vfxSr, QObject::tr("需要 NVIDIA RTX 30 及更新显卡"));
-    add("sr5", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_upscaler_dx12.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+    for (int q : {16, 17, 18, 19}) add("sr" + QString::number(q), H::Nvidia, vfxSr, QObject::tr("Requires an NVIDIA RTX GPU"));
+    for (int q : {21, 23}) add("sr" + QString::number(q), H::NvidiaAmpere, vfxSr, QObject::tr("Requires an NVIDIA RTX 30-series or newer GPU"));
+    add("sr5", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_upscaler_dx12.dll"), QObject::tr("Requires a hardware GPU with DirectX 12 support"));
     const auto srId = [](uint32_t id) { return "sr" + QString::number(id); };
     const auto shaders = runtime::shaderDirectory();
     add(srId(engine::kVideoSrXess), H::CrossVendor, gfx::XessSrBackend::runtimeAvailable(),
-        QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+        QObject::tr("Requires a hardware GPU with DirectX 12 support"));
     // FSR4 ML upscaling via user-supplied driver DLL: Intel Arc (0x8086) only,
     // amdxcffx64.dll beside the signed FFX SDK loader (never redistributed).
     {
@@ -149,24 +149,24 @@ static QVariantMap scanEffectCapabilities() {
         const bool fsr4SrFiles = gfx::Fsr4SrBackend::runtimeAvailable();
         QString reason;
         if (!intelGpu) {
-            reason = QObject::tr("仅限 Intel Arc 显卡");
+            reason = QObject::tr("Intel Arc GPUs only");
         } else if (!fsr4SrFiles) {
-            reason = QObject::tr("缺少 amdxcffx64.dll 或 FidelityFX 组件（请将 amdxcffx64.dll 放入 runtime_local/amd/fidelityfx）");
+            reason = QObject::tr("Missing amdxcffx64.dll or FidelityFX components (place amdxcffx64.dll in runtime_local/amd/fidelityfx)");
         }
         out[srId(engine::kVideoSrFsr4)] = QVariantMap{{"available", intelGpu && fsr4SrFiles}, {"reason", reason}};
     }
     add(srId(engine::kVideoSrNis), H::CrossVendor, exists(shaders / "NisSdr.dxil") && exists(shaders / "NisHdr.dxil"),
-        QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+        QObject::tr("Requires a hardware GPU with DirectX 12 support"));
     add(srId(engine::kVideoSrAmf10), H::AmdFrc, gfx::AmfVideoSrBackend::available(),
-        QObject::tr("需要 AMD 显卡（驱动自带 AMF 运行库）"));
+        QObject::tr("Requires an AMD GPU (AMF runtime from the AMD driver)"));
     const bool anrInstalled = ngx::AnrProvider::available(nr.wstring());
-    add("anr", H::CrossVendor, anrInstalled, QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+    add("anr", H::CrossVendor, anrInstalled, QObject::tr("Requires a hardware GPU with DirectX 12 support"));
     auto anr = out.value("anr").toMap();
     const bool anrSupported = ui::hardwareSupports(H::CrossVendor, gpu);
     anr["downloadable"] = !anrInstalled && anrSupported;
     anr["updateAvailable"] = anrSupported && ngx::AnrProvider::downloadUpdateAvailable();
     out["anr"] = anr;
-    add("dlss", H::Nvidia, exists(nr / "nvngx_dlssg.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
+    add("dlss", H::Nvidia, exists(nr / "nvngx_dlssg.dll"), QObject::tr("Requires an NVIDIA RTX GPU"));
     {
         // Unified VFG: NVIDIA RTX 30/40/50 (DirectML+HLSL "性能优化版" default ON, toggleable to native CUDA)
         // and AMD DX12 GPUs (DirectML+HLSL "性能优化版" locked ON).
@@ -182,21 +182,21 @@ static QVariantMap scanEffectCapabilities() {
         const bool vfgReady = isAmd ? dmlReady : (cudaReady || dmlReady);
         QString reason;
         if (!vfgHw) {
-            reason = QObject::tr("需要 NVIDIA RTX 30 / 40 / 50 或 AMD 显卡");
+            reason = QObject::tr("Requires NVIDIA RTX 30 / 40 / 50 or AMD GPU");
         } else if (isAmd && !dmlReady) {
-            if (!dmlCompiled) reason = QObject::tr("当前构建未启用 ONNX Runtime DirectML 支持");
-            else if (!dmlRt) reason = QObject::tr("缺少 DirectML / ONNX Runtime 组件（可先下载 RIFE 组件或放入 runtime/amd-vfg）");
-            else if (!dmlModel) reason = QObject::tr("缺少 nvVFXVideoFrameGeneration.dll（请放入 runtime/amd-vfg 或 runtime/nvidia-vfg）");
-            else reason = QObject::tr("当前包缺少此功能的着色器组件");
+            if (!dmlCompiled) reason = QObject::tr("This build does not include ONNX Runtime DirectML support");
+            else if (!dmlRt) reason = QObject::tr("Missing DirectML / ONNX Runtime DLLs (download RIFE runtime first or place them in runtime/amd-vfg)");
+            else if (!dmlModel) reason = QObject::tr("Missing nvVFXVideoFrameGeneration.dll (place it in runtime/amd-vfg or runtime/nvidia-vfg)");
+            else reason = QObject::tr("Shader files for this feature are missing from the current package");
         } else if (!isAmd && !vfgReady) {
-            reason = QObject::tr("当前包缺少此功能的运行组件");
+            reason = QObject::tr("This package lacks the runtime components for this feature");
         }
         QString perfReason;
         if (vfgHw && !dmlReady) {
-            if (!dmlCompiled) perfReason = QObject::tr("当前构建未启用 ONNX Runtime DirectML 支持");
-            else if (!dmlRt) perfReason = QObject::tr("缺少 DirectML / ONNX Runtime 组件（可先下载 RIFE 组件或放入 runtime/vfg-dml 或 runtime/amd-vfg）");
-            else if (!dmlModel) perfReason = QObject::tr("缺少 nvVFXVideoFrameGeneration.dll（请放入 runtime/vfg-dml、runtime/amd-vfg 或 runtime/nvidia-vfg）");
-            else perfReason = QObject::tr("当前包缺少此功能的着色器组件");
+            if (!dmlCompiled) perfReason = QObject::tr("This build does not include ONNX Runtime DirectML support");
+            else if (!dmlRt) perfReason = QObject::tr("Missing DirectML / ONNX Runtime components (download RIFE components or place them in runtime/vfg-dml or runtime/amd-vfg)");
+            else if (!dmlModel) perfReason = QObject::tr("Missing nvVFXVideoFrameGeneration.dll (place it in runtime/vfg-dml, runtime/amd-vfg, or runtime/nvidia-vfg)");
+            else perfReason = QObject::tr("Shader files for this feature are missing from the current package");
         }
         const QVariantMap vfgCap{
             {"available", vfgReady},
@@ -206,19 +206,19 @@ static QVariantMap scanEffectCapabilities() {
             {"perfReason", perfReason}
         };
         out["vfg"] = vfgCap;
-        out["amdvfg"] = isAmd ? vfgCap : QVariantMap{{"available", false}, {"reason", QObject::tr("已合并至统一 VFG 选项")}};
+        out["amdvfg"] = isAmd ? vfgCap : QVariantMap{{"available", false}, {"reason", QObject::tr("Merged into the unified VFG option")}};
     }
-    add("xess", H::CrossVendor, exists(data / "intel/experimental/libxess_fg.dll") && exists(data / "intel/experimental/libxell.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
-    add("fsr3", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+    add("xess", H::CrossVendor, exists(data / "intel/experimental/libxess_fg.dll") && exists(data / "intel/experimental/libxell.dll"), QObject::tr("Requires a hardware GPU with DirectX 12 support"));
+    add("fsr3", H::CrossVendor, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"), QObject::tr("Requires a hardware GPU with DirectX 12 support"));
     {
         const bool agilityPresent = agilityRuntimeAvailable();
         const bool win10Eligible = !gpu.win11 && gpu.vendor == 0x1002 && gpu.rx9000;
-        QString fsr4Requirement = QObject::tr("需要 AMD RX 9000");
+        QString fsr4Requirement = QObject::tr("Requires AMD RX 9000");
         if (win10Eligible) {
             if (!gfx::win10Fsr4UnlockOptIn()) {
-                fsr4Requirement = QObject::tr("需要 Windows 11（或可在 设置 → 兼容 开启 Win10 实验解锁并放入 agility\\D3D12Core.dll）");
+                fsr4Requirement = QObject::tr("Requires Windows 11 (or enable the Win10 experimental unlock in Settings → Compatibility and place agility\\D3D12Core.dll)");
             } else if (!agilityPresent) {
-                fsr4Requirement = QObject::tr("缺少 agility\\D3D12Core.dll（DirectX 12 Agility SDK，Shader Model 6.6）");
+                fsr4Requirement = QObject::tr("Missing agility\\D3D12Core.dll (DirectX 12 Agility SDK, Shader Model 6.6)");
             }
         }
         add("fsr4", H::Fsr4, fsrLoader && exists(fsr / "amd_fidelityfx_framegeneration_dx12.dll"), fsr4Requirement);
@@ -228,18 +228,18 @@ static QVariantMap scanEffectCapabilities() {
         out["fsr4"] = fsr4Cap;
     }
     // AMD FRC uses the AMF runtime the AMD driver installs; nothing ships with Veyra.
-    add("amdfrc", H::AmdFrc, gfx::AmfFrcBackend::runtimeInstalled(), QObject::tr("需要 AMD 显卡（驱动自带 AMF 运行库）"));
+    add("amdfrc", H::AmdFrc, gfx::AmfFrcBackend::runtimeInstalled(), QObject::tr("Requires an AMD GPU (AMF runtime from the AMD driver)"));
     const bool rifeHardware = ui::hardwareSupports(H::CrossVendor, gpu);
     const bool rifeRuntime = gfx::RifeDmlBackend::runtimeInstalled();
     const bool rifeDownloadable = !rifeRuntime && rifeHardware && gfx::RifeDmlBackend::compiledIn();
     out["rife"] = QVariantMap{{"available", rifeHardware && rifeRuntime},
         {"downloadable", rifeDownloadable},
-        {"reason", !rifeHardware ? QObject::tr("需要支持 DirectX 12 的硬件显卡") :
-                   !gfx::RifeDmlBackend::compiledIn() ? QObject::tr("当前构建未启用 ONNX Runtime DirectML 支持") :
-                   !rifeRuntime ? QObject::tr("点击自动下载 ONNX Runtime DirectML 与 RIFE 模型") : QString{}}};
-    add("hdr", H::Nvidia, exists(nr / "nvngx_truehdr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
-    add("flow0", H::Nvidia, true, QObject::tr("需要 NVIDIA RTX 显卡及 NVOF 驱动"));
-    add("flow1", H::CrossVendor, true, QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+        {"reason", !rifeHardware ? QObject::tr("Requires a hardware GPU with DirectX 12 support") :
+                   !gfx::RifeDmlBackend::compiledIn() ? QObject::tr("This build does not include ONNX Runtime DirectML support") :
+                   !rifeRuntime ? QObject::tr("Click to auto-download ONNX Runtime DirectML and RIFE models") : QString{}}};
+    add("hdr", H::Nvidia, exists(nr / "nvngx_truehdr.dll"), QObject::tr("Requires an NVIDIA RTX GPU"));
+    add("flow0", H::Nvidia, true, QObject::tr("Requires an NVIDIA RTX GPU and the NVOF driver"));
+    add("flow1", H::CrossVendor, true, QObject::tr("Requires a hardware GPU with DirectX 12 support"));
     return out;
 }
 // All callers are on the bridge/UI thread. Snapshot reads must not perform
@@ -370,7 +370,7 @@ QVariantMap QmlPlayerBridge::effectCapabilities() const {
     const auto& s=impl_->snapshot;
     if(s.running&&!engine::videoSrAvailableForSource(engine::kVideoSrXess,s.image,s.capture))
         caps["sr"+QString::number(engine::kVideoSrXess)]=QVariantMap{
-            {"available",false},{"reason",tr("Intel XeSS 超分当前仅用于视频播放")}};
+            {"available",false},{"reason",tr("Intel XeSS Super Resolution is currently available for video playback only")}};
     if (impl_->rifeHdrPreview(impl_->options.settings)) {
         auto rife = caps.value(QStringLiteral("rife")).toMap();
         rife["available"] = false;
@@ -394,7 +394,7 @@ QVariantMap QmlPlayerBridge::effectAvailability(const QString& id) const {
 QVariantList QmlPlayerBridge::nrRuntimeChoices() const {
     QVariantList choices;
     const auto caps = effectCapabilities();
-    for (const auto& entry : std::initializer_list<std::pair<int, QString>>{{2, "RTX 20–50 · SF 310.9.16"}, {3, tr("RTX 50 · NVIDIA 原版")}, {4, effectGpu().rx7000?tr("RX 7000 · RedDuke（实验）"):tr("RX 9000 · lmxxf（实验）")}}) {
+    for (const auto& entry : std::initializer_list<std::pair<int, QString>>{{2, "RTX 20–50 · SF 310.9.16"}, {3, tr("RTX 50 · NVIDIA original")}, {4, effectGpu().rx7000?tr("RX 7000 · RedDuke (experimental)"):tr("RX 9000 · lmxxf (experimental)")}}) {
         const auto cap = caps.value("nr" + QString::number(entry.first)).toMap();
         choices << QVariantMap{{"id", QString::number(entry.first)}, {"label", entry.second}, {"disabled", !cap.value("available").toBool()}, {"note", cap.value("reason")}};
     }
@@ -406,11 +406,11 @@ QVariantList QmlPlayerBridge::srBackendChoices() const {
     // RTX Video SR families take string ids (srAlgorithmOf); the tier is chosen
     // separately. Availability follows each family's runtime.
     struct Entry { QString id; int capability; QString label; };
-    for (const auto& entry : std::initializer_list<Entry>{{"0", 0, "DLSS SR"}, {"rtx", 4, tr("RTX 视频超分 · 标准")},
-            {"rtx-hb", 16, tr("RTX 视频超分 · 高码率")}, {"rtx-st", 21, tr("RTX 视频超分 · 强锐化（流媒体）")},
-            {"rtx-db", 13, tr("RTX 视频超分 · 1:1 AI 去模糊")},
-            {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · 自动兼容") : QString("FSR 3.1")},
-            {QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS 超分 · 实验")},
+    for (const auto& entry : std::initializer_list<Entry>{{"0", 0, "DLSS SR"}, {"rtx", 4, tr("RTX Video SR · Standard")},
+            {"rtx-hb", 16, tr("RTX Video SR · High bitrate")}, {"rtx-st", 21, tr("RTX Video SR · Sharp (Streaming)")},
+            {"rtx-db", 13, tr("RTX Video SR · 1:1 AI Deblur")},
+            {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · Automatic compatibility") : QString("FSR 3.1")},
+            {QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS Super Resolution · experimental")},
             {QString::number(engine::kVideoSrFsr4), engine::kVideoSrFsr4, tr("FSR 4 ML（Intel Arc）")},
             {QString::number(engine::kVideoSrNis), engine::kVideoSrNis, "NVIDIA NIS"},
             {QString::number(engine::kVideoSrAmf10), engine::kVideoSrAmf10, "AMD VideoSR 1.0"}}) {

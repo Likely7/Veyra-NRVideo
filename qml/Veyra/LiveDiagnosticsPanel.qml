@@ -24,62 +24,62 @@ ColumnLayout {
         color: Theme.t2
         font.family: Theme.fontUi
         font.pixelSize: Theme.fsBody
-        text: qsTr("下面的数字来自软件已经在计的计数。没有测到的显示 —，不会写成 0。采集帧率不是屏幕刷新率，送显延迟也不是 HDMI 到眼睛的时间。")
+        text: qsTr("These numbers come from counters the software already keeps. What was not measured is shown as —, not as 0. Capture frame rate is not the display refresh rate, and present latency is not the time from HDMI to your eye.")
     }
 
     VGroup {
         VRow {
             objectName: "live-capture-fps"
-            label: qsTr("采集帧率")
-            hint: qsTr("采集回调帧率。文件播放没有这一项。")
+            label: qsTr("Capture frame rate")
+            hint: qsTr("Capture callback frame rate. File playback does not have this.")
             value: !panel.active ? "—" : (veyra.captureFpsKnown ? Number(veyra.captureFps).toFixed(2) + " fps" : "—")
         }
         VRow {
             objectName: "live-decode"
-            label: qsTr("解码")
-            hint: qsTr("最近一秒的解码 CPU 时间，平均 / P95。")
+            label: qsTr("Decode")
+            hint: qsTr("Decode CPU time over the last second, mean / P95.")
             value: !panel.active ? "—" : panel.pair(veyra.decodeMsKnown, veyra.decodeMs, veyra.decodeP95Known, veyra.decodeP95Ms)
         }
         VRow {
             objectName: "live-enhance"
-            label: qsTr("增强")
-            hint: qsTr("最近一秒同一帧里测到的增强处理，平均 / P95。不含未埋点的阶段。")
+            label: qsTr("Enhanced")
+            hint: qsTr("Enhancement work measured in the same frame over the last second, mean / P95. Stages without timestamps are not included.")
             value: !panel.active ? "—" : panel.pair(veyra.chainTotalMsKnown, veyra.chainTotalMs, veyra.enhanceP95Known, veyra.enhanceP95Ms)
         }
         VRow {
             objectName: "live-present"
-            label: qsTr("送显延迟")
-            hint: qsTr("真实帧从到达软件到送显返回，最近一秒平均 / P95。含调度，不含屏幕扫描。")
+            label: qsTr("Present latency")
+            hint: qsTr("Real frame, from arrival in the software until present returns, mean / P95 over the last second. Includes scheduling, not display scanout.")
             value: !panel.active ? "—" : panel.pair(veyra.presentLatencyKnown, veyra.presentLatencyMs, veyra.presentLatencyP95Known, veyra.presentLatencyP95Ms)
         }
         VRow {
             objectName: "live-dropped"
-            label: qsTr("丢帧")
-            hint: qsTr("采集邮箱丢掉的帧。点「重置计数」只从当前值重新计，不改采集。")
+            label: qsTr("Dropped frames")
+            hint: qsTr("Frames the capture mailbox dropped. Reset counters starts again from the current value and does not change capture.")
             value: !panel.active ? "—" : String(Math.round(Number(veyra.liveDropped) || 0))
         }
         VRow {
             objectName: "live-skipped"
-            label: qsTr("重复 / 抽帧跳过")
-            hint: qsTr("内容去重丢掉的重复画面，以及 60→30 抽掉的帧。不是单独的重复检测器。")
+            label: qsTr("Repeat / cadence skip")
+            hint: qsTr("Repeated pictures dropped by content dedup, and frames removed by 60→30. This is not a separate repeat detector.")
             value: !panel.active ? "—" : String(Math.round(Number(veyra.liveSkipped) || 0))
         }
         VRow {
             objectName: "live-queue"
-            label: qsTr("输出排队")
-            hint: qsTr("呈现任务里还没送出的帧。不是系统合成队列。")
+            label: qsTr("Output queue")
+            hint: qsTr("Frames still in the presentation job that have not been submitted. Not the system compositor queue.")
             value: !panel.active ? "—" : (veyra.queuedFramesKnown ? String(Math.round(Number(veyra.queuedFrames))) : "—")
         }
         VRow {
             objectName: "live-slots"
-            label: qsTr("命令槽")
-            hint: qsTr("当前还在飞的 GPU 命令槽。停下来时显示 —。")
+            label: qsTr("Command slots")
+            hint: qsTr("GPU command slots still in flight. Shown as — while stopped.")
             value: !panel.active ? "—" : (veyra.commandSlotsKnown ? String(Math.round(Number(veyra.commandSlots))) : "—")
         }
     }
 
     VGroup {
-        VEyebrow { text: qsTr("GPU 时间 · 平均 / P95") }
+        VEyebrow { text: qsTr("GPU time · mean / P95") }
         Text {
             Layout.fillWidth: true
             Layout.leftMargin: 12
@@ -90,7 +90,7 @@ ColumnLayout {
             color: Theme.t3
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsSmall
-            text: qsTr("没有可用的 GPU 时间戳。")
+            text: qsTr("No GPU timestamps are available.")
         }
         Repeater {
             model: panel.gpuStages.length
@@ -130,14 +130,14 @@ ColumnLayout {
             color: Theme.t3
             font.family: Theme.fontUi
             font.pixelSize: Theme.fsSmall
-            text: qsTr("这些是软件里已有的低延迟选项。打开本页不会改它们。只有点选之后才写入，默认保持原样。设备缓冲要到下次连接采集才生效。NR 先行只在预览、并且 NR 和超分都开着时改变顺序。")
+            text: qsTr("These are low-latency options the software already has. Opening this page does not change them. A value is written only after you select it, and the defaults stay as they are. Device buffering takes effect the next time capture connects. NR-first changes the order only in preview, and only while both NR and super-resolution are on.")
         }
         VRow {
-            label: qsTr("显示同步")
-            hint: qsTr("自动是现有的低延迟送显。")
+            label: qsTr("Display sync")
+            hint: qsTr("Automatic is the existing low-latency presentation path.")
             VSeg {
                 objectName: "live-display-sync"
-                options: [{ id: "0", label: qsTr("允许撕裂") }, { id: "1", label: qsTr("垂直同步") }, { id: "2", label: qsTr("自动") }]
+                options: [{ id: "0", label: qsTr("Allow tearing") }, { id: "1", label: qsTr("VSync") }, { id: "2", label: qsTr("Auto") }]
                 current: String(veyra.displaySync)
                 onPicked: id => veyra.displaySync = Number(id)
             }
@@ -145,8 +145,8 @@ ColumnLayout {
         NvidiaLowLatencyEditor { namePrefix: "live" }
         VRow {
             visible: !veyra.nvidiaLowLatencyAvailable
-            label: qsTr("低延迟队列")
-            hint: qsTr("减少处理排队")
+            label: qsTr("Low-latency queue")
+            hint: qsTr("Reduce processing queue depth")
             VSwitch {
                 objectName: "live-low-queue"
                 checked: veyra.fgLowQueue
@@ -154,18 +154,18 @@ ColumnLayout {
             }
         }
         VRow {
-            label: qsTr("设备缓冲")
-            hint: qsTr("自动：1080p 及以下 2 帧，更高 3 帧；最小 1 帧。下次连接生效。")
+            label: qsTr("Device buffers")
+            hint: qsTr("Automatic: 2 frames at 1080p and below, 3 above that; minimum 1 frame. Takes effect on the next connection.")
             VSeg {
                 objectName: "live-capture-buffer"
-                options: [{ id: "0", label: qsTr("自动") }, { id: "1", label: qsTr("最小") }, { id: "2", label: qsTr("驱动默认") }]
+                options: [{ id: "0", label: qsTr("Auto") }, { id: "1", label: qsTr("Minimum") }, { id: "2", label: qsTr("Driver default") }]
                 current: String(veyra.captureBufferMode)
                 onPicked: id => veyra.captureBufferMode = Number(id)
             }
         }
         VRow {
-            label: qsTr("NR → SR · 全层")
-            hint: qsTr("低延迟顺序，仅预览、全层同步")
+            label: qsTr("NR → SR · all layers")
+            hint: qsTr("Low-latency order, preview only, all layers in sync")
             VSwitch {
                 objectName: "live-nr-first"
                 checked: veyra.lowLatency
@@ -173,11 +173,11 @@ ColumnLayout {
             }
         }
         VRow {
-            label: qsTr("计数")
-            hint: qsTr("帧率和毫秒是滚动窗口，这次重置不动它们。")
+            label: qsTr("Counters")
+            hint: qsTr("Frame rate and milliseconds are a rolling window. This reset does not clear them.")
             VButton {
                 objectName: "live-diagnostics-reset"
-                text: qsTr("重置计数")
+                text: qsTr("Reset counters")
                 onClicked: veyra.resetLiveDiagnostics()
             }
         }

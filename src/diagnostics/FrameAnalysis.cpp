@@ -1643,19 +1643,19 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     // R1 Smooth Motion (11-18): the driver doubles presents of this process.
     if (moduleLoaded(c, "NvPresent64.dll")) {
         const double calls = disp["presentCallsPerSecond"]["p50"].number(), dxgi = disp["dxgiPresentsPerSecond"]["p50"].number();
-        Finding f{"R1", "high", "NVIDIA Smooth Motion 正作用于 Veyra", "在 NVIDIA App → 图形 → 程序设置里对 Veyra（veyra_qml_ui.exe）关闭 Smooth Motion。",
-                  "驱动帧生成模块 NvPresent64.dll 已加载到 Veyra 进程" + (calls > 0 ? "；每秒 Present " + fmt(calls, 0) + " 次、DXGI 计数 " + fmt(dxgi, 0) : std::string()),
+        Finding f{"R1", "high", "NVIDIA Smooth Motion is acting on Veyra", "In NVIDIA App → Graphics → Program Settings, turn Smooth Motion off for Veyra (veyra_qml_ui.exe).",
+                  "The driver frame-generation module NvPresent64.dll is loaded into the Veyra process" + (calls > 0 ? "; Present calls per second " + fmt(calls, 0) + ", DXGI count " + fmt(dxgi, 0) : std::string()),
                   "Driver frame generation doubles presents; VFG High then looks like ~30 fps (field 2026-11-18).", 100};
         add(c, f);
     }
     // R2 RTSS / GamePP injection (11-21).
-    for (const auto& [module, product] : {std::pair{"RTSSHooks64.dll", "RivaTuner (RTSS)"}, std::pair{"GPP64.dll", "GamePP（游加加）"},
-                                          std::pair{"GameTracker64.dll", "GamePP（游加加）"}}) {
+    for (const auto& [module, product] : {std::pair{"RTSSHooks64.dll", "RivaTuner (RTSS)"}, std::pair{"GPP64.dll", "GamePP"},
+                                          std::pair{"GameTracker64.dll", "GamePP"}}) {
         if (!moduleLoaded(c, module)) continue;
         const bool hurts = presentShare > 0.3 && hitchesPerMin > 1;
-        Finding f{"R2", hurts ? "high" : "medium", std::string(product) + " 注入了 Veyra",
-                  "关闭它，或在它的设置里把 veyra_qml_ui.exe 加入排除列表。",
-                  std::string(module) + " 已加载" + (hurts ? "；卡顿中 " + fmt(presentShare * 100, 0) + "% 的额外时间花在送显调用上" : std::string()),
+        Finding f{"R2", hurts ? "high" : "medium", std::string(product) + " injected into Veyra",
+                  "Close it, or add veyra_qml_ui.exe to its exclusion list.",
+                  std::string(module) + " is loaded" + (hurts ? "; during hitches " + fmt(presentShare * 100, 0) + "% of the extra time was spent in the present call" : std::string()),
                   "Overlay hooks run inside Present; the 2026-11-21 case stalled Present ~60 s.", hurts ? 90.0 : 40.0};
         f.params["product"] = product;
         add(c, std::move(f));
@@ -1664,15 +1664,15 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     // R3 Driver forced V-Sync off: immediate flips while unobstructed (11-21).
     const double scanP50 = disp["presentToScanoutP50Ms"]["p50"].number(-1);
     if (scanP50 >= 0 && scanP50 < 1.0 && disp["presentToScanoutP50Ms"]["n"].number() >= 10 && disp["vrrActiveSeconds"].number() == 0)
-        add(c, Finding{"R3", "medium", "驱动可能强制关闭了垂直同步（会撕裂）", "NVIDIA 控制面板 → 管理 3D 设置 → 程序设置：veyra_qml_ui.exe 的“垂直同步”改为“使用 3D 应用程序设置”。",
-                       "送显到上屏的中位时间 " + fmt(scanP50, 2) + " ms（固定刷新下正常应接近一个刷新周期）", "Present-to-scanout P50 < 1 ms at fixed refresh = immediate flips.", 45});
+        add(c, Finding{"R3", "medium", "The driver may be forcing V-Sync off (tearing)", "NVIDIA Control Panel → Manage 3D settings → Program Settings: set Vertical sync for veyra_qml_ui.exe to Use the 3D application setting.",
+                       "Median time from present to scanout " + fmt(scanP50, 2) + " ms (on a fixed refresh rate this should be close to one refresh)", "Present-to-scanout P50 < 1 ms at fixed refresh = immediate flips.", 45});
     // R4 Display VRR follows Veyra although Veyra's own VRR is off (11-06/11-20).
     const double vrrSeconds = disp["vrrActiveSeconds"].number(), vrrSampled = disp["vrrSampledSeconds"].number();
     const bool veyraVrr = c.snapshot["interface"]["variableRefresh"].boolean(false);
     if (vrrSampled >= 10 && vrrSeconds / vrrSampled > 0.5 && !veyraVrr)
-        add(c, Finding{"R4", hitchesPerMin > 2 ? "medium" : "info", "显示器的可变刷新正在跟随 Veyra",
-                       "若画面闪烁或果冻感：在 NVIDIA 控制面板对 Veyra 设“显示器技术：固定刷新”，或在 Veyra 里开启可变刷新开关让送显匹配。",
-                       "可变刷新生效 " + fmt(vrrSeconds, 0) + "/" + fmt(vrrSampled, 0) + " 秒", "Driver VRR follows uneven presents; flicker/overdrive cases 11-06, 11-20.", 35});
+        add(c, Finding{"R4", hitchesPerMin > 2 ? "medium" : "info", "The display's variable refresh is following Veyra",
+                       "If the picture flickers or looks like jelly: in the NVIDIA Control Panel set Monitor Technology for Veyra to Fixed refresh, or turn on variable refresh in Veyra so presentation matches the display.",
+                       "Variable refresh active for " + fmt(vrrSeconds, 0) + "/" + fmt(vrrSampled, 0) + " s", "Driver VRR follows uneven presents; flicker/overdrive cases 11-06, 11-20.", 35});
     // R5 Periodic hitches (beat between output rate and refresh, 11-01).
     if (c.hitchOnsets.size() >= 4) {
         std::vector<double> gaps;
@@ -1683,10 +1683,10 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
         const double displaySide = causeShare(events, CausePacing) + causeShare(events, CausePresent) + causeShare(events, CauseUnknown);
         if (g.mean > 1500 && g.sd / g.mean < 0.25 && displaySide > 0.5) {
             const double refresh = disp["refreshHz"].number();
-            Finding f{"R5", "medium", "卡顿按固定周期出现（约每 " + fmt(g.p50 / 1000.0, 1) + " 秒）",
-                           "通常是输出帧率与屏幕刷新率不成整数倍造成的拍频：让输出帧率等于刷新率或其整数分之一，或开启可变刷新。",
-                           fmt(double(c.hitchOnsets.size()), 0) + " 次卡顿，间隔中位 " + fmt(g.p50 / 1000.0, 2) + " 秒（离散 " + fmt(g.sd / g.mean * 100, 0) + "%）" +
-                               (refresh > 0 ? "；刷新 " + fmt(refresh, 2) + " Hz，输出 " + fmt(fps, 2) + " fps" : std::string()),
+            Finding f{"R5", "medium", "Hitches repeat on a fixed period (about every " + fmt(g.p50 / 1000.0, 1) + " s)",
+                           "Usually a beat between the output frame rate and a refresh rate that is not a whole multiple: make the output rate equal to the refresh rate or a whole fraction of it, or turn on variable refresh.",
+                           fmt(double(c.hitchOnsets.size()), 0) + " hitches, median gap " + fmt(g.p50 / 1000.0, 2) + " s (spread " + fmt(g.sd / g.mean * 100, 0) + "%）" +
+                               (refresh > 0 ? "; refresh " + fmt(refresh, 2) + " Hz, output " + fmt(fps, 2) + " fps" : std::string()),
                            "Beat period ≈ 1/|f_out − f_refresh/k| (16.5 s case 2026-11-01).", 60};
             f.params["periodSeconds"] = round1(g.p50 / 1000.0);
             add(c, std::move(f));
@@ -1695,28 +1695,28 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     // R19 The file's own timestamps make the long intervals (variable frame rate, 11-30).
     const double sourceTimingShare = causeShare(events, CauseSource);
     if (sourceTimingShare > 0.3)
-        add(c, Finding{"R19", "info", "长间隔来自片源本身的时间戳（变帧率片源）",
-                       "这些间隔片源里本来就有（录制或转码时丢过帧），播放器按片源时间显示；比较流畅度请换恒帧率片源。",
-                       "卡顿额外时间的 " + fmt(sourceTimingShare * 100, 0) + "% 落在片源时间戳跳变处",
+        add(c, Finding{"R19", "info", "The long gaps come from the source timestamps (variable frame rate)",
+                       "These gaps are in the source (frames were dropped while recording or transcoding). The player follows the source timestamps. Use a constant-frame-rate source to judge smoothness.",
+                       "Of the extra hitch time, " + fmt(sourceTimingShare * 100, 0) + "% falls on source timestamp jumps",
                        "File PTS step >= 1.5x the median at the long present interval (gta-native-2997, 2026-11-30).", 25});
     // R6 Capture arrival jitter (11-20 ITE 5G card).
     const bool capture = src["kind"].string() == "CaptureCard";
     const double sd = src["arrivalIntervalMs"]["sd"].number(), p99 = src["arrivalIntervalMs"]["p99"].number(), med = src["arrivalIntervalMs"]["p50"].number();
     if (capture && med > 0 && sd > 1.0 && p99 > 1.3 * med)
-        add(c, Finding{"R6", inputShare > 0.3 ? "high" : "medium", "采集卡送帧时间不均匀", "换 USB 口（直连机身 USB 3）或换线、关闭 USB 选择性暂停；换别的采集卡对比。",
-                       "到达间隔中位 " + fmt(med, 2) + " ms、标准差 " + fmt(sd, 2) + " ms、P99 " + fmt(p99, 2) + " ms", "Arrival SD > 1 ms (ITE 048d:900c case 2026-11-20).", 55});
+        add(c, Finding{"R6", inputShare > 0.3 ? "high" : "medium", "The capture card delivers frames unevenly", "Try another USB port (a motherboard USB 3 port), another cable, and turn off USB selective suspend. Compare with another capture card.",
+                       "Median arrival interval " + fmt(med, 2) + " ms, standard deviation " + fmt(sd, 2) + " ms、P99 " + fmt(p99, 2) + " ms", "Arrival SD > 1 ms (ITE 048d:900c case 2026-11-20).", 55});
     // R7 Capture clock drift (#268).
     const double drift = src["clockDriftPpm"].number(0);
     if (capture && std::abs(drift) > 300)
-        add(c, Finding{"R7", "medium", "采集卡时钟与系统时钟漂移", "长时间运行后若帧率减半，拔插采集卡即可恢复；可向采集卡厂商反馈。",
-                       "设备时间戳相对系统时钟漂移约 " + fmt(drift, 0) + " ppm", "Device PTS drift; halved fps after hours (#268).", 30});
+        add(c, Finding{"R7", "medium", "The capture card's clock drifts against the system clock", "If the frame rate halves after hours, unplug and replug the capture card; you can also report it to the card's maker.",
+                       "Device timestamps drift from the system clock by about " + fmt(drift, 0) + " ppm", "Device PTS drift; halved fps after hours (#268).", 30});
     // R8 Dedup judging unstable: duplicates skipped only part of the time.
     const double accepted = src["accepted"].number(), dedup = src["skipped"]["ContentDedup"].number(0), half = src["skipped"]["CaptureHalfRate"].number(0);
     if (accepted + dedup > 300 && dedup > 0) {
         const double share = dedup / (accepted + dedup);
         if (share > 0.05 && share < 0.42)
-            add(c, Finding{"R8", "medium", "去重判定不稳定", "30 帧游戏可改用“60→30”；或把采集格式改为 NV12/P010 再试自动去重。",
-                           "去重丢掉 " + fmt(share * 100, 0) + "% 的输入帧（30 帧内容稳定时应接近 50%）", "RGB24/T911 4K60 false-new cases (11-18, 11-02).", 35});
+            add(c, Finding{"R8", "medium", "Deduplication decisions are unstable", "For 30 fps games use “60→30” instead, or switch the capture format to NV12/P010 and try automatic deduplication again.",
+                           "Dedup dropped " + fmt(share * 100, 0) + "% of input frames (about 50% is expected for steady 30 fps content)", "RGB24/T911 4K60 false-new cases (11-18, 11-02).", 35});
     }
     (void)half;
     // R9 Frame generation over budget.
@@ -1728,27 +1728,27 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     const bool overBudget = discardShare > 0.05 || skippedShare > 0.05 || (admitted + rejected > 100 && rejected / (admitted + rejected) > 0.05) ||
                             (interval > 0 && fgP95 > 0.9 * interval);
     if (overBudget)
-        add(c, Finding{"R9", "high", "补帧超出 GPU 预算", "降低补帧档位（VFG 高→中）或倍数，或少开一层 NR、把内部处理分辨率降到 1080p/自动。",
-                       "生成帧被丢弃 " + fmt(discardShare * 100, 1) + "%，评估前跳过的补帧 " + fmt(skippedShare * 100, 1) + "%" + (admitted + rejected > 0 ? "，补帧对被拒 " + fmt(rejected, 0) + "/" + fmt(admitted + rejected, 0) : std::string()) +
-                           (fgP95 > 0 ? "，补帧 GPU P95 " + fmt(fgP95, 2) + " ms（源间隔 " + fmt(interval, 2) + " ms）" : std::string()),
+        add(c, Finding{"R9", "high", "Frame generation exceeds the GPU budget", "Lower the frame-generation quality (VFG High to Medium) or the multiplier, drop one NR layer, or set internal processing to 1080p or Auto.",
+                       "Generated frames discarded " + fmt(discardShare * 100, 1) + "%, frame generation skipped before evaluation " + fmt(skippedShare * 100, 1) + "%" + (admitted + rejected > 0 ? ", frame-generation pairs rejected " + fmt(rejected, 0) + "/" + fmt(admitted + rejected, 0) : std::string()) +
+                           (fgP95 > 0 ? ", frame-generation GPU P95 " + fmt(fgP95, 2) + " ms (source interval " + fmt(interval, 2) + " ms）" : std::string()),
                        "Generated frames discarded/rejected or FG P95 near the source interval.", 85});
     if (overBudget && c.hitchOnsets.size() >= 4) {
         std::vector<double> gaps;
         for (size_t i = 1; i < c.hitchOnsets.size(); ++i) gaps.push_back(c.hitchOnsets[i] - c.hitchOnsets[i - 1]);
         const Dist g = distOf(gaps);
         if (g.mean > 1000 && g.sd / g.mean < 0.3 && !c.findings.empty() && c.findings.back().id == "R9")
-            c.findings.back().evidence += "；卡顿约每 " + fmt(g.p50 / 1000.0, 1) + " 秒一串（补帧被拒后定期重试）";
+            c.findings.back().evidence += "; hitches about every " + fmt(g.p50 / 1000.0, 1) + " s in a burst (periodic retry after frame generation was rejected)";
     }
     else if (gpuShare > 0.5 && hitchesPerMin > 1)
-        add(c, Finding{"R18", "medium", "卡顿主要发生在 GPU 处理", "降低增强档位或分辨率；看报告里“GPU 阶段”哪个耗时最高。",
-                       "卡顿额外时间的 " + fmt(gpuShare * 100, 0) + "% 在 GPU 处理阶段", "GPU-bound hitches.", 50});
+        add(c, Finding{"R18", "medium", "Most stutters happen in GPU processing", "Lower the enhancement quality or the resolution. In the report, see which GPU stage takes the longest.",
+                       "Of the extra hitch time, " + fmt(gpuShare * 100, 0) + "% in the GPU processing stage", "GPU-bound hitches.", 50});
     // R10 GPU shared with another process.
     const double othersMax = tel["gpu_others_max"]["p90"].number(0);
     if (othersMax > 30) {
         std::string who;
         for (const auto& p : tel["topOtherGpuProcesses"].array()) { if (!who.empty()) who += "、"; who += p["process"].string(); if (who.size() > 60) break; }
-        add(c, Finding{"R10", othersMax > 50 ? "high" : "medium", "别的程序在大量使用 GPU", "关闭或暂停这些程序（游戏、录屏、壁纸等）后再看；同机玩游戏时可限制游戏帧率。",
-                       "其他进程 GPU 占用 P90 " + fmt(othersMax, 0) + "%" + (who.empty() ? std::string() : "，主要是 " + who), "Other processes on the GPU engines (PDH GPU Engine).", 70});
+        add(c, Finding{"R10", othersMax > 50 ? "high" : "medium", "Another program is using the GPU heavily", "Quit or pause those programs (games, recorders, wallpapers) and try again. If a game is running on the same PC, cap its frame rate.",
+                       "Other processes' GPU use, P90 " + fmt(othersMax, 0) + "%" + (who.empty() ? std::string() : ", mostly " + who), "Other processes on the GPU engines (PDH GPU Engine).", 70});
     }
     // R11 GPU clocks held down (power, thermal) or running on battery / power saving.
     const auto& reasons = tel["nvidiaClockReasonsSeconds"];
@@ -1759,54 +1759,54 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     const bool battery = pw["acLine"].string() == "battery";
     const bool saver = pw["batterySaver"].boolean(false) || pw["powerMode"].string() == "best-power-efficiency";
     if (battery || saver || (rows > 0 && (thermal / rows > 0.1 || power / rows > 0.3)))
-        add(c, Finding{"R11", battery || thermal / std::max(1.0, rows) > 0.1 ? "high" : "medium", "GPU 被限制频率（电源/功耗/温度）",
-                       "笔记本请接电源；Windows 电源模式选“最佳性能”；检查散热。",
-                       std::string(battery ? "正在使用电池；" : "") + (saver ? "节能模式开启；" : "") +
-                           (rows > 0 ? "功耗限制 " + fmt(power, 0) + " 秒、温度限制 " + fmt(thermal, 0) + " 秒（共 " + fmt(rows, 0) + " 秒）" : std::string()),
+        add(c, Finding{"R11", battery || thermal / std::max(1.0, rows) > 0.1 ? "high" : "medium", "The GPU clock is limited (power, power limit, or temperature)",
+                       "Plug in the laptop, set the Windows power mode to “Best performance” and check the cooling.",
+                       std::string(battery ? "On battery; " : "") + (saver ? "Power saver is on; " : "") +
+                           (rows > 0 ? "Power limit for " + fmt(power, 0) + " s, thermal limit for " + fmt(thermal, 0) + " s (of " + fmt(rows, 0) + " s)" : std::string()),
                        "NVML clock event reasons / power status.", 55});
     // R12 CPU short or engine thread delayed.
     const double cpuP90 = tel["cpu_total"]["p90"].number(0);
     const double stalls = lg["engineStalls"]["n"].number(0);
     if (cpuP90 > 90 || (engineShare > 0.4 && hitchesPerMin > 1) || stalls >= 5)
-        add(c, Finding{"R12", cpuP90 > 90 ? "high" : "medium", "CPU 不足或引擎线程被拖住", "关闭后台占用 CPU 的程序；同机玩游戏时 CPU 可能被游戏占满。",
-                       "系统 CPU 占用 P90 " + fmt(cpuP90, 0) + "%，引擎卡顿记录 " + fmt(stalls, 0) + " 次，卡顿额外时间的 " + fmt(engineShare * 100, 0) + "% 在引擎排队",
+        add(c, Finding{"R12", cpuP90 > 90 ? "high" : "medium", "CPU is short or the engine thread is held up", "Close background programs that use the CPU. A game on the same PC can use the whole CPU.",
+                       "System CPU use, P90 " + fmt(cpuP90, 0) + "%, engine hitch records " + fmt(stalls, 0) + " times. Of the extra hitch time, " + fmt(engineShare * 100, 0) + "% was spent queued in the engine",
                        "CPU saturation / engine-stall lines.", 50});
     // R13 Frequent settings changes caused rebuild stalls.
     const double resets = double(c.resetTimes.size());
     const double minutes = std::max(1.0, out["spanSeconds"].number() / 60.0);
     if (resets >= 3 && resets / minutes >= 1.0)
-        add(c, Finding{"R13", "info", "记录期间多次改设置或跳转，每次都会重建一次", "这类停顿是正常的重建过程；比较流畅度时请在不改设置的一段里看。",
-                       "重建 " + fmt(resets, 0) + " 次（每分钟 " + fmt(resets / minutes, 1) + " 次）", "Reset events on the trace.", 20});
+        add(c, Finding{"R13", "info", "Settings were changed or the playback position jumped several times during the recording. Each change rebuilds the pipeline.", "These pauses are normal rebuilds. Judge smoothness over a stretch where the settings stay put.",
+                       "Rebuilds " + fmt(resets, 0) + " times (per minute " + fmt(resets / minutes, 1) + " times)", "Reset events on the trace.", 20});
     // R14 Window composed by the system.
     const double composed = disp["compositionModeSeconds"]["composed"].number(0);
     const double compositionTotal = composed + disp["compositionModeSeconds"]["overlay"].number(0) + disp["compositionModeSeconds"]["none"].number(0);
     if (compositionTotal >= 10 && composed / compositionTotal > 0.8)
-        add(c, Finding{"R14", "info", "画面由系统合成（窗口模式）", "全屏播放可减少一帧左右的显示延迟，并避免窗口下补帧被合成器丢帧。",
-                       "合成方式为“composed”的时间占 " + fmt(composed / compositionTotal * 100, 0) + "%", "DXGI composition mode composed.", 15});
+        add(c, Finding{"R14", "info", "The picture is composed by the system (windowed)", "Fullscreen playback can cut about a frame of display latency and keeps the compositor from dropping generated frames.",
+                       "Time spent with composition mode \"composed\": " + fmt(composed / compositionTotal * 100, 0) + "%", "DXGI composition mode composed.", 15});
     // R20 Something stays over the picture: covers keep holes cut in the video window.
     const auto& region = lg["videoWindowRegionSeconds"];
     const double complexRegion = region["complex"].number(0);
     const double regionTotal = complexRegion + region["simple"].number(0) + region["none"].number(0);
     if (regionTotal >= 10 && complexRegion / regionTotal > 0.5)
-        add(c, Finding{"R20", "info", "画面上一直盖着界面元素，画面走系统合成", "关闭盖在画面上的菜单、提示或面板；全屏时让控制栏自动隐藏。",
-                       "画面窗口被界面挖洞的时间占 " + fmt(complexRegion / regionTotal * 100, 0) + "%",
+        add(c, Finding{"R20", "info", "Interface elements stay on top of the picture, so the picture goes through the system compositor", "Close menus, tips, or panels that cover the picture. In fullscreen, let the control bar hide itself.",
+                       "Time the picture window was cut out by the interface: " + fmt(complexRegion / regionTotal * 100, 0) + "%",
                        "Video window regionType=3 (COMPLEXREGION): covers cut holes, no independent flip.", 15});
     // R15 First run / shader rebuild (from the log head).
     double longest = 0;
     for (const auto& l : c.logHead) for (const char* key : {"createMs", "deviceCreateMs", "pipelineMs", "compileMs"}) longest = std::max(longest, l.d(key, 0));
     if (longest > 5000)
-        add(c, Finding{"R15", "info", "启动或首次开启效果时编译耗时很长", "首次运行或驱动更新后会重新编译着色器，等一次跑完即可；每次都很慢请检查驱动的着色器缓存设置。",
-                       "单次创建/编译最长 " + fmt(longest / 1000.0, 1) + " 秒", "Long device/pipeline creation in the log head.", 15});
+        add(c, Finding{"R15", "info", "Compiling took a long time at start-up or on first use of an effect", "Shaders are recompiled on first run or after a driver update; let it finish once. If it is slow every time, check the driver's shader cache setting.",
+                       "Longest single create/compile " + fmt(longest / 1000.0, 1) + " s", "Long device/pipeline creation in the log head.", 15});
     // R16 VRAM pressure.
     const double vram = lg["vramMiB"]["max"].number(0), budget = lg["vramBudgetMiB"]["p50"].number(0);
     if (budget > 0 && vram > 0.9 * budget)
-        add(c, Finding{"R16", "medium", "显存紧张", "降低处理分辨率或补帧档位，关闭同时运行的游戏或其他占显存的程序。",
-                       "Veyra 显存最高 " + fmt(vram, 0) + " MiB，预算 " + fmt(budget, 0) + " MiB", "VRAM over 90% of the budget.", 45});
+        add(c, Finding{"R16", "medium", "Video memory is tight", "Lower the processing resolution or the frame-generation quality, and close games or other programs that use video memory.",
+                       "Veyra video memory peaked at " + fmt(vram, 0) + " MiB, budget " + fmt(budget, 0) + " MiB", "VRAM over 90% of the budget.", 45});
     // R17 The interface's 1% low steps while the frame time distribution is stable.
     const double swingP99 = report["summary"]["low1P99Swing"].number(0), swingAvg = report["summary"]["low1AvgSwing"].number(0);
     if (swingP99 > 0.2 && swingAvg < swingP99 * 0.5)
-        add(c, Finding{"R17", "info", "“1% low”读数在台阶式跳动，帧时间分布本身稳定", "界面的 1% low 是最近 10 秒帧间隔的第 99 百分位；长间隔次数刚好跨过门槛时读数会成台阶跳，不代表变卡。",
-                       "10 秒窗口的 P99 读数波动 " + fmt(swingP99 * 100, 0) + "%，最慢 1% 平均只波动 " + fmt(swingAvg * 100, 0) + "%", "Step artefact of the P99 readout (2026-11-26).", 10});
+        add(c, Finding{"R17", "info", "The \"1% low\" reading jumps in steps, while the frame-time spread itself is stable", "The on-screen 1% low is the 99th percentile of frame intervals over the last 10 seconds. When the count of long intervals crosses that cutoff, the reading steps. That is not a new stutter.",
+                       "P99 over the 10-second window varies by " + fmt(swingP99 * 100, 0) + "%, while the average of the slowest 1% varies by only " + fmt(swingAvg * 100, 0) + "%", "Step artefact of the P99 readout (2026-11-26).", 10});
     // R21 / R22 True DXGI scanout drop & 1% low detection (2026-12-04).
     const auto& scanout = disp["scanout"];
     const bool scanoutSupported = scanout["supported"].boolean(false);
@@ -1829,18 +1829,18 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
         if (scDrops > 0) {
             const bool severeDrops = (scDrops >= 5) || (scDropsPerMin >= 6.0) || (scFullRefresh && scMultiRepeats >= 3);
             std::string advice = scComposed
-                ? "当前处于窗口系统合成，容易出现上屏顶帧与丢帧；请切换全屏播放并保持显示同步为“自动”以启用独立翻转。"
+                ? "The window is going through the system compositor, which tends to bump and drop frames on the display. Switch to fullscreen and leave display sync on Auto so Veyra can use independent flip."
                 : (scanout["lowRefreshTarget"].boolean(false) && !scLockActive)
-                    ? "固定刷新低刷屏建议保持显示同步为“自动”（关闭允许撕裂）让 DisplayLock 对齐刷新周期，或检查 GPU 余量。"
-                    : "检查 GPU 负载与后台占卡程序，适当降低补帧档位或处理分辨率；全屏模式可减少合成器丢帧。";
-            std::string ev = "稳定段真实上屏丢帧 " + fmt(double(scDrops), 0) + " 帧（" + fmt(scDropsPerMin, 1) + " 次/分钟），重复 " +
-                             fmt(double(scRepeats), 0) + " 次";
-            if (scMultiRepeats > 0) ev += "（其中连续 3+ 刷新重复 " + fmt(double(scMultiRepeats), 0) + " 次）";
-            if (scRefreshHz > 0.0) ev += "；屏幕 " + fmt(scRefreshHz, 2) + " Hz";
-            if (scComposed) ev += "，窗口系统合成";
-            if (scLockActive) ev += "，DisplayLock 已启用";
+                    ? "On a fixed low refresh rate, leave display sync on Auto (turn off allow-tearing) so DisplayLock lines up with the refresh, or check how much GPU time is left."
+                    : "Check GPU load and background programs using the GPU. Lower the frame-generation quality or the processing resolution. Fullscreen reduces compositor drops.";
+            std::string ev = "Steady-state true scanout drops " + fmt(double(scDrops), 0) + " frames (" + fmt(scDropsPerMin, 1) + "/min), repeats " +
+                             fmt(double(scRepeats), 0) + " times";
+            if (scMultiRepeats > 0) ev += "(of which repeats across 3 or more refreshes " + fmt(double(scMultiRepeats), 0) + " times)";
+            if (scRefreshHz > 0.0) ev += "; display " + fmt(scRefreshHz, 2) + " Hz";
+            if (scComposed) ev += ", window system composition";
+            if (scLockActive) ev += ", DisplayLock is on";
             Finding f{"R21", severeDrops ? "high" : "medium",
-                      severeDrops ? "屏幕实际显示存在明显上屏丢帧" : "屏幕实际显示存在上屏丢帧",
+                      severeDrops ? "The display is dropping a noticeable number of frames" : "The display is dropping frames",
                       std::move(advice), std::move(ev),
                       "DXGI ScanoutMonitor proven drops (dP > availableRefreshes) in steady state.",
                       severeDrops ? 88.0 : 66.0};
@@ -1858,14 +1858,14 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
             const bool severeLow1 = scLow1P50 < scLow1Threshold * 0.90;
             const double submitLow1 = out["low1FpsP99"].number(0);
             std::string advice = (submitLow1 >= scLow1Threshold)
-                ? "软件送显帧率看似正常，但真实上屏 1% low 明显掉低，常见于固定刷新下的“重复 1 帧 + 顶掉 1 帧”振荡或窗口合成；请切换全屏并保持“自动”同步以启用 DisplayLock，或开启可变刷新。"
-                : "真实上屏 1% low 低于目标门槛；请结合上方上屏丢帧、GPU 预算与输入抖动项排查瓶颈。";
-            std::string ev = "真实上屏 1% low 中位 " + fmt(scLow1P50, 1) + " fps（最低 " + fmt(scLow1Min, 1) +
-                             " fps，门槛 " + fmt(scLow1Threshold, 1) + " fps）；真实上屏均帧 " + fmt(scFpsMean, 1) + " fps";
-            if (submitLow1 > 0.0) ev += "，提交 1% low(P99) " + fmt(submitLow1, 1) + " fps";
-            if (scRefreshHz > 0.0) ev += "；屏幕 " + fmt(scRefreshHz, 2) + " Hz";
+                ? "The presented frame rate looks fine, but the true scanout 1% low is much lower. That is common with a fixed refresh rate (repeat one frame, then skip one) or with windowed composition. Switch to fullscreen and leave sync on Auto so DisplayLock can run, or turn on variable refresh."
+                : "True scanout 1% low is under the target. Check the scanout drops above, the GPU budget, and input jitter.";
+            std::string ev = "True scanout 1% low, median " + fmt(scLow1P50, 1) + " fps (lowest " + fmt(scLow1Min, 1) +
+                             " fps, threshold " + fmt(scLow1Threshold, 1) + " fps). True scanout average " + fmt(scFpsMean, 1) + " fps";
+            if (submitLow1 > 0.0) ev += ", submitted 1% low (P99) " + fmt(submitLow1, 1) + " fps";
+            if (scRefreshHz > 0.0) ev += "; display " + fmt(scRefreshHz, 2) + " Hz";
             Finding f{"R22", severeLow1 ? "high" : "medium",
-                      "真实上屏 1% low 低于门槛（" + fmt(scLow1P50, 1) + " fps）",
+                      "True scanout 1% low is under the threshold (" + fmt(scLow1P50, 1) + " fps）",
                       std::move(advice), std::move(ev),
                       "True DXGI scanout 1% low below threshold (not submission 1% low).",
                       severeLow1 ? 84.0 : 64.0};
@@ -1879,34 +1879,34 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
         }
     }
     if (report["summary"]["noFrames"].boolean(false))
-        add(c, Finding{"G4", "info", "记录期间没有在播放", "请在播放或采集画面时开始诊断；这次只记录到系统负载和日志。",
-                       "整段记录没有一次送显", "No Present events in the trace.", 95});
+        add(c, Finding{"G4", "info", "Nothing was playing during the recording", "Start diagnostics while a video or capture is playing; this time only system load and the log were recorded.",
+                       "Nothing was presented during this recording", "No Present events in the trace.", 95});
     if (report["summary"]["logOnly"].boolean(false))
-        add(c, Finding{"G3", "info", "只有日志，没有逐帧数据", "这个版本没有内置记录器；结论只来自每秒统计，卡顿归因需要新版的性能诊断。",
-                       "日志 " + fmt(c.durationMs / 1000.0, 0) + " 秒，送显统计 " + fmt(out["presentCallsPerSecond"]["n"].number(), 0) + " 秒", "Log-only analysis.", 2});
+        add(c, Finding{"G3", "info", "Only a log, no per-frame data", "This build has no frame recorder. The conclusion uses one-second stats only. Hitch causes need the newer performance diagnostics.",
+                       "Log " + fmt(c.durationMs / 1000.0, 0) + " s, present stats " + fmt(out["presentCallsPerSecond"]["n"].number(), 0) + " s", "Log-only analysis.", 2});
     // General: dropped trace events, incomplete recording.
     if (c.trace.dropped > 0 || c.trace.partial)
-        add(c, Finding{"G1", "info", "记录不完整", "数据仍可分析；如反复出现，请缩短诊断时长。",
-                       c.trace.partial ? "记录未正常结束（程序退出或崩溃）" : "丢失 " + fmt(double(c.trace.dropped), 0) + " 条事件", "Trace incomplete.", 5});
+        add(c, Finding{"G1", "info", "Recording incomplete", "The data can still be analyzed. If this keeps happening, record a shorter diagnostic.",
+                       c.trace.partial ? "The recording did not finish (the program quit or crashed)" : "Lost " + fmt(double(c.trace.dropped), 0) + " events", "Trace incomplete.", 5});
     // General: output below the expected rate.
     const double expectedFps = out["expectedFps"].number();
     const double low = out["low1FpsSlowestAverage"].number();
     const bool scanoutBlocked = (scanoutVerdict == "fail" || scanoutVerdict == "warn");
     if (c.findings.empty() && !scanoutBlocked && fps > 0 && hitchesPerMin < 1 && low > 0.85 * fps) {
-        std::string g0Ev = "平均 " + fmt(fps, 1) + " fps，最慢 1% 平均 " + fmt(low, 1) + " fps，卡顿每分钟 " + fmt(hitchesPerMin, 1) + " 次";
+        std::string g0Ev = "Average " + fmt(fps, 1) + " fps, slowest 1% average " + fmt(low, 1) + " fps, hitches per minute " + fmt(hitchesPerMin, 1) + " times";
         if (scanoutSupported && scanout["fpsMean"].number(-1) > 0) {
-            g0Ev += "；真实上屏 " + fmt(scanout["fpsMean"].number(), 1) + " fps";
+            g0Ev += "; true scanout " + fmt(scanout["fpsMean"].number(), 1) + " fps";
             if (scanout["low1FpsP50"].number(-1) > 0)
-                g0Ev += "（1% low " + fmt(scanout["low1FpsP50"].number(), 1) + " fps，丢帧 0）";
+                g0Ev += "（1% low " + fmt(scanout["low1FpsP50"].number(), 1) + " fps, 0 drops)";
         }
-        add(c, Finding{"G0", "pass", "整体流畅", "这段记录里没有发现明显问题。", std::move(g0Ev), "", 1});
+        add(c, Finding{"G0", "pass", "Smooth overall", "No obvious problem in this recording.", std::move(g0Ev), "", 1});
     } else if (c.findings.empty() && hitchesPerMin >= 1) {
         // Name the stage when no rule matched.
         int bestCause = CauseUnknown;
         double best = 0;
         for (int k = 0; k < CauseCount; ++k) { const double s = causeShare(events, k); if (s > best) { best = s; bestCause = k; } }
-        Finding f{"G2", "medium", std::string("卡顿主要发生在：") + causeZh(bestCause), "请把这个诊断包发给开发者以便定位。",
-                  "卡顿每分钟 " + fmt(hitchesPerMin, 1) + " 次，" + fmt(best * 100, 0) + "% 的额外时间在这一阶段", "No rule matched.", 30};
+        Finding f{"G2", "medium", std::string("Hitches were mostly in: ") + causeZh(bestCause), "Send this diagnostic package to the developer.",
+                  "Hitches per minute " + fmt(hitchesPerMin, 1) + " times, " + fmt(best * 100, 0) + "% of the extra time was in this stage", "No rule matched.", 30};
         f.params["cause"] = causeId(bestCause);
         add(c, std::move(f));
     }
@@ -1999,7 +1999,7 @@ Value environment(const Context& c) {
     Array displays;
     for (const auto& d : s["displays"].array())
         displays.push_back(d["monitor"].string() + " " + fmt(d["width"].number(), 0) + "×" + fmt(d["height"].number(), 0) + " @" + fmt(d["refreshHz"].number(), 2) +
-                           "Hz " + d["output"].string() + (d["hdrEnabled"].boolean() ? " HDR" : "") + (d["primary"].boolean() ? " (主)" : ""));
+                           "Hz " + d["output"].string() + (d["hdrEnabled"].boolean() ? " HDR" : "") + (d["primary"].boolean() ? " (main)" : ""));
     o["displays"] = displays;
     o["hags"] = s["graphics"]["hagsEnabled"];
     o["gameMode"] = s["graphics"]["gameModeEnabled"];
@@ -2019,15 +2019,15 @@ Value environment(const Context& c) {
 
 std::string headline(const Object& summary) {
     const Value s = Value(summary);
-    if (s["noFrames"].boolean(false)) return "记录期间没有送显的画面（没有在播放）";
+    if (s["noFrames"].boolean(false)) return "Nothing was presented during the recording (nothing was playing)";
     if (s["logOnly"].boolean(false))
-        return "仅日志：每秒送显平均 " + fmt(s["averageFps"].number(), 1) + " 次 · 最低一秒 " + fmt(s["minSecondFps"].number(), 0) + " 次（没有逐帧数据）";
-    std::string text = "平均 " + fmt(s["averageFps"].number(), 1) + " fps · 最慢1%平均 " + fmt(s["low1FpsSlowestAverage"].number(), 1) +
-                       " · 1% low(P99) " + fmt(s["low1FpsP99"].number(), 1) + " · 卡顿 " + fmt(s["hitches"].number(), 0) + " 次";
+        return "Log only: average presents per second " + fmt(s["averageFps"].number(), 1) + ", lowest second " + fmt(s["minSecondFps"].number(), 0) + " (no per-frame data)";
+    std::string text = "Average " + fmt(s["averageFps"].number(), 1) + " fps · slowest 1% average " + fmt(s["low1FpsSlowestAverage"].number(), 1) +
+                       " · 1% low(P99) " + fmt(s["low1FpsP99"].number(), 1) + " · hitches " + fmt(s["hitches"].number(), 0) + " times";
     if (s["scanoutSupported"].boolean(false) && s["scanoutFps"].number(-1) > 0) {
-        text += " · 真实上屏 " + fmt(s["scanoutFps"].number(), 1) + " fps";
+        text += " · true scanout " + fmt(s["scanoutFps"].number(), 1) + " fps";
         if (s["scanoutLow1Fps"].number(-1) > 0) text += "（1% low " + fmt(s["scanoutLow1Fps"].number(), 1) + "）";
-        text += " · 上屏丢帧 " + fmt(s["scanoutDrops"].number(0), 0);
+        text += " · scanout drops " + fmt(s["scanoutDrops"].number(0), 0);
     }
     return text;
 }
@@ -2229,28 +2229,28 @@ int compare(const fs::path& a, const fs::path& b, const fs::path& outDir, const 
         }
         metrics.push_back(Value(std::move(m)));
     };
-    metric("averageFps", "平均帧率", ra["summary"]["averageFps"], rb["summary"]["averageFps"], true);
-    metric("low1FpsSlowestAverage", "最慢 1% 平均", ra["summary"]["low1FpsSlowestAverage"], rb["summary"]["low1FpsSlowestAverage"], true);
+    metric("averageFps", "Average frame rate", ra["summary"]["averageFps"], rb["summary"]["averageFps"], true);
+    metric("low1FpsSlowestAverage", "Slowest 1% average", ra["summary"]["low1FpsSlowestAverage"], rb["summary"]["low1FpsSlowestAverage"], true);
     metric("low1FpsP99", "1% low（P99）", ra["summary"]["low1FpsP99"], rb["summary"]["low1FpsP99"], true);
     const auto optPos = [](const Value& v) { return v.isNumber() && v.number(-1) > 0 ? v : Value(); };
-    metric("scanoutFps", "真实上屏帧率", optPos(ra["summary"]["scanoutFps"]), optPos(rb["summary"]["scanoutFps"]), true);
-    metric("scanoutLow1Fps", "真实上屏 1% low", optPos(ra["summary"]["scanoutLow1Fps"]), optPos(rb["summary"]["scanoutLow1Fps"]), true);
+    metric("scanoutFps", "True display rate", optPos(ra["summary"]["scanoutFps"]), optPos(rb["summary"]["scanoutFps"]), true);
+    metric("scanoutLow1Fps", "True scanout 1% low", optPos(ra["summary"]["scanoutLow1Fps"]), optPos(rb["summary"]["scanoutLow1Fps"]), true);
     if (ra["summary"]["scanoutSupported"].boolean(false) || rb["summary"]["scanoutSupported"].boolean(false)) {
-        metric("scanoutDrops", "上屏丢帧（稳定段）",
+        metric("scanoutDrops", "Scanout drops (steady)",
                ra["summary"]["scanoutSupported"].boolean(false) ? ra["summary"]["scanoutDrops"] : Value(),
                rb["summary"]["scanoutSupported"].boolean(false) ? rb["summary"]["scanoutDrops"] : Value(),
                false);
     }
-    metric("hitchesPerMinute", "卡顿/分钟", ra["summary"]["hitchesPerMinute"], rb["summary"]["hitchesPerMinute"], false);
-    metric("worstIntervalMs", "最长帧间隔 ms", ra["summary"]["worstIntervalMs"], rb["summary"]["worstIntervalMs"], false);
-    metric("intervalP99", "帧间隔 P99 ms", ra["output"]["intervalMs"]["p99"], rb["output"]["intervalMs"]["p99"], false);
-    metric("irregularShare", "节拍不均比例", ra["output"]["irregularShare"], rb["output"]["irregularShare"], false);
-    metric("latencyP50", "到达→送显 P50 ms", ra["latency"]["arrivalToPresentMs"]["p50"], rb["latency"]["arrivalToPresentMs"]["p50"], false);
-    metric("latencyP95", "到达→送显 P95 ms", ra["latency"]["arrivalToPresentMs"]["p95"], rb["latency"]["arrivalToPresentMs"]["p95"], false);
-    metric("discardedGeneratedShare", "生成帧丢弃比例", ra["frameGeneration"]["discardedGeneratedShare"], rb["frameGeneration"]["discardedGeneratedShare"], false);
-    metric("scanoutP50", "送显→上屏 P50 ms", ra["display"]["presentToScanoutP50Ms"]["p50"], rb["display"]["presentToScanoutP50Ms"]["p50"], false);
-    metric("cpuTotalMean", "系统 CPU 平均 %", ra["telemetry"]["cpu_total"]["mean"], rb["telemetry"]["cpu_total"]["mean"], false);
-    metric("gpuVeyraMean", "Veyra GPU 占用平均 %", ra["telemetry"]["gpu_veyra_max"]["mean"], rb["telemetry"]["gpu_veyra_max"]["mean"], false);
+    metric("hitchesPerMinute", "Hitches/min", ra["summary"]["hitchesPerMinute"], rb["summary"]["hitchesPerMinute"], false);
+    metric("worstIntervalMs", "Longest frame interval ms", ra["summary"]["worstIntervalMs"], rb["summary"]["worstIntervalMs"], false);
+    metric("intervalP99", "Frame interval P99 ms", ra["output"]["intervalMs"]["p99"], rb["output"]["intervalMs"]["p99"], false);
+    metric("irregularShare", "Uneven pacing share", ra["output"]["irregularShare"], rb["output"]["irregularShare"], false);
+    metric("latencyP50", "Arrival to present P50 ms", ra["latency"]["arrivalToPresentMs"]["p50"], rb["latency"]["arrivalToPresentMs"]["p50"], false);
+    metric("latencyP95", "Arrival to present P95 ms", ra["latency"]["arrivalToPresentMs"]["p95"], rb["latency"]["arrivalToPresentMs"]["p95"], false);
+    metric("discardedGeneratedShare", "Generated frames discarded", ra["frameGeneration"]["discardedGeneratedShare"], rb["frameGeneration"]["discardedGeneratedShare"], false);
+    metric("scanoutP50", "Present to scanout P50 ms", ra["display"]["presentToScanoutP50Ms"]["p50"], rb["display"]["presentToScanoutP50Ms"]["p50"], false);
+    metric("cpuTotalMean", "System CPU average %", ra["telemetry"]["cpu_total"]["mean"], rb["telemetry"]["cpu_total"]["mean"], false);
+    metric("gpuVeyraMean", "Veyra GPU use average %", ra["telemetry"]["gpu_veyra_max"]["mean"], rb["telemetry"]["gpu_veyra_max"]["mean"], false);
     // Stage P95s present on either side.
     for (const char* group : {"gpuMs", "cpuMs"}) {
         std::set<std::string> stages;

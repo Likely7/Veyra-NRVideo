@@ -106,8 +106,8 @@ int main() {
     using Mode = SupplementalCaption;
     const bool passed = gameSubDatabases() && gameSubLayout() &&
         gameSubSourceLabel(GameSubSource::Unknown).empty() &&
-        gameSubSourceLabel(GameSubSource::Radio) == L"\u7535\u53f0:\u00a0" &&
-        gameSubSourceLabel(GameSubSource::Podcast) == L"\u64ad\u5ba2:\u00a0" &&
+        gameSubSourceLabel(GameSubSource::Radio) == L"Radio: " &&
+        gameSubSourceLabel(GameSubSource::Podcast) == L"Podcast: " &&
         // Existing translation retains its rendering path even while transport is paused.
         caption(false, true, false, false, false, false, true, true) == Mode::LiveTranslation &&
         // The finished translation has priority, with the original immediately usable.

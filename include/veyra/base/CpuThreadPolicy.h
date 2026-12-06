@@ -26,6 +26,8 @@ enum class ThreadRole {
     Ui,
     CaptureDelivery,
     GraphOwner,
+    // CUDA submit for graph frame generation. Not the capture callback.
+    VfgWorker,
     AudioRender,
     LiveDecode,
     FileDecode,
@@ -106,6 +108,13 @@ constexpr ThreadSchedule scheduleFor(ThreadRole role) noexcept {
         // The owner runs for the whole session (present and enhance submit).
         // Playback is the Medium MMCSS category, above a normal UI thread and
         // below Pro Audio, so audio and the short capture callback can preempt it.
+        return {ThreadPriorityClass::Normal, L"Playback", false};
+    case ThreadRole::VfgWorker:
+        // The worker submits the CUDA run that produces the generated frame.
+        // Playback matches the graph owner: a normal UI or background thread
+        // does not preempt that submit. Pro Audio stays with the capture
+        // callback and audio, which remain above this thread. No affinity.
+        // The Win32 base stays normal for the case where MMCSS is unavailable.
         return {ThreadPriorityClass::Normal, L"Playback", false};
     case ThreadRole::Input:
         // Gamepad/mouse message loop. Wakes briefly; not a decoder.

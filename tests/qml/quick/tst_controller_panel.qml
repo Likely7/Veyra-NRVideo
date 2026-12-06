@@ -49,7 +49,7 @@ Item {
                 property var bindings: {
                     const result = Array(35).fill("—")
                     result[0] = "Space"
-                    result[17] = "鼠标左键"
+                    result[17] = "Left mouse"
                     result[32] = "V"
                     result[34] = "T"
                     return result
@@ -427,7 +427,7 @@ Item {
             backup[17] = "K"
             backup[19] = "S"
             input.alternateBindings = backup
-            compare(find(panel, "controller-panel-diagram-value-0").text, "空格")
+            compare(find(panel, "controller-panel-diagram-value-0").text, "Space")
             compare(find(panel, "controller-panel-diagram-value-10").text, "L⇧")
             compare(find(panel, "controller-panel-diagram-value-13").text, "Bksp")
             compare(find(panel, "controller-panel-diagram-value-16").text, "Q")

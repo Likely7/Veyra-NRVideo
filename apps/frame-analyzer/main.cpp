@@ -158,7 +158,7 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (command == L"compare" && positional.size() == 2) {
             const fs::path a = fs::absolute(positional[0]), b = fs::absolute(positional[1]);
-            if (out.empty()) out = a.parent_path() / L"Veyra诊断对比";
+            if (out.empty()) out = a.parent_path() / L"Veyra diagnostics compare";
             fs::create_directories(out);
             ExtractionDirectory scratchA, scratchB;
             const fs::path fa = packageFolder(a, scratchA, error);

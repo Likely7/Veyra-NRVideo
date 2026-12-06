@@ -192,7 +192,7 @@ void testExistingChainContracts() {
         chain.nodes[0] = ChainNode{}; chain.nodes[0].type = EffectType::FrameGeneration; chain.nodes[0].enabled = true;
         chain.nodes[1] = ChainNode{}; chain.nodes[1].type = EffectType::NrEnhance; chain.nodes[1].enabled = true;
         const auto verdict = validateChain(chain);
-        check(!verdict.accepted && std::string(verdict.message).find("补帧") != std::string::npos,
+        check(!verdict.accepted && std::string(verdict.message).find("Frame Gen") != std::string::npos,
               "frame generation before another enabled stage is rejected");
 
         EffectChain ok;

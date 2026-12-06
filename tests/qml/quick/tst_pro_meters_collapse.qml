@@ -21,8 +21,8 @@ Item {
         property var effectCatalog: []
         property var chain: []
         property var stageTimings: [
-            { label: "输入", ms: 0.2, fraction: 0.01, measured: true, p95: 0.3, color: "#3ddc84" },
-            { label: "补帧", ms: 14.4, fraction: 0.43, measured: true, p95: 15.1, color: "#3ddc84" }
+            { label: "Input", ms: 0.2, fraction: 0.01, measured: true, p95: 0.3, color: "#3ddc84" },
+            { label: "Frame Gen", ms: 14.4, fraction: 0.43, measured: true, p95: 15.1, color: "#3ddc84" }
         ]
         property var fgBackendChoices: []
         property var gpuMonitorChoices: []
@@ -31,7 +31,7 @@ Item {
         property var exclusionState: ({ enabled: false, regions: [], feather: 2 })
         property var sourceMetadata: ({})
         property var recordingState: ({ seconds: 0, finishing: false })
-        property var runOptions: ["60→30", "自动显示同步"]
+        property var runOptions: ["60→30", "Automatic display sync"]
         property var frameTimes: [16.6, 16.7, 16.6, 16.7]
         property string sourceSummary: "3840x2160"
         property double sourceFps: 60.0
@@ -39,7 +39,7 @@ Item {
         property string flowBackend: ""
         property string colorStatus: "HDR10 → HDR10 / PQ"
         property int displayHdr: 1
-        property string vrrSummary: "可用"
+        property string vrrSummary: "Available"
         property int vrrState: 3
         property double displayRefreshHz: 60.0
         property bool displayChecking: false
@@ -54,17 +54,17 @@ Item {
         property string gpuMonitorName: "RTX 5070"
         property bool submitFpsKnown: true
         property double submitFps: 60.0
-        property string submitFpsLabel: "提交"
+        property string submitFpsLabel: "Submit"
         property bool scanoutFpsKnown: true
         property double scanoutFps: 59.9
-        property string scanoutFpsHint: "真实上屏帧率"
+        property string scanoutFpsHint: "True display rate"
         property bool scanoutLowFpsKnown: true
         property double scanoutLowFps: 51.4
         property string scanoutLowFpsHint: "最慢 1% 均值"
         property bool queuedFramesKnown: true
         property double queuedFrames: 1
         property int skippedFrames: 0
-        property string runStatus: "正常"
+        property string runStatus: "Normal"
         property string runStatusDetail: "补帧 2X · VFG (性能优化版)"
         property string runStatusTone: "ok"
         property string currentPresetName: "默认"

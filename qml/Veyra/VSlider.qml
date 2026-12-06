@@ -323,9 +323,9 @@ Item {
         visible: slider.resettable
         enabled: slider.enabledControl && Math.abs(slider.value - slider.defaultValue) > 0.000001
         text: "↺"
-        Accessible.name: qsTr("重置此参数")
+        Accessible.name: qsTr("Reset this setting")
         ToolTip.visible: hovered
-        ToolTip.text: qsTr("还原默认值：%1").arg(slider.defaultValue)
+        ToolTip.text: qsTr("Reset to default: %1").arg(slider.defaultValue)
         contentItem: Text {
             text: parent.text; color: parent.enabled ? Theme.t2 : Theme.t3
             font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter

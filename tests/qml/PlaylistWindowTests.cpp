@@ -187,7 +187,7 @@ Window {
     check(QTest::qWaitForWindowExposed(win), "playlist window opens");
     QTest::qWait(250);
     auto* badge = find(win->contentItem(), "playlist-state-0");
-    check(badge && badge->property("text").toString() == QString::fromUtf8("正在播放"), "real model state shown in row");
+    check(badge && badge->property("text").toString() == QString::fromUtf8("Playing"), "real model state shown in row");
     auto* grip = find(win->contentItem(), "playlist-grip-0");
     auto* row2 = find(win->contentItem(), "playlist-row-2");
     if (grip && row2) {
@@ -200,7 +200,7 @@ Window {
     } else check(false, "visible drag handles");
     model.setPlayback(playing, "paused"); QTest::qWait(50);
     badge = find(win->contentItem(), "playlist-state-2");
-    check(badge && badge->property("text").toString() == QString::fromUtf8("已暂停"), "paused badge changes without replacing playlist");
+    check(badge && badge->property("text").toString() == QString::fromUtf8("Paused"), "paused badge changes without replacing playlist");
     click(win, "playlist-select-1", true);
     check(veyra::ui::PlaylistModel::normalizedPath(requested) == model.pathAt(1), "double click emits playback request");
     const auto removed = model.pathAt(1); click(win, "playlist-remove-1");

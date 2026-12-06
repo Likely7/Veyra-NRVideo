@@ -122,7 +122,7 @@ void QmlPlayerBridge::downloadRife() {
         refreshComponentList();
         if (settings().frameGenerationBackend == backend && fgEnabled() == enabled && impl_->chain.mode == mode &&
             addEffect(QStringLiteral("rife-fg")) < 0) return;
-        emit notice(tr("RIFE 补帧组件与模型已就绪"), false);
+        emit notice(tr("RIFE frame generation runtime and models are ready"), false);
     });
     installer->download();
 }

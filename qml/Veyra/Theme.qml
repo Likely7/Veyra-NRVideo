@@ -170,9 +170,7 @@ QtObject {
     readonly property var easeOut: [0.2, 0.8, 0.2, 1.0, 1.0, 1.0]
 
     // --- type (--f-ui / --f-mono and the .h1/.h2/.h3 scale) ---------------
-    readonly property string fontUi: Qt.uiLanguage === "ja" ? "Yu Gothic UI"
-                                   : Qt.uiLanguage === "ko" ? "Malgun Gothic"
-                                   : Qt.uiLanguage === "zh-TW" ? "Microsoft JhengHei UI" : "Noto Sans SC"
+    readonly property string fontUi: "Noto Sans SC"
     readonly property var axesDemiBold: ({ "wght": 600 })
     readonly property var axesMedium: ({ "wght": 500 })
     readonly property string fontMono: "Consolas"

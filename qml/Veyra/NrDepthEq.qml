@@ -82,14 +82,14 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 8
             Text {
-                text: qsTr("五段神经深度均衡器")
+                text: qsTr("5-Band Neural Depth Equalizer")
                 color: Theme.t1
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsBody
                 font.weight: Font.DemiBold
             }
             Text {
-                text: qsTr("按网络浅层→深层→输出分频塑形 · 拖动实时预览 · 双击单段归位")
+                text: qsTr("Shape across shallow → deep → output bands · drag for live preview · double-click a band to reset")
                 color: Theme.t3
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -97,7 +97,7 @@ Rectangle {
                 Layout.fillWidth: true
             }
             VButton {
-                text: qsTr("均衡归平")
+                text: qsTr("Flatten EQ")
                 ghost: true
                 fontSize: Theme.fsSmall
                 enabled: eq.enabledControl

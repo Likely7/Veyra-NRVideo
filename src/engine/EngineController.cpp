@@ -231,7 +231,7 @@ EngineController::~EngineController(){
 }
 void EngineController::dispatch(){
     for(;;){std::function<void()> task;{std::unique_lock lock(mutex_);wake_.wait(lock,[&]{return shutdown_||bool(pending_);});if(shutdown_)break;task=std::move(pending_);pending_={};busy_=true;stop_=false;}
-        try{task();}catch(const std::exception&){status(L"任务异常，已停止；请查看诊断",true);}
+        try{task();}catch(const std::exception&){status(L"The job hit an error and stopped; see diagnostics",true);}
         {std::lock_guard lock(mutex_);busy_=false;snapshot_.running=false;if(snapshot_.transport==TransportState::Stopping)snapshot_.transport=TransportState::Empty;}
     }
     prewarmed_.reset();
@@ -378,7 +378,7 @@ bool EngineController::selectAudioTrack(uint64_t session,int streamIndex){
     pendingAudioSession_=session;pendingAudioTrack_=streamIndex;return true;
 }
 bool EngineController::requestSettings(EnhancementSettings s,std::optional<ChainRuntimeOrder> order,uint64_t* acceptedRevision){
-    if(!s.validate().empty()){veyra::log::warn("settings","invalid whole settings transaction rejected");status(L"整套设置无效，未应用任何字段",false);return false;}
+    if(!s.validate().empty()){veyra::log::warn("settings","invalid whole settings transaction rejected");status(L"The whole set of settings is invalid; nothing was applied",false);return false;}
     if(order){
         // Fail before changing desired state. This is a shape admission check,
         // not a GPU test; actual dimensions are compiled again at graph creation.
@@ -387,7 +387,7 @@ bool EngineController::requestSettings(EnhancementSettings s,std::optional<Chain
         pipeline::EnhanceGraphDesc desc;describeStages(r,s,desc);
         if(const auto error=desc.validateFixedExecutionPlan();!error.empty()){
             veyra::log::warn("settings",std::format("node order rejected before commit: {}",error));
-            status(L"当前执行器尚不支持此节点顺序，原配置保持不变",false);return false;
+            status(L"The executor does not support this node order yet; the configuration is unchanged",false);return false;
         }
     }
     std::lock_guard lock(mutex_);if(snapshot_.image)s.multiplier=1;
@@ -396,7 +396,7 @@ bool EngineController::requestSettings(EnhancementSettings s,std::optional<Chain
     // off. The previous value is preserved and the reason is surfaced.
     if(s.multiplier>1&&s.frameGenerationBackend==FrameGenerationBackend::Dlss&&fgMultiFrameMaxCap_>0&&
        int(s.multiplier)-1>fgMultiFrameMaxCap_){
-        snapshot_.status=std::format(L"此显卡最多支持 {}X 帧生成；请求未应用",fgMultiFrameMaxCap_+1);
+        snapshot_.status=std::format(L"This GPU supports up to {}X frame generation; request not applied",fgMultiFrameMaxCap_+1);
         snapshot_.failed=false;
         veyra::log::info("settings",std::format("multiplier gate: requested={} maxGeneratedFrames={} applied=unchanged",s.multiplier,fgMultiFrameMaxCap_));
         return false;
@@ -409,7 +409,7 @@ bool EngineController::requestSettings(EnhancementSettings s,std::optional<Chain
     // every requested count, so anything above 2X is refused instead of
     // silently presenting 2X under a 4X label.
     if(s.multiplier>2&&twoXFrameGeneration(s.frameGenerationBackend)){
-        snapshot_.status=L"AMD FSR 帧生成上限为 2X；请求未应用";
+        snapshot_.status=L"AMD FSR frame generation is limited to 2X; request not applied";
         snapshot_.failed=false;
         veyra::log::info("settings",std::format("fsr multiplier gate: requested={} maxGeneratedFrames=1 applied=unchanged",s.multiplier));
         return false;
@@ -611,7 +611,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             if(stop_)return;
             if(Clock::now()>=deadline){
                 log::warn("capture-driver","previous session still closing; new capture deferred");
-                status(L"采集卡驱动仍在释放上一会话，请稍后手动重试",true);
+                status(L"The capture driver is still closing the previous session. Try again in a moment.",true);
                 return;
             }
         }
@@ -639,9 +639,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     const auto cpu=base::currentCpuTopology();
     log::info("scheduler",std::format("cpu logical={} physical={} (0=unknown) graph=Playback capture=Pro Audio audio=Pro Audio pin=0",cpu.logical,cpu.physical));
     MmcssScope mmcss(base::scheduleFor(base::ThreadRole::GraphOwner).mmcssTask);
-    status(L"正在初始化GPU与本地运行时…");
+    status(L"Initializing the GPU and local runtimes…");
     // A recording belongs to the session (and device) it started in.
-    if(recorder_->active())recorder_->sessionEnded(L"已切换播放内容，录制已保存");
+    if(recorder_->active())recorder_->sessionEnded(L"Playback source changed; recording saved");
     replay_->sessionEnded({});
     virtualCamera_->sessionEnded();
     screenText_->sessionEnded();
@@ -672,11 +672,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
         }
         if (snapshot_.failed) return;
         if (result.saved) {
-            if (!result.secondaryPath.empty()) snapshot_.status = L"SDR 与 HDR 截图已保存：" + result.path;
-            else if (result.convertedToSdr) snapshot_.status = L"HDR 截图已转为 SDR 并已保存：" + result.path;
-            else snapshot_.status = (result.hdr ? L"HDR截图已保存：" : L"图片已保存：") + result.path;
+            if (!result.secondaryPath.empty()) snapshot_.status = L"SDR and HDR screenshots saved: " + result.path;
+            else if (result.convertedToSdr) snapshot_.status = L"HDR screenshot converted to SDR and saved: " + result.path;
+            else snapshot_.status = (result.hdr ? L"HDR screenshot saved: " : L"Image saved: ") + result.path;
         } else {
-            snapshot_.status = result.hdr ? L"HDR截图保存失败，请查看日志" : L"保存失败（目标文件可能已存在），播放已保留";
+            snapshot_.status = result.hdr ? L"Could not save the HDR screenshot; see the log" : L"Save failed (the file may already exist); playback kept";
         }
     };
     auto presenter=std::make_unique<VideoPresenter>();
@@ -714,12 +714,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // MFG lists. Allocators must not stall the presentation owner.
             wchar_t testSlots[16]{};unsigned commandSlots=16;
             if(GetEnvironmentVariableW(L"VEYRA_TEST_COMMAND_SLOTS",testSlots,16))commandSlots=std::clamp(unsigned(_wtoi(testSlots)),6u,24u);
-            if(!gpu->initialize(commandSlots)){status(L"D3D12初始化失败，请查看诊断",true);break;}
+            if(!gpu->initialize(commandSlots)){status(L"D3D12 initialization failed; see diagnostics",true);break;}
             auto ext=std::filesystem::path(path).extension().wstring();for(auto& c:ext)c=towlower(c);
-            const bool networkMedia=media::networkMediaInput(path);
-            const bool isImage=!networkMedia&&(ext==L".png"||ext==L".jpg"||ext==L".jpeg");
+            const bool isImage=ext==L".png"||ext==L".jpg"||ext==L".jpeg";
             uint32_t width=0,height=0;double duration=0;
-            if(isImage){status(L"无法打开视频，请查看诊断",true);break;}
+            if(isImage){status(L"Could not open the video; see diagnostics",true);break;}
             else{
                 source::SourceOpenDesc od;od.path=path;
                 od.cancelled=&stop_;
@@ -778,7 +777,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     sourceOpened=false;
                 }
                 if(stop_)break;
-                if(!isMoonlight&&!isXbox&&!sourceOpened){status(isScreen?screenSource.status():physicalCapture&&!captureSource.errorMessage().empty()?captureSource.errorMessage():L"无法打开视频，请查看诊断",true);break;}
+                if(!isMoonlight&&!isXbox&&!sourceOpened){status(isScreen?screenSource.status():physicalCapture&&!captureSource.errorMessage().empty()?captureSource.errorMessage():L"Could not open the video; see diagnostics",true);break;}
                 // A file's actual decoded pixel format and HDR VUI are only
                 // reliable on AVFrame. Prime one frame before constructing
                 // the graph so AV1/MOV 10-bit and HDR inputs do not get an
@@ -800,11 +799,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(stop_)break;
                     }
                     if(firstStatus!=source::SourceReadStatus::Frame||firstFrame==nullptr||firstPacket.pts.isUnknown()){
-                        status(L"视频首帧无法解码或没有有效时间戳，请查看诊断",true);
+                        status(L"The first video frame cannot be decoded or has no valid timestamp; see diagnostics",true);
                         break;
                     }
                     cachedFrame=av_frame_clone(firstFrame);
-                    if(!cachedFrame){status(L"视频首帧缓存失败",true);break;}
+                    if(!cachedFrame){status(L"Could not cache the first video frame",true);break;}
                     cachedPacket=firstPacket;
                 }
                 width=activeSource->info().width;height=activeSource->info().height;duration=isCapture?0:activeSource->info().duration.toDouble();
@@ -824,9 +823,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                      snapshot_.posterRgba=std::make_shared<const std::vector<uint8_t>>(std::move(poster));snapshot_.posterWidth=pw;snapshot_.posterHeight=ph;
                  }else{snapshot_.posterRgba.reset();snapshot_.posterWidth=snapshot_.posterHeight=0;}}
                 {std::lock_guard lock(mutex_);snapshot_.sourceNotice=activeSource->info().dolbyVision.description();
-                 const auto& si=activeSource->info();if(si.deinterlaced)snapshot_.sourceNotice+=std::format(L"{}去隔行：{} · {:.3f}i → {:.3f}p",snapshot_.sourceNotice.empty()?L"":L" · ",si.deinterlacePath=="d3d12-video-processor"?L"GPU":L"兼容软解",si.averageFps*0.5,si.averageFps);}
+                 const auto& si=activeSource->info();if(si.deinterlaced)snapshot_.sourceNotice+=std::format(L"{}Deinterlacing: {} · {:.3f}i → {:.3f}p",snapshot_.sourceNotice.empty()?L"":L" · ",si.deinterlacePath=="d3d12-video-processor"?L"GPU":L"software compatibility",si.averageFps*0.5,si.averageFps);}
             }
-            if(!pipeline::Extent{width,height}.valid()){status(L"图像尺寸超出单张GPU纹理能力，需要分块处理",true);break;}
+            if(!pipeline::Extent{width,height}.valid()){status(L"The image is larger than one GPU texture allows; it needs tiled processing",true);break;}
             HdrDisplayState displayHdrState;
             bool displayQueryFailed=false;
             uint64_t hdrDisplaySerial=0;
@@ -928,7 +927,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 selected=PlayerOptions::from(safe,selected.nodeOrder,&selected);
                 describeStages(stageRequest(selected),safe,desc);
                 if(!warning.empty())warning+=L"；";
-                warning+=L"当前预览的超高去模糊未通过 GPU 安全预算，已应用中档";
+                warning+=L"The preview is using Medium Deblur to stay within the GPU budget.";
                 return true;
             };
             const auto vfgFaultFile=vfgFaultRecord(ctx.adapter());
@@ -945,9 +944,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     avoidVfgMedium=true;
                 }
             };
-            constexpr auto vfgLowWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已避开中档（改用低档或关闭自动调控）。";
-            constexpr auto vfgHighAutoWarning=L"当前显卡和驱动的 VFG 中档发生显存访问错误，已关闭自动降档以保持高档运行。";
-            constexpr auto vfgCudaPoisonSuffix=L"；本次进程内 CUDA 上下文已受损，请重启 Veyra 后即可正常使用 VFG 高档或低档";
+            constexpr auto vfgLowWarning=L"VFG Medium encountered a VRAM access fault on this GPU/driver; bypassed Medium (switched to Low or disabled auto-regulation).";
+            constexpr auto vfgHighAutoWarning=L"VFG Medium hit a GPU memory access error on this GPU/driver; automatic step-down was disabled to keep running on High.";
+            constexpr auto vfgCudaPoisonSuffix=L"; the CUDA context in this process is corrupted — restart Veyra to use VFG High or Low normally";
             const auto vfgFaultWarningText=[&](bool keptHigh,bool poisoned){
                 std::wstring msg=keptHigh?vfgHighAutoWarning:vfgLowWarning;
                 if(poisoned)msg+=vfgCudaPoisonSuffix;
@@ -997,7 +996,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     describeStages(stageRequest(selected),selected.snapshot(),desc);
                 }
                 if(disabled){
-                    backendRecoveryWarning=L"当前 GPU 不支持部分所选增强，已关闭不兼容的效果";
+                    backendRecoveryWarning=L"The current GPU cannot run some selected enhancements. Incompatible effects were disabled.";
                     veyra::log::warn("capability","normalized requested NVIDIA effects before graph creation; applied settings reflect actual disabled stages");
                 }
                 guardPreviewDeblur(selected,desc,backendRecoveryWarning,deblurBudgetVerified);
@@ -1007,7 +1006,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                    selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                    selected.snapshot().multiplier>1){
                     if(preserveWorkingFg){
-                        backendRecoveryWarning=std::wstring(L"NVIDIA VFG 无法在当前进程启用，已恢复上一套参数")+vfgCudaPoisonSuffix;
+                        backendRecoveryWarning=std::wstring(L"NVIDIA VFG cannot be enabled in the current process; previous settings restored")+vfgCudaPoisonSuffix;
                         return false;
                     }
                     auto safe=selected.snapshot();
@@ -1015,7 +1014,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     selected=PlayerOptions::from(safe,selected.nodeOrder,&selected);
                     describeStages(stageRequest(selected),selected.snapshot(),desc);
                     if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
-                    backendRecoveryWarning+=std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix;
+                    backendRecoveryWarning+=std::wstring(L"NVIDIA VFG cannot be enabled in the current process; frame generation disabled")+vfgCudaPoisonSuffix;
                 }else if(!dmlVfg&&avoidVfgMedium&&usesVfgMedium(selected.snapshot(),isImage)){
                     auto safe=selected.snapshot();
                     const bool keptHigh=safe.vfgQuality==2;
@@ -1056,7 +1055,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     nrAutoStatus.clear();
                     if(admitted)desc.nrAutoPoolLayer=0;
                     else if(autoRequested)nrAutoStatus=nrAutoPoolUnavailable?
-                        L"自动NR实例池不可用，保留1080p NR":L"当前配置未启用自动NR，保留1080p NR";
+                        L"Auto NR instance pool unavailable; keeping 1080p NR":L"Auto NR is inactive for this configuration; keeping 1080p NR";
                     // The only graph allowed beside an inactive NR adapter is
                     // effects-off. Evict before any other NGX initialization.
                     if(recentGraphCache.hasCachedGraph()&&!RecentGraphCache::effectsOff(desc)){
@@ -1099,7 +1098,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     selected = PlayerOptions::from(stock, selected.nodeOrder, &selected);
                     describeStages(stageRequest(selected), selected.snapshot(), desc);
                     if (!backendRecoveryWarning.empty()) backendRecoveryWarning += L"；";
-                    backendRecoveryWarning += L"NR 模型权重未能应用，已使用原权重；详见诊断日志";
+                    backendRecoveryWarning += L"Could not apply the NR model weights. Using the original weights. See the diagnostic log.";
                     continue;
                 }
                 if(desc.nrAutoPoolLayer&&failure==FailedBackend::Nr&&SUCCEEDED(ctx.device()->GetDeviceRemovedReason())){
@@ -1147,7 +1146,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     reduced.multiplier=clamped;
                     clampedOverCapability=true;
                     if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
-                    backendRecoveryWarning+=std::format(L"当前最多支持 {}X 帧生成，已按 {}X 应用",clamped,clamped);
+                    backendRecoveryWarning+=std::format(L"Up to {}X frame generation is supported now; applied as {}X",clamped,clamped);
                 }
                 if(FAILED(ctx.device()->GetDeviceRemovedReason()))return false;
                 const bool keptHigh=selected.snapshot().vfgQuality==2;
@@ -1162,40 +1161,40 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const uint32_t ngxResult=uint32_t(graph->failedNgxResult());
                     if(retryLow)backendRecoveryWarning+=vfgFaultWarningText(keptHigh,cudaPoisonedBeforeShutdown);
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Anr&&failure==FailedBackend::Fg)
-                        backendRecoveryWarning+=L"ANR 帧生成未能启用，已关闭补帧；请检查运行组件、驱动与工作尺寸（至少 640×360），详细原因见日志";
+                        backendRecoveryWarning+=L"ANR frame generation could not start and has been turned off. Check its runtime, driver and processing size (at least 640×360); see the log for details.";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&failure==FailedBackend::Fg)
                         backendRecoveryWarning+=ctx.adapter().vendorId==0x1002
-                            ?std::wstring(L"VFG（性能优化版）未能启用（需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已关闭补帧；原因见日志")
+                            ?std::wstring(L"VFG (Performance Optimized) failed to initialize (requires DirectML / ONNX Runtime and nvVFXVideoFrameGeneration.dll); frame generation disabled. See log for details")
                             :cudaPoisonedBeforeShutdown
-                                ?std::wstring(L"VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix
-                                :std::wstring(L"VFG 未能启用（需要 RTX 30/40/50 或 AMD 显卡、VFG 运行组件和支持的输出格式），已关闭补帧；原因见日志");
+                                ?std::wstring(L"VFG cannot be enabled in the current process; frame generation disabled")+vfgCudaPoisonSuffix
+                                :std::wstring(L"VFG failed to initialize (requires RTX 30/40/50 or AMD GPU, VFG runtime components, and supported output format); frame generation disabled. See log for details");
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::AmdVfg&&failure==FailedBackend::Fg)
-                        backendRecoveryWarning+=L"VFG（性能优化版）未能启用（需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已关闭补帧；原因见日志";
+                        backendRecoveryWarning+=L"VFG (Performance Optimized) failed to initialize (requires DirectML / ONNX Runtime and nvVFXVideoFrameGeneration.dll); frame generation disabled. See log for details";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::AmdFrc&&failure==FailedBackend::Fg)
-                        backendRecoveryWarning+=L"AMD FRC 未能启用（需要 AMD 显卡和驱动自带的 AMF 运行库），已关闭补帧；原因见日志";
+                        backendRecoveryWarning+=L"AMD FRC could not start (needs an AMD GPU and the AMF runtime from its driver); frame generation turned off. See the log";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Rife&&failure==FailedBackend::Fg)
-                        backendRecoveryWarning+=L"RIFE 未能启用（需要 runtime/rife 运行组件和 SDR 输出），已关闭补帧；原因见日志";
+                        backendRecoveryWarning+=L"RIFE could not start. It requires the runtime/rife components and SDR output. Frame generation was turned off. See the log for details.";
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Fsr4&&failure==FailedBackend::Fg)
                     {
-                        backendRecoveryWarning+=L"FSR 4 ML 提供方不可用（需要支持的 RX 9000 和驱动），已改用 FSR 3.1；原因见日志";
+                        backendRecoveryWarning+=L"FSR 4 ML provider unavailable (needs a supported RX 9000 and driver); switched to FSR 3.1. See the log";
                         veyra::log::warn("fsr-fg","FSR 4 ML unavailable on this adapter/driver; switching to FSR 3.1 at 2X");
                     }
                     else if(selected.settings.fsrSrVersion==FsrSrVersion::Fsr4&&reduced.fsrSrVersion==FsrSrVersion::Fsr31&&failure==FailedBackend::Sr)
                     {
-                        backendRecoveryWarning+=L"FSR 4 ML 超分提供方不可用（需要支持的 RX 9000 和驱动），已改用 FSR 3.1；原因见日志";
+                        backendRecoveryWarning+=L"FSR 4 ML super resolution provider unavailable (needs a supported RX 9000 and driver); switched to FSR 3.1. See the log";
                         veyra::log::warn("fsr-sr","FSR 4 ML SR unavailable on this adapter/driver; switching to FSR 3.1");
                     }
                     else if((selected.settings.videoSrQuality==kVideoSrFsr4||(selected.settings.dualSrEnabled&&selected.settings.dualSrQuality==kVideoSrFsr4))&&failure==FailedBackend::Sr)
                     {
-                        backendRecoveryWarning+=L"FSR 4 ML 超分（Intel Arc）未能启用（需要 Intel Arc 显卡，并将 amdxcffx64.dll 放入 runtime_local/amd/fidelityfx），已关闭超分；原因见日志";
+                        backendRecoveryWarning+=L"Could not enable FSR 4 ML super resolution (Intel Arc) (requires an Intel Arc GPU with amdxcffx64.dll placed in runtime_local/amd/fidelityfx); super resolution disabled (see log for details)";
                         veyra::log::warn("fsr4-sr","Intel Arc FSR4 ML SR unavailable on this adapter/runtime; SR disabled");
                     }
                     else if((ngxResult&0xFFF00000u)==0xBAD00000u)
-                        backendRecoveryWarning+=std::wstring(backendFailureName(failure))+L"："+ngxFailureHint(ngxResult)+std::format(L"（NGX 0x{:08X}，驱动 {}），已关闭依赖效果",ngxResult,ctx.adapter().driverVersion);
+                        backendRecoveryWarning+=std::wstring(backendFailureName(failure))+L"："+ngxFailureHint(ngxResult)+std::format(L" (NGX 0x{:08X}, driver {}); effects that depend on it are off",ngxResult,ctx.adapter().driverVersion);
                     else if(!clampedOverCapability)
-                        backendRecoveryWarning+=std::wstring(backendFailureName(failure))+L" 初始化失败，已关闭依赖效果；原因见诊断日志";
+                        backendRecoveryWarning+=std::wstring(backendFailureName(failure))+L" failed to initialize; effects that depend on it are off. See the diagnostic log";
                     if(!graph->driverRequirementNotice().empty())backendRecoveryWarning+=L"；"+graph->driverRequirementNotice();
-                    if(failure==FailedBackend::Fg&&(ngx::AmpereMfgUnlock::applied()||(ngx::DlssgTransfusion::applied()&&ngx::DlssgTransfusion::snapshot().target==ngx::DlssgTransfusion::Target::Ampere)))backendRecoveryWarning+=L"；RTX 30 系补帧解锁已应用，但当前驱动/运行库组合下运行时不开放补帧，可改用 AMD FSR 补帧";
+                    if(failure==FailedBackend::Fg&&(ngx::AmpereMfgUnlock::applied()||(ngx::DlssgTransfusion::applied()&&ngx::DlssgTransfusion::snapshot().target==ngx::DlssgTransfusion::Target::Ampere)))backendRecoveryWarning+=L"; the RTX 30 frame generation unlock is applied, but with the current driver/runtime the runtime does not offer frame generation. You can use AMD FSR frame generation instead";
 
                     if(!ring.drainQueue()||!ring.discardRecording())return false;
                     if(!presenter->prepareGraphChange())return false;
@@ -1262,7 +1261,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             std::optional<StartupRequest> startupRequest;
             std::optional<EnhancementSettings> startupFallback;
             std::wstring startupWarning;
-            constexpr auto startupFailedText=L"增强初始化失败，继续播放原画。详细原因见日志";
+            constexpr auto startupFailedText=L"Enhancements could not start. The original picture is still playing. See the log for details.";
             unsigned startupFailures=0;
             bool previewInitialized=false;
             if(captureStarting){
@@ -1293,20 +1292,20 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             }else previewInitialized=initializePreview(gd,options);
             if(stop_)break;
             publishFrameGenerationCapabilities();
-            if(!previewInitialized){status(L"视频初始化失败，请查看对应组件的诊断日志",true);break;}
+            if(!previewInitialized){status(L"Video initialization failed; see the diagnostic log of the component involved",true);break;}
             if(!backendRecoveryWarning.empty()){
                 std::lock_guard lock(mutex_);desired_.rejectVideoRequest(initialRequested,options.snapshot());snapshot_.desired=desired_;snapshot_.rejectedRevision=initialRequested.revision;snapshot_.backendWarning=backendRecoveryWarning;
             }
             if(!nvidiaAdapter&&nvidiaOnlyStagesRequested(options.nr,options.sr,options.fg,options.settings,amdNrAdapter)){
                 veyra::log::warn("capability",std::format("non-NVIDIA adapter disabled requested features: nr={} sr={} fgBackend={} flowBackend={}",options.nr,options.sr,frameGenerationBackendName(options.settings.frameGenerationBackend),opticalFlowBackendName(options.settings.opticalFlowBackend)));
-                status(L"当前非 NVIDIA 适配器：NR、NVIDIA 超分与 DLSS 已禁用；可使用 XeSS 预览和 AMD 光流",false);
+                status(L"Not an NVIDIA adapter: NR, NVIDIA super resolution and DLSS are disabled; XeSS preview and AMD optical flow are available",false);
             }
-            if(gd.hdrInput)status(gd.hdrOutput?L"HDR输入 · HDR保留增强/显示":L"HDR输入 · SDR色调映射后增强/显示（1000nit参考峰值）",false);
-            if(graph->xessEnabled()&&!presenter->xessActive())status(L"XeSS 未启用：运行时或设备不兼容；当前为普通呈现",false);
+            if(gd.hdrInput)status(gd.hdrOutput?L"HDR input · HDR kept for enhancement/display":L"HDR input · tone-mapped to SDR, then enhanced/shown (1000-nit reference peak)",false);
+            if(graph->xessEnabled()&&!presenter->xessActive())status(L"XeSS not enabled: runtime or device incompatible; using normal presentation",false);
             {
                 std::lock_guard lock(mutex_);
-                if(!nvidiaAdapter&&nvidiaOnlyStagesRequested(options.nr,options.sr,options.fg,options.settings,amdNrAdapter))snapshot_.backendWarning=L"当前 GPU 不支持所选 NVIDIA 增强";
-                if(graph->xessEnabled()&&!presenter->xessActive())snapshot_.backendWarning=L"XeSS 初始化失败；当前为普通呈现";
+                if(!nvidiaAdapter&&nvidiaOnlyStagesRequested(options.nr,options.sr,options.fg,options.settings,amdNrAdapter))snapshot_.backendWarning=L"This GPU does not support the selected NVIDIA enhancement";
+                if(graph->xessEnabled()&&!presenter->xessActive())snapshot_.backendWarning=L"XeSS failed to initialize; using normal presentation";
             }
             captureSource.setVerticalFlip(options.settings.captureFlipVertical);
             captureSource.setBufferMode(unsigned(options.settings.captureBuffer));
@@ -1317,11 +1316,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     return capture.start();
                 })&&awaitCaptureStart();
                 if(stop_)break;
-                if(!started){status(captureSource.errorMessage().empty()?L"无法启动采集，请查看诊断":captureSource.errorMessage(),true);break;}
+                if(!started){status(captureSource.errorMessage().empty()?L"Could not start capture; see diagnostics":captureSource.errorMessage(),true);break;}
             }
             {std::lock_guard lock(mutex_);snapshot_.duration=duration;snapshot_.nominalSourceFps=isImage?0:activeSource->info().averageFps;snapshot_.running=true;snapshot_.nrPreparing=graph->nrPreparing();snapshot_.transport=TransportState::Playing;snapshot_.image=isImage;snapshot_.capture=isCapture;snapshot_.applied=options.snapshot();snapshot_.desired=desired_;
              snapshot_.captureEnhancementLoading=captureStarting;}
-            status(captureStarting?L"原画预览 · 正在准备增强":isImage?L"图片已增强，可保存PNG/JPEG":std::format(L"{} | 输入 {}×{} / 底图 {}×{} / NR {}×{} / 光流 {}×{} / FG与输出 {}×{} | {}",isRemote?L"PS5 串流":isMoonlight?L"PC 串流":isXbox?L"Xbox 串流":isCapture?L"实时采集":L"播放",width,height,gd.workWidth,gd.workHeight,gd.nrWidth,gd.nrHeight,graph->flowWidth(),graph->flowHeight(),gd.workWidth,gd.workHeight,gd.nrBeforeSr?L"低延迟 · NR先行后超分":gd.nrWidth<gd.workWidth?L"实时内部处理并回填":L"原生NR（性能成本较高）"));
+            status(captureStarting?L"Original picture · Preparing enhancements":isImage?L"Image enhanced; it can be saved as PNG/JPEG":std::format(L"{} | input {}×{} / base {}×{} / NR {}×{} / optical flow {}×{} / FG and output {}×{} | {}",isRemote?L"PS5 streaming":isMoonlight?L"PC streaming":isXbox?L"Xbox streaming":isCapture?L"Live capture":L"Play",width,height,gd.workWidth,gd.workHeight,gd.nrWidth,gd.nrHeight,graph->flowWidth(),graph->flowHeight(),gd.workWidth,gd.workHeight,gd.nrBeforeSr?L"Low latency · NR first, then SR":gd.nrWidth<gd.workWidth?L"Processed internally in real time and written back":L"Native NR (higher performance cost)"));
             pipeline::EnhanceGraph::FrameOutputs out;bool reset=true,hasOutput=false,audioRebuffering=false,seekPreviewPending=false;
             bool initialRemoteFramePending=isStream;
             bool initialFileFramePending=!isImage&&!isCapture;
@@ -1333,13 +1332,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             uint64_t seekDecoded=0;
             bool fileAwaitingVideo=true,fileAudioAlignPending=true,fileInputEnded=false;double lastFilePresentedMs=0,lastFilePresentLateness=0;
             TimingWindow presentEntryDeviation,presentReturnDeviation;
-            // Network sources and files on a server share ONE connection between picture and sound:
-            // the audio pipeline reads the same demux session instead of opening the address again.
-            const auto demuxSession=std::shared_ptr<media::DemuxSession>{};
-            // A DASH source (Bilibili) has no audio in its video container: the audio
-            // arrives as its own address, so that address wins over the shared video
-            // session, which carries no audio stream at all.
-            (void)demuxSession;
             auto holdFileAudio=[&]{fileAwaitingVideo=true;fileInputEnded=false;};
             TimingWindow captureAges,scheduleWaits,processTimes,presentTimes,decodeTimes;
             // PR #415: GPU timings are logged every second; over a whole revision (up to
@@ -1781,7 +1773,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             };
             OnExit resetExit{[&]{finishReset(stop_?diagnostics::ResetOutcome::Cancelled:diagnostics::ResetOutcome::Failed);
                 // The recording ends with the session; its file is finished in the background.
-                recorder_->sessionEnded(stop_?L"播放已停止，录制已保存":L"播放已结束，录制已保存");
+                recorder_->sessionEnded(stop_?L"Playback stopped; recording saved":L"Playback ended; recording saved");
                 replay_->sessionEnded({});virtualCamera_->sessionEnded();screenText_->sessionEnded();}};
             auto collectTimings=[&]{
                 auto record=[&](const diagnostics::GpuFrameTiming& sample){
@@ -2072,13 +2064,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // low-latency setting stays, so only the status line changes.
                     if(presentationEffective.nvidiaLowLatency!=NvidiaLowLatency::Off&&!presenter->reflexActive()&&presenter->reflexFailed()){
                         presentationEffective.nvidiaLowLatency=NvidiaLowLatency::Off;
-                        std::lock_guard lock(mutex_);snapshot_.presentationEffective=presentationEffective;snapshot_.presentationStatus=presenter->reflexDisablePending()?L"英伟达低延迟调用及撤销失败；请关闭视频后重试":
-                            presenter->reflexStalled()?L"英伟达低延迟：驱动每帧等待过长，本次播放已关闭；当前使用低排队":L"英伟达低延迟调用失败，当前使用低排队；详见日志";
+                        std::lock_guard lock(mutex_);snapshot_.presentationEffective=presentationEffective;snapshot_.presentationStatus=presenter->reflexDisablePending()?L"NVIDIA Low Latency call and disable failed; close the video and retry":
+                            presenter->reflexStalled()?L"NVIDIA Low Latency: the driver waited too long every frame and was turned off for this session; using low queue depth":L"NVIDIA Low Latency call failed; using low queue depth. See logs.";
                     }
                     if(presentationPaced&&!presenter->pacingActive()){
                         // The sink already stopped waiting; reconfiguring would arm it again.
                         presentationPaced=false;liveDisplayCapacityStalled=false;cadence.reset();
-                        std::lock_guard lock(mutex_);snapshot_.presentationStatus=L"显示队列等待失败，垂直同步屏幕队列不再限制；详见日志";
+                        std::lock_guard lock(mutex_);snapshot_.presentationStatus=L"Display queue wait failed; the VSync display queue is no longer limited; see the log";
                     }
                     return;
                 }
@@ -2312,7 +2304,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             auto queueCaptureWork=[&](CaptureWork work,CaptureDriverWorker::Operation operation){
                 if(!captureDriver->submit(std::move(operation))){
                     log::error("capture-driver","could not queue capture operation");
-                    status(L"无法启动采集，请查看诊断",true);
+                    status(L"Could not start capture; see diagnostics",true);
                     return false;
                 }
                 captureWork=work;
@@ -2361,14 +2353,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(exhausted){
                     const auto& reason=captureDisconnectReason.empty()?detail:captureDisconnectReason;
                     std::wstring message=decision.limit==CaptureReconnectBudget::Limit::NoVideoAfterRelease
-                        ?L"重新打开采集设备后仍没有画面。请重新插拔采集卡或重启 Veyra 后重试。"
-                        :L"自动重连已停止。请检查采集设备和输入信号，然后手动重试。";
+                        ?L"No video after reopening the capture device. Reconnect the card or restart Veyra and try again."
+                        :L"Automatic reconnect stopped. Check the capture device and input signal, then retry manually.";
                     if(!reason.empty())message+=L"\n"+reason;
                     status(message,true);
                     return false;
                 }
                 if(decision.releaseDevice){
-                    status(L"采集卡连续两次重连未出画面，正在释放设备后重试");
+                    status(L"No video after two reconnects. Releasing the device before retrying.");
                     log::warn("capture-reconnect","releasing video, DirectShow audio and WASAPI before the last attempt");
                     if(physicalCapture){
                         captureReleaseDelay=decision.delay;
@@ -2379,7 +2371,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         return true;
                     }
                 }else{
-                    status(detail.empty()?L"采集信号中断，等待原设备恢复":detail);
+                    status(detail.empty()?L"Capture signal lost; waiting for the device to come back":detail);
                 }
                 captureRetryAt=Clock::now()+decision.delay;
                 return true;
@@ -2390,7 +2382,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     std::lock_guard lock(mutex_);
                     if(captureSource.info().videoDecodePath=="decklink")snapshot_.nominalSourceFps=captureSource.info().averageFps;
                 }
-                status(L"采集设备已重新连接，等待新画面");
+                status(L"The capture device reconnected; waiting for a new picture");
             };
             bool xessPresentationRecovery=false;
             auto recoverXessPresentation=[&]{
@@ -2408,7 +2400,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     std::lock_guard lock(mutex_);
                     desired_.rejectVideoRequest(options.snapshot(),reduced);
                     desired_.revision=++nextRevision_;snapshot_.desired=desired_;snapshot_.applying=true;
-                    snapshot_.backendWarning=L"XeSS 呈现失败，正在恢复基础播放；错误码见日志";
+                    snapshot_.backendWarning=L"XeSS presentation failed; returning to basic playback. Error code in the log";
                 }
                 veyra::log::warn("backend-recovery",std::format("{} presentation failed; drained commands, requesting swapchain rebuild without FG","XeSS"));
                 xessPresentationRecovery=true;
@@ -2484,7 +2476,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(bufferingGate.gaveUp()){
                     if(!audioGateNotified){
                         audioGateNotified=true;
-                        status(L"音频已中断超过 5 秒，已暂停播放，请重新打开该视频", true);
+                        status(L"Audio stalled for over 5 seconds. Playback paused; reopen the video", true);
                         pause(true);
                     }
                 }else if(audioGateNotified)audioGateNotified=false;
@@ -2508,7 +2500,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                         finishCaptureReconnect();
                     }else if(work==CaptureWork::Release){
-                        if(!*result){status(L"自动重连已停止。请检查采集设备和输入信号，然后手动重试。",true);break;}
+                        if(!*result){status(L"Automatic reconnect stopped. Check the capture device and input signal, then retry manually.",true);break;}
                         captureRetryAt=Clock::now()+captureReleaseDelay;
                     }else if(!*result||!captureSource.info().opened){
                         if(!scheduleCaptureRetry())break;
@@ -2520,7 +2512,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     captureRetryAt.reset();
                     captureRetries.attemptStarted();
                     {std::lock_guard lock(mutex_);snapshot_.captureReconnectAttempts=captureRetries.attempts();}
-                    status(std::format(L"采集信号中断，正在重连原设备（第 {} 次）",captureRetries.attempts()));
+                    status(std::format(L"Capture signal lost; reconnecting to the same device (attempt {})",captureRetries.attempts()));
                     log::info("capture-reconnect",std::format("opening attempt={}",captureRetries.attempts()));
                     captureSource.setVerticalFlip(options.settings.captureFlipVertical);
                     captureSource.setBufferMode(unsigned(options.settings.captureBuffer));
@@ -2586,13 +2578,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!alive)ctx.reportDeviceFailure("live-presentation-failed-after-reset",gpuCompletionRequestedFence);
                     gpuFailureAwaitingRemoval=alive;
                     {std::lock_guard lock(mutex_);snapshot_.gpuFailed=true;}
-                    status(alive?L"视频队列或呈现失败；GPU 未报告设备移除，请查看诊断":L"GPU 设备已移除或驱动已重置；请稍后重新连接，可切换 NR 运行库后重试",true);break;
+                    status(alive?L"Video queue or presentation failed; the GPU did not report a device removal. See diagnostics":L"The GPU was removed or the driver was reset; reconnect in a moment, or switch the NR runtime and retry",true);break;
                 }
                 if(physicalCapture){
                     const bool resumeVideo=captureSource.videoFallbackNeeded();
                     if(resumeVideo){
                         drainLivePresentation();
-                        if(!ring.drainQueue()){status(L"采集恢复时GPU排空失败",true);break;}
+                        if(!ring.drainQueue()){status(L"Could not drain the GPU while recovering capture",true);break;}
                         if(!queueCaptureWork(CaptureWork::Maintenance,[](source::CaptureCardSource& capture){
                             if(!capture.resumeDirectShowVideo())return false;
                             return capture.info().opened;
@@ -2623,7 +2615,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         : 1000.0f;
                     liveScreenshot.request(std::move(save), saveHdrMode, hdrPeakNits);
                     presenter->setCapture(&capturesWithScreenshot);
-                } else if(!save.empty()) status(L"保存失败（目标文件可能已存在），播放已保留",false);
+                } else if(!save.empty()) status(L"Save failed (the file may already exist); playback kept",false);
                 if(captureStarting||capturePreparation.pending()){
                     // Audio settings may be edited while the model is loading.
                     // Route the video request to the background graph below,
@@ -2645,7 +2637,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(requested.captureFlipVertical!=options.settings.captureFlipVertical){
                         options.settings.captureFlipVertical=requested.captureFlipVertical;
                         captureSource.setVerticalFlip(requested.captureFlipVertical);
-                        status(requested.captureFlipVertical?L"采集画面已上下翻转（仅影响本机采集画面）":L"采集画面方向已恢复",false);
+                        status(requested.captureFlipVertical?L"The captured picture is flipped vertically (affects only this PC's capture)":L"The captured picture's orientation is restored",false);
                     }
                     // The video-pin allocator is created while the graph is
                     // built: record the mode now and let the reconnect below
@@ -2653,7 +2645,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(requested.captureBuffer!=options.settings.captureBuffer){
                         options.settings.captureBuffer=requested.captureBuffer;
                         captureSource.setBufferMode(unsigned(requested.captureBuffer));
-                        status(L"设备缓冲模式已记录；重新连接采集卡后生效",false);
+                        status(L"Device buffer mode recorded; applies after reconnecting the capture card",false);
                     }
                     std::lock_guard lock(mutex_);snapshot_.applied=options.snapshot();snapshot_.applying=desired_!=snapshot_.applied;
                     veyra::log::info("settings",std::format("Audio applied videoRevision={} mode={} offsetMs={} (video history retained)",requested.revision,unsigned(requested.audioSync),requested.audioOffsetMs));
@@ -2797,7 +2789,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     resetRecord->rebuilt=rebuild;
                     markResetStage(diagnostics::ResetStage::Drain);
                     if(stop_)break;
-                    if(!accepted){finishReset(diagnostics::ResetOutcome::Failed);status(L"设置切换排空失败，已停止",true);break;}
+                    if(!accepted){finishReset(diagnostics::ResetOutcome::Failed);status(L"Could not drain while switching settings; stopped",true);break;}
                     backendRecoveryWarning.clear();
                     const bool preserveWorkingFg=previous.multiplier>1&&requested.multiplier>1&&
                         (previous.frameGenerationBackend!=requested.frameGenerationBackend||previous.multiplier!=requested.multiplier||previous.vfgQuality!=requested.vfgQuality||previous.vfgAutoRegulate!=requested.vfgAutoRegulate||previous.vfgPerfOptimized!=requested.vfgPerfOptimized);
@@ -2829,7 +2821,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                     }
                     if(accepted&&rebuild){
-                        if(!presenter->prepareGraphChange()){finishReset(diagnostics::ResetOutcome::Failed);status(L"设置切换呈现排空失败，已停止",true);break;}
+                        if(!presenter->prepareGraphChange()){finishReset(diagnostics::ResetOutcome::Failed);status(L"Could not drain presentation for the settings change. Playback stopped.",true);break;}
                         // hold GPU clocks through the ~0.5 s rebuild (GpuKeepWarm.h).
                         gfx::GpuKeepWarm keepWarm(ctx.device(),ctx.adapter().vendorId);
                         bool reused=false;
@@ -2884,11 +2876,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             continue;
                         }
                         if(!accepted){
-                            if(!presenter->prepareGraphChange()){status(L"设置恢复呈现排空失败，已停止",true);break;}
+                            if(!presenter->prepareGraphChange()){status(L"Could not drain presentation to restore settings. Playback stopped.",true);break;}
                             graph->shutdown();recentGraphCache.evict("build-rollback");
                             graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;
                             EngineWatchdog::ScopedGrace rollbackGrace(watchdog_.get(), 35000, "graph-rollback");
-                            if(!gpu->configureQueue(gd,!isCapture&&!isImage)||!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"设置失败且旧资源恢复失败，已停止",true);break;}
+                            if(!gpu->configureQueue(gd,!isCapture&&!isImage)||!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"Settings failed and the old resources could not be restored; stopped",true);break;}
                         }
                     }else if(accepted&&!hotReloadedNrLab)accepted=graph->applySettings(nextSettings,sameFixedNrPlan?&nextDesc:nullptr);
                     if(accepted&&waitingForAmdObject)deferredAmdObject=true;
@@ -2898,7 +2890,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // the next rebuild so two cold waits cannot join together.
                     if(rebuild&&supersedeRebuilds)settingsGraphReadyHost=host100ns();
                     if(accepted){
-                        if(xessPresentationRecovery){backendRecoveryWarning=L"XeSS 呈现失败，已关闭补帧并恢复播放；错误码见日志";xessPresentationRecovery=false;}
+                        if(xessPresentationRecovery){backendRecoveryWarning=L"XeSS presentation failed; frame generation turned off and playback resumed. Error code in the log";xessPresentationRecovery=false;}
                         if(!deblurSafetyWarning.empty()){
                             if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
                             backendRecoveryWarning+=deblurSafetyWarning;
@@ -2923,8 +2915,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     else {
                         finishReset(diagnostics::ResetOutcome::RolledBack);
-                        std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"设置应用失败，已恢复上一套参数";snapshot_.backendWarning=labChanged?L"NR 模型权重未能应用，已恢复上一套参数；详见诊断日志":requested.nrRuntime!=previous.nrRuntime?L"NR运行版本切换失败，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&pipeline::VfgBackend::cudaProcessPoisoned()?(std::wstring(L"VFG 无法在当前进程启用，已恢复上一套参数")+vfgCudaPoisonSuffix):requested.frameGenerationBackend==FrameGenerationBackend::XeSS?L"XeSS 未能启用，已恢复上一套参数":requested.frameGenerationBackend==FrameGenerationBackend::AmdFrc?L"AMD FRC 未能启用（需要 AMD 显卡和驱动自带的 AMF 运行库），已恢复上一套参数":(requested.frameGenerationBackend==FrameGenerationBackend::AmdVfg||(requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&ctx.adapter().vendorId==0x1002))?L"VFG（性能优化版）未能启用（需要 DirectML / ONNX Runtime 与 nvVFXVideoFrameGeneration.dll 运行组件），已恢复上一套参数":
-                            requested.frameGenerationBackend==FrameGenerationBackend::Fsr4?L"FSR 4 ML 未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":requested.fsrSrVersion==FsrSrVersion::Fsr4&&requested.usesFsrSr()?L"FSR 4 ML 超分未能启用（需要支持的 RX 9000 和驱动），已恢复上一套参数":(requested.sr&&(requested.videoSrQuality==kVideoSrFsr4||(requested.dualSrEnabled&&requested.dualSrQuality==kVideoSrFsr4)))?L"FSR 4 ML 超分（Intel Arc）未能启用，已恢复上一套参数":fsrFrameGeneration(requested.frameGenerationBackend)?L"FSR 3.1 帧生成未能启用，已恢复上一套参数":L"后端切换失败，已恢复上一套参数";}
+                        std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"Settings failed to apply; previous settings restored";snapshot_.backendWarning=labChanged?L"Could not apply the NR model weights. The previous settings were restored. See the diagnostic log.":requested.nrRuntime!=previous.nrRuntime?L"Could not switch the NR runtime; previous settings restored":requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&pipeline::VfgBackend::cudaProcessPoisoned()?(std::wstring(L"VFG cannot be enabled in the current process; previous settings restored")+vfgCudaPoisonSuffix):requested.frameGenerationBackend==FrameGenerationBackend::XeSS?L"XeSS could not be enabled; previous settings restored":requested.frameGenerationBackend==FrameGenerationBackend::AmdFrc?L"AMD FRC could not start (needs an AMD GPU and the AMF runtime from its driver); the previous settings were restored":(requested.frameGenerationBackend==FrameGenerationBackend::AmdVfg||(requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&ctx.adapter().vendorId==0x1002))?L"VFG (Performance Optimized) failed to initialize (requires DirectML / ONNX Runtime and nvVFXVideoFrameGeneration.dll); previous settings restored":
+                            requested.frameGenerationBackend==FrameGenerationBackend::Fsr4?L"FSR 4 ML could not be enabled (needs a supported RX 9000 and driver); previous settings restored":requested.fsrSrVersion==FsrSrVersion::Fsr4&&requested.usesFsrSr()?L"FSR 4 ML super resolution could not be enabled (needs a supported RX 9000 and driver); previous settings restored":(requested.sr&&(requested.videoSrQuality==kVideoSrFsr4||(requested.dualSrEnabled&&requested.dualSrQuality==kVideoSrFsr4)))?L"Could not enable FSR 4 ML super resolution (Intel Arc); previous settings restored":fsrFrameGeneration(requested.frameGenerationBackend)?L"FSR 3.1 frame generation could not be enabled; previous settings restored":L"Could not switch the backend; previous settings restored";}
                 }
                 // Live uniform update. The revision identifies the graph *shape*
                 // (NR/SR/FG/resolution and the colour master switch); colour
@@ -2946,7 +2938,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // be re-rendered before the next present.
                         if(videoChanged&&(paused_||isImage))refreshPausedFrame_=true;
                     }else{
-                        std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.applying=desired_!=previous;snapshot_.status=L"这套参数需要重建管线，已回到上一套数值";
+                        std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.applying=desired_!=previous;snapshot_.status=L"These settings need a pipeline rebuild; went back to the previous values";
                     }
                 }
                 if(stop_)break;
@@ -2959,31 +2951,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     playbackSpeedLastWall={};cadence.reset();deblurTimingAt={};
                 }
                 double seek;{std::lock_guard lock(mutex_);seek=seekSeconds_.exchange(-1);if(seek>=0)activeSeekId=snapshot_.seekRequested;}
-                if (false) { const std::shared_ptr<media::DemuxSession> session; if(session&&session->timeshiftEnabled()) {
-                    const bool evicted=!paused_&&session->takeTimeshiftOverrun();
-                    if (seek>=0||evicted) {
-                        const auto window=session->stats();
-                        if (window.timeshiftEndSeconds>window.timeshiftStartSeconds) {
-                            const double edge=std::max(window.timeshiftStartSeconds,
-                                window.timeshiftEndSeconds-std::max(0.25,session->plan().startSeconds));
-                            seek=evicted&&seek<0?window.timeshiftStartSeconds:std::clamp(seek,window.timeshiftStartSeconds,edge);
-                        } else seek=-1;
-                    }
-                }
-                }
                 if(seek>=0&&!isImage&&!isCapture){
                     seekStarted=Clock::now();seekDecoded=0;
                     holdFileAudio();fileAudioAlignPending=true;
                     drainLivePresentation();
-                    if(!ring.drainQueue()){status(L"跳转失败",true);break;}
-                    if(!activeSource->seek({static_cast<int64_t>(seek*1000000),1000000})){
-                        const std::shared_ptr<media::DemuxSession> session;
-                        if(!session||!session->timeshiftEnabled()){status(L"跳转失败",true);break;}
-                        // The live window can lose its last keyframe at the memory cap.
-                        // Keep the receiver alive and let the next keyframe recover it.
-                        audioRebuffering=false;
-                        continue;
-                    }
+                    if(!ring.drainQueue()){status(L"Seek failed",true);break;}
+                    if(!activeSource->seek({static_cast<int64_t>(seek*1000000),1000000})){status(L"Seek failed",true);break;}
                     seekDemuxDone=Clock::now();
                     veyra::log::info("seek-latency",std::format("request={} targetSeconds={:.3f} drainAndDemuxMs={:.3f}",activeSeekId,seek,elapsedMs(seekStarted)));
                     initialFileFramePending=false;av_frame_free(&cachedFrame);out={};hasOutput=false;
@@ -3028,7 +3001,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     presenter->cancelReflexInput();
                     wasPaused=true;
                     const bool referencesValid=hasOutput&&out.batch.count&&out.batch.frames[out.batch.count-1].lease&&out.batch.frames[out.batch.count-1].lease->referencesValid;
-                    if(hasOutput&&!presenter->present(ctx,ring,*graph,out.videoSlot,false,referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,out.batch.identity,previewView(),-1,true)){if(recoverXessPresentation())continue;status(L"画面呈现失败",true);break;}
+                    if(hasOutput&&!presenter->present(ctx,ring,*graph,out.videoSlot,false,referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,out.batch.identity,previewView(),-1,true)){if(recoverXessPresentation())continue;status(L"Picture presentation failed",true);break;}
                     if(hasOutput&&graph->resolveGeneration(out))completeReset(out.batch.identity);
                     // Poll live view/size changes at 50 ms; unchanged flip
                     // buffers are retained without commands or another Present.
@@ -3133,7 +3106,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     while((liveScheduler->occupancy()>=2||!graph->nextFrameSlotAvailable()||enhancementPending())&&!stop_&&(!paused_||seekPreviewPending)&&!liveScheduler->failed()){
                         networkTick();
                         advanceLive();if(seekSeconds_>=0)break;
-                        if(liveScheduler->occupancy()==0&&!graph->nextFrameSlotAvailable()&&elapsedMs(leaseWaitStart)>2000){status(L"等待输出纹理释放超时",true);stop_=true;break;}
+                        if(liveScheduler->occupancy()==0&&!graph->nextFrameSlotAvailable()&&elapsedMs(leaseWaitStart)>2000){status(L"Timed out waiting for the output texture to be released",true);stop_=true;break;}
                         if(liveScheduler->occupancy()>=2||!graph->nextFrameSlotAvailable()||enhancementPending()){
                             const auto idleStart=Clock::now();
                             // Only the display queue is outstanding: wake on its latency object
@@ -3186,12 +3159,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                         if(stop_||paused_||seekSeconds_>=0)continue;
                         if((liveScheduler&&liveScheduler->failed())||!ring.drainQueue()){
-                            status(L"自动NR切档排空失败",true);break;
+                            status(L"Failed to drain pending work for an Auto NR switch",true);break;
                         }
                         pollCompletions();pendingCompletions.clear();out={};hasOutput=false;
                         if(!graph->selectAutoNrLevel(*next)){
                             veyra::log::error("nr-auto","normal playback switch refused after draining presentation leases");
-                            status(L"自动NR切档失败",true);break;
+                            status(L"Auto NR level switch failed",true);break;
                         }
                         autoNrControl.discardObservations(host100ns());
                         veyra::log::info("nr-auto",std::format("level={} budgetMs={:.3f} p95Ms={:.3f} reason={} boundaryMs={:.3f} cancelledJobs={}",
@@ -3263,38 +3236,35 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         fileInputEnded=true;
                         while(liveScheduler&&liveScheduler->occupancy()&&!stop_&&(!paused_||seekPreviewPending)&&!liveScheduler->failed()){const auto idleStart=Clock::now();advanceLive();if(liveScheduler->occupancy())waitLive();loopTrace.excludeIdle(Clock::now()-idleStart);}
                         if(stop_)break;
-                        if(liveScheduler&&liveScheduler->failed()){status(L"视频尾帧呈现失败，请查看诊断",true);break;}
+                        if(liveScheduler&&liveScheduler->failed()){status(L"Could not present the last video frame; see diagnostics",true);break;}
                         if(paused_)continue;
-                        collectTimings();seekPreviewPending=false;status(L"视频已播放完毕");paused_=true;
+                        collectTimings();seekPreviewPending=false;status(L"The video has finished playing");paused_=true;
                         publishWaitingProgress(true);{std::lock_guard lock(mutex_);snapshot_.transport=TransportState::Ended;}
                         continue;
                     }
                     if(rs!=source::SourceReadStatus::Frame||pkt.pts.isUnknown()){
                         if(physicalCapture||testCaptureNoVideo){
-                            drainLivePresentation();if(!ring.drainQueue()){status(L"采集恢复时GPU排空失败",true);break;}
+                            drainLivePresentation();if(!ring.drainQueue()){status(L"Could not drain the GPU while recovering capture",true);break;}
                             av_frame_free(&cachedFrame);hasOutput=false;out={};
                             if(!scheduleCaptureRetry())break;
                             continue;
                         }
-                        status(isScreen?screenSource.status():L"采集信号中断，请检查设备连接或格式",true);break;}
+                        status(isScreen?screenSource.status():L"Capture signal lost; check the device connection or format",true);break;}
                     if(physicalCapture&&captureRetries.attempts()&&frame&&frame!=cachedFrame){
                         log::info("capture-reconnect",std::format("first valid frame after attempt={}",captureRetries.attempts()));
                         captureRetries.frameDelivered();
                         captureDisconnectReason.clear();
                         {std::lock_guard lock(mutex_);snapshot_.captureRecovering=false;snapshot_.captureReconnectAttempts=0;}
-                        status(L"采集卡已自动重连，画面已恢复");
+                        status(L"Capture card reconnected automatically. Video restored.");
                     }
                 }
                 if(isScreen){std::lock_guard lock(mutex_);snapshot_.sourceNotice=screenSource.status();}
                 const bool nativeCapture=physicalCapture&&activeSource->info().videoDecodePath=="decklink";
-                // An IPTV channel can insert an SDR segment before its HLG
-                // program. A later HEVC VUI may change without a new extent.
-                const bool networkHdrChanged=networkMedia&&!isCapture&&!isStream&&frame&&pkt.colorInfo.isHdrPath()!=gd.hdrInput;
-                if(networkHdrChanged||((isStream||isScreen||nativeCapture)&&frame&&(uint32_t(frame->width)!=width||uint32_t(frame->height)!=height||
+                if((isStream||isScreen||nativeCapture)&&frame&&(uint32_t(frame->width)!=width||uint32_t(frame->height)!=height||
                     (isScreen&&gd.hdrInput!=activeSource->info().color.isHdrPath())||
-                    (nativeCapture&&!source::decklink::sameColor(captureGraphColor,activeSource->info().color))))){
+                    (nativeCapture&&!source::decklink::sameColor(captureGraphColor,activeSource->info().color)))){
                     if(captureStarting)capturePreparation.cancel();
-                    drainLivePresentation();if(!ring.drainQueue()){status(L"串流尺寸切换排空失败",true);break;}
+                    drainLivePresentation();if(!ring.drainQueue()){status(L"Could not drain before switching the stream size",true);break;}
                     deblurTimingAt={};
                     width=uint32_t(frame->width);height=uint32_t(frame->height);
                     describeStages(stageRequest(options),options.snapshot(),gd);
@@ -3317,13 +3287,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(isScreen||nativeCapture||networkHdrChanged){
                         std::lock_guard lock(mutex_);snapshot_.sourceWidth=width;snapshot_.sourceHeight=height;snapshot_.sourceHdr=gd.hdrInput;snapshot_.sourceMasteringPeakNits=resizeMastering;snapshot_.sourceMaxCllNits=resizeCll;snapshot_.sourceMaxFallNits=resizeFall;snapshot_.sourceDisplayAspect=activeSource->info().displayAspect;
                     }
-                    if(!presenter->prepareGraphChange()){status(L"输入尺寸切换呈现排空失败",true);break;}
+                    if(!presenter->prepareGraphChange()){status(L"Could not drain presentation for the input size change.",true);break;}
                     graph->shutdown();recentGraphCache.evict(networkHdrChanged?"source-color":"source-resize");
                     graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,captureStarting?nullptr:&coreCache);graphBytes=0;out={};hasOutput=false;
                     deferredAmdObject=!prepareAmdObject(gd);
                     {
                         EngineWatchdog::ScopedGrace resizeGrace(watchdog_.get(), 35000, "graph-resize");
-                        if(!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"串流尺寸切换失败",true);break;}
+                        if(!graph->initialize(gd,&stop_)||!openPreparedPresenter(options)){if(!stop_)status(L"Could not switch the stream size",true);break;}
                     }
                     if(!resizeSafetyWarning.empty()){
                         std::lock_guard lock(mutex_);
@@ -3363,7 +3333,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             graph=std::move(raw);
                             lostPresenter=!stop_&&!openPreparedPresenter(options,false);
                             if(lostPresenter)
-                                status(L"设置失败且旧资源恢复失败，已停止",true);
+                                status(L"Settings failed and the old resources could not be restored; stopped",true);
                             return false;
                         }
                         prepared.graph=std::move(raw);
@@ -3419,10 +3389,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             if(++startupFailures<6&&(retryVfg||clamp||disableFailedBackend(fallback,failure))){
                                 startupFallback=fallback;
                                 startupWarning=retryVfg?vfgFaultWarningText(keptHigh,cudaPoisoned):
-                                    clamp?std::format(L"当前最多支持 {}X 帧生成，已按 {}X 应用",fallback.multiplier,fallback.multiplier):
+                                    clamp?std::format(L"Up to {}X frame generation is supported now; applied as {}X",fallback.multiplier,fallback.multiplier):
                                     (cudaPoisoned&&startupRequest->selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&failure==FailedBackend::Fg)
-                                        ?(std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix)
-                                        :std::format(L"{} 初始化失败，已改用兼容设置",backendFailureName(failure));
+                                        ?(std::wstring(L"NVIDIA VFG cannot be enabled in the current process; frame generation disabled")+vfgCudaPoisonSuffix)
+                                        :std::format(L"{} could not start. Compatible settings are now active.",backendFailureName(failure));
                             }else{
                                 captureStarting=false;
                                 startupWarning=startupFailedText;
@@ -3434,14 +3404,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         auto settings=startupFallback.value_or(target);
                         if(settings.revision!=target.revision){startupFallback.reset();settings=target;startupWarning.clear();startupFailures=0;}
                         if(disableUnsupportedNvidiaEffects(settings,nvidiaAdapter,amdNrAdapter))
-                            startupWarning=L"当前 GPU 不支持部分所选增强，已关闭不兼容的效果";
+                            startupWarning=L"The current GPU cannot run some selected enhancements. Incompatible effects were disabled.";
                         refreshAvoidVfgMedium();
                         const bool dmlVfg = vfgRoutedToDml(settings, ctx.adapter().vendorId, gd.runtimeAbsPath);
                         if(!dmlVfg&&pipeline::VfgBackend::cudaProcessPoisoned()&&
                            settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                            settings.multiplier>1){
                             settings.multiplier=1;
-                            startupWarning=std::wstring(L"NVIDIA VFG 无法在当前进程启用，已关闭补帧")+vfgCudaPoisonSuffix;
+                            startupWarning=std::wstring(L"NVIDIA VFG cannot be enabled in the current process; frame generation disabled")+vfgCudaPoisonSuffix;
                         }else if(!dmlVfg&&avoidVfgMedium&&usesVfgMedium(settings,false)){
                             const bool keptHigh=settings.vfgQuality==2;
                             lowerVfg(settings);
@@ -3473,7 +3443,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         desired_.rejectVideoRequest(target,options.snapshot());
                         if(desired_.revision==target.revision)desiredNodeOrder_=options.nodeOrder;
                         snapshot_.desired=desired_;snapshot_.rejectedRevision=target.revision;snapshot_.backendWarning=startupWarning;
-                        snapshot_.status=L"播放原画";snapshot_.applying=desired_!=options.snapshot();
+                        snapshot_.status=L"Playing the original picture";snapshot_.applying=desired_!=options.snapshot();
                         snapshot_.captureEnhancementLoading=false;
                     }
                 }
@@ -3488,7 +3458,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(vramRecoverStep&&!captureStarting&&!capturePreparation.pending()){
                     // Video memory watchdog (see watchVram): rebuild between frames, measure later.
                     const int step=vramRecoverStep;vramRecoverStep=0;
-                    drainLivePresentation();if(!ring.drainQueue()){status(L"显存回收时排空失败",true);break;}
+                    drainLivePresentation();if(!ring.drainQueue()){status(L"Could not drain while reclaiming VRAM",true);break;}
                     recentGraphCache.evict("memory-recovery");
                     uint64_t budget=0;ctx.videoMemoryInfo(budget,vramRecoverBefore);
                     veyra::log::warn("vram-watch",std::format("rebuilding the {} to release video memory (usage {} MiB)",step==1?"presentation swapchain":"processing graph and swapchain",vramRecoverBefore>>20));
@@ -3497,7 +3467,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(step==1&&testLeakReleases)testLeak.clear();
                     {
                         EngineWatchdog::ScopedGrace vramGrace(watchdog_.get(), 35000, "graph-vram-recover");
-                        if((step==2&&!graph->initialize(gd,&stop_))||!openPreparedPresenter(options,step==2)){if(!stop_)status(L"显存回收后重建失败，请重新打开片源",true);break;}
+                        if((step==2&&!graph->initialize(gd,&stop_))||!openPreparedPresenter(options,step==2)){if(!stop_)status(L"Rebuild after reclaiming VRAM failed; open the source again",true);break;}
                     }
                     reset=true;pendingResetCause=pipeline::ResetReason::Resize;
                     vramRecoverDone=step;vramRecoverCheckAt=Clock::now()+std::chrono::seconds(3);
@@ -3684,9 +3654,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         pts=nextPts;
                         ++previewSkippedTotal;++previewSkippedSinceSubmit;previewSkipSinceProcess=true;
                     }
-                    if(previewSourceFailed){status(L"视频读取或候选帧保存失败",true);break;}
+                    if(previewSourceFailed){status(L"Could not read the video or keep a candidate frame",true);break;}
                 }
-                if(!retainCandidate()){status(L"无法保存解码帧，已停止播放",true);break;}
+                if(!retainCandidate()){status(L"Could not keep the decoded frame; playback stopped",true);break;}
                 if(testReplayAsCard||(testArrivalJitterMs>0&&isScreen)){
                     double sum=0;for(int i=0;i<12;++i){testArrivalSeed=testArrivalSeed*1664525u+1013904223u;sum+=double(testArrivalSeed>>8)/double(1u<<24);}
                     // Recreate callback arrivals from the sampling clock, even
@@ -4496,8 +4466,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(SUCCEEDED(ctx.device()->GetDeviceRemovedReason())&&(retryStock||retryVfgLow||disableFailedBackend(reduced,failedComponent))){
                             const auto attempted=options.snapshot();
                             drainLivePresentation();
-                            if(!ring.drainQueue()||!ring.discardRecording()){status(L"增强故障恢复排空失败",true);break;}
-                            if(!presenter->prepareGraphChange()){status(L"增强故障恢复排空失败",true);break;}
+                            if(!ring.drainQueue()||!ring.discardRecording()){status(L"Could not drain while recovering from the enhancement failure",true);break;}
+                            if(!presenter->prepareGraphChange()){status(L"Could not drain while recovering from the enhancement failure",true);break;}
                             out={};hasOutput=false;graph->shutdown();
                             const bool cudaPoisoned=pipeline::VfgBackend::cudaProcessPoisoned();
                             if(cudaPoisoned&&reduced.frameGenerationBackend==FrameGenerationBackend::Vfg&&reduced.multiplier>1)
@@ -4507,7 +4477,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             describeStages(stageRequest(options),options.snapshot(),gd);
                             {
                                 EngineWatchdog::ScopedGrace recoveryGrace(watchdog_.get(), 35000, "graph-recovery");
-                                if(!initializePreview(gd,options)){if(!stop_)status(L"增强故障后的基础图重建失败",true);break;}
+                                if(!initializePreview(gd,options)){if(!stop_)status(L"Could not rebuild the base picture after the enhancement failure",true);break;}
                             }
                             publishFrameGenerationCapabilities();
                             const bool mlToFsr3=failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Fsr4&&
@@ -4515,11 +4485,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const bool mlSrToFsr3=failedComponent==FailedBackend::Sr&&attempted.fsrSrVersion==FsrSrVersion::Fsr4&&
                                 attempted.usesFsrSr()&&options.settings.fsrSrVersion==FsrSrVersion::Fsr31;
                             const bool poisonedNow=cudaPoisoned||pipeline::VfgBackend::cudaProcessPoisoned();
-                            backendRecoveryWarning=(retryStock?std::wstring(L"NR 模型权重运行失败，已使用原权重；详见诊断日志"):
+                            backendRecoveryWarning=(retryStock?std::wstring(L"NR inference failed with the edited weights. Using the original weights. See the diagnostic log."):
                                 retryVfgLow?vfgFaultWarningText(attempted.vfgQuality==2,poisonedNow):
-                                mlToFsr3?std::wstring(L"FSR 4 ML 运行失败，已改用 FSR 3.1；错误码见日志"):
-                                mlSrToFsr3?std::wstring(L"FSR 4 ML 超分运行失败，已改用 FSR 3.1；错误码见日志"):
-                                (std::wstring(backendFailureName(failedComponent))+L"运行失败，已关闭对应效果；错误码见日志"+
+                                mlToFsr3?std::wstring(L"FSR 4 ML failed while running; switched to FSR 3.1. Error codes are in the log"):
+                                mlSrToFsr3?std::wstring(L"FSR 4 ML super resolution failed during runtime; switched to FSR 3.1 (see log for error code)"):
+                                (std::wstring(backendFailureName(failedComponent))+L"Running failed; the effect involved was turned off. Error code in the log"+
                                  (failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Vfg&&poisonedNow?std::wstring(vfgCudaPoisonSuffix):std::wstring())))+
                                 (backendRecoveryWarning.empty()?L"":L"；"+backendRecoveryWarning);
                             {std::lock_guard lock(mutex_);desired_.rejectVideoRequest(attempted,options.snapshot());snapshot_.desired=desired_;snapshot_.applied=options.snapshot();snapshot_.rejectedRevision=attempted.revision;snapshot_.applying=desired_!=snapshot_.applied;snapshot_.backendWarning=backendRecoveryWarning;}
@@ -4530,7 +4500,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                     }
                     if(transaction){
-                        if(!ring.drainQueue()||!presenter->prepareGraphChange()){status(L"设置恢复呈现排空失败，已停止",true);break;}
+                        if(!ring.drainQueue()||!presenter->prepareGraphChange()){status(L"Could not drain presentation to restore settings. Playback stopped.",true);break;}
                         out={};graph->shutdown();recentGraphCache.evict("process-rollback");
                         graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,&coreCache);graphBytes=0;options=PlayerOptions::from(previous,previousOrder);
                         gd=previousDesc;
@@ -4542,8 +4512,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(rolledBack){
                             publishFrameGenerationCapabilities();
                             finishReset(diagnostics::ResetOutcome::RolledBack);
-                            std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"参数执行失败，已整套回滚";transaction=false;
-                        }else{if(!stop_)status(L"参数回滚失败，已停止",true);break;}
+                            std::lock_guard lock(mutex_);if(desired_.revision==requested.revision)desiredNodeOrder_=previousOrder;desired_.rejectVideoRequest(requested,previous);snapshot_.desired=desired_;snapshot_.rejectedRevision=requested.revision;snapshot_.applying=desired_!=previous;snapshot_.status=L"Settings failed to apply; the whole set was rolled back";transaction=false;
+                        }else{if(!stop_)status(L"Settings rollback failed; stopped",true);break;}
                     }else{
                         // Custom: a bare "failed; see the log" leaves the user with
                         // nothing to do. Name the likely cause and the action that
@@ -4551,20 +4521,19 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         std::wstring advice;
                         switch(failedComponent){
                         case FailedBackend::Infrastructure:
-                            advice=L"。常见原因是硬件解码器分配内存失败（4K 片源居多）：关闭后重开播放器可恢复；"
-                                   L"若反复出现，可在 设置→播放 把解码改成「软件」";
+                            advice=L". Hardware decoding may have failed to allocate memory, especially for 4K. Restart the player; if it recurs, choose Software decoding in Settings → Playback";
                             break;
                         case FailedBackend::VideoHdr:
-                            advice=L"。RTX Video HDR 未能启动：可在设置里关闭该效果，或更新 NVIDIA 驱动";
+                            advice=L". RTX Video HDR could not start: turn the effect off in settings, or update the NVIDIA driver";
                             break;
                         case FailedBackend::OpticalFlow:
-                            advice=L"。光流后端不可用：可在设置里改用 AMD FidelityFX 或关闭相关效果";
+                            advice=L". The optical-flow backend is unavailable: switch to AMD FidelityFX in settings, or disable the dependent effects";
                             break;
                         default:
-                            advice=L"；详细原因见日志";
+                            advice=L"; see the log for details";
                             break;
                         }
-                        status(std::wstring(backendFailureName(failedComponent))+L"执行失败"+advice,true);
+                        status(std::wstring(backendFailureName(failedComponent))+L" failed"+advice,true);
                         break;
                     }
                 }
@@ -4622,7 +4591,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Published after the metrics window switch above: a snapshot that already reports
                 // the new revision never carries the previous revision's totals. The publish of
                 // this frame's metrics can be a while later.
-                if(transaction||pendingSettingsAck){std::lock_guard lock(mutex_);snapshot_.applied=options.snapshot();snapshot_.applying=desired_!=snapshot_.applied;pendingSettingsAck=false;snapshot_.status=std::format(L"输入 {}×{} / 底图 {}×{} / NR {}×{} / 光流 {}×{} / FG与输出 {}×{} | {}",width,height,gd.workWidth,gd.workHeight,gd.nrWidth,gd.nrHeight,graph->flowWidth(),graph->flowHeight(),gd.workWidth,gd.workHeight,gd.nrBeforeSr?L"低延迟 · NR先行后超分":gd.nrWidth<gd.workWidth?L"实时内部处理并回填":L"原生NR（性能成本较高）");veyra::log::info("display-color",std::format("hdrInput={} hdrOutput={} forceSdrPreview={}",gd.hdrInput,gd.hdrOutput,options.settings.forceSdrPreview));veyra::log::info("settings",std::format("Applied revision={} sourcePtsMs={} fgBackend={} flowBackend={} multiplier={} (source kept open)",options.settings.revision,pts,frameGenerationBackendName(options.settings.frameGenerationBackend),opticalFlowBackendName(options.settings.opticalFlowBackend),options.snapshot().multiplier));}
+                if(transaction||pendingSettingsAck){std::lock_guard lock(mutex_);snapshot_.applied=options.snapshot();snapshot_.applying=desired_!=snapshot_.applied;pendingSettingsAck=false;snapshot_.status=std::format(L"Input {}×{} / base {}×{} / NR {}×{} / optical flow {}×{} / FG and output {}×{} | {}",width,height,gd.workWidth,gd.workHeight,gd.nrWidth,gd.nrHeight,graph->flowWidth(),graph->flowHeight(),gd.workWidth,gd.workHeight,gd.nrBeforeSr?L"Low latency · NR first, then SR":gd.nrWidth<gd.workWidth?L"Processed internally in real time and written back":L"Native NR (higher performance cost)");veyra::log::info("display-color",std::format("hdrInput={} hdrOutput={} forceSdrPreview={}",gd.hdrInput,gd.hdrOutput,options.settings.forceSdrPreview));veyra::log::info("settings",std::format("Applied revision={} sourcePtsMs={} fgBackend={} flowBackend={} multiplier={} (source kept open)",options.settings.revision,pts,frameGenerationBackendName(options.settings.frameGenerationBackend),opticalFlowBackendName(options.settings.opticalFlowBackend),options.snapshot().multiplier));}
                 const double processMs=std::chrono::duration<double,std::milli>(processDone-processStart).count();
                 frameFlow->advanceHistory(out.batch.identity);
                 frameFlow->update([&](auto& m){m.counters.historyResets+=uint64_t(out.historyReset);m.counters.captureDropResets+=uint64_t(pipeline::hasFrameFlag(pkt.flags,pipeline::FrameFlagBits::Drop));});
@@ -5391,7 +5360,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // An early (B1) present learns its GPU-ready time in the completion poll.
                             if(!watch->presentedBeforeReady){liveStats.readyMs=s.readyMs;liveReady.add(s.readyMs);liveStats.readyP95=liveReady.p95();overloadGuard.observeReady(host100ns(),s.readyMs);}}
                         liveStats.fps=liveSubmissions.size()>1?double(liveSubmissions.size()-1)*1e7/(liveSubmissions.back()-liveSubmissions.front()):0;
-                    })){status(L"视频呈现队列失败",true);break;}
+                    })){status(L"Video presentation queue failed",true);break;}
                     frameFlow->update([&](auto& m){m.pendingOutputFrames+=step->remaining;});
                     advanceLive();
                     const auto occupancy=liveScheduler->occupancy();frameFlow->update([&](auto& m){m.counters.presentationBatchHighWater=std::max(m.counters.presentationBatchHighWater,occupancy);});
@@ -5401,7 +5370,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // Images have no media clock, audio or temporal batches.
                     const auto readyStart=Clock::now();
                     while(!stop_&&!graph->resolveGeneration(out)){
-                        if(elapsedMs(readyStart)>2000){status(L"图片 GPU 就绪超时",true);stop_=true;break;}
+                        if(elapsedMs(readyStart)>2000){status(L"Image GPU ready timed out",true);stop_=true;break;}
                         deadlineWait.slice(.2);
                     }
                     if(stop_)break;
@@ -5431,7 +5400,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             }
                         }
                     }
-                    if(presentFailed){status(L"图片呈现失败",true);break;}
+                    if(presentFailed){status(L"Image presentation failed",true);break;}
                 }
                 if(!liveScheduler){scheduleWaits.add(frameWaitMs);presentTimes.add(framePresentMs);}
                 loopTrace.mark("scheduleAndPresent");
@@ -5622,7 +5591,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     return L"SDR";
                 }();
                 const std::wstring hdrSource = (gd.hdrInput && !sourceHdrLabel.empty()) ? sourceHdrLabel : L"HDR";
-                std::wstring colorStatus = graph->videoHdrActive()?L"SDR → RTX Video HDR":options.settings.videoHdr.enabled&&!gd.hdrInput?L"SDR → SDR（HDR显示未启用）":gd.hdrOutput?(graph->hdr10Output()?hdrSource+L" → HDR10 / PQ":hdrSource+L" → scRGB / 浮点"):gd.hdrInput?hdrSource+L" → SDR色调映射":L"SDR → SDR";
+                std::wstring colorStatus = graph->videoHdrActive()?L"SDR → RTX Video HDR":options.settings.videoHdr.enabled&&!gd.hdrInput?L"SDR → SDR (HDR display off)":gd.hdrOutput?(graph->hdr10Output()?hdrSource+L" → HDR10 / PQ":hdrSource+L" → scRGB / floating point"):gd.hdrInput?hdrSource+L" → SDR tone mapping":L"SDR → SDR";
                 if(!graph->colorLutNotice().empty())colorStatus+=L"；"+graph->colorLutNotice();
                 if(!graph->antiAliasNotice().empty())colorStatus+=L"；"+graph->antiAliasNotice();
                 const double lateP95Ms = presentReturnDeviation.p95();
@@ -5667,10 +5636,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.videoHdrActive=graph->videoHdrActive();
                     snapshot_.beautyActive=graph->beautyNodesActive();snapshot_.beautyFaces=graph->beautyFaceCount();
                     snapshot_.beautyNotice=graph->beautyNotice();
-                    snapshot_.videoHdrStatus=graph->videoHdrActive()?L"预览：SDR 转 HDR 已运行":
-                        !options.settings.videoHdr.enabled?L"RTX Video HDR 已关闭":
-                        gd.hdrInput?L"原生 HDR 输入，无需 SDR 转 HDR":
-                        L"当前为 SDR 预览，HDR 转换未运行";
+                    snapshot_.videoHdrStatus=graph->videoHdrActive()?L"Preview: SDR to HDR is running":
+                        !options.settings.videoHdr.enabled?L"RTX Video HDR is off":
+                        gd.hdrInput?L"Native HDR input; no SDR-to-HDR needed":
+                        L"SDR preview at the moment; HDR conversion is not running";
                     if(measuredPlaybackSpeed>=0.0)snapshot_.playbackSpeed=measuredPlaybackSpeed;
                     snapshot_.previewSkipped=measured.flow.counters.previewSkippedBeforeGraph;
                     snapshot_.fgBudgetLimited=measured.flow.lastFgRejected100ns>0&&now100Snapshot-measured.flow.lastFgRejected100ns<10000000;
@@ -5787,7 +5756,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
         }while(false);
     }catch(const std::exception& e){
         veyra::log::error("engine",std::format("{} (engine run loop)",e.what()));
-        status(L"引擎异常，请查看诊断",true);failed=true;}
+        status(L"Engine error; see diagnostics",true);failed=true;}
     (void)failed;
     // Each step is logged: a session that stopped responding after a remote
     // play failure left "graph shutdown complete" as its last line.

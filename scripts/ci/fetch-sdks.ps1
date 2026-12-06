@@ -1,4 +1,5 @@
 # CI only: stages the public SDK headers/import libraries that CMakeLists.txt
+# Temporary path-filter touch so the Windows player build runs; do not keep.
 # expects under third_party_local/ (gitignored), each fetched from the vendor's
 # own GitHub repository at an exact commit and verified by commit SHA.
 # Nothing proprietary is committed; runtime DLLs are not staged.
