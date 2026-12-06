@@ -156,6 +156,18 @@ bool adapterIsAda(const gfx::AdapterInfo& adapter) {
     return adapter.description.find(L"RTX 40") != std::wstring::npos ||
         adapter.description.find(L"Ada Generation") != std::wstring::npos;
 }
+// VEYRA_VFG_OVERLAP=0|1 overrides the vfgOverlapCapture preference for A/B runs.
+// The environment is fixed for the process, so read it once instead of on every
+// frame of the live loop (twice per frame before).
+bool vfgOverlapCaptureEnabled(bool preference) {
+    static const int envOverride = [] {
+        wchar_t value[8]{};
+        const DWORD length = GetEnvironmentVariableW(L"VEYRA_VFG_OVERLAP", value, 8);
+        if (length == 0 || length >= 8) return -1;
+        return (length == 1 && value[0] == L'0') ? 0 : 1;
+    }();
+    return envOverride < 0 ? preference : envOverride == 1;
+}
 bool vfgWantsFastFallback(const EnhancementSettings& s, bool isImage, bool avoidVfgMedium, bool isAda) {
     if (isImage || s.frameGenerationBackend != FrameGenerationBackend::Vfg || s.multiplier < 2) return false;
     if (GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SYNC_SUBMIT", nullptr, 0) != 0) return false;
@@ -3063,10 +3075,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // dropped at their deadline instead of being shown into the next slot.
                             const bool videoDone=pendingCompletions.size()==1&&pendingCompletions[0]->output.videoFenceObject&&
                                 pipeline::fenceComplete(pendingCompletions[0]->output.videoFenceObject.Get(),pendingCompletions[0]->output.videoFenceValue);
-                            bool overlap=options.settings.vfgOverlapCapture;
-                            wchar_t overlapEnv[8]{};
-                            const DWORD overlapEnvLen=GetEnvironmentVariableW(L"VEYRA_VFG_OVERLAP",overlapEnv,8);
-                            if(overlapEnvLen>0&&overlapEnvLen<8)overlap=!(overlapEnvLen==1&&overlapEnv[0]==L'0');
+                            const bool overlap=vfgOverlapCaptureEnabled(options.settings.vfgOverlapCapture);
                             const bool earlyIngestAllowed=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg
                                 ?pipeline::vfgOverlapIngestAllowed(pipeline::VfgOverlapIngest{
                                     overlap,fgRunning,true,presentSinkFrameGeneration(options.settings.frameGenerationBackend),
@@ -4805,10 +4814,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     overloadGuardIntervalMs=isCapture?sourceIntervalMs:sourceIntervalMs/std::max(0.01,double(playbackRate));
                     const double loadRatioNow=(isCapture&&nominalPhaseInterval>0)?
                         fgBudget.predicted(host100ns(),false).value_or(0.0)/(double(nominalPhaseInterval)/10000.0):0.0;
-                    bool vfgOverlapOn=options.settings.vfgOverlapCapture;
-                    wchar_t vfgOverlapEnv[8]{};
-                    const DWORD vfgOverlapEnvLen=GetEnvironmentVariableW(L"VEYRA_VFG_OVERLAP",vfgOverlapEnv,8);
-                    if(vfgOverlapEnvLen>0&&vfgOverlapEnvLen<8)vfgOverlapOn=!(vfgOverlapEnvLen==1&&vfgOverlapEnv[0]==L'0');
+                    const bool vfgOverlapOn=vfgOverlapCaptureEnabled(options.settings.vfgOverlapCapture);
                     const bool vfgDropLate=vfgOverlapOn&&isCapture&&options.fg&&
                         options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&nominalPhaseInterval>0&&
                         !fgBudget.sustainableForInterval(host100ns(),nominalPhaseInterval,livePresentGpu.p95(),0.0);

@@ -562,7 +562,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     bool doviExpansionActive=false;
     double doviMasterNits=0.0,doviCeilingNits=0.0;
     float doviLiftNits=0.0f;
-    const bool expansionWanted=std::getenv("VEYRA_DOVI_ENHANCED")!=nullptr;
+    static const bool expansionWanted=std::getenv("VEYRA_DOVI_ENHANCED")!=nullptr;
     if(followDovi&&expansionWanted&&graph.hdrOutput()&&hdrCurve.enabled){
         doviMasterNits=engine::pqToNits(smoothedPeakPq>0.0?smoothedPeakPq:latestDovi_.maxPq);
         doviCeilingNits=effective.displayPeakNits?double(effective.displayPeakNits)
