@@ -609,6 +609,17 @@ $configureArgs = @(
     # CI finds the runner's preinstalled OpenSSL by default search; point at ours explicitly.
     "-DOPENSSL_ROOT_DIR=$(& $fwd $OpenSslRoot)"
 )
+# MSVC older than 14.44 (VS 17.14, what CI's windows-2022 image ships) hits an
+# internal compiler error (C1001 in Hardware.cpp) during /LTCG code generation.
+# Build without whole-program optimisation there; updating VS restores it.
+$msvcVer = [version](($env:VCToolsVersion -replace '[^0-9.]', '').Trim('.'))
+if ($msvcVer -lt [version]'14.44') {
+    Say "  MSVC $msvcVer is older than CI's 14.44: building without link-time optimisation (its /LTCG crashes)." Yellow
+    Say '  For the fully optimised build, update Visual Studio 2022 in the Visual Studio Installer, then run again.' Yellow
+    $configureArgs += '-DVEYRA_ENABLE_LTO=OFF'
+} else {
+    $configureArgs += '-DVEYRA_ENABLE_LTO=ON'
+}
 Invoke-Logged -FilePath 'cmake' -ArgumentList $configureArgs -WorkingDirectory $RepoRoot -Quiet
 Say '  Configured. Compiling (progress is written to the log) ...'
 Invoke-Logged -FilePath 'cmake' -ArgumentList @('--build', $BuildDir, '--parallel', '--target', 'veyra_qml_ui')
