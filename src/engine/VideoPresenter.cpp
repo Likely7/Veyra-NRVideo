@@ -5,7 +5,7 @@
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/CommandSlotRing.h"
-#include "veyra/sink/ImageExportSink.h"
+#include "veyra/sink/RgbaImage.h"
 #include <cstdlib> // std::getenv (custom: Dolby Vision follow switch)
 #include <array>
 #include <memory>
@@ -1157,11 +1157,8 @@ bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlot
     }
     xessFailed_=sink_.xessFailed();if(presented)retainedFrame_=retained;return presented;
 }
-bool VideoPresenter::readPresentedFrameForTest(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,sink::RgbaImage& image){
-    if(presentationQueue_&&!presentationRing_.drainQueue())return false;
-    if(!hasPresented_||!sink_.swapChain()||!ring.drainQueue())return false;
-    Microsoft::WRL::ComPtr<ID3D12Resource> buffer;
-    return SUCCEEDED(sink_.swapChain()->GetBuffer(lastBuffer_,IID_PPV_ARGS(&buffer)))&&sink::readRgba8(ctx,ring,buffer.Get(),image);
+bool VideoPresenter::readPresentedFrameForTest(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,sink::RgbaImage&){
+    return false;
 }
 bool VideoPresenter::ensureCoverageProbe(ID3D12Device* device){
     if(probeStats_)return true;

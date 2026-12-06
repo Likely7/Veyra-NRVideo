@@ -32,12 +32,9 @@ struct MicrophoneStatus {
 };
 
 // Active recording endpoints (enumeration only, nothing is opened).
-std::vector<MicrophoneDevice> microphoneDevices();
-// Any thread, never waits for the device: the capture thread opens
-// `endpointId` (empty: the default recording device) while a sink is attached.
-// A different id reopens the stream for every sink.
-void attachMicrophone(std::shared_ptr<MicrophoneSink> sink,const std::wstring& endpointId);
-void detachMicrophone(const MicrophoneSink* sink);
-MicrophoneStatus microphoneStatus();
+inline std::vector<MicrophoneDevice> microphoneDevices() { return {}; }
+inline void attachMicrophone(std::shared_ptr<MicrophoneSink>, const std::wstring&) {}
+inline void detachMicrophone(const MicrophoneSink*) {}
+inline MicrophoneStatus microphoneStatus() { return {}; }
 
 } // namespace veyra::engine

@@ -8,13 +8,11 @@
 #include "veyra/pipeline/AntiAliasPass.h"
 #include "veyra/pipeline/BeautyPass.h"
 #include "veyra/pipeline/HudLock.h"
-#include "veyra/pipeline/SubtitleHold.h"
 #include "veyra/beauty/FaceTracker.h"
 #include "veyra/pipeline/NrInstance.h"
 #include "veyra/pipeline/ResolutionPlan.h"
 #include "veyra/pipeline/SmartSr.h"
 #include "veyra/pipeline/NrTemporalPass.h"
-#include "veyra/pipeline/NrHoldPass.h"
 #include "veyra/pipeline/NrReuse.h"
 #include "veyra/pipeline/NrReusePass.h"
 #include "veyra/pipeline/FramePacket.h" // ColorDescription, for the HDR display metadata
@@ -1268,7 +1266,6 @@ private:
     // Stage-5 output stabiliser (anti-flicker). Constructed only when the
     // setting is non-zero; a default (0) session never allocates it and the
     // dispatch is skipped, so the disabled path is unchanged.
-    std::unique_ptr<NrHoldPass> nrHoldPass_;
     // NR inference reuse: constructed only for a preview graph that asked for
     // it and whose NR chain qualifies (createNrReusePass), so every other
     // graph records exactly the commands it did before.
@@ -1456,7 +1453,6 @@ private:
     std::unique_ptr<gfx::RifeDmlBackend> rife_;
     std::unique_ptr<HudLock> hudLock_;  // Live HUD Lock (from PushFPS)
     bool initHudLock();
-    std::unique_ptr<SubtitleHold> subtitleHold_;
     std::unique_ptr<HudProtect> hudProtect_;
     bool initHudProtect();
     void composeHudProtect(ID3D12GraphicsCommandList*,unsigned slot,unsigned parity,unsigned subframe,unsigned multiplier);

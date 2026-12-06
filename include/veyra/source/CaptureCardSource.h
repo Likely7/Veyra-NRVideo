@@ -10,9 +10,6 @@
 #include <span>
 #include <string_view>
 #include <vector>
-#include "veyra/sink/CaptureAudioSession.h"
-#include "veyra/source/AudioInputRecovery.h"
-namespace veyra::sink { class HdmiBitstreamOutput; }
 namespace veyra::source {
 constexpr int kCaptureAudioDisabled=-1;
 constexpr int kCaptureAudioFromVideoDevice=-2;
@@ -86,14 +83,6 @@ public:
     void setDriverStageObserver(std::function<void(CaptureDriverStage)> observer);
     // Polling does not call the driver. Run the due recovery on the graph
     // owner while the frame consumer is parked.
-    bool audioRecoveryNeeded();
-    void recoverAudio(float gain,unsigned syncMode,int offsetMs,bool due=false);
-    bool driverAudioGainNeeded(float gain) const;
-    bool setAudioGain(float); // application gain, never system volume
-    // 0 automatic, 1 PCM only, 2 bitstream preferred. Takes effect on the next
-    // connect/reconnect because the audio media type is negotiated there.
-    void setAudioIngress(unsigned mode);
-    void setHdmiBitstream(std::shared_ptr<sink::HdmiBitstreamOutput> output);
     // 0 auto, 1 minimum, 2 driver default (see CaptureBuffer.h). Applied on the
     // next connect: the allocator is created while the graph is built.
     void setBufferMode(unsigned mode);
@@ -108,10 +97,6 @@ public:
     // instead of the GPU unpack path. Applied on the next connect.
     void setCpuUnpack(bool enabled);
     CaptureMetrics metrics()const;
-    void videoPresented(double ptsMs,int64_t host100ns,int64_t arrival100ns);
-    void videoReset(bool resetAudio=true);
-    void setAudioSync(unsigned mode,int offsetMs);
-    sink::CaptureAudioState audioState()const;
     const SourceInfo& info()const override;
     const std::wstring& errorMessage()const{return error_;}
     long lastFailureCode()const{return lastFailureCode_;}
@@ -142,12 +127,6 @@ private:
     void closeGraph(bool stopped = false) noexcept;
     bool configureDevice(const SourceOpenDesc&);
     bool configureDeckLink(const SourceOpenDesc&);
-    bool connectDirectShowAudio(const SourceOpenDesc&);
-    // Starts AVerMedia's in-process audio graph; false means "use DirectShow".
-    bool connectVendorAudio(const std::wstring& deviceName,const std::wstring& preferName=std::wstring(),const std::wstring& preferPath=std::wstring());
-    // AVerMedia capture cards need their installed vendor component to arm
-    // non-PCM (Dolby/DTS) passthrough before the audio pin is negotiated.
-    bool applyVendorAudioSwitch(const std::wstring& audioName,const std::wstring& audioPath);
     SourceReadStatus readWithWait(pipeline::FramePacket&,const AVFrame**,unsigned milliseconds,bool allowDriverFallback);
     struct Impl;std::unique_ptr<Impl> p_;
     SourceOpenDesc reconnectDesc_;

@@ -1,6 +1,5 @@
 // QML bridge: Capture responsibilities.
 #include "../QmlPlayerBridge_p.h"
-#include "veyra/source/WasapiAudioInput.h"
 #include "veyra/source/CaptureAutoAdapt.h"
 #include <QGuiApplication>
 #include <QWindow>
@@ -18,10 +17,7 @@ namespace veyra::ui {
 // Menu action only. The matched endpoint is stored using the normal capture settings.
 constexpr int kMatchElgatoAudio = std::numeric_limits<int>::min();
 static std::vector<source::CaptureDevice> captureAudioDeviceDetails() {
-    auto devices = source::CaptureCardSource::deviceDetails(true, true);
-    for (auto& endpoint : source::WasapiAudioInput::devices(true))
-        devices.push_back({std::move(endpoint.name), std::move(endpoint.id), false, true, true});
-    return devices;
+    return source::CaptureCardSource::deviceDetails(true, true);
 }
 static QString captureDeviceUiLabel(const source::CaptureDevice& device) {
     return source::decklink::isPath(device.path)
@@ -567,25 +563,9 @@ bool QmlPlayerBridge::startCaptureSession(bool startupFullscreen) {
     if(!format){emit notice(i.captureFormatKey.empty()&&i.capturePrefs.formatKey.empty()?tr("Choose a resolution and pixel format first"):tr("This capture card does not offer this format. Choose a supported resolution, frame rate and pixel format."),true);return false;}
     if(!format->supported){emit notice(tr("The device offers this format, but this player cannot handle its size or pixel layout. Choose another format"),true);return false;}
     if(i.captureAudioMissing){emit notice(tr("The previous audio input is disconnected. Reconnect it or select another audio input."),true);return false;}
-    const int audio = i.captureAudioChoice;
-    const source::CaptureDevice* audioDevice = audio >= 0 && size_t(audio) < i.captureAudio.size() ? &i.captureAudio[size_t(audio)] : nullptr;
-    if (audioDevice && audioDevice->virtualSpeaker) {
-        if (captureVirtualAudioBusy()) {
-            emit notice(tr("Working with VB-CABLE Setup…"), true);
-            return false;
-        }
-        const auto outputs = sink::enumerateRenderEndpoints();
-        const auto preferred = wideOf(i.prefString("audioDevice"));
-        auto output = std::find_if(outputs.begin(), outputs.end(), [&](const auto& device) { return device.id == preferred; });
-        if (output == outputs.end())
-            output = std::find_if(outputs.begin(), outputs.end(), [](const auto& device) { return device.isDefault; });
-        if (output != outputs.end() && output->id == audioDevice->path) {
-            emit notice(tr("Select physical headphones or speakers to use virtual speaker loopback"), true);
-            return false;
-        }
-    }
+    const int audio = source::kCaptureAudioDisabled;
     const auto path = source::CaptureCardSource::makeCapturePath(unsigned(device), i.captureVideo[size_t(device)], format->index, audio,
-                                                                 audioDevice, i.captureColor, i.captureFps, format->key, i.captureAudioChannels);
+                                                                 nullptr, i.captureColor, i.captureFps, format->key, 0);
     if (path.empty()) { emit notice(tr("Could not build the capture connection parameters"), true); return false; }
     if(!i.persistCaptureSelection())emit notice(tr("Could not save capture settings. Check that the configuration folder is writable"),true);
     i.facade.noteCaptureSession({i.captureDevice, format->key, i.facade.presets().entries().empty() ? std::wstring{} : wideOf(currentPresetName()),

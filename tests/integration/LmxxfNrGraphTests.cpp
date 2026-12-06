@@ -4,18 +4,64 @@
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/CommandSlotRing.h"
-#include "veyra/sink/ImageExportSink.h"
+#include "veyra/sink/RgbaImage.h"
 #include "veyra/engine/GraphDescription.h"
 #include <iostream>
 #include <filesystem>
 #include <algorithm>
+#include <d3d12.h>
 #include <d3d12sdklayers.h>
+#include <wrl/client.h>
+#include <cstring>
+#include <utility>
+#include <vector>
 extern "C" {
 #include <libavutil/frame.h>
 }
 using namespace veyra;
 #include "AmdNrHdrCases.h"
 namespace {
+// Test-local GPU readback of an RGBA8 texture. The shipped player no longer has
+// an image export path; this keeps the graph identity checks able to read pixels.
+bool readRgba8Local(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,ID3D12Resource* texture,veyra::sink::RgbaImage& image){
+    if(!texture)return false;
+    const auto desc=texture->GetDesc();
+    if(desc.Format!=DXGI_FORMAT_R8G8B8A8_UNORM)return false;
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};UINT64 bytes=0;
+    ctx.device()->GetCopyableFootprints(&desc,0,1,0,&footprint,nullptr,nullptr,&bytes);
+    D3D12_HEAP_PROPERTIES heap{};heap.Type=D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC buffer{};
+    buffer.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;buffer.Width=bytes;buffer.Height=1;buffer.DepthOrArraySize=1;buffer.MipLevels=1;
+    buffer.SampleDesc.Count=1;buffer.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    Microsoft::WRL::ComPtr<ID3D12Resource> readback;
+    if(FAILED(ctx.device()->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&buffer,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&readback))))return false;
+    Status status=Status::Ok;
+    const auto slot=ring.slotCount()-1;
+    auto* list=ring.acquire(slot,status);
+    if(!list)return false;
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition={texture,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_SOURCE};
+    list->ResourceBarrier(1,&barrier);
+    D3D12_TEXTURE_COPY_LOCATION source{},destination{};
+    source.pResource=texture;source.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    destination.pResource=readback.Get();destination.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;destination.PlacedFootprint=footprint;
+    list->CopyTextureRegion(&destination,0,0,0,&source,nullptr);
+    std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
+    list->ResourceBarrier(1,&barrier);
+    if(!ring.submitAndSignal(slot)||!ring.waitIdle())return false;
+    const size_t rowBytes=size_t(footprint.Footprint.Width)*4;
+    image.width=footprint.Footprint.Width;image.height=footprint.Footprint.Height;
+    image.pixels.resize(rowBytes*image.height);
+    const D3D12_RANGE range{0,static_cast<SIZE_T>(bytes)};
+    void* mapped=nullptr;
+    if(FAILED(readback->Map(0,&range,&mapped)))return false;
+    const auto* data=static_cast<const uint8_t*>(mapped)+footprint.Offset;
+    for(UINT y=0;y<image.height;++y)std::memcpy(image.pixels.data()+size_t(y)*rowBytes,data+size_t(y)*footprint.Footprint.RowPitch,rowBytes);
+    const D3D12_RANGE none{0,0};
+    readback->Unmap(0,&none);
+    return true;
+}
 void checkSrHandoff(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,unsigned& checks,unsigned& failures){
     struct Case {const char* name;unsigned layers;bool temporal,flow,beforeSr,fsr;uint32_t width,height;double fps;float strength=1;};
     const Case cases[]={
@@ -58,7 +104,7 @@ void checkSrHandoff(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,unsi
         for(unsigned f=0;executed&&f<6;++f){
             pipeline::EnhanceGraph::FrameOutputs out;sink::RgbaImage image;
             executed=graph.process(frame,double(f)*1000/c.fps,f==0||f==3,out,f+1)&&
-                sink::readRgba8(ctx,ring,graph.videoFrameResource(out.videoSlot),image);
+                readRgba8Local(ctx,ring,graph.videoFrameResource(out.videoSlot),image);
             executed=executed&&image.width==gd.workWidth&&image.height==gd.workHeight;
             unsigned error=0;
             if(executed)for(unsigned y=1;y<=3;++y)for(unsigned x=1;x<=3;++x)for(unsigned ch=0;ch<3;++ch){
@@ -126,7 +172,7 @@ int main(){
         for(unsigned f=0;ok&&f<8;++f){
             pipeline::EnhanceGraph::FrameOutputs out;sink::RgbaImage image;
             ok=graph.process(frame,f*33.333,f==0||f==4,out,f+1)&&
-                sink::readRgba8(ctx,ring,graph.videoFrameResource(out.videoSlot),image);
+                readRgba8Local(ctx,ring,graph.videoFrameResource(out.videoSlot),image);
             if(ok&&!layers&&f==0)reference=image;
             ok=ok&&image.width==reference.width&&image.height==reference.height&&image.pixels.size()==reference.pixels.size();
             if(ok)for(size_t i=0;i<image.pixels.size();++i)if(i%4!=3){
@@ -164,7 +210,7 @@ int main(){
         unsigned maximum=0;uint64_t evaluated=0;
         for(unsigned f=0;ok&&f<3;++f){
             pipeline::EnhanceGraph::FrameOutputs out;sink::RgbaImage image;
-            ok=graph.process(frame,f*33.333,f==0||f==2,out,f+1)&&sink::readRgba8(ctx,ring,graph.videoFrameResource(out.videoSlot),image);
+            ok=graph.process(frame,f*33.333,f==0||f==2,out,f+1)&&readRgba8Local(ctx,ring,graph.videoFrameResource(out.videoSlot),image);
             if(ok&&!layers&&f==0)reference=image;
             ok=ok&&image.width==3840&&image.height==2160&&image.pixels.size()==reference.pixels.size();
             if(ok)for(size_t p=0;p<image.pixels.size();++p)if(p%4!=3)maximum=std::max(maximum,unsigned(std::abs(int(image.pixels[p])-int(reference.pixels[p]))));

@@ -1,6 +1,6 @@
 #pragma once
 #include "veyra/pipeline/EnhanceGraph.h"
-#include "veyra/sink/ImageExportSink.h"
+#include "veyra/sink/RgbaImage.h"
 #include <atomic>
 #include <functional>
 

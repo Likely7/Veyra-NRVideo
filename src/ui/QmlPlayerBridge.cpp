@@ -106,7 +106,6 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     gameSub_->setSourceLabels(tr("Radio:") + QChar(0x00a0), tr("Podcast:") + QChar(0x00a0));
     gameSub_->setOffsetMs(gameSubOffsetMs());
     gameSub_->setAppearance(impl_->gameSubAppearance());
-    impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // Keep main's established key; also read the PR's key for users of its build.
     // Missing/invalid settings stay at unity, never an automatic boost.
     bool volumeOk=false;
@@ -665,23 +664,6 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         }
         // The renderer reopens on its own thread (device change, fallback); pick
         // up what it opened about twice a second.
-        if (++impl_->audioPollTicks >= 30) {
-            impl_->audioPollTicks = 0;
-            const auto hdmi = impl_->engine.hdmiBitstream().state();
-            if (impl_->hdmiState != hdmi) {
-                impl_->hdmiState = hdmi;
-                emit audioDevicesChanged();
-            }
-            const auto active = sink::activeRenderEndpoint();
-            if (active.valid != impl_->audioActive.valid || active.id != impl_->audioActive.id ||
-                active.fallback != impl_->audioActive.fallback || active.channels != impl_->audioActive.channels ||
-                active.downmix != impl_->audioActive.downmix) {
-                const bool fellBack = active.fallback && !impl_->audioActive.fallback;
-                impl_->audioActive = active;
-                emit audioDevicesChanged();
-                if (fellBack) emit notice(tr("The selected audio device is unavailable; switched to the system default device"), true);
-            }
-        }
         if (!had || impl_->publishedRevision != before) {
             const auto& s = impl_->snapshot;
             if (!had || wasSession != s.sessionId || wasTransport != s.transport ||

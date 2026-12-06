@@ -40,7 +40,6 @@
 #include "veyra/engine/DisplayFgBudget.h"
 #include "veyra/engine/AdaptiveFgMultiplier.h"
 #include "veyra/engine/FramePacingRepair.h"
-#include "veyra/source/MediaFileSource.h"
 #include "veyra/source/CaptureCardSource.h"
 #include "veyra/source/DeckLinkCapture.h"
 #include "veyra/source/ScreenCaptureSource.h"
@@ -59,8 +58,6 @@
 #include "veyra/pipeline/LmxxfNrBackend.h"
 #include "veyra/diagnostics/ResetCause.h"
 #include "veyra/diagnostics/CpuStallTrace.h"
-#include "veyra/sink/WasapiAudioSink.h"
-#include "veyra/sink/ImageExportSink.h"
 #include "veyra/engine/LiveScreenshot.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/CommandSlotRing.h"
@@ -206,8 +203,7 @@ void logFrameFlow(const diagnostics::FrameFlowMetrics& m,const char* state){
     veyra::log::info("frame-flow",std::format("state={} session={} revision={} epoch={} source={} batch={} readyFence={} consumerFence={} captureReceived={} mailboxOverwritten={} sourceAccepted={} sourceSkippedBeforeGraph={} realSubmitted={} fgCandidate={} fgSkippedBeforeEval={} fgEvaluated={} fgWarmup={} fgSkippedForReset={} fgReduced={} fgReadyValid={} fgInvalid={} realPresented={} generatedPresented={} generatedExpiredAfterEval={} cancelledBeforePresent={} commandSlots={} commandHighWater={} presentationHighWater={} slotWaitCount={} slotWaitMs={:.3f} generatedFps={:.2f} presentSubmitFps={:.2f} resetRevision={} resetEpoch={} resetReason={} resetOutcome={} resetDrainMs={:.3f} resetDestroyMs={:.3f} resetCreateMs={:.3f} resetWarmupMs={:.3f} resetFirstValidMs={:.3f} resetTotalMs={:.3f}",state,id.sessionId,id.frame.settingsRevision,id.frame.epoch,id.frame.sourceFrameId,id.batchId,id.readyFence,id.consumerFence,c.captureReceived,c.mailboxOverwritten,c.sourceAccepted,c.sourceSkippedBeforeGraph,c.realSubmitted,c.fgCandidate,c.fgSkippedBeforeEval,c.fgEvaluated,c.fgWarmup,c.fgSkippedForReset,c.fgReduced,c.fgReadyValid,c.fgInvalid,c.realPresented,c.generatedPresented,c.generatedExpiredAfterEval,c.cancelledBeforePresent,c.commandSlotsInFlight,c.commandSlotHighWater,c.presentationBatchHighWater,m.slotReuseWaitCount,m.slotReuseWaitMs.value_or(0),m.validGeneratedFps,m.presentSubmitFps,r.settingsRevision,r.epoch,unsigned(r.reason),unsigned(r.outcome),ms(diagnostics::ResetStage::Drain),ms(diagnostics::ResetStage::Destroy),ms(diagnostics::ResetStage::Create),ms(diagnostics::ResetStage::Warmup),ms(diagnostics::ResetStage::FirstValid),r.totalMs.value_or(-1.0)));
 }
 }
-EngineController::EngineController()
-    : hdmiBitstream_(std::make_shared<sink::HdmiBitstreamOutput>(sink::setBitstreamRenderEndpoint)) {
+EngineController::EngineController() {
     watchdog_=std::make_unique<EngineWatchdog>([this](uint64_t stalledMs,bool captureDriver){noteEngineHang(stalledMs,captureDriver);});
     worker_=std::thread(&EngineController::dispatch,this);
 }
@@ -374,11 +370,7 @@ void EngineController::stop(){
     wake_.notify_one();
 }
 void EngineController::pause(bool p){paused_=p;std::lock_guard lock(mutex_);if(snapshot_.running)snapshot_.transport=p?TransportState::Paused:TransportState::Playing;}
-void EngineController::setVolume(float gain,bool mute){if(!std::isfinite(gain))return;volume_=sink::clampAudioGain(gain);muted_=mute;}
-void EngineController::setCaptureAudioMonitoring(bool enabled){
-    if(captureAudioMonitoring_.exchange(enabled)!=enabled)
-        log::info("capture-audio-monitor",std::format("enabled={} recordingBeforeGain=1 inputUnchanged=1",enabled));
-}
+void EngineController::setVolume(float gain,bool mute){if(!std::isfinite(gain))return;volume_=std::clamp(gain,0.0f,1.0f);muted_=mute;}
 bool EngineController::selectAudioTrack(uint64_t session,int streamIndex){
     std::lock_guard lock(mutex_);
     if(session!=snapshot_.sessionId||!snapshot_.running||snapshot_.failed||snapshot_.capture||snapshot_.image)return false;
@@ -597,9 +589,8 @@ struct MmcssScope {
 };
 }
 void EngineController::run(HWND window,std::wstring path,PlayerOptions options,std::shared_ptr<source::RemotePlayConnectDesc> remoteRequest,std::shared_ptr<source::MoonlightConnectDesc> moonlightRequest,std::shared_ptr<source::XboxConnectDesc> xboxRequest){
-    const bool livePath=remoteRequest||moonlightRequest||xboxRequest
-        ||path.starts_with(L"capture:")||path.starts_with(L"capture2:")||path.starts_with(L"screen:");
-    if(!livePath&&!options.captureReplayForTest){
+    const bool livePath=path.starts_with(L"capture:")||path.starts_with(L"capture2:")||path.starts_with(L"screen:");
+    if(!livePath){
         log::info("playback","file and network playback removed from this fork");
         std::lock_guard lock(mutex_);
         snapshot_.failed=true;snapshot_.running=false;
@@ -663,11 +654,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     // started; a different compute GPU choice opens a new one.
     if(prewarmed_&&prewarmed_->context.initialized()&&gfx::preferredAdapterLuid()&&prewarmed_->context.adapter().luid!=gfx::preferredAdapterLuid())prewarmed_.reset();
     auto gpu=prewarmed_?std::move(prewarmed_):std::make_unique<PreviewGpuSession>();
-    auto& ctx=gpu->context;auto& ring=gpu->ring;source::MediaFileSource source;
+    auto& ctx=gpu->context;auto& ring=gpu->ring;
     // A GPU hang is reported before Windows resets the GPU (field logs: 13 s later). DRED can
     // only name the stopped command list after the removal, so teardown checks once more.
     bool gpuFailureAwaitingRemoval=false;
-    sink::AudioPipeline audioPipe;sink::AudioRenderer audio;
     CapturePreviewWindow capturePreviewWindow;
     HWND provisionalCaptureSurface=nullptr;
     LiveScreenshot liveScreenshot;
@@ -698,7 +688,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     AVFrame* imageFrame=nullptr;AVFrame* cachedFrame=nullptr;pipeline::FramePacket cachedPacket;
     std::optional<source::CaptureCardSource> inactiveCapture;
     auto& captureSource=captureDriver?captureDriver->source():inactiveCapture.emplace();
-    if(physicalCapture)captureSource.setHdmiBitstream(hdmiBitstream_);
     source::ScreenCaptureSource screenSource;const bool isScreen=path.starts_with(L"screen:");
     // Set when a live parameter change arrives while paused (or on a still
     // image): the cached source frame must be re-rendered before the next
@@ -715,8 +704,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     const bool testReplayAsCard=options.captureReplayForTest&&GetEnvironmentVariableW(L"VEYRA_TEST_REPLAY_AS_CARD",nullptr,0)>0;
     const bool cardTiming=physicalCapture||testReplayAsCard;
     const bool pairAnchoredLive=physicalCapture||isStream||isScreen||testReplayAsCard;
-    source::IFrameSource* activeSource=physicalCapture?static_cast<source::IFrameSource*>(&captureSource):&source;
-    if(isScreen)activeSource=&screenSource;
+    source::IFrameSource* activeSource=physicalCapture?static_cast<source::IFrameSource*>(&captureSource):static_cast<source::IFrameSource*>(&screenSource);
     if(options.captureReplayForTest)veyra::log::info("capture-test","file replay exercises live scheduler; no physical capture device or latency measurement");
     bool audioStarted=false;bool failed=false;
     try {
@@ -728,24 +716,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             if(GetEnvironmentVariableW(L"VEYRA_TEST_COMMAND_SLOTS",testSlots,16))commandSlots=std::clamp(unsigned(_wtoi(testSlots)),6u,24u);
             if(!gpu->initialize(commandSlots)){status(L"D3D12 initialization failed; see diagnostics",true);break;}
             auto ext=std::filesystem::path(path).extension().wstring();for(auto& c:ext)c=towlower(c);
-            const bool networkMedia=media::networkMediaInput(path);
-            const bool isImage=!networkMedia&&(ext==L".png"||ext==L".jpg"||ext==L".jpeg");
-            sink::RgbaImage image;
+            const bool isImage=ext==L".png"||ext==L".jpg"||ext==L".jpeg";
             uint32_t width=0,height=0;double duration=0;
-            if(isImage){
-                if(!sink::loadImage(path,image)){status(L"Could not decode the PNG/JPEG",true);break;}
-                if(!pipeline::Extent{image.width,image.height}.valid()||uint64_t(image.width)*image.height>16777216){
-                    runLargeImage(window,image,options,ctx,ring);break;
-                }
-                imageFrame=av_frame_alloc();imageFrame->format=AV_PIX_FMT_RGBA;imageFrame->width=image.width;imageFrame->height=image.height;imageFrame->pts=0;imageFrame->color_range=AVCOL_RANGE_JPEG;imageFrame->colorspace=AVCOL_SPC_RGB;imageFrame->color_trc=AVCOL_TRC_IEC61966_2_1;
-                if(av_frame_get_buffer(imageFrame,32)<0){status(L"Image resource allocation failed",true);break;}
-                for(unsigned y=0;y<image.height;++y)memcpy(imageFrame->data[0]+size_t(y)*imageFrame->linesize[0],image.pixels.data()+size_t(y)*image.width*4,size_t(image.width)*4);
-                width=image.width;height=image.height;options.fg=false;
-                {std::lock_guard lock(mutex_);desired_.multiplier=1;snapshot_.image=true;snapshot_.desired=desired_;
-                 snapshot_.sourceWidth=image.width;snapshot_.sourceHeight=image.height;
-                 snapshot_.sourceDisplayAspect=image.height>0?double(image.width)/image.height:0.0;
-                 snapshot_.sourceRotationDegrees=0;}
-            }else{
+            if(isImage){status(L"Could not open the video; see diagnostics",true);break;}
+            else{
                 source::SourceOpenDesc od;od.path=path;
                 od.cancelled=&stop_;
                 od.deinterlace=options.deinterlace;
@@ -787,7 +761,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // inserting statements between `}else` and the open call
                 // silently re-binds the `else` and made PS5 sessions fall
                 // through to the file open check (fixed 2026-09-16).
-                if(physicalCapture)captureSource.setAudioIngress(unsigned(options.settings.captureAudio));
                 if(physicalCapture)captureSource.setVerticalFlip(options.settings.captureFlipVertical);
                 if(physicalCapture)captureSource.setBufferMode(unsigned(options.settings.captureBuffer));
                 if(physicalCapture)captureSource.setCpuUnpack(options.captureCpuUnpack);
@@ -804,14 +777,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     sourceOpened=false;
                 }
                 if(stop_)break;
-                if(!isMoonlight&&!isXbox&&!sourceOpened){status(isScreen?screenSource.status():physicalCapture&&!captureSource.errorMessage().empty()?captureSource.errorMessage():!isCapture&&!source.errorMessage().empty()?source.errorMessage():L"Could not open the video; see diagnostics",true);break;}
+                if(!isMoonlight&&!isXbox&&!sourceOpened){status(isScreen?screenSource.status():physicalCapture&&!captureSource.errorMessage().empty()?captureSource.errorMessage():L"Could not open the video; see diagnostics",true);break;}
                 // A file's actual decoded pixel format and HDR VUI are only
                 // reliable on AVFrame. Prime one frame before constructing
                 // the graph so AV1/MOV 10-bit and HDR inputs do not get an
                 // SDR graph by mistake. The cloned frame is consumed by the
                 // normal owner-thread loop below, preserving its PTS.
                 if(!isCapture){
-                    source.setDecodeAheadAllowed(!options.fg||options.settings.frameGenerationBackend!=FrameGenerationBackend::Vfg);
                     pipeline::FramePacket firstPacket;const AVFrame* firstFrame=nullptr;
                     auto firstStatus=activeSource->read(firstPacket,&firstFrame);
                     // A network source collects its start-up buffer before the first picture; show the
@@ -821,17 +793,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         while(firstStatus==source::SourceReadStatus::Waiting&&!stop_){
                             if(Clock::now()>=nextShown){
                                 nextShown=Clock::now()+std::chrono::milliseconds(150);
-                                const auto stats=source.networkStats();
-                                {std::lock_guard lock(mutex_);snapshot_.network=stats;}
-                                if(!stats.message.empty())status(stats.message);
                             }
                             firstStatus=activeSource->read(firstPacket,&firstFrame);
                         }
                         if(stop_)break;
                     }
                     if(firstStatus!=source::SourceReadStatus::Frame||firstFrame==nullptr||firstPacket.pts.isUnknown()){
-                        status(activeSource->info().kind==pipeline::SourceKind::File&&source.errorMessage().empty()
-                            ?L"The first video frame cannot be decoded or has no valid timestamp; see diagnostics":source.errorMessage().empty()?L"Could not read the first video frame":source.errorMessage(),true);
+                        status(L"The first video frame cannot be decoded or has no valid timestamp; see diagnostics",true);
                         break;
                     }
                     cachedFrame=av_frame_clone(firstFrame);
@@ -1339,19 +1307,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(!nvidiaAdapter&&nvidiaOnlyStagesRequested(options.nr,options.sr,options.fg,options.settings,amdNrAdapter))snapshot_.backendWarning=L"This GPU does not support the selected NVIDIA enhancement";
                 if(graph->xessEnabled()&&!presenter->xessActive())snapshot_.backendWarning=L"XeSS failed to initialize; using normal presentation";
             }
-            captureSource.setAudioSync(unsigned(options.settings.audioSync),options.settings.audioOffsetMs);
-            captureSource.setAudioIngress(unsigned(options.settings.captureAudio));
             captureSource.setVerticalFlip(options.settings.captureFlipVertical);
             captureSource.setBufferMode(unsigned(options.settings.captureBuffer));
             if(physicalCapture){
                 // Commit monitoring before the first PCM can reach the endpoint,
                 // including deferred bitstream/vendor sessions.
-                const float gain=muted_||!captureAudioMonitoring_?0.0f:volume_.load();
-                const auto syncMode=unsigned(options.settings.audioSync);
-                const int offset=options.settings.audioOffsetMs;
-                const bool started=captureDriver->submit([gain,syncMode,offset](source::CaptureCardSource& capture){
-                    capture.setAudioGain(gain);
-                    capture.setAudioSync(syncMode,offset);
+                const bool started=captureDriver->submit([](source::CaptureCardSource& capture){
                     return capture.start();
                 })&&awaitCaptureStart();
                 if(stop_)break;
@@ -1371,38 +1332,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             uint64_t seekDecoded=0;
             bool fileAwaitingVideo=true,fileAudioAlignPending=true,fileInputEnded=false;double lastFilePresentedMs=0,lastFilePresentLateness=0;
             TimingWindow presentEntryDeviation,presentReturnDeviation;
-            // Network sources and files on a server share ONE connection between picture and sound:
-            // the audio pipeline reads the same demux session instead of opening the address again.
-            const auto demuxSession=isImage||isCapture?std::shared_ptr<media::DemuxSession>{}:source.sharedSession();
-            // A DASH source (Bilibili) has no audio in its video container: the audio
-            // arrives as its own address, so that address wins over the shared video
-            // session, which carries no audio stream at all.
-            const bool separateAudio=!options.audioPath.empty();
-            const std::wstring audioTarget=separateAudio?options.audioPath:path;
-            // Opening the audio address runs FFmpeg's demuxer, which can throw. Without
-            // this guard a failure there escapes into the engine's outer catch and ends
-            // the whole session, which is exactly what "bad allocation" was reporting.
-            bool audioOpened=false;
-            try{
-                // The DASH audio address needs the same Referer/UA the video one uses.
-                audioOpened=!isImage&&!isCapture&&((demuxSession&&!separateAudio)
-                    ?audioPipe.open(demuxSession)
-                    :audioPipe.open(audioTarget,&stop_,options.network.requestHeaders,options.network.userAgent));
-            }catch(const std::exception& e){
-                veyra::log::error("audio",std::format("open failed: {} (separateAudio={} targetLen={})",
-                                                      e.what(),separateAudio?1:0,audioTarget.size()));
-                audioOpened=false;
-            }
-            if(audioOpened){
-                {std::lock_guard lock(mutex_);snapshot_.audioTracks=audioPipe.tracks();snapshot_.selectedAudioTrack=audioPipe.selectedTrack();}
-                audioPipe.holdForVideo();audioPipe.startThread(&audio,true);audioStarted=true;
-                std::lock_guard lock(mutex_);snapshot_.audioAvailable=true;
-                veyra::log::info("audio",std::format("pipeline started separateAudio={} tracks={}",separateAudio?1:0,audioPipe.tracks().size()));
-            }else if(demuxSession){
-                demuxSession->selectAudioStream(-1);   // nobody reads audio: stop queueing it
-                veyra::log::info("net-session","no audio pipeline for this source; audio packets are dropped");
-            }
-            auto holdFileAudio=[&]{if(audioStarted)audioPipe.holdForVideo();fileAwaitingVideo=true;fileInputEnded=false;};
+            auto holdFileAudio=[&]{fileAwaitingVideo=true;fileInputEnded=false;};
             TimingWindow captureAges,scheduleWaits,processTimes,presentTimes,decodeTimes;
             // PR #415: GPU timings are logged every second; over a whole revision (up to
             // 1200 samples) their P95 hid the warm-up after a rebuild and later spikes. A
@@ -1529,14 +1459,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             bool publishedAudioRecovery=false;HRESULT publishedAudioError=S_OK;uint64_t publishedAudioRecoveries=0;
             const bool injectFileEndpointLoss=GetEnvironmentVariableW(L"VEYRA_TEST_FILE_ENDPOINT_LOSS",nullptr,0)>0;
             bool fileEndpointLossInjected=false;
-            auto publishAudioStatus=[&]{
-                const bool recovering=audioPipe.endpointRecovering();const auto error=audioPipe.endpointError();const auto count=audioPipe.endpointRecoveries();
-                {std::lock_guard lock(mutex_);snapshot_.audioRebuffering=audioPipe.waitingForVideo();snapshot_.audioVideoWaits=audioPipe.videoWaitCount();}
-                if(recovering!=publishedAudioRecovery||error!=publishedAudioError||count!=publishedAudioRecoveries){
-                    publishedAudioRecovery=recovering;publishedAudioError=error;publishedAudioRecoveries=count;
-                    std::lock_guard lock(mutex_);snapshot_.audioInputChannels=audioPipe.pcmFormat().channels;snapshot_.audioOutputChannels=audio.outputFormat().channels;snapshot_.audioEndpointRecovering=recovering;snapshot_.audioEndpointError=error;snapshot_.audioEndpointRecoveries=count;
-                }
-            };
+            auto publishAudioStatus=[&]{};
             PresentationScheduler liveTimeline;uint64_t submitted=0,expired=0;std::deque<int64_t> submissionTimes;
             DeadlineWait deadlineWait;
             // Live capture: the GPU fence of a submitted frame wakes this thread
@@ -2325,31 +2248,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             Clock::time_point audioHoldSince{};
             bool audioHoldPushed=false;
             auto nowMs=[&](){
-                if(!audioStarted)return anchorMs+std::chrono::duration<double,std::milli>(Clock::now()-anchor).count()*playbackRate;
-                publishAudioStatus();const double a=audio.mediaTimeMs();
-                // 音频正在等网络重试：让媒体时钟停住，画面跟着停下等声音。不这么做
-                // 画面会一直往前跑，声音补上来时就落后几秒，对不上口型 —— 现场
-                // 2026-10-25：leadMs 到过 -1081 和 -7495。
-                // The audio is between read attempts: freeze the media clock so the picture
-                // waits for the sound. Otherwise the picture runs ahead and the sound comes
-                // back seconds behind (field log 2026-10-25: leadMs -1081, -7495).
-                if(audioPipe.retryingRead()){audioClockExhausted=false;return lastAudioClockMs;}
-                if(std::isfinite(a)){lastAudioClockMs=a;audioClockExhausted=false;return a;}
-                // A disconnected endpoint freezes the shared media clock. Only a
-                // fully exhausted audio stream may hand its tail to the wall clock.
-                if(audioPipe.clockExhausted()){
-                    // 但网络正在缓冲时必须继续冻结：网络源的数据是「暂时没有」，不是
-                    // 「放完了」。这时若用墙钟推进，媒体时钟会跑到没有画面的地方去，
-                    // 缓冲恢复后视频要等很久才追上来 —— 观感就是「画面卡住不恢复」
-                    // （现场 2026-10-24：clockMs 8 秒内前进 10 秒，coverage 停在原处）。
-                    if(networkHolding.load()){
-                        audioClockExhausted=false;
-                        return lastAudioClockMs;
-                    }
-                    if(!audioClockExhausted){audioClockExhausted=true;audioTailAnchor=Clock::now();}
-                    return lastAudioClockMs+std::chrono::duration<double,std::milli>(Clock::now()-audioTailAnchor).count()*playbackRate;
-                }
-                return lastAudioClockMs;
+                return anchorMs+std::chrono::duration<double,std::milli>(Clock::now()-anchor).count()*playbackRate;
             };
             // Network sources and files on a server: statistics for the signal panel, and the buffering /
             // reconnect explanation on the status line while playback is held. The previous status comes
@@ -2357,19 +2256,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             std::wstring networkSavedStatus,networkShownStatus;
             bool networkClockFrozen=false;double networkFrozenMs=0;
             auto nextNetworkPublish=Clock::now();
-            auto publishNetwork=[&]{
-                const auto stats=source.networkStats();
-                std::lock_guard lock(mutex_);
-                snapshot_.network=stats;
-                const bool explain=!stats.message.empty()&&(stats.holding()||stats.state==media::NetworkStats::State::Reconnecting);
-                if(explain){
-                    if(networkShownStatus.empty())networkSavedStatus=snapshot_.status;
-                    snapshot_.status=networkShownStatus=stats.message;
-                }else if(!networkShownStatus.empty()){
-                    if(snapshot_.status==networkShownStatus)snapshot_.status=networkSavedStatus;
-                    networkShownStatus.clear();
-                }
-            };
+            auto publishNetwork=[&]{};
             // Runs every loop turn and inside the presentation back-pressure wait: while playback is held
             // for buffering the frozen clock keeps queued pictures from presenting, and that wait must
             // neither look like a hang to the watchdog nor stop the statistics.
@@ -2408,128 +2295,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             };
             bool audioGateNotified=false,audioGateWasHolding=false;
             Clock::time_point nextGateLog{};
-            auto networkTick=[&]{
-                if(!demuxSession)return;
-                const bool videoHolding=demuxSession->holding();
-                long long gateNowMs=0;
-                // A shared demux session already gates both tracks. Its audio has
-                // no independent read-ahead queue, so queuedMs() is always zero.
-                if(audioStarted&&separateAudio){
-                    const double pcmMs=audioPipe.bufferedMs();
-                    const double queuedMs=audioPipe.queuedMs();
-                    // 流已经读到结尾时水位自然会掉到 0 —— 那不是断流。当成断流会做一次毫无
-                    // 意义的重连（地址已经播完），重连失败又把会话标成 failed，B 站层据此
-                    // 「换镜像重开」，表现就是播完之后重新缓冲、又把最后几秒重播一遍。
-                    // A finished stream drains its queue: that is not dryness. Treating it as
-                    // such fired a pointless reconnect, marked the session failed, and made the
-                    // Bilibili layer reopen on another mirror - replaying the last few seconds.
-                    const bool streamEnded = audioPipe.decodingComplete() || audioPipe.clockExhausted() ||
-                                             (demuxSession && demuxSession->eof());
-                    gateNowMs=gateNow();
-                    const auto gateAction=bufferingGate.update(!streamEnded,pcmMs,queuedMs,gateNowMs);
-                    const bool gateHolding=bufferingGate.holding();
-                    if(gateHolding&&!audioGateWasHolding)
-                        veyra::log::warn("buffering-gate",std::format(
-                            "audio running dry: pcmMs={:.0f} queuedMs={:.0f}; holding the picture with the sound",
-                            pcmMs,queuedMs));
-                    else if(!gateHolding&&audioGateWasHolding)
-                        veyra::log::info("buffering-gate",std::format(
-                            "audio recovered: pcmMs={:.0f} queuedMs={:.0f}",pcmMs,queuedMs));
-                    audioGateWasHolding=gateHolding;
-                    // P1：5 秒还没回来就不是「慢」，是连接死了。用原地址重开一次（B 站音频
-                    // 地址在播放期内仍有效），从当前媒体时刻接上。刻意让**音频**当基准：
-                    // 画面为此微跳一帧，好过让口型一直漂。
-                    // P1: five seconds means the connection is dead, not slow. Reopen the same
-                    // audio address and continue from the current media time. The sound stays
-                    // the reference on purpose - the picture takes one small step instead of
-                    // drifting out of sync.
-                    if(gateAction==engine::BufferingGate::Action::Reconnect){
-                        const double resumeMs=lastAudioClockMs;
-                        veyra::log::warn("buffering-gate",std::format(
-                            "reopening the audio address (attempt {}) at {:.0f} ms",bufferingGate.reconnects(),resumeMs));
-                        audioPipe.stopThread();
-                        bool reopened=false;
-                        try{
-                            reopened=audioPipe.open(audioTarget,&stop_,options.network.requestHeaders,options.network.userAgent);
-                        }catch(const std::exception& e){
-                            veyra::log::error("buffering-gate",std::format("audio reopen threw: {}",e.what()));
-                        }
-                        if(reopened){
-                            audioPipe.holdForVideo();audioPipe.startThread(&audio,true);
-                            {
-                                std::lock_guard lock(mutex_);
-                                snapshot_.audioTracks=audioPipe.tracks();
-                                snapshot_.selectedAudioTrack=audioPipe.selectedTrack();
-                                snapshot_.audioAvailable=true;
-                            }
-                            if(std::isfinite(resumeMs)&&resumeMs>0.0)(void)audioPipe.requestSeek(resumeMs);
-                            audioGateWasHolding=false;
-                            watchdog_->beat();
-                            veyra::log::info("buffering-gate",std::format(
-                                "audio reopened; continuing at {:.0f} ms (the picture follows the sound)",resumeMs));
-                        }else{
-                            veyra::log::error("buffering-gate","audio address could not be reopened");
-                            // 重连也失败：这次会话没有可用的声音了。把音频从时钟与闸门里摘掉，
-                            // 否则水位恒为 0，闸门会永远保持，用户点播放只看到冻结的画面。
-                            // Reopening failed too: this session has no usable sound left. Take the
-                            // audio out of the clock and the gate, or a zero water level holds the
-                            // picture for ever and pressing play changes nothing.
-                            audioStarted=false;
-                            bufferingGate.abandon();
-                            {
-                                std::lock_guard lock(mutex_);
-                                snapshot_.audioAvailable=false;   // 界面上也不要再声称有声音
-                            }
-                        }
-                    }
-                }
-                const bool holding=videoHolding||bufferingGate.holding();
-                networkHolding.store(holding);
-                // P2：每秒把两路水位和判定结果写一行，掉一次缓冲也能从日志还原现场。
-                // P2: one line a second with both water levels and the verdict, so a single
-                // buffering episode can be reconstructed from the log alone.
-                if(Clock::now()>=nextGateLog){
-                    // 五秒一条：既能在掉一次缓冲时还原现场，又不会把日志撑爆
-                    // （每秒一条意味着看两小时片子多出七千行）。
-                    // One line every five seconds: enough to reconstruct an episode,
-                    // few enough not to flood a two-hour session.
-                    nextGateLog=Clock::now()+std::chrono::seconds(5);
-                    veyra::log::info("buffering-gate",std::format(
-                        "pcmMs={:.0f} queuedMs={:.0f} videoHolding={} audioHolding={} holding={} reconnects={}",
-                        audioStarted?audioPipe.bufferedMs():-1.0,
-                        audioStarted?audioPipe.queuedMs():-1.0,
-                        videoHolding,bufferingGate.holding(),holding,bufferingGate.reconnects()));
-                }
-                // B 站那种「音轨单独打开」的来源，音频管道看不到视频会话的阶段，
-                // 必须由这里把缓冲状态推过去：否则画面因缓冲停住、声音继续播。
-                // For a source whose audio is opened separately (Bilibili) the pipeline
-                // cannot see the video session's phase, so the buffering state is pushed
-                // here - otherwise the picture stalls while the sound keeps going.
-                // 半秒防抖后再停声音（见上面 audioHoldSince 的说明）。
-                // Half a second of debounce before the sound is actually stopped.
-                if(holding){
-                    if(audioHoldSince==Clock::time_point{})audioHoldSince=Clock::now();
-                    if(!audioHoldPushed&&Clock::now()-audioHoldSince>std::chrono::milliseconds(500)){
-                        audioPipe.setNetworkHold(true);
-                        audioHoldPushed=true;
-                    }
-                }else{
-                    audioHoldSince=Clock::time_point{};
-                    if(audioHoldPushed){audioPipe.setNetworkHold(false);audioHoldPushed=false;}
-                }
-                if(holding)watchdog_->beat();
-                // Without an audio device the media clock is the wall clock: stand it still while the
-                // session pauses playback for buffering (with audio, pausing the endpoint does that).
-                if(!audioStarted){
-                    if(holding){
-                        if(!networkClockFrozen){networkClockFrozen=true;networkFrozenMs=nowMs();}
-                        anchor=Clock::now();anchorMs=networkFrozenMs;
-                    }else networkClockFrozen=false;
-                }
-                // Where playback is decides how far ahead the session reads and when it pauses for buffering.
-                source.setPlaybackPositionMs(nowMs());
-                if(Clock::now()>=nextNetworkPublish){nextNetworkPublish=Clock::now()+std::chrono::milliseconds(100);publishNetwork();}
-            };
+            auto networkTick=[&]{publishNetwork();};
             uint64_t hdrDisplayCheck=0;
             CaptureReconnectBudget captureRetries;
             std::optional<Clock::time_point> captureRetryAt;
@@ -2559,7 +2325,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 if(!isCapture){
                     const auto interval=liveSourceInterval100ns(lastFileDuration,activeSource->info().averageFps);
                     fileGpuHeadroom=fileSchedulingHeadroom(interval);
-                    source.setDecodeAheadAllowed(fileGpuHeadroom);
                 }
                 const auto result=physicalCapture?captureSource.tryRead(packet,frame):activeSource->read(packet,frame);
                 if(!isCapture&&result==source::SourceReadStatus::Frame)lastFileDuration=packet.duration;
@@ -2749,7 +2514,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     {std::lock_guard lock(mutex_);snapshot_.captureReconnectAttempts=captureRetries.attempts();}
                     status(std::format(L"Capture signal lost; reconnecting to the same device (attempt {})",captureRetries.attempts()));
                     log::info("capture-reconnect",std::format("opening attempt={}",captureRetries.attempts()));
-                    captureSource.setAudioIngress(unsigned(options.settings.captureAudio));
                     captureSource.setVerticalFlip(options.settings.captureFlipVertical);
                     captureSource.setBufferMode(unsigned(options.settings.captureBuffer));
                     if(testCaptureNoVideo)testCaptureFrameDeadline=Clock::now()+std::chrono::seconds(3);
@@ -2762,11 +2526,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         continue;
                     }
                     if(physicalCapture){
-                        const float gain=muted_||!captureAudioMonitoring_?0.0f:volume_.load();
-                        const auto syncMode=unsigned(options.settings.audioSync);
-                        const int offset=options.settings.audioOffsetMs;
-                        if(!queueCaptureWork(CaptureWork::Reconnect,[gain,syncMode,offset](source::CaptureCardSource& capture){
-                            return capture.reconnect(gain,syncMode,offset);
+                        if(!queueCaptureWork(CaptureWork::Reconnect,[](source::CaptureCardSource& capture){
+                            return capture.reconnect(1.0f,0,0);
                         }))break;
                         continue;
                     }
@@ -2787,7 +2548,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if(audioStarted)publishAudioStatus();
                 capturePreviewWindow.dispatchMessages();
-                if(audioStarted&&injectFileEndpointLoss&&!fileEndpointLossInjected&&frames>=20){audioPipe.requestEndpointLossForTest();fileEndpointLossInjected=true;}
+                (void)injectFileEndpointLoss;(void)fileEndpointLossInjected;
                 advanceLive();
                 if(testGpuFailureFrames>0&&frames>=uint64_t(testGpuFailureFrames)&&liveScheduler){
                     testGpuFailureFrames=0;testGpuFailure=true;
@@ -2819,34 +2580,18 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     {std::lock_guard lock(mutex_);snapshot_.gpuFailed=true;}
                     status(alive?L"Video queue or presentation failed; the GPU did not report a device removal. See diagnostics":L"The GPU was removed or the driver was reset; reconnect in a moment, or switch the NR runtime and retry",true);break;
                 }
-                const float gain=muted_?0.0f:volume_.load();audio.setGain(gain);
-                const float captureGain=captureAudioMonitoring_?gain:0.0f;
                 if(physicalCapture){
-                    const auto syncMode=unsigned(options.settings.audioSync);
-                    const int offset=options.settings.audioOffsetMs;
                     const bool resumeVideo=captureSource.videoFallbackNeeded();
-                    const bool recoverAudio=captureSource.audioRecoveryNeeded();
-                    const bool applyGain=captureSource.driverAudioGainNeeded(captureGain);
-                    if(resumeVideo||recoverAudio||applyGain){
-                        if(resumeVideo||recoverAudio){
-                            drainLivePresentation();
-                            if(!ring.drainQueue()){status(L"Could not drain the GPU while recovering capture",true);break;}
-                        }
-                        if(!queueCaptureWork(CaptureWork::Maintenance,[=](source::CaptureCardSource& capture){
-                            if(resumeVideo&&!capture.resumeDirectShowVideo())return false;
-                            if(recoverAudio)capture.recoverAudio(captureGain,syncMode,offset,true);
-                            if(applyGain)capture.setAudioGain(captureGain);
+                    if(resumeVideo){
+                        drainLivePresentation();
+                        if(!ring.drainQueue()){status(L"Could not drain the GPU while recovering capture",true);break;}
+                        if(!queueCaptureWork(CaptureWork::Maintenance,[](source::CaptureCardSource& capture){
+                            if(!capture.resumeDirectShowVideo())return false;
                             return capture.info().opened;
                         }))break;
                         continue;
                     }
-                    captureSource.setAudioSync(syncMode,offset);
                     captureSource.setVerticalFlip(options.settings.captureFlipVertical);
-                    const bool available=captureSource.setAudioGain(captureGain);
-                    const auto audioState=captureSource.audioState();
-                    std::lock_guard lock(mutex_);
-                    snapshot_.audioAvailable=available;snapshot_.captureAudio=audioState;
-                    snapshot_.audioInputChannels=audioState.inputChannels;snapshot_.audioOutputChannels=audioState.outputChannels;
                 }
                 if (liveScreenshot.active()) {
                     if (auto result = liveScreenshot.poll()) publishScreenshot(*result);
@@ -2870,26 +2615,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         : 1000.0f;
                     liveScreenshot.request(std::move(save), saveHdrMode, hdrPeakNits);
                     presenter->setCapture(&capturesWithScreenshot);
-                } else if(!save.empty()){try{sink::RgbaImage result;auto e=std::filesystem::path(save).extension().wstring();for(auto& c:e)c=towlower(c);
-                    const auto saved=[this](const std::wstring& path,const std::wstring& secondaryPath,bool convertedToSdr,const std::wstring& message){
-                        {std::lock_guard lock(mutex_);snapshot_.savedFramePath=path;snapshot_.savedFrameSecondaryPath=secondaryPath;snapshot_.savedFrameConvertedToSdr=convertedToSdr;}
-                        status(message);
-                    };
-                    drainLivePresentation();
-                    if(graph->hdrOutput()){
-                        const float hdrPeakNits = graph->sourceColor().isHdrPath()
-                            ? pipeline::hdrToneMapPeak(graph->sourceColor()).nits
-                            : 1000.0f;
-                        const auto hdrRes = sink::saveHdrFrame(save, ctx, ring, graph->videoFrameResource(out.videoSlot), saveHdrMode, hdrPeakNits);
-                        if(hdrRes.saved){
-                            const std::wstring msg = !hdrRes.secondaryPath.empty()
-                                ? (L"SDR and HDR screenshots saved: " + hdrRes.primaryPath)
-                                : (hdrRes.convertedToSdr ? (L"HDR screenshot converted to SDR and saved: " + hdrRes.primaryPath)
-                                                         : (L"HDR screenshot saved: " + hdrRes.primaryPath));
-                            saved(hdrRes.primaryPath, hdrRes.secondaryPath, hdrRes.convertedToSdr, msg);
-                        } else status(L"Could not save the HDR screenshot; see the log",false);
-                    }else if(!sink::readRgba8(ctx,ring,graph->videoFrameResource(out.videoSlot),result)||!sink::saveImage(save,result,e==L".jpg"||e==L".jpeg",isImage?sink::ImageAlpha::Preserve:sink::ImageAlpha::Opaque))status(L"Save failed (the file may already exist); playback kept",false);else{saved(save,{},false,L"Image saved: "+save);veyra::log::info("image-save",std::format("saved extent={}x{} revision={}",gd.workWidth,gd.workHeight,options.settings.revision));}}
-                    catch(const std::exception& e){veyra::log::warn("image-save",std::format("save exception; retaining session: {}",e.what()));status(L"Save error; playback kept and can be saved again",false);}}
+                } else if(!save.empty()) status(L"Save failed (the file may already exist); playback kept",false);
                 if(captureStarting||capturePreparation.pending()){
                     // Audio settings may be edited while the model is loading.
                     // Route the video request to the background graph below,
@@ -2904,15 +2630,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if(requested.revision==options.settings.revision&&requested!=options.settings){
                     options.settings.audioSync=requested.audioSync;options.settings.audioOffsetMs=requested.audioOffsetMs;
-                    captureSource.setAudioSync(unsigned(requested.audioSync),requested.audioOffsetMs);
-                    // Audio ingress is negotiated when the capture graph is
-                    // built: record it now and tell the user a reconnect applies
-                    // it instead of pretending it is already live.
-                    if(requested.captureAudio!=options.settings.captureAudio){
+                    if(requested.captureAudio!=options.settings.captureAudio)
                         options.settings.captureAudio=requested.captureAudio;
-                        captureSource.setAudioIngress(unsigned(requested.captureAudio));
-                        status(L"Capture audio mode recorded; applies after reconnecting the capture card",false);
-                    }
                     // The manual capture flip is applied per sample on the
                     // DirectShow callback thread, so it is a live edit.
                     if(requested.captureFlipVertical!=options.settings.captureFlipVertical){
@@ -3009,7 +2728,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // capture audio endpoint; only the new video mapping is
                     // invalidated here. Audio transport reset is reserved for
                     // an actual pause/stop or input discontinuity.
-                    if(physicalCapture)captureSource.videoReset(false);
 
                     // A drain may outlive several slider notifications. Build
                     // only the latest pending configuration at this boundary.
@@ -3227,51 +2945,22 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 int track=-1;double trackPosition=0;
                 {std::lock_guard lock(mutex_);if(pendingAudioSession_==snapshot_.sessionId)track=pendingAudioTrack_;pendingAudioTrack_=-1;trackPosition=snapshot_.position;}
                 bool switchedAudio=false;
-                if(track>=0&&audioStarted&&track!=audioPipe.selectedTrack()){
-                    const double clock=audio.mediaTimeMs();if(std::isfinite(clock))trackPosition=clock/1000;
-                    holdFileAudio();audioPipe.stopThread();
-                    const bool changed=audioPipe.selectTrack(track);
-                    audioPipe.setPaused(paused_);audioPipe.startThread(&audio,true,std::max(0.0,trackPosition*1000));
-                    switchedAudio=true;
-                    {std::lock_guard lock(mutex_);snapshot_.selectedAudioTrack=audioPipe.selectedTrack();snapshot_.audioInputChannels=audioPipe.pcmFormat().channels;
-                        if(!changed)snapshot_.backendWarning=L"Could not switch the audio track; the previous one is kept";
-                        if(seekSeconds_.load()<0){snapshot_.seekTarget=trackPosition;++snapshot_.seekRequested;seekSeconds_=trackPosition;}}
-                    log::info("audio-track",std::format("requested={} selected={} changed={} positionSeconds={:.3f}",track,audioPipe.selectedTrack(),changed,trackPosition));
-                    bufferingGate.rearm(gateNow());   // 换音轨后缓冲会先清空再填，别当成断流
-                }
+                (void)track;(void)trackPosition;(void)switchedAudio;
                 if(!isImage&&!isCapture&&playbackRate!=requestedPlaybackRate_.load()){
-                    playbackRate=requestedPlaybackRate_.load();audioPipe.setPlaybackRate(playbackRate);
+                    playbackRate=requestedPlaybackRate_.load();
                     playbackSpeedLastWall={};cadence.reset();deblurTimingAt={};
                 }
                 double seek;{std::lock_guard lock(mutex_);seek=seekSeconds_.exchange(-1);if(seek>=0)activeSeekId=snapshot_.seekRequested;}
-                if (const auto session=source.sharedSession();session&&session->timeshiftEnabled()) {
-                    const bool evicted=!paused_&&session->takeTimeshiftOverrun();
-                    if (seek>=0||evicted) {
-                        const auto window=session->stats();
-                        if (window.timeshiftEndSeconds>window.timeshiftStartSeconds) {
-                            const double edge=std::max(window.timeshiftStartSeconds,
-                                window.timeshiftEndSeconds-std::max(0.25,session->plan().startSeconds));
-                            seek=evicted&&seek<0?window.timeshiftStartSeconds:std::clamp(seek,window.timeshiftStartSeconds,edge);
-                        } else seek=-1;
-                    }
-                }
                 if(seek>=0&&!isImage&&!isCapture){
                     seekStarted=Clock::now();seekDecoded=0;
                     holdFileAudio();fileAudioAlignPending=true;
                     drainLivePresentation();
                     if(!ring.drainQueue()){status(L"Seek failed",true);break;}
-                    if(!activeSource->seek({static_cast<int64_t>(seek*1000000),1000000})){
-                        const auto session=source.sharedSession();
-                        if(!session||!session->timeshiftEnabled()){status(L"Seek failed",true);break;}
-                        // The live window can lose its last keyframe at the memory cap.
-                        // Keep the receiver alive and let the next keyframe recover it.
-                        audioRebuffering=false;
-                        continue;
-                    }
+                    if(!activeSource->seek({static_cast<int64_t>(seek*1000000),1000000})){status(L"Seek failed",true);break;}
                     seekDemuxDone=Clock::now();
                     veyra::log::info("seek-latency",std::format("request={} targetSeconds={:.3f} drainAndDemuxMs={:.3f}",activeSeekId,seek,elapsedMs(seekStarted)));
                     initialFileFramePending=false;av_frame_free(&cachedFrame);out={};hasOutput=false;
-                    discardBefore=seek*1000;seekPreviewPending=true;reset=true;pendingResetCause=pipeline::ResetReason::Seek;anchorMs=discardBefore;anchor=Clock::now();lastAudioClockMs=discardBefore;audioClockExhausted=false;audioRebuffering=false;if(audioStarted){audioPipe.setPaused(paused_);if(!switchedAudio||std::abs(seek-trackPosition)>.001)audioPipe.requestSeek(discardBefore);}
+                    discardBefore=seek*1000;seekPreviewPending=true;reset=true;pendingResetCause=pipeline::ResetReason::Seek;anchorMs=discardBefore;anchor=Clock::now();lastAudioClockMs=discardBefore;audioClockExhausted=false;audioRebuffering=false;
                     if(frameFlow)frameFlow->resetPace();
                     if(presenter)presenter->resetScanoutPace();
                     bufferingGate.rearm(gateNow());   // 跳转后同理：先清空再填
@@ -3308,10 +2997,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                     }
                     drainLivePresentation();
-                    if(!wasPaused){holdFileAudio();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();if(physicalCapture)captureSource.videoReset();
-}
+                    if(!wasPaused){holdFileAudio();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();}
                     presenter->cancelReflexInput();
-                    if(audioStarted)audioPipe.setPaused(true);wasPaused=true;
+                    wasPaused=true;
                     const bool referencesValid=hasOutput&&out.batch.count&&out.batch.frames[out.batch.count-1].lease&&out.batch.frames[out.batch.count-1].lease->referencesValid;
                     if(hasOutput&&!presenter->present(ctx,ring,*graph,out.videoSlot,false,referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,out.batch.identity,previewView(),-1,true)){if(recoverXessPresentation())continue;status(L"Picture presentation failed",true);break;}
                     if(hasOutput&&graph->resolveGeneration(out))completeReset(out.batch.identity);
@@ -3322,7 +3010,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     loopTrace.excludeIdle(Clock::now()-idleStarted);
                     continue;
                 }
-                if(wasPaused&&!paused_){holdFileAudio();audioRebuffering=false;if(audioStarted)audioPipe.setPaused(false);anchor=Clock::now();anchorMs=out.ptsMs;reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;wasPaused=false;resetDisplayLock();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();}
+                if(wasPaused&&!paused_){holdFileAudio();audioRebuffering=false;anchor=Clock::now();anchorMs=out.ptsMs;reset=true;pendingResetCause=pipeline::ResetReason::PauseResume;wasPaused=false;resetDisplayLock();if(frameFlow)frameFlow->resetPace();if(presenter)presenter->resetScanoutPace();}
                 // Backpressure before reading the capacity-one source mailbox:
                 // when a lease frees we consume the newest available sample.
                 if(liveScheduler&&!transaction){
@@ -3557,12 +3245,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(rs!=source::SourceReadStatus::Frame||pkt.pts.isUnknown()){
                         if(physicalCapture||testCaptureNoVideo){
                             drainLivePresentation();if(!ring.drainQueue()){status(L"Could not drain the GPU while recovering capture",true);break;}
-                            if(physicalCapture)captureSource.videoReset();
                             av_frame_free(&cachedFrame);hasOutput=false;out={};
                             if(!scheduleCaptureRetry())break;
                             continue;
                         }
-                        status(isScreen?screenSource.status():isCapture?L"Capture signal lost; check the device connection or format":source.errorMessage().empty()?L"Video decoding or timestamp error":source.errorMessage(),true);break;}
+                        status(isScreen?screenSource.status():L"Capture signal lost; check the device connection or format",true);break;}
                     if(physicalCapture&&captureRetries.attempts()&&frame&&frame!=cachedFrame){
                         log::info("capture-reconnect",std::format("first valid frame after attempt={}",captureRetries.attempts()));
                         captureRetries.frameDelivered();
@@ -3573,12 +3260,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if(isScreen){std::lock_guard lock(mutex_);snapshot_.sourceNotice=screenSource.status();}
                 const bool nativeCapture=physicalCapture&&activeSource->info().videoDecodePath=="decklink";
-                // An IPTV channel can insert an SDR segment before its HLG
-                // program. A later HEVC VUI may change without a new extent.
-                const bool networkHdrChanged=networkMedia&&!isCapture&&!isStream&&frame&&pkt.colorInfo.isHdrPath()!=gd.hdrInput;
-                if(networkHdrChanged||((isStream||isScreen||nativeCapture)&&frame&&(uint32_t(frame->width)!=width||uint32_t(frame->height)!=height||
+                if((isStream||isScreen||nativeCapture)&&frame&&(uint32_t(frame->width)!=width||uint32_t(frame->height)!=height||
                     (isScreen&&gd.hdrInput!=activeSource->info().color.isHdrPath())||
-                    (nativeCapture&&!source::decklink::sameColor(captureGraphColor,activeSource->info().color))))){
+                    (nativeCapture&&!source::decklink::sameColor(captureGraphColor,activeSource->info().color)))){
                     if(captureStarting)capturePreparation.cancel();
                     drainLivePresentation();if(!ring.drainQueue()){status(L"Could not drain before switching the stream size",true);break;}
                     deblurTimingAt={};
@@ -3587,7 +3271,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto resizeRequested=options.snapshot();
                     std::wstring resizeSafetyWarning;
                     guardPreviewDeblur(options,gd,resizeSafetyWarning);
-                    const auto resizeSourceColor=networkHdrChanged?pkt.colorInfo:activeSource->info().color;
+                    const auto resizeSourceColor=activeSource->info().color;
                     gd.hdrInput=!isImage&&resizeSourceColor.isHdrPath();gd.hdrOutput=options.settings.useHdrPreview(gd.hdrInput,displayHdrActive());
                     const unsigned resizeMastering=hdrMetadataNits(resizeSourceColor.hdrMasteringPeakNits);
                     const unsigned resizeCll=hdrMetadataNits(resizeSourceColor.hdrMaxCllNits);
@@ -3600,11 +3284,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     // Window capture publishes the same geometry used to rebuild
                     // the graph, rather than retaining its opening DAR.
-                    if(isScreen||nativeCapture||networkHdrChanged){
+                    if(isScreen||nativeCapture){
                         std::lock_guard lock(mutex_);snapshot_.sourceWidth=width;snapshot_.sourceHeight=height;snapshot_.sourceHdr=gd.hdrInput;snapshot_.sourceMasteringPeakNits=resizeMastering;snapshot_.sourceMaxCllNits=resizeCll;snapshot_.sourceMaxFallNits=resizeFall;snapshot_.sourceDisplayAspect=activeSource->info().displayAspect;
                     }
                     if(!presenter->prepareGraphChange()){status(L"Could not drain presentation for the input size change.",true);break;}
-                    graph->shutdown();recentGraphCache.evict(networkHdrChanged?"source-color":"source-resize");
+                    graph->shutdown();recentGraphCache.evict("source-resize");
                     graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,captureStarting?nullptr:&coreCache);graphBytes=0;out={};hasOutput=false;
                     deferredAmdObject=!prepareAmdObject(gd);
                     {
@@ -3617,9 +3301,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         snapshot_.desired=desired_;snapshot_.rejectedRevision=resizeRequested.revision;
                         snapshot_.backendWarning=resizeSafetyWarning;
                     }
-                    if(networkHdrChanged)log::info("display-color",std::format("network color change frame={} transfer={} hdrInput={} hdrOutput={}",
-                        pkt.sequence,int(resizeSourceColor.transfer),gd.hdrInput,gd.hdrOutput));
-                    reset=true;pendingResetCause=networkHdrChanged?pipeline::ResetReason::SourceSwitch:pipeline::ResetReason::Resize;
+                    reset=true;pendingResetCause=pipeline::ResetReason::Resize;
                 }
                 if(captureStarting&&rawFirstPresent&&!paused_){
                     EnhancementSettings target;
@@ -3970,7 +3652,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         pts=nextPts;
                         ++previewSkippedTotal;++previewSkippedSinceSubmit;previewSkipSinceProcess=true;
                     }
-                    if(previewSourceFailed){status(source.errorMessage().empty()?L"Could not read the video or keep a candidate frame":source.errorMessage(),true);break;}
+                    if(previewSourceFailed){status(L"Could not read the video or keep a candidate frame",true);break;}
                 }
                 if(!retainCandidate()){status(L"Could not keep the decoded frame; playback stopped",true);break;}
                 if(testReplayAsCard||(testArrivalJitterMs>0&&isScreen)){
@@ -5135,7 +4817,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!liveScheduler->push([this,&anchor,&anchorMs,&captureSource,&xessSubmissions,&lastFilePresentLateness,&lastFilePresentedMs,&liveSubmissions,&presentationCompletedReal,
                         appFg=options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend),
                         vfgQuality=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg?int(options.settings.vfgQuality):-1,
-                        &seekDecoded,&seekStarted,&seekDemuxDone,&audio,&audioPipe,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,vfgDropLate,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock](int64_t now)->LiveGpuScheduler::Step{
+                        &seekDecoded,&seekStarted,&seekDemuxDone,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,vfgDropLate,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
                         // The graph may have started this capture frame before an older batch
@@ -5166,12 +4848,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                         if(!isCapture&&fileAwaitingVideo&&!seekPreviewPending&&!fileInputEnded&&
                            (liveScheduler->occupancy()<2||!pendingCompletions.empty())){const auto retry=gpuFenceRetry(now);return {State::Pending,retry.wakeAt,retry.precise};}
-                        if(!isCapture&&audioStarted&&fileAudioAlignPending){
-                            if(audioPipe.endpointRecovering())return {State::Pending,now+10000};
-                            const double ptsMs=double(batch.batch.b100ns)/10000,media=audio.mediaTimeMs();
-                            if(std::isfinite(media)&&media+1<ptsMs&&!std::isfinite(audioPipe.requestSeek(ptsMs)))return {State::Failed};
-                            fileAudioAlignPending=false;
-                        }
+                        if(!isCapture&&fileAudioAlignPending)fileAudioAlignPending=false;
                         while(s.next<batch.batch.count){auto& item=batch.batch.frames[s.next];const bool generated=item.kind==pipeline::FrameKind::Generated;
                             if(stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0)return {State::Complete};
                             const double itemPtsMs=double(item.pts100ns)/10000;
@@ -5386,7 +5063,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     return {State::Pending,presentDue,timeline.paced()&&!presenter->providerOwnedPresentation()};
                                 }
                             }else if(!fileAwaitingVideo){
-                                if(audioStarted)audioPipe.videoReady(itemPtsMs);
                                 if(nowMs()+.25<itemPtsMs){
                                     prepareAhead(item,generated);
                                     // Slices of at most 1 ms keep following the audio clock; only
@@ -5603,7 +5279,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     snapshot_.position=itemPtsMs/1000;snapshot_.lateMs=lastFilePresentLateness;snapshot_.seekPresented=activeSeekId;}}
                                 double nextPts=itemPtsMs+sourceIntervalMs;
                                 for(unsigned next=s.next+1;next<batch.batch.count;++next){const auto& candidate=batch.batch.frames[next];if(candidate.kind!=pipeline::FrameKind::Generated||(candidate.validity==pipeline::GenerationValidity::Valid&&comparisonMode_==0)){nextPts=double(candidate.pts100ns)/10000;break;}}
-                                if(audioStarted){audioPipe.videoPresented(nextPts);audioPipe.setPaused(paused_);}
+                                (void)nextPts;
                                 if(fileAwaitingVideo){
                                     veyra::log::info("audio-sync",std::format("file lookahead anchor ptsMs={:.3f} queued={} (continuous audio after bounded prefill)",itemPtsMs,liveScheduler->occupancy()));
                                     // Silent playback keeps one wall-clock origin between
@@ -5616,7 +5292,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // paused cached frames must not invent input anchors.
                             // Always pass driver PTS (when available) to DirectShow audio sync so
                             // dedup contentPts holds/shifts never cause audio drift or stutter (L1-B1).
-                            if(didPresent&&physicalCapture&&!generated&&!rereadCached)captureSource.videoPresented(double(hasDriverPts?driverPts100ns:item.pts100ns)/10000,host100ns(),captureArrival);
                             if(didPresent&&!generated&&!rereadCached){
                                 const auto returned=host100ns();
                                 flow->latency(captureArrival,returned);
@@ -5727,7 +5402,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if(!liveScheduler){scheduleWaits.add(frameWaitMs);presentTimes.add(framePresentMs);}
                 loopTrace.mark("scheduleAndPresent");
-                audioRebuffering=audioStarted&&audioPipe.waitingForVideo();
+                audioRebuffering=false;
                 const double lateness=isCapture?0:isImage?nowMs()-pts:lastFilePresentLateness;
                 // Sample only actual presentations above, not each engine iteration.
                 auto captureStats=physicalCapture?captureSource.metrics():source::CaptureMetrics{};
@@ -6000,7 +5675,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.nrReuseLevel=graph->nrReuseActive()?graph->nrReuseLevel():0;
                     snapshot_.nrReuseFrames=graphStats.nrReuseFrames;snapshot_.nrReuseUnavailable=graph->nrReuseUnavailable();
                     snapshot_.audioRebuffering=audioRebuffering;
-                    snapshot_.audioVideoWaits=audioPipe.videoWaitCount();
+                    snapshot_.audioVideoWaits=0;
                     snapshot_.srActive=gd.enableSr&&graphStats.srEvaluateCount>0;
                     snapshot_.fgActive=options.fg&&(graph->xessEnabled()?presenter->xessActive()&&graphStats.fgGeneratedFrames>0:graph->fgEnabled()&&measured.flow.counters.fgReadyValid>0);
                     if(transaction&&backendRecoveryWarning.empty()&&nvidiaAdapter&&(!graph->xessEnabled()||presenter->xessActive()))snapshot_.backendWarning.clear();
@@ -6084,13 +5759,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
     // Each step is logged: a session that stopped responding after a remote
     // play failure left "graph shutdown complete" as its last line.
     capturePreparation.cancel();
-    audioPipe.stopThread();audio.shutdown();veyra::log::info("engine","teardown: audio stopped");
+    veyra::log::info("engine","teardown: sources");
     ring.drainQueue();presenter->close();
     if (auto result = liveScreenshot.finish()) publishScreenshot(*result);
     graph->shutdown();recentGraphCache.evict("session-close");
     veyra::log::info("engine","teardown: closing sources");
     if(captureDriver)captureDriver->close();
-    screenSource.close();source.close();av_frame_free(&cachedFrame);av_frame_free(&imageFrame);
+    screenSource.close();av_frame_free(&cachedFrame);av_frame_free(&imageFrame);
     veyra::log::info("engine",captureDriver?"teardown: capture detached; driver cleanup requested":"teardown: sources closed");
     capturePreparation.finish(capturePreviewWindow);
     pipeline::LmxxfNrBackend::releaseParked("session-close");

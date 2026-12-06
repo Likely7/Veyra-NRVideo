@@ -73,7 +73,6 @@
 #include "veyra/engine/ColorLut.h"
 #include "veyra/engine/Subtitles.h"
 #include "veyra/engine/PlaybackRate.h"
-#include "veyra/sink/WasapiAudioSink.h"
 #include "veyra/source/CaptureFormatSelection.h"
 #include "veyra/source/CaptureCapabilityRange.h"
 #include "veyra/source/CaptureFormatRank.h"
@@ -438,7 +437,8 @@ struct QmlPlayerBridge::Impl {
     // A reopened file resumes here once its session is running.
     uint64_t resumeSession = 0;
     double resumeAt = 0;
-    std::vector<sink::RenderEndpoint> audioEndpoints;
+    struct AudioEndpoint { std::wstring id, name; bool isDefault = false; };
+    std::vector<AudioEndpoint> audioEndpoints;
     // --- capture connection (P4-e) ---
     struct CaptureQueryRequest { int kind = 0; std::wstring device; bool startupFullscreen = false; };
     struct CaptureQuery : CaptureQueryRequest {
@@ -553,8 +553,6 @@ struct QmlPlayerBridge::Impl {
     int imageIndex = -1, imageDone = 0, imageFailures = 0, imageWaits = 0;
     uint64_t imageSession = 0;
     enum class ImagePhase { Idle, Opening, Saving } imagePhase = ImagePhase::Idle;
-    sink::ActiveRenderEndpoint audioActive;
-    sink::HdmiBitstreamState hdmiState;
     int audioPollTicks = 0;
     // --- protection drawing (#8) ---
     QString protDraw;                         // "" | rect | ellipse
