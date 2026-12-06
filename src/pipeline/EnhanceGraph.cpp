@@ -2455,6 +2455,7 @@ bool EnhanceGraph::initVfg()
         if(amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,dmlFlowRes,dmlQuality)){
             fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
             failedBackend_=engine::FailedBackend::None;
+            veyra::log::info("vfg",std::format("engine=DirectML+HLSL (Performance optimized) quality={} multiplier={}",dmlQuality,desc_.fgMultiplier));
             return true;
         }
         amdVfgBackend_.reset();
@@ -2467,6 +2468,7 @@ bool EnhanceGraph::initVfg()
     }
     vfgBackend_=std::make_unique<VfgBackend>();
     if(!vfgBackend_->initialize(context_,desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,desc_.vfgQuality,desc_.vfgAsyncSubmission,desc_.vfgFastFallback,desc_.vfgFlowResolution,desc_.vfgHighFlowResolution))return false;
+    veyra::log::info("vfg",std::format("engine=native CUDA quality={} multiplier={} dmlCompiledIn={}",desc_.vfgQuality,desc_.fgMultiplier,VfgAmdDmlBackend::compiledIn()?1:0));
     fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
     failedBackend_=engine::FailedBackend::None;
     return true;
