@@ -1,4 +1,3 @@
-#include <utility>
 #include "veyra/engine/VideoPresenter.h"
 #include "veyra/engine/DoviCurveAdapter.h" // custom: Dolby Vision level 1 -> curve
 #include "veyra/engine/PresentationGeometry.h"
@@ -285,10 +284,6 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     return true;
 }
 bool VideoPresenter::prepareGraphChange(){
-    if(deferredPresentPending()){
-        const auto result=finishDeferredPresent(true);
-        if(!result||!result->presented)return false;
-    }
     if(sink_.xess()){close();return true;}
     if(presentationRing_.initialized()&&!presentationRing_.drainQueue())return false;
     hasPresented_=false;retainedFrame_.reset();prepared_.valid=false;gpuTimer_.close();
@@ -413,11 +408,7 @@ bool VideoPresenter::preparedStillCurrent(){
     if(!sink_.currentBackBuffer(&index)||index!=prepared_.backBuffer)return false;
     return SUCCEEDED(presentationDevice_?presentationDevice_->GetDeviceRemovedReason():S_OK);
 }
-bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,std::optional<int64_t> displaySlotOffset100ns,bool deferNativeFlip) {
-    if (deferredPresentPending()) {
-        const auto previous = finishDeferredPresent(true);
-        if (!previous || !previous->presented) return false;
-    }
+bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,std::optional<int64_t> displaySlotOffset100ns) {
     if(prepared_.valid){
         const bool same=!retainUnchanged&&!(capture_&&capture_->blocksPrepareAhead())&&prepared_.slot==slot&&prepared_.generated==generated&&prepared_.referencesValid==referencesValid&&
             prepared_.comparison==comparison&&prepared_.baseReference==baseReference&&prepared_.split==split&&
@@ -429,14 +420,13 @@ bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& 
             reflexFrame_=0;   // the prepared frame keeps the id it was blitted with
             const auto flipStart=std::chrono::steady_clock::now();
             return finishPresent(ctx,presentationRing_,flipStart,presentationRing_.cpuWaitMilliseconds(),false,flipStart,flipStart,
-                                 p.reflexFrame,p.generated,p.identity,false,p.retained,p.backBuffer,true,displaySlotOffset100ns.has_value(),deferNativeFlip);
+                                 p.reflexFrame,p.generated,p.identity,false,p.retained,p.backBuffer,true,displaySlotOffset100ns.has_value());
         }
         prepared_.valid=false;++preblitDiscards_;
     }
-    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,retainUnchanged,false,displaySlotOffset100ns,deferNativeFlip);
+    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,retainUnchanged,false,displaySlotOffset100ns);
 }
 bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns){
-    if (deferredPresentPending()) return false;
     static const bool disabled=GetEnvironmentVariableW(L"VEYRA_TEST_NO_PREBLIT",nullptr,0)!=0;
     if(disabled)return false;
     if(prepared_.valid){
@@ -449,7 +439,7 @@ bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotR
        latestDovi_.valid||!hasPresented_)return false;
     return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,false,true);
 }
-bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,std::optional<int64_t> displaySlotOffset100ns,bool deferNativeFlip){
+bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,std::optional<int64_t> displaySlotOffset100ns) {
     const PreviewView requestedView=view;
     const auto reflexFrame=reflexFrame_;reflexFrame_=0;
     auto& ring=presentationQueue_?presentationRing_:sharedRing;
@@ -1110,45 +1100,21 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         ++preblitPrepared_;
         return true;
     }
-    return finishPresent(ctx,ring,presentStart,slotWaitStart,resized,resizeEnd,beginEnd,reflexFrame,generated,identity,observePresent,retained,backBufferIndex,false,displaySlotOffset100ns.has_value(),deferNativeFlip);
+    return finishPresent(ctx,ring,presentStart,slotWaitStart,resized,resizeEnd,beginEnd,reflexFrame,generated,identity,observePresent,retained,backBufferIndex,false,displaySlotOffset100ns.has_value());
 }
 bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
                                    bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
                                    uint64_t reflexFrame,bool generated,pipeline::FrameIdentity identity,bool observePresent,const RetainedFrame& retained,
-                                   unsigned backBufferIndex,bool prepared,bool retainDisplaySlot,bool deferNativeFlip){
+                                   unsigned backBufferIndex,bool prepared,bool retainDisplaySlot){
     Status st=Status::Ok;
     lastBuffer_=backBufferIndex;hasPresented_=true;
     const auto dxgiStart=std::chrono::steady_clock::now();
     lastPresentCallHost100ns_=std::chrono::duration_cast<std::chrono::nanoseconds>(dxgiStart.time_since_epoch()).count()/100;
     reflex_.presentStart(reflexFrame,generated);
-    const bool presented=sink_.present(st,retainDisplaySlot,deferNativeFlip&&!observePresent&&!reflex_.active());
-    const PresentCompletion completion{
-        presentStart,dxgiStart,resizeEnd,beginEnd,ring.cpuWaitMilliseconds()-slotWaitStart,
-        generated,prepared,resized,ctx.adapter().isNvidia,identity,retained
-    };
-    if(sink_.deferredPresentPending()){
-        pendingPresentCompletion_=completion;
-        return true;
-    }
+    const bool presented=sink_.present(st,retainDisplaySlot);
     if(observePresent)capture_->presented(presented?lastPresentCallHost100ns_:0);
     reflex_.presentEnd(reflexFrame,generated);
-    return accountPresent(completion,presented,std::chrono::steady_clock::now());
-}
-
-std::optional<gfx::PresentSink::DeferredPresentResult> VideoPresenter::finishDeferredPresent(bool wait){
-    if (!pendingPresentCompletion_) return {};
-    auto result=sink_.finishDeferredPresent(wait);
-    if(!result)return {};
-    const auto completion=std::exchange(pendingPresentCompletion_,std::nullopt);
-    lastPresentCallHost100ns_=result->startedHost;
-    using Clock=std::chrono::steady_clock;
-    const auto returned=Clock::time_point(std::chrono::duration_cast<Clock::duration>(std::chrono::nanoseconds(result->returnedHost*100)));
-    accountPresent(*completion,result->presented,returned);
-    return result;
-}
-
-bool VideoPresenter::accountPresent(const PresentCompletion& completion,bool presented,std::chrono::steady_clock::time_point presentEnd){
-    const auto& [presentStart,dxgiStart,resizeEnd,beginEnd,slotWaitMs,generated,prepared,resized,nvidia,identity,retained]=completion;
+    const auto presentEnd=std::chrono::steady_clock::now();
     const auto ms=[](auto d){return std::chrono::duration<double,std::milli>(d).count();};
     const bool slow=ms(presentEnd-presentStart)>=80.0;
     if(slow||presentEnd>=nextCostLog_){
@@ -1183,7 +1149,7 @@ bool VideoPresenter::accountPresent(const PresentCompletion& completion,bool pre
         if (tearingDetector_.sample({sampleSeconds, refreshHz_, scanout.p50Ms, stats.refreshes,
                                      scanout.samples, stats.presents, scanoutSync_, countersValid,
                                      vrrCapable, vrrActive})) {
-            tearingHint_ = nvidia ? TearingHint::Nvidia : TearingHint::Driver;
+            tearingHint_ = ctx.adapter().isNvidia ? TearingHint::Nvidia : TearingHint::Driver;
             veyra::log::warn("display-tearing", std::format(
                 "possible-immediate-flip sync={} refreshHz={:.3f} observedHz={:.3f} submittedHz={:.3f} vrrCapable={} spanSeconds={:.3f} samples={} p50Ms={:.3f} compositionMode={}",
                 unsigned(scanoutSync_), refreshHz_, double(stats.refreshes) / sampleSeconds,
@@ -1193,7 +1159,7 @@ bool VideoPresenter::accountPresent(const PresentCompletion& completion,bool pre
         const auto& timing=sink_.lastPresentTiming();
         veyra::log::info("present-cost",std::format("generated={} prepared={} preblit={}/{}/{} totalMs={:.3f} recordSubmitMs={:.3f} slotWaitMs={:.3f} dxgiMs={:.3f} slow={} source={} epoch={} backend={} resized={} resizeMs={:.3f} beginMs={:.3f} commandsMs={:.3f} beforeMs={:.3f} presentCallMs={:.3f} bufferMs={:.3f} afterMs={:.3f} hr=0x{:X} (prepared: blit submitted ahead of the deadline, this call only flipped; preblit = prepared/flipped/re-blitted)",generated,prepared,preblitPrepared_,preblitFlips_,preblitDiscards_,
             std::chrono::duration<double,std::milli>(presentEnd-presentStart).count(),
-            std::chrono::duration<double,std::milli>(dxgiStart-presentStart).count(),slotWaitMs,
+            std::chrono::duration<double,std::milli>(dxgiStart-presentStart).count(),ring.cpuWaitMilliseconds()-slotWaitStart,
             ms(presentEnd-dxgiStart),slow,identity.sourceFrameId,identity.epoch,sink_.xess()?"XeSS":"DXGI",resized,
             ms(resizeEnd-presentStart),ms(beginEnd-resizeEnd),ms(dxgiStart-beginEnd),timing.beforeMs,timing.callMs,timing.bufferMs,timing.afterMs,unsigned(timing.result)));
     }
@@ -1237,7 +1203,6 @@ void VideoPresenter::publishLiveCoverage(const HdrCurveSettings& curve,pipeline:
 }
 
 void VideoPresenter::close(){
-    if(deferredPresentPending())finishDeferredPresent(true);
     prepared_.valid=false;
     regionCheckedAt_={};windowOccluded_=false;
     tearingDetector_.resetWindow();scanoutSampleAt_={};observedDisplayGeneration_=0;

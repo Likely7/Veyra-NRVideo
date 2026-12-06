@@ -45,10 +45,7 @@ public:
     static bool prepareOpening(gfx::D3D12DeviceContext&,pipeline::EnhanceGraph&,PreparedOpening&);
     bool open(gfx::D3D12DeviceContext&, HWND, pipeline::EnhanceGraph&, bool captureCompatible=false,
               bool mediaClockPaced=false,std::unique_ptr<PreparedOpening> prepared={},HWND temporarySurface=nullptr);
-    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false,std::optional<int64_t> displaySlotOffset100ns=std::nullopt,bool deferNativeFlip=false);
-    bool deferredPresentPending() const { return sink_.deferredPresentPending(); }
-    HANDLE deferredPresentEvent() const { return sink_.deferredPresentEvent(); }
-    std::optional<gfx::PresentSink::DeferredPresentResult> finishDeferredPresent(bool wait = false);
+    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false,std::optional<int64_t> displaySlotOffset100ns=std::nullopt);
     // P1 (deep-perf 2026-11-30): record and submit a GPU-ready frame's present blit
     // into the current back buffer ahead of its deadline; the matching present() then
     // only flips. The blit used to start 1.7-2 ms after the deadline whenever a VFG
@@ -305,15 +302,6 @@ private:
         bool operator==(const RetainedFrame&)const=default;
     };
     std::optional<RetainedFrame> retainedFrame_;
-    struct PresentCompletion {
-        std::chrono::steady_clock::time_point presentStart, dxgiStart, resizeEnd, beginEnd;
-        double slotWaitMs;
-        bool generated, prepared, resized, nvidia;
-        pipeline::FrameIdentity identity;
-        RetainedFrame retained;
-    };
-    std::optional<PresentCompletion> pendingPresentCompletion_;
-    bool accountPresent(const PresentCompletion&, bool presented, std::chrono::steady_clock::time_point presentEnd);
     // P1: one frame whose blit is already submitted into backBuffer, waiting to flip.
     struct PreparedFrame {
         bool valid=false;
@@ -336,12 +324,12 @@ private:
     bool windowInMotion()const;
     std::chrono::steady_clock::time_point regionCheckedAt_{};
     bool windowOccluded_=false;
-    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,std::optional<int64_t> displaySlotOffset100ns=std::nullopt,bool deferNativeFlip=false);
+    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,std::optional<int64_t> displaySlotOffset100ns=std::nullopt);
     bool preparedStillCurrent();
     bool finishPresent(gfx::D3D12DeviceContext&,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
                        bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
                        uint64_t reflexFrame,bool generated,pipeline::FrameIdentity identity,bool observePresent,const RetainedFrame& retained,
-                       unsigned backBufferIndex,bool prepared,bool retainDisplaySlot,bool deferNativeFlip);
+                       unsigned backBufferIndex,bool prepared,bool retainDisplaySlot);
     HWND window_=nullptr;
     HWND temporarySurface_=nullptr;
     ID3D12Device* presentationDevice_=nullptr;
