@@ -10,7 +10,7 @@ namespace veyra::engine {
 // never a sleeping callback; each queued entry retains one batch lease.
 class LiveGpuScheduler {
 public:
-    enum class State { Pending, Complete, Failed };
+    enum class State { Pending, Complete, Failed, DiscardQueued };
     // Only a ready frame's presentation deadline warrants a precise wake.
     // Fence/capacity retries must remain event/timer waits, never busy polling.
     struct Step {State state=State::Pending;int64_t wakeAt=0;bool precise=false;};
@@ -29,11 +29,13 @@ public:
             Step result;
             try{result=queue_.front().job(now);}catch(...){result.state=State::Failed;}
             if(result.state==State::Pending){wakeAt_=result.wakeAt;precise_=result.precise;break;}
+            if(result.state==State::DiscardQueued){cancel();break;}
             auto entry=std::move(queue_.front());queue_.pop_front();entry.finish();entry.job={};
-            if(result.state==State::Failed){failed_=true;cancel();}
+            if(result.state==State::Failed)fail();
         }
     }
     void cancel(){requireOwner();while(!queue_.empty()){auto entry=std::move(queue_.front());queue_.pop_front();entry.finish();}wakeAt_=0;precise_=false;}
+    void fail(){requireOwner();failed_=true;cancel();}
     uint32_t occupancy()const{return static_cast<uint32_t>(queue_.size());}
     bool failed()const{return failed_;}
     int64_t wakeAt()const{return wakeAt_;}

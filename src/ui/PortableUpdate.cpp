@@ -129,8 +129,10 @@ PortableUpdate::PortableUpdate(const QString& version, QObject* parent)
         || installed_.isEmpty() || key_.size() != 32) return;
     const auto directory = std::filesystem::path(QCoreApplication::applicationDirPath().toStdWString());
     const auto root = rootFromVersionDirectory(directory);
-    if (root.empty() || !plainPath(directory / workerName, false)
-        || directory.filename().wstring() != std::filesystem::path(installedVersions(root).current).wstring()) return;
+    const auto installed = installedVersions(root);
+    const bool inStableActive = directory.filename() == activeFolder && !installed.current.empty();
+    const bool inVersionDir = directory.filename().wstring() == std::filesystem::path(installed.current).wstring();
+    if (root.empty() || !plainPath(directory / workerName, false) || (!inStableActive && !inVersionDir)) return;
     flavor_ = QString::fromStdString(packageFlavor(root));
     updates_ = root / updateFolder;
     workerPath_ = pathString(directory / workerName);
@@ -204,7 +206,22 @@ QString PortableUpdate::sizeText() const {
 QString PortableUpdate::releaseNotes() const { return package_ ? package_->notes : QString{}; }
 
 void PortableUpdate::selectRelease(const QString& version) {
-    if (updates_.empty() || reply_ || downloading() || installing_ || ready_ || (package_ && package_->version == version)) return;
+    if (updates_.empty() || reply_ || downloading() || installing_ || restarting_ || (package_ && package_->version == version)) return;
+    // Allow superseding an unactivated prepared update when a newer release arrives.
+    if (ready_) {
+        ready_ = false;
+        const auto receipt = updates_ / preparedState;
+        if (plainPath(receipt, false)) {
+            const auto data = readSmallFile(receipt);
+            const auto nl = data.find('\n');
+            if (nl != std::string::npos) {
+                const auto staged = updates_.parent_path() / versionsFolder / data.substr(0, nl);
+                if (plainPath(staged, true)) removeDirectoryTree(staged);
+            }
+            DeleteFileW(receipt.c_str());
+        }
+        discardDownload();
+    }
     package_.reset();
     manifest_.clear();
     errorText_.clear();

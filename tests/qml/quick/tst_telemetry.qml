@@ -27,7 +27,8 @@ Item {
         function cleanup() { samples.stop(); motion.animate = false }
         function test_converges_and_retargets() {
             motion.targetValue = 1
-            compare(motion.driver.interval, 16)
+            // GPU UI eases at the 33 ms statistics refresh (F2, 2.2.3 plan); software UI 100 ms.
+            compare(motion.driver.interval, 33)
             verify(motion.driver.running)
             // A wall-clock sleep can resume after the entire 120 ms animation.
             // Check the intermediate trajectory separately, then observe actual

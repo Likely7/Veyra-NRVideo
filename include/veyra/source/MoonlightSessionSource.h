@@ -106,6 +106,7 @@ public:
     void disconnect(bool quitApp);
 
     MoonlightStats stats() const;
+    void* frameEvent() const { return frameEvent_; }
     uint64_t skipped() const;
     uint64_t unitsReceived() const;   // cheap: no library calls
     sink::CaptureAudioState audioState() const { return audio_.snapshot(); }
@@ -152,6 +153,7 @@ private:
     bool openFlagPending_ = true;
     MoonlightStats stats_;
     sink::CaptureAudioSession audio_;
+    void* frameEvent_ = nullptr;
 };
 
 } // namespace veyra::source

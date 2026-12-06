@@ -135,6 +135,7 @@ Item {
                 property string pinRequestId: ""
                 property string pairedCode: ""
                 property int ps5RestartCalls: 0
+                property int xboxResyncCalls: 0
                 signal ps5PairSaved()
 
                 property QtObject xbox: QtObject {
@@ -181,6 +182,10 @@ Item {
                     changes[key] = value
                     if (key === "enabled") changes.state = value ? "starting" : "off"
                     xboxControl = Object.assign({}, xboxControl, changes)
+                }
+                function resyncXboxGamepad() {
+                    xboxResyncCalls++
+                    return true
                 }
             }
 
@@ -624,6 +629,28 @@ Item {
             compare(owner.startedXbox, true)
             owner.mapper.xboxCaptured = true
             tryCompare(find(panel, "controller-panel-locked"), "visible", true)
+            owner.mapper.xboxCaptured = false
+            panel.selectPage("connect")
+            const resyncBtn = find(panel, "controller-panel-xbox-resync")
+            verify(resyncBtn.visible)
+            click(panel, "controller-panel-xbox-resync")
+            compare(bridge.xboxResyncCalls, 1)
+        }
+
+        function test_ps5AutoDrivingTriggerVisibilityAndToggle() {
+            const owner = createPlayer()
+            owner.mapper.ps5KeyboardEnabled = true
+            owner.mapper.xboxKeyboardEnabled = true
+            const panel = open(owner, {platform: "ps5", page: "feel"})
+            const triggerSwitch = find(panel, "controller-panel-tune-autoDrivingTrigger")
+            verify(triggerSwitch.visible)
+            compare(triggerSwitch.checked, false)
+            click(panel, "controller-panel-tune-autoDrivingTrigger")
+            compare(owner.mapper.tuning.autoDrivingTrigger, true)
+
+            panel.open({platform: "xbox", page: "feel"})
+            tryCompare(panel, "xbox", true)
+            verify(!find(panel, "controller-panel-tune-autoDrivingTrigger").visible)
         }
 
         function test_f2EditRestoresDrivingLayout() {

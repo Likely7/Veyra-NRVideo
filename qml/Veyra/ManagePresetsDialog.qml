@@ -99,7 +99,7 @@ DialogLayer {
                     // .pico
                     Rectangle {
                         implicitWidth: 30; implicitHeight: 30; radius: 9
-                        color: Qt.rgba(1, 1, 1, 0.05)
+                        color: Theme.tint(0.05)
                         VIcon { anchors.centerIn: parent; name: modelData.nodeMode ? "nodes" : "layers"; size: 14; color: Theme.t2 }
                     }
                     ColumnLayout {
@@ -147,7 +147,8 @@ DialogLayer {
                         icon: true; ghost: true; iconName: "trash"
                         tip: qsTr("删除")
                         enabled: !modelData.builtin
-                        onClicked: presetRow.remove()
+                        onClicked: manageDialog.dialogHost.confirm.askRemove(qsTr("预设「%1」").arg(modelData.name),
+                            qsTr("预设文件会被删除，无法撤销。"), () => presetRow.remove())
                     }
                 }
             }

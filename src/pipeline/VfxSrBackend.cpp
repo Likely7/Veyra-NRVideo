@@ -23,6 +23,12 @@ HMODULE load(const fs::path& path){
     const auto dll=LoadLibraryExW(path.c_str(),nullptr,kDllFlags);
     if(!dll){const auto bytes=path.u8string();
         log::error("vfx-sr",std::format("LoadLibrary failed path={} win32={}",std::string(reinterpret_cast<const char*>(bytes.data()),bytes.size()),GetLastError()));}
+    else{
+        // Keep VFX/CUDA SDK DLLs resident across graph rebuilds to avoid 12-13s cold reloads.
+        HMODULE pinned=nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
+            reinterpret_cast<LPCWSTR>(dll),&pinned);
+    }
     return dll;
 }
 template<class T> bool bind(HMODULE dll,const char* name,T& fn){

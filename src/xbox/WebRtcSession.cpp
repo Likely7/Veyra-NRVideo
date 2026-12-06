@@ -8,6 +8,8 @@
 #include <rtc/rtc.hpp>
 
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <format>
 #include <random>
 #include <sstream>
 
@@ -111,6 +113,10 @@ std::string withoutCandidates(const std::string& sdp) {
     return out;
 }
 
+VOID CALLBACK gamepadTimerCallback(PTP_CALLBACK_INSTANCE, PVOID context, PTP_TIMER) {
+    static_cast<WebRtcSession*>(context)->tickControl(true);
+}
+
 } // namespace
 
 WebRtcSession::WebRtcSession() { logOnce(); }
@@ -133,7 +139,7 @@ std::string WebRtcSession::describeCodecs(const std::string& sdp) {
     return out;
 }
 
-bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout) {
+bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout, const StreamProfile& profile) {
     const auto fail = [&](const std::string& why) {
         if (error) *error = why;
         log::warn("xbox", "webrtc start failed: " + why);
@@ -143,8 +149,32 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     config.disableAutoNegotiation = true;
     config.maxMessageSize = 256 * 1024;
     if (!bindAddress_.empty()) config.bindAddress = bindAddress_;
+    if (!customVideoSize_) {
+        int vw = 1920, vh = 1080;
+        viewportForTier(profile.tier, &vw, &vh);
+        videoWidth_ = unsigned(vw);
+        videoHeight_ = unsigned(vh);
+    }
+    // ICE servers: the reference clients' public STUN list plus any user TURN. Without them
+    // libjuice gathers host candidates only, which fails across some NATs.
+    if (profile.useStun)
+        for (const auto& s : defaultStunServers()) config.iceServers.emplace_back(s.url);
+    for (const auto& s : profile.iceServers) {
+        std::string host; uint16_t port = 3478; bool turn = false;
+        if (!parseIceServerUrl(s.url, &host, &port, &turn)) {
+            log::warn("xbox", "ignoring invalid ICE server URL: " + s.url);
+            continue;
+        }
+        if (turn) config.iceServers.emplace_back(host, port, s.username, s.credential);
+        else config.iceServers.emplace_back(host, port);
+    }
     auto connection = std::make_shared<rtc::PeerConnection>(config);
-    { std::lock_guard lock(gate_->mutex); pc_ = std::move(connection); }
+    {
+        std::lock_guard lock(gate_->mutex);
+        pc_ = std::move(connection);
+        gamepadAddPending_ = false;
+        if (!gamepadTimer_) gamepadTimer_ = CreateThreadpoolTimer(&gamepadTimerCallback, this, nullptr);
+    }
 
     pc_->onStateChange([this, gate=gate_](rtc::PeerConnection::State state) {
         std::lock_guard callbackLock(gate->mutex);if(!gate->open)return;
@@ -165,18 +195,27 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     // in the reference client's order: Main, Constrained Baseline, Baseline).
     rtc::Description::Audio audio("0", rtc::Description::Direction::SendRecv);
     audio.addOpusCodec(111, std::string("minptime=10;useinbandfec=1;stereo=1"));
+    // b=AS hints are a native part of the media description (Description::Media::setBitrate);
+    // the automatic offer then carries them. No hint keeps the historical offer byte for byte.
+    if (profile.audioBitrateKbps > 0) audio.setBitrate(profile.audioBitrateKbps);
     audio_ = pc_->addTrack(audio);
     rtc::Description::Video video("1", rtc::Description::Direction::RecvOnly);
     video.addH264Codec(102, std::string("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4d001f"));
     video.addH264Codec(104, std::string("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"));
     video.addH264Codec(106, std::string("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f"));
+    if (profile.videoBitrateKbps > 0) video.setBitrate(profile.videoBitrateKbps);
     video_ = pc_->addTrack(video);
 
+    // Receive chain order (last chained runs first): RTCP + raw RTP continuity window ->
+    // loss recovery (reorder + NACK) -> depacketizer. Without the recovery stage a single lost
+    // RTP packet tears an FU-A NAL and the decoder smears every following P frame.
     auto depacketizer = std::make_shared<rtc::H264RtpDepacketizer>(rtc::NalUnit::Separator::LongStartSequence);
-    video_->setMediaHandler(depacketizer);
+    auto lossRecovery = std::make_shared<VideoLossRecovery>();
     auto videoReceiver = std::make_shared<VideoReceivingSession>();
+    video_->setMediaHandler(depacketizer);
+    video_->chainMediaHandler(lossRecovery);
     video_->chainMediaHandler(videoReceiver);
-    { std::lock_guard lock(gate_->mutex); videoReceiver_ = std::move(videoReceiver); }
+    { std::lock_guard lock(gate_->mutex); lossRecovery_ = std::move(lossRecovery); videoReceiver_ = std::move(videoReceiver); }
     video_->onFrame([this, gate=gate_](rtc::binary data, rtc::FrameInfo info) {
         std::lock_guard callbackLock(gate->mutex);if(!gate->open)return;
         ++videoUnits_;
@@ -237,7 +276,10 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     pc_->setLocalDescription(rtc::Description::Type::Offer);
     {
         std::unique_lock lock(mutex_);
-        changed_.wait_for(lock, std::chrono::seconds(5), [&] { return pc_->gatheringState() == rtc::PeerConnection::GatheringState::Complete; });
+        // Public STUN queries can outlast the old 5 s budget; gathering still proceeds with
+        // whatever candidates exist when the budget runs out.
+        const auto budget = config.iceServers.empty() ? std::chrono::seconds(5) : std::chrono::seconds(8);
+        changed_.wait_for(lock, budget, [&] { return pc_->gatheringState() == rtc::PeerConnection::GatheringState::Complete; });
     }
     const auto local = pc_->localDescription();
     if (!local) return fail("no local description");
@@ -333,14 +375,13 @@ void WebRtcSession::onMessageChannel(const std::string& text) {
     const std::string type = j.value("type", "");
     if (type == "HandshakeAck") {
         log::info("xbox", "handshake acknowledged");
-        // Control: authorise, then announce pad 0 (the reference client adds, removes and re-adds it).
+        // Control: authorise, then remove pad 0 and schedule the add 500 ms later
+        // (a 0 ms add/remove/add burst races the console's virtual pad registration).
         const auto sendControl = [this](const std::string& s) {
             return sendBinary(control_,reinterpret_cast<const uint8_t*>(s.data()),s.size());
         };
         bool initialized=sendControl(json{{"message", "authorizationRequest"}, {"accessKey", "4BDB3609-C1F1-4195-9B37-FEFF45DA8B8E"}}.dump());
-        initialized &= sendControl(json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", true}}.dump());
-        initialized &= sendControl(json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", false}}.dump());
-        initialized &= sendControl(json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", true}}.dump());
+        initialized &= scheduleGamepadResyncLocked();
         if (requestResolution_) {
             // Greenlight PR #1752 and Veyra PR #274 send both messages to request a home-stream profile.
             const json extent = {{"width", videoWidth_}, {"height", videoHeight_}};
@@ -398,21 +439,70 @@ void WebRtcSession::onInputChannel(const uint8_t* data, size_t size) {
     }
 }
 
+void WebRtcSession::armGamepadTimerLocked(std::chrono::steady_clock::duration delay) {
+    if (!gamepadTimer_) return;
+    const auto ticks100ns = std::chrono::duration_cast<std::chrono::nanoseconds>(delay).count() / 100;
+    const int64_t relative = -std::max<int64_t>(10000, ticks100ns); // negative = relative 100 ns interval (>= 1 ms)
+    ULARGE_INTEGER u{};
+    u.QuadPart = static_cast<ULONGLONG>(relative);
+    FILETIME due{};
+    due.dwLowDateTime = u.LowPart;
+    due.dwHighDateTime = u.HighPart;
+    SetThreadpoolTimer(static_cast<PTP_TIMER>(gamepadTimer_), &due, 0, 0);
+}
+
+bool WebRtcSession::scheduleGamepadResyncLocked() {
+    const std::string removed = json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", false}}.dump();
+    if (!sendBinary(control_, reinterpret_cast<const uint8_t*>(removed.data()), removed.size())) return false;
+    gamepadAddPending_ = true;
+    gamepadAddDue_ = Clock::now() + kGamepadResyncDelay;
+    armGamepadTimerLocked(kGamepadResyncDelay);
+    log::info("xbox", std::format("gamepad 0 resync scheduled ({} ms)", kGamepadResyncDelay.count()));
+    return true;
+}
+
+void WebRtcSession::flushPendingGamepadAddLocked(bool fromTimer) {
+    if (!gamepadAddPending_ || !gate_->open || closed_ || !handshakeDone_) return;
+    const auto now = Clock::now();
+    if (now < gamepadAddDue_) {
+        if (fromTimer) armGamepadTimerLocked(gamepadAddDue_ - now);
+        return;
+    }
+    gamepadAddPending_ = false;
+    const std::string added = json{{"message", "gamepadChanged"}, {"gamepadIndex", 0}, {"wasAdded", true}}.dump();
+    if (sendBinary(control_, reinterpret_cast<const uint8_t*>(added.data()), added.size()))
+        log::info("xbox", "gamepad 0 registered (delayed add)");
+}
+
+bool WebRtcSession::resyncGamepad() {
+    std::lock_guard lock(gate_->mutex);
+    if (!gate_->open || closed_ || !handshakeDone_) return false;
+    return scheduleGamepadResyncLocked();
+}
+
+void WebRtcSession::tickControl(bool fromTimer) {
+    std::lock_guard lock(gate_->mutex);
+    flushPendingGamepadAddLocked(fromTimer);
+}
+
 void WebRtcSession::sendGamepad(const GamepadFrame& frame) {
     std::lock_guard lock(gate_->mutex);
     if(!gate_->open||!handshakeDone_)return;
+    flushPendingGamepadAddLocked(false);
     const auto report=gamepadReport(++inputSequence_,nowMs(),{frame});
     sendBinary(input_,report.data(),report.size());
 }
 void WebRtcSession::sendMouse(const MouseFrame& frame) {
     std::lock_guard lock(gate_->mutex);
     if (!gate_->open || !handshakeDone_) return;
+    flushPendingGamepadAddLocked(false);
     const auto report = mouseReport(++inputSequence_, nowMs(), frame);
     sendBinary(input_, report.data(), report.size());
 }
 void WebRtcSession::sendKeyboard(const KeyboardFrame& frame) {
     std::lock_guard lock(gate_->mutex);
     if (!gate_->open || !handshakeDone_) return;
+    flushPendingGamepadAddLocked(false);
     const auto report = keyboardReport(++inputSequence_, nowMs(), frame);
     sendBinary(input_, report.data(), report.size());
 }
@@ -442,7 +532,20 @@ void WebRtcSession::requestKeyframe() {
 
 void WebRtcSession::close() {
     if (closed_.exchange(true)) return;
-    {std::lock_guard lock(gate_->mutex);gate_->open=false;handshakeDone_=false;connected_=false;}
+    {
+        std::lock_guard lock(gate_->mutex);
+        gate_->open=false;
+        handshakeDone_=false;
+        connected_=false;
+        gamepadAddPending_=false;
+    }
+    if (gamepadTimer_) {
+        auto* timer = static_cast<PTP_TIMER>(gamepadTimer_);
+        SetThreadpoolTimer(timer, nullptr, 0, 0);
+        WaitForThreadpoolTimerCallbacks(timer, TRUE);
+        CloseThreadpoolTimer(timer);
+        gamepadTimer_ = nullptr;
+    }
     // Wait for current callbacks via the gate, then detach callbacks before
     // releasing channels. Do not hold the gate while library callbacks reset.
     for(const auto& dc:{chat_,control_,input_,message_})if(dc)dc->resetCallbacks();
@@ -465,6 +568,12 @@ WebRtcStats WebRtcSession::stats() const {
     s.keyframeRequests = keyframeRequests_.load();
     s.videoBytes = videoBytes_.load();
     if (videoReceiver_) s.videoRtp = videoReceiver_->stats();
+    if (lossRecovery_) {
+        const auto loss = lossRecovery_->stats();
+        s.nacksSent = loss.nacksSent;
+        s.packetsRecovered = loss.packetsRecovered;
+        s.framesDroppedIncomplete = loss.framesDropped;
+    }
     s.handshakeDone = handshakeDone_.load();
     if (const auto pc = gate_->open?pc_:nullptr) {
         s.bytesReceived = pc->bytesReceived();

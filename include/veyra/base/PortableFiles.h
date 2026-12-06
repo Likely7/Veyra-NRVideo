@@ -17,6 +17,66 @@ inline HANDLE openRunLock(const std::filesystem::path& root) {
 }
 
 inline constexpr auto preparedState = L"prepared-version.txt";
+inline constexpr auto stagedLauncherName = L"Veyra.exe.staged";
+inline constexpr auto oldLauncherName = L"Veyra.exe.old";
+
+inline std::filesystem::path extendedPath(const std::filesystem::path& path) {
+    auto name = path.lexically_normal().make_preferred().native();
+    if (!name.starts_with(LR"(\\?\)")) {
+        if (name.starts_with(LR"(\\)")) name = LR"(\\?\UNC\)" + name.substr(2);
+        else name = LR"(\\?\)" + name;
+    }
+    return std::filesystem::path(name);
+}
+
+inline bool removeDirectoryTree(const std::filesystem::path& dir) {
+    if (!plainPath(dir, true)) return !std::filesystem::exists(dir);
+    std::error_code ec;
+    std::filesystem::remove_all(extendedPath(dir), ec);
+    return !ec;
+}
+
+inline void pruneStaleUpdateDirs(const std::filesystem::path& root,
+                                 std::string_view keepCurrent,
+                                 std::string_view keepPrevious) {
+    std::error_code ec;
+    const auto updates = root / updateFolder;
+    if (plainPath(updates, true)) {
+        for (const auto& entry : std::filesystem::directory_iterator(updates, ec)) {
+            if (ec) break;
+            if (!plainPath(entry.path(), true)) continue;
+            const auto name = entry.path().filename().wstring();
+            if (name.starts_with(L"stage-") || name.starts_with(L"probe-"))
+                removeDirectoryTree(entry.path());
+        }
+    }
+    const auto versions = root / versionsFolder;
+    if (plainPath(versions, true)) {
+        ec.clear();
+        for (const auto& entry : std::filesystem::directory_iterator(versions, ec)) {
+            if (ec) break;
+            if (!plainPath(entry.path(), true)) continue;
+            const auto name = entry.path().filename().string();
+            if ((!keepCurrent.empty() && name == keepCurrent) || (!keepPrevious.empty() && name == keepPrevious))
+                continue;
+            removeDirectoryTree(entry.path());
+        }
+    }
+}
+
+inline void replaceLauncherIfStaged(const std::filesystem::path& root) {
+    const auto staged = root / updateFolder / stagedLauncherName;
+    if (!plainPath(staged, false)) return;
+    const auto current = root / launcherName;
+    const auto backup = root / oldLauncherName;
+    if (plainPath(backup, false)) DeleteFileW(backup.c_str());
+    const bool hadCurrent = plainPath(current, false);
+    if (hadCurrent && !MoveFileExW(current.c_str(), backup.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return;
+    if (!MoveFileExW(staged.c_str(), current.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        if (hadCurrent) MoveFileExW(backup.c_str(), current.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    }
+}
 
 inline std::string preparedVersion(const std::filesystem::path& root, std::string_view version,
                                    std::string_view digest) {

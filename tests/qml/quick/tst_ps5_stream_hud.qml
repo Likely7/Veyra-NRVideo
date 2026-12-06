@@ -11,6 +11,7 @@ Item {
         property var moonlight: null
         property var xbox: null
         property bool ps5VideoActive: true
+        property var ps5: ({mic: false, micMuted: false})
         property bool moonlightCaptured: false
         property bool moonlightStatsVisible: false
         property int sampleCalls: 0
@@ -47,6 +48,12 @@ Item {
             verify(packets.visible && packets.text.includes("317") && packets.text.includes("4"))
             const rates = findChild(overlay, "stream-hud-rates")
             verify(rates.text.includes("29.5") && rates.text.includes("29.4") && rates.text.includes("88.2"))
+            const mic = findChild(overlay, "stream-hud-ps5-mic")
+            verify(mic && !mic.visible)
+            bridge.ps5 = {mic: true, micMuted: false}
+            verify(mic.visible && mic.text.includes("麦克风开启") && mic.text.includes("Ctrl+Alt+Shift+M"))
+            bridge.ps5 = {mic: true, micMuted: true}
+            verify(mic.visible && mic.text.includes("麦克风已静音"))
             tryCompare(bridge, "sampleCalls", 2)
 
             bridge.ps5VideoActive = false

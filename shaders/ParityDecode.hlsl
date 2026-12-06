@@ -135,7 +135,14 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
         ratio = neuralY > 0.0 ? newY / neuralY : 0.0;
     }
 
-    const float3 scaled = HueOkLab(neural * ratio, neural);
+    // Since neural >= 0 (from UNORM sRGB) and ratio >= 0, OkLab scaling is homogeneous:
+    // ToOkLab(neural * ratio) == cbrt(ratio) * ToOkLab(neural), so HueOkLab preserves
+    // neural * ratio exactly and kBt709ToAp1 has all non-negative entries (ClampAp1 is identity).
+    const float3 scaled = neural * ratio;
+    if (paritySettings.y >= 1.0 && paritySettings.z >= 1.0) {
+        finalTex[dispatchThreadId.xy] = float4(scaled * paritySettings.x, originalSample.a);
+        return;
+    }
     const float3 upgraded = lerp(original, scaled, paritySettings.y);
 
     const float upgradedY = Luminance(upgraded);

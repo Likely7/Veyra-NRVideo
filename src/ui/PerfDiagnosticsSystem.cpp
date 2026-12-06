@@ -546,7 +546,9 @@ bool TelemetrySampler::start(const std::filesystem::path& csv) {
                "nv_mem_used_mib,nv_mem_total_mib,ui_gap_ms,running,capture,submit_fps,low1_fps,capture_fps,late_ms,late_p95_ms,"
                "sched_wait_p95_ms,process_cpu_p95_ms,present_cpu_p95_ms,frames,generated,capture_received,capture_dropped,"
                "capture_rate_skipped,preview_skipped,fg_budget_limited,display_vrr,composition_mode,content_fps,"
-               "nominal_source_fps,display_refresh_hz,source_w,source_h,applying\n", st.file);
+               "nominal_source_fps,display_refresh_hz,source_w,source_h,applying,"
+               "scanout_fps,scanout_low1_fps,scanout_drops,scanout_repeats,"
+               "scanout_supported,scanout_composed,display_lock_active,scanout_displayed,scanout_multi_repeats\n", st.file);
     std::fflush(st.file);
     if (PdhOpenQueryW(nullptr, 0, &st.query) == ERROR_SUCCESS) {
         if (PdhAddEnglishCounterW(st.query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &st.engine) != ERROR_SUCCESS) st.engine = nullptr;
@@ -726,8 +728,15 @@ void TelemetrySampler::run() {
                 static_cast<unsigned long long>(sample.captureRateSkipped), static_cast<unsigned long long>(sample.previewSkipped));
             add(",%d,%u,%d,%d,%.3f,%.3f,%u,%u,%d", int(sample.fgBudgetLimited), sample.displayVrr, sample.compositionMode,
                 sample.contentFps, sample.nominalSourceFps, sample.displayRefreshHz, sample.sourceWidth, sample.sourceHeight, int(sample.applying));
+            opt(sample.scanoutFps); opt(sample.scanoutLow1Fps);
+            add(",%llu,%llu", static_cast<unsigned long long>(sample.scanoutDrops),
+                static_cast<unsigned long long>(sample.scanoutRepeats));
+            add(",%d,%d,%d,%llu,%llu",
+                int(sample.scanoutSupported), int(sample.scanoutComposed), int(sample.displayLockActive),
+                static_cast<unsigned long long>(sample.scanoutDisplayed),
+                static_cast<unsigned long long>(sample.scanoutMultiRepeats));
         } else {
-            for (int c = 0; c < 25; ++c) empty();
+            for (int c = 0; c < 34; ++c) empty();
         }
         row += '\n';
         if (st.file) { std::fputs(row.c_str(), st.file); std::fflush(st.file); }

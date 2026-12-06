@@ -192,6 +192,12 @@ inline bool copyCaptureSample(const CaptureMediaLayout& layout,const uint8_t* sr
         std::memcpy(dst.data[0],src,size_t(layout.stride)*layout.height);
         return true;
     }
+    if(!flip&&!rowConvert&&layout.planes==2&&layout.packing!=CapturePacking::Nv21&&
+       size_t(dst.linesize[0])==size_t(layout.stride)&&size_t(dst.linesize[1])==size_t(layout.chromaStride)){
+        std::memcpy(dst.data[0],src,size_t(layout.stride)*layout.height);
+        std::memcpy(dst.data[1],src+layout.chromaOffset,size_t(layout.chromaStride)*layout.chromaRows());
+        return true;
+    }
     // When rows are flipped, read the source ascending and write the
     // destination descending: the read stream keeps the hardware prefetcher
     // (walking the source backwards cost ~2x on the 4K RGB24 case).

@@ -6,6 +6,7 @@
 // Since 2026-11-08 double SR also takes DLSS SR and FSR in either pass; a DLSS SR /
 // FSR second pass gets its own version again (v36, library v19 / session v14 in
 // a .dual-sr-any sidecar).
+#include "veyra/engine/BackendRecovery.h"
 #include "veyra/engine/GraphDescription.h"
 #include "veyra/engine/PresetStore.h"
 #include "veyra/engine/PresetLibrary.h"
@@ -44,14 +45,14 @@ int wmain(int argc,wchar_t** argv){
     if(argc!=2||!std::filesystem::path(argv[1]).is_absolute())return 2;
     const std::filesystem::path root=argv[1];if(!std::filesystem::create_directories(root))return 2;
 
-    // Stored values: 0 DLSS, 5 FSR, and the three RTX Video SR families.
+    // Stored values: 0 DLSS, 5 FSR, and the four RTX Video SR families (standard 1..4, deblur 12..15, high bitrate 16..19, streaming 21/23).
     for(uint32_t q=0;q<40;++q){
-        const bool rtx=(q>=1&&q<=4)||(q>=16&&q<=19)||q==21||q==23;
+        const bool rtx=(q>=1&&q<=4)||(q>=12&&q<=15)||(q>=16&&q<=19)||q==21||q==23;
         check(rtxVideoSr(q)==rtx,"RTX Video SR family values");
-        check(validVideoSrQuality(q)==(rtx||q==0||q==kVideoSrFsr||q==24||q==25||q==26||q==kVideoSrXess),"stored SR quality table");
+        check(validVideoSrQuality(q)==(rtx||q==0||q==kVideoSrFsr||q==24||q==25||q==26||q==kVideoSrXess||q==kVideoSrFsr4),"stored SR quality table");
         EnhancementSettings s;s.sr=true;s.videoSrQuality=q;
         check(s.validate().empty()==validVideoSrQuality(q),"validation accepts exactly the stored SR qualities");
-        check(ngxVideoSr(q)==(q>=1&&q<=4)&&vfxVideoSr(q)==(rtx&&q>4),"standard runs on NGX, the others on Video Effects");
+        check(ngxVideoSr(q)==(q>=1&&q<=4)&&deblurVideoSr(q)==(q>=12&&q<=15)&&vfxVideoSr(q)==(rtx&&q>=16),"standard runs on NGX, deblur 12..15 on NGX 1.8.3, high bitrate/streaming >=16");
     }
     check(vfxVideoSrNeedsAmpere(21)&&vfxVideoSrNeedsAmpere(23)&&!vfxVideoSrNeedsAmpere(16)&&!vfxVideoSrNeedsAmpere(19)&&!vfxVideoSrNeedsAmpere(4),
           "only the streaming family needs Ampere");
@@ -85,9 +86,10 @@ int wmain(int argc,wchar_t** argv){
     // Family + tier <-> stored value.
     for(uint32_t tier=1;tier<=4;++tier){
         check(videoSrQualityFor(VideoSrFamily::Standard,tier)==tier,"standard tiers are 1..4");
+        check(videoSrQualityFor(VideoSrFamily::Deblur,tier)==11+tier,"deblur tiers are 12..15");
         check(videoSrQualityFor(VideoSrFamily::HighBitrate,tier)==15+tier,"high bitrate tiers are 16..19");
         check(videoSrQualityFor(VideoSrFamily::Streaming,tier)==(tier<=2?21u:23u),"streaming has medium and ultra only");
-        for(auto family:{VideoSrFamily::Standard,VideoSrFamily::HighBitrate}){
+        for(auto family:{VideoSrFamily::Standard,VideoSrFamily::Deblur,VideoSrFamily::HighBitrate}){
             const auto q=videoSrQualityFor(family,tier);
             check(videoSrFamily(q)==family&&videoSrTier(q)==tier,"family and tier round trip");
         }
@@ -102,8 +104,8 @@ int wmain(int argc,wchar_t** argv){
         check(s.validate().empty(),"high bitrate base with a streaming second pass");
         auto active=s.activeVideoSettings();
         check(active.dualSrEnabled&&active.dualSrQuality==23&&active.srPrescale==SrPrescale::P1080,"double SR stays active on high bitrate");
-        for(uint32_t bad2:{6u,15u,20u,22u,28u}){auto bad=s;bad.dualSrQuality=bad2;check(!bad.validate().empty(),"second SR must be a stored SR value");}
-        for(uint32_t good2:{0u,kVideoSrFsr,kVideoSrNis,kVideoSrAmf10,kVideoSrAmf11,kVideoSrXess}){auto good=s;good.dualSrQuality=good2;check(good.validate().empty(),"temporal and spatial SR are valid second passes");}
+        for(uint32_t bad2:{6u,11u,20u,22u,29u}){auto bad=s;bad.dualSrQuality=bad2;check(!bad.validate().empty(),"second SR must be a stored SR value");}
+        for(uint32_t good2:{0u,kVideoSrFsr,kVideoSrNis,kVideoSrAmf10,kVideoSrAmf11,kVideoSrXess,kVideoSrFsr4}){auto good=s;good.dualSrQuality=good2;check(good.validate().empty(),"temporal and spatial SR are valid second passes");}
         s.videoSrQuality=4;s.dualSrQuality=17;check(s.validate().empty()&&s.activeVideoSettings().dualSrEnabled,"standard base with a high bitrate second pass");
         s.videoSrQuality=0;check(s.activeVideoSettings().dualSrEnabled,"a DLSS SR base runs double SR");
         s.videoSrQuality=kVideoSrFsr;check(s.activeVideoSettings().dualSrEnabled,"an FSR base runs double SR");
@@ -151,7 +153,116 @@ int wmain(int argc,wchar_t** argv){
         check(sd.enableSr&&!sd.dualSr&&sd.srOutputWidth==3840&&sd.workWidth==2560&&sd.workHeight==1440,"high bitrate supersample: SR to 4K, shrink to 1440p");
         EnhancementSettings same;same.sr=true;same.srTarget=SrTarget::Uhd4K;same.videoSrQuality=19;
         check(!describe(same,3840,2160).enableSr,"Video Effects families do not run at the target size");
-        same.videoSrQuality=4;check(describe(same,3840,2160).enableSr,"standard family restores at the target size");
+        same.videoSrQuality=4;check(!describe(same,3840,2160).enableSr,"standard family bypasses 1:1 without Smart SR (#357)");
+        same.smartSr=true;check(describe(same,3840,2160).enableSr,"standard family runs at 1:1 when Smart SR is enabled");
+        same.smartSr=false;same.videoSrQuality=13;check(describe(same,3840,2160).enableSr,"1:1 AI Deblur family runs at the target size");
+    }
+
+    check(previewDeblurFitsBudget(5.0,4.0,33.367,false),
+          "a light UHD30 medium pass can leave real headroom for Ultra");
+    check(!previewDeblurFitsBudget(10.5,8.9,33.367,false),
+          "UHD30 does not attempt Ultra on a measured slow medium pass");
+    check(!previewDeblurFitsBudget(25.0,4.0,33.367,false),
+          "other active effects consume the same Ultra budget");
+    check(!previewDeblurFitsBudget(5.0,4.0,16.667,false),
+          "the same graph needs more headroom at UHD60");
+    check(!previewDeblurFitsBudget(5.0,0.0,33.367,false),
+          "unmeasured deblur does not qualify");
+    check(previewDeblurFitsBudget(20.0,12.0,33.367,true)&&!previewDeblurFitsBudget(35.0,12.0,33.367,true),
+          "active Ultra is judged by its actual completed workload");
+    // UHD Deblur Ultra admission follows the executed pass and each adapter's
+    // timing budget, including intermediate evaluation sizes.
+    {
+        using veyra::pipeline::EnhanceGraphDesc;
+        constexpr uint32_t nvidia = 0x10de, rtx5070 = 0x2f04;
+        constexpr auto ultra = videoSrQualityFor(VideoSrFamily::Deblur, 4);
+        constexpr auto medium = videoSrQualityFor(VideoSrFamily::Deblur, 2);
+        EnhancementSettings s;
+        s.sr = true;
+        s.videoSrQuality = s.dualSrQuality = ultra;
+        s.srTarget = SrTarget::Uhd4K;
+        StageRequest req;
+        req.sr = true;
+        req.width = 3840;
+        req.height = 2160;
+        req.liveSource = true;
+        EnhanceGraphDesc desc;
+        desc.hdrInput = desc.hdrOutput = true;
+        describeStages(req, s, desc);
+
+        const auto protectedCase = [&](uint32_t vendor, uint32_t device, bool budgetVerified = false) {
+            auto effective = s;
+            return applyPreviewDeblurFallback(req, desc, vendor, device, effective, budgetVerified);
+        };
+        check(protectedCase(nvidia, rtx5070), "RTX 5070 UHD HDR live 1:1 Deblur Ultra requires fallback");
+        check(protectedCase(nvidia, rtx5070, true), "RTX 5070 UHD remains protected with budget headroom");
+        for (uint32_t device : {0x2204u, 0x2786u, 0x2b85u, 0u}) {
+            check(protectedCase(nvidia, device), "NVIDIA UHD Ultra waits for a measured budget on each adapter");
+            check(!protectedCase(nvidia, device, true), "verified budget retains UHD Ultra on other NVIDIA adapters");
+        }
+        check(!protectedCase(0x1002, rtx5070) && !protectedCase(0x8086, rtx5070),
+              "the native NVIDIA Ultra guard leaves other vendors alone");
+        auto effective = s;
+        check(applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective) &&
+              effective.videoSrQuality == medium && effective.dualSrQuality == ultra,
+              "1:1 fallback changes only the active SR pass");
+        check(!applyPreviewDeblurFallback(req, desc, nvidia, rtx5070, effective),
+              "already safe settings do not request another change");
+        describeStages(req, effective, desc);
+        check(desc.enableSr && desc.finalSrQuality() == medium && desc.hdrWorking(),
+              "reprojection retains native HDR deblur at Medium");
+
+        describeStages(req, s, desc);
+        req.stillImage = true;
+        check(!protectedCase(nvidia, rtx5070), "still pictures keep the user's choice");
+        req.stillImage = false;
+        req.exportJob = true;
+        check(!protectedCase(nvidia, rtx5070), "offline export keeps the user's choice");
+        req.exportJob = false;
+        auto disabled = req;
+        disabled.sr = false;
+        describeStages(disabled, s, desc);
+        check(!protectedCase(nvidia, rtx5070), "disabled SR never changes its saved tier");
+
+        req.width = 1920;
+        req.height = 1080;
+        req.liveSource = false;
+        s.srTarget = SrTarget::Uhd4K;
+        s.srOutput = SrOutput::Qhd;
+        s.dualSrEnabled = true;
+        s.srPrescale = SrPrescale::P720;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !desc.dualSr && desc.srInputWidth == 1920 && desc.srInputHeight == 1080 &&
+              desc.srOutputWidth == 1920 && desc.srOutputHeight == 1080 && desc.workWidth == 1920 &&
+              !protectedCase(nvidia, rtx5070), "old 4K Deblur presets use the actual 1080p source");
+        check(s.srTarget == SrTarget::Uhd4K && s.srOutput == SrOutput::Qhd && s.dualSrEnabled,
+              "the native graph keeps saved preferences for other SR algorithms");
+
+        req.exportJob = true;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !desc.dualSr && desc.srInputWidth == 1920 && desc.srOutputWidth == 1920 &&
+              desc.workWidth == 3840 && !protectedCase(nvidia, rtx5070),
+              "export evaluates Deblur in 1080p before resizing to the selected 4K output");
+        req.exportJob = false;
+        req.width = 3840;
+        req.height = 2160;
+        req.liveSource = true;
+        s.srTarget = SrTarget::Qhd;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !desc.dualSr && desc.workWidth == 3840 && protectedCase(nvidia, rtx5070),
+              "a 1440p preference does not bypass the native UHD capture guard");
+
+        req.width = 1920;
+        req.height = 1080;
+        req.liveSource = false;
+        s.videoSrQuality = 2;
+        s.srTarget = SrTarget::Uhd4K;
+        describeStages(req, s, desc);
+        check(desc.enableSr && !desc.dualSr && desc.srInputWidth == 1920 && desc.srOutputWidth == 3840 &&
+              !protectedCase(nvidia, rtx5070), "old secondary Deblur keeps the valid primary upscaling pass");
+        s.dualSrQuality = 3;
+        describeStages(req, s, desc);
+        check(desc.enableSr && desc.dualSr, "switching to an upscaling family reuses the saved dual SR choices");
     }
 
     EnhancementSettings vsr;vsr.sr=true;vsr.videoSrQuality=23;vsr.srTarget=SrTarget::Qhd;
@@ -505,6 +616,163 @@ int wmain(int argc,wchar_t** argv){
         PresetLibrary restored(libraryPath);restored.setIncludeBuiltins(false);
         check(restored.load()&&restored.entries().size()==1&&restored.entries()[0].chain==entry->chain,
               "preset library restores both exclusion modes and both shapes");
+    }
+
+    // FSR SR provider generation (Auto / FSR 3.1 / FSR 4.x) and v45 persistence.
+    {
+        const EnhancementSettings fresh;
+        check(fresh.fsrSrVersion==FsrSrVersion::Auto&&fresh.fsrSrSharpness==0u,
+              "FSR SR defaults to the automatic provider with sharpening off");
+        check(!fresh.usesFsrSr(),"FSR SR is not in use by default");
+        EnhancementSettings base;base.sr=true;base.videoSrQuality=kVideoSrFsr;
+        check(base.usesFsrSr(),"an FSR base pass uses FSR SR");
+        EnhancementSettings secondFsr;secondFsr.sr=true;secondFsr.videoSrQuality=4;secondFsr.dualSrEnabled=true;secondFsr.dualSrQuality=kVideoSrFsr;
+        check(secondFsr.usesFsrSr(),"an FSR second pass uses FSR SR");
+        auto noSr=base;noSr.sr=false;check(!noSr.usesFsrSr(),"without SR there is no FSR SR pass");
+        EnhancementSettings other;other.sr=true;other.videoSrQuality=19;check(!other.usesFsrSr(),"a Video Effects pass is not FSR SR");
+        auto notDual=secondFsr;notDual.dualSrEnabled=false;check(!notDual.usesFsrSr(),"an FSR second pass only counts when double SR is enabled");
+        auto bad=base;bad.fsrSrVersion=FsrSrVersion(kFsrSrVersionCount);check(!bad.validate().empty(),"an unknown FSR SR version is rejected");
+        bad=base;bad.fsrSrVersion=FsrSrVersion(7);check(!bad.validate().empty(),"a value past the enum is rejected");
+        bad=base;bad.fsrSrSharpness=101u;check(!bad.validate().empty(),"sharpening above 100 percent is rejected");
+        for(auto mode:{FsrSrVersion::Auto,FsrSrVersion::Fsr31,FsrSrVersion::Fsr4}){
+            for(uint32_t sharp:{0u,25u,100u}){auto good=base;good.fsrSrVersion=mode;good.fsrSrSharpness=sharp;
+                check(good.validate().empty(),"every version and sharpening percentage in range is valid");}
+        }
+        auto idle=other;idle.fsrSrVersion=FsrSrVersion::Fsr4;idle.fsrSrSharpness=75u;
+        const auto idleActive=idle.activeVideoSettings();
+        check(idleActive.fsrSrVersion==FsrSrVersion::Auto&&idleActive.fsrSrSharpness==0u,"without an FSR SR pass the values are inactive");
+        auto live=base;live.fsrSrVersion=FsrSrVersion::Fsr4;live.fsrSrSharpness=60u;
+        const auto liveActive=live.activeVideoSettings();
+        check(liveActive.fsrSrVersion==FsrSrVersion::Fsr4&&liveActive.fsrSrSharpness==60u,"with an FSR SR pass the values stay active");
+        auto sharper=base;sharper.fsrSrVersion=FsrSrVersion::Fsr4;sharper.fsrSrSharpness=25u;
+        auto sharper2=sharper;sharper2.fsrSrSharpness=90u;
+        check(sharper.sameVideoConfiguration(sharper2),"a sharpening-only change keeps the graph configuration");
+        check(!sharper.sameActiveVideoParameters(sharper2),"a sharpening-only change still reaches the running graph");
+        auto newer=sharper;newer.fsrSrVersion=FsrSrVersion::Fsr31;
+        check(!sharper.sameVideoConfiguration(newer),"a provider version change rebuilds the graph");
+        check(!sharper.sameActiveVideoParameters(newer),"a provider version change reaches the running graph");
+        // A failed FSR 4 keeps upscaling on FSR 3.1 instead of turning SR off.
+        auto failed=base;failed.fsrSrVersion=FsrSrVersion::Fsr4;
+        check(disableFailedBackend(failed,FailedBackend::Sr)&&failed.sr&&failed.fsrSrVersion==FsrSrVersion::Fsr31,
+              "a failed FSR 4 downgrades to FSR 3.1 and keeps SR running");
+        auto failed31=base;failed31.fsrSrVersion=FsrSrVersion::Fsr31;
+        check(disableFailedBackend(failed31,FailedBackend::Sr)&&!failed31.sr,"a failed FSR 3.1 disables SR");
+        auto failedAuto=base;
+        check(disableFailedBackend(failedAuto,FailedBackend::Sr)&&!failedAuto.sr,"a failed automatic FSR SR disables SR");
+        auto failedOther=other;failedOther.fsrSrVersion=FsrSrVersion::Fsr4;
+        check(disableFailedBackend(failedOther,FailedBackend::Sr)&&!failedOther.sr,
+              "without an FSR SR pass a failed SR is not downgraded to FSR 3.1");
+
+        // PresetStore v45 sidecar (.fsr-sr-ver): preserves prior files and rejects invalid enums.
+        auto fsrVersion=fsrSecond;fsrVersion.fsrSrVersion=FsrSrVersion::Fsr4;fsrVersion.fsrSrSharpness=50u;
+        const auto flatPath=root/L"fsr-sr-ver.txt";
+        PresetStore flat(flatPath);
+        check(flat.load()&&flat.put(L"plain",EnhancementSettings{}),"settings preset without FSR SR version");
+        const auto flatOld=files(flatPath);
+        check(!bytes(flatPath).starts_with("VEYRA_PRESETS 45\n"),"default FSR SR version does not bump to v45");
+        check(flat.put(L"fsr4",fsrVersion)&&kept(flatOld,files(flatPath))&&
+              bytes(sidecar(flatPath,L".fsr-sr-ver")).starts_with("VEYRA_PRESETS 45\n"),
+              "an explicit FSR SR version writes v45 to .fsr-sr-ver and keeps the older file intact");
+        PresetStore flatReader(flatPath);
+        check(flatReader.load()&&flatReader.entries().size()==2&&
+              flatReader.entries()[1].settings.fsrSrVersion==FsrSrVersion::Fsr4&&
+              flatReader.entries()[1].settings.fsrSrSharpness==50u,
+              "v45 restores the provider version and sharpening percentage");
+        const auto validV45=bytes(sidecar(flatPath,L".fsr-sr-ver"));
+        const std::string tail=" 2\n";
+        check(validV45.rfind(tail)!=std::string::npos,"v45 appends the provider version enum");
+        auto tampered=validV45;tampered.replace(tampered.rfind(tail),tail.size()," 3\n");
+        {std::ofstream out(root/L"fsr-bad-version.txt",std::ios::binary);out<<tampered;}
+        PresetStore badVersion(root/L"fsr-bad-version.txt");
+        check(!badVersion.load(),"an FSR SR version past the enum is rejected on load");
+    }
+
+    // Intel Arc FSR4 ML upscaling (kVideoSrFsr4 = 28): contract and v45/v33/v28 persistence.
+    {
+        check(kVideoSrFsr4==28u&&validVideoSrQuality(kVideoSrFsr4)&&lowResolutionMotionSr(kVideoSrFsr4)&&
+              temporalVideoSr(kVideoSrFsr4)&&videoSrRunsOn(kVideoSrFsr4,false,false),
+              "kVideoSrFsr4 = 28 is a valid temporal low-resolution-motion SR ID");
+        EnhancementSettings fsr4;fsr4.sr=true;fsr4.videoSrQuality=kVideoSrFsr4;fsr4.srTarget=SrTarget::Uhd4K;
+        StageRequest req;req.sr=true;req.width=1280;req.height=720;req.nvidiaAdapter=false;req.amdAdapter=false;
+        veyra::pipeline::EnhanceGraphDesc desc;
+        check(describeStages(req,fsr4,desc).srApplied&&desc.enableSr&&desc.videoSrQuality==kVideoSrFsr4,
+              "single-pass FSR4 SR plans on an Intel adapter");
+        auto dual=fsr4;dual.videoSrQuality=kVideoSrNis;dual.dualSrEnabled=true;dual.dualSrQuality=kVideoSrFsr4;
+        dual.srPrescale=SrPrescale::P1080;
+        check(describeStages(req,dual,desc).dualSrApplied&&desc.enableSr&&desc.dualSrQuality==kVideoSrFsr4,
+              "FSR4 SR plans as the second pass of double SR");
+        req.stillImage=true;
+        check(!dualSrRuns(dual,false,true,false)&&!describeStages(req,dual,desc).dualSrApplied,
+              "still images exclude FSR4 from double SR");
+
+        const auto flatPath=root/L"fsr4-arc.txt";
+        PresetStore flat(flatPath);
+        check(flat.put(L"older",EnhancementSettings{}),"save a pre-FSR4 flat preset");
+        const auto flatOld=files(flatPath);
+        check(flat.put(L"FSR4",fsr4)&&flat.put(L"FSR4 dual",dual)&&kept(flatOld,files(flatPath))&&
+              bytes(sidecar(flatPath,L".fsr-sr-ver")).starts_with("VEYRA_PRESETS 45\n"),
+              "kVideoSrFsr4 flat presets upgrade to v45 .fsr-sr-ver while keeping prior files intact");
+        PresetStore flatReader(flatPath);
+        check(flatReader.load()&&flatReader.entries().size()==3&&flatReader.entries()[1].settings==fsr4&&
+              flatReader.entries()[2].settings==dual,"kVideoSrFsr4 flat presets round-trip both passes");
+        // A forged v44 header carrying kVideoSrFsr4 must be rejected on load.
+        {
+            const auto singlePath=root/L"fsr4-single.txt";
+            PresetStore single(singlePath);
+            check(single.put(L"FSR4",fsr4),"write single v45 FSR4 preset");
+            auto forged=bytes(sidecar(singlePath,L".fsr-sr-ver"));
+            const auto hdrPos=forged.find("VEYRA_PRESETS 45\n");
+            const auto tailPos=forged.rfind(" 0\n");
+            if(hdrPos==0&&tailPos!=std::string::npos){
+                forged.replace(tailPos,3,"\n");
+                forged.replace(0,17,"VEYRA_PRESETS 44\n");
+            }
+            {std::ofstream out(root/L"fsr4-forged-v44.txt",std::ios::binary);out<<forged;}
+            PresetStore forgedReader(root/L"fsr4-forged-v44.txt");
+            check(!forgedReader.load(),"a v44 preset carrying kVideoSrFsr4 = 28 is rejected");
+        }
+
+        const auto sessionPath=root/L"fsr4-arc.session";
+        ChainSessionStore sessionWriter(sessionPath);
+        auto oldSession=std::make_unique<ChainSession>(ChainSession::initial({}));
+        check(sessionWriter.save(*oldSession),"save a pre-FSR4 session");
+        const auto sessionOld=files(sessionPath);
+        auto fsr4Session=std::make_unique<ChainSession>(ChainSession::initial(fsr4));
+        check(fsr4Session->select(ChainMode::Node),"initialize FSR4 node mode");
+        auto editor=std::make_shared<NodeEditorDocument>();
+        editor->nodes=fsr4Session->configurations[1].chain;editor->globals=ChainGlobalSettings::capture(dual);
+        check(editor->layout.initialize(editor->nodes).accepted,"initialize FSR4 editor document");
+        fsr4Session->configurations[1].editor=editor;
+        check(sessionWriter.save(*fsr4Session)&&kept(sessionOld,files(sessionPath))&&
+              bytes(sidecar(sessionPath,L".fsr-sr-ver")).starts_with("VEYRA_CHAIN_SESSION 28\n"),
+              "kVideoSrFsr4 session upgrades to v28 .fsr-sr-ver");
+        ChainSessionStore sessionReader(sessionPath);
+        auto restoredSession=std::make_unique<ChainSession>();
+        check(sessionReader.load(*restoredSession)&&*restoredSession==*fsr4Session,
+              "kVideoSrFsr4 session restores list and editor values");
+
+        const auto libraryPath=root/L"fsr4-arc.library";
+        PresetLibrary library(libraryPath);library.setIncludeBuiltins(false);
+        auto entry=std::make_unique<PresetEntry>();entry->name=L"older";entry->chain=toChain(EnhancementSettings{});
+        check(library.put(*entry),"save a pre-FSR4 library");
+        const auto libraryOld=files(libraryPath);
+        entry->name=L"FSR4";entry->chain=toChain(fsr4);entry->globals=ChainGlobalSettings::capture(fsr4);
+        auto draft=std::make_unique<PresetEntry>();draft->name=L"FSR4 editor";draft->kind=ChainMode::Node;
+        draft->nodeConfiguration=fsr4Session->configurations[1];draft->chain=draft->nodeConfiguration->chain;
+        check(library.put(*entry)&&library.put(*draft)&&kept(libraryOld,files(libraryPath))&&
+              bytes(sidecar(libraryPath,L".fsr-sr-ver")).starts_with("VEYRA_PRESET_LIBRARY 33\n"),
+              "kVideoSrFsr4 library upgrades to v33 .fsr-sr-ver");
+        PresetLibrary libraryReader(libraryPath);libraryReader.setIncludeBuiltins(false);
+        check(libraryReader.load()&&libraryReader.entries().size()==3&&
+              libraryReader.entries()[1]==*entry&&libraryReader.entries()[2]==*draft,
+              "kVideoSrFsr4 library restores list and editor entries");
+        const auto exported=root/L"fsr4-arc.vpreset";
+        check(library.exportEntry(2,exported)&&bytes(exported).starts_with("VEYRA_PRESET_LIBRARY 33\n"),
+              "standalone kVideoSrFsr4 export declares v33");
+        PresetLibrary imported(root/L"fsr4-arc-imported.library");imported.setIncludeBuiltins(false);
+        std::wstring importedName;
+        check(imported.importFile(exported,importedName)&&imported.entries().size()==1&&
+              imported.entries()[0]==*draft,"standalone kVideoSrFsr4 import restores the editor preset");
     }
 
     std::cout<<"Video AI settings "<<checks<<" checks, "<<failures<<" failures\n";return failures?1:0;

@@ -20,6 +20,8 @@ struct SessionInbox::Shared {
     bool hardwareDecode=false,decodeFallback=false,decodeConfirmed=false;
     VideoProfile requestedProfile;
     LoginPinPrompt loginPin;
+    bool loginPinAccepted=false;
+    bool dataConnecting=false;
     std::atomic<bool> pinQueued=false;
     std::array<char,4> pin{};
     void clearPin(){
@@ -44,6 +46,7 @@ SessionInbox::Token SessionInbox::begin(HostTime origin){
     ++s.generation;s.video.begin(s.generation);s.audio.begin(s.generation);s.origin=origin;s.state=SessionState::Connecting;s.accepting=true;s.error=0;
     s.lastVideo=s.lastAudio=s.decodeStart=s.lastDecoded=0;s.decodedFrames=s.receivedBytes=s.framesLost=s.referenceRecoveryEvents=0;
     s.hardwareDecode=s.decodeFallback=s.decodeConfirmed=false;
+    s.resetLoginPin();s.loginPinAccepted=false;s.dataConnecting=false;
     s.received.clear();s.decoded.clear();s.decodeTimes.clear();s.ingressWait.clear();
     return Token{shared_,s.generation};
 }
@@ -89,6 +92,8 @@ SessionInbox::Snapshot SessionInbox::snapshot()const{
     result.hardwareDecode=s.hardwareDecode;result.decodeFallback=s.decodeFallback;result.decodeConfirmed=s.decodeConfirmed;
     result.requestedProfile=s.requestedProfile;
     result.loginPin=s.loginPin;
+    result.loginPinAccepted=s.loginPinAccepted;
+    result.dataConnecting=s.dataConnecting;
     result.ratesReady=now-s.origin>=10000000;
     for(const auto& v:s.received)if(v.time>now-10000000){++result.receivedFps;result.videoMbps+=v.value*8/1000000;}
     for(const auto& v:s.decoded)if(v.time>now-10000000)++result.decodedFps;
@@ -117,18 +122,36 @@ void SessionInbox::Token::connected()const noexcept{
         if(s->state==SessionState::Connecting||s->state==SessionState::LoginPinRequired){
             s->resetLoginPin();s->state=SessionState::WaitingFirstFrame;
         }
+        s->dataConnecting=false;
     }catch(...){}
 }
 void SessionInbox::Token::loginPinRequired(bool incorrect)const noexcept{
     try{auto s=shared_.lock();if(!s)return;std::lock_guard l(s->mutex);if(!s->current(generation_))return;
         if(s->state!=SessionState::Connecting&&s->state!=SessionState::LoginPinRequired)return;
-        s->resetLoginPin();s->state=SessionState::LoginPinRequired;
+        s->resetLoginPin();s->state=SessionState::LoginPinRequired;s->loginPinAccepted=false;s->dataConnecting=false;
         s->loginPin={nextLoginPinRequest.fetch_add(1,std::memory_order_relaxed),incorrect};
+    }catch(...){}
+}
+void SessionInbox::Token::loginPinAccepted()const noexcept{
+    try{auto s=shared_.lock();if(!s)return;std::lock_guard l(s->mutex);if(!s->current(generation_))return;
+        // The console also sends login success for sessions without a PIN.
+        if(s->state!=SessionState::LoginPinRequired&&!s->loginPin.requestId)return;
+        s->resetLoginPin();s->loginPinAccepted=true;
+        if(s->state==SessionState::LoginPinRequired)s->state=SessionState::Connecting;
+    }catch(...){}
+}
+void SessionInbox::Token::dataChannelConnecting(bool connecting)const noexcept{
+    try{auto s=shared_.lock();if(!s)return;std::lock_guard l(s->mutex);if(!s->current(generation_))return;
+        s->dataConnecting=connecting;
+        // Advancing to a data handshake must not keep the UI or watchdog in PIN entry.
+        if(connecting&&s->state==SessionState::LoginPinRequired){
+            s->resetLoginPin();s->state=SessionState::Connecting;
+        }
     }catch(...){}
 }
 void SessionInbox::Token::failed(int code)const noexcept{
     try{auto s=shared_.lock();if(!s)return;std::lock_guard l(s->mutex);if(!s->current(generation_))return;
-        s->error=code;s->state=SessionState::Failed;s->accepting=false;s->resetLoginPin();s->video.close();s->audio.close();
+        s->error=code;s->state=SessionState::Failed;s->accepting=false;s->resetLoginPin();s->dataConnecting=false;s->video.close();s->audio.close();
     }catch(...){}
 }
 void SessionInbox::decoderBackend(bool hardware,bool fallback){

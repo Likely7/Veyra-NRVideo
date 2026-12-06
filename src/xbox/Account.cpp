@@ -279,6 +279,14 @@ StreamingAccess Account::streamingAccess() {
     return fetchStreamingAccess(*http_);
 }
 
+StreamingAccess Account::refreshStreamingAccess() {
+    {
+        std::lock_guard lock(mutex_);
+        streaming_.reset();
+    }
+    return streamingAccess();
+}
+
 std::optional<StreamingAccess> Account::tryRenewStreamingAccess(std::string_view previousToken, HttpsTransport& transport) {
     std::unique_lock lock(mutex_, std::try_to_lock);
     if (!lock) return std::nullopt;

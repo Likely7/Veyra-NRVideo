@@ -16,11 +16,14 @@ import QtQuick.Shapes
 
 VPage {
     id: root
+    property real topChromeInset: 0
+    dragStripHeight: 14 + root.topChromeInset
     property alias videoBackgroundHost: videoArea
     signal requestPage(string page)
     signal requestDialog(string key)
     signal requestInspector(int nodeIndex, string nodeType)
     signal requestFullscreen()
+    signal requestNrTuning(int nodeIndex, string initialTab)
 
     // Fullscreen quick-adjust (Home, Main.qml): only the canvas is shown, as a
     // panel along the bottom of the picture, cut out of the native video window.
@@ -45,10 +48,10 @@ VPage {
     readonly property bool shortLayout: height < 400
     readonly property real minimumVideoCardHeight: shortLayout ? statsBar.height + 44 : 180
     readonly property real maximumVideoCardHeight:
-        Math.max(minimumVideoCardHeight, height - 28 - 10 - (shortLayout ? 110 : 200))
+        Math.max(minimumVideoCardHeight, height - 28 - root.topChromeInset - 10 - (shortLayout ? 110 : 200))
     readonly property real videoCardHeight: Math.max(statsBar.height + 1,
         Math.min(root.videoHeight, maximumVideoCardHeight))
-    readonly property rect videoViewport: Qt.rect(14, 14, Math.max(1, root.width - 28),
+    readonly property rect videoViewport: Qt.rect(14, 14 + root.topChromeInset, Math.max(1, root.width - 28),
         Math.max(1, root.videoCardHeight - statsBar.height))
     // Where a node picked from the add menu lands (world coordinates).
     property var addAt: null
@@ -92,7 +95,7 @@ VPage {
         case "protection": return "#8A8A96"
         case "nr-stabilizer": return "#5DCCA1"
         case "video-hdr": return "#FFB547"
-        case "frame-generation": case "dlss-fg": case "xess-fg": case "fsr3-fg": case "fsr4-fg": case "vfg-fg": case "anr-fg": case "amdfrc-fg": case "rife-fg": return "#3DDC84"
+        case "frame-generation": case "dlss-fg": case "xess-fg": case "fsr3-fg": case "fsr4-fg": case "vfg-fg": case "amdvfg-fg": case "anr-fg": case "amdfrc-fg": case "rife-fg": return "#3DDC84"
         }
         return "#55555C"
     }
@@ -117,8 +120,17 @@ VPage {
     }
     // Delete (the key) removes the marked nodes, or the selected one. Frame
     // generation stays: it is pinned to the end and can only be switched off.
+    // The Delete key and the menu ask first: there is no undo for the chain.
     function deleteSelected() {
         const ids = marked.length > 0 ? marked.slice() : (selectedId > 1 ? [selectedId] : [])
+        const removable = ids.filter(id => { const n = veyra.chain.find(x => x.id === id); return n && !n.mustBeLast })
+        if (removable.length === 0) { removeIds(ids); return }
+        const single = removable.length === 1 ? veyra.chain.find(x => x.id === removable[0]) : null
+        if (single) destroyConfirm.askRemove(single.label || qsTr("节点"), nodeDeleteNote, () => removeIds(ids))
+        else destroyConfirm.ask(qsTr("删除 %1 个节点？").arg(removable.length), nodeDeleteNote, qsTr("删除"), () => removeIds(ids))
+    }
+    readonly property string nodeDeleteNote: qsTr("节点的全部参数会一起删除，无法撤销。")
+    function removeIds(ids) {
         let removed = 0, pinned = 0
         for (const id of ids) {
             const n = veyra.chain.find(x => x.id === id)
@@ -370,7 +382,10 @@ VPage {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.margins: 14
+        anchors.leftMargin: 14
+        anchors.rightMargin: 14
+        anchors.bottomMargin: 14
+        anchors.topMargin: 14 + root.topChromeInset
         spacing: 0
         states: State {
             name: "overlay"
@@ -420,7 +435,7 @@ VPage {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: root.shortLayout ? 40 : (compact ? 72 : 40) + nodeStatus.implicitHeight + 8
+                height: root.shortLayout ? 40 : (compact ? 72 : 40) + 28 + 8
                 color: Theme.card
 
                 GridLayout {
@@ -453,11 +468,19 @@ VPage {
                         iconName: (veyra.running && !veyra.paused) ? "pause" : "play"
                         onClicked: veyra.togglePlayPause()
                     }
-                    VButton { Layout.row: 0; Layout.column: 2; icon: true; iconName: "back10"; onClicked: veyra.seekBy(-10) }
+                    Ps5StreamStopButton {
+                        id: stopStream
+                        Layout.row: 0; Layout.column: 2
+                        backend: veyra
+                        ghost: false
+                        onRequestStop: root.requestDialog("ps5-stop")
+                    }
+                    VButton { Layout.row: 0; Layout.column: 2; visible: !stopStream.visible; icon: true; iconName: "back10"; onClicked: veyra.seekBy(-10) }
                     VButton { Layout.row: 0; Layout.column: 3; icon: true; iconName: "fwd10"; onClicked: veyra.seekBy(10) }
 
                     // .nv-stats: each entry separated by a hairline, mono numbers.
                     Flickable {
+                        id: statsScroll
                         objectName: "node-stats-scroll"
                         visible: !root.shortLayout
                         Layout.row: statsBar.compact ? 1 : 0
@@ -479,20 +502,24 @@ VPage {
                         RowLayout {
                         id: statItems
                         height: parent.height
-                        spacing: 0
+                        spacing: 6
                         Repeater {
                             id: statRepeater
                             model: [
-                                { k: qsTr("输入"), v: veyra.sourceSummary, hi: false },
-                                { k: qsTr("输出"), v: veyra.outputSummary.length > 0 ? veyra.outputSummary : qsTr("未测"), hi: false },
-                                { k: veyra.submitFpsLabel + " fps", v: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测"), hi: true },
-                                { k: qsTr("1% low"), v: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—", hi: false },
-                                { k: qsTr("待呈现"), v: veyra.queuedFramesKnown ? veyra.queuedFrames.toFixed(0) + qsTr(" 帧") : qsTr("未测"), hi: false }
+                                { k: qsTr("输入"), v: veyra.sourceSummary, hi: false, tip: "" },
+                                { k: qsTr("输出"), v: veyra.outputSummary.length > 0 ? veyra.outputSummary : qsTr("未测"), hi: false, tip: "" },
+                                { k: veyra.submitFpsLabel, v: veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : qsTr("未测"), hi: false, tip: "" },
+                                { k: qsTr("上屏"), v: veyra.scanoutFpsKnown ? veyra.scanoutFps.toFixed(1) : "—", hi: true, tip: veyra.scanoutFpsHint },
+                                { k: qsTr("1% low"), v: veyra.scanoutLowFpsKnown ? veyra.scanoutLowFps.toFixed(1) : "—", hi: false, tip: veyra.scanoutLowFpsHint },
+                                { k: qsTr("待呈现"), v: veyra.queuedFramesKnown ? veyra.queuedFrames.toFixed(0) + qsTr(" 帧") : qsTr("未测"), hi: false, tip: "" }
                             ]
                             delegate: RowLayout {
                                 required property var modelData
                                 required property int index
                                 spacing: 5
+                                HoverHandler { id: statItemHover }
+                                ToolTip.visible: statItemHover.hovered && modelData.tip.length > 0 && statsScroll.contentWidth <= statsScroll.width
+                                ToolTip.text: modelData.tip
                                 Rectangle {
                                     implicitWidth: 1; implicitHeight: 12
                                     color: Theme.stroke
@@ -506,7 +533,7 @@ VPage {
                                 }
                                 Text {
                                     text: modelData.v.length > 0 ? modelData.v : "—"
-                                    color: modelData.hi && veyra.submitFpsKnown ? Theme.ok : Theme.t1
+                                    color: modelData.hi && veyra.scanoutFpsKnown ? Theme.ok : Theme.t1
                                     font.family: Theme.fontMono
                                     font.pixelSize: modelData.hi ? 14 : 12
                                     font.weight: Font.DemiBold; font.variableAxes: Theme.axesDemiBold
@@ -561,10 +588,15 @@ VPage {
                     ProPage.StatusSummary {
                         id: nodeStatus
                         visible: !root.shortLayout
+                        compact: true
+                        clip: true
                         Layout.row: statsBar.compact ? 2 : 1
                         Layout.column: 0
                         Layout.columnSpan: statsBar.compact ? 8 : 9
                         Layout.fillWidth: true
+                        Layout.preferredHeight: 28
+                        Layout.minimumHeight: 28
+                        Layout.maximumHeight: 28
                         Layout.bottomMargin: 4
                     }
                 }
@@ -582,7 +614,7 @@ VPage {
                 anchors.top: parent.top
                 anchors.topMargin: 3
                 width: 40; height: 4; radius: 4
-                color: splitHover.hovered ? Theme.accent : Qt.rgba(1, 1, 1, 0.18)
+                color: splitHover.hovered ? Theme.accent : Theme.tint(0.18)
             }
             HoverHandler { id: splitHover; cursorShape: Qt.SizeVerCursor }
             // Drag to share the height between the picture and the canvas: the
@@ -633,12 +665,13 @@ VPage {
             Canvas {
                 id: canvasGrid
                 anchors.fill: parent
+                Connections { target: Theme; function onPaletteNameChanged() { canvasGrid.requestPaint() } }
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
                     const step = 22 * root.zoom
                     if (step < 5) return
-                    ctx.fillStyle = Qt.rgba(1, 1, 1, 0.08)
+                    ctx.fillStyle = Theme.tint(Theme.light ? 0.14 : 0.08)
                     const ox = ((root.panX % step) + step) % step
                     const oy = ((root.panY % step) + step) % step
                     for (let x = ox; x < width; x += step)
@@ -681,7 +714,7 @@ VPage {
                         const a = root.endpoint(edge.from, true), b = root.endpoint(edge.to, false)
                         if (!a || !b) continue
                         const hot = edge.from === root.hotFrom && edge.to === root.hotTo
-                        ctx.strokeStyle = hot ? (Theme.dusk ? Theme.accent : "#FF8A3D") : "#8291AA"; ctx.lineWidth = (hot ? 4 : 2) / root.zoom
+                        ctx.strokeStyle = hot ? Theme.accent : (Theme.light ? "#64748B" : "#8291AA"); ctx.lineWidth = (hot ? 4 : 2) / root.zoom
                         curve(a, b)
                     }
                     // Rubber band from the chosen output port to the pointer.
@@ -689,7 +722,7 @@ VPage {
                         const a = root.endpoint(root.wireFrom, true)
                         if (a) {
                             ctx.setLineDash([6 / root.zoom, 4 / root.zoom])
-                            ctx.strokeStyle = Theme.dusk ? Theme.accent : "#FF8A3D"; ctx.lineWidth = 2 / root.zoom
+                            ctx.strokeStyle = Theme.accent; ctx.lineWidth = 2 / root.zoom
                             curve(a, root.pointerWorld)
                             ctx.setLineDash([])
                         }
@@ -751,6 +784,18 @@ VPage {
                             visible: veyra.opticalFlowChoice === 1
                             NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 性能档（宽高减半）") }
                             VSwitch { objectName: "node-amd-half"; checked: veyra.amdFlowHalf; onToggled: checked => veyra.amdFlowHalf = checked }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 1
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("建筑/周期纹理稳流") }
+                            VSwitch { objectName: "node-amd-flow-pyramid"; checked: veyra.amdFlowPyramid; onToggled: checked => veyra.amdFlowPyramid = checked }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: veyra.opticalFlowChoice === 1
+                            NodeLabel { Layout.fillWidth: true; text: qsTr("AMD 前景稳流") }
+                            VSwitch { objectName: "node-amd-flow-object"; checked: veyra.amdFlowObject; onToggled: checked => veyra.amdFlowObject = checked }
                         }
                         DedupModeRow { backend: veyra; namePrefix: "node"; showHelp: false }
                         Text {
@@ -1013,6 +1058,52 @@ VPage {
                 border.color: Theme.accent
             }
 
+            // Empty node canvas quick onboarding card: guides first-time visitors without blocking interaction.
+            Rectangle {
+                id: emptyCanvasGuide
+                objectName: "node-empty-guide"
+                visible: veyra.chain.length === 0 && !root.shortLayout
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: canvasTools.top
+                anchors.bottomMargin: 16
+                z: 4
+                width: Math.min(parent.width - 48, emptyGuideRow.implicitWidth + 28)
+                height: emptyGuideRow.implicitHeight + 20
+                radius: 12
+                color: Theme.shade(20, 20, 24, 0.90)
+                border.width: 1
+                border.color: Theme.stroke2
+                RowLayout {
+                    id: emptyGuideRow
+                    anchors.centerIn: parent
+                    spacing: 12
+                    VIcon { name: "sparkles"; size: 16; color: Theme.accent }
+                    Text {
+                        text: qsTr("节点图当前为空 · 添加效果节点自由串联，或切回列表模式")
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsSmall
+                    }
+                    VButton {
+                        primary: true
+                        iconName: "plus"
+                        text: qsTr("添加首个节点")
+                        onClicked: {
+                            root.addAt = Qt.point((canvasCard.width / 2 - root.panX) / root.zoom - root.cardWidth / 2,
+                                                  (canvasCard.height / 3 - root.panY) / root.zoom)
+                            addMenu.openAt(toolsAdd, "up")
+                        }
+                    }
+                    VButton {
+                        text: qsTr("切回列表模式")
+                        onClicked: {
+                            veyra.nodeMode = 0
+                            if (veyra.nodeMode === 0) root.requestPage("pro")
+                        }
+                    }
+                }
+            }
+
             // .canvas-tools: 适配视图 · 自动排列 | 添加节点 | chain summary.
             Rectangle {
                 id: canvasTools
@@ -1115,7 +1206,7 @@ VPage {
                             height: parent.height
                             width: Math.round(telemetryWidth.value)
                             radius: 4
-                            color: modelData.measured ? modelData.color : Qt.rgba(1, 1, 1, 0.12)
+                            color: modelData.measured ? modelData.color : Theme.tint(0.12)
                             VTelemetryValue {
                                 id: telemetryWidth
                                 targetValue: timingStrip.widthOf(timingSegment.modelData)
@@ -1152,7 +1243,7 @@ VPage {
                         radius: 4
                         color: "transparent"
                         border.width: 1
-                        border.color: Qt.rgba(1, 1, 1, 0.12)
+                        border.color: Theme.tint(0.12)
                         clip: true
                         Text {
                             anchors.centerIn: parent
@@ -1266,8 +1357,8 @@ VPage {
             onFinished: { const f = card.dieDone; card.dieDone = null; if (f) f() }
         }
         border.width: willDetach || root.marked.indexOf(node.id) >= 0 ? 2 : 1
-        border.color: willDetach ? Theme.err : root.selectedId === node.id ? "#FFFFFF"
-                    : root.marked.indexOf(node.id) >= 0 ? Theme.accent : Qt.rgba(1, 1, 1, 0.1)
+        border.color: willDetach ? Theme.err : root.selectedId === node.id ? Theme.t1
+                    : root.marked.indexOf(node.id) >= 0 ? Theme.accent : Theme.tint(0.12)
         Behavior on border.color { ColorAnimation { duration: Theme.d(200) } }
         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
 
@@ -1341,7 +1432,13 @@ VPage {
                 // .bnode .bh: linear-gradient(90deg, hue 55 % into the card
                 // colour, hue 18 %), per node type.
                 readonly property color hue: root.hueOf(card.node.type)
-                function mix(a) { return Qt.rgba(hue.r * a + 0.114 * (1 - a), hue.g * a + 0.114 * (1 - a), hue.b * a + 0.133 * (1 - a), 1) }
+                function mix(a) {
+                    if (Theme.light) {
+                        const t = a * 0.34
+                        return Qt.rgba(hue.r * t + 0.96 * (1 - t), hue.g * t + 0.97 * (1 - t), hue.b * t + 0.99 * (1 - t), 1)
+                    }
+                    return Qt.rgba(hue.r * a + 0.114 * (1 - a), hue.g * a + 0.114 * (1 - a), hue.b * a + 0.133 * (1 - a), 1)
+                }
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: head.mix(0.55) }
@@ -1405,7 +1502,7 @@ VPage {
                     }
                     Rectangle {
                         width: 8; height: 8; radius: 4
-                        color: card.node.enabled ? "#FFFFFF" : Qt.rgba(1, 1, 1, 0.35)
+                        color: card.node.enabled ? Theme.t1 : Theme.tint(0.35)
                     }
                     Text {
                         Layout.fillWidth: true
@@ -1498,6 +1595,7 @@ VPage {
                 layerData: card.nr || ({index: card.node.index, sizePolicy: 0, intensity: 0, tone: 0, structure: 0, skin: -1, style: 0, autoMask: false, uiCorrection: false, total: 0, darken: 0, brighten: 0, color: 0, luminance: 0, temporal: false})
                 layerCount: veyra.nrLayers.length
                 onEdited: (i, k, v) => veyra.setNrLayerParameter(i, k, v)
+                onOpenTuningRequested: (i, tab) => root.requestNrTuning(i, tab)
             }
         }
         Component {
@@ -1532,7 +1630,8 @@ VPage {
                         objectName: "node-hold-tolerance"
                         implicitWidth: 110
                         valueFromModel: true
-                        from: 0; to: 1; inputScale: 100
+                        // Same range as the list page (ProPage list-hold-tolerance).
+                        from: 0.005; to: 0.10; inputScale: 100
                         value: veyra.nrStabilizerState.tolerance
                         onMoved: value=>veyra.setStabilizerParameter(card.node.index,"tolerance",value)
                     }
@@ -1547,6 +1646,8 @@ VPage {
             id: srEditor
             ColumnLayout {
                 objectName: "node-sr-editor-" + card.node.id
+                id: srControls
+                readonly property bool deblur: veyra.srAlgorithmOf(veyra.videoSrQuality) === "rtx-db"
                 spacing: 6
                 VRow {
                     label: qsTr("超分算法")
@@ -1562,7 +1663,7 @@ VPage {
                     label: qsTr("DLSS 模型")
                     hint: qsTr("K 保留原有模型；M、L 为 DLSS 4.5。L 针对较低输入分辨率，实际画质与耗时取决于片源。")
                     // Also the model of a DLSS SR second pass under double SR.
-                    visible: veyra.videoSrQuality === 0 || (veyra.dualSrEnabled && veyra.dualSrQuality === 0)
+                    visible: veyra.videoSrQuality === 0 || (!srControls.deblur && veyra.dualSrEnabled && veyra.dualSrQuality === 0)
                     enabled: Support.available(veyra, "sr0")
                     VSelect {
                         objectName: "node-dlss-sr-model"
@@ -1684,6 +1785,25 @@ VPage {
                     }
                 }
                 VRow {
+                    label: qsTr("性能优化版")
+                    visible: veyra.fgBackendName === "vfg"
+                    enabled: !veyra.vfgPerfOptimizedLocked && veyra.vfgPerfOptimizedAvailable
+                    opacity: enabled ? 1 : 0.72
+                    hint: veyra.vfgPerfOptimizedLocked
+                        ? qsTr("AMD 显卡固定使用性能优化版（DirectML + HLSL 缓存引擎），不支持关闭")
+                        : !veyra.vfgPerfOptimizedAvailable
+                            ? qsTr("未检测到 DirectML / ONNX Runtime 运行组件，当前自动回退原版 CUDA VFG")
+                            : veyra.vfgPerfOptimized
+                                ? qsTr("默认开启 · 高/中档使用 DirectML + HLSL 缓存引擎（3X 及以上大幅提速、免补丁调节光流分辨率）；关闭可回到原版 CUDA VFG")
+                                : qsTr("已关闭 · 当前使用原版 NVIDIA CUDA VFG；开启后高/中档将改用 DirectML + HLSL 缓存引擎提速")
+                    VSwitch {
+                        objectName: "node-vfg-perf-optimized"
+                        checked: veyra.vfgPerfOptimized
+                        enabled: !veyra.vfgPerfOptimizedLocked && veyra.vfgPerfOptimizedAvailable
+                        onToggled: checked => veyra.vfgPerfOptimized = checked
+                    }
+                }
+                VRow {
                     label: qsTr("DLSS 性能模式")
                     visible: veyra.fgBackendName === "dlss"
                     enabled: veyra.dlssgLiteAvailable
@@ -1694,45 +1814,207 @@ VPage {
                 VRow {
                     label: qsTr("VFG 质量")
                     visible: veyra.fgBackendName === "vfg"
-                    hint: qsTr("高质量更耗时；混合档：每对原帧的中间帧用前一档，其余用后一档")
+                    hint: veyra.vfgPerfOptimizedLocked
+                        ? qsTr("AMD 显卡当前支持 VFG 高档与中档（DirectML + HLSL 性能优化版）")
+                        : qsTr("高质量更耗时；混合档：每对原帧的中间帧用前一档，其余用后一档")
                     VSelect {
                         objectName: "node-vfg-quality"
-                        options: [{id:"0",label:qsTr("低")},{id:"1",label:qsTr("中")},{id:"2",label:qsTr("高")},{id:"3",label:qsTr("高+中")},{id:"4",label:qsTr("高+低")},{id:"5",label:qsTr("中+低")}]
-                        value: options[veyra.vfgQuality].label
+                        options: veyra.vfgQualityChoices
+                        value: {
+                            const cur = String(veyra.vfgQuality)
+                            const hit = options.find(o => o.id === cur)
+                            return hit ? hit.label : (options[0] ? options[0].label : "")
+                        }
                         onPicked: id => veyra.vfgQuality = Number(id)
                     }
                 }
-                VRow {
-                    label: qsTr("VFG 自动调控")
-                    visible: veyra.fgBackendName === "vfg"
-                    enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2
-                    opacity: enabled ? 1 : 0.5
-                    hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效")
-                    VSwitch { objectName: "node-vfg-auto-regulate"; checked: veyra.vfgAutoRegulate; onToggled: checked => veyra.vfgAutoRegulate = checked }
+                Rectangle {
+                    objectName: "node-vfg-ada-lock-banner"
+                    visible: veyra.fgBackendName === "vfg" && !!veyra.vfgAdaMediumLocked
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 4
+                    implicitHeight: nodeVfgAdaLockCol.implicitHeight + 16
+                    radius: Theme.rCtl
+                    color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.13 : 0.14)
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.40 : 0.42)
+                    ColumnLayout {
+                        id: nodeVfgAdaLockCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 4
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            VIcon { name: "alert"; size: 13; color: Theme.warn }
+                            Text {
+                                Layout.fillWidth: true
+                                text: qsTr("已记录 VFG 中档显存故障锁")
+                                color: Theme.warn
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsBody
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            VButton {
+                                objectName: "node-vfg-ada-clear-lock"
+                                text: qsTr("清除锁低记录")
+                                ghost: true
+                                onClicked: if (veyra.clearVfgAdaMediumLock) veyra.clearVfgAdaMediumLock()
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: qsTr("此前检测到当前显卡和驱动运行 VFG 中档时触发 CUDA 显存访问错误，已自动避开中档（保留高档或改用低档）。更新驱动或重启显卡设备后可清除记录重试。")
+                            color: Theme.t2
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsSmall
+                        }
+                    }
+                }
+                Rectangle {
+                    objectName: "node-vfg-ada-caution-banner"
+                    visible: veyra.fgBackendName === "vfg" && !!veyra.isAdaGpu && !veyra.vfgAdaMediumLocked && ((veyra.vfgQuality === 1 && !(veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable)) || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 4
+                    implicitHeight: nodeVfgAdaCautionCol.implicitHeight + 16
+                    radius: Theme.rCtl
+                    color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.10 : 0.11)
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.32 : 0.34)
+                    ColumnLayout {
+                        id: nodeVfgAdaCautionCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 3
+                        RowLayout {
+                            spacing: 6
+                            VIcon { name: "info"; size: 13; color: Theme.warn }
+                            Text {
+                                text: qsTr("RTX 40（Ada）VFG 中档兼容提示")
+                                color: Theme.warn
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsBody
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: qsTr("NVIDIA VFG SDK 1.3.0 的中档模型在部分 RTX 40 冷启动驱动状态下可能触发 CUDA 700 显存故障。建议优先选用「高」「高+低」或「低」档；若中档异常，可在设备管理器重启显卡设备或重启 Veyra 后改用高/低档。")
+                            color: Theme.t2
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsSmall
+                        }
+                    }
+                }
+                Rectangle {
+                    objectName: "node-fg-effective-banner"
+                    visible: (veyra.fgEffectiveBadge || "").length > 0
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 4
+                    implicitHeight: nodeFgEffCol.implicitHeight + 16
+                    radius: Theme.rCtl
+                    color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.13 : 0.14)
+                    border.width: 1
+                    border.color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, Theme.light ? 0.40 : 0.42)
+                    ColumnLayout {
+                        id: nodeFgEffCol
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 3
+                        RowLayout {
+                            spacing: 6
+                            VIcon { name: "alert"; size: 13; color: Theme.warn }
+                            Text {
+                                text: veyra.fgEffectiveBadge || ""
+                                color: Theme.warn
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsBody
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: veyra.fgEffectiveDetail || ""
+                            color: Theme.t2
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsSmall
+                        }
+                    }
                 }
                 VRow {
-                    label: qsTr("自适应倍率")
-                    visible: veyra.fgMultiplier > 2 && (veyra.fgBackendName === "dlss" || veyra.fgBackendName === "anr" || veyra.fgBackendName === "vfg")
-                    hint: qsTr("把所选倍率当上限，按游戏实时帧率逐对选用最接近目标帧率（输出上限或屏幕刷新率）的倍率，游戏掉帧时输出仍保持平稳；不重建补帧 · 默认关闭")
-                    VSwitch { objectName: "node-fg-adaptive"; checked: veyra.fgAdaptive; onToggled: checked => veyra.fgAdaptive = checked }
+                    label: qsTr("VFG 渲染分辨率")
+                    visible: veyra.fgBackendName === "vfg" && (veyra.vfgQuality === 1 || veyra.vfgQuality === 3 || veyra.vfgQuality === 5)
+                    hint: qsTr("提高「中」档内部运动计算分辨率（默认 540p）：720p/864p 可显著消除树叶与文字模糊且低占用；1080p 适合慢镜头，极快镜头下可能缩小运动捕捉范围（支持 RTX 30 / 40 / 50 与 AMD 显卡）")
+                    VSelect {
+                        objectName: "node-vfg-flow-resolution"
+                        options: [
+                            {id:"540", label:qsTr("540p（默认）")},
+                            {id:"720", label:qsTr("720p（高清节能）")},
+                            {id:"864", label:qsTr("864p（推荐甜点）")},
+                            {id:"1080", label:qsTr("1080p（极致清晰）")}
+                        ]
+                        value: {
+                            const cur = String(veyra.vfgFlowResolution)
+                            const hit = options.find(o => o.id === cur)
+                            return hit ? hit.label : options[0].label
+                        }
+                        onPicked: id => veyra.vfgFlowResolution = Number(id)
+                    }
                 }
                 VRow {
-                    label: qsTr("帧节奏修复")
-                    visible: veyra.fgBackendName !== "xess"
-                    hint: qsTr("锁 30 帧但送帧不均（17/50 ms 交替）的主机游戏，补帧前把真实帧排回均匀间隔；只处理能确认是不均匀送帧的情况，最多晚一个采集刷新 · 需自动去重 · 默认关闭")
-                    VSwitch { objectName: "node-pacing-repair"; checked: veyra.pacingRepair; onToggled: checked => veyra.pacingRepair = checked }
+                    label: qsTr("VFG 渲染分辨率")
+                    visible: veyra.fgBackendName === "vfg" && veyra.vfgQuality === 2
+                    readonly property bool nativeDmlScale: veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable
+                    hint: nativeDmlScale
+                        ? qsTr("调节「高」档内部光流短边（性能优化版原生支持，无需修改二进制）：540p 为原画质默认；480p/384p 可显著降低显卡负载")
+                        : qsTr("实验选项：降低「高」档内部光流短边以节省显卡占用（默认 540p 原画质；如发现果冻或鬼影请切回 540p 默认）")
+                    VSelect {
+                        objectName: "node-vfg-high-flow-resolution"
+                        options: parent.nativeDmlScale ? [
+                            {id:"540", label:qsTr("540p（默认）")},
+                            {id:"480", label:qsTr("480p（节能推荐）")},
+                            {id:"448", label:qsTr("448p（省显卡）")},
+                            {id:"416", label:qsTr("416p（轻载）")},
+                            {id:"384", label:qsTr("384p（极速）")}
+                        ] : [
+                            {id:"540", label:qsTr("540p（默认）")},
+                            {id:"480", label:qsTr("480p（节能 · 实验）")},
+                            {id:"448", label:qsTr("448p（省显卡 · 实验）")}
+                        ]
+                        value: {
+                            const cur = String(veyra.vfgHighFlowResolution)
+                            const hit = options.find(o => o.id === cur)
+                            return hit ? hit.label : options[0].label
+                        }
+                        onPicked: id => veyra.vfgHighFlowResolution = Number(id)
+                    }
+                }
+                VRow {
+                    label: qsTr("画面边缘修补")
+                    enabled: veyra.fgBackendName !== "xess"
+                    opacity: enabled ? 1 : 0.45
+                    hint: qsTr("默认关闭 · 高速移动时修补画面四周刚进出画面的内容（重影、错位块），纯 VFG 下采用超轻边缘算法不占光流引擎。XeSS 补帧不支持。")
+                    VSwitch { objectName: "node-fg-border-guard"; checked: veyra.edgeRepair; onToggled: checked => veyra.edgeRepair = checked }
                 }
                 VRow {
                     label: qsTr("补帧运动来源")
                     visible: veyra.fgBackendName !== "vfg"
-                    hint: qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
-                    VSeg { objectName: "node-fg-motion"; options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]; current: String(veyra.fgMotionSource); onPicked: id => veyra.fgMotionSource = Number(id) }
-                }
-                VRow {
-                    label: qsTr("文件播放：严格补帧节奏")
-                    visible: veyra.sourceKind === "file"
-                    hint: qsTr("首张生成帧赶不上显示时间时跳过本组，减少晚帧，可能降低输出帧率。")
-                    VSwitch { checked: veyra.fgStrict; onToggled: checked => veyra.fgStrict = checked }
+                    hint: veyra.amdFlowObjectForcesMotion ? qsTr("AMD 前景稳流已选用光流") :
+                        qsTr("XeSS 默认零运动；FSR 仍有自身的光流计算")
+                    VSeg {
+                        objectName: "node-fg-motion"
+                        enabled: !veyra.amdFlowObjectForcesMotion
+                        options: [{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]
+                        current: String(veyra.fgMotionSource)
+                        onPicked: id => veyra.fgMotionSource = Number(id)
+                    }
                 }
                 NvidiaLowLatencyEditor { namePrefix: "node" }
                 VRow {
@@ -1815,8 +2097,10 @@ VPage {
         onPicked: (i, item) => {
             const index = veyra.nodeIndexForId(targetId)
             if (index < 0) return
-            if (item.id === "delete") root.removeNodeAnimated(targetId)
-            else if (item.id === "reset") veyra.resetNode(targetId)
+            const id = targetId
+            const name = targetNode.label || qsTr("节点")
+            if (item.id === "delete") destroyConfirm.askRemove(name, root.nodeDeleteNote, () => root.removeNodeAnimated(id))
+            else if (item.id === "reset") destroyConfirm.askReset(name, () => veyra.resetNode(id))
             else {
                 const copy = veyra.duplicateNode(targetId)
                 if (copy >= 0) { root.markBorn(veyra.chain[copy].id); root.selectId(veyra.chain[copy].id) }
@@ -1828,7 +2112,10 @@ VPage {
         id: addMenu
         objectName: "node-add-menu"
         title: qsTr("添加节点")
-        items: veyra.effectCatalog.map(e => ({ label: e.label, id: e.id, disabled: e.disabled === true, note: e.note || "", tag: e.experimental ? qsTr("实验") : "", tagKind: e.experimental ? "warn" : "" }))
+        items: {
+            const capabilities = veyra.effectCapabilities
+            return veyra.effectCatalog.map(e => ({ label: e.label, id: e.id, disabled: e.disabled === true, note: e.note || "", tag: e.experimental ? qsTr("实验") : "", tagKind: e.experimental ? "warn" : "" }))
+        }
         onPicked: (i, o) => {
             // The new card's id is only known after it exists; the next id the
             // chain will hand out is one past the largest.
@@ -1866,6 +2153,12 @@ VPage {
             else if (o.act === "capture") veyra.openCaptureDialog()
         }
     }
+    VConfirm {
+        id: destroyConfirm
+        objectName: "node-destroy-confirm"
+        glyph: "trash"
+    }
+
     VConfirm {
         id: returnDialog
         objectName: "node-return-dialog"

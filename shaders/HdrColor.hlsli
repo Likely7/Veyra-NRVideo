@@ -21,13 +21,22 @@ float3 HdrProxy(float3 hdr) {
     return select(c<=.75,c,.75+.25*(1-exp(-5.778*max(c-.75,0))));
 }
 float3 HdrRestore(float3 base,float3 proxy,float3 enhanced) {
-    float3 delta=enhanced-proxy;
-    float y=max(dot(base,float3(.212639,.715169,.072192)),0);
-    float peak=max(max(proxy.r,proxy.g),proxy.b);
-    // Preserve compressed highlights and near-black; never divide by proxy
-    // luminance. Zero delta is an exact identity including wide-gamut colors.
-    float gate=smoothstep(0,.02,y)*(1-smoothstep(.75,.995,peak));
-    return base+clamp(delta,-.5,.5)*(203.0/80.0)*gate;
+    if (all(enhanced == proxy)) return base;
+    const float3 delta = clamp(enhanced - proxy, -0.5, 0.5);
+    const float peak = max(max(proxy.r, proxy.g), proxy.b);
+    // Preserve compressed highlights (>150 nits) and exact zero-delta wide gamut.
+    const float hiGate = 1.0 - smoothstep(0.75, 0.995, peak);
+    const float3 base2020 = HdrTo2020(base);
+    const float3 rawDelta2020 = HdrTo2020(delta * (203.0 / 80.0) * hiGate);
+    const float3 b = max(base2020, 0.0);
+    // Strictly monotonic, BT.2020-non-negative shadow darkening: replaces the old
+    // smoothstep(0, 0.02, y) cliff at 1.6 nits that caused non-monotonic dark rings
+    // and single-channel G/B collapse on stacked HDR NR layers.
+    const float brightFloor = smoothstep(0.0, 0.0005, max(b.r, max(b.g, b.b)));
+    const float3 darkened = b / (1.0 + max(-rawDelta2020, 0.0) / max(b, 1e-5));
+    const float3 brightened = b + max(rawDelta2020, 0.0) * brightFloor;
+    const float3 out2020 = select(rawDelta2020 < 0.0, darkened, brightened);
+    return base + HdrTo709(out2020 - base2020);
 }
 
 // Triangular (TPDF) output dither keyed by the destination pixel. Two

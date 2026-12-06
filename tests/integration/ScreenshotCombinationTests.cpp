@@ -71,7 +71,8 @@ int liveScreenshot(HWND window, const wchar_t* input, const std::filesystem::pat
         const auto replayBefore = engine.replaySnapshot();
         const auto mark = Clock::now();
         const auto mark100ns = std::chrono::duration_cast<std::chrono::nanoseconds>(mark.time_since_epoch()).count() / 100;
-        if (capture) engine.saveFrame(path.wstring());
+        if (capture) engine.saveFrame(path.wstring(), 0,
+            hdr ? veyra::sink::HdrScreenshotMode::HdrOnly : veyra::sink::HdrScreenshotMode::AutoSdr);
         std::cout << "SCREENSHOT_BEGIN capture=" << capture << " host100ns=" << mark100ns
                   << " source=" << head.sourceWidth << 'x' << head.sourceHeight
                   << " vfg=" << vfg << " hdr=" << hdr
@@ -144,8 +145,27 @@ int wmain(int argc,wchar_t** argv){
         for(bool paused:{false,true}){
             if(paused){engine.pause(true);ok=wait([](const auto& s){return s.transport==TransportState::Paused;})&&ok;}
             const auto base=dir/(std::to_wstring(nr)+L"-"+std::to_wstring(hdr)+L"-"+std::to_wstring(paused)+L".png");
-            auto actual=base;const bool hdrOutput=hdr&&veyra::gfx::PresentSink::hdrDisplayActive(window);if(hdrOutput)actual.replace_extension(L".jxr");
-            engine.saveFrame(base.wstring());
+            auto actual=base;const bool hdrOutput=hdr&&veyra::gfx::PresentSink::hdrDisplayActive(window);
+            if(hdrOutput){
+                // Exercise all three HDR screenshot modes (AutoSdr, Both, HdrOnly).
+                const auto sdrPath=dir/(std::to_wstring(nr)+L"-"+std::to_wstring(hdr)+L"-"+std::to_wstring(paused)+L"-sdr.png");
+                engine.saveFrame(sdrPath.wstring(), 0, veyra::sink::HdrScreenshotMode::AutoSdr);
+                const bool sdrSaved=wait([&](const auto& s){return s.savedFramePath==sdrPath.wstring()&&std::filesystem::exists(sdrPath);});
+                veyra::sink::RgbaImage sdrDecoded;
+                ok=sdrSaved&&veyra::sink::loadImage(sdrPath.wstring(),sdrDecoded)&&sdrDecoded.width>0&&sdrDecoded.height>0&&ok;
+
+                const auto bothPng=dir/(std::to_wstring(nr)+L"-"+std::to_wstring(hdr)+L"-"+std::to_wstring(paused)+L"-both.png");
+                auto bothJxr=bothPng;bothJxr.replace_extension(L".jxr");
+                engine.saveFrame(bothPng.wstring(), 0, veyra::sink::HdrScreenshotMode::Both);
+                const bool bothSaved=wait([&](const auto& s){return s.savedFramePath==bothPng.wstring()&&s.savedFrameSecondaryPath==bothJxr.wstring()&&std::filesystem::exists(bothPng)&&std::filesystem::exists(bothJxr);});
+                veyra::sink::RgbaImage bothSdrDecoded, bothHdrDecoded;
+                ok=bothSaved&&veyra::sink::loadImage(bothPng.wstring(),bothSdrDecoded)&&veyra::sink::loadImage(bothJxr.wstring(),bothHdrDecoded)&&ok;
+
+                actual.replace_extension(L".jxr");
+                engine.saveFrame(base.wstring(), 0, veyra::sink::HdrScreenshotMode::HdrOnly);
+            }else{
+                engine.saveFrame(base.wstring());
+            }
             const bool saved=wait([&](const auto&){return std::filesystem::exists(actual)&&std::filesystem::file_size(actual)>100;});
             veyra::sink::RgbaImage decoded;const bool reopened=saved&&veyra::sink::loadImage(actual.wstring(),decoded)&&decoded.width>0&&decoded.height>0;
             std::cout<<"SCREENSHOT nr="<<nr<<" hdrRequested="<<hdr<<" hdrOutput="<<hdrOutput<<" paused="<<paused<<" saved="<<saved<<" reopened="<<reopened<<std::endl;ok=reopened&&ok;

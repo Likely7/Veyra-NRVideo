@@ -37,6 +37,7 @@ struct ConsoleAimReadback::State {
         int64_t presentUs = 0;
     };
     std::atomic<std::shared_ptr<remoteplay::AimTest>> probe;
+    std::atomic<bool> wantsFrames{false};
     ComPtr<ID3D12Device> device;
     pipeline::ComputePass pass;
     pipeline::DescriptorStager stager;
@@ -115,7 +116,15 @@ struct ConsoleAimReadback::State {
 
 ConsoleAimReadback::ConsoleAimReadback() : p_(std::make_unique<State>()) {}
 ConsoleAimReadback::~ConsoleAimReadback() = default;
-void ConsoleAimReadback::setProbe(std::shared_ptr<remoteplay::AimTest> probe) { p_->probe.store(std::move(probe)); }
+void ConsoleAimReadback::setProbe(std::shared_ptr<remoteplay::AimTest> probe) {
+    const bool wants = probe && probe->needsFrames();
+    if (wants) p_->wantsFrames.store(true, std::memory_order_release);
+    p_->probe.store(std::move(probe));
+    if (!wants) p_->wantsFrames.store(false, std::memory_order_release);
+}
+bool ConsoleAimReadback::blocksPrepareAhead() const {
+    return p_->wantsFrames.load(std::memory_order_acquire);
+}
 
 bool ConsoleAimReadback::record(ID3D12GraphicsCommandList* list, const Frame& frame) {
     auto& p = *p_;

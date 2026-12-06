@@ -172,6 +172,7 @@ Window {
         owner: owner
         playlist: testPlaylist
         hasRecentFiles: historyBridge.recentFiles.length > 0
+        onPinnedToggled: on => pinned = on
         onClearRecentFiles: historyBridge.clearRecentFiles()
     }
 }
@@ -276,13 +277,34 @@ Window {
           "clearing history preserves the queue, current file and media");
 
     auto* list = find(win->contentItem(), "playlist-list");
-    win->resize(620, 480); win->setPosition(win->x() + 25, win->y() + 30); QTest::qWait(100);
+    QSignalSpy sizeSpy(win, SIGNAL(sizeSaved(int,int)));
+    win->resize(620, 480); win->setPosition(win->x() + 25, win->y() + 30); QTest::qWait(80);
     check(win->width() == 620 && win->height() == 480 && list && list->width() > 560, "resized layout adapts without clipping controls");
     check(find(win->contentItem(), "playlist-title-drag") && find(win->contentItem(), "playlist-resize-10"), "system move and corner resize input handles exist");
+    check(sizeSpy.isEmpty(), "resize debounce timer has not fired before 400ms");
     click(win, "playlist-close");
     check(!win->isVisible() && owner->isVisible(), "close hides playlist without closing player");
+    check(sizeSpy.count() == 1 && sizeSpy.last().at(0).toInt() == 620 && sizeSpy.last().at(1).toInt() == 480,
+          "hiding playlist flushes pending sizeSaved immediately");
     QMetaObject::invokeMethod(win, "open"); QTest::qWait(100);
     check(win->isVisible() && win->width() == 620 && win->height() == 480, "reopen preserves window size");
+    sizeSpy.clear();
+    win->resize(660, 500); QTest::qWait(50);
+    check(sizeSpy.isEmpty(), "second resize pending before 400ms");
+    win->close(); QTest::qWait(50);
+    check(!win->isVisible() && sizeSpy.count() == 1 && sizeSpy.last().at(0).toInt() == 660 && sizeSpy.last().at(1).toInt() == 500,
+          "closing playlist flushes pending sizeSaved immediately");
+    QMetaObject::invokeMethod(win, "open");
+    check(QTest::qWaitFor([&] { return win->isVisible(); }) && win->width() == 660 && win->height() == 500,
+          "reopen after close preserves flushed size");
+    click(win, "playlist-pin");
+    check(QTest::qWaitFor([&] {
+        return win->property("pinned").toBool() && (win->flags() & Qt::WindowStaysOnTopHint) && win->isVisible();
+    }), "pin toggles WindowStaysOnTopHint while remaining visible");
+    click(win, "playlist-pin");
+    check(QTest::qWaitFor([&] {
+        return !win->property("pinned").toBool() && !(win->flags() & Qt::WindowStaysOnTopHint) && win->isVisible();
+    }), "unpin clears WindowStaysOnTopHint while remaining visible");
     check(warnings.isEmpty(), "no QML binding/import/runtime warnings");
     win->grabWindow().save(path + "/playlist.png");
     owner->close(); QTest::qWait(100);
@@ -305,7 +327,7 @@ Window {
     const auto activate = [&] {
         shellPlaylist->hide();
         shell->requestActivate();
-        QTest::qWaitFor([&] { return shell->isActive(); });
+        (void)QTest::qWaitFor([&] { return shell->isActive(); });
     };
     shell->resize(1280, 800);
     activate();
@@ -321,12 +343,57 @@ Window {
     activate();
     QTest::keyClick(shell, Qt::Key_P, Qt::ControlModifier);
     check(QTest::qWaitFor([&] { return shellPlaylist->isVisible(); }), "default Ctrl+P opens the playlist");
+    auto* playlistToggleShortcut = shellPlaylist->findChild<QObject*>("playlist-toggle-shortcut");
+    check(playlistToggleShortcut && !playlistToggleShortcut->property("autoRepeat").toBool(),
+          "playlist toggle shortcut disables autoRepeat");
+    if (!shellPlaylist->isActive()) shellPlaylist->requestActivate();
+    check(QTest::qWaitFor([&] { return shellPlaylist->isActive(); }), "playlist window activates after Ctrl+P open");
+    QTest::keyClick(shellPlaylist, Qt::Key_P, Qt::ControlModifier);
+    check(QTest::qWaitFor([&] { return !shellPlaylist->isVisible(); }), "default Ctrl+P closes active playlist");
+    activate();
+    QTest::keyClick(shell, Qt::Key_P, Qt::ControlModifier);
+    check(QTest::qWaitFor([&] { return shellPlaylist->isVisible(); }), "default Ctrl+P reopens the playlist");
+    if (!shellPlaylist->isActive()) shellPlaylist->requestActivate();
+    (void)QTest::qWaitFor([&] { return shellPlaylist->isActive(); });
+    click(shellPlaylist, "playlist-pin");
+    check(QTest::qWaitFor([&] {
+        return shellPlaylist->property("pinned").toBool() &&
+               (shellPlaylist->flags() & Qt::WindowStaysOnTopHint) &&
+               shellPlaylist->isVisible();
+    }) && historyBridge.preferences().value("playlistPinned").toBool(),
+          "shell pin enables WindowStaysOnTopHint, stays visible, and persists preference");
+    click(shellPlaylist, "playlist-pin");
+    check(QTest::qWaitFor([&] {
+        return !shellPlaylist->property("pinned").toBool() &&
+               !(shellPlaylist->flags() & Qt::WindowStaysOnTopHint) &&
+               shellPlaylist->isVisible();
+    }) && !historyBridge.preferences().value("playlistPinned").toBool(),
+          "shell unpin clears WindowStaysOnTopHint, stays visible, and persists preference");
+    shellPlaylist->resize(680, 520);
+    QTest::qWait(50);
+    shellPlaylist->hide();
+    QTest::qWait(50);
+    check(!shellPlaylist->isVisible() &&
+          historyBridge.preferences().value("playlistWidth").toInt() == 680 &&
+          historyBridge.preferences().value("playlistHeight").toInt() == 520 &&
+          shellPlaylist->property("savedWidth").toInt() == 680 &&
+          shellPlaylist->property("savedHeight").toInt() == 520,
+          "shell flushes playlist resize to preferences immediately on hide");
+    activate();
+    QTest::keyClick(shell, Qt::Key_P, Qt::ControlModifier);
+    check(QTest::qWaitFor([&] { return shellPlaylist->isVisible(); }) &&
+          shellPlaylist->width() == 680 && shellPlaylist->height() == 520,
+          "shell restores resized dimensions on reopen");
     activate();
     check(historyBridge.setShortcut("playlist", "Ctrl+Shift+P"), "playlist shortcut is rebindable");
     QTest::keyClick(shell, Qt::Key_P, Qt::ControlModifier);
     check(!shellPlaylist->isVisible(), "old shortcut is inactive after rebinding");
     QTest::keyClick(shell, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
     check(QTest::qWaitFor([&] { return shellPlaylist->isVisible(); }), "rebound shortcut opens the playlist");
+    if (!shellPlaylist->isActive()) shellPlaylist->requestActivate();
+    (void)QTest::qWaitFor([&] { return shellPlaylist->isActive(); });
+    QTest::keyClick(shellPlaylist, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+    check(QTest::qWaitFor([&] { return !shellPlaylist->isVisible(); }), "rebound shortcut closes active playlist");
     activate();
     shell->setProperty("fullLocked", true);
     QTest::keyClick(shell, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);

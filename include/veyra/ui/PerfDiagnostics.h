@@ -31,11 +31,16 @@ class PerfDiagnostics : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY changed)
     // [{severity: "high"|"medium"|"info", title, advice, evidence}], at most 3.
     Q_PROPERTY(QVariantList findings READ findings NOTIFY changed)
+    // True display scanout summary parsed from report["display"]["scanout"].
+    Q_PROPERTY(QVariantMap scanoutSummary READ scanoutSummary NOTIFY changed)
     Q_PROPERTY(QString headline READ headline NOTIFY changed)
     Q_PROPERTY(QString folder READ folder NOTIFY changed)
     Q_PROPERTY(QString zipPath READ zipPath NOTIFY changed)
     Q_PROPERTY(QString outputRoot READ outputRoot NOTIFY changed)
     Q_PROPERTY(bool analyzerAvailable READ analyzerAvailable CONSTANT)
+    // Automation (--diagnostic-trace): no timer pill and no toasts over the picture,
+    // so the recording does not change the presentation path it measures.
+    Q_PROPERTY(bool quiet READ quiet NOTIFY changed)
 public:
     struct Hooks {
         std::function<perfdiag::EngineSample()> sample;   // interface thread
@@ -53,11 +58,13 @@ public:
     int marks() const { return marks_; }
     QString message() const { return message_; }
     QVariantList findings() const { return findings_; }
+    QVariantMap scanoutSummary() const { return scanoutSummary_; }
     QString headline() const { return headline_; }
     QString folder() const { return folder_; }
     QString zipPath() const { return zip_; }
     QString outputRoot() const;
     bool analyzerAvailable() const;
+    bool quiet() const { return quiet_; }
 
     // 3, 5 or 10 minutes from the dialog; 1–30 accepted.
     Q_INVOKABLE bool start(int minutes);
@@ -83,7 +90,7 @@ signals:
     void notice(const QString& text, bool error);
 
 private:
-    bool begin(const QString& root, int seconds);
+    bool begin(const QString& root, int seconds, bool quiet);
     void sampleEngine();
     void finish(bool early);
     void finishWorker(QJsonObject events, QString logFile, bool early);
@@ -95,7 +102,9 @@ private:
     Hooks hooks_;
     QString state_ = QStringLiteral("idle"), message_, headline_, folder_, zip_;
     QVariantList findings_;
+    QVariantMap scanoutSummary_;
     int durationSeconds_ = 0, marks_ = 0;
+    bool quiet_ = false;
     int64_t startedHost_ = 0;
     qint64 logOffset_ = 0;
     QString logPath_;

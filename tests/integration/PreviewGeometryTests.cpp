@@ -83,5 +83,45 @@ int wmain(int argc,wchar_t** argv){
         pipeline::EnhanceGraph::FrameOutputs current;ok=graph.process(f,33.333,false,current,2,nullptr,nullptr,false);
         if(ok){out=std::move(current);ok=test("invalid-reference",{},1,{{40,80,0,0,255},{280,160,0,0,255}});}
     }
-    ring.drainQueue();out={};presenter.close();graph.shutdown();av_frame_free(&f);ring.shutdown();ctx.shutdown();DestroyWindow(window);CoUninitialize();return ok?0:1;
+    if(ok){
+        // P1 (deep-perf 2026-11-30): a blit prepared ahead flips the same pixels as a
+        // direct present; another view at present time, or a resize in between,
+        // re-blits instead of flipping the prepared buffer.
+        auto read=[&](sink::RgbaImage& image){return presenter.readPresentedFrameForTest(ctx,ring,image);};
+        auto report=[&](const char* name,bool pass){std::cout<<"PREVIEW_GEOMETRY "<<name<<" pass="<<pass<<std::endl;return pass;};
+        const engine::PreviewView zoom{2,.5f,.5f};
+        sink::RgbaImage direct,flipped,other,plain;
+        ok=presenter.present(ctx,ring,graph,out.videoSlot,false,false,0,false,.5f,{},zoom)&&read(direct);
+        const auto flips=presenter.preblitFlips(),discards=presenter.preblitDiscards();
+        ok=ok&&presenter.prepareAhead(ctx,ring,graph,out.videoSlot,false,false,0,false,.5f,{},zoom,-1)&&
+            presenter.present(ctx,ring,graph,out.videoSlot,false,false,0,false,.5f,{},zoom)&&read(flipped);
+        ok=report("preblit-flip-identical",ok&&presenter.preblitFlips()==flips+1&&direct.width==flipped.width&&
+            direct.height==flipped.height&&direct.pixels==flipped.pixels);
+        if(ok){
+            ok=presenter.prepareAhead(ctx,ring,graph,out.videoSlot,false,false,0,false,.5f,{},zoom,-1)&&
+               presenter.present(ctx,ring,graph,out.videoSlot,false,false,0,false,.5f,{},{})&&read(other)&&
+               presenter.present(ctx,ring,graph,out.videoSlot,false,false,0,false,.5f,{},{})&&read(plain);
+            ok=report("preblit-other-view-reblits",ok&&presenter.preblitDiscards()==discards+1&&presenter.preblitFlips()==flips+1&&
+                other.pixels==plain.pixels&&other.pixels!=direct.pixels);
+        }
+        if(ok){
+            ok=presenter.prepareAhead(ctx,ring,graph,out.videoSlot,false,false,0,false,.5f,{},zoom,-1);
+            SetWindowPos(window,nullptr,0,0,400,300,SWP_NOMOVE|SWP_NOZORDER);
+            ok=ok&&presenter.present(ctx,ring,graph,out.videoSlot,false,false,0,false,.5f,{},zoom);
+            ok=report("preblit-resize-reblits",ok&&presenter.preblitDiscards()==discards+2&&presenter.preblitFlips()==flips+1);
+            SetWindowPos(window,nullptr,0,0,320,240,SWP_NOMOVE|SWP_NOZORDER);
+        }
+    }
+    ring.drainQueue();out={};presenter.close();graph.shutdown();
+    if(ok){
+        desc.stillImage=false;
+        desc.previewDisplayReduced=true;
+        desc.nrWidth=desc.workWidth=desc.srInputWidth=desc.srOutputWidth=32;
+        desc.nrHeight=desc.workHeight=desc.srInputHeight=desc.srOutputHeight=16;
+        ok=graph.initialize(desc)&&graph.createViews()&&graph.process(f,0,true,out,3)&&
+            graph.sourceWidth()==64&&graph.sourceHeight()==32&&graph.workWidth()==32&&graph.workHeight()==16;
+        std::cout<<"PREVIEW_GEOMETRY display-reduction-without-sr pass="<<ok<<std::endl;
+        ring.drainQueue();out={};graph.shutdown();
+    }
+    av_frame_free(&f);ring.shutdown();ctx.shutdown();DestroyWindow(window);CoUninitialize();return ok?0:1;
 }

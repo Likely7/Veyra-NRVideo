@@ -13,6 +13,7 @@
 //   far       background beyond Band px
 // usage: veyra_xess_motion_quality_tests <outDir> <run|orbit|bars> <speedPx> [tag]
 //        veyra_xess_motion_quality_tests <outDir> perf <frames> [tag]
+//        veyra_xess_motion_quality_tests <outDir> object-flow <amd|default>
 // perf: product extents (3840x2160 source/work, 1920x1080 flow, the run scene upscaled), GPU
 // time of the optical-flow stage (NVOF wait, densify, refinement, adaptation) and of the whole
 // graph per path; median and P95 after 8 warm-up frames. VEYRA_TEST_FLOW_BACKEND=amd times
@@ -222,11 +223,161 @@ int perf(const std::filesystem::path& dir,int frames,const std::string& label){
     av_frame_free(&f);ring.shutdown();ctx.shutdown();
     return ok?0:1;
 }
+// Exercise the real graph and resource contract without requiring XeSS's
+// display swapchain. The same motion and depth inputs are tagged in VideoPresenter.
+int objectFlowContract(bool amdAdapter)
+{
+    auto check=[](bool pass,std::string_view name){
+        std::cout<<(pass?"PASS ":"FAIL ")<<name<<'\n';
+        return pass;
+    };
+    gfx::D3D12DeviceContext ctx;
+    gfx::CommandSlotRing ring;
+    Status status=Status::Ok;
+    gfx::DeviceContextDesc device;
+    device.requiredVendorId=amdAdapter?0x1002:0;
+    device.enableDebugLayer=true;
+    if(!ctx.initialize(device,status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),6,status))
+        return 2;
+    std::cout<<std::format("AMD_OBJECT_TEST vendor=0x{:04X} debug={}\n",ctx.adapter().vendorId,ctx.debugLayerEnabled());
+
+    std::vector<uint8_t> oldMotion,newMotion;
+    auto run=[&](uint32_t width,uint32_t height,bool requested,bool active){
+        engine::EnhancementSettings settings;
+        settings.multiplier=2;
+        settings.frameGenerationBackend=engine::FrameGenerationBackend::XeSS;
+        settings.opticalFlowBackend=engine::OpticalFlowBackend::AmdFidelityFx;
+        settings.amdFlowObject=requested;
+        settings.fgMotion=requested?engine::MotionSource::Zero:engine::MotionSource::OpticalFlow;
+        settings.color.enabled=true;
+
+        pipeline::EnhanceGraph graph(ctx,ring);
+        pipeline::EnhanceGraphDesc desc;
+        desc.sourceWidth=desc.workWidth=desc.flowWidth=width;
+        desc.sourceHeight=desc.workHeight=desc.flowHeight=height;
+        desc.rgbInput=true;
+        desc.enableNr=desc.enableSr=false;
+        desc.enableFg=true;
+        desc.noNgx=true;
+        desc.fgMultiplier=settings.multiplier;
+        desc.frameGenerationBackend=settings.frameGenerationBackend;
+        desc.opticalFlowBackend=settings.opticalFlowBackend;
+        desc.fgMotion=settings.effectiveFgMotion();
+        desc.amdFlowObject=settings.usesAmdObjectFlow();
+        desc.color=settings.color;
+        desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
+        if(!check(graph.initialize(desc)&&graph.createViews(),"open graph"))return false;
+        bool ok=check(graph.amdObjectFlowActive()==active,"requested geometry selects the expected motion path");
+        ok=check((graph.amdObjectMask(0)!=nullptr)==active&&(graph.amdObjectMask(1)!=nullptr)==active&&
+            (graph.amdObjectConfidence(0)!=nullptr)==active&&(graph.amdObjectConfidence(1)!=nullptr)==active,
+            "XeSS gets per-frame object resources only with active object motion")&&ok;
+
+        auto grade=settings;
+        grade.color.exposure=.125f;
+        ok=check(graph.applySettings(grade),"live grade uses the same effective motion as graph creation")&&ok;
+        auto changed=grade;
+        changed.amdFlowObject=!requested;
+        ok=check(!graph.applySettings(changed),"switching the object path requires a graph rebuild")&&ok;
+
+        auto releaseFrame=[](AVFrame* frame){av_frame_free(&frame);};
+        std::unique_ptr<AVFrame,decltype(releaseFrame)> frame(av_frame_alloc(),releaseFrame);
+        if(!frame)return false;
+        frame->width=int(width);frame->height=int(height);frame->format=AV_PIX_FMT_RGBA;
+        frame->color_range=AVCOL_RANGE_JPEG;frame->color_trc=AVCOL_TRC_IEC61966_2_1;frame->colorspace=AVCOL_SPC_RGB;
+        if(av_frame_get_buffer(frame.get(),32)<0)return false;
+        auto paint=[&](unsigned step){
+            for(uint32_t y=0;y<height;++y){
+                auto* row=frame->data[0]+size_t(y)*frame->linesize[0];
+                for(uint32_t x=0;x<width;++x){
+                    const bool subject=std::abs(int(x)-int(width/2))<int(width/12)&&
+                        std::abs(int(y)-int(height/2))<int(height/4);
+                    const auto sx=subject?x:x+17*step;
+                    const uint8_t v=uint8_t((subject?48:112)+(sx/4%12)*4+(y/7%13)*3+
+                        (sx/96+y/96)%3*15);
+                    row[x*4]=v;row[x*4+1]=v;row[x*4+2]=v;row[x*4+3]=255;
+                }
+            }
+        };
+        pipeline::EnhanceGraph::FrameOutputs out;
+        for(unsigned i=0;i<10;++i){
+            paint(i);
+            if(!check(graph.process(frame.get(),i*(1000.0/30),i==0,out,uint64_t(i+1))&&ring.waitIdle(),
+                      "submit motion frame"))return false;
+        }
+        ok=check(graph.presentMotionValid(out.videoSlot)&&graph.metrics().amdOfExecuteCount>=10,
+            "valid AMD motion reaches the XeSS frame slot")&&ok;
+        if(width==1920){
+            auto vectors=readTexture(ctx,ring,graph,graph.presentMotion(out.videoSlot));
+            bool finite=vectors.size()==size_t(width)*height*4, hasMotion=false;
+            for(size_t i=0;finite&&i+1<vectors.size();i+=2){
+                uint16_t half;
+                std::memcpy(&half,vectors.data()+i,sizeof(half));
+                const auto v=DirectX::PackedVector::XMConvertHalfToFloat(half);
+                finite=std::isfinite(v)&&(!active||std::abs(v)<=1024.f);
+                hasMotion=hasMotion||std::abs(v)>.5f;
+            }
+            ok=check(finite&&hasMotion,"motion texture has finite, bounded, nonzero vectors")&&ok;
+            (active?newMotion:oldMotion)=std::move(vectors);
+        }
+        if(active){
+            const auto mask=readTexture(ctx,ring,graph,graph.amdObjectMask(out.videoSlot));
+            const auto conf=readTexture(ctx,ring,graph,graph.amdObjectConfidence(out.videoSlot));
+            float confidence=-1.f;
+            if(conf.size()==4*sizeof(float))std::memcpy(&confidence,conf.data(),sizeof(confidence));
+            ok=check(mask.size()==size_t(width/8)*(height/8)&&std::isfinite(confidence)&&confidence>=0.f&&confidence<=1.f,
+                "object mask and finite confidence published together")&&ok;
+            std::cout<<"AMD_OBJECT_MASK selected="<<std::count(mask.begin(),mask.end(),uint8_t(255))
+                     <<" confidence="<<confidence<<'\n';
+
+            paint(10);
+            ok=check(graph.process(frame.get(),400.0,true,out,11)&&ring.waitIdle()&&
+                out.historyReset&&!graph.presentMotionValid(out.videoSlot),"reset frame cannot consume old object history")&&ok;
+            const auto resetMotion=readTexture(ctx,ring,graph,graph.presentMotion(out.videoSlot));
+            ok=check(!resetMotion.empty()&&std::all_of(resetMotion.begin(),resetMotion.end(),[](uint8_t v){return v==0;}),
+                "reset frame publishes zero vectors")&&ok;
+        }
+        const bool drained=ring.drainQueue();
+        graph.shutdown();
+        return ok&&drained;
+    };
+
+    bool ok=run(1920,1080,false,false);
+    ok=run(1920,1080,true,true)&&ok;
+    ok=run(1280,720,true,false)&&ok;
+    ok=check(!oldMotion.empty()&&oldMotion.size()==newMotion.size()&&oldMotion!=newMotion,
+        "object mode supplies a different motion field from the old path")&&ok;
+
+    ComPtr<ID3D12InfoQueue> info;
+    unsigned errors=0;
+    if(SUCCEEDED(ctx.device()->QueryInterface(IID_PPV_ARGS(&info)))){
+        for(UINT64 i=0;i<info->GetNumStoredMessages();++i){
+            SIZE_T size=0;
+            if(FAILED(info->GetMessage(i,nullptr,&size)))continue;
+            std::vector<uint8_t> storage(size);
+            auto* msg=reinterpret_cast<D3D12_MESSAGE*>(storage.data());
+            if(SUCCEEDED(info->GetMessage(i,msg,&size))&&msg->Severity<=D3D12_MESSAGE_SEVERITY_ERROR){
+                ++errors;
+                std::cerr<<msg->pDescription<<'\n';
+            }
+        }
+    }
+    ok=check(info&&errors==0,"D3D12 debug layer reported no errors")&&ok;
+    std::cout<<"AMD_OBJECT_RESULT errors="<<errors<<" passed="<<ok<<'\n';
+    return ok?0:1;
+}
 } // namespace
 
 int wmain(int argc,wchar_t** argv){
     if(argc!=4&&argc!=5)return 2;
-    const std::filesystem::path dir=argv[1];const std::wstring sceneName=argv[2];const int speed=_wtoi(argv[3]);
+    const std::filesystem::path dir=argv[1];const std::wstring sceneName=argv[2];
+    if(sceneName==L"object-flow"){
+        const std::wstring_view adapter=argv[3];
+        if(adapter!=L"amd"&&adapter!=L"default")return 2;
+        std::filesystem::create_directories(dir);
+        Logger::instance().openFile((dir/"amd-object-flow.log").wstring());
+        return objectFlowContract(adapter==L"amd");
+    }
+    const int speed=_wtoi(argv[3]);
     if(sceneName==L"perf"){std::filesystem::create_directories(dir);const std::string label=std::format("perf{}",argc==5?"-"+std::filesystem::path(argv[4]).string():std::string());
         Logger::instance().openFile((dir/(label+".log")).wstring());return speed>=16&&speed<=600?perf(dir,speed,label):2;}
     const bool run=sceneName==L"run",bars=sceneName==L"bars";if(!run&&!bars&&sceneName!=L"orbit")return 2;if(speed<1||speed>200)return 2;

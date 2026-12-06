@@ -293,6 +293,48 @@ int wmain(int argc,wchar_t** argv){
             // Pair tests that crossed a cut: into the checkerboard and out of it.
             // Every other capture (identical or shifted frames) must stay unflagged.
             const int afterReturn=cutCount(false);if(afterReturn!=-1)check(afterReturn==2,"cut back counted; normal pairs never flagged");
+            // Overlapping consecutive pairs (no ring.waitIdle() between pair 1 and pair 2):
+            // VfgBackend must serialize NvVFX_Handle rebinding cleanly without D3D12/CUDA faults
+            // or corrupting the first pair's in-flight interpolation output.
+            check(capturePair(textures[0].Get(),textures[1].Get()),"capture pair 1 for back-to-back overlap test");
+            check(vfg.generate(1,1,2,false),"enqueue pair 1 (parity=1) without draining");
+            {auto* l=ring.acquireNext(slot,st);if(!l)return 2;
+                transition(l,output.Get(),D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_DEST);
+                check(vfg.copyOutput(l,output.Get(),1),"copy pair 1 output");
+                transition(l,output.Get(),D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_COPY_SOURCE);
+                D3D12_TEXTURE_COPY_LOCATION src{};src.pResource=output.Get();src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                D3D12_TEXTURE_COPY_LOCATION dst{};dst.pResource=readback.Get();dst.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;dst.PlacedFootprint=fp;dst.PlacedFootprint.Offset=0;
+                l->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
+                transition(l,output.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_COMMON);
+                if(!ring.submitAndSignal(slot))return 2;}
+            {auto* l=ring.acquireNext(slot,st);if(!l)return 2;
+                transition(l,textures[0].Get(),D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_SOURCE);
+                check(vfg.capture(l,textures[0].Get(),0,CaptureMode::ComparePair),"capture pair 2 (parity=0) while pair 1 is in flight");
+                transition(l,textures[0].Get(),D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_COMMON);
+                if(!ring.submitAndSignal(slot))return 2;}
+            check(vfg.generate(0,1,2,false),"enqueue pair 2 (parity=0) while pair 1 is in flight");
+            {auto* l=ring.acquireNext(slot,st);if(!l)return 2;
+                transition(l,output.Get(),D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_DEST);
+                check(vfg.copyOutput(l,output.Get(),0),"copy pair 2 output");
+                transition(l,output.Get(),D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_COPY_SOURCE);
+                D3D12_TEXTURE_COPY_LOCATION src{};src.pResource=output.Get();src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                D3D12_TEXTURE_COPY_LOCATION dst{};dst.pResource=readback.Get();dst.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;dst.PlacedFootprint=fp;dst.PlacedFootprint.Offset=bytes;
+                l->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
+                transition(l,output.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE,D3D12_RESOURCE_STATE_COMMON);
+                if(!ring.submitAndSignal(slot))return 2;}
+            check(ring.waitIdle(),"back-to-back overlapping pairs complete without deadlock");
+            check(vfg.submissionState(1)==pipeline::VfgBackend::SubmissionState::Succeeded&&
+                  vfg.submissionState(0)==pipeline::VfgBackend::SubmissionState::Succeeded,"both overlapping pairs succeed");
+            range={0,size_t(bytes*2)};if(FAILED(readback->Map(0,&range,&pixels)))return 2;
+            for(unsigned p=0;p<2;++p){double sum=0,weight=0;
+                for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
+                    const auto* pixel=static_cast<uint8_t*>(pixels)+p*bytes+y*fp.Footprint.RowPitch+x*4;
+                    unsigned red=pixel[0];if(format!=DXGI_FORMAT_R8G8B8A8_UNORM){uint32_t packed=0;std::memcpy(&packed,pixel,4);red=(packed&1023)*255/1023;}
+                    const double v=red>40?red-16:0;sum+=v;weight+=v*x;}
+                const double center=sum?weight/sum:-1;
+                check(center>inputCentroid[0]+1&&center<inputCentroid[1]-1,"overlapping pair produces valid midpoint");
+            }
+            readback->Unmap(0,&written);
             vfg.shutdown();
         }
         D3D12_RANGE written{0,0};upload->Unmap(0,&written);

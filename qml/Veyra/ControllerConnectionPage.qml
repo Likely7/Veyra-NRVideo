@@ -16,6 +16,7 @@ ColumnLayout {
     property bool pairPending: false
     property bool pairCaptureOnly: true
     property string forgetHost: ""
+    property string xboxResyncFeedback: ""
     signal captureSettingsRequested()
     signal streamStarted()
 
@@ -271,9 +272,6 @@ ColumnLayout {
         Accessible.role: Accessible.CheckBox
         Accessible.name: label
         Accessible.checked: checked
-        Accessible.onToggleAction: toggled(!checked)
-        Keys.onReturnPressed: toggled(!checked)
-        Keys.onSpacePressed: toggled(!checked)
     }
 
     component PanelText: Text {
@@ -649,6 +647,10 @@ ColumnLayout {
             text: page.xboxState.status || ""
             color: page.phase === "failed" ? Theme.warn : Theme.t2
         }
+        PanelText {
+            objectName: "controller-panel-xbox-kbm-hint"
+            text: qsTr("使用键鼠前请先关闭直连 Xbox 主机的实体手柄，电脑端无需插手柄；若游戏内无响应，连接后点击「重新挂载手柄」。")
+        }
     }
 
     RowLayout {
@@ -684,12 +686,6 @@ ColumnLayout {
         compactHeader: true
         title: qsTr("为什么还在收 720p 画面？")
         glyph: "gamepad"
-        activeFocusOnTab: visible
-        Accessible.role: Accessible.Button
-        Accessible.name: title
-        Accessible.onPressAction: open = !open
-        Keys.onReturnPressed: open = !open
-        Keys.onSpacePressed: open = !open
 
         PanelText {
             text: page.xbox ? qsTr("Xbox 的 720p 保活画面收到即丢弃，采集卡负责实际画面和声音。")
@@ -697,11 +693,37 @@ ColumnLayout {
         }
     }
 
-    ControllerPanelButton {
-        objectName: "controller-panel-connection-disconnect"
-        Layout.alignment: Qt.AlignRight
+    PanelText {
+        objectName: "controller-panel-xbox-resync-feedback"
+        visible: page.xbox && page.connected && page.xboxResyncFeedback.length > 0
+        text: page.xboxResyncFeedback
+        color: Theme.accent
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
         visible: page.connected
-        text: qsTr("断开")
-        onClicked: page.disconnectOrCancel()
+        spacing: 8
+        Item { Layout.fillWidth: true }
+        ControllerPanelButton {
+            objectName: "controller-panel-xbox-resync"
+            visible: page.xbox && page.connected
+            ghost: true
+            text: qsTr("重新挂载手柄")
+            onClicked: {
+                if (page.bridge?.resyncXboxGamepad && page.bridge.resyncXboxGamepad()) {
+                    page.xboxResyncFeedback = qsTr("已向 Xbox 重新挂载虚拟手柄，约 0.5 秒后生效")
+                }
+            }
+        }
+        ControllerPanelButton {
+            objectName: "controller-panel-connection-disconnect"
+            visible: page.connected
+            text: qsTr("断开")
+            onClicked: {
+                page.xboxResyncFeedback = ""
+                page.disconnectOrCancel()
+            }
+        }
     }
 }

@@ -12,7 +12,11 @@ enum class GpuStage { Color, Sr, Flow, Nr, Residual, Fg1, Fg2, Fg3, Fg4, Fg5, Fg
     ColorNode0, ColorNode1, ColorNode2, ColorNode3, ColorNode4, ColorNode5,
     AaNode0, AaNode1,
     BeautyNode0, BeautyNode1, BeautyNode2, BeautyNode3, BeautyNode4, BeautyNode5, BeautyDetect, HudMask, HudRepair, HudMotion,
-    HudCompose1, HudCompose2, HudCompose3, HudCompose4, HudCompose5, HudCompose6, HudCompose7, Count };
+    HudCompose1, HudCompose2, HudCompose3, HudCompose4, HudCompose5, HudCompose6, HudCompose7,
+    BorderGuard1, BorderGuard2, BorderGuard3, BorderGuard4, BorderGuard5, BorderGuard6, BorderGuard7,
+    // First executing NR layer's input preparation (reduce + proxy encode), recorded
+    // before the Nr mark. Trace only: not part of enhancementProcessingMs.
+    NrPrep, FgAntiFlicker, Count };
 static_assert(unsigned(GpuStage::Fg5)-unsigned(GpuStage::Fg1)==4);
 static_assert(unsigned(GpuStage::FgBatch)>unsigned(GpuStage::Fg7));
 static_assert(unsigned(GpuStage::Count)<=64,"GpuTimer keeps one mask bit per stage");
@@ -67,7 +71,19 @@ struct FrameFlowCounters {
     uint64_t historyResets=0,captureDropResets=0,settingsResets=0;
     uint32_t commandSlotsInFlight=0,commandSlotHighWater=0,presentationBatchHighWater=0;
 };
+// The last application-owned group whose real frame reached Present.
+struct FgPresentedGroup {
+    int64_t present100ns=0;
+    unsigned planned=0, submitted=0;
+    int vfgQuality=-1;
+
+    std::optional<unsigned> completeMultiplier() const {
+        if(planned>0&&submitted==planned)return submitted+1;
+        return std::nullopt;
+    }
+};
 struct FrameFlowMetrics {
+    std::optional<FgPresentedGroup> fgPresented;
     int64_t lastReady100ns=0,lastPresent100ns=0,lastSubmit100ns=0,lastFgRejected100ns=0;
     FrameFlowIdentity latest;
     FrameFlowCounters counters;

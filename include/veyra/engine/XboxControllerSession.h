@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include "veyra/source/IXboxSource.h"
 #include "veyra/source/XboxSessionSource.h"
+#include "veyra/source/XboxWebSource.h"
 #include "veyra/xbox/DisconnectPolicy.h"
 #include "veyra/Log.h"
 #include <format>
@@ -51,9 +53,19 @@ public:
         while (session_ && !stop && Clock::now() < deadline) wake_.wait_for(lock, std::chrono::milliseconds(100));
         return !session_ && !request_;
     }
-    std::shared_ptr<source::XboxSessionSource> source(uint64_t generation = 0) const {
+    std::shared_ptr<source::IXboxSource> source(uint64_t generation = 0) const {
         std::lock_guard lock(mutex_);
         return request_ && generation_ && (!generation || generation == generation_) ? session_ : nullptr;
+    }
+    bool resyncGamepad() {
+        std::shared_ptr<source::IXboxSource> active;
+        {
+            std::lock_guard lock(mutex_);
+            if (request_ && generation_) active = session_;
+        }
+        if (!active) return false;
+        active->resyncGamepad();
+        return true;
     }
     uint64_t inputTarget() const {
         std::lock_guard lock(mutex_);
@@ -90,16 +102,35 @@ private:
                 previous = request = request_;
             }
             xbox::ReconnectBudget budget;
+            bool forceV1 = (request->desc.transportEngine == 1);
             for (;;) {
-                auto session = std::make_shared<source::XboxSessionSource>();
+                const bool useV2 = !forceV1;
+                std::shared_ptr<source::IXboxSource> session;
+                if (useV2) session = std::make_shared<source::XboxWebSource>();
+                else session = std::make_shared<source::XboxSessionSource>();
                 {
                     std::lock_guard lock(mutex_);
                     if (request->cancelled || stop.stop_requested()) break;
                     session_ = session;
                     reconnecting_ = false;
                 }
-                const bool connected = session->connect(request->desc);
+                source::XboxConnectDesc attemptDesc = request->desc;
+                attemptDesc.transportEngine = useV2 ? 2 : 1;
+                const bool connected = session->connect(std::move(attemptDesc));
                 source::XboxStats result;
+                if (!connected && useV2 && !request->cancelled && !stop.stop_requested()) {
+                    result = session->stats();
+                    if (result.disconnectReason == "webview-init-failed" || result.disconnectReason == "webview failed") {
+                        log::warn("xbox-control", std::format("V2 WebView2 unavailable (reason={}); falling back to V1 native WebRTC", result.disconnectReason));
+                        session->close();
+                        {
+                            std::lock_guard lock(mutex_);
+                            session_.reset();
+                        }
+                        forceV1 = true;
+                        continue;
+                    }
+                }
                 if (connected && !request->cancelled) {
                     {
                         std::lock_guard lock(mutex_);
@@ -110,7 +141,7 @@ private:
                         result = session->stats();
                         if (result.state == source::XboxStats::State::Failed ||
                             result.state == source::XboxStats::State::Ended) break;
-                        if (result.units > lastVideo) {
+                        if (result.units > lastVideo || (useV2 && result.state == source::XboxStats::State::Streaming)) {
                             lastVideo = result.units;
                             const auto now = Clock::now().time_since_epoch();
                             budget.decoded(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count() / 100);
@@ -133,10 +164,12 @@ private:
                 wake_.notify_all();
                 if (request != request_ || request->cancelled || stop.stop_requested()) break;
                 failure_ = result;
+                if (failure_.message.empty() && failure_.state == source::XboxStats::State::Failed)
+                    failure_.message = L"Xbox 手柄控制连接失败，请检查主机远程功能与网络代理/TUN 设置后重试。";
                 reconnecting_ = retry;
                 if (!retry) break;
                 const auto delay = std::chrono::seconds(1 << (budget.attempts() - 1));
-                log::info("xbox-control", std::format("retry={} delaySec={} reason={}", budget.attempts(), delay.count(), result.disconnectReason));
+                log::info("xbox-control", std::format("retry={} engine={} delaySec={} reason={}", budget.attempts(), useV2 ? "v2" : "v1", delay.count(), result.disconnectReason));
                 wake_.wait_for(lock, stop, delay, [&] { return request->cancelled.load(); });
             }
         }
@@ -145,7 +178,7 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable_any wake_;
     std::shared_ptr<Request> request_;
-    std::shared_ptr<source::XboxSessionSource> session_;
+    std::shared_ptr<source::IXboxSource> session_;
     source::XboxStats failure_;
     uint64_t generation_ = 0, nextGeneration_ = 0;
     bool reconnecting_ = false;

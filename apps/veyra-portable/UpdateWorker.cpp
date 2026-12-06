@@ -81,10 +81,9 @@ struct DownloadCleanup {
 
 bool runningFromActiveVersion(const fs::path& root, const InstalledVersions& state) {
     const auto self = fs::path(QCoreApplication::applicationDirPath().toStdWString());
-    const auto versions = root / versionsFolder;
-    const auto active = versions / state.current;
+    const auto active = activeVersionDirectory(root, state);
     std::error_code error;
-    return !state.current.empty() && plainPath(versions, true) && plainPath(active, true)
+    return !state.current.empty() && !active.empty() && plainPath(active, true)
         && fs::equivalent(self, active, error) && !error;
 }
 
@@ -129,6 +128,8 @@ const char* prepareUpdate(const fs::path& root, const fs::path& updates) {
         return "disk-space";
 
     reportStep(1);
+    // Clean up any leftover stage-* or probe-* folders from interrupted updates.
+    pruneStaleUpdateDirs(root, state.current, state.previous);
     QTemporaryDir staging(pathString(updates / L"stage-XXXXXX"));
     if (!staging.isValid()) return "stage-create-failed";
     wchar_t system[32768]{};
@@ -145,7 +146,11 @@ const char* prepareUpdate(const fs::path& root, const fs::path& updates) {
 
     reportStep(2);
     const auto packageRoot = fs::path(staging.path().toStdWString());
-    const auto versionDir = packageRoot / versionsFolder / package->version.toStdWString();
+    // Support both Layout v2 (<pkg>\app\) and Layout v1 (<pkg>\versions\<ver>\).
+    const auto stableDir = packageRoot / activeFolder;
+    const auto versionDir = plainPath(stableDir, true) && plainPath(stableDir / playerName, false)
+        ? stableDir
+        : (packageRoot / versionsFolder / package->version.toStdWString());
     const auto player = versionDir / playerName;
     if (!inspectExtractedTree(packageRoot, package->expandedBytes) || !plainPath(versionDir, true)
         || packageFlavor(packageRoot) != packageFlavor(root)
@@ -155,6 +160,13 @@ const char* prepareUpdate(const fs::path& root, const fs::path& updates) {
 
     if (!checkWindowsAttachment(player, source) || !checkWindowsAttachment(versionDir / workerName, source))
         return "windows-blocked";
+    // Stage updated root launcher (Veyra.exe) if present and verified in the package.
+    const auto newLauncher = packageRoot / launcherName;
+    if (plainPath(newLauncher, false) && checkWindowsAttachment(newLauncher, source)) {
+        const auto stagedLauncher = updates / stagedLauncherName;
+        if (plainPath(stagedLauncher, false)) DeleteFileW(stagedLauncher.c_str());
+        CopyFileW(newLauncher.c_str(), stagedLauncher.c_str(), FALSE);
+    }
     reportStep(3);
     QTemporaryDir probeData(pathString(updates / L"probe-XXXXXX"));
     if (!probeData.isValid()) return "stage-create-failed";
@@ -173,6 +185,8 @@ const char* prepareUpdate(const fs::path& root, const fs::path& updates) {
                    QStringLiteral("set")}, 35000))
         return "startup-check-failed";
 
+    std::error_code dirEc;
+    fs::create_directories(versions, dirEc);
     const auto identifier = (package->version + u'-'
         + QUuid::createUuid().toString(QUuid::Id128).left(12)).toStdString();
     const auto target = versions / identifier;
@@ -183,6 +197,17 @@ const char* prepareUpdate(const fs::path& root, const fs::path& updates) {
     }
     files.keepManifest = true;
     return "prepared";
+}
+
+const char* verifyUpdate(const fs::path& root, const fs::path& updates) {
+    const auto state = installedVersions(root);
+    if (!runningFromActiveVersion(root, state)) return "invalid-layout";
+    const auto manifest = updates / L"pending.json";
+    const auto package = pendingPackage(root, state, manifest);
+    if (!package) return "invalid-signature";
+    const auto identifier = preparedVersion(root, package->version.toStdString(), package->digest.toHex().toStdString());
+    if (identifier.empty()) return "missing-prepared-version";
+    return "verified";
 }
 
 const char* activateUpdate(const fs::path& root, const fs::path& updates) {
@@ -196,6 +221,10 @@ const char* activateUpdate(const fs::path& root, const fs::path& updates) {
     if (!setInstalledVersions(root, {identifier, state.current})) return "activate-failed";
     DeleteFileW((updates / preparedState).c_str());
     DeleteFileW(manifest.c_str());
+    // Prune older versions beyond current + previous and self-update root Veyra.exe
+    // so legacy 2.2.2 launchers automatically upgrade to the Option A launcher.
+    pruneStaleUpdateDirs(root, identifier, state.current);
+    replaceLauncherIfStaged(root);
     return "installed";
 }
 
@@ -227,13 +256,19 @@ int main(int argc, char** argv) {
     const auto arguments = app.arguments();
     if (arguments.size() < 2) return 1;
     const bool prepare = arguments.at(1) == QStringLiteral("--prepare");
+    const bool verify = arguments.at(1) == QStringLiteral("--verify");
     const bool reopen = arguments.at(1) == QStringLiteral("--reopen");
-    const int rootIndex = prepare || reopen ? 2 : 1;
+    const int rootIndex = prepare || verify || reopen ? 2 : 1;
     if (arguments.size() <= rootIndex || (!reopen && arguments.size() != rootIndex + 1)) return 1;
     const fs::path root(arguments.at(rootIndex).toStdWString());
     const auto updates = root / updateFolder;
     if (!root.is_absolute() || !plainPath(updates, true) || packageFlavor(root).empty()) return 1;
     if (reopen) return reopenAfterUpdate(root, updates, arguments.mid(rootIndex + 1));
+    if (verify) {
+        const auto result = verifyUpdate(root, updates);
+        std::fprintf(stderr, "%s\n", result);
+        return std::string_view(result) == "verified" ? 0 : 1;
+    }
     if (prepare) {
         const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
         const auto result = SUCCEEDED(com) ? prepareUpdate(root, updates) : "windows-check-unavailable";

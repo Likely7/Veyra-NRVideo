@@ -1,6 +1,8 @@
 #include "veyra/source/DeckLinkCapture.h"
 #include "veyra/source/DeckLinkInputConnection.h"
 #include "veyra/Log.h"
+#include <windows.h>
+#include <avrt.h>
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -47,6 +49,8 @@ void Capture::formatChanged(const Signal& signal){
     p_->changed.notify_all();
 }
 void Capture::video(const Frame& frame){
+    static thread_local HANDLE mmcss=[]{DWORD idx=0;return AvSetMmThreadCharacteristicsW(L"Pro Audio",&idx);}();
+    (void)mmcss;
     std::function<void(const Frame&)> callback;
     {
         std::lock_guard lock(p_->mutex);

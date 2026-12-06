@@ -143,8 +143,9 @@ bool BeautyPass::dispatch(ID3D12GraphicsCommandList* list, StateTracker& tracker
 {
     if (!list || !input_ || !output_ || input_ == output_ || !faces_ || !shapes_) return false;
     // The output starts as the input: outside this frame's region nothing changes.
-    tracker.transition(list, input_, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    tracker.transition(list, output_, D3D12_RESOURCE_STATE_COPY_DEST);
+    tracker.queueTransition(list, input_, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    tracker.queueTransition(list, output_, D3D12_RESOURCE_STATE_COPY_DEST);
+    tracker.flushBarriers(list);
     list->CopyResource(output_, input_);
     const bool restore = settings_.restoreActive() && originalValid && original_;
     const bool smooth = settings_.smoothActive();
@@ -159,38 +160,38 @@ bool BeautyPass::dispatch(ID3D12GraphicsCommandList* list, StateTracker& tracker
     const auto bind = [&](Stage& stage, UINT set) {
         stage.pass.bind(list, constants, gpuHandleOf(stage.pass, set * kSet).ptr, gpuHandleOf(stage.pass, set * kSet + kSrvs).ptr);
     };
-    tracker.transition(list, input_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    if (original_) tracker.transition(list, original_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, faces_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    tracker.transition(list, shapes_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list, input_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    if (original_) tracker.queueTransition(list, original_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list, faces_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list, shapes_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     // Region of this frame, as dispatch arguments.
-    tracker.transition(list, region_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.queueTransition(list, region_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.flushBarriers(list);
     bind(roi_, 0);
     list->Dispatch(1, 1, 1);
-    tracker.uavBarrier(list, region_.Get());
-    tracker.transition(list, region_.Get(), D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.queueTransition(list, region_.Get(), D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     if (smooth) {
-        tracker.transition(list, lowA_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker.queueTransition(list, lowA_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker.flushBarriers(list);
         bind(stats_, 0);
         list->ExecuteIndirect(signature_.Get(), 1, region_.Get(), kLowArgs, nullptr, 0);
-        tracker.uavBarrier(list, lowA_.Get());
         for (uint32_t pass = 0; pass < 4; ++pass) {
             ID3D12Resource* source = (pass & 1) ? lowB_.Get() : lowA_.Get();
             ID3D12Resource* target = (pass & 1) ? lowA_.Get() : lowB_.Get();
-            tracker.transition(list, source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-            tracker.transition(list, target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker.queueTransition(list, source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            tracker.queueTransition(list, target, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            tracker.flushBarriers(list);
             c[27] = pass;
             bind(blur_, pass & 1);
             list->ExecuteIndirect(signature_.Get(), 1, region_.Get(), kLowArgs, nullptr, 0);
-            tracker.uavBarrier(list, target);
         }
         c[27] = 0;
-        tracker.transition(list, lowA_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker.queueTransition(list, lowA_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     }
-    tracker.transition(list, output_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.queueTransition(list, output_, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.flushBarriers(list);
     bind(apply_, 0);
     list->ExecuteIndirect(signature_.Get(), 1, region_.Get(), kFullArgs, nullptr, 0);
-    tracker.uavBarrier(list, output_);
     tracker.transition(list, output_, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     return true;
 }

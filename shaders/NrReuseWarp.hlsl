@@ -43,8 +43,19 @@ float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 // shadows and highlights; the stored values stay linear.
 float Encode(float v) { return pow(max(v, 0), 1.0 / 2.2); }
 
+groupshared float3 sSource[18][18];
+
 [numthreads(16, 16, 1)]
-void main(uint3 id : SV_DispatchThreadID) {
+void main(uint3 id : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 gid : SV_GroupID, uint lane : SV_GroupIndex) {
+    const int2 last = int2(Width, Height) - 1;
+    const int2 groupOrigin = int2(gid.xy) * 16 - 1;
+    for (uint i = lane; i < 324u; i += 256u) {
+        const uint ly = i / 18u;
+        const uint lx = i - ly * 18u;
+        sSource[ly][lx] = Source[clamp(groupOrigin + int2(int(lx), int(ly)), int2(0, 0), last)].rgb;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
     if (id.x >= Width || id.y >= Height) return;
     const float4 source = Source[id.xy];
     const float2 size = float2(Width, Height);
@@ -56,27 +67,31 @@ void main(uint3 id : SV_DispatchThreadID) {
     float3 result = source.rgb;
     if (w > 0) {
         float3 current = 0, keySource = 0, keyOutput = 0;
-        const int2 last = int2(Width, Height) - 1;
+        float3 centreSource = 0, centreOutput = 0;
+        const float2 invSize = 1.0 / size;
         [unroll] for (int y = -1; y <= 1; ++y)
             [unroll] for (int x = -1; x <= 1; ++x) {
-                const float2 q = (at + float2(x, y)) / size;
-                current += Source[clamp(int2(id.xy) + int2(x, y), int2(0, 0), last)].rgb;
-                keySource += KeySource.SampleLevel(LinearClamp, q, 0).rgb;
-                keyOutput += KeyOutput.SampleLevel(LinearClamp, q, 0).rgb;
+                const float2 q = (at + float2(x, y)) * invSize;
+                current += sSource[gtid.y + uint(y + 1)][gtid.x + uint(x + 1)];
+                const float3 ks = KeySource.SampleLevel(LinearClamp, q, 0).rgb;
+                const float3 ko = KeyOutput.SampleLevel(LinearClamp, q, 0).rgb;
+                keySource += ks;
+                keyOutput += ko;
+                if (x == 0 && y == 0) { centreSource = ks; centreOutput = ko; }
             }
         current /= 9; keySource /= 9; keyOutput /= 9;
         // The neighbourhood must match: otherwise the change belongs to other content.
-        const float mismatch = abs(Encode(Luma(current)) - Encode(Luma(keySource)));
+        const float encCurrent = Encode(Luma(current));
+        const float encKeySource = Encode(Luma(keySource));
+        const float mismatch = abs(encCurrent - encKeySource);
         w *= 1 - smoothstep(Low, High, mismatch);
         // The change is split. Its neighbourhood mean (tone, colour) is carried
         // wherever the neighbourhood matches. Its fine detail is carried only
         // where this pixel's own detail matches the key's, so detail that does
         // not follow the motion (grain, noise, flicker) is never stamped onto new
         // detail; such pixels keep their own detail with the carried tone.
-        const float3 centreSource = KeySource.SampleLevel(LinearClamp, at / size, 0).rgb;
-        const float3 centreOutput = KeyOutput.SampleLevel(LinearClamp, at / size, 0).rgb;
-        const float detailCurrent = Encode(Luma(source.rgb)) - Encode(Luma(current));
-        const float detailKey = Encode(Luma(centreSource)) - Encode(Luma(keySource));
+        const float detailCurrent = Encode(Luma(source.rgb)) - encCurrent;
+        const float detailKey = Encode(Luma(centreSource)) - encKeySource;
         const float detailWeight = 1 - smoothstep(DetailLow, DetailHigh, abs(detailCurrent - detailKey));
         const float3 coarse = keyOutput - keySource;
         const float3 change = coarse + detailWeight * ((centreOutput - centreSource) - coarse);

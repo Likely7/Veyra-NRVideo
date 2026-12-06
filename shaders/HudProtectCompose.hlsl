@@ -1,15 +1,14 @@
 #include "HudProtect.hlsli"
 #include "HdrColor.hlsli"
 
-Texture2D<float4> generatedTex : register(t0);
-Texture2D<float4> heldTex : register(t1);
-Texture2D<float4> maskTex : register(t2);
-Texture2D<float4> pairMask : register(t3);
-Texture2D<float4> heldClean : register(t4);
-Texture2D<float4> otherTex : register(t5);
-Texture2D<uint> currentCounts : register(t6);
-Texture2D<uint> previousCounts : register(t7);
-RWTexture2D<float4> scratchTex : register(u0);
+Texture2D<float4> heldTex : register(t0);
+Texture2D<float4> maskTex : register(t1);
+Texture2D<float4> pairMask : register(t2);
+Texture2D<float4> heldClean : register(t3);
+Texture2D<float4> otherTex : register(t4);
+Texture2D<uint> currentCounts : register(t5);
+Texture2D<uint> previousCounts : register(t6);
+RWTexture2D<float4> generatedTex : register(u0);
 
 float3 decode(float3 c) {
     if(outputMode==2)return HdrDecodePq(c);
@@ -123,30 +122,37 @@ bool stableManualInk(int2 p,int region,float3 held) {
 void main(uint3 id : SV_DispatchThreadID) {
     if(any(id.xy>=roiSize))return;
     const uint2 p=id.xy+roiOrigin;
-    const float4 generated=generatedTex.Load(int3(p,0));
     const float hold=holdWeight(p);
     if(hold>=1) {
-        scratchTex[id.xy]=float4(heldTex.Load(int3(p,0)).rgb,generated.a);
+        const float a=generatedTex[p].a;
+        generatedTex[p]=float4(heldTex.Load(int3(p,0)).rgb,a);
         return;
     }
     const float4 mask=maskTex.Load(int3(id.xy,0));
     const float3 currentMask=pairMask.Load(int3(id.xy,0)).rgb;
-    const float3 held=heldTex.Load(int3(p,0)).rgb;
     const int region=hudRegion(int2(p));
-    if(region==0&&mask.x<1&&stableCentredInk(int2(p),held)) {
+    // Early-out before reading held/generatedTex when pixel has no protection weight or candidate stroke.
+    const bool mayBeCentered=region==0&&mask.x<1;
+    const bool mayBeManual=region>0&&mask.x<1&&currentMask.z==0;
+    if(hold<=0&&mask.x<=0&&currentMask.x<1&&currentMask.z<=0&&mask.w<=0&&!mayBeCentered&&!mayBeManual)return;
+    const float3 held=heldTex.Load(int3(p,0)).rgb;
+    if(mayBeCentered&&stableCentredInk(int2(p),held)) {
         // A narrow, stable tip may cross a background edge while the HUD
         // stays intact. Recover the held stroke without copying the ROI.
-        scratchTex[id.xy]=float4(held,generated.a);
+        const float a=generatedTex[p].a;
+        generatedTex[p]=float4(held,a);
         return;
     }
-    float3 rgb=generated.rgb;
     bool manualTip=false;
-    if(region>0&&mask.x<1&&currentMask.z==0) {
+    if(mayBeManual) {
         const uint count=currentCounts.Load(int3(hudCounter(region,HudCore),0))+
                          previousCounts.Load(int3(hudCounter(region,HudCore),0));
         manualTip=count>=4&&stableManualInk(int2(p),region,held);
     }
     const bool stroke=mask.x>0||currentMask.x>=1||currentMask.z>0||manualTip||mask.w>0;
+    if(!stroke&&hold<=0)return;
+    const float4 generated=generatedTex[p];
+    float3 rgb=generated.rgb;
     if(stroke) {
         // The current frame can corroborate a stroke that had not yet been
         // tracked when the held frame first arrived. Compare the actual
@@ -167,5 +173,5 @@ void main(uint3 id : SV_DispatchThreadID) {
         const float weight=manualBlend(region,p);
         if(weight<1)rgb=encode(lerp(decode(generated.rgb),decode(rgb),weight));
     }
-    scratchTex[id.xy]=float4(rgb,generated.a);
+    generatedTex[p]=float4(rgb,generated.a);
 }

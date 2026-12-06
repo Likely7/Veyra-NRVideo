@@ -5,6 +5,8 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <fstream>
+#include <optional>
 #include <thread>
 #include <algorithm>
 
@@ -24,7 +26,7 @@ template<size_t N> bool pathTo(std::array<wchar_t,N>& dest,const std::filesystem
 constexpr auto kCommon=D3D12_RESOURCE_STATE_COMMON;
 constexpr auto kRead=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
 constexpr auto kUav=D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
-constexpr DWORD kSynchronousStartupMs=180000;
+constexpr DWORD kSynchronousStartupMs=900000;
 constexpr DWORD kBackgroundStartupMs=900000;
 }
 struct Rdna3NrBackend::Impl {
@@ -34,14 +36,14 @@ struct Rdna3NrBackend::Impl {
     ComputePass encode,decode;DescriptorStager views;
     ComPtr<ID3D12DescriptorHeap> clearHeap;
     ID3D12Resource* boundColor=nullptr;
-    HANDLE process=nullptr,job=nullptr,toWorker=nullptr,fromWorker=nullptr,stop=nullptr;
+    HANDLE process=nullptr,job=nullptr,toWorker=nullptr,fromWorker=nullptr,stop=nullptr,readEvent=nullptr;
     std::jthread monitor;
     std::atomic<bool> failed=false;
     std::atomic<bool> closing=false;
     std::atomic<uint64_t> queued=0,queuedAt=0;
     uint32_t w=0,h=0;uint64_t sequence=0,sourceFrame=0;
     rdna3::Evaluate pending;
-    bool opened=false,prepared=false,enqueued=false,outputs=false,bound=false;
+    bool opened=false,prepared=false,enqueued=false,outputs=false,bound=false,guidanceCleared=false;
     bool pendingInit=false,smallModel=false,contractTest=false;
     uint64_t initDeadline=0;
     std::string error;
@@ -54,14 +56,28 @@ struct Rdna3NrBackend::Impl {
     }
     bool reply(uint64_t seq,DWORD timeout){
         Reply r{};size_t got=0;const auto end=GetTickCount64()+timeout;
-        while(got<sizeof(r)&&GetTickCount64()<end){
-            DWORD available=0,n=0;
-            if(!PeekNamedPipe(fromWorker,nullptr,0,nullptr,&available,nullptr))return fail("RDNA3 worker status pipe failed");
-            if(!available){if(!healthy())return fail("RDNA3 inference worker exited or timed out; NR is unavailable");Sleep(2);continue;}
-            if(!ReadFile(fromWorker,reinterpret_cast<char*>(&r)+got,DWORD(std::min<size_t>(available,sizeof(r)-got)),&n,nullptr)||!n)return fail("RDNA3 worker reply truncated");
+        while(got<sizeof(r)){
+            const auto now=GetTickCount64();
+            if(now>=end)return fail("RDNA3 worker response exceeded its deadline");
+            OVERLAPPED ov{};ov.hEvent=readEvent;ResetEvent(readEvent);
+            DWORD n=0;
+            const BOOL ok=ReadFile(fromWorker,reinterpret_cast<char*>(&r)+got,DWORD(sizeof(r)-got),&n,&ov);
+            if(!ok){
+                const DWORD err=GetLastError();
+                if(err!=ERROR_IO_PENDING)return fail("RDNA3 worker status pipe failed");
+                HANDLE waits[2]={readEvent,process};
+                const DWORD wait=WaitForMultipleObjects(process?2u:1u,waits,FALSE,DWORD(end-now));
+                if(wait!=WAIT_OBJECT_0){
+                    CancelIoEx(fromWorker,&ov);
+                    DWORD ignored=0;GetOverlappedResult(fromWorker,&ov,&ignored,TRUE);
+                    return fail(wait==WAIT_OBJECT_0+1?"RDNA3 inference worker exited or timed out; NR is unavailable":"RDNA3 worker response exceeded its deadline");
+                }
+                if(!GetOverlappedResult(fromWorker,&ov,&n,FALSE)||!n)return fail("RDNA3 worker reply truncated");
+            }else if(!n){
+                return fail("RDNA3 worker reply truncated");
+            }
             got+=n;
         }
-        if(got!=sizeof(r))return fail("RDNA3 worker response exceeded its deadline");
         return validateReply(r,seq);
     }
     void watch(){
@@ -85,11 +101,97 @@ struct Rdna3NrBackend::Impl {
 };
 Rdna3NrBackend::Rdna3NrBackend():impl_(std::make_unique<Impl>()){}
 Rdna3NrBackend::~Rdna3NrBackend(){close();}
+bool Rdna3NrBackend::nativeD3d12RuntimeAvailable(const std::filesystem::path&){
+    // Reserved for future native D3D12 (.nra) worker support. Rdna3NrWorker still
+    // loads the packaged ZLUDA runtime, so never advertise NR as ready without it.
+    return false;
+}
 bool Rdna3NrBackend::runtimeAvailable(const std::filesystem::path& p){
     std::error_code ec;
     for(const auto* n:{L"veyra_amd_nr_worker.exe",L"nvngx_dlssnr.dll",L"zluda/nvcuda.dll",L"zluda/nvngx.dll",L"zluda/nvapi64.dll",L"zluda/zluda_real.dll",L"kernels/kernels.txt",L"cache/ComputeCache/coverage.txt",L"cache/ComputeCache/zluda2.db"})
         if(!std::filesystem::is_regular_file(p/n,ec))return false;
     return true;
+}
+std::filesystem::path Rdna3NrBackend::prepareDataDirectory(const std::filesystem::path& runtimeDir,
+                                                           const std::filesystem::path& userDataDir){
+    auto fallbackDir=[&](){
+        std::error_code fec;
+        auto fallback=runtimeDir/L"cache";
+        std::filesystem::create_directories(fallback/L"tmp",fec);
+        return fallback;
+    };
+    auto readSmallFile=[](const std::filesystem::path& path)->std::optional<std::string>{
+        std::ifstream in(path,std::ios::binary);
+        if(!in)return std::nullopt;
+        std::string out((std::istreambuf_iterator<char>(in)),std::istreambuf_iterator<char>());
+        return in.bad()?std::nullopt:std::optional<std::string>(std::move(out));
+    };
+    auto copyFileAtomic=[](const std::filesystem::path& src,const std::filesystem::path& dst)->bool{
+        std::error_code cec;
+        const auto partial=std::filesystem::path(dst.wstring()+L".partial-"+std::to_wstring(GetCurrentProcessId()));
+        std::filesystem::remove(partial,cec);
+        cec.clear();
+        if(!std::filesystem::copy_file(src,partial,std::filesystem::copy_options::overwrite_existing,cec)){
+            std::filesystem::remove(partial,cec);
+            return false;
+        }
+        if(!MoveFileExW(partial.c_str(),dst.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)){
+            std::filesystem::remove(partial,cec);
+            return false;
+        }
+        return true;
+    };
+    if(userDataDir.empty())return fallbackDir();
+
+    std::error_code ec;
+    auto data=userDataDir/L"cache"/L"rdna3";
+    std::filesystem::create_directories(data/L"tmp",ec);
+    if(ec||data.wstring().size()>=1024)return fallbackDir();
+
+    const auto srcCache=runtimeDir/L"cache"/L"ComputeCache";
+    const auto srcDb=srcCache/L"zluda2.db";
+    const auto srcCoverage=srcCache/L"coverage.txt";
+    const bool hasPackagedCache=std::filesystem::is_regular_file(srcDb,ec)&&!ec&&
+                                std::filesystem::is_regular_file(srcCoverage,ec)&&!ec;
+    if(!hasPackagedCache)return data;
+
+    const auto srcDbSize=std::filesystem::file_size(srcDb,ec);
+    const auto packagedCoverage=readSmallFile(srcCoverage);
+    if(ec||srcDbSize==0||!packagedCoverage||packagedCoverage->empty())return fallbackDir();
+
+    const auto dstCache=data/L"ComputeCache";
+    std::filesystem::create_directories(dstCache,ec);
+    if(ec){
+        log::warn("amd-nr-rdna3","failed to create persistent ComputeCache directory; falling back to packaged cache");
+        return fallbackDir();
+    }
+
+    const auto dstDb=dstCache/L"zluda2.db";
+    const auto dstCoverage=dstCache/L"coverage.txt";
+    const auto existingCoverage=readSmallFile(dstCoverage);
+    const bool coverageMatches=existingCoverage&&(*existingCoverage==*packagedCoverage);
+    ec.clear();
+    const bool hasDstDb=std::filesystem::is_regular_file(dstDb,ec)&&!ec;
+    const auto dstDbSize=hasDstDb?std::filesystem::file_size(dstDb,ec):0;
+    const bool dbValid=hasDstDb&&!ec&&dstDbSize>=srcDbSize;
+
+    // Seed zluda2.db first and coverage.txt second so an interrupted copy retries cleanly.
+    // Keep a user-extended persistent zluda2.db (>= packaged size) intact when coverage matches.
+    if(!dbValid||!coverageMatches){
+        if(!copyFileAtomic(srcDb,dstDb)||!copyFileAtomic(srcCoverage,dstCoverage)){
+            log::warn("amd-nr-rdna3","failed to seed persistent ZLUDA ComputeCache; falling back to packaged cache");
+            return fallbackDir();
+        }
+        log::info("amd-nr-rdna3",std::format("seeded persistent RDNA3 ComputeCache ({} bytes)",srcDbSize));
+    }
+
+    ec.clear();
+    if(!std::filesystem::is_regular_file(dstDb,ec)||ec||
+       !std::filesystem::is_regular_file(dstCoverage,ec)||ec){
+        log::warn("amd-nr-rdna3","persistent RDNA3 ComputeCache verification failed; falling back to packaged cache");
+        return fallbackDir();
+    }
+    return data;
 }
 bool Rdna3NrBackend::hipRuntimeAvailable(){
     if(GetModuleHandleW(L"amdhip64_7.dll"))return true;
@@ -101,7 +203,9 @@ bool Rdna3NrBackend::hipRuntimeAvailable(){
 }
 bool Rdna3NrBackend::open(const std::filesystem::path& p,ID3D12Device* d,ID3D12CommandQueue* q,
                          uint32_t w,uint32_t h,bool smallModel,const std::atomic<bool>* startupCancel){
-    return start(p,d,q,w,h,smallModel,false,kSynchronousStartupMs)&&waitForPreparation(startupCancel);
+    // Export and image starts can be cancelled, so a cold kernel translation
+    // (444 s measured on gfx1101) may run as long as a background one.
+    return start(p,d,q,w,h,smallModel,false,startupCancel?kBackgroundStartupMs:kSynchronousStartupMs)&&waitForPreparation(startupCancel);
 }
 bool Rdna3NrBackend::openAsync(const std::filesystem::path& p,ID3D12Device* d,ID3D12CommandQueue* q,uint32_t w,uint32_t h,bool smallModel){
     return start(p,d,q,w,h,smallModel,false,kBackgroundStartupMs);
@@ -137,7 +241,15 @@ bool Rdna3NrBackend::start(const std::filesystem::path& directory,ID3D12Device* 
     if(hrFailed(__LINE__,device->CreateDescriptorHeap(&clearDesc,IID_PPV_ARGS(&s.clearHeap))))return s.fail("RDNA3 clear descriptor heap failed");
     if(hrFailed(__LINE__,device->CreateFence(0,D3D12_FENCE_FLAG_SHARED,IID_PPV_ARGS(&s.producer)))||hrFailed(__LINE__,device->CreateFence(0,D3D12_FENCE_FLAG_SHARED,IID_PPV_ARGS(&s.done))))return s.fail("RDNA3 shared fence creation failed");
     HANDLE readChild=nullptr,writeChild=nullptr;SECURITY_ATTRIBUTES sa{sizeof(sa),nullptr,TRUE};
-    if(!CreatePipe(&readChild,&s.toWorker,&sa,65536)||!CreatePipe(&s.fromWorker,&writeChild,&sa,65536)){drop(readChild);drop(writeChild);return s.fail("RDNA3 control pipe creation failed");}
+    static std::atomic<uint64_t> pipeCounter{0};
+    const auto pipeName=std::format(L"\\\\.\\pipe\\veyra-rdna3-{}-{}",GetCurrentProcessId(),++pipeCounter);
+    s.fromWorker=CreateNamedPipeW(pipeName.c_str(),PIPE_ACCESS_INBOUND|FILE_FLAG_OVERLAPPED|FILE_FLAG_FIRST_PIPE_INSTANCE,
+        PIPE_TYPE_BYTE|PIPE_READMODE_BYTE|PIPE_WAIT,1,65536,65536,0,nullptr);
+    if(s.fromWorker==INVALID_HANDLE_VALUE)s.fromWorker=nullptr;
+    if(s.fromWorker)writeChild=CreateFileW(pipeName.c_str(),GENERIC_WRITE,0,&sa,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(writeChild==INVALID_HANDLE_VALUE)writeChild=nullptr;
+    s.readEvent=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    if(!CreatePipe(&readChild,&s.toWorker,&sa,65536)||!s.fromWorker||!writeChild||!s.readEvent){drop(readChild);drop(writeChild);return s.fail("RDNA3 control pipe creation failed");}
     SetHandleInformation(s.toWorker,HANDLE_FLAG_INHERIT,0);SetHandleInformation(s.fromWorker,HANDLE_FLAG_INHERIT,0);
     STARTUPINFOEXW startup{};startup.StartupInfo.cb=sizeof(startup);
     SIZE_T bytes=0;InitializeProcThreadAttributeList(nullptr,1,0,&bytes);std::vector<unsigned char> storage(bytes);
@@ -159,7 +271,30 @@ bool Rdna3NrBackend::start(const std::filesystem::path& directory,ID3D12Device* 
     }
     Init init;const auto luid=device->GetAdapterLuid();init.adapterLuid=uint64_t(uint32_t(luid.HighPart))<<32|luid.LowPart;
     init.width=w;init.height=h;init.preset=smallModel?2:1;
-    std::error_code ec;const auto data=directory/L"cache";std::filesystem::create_directories(data/L"tmp",ec);
+    // Keep ZLUDA/HIP compiled kernel caches in persistent userDataDirectory()/cache/rdna3
+    // seeded with the packaged ComputeCache (zluda2.db + coverage.txt), falling back to
+    // directory/cache if seeding fails (fixes GitHub #491).
+    auto data = prepareDataDirectory(directory, runtime::userDataDirectory());
+    if (!pathTo(init.data, data)) {
+        std::error_code fec;
+        data = directory / L"cache";
+        std::filesystem::create_directories(data / L"tmp", fec);
+    }
+    // Cap stale RDNA3 worker logs in cache folder to avoid unbounded growth.
+    {
+        std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> oldLogs;
+        std::error_code lec;
+        for (const auto& entry : std::filesystem::directory_iterator(data, lec)) {
+            if (!entry.is_regular_file(lec)) continue;
+            const auto name = entry.path().filename().wstring();
+            if (name.starts_with(L"worker-") && name.ends_with(L".log"))
+                oldLogs.emplace_back(entry.last_write_time(lec), entry.path());
+        }
+        if (oldLogs.size() > 8) {
+            std::sort(oldLogs.begin(), oldLogs.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+            for (size_t idx = 8; idx < oldLogs.size(); ++idx) std::filesystem::remove(oldLogs[idx].second, lec);
+        }
+    }
     if(!pathTo(init.runtime,directory)||!pathTo(init.data,data)||!pathTo(init.log,data/std::format(L"worker-{}.log",process.dwProcessId))){TerminateProcess(s.process,126);drop(process.hThread);return s.fail("RDNA3 runtime path exceeds protocol limit");}
     ID3D12DeviceChild* shared[]={s.image[0].Get(),s.image[1].Get(),s.image[2].Get(),s.image[3].Get(),s.producer.Get(),s.done.Get(),s.valid.Get()};
     for(unsigned i=0;i<7;++i){
@@ -222,8 +357,9 @@ NrPreparation Rdna3NrBackend::pollPreparation(){
         if(GetTickCount64()>=s.initDeadline)return reject("RDNA3 worker initialization timed out; last phase is in the worker log");
         return NrPreparation::Pending;
     }
-    Reply reply{};DWORD received=0;
-    if(!ReadFile(s.fromWorker,&reply,sizeof(reply),&received,nullptr)||received!=sizeof(reply))
+    Reply reply{};DWORD received=0;OVERLAPPED ov{};ov.hEvent=s.readEvent;ResetEvent(s.readEvent);
+    const BOOL ok=ReadFile(s.fromWorker,&reply,sizeof(reply),&received,&ov);
+    if((!ok&&(GetLastError()!=ERROR_IO_PENDING||!GetOverlappedResult(s.fromWorker,&ov,&received,TRUE)))||received!=sizeof(reply))
         return reject("RDNA3 worker startup reply truncated");
     if(!s.validateReply(reply,0)||!finishPreparation())return reject(nullptr);
     s.pendingInit=false;
@@ -248,19 +384,52 @@ bool Rdna3NrBackend::recordInputs(ID3D12GraphicsCommandList* list,ID3D12Resource
         auto flagVisible=s.encode.heap->GetCPUDescriptorHandleForHeapStart();flagVisible.ptr+=4*s.encode.increment;s.device->CopyDescriptorsSimple(1,flagVisible,flagCpu,D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
         D3D12_SHADER_RESOURCE_VIEW_DESC flagSrv{};flagSrv.Format=DXGI_FORMAT_R32_TYPELESS;flagSrv.ViewDimension=D3D12_SRV_DIMENSION_BUFFER;flagSrv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;flagSrv.Buffer.NumElements=4;flagSrv.Buffer.Flags=D3D12_BUFFER_SRV_FLAG_RAW;s.views.stageSrv(s.valid.Get(),&flagSrv,s.decode.heap.Get(),4);
     }
-    barrier(list,s.image[0].Get(),kCommon,kUav);
+    {
+        D3D12_RESOURCE_BARRIER pre[4]{};
+        UINT preN=0;
+        auto push=[&](ID3D12Resource* r,D3D12_RESOURCE_STATES a,D3D12_RESOURCE_STATES b){
+            pre[preN].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            pre[preN++].Transition={r,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,a,b};
+        };
+        push(s.image[0].Get(),kCommon,kUav);
+        push(s.valid.Get(),kCommon,kUav);
+        if(!s.guidanceCleared){push(s.image[2].Get(),kCommon,kUav);push(s.image[3].Get(),kCommon,kUav);}
+        list->ResourceBarrier(preN,pre);
+    }
     float constants[8]={1,1,1,0};memcpy(constants+4,&s.w,4);memcpy(constants+5,&s.h,4);
     const auto gpu=s.encode.heap->GetGPUDescriptorHandleForHeapStart();s.encode.bind(list,constants,gpu.ptr,gpu.ptr+s.encode.increment);list->Dispatch((s.w+15)/16,(s.h+15)/16,1);
-    // Zero guidance deliberately starts the network over every frame. Estimated
-    // temporal guidance/composition remains Veyra's, like the existing AMD route.
+    // Zero guidance textures (image[2..3]) are read-only in the worker, so clearing
+    // them once on the first frame avoids two redundant full-frame UAV clears per frame.
     ID3D12DescriptorHeap* heaps[]={s.encode.heap.Get()};list->SetDescriptorHeaps(1,heaps);
-    const float zeros[4]={};
-    for(unsigned i=2;i<4;++i){barrier(list,s.image[i].Get(),kCommon,kUav);auto g=gpu;g.ptr+=i*s.encode.increment;auto c=s.clearHeap->GetCPUDescriptorHandleForHeapStart();c.ptr+=(i-2)*s.encode.increment;
-        list->ClearUnorderedAccessViewFloat(g,c,s.image[i].Get(),zeros,0,nullptr);barrier(list,s.image[i].Get(),kUav,kCommon);}
-    barrier(list,s.valid.Get(),kCommon,kUav);auto flagGpu=gpu;flagGpu.ptr+=4*s.encode.increment;auto flagCpu=s.clearHeap->GetCPUDescriptorHandleForHeapStart();flagCpu.ptr+=2*s.encode.increment;const UINT clearFlag[4]={};list->ClearUnorderedAccessViewUint(flagGpu,flagCpu,s.valid.Get(),clearFlag,0,nullptr);barrier(list,s.valid.Get(),kUav,kCommon);
-    barrier(list,s.image[0].Get(),kUav,D3D12_RESOURCE_STATE_COPY_SOURCE);barrier(list,s.image[1].Get(),kCommon,D3D12_RESOURCE_STATE_COPY_DEST);
+    const bool clearingGuidance=!s.guidanceCleared;
+    if(clearingGuidance){
+        const float zeros[4]={};
+        for(unsigned i=2;i<4;++i){auto g=gpu;g.ptr+=i*s.encode.increment;auto c=s.clearHeap->GetCPUDescriptorHandleForHeapStart();c.ptr+=(i-2)*s.encode.increment;
+            list->ClearUnorderedAccessViewFloat(g,c,s.image[i].Get(),zeros,0,nullptr);}
+        s.guidanceCleared=true;
+    }
+    auto flagGpu=gpu;flagGpu.ptr+=4*s.encode.increment;auto flagCpu=s.clearHeap->GetCPUDescriptorHandleForHeapStart();flagCpu.ptr+=2*s.encode.increment;const UINT clearFlag[4]={};
+    list->ClearUnorderedAccessViewUint(flagGpu,flagCpu,s.valid.Get(),clearFlag,0,nullptr);
+    {
+        D3D12_RESOURCE_BARRIER mid[5]{};
+        UINT midN=0;
+        auto push=[&](ID3D12Resource* r,D3D12_RESOURCE_STATES a,D3D12_RESOURCE_STATES b){
+            mid[midN].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+            mid[midN++].Transition={r,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,a,b};
+        };
+        push(s.image[0].Get(),kUav,D3D12_RESOURCE_STATE_COPY_SOURCE);
+        push(s.image[1].Get(),kCommon,D3D12_RESOURCE_STATE_COPY_DEST);
+        push(s.valid.Get(),kUav,kCommon);
+        if(clearingGuidance){push(s.image[2].Get(),kUav,kCommon);push(s.image[3].Get(),kUav,kCommon);}
+        list->ResourceBarrier(midN,mid);
+    }
     list->CopyResource(s.image[1].Get(),s.image[0].Get());
-    barrier(list,s.image[0].Get(),D3D12_RESOURCE_STATE_COPY_SOURCE,kCommon);barrier(list,s.image[1].Get(),D3D12_RESOURCE_STATE_COPY_DEST,kCommon);
+    {
+        D3D12_RESOURCE_BARRIER post[2]{};
+        post[0].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[0].Transition={s.image[0].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COPY_SOURCE,kCommon};
+        post[1].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[1].Transition={s.image[1].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COPY_DEST,kCommon};
+        list->ResourceBarrier(2,post);
+    }
     ++s.sequence;s.sourceFrame=frame;s.prepared=true;s.enqueued=s.outputs=false;
     // Parameters are part of this source transaction, not process-global flags.
     rdna3::Evaluate request;request.h.sequence=s.sequence;request.intensity=std::clamp(intensity,0.f,1.f);request.reset=1;
@@ -282,14 +451,27 @@ bool Rdna3NrBackend::enqueue(){
 }
 bool Rdna3NrBackend::recordOutputs(ID3D12GraphicsCommandList* list,ID3D12Resource* destination){
     auto& s=*impl_;if(!ready()||!s.enqueued||s.outputs||!list||!destination)return s.fail("RDNA3 output without current-frame evaluation");
-    barrier(list,s.image[0].Get(),kCommon,kRead);barrier(list,s.image[1].Get(),kCommon,kRead);barrier(list,s.decoded.Get(),kCommon,kUav);barrier(list,s.valid.Get(),kCommon,kRead);
+    {
+        D3D12_RESOURCE_BARRIER pre[4]{};
+        pre[0].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;pre[0].Transition={s.image[0].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kCommon,kRead};
+        pre[1].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;pre[1].Transition={s.image[1].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kCommon,kRead};
+        pre[2].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;pre[2].Transition={s.decoded.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kCommon,kUav};
+        pre[3].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;pre[3].Transition={s.valid.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kCommon,kRead};
+        list->ResourceBarrier(4,pre);
+    }
     // Same AMD host contract as transfer_strength in the existing runtime:
     // strength changes mix the full model result, never churn model instances.
     float constants[8]={1,s.pending.intensity,1,0};memcpy(constants+4,&s.w,4);memcpy(constants+5,&s.h,4);
     const auto gpu=s.decode.heap->GetGPUDescriptorHandleForHeapStart();s.decode.bind(list,constants,gpu.ptr,gpu.ptr+3*s.decode.increment,gpu.ptr+4*s.decode.increment);list->Dispatch((s.w+15)/16,(s.h+15)/16,1);
     barrier(list,s.decoded.Get(),kUav,D3D12_RESOURCE_STATE_COPY_SOURCE);list->CopyResource(destination,s.decoded.Get());
-    barrier(list,s.decoded.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE,kCommon);barrier(list,s.image[0].Get(),kRead,kCommon);barrier(list,s.image[1].Get(),kRead,kCommon);
-    barrier(list,s.valid.Get(),kRead,kCommon);
+    {
+        D3D12_RESOURCE_BARRIER post[4]{};
+        post[0].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[0].Transition={s.decoded.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COPY_SOURCE,kCommon};
+        post[1].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[1].Transition={s.image[0].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kRead,kCommon};
+        post[2].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[2].Transition={s.image[1].Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kRead,kCommon};
+        post[3].Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;post[3].Transition={s.valid.Get(),D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,kRead,kCommon};
+        list->ResourceBarrier(4,post);
+    }
     s.outputs=true;return true;
 }
 bool Rdna3NrBackend::retireSubmitted(){auto& s=*impl_;if(!s.outputs)return true;if(!ready())return false;s.prepared=s.enqueued=s.outputs=false;return true;}
@@ -308,6 +490,6 @@ void Rdna3NrBackend::close()noexcept{
         if(WaitForSingleObject(s.process,3000)==WAIT_TIMEOUT){log::warn("amd-nr-rdna3","worker close timed out; terminating owned worker");TerminateProcess(s.process,125);WaitForSingleObject(s.process,1000);if(s.done)s.done->Signal(UINT64_MAX-1);}
     }
     if(s.stop)SetEvent(s.stop);if(s.monitor.joinable())s.monitor.join();
-    drop(s.toWorker);drop(s.fromWorker);drop(s.process);drop(s.job);drop(s.stop);s.opened=s.pendingInit=false;
+    drop(s.toWorker);drop(s.fromWorker);drop(s.readEvent);drop(s.process);drop(s.job);drop(s.stop);s.opened=s.pendingInit=s.guidanceCleared=false;
 }
 }

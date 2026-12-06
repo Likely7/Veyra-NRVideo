@@ -17,12 +17,27 @@ Item {
     implicitWidth: label.implicitWidth
     implicitHeight: Math.max(label.implicitHeight, 20)
 
+    function focusInput() {
+        if (!editor.visible) return
+        input.forceActiveFocus()
+        input.selectAll()
+    }
     function openEditor() {
         if (!editable) return
         input.text = Number((slider.value * slider.inputScale).toFixed(slider.inputDecimals)).toString()
         editor.visible = true
-        input.forceActiveFocus()
-        input.selectAll()
+        if (valueText.Window.window) valueText.Window.window.requestActivate()
+        focusInput()
+    }
+    // Owned Qt.Tool windows (e.g. FullscreenBar) activate asynchronously on Windows;
+    // re-focus once activation completes so main & numpad typing always lands in the box (#471).
+    Connections {
+        target: valueText.Window.window
+        enabled: editor.visible
+        function onActiveChanged() {
+            if (valueText.Window.window && valueText.Window.window.active && editor.visible)
+                valueText.focusInput()
+        }
     }
     function closeEditor(apply) {
         if (!editor.visible) return
@@ -95,7 +110,19 @@ Item {
             Keys.onEscapePressed: valueText.closeEditor(false)
             // Typing must not reach the window's seek / volume shortcuts.
             Keys.onShortcutOverride: event => event.accepted = true
-            onActiveFocusChanged: if (!activeFocus && editor.visible) valueText.closeEditor(true)
+            onActiveFocusChanged: if (!activeFocus && editor.visible && (!valueText.Window.window || valueText.Window.window.active)) valueText.closeEditor(true)
+        }
+    }
+    Loader {
+        active: valueText.editing
+        sourceComponent: TapHandler {
+            parent: valueText.Window.window ? valueText.Window.window.contentItem : valueText
+            enabled: valueText.editing
+            gesturePolicy: TapHandler.DragThreshold
+            onPressedChanged: if (pressed) {
+                const p = editor.mapFromItem(parent, point.position.x, point.position.y)
+                if (!editor.contains(p)) valueText.closeEditor(true)
+            }
         }
     }
 }

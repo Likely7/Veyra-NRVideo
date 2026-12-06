@@ -8,9 +8,9 @@ VRow {
     property bool showHelp: true
     property int lastMode: 1
     readonly property var modes: [
-        {id:"6",label:"60→30"},
-        {id:"5",label:qsTr("60→30（兼容自动去重）")},
-        {id:"1",label:qsTr("自动去除")}
+        {id:"6",label:qsTr("固定 60→30（主机 30 帧推荐）")},
+        {id:"5",label:qsTr("60→30（智能兼容）")},
+        {id:"1",label:qsTr("自动识别帧率")}
     ]
     readonly property int currentMode: {
         const saved = Number(backend?.contentRate || 0)
@@ -19,12 +19,12 @@ VRow {
     }
     onCurrentModeChanged: if(currentMode!==0)lastMode=currentMode
     Component.onCompleted: if(currentMode!==0)lastMode=currentMode
-    label: qsTr("去除重复帧")
+    label: qsTr("识别 30 帧主机游戏（去除重复帧）")
     hint: {
         if (!showHelp) return ""
         if (currentMode === 1 && backend?.captureHalfRateSuggested)
-            return qsTr("检测到约两帧一组的画面。主机锁定 30 帧时，可试用 60→30 保持固定节奏。")
-        return qsTr("60→30 每两帧取一帧，保持约 30 帧的节奏，游戏低于 30 帧时可能顿卡。兼容自动去重会跳过短时间重复的画面，菜单可能低于 30 帧。自动去除按画面变化识别帧率。")
+            return qsTr("检测到主机在用 60 帧信号传输 30 帧游戏。推荐切到「固定 60→30」，补帧节奏最稳。")
+        return qsTr("采集卡常以 60 帧传 30 帧主机游戏，先去重再补帧才不鬼影且省一半算力：锁定 30 帧游戏选「固定 60→30」；菜单 60 帧/游玩 30 帧选「智能兼容」；原生 60 帧游戏请关闭。")
     }
     hintBelow: true
     RowLayout {

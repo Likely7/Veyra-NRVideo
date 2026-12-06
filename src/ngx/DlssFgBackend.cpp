@@ -1,5 +1,6 @@
 #include "veyra/base/WindowsArchitecture.h"
 #include "veyra/ngx/DlssFgBackend.h"
+#include "veyra/RuntimePaths.h"
 
 #include <windows.h>
 #include "veyra/ngx/AnrProvider.h"
@@ -55,7 +56,7 @@ int LogDlssgException(EXCEPTION_POINTERS* exception)
         record->NumberParameters > 1 ? record->ExceptionInformation[1] : 0));
 #else
     log::error("ngx", std::format("DLSSG exception code=0x{:X} module={} rva=0x{:X} access={} address=0x{:X} rcx=0x{:X} rdx=0x{:X} r8=0x{:X} r9=0x{:X}",
-        record->ExceptionCode, std::filesystem::path(module).filename().string(),
+        record->ExceptionCode, veyra::runtime::pathUtf8(std::filesystem::path(module).filename()),
         uintptr_t(record->ExceptionAddress) - uintptr_t(memory.AllocationBase),
         record->NumberParameters ? record->ExceptionInformation[0] : 0,
         record->NumberParameters > 1 ? record->ExceptionInformation[1] : 0,
@@ -68,7 +69,7 @@ int LogDlssgException(EXCEPTION_POINTERS* exception)
         VirtualQuery(frames[i], &memory, sizeof(memory));
         GetModuleFileNameW(static_cast<HMODULE>(memory.AllocationBase), module, MAX_PATH);
         log::error("ngx", std::format("DLSSG exception stack={} module={} rva=0x{:X}",
-            i, std::filesystem::path(module).filename().string(), uintptr_t(frames[i]) - uintptr_t(memory.AllocationBase)));
+            i, veyra::runtime::pathUtf8(std::filesystem::path(module).filename()), uintptr_t(frames[i]) - uintptr_t(memory.AllocationBase)));
     }
     Logger::instance().flush();
     return EXCEPTION_EXECUTE_HANDLER;
@@ -337,11 +338,13 @@ bool DlssFgBackend::evaluate(ID3D12GraphicsCommandList* cmdList,
 {
     if(anr_){
         params=anr_->parameters();
-        if(desc.backbuffer)desc.backbuffer->SetName(L"ANR backbuffer");
-        if(desc.depth)desc.depth->SetName(L"ANR depth");
-        if(desc.mvecs)desc.mvecs->SetName(L"ANR motion");
-        if(desc.outputInterpolated)desc.outputInterpolated->SetName(L"ANR generated");
-        if(desc.outputDisableInterpolation)desc.outputDisableInterpolation->SetName(L"ANR disable interpolation");
+        if(evaluateCount_==0){
+            if(desc.backbuffer)desc.backbuffer->SetName(L"ANR backbuffer");
+            if(desc.depth)desc.depth->SetName(L"ANR depth");
+            if(desc.mvecs)desc.mvecs->SetName(L"ANR motion");
+            if(desc.outputInterpolated)desc.outputInterpolated->SetName(L"ANR generated");
+            if(desc.outputDisableInterpolation)desc.outputDisableInterpolation->SetName(L"ANR disable interpolation");
+        }
     }
     if (fatal_) {
         status = Status::DeviceFailure;

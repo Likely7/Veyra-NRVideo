@@ -22,7 +22,8 @@ FORBIDDEN = {'.pdb', '.lib', '.obj', '.h', '.hpp', '.cpp', '.c', '.zip', '.7z',
              '.pth', '.onnx', '.log', '.dmp', '.mp4', '.mkv', '.partial', '.addon64'}
 # Optional shader compilers on a build host's PATH (for example Chromium/Dawn
 # apps) must never leak into release stages; Veyra ships precompiled .dxil.
-FORBIDDEN_FILES = {'dxcompiler.dll', 'dxil.dll'}
+# Qt's d3dcompiler_47 (6.3.9600) shadows the system copy and breaks AMF FRC and AMD NR (#436).
+FORBIDDEN_FILES = {'dxcompiler.dll', 'dxil.dll', 'd3dcompiler_47.dll'}
 # Approved Authenticode subject prefixes for signed third-party binaries.
 APPROVED_SIGNERS = (
     'CN=The Qt Company',
@@ -30,6 +31,14 @@ APPROVED_SIGNERS = (
     'CN=NVIDIA Corporation',
     'CN=Advanced Micro Devices',
     'CN=Intel Corporation',
+    'CN=Python Software Foundation',
+)
+# Pinned PyPI wheel DLLs bundled inside GameSub/libs/ (no Authenticode signature upstream).
+GAMESUB_UNSIGNED_PREFIXES = (
+    'gamesub/libs/numpy.libs/',
+    'gamesub/libs/scipy.libs/',
+    'gamesub/libs/_soundfile_data/',
+    'gamesub/libs/_sounddevice_data/',
 )
 # Unsigned binaries explicitly produced or audited for Veyra packages.
 ALLOWED_UNSIGNED_FILES = {
@@ -105,12 +114,13 @@ def validate_payload(name):
     if name != 'veyra_frame_analyzer.exe' and (
             'frame_analyzer' in parts or p.stem.casefold() in {'veyra_frame_analyzer', 'test_frame_analyzer'}):
         raise ValueError('Developer frame analyzer in candidate: ' + name)
-    if (p.suffix.lower() in FORBIDDEN and name not in MODELS) or parts & {'logs', 'captures', 'qml-tests', '.git', 'third_party_local'}:
+    if (p.suffix.lower() in FORBIDDEN and name not in MODELS and name != 'GameSub/runtime/python312.zip') or parts & {'logs', 'captures', 'qml-tests', '.git', 'third_party_local'}:
         raise ValueError('Forbidden candidate payload: ' + name)
     if any(part.startswith(('user-data', 'qml-preferences', 'last-applied', 'presets.v1')) for part in parts):
         raise ValueError('User data in candidate: ' + name)
     if p.suffix.lower() == '.exe' and name not in {'veyra_qml_ui.exe', 'veyra_frame_analyzer.exe', 'virtualcam/veyra-camera-setup.exe',
-                                                  'runtime/amd-nr-rdna3/veyra_amd_nr_worker.exe'}:
+                                                  'runtime/amd-nr-rdna3/veyra_amd_nr_worker.exe',
+                                                  'GameSub/runtime/python.exe', 'GameSub/runtime/pythonw.exe'}:
         raise ValueError('Unexpected executable: ' + name)
     if any(token in name.lower() for token in ('qt6test', 'qt6quicktest', 'qml/qttest', 'qmltooling/')):
         raise ValueError('Test/development Qt dependency: ' + name)
@@ -237,6 +247,8 @@ def main():
     p.add_argument('--legacy-licenses', type=Path)
     p.add_argument('--qt', type=Path)
     p.add_argument('--qt-licenses', type=Path)
+    p.add_argument('--gamesub-cache', type=Path, help='Cache directory containing GameSub Python runtime, wheels and CHS/CHT DBs')
+    p.add_argument('--skip-gamesub', action='store_true', help='Skip bundling GameSub runtime and subtitle databases')
     p.add_argument('--output', type=Path)
     p.add_argument('--label', default='2.0.0')
     p.add_argument('--no-archive', action='store_true')
@@ -327,9 +339,15 @@ def main():
     copy(args.build / 'virtualcam/veyra-camera-setup.exe', 'virtualcam/veyra-camera-setup.exe')
     for f in sorted((args.build / 'shaders').rglob('*.dxil')):
         copy(f, 'shaders/' + f.relative_to(args.build / 'shaders').as_posix())
+    # --no-system-d3d-compiler (issue #436, 2.2.3 plan G4): windeployqt otherwise ships an
+    # old d3dcompiler_47.dll (6.3.9600) next to the program. It loads before the system
+    # copy (10.0.x) and fails AMD NR's cs_5_1 shaders on the first frame (X3506) and AMF's
+    # D3DReflect (E_NOINTERFACE, docs/AMD_AMF_FRC_2026-11-14.md). Every supported Windows
+    # has d3dcompiler_47.dll in System32.
     with (args.output / ('windeployqt-' + args.label + '.log')).open('xb') as log:
         subprocess.run([str(args.qt / 'bin/windeployqt.exe'), '--release', '--qmldir', str(ROOT / 'qml'),
                         '--no-compiler-runtime', '--no-translations', '--no-patchqt', '--no-opengl-sw',
+                        '--no-system-d3d-compiler', '--no-system-dxc-compiler',
                         '--skip-plugin-types', 'qmltooling,generic', str(stage / 'veyra_qml_ui.exe')],
                        env=deploy_env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=290)
     (stage / 'qt.conf').write_text('[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\nTranslations=translations\n', encoding='utf8')
@@ -428,6 +446,14 @@ foreach($f in $lock.files) {
             copy(ROOT / 'docs' / name, 'docs/' + name)
 
     tree(ROOT / 'docs/images/2.0.0', 'docs/images/2.0.0')
+    if not args.skip_gamesub:
+        gamesub_cache = args.gamesub_cache or (ARTIFACTS / 'deps' / 'antigravity-224-gamesub')
+        if not (gamesub_cache / 'python.zip').is_file():
+            raise ValueError(f'Missing GameSub cache at {gamesub_cache}; pass --gamesub-cache or prepare it via scripts/gamesub/stage_runtime.py --prepare --include-gtavi-db')
+        subprocess.run([sys.executable, str(ROOT / 'scripts' / 'gamesub' / 'stage_runtime.py'),
+                        '--player-dir', str(stage), '--cache', str(gamesub_cache),
+                        '--include-gtavi-db', '--in-dir'], check=True, timeout=300)
+        copy(ROOT / 'scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint', 'licenses/gamesub/LICENSE-audfprint.txt')
     stage_audit_env = {k: v for k, v in env.items() if k.upper() != 'PSMODULEPATH'}
     stage_audit_env['VEYRA_STAGE_ROOT'] = str(stage)
     stage_sig_script = r"""$ErrorActionPreference='Stop';
@@ -454,7 +480,9 @@ $rows=Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { $_.Extens
             if not any(signer.startswith(prefix) for prefix in APPROVED_SIGNERS):
                 raise ValueError(f'Unapproved binary signer in stage: {rel} ({signer})')
         elif status_val == 'NotSigned':
-            if rel.lower() not in {p.lower() for p in ALLOWED_UNSIGNED_FILES}:
+            rel_lower = rel.lower()
+            if (rel_lower not in {p.lower() for p in ALLOWED_UNSIGNED_FILES}
+                    and not rel_lower.startswith(GAMESUB_UNSIGNED_PREFIXES)):
                 raise ValueError(f'Unexpected unsigned binary in stage: {rel}')
         else:
             raise ValueError(f'Invalid Authenticode signature in stage: {rel} ({status_val})')

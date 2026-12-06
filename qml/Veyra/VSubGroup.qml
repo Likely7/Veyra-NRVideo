@@ -7,6 +7,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Keyboard.js" as K
 
 Rectangle {
     id: sub
@@ -18,7 +19,7 @@ Rectangle {
 
     implicitHeight: header.implicitHeight + (expanded ? inner.implicitHeight + 8 : 0)
     radius: 9
-    color: Qt.rgba(1, 1, 1, 0.03)
+    color: Theme.tint(0.03)
     clip: true
     Behavior on implicitHeight {
         enabled: !sub.instantExpansion
@@ -65,7 +66,17 @@ Rectangle {
                 }
             }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: sub.expanded = !sub.expanded }
+            function toggle() { sub.expanded = !sub.expanded }
+            TapHandler { gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: header.toggle() }
+            // Keyboard and screen readers, as VAccordion's header.
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: sub.label
+            Accessible.description: sub.expanded ? qsTr("已展开") : qsTr("已收起")
+            Accessible.onPressAction: header.toggle()
+            Keys.onShortcutOverride: event => event.accepted = K.isActivateKey(event)
+            Keys.onPressed: event => K.activate(event, () => header.toggle())
+            VFocusRing { anchors.margins: 1; radius: 8 }
         }
 
         ColumnLayout {

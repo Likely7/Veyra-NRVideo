@@ -130,6 +130,12 @@ XessMfgUnlock::State XessMfgUnlock::apply(HMODULE provider, uint32_t generatedFr
     // Stock 2X: nothing to patch, and a previously applied unlock must not leak
     // into a 2X session.
     if (generatedFrames <= 1) {
+        if (!g_applied.empty()) {
+            for (auto it = g_applied.rbegin(); it != g_applied.rend(); ++it)
+                writeVerified(it->address, it->original, it->size);
+            g_applied.clear();
+        }
+        state.applied = false;
         state.detail = L"2X requested; provider left untouched";
         state.generatedFrames = 1;
         g_state = state;
@@ -137,6 +143,15 @@ XessMfgUnlock::State XessMfgUnlock::apply(HMODULE provider, uint32_t generatedFr
     }
 
     if (state.applied && g_state.generatedFrames == generatedFrames) return state;
+
+    // Switching multipliers (e.g. 3X <-> 4X) on an already-patched module:
+    // restore original bytes first so transactional expected-byte verification succeeds.
+    if (!g_applied.empty()) {
+        for (auto it = g_applied.rbegin(); it != g_applied.rend(); ++it)
+            writeVerified(it->address, it->original, it->size);
+        g_applied.clear();
+        state.applied = false;
+    }
 
     // Provider identity: absolute path, size and SHA-256 must match the audited
     // build. A different provider version simply keeps stock 2X behaviour.

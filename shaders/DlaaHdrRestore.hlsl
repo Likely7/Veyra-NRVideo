@@ -17,15 +17,20 @@ void main(uint3 id : SV_DispatchThreadID) {
     if (id.x >= w || id.y >= h) return;
     uint iw, ih;
     inputTex.GetDimensions(iw, ih);
-    const float2 at = (float2(id.xy) + 0.5) * float2(iw, ih) / float2(w, h) - 0.5;
-    const int2 p = int2(floor(at));
-    const float2 f = frac(at);
-    const int2 hi = int2(iw, ih) - 1;
-    const float3 a = min(inputTex[clamp(p, int2(0, 0), hi)].rgb, 0.0);
-    const float3 b = min(inputTex[clamp(p + int2(1, 0), int2(0, 0), hi)].rgb, 0.0);
-    const float3 c = min(inputTex[clamp(p + int2(0, 1), int2(0, 0), hi)].rgb, 0.0);
-    const float3 e = min(inputTex[clamp(p + int2(1, 1), int2(0, 0), hi)].rgb, 0.0);
-    const float3 negative = lerp(lerp(a, b, f.x), lerp(c, e, f.x), f.y);
+    float3 negative;
+    if (iw == w && ih == h) {
+        negative = min(inputTex[id.xy].rgb, 0.0);
+    } else {
+        const float2 at = (float2(id.xy) + 0.5) * float2(iw, ih) / float2(w, h) - 0.5;
+        const int2 p = int2(floor(at));
+        const float2 f = frac(at);
+        const int2 hi = int2(iw, ih) - 1;
+        const float3 a = min(inputTex[clamp(p, int2(0, 0), hi)].rgb, 0.0);
+        const float3 b = min(inputTex[clamp(p + int2(1, 0), int2(0, 0), hi)].rgb, 0.0);
+        const float3 c = min(inputTex[clamp(p + int2(0, 1), int2(0, 0), hi)].rgb, 0.0);
+        const float3 e = min(inputTex[clamp(p + int2(1, 1), int2(0, 0), hi)].rgb, 0.0);
+        negative = lerp(lerp(a, b, f.x), lerp(c, e, f.x), f.y);
+    }
     const float4 d = dlaaTex[id.xy];
     outputTex[id.xy] = float4(max(d.rgb, 0.0) + negative, d.a);
 }
