@@ -343,7 +343,11 @@ class SequenceChannel(PriorityVerifyChannel):
 
     def report_snapshots(self):
         with self.cv:
-            return [dict(d.police_report,channel=f'{self.resource.id}:{slot}')
+            # A reused slot owns a fresh Engine, whose local occurrence starts
+            # at 1 again. Scope it to the utterance token so the next voice is
+            # accepted, while repeated delivery of this report stays a no-op.
+            return [dict(d.police_report,channel=f'{self.resource.id}:{slot}',
+                         occurrence=(token,d.police_report['occurrence']))
                     for slot,token,d in self.published_lanes if d.police_report]
 
     def source_snapshots(self,end):

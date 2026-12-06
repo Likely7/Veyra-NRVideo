@@ -1,5 +1,6 @@
 import json
 import os
+from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -403,7 +404,7 @@ class CatalogTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(dir=base)
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name)/"catalog.sqlite"
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.executescript("pragma user_version=3; create table audio_metadata(asset_id text primary key,metadata_json text not null);")
             db.executemany("insert into audio_metadata values(?,?)", [(k,json.dumps(v)) for k,v in docs.items()])
         catalog = PoliceCatalog(path)

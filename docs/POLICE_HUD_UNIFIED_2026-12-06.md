@@ -22,3 +22,17 @@
 - 保留既有主卡260–300px、字幕300–500px、安全距离、圆角、40%透明度和警星配色。main 不修改 Windows 渲染引擎；2.2.2 一并收录此前已验证、与 main 相同的 16ms 精确录制 HUD 时钟。未编译 Windows 播放器或更新已有 ZIP。
 
 本机验证输出：`/Users/liusihang/Documents/ChatGPT/GTA6Sub/local/police-hud-unified-20261206/`。实际截图来自生产 QML，背景/测试输入不表示实机声学识别结果。
+
+## 后续修复：并发识别后详细情报不再更新
+
+用户使用 `LocalizationPlus-Component-Veyra-2.2.4-Windows-x64-20261206-r2.zip` 报告 Windows 实际运行时详细卡片不显示。该包的生产 QML 与主线一致。根因在 `SequenceChannel.report_snapshots()`：每段语音创建新的 `Engine`，局部 `occurrence` 都从 1 开始；复用同一通道槽后，`PoliceState` 把下一段语音误认为已处理的报告。如果首段没有 UI 情报，后续详细信息始终无法进入卡片；如果首段有情报，后续状态可能停留在旧值。
+
+现在将报告的去重标识限定到对应语音的 token 和局部 occurrence。新语音、同段中新观察与两路通道可以正常更新，同一报告重复送达仍不刷新时间。没有修改 HUD QML、排版、动画、数据库、识别阈值或三字幕容量。
+
+- 先对原 r2 后端运行新增回归，4 项中 3 项复现缺失/停滞，修复后全部通过；覆盖首句仅字幕、同槽新语音、同一录音再次播放、两路独立状态和重复送达。
+- main 99 项、2.2.2 100 项相关后端测试通过。原 r2 全部 Python 文件仅替换本次修复文件后，Windows 便携 Python 运行环境通过 99 项，无失败。
+- Windows 初次运行暴露 6 项测试的建库连接未关闭问题；修正测试 fixture 的 SQLite 连接生命周期后通过。该改动只涉及测试，不修改用户数据库。
+- 从实际 metadata 数据库取四条记录，经真实的逐段 Engine、SequenceChannel 和 PoliceState 顺序回放：原包一直保留首条无 UI 内容报告；修复版依次得到失视/隧道、恢复目视/西风群岛部署点、持续目视。所有局部 occurrence 都是 1，证明修复了实际计数碰撞。
+- 同一批序列化输出送入原包未修改的 QML，左右布局共 55 项检查通过，无 QML 警告；详细卡片恢复，并保留三条独立无线电字幕。
+
+本次修复包以用户指定 r2 为基准，只替换 `GameSub/app/gamesub/police_sequence.py` 并补充安装说明。其他文件逐字节保留，不重新编译播放器。验证位于 `/Users/liusihang/Documents/ChatGPT/GTA6Sub/local/police-hud-missing-detail-20261206/`。尚未在用户实际游戏会话中重新采集验证。

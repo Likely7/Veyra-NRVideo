@@ -34,6 +34,60 @@ def run(refs,pcm,mode,batches,mask=None):
   records.append((end,list(events)))
  return events,seq
 
+class SequenceMetadataTests(unittest.TestCase):
+    def setUp(self):
+        from gamesub.police_sequence import SequenceChannel
+        from gamesub.police_metadata import PoliceState
+        self.channel=SequenceChannel.__new__(SequenceChannel)
+        self.channel.cv=threading.Condition()
+        self.channel.resource=NS(id='police_unified')
+        self.channel.published_lanes=[]
+        self.state=PoliceState()
+
+    def lane(self,slot,origin,stamp,updates,*,asset='voice',occurrence=1):
+        # SequenceChannel creates a fresh Engine for each new utterance; its
+        # local police occurrence counter starts at 1 even when a slot is reused.
+        report=dict(confirmed=True,occurrence=occurrence,updatedAt=stamp,
+                    asset_id=asset,updates=updates)
+        return slot,(0,slot,round(origin*sr)),NS(police_report=report)
+
+    def publish(self,*lanes):
+        self.channel.published_lanes=list(lanes)
+        for report in self.channel.report_snapshots():
+            self.state.apply(report)
+        return self.state.snapshot()
+
+    def test_subtitle_only_first_utterance_does_not_block_later_detail(self):
+        self.publish(self.lane(0,10,11,{},asset='acknowledgement'))
+        result=self.publish(self.lane(0,12,13,dict(visual=dict(state='lost'),
+            mobility=dict(mode='car',model='警车')),asset='description'))
+        self.assertEqual(result['visual']['state'],'lost')
+        self.assertEqual(result['mobility']['model'],'警车')
+        self.assertEqual(result['lastReport']['asset_id'],'description')
+
+    def test_reused_slot_accepts_repeated_recording_but_not_repeat_delivery(self):
+        lane=self.lane(0,10,11,dict(mobility=dict(mode='car',model='警车')))
+        self.publish(lane)
+        # A duplicate is not an observation and must not renew fact freshness.
+        self.state.status['mobility']['updatedAt']=5
+        self.assertEqual(self.publish(lane)['mobility']['updatedAt'],5)
+        result=self.publish(self.lane(0,14,15,dict(mobility=dict(mode='car',model='警车'))))
+        self.assertEqual(result['mobility']['updatedAt'],15)
+
+    def test_two_lanes_keep_independent_occurrences_and_visual_transitions(self):
+        air=self.lane(1,10,12,dict(deployment=dict(unit='空中单位',stage='en_route')))
+        self.publish(self.lane(0,10,11,dict(visual=dict(state='lost'))),air)
+        result=self.publish(self.lane(0,14,15,dict(visual=dict(state='regained'))),air)
+        self.assertEqual(result['visual']['state'],'regained')
+        self.assertEqual(result['deployments'][0]['updatedAt'],12)
+        result=self.publish(self.lane(1,16,17,dict(deployment=dict(unit='空中单位',stage='on_scene'))))
+        self.assertEqual(result['deployments'][0]['stage'],'on_scene')
+
+    def test_local_occurrence_changes_within_one_utterance_still_apply(self):
+        self.publish(self.lane(0,10,11,dict(visual=dict(state='lost'))))
+        result=self.publish(self.lane(0,10,12,dict(visual=dict(state='regained')),occurrence=2))
+        self.assertEqual(result['visual']['state'],'regained')
+
 class SequenceTests(unittest.TestCase):
     def test_two_known_voices_overlapping_in_one_channel(self):
         a=sig(31,3);b=sig(97,3)
