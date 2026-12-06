@@ -5,22 +5,22 @@
   // ======================= Export =======================
   PAGES.exp = app => {
     const el = h(`<section class="exp" aria-label="Export">
-      <header class="pro-head" data-in style="--d:0"><span class="h2">导出</span><span class="faint">按所选预设导出（列表或节点预设），导出期间可继续观看</span><span class="sp"></span><button class="btn">${I('plus')}添加文件</button></header>
-      <div class="card queue" data-in style="--d:1"><span class="eyebrow" style="padding:4px 4px 6px">队列 · 3</span></div>
+      <header class="pro-head" data-in style="--d:0"><span class="h2">Export</span><span class="faint">Export by selected preset (list or node preset) and continue viewing during export</span><span class="sp"></span><button class="btn">${I('plus')}Add file</button></header>
+      <div class="card queue" data-in style="--d:1"><span class="eyebrow" style="padding:4px 4px 6px">Queue · 3</span></div>
       <div class="video" data-in style="--d:2"><div class="compare"></div></div>
-      <div class="card trim" data-in style="--d:3"><div style="display:flex;justify-content:space-between;font-size:12px"><span class="muted">导出范围</span><span class="mono">00:12:30 — 01:56:20 · 1:43:50</span></div><div class="trimrail"><canvas></canvas><div class="win"></div></div></div>
+      <div class="card trim" data-in style="--d:3"><div style="display:flex;justify-content:space-between;font-size:12px"><span class="muted">Export range</span><span class="mono">00:12:30 — 01:56:20 · 1:43:50</span></div><div class="trimrail"><canvas></canvas><div class="win"></div></div></div>
       <aside class="card outset" data-in style="--d:2">
-        <span class="h3">输出设置</span>
-        <div class="row"><span class="lab">类型</span><span data-s1></span></div>
-        <div class="row"><span class="lab">编码</span><span data-s2></span></div>
-        <div class="row"><span class="lab">分辨率</span><span data-s3></span></div>
-        <div class="row"><span class="lab">码率</span><span data-rate></span></div>
-        <div class="row"><span class="lab">码率控制</span><span data-s5></span></div>
-        <div class="row"><span class="lab">增强预设</span><span data-preset></span></div>
+        <span class="h3">Output settings</span>
+        <div class="row"><span class="lab">type</span><span data-s1></span></div>
+        <div class="row"><span class="lab">coding</span><span data-s2></span></div>
+        <div class="row"><span class="lab">resolution</span><span data-s3></span></div>
+        <div class="row"><span class="lab">Code rate</span><span data-rate></span></div>
+        <div class="row"><span class="lab">rate control</span><span data-s5></span></div>
+        <div class="row"><span class="lab">Enhance preset</span><span data-preset></span></div>
         <div class="pinfo" data-pinfo></div>
-        <div class="row"><span class="lab">音轨</span><span class="muted" style="font-size:12px">原样复制 · TrueHD 7.1</span></div>
-        <div class="row"><span class="lab">保存到</span><button class="select"><span>D:\\Veyra 导出</span>${I('folder')}</button></div>
-        <div class="go"><div style="display:flex;justify-content:space-between;font-size:12px"><span class="muted" data-eta>预计 38 分钟 · 约 9.8 GB</span><span class="mono" data-pct></span></div><div class="big-prog"><u></u></div><button class="btn primary" data-start style="height:42px;justify-content:center">${I('upload')}开始导出</button></div>
+        <div class="row"><span class="lab">audio track</span><span class="muted" style="font-size:12px">Copy as is · TrueHD 7.1</span></div>
+        <div class="row"><span class="lab">save to</span><button class="select"><span>D:\\Veyra export</span>${I('folder')}</button></div>
+        <div class="go"><div style="display:flex;justify-content:space-between;font-size:12px"><span class="muted" data-eta>Estimated time 38 minutes · Approx. 9.8 GB</span><span class="mono" data-pct></span></div><div class="big-prog"><u></u></div><button class="btn primary" data-start style="height:42px;justify-content:center">${I('upload')}Start export</button></div>
       </aside></section>`);
     const q = el.querySelector('.queue');
     [['Dune.Part.Two.2160p.mkv', '4K HEVC · 2:46:10', 0, 1, 'sel'], ['Cyberpunk Record_0918.mp4', '1080p H.264 · 0:18:41', 100, 2, ''], ['Screenshot_night scene.png', 'PNG · 1920×1080', 100, 0, '']].forEach(([n, m, p, pal, c]) => {
@@ -60,7 +60,7 @@
   PAGES.set = app => {
     const st = app.st;
     const el = h(`<section class="set" aria-label="Setting">
-      <nav class="card setnav" data-in style="--d:0"><span class="h2">设置</span></nav>
+      <nav class="card setnav" data-in style="--d:0"><span class="h2">Setting</span></nav>
       <div class="card setbody" data-in style="--d:1"></div></section>`);
     const nav = el.querySelector('.setnav'), body = el.querySelector('.setbody');
     const SECS = [['look', 'home', 'General and appearance'], ['play', 'play', 'play'], ['ps5', 'gamepad', 'PS5 streaming'], ['keys', 'zap', 'shortcut key'], ['comp', 'box', 'Components and Licensing'], ['about', 'info', 'about']];
@@ -78,7 +78,7 @@
         [['orange', '#FF8A3D'], ['white', '#F3F3F5']].forEach(([id, c]) => { const b = h(`<button type="button" class="swatch" title="${id === 'orange' ? 'Orange' : 'White halo'}" style="background:${c}" aria-pressed="${st.accent === id}"></button>`); b.onclick = () => { sws.querySelectorAll('.swatch').forEach(x => x.setAttribute('aria-pressed', x === b)); app.setAccent(id); }; sws.appendChild(b); });
         g.appendChild(row('accent color', 'Switch, progress, selected state', sws));
         g.appendChild(row('Reduce animation', 'Turn off elasticity and transitions, and the UI will remain static during playback', sw(st.reduced, v => app.setReduced(v))));
-        g.appendChild(row('Background gradient intensity', 'Very light gradient and jitter (anti-color banding) on a dark base', seg(['none', 'light', '中'], 'light', () => { })));
+        g.appendChild(row('Background gradient intensity', 'Very light gradient and jitter (anti-color banding) on a dark base', seg(['none', 'light', 'Medium'], 'light', () => { })));
         g.appendChild(row('Interface scaling', 'Follow Windows display scaling', seg(['automatic', '100%', '125%', '150%'], 'automatic', () => { })));
         s.appendChild(g);
         const g2 = h(`<div class="sgroup"></div>`);
@@ -90,7 +90,7 @@
         const g = h(`<div class="sgroup"></div>`);
         g.appendChild(row('decoding', 'Automatically give priority to hardware decoding, and fall back to software decoding if it fails.', seg(['automatic', 'hardware decoding', 'software decoding'], 'automatic', () => { })));
         g.appendChild(row('Remember play position', '', sw(true, () => { })));
-        g.appendChild(row('Subtitle default font size', 'Double lines are not automatically reduced', seg(['Small', '中', 'big'], '中', () => { })));
+        g.appendChild(row('Subtitle default font size', 'Double lines are not automatically reduced', seg(['Small', 'Medium', 'big'], 'Medium', () => { })));
         g.appendChild(row('Screenshot save location', 'SDR saves PNG, HDR saves JPEG XR', '<button class="select"><span>Pictures\\Veyra Screenshots</span>' + I('folder') + '</button>'));
         s.appendChild(g);
       } else if (cur === 'cap') {

@@ -97,7 +97,7 @@
     b.append(app.sec('Appearance'), app.group(
       app.row('font', '', app.select('font', ['Original subtitle font', 'Noto Sans SC', 'DengXian', 'SimHei', 'Segoe UI'], 'Original subtitle font', v => line.style.fontFamily = v === 'Original subtitle font' ? '' : `"${v}",sans-serif`, 180)),
       app.row('Font size', 'Double lines are not automatically reduced', sz, size),
-      app.row('Stroke', '', seg(['none', 'thin', '中', 'thick'], '中', v => line.dataset.stroke = v)),
+      app.row('Stroke', '', seg(['none', 'thin', 'Medium', 'thick'], 'Medium', v => line.dataset.stroke = v)),
       app.row('background strip', '', sw(false, v => line.classList.toggle('bar', v))),
       app.row('bottom distance', '', bt, bottom),
       app.row('Automatically reduce font size to fit target number of lines', '', sw(false, () => { }))

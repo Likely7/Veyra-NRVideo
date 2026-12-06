@@ -49,28 +49,28 @@
     const st = app.st;
     const el = h(`<section class="pro" aria-label="Professional mode">
       <header class="pro-head" data-in>
-        <button class="btn" data-srcbtn>${I('video')}<span>采集卡 · Elgato 4K60 Pro MK.2</span>${I('down')}</button>
+        <button class="btn" data-srcbtn>${I('video')}<span>capture card · Elgato 4K60 Pro MK.2</span>${I('down')}</button>
         <span class="tag">1080p60 · YUY2 · BT.709</span>
         <span class="sp"></span>
         <div class="viewtog"></div>
-        <button class="btn" title="screenshot">${I('camera')}截图</button>
-        <button class="btn" data-presetbtn>${I('layers')}<span>预设：极致</span>${I('down')}</button>
+        <button class="btn" title="screenshot">${I('camera')} screenshot</button>
+        <button class="btn" data-presetbtn>${I('layers')}<span>Default: Extreme</span>${I('down')}</button>
       </header>
       <div class="vwrap" data-in style="--d:1"><div class="video"></div>
-        <div class="vbar"><button class="btn ghost icon" style="width:28px;height:28px">${I('pause')}</button><span>00:41:03</span><div class="seek"><div class="rail"><div class="buf"></div><div class="played"></div></div><div class="thumb"></div></div><span>02:46:10</span><span class="tag">源 1080p60</span><span class="tag">输出 3840×2160</span><span class="tag acc" data-fgtag></span></div>
+        <div class="vbar"><button class="btn ghost icon" style="width:28px;height:28px">${I('pause')}</button><span>00:41:03</span><div class="seek"><div class="rail"><div class="buf"></div><div class="played"></div></div><div class="thumb"></div></div><span>02:46:10</span><span class="tag">Source 1080p60</span><span class="tag">Output 3840×2160</span><span class="tag acc" data-fgtag></span></div>
       </div>
       <div class="meters">
-        <div class="card meter" data-in style="--d:2"><span class="eyebrow">信号</span>
-          <div class="kv"><span>输入</span><b>1920×1080 · 60.00</b><span>NR 内部</span><b>1920×1080</b><span>输出</span><b>3840×2160</b><span>光流</span><b>NVOF · 平衡</b><span>色彩</span><b>SDR → HDR10</b></div></div>
-        <div class="card meter" data-in style="--d:3"><span class="eyebrow" style="display:flex;justify-content:space-between"><span>各阶段 GPU 耗时</span><span class="mono">预算 16.7 ms / 源帧</span></span><div class="bars" data-bars></div></div>
-        <div class="card meter" data-in style="--d:4"><span class="eyebrow">帧率与节奏</span>
-          <div class="fpsline"><b class="big">119.6</b><span>显示 fps</span><span class="sep"></span><b>119.8</b><span>提交</span></div>
-          <div class="kv"><span>进程内排队</span><b>1.2 帧</b><span>跳过源帧</span><b>0</b></div><canvas class="spark"></canvas></div>
+        <div class="card meter" data-in style="--d:2"><span class="eyebrow">Signal</span>
+          <div class="kv"><span>Input</span><b>1920×1080 · 60.00</b><span>NR internal</span><b>1920×1080</b><span>output</span><b>3840×2160</b><span>optical flow</span><b>NVOF · Balanced</b><span>color</span><b>SDR → HDR10</b></div></div>
+        <div class="card meter" data-in style="--d:3"><span class="eyebrow" style="display:flex;justify-content:space-between"><span>GPU time consumption at each stage</span><span class="mono">Budget 16.7 ms/source frame</span></span><div class="bars" data-bars></div></div>
+        <div class="card meter" data-in style="--d:4"><span class="eyebrow">Frame rate and pacing</span>
+          <div class="fpsline"><b class="big">119.6</b><span>show fps</span><span class="sep"></span><b>119.8</b><span>submit</span></div>
+          <div class="kv"><span>In-process queuing</span><b>1.2 frames</b><span>Skip source frame</span><b>0</b></div><canvas class="spark"></canvas></div>
       </div>
       <aside class="card insp" data-in style="--d:2">
         <div class="insp-tabs" role="tablist"></div>
         <div class="insp-content"></div>
-        <footer class="insp-foot"><span class="dot"></span><span data-status></span><span class="sp"></span><button class="btn ghost" style="height:26px">${I('reset')}重置本页</button></footer>
+        <footer class="insp-foot"><span class="dot"></span><span data-status></span><span class="sp"></span><button class="btn ghost" style="height:26px">${I('reset')}Reset this page</button></footer>
       </aside>
     </section>`);
     el.querySelector('.video').appendChild(scene(7, 0));
@@ -164,7 +164,7 @@
     function nrStage() {
       const layers = nrLayers(), T = R.types.nr;
       const box = h(`<div class="stage${st.open.has('nr') ? ' open' : ''}" data-stage="nr">
-        <div class="stage-h"><span class="sico" style="--c:${T.hue}">${I(T.icon)}</span><span class="ttl"><b>NR 画面增强<span class="tag exp">实验</span></b><small>${layers.length} 层依次处理 · 每层参数独立</small></span><span class="lcount">${layers.map(l => `<i class="${l.on ? '' : 'off'}"></i>`).join('')}</span><span class="chev">${I('right')}</span></div>
+        <div class="stage-h"><span class="sico" style="--c:${T.hue}">${I(T.icon)}</span><span class="ttl"><b>NR picture enhancement<span class="tag exp">experiment</span></b><small>${layers.length} layers are processed in sequence · Each layer parameter is independent</small></span><span class="lcount">${layers.map(l => `<i class="${l.on ? '' : 'off'}"></i>`).join('')}</span><span class="chev">${I('right')}</span></div>
         <div class="acc-b"><div><div class="stage-in"></div></div></div></div>`);
       box.querySelector('.stage-h').onclick = () => { box.classList.toggle('open'); box.classList.contains('open') ? st.open.add('nr') : st.open.delete('nr'); };
       const inner = box.querySelector('.stage-in');

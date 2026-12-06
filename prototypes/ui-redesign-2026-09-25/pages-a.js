@@ -6,16 +6,16 @@
   PAGES.home = app => {
     const el = h(`<section class="home" aria-label="front page">
       <img class="mark" src="logo.png" alt="" data-in>
-      <div class="hello" data-in style="--d:1"><div class="h1">今天看点什么？</div><div class="muted">选一个片源开始，画质预设和补帧随时在播放栏切换</div></div>
+      <div class="hello" data-in style="--d:1"><div class="h1">What to watch today?</div><div class="muted">Select a video source to start. Image quality presets and frame generation can be switched at any time in the playback bar.</div></div>
       <div class="srcgrid">
-        <button class="srccard" data-in style="--d:2" data-src="file"><span class="ico">${I('folder')}</span><span><b>打开视频</b><small>MP4 · MKV · 图片</small></span></button>
-        <button class="srccard" data-in style="--d:3" data-dlg="capture"><span class="ico">${I('video')}</span><span><b>采集卡</b><small>Elgato 4K60 Pro MK.2</small></span></button>
-        <button class="srccard" data-in style="--d:4" data-dlg="ps5"><span class="ico">${I('gamepad')}</span><span><b>PS5 串流</b><small>已保存 1 台主机</small></span></button>
-        <button class="srccard" data-in style="--d:5" data-dlg="screen"><span class="ico">${I('monitor')}</span><span><b>屏幕捕获</b><small>窗口或显示器</small></span></button>
+        <button class="srccard" data-in style="--d:2" data-src="file"><span class="ico">${I('folder')}</span><span><b>Open video</b><small>MP4 · MKV · Pictures</small></span></button>
+        <button class="srccard" data-in style="--d:3" data-dlg="capture"><span class="ico">${I('video')}</span><span><b>capture card</b><small>Elgato 4K60 Pro MK.2</small></span></button>
+        <button class="srccard" data-in style="--d:4" data-dlg="ps5"><span class="ico">${I('gamepad')}</span><span><b>PS5 streaming</b><small>1 host saved</small></span></button>
+        <button class="srccard" data-in style="--d:5" data-dlg="screen"><span class="ico">${I('monitor')}</span><span><b>screen capture</b><small>window or monitor</small></span></button>
       </div>
       <div class="resume" data-in style="--d:6"><span class="rico">${I('gamepad')}</span>
-        <div class="t"><b>继续上次游戏</b><small>Elgato 4K60 Pro MK.2 · 1080p60 · YUY2 · 预设「极致」</small></div><button class="btn primary" data-resume>${I('play')}开始</button></div>
-      <div class="recent" data-in style="--d:7"><span class="faint">最近</span><span class="chip" data-src="file">${I('film')}Dune.Part.Two.2160p.mkv</span><span class="chip" data-src="file">${I('film')}赛博朋克实录_0918.mp4</span><span class="chip">${I('image')}截图_夜景.png</span></div>
+        <div class="t"><b>Continue the last game</b><small>Elgato 4K60 Pro MK.2 · 1080p60 · YUY2 · Default "Ultimate"</small></div><button class="btn primary" data-resume>${I('play')}Start</button></div>
+      <div class="recent" data-in style="--d:7"><span class="faint">recent</span><span class="chip" data-src="file">${I('film')}Dune.Part.Two.2160p.mkv</span><span class="chip" data-src="file">${I('film')}Cyberpunk Record_0918.mp4</span><span class="chip">${I('image')}Screenshot_night scene.png</span></div>
     </section>`);
     el.querySelectorAll('[data-src],[data-resume]').forEach(b => b.onclick = () => app.go('min'));
     el.querySelectorAll('[data-dlg]').forEach(b => b.onclick = () => app.dialog(b.dataset.dlg));
@@ -30,7 +30,7 @@
     const el = h(`<section class="min" aria-label="minimalist mode">
       <div class="stage"><div class="screen"><div class="video"></div></div></div>
       <div class="cine-bar">
-        <div class="cb-left"><span class="art"></span><span class="meta"><b>沙丘：第二部</b><small>Dune.Part.Two.2160p.mkv</small></span></div>
+        <div class="cb-left"><span class="art"></span><span class="meta"><b>Dune: Part 2</b><small>Dune.Part.Two.2160p.mkv</small></span></div>
         <div class="cb-mid">
           <div class="cb-btns">
             <button class="cbtn" data-cc title="subtitle">${I('cc')}</button>

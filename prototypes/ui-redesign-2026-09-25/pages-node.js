@@ -9,28 +9,28 @@
     const el = h(`<section class="nodeview" aria-label="Professional mode node view">
       <div class="nv-top" data-in>
         <div class="video"></div>
-        <div class="nv-bar"><button class="btn" data-srcbtn>${I('video')}<span>采集卡 · Elgato 4K60 Pro MK.2</span>${I('down')}</button>
+        <div class="nv-bar"><button class="btn" data-srcbtn>${I('video')}<span>capture card · Elgato 4K60 Pro MK.2</span>${I('down')}</button>
           <div class="nv-stats">
-            <span><small>输入</small><b>1920×1080 · 60.00</b></span>
-            <span><small>输出</small><b>3840×2160 · HDR10</b></span>
-            <span class="hi"><small>显示</small><b data-disp>119.6</b><em>fps</em></span>
-            <span><small>提交</small><b>119.8</b><em>fps</em></span>
-            <span><small>排队</small><b>1.2 帧</b></span>
-            <span><small>链路耗时</small><b data-total></b><em>/ 16.7 ms</em></span>
+            <span><small>Input</small><b>1920×1080 · 60.00</b></span>
+            <span><small>output</small><b>3840×2160 · HDR10</b></span>
+            <span class="hi"><small>show</small><b data-disp>119.6</b><em>fps</em></span>
+            <span><small>submit</small><b>119.8</b><em>fps</em></span>
+            <span><small>queue</small><b>1.2 frames</b></span>
+            <span><small>Link time consumption</small><b data-total></b><em>/ 16.7 ms</em></span>
           </div>
           <span class="sp"></span><div class="viewtog"></div><button class="btn" data-npreset>${I('nodes')}<span data-npv></span>${I('down')}</button></div>
       </div>
       <div class="split" title="Drag to adjust the upper and lower proportions"></div>
       <div class="canvas" data-in style="--d:1" tabindex="0" aria-label="node canvas">
         <div class="cw"><svg class="links"></svg></div>
-        <span class="canvas-tip">右键添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 滚轮缩放 · 拖空白平移</span>
+        <span class="canvas-tip">Right-click to add · Drag to the connection line to insert · Drag further (more than one step up and down) or hold down Alt and release to disconnect · Use the scroll wheel to zoom · Drag the blank space to pan</span>
         <div class="canvas-toast" role="status"></div>
         <div class="timing" aria-label="Link time consumption distribution"><div class="tbar"></div></div>
         <div class="canvas-tools">
           <button class="btn ghost icon" data-fit title="Adapt view">${I('fit')}</button>
           <button class="btn ghost icon" data-auto title="automatic arrangement">${I('magnet')}</button>
           <span class="dock-sep"></span>
-          <button class="btn ghost" data-add>${I('plus')}添加节点</button>
+          <button class="btn ghost" data-add>${I('plus')}Add node</button>
           <span class="dock-sep"></span><span class="chainv" data-chainv></span>
         </div>
         <div class="ctxmenu" role="menu"><input id="node-search-${st.uid}" class="field" placeholder="Search for nodes..." autocomplete="off"><div class="ctx-list"></div></div>
@@ -98,7 +98,7 @@
       const T = R.types[n.type], linked = g.chain.includes(n.id);
       const e = h(`<div class="bnode${linked ? '' : ' floating'}${n.on ? '' : ' mute'}${n.born ? ' born' : ''}" data-id="${n.id}" style="--c:${T.hue}" tabindex="0">
         <div class="bh"><span class="collapse">${I('down')}</span><b></b>${T.exp ? '<span class="tag exp">experiment</span>' : ''}<span class="sp"></span><span class="ms"></span><button class="btn ghost icon unl" title="Disconnect (set aside)">${I('unlink')}</button><button class="btn ghost icon del" title="delete">${I('trash')}</button></div>
-        <div class="bsock"><span class="sin">画面</span><span class="sout">${T.outHdr ? 'HDR picture' : 'picture'}</span></div>
+        <div class="bsock"><span class="sin">picture</span><span class="sout">${T.outHdr ? 'HDR picture' : 'picture'}</span></div>
         <div class="bbody"></div>
         <span class="port in"></span><span class="port out${T.outHdr ? ' hdr' : ''}"></span></div>`);
       delete n.born;
@@ -278,7 +278,7 @@
           list.appendChild(h(`<h6>${c.name}</h6>`));
           ts.forEach(([k, t]) => {
             const full = count(k) >= t.max;
-            const b = h(`<button class="opt" ${full ? 'disabled' : ''}><span class="sico" style="--c:${t.hue}">${I(t.icon)}</span><span>${t.name}<small>${full ? `最多 ${t.max} 个，画布上已有` : t.max === 1? 'There can only be one' : `可添加多个 · 当前 ${count(k)} / ${t.max}`}</small></span>${t.exp ? '<span class="tag exp">experiment</span>' : ''}</button>`);
+            const b = h(`<button class="opt" ${full ? 'disabled' : ''}><span class="sico" style="--c:${t.hue}">${I(t.icon)}</span><span>${t.name}<small>${full ? `At most ${t.max}, already on the canvas` : t.max === 1? 'There can only be one' : `Multiple can be added · Current ${count(k)} / ${t.max}`}</small></span>${t.exp ? '<span class="tag exp">experiment</span>' : ''}</button>`);
             b.onclick = () => add(k); list.appendChild(b);
           });
         });

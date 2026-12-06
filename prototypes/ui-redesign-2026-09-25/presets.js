@@ -89,10 +89,10 @@
 
   DIALOGS.toNode = app => {
     const b = h(`<div class="switchinfo">
-      <div class="two"><div class="side"><span class="pico">${I('list')}</span><b>列表模式</b><small>固定顺序：超分 → NR → 保护 → HDR → 补帧</small><span class="tag">当前 · 设置会原样保留</span></div>
+      <div class="two"><div class="side"><span class="pico">${I('list')}</span><b>list mode</b><small>Fixed order: super resolution → NR → protection → HDR → frame generation</small><span class="tag">Current · settings will be retained as is</span></div>
       <span class="arrow">${I('right')}</span>
-      <div class="side on"><span class="pico">${I('nodes')}</span><b>节点模式</b><small>自由排列节点，按连线顺序运行</small><span class="tag acc">上次的节点链：首尾双调色</span></div></div>
-      <ul><li>两种模式的设置、预设完全分开保存，切回列表时恢复列表原来的设置。</li><li>切换会重建处理链，画面可能停顿几百毫秒。</li><li>节点模式是实验功能，自由排列的组合未经画质验证。</li></ul></div>`);
+      <div class="side on"><span class="pico">${I('nodes')}</span><b>Node mode</b><small>Arrange nodes freely and run in order of connection</small><span class="tag acc">The last node chain: double color adjustment at the beginning and end</span></div></div>
+      <ul><li>The settings and presets of the two modes are saved completely separately, and the original settings of the list are restored when switching back to the list.</li><li>Switching will re-establish the processing chain and the picture may freeze for hundreds of milliseconds.</li><li>Node mode is an experimental feature and free-arranged combinations have not been verified for image quality.</li></ul></div>`);
     return { icon: 'nodes', title: 'Switch to node mode?', body: b, width: 560, actions: [{ label: 'Cancel' }, { label: 'Switch to node mode', primary: true, icon: 'nodes', run: () => { app.st.proView = 'node'; app.applyChange(true); app.go('node'); } }] };
   };
   DIALOGS.toList = app => {

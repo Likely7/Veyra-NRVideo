@@ -19,7 +19,7 @@
   }
   function curve(app) {
     const wrap = h(`<div class="curvebox"><div class="curvech"></div><svg viewBox="0 0 200 200" class="curve"><defs><pattern id="cg" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0V50H0" fill="none" stroke="rgba(255,255,255,.08)"/></pattern></defs><rect width="200" height="200" fill="url(#cg)"/><path class="diag" d="M0 200L200 0"/><path class="cv"/></svg></div>`);
-    const ch = seg(['RGB', 'red', 'green', 'blue'], 'RGB', v => { stroke = { RGB: '#F3F3F5', 红: '#FF5A5A', 绿: '#4CD964', 蓝: '#4F8BFF' }[v]; draw(); });
+    const ch = seg(['RGB', 'red', 'green', 'blue'], 'RGB', v => { stroke = { RGB: '#F3F3F5', red: '#FF5A5A', green: '#4CD964', blue: '#4F8BFF' }[v]; draw(); });
     wrap.querySelector('.curvech').append(ch, h(`<span class="faint" style="font-size:11px">Drag the control point and double-click to delete</span>`));
     const svg = wrap.querySelector('svg'); let stroke = '#F3F3F5';
     const pts = [[0, 0], [.25, .2], [.72, .8], [1, 1]];
@@ -69,7 +69,7 @@
     fill(); box.append(mode, bandsRow, rows); return box;
   };
   VY.colorPanel = (app, body) => {
-    const top = h(`<div class="ctop"><div class="row" style="min-height:44px"><span class="lab" style="color:var(--v-t1)"><b>调色</b><small style="display:block;color:var(--v-t3);font-size:11px">关闭时这条链路不存在，零开销</small></span></div>
+    const top = h(`<div class="ctop"><div class="row" style="min-height:44px"><span class="lab" style="color:var(--v-t1)"><b>Color grading</b><small style="display:block;color:var(--v-t3);font-size:11px">This link does not exist when closed, zero overhead</small></span></div>
       <div class="ctools"></div></div>`);
     top.querySelector('.row').appendChild(sw(true, v => { body.classList.toggle('disabled', !v); app.applyChange(true); }));
     const tools = top.querySelector('.ctools');
