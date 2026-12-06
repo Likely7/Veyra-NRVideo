@@ -359,10 +359,9 @@ int wmain(int argc, wchar_t** argv) {
                             "healthy 60 Hz scanout reports pass with 0 drops and 59.9 1% low");
             passed &= check(ids.count("R21") == 0 && ids.count("R22") == 0 && ids.count("G0") == 1,
                             "healthy 60 Hz scanout allows G0 and suppresses R21/R22");
-            // SUMMARY.md is English since the English-only UI change; report.html's
-            // dashboard script still renders its tiles in Chinese.
+            // SUMMARY.md and report.html's dashboard script are both English.
             passed &= check(read(root / "scanout-healthy" / "SUMMARY.md").find("True scanout") != std::string::npos &&
-                            read(root / "scanout-healthy" / "report.html").find("真实上屏帧率") != std::string::npos,
+                            read(root / "scanout-healthy" / "report.html").find("True scanout frame rate") != std::string::npos,
                             "SUMMARY.md and report.html render true scanout sections");
         } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
     }
