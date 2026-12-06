@@ -1,25 +1,25 @@
-# 2.1.9验证条件与边界
+# 2.1.9 Verification conditions and boundaries
 
-本次发布使用用户已确认测试无问题的本地2.1.9：实际产品提交b430d986c2adace6eae6cd2893fbb7a491473aaa，PE2.1.9.0，EXE SHA256 `c8a53dc778331c696f5a488400885ef842adb849e1b22a9fbea07520a9ecb8f0`。发行不重编译、不改QML/i18n/算法、音乐或运行DLL；标签和附带源码另外包含本次更新说明与12群二维码，相关生产源码与实际产品提交无差异。
+This release uses local 2.1.9 that users have confirmed to test without problems: actual product submission b430d986c2adace6eae6cd2893fbb7a491473aaa, PE2.1.9.0, EXE SHA256 `c8a53dc778331c696f5a488400885ef842adb849e1b22a9fbea07520a9ecb8f0`. The release does not recompile, change QML/i18n/algorithms, music or running DLL; the label and accompanying source code also include this update description and 12 groups of QR codes, and there is no difference between the relevant production source code and the actual product submission.
 
-## 实际执行
+## actual execution
 
-- 主机RTX5070、Ryzen 7 9700X及AMD核显。Qt6.8.3/MSVC2022 Release。此前完整集成构建和本轮词库资源增量重链通过；2.1.9阶段QtQuick209/0/0，音乐按钮修复后另以最终EXE完成同配置8次实际启动，临时停止不会持久关、设置关闭会持久关、重新开启下次生效。
-- 原BGM约115.826秒自然结束，播放/结束各一次且不循环。提前静音后跑完整文件；实际程序分别检查经典/日落、无动画/减少动态、打开媒体/失败媒体、运行时关闭。音乐是独立音频引擎，不能把它的停止当作播放器/采集音轨静音。
-- 区域四语UI、绘制/选择/释放提交/隐藏保留/删除、列表/节点/极简切换；Windows鼠标实际窗口/全屏各拖动一次，left 0.200000→0.385443、top 0.198229→0.363068、宽度保持0.25。截图及14个抽样录制帧没有持续编辑红边。红框不进入处理纹理，导出不含此UI层。此场景一次Qt剪贴板重试警告未当图像错误或宣称已修复。
-- 用户两份转储与发布2.1.6映像对应，函数映射.text 13681664字节逐字节一致，寄存器显示接近UINT64_MAX的剩余循环计数。XeSS累计数在3840×2159→3840×2160重建后归零，下溢进入统计逐次循环；按代数/回退重置及批量统计修复。第三份转储NVIDIA PTX JIT 15.253秒后恢复，不与永久挂起混同。
-- 最终集成本机真实WGC自建动态窗口＋XeSS2X/4X各约21.5秒，各6次resize、6次计数重置和正常停止。真实浏览器网页全屏未由Agent重复完成，用户本轮确认测试正常不能扩展为所有浏览器/GPU已验。
-- AMF驱动运行库本机1.4.37，AMD核显RDNA2 2CU，640×360合成移动条48输入/45生成，45/45运动中点误差≤0.5像素，生成帧保持清晰边缘、调试层0错误。不是主机端到端延迟或通用画质排名。
-- CaptureAudioSession零增益真实输出静音；两个消费者52800/105600帧、峰值0.25、时间戳单调；录制/回放不跟随监听关闭。阶段三组6个MP4独立严格解码及1000Hz游戏/2000Hz合成麦克风频谱通过，合成输入不冒充Elgato实卡或实体麦克风。
-- FSR4 ML不支持设备上的预览回落FSR3.1 2X及实时后端切换通过。原帧、DLSS/VFG生成帧、HDR原帧剔除像素检查通过；XeSS图内剔除用例没有生成帧，不冒称其生成画面像素验证。
-- PR104/108的组件、G-SYNC策略/模拟控制器/翻译及构建检查按原记录通过。真实驱动写入、多虚拟桌面操作、两张NVIDIA组合未作Agent本机完整验收，修复工具会在用户点击时写Veyra应用配置并备份。
+- Host RTX5070, Ryzen 7 9700X and AMD core display. Qt6.8.3/MSVC2022 Release. The previous complete integration build and this round of lexicon resource increment re-linking passed; in the 2.1.9 stage QtQuick209/0/0, after the music button was repaired, the final EXE was used to complete the actual startup with the same configuration for 8 times. Temporary stop will not be permanently closed, set shutdown will be persistently closed, and it will take effect next time it is restarted.
+- The original BGM ends naturally in about 115.826 seconds, played and ended once each without looping. Run the complete file after muting in advance; the actual program checks classic/sunset, no animation/reduce motion, open media/failed media, and close at runtime respectively. Music is an independent audio engine, and its stopping cannot be treated as muting the player/capture track.
+- Regional four-language UI, draw/select/release submit/hide retain/delete, list/node/minimalist switching; Windows mouse drags the actual window/full screen once each, left 0.200000→0.385443, top 0.198229→0.363068, and the width remains 0.25. The screenshots and 14 sampled recording frames do not have red edges continuously edited. The red frame does not enter the processing texture, and the export does not include this UI layer. This scenario once Qt clipboard retry warning was not correct when the image was wrong or claimed to have been fixed.
+- The two user dumps correspond to the release 2.1.6 image, the function map.text 13681664 bytes are consistent byte by byte, and the register shows a remaining loop count close to UINT64_MAX. The cumulative number of XeSS is reset to zero after 3840×2159→3840×2160 reconstruction, and the underflow enters the statistics sequential loop; reset by generation/back and batch statistics repair. The third dump of NVIDIA PTX JIT resumed after 15.253 seconds and is not to be confused with a permanent hang.
+- The final integration of the local real WGC self-built dynamic window + XeSS2X/4X takes about 21.5 seconds each, with 6 resizes, 6 count resets and normal stops each. The full screen of the real browser webpage is not repeated by the Agent. The user's current round of confirmation testing is normal and cannot be extended to all browsers/GPUs.
+- AMF driver runtime library native 1.4.37, AMD core display RDNA2 2CU, 640×360 synthetic moving bar 48 input/45 generation, 45/45 motion midpoint error ≤ 0.5 pixels, the generated frame maintains clear edges, and the debugging layer has 0 errors. Not host end-to-end latency or generic image quality ranking.
+- CaptureAudioSession zero gain real output mute; two consumers 52800/105600 frames, peak 0.25, timestamp monotonic; recording/playback does not follow monitoring off. Three groups of 6 MP4 independent and strict decoding and 1000Hz game/2000Hz synthetic microphone spectrum are passed in the stage. The synthetic input does not pretend to be an Elgato real card or physical microphone.
+- FSR4 ML does not support on-device preview fallback via FSR3.1 2X and live backend switching. The original frame, DLSS/VFG generated frame, and HDR original frame pixel removal check passed; the XeSS in-graph culling use case did not generate a frame, and did not pretend to generate picture pixel verification.
+- The components, G-SYNC strategy/simulation controller/translation and build checks of PR104/108 passed according to the original records. Real driver writing, multiple virtual desktop operations, and two NVIDIA combinations have not been fully accepted by the Agent. The repair tool will write the Veyra application configuration and back it up when the user clicks.
 
-## 不扩大的结论
+## No expanded conclusion
 
-尚无RX9000 ML、AMD独显、受影响RTX5090、Elgato采集卡的本轮Agent实测；没有物理屏幕延迟测试。跨卡采集帧路径未重写，未宣称双N卡掉帧根治，也未实现NR与FG分卡。此前HDR桌面采集测试6项与基线同环境失败，未改断言制造通过。阶段计数不相加当独立测试总数。
+There is no current Agent test of RX9000 ML, AMD independent graphics, affected RTX5090, and Elgato capture card; there is no physical screen delay test. The cross-card capture frame path has not been rewritten, there is no claim to be a cure for frame drops on dual N cards, nor is it possible to separate NR and FG cards. Previously, 6 items of the HDR desktop capture test failed in the same environment as the baseline, but the assertion passed unchanged. Stage counts do not add up to the total number of independent tests.
 
-自动帧率/60→30/NV12和送帧性能数据属于2.1.6阶段，不重复计入2.1.9新增收益。既有功能继续回归，无法从本轮文档变更推出额外FPS提升。
+Automatic frame rate/60→30/NV12 and frame sending performance data belong to the 2.1.6 stage and will not be repeatedly included in the new revenue of 2.1.9. Existing functions continue to return, and additional FPS improvements cannot be introduced from this round of document changes.
 
-## 发行验证
+## Release verification
 
-NVIDIA/AMD公开包均沿用经过审核的DLL、模型、88个着色器、原BGM和许可证，版本/来源/哈希在manifest公开。音乐仅运行包，源码Git/ZIP排除；ANR Beta运行文件继续排除，AMD AMF驱动DLL不携带。封包逐文件SHA/ZIP路径/CRC/PE依赖/模型与许可、重新解压最小PATH启动、服务端资产SHA和匿名下载按RELEASE_2.1.9_EXECUTION_2026-11-15.md及本机reports/codex-release-2.1.9-20261115/FINAL.json的实际结果记录。没有独立Reviewer，不以Agent自检冒充独立审查。
+NVIDIA/AMD public packages all use the reviewed DLL, model, 88 shaders, original BGM and license. The version/source/hash is disclosed in the manifest. Music only runs the package, and the source code Git/ZIP is excluded; ANR Beta running files continue to be excluded, and the AMD AMF driver DLL is not carried. Packet-by-file SHA/ZIP path/CRC/PE dependency/model and permission, re-decompression minimum PATH startup, server-side asset SHA and anonymous download are recorded according to the actual results of RELEASE_2.1.9_EXECUTION_2026-11-15.md and local reports/codex-release-2.1.9-20261115/FINAL.json. There is no independent Reviewer, and Agent self-inspection is not used as an independent review.

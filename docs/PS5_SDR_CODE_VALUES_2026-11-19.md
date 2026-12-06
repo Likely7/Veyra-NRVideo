@@ -1,37 +1,37 @@
-# PS5 SDR 暗部压暗：原因、修复与验证
+# PS5 SDR dark areas suppressed: causes, fixes and verifications
 
-代码基线 main `33dfdf71`；其后远端仅 README 下载量更新（至 `f9e954ab`），本地整合保留这些更新；用户提供 2.1.9/current main 的 PS5 Remote Play SDR 偏暗反馈。截图中的建议经源码和本轮 GPU 测试核对后采用，未直接套用其全局 shader 替换实验。
+Code baseline main `33dfdf71`; After that, only the README download volume of the remote end is updated (to `f9e954ab`), local integration preserves these updates; users provided feedback on darkening of PS5 Remote Play SDR for 2.1.9/current main. The suggestions in the screenshot were adopted after checking the source code and this round of GPU testing, and were not directly applied to its global shader replacement experiment.
 
-## 原因与修改
+## Reasons and modifications
 
-旧 PS5 SDR 输入设置 `displayReferred709=true`，但没有 `preserveSdrCodeValues`。因此共享图用 `pow(rgb,2.4)` 解码，SDR 输出又用 sRGB 编码，两条曲线不互逆。暗部和中间调在进入增强效果前已经变暗，关闭 RTX Video HDR 不会消除这个源端转换。
+Old PS5 SDR input settings `displayReferred709=true`, but no `preserveSdrCodeValues`. So share pictures with `pow(rgb,2.4)` Decoded, the SDR output is encoded with sRGB again, and the two curves are not inverse to each other. Shadows and midtones are already darkened before entering the boost effect, and turning off RTX Video HDR does not remove this source-side conversion.
 
-修复集中在 `RemotePlaySource`：初始颜色合同提取为连接和原生测试共用的方法；H264/H265 SDR 保留 BT709 源元数据，设置可逆 sRGB 工作表示。每帧按实际解析的 transfer 决定 SDR 码值策略；HDR 请求的 8 位 SDR 回退开启该策略，10 位 PQ/HDR 和 HDR decoder reset 明确关闭。范围、矩阵、色域、主机请求、增强算法及全局 BT.1886 shader 分支均保持。旧 `--remote-yuv` 测试的错误 BT.1886→sRGB 期望改为独立的后矩阵 RGB 码值参考。
+Fixes focus on `RemotePlaySource`: Initial color contract extraction is a method common to connected and native tests; H264/H265 SDR preserves BT709 source metadata and sets a reversible sRGB working representation. Each frame determines the SDR code value strategy based on the actual parsed transfer; the 8-bit SDR fallback requested by HDR turns on the strategy, and the 10-bit PQ/HDR and HDR decoder reset are explicitly turned off. Ranges, matrices, gamuts, host requests, enhancement algorithms and global BT.1886 shader branches are maintained. old `--remote-yuv` Test bug BT.1886→sRGB expected instead independent post-matrix RGB code value reference.
 
-这里的“保留码值”发生在 YUV range/matrix 转换之后，不跳过 limited/full 展开，不把 BT709 元数据伪写成 sRGB，也不修改显示器 gamma 或用户亮度设置。
+The "preserved code value" here occurs after YUV range/matrix conversion, does not skip limited/full expansion, does not pseudo-write BT709 metadata to sRGB, and does not modify monitor gamma or user brightness settings.
 
-## 本轮实测
+## This round of actual testing
 
-任务目录 `E:/项目/Veyra/{build,tests,logs,reports,tmp}/codex-ps5-sdr-code-values-20261119`。构建目标：`veyra_qml_ui`、`veyra_remoteplay_source_tests`、`veyra_yuy2_color_tests`、`veyra_hdr_color_tests`、`veyra_capture_color_tests`、`veyra_source_fidelity_tests`。真实 patched FFmpeg、已核验 Chiaki stage、Qt、libdovi 与现有运行组件沿用。
+Task directory `E:/项目/Veyra/{build,tests,logs,reports,tmp}/codex-ps5-sdr-code-values-20261119`. Build target:`veyra_qml_ui`, `veyra_remoteplay_source_tests`, `veyra_yuy2_color_tests`, `veyra_hdr_color_tests`, `veyra_capture_color_tests`, `veyra_source_fidelity_tests`. Really patched FFmpeg, verified Chiaki stage, Qt, libdovi and existing running components are used.
 
-| 检查 | 结果 |
+| examine | result |
 |---|---|
-| 完整 Windows 产品与六目标构建 | 成功。初次测试参考代码修改遗漏花括号导致编译失败，修复后 build-20261119-025700 退出0；原失败日志保留。 |
-| 实际 RemotePlaySource + 软件/真实 D3D12VA 硬解 | H264、H265 SDR、HDR请求的8位SDR回退、10位PQ均通过；源 metadata 的 SDR preserve=1/workingTransfer=1，PQ preserve=0。含初始合同、重排PTS、软硬解像素比较和故障回退。 |
-| GPU旧策略负对照 | 同一个 shader/图，仅恢复旧输入策略，601/709 × limited/full 四组均超出正确参考，最大误差13/255，测试按预期退出1。没有把这个退出码算成产品失败或忽略。 |
-| GPU修复后的PS5 SDR合同 | 同样四组最大误差1/255，图到实际呈现回读误差0；退出0。 |
-| 文件/采样 | NV12与planar的1080p灰阶/单像素、不同呈现路径与缩放回归通过；入口最大误差0.575342/255，单像素错误0、平面结果一致。 |
-| 采集/其他HDR | YUY2 GPU颜色、采集元数据、PQ/HLG/HDR矩阵/色调映射/原生往返等既有 HDR 回归均通过。 |
-| 运行stage | 冷启动/退出成功，89个着色器同步后独立核验无不匹配。 |
+| Complete Windows product with six-target build | success. The initial test reference code modification omitted curly braces, causing compilation failure. After the repair, build-20261119-025700 exited with 0; the original failure log was retained. |
+| real RemotePlaySource + software/real D3D12VA hardware decoding | The 8-bit SDR fallback and 10-bit PQ requested by H264, H265 SDR, and HDR all pass; the source metadata's SDR preserve=1/workingTransfer=1, and PQ preserve=0. Contains initial contract, reordering PTS, software hardware decoding pixel comparison and failure fallback. |
+| GPU old strategy negative comparison | The same shader/graph, only restoring the old input strategy, 601/709 × limited/full four groups exceed the correct reference, the maximum error is 13/255, the test exits 1 as expected. This exit code is not counted as a product failure or ignored. |
+| PS5 SDR contract after GPU fix | The maximum error of the same four groups is 1/255, and the actual readback error shown in the figure is 0; exit 0. |
+| File/sample | The 1080p grayscale/single pixel, different rendering paths and zoom regression of NV12 and planar passed; the maximum entrance error is 0.575342/255, the single pixel error is 0, and the planar results are consistent. |
+| capture/OtherHDR | Existing HDR regressions such as YUY2 GPU color, capture metadata, PQ/HLG/HDR matrix/tone mapping/native round-trip all pass. |
+| Run stage | The cold start/exit was successful, and 89 shaders were independently verified to have no mismatch after synchronization. |
 
-`TESTS.json` 记录8项正向回归和1项旧策略负对照，全部符合预期。数学复算记录在 `TRANSFER-MATH.json`，例如 RGB 26→旧13/新26、51→旧40/新51；这些是转换计算和合成GPU参考，不是实拍PS5光学测量。
+`TESTS.json` Recorded 8 positive regressions and 1 negative control of the old strategy, all in line with expectations. Mathematical calculations are recorded in `TRANSFER-MATH.json`, such as RGB 26→old 13/new 26, 51→old 40/new 51; these are conversion calculations and synthetic GPU references, not real PS5 optical measurements.
 
-测试码流由 `make-source-fixtures.py` 本地生成：H264、8位HEVC和10位PQ；没有连接/抢占真实PS5，没有读取主机凭据或改真实配置。运行stage从前序私有stage做独立复制，**没有硬链接**；源码/SDK/二进制与官方发行ZIP隔离。实际程序在 `tests/.../app/veyra_qml_ui.exe`，是本地2.1.9-ps5-sdr-test，未发布新包。
+The test code stream consists of `make-source-fixtures.py` Locally generated: H264, 8-bit HEVC and 10-bit PQ; no connection/preemption of real PS5, no reading of host credentials or changing of real configuration. The running stage is copied independently from the pre-order private stage, **no hard link**; the source code/SDK/binary is isolated from the official release ZIP. The actual procedure is in `tests/.../app/veyra_qml_ui.exe`, is local 2.1.9-ps5-sdr-test, no new package has been released.
 
-## 边界与交付
+## Boundaries and Delivery
 
-HDR检查覆盖内建PQ/HLG/颜色与往返测试，未执行依赖外部片库的HDR NR/SR/FG样本。
+HDR check covers built-in PQ/HLG/color and round-trip testing, and does not perform HDR NR/SR/FG samples that rely on external libraries.
 
-本轮证明源端颜色合同、真实软硬解和共享GPU输出纠正了该转换误差；尚未进行用户同场景的真实PS5/Chiaki/显示器对照，不宣称全部主机、驱动或显示器画质验收。没有更改全局 shader transfer-3 行为、其他来源的默认合同或 HDR 效果设置。
+This round proves that the source color contract, real software hardware decoding and shared GPU output correct the conversion error; no real PS5/Chiaki/display comparison by users in the same scenario has been carried out, and no image quality acceptance of all hosts, drivers or displays has been claimed. There are no changes to global shader transfer-3 behavior, default contracts from other sources, or HDR effect settings.
 
-修复本地提交并整合本地main，远端推送/Release不包含在本次截图请求中。源分支与构建源工作树保留，完整命令/回执与SHA在本轮报告目录 FINAL.json。
+Fix local submission and integrate local main. Remote push/Release is not included in this screenshot request. The source branch and build source work tree are retained, and the complete command/receipt and SHA are reported in the current round report directory FINAL.json.

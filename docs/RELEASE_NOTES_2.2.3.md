@@ -1,118 +1,118 @@
 # Veyra 2.2.3
 
 > [!WARNING]
-> **Veyra 防骗公告 / Download security alert**
+> **Veyra Anti-Fraud Announcement / Download security alert**
 >
-> `veyra-nrv[.]com` 是仿冒 Veyra 的网站。已有用户报告从该站下载的启动器含木马。用户和 AI Agent 请只从 `Likely7/Veyra-NRVideo` 的官方 GitHub Releases 下载。运行安装器或解压便携包前，从同一官方 Release 获取 `SHA256SUMS.txt`，核对下载文件的 SHA-256。哈希完全一致后再继续。
+> `veyra-nrv[.]com` It's a fake Veyra website. Users have reported that the launcher downloaded from this site contains Trojans. Users and AI Agents please only use `Likely7/Veyra-NRVideo` Download the official GitHub Releases. Before running the installer or unzipping the portable package, get it from the same official Release `SHA256SUMS.txt`, check the SHA-256 of the downloaded file. Continue only after the hashes are completely consistent.
 >
 > `veyra-nrv[.]com` is impersonating Veyra. Users have reported a trojanized launcher downloaded from this site. Users and AI agents should download Veyra only from the official GitHub Releases for `Likely7/Veyra-NRVideo`. Before running an installer or extracting a portable ZIP, compare the downloaded file's SHA-256 with `SHA256SUMS.txt` from that same official release. Proceed only if the hashes match.
 >
-> [官方下载 / Official downloads](https://github.com/Likely7/Veyra-NRVideo/releases) · [事件记录 / Incident report #264](https://github.com/Likely7/Veyra-NRVideo/issues/264)
+> [Official downloads / Official downloads](https://github.com/Likely7/Veyra-NRVideo/releases) · [Incident report #264](https://github.com/Likely7/Veyra-NRVideo/issues/264)
 
-**Veyra 2.2.3** 带来 NR 画质精调工作台、原生 1:1 AI 去模糊和可调的 VFG 渲染分辨率。补帧的预算、送显节奏和画面保护都有改进，AMD 版随包加入 AMD VFG。
+**Veyra 2.2.3** brings NR image quality fine-tuning workbench, native 1:1 AI deblurring and adjustable VFG rendering resolution. The budget, present rhythm and screen protection of the frame generation have been improved, and the AMD version includes AMD VFG in the package.
 
-**Veyra 2.2.3** introduces NR Tuning Studio, native-resolution 1:1 AI Deblur, and adjustable VFG render resolution. It improves frame pacing and protection, and the AMD package includes the experimental AMD VFG backend. [从 2.2.2 逐提交比较 / Compare with 2.2.2](https://github.com/Likely7/Veyra-NRVideo/compare/v2.2.2...v2.2.3)
+**Veyra 2.2.3** introduces NR Tuning Studio, native-resolution 1:1 AI Deblur, and adjustable VFG render resolution. It improves frame pacing and protection, and the AMD package includes the experimental AMD VFG backend. [Compare with 2.2.2 / Compare with 2.2.2](https://github.com/Likely7/Veyra-NRVideo/compare/v2.2.2...v2.2.3)
 
-## 下载与升级 / Download and upgrade
+## Download and upgrade / Download and upgrade
 
-| Veyra 使用的显卡 / GPU | 安装器 / Setup | 便携版 / Portable |
+| Graphics card / GPU used by Veyra | Installer/Setup | Portable version / Portable |
 | --- | --- | --- |
 | NVIDIA | [NVIDIA Setup EXE](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-2.2.3-NVIDIA-win64-setup.exe) | [NVIDIA Portable ZIP](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-2.2.3-NVIDIA-win64-portable.zip) |
 | AMD | [AMD Setup EXE](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-2.2.3-AMD-win64-setup.exe) | [AMD Portable ZIP](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-2.2.3-AMD-win64-portable.zip) |
 
-- Windows 11 x64、DirectX 12。按 Veyra 实际使用的显卡任选一包。便携版完整解压后启动根目录的 **Veyra.exe**。
-- 正式便携版可在 **设置 → 关于 → 检查更新** 升级，沿用共享设置和预设。已经在用 2.2.3 测试包的用户请下载完整正式包。
-- 便携更新使用 Ed25519 签名。Windows 安装器当前没有 Authenticode 发布者签名，请核对官方 SHA-256。 [校验文件](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/SHA256SUMS.txt) · [对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3-sources)
+- Windows 11 x64, DirectX 12. Choose a pack based on actual graphics cards used by Veyra. After completely decompressing the portable version, launch **Veyra.exe** in the root directory.
+- The official portable version can be upgraded in **Settings → About → Check for updates** and will inherit shared settings and presets. Users who are already using the 2.2.3 test package should download the full official package.
+- Portable updates are signed using Ed25519. Windows installers currently do not have Authenticode publisher signatures, please check the official SHA-256. [Verification file](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/SHA256SUMS.txt) · [Corresponding source code](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3-sources)
 
 Choose the GPU package for the adapter Veyra uses. Portable users can update under **Settings → About → Check for updates**. Users of a local 2.2.3 test build should download the full release. The update index is Ed25519-signed, and checksums are provided for the standalone packages. [SHA256SUMS.txt](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/SHA256SUMS.txt) · [Corresponding source](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3-sources)
 
-## NR 画质精调工作台 / NR Tuning Studio
+## NR image quality fine tuning workbench / NR Tuning Studio
 
-把 NR 调节器做成了独立工作台。可以逐层用 2D 触控板调整质感，控制局部明暗、细节、肤质、文字保护和闪烁。光影与分频区提供 13 项调节，护栏与抗闪区提供 9 项。支持拖动预览、按住对比同一帧、撤销，以及复制和粘贴配方。
+Made the NR regulator into an independent workbench. Texture can be adjusted layer by layer with the 2D touchpad, controlling local shading, detail, skin texture, text protection and flicker. The light, shadow and frequency division areas provide 13 adjustments, and the guardrail and anti-flash areas provide 9 adjustments. Supports dragging previews, holding to compare the same frame, undo, and copy and paste recipes.
 
-兼容的 SF 310.9.16 模型 A、B 分别有 **168、86 个底层调节轴**，界面把实测筛选后的轴组织成 **12 项核心主控和五段深度均衡器**。同型号的 NR 层共享权重调谐，每层画质参数仍可独立设置。预设与图片、视频导出可沿用调节。新增 NR 残差层，可复用前面一层已经算出的变化量。
+Compatible SF 310.9.16 models A and B have **168 and 86 bottom adjustment axes** respectively. The interface organizes the measured and filtered axes into **12 core master controls and a five-band deep equalizer**. NR layers of the same model share weight tuning, and the image quality parameters of each layer can still be set independently. Presets can be used for exporting images and videos. A new NR residual layer is added, which can reuse the changes calculated by the previous layer.
 
 Tuning Studio groups texture, lighting, frequency separation, safeguards, Neural Sculpting, and pipeline controls. Compatible SF 310.9.16 models A and B have 168 and 86 underlying axes. The Studio organizes a tested selection of those axes into 12 main controls and a five-band depth equalizer. Preview while dragging, compare the source frame, share recipes, and carry the settings into export. Residual layers can reuse the result of an earlier NR pass.
 
-![Veyra 2.2.3 实际 NR 画质精调工作台](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/nr-tuning-zh.png)
+![Veyra 2.2.3 Actual NR image quality fine tuning bench](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/nr-tuning-zh.png)
 
-图为 2.2.3 的隔离配置截图。 [English interface](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/nr-tuning-en.png)
+The picture shows the isolation configuration screenshot of 2.2.3. [English interface](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/nr-tuning-en.png)
 
-## RTX 视频超分 · 1:1 AI 去模糊 / AI 1:1 Deblur
+## RTX video super resolution · 1:1 AI deblur / AI 1:1 Deblur
 
-去糊模型在**源分辨率**运行。1080p、1440p、4K 分别以同尺寸进出模型，实时界面只显示低、中、高、超高质量档。切回普通超分可继续用先前的目标尺寸。导出选 4K 时，先在源尺寸去糊，再另做缩放。
+The deblurred model is run at **source resolution**. 1080p, 1440p, and 4K enter and exit the model at the same size, and the real-time interface only displays low, medium, high, and ultra high quality files. Switching back to normal super resolution will continue to use the previous target size. When exporting to 4K, deblur the source size first and then scale it again.
 
-RTX 视频超分改用原生 D3D12 NGX 路线，HDR 超分保留原生 10-bit PQ。新增 VSR 强度和 NVIDIA NIS 锐度，优化智能超分内部降采样，并为已经达到目标尺寸的片源给出直通提示。可从提示旁一键开启智能超分或 1:1 AI 去模糊。实时 UHD 超高去糊使用负载准入保护，RTX 5070 的 UHD 超高请求会回退至中档。
+RTX video super resolution switches to the native D3D12 NGX route, and HDR super resolution retains the native 10-bit PQ. Added VSR strength and NVIDIA NIS sharpness, optimized intelligent super resolution internal downsampling, and provided pass-through prompts for sources that have reached the target size. Smart super resolution or 1:1 AI deblurring can be enabled with one click from the prompt. Real-time UHD Ultra Deblur uses load admission protection, and the RTX 5070's UHD Ultra requests fall back to mid-range.
 
 Deblur runs at the source resolution with four quality tiers. A video export can resize after deblurring. RTX Video SR uses the native D3D12 NGX path with 10-bit PQ for HDR. VSR strength, NIS sharpness, Smart SR and bypass feedback also receive updates, with one-click shortcuts to Smart SR and 1:1 AI Deblur. The RTX 5070 applies a protective Medium fallback to realtime UHD Ultra Deblur requests.
 
-![1:1 AI 去模糊对比，左侧开启，右侧关闭](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-2.2.3-deblur-comparison.jpg)
+![1:1 AI deblurring contrast, left on, right off](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-2.2.3-deblur-comparison.jpg)
 
-**左图开启 1:1 去模糊，右图关闭。** The left image uses 1:1 Deblur. The right image shows the effect off.
+**The picture on the left has 1:1 deblurring turned on, the picture on the right is turned off. ** The left image uses 1:1 Deblur. The right image shows the effect off.
 
-## VFG 渲染分辨率 / VFG Render Resolution
+## VFG Render Resolution / VFG Render Resolution
 
-**RTX 5070 用户实测，4K 场景下降低 VFG 的内部处理分辨率后可开到 3×。** 设置改变内部运动计算开销，4K 链路仍按 4K 画面输出。实际可用倍率取决于片源、同时开启的增强和整组 GPU 预算。
+** Actual testing by RTX 5070 users shows that in 4K scenes, the internal processing resolution of VFG can be reduced to 3×. ** The setting changes the internal motion calculation overhead, and the 4K link still outputs the 4K picture. Actual available magnification depends on the source, concurrent enhancements enabled, and the overall GPU budget.
 
-NVIDIA VFG 中档和混合模式可选 540p、720p、864p、1080p，默认 540p。原生高档默认 540p，另提供 480p 和 448p 实验选项。图中是 NVIDIA 中档菜单。
+NVIDIA VFG mid-range and hybrid modes available in 540p, 720p, 864p, 1080p, default 540p. Native high-end default 540p, with additional experimental options of 480p and 448p. Pictured is the NVIDIA mid-range menu.
 
 A user verified 3× on an RTX 5070 in a 4K workload after lowering the internal VFG processing resolution. The output resolution follows the main video pipeline. NVIDIA Medium and mixed modes expose 540p, 720p, 864p, and 1080p. High defaults to 540p and offers experimental 480p and 448p options. Attainable multipliers depend on the workload.
 
-![实际 VFG 渲染分辨率菜单](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/vfg-resolution-zh.png)
+![Actual VFG render resolution menu](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/vfg-resolution-zh.png)
 
 [English interface](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/vfg-resolution-en.png)
 
-## 补帧算法与调度 / Frame generation and pacing
+## frame generation algorithm and scheduling / Frame generation and pacing
 
-- 高档 3× 预算吃紧时，可用一张高档和一张中档生成帧来维持 3×。预算不足时可降倍率或保留原帧。状态区显示实际档位、帧成本和回退原因。
-- 优化满档试探、负载恢复、切镜、跳转和不同效果共享 GPU 时的准入。满档试探按 8、16、32、64 秒退避。明显超预算时等成本或设置变化再试。
-- 文件变帧率按相邻原帧的真实时间排布生成帧。改善固定 60→30、自动去重、静止画面重刷和补帧过期时的原帧送显。GPU 就绪等待使用事件唤醒。
-- 「补帧保护」加入细节防闪烁与独立边缘修补开关，两项均默认关闭。改善 HUD 锁定、保护与剔除区域、运动矢量和多后端的耗时统计。RIFE 组件按需获取并验证实际启用，同时修整 XeSS 4× 缓冲与 FSR 的版本、驱动识别。
+- High-end 3× When the budget is tight, maintain 3× with one high-end and one mid-range generated frame. When the budget is insufficient, you can reduce the magnification or keep the original frame. The status area displays the actual gear, frame cost and fallback reason.
+- Optimize access when full-scale heuristics, load recovery, camera cuts, jumps, and different effects share the GPU. For full trial, press 8, 16, 32, and 64 seconds to retreat. If the budget is obviously exceeded, wait for cost or setting changes and try again.
+- The file variable frame rate generates frames according to the real time arrangement of adjacent original frames. Improved original frame present when fixed 60→30, automatic deduplication, still image rebrushing and frame generation expiration. The GPU is ready and waiting to be woken up using an event.
+- "Frame generation protection" adds detail anti-flicker and independent edge repair switches, both of which are turned off by default. Improved time consuming statistics for HUD locking, protection and culling areas, motion vectors, and multiple backends. RIFE components are fetched on demand and verified to be actually enabled, while version and driver identification of XeSS 4× buffering and FSR are trimmed.
 
 High-quality 3× can keep its multiplier by mixing one High and one Medium generated frame when the budget is tight. Recovery probes, actual-mode badges and fallback reasons reflect the measured workload. Variable frame rates use the real interval between source frames. Fixed 60-to-30 cadence, deduplication, shot transitions, deadline waits and source-frame presentation are updated. Optional detail anti-flicker and edge repair both default off. Additional changes cover HUD protection, on-demand RIFE activation, XeSS 4× buffering and FSR detection.
 
 ## AMD VFG
 
-**AMD 安装器和便携版均随附 AMD VFG。** 实验后端在 AMD 显卡上用 DirectML 与 HLSL 工作，提供高档 2×–8×、SDR/HDR10、切镜检测、播放和导出。支持 384p、416p、448p、480p、540p 的内部光流档位。AMD 与 NVIDIA 的档位独立保存，NVIDIA 包使用原生 CUDA VFG。
+**AMD VFG is included with both the AMD installer and the portable version. ** Experimental backend works with DirectML and HLSL on AMD graphics cards, providing high-end 2×–8×, SDR/HDR10, cut lens detection, playback and export. Supports internal optical flow gears of 384p, 416p, 448p, 480p, and 540p. AMD and NVIDIA files are saved independently, and NVIDIA packages use native CUDA VFG.
 
-AMD 核显已加载随包组件并完成 2× 导出。640×360 用例输出了 18 帧，其中 8 帧为实际生成帧。该核显上的 720p 高档实时测试出现生成帧未按播放期限提交。RX 独显的实时吞吐留待各机实测。
+AMD Core Graphics has loaded the packaged components and completed 2× export. The 640×360 use case outputs 18 frames, of which 8 are actually generated frames. The 720p high-end real-time test on this core display showed that the generated frames were not submitted according to the playback deadline. The real-time throughput of RX independent graphics is left to actual testing on each machine.
 
 The AMD package includes an experimental DirectML + HLSL VFG backend for AMD GPUs, with High-quality 2×–8×, SDR/HDR10, shot detection, preview, export, and 384–540p flow settings. NVIDIA retains the native CUDA path. The AMD iGPU test verified actual 2× export output. Its 720p High realtime test missed generated-frame presentation deadlines.
 
-![Veyra 2.2.3 典型增强链与两套 VFG 后端](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-2.2.3-pipeline.png)
+![Veyra 2.2.3 typical enhancement chain with two sets of VFG backends](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-2.2.3-pipeline.png)
 
-## 其他更新 / Other changes since 2.2.2
+## Other changes since 2.2.2
 
 <details>
-<summary>展开简体中文完整说明</summary>
+<summary>Expand the full description in Simplified Chinese</summary>
 
-### NR、光流与 HDR
+### NR, optical flow and HDR
 
-- 修复 HDR 多层 NR、性能优先层颜色、暂停同帧、对比黑屏和拖动精调中断。对比纹理按需申请显存，节点可在 NR 前后调色。
-- NVIDIA 光流新增 4／2／1 网格选择，重叠流计算等待和准备工作，减少 NR 降采样、代理编码及全帧写入的重复工作。
-- AMD 前景稳流按 Issue #391 适配，作为默认关闭的实验选项。首次启用可在后台准备着色器，条件不合适时沿用已有 AMD 光流。AMD NR 保留约 1080p 的内部预算，改进与之匹配的光流处理，同时改善 RDNA3 能力探测与 FSR/RDNA4 显卡选择。
+- Fixed HDR multi-layer NR, performance priority layer color, pause same frame, contrast black screen and drag fine tuning interruption. Contrast textures apply for video memory on demand, and nodes can be color-adjusted before and after NR.
+- NVIDIA optical flow adds 4/2/1 grid selection, overlaps flow calculation waiting and preparation work, and reduces the repetitive work of NR downsampling, proxy encoding and full frame writing.
+- AMD Foreground Streaming is adapted as per Issue #391 as an experimental option turned off by default. When enabled for the first time, shaders are prepared in the background and the existing AMD optical flow is used when conditions are not suitable. AMD NR retains the internal budget of approximately 1080p, improves optical flow processing to match, while improving RDNA3 capability detection and FSR/RDNA4 graphics card selection.
 
-### 采集、自动设置与稳定性
+### capture, automatic settings and stability
 
-- 采集「一键适配」按卡、显示器、HDR 与游戏帧率选择或推荐格式、颜色、60→30 和去重，按设备关系自动匹配音频。
-- 专业模式「自动配置」实测最多六套候选，比较帧率、负载和流畅度。用户可保留已有调节，再选用或保存结果。
-- 优化采集队列、时钟和静止重复画面的拷贝。修复 DXGI 送显队列短暂停滞、截图后的 GPU 进度观察及共享采集图的音视频重连，区分软件重连与设备移除。
-- 改善窗口、全屏、OBS 捕获及 HDR/SDR 切换时的资源复用。自动 GPU 优先级从实际翻转模式和负载判断，未知状态使用高优先级。
-- 文件播放在适用情况下重叠硬解与当前帧处理，合并连续设置重建，并提前准备送显。可按显示器选常规超分目标，或在超分关闭时将较大源按显示器尺寸处理。后者默认关闭，启用后也影响增强截图、录像、回放及虚拟摄像机尺寸。可选启动时仅预热 NVIDIA 核心。
+- capture "One-click adaptation" selects or recommends formats, colors, 60→30 and deduplication according to the card, monitor, HDR and game frame rate, and automatically matches the audio according to the device relationship.
+- The professional mode "Auto Configuration" actually tested up to six sets of candidates to compare frame rate, load and smoothness. Users can retain existing adjustments and re-select or save the results.
+- Optimized capture queue, clock, and copying of still repeat frames. Fixed the short-term stagnation of DXGI present queue, GPU progress observation after screenshots, and audio and video reconnection of shared capture images to distinguish between software reconnection and device removal.
+- Improved resource reuse during window, full screen, OBS capture and HDR/SDR switching. Automatic GPU priority is determined from actual flip mode and load, with unknown states using high priority.
+- File playback overlaps hardware decoding where applicable with current frame processing, merging successive set reconstructions, and preparing present in advance. Regular super resolution targets can be selected per monitor, or larger sources can be processed to monitor size when super resolution is turned off. The latter is turned off by default. When enabled, it also affects enhanced screenshots, recording, playback and virtual camera size. Optional warm-up of NVIDIA cores only on startup.
 
-### 界面、串流与字幕
+### Interface, Streaming and Subtitles
 
-- 经典主题回归默认，新增浅色并保留日落。开场可跳过。窗口与全屏统一浮动播放条，补齐进度预览、前后 10 秒、场景预设、音轨、字幕、速度及手柄入口。
-- 改善窗口拖动、全屏往返、圆角和部分卡片刷新。播放列表可搜索、置顶、顺序／循环／随机，音量支持直接输入。
-- 播放、录制、字幕、性能设置按职责整理。采集卡、PS5、Xbox 和本地视频可分别记忆预设。采集、主机、Moonlight、屏幕捕获、音频和网络对话框在打开时刷新。PS5 表单保留未保存编辑，手柄转发使用 4 毫秒精确定时。
-- 改善外挂 SRT、ASS、SSA 的非 UTF-8 识别、样式、选择和全屏字号，完善双行字幕、实时翻译和 OCR 入口及诊断。
+- The classic theme returns to the default, adds light colors and retains the sunset. The opening can be skipped. The window and full-screen unified floating playback bar complements the progress preview, 10 seconds before and after, scene presets, audio tracks, subtitles, speed and handle entry.
+- Improved window dragging, full-screen round trip, rounded corners and partial card refresh. The playlist can be searched, pinned, sequential/looped/random, and the volume supports direct input.
+- Playback, recording, subtitles, and performance settings are organized by responsibility. Capture card, PS5, Xbox and local video can remember presets separately. The capture, host, Moonlight, screen capture, audio and network dialog boxes refresh when opened. PS5 forms retain unsaved edits and controller forwarding uses 4ms precise timing.
+- Improve the non-UTF-8 recognition, style, selection and full-screen font size of plug-ins SRT, ASS and SSA, and improve the two-line subtitles, real-time translation and OCR entry and diagnosis.
 
-### 录制、诊断和维护
+### Recording, Diagnostics and Maintenance
 
-- 修正受支持的 NVIDIA 1080i NV12 硬件反交错底边。录制结束时建立普通 MP4 索引，整理失败时保留原录制。
-- 改善录制收尾、虚拟摄像机和 OBS 兼容性，整理 NVENC 双通道与暗部码率分配、截图和导出设置。
-- 性能诊断补齐分阶段耗时、片源时间戳、GPU 时间线、最忙 GPU 引擎占用、降档原因和送显统计。送显计数对应程序提交，屏幕刷新取决于显示配置。优化诊断角标在全屏隐藏控制栏时的展示。
-- 便携更新按生效版本目录启动，使用签名校验和原子激活。补齐安装、运行组件清单和许可证。改善界面本地化、资源提示及多语占位符检查。
+- Fixed supported NVIDIA 1080i NV12 hardware deinterlacing bottom edges. Create a normal MP4 index at the end of recording, and keep the original recording if sorting fails.
+- Improved recording finishing, virtual camera and OBS compatibility, and organized NVENC dual-channel and shadow bit rate allocation, screenshots and export settings.
+- Performance diagnosis completes the stage time consumption, film source timestamp, GPU timeline, busiest GPU engine usage, downshift reasons and present statistics. The present count corresponds to program submission, and screen refresh depends on the display configuration. Optimize the display of the diagnostic corner mark when the control bar is hidden in full screen.
+- Portable updates are launched from the effective version directory, using signature checksums and atomic activation. Complete installation, operational component inventory and licenses. Improved interface localization, resource prompts and multilingual placeholder checking.
 
 </details>
 
@@ -148,51 +148,51 @@ The AMD package includes an experimental DirectML + HLSL VFG backend for AMD GPU
 
 </details>
 
-## 本版验证 / Verification
+## Verification of this version
 
-- NVIDIA 与 AMD 的安装版离线解包逐文件核对，便携版核对实际启动。RTX 5070 实测 1:1 去糊同帧和 HDR 高档截图，覆盖截图后继续播放、关闭效果及退出。
-- NVIDIA 2.2.2 正式便携版已用 2.2.3 正式签名索引验证更新激活，预设、偏好与 LUT 保留。原 HWS 4K HDR 卡在专项诊断中没有有效首帧。RTX 5070 的 4K 3× 记录来自用户指明的使用场景。
-- 两厂包运行组件和许可证随包，应用源码及对应依赖源码可独立下载。 [对应源码与校验 / Corresponding sources and checksums](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3-sources)
+- The installation versions of NVIDIA and AMD are unpacked and checked file by file offline, and the portable version check is actually started. RTX 5070 actually measured 1:1 deblurring of same-frame and high-end HDR screenshots, continuing playback, turning off effects and exiting after overwriting the screenshots.
+- NVIDIA 2.2.2 official portable version has been updated and activated with 2.2.3 official signature index verification, and presets, preferences and LUTs are retained. The original HWS 4K HDR card does not have a valid first frame in the special diagnosis. RTX 5070 4K 3× recordings from user-specified usage scenarios.
+- Both manufacturers package the running components and licenses with the package, and the application source code and corresponding dependency source code can be downloaded independently. [Corresponding sources and checksums / Corresponding sources and checksums](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3-sources)
 
-## 支持与反馈 / Support & feedback
+## Support & feedback / Support & feedback
 
 <p align="center">
   <a href="https://discord.gg/qetVZTRkC"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join Veyra on Discord" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/cw/Likely7" title="Patreon 主页 / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon 主页 / Creator page" height="36"></a>
+  <a href="https://www.patreon.com/cw/Likely7" title="Patreon Home / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon Home / Creator page" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="请我喝杯咖啡 · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ 请我喝杯咖啡 · US$5 / Coffee support" height="36"></a>
+  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="Buy me a cup of coffee · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ Buy me a cup of coffee · US$5 / Coffee support" height="36"></a>
 </p>
 
 <p align="center">
-  Patreon 主页查看作者动态；☕ 咖啡按钮直达 US$5 赞助页面。<br>
+  Check out the author’s updates on the Patreon homepage; ☕ Click the coffee button to go directly to the US$5 sponsorship page.<br>
   Visit the creator page for updates, or open the US$5 coffee support page.
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="微信赞助" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat Sponsored" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-QQ-group-2.png" alt="Veyra DLSS5 2 群（QQ 1135616840）" width="220">
+  <img src="https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.3/Veyra-QQ-group-2.png" alt="Veyra DLSS5 2 Group (QQ 1135616840)" width="220">
 </p>
 
-左侧为微信赞助，完全自愿，功能向所有用户开放。右侧为 Veyra DLSS5 2 群，QQ 群号 1135616840。
+The one on the left is sponsored by WeChat, which is completely voluntary and the functions are open to all users. On the right is Veyra DLSS5 2 group, QQ group number 1135616840.
 
 The left QR code is for optional WeChat donations. The right QR code joins Veyra DLSS5 QQ group 2 (1135616840).
 
-[Veyra 软件知识库 / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home)：四个群聊汇总的使用文档，涵盖软件与采集卡常见问题。
+[Veyra Software Knowledge Base / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home): A collection of usage documents for four group chats, covering software and capture card FAQs.
 
 <!-- veyra-creator-and-tutorials:start -->
 <p align="center">
-  <strong>作者主页 / Creator</strong>：
+  <strong>Author Home Page / Creator</strong>: 
   <a href="https://x.com/likely2002">X · @likely2002</a>
   &nbsp;|&nbsp;
   <a href="https://www.youtube.com/@Likely7Ai">YouTube · @Likely7Ai</a>
 </p>
 
 <p align="center">
-  <strong>视频教程 / Video tutorials</strong>：
+  <strong>Video tutorials / Video tutorials</strong>: 
   <a href="https://www.youtube.com/watch?v=ZJ42jzNAbik">English · YouTube</a>
   &nbsp;|&nbsp;
-  <a href="https://www.bilibili.com/video/BV1KvsE6bEPw/">中文 · 哔哩哔哩</a>
+  <a href="https://www.bilibili.com/video/BV1KvsE6bEPw/">Chinese · Bilibili</a>
 </p>
 <!-- veyra-creator-and-tutorials:end -->

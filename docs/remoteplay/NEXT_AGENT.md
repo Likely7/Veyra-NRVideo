@@ -1,13 +1,13 @@
-# Remote Play 接续入口
+# Remote Play connection entrance
 
-2026-09-12最新：[PS5颜色/UI/手柄修复记录](../history/reports/REMOTEPLAY_REPAIR_PROGRESS_2026-09-12.md)。真实PS5连接和基本增强已由用户确认；本轮修复后用户再次反馈“测试了没问题”。下方“下一步首次连接”是历史状态，不要重新当阻塞。保留蓝牙、多设备、仅观看账号共存等未逐项验证边界；本次不发布。
+2026-09-12 latest: [PS5 color/UI/controller repair record](../history/reports/REMOTEPLAY_REPAIR_PROGRESS_2026-09-12.md). The real PS5 connection and basic enhancements have been confirmed by users; after this round of repairs, users once again reported that "it was tested and there was no problem." The "Next First Connection" below is a historical state, do not block it again. Boundaries such as Bluetooth, multiple devices, and viewing-only account coexistence are retained without verification on an item-by-item basis; they will not be released this time.
 
-最新实现与测试证据见 [修复执行记录](../history/reports/REMOTEPLAY_REPAIR_EXECUTION_2026-09-11.md)，用户操作见 [PS5实机验收](../history/reports/REMOTEPLAY_PS5_ACCEPTANCE_2026-09-11.md)。
+For the latest implementation and test evidence, see [Repair Execution Record](../history/reports/REMOTEPLAY_REPAIR_EXECUTION_2026-09-11.md), for user operations, see [PS5 Actual Machine Acceptance](../history/reports/REMOTEPLAY_PS5_ACCEPTANCE_2026-09-11.md). 
 
-本机分支 `agent/remoteplay-integration`。修复前存档 `bf21bef`；源层修复 `8827721`；产品集成节点 `9e5c034` / `checkpoint/remoteplay-product-integrated-2026-09-11`。最终验收文档提交之后以 `git log -5` 为准。
+local branch `agent/remoteplay-integration`. Archive before repair `bf21bef`;Source layer repair `8827721`; Product integration node `9e5c034` / `checkpoint/remoteplay-product-integrated-2026-09-11`. After the final acceptance document is submitted, `git log -5` shall prevail.
 
-已接入真实metadata、共享CMake、网络/解码与GPU解耦、独立音频owner、DPAPI、配对/连接/取消/PIN/发现/唤醒、SDL基础手柄输入。不要重新套用用户Code01的apply.py，也不要reset当前分支。
+It has access to real metadata, shared CMake, network/decoding and GPU decoupling, independent audio owner, DPAPI, pairing/connection/cancel/PIN/discovery/wakeup, and SDL basic controller input. Do not reapply user Code01's apply.py, and do not reset the current branch.
 
-下一步由用户连接PS5实机验收。收到问题后结合`logs/veyra-app.log`、实际参数和复现步骤排查；没有真实PS5数据时不得把离线probe或软件gate当成串流成功。源码构建、source测试和UI测试命令见执行记录。当前源码禁止SDK/DLL/模型/凭据；本轮无push/release授权。
+The next step is for the user to connect to the actual PS5 machine for acceptance. Combine after receiving questions`logs/veyra-app.log`, actual parameters and reproducibility steps to troubleshoot; when there is no real PS5 data, the offline probe or software gate must not be regarded as streaming success. See the execution record for source code construction, source test and UI test commands. The current source code prohibits SDK/DLL/model/credential; there is no push/release authorization in this round.
 
-[原交接第18节](../history/reports/REMOTEPLAY_INTEGRATION_HANDOFF_2026-09-11.md#18-2026-09-11-二次代码审计用户要求交给其他-agent-修) 是修复前审计证据，保留供追溯，不是当前未完成清单。
+[Original Handover Section 18) This is pre-repair audit evidence, retained for retroactive purposes, and is not a current unfinished list.

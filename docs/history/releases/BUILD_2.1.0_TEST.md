@@ -1,47 +1,47 @@
-# 2.1.0 本地测试构建
+# 2.1.0 Local test build
 
-2026-10-19 用户要求把此前所有修复（含 Codex 的）合并到 main 并打 2.1.0 测试包，供发布前测试。整合分支
-`claude/release-2.1.0-20261019`（工作树 `E:/项目/Veyra/worktrees/release-2.1.0-20261019`），从 main `1dc8c18`
-（PR64 之后）依次合并：
+2026-10-19 Users requested that all previous fixes (including Codex ones) be merged into main and the 2.1.0 test package be created for testing before release. Integrate branch
+`claude/release-2.1.0-20261019`(working tree `E:/项目/Veyra/worktrees/release-2.1.0-20261019`), from main `1dc8c18`
+(After PR64) merge in sequence:
 
-| 来源 | 内容 |
+| source | content |
 |---|---|
-| `codex/fullscreen-input-20261018`（含 `codex/amd-nr-044-20261018`） | 专业模式全屏点击误暂停、极简全屏指针隐藏；AMD NR lmxxf 0.44（Small / 原模型） |
-| `claude/network-buffer-48-20261017` | #48 网络播放缓冲：HLS 最佳码率、直播重连、隔行损坏容忍 |
-| `claude/beauty-20261017`（含 `claude/aa-53-20261017`、`claude/effects-infra-20261017`） | E0 效果器扩展、#53 抗锯齿、美颜（人脸识别、跟踪、468 点人脸网格） |
-| `claude/sponsor-20261019` | 首页标题“Veyra NR Video”、设置“赞助作者”页 |
+| `codex/fullscreen-input-20261018`(Including `codex/amd-nr-044-20261018`) | Professional mode full-screen click pauses by mistake, minimalist full-screen pointer is hidden; AMD NR lmxxf 0.44 (Small / original model) |
+| `claude/network-buffer-48-20261017` | #48 Network playback buffering: HLS optimal bit rate, live reconnection, interlaced damage tolerance |
+| `claude/beauty-20261017`(Including `claude/aa-53-20261017`, `claude/effects-infra-20261017`) | E0 effects extension, #53 anti-aliasing, beautification (face recognition, tracking, 468-point face mesh) |
+| `claude/sponsor-20261019` | Home page title "Veyra NR Video", set "Sponsored Author" page |
 
-没有合并：`codex/beauty-node-plan-20261016`（只有方案文档，已由美颜实现取代）、`claude/rtss-compat-20261003`（两份 10-03
-规划文档，RTSS 兼容本身早已在 main）、`codex/beta-latency-ab-20260918`、`codex/smooth-motion-experiment`、
-`codex/github-source-archive`（旧实验或旧归档）。合并前存档：标签 `checkpoint/pre-release-2.1.0-20261019`（main 1dc8c18）、
-`E:/项目/Veyra/archives/claude-release-2.1.0-20261019/{source-before.bundle,start.json}`。
+No merge:`codex/beauty-node-plan-20261016`(There are only program documents, which have been replaced by beauty implementation),`claude/rtss-compat-20261003`(Two copies 10-03
+Planning documents, RTSS compatibility itself has already been in main),`codex/beta-latency-ab-20260918`, `codex/smooth-motion-experiment`, 
+`codex/github-source-archive`(old experiments or old archives). Archive before merge: Tags `checkpoint/pre-release-2.1.0-20261019` (main 1dc8c18), 
+`E:/项目/Veyra/archives/claude-release-2.1.0-20261019/{source-before.bundle,start.json}`. 
 
-## 构建
+## Build
 
-Windows x64、MSVC 14.44、CMake/Ninja、Qt 6.8.3，选项沿用 main 最近一次已验构建
-（`logs/pr64-avermedia-20261019/build-20261019-094942/receipt.json`），只把路径指向本工作树，并设
-`VEYRA_DISPLAY_VERSION=2.1.0-test`。项目版本 2.1.0（`CMakeLists.txt`）。命令：
-`python E:/项目/Veyra/tmp/claude-release-2.1.0-20261019/tools/build.py [--check-clean] <targets>`，回执在
-`E:/项目/Veyra/logs/claude-release-2.1.0-20261019/build-*/receipt.json`。
+Windows x64, MSVC 14.44, CMake/Ninja, Qt 6.8.3, the option follows the last verified build of main
+ (`logs/pr64-avermedia-20261019/build-20261019-094942/receipt.json`), only point the path to this working tree, and set
+`VEYRA_DISPLAY_VERSION=2.1.0-test`. Project version 2.1.0 (`CMakeLists.txt`). Order:
+`python E:/项目/Veyra/tmp/claude-release-2.1.0-20261019/tools/build.py [--check-clean] <targets>`, the receipt is at
+`E:/项目/Veyra/logs/claude-release-2.1.0-20261019/build-*/receipt.json`. 
 
-FFmpeg 与 2.0.9 相同：PS5 slices256、dav1d、zlib 字幕补丁，去隔行用独立 LGPL avfilter-12 模块
-（`deps/ffmpeg-filter-issues41-45-20261016`）。
+FFmpeg is the same as 2.0.9: PS5 slices256, dav1d, zlib subtitle patch, deinterlacing using independent LGPL avfilter-12 module
+ (`deps/ffmpeg-filter-issues41-45-20261016`). 
 
-## 包内容
+## Package contents
 
-以已交付的 2.0.9-test 两包为底（`test-packages/nr-sf-310916-20261017`），运行库字节不变，再放入：
+Based on the two packages of 2.0.9-test that have been delivered (`test-packages/nr-sf-310916-20261017`), the runtime library bytes remain unchanged, and then put in:
 
-- 本次构建的 `veyra_qml_ui.exe`、全部 QML（含赞助页的 SVG / PNG）、着色器与文档。
-- 美颜模型：`runtime/models/face_detection_yunet_2023mar.onnx`（OpenCV Zoo YuNet 47534e27，MIT，SHA256
-  `8f2383e4…2fa4`）与 `runtime/models/face_landmark.tflite`（MediaPipe v0.8.9，Apache-2.0，SHA256 `c603fa61…26d1`），
-  许可证在 `licenses/`。打包检查原本禁止 `.onnx`，`scripts/package-qml-release.py` 只对这两个路径按内容哈希放行。
-- NVIDIA 包：NR 仍是 SF 310.9.16（`nr-ampere`）与 NVIDIA 原版 310.8.0.0（`nr-original`）。
-- AMD 包：`runtime/amd-nr` 由 lmxxf 0.39 换成 Codex 审计的 0.44 运行库（`deps/amd-nr-044-20261018/runtime`，
-  Small `LmxxfNrRuntime.dll` 与原模型 `LmxxfNrRuntime-Original.dll`，按 `scripts/package-vendor-release.py` 的布局与行）。
-  对应源码 `archives/amd-nr-044-20261018/lmxxf-044-corresponding-source.zip` 随包放在上一级。
+- Built this time `veyra_qml_ui.exe`, all QML (including SVG / PNG for sponsored pages), shaders and documentation.
+- Beauty model:`runtime/models/face_detection_yunet_2023mar.onnx` (OpenCV Zoo YuNet 47534e27, MIT, SHA256
+  `8f2383e4…2fa4`)and `runtime/models/face_landmark.tflite` (MediaPipe v0.8.9, Apache-2.0, SHA256 `c603fa61…26d1`), 
+  license in `licenses/`. Package inspection was originally prohibited `.onnx`, `scripts/package-qml-release.py` Only these two paths are released based on content hash.
+- NVIDIA package: NR is still SF 310.9.16 (`nr-ampere`) vs. NVIDIA Original 310.8.0.0 (`nr-original`). 
+- AMD package:`runtime/amd-nr` Changed from lmxxf 0.39 to Codex audited 0.44 runtime library (`deps/amd-nr-044-20261018/runtime`, 
+  Small `LmxxfNrRuntime.dll` with original model `LmxxfNrRuntime-Original.dll`,according to `scripts/package-vendor-release.py` layout and rows).
+  Corresponding source code `archives/amd-nr-044-20261018/lmxxf-044-corresponding-source.zip` Put it in the upper level with the package.
 
-打包：`python E:/项目/Veyra/tmp/claude-release-2.1.0-20261019/tools/package210.py stage|seal|cold`，即审计过的
-`scripts/acceptance/test-2.0.7-package.py` 加 2.1.0 适配（同 2.0.9 的做法）。输出
-`E:/项目/Veyra/test-packages/claude-release-2.1.0-20261019`，各包 `package-manifest.json`、
-`release-runtime-manifest.json` 与同级 `DELIVERY.json` 绑定源码、EXE 与 ZIP。运行时清单供审计，不锁定用户自行替换的 DLL。
-便携运行需完整解压，不能只替换 EXE。
+Pack:`python E:/项目/Veyra/tmp/claude-release-2.1.0-20261019/tools/package210.py stage|seal|cold`, that is, audited
+`scripts/acceptance/test-2.0.7-package.py` Add 2.1.0 adaptation (same as 2.0.9). output
+`E:/项目/Veyra/test-packages/claude-release-2.1.0-20261019`, each package `package-manifest.json`, 
+`release-runtime-manifest.json` with same level `DELIVERY.json` Bind source code, EXE and ZIP. Runtime manifests are auditable and user-replaceable DLLs are not locked.
+Portable operation requires complete decompression and cannot just replace the EXE.

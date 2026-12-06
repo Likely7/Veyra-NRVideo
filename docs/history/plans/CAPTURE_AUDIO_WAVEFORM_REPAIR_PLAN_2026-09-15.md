@@ -1,169 +1,169 @@
-# 采集音频沙沙声：重新审查与波形闭环方案
+# Capture audio rustling: Reexamining the closed-loop approach with waveforms
 
-日期：2026-09-15。状态：**已实施已知缺陷修复，最终专项回归通过；真实火堆/口哨听感未验收**。
+Date: 2026-09-15. Status: **Known defect fixes have been implemented, and the final special return has been passed; the real fire/whistle listening experience has not been accepted**.
 
-> 下文§1–5保留首次审查时状态。当前实施与验证以文末§6为准，不将已知缺陷修复泛化为持续沙沙声已根治。
+> §1–5 below remain as they were at the time of first review. The current implementation and verification are subject to §6 at the end of the article. Do not generalize known defect fixes to persistent rustling noises that have been cured.
 
-本轮用户报告火堆、吹口哨呼唤马匹时仍有沙沙声，OBS 对照正常，要求重新审查前序 Luna 改动并给出方案。不能将旧“开始修复”扩展为这次未请求的盲改。当前只新增离线诊断脚本、方案和工作记录；不替换 EXE、不发布、不改运行时。
+This round of users reported that there was still rustling in the fire and when whistling to call horses, and the OBS was normal. They requested that the prequel Luna changes be re-examined and a plan given. The old "start fix" cannot be extended to this unsolicited blind change. Currently, only offline diagnostic scripts, solutions and work records are added; EXE is not replaced, published, or runtime is not changed.
 
-## 1. 结论及证据等级
+## 1. Conclusion and level of evidence
 
-1. 前序将“合成满幅阶跃会过冲”直接认定为用户沙沙声根因，证据不成立。尖锐的音高不等于接近数字满幅；满幅阶跃可触发削波，不证明真实口哨/火堆触发了同一机制。
-2. cubic 已撤回，当前默认 Kaiser 路径仍被用户否定。不能继续低通、按块自动压音量，也不能把 `clipped=0` 当保真验收。
-3. 当前代码有三个可确认的缺陷/风险：峰值保护增益跳变和释放错误；补偿归零时销毁有延迟历史的重采样器；把软件空拉等同设备断音并触发淡入。前两个有离线数值反例，第三个有代码与 WASAPI 合同依据。**这些不是对全部持续沙沙声的已证实解释。**
-4. 固定补偿的实际 libswresample 离线测试未发现明显高频杂散失真。当前重点应是动态时钟控制、块拼接/端点提交及采集协商与 OBS 的差异，不是换一种滤波器赌听感。
-5. 缺失的决定性证据是：同一次问题声音在原始输入、转换后、最终提交和系统回录四个位置的波形。拿到首次出现额外失真的阶段，再修改该阶段。
+1. The preface directly identifies "the synthetic full-scale step will overshoot" as the root cause of user rustling, but the evidence is not established. Sharp pitches do not equate to close to digital full scale; full scale steps can trigger clipping, which does not prove that real whistles/fires trigger the same mechanism.
+2. cubic has been withdrawn and the current default Kaiser path is still denied by users. You cannot continue to low-pass, press the block to automatically lower the volume, or turn `clipped=0` When fidelity acceptance.
+3. The current code has three identifiable flaws/risks: peak protection gain jumps and release errors; destroying resamplers with a history of delay when compensation is reset to zero; and software pulling empty equals device staccato and triggers fade-ins. The first two have offline numerical counterexamples, and the third has code and WASAPI contract basis. **These are not proven explanations for all the persistent rustling. **
+4. Actual libswresample offline testing with fixed compensation found no significant high frequency spurious distortion. The current focus should be on the differences between dynamic clock control, block splicing/endpoint submission and capture negotiation and OBS, rather than changing the filter to bet on the listening experience.
+5. The missing decisive evidence is: the waveforms of the same problematic sound at four locations: original input, conversion, final submission and system playback. Get the stage where the extra distortion first appears and modify that stage.
 
-## 2. 当前构建和真实使用日志
+## 2. Current build and real usage logs
 
-审查构建：`out/build/audio-artifact-repair-20260914/veyra.exe`。
+Review build:`out/build/audio-artifact-repair-20260914/veyra.exe`. 
 
-SHA256：`A98B657FA5F66F5C2A3CD26ADBFE0051DDB7C8EA7DCFC7F5D8907909D57EA7FA`。本轮未重编译/替换。已有未提交改动全部保留，包括 MOV 负 AAC PTS 修复与采集设备枚举改动。
+SHA256: `A98B657FA5F66F5C2A3CD26ADBFE0051DDB7C8EA7DCFC7F5D8907909D57EA7FA`. No recompilation/replacement in this round. All existing uncommitted changes are retained, including MOV negative AAC PTS fixes and capture device enumeration changes.
 
-`logs/veyra-app.log` 最新完整采集会话从第26036行开始，2026-09-14 16:09:11Z 至16:24:13Z，即本地9月15日00:09–00:24：
+`logs/veyra-app.log` The latest complete capture session starts from line 26036, 2026-09-14 16:09:11Z to 16:24:13Z, that is, local September 15th 00:09–00:24:
 
-- 配置48 kHz / S16 / stereo，有效位16，音量1；明确记录 `default-kaiser-or-identity` 和 `native-rate path restored`。可证明使用了当前修复路径，但旧日志没记录完整 EXE hash，不冒充逐字节匹配证明。
-- 448条 `live-audio-sync`，全程累计 `peakProtected=0 clipped=0 underruns=0`，最终转换后峰值0.95073；`resets=1`。
-- `native-rate path restored` 共5次，最后在16:10:18.894Z。它们未计入 `resets`，所以旧 `resets=1` 不能证明重采样器没被重建。
-- 后段持续非零 `correctionPpm`，例如末条-1243.0，软件补偿时长0ms不等于关闭变速。最终块间隔10.019ms、块时长10ms。
-- 日志没有用户标记的口哨/火堆精确时刻，也没有输出PCM。因此不能把该会话某条状态强行绑定到某一次听感。
+- Configure 48 kHz/S16/stereo, valid bits 16, volume 1; explicitly logged `default-kaiser-or-identity` and `native-rate path restored`. It can be proved that the current repair path is used, but the old log does not record the complete EXE hash, and does not pretend to be a byte-by-byte matching proof.
+- 448 items `live-audio-sync`, accumulated throughout the process `peakProtected=0 clipped=0 underruns=0`, the final converted peak value is 0.95073;`resets=1`. 
+- `native-rate path restored` 5 times in total, finally at 16:10:18.894Z. they are not counted `resets`, so old `resets=1` There is no proof that the resampler was not rebuilt.
+- The latter segment continues to be non-zero `correctionPpm`, for example, the last bar is -1243.0, and the software compensation time of 0ms does not mean turning off the speed change. The final block interval is 10.019ms and the block duration is 10ms.
+- The log does not have the exact moment of whistle/fire marked by the user, nor does it output the PCM. Therefore, a certain state of the session cannot be forcibly bound to a certain listening experience.
 
-这段日志对候选原因有反证价值：新增峰值保护和空拉淡入未在这段会话触发，不能拿这两个问题解释这段会话全程持续噪声；5次早期重建也不能解释十多分钟后仍出现的问题。
+This log has disproven value for the candidate reasons: the new peak protection and the empty fade-in were not triggered in this session. These two issues cannot be used to explain the continuous noise throughout this session; five early reconstructions cannot explain the problem that still occurs more than ten minutes later.
 
-## 3. 前序代码审查
+## 3. Pre-code review
 
-### 3.1 块级峰值保护不是“保持波形与频谱”
+### 3.1 Block-level peak protection is not about "preserving waveform and spectrum"
 
-位置：`src/sink/CaptureAudioSession.cpp:204–215`。
+Location:`src/sink/CaptureAudioSession.cpp:204–215`. 
 
-- 攻击时整块增益瞬变，块边界没有连续包络。
-- 释放分支用 `min(1, gain+0.05)`，而非受当前安全目标约束。同样峰值1.05的连续块，增益在0.947619与0.997619间来回切换；第二块保护后峰值仍1.0475，随后真实硬裁剪。
-- 下一块峰值低于0.995时完全不乘保留的 `peakGuardGain`，立即回到1；所谓释放状态没有实际应用。
-- 注释“never hard-clips”与紧接的 `std::clamp(sample,-1,1)` 矛盾。局部常数缩放不等于整个时变信号频谱不变。
-- 指标 `inputPeak` 位于 `swr_convert` 后、保护前，不是采集原始输入峰值，UI与诊断命名要纠正。
+- Gain transient across the block when attacking, with no continuous envelope at block boundaries.
+- For releasing branches `min(1, gain+0.05)`, rather than being constrained by current security goals. For consecutive blocks with the same peak value of 1.05, the gain switches back and forth between 0.947619 and 0.997619; after the second block is protected, the peak value is still 1.0475, and then real hard clipping occurs.
+- When the next peak value is lower than 0.995, the reserved value will not be multiplied at all. `peakGuardGain`, immediately returns to 1; the so-called release state has no practical application.
+- The comment "never hard-clips" is followed by `std::clamp(sample,-1,1)` contradiction. Local constant scaling does not mean that the entire time-varying signal spectrum remains unchanged.
+- index `inputPeak` lie in `swr_convert` After and before protection, instead of capturing the original input peak, the UI and diagnostic naming need to be corrected.
 
-### 3.2 补偿归零不能直接换 context
+### 3.2 Compensation reset to zero cannot directly change the context
 
-位置：`src/sink/CaptureAudioSession.cpp:102–110, 332–338`。
+Location:`src/sink/CaptureAudioSession.cpp:102–110, 332–338`. 
 
-`delta==0` 且曾进入补偿时，`clearCorrection()` 不 drain、不衔接，直接释放旧 `SwrContext`，丢掉滤波历史和待输出内容。它还将滤波误差和增益状态清零，混淆“暂时零校正”与“会话断点”。
+`delta==0` and has entered into compensation,`clearCorrection()` No drain, no connection, directly release the old `SwrContext`, discard the filtering history and content to be output. It also zeroes out filter error and gain states, confusing "temporary zero correction" with "session breakpoints".
 
-本轮直接调用应用目录 FFmpeg 9.0.1 的 DLL，用-1250ppm、0.5幅值连续4kHz正弦，1秒处将补偿置零，对比“保留context，仅取消补偿”和“销毁重建”：
+This round directly calls the DLL of the application directory FFmpeg 9.0.1, using -1250ppm, 0.5 amplitude continuous 4kHz sine, and setting the compensation to zero at 1 second. Compare "retain context, only cancel compensation" and "destroy and rebuild":
 
-- 旧 context 仍有16输入帧延迟；最终 drain 后，重建分支少17输出帧。
-- 边界后的第一个样本：保留为-0.496447，重建为+0.325928。
-- 边界后48帧最大差0.871988。
+- The old context still has 16 input frames of delay; after the final drain, the reconstructed branch has 17 fewer output frames.
+- First sample after boundary: retained as -0.496447, reconstructed as +0.325928.
+- The maximum difference 48 frames after the boundary is 0.871988.
 
-这是实际库的离线波形反例，不是完整播放器或实卡听测。相位偏差和丢样比0.35ms时长本身更重要。
+This is an offline waveform counter-example of an actual library, not a full player or real card listening test. Phase deviation and sample loss are more important than the 0.35ms duration itself.
 
-FFmpeg 的 `swr_set_compensation(s,0,0)` 在**未创建 resampler**时会强制初始化重采样，这个前序发现成立。但正确边界是“首次启动选择好策略，活跃后保留历史”，不是每次补偿归零切回直通。[FFmpeg API说明](https://ffmpeg.org/doxygen/trunk/group__lswr.html)。本机源代码另核对 `C:/veyra-deps/ffmpeg-ps5-slices-source/libswresample/swresample.c:909` 与 `resample.c` 的补偿实现；实际执行证据以应用DLL为准。
+FFmpeg `swr_set_compensation(s,0,0)` When the resampler is not created, resampling will be forced to be initialized. This pre-order discovery is true. But the correct boundary is "choose a good strategy for the first time, and keep the history after it becomes active." It does not mean that every time the compensation is reset to zero, it switches back to pass-through. [FFmpeg API description](https://ffmpeg.org/doxygen/trunk/group__lswr.html). The source code of this machine is checked separately. `C:/veyra-deps/ffmpeg-ps5-slices-source/libswresample/swresample.c:909` and `resample.c` Compensation implementation; actual execution evidence shall be subject to the application DLL.
 
-### 3.3 空拉不等于设备已经断音
+### 3.3 Empty pull does not mean that the device has stopped sound
 
-位置：`src/sink/WasapiAudioSink.cpp:401–460`；`include/veyra/sink/AudioGain.h:25`。
+Location:`src/sink/WasapiAudioSink.cpp:401–460`; `include/veyra/sink/AudioGain.h:25`. 
 
-当前 `got==0` 就累计欠载并把下次PCM套5ms淡入；没有确认设备队列是否耗尽。`padding` 是尚待播放的有效帧，不是无声帧，见[Microsoft合同](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-getcurrentpadding)。
+current `got==0` The underload is accumulated and the next PCM set is faded in 5ms; there is no confirmation whether the device queue is exhausted.`padding` Is a valid frame that has yet to be played, not a silent frame, see [Microsoft Contract](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-getcurrentpadding). 
 
-例如空拉时还有480帧/10ms，下一次回调在耗尽前到达，完全可以连续播放，却会在新块开头把增益变为1/240（约-47.6dB）再升回去。它能人为制造音量缺口。只检查 `padding==0` 也不够：应结合实际设备时钟、最后提交终点与实际写入时刻，分辨无缝接续和真实空洞；记录不足时注明未知。
+For example, there are still 480 frames/10ms when pulling empty, and the next callback arrives before exhaustion. It can be played continuously, but the gain will be changed to 1/240 (about -47.6dB) at the beginning of the new block and then raised back. It can create an artificial volume gap. Check only `padding==0` It is not enough: the actual device clock, the final submission end point and the actual writing time should be combined to distinguish seamless connections and real holes; if the records are insufficient, indicate unknown.
 
-此外，把可写容量 `avail` 累加为“缺失帧”会重复计算未填的空位，不能把此计数直接解释为声学丢失时长。
+In addition, the writable capacity `avail` Accumulating "missing frames" double-counts unfilled gaps, and this count cannot be interpreted directly as the duration of acoustic loss.
 
-### 3.4 动态同步仍是待验证候选，不能直接判死刑
+### 3.4 Dynamic synchronization is still a candidate to be verified and cannot be directly sentenced to death.
 
-位置：`src/sink/CaptureAudioSession.cpp:252–258, 321–339`；`ArrivalClockMapping.h`。
+Location:`src/sink/CaptureAudioSession.cpp:252–258, 321–339`; `ArrivalClockMapping.h`. 
 
-当前每250ms由音画相位差更新变速，误差平滑为0.75/0.25，最大±5000ppm，每次变化最多250ppm，没有稳定死区；音频输入映射取2秒窗口最小值，视频延迟则取最新呈现值。它可能将呈现抖动、固定安全缓冲偏差混入真实设备频差。非零补偿本身并不是错误，独立采集/播放时钟本来就可能需要校正。
+Currently, the audio/video phase difference is updated and variable every 250ms, the error smoothing is 0.75/0.25, the maximum is ±5000ppm, the maximum change is 250ppm each time, and there is no stable dead zone; the audio input mapping takes the minimum value of the 2-second window, and the video delay takes the latest presentation value. It may mix rendering jitter, fixed safety buffer deviation, into real device frequency differences. Non-zero compensation is not an error in itself, the independent capture/playback clocks may inherently need correction.
 
-本輪固定-1250ppm、1/4/8/16kHz、0.5幅值S16测试：原生同速转换与S16/32768逐样本误差0；固定补偿拟合实际输出频率后，残差分别约-100.53/-100.96/-105.82/-112.71dBFS，幅值约0.5。未包含动态控制器、WASAPI、系统APO或真实输入。**因此没有证据说默认 Kaiser 本身必然造成可闻沙沙声。**
+This round of fixed -1250ppm, 1/4/8/16kHz, 0.5 amplitude S16 test: the sample-by-sample error between the native same-speed conversion and S16/32768 is 0; after fixed compensation and fitting the actual output frequency, the residuals are about -100.53/-100.96/-105.82/-112.71dBFS respectively, and the amplitude is about 0.5. No dynamic controllers, WASAPI, system APOs or real inputs included. **So there is no evidence that defaulting to the Kaiser itself necessarily causes audible rustling. **
 
-初次分析只用理论频率拟合，出现较高残差；复核发现是FFmpeg整数步长导致微小频差，已改为拟合实际频率，不能将频偏误报为噪声。
+The initial analysis only used theoretical frequency fitting, which resulted in high residual errors; a review found that the FFmpeg integer step size caused the small frequency difference, so it was changed to fit the actual frequency, and the frequency deviation cannot be mistakenly reported as noise.
 
-上游OBS的[FFmpeg重采样封装](https://github.com/obsproject/obs-studio/blob/master/libobs/media-io/audio-resampler-ffmpeg.c)也调用libswresample。仅作接口/行为参考，未复制代码；没有审计用户安装的OBS版本，也不将OBS全部监听策略直接搬入Veyra。
+[FFmpeg resampling package of upstream OBS](https://github.com/obsproject/obs-studio/blob/master/libobs/media-io/audio-resampler-ffmpeg.c)Also calls libswresample. It is only used as an interface/behavior reference, and the code is not copied; the OBS version installed by the user is not audited, and all OBS monitoring strategies are not directly moved into Veyra.
 
-### 3.5 旧测试为什么漏检
+### 3.5 Why are old tests missed?
 
-- `--transient` 给44100Hz满幅矩形脉冲，仅检查计数；没有视频锚点，默认auto模式不启动播放端点。
-- `--transient-comp` 是满幅平台，结束前断供150ms，最终补偿状态可能已经重置；不检查输出频谱、块边界或累计丢帧。
-- 两者及物理回归设置增益0。静音本身可以用于安全自动测试，但必须在静音前截取输出验证，现有测试没有这样做。
-- `--jitter` 循环重复同一小块正弦，非连续相位；只检查时间偏差/计数，不检查波形，不能验收高频保真。
-- 已通过的格式、5.1、恢复、同步检查仍有价值，但覆盖范围必须如实收窄。
+- `--transient` Give 44100Hz full-scale rectangular pulse, only check the count; there is no video anchor point, the default auto mode does not start the playback endpoint.
+- `--transient-comp` It is a full-frame platform, and the supply is cut off for 150ms before the end. The final compensation state may have been reset; the output spectrum, block boundaries, or accumulated dropped frames are not checked.
+- Set gain to 0 for both and physics regression. Silencing itself can be used for safe automated testing, but output verification must be intercepted before muting, which is not done in existing tests.
+- `--jitter` The same small block of sine is repeated cyclically with non-continuous phases; only the time deviation/count is checked, the waveform is not checked, and high-frequency fidelity cannot be accepted.
+- Passed format, 5.1, recovery, and sync checks still have value, but coverage must be narrowed to the letter.
 
-## 4. 实施顺序（待用户要求开始修复）
+## 4. Implementation sequence (repair will begin upon user request)
 
-### P0：先固定失败与可观察证据
+### P0: Fix failure and observable evidence first
 
-1. 固定当前代码/EXE身份，保留原包；仅本地新建候选构建目录，不覆盖用户正在测试的文件。
-2. 在共享生产链上增加默认关闭的有界诊断tap：A原始回调PCM（格式/帧数/PTS），B重采样后，C音量/声道映射后、WASAPI提交前；同步记录每次补偿值、context epoch、延迟样本、pull数量、padding、设备时钟和写入帧序号。音频线程只写预分配内存环，后台限时落盘，满了明确标记diagnostic drop，不阻塞播放。仅记录用户选择的采集来源，不后台录麦克风或保存其他程序声音。
-3. 同一次捕获的连续PCM在自动夹具中重放，分别跑当前生产链、固定补偿链和短时同速基线。不能依赖两次游戏随机火焰具有相同波形；原始录音及输出保持gitignore。
-4. 必要时由用户显式启动回录，比较D系统输出。记录OBS比较的是监听还是录制、输出设备、采样率、声道/滤镜/增益，避免拿OBS录制文件与Veyra不同输出设备混比。一次只监听一路，避免双路叠加，但不预设用户犯了这个错误。
+1. The current code/EXE identity is fixed and the original package is retained; only the candidate build directory is created locally and the files being tested by the user are not overwritten.
+2. Add bounded diagnostic taps that are turned off by default on the shared production chain: A original callback PCM (format/number of frames/PTS), B after resampling, C after volume/channel mapping, before WASAPI submission; synchronously record each compensation value, context epoch, delayed sample, pull number, padding, device clock and write frame sequence number. The audio thread only writes to the pre-allocated memory ring, and the disk is dropped in the background within a limited time. When full, the disk is clearly marked for diagnostic drop, and playback is not blocked. Only the user-selected capture source is recorded, no microphones are recorded in the background or other program sounds are saved.
+3. The continuous PCM captured at the same time is replayed in the automatic fixture, running the current production chain, fixed compensation chain and short-term same-speed baseline respectively. Cannot rely on two game random flames to have the same waveform; the original recording and output remain gitignore.
+4. If necessary, the user can explicitly initiate playback and compare the D system output. When recording OBS, compare monitoring or recording, output device, sampling rate, channel/filter/gain, to avoid mixing OBS recording files with Veyra's different output devices. Only monitor one channel at a time to avoid overlapping of two channels, but it does not presuppose that the user has made this mistake.
 
-分流标准：A已异常→检查协商/回调/动态格式，和OBS同输入交叉验证；A干净B异常→转换/补偿；B干净C异常→增益/降混/缓冲；C干净D异常→端点提交、系统格式转换/APO/时钟。任何阶段不能凭峰值一个数代替波形。
+Diversion criteria: A is abnormal → check negotiation/callback/dynamic format, cross-validate with the same input as OBS; A is clean B is abnormal → convert/compensate; B is abnormal C is abnormal → gain/downmix/buffer; C is clean D is abnormal → endpoint submission, system format conversion/APO/clock. At any stage, the peak value cannot be used to replace the waveform.
 
-### P1：去除已证实的新增失真，单变量验证
+### P1: Remove proven new distortion, univariate verification
 
-1. 撤销块级peak guard；保持默认高质量重采样，不换cubic、不加降噪/低通。有限浮点样本保留内部余量，异常NaN/Inf防护保留；若真实输出证明存在过载，单独设计最终音量/降混后的可验证输出余量策略，不通过无标注AGC掩盖问题。
-2. 一个连续音频epoch保持同一重采样历史。自动模式在预填阶段准备连续重采样路径，避免播放中首次切入或归零切出；已激活的context归零只更新校正，不重建、不drain中断、不偷偷丢PCM。真正设备重连/PTS断点才明确reset和重锚；手动模式切换仍保留显式语义。
-3. 空拉且端点仍有可连续播放数据时，不改后续音量，不记为已发生声学缺口。将 `emptyPull`、实际/可确认的设备gap、软件填零帧分开。真实中断的恢复才做有限淡入，不能为“去爆音”制造每块音量洞。
-4. 保留独立的设备音频枚举、validBits解析、20ms预填、视频图重建不重启健康音频、MOV合法负PTS修复，不整文件回退。
+1. Undo the block-level peak guard; keep the default high-quality resampling, no cubic change, no denoising/low-pass. Limited floating-point samples retain internal margins, and exception NaN/Inf protection is retained; if the real output proves that there is overload, a verifiable output margin strategy after final volume/downmixing is independently designed, and the problem is not covered up by unlabeled AGC.
+2. A consecutive audio epoch maintains the same resampling history. The automatic mode prepares continuous resampling paths in the prefill stage to avoid the first cut-in or zero-out cut-out during playback; the activated context zero-out only updates the correction, without rebuilding, drain interruption, or secretly losing PCM. Real device reconnection/PTS breakpoint only makes reset and reanchor clear; manual mode switching still retains explicit semantics.
+3. When it is empty and the endpoint can still play data continuously, the subsequent volume will not be changed and the acoustic gap will not be recorded as having occurred. Will `emptyPull`, actual/confirmable device gap, software zero-fill frame separation. Only limited fade-in can be done after a real interruption, and no volume hole can be created for "de-popping".
+4. Keep independent device audio enumeration, validBits parsing, 20ms prefilling, video image reconstruction without restarting healthy audio, MOV legal negative PTS repair, and no full file rollback.
 
-### P2：按证据修动态同步，而不是永久关闭同步
+### P2: Fix dynamic synchronization based on evidence instead of permanently turning off synchronization
 
-1. 分离“固定软件延迟目标”和“采集—输出硬件频差”。固定延迟由预填与稳定锚点处理；频差用较长窗的累计实际音频帧、有效PTS和输出时钟趋势估计，不能用单次GPU/Present毛刺直接调音高。
-2. 仅在P0对照证实后调整控制器：延迟目标去毛刺/稳定死区、频差估计平滑、变速比例连续且有界，记录每次实际请求。窗口/死区/上限必须通过波形和±1000ppm测试确定，不能拍脑袋把5000改成100就交付。
-3. 不把“关闭自动同步”作为最终修复：短时同速基线只做因果对照，长时保持独立时钟校正、队列上限、真实PTS；不得靠丢PCM、插伪静音、无限缓冲或视频欠速拖慢声音通过。
+1. Separate "fixed software delay target" and "capture -output hardware frequency difference". Fixed delays are handled by prefilling and stable anchor points; frequency differences are estimated using a longer window of accumulated actual audio frames, effective PTS, and output clock trends, and the pitch cannot be directly adjusted with a single GPU/Present glitch.
+2. Only adjust the controller after the P0 comparison is confirmed: delay target deburring/stabilization dead zone, frequency difference estimation smoothing, speed ratio continuous and bounded, record each actual request. The window/dead zone/upper limit must be determined through waveform and ±1000ppm tests. You cannot just change 5000 to 100 and deliver it.
+3. Do not consider "turning off automatic synchronization" as the final fix: the short-term same-speed baseline is only used for causal comparison, and the long-term maintenance of independent clock correction, queue upper limit, and true PTS; do not rely on losing PCM, inserting pseudo-mute, infinite buffering, or video underspeed to slow down the sound.
 
-### P3：新的交付门槛
+### P3: New delivery threshold
 
-| 场景 | 必须验证 |
+| scene | Must verify |
 | --- | --- |
-| 连续相位1/4/8/16kHz，多个低于满幅的电平 | 同速转换逐样本正确；扣除真实必要变速后，不出现额外明显杂散/频响下陷；不能靠低通过关 |
-| 补偿正→零→负、零附近往返、长时间固定补偿 | 有界且连续的历史、帧数/延迟闭合；无context切换丢样，无块边界尖峰 |
-| 5/10/20ms块及不同边界相位 | 相同PCM换分块不改变结果（允许正确重采样舍入），无块级增益调制 |
-| 空pull但padding未耗尽；真实延迟回调与断流 | 前者无淡入/静音/声学gap；后者准确计数、受控恢复，不伪报缺口时长 |
-| 真实口哨、火堆与宽带噪声/多音/瞬态 | A/B/C/D确定首次失真位置；同一素材、同输出设备、匹配音量与OBS听测一致性验证 |
-| ±1000ppm各120秒，视频30/35ms抖动与大延迟阶跃 | 同步误差和队列有界，无普通抖动触发reset；现有同步门槛不放宽，单次不超过300秒 |
-| 立体声/5.1、packed24/24-in32、44.1→48、输出44.1/48/96（设备可用时） | 格式及声道位置正确，降混后也不过载；不可用设备标未执行 |
-| 文件音轨含合法负PTS、PS5共享renderer、暂停/重连 | 不回归首帧死锁、已知恢复或其他入口声音；RTX增强测试单独报告 |
+| Continuous phase 1/4/8/16kHz, multiple levels below full scale | The same-speed conversion is correct sample by sample; after deducting the actual necessary speed change, there is no additional obvious spurious/frequency response dip; the low pass switch cannot be relied on. |
+| Compensation positive → zero → negative, round trip around zero, fixed compensation for a long time | Bounded and continuous history, frame/delay closure; no context switching loss, no block boundary spikes |
+| 5/10/20ms blocks and different boundary phases | Swapping blocks of the same PCM does not change the result (allows correct resampling rounding), no block-level gain modulation |
+| Empty pull but padding is not exhausted; real delayed callback and interruption | The former has no fade/mute/acoustic gaps; the latter counts accurately, controls recovery, and does not falsely report gap duration. |
+| Realistic whistles, fires and broadband noise/multitones/transients | A/B/C/D determines the first distortion position; same material, same output device, matching volume and OBS listening test consistency verification |
+| ±1000ppm 120 seconds each, video 30/35ms jitter with large delay step | The synchronization error and queue are bounded, and no ordinary jitter triggers reset; the existing synchronization threshold is not relaxed, and a single time does not exceed 300 seconds. |
+| Stereo/5.1, packed24/24-in32, 44.1→48, output 44.1/48/96 (when equipment is available) | The format and channel position are correct, and it is not overloaded after downmixing; the unavailable device flag is not implemented. |
+| File audio track contains legal negative PTS, PS5 shared renderer, pause/reconnect | No regression on first frame deadlocks, known recoveries, or other entry sounds; RTX enhanced testing reports separately |
 
-具体保真基准：对固定比率正弦排除启动/尾部后拟合实际频率，残差相对同库连续参考不劣化超过3dB，1–16kHz稳态幅度相对参考偏差≤0.1dB；同速无补偿的整数到浮点转换与直接归一化一致。动态变速须按实际采样轨迹比较，不能用固定正弦频率误判正常频偏。补偿归零丢弃待输出帧必须为0；无真实断流时新增淡入必须为0。以上是待执行门槛，不是这次已验收结果。
+Specific fidelity benchmark: fit the actual frequency after excluding the attack/tail of the fixed-ratio sine, the residual does not degrade by more than 3dB relative to the continuous reference of the same library, the 1–16kHz steady-state amplitude deviates ≤0.1dB relative to the reference; the uncompensated integer to floating point conversion at the same speed is consistent with direct normalization. Dynamic speed changes must be compared according to actual sampling trajectories, and fixed sine frequencies cannot be used to misjudge normal frequency deviations. The compensation for zeroing and discarding the frame to be output must be 0; when there is no real interruption, the new fade-in must be 0. The above is the threshold to be implemented, not the acceptance result this time.
 
-## 5. 本轮实际命令和产物
+## 5. Actual commands and products of this round
 
-环境Python3.11、numpy2.4.3。执行（退出码0）：
+Environment Python3.11, numpy2.4.3. Execute (exit code 0):
 
 ```powershell
 python scripts/diagnostics/audio-waveform-audit.py --dll-dir out/build/audio-artifact-repair-20260914 > logs/audio-waveform-audit-20260915/offline-dsp.json
 ```
 
-脚本调用实际应用目录的 `avutil-61.dll`、`swresample-7.dll`，hash匹配所选patched FFmpeg prefix；只做内存内合成数据测试，不打开扬声器或采集设备。峰值保护/淡入案例显式标为代码算术模型，不冒充生产库集成。
+The script calls the actual application directory `avutil-61.dll`, `swresample-7.dll`, the hash matches the selected patched FFmpeg prefix; only the in-memory synthetic data test is performed, and the speaker or capture device is not turned on. Peak protection/fade-in cases are explicitly marked as code arithmetic models and do not pretend to be production library integration.
 
-FFmpeg DLL SHA256分别为 `C46EE9C04E8DADA7BEB4AEEE12F93A5D147D758E990F204141AA163D427B9688`、`A6A6876291DFA42E5609261DF2212038A2C7536EFCA0372E3899E12F8073B339`。
+FFmpeg DLL SHA256 respectively `C46EE9C04E8DADA7BEB4AEEE12F93A5D147D758E990F204141AA163D427B9688`, `A6A6876291DFA42E5609261DF2212038A2C7536EFCA0372E3899E12F8073B339`. 
 
-尚未执行：本轮产品构建、生产链tap/loopback、用户火堆/口哨录音比对、实卡听测、新同步控制器、RTX Create/Evaluate。未改任何DLL、SDK、版本号、发布资产。没有外部Reviewer验收。
+Not yet implemented: this round of product construction, production chain tap/loopback, user fire/whistle recording comparison, real card listening test, new synchronization controller, RTX Create/Evaluate. No DLL, SDK, version number, or published assets have been changed. There is no external reviewer acceptance.
 
-下一条唯一任务：P0——在当前失败生产链增加受控波形证据与重放回归，先找到额外失真首次产生的位置，再逐项实施P1/P2并按P3验收。
+The next only task: P0 - Add controlled waveform evidence and replay regression to the current failed production chain. First find the location where additional distortion first occurs, then implement P1/P2 item by item and accept according to P3.
 
-## 6. 用户要求先修已知缺陷后的实施（2026-09-15）
+## 6. Implementation after users request to fix known defects first (2026-09-15)
 
-本轮按“先把当前的问题修复”实施已确认的三处缺陷，不根据未验证假设调整动态同步控制器。未自动记录用户音频，完整原始/转换/提交三处tap及真实游戏素材同源对照尚未实施；通过共享生产DSP的离线波形对照、实际WASAPI受控空拉、现有产品集成回归先闭合P1。
+In this round, the three identified defects were implemented according to "fix the current problems first" and the dynamic synchronization controller was not adjusted based on unverified assumptions. User audio is not automatically recorded, and the complete original/converted/submitted three taps and real game material source control have not yet been implemented; through offline waveform control of the shared production DSP, actual WASAPI controlled air pull, and existing product integration regression, P1 is closed first.
 
-### 实际修改
+### actual modification
 
-- 新增共享 `CaptureAudioDsp.h/.cpp`。`CaptureRateCorrection` 在自动模式新epoch预填前准备重采样；整个连续epoch内正/零/负补偿只更新同一context。归零不销毁、不清空滤波历史，不重置控制器误差。仅真正输入断点/端点恢复/显式同步重设仍走原有重置路径。
-- `CaptureAudioSession` 移除块级peak guard及转换阶段的有限值硬裁剪。`inspectCapturePcm` 只清理NaN/Inf，记录转换后峰值与超过unity的样本；最终增益/声道处理仍在renderer。有限浮点超满幅不再错误等同已发生削波。保留旧状态字段兼容调用，`peakProtectedSamples/clippedSamples` 在此转换路径不再增加，不以它们为保真验收。
-- `LiveAudioGapTracker` 依据padding为零且设备已消费位置超过已提交终点确认可观察缺口；按新增的时钟帧差计数，不重复累加可写容量。一段持续缺口只计一次事件；会话恢复判断同时看新增缺口帧，以保持30ms持续断流恢复。空pull仍有设备排队PCM时不触发淡入。
-- 新增 `emptyPulls` 与 `recoveryFades`，同步日志明确列出 `convertedPeak`、`overRange`；UI将“输入峰值/保护”改为“转换峰值/超满幅”。设备时钟采样仍非物理声学测量，不能据零计数承诺驱动层零glitch。
-- 保留设备音频枚举、validBits/packed24解析、20ms预填、视频图reset隔离、MOV负AAC起点修复；未调整现有同步上限/测试容差、未改DLL或SDK。
+- Add new share `CaptureAudioDsp.h/.cpp`. `CaptureRateCorrection` Prepare for resampling before prefilling new epochs in automatic mode; positive/zero/negative compensation only updates the same context throughout the entire continuous epoch. Resetting to zero does not destroy, does not clear the filter history, and does not reset the controller error. Only true input breakpoints/endpoint recovery/explicit sync resets still follow the original reset path.
+- `CaptureAudioSession` Removed block-level peak guard and finite value hard clipping in the transition stage.`inspectCapturePcm` Only clean up NaN/Inf, record converted peaks and samples that exceed unity; final gain/channel processing is still in the renderer. Finite floating point overshoot no longer incorrectly equates to clipping. Keep old status fields compatible with calls,`peakProtectedSamples/clippedSamples` The conversion paths are no longer added here, and they are not accepted for fidelity.
+- `LiveAudioGapTracker` The observable gap is confirmed based on the fact that padding is zero and the consumed position of the device exceeds the submitted end point; it is counted according to the newly added clock frame difference, and the writable capacity is not accumulated repeatedly. A continuous gap is only counted as one event; when judging session recovery, new gap frames will be looked at at the same time to maintain 30ms continuous interruption recovery. Fade-in is not triggered when an empty pull still has devices queued for PCM.
+- New `emptyPulls` and `recoveryFades`, the sync log explicitly lists `convertedPeak`, `overRange`;The UI changes "Input Peak/Protect" to "Conversion Peak/Super Full Scale". Device clock sampling is still a non-physical acoustic measurement and cannot drive layer zero glitch based on the zero count commitment.
+- Device audio enumeration, validBits/packed24 parsing, 20ms prefilling, video image reset isolation, MOV negative AAC starting point repair are retained; the existing synchronization upper limit/test tolerance is not adjusted, and the DLL or SDK is not changed.
 
-### 已执行验证和构建
+### Verification and build performed
 
-新增 `tests/integration/AudioWaveformTests.cpp`，链接与产品相同的DSP实现及应用FFmpeg。覆盖44.1/48kHz、2/6声道、1/4/8/16kHz、正零负补偿、480/127帧分块；全部与保留历史参考的输出数量一致，逐样本最大误差0。反向故障控制重新引入滤波历史reset时，参考96001帧，错误分支95935帧，测试能检出。有限超unity、NaN/Inf、正确应用后续音量以及缺口状态检查合计43项通过。
+New `tests/integration/AudioWaveformTests.cpp`, the link is the same DSP implementation and application FFmpeg as the product. Covering 44.1/48kHz, 2/6 channels, 1/4/8/16kHz, positive and negative compensation, 480/127 frame blocking; all consistent with the output number that retains historical reference, with a maximum sample-by-sample error of 0. When the reverse fault control reintroduces the filter history reset, refer to frame 96001, and the error branch is frame 95935, which can be detected by testing. Limited super unity, NaN/Inf, correct application of subsequent volume, and gap status checks totaled 43 passes.
 
-另一个真实WASAPI用例在暂停端点中预填PCM，然后制造空pull：实际 `emptyPulls=1 gaps=0 fades=0`，再提交PCM仍无误淡入。端点暂停且音量0，不播放扬声器，也不将此测试当作声学验收。
+Another real WASAPI use case to prefill the PCM in the pause endpoint and then make an empty pull: Actual `emptyPulls=1 gaps=0 fades=0`, the PCM still fades in correctly when submitted again. The endpoint is paused with volume 0, the speaker is not played, and this test is not considered acoustic acceptance.
 
-首轮新构建因新增测试缺少 `<string>` 编译失败（C2039/to_string）；补齐后构建成功。随后沿用现有PS5依赖配置重新启用RemotePlay，完整326/326构建成功，避免沿用前序音频候选 `VEYRA_ENABLE_REMOTEPLAY=OFF`；最终新增实际端点用例增量2/2成功。原候选目录未覆盖。
+The first round of new builds is lacking due to new tests `<string>` Compilation failed (C2039/to_string); the build was successful after completion. Then use the existing PS5 dependency configuration to re-enable RemotePlay, and the complete 326/326 build is successful, avoiding the use of pre-order audio candidates. `VEYRA_ENABLE_REMOTEPLAY=OFF`; Finally, the actual endpoint use case increment 2/2 was successfully added. The original candidate directory is not overwritten.
 
-构建目录：`out/build/audio-continuity-repair-20260915`。完整命令：
+Build directory:`out/build/audio-continuity-repair-20260915`. Complete command:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root 'C:\Users\123\Desktop\Veyra DLSS Video Player' -Preset x64-release -BuildDirectory 'C:\Users\123\Desktop\Veyra DLSS Video Player\out\build\audio-continuity-repair-20260915' -FfmpegRoot C:\veyra-deps\ffmpeg-ps5-dav1d-installed -RemotePlay -ChiakiCheckout C:\veyra-deps\chiaki-source -ChiakiStage 'C:\Users\123\Desktop\Veyra DLSS Video Player\out\remoteplay\chiaki-msvc-stage' -RemotePlayPrefixPath C:\veyra-deps\remoteplay-installed\x64-windows-static -ProtocPath C:\veyra-deps\remoteplay-installed\x64-windows\tools\protobuf\protoc.exe -PkgConfigPath C:\veyra-deps\vcpkg\downloads\tools\msys2\3e71d1f8e22ab23f\mingw64\bin\pkg-config.exe
@@ -171,29 +171,29 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/diagnostics/test
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/diagnostics/test-audio-continuity.ps1 -BuildDirectory out/build/audio-continuity-repair-20260915 -DriftOnly
 ```
 
-首套11个独立进程均exit0：离线波形、实际排队空拉、采集基线同步/模式切换/恢复、立体声抖动、5.1抖动、44.1k和补偿瞬态浮点余量、端点故障注入恢复、多声道31项、完整文件音频时间线、文件抖动。每个用例独立限时，最长120秒；漂移用例各限150秒，不并发争用端点。瞬态仍只验证转换余量，不冒充实卡听感。
+The first set of 11 independent processes all exit0: offline waveforms, actual queue pull, capture baseline sync/mode switching/recovery, stereo jitter, 5.1 jitter, 44.1k and compensated transient floating point margin, endpoint fault injection recovery, multi-channel 31 items, full file audio timeline, file jitter. Each use case has an independent time limit, up to 120 seconds; drift use cases each have a time limit of 150 seconds, and there is no concurrent contention for endpoints. Transient still only verifies the conversion margin and does not compromise the sound quality of the card.
 
-构建和回归日志：`logs/audio-continuity-repair-20260915/`，首套汇总 `results.json`，波形证据 `waveform.stdout.log`，实际端点证据 `queued-empty-pull.stdout.log`。本地原版NR hash复核仍为批准的E16BCF…FC8E；运行组件未修改。漂移与最终交付状态待下文收口。
+Build and regression logs:`logs/audio-continuity-repair-20260915/`, the first set of summary `results.json`, waveform evidence `waveform.stdout.log`, actual endpoint evidence `queued-empty-pull.stdout.log`. The local original NR hash review is still approved E16BCF...FC8E; the running components have not been modified. The drift and final delivery status will be discussed below.
 
-### 对抗复核发现并修正的第二个断流边界
+### The second disconnection boundary discovered and corrected by the confrontation review
 
-首套测试虽然全部返回0，但复核输入断供日志发现emptyPulls增加、设备时钟没有越过最后提交帧，未触发恢复；旧基线测试在恢复时同时切换了同步模式，显式模式reset掩盖了这个漏检。本轮未将这组通过直接作为最终验收。
+Although the first set of tests all returned 0, a review of the input outage log found that emptyPulls increased, the device clock did not cross the last submitted frame, and recovery was not triggered; the old baseline test also switched the synchronization mode during recovery, and the explicit mode reset covered up this missed detection. In this round, the passing of this group was not directly regarded as the final acceptance.
 
-新增 `--endpoint-gap`：真实WASAPI预填240帧、音量0，播放端点连续80ms无输入、8次pump，再恢复PCM。只依赖时钟帧差的第一版真实失败：`emptyPulls=8 gaps=0 fades=0`，证据 `true-gap-before.stdout.log`。
+New `--endpoint-gap`: Real WASAPI prefills 240 frames, volume 0, no input to the playback endpoint for 80ms, pumps 8 times, and then restores PCM. The first version that relies only on clock frame differences actually fails:`emptyPulls=8 gaps=0 fades=0`,evidence `true-gap-before.stdout.log`. 
 
-修正为双证据策略：设备时钟能量出缺口时仍按真实帧差计数；对时钟停在队列尾部的设备，连续两次确认端点为空且间隔至少一个实际 `GetDevicePeriod` 后才判持续断流。排队PCM仍在、短暂空观察或显式暂停不触发；不把墙钟等待伪造成已测设备缺失帧，单列 `clockStalledGaps`，日志 `clockMeasuredMissingFrames=unknown`，UI明确这类断流时长未量出。持续空pull仍可推进30ms恢复观察，避免缺口只记一次事件后失去恢复资格。
+Revised to a dual-evidence strategy: when there is a gap in the device clock energy, it is still counted according to the real frame difference; for a device whose clock stops at the end of the queue, confirm that the endpoint is empty twice in a row and the interval is at least one real frame difference. `GetDevicePeriod` Later it was decided that the flow would continue to be cut off. Queued PCM is still there, short empty observation or explicit pause is not triggered; wall clock waiting is not faked as missing frames of the tested device, single column `clockStalledGaps`,log `clockMeasuredMissingFrames=unknown`, the UI makes it clear that the duration of this type of disconnection has not been measured. Continuous empty pull can still advance the recovery observation for 30ms to avoid losing the qualification for recovery after the gap is recorded only once.
 
-修后真实用例 `emptyPulls=8 gaps=1 fades=1`，且排队空拉仍 `emptyPulls=1 gaps=0 fades=0`。新增4项状态断言后离线波形47/47通过。基线测试改为断流前后保持相同auto模式，并在恢复输入之前断言已完成重锚；最终日志明确 `PASS persistent dry input recovers without a sync setting change`。
+Real use cases after revision `emptyPulls=8 gaps=1 fades=1`, and the queue is still empty `emptyPulls=1 gaps=0 fades=0`. Offline waveform 47/47 passed after adding 4 new status assertions. The baseline test was changed to maintain the same auto mode before and after cutting off the flow, and asserted that re-anchoring was completed before resuming input; the final log was clear `PASS persistent dry input recovers without a sync setting change`. 
 
-最终行为构建为 `build-verified.log`，增量34/34成功；所有回归在 `logs/audio-continuity-repair-20260915/final/` 重新执行，不用前一版结果代替。初次 `cmd /c` 使用正斜杠路径被cmd拒绝，改为反斜杠后正常，未改变构建参数。
+The final behavior is constructed as `build-verified.log`, increment 34/34 succeeds; all returns in `logs/audio-continuity-repair-20260915/final/` Re-execute without replacing the results of the previous version. first time `cmd /c` The path using forward slashes was rejected by cmd. After changing to backslashes, it worked normally without changing the build parameters.
 
-### 最终收口
+### Finally closed up
 
-- 最终12组短回归全部exit0；生产DSP47/47、实际WASAPI有队列空pull与真实断供用例均通过。
-- 最终 `-DriftOnly` 两组各120秒的合成输入时钟+真实WASAPI回归均exit0：1.001倍输入P95软件偏差4.24594ms，0.999倍4.30137ms；missing=0、resets=1（仅启动）、队列高水位均89.6458ms。同期同步日志无欠载或误恢复淡入。证据 `final/drift-results.json` 和两份stdout日志。不冒充物理采集卡晶振或端到端声学测量。
-- 最终完整GUI空界面2秒启动检查exit0，日志 `final/gui-smoke.log`；没有播放媒体、没有执行NR/NVOF，不将零帧视为播放通过。
-- 当前EXE：`out/build/audio-continuity-repair-20260915/veyra.exe`，11,442,688字节，SHA256 `F26C655DDF7D9CF07FBA35AEA323059B9F65708139AB580015CF788B23D1D552`。原测试EXE仍保留，hash未变。
-- `git diff --check`通过（现有CRLF提示）；源码Git无新增DLL/SDK/模型。旧审查Python生成的单个PYC缓存已清理，仅移除本次工具产物，没有删除用户源文件。
-- 未做RTX Create/Evaluate、全GPU delivery gate、真实火堆/口哨听测或分段PCM录音；没有push/Release，未替换任何运行组件。
+- In the end, all 12 sets of short regressions were exit0; production DSP47/47, actual WASAPI queue empty pull and real supply interruption use cases all passed.
+- final `-DriftOnly` The synthetic input clock + real WASAPI regression of two groups of 120 seconds each are exit0: 1.001 times input P95 software deviation 4.24594ms, 0.999 times 4.30137ms; missing=0, resets=1 (start only), queue high buffer level are all 89.6458ms. The synchronization logs of the same period have no underflow or false recovery and fade-in. evidence `final/drift-results.json` and two stdout logs. Does not pretend to be a physical capture card or end-to-end acoustic measurement.
+- Finally, the complete GUI empty interface starts in 2 seconds to check exit0 and log. `final/gui-smoke.log`; No media is played, NR/NVOF is not performed, and zero frames are not considered as playback passes.
+- Current EXE:`out/build/audio-continuity-repair-20260915/veyra.exe`, 11,442,688 bytes, SHA256 `F26C655DDF7D9CF07FBA35AEA323059B9F65708139AB580015CF788B23D1D552`. The original test EXE is still retained and the hash remains unchanged.
+- `git diff --check`Passed (existing CRLF prompt); no new DLL/SDK/model has been added to the source code Git. The single PYC cache generated by the old review Python has been cleaned. Only the products of this tool have been removed, and the user source files have not been deleted.
+- No RTX Create/Evaluate, full GPU delivery gate, real fire/whistle listening or segmented PCM recording; no push/Release, no running components replaced.
 
-下一条唯一任务：用这个明确路径的新构建复测同一火堆/口哨场景。若仍有噪声，直接做原始PCM→转换后→最终输出前的同源波形定位；已通过的自动检查不代替用户听感，也不作为再次盲改滤波器的理由。
+Next only task: retest the same fire/whistle scenario with this new build with a clear path. If there is still noise, directly perform the original PCM → converted → homologous waveform positioning before final output; the automatic inspection that has passed does not replace the user's sense of hearing, nor is it a reason to blindly change the filter again.

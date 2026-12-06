@@ -1,91 +1,91 @@
-# 补帧内容节奏：去除重复帧重新设计（2026-10-11）
+# frame generation content rhythm: redesign by removing duplicate frames (2026-10-11)
 
-> 2026-10-12 修正（docs/CONTENT_CADENCE_EXACT_2026-10-12.md）：“采集 60→30”已恢复为按时间戳隔帧（CaptureHalfRate），不再去重；内容模式不再用 64×36 采样点与变化门限，改为整画面逐像素与上一张新画面比较（每个分量都在采集噪声 ±3 级以内才算重复），静止画面按内容节奏保留。下文是 10-11 版本的记录。
+> 2026-10-12 Correction (docs/CONTENT_CADENCE_EXACT_2026-10-12.md): "capture 60→30" has been restored to frame separation by timestamp (CaptureHalfRate), and no longer removes duplicates; the content mode no longer uses 64×36 sampling points and change thresholds, but instead compares the entire picture pixel by pixel with the previous new picture (each component is captured noise ±3 Levels are considered repeated), and still images are retained according to the rhythm of the content. Below is a transcript of the 10-11 version.
 
-## 授权与范围
+## Authorization and Scope
 
-- 用户：现在的去除重复帧还是软件初期设计；PS5 等游戏锁 30/40 帧、采集卡采 60 帧（延迟比采 30 帧低）时，希望在补帧的“内容节奏”里重新设计去重复帧，兼容各类帧率；原来的 60→30 容易把真实帧也剔除，导致补帧鬼影；不要增加大量计算耗时；用 GTA6 30 帧视频渲染成 60 帧、58 帧来测试。完成后汇报并关机。
-- 沿用规则：先存档、开分支，负优化就退回。
-- 只改直播类来源（采集卡及其测试回放）的内容节奏处理：重复画面判断、留帧、内容时间戳。不改 NR/SR/FG 模型、呈现策略、默认设置、运行库和驱动。不 merge/push/Release。
+- User: The current removal of duplicate frames is still an early design of the software; when games such as PS5 lock 30/40 frames and the capture card adopts 60 frames (the delay is lower than that of 30 frames), it is hoped that the "content rhythm" of frame generation can be redesigned to remove duplicate frames and be compatible with various frame rates; the original 60→30 can easily remove real frames, resulting in frame generation ghosting; do not increase a lot of calculation time; use GTA6 30-frame video to render to 60 Frame, 58 frames to test. Report and shut down when finished.
+- Follow the rules: save and branch first, then return if there is any negative optimization.
+- Only change the content rhythm processing of live broadcast sources (capture card and its test playback): repeated picture judgment, frame retention, and content timestamp. No changes to NR/SR/FG models, rendering strategies, default settings, runtime libraries and drivers. No merge/push/Release.
 
-## 存档与分支
+## Archives and branches
 
-- 检查点标签 `checkpoint/pre-claude-dedup-20261011` 指向 main `5ba186a`；`archives/claude-dedup-20261011/`（bundle 已 verify，start.json 记录 49 个工作树、495 个未提交文件）。
-- 分支 `claude/dedup-cadence-20261011`，工作树 `worktrees/dedup-cadence-20261011`。
-- 构建：`py -3.11 -I tmp/claude-dedup-20261011/build.py dedup`。
+- checkpoint label `checkpoint/pre-claude-dedup-20261011` Point to main `5ba186a`; `archives/claude-dedup-20261011/`(bundle has been verified, start.json records 49 working trees and 495 uncommitted files).
+- branch `claude/dedup-cadence-20261011`, working tree `worktrees/dedup-cadence-20261011`. 
+- Build:`py -3.11 -I tmp/claude-dedup-20261011/build.py dedup`. 
 
-## 原来的做法和问题
+## Original approach and problems
 
-- “采集 60→30”（`CaptureHalfRate`）：按时间戳每两帧留一帧，代码注释自己写明不识别画面是否重复、不处理不规则节奏。游戏帧没有正好落在这个网格上（卡顿、锁 40 帧、58/59.94 Hz 传输）时，会丢真实帧、留重复帧，补帧就在“跨两步的画面”之间插值（鬼影）或在两张相同画面之间插值（停顿）。
-- “自动识别 / 识别 xx fps 内容”：只统计 30/50/60 三种帧率用于显示，并把与上一帧完全相同的帧对应的插帧标为无效；重复帧仍按原时间送显，补帧节奏不均匀。
+- "capture 60 → 30" (`CaptureHalfRate`): Leave one frame every two frames according to the timestamp. The code comment states that it does not identify whether the picture is repeated or handles irregular rhythms. When the game frame does not fall exactly on this grid (stutter, lock 40 frames, 58/59.94 Hz transmission), real frames will be lost and duplicate frames will be left. Frame generation interpolates between "two-step pictures" (ghosting) or interpolates between two identical pictures (pause).
+- "Automatically identify/identify xx fps content": Only count the three frame rates of 30/50/60 for display, and mark the frame interpolation corresponding to the frame that is exactly the same as the previous frame as invalid; repeated frames are still present at the original time, and the frame generation rhythm is uneven.
 
-## 新做法（`include/veyra/engine/ContentDedup.h`）
+## New practices (`include/veyra/engine/ContentDedup.h`)
 
-1. **判断重复**：用采集回调复制每帧时已经取好的 64×36 个亮度点（不读 GPU、不读写合并内存），与“上一张留下的画面”比较。
-   - 任一点明显变化（超过噪声门限，干净采集下 1 个点即可）或多数点整体变化（淡入淡出、平移）→ 新画面；
-   - 否则是重复画面，在任何 GPU 工作之前丢掉（NR/SR/补帧都不再处理重复帧）。
-   - 与“上一张留下的画面”比较，缓慢淡变会累积到门限而不会被一直丢掉；同一画面最长保持 150–250 ms（静止画面偶尔留一帧）。
-   - 压缩采集卡的噪声会被学习，门限随之提高；判断不确定时偏向保留。
-2. **内容时间戳**：新画面一定出现在“上一个采样之后、这个采样之前”。用最近 48 张新画面的采样时刻做线性回归估计内容周期，预测时间夹在这个时间窗内：
-   - 规则内容（30 帧放进 58 Hz、40 帧放进 60 Hz）得到均匀的 33.3/25 ms 间隔，且绝不晚于实际采到的时刻；
-   - 连续两次对不上（卡顿、帧率变化）就重新学习，期间使用采样时刻。
-3. **各模式**：
-   - 采用源时间戳：不变；
-   - 自动识别 / 识别 30·50·60 fps：去重 + 内容时间戳（指定帧率在 ±3% 内时直接采用该周期）；
-   - 采集 60→30：去重 + 上限 30 帧（同一个两时隙窗口里有新画面就不会留重复帧，跟随游戏的相位）。
-- 测试开关 `VEYRA_TEST_CONTENT_DEDUP_LEGACY=1` 恢复旧行为，用于同 EXE A/B。
-- 只对能拿到 CPU 画面的来源生效（采集卡、测试回放）；硬件解码的串流/文件仍保持原样。
+1. **Judge duplication**: Use the capture callback to copy the 64×36 brightness points that have been taken for each frame (do not read the GPU, do not read and write the merged memory), and compare it with the "picture left from the previous picture".
+   - Any point changes significantly (exceeds the noise threshold, just capture 1 point cleanly) or most points change overall (fade in, fade out, pan) → new screen;
+   - Otherwise it is a duplicate frame and is discarded before any GPU work (NR/SR/frame generation no longer handles duplicate frames).
+   - Compared with the "leftover picture from the previous picture", the slow fade will accumulate to the threshold and will not be discarded all the time; the same picture can be maintained for up to 150–250 ms (still pictures occasionally leave one frame).
+   - The noise of the compressed capture card will be learned, and the threshold will be increased accordingly; it will be retained when the judgment is uncertain.
+2. **Content timestamp**: The new picture must appear "after the previous sample and before this sample". Use the sampling moments of the latest 48 new pictures to perform linear regression to estimate the content period, and the prediction time is sandwiched within this time window:
+   - Regular content (30 frames put into 58 Hz, 40 frames put into 60 Hz) gets a uniform 33.3/25 ms interval, and never later than the actual acquisition time;
+   - If it fails to match (stutter, frame rate change) twice in a row, it will be relearned, and the sampling time will be used during this period.
+3. **Various modes**:
+   - Adopt source timestamp: unchanged;
+   - Automatic recognition/recognition 30·50·60 fps: deduplication + content timestamp (when the specified frame rate is within ±3%, the period is directly used);
+   - capture 60→30: deduplication + upper limit of 30 frames (there will be no duplicate frames if there are new images in the same two-slot window, following the phase of the game).
+- test switch `VEYRA_TEST_CONTENT_DEDUP_LEGACY=1` Restore old behavior for use with EXE A/B.
+- Only takes effect for sources that can get the CPU screen (capture card, test playback); hardware decoded streams/files remain intact.
 
-## 测试
+## test
 
-### 单元测试（`veyra_live_timing_tests`，合成 64×36 画面）
+### unit test (`veyra_live_timing_tests`, synthesize 64×36 screen)
 
-16 项内容节奏用例全部通过（全程序 94 项 PASS）：30 帧放 60 Hz、30 帧放 58 Hz、40 帧放 60 Hz、真 60 帧、±2 噪声的重复帧、静止画面中只有小物体移动、每次 +1 级的缓慢淡入、卡顿（同一画面 4 个采样）后恢复、60→30 上限（30/60 帧内容、相位滑移）、长时间静止（150–250 ms 留一帧）、无 CPU 画面（全部保留；60→30 仍按时间戳隔帧）。
+All 16 content rhythm use cases passed (94 PASS items in the whole program): 30 frames at 60 Hz, 30 frames at 58 Hz, 40 frames at 60 Hz, true 60 frames, repeated frames with ±2 noise, only small objects moving in the still picture, slow fade-in of +1 level each time, recovery after stutter (4 samples of the same picture), 60→30 upper limit (30/60 Frame content, phase slip), long-term stillness (leave one frame for 150–250 ms), no CPU picture (all remain; 60→30 still separate frames according to timestamp).
 
-### GTA6 渲染素材回放（同一 EXE，旧行为用 `VEYRA_TEST_CONTENT_DEDUP_LEGACY=1`）
+### GTA6 render material playback (same EXE, used for old behavior `VEYRA_TEST_CONTENT_DEDUP_LEGACY=1`)
 
-- 素材：`tests/field-issues-20260930/media/gta6-1080p30-45s.mp4`（1080p30）用 ffmpeg 渲染：`fps=60`（30→60）、`fps=58`（30→58）、`setpts=0.75,fps=60`（40 帧内容放 60 Hz）、`fps=60,tblend`（真 60 帧对照）、30→60 加噪声。真值由 `harness/gt.py` 逐帧比较解码画面得到。
-- 回放：`veyra_live_presentation_tests <素材> <输出> --dedup-<模式>`，测试回放走与采集卡相同的直播路径、CPU 解码、DLSS 补帧 2X，每组 20 秒，去掉开头 2 秒。
-- 指标：留下的帧、窗口内真实画面数、丢失的真实画面、留下的重复帧、相邻留帧的内容间隔与期望周期之差在 ±1 ms 内的比例、每帧判定耗时。
+- material:`tests/field-issues-20260930/media/gta6-1080p30-45s.mp4`(1080p30) Rendered with ffmpeg:`fps=60` (30→60), `fps=58` (30→58), `setpts=0.75,fps=60`(40 frames at 60 Hz),`fps=60,tblend`(True 60 frames comparison), 30→60 plus noise. The truth value is given by `harness/gt.py` Obtained by comparing the decoded pictures frame by frame.
+- Playback:`veyra_live_presentation_tests <material> <output> --dedup-<mode>`, the test playback uses the same live broadcast path as the capture card, CPU decoding, DLSS frame generation 2X, each group is 20 seconds, and the first 2 seconds are removed.
+- Indicators: remaining frames, number of real frames in the window, lost real frames, remaining duplicate frames, the proportion of the difference between the content interval of adjacent frames and the expected period within ±1 ms, and the time taken to determine each frame.
 
-| 组 | 留帧 | 真实画面 | 丢失 | 留下重复 | 间隔 ±1ms | 判定耗时 P50/P99 |
+| Group | stay frame | real picture | lost | Leave duplicates | Interval ±1ms | The judgment takes P50/P99 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 30→60，旧 60→30 | 571 | 570 | 0 | 1 | 100% | — |
-| 30→60，**新 60→30** | 571 | 571 | 0 | 0 | 99.8% | 13.7 / 25.9 µs |
-| 30→60，**新自动** | 570 | 570 | 0 | 0 | 99.8% | 13.3 / 59.7 µs |
-| 30→60，旧自动 | 1059 | 530 | 0 | **529** | 0%（16.7 ms 交替） | — |
-| 30→58，旧 60→30 | 1076 | 556 | 0 | **520** | 0%（旧版只在 59–61 Hz 生效，58 Hz 下不起作用） | — |
-| 30→58，**新 60→30** | 570 | 570 | 0 | 0 | 99.65%（P5/P50/P95 33.29/33.33/33.39 ms） | 13.5 / 22.9 µs |
-| 30→58，**新自动** | 571 | 571 | 0 | 0 | 99.65% | 13.7 / 21.2 µs |
-| 30→60 轻噪声，**新自动** | 571 | 571 | 0 | 0 | 99.8% | 13.4 / 21.4 µs |
-| 40 帧放 60 Hz，旧 60→30 | 572 | 761 | **189** | 0 | 0%（固定 33.3 ms，内容是 25 ms） | — |
-| 40 帧放 60 Hz，**新自动** | 753 | 752 | 0 | 1 | 100%（25.0 ms，标准差 0.01 ms） | 14.0 / 21.4 µs |
-| 真 60 帧对照，**新自动** | 1104 | 1047 | 1 | 58* | 97.3% | 14.0 / 25.1 µs |
-| 30→60 强噪声（强度 15），**新自动** | 1201（全部） | — | 0（未跳过任何帧） | 全部保留 | — | — |
+| 30→60, old 60→30 | 571 | 570 | 0 | 1 | 100% | — |
+| 30→60, **New 60→30** | 571 | 571 | 0 | 0 | 99.8% | 13.7 / 25.9 µs |
+| 30→60, **NEW AUTO** | 570 | 570 | 0 | 0 | 99.8% | 13.3 / 59.7 µs |
+| 30→60, old automatic | 1059 | 530 | 0 | **529** | 0% (16.7 ms alternating) | — |
+| 30→58, old 60→30 | 1076 | 556 | 0 | **520** | 0% (old version only works at 59–61 Hz, not 58 Hz) | — |
+| 30→58, **New 60→30** | 570 | 570 | 0 | 0 | 99.65% (P5/P50/P95 33.29/33.33/33.39 ms) | 13.5 / 22.9 µs |
+| 30→58, **NEW AUTO** | 571 | 571 | 0 | 0 | 99.65% | 13.7 / 21.2 µs |
+| 30→60 light noise, **new automatic** | 571 | 571 | 0 | 0 | 99.8% | 13.4 / 21.4 µs |
+| 40 frames at 60 Hz, old 60→30 | 572 | 761 | **189** | 0 | 0% (fixed 33.3 ms, content is 25 ms) | — |
+| 40 frames at 60 Hz, **NEW AUTO** | 753 | 752 | 0 | 1 | 100% (25.0 ms, standard deviation 0.01 ms) | 14.0 / 21.4 µs |
+| True 60 frames comparison, **NEW AUTO** | 1104 | 1047 | 1 | 58* | 97.3% | 14.0 / 25.1 µs |
+| 30→60 Strong noise (strength 15), **NEW AUTO** | 1201 (all) | — | 0 (no frames skipped) | keep all | — | — |
 
-\* 真 60 帧素材由相邻帧混合生成，真值阈值把 57 张极小变化的帧算作重复，新版保留了它们（不确定时偏向保留）；丢失的 1 张在缩略图上平均差 0.12 级、64×36 采样点上没有任何变化。
+\* The true 60-frame material is generated by mixing adjacent frames. The true value threshold counts 57 frames with minimal changes as duplicates, and the new version retains them (preferring to retain when uncertain); the missing 1 frame has an average difference of 0.12 levels in the thumbnail and no change in the 64×36 sampling points.
 
-日志：`logs/claude-dedup-20261011/replay-20261011-032828/summary.json`（11 组）与 `replay-20261011-0335*`（强噪声）；逐帧决策在各组 `engine.log` 的 `[content-dedup-frame]`/`[cadence-input]`。
+log:`logs/claude-dedup-20261011/replay-20261011-032828/summary.json`(Group 11) with `replay-20261011-0335*`(strong noise); frame-by-frame decision making in each group `engine.log` of `[content-dedup-frame]`/`[cadence-input]`. 
 
-### 结论
+### in conclusion
 
-- 30/40 帧内容的 6 组新版回放：约 2,300 张真实画面**没有丢失**，**没有留下重复帧**；58 Hz 下 34.5/17.2 ms 交替的采样被还原成均匀的 33.3 ms，40 帧内容在 60 Hz 下被还原成均匀的 25 ms。
-- 旧 60→30 只在内容正好是 59–61 Hz 的一半时正确；58 Hz 时完全不起作用（留下 520 张重复帧），40 帧内容丢了 25% 的真实画面——补帧会在跨两张画面的大步长上插值，就是群里说的鬼影。旧“自动”留下全部重复帧，补帧节奏 16.7 ms 交替。
-- 开销：每帧 CPU 判定约 14 µs（P99 ≤ 60 µs），没有 GPU 工作；重复帧在任何 GPU 处理前被丢掉，30 帧内容放 60 Hz 时 NR/SR/补帧的处理量减半。
-- 强噪声（重复帧之间每点差异中位数 3 级、最大 26 级，和慢镜头里真实新画面的差异一样大）时无法区分，按设计全部保留，行为等同“采用源时间戳”，不会丢真实帧。
+- 6 new sets of playback of 30/40 frame content: about 2,300 real pictures **no loss**, **no duplicate frames left**; 34.5/17.2 ms alternating sampling at 58 Hz is restored to a uniform 33.3 ms, and 40 frame content is restored to a uniform 25 ms at 60 Hz.
+- The old 60→30 is only correct when the content is exactly half of 59–61 Hz; it doesn't work at all at 58 Hz (leaving 520 duplicate frames), and the 40-frame content loses 25% of the real picture - frame generation will interpolate in large steps across the two frames, which is what the group calls ghosting. The old "auto" left all repeated frames, frame generation cadence 16.7 ms alternating.
+- Overhead: CPU decision time per frame is about 14 µs (P99 ≤ 60 µs), no GPU work; duplicate frames are dropped before any GPU processing, NR/SR/ frame generation processing volume is halved when 30 frames are played at 60 Hz.
+- It is indistinguishable when there is strong noise (the median difference per point between repeated frames is 3 levels and the maximum is 26 levels, which is as large as the difference in real new frames in slow motion). According to the design, all are retained. The behavior is equivalent to "adopting the source timestamp" and no real frames will be lost.
 
-## 回归
+## return
 
-- `py -3.11 -I tests/claude-dedup-20261011/harness/regress.py dedup …`：chain、contracts、hdr、presenter、lifecycle、video、rollback、inactive、inactive-node、sr、slider、menu、components、timing，以及新增的 half-rate（原有 `--half-rate` 测试，用真 60 帧素材、硬件解码，覆盖“无 CPU 画面时 60→30 仍按时间戳隔帧”）。
-- 第一轮 half-rate 失败：无 CPU 画面的 60→30 兜底分支没有处理边界，设置切换后的第一帧可能被当作“不满两个时隙”丢掉，热切换事务一直等不到这帧（同一 EXE 用旧行为开关则全部通过）。已改为边界帧立即保留并重新锚定，增加对应单测。
-- 修正后 half-rate 一次出现“禁用后的版本不应保留之前的插帧计数”单项失败；新旧行为各再跑两次全部通过（新行为 3 次中 1 次，旧行为 3 次中 0 次），判断为该检查的时序偶发，与去重逻辑无关，如实记录。
-- 最终版本（85cbd5a）完整回归 15 组全部通过：`logs/claude-dedup-20261011/dedup/tests-20261011-034458/receipt.json`；donor 测试包 1626 个文件前后逐项一致。单测程序 96 项 PASS。
+- `py -3.11 -I tests/claude-dedup-20261011/harness/regress.py dedup …`: chain, contracts, hdr, presenter, lifecycle, video, rollback, inactive, inactive-node, sr, slider, menu, components, timing, and the new half-rate (original `--half-rate` Test, use real 60-frame material and hardware decoding, covering "60→30 still separates frames according to timestamp when there is no CPU screen").
+- The first round of half-rate failed: the 60→30 bottom branch of the CPU-less screen has no processing boundary. The first frame after setting the switch may be discarded as "less than two time slots", and the hot switch transaction cannot wait for this frame (the same EXE uses the old behavior switch and all passes). The boundary frame has been changed to be immediately retained and re-anchored, and the corresponding single test has been added.
+- After the correction, half-rate failed once with "The disabled version should not retain the previous frame interpolation count"; the new and old behaviors were run twice more and all passed (1 out of 3 times for the new behavior, 0 out of 3 times for the old behavior). It was judged that the timing of the check was accidental and had nothing to do with the deduplication logic, so it was recorded truthfully.
+- The final version (85cbd5a) returned completely and all 15 groups passed:`logs/claude-dedup-20261011/dedup/tests-20261011-034458/receipt.json`; Donor test package 1626 files are consistent one by one. Single test procedure 96 items PASS.
 
-## 未验证与边界
+## Unvalidated and borderline
 
-- 只用渲染素材回放验证；没有用真实采集卡 + 锁 30/40 帧的游戏实测，也没有 NS2/PS5 现场确认。群里提到的“不开补帧 60→30 也卡”以及 59.94/60 设置问题属于呈现时钟，另作处理，本次没有改。
-- 硬件解码的来源（PS5 Remote Play、Moonlight、Xbox 串流、硬解文件）没有 CPU 画面，不做去重；60→30 对它们仍按时间戳隔帧，与旧版一致。
-- 强噪声的压缩/模拟采集无法去重（安全退化为保留）。
-- 新会话或设置变化后，前约 0.7 秒在学习内容周期，期间使用采样时刻。
-- 64×36 采样点碰不到的极小变化（例如画面中只有几个像素的光标闪动）会被当成重复，最长 150–250 ms 后一定留一帧。
-- 测试程序 `veyra_live_presentation_tests` 的 `wmain` 原本就贴着 1 MB 栈上限，本次给它加了 `/STACK:8388608`（只影响测试程序）。测试回放现在可以按 `softwareDecode` 走 CPU 解码（只在测试开关 `captureReplayForTest` 下，UI 不会开启）。
+- Only rendering material playback verification is used; there is no actual game measurement using a real capture card + locking 30/40 frames, and there is no NS2/PS5 field confirmation. The issues mentioned in the group such as "frame generation 60→30 is stuck even if frame generation 60→30 is not enabled" and the 59.94/60 setting issue are related to the presentation clock and will be dealt with separately, and have not been changed this time.
+- The sources of hardware decoding (PS5 Remote Play, Moonlight, Xbox streaming, hardware decoding files) do not have CPU pictures, and no deduplication is performed; 60→30 still separates frames based on timestamps for them, consistent with the old version.
+- Compressed/analog captures with strong noise cannot be deduplicated (safety degrades to preservation).
+- After a new session or a settings change, the first approximately 0.7 seconds of the learning content cycle are used during the sampling moment.
+- Very small changes that cannot be touched by 64×36 sampling points (such as a cursor flashing with only a few pixels in the picture) will be treated as repetitions, and a frame must be left after a maximum of 150–250 ms.
+- test procedure `veyra_live_presentation_tests` of `wmain` Originally there was a 1 MB stack limit, but this time it was added. `/STACK:8388608`(Only affects test programs). Test playback can now be pressed `softwareDecode` Go to CPU decode (only in test switch `captureReplayForTest` , the UI will not open).

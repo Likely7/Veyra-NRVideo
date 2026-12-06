@@ -1,60 +1,60 @@
-# 补帧实验索引与重试约束
+# frame generation experimental indexing and retry constraints
 
-2026-09-21 核查，工作分支 codex/fg-stability-20260921。
-本文件是继续性能实验前的入口；失败只针对已测实现和工况，不证明整个技术方向永远无效。
+Checked on 2026-09-21, working branch codex/fg-stability-20260921.
+This document is the entry point before continuing the performance experiment; failure only refers to the tested implementation and working conditions, and does not prove that the entire technical direction will never be valid.
 
-| 实验 | 当前代码状态 | 结论与证据 |
+| experiment | Current code status | Conclusion and evidence |
 | --- | --- | --- |
-| 同组 GPU 成本替代独立 P95 相加 | 临时入口已删除 | 无可重复收益，见下方非 NR 实验记录。不要再次把这个估算器作为未经尝试的新方案 |
-| 去掉呈现清屏 | 临时入口已删除 | 已回退，详见非 NR 实验记录 |
-| 光流历史复制 | 临时入口已删除 | 已回退，详见非 NR 实验记录 |
-| 原生光流尺寸直接供 DLSSG | 临时入口已删除 | 已回退，详见非 NR 实验记录 |
-| 提升图形队列优先级 | 临时入口已删除 | 未取得可重复改善，已回退 |
-| XeSS 只保留一组待处理源帧 | 两行实验代码已删除，恢复版已构建 | 初版阻塞启动；豁免启动后吞吐约52.25降至49.48源帧/秒，虽帧龄/突发改善仍不接受 |
-| NVOF 与 Video SR 重叠 | 可执行入口已删除 | 未接受的历史候选；仅保留失败结论，避免重复尝试 |
-| XeSS 真实源时间提示 | 代码仍在，VEYRA_TEST_XESS_SOURCE_TIMING 默认关闭 | 吞吐改善有重复证据，完整节奏、图像对应验收未完成，不能称修复完成 |
-| XeSS fence / deadline 只读诊断 | 保留，追踪按诊断开关启用 | 用于区分依赖等待与截止时间等待，不是调度优化 |
-| XeSS 文件播放 XeLL `bLowLatencyMode=0`（2026-09-22 X2） | 已撤回，仅 `VEYRA_TEST_XESS_LOW_LATENCY=0` 诊断开关 | 提供方 `SetEnabled` 返回 -15，补帧被拒；Intel 指南要求 XeLL 启用。不要再试 |
-| XeSS/FSR 提供方 Present 移到辅助线程（2026-09-22 X3，单飞、fence 合同不变） | 代码已删除 | 真超分+NR+4X 源 51.0→23.8/s，GPU 95→44%，提供方周期估计 15.9→26.3 ms，组内 4.3→9.9 ms。owner 阻塞恰好锁定了源提交与提供方节奏；不改写提供方周期估计就解耦线程是负优化 |
-| XeSS 真实源 PTS 间隔作 frameRenderTime（X1，已转正） | 默认开启，`VEYRA_DISABLE_XESS_SOURCE_TIMING=1` 对照 | 组内间隔 4.96→4.27 ms，Present 阻塞 p50 17.2→15.0 ms，源率不变 |
-| 有界预览跳帧保留历史（F2） | 默认开启，`VEYRA_TEST_PREVIEW_SKIP_RESET=1` 对照 | 重置 177→1，原帧间隔 p95 26.8→22.2 ms，源率 53.5→50.8/s；肉眼待验收 |
-| DLSS 超预算对改 2X 组（F3） | 默认开启，`VEYRA_TEST_FG_NO_REDUCED=1` 对照 | 见执行记录 §4.2 |
-| 全局取消 DLSS admission / 无限制接纳晚到生成 | 可执行 A/B 入口已删除 | 既有采集测试约204.10降至184.76次提交/秒、过期和输入丢失增加；文件测试也严重回退，正式路径固定使用 admission |
+| Same set of GPU costs instead of standalone P95 summation | Temporary entrance has been deleted | No reproducible gains, see non-NR experiment records below. Don't think of this estimator again as an untried new solution |
+| Remove the display and clear the screen | Temporary entrance has been deleted | Reverted, please see non-NR experiment records for details |
+| Optical flow history copy | Temporary entrance has been deleted | Reverted, please see non-NR experiment records for details |
+| Native optical flow size is provided directly to DLSSG | Temporary entrance has been deleted | Reverted, please see non-NR experiment records for details |
+| Increase graphics queue priority | Temporary entrance has been deleted | No repeatable improvement has been achieved and has been rolled back |
+| XeSS keeps only one set of source frames pending | Two lines of experimental code have been removed and a recovery version has been built | The first version of blocking is activated; after immunity is activated, the throughput drops from about 52.25 to 49.48 source frames/second. Although the frame age/burst improvement is still not acceptable |
+| NVOF overlaps with Video SR | The executable entry has been deleted | Unaccepted historical candidates; only retain failed conclusions to avoid repeated attempts |
+| XeSS True Source Time Tips | The code is still there, VEYRA_TEST_XESS_SOURCE_TIMING is turned off by default | There is repeated evidence of throughput improvement, and the acceptance of complete rhythm and image correspondence has not been completed, so the repair cannot be said to be completed. |
+| XeSS fence/deadline read-only diagnostics | Reserved, trace enabled by pressing the diagnostic switch | Used to distinguish dependent waiting from deadline waiting, not scheduling optimization |
+| XeSS file playback XeLL `bLowLatencyMode=0` (2026-09-22 X2) | Withdrawn, only `VEYRA_TEST_XESS_LOW_LATENCY=0` diagnostic switch | Provider `SetEnabled` Returns -15, frame generation rejected; Intel guidelines require XeLL to be enabled. Don't try again |
+| XeSS/FSR provider Present is moved to the auxiliary thread (2026-09-22 X3, solo flight, fence contract unchanged) | code removed | True super resolution +NR+4X source 51.0→23.8/s, GPU 95→44%, provider cycle estimate 15.9→26.3 ms, in-group 4.3→9.9 ms. Owner blocking happens to lock the source submission and provider rhythm; decoupling threads without rewriting the provider cycle estimate is a negative optimization |
+| XeSS real source PTS interval for frameRenderTime (X1, corrected) | Enabled by default,`VEYRA_DISABLE_XESS_SOURCE_TIMING=1` control | Interval within group 4.96→4.27 ms, Present blocking p50 17.2→15.0 ms, source rate unchanged |
+| Bounded preview skip frame preservation history (F2) | Enabled by default,`VEYRA_TEST_PREVIEW_SKIP_RESET=1` control | Reset 177→1, original frame interval p95 26.8→22.2 ms, source rate 53.5→50.8/s; pending naked eye acceptance |
+| DLSS over-budget revision 2X group (F3) | Enabled by default,`VEYRA_TEST_FG_NO_REDUCED=1` control | See Execution Record §4.2 |
+| Globally cancel DLSS admission/unrestricted admission late arrival generation | Executable A/B entry has been removed | The existing capture test dropped from about 204.10 to 184.76 submissions/second, expiration and input loss increased; the file test also severely regressed, and the official path was fixed using admission |
 
-核查 src/include/tests 未发现前六项临时环境变量入口。
-默认关闭不等于已删除；未验收候选不得悄悄默认开启或计入发布修复。
+Checking src/include/tests did not find the first six temporary environment variable entries.
+Off by default does not mean deleted; unaccepted candidates must not be silently enabled by default or included in release fixes.
 
-## 2026-09-22 补充：内容位置误差不是新调度路线
+## 2026-09-22 Supplement: The content location error is not a new scheduling route
 
-有界验收的矩形平移诊断再次出现 6X 位置误差，解析运动向量对照没有消除；
-这与 [09-17 原始记录](../plans/POST_1_4_0_FIELD_FAILURE_REPAIR_PLAN_2026-09-17.md)
-中方块/正弦失败、非周期细节通过的内容依赖相符。
-不重复尝试反向/零/精确 motion、相机矩阵、FrameID 类型、串行等待等旧对照，
-也不把诊断失败当作已证明运行库或调度器是唯一根因。
-本次未为此改变产品参数。新增显式诊断保留原门槛及失败退出码，
-证据见 [有界执行记录](BOUNDED_REPAIR_EXECUTION_2026-09-22.md)。
+Rectangular translation diagnostics with bounded acceptance again show 6X position error, analytical motion vector control is not eliminated;
+This is consistent with [09-17 original record](../plans/POST_1_4_0_FIELD_FAILURE_REPAIR_PLAN_2026-09-17.md)
+Medium square/sine fails, aperiodic details pass content dependent match.
+Do not retry old controls such as reverse/zero/exact motion, camera matrix, FrameID type, serial wait, etc.
+Nor should a diagnostic failure be considered as proof that the runtime library or scheduler is the sole cause.
+The product parameters have not been changed this time. Added explicit diagnosis to retain the original threshold and failure exit code.
+For evidence, see [Bounded Execution Records](BOUNDED_REPAIR_EXECUTION_2026-09-22.md). 
 
-## 继续工作前必须核对
+## Must be checked before continuing work
 
-1. 查本索引及原始实验记录，包括固定等待、盲目拆队列等更早的失败方向。
-2. 若重试已失败方向，先写出新证据、与旧实现的实质区别、成功门槛；换参数不算新证据。
-3. 单个假设先一次最小实验，失败后最多一次有证据的修订。继续失败就撤回本项修改。
-4. 同时比较源帧覆盖、间隔尾部、帧龄、画质和功能；不能仅凭平均 FPS 接受。
-5. 记录源码存档、输出目录、对照结果和删除状态。不得把保留的诊断统计当优化收益。
+1. Check the index and original experiment records, including fixed waiting, blind queue deletion and other earlier failed directions.
+2. If the retry has failed, first write down the new evidence, the substantial difference from the old implementation, and the success threshold; changing parameters does not count as new evidence.
+3. A single hypothesis should be tested at a minimum first and revised with evidence at most once it fails. If it continues to fail, this modification will be withdrawn.
+4. Also compare source frame coverage, gap tails, frame age, image quality, and features; don't settle for average FPS alone.
+5. Record the source code archive, output directory, comparison results and deletion status. Do not treat retained diagnostic statistics as optimization benefits.
 
-## 原始证据
+## original evidence
 
-- [独立修复执行记录 2026-09-22](FG_INDEPENDENT_REPAIR_EXECUTION_2026-09-22.md)
-- [独立复核与方案 2026-09-22](FG_INDEPENDENT_REVIEW_2026-09-22.md)
+- [Independent repair execution record 2026-09-22](FG_INDEPENDENT_REPAIR_EXECUTION_2026-09-22.md)
+- [Independent review and plan 2026-09-22](FG_INDEPENDENT_REVIEW_2026-09-22.md)
 
-- [非 NR 实验与回退](FG_NON_NR_EXPERIMENTS_2026-09-20.md)
-- [本轮 XeSS 实验、候选与逐次证据](FG_STABILITY_PROGRESS_2026-09-21.md)
-- [执行方案及有限实验要求](../plans/FG_STABILITY_COMPLETION_PLAN_2026-09-21.md)
-- [当前链路复核](FG_PIPELINE_REASSESSMENT_2026-09-21.md)
-- [新的有界重构方案](../plans/FG_RUNTIME_REPAIR_PLAN_2026-09-21.md)
-- [取消 admission 的采集反证](DLSS_RECOVERY_REPAIR_2026-09-20.md)
-- [取消 admission 的文件反证与串行预算](FG_CADENCE_REPAIR_ACCEPTANCE_2026-09-20.md)
-- [工作记录](../../WORKLOG.md)
+- [Non-NR Experiments and Fallbacks](FG_NON_NR_EXPERIMENTS_2026-09-20.md)
+- [This round of XeSS experiments, candidates and step-by-step evidence](FG_STABILITY_PROGRESS_2026-09-21.md)
+- [Execution plan and limited experimental requirements](../plans/FG_STABILITY_COMPLETION_PLAN_2026-09-21.md)
+- [Current link review](FG_PIPELINE_REASSESSMENT_2026-09-21.md)
+- [New bounded reconstruction scheme](../plans/FG_RUNTIME_REPAIR_PLAN_2026-09-21.md)
+- [Cancel the capture counter-evidence of admission](DLSS_RECOVERY_REPAIR_2026-09-20.md)
+- [Documentary counter-evidence of admission cancellation and serial budget](FG_CADENCE_REPAIR_ACCEPTANCE_2026-09-20.md)
+- [Work record](../../WORKLOG.md)
 
-开工存档 d2ae8ee；最新一组排队回退记录 53490a6。
-本次索引更新不改产品代码、不构建、不运行新性能测试。
+Start archive d2ae8ee; the latest set of queued rollback records 53490a6.
+This index update does not change product code, build, or run new performance tests.

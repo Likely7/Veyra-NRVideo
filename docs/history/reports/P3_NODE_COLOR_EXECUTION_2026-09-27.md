@@ -1,67 +1,67 @@
-# P3 节点与调色执行记录 — 2026-09-27
+# P3 node and color grading execution record - 2026-09-27
 
-> 续接：用户已明确同意另开后端分支补齐节点执行、独立配置与恢复。Goal已恢复active，施工转`codex/p3-node-backend-20260927`，见`P3_NODE_BACKEND_EXECUTION_2026-09-27.md`。下方blocked与冻结为原UI切片的历史结论，不代表新授权下继续阻塞；原候选与证据保留。
+> Continuation: The user has explicitly agreed to open a new backend branch to complete node execution, independent configuration and recovery. Goal has returned to active, and construction has resumed`codex/p3-node-backend-20260927`,See`P3_NODE_BACKEND_EXECUTION_2026-09-27.md`. The blocked and frozen figures below are the historical conclusions of the original UI slice, and do not mean that they will continue to be blocked under new authorization; the original candidates and evidence are retained.
 
-## 状态与范围
+## status and scope
 
-Goal blocked，P3未完成。2026-09-27同一接口/范围冲突连续三轮核实后，已调用update_goal并确认返回blocked，停止自动续跑，不标complete。调色接线与真实控件通过本机定向验收；节点仅处理既有共享列表链的UI缺陷。用户最新UI-only冻结规则优先，后端接口缺口明确停工，不自动扩范围。恢复完整P3须用户明确解决授权冲突，按现行要求另开后端分支和验收；旧active字样仅代表历史状态。
+Goal blocked, P3 not completed. 2026-09-27 After three consecutive rounds of verification for the same interface/scope conflict, update_goal has been called and confirmed to return blocked, and automatic continuation has been stopped. Complete is not marked. Color wiring and real controls pass native orientation acceptance; nodes only handle UI defects of existing shared list chains. The user's latest UI-only freezing rules take priority, the back-end interface gap is explicitly shut down, and the scope is not automatically expanded. Restoring a complete P3 requires users to explicitly resolve authorization conflicts, open a new backend branch and accept it according to current requirements; the old word "active" only represents the historical status.
 
-工作区：`E:/项目/Veyra/worktrees/p0-p1-r53-20260927`；分支沿用 `codex/p2-nr-20260927`；开工HEAD `53a2d31c6b34f74b7b6d2953ee2caaec63d44e1d`。
+Workspace:`E:/项目/Veyra/worktrees/p0-p1-r53-20260927`; Branch inheritance `codex/p2-nr-20260927`;Start HEAD `53a2d31c6b34f74b7b6d2953ee2caaec63d44e1d`. 
 
-P3-a基线：`E:/项目/Veyra/archives/p3-node-color-20260927/scope-baseline.json`；SHA256 `e78c75f6716a7fc59f8a7610b4e11468ec2820bff4dbf631e185f074514b5c9a`；写前快照同目录 `before/`。18条白名单仅UI/bridge/直接测试与文档。其余文件冻结，尤其engine/pipeline/shader/播放、采集、解码、音频、Present。后端接口缺口登记，不能悄悄扩白名单或改旧guard。
+P3-a baseline:`E:/项目/Veyra/archives/p3-node-color-20260927/scope-baseline.json`; SHA256 `e78c75f6716a7fc59f8a7610b4e11468ec2820bff4dbf631e185f074514b5c9a`;Same directory as snapshot before writing `before/`. The 18 whitelists are only for UI/bridge/direct testing and documentation. Other files are frozen, especially engine/pipeline/shader/playback, capture, decoding, audio, and Present. The backend interface gap is registered, and the whitelist cannot be quietly expanded or the old guard cannot be changed.
 
-## 分阶段计划
+## phased plan
 
-| 切片 | 工作 | 验收 | 状态 |
+| slice | Work | acceptance | state |
 |---|---|---|---|
-| A | 调色值/总开关写回真实Color实例；范围/finite/默认值；曲线、8色混色器、4区色轮复用 | 构建，生产控件鼠标操作，真实bridge读回及实际输出对照 | 本机定向通过，非完整P4-g |
-| B | 节点入口可达、弹窗视频避让、确认/取消、参数实例选择与模式隔离 | 有/无视频操作，失败保留状态，保存/重启不串改 | 共享链入口/取消/返回/实例定位定向通过；独立模式及其保存恢复缺接口，未完成 |
-| C | 核对R5.4固定顺序兼容，再合法单链真实有序执行 | 记录接口缺口与授权边界；代表链纹理/顺序/reset/性能证据 | 接口缺口，当前冻结，停止此路径 |
-| D | R5.5编辑/运行/恢复，旁置不分配资源，布局不重建；收口文档 | 200固定种子建图属性、50次模式切换及代表链实测（非全矩阵重跑） | 依赖C及独立状态接口，未完成 |
+| A | Color adjustment value/master switch writes back to the real Color instance; range/finite/default value; curve, 8-color mixer, and 4-zone color wheel multiplexing | Construction, production control mouse operation, real bridge readback and actual output comparison | Native directed pass, non-complete P4-g |
+| B | Node entrance reachability, pop-up video avoidance, confirmation/cancellation, parameter instance selection and mode isolation | With/without video operation, status is retained on failure, save/restart without string modification | Shared chain entry/cancel/return/instance positioning and directional pass; independent mode and its save and restore interface are missing and not completed. |
+| C | Check that R5.4 fixed order is compatible, and then the legal single chain can be executed in an orderly manner | Record interface gaps and authorization boundaries; represent chain texture/sequence/reset/performance evidence | Interface gap, currently frozen, stop this path |
+| D | R5.5 edit/run/restore, no resources are allocated on standby, the layout is not rebuilt, and the document is closed | 200 fixed seed mapping attributes, 50 mode switches and representative chain actual measurement (not full matrix re-run) | Depends on C and independent state interface, not completed |
 
-## 已发现问题（静态证据，不等同运行验收）
+## Issues found (static evidence, not equivalent to operational acceptance)
 
-1. `QmlPlayerBridge::Impl::commit`先fromChain，调色setter只改flat settings，旧节点payload覆盖刚改值及enabled。修复必须写到真实节点，不另造第二份状态。
-2. ProPage调色页目前只有标量Repeater且明确写“曲线编辑器、混色器、颜色分级轮…尚未接入”。应实现真实点曲线、8色HSL/B&W以及4区色轮，不能改标签冒充。
-3. resetColourParameter统一写0错误：gradingBlending默认50，lutStrength默认100；输入必须拒绝NaN/越界而非污染settings。
-4. arbitrary node order仍未执行；节点页面可见不代表其画布实际生效。
+1. `QmlPlayerBridge::Impl::commit`First, fromChain, the color setter only changes the flat settings, and the old node payload covers the newly changed value and enabled. The repair must be written to the real node and no second state will be created.
+2. The ProPage color palette currently only has a scalar Repeater and clearly states that "the curve editor, color mixer, color grading wheel...have not yet been connected." Real point curve, 8-color HSL/B&W and 4-zone color wheel should be implemented, and labels cannot be changed to impersonate.
+3. ResetColourParameter uniformly writes 0 error: gradingBlending defaults to 50, lutStrength defaults to 100; input must reject NaN/cross-border instead of polluting settings.
+4. The arbitrary node order has not yet been executed; the visibility of the node page does not mean that its canvas is actually effective.
 
-## 执行纪律与证据
+## Enforcing discipline and evidence
 
-### 本轮实现与实际证据
+### Realization and actual evidence of this round
 
-- `QmlPlayerBridge`选中Color实例事务写回、失败恢复；曲线预览用现有`ColorGradeTables::curveValue`129点采样，未另造插值；正确保留split参数属于曲线bit2的合同。新增四个生产QML组件并复用进ProPage。重置/载入预设清除旧实例选择，增删/移动维护索引。
-- 构建001/002/006均exit0、post_guard pass；006为选中实例恢复修复后的EXE。Qt测试005为14 passed / 0 failed / 0 skipped，报告`E:/项目/Veyra/tests/p3-node-color-20260927/quick-a2.txt`。
-- `009-real-colour`：真实播放器总开关/曝光/曲线鼠标加点/八色混色器/四区色轮写回，NaN/Inf/范围/索引/曲线排序拒绝不污染状态；默认值重置；保存、清除、同进程恢复、第二进程恢复通过。`real-a3/result.json`两进程exit0。
-- `010-color-pixels`：22.655秒，合成SDR灰阶/色带图，由OS截取原生D3D窗口而非Qt grabToImage。相对中性基准的平均绝对RGB差（0..255）：曝光59.7262、曲线65.2859、蓝色混色器7.3546、全局色轮29.7341；关闭总开关差0.0。原始图、截图、坐标和结果在`pixels-a1/`，已目视核对neutral/mixer确为色带画面。仅本机RTX5070/固定SDR图，不代表实屏HDR精度、所有显卡或完整导出。
-- 节点UI静态修复：确认弹窗视频避让；去掉“两套独立配置已实现”的错误承诺；`nrEnhance`错误类型改为实际`nr`；三项快捷参数绑定明确实例索引，不写全局NR；完整参数跳转同一列表编辑器；初始零坐标展开、拖动累计位移修正。该视图与列表共享链，任意拓扑/独立状态未实现。
+- `QmlPlayerBridge`Select the Color instance transaction writeback and failure recovery; use the existing curve preview`ColorGradeTables::curveValue`129-point sampling, no additional interpolation; correctly retain the split parameter belonging to the contract of curve bit2. Four new production QML components are added and reused into ProPage. Reset/load defaults clear old instance selections, add/delete/move maintenance indexes.
+- Build 001/002/006 all have exit0 and post_guard pass; 006 is the EXE after restoration of the selected instance. Qt test 005 is 14 passed / 0 failed / 0 skipped, reported`E:/项目/Veyra/tests/p3-node-color-20260927/quick-a2.txt`. 
+- `009-real-colour`: Real player master switch/exposure/curve mouse point addition/eight-color color mixer/four-zone color wheel write-back, NaN/Inf/range/index/curve sorting rejection does not pollute the state; default value reset; save, clear, same process recovery, second process recovery passed.`real-a3/result.json`Two processes exit0.
+- `010-color-pixels`: 22.655 seconds, synthesize SDR grayscale/color band image, intercept native D3D window by OS instead of Qt grabToImage. Average absolute RGB difference (0..255) relative to neutral baseline: Exposure 59.7262, Curve 65.2859, Blue Mixer 7.3546, Global Color Wheel 29.7341; master switch off difference 0.0. Original images, screenshots, coordinates and results are in`pixels-a1/`, it has been visually verified that the neutral/mixer is indeed a ribbon screen. Only native RTX5070/fixed SDR image, does not represent real-screen HDR accuracy, all graphics cards or complete export.
+- Node UI static repair: Confirm pop-up video avoidance; remove the false promise of "two sets of independent configurations have been implemented";`nrEnhance`Error type changed to actual`nr`; The three shortcut parameters are bound to the specific instance index and do not write the global NR; the complete parameters jump to the same list editor; the initial zero coordinate is expanded and the accumulated displacement is corrected by dragging. The view shares a chain with the list, arbitrary topology/independent state is not implemented.
 
-### 最终节点与候选验收
+### Final node and candidate acceptance
 
-- 节点013最终复测（`node-a3/result.json`）有源/无源两进程均exit0，31.227秒，post_guard pass。通过真实鼠标确认/取消进入节点页、取消保留整条链、修改第一NR快捷强度不串第二层、NR/Color完整参数返回正确列表面板。播放用例实际日志显示弹窗期间`SetWindowRgn covers=2 ... result=1 error=0`，关闭后恢复covers=1。`node-a3/video/nodes.png`已目视核对两层独立卡片，第一层0.22、第二层1.0；本用例不代表任意拓扑或NR渲染资源隔离验收。
-- 节点012断言通过，但`nodes.png`异步截图抓到了跳转后的列表页，不能作节点布局证据。测试改为等待截图成功保存后才导航，013通过且截图正确；保留012原证据。Qt截图只用于UI，原生视频区域黑色不表示实际画面失败，也不作为像素证明。
-- 最终014控件测试exit0：`quick-final.txt`为14 passed / 0 failed / 0 skipped，1.917秒。`staging-final.json`核验源码、build、candidate各45个模块文件一致；补同步build中3份旧QML，没有改产品源码或CMake。候选Main无测试注入，EXE和控件测试EXE与006构建一致。
-- 当前候选`E:/项目/Veyra/tests/p3-node-color-20260927/candidate-a1/veyra_qml_ui.exe`，SHA256 `c9b4ceafe5e8950a3ef27aad850a0aeb76a6c1ebdb1237cd01657d380ee1f5db`。它是本轮验证候选，不替换P2手测包、桌面原checkout或用户配置。弹窗仍有原生浅色标题/按钮条，未宣称设计稿1:1或完整动效验收。
+- Node 013 final retest (`node-a3/result.json`) Both active/passive processes exit0, 31.227 seconds, post_guard pass. Use the real mouse to confirm/cancel entering the node page, cancel and retain the entire chain, modify the first NR shortcut intensity without stringing the second layer, and return the complete NR/Color parameters to the correct list panel. The actual log of the playback use case displays during the pop-up window`SetWindowRgn covers=2 ... result=1 error=0`, restore covers=1 after shutdown.`node-a3/video/nodes.png`Two independent layers of cards have been visually checked, the first layer is 0.22 and the second layer is 1.0; this use case does not represent any topology or NR rendering resource isolation acceptance.
+- Node 012 assertion passes, but`nodes.png`The asynchronous screenshot captures the list page after the jump and cannot be used as evidence of node layout. The test was changed to wait for the screenshot to be successfully saved before navigating. 013 passed and the screenshot was correct; the original evidence of 012 was retained. Qt screenshots are only used for UI. The black color of the native video area does not indicate the actual picture failure, nor does it serve as pixel proof.
+- The final 014 control test exit0:`quick-final.txt`14 passed / 0 failed / 0 skipped, 1.917 seconds.`staging-final.json`Verify that the 45 module files in the source code, build, and candidate are consistent; synchronize the 3 old QML copies in the build without changing the product source code or CMake. The candidate Main has no test injection, and the EXE and control test EXE are consistent with the 006 build.
+- current candidate`E:/项目/Veyra/tests/p3-node-color-20260927/candidate-a1/veyra_qml_ui.exe`, SHA256 `c9b4ceafe5e8950a3ef27aad850a0aeb76a6c1ebdb1237cd01657d380ee1f5db`. It is a candidate for this round of verification and does not replace the P2 hand test package, original desktop checkout or user configuration. The pop-up window still has the original light-colored title/button strip, and there is no claim that the design draft is 1:1 or that the complete animation is accepted.
 
 
-- 收口原区scope guard通过（474个冻结文件，failures=[]）；独立P3 guard通过（原区1457、隔离1055文件，18条白名单），`git diff --check`通过。证据为本轮logs下`canonical-scope-guard-closeout.json`及`isolated-scope-guard-closeout.json`。只证明本轮未新增越界修改，不能推论此前混入的底层改动全部正确。
+- The original zone scope guard passed (474 frozen files, failures=[]); the independent P3 guard passed (original zone 1457, quarantined 1055 files, 18 whitelists),`git diff --check`pass. The evidence is under the current round of logs`canonical-scope-guard-closeout.json`and`isolated-scope-guard-closeout.json`. It only proves that there are no new out-of-bounds modifications in this round, and it cannot be inferred that all the underlying changes mixed in before are correct.
 
-### 失败与修正，不能省略
+### Failure and correction cannot be omitted
 
-- 大补丁transport封装和换行转义失败，未写入目标；随后拆为单层小补丁成功，不将失败请求计入实际实现。
-- 首轮QuickTest使用不存在的`mouseDoubleClick`；查本机QtTest后改`mouseDoubleClickSequence`，保留旧失败报告。复制测试到不存在的build/qml-tests目录曾失败；stage实际从源码测试目录复制，未篡改CMake/stage掩盖问题。
-- 真实应用测试首两次失败在测试侧查找：Window的静态QObject树和Repeater视觉树不同；分别补QtTest.findChild与root.contentItem递归后009通过。没有删除产品断言。
-- 节点空会话首测把无播放源的pending设置当作需要等待出帧应用而超时；空会话改为验证pending/界面，播放用例仍等待applying结束，012/013复测通过。没有修改引擎掩盖pending。
+- The large patch's transport encapsulation and newline escaping failed and was not written to the target; it was subsequently split into a single-layer small patch successfully, and the failed request was not counted in the actual implementation.
+- The first round of QuickTest uses non-existent`mouseDoubleClick`;Check the local QtTest and change it`mouseDoubleClickSequence`, keep old failure reports. Copying tests to the non-existent build/qml-tests directory failed; the stage was actually copied from the source code test directory, and CMake/stage was not tampered with to cover up the problem.
+- The first two failures of the real application test were found on the test side: the static QObject tree of the Window and the Repeater visual tree are different; they passed 009 after supplementing QtTest.findChild and root.contentItem recursion respectively. Product assertions are not removed.
+- In the first test of the node's empty session, the pending setting without playback source was regarded as needing to wait for outgoing frame application and timed out; the empty session was changed to verify the pending/interface, and the playback use case was still waiting for the end of applying. The 012/013 retest passed. No modifications to the engine mask pending.
 
-### 已确认且不得自动绕过的接口缺口
+### Interface gaps that have been identified and must not be automatically bypassed
 
-1. `EffectChain::toChain`把设置重建为List固定顺序，`fromChain`仅投影到已有字段，不是任意拓扑执行入口。
-2. `setNodeMode`只改mode，Main此前只换page；独立列表/节点会话及持久化恢复未接通。
-3. 因用户当前冻结engine/pipeline/source/shader及R5.4/R5.5，后续执行器、旁置节点资源合同、200链属性/50切换压力验收不在本切片可执行范围。记录后停止该路径；不得重建baseline洗白、反复刷同样测试或标Goal complete。
-4. LUT导入/文件选择、撤销重做/复制粘贴/按住看原图及完整设计动效属于剩余P4-g/P5，当前保留已有LUT引用与参数，不填假数据。
+1. `EffectChain::toChain`Rebuild the settings into List fixed order,`fromChain`It only projects to existing fields and is not an arbitrary topology execution entry.
+2. `setNodeMode`Only the mode is changed, Main previously only changed the page; independent list/node session and persistent recovery are not connected.
+3. Because the user currently freezes engine/pipeline/source/shader and R5.4/R5.5, subsequent executors, bypass node resource contracts, and 200 chain attributes/50 switching pressure acceptance are not within the executable scope of this slice. Stop the path after recording; it is not allowed to rebuild the baseline for whitewashing, repeat the same test, or mark Goal complete.
+4. LUT import/file selection, undo and redo/copy and paste/press and hold to see the original image and complete design animation belong to the remaining P4-g/P5. Currently, the existing LUT references and parameters are retained, and no false data is filled in.
 
-- 保全P2最终候选、旧基线与所有既有dirty变更；原checkout/main/1.4.4/用户配置/设计稿/运行库不动。防闪与1080p240继续暂缓。
-- 不派子Agent，不commit/tag/merge/push/Release，不删除旧UI。测试≤300秒、构建≤900秒；同因最多两次有依据修复；20分钟无新证据停止该路径。
-- 测试、日志、临时文件分别写入 `E:/项目/Veyra/{tests,logs,tmp}/p3-node-color-20260927/`。复用bounded runner时其TEMP位于已合规的 `E:/项目/Veyra/tmp/p0-p1-r53-20260927/`。
-- 构建后的QML必须明确同步并逐文件验SHA；不能假设CMake POST_BUILD会因仅QML修改触发。
-- 2026-09-27开工guard通过：原checkout1457、隔离1055文件；无产品源码写入前已留写前快照。
+- Preserve P2 final candidates, old baselines, and all existing dirty changes; the original checkout/main/1.4.4/User Configuration/Design Draft/Runtime Library remains unchanged. Anti-flicker and 1080p240 continue to be on hold.
+- No sub-Agents are sent, no commit/tag/merge/push/Release is performed, and the old UI is not deleted. Test ≤ 300 seconds, build ≤ 900 seconds; the same cause can be fixed up to two times with evidence; the path will be stopped if there is no new evidence in 20 minutes.
+- Tests, logs, and temporary files are written separately `E:/项目/Veyra/{tests,logs,tmp}/p3-node-color-20260927/`. When reusing bounded runner, its TEMP is located in the compliant `E:/项目/Veyra/tmp/p0-p1-r53-20260927/`. 
+- Built QML must be explicitly synchronized and SHA verified on a file-by-file basis; it cannot be assumed that CMake POST_BUILD will trigger for QML-only modifications.
+- 2026-09-27 started guard and passed: original checkout 1457, isolation 1055 files; no product source code has been written and a pre-write snapshot has been taken.

@@ -1,29 +1,29 @@
-# Veyra 2.0.8 发布回执（2026-10-15）
+# Veyra 2.0.8 release receipt (2026-10-15)
 
-正式版：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.8，Release ID 413665238，published_at 2026-10-15T10:17:26Z，非草稿、非预发布；latest经API核对为v2.0.8。独立源码归档：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.8-sources，ID 413665184，非latest，只有应用源码一个新资产，未变的FFmpeg/依赖源码保留既有固定下载。
+Official version: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.8, Release ID 413665238, published_at 2026-10-15T10:17:26Z, not draft, not pre-release; the latest is v2.0.8 after API verification. Independent source code archive: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.8-sources, ID 413665184, non-latest, only the application source code is a new asset, and the unchanged FFmpeg/dependent source code retains the existing fixed download.
 
-## 用户批准原包直接晋升
+## Users approve the original package and are promoted directly
 
-仅改外部文件名，ZIP/EXE/包内QML/着色器/运行组件/原文档逐字节保持。内部2.0.8-test、原文件夹名与清单标志保留；PE2.0.8.0，EXE SHA256 a4676e9a5bf08738dcc85c6c6909045f0593ebadcf857e6108904e90d4df2432。没有重新构建、重封包或用旧版本截图冒充本版验证。
+Only the external file name is changed, and the ZIP/EXE/QML/shader/runtime component/original document in the package is maintained byte by byte. Internal 2.0.8-test, original folder name and manifest flag are retained; PE2.0.8.0, EXE SHA256 a4676e9a5bf08738dcc85c6c6909045f0593ebadcf857e6108904e90d4df2432. There is no rebuilding, repackaging, or using screenshots of older versions to pass off as verification of this version.
 
-| 文件 | 字节 | SHA256 |
+| document | byte | SHA256 |
 |---|---:|---|
 | Veyra-2.0.8-NVIDIA-win64-portable.zip | 718608815 | `e89972d234fc79167c08b2183b42347c9ace606663b9ac363e2d09a547afe0ba` |
 | Veyra-2.0.8-AMD-win64-portable.zip | 355816850 | `1740d7dbc6c8307d0dd8deefb9aaafac4398ed0e40022b1e40e66a86092ecda9` |
 | Veyra-2.0.8-source.zip | 71605760 | `4ca39a70797c6080ef02646e1d2aec0a392346ea3594206c8809f188a64d3d99` |
 
-服务器资产digest/size/state与本机原件逐项一致。主Release只上传两个用户包；GitHub自动源码链接为平台自带，不算额外运行包。应用源码原样归档80a3d7c、产品构建99435ae；发布文档标签/当时main33b22b9，679构建输入不变。后续仅本回执/WORKLOG推进main，不移动两个发布标签。
+The server asset digest/size/state is consistent with the native originals item by item. The main release only uploads two user packages; GitHub's automatic source code link is provided by the platform and does not count additional running packages. The application source code is archived as is 80a3d7c, and the product build is 99435ae; when the document tag/main33b22b9 is released, the 679 build input remains unchanged. In the future, only this receipt/WORKLOG will be promoted to main, and the two release labels will not be moved.
 
-## 说明与公开入口
+## Description and public access
 
-汇总双方v2.0.7至已验main3107e00全部51个非merge提交、72个产品路径。重点延迟/游戏模式/VRR/采集卡手柄及第三方远程电脑游戏；DLSS性能模式、双卡、采集格式、GC550/BMD/直播伴侣、GPU恢复、滑块/开关/缓存/缩放/旋转/节点/更新/日志/设置统计全部列明。输出预算最终只提示并保留用户倍率，已替换中间自动改倍率方案；VFG没有新模型。
+Summarize all 51 non-merge submissions and 72 product paths from v2.0.7 to main3107e00 of both parties. Key delay/game mode/VRR/capture card controller and third-party remote computer games; DLSS performance mode, dual card, capture format, GC550/BMD/live broadcast companion, GPU recovery, slider/switch/cache/zoom/rotation/node/update/log/setting statistics are all listed. In the end, the output budget only prompts and retains the user magnification, and the intermediate automatic magnification change scheme has been replaced; there is no new model for VFG.
 
-软件阶段耗时与光学端到端区分；没有采用理论PBP或旧统计误归属数据宣称屏幕收益。RTX50性能模式的GPU收益保留画质取舍，VRR当前NVAPI检测、真实VRR/GC550/BMD/AMD/直播伴侣并行场景边界明确。用户已测试当前包并允许发布，不把该反馈扩展成所有硬件测试。VFG首次合成校验间歇异常、独立复测通过及基线HDR RGB阈值失败仍保留。
+Software phase elapsed time is distinguished from optical end-to-end; no theoretical PBP or old statistical misattribution data is used to claim screen revenue. The GPU benefits of RTX50 performance mode retain the image quality trade-off, VRR current NVAPI detection, real VRR/GC550/BMD/AMD/live broadcast companion parallel scene boundaries are clear. Users have tested the current package and allowed it to be released, without extending this feedback to all hardware testing. The VFG first synthesis calibration intermittent anomaly, independent retest pass, and baseline HDR RGB threshold failure are still retained.
 
-中英README仅版本/新增内容/用法/构建入口等必要更新，Discord/Ko-fi/微信赞助/六群footer逐字保持；Release/SOURCE两个二维码各width220。知识库URL及四群汇总说明保持。公开raw文档与图片、Release页/三个新资产/两个旧源码链接均已检查成功；知识库匿名Cookie请求返回200但未宣称阅读内容。
+The Chinese and English README only contains necessary updates such as version/new content/usage/build entry, Discord/Ko-fi/WeChat sponsorship/six group footers are kept verbatim; the two QR codes of Release/SOURCE each have a width of 220. The knowledge base URL and summary description of the four groups are maintained. The public raw documents and pictures, Release page/three new assets/two old source code links have all been checked successfully; the knowledge base anonymous cookie request returns 200 but does not declare the reading content.
 
-## 验收与保护
+## Acceptance and protection
 
-原包1654/2093payload、49/534组件、EXE/PE/CRC、应用源码2011文件逐项SHA复核；四场最终ZIP播放回执原样引用，无产品修改，不重做无根据的GPU测试。旧v2.0.7 Release及资产保持；未变FFmpeg/依赖源服务器digest对应。77工作树中仅当前发布树/main按授权变化，其余75树/509脏文件、五原归档和既有分支保护复核；实际最终结果见E:/项目/Veyra/reports/release-2.0.8-20261015。
+The original package 1654/2093 payload, 49/534 components, EXE/PE/CRC, and application source code 2011 files are reviewed by SHA item by item; the four final ZIP playback receipts are quoted as they are without product modifications and unfounded GPU tests will not be redone. The old v2.0.7 Release and assets remain unchanged; FFmpeg/dependency on source server digest correspondence remains unchanged. In the 77 working tree, only the current release tree/main is changed according to authorization, and the remaining 75 trees/509 dirty files, five original archives and existing branch protection are reviewed; the actual final results can be found in E:/项目/Veyra/reports/release-2.0.8-20261015.
 
-本轮产物全在E盘，发布文件为原ZIP硬链接，没有整工程重复副本或新解压目录；不重试此前被拒绝的递归清理。无子Agent、群消息代发、关闭issue、关机或用户配置修改。完整命令/API草稿-上传-发布日志在logs/release-2.0.8-20261015；源码前后bundle在archives同任务目录。
+This round of products are all on the E drive, and the release files are original ZIP hard links. There are no duplicate copies of the entire project or new decompression directories; previously rejected recursive cleanups will not be retried. There is no sub-Agent, group message sending, issue closing, shutdown or user configuration modification. The complete command/API draft-upload-release log is in logs/release-2.0.8-20261015; the bundles before and after the source code are in the same task directory as archives.

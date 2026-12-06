@@ -1,11 +1,11 @@
-# 2.1.9《迎接GTA6降临》发布计划
+# 2.1.9 "Welcome the arrival of GTA6" release plan
 
-用户明确确认本地测试无问题，授权发布全新2.1.9、版本名《迎接GTA6降临》，整理完整更新公告、换最新12群原图，发布后提供1000字以内群公告。本轮授权包含main/版本标签推送、NVIDIA/AMD完整运行包及对应源码GitHub发行；不代发群消息、不关机。
+The user clearly confirmed that there were no problems in local testing, authorized the release of the new 2.1.9, version name "Welcoming the arrival of GTA6", compiled a complete update announcement, replaced the latest 12 group original images, and provided a group announcement within 1,000 words after the release. This round of authorization includes main/version label push, NVIDIA/AMD complete running package and corresponding source code GitHub release; no group messages will be sent on behalf of the user, and no shutdown will be required.
 
-基线main ca614ef，经过实测的产品b430d98、EXE c8a53dc778331c696f5a488400885ef842adb849e1b22a9fbea07520a9ecb8f0/PE2.1.9.0。发行施工分支codex/release-2.1.9-20261115；发行仅改说明、二维码和包元数据，不改已测程序、i18n/QML/算法/运行DLL或音乐。此前本地包与用户配置保留。
+Baseline main ca614ef, tested products b430d98, EXE c8a53dc778331c696f5a488400885ef842adb849e1b22a9fbea07520a9ecb8f0/PE2.1.9.0. Release the construction branch codex/release-2.1.9-20261115; the release only changes the description, QR code and package metadata, and does not change the tested program, i18n/QML/algorithm/running DLL or music. Previously local packages and user configurations were retained.
 
-源码Git及源码ZIP无BGM/运行库/SDK/模型；BGM只进运行包且原字节，用户已确认分发。ANR依照上游Beta限制继续不带运行资产，AMD AMF运行库依靠用户驱动不打包；固定FFmpeg和RX7000对应源码/许可完整。两Release保留赞助/12群各width220、Discord/Patreon、X/YouTube及从零开始的英中教程。
+Source code Git and source code ZIP do not have BGM/runtime library/SDK/model; BGM only contains runtime packages and original bytes, and users have confirmed distribution. ANR continues to have no running assets in accordance with the upstream Beta restrictions, and the AMD AMF runtime library relies on user drivers and is not packaged; the corresponding source code/license of FFmpeg and RX7000 is fixed. Both releases retain sponsorship/12 groups each with width220, Discord/Patreon, X/YouTube and English-Chinese tutorials from scratch.
 
-顺序：归档远端2.1.6及本机已验交付→原图/双语README/完整更新说明与验证边界→冻结文档提交→两公开包元数据/源码/摘要→逐文件/ZIP/PE/着色器/音乐与无ANR检查→解压后最小PATH冷启动→确认远端未变化→原子push main和v2.1.9/v2.1.9-sources→草稿上传/服务端SHA及正文核对→发布sources后应用设Latest→匿名下载、群码/赞助码/主页/教程与旧版本保护核对。
+Sequence: Archive remote 2.1.6 and local machine verified delivery → original image/bilingual README/complete update description and verification boundary → frozen document submission → two public package metadata/source code/summary → file by file/ZIP/PE/shader/music and no ANR check → minimum PATH cold start after decompression → confirm that the remote end has not changed → atomic push main and v2.1.9/v2.1.9-sources→Draft upload/server SHA and text verification→Apply setting Latest after publishing sources→Anonymous download, group code/sponsorship code/homepage/tutorial and old version protection check.
 
-每次构建并发≤2/≤900秒，每个功能测试≤300秒，长上传不当成功证据。所有新产物E:/项目/Veyra下codex-release-2.1.9-20261115；具体命令/结果/失败/清理按WORKLOG、reports同任务FINAL.json记录。没有独立Reviewer不宣称有。
+The concurrency of each build is ≤2/≤900 seconds, each functional test is ≤300 seconds, and the long upload does not provide evidence of success. All new products are codex-release-2.1.9-20261115 under E:/项目/Veyra; specific commands/results/failures/cleanups are recorded in WORKLOG, reports and task FINAL.json. No independent Reviewer does not claim to have one.

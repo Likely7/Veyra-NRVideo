@@ -1,51 +1,51 @@
-# 采集卡随音乐出现滋滋声：实录定位与修复
+# Capture card sizzles with music: recording location and repair
 
-## 范围与现状
+## Scope and current situation
 
-用户明确授权连接当前 USB3 Video / USB3 Digital Audio 采集卡录音，PS5 保持音乐开启。串流未报告相同噪声。本轮优先处理采集音频，暂停 HDR→SDR 后续工作；不操作游戏、不发布。分支 `codex/user-issues-repair-20260915`，前置提交 `f7bc4eb`。
+The user explicitly authorizes the connection of the current USB3 Video / USB3 Digital Audio capture card for recording, and the PS5 keeps the music on. Streaming does not report the same noise. This round gives priority to capture audio, and pauses HDR → SDR follow-up work; no game operation, no publishing. branch `codex/user-issues-repair-20260915`, pre-submit `f7bc4eb`. 
 
-## 根因证据
+## root cause evidence
 
-1. DirectShow 实际协商 48000 Hz / 16-bit / 双声道，10 ms（480 frame）回调。分别记录原始 PCM、连续 SWR 输出、队列 pull 和送给 WASAPI 的 PCM；最后用 Windows **指定进程** loopback 回录当前测试 Veyra，未记录其他程序/麦克风。
-2. 无效果录音：转换后与 pull 对齐 463 frame 后逐样本一致。增强录音中，pull 与送入 WASAPI 的 PCM 在启动 240 frame 音量渐入后逐样本一致。输入没有过幅削波；不能因该证据宣称用户没有听到噪声。
-3. 原控制器只按音频 PTS 与视频目标偏差调整 `swr_set_compensation`，负补偿不断缩短音频。目标低于实时播放所需的调度缓冲时，原有 20 ms 安全余量被耗尽，每个 10 ms 周期只有约 478～479 frame 可提交。驱动 `IAudioClock` 可在微小耗尽时停住，旧 underrun 计数仍为 0；连续 PCM 文件看不出 Windows 实际插入的间隙。
-4. 修复前独立回录 `logs/audio-buzz-loopback-before-20260915.loopback.f32`：5～20 秒共 96 处前一 frame 幅值超过 0.002、随后双声道突然同时为零的断口；129 个双声道零 frame。断口集中在同一 480-frame 周期边界。启动 1 秒后的 1902 次写入全部观察到 padding=0。
+1. DirectShow actually negotiates 48000 Hz / 16-bit / two-channel, 10 ms (480 frame) callback. Record the original PCM, continuous SWR output, queue pull and PCM sent to WASAPI respectively; finally, use Windows **specified process** loopback to record the current test Veyra, and no other programs/microphones are recorded.
+2. Recording without effects: After conversion, it is consistent sample by sample after aligning with pull 463 frame. In enhanced recording, the pull is consistent sample-by-sample with the PCM fed to WASAPI after activating the 240 frame volume fade. The input is not excessively clipped; this evidence cannot be used to claim that the user hears no noise.
+3. The original controller only adjusts based on audio PTS and video target deviation `swr_set_compensation`, negative compensation continuously shortens the audio. When the target is lower than the scheduling buffer required for real-time playback, the original 20 ms safety margin is exhausted, and only about 478~479 frames can be submitted in each 10 ms period. drive `IAudioClock` Can be stopped on micro-exhaustion, the old underrun count is still 0; continuous PCM files don't see the gaps that Windows actually inserted.
+4. Independent recording before repair `logs/audio-buzz-loopback-before-20260915.loopback.f32`: 5 to 20 seconds, a total of 96 breaks where the amplitude of the previous frame exceeds 0.002, and then the two channels suddenly become zero at the same time; 129 two-channel zero frames. The fractures are concentrated at the same 480-frame period boundary. Padding=0 is all observed for 1902 writes 1 second after startup.
 
-这说明当前实机的一条确切软件缺陷是**同步控制耗尽播放缓冲造成周期性间隙**，不是把音乐振幅限制一下可以解决，也不能靠 swresample 单独离线测试排除。不同录音的音乐内容并不完全相同，不将峰值/RMS 差异当作音质改善量。
+This shows that a definite software defect of the current actual machine is **synchronization control exhausting the playback buffer causing periodic gaps**, which cannot be solved by limiting the music amplitude, nor can it be eliminated by swresample alone offline testing. The music content of different recordings is not exactly the same, and the peak/RMS difference is not regarded as the amount of sound quality improvement.
 
-## 修改
+## Revise
 
-- `include/veyra/sink/CaptureAudioDsp.h`：`captureSafeCorrectionPpm` 将时钟请求与实际音频储备约束结合；储备包含未转换输入、软件 PCM 和端点实际排队，沿用已有启动安全窗（本机 20 ms）。储备不足时限制负补偿并平滑补足；有富余仍允许追赶。安全限制可及时覆盖向下速度斜率，不重建 FIR、不丢 PCM、不加逐块 AGC。
-- `src/sink/CaptureAudioSession.cpp`：接入储备约束，记录 `capture-audio-reserve` 的真实队列值、最低储备、限制状态和 ppm。不把这个调度储备冒充额外视频处理耗时。
-- `tests/integration/AudioWaveformTests.cpp`：增加持续不可能的提前目标、低储备恢复、富余时追赶和正向斜率测试；原实际 FFmpeg 波形连续性测试保留。
-- `include/veyra/diagnostics/CapturePcmRecording.h`、`AudioPcmSource.h`、`WasapiAudioSink.cpp`：显式环境变量 `VEYRA_DIAGNOSTIC_CAPTURE_PCM_PREFIX`（绝对路径）才开启采集源分段诊断；内存上限 20 秒，关闭后落盘，默认不录音。输出 tap 在成功 ReleaseBuffer 后使用自有 staging 内存，绝不访问已释放的 WASAPI 指针。记录保存失败单独警告，不冒充已保存。
+- `include/veyra/sink/CaptureAudioDsp.h`: `captureSafeCorrectionPpm` Combine clock requests with actual audio headroom constraints; the headroom includes unconverted input, software PCM, and endpoint actual queuing, following the existing boot safety window (native 20 ms). When the reserve is insufficient, negative compensation is limited and replenished smoothly; catch-up is still allowed when there is excess. Safety limits cover downward velocity slopes in a timely manner without rebuilding the FIR, without losing PCM, and without adding block-by-block AGC.
+- `src/sink/CaptureAudioSession.cpp`: Access reserve constraints, records `capture-audio-reserve` of real queue values, minimum reserves, throttling status, and ppm. Do not use this scheduling reserve as additional video processing time.
+- `tests/integration/AudioWaveformTests.cpp`: Added persistent impossible advance target, low reserve recovery, surplus time catch-up and forward slope tests; original actual FFmpeg waveform continuity test retained.
+- `include/veyra/diagnostics/CapturePcmRecording.h`, `AudioPcmSource.h`, `WasapiAudioSink.cpp`: Explicit environment variables `VEYRA_DIAGNOSTIC_CAPTURE_PCM_PREFIX`(absolute path) to enable capture source segmentation diagnosis; the memory limit is 20 seconds, and it will be dropped to disk after closing. No recording by default. The output tap uses its own staging memory after a successful ReleaseBuffer and never accesses the released WASAPI pointer. A separate warning will be given if the record fails to be saved, and it will not be pretended to have been saved.
 
-## 已执行验证
+## Verification performed
 
-- `cmd.exe /c out\build\veyra-build-x64-release.cmd`：录音版、修复版构建成功。日志 `logs/audio-buzz-record-build-b-20260915.log`、`logs/audio-buzz-fix-build-20260915.log`。末次仅诊断保存检查的构建见后续记录。
-- `scripts/run-short-test.ps1 -Exe out/build/audio-continuity-repair-20260915/veyra_audio_waveform_tests.exe -TimeoutSeconds 60`：`logs/audio-buzz-waveform-20260915.stdout.log`，51 checks / 0 failures。
-- 同 wrapper 运行 `veyra_capture_audio_tests.exe`，60 秒上限：`logs/audio-buzz-sync-regression-20260915.stdout.log`，exit 0。实际静音 WASAPI，含同步模式切换、80/160/400/900 ms 目标、同源时间偏移、视频重建、真实输入停顿恢复和容量上限；不冒充物理 VRR 验收。
-- 实机增强前后：Veyra 参数 `capture:0:0:0 --nr --no-sr --fg --smoke-seconds 32`；单独进程 loopback 28 秒，上层在进程超时后只终止自有测试进程。实际 NR/NVOF/FG 日志保留。
-- 修复后成功样本 `logs/audio-buzz-loopback-after-b-20260915.*`：5～20 秒的上述断口 **0**、双声道零 frame **0**；启动 1 秒后 1899 次写入 padding=0 次数 **0**，最低 padding 168 frame，中位 486 frame。gain 渐入后 pull/render PCM 仍逐样本一致。日志中实际储备约 20 ms，没有通过停止声音或关闭增强通过测试。
+- `cmd.exe /c out\build\veyra-build-x64-release.cmd`: The recording version and the repaired version were successfully constructed. log `logs/audio-buzz-record-build-b-20260915.log`, `logs/audio-buzz-fix-build-20260915.log`. The construction of the last diagnostic-only save check is shown in the subsequent records.
+- `scripts/run-short-test.ps1 -Exe out/build/audio-continuity-repair-20260915/veyra_audio_waveform_tests.exe -TimeoutSeconds 60`: `logs/audio-buzz-waveform-20260915.stdout.log`, 51 checks / 0 failures. 
+- Run with wrapper `veyra_capture_audio_tests.exe`, 60 second upper limit:`logs/audio-buzz-sync-regression-20260915.stdout.log`, exit 0. Really silent WASAPI with sync mode switching, 80/160/400/900 ms targets, origin time offset, video reconstruction, true input stutter recovery and capacity capping; no fake physical VRR acceptance.
+- Real machine before and after enhancement: Veyra parameters `capture:0:0:0 --nr --no-sr --fg --smoke-seconds 32`;Single process loopback for 28 seconds, the upper layer only terminates its own test process after the process times out. Actual NR/NVOF/FG log retention.
+- Successful sample after repair `logs/audio-buzz-loopback-after-b-20260915.*`: 5~20 seconds above-mentioned break **0**, two-channel zero frame **0**; 1899 times of writing padding=0 after 1 second of startup **0**, the minimum padding is 168 frames, and the median is 486 frames. After the gain fades in, the pull/render PCM is still consistent sample by sample. The actual reserve in the log is about 20 ms, without passing the test by stopping the sound or turning off the boost.
 
-## 失败与边界
+## Failure and boundaries
 
-- 第一轮修复后测试 `audio-buzz-loopback-after-20260915` 被用户另一份 Veyra 占用设备，DirectShow Run 返回 `0x800705AA`，录音为空；**不计通过**。用户关闭后独立重跑 after-b 成功，未强制关闭用户程序。
-- 初始工具误用旧测试名/FFmpeg DirectShow 替代名、cmd 正斜杠路径，均已纠正；失败日志保留。
-- 本机已证实和消除周期性间隙，仍需用户听感确认是否覆盖全部杂音。Windows 进程 loopback 不是耳机/扬声器的声学测量，也不代表其他型号采集卡已全部验收。
-- 旧 underrun 计数无法可靠衡量极短的驱动停钟间隙，本轮不伪造缺失 frame 计数。用独立回录与实际 padding 做证据，新增储备日志供定位。
-- 指定进程回录使用 Windows 官方公开 API，依据：https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/ 。本地工具 `out/audio-process-loopback.cpp` 只用于诊断，不进入应用或便携包。
+- First round of post-fix testing `audio-buzz-loopback-after-20260915` The device is occupied by another copy of Veyra by the user, DirectShow Run returns `0x800705AA`, the recording is empty; **passes will not be counted**. After the user closes the program, independent re-run after-b succeeds and the user program is not forced to close.
+- Initial tool misuse of old test name/FFmpeg DirectShow alternative name, cmd forward slash path, have been corrected; failure log retained.
+- This unit has confirmed and eliminated the periodic gaps, but the user still needs to listen to confirm whether all noise is covered. Windows process loopback is not an acoustic measurement of headphones/speakers, nor does it represent full acceptance of other model capture cards.
+- The old underrun count cannot reliably measure extremely short drive-down gaps, and the current run does not fake missing frame counts. Use independent recording and actual padding as evidence, and add reserve logs for positioning.
+- The specified process loopback uses the official Windows public API, based on: https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/. local tools `out/audio-process-loopback.cpp` For diagnostic use only, does not come in app or carrying case.
 
-## 最终构建与交付
+## final build and delivery
 
-最终构建 `logs/audio-buzz-final-build-20260915.log` exit 0。执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root . -BuildDirectory out/build/audio-continuity-repair-20260915`，46.48 秒 exit 0：`logs/delivery/3c3099c2022d4272a439d63b3062363b/result.json`。覆盖实际 NR/NVOF、原生 4K、播放/控制/图片、H.264/HEVC 4K 2X 导出及音轨；该 gate 的通用采集标签不替代本轮独立实卡录音证据。
+final build `logs/audio-buzz-final-build-20260915.log` exit 0. implement `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root . -BuildDirectory out/build/audio-continuity-repair-20260915`, 46.48 seconds exit 0:`logs/delivery/3c3099c2022d4272a439d63b3062363b/result.json`. Covers actual NR/NVOF, native 4K, playback/control/image, H.264/HEVC 4K 2X export and audio tracks; the gate's generic capture tag does not replace this round of independent real card recording evidence.
 
-可重复录音分析：`python scripts/diagnostics/capture-pcm-audit.py logs/audio-buzz-loopback-before-20260915`，after-b 同命令替换前缀。JSON 结果分别为 `logs/audio-buzz-before-audit-20260915.json`、`logs/audio-buzz-after-audit-20260915.json`。
+Repeatable recording analysis:`python scripts/diagnostics/capture-pcm-audit.py logs/audio-buzz-loopback-before-20260915`, after-b is the same as the command to replace the prefix. The JSON results are `logs/audio-buzz-before-audit-20260915.json`, `logs/audio-buzz-after-audit-20260915.json`. 
 
-候选 `out/build/audio-continuity-repair-20260915/veyra.exe`，SHA256 `912FECDF30FE385BC33F1A6272EF8DF8E695B43F1D76F650AC2B521422CEBF93`。启动入口 `out/start-user-issues-candidate.cmd`，不修改其他桌面入口。运行组件、用户配置、版本号不变；未发布。
+candidate `out/build/audio-continuity-repair-20260915/veyra.exe`, SHA256 `912FECDF30FE385BC33F1A6272EF8DF8E695B43F1D76F650AC2B521422CEBF93`. Start the portal `out/start-user-issues-candidate.cmd`, do not modify other desktop entries. The running components, user configuration, and version numbers remain unchanged; they are not released.
 
-持续漂移：`scripts/run-short-test.ps1 -Exe out/build/audio-continuity-repair-20260915/veyra_capture_audio_tests.exe -Arguments @('--drift-slow') -TimeoutSeconds 150`，`logs/audio-buzz-drift-slow-20260915.stdout.log` exit 0。120 秒合成输入时钟慢 0.1%，实际静音 WASAPI；时差绝对值 P95=4.279 ms、missing=0、仅启动 reset=1、队列高水位89.646 ms，稳态 underrun=0。该数值是软件时钟差，不是声学端到端延迟。
+Continuous drift:`scripts/run-short-test.ps1 -Exe out/build/audio-continuity-repair-20260915/veyra_capture_audio_tests.exe -Arguments @('--drift-slow') -TimeoutSeconds 150`, `logs/audio-buzz-drift-slow-20260915.stdout.log` exit 0. 120 second synthetic input clock 0.1% slower, actually muted WASAPI; absolute value of time difference P95=4.279 ms, missing=0, start-only reset=1, queue high buffer level 89.646 ms, steady state underrun=0. This value is the software clock difference, not the acoustic end-to-end delay.
 
-## 后续唯一任务
+## The only subsequent task
 
-交用户听感验收。本轮不继续扩展颜色或导出功能。
+Submit the user's hearing acceptance. There is no further expansion of color or export capabilities in this round.

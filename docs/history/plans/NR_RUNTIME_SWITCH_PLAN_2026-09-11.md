@@ -1,40 +1,40 @@
-# NR 双运行时切换
+# NR dual runtime switching
 
-用户提供 `E:/Ai/mg/DLSSNR-DLL-Options-310.8.0.0/Community-RTX40-RTX50/nvngx_dlssnr.dll`，要求在软件中选择RTX50原版或RTX40/50社区兼容版。原版保留默认，专业模式提供手动选择；不根据尚未实测的硬件声明自动切换或扩大兼容性承诺。
+User provided `E:/Ai/mg/DLSSNR-DLL-Options-310.8.0.0/Community-RTX40-RTX50/nvngx_dlssnr.dll`, it is required to select the RTX50 original version or the RTX40/50 community compatible version in the software. The original version retains the default, and the professional mode provides manual selection; it does not automatically switch or expand compatibility commitments based on untested hardware statements.
 
-## 输入与边界
+## inputs and boundaries
 
-- 原版：310.8.0.0，165840496字节，SHA256 `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`，NVIDIA签名有效。
-- 用户指定社区版：同版本与大小，SHA256 `984BEE0F775C277D5829B8FD6775D53A7B0F75396C852B3AAF06A18375F81014`，Authenticode `HashMismatch`。这不是有效签名的NVIDIA原件；用户明确选用该文件进行本机接入，不修改或重签名它。
-- 本机RTX5070只验证两版加载、真实NR输出、切换和回退。RTX40实际效果/稳定性未由本机验证。暂不修改已发布0.0.2资产，不把社区DLL加入默认发布白名单或Git。
+- Original version: 310.8.0.0, 165840496 bytes, SHA256 `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`, NVIDIA signature is valid.
+- User-specified community version: same version and size, SHA256 `984BEE0F775C277D5829B8FD6775D53A7B0F75396C852B3AAF06A18375F81014`, Authenticode `HashMismatch`. This is not a valid signed NVIDIA original; the user explicitly selected this file for native access and did not modify or re-sign it.
+- The native RTX5070 only verifies two versions of loading, real NR output, switching and rollback. The actual effect/stability of RTX40 has not been verified by this machine. The released 0.0.2 assets will not be modified for the time being, and the community DLL will not be added to the default release whitelist or Git.
 
-## 实施
+## implement
 
-1. 设置新增Original/Community运行时枚举，旧预设默认Original，新预设保存选择。三入口共用Graph，图片分块和导出同样携带该设置。
-2. 原版目录保持不变，社区版放在其`nr-community/`子目录，均保留文件名`nvngx_dlssnr.dll`。仅NR适配器切换绝对路径，SR/FG/VSR和NGX配置不迁移。
-3. 专业模式加入“NR运行版本”选择，沿用现有玻璃选择器和滚轮只滚页规则。运行中先排空GPU/呈现、释放旧Feature/DLL再重建；缺文件、缺API或初始化失败通过设置事务回退。
-4. 定向测试覆盖预设迁移、两版实际Create/Evaluate与非黑输出、往返切换、缺文件回退，以及社区版视频导出。单次测试上限300秒。执行必要delivery并更新WORKLOG。
+1. Set up a new Original/Community runtime enumeration, the old preset defaults to Original, and the new preset saves the selection. The three entrances share Graph, and image blocking and export also carry this setting.
+2. The original directory remains unchanged, and the community version is placed there`nr-community/`Subdirectories, all retain file names`nvngx_dlssnr.dll`. Only the NR adapter switches the absolute path, and the SR/FG/VSR and NGX configurations are not migrated.
+3. The professional mode adds the "NR running version" option, and follows the existing glass selector and scroll wheel only page scrolling rules. During operation, first drain the GPU/rendering, release the old Feature/DLL, and then rebuild; if there are missing files, missing APIs, or initialization failure, set transaction fallback.
+4. The directional test covers preset migration, actual Create/Evaluate and non-black output of the two versions, round-trip switching, rollback of missing files, and community version video export. The upper limit of a single test is 300 seconds. Perform necessary delivery and update WORKLOG.
 
-## 交付状态
+## delivery status
 
-本机接入和针对性验证完成。专业模式的增强页新增“NR 运行版本”：默认“NVIDIA 原版 · RTX 50”，可选择“社区兼容 · RTX 40/50 实验”。实时状态显示实际生效的版本，关闭NR时显示未运行。选择保存到v9预设，旧v1-v8预设默认原版。切换需要重建管线，存在短暂停顿；初始化失败会回退，不能称为无停顿热切换。
+Native access and targeted verification completed. The enhancement page of professional mode has added "NR running version": the default is "NVIDIA original · RTX 50", and "community compatible · RTX 40/50 experimental" can be selected. The real-time status shows the actual version in effect, and when NR is turned off, it shows that it is not running. Choose to save to v9 preset, the old v1-v8 preset defaults to the original version. Switching requires rebuilding the pipeline and there is a short pause; if initialization fails, it will roll back and cannot be called a pause-free hot switch.
 
-初次交付只更新了 `out/build/release-0.0.2-final/veyra.exe`，遗漏常用入口，用户截图确认打开的仍是旧程序。后续已在旧进程退出后清理标准构建目标并完整重建 `out/build/x64-release/veyra.exe`；现在根目录 `Veyra.cmd` 可直接打开含双运行时选择器的新版。本轮没有更新GitHub或0.0.2发布资产。
+Initial delivery only updated `out/build/release-0.0.2-final/veyra.exe`, missing commonly used entrances, and the user took screenshots to confirm that the old program was still open. Subsequently, the standard build target has been cleaned and completely rebuilt after the old process exits. `out/build/x64-release/veyra.exe`;now root directory `Veyra.cmd` A new version with dual runtime selectors can be opened directly. There are no updates to GitHub or the 0.0.2 release assets this round.
 
-入口补交付：`cmake --build out/build/x64-release --target clean`，随后 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root . -Preset x64-release` 完整174目标exit0，日志 `logs/nr-runtime-default-entry-build.log`。标准入口EXE SHA256 `4AB989BC9223F8EE821CF449CE7A0F2DE14C49F7C3C08E1ECC4299DC411E88D4`。用该EXE再次运行 `python scripts/acceptance/ui-nr-runtime.py out/build/x64-release/veyra.exe runtime_local/nvidia/nr-community/nvngx_dlssnr.dll`，原版/社区往返、缺文件回退和两种窗口布局均PASS，结果 `logs/nr-runtime-switch/1789100030646506400/result.json`。下面隔离构建的完整GPU/导出证据保留，不将不同路径EXE哈希混为一谈。
+Import supplement delivery:`cmake --build out/build/x64-release --target clean`, then `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root . -Preset x64-release` Complete 174 target exit0, log `logs/nr-runtime-default-entry-build.log`. Standard Entry EXE SHA256 `4AB989BC9223F8EE821CF449CE7A0F2DE14C49F7C3C08E1ECC4299DC411E88D4`. Run again with this EXE `python scripts/acceptance/ui-nr-runtime.py out/build/x64-release/veyra.exe runtime_local/nvidia/nr-community/nvngx_dlssnr.dll`, the original/community round trip, missing file fallback and both window layouts are PASS, the results `logs/nr-runtime-switch/1789100030646506400/result.json`. Full GPU/export evidence of the isolated build below is preserved, without conflating different path EXE hashes.
 
-### 修改范围
+### Modify range
 
-- `EnhancementSettings.h`、`EnhanceGraph.h/.cpp`、`DlssNrRuntimeAdapter.cpp`：枚举、独立目录、NR加载和设置合同。
-- `EngineController.cpp`、`EngineControllerImage.cpp`、`VideoExportJob.cpp`：播放/采集共享设置事务、分块图片、视频导出的运行版本传递与回退。
-- `PresetStore.cpp`、`RepairPresetTests.cpp`：v9持久化、旧版迁移、无效枚举拒绝。
-- `SettingsWindow.cpp`、`LiveStatusPanel.h`、`AppShell.cpp`：玻璃选择器、实际状态和 `--nr-community` / `--nr-original` 参数。
-- `CMakeLists.txt`：修复本机MSVC/Ninja头文件依赖识别；`scripts/acceptance/ui-nr-runtime.py`：实际控件切换与回退检查。
-- `AGENTS.md`、本方案和 `WORKLOG.md`：用户指定文件授权、身份与交付证据。
+- `EnhancementSettings.h`, `EnhanceGraph.h/.cpp`, `DlssNrRuntimeAdapter.cpp`: Enums, standalone directories, NR loading and setting contracts.
+- `EngineController.cpp`, `EngineControllerImage.cpp`, `VideoExportJob.cpp`: Play/capture shared settings transaction, chunked pictures, and video export running version delivery and rollback.
+- `PresetStore.cpp`, `RepairPresetTests.cpp`: v9 persistence, legacy migration, invalid enumeration rejection.
+- `SettingsWindow.cpp`, `LiveStatusPanel.h`, `AppShell.cpp`: glass selector, actual status and `--nr-community` / `--nr-original` parameter.
+- `CMakeLists.txt`: Fix native MSVC/Ninja header file dependency recognition;`scripts/acceptance/ui-nr-runtime.py`: Actual control switching and rollback check.
+- `AGENTS.md`, this plan and `WORKLOG.md`: User-specified file authorization, identity and delivery evidence.
 
-### 构建与验证
+### Build and verify
 
-最终EXE SHA256：`6C3723B1E0F3E10BA456905E39F94824A7E650C5E10E28545201DFCE73A75976`。以下均在本机RTX5070完成，单次短测少于300秒。命令从项目根目录运行；`$exe` 表示上方新版EXE绝对路径，`$clip` 表示 `loop/local/fixed_clips/test_av_1080p.mp4` 的绝对路径，旧素材目录名不代表恢复Loop流程。
+Final EXE SHA256:`6C3723B1E0F3E10BA456905E39F94824A7E650C5E10E28545201DFCE73A75976`. The following are all completed on the native RTX5070, and a single short test takes less than 300 seconds. The command is run from the project root directory;`$exe` Indicates the absolute path of the new version of EXE above,`$clip` express `loop/local/fixed_clips/test_av_1080p.mp4` The absolute path, the old material directory name does not represent the recovery loop process.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root . -Preset x64-release -BuildDirectory out/build/release-0.0.2-final
@@ -46,20 +46,20 @@ python scripts/acceptance/ui-nr-runtime.py out/build/release-0.0.2-final/veyra.e
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root . -BuildDirectory out/build/release-0.0.2-final
 ```
 
-- 清理该隔离构建目录的目标后完整重建174个目标成功，日志 `logs/nr-runtime-clean-build.log`。原用户进程未终止。
-- CPU合同81项、预设36组迁移及当前字段往返通过；预设测试使用新临时文件，重跑须换未存在的路径。
-- 社区版播放：`logs/nr-community-second.stdout.log`，Init_Ext/CreateFeature18为 `0x1`、SEH0，239次NR、236次NVOF；保存1920x1080非黑JPEG。
-- UI：`logs/nr-runtime-switch/1789099278517146300/result.json` 为PASS。实际弹出选择器完成社区→原版→缺社区文件拒绝并恢复原版→社区→原版；源保持打开，各成功切换Create为 `0x1`。1280x900、1040x540均能滚动访问，滚轮不改选项，视频像素非黑。
-- 社区SR+NR+FG导出：`logs/nr-community-export.stdout.log` 和MP4。3840x2160、H264+AAC、120fps、24帧；12源帧、11生成帧、1显式CFR补齐帧，不能把补齐帧写成生成帧。
-- 独立导出进程：`logs/nr-community-worker-final.stdout.log`、`logs/export-worker-24872.log`。子进程明确加载社区目录，Init/Create `0x1`、SEH0，导出120源帧且前台继续播放，冻结参数不随前台修改改变，exit0。使用ffprobe检查输出视频与音轨。
-- 最终delivery23项全部通过，43.129秒；`logs/delivery/e39733bf752b414c9fbc06f4c08ef230/result.json`、`logs/nr-runtime-delivery.log`。此项包含原版基线，不替代社区版专项结果。
+- After clearing the targets of the isolated build directory, a complete rebuild of 174 targets was successful, logs `logs/nr-runtime-clean-build.log`. The original user process has not been terminated.
+- There are 81 items in the CPU contract, 36 default groups of migrations, and the current field round trip passed; the default test uses a new temporary file, and re-run must change the path that does not exist.
+- Community version play:`logs/nr-community-second.stdout.log`,Init_Ext/CreateFeature18 is `0x1`, SEH0, 239 times NR, 236 times NVOF; save 1920x1080 non-black JPEG.
+- UI: `logs/nr-runtime-switch/1789099278517146300/result.json` for PASS. The actual pop-up selector completes Community → Original → Missing community file rejects and restores the original → Community → Original; the source remains open, and each successfully switches Create to `0x1`. Both 1280x900 and 1040x540 can be accessed by scrolling, the scroll wheel does not change the options, and the video pixels are not black.
+- Community SR+NR+FG export:`logs/nr-community-export.stdout.log` and MP4. 3840x2160, H264+AAC, 120fps, 24 frames; 12 source frames, 11 generated frames, 1 explicit CFR padded frame, padded frames cannot be written as generated frames.
+- Independent export process:`logs/nr-community-worker-final.stdout.log`, `logs/export-worker-24872.log`. The child process explicitly loads the community directory, Init/Create `0x1`, SEH0, export 120 source frames and continue playing in the foreground, the freezing parameters will not change with the foreground modification, exit0. Use ffprobe to check the output video and audio tracks.
+- In the end, all 23 items of delivery were passed, in 43.129 seconds;`logs/delivery/e39733bf752b414c9fbc06f4c08ef230/result.json`, `logs/nr-runtime-delivery.log`. This item contains the original baseline and does not replace the community version special results.
 
-### 失败与修正
+### Failure and Correction
 
-初次增量构建后的空窗口启动崩溃发生在加载NR之前。调试定位到 `exportJob.poll()` 的wstring析构访问冲突：本机CMake缓存的中文 `/showIncludes` 前缀乱码，Ninja记录头文件依赖为0，设置结构新增字段后 `ExportJobManager.cpp` 没有重编译，造成混合ABI。通过实际 `/c /utf-8 /showIncludes` 编译探针提取原始字节前缀，并完整重建解决；最终该目标记录13个依赖，包含 `EnhancementSettings.h`。调试证据 `logs/nr-ui-exception.log`。强设VSLANG因未安装英文编译资源无效，`/EP`探针和实际编译前缀不同，也未采用；失败日志保留在 `logs/nr-runtime-dependencies-build.log`、`logs/nr-runtime-prefix-build.log`。
+Empty window launch crash after initial incremental build occurs before NR is loaded. Debug locates `exportJob.poll()` Access violation in wstring destructor: native CMake cache for Chinese `/showIncludes` The prefix is garbled, and the Ninja record header file dependency is 0. After setting the new field in the structure `ExportJobManager.cpp` There is no recompilation, resulting in mixed ABI. through actual `/c /utf-8 /showIncludes` The compilation probe extracts the original byte prefix and completely reconstructs the solution; in the end, the target records 13 dependencies, including `EnhancementSettings.h`. Debugging evidence `logs/nr-ui-exception.log`. Forcing VSLANG is invalid because the English compilation resources are not installed.`/EP`The probe is different from the actual compilation prefix and is not used; the failure log is retained in `logs/nr-runtime-dependencies-build.log`, `logs/nr-runtime-prefix-build.log`. 
 
-UI脚本两次早期失败分别是短窗未滚动到控件、日志缓冲尚未刷新，修正为滚动可达和等待真实Applied记录后通过。首次独立导出测试漏传 `--smoke-dual`，没有触发worker，exit1；补齐参数后上述最终测试通过。没有将这些失败解释为社区DLL不兼容。
+The two early failures of the UI script were that the short window did not scroll to the control and the log buffer had not been refreshed. It was corrected to scroll to reach and wait for the real Applied record to pass. The first independent export test leaked `--smoke-dual`, worker, exit1 is not triggered; after completing the parameters, the above final test passes. These failures are not interpreted as community DLL incompatibilities.
 
-### 未验证与下一步
+### Not verified and next step
 
-RTX40硬件的Create/Evaluate、效果、性能和稳定性未执行；本次也未新增实体采集卡/长期测试。图片分块设置传递已接入但未做社区版超大图片专项。下一步唯一验收为RTX40用户使用新版并选择社区兼容运行版本进行实测，收集真实日志。本机通过不代表整个40系列兼容，也不代表社区文件具有有效NVIDIA签名。本次DLL仅留在gitignore本地目录，不提交、不自动发布。
+The Create/Evaluate, effects, performance and stability of RTX40 hardware have not been implemented; there is no new physical capture card/long-term test this time. The picture block setting transfer has been connected but has not been specially designed for the community version of super large pictures. The only next step is for RTX40 users to use the new version and select a community-compatible running version for actual testing and collect real logs. Native pass does not mean that the entire 40 series is compatible, nor does it mean that community files have valid NVIDIA signatures. This DLL is only left in the gitignore local directory and is not submitted or automatically released.

@@ -1,27 +1,27 @@
-# Veyra 2.0.7 发布计划
+# Veyra 2.0.7 Release Plan
 
-用户明确授权将已经交付的 2.0.7-test-r2 包直接发布 GitHub，六群替换五群，在中英文 README 和 Release 添加知识库，完整梳理从 2.0.6 起的变化，主下载区仅 NVIDIA / AMD 两个包。允许普通推送 main / 标签和新 Release；不关机、不代发群消息、不派 Agent。
+The user explicitly authorizes the delivered 2.0.7-test-r2 package to be released directly to GitHub, six groups are replaced by five groups, a knowledge base is added to the Chinese and English README and Release, and the changes from 2.0.6 are completely sorted out. There are only two NVIDIA/AMD packages in the main download area. Allow normal push of main/label and new Release; no shutdown, no group message sending, no Agent dispatch.
 
-## 固定输入
+## Fixed input
 
-- 起点本地 main `67ab6960ead21c2917a7b05ad6676a8bb0d17f20`；隔离分支 `codex/release-2.0.7-20261013`，工作树 `E:/项目/Veyra/worktrees/release-2.0.7-20261013`。
-- 已验完整包 `E:/项目/Veyra/test-packages/test-2.0.7-refresh-20261012/`。NVIDIA SHA256 `3105d62545a76b6e971c1e32f094bb312d5af22332e310c93c19f28550fd9036`；AMD `24ea0ed5f8ce6a65d3769e946a870c2eda3383c30864ead612fc3af673b46a2d`；应用 `6fd35109d3c668f51fd7ce1609c8176e164227e2510473ef5a6276a34b1d713d`。
-- 原样晋级，只改外部下载文件名为 `Veyra-2.0.7-{NVIDIA,AMD}-win64-portable.zip`，ZIP 字节及全部包内文件保持。内部显示 2.0.7-test-r2、PE 2.0.7.0 在发布说明明示，不重新编译、修改 manifest 或假称包内为另一个版本。
-- 新六群原图逐字节复制 `docs/images/2.0.7/community-group.png`，SHA256 `a237d642efbe3e83294b607cf2ae2937f51f63549eddd356f819481606647844`；图示 10 月 19 日前有效。原微信赞助图、Discord、Ko-fi 和两图 width220 保留。软件内支持入口原本打开在线 README，因此不需修改软件。
-- 知识库使用用户给定完整飞书 URL，描述来自用户提供的“四个群聊汇总”。web 工具不可访问该页面，不冒称读过库内文档。
+- Starting point local main `67ab6960ead21c2917a7b05ad6676a8bb0d17f20`;Isolate branch `codex/release-2.0.7-20261013`, working tree `E:/项目/Veyra/worktrees/release-2.0.7-20261013`. 
+- Complete package verified `E:/项目/Veyra/test-packages/test-2.0.7-refresh-20261012/`. NVIDIA SHA256 `3105d62545a76b6e971c1e32f094bb312d5af22332e310c93c19f28550fd9036`; AMD `24ea0ed5f8ce6a65d3769e946a870c2eda3383c30864ead612fc3af673b46a2d`;application `6fd35109d3c668f51fd7ce1609c8176e164227e2510473ef5a6276a34b1d713d`. 
+- Upgrade as it is, only change the name of the external download file `Veyra-2.0.7-{NVIDIA,AMD}-win64-portable.zip`, ZIP bytes and all files in the package are retained. Internally, 2.0.7-test-r2 and PE 2.0.7.0 are shown in the release notes. The release notes do not recompile, modify the manifest or pretend that the package is another version.
+- The original image of the new six groups is copied byte by byte `docs/images/2.0.7/community-group.png`, SHA256 `a237d642efbe3e83294b607cf2ae2937f51f63549eddd356f819481606647844`;Image valid until October 19th. The original WeChat sponsored pictures, Discord, Ko-fi and the two pictures width220 are retained. The software supports the original opening of the online README portal, so there is no need to modify the software.
+- The knowledge base uses the complete Feishu URL given by the user, and the description comes from the "summary of four group chats" provided by the user. Web tools cannot access this page and do not pretend to have read the documentation in the library.
 
-## 执行
+## implement
 
-1. 独立 `archives/release-2.0.7-20261013/start.json` 固定 69 旧工作树 / 509 脏文件、分支 tip、原交付 ZIP 和原群图；增量 bundle 已 verify；旧 v2.0.6 Release API 回执保留。
-2. 对照 `v2.0.6..67ab696` 所有非 merge 提交、最终产品 diff、对应验收文档整理双语说明。区分最终保留、被撤回、仍未解决和历史测试，不重复宣传 2.0.6 已发布收益。VFG 混合是本项目最新研究的分配策略，底层仍为 NVIDIA 模型、逐子帧推理；XeSS 改善有限、有成本。
-3. README 更新当前版本、下载、最新变化、知识库及六群，其余内容尽量保持。追加本版报告、构建/对应源码入口和 WORKLOG，不改产品实现、UI频率、优先级、DLL/模型/驱动或用户配置。
-4. 校验原 ZIP SHA/CRC/全 payload manifest、运行组件清单与已通过四次真实解压启动回执相符；原应用源码/FFmpeg源哈希和版本边界保持。无产品修改，不重跑无根据的性能测试。
-5. 主 Release `v2.0.7` 只有两个用户包。单独非 latest 源码归档 `v2.0.7-sources` 提供原样应用源码及新的 zlib-enabled patched FFmpeg 源；未改的完整依赖源码直接链接 v2.0.6 既有资产。保留 GPL/AGPL/LGPL 对应源码、构建和重链接材料访问，不把 SDK/runtime/模型上传源码 Git。源码归档说明与主正文互链。
-6. 干净发布分支合入本地 main，确保产品树与已验起点相同。普通 atomic 推送仅 nrvideo/main、v2.0.7、v2.0.7-sources；标签绑定发布文档提交。先草稿上传、服务器大小/digest/正文核对，通过后正式发布主版本为 latest，源码归档非 latest。
-7. 复核远端 main/标签、主资产恰两项、所有下载/六群/赞助/知识库入口与原 QR SHA。不强行称飞书登录页可读。保全旧 release / 旧包 / 其它工作树；生成真实发布回执和 <=1000 字可供用户转发群公告。
+1. independent `archives/release-2.0.7-20261013/start.json` Fixed 69 old working tree / 509 dirty files, branch tips, original delivery ZIP and original swarm graph; incremental bundles verified; old v2.0.6 Release API receipts retained.
+2. control `v2.0.6..67ab696` Bilingual instructions for all non-merge submissions, final product diffs, and corresponding acceptance documents. Distinguish between final reserved, withdrawn, unresolved, and historical tests without duplication of publicity for 2.0.6 released earnings. VFG hybrid is the latest allocation strategy studied in this project. The bottom layer is still an NVIDIA model and subframe-by-subframe reasoning; XeSS improvements are limited and costly.
+3. README updates the current version, downloads, latest changes, knowledge base and six groups, and keeps the rest of the content as much as possible. This version of the report, build/corresponding source code entry and WORKLOG will be added without changing the product implementation, UI frequency, priority, DLL/model/driver or user configuration.
+4. Verify that the original ZIP SHA/CRC/full payload manifest and running component list are consistent with the four real decompression startup receipts; the original application source code/FFmpeg source hash and version boundaries are maintained. No product modifications, no re-running unfounded performance tests.
+5. Main Release `v2.0.7` There are only two user packages. Separate non-latest source code archive `v2.0.7-sources` Provide the original application source code and the new zlib-enabled patched FFmpeg source; the unmodified complete dependency source code directly links to the existing assets of v2.0.6. Keep GPL/AGPL/LGPL corresponding source code, build and relink material access, and do not upload the SDK/runtime/model to source code Git. Source code archiving instructions are linked to the main text.
+6. The clean release branch is merged into the local main, ensuring that the product tree is the same as the verified starting point. Ordinary atomic push is only nrvideo/main, v2.0.7, v2.0.7-sources; tag binding release document submission. First upload the draft and check the server size/digest/text. After passing, the main version will be officially released as latest, and the source code archive will not be latest.
+7. Review the remote main/tag, exactly two main assets, all downloads/six groups/sponsored/knowledge base entries and the original QR SHA. Do not force the Feishu login page to be readable. Preserve old releases/old packages/other working trees; generate real release receipts and <=1000 words for users to forward group announcements.
 
-## 不能包装成完成
+## cannot be packaged as complete
 
-NV 长期显存增长未根治；BMD 黑屏与用户 HDR 闪黑候选需实机复测；边缘神盾四肢/栏杆残差；AMD/Intel 实卡和屏幕延迟未全面验收。扩展 NR+DLSS 热切换回放仍超时，原 2.0.7 同场也复现；定向回归通过不等于全部检查全绿。内部测试标识保留是“直接这个包”的实际结果。
+NV long-term memory growth has not been cured; BMD black screen and user HDR flash black candidates need to be retested on real machines; edge Aegis limbs/railing residuals; AMD/Intel real cards and screen delays have not been fully accepted. Extended NR+DLSS hot switch playback still times out, and the original 2.0.7 version also reappears; passing directional regression does not mean that all checks are fully green. Internal test identification retention is the actual result of "directly this package".
 
-本轮所有新增产物在 `E:/项目/Veyra/{archives,logs,tmp,reports,releases}/release-2.0.7-20261013/`。实际远端回执以该任务 logs / reports 为准，完成前不称已发布。
+All new products in this round are in `E:/项目/Veyra/{archives,logs,tmp,reports,releases}/release-2.0.7-20261013/`. The actual remote receipt is subject to the logs/reports of the task and is not considered published until it is completed.

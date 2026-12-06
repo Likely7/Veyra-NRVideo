@@ -1,44 +1,44 @@
-# 项目整理执行记录（2026-10-27）
+# Project Compilation and Execution Records (2026-10-27)
 
-用户明确授权按 PROJECT_MAINTENANCE_PLAN_2026-10-27.md 执行 1–4 全部工作：产物清理、分支/工作树收拢、文档归档、按职责整理桥接与 QML。此授权覆盖这些明确范围内的历史“只做方案/不删除/不改产品结构”限制；Lecram继续暂停，运行组件/模型/驱动与真实配置不改，正式发行资产和对应源码保护。不推送或发布。
+The user is explicitly authorized to perform all tasks 1–4 as per PROJECT_MAINTENANCE_PLAN_2026-10-27.md: product cleanup, branch/work tree collapse, document archiving, bridging and QML organized by responsibility. This authorization covers the historical "only plan/no deletion/no change of product structure" restrictions within these clear scopes; Lecram continues to be suspended, the running components/models/drivers and real configurations are not changed, and the assets are officially released and the corresponding source code is protected. Not pushed or published.
 
-施工在既有E盘树，分支 `codex/project-maintenance-20261027`，基线 main `7bf02d4`。通过构建/回归后本地整合回main。单Agent、MSVC构建并发2、每个测试≤300秒；产物统一E盘。
+Construction on existing E disk tree, branches `codex/project-maintenance-20261027`, baseline main `7bf02d4`. Local integration back to main after build/return. Single Agent, MSVC build concurrency 2, each test ≤300 seconds; the product is on the same E disk.
 
-## 续接入口
+## Continuation entry
 
-- 实际操作/恢复清单：`E:/项目/Veyra/reports/project-maintenance-execution-20261027`。
-- Git bundle、脏文件原字节、退休产物证据：`E:/项目/Veyra/archives/project-maintenance-execution-20261027`。
-- 当前可复用构建：`E:/项目/Veyra/build/claude-screen-recording-20261022`。
-- 保留正式版本：`E:/项目/Veyra/releases` 中2.0.7及以后正式资产/源码；当前2.1.1供体先保留。
+- Hands-on/recovery checklist:`E:/项目/Veyra/reports/project-maintenance-execution-20261027`. 
+- Git bundle, raw bytes of dirty files, retired product evidence:`E:/项目/Veyra/archives/project-maintenance-execution-20261027`. 
+- Current reusable builds:`E:/项目/Veyra/build/claude-screen-recording-20261022`. 
+- Keep the official version:`E:/项目/Veyra/releases` Official assets/source code in 2.0.7 and later; current 2.1.1 donors will be retained first.
 
-## 进度
+## schedule
 
-1. 已重新检查当前main基线和进程；未发现运行中的Veyra或构建进程。
-2. 已保存全部609引用、101工作树状态；6脏树516条状态原始字节ZIP逐条SHA核验；source-before.bundle已verify并覆盖全部原引用。
-3. 退休产物先保全脚本/配置/日志/源码记录及应用EXE。首次准备检查发现六个旧构建内有runtime junction，拒绝按普通目录处理；已改为记录链接目标、剪枝不遍历。执行时只删除已验证的链接入口，绝不递归其目标。
-4. 退休产物证据ZIP341,177,909字节，保存12,160份文件并逐SHA验证；cleanup_native.ps1复核54,827文件身份/mtime/size后删除43目录，E卷空闲增加24,123,240,448字节。此为删除阶段读数，整体净变化另计。
-5. retire_native.ps1先核对bundle各tip、实际HEAD/工作树状态和ignored清单，移除89个E盘干净工作树，122个旧分支引用退休到bundle。带独有忽略内容的C盘树、6脏树、Lecram两线和Codex托管的脱离分支树保留；发行标签和远端refs不动。初次JSON解析大小写冲突在执行前失败，改为大小写敏感Hashtable后完成；没有绕过安全移除。
+1. Current main baseline and processes rechecked; no running Veyra or build processes found.
+2. All 609 references and 101 working tree states have been saved; 6 dirty trees and 516 states have original byte ZIP SHA verification one by one; source-before.bundle has been verified and all original references have been overwritten.
+3. For retired products, first preserve scripts/configurations/logs/source code records and use EXE. The first preparation check found that six old builds contained runtime junctions and refused to be processed as ordinary directories; they have been changed to record link targets and prune without traversing. During execution, only verified link entries are deleted and their targets are never recursed.
+4. The retired product evidence ZIP is 341,177,909 bytes, and 12,160 files are saved and verified by SHA one by one; cleanup_native.ps1 reviews 54,827 file identities/mtime/size and deletes 43 directories, and the E volume is idle by 24,123,240,448 bytes. This is the deletion phase reading, and the overall net change is additional.
+5. retire_native.ps1 first checks each tip of the bundle, the actual HEAD/working tree status and the ignored list, removes 89 clean working trees on drive E, and retires 122 old branch references to the bundle. C drive trees with unique ignored content, 6 dirty trees, Lecram two lines and Codex hosted detached branch trees are retained; release tags and remote refs are unchanged. The initial JSON parsing case conflict failed before execution and was completed after changing to a case-sensitive Hashtable; no security removal was bypassed.
 
-## 文档完成
+## Document completed
 
-- 611份历史文档/原规则移入history；计划、报告、发行、规则、状态及日志分类，PATH_MAP.json记录旧→新，Markdown相对链接修正。8个此前已失效的旧运行产物链接明确标注为退休路径，不伪造原件；当前及历史链接检查无缺失目标。
-- 当前根AGENTS约7KiB，WORKLOG改为短日志，CURRENT_STATUS只保留当前事实；README/DEVELOPMENT/ARCHITECTURE/BRANCH_ARCHIVE提供日常入口。
-- 从原文档纠偏分支保留10/20用户确认：NV显存增长已解决、AMD用户实测无问题；不扩张成本轮新增硬件验证。
-- 历史guard/start和GPL对应源码/运行组件保留，桌面共用Git库不迁移。
+- 611 historical documents/original rules are moved into history; plans, reports, releases, rules, status and log classifications, PATH_MAP.json records old → new, and Markdown relative links are corrected. The 8 previously expired old running product links are clearly marked as retirement paths, and the originals are not forged; the current and historical links are checked for missing objects.
+- The current root AGENTS is about 7KiB, WORKLOG is changed to a short log, CURRENT_STATUS only retains the current facts; README/DEVELOPMENT/ARCHITECTURE/BRANCH_ARCHIVE provides daily entry.
+- Retain 10/20 user confirmations from the original document correction branch: NV memory growth has been resolved, and there are no problems in actual testing by AMD users; there will be no expansion of new hardware verification in this round.
+- Historical guard/start and GPL corresponding source code/running components are retained, and the desktop shared Git library will not be migrated.
 
-## 代码完成与构建
+## Code completion and build
 
-- QmlPlayerBridge.cpp从9233行拆为约640行的启动/生命周期接线、原私有状态头和14个独立领域编译单元；公开头未改。硬件缓存仍单一定义，GDI+初始化仍单一实例。
-- DialogHost从2277行拆为约134行路由、统一DialogLayer和各来源/设置对话框，宿主依赖显式传入；原VTextField兼容入口保留。
-- ProPage从3213行降到约2144行，提取显示/音频面板、呈现行、性能球、状态与加层控件，保留原ProPage兼容类型及HDR观测可见性合同。
-- 翻译提取器读取桥接子目录和私有头，2681条翻译及三种语言逐项一致；681个桥接方法体逐项SHA相同，QML文案和objectName集合一致。
-- 首次编译发现共享ensureGdiplus仍在字幕匿名命名空间，已改成私有声明+唯一外部定义；未复制初始化或修改方法体。修复后产品构建52.7秒通过，随后10目标构建23.2秒通过。日志logs/codex-project-maintenance-20261027/build-*。
-- 自动迁移校验发现三条objectName被宽泛host替换误改，已改为只重命名词法标识符、保护字符串和成员字段，恢复全部原名字；最终QML/结构检查重新通过。
+- QmlPlayerBridge.cpp is split from 9233 lines into about 640 lines of startup/life cycle wiring, original private status headers and 14 independent field compilation units; the public headers remain unchanged. The hardware cache is still a single definition, and the GDI+ initialization is still a single instance.
+- DialogHost is split from 2277 lines into about 134 lines of routing, unified DialogLayer and various source/setting dialog boxes. Host dependencies are explicitly passed in; the original VTextField compatible entry is retained.
+- ProPage has been reduced from 3213 lines to approximately 2144 lines, and the display/audio panel, presentation line, performance ball, status and overlay controls have been extracted, and the original ProPage compatible types and HDR observation visibility contracts have been retained.
+- The translation extractor reads the bridge subdirectory and private header, and 2681 translations and three languages are consistent item by item; 681 bridge method bodies are the same SHA item by item, and the QML copy and objectName set are consistent.
+- The first compilation found that the shared ensureGdiplus was still in the subtitle anonymous namespace and had been changed to private declaration + unique external definition; the method body was not copied or modified. After the fix, the product build passed in 52.7 seconds, and the subsequent 10-target build passed in 23.2 seconds. Logs logs/codex-project-maintenance-20261027/build-*.
+- The automatic migration verification found that three objectNames were mistakenly changed by broad host replacement. They have been changed to rename only lexical identifiers, protected strings and member fields, and all original names have been restored. Finally, the QML/structure check passed again.
 
-## 实际验证
+## Actual verification
 
-- run_checks.py共16组通过；QtQuick为117通过/0失败/1跳过；UI/翻译/修复合同、效果链、异步显示查询、预设/配置、呈现/预览/几何、采集能力与播放列表检查均通过。Playlist最初夹具漏传新目录exit2，按工具合同补齐后通过，初次JSON保留。
-- ui-renderer-default.py用单一任务运行目录和私有配置完成四次真实启动，软件/GPU/兼容重启和已选SR模型保存恢复通过，无QML错误。
-- 最终shell_check在软件/GPU各模式打开五页签、十对话框，完成37%NR比例预设保存→改值→恢复并核对效果仍关闭，无创建/绑定错误；截图已查看。整个流程不连接采集卡或真实串流主机。
-- 软件/GPU两次私有配置文件播放各实际呈现290帧，退出0、无QML/D3D错误，配置哨兵保留。没有重复实卡采集或NR/GPU全硬件推理/性能测试，相关引擎与运行库未改。
-- 当前状态和保护项最终检查、主线整合及最终空间读数见同任务FINAL.json；后续仅收尾文档，不扩大产品范围。
+- A total of 16 groups of run_checks.py passed; QtQuick passed 117/0 failed/1 skipped; UI/translation/repair contract, effect chain, asynchronous display query, preset/configuration, rendering/preview/geometry, capture capability and playlist checks all passed. The initial fixture of the Playlist missed the transmission of the new directory exit2. It was passed after being completed according to the tool contract, and the initial JSON was retained.
+- ui-renderer-default.py has completed four real starts using a single task running directory and private configuration. The software/GPU/compatible restart and the selected SR model save and restore passed without QML errors.
+- Finally, shell_check opens five tabs and ten dialog boxes in each software/GPU mode, and completes the 37% NR ratio preset saving → changing the value → restoring and checking that the effect is still closed, and there is no creation/binding error; the screenshot has been viewed. The entire process does not connect to the capture card or real streaming host.
+- The software/GPU's two private configuration file playbacks actually rendered 290 frames each, exited at 0, had no QML/D3D errors, and the configuration sentinel was retained. There is no duplication of real card capture or NR/GPU full hardware inference/performance testing, and the relevant engines and runtime libraries have not been changed.
+- The current status and final inspection of protection items, mainline integration and final space reading are in the same task FINAL.json; the follow-up will only close the document and will not expand the product scope.

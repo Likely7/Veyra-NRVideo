@@ -1,38 +1,38 @@
-# E1 Feature18 动态输入尺寸实验
+# E1 Feature18 Dynamic input size experiment
 
-## 实测结论与实现决定
+## Measurement conclusions and implementation decisions
 
-本机RTX5070/616.56上，NVIDIA原版310.8.0.0与Lecram310.8.3.0都接受最大1920×1080创建后更小的Evaluate子区域。85/70/55/40%尺寸均实际写出图像，区域外写入0、D3D12 debugErrors0、GetDeviceRemovedReason=S_OK，恢复1920×1080后与独立原生尺寸实例输出相同。
+On the native RTX5070/616.56, both NVIDIA original 310.8.0.0 and Lecram310.8.3.0 accept a smaller Evaluate sub-area after creation of a maximum of 1920×1080. The image is actually written in 85/70/55/40% size, and 0, D3D12 debugErrors0, and GetDeviceRemovedReason=S_OK are written outside the area. After restoring to 1920×1080, the output is the same as the independent native size instance.
 
-**但缩小后并不与按相同小尺寸Create的实例像素等价。** 两个运行库、四种组合结果一致；修改Create尺寸参数字段也不能消除差异。3b优先使用按实际尺寸创建的有界实例，而不把最大实例动态子区域当作现有固定尺寸档位的等价替代。这个选择保证后续可以对照现有尺寸合同；E1仅证明本机接口/资源行为，未证明自然素材/HDR/其他GPU的动态画质或长稳。
+**But the reduction is not equivalent to the instance pixels created at the same small size. ** The results of the two runtime libraries and four combinations are consistent; modifying the Create size parameter field cannot eliminate the differences. 3b prefers using bounded instances created at their actual size, rather than treating the maximum instance dynamic sub-region as an equivalent replacement for existing fixed-size bins. This choice ensures that the existing size contract can be compared in the future; E1 only proves the native interface/resource behavior, and does not prove the dynamic image quality or long-term stability of natural materials/HDR/other GPUs.
 
-## 试验设计
+## experimental design
 
-测试程序`tests/perf/NrDynamicSizeExperiment.cpp`仅调用产品NgxCoreHost、DlssNrRuntimeAdapter和类型化参数定义；没有修改运行库。作者生成RGB渐变/棋盘RGBA8代理输入，零运动/深度，输出先写哨兵色。每档5次Evaluate、切档Reset；尺寸顺序1920→1632→1344→1056→768→1920，16:9高度取偶数。每档独立创建同尺寸参照、相同输入/参数/5次Evaluate。
+test procedure`tests/perf/NrDynamicSizeExperiment.cpp`Only the products NgxCoreHost, DlssNrRuntimeAdapter and typed parameter definitions are called; the runtime library is not modified. The author generates RGB gradient/checkerboard RGBA8 proxy input, zero motion/depth, and output writes sentinel color first. Evaluate and reset each gear 5 times; the size sequence is 1920→1632→1344→1056→768→1920, and the 16:9 height is an even number. Each file independently creates the same size reference, the same input/parameters/Evaluate 5 times.
 
-四组合：只改subrect/同时改尺寸字段 × 最大尺寸纹理/实际尺寸纹理。两个运行库共8个独立进程；每个≤180s。最大尺寸起点及恢复两处不同字节0，为参照确定性检验。精确参照验收失败的进程保留exit1，**不把这些日志改成PASS**。
+Four combinations: change only subrect/change size field at the same time × maximum size texture/actual size texture. There are a total of 8 independent processes in the two runtime libraries; each takes ≤180s. The starting point of the maximum size and the recovery of two different byte 0s are reference deterministic tests. Exactly refer to the process that failed the acceptance and retain exit1, **Do not change these logs to PASS**.
 
-每组像素读取/CPU fence等待只存在于本测试程序，不是产品播放性能。v1先查返回值/像素，v2补充Evaluate本身前后GPU timestamp；v2每档仅报告最后一次Evaluate诊断样本，不当稳态P95或正式收益。
+Each group of pixel reading/CPU fence waiting only exists in this test program, not the product playback performance. v1 first checks the return value/pixel, and v2 supplements the GPU timestamp before and after Evaluate itself; v2 only reports the last Evaluate diagnostic sample in each file, not the steady-state P95 or official income.
 
-## 观测
+## observation
 
-| 输入维度 | 子区域尺寸 | 与同尺寸独立实例不同字节数 | RGBA平均绝对差（0–255） | 子区域外写入 |
+| input dimensions | subarea size | Different bytes than standalone instances of the same size | RGBA mean absolute difference (0–255) | Writing outside subregion |
 |---|---|---:|---:|---:|
 | 100% | 1920×1080 | 0 | 0 | 0 |
 | 85% | 1632×918 | 2,057,215 | 0.388186 | 0 |
 | 70% | 1344×756 | 1,406,047 | 0.397265 | 0 |
 | 55% | 1056×594 | 879,524 | 0.398506 | 0 |
 | 40% | 768×432 | 446,270 | 0.376668 | 0 |
-| 恢复100% | 1920×1080 | 0 | 0 | 0 |
+| Recovery 100% | 1920×1080 | 0 | 0 | 0 |
 
-Lecram subrect/full的v2 GPU诊断样本：100%6.31024ms、85%5.09088、70%3.75014、55%3.17386、40%2.43677、恢复100%6.11018；小尺寸独立实例分别5.89414/4.79578/3.46461/3.03728/2.76026/6.05152。其他组合原始值在CSV。频率自动变化、样本短，不用这些数计算发布性能百分比。
+Lecram subrect/full v2 GPU diagnostic samples: 100%6.31024ms, 85%5.09088, 70%3.75014, 55%3.17386, 40%2.43677, recovery 100%6.11018; small independent instances are 5.89414/4.79578/3.46461/3.03728/2.76026/6.05152 respectively. Other combined original values are in CSV. The frequency changes automatically and the sample is short. These numbers are not used to calculate the release performance percentage.
 
-## 身份、命令和证据
+## Identity, orders and evidence
 
-- Lecram SHA256 `F95FEB54137EA11979F9B4EC4F00AFD84B5C98A5624D3388FBF6A87714A39FCC`，现有已授权社区原字节。
-- 原版 SHA256 `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`。
-- `nr-build.py E1 build-E1-v1/v2/v3 veyra_nr_dynamic_size_experiment` 均exit0；v2加拒绝录制discard，v3加GPU timestamp，不是修饰模型输出。
-- `nr-e1.py E1-v1`及`E1-v2`顺序完成，两个summary JSON在`E:/项目/Veyra/logs/perf-nr-20261004/`。
-- 各`E1-v2-{Lecram|original}-{subrect|dimensions}-{full|small}`目录含原始console/engine/observations.csv/result.json及逐档dynamic/reference RGBA。EXE SHA/命令/运行库身份由driver记录。
+- Lecram SHA256 `F95FEB54137EA11979F9B4EC4F00AFD84B5C98A5624D3388FBF6A87714A39FCC`, the existing authorized community original bytes.
+- Original SHA256 `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`. 
+- `nr-build.py E1 build-E1-v1/v2/v3 veyra_nr_dynamic_size_experiment` Both exit0; v2 plus reject recording, v3 plus GPU timestamp, not modified model output.
+- `nr-e1.py E1-v1`and`E1-v2`Completed sequentially, the two summary JSONs are in`E:/项目/Veyra/logs/perf-nr-20261004/`. 
+- each`E1-v2-{Lecram|original}-{subrect|dimensions}-{full|small}`The directory contains the original console/engine/observations.csv/result.json and file-by-file dynamic/reference RGBA. EXE SHA/command/runtime identity is recorded by the driver.
 
-未测低于768×432、4K/8K/HDR与其他显卡。不能由“40%成功”外推任何小源的40%都安全，也不能由debugErrors0宣称画质通过。
+Not tested below 768×432, 4K/8K/HDR and other graphics cards. It cannot be extrapolated from "40% success" that 40% of any small source is safe, nor can it be declared that the image quality is passed by debugErrors0.

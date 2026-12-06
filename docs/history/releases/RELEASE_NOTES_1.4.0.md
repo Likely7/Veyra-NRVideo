@@ -1,201 +1,201 @@
-# Veyra 1.4.0 — 相对公开发布的 1.3.0 的完整变更
+# Veyra 1.4.0 - Complete changes from the publicly released 1.3.0
 
-> 状态：**本地构建的测试包**，供发布前人工验收。未推送、未发布、未上传 Release。
-> 相对基线：公开发布的 **1.3.0**（tag `v1.3.0`）；中间给粉丝测的 1.3.1beta / 1.3.2beta1-4
-> 都是测试包，不是公开发布。本文件按**功能区**汇总 1.3.0 到现在的 137 个提交。
+> Status: **Locally built test package** for manual acceptance before release. Not pushed, not released, not uploaded Release.
+> Relative baseline: Publicly released **1.3.0** (tag `v1.3.0`); 1.3.1beta / 1.3.2beta1-4 for fans testing in the middle
+> These are test packages and are not released to the public. This document summarizes 137 commits from 1.3.0 to the present by **ribbon**.
 
-## 1. 色彩页（本轮最大项，全新功能）
+## 1. Color page (the biggest item in this round, brand new function)
 
-一条**全浮点、源头侧、单一融合 pass**的调色链，位置在所有效果器（超分/NR/补帧）之前：
+A **full floating point, source side, single fusion pass** color chain, positioned before all effects (super resolution /NR/ frame generation):
 
-- **总开关**：关闭时这条链**不存在**（不建表、不采样、零开销），开启但参数全中性时与旧链路
-  **逐字节一致**（GPU 契约测试逐像素验证过）；
-- **面板**（按 Lightroom 的观感与手感做的，UI 返工五批）：
-  - 亮/颜色：曝光、对比度、高光、阴影、白色、黑色、色温（蓝↔黄渐变轨道）、色调（绿↔品红）、
-    自然饱和度/饱和度（蓝→绿→黄→红）；滑块**双击复位 / Home 复位 / Alt 拖动精修**；
-  - **曲线**：真编辑器——网格画布 + 可拖控制点（含**两端黑/白场点，x/y 都能拖**）+ RGB/红/绿/蓝通道 +
-    “拉平”；插值是**单调三次样条**（Fritsch–Carlson，过点、C1 连续、不过冲、不反转），
-    预览与烘焙**同一个函数**；
-  - **混色器**：8 色系色点条，选中色系的**色相/饱和度/明亮度三根滑块同时显示**；“黑白”是一个开关，
-    打开后画面转单色并出现该色系的“黑白”滑块。色带在**显示参考域**匹配（修掉了“调红色色相把脸也带走”：
-    线性光 HSV 会把肤色从橙拉向红），半宽 32° + smoothstep 过渡；
-  - **颜色分级**：四个色轮（阴影/中间调/高光/全局，色相-饱和度圆盘 + 明亮度条 + H/S/L 读数），
-    双击复位该区；分区标题**吸顶**，滚动时不会被切一半；
-  - **校准**：阴影色调 + 三原色色相/饱和度；
-  - **LUT**：`.cube` 1D/3D 导入（校验后复制到 `runtime_local/luts`，写 manifest 含 SHA-256）、
-    强度、输入空间（Cineon Log / sRGB / PQ）；**输入空间与内容域不匹配会被拒绝并提示**，
-    不再静默乱套；
-  - **分组“眼睛”**：每一组可临时停用（烘焙时按中性处理、**数值保留**），用于 A/B 某一组到底起了什么作用；
-  - **一键还原 / 撤销 / 重做**（32 步历史）、**复制 / 粘贴**色彩设置、**按住看原图**
-    （用中性调色实现，不重建管线）；
-- **命名色彩预设**：保存/应用/删除 + `.vpcolor` 导出/导入（schema v19；旧文件按版本号继续可读）；
-- **输出抖动**：进 8 位（1/255）与 10 位（1/1023）前加 TPDF 抖动，把量化误差变成噪声。
-  实测：`contrast=-100` 压过的灰阶斜坡，最长连续相同码值 **16 px → 5 px**；
-- **HDR**：调色在线性域、tone mapping **之前**（+1 EV 与独立 BT.2390 参考的误差 PQ 0.0012 / HLG 1.0e-5）；
-  HDR 导出把源的 MaxCLL/MaxFALL 原样写进 `clli`；调色开启时**明确警告“未重算”**（不静默写错元数据）；
-- **三入口一致**：截图 vs 导出帧 PSNR **51.9 dB**（调色开）/ **50.3 dB**（关）。
+- **Master switch**: When it is closed, this link **does not exist** (no table creation, no sampling, zero overhead). When it is opened but the parameters are all neutral, it will be the same as the old link.
+  **Byte-by-byte consistency** (verified pixel-by-pixel by GPU contract testing);
+- **Panel** (made according to the look and feel of Lightroom, UI reworked in five batches):
+  - Brightness/Color: Exposure, Contrast, Highlights, Shadows, White, Black, Color Temperature (Blue↔Yellow Gradient Track), Hue (Green↔Magenta),
+    Vibrance/Saturation (Blue→Green→Yellow→Red); Slider**Double-click to reset/Home to reset/Alt to drag for refinement**;
+  - **Curve**: True editor - grid canvas + draggable control points (including **black/white points at both ends, x/y can be dragged**) + RGB/red/green/blue channel +
+    "Flattening"; interpolation is **monotone cubic spline** (Fritsch–Carlson, through point, C1 continuous, no overshoot, no inversion),
+    Preview and baking **same function**;
+  - **Color Mixer**: 8-color color point bar, the **hue/saturation/brightness three sliders of the selected color system are displayed at the same time**; "Black and White" is a switch.
+    After opening, the screen turns to monochrome and the "Black and White" slider of that color system appears. The color band matches the **display reference domain** (removes the "red hue and takes away the face":
+    Linear light HSV will pull skin color from orange to red), half-width 32° + smoothstep transition;
+  - **Color Grading**: Four color wheels (Shadows/Midtones/Highlights/Global, Hue-Saturation Wheel + Luminance Bar + H/S/L Readout),
+    Double-click to reset the area; the partition title is **ceiling** and will not be cut in half when scrolling;
+  - **Calibration**: Shadow Hue + Primary Color Hue/Saturation;
+  - **LUT**: `.cube` 1D/3D import (copy to `runtime_local/luts`, write manifest including SHA-256),
+    Strength, input space (Cineon Log / sRGB / PQ); **If the input space does not match the content domain, it will be rejected and prompted**,
+    No more silence and chaos;
+  - **Group "eyes"**: Each group can be temporarily disabled (processed as neutral during baking, **value retained**), used for A/B to determine what role a certain group plays;
+  - **One-click restore/undo/redo** (32-step history), **copy/paste** color settings, **press and hold to see original image**
+    (Achieved with neutral color grading, without rebuilding the pipeline);
+- **Named Color Presets**: Save/Apply/Delete + `.vpcolor` Export/Import (schema v19; old files continue to be readable according to version number);
+- **Output jitter**: Add TPDF jitter before 8-bit (1/255) and 10-bit (1/1023) to turn the quantization error into noise.
+  Actual measurement:`contrast=-100` Pressed grayscale slope, the longest continuous same code value **16 px → 5 px**;
+- **HDR**: Color correction in linear domain, tone mapping **before** (+1 EV error from independent BT.2390 reference PQ 0.0012 / HLG 1.0e-5);
+  HDR export writes the MaxCLL/MaxFALL of the source as it is `clli`; **Explicit warning of "not recalculated"** when color grading is enabled (does not silently write wrong metadata);
+- **Three entries are consistent**: screenshot vs exported frame PSNR **51.9 dB** (color correction on) / **50.3 dB** (off).
 
-## 2. 1.3.0 之后修掉的问题（逐条，按用户看到的症状列）
+## 2. Problems fixed after 1.3.0 (one by one, listed by symptoms seen by users)
 
-### 2.1 播放 / 媒体
+### 2.1 Playback/Media
 
-1. **IMAX/HEVC 的 MKV 打不开** → 新增 D3D11VA 硬解路径（私有 D3D11 设备解码、NT handle 共享给
-   D3D12 图、GPU fence 同步不落 CPU）。实机：`IMAX…ZhiLuan.mkv` 3840×2024@60，12 秒 smoke
-   696 帧 0 失败、音轨预填充正常。
-2. 4K HEVC 播放/链路流畅度与字幕（含 MKV 封装字幕、独立字幕文件自动对齐）——多格式字幕引擎、
-   双语言、样式、偏移与自动对齐整批接入（`79c1fa2`）。
-3. **导出最后一帧/整槽缺帧导致失败** → CFR 整槽缺口补帧（重复上一帧，不伪造插值）+ 相位重锚；
-   >2 槽或网格外仍硬失败。
-4. **部分机器导出直接失败** → `6c70eb2`：NVENC apiVersion 回退、CFR 尾帧吸附、
-   present-sink 补帧路径下的导出。
-5. **PS5 串流“无法打开视频”**（首帧中止）→ `015f8a4` 修复音频入口插入语句改坏的 else 绑定。
-6. **PS5 串流“连不上”、越重试越连不上** → PS5 会占用上一个会话约 20 秒（`RP_IN_USE`），
-   旧退避 1/2/4 秒必然全撞窗口 → 改为 10/20/40 秒并在界面写明“正在释放上一个串流会话”。
+1. **IMAX/HEVC MKV cannot be opened** → Added D3D11VA hardware decoding path (private D3D11 device decoding, NT handle shared to
+   D3D12 diagram, GPU fence synchronization does not fall into the CPU). Actual machine:`IMAX…ZhiLuan.mkv` 3840×2024@60, 12 seconds smoke
+   696 Frame 0 failed, track prefill OK.
+2. 4K HEVC playback/link fluency and subtitles (including MKV encapsulated subtitles, automatic alignment of independent subtitle files) - multi-format subtitle engine,
+   Dual language, style, offset and automatic alignment batch access (`79c1fa2`). 
+3. **Failed to export the last frame/missing frame in the entire slot** → CFR frame generation (repeat the previous frame, no forged interpolation) + phase re-anchoring;
+   >Still hard failed outside slot 2 or grid.
+4. **Some machines fail to export directly** → `6c70eb2`: NVENC apiVersion fallback, CFR last frame adsorption,
+   Export under present-sink frame generation path.
+5. **PS5 Streaming "Unable to open video"** (first frame aborted) → `015f8a4` Fix broken else binding for audio entry insert statements.
+6. **PS5 streaming "cannot connect", and the more you try again, the more unable to connect** → PS5 will take up the previous session for about 20 seconds (`RP_IN_USE`), 
+   The old backoff of 1/2/4 seconds will inevitably hit the window → changed to 10/20/40 seconds and written on the interface as "releasing the previous streaming session".
 
-### 2.2 采集卡
+### 2.2 capture card
 
-7. **OBS/抖音直播伴侣“识别不到 Veyra”** → 采集窗口标题被连接串覆盖（被当成文件名）→ 修复
-   （`cd3e829`）。
-8. **RGB24 采集倒像/画面变窄** → 直连 top-down 协商 + 手动上下翻转开关（`87ad4cd`、`015f8a4`）。
-9. **原生格式（YUY2/NV12/RGB）采集只有 2 帧就反复重连**（1.3.2beta1 回归）→ 帧池改造误用到
-   非压缩路径 → 修回邮箱轮转（`3eae1e1` / `3eafae1`）；四条路径各 2 分钟实机复测 0 丢帧。
-10. **MPEG/MJPEG 采集延迟高** → 压缩格式不再走系统解码器：设备直连 + 自有解码 worker
-    （有界队列丢旧保新）+ H.264/HEVC 走 D3D12VA + 帧池契约；图侧每帧 CPU P95 1080p 1.99→0.36ms、
-    4K 6.22→0.92ms。
-11. **解码 worker 复用调用方仍持有的帧**（会花屏/崩溃）→ `35e5593` 修复。
-12. **N2“两次拷贝合并”实测负收益** → 整体回退（`383e1b5`），不把负优化留在产品里。
-13. **采集颜色 A/B 工具双平面越界崩溃** → 修复，两条路径都能出对照图。
-14. **H.264/HEVC 采集卡出不了画面** → in-band 参数集与 `MPEG2VIDEOINFO` 四种形态
-    （Annex-B / avcC / hvcC / 长度前缀）全部解析。
-15. 采集链路 N1/N3/N4（逐像素转换搬 GPU、格式排序与延迟档位、视频 pin 缓冲协商）；
-    10bit 压缩输入暂时降位到 8bit 并写警告（HDR 压缩采集未实现）。
+7. **OBS/Tik Tok Live Companion "Cannot Recognize Veyra"** → Capture window title is overwritten by the connection string (regarded as a file name) → Fixed
+    (`cd3e829`). 
+8. **RGB24 capture image inversion/narrowing** → direct connection top-down negotiation + manual up and down flip switch (`87ad4cd`, `015f8a4`). 
+9. **Native format (YUY2/NV12/RGB) capture only 2 frames before repeatedly reconnecting** (1.3.2beta1 regression) → Misused by frame pool modification
+   Uncompressed path → fix back mailbox rotation (`3eae1e1` / `3eafae1`); 2 minutes of real machine retest for each of the four paths, 0 dropped frames.
+10. **MPEG/MJPEG capture has high latency** → The compression format no longer uses the system decoder: direct device connection + own decoding worker
+    (Bounded queue discards the old and keeps the new) + H.264/HEVC uses D3D12VA + Frame pool contract; each frame on the picture side CPU P95 1080p 1.99→0.36ms,
+    4K 6.22→0.92ms. 
+11. **Decode worker reuses frames still held by the caller** (will cause screen blur/crash)→ `35e5593` repair.
+12. **N2 "Two copies merged" measured negative returns** → Overall rollback (`383e1b5`), do not leave negative optimization in the product.
+13. ** The capture color A/B tool double plane crashes out of bounds ** → Fixed, both paths can produce comparison images.
+14. **H.264/HEVC capture card cannot display the screen** → in-band parameter set and `MPEG2VIDEOINFO` four forms
+    (Annex-B/avcC/hvcC/length prefix) All parsed.
+15. capture link N1/N3/N4 (pixel-by-pixel conversion to GPU, format sorting and delay gear, video pin buffer negotiation);
+    10bit compressed input is temporarily downgraded to 8bit and a warning is written (HDR compression capture is not implemented).
 
-### 2.3 音频
+### 2.3 Audio
 
-16. **采集杜比/DTS 无声（5.1 用不了）** → 位流解码兜底：AC-3 / E-AC-3 / TrueHD / DTS / DTS-HD，
-    含 IEC 61937 解框，解回 PCM 进既有 5.1 管线。
-17. **采集音频入口无法选择** → 采集面板新增“采集音频（变更需重连）”：自动 / 强制线性 PCM / 位流优先。
-18. **AVerMedia GC553G2/GC553PRO/GC575 的 5.1** → 武装非 PCM 载波直通 + 只读 IEC 61937 探针 +
-    **按设备树识别**（不再依赖 DirectShow 路径）。**未过实卡（本机没有这几张卡）**。
+16. ** capture Dolby/DTS silent (5.1 cannot be used)** → Bit stream decoding: AC-3 / E-AC-3 / TrueHD / DTS / DTS-HD,
+    Contains IEC 61937 decoding, decoding back to PCM into existing 5.1 pipelines.
+17. ** The capture audio entrance cannot be selected** → Added "capture audio (change requires reconnection)" in the capture panel: automatic/forced linear PCM/bit stream priority.
+18. **AVerMedia GC553G2/GC553PRO/GC575 5.1** → Armed non-PCM carrier pass-through + read-only IEC 61937 probe +
+    **Identification by device tree** (no longer relies on DirectShow path). **Not passed the real card (this machine does not have these cards)**.
 
-### 2.4 帧生成 / 超分
+### 2.4 Frame generation / super resolution
 
-19. **XeSS 选 2X 静默失效**（判成“无需解锁”→ 整档退回原生呈现，等于没补帧）→ 2X 走 Intel 原生路径。
-20. **XeSS >2X 节奏不匀**（一串挤在一起 + 空一截）→ 交给提供方自己的调度器；
-    4K/30fps 4X 实测同 burst 间距 mean 8.30ms（目标 8.33）。
-21. **XeSS/FSR 切换与退出崩溃、区域不随缩放/平移** → `870358c`（view-aware 区域、提供方拆卸、
-    切换上限）+ `0d3c073`（累计提交计数与应用侧 FG 计时）。
-22. **RTX 30（解锁后）`FG.Available=false`** → NVAPI 架构伪装，30 系默认启用、失败自动回退；
-    3060 上强制 CreateFeature 会挂住 → 改成 fail-closed（`298c306`）。
-23. **40 系多帧上限**澄清：补丁后上报上限就是 5（6X），“仅 Blackwell”只是被跳过的一道分支。
-24. **AMD FSR 补帧切不回 DLSS** → **1.4.0 直接从界面移除入口**（后端保留，旧设置自动回退 DLSS）。
+19. **XeSS selects 2X silent failure** (determined as "no need to unlock" → the entire file returns to native rendering, which is equivalent to no frame generation) → 2X takes the Intel native path.
+20. **XeSS >2X uneven rhythm** (one string crowded together + one empty section) → handed over to the provider's own scheduler;
+    4K/30fps 4X measured same burst spacing mean 8.30ms (target 8.33).
+21. **XeSS/FSR switching and exit crash, area does not follow zoom/pan** → `870358c`(view-aware area, provider teardown,
+    Switch upper limit)+ `0d3c073`(Cumulative commit count vs. application side FG timing).
+22. **RTX 30 (after unlocked)`FG.Available=false`** → NVAPI architecture camouflage, enabled by default in 30 series, automatic fallback if failed;
+    Forcing CreateFeature on 3060 will hang → change to fail-closed (`298c306`). 
+23. **40 series multi-frame limit** Clarification: After the patch, the reporting limit is 5 (6X), and "Blackwell only" is just a branch that is skipped.
+24. **AMD FSR frame generation cannot switch back to DLSS** → **1.4.0 directly removes the entry from the interface** (the backend is retained, and the old settings automatically fall back to DLSS).
 
-### 2.5 色彩页（本轮新增功能，同时修掉的问题）
+### 2.5 Color page (new features in this round, and problems fixed at the same time)
 
-25. **调色参数不实时**（必须开关 NR 才生效）→ 引擎补上“同 revision 的实时 uniform 更新”路径。
-26. **暂停时调整看不见** → 暂停路径用缓存源帧重新过一次图（色彩融在 ingest 里）。
-27. **载入 `.cube` 概率闪退**（`0xC0000409`）→ 两个临时对象的区间构造越界读 → 一次转换。
-28. **导出（视频+大图）完全不应用调色** → 两条导出链路漏了 `color` 字段。
-29. 色彩页**预设/LUT 两个下拉永远是空的** → 控件挂在滚动面板上却按 window 的子窗口寻址。
-30. **保存预设后选中项被清空** → 刷新下拉时固定重置。
-31. **`.cube` 上传行距不满足 D3D12 的 256 字节对齐**（2/3/17/33 等尺寸全中）。
-32. **改了 shader 却不重编译**（dxc 依赖漏了 `ColorGrade.hlsli`）→ 差点把颜色逻辑错误误判成代码问题。
-33. **点曲线是折线不是曲线** → 换成单调三次样条（Fritsch–Carlson）。
-34. **曲线暗部自带假“角度”** → 折线起点被初始化成画布左下角。
-35. **曲线两端端点拖不动** → 端点 x/y 都放开（只受相邻点约束）。
-36. **混色器调红色色相把脸也带走** → 色带改在显示参考域匹配 + 半宽 45°→32° + smoothstep。
-37. **分组“眼睛”点了没反应** → 控件建到错误页 + 撤销分支的区间匹配吞通知。
-38. **bypass 递归栈溢出** → 烘焙时忘了清 mask。
-39. **颜色分级标题被滚动切一半** → 分组标题改为吸顶。
-40. **色彩页一排灰滑条、不像专业工具** → 五批 UI 返工（渐变轨道、数值文本、四色轮、曲线编辑器、
-    色点条、撤销/重做/复制/粘贴/按住看原图、面板默认更宽 320→392）。
-41. **两个设置记忆缺陷**（`ui-preferences.v1` v3 写 6 读 5；NR 剔除区 inspector 范围 0..3→0..4）。
+25. **Color correction parameters are not real-time** (NR must be turned on and off to take effect) → The engine adds the "real-time uniform update with the same revision" path.
+26. **Adjustment is not visible during pause** → The pause path uses the cached source frame to re-pass the image (the color is blended in the ingest).
+27. **Loading `.cube` Probability of crash** (`0xC0000409`) → out-of-bounds read of interval construction of two temporary objects → one conversion.
+28. **Export (video + large image) without applying color correction at all** → Two export links are missing `color` field.
+29. Color page **Preset/LUT two dropdowns are always empty** → Controls hang on the scroll panel but are addressed as subwindows of window.
+30. **The selected items are cleared after saving the preset** → Fixed reset when refreshing the drop-down.
+31. **`.cube` The upload line spacing does not meet D3D12's 256-byte alignment** (2/3/17/33 and other sizes are all centered).
+32. **Change the shader but not recompile** (dxc dependency is missing `ColorGrade.hlsli`) → I almost misjudged the color logic error as a code problem.
+33. **The point curve is a polyline, not a curve** → Change to a monotonic cubic spline (Fritsch–Carlson).
+34. **The dark part of the curve has its own fake "angle"** → The starting point of the polyline is initialized to the lower left corner of the canvas.
+35. **The end points at both ends of the curve cannot be dragged** → Release the end points x/y (only constrained by adjacent points).
+36. **The color mixer adjusts the red hue and takes away the face** → The color band is changed to match the display reference area + half-width 45° → 32° + smoothstep.
+37. **There is no response when clicking the "eye" of the group** → The control is built to the error page + the interval matching swallow notification of the branch is cancelled.
+38. **bypass recursive stack overflow** → Forgot to clear the mask when baking.
+39. **Color graded titles are cut in half by scrolling** → Grouped titles are changed to ceiling.
+40. **The color page has a row of gray sliders, unlike professional tools** → Five batches of UI rework (gradient track, numerical text, four-color wheel, curve editor,
+    Color dot bar, undo/redo/copy/paste/hold to see the original image, the panel is wider by default (320→392).
+41. **Two settings memory bugs**(`ui-preferences.v1` v3 write 6 read 5; NR culling area inspector range 0..3→0..4).
 
-### 2.6 工具与基础设施
+### 2.6 Tools and Infrastructure
 
-42. 工具层看门狗与内存闸：防止验证层挂住把内存打爆。
-43. 版本号盖戳隐患：`VEYRA_DISPLAY_VERSION` 是 CMake cache 变量，改默认值不生效 →
-    1.4.0 的 EXE 曾被盖上 `1.3.2beta4`；现在 cache 与项目版本不一致会强制对齐。
+42. Tool layer watchdog and memory gate: prevent the verification layer from hanging and exploding the memory.
+43. Hidden dangers of version number stamping:`VEYRA_DISPLAY_VERSION` It is a CMake cache variable. Changing the default value will not take effect →
+    1.4.0 EXEs were covered `1.3.2beta4`; Now if the cache version is inconsistent with the project version, alignment will be forced.
 
-### 2.7 色彩页缺陷的根因对照表（细节）
+### 2.7 Root cause comparison table of color page defects (details)
 
-| 问题 | 根因 | 影响 |
+| question | root cause | Influence |
 | --- | --- | --- |
-| **调色参数不实时**，必须开关 NR 才生效 | 引擎只在 revision 变化时应用设置，而颜色参数按设计**不**改 revision（纯 uniform 更新）→ 渲染线程永远看不到 | 面板数字在动、画面不动（用户第一条验收反馈） |
-| **暂停时调整看不见** | 调色融合在 ingest dispatch 里，暂停路径只重 present、不跑 process() → 新表没上传 GPU | “必须播放起来才看得到” |
-| **载入 `.cube` 概率闪退** | 日志把 `lutNameString().begin()` 与另一个临时对象的 `.end()` 组成区间，长度是垃圾值 → 越界读（`0xC0000409`） | 任何用户选 LUT 都可能崩 |
-| **导出（视频+大图）完全不应用调色** | 两条导出链路建图时漏了 `color` 字段 | 预览有调色、导出没有 |
-| 色彩页预设/LUT **两个下拉永远是空的** | 控件挂在滚动面板上，却用 `SendDlgItemMessageW(window,…)` | 点“应用”永远提示先选预设 |
-| 保存预设后**选中项被清空** | 刷新下拉时固定重置到“（未选择预设）” | 保存完立刻应用必然落空 |
-| `.cube` 上传行距不满足 D3D12 的 256 字节对齐 | `rowPitch=size*16`（2/3/17/33 等常见尺寸全中） | 驱动可越界读写 staging buffer |
-| **改了 shader 却不重编译** | `cmake/VeyraShaders.cmake` 的 dxc 依赖里没列 `ColorGrade.hlsli` | 改颜色核心头文件后程序继续跑旧 shader（差点误判成逻辑错误） |
-| 点曲线是**折线不是曲线** | `pointCurve` 本来就是分段线性 | 曲线有硬角，画面效果也是折的 |
-| 曲线暗部自带一个“角度” | 画折线时起点被初始化成画布左下角，而不是曲线在 x=0 的值 | 预览撒谎（实际处理是对的） |
-| 分组“眼睛”点了没反应 | 控件建到了错误的检查器页 + 新的撤销分支用区间匹配吞掉了它的通知 | 功能不可用 |
-| 调色链与参数烘焙**递归栈溢出** | bypass 分支里 `bake(masked)` 忘了清 mask | 单元测试直接崩 |
+| **Color adjustment parameters are not real-time**, NR must be turned on and off to take effect | The engine only applies settings when revision changes, and color parameters by design **never** change revision (pure uniform updates) → never seen by the rendering thread | The panel numbers are moving but the screen is not moving (the first acceptance feedback from the user) |
+| **Adjustments invisible while paused** | Color correction is integrated in ingest dispatch. The pause path only re-presents and does not run process() → the new table is not uploaded to the GPU. | "You have to play it to see it." |
+| **Loading `.cube` Probability of crash** | Log handle `lutNameString().begin()` with another temporary object `.end()` Composed interval, the length is a garbage value → out-of-bounds read (`0xC0000409`) | Any user selecting a LUT may crash |
+| **Export (video + large image) without applying color correction at all** | Two export links were missed when building the map. `color` Field | There is color correction in the preview, but not in the export. |
+| Color page preset/LUT **Both drop-downs are always empty** | The control is hanging on the scroll panel, but using `SendDlgItemMessageW(window,…)` | Clicking "Apply" always prompts you to select a preset first. |
+| After saving the preset **selected items are cleared** | Fixed resetting to "(no preset selected)" when refreshing dropdown | If you use it immediately after saving, it will inevitably fail. |
+| `.cube` Upload line spacing does not meet D3D12's 256-byte alignment | `rowPitch=size*16`(2/3/17/33 and other common sizes are all in) | The driver can read and write the staging buffer out of bounds |
+| **Changed the shader without recompiling** | `cmake/VeyraShaders.cmake` The dxc dependency is not listed `ColorGrade.hlsli` | After changing the color core header file, the program continues to run the old shader (almost misjudged as a logic error) |
+| A point curve is a polyline, not a curve** | `pointCurve` It is piecewise linear | The curve has hard angles, and the picture effect is also folded. |
+| The dark part of the curve has its own "angle" | When drawing a polyline, the starting point is initialized to the lower left corner of the canvas, not the value of the curve at x=0 | Preview lies (actual processing is right) |
+| There is no response after clicking the group "eye" | The control was built into the wrong inspector page + the new undo branch swallowed its notifications with range matching | Function not available |
+| Color correction chain and parameter baking **Recursive stack overflow** | In the bypass branch `bake(masked)` Forgot to clear the mask | Unit tests crash directly |
 
-## 3. 补充细节：导出 / 媒体兼容
+## 3. Additional details: Export/Media Compatibility
 
-- **CFR 整槽缺口补帧**：导出遇到“落在网格上、前移 1–2 槽”的缺帧时，用**上一帧真实画面重复**补齐
-  （重复而非伪造插值，PSNR 43.6 dB vs 洞后第一帧 20.5 dB 证明是重复），补完重锚相位；
-  >2 槽或网格外抖动仍硬失败。修复了“导出跑到 99% 失败/尾部缺帧”这一类反馈；
-- **IMAX/HEVC MKV 打不开**：新增 **D3D11VA 硬解路径**（私有 D3D11 设备解码、NT handle 共享给 D3D12 图、
-  GPU fence 同步不落 CPU）。实机验证：`IMAX.Laser.Pre.Show.New.2160P.DDP5.1.Atmos-ZhiLuan.mkv`
-  → HEVC 3840×2024@60 正常解码，12 秒 smoke `frames=696 failed=false processedFps=60.00`；
-- 4K HEVC 播放链路与字幕（含 MKV 封装字幕、独立字幕文件自动对齐）在前几轮已修/已加。
+- **CFR whole slot gap frame generation**: When the export encounters a missing frame that "falls on the grid and moves forward 1-2 slots", it will be filled with **repeat of the previous real frame**
+  (repeated rather than spurious interpolation, PSNR 43.6 dB vs first frame after hole 20.5 dB proves to be a repeat), complete re-anchored phase;
+  >2 slots or off-grid jitter still fails hard. Fixed feedback such as "Export failed at 99%/frames missing at the end";
+- **IMAX/HEVC MKV cannot be opened**: Added **D3D11VA hardware decoding path** (private D3D11 device decoding, NT handle shared to D3D12 image,
+  GPU fence synchronization does not affect the CPU). Real machine verification:`IMAX.Laser.Pre.Show.New.2160P.DDP5.1.Atmos-ZhiLuan.mkv`
+  → HEVC 3840×2024@60 normal decoding, 12 seconds smoke `frames=696 failed=false processedFps=60.00`; 
+- 4K HEVC playback links and subtitles (including MKV encapsulated subtitles and automatic alignment of independent subtitle files) have been modified/added in previous rounds.
 
-## 4. 补充细节：音频
+## 4. Additional details: Audio
 
-- **AVerMedia GC553G2 / GC553PRO / GC575 的 5.1 直通**：按设备树（不是 DirectShow 路径）识别采集卡，
-  武装非 PCM 载波，让 Dolby/DTS 位流原样进接收端；另加**只读 IEC 61937 载波探针**用于诊断。
-  **注意：本机没有这几张卡，只有单元测试通过，必须由持卡用户实测。**
+- **AVerMedia 5.1 Passthrough** for GC553G2/GC553PRO/GC575: Identify capture card by device tree (not DirectShow path),
+  Arms non-PCM carriers to allow Dolby/DTS bitstreams to flow to the receiver intact; plus a **read-only IEC 61937 carrier probe** for diagnostics.
+  **Note: This machine does not have these cards, only the unit test has passed, and it must be tested by the card user. **
 
-## 5. 补充细节：采集链路与实测
+## 5. Additional details: capture link and actual measurement
 
-- N1 逐像素转换搬到 GPU、N3 格式排序与延迟标注、N4 视频 pin 缓冲协商（N2 实测负收益已整体回退）；
-- MPEG/压缩链：MJPEG 设备直连 + 自解码 worker + D3D12VA 后端 + 帧池契约（都有 2 分钟真机复测）；
-- 1080p YUY2 实测：调色链路开/关各 2 分钟——**每帧多 0.037 ms GPU 时间**，软件侧
-  ingress→present-return 延迟**无可测变化**，两轮均满 60 fps、零丢帧。
+- N1 pixel-by-pixel conversion is moved to the GPU, N3 format sorting and delayed annotation, and N4 video pin buffer negotiation (the measured negative income of N2 has been fully rolled back);
+- MPEG/compression chain: MJPEG device direct connection + self-decoding worker + D3D12VA backend + frame pool contract (both have 2 minutes of real machine retest);
+- 1080p YUY2 actual measurement: 2 minutes each time the color correction link is turned on/off - **0.037 ms more GPU time per frame**, software side
+  ingress→present-return latency **no measurable change**, both rounds are full 60 fps, zero dropped frames.
 
-## 6. 补充细节：帧生成 / 超分
+## 6. Additional details: frame generation / super resolution
 
-- 能力驱动的 **2X–6X** 多帧生成；XeSS MFG 解锁（OptiScaler XeFG 移植，带 provider 身份与回滚）；
-- RTX 30（Ampere）架构伪装路径与 3060 实机排查；40 系 MFG 解锁研究；
-- AMD FSR 超分（3.1.x，N 卡可用）接入 SR 阶段；
-- **1.4.0 移除项**：**AMD FSR 补帧的界面入口已删除**（用户反馈切回 DLSS 容易卡住、效果一般）。
-  引擎后端保留（`--fg-fsr`、探针仍可用），旧设置里若存了 FSR，打开时自动切回 DLSS 并在日志写明。
+- Capability-driven **2X–6X** multi-frame generation; XeSS MFG unlocked (OptiScaler XeFG port with provider identity and rollback);
+- RTX 30 (Ampere) architecture camouflage path and 3060 real machine troubleshooting; 40 series MFG unlocking research;
+- AMD FSR super resolution (3.1.x, N card available) accesses the SR stage;
+- **1.4.0 Removed items**: **AMD FSR frame generation interface entrance has been deleted** (users reported that switching back to DLSS is easy to get stuck and the effect is average).
+  Engine backend reserved (`--fg-fsr`, the probe is still available), if FSR is saved in the old settings, it will automatically switch back to DLSS when it is opened and write it in the log.
 
-## 7. 已知边界（不要当成已通过）
+## 7. Known boundaries (do not assume they have been passed)
 
-1. Glass-to-glass（采集卡→屏幕）延迟**没有物理测量**；上面的 0.037 ms 是进程内指标；
-2. AVerMedia 5.1 直通未过实卡；10-bit P010、AMD/Intel 组合、长片整段播放未测；
-3. 色彩页 P1 的 P2/P3 项（纹理/清晰度/去朦胧、点颜色、镜头配置文件等）未做；
-4. HDR 导出的 MaxCLL/MaxFALL **未重算**（只原样带上并标注）。
+1. Glass-to-glass (capture card → screen) latency **not physically measured**; the 0.037 ms above is an in-process metric;
+2. AVerMedia 5.1 pass-through has not passed the real card; 10-bit P010, AMD/Intel combination, full-length playback has not been tested;
+3. The P2/P3 items of color page P1 (texture/sharpness/dehazing, point color, lens profile, etc.) are not done;
+4. HDR exported MaxCLL/MaxFALL **not recalculated** (just brought as-is and marked).
 
-## 8. 本包怎么验
+## 8. How to inspect this package?
 
-`docs/RELEASE_NOTES.md` 同目录的 `README.md` 有功能索引；色彩页在**专业模式 → 色彩**标签；
-采集卡格式在采集面板选择（YUY2/NV12 等）；导出在导出标签。任何一条不对，直接反馈具体文件名/格式/
-采集卡型号与日志（`logs/veyra-app.log`）。
+`docs/RELEASE_NOTES.md` In the same directory `README.md` There is a function index; the color page is in **Professional Mode → Color** tab;
+The capture card format is selected in the capture panel (YUY2/NV12, etc.); exported in the export tab. If any of the items is incorrect, please directly report the specific file name/format/
+capture card model and log (`logs/veyra-app.log`). 
 
-## 9. 实测对比图
+## 9. Actual measurement comparison chart
 
-**MJPEG / 压缩采集链路（2 分钟真机复测，本机 ¥30 UVC，无增强）**
+**MJPEG/compression capture link (2 minutes real machine retest, native machine ¥30 UVC, no enhancement)**
 
-![MJPEG 采集链路优化前后](../../images/1.4.0/mjpeg-latency.png)
+![MJPEG capture before and after link optimization](../../images/1.4.0/mjpeg-latency.png)
 
-**YUY2 等原生格式采集链路（同一基线，各多次采样）**
+**YUY2 and other native format capture links (same baseline, multiple samples each)**
 
-![原生采集链路优化前后](../../images/1.4.0/native-latency.png)
+![Native capture link before and after optimization](../../images/1.4.0/native-latency.png)
 
-**调色链路开启前后（采集卡 YUY2 1080p60，各 2 分钟）**
+**Before and after the color grading link is turned on (capture card YUY2 1080p60, 2 minutes each)**
 
-![调色开启前后的延迟变化](../../images/1.4.0/colour-latency.png)
+![Delay changes before and after color grading is turned on](../../images/1.4.0/colour-latency.png)
 
-## 10. 支持与反馈
+## 10. Support and feedback
 
-如果这个项目帮到了你，可以请作者喝杯咖啡（微信扫码，完全自愿，不影响任何功能）；
-有问题或想第一时间拿到 beta 版，欢迎进群。
+If this project helps you, you can buy the author a cup of coffee (scan the QR code on WeChat, it is completely voluntary and will not affect any functions);
+If you have any questions or want to get the beta version as soon as possible, please join the group.
 
-![微信赞助](../../images/1.4.0/donate-wechat.jpg) ![Veyra 交流群 / bug 反馈 / beta](../../images/1.4.0/community-group.jpg)
+![WeChat Sponsored](../../images/1.4.0/donate-wechat.jpg) ![Veyra communication group / bug feedback / beta](../../images/1.4.0/community-group.jpg)
 

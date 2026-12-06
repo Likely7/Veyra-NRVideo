@@ -1,10 +1,10 @@
-# 2.1.9《迎接GTA6降临》发布执行记录
+# 2.1.9 "Welcome the arrival of GTA6" release execution record
 
-用户确认测试正常并明确授权发布。应用：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.9，GitHub发布时间2026-11-15T15:51:51Z，名称`Veyra 2.1.9 ·《迎接GTA6降临》`，正式非预发布并设Latest。对应源码：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.9-sources，不抢Latest。两tag固定发行提交`d442b4e5ac5907fffd4c20e9e876a324708750f2`；实际产品`b430d986c2adace6eae6cd2893fbb7a491473aaa`，EXE `c8a53dc778331c696f5a488400885ef842adb849e1b22a9fbea07520a9ecb8f0`/PE2.1.9.0。发行仅改README/说明/12群原图和包元数据，没有重编译已验程序。
+The user confirms that the test is normal and explicitly authorizes the release. Application: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.9, GitHub release time 2026-11-15T15:51:51Z, name`Veyra 2.1.9 · "Welcoming the arrival of GTA6"`, officially not pre-release and set Latest. Corresponding source code: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.9-sources, do not grab Latest. Two tag fixed release submission`d442b4e5ac5907fffd4c20e9e876a324708750f2`;actual product`b430d986c2adace6eae6cd2893fbb7a491473aaa`, EXE `c8a53dc778331c696f5a488400885ef842adb849e1b22a9fbea07520a9ecb8f0`/PE2.1.9.0. The release only changes the README/Description/12 group original image and package metadata, and does not recompile the verified program.
 
-## 交付身份
+## deliver identity
 
-| 文件 | 字节 | SHA256 |
+| document | byte | SHA256 |
 |---|---:|---|
 | Veyra-2.1.9-NVIDIA-win64-portable.zip | 731012476 | `4225ecb11a8e96c2826b4b0b798feb811d7ae237f3edf0b627f3b6895c79f362` |
 | Veyra-2.1.9-AMD-win64-portable.zip | 722006907 | `f7113db09eff74065cfd9b7044df8db3c301ac5b7ff80f692da56fee2c2bf377` |
@@ -12,14 +12,14 @@
 | Veyra-2.1.9-rdna3-network-source.zip | 29191 | `0b4657f1340ed4775e702a9eda27cbc558a49ee5d4a2ed25bbecdd2447d3eb48` |
 | SHA256SUMS.txt | 401 | `3d08ef83b2b8d0c2f1d2eae24f0d94cc738f9034c4df010bd278145772916602` |
 
-两个公开包1695/2319个manifest载荷文件、PE导入/许可/模型/88个递归shader、原BGM3005aa60…1847011字节、无ANR资产检查通过；原DLL和已测EXE保持。音乐仅运行包，源码ZIP无MP3/DLL/SDK/模型；应用源码含本次发布文档但生产文件与b430d98相同，RX7000网络源码沿用原件。依赖源码四链接可访问，patched FFmpeg保持。
+Two public packages, 1695/2319 manifest payload files, PE import/license/model/88 recursive shaders, original BGM3005aa60...1847011 bytes, no ANR asset check passed; the original DLL and tested EXE are maintained. The music only runs the package, and the source code ZIP does not have MP3/DLL/SDK/model; the application source code contains this release document but the production file is the same as b430d98, and the RX7000 network source code uses the original. Dependent source code four links are accessible and patched FFmpeg remains.
 
-## 实际发布与验证
+## Actual release and verification
 
-脚本E:/项目/Veyra/reports/codex-release-2.1.9-20261115/init.py、docs.py、freeze.py、package.py、cold.py/fix_cold.py、upload.py、body_links.py、verify.py、finish.py；命令均py -3.11 -X utf8 -B -I脚本路径（verify分别docs/publish/published）。读GitHub连接器后发现无Release上传接口，使用本机gh/API。先本地main快进、git push --atomic nrvideo main v2.1.9 v2.1.9-sources，再草稿上传、逐资产大小/服务端SHA核对，最后先公开sources再应用设Latest；未推origin/私人检查点，不代发群消息，不关机。
+Script E:/项目/Veyra/reports/codex-release-2.1.9-20261115/init.py, docs.py, freeze.py, package.py, cold.py/fix_cold.py, upload.py, body_links.py, verify.py, finish.py; the commands are all py -3.11 -X utf8 -B -I script path (verify docs/publish/published respectively). After reading the GitHub connector, I found that there is no Release upload interface and the native gh/API is used. First, fast forward the local main, git push --atomic nrvideo main v2.1.9 v2.1.9-sources, then upload the draft, check asset size/server SHA, and finally expose the sources before applying the setting Latest; no origin/private checkpoint is pushed, no group messages are sent on behalf of the user, and no shutdown is required.
 
-两个ZIP重新解压、最小PATH播放/公开UI四场景退出0且无错误，NVIDIA/AMD分别208/205真实提交帧，ANR不可用且未假报加载、回放/麦克风默认关、开关/HDR折叠检查通过。冷启动脚本最初提前于封包完成读取PACKAGING失败，未运行产品；随后第一次模板把测试片误改到不存在的2.1.9路径，产生打开错误，原JSON和日志保留，恢复实际已有片源后四组重跑通过。未改变产品或放宽断言。发布正文的两个相对文档链接改为固定tag绝对链接；草稿补正文后tag_name变为untagged，发布前严格检查拦截，repair_draft.py显式带完整元数据恢复v2.1.9再公开，资产ID/摘要未变。该修复和最终正文均已核对。
+Two ZIPs were re-decompressed, the minimum PATH playback/public UI four scenes exited with 0 and no errors, NVIDIA/AMD submitted 208/205 real frames respectively, ANR was unavailable and no false positives were loaded, playback/microphone was off by default, and the switch/HDR folding check passed. The cold start script initially failed to read PACKAGING before the package was completed, and the product was not run. Then the first template mistakenly changed the test piece to the non-existent 2.1.9 path, causing an open error. The original JSON and log were retained. After restoring the actual existing film source, the four groups reran and passed. No product changes or assertions relaxed. The two relative document links of the published text were changed to fixed tag absolute links; after the draft text was supplemented, the tag_name was changed to untagged, and the interception was strictly checked before publishing. repair_draft.py explicitly restored v2.1.9 with complete metadata before making it public, and the asset ID/summary remained unchanged. This fix and the final text have been checked.
 
-应用/源码Release正文与本地发布文件一致；原图12群SHA与本机用户附件相同，11月22日前有效，群/微信赞助两图各width220且可访问。双语README与两tag核对一致，作者X/YouTube和英中教程保留，英文从0开始。匿名入口HTTP200、ZIP前缀抽样可读及摘要全量GET匹配；完整ZIP本地逐文件SHA并与GitHub服务端SHA匹配，未冒称两个大包匿名完整重下。2.1.6两Release正文、标签及资产身份不改，下载计数自然变化忽略。
+The application/source code release text is consistent with the local release file; the original picture 12 group SHA is the same as the local user attachment, valid before November 22, the group/WeChat sponsored two pictures each have a width of 220 and are accessible. The bilingual README is consistent with the two tags. Author X/YouTube and English-Chinese tutorials are retained, and English starts from 0. Anonymous entry HTTP200, ZIP prefix sampling readable and summary full GET matching; complete ZIP local file-by-file SHA and matched with GitHub server SHA, without pretending to be anonymous and complete re-download of two large packages. 2.1.6 The Release text, tags and asset identities remain unchanged, and natural changes in the download count are ignored.
 
-已清理本轮解压验证副本，逻辑文件大小3773679506字节；公开完整app/ZIP/源码/当前build及必要证据保留。实际路径和检查在CLEANUP.json。群公告669字符，文件RELEASE_ANNOUNCEMENT_2.1.9.zh-CN.md；没有独立Reviewer，不把自检说成独立审查。硬件与性能边界见RELEASE_VALIDATION_2.1.9.md。
+The decompression verification copy of this round has been cleaned, and the logical file size is 3773679506 bytes; the complete app/ZIP/source code/current build and necessary evidence are retained. Actual path and check in CLEANUP.json. The group announcement has 669 characters and the file RELEASE_ANNOUNCEMENT_2.1.9.zh-CN.md; there is no independent Reviewer and the self-inspection is not called an independent review. See RELEASE_VALIDATION_2.1.9.md for hardware and performance boundaries.

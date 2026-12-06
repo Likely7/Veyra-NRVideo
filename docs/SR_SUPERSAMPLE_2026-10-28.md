@@ -1,66 +1,66 @@
-# 超采样选项：超分后缩回（2026-10-28）
+# Supersampling options: retraction after super resolution (2026-10-28)
 
-## 用户合同
+## User contract
 
-用户看过双重超分复查的图片A/B后，选择把“先超到更高分辨率，再精确缩回输出尺寸”做成基础超分的选项。在施工树`codex/dual-sr-20261028`完成，用户随后要求直接合并到本地main（提交与合并哈希见FINAL回执）；未push、未Release，不改真实配置、SDK、模型、驱动，Lecram暂停。双重超分保留，默认关闭。
+After the user saw the double super resolution review of pictures A/B, he chose to make "first super resolution to a higher resolution, and then accurately shrink the output size" as the basic super resolution option. Tree under construction`codex/dual-sr-20261028`Completed, the user then requested to merge directly into the local main (see FINAL receipt for submission and merge hash); no push, no release, no changes to the actual configuration, SDK, model, and driver, and Lecram is suspended. Dual super resolution is reserved and turned off by default.
 
-依据见[双重超分复查](DUAL_SR_PLAN_2026-10-28.md)的“复查修正”和“追加对比”：在两帧GTA VI原生4K上，双重超分所有组都不如单次；先超到8K再缩回4K四组都比单次更接近原图，只多约1–3ms。
+For the basis, see [double super resolution review](DUAL_SR_PLAN_2026-10-28.md)"Review Correction" and "Additional Comparison": On the two-frame GTA VI native 4K, all groups of double super resolution are inferior to single-shot; first super-resolution to 8K and then retracted to 4K, the four groups are closer to the original image than single-shot, only about 1–3ms longer.
 
-## 行为
+## Behavior
 
-- 列表与节点共用`SrStageEditor`，在“质量”下新增“超分后缩回到”：不缩回 / 片源尺寸 / 2K / 4K / 5K / 6K / 7K，默认不缩回。“目标尺寸”此时是超采样的中间尺寸。
-- 只在单次RTX视频超分（质量1–4、NVIDIA）生效。双重开启时该行禁用但保留选择，关闭双重后恢复；DLSS SR、FSR、其他显卡保持原单次路径。
-- 链路：源 → RTX视频超分到目标尺寸 → 线性光精确面积缩回（HDR先按纹素恢复再平均）→ 降噪、补帧、调色、显示都按缩回后的尺寸运行，不在8K上跑。
-- 超分没有放大或缩回尺寸不小于超分结果时不缩回，实际尺寸下方说明原因。运行中显示`1920x1080 → 7680x4320 → 3840x2160`；卡片摘要如“RTX 视频超分 · 8K→4K · 质量 1”。
-- 图片、视频文件、采集与导出共用同一尺寸合同。
+- Lists are shared with nodes`SrStageEditor`, add "Retract to after super resolution" under "Quality": Do not retract / source size / 2K / 4K / 5K / 6K / 7K, not retracted by default. The "target size" is now the intermediate size of the supersample.
+- Only takes effect in single RTX video super resolution (quality 1–4, NVIDIA). When dual-enabled, this line is disabled but the selection is retained, and restored after dual-enabled; DLSS SR, FSR, and other graphics cards maintain the original single path.
+- Link: Source → RTX video super resolution to target size → Linear light precise area retraction (HDR is restored by texel first and then averaged) → denoising, frame generation, color correction, and display all run according to the retracted size and do not run on 8K.
+- Super resolution does not enlarge or retract when the size is not smaller than the super resolution result. The reason is explained below the actual size. Displayed during operation`1920x1080 → 7680x4320 → 3840x2160`;Card summary such as "RTX video super resolution · 8K→4K · Quality 1".
+- Images, video files, capture and export share the same size contract.
 
-## 实现
+## accomplish
 
-- 字段沿用`srOutput`。PresetStore v33+、PresetLibrary v16+、ChainSession v11+已保存它，无格式升级；旧单层预设里设过“再缩到”的，现在按超采样生效。
-- `runningSrOutput`恢复返回`srOutput`（仅上述条件）；`activeVideoSettings`只在单次RTX视频超分时保留它，所以双重开启或其他后端下修改它不重建图；执行计划同样传入。GPU复用原有的`SrResolve`缩回pass。
-- 导出worker共享布局不变，但该字段语义变了，协议13→14，避免旧worker静默忽略缩回。
-- 显存：超采样图与双重图一样走WDDM预算准入，纹理估算加上超分结果RGBA8，SDK预留（RTX 256MiB、NR启用1GiB、VFG每工作像素128B），再留可用预算20%；不足则拒绝事务，不改请求尺寸。普通单次路径保持原规则。预留是保守估算，不是SDK峰值测量。
-- 日志改为`supersample evaluate=WxH output=WxH`与`dual reduce=…`，不再写“three-step”；相关注释同步。
+- Field inheritance`srOutput`. PresetStore v33+, PresetLibrary v16+, and ChainSession v11+ have saved it and there is no format upgrade; the old single-layer preset has set "rescale to", and now presses supersampling to take effect.
+- `runningSrOutput`restore return`srOutput`(Above conditions only);`activeVideoSettings`It is only retained during a single RTX video super resolution, so modifying it under dual startup or other backends will not rebuild the graph; the execution plan is also passed in. GPU reuses original`SrResolve`Retract pass.
+- The exported worker shared layout remains unchanged, but the semantics of this field have changed, protocol 13→14, to prevent old workers from silently ignoring retraction.
+- Video memory: Supersampled images follow the same WDDM budget access as dual images, texture estimation plus super resolution results RGBA8, SDK reservation (RTX 256MiB, NR enabled 1GiB, VFG 128B per working pixel), and 20% of the available budget is left; if it is insufficient, the transaction will be rejected and the requested size will not be changed. Ordinary single paths maintain the original rules. Reservations are conservative estimates, not SDK peak measurements.
+- The log is changed to`supersample evaluate=WxH output=WxH`and`dual reduce=…`, no longer write "three-step"; related comments are synchronized.
 
-## 验证
+## verify
 
-构建：`py -3.11 -I -B E:/项目/Veyra/tmp/claude-sr-stage-20261028/build/build.py`，MSVC/Ninja并发2；10个产品/测试目标134.0秒，改提示文字后3个目标2.0秒，均退出0。新出现的警告只有EnhanceGraph.cpp既有的C4189（`st`/`dSize`），早先重编该文件时同样出现。`stage_app.py`以新文件替换运行目录EXE/QML。
+Build:`py -3.11 -I -B E:/项目/Veyra/tmp/claude-sr-stage-20261028/build/build.py`, MSVC/Ninja concurrency 2; 10 products/test targets 134.0 seconds, 3 targets 2.0 seconds after changing the prompt text, all exited 0. The only new warning that appears is EnhanceGraph.cpp which already has C4189 (`st`/`dSize`), also appeared when the file was reorganized earlier.`stage_app.py`Replace the run directory EXE/QML with the new file.
 
-检查脚本`tmp/claude-sr-supersample-20261028/checks.py cpu|qml|gpu|export`，回执在`reports/claude-sr-supersample-20261028/`，日志在`logs/`同名目录：
+Check script`tmp/claude-sr-supersample-20261028/checks.py cpu|qml|gpu|export`, the receipt is at`reports/claude-sr-supersample-20261028/`, the log is in`logs/`Directory with the same name:
 
-| 检查 | 结果 |
+| examine | result |
 |---|---|
-| EffectChain | 453项通过，含13项超采样：1080p→8K→4K，NR与补帧在4K，导出/图片同尺寸，回到片源尺寸，非整数2K，未放大时不缩回并报告，双重忽略保留值，DLSS SR/FSR/其他显卡不生效，只在单次RTX视频超分时重建 |
-| PresetLibrary / RepairPreset | 552项通过；v33/v34字段往返通过 |
-| GPU `supersample` | SDR缩回与同图8K结果的CPU面积平均最大差1LSB；HDR最大差0.031、超差0；回到2560×1440片源；1080p→4K→2K；双重时两次超分并忽略保留值。q2 2K→8K超分阶段5.57ms，带缩回5.43ms |
-| GPU `dual`/`dual-restore`/`dual-boundaries`/`dual-capabilities` | 全部通过，24/24 |
-| 实际导出 | `sr-supersample` 3840×2160、`sr-supersample-2k` 2560×1440、`dual-sr` 2560×1440，H.264/NVENC各4源帧4编码帧（ffprobe）；worker日志`supersample evaluate=7680x4320 output=3840x2160` |
-| QtQuick / 翻译 | 117通过、0失败、1既有跳过；i18n 0失败，`extract.py --check`缺失0（2698条） |
-| 真实界面 | 21项断言通过、无QML错误：列表超采样8K→4K、关闭回到8K、双重开启时禁用、节点有同样控件；最后超采样8K→4K+NR+VFG 2X约12秒，三效果实际运行，显存4029MiB/WDDM预算11175MiB，超分P95 2.82ms（质量1） |
+| EffectChain | 453 items passed, including 13 items of supersampling: 1080p→8K→4K, NR and frame generation in 4K, export/picture at the same size, return to the source size, non-integer 2K, do not retract and report when not zoomed in, double ignore reserved values, DLSS SR/FSR/other graphics cards do not take effect, only reconstruct in single RTX video super resolution |
+| PresetLibrary / RepairPreset | 552 items passed; v33/v34 field round trip passed |
+| GPU `supersample` | The average maximum difference in CPU area between SDR retraction and the 8K result of the same image is 1LSB; the maximum difference in HDR is 0.031, and the difference is 0; return to the 2560×1440 film source; 1080p→4K→2K; super resolution twice in dual mode and ignore the retained value. q2 2K→8K super resolution stage 5.57ms, with retraction 5.43ms |
+| GPU `dual`/`dual-restore`/`dual-boundaries`/`dual-capabilities` | All passed, 24/24 |
+| actual export | `sr-supersample` 3840×2160, `sr-supersample-2k` 2560×1440, `dual-sr` 2560×1440, H.264/NVENC 4 source frames and 4 encoded frames each (ffprobe); worker log`supersample evaluate=7680x4320 output=3840x2160` |
+| QtQuick / Translation | 117 passed, 0 failed, 1 skipped; i18n 0 failed,`extract.py --check`Missing 0 (2698 items) |
+| real interface | 21 assertions passed, no QML errors: list oversampled 8K→4K, closed back to 8K, disabled when double-on, nodes have the same control; the final oversampling 8K→4K+NR+VFG 2X took about 12 seconds, three effects actually ran, video memory 4029MiB/WDDM budget 11175MiB, super resolution P95 2.82ms (quality 1) |
 
-截图：`tests/claude-sr-supersample-20261028/dual-controls-supersample.png`（超采样）与`dual-controls.png`（双重）。界面测试的切换顺序先设缩回、再关双重、最后改8K，任何一步都没有8K最终输出叠加NR/VFG。
+screenshot:`tests/claude-sr-supersample-20261028/dual-controls-supersample.png`(oversampling) vs.`dual-controls.png`(double). The switching sequence of the interface test is first retracted, then double-closed, and finally changed to 8K. There is no 8K final output superimposed NR/VFG at any step.
 
-## 图片A/B（产品图内，质量4）
+## Picture A/B (in product picture, quality 4)
 
-`scripts/acceptance/sr-ab.py --mode native`，GTA VI原生4K两帧；PSNR/SSIM以原4K为参考，耗时为超分阶段中位数：
+`scripts/acceptance/sr-ab.py --mode native`, GTA VI native 4K two frames; PSNR/SSIM uses the original 4K as a reference, and the time consumption is the median of the super resolution stage:
 
-| 源 | 方式 | t780 PSNR / SSIM / ms | t95 PSNR / SSIM / ms |
+| source | Way | t780 PSNR / SSIM / ms | t95 PSNR / SSIM / ms |
 |---|---|---|---|
-| 原生1080p | 单次→4K | 43.38 / 0.9759 / 6.7 | 44.33 / 0.9721 / 6.6 |
-| 原生1080p | 超采样8K→4K | **44.21 / 0.9799** / 7.9 | **45.27 / 0.9769** / 7.9 |
-| 原生1080p | 双重4K→1080p→4K | 41.13 / 0.9673 / 13.5 | 41.80 / 0.9564 / 13.5 |
-| 原生2K | 单次→4K | 44.76 / 0.9805 / 11.7 | 45.74 / 0.9781 / 11.7 |
-| 原生2K | 超采样8K→4K | **45.40 / 0.9835** / 12.9 | **46.52 / 0.9812** / 13.1 |
-| 原生2K | 双重4K→1080p→4K | 42.04 / 0.9701 / 18.6 | 42.93 / 0.9632 / 18.7 |
-| 软4K | 不超分（输入） | 41.65 / 0.9780 / – | 43.85 / 0.9744 / – |
-| 软4K | 单次原尺寸 | 40.91 / 0.9706 / 25.8 | 42.77 / 0.9664 / 26.1 |
-| 软4K | 超采样8K→4K | 41.33 / 0.9729 / 26.4 | 43.53 / 0.9717 / 26.5 |
+| Native 1080p | Single → 4K | 43.38 / 0.9759 / 6.7 | 44.33 / 0.9721 / 6.6 |
+| Native 1080p | Oversampling 8K→4K | **44.21 / 0.9799** / 7.9 | **45.27 / 0.9769** / 7.9 |
+| Native 1080p | Dual 4K→1080p→4K | 41.13 / 0.9673 / 13.5 | 41.80 / 0.9564 / 13.5 |
+| Native 2K | Single → 4K | 44.76 / 0.9805 / 11.7 | 45.74 / 0.9781 / 11.7 |
+| Native 2K | Oversampling 8K→4K | **45.40 / 0.9835** / 12.9 | **46.52 / 0.9812** / 13.1 |
+| Native 2K | Dual 4K→1080p→4K | 42.04 / 0.9701 / 18.6 | 42.93 / 0.9632 / 18.7 |
+| Soft 4K | Not super resolution (input) | 41.65 / 0.9780 / – | 43.85 / 0.9744 / – |
+| Soft 4K | Single original size | 40.91 / 0.9706 / 25.8 | 42.77 / 0.9664 / 26.1 |
+| Soft 4K | Oversampling 8K→4K | 41.33 / 0.9729 / 26.4 | 43.53 / 0.9717 / 26.5 |
 
-超采样在两帧所有组都高于单次，锐度更接近参考（原生1080p t780：参考0.00736、单次0.00973、超采样0.00865），放大看路牌边缘的暗边比单次少、明显少于双重。它比单次略软；之前用浮点锐化把它拉回单次的锐度后，数值略低于单次，所以它是“更自然、更接近原图”的选项，不是“更锐”。软4K上不超分仍得分最高，PSNR/SSIM只代表保真度，不是主观结论。完整数据与裁切在`reports/claude-sr-supersample-20261028/ab/`。
+Oversampling is higher than single in all groups of two frames, and the sharpness is closer to the reference (native 1080p t780: reference 0.00736, single 0.00973, oversampling 0.00865). When zooming in, there are fewer dark edges on the edges of street signs than single, and significantly less than double. It's slightly softer than single-shot; after using floating-point sharpening to bring it back to single-shot sharpness, the value is slightly lower than single-shot, so it's a "more natural and closer to the original image" option, not "sharper". Soft 4K has the highest score even without super resolution. PSNR/SSIM only represents fidelity, not a subjective conclusion. Complete data and cropping in`reports/claude-sr-supersample-20261028/ab/`. 
 
-## 未做与限制
+## Not done and restricted
 
-- 未做长时播放、实卡采集、其他显卡/驱动验收；超采样+NR+VFG只有约12秒短测（1080p30文件、质量1）。
-- 原8K最终输出+NR+VFG危险组合未重跑，整机卡死根因仍未证实。
-- 已合入本地main，未push/Release；双重超分是否撤掉由用户决定。`SrResolve`现已重新使用，不再是死代码。
-- 仅两帧、一款游戏、单机RTX 5070。
+- Long-term playback, real card capture, and other graphics card/driver acceptance have not been done; oversampling + NR + VFG only has a short test of about 12 seconds (1080p30 file, quality 1).
+- The dangerous combination of the original 8K final output + NR + VFG has not been rerun, and the root cause of the machine being stuck has not yet been confirmed.
+- It has been merged into the local main and has not been pushed/released; it is up to the user to decide whether to cancel the double super resolution.`SrResolve`Now reused, it is no longer dead code.
+- Only two frames, one game, standalone RTX 5070.

@@ -1,91 +1,91 @@
-# 自动剔除重复帧：容忍零星噪点（2026-11-02）
+# Automatically remove duplicate frames: tolerate sporadic noise (2026-11-02)
 
-分支 `claude/dedup-precise-20261102`，基于 main `30337c8`，**未提交、未合并、未 push/Release**。用户要求：按排查结论重新修“自动剔除重复帧”，尽量精准；VFG 自动调控不要自动开启（不做原方案第 2 项）；PS5 保持开着，用同一个 30 帧游戏实测。
+branch `claude/dedup-precise-20261102`, based on main `30337c8`, **Not committed, not merged, not pushed/Release**. User requirements: Revise the "automatic elimination of duplicate frames" according to the investigation conclusion, and make it as accurate as possible; do not automatically turn on the VFG automatic control (do not do item 2 of the original plan); keep the PS5 on, and use the same 30-frame game for actual measurement.
 
-## 起因
+## cause
 
-用户 2.1.2 现场（Codex 监测，排查见 `E:/项目/Veyra/reports/claude-live-monitor-20261102/FINDINGS.md`）：
-- 设置是 T911 4K60 NV12、VFG 高档 2X、自动剔除重复帧。
-- 每秒保留超过 32 张的 95 秒只占全场 7%，却有 83% 的补帧计算前跳过。
-- 原因是重复帧被判成新画面：旧规则只要整张画面有 1 个分量超出 ±3 级，就算新画面。一张误判帧把 33 ms 的帧对拆成两个 16.7 ms，VFG 高档放不下就跳过，节奏也乱。
-- 图里另有一道 64×36 亮度点的粗判断，生成帧算完后把它判成重复的扔掉，静止画面出现“30 真实＋15 生成＝45 fps”。
+User 2.1.2 field (Codex monitoring, for troubleshooting see `E:/项目/Veyra/reports/claude-live-monitor-20261102/FINDINGS.md`): 
+- Settings are T911 4K60 NV12, VFG High 2X, auto-removal of duplicate frames.
+- The 95 seconds that retain more than 32 frames per second only account for 7% of the entire scene, but 83% of the frame generation is skipped before calculation.
+- The reason is that repeated frames are judged as new pictures: under the old rules, as long as one component of the entire picture exceeds ±3 levels, it is considered a new picture. A misjudged frame splits the 33 ms frame into two 16.7 ms frames. The VFG is skipped if it cannot fit in the high-end mode, and the rhythm is also messed up.
+- There is also a rough judgment of 64×36 brightness points in the picture. After the generated frames are calculated, they are judged as duplicates and thrown away. The still picture shows "30 real + 15 generated = 45 fps".
 
-## 实测：T911 4K60 NV12，PS5 30 帧游戏
+## Actual measurement: T911 4K60 NV12, PS5 30 frames game
 
-均在 Veyra 关闭、采集卡空闲时用 ffmpeg 原格式（dshow NV12 3840×2160@60）读取，原始画面分析后已删除。
+They are all read using ffmpeg original format (dshow NV12 3840×2160@60) when Veyra is closed and the capture card is idle. The original pictures have been deleted after analysis.
 
-1. **5 秒原始片段（296 帧）**
-   - 重复帧：约 15–31% 的亮度点差 1 级；差 2 级的有 12–11 217 个，且有成团的（最大一团 33 个）；亮度最多 2 个点到 3 级；色度最多到 2 级。
-   - 新帧：至少 10.6 万个分量超出 ±3 级，每帧最大差 51–207，其中 92% 以上是成片的。
-2. **同一批画面上两种规则对比，90 秒在线，5401 个采样**
+1. **5 seconds of raw footage (296 frames)**
+   - Duplicate frames: about 15–31% of luminance points differ by 1 level; 12–11 217 luminance points differ by 2 levels, and there are clusters (maximum clump of 33); luminance up to 2 points to 3 levels; chroma up to 2 levels.
+   - New Frames: At least 106,000 components exceeded ±3 levels, with a maximum difference of 51–207 per frame, over 92% of which were filmed.
+2. **Comparison of two rules on the same batch of screens, 90 seconds online, 5401 samples**
 
-   | 规则 | 误判（重复帧判成新帧） | 每秒保留 |
+   | rule | Misjudgement (repeated frames are judged as new frames) | Reserved every second |
    |---|---:|---|
-   | 旧：1 个分量超界就算新帧 | 5 张 | 偶尔 31–32 |
-   | 新：超界分量不超过 64 个仍算重复 | 0 张 | 恒为 30 |
+   | Old: 1 component out of bounds is considered a new frame | 5 sheets | Occasionally 31–32 |
+   | New: No more than 64 out-of-bounds components are still considered duplicates | 0 pictures | Always 30 |
 
-   - 5 张误判都是单个亮度点差 4 级，位置都在 HUD 白字边缘（裁图在 `tests/claude-dedup-precise-20261102/lab-90s/crops`）。
-   - 真实新帧这段最少 11.3 万个分量。
-3. **用户现场日志（逐秒最小值）**
-   - 多保留帧的那些秒，最小新帧差全部 ≤47；
-   - 真实新帧最小 156（静止画面里的小变化）；
-   - 47 到 156 之间完全空档。
-   - 另有 17 秒每秒保留 60 张、最小差恒为 14：画面几乎不动、只有小元素每个采样都在变（推测是 60 帧运行的菜单，未证实）。
+   - The five misjudgments are all with a single brightness difference of 4 levels, and the positions are all at the edge of the white text on the HUD (the cropped image is at `tests/claude-dedup-precise-20261102/lab-90s/crops`). 
+   - The actual new frame has at least 113,000 components.
+3. **User field log (minimum value per second)**
+   - For those seconds with multiple reserved frames, the minimum new frame difference is all ≤47;
+   - True new frame minimum 156 (small changes in still images);
+   - Completely neutral between 47 and 156.
+   - Another 17 seconds retain 60 frames per second, and the minimum difference is always 14: the picture is almost motionless, and only small elements change with each sample (presumed to be a menu running at 60 frames, unconfirmed).
 
-## 改动
+## change
 
-- **`PictureCompare.h`**：重复帧最多允许 `toleranceFor(分量数) = 分量数 / 196608` 个分量超出 ±3 级（4K NV12 为 63，1080p 为 15，小于 196608 个分量时为 0，也就是原规则）。
-  - 参照画面仍是上一张新画面，所以小变化会累积，超过容差就算新帧。
-  - P010 按字计数。
-  - 60→30 区分第一份、第二份用的是同一组画面编号，一并变准。
-- **`EnhanceGraph`**：删除图内 64×36 亮度点的重复判定，以及据它把生成帧标为无效的两处。相关字段（`FrameOutputs::contentDuplicate`、`fgDuplicateSuppressed`、`fgBothDisabled`）一并删除。
-  - 理由：64×36 点抓不到小的真实变化，和整画面去重相互矛盾；两张相同画面插出来的本来就是同一张；生成帧在被扔之前已经算完，并不省算力。
-  - 同一份采样用于场景切换判断的部分不变。
-- **日志**
-  - `[content-dedup]` 增加 `repeatMaxOver`（每秒重复帧里最大的超界分量数），可直接看出容差还剩多少余量。
-  - `[fg-validity]` 去掉 `contentDuplicate=` 和 `both=` 两个字段。
-  - `[capture-dedup]` 说明文字补上容差。
-- **不改**：VFG 自动调控（用户的设置里本来就是关闭，`vfgAutoRegulate=false`）、去重模式下的平滑锚点、预算准入、33 ms 统计、250 ms 状态刷新、GPU 默认优先级。
+- **`PictureCompare.h`**: Duplicate frames are allowed at most `toleranceFor(number of components) = number of components / 196608` components exceed ±3 levels (63 for 4K NV12, 15 for 1080p, 0 for less than 196608 components, which is the original rule).
+  - The reference frame is still the last new frame, so small changes will accumulate, and a new frame will be considered if it exceeds the tolerance.
+  - P010 counts by words.
+  - 60→30 The same set of screen numbers is used to distinguish the first and second copies, and they are adjusted together.
+- **`EnhanceGraph`**: Delete the repeated determination of 64×36 brightness points in the picture, and the two places where the generated frame is marked as invalid based on it. Related fields (`FrameOutputs::contentDuplicate`, `fgDuplicateSuppressed`, `fgBothDisabled`) and delete them together.
+  - Reason: 64×36 points cannot capture small real changes, which is inconsistent with deduplication of the entire picture; two identical pictures are inserted into the same picture; the generated frames have been calculated before being thrown, which does not save computing power.
+  - The part of the same sample used for scene switching judgment remains unchanged.
+- **log**
+  - `[content-dedup]` Increase `repeatMaxOver`(The maximum number of out-of-bounds components in repeated frames per second), you can directly see how much margin is left in the tolerance.
+  - `[fg-validity]` remove `contentDuplicate=` and `both=` Two fields.
+  - `[capture-dedup]` The description text fills in the tolerance.
+- **No change**: VFG automatic regulation (it is originally turned off in the user's settings,`vfgAutoRegulate=false`), smooth anchor points in deduplication mode, budget admission, 33 ms statistics, 250 ms status refresh, GPU default priority.
 
-## 验证（RTX 5070，320 Hz 屏）
+## Verification (RTX 5070, 320 Hz screen)
 
-- **构建**：`veyra_live_timing_tests` 19.8 s；`veyra_qml_ui` 及三个呈现测试 33.2 s，exit 0。
-- **时序单测**：159 项全过，比原来多 8 项。新增的覆盖：
-  - 4K 下 1 个点差 4 级、63 个超界点都算重复，第 64 个算新帧；
-  - 13×12 的小变化（156 个分量）算新帧；
-  - 14 个分量来回闪不算新画面；
-  - 小变化累积到 70 个分量算新帧；
-  - 4K P010 按字计 63/64。
-- **实机对比**：用户 2.1.2 设置的私有副本，打开用户采集对话框给出的原样 URI，逐帧日志，每次 75 秒，统计去掉前 12 秒。旧版是 2.1.2 同一 EXE（`7f9ee826…`），新版是本分支。
+- **Build**:`veyra_live_timing_tests` 19.8 s; `veyra_qml_ui` and three presentation tests 33.2 s, exit 0.
+- **Sequential single test**: Passed all 159 items, 8 more than the original test. New coverage:
+  - Under 4K, 1 point difference level 4 and 63 out-of-bounds points are considered duplicates, and the 64th one is considered a new frame;
+  - 13×12 small changes (156 components) count as new frames;
+  - 14 components flashing back and forth is not a new picture;
+  - Small changes are accumulated to 70 components to calculate a new frame;
+  - 4K P010 63/64 by words.
+- **Real machine comparison**: The private copy set by the user in 2.1.2, open the original URI given by the user's capture dialog box, log frame by frame, 75 seconds each time, and remove the first 12 seconds from the statistics. Older version is 2.1.2 same EXE (`7f9ee826…`), the new version is this branch.
 
-  | | 旧版（51 秒） | 新版（57 秒） |
+  | | Old version (51 seconds) | New version (57 seconds) |
   |---|---|---|
-  | 每秒保留 | 30–31，有 2 秒到 32 | 恒为 30–31 |
-  | 误判成新帧的重复帧 | 2 张（都只差 1 个点） | 0 |
-  | 带超界点、仍判成重复的帧 | 不适用 | 86/1735（最多 30 个点、差 7 级） |
-  | 计算前跳过 | 0.58% | 0.29% |
-  | 生成后过期、无效 | 0 | 0 |
-  | 内容 fps 掉到 0 | 0 次 | 0 次 |
+  | Reserved every second | 30–31, with 2 seconds to 32 | Constantly 30–31 |
+  | Duplicate frames misjudged as new frames | 2 cards (only 1 point difference) | 0 |
+  | Frames with out-of-bounds points are still judged as duplicates. | not applicable | 86/1735 (30 points max, 7 levels difference) |
+  | skip before calculation | 0.58% | 0.29% |
+  | Expired and invalid after generation | 0 | 0 |
+  | Content fps dropped to 0 | 0 times | 0 times |
 
-  - 新版没有一秒少于 30，也没有静止保持，说明没有吞掉真实帧；最小真实新帧 12.4 万个分量。
-  - 两次是先后两段不同场景，新版那段噪点明显更大（超界帧占重复帧的 5%），所以严格对照看上面第 2 条同一批画面的对比。
-- **回归**（`tmp/claude-dedup-precise-20261102/verify.py`）：
-  - cpu：14 项通过，另 7 项是缺参数打印用法退出（同前）；
-  - cpu2：12/12；
-  - gpu：20/20，无 D3D12 错误；
-  - live：5/6。`--source-gap` 失败（“last real source frame is completed and current epoch fully presented”）；同次在 10-29 的旧 main 基线上同样失败，EOS 都是 1200/1198，属于原有问题。
-- **预发布目录** `tests/claude-sr-stage-20261028/app` 已换成本分支 EXE `fb1e3ad7…`，97 个运行组件核验一致。
+  - The new version does not have a second shorter than 30, and there is no static hold, indicating that no real frames are swallowed; the minimum real new frame has 124,000 components.
+  - The two times are two different scenes, and the noise in the new version is obviously larger (out of bounds frames account for 5% of the repeated frames), so strictly look at the comparison of the same batch of pictures in the second article above.
+- **return**(`tmp/claude-dedup-precise-20261102/verify.py`): 
+  - cpu: 14 items passed, and the other 7 items were missing parameters and printing usage exited (same as before);
+  - cpu2: 12/12; 
+  - gpu: 20/20, no D3D12 bug;
+  - live: 5/6. `--source-gap` Failed ("last real source frame is completed and current epoch fully presented"); it also failed on the old main baseline of 10-29, EOS is 1200/1198, which is an original problem.
+- **Pre-release catalog** `tests/claude-sr-stage-20261028/app` Replaced with this branch EXE `fb1e3ad7…`, 97 running components are verified to be consistent.
 
-## 未验证与边界
+## Unvalidated and borderline
 
-- 容差 63 来自这一张卡、这一个游戏：噪点最多见过 30 个点（新版实测）、现场逐秒最小值 47；真实新帧最少 156。比这更吵的场景，或比 156 更小的真实变化，可能仍会判错。现在 `repeatMaxOver` 会记下来。
-- 其他采集卡、1080p/1440p、P010 HDR 实机都没测。
-- 真正以 60 帧运行的内容，VFG 高档在 4K 下仍会因预算跳帧。这一项按用户要求没动，VFG 自动调控不会自己打开。
-- “每采样都变”那 17 秒是不是菜单，没有画面证据。
-- 提交数和日志都不等于屏幕实际扫描；用户的主观观感未验证。
+- Tolerance 63 comes from this card and this game: the maximum noise point is 30 points (actual measurement in the new version), the field second-by-second minimum value is 47; the real new frame is at least 156. Noisier scenes than this, or smaller real changes than 156, may still be misjudged. Now `repeatMaxOver` Will write it down.
+- Other capture cards, 1080p/1440p, and P010 HDR have not been tested on real machines.
+- Content that actually runs at 60fps, VFG High End will still skip frames at 4K due to budget. This item is not changed according to user requirements, and the VFG automatic adjustment will not be turned on by itself.
+- Those 17 seconds of "change every sample" are not menus, there is no screen evidence.
+- Neither the number of submissions nor the logs equal actual scans of the screen; the user's subjective perception is not verified.
 
-## 证据
+## evidence
 
-- 报告：`E:/项目/Veyra/reports/claude-dedup-precise-20261102/`（stage/cpu/cpu2/gpu/live/gap.json、FINAL.json）。
-- 实测：`E:/项目/Veyra/tests/claude-dedup-precise-20261102/`（lab-90s 逐采样与裁图、live-old/live-new 日志）。
-- 脚本：`E:/项目/Veyra/tmp/claude-dedup-precise-20261102/`（analyze_clip.py、analyze_repeats.py、live_dedup_lab.py、live_run.py、live_compare.py、verify.py）。
+- Report:`E:/项目/Veyra/reports/claude-dedup-precise-20261102/` (stage/cpu/cpu2/gpu/live/gap.json, FINAL.json). 
+- Actual measurement:`E:/项目/Veyra/tests/claude-dedup-precise-20261102/`(lab-90s sampling and cropping, live-old/live-new logs).
+- script:`E:/项目/Veyra/tmp/claude-dedup-precise-20261102/` (analyze_clip.py, analyze_repeats.py, live_dedup_lab.py, live_run.py, live_compare.py, verify.py). 

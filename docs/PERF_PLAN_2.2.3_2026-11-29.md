@@ -1,76 +1,76 @@
-# 2.2.3 性能与稳定性提升方案（2026-11-29）
+# 2.2.3 Performance and stability improvement plan (2026-11-29)
 
-- 来源：Fable 5.2 只读评审（完整版 `PLAN-fable.md`，约 40 条提案，带文件行号）＋我对关键结论的复核（代码与今天的实测日志）。
-- 范围：分支 `claude/auto-config-20261129`（含 2.2.3 稳定化全部修复）。本文件只是方案，代码一行没改。
-- 核心判断：显卡时间的大头是 VFG 模型本身（高档每张生成帧约 16–17 ms，1080p 到 4K 几乎不变），重排着色器省不出大数。用户真正能感到的提升来自三件事：
-  1. 去掉程序**自己制造**的掉帧和“先变 30 帧、再慢慢恢复”；
-  2. 收回 2.2.2/2.2.3 为了平滑**悄悄加上的延迟**；
-  3. 少做白工：静止画面每秒 60 对补帧，重复画面整帧拷贝。
+- Source: Fable 5.2 read-only review (full version `PLAN-fable.md`, about 40 proposals, with file line numbers) + my review of key conclusions (code and today’s actual measurement log).
+- Scope: Branch `claude/auto-config-20261129`(Including all fixes for 2.2.3 stabilization). This file is just a plan, not a single line of code has been changed.
+- Core judgment: The bulk of the graphics card time is the VFG model itself (each generated frame at high-end is about 16–17 ms, almost unchanged from 1080p to 4K), and rearranging the shaders cannot save much. The improvement that users really feel comes from three things:
+  1. Get rid of the frame drops and "first change 30 frames, and then slowly recover" caused by the program;
+  2. Retract 2.2.2/2.2.3 Delay quietly added for smoothness;
+  3. Less wasted work: 60 pairs of frame generation per second for still images, repeating the entire frame copy of the image.
 
-## 一、我复核过的关键结论
+## 1. Key conclusions I reviewed
 
-| 结论 | 复核方式 | 结果 |
+| in conclusion | Review method | result |
 |---|---|---|
-| 自动去重：游戏掉到 26–28 帧时，一张持续 4 格（66.7 ms）的画面会在第 3 格被“保持”，新画面再晚 16.7 ms 到，组成一个只有 16.7 ms 却含 67 ms 运动的补帧对；静止画面每格都保持，每秒 60 对补帧 | 读 `ContentDedup.h:87–104`：非半速节拍时 47.9 ms 起保持，之后每格保持；只有测得周期≈33 ms 才走 4 格窗口 | **属实**。2.2.2 同样如此（2.2.0/2.2.1 引入，2.1.9 是按内容节拍保持）。我们的合成片段里没有 4 格帧和静止段，所以没复现 |
-| 掉帧后延迟变大 | 读今天回放日志 `live-anchor`：自动去重＋VFG 高 2X 在游戏掉帧后 `contentLagReserveMs=16.6`（整一格），送显相位由约 28 ms 升到 44–61 ms，掉帧段过后仍保持 | **属实**，约多 16–33 ms。2.2.2 也一样 |
-| 试探退避上限 2.2.2 是 8 s，现在 32 s | 对比 `FgRecoveryBudget.h` 两版：`kMaxDoublings` 2→4 | **属实**。上午稳定化时我把它当“更保守”保留了，评审指出它会把“只剩 30 帧”的时段拉到 32 s，这点我认同 |
-| 拖动窗口时每个中间尺寸都排空 GPU 再改交换链 | `Veyra.InteractiveMove` / `Veyra.ResizeDeferUntil` 只在 `VideoPresenter.cpp:270/294` 读取，全源码没有地方设置 | **属实**，PR #414 正好修这个 |
-| 59.94 采集＋输出上限 60 时会多跑一档倍数 | `EngineController.cpp:3727` `ceil(cap/sourceFps-1e-6)`，29.97×2<60 → 3X | **属实** |
-| 界面 GPU 占用会高报（#435：所有效果关时显示 95–100%，实际约 29%），而且这个值会喂给超载保护 | `Status.cpp:445–461` 把同类型的所有引擎节点加在一起再取最大 | **属实**（同类多节点会叠加） |
-| 重复画面照样整帧拷贝进上传内存 | `CaptureCardSource.cpp:504–519`：只有“还有一张没被读走的同画面”时才跳过拷贝 | **属实**，4K 每次 12–25 MB |
-| #437：实时优先级下，渲染完成到上屏的等待 P95 28.1 ms，高优先级 12.1 ms | 读 issue 原文（WPR/PresentMon 数据，三段都是 DXGI 合成翻转） | 数据完整可信。与我 11-13 的结论一致：窗口/合成翻转下实时会拖慢 DWM；全屏独立翻转时没问题 |
+| Automatic deduplication: When the game drops to 26-28 frames, a picture lasting 4 frames (66.7 ms) will be "held" in the 3rd frame, and the new picture will arrive 16.7 ms later, forming a frame generation pair with only 16.7 ms but 67 ms of motion; the still picture is maintained for each frame, 60 frames generation pairs per second | read `ContentDedup.h:87–104`: When the beat is not half-speed, it is held starting from 47.9 ms, and then every grid is maintained; the 4-grid window is only used when the measured period ≈ 33 ms. | **true**. The same goes for 2.2.2 (introduced by 2.2.0/2.2.1, 2.1.9 is maintained by content beat). There are no 4-frame frames and still segments in our composite clip, so they are not reproduced. |
+| Delay increases after frame drops | Read today’s replay log `live-anchor`: Automatic deduplication + VFG high 2X after game frame drops `contentLagReserveMs=16.6`(one full grid), the present phase rises from about 28 ms to 44–61 ms, and remains unchanged after the frame drop period. | **True**, about 16–33 ms longer. 2.2.2 Same thing |
+| Trial backoff upper limit 2.2.2 was 8 s, now 32 s | contrast `FgRecoveryBudget.h` Two editions:`kMaxDoublings` 2→4 | **true**. I left it as "more conservative" during morning stabilization, and the reviewer pointed out that it would pull the "only 30 frames left" period to 32 seconds, which I agree with |
+| When dragging the window, drain the GPU at each intermediate size and then change the swap chain. | `Veyra.InteractiveMove` / `Veyra.ResizeDeferUntil` only in `VideoPresenter.cpp:270/294` Read, the whole source code has no place to set | **True**, PR #414 Just fix this |
+| 59.94 capture + When the output upper limit is 60, one more multiple will be run. | `EngineController.cpp:3727` `ceil(cap/sourceFps-1e-6)`, 29.97×2<60 → 3X | **true** |
+| The interface GPU usage will be overreported (#435: it shows 95–100% when all effects are off, the actual is about 29%), and this value will feed the overload protection | `Status.cpp:445–461` Add all engine nodes of the same type together and take the maximum | **True** (multiple nodes of the same type will be superimposed) |
+| Repeated images are still copied into the upload memory as the entire frame. | `CaptureCardSource.cpp:504–519`: Skip copying only if "there is another unread image of the same image" | **True**, 4K 12–25 MB each |
+| #437: Under real-time priority, the waiting time from rendering completion to on-screen is P95 28.1 ms, high priority 12.1 ms | Read the original text of the issue (WPR/PresentMon data, the three sections are all DXGI composite flips) | The data is complete and trustworthy. Consistent with my 11-13 conclusion: window/composition flipping in real time will slow down DWM; full screen independent flipping is no problem |
 
-没逐条复核但代码路径清楚的：3X/4X 随游戏掉帧在 2X/3X 之间来回切（B4）、非 VFG 后端被拒一次丢两组（B6）、2.2.3 新加的重载期限余量 3 ms（C2）和 VBlank 微移 2.2 ms（C3）。HDR 中途送显（E1）恰好是上午 P0-4 按 2.2.2 关掉的，评审给了正确打开的办法，需要做完整验证。
+I haven’t reviewed them one by one but the code path is clear: 3X/4X switches back and forth between 2X/3X with game frame drops (B4), non-VFG backends are rejected and lose two sets at a time (B6), the reload deadline margin added in 2.2.3 is 3 ms (C2), and VBlank nudges 2.2 ms (C3). HDR present (E1) happened to be turned off according to 2.2.2 on P0-4 in the morning. The reviewer gave a correct way to turn it on, which needs to be fully verified.
 
-## 二、执行顺序（按额度安排，每批做完都在真实程序和回放上对比 2.2.2 再进下一批）
+## 2. Execution sequence (arranged according to quota, after each batch is completed, compare the real program and the playback 2.2.2 before entering the next batch)
 
-### 第 0 批：先能看见（约半天）
-1. 合 PR #415（各阶段 GPU 计时改 2 秒窗口，加最大值）。
-2. 每个补帧对记“为什么被拒/保持/试探”的原因码，按秒汇总进日志和逐帧记录器。
-3. 做 4 段新回放素材：4 格卡顿（60 与 59.94 各一份）、27 帧↔静止↔27 帧、30 帧画面上叠 60 帧小元素（跳字、通知、噪声）、“无信号”静态图。
+### Batch 0: First to see (about half a day)
+1. Combined with PR #415 (change the GPU timing of each stage to a 2-second window and increase the maximum value).
+2. Each frame generation pair records the reason code of "why it was rejected/held/tried" and summarizes it into the log and frame-by-frame recorder by seconds.
+3. Create 4 new playback materials: 4-frame stutter (one copy each of 60 and 59.94), 27 frames ↔ still ↔ 27 frames, 30 frames superimposed on 60 frames of small elements (jumping words, notifications, noise), and "no signal" static image.
 
-没有这三样，后面每一项都没法判定有没有效果；今天的合成片段正好漏掉了出问题的情形。
+Without these three things, it is impossible to determine whether each of the following items has an effect; today's synthesis clip just misses the problem situation.
 
-### 第 1 批：去掉自造的掉帧和慢恢复、收回延迟（改动小、收益大）
-| 项 | 改法 | 预期 |
+### Batch 1: Remove self-made frame drops, slow recovery, and recovery delays (small changes, big benefits)
+| item | Change the law | expected |
 |---|---|---|
-| A1 | 自动去重的静止保持改回 2.1.9 规则：约 5 格才判静止，之后按内容节拍保持，4 格卡顿不再拆出 16.7 ms 短对 | 地图/暂停/无信号时补帧对数 60→30 对/秒（VFG 高档显卡约减半）；从地图回来不再“先 30 帧再恢复” |
-| B1–B3 | 试探退避上限回到 8 s 且只按“成本原因”计失败；“降温唤醒”改相对阈值（只开补帧的用户现在永远等不到）；被拒保护恢复期不再白算 8 对 | 最坏“只剩 30 帧”从 32 s 降到 ≤8 s，常见 2–4 s |
-| C1–C3 | 内容迟到预留：均衡档改半格、5 秒（整格/30 秒留给“流畅”档）；重载期限余量回到 1 ms；VBlank 微移只给“流畅”档 | 自动去重＋补帧的 30 帧游戏采集到上屏约 −8～−17 ms（待测）；重载时再 −≤2 ms |
-| D2 | GPU 占用按单个引擎节点算；超载保护以引擎自己的忙碌比为主 | 仪表可信，手动“实时”不被误降 |
-| 小修 | PR #414（拖窗口不再逐尺寸排空 GPU，每次 45–90 ms）、#412/#413、B7（59.94 取整）、#436（随包旧 D3DCOMPILER 导致 AMD NR 首帧失败） | 各消除一类明确的停顿或失效 |
+| A1 | The static hold of automatic deduplication has been changed back to the 2.1.9 rule: it will be judged as still after about 5 frames, and then held according to the content beat. The 4-frame stutter will no longer split the 16.7 ms short pair. | When map/pause/no signal, frame generation logarithm 60 → 30 pairs/second (VFG high-end graphics card is about half); returning from the map no longer "first 30 frames and then resume" |
+| B1–B3 | The upper limit of the trial backoff is returned to 8 s and the failure is only calculated based on "cost reasons"; the relative threshold of "cooling and waking up" is changed (users who only turn on the frame generation will never be able to wait); the rejected protection recovery period is no longer in vain 8 pairs | Worst "only 30 frames left" dropped from 32 s to ≤8 s, common 2–4 s |
+| C1–C3 | Reserve for late content: the equalization file is changed to half a grid and 5 seconds (a whole grid/30 seconds is reserved for the "smooth" file); the reload period margin is returned to 1 ms; VBlank nudge is only given to the "smooth" file | Automatic deduplication + frame generation of 30-frame game capture to on-screen is about −8~−17 ms (to be tested); when reloading, it takes −≤2 ms |
+| D2 | GPU occupancy is calculated based on a single engine node; overload protection is based on the engine's own busy ratio. | The instrument is trustworthy, and the manual "real-time" operation will not be accidentally dropped. |
+| Minor repairs | PR #414 (drag window no longer drains the GPU size by size, 45–90 ms each time), #412/#413, B7 (59.94 rounding), #436 (packaging old D3DCOMPILER causes AMD NR first frame to fail) | Eliminate one specific category of pauses or failures each |
 
-### 第 2 批：更细的节奏和省电
-- A2：补帧开启时，不在节拍上的小面积更新（HUD 跳字、通知）不单独成对（现场记录过每秒多 18 个这样的样本）。
-- B4–B6：3X/4X 的可持续判断按“近期最快节拍”，不随掉帧来回切；相位额度加滞回；采集路径给 DLSS/FSR/ANR 补“种子”评估。
-- D1：“自动”优先级只在**确认独立翻转**（送显到上屏 P50 <2 ms 持续 2 秒）时用实时，否则用高；超载保护加“上屏等待 >1.5 个刷新周期”这一条。
-- E1 第一步：HDR 输出也能在处理中途送显（随帧快照 HDR 元数据），HDR 用户 1% low 预计 +5～15 帧。
-- F1：重复画面不再整帧拷贝（采集线程每秒省 30–90 ms CPU）。
-- G1：连续改设置只重建最后一次（热切换最长停住现在 10–14 s，2.2.2 是 8 s）。
-- G3：从 PR #331 只挑 4 处带测试的修复（实时调 NR 直写可见描述符堆、中文路径异常等）。
+### Batch 2: Finer cadence and power saving
+- A2: When frame generation is turned on, small area updates (HUD jumps, notifications) that are not on the beat are not paired alone (the field has recorded more than 18 such samples per second).
+- B4–B6: The sustainable judgment of 3X/4X is based on the "fastest beat in the recent period" and does not switch back and forth with dropped frames; hysteresis is added to the phase amount; the capture path supplements the "seed" evaluation for DLSS/FSR/ANR.
+- D1: "auto" priority only flips independently on **confirmation** (present to on-screen P50 <2 ms for 2 seconds), use real-time, otherwise use high; add "on-screen waiting" for overload protection >1.5 refresh cycles".
+- E1 first step: HDR output can also be present in the middle of processing (with frame snapshot HDR metadata), HDR user 1% low is expected to be +5~15 frames.
+- F1: Repeated images no longer copy the entire frame (capture thread saves 30–90 ms CPU per second).
+- G1: Continuously change the settings and only rebuild the last time (the longest hot switch pause is now 10–14 s, 2.2.2 is 8 s).
+- G3: Select only 4 tested fixes from PR #331 (real-time adjustment of NR, direct writing of visible descriptor heap, Chinese path exception, etc.).
 
-### 第 3 批（2.2.3 之后）
-光流 FlowRefine 加零运动/慢层候选与平滑（DLSS/FSR/ANR/XeSS 的头部闪烁、斑点）、边缘修补按运动量启用、NVOF 与主队列并行、独立送显线程、合并五套恢复状态机、AMD NR 系列 PR（#417–#420）。
+### Batch 3 (after 2.2.3)
+Optical flow FlowRefine plus zero motion/slow layer candidates and smoothing (head flickering, blobs for DLSS/FSR/ANR/XeSS), edge patching enabled by motion amount, NVOF parallel to main queue, independent present thread, merged five sets of recovery state machines, AMD NR series PR (#417–#420).
 
-## 三、需要你拍板的事（第 1 批开工前）
+## 3. Things that require your decision (before the start of the first batch)
 
-| # | 事项 | 我的建议 |
+| # | matter | my suggestion |
 |---|---|---|
-| 1 | A1 静止画面按内容节拍重刷（恢复 2.1.9，画面无可见差别） | 做 |
-| 2 | C1 内容迟到预留默认改半格/5 秒；代价：偶发的一格卡顿不再被藏住，会像主机直连电视那样显示出来 | 做，“流畅”档保留现状 |
-| 3 | C2/C3 重载期限余量回到 ≤1 ms（你 11-13 定过）；VBlank 微移只给“流畅”档 | 做 |
-| 4 | D1 全屏“自动”只在确认独立翻转时用实时（细化你刚定的“全屏用实时”；#437 证明合成翻转下实时会多等约 16 ms） | 做 |
-| 5 | A2 补帧开启时，不在节拍上的小面积 60 帧更新不单独成对（小元素按游戏帧率显示，和 60→30 一致） | 第 2 批再定 |
-| 6 | “自动推理复用”默认改“超载时自动”；D5“最高性能优先”电源按钮；#418 AMD NR 默认顺序；U2；边缘修补默认值 | 第 2 批再定 |
+| 1 | A1 still picture is repainted according to the content beat (restored to 2.1.9, no visible difference in the picture) | Do |
+| 2 | The default reservation for late arrival of C1 content is changed to half a frame/5 seconds; the cost: the occasional one-frame stutter will no longer be hidden and will be displayed as if the host is directly connected to the TV. | Do, the "smooth" file retains the status quo |
+| 3 | C2/C3 reload deadline margin returns to ≤1 ms (you set it on 11-13); VBlank nudge only gives "smooth" files | Do |
+| 4 | D1 full-screen "auto" only uses real-time when confirming independent flipping (refine the "full-screen real-time" you just decided; #437 proves that real-time will wait about 16 ms longer under synthetic flipping) | Do |
+| 5 | When A2 frame generation is turned on, small area 60 frame updates that are not on the beat are not paired separately (small elements are displayed according to the game frame rate, consistent with 60→30) | The 2nd batch will be re-decided |
+| 6 | "Automatic inference reuse" default changed to "Automatic on overload"; D5 "Highest performance first" power button; #418 AMD NR default order; U2; Edge patching default value | The 2nd batch will be re-decided |
 
-## 四、不要做的事
-- 不做“静止即零计算”（你的决定）；A1 只是把重刷节拍改回内容节拍，补帧照跑。
-- 不做“掉帧补洞”：把输出补成每格一帧，等于全程多一格延迟；PR #382 的调度器同理，留到以后当可选实验。
-- 不要为了藏住试探而加长退避（32 s 就是这么来的）；不要把整档可持续判断用回 2X；不要放开提前取帧的门槛。
-- 不要全局放宽判重容差（63 个分量是 T911 上调出来的，最小的真实新画面只有 156 个）。
-- 不要指望降低补帧分辨率给 VFG 高档提速（各分辨率耗时几乎相同，先用 `VEYRA_TEST_VFG_GPU_PROFILE` 证实）。
-- PR #331 不整包合（未编译、65 个文件）；#360 带虚表钩子不合；#365（AMD NR 上限 1440p）与 U4 相反不合。
-- **#437 下有一条非作者评论，附了一个托管在 Discord 上的可执行压缩包并催人运行，来历不明**（评审没有下载，我也没有）。建议你在 GitHub 上隐藏或举报，并提醒用户不要运行。
+## 4. Things not to do
+- No "still zero calculations" (your decision); A1 just changes the refresh beat back to the content beat and the frame generation runs as usual.
+- Do not do "dropped frames to fill holes": fill the output to one frame per grid, which is equivalent to one more grid delay in the whole process; the scheduler of PR #382 is the same, and is left as an optional experiment in the future.
+- Don’t lengthen the backoff in order to hide temptations (this is how 32 s comes about); don’t use the entire sustainable judgment back to 2X; don’t let go of the threshold for early frame acquisition.
+- Do not relax the weight tolerance globally (63 components are adjusted up by T911, and the minimum real new picture is only 156).
+- Don’t expect to lower the frame generation resolution to speed up the VFG high-end (the time consumption of each resolution is almost the same, use it first `VEYRA_TEST_VFG_GPU_PROFILE` confirmed).
+- PR #331 is not integrated (not compiled, 65 files); #360 is inconsistent with vtable hooks; #365 (AMD NR upper limit 1440p) is inconsistent with U4.
+- **There is a non-author comment under #437, which attaches an executable compressed package hosted on Discord and urges people to run it. The origin is unknown** (the reviewer did not download it, and neither did I). It is recommended that you hide or report it on GitHub and remind users not to run it.
 
-## 五、测量规程（每批都按这个报数）
-同一 GPU 优先级；QML 缓存开启并预热；两版交替各 ≥3 次报中位数和范围；CPU 用 15–75 s 斜率；稳定性要 30 分钟 GPU ≥85%；“是否拖慢别的程序”用 320 帧心跳窗口（最长间隔 ≤100 ms）；成本数字另在不开心跳窗口时量一遍。每次必报：分段送显间隔 P50/P99 与 1% low、补帧准入/被拒（按原因码）/过期、采集到上屏延迟与相位、各阶段 GPU 与功耗、CPU 斜率、卡顿与看门狗。合成素材通过后，至少在一张真实采集卡上用真实主机画面跑 10 分钟（含反复开关地图）。
+## 5. Measurement procedures (report according to this for each batch)
+The same GPU priority; QML cache is enabled and warmed up; the two versions alternate ≥3 times to report the median and range; CPU uses 15–75 s slope; stability requires 30 minutes GPU ≥85%; "Whether it slows down other programs" uses a 320-frame heartbeat window (the longest interval is ≤100 ms); the cost number is measured again when the heartbeat window is not used. Must be reported every time: segment present interval P50/P99 and 1% low, frame generation admission/rejection (according to reason code)/expiration, capture to on-screen delay and phase, GPU and power consumption at each stage, CPU slope, stutter and watchdog. After the synthesized material is passed, run it on a real capture card with a real console screen for at least 10 minutes (including repeatedly switching the map on and off).

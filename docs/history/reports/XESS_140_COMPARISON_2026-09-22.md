@@ -91,7 +91,7 @@ Harness: scripts/acceptance/fg-utilization-matrix.py. Arguments for each version
 
 ```text
 --exe <executable from table>
---native E:/项目/Likely7 个人账号/Deepseek Grok/p001.mp4
+--native E:/项目/Likely7 Personal Account/Deepseek Grok/p001.mp4
 --derived E:/项目/Veyra/tests/nr-fg-followup-20260921/p001-derived1080.mp4
 --output <version evidence directory>
 --temp E:/项目/Veyra/tmp/fg-140-compare-20260922

@@ -1,47 +1,47 @@
-# 极限低延迟（不撕裂）修复方案（Claude，2026-10-13）
+# Extreme low-latency (no tearing) repair solution (Claude, 2026-10-13)
 
-用户要求：“已经有垂直同步按钮了还把自动弄得和垂直同步一样，弄回原来的那种，和游戏同款的，我们软件首要要求就是延迟压到最低，现在重新写修复方案，延迟必须要做到极限的低！但不要允许撕裂”。
+User request: "We already have a vertical synchronization button and we want to make it the same as vertical synchronization. We want it to be the same as the original one. The first requirement of our software is to minimize the delay. Now we are rewriting the repair plan. The delay must be as low as possible! But don't allow tearing."
 
-分支 `claude/latency-min-20261013`（从 main 7571919 开出），存档标签 `checkpoint/pre-claude-latency-min-20261013`。产物统一在 `E:/项目/Veyra/{build,tests,logs,tmp,reports}/claude-latency-min-20261013`。不合并 main、不推送、不发布，除非用户另行授权；不改运行库/模型/驱动/用户配置；每个测试 ≤300 秒，构建 ≤900 秒。
+branch `claude/latency-min-20261013`(from main 7571919), archive tag `checkpoint/pre-claude-latency-min-20261013`. Products are unified in `E:/项目/Veyra/{build,tests,logs,tmp,reports}/claude-latency-min-20261013`. Do not merge main, do not push, do not publish, unless otherwise authorized by the user; do not change the runtime library/model/driver/user configuration; each test takes ≤300 seconds, and the build takes ≤900 seconds.
 
-## 1. 现状问题（证据见 reports/claude-latency-20261013）
+## 1. Status quo problem (see reports/claude-latency-20261013 for evidence)
 
-1. 2.0.6（ef2069f）把“自动”从 `Present(0,0)`（新帧替换未显示的旧帧）改成 `Present(1,0)`（垂直同步）。输出帧率超过刷新率时帧会排队：60Hz PBP 下 4K NR+XeSS 2X 光学延迟 112ms（关效果 33ms）。
-2. 原生路径“垂直同步时队列 1 帧”实际没生效：设置了最大延迟 1，但默认模式没人等待可等待对象。小程序实测排 7 帧；320Hz 实卡 DLSS 6X（360fps）送显→上屏 P50 从 4X 的 5.6ms 涨到 11.8ms。现有“低延迟队列”和“跟随显示器上限”都压不住。
-3. XeSS 路径：N 卡上 XeLL 不做“补帧时限到半刷新并对齐 VSync”（Intel 文档写明仅 Intel 显卡）；XeSS 与 NR 共用 GPU 队列；“GPU 未完成不叠第二帧”的门对 XeSS 关闭；XeLL 周期错位（上一帧送显前就开始下一帧的 XeLL 睡眠）。
-4. 输出超过刷新率时，补帧的帧要么排队加延迟，要么在显示端被替换掉白算。
+1. 2.0.6 (ef2069f) Change "auto" from `Present(0,0)`(New frames replace old frames that are not shown) Change to `Present(1,0)`(vertical sync). Frames are queued when the output frame rate exceeds the refresh rate: 4K NR+XeSS 2X optical latency 112ms at 60Hz PBP (33ms with effects off).
+2. The native path "queue 1 frame during vertical synchronization" does not actually take effect: the maximum delay is set to 1, but in the default mode no one is waiting for the waitable object. The actual measurement of the mini program is 7 frames; 320Hz real card DLSS 6X (360fps) present → on-screen P50 increased from 5.6ms of 4X to 11.8ms. The existing "low latency queue" and "follow the monitor upper limit" cannot be suppressed.
+3. XeSS path: XeLL on the N card does not do "frame generation time limit to half refresh and align VSync" (Intel documentation states only Intel graphics cards); XeSS and NR share the GPU queue; the "GPU does not complete the second frame without stacking" gate is closed for XeSS; XeLL cycle misalignment (the XeLL sleep of the next frame starts before the previous frame is present).
+4. When the output exceeds the refresh rate, the frames of the frame generation are either queued and delayed, or they are replaced on the display side for free.
 
-## 2. 设计原则
+## 2. Design principles
 
-1. **永不排队**：显示器显示不过来的帧，要么不生成，要么在显示前被更新的帧替换；交换链、Intel 送显层、GPU 队列、调度器任何一级都不积压。
-2. **不撕裂**：只有用户显式选择“允许撕裂”才传 `DXGI_PRESENT_ALLOW_TEARING`。
-3. **节流只在读帧之前**：需要等待时只在读采集帧之前等；读入之后处理和送显全程不再等待（GPU 按队列顺序执行）。
-4. **补帧只付原理成本**：真帧只等 (倍数−1)/倍数 个源间隔加补帧计算，不再有其他等待。
-5. **不受限时不变**：输出低于刷新率时（例如 320Hz 下 2X/4X）画面和节奏与现在一致。
+1. **Never queue**: Frames that cannot be displayed on the monitor are either not generated or replaced by updated frames before being displayed; there is no backlog at any level of the swap chain, Intel present layer, GPU queue, or scheduler.
+2. **No tearing**: Only the user explicitly selects "Allow tearing" `DXGI_PRESENT_ALLOW_TEARING`. 
+3. **Throttling only before reading the frame**: If you need to wait, just wait before reading the capture frame; after reading, there is no need to wait for the whole process of processing and present (GPU executes in queue order).
+4. **Frame generation only pays the principle cost**: The real frame only waits for (multiple −1)/multiple source intervals plus frame generation calculation, and there is no other waiting.
+5. **Not limited by time**: When the output is lower than the refresh rate (for example, 2X/4X at 320Hz) the picture and rhythm are the same as now.
 
-## 3. 阶段
+## 3. Stage
 
-| 阶段 | 内容 | 预期 | 验证 |
+| Stage | content | expected | verify |
 |---|---|---|---|
-| **A1 “自动”恢复**（本次授权，已实施） | `presentationVsync()` 只对“垂直同步”返回 true；“自动”=`Present(0,0)`，原生和 XeSS 两条路径都生效；状态栏与设置提示改写；“垂直同步”“允许撕裂”不变 | 输出超过刷新率时不再排队（原生实测 7 帧→约 1 帧）；不受限时延迟不变 | 320Hz DLSS 6X 场景送显→上屏回到约 2–5ms；2X/4X、XeSS 2X、仅 NR 不变；Present 参数日志 sync=0 flags=0；60Hz PBP 由用户光学复测 |
-| **A2 诊断**（随 A1） | 每秒记录 presentsAhead（GetLastPresentCount−已显示 PresentCount）；“自动”模式也统计送显→上屏（只按确认上屏的那一帧） | 以后的日志能直接看出是否排队 | 日志字段存在且数值合理 |
-| **B1 XeSS“提交即送显”**（已实施） | XeSS 时读帧→处理→立即打标签并 Present，不再由调度器等 GPU 完成后才送；一个 XeLL 周期内完成 睡眠→读输入→提交→送显；XeSS 也遵守“GPU 未完成不读下一帧” | 去掉 CPU 等 GPU 的时间和轮询抖动；XeLL 周期对齐 | 屏幕采集 XeSS 2X：周期错位 922/960→0，回调→送显 P95 3.8→3.0ms；采集卡+NR 实测待设备上线 |
-| **B2 补帧输出预算 → 提示**（10-14 用户改为只提示） | 原实施：放不下自动降倍数/源占满屏幕时旁路。用户决定“不要自动降档，做一个提示”：倍数保持用户选择，状态栏与“倍率”下方提示“当前帧率 N fps 超出屏幕刷新率 M Hz，建议降至 KX（或关闭补帧）来获得更好的延迟体验”；规则同原预算（XeSS 也可建议 2–4X），持续 1.5 秒才更新 | 用户自己选择延迟与流畅的取舍 | 实卡：DLSS 6X@320Hz 保持 6X（289 次/秒），提示建议 4X，送显→上屏 4.9/8.9ms（降到 4X 为 5.0/6.9ms）；XeSS 模拟 60Hz 提示关闭补帧、XeSS 仍 120/s |
-| **B3 “垂直同步”也不排队**（已实施） | 只有显式垂直同步节流：启用时清掉可等待对象积累的计数并放行一帧；直播未补帧时在读采集帧之前取得屏幕容量，每次送显前也取得容量（插帧最多等 ≤2ms 否则让给下一帧）；自动/撕裂永不等待；“低延迟队列”=只保留一帧在处理 + 未补帧时 Reflex；XeSS 代理不设最大延迟（Intel：XeLL 以外的延迟手段不受支持） | 垂直同步模式下的排队上限 1 帧 | 回放 6X 超刷新：送显→上屏 18.4→5.8ms；探针源快 5%：7.3→2.5 个刷新；常规配置无回退；采集卡实测待设备上线 |
-| **C1 可变刷新开关**（10-14 实施） | “显示”里加“可变刷新”开关，屏幕不支持（NVAPI 显示器能力 supportVRR=0）时变灰；开且 VRR 可用、显示同步为“自动”时按 G-SYNC/FreeSync + V-SYNC 呈现（B3 一帧队列，不用撕裂标志）；状态显示生效与否及原因 | 可变刷新范围内少等 0–1 个刷新（60Hz 平均约 8ms） | 本机屏不支持（开关灰）；`VEYRA_TEST_VRR_LEVEL` 模拟验证配置与界面；真实 VRR 需用户在支持的屏幕上验证 |
-| **C2 独立翻转确认**（已实测） | 不用管理员：按送显→上屏判断呈现方式 | 明确“全屏更低”的条件 | 真实程序：窗口 4.79ms，全屏且控制条隐藏 1.94ms（独立翻转，少 1 个刷新），控制条显示时 5.17ms（回到合成） |
-| **C3 采集拷贝**（研究，未实施） | 回调拷贝已是唯一一次 CPU 拷贝（写入上传缓冲） | 4K NV12 约 1.2–2.1ms（用户日志） | 多线程拷贝无效（单线程已达带宽上限 19–20GB/s）；零拷贝需自建分配器，驱动相关且采集卡离线无法验证，记录为后续选项 |
+| **A1 "automatic" recovery** (this authorization has been implemented) | `presentationVsync()` Returns true only for "vertical sync"; "auto" =`Present(0,0)`, both native and XeSS paths are effective; the status bar and setting prompts are rewritten; "Vertical Sync" and "Allow tearing" remain unchanged | No more queuing when the output exceeds the refresh rate (originally measured 7 frames → about 1 frame); the delay remains unchanged regardless of time limit | 320Hz DLSS 6X scene present → on-screen back to about 2–5ms; 2X/4X, XeSS 2X, only NR unchanged; Present parameter log sync=0 flags=0; 60Hz PBP optically remeasured by user |
+| **A2 Diagnosis** (comes with A1) | Records presentsAhead (GetLastPresentCount − PresentCount presented) every second; "auto" mode also counts present → on-screen (only press the frame to confirm on-screen) | In future logs, you can directly see whether there is a queue or not. | The log field exists and the value is reasonable |
+| **B1 XeSS "Submit is present"** (implemented) | When XeSS reads frames → processes → immediately tags and presents, the scheduler no longer waits for the GPU to complete before sending; it is completed within one XeLL cycle, sleep → read input → submit → present; XeSS also obeys "the GPU does not read the next frame until it is completed" | Remove CPU and other GPU time and polling jitter; XeLL cycle alignment | Screen capture XeSS 2X: cycle misalignment 922/960→0, callback→ present P95 3.8→3.0ms; capture card +NR actual measured device to be online |
+| **B2 frame generation output budget → prompt** (10-14 users changed to prompt only) | Original implementation: Automatically reduce the multiplier when the source cannot fit in the screen/bypass when the source fills the screen. The user decides to "do not automatically downshift, but makes a reminder": the multiple remains selected by the user, and the prompt below the status bar and "Magnification" states "The current frame rate N fps exceeds the screen refresh rate M Hz. It is recommended to reduce it to KX (or turn off frame generation) to get a better latency experience"; the rules are the same as the original budget (XeSS can also recommend 2–4X), which lasts for 1.5 seconds before updating. | Users choose between latency and smoothness | Real card: DLSS 6X@320Hz maintains 6X (289 times/second), prompts and recommends 4X, present → on-screen 4.9/8.9ms (reduced to 4X to 5.0/6.9ms); XeSS simulates 60Hz, prompts to turn off frame generation, XeSS is still 120/s |
+| **B3 "Vertical Sync" is also not queued** (implemented) | Only explicit vertical synchronization throttling: when enabled, clears the accumulated count of waitable objects and releases one frame; when the live broadcast is not frame generation, the screen capacity is obtained before reading the capture frame, and the capacity is also obtained before each present (frame interpolation waits up to ≤2ms, otherwise it is given to the next frame); automatic/tearing never waits; "low latency queue" = only retains one frame during processing + Reflex when not frame generation; XeSS agent does not set a maximum delay (Intel: XeLL Delay means other than | Queuing limit in vertical sync mode 1 frame | Playback 6X super refresh: present → on-screen 18.4→5.8ms; probe source 5% faster: 7.3→2.5 refreshes; no fallback for normal configuration; capture card measured device to be online |
+| **C1 variable refresh switch** (10-14 implementation) | "Display" adds a "Variable Refresh" switch, which turns gray when the screen does not support it (NVAPI display capability supportVRR=0); press G-SYNC/FreeSync + V-SYNC to present when VRR is on and VRR is available and display synchronization is "Auto" (B3 one-frame queue, no tearing flag); whether the status display is effective and why | Wait 0–1 refresh less in variable refresh range (average about 8ms at 60Hz) | The local screen does not support it (switch gray);`VEYRA_TEST_VRR_LEVEL` Simulation verifies configuration and interface; real VRR requires user verification on supported screens |
+| **C2 independent flip confirmation** (actually measured) | No administrator is needed: Press present → on-screen to determine the presentation mode | Clarify the conditions for "full screen is lower" | Real program: 4.79ms for window, 1.94ms for full screen with control bar hidden (independent flip, 1 less refresh), 5.17ms with control bar shown (back to composition) |
+| **C3 capture copy** (research, not implemented) | The callback copy is the only CPU copy (written to the upload buffer) | 4K NV12 ~1.2–2.1ms (user log) | Multi-thread copy is invalid (single thread has reached the bandwidth limit of 19–20GB/s); zero copy requires a self-built allocator, which is driver-related and the capture card cannot be verified offline, so it is recorded as a subsequent option |
 
-实施顺序：A1+A2 → B1 → B2 → B3 → C*。每步独立提交，测试开关可退回旧行为做 A/B；负优化直接退回并记录。
+Implementation sequence: A1+A2 → B1 → B2 → B3 → C*. Each step is submitted independently, and the test switch can return to the old behavior for A/B; negative optimization can be directly returned and recorded.
 
-## 4. 理论延迟与验收目标（4K60 NV12 源，RTX 5070，相对 HDMI 直连）
+## 4. Theoretical latency and acceptance targets (4K60 NV12 source, RTX 5070, relative to HDMI direct connection)
 
-组成：采集卡约 15ms（硬件/USB，软件无法改变）+ Veyra 基础约 3ms + NR 约 7ms + 补帧计算 2–3ms（VFG 约 15ms）+ 补帧原理等待 (倍数−1)/倍数×源间隔（60fps 2X 8.3ms）+ 等刷新 0–1 个刷新（VRR 下约 0）。
+Composition: capture card ~15ms (hardware/USB, software cannot be changed) + Veyra base ~3ms + NR ~7ms + frame generation calculation 2–3ms (VFG ~15ms) + frame generation principle wait (multiple −1)/multiple × source interval (60fps 2X 8.3ms) + wait refresh 0–1 refresh (~0 under VRR).
 
-| 场景 | 关效果 | 仅 NR | NR+2X |
+| scene | off effect | NR only | NR+2X |
 |---|---|---|---|
-| 320Hz 日常 | ≈20ms | ≈27ms | ≈37–42ms |
-| 60Hz PBP，60fps 源 | 33ms（实测，相位决定） | ≈33–50ms | A1 后≈45–55ms；按提示关闭补帧后=仅 NR |
-| 60Hz PBP，30fps 源 | ≈33ms | ≈33–50ms | ≈50–60ms |
+| 320Hz daily | ≈20ms | ≈27ms | ≈37–42ms |
+| 60Hz PBP, 60fps source | 33ms (actual measurement, phase determined) | ≈33–50ms | After A1 ≈45–55ms; after closing frame generation as prompted = NR only |
+| 60Hz PBP, 30fps source | ≈33ms | ≈33–50ms | ≈50–60ms |
 
-60Hz 下处理时间会被刷新量化（同一处理可能落在原本要等的空档里，也可能错过一个刷新）。320Hz 行为推算，最终以用户光学测量为准。
+At 60Hz, the processing time will be quantized by refresh (the same processing may fall in the gap where it was originally supposed to wait, or it may miss a refresh). 320Hz behavior extrapolation, ultimately subject to user optical measurements.

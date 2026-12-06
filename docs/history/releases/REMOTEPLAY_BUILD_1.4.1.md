@@ -1,4 +1,4 @@
-# Remote Play build and corresponding source / 串流构建与对应源码
+# Remote Play build and corresponding source / Streaming build and corresponding source code
 
 The 1.4.1 portable package enables `VEYRA_ENABLE_REMOTEPLAY`. The default build without this option does
 not include PS5 Remote Play. This package is built from `main` (the isolated colour/AverMedia/export

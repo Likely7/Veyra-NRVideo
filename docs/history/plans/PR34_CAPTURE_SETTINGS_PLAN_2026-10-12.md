@@ -1,14 +1,14 @@
-# PR34 采集格式与设置恢复
+# PR34 capture format and settings recovery
 
-用户授权合并 PR34，并补齐当前设备全部格式、采集页修改自动保存、继续上次及启动自动恢复。
+User authorization merges PR34, completes all formats of the current device, automatically saves capture page modifications, continues last time and starts automatic recovery.
 
-基线本地 main 76f41b3，远端 main 4ceb2df，PR 原提交 f1f53ace。隔离分支 codex/pr34-capture-settings-20261012，保留作者提交与已验主线修复，不混入尚未合并的 XeSS 实验。62 个既有工作树、509 个未提交文件由 E:/项目/Veyra/archives/pr34-capture-settings-20261012/start.json 保护；唯一 main 按本次授权推进。
+Baseline local main 76f41b3, remote main 4ceb2df, PR original commit f1f53ace. Isolate the branch codex/pr34-capture-settings-20261012, retain author submissions and verified mainline fixes, and do not mix in XeSS experiments that have not yet been merged. 62 existing working trees and 509 uncommitted files are protected by E:/项目/Veyra/archives/pr34-capture-settings-20261012/start.json; the only main is promoted according to this authorization.
 
-## 实现与验证
+## Implementation and verification
 
-- 保留分辨率、帧率、像素格式联动，枚举驱动媒体类型及公开的离散帧率，不使用固定分辨率或帧率白名单，不虚构设备组合。设备上报但播放器不能接入的格式仍列明限制，禁止悄悄替换。
-- 适配 DeckLink 自动模式、扫描类型、旧格式键、驱动属性页回选及查询结果过期；不新增采集缓冲、像素回读、GPU 等待或持续 UI 绘制。
-- 设备/格式/音频/帧率/色彩即时保存，翻转、SDR、音频模式及缓冲作为跨编辑模式的全局设置恢复。继续上次与启动自动进入使用同一恢复路径，缺失设备/格式/音频不得静默换成另一输入。
-- 构建实际 Windows 产品及相关格式、偏好、采集/DeckLink测试；私有配置中实际 GUI 修改、未连接退出、重启、继续上次及自动恢复。无相应实卡的部分明确列为未验。
+- Retain resolution, frame rate, and pixel format linkage, enumerate driver media types and public discrete frame rates, do not use fixed resolutions or frame rate whitelists, and do not make up device combinations. Format reported by the device but inaccessible by the player still has restrictions listed, and silent replacement is prohibited.
+- Adapt to DeckLink automatic mode, scan type, old format key, driver property page recall and query result expiration; no new capture buffer, pixel readback, GPU wait or continuous UI drawing are added.
+- Devices/Formats/Audio/Framerate/Color are instantly saved, and rollover, SDR, audio mode and buffering are restored as global settings across edit modes. Continue using the same recovery path as last time and start auto-entering. Missing devices/formats/audio must not be silently replaced by another input.
+- Building actual Windows products and associated formats, preferences, capture/DeckLink testing; actual GUI modifications in private configurations, disconnected exits, reboots, resumes and auto-restores. The parts without corresponding real cards are clearly listed as unverified.
 
-全产物 E:/项目/Veyra 的本任务 build/tests/logs/tmp/reports/archives 目录。保持 33ms 统计及约 250ms 状态节奏、GPU 默认优先级、NR/SR/补帧算法和运行库原件。不派子 Agent，不修改用户真实配置。不打包、不发 Release、不关机；验证后完成 PR34 和必要适配的 main 合并/普通推送，不强推。
+Full product E:/项目/Veyra This task build/tests/logs/tmp/reports/archives directory. Maintains 33ms statistics and approximately 250ms state rhythm, GPU default priority, NR/SR/frame generation algorithm and runtime library originals. No sub-Agents are sent, and the real user configuration is not modified. No packaging, no Release, no shutdown; complete PR34 and necessary adapted main merge/normal push after verification, no forced push.

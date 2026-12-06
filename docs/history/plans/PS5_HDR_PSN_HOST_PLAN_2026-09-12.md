@@ -1,137 +1,137 @@
-# PS5 HDR、画质审计、PSN 登录与主机保留执行方案
+# PS5 HDR, image quality audit, PSN login and console retention implementation plan
 
-日期：2026-09-12
-状态：方案待实施；本轮仅静态审计、上游核对和文档，不代表功能已接入。
-基线：本地 HEAD 5190487，分支 codex/ps5-scheduler-telemetry-decode。实施前重新确认 git status，保存本地开工节点，不覆盖后续变更。
+Date: 2026-09-12
+Status: The plan is pending implementation; this round only has static audit, upstream verification and documentation, which does not mean that the function has been connected.
+Baseline: local HEAD 5190487, branch codex/ps5-scheduler-telemetry-decode. Re-confirm git status before implementation, save the local starting node, and do not overwrite subsequent changes.
 
-## 1. 用户目标与完成边界
+## 1. User goals and completion boundaries
 
-- PS5 增加 H.265 HDR 接收；HDR 屏正确呈现 HDR，SDR 屏正确做色调映射。不能以只接收10-bit、最终截成8-bit SDR冒充原生HDR完成。
-- 定位当前串流“糊、灰”是源端压缩还是本机解码、颜色、缩放、增强、呈现的问题，凭分段证据修复。
-- 配对一次后保留主机；重启、软件升级/换目录、IP变化不应无故要求重新配对。
-- 接入 PSN 浏览器授权，自动获得 Account ID、保存并刷新授权；保留不登录PSN的手动局域网配对。
-- 本轮不发布，不新增未经授权的运行时，不承诺原生1440p/4K串流。2K/4K仍是本机增强输出。HDR不等于无损，也不保证比SDR锐利。
-- 用户本次要求扩展旧SDR边界；实施时同步 AGENTS.md 与产品规格中相冲突条目，只扩展明确验证的路径，不全局删除HDR防错检查。
+- PS5 adds H.265 HDR reception; HDR screens correctly render HDR, and SDR screens do tone mapping correctly. You cannot pretend to be native HDR by only receiving 10-bit and finally cutting it into 8-bit SDR.
+- Locate whether the current "fuzzy or gray" stream is caused by source compression or native decoding, color, scaling, enhancement, and presentation, and fix it based on segmented evidence.
+- Keep the host after pairing once; restarting, software upgrade/directory change, IP change should not require re-pairing for no reason.
+- Access PSN browser authorization, automatically obtain Account ID, save and refresh authorization; retain manual LAN pairing without logging into PSN.
+- There will be no releases in this round, no new unauthorized runtimes, and no commitment to native 1440p/4K streaming. 2K/4K is still a native enhanced output. HDR is not lossless, nor is it guaranteed to be sharper than SDR.
+- The user requested to expand the old SDR boundary this time; during implementation, AGENTS.md will be synchronized with entries that conflict with the product specifications. Only explicitly verified paths will be expanded, and HDR error-proofing checks will not be deleted globally.
 
-## 2. 已核对的事实与尚未确认的问题
+## 2. Verified facts and unconfirmed issues
 
-| 位置 | 当前行为 | 结论 |
+| Location | current behavior | in conclusion |
 | --- | --- | --- |
-| apps/veyra/ui/RemotePlayPanel.cpp | H264/H265 SDR，720/1080、30/60，5–100Mbps选项；默认H264/15Mbps | 码率是请求值，不是实测值 |
-| src/remoteplay/Validation.cpp、ChiakiBackend.cpp | 仅两种codec；映射CHIAKI_CODEC_H264/H265；auto_regist=false | HDR与PSN自动注册尚未接入 |
-| src/source/RemotePlaySource.cpp | 每帧resolveFrameColor后检查isHdrPath并拒绝；实际尺寸仍限制1080p | 不能只放开UI |
-| src/pipeline/EnhanceGraph.cpp | HDR输入显式拒绝 | 必须建立HDR颜色契约及模块能力判断 |
-| src/remoteplay/ProfileStore.cpp | DPAPI、原子写入、保存Account ID和注册密钥；版本1只接受两种codec | 已有持久化，不能声称此前未保存 |
-| src/base/RuntimePaths.cpp | localDataDirectory取applicationRoot/runtime_local，root向EXE上级寻找 | 数据受软件所在目录影响，不是稳定用户目录 |
-| RemotePlayPanel.cpp | 主机列表按host/IP选择；搜索只填第一个IP；load失败只返回空 | 易混淆主机、读取失败不可诊断，尚未证明就是用户本次重配根因 |
+| apps/veyra/ui/RemotePlayPanel.cpp | H264/H265 SDR, 720/1080, 30/60, 5–100Mbps options; default H264/15Mbps | The code rate is the requested value, not the actual measured value. |
+| src/remoteplay/Validation.cpp, ChiakiBackend.cpp | Only two codecs; mapping CHIAKI_CODEC_H264/H265; auto_regist=false | HDR and PSN automatic registration have not yet been accessed |
+| src/source/RemotePlaySource.cpp | Check isHdrPath after resolveFrameColor each frame and reject; actual size is still limited to 1080p | You can’t just let go of the UI |
+| src/pipeline/EnhanceGraph.cpp | HDR input explicitly rejected | HDR color contract and module capability judgment must be established |
+| src/remoteplay/ProfileStore.cpp | DPAPI, atomic write, save Account ID and registration key; version 1 only accepts two codecs | It has been persisted and cannot claim that it has not been saved before. |
+| src/base/RuntimePaths.cpp | localDataDirectory takes applicationRoot/runtime_local, root searches for the EXE superior | The data is affected by the directory where the software is located, not the stable user directory. |
+| RemotePlayPanel.cpp | The host list is selected by host/IP; search only fills in the first IP; load fails and only returns empty | It is easy to confuse the host and the read failure cannot be diagnosed. It has not been proven that it is the root cause of the user's reconfiguration. |
 
-本机存在一份344字节加密主机存档，未读取/输出其明文凭据。需要区分用户所说8位关联设备码与连接后登录PIN，不能把二者混为一谈。
+A 344-byte encrypted host archive exists on this machine and its clear text credentials have not been read/output. It is necessary to distinguish the 8-digit associated device code mentioned by the user and the login PIN after connection, and the two cannot be confused.
 
-已有颜色修复：PS5 SDR显示意图已有BT.1886相关处理，帧元数据经resolveFrameColor解析；不能仅看到初始化Limited/BT709就断言硬编码导致发灰。旧测试通过不代表本次用户画面正常。继承 docs/REMOTEPLAY_COLOR_UI_CONTROLLER_REPAIR_PLAN_2026-09-12.md 与施工记录，重新对比真实链路。
+Color fixes have been made: PS5 SDR display intent has been processed related to BT.1886, and the frame metadata is parsed by resolveFrameColor; you cannot just see the initialization Limited/BT709 and assert that hard coding causes graying. Passing the old test does not mean that the user screen is normal this time. Inherit docs/REMOTEPLAY_COLOR_UI_CONTROLLER_REPAIR_PLAN_2026-09-12.md and construction records, and compare the real links again.
 
-## 3. P0：画质基线与分段审计
+## 3. P0: image quality baseline and segmented audit
 
-### 3.1 观测与对照
+### 3.1 Observation and comparison
 
-1. 固定同一游戏、静止暗部/灰阶/文字以及一段运动场景。记录PS5 HDR状态、请求codec/fps/bitrate、实际解码尺寸/格式/位深/range/matrix/transfer/primaries、Windows HDR状态、显示器与缩放尺寸。
-2. 先关闭所有增强，以1:1及相同窗口尺寸对比Veyra与chiaki-ng；两程序顺序测试，不同时争抢串流。采集卡作为辅助对照，记录其HDMI与USB格式，不能假设两个出口处理一致。
-3. 增加实际接收视频码率：按单调时钟窗口统计视频负载字节，明确不含/是否含FEC、重传和协议开销；请求码率与实测值分别显示，不以设置值充数。记录接收帧率、丢包/FEC、解码输出率和队列。
-4. 诊断模式可保存短时压缩码流及少量中间纹理到ignored目录，对同一码流做确定性回放。正常播放禁止逐帧GPU回读。所有诊断默认关闭、有大小/时长上限，不写账号或令牌。
+1. Fixed the same game, still shadows/grayscale/text and a moving scene. Records PS5 HDR status, requested codec/fps/bitrate, actual decoding size/format/bit depth/range/matrix/transfer/primaries, Windows HDR status, display and scaling size.
+2. First turn off all enhancements and compare Veyra and chiaki-ng at 1:1 and the same window size; test the two programs sequentially without competing for streaming at the same time. The capture card is used as an auxiliary comparison to record its HDMI and USB formats. It cannot be assumed that the two outlets are processed identically.
+3. Increase the actual received video bit rate: count the video load bytes according to the monotonic clock window, clearly excluding/whether FEC, retransmission and protocol overhead are included; the requested bit rate and the measured value are displayed separately, and the set value is not used to top up the number. Record receive frame rate, packet loss/FEC, decode output rate and queue.
+4. Diagnostic mode can save short-term compressed code streams and a small number of intermediate textures to the ignored directory for deterministic playback of the same code stream. Normal playback prohibits frame-by-frame GPU readback. All diagnostics are turned off by default, there is a size/duration limit, and no account or token is written.
 
-### 3.2 检查顺序
+### 3.2 Check sequence
 
-压缩输入 → AVFrame → YUV上传/硬解纹理 → range/matrix/transfer变换 → 缩放 → NR/SR/FG → 输出编码/交换链 → Windows合成。
+Compressed input → AVFrame → YUV upload/hardware decoding Texture → range/matrix/transfer transformation → Scaling → NR/SR/FG → Output encoding/swap chain → Windows compositing.
 
-逐项检查：Limited/Full只转换一次；UV顺序、色度位置、pitch/plane尺寸；软硬解一致性；BT709显示曲线与sRGB输出是否重复；NR parity/residual是否重复gamma或裁剪；多次缩放、半像素偏移；视频alpha必须不透明、不得透入毛玻璃背景；普通/直播模式和窗口/全屏色彩一致。
+Check item by item: Limited/Full is converted only once; UV order, chroma position, pitch/plane size; software hardware decoding consistency; whether the BT709 display curve and sRGB output are repeated; whether NR parity/residual is repeated gamma or cropping; multiple scaling, half-pixel offset; video alpha must be opaque and must not penetrate into the frosted glass background; normal/live mode and window/full screen colors are consistent.
 
-修复以“哪一步首次偏离参考”为依据，不默认加饱和度、压黑或锐化遮盖错误。依次测试单个增强及标准SR→NR→FG、低延迟NR→SR→FG。保存修复前后同帧证据，区分静态验证与真实PS5结果。
+Fix the error of not defaulting to adding saturation, blackening or sharpening based on "which step first deviates from the reference". Test single enhancement and standard SR→NR→FG, low-latency NR→SR→FG in sequence. Save the same frame evidence before and after repair to distinguish static verification from real PS5 results.
 
-## 4. P1：主机持久化与连接流程
+## 4. P1: Host persistence and connection process
 
-### 4.1 数据与迁移
+### 4.1 Data and migration
 
-- 新增独立RemotePlay用户数据目录：%LOCALAPPDATA%/Veyra/remoteplay。SDK/runtime路径保持原样，不全局替换localDataDirectory而牵连其他模块。
-- 使用版本化档案，按稳定主机身份 + Account ID区分账户，IP仅为最后地址。核对上游可提供的主机ID及发现ID映射，不凭IP或名称合并凭据。
-- 自动发现只更新匹配主机地址；身份不明确时让用户选择主机，禁止把第一台的IP写入另一台档案。
-- 从当前旧目录迁移remoteplay-profile.dat及remoteplay/*.dat；DPAPI解密、校验、写新路径、回读成功后标记迁移。保留原件，失败不删除；不遍历整盘搜凭据。
-- DPAPI仍绑定当前Windows用户/设备，不承诺复制到另一台电脑即可解密。跨机导入另立功能，不输出明文密钥。
-- 明确区分无存档、解密失败、格式不支持、权限/写盘失败、主机拒绝凭据、网络不可达；网络错误不触发删除/重新配对。
-- 保存最后选择主机、codec/码率/fps/解码方式/观看模式；不跨账户串用。更新采用原子写入，新增字段兼容旧档案。
+- Added independent RemotePlay user data directory: %LOCALAPPDATA%/Veyra/remoteplay. The SDK/runtime path remains the same and does not globally replace localDataDirectory and implicate other modules.
+- Use versioned files to distinguish accounts by stable host identity + Account ID, and IP is only the last address. Check host ID and discovery ID mappings provided by upstream and do not merge credentials by IP or name.
+- Automatic discovery only updates matching host addresses; when the identity is unclear, the user is allowed to select a host, and it is prohibited to write the IP of the first host into another host's file.
+- Migrate remoteplay-profile.dat and remoteplay/*.dat from the current old directory; DPAPI decrypts, verifies, writes a new path, and marks migration after successful readback. Keep the original and do not delete it if it fails; do not traverse the entire disk to search for credentials.
+- DPAPI is still bound to the current Windows user/device and does not promise to decrypt it when copied to another computer. The cross-machine import separate function does not output the plaintext key.
+- Clearly distinguish between no archive, decryption failure, format not supported, permission/disk writing failure, host rejecting credentials, and network unreachable; network errors do not trigger deletion/re-pairing.
+- Save and finally select the host, codec/code rate/fps/decoding method/viewing mode; it will not be used across accounts. The update uses atomic writing, and the new fields are compatible with old files.
 
 ### 4.2 UI
 
-默认“我的主机”：名称、在线/待机/未知、连接、唤醒、设置；添加主机才显示首次配对流程。离线发现不到也保留已配对卡片及手填地址入口。
+Default "My console": name, online/standby/unknown, connected, wake up, settings; the first pairing process will be displayed only after adding a console. The paired cards and hand-filled address entries are retained even if they are not found offline.
 
-八位配对码只在首次配对或明确重新配对时使用，不保存临时码。主机登录PIN是独立选项：提供“记住登录PIN”，默认不选、DPAPI保存，仅收到真实PIN请求时提交一次，拒绝后停止自动重试并让用户输入，防止无限重试。删除配对与退出PSN分开，不连带删除本地仍有效的连接凭据。
+The eight-digit pairing code is only used when pairing for the first time or explicitly re-pairing, and the temporary code is not saved. The host login PIN is an independent option: "Remember login PIN" is provided. It is not selected by default and saved by DPAPI. It is only submitted once when a real PIN request is received. After rejection, it stops automatic retry and allows the user to input it to prevent infinite retries. Deleting pairings is separate from exiting PSN and does not delete locally valid connection credentials.
 
-## 5. P2：PSN 登录
+## 5. P2: PSN login
 
-- 复用固定chiaki-ng的授权流程与必要协议逻辑，保持AGPL及OpenSSL exception归因。Win32/WinHTTP适配，不为登录引入第二套Qt播放器。
-- 通过系统浏览器访问Sony授权页，密码和二次验证由用户在Sony页面完成，Veyra不收集密码。
-- 第一版支持粘贴授权后的回调URL；验证scheme/host/path、参数、长度、一次性授权会话，拒绝任意URL请求。研究自动捕获回调时不能随意更换Sony要求的redirect_uri；只有协议支持并实际验证后才做自动返回。不能声称仅加按钮就可无缝自动登录。
-- 授权码换token、自动查询Account ID、加密保存access/refresh token与到期时间；刷新采用单任务与有界退避，处理过期、撤销、取消、网络错误和刷新令牌轮换。日志过滤URL中的code/token以及所有授权header。
-- PSN登录失败不阻塞已有局域网配对连接；不要求租赁账号用户必须重新登录才能使用已有凭据。
-- 有条件的免PIN注册：核对固定上游PSN会话/设备查询/自动注册实现及依赖，连接主机身份与账户，成功后落入同一档案。能力不可用时明确转到一次手动配对，不假报自动注册成功。
-- 本轮交付PSN登录、Account ID和可用的自动注册；公网穿透完整串流不是本轮承诺，若自动注册需其部分协议可最小引入，但不对外宣称公网已验收。
+- Reuse the fixed chiaki-ng authorization process and necessary protocol logic, and maintain AGPL and OpenSSL exception attribution. Win32/WinHTTP adaptation does not introduce a second Qt player for login.
+- Access the Sony authorization page through the system browser. The password and two-step verification are completed by the user on the Sony page. Veyra does not collect passwords.
+- The first version supports pasting the callback URL after authorization; verifying scheme/host/path, parameters, length, one-time authorization session, and rejecting any URL request. When studying automatic capture callbacks, you cannot arbitrarily replace the redirect_uri required by Sony; automatic returns can only be made after the protocol is supported and actually verified. You can't claim that just adding a button will make login seamless and automatic.
+- Authorization code is exchanged for token, automatic query of Account ID, encrypted storage of access/refresh token and expiration time; refresh adopts single task and bounded backoff to handle expiration, revocation, cancellation, network error and refresh token rotation. Logs filter the code/token and all authorization headers in the URL.
+- Failure to log in to PSN does not block existing LAN pairing connections; it does not require rental account users to log in again to use existing credentials.
+- Conditional PIN-free registration: Check the fixed upstream PSN session/device query/auto-registration implementation and dependencies, connect the host identity and account, and fall into the same file after success. When the ability is unavailable, it will be clearly transferred to a manual pairing, and automatic registration will be successful without false reports.
+- This round delivers PSN login, Account ID and available automatic registration; full streaming through the public network is not a commitment in this round. If automatic registration requires some of its protocols, it can be minimally introduced, but it will not be announced that the public network has been accepted.
 
-## 6. P3：HDR接收、颜色处理与显示
+## 6. P3: HDR reception, color processing and display
 
-### 6.1 输入
+### 6.1 Input
 
-- 增加H265_HDR枚举，贯通Types/Validation/ProfileStore/面板/后端、patched视频回调与VideoIngress，版本迁移保留旧H264/H265值。
-- 实际帧元数据决定处理方式，不因用户选择HDR就把所有帧标成PQ。请求HDR但收到SDR要报告实际状态；不匹配必须诊断，不能强套颜色转换。
-- HEVC Main10：硬解处理实际P010及平面视图/资源状态；软解支持实际10-bit planar格式与stride。不能把10-bit数据按8-bit NV12读，也不能混淆P010高位对齐与planar低位有效值。
-- 保存BT2020/PQ、range、位深、mastering/CLL元数据的已知/未知状态；缺失时仅采用有依据且标注的fallback，不捏造峰值。
+- Added H265_HDR enumeration, connected to Types/Validation/ProfileStore/Panel/Backend, patched video callback and VideoIngress. Version migration retains the old H264/H265 values.
+- The actual frame metadata determines the processing method, and all frames are not marked as PQ just because the user selects HDR. If HDR is requested but SDR is received, the actual status must be reported; mismatch must be diagnosed, and color conversion cannot be forced.
+- HEVC Main10: hardware decoding handles the actual P010 and plan view/resource status; software decoding supports the actual 10-bit planar format and stride. The 10-bit data cannot be read as 8-bit NV12, nor can the P010 high-order alignment be confused with the planar low-order effective value.
+- Save the known/unknown status of BT2020/PQ, range, bit depth, mastering/CLL metadata; when missing, only use well-founded and labeled fallback, and do not fabricate peak values.
 
-### 6.2 共享颜色契约
+### 6.2 Shared Color Contract
 
-建立显式HDR工作空间（线性浮点、明确色域和亮度单位），处理range→YUV矩阵→PQ EOTF→工作色域，不在中途无条件saturate到0..1。审计Nv12Upload.hlsl及共享上传代码；增加P010/10-bit路径和独立颜色数学测试。
+Establish an explicit HDR working space (linear floating point, clear color gamut and brightness units), process range→YUV matrix→PQ EOTF→working color gamut, and do not unconditionally saturate to 0..1 midway. Audit Nv12Upload.hlsl and shared upload code; add P010/10-bit path and independent color math test.
 
-SDR屏：HDR → 色调映射及色域映射 → 现有SDR增强工作空间 → 输出。UI明确“HDR输入 / SDR映射输出”。采用固定稳定的基础映射，避免自动曝光呼吸；白点/峰值设置有默认值和说明。
+SDR screen: HDR → Tone mapping and color gamut mapping → Existing SDR enhancement workspace → Output. The UI clearly states "HDR input/SDR mapping output". Uses fixed and stable base mapping to avoid auto-exposure breathing; white point/peaking settings have default values and instructions.
 
-HDR屏：目标实现原生HDR旁路显示，优先评估RGBA16F scRGB交换链及DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709；若采用HDR10交换链则正确配置PQ/BT2020、10-bit编码及所需metadata。依据现有Presenter实测选择，不同时维护两套未经验证的路径。检测Windows Advanced Color与显示器切换、HDR开关、全屏/resize，必要时重建并reset；SDR UI按参考白合成，视频alpha不透明。
+HDR screen: The goal is to achieve native HDR bypass display. Prioritize the evaluation of RGBA16F scRGB exchange chain and DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709; if using HDR10 exchange chain, correctly configure PQ/BT2020, 10-bit encoding and required metadata. Based on the actual measurement selection of the existing Presenter, two sets of unverified paths are not maintained at the same time. Detect Windows Advanced Color and display switching, HDR switch, full screen/resize, rebuild and reset if necessary; SDR UI is synthesized according to the reference white, and the video alpha is opaque.
 
-### 6.3 增强兼容性，不做假HDR
+### 6.3 Enhance compatibility and avoid fake HDR
 
-逐项审计NR Feature18/parity、DLSS SR、RTX Video SR、DLSS FG、XeSS对浮点格式、HDR标志、亮度尺度和输入范围的要求。每项必须有API证据及真实Create/Evaluate/画质结果。
+Audit the requirements for floating point format, HDR flag, brightness scale and input range of NR Feature18/parity, DLSS SR, RTX Video SR, DLSS FG, and XeSS item by item. Each item must have API evidence and real Create/Evaluate/image quality results.
 
-- 能保留HDR的组合：接入同一个EnhanceGraph及生命周期，验证高光未裁切、原帧/生成帧亮度一致。
-- 仅支持SDR的组合：提供明确“HDR转SDR后增强”路径；若输出到HDR屏也必须标注SDR映射，不能叫原生HDR增强。
-- 不能未经验证将NR输入直接塞PQ，或把NR的SDR输出拉亮冒充恢复HDR。HDR原生显示与全增强兼容分别记录，不能用其中一项冒充全部完工。
-- 若原生HDR + 当前实验NR无法建立可靠契约，记录具体阻塞与可交付兼容路径，交由用户选择后续；不得默默删掉HDR原生显示目标。
+- A combination that can preserve HDR: Connect to the same EnhanceGraph and life cycle, verify that the highlights are not clipped and the brightness of the original frame/generated frame is consistent.
+- Only supports SDR combination: Provide a clear "HDR to SDR post-enhancement" path; if it is output to an HDR screen, it must also be marked with SDR mapping and cannot be called native HDR enhancement.
+- You cannot directly plug the NR input into the PQ without verification, or turn on the NR SDR output to pretend to restore HDR. HDR native display and full enhanced compatibility are recorded separately, and one cannot be used to pretend that they are all completed.
+- If the native HDR + current experimental NR cannot establish a reliable contract, record the specific blocking and deliverable compatible paths, and let the user choose the follow-up; the HDR native display target must not be silently deleted.
 
-显示与录制分开：WGC/直播兼容也需验证HDR捕获是否正确；SDR录播需明确映射，不能保证所有捕获软件自动正确处理。图片/视频HDR导出不在本次要求中，保持原有SDR导出契约及明确拒绝/转换提示，不放开未验证的导出路径。
+Display and recording are separated: WGC/live broadcast compatibility also needs to verify whether HDR capture is correct; SDR recording and broadcasting need to be clearly mapped, and there is no guarantee that all capture software will automatically handle it correctly. Picture/video HDR export is not included in this requirement. The original SDR export contract and clear rejection/conversion prompts will be maintained, and unverified export paths will not be released.
 
-## 7. 分阶段验收与Git节点
+## 7. Phased acceptance and Git nodes
 
-| 节点 | 验收 | 存档 |
+| node | acceptance | Archive |
 | --- | --- | --- |
-| P0 画质定位 | 同码流软硬解、黑白灰阶/色块/运动；定位首次误差；请求与实际码率分开 | 证据与最小修复 |
-| P1 主机保留 | 首次配对→退出重开→换EXE目录→IP变化→唤醒连接；多账户、多主机、损坏/旧档案、写失败；不重复索要8位码 | 主机存储与UI |
-| P2 PSN | 实际Sony授权/Account ID、重启、刷新/撤销/离线、取消；自动注册能力与手动备用分开；日志无密钥 | PSN功能 |
-| P3 HDR基础 | H264 SDR/H265 SDR/H265 HDR，30/60，软硬解；PQ灰阶、黑位/高光、BT2020色块；HDR屏与SDR映射 | HDR基础 |
-| P4 HDR增强/恢复 | 各NR/SR/FG组合及两种顺序能力矩阵；resize/全屏/HDR开关/重连；音频/手柄不中断、队列有界 | 综合交付 |
+| P0 image quality positioning | Same code stream software hardware decoding, black and white gray scale/color block/motion; first positioning error; request and actual code rate are separated | Evidence and minimal repair |
+| P1 host reserved | First pairing → Exit and restart → Change EXE directory → IP change → Wake up connection; multiple accounts, multiple hosts, damaged/old files, write failure; no repeated request for 8-digit code | Host storage and UI |
+| P2 PSN | Actual Sony authorization/Account ID, restart, refresh/revoke/offline, cancel; automatic registration capability is separated from manual backup; log without key | PSN function |
+| P3 HDR Basics | H264 SDR/H265 SDR/H265 HDR, 30/60, software hardware decoding; PQ grayscale, black level/highlight, BT2020 color block; HDR screen and SDR mapping | HDR basics |
+| P4 HDR enhancement/restoration | Each NR/SR/FG combination and two sequential capability matrices; resize/full screen/HDR switch/reconnect; audio/handle uninterrupted, queue bounded | Integrated delivery |
 
-每阶段更新WORKLOG和本计划的实测表，记录命令、日志、失败修复和未测项。每次测试<=300秒，不是整个任务限5分钟。编译、针对性测试后执行必要delivery；不为纯文档变更运行GPU测试。PS5交互登录、游戏画质与真实HDR显示由用户配合验收，不能以合成图或返回码0代替。公共颜色层修改需回归文件/采集/图片和SDR导出，不能只验PS5。
+Update the WORKLOG and the actual measurement table of this plan at each stage to record commands, logs, failed repairs, and untested items. Each test is <=300 seconds, not the entire task is limited to 5 minutes. Perform necessary delivery after compilation and targeted testing; do not run GPU tests for pure document changes. PS5 interactive login, game image quality and real HDR display are subject to user cooperation and acceptance, and cannot be replaced by composite images or return code 0. Modification of the public color layer requires returning to file/capture/picture and SDR export, and cannot only be verified on PS5.
 
-所有本地checkpoint仅提交源码和文档；SDK/DLL/模型、配对档案、令牌、日志和私有媒体保持ignored。无本次发布授权，不push、不上传Release。
+All local checkpoints only submit source code and documentation; SDK/DLL/models, paired files, tokens, logs and private media remain ignored. Without authorization for this release, no push or upload is required.
 
-## 8. 实施入口与风险
+## 8. Implementation Entrances and Risks
 
-主要修改：RemotePlayPanel.cpp、ProfileStore.cpp、Discovery.cpp、Types.h、Validation.cpp、ChiakiBackend.cpp、RemotePlaySource.cpp、VideoIngress.cpp、共享颜色解析/上传shader、EnhanceGraph.cpp、VideoPresenter.cpp及XeSS呈现路径；新增独立PSN服务和HDR颜色/存储迁移测试。
+Major modifications: RemotePlayPanel.cpp, ProfileStore.cpp, Discovery.cpp, Types.h, Validation.cpp, ChiakiBackend.cpp, RemotePlaySource.cpp, VideoIngress.cpp, shared color parsing/upload shader, EnhanceGraph.cpp, VideoPresenter.cpp and XeSS rendering path; added independent PSN service and HDR color/storage migration test.
 
-最大不确定项是实验NR对真正HDR亮度/色域的兼容，其次是Sony授权服务和自动注册条件。提升码率或换HDR不能恢复已被编码丢失的细节；先验证无增强画面正确，才评价增强收益。
+The biggest uncertainty is the compatibility of experimental NR with true HDR brightness/color gamut, followed by Sony licensing services and automatic registration conditions. Increasing the bit rate or changing to HDR cannot restore the details that have been lost by encoding; first verify that the non-enhanced picture is correct before evaluating the enhancement benefits.
 
-下一步唯一入口：实施前本地Git存档，然后执行P0画质证据与P1主机存储修复；本文件不代表已开工产品修改。
+The only entrance to the next step: local Git archive before implementation, and then perform P0 image quality evidence and P1 host storage repair; this file does not represent product modifications that have been started.
 
-## 9. 一手参考
+## 9. First-hand reference
 
-- https://streetpea.github.io/chiaki-ng/setup/configuration/ ：PSN授权/刷新、条件性免PIN注册、独立Console PIN、H265 HDR及设备要求。
-- https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range ：Windows Advanced Color、浮点scRGB、色彩空间及输出管理。
-- 本地chiaki固定提交0e16950165f06e5c3291537c2eeba6e852be7120：lib/include/chiaki/common.h、session.h，gui/src/psnaccountid.cpp、psntoken.cpp及自动注册调用。在线文档可能比固定源码更新，移植前逐项确认版本能力，不隐式升级依赖。
+- https://streetpea.github.io/chiaki-ng/setup/configuration/: PSN authorization/refresh, conditional PIN-free registration, independent Console PIN, H265 HDR and equipment requirements.
+- https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range: Windows Advanced Color, floating point scRGB, color space and output management.
+- Local chiaki fixed commit 0e16950165f06e5c3291537c2eeba6e852be7120: lib/include/chiaki/common.h, session.h, gui/src/psnaccountid.cpp, psntoken.cpp and automatic registration call. The online documentation may be newer than the fixed source code. Verify version capabilities item by item before transplanting, and dependencies will not be upgraded implicitly.
 
-本轮核对：git status干净基线；源码rg/Get-Content检查及上述网页读取。未运行PS5连接、HDR、OAuth或构建测试；未修改产品代码。
+This round of verification: git status clean baseline; source code rg/Get-Content inspection and reading of the above web pages. No PS5 connection, HDR, OAuth or build tests were run; no product code was modified.
 
-## 2026-09-12 实施状态
+## 2026-09-12 Implementation status
 
-方案已进入产品代码，详见 [施工记录](../reports/PS5_HDR_PSN_EXECUTION_2026-09-12.md)。原文“未实施”仅代表规划时点；完成、未验证和未落地以施工记录的分项为准，不能把所有计划项视为已完成。
+The plan has been entered into the product code. For details, please see [Construction Record](../reports/PS5_HDR_PSN_EXECUTION_2026-09-12.md). The original text "not implemented" only represents the planning time point; completion, unverification and unimplementation are based on the sub-items of the construction records, and all planned items cannot be considered completed.

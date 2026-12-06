@@ -1,34 +1,34 @@
-# 0.0.2 发布执行记录
+# 0.0.2 Release execution records
 
-2026-09-11。用户授权把当前源码、0.0.2免安装包和中英文文档发布到 `Likely7/Veyra-NRVideo`，随后明确要求去掉软件运行时校验、允许替换DLL。旧Loop不参与本次流程。
+2026-09-11. The user is authorized to publish the current source code, 0.0.2 installation-free package and Chinese and English documentation to `Likely7/Veyra-NRVideo`, and then explicitly required the removal of software runtime verification and allowed replacement of DLLs. The old loop does not participate in this process.
 
-发布完成：源码提交`a69a9df9fb9002fbd462e63c4d3d668828bbfd79`及`v0.0.2`标签已推送。GitHub于`2026-09-11T03:22:48Z`公开发布，非草稿，四项Release资产均为uploaded；每项远端digest与大小均和本机匹配。链接：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v0.0.2 。证据`logs/release-002-github-published.json`。此后仅补充发布记录，未替换EXE/资产或移动版本标签。
+Release completed: source code submission`a69a9df9fb9002fbd462e63c4d3d668828bbfd79`and`v0.0.2`The label has been pushed. GitHub at`2026-09-11T03:22:48Z`Publicly released, not a draft, all four Release assets are uploaded; each remote digest and size match the local one. Link: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v0.0.2. evidence`logs/release-002-github-published.json`. Since then, only the release record has been supplemented, and the EXE/assets or mobile version tags have not been replaced.
 
-## 交付范围
+## Delivery scope
 
-- 包含此前未推送的采集调度、音频恢复、状态统计、XeSS/AMD光流、UI和FRUC移除提交，以及本次实卡无FG按GPU-ready呈现修复。
-- EXE资源版本0.0.2，新增中英文README、使用教程、构建说明、组件说明和Release Notes。
-- NVIDIA运行目录支持 `runtime/experimental`；XeSS使用 `runtime_local/intel/experimental`。取消XeSS固定哈希/签名门锁，不添加manifest启动检查；NGX诊断不再把替换DLL标成原始固定哈希。
-- XeSS受限加载路径加入EXE目录，以找到随包Microsoft CRT，保留绝对路径、导出函数和初始化结果检查。
-- 软件允许用户替换DLL；发布者仍检查默认发行文件。NVIDIA NGX/驱动内部的加载策略不是Veyra可取消的校验。
-- FFmpeg改为在共享增强库使用前解析，修复全新构建目录缺少头文件路径；build脚本支持独立目录并复制FFmpeg依赖。
-- 打包使用显式文件列表，包含6个增强运行DLL、5个FFmpeg DLL、3个Microsoft CRT DLL、自有shader、许可证和说明。FRUC、AMD NR、深度模型未打包。
+- Includes capture scheduling, audio recovery, status statistics, XeSS/AMD optical flow, UI and FRUC removal submissions that have not been pushed before, as well as the GPU-ready rendering fix for this real card without FG.
+- EXE resource version 0.0.2, new Chinese and English README, usage tutorials, build instructions, component instructions and Release Notes.
+- NVIDIA run directory support `runtime/experimental`;XeSS use `runtime_local/intel/experimental`. Cancel the XeSS fixed hash/signature door lock and do not add manifest startup check; NGX diagnostics no longer mark the replacement DLL as the original fixed hash.
+- The XeSS restricted load path is added to the EXE directory to find the packaged Microsoft CRT, and absolute paths, exported functions, and initialization result checks are retained.
+- Software allows users to replace DLLs; publishers still check for default distribution files. The loading strategy within the NVIDIA NGX/driver is not a verification that Veyra can cancel.
+- FFmpeg is changed to parse the shared enhancement library before use, and the missing header file path in the new build directory is fixed; the build script supports independent directories and copies FFmpeg dependencies.
+- The package uses an explicit file list, including 6 enhanced runtime DLLs, 5 FFmpeg DLLs, 3 Microsoft CRT DLLs, its own shader, license and instructions. FRUC, AMD NR, deep models are not packaged.
 
-## 最终资产
+## final assets
 
-| 文件 | 大小 / SHA256 |
+| document | Size / SHA256 |
 | --- | --- |
-| Veyra-0.0.2-win64-portable.zip | 185295449 bytes；D1A6D37D61D1E61F8D700EC534DFA718F1909C6781F1AF47F1CFD4955AE4E2C3 |
+| Veyra-0.0.2-win64-portable.zip | 185295449 bytes; D1A6D37D61D1E61F8D700EC534DFA718F1909C6781F1AF47F1CFD4955AE4E2C3 |
 | Veyra.exe | A07B73C2CD946AD50FD8516A51DB3B0CD6759945BB85E82D65F0D8CEB18B6170 |
-| Veyra-0.0.2-FFmpeg-source.zip | 23248643 bytes；04842030E474C2F9FBA8326D61DD74427A2F0FFABC3F5D6EFD25C141AFF31F6C |
+| Veyra-0.0.2-FFmpeg-source.zip | 23248643 bytes; 04842030E474C2F9FBA8326D61DD74427A2F0FFABC3F5D6EFD25C141AFF31F6C |
 
-本机资产目录 `out/releases/0.0.2-final`，各ZIP附独立`.sha256`。包内50个文件，`package-audit.json`在ZIP外。6个默认增强DLL的来源、SHA256、版本和有效签名见 `RUNTIME_COMPONENTS_0.0.2.md` 及包内manifest；manifest不参与用户运行时拒绝判断。
+Native asset catalog `out/releases/0.0.2-final`, each ZIP is attached independently`.sha256`. There are 50 files in the package,`package-audit.json`Outside the ZIP. See the sources, SHA256, versions and valid signatures of the 6 default enhanced DLLs. `RUNTIME_COMPONENTS_0.0.2.md` And the manifest in the package; the manifest does not participate in the rejection judgment when the user runs it.
 
-FFmpeg资料包含本机n9.0.1补丁后源码、与所发SPDX匹配的vcpkg port/patch、许可证、逐文件hash，以及直接调用所发DLL查询的编译配置与LGPL版本。没有使用另一个clip-tool构建缓存冒充所发库配置，没有附带NVIDIA SDK。
+The FFmpeg data includes the native n9.0.1 patched source code, the vcpkg port/patch that matches the sent SPDX, license, file-by-file hash, and the compilation configuration and LGPL version that directly calls the sent DLL query. There is no use of another clip-tool build cache to impersonate the issued library configuration, which does not come with the NVIDIA SDK.
 
-## 实际验证
+## Actual verification
 
-所有单次检查均小于300秒。完整源码全新目录构建成功；最终CRT加载修正后增量构建成功。使用RTX5070，驱动32.0.16.1656。
+All single checks take less than 300 seconds. The complete source code new directory was successfully built; the incremental build after the final CRT loading and correction was successful. Using RTX5070, driver 32.0.16.1656.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root . -Preset x64-release -BuildDirectory out/build/release-0.0.2-final
@@ -39,23 +39,23 @@ python scripts/acceptance/ui-fg-backends.py "$env:TEMP/Veyra portable 002 final/
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root . -BuildDirectory out/build/release-0.0.2-final -PlayerExe "$env:TEMP/Veyra portable 002 final/Veyra-0.0.2-win64-portable/Veyra.exe" -PortablePlayer
 ```
 
-- CPU契约81项通过：`logs/scheduler-repair-20260910/release002-contract.result.json`。
-- 最终delivery23项通过，42.929秒：`logs/delivery/130f307d2be14370876e63b6a9f1c6f9/result.json`。quality probe使用新构建，播放器/导出使用项目目录外解压的最终EXE；包含NR/NVOF、原生4K正确性、播放/暂停/seek、4K图片保存、H264/HEVC音轨与24帧/120fps短导出及取消检查。
-- 便携测试清空开发PATH、从临时目录启动、临时移走所有manifest：空启动、基础播放、DLSS SR+NR+FG、Video SR+NR+FG四项通过。证据 `logs/release-002-portable-verified/result.json`。增强两项分别记录228/235个源帧、225/232个生成帧，不能用启动过程的这些累计值冒充稳态FPS。
-- NR Feature18、DLSS SR、DLSSG Create返回`0x1`/SEH0；有效执行及GPU计时见对应stdout。保存图像为1080p基线和两张3840x2160增强图，像素标准差均大于74，已排除黑图。
-- 最终XeSS→DLSS→关闭的真实专业面板操作通过，三个窗口尺寸无控件重叠；证据 `logs/continuation-repair-20260910/ui-fg-1789096638666386100/result.json`。XeSS Create/Init成功，未宣称所有设备画质验收。
-- 模块路径证明FFmpeg、NR、DLSS SR/FG来自解压目录。本机VSR由NGX驱动实现，未观察到包内`nvngx_vsr.dll`进入模块列表；其Create成功、GPU SR计时非零。不声称本机实际使用的是包内VSR版本，也不从驱动提取新二进制。
+- CPU contract item 81 passed:`logs/scheduler-repair-20260910/release002-contract.result.json`. 
+- In the end, delivery 23 items passed, 42.929 seconds:`logs/delivery/130f307d2be14370876e63b6a9f1c6f9/result.json`. The quality probe uses a new build, and the player/export uses the final EXE unzipped outside the project directory; includes NR/NVOF, native 4K correctness, play/pause/seek, 4K picture saving, H264/HEVC audio track and 24 frames/120fps short export and cancellation checks.
+- The portable test cleared the development PATH, started from the temporary directory, and temporarily removed all manifests: empty startup, basic playback, DLSS SR+NR+FG, and Video SR+NR+FG passed. evidence `logs/release-002-portable-verified/result.json`. The two enhanced items record 228/235 source frames and 225/232 generated frames respectively. These accumulated values during the startup process cannot be used to pretend to be steady-state FPS.
+- NR Feature18, DLSS SR, DLSSG CreateReturn`0x1`/SEH0; see the corresponding stdout for effective execution and GPU timing. Save the image as 1080p baseline and two 3840x2160 enhanced images. The pixel standard deviation is both greater than 74, and black images have been excluded.
+- Finally, the real professional panel operation of XeSS→DLSS→Close is passed, and there is no overlap of controls in the three window sizes; evidence `logs/continuation-repair-20260910/ui-fg-1789096638666386100/result.json`. XeSS Create/Init was successful, but image quality acceptance of all devices was not declared.
+- The module path proves that FFmpeg, NR, DLSS SR/FG come from the unzipped directory. The native VSR is implemented by the NGX driver and is not observed in the package.`nvngx_vsr.dll`Enter the module list; its Create is successful and the GPU SR timing is non-zero. It does not claim that the machine actually uses the VSR version in the package, nor does it extract new binaries from the driver.
 
-## 失败与修正
+## Failure and Correction
 
-1. 常规输出目录链接失败LNK1104：用户正开着旧EXE，保留该进程并改用独立构建目录。
-2. 全新构建FFmpeg头文件缺失：修正CMake依赖解析顺序；最终174目标构建通过。日志 `release-002-build-isolated.log` / `release-002-build-final.log`。
-3. 第一候选包缺少XeSS所需msvcp140/vcruntime140_1：补齐并将EXE目录加入受限依赖查找；最终构建 `logs/release-002-build-portable-crt.log`。
-4. 修改gate时误把quality probe工作目录也切到bin，导致其相对NGX配置找不到：仅便携播放器改变工作目录，保留原probe约定。失败 `logs/delivery/608b8f70c1b045eabf1ca1605b9b2f85`，后续通过不覆盖失败日志。
-5. 便携UI测试环境变量大小写错误已修正。首次VSR模块断言错误要求包内DLL必须映射；核对真实NGX Create/GPU执行及系统模块后，明确允许驱动实现并记录真实来源。失败日志 `logs/release-002-smoke-final.log`，不把错误断言解释成VSR功能失败。
+1. General output directory link failed LNK1104: The user is running an old EXE, keep the process and use the standalone build directory instead.
+2. The newly built FFmpeg header file is missing: the CMake dependency parsing order is corrected; the final 174 target build passed. log `release-002-build-isolated.log` / `release-002-build-final.log`. 
+3. The first candidate package lacks msvcp140/vcruntime140_1 required by XeSS: complete it and add the EXE directory to the restricted dependency lookup; final build `logs/release-002-build-portable-crt.log`. 
+4. When modifying the gate, I mistakenly switched the working directory of the quality probe to bin, causing its relative NGX configuration to not be found: only the portable player changes the working directory and retains the original probe convention. fail `logs/delivery/608b8f70c1b045eabf1ca1605b9b2f85`, subsequent passes do not overwrite the failure log.
+5. Portable UI test environment variable capitalization error has been fixed. The first VSR module assertion error requires that the DLL in the package must be mapped; after checking the real NGX Create/GPU execution and system modules, the driver is clearly allowed to implement and the true source is recorded. Failure log `logs/release-002-smoke-final.log`, do not interpret error assertions as VSR function failures.
 
-## 源码与验收边界
+## Source code and acceptance boundaries
 
-`git rev-list --objects HEAD`与对象大小/文件名审计未发现SDK、DLL、EXE、LIB、模型或开发压缩包。历史中有已移除的合成测试视频和仅JSON的深度依赖说明，不是SDK或模型。当前源码树无`third_party_local`/`runtime_local`二进制；新增`/runtime/`忽略项。只暂存审核过的源码、脚本与文档；Release资产不进入Git或LFS。
+`git rev-list --objects HEAD`No SDK, DLL, EXE, LIB, model or development package found with object size/file name audit. The history has removed synthetic test videos and deep dependency descriptions in JSON only, not the SDK or models. There is no current source tree`third_party_local`/`runtime_local`Binary; new`/runtime/`Ignore items. Only audited source code, scripts and documents are temporarily stored; Release assets do not enter Git or LFS.
 
-未执行新的实卡同源物理延迟对照、设备拔插/音画验收或长期压力测试；8K、所有显卡/驱动及用户任意替换DLL的兼容性不作通用保证。下一项产品验证由用户进行实卡验收。发布状态以GitHub的v0.0.2标签与Release资产为准，不以本文的本机候选记录冒充上传完成。
+No new real card homologous physical delay comparison, device plugging/audio/video acceptance or long-term stress testing has been performed; there is no general guarantee for the compatibility of 8K, all graphics cards/drivers and user-replaceable DLLs. The next product verification is performed by the user for physical card acceptance. The release status is based on GitHub's v0.0.2 tag and Release assets, and the local candidate records of this article will not be used to pretend that the upload is completed.

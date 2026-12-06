@@ -1,57 +1,57 @@
-# 2026-10-26 界面默认软件绘制（Claude）结果
+# 2026-10-26 Interface default software drawing (Claude) results
 
-分支 `claude/software-ui-default-20261026`，起点 main 68def10（标签 `checkpoint/pre-software-ui-default-20261026`），功能提交 41f0994。方案见 `docs/SOFTWARE_UI_DEFAULT_PLAN_2026-10-26.md`。没有 merge、push、Release，没有改运行库、模型、驱动或真实配置，Lecram 暂停。上一分支 `claude/vrr-event-query-20261025` 保留，未并入本分支。
+branch `claude/software-ui-default-20261026`, starting point main 68def10 (label `checkpoint/pre-software-ui-default-20261026`), feature commit 41f0994. See the plan `docs/SOFTWARE_UI_DEFAULT_PLAN_2026-10-26.md`. No merge, push, release, no changes to the runtime, models, drivers or real configuration, Lecram is suspended. previous branch `claude/vrr-event-query-20261025` Reserved, not merged into this branch.
 
-## 依据（改动前的 A/B）
+## Basis (A/B before change)
 
-`reports/claude-ui-renderer-ab-20261026/ab.json`，测试脚本在 `tmp/claude-ui-renderer-ab-20261026/ab.py`。条件：RTX 5070、4K30 + VFG 2X、2400×1300 窗口、320 Hz 屏幕。按 GPU、软件、软件、GPU 顺序跑四轮，每轮一个私有配置；软件界面用产品自带的 `--overlay-compat-restart` 切换，视频链路不变。
+`reports/claude-ui-renderer-ab-20261026/ab.json`, the test script is in `tmp/claude-ui-renderer-ab-20261026/ab.py`. Conditions: RTX 5070, 4K30 + VFG 2X, 2400×1300 window, 320 Hz screen. Run four rounds in order of GPU, software, software, GPU, each round has a private configuration; the software interface uses the one that comes with the product. `--overlay-compat-restart` Switch, the video link remains unchanged.
 
-| 指标 | GPU 界面 | 软件界面 |
+| index | GPU interface | Software interface |
 | --- | --- | --- |
-| 进程显存（图创建时） | 469 MiB | 105 MiB |
-| 界面静止时 GPU（nvidia-smi） | 21.0 / 16.8% | 19.7 / 18.8% |
-| 每 0.5 秒切一次标签页时 GPU | 33.5 / 27.5% | 16.7 / 14.3% |
-| 切换标签页时进程 CPU（单核占比） | 32.3 / 38.5% | 37.7 / 46.3% |
-| 视频 | 60 fps，0 跳帧 | 60 fps，0 跳帧 |
+| Process memory (when the graph is created) | 469 MiB | 105 MiB |
+| GPU when interface is at rest (nvidia-smi) | 21.0 / 16.8% | 19.7 / 18.8% |
+| GPU when switching tabs every 0.5 seconds | 33.5 / 27.5% | 16.7 / 14.3% |
+| Process CPU (single core ratio) when switching tabs | 32.3 / 38.5% | 37.7 / 46.3% |
+| video | 60 fps, 0 frame skips | 60 fps, 0 frame skips |
 
-## 改了什么
+## What has been changed
 
-- `include/veyra/ui/InterfaceRenderer.h`：无 Qt 依赖的启动选择函数。原有规则保持不变并且优先：
-  - OBS 游戏采集兼容 → 软件。
-  - 监控软件兼容为“自动”，且启动时检测到 RTSS/NVIDIA 浮窗/游戏加加/抖音直播伴侣，或刚接受过兼容重启 → 软件。
-  - 设了 `VEYRA_UI_RHI` → 按它选 GPU 接口。
-  - 其余情况按新偏好 `uiRenderer`，缺省为软件。
-- `apps/veyra-qml/main.cpp`：启动时读 `uiRenderer`，改用上面的函数。每种原因记一行 `[app]` 日志，原有的 OBS/RTSS 兼容日志原样保留。选 GPU 时仍优先 D3D12；RTSS OSD 环境变量、晚到浮窗的重启提示仍只看实际是否为软件界面。
-- 桥接：`setPreference` 接受 `uiRenderer`（software/gpu）；新增常量属性 `softwareUiActive`。
-- 设置 → 兼容：
-  - 新增“界面绘制：软件 / GPU”，需重启，沿用现有重启确认。只有重启真会改变渲染器时才弹确认，兼容规则会让界面继续保持软件时不弹。
-  - 提示说明当前实际状态，以及 OBS 或监控软件兼容让 GPU 选择不生效的原因。
-  - “监控软件兼容”的提示和重启判断改为只在选了 GPU 时生效。分组说明加上“界面绘制”。
-- 翻译：新增 8 条，繁中/英/日齐全，旧的分组说明随之移除。`scripts/i18n/extract.py --check`：2671 条，0 缺译，0 占位符问题。
+- `include/veyra/ui/InterfaceRenderer.h`: No Qt-dependent startup selection function. The original rules remain unchanged and take precedence:
+  - OBS game capture compatible → software.
+  - The compatibility of the monitoring software is "automatic", and RTSS/NVIDIA floating window/Game Plus/Douyin Live Companion is detected when starting, or the software has just received a compatible restart → software.
+  - Set up `VEYRA_UI_RHI` → Press it to select the GPU interface.
+  - In other cases, follow new preferences `uiRenderer`, the default is software.
+- `apps/veyra-qml/main.cpp`: Read at startup `uiRenderer`, use the above function instead. Write one line for each reason `[app]` Logs, the original OBS/RTSS compatible logs are retained as they are. D3D12 is still given priority when selecting GPU; the RTSS OSD environment variables and the restart prompt of the late arrival floating window still only depend on whether it is actually a software interface.
+- bridging:`setPreference` accept `uiRenderer`(software/gpu); Added constant attributes `softwareUiActive`. 
+- Settings → Compatibility:
+  - Added "Interface Drawing: Software/GPU", which needs to be restarted, and the existing restart confirmation will be used. Only when restarting will really change the renderer, will the confirmation pop up. Compatibility rules will keep the interface from popping up when the software remains.
+  - The prompt explains the current actual status and the reasons why OBS or monitoring software compatibility prevents GPU selection from taking effect.
+  - The "monitoring software compatible" prompt and restart judgment are changed to only take effect when the GPU is selected. Add "interface drawing" to the grouping description.
+- Translation: 8 new items have been added, including Traditional Chinese/English/Japanese, and the old grouping instructions have been removed.`scripts/i18n/extract.py --check`: 2671 items, 0 missing translations, 0 placeholder issues.
 
-## 构建与测试
+## Build and test
 
-- 构建：`py -3.11 -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task claude-software-ui-default-20261026 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --reconfigure --label 2.1.0-swui1 veyra_qml_ui veyra_ui_contract_tests veyra_repair_contract_tests veyra_ui_i18n_tests veyra_qml_quick_tests`，62.2 秒通过。日志 `logs/claude-software-ui-default-20261026/build-20261026-005610`；EXE SHA256 `8e0d85d94e6e4fce1c279df0a2fdd2635bf197fc6112006557fe8ee89447c599`。构建后未再改产品源码。
-- 测试（`reports/claude-software-ui-default-20261026/tests.json`）：
-  - UI 合同：新增启动选择各组合（缺省、GPU、GPU + 监控软件自动/关闭、兼容重启、OBS、强制 RHI）及原有 384 布局，全部通过。
-  - Repair 合同 272 项 0 失败；翻译 0 失败。
-  - QtQuick 115 passed / 0 failed（离屏软件渲染，`-o` 输出文件）。
-- 实机四次启动（`scripts/acceptance/ui-renderer-default.py`，同一个全新私有配置，2.1.0 NVIDIA 运行库基底硬链接副本，不放视频）。每次都通过设置页真实控件的 `picked` 信号切换，渲染器以程序日志为准：
+- Build:`py -3.11 -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task claude-software-ui-default-20261026 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --reconfigure --label 2.1.0-swui1 veyra_qml_ui veyra_ui_contract_tests veyra_repair_contract_tests veyra_ui_i18n_tests veyra_qml_quick_tests`, passed in 62.2 seconds. log `logs/claude-software-ui-default-20261026/build-20261026-005610`; EXE SHA256 `8e0d85d94e6e4fce1c279df0a2fdd2635bf197fc6112006557fe8ee89447c599`. The product source code has not been changed after the build.
+- test(`reports/claude-software-ui-default-20261026/tests.json`): 
+  - UI Contract: New startup selection combinations (default, GPU, GPU + monitoring software automatic/off, compatible restart, OBS, forced RHI) and the original 384 layout, all passed.
+  - Repair Contract 272 items 0 failed; Translation 0 failed.
+  - QtQuick 115 passed / 0 failed (off-screen software rendering,`-o` output file).
+- Actual machine started four times (`scripts/acceptance/ui-renderer-default.py`, the same new private configuration, a hard-linked copy of the 2.1.0 NVIDIA runtime library base, without video). Each time through the settings page of the real control `picked` For signal switching, the renderer shall refer to the program log:
 
-| 次 | 条件 | 实际界面 | 设置操作 |
+| times | condition | actual interface | Set operation |
 | --- | --- | --- | --- |
-| 1 | 全新配置 | 软件（默认） | 选 GPU → 保存，弹出重启确认 |
-| 2 | 偏好 GPU | D3D12 | 选软件 → 弹出重启确认（随后改回 GPU） |
-| 3 | 偏好 GPU + `--overlay-compat-restart` | 软件（兼容） | 选软件 → 不需要重启，不弹确认 |
-| 4 | 偏好软件 | 软件（默认） | — |
+| 1 | New configuration | Software (default) | Select GPU → Save, a pop-up will appear to confirm the restart. |
+| 2 | Preference GPU | D3D12 | Select software → Restart confirmation pops up (then change back to GPU) |
+| 3 | Preference GPU + `--overlay-compat-restart` | Software (compatible) | Select software → No need to restart, no confirmation pop-up |
+| 4 | Preference software | Software (default) | — |
 
-  - 四次都没有 QML 报错和引擎错误。结果 `reports/claude-software-ui-default-20261026/launches.json`，截图 `tests/claude-software-ui-default-20261026/shots/settings-compat-{1..4}.png`。
-  - 第一轮脚本先发起异步截图、紧接着就点选，导致第 1 张截图混入了点选后的状态。改为等截图写完再点后重跑，四次仍全部通过。
+  - There were no QML errors or engine errors four times. result `reports/claude-software-ui-default-20261026/launches.json`,screenshot `tests/claude-software-ui-default-20261026/shots/settings-compat-{1..4}.png`. 
+  - In the first round of scripts, an asynchronous screenshot was initiated and then clicked, causing the first screenshot to be mixed into the clicked state. Instead, I waited for the screenshot to be finished and then clicked to run it again, and still passed all four times.
 
-## 未验证与已知边界
+## Unverified and known boundaries
 
-- 软件界面的代价没有消失：阴影、发光、模糊效果简化；窗口背景不透明；界面动画时多用约 6–7% 的单核 CPU（上述 A/B 条件）；动画在高刷屏上没有 GPU 模式顺滑（按 Qt 软件渲染机制推断，没有测量帧时间）。
-- A/B 只在一张 RTX 5070、一种窗口尺寸、每种模式两轮的条件下做过。AMD/Intel、4K 窗口、150%/200% 缩放、弱 CPU 上的软件界面 CPU 开销没有测。
-- 已经保存过偏好的老用户：只要没有 `uiRenderer` 这一项，升级后就会变成软件绘制。这是有意的默认变化，想要旧效果需在设置里选 GPU。
-- 本分支不含上一个分支的 VRR 事件查询改动，两者合入 main 时需要另行整合。
-- 没有打用户包，也没有覆盖 `E:/App`。
+- The cost of the software interface has not disappeared: the shadow, glow, and blur effects are simplified; the window background is opaque; the interface animation uses about 6–7% more single-core CPU (the above A/B conditions); the animation is not as smooth as the GPU mode on high refresh screens (inferred according to the Qt software rendering mechanism, no frame time is measured).
+- A/B has only been done with one RTX 5070, one window size, and two rounds per mode. Software interface CPU overhead not measured on AMD/Intel, 4K windows, 150%/200% scaling, software interface on weak CPUs.
+- Old users who have saved preferences: as long as there is no `uiRenderer` This item will become software drawing after upgrading. This is an intentional default change, if you want the old effect you need to select GPU in settings.
+- This branch does not contain changes to the VRR event query of the previous branch, and they need to be integrated separately when they are merged into main.
+- There is no user package and no coverage. `E:/App`. 

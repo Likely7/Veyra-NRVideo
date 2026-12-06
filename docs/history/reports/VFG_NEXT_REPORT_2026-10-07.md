@@ -1,70 +1,70 @@
-# VFG 继续优化：调度成本与严重过载恢复
+# VFG continues to optimize: scheduling costs and severe overload recovery
 
-状态：本机VFG定向验收通过；本地候选 `2.0.6-vfg-next`。正式 2.0.6、main 及其它工作树保持原状。最终包审计和 ZIP 冷启动以 `E:/项目/Veyra/verify/vfg-next-20261007/final-check.json` 为准。
+Status: Local VFG directional acceptance passed; local candidate `2.0.6-vfg-next`. Officially 2.0.6, main and other working trees remain as is. Final package audit and ZIP cold start with `E:/项目/Veyra/verify/vfg-next-20261007/final-check.json` shall prevail.
 
-这轮保留两项 VFG 文件播放调度修正：降档组按实际的一次插帧估算排队成本；完整组成本过期后，严重过载场景保留有依据的估计，减少盲目重试。高档 3X 的软件提交帧率有所提高；严重超预算的高档 8X 请求能更持续地输出既有 2X 回退，但仍有重测迟到，不能算实现了完整 8X。
+Two VFG file playback scheduling modifications are retained in this round: the downshift group estimates the queuing cost based on the actual frame interpolation; after the full group cost expires, a well-founded estimate is retained in severe overload scenarios to reduce blind retries. The software submission frame rate of high-end 3X has been improved; the high-end 8X request, which is seriously over budget, can output the existing 2X fallback more continuously, but there are still late retests and cannot be regarded as achieving full 8X.
 
-## 条件与统计方法
+## Conditions and statistical methods
 
-- RTX 5070 / 12GB，驱动 616.56；GPU 优先级 requested=2、actual=2（普通），呈现队列优先级 0。
-- 原片 `E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4`，4K30；原片身份沿用已核验 SHA256 `93db61292353f19aaf6bfa2fbd3a094d1140300785ab2d93b0c06aa7881f8b3f`，大小 14115273308 字节，mtimeNs 1789034773254693400。
-- 原版 NVIDIA NR，单层内部 1920×1080、强度 1、风格 0、零运动；自动画面调控/SR/HDR/调色关闭。VFG 输入和输出仍为原生 3840×2160。
-- 同一候选 EXE，独立配置，窗口 1280×800、Auto 同步、输出限帧关闭。5 秒预热后观察 20 或 40 秒；GPU 测试串行，性能观察期间没有构建或竞争 GPU 负载。
-- 帧率是每秒软件 Present 读数的中位数，不是平均帧率、物理扫描输出或端到端延迟。过期插帧、预览跳源按观察段 `player-timing` 累计量的首尾差统计；这不包括预热阶段。
-- 对照开关仅对测试子进程设置：`VEYRA_TEST_VFG_FULL_REDUCED_QUEUE_COST=1` 恢复旧排队估算，`VEYRA_TEST_VFG_NO_OVERLOAD_ESTIMATE=1` 关闭新严重过载保护。无用户设置或驱动修改。
+- RTX 5070 / 12GB, driver 616.56; GPU priority requested=2, actual=2 (normal), rendering queue priority 0.
+- original film `E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4`, 4K30; the identity of the original film has been verified SHA256 `93db61292353f19aaf6bfa2fbd3a094d1140300785ab2d93b0c06aa7881f8b3f`, size 14115273308 bytes, mtimeNs 1789034773254693400.
+- Original NVIDIA NR, single-layer internal 1920×1080, intensity 1, style 0, zero motion; automatic picture control/SR/HDR/color correction off. VFG input and output are still native 3840×2160.
+- The same candidate EXE, independently configured, window 1280×800, Auto synchronization, output frame limit turned off. Observe for 20 or 40 seconds after 5 seconds warm-up; GPU test serial, no build or competing GPU load during performance observation.
+- Frame rate is the median software Present reading per second, not average frame rate, physical scan output, or end-to-end latency. Expired frame interpolation, preview jump source by observation segment `player-timing` The first and last difference statistics of the cumulative amount; this does not include the warm-up phase.
+- The control switch is only set for the test subprocess:`VEYRA_TEST_VFG_FULL_REDUCED_QUEUE_COST=1` Restore old queue estimates,`VEYRA_TEST_VFG_NO_OVERLOAD_ESTIMATE=1` Turn off new severe overload protection. No user settings or driver modifications.
 
-## 最终同 EXE 对照
+## Finally compared with EXE
 
-最终 EXE SHA256：`c007c7fc9072a6114eb2479b1880b65f5386a5fd445e6c58513faf3c1328a2b2`。生产代码提交 `ba38f7e`；后续只整理验收脚本及文档，最终构建/归档提交见包清单。
+Final EXE SHA256:`c007c7fc9072a6114eb2479b1880b65f5386a5fd445e6c58513faf3c1328a2b2`. Production code submission `ba38f7e`; In the future, only the acceptance scripts and documents will be sorted out, and the final build/archive submission will be shown in the package list.
 
-| 档位 / 请求倍率 | 观察 | 旧策略提交 FPS | 新策略提交 FPS | 观察段过期插帧：旧→新 | 观察段预览跳源：旧→新 |
+| Gear level/request magnification | observe | Old strategy submission FPS | New strategy submission FPS | Observe segment expiration frame interpolation: old → new | Observation segment preview jump source: old→new |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 高 / 3X | 20 秒 | 70 | 74 | 4→7 | 0→0 |
-| 高 / 8X | 40 秒 | 37 | 60 | 215→38 | 36→16 |
-| 中 / 8X | 20 秒 | 209 | 216 | 10→6 | 0→0 |
-| 中 / 7X，先旧后新 | 40 秒 | 200 | 210 | 10→2 | 0→0 |
-| 中 / 7X，先新后旧 | 40 秒 | 200 | 202.5 | 19→20 | 0→0 |
+| High/3X | 20 seconds | 70 | 74 | 4→7 | 0→0 |
+| High/8X | 40 seconds | 37 | 60 | 215→38 | 36→16 |
+| Medium / 8X | 20 seconds | 209 | 216 | 10→6 | 0→0 |
+| Medium / 7X, old first then new | 40 seconds | 200 | 210 | 10→2 | 0→0 |
+| Medium / 7X, new first then old | 40 seconds | 200 | 202.5 | 19→20 | 0→0 |
 
-高档 3X 最终对照约 +5.7%；前面相邻对照 69→73、69→74.5、69→75，增幅约 5.8%–8.7%。主要减少无效预热：最终整轮 `fgWarmup` 从 144 降到 2，整轮有效生成帧送显从 1012 增至 1095。这两个整轮计数包含预热，不能混用为表格观察段数据。最终高档 3X 的过期数稍增，不能声称所有迟到指标都下降。
+High-grade 3X final comparison is about +5.7%; previous adjacent comparisons are 69→73, 69→74.5, 69→75, an increase of about 5.8%–8.7%. Mainly reduce ineffective warm-up: final whole round `fgWarmup` Decreased from 144 to 2, and the effective generated frame present for the whole round increased from 1012 to 1095. These two round counts include warm-up and cannot be mixed as table observation segment data. The final high-end 3X's expiration count increased slightly, and one cannot claim that all lateness metrics dropped.
 
-中档 8X 两轮分别 208.5→216、209→216，约 +3.4%–3.6%，模型 FG 耗时没有明显下降。中档 7X 短测曾出现 210→200，随后两组加长并交换顺序没有重复下降；这个档位波动较大，不给出确定提升承诺。
+The two rounds of mid-range 8X are 208.5→216 and 209→216 respectively, about +3.4%–3.6%, and the model FG time consumption does not decrease significantly. The mid-range 7X short test once showed 210 → 200, and then the two groups were lengthened and the order was exchanged without repeated decline; this gear fluctuates greatly, and no definite improvement commitment is given.
 
-高档 8X 请求中，大部分输入对仍降档为 2X：30fps 源约输出 60fps，不是 240fps。最终 40 秒对照中，过期插帧减少约 82.3%、预览跳源减少约 55.6%；软件呈现入口绝对偏差 P95 的窗口中位数从 33.083ms 到 0.521ms。这是软件时序偏差，不能换算成屏幕延迟降低。30 秒重新测量仍可能造成一次迟到及跳源，未消除全部卡顿。
+On high-end 8X requests, most input pairs are still downscaled to 2X: the 30fps source outputs about 60fps, not 240fps. In the final 40-second comparison, the expired frame interpolation was reduced by approximately 82.3% and the preview jump source was reduced by approximately 55.6%; the window median of the software's absolute entry deviation P95 ranged from 33.083ms to 0.521ms. This is a software timing deviation that does not translate into screen latency reduction. A 30-second remeasurement may still cause a delay and source jump, and does not eliminate all stutter.
 
-最终普通负载锚点：低档 8X=240fps，中档 4X=120fps，高档 2X=60fps；观察段预览跳源均 0。低 8X / 中 4X / 高 2X 过期插帧分别 3 / 1 / 0。
+The final normal load anchor point: low-range 8X=240fps, mid-range 4X=120fps, high-range 2X=60fps; the observation segment preview jump source is all 0. Low 8X / Medium 4X / High 2X expired frame interpolation 3 / 1 / 0 respectively.
 
-## 两处原因及实现
+## Two reasons and implementation
 
-1. `pendingCompletions` 把已经降为 2X、只执行一次插帧的 VFG 组，仍按所请求的完整倍率计费。现在用 base + 实测 Fg1 GPU P95，并以原完整估算为上界。测量缺失、非法、多次执行或历史预热保持原估计；只作用于 VFG。
-2. 完整 FG 成本两秒过期后，原预算退回 base。高档 8X 一整组 FG 约 115ms，而源间隔约 33.3ms；成本缺失反复触发整组重试，造成迟到、丢弃和历史恢复。新 VFG 专用估计只在完整成本缺失、非预热且整组估计超过两源间隔时额外否决；以当前首张 GPU 时间修正保留比例，不伪造新 GPU 测量。首张比参考快超过 20% 时不再额外拦截；原始 admission 仍须通过。
+1. `pendingCompletions` VFG groups that have been downgraded to 2X and only perform frame interpolation once will still be billed at the full requested magnification. Now use base + measured Fg1 GPU P95, and use the original complete estimate as the upper bound. Missing, illegal, multiple executions or historical warm-ups of measurements retain original estimates; only works on VFG.
+2. After the full FG cost expires in two seconds, the original budget is returned to base. High-end 8X takes about 115ms for a full set of FGs, while the source interval is about 33.3ms; cost misses repeatedly trigger retries for the full set, causing lateness, discarding, and history recovery. New VFG-specific estimates are only additionally rejected if the full cost is missing, not warmed up, and the full set of estimates exceeds the two-source interval; retains the scale corrected for the current first GPU time and does not falsify new GPU measurements. There will be no additional interception when the first admission is more than 20% faster than the reference; the original admission must still pass.
 
-源/history/settings reset 清空该关系；新的完整组实测更新关系。为防止后续插帧一次异常而第一张不变造成永久降档，每 30 秒最多预约一次完整重测，且必须通过原 admission；提交前预约，防止多个异步组一起重试。没有修改截止时间、宽限、模型、分辨率、着色器、共享 `FgRecoveryBudget` 或其它补帧后端。
+Source/history/settings reset clears the relationship; the new complete group actually updates the relationship. In order to prevent a subsequent frame interpolation exception and the first frame being unchanged, causing a permanent downgrade, a complete retest can be scheduled at most once every 30 seconds, and must pass the original admission; reservations must be made before submission to prevent multiple asynchronous groups from retrying at the same time. No modification deadlines, graces, models, resolutions, shaders, sharing `FgRecoveryBudget` or other frame generation backend.
 
-高档 8X 的性能球在降档后反映实际 2X 工作；它显示有余量，并不代表剩余时间能容纳七次高档推理。这轮改善调度和无效工作，没有使 NVIDIA 模型本身推理变快。
+The performance ball for high-end 8X reflects actual 2X work after downshifting; it shows headroom and does not represent the remaining time to accommodate seven high-end inferences. This round of improved scheduling and invalidation did not make inference on the NVIDIA model itself any faster.
 
-## 撤回的尝试与对抗式复查
+## Attempts to withdraw and adversarial review
 
-- 同一输入对只做一次 producer 依赖的实验，同 EXE 高 3X=68/68.5、中 8X=210/210、中 6X=180/180fps，无可确认收益。`VfgBackend.cpp` 已恢复正式基线原字节；实验提交 `ff8fdf4` 和 `tests/vfg-next-20261007/bin/producer-v1` 留证。
-- 本地 SDK 1.3 在正确创建 CUDA context 后，`CudaGraph` Get/Set 均返回 -5，未启用 CUDA 图。[官方参数说明](https://docs.nvidia.com/maxine/vfx/latest/API/Reference/TypeDefinitions.html)说明该能力依赖具体效果；[VFG 官方接口](https://docs.nvidia.com/maxine/vfx/latest/Filters/VideoFrameGeneration.html)仍按每次调用生成一张输出使用。没有下载或替换 SDK。
-- 初版严重过载估计在 20/40 秒得到 60fps、过期和跳源均 0，但缺少低频恢复探测，可能被一次异常成本长期锁住，未交付该版。最终加入 30 秒重测后重新跑全部主对照；不拿初版 0 迟到的结果冒充最终版。
+- Only one producer-dependent experiment is performed on the same input pair. With EXE, high 3X=68/68.5, medium 8X=210/210, medium 6X=180/180fps, there is no confirmed benefit.`VfgBackend.cpp` The official baseline original bytes have been restored; experimental submission `ff8fdf4` and `tests/vfg-next-20261007/bin/producer-v1` Leave a certificate.
+- Native SDK 1.3 After correctly creating the CUDA context,`CudaGraph` Get/Set both return -5, CUDA graph is not enabled. [Official parameter description](https://docs.nvidia.com/maxine/vfx/latest/API/Reference/TypeDefinitions.html)Explain that this ability depends on specific effects; [VFG official interface](https://docs.nvidia.com/maxine/vfx/latest/Filters/VideoFrameGeneration.html)Still used to generate one output per call. There is no SDK to download or replace.
+- The first version of Severe Overload is estimated to get 60fps at 20/40 seconds, expiration and jump source are both 0, but lacks low-frequency recovery detection, may be locked for a long time by an anomaly cost, and this version is not delivered. Finally, a 30-second retest was added and all main controls were re-run; the late results of the first version of 0 were not used as the final version.
 
-## 验收与证据
+## Acceptance and evidence
 
-- `overload-v2` 构建成功；VFG 设置、预算边界、未知测量、reset 与限频探测：353 检查，0 失败。
-- `final-matrix.json`：13 个最终普通播放案例，均正常退出、增强持续开启、配置未回滚、无错误；3 个质量档均覆盖。
-- `final-native-720-sync`、`final-native-720-async`、`final-native-4k-async`：各 1033 检查，0 失败，8/10-bit、3 质量×2X–8X、切镜、相同地址更新、反向 parity、中途索引、重复槽及无 CPU 排空更新通过。各 42 组/168 张输出的逐像素哈希与对应基线一致；720p 两条与本轮正式 2.0.6 基线比较，4K 与此前已核验同模型/实现的 4K 记录比较。4K 测试 117.937 秒。
-- `final-lifecycle`：实际 GUI 2X–8X/三质量热切换、VFG 8X↔DLSS 6X、暂停/seek/resize、全屏往返、列表/节点预设及重启、缺库回退、注入 Run 失败禁用增强并继续基础播放；四进程均通过。导出 worker 冻结的高档 8X 作业生成 64 帧、240fps。
-- `final-exports`：21 个 720p 三质量×七倍率、一个原生 4K NR+VFG 4X、取消及缺库边界，共 24 例通过；22 个成功导出均核对 HEVC、8×倍率帧数、严格递增 CFR PTS 与时长，使用实际共享图/D3D12 NVENC。4K NR+VFG4 为 8 源帧、21 插帧、3 首帧 hold、32 编码帧；不把 hold 当新增有效插帧。
-- `measurements.json` 核验全部 587 项编译输入、生产差异仅 EngineController 与两个 VFG 预算头文件；`VfgBackend`、DLSS/XeSS/FSR、NR、shader/QML/CMake 保持基线。默认 SDK/DLL/模型原字节，源码 Git 无新增运行组件。
+- `overload-v2` Build successful; VFG settings, budget bounds, unknown measurements, reset, and frequency limit detection: 353 checks, 0 failures.
+- `final-matrix.json`: 13 final normal playback cases, all exited normally, enhanced continued to be enabled, configuration was not rolled back, and no errors; all 3 quality files were covered.
+- `final-native-720-sync`, `final-native-720-async`, `final-native-4k-async`: 1033 checks each, 0 failed, 8/10-bit, 3 quality × 2X–8X, cut mirror, same address update, reverse parity, midway index, duplicate slots, and no CPU drain update passed. The pixel-by-pixel hash of each 42 groups/168 images output is consistent with the corresponding baseline; the 720p two are compared with the official 2.0.6 baseline of this round, and the 4K is compared with the previously verified 4K records of the same model/implementation. 4K test 117.937 seconds.
+- `final-lifecycle`: Actual GUI 2X–8X/three-quality hot switching, VFG 8X↔DLSS 6X, pause/seek/resize, full-screen round trip, list/node preset and restart, missing library rollback, injection Run failure to disable enhancement and continue basic playback; all four processes passed. Export worker frozen upscale 8X job producing 64fps at 240fps.
+- `final-exports`: 21 720p triple quality × seven magnifications, one native 4K NR+VFG 4X, cancellation and missing library boundaries, a total of 24 cases passed; 22 successful exports all checked HEVC, 8× magnification frame number, strictly incremental CFR PTS and duration, using the actual shared image/D3D12 NVENC. 4K NR+VFG4 has 8 source frames, 21 frame interpolation, 3 first frame hold, and 32 encoded frames; hold is not considered as a new valid frame interpolation.
+- `measurements.json` Verified all 587 compilation inputs, production differences only EngineController and two VFG budget headers;`VfgBackend`, DLSS/XeSS/FSR, NR, shader/QML/CMake maintain baseline. The default SDK/DLL/model original bytes, source code Git has no new running components.
 
-所有证据位于 `E:/项目/Veyra/logs/vfg-next-20261007` 和 `E:/项目/Veyra/verify/vfg-next-20261007`；源码位于 `E:/项目/Veyra/worktrees/vfg-next-20261007`。原始日志与失败回执保留，未声称独立 Reviewer 验收。
+All evidence is located in `E:/项目/Veyra/logs/vfg-next-20261007` and `E:/项目/Veyra/verify/vfg-next-20261007`;The source code is located at `E:/项目/Veyra/worktrees/vfg-next-20261007`. The original logs and failure receipts are retained, and no independent reviewer acceptance is claimed.
 
-初次构建曾指定不存在的 settings target；首次能力探针未建 CUDA context；两例日志解析遗漏 P95 数字；unit 首次命令预建目标目录导致参数契约 exit2；首版 Low8 与重编重叠且后续 Medium4 触发 EXE SHA 断言。这些均已记录 WORKLOG，保留失败且用最终串行案例重新验证。
+The first build specified a settings target that did not exist; the first capability probe did not build a CUDA context; two cases of log parsing missed P95 numbers; the first unit command to pre-build the target directory caused the parameter contract exit2; the first version of Low8 overlapped with the re-editing and the subsequent Medium4 triggered the EXE SHA assertion. These were logged in the WORKLOG, retained failed and revalidated with the final serial case.
 
-## 本地复测与边界
+## Local retesting and boundaries
 
-完整 NVIDIA 本地候选位于 `E:/项目/Veyra/test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable.zip`，对应源码和 SHA256SUMS 同目录。解压后运行 `veyra_qml_ui.exe`，用原 GTA 视频、单层原版 1080NR、GPU 普通优先级测试高档 3X / 中档 8X；需要原生高档 8X 时仍须更充裕的 GPU 预算。
+The complete NVIDIA native candidate is located at `E:/项目/Veyra/test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable.zip`, the corresponding source code is in the same directory as SHA256SUMS. Unzip and run `veyra_qml_ui.exe`, use the original GTA video, single-layer original 1080NR, and GPU normal priority to test high-end 3X / mid-range 8X; when you need native high-end 8X, you still need a more abundant GPU budget.
 
-该包以正式 2.0.6 独立复制，只更换 EXE，增加本说明与新包清单；QML/着色器/运行组件及许可证原字节保留。ZIP 冷启动使用独立 E 盘配置、只保留系统 PATH，核验实际加载的 Qt/codec 来自解压包；完成结果以 `final-check.json` 为准。
+This package is copied independently from the official version 2.0.6, only the EXE is replaced, this description and the new package list are added; the original bytes of QML/shader/runtime components and licenses are retained. ZIP cold start uses an independent E disk configuration, only retains the system PATH, and verifies that the actually loaded Qt/codec comes from the decompressed package; the completion result is as follows `final-check.json` shall prevail.
 
-本轮是本机短测；其它 GPU、真实采集/串流、HDR 内容与长时间稳定性不由这些数据代替。NVIDIA 显存持续增长未在本轮排查或宣称修复。main 合并、推送、正式发布及关机均未执行。
+This round is a short test of this machine; other GPUs, real capture/streaming, HDR content and long-term stability are not replaced by these data. NVIDIA's continued growth in graphics memory has not been investigated or announced to be fixed in this round. Main merge, push, official release and shutdown have not been executed.

@@ -1,213 +1,213 @@
-# 2K / 8K 超分与 AMD NR 接入方案
+# 2K / 8K super resolution and AMD NR access solution
 
-> 当前续接：[后端切换、真实帧率与音画同步修复方案](CONTINUATION_REPAIR_PLAN_2026-09-10.md)。同日后续已实现SR目标、XeSS预览与AMD光流，AMD NR本体仍未接入。下方研究阶段的“尚未实施”、S0下一步及Phase标签属于历史状态，不再作为当前执行顺序；固定来源和技术约束继续作为研究依据。
+> Current continuation: [Backend switching, real frame rate and audio/video synchronization repair solution](CONTINUATION_REPAIR_PLAN_2026-09-10.md). On the same day, the SR target, XeSS preview and AMD optical flow have been achieved, but the AMD NR ontology has not yet been connected. The "Not yet implemented", S0 next step and Phase tags in the research stages below belong to historical status and are no longer used as the current execution sequence; fixed sources and technical constraints continue to be used as research basis.
 
-日期：2026-09-10。状态：方案与来源核查完成，产品尚未实施。Phase 7 仍为 `in_progress`。
+Date: 2026-09-10. Status: Plan and source verification completed, product not yet implemented. Phase 7 remains `in_progress`. 
 
-本文件补充 [XeSS 补帧与 AMD 光流方案](XESS_AMD_OPTICAL_FLOW_PLAN_2026-09-10.md)。用户继续要求增加 2K / 8K 超分选项，并寻找让 AMD 显卡运行 DLSS5 的方法；本轮沿用上一请求的“先找方法、写方案”范围，没有把研究结果写成应用已支持。
+This document supplements [XeSS frame generation and AMD optical flow solution](XESS_AMD_OPTICAL_FLOW_PLAN_2026-09-10.md). Users continue to request the addition of 2K / 8K super resolution options, and are looking for ways to allow AMD graphics cards to run DLSS5; this round follows the "find a method first, write a solution" scope of the previous request, and does not write the research results as supported by the application.
 
-## 1. 结论
+## 1. Conclusion
 
-1. 超分目标增加 `2K (2560x1440)`、保留 `4K (3840x2160)`、增加 `8K (7680x4320)`。2K 在本产品中特指 QHD，不是影院 DCI 2048x1080。目标分辨率和 DLSS / RTX Video SR 算法档位独立，旧预设默认仍为 4K。
-2. **AMD 运行 NR 确实有公开项目，不能再笼统说不可能。** 已找到 HIP 网络重写、ZLUDA CUDA 兼容和原生 D3D12/HLSL 网络重写三条路线。它们不是把 FSR 改名成 DLSS5，也不是只使用 AMD 光流。
-3. 推荐以 **MIT 的原生 D3D12/HLSL 网络重写版作为 RDNA4 接入候选**，先做独立正确性实验；ZLUDA 保留为另一条离线兼容实验。现成 HIP 游戏 mod 没有公开稳定 SDK，且当前许可证禁止打包分发，不作为 Veyra 默认依赖。
-4. AMD NR 不等于 AMD 支持 NVIDIA 的 SR、NVOF、FRUC、DLSSG 或 NVENC。完整 AMD 组合还要有自己的超分、运动估计、补帧和编码能力。原来的 NVIDIA 路线继续保留，不能把现有调用统统指向一个“AMD DLL”。
-5. 现有公开数据不支持承诺 AMD 原生 4K NR 60fps。下面的速度都是作者记录，**本轮没有复现**；本机也没有这些网络移植已经验证的 RX 9070 XT。
+1. super resolution target increased `2K (2560x1440)`,reserve `4K (3840x2160)`,Increase `8K (7680x4320)`. 2K in this product specifically refers to QHD, not theatrical DCI 2048x1080. The target resolution and DLSS / RTX Video SR algorithm gear are independent, and the old preset defaults to 4K.
+2. **AMD does have public projects running NR, and it can no longer be said that it is impossible. ** Three routes have been found: HIP network rewrite, ZLUDA CUDA compatible, and native D3D12/HLSL network rewrite. They didn't rename FSR to DLSS5, nor did they just use AMD optical flow.
+3. It is recommended to use MIT's native D3D12/HLSL network rewrite as a candidate for RDNA4 access** and conduct independent correctness experiments first; ZLUDA is reserved as another offline compatibility experiment. The ready-made HIP game mod does not have a public stable SDK, and the current license prohibits packaging and distribution, and it is not a default dependency of Veyra.
+4. AMD NR does not equate to AMD support for NVIDIA's SR, NVOF, FRUC, DLSSG, or NVENC. The complete AMD portfolio also has its own super resolution, motion estimation, frame generation and encoding capabilities. The original NVIDIA route continues to be retained, and existing calls cannot be directed to an "AMD DLL".
+5. Promised AMD native 4K NR 60fps is not supported by available public data. The following speeds are recorded by the author and have not been reproduced this time; this machine does not have the RX 9070 XT that has been verified for these network transplants.
 
-## 2. 找到的项目和真实边界
+## 2. Found items and true boundaries
 
-| 项目 | 已核对的方法与作者证据 | 对 Veyra 的价值与限制 |
+| project | Checked methods and author evidence | Value and Limitations for Veyra |
 | --- | --- | --- |
-| `danielblnc/DLSS-NR-on-AMD` | 作者称从头写 HIP kernels / memory layouts，以 FSR 游戏输入驱动网络；RX 9070 XT 约 1080p 33fps；公开最新 Release 为 v0.2.17 | 很可能是用户记得的项目之一。证明有 AMD 网络执行路线，但仓库只有说明、许可和 notices，没有核心源码或可直接调用的 SDK |
-| `RedDukeDev/dlss5-image-enhancer-zluda` | 自定义 NGX CUDA host + 自己的 ZLUDA/LLVM fork + HIP，加载 NVIDIA NR 网络；作者目标 RDNA4 / RDNA3，RDNA3涉及精度模拟 | MIT 的兼容层代码可审查。作者明确说明性能很差、偶发空白图、首次编译很久；当前不能作为实时采集承诺 |
-| `lmxxf/dlss5-on-amd-9070xt-porting` | D3D12 / SM6.10 HLSL wave-matrix，FP8 E4M3，71-block 网络；作者称 RX 9070 XT、1080p《剑星》27-28fps，网络约30ms | 核心代码 MIT，适合去掉游戏接入层后封装为自有 NR backend。当前核心写死1920x1152 padded geometry，尚不是任意尺寸库 |
-| `zmodelerlover/dlss5-neural-amd` | ReShade 调用第三方 AMD runtime；作者仅验证 RX 9070 XT / PCSX2。1920x1080 backbuffer、宽高0.5 scale、1 pass，约15-16ms/job，3932/3960帧有新校正 | 可参考颜色准备、残差回填和成功统计。0.5是宽高都减半，不能记成1080p网络耗时。接入依赖特定已修补runtime与私有偏移，不采用其加载路径 |
-| `eikkapine/DLSS5-AMD-Video` | 独立离线视频，调用上面的HIP runtime；作者120帧1920x1080样本共408.98秒，3.41秒/帧，输出24fps | 证明离线视频包装存在。3.41秒包含提取、隔离worker、推理、编码与验证，不能当纯GPU推理时间；24fps是文件播放率，不是处理速度 |
-| `MatheusGViana/dlss-5-amd-project` / `Vodkaman23/DLSS-NR-UE5-Opti-DLL` | 前者宣布最后一次实验更新；后者为简短说明和四个DLL。未找到根目录的明确项目许可 | 保留为社区对照线索；没有可直接复用且身份/许可明确的普通SDK。本轮只查树和文本，不下载包或DLL |
+| `danielblnc/DLSS-NR-on-AMD` | The author said that he wrote HIP kernels/memory layouts from scratch and used FSR game input to drive the network; RX 9070 XT is about 1080p 33fps; the latest public release is v0.2.17 | It's likely to be one of the items that users remember. It is proved that there is an AMD network execution route, but the warehouse only has instructions, licenses and notices, and no core source code or directly callable SDK |
+| `RedDukeDev/dlss5-image-enhancer-zluda` | Custom NGX CUDA host + own ZLUDA/LLVM fork + HIP, load NVIDIA NR network; author targets RDNA4/RDNA3, RDNA3 involves precision simulation | MIT's compatibility layer code is reviewable. The author clearly stated that the performance is very poor, occasional blank images, and the first compilation takes a long time; currently it cannot be used as a real-time capture commitment |
+| `lmxxf/dlss5-on-amd-9070xt-porting` | D3D12 / SM6.10 HLSL wave-matrix, FP8 E4M3, 71-block network; the author said RX 9070 XT, 1080p "Sword Star" 27-28fps, network about 30ms | The core code MIT is suitable for removing the game access layer and encapsulating it into its own NR backend. The current core is hard-coded 1920x1152 padded geometry, which is not yet an arbitrary size library. |
+| `zmodelerlover/dlss5-neural-amd` | ReShade calls the third-party AMD runtime; the author only verified RX 9070 XT / PCSX2. 1920x1080 backbuffer, width and height 0.5 scale, 1 pass, about 15-16ms/job, 3932/3960 frames have new corrections | See color preparation, residual backfilling and success statistics. 0.5 means that the width and height are halved and cannot be recorded as 1080p network time consumption. Access dependency specific patched runtime and private offset, do not use its loading path |
+| `eikkapine/DLSS5-AMD-Video` | Independent offline video, call the HIP runtime above; the author's 120-frame 1920x1080 sample totals 408.98 seconds, 3.41 seconds/frame, and outputs 24fps | Prove that offline video packaging exists. 3.41 seconds includes extraction, isolation of workers, inference, encoding and verification, and cannot be regarded as pure GPU inference time; 24fps is the file playback rate, not the processing speed |
+| `MatheusGViana/dlss-5-amd-project` / `Vodkaman23/DLSS-NR-UE5-Opti-DLL` | The former announces the last experimental update; the latter a short description and four DLLs. Explicit project permission not found for root directory | Reserved as a community reference thread; there is no common SDK with direct reuse and clear identity/license. This round only checks trees and texts, no packages or DLLs are downloaded. |
 
-需要纠正的两类宣传：
+Two types of propaganda that need correction:
 
-- danielblnc 的 [issue #130](https://github.com/danielblnc/DLSS-NR-on-AMD/issues/130) 有“Native 4K 60+ FPS”标题，但正文同时启用 FSR、帧生成与多项配置，缺少每帧 NR 内部尺寸/完成计数。评论也有帧率下降与效果较弱的反馈。它是用户帖，不是作者的等条件 benchmark，不能覆盖 README 的约1080p33fps记录。
-- HLSL 重写项目的约42dB PSNR，是作者 fast chain 对其自身 exact reference chain 的结果，不是 Veyra 同源与 NVIDIA 官方完整游戏链等价的证明，更不是主观画质提升指标。
+- [issue #130 by danielblnc](https://github.com/danielblnc/DLSS-NR-on-AMD/issues/130) There is a "Native 4K 60+ FPS" title, but the text simultaneously enables FSR, frame generation and multiple configurations, and lacks per-frame NR internal size/completion count. Reviews also reported frame rate drops and weaker effects. It is a user post, not the author's benchmark, and cannot cover the README record of about 1080p33fps.
+- The approximately 42dB PSNR of the HLSL rewrite project is the result of the author's fast chain on its own exact reference chain. It is not proof that Veyra's homology is equivalent to NVIDIA's official complete game chain, nor is it a subjective image quality improvement indicator.
 
-## 3. 2K / 4K / 8K 的产品合同
+## 3. Product contract for 2K / 4K / 8K
 
-### 3.1 尺寸和界面
+### 3.1 Dimensions and interface
 
-专业面板分为三个相邻控件：`超分辨率` 开关、`目标分辨率` 三段选择、`超分算法/质量` 现有选择器。沿用当前主题、实时生效、滚轮只滚页面和还原默认行为；底栏 SR 快捷开关继续使用已保存目标，不每次重置到4K。
+The Professional Panel is divided into three adjacent controls:`super resolution resolution` switch,`target resolution` Three options,`super resolution algorithm/quality` Existing selector. Inherit the current theme, take effect in real time, scroll the wheel only and restore the default behavior; the SR shortcut switch on the bottom bar continues to use the saved target without resetting to 4K each time.
 
-| 选择 | 16:9 输出边界 | 相对4K像素量 | 默认策略 |
+| choose | 16:9 output margin | Relative 4K pixel volume | Default policy |
 | --- | --- | --- | --- |
-| 2K | 2560x1440 | 约0.444倍 | 常用较轻目标 |
-| 4K | 3840x2160 | 1倍 | 旧预设/内建默认 |
-| 8K | 7680x4320 | 4倍 | 可选实验目标；是否可用取决于实际后端与资源 |
+| 2K | 2560x1440 | About 0.444 times | Commonly used lighter targets |
+| 4K | 3840x2160 | 1x | Old Default/Built-in Default |
+| 8K | 7680x4320 | 4 times | Optional experiment target; availability depends on actual backend and resources |
 
-使用含入目标矩形的等比放大，沿用偶数输出尺寸和不主动缩小原图的语义。例如 1448x1086 到2K得到1920x1440，到8K得到5760x4320。竖图不会被拉伸成横图。原始图片长边大于目标框时保留原尺寸、SR旁路，不以“选了2K”为由拒绝/截断大图。
+Use a proportional enlargement that contains the target rectangle, and follow the semantics of even output sizes and not actively reducing the original image. For example, from 1448x1086 to 2K, you get 1920x1440, and to 8K, you get 5760x4320. Vertical images will not be stretched into horizontal images. When the longer side of the original image is larger than the target frame, the original size is retained and SR is bypassed, and the large image is not rejected/truncated on the grounds that "2K is selected".
 
-目标、实际SR输出、NR内部、FG处理、窗口/交换链尺寸分别记录。8K纹理显示在2K屏幕只是缩小预览；不能叫屏幕原生8K。实时NR仍按明确标注的约1080内部处理并回填；原生NR是独立选择。
+Target, actual SR output, NR internal, FG processing, window/swap chain size are recorded separately. The 8K texture displayed on a 2K screen is just a reduced preview; it cannot be called the screen's native 8K. Live NR is still internally processed at ~1080 and backfilled as clearly marked; native NR is an independent selection.
 
-### 3.2 现有代码要改哪里
+### 3.2 What should be changed in the existing code?
 
-| 文件 | 已确认现状 | 实施内容 |
+| document | Status confirmed | Implementation content |
 | --- | --- | --- |
-| `include/veyra/pipeline/ResolutionPlan.h` | `make` 写死3840x2160；单纹理有效上限16384 | 新增强类型SR目标及其边界，默认4K；所有来源共用同一计算函数 |
-| `include/veyra/engine/EnhancementSettings.h` | 只有SR开关和`videoSrQuality` | 新增`srTarget`、有效值校验和完整比较；不复用质量字段编码尺寸 |
-| `src/engine/PresetStore.cpp` | 当前schema4，支持旧schema1-4 | 升级schema5，追加目标；旧文件按4K解释，未知值拒绝且保留原文件 |
-| `apps/veyra/SettingsWindow.cpp` | 开关写着“超分辨率 · 4K” | 独立目标选择；每次通知只改目标字段；隐藏页/草稿不能覆盖NR档位或FG倍率 |
-| `src/engine/EngineController.cpp` | 初始化、实时重配、metrics分别调用ResolutionPlan | 三处传同一目标；按最终尺寸重建；首帧Evaluate验证后才提交applied，失败恢复旧图与参数 |
-| `src/engine/VideoExportJob.cpp` | 共用ResolutionPlan，但入口仍有`>3840/>2160`早退 | 冻结目标并传到输出；移除产品硬编码早退，换为实际来源/纹理/后端能力检查，精确解释不支持原因 |
-| `src/sink/NvencD3D12Encoder.cpp` | 当前直接初始化所选codec，没有查询最大宽高 | 添加开作业时一次能力查询；保留现有CFR、音轨、partial和完整性检查，不增加逐帧扫描 |
-| `src/engine/EngineControllerImage.cpp` / `TiledImageProcessor.cpp` | 大图分块仅NR、保留源尺寸；tile实现明确拒绝SR | 单独接全图SR输出规划，或明确告知该分块输入尚不适用所选SR；不能勾选成功却静默忽略SR |
+| `include/veyra/pipeline/ResolutionPlan.h` | `make` Hardcoded to 3840x2160; the effective upper limit of a single texture is 16384 | New enhanced type SR target and its boundary, default 4K; all sources share the same calculation function |
+| `include/veyra/engine/EnhancementSettings.h` | Only SR switch and`videoSrQuality` | New`srTarget`, valid value checksum and complete comparison; do not reuse the quality field encoding size |
+| `src/engine/PresetStore.cpp` | Current schema4, supports old schema1-4 | Upgrade schema5 and add targets; old files are interpreted as 4K, unknown values are rejected and the original files are retained. |
+| `apps/veyra/SettingsWindow.cpp` | The switch says "super resolution · 4K" | Independent target selection; only the target field is changed for each notification; hidden pages/drafts cannot cover NR gear or FG magnification |
+| `src/engine/EngineController.cpp` | Initialization, real-time reconfiguration, and metrics call ResolutionPlan respectively. | Pass the same target in three places; rebuild according to the final size; submit applied only after first frame Evaluate verification, if it fails, restore the old picture and parameters |
+| `src/engine/VideoExportJob.cpp` | The ResolutionPlan is shared, but the entrance is still there`>3840/>2160`Leave early | Freeze the target and pass it to the output; remove the product hard-coded early exit, replace it with actual source/texture/backend capability check, and accurately explain the reasons for unsupported |
+| `src/sink/NvencD3D12Encoder.cpp` | Currently, the selected codec is directly initialized without querying the maximum width and height. | Add a one-time capability query when opening a job; retain the existing CFR, audio track, partial and integrity check, and do not add frame-by-frame scanning |
+| `src/engine/EngineControllerImage.cpp` / `TiledImageProcessor.cpp` | Large image tiles are only NR, retaining the source size; the tile implementation explicitly rejects SR | Connect the full-map SR output plan individually, or explicitly inform that the block input is not applicable to the selected SR; you cannot successfully check the SR but silently ignore the SR |
 
-输入图片本来不足8K但SR后超出大图阈值的情况也要覆盖。现有大图分支只根据输入面积分流，所以不能以“已经有大图分块”推断8K增强已经安全。
+Even if the input image is originally less than 8K but exceeds the large image threshold after SR, it must be covered. The existing large image branch only branches based on the input area, so it cannot be inferred that 8K enhancement is safe based on "already having large image tiles".
 
-### 3.3 8K 后端验证与显存
+### 3.3 8K backend verification and video memory
 
-一张7680x4320 RGBA16F纹理约253.1MiB，RGBA8约126.6MiB。当前`EnhanceGraph::createResources`还会创建2张真实输出、6张生成输出、source/base参考和多张motion/depth/residual纹理；关闭FG也仍分配生成纹理。它们不是NR网络的全部显存，不能用一张输出纹理的大小估算整条链。
+A 7680x4320 RGBA16F texture is about 253.1MiB, and RGBA8 is about 126.6MiB. current`EnhanceGraph::createResources`2 real outputs, 6 generated outputs, source/base references and multiple motion/depth/residual textures will also be created; generating textures will still be allocated if FG is turned off. They are not the entire video memory of the NR network, and the entire chain cannot be estimated with the size of one output texture.
 
-施工前后都必须检查：
+It is necessary to check before and after construction:
 
-1. 枚举真正存活的资源及别名，用`GetResourceAllocationInfo`计算本应用分配；结合`QueryVideoMemoryInfo`和网络工作区测得峰值。考虑播放与导出并存、重配期间旧资源是否尚存活，不靠Windows显存换页维持假可用。
-2. 保持有界帧池和当前4-6 command slots；能按功能省掉未使用资源时，再同步修好descriptor有效性与实时开关重建，不能简单删纹理后留下空SRV/UAV。
-3. 首测SR-only的1080p到2K、1080p到8K、4K到8K。DLSS SR与RTX Video SR分开验证Create、Evaluate、实际纹理尺寸、非黑输出和细节；D3D12支持16K纹理并不证明这些SDK支持8K。
-4. 官方RTX Video SDK 1.1的VSR接口接受输入/输出矩形；本次查到的指南与公开页面没有足以承诺任意8K输出的能力表。不能从UI设置成功推出后端支持，也不能自动以4K增强再普通缩放冒充8K SR。
-5. 8K NR与8K FG分别试；8K SR成功不能推导全组合成功。资源不足或后端拒绝时保留原会话，显示实际原因。不静默改4K、不切错算法、不降低用户所选原生NR。
-6. 本次先保留现有`FG=base/output`语义。未来XeSS可在显示尺寸补帧，必须清晰标为显示补帧，记录“8K SR / 2K显示FG”等真实尺寸；不得暗中改变现有DLSS/FRUC的FG尺寸。
+1. To enumerate the real surviving resources and aliases, use`GetResourceAllocationInfo`Calculate this application allocation; combine`QueryVideoMemoryInfo`and network workspace measured peak values. Consider the coexistence of playback and export, whether old resources are still alive during reconfiguration, and do not rely on Windows video memory paging to maintain virtual availability.
+2. Keep the bounded frame pool and the current 4-6 command slots; when you can save unused resources by function, synchronize the descriptor validity and real-time switch reconstruction. You cannot simply delete the texture and leave empty SRV/UAV.
+3. The first test is SR-only 1080p to 2K, 1080p to 8K, and 4K to 8K. DLSS SR and RTX Video SR separately verify Create, Evaluate, actual texture size, non-black output and details; D3D12 supporting 16K textures does not prove that these SDKs support 8K.
+4. The VSR interface of the official RTX Video SDK 1.1 accepts input/output rectangles; the guides and public pages found this time do not have a capability table that is sufficient to promise any 8K output. Backend support cannot be successfully launched from the UI settings, nor can it automatically pretend to be 8K SR with 4K enhancement and then normal scaling.
+5. 8K NR and 8K FG are tried separately; the success of 8K SR cannot be deduced as the success of the whole combination. When resources are insufficient or rejected by the backend, the original session is retained and the actual reason is displayed. It does not silently change 4K, does not cut the wrong algorithm, and does not reduce the native NR selected by the user.
+6. This time, keep the existing`FG=base/output`Semantics. In the future, XeSS can display size frame generation, which must be clearly marked as display frame generation, and record the real size such as "8K SR / 2K display FG"; the FG size of existing DLSS/FRUC must not be changed secretly.
 
-8K导出优先验证HEVC，但最终按GPU/codec的`NV_ENC_CAPS_WIDTH_MAX`、`HEIGHT_MAX`和初始化结果决定。H.264不可用时明确要求选择支持的codec，不能悄悄改编码格式。NR按导出实际目标尺寸执行；若8K原生NR不满足能力/显存，就拒绝该组合，不偷换成实时1080NR输出。
+8K export gives priority to verification of HEVC, but ultimately depends on GPU/codec.`NV_ENC_CAPS_WIDTH_MAX`, `HEIGHT_MAX`Determined by the initialization results. When H.264 is unavailable, you are explicitly required to select a supported codec, and the encoding format cannot be changed quietly. NR is executed according to the actual export target size; if 8K native NR does not meet the capacity/video memory, the combination will be rejected and replaced with real-time 1080NR output.
 
-## 4. AMD 接入首先要解除的架构耦合
+## 4. Architectural coupling must be decoupled first for AMD access
 
-当前不是只有NR DLL需要适配：
+Currently it is not only the NR DLL that needs to be adapted:
 
-- `D3D12DeviceContext::initialize`自动枚举只挑NVIDIA；`readAdapterInfo`也以`isNvidia`作为成功条件。AMD即使关闭增强也无法沿这条产品路径正常建立设备。
-- `EnhanceGraph::initNgxFeatures`在非`noFeatures/noNgx`路径统一创建NGX core、查询DLSSG并加载/创建NR对象；只将`nr=false`或FG关闭不足以建立纯跨厂商图。
-- `initNvof`、DLSS SR、RTX Video SR、DLSSG、FRUC和NVENC分别有NVIDIA依赖。AMD OF只能替换运动估计，XeSS只能增加显示补帧，不能解开其它依赖。
-- 当前共享shader为`cs_6_0`；原生AMD网络使用SM6.10预览DXC、Agility与FP8矩阵操作，不能把现有所有shader编译器全局替换后直接发版。
+- `D3D12DeviceContext::initialize`Automatic enumeration only selects NVIDIA;`readAdapterInfo`Also with`isNvidia`as a condition for success. AMD cannot properly build devices along this product path even if enhancements are turned off.
+- `EnhanceGraph::initNgxFeatures`in africa`noFeatures/noNgx`The path is unified to create NGX core, query DLSSG and load/create NR objects; only`nr=false`Or FG closure is not enough to establish a pure cross-vendor graph.
+- `initNvof`, DLSS SR, RTX Video SR, DLSSG, FRUC and NVENC respectively have NVIDIA dependencies. AMD OF can only replace motion estimation, and XeSS can only increase display frame generation and cannot resolve other dependencies.
+- The current shared shader is`cs_6_0`; The native AMD network uses SM6.10 to preview DXC, Agility and FP8 matrix operations, and cannot globally replace all existing shader compilers and then release the version directly.
 
-建议增加的最小边界：
+Recommended minimum bounds to increase:
 
 ```text
-FrameSource -> 统一颜色 / PTS / 内容取样
+FrameSource -> Unified Color / PTS / Content Sampling
              -> SR backend
-             -> NR backend + 同帧 Guidance
+             -> NR backend + same frame Guidance
              -> FG backend / XeSS presenter
              -> Display / WIC / Encoder backend
 
-NVIDIA: 既有 SR + NGX NR + NVOF + DLSS/FRUC + NVENC
-AMD:    FSR1候选 + D3D12 NR候选 + AMD OF + XeSS2X候选 + AMF候选
+NVIDIA: Existing SR + NGX NR + NVOF + DLSS/FRUC + NVENC
+AMD: FSR1 candidate + D3D12 NR candidate + AMD OF + XeSS2X candidate + AMF candidate
 ```
 
-这是后续接入目标，不是现有能力清单。设备按实际LUID和后端能力选择；同一会话优先所有模块在同一物理GPU执行。不能用“AMD显示、RTX后台计算”当AMD独立支持，也不默认在本机核显与5070之间搬运大纹理。
+This is a follow-up access target, not a list of existing capabilities. Devices are selected based on actual LUID and backend capabilities; all modules in the same session are prioritized for execution on the same physical GPU. You cannot use "AMD display, RTX background calculation" as AMD independent support, nor does it transfer large textures between the native core display and 5070 by default.
 
-NR backend只拥有网络资源、参数与reset。颜色规范、SR→NR→FG顺序、残差强度与保护区、真实FPS、source/sink仍属于共享engine。新增`NrBackend`不要求造一套通用插件市场或复制播放器。
+NR backend only has network resources, parameters and reset. Color specifications, SR→NR→FG order, residual intensity and protection zone, real FPS, and source/sink still belong to the shared engine. New`NrBackend`There is no requirement to create a universal plug-in market or duplicate players.
 
-## 5. 三条 AMD NR 路线的取舍
+## 5. Choices among the three AMD NR routes
 
-### A. 原生 D3D12 网络：优先技术候选
+### A. Native D3D12 Network: Priority Technology Candidate
 
-采用Kien的MIT网络核心为参考/可归因复用对象，不加载其ReShade add-on，不拦截游戏FSR。MIT只覆盖作者代码，不覆盖NVIDIA模型权重；现有Runtime Pack对指定DLL的批准也不自动包含提取后的模型文件。先把网络从游戏宿主中剥离到可选的`AmdNativeNrBackend`或独立薄诊断worker，保留NVIDIA后端的默认行为。
+Use Kien's MIT network core as a reference/attributable reuse object, do not load its ReShade add-on, and do not intercept game FSR. MIT only covers the author's code and does not cover NVIDIA model weights; the existing Runtime Pack's approval of the specified DLL does not automatically include the extracted model files. First strip the network from the game host and make it optional`AmdNativeNrBackend`Or a standalone thin diagnostic worker, retaining the default behavior of the NVIDIA backend.
 
-首个闭环固定为真实1920x1080内部NR，上下按网络合同反射填充到1920x1152。`native_actual_network70.h`具有网络`Create/Run/RecordUnsubmitted`、共享工作区与GPU资源输入，说明不必依靠游戏注入才能组织调用。但大量层尺寸/ViT token数和权重布局写死，不能传入任意width/height就宣称完成2K/4K/8K网络。
+The first closed loop is fixed to the real 1920x1080 internal NR, and the top and bottom are filled to 1920x1152 according to the network contract reflection.`native_actual_network70.h`Have network`Create/Run/RecordUnsubmitted`, shared workspace and GPU resource input, indicating that there is no need to rely on game injection to organize calls. However, a large number of layer sizes/ViT token numbers and weight layouts are hard-coded, and you cannot claim to have completed a 2K/4K/8K network by passing in any width/height.
 
-具体步骤：
+Specific steps:
 
-1. 独立固定该网络的源码、shader、工具链与数据布局版本。保留版权/notice；不复制`Development`的大量dump、游戏测试数据或二进制。
-2. 用官方D3D12能力查询验证linear algebra及具体FP8/FP16形状；上游README的“tier10”对应`D3D12_LINEAR_ALGEBRA_TIER_1_0 = 0x10`，不是第十等级。Tier1成立也不能代替E4M3、矩阵形状、模拟标记和PSO创建检查。
-3. SM6.10/DXC/Agility只进入候选target或进程，固定匹配版本。以官方Microsoft文档和实际PSO结果为准，不能仅凭显卡名称假定支持；RDNA3/核显不继承RDNA4验收。
-4. 首次本地权重准备只可使用用户已有、hash固定的310.8.0.0 DLL。只读它，不改文件，不从游戏/缓存/网盘取另一版。上游README称约16GB“权重与参考dump”不是最终必需模型包大小；必须从真实加载依赖列出最小文件集、shape、hash与峰值内存，不能照单打包16GB。
-5. 首先证明全71-block链执行且输出随输入变化，关闭上游skip-block/故障注入/诊断捷径。对照自身重复结果、NGX NR同图及颜色灰阶，再验证运动历史、切镜、UI保护。重复/普通锐化/颜色偏移不算网络正确。
-6. 上游有网络颜色encode/decode和temporal feed；逐项核对后端输入输出语义。外层不得无条件再叠一次Veyra parity。保证最终仍回到统一linear纹理，并使用同帧current→previous motion、实际padding尺度和一致epoch。
-7. 网络中间buffer/descriptor/temporal资源不能在前一帧未完成时覆盖。上游的64个command-list槽不是64帧lookahead，但也不能原样套成Veyra的排队策略；按依赖重新映射到有界提交，记录实际GPU成本与资源峰值。
-8. 如果预览Agility必须隔离到worker，使用同LUID的共享GPU资源和fence、有界2个请求槽。若共享资源或同步无法可靠完成，只维持离线诊断状态，不用正常路径CPU像素回读掩盖。
+1. Independently fix the source code, shader, tool chain and data layout versions of the network. Copyright/notice reserved; do not copy`Development`A large amount of dumps, game test data or binaries.
+2. Use the official D3D12 capability query to verify linear algebra and specific FP8/FP16 shapes; the "tier10" corresponding to the upstream README`D3D12_LINEAR_ALGEBRA_TIER_1_0 = 0x10`, not the tenth level. The establishment of Tier1 cannot replace the E4M3, matrix shape, simulation mark and PSO creation checks.
+3. SM6.10/DXC/Agility only enters candidate targets or processes, and the matching version is fixed. The official Microsoft documentation and actual PSO results shall prevail. Support cannot be assumed based on the name of the graphics card alone; RDNA3/core graphics do not inherit RDNA4 acceptance.
+4. The first local weight preparation can only use the 310.8.0.0 DLL that the user already has and has a fixed hash. Just read it, don't change the file, don't get another version from the game/cache/network disk. The upstream README states that about 16GB of "weight and reference dump" is not the final required model package size; the minimum file set, shape, hash and peak memory must be listed from the actual load dependency, and 16GB cannot be packaged alone.
+5. First, prove that the full 71-block chain is executed and the output changes with the input, and the upstream skip-block/fault injection/diagnosis shortcut is closed. Compare the self-repetition results, NGX NR same image and color grayscale to verify the motion history, lens cutting, and UI protection. Duplicate/normal sharpening/color shifts are not considered network correct.
+6. There are network color encode/decode and temporal feed upstream; the back-end input and output semantics are checked item by item. The outer layer must not be unconditionally laminated again Veyra parity. It is guaranteed to return to a unified linear texture in the end, and use the same frame current→previous motion, actual padding scale and consistent epoch.
+7. The buffer/descriptor/temporal resources in the middle of the network cannot be overwritten when the previous frame is not completed. The 64 upstream command-list slots are not 64-frame lookahead, but they cannot be used as Veyra's queuing strategy; they are remapped to bounded submissions based on dependencies, and actual GPU costs and resource peaks are recorded.
+8. If the preview Agility must be isolated to workers, use shared GPU resources and fences with the same LUID, and two bounded request slots. If shared resources or synchronization cannot be completed reliably, only the offline diagnostic state is maintained without covering up the normal path CPU pixel readback.
 
-第一阶段可以标为“AMD实验NR / 1080内部处理”，经原生分辨率底图回填后显示2K/4K/8K；这仍然不是原生4K/8K NR。现有NVIDIA视频导出保持原生策略。AMD完整导出须另有原生网络尺寸/分块画质和AMF验收，不能把该1080候选冒充全三入口完成。
+The first stage could be labeled "AMD Experimental NR/1080 Internal Processing" and shows 2K/4K/8K after backfilling the native resolution basemap; this is still not native 4K/8K NR. Existing NVIDIA video exports maintain native policy. AMD's complete export requires native network size/block image quality and AMF acceptance. This 1080 candidate cannot be passed off as a full three-entry completion.
 
-### B. ZLUDA：离线兼容候选
+### B. ZLUDA: Offline compatible candidate
 
-优势是继续消费原NR DLL中的网络，不必先搭完整的权重转换与HLSL层。但它需要单独的NGX CUDA host、ZLUDA/LLVM/HIP，不是把`nvcuda.dll`放进现有D3D12程序即可。
+The advantage is that you can continue to consume the network in the original NR DLL without having to build a complete weight conversion and HLSL layer first. But it requires a separate NGX CUDA host, ZLUDA/LLVM/HIP, not`nvcuda.dll`Just put it into your existing D3D12 program.
 
-已核对`dlss_cuda.cpp`确实创建D3D12共享texture、调用`cuImportExternalMemory`、通过自定义`ngx_runtime`调用CUDA Create/Evaluate。其逐帧`evaluate`在D3D12→CUDA边界执行`flush_and_wait`，源码说明所用互通路径缺外部semaphore导入。README明确性能差且可能黑图，不能直接搬入低延迟主图。
+Checked`dlss_cuda.cpp`Indeed create D3D12 shared texture and call`cuImportExternalMemory`, by customizing`ngx_runtime`Call CUDA Create/Evaluate. its frame by frame`evaluate`Execute at D3D12→CUDA boundary`flush_and_wait`, the source code description uses an interoperability path that lacks external semaphore import. The README clearly states that the performance is poor and the image may be black, and the low-latency main image cannot be moved directly.
 
-保留为独立进程的单图/少量连续帧诊断，避免自定义`nvngx.dll/nvcuda.dll/nvapi64.dll`污染现有NGX加载命名空间。上游包含关闭签名检查的进程环境设置、固定私有偏移读取和宽松加载；Veyra不能照抄这些默认行为，仍校验固定原DLL。不得替换System32文件或全局DLL搜索路径。
+Single image/small number of continuous frame diagnosis reserved as an independent process to avoid customization`nvngx.dll/nvcuda.dll/nvapi64.dll`Pollute existing NGX load namespace. Upstream includes process environment settings that turn off signature checking, fixed private offset reading, and relaxed loading; Veyra cannot copy these default behaviors and still verify the fixed original DLL. System32 files or global DLL search paths must not be replaced.
 
-只有身份相同的原DLL、正确输出、可取消首次编译、有界缓存/显存与连续帧稳定性通过，才考虑作为“慢速离线实验”接入。首次编译必须可观察/可取消，不以超过单次300秒的黑箱测试循环推进。该路线当前不承诺实时30/60fps。
+Only the original DLL with the same identity, correct output, ability to cancel first compilation, bounded cache/video memory and continuous frame stability will be considered for access as a "slow offline experiment". The first compilation must be observable/cancelable and not be advanced with more than a single 300 second black box test loop. This route currently does not promise real-time 30/60fps.
 
-### C. 现成 HIP runtime：不作为默认集成
+### C. Off-the-shelf HIP runtime: not integrated by default
 
-danielblnc的当前许可证不是开源许可：仅个人非商业使用，明确禁止再分发、修改、patch和重新打包。仓库无核心源码和稳定函数接口。Zmodeler包装层虽MIT，但其README仍称runtime“无许可证”，已落后于原作者2026-09-06加入的许可，不能采用这句话代替原始许可。
+The current license of danielblnc is not an open source license: personal, non-commercial use only, redistribution, modification, patching and repackaging is expressly prohibited. The warehouse does not have core source code and stable function interfaces. Although the Zmodeler packaging layer is MIT, its README still says that the runtime is "unlicensed", which has fallen behind the license added by the original author on 2026-09-06. This sentence cannot be used to replace the original license.
 
-如果以后原作者提供独立纹理API和集成许可，可以新增`AmdHipNrBackend`；目前最直接的下游方式是游戏FSR hook、私有RVA或已patch DLL，与Veyra不注入、不改binary的边界冲突。当前用户已批准的NVIDIA Runtime Pack也不能自动覆盖这个作者的runtime与新增权重。
+If the original author provides an independent texture API and integration license in the future, it can be added`AmdHipNrBackend`;Currently the most direct downstream method is the game FSR hook, private RVA or patched DLL, which conflicts with the boundary of Veyra without injecting or changing the binary. The NVIDIA Runtime Pack approved by the current user cannot automatically overwrite this author's runtime and new weight.
 
-本轮不因此停止其它路线，不向作者发消息、不下载安装器或第三方改版。HLSL和ZLUDA代码研究均可独立继续。
+This round will not stop other routes, send messages to the author, download installers or third-party revisions. Both HLSL and ZLUDA code research can be continued independently.
 
-## 6. AMD 的配套模块
+## 6. AMD supporting modules
 
-| 模块 | 接入选择 | 不可混淆的边界 |
+| module | Access options | unconfused boundaries |
 | --- | --- | --- |
-| 基础播放/采集/图片 | Win32/D3D12/WIC/现有decode与颜色管线，按GPU能力初始化 | 先验证所有NVIDIA增强关闭时也能在AMD独立打开媒体；解码是否硬件加速另列，不因GPU呈现成功就写硬解 |
-| 超分 | 第一候选是官方MIT FSR1 EASU/RCAS，后续再评估XeSS-SR | FSR1为空间算法，不等于DLSS SR、RTX Video SR或神经细节恢复；关闭锐化也应可用 |
-| 光流 | 按前一份方案新增AMD FidelityFX OF | 共享运动可靠性校验；不把常量confidence当真实可信度 |
-| NR | 本文A路线固定1080网络实验，B路线离线验证 | AMD backend只显示实际支持的参数，不把NGX风格/遮罩/UICorrection键盲目套入 |
-| 实时补帧 | XeSS-FG + XeLL，按能力查询，AMD当前同属非Intel最多2X | XeSS是呈现后端；离线导出无公开输出texture接口，不能拿屏幕录制冒充 |
-| 视频编码 | 官方AMF D3D12候选 | 官方`AMFContext2::InitDX12/CreateSurfaceFromDX12Native`和`D3D12AMF.h`的state/fence契约提供接入方法；实际codec/8K能力仍需查询、编码与解码验证 |
+| Basic play/capture/picture | Win32/D3D12/WIC/existing decode and color pipelines are initialized according to GPU capabilities. | First verify that the media can be opened independently on AMD when all NVIDIA enhancements are turned off; whether the decoding is hardware accelerated is listed separately, and hardware decoding is not written because the GPU rendering is successful. |
+| super resolution | The first candidate is the official MIT FSR1 EASU/RCAS, and XeSS-SR will be evaluated later. | FSR1 is a spatial algorithm and is not equivalent to DLSS SR, RTX Video SR or Neural Detail Recovery; turning off sharpening should also be available |
+| optical flow | Add AMD FidelityFX OF according to the previous plan | Shared motion reliability check; do not regard constant confidence as true credibility |
+| NR | In this article, route A is a fixed 1080 network experiment, and route B is offline verified. | AMD backend only displays the actual supported parameters and does not blindly insert NGX style/mask/UICorrection keys |
+| real-time frame generation | XeSS-FG + XeLL, query by capability, AMD currently belongs to non-Intel, up to 2X | XeSS is a rendering backend; there is no public output texture interface for offline export, and screen recording cannot be used as a pretense. |
+| video encoding | Official AMF D3D12 candidate | official`AMFContext2::InitDX12/CreateSurfaceFromDX12Native`and`D3D12AMF.h`The state/fence contract provides access methods; the actual codec/8K capabilities still need to be queried, encoded and decoded to verify |
 
-AMF只替换压缩编码器，继续共享颜色转换、源PTS、CFR判定、音轨mux、任务取消和已有完整性检查。不得另起raw-pipe导出核心。AMD视频导出的FG如需实现，还需要具有输出帧接口的独立后端，不能把NVIDIA FRUC或XeSS显示输出计数当作已支持。
+AMF only replaces the compression encoder and continues to share color conversion, source PTS, CFR determination, audio track mux, task cancellation and existing integrity checks. Do not start a new raw-pipe to export the core. If FG for AMD video export needs to be implemented, a separate backend with an output frame interface is required, and NVIDIA FRUC or XeSS display output counts cannot be regarded as supported.
 
-## 7. 施工顺序与可验收结果
+## 7. Construction sequence and acceptable results
 
-| 步骤 | 交付范围 | 必须通过的证据 |
+| step | Delivery scope | Evidence that must be passed |
 | --- | --- | --- |
-| S0 | SR目标模型、统一尺寸规划、旧预设迁移 | 2K/4K/8K、SR关闭、源已够大、4:3/竖图/极长图、偶数尺寸、未知enum、旧schema测试 |
-| S1 | 专业UI与engine实时目标切换 | 只改目标不改NR/FG/算法；2K→4K→8K→2K，暂停/播放/总增强关闭、失败回滚、布局/滚轮检查 |
-| S2 | 新尺寸实际GPU闭环与导出 | 两种SR分别有真实Create/Evaluate、尺寸与像素；8K资源峰值；图片完整输出；HEVC能力查询/少量帧导出，旧4K路径不退步 |
-| A0 | 跨厂商基础设备与按需依赖初始化 | 指定AMD LUID后无NGX/NVOF/FRUC依赖也能看视频、采集回放和图片；NVIDIA路径不退步 |
-| A1 | AMD OF、可选FSR1 | 已知位移/颜色/尺寸/复位正确，实际dispatch，不需NR权重即可验证 |
-| X1 | 原方案XeSS-FG + XeLL | 先在5070验证代理呈现2X、输入guidance生命周期、真正中间帧、音画与reset，再到AMD复验 |
-| A2 | 原生D3D12 NR独立1080闭环 | 合适RDNA4的真实能力、完整网络dispatch、非黑/非原图/非纯颜色偏移、颜色误差与完成GPU时间 |
-| A3 | AMD NR进入共享engine | motion/current frame/epoch一致；原有残差保护不重复编码；60传输→30处理、NR-only、XeSS2X分别验证 |
-| A4 | AMD完整产品与发布准备 | 原生尺寸/分块策略、AMF视频导出、PTS/音轨/取消、自然画质、依赖与包清单；全部通过后才扩充对外支持表 |
+| S0 | SR target model, unified size planning, old preset migration | 2K/4K/8K, SR off, source is large enough, 4:3/vertical image/extremely long image, even size, unknown enum, old schema test |
+| S1 | Professional UI and engine real-time target switching | Only change the target without changing the NR/FG/algorithm; 2K→4K→8K→2K, pause/play/total enhancement off, failure rollback, layout/wheel check |
+| S2 | New size actual GPU closure and export | The two SRs have real Create/Evaluate, size and pixel respectively; 8K resource peak; complete picture output; HEVC capability query/a small number of frames export, the old 4K path does not degrade |
+| A0 | Cross-vendor infrastructure and on-demand dependency initialization | After specifying AMD LUID, you can watch videos, capture playback and pictures without NGX/NVOF/FRUC dependencies; the NVIDIA path will not regress. |
+| A1 | AMD OF, optional FSR1 | The known displacement/color/size/reset is correct and the actual dispatch can be verified without NR weight. |
+| X1 | Original solution XeSS-FG + XeLL | First, verify the agent rendering 2X, input guidance life cycle, real intermediate frames, audio/video and reset in 5070, and then re-verify with AMD |
+| A2 | Native D3D12 NR independent 1080 closed loop | Suitable for the actual capabilities of RDNA4, complete network dispatch, non-black/non-original/non-pure color offset, color error and completion GPU time |
+| A3 | AMD NR enters shared engine | The motion/current frame/epoch are consistent; the original residual protection does not repeat encoding; 60 transmission → 30 processing, NR-only, and XeSS2X are verified separately |
+| A4 | AMD Complete Products and Release Preparation | Native size/blocking strategy, AMF video export, PTS/audio track/cancel, natural image quality, dependencies and package list; the external support list will be expanded after all are passed. |
 
-这些是增量实施步骤，不改变旧Phase7整体完成状态。S0-S2不依赖拿到AMD显卡；A0/A1及XeSS的部分工作也不依赖AMD NR模型。A2遇到真实硬件/权重接口问题，不应反复重测旧RTX用例来消耗时间。
+These are incremental implementation steps and do not change the overall completion status of the old Phase7. S0-S2 does not rely on getting an AMD graphics card; part of the work of A0/A1 and XeSS does not rely on the AMD NR model. A2 encounters real hardware/weight interface issues and should not waste time by repeatedly retesting old RTX use cases.
 
-每次测试独立外部上限290秒，先10-30秒窄测，确有必要再60-120秒。单次不超过5分钟，不是全部研究/施工合计5分钟。实卡仍由用户验收；软件回放必须标明非实卡。
+The independent external upper limit of each test is 290 seconds. First, narrow test for 10-30 seconds, and then 60-120 seconds if necessary. No more than 5 minutes per session, not 5 minutes total for all research/construction. Real cards are still subject to user acceptance; software playback must indicate non-real cards.
 
-## 8. 反向审查与停止条件
+## 8. Reverse review and stopping conditions
 
-- 控件出现、capability=true、函数返回成功、画面变色四者都不能独立证明NR正确；要绑定完整网络执行、有效像素、同帧输出与GPU完成。
-- 4K/8K输出与1080内部NR必须同时显示。GPU占用、源输入fps、文件输出fps、FG倍率、真实NR完成fps分别统计，禁止混用。
-- 光流估算质量不能恢复游戏原生depth/exposure；不以另加深度模型掩盖AMD网络或颜色错误。
-- 保持SR→NR→FG，不把第三方游戏在FSR前执行NR的顺序作为默认Veyra路线；有必要比较时单列实验。
-- 候选没有可复现收益时保留实验结论或停止集成，不默认追加多pass、锐化、时域平滑来制造“增强感”。
-- 出现wrong-device、越界、TDR、黑帧、上一帧残差污染、请求成功而无新网络输出，相关候选保持失败。不要改超时、禁用校验或增加隐藏队列冒充修复。
-- 新NR模型或runtime进入Release前仍须逐项列来源/hash/许可并遵守用户发布授权；源码不包含SDK、模型、runtime、dump或测试媒体。本轮只写文档，不修改任何发布策略。
+- The appearance of the control, capability=true, function return success, and screen color change cannot independently prove that NR is correct; complete network execution, valid pixels, same-frame output, and GPU completion must be bound.
+- 4K/8K output and 1080 internal NR must be displayed simultaneously. GPU usage, source input fps, file output fps, FG magnification, and real NR completion fps are counted separately, and mixing is prohibited.
+- Optical flow estimation quality cannot restore the game's native depth/exposure; it does not cover AMD network or color errors with additional depth models.
+- Keep SR → NR → FG, and do not use the order in which third-party games execute NR before FSR as the default Veyra route; experiment in separate columns when comparison is necessary.
+- If the candidate has no reproducible benefits, the experimental conclusions should be retained or the integration should be stopped. Multi-pass, sharpening, and temporal smoothing will not be added by default to create a "sense of enhancement."
+- Wrong-device, out-of-bounds, TDR, black frames, residual pollution from the previous frame, request success without new network output, and related candidates remain failed. Do not change timeouts, disable validation, or add hidden queues to pretend to be a fix.
+- Before a new NR model or runtime enters Release, it must still itemize the source/hash/license and comply with the user release authorization; the source code does not include SDK, model, runtime, dump or test media. This round only documents will be written and no release strategy will be modified.
 
-## 9. 固定来源
+## 9. Fixed sources
 
-以下为本轮读取的固定提交；GitHub说明是作者陈述，代码核查和Veyra实测分开。
+The following are the fixed submissions read in this round; the GitHub description is the author's statement, and the code verification and Veyra actual measurement are separated.
 
-- [Daniel HIP原项目](https://github.com/danielblnc/DLSS-NR-on-AMD/blob/057c87324bfd8131c45c6b7e7de7d22ab46844d5/README.md)；[原许可证](https://github.com/danielblnc/DLSS-NR-on-AMD/blob/057c87324bfd8131c45c6b7e7de7d22ab46844d5/LICENSE)；[v0.2.17](https://github.com/danielblnc/DLSS-NR-on-AMD/releases/tag/v0.2.17)。
-- [Kien的D3D12网络](https://github.com/lmxxf/dlss5-on-amd-9070xt-porting/blob/628620a74f3fcd3b5081620bd86308f57fc210a3/README.md)；[核心入口与固定尺寸](https://github.com/lmxxf/dlss5-on-amd-9070xt-porting/blob/628620a74f3fcd3b5081620bd86308f57fc210a3/src/native_actual_network70.h)；[MIT](https://github.com/lmxxf/dlss5-on-amd-9070xt-porting/blob/628620a74f3fcd3b5081620bd86308f57fc210a3/LICENSE)。
-- [ZLUDA图像项目](https://github.com/RedDukeDev/dlss5-image-enhancer-zluda/blob/7026d5115aa940727e31f6be37eb600c7fab1e9e/README.md)；[实际CUDA/D3D12桥](https://github.com/RedDukeDev/dlss5-image-enhancer-zluda/blob/7026d5115aa940727e31f6be37eb600c7fab1e9e/dlss_layer/dlss_cuda.cpp)；[自定义NGX host](https://github.com/RedDukeDev/dlss5-image-enhancer-zluda/blob/7026d5115aa940727e31f6be37eb600c7fab1e9e/ngx_runtime/ngx_runtime.cpp)；[所引用ZLUDA fork](https://github.com/RedDukeDev/ZLUDA/tree/c91676be79d15b57251a7d2fae81483c48409c53)。
-- [PCSX2接入与限定测试](https://github.com/zmodelerlover/dlss5-neural-amd/blob/196165ae3a739266022eb0ecb3a78553b3c0434c/README.md)。
-- [AMD离线视频及120帧记录](https://github.com/eikkapine/DLSS5-AMD-Video/blob/9303dfaa14c2ca83e237ff18318bdfc0b767f6fb/README.md)。
-- [Matheus最后更新](https://github.com/MatheusGViana/dlss-5-amd-project/tree/7b9dcb9c3864fc82fd4e0f7473a6f27c459a0707)；[Opti-DLL对应快照](https://github.com/Vodkaman23/DLSS-NR-UE5-Opti-DLL/tree/3eaa79be6e07331ebdaa5273e5a5df908cddb2e4)。
-- [Microsoft linear-algebra能力规范](https://github.com/microsoft/DirectX-Specs/blob/b7efb10d133a9b6dc0b00b82774cf799ba48a845/d3d/D3D12LinearAlgebraRuntimeFeatureSupport.md)；[HLSL WaveMatrix](https://github.com/microsoft/DirectX-Specs/blob/b7efb10d133a9b6dc0b00b82774cf799ba48a845/d3d/HLSL_SM_6_x_WaveMatrix.md)。
-- [AMD官方FSR1](https://github.com/GPUOpen-Effects/FidelityFX-FSR/blob/a21ffb8f6c13233ba336352bdff293894c706575/readme.md)；[AMF D3D12 Context](https://github.com/GPUOpen-LibrariesAndSDKs/AMF/blob/c35f613aea2e5057a688c979e75b1cf24253297e/amf/public/include/core/Context.h)；[AMF资源/fence合同](https://github.com/GPUOpen-LibrariesAndSDKs/AMF/blob/c35f613aea2e5057a688c979e75b1cf24253297e/amf/public/include/core/D3D12AMF.h)。
-- [NVIDIA RTX Video SDK公开说明](https://developer.nvidia.com/rtx-video-sdk)；[NVENC能力查询官方指南](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.1/nvenc-video-encoder-api-prog-guide/index.html#querying-encoder-capabilities)。本机RTX Video SDK1.1原始指南第5.2节亦已核对，开发文件仍在忽略目录。
+- [Daniel HIP original project](https://github.com/danielblnc/DLSS-NR-on-AMD/blob/057c87324bfd8131c45c6b7e7de7d22ab46844d5/README.md);[Original license](https://github.com/danielblnc/DLSS-NR-on-AMD/blob/057c87324bfd8131c45c6b7e7de7d22ab46844d5/LICENSE); [v0.2.17](https://github.com/danielblnc/DLSS-NR-on-AMD/releases/tag/v0.2.17). 
+- [Kien's D3D12 Network](https://github.com/lmxxf/dlss5-on-amd-9070xt-porting/blob/628620a74f3fcd3b5081620bd86308f57fc210a3/README.md);[Core entry and fixed size](https://github.com/lmxxf/dlss5-on-amd-9070xt-porting/blob/628620a74f3fcd3b5081620bd86308f57fc210a3/src/native_actual_network70.h); [MIT](https://github.com/lmxxf/dlss5-on-amd-9070xt-porting/blob/628620a74f3fcd3b5081620bd86308f57fc210a3/LICENSE). 
+- [ZLUDA IMAGE PROJECT](https://github.com/RedDukeDev/dlss5-image-enhancer-zluda/blob/7026d5115aa940727e31f6be37eb600c7fab1e9e/README.md);[Actual CUDA/D3D12 bridge](https://github.com/RedDukeDev/dlss5-image-enhancer-zluda/blob/7026d5115aa940727e31f6be37eb600c7fab1e9e/dlss_layer/dlss_cuda.cpp);[Custom NGX host](https://github.com/RedDukeDev/dlss5-image-enhancer-zluda/blob/7026d5115aa940727e31f6be37eb600c7fab1e9e/ngx_runtime/ngx_runtime.cpp);[Referenced by ZLUDA fork](https://github.com/RedDukeDev/ZLUDA/tree/c91676be79d15b57251a7d2fae81483c48409c53). 
+- [PCSX2 access and limitation test](https://github.com/zmodelerlover/dlss5-neural-amd/blob/196165ae3a739266022eb0ecb3a78553b3c0434c/README.md). 
+- [AMD offline video and 120 frame recording](https://github.com/eikkapine/DLSS5-AMD-Video/blob/9303dfaa14c2ca83e237ff18318bdfc0b767f6fb/README.md). 
+- [Matheus last updated](https://github.com/MatheusGViana/dlss-5-amd-project/tree/7b9dcb9c3864fc82fd4e0f7473a6f27c459a0707);[Opti-DLL corresponding snapshot](https://github.com/Vodkaman23/DLSS-NR-UE5-Opti-DLL/tree/3eaa79be6e07331ebdaa5273e5a5df908cddb2e4). 
+- [Microsoft linear-algebra competency specifications](https://github.com/microsoft/DirectX-Specs/blob/b7efb10d133a9b6dc0b00b82774cf799ba48a845/d3d/D3D12LinearAlgebraRuntimeFeatureSupport.md); [HLSL WaveMatrix](https://github.com/microsoft/DirectX-Specs/blob/b7efb10d133a9b6dc0b00b82774cf799ba48a845/d3d/HLSL_SM_6_x_WaveMatrix.md). 
+- [AMD official FSR1](https://github.com/GPUOpen-Effects/FidelityFX-FSR/blob/a21ffb8f6c13233ba336352bdff293894c706575/readme.md); [AMF D3D12 Context](https://github.com/GPUOpen-LibrariesAndSDKs/AMF/blob/c35f613aea2e5057a688c979e75b1cf24253297e/amf/public/include/core/Context.h);[AMF resources/fence contract](https://github.com/GPUOpen-LibrariesAndSDKs/AMF/blob/c35f613aea2e5057a688c979e75b1cf24253297e/amf/public/include/core/D3D12AMF.h). 
+- [NVIDIA RTX Video SDK public instructions](https://developer.nvidia.com/rtx-video-sdk);[Official Guide to NVENC Capability Query](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.1/nvenc-video-encoder-api-prog-guide/index.html#querying-encoder-capabilities). Section 5.2 of the native RTX Video SDK1.1 original guide has also been checked, and the development file is still ignoring the directory.
 
-## 10. 本轮实际执行与交接
+## 10. Actual execution and handover of this round
 
-执行了`git status`、`rg`/源码读取、`gh api search/repositories`及上述仓库的提交/树/Release/issues查询、`Invoke-WebRequest`读取固定版本文本、`Get-CimInstance Win32_VideoController/Win32_Processor`、`Get-FileHash`和`Get-AuthenticodeSignature`。研究缓存位于gitignored `logs/amd-nr-research-20260910/`，没有运行第三方脚本、下载或加载新runtime。
+Executed`git status`, `rg`/Source code reading,`gh api search/repositories`And the submission/tree/Release/issues query of the above warehouse,`Invoke-WebRequest`Read fixed version text,`Get-CimInstance Win32_VideoController/Win32_Processor`, `Get-FileHash`and`Get-AuthenticodeSignature`. The research cache is located in gitignored `logs/amd-nr-research-20260910/`, without running third-party scripts, downloading or loading new runtimes.
 
-本机设备为RTX5070和Ryzen7 9700X的AMD Radeon核显，另有虚拟显示适配器。核显PCI device为`1002:13C0`，它不是上游已经验证的RX9070XT；尚未在它上面查询SM6.10/FP8或运行AMD网络，不能因名称含AMD就当目标卡验收。
+The local device is the AMD Radeon core display of RTX5070 and Ryzen7 9700X, and there is also a virtual display adapter. The core display PCI device is`1002:13C0`, it is not the RX9070XT that has been verified by upstream; SM6.10/FP8 or AMD network has not been queried on it, so it cannot be accepted as a target card just because the name contains AMD.
 
-应用EXE未变：`E97B716B99116BEC942262FFEF1612299CBB2F4B0BDA7C308A5BFF318B3B5157`。原NR仍为指定SHA `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`、165840496字节、310.8.0.0、签名Valid。
+The application EXE remains unchanged:`E97B716B99116BEC942262FFEF1612299CBB2F4B0BDA7C308A5BFF318B3B5157`. The original NR is still the designated SHA `E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`, 165840496 bytes, 310.8.0.0, signature Valid.
 
-本文最初研究阶段没有构建、2K/8K Create/Evaluate、AMD网络执行、实卡测试、阶段gate或独立Reviewer通过结论。后续同日实施已完成 Release 构建；RTX 5070 上 `veyra_experimental_backend_tests.exe sr2k` 和 `sr8k` 各完成三次 DLSS SR Evaluate，并读回确认非黑的 `2560x1440` 与 `7680x4320` 输出；AMD OF 独立短测成功 Create/Dispatch/Destroy 48 次，使用非周期纹理的源图右移2像素得到 canonical `current -> previous` flow `(-2, 0)`，左移2像素得到 `(2, 0)`。这验证的是 AMD 光流方向，不是 AMD NR 网络执行。没有 AMD GPU、AMD NR 网络、实卡、阶段 gate 或独立 Reviewer 通过结论；没有提交、push 或 Release 变更。UI闪白修复的原工作树保留；原生NR性能、FRUC reset像素等历史未决问题没有被本方案关闭。
+The initial research phase of this article did not include construction, 2K/8K Create/Evaluate, AMD network execution, real card testing, stage gate or independent reviewer passing conclusions. Subsequent implementation on the same day has completed the Release build; on RTX 5070 `veyra_experimental_backend_tests.exe sr2k` and `sr8k` Complete DLSS SR Evaluate three times each, and read back to confirm that it is not black `2560x1440` and `7680x4320` Output; AMD OF independent short test successfully Create/Dispatch/Destroy 48 times, the source image using aperiodic texture is shifted to the right by 2 pixels to obtain canonical `current -> previous` flow `(-2, 0)`, shift 2 pixels to the left to get `(2, 0)`. This verifies AMD optical flow direction, not AMD NR network implementation. No AMD GPUs, AMD NR Networks, Real Cards, Stage Gates, or Independent Reviewers passed the verdict; no changes were committed, pushed, or released. The original working tree for UI flash repair is retained; historical unresolved issues such as native NR performance and FRUC reset pixels are not closed by this solution.
 
-文档检查通过：两份方案及交接页的本地链接、代码围栏和行尾空白检查；`loop/STATE.json`解析及Phase7状态检查；`git diff --check`。研究文本缓存经`git check-ignore`确认仍被忽略。这些检查只证明文档一致性，不是新后端或画质验收。
+Document inspection passed: local link, code fence and end-of-line blank inspection of the two plans and the handover page;`loop/STATE.json`Parsing and Phase7 status check;`git diff --check`. Research on text caching`git check-ignore`Confirmation is still ignored. These checks only prove document consistency, not new backend or image quality acceptance.
 
-检索纠错：RTX Video网页最初使用错误URL得到404，已改用本节有效链接；FSR1的README为小写`readme.md`，按API目录修正后成功读取；若干猜测的本地文件路径不存在，随后按`rg --files`找到实际位置。一次JOURNAL patch因标题不匹配未应用，读取正确标题后才写入。它们不是GPU测试结果。
+Search error correction: The RTX Video webpage initially used the wrong URL to get 404, and has changed to use the valid link in this section; the README of FSR1 is in lowercase`readme.md`, read successfully after correcting the API directory; several guessed local file paths do not exist, and then press`rg --files`Find the actual location. Once the JOURNAL patch was not applied due to a mismatched title, the correct title was read and then written. They are not GPU test results.
 
-**下一条实施任务：S0，给共享ResolutionPlan与EnhancementSettings增加2K/4K/8K目标、预设兼容和尺寸测试。** 先完成可独立验证的目标规划，再接UI和8K实际GPU路径，不以AMD硬件缺口阻塞这一项。
+**The next implementation task: S0, add 2K/4K/8K targets, preset compatibility and size testing to shared ResolutionPlan and EnhancementSettings. ** Complete independently verifiable target planning first, and then connect the UI and 8K actual GPU path, and do not block this item with AMD hardware gaps.

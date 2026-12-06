@@ -1,12 +1,12 @@
-# VFG / AMD NR 瘦身与完整本地测试包
+# VFG/AMD NR Slim and Full Local Test Package
 
-用户追加授权尽量瘦身，以稳定性为先；构建完整测试包并汇报HDR PR合并方案，完成保存后关机。VFG是按前文解释消息里的VSF。HDR仍未批准施工或合并，不扩大为发布。
+The user's additional authorization is as slim as possible, with stability first; build a complete test package and report the HDR PR merge plan, and shut down after saving. VFG is the VSF in the message as explained above. HDR still has not approved construction or consolidation and is not expanding it for release.
 
-基线 `fc2ca7163e986f97e53dcab51ffe1ac77bb0615a`，包含极简黑边已验修复和PR审查。独立分支 `codex/runtime-size-20261004`，开工tag `checkpoint/pre-runtime-size-20261004`，完整bundle在 `E:/项目/Veyra/archives/runtime-size-20261004/source-before.bundle`，verify成功，SHA256 `6d2b64b471cb84effd84670a07f3079b5f71f630940926338052099e4cbfd694`。
+baseline `fc2ca7163e986f97e53dcab51ffe1ac77bb0615a`, including minimalist black border verified repair and PR review. independent branch `codex/runtime-size-20261004`, start tag `checkpoint/pre-runtime-size-20261004`, the complete bundle is in `E:/项目/Veyra/archives/runtime-size-20261004/source-before.bundle`, verify successful, SHA256 `6d2b64b471cb84effd84670a07f3079b5f71f630940926338052099e4cbfd694`. 
 
-1. 按文件/压缩后贡献度统计；检查原始DLL的import/delay-import与实际运行依赖闭包、上游代码对AMD权重/kernel的读取。区分模型、诊断产物、备份/未用资产和必要fallback，保留来源/SHA/许可证。
-2. 只裁剪可以证明不使用的文件。VFG必要接点限定 `src/pipeline/VfgBackend.cpp` 的依赖加载；AMD若无法在无实卡条件证明可删，则保留必要权重/kernel，不以量化、重编内核、改模型换大小。完整档位、两种RX9000架构与格式兼容保持。
-3. 能力需要的runtime保留原字节身份；新产物仅在E盘runtime-size-20261004各用途目录。可评估ZIP/LZMA2等压缩并标注解压兼容性，不引入运行时自解压/联网补模型。
-4. fresh/incremental构建当前QML+native VFG测试目标；裁剪候选测试2X–8X×三档、8/10bit、重建/热切换/缺失依赖与真实worker导出。AMD至少重核实际API/layout与模型/kernel清单，推理未验明示。没有收益或验证不充分时保留文件。
-5. 完整测试包带现有Xbox/码率/RTSS/取消检测修复、AMD NR、全部VFG和黑边修复，生成manifest/来源/对应源码与新的交付说明。验证独立解压/Windows最小PATH/没有开发SDK环境，运行/退出/worker/页面与黑边；原候选/main/桌面不改。
-6. 完成WORKLOG、瘦身数据与HDR PR审批方案、源码存档。停止本轮测试/build子进程，按用户要求关机；不杀其他用户应用来跑测试，不代发消息。
+1. Contribution statistics by file/compression; check the import/delay-import of the original DLL and the actual running dependency closure, and the reading of AMD weight/kernel by the upstream code. Distinguish between models, diagnostic products, backup/unused assets and necessary fallbacks, and retain source/sha/license.
+2. Only crop files that you can justify not using. VFG necessary contact restrictions `src/pipeline/VfgBackend.cpp` Dependency loading; if AMD cannot prove that it can be deleted without a real card, the necessary weight/kernel will be retained and will not be quantized, reprogrammed, or resized by changing the model. Complete range, two RX9000 architectures and formats are compatible and maintained.
+3. The runtime required by the capability retains the original byte identity; the new product is only in the E drive runtime-size-20261004 directory for each purpose. It can evaluate compressions such as ZIP/LZMA2 and mark decompression compatibility without introducing runtime self-decompression/network supplement models.
+4. fresh/incremental builds the current QML+native VFG test target; cuts candidate tests 2X–8X×three levels, 8/10bit, reconstruction/hot switch/missing dependencies and real worker export. AMD has at least re-checked the actual API/layout and model/kernel lists, but the reasoning has not been clearly stated. Retention of documents when there is no benefit or insufficient verification.
+5. The complete test package comes with existing Xbox/bitrate/RTSS/cancel detection repair, AMD NR, all VFG and black border repairs, and generates manifest/source/corresponding source code and new delivery instructions. Verify independent decompression/Windows minimum PATH/no development SDK environment, run/exit/worker/page with black edges; original candidate/main/desktop remains unchanged.
+6. Completed WORKLOG, slimming data and HDR PR approval plan, and source code archiving. Stop the current round of testing/build sub-processes, and shut down the system as required by the user; do not kill other user applications to run tests, and do not send messages on behalf of others.

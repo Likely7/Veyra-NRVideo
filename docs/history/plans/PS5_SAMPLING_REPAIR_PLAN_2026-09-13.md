@@ -1,36 +1,36 @@
-# PS5 色度与显示采样修复
+# PS5 Chroma and Display Sampling Fix
 
-用户授权实施并在完成后关机；随后明确撤回音频缓冲选项，现有音频链路不改。基线320f860，存档checkpoint/ps5-sampling-2026-09-13，分支codex/ps5-sampling-repair。
+The user authorizes the implementation and shuts down the computer after completion; the audio buffering option is then explicitly revoked and the existing audio link is not changed. Baseline 320f860, archive checkpoint/ps5-sampling-2026-09-13, branch codex/ps5-sampling-repair.
 
-范围：PS5可选精细采样（默认），保留兼容采样用于用户A/B。输入按实际chroma_location重建4:2:0色度；缺失时记录并采用left回退。输出仅在放大时使用带局部限幅的Catmull-Rom重采样，1:1保留像素，缩小时保留原路径。本次不改变NR/SR/FG执行顺序、音频、调度、PS5带宽反馈或增加来历不明的协议字段。
+Range: PS5 selectable fine sampling (default), retain compatible sampling for user A/B. Input reconstructs 4:2:0 chroma according to actual chroma_location; if missing, record and use left fallback. The output only uses Catmull-Rom resampling with local clipping when zooming in, retaining pixels 1:1, and retaining the original path when zooming out. This time we do not change the NR/SR/FG execution sequence, audio, scheduling, PS5 bandwidth feedback or add protocol fields of unknown origin.
 
-采样选项保存于现有RemotePlay本地settings.ini，重连生效；不改变已有配对、codec、码率、HDR选择。文件、采集、导出默认不启用此次PS5精细采样。
+Sampling options are saved in the existing RemotePlay local settings.ini and will take effect upon reconnection; existing pairing, codec, bitrate, and HDR selections will not be changed. File, capture, and export do not enable this PS5 fine sampling by default.
 
-按用户要求不执行画面识别、PS5连接或运行时验收测试；完成shader与C++构建、差异检查并明确报告未执行项。构建通过不等于画质验收。更新施工记录和WORKLOG，创建本地Git存档，不推送发布。完成后发出Windows关机请求，不使用强制关闭应用参数。
+Not performing screen recognition, PS5 connection or runtime acceptance testing as requested by the user; completing shader and C++ builds, discrepancies and clearly reporting outstanding items. Build pass does not equal image quality acceptance. Update the construction record and WORKLOG, create a local Git archive, and do not push the release. Issue a Windows shutdown request after completion, without using the force close application parameter.
 
-## 实施结果
+## Implementation results
 
-- `ColorDescription` 新增色度位置及显式PS5重建开关；`resolveFrameColor` 解析FFmpeg的left/center/top-left/top/bottom-left/bottom。RemotePlay按当前帧metadata解析，缺失时保持Unknown并在shader采用left回退；首帧日志记录fine、chromaLocation、assumedLeft。缺失值不冒充实际元数据。
-- `YuvToLinearRgb.hlsl` 仅在重建开启时按位置做四邻域色度插值，边缘限制在可见尺寸内，不读取解码填充区。亮度仍逐像素读取。NV12/P010及软件planar上传共享该实现；兼容模式沿用2×2色度复制。
-- `PresentBlit.hlsl` 增加Catmull-Rom放大采样和局部2×2范围限幅，限制负瓣引入的光晕，保留实际HDR邻域值。1:1像素中心直接读取；缩小仍用原双线性，不冒充高质量抗混叠缩小。参考画面与正常画面使用同一采样选项，sRGB编码单独用flag控制。
-- `EnhanceGraphDesc` / `VideoPresenter` 将PS5设置接入现有呈现pass，没有新队列、新中间纹理或正常播放GPU回读；既有GPU呈现计时会包含新增采样工作。开关在初始化后随配置重建保留，PS5恢复重连保留同一connect desc。
-- PS5面板新增“采样（重连生效）”：默认“精细采样 · 色度重建与双三次缩放”；可切“兼容采样 · 原有方式”。选择点击连接后存入 `%LOCALAPPDATA%/Veyra/remoteplay/settings.ini` 的 `FineSampling`。旧配对、codec、码率、HDR、解码模式不自动改变。面板下方内容下移44逻辑像素，增加窗口高度。新增悬停说明。
-- **音频缓冲选项撤回，未新增。** 未修改音频同步、控制器、串流调度或带宽反馈。未声称本地采样等价Portal官方高质量模式，未伪造固定100Mbps、无损或更高源分辨率。
+- `ColorDescription` Added chroma position and explicit PS5 reconstruction switch;`resolveFrameColor` Parse FFmpeg's left/center/top-left/top/bottom-left/bottom. RemotePlay parses the metadata of the current frame. If it is missing, it remains Unknown and uses left fallback in the shader. The first frame log records fine, chromaLocation, and assumedLeft. Missing values do not pretend to be actual metadata.
+- `YuvToLinearRgb.hlsl` Only perform four-neighbor chroma interpolation by position when reconstruction is turned on, edges are limited to the visible size, and the decoding padding area is not read. Brightness is still read pixel by pixel. NV12/P010 and software planar upload and share this implementation; the compatibility mode continues to use 2×2 chroma replication.
+- `PresentBlit.hlsl` Add Catmull-Rom amplification sampling and local 2×2 range limiting to limit the halo introduced by negative lobes and retain the actual HDR neighborhood values. 1:1 pixel center is read directly; the reduction still uses the original bilinear, and does not pretend to be high-quality anti-aliasing reduction. The reference picture and the normal picture use the same sampling options, and the sRGB encoding is controlled by a flag alone.
+- `EnhanceGraphDesc` / `VideoPresenter` Integrating PS5 settings into an existing rendering pass, there are no new queues, new intermediate textures, or normal playback GPU readback; existing GPU rendering timings will include new sampling work. The switch is retained with the configuration rebuild after initialization, and the PS5 restores and reconnects to retain the same connect desc.
+- A new "Sampling (valid upon reconnection)" option is added to the PS5 panel: the default is "Fine Sampling · Chroma Reconstruction and Bicubic Scaling"; it can be switched to "Compatible Sampling · Original Method". Choose to click to connect and then deposit `%LOCALAPPDATA%/Veyra/remoteplay/settings.ini` of `FineSampling`. Old pairing, codec, bit rate, HDR, and decoding mode will not change automatically. The content at the bottom of the panel is moved down by 44 logical pixels, increasing the height of the window. Added hover description.
+- **The audio buffering option has been withdrawn and has not been added. ** No modifications to audio sync, controllers, stream scheduling or bandwidth feedback. No claims are made that local sampling is equivalent to Portal's official high-quality mode, and no claims are made of fixed 100Mbps, lossless or higher source resolution.
 
-## 构建与未验收项
+## Build vs. Not Accepted Items
 
-两次 `cmd /c out\remoteplay\build-clock-product.cmd` 均exit0，等价MSVC环境执行 `cmake --build out/remoteplay/product-repair --target veyra -j8`。
+twice `cmd /c out\remoteplay\build-clock-product.cmd` Both exit0, equivalent to MSVC environment execution `cmake --build out/remoteplay/product-repair --target veyra -j8`. 
 
-- 首次日志 `logs/ps5-sampling-product-build.log`：PresentBlit PS/VS、YuvToLinearRgb DXIL及C++主程序完成构建。
-- 最终日志 `logs/ps5-sampling-final-build.log`：补充色度fallback与帮助文字后主程序链接成功。
-- 保留既有FFmpeg C4244 / WX覆盖警告；本轮无编译失败。`git diff --check` 通过。
-- 可执行文件：`out/remoteplay/product-repair/veyra.exe`，沿用桌面“Veyra PS5 测试版”入口。本次仅本机开发版，不是新的Github Release。
-- 用户明确要求不测试：本轮未运行自动回归、未执行NR/SR/FG Create/Evaluate、未连接PS5、未检查游戏画面、未执行HDR或GUI视觉验收。此前320f860的旧采样测试不能当作本次新算法已通过。新增采样GPU成本尚未实测，不能保证一定改善观感或保持原延迟。
+- first log `logs/ps5-sampling-product-build.log`: PresentBlit PS/VS, YuvToLinearRgb DXIL and C++ main program are completed.
+- final log `logs/ps5-sampling-final-build.log`: After adding chroma fallback and help text, the main program is successfully linked.
+- Keep existing FFmpeg C4244/WX coverage warnings; no compilation failures this round.`git diff --check` pass.
+- Executable file:`out/remoteplay/product-repair/veyra.exe`, follow the desktop "Veyra PS5 Beta" entrance. This is only a local development version, not a new Github Release.
+- The user explicitly requested not to test: no automatic regression was run this round, no NR/SR/FG Create/Evaluate was executed, PS5 was not connected, the game screen was not checked, and HDR or GUI visual acceptance was not executed. The previous old sampling test of 320f860 cannot be regarded as passing the new algorithm. The cost of the new sampling GPU has not yet been measured, and there is no guarantee that the look and feel will be improved or the original delay will be maintained.
 
-## 明天验收
+## Acceptance tomorrow
 
-1. 打开桌面PS5测试版，保持同一codec、码率和显示尺寸，先关闭增强；选择精细采样并连接。
-2. 切换兼容采样并重连，肉眼对比人物、彩色细线及放大显示；不要把两个模式不同codec/倍率造成的差异算在采样上。
-3. 如精细模式不合适，直接保持兼容采样，不需覆盖DLL。完整代码回退点为 `checkpoint/ps5-sampling-2026-09-13`，本轮没有不可逆配对迁移。
+1. Open the desktop PS5 beta version, keep the same codec, bit rate and display size, turn off enhancement first; select fine sampling and connect.
+2. Switch to compatible sampling and reconnect, compare figures, colored thin lines and magnified display with the naked eye; do not count the difference caused by different codecs/magnifications in the two modes into the sampling.
+3. If the fine mode is not suitable, keep compatible sampling directly without overwriting the DLL. The complete code fallback point is `checkpoint/ps5-sampling-2026-09-13`, there is no irreversible pair migration in this round.
 
-下一项唯一任务是用户验收精细/兼容采样。源头量化与Portal高质量协议仍是未解决的研究项，不能因本次本地修复宣称严重模糊已全部解决。
+The only next task is user acceptance of fine/compatible sampling. Source quantification and Portal high-quality protocols are still unresolved research items, and we cannot claim that serious ambiguities have been completely resolved just because of this local fix.

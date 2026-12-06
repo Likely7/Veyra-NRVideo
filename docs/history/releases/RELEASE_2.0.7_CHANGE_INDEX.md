@@ -1,8 +1,8 @@
-# 2.0.6→2.0.7 变更索引
+# 2.0.6→2.0.7 Change Index
 
-比较起点v2.0.6（e3aa842），终点已验应用树67ab696。主说明见[完整更新报告](RELEASE_NOTES_2.0.7.md)。下面保留全部非merge提交，包含记录、诊断、实验及revert；出现一个提交不代表其功能最终保留，应以终点树和报告为准。尤其60a93f3的完全相同指纹已由8d11cad噪声容差方案取代；VFG自动最大组/连续CUDA、交换链预等、SR静态实验均不得作为发布收益。
+Compare the starting point v2.0.6 (e3aa842) and the end point of the verified application tree 67ab696. For the main description, see [Full Update Report](RELEASE_NOTES_2.0.7.md). All non-merge submissions are retained below, including records, diagnostics, experiments, and reverts; the appearance of a submission does not mean that its functionality is finally retained, and the endpoint tree and report should prevail. In particular, the identical fingerprint of 60a93f3 has been replaced by the 8d11cad noise tolerance scheme; VFG automatic maximum group/continuous CUDA, swap chain pre-waiting, and SR static experiments are not allowed as release benefits.
 
-## 全部非 merge 提交
+## All non-merge commits
 
 - [`96a7c8d`](https://github.com/Likely7/Veyra-NRVideo/commit/96a7c8de36bc195240161de6814739ad810722f1) docs: record verified Veyra 2.0.6 publication
 - [`ff8fdf4`](https://github.com/Likely7/Veyra-NRVideo/commit/ff8fdf445734993b78f17fe8d40fd8393eed244f) perf(vfg): test one producer dependency per immutable input pair
@@ -96,9 +96,9 @@
 - [`323eb5d`](https://github.com/Likely7/Veyra-NRVideo/commit/323eb5dc9557c179046689228a269a3cd77f5d58) Force and verify actual software renderer in final ZIP startup tests
 - [`a94a1ce`](https://github.com/Likely7/Veyra-NRVideo/commit/a94a1cec10f371dcc485e0b61d2d3edcfe3952ec) Exercise actual OBS software UI entry point during package verification
 
-## 最终产品文件差异
+## Final product file differences
 
-共80个产品路径；测试、文档、脚本另见Git完整比较。
+A total of 80 product paths; see also Git complete comparison for tests, documentation, and scripts.
 
 ```text
 M	CMakeLists.txt

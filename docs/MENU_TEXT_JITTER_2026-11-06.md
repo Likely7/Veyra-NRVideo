@@ -1,91 +1,91 @@
-# 选框弹出时文字“抖两下”：软件绘制下弹簧到终点即停（2026-11-06）
+# When the selection box pops up, the text "shakes twice": the software draws the spring and stops when it reaches the end point (2026-11-06)
 
-- **分支**：`claude/menu-jitter-20261106`，工作树 `E:/项目/Veyra/worktrees/claude-menu-jitter-20261106`。
-- **基线**：main `f1f8298`。
-- **状态**：未提交，未合并，未 push/Release。
+- **Branch**:`claude/menu-jitter-20261106`, working tree `E:/项目/Veyra/worktrees/claude-menu-jitter-20261106`. 
+- **Baseline**: main `f1f8298`. 
+- **Status**: Not committed, not merged, not pushed/Release.
 
-**用户要求**：“现在点击弹出的选框，文字总是会抖动两下，看起来蛮奇怪的，看看是啥问题。”
+**User request**: "Now when I click on the pop-up selection box, the text will always jitter twice. It looks strange. Let's see what the problem is."
 
-**来回经过**：
+**passing back and forth**:
 
-1. 用户先以为这个修复改掉了弹簧动画，叫停并要求保持原样。修复因此撤回过一次。
-2. 随后用户更正：“我看错了……还是继续修复！修复效果是正确的。”
-3. 本文是恢复后的最终结果。
+1. The user first thought that this fix changed the spring animation, so he stopped it and asked to keep it as it is. The fix was therefore withdrawn once.
+2. The user then corrected: "I made a mistake... Let's continue repairing! The repair effect is correct."
+3. This article is the final result after restoration.
 
-## 原因
+## reason
 
-菜单 `VMenu` 打开时有两个动画：
+menu `VMenu` There are two animations when opening:
 
-- 缩放从 0.9 到 1，450 ms，用 `Theme.spring` 弹簧曲线；
-- 向上移 8 像素，用同一条曲线。
+- Scaling from 0.9 to 1,450 ms, using `Theme.spring` spring curve;
+- Move it up 8 px, using the same curve.
 
-**弹簧在终点附近来回越过终点**：曲线在 24% 冲到 1.043，44.1% 回到 0.99，60.7% 是 1.001，100% 才停在 1。所以缩放大约在 87、181、266 ms 越过 1，450 ms 停住。
+**The spring goes back and forth near the end point**: the curve rushes to 1.043 at 24%, back to 0.99 at 44.1%, 1.001 at 60.7%, and stops at 1 at 100%. So the zoom stops at about 87, 181, 266 ms across 1,450 ms.
 
-**软件绘制把文字放在整像素上**：
+**Software drawing puts text on whole pixels**:
 
-- 软件绘制是 2.1.1 起的默认。它把文字横坐标向下取整：文字只要比停稳位置偏左一点点，就画到左边一整像素处。
-- 这是根据测量推断的：缩放 1.0001 时偏 −0.005 像素，画成 −1；缩放 0.999 时偏 +0.05 像素，画成 0。
+- Software drawing is the default since 2.1.1. It rounds the abscissa of the text downward: as long as the text is a little to the left of the stopping position, it is drawn to a full pixel to the left.
+- This is extrapolated from measurements: a scaling of 1.0001 is offset by −0.005 pixels and is drawn as −1; a scaling of 0.999 is offset by +0.05 pixels and is drawn as 0.
 
-**两者叠加的结果**：菜单中线左边的文字在缩放大于 1 的两段时间里各左跳一次，中线右边的文字在缩放小于 1 时跳。这就是“抖两下”。
+**The result of the superposition of the two**: The text to the left of the menu center line jumps to the left once in each of the two periods when the zoom is greater than 1, and the text to the right of the center line jumps when the zoom is less than 1. This is "shake twice".
 
-**GPU 绘制为什么不跳**：同一段弹簧只是不到半像素的平滑移动。2.0.7 用的是同一份 QML，界面是 GPU 绘制，所以没有这个现象。
+**Why GPU drawing does not jump**: The same spring is only a smooth movement of less than half a pixel. 2.0.7 uses the same QML, and the interface is drawn by GPU, so there is no such phenomenon.
 
-**和 2026-10-26 那次修复的关系**：那次修的是首次打开时第一行字从 y=14 跳到 42 的布局问题，和这次不是同一个问题，那次的修复保留。
+**Relationship with the fix on 2026-10-26**: What was fixed that time was a layout problem where the first line of text jumps from y=14 to 42 when it is first opened. It is not the same problem as this time, and the fix there is retained.
 
-## 改动
+## change
 
-**`qml/Veyra/VMenu.qml`**：
+**`qml/Veyra/VMenu.qml`**: 
 
-- 新属性 `holdLanding`，用软件绘制判断：`vySoftwareUi`，或 `GraphicsInfo.api === Software`。写法和 `VIcon`、`ProAddLayerButton` 相同。
-- 打开时，弹簧第一次到达 1 后，界面上的缩放和位移就停在 1 和 0。
-- 原来的 `enter`/`exit` 过渡、曲线和时长都不变；内部 `motion.s`/`dy` 仍完整走完弹簧，`motionScale` 探针照旧。
-- 关闭动画不受影响：`aboutToHide` 时清掉落点标记。
-- GPU 绘制下 `holdLanding` 为 false，画面和以前完全一样。
+- new properties `holdLanding`, use software to draw and judge:`vySoftwareUi`,or `GraphicsInfo.api === Software`. Writing method and `VIcon`, `ProAddLayerButton` same.
+- When on, the scale and displacement on the interface stop at 1 and 0 after the spring reaches 1 for the first time.
+- original `enter`/`exit` Transitions, curves, and durations remain unchanged; internal `motion.s`/`dy` The spring is still completely gone,`motionScale` The probe remains the same.
+- Closing animation is not affected:`aboutToHide` Clear drop point markers from time to time.
+- GPU drawing `holdLanding` is false, the screen is exactly the same as before.
 
-**`tests/qml/quick/tst_menu_layout.qml`**：
+**`tests/qml/quick/tst_menu_layout.qml`**: 
 
-- 新增 `test_open_spring_lands_once`，分两行数据：
-  - **软件这一行**：用菜单自身的绑定，确认弹簧原值仍会冲过 1.001；画出的缩放和位移不越过终点；文字只靠近、不远离，落点后与停稳位置一致；关闭仍会缩小。
-  - **另一行**：关掉 `holdLanding`，确认画出的值就是完整弹簧。
-  - 两行都检查绑定跟随渲染方式。
-- `test_rendered_spring_text` 截取的是指定缩放下的画面，所以截图期间临时关掉 `holdLanding`。
+- New `test_open_spring_lands_once`, divided into two rows of data:
+  - **This line of software**: Use the binding of the menu itself to confirm that the original value of the spring will still exceed 1.001; the drawn zoom and displacement will not cross the end point; the text will only approach, not move away, and will be consistent with the stopping position after landing; it will still shrink when closed.
+  - **Another line**: off `holdLanding`, confirm that the value drawn is the complete spring.
+  - Both lines check that the binding follows the rendering mode.
+- `test_rendered_spring_text` What is captured is the screen under the specified zoom, so it is temporarily turned off during the screenshot. `holdLanding`. 
 
-## 验证
+## verify
 
-**构建**：`build/claude-menu-jitter-20261106`，按 main 配置，构建步骤只复制 QML。
+**Build**:`build/claude-menu-jitter-20261106`, as configured by main, the build step only copies QML.
 
-**QtQuick 测试**，环境同 `scripts/acceptance/menu-amd-hdr-fix.py`：Windows 平台、私有临时目录和配置：
+**QtQuick test**, the environment is the same `scripts/acceptance/menu-amd-hdr-fix.py`: Windows platform, private temporary directory and configuration:
 
-- 菜单两项测试在五种组合下全部通过：
-  - 软件 100%、150%、200%：各 6 过，0 失败；
-  - d3d12 100%、150%：各 5 过，0 失败，跳过 1 项（软件专用那一行）。
-- 全套软件绘制：147 过，0 失败，跳过 1 项。跳过的是需要截图目录的 `test_rendered_spring_text`；它单独加截图目录运行，3 项通过，6 档缩放下文字位置随缩放变化，说明截图期间确实关掉了停住逻辑。
+- The two menu tests all passed in five combinations:
+  - Software 100%, 150%, 200%: 6 passes and 0 failures;
+  - d3d12 100%, 150%: 5 passes each, 0 fails, and 1 item is skipped (the software-specific line).
+- Full set of software drawing: 147 passed, 0 failed, 1 item skipped. The ones that need to be skipped are the screenshot directories. `test_rendered_spring_text`; It was run separately with the screenshot directory added, 3 items passed, and the text position changed with the zoom under 6-level zoom, indicating that the stopping logic was indeed turned off during the screenshot.
 
-**真实程序录屏**：
+**Real program screen recording**:
 
-- 程序是 2.1.2 测试包的私有副本，只换了 `VMenu.qml`（与 main 只差这一处）。屏幕 320 Hz，缩放 100%。
-- 用注入的探针在 Pro 页把“超分后端”选框开、关 3 次，ffmpeg `ddagrab` 以 240 fps 无损录菜单区域，逐个不同帧跟踪“DLSS SR”这行字。
+- The program is a private copy of the 2.1.2 test package, only changed `VMenu.qml`(This is the only difference from main). Screen 320 Hz, zoom 100%.
+- Use the injected probe to turn the "super resolution backend" checkbox on and off 3 times on the Pro page, ffmpeg `ddagrab` Record the menu area losslessly at 240 fps, tracking the words "DLSS SR" from frame to frame.
 
-| 版本 | 软件绘制 | GPU 绘制 |
+| Version | Software drawing | GPU drawing |
 |---|---|---|
-| 原版 | 3 次都在约 66–154 ms 和 250–420 ms 左移 1 像素再回来 | 平滑，约 100 ms 时越过终点 0.2 像素，约 250 ms 停稳 |
-| 修复 | 3 次都一路靠拢，约 50–67 ms 落点，之后只剩淡入，没有出现 −1 | 与原版相同 |
+| original | 3 times at about 66–154 ms and 250–420 ms, shift left by 1 pixel and come back | Smooth, crosses the end point 0.2 pixels at about 100 ms, stops at about 250 ms |
+| repair | The three times are all close together, about 50–67 ms. After that, only the fade-in is left, and −1 does not appear. | Same as original |
 
-- 第一段 GPU 修复录像里，第一次打开约 250 ms 后菜单就被关闭了，是偶发。GPU 绘制下这次修复不起作用；重录一次，3 次打开都正常。
+- In the first GPU repair video, the menu was closed about 250 ms after it was first opened, which was an accident. This fix does not work under GPU drawing; re-recording and opening it three times are all normal.
 
-**手动入口**：`E:/项目/Veyra/tests/claude-menu-jitter-20261106/启动选框修复测试.cmd`。
+**Manual Entry**:`E:/项目/Veyra/tests/claude-menu-jitter-20261106/Start marquee repair test.cmd`. 
 
-- 使用私有配置，默认软件绘制。启动冒烟测试：退出码 0，日志显示软件绘制。
-- 这个入口必须是纯 ASCII：之前的 UTF-8 版本在 `chcp` 切换后被 cmd 读乱了。
+- Use private configuration, default software drawing. Start smoke test: exit code 0, log display software drawing.
+- This entry must be pure ASCII: previous UTF-8 versions were in `chcp` After switching, it was read messed up by cmd.
 
-## 没有验证的部分
+## No verification part
 
-- **缩放比例**：真实程序只在 100% 缩放下录了屏；150%、200% 只在 QtQuick 测试里验证过逻辑。
-- **其他机器**：用户的机器、RTSS 或 OBS 兼容模式下没有实测。这两种模式同样是软件绘制，走同一条路径。
-- **其他动画**：对话框（`DialogLayer`、`VConfirm`）、`VAccordion`、`VRise` 也是“弹簧＋缩放/位移”，软件绘制下可能有同类的 1 像素跳动。这次没有测量，也没有改。
+- **Scale ratio**: The screen of the real program was only recorded at 100% zoom; the logic at 150% and 200% was only verified in the QtQuick test.
+- **Other machines**: There is no actual measurement on the user's machine, RTSS or OBS compatibility mode. These two modes are also drawn by software and follow the same path.
+- **Other Animations**: Dialog (`DialogLayer`, `VConfirm`), `VAccordion`, `VRise` It is also "spring + scaling/displacement", and there may be the same 1-pixel jitter under software drawing. No measurements were taken this time, and no changes were made.
 
-## 产物
+## product
 
-- **报告与回执**：`E:/项目/Veyra/reports/claude-menu-jitter-20261106/`，包括 `FINDINGS.md`、`FINAL.json`、跟踪结果、探针与脚本。
-- **录像**：`E:/项目/Veyra/tests/claude-menu-jitter-20261106/{base,fix}-*.mkv`。
-- **日志**：`E:/项目/Veyra/logs/claude-menu-jitter-20261106/`。
+- **Reports and Receipts**:`E:/项目/Veyra/reports/claude-menu-jitter-20261106/`,include `FINDINGS.md`, `FINAL.json`, tracking results, probes and scripts.
+- **Video**:`E:/项目/Veyra/tests/claude-menu-jitter-20261106/{base,fix}-*.mkv`. 
+- **log**:`E:/项目/Veyra/logs/claude-menu-jitter-20261106/`. 

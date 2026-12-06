@@ -1,95 +1,95 @@
-# PS5 实机反馈修复计划（2026-09-12）
+# PS5 actual machine feedback repair plan (2026-09-12)
 
-## 目标与边界
+## goals and boundaries
 
-用户已实测确认局域网连接、USB基础手柄和已测试的NR/SR/FG组合可用，主观延迟优于其采集卡；这不是全部格式/全部异常路径的验收。本轮用户要求先排查、写方案，不发布、不自动进入代码施工。最新要求把陀螺仪、完整触摸板及DualSense效果提升为必须处理的游戏功能，取代旧文档“高级手柄不在本轮范围”的交付边界。保留用户优先选择手柄直连PS5的方向，但不能以此免除电脑端必要输入支持或伪称同账号共存已通过。
+Users have tested and confirmed that the LAN connection, USB basic handle and tested NR/SR/FG combination are available, and the subjective latency is better than its capture card; this is not an acceptance of all formats/all abnormal paths. Users in this round are required to investigate and write plans first, without publishing or automatically entering into code construction. The latest requirements upgrade gyroscopes, full touchpads and DualSense effects to game functions that must be processed, replacing the delivery boundary of the old document that "advanced controllers are not within the scope of this round". The user's priority is retained to choose the direction of direct connection of the controller to the PS5, but this does not exempt the computer from necessary input support or falsely claim that coexistence with the same account has been passed.
 
-基线9c683fc，工作树开始时干净。本次仅更新文档；不停止当前串流、不改PSN账号/代理/防火墙、不索取租赁账号密码。源码SDK/runtime隔离规则继续；重大施工节点本地Git存档，单次测试<=300秒。
+Baseline 9c683fc, working tree starts clean. This time we will only update the document; we will not stop the current stream, change the PSN account/agent/firewall, or ask for the rental account password. Source code SDK/runtime isolation rules continue; local Git archives of major construction nodes, single test <=300 seconds.
 
-## 已确定的代码问题
+## Identified code issues
 
-### 1. 动画与手柄重复使用WM_TIMER ID 2（最高优先级）
+### 1. Animations and handles reuse WM_TIMER ID 2 (highest priority)
 
-apps/veyra/ui/AppShell.cpp：
-- 第139行switchMode为模式动画SetTimer(mainWindow,2,16)。
-- 第323行RemotePlay连接为手柄SetTimer(mainWindow,2,8)。
-- 第355行手柄wp==2分支提前return，后面的第357行动画wp==2分支在RemotePlay构建中不可达；甚至没有串流时也可能关闭动画timer。
-- 第60行endTransition无条件KillTimer(mainWindow,2)。全屏第77行、WM_SIZE第286行、DPI更新都调用它，所以这些操作会同时停止手柄轮询。
-- 第392行状态区重绘以!transition.running为条件；动画无法正常采样结束，会连带停止该刷新。
+apps/veyra/ui/AppShell.cpp: 
+- Line 139 switchMode is mode animation SetTimer(mainWindow,2,16).
+- Line 323 RemotePlay is connected to the handle SetTimer(mainWindow,2,8).
+- The handle wp==2 branch in line 355 returns early, and the animation wp==2 branch in line 357 is not reachable in the RemotePlay build; the animation timer may be turned off even when there is no streaming.
+- Line 60 endTransition unconditional KillTimer(mainWindow,2). It is called for full screen line 77, WM_SIZE line 286, and DPI update, so these operations will stop handle polling at the same time.
+- The redrawing of the status area in line 392 is based on!transition.running; the animation cannot be sampled normally and the refresh will be stopped.
 
-以上是确定冲突，能解释用户三个相关症状的共同原因。上一轮只提“前台焦点判断”不完整；焦点作为第二层检查保留，不得再当唯一原因。截图中的按钮背景/残影是否全部由该冲突引起仍需视觉复测。
+The above is to identify conflicts that can explain the common cause of the user's three related symptoms. The previous round only mentioned "front-end focus judgment" which was incomplete; focus was reserved as a second layer of inspection and could no longer be used as the sole reason. Whether the button background/remnants in the screenshots are all caused by this conflict still requires visual re-testing.
 
-修复：集中声明互不重复的Telemetry/Transition/Controller timer ID；每个timer独立启动/停止；endTransition只能清理动画；不能通过常驻无界轮询或全窗口高速重绘掩盖问题。检查SetTimer返回值。覆盖没有RemotePlay会话时普通播放器动画，RemotePlay ON/OFF构建都要编译。
+Fix: centralized declaration of non-duplicate Telemetry/Transition/Controller timer IDs; each timer starts/stops independently; endTransition can only clean up the animation; the problem cannot be covered up by resident unbounded polling or full-window high-speed redrawing. Check SetTimer return value. Overrides normal player animation when there is no RemotePlay session, and RemotePlay ON/OFF builds must be compiled.
 
-### 2. PS5输入FPS使用了采集卡统计
+### 2. PS5 input FPS uses capture card statistics
 
-EngineController.cpp第70行RemotePlay标记capture=true以复用live调度；第857行仍从captureStats.callbackFps等填snapshot；AppShell.cpp第390行capture分支直接显示captureFps。RemotePlay有自己的source owner，未接入这份采集卡回调计数，输入0.0不能靠重绘修好。
+Line 70 of EngineController.cpp RemotePlay marks capture=true to reuse live scheduling; line 857 still fills in the snapshot from captureStats.callbackFps, etc.; line 390 of AppShell.cpp capture branch directly displays captureFps. RemotePlay has its own source owner and is not connected to the capture card callback count. Entering 0.0 cannot be repaired by redrawing.
 
-修复：为不同live来源提供统一但来源明确的诊断快照，使用真实网络视频AU/解码帧计数分别计算接收/解码速率，处理和有效生成继续使用现有GPU完成指标。统计窗口不足显示“采样中”，不能用目标60替代测量。保留decoded mailbox丢弃、调度跳过与网络丢失的区别。不能把网络接收、软件处理和端到端延迟混为一个数。
+Fix: Provide unified but source-clear diagnostic snapshots for different live sources, use real network video AU/decoded frame counts to calculate reception/decoding rates respectively, processing and effective generation continue to use existing GPU completion indicators. The statistics window does not display "Sampling", and the target 60 cannot be used to replace the measurement. Keep the difference between decoded mailbox discarding, scheduling skipping and network loss. Network reception, software processing, and end-to-end latency cannot be confused with one number.
 
-### 3. DualSense目前仅基础输入，没有完整游戏功能
+### 3. DualSense currently only supports basic input and does not have complete game functions.
 
-ControllerInput.cpp只读普通按钮/摇杆/扳机和Touchpad按钮；没有启用/读取gyro或accelerometer，没有读取触点。ChiakiBackend.cpp submitController只映射buttons/axes/triggers，touch与motion保持idle。事件处理default忽略手柄反馈，没有将主机回传的震动/扳机/触觉送到设备。SDL_FlushEvents全丢事件不适合未来要求保留传感器时间序列和触点边沿的实现。
+ControllerInput.cpp only reads normal buttons/sticks/triggers and Touchpad buttons; no gyro or accelerometer is enabled/read, no contacts are read. ChiakiBackend.cpp submitController only maps buttons/axes/triggers, and touch and motion remain idle. The event processing default ignores handle feedback and does not send the vibration/trigger/tactile feedback returned by the host to the device. SDL_FlushEvents are not suitable for future implementations that require preserving sensor time series and contact edges.
 
-这是缺失实现，不是用户USB线或某游戏不支持。
+This is a missing implementation, not that the user USB cable or a certain game does not support it.
 
-## 发灰：已知链路与待证伪假设
+## Graying out: known links and hypotheses to be falsified
 
-真实日志logs/veyra-app.log约17:11–17:13 UTC记录range=1 assumed=false、matrix=2 assumed=false、transfer=2 assumed=false，即Limited/BT709/BT709。RemotePlaySource.cpp先提供fallback，解码后resolveFrameColor覆盖，EnhanceGraph.cpp再次解析。YuvToLinearRgb.hlsl包含16–235/224范围转换与BT709逆曲线；PresentBlit.hlsl按常量选择sRGB输出编码。由此不能断言“忘记Limited展开”，也不能证明实际图像颜色正确。
+The real log logs/veyra-app.log is about 17:11–17:13 UTC. The record range=1 assumed=false, matrix=2 assumed=false, transfer=2 assumed=false, that is, Limited/BT709/BT709. RemotePlaySource.cpp first provides fallback, resolveFrameColor overwrites it after decoding, and EnhanceGraph.cpp parses it again. YuvToLinearRgb.hlsl contains 16–235/224 range conversion and BT709 inverse curve; PresentBlit.hlsl selects sRGB output encoding by constant. From this it cannot be asserted that "Limited expansion was forgotten", nor can it be proven that the actual image color is correct.
 
-排查顺序：
-1. 基线：同一PS5静止暗部/灰阶/白色UI画面；记录H264/H265、Windows HDR/显示器模式、软件参数，先全关NR/SR/FG。对照chiaki-ng和Veyra时保持同一编码/分辨率/显示器，避免两个串流会话同时争用。PS5 HDMI输出另受电视HDR/游戏模式影响，不能作为唯一像素基准。
-2. 审计原始AVFrame颜色字段、格式/位深/linesize、上传平面、GPU常量、实际present输出格式/色彩空间、alpha与合成路径。日志明确“码流信令”和“fallback假定”；逐段定位黑位、白位与中灰首次偏离处。
-3. 构造Limited及Full的灰阶/色块H264/H265夹具，验证黑白端点、近黑层次、中灰、BT601/709矩阵、U/V顺序和色度采样。检查RGB/YUV420到上传纹理是否有第二次范围转换。
-4. 重点检查BT709逆OETF→线性→sRGB编码的显示意图。这并非天然恒等变换，会改变中间调；需要明确视频显示EOTF（含BT1886/gamma与显示环境）和增强工作空间的契约。对照成熟播放器的显示结果后决定修复，不能直接全局把BT709标记改为sRGB。
-5. 检查普通/直播兼容、窗口/全屏的swapchain色彩空间与alpha；视频区域必须不透明、空闲纯黑，不应混入毛玻璃/背景颜色。
-6. 基础通过后依次NR/SR/FG及组合，检查Parity encode/decode、SR输出、FG原帧/生成帧的色彩一致性和重复编码。
+Check order:
+1. Baseline: The same PS5 still dark/grayscale/white UI screen; record H264/H265, Windows HDR/monitor mode, software parameters, first turn off NR/SR/FG. Keep the same codec/resolution/display when comparing chiaki-ng and Veyra to avoid contention between two streaming sessions at the same time. PS5 HDMI output is also affected by TV HDR/game mode and cannot be used as the only pixel benchmark.
+2. Audit original AVFrame color fields, format/bitdepth/linesize, upload plane, GPU constants, actual present output format/color space, alpha and compositing path. The log clearly clarifies "code stream signaling" and "fallback assumption"; it locates the first deviation of black level, white level and middle gray level segment by segment.
+3. Construct Limited and Full grayscale/color block H264/H265 fixtures to verify black and white endpoints, near black levels, mid-grey, BT601/709 matrix, U/V order and chroma sampling. Check if there is a second range conversion from RGB/YUV420 to uploaded texture.
+4. Focus on checking the display intention of BT709 inverse OETF → linear → sRGB encoding. This is not a natural constant transformation and will change the midtone; it is necessary to clarify the contract between video display EOTF (including BT1886/gamma and display environment) and enhanced workspace. After comparing the display results of mature players, we decided to fix it. We cannot directly change the BT709 mark to sRGB globally.
+5. Check the swapchain color space and alpha of normal/live broadcast compatible, window/full screen; the video area must be opaque, free and pure black, and should not be mixed with frosted glass/background color.
+6. After passing the basics, sequentially NR/SR/FG and combination, check the color consistency and repeated encoding of Parity encode/decode, SR output, FG original frame/generated frame.
 
-禁止用加饱和度/压黑/提高对比度作为默认补丁。必要只在隔离诊断里抓少量中间帧并存ignored目录；正常播放不得引入GPU回读或每帧fence等待。若修公共颜色层，文件、图片、采集、导出都需针对性回归，不能只修PS5。
+Disable Saturation/Blackening/Increase Contrast as default patches. It is necessary to only capture a small number of intermediate frames in isolation diagnosis and store them in the ignored directory; normal playback must not introduce GPU readback or fence wait for each frame. If you repair the public color layer, files, pictures, capture, and export all need to be returned in a targeted manner, and you cannot just repair the PS5.
 
-## 手柄两条路线
+## Two routes for the handle
 
-### A. 电脑端完整DualSense（必做）
+### A. Complete DualSense on PC (must do)
 
-- 扩展产品ControllerState为明确的触点生命周期（双指ID/down/move/up）及带时间的gyro/accel/orientation；按固定chiaki controller定义匹配单位和坐标系，不能把传感器原值直接塞进不同单位字段。
-- 用SDL3能力检测与传感器启用API；触点用SDL_GetGamepadTouchpadFinger，0..1坐标按上游DualSense约定映射和夹取。点击与滑动独立，抬指必须发送，不用随机重建触点ID。
-- gyro/accel进行坐标转换、静止偏移校准，按上游motion/orientation实现验证采样dt、融合、归一化、重连reset；不做“陀螺仪模拟右摇杆”冒充原生动作输入。
-- owner线程保持协议调用序列；UI输入/专用输入owner只发布受控快照或有界事件。GPU欠速不能阻塞控制。必要事件不得被FlushEvents无条件吃掉。
-- 主机反馈分类接入：普通rumble、自适应扳机effect、DualSense细腻触觉。普通SDL rumble不是完整haptics。核对固定上游Windows实现、SDL3接口/HID报告及触觉音频端点，再选择复用与适配方式；USB优先，蓝牙单独列能力和测试，不自动承诺等价。
-- 实现独立受限反馈队列和设备匹配；不能把触觉PCM混入用户扬声器。设备拔出、停止、失焦/控制权释放时清零按键/触点/震动/扳机，防卡键与残留阻力；明确失焦策略与窗口所有权，禁止全屏误判。
-- 实测至少一个触摸板滑动/双指用例、一个gyro动作游戏、一个触觉/自适应扳机用例；游戏内容由用户操作，不能用计数增加替代真实效果。
+- The extended product ControllerState has a clear contact life cycle (two-finger ID/down/move/up) and gyro/accel/orientation with time; the matching unit and coordinate system are defined according to the fixed chiaki controller, and the original value of the sensor cannot be directly inserted into different unit fields.
+- Use SDL3 capability detection and sensor enable API; use SDL_GetGamepadTouchpadFinger for contacts, and 0..1 coordinates are mapped and clamped according to the upstream DualSense convention. Clicks and slides are independent, and finger lifts must be sent without randomly rebuilding the contact ID.
+- Gyro/accel performs coordinate conversion and static offset calibration, and implements verification sampling dt, fusion, normalization, and reconnection reset according to the upstream motion/orientation; it does not do "gyro simulation right joystick" to pretend to be native action input.
+- The owner thread maintains the sequence of protocol calls; the UI input/private input owner only publishes controlled snapshots or bounded events. GPU underspeed cannot block control. Necessary events must not be unconditionally eaten by FlushEvents.
+- Host feedback classification access: normal rumble, adaptive trigger effect, DualSense delicate touch. Normal SDL rumble is not full haptics. Check the fixed upstream Windows implementation, SDL3 interface/HID report and tactile audio endpoint, and then select the reuse and adaptation method; USB is first, Bluetooth is listed separately for capabilities and tests, and equivalence is not automatically promised.
+- Enables independent restricted feedback queues and device matching; cannot mix tactile PCM into user speakers. Clear the keys/contacts/vibrations/triggers, anti-jamming keys and residual resistance when the device is pulled out, stopped, out of focus/control released; clear the out of focus strategy and window ownership, and prohibit full-screen misjudgments.
+- At least one touchpad sliding/two-finger use case, a gyro action game, and a tactile/adaptive trigger use case were measured; the game content is operated by the user, and count increment cannot be used to replace the real effect.
 
-### B. 手柄直连PS5、Veyra仅接收音画（优先验证用户偏好）
+### B. The controller is directly connected to PS5 and Veyra only receives audio/video (first verify user preference)
 
-增加“电脑手柄控制/仅观看”明确选项；仅观看关闭电脑设备接管和有效输入转发，切换前释放已按输入，但保留协议所需保活。不能宣称有通用“video-only绕过账号占用”的协议开关。
+Added "Computer controller control/viewing only" clear option; viewing only turns off computer device takeover and valid input forwarding, releases the pressed input before switching, but keeps the protocol required to keep alive. It cannot be claimed that there is a universal "video-only bypass account occupation" protocol switch.
 
-先验证同账号串流与本地手柄共存；如果主机系统不允许，再列出独立串流账号/本地游戏账号方案与实际限制，经用户选择后操作。不可承诺租赁账号无需任何账号条件即可实现，不改授权、不接管登录。直连方案若成功，触觉/触摸板/陀螺仪由PS5原生处理；仍须验证游戏输入、音画、暂停/重连及账号切换是否会停止串流。
+First verify the coexistence of streaming with the same account and local controller; if the host system does not allow it, then list the independent streaming account/local game account plan and actual restrictions, and operate after the user chooses. It cannot be promised that the rental account can be realized without any account conditions, authorization will not be changed, and login will not be taken over. If the direct connection solution is successful, the haptics/touchpad/gyroscope will be handled natively by PS5; it is still necessary to verify whether game input, audio/video, pause/reconnect and account switching will stop streaming.
 
-## 分阶段实施与验收
+## Phased implementation and acceptance
 
-| 节点 | 工作 | 必须验证 | 本地Git节点 |
+| node | Work | Must verify | Local Git node |
 | --- | --- | --- | --- |
-| 1 | 分离timer、修PS5诊断、模式重绘及全屏控制 | 连续20次日常/专业切换、20次全屏/窗口切换；resize/DPI/最小化恢复；timer互不停止，统计窗口更新，原播放器动画不回退；实际USB输入不断 | UI/input lifecycle |
-| 2 | 颜色证据采集与最小根因修复 | 黑白灰阶和色块误差有基准；同码流对照；无增强与增强分开；不影响其他来源与导出 | color correctness |
-| 3 | gyro+双指触摸完整链路、仅观看验证 | 数据方向/单位/边沿/断开释放测试，实际游戏可用；仅观看是否可行如实记录 | full input |
-| 4 | 震动、扳机、触觉及USB/蓝牙能力 | 真设备反馈、正确设备路由、不混扬声器、不阻塞声音和视频；拔出重连与停止清零 | controller feedback |
-| 5 | 综合恢复与文档 | 用户增强组合、UI操作、网络断续、休眠唤醒重连；用户实机逐项确认 | local acceptance |
+| 1 | Detach timer, repair PS5 diagnosis, mode redraw and full screen control | 20 consecutive daily/professional switches, 20 full-screen/window switches; resize/DPI/minimize recovery; timers do not stop each other, statistics window updates, original player animation does not roll back; actual USB input continues | UI/input lifecycle |
+| 2 | Color evidence capture with minimal root cause remediation | There are benchmarks for black and white grayscale and color block errors; comparison with the same code stream; no enhancement and separation of enhancements; does not affect other sources and exports | color correctness |
+| 3 | gyro + two-finger touch for complete link, viewing verification only | Data direction/unit/edge/disconnect release test, available in actual games; only watch to see if it is feasible and record it truthfully | full input |
+| 4 | Vibration, triggers, haptics and USB/Bluetooth capabilities | True device feedback, correct device routing, no mixing of speakers, no blocking of sound and video; unplug and reconnect and stop clearing | controller feedback |
+| 5 | Comprehensive recovery and documentation | User enhanced combination, UI operation, network interruption, sleep wake-up and reconnection; user's actual machine confirmation one by one | local acceptance |
 
-离线测试每次<=300秒，UI典型短测30–60秒；色彩修改相关shader测试、ON/OFF构建和必要delivery，成功后不无目的重复整套GPU测试。线程生命周期失败需要日志/错误码，不得静默假成功。查找主机修复已有真实192.168.6.232回应证据，不重复推翻。
+Each offline test takes <=300 seconds, and the typical UI short test is 30-60 seconds; color modification-related shader testing, ON/OFF construction and necessary delivery. After success, the entire set of GPU tests will be repeated without any purpose. Log/error codes are required for thread life cycle failures, and silent false success is not allowed. Find the real 192.168.6.232 response evidence for host repair and do not overturn it repeatedly.
 
-## 交付口径与后续
+## Delivery caliber and follow-up
 
-完成标准包含用户新要求的完整手柄路径，不能以“基础连接成功”宣布整体完成。图像发灰目前是用户观察且有可疑曲线链路，未取得根因结论；timer冲突是静态代码确定的缺陷。当前未做新的设备控制/图像抓取或产品修改。硬解/公网/HDR不是此轮先决条件；软件解码性能满意时先保颜色和游戏功能。Account ID内置获取流程另保留待办，不能为获得租赁账号信息要求密码。
+Completion criteria include the complete handle path of the user's new request, and overall completion cannot be declared with "Basic Connection Successful". The gray image is currently observed by users and there are suspicious curve links, but no root cause conclusion has been obtained; timer conflicts are defects determined by static code. No new device controls/image capture or product modifications are currently being made. Hardware decoding/public network/HDR is not a prerequisite for this round; if the software decoding performance is satisfactory, the color and game functions should be preserved first. The built-in acquisition process for Account ID is reserved for further processing, and a password cannot be required to obtain rental account information.
 
-## 2026-09-12 执行结论
+## 2026-09-12 Execution Conclusion
 
-本计划已进入修复并完成本轮交付，非仅规划。timer、真实速率、PS5显示曲线、双指/运动输入、反馈、校准与仅观看实现及测试见[施工记录](../reports/REMOTEPLAY_REPAIR_PROGRESS_2026-09-12.md)。用户反馈“可以了，我测试了没问题”；硬件覆盖边界按施工记录保留，不能扩展为所有设备全部验收。旧段落中的“尚未修改/待开始”仅表示排查时点。没有发布。
+This program has entered into restoration and completed this round of delivery, not just planning. timer, true rate, PS5 display curve, two-finger/motion input, feedback, calibration and view-only implementation and testing, see [Construction Record](../reports/REMOTEPLAY_REPAIR_PROGRESS_2026-09-12.md). The user feedback is "Okay, I tested it and there is no problem"; the hardware coverage boundary is retained according to the construction record and cannot be extended to the acceptance of all equipment. The words "not yet modified/to be started" in the old paragraph only indicate the time of troubleshooting. Not published.
 
-## 参考与复用边界
+## Reference and reuse boundaries
 
-- 本地固定chiaki提交0e16950165f06e5c3291537c2eeba6e852be7120的gui/src/streamsession.cpp、controller实现及lib/include/chiaki/controller.h/session.h。复用时保留AGPL/OpenSSL exception及归因，不照抄Qt窗口/第二套播放循环。
+- Locally fixed chiaki submitted 0e16950165f06e5c3291537c2eeba6e852be7120's gui/src/streamsession.cpp, controller implementation and lib/include/chiaki/controller.h/session.h. Keep the AGPL/OpenSSL exception and attribution when reusing, and do not copy the Qt window/second set of playback loops.
 - https://wiki.libsdl.org/SDL3/SDL_GetGamepadSensorData
 - https://wiki.libsdl.org/SDL3/SDL_GetGamepadTouchpadFinger
 - https://streetpea.github.io/chiaki-ng/setup/controlling/
 
-在线文档用于API核对，不证明本机设备/固件能力已通过。最终代码、测试命令、日志、失败及剩余边界必须同步WORKLOG和本文件。
+Online documents are used for API verification and do not prove that the native device/firmware capabilities have passed. The final code, test commands, logs, failures and remaining boundaries must be synchronized with the WORKLOG and this file.

@@ -1,27 +1,27 @@
-# 2d：空闲预热实测与保留
+# 2d: Idle warm-up actual measurement and retention
 
-前存档 `034c2d8` / `checkpoint/perf-nr-2d-before-20261004`。保留待最终R0；不将首次打开收益当成稳态NR提速。设备、command ring、Core、完整Graph由一个PreviewGpuSession持有，所有创建、接管与释放在原Engine dispatcher串行执行。首页空闲2秒后预建一次，用户期间打开视频进入原任务队列等待，不创建第二个设备/snippet/IAT owner。预热只创建Feature/纹理，Evaluate计数必须为0；接管后首帧完整reset。
+Archived before `034c2d8` / `checkpoint/perf-nr-2d-before-20261004`. Reserved for final R0; do not regard the first opening profit as steady-state NR acceleration. The device, command ring, Core, and complete Graph are held by a PreviewGpuSession, and all creation, takeover, and release are executed serially in the original Engine dispatcher. The homepage will be pre-built after 2 seconds of idle time. The user will open the video and enter the original task queue to wait. The second device/snippet/IAT owner will not be created. Preheating only creates Feature/Texture, and the Evaluate count must be 0; after taking over, the first frame is completely reset.
 
-范围：NVIDIA、普通视频文件、单NR和/或现有DLSS/RTX Video SR、无FG/TrueHDR/颜色额外节点/自定义节点顺序；AMD、多NR、图片、采集和串流不复用。严格key包含完整设置、实际源/内部/输出尺寸及颜色格式、runtime路径/DLL身份元数据；revision归零允许来源打开产生新revision。配置不匹配释放预建Feature，复用已健康Core后正常创建。采用已保存的普通视频源尺寸，无记录使用1920×1080；尺寸上下限64、3840×2160。WDDM测得占用且预算满足才保留，设备失效/设置关闭/取消/退出均释放。预热关闭时不创建增强设备或Feature；Qt界面自身GPU占用不在这一结论中。
+Scope: NVIDIA, normal video files, single NR and/or existing DLSS/RTX Video SR, no FG/TrueHDR/color extra nodes/custom node order; AMD, multi-NR, pictures, capture and streaming are not reused. Strict key contains complete settings, actual source/internal/output size and color format, runtime path/DLL identity metadata; revision zeroing allows the source to be opened to generate a new revision. If the configuration does not match, release the pre-built Feature and create it normally after reusing the healthy Core. Use the saved ordinary video source size, use 1920×1080 without records; the upper and lower size limits are 64 and 3840×2160. WDDM will retain it only if it is measured that it is occupied and the budget is met. It will be released when the device fails/settings are turned off/cancel/exit. No enhanced devices or features are created when preheating is turned off; the GPU usage of the Qt interface itself is not included in this conclusion.
 
-## 实际界面A/B/B-off
+## Actual interface A/B/B-off
 
-RTX5070/616.56，同M1、Lecram F95运行库、1280×800、静音、无其它测试GPU负载。全新进程各等8秒，公开open请求的墙钟时间到第一笔成功`[submit]`的软件Present日志；这是成功调用而不是屏幕扫描/端到端显示。每组3次，表中中位数（范围），ms：
+RTX5070/616.56, same as M1, Lecram F95 runtime library, 1280×800, silent, no other test GPU load. The new process waits for 8 seconds each, and the wall clock time of the public open request reaches the first success.`[submit]`Software Present log; this is a successful call rather than a screen scan/end-to-end display. 3 times per group, median (range) in the table, ms:
 
-| 设置 | 原封存A | B预热 | 同EXE B-off | 相对B-off |
+| Setting | Original archive A | BPreheating | Same as EXE B-off | Relative B-off |
 |---|---:|---:|---:|---:|
-| 单NR | 1963（1918–1990） | 100（98–110） | 1942（1926–2085） | -94.85% |
-| NR+SR到4K | 2000（1998–2029） | 107（104–107） | 2053（2049–2066） | -94.79% |
-| SR到4K | 1698（1696–1698） | 92（88–92） | 1733（1727–1740） | -94.69% |
+| Single NR | 1963 (1918–1990) | 100 (98–110) | 1942 (1926–2085) | -94.85% |
+| NR+SR to 4K | 2000 (1998–2029) | 107 (104–107) | 2053 (2049–2066) | -94.79% |
+| SR to 4K | 1698 (1696–1698) | 92 (88–92) | 1733 (1727–1740) | -94.69% |
 
-27/27通过，各预热组ready/adopt/CoreInit均1；A/off均无预热、正常CoreInit1。预建工作依然需约2–3秒，只移到首页空闲时，不声称消灭了模型初始化成本。
+Passed on 27/27, ready/adopt/CoreInit of each preheating group is 1; A/off has no preheating, normal CoreInit1. The pre-construction work still takes about 2-3 seconds and is only moved to the home page when it is idle. It does not claim to eliminate the cost of model initialization.
 
-## 完整像素与生命周期
+## Complete pixels and life cycle
 
-原生使用实际产品PreviewGpuSession、M1前三个自然帧、每组3次off/on，54张完整RGBA8输出；fresh A-A噪声0，预热差异0，单NR与NR+SR第三帧均匹配此前封存B2a-v2的对应三个完整输出。预建NR/SR Evaluate计数0，播放各3次应有Evaluate，无D3D12 debug错误/设备移除，Core正常关闭。仅图接管CPU时间三轮中位NR0.0596ms、NR+SR0.0988ms、SR0.0652ms；首帧GPU完成18.7769/26.4205/19.8392ms，不含Present，不能与上表混用。
+Native use of the actual product PreviewGpuSession, the first three natural frames of M1, 3 off/on times per group, 54 complete RGBA8 outputs; fresh A-A noise 0, preheat difference 0, single NR and NR+SR third frames both match the corresponding three complete outputs of the previously archived B2a-v2. The pre-built NR/SR Evaluate count is 0, and there should be Evaluate after playing 3 times each. There is no D3D12 debug error/device removal, and the Core is shut down normally. Only the graph takes over the three rounds of CPU time. The medians are NR0.0596ms, NR+SR0.0988ms, and SR0.0652ms; the first frame GPU completes 18.7769/26.4205/19.8392ms, which does not include Present and cannot be mixed with the above table.
 
-5个独立真实Qt生命周期检查通过：预热进行中打开（1162ms、单Core）、进行中退出（join后释放）、进行中关闭开关（discard后正常冷建、1647ms）、改变NR720内部尺寸（key miss、同Core重新创建、608ms）、全部效果关闭（ready/adopt/CoreInit0）。首次进行中打开不保证100ms；配置不匹配和显存不足回退正常路径。
+5 independent real Qt life cycle checks passed: opening during preheating (1162ms, single Core), exiting in progress (released after join), turning off the switch in progress (normal cold build after discard, 1647ms), changing the internal size of NR720 (key miss, re-creating with the same Core, 608ms), and turning off all effects (ready/adopt/CoreInit0). There is no guarantee of 100ms when opening for the first time; configuration mismatch and insufficient video memory will fall back to the normal path.
 
-build-prewarm-v1 475步失败于误把activeRuntime的EffectChain当成含chain包装，修正实际类型；v2 13步exit0。build-prewarm-native-v1 2步exit0。UI v1用baseline属性撞Qt Item FINAL anchor，未打开来源，保留失败样本而不计入；改referenceBuild后v2有效。新增性能设置/能力灰态/偏好持久化，四语言1947项extract检查无缺失/占位问题。导出、全产品R0仍待，其他硬件不推断通过。
+Build-prewarm-v1 failed in step 475 because it mistakenly regarded activeRuntime's EffectChain as a chain package and corrected the actual type; v2 step 13 exit0. build-prewarm-native-v1 2 steps exit0. UI v1 uses the baseline attribute to hit the Qt Item FINAL anchor, the source is not opened, and failed samples are retained without being counted; v2 is valid after changing referenceBuild. Newly added performance settings/capability gray state/preference persistence, 1947 extract checks in four languages have no missing/occupied space issues. Export and full product R0 are still pending, and other hardware will not be inferred to pass.
 
-原始证据统一在`E:/项目/Veyra/logs/perf-nr-20261004/`：`A2d-ui-v1-*`、`B2d-ui-v2-*`、`B2d-ui-off-v1-*`、`B2d-ui-lifecycle-v1-*`及各summary；`B2d-native-v1-*`/summary含完整原始像素、SHA、CSV、命令、EXE/runtime/source身份和GPU环境；失败构建/loader日志原样保留。所有进程有上限，未操作用户桌面、驱动或原配置。
+The original evidence is unified in`E:/项目/Veyra/logs/perf-nr-20261004/`: `A2d-ui-v1-*`, `B2d-ui-v2-*`, `B2d-ui-off-v1-*`, `B2d-ui-lifecycle-v1-*`And each summary;`B2d-native-v1-*`/summary contains complete raw pixels, SHA, CSV, commands, EXE/runtime/source identities and GPU environments; failed build/loader logs are retained as is. All processes have upper limits and do not operate the user desktop, driver or original configuration.

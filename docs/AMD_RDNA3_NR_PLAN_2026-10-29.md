@@ -1,61 +1,61 @@
-# RX7000 NR接入执行记录
+# RX7000 NR access execution record
 
-用户2026-10-29授权加入RX7000支持，包含Small性能模型。基线e7a9ae1，分支codex/amd-rdna3-nr-20261029，checkpoint/pre-amd-rdna3-nr-20261029；不合并main、不push/Release。保留RX9000 lmxxf路径，不改真实配置/驱动/已有SDK与运行组件。
+User 2026-10-29 authorized to join RX7000 support, including Small performance model. Baseline e7a9ae1, branch codex/amd-rdna3-nr-20261029, checkpoint/pre-amd-rdna3-nr-20261029; do not merge main, do not push/Release. Keep the RX9000 lmxxf path and do not change the actual configuration/driver/existing SDK and running components.
 
-采用RedDukeDev/dlss5-nr-amd-custom MIT网络层（固定ab455d179922adc11f65675d399e1d553bf423f0），不直接接游戏代理、不引入ReShade/OptiScaler。网络运行在独立的Veyra worker进程，隔离ZLUDA/NGX/NVAPI替身与NVIDIA链路；D3D12共享纹理/fence，不回读图像，不使用上游异步旧残差重投影。每次推理对应当前源帧；主图继续使用既有NR尺寸、HDR代理、残差、保护和历史合成。
+Uses RedDukeDev/dlss5-nr-amd-custom MIT network layer (fixed ab455d179922adc11f65675d399e1d553bf423f0), does not directly connect to the game agent, and does not introduce ReShade/OptiScaler. The network runs in an independent Veyra worker process, isolating ZLUDA/NGX/NVAPI stand-ins and NVIDIA links; D3D12 shares textures/fences, does not read back images, and does not use upstream asynchronous old residual reprojection. Each inference corresponds to the current source frame; the main image continues to use the existing NR size, HDR proxy, residual, preservation and history synthesis.
 
-步骤：核验依赖与网络层合同；实现有界共享GPU协议及Small/Original选择；接入现有AMD NR接口与硬件能力/组件错误；构建和CPU/D3D12/设置/QML回归；制作私有配置测试入口、保留源代码与许可/manifest/必要证据。每测试≤300秒、构建并发2/≤900秒。
+Steps: Verify dependencies and network layer contracts; implement bounded shared GPU protocol and Small/Original selection; connect existing AMD NR interface and hardware capabilities/component errors; build and CPU/D3D12/settings/QML regression; create private configuration test entry, retain source code and license/manifest/necessary evidence. Each test ≤300 seconds, build concurrency 2/≤900 seconds.
 
-所有产物统一E:/项目/Veyra下amd-rdna3-nr-20261029任务目录，复用构建与测试运行目录，不复制完整工程。外部固定开源源码与运行组件在deps/amd-rdna3-nr-20261029；专有DLL/模型/编译缓存不入源码Git。最终按实际验证记录；本机无RX7000，模拟合同/本机D3D12测试不冒充实卡推理、画质或性能验收。
+All products unify the amd-rdna3-nr-20261029 task directory under E:/项目/Veyra, reuse the build and test run directories, and do not copy the complete project. The external fixed open source source code and running components are in deps/amd-rdna3-nr-20261029; the proprietary DLL/model/compilation cache is not included in the source code Git. The final verification record is based on actual verification; this machine does not have RX7000, and the simulation contract/native D3D12 test does not pretend to be full card reasoning, image quality or performance acceptance.
 
-## 实现结果（2026-10-30）
+## Achieve results (2026-10-30)
 
-AMD runtime 数字 ID 4 不变，根据实际适配器将 RX 7000 路由至 RedDuke worker、RX 9000 保持 lmxxf 0.44。没有把文件存在当成显卡支持，也没有顺手向7000开放FSR4。性能模式对应 Small（preset 2），关闭对应 Original（preset 1）；每层模型与百分比独立保存，列表和节点共用现有编辑器。内部尺寸仍遵守现有AMD上限：像素≤1920×1080，宽≤2560，高≤1080；支持手动25–100%，超出预算按既有尺寸策略处理。输入可以高于1080p，内部预算不等于最终显示尺寸。
+AMD runtime numeric ID 4 remains unchanged, RX 7000 is routed to RedDuke worker based on actual adapter, RX 9000 remains at lmxxf 0.44. File existence is not regarded as graphics card support, and FSR4 is not easily opened to 7000. Performance mode corresponds to Small (preset 2), and Close corresponds to Original (preset 1); each layer's model and percentage are saved independently, and the list and nodes share the existing editor. The internal size still complies with the existing AMD upper limit: pixels ≤ 1920 × 1080, width ≤ 2560, height ≤ 1080; manual 25–100% is supported, and excess budget will be handled according to the existing size policy. Input can be higher than 1080p, internal budget is not equal to final display size.
 
-每层独立子进程，主程序不加载ZLUDA替身。linear RGBA16F经Veyra既有parity编码进入上游要求的RGBA16F显示代理；零depth/motion、每帧reset，既有HDR基底还原及残差/保护/历史由Veyra处理。强度在解码中混合，不随滑条反复重建网络。一个原版310.9.16.0 DLL承载两种模型，切模型时重建worker。
+Each layer is an independent sub-process, and the main program does not load the ZLUDA avatar. linear RGBA16F is encoded into the RGBA16F display proxy required by the upstream through Veyra's existing parity encoding; zero depth/motion, reset per frame, existing HDR base restoration and residual/protection/history are processed by Veyra. Intensities are blended during decoding, and the network is not rebuilt repeatedly with the slider. An original 310.9.16.0 DLL hosts two models, and the worker is rebuilt when the model is cut.
 
-GPU顺序：源队列signal → CUDA外部semaphore wait → network enqueue → CUDA私有完成fence → worker D3D12 queue wait → GPU有效标记 → 公共done fence → 源队列wait并解码。默认流完成顺序沿用上游gate事件同步所用顺序；本机无法验证ZLUDA与RX7000实际驱动互操作，初始化明确要求原生共享纹理和GPU semaphore，不允许CPU像素回读兜底。稳态不加CPU GPU-completion等待，控制消息只确认提交。有界8槽结果队列；初始化最多180秒，预热完成才ready。稳态5秒worker看门狗只终止本层子进程，解除自有等待；无有效GPU标记时输出精确保留当前源图，不能用旧结果冒充成功。
+GPU order: source queue signal → CUDA external semaphore wait → network enqueue → CUDA private completion fence → worker D3D12 queue wait → GPU valid mark → public done fence → source queue wait and decode. The default flow completion sequence follows the sequence used for upstream gate event synchronization; this machine cannot verify the actual driver interoperability between ZLUDA and RX7000. The initialization clearly requires native shared textures and GPU semaphore, and does not allow CPU pixel readback. The steady state does not wait for CPU GPU-completion, and the control message only confirms submission. Bounded 8-slot result queue; initialization takes up to 180 seconds and is ready only after warm-up is completed. The steady-state 5-second worker watchdog only terminates the sub-process of this layer and releases its own waiting; when there is no valid GPU mark, the output accurately retains the current source image, and old results cannot be used to pretend to be successful.
 
-## 来源、组件与构建
+## Sources, Components and Build
 
-开源来源和修改详见 `third_party/redduke/VEYRA_ORIGIN.md`。源码准备：
+For details on open source sources and modifications, see `third_party/redduke/VEYRA_ORIGIN.md`. Source code preparation:
 
 ```
 python -X utf8 -B scripts/amd-nr/prepare-rdna3-source.py --out E:/项目/Veyra/deps/amd-rdna3-nr-20261029
 python -X utf8 -B scripts/acceptance/build-recording-handoff.py --task codex-amd-rdna3-nr-20261029 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --reconfigure --label 2.1.1-test --jobs 2 --option VEYRA_RDNA3_NETWORK_SOURCE_DIR=E:/项目/Veyra/deps/amd-rdna3-nr-20261029/prepared veyra_qml_ui veyra_amd_nr_worker veyra_amd_nr_test_worker veyra_rdna3_nr_contract_tests veyra_lmxxf_nr_tests veyra_repair_contract_tests veyra_effect_availability_tests veyra_nr_model_settings_tests veyra_ui_i18n_tests
 ```
 
-后续仅重建受影响目标，最终产品/worker/GPU测试批次6.1秒退出0，日志 `logs/codex-amd-rdna3-nr-20261029/build-20261030-005622/compile.log`。QtQuick另目标 `veyra_qml_quick_tests`。没有声称既有编译警告消失。
+Subsequently, only the affected targets will be rebuilt, and the final product/worker/GPU test batch will exit 0 in 6.1 seconds, log `logs/codex-amd-rdna3-nr-20261029/build-20261030-005622/compile.log`. QtQuick another target `veyra_qml_quick_tests`. There is no claim that existing compile warnings disappear.
 
-上游1.3.0下载包502830084字节，SHA256 `779b7d375bbe6d2419bcbd68e3d229c84acf09c74206837cfb0e12a253da1b00`。筛选24个组件470120771字节，追加两份ZLUDA许可证及本地native worker；stager审核原始网络Valid NVIDIA签名、版本和SHA后形成27项manifest。原始模型、11个NR内核、缓存及开源兼容层均留E盘任务deps，GPU解码shader单列SHA；驱动/HIP SDK不随包复制。既有运行组件保持原样，正式发行白名单不扩展。本地app中的cache为独立可写副本，其余只读组件可硬链接到本任务deps。
+Upstream 1.3.0 download package 502830084 bytes, SHA256 `779b7d375bbe6d2419bcbd68e3d229c84acf09c74206837cfb0e12a253da1b00`. Screened 24 components of 470,120,771 bytes, added two ZLUDA licenses and local native workers; the stager reviewed the original network Valid NVIDIA signature, version and SHA to form 27 manifests. The original model, 11 NR cores, cache and open source compatibility layer all leave E disk task deps, GPU decoding shader single column SHA; driver/HIP SDK is not copied with the package. Existing running components remain unchanged, and the official release whitelist will not be expanded. The cache in the local app is an independent writable copy, and other read-only components can be hard-linked to this task deps.
 
 ```
 python -X utf8 -B E:/项目/Veyra/tmp/claude-sr-stage-20261028/stage_app.py
 python -X utf8 -B scripts/amd-nr/stage-rdna3-runtime.py --dependency-root E:/项目/Veyra/deps/amd-rdna3-nr-20261029 --components E:/项目/Veyra/reports/amd-rdna3-nr-20261029/runtime-components.json --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --app E:/项目/Veyra/tests/claude-sr-stage-20261028/app --report E:/项目/Veyra/reports/amd-rdna3-nr-20261029/staged-runtime.json
 ```
 
-## 验证与失败记录
+## Verification and failure records
 
-执行脚本 `reports/amd-rdna3-nr-20261029/run.py`，GPU/CPU/lmxxf分别以 `gpu final`、`cpu final`、`lmxxf final` 运行；QML以 `qml rdna3-ui-fixed` 运行。实际应用夹具 `scripts/acceptance/amd-rdna3-ui.qml` 由本轮 `ui.py` 以独立data-dir装载，随后 `--verify` 重启复验。
+Execute script `reports/amd-rdna3-nr-20261029/run.py`, GPU/CPU/lmxxf are respectively `gpu final`, `cpu final`, `lmxxf final` Run; QML starts with `qml rdna3-ui-fixed` run. Practical application fixtures `scripts/acceptance/amd-rdna3-ui.qml` by epicycle `ui.py` Mount in independent data-dir, then `--verify` Restart retest.
 
-| 检查 | 实际结果及边界 |
+| examine | actual results and boundaries |
 |---|---|
-| D3D12跨进程协议、颜色、模型并存、错误顺序/崩溃/无结果保护 | 54项0失败；明确copy测试worker，不是NR推理 |
-| GPU能力/路由/协议 | 72项0失败 |
-| 既有repair合同 | 300项0失败 |
-| RX9000 lmxxf原有ABI与GPU合同 | 66项0失败；fake provider，不是RX9000推理 |
-| NR设置、旧配置、每层Small/Original、全部76个百分比及导出冻结 | 0失败；不是AMD导出实卡验收 |
-| QtQuick | 123通过，0失败，1项既有跳过 |
-| 实际应用列表/节点保存和重启 | 通过，无QML错误；原用户配置SHA未变；NVIDIA不会因新增组件被误判为AMD可用 |
-| 翻译 | 2712条，缺失0，占位符问题0 |
-| RTX5070原生NR＋SR＋DLSS 2X＋Boost回归 | 22.47秒，通过；149处理帧，源时间速率0.987573，干净停止 |
+| D3D12 cross-process protocol, color, model coexistence, wrong order/crash/no result protection | 54 items 0 failed; clearly copy the test worker, not NR inference |
+| GPU capabilities/routing/protocols | 72 items with 0 failures |
+| Existing repair contract | 300 items with 0 failures |
+| RX9000 lmxxf original ABI and GPU contract | 66 items 0 failed; fake provider, not RX9000 inference |
+| NR settings, old configuration, Small/Original per layer, all 76 percentages and export freeze | 0 failed; not AMD exported real card acceptance |
+| QtQuick | 123 passed, 0 failed, 1 item was skipped |
+| Actual application list/node save and restart | Passed, no QML errors; original user configuration SHA has not changed; NVIDIA will not be misjudged as AMD available due to new components |
+| translate | 2712 items, 0 missing, 0 placeholder questions |
+| RTX5070 native NR+SR+DLSS 2X+Boost returns | 22.47 seconds, passed; 149 frames processed, source time rate 0.987573, clean stop |
 
-NVIDIA实测复用旧runner，真实回执位于 `reports/nvidia-low-latency-20261028/gpu-native-effects-2-2-rdna3-regression.json`；没有把日志伪装成新目录。其余回执位于 `reports/amd-rdna3-nr-20261029`，原始日志 `logs/amd-rdna3-nr-20261029`，失败也保留。
+NVIDIA's actual measurement reuses the old runner, and the real receipt is at `reports/nvidia-low-latency-20261028/gpu-native-effects-2-2-rdna3-regression.json`; The log is not disguised as a new directory. The remaining receipts are located at `reports/amd-rdna3-nr-20261029`, original log `logs/amd-rdna3-nr-20261029`, also retained on failure.
 
-初始编译遇到WinRPC small宏和共享句柄接口类型错误，修正后构建通过。初始颜色夹具误把既有8bit parity当成恒等映射；改独立CPU golden，并采用上游要求的RGBA16F代理。FP16转换舍入差异使一轮过严的夹具失败；最终分别用CPU双精度转移检查编码在1 FP16 ULP内，再用实际量化代理检查解码，未放宽无标记回退（误差严格0）。QML mock初次重复声明自动生成信号导致测试程序退出，修正夹具后通过。实际UI夹具又遇到Item自带layer属性遮蔽函数、空节点图未添加NR，两次失败独立保留；改夹具后列表/节点及重启通过。CPU runner最初漏传设置输出目录，补参数后通过。以上没有修改历史失败日志或产品预期来伪造通过。
+The initial compilation encountered WinRPC small macro and shared handle interface type errors, and the build passed after correction. The initial color fixture mistakenly regarded the existing 8bit parity as an identity mapping; it was changed to independent CPU golden and used the RGBA16F proxy required by the upstream. FP16 conversion rounding differences caused a round of overly tight fixtures to fail; ultimately checking encoding within 1 FP16 ULP with CPU double precision transfers, respectively, and then checking decoding with actual quantization agents, without relaxing unmarked fallback (error strictly 0). QML mock repeated the statement for the first time to automatically generate a signal, causing the test program to exit, and passed after correcting the fixture. The actual UI fixture encountered the Item's own layer attribute masking function, and the empty node graph did not add NR. The two failures were independently retained; after changing the fixture, the list/node and restart passed. The CPU runner initially failed to pass the setting output directory and passed it after filling in the parameters. The above does not modify historical failure logs or product expectations to fake passes.
 
-## 本地交付和验收边界
+## Local delivery and acceptance boundaries
 
-入口：`E:/项目/Veyra/tests/amd-rdna3-nr-20261029/启动RX7000-NR测试.cmd`；复用app：`E:/项目/Veyra/tests/claude-sr-stage-20261028/app`。入口使用专用interactive-profile，不自动打开媒体，首次效果关闭，不碰真实用户配置。选择实际RX7000适配器和AMD NR；先用1080p内部Small测试。目标机需要可用HIP7驱动组件（System32或绝对HIP_PATH），缺少时会给出原因；初始化必须实际导入共享资源成功。
+Entrance:`E:/项目/Veyra/tests/amd-rdna3-nr-20261029/startRX7000-NR test.cmd`;Reuse app:`E:/项目/Veyra/tests/claude-sr-stage-20261028/app`. The entrance uses a dedicated interactive-profile, does not automatically open the media, turns off the first effect, and does not touch the real user configuration. Selected actual RX7000 adapter and AMD NR; tested with 1080p internal Small first. The target machine needs to have available HIP7 driver components (System32 or absolute HIP_PATH). If it is missing, the reason will be given; the initialization must actually import the shared resources successfully.
 
-当前机器是RTX5070，没有RX7000实卡，因此不能声称7000全系已跑通。RX7000的实际推理、Small/Original画质和性能、原生HDR代理还原、真实导出、采集、VRR及长时间稳定性未验收；不把GPU合同或上游数据代替现场验证。原8K最终输出＋NR＋VFG危险组合没有重跑。没有合并main、push或Release；正式2.1.1包不包含本分支新增功能。收尾文件身份、保护、清理及提交信息见 `reports/amd-rdna3-nr-20261029/FINAL.json`。
+The current machine is RTX5070 and does not have an actual RX7000 card, so we cannot claim that the entire 7000 series has been run through. The actual inference, Small/Original image quality and performance, native HDR proxy restoration, real export, capture, VRR and long-term stability of RX7000 have not been accepted; GPU contracts or upstream data are not replaced for field verification. The original 8K final output + NR + VFG dangerous combination is not rerun. There is no merge of main, push or release; the official 2.1.1 package does not include the new features of this branch. For closing file identification, protection, cleanup and submission information, see `reports/amd-rdna3-nr-20261029/FINAL.json`. 

@@ -1,16 +1,16 @@
 
-## 2026-09-12 状态面板卡片与曲线
+## 2026-09-12 Status panel cards and curves
 
-按用户图片将默认实时状态面板改为深色圆角卡片：光流/NR/SR/FG四项最近一秒GPU均值；30秒额外延迟估计历史（250ms采样，缺失断线、不填0）；旁边总估计；底部待输出帧数和状态。详情保留旧阶段诊断。代码 apps/veyra/ui/LiveStatusDashboard.h。
+Change the default real-time status panel to a dark rounded corner card according to the user picture: the last one second GPU average of the four optical flow/NR/SR/FG items; 30 seconds of additional delay estimation history (250ms sampling, missing disconnection, not filled with 0); the total estimation next to it; the number of frames and status to be output at the bottom. Details retained for old stage diagnostics. Code apps/veyra/ui/LiveStatusDashboard.h.
 
-FrameFlowMetrics.pendingOutputFrames 接实际呈现作业中尚未消费的有效帧机会（含待GPU完成、待截止时间的原帧/有效生成帧，不把两个batch冒充两帧），正常呈现、过期、取消均扣除；XeSS SDK内部队列不可观测，卡片星号注明不含内部队列。低于请求目标95%持续8个250ms样本判黄过载；达到阈值持续8样本恢复绿正常；failed红错误；待机/暂停/采样/调整灰。95%容差防止59.94相对60等正常抖动报警；无目标不据此推断性能。软件reported failed以外未知故障不能凭低FPS武断标红。
+FrameFlowMetrics.pendingOutputFrames is connected to the valid frame opportunities that have not been consumed in the actual rendering job (including original frames/valid generated frames to be completed by the GPU and pending deadlines, and two batches are not pretended to be two frames). Normal rendering, expiration, and cancellation are all deducted; the XeSS SDK internal queue is not observable, and the card asterisk indicates that the internal queue is not included. If it is lower than 95% of the requested target and lasts for 8 250ms samples, it will be judged as yellow overload; if it reaches the threshold and lasts for 8 samples, it will return to green and normal; if it fails, it will be a red error; standby/pause/sampling/adjustment will be gray. The 95% tolerance prevents normal jitter alarms of 59.94 relative to 60; no performance will be inferred based on this without a target. Unknown faults other than software reported failed cannot be arbitrarily marked red based on low FPS.
 
-构建logs/dashboard-final-build.log通过；中途scope guard初始化/文本替换两次编译错误修复，保留dashboard-build.log和dashboard-build2.log。UI脚本logs/dashboard-ui.log通过（模式切换/全屏/详情），overview截图实际查看布局完整。修复待机applying残留显示后最终构建通过。repair_contract 88checks0failures，logs/dashboard-contract.log。
+Build logs/dashboard-final-build.log passed; scope guard initialization/text replacement twice compilation errors were fixed midway, and dashboard-build.log and dashboard-build2.log were retained. The UI script logs/dashboard-ui.log passes (mode switching/full screen/details), and the overview screenshot actually shows the complete layout. Fix for standby applying residual display after final build passes. repair_contract 88checks0failures, logs/dashboard-contract.log.
 
-用户4K视频原生NR+2X实际12秒smoke退出0，294原帧、292生成、failed=false。logs/dashboard-4k.log，稳态pendingFrames=1，额外延迟估计约0.4–0.5ms，absLatenessP95=0.81ms。仅本地RTX运行验证，未做PS5/采集卡实测和人为故障红灯注入。没有发布、push或二进制入Git；桌面PS5测试版仍指向已更新EXE。
+User's 4K video native NR+2X actual 12 seconds smoke exit 0, 294 original frame, 292 generated, failed=false. logs/dashboard-4k.log, steady-state pendingFrames=1, additional delay is estimated to be about 0.4–0.5ms, absLatenessP95=0.81ms. Only local RTX operation verification, PS5/capture card actual measurement and artificial fault red light injection are not done. No releases, pushes, or binaries into Git; the desktop PS5 beta still points to the updated EXE.
 
-### 曲线卡片内切换精细面板
+### Switch the fine panel in the curve card
 
-用户指定只在曲线卡片区域切换。右上小三角切换精细数据/曲线；顶部四卡、底部队列与状态固定。精细列表按卡片高度裁切完整行，滚轮仅在卡片内容区生效；返回曲线保留历史。旧全局标题点击切换已取消。
+The user specifies switching only in the curve card area. The small triangle on the upper right switches fine data/curve; the top four cards, the bottom queue and status are fixed. The fine list cuts the complete row according to the card height, and the scroll wheel only takes effect in the card content area; the return curve retains the history. The old global title click toggle has been removed.
 
-构建 logs/dashboard-inset-final-build.log 通过，UI脚本按DPI点击新位置、依次抓取overview/advanced/returned，logs/dashboard-inset-final-ui.log通过；实际查看advanced截图，顶部/底部固定且文字未溢出卡片。首次链接被运行中EXE占用，正常关闭后重建；测试脚本首轮坐标变量遗漏，补齐后重跑，上述最终结果为有效证据。未修改播放链路，不重复GPU性能测试；未发布。
+Build logs/dashboard-inset-final-build.log passes, the UI script clicks the new location according to DPI, grabs overview/advanced/returned in sequence, logs/dashboard-inset-final-ui.log passes; actually view the advanced screenshot, the top/bottom is fixed and the text does not overflow the card. The first link was occupied by the running EXE and was rebuilt after normal shutdown; the coordinate variables in the first round of the test script were omitted, and they were replenished and rerun. The above final results are valid evidence. The playback link has not been modified, and the GPU performance test has not been repeated; it has not been released.

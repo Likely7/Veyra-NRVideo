@@ -1,80 +1,80 @@
-# Veyra 本机使用 — 日常 / 专业双模式
+# Veyra Native Use-Daily/Professional Dual Mode
 
-## 2026-09-10 实时FPS与PS5 30帧
+## 2026-09-10 Real-time FPS and PS5 30 frames
 
-底栏右侧“处理 fps”是最近一秒GPU真正完成的真实帧数量，不含补帧，不等于屏幕扫描率。暂停/停止显示0，切换配置重新计数；呈现提交在诊断里单独列出。
+"Processing fps" on the right side of the bottom column is the actual number of frames actually completed by the GPU in the last second, excluding frame generation, and is not equal to the screen scan rate. Pause/stop display 0, switch configuration and re-count; present submissions are listed separately in the diagnosis.
 
-PS5固定30fps、采集卡只能60fps：设备保持60fps，进入专业模式“补帧与运动估算”，内容节奏选择“采集60→30fps处理（PS5 30帧）”。输入仍约60，处理应约30；59.94对应29.97。再选2X目标约60fps或4X目标约120fps，实际受GPU和生成有效性限制。选“采用源时间戳”实时恢复完整处理。
+PS5 is fixed at 30fps, and the capture card can only work at 60fps: the device maintains 60fps, enters the professional mode "frame generation and motion estimation", and selects the content rhythm "capture 60→30fps processing (PS5 30 frames)". Input is still about 60, processing should be about 30; 59.94 corresponds to 29.97. Then choose 2X target for about 60fps or 4X target for about 120fps, which is actually limited by the GPU and generation effectiveness. Select "Use source timestamp" to resume complete processing in real time.
 
-新选项是GPU前隔帧取样，适合稳定重复帧，不是自动去重；帧间隔不均匀或HUD单独60fps时可能漏取，应对比原始模式。旧“识别30fps”只检测不减计算。文件播放/导出不丢帧，18/30/120fps采集不会误减半。完整状态见 [当前交接](HANDOFF_2026-09-10.md)，下文历史未修统计窗口等说明以此为准。
+The new option is GPU front frame sampling, which is suitable for stable repeated frames, not automatic deduplication; the frame intervals are uneven or the HUD may be missed when it is 60fps alone, so compare with the original mode. The old "identify 30fps" only detects without subtracting calculations. File playback/export will not drop frames, and 18/30/120fps capture will not be halved by mistake. For complete status see [Current Handover](HANDOFF_2026-09-10.md), the following description of the historical unmodified statistics window shall be subject to this.
 
-双击项目根目录 `Veyra.cmd`。实际程序为 `out/build/x64-release/veyra.exe`；本机 runtime / shader 路径在构建时绑定，不要移动项目目录。这不是可公开分发的安装包。
+Double-click the project root directory `Veyra.cmd`. The actual program is `out/build/x64-release/veyra.exe`;Native runtime/shader paths are bound at build time, do not move the project directory. This is not a publicly distributable installation package.
 
-## 两种界面
+## Two interfaces
 
-启动始终进入日常模式。上方全部留给视频，底栏上行显示时间和文件名，下行直接提供打开、采集卡、最近文件、增强总开关、SR超分、停止/播放、音量、字幕、全屏、专业模式、最小化和关闭。没有隐藏这些功能的齿轮菜单。窄窗口收起部分文字、保留全部图标入口；悬停可查看名称。图标使用免费可商用的 Lucide，许可证保留在 `assets/icons/lucide/LICENSE`。
+Boot always into daily mode. The upper part is reserved for videos. The upper part of the bottom bar displays the time and file name. The lower part directly provides open, capture card, recent files, enhanced master switch, SR super resolution, stop/play, volume, subtitles, full screen, professional mode, minimize and close. There's no gear menu hiding these features. The narrow window closes some text and retains all icon entries; hover to view the name. Icons use free commercially available Lucide, license remains under `assets/icons/lucide/LICENSE`. 
 
-底部“专业模式”展开专业工作台：左侧图标栏提供视频、采集、图片和最近文件，右侧四个标签集中增强、补帧、预设和导出；下方显示真实处理尺寸和最近NR阶段耗时。专业模式顶部提供预设快捷选择。字幕菜单和软件内下拉选项共用圆角毛玻璃弹层，橙色勾选标记表示当前值；方向键选择、回车确认、Esc取消，Tab/Shift+Tab取消并移到相邻控件。长列表支持滚轮和首尾键。Windows文件选择对话框保留系统操作方式。
+The "Professional Mode" at the bottom expands the professional workbench: the icon bar on the left provides video, capture, pictures and recent files, and the four tabs on the right focus on enhancement, frame generation, presets and export; the actual processing size and the latest NR stage time are displayed below. The top of professional mode provides preset shortcut selection. The subtitle menu and the drop-down options in the software share the rounded frosted glass elastic layer, and the orange check mark indicates the current value; arrow keys select, press Enter to confirm, Esc to cancel, Tab/Shift+Tab to cancel and move to adjacent controls. Long lists support scroll wheel and first and last keys. Windows file selection dialog boxes retain system operating modes.
 
-展开和收起采用240毫秒动画，连续反向点击从当前展开位置返回。两种模式保留同一个视频宿主和播放会话，不重新打开文件，不套用另一套画质参数。专业模式的对比状态会记住，但日常模式恢复正常增强显示。小窗口通过“参数”按钮打开右侧抽屉。窗口空白处可拖动，边缘可调整尺寸；日常模式底部右侧提供最小化和关闭。
+Expand and collapse use 240 millisecond animation, and continuous reverse clicks return from the current expanded position. Both modes retain the same video host and playback session, do not reopen the file, and do not apply another set of image quality parameters. The contrast status of Professional mode is remembered, but Daily mode returns to the normal enhanced display. The small window opens the drawer on the right through the "Parameters" button. The blank space of the window can be dragged and the edges can be resized; minimize and close are provided on the bottom right of the daily mode.
 
-增强总开关关闭时真正旁路NR、SR与补帧，开启后恢复配置。关闭期间修改数值只保存待启用配置；直接开启专业NR或超分开关，也会开启总增强。NR和超分开关点击后立即请求生效，无需再点“应用整套设置”，其他输入框不会阻挡它们。界面显示“正在应用”时，以右栏已应用版本为准；失败会恢复实际状态。总增强正在切换时，新修改会明确提示未接受，待切换完成后重试。
+When the enhanced main switch is turned off, NR, SR and frame generation are truly bypassed, and the configuration is restored when turned on. Modifying values during shutdown will only save the configuration to be enabled; directly turning on the professional NR or super resolution switch will also turn on the total enhancement. The NR and super resolution switches are requested to take effect immediately after being clicked. There is no need to click "Apply the entire set of settings", and other input boxes will not block them. When the interface displays "Applying", the applied version in the right column shall prevail; if it fails, the actual state will be restored. When the total enhancement is switching, the new modification will clearly indicate that it is not accepted. Please try again after the switching is completed.
 
-控制区使用 Windows 11 Desktop Acrylic：可透出窗口下方桌面或其他软件的模糊颜色，文字和按钮单独绘制。没有固定彩色渐变，也不会截取桌面再贴回界面。视频区始终不透明，没有打开媒体时纯黑；全屏关闭桌面材质，保留视频、字幕和可隐藏控制条。系统关闭透明效果、使用高对比度或不支持 Desktop Acrylic 时，会采用系统/实色回退，不会自动更改你的 Windows 设置。独立采集设置窗口仍为普通深色界面。
+The control area uses Windows 11 Desktop Acrylic: the blurred color of the desktop or other software below the window can be revealed, and text and buttons can be drawn individually. There is no fixed color gradient, and it will not capture the desktop and paste it back into the interface. The video area is always opaque and is completely black when no media is opened; the desktop material is turned off in full screen, and the video, subtitles and hideable control bars are retained. When the system turns off transparency, uses high contrast, or does not support Desktop Acrylic, it will use the system/solid color fallback and will not automatically change your Windows settings. The independent capture settings window is still a normal dark interface.
 
-## 播放和参数
+## Playback and parameters
 
-1. 点“打开视频”或拖入 H.264/HEVC 视频；PNG/JPEG图片自动进入专业模式。Ctrl+O打开文件。空格在视频/主窗口焦点下播放、暂停；输入框保留正常输入。
-2. “超分辨率 · 4K”总开关配合算法选择器（DLSS SR 或 RTX 视频超分低/中/高/最高）。它将底图按比例放大到3840×2160范围，尺寸取偶数。16:9输出3840×2160；4:3输出2880×2160；已达到边界的画面跳过SR，避免拉伸。播放、图片保存和视频导出共用此尺寸规则。“实时NR档”保留该底图，约1080p内部NR的变化由GPU回填。状态显示输入、底图、NR、光流、FG与输出实际尺寸。
-3. NR模式选择器可选原生NR，性能成本更高，不承诺原生4K60。“补帧”配合2X/3X/4X选择，倍率表示每对源帧的总时间格数；无效生成或reset不会计作有效补帧。
-4. 增强、补帧设置均即时提交，不再有“应用”按钮。拖动滑条、输入合法数值或选择选项后，在真实帧边界生效；每次只提交当前字段。输入未完成或越界时继续使用上次有效值，离开输入框会恢复有效值。参数区滚轮只滚动页面，不调滑条或下拉框；进度、音量滑条同样禁用滚轮，预览画面的滚轮缩放保留。风格为0/1/2按钮，自动遮罩与UI修正为开/关按钮，当前选项高亮。连续参数仍支持精确数值输入。顶部常驻“还原默认”恢复整套内建增强/补帧参数，保留用户预设及窗口偏好。改尺寸/算法/光流可能有资源重建，实时提交不代表零耗时。
-5. 肤质结构、风格、自动遮罩、画面内UI修正属于实验参数。当前合成样本未观察到肤质/UI修正的像素变化，不能保证实际效果；风格和自动遮罩已观察到变化。
-6. 预设支持新建、复制当前、重命名、删除、设默认、恢复内建默认，保存在 `runtime_local/user-presets.v1`。配置损坏会保留原文件并报错，不静默覆盖。
-7. 光流三档为性能/平衡/质量；界面记录实际应用档。共享光流会拒绝指向画面外的位移，并按前后画面的亮度回投误差降低不可靠位移；这是估计校验，不能保证消除遮挡拖影。30/50/60模式用于识别内容节奏，不会把源时间轴重采样成指定帧率。静止画面不能确认较低内容帧率。
-8. 进度条定位，Space播放/暂停；F11、Alt+Enter、视频区域双击或全屏按钮切换，Esc退出全屏。全屏只展示铺满显示器的视频和字幕，控制条覆盖在底部；鼠标离开控制条并静止约1.6秒后，操作条与鼠标隐藏，移动鼠标会唤回。参数面板在全屏隐藏，退出恢复原窗口与模式。设备丢失会停止并报错，重新打开源恢复，不是无缝恢复。
+1. Click "Open Video" or drag in H.264/HEVC video; PNG/JPEG pictures automatically enter professional mode. Ctrl+O opens the file. Space plays and pauses under the focus of the video/main window; the input box retains normal input.
+2. "Super resolution resolution · 4K" master switch combined with algorithm selector (DLSS SR or RTX video super resolution low/medium/high/highest). It scales the base image to the 3840×2160 range, taking an even number of dimensions. 16:9 outputs 3840×2160; 4:3 outputs 2880×2160; pictures that have reached the boundary skip SR to avoid stretching. Playback, image saving, and video export share this size rule. "Real-time NR file" retains this basemap, and the changes in NR within approximately 1080p are backfilled by the GPU. The status shows input, basemap, NR, optical flow, FG and output actual size.
+3. The NR mode selector selects native NR, which has a higher performance cost and does not promise native 4K60. "Frame generation" cooperates with 2X/3X/4X selection, and the magnification represents the total time grid number of each pair of source frames; invalid generation or reset will not be counted as valid frame generation.
+4. Enhancements, frame generation settings are submitted instantly, there is no more "Apply" button. After dragging the slider, entering a legal value, or selecting an option, it takes effect at the real frame boundary; only the current field is submitted each time. When the input is incomplete or out of bounds, the last valid value will be used. Leaving the input box will restore the valid value. The scroll wheel in the parameter area only scrolls the page without adjusting the slider or drop-down box; the scroll wheel is also disabled for the progress and volume sliders, and the scroll wheel zoom of the preview screen is retained. The style is the 0/1/2 button, the automatic mask and UI correction is the on/off button, and the current option is highlighted. Continuous parameters still support precise numerical input. The resident "Restore Default" at the top restores the entire set of built-in enhancement/frame generation parameters, retaining user defaults and window preferences. Changing the size/algorithm/optical flow may require resource reconstruction, and real-time submission does not mean zero time consumption.
+5. Skin structure, style, automatic masking, and in-screen UI correction are experimental parameters. No pixel changes in skin texture/UI correction have been observed in the current synthetic sample, and the actual effect cannot be guaranteed; changes in style and automatic masking have been observed.
+6. Preset supports new creation, copy current, rename, delete, set default, restore built-in default, and save in `runtime_local/user-presets.v1`. If the configuration is damaged, the original file will be retained and an error will be reported, and it will not be overwritten silently.
+7. The third level of optical flow is performance/balance/quality; the interface records the actual application level. Shared optical flow will reject displacements that point outside the screen, and reduce unreliable displacements according to the brightness projection error of the front and rear screens; this is an estimation check and cannot guarantee the elimination of occlusion smear. 30/50/60 mode is used to identify content rhythm and will not resample the source timeline to the specified frame rate. Still footage does not confirm lower content frame rates.
+8. Progress bar positioning, Space play/pause; F11, Alt+Enter, double-click the video area or switch to full screen button, Esc to exit full screen. The full screen displays only the video and subtitles that fill the monitor, with the control bar covering the bottom; after the mouse leaves the control bar and remains stationary for about 1.6 seconds, the operation bar and mouse are hidden, and will be recalled when the mouse is moved. The parameter panel is hidden in full screen, and exiting restores the original window and mode. If the device is lost, it will stop and report an error. Reopen the source to restore. It is not a seamless recovery.
 
-## 图片尺寸与预览缩放
+## Image size and preview scaling
 
-图片支持竖图、长图和奇数尺寸。超出单张GPU纹理能力或较大面积的图片自动分块增强，保留完整尺寸用于PNG/JPEG保存；状态会标明分块NR，其上下文不等同整图NR。实际可用尺寸仍受解码器、内存与GPU能力限制。图片不运行光流或帧生成。
+Images support vertical, long and odd sizes. Pictures that exceed the texture capabilities of a single GPU or have a larger area are automatically segmented and enhanced, and the full size is retained for PNG/JPEG saving; the status will indicate segmented NR, and its context is not the same as the entire image NR. The actual available size is still limited by the decoder, memory and GPU capabilities. The image does not run optical flow or frame generation.
 
-专业模式：鼠标悬停画面后滚轮缩放（以鼠标位置为中心），按住中键拖动，右键恢复适应窗口。切回日常模式或打开新媒体时恢复适应窗口。缩放只影响预览，不重启增强，也不改变保存/导出尺寸。大图缩放从完整增强结果取景。
+Professional mode: hover the mouse over the screen and use the scroll wheel to zoom (centered on the mouse position), hold down the middle button and drag, and right-click to restore the fit window. Restore adaptation window when switching back to daily mode or opening new media. Scaling only affects the preview, does not restart enhancement, and does not change save/export dimensions. Big picture zoom from full enhanced result framing.
 
-## 手动保护画面中的 UI / 字幕
+## Manually protect in-screen UI/subtitles
 
-专业模式 → 增强 → “框选区域”，在画面上按住左键拖动，最多保存4个区域；Esc取消当前框选，“清除区域”删除全部。保护区域随画面坐标缩放，可随预设保存；切换媒体来源会清空，避免把上个画面的框误用到新内容。
+Professional mode → Enhance → "Frame selection area", hold down the left button on the screen and drag to save up to 4 areas; Esc cancels the current frame selection, and "Clear area" deletes all. The protected area scales with the screen coordinates and can be saved with the preset; it will be cleared when switching media sources to avoid misuse of the frame of the previous screen for new content.
 
-“NR保护区域”仅抑制这些区域的NR改动，框内的背景也会一起保留。它不是自动识别HUD，也不保证SR超分或帧生成不改变该区域。合成动态背景、固定HUD和字幕更替已做像素验证；自然素材效果仍需观察。原有“UI修正 · 未证实”是模型实验参数，与手动保护不同；私有UI资源尚未接入产品。
+"NR protection area" only suppresses NR changes in these areas, and the background within the frame will also be retained. It does not automatically recognize the HUD, nor does it guarantee that SR super resolution or frame generation does not alter this area. The synthetic dynamic background, fixed HUD and subtitle replacement have been pixel verified; the effect of natural material still needs to be observed. The original "UI correction · unconfirmed" is a model experimental parameter, which is different from manual protection; private UI resources have not yet been connected to the product.
 
-## 对比、性能与诊断
+## Comparison, performance and diagnostics
 
-- 专业模式按住V或“按住原图”临时查看原图；可用“原图/增强切换”和“分屏拖动”，并选择输入原画或增强前底图作为参考。对比显示同一源帧的GPU参考，生成帧没有天然原图时明确使用真实帧对比。
-- “性能/诊断”中GPU timestamp与CPU解码、提交、等待、Present分开。实际提交频率不等同物理屏幕扫描；没有测到的项目显示未测，不以源帧率乘倍率代替。
-- 诊断包括真实失败码、阶段/尺寸/帧身份与运行时标识；相同问题合并计数、固定上限。复制前可预览脱敏文本；不自动上传任何内容。
-- 同名 UTF-8/UTF-16LE `.srt` 在FG后的透明字幕层显示；字幕按钮可开关、载入外部SRT或调整字号。暂不解码内嵌字幕，也不烧录字幕进导出文件。
-- 音量与静音只控制Veyra自己的音频，不修改Windows总音量。无音轨时控件禁用。采集音量依设备图是否提供音频控制，实际能力会反馈。
+- In professional mode, press and hold V or "press and hold the original image" to temporarily view the original image; you can use "original image/enhanced switching" and "split-screen drag", and choose to input the original image or the base image before enhancement as a reference. The comparison shows the GPU reference of the same source frame, and explicitly uses the real frame comparison when the generated frame does not have a native original image.
+- In "Performance/Diagnosis", GPU timestamp is separated from CPU decoding, submission, waiting, and Present. The actual submission frequency is not equivalent to physical screen scanning; items that have not been measured are displayed as unmeasured and are not replaced by the source frame rate multiplier.
+- Diagnostics include true failure code, stage/size/frame identity and runtime identification; same issue merge count, fixed upper limit. Desensitized text can be previewed before copying; no content is automatically uploaded.
+- Same name UTF-8/UTF-16LE `.srt` The transparent subtitle layer behind the FG is displayed; the subtitle button can be used to switch, load external SRT or adjust font size. Embedded subtitles are not decoded yet, nor are subtitle import and export files burned.
+- Volume and mute only control Veyra's own audio and do not modify the total Windows volume. The control is disabled when there is no audio track. The capture volume depends on whether audio control is provided according to the device diagram, and the actual capabilities will be reported back.
 
-## 图片与视频导出
+## Image and video export
 
-- 专业模式“导出”页的“保存当前图片 / 视频帧”保存当前真实源帧的增强PNG/JPEG。不会覆盖已有文件。
-- Ctrl+E进入专业导出页。选择新MP4路径和H.264/HEVC后启动独立作业，观看继续。启动时冻结完整已应用设置；后续播放器调参不改变该作业。实时NR档不降低导出分辨率，4K输入默认原生4K NR。编码使用D3D12 NVENC input/fence，CPU只接压缩码流。
-- 页内提供暂停、继续、取消及“优先观看”。优先观看在完整源帧之间给导出让出时间，保留全部源帧；同一GPU仍可能争用，不保证所有4K组合同时实时。封装/验证期间不能暂停，只有子进程确认成功才显示100%。
-- 可查看作业ID、冻结设置版本、源帧、有效生成、CFR占位与编码计数。日常模式也显示任务状态入口，点击返回专业导出页。
-- 默认保留第一条可封装MP4的音轨；不兼容编码明确拒绝，不静默丢音轨。无多音轨选择或音频转码。
-- CFR输出支持2X/3X/4X；缺失/无效生成及尾部保持帧明确记为Hold。先采样最多120帧时间戳，只存元数据，再从头读取导出；全程继续验证时间轴，不均匀时间戳会拒绝。
-- 对量化短片，原始精确帧率可能无法唯一推断；优先使用与时间戳一致的标准标称帧率，否则选择一致的标准候选，再尝试非标准标称帧率，日志记录声明值和候选值。不宣称恢复了唯一原始帧率。
-- 播放器“停止”只停止当前来源；导出通过专业页“取消导出”取消。正常退出时如果有活跃作业，会提示取消并退出或返回继续。已产生的 `.partial` 保留诊断，不改名成成功文件。预检查即失败时可能还没创建partial。重新导出使用新名称，不支持断点续编。
+- "Save current picture/video frame" on the "Export" page of professional mode saves an enhanced PNG/JPEG of the current real source frame. Existing files will not be overwritten.
+- Ctrl+E enters the professional export page. Start a standalone job after selecting the new MP4 path and H.264/HEVC and watch continues. Freezes all applied settings at startup; subsequent player parameter adjustments will not change the job. Real-time NR files do not reduce the export resolution, and 4K input defaults to native 4K NR. The encoding uses D3D12 NVENC input/fence, and the CPU only receives the compressed code stream.
+- Pause, resume, cancel and "priority viewing" are provided on the page. Priority viewing gives export time between complete source frames, retaining all source frames; contention may still occur on the same GPU, and there is no guarantee that all 4K combinations will be live at the same time. The encapsulation/verification period cannot be paused, and 100% will be displayed only when the child process is confirmed successfully.
+- You can view the job ID, freeze setting version, source frame, valid generation, CFR placeholder and encoding count. The daily mode also displays the task status entry. Click to return to the professional export page.
+- The first audio track that can be encapsulated in MP4 is retained by default; incompatible encodings are explicitly rejected and audio tracks are not lost silently. No multi-track selection or audio transcoding.
+- CFR output supports 2X/3X/4X; missing/invalid generation and tail hold frames are clearly marked as Hold. First sample up to 120 frame timestamps, save only the metadata, and then read and export from the beginning; continue to verify the timeline throughout the entire process, uneven timestamps will be rejected.
+- For quantized clips, the original exact frame rate may not be uniquely inferred; preferentially use a standard nominal frame rate that is consistent with the timestamp, otherwise choose a consistent standard candidate, and then try non-standard nominal frame rates, log record declaration values, and candidate values. No claim is made that the only original frame rate is restored.
+- Player "Stop" only stops the current source; the export is canceled via "Cancel Export" on the professional page. If there are active jobs during normal exit, you will be prompted to cancel and exit or return to continue. generated `.partial` Keep the diagnostics without renaming them into success files. The partial may not have been created when the pre-check failed. Re-export uses a new name and does not support breakpoint continuation.
 
-## 采集卡与边界
+## capture card and border
 
-日常模式直接点底部“采集”图标，专业模式点左侧采集图标，选择真实视频设备、实际格式和HDMI音频输入。先NR开、FG关检查视频声音，再选补帧倍率。补帧需要等待下一源帧，不能消除采集卡固有延迟。当前修复版本的实卡验收由用户完成，本轮未占用采集卡。
+In daily mode, directly click the "capture" icon at the bottom. In professional mode, click the capture icon on the left to select the real video device, actual format and HDMI audio input. First check the video sound with NR on and FG off, and then select the frame generation magnification. Frame generation requires waiting for the next source frame and cannot eliminate the inherent latency of the capture card. The actual card acceptance of the current repair version is completed by the user, and the capture card is not occupied in this round.
 
-平台为Windows x64/NVIDIA/SDR，4K视频为当前主要验证范围；图片支持不同长宽与大图分块，仍受内存和GPU资源限制；HDR不支持。Depth provider未实现，当前为NVOF motion + confidence门控，不等同游戏原生深度/运动向量。短测不证明长期稳定、所有采集卡兼容或画质优于其他产品。实际屏幕扫描/光子延迟、多屏物理DPI穿越尚未测量。发布采用用户授权的实验Runtime Pack；SDK/runtime仍不得进入源码，当前本机修复未更新远端Release。
+The platform is Windows x64/NVIDIA/SDR, and 4K video is the current main verification scope; images support different lengths and widths and large image tiles, which are still limited by memory and GPU resources; HDR is not supported. Depth provider is not implemented, currently it is NVOF motion + confidence gating, which is not equivalent to the game's native depth/motion vector. Short testing does not prove long-term stability, compatibility with all capture cards, or superior image quality to other products. Actual screen scan/photon latency, multi-screen physical DPI traversal has not been measured. Release an experimental Runtime Pack using user authorization; SDK/runtime is still not allowed to enter the source code, and the current local fix has not updated the remote Release.
 
-窗口尺寸、位置、音量、字幕等保存在独立UI偏好中；只保存成功应用的画质。损坏的原配置保留，不静默覆盖。程序每次重启仍默认日常模式。
+Window size, position, volume, subtitles, etc. are saved in independent UI preferences; only successfully applied image quality is saved. The damaged original configuration is retained and not silently overwritten. The program still defaults to daily mode every time it is restarted.
 
-本轮底栏和选择器修复见 `docs/UI_CONTROLS_V4_DELIVERY_2026-09-08.md`。此前真实毛玻璃、全屏及NR/SR修复见 `docs/UI_REPAIR_V3_DELIVERY_2026-09-08.md`，历史双模式结果见 `docs/UI_DUAL_MODE_DELIVERY_2026-09-08.md`，底层既有修复见 `docs/REPAIR_V2_DELIVERY_2026-09-08.md`。测试限制为每次最多300秒，历史累计时间仅作报告。
+See bottom bar and selector fixes for this round `docs/UI_CONTROLS_V4_DELIVERY_2026-09-08.md`. See previous real frosted glass, full screen and NR/SR restorations `docs/UI_REPAIR_V3_DELIVERY_2026-09-08.md`, the historical dual-mode results are shown in `docs/UI_DUAL_MODE_DELIVERY_2026-09-08.md`, the bottom layer has already been repaired. `docs/REPAIR_V2_DELIVERY_2026-09-08.md`. The test is limited to a maximum of 300 seconds each time, and the historical accumulated time is only reported.
 
 
-## 2026-09-09 当前交接
+## 2026-09-09 Current handover
 
-最新交接见 [HANDOFF_2026-09-10.md](HANDOFF_2026-09-10.md)。RTX Video SR已接入共享管线；专业模式补帧页可切换DLSS或XeSS。FRUC 已从产品移除，旧FRUC预设迁移为DLSS并保留倍率，旧XeSS预设仍是XeSS；新保存的v8预设不供旧版本读取。播放器时间戳支持到1000fps，实际吞吐取决于尺寸/处理链/硬件；已测256×144无增强约999fps，不是4K千帧保证。实时状态区显示真实产出与各链路计时，软件首尾延迟不等于HDMI到屏幕发光时间。诊断预览包含近期有界事件轨迹。USB3Video实卡曾测1080p60与4K18；设备未公开1440p格式，不人为伪造模式。
+See you in the latest handover [HANDOFF_2026-09-10.md](HANDOFF_2026-09-10.md). RTX Video SR has been connected to the shared pipeline; the professional mode frame generation page can switch DLSS or XeSS. FRUC has been removed from the product. The old FRUC presets are migrated to DLSS and retain the magnification. The old XeSS presets are still XeSS; the newly saved v8 presets are not readable by the old version. The player timestamp supports up to 1000fps, and the actual throughput depends on the size/processing chain/hardware; measured 256×144 without enhancement is about 999fps, which is not a 4K thousand-frame guarantee. The real-time status area displays the real output and timing of each link. The first and last delays of the software are not equal to the HDMI to screen lighting time. The diagnostic preview contains recent bounded event trajectories. The USB3Video real card has tested 1080p60 and 4K18; the device does not disclose the 1440p format and does not artificially forge the mode.

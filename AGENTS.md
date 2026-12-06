@@ -1,60 +1,60 @@
-# Veyra Agent 执行规则
+# Veyra Agent Execution Rules
 
-更新：2026-11-19。当前任务为整合各功能与修复至本地 main，版本源码 2.2.0。用户要求本轮先不构建。旧规则全文在[归档](docs/history/rules/AGENTS_before_main_2026-11-18.md)，其中带日期的施工树、版本与授权属于当时记录，不能覆盖用户后续指令。
+Updated: 2026-11-19. The current task is to integrate various functions and fixes into the local main, version source code 2.2.0. The user requested not to build this round yet. The full text of the old rules is in [Archive](docs/history/rules/AGENTS_before_main_2026-11-18.md), the construction tree, version and authorization with date belong to the record at that time and cannot overwrite the user's subsequent instructions.
 
-## 入口与当前状态
+## Entrance and current status
 
-- 唯一主线源码：`E:/项目/Veyra/worktrees/main-claude-anr-20261113`，分支`main`。桌面旧工程保留共用`.git`与未提交工作，不能按旧副本删除。
-- 历史 PS5 SDR 修复构建/验证任务：`codex-ps5-sdr-code-values-20261119`，目录分别为`E:/项目/Veyra/{build,tests,logs,reports,tmp}/codex-ps5-sdr-code-values-20261119`。主线已包含完整处理后虚拟摄像机及Claude协议2/有序送帧/OBS节拍修复；实际验证结果以[本轮记录](docs/PS5_SDR_CODE_VALUES_2026-11-19.md)及外部FINAL回执为准。
-- 公开发行版本仍为 2.1.9。本地整合记录见 [当前状态](docs/CURRENT_STATUS.md) 和 WORKLOG。11月17日虚拟摄像机附加包的既有发布记录见WORKLOG；八项PR已按先前授权推送；当前PS5截图修复不新增push/Release/代发消息或关机授权。
-- 先读[当前状态](docs/CURRENT_STATUS.md)、[开发验证](docs/DEVELOPMENT.md)、任务对应计划/记录及[WORKLOG](docs/WORKLOG.md)，按需查[历史索引](docs/history/INDEX.md)。不要重新执行旧Loop、STOP、控制哈希或旧UI-only scope guard来阻塞后续已授权工作。
+- The only mainline source code:`E:/项目/Veyra/worktrees/main-claude-anr-20261113`, branch`main`. Keep old desktop projects for sharing`.git`With uncommitted work, old copies cannot be deleted.
+- Historical PS5 SDR fix build/verification tasks:`codex-ps5-sdr-code-values-20261119`, the directories are respectively`E:/项目/Veyra/{build,tests,logs,reports,tmp}/codex-ps5-sdr-code-values-20261119`. The main line already includes the fully processed virtual camera and Claude protocol 2/ordered frame sending/OBS beat repair; the actual verification results are based on [Record of this round](docs/PS5_SDR_CODE_VALUES_2026-11-19.md)and external FINAL receipt shall prevail.
+- The public release version remains 2.1.9. Local integration records are available in [Current Status](docs/CURRENT_STATUS.md) and WORKLOG. The existing release record of the virtual camera add-on package on November 17 can be found in WORKLOG; eight PRs have been pushed according to previous authorization; the current PS5 screenshot repair does not add push/Release/message or shutdown authorization.
+- Read first [current status](docs/CURRENT_STATUS.md),[development verification](docs/DEVELOPMENT.md), task corresponding plan/record and [WORKLOG](docs/WORKLOG.md), check on demand [Historical Index](docs/history/INDEX.md). Do not re-execute old loops, STOPs, control hashes, or old UI-only scope guards to block subsequent authorized work.
 
-## 工作纪律
+## work discipline
 
-1. 不说谎，不迎合；把事实、推断、历史结果、本次测试和用户反馈分开。提交FPS不是物理刷新率或屏幕端到端延迟，未测硬件不宣称通过。交付前做对抗式自审。
-2. 开工检查git状态、工作树、分支、进程和适用规则。不覆盖未提交内容，不停止用户进程，不抢采集卡/主机连接。保留已确认的用户设置。
-3. 单Agent；构建并发最多2、单次≤900秒，每个测试≤300秒。按改动运行有意义的相关检查，失败保留证据。
-4. 测试使用私有data-dir/log/缓存。TEMP/TMP只对子进程设置；不改全局环境、真实配置、驱动、凭据、运行库或模型。
-5. 以最小职责边界修复，不顺手重写全工程。结构整理保留接口、配置编号/格式、默认值、信号和处理行为。UI统计33ms/状态250ms刷新、GPU默认高、VFG自动调控默认关等既定决定不擅自改变。
-6. 不发送跨会话/邮件/群消息，不评论/关闭issue，不push/Release或关机，除非用户当前明确要求。系统组件更新交由Windows管理员确认，不自动批准UAC或更改系统授权策略。
+1. No lying, no pandering; separate facts, inferences, historical results, this test, and user feedback. Submitting FPS is not about physical refresh rate or screen end-to-end latency, and untested hardware does not claim passing. Conduct confrontational self-review before delivery.
+2. Start work to check git status, work tree, branches, processes and applicable rules. Do not overwrite uncommitted content, do not stop user processes, do not grab capture card/host connection. Confirmed user settings are retained.
+3. Single Agent; the maximum number of concurrent builds is 2, a single time of ≤900 seconds, and each test of ≤300 seconds. Run meaningful relevant checks on changes and retain evidence of failures.
+4. Testing uses private data-dir/log/cache. TEMP/TMP is only set for child processes; it does not change the global environment, real configuration, drivers, credentials, runtime libraries or models.
+5. Repair with minimal responsibility boundaries without rewriting the entire project. Structural grooming preserves interfaces, configuration numbers/formats, default values, signals and processing behavior. UI statistics refresh in 33ms/status in 250ms, GPU default high, VFG automatic regulation default off and other established decisions cannot be changed without authorization.
+6. Do not send cross-session/email/group messages, do not comment/close issues, do not push/Release or shut down unless explicitly requested by the user. System component updates are submitted to the Windows administrator for confirmation, and UAC is not automatically approved or system authorization policies are changed.
 
-## 路径、保全与清理
+## Paths, preservation and cleanup
 
-- 所有新构建、测试、下载、诊断、临时、打包和解压产物在`E:/项目/Veyra/{build,tests,logs,reports,tmp,downloads,deps,test-packages,releases,verify,archives,worktrees}`对应任务中。源码/受控脚本文档进源码树；不要向桌面、Downloads、C盘或系统Temp新增研发产物。
-- 依赖实体：`E:/项目/Veyra/deps/core`；Qt：`E:/项目/Veyra/deps/qt/6.8.3/msvc2022_64`。`C:/veyra-deps`及`deps/core/qt-veyra`仅兼容Junction，保留入口，不重建C盘依赖；其他根见`E:/项目/Veyra/deps/DEPENDENCY_ROOTS.json`。
-- 正式包/对应源码保留2.0.7及以后已发布原件。2.1.9原ZIP与虚拟摄像机附加ZIP分别保留；不要把测试manifest写进发行供体。
-- 编辑硬链接stage必须新建文件后原子替换，禁止原地写穿供体。手工stage必须同步本次build的全部着色器并独立核验SHA。
-- 清理先验证绝对路径、父链reparse、进程、文件身份和恢复清单。分支归档保留tip映射及通过verify的bundle；只移除已合main、干净、无本地专用文件/连接且未在用的工作树。不强制删除脏树、唯一素材/配置、依赖、共用Git或许可对应源码。
-- Lecram两线继续暂停，AverMedia未完成诊断及原生音频驱动原型保留隔离，不因“整理分支”恢复产品功能。旧脏树的已收录快照不重复合并。
-- 已安装摄像机的`C:/Program Files/VeyraVirtualCamera`是实际系统组件安装位置，不能当研发垃圾删除；更换协议需明确更新组件，不把旧模块黑屏误判为新引擎失败。
+- All new build, test, download, diagnostic, staging, packaging and unpacking products in`E:/项目/Veyra/{build,tests,logs,reports,tmp,downloads,deps,test-packages,releases,verify,archives,worktrees}`Corresponding task. Source code/controlled script documents into the source tree; do not add R&D products to the desktop, Downloads, C drive or system Temp.
+- Dependent entities:`E:/项目/Veyra/deps/core`; Qt: `E:/项目/Veyra/deps/qt/6.8.3/msvc2022_64`. `C:/veyra-deps`and`deps/core/qt-veyra`It is only compatible with Junction, retains the entry, and does not rebuild C drive dependencies; see other roots.`E:/项目/Veyra/deps/DEPENDENCY_ROOTS.json`. 
+- The official package/corresponding source code retains the original version released in 2.0.7 and later. 2.1.9 The original ZIP and the virtual camera's additional ZIP are kept separately; do not write the test manifest into the distribution donor.
+- When editing a hard link stage, you must create a new file and then replace it atomically, and it is prohibited to write through the donor in place. The manual stage must synchronize all shaders in this build and independently verify the SHA.
+- Cleaning first verifies the absolute path, parent chain reparse, process, file identity and recovery list. The branch archive retains the tip mapping and the bundles that passed the verify; only the working tree that has been merged with main, is clean, has no local special files/connections and is not in use is removed. Do not forcefully delete dirty trees, unique materials/configurations, dependencies, shared Git or licensed source code.
+- Lecram's two lines continue to be suspended, AverMedia's unfinished diagnosis and native audio driver prototype remain isolated, and product functions will not be restored due to "organizing branches". Collected snapshots of old dirty trees are not merged again.
+- Cameras installed`C:/Program Files/VeyraVirtualCamera`It is the actual installation location of system components and cannot be deleted as R&D garbage; when replacing the protocol, it is necessary to clearly update the components, so as not to misjudge the black screen of the old module as a failure of the new engine.
 
-## 产品与实现合同
+## Product and Implementation Contract
 
-- Windows x64、C++20、D3D12、Qt/QML，直接NGX，不另接Streamline。播放/采集/图片与视频导出共享增强逻辑、颜色、Guidance和reset。
-- 采集卡和普通视频只有最终像素。估算光流/深度不等于游戏原生输入；A/B插帧需要B真正到达，不能把采集固有延迟当免费未来帧。
-- 保留既有默认图与已授权的实时NR→SR路径，FG在效果之后，OSD/字幕遵守现有叠加合同。导出、暂停单帧和图片不得套用实时预览丢帧策略。
-- 所有输入显式解析range/matrix/transfer，统一工作纹理；sink只做一次输出转换。HDR代理增强和原生HDR模型推理分开表述。
-- seek/转场/PTS断点/capture drop/resize/切源/暂停恢复/device lost显式reset；队列与历史有界。不伪造PTS、静音或放宽告警掩盖欠速。
-- 正常增强/视频导出不得新增像素回读、逐pass CPU fence等待或无界队列。虚拟摄像机是已明确授权的兼容输出边界：开启时才运行GPU NV12转换/有界异步回读及共享队列，不使渲染线程等待消费者；摄像机视频与音频单独处理，XeSS显示端生成帧不冒充图内输出。
-- Guidance遵守current→previous、post-SR workingExtent像素单位，低置信度衰减；depth/confidence格式、资源状态和NGX参数沿用既有合同。
-- RAII与逆序释放、受限绝对路径加载、HRESULT/NGX错误、尺寸/格式及GPU计时日志保持。Smooth Motion由用户自行管理，不改驱动，不把其生成帧冒充软件录制输出。
-- **AMD VFG 与 NVIDIA VFG 严禁混用（永久规则）**：AMD 显卡（`VendorId == 0x1002`）专属 DirectML + HLSL 补帧后端（`FrameGenerationBackend::AmdVfg` / `pipeline::VfgAmdDmlBackend` / `HardwareEffect::AmdVfg`）仅限 AMD 显卡使用；NVIDIA 显卡（`VendorId == 0x10DE`）必须继续维持原版原生 CUDA VFG（`FrameGenerationBackend::Vfg` / `pipeline::VfgBackend` / `HardwareEffect::Vfg`）。严禁将 NVIDIA 显卡路由、回退或混用到 DirectML VFG，亦严禁在 AMD 显卡上调用原生 CUDA VFG；五层门控（`EffectAvailability` / UI 能力扫描 / `GraphDescription` & `ExportFeaturePolicy` / `EnhanceGraph::initAmdVfg` / `VfgAmdDmlBackend::initialize`）不得削弱或绕过。详见 `docs/AMD_VFG_DML_2026-12-02.md`。
-- **60/120 Hz 固定刷新补帧节奏、真实上屏 1% Low 与防丢帧铁律（永久规则）**：
-  1. **真实上屏硬门槛（以物理上屏为准，不以提交 1% Low 替代）**：60/120 Hz 固定刷新「自动同步」开启实时补帧时，必须**同时**满足：(a) **真实上屏零丢帧 / 零“重复 1 帧 + 顶掉 1 帧”振荡**（`dP > availableRefreshes == 0`、`dR >= 3 == 0`；59.94@60 Hz 仅允许数学频差单刷重复约 1 次/16.68 s，同频 60.00@60 Hz 接近 0）；(b) **真实上屏 1% Low（10 s p99）达标**（60 Hz 下 ≥ 55 fps，120 Hz 下 ≥ 110 fps；严禁放任固定刷新振荡退回 30/60 fps 上屏卡顿）；(c) **端到端上屏延迟不高于基线（≤ +1.0 ms）**。
-  2. **界面三项指标契约**：界面默认展示 **提交帧 + 上屏帧 + 1% Low 帧**，其中 **1% Low 严格取自真实 DXGI 上屏 1% Low**，严禁回退或冒充为提交 1% Low；在允许撕裂（Tearing）或 XeSS 接管等无 DXGI 上屏统计的模式下，1% Low 如实显示 `—`。
-  3. **受保护核心机制（未经真实上屏实测对比严禁删改 / 绕过）**：
-     - `DisplayLockedPacing`（`include/veyra/engine/DisplayLockedPacing.h`）：仅在 `DisplayLockedPacing::eligible()` 严格范围内启用（自动同步、固定刷新、非 VRR、非自定义上限、非 XeSS 接管、实测周期 = 标称 ±2%、输出间隔 0.9–2.6 刷新、窗口 ≥ 3 ms；240/320 Hz 自动不启用）；保留有界对称释放 `safeReleaseFor`（仅在截止时刻落入 latch 危险区时提前，不无条件压至上一刷新起始）、`kHardMiss100ns` 物理错过阈值、起步锚定宽限 `kAnchorFrames`、非整数 pulldown 保护与 `LockEarlyAllowance`。
-     - `EngineController` 预拷贝（`prepareAhead`）在补帧与真实帧统一生效，不得只对真实帧开而遗漏生成帧。
-     - `PresentSink` 非棘轮化 latch 校准（`latchMs_` 仅从真实 `[0.5, 2.0]` ms 上屏向下收紧，严禁每帧累加向上漂移）与亚刷新周期 DXGI 真实上屏监控（`ScanoutMonitor` / `ScanoutTelemetryTracker`）。
-     - `VfgBackend` 4X 混合档高档中间帧后 1 ms GPU 让出（`subframeYieldMs` / `VEYRA_TEST_VFG_SUBFRAME_YIELD_MS`）。
-  4. **修改强制门禁**：任何改动涉及上述四个文件 / 模块或其调度路径时，**必须**跑通 `ctest -R veyra_live_timing`（含 40 秒面板真实上屏仿真 + 同频相位扫频 + 资格门控 + 真实上屏统计单测）以及 `scripts/acceptance/frame-pacing-60hz-gate.py` 门禁验收并保留实测证据，方允许合并。
+- Windows x64, C++20, D3D12, Qt/QML, directly NGX without connecting to Streamline. Play/capture/picture and video export share enhanced logic, color, guidance and reset.
+- capture card and regular video only have final pixels. Estimating optical flow/depth is not equal to the game's native input; A/B frame interpolation requires B to actually arrive, and the inherent delay of capture cannot be regarded as free future frames.
+- Keep the existing default image and authorized real-time NR→SR path, FG after effects, OSD/subtitles comply with the existing overlay contract. Exporting, pausing single frames and images must not apply the real-time preview dropped frames policy.
+- All inputs are explicitly parsed for range/matrix/transfer, and the working texture is unified; sink only performs one output conversion. HDR proxy enhancement and native HDR model inference are expressed separately.
+- seek/transition/PTS breakpoint/capture drop/resize/cut source/pause recovery/device lost explicit reset; queue and history are bounded. Do not fake PTS, mute or relax alarms to cover up underspeed.
+- Normal enhancement/video export must not add pixel readbacks, pass-by-pass CPU fence waits, or unbounded queues. The virtual camera is a compatible output boundary that has been explicitly authorized: GPU NV12 conversion/bounded asynchronous readback and shared queue are run only when turned on, without making the rendering thread wait for consumers; camera video and audio are processed separately, and the XeSS display end generates frames without pretending to be in-image output.
+- Guidance complies with current→previous, post-SR workingExtent pixel units, low confidence attenuation; depth/confidence format, resource status and NGX parameters follow the existing contract.
+- RAII with reverse release, restricted absolute path loading, HRESULT/NGX errors, size/format and GPU timing log retention. Smooth Motion is managed by the user without changing the driver, and does not use the generated frames to pretend to be software recording output.
+- **AMD VFG and NVIDIA VFG are strictly prohibited from being mixed together (permanent rule)**: AMD graphics card (`VendorId == 0x1002`) Exclusive DirectML + HLSL frame generation backend (`FrameGenerationBackend::AmdVfg` / `pipeline::VfgAmdDmlBackend` / `HardwareEffect::AmdVfg`) for AMD graphics cards only; NVIDIA graphics cards (`VendorId == 0x10DE`) must continue to maintain the original native CUDA VFG (`FrameGenerationBackend::Vfg` / `pipeline::VfgBackend` / `HardwareEffect::Vfg`). It is strictly prohibited to route, fallback, or mix NVIDIA graphics cards into DirectML VFGs, and it is strictly prohibited to call native CUDA VFGs on AMD graphics cards; five-layer gating (`EffectAvailability` /UI capability scan/ `GraphDescription` & `ExportFeaturePolicy` / `EnhanceGraph::initAmdVfg` / `VfgAmdDmlBackend::initialize`) may not be weakened or bypassed. See details `docs/AMD_VFG_DML_2026-12-02.md`. 
+- **60/120 Hz fixed refresh frame generation rhythm, real on-screen 1% Low and anti-dropped frames iron law (permanent rules)**:
+  1. **Real on-screen hard threshold (subject to physical on-screen, not replaced by submitting 1% Low)**: 60/120 Hz fixed refresh "automatic synchronization" When real-time frame generation is turned on, it must ** simultaneously ** satisfy: (a) **Real on-screen zero dropped frames / zero "repeat 1 frame + drop 1 frame" oscillation** (`dP > availableRefreshes == 0`, `dR >= 3 == 0`; 59.94@60 Hz only allows the mathematical frequency difference single brush to be repeated about 1 time/16.68 s, and the same frequency 60.00@60 Hz is close to 0); (b) **Real on-screen 1% Low (10 s p99) meets the standard** (≥ 55 fps at 60 Hz, ≥ 110 fps at 120 Hz; it is strictly prohibited to allow fixed refresh oscillation to return 30/60 fps on-screen stutter); (c) **End-to-end on-screen latency is no higher than baseline (≤ +1.0 ms)**.
+  2. **Interface Three Indicators Contract**: The interface displays by default **Submit frame + on-screen frame + 1% Low frame**, of which **1% Low is strictly taken from the real DXGI on-screen 1% Low**. It is strictly prohibited to fall back or pretend to be submitted 1% Low; in modes that allow tearing or XeSS takeover without DXGI on-screen statistics, 1% Low is displayed truthfully `—`. 
+  3. **Protected core mechanism (deletion/bypassing without real on-screen actual test comparison is strictly prohibited)**:
+     - `DisplayLockedPacing` (`include/veyra/engine/DisplayLockedPacing.h`): only in `DisplayLockedPacing::eligible()` Enabled within strict range (auto-sync, fixed refresh, non-VRR, non-custom capped, non-XeSS takeover, measured period = nominal ±2%, output interval 0.9–2.6 refresh, window ≥ 3 ms; 240/320 Hz automatic not enabled); bounded symmetric release retained `safeReleaseFor`(It will only be advanced when the deadline falls into the latch danger zone, and will not be unconditionally pressed to the start of the previous refresh),`kHardMiss100ns` Physical miss threshold, starting anchoring grace `kAnchorFrames`, non-integer pulldown protection and `LockEarlyAllowance`. 
+     - `EngineController` precopy (`prepareAhead`) takes effect uniformly in frame generation and real frames, and must not be enabled only for real frames and omit generated frames.
+     - `PresentSink` Non-ratcheting latch calibration (`latchMs_` only from the truth `[0.5, 2.0]` ms on-screen tightens downwards, and it is strictly prohibited to accumulate upward drift per frame) and sub-refresh cycle DXGI real on-screen monitoring (`ScanoutMonitor` / `ScanoutTelemetryTracker`). 
+     - `VfgBackend` 1 ms GPU yield after 4X hybrid high-end intermediate frames (`subframeYieldMs` / `VEYRA_TEST_VFG_SUBFRAME_YIELD_MS`). 
+  4. **Modify mandatory access control**: Any changes involving the above four files/modules or their scheduling paths must be run through `ctest -R veyra_live_timing`(Including 40-second panel real on-screen simulation + same-frequency phase sweep + qualification gating + real on-screen statistical single test) and `scripts/acceptance/frame-pacing-60hz-gate.py` Only after the access control is accepted and the actual measurement evidence is retained can the merger be allowed.
 
-## 来源、运行组件与交付
+## Source, operational components and delivery
 
-- 专有SDK、DLL、模型、头文件、LIB、抓帧、凭据与配置不进源码Git/LFS/资源/base64。不得修改、重签名、伪装或从游戏/驱动缓存提取二进制。
-- 用户可自行替换DLL；软件不以固定hash或签名锁拒绝替换，但默认发行组件必须按2.1.9及本轮明确批准的来源/manifest/许可证逐文件审计。不自动扩大公开分发范围；ANR Beta资产仍排除公开包。
-- 保留真实patched FFmpeg及对应源码、补丁与许可：PS5 H.264 slices256、dav1d和压缩PGS所需zlib，不退回未打补丁底包。
-- 成熟且许可证兼容的开源实现优先适配；保留来源仓库、固定提交、许可证、逐文件修改说明。OBS/libdshowcapture摄像机来源在THIRD_PARTY_NOTICES与UPSTREAM.json。ReShade/RenoDX add-on不进主线或运行包；含Chiaki组合遵守AGPLv3及其OpenSSL例外。
-- 用户确认分发的BGM只在运行包media目录，不进源码Git或源码ZIP。保留其独立notice与manifest。
-- README/Release双二维码并排各width220、用户指定主页与零起点教程保持；编辑发布资产仍需本轮授权。
-- 本次记录写实际命令、结果、失败/修复、路径、空间及未验范围；不能把接口桩、同帧重复或理论FPS当完成证明。
+- Proprietary SDKs, DLLs, models, header files, LIBs, frame captures, credentials and configurations are not included in the source code Git/LFS/resources/base64. Binaries may not be modified, re-signed, disguised or extracted from game/driver caches.
+- Users can replace DLLs by themselves; the software does not refuse replacement with fixed hashes or signature locks, but the default release components must be audited file by file according to 2.1.9 and the source/manifest/license explicitly approved in this round. Public distribution is not automatically expanded; ANR Beta assets are still excluded from public packages.
+- Keep the real patched FFmpeg and the corresponding source code, patches and licenses: PS5 H.264 slices256, dav1d and zlib required for compressed PGS, and do not return unpatched base packages.
+- Mature and license-compatible open source implementations are prioritized for adaptation; source repositories, fixed submissions, licenses, and file-by-file modification instructions are retained. OBS/libdshowcapture camera sources are in THIRD_PARTY_NOTICES and UPSTREAM.json. The ReShade/RenoDX add-on is not included in the mainline or runtime packages; the Chiaki package complies with AGPLv3 and its OpenSSL exception.
+- The user confirms that the distributed BGM is only in the media directory of the running package and does not enter the source code Git or source code ZIP. Keep its independent notice and manifest.
+- The README/Release double QR codes are arranged side by side with width 220 each, the user-specified homepage and the starting point tutorial are maintained; editing and publishing assets still requires authorization in this round.
+- This record contains actual commands, results, failures/repairs, paths, spaces, and untested ranges; interface stubs, same-frame duplication, or theoretical FPS cannot be regarded as proof of completion.

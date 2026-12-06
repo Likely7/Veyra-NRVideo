@@ -1,186 +1,186 @@
-# PS5 手柄控制 + 采集卡画面：2.0.x 适配方案 2026-10-14（Claude）
+# PS5 controller control + capture card screen: 2.0.x adaptation plan 2026-10-14 (Claude)
 
-> 状态：**已按方案 A 实施**（用户：“方案A吧，开工！”），实施记录见 [PS5_CAPTURE_CONTROL_2026-10-14.md](../reports/PS5_CAPTURE_CONTROL_2026-10-14.md)。
-> 实施时更正一处：音频不能“不挂接收”（Chiaki 没有回调时会泄漏每个音频帧），改为挂空回调。下文保留当时的方案。
+> Status: **Implemented according to plan A** (User: "Let's start plan A!"), the implementation record can be found in [PS5_CAPTURE_CONTROL_2026-10-14.md](../reports/PS5_CAPTURE_CONTROL_2026-10-14.md). 
+> One correction during implementation: Audio cannot be "received without hanging" (Chiaki will leak every audio frame when there is no callback), instead hang the callback. The plan at that time is retained below.
 
-用户原话：“你看一下 PR7，他可以只串流手柄到电脑上，输出依旧用采集卡，为什么要这个功能呢，有些人想先在电脑处理画面，
-然后再次串流给掌机或者其他电脑，玩 ps5，这样就可以通过电脑来控制 ps5 的游戏了，但是这个设置 ui 不知道怎么设计比较好，
-你给想想然后看看怎么适配，因为这是远古版本的 pr 了”。
+User's original words: "Look at PR7, it can only stream the controller to the computer, and still use the capture card for output. Why do you need this function? Some people want to process the screen on the computer first.
+Then stream it to a handheld device or other computer again to play on ps5, so that you can control ps5 games through your computer. However, I don’t know how to design this setting UI better.
+You should think about it and see how to adapt it, because this is the ancient version of PR."
 
-## 1. PR #7 现状
+## 1. PR #7 Status
 
-- [Likely7/Veyra-NRVideo#7](https://github.com/Likely7/Veyra-NRVideo/pull/7)，分支 `codex/ps5-capture-control-20260922`，2026-09-22。
-  - 状态 OPEN，`CONFLICTING`。
-  - 基线 `05998da`（1.4.3），比现在的代码落后 525 个提交。
-- 改动分两块：
-  - **界面**（约 2/3）：改的是旧 Win32 界面 `apps/veyra`（`RemotePlayPanel`、`CaptureConfigBlock`、`CapturePanel`、`AppShell`）。
-    2.0.x 发布的是 QML 界面 `veyra_qml_ui`，这部分**用不上**，要重新设计。
-  - **后端**（约 1/3）：`RemotePlayConnectDesc.controlOnly`、`ChiakiBackend` 丢弃媒体、`RemotePlaySessionSource` 控制专用循环、
-    `EngineController` 旁路会话。
-    - 从 PR 基线到现在（`git diff --stat 05998da HEAD`）：
-      - `ChiakiBackend`、`RemotePlaySessionSource`、`ControllerInput`、`ProductBoundaryTests` 没有改动；
-      - `RemotePlaySource.cpp` 只多 2 行；
-      - `EngineController` 改了约 1700 行（Moonlight、Xbox、引擎看门狗等），这部分要重写。
-    - 前几个可以直接移植，但其中有几处必须改，见第 4 节。
-- PR 自己写明“真实 PS5 + 采集卡组合链路未验收”。
+- [Likely7/Veyra-NRVideo#7](https://github.com/Likely7/Veyra-NRVideo/pull/7), branch `codex/ps5-capture-control-20260922`, 2026-09-22. 
+  - Status OPEN,`CONFLICTING`. 
+  - baseline `05998da`(1.4.3), 525 commits behind the current code.
+- The changes are divided into two parts:
+  - **Interface** (about 2/3): changed to the old Win32 interface `apps/veyra` (`RemotePlayPanel`, `CaptureConfigBlock`, `CapturePanel`, `AppShell`). 
+    2.0.x releases the QML interface `veyra_qml_ui`, this part is no longer needed and needs to be redesigned.
+  - **Backend** (about 1/3):`RemotePlayConnectDesc.controlOnly`, `ChiakiBackend` discard media,`RemotePlaySessionSource` Control dedicated loop,
+    `EngineController` Bypass session.
+    - From PR baseline to now (`git diff --stat 05998da HEAD`): 
+      - `ChiakiBackend`, `RemotePlaySessionSource`, `ControllerInput`, `ProductBoundaryTests` No changes;
+      - `RemotePlaySource.cpp` Only 2 more lines;
+      - `EngineController` About 1700 lines changed (Moonlight, Xbox, engine watchdog, etc.), this part needs to be rewritten.
+    - The first few can be transplanted directly, but several of them must be modified, see Section 4.
+- The PR itself states that "the real PS5 + capture card combination link has not been accepted."
 
-## 2. 两种用途，同一条链路
+## 2. Two uses, the same link
 
-| 用途 | 链路 |
+| use | link |
 |---|---|
-| A. 原 PR：电脑旁边玩 | PS5 → HDMI → 采集卡 → Veyra（4K/HDR 原画 + 增强）；电脑上的手柄 → Veyra → PS5 远程游玩（只传手柄）→ PS5 |
-| B. 这次的需求：再串流给掌机/别的电脑 | PS5 → 采集卡 → Veyra 处理 → Sunshine / Apollo 等串流到掌机；掌机手柄 → 串流软件在电脑上建的虚拟手柄 → Veyra → PS5 远程游玩 → PS5 |
+| A. Original PR: Play next to the computer | PS5 → HDMI → capture card → Veyra (4K/HDR original + enhanced); controller on computer → Veyra → PS5 remote play (only transfer controller) → PS5 |
+| B. This time’s requirement: stream to handheld device/other computers | PS5 → capture card → Veyra processing → Sunshine / Apollo, etc. are streamed to the handheld console; handheld controller → virtual controller created by the streaming software on the computer → Veyra → PS5 remote play → PS5 |
 
-B 比 A 多出三个问题，PR #7 都没处理：
+B has three more problems than A, none of which are addressed by PR #7:
 
-1. **焦点**：现在只有 Veyra 是前台窗口时才转发手柄（`ControllerInput::poll(focused)`，失焦送空手柄）。
-   - 再串流时焦点可能被串流软件、通知或别的窗口拿走，掌机那边就失控了。
-   - 需要一个“后台也转发”开关。
-2. **多个手柄**：现在只用第一个找到的手柄（`SDL_GetGamepads` 第一个）。
-   - 电脑上已经插着手柄时，串流软件后建的虚拟手柄会被忽略，掌机按键没反应。
-   - 需要“谁按键就用谁”。虚拟手柄和真 Xbox 手柄在 SDL 里常常同名，按名字选不可靠，所以不做下拉选择。
-3. **声音**：再串流时声音走采集卡；采集卡对话框的“音频监听”没开，掌机就没声音。界面上要提示。
+1. **Focus**: Handles are now forwarded only if Veyra is the foreground window (`ControllerInput::poll(focused)`, sending the empty handle out of focus).
+   - When streaming again, the focus may be taken away by the streaming software, notifications or other windows, and the handheld device loses control.
+   - A "background also forward" switch is needed.
+2. **Multiple Handles**: Now only the first found handle is used (`SDL_GetGamepads` first).
+   - When a controller is already plugged into the computer, the virtual controller created by the streaming software will be ignored, and the handheld buttons will not respond.
+   - It needs to be "whoever presses the button can use it". Virtual controllers and real Xbox controllers often have the same name in SDL. Selecting by name is unreliable, so no drop-down selection is made.
+3. **Sound**: When streaming again, the sound goes to the capture card; if the "audio monitoring" in the capture card dialog box is not turned on, there will be no sound from the handheld device. There should be prompts on the interface.
 
-## 3. 界面方案
+## 3. Interface solution
 
-### 方案 A（推荐）：采集卡对话框里加“PS5 手柄控制”分区
+### Option A (recommended): Add the "PS5 controller control" section to the capture card dialog box
 
-画面来源仍然是采集卡，PS5 远程游玩只当手柄通道。这和引擎的实际结构一致：采集卡是唯一的画面源，PS5 是旁路。
+The image source is still the capture card, and PS5 remote play is only used as a controller channel. This is consistent with the actual structure of the engine: the capture card is the only source of footage, and the PS5 is the bypass.
 
-关闭时只有一行：
+When closed there is only one line:
 
-- **用远程游玩控制 PS5**（开关）
-  - 说明：画面和声音来自采集卡，手柄输入经 PS5 远程游玩发给主机。
-  - 用途：把处理后的画面再串流给掌机或别的电脑时，用那边的手柄玩 PS5。
+- **Control PS5 with Remote Play** (Switch)
+  - Note: The picture and sound come from the capture card, and the controller input is sent to the console via PS5 remote play.
+  - Purpose: When streaming the processed images to a handheld console or other computers, use the controller there to play PS5.
 
-打开后展开：
+Open and expand:
 
-- **PS5 主机**：已配对主机下拉（和“PS5 串流”共用同一个选择）+ 连接状态标签 + “配对…”按钮（打开 PS5 对话框）。
-  没有配对过时显示“先在「PS5 串流」里配对一次”和“去配对”。
-- **后台也转发手柄**（开关，默认关）。
-  - 说明：再串流时建议打开，Veyra 不在前台也继续转发。
-  - 风险提示：打开后在这台电脑上用别的程序时，手柄也会操作 PS5。
-- **手柄**：只显示，不让选。“谁按键就用谁”，显示当前手柄名和陀螺仪/触摸板能力。
-- **登录 PIN**：只在 PS5 要求时出现。
-- **状态行**：已连接 · 保活画面 30 fps（收到即丢弃）/ 正在连接 / 重连中（1/3）/ 失败原因。
-- **固定说明**：
-  - PS5 仍会发一路 720p 30fps、约 5 Mbps 的保活画面，本机收到即丢弃；
-  - PS5 同一时间只允许一个远程游玩连接；
-  - 再串流时记得打开上面的“音频监听”。
+- **PS5 Console**: Paired console dropdown (shares the same selection as "PS5 Streaming") + connection status label + "Pair..." button (opens the PS5 dialog).
+  If there is no pairing, it will display "Pair once in "PS5 Streaming"" and "Go to pairing".
+- **Also forward handles in the background** (switch, default off).
+  - Note: It is recommended to turn it on when re-streaming. Veyra will continue to forward even if Veyra is not in the foreground.
+  - Risk warning: When you use other programs on this computer after opening it, the controller will also operate the PS5.
+- **Handle**: only displayed, no selection allowed. "Whoever presses the button will use it", showing the current controller name and gyroscope/touchpad capabilities.
+- **Login PIN**: Only appears when requested by PS5.
+- **Status line**: Connected · Keep alive screen 30 fps (discarded upon receipt) / Connecting / Reconnecting (1/3) / Reason for failure.
+- **Fixed Notes**:
+  - PS5 will still send a 720p 30fps, about 5 Mbps keep-alive screen, and the unit will discard it after receiving it;
+  - PS5 only allows one remote play connection at a time;
+  - Remember to turn on "Audio Monitoring" above when streaming again.
 
-行为：
+Behavior:
 
-- 采集中拨开关，立即连上或断开 PS5，不重连采集卡。
-- “连接并开始”：采集卡和 PS5 控制一起启动。PS5 连不上不影响出画，只显示原因。
-- “断开”：两个都停。
-- 打开文件、屏幕捕获、PS5 串流、PC 串流、Xbox：先停掉 PS5 控制。
-- “继续上次采集”：开关开着就一并恢复。
-- 采集卡因为改格式或信号断了重连，PS5 控制不断。
+- Dial the switch in capture to immediately connect or disconnect the PS5 without reconnecting the capture card.
+- "Connect and start": The capture card and PS5 control are launched together. The failure to connect to the PS5 does not affect the rendering, only the reason is displayed.
+- "Disconnect": Stop both.
+- Open files, screen captures, PS5 streaming, PC streaming, Xbox: Stop PS5 control first.
+- "Continue the last capture": Restore all captures when the switch is on.
+- Capture card PS5 control continues due to format change or signal disconnection and reconnection.
 
-PS5 串流对话框只加一处引导：
+The PS5 streaming dialog box only adds one guide:
 
-- 一行“画面用采集卡？”，配一个“打开采集卡设置”按钮；
-- 说明：PS5 的 HDMI 接了采集卡时，可以只用远程游玩传手柄，画面用采集卡原画（可 4K/HDR），也方便再串流给掌机。
+- A line "Use capture card for the screen?" with a button "Open capture card settings";
+- Note: When the PS5's HDMI is connected to a capture card, you can only use remote play to transfer to the controller, and use the capture card's original picture (can be 4K/HDR) for the screen, which is also convenient for streaming to the handheld device.
 
-主页的采集卡卡片：开关打开时显示一个小标签“PS5 手柄”（可选）。
+The capture card on the home page: displays a small label "PS5 Controller" when the switch is on (optional).
 
-### 方案 B：PS5 串流对话框里加“画面来源”
+### Solution B: Add "Screen Source" to the PS5 streaming dialog box
 
-PR #7 的思路：PS5 对话框顶部加“画面来源：PS5 串流 | 采集卡”。
+Idea for PR #7: Add "Screen Source: PS5 Streaming" at the top of the PS5 dialog box | capture card".
 
-- 选“采集卡”后：
-  - “串流（重连生效）”一组隐藏；
-  - 换成一行采集卡摘要（设备 · 1080p60 NV12）和“采集卡设置…”按钮；
-  - 再加“后台也转发手柄”。
-- “连接”按保存的采集卡设置开采集，同时连 PS5 控制。
+- After selecting "capture card":
+  - "Streaming (reconnection takes effect)" group is hidden;
+  - Replaced with a one-line capture card summary (device · 1080p60 NV12) and a "capture card settings..." button;
+  - Add "the handle is also forwarded in the background".
+- "Connect" opens the capture according to the saved capture card settings, and connects to the PS5 control at the same time.
 
-不推荐的原因：
+Reasons not recommended:
 
-- 采集卡设备/格式要跳到另一个对话框改。
-- 断开、继续上次分散在两个对话框。
-- PS5 对话框本来就有 5 个分区，会更长。
-- 主页“继续上次”记的是“PS5”还是“采集卡”说不清。
+- The capture card device/format needs to jump to another dialog box to change.
+- Disconnect and continue are divided into two dialog boxes.
+- The PS5 dialog box, which already has 5 sections, will be longer.
+- It's unclear whether the "Continue from last time" on the homepage records "PS5" or "capture card".
 
-PR #7 那种把采集卡全部设置嵌进 PS5 面板的做法（窗口 709→1100 dip），在 QML 里虽然好嵌，但两个对话框合起来太长，也不推荐。
+PR #7 The method of embedding all capture card settings into the PS5 panel (window 709 → 1100 dip) is easy to embed in QML, but the two dialog boxes together are too long, so it is not recommended.
 
-## 4. 后端移植：哪些照搬，哪些必须改
+## 4. Backend transplantation: what should be copied and what must be changed
 
-照搬：
+copy:
 
-- `RemotePlayConnectDesc.controlOnly`、`RemotePlaySource::discardMedia_` → `ChiakiBackend::start(..., discardMedia)`。
-- `enable_dualsense = !viewOnly || discardMedia`：控制模式强制有手柄通道。
-- `RemotePlaySessionSource` 的控制专用循环：
-  - 没有解码器、没有 WASAPI；
-  - 用“收到的保活视频回调数”喂 `StreamRecovery`，不会被 30 秒无解码帧判死；
-  - 保留登录 PIN、RP_IN_USE 10/20/40 秒退避、`alive_` 标志。
-- 保活档案 720p · 30fps · H.264 · 5 Mbps，不写进配对存档。
-- `ProductBoundaryTests::controlOnlyBoundary`、`--control-stress`。
+- `RemotePlayConnectDesc.controlOnly`, `RemotePlaySource::discardMedia_` → `ChiakiBackend::start(..., discardMedia)`. 
+- `enable_dualsense = !viewOnly || discardMedia`: The control mode forces a handle channel.
+- `RemotePlaySessionSource` Control dedicated loop:
+  - No decoder, no WASAPI;
+  - Feed with "number of keepalive video callbacks received" `StreamRecovery`, will not be sentenced to death by 30 seconds of no decoded frames;
+  - Retain login PIN, RP_IN_USE 10/20/40 second backoff,`alive_` logo.
+- Keep-alive archive 720p · 30fps · H.264 · 5 Mbps, does not write to the paired archive.
+- `ProductBoundaryTests::controlOnlyBoundary`, `--control-stress`. 
 
-必须改：
+Must change:
 
-1. **PR 的丢帧方式会让 Chiaki 每帧向 PS5 报一次“坏帧”**（读 `chiaki-msvc-stage/lib/src/videoreceiver.c` 确认）。
-   - PR 让视频回调返回 `false` 来丢弃。Chiaki 对此的处理：
-     - 记为失败，不加参考帧；
-     - `frame_index_prev_complete` 不前进；
-     - 下一帧就判定“缺帧/坏帧”，调用 `stream_connection_send_corrupt_frame` 发给主机；
-     - 每帧再写 2 条警告（`upstreamWarnings`、`assemblyErrors` 一直涨）。
-   - 结果是每秒约 30 次坏帧报告，主机可能因此反复补关键帧，也可能降质。
-   - 改法：
-     - 视频回调计数后返回 `true`（收下就丢），Chiaki 正常维护参考帧，不发坏帧报告；
-     - 音频不挂 Opus 接收（不 `chiaki_session_set_audio_sink`），连解码都省掉；
-     - 震动、自适应扳机、触觉、事件路径不变。
-2. **PR 在界面线程上同步关闭会话**：`open()`、`openRemotePlayCapture()`、`stopRemotePlayControl()` 里直接 `retire->close()`。
-   - `close()` 要等 Chiaki stop/join，网络不好时会卡住界面。
-   - 改为引擎里一个专用控制线程，按“最后一次请求为准”依次关旧、开新，界面线程只投递请求。
-   - PS5 串流开始前等这个线程把旧会话关完：PS5 只有一个远程游玩名额。
-   - 析构时有上限等待，沿用引擎现有的退出看门狗做法。
-3. **PR 让采集卡等 PS5 连上才出画**。
-   - `connect()` 只代表 `chiaki_session_start` 成功，真正的网络、配对、RP_IN_USE 失败都在之后异步发生，所以这个“先连 PS5”挡不住什么，反而让画面受 PS5 拖累。
-   - 改为两者独立：采集卡照常开，PS5 控制另报状态。
-4. **PR 靠“采集路径字符串相同”决定保留控制会话**。QML 里改格式就是新路径，会误杀控制会话。
-   - 改为桥接层显式管理：采集会话在，控制就在；换源或断开才停。
-5. **新增（PR 没有）**：
-   - `ControllerInput` “谁按键就用谁”：打开全部手柄，收到非当前手柄的按键就切换，切换时清空触摸/陀螺仪状态；
-   - 后台转发：桥接层把 `focused || 后台转发` 传给 `poll`/`feedback`；
-   - 控制状态接口 `remoteControlStatus()`：状态、保活 fps、重连、失败原因、是否要 PIN。
+1. **PR's dropped frames method will cause Chiaki to report a "bad frame" to PS5 once every frame** (read `chiaki-msvc-stage/lib/src/videoreceiver.c` confirm).
+   - PR lets the video callback return `false` to discard. Chiaki’s take on this:
+     - Marked as failure, no reference frame is added;
+     - `frame_index_prev_complete` Not moving forward;
+     - The next frame will be judged as "missing frame/bad frame" and call `stream_connection_send_corrupt_frame` Send to host;
+     - Write 2 more warnings per frame (`upstreamWarnings`, `assemblyErrors` keeps rising).
+   - The result is about 30 bad frame reports per second, which may cause the host to replenish keyframes repeatedly and possibly degrade the quality.
+   - Change the law:
+     - Return after video callback count `true`(Receive it and throw it away), Chiaki maintains reference frames normally and does not send bad frame reports;
+     - Audio does not hang on Opus reception (no `chiaki_session_set_audio_sink`), even decoding is omitted;
+     - Vibration, adaptive triggers, haptics, and event paths remain unchanged.
+2. **PR Close session synchronously on interface thread**:`open()`, `openRemotePlayCapture()`, `stopRemotePlayControl()` directly `retire->close()`. 
+   - `close()` You have to wait for Chiaki to stop/join. If the network is not good, the interface will be stuck.
+   - Change it to a dedicated control thread in the engine, close the old one and open the new one in order according to "the last request shall prevail", and the interface thread only delivers the request.
+   - Wait for this thread to close old sessions before starting PS5 streaming: PS5 only has one remote play slot.
+   - There is an upper limit to wait during destruction, and the engine's existing method of exiting the watchdog is used.
+3. **PR makes the capture card wait until the PS5 is connected before drawing**.
+   - `connect()` only represents `chiaki_session_start` Success, the actual network, pairing, and RP_IN_USE failures all happen asynchronously later, so this "Connect to PS5 first" can't stop anything, but instead makes the screen suffer from the PS5.
+   - The two are now independent: the capture card is open as usual, and the PS5 control reports another status.
+4. **PR relies on "the capture path strings are the same" to decide to retain the control session**. Changing the format in QML is a new path, which will accidentally kill the control session.
+   - Change to explicit management of the bridge layer: when the capture session is there, the control is there; it will not stop until the source is changed or disconnected.
+5. **New (no PR)**:
+   - `ControllerInput` "Whoever presses the button will use it": open all controllers, switch when receiving a button other than the current controller, and clear the touch/gyro status when switching;
+   - Background forwarding: bridge layer `focused || background forwarding` pass to `poll`/`feedback`; 
+   - Control state interface `remoteControlStatus()`: Status, keep-alive fps, reconnection, failure reason, whether to require PIN.
 
-## 5. 2.0.x 改动清单
+## 5. 2.0.x Change List
 
-| 层 | 文件 | 内容 |
+| layer | document | content |
 |---|---|---|
-| 后端 | `include/veyra/source/RemotePlaySource.h`、`src/source/RemotePlaySource.cpp` | `controlOnly` → `discardMedia_` |
-| 后端 | `include/veyra/remoteplay/ChiakiBackend.h`、`src/remoteplay/ChiakiBackend.cpp` | `start(..., discardMedia)`：收下即丢、不挂音频 |
-| 后端 | `include/veyra/source/RemotePlaySessionSource.h`、`src/source/RemotePlaySessionSource.cpp` | 控制专用循环、`alive_` |
-| 引擎 | `include/veyra/engine/EngineController.h`、`src/engine/EngineController.cpp` | 控制线程、`startRemoteControl` / `stopRemoteControl` / `remoteControlStatus`、手柄与 PIN 路由、串流前等待名额 |
-| 输入 | `include/veyra/remoteplay/ControllerInput.h`、`src/remoteplay/ControllerInput.cpp` | 谁按键就用谁、当前手柄名 |
-| 桥接 | `include/veyra/ui/QmlPlayerBridge.h`、`src/ui/QmlPlayerBridge.cpp` | `ps5Control` 属性、开关方法、偏好 `ps5CaptureControl` / `ps5ControlBackground`、采集开停与换源时的启停、手柄定时器条件 |
-| 界面 | `qml/Veyra/DialogHost.qml`（采集卡、PS5 两个对话框），可选 `HomePage.qml` | 方案 A 的分区和引导 |
-| 文案 | `i18n/catalog.json` | 简中/繁中/英/日 |
-| 测试 | `tests/remoteplay/ProductBoundaryTests.cpp`、UI 合同、对话框截图 | 见第 6 节 |
+| rear end | `include/veyra/source/RemotePlaySource.h`, `src/source/RemotePlaySource.cpp` | `controlOnly` → `discardMedia_` |
+| rear end | `include/veyra/remoteplay/ChiakiBackend.h`, `src/remoteplay/ChiakiBackend.cpp` | `start(..., discardMedia)`: Receive and throw away, do not hang up the audio |
+| rear end | `include/veyra/source/RemotePlaySessionSource.h`, `src/source/RemotePlaySessionSource.cpp` | Control dedicated loop,`alive_` |
+| engine | `include/veyra/engine/EngineController.h`, `src/engine/EngineController.cpp` | control thread,`startRemoteControl` / `stopRemoteControl` / `remoteControlStatus`, controller and PIN routing, waiting list before streaming |
+| Input | `include/veyra/remoteplay/ControllerInput.h`, `src/remoteplay/ControllerInput.cpp` | Whoever presses the button will use the current handle name. |
+| bridging | `include/veyra/ui/QmlPlayerBridge.h`, `src/ui/QmlPlayerBridge.cpp` | `ps5Control` Properties, switch methods, preferences `ps5CaptureControl` / `ps5ControlBackground`, capture start/stop and handle timer conditions when starting/stopping and changing sources. |
+| interface | `qml/Veyra/DialogHost.qml`(capture card, PS5 two dialog boxes), optional `HomePage.qml` | Partitioning and booting for scenario A |
+| copywriting | `i18n/catalog.json` | Simplified Chinese/Traditional Chinese/English/Japanese |
+| test | `tests/remoteplay/ProductBoundaryTests.cpp`, UI contract, dialog box screenshot | See section 6 |
 
-不移植：PR 的 Win32 界面（`RemotePlayPanel`、`CaptureConfigBlock`、`CapturePanel`、`AppShell`），以及与本功能无关的两个提交
-（VS2026 IDE 启动修复、设置页滚动条）。
+Not ported: PR's Win32 interface (`RemotePlayPanel`, `CaptureConfigBlock`, `CapturePanel`, `AppShell`), and two commits unrelated to this feature
+(VS2026 IDE startup repair, settings page scroll bar).
 
-## 6. 验证
+## 6. Verification
 
-本机能做的（软件侧）：
+What this machine can do (software side):
 
-- 控制专用会话：非法主机反复连接/关闭 200 次不泄漏（PR 的 `--control-stress`）；手柄队列语义不变；失焦送空。
-- 丢帧方式：加一个只在测试里用的入口，确认丢弃模式下视频回调返回“已接收”、计数增加、不进解码队列。
-- 引擎：控制线程开/关/换主机/析构不卡界面线程（GUI 心跳日志）；PS5 串流开始前等待旧控制会话关完。
-- 手柄：本机接一个真手柄 + 一个虚拟手柄时，按键切换当前手柄（有 ViGEm 时测；没有就只测单手柄不回归）。
-- 界面：采集卡对话框开/关/无配对/需要 PIN 四种状态截图；PS5 对话框引导行；UI 合同；中英日文案长度。
+- Control private sessions: rogue host repeatedly connects/closes 200 times without leakage (PR's `--control-stress`); the semantics of the handle queue remain unchanged; out of focus, empty.
+- Dropped frames method: Add an entry that is only used in testing, confirm that the video callback returns "received" in drop mode, the count is increased, and it does not enter the decoding queue.
+- Engine: Control thread opens/closes/changes host/destructs interface thread without stuck (GUI heartbeat log); waits for the old control session to be closed before starting PS5 streaming.
+- Controller: When the machine is connected to a real controller + a virtual controller, press the button to switch the current controller (tested when ViGEm is present; without it, only single controller will be measured without regression).
+- Interface: Capture card dialog box on/off/no pairing/requires PIN four status screenshots; PS5 dialog box guide line; UI contract; Chinese, English and Japanese copy length.
 
-只有真机能确认的（需要用户或反馈的人测）：
+Only real machines can confirm (requires user or human feedback testing):
 
-- PS5 远程游玩期间 HDMI 输出是否保持原分辨率、HDR、120Hz（PR 的前提，目前没人实测过）；
-- 保活画面的实际码率、主机是否稳定；
-- 手柄延迟：本机手柄直连、经 Sunshine 虚拟手柄两种；
-- 登录 PIN、RP_IN_USE 退避、断网重连；
-- 掌机经串流软件玩时的震动和陀螺仪（虚拟 DS4 才有陀螺仪和触摸板，虚拟 Xbox 手柄没有）。
+- Whether the HDMI output maintains the original resolution, HDR, and 120Hz during PS5 remote play (prerequisite for PR, no one has tested it yet);
+- The actual bit rate of the keep-alive screen and whether the host is stable;
+- Controller delay: two types: direct connection to the local controller and via Sunshine virtual controller;
+- Login PIN, RP_IN_USE retreat, disconnect and reconnect;
+- The vibration and gyroscope of the handheld device when playing through the streaming software (only the virtual DS4 has a gyroscope and touchpad, but the virtual Xbox controller does not).
 
-## 7. 待用户拍板
+## 7. Wait for the user’s decision
 
-1. 界面用方案 A（采集卡里加分区，推荐）还是方案 B（PS5 对话框里选画面来源）。
-2. “后台也转发手柄”默认关（推荐，避免在电脑上做别的事时误操作 PS5），还是打开 PS5 手柄控制时默认开。
-3. 做在当前分支 `claude/fg-gpu-home-20261014` 上，还是单开分支（例如 `claude/ps5-capture-control-20261014`，基于 main）。
+1. Should I use option A for the interface (capture card plus partition, recommended) or option B (select the screen source in the PS5 dialog box).
+2. "Also forward the controller in the background" is off by default (recommended to avoid accidentally operating the PS5 while doing other things on the computer), or on by default when turning on the PS5 controller control.
+3. Do it in the current branch `claude/fg-gpu-home-20261014` on a separate branch (e.g. `claude/ps5-capture-control-20261014`, based on main).

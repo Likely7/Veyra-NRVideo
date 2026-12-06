@@ -1,168 +1,168 @@
-# 2026-09-16 格式矩阵测试 + MKV 跳转排查（只测只查，未改产品代码）
+# 2026-09-16 Format matrix test + MKV jump troubleshooting (test only, product code not changed)
 
-用户指令："各种视频格式的导入导出都测试一下确保没问题，还有 1.3.0 修复的播放器流畅度
-似乎只在 mp4 生效，MKV 跳转要卡半分钟……这轮只做导入导出测试和问题排查，不要开始
-自顾自修复"。
+User instructions: "Test the import and export of various video formats to ensure there are no problems, and the player fluency has been fixed in 1.3.0
+It seems to only take effect in mp4, MKV jump takes half a minute... This round is only for import and export testing and troubleshooting, don't start
+Take care of yourself and repair yourself."
 
-本轮**没有修改任何产品代码**。新增的只有测试素材与驱动脚本：
-`out/format-matrix/`（素材 + `run-seek.ps1`）与本文档。构建产物未变
-（`out/build/audio-continuity-repair-20260915`，EXE SHA256 `DE306CB0…`）。
+**No product codes have been modified** in this round. The only new ones are test materials and driver scripts:
+`out/format-matrix/`(material + `run-seek.ps1`) with this document. The build product remains unchanged
+ (`out/build/audio-continuity-repair-20260915`, EXE SHA256 `DE306CB0…`). 
 
-## 1. 导入（播放）矩阵：20/20 通过
+## 1. Import (play) matrix: 20/20 passed
 
-每项 `--smoke-seconds 5`，判定 `exit=0 && frames>0 && failed=false`：
+Each item `--smoke-seconds 5`,determination `exit=0 && frames>0 && failed=false`: 
 
-| 素材 | 容器/编码/音频 | 结果 |
+| material | container/encoding/audio | result |
 | --- | --- | --- |
-| a1 | MP4 / H.264 / AAC | 279 帧，lateness P95 1.06ms |
-| a2 | MKV / H.264 / AAC | 279 帧 |
-| a3 | MP4 / HEVC / AAC | 281 帧 |
-| a4 | MKV / HEVC / AAC | 281 帧 |
-| a5 | MOV / H.264 / AAC | 280 帧 |
-| a6 | MOV / H.264 / **PCM** | 278 帧 |
-| a7 | AVI / MPEG-4 / MP3 | 279 帧（日志有一条 `send_packet failed -22` 但继续播放） |
-| a8 | WebM / VP9 / Opus | 280 帧 |
-| a9 | TS / H.264 / AAC | 280 帧 |
-| a10 | FLV / H.264 / AAC | 278 帧 |
-| a11 | MKV / HEVC **10bit** / AAC | 281 帧 |
-| a12 | MOV / **ProRes** / PCM | 281 帧 |
-| a13 | TS / **MPEG-2** / MP2 | 280 帧 |
-| a14 | MKV / 抽帧后非标准帧率 | 42 帧（8.57fps × 5s，符合预期） |
-| a15 | MP4 / H.264 + **旋转元数据 90°** | 281 帧（但方向被忽略，见 §4） |
-| a16 | MKV / H.264 + **内嵌 SRT/ASS 字幕** | 281 帧（字幕轨被忽略，见 §5） |
-| a17/a21 | MKV 多音轨（AAC 2ch + AC3 5.1） | 281 帧（只用第 1 条音轨，见 §4） |
-| a18 | MKV / **AV1**(dav1d) / AAC | 283 帧 |
-| a19 | MKV / **HEVC HDR PQ** / AAC 5.1 | 30 帧（1s 素材） |
-| a20 | MP4 / H.264 / **AAC 5.1** | 281 帧 |
+| a1 | MP4 / H.264 / AAC | 279 frames, lateness P95 1.06ms |
+| a2 | MKV / H.264 / AAC | 279 frames |
+| a3 | MP4 / HEVC / AAC | 281 frames |
+| a4 | MKV / HEVC / AAC | 281 frames |
+| a5 | MOV / H.264 / AAC | 280 frames |
+| a6 | MOV / H.264 / **PCM** | 278 frames |
+| a7 | AVI / MPEG-4 / MP3 | 279 frames (the log has one `send_packet failed -22` but continue playing) |
+| a8 | WebM / VP9 / Opus | 280 frames |
+| a9 | TS / H.264 / AAC | 280 frames |
+| a10 | FLV / H.264 / AAC | 278 frames |
+| a11 | MKV / HEVC **10bit** / AAC | 281 frames |
+| a12 | MOV / **ProRes** / PCM | 281 frames |
+| a13 | TS / **MPEG-2** / MP2 | 280 frames |
+| a14 | MKV / non-standard frame rate after frame extraction | 42 frames (8.57fps × 5s, as expected) |
+| a15 | MP4/H.264+ **Rotate metadata 90°** | 281 frames (but direction is ignored, see §4) |
+| a16 | MKV / H.264 + **Embedded SRT/ASS subtitles** | 281 frames (subtitle track ignored, see §5) |
+| a17/a21 | MKV multi-track (AAC 2ch + AC3 5.1) | 281 frames (only audio track 1 is used, see §4) |
+| a18 | MKV / **AV1**(dav1d) / AAC | 283 frames |
+| a19 | MKV / **HEVC HDR PQ** / AAC 5.1 | 30 frames (1s footage) |
+| a20 | MP4 / H.264 / **AAC 5.1** | 281 frames |
 
-## 2. 导出矩阵：19/22 通过，3 类被拒
+## 2. Derived matrix: 19/22 passed, category 3 rejected
 
-每项 `--export-out … --max-frames 12 --no-nr --no-sr --no-fg`（HDR 加 `--hevc`），
-判定 `exit=0` 且输出经 ffprobe 检查：
+Each item `--export-out … --max-frames 12 --no-nr --no-sr --no-fg`(HDR Plus `--hevc`), 
+determination `exit=0` And the output is checked with ffprobe:
 
-| 结果 | 素材 |
+| result | material |
 | --- | --- |
-| ✅ 正常导出 H.264/H.265 | a1/a2/a3/a4/a5/a8/a9/a10/a11/a12/a13/a15/a16/a18/a19(HDR Main10)/a20(5.1)/a21/HLG 1080p/4K60 H.264/HEVC 1080p |
-| ❌ **AVI（a7）** | preflight `CFR rejected … no timestamp-consistent rate candidate`。该 AVI 前几帧时间戳为 0 / 50 / 66.7 / 83.3 / 100 ms（间隔 min 16.666、max 50ms、3 种），不是严格 CFR |
-| ❌ **非标准恒定帧率（a14，8.57fps）** | 同样死在 preflight：CFR 候选只有 24/25/30/48/50/60/100/120 与 24000/1001 等 NTSC 档，**不在表里的帧率一律拒绝**（手机 15/10fps、录屏 8.57fps、动画 12fps 都会中招） |
-| ❌ 真 VFR（时间戳不均匀） | 由 a14/a7 已覆盖同类路径；中间跳变仍会按 `export-timeline` 拒绝（尾帧容差只覆盖最后 3 帧，见 2026-09-16 导出修复文档） |
+| ✅ Export H.264/H.265 normally | a1/a2/a3/a4/a5/a8/a9/a10/a11/a12/a13/a15/a16/a18/a19(HDR Main10)/a20(5.1)/a21/HLG 1080p/4K60 H.264/HEVC 1080p |
+| ❌ **AVI (a7)** | preflight `CFR rejected … no timestamp-consistent rate candidate`. The timestamps of the first few frames of this AVI are 0 / 50 / 66.7 / 83.3 / 100 ms (interval min 16.666, max 50ms, 3 types), which is not strictly CFR |
+| ❌ **Non-standard constant frame rate (a14, 8.57fps)** | Also dead in preflight: CFR candidates are only NTSC files such as 24/25/30/48/50/60/100/120 and 24000/1001. **Frame rates that are not in the table will be rejected** (mobile phone 15/10fps, screen recording 8.57fps, and animation 12fps will all be affected) |
+| ❌ True VFR (uneven timestamps) | Similar paths have been covered by a14/a7; intermediate jumps will still be `export-timeline` Rejected (the last frame tolerance only covers the last 3 frames, see the 2026-09-16 export repair document) |
 
-**兼容性注意（不是失败，但值得知道）**：PCM（a6/a12）与 MPEG 层 2（a13）音频被**原样复制**
-进 MP4（`pcm_s16le` / `mp3` 标签）。我们自己能解，但第三方播放器对 PCM-in-MP4 支持很差；
-我们的导出校验只逐帧验证**视频**，不验证音频可播放性。
+**Compatibility Note (not a failure, but worth knowing)**: PCM (a6/a12) and MPEG Layer 2 (a13) audio is copied **as is**
+into MP4 (`pcm_s16le` / `mp3` Label). We can figure it out ourselves, but third-party players have poor PCM-in-MP4 support;
+Our export verification only verifies **video** frame by frame, not audio playability.
 
-## 3. 4K HEVC 播放失败（本轮最重的发现，与 MKV 无关）
+## 3. 4K HEVC playback fails (the most important discovery this round, has nothing to do with MKV)
 
-测试 `out/format-matrix/seek-4k-hevc-2s.{mp4,mkv}`（NVENC 编码的 4K HEVC）与
-**我们自己导出的 `out/hdr-audio-fixtures/export-4k-nr-vsr-fg.mp4`**：
+test `out/format-matrix/seek-4k-hevc-2s.{mp4,mkv}`(NVENC encoded 4K HEVC) vs.
+**We exported it ourselves `out/hdr-audio-fixtures/export-4k-nr-vsr-fg.mp4`**: 
 
 ```
 [ERROR] [media] decoder: send_packet failed code=-22 text=Invalid argument
 [WARN ] [source-file] D3D12VA first-frame fallback to software reason=send-packet-error
 [ERROR] [gpu-timestamp] query heap hr=0x887A0005        (DXGI_ERROR_DEVICE_REMOVED)
 [ERROR] [gfx-util] upload buffer alloc failed size=4 hr=0x887A0005
-→ smoke frames=0 failed=true（整场会话挂掉）
+→ smoke frames=0 failed=true (the entire session hangs)
 ```
 
-边界与归因（全部本机实测，驱动 32.0.16.1656 / RTX 5070）：
+Boundaries and attribution (all measured on this machine, driver 32.0.16.1656 / RTX 5070):
 
-- 用 **系统 ffmpeg 走同一条 D3D12VA 路径**解码同一文件：`hardware accelerator failed to
-  decode picture` + `Could not create the texture` —— **同样失败**，所以不是 Veyra 的解码
-  集成写错，而是这条硬解路径在这台机器上处理该码流就失败。
-- **软件解码同一文件正常**（`ffmpeg -i … -f null -` exit 0；Veyra 导出路径用软解 12 帧
-  导出+逐帧验证通过）。
-- 逐项缩小：4K HEVC 无论 8bit/10bit、有无 B 帧都失败；**1440p / 1080p HEVC 正常**；
-  4K **H.264** 正常。
-- 关键对照：**x265 生成的 4K HEVC（Main/L5.0/含 B 帧）能硬解**，NVENC 生成的 4K HEVC
-  （同为 Main/L5.0）不能 → 差异在 NVENC 的码流细节，不在分辨率/档次本身。
-- 用旧包 `E:\App\Veyra-1.3.1beta-win64-portable\Veyra.exe` 复测同一文件：**同样失败**
-  → 不是本轮改动引入的回归。
+- Use **system ffmpeg to follow the same D3D12VA path** to decode the same file: `hardware accelerator failed to
+  decode picture` + `Could not create the texture` - **Also failed**, so not Veyra's decoding
+  The integration is wrong, but this hardware decoding path fails to process the code stream on this machine.
+- **The software decodes the same file normally** (`ffmpeg -i … -f null -` exit 0; Veyra export path uses software decoding 12 frames
+  Export + frame-by-frame verification passed).
+- Item-by-item reduction: 4K HEVC fails regardless of 8bit/10bit, with or without B frames; **1440p / 1080p HEVC is normal**;
+  4K **H.264** OK.
+- Key comparison: 4K HEVC (Main/L5.0/including B frames) generated by **x265 can hardware decoding **, 4K HEVC generated by NVENC
+  (Same as Main/L5.0) No → The difference lies in the code stream details of NVENC, not the resolution/grade itself.
+- Use old bag `E:\App\Veyra-1.3.1beta-win64-portable\Veyra.exe` Retest the same file: **Same failure**
+  → It is not a regression introduced in this round of changes.
 
-影响：**我们用 NVENC 导出的 4K HEVC 文件，在这台机器上自己都放不了**；粉丝之间互传 4K HEVC
-导出件也可能踩到。需要别的机器（其它驱动/其它 40/30 系）复现确认是驱动面还是普遍面。
+Impact: **The 4K HEVC files we exported using NVENC cannot be saved on this machine**; fans transfer 4K HEVC to each other
+Exports may also be stepped on. It needs to be reproduced on other machines (other drives/other 40/30 series) to confirm whether it is the driver side or the common side.
 
-## 4. 其它实锤问题
+## 4. Other real-life issues
 
-- **旋转元数据被忽略**：`a15-rotated90.mp4`（像素 1920×1080 + `rotate=90`）播放正常但方向
-  不变；`--smoke-save` 抓出来的帧仍是 1920×1080。手机竖拍视频会横着显示，导出后也是横的
-  （导出文件不带 rotation 元数据）。
-- **多音轨只用第一条**：`a21-multi-track.mkv`（AAC 2ch + AC3 5.1 + SRT + ASS）播放日志
-  `[audio] audio stream idx=1 codec=aac`；导出输出也是 `aac,2ch`。**没有音轨选择 UI**，
-  5.1 AC3 轨被完全忽略（对 PS5/家庭影院用户是硬伤）。
-- 内嵌字幕轨（SRT/ASS）不读取，也不影响播放（见 §5）。
+- **Rotation metadata ignored**:`a15-rotated90.mp4`(Pixels 1920×1080 + `rotate=90`) plays normally but the direction
+  constant;`--smoke-save` The captured frame is still 1920×1080. Videos shot vertically on a mobile phone will be displayed horizontally, and they will also be horizontal after exporting.
+  (Exported files without rotation metadata).
+- **Only use the first track for multiple audio tracks**:`a21-multi-track.mkv`(AAC 2ch + AC3 5.1 + SRT + ASS) Playback Log
+  `[audio] audio stream idx=1 codec=aac`;The export output is also `aac,2ch`. **No track selection UI**,
+  5.1 AC3 rail is completely ignored (a disadvantage for PS5/home theater users).
+- Embedded subtitle tracks (SRT/ASS) are not read and do not affect playback (see §5).
 
-## 5. MKV 跳转（用户反馈"卡半分钟"）排查
+## 5. MKV jump (user feedback "stuck for half a minute") troubleshooting
 
-驱动脚本：`out/format-matrix/run-seek.ps1`（PostMessage 发 VK_RIGHT，每次 +10s；进度条本身
-不能用外部消息驱动，因为 250ms 的 UI 定时器会把它写回播放位置）。采集的数据来自现成的
-`[seek-latency]` 日志（`drainAndDemuxMs` = 排空+解封装耗时；`firstPresentMs` = 到目标帧
-真正上屏；`decodedToTarget` = 从关键帧解码到目标跳过的帧数）。
+Driver script:`out/format-matrix/run-seek.ps1`(PostMessage sends VK_RIGHT, +10s each time; the progress bar itself
+Cannot be driven with external messages because the 250ms UI timer will write it back to the playback position). The data captured comes from ready-made
+`[seek-latency]` log(`drainAndDemuxMs` = Empty + decapsulation time-consuming;`firstPresentMs` = to target frame
+true on-screen;`decodedToTarget` = number of frames skipped from keyframe decoding to target).
 
-| 素材 | GOP | 容器 | 特效 | firstPresentMs | decodedToTarget |
+| material | GOP | container | special effects | firstPresentMs | decodedToTarget |
 | --- | --- | --- | --- | --- | --- |
-| seek-hevc-2s | 2s | **MKV** | 关 | 17–62 ms | 8–61 |
-| seek-hevc-2s | 2s | **MP4** | 关 | 14–64 ms | 8–59 |
-| seek-hevc-2s | 2s | MKV，**砍掉尾部索引** | 关 | 22–57 ms | 8–60 |
-| seek-hevc-2s | 2s | MKV | **NR+SR 开** | 25–56 ms | 8–59 |
-| seek-hevc-20s | **20s** | MKV | 关 | **89–300 ms** | 113–423 |
+| seek-hevc-2s | 2s | **MKV** | close | 17–62 ms | 8–61 |
+| seek-hevc-2s | 2s | **MP4** | close | 14–64 ms | 8–59 |
+| seek-hevc-2s | 2s | MKV, **cut off the tail index** | close | 22–57 ms | 8–60 |
+| seek-hevc-2s | 2s | MKV | **NR+SR ON** | 25–56 ms | 8–59 |
+| seek-hevc-20s | **20s** | MKV | close | **89–300 ms** | 113–423 |
 
-结论：**在这台机器上 MKV 跳转不比 MP4 慢**（同内容同编码，20 – 60 毫秒级）；
-关键帧间隔拉到 20 秒也只是 0.1–0.3 秒；没有索引、开 NR+SR 都不改变结论。
-代码侧也确认：跳转后"解码到目标"的帧在 `EngineController` 第 803 行
-`if(pts+0.1<discardBefore)continue;` **在进增强图之前就被丢弃**，所以只花解码时间，
-不花 NR/SR/补帧的时间。
+Conclusion: **On this machine, MKV jump is no slower than MP4** (same content, same encoding, 20 – 60 milliseconds);
+When the key frame interval is increased to 20 seconds, it is only 0.1–0.3 seconds; there is no index and NR+SR is turned on, which does not change the conclusion.
+The code side also confirmed: the frame "decoded to target" after the jump is in `EngineController` Line 803
+`if(pts+0.1<discardBefore)continue;` **Discarded before entering the enhancement image**, so only decoding time is spent,
+No time spent on NR/SR/frame generation.
 
-那 30 秒从哪来？按可能性排序，需要用用户日志确认（现在下结论就是猜）：
+Where did those 30 seconds come from? Sorting by possibility, you need to confirm with user logs (it is just a guess to draw a conclusion now):
 
-1. **他的文件走的是软件解码**（他的日志里 `[source-file] opened … hw=true/false` 一眼可见）。
-   软解 1080p60 HEVC ≈ 60–150fps，跳过 2 秒 GOP 就要 1–2 秒；GOP 30 秒就是 15–30 秒 ✓ 最像。
-2. **GOP 极长**（部分录像/串流文件 30–120 秒一个关键帧），配合软解就是几十秒。
-3. **存储慢**（外置盘/网络盘/机械盘）：从关键帧到目标要读几十 MB 随机数据。
-4. **显卡被他自己的 NR/SR/补帧占满**，或**硬解在该码流上失败后走了 §3 那条"设备被移除"
-   的路径**（那种情况不是慢，而是卡住后整场挂掉）。
+1. **His files are decoded by software** (in his log `[source-file] opened … hw=true/false` Visible at a glance).
+   software decoding 1080p60 HEVC ≈ 60–150fps, skipping 2 seconds of GOP is 1–2 seconds; GOP of 30 seconds is 15–30 seconds ✓ Most similar.
+2. **GOP is extremely long** (30-120 seconds per key frame for some recordings/streaming files), which can be tens of seconds with software decoding.
+3. **Slow storage** (external disk/network disk/mechanical disk): It takes tens of MB of random data to be read from key frames to the target.
+4. **The graphics card is occupied by its own NR/SR/frame generation**, or** hardware decoding failed on this code stream and went away §3 that "device was removed"
+   Path ** (In that case, it is not slow, but the whole game hangs after getting stuck).
 
-要定位，只需要用户提供两行日志：`[source-file] opened … hw=?` 和
-`[seek-latency] request=? firstPresentMs=? decodedToTarget=?`（以及
-`[seek-latency] … drainAndDemuxMs=?`）。若 `drainAndDemuxMs` 大 → 解封装/存储面；
-若 `decodedToTarget` 大而 `firstPresentMs` ≈ `decodedToTarget / 解码速度` → 解码面；
-若卡住后 `failed=true` → §3 的设备移除面。
+To locate, the user only needs to provide two lines of logs:`[source-file] opened … hw=?` and
+`[seek-latency] request=? firstPresentMs=? decodedToTarget=?`(as well as
+`[seek-latency] … drainAndDemuxMs=?`). like `drainAndDemuxMs` Large → Decapsulation/storage surface;
+like `decodedToTarget` Big and `firstPresentMs` ≈ `decodedToTarget / decoding speed` → Decoding surface;
+If stuck `failed=true` → Equipment removal surface of §3.
 
-## 6. 字幕（现状，代码为准）
+## 6. Subtitles (current status, code shall prevail)
 
-- **只支持外挂 SRT**：`loadSrt` 解析 `HH:MM:SS,mmm` 的 SubRip；UTF-8(BOM)/UTF-16LE；
-  上限 8MB / 5 万条。载入对话框过滤器写死 `*.srt`。
-- **同名自动加载：有**。`openFile()` 打开视频时自动尝试同目录同名的 `.srt`
-  （`path.replace_extension(L".srt")`）。这解决"文件对不上"，但**不对时间轴**。
-- **MKV 内嵌字幕：不支持**。内嵌 SRT/ASS 轨（a16/a21）能正常播放视频，但字幕轨完全不读，
-  界面里也没有字幕轨选择。PGS/DVB 图形字幕的解码器**根本没编进我们的 FFmpeg**。
-- **时间轴对齐/延时调整：没有**。既没有手动 ±毫秒偏移，也没有 ffsubsync/alass 那种
-  按音频指纹自动对齐（"单独字幕文件自动对齐视频"目前只能靠文件名配对，不能修时间偏移）。
-- 渲染：只有一个文本叠加层 + 字号 22/28/34 三档切换；无字体/颜色/描边/描边阴影/位置/
-  背景条/双语/样式（ASS 特效完全不支持）。
-- 导出：字幕**不烧录、也不封装**（导出面板写明），截图也不含字幕。
-- 性能小坑：`subtitleAt()` 每帧线性扫描全部 cue（5 万条时每帧 5 万次比较），长字幕文件
-  会造成无谓 CPU 开销。
+- **Only supports plug-in SRT**:`loadSrt` parse `HH:MM:SS,mmm` SubRip;UTF-8(BOM)/UTF-16LE;
+  The upper limit is 8MB / 50,000 items. Loading dialog filters are hardcoded `*.srt`. 
+- **Auto-loading with the same name: Yes**.`openFile()` When opening a video, it will automatically try the same directory with the same name. `.srt`
+   (`path.replace_extension(L".srt")`). This solves "the files don't match", but not the timeline.
+- **MKV embedded subtitles: not supported**. The embedded SRT/ASS track (a16/a21) can play the video normally, but the subtitle track cannot be read at all.
+  There is no subtitle track selection in the interface. The decoder for PGS/DVB graphics subtitles is not compiled into our FFmpeg at all.
+- **Timeline Alignment/Delay Adjustment: None**. There is neither manual ±millisecond offset nor ffsubsync/alass kind of
+  Automatically align according to audio fingerprints ("Automatically align videos with individual subtitle files" currently only relies on file name matching and cannot modify time offset).
+- Rendering: only one text overlay + font size 22/28/34 three-way switching; no font/color/stroke/stroke shadow/position/
+  Background bar/bilingual/style (ASS effects are not supported at all).
+- Export: Subtitles are not burned or encapsulated (as stated on the export panel), and screenshots do not contain subtitles.
+- Performance pitfalls:`subtitleAt()` Linearly scan all cues per frame (50,000 comparisons per frame at 50,000), long subtitle files
+  Will cause unnecessary CPU overhead.
 
-## 7. 建议加的字幕功能（按性价比排序，等用户拍板）
+## 7. Suggested subtitle functions (sorted by cost-effectiveness, waiting for user approval)
 
-1. **字幕延时微调（±10s，±50ms 步进）+ 快捷键**（`Z`/`X` 之类）：最便宜、最能救
-   "字幕对不上"的刚需，覆盖 80% 的抱怨。
-2. **ASS/SSA 支持（libass 渲染）+ 基础样式**：动漫/影视字幕大量是 ASS；现在连读都读不了。
-   要引入 libass（ISC 许可，可静态链接）。
-3. **MKV 内嵌字幕轨读取 + 字幕轨选择菜单**：SRT 直接读文本轨；ASS 交给 libass；
-   PGS/DVB 需要图形字幕解码 + 叠加（工作量大，且要 FFmpeg 编进对应解码器）。
-4. **多字幕同时显示（双语）**：外语片/学英语场景刚需，两条轨各占一行。
-5. **字幕自动匹配 + 下载**：打开视频时按文件名哈希/title 到 OpenSubtitles 搜索并下载
-   （要联网与隐私说明）。
-6. **时间轴自动对齐（音频指纹，如 ffsubsync/alass 思路）**：真正"把外挂字幕对上视频"，
-   但要跑离线对齐（几秒到几十秒），建议做"手动触发"。
-7. **样式自定义**：字体/字号/颜色/描边/阴影/底部距离/背景条；跟随系统字体回退（中日韩）。
-8. **音频轨选择**（顺带）：多音轨 MKV/TS 现在只用第一条，5.1 用户会骂；和字幕轨选择
-   可以共用一套"轨道"菜单。
-9. 小优化：cue 用二分查找/索引（顺手降低长字幕文件的每帧开销）。
+1. **Subtitle delay fine-tuning (±10s, ±50ms step) + shortcut keys** (`Z`/`X` etc.): the cheapest and most salvageable
+   The urgent need for "subtitles not matching" covers 80% of complaints.
+2. **ASS/SSA support (libass rendering) + basic style**: A large number of animation/film and television subtitles are ASS; now they can’t even be read.
+   To import libass (ISC licensed, statically linkable).
+3. **MKV embedded subtitle track reading + subtitle track selection menu**: SRT reads the text track directly; ASS passes it to libass;
+   PGS/DVB requires graphics subtitle decoding + overlaying (large workload, and requires FFmpeg to be compiled into the corresponding decoder).
+4. **Multiple subtitles displayed at the same time (bilingual)**: Just needed for foreign language films/English learning scenes, two tracks occupy one line each.
+5. **Subtitle automatic matching + download**: When opening the video, search and download by file name hash/title to OpenSubtitles
+   (Internet connection and privacy instructions required).
+6. **Automatic alignment of timeline (audio fingerprint, such as ffsubsync/alass idea)**: truly "align external subtitles with video",
+   But to run offline alignment (a few seconds to tens of seconds), it is recommended to do "manual triggering".
+7. **Style customization**: font/font size/color/stroke/shadow/bottom distance/background bar; follow the system font fallback (China, Japan and Korea).
+8. **Audio track selection** (incidentally): Multi-audio track MKV/TS now only uses the first one, 5.1 users will scold; and subtitle track selection
+   A set of "Track" menus can be shared.
+9. Small optimization: cue uses binary search/indexing (smoothly reducing the per-frame overhead of long subtitle files).
 
-## 8. 本轮未做
+## 8. Not done this round
 
-- 未改任何产品代码、未修 §3/§4/§5 的任何问题（用户明确要求只测只查）。
-- 未在其它显卡/驱动上复现 4K HEVC 硬解失败；未取得反馈用户的 `seek-latency` 日志。
-- 未测试 AMD/Intel 机器（本机只有 N 卡）。
+- No product code has been changed, and any issues in §3/§4/§5 have not been modified (the user explicitly requested that only testing and checking be done).
+- 4K HEVC hardware decoding failure has not been reproduced on other graphics cards/drivers; no feedback from users has been obtained `seek-latency` log.
+- Not tested on AMD/Intel machines (this machine only has N cards).

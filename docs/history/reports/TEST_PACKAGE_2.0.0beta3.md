@@ -1,86 +1,86 @@
-# Veyra 2.0.0 beta 3（PC 串流 + Xbox 串流）测试说明
+# Veyra 2.0.0 beta 3 (PC streaming + Xbox streaming) test instructions
 
-本包在 2.0.0 beta 的基础上新增 **PC 串流** 和 **Xbox 串流**（见文末）。PC 串流：把另一台电脑（装了 Sunshine 的主机）的画面串流到本机播放，
-再交给软件自己的降噪、超分、补帧和调色。**这是第一次接入，只在没有真实主机的情况下做过离线测试，
-请有两台电脑的测试者重点验证。**其余功能与 2.0.0 beta 相同，见同目录 `RELEASE_NOTES.md`。
+This package adds **PC streaming** and **Xbox streaming** based on 2.0.0 beta (see the end of the article). PC streaming: Stream the screen of another computer (the host with Sunshine installed) to this computer for playback.
+Then leave it to the software's own denoising, super resolution, frame generation and color correction. **This is the first time to connect. I have only done offline testing without a real host.
+Testers with two computers please focus on verification. **The rest of the functions are the same as 2.0.0 beta, see the same directory `RELEASE_NOTES.md`. 
 
-新界面程序是 `veyra_qml_ui.exe`，整个文件夹可拷到别的电脑运行，设置和日志都在这个文件夹里。
-PC 串流的主机列表、设置和配对身份存在 `%LOCALAPPDATA%\Veyra\moonlight\`（身份文件用 Windows DPAPI 加密）。
+The new interface program is `veyra_qml_ui.exe`, the entire folder can be copied to another computer for operation, and the settings and logs are all in this folder.
+Host list, settings and pairing identity present for PC streaming `%LOCALAPPDATA%\Veyra\moonlight\`(Identity files are encrypted using Windows DPAPI).
 
-## 准备（两台电脑）
+## Preparation (two computers)
 
-1. **被串流的电脑（主机）**：安装 [Sunshine](https://app.lizardbyte.dev/Sunshine)（本软件不自带，也不代为下载）。
-   显卡需要能硬件编码（NVIDIA / AMD / Intel 均可）。在 Sunshine 网页（`https://主机IP:47990`）里确认有「Desktop」或游戏条目。
-2. **播放的电脑（本机）**：两台电脑在同一个局域网，最好有线。主机防火墙放行 Sunshine（安装时默认处理）。
-3. 打开本软件 → 首页 **「PC 串流」** 卡（或专业/节点页的片源菜单 → PC 串流…）。
+1. **Computer being streamed (host)**: Install [Sunshine](https://app.lizardbyte.dev/Sunshine)(This software does not come with it, nor can it be downloaded for you).
+   The graphics card needs to be capable of hardware encoding (NVIDIA / AMD / Intel are all acceptable). On the Sunshine webpage (`https://Host IP:47990`), confirm that there is a "Desktop" or game entry.
+2. **Playing computer (local machine)**: The two computers are on the same LAN, preferably wired. The host firewall allows Sunshine (handled by default during installation).
+3. Open this software → Home page **"PC Streaming"** card (or source menu on the professional/node page → PC Streaming...).
 
-## 测试步骤
+## Test steps
 
-1. 主机应自动出现在列表里（没有就在「手动添加」填它的 IP）。状态为「未配对」。
-2. 点「配对」：软件显示 4 位 PIN；到主机的 Sunshine 网页 → **PIN** 页，输入这个 PIN 并提交。成功后出现游戏列表。
-3. 选「Desktop」或一个游戏，点「开始串流」。先用默认设置（1080p · 60 fps · 自动码率 · 自动编码）。
-4. 连上后：画面是否出现、声音是否正常、键盘鼠标是否在主机上生效（连上后键鼠会自动交给主机）、手柄是否可用、手柄震动是否回传。
-5. 键盘鼠标被主机占用时：**Ctrl+Alt+Shift+Z 释放**，点击画面重新捕获，**Ctrl+Alt+Shift+Q 断开**，**Ctrl+Alt+Shift+S** 显示/隐藏统计浮层。
-6. 在专业页打开 NR / 超分 / 补帧，看串流画面能否正常增强（补帧默认是关的，和其它片源一样由你打开）。
-7. 再试：4K · 60 fps（码率调到 80 Mbps 以上）、HEVC、HDR（主机显示器需开 HDR，编码选 HEVC 或 AV1）、5.1 声道、断开后再「继续」同一个游戏。
-8. 局域网内故意拔网线几秒再接上，看是否报错、是否能重连（**重连还没有做，预期是报「连接中断」，请记录现象**）。
+1. The host should automatically appear in the list (if not, fill in its IP in "Manual Add"). The status is "Unpaired".
+2. Click "Pair": the software displays a 4-digit PIN; go to the host's Sunshine webpage → **PIN** page, enter this PIN and submit. After success, a game list appears.
+3. Select "Desktop" or a game and click "Start Streaming". Start with the default settings (1080p · 60 fps · Auto bitrate · Auto encoding).
+4. After connecting: whether the screen appears, whether the sound is normal, whether the keyboard and mouse are effective on the host (the keyboard and mouse will be automatically handed over to the host after connecting), whether the controller is available, and whether the vibration of the controller is returned.
+5. When the keyboard and mouse are occupied by the host: **Ctrl+Alt+Shift+Z to release**, click the screen to re-capture, **Ctrl+Alt+Shift+Q to disconnect**, **Ctrl+Alt+Shift+S** to show/hide the statistics floating layer.
+6. Open NR / super resolution / frame generation on the professional page to see if the streaming picture can be enhanced normally (frame generation is off by default and can be turned on by you like other video sources).
+7. Try again: 4K · 60 fps (the bit rate is adjusted to above 80 Mbps), HEVC, HDR (the host monitor needs to turn on HDR, and the encoding is HEVC or AV1), 5.1 channel, disconnect and then "continue" the same game.
+8. Deliberately unplug the network cable in the LAN for a few seconds and then reconnect it to see if an error is reported and whether it can be reconnected (**The reconnection has not been done yet. It is expected that "Connection Interrupted" will be reported, please record the phenomenon**).
 
-## 请重点记录
+## Please focus on recording
 
-- 能否连上、从点「开始串流」到出画面要几秒；
-- 延迟感受（画面里的鼠标移动、按键反应）；统计浮层里的「主机 / 往返 / 接收 / 排队 / 解码」各几毫秒；
-- 4K60 是否稳定，FEC「未恢复」包数和丢帧数是否持续增长；
-- HDR 颜色是否正确（和主机屏幕对比）；
-- 任何崩溃、卡死、花屏、声音断续。
+- Can it be connected? How many seconds does it take from clicking "Start Streaming" to the screen appearing?
+- Latency experience (mouse movement in the screen, key press response); count the milliseconds of each "host/round trip/receiving/queuing/decoding" in the floating layer;
+- Whether 4K60 is stable, and whether the number of FEC "unrecovered" packets and dropped frames continues to grow;
+- Whether the HDR color is correct (compared with the host screen);
+- Any crashes, freezes, screen distortion, or intermittent sound.
 
-## 反馈时请附上
+## Please include when giving feedback
 
-- 主机：显卡型号、Sunshine 版本、编码器（Sunshine 网页里看）；本机：显卡、驱动、Windows 版本；
-- `logs\veyra-qml.log`（出问题后先退出软件再拷，搜 `moonlight`）；
-- 统计浮层截图或录屏。
+- Host: graphics card model, Sunshine version, encoder (see Sunshine web page); local machine: graphics card, driver, Windows version;
+- `logs\veyra-qml.log`(After a problem occurs, exit the software first and then copy, search `moonlight`); 
+- Statistics floating layer screenshot or screen recording.
 
-## 已知情况与限制
+## Known facts and limitations
 
-- **未在真实 Sunshine 上验证过任何串流**：连接、画面、声音、输入、HDR、4K60 都是未知数，这正是本次要测的。
-  离线只验证了协议解析、配对、界面流程和输入转换。
-- 设备名以「Veyra」向主机报到；若某个主机拒绝配对或在它的已配对列表里显示异常，请告诉我主机软件和版本。
-- 没有做：断线自动重连、陀螺仪与触摸板、多手柄、扳机震动、游戏封面图、Windows 键/Alt+Tab 的捕获（这些仍归系统）。
-- 解码用硬件（D3D12VA）；不支持时退回软件解码，软件解码只输出 8 位，HDR 需要硬解。
-- AV1 只在你明确选择时才使用；「自动」只在 HEVC 与 H.264 之间选。
-- 「让主机切换到串流分辨率」默认关：主机保持自己的分辨率，画面由主机缩放。
-- 补帧优化内核和社区 NR 运行库仍是实验组件，见 2.0.0 beta 说明；仅供内部测试，请勿外传。
+- **No streaming verified on real Sunshine**: Connection, picture, sound, input, HDR, 4K60 are all unknown, which is what this test is about.
+  Only protocol parsing, pairing, interface flow and input conversion were verified offline.
+- The device name is reported to the host as "Veyra"; if a host refuses to pair or displays abnormally in its paired list, please tell me the host software and version.
+- Not done: automatic reconnection after disconnection, gyroscope and touchpad, multi-handle, trigger vibration, game cover image, Windows key/Alt+Tab capture (these are still owned by the system).
+- Decoding uses hardware (D3D12VA); if it is not supported, it will fall back to software decoding. Software decoding only outputs 8 bits. HDR requires hardware decoding.
+- AV1 is only used if you explicitly select it; Auto only chooses between HEVC and H.264.
+- "Let host switch to streaming resolution" is off by default: the host maintains its own resolution and the screen is scaled by the host.
+- The frame generation optimized kernel and community NR runtime are still experimental components, see the 2.0.0 beta description; they are for internal testing only, please do not share them externally.
 
 
 ---
 
-# Xbox 串流（非官方、实验）
+# Xbox Streaming (unofficial, experimental)
 
-在首页点 **「Xbox 串流」**（或片源菜单 → Xbox 串流…）。串流的是**你自己的** Xbox 主机，画面同样交给软件的降噪/超分/补帧/调色。
+Click **"Xbox Streaming"** on the homepage (or source menu → Xbox Streaming...). What is being streamed is **your own** Xbox console, and the image is also handed over to the software's denoising/super resolution/frame generation/color grading.
 
-**非官方**：与 Greenlight 等开源客户端相同的方式连接微软的串流服务，不隶属于微软；微软随时可能改动导致失效。账号风险由使用者自行承担（你已确认接受）。
+**Unofficial**: Connects to Microsoft's streaming services in the same way as open source clients such as Greenlight. It is not affiliated with Microsoft; Microsoft may change it at any time and cause it to become invalid. Account risks are borne by the user (you have confirmed your acceptance).
 
-## 准备
+## Prepare
 
-1. 主机：用你的账号登录；**设置 → 设备和连接 → 远程功能** 里打开"启用远程功能"；电源模式选"睡眠"（即时启动）才能被远程唤醒。
-2. 本机和主机最好在同一个局域网（有线更好）。开着代理/加速器/TUN 的电脑也可以，软件已经处理了这类网卡带来的一个连接问题；如果仍连不上，先试着关掉代理再连。
+1. Host: Log in with your account; turn on "Enable Remote Function" in **Settings → Device and Connection → Remote Function**; select "Sleep" (instant start) for the power mode to be woken up remotely.
+2. It is best that the local machine and the host are on the same LAN (wired is better). A computer with a proxy/accelerator/TUN turned on is also ok. The software has already solved a connection problem caused by this type of network card; if you still can't connect, try turning off the proxy and trying to connect again.
 
-## 步骤
+## step
 
-1. 点「登录」：对话框显示一个登录码。用手机或浏览器打开 **microsoft.com/link**，输入登录码，用你的 Xbox（微软）账号登录。软件看不到你的密码；登录信息加密保存在本机，"退出登录"会删除它。
-2. 登录后自动列出账号下的主机（型号、电源状态）。选一台，点「开始串流」。主机在睡眠时会被唤醒，可能要等十几秒。
-3. 连上后：画面、声音、手柄（默认把电脑手柄当作主机手柄）、震动。Ctrl+Alt+Shift+S 显示统计（往返、解码、码率、丢帧）。
-4. 在专业页打开 NR / 超分 / 补帧，看画面能否正常增强。
+1. Click "Login": the dialog box displays a login code. Open **microsoft.com/link** on your phone or browser, enter the login code, and log in with your Xbox (Microsoft) account. The software cannot see your password; the login information is encrypted and stored locally, and "log out" will delete it.
+2. After logging in, the hosts under the account (model, power status) are automatically listed. Select one and click "Start Streaming". The host will wake up when sleeping, and it may take more than ten seconds.
+3. After connecting: picture, sound, controller (the computer controller is regarded as the host controller by default), vibration. Ctrl+Alt+Shift+S Show statistics (round trip, decoding, bit rate, dropped frames).
+4. Open NR / super resolution / frame generation on the professional page to see if the picture can be enhanced normally.
 
-## 请记录并反馈
+## Please record and give feedback
 
-- 登录是否成功；主机能否列出；从"开始串流"到出画面要几秒；
-- 画面分辨率（统计浮层第一行）、码率、延迟感受；手柄和震动是否正常；
-- 任何错误提示的原文、崩溃、卡死。
-- 日志：`logs\veyra-qml.log`，搜 `xbox`。连不上时，用环境变量 `VEYRA_XBOX_RTC_DEBUG=1` 启动一次（详细网络日志，含本机局域网地址，发给我前可以自行查看）。
+- Whether the login is successful; whether the host can be listed; how many seconds it takes from "Start Streaming" to the screen;
+- Picture resolution (the first row of statistics floating layer), bit rate, and latency experience; whether the handle and vibration are normal;
+- The original text of any error message, crash, or freeze.
+- log:`logs\veyra-qml.log`,search `xbox`. When unable to connect, use environment variables `VEYRA_XBOX_RTC_DEBUG=1` Start it once (detailed network log, including local area network address, you can check it yourself before sending it to me).
 
-## 已知情况
+## What is known
 
-- **从未在真实账号和主机上测试过**：除了"微软能正常给出登录码"这一步，登录后的每一步都是第一次见真机。这正是本次要测的。
-- 只协商 H.264（参考客户端的做法），通常最高 1080p60，画质不如 PC 串流。
-- 不支持：键盘鼠标、多手柄、语音聊天、云游戏（xCloud）。
-- 断线不会自动重连，需要重新开始。
+- **Never tested on real accounts and hosts**: Except for the step "Microsoft can give the login code normally", every step after logging in is the first time to see a real machine. This is exactly what was tested this time.
+- Only H.264 is negotiated (refer to client practice), usually up to 1080p60, image quality is not as good as PC streaming.
+- Not supported: keyboard and mouse, multi-handle, voice chat, cloud gaming (xCloud).
+- Disconnection will not automatically reconnect and you need to restart.

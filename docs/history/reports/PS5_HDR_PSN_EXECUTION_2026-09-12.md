@@ -1,82 +1,82 @@
-# PS5 HDR / PSN / 主机保留施工记录
+# PS5 HDR / PSN / Console Keeps Construction Record
 
-日期：2026-09-12。对应方案：PS5_HDR_PSN_HOST_PLAN_2026-09-12.md。
-开工源码基线5190487，方案提交37cfdf4，标签checkpoint/ps5-hdr-psn-preimplementation-2026-09-12。
+Date: 2026-09-12. Corresponding plan: PS5_HDR_PSN_HOST_PLAN_2026-09-12.md.
+Started source code baseline 5190487, plan submission 37cfdf4, label checkpoint/ps5-hdr-psn-preimplementation-2026-09-12.
 
-## 已实现
+## Realized
 
-### 主机存储
+### host storage
 
-- 独立固定目录 `%LOCALAPPDATA%/Veyra/remoteplay`；SDK、运行时仍使用原路径。
-- 从当前安装根runtime_local迁移旧单档及32位十六进制命名档案，DPAPI解密验证→原子保存→回读；保留原件，用迁移标记避免删除后复活。不能解密则保留并提示，禁止凭网络失败删除档案。
-- 档案v2兼容读取v1，新增主机ID和viewOnly。配对结果MAC作为稳定身份；发现按ID更新IP，旧档案只在原IP匹配时补身份；未知多机不取第一台替换已保存主机。
-- 同IP不同Account ID不覆盖同一档案。记录最后选中的档案；解码偏好转移至固定目录settings.ini。旧档案未保存的主机ID无法凭空恢复，旧IP已变时仍需一次人工核对。
-- 区分Missing/Read/Decrypt/Format加载错误；日志只输出错误类别。连接按钮不要求八位配对码。
-- 当前面板保留原配对表单及明确“直接连接”提示，尚未重做主机卡片式布局。登录PIN的记住功能尚未实现；不与8位关联设备码混淆。
+- Independent fixed directory `%LOCALAPPDATA%/Veyra/remoteplay`; SDK and runtime still use the original path.
+- Migrate old single files and 32-digit hexadecimal named files from the current installation root runtime_local, DPAPI decryption verification → atomic save → read back; keep the original files, and use migration markers to avoid resurrection after deletion. If it cannot be decrypted, it will be retained and prompted. Deletion of files based on network failure is prohibited.
+- Archive v2 is compatible with reading v1, adding host ID and viewOnly. The MAC of the pairing result is used as a stable identity; the IP is updated according to the ID when found, and the old file only supplements the identity when the original IP matches; the unknown multi-machine does not replace the saved host with the first one.
+- Different Account IDs with the same IP will not cover the same file. The last selected file is recorded; decoding preferences are moved to the fixed directory settings.ini. The host ID that is not saved in the old file cannot be restored out of thin air. When the old IP has changed, a manual verification is still required.
+- Distinguish between Missing/Read/Decrypt/Format loading errors; the log only outputs the error category. The connect button does not require an eight-digit pairing code.
+- The current panel retains the original pairing form and clear "direct connection" prompt, and the host card layout has not been redone. Remembering the login PIN has not yet been implemented; not to be confused with the 8-digit associated device code.
 
 ### PSN
 
-新增PsnAuth.h/.cpp、WinHTTP和现有json-c依赖、面板登录/提交回调/退出按钮。
+Added PsnAuth.h/.cpp, WinHTTP and existing json-c dependencies, panel login/submit callback/exit buttons.
 
-- 系统浏览器进入Sony页面；用户复制最终回调URL，点击“从剪贴板提交登录结果”。限定https回调host/path、单一code、长度/字符和十分钟操作窗口，不接受任意URL请求；不抓密码，不自动读取用户浏览器。
-- 授权码换token、Account ID查询、DPAPI加密保存、到期刷新；面板打开时和每五分钟检查，离线/撤销失败不影响局域网配对。
-- token文件原子替换，命名互斥量防并发授权写入；刷新复用已绑定Account ID，避免额外查询失败丢失旋转后的refresh token。日志只显示状态码，不记录URL、header、code/token。
-- 退出PSN不删除主机配对。上游归因已加入THIRD_PARTY_NOTICES.md。
-- **尚未真实登录Sony验证。首次主机配对仍用八位码；PSN自动免PIN注册尚未移植。** 固定上游自动注册依赖DUID/PSN会话与holepunch，本项目当前关闭RUDP。不能把账号ID自动填入宣传为免PIN注册或公网连接。
+- The system browser enters the Sony page; the user copies the final callback URL and clicks "Submit login result from clipboard". Limit the https callback host/path, single code, length/character, and ten-minute operation window, and do not accept any URL requests; do not capture passwords, and do not automatically read user browsers.
+- Authorization code exchange for token, Account ID query, DPAPI encrypted storage, expiration refresh; check when the panel is opened and every five minutes, offline/revocation failure will not affect LAN pairing.
+- Token file atomic replacement, named mutex prevents concurrent authorized writing; refresh reuses bound Account ID to avoid additional query failure and loss of rotated refresh token. The log only displays the status code and does not record the URL, header, code/token.
+- Exiting PSN does not delete console pairings. Upstream attribution has been added to THIRD_PARTY_NOTICES.md.
+- **Not yet authentically logged into Sony for verification. The first console pairing still uses an eight-digit code; PSN automatic PIN-free registration has not yet been ported. ** Fixed upstream automatic registration relying on DUID/PSN session and holepunch, this project currently turns off RUDP. You cannot automatically fill in the account ID and promote it as PIN-free registration or public network connection.
 
 ### HDR
 
-- H265Hdr贯穿设置、持久化、AnnexB、Chiaki codec和RemotePlaySource；真实帧元数据覆盖假定值，8-bit降级不硬套PQ。
-- Main10软解（P010/YUV420P10LE）及D3D12VA P010 GPU纹理；16-bit plane/正确pitch。共享颜色元数据增加PQ/HLG识别及primaries解析；HLG和不支持的PQ色度明确拒绝。
-- YuvToLinearRgb shader正确处理P010高10位与64..940/512/896码值，BT2020 NCL矩阵、ST2084绝对亮度及BT2020→BT709转换。
-- 原生HDR：关闭NR/SR/FG且目标显示器Windows HDR启用时，FP16 scRGB（1=80nits）输出。补齐GraphicsPass可配置RTV格式、PresentSink颜色空间、浮点videoFrame及ScaleBlit去除unorm截断。参考画面不二次sRGB编码。每2秒检查输出HDR状态，通过原设置事务重建/reset。
-- 增强或SDR屏：先做HDR→SDR映射，使用固定1000nit参考峰值/203nit归一化的稳定亮度肩部及色域夹取；再走已有NR/SR/FG。该映射尚未用用户游戏校准，不宣称最佳算法，也不宣称原生HDR增强。状态与tooltip明确区分。
-- 原生HDR截图明确提示尚不支持，不生成伪8-bit HDR图片。公共文件/采集/导出仍保留HDR边界；不借本次扩大产品导出承诺。
+- H265Hdr runs through settings, persistence, AnnexB, Chiaki codec and RemotePlaySource; real frame metadata overrides assumed values, and 8-bit downgrades do not apply to PQ.
+- Main10 software decoding (P010/YUV420P10LE) and D3D12VA P010 GPU texture; 16-bit plane/correct pitch. Shared color metadata adds PQ/HLG recognition and primaries parsing; HLG and unsupported PQ chromaticity are explicitly rejected.
+- The YuvToLinearRgb shader correctly handles the high 10 bits of P010 and 64..940/512/896 code values, BT2020 NCL matrix, ST2084 absolute brightness and BT2020→BT709 conversion.
+- Native HDR: FP16 scRGB (1=80nits) output when NR/SR/FG is turned off and target display Windows HDR is enabled. Completed GraphicsPass configurable RTV format, PresentSink color space, floating point videoFrame and ScaleBlit to remove unorm truncation. The reference picture is not sRGB encoded twice. Check the output HDR status every 2 seconds and rebuild/reset through the original settings transaction.
+- Enhanced or SDR screen: Do HDR→SDR mapping first, use fixed 1000nit reference peak/203nit normalized stable brightness shoulder and color gamut clamping; then use existing NR/SR/FG. This mapping has not been calibrated with user games, does not claim the best algorithm, nor does it claim native HDR enhancement. Status is clearly distinguished from tooltip.
+- Native HDR screenshots clearly indicate that it is not yet supported, and pseudo 8-bit HDR images will not be generated. Public file/capture/export still retains HDR boundaries; no export commitments under this expanded product.
 
-### 链路发现
+### link discovery
 
-原software sws_scale目标planes/strides只分配2项。新10-bit Full范围测试触发访问异常；扩为完整4项后同组测试全部通过。这是本轮确实修复的缺陷，**不是用户“糊、灰”的已证实根因**。
+The original software sws_scale target planes/strides only allocates 2 items. The new 10-bit Full range test triggers access exceptions; after being expanded to a complete range of 4 items, all tests in the same group passed. This is a defect that has been fixed in this round, and it is not the proven root cause of users being "confused".
 
-旧shader注释称P010归一化与8-bit相同，但实现只用/255；已改为明确位深码值。本轮没有用调饱和度/压黑来掩盖颜色错误。现有SessionInbox已经统计实际视频负载Mbps，面板已显示；继续复用，不新增第二套计数。
+The old shader comment states that P010 normalization is the same as 8-bit, but the implementation only uses /255; it has been changed to specify the bit depth code value. I didn’t use saturation/darkening to cover up the color errors this round. The existing SessionInbox has already counted the actual video load Mbps, and the panel has been displayed; continue to reuse it, and do not add a second set of counts.
 
-## 实际验证
+## Actual verification
 
-每次命令均在300秒内。合成凭据测试不使用真实PSN账号。
+Each command is within 300 seconds. Synthetic credential testing does not use real PSN accounts.
 
-| 命令/证据 | 结果与边界 |
+| Order/Evidence | results and boundaries |
 | --- | --- |
-| cmd /c out/remoteplay/build-extra-delay.cmd | 多次对应构建；最终见logs/ps5-hdr-final5-build.log；构建目标veyra/contract/live/preset/quality/source |
-| cmd /c out/remoteplay/build-host-tests.cmd；veyra_remoteplay_profile_tests.exe | DPAPI存取、主机ID/观看模式、迁移/幂等/保留原件/删除不复活、损坏拒绝、callback白名单/重复code/非法字符拒绝。logs/ps5-host-final.log；不等于OAuth成功 |
-| veyra_hdr_color_tests.exe | 8组：P010/planar×Limited/Full×SDR/native。黑、100nit、1000nit ST2084参考；SDR归一化误差0.000357312，native最差0.046875 scRGB单位（含10-bit量化）。真实GPU处理、FP16/SDR交换链创建和Present通过；未测物理屏幕亮度 |
-| veyra_hdr_color_tests.exe logs/ps5-main10-fixture.mp4 | 真实HEVC Main10测试片（lavfi生成，不是PS5录制），软件/硬解各12帧，硬解实际AV_PIX_FMT_D3D12确认，各NR Evaluate 12次、非黑输出，logs/ps5-hdr-final-tests.log。验证的是HDR转SDR+NR |
-| veyra_yuy2_color_tests.exe --remote-yuv | 四组SDR全/有限、601/709回归，sourceError<=1 code value、displayError=0；logs/ps5-sdr-color-regression.log |
-| veyra_repair_contract_tests.exe | 90 checks 0 failures；logs/ps5-hdr-contract.log |
-| scripts/remoteplay/test-ui.ps1 -PlayerExe out/remoteplay/product-repair/veyra.exe -OutputDirectory logs/ps5-hdr-final-ui | PS5面板开关、非法配对、三个codec与三个decoder选项、PSN按钮、专业/日常及全屏切换通过；logs/ps5-hdr-final-ui.log。不点击真实授权、不连接PS5 |
-| scripts/gates/delivery.ps1 -Root . -BuildDirectory out/remoteplay/product-repair -PlayerExe out/remoteplay/product-repair/veyra.exe | 42.73秒软件gate通过，logs/delivery/2e696125b6d741af9bdbfaa71b8afe78/result.json；此gate早于最终RTV格式与错误提示收尾。后续相关HDR/Main10/Present与UI针对性测试单独记录，不能冒称gate哈希就是最终EXE |
+| cmd /c out/remoteplay/build-extra-delay.cmd | Multiple corresponding builds; finally see logs/ps5-hdr-final5-build.log; build target veyra/contract/live/preset/quality/source |
+| cmd /c out/remoteplay/build-host-tests.cmd; veyra_remoteplay_profile_tests.exe | DPAPI access, host ID/viewing mode, migration/idempotent/keep original/delete without resurrection, damage rejection, callback whitelist/duplicate code/illegal character rejection. logs/ps5-host-final.log; does not equal OAuth success |
+| veyra_hdr_color_tests.exe | 8 groups: P010/planar×Limited/Full×SDR/native. Black, 100nit, 1000nit ST2084 reference; SDR normalized error 0.000357312, native worst 0.046875 scRGB unit (including 10-bit quantization). Real GPU processing, FP16/SDR swap chain creation and Present pass; physical screen brightness not measured |
+| veyra_hdr_color_tests.exe logs/ps5-main10-fixture.mp4 | Real HEVC Main10 test piece (generated by lavfi, not PS5 recording), software/hardware decoding 12 frames each, hardware decoding actual AV_PIX_FMT_D3D12 confirmation, each NR Evaluate 12 times, non-black output, logs/ps5-hdr-final-tests.log. The verification is HDR to SDR+NR |
+| veyra_yuy2_color_tests.exe --remote-yuv | Four groups of SDR full/limited, 601/709 regression, sourceError<=1 code value, displayError=0; logs/ps5-sdr-color-regression.log |
+| veyra_repair_contract_tests.exe | 90 checks 0 failures; logs/ps5-hdr-contract.log |
+| scripts/remoteplay/test-ui.ps1 -PlayerExe out/remoteplay/product-repair/veyra.exe -OutputDirectory logs/ps5-hdr-final-ui | PS5 panel switch, illegal pairing, three codec and three decoder options, PSN button, professional/daily and full screen switching passed; logs/ps5-hdr-final-ui.log. Do not click on real authorization, do not connect to PS5 |
+| scripts/gates/delivery.ps1 -Root . -BuildDirectory out/remoteplay/product-repair -PlayerExe out/remoteplay/product-repair/veyra.exe | 42.The software gate passes in 73 seconds, logs/delivery/2e696125b6d741af9bdbfaa71b8afe78/result.json; this gate ends earlier than the final RTV format and error message. Follow-up related HDR/Main10/Present and UI targeted tests are recorded separately. You cannot pretend that the gate hash is the final EXE. |
 
-失败记录：PSN首次CMake imported target作用域不可见，改为父作用域独立pkg_check_modules，logs/ps5-psn-build.log→build2/build3。HDR测试首次缺ColorMetadata include导致编译失败，补后编译通过。第一次HDR运行在第二组Full范围访问异常（logs/ps5-hdr-color.log，exit -1073741819），扩目标平面数组后logs/ps5-hdr-color2.log通过；后续增加真实Present和Main10解码测试继续通过。没有删除失败日志来伪造首次成功。
+Failure record: PSN's first CMake imported target scope is not visible, changed to parent scope independent pkg_check_modules, logs/ps5-psn-build.log→build2/build3. The HDR test lacked the ColorMetadata include for the first time, causing the compilation to fail. After adding it, the compilation passed. The first HDR run encountered an access exception in the second set of Full range (logs/ps5-hdr-color.log, exit -1073741819). After expanding the target plane array, logs/ps5-hdr-color2.log passed; subsequent additions of real Present and Main10 decoding tests continued to pass. Failure logs are not deleted to fake first time success.
 
-## 尚未验证/尚未落地，禁止省略
+## Not yet verified/not implemented yet, cannot be omitted
 
-1. 用户实际Sony登录、token刷新/撤销及真实Account ID；当前只验证代码构建和回调输入边界。
-2. 用户PS5 H265 HDR协商、游戏场景黑位/高光/色彩与软硬解对照；尚未证明“50Mbps糊灰”已消失。
-3. HDR物理显示器、Windows HDR切换/跨屏、HDR经WGC/OBS捕获；当前只验证交换链及GPU数值。
-4. HDR转SDR后的真实游戏画质矩阵仍待验收。合成Main10已验证RTX Video SR + NR + DLSS 2X标准/低延迟顺序；DLSS SR、XeSS及其他倍率未做本轮HDR专项。实验NR的原生HDR处理未接，明确使用SDR映射兼容路径。
-5. PSN免PIN自动注册、公网连接、记住主机登录PIN、主机卡片UI尚未实现。八位配对码保存问题通过本地主机档案解决，首次仍需要一次。
-6. 旧目录之外的配对文件不全盘搜索，跨Windows用户/电脑不能解密的档案不声称可迁移。
+1. The user's actual Sony login, token refresh/revocation and real Account ID; currently only the code construction and callback input boundaries are verified.
+2. User PS5 H265 HDR negotiation, game scene black level/highlight/color and software hardware decoding comparison; it has not been proven that the "50Mbps gray" has disappeared.
+3. HDR physical display, Windows HDR switching/cross-screen, HDR captured via WGC/OBS; currently only swap chain and GPU values are verified.
+4. The real game image quality matrix after HDR conversion to SDR is still to be accepted. Synthetic Main10 has verified RTX Video SR + NR + DLSS 2X standard/low latency sequence; DLSS SR, XeSS and other magnifications have not been specially designed for this round of HDR. Experimental NR's native HDR processing is not connected and explicitly uses the SDR mapping compatible path.
+5. PSN PIN-free automatic registration, public network connection, remembering host login PIN, and host card UI have not yet been implemented. The problem of saving the eight-digit pairing code is solved through the local host file, which still needs to be done once for the first time.
+6. Paired files outside the old directory are not fully searched, and files that cannot be decrypted across Windows users/computers are not claimed to be migrated.
 
-## 用户验收步骤
+## User acceptance steps
 
-1. 使用桌面“Veyra PS5 测试版”。打开PS5面板直接“连接并观看”，不重新点配对；退出重开再连，检查是否无需8位码。
-2. 如能登录账号：点登录PSN，在Sony页自行完成，复制最终回调地址，点提交登录结果；看到Account ID与成功提示。不要把完整回调或token发到聊天/日志。
-3. PS5启用HDR后选“H.265 · HDR（实验）”，重连。先全关增强：HDR屏且Windows HDR开应显示原生HDR路径；普通屏应明确SDR映射。再开NR，确认状态切换为SDR映射后增强。
-4. 对照同一静止/运动场景及原H265 SDR，反馈发灰、细节和高光。保留请求/实际码率、codec和输出状态；不要只凭设置50Mbps判断真实带宽。
+1. Use the desktop "Veyra PS5 Beta". Open the PS5 panel and directly "connect and watch" without re-clicking pairing; exit and reopen again to check whether an 8-digit code is required.
+2. If you can log in to your account: click Login to PSN, complete it yourself on the Sony page, copy the final callback address, and click Submit login result; you will see the Account ID and success prompt. Do not send full callbacks or tokens to chat/log.
+3. After enabling HDR on PS5, select "H.265 · HDR (Experimental)" and reconnect. Turn off enhancement first: HDR screens and Windows HDR turned on should display the native HDR path; ordinary screens should have clear SDR mapping. Turn on NR again and confirm that the status is switched to SDR mapping and then enhanced.
+4. Comparing the same still/motion scene with the original H265 SDR, the feedback is gray, details and highlights. Keep the requested/actual bitrate, codec and output status; don't judge the real bandwidth just by setting 50Mbps.
 
-下一步：完成以上真实验收及HDR组合矩阵；依赖实际PSN会话信息的自动注册独立实施。未发布、未push、未提交运行时或凭据。
+Next step: Complete the above real experiment collection and HDR combination matrix; independently implement automatic registration relying on actual PSN session information. No releases, no pushes, no runtimes or credentials submitted.
 
 
-### 收尾追加证据
+### Additional evidence at the end
 
-`logs/ps5-hdr-combo.log`：同一Main10测试片，共6组（软件/硬解 × NR单独/RTX Video SR→NR→DLSS2X/NR→RTX Video SR→DLSS2X）。各12次NR Evaluate；组合各12次SR Evaluate、11张有效生成帧；所有返回0。4K输出，顺序2的NR源尺寸1080p。此为真实GPU执行与生成状态，不是PS5真实画质测评。最后测试文件为tests/integration/HdrColorTests.cpp，构建logs/ps5-hdr-combo-build.log。
+`logs/ps5-hdr-combo.log`: The same Main10 test piece, 6 groups in total (software/hardware decoding × NR alone/RTX Video SR→NR→DLSS2X/NR→RTX Video SR→DLSS2X). 12 times of NR Evaluate each; combine 12 times of SR Evaluate each, 11 valid generated frames; all return 0. 4K output, NR source size of order 2 is 1080p. This is a real GPU execution and generation status, not a real PS5 image quality evaluation. The final test file is tests/integration/HdrColorTests.cpp and build logs/ps5-hdr-combo-build.log.
 
-最终产品构建logs/ps5-hdr-final5-build.log。后续只修改测试/文档，不把临时夹具或运行时纳入Git。桌面快捷方式继续指向out/remoteplay/product-repair/veyra.exe，无需重装。
+Final product build logs/ps5-hdr-final5-build.log. In the future, only the tests/documents will be modified, and temporary fixtures or runtime will not be included in Git. The desktop shortcut continues to point to out/remoteplay/product-repair/veyra.exe, and there is no need to reinstall.

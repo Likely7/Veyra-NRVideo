@@ -1,57 +1,57 @@
-# 采集、HDR截图、字幕与防撕裂修复方案
+# capture, HDR screenshots, subtitles and anti-tear repair solutions
 
-日期：2026-09-19。已在 `codex/capture-ui-sync-20260919` 实施并完成本机针对性构建与回归；开工前已有修复存档于 `7761f34`。用户确认圆刚设备且没有日志，本轮不以补日志为施工前提。实卡和物理显示验收未完成，结果以 `docs/CAPTURE_UI_SYNC_ACCEPTANCE_2026-09-19.md` 为准，下文保留原设计与验收目标。
+Date: 2026-09-19. Already in `codex/capture-ui-sync-20260919` Implement and complete the targeted build and regression of this machine; the repairs have been archived in `7761f34`. The user confirms that AVerMedia equipment does not have logs. This round of construction does not rely on supplementing logs. The actual card and physical display acceptance is not completed, and the result is `docs/CAPTURE_UI_SYNC_ACCEPTANCE_2026-09-19.md` Subject to this, the original design and acceptance objectives will be retained below.
 
-## 1. GC551 无音频
+## 1. GC551 has no audio
 
-现状：CaptureCardSource.cpp 支持视频 filter 内嵌音频 pin 与独立音频设备，兼容无 capture category 的 audio pin。找不到内嵌 pin 后会停止无效重试，提示选独立设备；尚无证据证明本次失败具体发生在枚举、连接、PCM/位流协商还是收到数据后的输出。
+Current status: CaptureCardSource.cpp supports video filter embedded audio pins and independent audio devices, and is compatible with audio pins without capture category. If the embedded pin cannot be found, it will stop invalid retries and prompt to select an independent device; there is no evidence to prove whether this failure occurs specifically in enumeration, connection, PCM/bit stream negotiation, or output after receiving data.
 
-方案：记录视频/音频设备稳定路径、Container ID、pin 媒体类型、连接 HRESULT、实际 WAVEFORMAT、音频回调数/字节数和输出欠载。依据设备关联自动推荐同卡音频端点，保留手动选择；不能因为品牌相同就绑定另一块卡或麦克风。明确区分无音频 pin、无兼容格式、连接成功无数据、收到数据但未播放。根据实际协商补充 PCM/位流类型，沿用现有解码路径，不先套其他圆刚型号私有开关。
+Scenario: Logging video/audio device stable path, Container ID, pin media type, connection HRESULT, actual WAVEFORMAT, number of audio callbacks/bytes and output underrun. Automatically recommend the audio endpoint of the same card based on device association, leaving manual selection; you cannot bind another card or microphone just because the brand is the same. Clearly distinguish between no audio pin, no compatible format, successful connection but no data, data received but not played. Supplement the PCM/bit stream type based on actual negotiation and use the existing decoding path without first setting the proprietary switches of other AVerMedia models.
 
-验收：GC551 HDMI PCM 同参数与 OBS 顺序对照，冷启动/重连/音视频同时运行各60秒；多音频设备时不串选。若用户输入为Dolby另测，不能用PCM通过代替位流。
+Acceptance: The same parameters of GC551 HDMI PCM are compared with OBS sequence, cold start/reconnection/audio and video running simultaneously are 60 seconds each; there is no serial selection when there are multiple audio devices. If the user input is Dolby, the PCM pass cannot be used instead of the bit stream.
 
-## 2. 573 RGB 60fps 只有57fps
+## 2. 573 RGB 60fps only 57fps
 
-现状：手动帧率通过 AvgTimePerFrame 协商，日志明确 softwareLimiter=0。callbackFps 是首帧到最近帧累计均值，不是当前滚动窗口；处理/呈现 FPS 与采集回调 FPS 不同。不能由界面57直接判为设备只有57，也不能拿OBS输出60证明60个不同源帧。
+Current status: Manual frame rate is negotiated through AvgTimePerFrame, and the log clearly states softwareLimiter=0. callbackFps is the cumulative average from first frame to the latest frame, not the current rolling window; processing/rendering FPS is different from capture callback FPS. The interface 57 cannot be used to directly determine that the device has only 57, nor can the OBS output 60 prove 60 frames from different sources.
 
-方案：同时记录请求/连接媒体类型与精确分数帧率、回调滚动FPS、源PTS间隔、处理/呈现FPS、mailbox覆盖、回调耗时、锁等待、缓冲协商实际值。顺序对照全关、NR、VideoHDR及组合，各60秒。先用实际回调数判定在哪段少帧：回调60处理57查RGB上传/GPU与owner阻塞；回调57查DirectShow graph、pin、缓冲与回调重活；仅累计读数偏低则修统计显示。保留latest mailbox，不靠延长队列或重复帧冒充60；保留用户选择RGB。
+Solution: Simultaneously record request/connection media type and exact fractional frame rate, callback rolling FPS, source PTS interval, processing/rendering FPS, mailbox coverage, callback time consumption, lock wait, and buffer negotiation actual values. Sequentially compare all off, NR, VideoHDR and combination, 60 seconds each. First use the actual number of callbacks to determine which segment has fewer frames: callback 60, processing 57, check RGB upload/GPU and owner blocking; callback 57, check DirectShow graph, pin, buffering and callback reactivation; if the cumulative reading is low, modify the statistical display. Keep the latest mailbox, do not pretend to be 60 by extending the queue or repeating frames; keep the user selection of RGB.
 
-验收：确认RGB24/32、分辨率、59.94或60、设备缓冲及OBS设置一致。用源序号/PTS与墙钟报告，不强行把59.94显示为丢帧。缺实卡日志前不声称根因。
+Acceptance: Confirm that RGB24/32, resolution, 59.94 or 60, device buffering and OBS settings are consistent. Use source serial number/PTS and wall clock reporting, do not force 59.94 to be displayed as dropped frames. The root cause is not declared before the real card log is missing.
 
-## 3. NR + RTX Video HDR 截图失败
+## 3. NR + RTX Video HDR screenshot failed
 
-现状：EngineController.cpp 根据graph.hdrOutput进入 saveHdrScreenshot；ImageExportSink.cpp接受FP16 scRGB或RGB10 PQ，写JPEG XR后重解码并要求FP16逐位相同。大量失败出口直接return false，通用提示无法识别资源格式、GPU读回、WIC编码还是回读校验失败。位级比较是否误拒本次输出仍待验证。
+Current situation: EngineController.cpp enters saveHdrScreenshot according to graph.hdrOutput; ImageExportSink.cpp accepts FP16 scRGB or RGB10 PQ, writes JPEG XR and then re-decodes it and requires FP16 to be the same bit by bit. A large number of failed exits directly return false, and the general prompt cannot identify the resource format, GPU readback, WIC encoding or readback verification failure. Whether the bit-level comparison mistakenly rejects this output remains to be verified.
 
-方案：为各失败阶段记录HRESULT、格式、尺寸、源帧identity、输出路径和必要的数值摘要。相同素材跑四组合（全关/仅NR/仅HDR/NR+HDR），包含暂停截图与连续截图；核对输出纹理颜色合同、fence/资源有效期及FP16非有限值。按证据修资源或编码问题；不要静默关闭任一效果。生产截图保留写入成功/完整性检查，把全面逐像素比较移到测试；HDR输出仍为HDR，SDR兼容预览如增加应独立明确，不以8位PNG冒充HDR。
+Solution: Record HRESULT, format, size, source frame identity, output path and necessary numerical summary for each failure stage. Run four combinations of the same material (all off/NR only/HDR only/NR+HDR), including paused screenshots and continuous screenshots; check the output texture color contract, fence/resource validity period and FP16 non-limited value. Fix resource or coding issues as evidenced; do not silently turn off any effect. Production screenshots retain the write success/integrity check, and move the comprehensive pixel-by-pixel comparison to testing; the HDR output is still HDR, and the SDR compatible preview should be independently clear if added, and do not pretend to be HDR with 8-bit PNG.
 
-验收：四组合可保存并重新打开，尺寸正确、HDR高光保留，无空白或损坏；已有文件不覆盖；失败保留播放并给具体原因。scRGB/PQ、SDR显示器预览分开验证。
+Acceptance: The four combinations can be saved and reopened, the size is correct, HDR highlights are retained, and there are no blanks or damage; existing files are not overwritten; the playback is retained and specific reasons are given for failure. scRGB/PQ and SDR monitor previews are verified separately.
 
-## 4. 音量交互
+## 4. Volume interaction
 
-需求按新增处理：上下方向键及滚轮调音量。当前专业模式画面滚轮用于缩放，必须保留。
+Need to add new processing: up and down arrow keys and scroll wheel to adjust the volume. The current professional mode screen wheel is used for zooming and must be retained.
 
-方案：上下键在播放快捷键上下文以5个百分点调节，支持长按；文本输入、弹窗、滑杆/列表操作不抢键。普通模式画面滚轮及音量控件滚轮调音量，专业模式画面默认继续缩放，提供滚轮用途选项。复用engine.setVolume与现有持久化，明确静音时调节行为，累计高精度滚轮delta，显示短暂音量OSD。
+Solution: The up and down keys are adjusted by 5 percentage points in the playback shortcut key context, and long press is supported; text input, pop-up windows, and slider/list operations do not grab keys. The normal mode screen scroll wheel and the volume control wheel adjust the volume. The professional mode screen continues to zoom by default and provides options for the use of the scroll wheel. Reuse engine.setVolume with existing persistence, clarify the adjustment behavior when muting, accumulate high-precision scroll wheel delta, and display short-term volume OSD.
 
-## 5. 字幕连续调节及显示不全
+## 5. Continuous adjustment and incomplete display of subtitles
 
-已确认：AppShell::subtitleMenu 调用popupSelector返回后才执行单次action，字号/偏移/位置每次点击必然关菜单。SubtitleOverlay.cpp以height*2区域排版，非定位字幕自底向上堆叠，无总高度适配，多行/双语可越出视区。
+Confirmed: AppShell::subtitleMenu executes a single action only after calling popupSelector and returns. Each click on the font size/offset/position must close the menu. SubtitleOverlay.cpp is formatted in a height*2 area. Non-positioned subtitles are stacked from bottom to top. There is no total height adaptation. Multi-line/bilingual subtitles can go beyond the viewport.
 
-方案：轨道选择保留选择器；样式/时间改为常驻可关闭面板，字号、偏移、位置使用滑杆/数值输入/步进器，更新即时生效、焦点稳定、不重建面板。文本字幕默认每轨目标两行，可选自动或自定义行数，按实际字体测量换行，保留全部文本，超过空间先合理缩字号并限制到底部安全区；不能截去第三行充当修复。双语按两个轨道共同分配高度。极长文本无法同时满足固定字号/固定两行/不丢内容时，优先完整显示并明确行数为布局目标。ASS定位/多角色及图形字幕保留原版式，可单独缩放/安全区适配，不强拆成两行。设置持久化和旧配置迁移一起做。
+Solution: Track selection retains the selector; change the style/time to permanent to close the panel, use sliders/numeric input/steppers for font size, offset, and position, updates take effect immediately, focus is stable, and the panel is not rebuilt. Text subtitles default to two lines per track, with the option of automatic or custom lines. Line breaks are measured according to the actual font, and all text is retained. If the space exceeds the limit, the font size will be reduced appropriately and limited to the bottom safe area; the third line cannot be cut off as a repair. Bilinguals are jointly assigned heights by both tracks. When extremely long text cannot meet the requirements of fixed font size/fixed two lines/no loss of content at the same time, priority is given to complete display and clear number of lines as the layout goal. ASS positioning/multi-role and graphic subtitles retain the original format and can be individually scaled/safely adapted without being forced into two lines. Set up persistence and migrate old configuration together.
 
-验收：连续20次调节不关面板、不抢焦点；长中英文、手动换行、双语、定位ASS、PGS、小窗口/全屏/高DPI均不裁文字或遮挡控制条。
+Acceptance: 20 consecutive adjustments without closing the panel or grabbing focus; long Chinese and English, manual line wrapping, bilingual, positioning ASS, PGS, small window/full screen/high DPI without cutting text or blocking the control bar.
 
-## 6. 帧同步与撕裂
+## 6. Frame synchronization and tearing
 
-已确认：PresentationSettings默认display=Tearing；低排队/Reflex主要控制队列，并非防撕裂。PresentSink::present仅vsync为真才Present(1,0)，否则允许DXGI_PRESENT_ALLOW_TEARING。configurePacing在XeSS/FSR分支强制vsync=false，VideoPresenter对提供方路径也有能力回退。因此“开启帧同步就消除撕裂”在当前实现不成立。
+Confirmed: PresentationSettings default display=Tearing; low queuing/Reflex mainly controls the queue, not anti-tearing. PresentSink::present Present(1,0) only if vsync is true, otherwise DXGI_PRESENT_ALLOW_TEARING is allowed. configurePacing forces vsync=false in the XeSS/FSR branch, and VideoPresenter also has the ability to fallback on the provider path. Therefore, "turning on frame synchronization will eliminate tearing" is not true in the current implementation.
 
-方案：独立展示帧节奏模式和显示同步策略（允许撕裂/垂直同步/自动），说明请求值与实际生效值。防撕裂必须落实到最终Present，垂直同步禁止tearing flag；保留完全关闭。无补帧/DLSS先验证DXGI参数和高于刷新率的节奏；XeSS/FSR核对SDK对同步间隔/flags的支持和最终代理呈现行为，再接入，不能只改外层布尔值假装生效，也不能叠两个等待器。自动模式未知VRR时明确使用VSync，不宣称已识别G-SYNC。同步可能增加等待，报告代价；不承诺任意倍率都能被固定刷新率屏幕显示。
+Solution: Independently display the frame rhythm mode and display synchronization strategy (allow tearing/vertical synchronization/auto), and explain the requested value and the actual effective value. Anti-tearing must be implemented in the final Present, vertical synchronization prohibits tearing flag; leave it completely closed. No frame generation/DLSS first verifies DXGI parameters and a rhythm higher than the refresh rate; XeSS/FSR checks the SDK's support for synchronization intervals/flags and the final agent rendering behavior before accessing. You cannot just change the outer Boolean value and pretend it takes effect, nor can you stack two waiters. VSync is explicitly used when VRR is unknown in automatic mode, and G-SYNC is not claimed to be recognized. Synchronization may increase waiting and reporting costs; it is not promised that any magnification can be displayed with a fixed refresh rate screen.
 
-验收：各后端关闭/2X/4X，窗口/全屏、刷新率上下、VRR开关，核对最终Present参数与实际显示事件；撕裂用运动测试图及外部屏幕观察，普通软件截图不足以证明无撕裂。同时保留输出节奏、排队时间和延迟对照，软件延迟不冒充到眼睛延迟。
+Acceptance: Each backend is closed/2X/4X, window/full screen, refresh rate up and down, VRR switch, check the final Present parameters and actual display events; tearing is observed with motion test charts and external screens. Ordinary software screenshots are not enough to prove that there is no tearing. At the same time, the output rhythm, queuing time and delay control are retained, and the software delay does not appear as a delay to the eyes.
 
-## 施工顺序与交付
+## Construction sequence and delivery
 
-1. HDR截图失败定位与修复、字幕连续调节/布局、音量交互。
-2. GC551/573诊断与对应采集修复，需要实卡证据验收。
-3. 显示同步与帧节奏分离，各提供方真实防撕裂支持及延迟回归。
+1. HDR screenshot failure positioning and repair, subtitle continuous adjustment/layout, and volume interaction.
+2. GC551/573 diagnosis and corresponding capture repair requires actual card evidence acceptance.
+3. Display synchronization and frame rhythm are separated, with true anti-tear support and delayed regression from each provider.
 
-执行时先更新存档与施工状态，保护已有XeSS等改动；源码/文档在仓库，构建/测试/日志统一E:/项目/Veyra对应用途目录。针对性测试单次不超过300秒。当前未授权本轮发布；报告逐项区分已复现、代码证据、待实卡验证。
+When executing, the archive and construction status are updated first to protect existing XeSS and other changes; the source code/documentation is in the warehouse, and the build/test/log is unified into the corresponding directory of E:/项目/Veyra. A single targeted test shall not exceed 300 seconds. This round of release is currently not authorized; the report is divided into items that have been reproduced, code evidence, and those waiting for actual card verification.

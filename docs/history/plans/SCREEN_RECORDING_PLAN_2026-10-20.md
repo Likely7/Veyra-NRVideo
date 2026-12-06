@@ -1,95 +1,95 @@
-# 实时录制（处理后画面）施工方案 — 2026-10-20
+# Real-time recording (processed picture) construction plan - 2026-10-20
 
-> 后续修复已扩展为带声音、后台编码/收尾、输出变化自动分段，取代下文首版“无音频”“设置变化结束录制”的行为。当前实现与验收见 [Claude 接手报告](../reports/CLAUDE_HANDOFF_REPORT_2026-10-22.md)。下文保留为首版设计历史。
+> Subsequent fixes have been expanded to include sound, background encoding/ending, and automatic segmentation when output changes, replacing the behavior of "no audio" and "setting changes to end recording" in the first version below. The current implementation and acceptance can be found in [Claude took over the report](../reports/CLAUDE_HANDOFF_REPORT_2026-10-22.md). The following remains the design history of the first edition.
 
-## 一、需求
+## 1. Demand
 
-用户要求给软件增加录制功能：
+Users requested to add recording function to the software:
 
-1. 录到**处理后的画面**（即 NR / 超分 / 补帧之后的画面，不是源画面）；
-2. 设置页可设置**录制位置、码率**等；
-3. 专业模式在**截图按钮旁边**增加录制按钮，带**合适动画**与**3 秒倒计时**；
-4. 完成后构建新的**测试版本**交付用户实测。
+1. Record to the **processed picture** (that is, the picture after NR / super resolution / frame generation, not the source picture);
+2. The settings page can set the recording position, bit rate, etc.;
+3. Professional mode adds a recording button next to the screenshot button with **appropriate animation** and **3-second countdown**;
+4. After completion, a new **test version** will be built and delivered to users for actual testing.
 
-## 二、设计取舍
+## 2. Design trade-offs
 
-### 2.1 录什么：呈现的那一帧
+### 2.1 What is recorded: the frame presented
 
-录制挂在实时呈现点上：每次 `presenter.present()` 真正提交了画面，就把同一帧交给编码器。
-因此录到的是用户当时看到的那一帧，包含 NR、超分与补帧的结果。
+Recording hung on live rendering point: every time `presenter.present()` Once the picture is actually submitted, the same frame is handed over to the encoder.
+Therefore, what is recorded is the frame that the user saw at that time, including the results of NR, super resolution and frame generation.
 
-- 真实帧来自增强图的输出纹理（`graph->videoFrameResource(slot)`）；
-- 补帧生成的帧来自生成池（`graph->generatedFrameResource(slot)`）；
-- **XeSS 自行持有交换链**时，生成帧不在增强图里，录制只取真实帧。这与导出路径的限制一致
-  （导出侧同样拒绝 XeSS 补帧纹理），不假装能录到没有的像素。
+- Real frames come from the output texture of the augmentation map (`graph->videoFrameResource(slot)`); 
+- frame generation generates frames from the generation pool (`graph->generatedFrameResource(slot)`); 
+- **When XeSS holds the swap chain by itself**, the generated frames are not in the enhanced graph, and only the real frames are taken for recording. This is consistent with the restrictions on export paths
+  (The export side also rejects XeSS frame generation textures), do not pretend to be able to record pixels that are not there.
 
-### 2.2 用哪个编码器：复用产品导出编码器
+### 2.2 Which encoder to use: reuse product export encoder
 
-`LiveRecorder` 直接使用 `sink::openVideoEncoder()`，即 N 卡的 NVENC（D3D12 零拷贝）与
-A 卡的 Media Foundation 硬件 MFT，与视频导出同一条路径、同一套能力边界：
+`LiveRecorder` Use directly `sink::openVideoEncoder()`, that is, the NVENC of N card (D3D12 zero copy) and
+The Media Foundation hardware MFT of A card has the same path and the same set of capability boundaries as video export:
 
-- HDR 输出固定使用 HEVC Main10（H.264 不接受 10bit），与导出一致；
-- 非 N 卡的 HDR 会被明确拒绝（系统编码器只有 8bit），不会偷偷降级成 SDR。
+- HDR output is fixed to HEVC Main10 (H.264 does not accept 10bit), which is consistent with export;
+- HDR from non-N cards will be explicitly rejected (the system encoder is only 8bit) and will not be secretly downgraded to SDR.
 
-**没有另写一套编码逻辑**，也没有引入新的运行库。
+**There is no need to write another set of coding logic**, and no new runtime library is introduced.
 
-### 2.3 不卡播放：写文件不在播放线程
+### 2.3 No stuck playback: writing files is not in the playback thread
 
-编码器在实时线程上工作（它需要增强图的纹理），但**容器写入放在独立线程**：
+The encoder works on the real-time thread (it requires textures for the augmented graph), but the container writes are placed on a separate thread:
 
-- 编码器回调把码流包放进**有界队列**（240 包，高水位 160）；
-- 写文件线程负责 `avio_open` / `avformat_write_header` / `av_interleaved_write_frame` /
-  `av_write_trailer`；
-- 队列到高水位时**丢帧并计数**，而不是阻塞播放。磁盘慢只影响录制，不影响播放。
+- The encoder callback puts the stream packets into the bounded queue (240 packets, high buffer level 160);
+- The file writing thread is responsible for `avio_open` / `avformat_write_header` / `av_interleaved_write_frame` /
+  `av_write_trailer`; 
+- When the queue reaches a high buffer level, frames are dropped and counted, rather than blocking playback. A slow disk only affects recording, not playback.
 
-另外给编码器增加了可配置的**排空超时**（`EncoderConfig::drainTimeoutMs`）：导出可以等
-10 秒，录制只等 2 秒，避免慢 GPU 把播放卡在编码器后面。
+In addition, a configurable **drain timeout** is added to the encoder (`EncoderConfig::drainTimeoutMs`): Export can wait
+10 seconds, only wait 2 seconds for recording to avoid slow GPUs from getting playback stuck behind the encoder.
 
-### 2.4 文件与封装
+### 2.4 Files and packaging
 
-- 容器 MP4，时间基 1/1000000，PTS 取自真实时钟，所以录出来的时长与节奏是对的；
-- 文件名 `Veyra-YYYYMMDD-HHMMSS.mp4`，目录在设置里选，默认「视频/Veyra」；
-- 颜色元数据按 HDR/SDR 分别写 BT.2020/PQ 或 BT.709。
+- Container MP4, time base 1/1000000, PTS is taken from the real clock, so the recorded duration and rhythm are correct;
+- file name `Veyra-YYYYMMDD-HHMMSS.mp4`, the directory is selected in the settings, the default is "Video/Veyra";
+- Color metadata is written as BT.2020/PQ or BT.709 according to HDR/SDR respectively.
 
-### 2.5 生命周期
+### 2.5 Life cycle
 
-| 事件 | 行为 |
+| event | Behavior |
 | --- | --- |
-| 用户点录制 | 界面走 3 秒倒计时（动画），结束后向引擎发请求 |
-| 引擎收到请求 | 在引擎线程打开编码器与文件，开始录制 |
-| 播放中 | 每次呈现提交后编码这一帧 |
-| 用户停止 / 会话结束 / **设置变更（重建增强图）** | 关闭文件（写尾索引）并汇报路径 |
-| 编码器或写文件失败 | 关闭录制，界面给出明确原因 |
+| User click recording | The interface counts down for 3 seconds (animation) and sends a request to the engine after the end. |
+| Engine receives request | Open the encoder and file in the engine thread and start recording |
+| Playing | Encode this frame after each render commit |
+| User stopped / session ended / **Settings changed (rebuild enhanced graph)** | Close the file (write tail index) and report the path |
+| Encoder or write file failed | Turn off recording and the interface will give a clear reason |
 
-**设置变更会结束录制**：增强图重建会换掉所有纹理，录制器注册的 NVENC 资源随之失效，
-所以必须先收尾再重建，并明确告诉用户，而不是产出一个头尾不匹配的文件。
+**Setting changes will end recording**: Enhanced image reconstruction will replace all textures, and the NVENC resources registered by the recorder will become invalid.
+Therefore, it must be finished first and then rebuilt, and the user must be clearly informed, rather than producing a file with mismatched head and tail.
 
-### 2.6 本版边界（明确不做）
+### 2.6 Boundaries of this version (clearly not done)
 
-- **不含音频轨**：只录画面，本版不做音频混流。
-- 只出 MP4，不出 MKV。
-- 暂停时不继续写入新帧（文件时间轴因此有间隔），本版不做暂停段的重复帧填充。
-- 录制不改变播放节奏统计口径（UI 33ms / 250ms 节奏不变）。
+- **Audio track not included**: Only screen recording, this version does not do audio mixing.
+- Only MP4 is released, not MKV.
+- New frames are not continued to be written when paused (so there are gaps in the file timeline), and this version does not fill the paused segment with repeated frames.
+- Recording does not change the playback rhythm statistical caliber (UI 33ms / 250ms rhythm remains unchanged).
 
-## 三、改动清单
+## 3. Change list
 
-| 文件 | 改动 |
+| document | change |
 | --- | --- |
-| `include/veyra/engine/LiveRecorder.h`、`src/engine/LiveRecorder.cpp` | 新增：录制器（编码器 + 封装 + 写文件线程 + 有界队列） |
-| `include/veyra/sink/VideoEncoder.h` | `EncoderConfig` 增加 `drainTimeoutMs` |
-| `src/sink/NvencD3D12Encoder.cpp`、`src/sink/MfVideoEncoder.cpp` | 使用可配置排空超时 |
-| `include/veyra/engine/EngineController.h`、`src/engine/EngineController.cpp` | 录制请求/快照 API、呈现点编码钩子、重建与会话结束时收尾 |
-| `include/veyra/ui/QmlPlayerBridge.h`、`src/ui/QmlPlayerBridge.cpp` | 录制属性与方法、偏好项（位置/码率/帧率/编码）、轮询发布状态 |
-| `qml/Veyra/ProPage.qml` | 截图按钮旁的录制按钮：红点呼吸动画、3 秒倒计时与数字弹跳 |
-| `qml/Veyra/SettingsPage.qml` | 录制设置分区 |
-| `i18n/catalog.json` | 30 条新文案，四语齐备 |
-| `CMakeLists.txt` | 挂载 `src/engine/LiveRecorder.cpp` |
+| `include/veyra/engine/LiveRecorder.h`, `src/engine/LiveRecorder.cpp` | New: recorder (encoder + encapsulation + file writing thread + bounded queue) |
+| `include/veyra/sink/VideoEncoder.h` | `EncoderConfig` Increase `drainTimeoutMs` |
+| `src/sink/NvencD3D12Encoder.cpp`, `src/sink/MfVideoEncoder.cpp` | Use configurable drain timeout |
+| `include/veyra/engine/EngineController.h`, `src/engine/EngineController.cpp` | Recording request/snapshot API, render point encoding hook, rebuild and end-of-session wrap-up |
+| `include/veyra/ui/QmlPlayerBridge.h`, `src/ui/QmlPlayerBridge.cpp` | Recording properties and methods, preferences (location/code rate/frame rate/encoding), polling release status |
+| `qml/Veyra/ProPage.qml` | Record button next to the screenshot button: red dot breathing animation, 3-second countdown and digital bounce |
+| `qml/Veyra/SettingsPage.qml` | Recording settings partition |
+| `i18n/catalog.json` | 30 new pieces of copy, available in four languages |
+| `CMakeLists.txt` | mount `src/engine/LiveRecorder.cpp` |
 
-## 四、验收
+## 4. Acceptance
 
-1. 构建：`veyra_qml_ui` + QML 冒烟 + UI 契约 + 翻译检查目标通过；
-2. `i18n/extract.py --check` 无缺译、无占位符问题；
-3. QML 冒烟测试会真实实例化改过的 ProPage，语法或属性错误会直接失败；
-4. 打包成与 2.1.0 同一套运行组件的本地测试包（只换 EXE 与 QML，运行组件字节不动），
-   冷启动验证通过后交付用户实测；
-5. **实卡录制效果、时长、画质与丢帧由用户实测确认**，本轮不宣称通过。
+1. Build:`veyra_qml_ui` + QML smoke + UI contract + translation check target passed;
+2. `i18n/extract.py --check` No missing translations and no placeholder issues;
+3. The QML smoke test will actually instantiate the modified ProPage, and syntax or attribute errors will fail directly;
+4. Packaged into a local test package with the same set of running components as 2.1.0 (only EXE and QML are replaced, the running component bytes are unchanged),
+   After the cold start verification is passed, it will be delivered to users for actual testing;
+5. **Real card recording effect, duration, image quality and dropped frames are confirmed by user actual measurement**, and no passing is declared in this round.

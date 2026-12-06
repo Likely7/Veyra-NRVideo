@@ -1,53 +1,53 @@
-# 外部用户 4K60 约30帧日志诊断（2026-10-26）
+# External user 4K60 about 30 frames log diagnosis (2026-10-26)
 
-用户提供 `logs (2).zip`，要求调查同款采集卡4K60跑不满。本轮只读日志、核对现有代码；没有修改产品、运行采集、修改用户配置或打包。
+User provided `logs (2).zip`, requesting investigation into dissatisfaction with the performance of the same capture card 4K60. This round is only for reading logs and checking existing code; there is no product modification, capture running, user configuration modification or packaging.
 
-## 结论与证据
+## Conclusion and evidence
 
-存在两个叠加的现象：4K原始采集交付约53fps；用户又曾开启60→30主动抽帧，于是处理约26fps。不能把整包日志概括成“显卡只能跑30帧”，也不能说已经证明USB带宽不足。
+There are two superimposed phenomena: the 4K original capture delivered about 53fps; the user also turned on 60→30 active frame extraction, so the processing was about 26fps. The entire package of logs cannot be summarized as "the graphics card can only run 30 frames", nor can it be said that the USB bandwidth is insufficient.
 
-以下数值为指定稳态窗口内每秒日志读数的中位数，时间为日志UTC；提交FPS不等于物理屏幕实际显示FPS。
+The following values are the median log readings per second within the specified steady-state window, and the time is log UTC; the submitted FPS is not equal to the actual displayed FPS on the physical screen.
 
-| 10月26日 UTC窗口 | 实际采集输入 | 设置 | 回调FPS | 完成原帧FPS | 显示提交FPS |
+| October 26 UTC window | Actual capture input | Setting | Callback FPS | Complete original frame FPS | Show commit FPS |
 |---|---|---|---:|---:|---:|
-| 12:35–12:41 | 3840×2160 YUY2 | 原生4K NR + 2X补帧，无60→30 | 53.08 | 53 | 106 |
-| 12:42–12:43 | 1920×1080 YUY2 | SR至4K + 原生4K NR + 2X补帧 | 60.00 | 60 | 120 |
-| 13:01:45–13:03:15 | 3840×2160 YUY2 | SR/NR/FG均关，60→30开 | 53.10 | 26 | 26 |
-| 13:13–13:19:20 | 3840×2160 YUY2 | SR/NR/FG均关，60→30关 | 53.10 | 53 | 53 |
+| 12:35–12:41 | 3840×2160 YUY2 | Native 4K NR + 2X frame generation, no 60→30 | 53.08 | 53 | 106 |
+| 12:42–12:43 | 1920×1080 YUY2 | SR to 4K + native 4K NR + 2X frame generation | 60.00 | 60 | 120 |
+| 13:01:45–13:03:15 | 3840×2160 YUY2 | SR/NR/FG are all off, 60→30 on | 53.10 | 26 | 26 |
+| 13:13–13:19:20 | 3840×2160 YUY2 | SR/NR/FG are all off, 60→30 | 53.10 | 53 | 53 |
 
-稳定60fps的记录是1080p输入，不能称为这台机器4K60已经通过。旧日志10月24日同样长期约53fps，说明不是10月26日某一次设置切换的偶发下降。
+The record of stable 60fps is 1080p input, which cannot be called 4K60 on this machine. The old log is also about 53fps for a long time on October 24th, which shows that it is not an accidental drop due to a certain setting switch on October 26th.
 
-### 约26帧是明确设置行为
+### About 26 frames in is explicitly setting the behavior
 
-当前日志23389行：revision21 `requested60To30=true active=true`；25670行：revision31仍为true。26271–26272行同时记录回调53.11、完成26、提交26、GPU NR/FG均为0。53的一半约26.5，符合主动抽帧。开启2X补帧时同一输入可表现为约26原帧、53提交帧。日志证明该设置生效，不能据此推断用户在所有投诉时刻都开着它。
+Current log line 23389: revision21 `requested60To30=true active=true`; Line 25670: revision31 is still true. Lines 26271–26272 simultaneously record callback 53.11, completion 26, submission 26, and GPU NR/FG are all 0. Half of 53 is about 26.5, which is consistent with active frame extraction. When 2X frame generation is turned on, the same input can be represented by approximately 26 original frames and 53 submitted frames. The logs prove that this setting is in effect and cannot be inferred that the user left it on at all times of the complaint.
 
-### 约53帧发生在增强前的采集交付环节
+### About 53 frames occur in the capture delivery session before enhancement
 
-当前日志29303行连接3840×2160、nominal60、上游subtype `0x32595559`（YUY2）；29313行图为 `sr=0 nr=0 fg=0 nvof=0`。36903–36905行：回调53.11、原帧53、提交53、GPU ready P95 0.248ms、调度等待0、slotWaits0；36904行去重observed54/kept54/repeats0。该采样时段没有被去重砍半，也没有NR/FG计算不足的证据。
+Current log 29303 lines connect 3840×2160, nominal60, upstream subtype `0x32595559`(YUY2); 29313 line picture is `sr=0 nr=0 fg=0 nvof=0`. Lines 36903–36905: callback 53.11, original frame 53, submission 53, GPU ready P95 0.248ms, scheduling wait 0, slotWaits0; line 36904 deduplicates observed54/kept54/repeats0. This sampling period was not de-halved, and there was no evidence of undercomputation of NR/FG.
 
-36920行帧回调间隔18.817ms，而PTS步进16.672ms、声明duration16.667ms。末段378条秒级记录的回调FPS中位数53.10；168条抽样回调的arrivalDelta中位数18.831ms，约等于53.1fps。该入口测量在处理图前，但仍属于Veyra/DirectShow交互，不能只凭这点排除本软件采集接收实现。
+The 36920-line frame callback interval is 18.817ms, while the PTS step is 16.672ms and the statement duration is 16.667ms. The median callback FPS of the last 378 second-level records is 53.10; the median arrivalDelta of the 168 sampled callbacks is 18.831ms, which is approximately equal to 53.1fps. This entry is measured before processing the graph, but it still belongs to Veyra/DirectShow interaction. This cannot be used to rule out the capture reception implementation of this software based on this alone.
 
-回调会同步复制/转换原始图像，`entryToLockMs`也包含复制之前已做的工作，不能当成纯互斥锁等待。末段 `entryToCopiedMs`抽样中位数1.938ms，早段0.768ms，两段回调均约53fps；不能把1.938ms直接当成已找到的全部根因。对照代码 `src/source/CaptureCardSource.cpp` SampleCB及metrics，后者按真实回调到达时间计算callbackFps，没有用声明60fps填充。
+The callback will copy/convert the original image synchronously,`entryToLockMs`It also includes copying the work done before and cannot be treated as a pure mutex wait. final section `entryToCopiedMs`The sampling median is 1.938ms, the early period is 0.768ms, and both callback periods are about 53fps; 1.938ms cannot be directly regarded as all the root causes found. Compare code `src/source/CaptureCardSource.cpp` SampleCB and metrics, the latter calculates callbackFps based on the actual callback arrival time, without filling in the declared 60fps.
 
-### 其它发现与证据边界
+### Other findings and evidence boundaries
 
-- GPU为RTX5090D，专用显存约32GB。4K NR时NR阶段P95读数中位数约8.12ms。关闭全部增强后仍约53，故这些时段的主要限制不在NR性能。
-- YUY2每帧16,588,800字节，60fps原始像素载荷约995.3MB/s（7.96Gb/s，不含总线协议开销）。USB链路/共享控制器/驱动交付值得核对；日志没有实际USB协商速度、拓扑、线材或其它应用对照，不能宣判带宽不足，也不能据此要求购买硬件。
-- 驱动拒绝减少buffer：请求3，实际10。时间戳年龄偶尔达到数秒，并随回调实际速率慢于PTS而增长；不能把该诊断数值直接当成真实画面延迟或“10个buffer积压几秒”的证明。
-- 有一次DirectShow断连/重连，另有短暂卡顿与MJPEG解码欠速时段，不能把所有瞬时低帧都归于60→30。1440p60输入一段回调60、完成约57，也存在独立的处理侧欠速。
-- 去重启用后，静态/重复内容有主动减少处理次数的记录；最后稳定动态4K段没有明显去重，不能把53归因于去重。
-- 原始日志只确认USB设备VID_0BDA/PID_0911，没有友好型号字符串；“与用户同款”来自用户陈述，未独立核实型号/固件。`2.0.0 data directory`是数据目录文案，不能据此认定实际软件版本；包中未取得可核实EXE版本/提交。
+- The GPU is RTX5090D and the dedicated video memory is about 32GB. At 4K NR, the median P95 reading in the NR stage is about 8.12ms. It is still about 53 after turning off all enhancements, so the main limitation during these periods is not NR performance.
+- YUY2 has 16,588,800 bytes per frame, and the original pixel load at 60fps is approximately 995.3MB/s (7.96Gb/s, excluding bus protocol overhead). USB link/shared controller/driver delivery is worth checking; the logs do not have actual USB negotiation speeds, topologies, cables, or other application comparisons, and cannot be used to declare insufficient bandwidth, nor to require the purchase of hardware based on this.
+- Driver refused to reduce buffer: requested 3, actual 10. The timestamp age occasionally reaches several seconds, and increases as the actual callback rate is slower than the PTS; this diagnostic value cannot be directly regarded as proof of real screen delay or "10 buffers are backlogged for several seconds".
+- There was a DirectShow disconnection/reconnection, and there was also a brief stutter and MJPEG decoding underspeed period. All instantaneous low frames cannot be attributed to 60 → 30. 1440p60 inputs a callback of 60 and completes about 57. There is also an independent processing side underspeed.
+- After de-restarting, static/duplicate content has a record of actively reducing the number of processing times; the final stable dynamic 4K segment has no obvious de-duplication, and 53 cannot be attributed to de-duplication.
+- The original log only confirms the USB device VID_0BDA/PID_0911, without a friendly model string; "Same model as the user" comes from the user's statement, and the model/firmware has not been independently verified.`2.0.0 data directory`It is a copy of the data directory and cannot be used to identify the actual software version; no verifiable EXE version/submission has been obtained in the package.
 
-## 下一步最小验证
+## Next minimal verification
 
-1. 在外部用户机器关闭60→30、去重、全部增强和补帧，使用明确运动的60fps信号，选择3840×2160 YUY2 60，单独运行Veyra记录回调FPS。
-2. 退出Veyra，另一采集软件用完全相同输入、YUY2、分辨率和帧率运行，不能用默认MJPEG或1080p作为对照。核对真实交付帧数/时间或录制时间戳，不能只看设备设置中的“60”。
-3. 若两者均约53，优先查主机USB协商/控制器共享、线材、采集驱动及卡固件；若只有Veyra约53，继续排查回调同步复制/转换、DirectShow图交付和缓冲协商。格式列表确实提供原生NV12时再做NV12对照，不能假定该设备一定提供。
+1. Turn off 60→30, deduplication, all enhancements and frame generation on the external user machine, use a clear motion 60fps signal, select 3840×2160 YUY2 60, and run Veyra alone to record callback FPS.
+2. Exit Veyra and run another capture software with exactly the same input, YUY2, resolution and frame rate. You cannot use the default MJPEG or 1080p as a comparison. Check the actual delivered frame number/time or recording timestamp, don't just look at "60" in the device settings.
+3. If both are about 53, check the host USB negotiation/controller sharing, cable, capture driver and card firmware first; if only Veyra is about 53, continue to check callback synchronization copy/conversion, DirectShow image delivery and buffer negotiation. If the format list does provide native NV12, then compare NV12. It cannot be assumed that the device must provide it.
 
-## 原始证据与复算
+## Original evidence and recalculation
 
-- ZIP SHA256：`f9c486fbb344161db1d3b7ad536f1404a07c9de4267fa388e1c195eb747d9caa`。
-- 原档与安全提取：`E:/项目/Veyra/archives/field-capture-4k60-20261026/`；2个log，共149746行。只提取log，检查输出路径与大小；未执行包内内容。
-- 复算命令：`python E:/项目/Veyra/reports/field-capture-4k60-20261026/analyze.py`。
-- 统计：`E:/项目/Veyra/reports/field-capture-4k60-20261026/analysis.json`；带原始行号摘录：同目录`evidence.txt`。
-- 该命令成功完成。此次没有产品改动，不运行构建/性能验收；没有实卡复现或另一软件A/B，不宣称根因修复或4K60验收通过。
+- ZIP SHA256: `f9c486fbb344161db1d3b7ad536f1404a07c9de4267fa388e1c195eb747d9caa`. 
+- Original files and safe extraction:`E:/项目/Veyra/archives/field-capture-4k60-20261026/`; 2 logs, a total of 149746 lines. Only the log is extracted and the output path and size are checked; the contents of the package are not executed.
+- Recalculation command:`python E:/项目/Veyra/reports/field-capture-4k60-20261026/analyze.py`. 
+- statistics:`E:/项目/Veyra/reports/field-capture-4k60-20261026/analysis.json`; Excerpt with original line number: same directory`evidence.txt`. 
+- The command completed successfully. There are no product changes this time, and no build/performance acceptance will be run; there will be no real card reproduction or another software A/B, and no declaration of root cause repair or 4K60 acceptance passing.

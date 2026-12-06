@@ -1,101 +1,101 @@
-# 补帧 60 Hz 修复返工：延迟不增长（2026-11-01）
+# frame generation 60 Hz repair and rework: delay does not increase (2026-11-01)
 
-> 后续：用户于2026-11-01授权合并，本文对应改动已原样提交为`6e79a5e`并快进本地main。合并检查及续接见[MAIN_INTEGRATION_2026-11-01.md](MAIN_INTEGRATION_2026-11-01.md)。下方“未merge/未提交”等为当时施工状态；性能及未验边界仍按原证据理解，未push/Release。
+> Follow-up: The user authorized the merge on 2026-11-01, and the corresponding changes to this article have been submitted as is`6e79a5e`And fast forward local main. Merger inspection and continued interview [MAIN_INTEGRATION_2026-11-01.md](MAIN_INTEGRATION_2026-11-01.md). "Not merged/not submitted" etc. below are the construction status at that time; the performance and untested boundaries are still understood according to the original evidence and have not been pushed/released.
 
-用户看完 10-31 修复的连带问题后要求：“全部都修复，并且保持好低延迟，延迟增长是我不能接受的”。之后又要求“VFG 的问题也要解决”，并把本机显示器调到 60 Hz 让我重测。
+After reading the associated problems fixed in 10-31, the user requested: "Fix all of them and maintain low latency. The increase in latency is unacceptable to me." Later, he asked that "the VFG problem also needs to be solved" and adjusted the local monitor to 60 Hz for me to retest.
 
-分支 `claude/fg-no-latency-growth-20261101`，基于 main `13016a8`。未 merge、未 push、未 Release。证据在 `E:/项目/Veyra/reports/claude-fg-sidefx-20261101`，表格是其中的 `hz60-summary.txt`。
+branch `claude/fg-no-latency-growth-20261101`, based on main `13016a8`. Not merged, not pushed, not released. The evidence is `E:/项目/Veyra/reports/claude-fg-sidefx-20261101`, the table is one of `hz60-summary.txt`. 
 
-## 撤掉的
+## removed
 
-10-31 版（`docs/FG_60HZ_PACING_2026-10-31.md`）靠等待换不丢帧，这些全部撤销：
+Edition 10-31 (`docs/FG_60HZ_PACING_2026-10-31.md`) by waiting for dropped frames, all of these are undone:
 
-- 自动模式接近刷新率时改走一帧队列（`automaticQueueWanted`、状态文字和提示里的说明）。这条同时带走了等待对象回退的 bug。
-- 垂直同步下生成帧等到下一帧到期（`liveGeneratedCapacityExpired`）。
-- 迟到容忍和 VFG 预算放宽到 16.2 ms（`liveGeneratedGrace100ns`、`graceMs`），这是 29–32 ms 翻转区的来源。
-- `displayFgOutputFits/Near`、`kDisplayFgNearRatio`、`[fg-near-refresh]`。
+- When the automatic mode is close to the refresh rate, it will change to a frame queue (`automaticQueueWanted`, status text and description in the prompt). This also takes away the bug of waiting for objects to be rolled back.
+- Generate frames under vertical synchronization and wait until the next frame expires (`liveGeneratedCapacityExpired`). 
+- Lateness tolerance and VFG budget relaxed to 16.2 ms (`liveGeneratedGrace100ns`, `graceMs`), which is the source of the 29–32 ms flip region.
+- `displayFgOutputFits/Near`, `kDisplayFgNearRatio`, `[fg-near-refresh]`. 
 
-## 现在的规则
+## current rules
 
-| 项 | 规则 | 范围 |
+| item | rule | scope |
 |---|---|---|
-| 呈现锚点 | 源 PTS 加跟踪的偏移（`LiveArrivalSmoother`），二阶，时钟差无滞后，再提前 0.5 ms。单个离群回调不动基线，同侧连续两个才跟过去 | 物理和屏幕采集、图内补帧。串流、内容去重、XeSS 不变 |
-| 准入与到期 | 预算和 `LivePairLatency` 仍按回调；生成帧到期按“平滑到期和回调到期中较晚者 + 10 ms” | 同上 |
-| 垂直同步容量等待 | `min(间隔/2, clamp(2-(间隔-5)/12, 1, 2))`：60 Hz 2X 约 1 ms，高刷 MFG 仍是原来的 2 ms 规则 | 同上；其他来源仍是 `min(2, 间隔/2)` |
-| VFG 自动调控（界面开关，默认开） | 这一对帧的生成帧会赶不上刷新（`liveFramesShareRefresh`）或预算不够时，改用下一档模型：高→中，中→低 | 实时 2X、物理和屏幕采集、显存预算余量 ≥4.3 GB。可变刷新和允许撕裂只保留预算这条。低档和 3X 以上开关置灰 |
-| VFG 成本 | 连续 1 秒没跑过选定模型后，前 2 次按预热样本记。探测失败后隔 2、4、8 秒重试 | 实时 VFG |
+| render anchor | Source PTS plus tracked offset (`LiveArrivalSmoother`), second order, the clock difference has no lag and is advanced by 0.5 ms. A single outlier retracement does not move the baseline, and two consecutive ones on the same side will follow it. | Physical and screen capture, in-image frame generation. Streaming, content deduplication, XeSS unchanged |
+| Admission and Expiration | budget and `LivePairLatency` Still press callback; generate frame expiry press "smooth expiry or callback to whichever is later + 10 ms" | Same as above |
+| Vertical sync capacity wait | `min(interval/2, clamp(2-(interval-5)/12, 1, 2))`: 60 Hz 2X about 1 ms, high brush MFG is still the original 2 ms rule | Same as above; other sources still `min(2, interval/2)` |
+| VFG automatic regulation (interface switch, on by default) | The generated frame of this pair of frames will not catch up with the refresh (`liveFramesShareRefresh`) or when the budget is insufficient, switch to the next model: high → medium, medium → low | Real-time 2X, physical and screen capture, video memory budget margin ≥4.3 GB. Variable refresh and allow tearing only keep the budget line. Low range and 3X or above switches are grayed out |
+| VFG cost | After the selected model has not been run for 1 second continuously, the first 2 times of pressing the preheat sample will be recorded. After detection failure, try again after 2, 4, or 8 seconds. | Real-time VFG |
 
-`VEYRA_TEST_LEGACY_LIVE_PACING=1` 恢复 10-31 之前的规则。
+`VEYRA_TEST_LEGACY_LIVE_PACING=1` Reinstatement of pre-10-31 rules.
 
-用户要求：“这个功能的话，放到VFG的参数里面吧，叫做VFG自动调控”。列表页和节点页的“VFG 质量”下面各有一个开关（`EnhancementSettings::vfgAutoRegulate`），和“DLSS 性能模式”一样存在界面偏好里，不进预设。关闭后不加载第二个模型，不占那约 1.9 GB。切换会重建补帧图，帧率短暂下降几秒，和改 VFG 质量一样。测试程序用 `VEYRA_TEST_VFG_NO_AUTO_REGULATE=1` 关它。
+User request: "If you want this function, put it in the VFG parameters and call it VFG automatic regulation." There is a switch under "VFG Quality" on the list page and node page (`EnhancementSettings::vfgAutoRegulate`), it exists in the interface preferences like "DLSS Performance Mode" and does not enter the default setting. The second model is not loaded after closing and does not take up that ~1.9 GB. Switching will rebuild the frame generation graph, and the frame rate will briefly drop for a few seconds, just like changing the VFG quality. For test program `VEYRA_TEST_VFG_NO_AUTO_REGULATE=1` Turn it off.
 
-同时按用户要求把“内容节奏”里的“自动识别内容节奏”改名为“自动剔除重复帧”（en: Remove duplicate frames automatically），只改文字，行为和存档值不变。“内容节奏”这一行的标题没动。
+At the same time, according to user requirements, the "Automatically identify content rhythm" in "Content Rhythm" was renamed to "Remove duplicate frames automatically" (en: Remove duplicate frames automatically). Only the text is changed, and the behavior and archive values remain unchanged. The title of the line "Content Rhythm" remains unchanged.
 
-新日志：`[live-anchor]`、`[vfg-fast]`（两种模型各跑了多少对、各自耗时）、`[vfg-probe]`、`[display-latency] replacedAtLeast`、`[fg-drops]`。
+New log:`[live-anchor]`, `[vfg-fast]`(How many pairs were run for each of the two models, and how long did each take),`[vfg-probe]`, `[display-latency] replacedAtLeast`, `[fg-drops]`. 
 
-## 为什么 VFG 高档会丢 20–30%
+## Why VFG high-end loses 20–30%
 
-生成帧要等 B 到达后再算，真实帧的呈现时刻上限是一个输入间隔加基础处理。所以模型耗时超过半个输入间隔（30 fps 时 16.7 ms）时，生成帧和真实帧的间隔就短于一次刷新。5060 Ti 跑高档约 23 ms，两帧只隔约 7–10 ms。相位落在两帧之间没有刷新的区间时，真实帧替换生成帧，画面掉到 30 fps，持续几秒，随 16.5 秒拍频循环。
+The generated frame must be calculated after B arrives. The upper limit of the presentation time of the real frame is an input interval plus basic processing. So when the model takes more than half the input interval (16.7 ms at 30 fps), the interval between the generated frame and the real frame is shorter than one refresh. The 5060 Ti runs high gear in about 23 ms, and the gap between two frames is only about 7–10 ms. When the phase falls in the interval between two frames without refreshing, the real frame is replaced by the generated frame, and the picture drops to 30 fps for a few seconds, looping with the 16.5 second beat rate.
 
-丢帧比例约等于 `(刷新间隔 - 两帧间隔) / 刷新间隔 / 2`，和实测对得上。等下一次刷新能保住它，但真实帧要多等最多一次刷新，这就是被否掉的延迟增长。所以改成换模型：中档快约 4–5 倍，在这些相位来得及。
+The ratio of dropped frames is approximately equal to `(refresh interval - interval between two frames) / refresh interval / 2`, which is consistent with the actual measurement. You can keep it by waiting for the next refresh, but the real frame has to wait for up to one more refresh. This is the increase in the rejected delay. So switch models instead: mid-range is about 4–5 times faster, and in these phases it’s too late.
 
-## 真实 60 Hz 实测
+## Real 60 Hz measured
 
-条件：本机 RTX 5070、2560×1440 屏调到 60.000 Hz（用户自己调的）。4K 片源按采集卡节奏送入：自身时钟偏 800 ppm、回调抖动 1.9 ms、自适应相位。输出 59.7/s，每轮 14 秒。“5060 Ti 速度”是在 VFG 工作线程上给高档加 9.4 ms、中档加 2.8 ms，生成帧就绪 26 ms，与现场日志一致。
+Conditions: The native RTX 5070, 2560×1440 screen is adjusted to 60.000 Hz (adjusted by the user). The 4K source is sent in according to the capture card rhythm: its own clock bias is 800 ppm, callback jitter is 1.9 ms, and adaptive phase. Output 59.7/s, 14 seconds per round. "5060 Ti speed" is 9.4 ms for high-end and 2.8 ms for mid-range on the VFG worker thread, resulting in a frame ready of 26 ms, consistent with the field log.
 
-自动模式：
+Automatic mode:
 
-| 档位 | 规则 | 显示帧/秒 | 最差一秒 | 真实帧呈现 平均/P95（距采集时钟线）ms | 回调→呈现 P95 ms |
+| gear | rule | Display frames/second | Worst second | Real frame rendering average/P95 (from capture clock line) ms | callback → render P95 ms |
 |---|---|---|---|---|---|
-| 高档，5060 Ti 速度 | 旧 | 43.0 | 31 | 34.04 / 37.65 | 34.43 |
-| | 新，不带快模型 | 41.3 | 30 | 33.54 / 34.30 | 36.33 |
-| | 新 | **59.2** | 57 | 33.53 / 34.30 | 36.32 |
-| 高档，本机速度 | 旧 | 56.7 | 49 | 34.05 / 37.62 | 34.43 |
-| | 新 | **58.5** | 55 | 33.53 / 34.36 | 36.31 |
-| 中档 | 旧 | 57.6 | 53 | 22.27 / 25.59 | 22.52 |
-| | 新 | **58.8** | 52 | 21.73 / 22.33 | 24.51 |
+| High end, 5060 Ti speed | old | 43.0 | 31 | 34.04 / 37.65 | 34.43 |
+| | New, without fast model | 41.3 | 30 | 33.54 / 34.30 | 36.33 |
+| | new | **59.2** | 57 | 33.53 / 34.30 | 36.32 |
+| High-end, native speed | old | 56.7 | 49 | 34.05 / 37.62 | 34.43 |
+| | new | **58.5** | 55 | 33.53 / 34.36 | 36.31 |
+| Mid-range | old | 57.6 | 53 | 22.27 / 25.59 | 22.52 |
+| | new | **58.8** | 52 | 21.73 / 22.33 | 24.51 |
 
-垂直同步：
+Vertical sync:
 
-| 档位 | 规则 | 显示帧/秒 | 最差一秒 | 真实帧呈现 平均/P95 ms | 呈现→扫描 P50 ms |
+| gear | rule | Display frames/second | Worst second | Real frame rendering average/P95 ms | Present→Scan P50 ms |
 |---|---|---|---|---|---|
-| 高档，5060 Ti 速度 | 旧 | 58.2 | 55 | 37.12 / 44.01 | 14.61 |
-| | 新 | **60.0** | 60 | 33.54 / 34.34 | 8.38 |
-| 中档 | 旧 | 59.0 | 57 | 22.31 / 25.64 | 9.22 |
-| | 新 | **59.8** | 59 | 21.75 / 22.52 | 7.62 |
+| High end, 5060 Ti speed | old | 58.2 | 55 | 37.12 / 44.01 | 14.61 |
+| | new | **60.0** | 60 | 33.54 / 34.34 | 8.38 |
+| Mid-range | old | 59.0 | 57 | 22.31 / 25.64 | 9.22 |
+| | new | **59.8** | 59 | 21.75 / 22.52 | 7.62 |
 
-- 高档 5060 Ti 速度一轮里，选定模型跑了 118–128 对，快模型 235–246 对，启动时预算又用了 60 对。本机速度只有 24 对（另加启动 60 对）。
-- 真实 VFG 超预算（4K 超分 + 高档 + 8X，320 Hz）：失败探测按 2、4、8、8… 秒重试；60 fps 下 40 秒内评估 37→20 组，呈现 P50/P95 17.37/18.32→16.84/17.23 ms。这个结果来自加快模型之前的版本；8X 不加载快模型。
+- In the high-end 5060 Ti speed round, the selected model ran 118–128 pairs, the fast model 235–246 pairs, and the budgeted 60 pairs were used at launch. Native speed is only 24 pairs (plus 60 pairs to boot).
+- Real VFG super budget (4K super resolution + high end + 8X, 320 Hz): failed detections retry in 2, 4, 8, 8... seconds; evaluate 37→20 groups in 40 seconds at 60 fps, rendering P50/P95 17.37/18.32→16.84/17.23 ms. This result is from a previous version of the accelerated model; 8X does not load the accelerated model.
 
-自动模式的“显示帧/秒”来自 `[display-latency] samples`，是下限。`replacedAtLeast` 抓不到“真实帧替换迟到生成帧”这种情况，不能再当丢帧数看。
+"Display frames/second" for automatic mode comes from `[display-latency] samples`, is the lower limit.`replacedAtLeast` The situation of "real frames replacing late generated frames" cannot be caught, and it can no longer be counted as dropped frames.
 
-## 代价
+## cost
 
-- **高档不再总是高档。** 慢显卡上约三分之二的对用中档，随拍频成段切换。快显卡基本不受影响。切换是否肉眼可见没有验证。
-- **显存多约 1.9 GB**（本机 3973→5834 MB），预算余量不足 4.3 GB 时不加载，退回只跑选定模型。加载多 0.2–0.5 秒。
-- **软件自己的“回调→呈现”P95 高约 2 ms。** 回调时刻本身抖，提前到的帧要等基线。从采集时钟线算 P95 低约 3 ms，平均低 0.5 ms。这是口径差异，但界面上的数字确实变大。
-- 自动模式的中档还会丢约 1.5%（58.8/59.7），回调迟到超过低档省下的时间时救不回来。
+- **Upscale is no longer always upscale. ** About two-thirds of the pairs on slow graphics cards use mid-range, switching in sections with the beat frequency. Fast graphics cards are basically unaffected. There is no verification whether the switch is visible to the naked eye.
+- **Video memory is about 1.9 GB more** (native 3973→5834 MB). If the budget margin is less than 4.3 GB, it will not be loaded and will return to running only the selected model. Loads 0.2–0.5 seconds longer.
+- **The software's own "callback→render" P95 is about 2 ms high. ** The callback time itself is jittery, and frames arriving in advance have to wait for the baseline. Calculated from the capture clock line, P95 is about 3 ms lower, and the average is 0.5 ms lower. It's a caliber difference, but the numbers on the interface do get bigger.
+- The mid-range in automatic mode will also lose about 1.5% (58.8/59.7), which cannot be saved when the callback is late and exceeds the time saved by low-range.
 
-## 其他 320 Hz 结果（修复抖动钩子前的一轮）
+## Other 320 Hz results (fix one round before jitter hook)
 
-- 无注入抖动的窗口采集，22 组 ×3 次：捕获→呈现 P50 低 0–0.6 ms，P95 持平或更低（最差高 0.04 ms）。
-- 第一轮带抖动的两组数据作废：钩子在引擎线程上空转，挡住了调度器。P99 的差异也不算数，每轮开头约 13 帧慢 10 ms，新旧规则都有。修好后的整轮没有跑完，只完成 1 组：捕获→呈现 P50/P95 24.39/28.09→23.70/25.31，回调 P95 20.97→22.08。
+- Windowed capture without injected jitter, 22 groups × 3 times: Capture → Presenting P50 low 0–0.6 ms, P95 flat or lower (worst high 0.04 ms).
+- The first two sets of data with jitter are invalid: the hook is idling on the engine thread, blocking the scheduler. The P99 difference doesn't count either, with about 13 frames at the beginning of each round being 10 ms slower, both for old and new rules. The whole round after repair was not run, only 1 set was completed: capture → presentation P50/P95 24.39/28.09 → 23.70/25.31, callback P95 20.97 → 22.08.
 
-## 回归
+## return
 
-60 Hz 屏上：cpu2 12/0，QtQuick 123/0/1 跳过，启动无 QML 错误，lifecycle 2/0，gpu 20/0（VFG、DLSS 6X、FSR、XeSS、过载）。live 5/1：`--source-gap` 的 EOF 快照失败，同一项在未改动的 main 上 3 次也只过 1 次。翻译 2715 条无缺失。RX 7000 / lmxxf 合同未重跑，没动 NR 代码。
+60 Hz screen: cpu2 12/0, QtQuick 123/0/1 skipped, no QML errors on startup, lifecycle 2/0, gpu 20/0 (VFG, DLSS 6X, FSR, XeSS, overload). live 5/1:`--source-gap` The EOF snapshot failed, and the same item was passed only once out of three times on the unchanged main. 2715 translations with no missing items. The RX 7000 / lmxxf contract has not been rerun and the NR code has not been touched.
 
-开关与改名：真实程序两次启动（私有配置）。默认开；高档 2X 可用，低档和 4X 置灰；关闭后重启仍是关；中文和英文都显示新名称；无 QML 错误，截图 `reports/claude-fg-sidefx-20261101/ui-edit.png`。运行中开→关→开各成功一次，日志里加载了 2 次快模型、建了 3 次图。开关这轮屏幕已被用户调回 320 Hz：开时加载快模型，关时不加载。节点页的开关只验证到页面能加载，没有点过。之后重跑 cpu、cpu2、qml、smoke、lifecycle 全部通过；gpu 和 live 没有重跑，这次只加了设置字段和判断条件。
+Switching and renaming: the real program is launched twice (private configuration). On by default; high-end 2X is available, low-end and 4X are grayed out; it is still off after turning it off and restarting; new names are displayed in both Chinese and English; no QML errors, screenshots `reports/claude-fg-sidefx-20261101/ui-edit.png`. During operation, each operation of on, off, and on was successful. The fast model was loaded twice and the graph was built three times in the log. The switch screen has been adjusted back to 320 Hz by the user: fast models are loaded when on and not when off. The switch on the node page only verifies that the page can be loaded, not clicked. After re-running cpu, cpu2, qml, smoke, and lifecycle, all passed; gpu and live were not re-run. This time, only setting fields and judgment conditions were added.
 
-## 未验证
+## Not verified
 
-- **没有真实采集卡和 RTX 5060 Ti。** “5060 Ti 速度”是人为加延迟，基础处理没有变慢，两帧间隔比现场短（7 ms 对 10 ms）。
-- 现场日志里全屏时单次高档 39.6 ms 的现象本机不能复现。若快模型跑着时显卡仍降频，高档的恢复可能更慢，结果是更多对用中档，不会丢帧。
-- 选定模型与快模型切换时的画质跳变。
-- 没有在可变刷新屏和 144/240 Hz 上跑快模型。
+- **No real capture card and RTX 5060 Ti. ** "5060 Ti speed" is an artificial delay, the basic processing is not slowed down, and the interval between two frames is shorter than field (7 ms vs. 10 ms).
+- In the field log, the phenomenon of a single high-speed of 39.6 ms in full screen mode cannot be reproduced on this machine. If the graphics card is still downclocked when running a fast model, high-end recovery may be slower, resulting in more mid-range use and no dropped frames.
+- Image quality jump when switching between selected model and fast model.
+- There are no fast models running on variable refresh screens and 144/240 Hz.
 
-## 重跑
+## rerun
 
-`E:/项目/Veyra/reports/claude-fg-sidefx-20261101/tools/verify.py`：`hz60 slow 9.4`（旧/新无快模型）、`hz60 fast 9.4`、`hz60 plainfast`、`ab plain|field|vfg|vfgfield|vfgover [次数]`。片源用 ffmpeg 从 `nr-1080p30.mp4` 转到 29.87 fps 4K（命令见 WORKLOG）。环境变量：`VEYRA_TEST_REPLAY_AS_CARD`、`VEYRA_TEST_ARRIVAL_JITTER_MS`、`VEYRA_TEST_ADAPTIVE_SCREEN_PHASE`、`VEYRA_TEST_VFG_DELAY_MS`。
+`E:/项目/Veyra/reports/claude-fg-sidefx-20261101/tools/verify.py`: `hz60 slow 9.4`(old/new no fast model),`hz60 fast 9.4`, `hz60 plainfast`, `ab plain|field|vfg|vfgfield|vfgover [number of times]`. The video source uses ffmpeg from `nr-1080p30.mp4` Goes to 29.87 fps 4K (see WORKLOG for commands). Environment variables:`VEYRA_TEST_REPLAY_AS_CARD`, `VEYRA_TEST_ARRIVAL_JITTER_MS`, `VEYRA_TEST_ADAPTIVE_SCREEN_PHASE`, `VEYRA_TEST_VFG_DELAY_MS`. 
 
-现场看 `[vfg-fast]` 和 `[display-latency] samples`，别看提交 FPS。
+field look `[vfg-fast]` and `[display-latency] samples`, don’t look at submitting FPS.

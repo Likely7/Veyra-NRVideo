@@ -2,7 +2,7 @@
 
 ## Authorization and scope
 
-2026-09-18: user confirmed the latest test build works ("测试好了都可用") and explicitly authorized merging all post-1.4.0 repairs into main and publishing 1.4.1 to Likely7/Veyra-NRVideo. RTX30/40 and sustained FG limitation are the release focus. This user acceptance supersedes the pending target-card status in earlier repair records; historical test logs remain unchanged. It does not imply a complete model/driver test matrix.
+2026-09-18: user confirmed the latest test build works (" Tested and available") and explicitly authorized merging all post-1.4.0 repairs into main and publishing 1.4.1 to Likely7/Veyra-NRVideo. RTX30/40 and sustained FG limitation are the release focus. This user accept supersedes the pending target-card status in earlier repair records; historical test logs remain unchanged. It does not imply a complete model/driver test matrix.
 
 ## Integration
 
@@ -57,7 +57,7 @@ Evidence: `out/logs/release-1.4.1-portable-smoke.log`, per-case logs/JPEGs and `
 ## Publication verification
 
 - Release commit: `0999a86caf437336753ced3cc1c845da7104b6d4`; annotated tag `v1.4.1` resolves to that commit. `git push --atomic nrvideo main refs/tags/v1.4.1` succeeded without force.
-- Created a draft with `gh release create v1.4.1 --repo Likely7/Veyra-NRVideo --verify-tag --draft --title 'Veyra 1.4.1 - RTX 30/40 DLSS 6X 与持续补帧修复' --notes-file docs/RELEASE_BODY_1.4.1.md`, then uploaded the three audited ZIPs with `gh release upload`.
+- Created a draft with `gh release create v1.4.1 --repo Likely7/Veyra-NRVideo --verify-tag --draft --title 'Veyra 1.4.1 - RTX 30/40 DLSS 6X with persistent frame generation fix' --notes-file docs/RELEASE_BODY_1.4.1.md`, then uploaded the three audited ZIPs with `gh release upload`.
 - GitHub release ID: `391180237`. All three remote assets report `uploaded`; names, byte sizes and server SHA256 digests exactly match the table above. No extra assets were uploaded.
 - Published with `gh release edit v1.4.1 --repo Likely7/Veyra-NRVideo --draft=false --latest`. API `repos/Likely7/Veyra-NRVideo/releases/latest` confirms tag `v1.4.1`, `draft=false`, `prerelease=false`, and publication at `2026-09-18T02:48:08Z` (10:48:08 Asia/Shanghai).
 - Public release: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v1.4.1

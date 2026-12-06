@@ -1,29 +1,29 @@
-# 2026-09-16 导出失败两例修复 + XeSS/FSR 补帧导出（隔离分支）
+# 2026-09-16 Fixed two cases of export failure + XeSS/FSR frame generation export (isolated branch)
 
-分支 `codex/framegen-fsr-dolby-20260916`；2026-09-16 已随该分支合并进 main（merge `24e7de7`）；未推送、未发布。
-用户指令原文："修，并且看看是不是用XeSS补帧没办法导出，也一起修了"。
+branch `codex/framegen-fsr-dolby-20260916`;2026-09-16 has been merged into main (merge `24e7de7`); not pushed or published.
+The original text of the user instruction: "Fix it, and check if it cannot be exported using XeSS frame generation, and fix it together."
 
-## 1. 案例一：所有导出进程死在 NVENC 会话打开（用户 A）
+## 1. Case 1: All export processes die while NVENC session is open (User A)
 
-证据（`C:\Users\123\Desktop\导出失败\export-worker-*.log`，5 个 worker 一致）：
+evidence(`C:\Users\123\Desktop\Export failed\export-worker-*.log`, 5 workers are consistent):
 
 ```
 [nvenc] CreateInstance status=0 detail=
 [nvenc] OpenD3D12Session status=15 detail=
 ```
 
-`status=15` = `NV_ENC_ERR_INVALID_VERSION`。同一日志里设备创建、NVOF、NGX、DLSS-G
-能力查询全部正常，唯独 NVENC 会话按版本号被拒。机器为 RTX 5060，驱动
-32.0.15.8157；用户重装驱动后现象消失，指向 System32 里 `nvEncodeAPI64.dll`
-的身份/版本与驱动不一致。
+`status=15` = `NV_ENC_ERR_INVALID_VERSION`. Device creation, NVOF, NGX, DLSS-G in the same log
+All capability queries are normal, except that the NVENC session is rejected based on the version number. The machine is RTX 5060, driven by
+32.0.15.8157; The phenomenon disappeared after the user reinstalled the driver and pointed to System32. `nvEncodeAPI64.dll`
+The identity/version is inconsistent with the driver.
 
-修法（`src/sink/NvencD3D12Encoder.cpp`）：首次用编译期 `NVENCAPI_VERSION`
-打不开时，按 13.0 → 12.0 → 11.0 降级重试（跳过刚失败的主版本），成功后在日志里
-写明实际接受的版本。H.264/HEVC + D3D12 + 低延迟在 11.0 起全部可用，因此降级不改变
-产品能力。
+amending the law (`src/sink/NvencD3D12Encoder.cpp`): First time using compile time `NVENCAPI_VERSION`
+When it cannot be opened, press 13.0 → 12.0 → 11.0 to downgrade and try again (skipping the main version that just failed). After success, it will be recorded in the log.
+Indicate the actual accepted version. H.264/HEVC + D3D12 + Low Latency are all available starting from 11.0, so downgrade does not change
+product capabilities.
 
-本机（RTX 5070 / 驱动 32.0.16.1656）复现不出"陈旧 DLL"，因此加了仅测试用钩子
-`VEYRA_TEST_NVENC_FIRST_OPEN_FAILS=1` 强制跳过第一次打开，验证阶梯本身：
+This machine (RTX 5070 / driver 32.0.16.1656) cannot reproduce the "old DLL", so a hook is added for testing only.
+`VEYRA_TEST_NVENC_FIRST_OPEN_FAILS=1` To force skip opening the first time, verify the ladder itself:
 
 ```
 [nvenc] test-only: skipping the first OpenD3D12Session so the apiVersion ladder runs
@@ -32,12 +32,12 @@
 [export-verify] decoded=300 expected=300 eof=true cancelled=false passed=true
 ```
 
-结论边界：阶梯已实现并验证可运行/可恢复，但"用户那台机器上的失败"本机无法复现，
-需要该用户在实际发生的环境下用新包复测。
+Conclusion boundary: Ladder has been implemented and verified to be runnable/recoverable, but the "failure on the user's machine" cannot be reproduced on this machine,
+The user is required to retest with the new package in the actual environment.
 
-## 2. 案例二：99% 处整体失败（用户 B，两份 12MB worker 日志同点）
+## 2. Case 2: 99% overall failure (user B, two 12MB worker logs have the same point)
 
-证据（`C:\Users\123\Desktop\BUG 导出失败 99卡死\export-worker-11628.log`）：
+evidence(`C:\Users\123\Desktop\BUG Export failed 99 stuck\export-worker-11628.log`): 
 
 ```
 [media] demuxer: opened ... durationUs=854150000 timeBase=1/1000
@@ -46,87 +46,87 @@
 [export-timeline] CFR rejected source=51247 pts=854.133 expected=854.1166666666667
 ```
 
-854.15s × 60fps ⇒ 约 51249 帧，出错索引 51247 是流的最后几帧之一；偏差
-16.33ms ≈ 恰好一个帧间隔 ⇒ **最后一帧时间戳晚一格**（容器/编码器尾帧取整或最后
-GOP 截断）。`CfrTimeline` 的相位窗逐帧收紧，尾帧一格格子就被判为"不均匀"，25 分钟
-的导出在最后 1 帧整体失败。
+854.15s × 60fps ⇒ ~51249 frames, error index 51247 is one of the last frames of the stream; deviation
+16.33ms ≈ exactly one frame interval ⇒ **The last frame timestamp is one frame later** (container/encoder last frame rounded or last
+GOP truncation).`CfrTimeline` The phase window is tightened frame by frame, and the last frame is judged to be "uneven" for 25 minutes.
+The export fails overall on the last 1 frame.
 
-修法：
+Amendment:
 
-- `include/veyra/engine/CfrTimeline.h` 新增 `tailAccepts(index,pts,estimatedFrames)`：
-  仅当该帧属于"容器时长 × 帧率"估算出的**最后 3 帧**、且偏差 ≤ 1.5 帧间隔 + 1 个
-  量化步长时放行；估算不到总帧数（duration 缺失）时不放行。
-- `src/engine/VideoExportJob.cpp`：拒绝时先走 `tailAccepts`，命中则计 `tailSnapped`
-  并 warn；未命中仍硬失败，但文案改成可读的"源文件第 N 帧时间戳偏移 X 毫秒…已停止
-  写入并保留 partial"。完成消息在发生尾部对齐时写明"尾部 N 帧已按恒定帧率对齐"。
+- `include/veyra/engine/CfrTimeline.h` New `tailAccepts(index,pts,estimatedFrames)`: 
+  Only if the frame belongs to the **last 3 frames** estimated by "Container Duration × Frame Rate" and the deviation is ≤ 1.5 frame intervals + 1
+  It is released when the quantization step size is used; it is not released when the total number of frames cannot be estimated (duration is missing).
+- `src/engine/VideoExportJob.cpp`: Leave first when refused `tailAccepts`, the hit is calculated `tailSnapped`
+  And warn; the miss still fails hard, but the text is changed to readable "Source file Nth frame timestamp offset X milliseconds... Stopped
+  Write and retain partial". The completion message states "Tail N frames have been aligned at a constant frame rate" when tail alignment occurs.
 
-为什么这样做是安全的：编码器写包用的是**输出帧序号**（`writer` 的 `pts=outputIndex`
-再按输出时基重采样），输出本来就是严格 CFR 网格；尾部对齐只改变最后一帧的显示时长，
-不移动任何已写帧，也不影响音轨交错（音轨按输出网格推进）。中间跳变仍走硬失败路径，
-不能用尾帧通道蒙混。
+Why this is safe: The encoder writes the packet using the **output frame number** (`writer` of `pts=outputIndex`
+Then press the output time base resampling), the output is originally a strict CFR grid; tail alignment only changes the display duration of the last frame,
+Does not move any written frames and does not affect track interleaving (tracks advance by the output grid). Intermediate transitions still take the hard failure path,
+The last frame channel cannot be used to fool around.
 
-## 3. XeSS / AMD FSR 补帧导出（用户新问题）
+## 3. XeSS / AMD FSR frame generation export (new user question)
 
-结论：**不是没接线，是取不到纹理。**
+Conclusion: **It’s not that there is no wiring, it’s that the texture cannot be obtained. **
 
-- XeSS-FG 3.0.2 头文件只有 `xefg_swapchain.h` / `xefg_swapchain_d3d12.h` / `xefg_swapchain_debug.h`；
-  `libxess_fg.dll` 导出表里只有 `xefgSwapChain*`（`...CreateContext/InitFromSwapChain/TagFrameResource/
-  SetPresentId/...`），没有任何"非交换链、输出到应用纹理"的入口。
-- FSR 侧，FFX 的交换链上下文由 provider 自己持有代理链（`FsrFgPresenter` 只拿到
-  `IDXGISwapChain4*`）。生成帧直接进显示链路。
-- 因此导出管线（NVENC 取纹理编码）不可能拿到这两条路径的生成帧。旧实现直接拒绝整个
-  导出任务，用户拿不到任何文件。
+- XeSS-FG 3.0.2 header files only `xefg_swapchain.h` / `xefg_swapchain_d3d12.h` / `xefg_swapchain_debug.h`; 
+  `libxess_fg.dll` There are only `xefgSwapChain*` (`...CreateContext/InitFromSwapChain/TagFrameResource/
+  SetPresentId/...`), there is no entry for "non-swap chain, output to application texture".
+- On the FSR side, the exchange chain context of FFX is held by the provider itself (`FsrFgPresenter` only got
+  `IDXGISwapChain4*`). Generate frames directly into the display link.
+- Therefore, it is impossible for the export pipeline (NVENC to take texture encoding) to get the generated frames of these two paths. The old implementation simply rejected the entire
+  When exporting a task, the user cannot get any files.
 
-新行为（`VideoExportJob.cpp`）：
+new behavior (`VideoExportJob.cpp`): 
 
-1. 请求 XeSS/FSR 补帧时，导出改用**图内 DLSS 补帧**（导出本来就要求 NVIDIA NVENC），
-   开始前把替换关系写进进度提示与日志（`present-sink frame generation cannot feed the
-   encoder requested=... ; substituting the in-graph DLSS path`）。
-2. DLSS 初始化因倍率被拒时降级到 2X，并提示"本次导出降为 2X"。
-3. DLSS 整体不可用（例如无 DLSS-G 的显卡）时，改成只输出原始帧并提示"补帧关闭"，
-   任务仍然产出完整文件。
-4. 三种结果都会出现在 `export-timeline` / `export-counts` / 完成消息里，不静默。
+1. When requesting XeSS/FSR frame generation, the export uses the DLSS frame generation in the image instead (the export originally requires NVIDIA NVENC),
+   Before starting, write the replacement relationship into the progress prompt and log (`present-sink frame generation cannot feed the
+   encoder requested=... ; substituting the in-graph DLSS path`). 
+2. When DLSS initialization is rejected due to magnification, it is downgraded to 2X, and a prompt "This export is downgraded to 2X" is prompted.
+3. When DLSS is not available as a whole (for example, a graphics card without DLSS-G), only the original frame will be output and the prompt "frame generation is off" will be displayed.
+   The task still produces complete files.
+4. All three results will appear in `export-timeline` / `export-counts` / In the completion message, there is no silence.
 
-## 4. 本机验证（RTX 5070，全部逐帧解码验证）
+## 4. Native verification (RTX 5070, all frame-by-frame decoding verification)
 
-测试素材（复现案例二）：`out/tail-jump.mkv` —— 300 帧 1080p30，MKV 1ms 量化，
-最后一帧 PTS = 10.000s（网格应为 9.967s），由 ffmpeg `setpts` 构造。
+Test material (recurrence case 2):`out/tail-jump.mkv` -- 300 frames 1080p30, MKV 1ms quantization,
+Last frame PTS = 10.000s (grid should be 9.967s) by ffmpeg `setpts` structure.
 
-| 命令 | 结果 |
+| Order | result |
 | --- | --- |
-| `veyra.exe out/tail-jump.mkv --export-out out/tail-jump-export.mp4 --no-nr --no-sr --no-fg` | exit 0；300 帧 @30fps；`tailSnapped=1`；`export-verify decoded=300 passed=true` |
-| `... --fg-xess --fg-multiplier 4` | exit 0；1200 帧 @120fps；`backend=DLSS`、替换提示写入 note；逐帧验证通过 |
-| `... --fg-fsr --fg-multiplier 2` | exit 0；600 帧 @60fps；`note=AMD FSR补帧由显示交换链直接生成…` |
-| `VEYRA_TEST_FG_MULTIFRAME_MAX=1 ... --fg-dlss --fg-multiplier 4` | exit 0；4X→2X 降级；600 帧 @60fps |
-| `VEYRA_TEST_FG_MULTIFRAME_MAX=0 ... --fg-dlss --fg-multiplier 4` | exit 0；补帧整体关闭；300 帧 @30fps |
-| `VEYRA_TEST_NVENC_FIRST_OPEN_FAILS=1 ...` | 阶梯恢复；300 帧；exit 0 |
+| `veyra.exe out/tail-jump.mkv --export-out out/tail-jump-export.mp4 --no-nr --no-sr --no-fg` | exit 0; 300 frames @30fps;`tailSnapped=1`; `export-verify decoded=300 passed=true` |
+| `... --fg-xess --fg-multiplier 4` | exit 0; 1200 frames @120fps;`backend=DLSS`, write the replacement prompt into note; pass frame-by-frame verification |
+| `... --fg-fsr --fg-multiplier 2` | exit 0; 600 frames @60fps;`note=AMD FSR frame generation is generated directly from the display swap chain...` |
+| `VEYRA_TEST_FG_MULTIFRAME_MAX=1 ... --fg-dlss --fg-multiplier 4` | exit 0; 4X→2X downgrade; 600 frames @60fps |
+| `VEYRA_TEST_FG_MULTIFRAME_MAX=0 ... --fg-dlss --fg-multiplier 4` | exit 0; frame generation is closed as a whole; 300 frames @30fps |
+| `VEYRA_TEST_NVENC_FIRST_OPEN_FAILS=1 ...` | Staircase recovery; 300 frames; exit 0 |
 
-自动检查：`veyra_repair_contract_tests.exe` 169 项 0 失败（新增 4 项尾帧规则，含
-"中间跳变不得走尾帧通道"）；`scripts/gates/delivery.ps1` PASS，
-`logs/delivery/95a4effb615949cbaedd502d87272cb1/result.json`（46.9s）。
+Automatic check:`veyra_repair_contract_tests.exe` 169 items 0 failed (4 new last frame rules added, including
+"Intermediate jumps must not go through the last frame channel");`scripts/gates/delivery.ps1` PASS, 
+`logs/delivery/95a4effb615949cbaedd502d87272cb1/result.json` (46.9s). 
 
-## 5. 顺带修掉的 CLI 缺陷
+## 5. CLI bug fixed by the way
 
-`apps/veyra/ui/AppShell.cpp`：`--fg-xess` / `--fg-fsr` / `--fg-dlss` 在第一遍参数解析里
-没有被识别，会落进位置参数 `autoInput`，于是 `clip.mp4 --fg-xess …` 会去打开名为
-`--fg-xess` 的文件（`demuxer: avformat_open_input failed code=-2`）。改为在位置参数
-重新推导时把已知带值开关全部跳过，GPU 后端参数现在与位置无关。该路径只服务于测试/诊断
-入口，UI 不受影响。
+`apps/veyra/ui/AppShell.cpp`: `--fg-xess` / `--fg-fsr` / `--fg-dlss` In the first pass of parameter analysis
+is not recognized and will fall into the position parameter `autoInput`,then `clip.mp4 --fg-xess …` will open a file called
+`--fg-xess` file (`demuxer: avformat_open_input failed code=-2`). Change to positional parameters
+All known valued switches are skipped when re-deriving, and GPU backend parameters are now position independent. This path only serves testing/diagnostics
+Entry and UI are not affected.
 
-## 6. 未做与边界（如实）
+## 6. Undone and Boundary (truthfully)
 
-- **FFX 非交换链 FG**：`ffxCreateContextDescFrameGeneration` +
-  `ffxDispatchDescFrameGeneration{outputs[4]}` 确实存在（FidelityFX SDK 2.3.0），
-  理论上能实现"真正的 FSR 补帧导出"。本轮未实现，列入后续任务。
-- **XeSS 补帧导出**：SDK 没有非交换链入口，只能替换或关闭，永远拿不到真正的 XeSS 帧。
-- **案例一现场复现**：本机驱动正常，无法复现陈旧 `nvEncodeAPI64.dll`，需要原用户复测。
-- **未测**：AMD 显卡上的 FSR 补帧导出（导出路径仍只支持 NVENC）；40/30 系实机导出。
+- **FFX non-exchange chain FG**:`ffxCreateContextDescFrameGeneration` +
+  `ffxDispatchDescFrameGeneration{outputs[4]}` does exist (FidelityFX SDK 2.3.0),
+  In theory, "real FSR frame generation export" can be achieved. This round has not been realized and will be included in the follow-up tasks.
+- **XeSS frame generation export**: The SDK has no non-swap chain entry, it can only be replaced or closed, and the real XeSS frame can never be obtained.
+- **Case 1 field recurrence**: The local driver is normal and cannot reproduce the old one `nvEncodeAPI64.dll`, the original user is required to retest.
+- **Untested**: FSR frame generation export on AMD graphics cards (the export path still only supports NVENC); 40/30 series are exported by real machines.
 
-## 7. 测试包（已合并 main、未推送、未发布）
+## 7. Test package (main merged, not pushed, not released)
 
-`C:\veyra-test-packages\final-exportfix-r5\Veyra-1.3.1beta-win64-portable.zip`，
-469,779,240 字节，SHA256
-`A7B10DD98C47A052F5479ED5B652BBA67E1B0D8F7D3C645D5388B611AB9930EC`；
-包内 `Veyra.exe` SHA256 `81782558FE0486632A6A544F7E19B0D91D76D2B2C716681094AAEC5AE5E70D26`
-（与构建树一致）。用包内 EXE 直接跑 `--fg-xess --fg-multiplier 2` 导出 300 帧素材：
-600 帧 @60fps、逐帧验证通过、exit 0。
+`C:\veyra-test-packages\final-exportfix-r5\Veyra-1.3.1beta-win64-portable.zip`, 
+469,779,240 bytes, SHA256
+`A7B10DD98C47A052F5479ED5B652BBA67E1B0D8F7D3C645D5388B611AB9930EC`; 
+In the bag `Veyra.exe` SHA256 `81782558FE0486632A6A544F7E19B0D91D76D2B2C716681094AAEC5AE5E70D26`
+(Consistent with the build tree). Run directly with the EXE in the package `--fg-xess --fg-multiplier 2` Export 300 frames of footage:
+600 frames @60fps, frame-by-frame verification passed, exit 0.

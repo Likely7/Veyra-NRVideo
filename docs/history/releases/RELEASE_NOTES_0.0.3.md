@@ -1,29 +1,29 @@
 # Veyra 0.0.3
 
-## 中文
+## Chinese
 
-### 更新
+### renew
 
-- 新增 NR 运行版本选择：NVIDIA 原版默认启用，可切换到随包附带的 RTX 40/50 社区兼容实验版，无需覆盖 DLL。
-- 运行版本设置随预设保存；播放中切换会重建增强管线，失败恢复上一套设置。图片处理和视频导出使用所选 NR 版本。
-- 新增“直播兼容 · 实验”显示开关，默认关闭；可以在标准和实验交换链之间切换，不检测或依赖特定直播软件。
-- 实时处理状态显示已应用的 NR 版本与显示模式。旧预设升级后默认使用原版 NR 和标准显示。
-- 修复部分中文 MSVC/Ninja 环境无法跟踪头文件依赖的问题，避免增量构建混用不同设置结构导致启动崩溃。
-- 更新中英文 README、运行组件说明和 OBS 采集教程。
+- Added NR running version selection: NVIDIA original version is enabled by default, and can be switched to the RTX 40/50 community compatible experimental version included with the package without overwriting the DLL.
+- The running version settings are saved with the preset; switching during playback will rebuild the enhancement pipeline, and the previous set of settings will be restored if it fails. Image processing and video export use the selected NR version.
+- Added "Live Broadcast Compatible·Experimental" display switch, which is turned off by default; it can switch between standard and experimental exchange chains without detecting or relying on specific live broadcast software.
+- Real-time processing status shows the applied NR version and display mode. Old presets are upgraded to default to native NR and standard display.
+- Fixed an issue where some Chinese MSVC/Ninja environments could not track header file dependencies to avoid startup crashes caused by mixing different settings structures during incremental builds.
+- Updated Chinese and English README, operating component instructions and OBS capture tutorial.
 
-### 下载与使用
+### Download and use
 
-普通用户只需下载 **Veyra-0.0.3-win64-portable.zip**，完整解压后运行 **Veyra.exe**。不需要另装SDK。FFmpeg-source.zip 是开源依赖的对应源码资料，普通用户不需要下载。
+Ordinary users only need to download **Veyra-0.0.3-win64-portable.zip**, decompress it completely and run **Veyra.exe**. No need to install another SDK. FFmpeg-source.zip is the corresponding source code material for open source dependencies, and ordinary users do not need to download it.
 
-OBS 请使用“窗口采集”，把捕获方式明确设为 **Windows 10（1903及以上）**。“自动”可能选到 BitBlt，只能看到UI；切换上述方式已在反馈场景中恢复视频。直播兼容开关不能替代正确的捕获方式。
+OBS Please use "window capture" and explicitly set the capture mode to **Windows 10 (1903 and above)**. "Auto" may select BitBlt and only see the UI; switching the above method has restored the video in the feedback scene. The live streaming compatibility switch is not a substitute for proper capture.
 
-### 验证边界
+### Validation boundaries
 
-- 两种NR运行版本在RTX5070上已运行；RTX40实机验证仍待完成，社区版不保证覆盖所有显卡或驱动。
-- 社区NR为修改版，Authenticode状态为 **HashMismatch**。原版与社区版独立存放；文件版本、哈希、来源与卸载方式见包内组件文档及manifest。
-- NR和DLSS补帧属于 **community experimental / 社区实验集成**，不是厂商官方认证或完整原生游戏集成。软件继续允许用户自行替换DLL，不设置固定哈希启动锁。
-- 未承诺降低NR耗时、所有录屏工具兼容、长期直播稳定性或生成帧捕获节奏。专业模式整体布局调整本版尚未实施。
-- 预设升级为v10；升级前可备份设置，旧软件无法读取新格式预设。
+- The two NR running versions have been run on RTX5070; RTX40 real-machine verification is still to be completed, and the community version is not guaranteed to cover all graphics cards or drivers.
+- The community NR is a modified version, and the Authenticode status is **HashMismatch**. The original version and the community version are stored independently; for file version, hash, source and uninstall method, please refer to the component documentation and manifest in the package.
+- NR and DLSS frame generation belong to **community experimental/community experimental integration** and are not officially certified by the manufacturer or a complete native game integration. The software continues to allow users to replace the DLL themselves without setting a fixed hash boot lock.
+- There is no promise to reduce NR time consumption, be compatible with all screen recording tools, long-term live broadcast stability, or generate frame capture rhythm. The overall layout adjustment of professional mode has not yet been implemented in this version.
+- The preset is upgraded to v10; settings can be backed up before upgrading, and old software cannot read the new format preset.
 
 ## English
 

@@ -1,26 +1,26 @@
-# 补帧＋源时间戳闪黑排查
+# Frame generation + source timestamp flash black troubleshooting
 
-用户提供 `veyra-qml(41).log` 和手机录像，报告补帧开启且采用源时间戳时闪黑，关闭补帧或采集 60→30 时不闪。当前阶段是定位故障；没有可复现的根因之前，不把假说写成产品修复。
+User provided `veyra-qml(41).log` For mobile phone recording, the report flashes black when frame generation is turned on and the source timestamp is used, but does not flash when frame generation is turned off or capture 60→30 is used. The current stage is to locate the fault; the hypothesis will not be written into a product fix until there is a reproducible root cause.
 
-## 范围和保全
+## scope and preservation
 
-- 只读核对真实日志、录像、当前共享 graph/presenter、GPU fence 和历史重置；独立诊断程序只添加像素取样，不改变补帧算法、准入、源时间戳或显示策略。
-- 产品基底为当前 main 对应的 `71723e0249a17764696796fd204a6eb69d6da276`；main 文档 tip `dbfceab` 保持。从该 tip 建立 `codex/fg-source-flash-20261008`，只存诊断源文件/启动脚本/记录；没有产品修复合并或新的发布授权。
-- 原桌面工作区、其它工作树、发布/候选包、SDK/DLL/模型、驱动与用户配置保持。不派 Agent，不制造压力或竞争 GPU 负载。测试串行且单进程≤300秒。
-- 所有输出在 `E:/项目/Veyra/{reports,tests,logs,tmp,test-packages}/fg-source-flash-20261008`。运行库共享原件的只读硬链接，只有一份任务专用 GUI 运行目录；配置、缓存和日志隔离。
-- `pre-document-state.json` 在创建本轮文档工作树之前固定35个原工作树/495个脏文件。此基线不冒充工具排查前的开工快照；此前产品静态库/源码/候选的保全以实际构建和用例收据为证据。
+- Read-only checks real logs, recordings, current shared graph/presenter, GPU fence, and history reset; standalone diagnostics only add pixel samples and do not change frame generation algorithms, admissions, source timestamps, or display policies.
+- The product base is corresponding to the current main `71723e0249a17764696796fd204a6eb69d6da276`;main document tip `dbfceab` Keep. Build from this tip `codex/fg-source-flash-20261008`, only diagnostic source files/startup scripts/logging are saved; there are no product fix merges or new release authorizations.
+- The original desktop workspace, other work trees, release/candidate packages, SDK/DLL/models, drivers and user configurations are maintained. Does not dispatch agents, create stress or compete for GPU load. Test serial and single process ≤300 seconds.
+- All output in `E:/项目/Veyra/{reports,tests,logs,tmp,test-packages}/fg-source-flash-20261008`. The runtime shares a read-only hard link to the original, with only one task-specific GUI run directory; configuration, cache, and log isolation.
+- `pre-document-state.json` Fixed 35 original working trees/495 dirty files before creating this round of document working trees. This baseline does not pretend to be a start-up snapshot before tool troubleshooting; the preservation of previous product static libraries/source codes/candidates is based on actual builds and use case receipts as evidence.
 
-## 执行和判断
+## execution and judgment
 
-1. 按进程、设置 revision、补帧后端、内容节奏分段，区分手动重建、场景切换、生成帧失效/过期和真正的设备/Present 错误。
-2. 逐帧检查手机录像，确认是否整屏黑闪；不从30fps录像推断物理黑闪持续时间，不把手机创建时间直接硬对齐应用日志。
-3. 独立原生 EXE 复用当前产品静态库。对确定非黑的4K P010/PQ输入，比较源60/隔帧30、重复/静止内容、光流后端和原版NR路径。Draw后只在GPU复制九个分布位置，结束后一次读取；不逐帧等待CPU。
-4. 若本机未复现，提供真实QML播放器诊断EXE，同时采样“增强原帧/生成帧进入presenter的纹理”和“Draw后的交换链buffer”。保存source ID、epoch/revision、PTS、wall time、buffer index和提交fence。用已知黑场正例验证检测有效。
-5. 现场按原设置复现15–20秒并关闭，取得像素和事件CSV后定位：输入已黑→继续查graph/provider/交接；输入正常而buffer黑→查blit/描述符/资源复用；两者均正常而现场屏幕闪黑→查提交后窗口、遮罩、合成、驱动和显示路径。最后一种情况也不能直接归咎电视或驱动。
-6. 有稳定复现后再实施最小修复并做匹配A/B；本机5070的软件短测不替代5090/Magewell/LG HDR实卡验收。
+1. Segmented by process, settings revision, frame generation backend, content pacing, distinguishing between manual rebuilds, scene switches, generated frame invalidation/expiration, and real device/Present errors.
+2. Check the mobile phone video frame by frame to confirm whether the entire screen is black flash; do not infer the physical black flash duration from the 30fps video, and do not directly hard align the mobile phone creation time with the application log.
+3. Independent native EXE reuses the current product static library. For 4K P010/PQ inputs that are determined to be non-black, compare source 60/spacer 30, repeat/still content, optical flow backend, and original NR paths. After Draw, only nine distribution positions are copied to the GPU, and they are read once at the end; no waiting for the CPU frame by frame.
+4. If the machine does not reproduce, provide a real QML player diagnostic EXE, and simultaneously sample "enhanced original frame/generated frame into presenter's texture" and "swap chain buffer after Draw". Save source ID, epoch/revision, PTS, wall time, buffer index and commit fence. Use known black point positive examples to verify that the detection is effective.
+5. The field reappears for 15-20 seconds according to the original settings and is closed. After obtaining the pixel and event CSV, positioning: the input is black → continue to check graph/provider/handover; the input is normal but the buffer is black → check blit/descriptor/resource reuse; both are normal but the field screen flashes black → check the window, mask, composition, driver and display path after submission. This last situation cannot be directly blamed on the TV or the driver.
+6. After a stable recurrence, minimal repairs will be implemented and matching A/B will be performed; the software short test of the native 5070 does not replace the 5090/Magewell/LG HDR real card acceptance.
 
-## 完成门槛
+## Completion threshold
 
-本轮诊断交付要求构建和启动通过、黑场正例能够检测、原包/原工作树保持、文档如实记录未测边界。产品修复的门槛另为：现场复现→定位→最小修复→同设置回归，当前尚未满足。
+This round of diagnostic delivery requires passing the construction and startup, detecting blackfield positive examples, maintaining the original package/original working tree, and faithfully recording untested boundaries in documents. The threshold for product repair is: field recurrence → positioning → minimum repair → regression with the same settings, which is currently not met.
 
-当前结果见 [排查报告](../reports/FG_SOURCE_FLASH_REPORT_2026-10-08.md)。
+The current results can be found in [Troubleshooting Report](../reports/FG_SOURCE_FLASH_REPORT_2026-10-08.md). 

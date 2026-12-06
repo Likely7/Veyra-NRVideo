@@ -1,24 +1,24 @@
-# PR31 / issue21 实施与验收
+# PR31/issue21 implementation and acceptance
 
-用户要求：采集音频输出切换修复；播放列表支持文件夹导入、极简模式底栏入口、独立可移动/缩放窗口、拖动顺序、单项移除、名称排序、继续拖入其它目录文件和真实正在播放标记。issue21 另外涉及200部以上文件的时间/大小排序。
+User requirements: Capture audio output switching repair; playlist supports folder import, minimalist mode bottom bar entry, independent movable/zoomable window, drag order, single item removal, name sorting, continued dragging of other directory files and real playing mark. issue21 also involves time/size sorting of more than 200 files.
 
-## 范围与基线
+## Scope and Baseline
 
-- 隔离工作树 E:/项目/Veyra/worktrees/pr31-playlist-20261009，分支 codex/pr31-playlist-20261009；起点27cf4b4包含未合并主线的已验字幕修复。
-- PR31 来源 Likely7/Veyra-NRVideo，作者GeT-LeFt，固定提交a0a3c098d72bb24bb46ffbadaa86fa8c5258e684，本地cherry-pick为51591bc。仅WORKLOG追加冲突，保留双方记录。上游报告不作为本机验收证据。
-- 开工不可变证据 E:/项目/Veyra/archives/pr31-playlist-20261009/start.json / source-before.bundle；保护40个原工作树和495个原脏文件。执行 scripts/acceptance/pr31-playlist-control.py 检查。
-- 新构建/测试/日志/临时文件分别在E:/项目/Veyra/{build,tests,logs,tmp,reports}/pr31-playlist-20261009。不制作测试包，不改用户真实配置或Windows默认设备，不修改SDK/runtime/模型原件。
+- Isolated work tree E:/项目/Veyra/worktrees/pr31-playlist-20261009, branch codex/pr31-playlist-20261009; starting point 27cf4b4 contains verified subtitle fixes for unmerged mainline.
+- PR31 Source Likely7/Veyra-NRVideo, author GeT-LeFt, fixed commit a0a3c098d72bb24bb46ffbadaa86fa8c5258e684, local cherry-pick is 51591bc. Only WORKLOG appends conflicts and keeps records of both parties. Upstream reports do not serve as evidence of local acceptance.
+- Immutable evidence of start of work E:/项目/Veyra/archives/pr31-playlist-20261009/start.json/source-before.bundle; protects 40 original working trees and 495 original dirty files. Execute scripts/acceptance/pr31-playlist-control.py check.
+- The new build/test/log/temporary files are in E:/项目/Veyra/{build,tests,logs,tmp,reports}/pr31-playlist-20261009. Do not create test packages, do not change the user's actual configuration or Windows default device, and do not modify the original SDK/runtime/model.
 
-## 实现
+## accomplish
 
-1. 保留PR31音频线程观察端点generation失效、沿原恢复流程重开；实际WASAPI静音PCM验证端点切换、重试及原回归。无实体采集卡结果时明确限制。
-2. UI层独立QAbstractListModel负责元数据、稳定路径身份、自然名称/时间/大小排序、重排、移除、去重和原子持久化。后台只扫描目录/文件信息，单工作线程、有界任务及列表，不逐文件探测媒体或解码。清空使旧导入结果失效，析构停止线程。符号链接/重解析目录不递归。
-3. 共享现有openPath及引擎运输状态，不新增解码循环。列表追加不切源；双击播放、上一项/下一项；只有当前文件真实Ended才顺序播放下一项，手动停止/失败/图片/直播不触发。排序、移除、晚到快照不误标当前项。
-4. 原生Qt独立工具窗口避开视频HWND覆盖，标题栏系统移动、八方向系统缩放；ListView虚拟化，拖动手柄重排、删除仅移除条目，文件/文件夹拖入追加。极简/全屏共享底栏加播放列表按钮，无片源时也能从载入入口导入文件夹。
+1. The PR31 audio thread is retained to observe the endpoint generation failure and restart along the original recovery process; the actual WASAPI silent PCM verifies endpoint switching, retry and original regression. No entity capture card results when explicitly restricted.
+2. The UI layer independent QAbstractListModel is responsible for metadata, stable path identity, natural name/time/size sorting, reordering, removal, deduplication and atomic persistence. The background only scans directory/file information, single worker thread, bounded tasks and lists, and does not detect media or decode file by file. Clearing invalidates old import results, and destructing stops the thread. Symlink/reparse directories are not recursive.
+3. Share the existing openPath and engine transportation status, and do not add a new decoding loop. List appending does not cut the source; double-click to play, previous item/next item; only if the current file is truly Ended, the next item will be played sequentially, and manual stop/failure/picture/live broadcast will not be triggered. Sorting, removing, and late snapshots do not mislabel the current item.
+4. The native Qt independent tool window avoids video HWND coverage, the title bar is moved by the system, and the system is zoomed in eight directions; ListView is virtualized, dragging the handle to rearrange, delete only remove items, and drag files/folders to append. A playlist button is added to the bottom bar of minimalist/full-screen sharing, and folders can be imported from the loading portal even when there is no video source.
 
-## 验证与交付
+## Verification and delivery
 
-- 编译当前GUI及生产模型/采集音频测试，重新生成修改过的Qt meta-object；沿用已验字幕FFmpeg与当前主线所有ABI相关对象，旧缓存只读核验。
-- 模型测试覆盖200+条目、后台返回/事件循环、嵌套/多文件夹/去重、自然/时间/大小排序、重排/当前项身份、仅移除不删磁盘、持久化、损坏配置、取消/销毁、缺失文件。
-- QML实际窗口交互及真实bridge回归验证按钮、尺寸、重排、追加不打断、播放/暂停标记、自然结束下一项和关闭行为；测试能证明什么就报告什么，不用伪模型替代真实播放证据。
-- 记录本机命令、结果、耗时、日志路径、失败修复及未验事项到报告和WORKLOG；最终审查diff/范围/原件哈希。用户已要求不用打测试包，本轮只交付代码及验收结果，不创建Release。
+- Compile the current GUI and production model/capture audio test, and regenerate the modified Qt meta-object; use the verified subtitles FFmpeg and all ABI-related objects of the current mainline, and the old cache is read-only for verification.
+- Model testing covers 200+ entries, background return/event loop, nesting/multiple folders/deduplication, natural/time/size sorting, rearrangement/current item identity, only remove without deleting disk, persistence, damaged configuration, cancellation/destroy, missing files.
+- QML actual window interaction and real bridge regression verify buttons, size, rearrangement, append without interruption, play/pause mark, natural end of next item and closing behavior; test what can be proved and report what it can, and do not use pseudo models to replace real playback evidence.
+- Record local commands, results, time consumption, log paths, failed repairs and unchecked items to reports and WORKLOG; final review of diff/range/original hash. The user has requested not to use the test package. In this round, only the code and acceptance results will be delivered, and no Release will be created.

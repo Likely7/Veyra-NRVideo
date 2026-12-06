@@ -1,148 +1,148 @@
-# 美颜节点：实施记录（2026-10-17 / 18，Claude，`claude/beauty-20261017`）
+# Beauty Node: Implementation Record (2026-10-17/18, Claude,`claude/beauty-20261017`)
 
-依据：Codex 方案 `docs/BEAUTY_NODE_PLAN_2026-10-16.md`（`codex/beauty-node-plan-20261016` `b3d95e3`）与协调计划
-`reports/claude-plan-48-53-beauty-20261017/PLAN_48_53_BEAUTY_2026-10-17.md` 第 5 节的 10 条复审。分支基于 E0 + #53
-抗锯齿（`claude/aa-53-20261017` `6571e5d`，已合入本分支）。本文件记录做了什么、与方案的偏差、实测结果和没有验证的部分；
-没有合并 main、推送、发布或打包。
+Basis: Codex scheme `docs/BEAUTY_NODE_PLAN_2026-10-16.md` (`codex/beauty-node-plan-20261016` `b3d95e3`) and coordination plan
+`reports/claude-plan-48-53-beauty-20261017/PLAN_48_53_BEAUTY_2026-10-17.md` 10 Review of Section 5. Branch based on E0 + #53
+anti-aliasing (`claude/aa-53-20261017` `6571e5d`, has been merged into this branch). This document records what was done, deviations from the plan, actual measurement results and unverified parts;
+There is no merging main, pushing, releasing or packaging.
 
-## 1. 功能
+## 1. Function
 
-一个美颜节点有两个独立子功能，各自开关：
+A beauty node has two independent sub-functions, each of which can be switched on or off:
 
-- **人脸原画保护**：在识别到的人脸内把本帧原画（任何效果之前的画面：调色、超分、各层 NR、更早的美颜节点都没作用过）
-  混回来：`P = lerp(C, O, 强度 × 人脸遮罩)`，遮罩为 1 处直接取原画像素（逐位相同）。范围可选整张脸 / 仅皮肤；
-  区域扩展 −10%…30%、边缘羽化 0…20%（相对人脸大小）。
-- **磨皮**：在 P 上做 SkinSoft 式的肤色选择、细节保护与纹理保留，平滑本身换成快速导向滤波（GPUPixel 的方差自适应思路），
-  另有整体强度、磨皮程度、半径（1080p 像素，随画面缩放，0…12）、细节保护、纹理保留、提亮，范围仅人脸 / 全部肤色，
-  高级项为肤色范围（色相中心/范围、饱和度与亮度上下限、边界柔和）。两项共用人脸置信度门限和遮罩显示（导出时自动关闭）。
+- **Face original painting protection**: Save the original painting of this frame within the recognized face (the picture before any effect: color correction, super resolution, each layer of NR, and earlier beauty nodes are not affected)
+  Mix back:`P = lerp(C, O, intensity × face mask)`, the mask is 1 and the original pixel is taken directly (the same bit by bit). The range can be the whole face/skin only;
+  Area expansion −10%...30%, edge feathering 0...20% (relative to face size).
+- **Dermabrasion**: Perform SkinSoft-style skin color selection, detail protection and texture retention on P, and replace the smoothing itself with fast guided filtering (GPUPixel's variance adaptive idea).
+  There are also overall intensity, skin smoothing degree, radius (1080p pixels, zoom with the screen, 0...12), detail protection, texture preservation, brightening, the range is only the face/all skin colors,
+  Advanced items are skin tone range (hue center/range, upper and lower limits of saturation and brightness, soft edges). The two items share the face confidence threshold and mask display (automatically closed during export).
 
-人脸识别由同一条链上的所有美颜节点共用（每帧识别；档位 性能 320 px / 均衡 512 px / 精细 640 px、最多人脸 1…8、
-跟踪平滑 0…1），随链保存、导出时冻结。只有节点开关和实例数会重建处理图，其余全部是实时 uniform。
+Face recognition is shared by all beauty nodes on the same chain (per-frame recognition; gear performance 320 px / balanced 512 px / fine 640 px, maximum face 1...8,
+Tracking smoothing 0...1), saved with the chain and frozen when exported. Only the node switch and instance number will rebuild the processing graph, and the rest are all real-time uniforms.
 
-列表模式：画质页“美颜”卡（NR 组与保护之后、RTX Video HDR 之前），最多 6 层，层卡可复制、上下移动、恢复默认、删除，
-组开关记住各层原状态；新层默认关闭（加层不改变画面），四个预设（自然磨皮 / 轻度磨皮 / 人脸原画保护 / 保护 + 自然磨皮）
-一键打开。节点模式：目录项“美颜”，最多 6 个，编辑器与列表共用 `qml/Veyra/BeautyEditor.qml`。
+List mode: Image quality page "Beauty" card (after NR group and protection, before RTX Video HDR), up to 6 layers, the layer card can be copied, moved up and down, restored to default, and deleted,
+The group switch remembers the original state of each layer; new layers are turned off by default (adding layers does not change the picture), four presets (natural skin resurfacing/light skin resurfacing/face original painting protection/protection + natural skin resurfacing)
+Open with one click. Node mode: Directory item "Beauty", up to 6, editor and list are shared `qml/Veyra/BeautyEditor.qml`. 
 
-## 2. 结构
+## 2. Structure
 
-| 部分 | 文件 |
+| part | document |
 |---|---|
-| 设置、校验、预设编码 | `include/veyra/engine/BeautySettings.h`；`EnhancementSettings`、`EffectChain`（`toChain`/`fromChain`/节点顺序）、`GraphDescription`、`ExportFeaturePolicy` |
-| 存储 | 预设库 v15、链会话 v10，写入独立的 `.beauty` 文件，旧文件逐字节不变；导出协议 11 |
-| 人脸检测 | `src/beauty/OnnxLite.cpp`（只读解析 ONNX 权重）、`src/beauty/YuNetGpu.cpp` + `shaders/BeautyYuNet*.hlsl`（YuNet 全网络手写 D3D12 compute） |
-| 人脸网格 | `src/beauty/TfliteLite.cpp`（只读解析 TFLite）、`src/beauty/FaceMeshGpu.cpp` + `shaders/BeautyMesh*.hlsl`（MediaPipe 468 点网络、裁剪、轮廓输出），见第 8 节 |
-| 跟踪 | `src/beauty/FaceTracker.cpp` + `shaders/BeautyTrack.hlsl`：GPU 上 NMS（与 OpenCV FaceDetectorYN 相同的整像素框规则）、α-β 滤波、稳定 id、丢失后宽限再淡出；画面路径不回读，只每槽读回 64 字节计数头给界面 |
-| 节点 | `src/pipeline/BeautyPass.cpp` + `shaders/Beauty{Roi,Stats,Blur,Apply}.hlsl`、`Beauty.hlsli`、`BeautyFaces.hlsli` |
-| 图 | `EnhanceGraph`：E0 插入槽（源尺寸 SourcePost、PreSr、PreNr、链尾 Tail），`bindSlotPassInput` 同时修正 NR 旁路时只重绑调色的问题 |
-| 界面 | `QmlPlayerBridge` beauty*、`ProPage`、`NodePage`、`BeautyEditor.qml`，计时行“人脸识别”“美颜…美颜 6”（有样本才显示），84 条四语言翻译 |
+| Settings, verification, preset encoding | `include/veyra/engine/BeautySettings.h`; `EnhancementSettings`, `EffectChain` (`toChain`/`fromChain`/node order),`GraphDescription`, `ExportFeaturePolicy` |
+| storage | Preset library v15, chain session v10, write independent `.beauty` File, old file unchanged byte by byte; export protocol 11 |
+| Face detection | `src/beauty/OnnxLite.cpp`(read-only parsing ONNX weights),`src/beauty/YuNetGpu.cpp` + `shaders/BeautyYuNet*.hlsl`(YuNet full network handwriting D3D12 compute) |
+| face mesh | `src/beauty/TfliteLite.cpp`(Read-only parsing TFLite),`src/beauty/FaceMeshGpu.cpp` + `shaders/BeautyMesh*.hlsl`(MediaPipe 468-point network, cropping, contour output), see Section 8 |
+| track | `src/beauty/FaceTracker.cpp` + `shaders/BeautyTrack.hlsl`: NMS on the GPU (the same integer frame rules as OpenCV FaceDetectorYN), α-β filtering, stable ID, grace and then fade out after loss; the picture path is not read back, only the 64-byte count header per slot is read back to the interface |
+| node | `src/pipeline/BeautyPass.cpp` + `shaders/Beauty{Roi,Stats,Blur,Apply}.hlsl`, `Beauty.hlsli`, `BeautyFaces.hlsli` |
+| picture | `EnhanceGraph`:E0 insertion slot (source size SourcePost, PreSr, PreNr, chain tail Tail),`bindSlotPassInput` Also fixed the problem of only rebinding color correction when NR bypasses |
+| interface | `QmlPlayerBridge` beauty*, `ProPage`, `NodePage`, `BeautyEditor.qml`, timing line "Face Recognition" "Beauty...Beauty 6" (only displayed if there are samples), 84 four-language translations |
 
-执行：ROI pass 用一个线程算出本帧所有人脸外接圆的并集（全部肤色时为整帧），写 `ExecuteIndirect` 参数；输出先
-`CopyResource(input)`，所以区域外逐位等于输入；磨皮在约 540 行的统计网格上做均值/方差（4 次可分离高斯），最后一个全分辨率
-pass 合成。颜色：平滑在感知域（sRGB 曲线，白点以上对数延续，保留负值分量）进行，所有混合回线性；HDR 以 203 nit 为白。
+Execution: ROI pass Use one thread to calculate the union of the circumscribed circles of all faces in this frame (the entire frame when all skin colors are involved), write `ExecuteIndirect` Parameters; output first
+`CopyResource(input)`, so the outside of the area is equal to the input bit by bit; dermabrasion does mean/variance on a statistical grid of about 540 rows (4 times separable Gaussians), the last full resolution
+pass synthesis. Color: Smoothing in the perceptual domain (sRGB curve, logarithmic continuation above white point, negative components retained), all blended back to linear; HDR white at 203 nits.
 
-原画来源在建图时确定：没有融合调色 → 直接用 `srcRgba_`（零成本）；只有附加调色 → `preGradeRgba_`；有融合调色 →
-`beautyOriginal_`，只在保护开启的帧多做一次未调色转换 + 拷贝。
+The source of the original painting is determined when creating the image: no fusion and color correction → use it directly `srcRgba_`(Zero cost); only additional color correction → `preGradeRgba_`;With fusion color grading →
+`beautyOriginal_`, only do one more ungraded conversion + copy on frames with protection turned on.
 
-## 3. P0 结论与偏差
+## 3. P0 conclusion and deviation
 
-1. **推理路线**：用手写 HLSL 跑 YuNet（约 5.3 万权重、45 层），不引入 ONNX Runtime / DirectML / WinML 新二进制
-   （AGENTS 规则下新增运行库需逐项授权）；与 OpenCV 5.0.0 FaceDetectorYN 在 8 张图 × 3 个尺寸、两个模型版本上结果一致
-   （修正 NMS 为 OpenCV 的 `Rect2i` 截断后 30/31 张人脸的差异消失）。因此没有做 WinML / ORT 实测对照。
-2. **磨皮算法**：SkinSoft 的稀疏 9 点模糊在大半径下有重影，改为快速导向滤波（He & Sun 2015）；默认值按实测调整：
-   lena 皮肤方差 0.002–0.007、眼部 0.016–0.029，得出 ε = 0.012 − 0.010 × 细节保护；夜间游戏画面皮肤亮度 0.03–0.17，
-   亮度下限 0.04、饱和度下限 0.08（SkinSoft 原为 0.12 / 0.18，会丢掉暗处的脸）。
-3. **复审第 7 条（检测会话挂在引擎会话上）**：未照做。跟踪器随处理图创建，重建时重新解析模型并上传权重，实测约 40 ms
-   （GUI 日志 `[beauty] instance=` → `face tracker ready`），只在节点开关/实例数变化时发生，实时参数不重建。
-4. **复审第 9 条**（保护基准）保持方案语义：原画为本帧任何效果之前的画面，4K 输出时脸部回到放大前的源画面。
-5. **未实现**：单节点“本节点前后对照”；暂停调参时没有美颜输入缓存（会重跑 NR）；大图分块处理跳过美颜并在状态栏提示。
+1. **Inference route**: Run YuNet (about 53,000 weights, 45 layers) with handwritten HLSL, without introducing ONNX Runtime / DirectML / WinML new binary
+   (New runtime libraries under AGENTS rules require itemized authorization); the results are consistent with OpenCV 5.0.0 FaceDetectorYN on 8 images × 3 sizes and two model versions
+   (Corrected NMS for OpenCV `Rect2i` The difference between 30/31 faces disappears after truncation). Therefore, there is no actual measurement comparison of WinML / ORT.
+2. **Skin Soft Algorithm**: SkinSoft's sparse 9-point blur has ghosting under large radius, so it is changed to fast guided filtering (He & Sun 2015); the default value is adjusted according to actual measurement:
+   lena skin variance 0.002–0.007, eye 0.016–0.029, resulting in ε = 0.012 − 0.010 × detail protection; night game screen skin brightness 0.03–0.17,
+   The lower limit of brightness is 0.04, and the lower limit of saturation is 0.08 (SkinSoft’s original value is 0.12 / 0.18, which will lose faces in darkness).
+3. **Review Item 7 (Detection session hangs on engine session)**: Not followed. The tracker is created with the processing graph, and the model is re-analyzed and the weights are uploaded during reconstruction. The actual measurement time is about 40 ms.
+   (GUI log `[beauty] instance=` → `face tracker ready`), only occurs when the node switch/number of instances changes, and real-time parameters are not rebuilt.
+4. **Review Article 9** (Protection Baseline) Maintain the semantics of the scheme: the original painting is the picture before any effects in this frame, and the face returns to the source picture before enlargement when outputting in 4K.
+5. **Not implemented**: "Before and after comparison of this node" for a single node; there is no beautification input cache when parameter adjustment is paused (NR will be re-run); beautification is skipped in large image block processing and a prompt is displayed in the status bar.
 
-## 4. 实测（RTX 5070，本机，一次运行）
+## 4. Actual measurement (RTX 5070, native machine, one run)
 
-| 项 | 结果 |
+| item | result |
 |---|---|
-| 关闭子功能的节点 = 无节点 | 逐位相同 |
-| 全强度保护（调色之下） | 脸部核心 = 未调色原画、远处 = 调色结果，均逐位相同 |
-| 50% 保护 | 最大差 1 级（剪切像素除外） |
-| 两个节点（先磨皮再保护） | 脸部核心回到原画 |
-| HDR（P010 PQ） | 检查块逐位不变，负值分量保留，峰值 12.547 |
-| 跟踪（48 帧、每帧平移 3 px） | 12 次检测，最大中心误差 9.8 px / 脸宽 146 px，复位立即检测 |
-| 磨皮（强档，原尺寸图） | 皮肤细纹理 −24.3% / 眼部 −5%（lena）、−16.1 / −7.6（astronaut）、−10.7 / −8.3（messi）、−21.3 / −13.1（夜间游戏 gta-f040） |
-| 无模型 | 预览照常（提示“人脸模型文件缺失”），导出拒绝开始 |
+| Node to close sub-function = No node | Same bit by bit |
+| Full strength protection (under toning) | The core of the face = the original painting without color correction, the distance = the color correction result, both are the same bit by bit. |
+| 50% protection | Maximum difference 1 level (except clipped pixels) |
+| Two nodes (skin first and then protect) | The core of the face returns to the original painting |
+| HDR (P010 PQ) | The check block is unchanged bit by bit, negative components are retained, and the peak value is 12.547 |
+| Tracking (48 frames, 3 px translation per frame) | 12 times of detection, maximum center error 9.8 px / face width 146 px, detection immediately after reset |
+| Microdermabrasion (strong mode, original size picture) | Skin fine texture −24.3% / eyes −5% (lena), −16.1 / −7.6 (astronaut), −10.7 / −8.3 (messi), −21.3 / −13.1 (night game gta-f040) |
+| No model | The preview is as usual (prompt "face model file is missing"), and the export refuses to start. |
 
-耗时（节点中位数 + 检测均值，ms）：
+Time consuming (node median + detection mean, ms):
 
 | | 1080p | 4K |
 |---|---|---|
-| 保护 + 磨皮，一张脸 | 0.093（P95 0.117）+ 0.13 | 0.321 + 0.16 |
-| 检测帧总成本 | 约 0.43 | 约 0.52 |
-| 仅保护 | 0.037 | 0.172 |
-| 无人脸 | 0.034 | 0.123 |
-| 多人脸 | 0.102 | 0.394 |
+| Protection + microdermabrasion, one face | 0.093 (P95 0.117)+ 0.13 | 0.321 + 0.16 |
+| Detection frame total cost | About 0.43 | About 0.52 |
+| only protect | 0.037 | 0.172 |
+| No face | 0.034 | 0.123 |
+| multiple faces | 0.102 | 0.394 |
 
-Codex 预算为 1080p 平均 ≤1 ms / P95 ≤2 ms、4K 平均 ≤2.5 ms / P95 ≤4 ms，均满足。实播放（720p 片段、GUI 验收）：
-人脸识别 0.23 ms、美颜 0.09 ms（最近一秒平均）。
+The Codex budget is 1080p average ≤1 ms / P95 ≤2 ms, 4K average ≤2.5 ms / P95 ≤4 ms, both are met. Real playback (720p clip, GUI acceptance):
+Face recognition 0.23 ms, beautification 0.09 ms (average of the last second).
 
-回归：调色插入槽逐字节回归 12/12 与 main 基线相同；抗锯齿 GPU 17/17；效果链、预设库、管线契约、调色等套件全部通过；
-最终汇总见 WORKLOG 当日条目。
+Regression: byte-by-byte regression of the color correction insertion slot 12/12 is the same as the main baseline; anti-aliasing GPU 17/17; effects chain, preset library, pipeline contract, color correction and other packages all passed;
+See the WORKLOG entry for the day for the final summary.
 
-## 5. 顺带修复
+## 5. Incidental repair
 
-- **导出协议**：美颜提交把写端改为 11，但 worker 仍只认 10，导致本分支所有导出都会被拒（`ExportWorkflowTests beauty`
-  发现）；改为两端共用 `Shared::kVersion`。
-- **节点模式未改动的节点**：关闭且为默认值的抗锯齿 / 美颜节点在设置里没有实例（`toChain` 不写，保持旧预设格式），
-  节点顺序还原时因此拒绝整条链——新加的美颜节点（默认关闭）和关掉的默认抗锯齿节点都会触发；`restoreRuntimeOrder`
-  现在把它还原为同样的未改动节点（`EffectChainTests` 新增 4 项）。抗锯齿分支本身仍有此问题。
-- 抗锯齿编辑器“强度”的繁中 / 日文翻译缺失。
+- **Export protocol**: The beauty submission changes the write end to 11, but the worker still only recognizes 10, causing all exports of this branch to be rejected (`ExportWorkflowTests beauty`
+  found); changed to shared at both ends `Shared::kVersion`. 
+- **Nodes with unchanged node mode**: Anti-aliasing/beautification nodes with turned off and default values have no instances in the settings (`toChain` Do not write, keep the old default format),
+  Therefore, the entire chain is rejected when the node order is restored - both the newly added beauty node (off by default) and the default anti-aliasing node turned off will be triggered;`restoreRuntimeOrder`
+  Now restore it to the same unchanged node (`EffectChainTests` 4 new items added). The anti-aliasing branch itself still has this problem.
+- Missing Traditional Chinese/Japanese translation for Anti-Aliasing Editor "Strength".
 
-## 6. 没有验证
+## 6. No verification
 
-- AMD / Intel 显卡；真实采集卡与真实游戏画面的肉眼评价（只用了公开测试图和 4 帧 GTA 截图）；长时间运行与显存曲线；
-  2 / 6 节点下的耗时；CPU 渲染线程增量（预算 P95 ≤0.3 ms，未单独测）；融合调色时额外转换的耗时。
-- 打包脚本尚未把模型放到 `runtime/models`（运行时也查找 `runtime_local/models` 和程序目录下的 `models`），发布前要补。
-- 撤销 / 重做对美颜参数的覆盖未单独测试。
+- AMD / Intel graphics cards; visual evaluation of real capture cards and real game screens (only public test images and 4-frame GTA screenshots were used); long-term running and graphics memory curves;
+  Time consuming under 2 / 6 nodes; CPU rendering thread increment (budget P95 ≤0.3 ms, not measured separately); time consuming for additional conversions during fusion color grading.
+- The packaging script has not yet put the model into `runtime/models`(At runtime it also looks for `runtime_local/models` and in the program directory `models`), need to be updated before release.
+- Undo/redo override of beauty parameters was not tested separately.
 
-## 7. 实测反馈后的跟踪改动（2026-10-18）
+## 7. Tracking changes after actual measurement feedback (2026-10-18)
 
-用户试用 r1：人物先移出去、区域才跟上，而且一弹一弹。原因是识别只有 15 Hz，每次识别只向新位置走 60%（α = 0.6），
-两次识别之间靠速度外推，速度从 0 慢慢建立（起步拖后）、停下时还按原速度冲过去再被拉回（回弹）。按同样参数模拟
-60 fps、最快 10 个脸宽/秒的运动：最大落后 0.61 脸宽、停下时冲过 0.64 脸宽。
+User trial r1: The character moves out first, and then the area follows, and one bounce after another. The reason is that the recognition is only 15 Hz, and each recognition only goes 60% to the new position (α = 0.6),
+Between the two recognitions, the speed is extrapolated. The speed is slowly established from 0 (starting to be delayed), and when stopping, it rushes at the original speed and is pulled back (rebound). Simulate with the same parameters
+Movement at 60 fps, fastest 10 facewidths/second: max 0.61 facewidth behind, 0.64 facewidth overshoot when stopped.
 
-改动：每个新帧都识别（识别与节点在同一帧的命令列表里，人脸就是这一帧的）；平滑改为 One Euro 滤波
-（截止频率随速度升高，速度按脸宽/秒计算，与分辨率无关；跟踪平滑 0…1 对应静止截止 3 → 0.3 Hz、速度系数 20 → 6），
-不再预测，停下不会冲过头；漏检的人脸按测得的速度继续走 120 ms 再淡出，新出现的人脸 80 ms 淡入（seek 与图片除外）；
-已跟踪的人脸分数可比新起跟踪低 0.15（不在阈值附近闪烁）。模拟同一运动：最大落后约 0.04 脸宽、过冲在噪声水平。
+Change: Recognize each new frame (recognition and node are in the command list of the same frame, the face belongs to this frame); smoothing is changed to One Euro filter
+(cutoff frequency increases with speed, speed is calculated in face width/second, regardless of resolution; tracking smoothing 0...1 corresponds to stationary cutoff 3 → 0.3 Hz, speed coefficient 20 → 6),
+No more prediction, stopping will not overshoot; the missed face will continue walking at the measured speed for 120 ms and then fade out, and the newly appeared face will fade in for 80 ms (except for seek and pictures);
+The tracked face score can be 0.15 lower than the newly tracked face (not blinking around the threshold). Simulating the same motion: maximum lag about 0.04 face width, overshoot at noise level.
 
-实测（RTX 5070）：`tracking`（每帧 3 px）48/48 帧识别，最大中心误差 3.4 px / 脸宽 146 px（原 9.8 px）；
-新增 `tracking-motion`（每帧 16 px，约 6.6 脸宽/秒，停下）落后 1.5% 脸宽、过冲 0.25%、停下当帧即稳定。
-每帧识别的成本即原先“识别帧”的成本：1080p 约 0.43 ms、4K 约 0.52 ms（节点 + 识别，一张脸，来自之前的计时；
-本轮用户的测试程序在运行，没有重新计时）。
+Actual measurement (RTX 5070):`tracking`(3 px per frame) 48/48 frame recognition, max center error 3.4 px / face width 146 px (from 9.8 px);
+New `tracking-motion`(16 px per frame, about 6.6 face width/second, stopped) Behind 1.5% face width, overshoot 0.25%, stable when stopped.
+The cost of each frame recognition is the cost of the original "recognition frame": 1080p ~0.43 ms, 4K ~0.52 ms (node + recognition, one face, from previous timing;
+This round of user's test program is running and there is no retiming).
 
-## 8. 人脸网格：真实脸型轮廓与五官排除（2026-10-19）
+## 8. Face mesh: real face contour and facial features exclusion (2026-10-19)
 
-用户试用后指出遮罩只是一个椭圆。原因：YuNet 只给人脸框和 5 个点，遮罩只能由框推一个椭圆，原画保护会把头发、帽檐、背景一起
-恢复，磨皮也只能靠肤色和细节保护避开五官（嘴唇颜色接近肤色，常被磨到）。按用户同意改用 MediaPipe 468 点人脸网格：
+Users tried it and pointed out that the mask was just an ellipse. Reason: YuNet only provides a face frame and 5 points. The mask can only push an ellipse from the frame. The original painting protection will combine the hair, hat brim, and background.
+For recovery, microdermabrasion can only rely on skin color and detail protection to avoid facial features (the lips are close to skin color and are often rubbed). Switch to MediaPipe 468-point face mesh with user consent:
 
-- 模型：`face_landmark.tflite`（MediaPipe v0.8.9 仓库内文件，Apache-2.0，SHA256 `c603fa61…26d1`），与 YuNet 一样运行时从
-  模型目录加载、不进源码库；`TfliteLite` 读取（fp16 权重展开、DEQUANTIZE 折叠，不认识的一律拒绝）。
-- 网络：97 个算子融合成 45 个 GPU 层（逐点卷积带残差 / 最大池化 + 通道补零 / PReLU 融合），全部人脸一次批处理；裁剪按
-  MediaPipe：以跟踪框为中心、眼线放平、边长为框长边的 1.44 倍（MediaPipe 对其检测框用 1.5 倍；48 张参考脸上 YuNet 框
-  换算出的裁剪是 MediaPipe 跟踪裁剪的 1/0.96，取中位数校准），192×192、显示编码 0…1、双线性复制边缘。
-- 输出：468 点映射回画面，按轨迹 id 做 One Euro 平滑（与人脸跟踪同参数），取出轮廓 36 点、外唇 20 点、双眼各 16 点、
-  双眉各 10 点。网格分数 logit > −4（保持 > −5.5）且轮廓与检测框一致（中心偏差 < 0.35 脸宽、宽度 0.6…1.8 倍）才使用，
-  否则该脸回退到椭圆。
-- 遮罩：原画保护 = 轮廓按“区域扩展”外扩、按“边缘羽化”柔化；磨皮 = 轮廓外扩 10% × 肤色 ×（1 − 五官），五官 = 双眼、
-  双眉、嘴唇外扩 2% 脸宽、4% 柔边；全部肤色模式同样排除检测到的五官。每像素每张脸只算一次轮廓距离。
-- 成本控制：跟踪状态连续报告无人脸时不跑网格（轮廓清空一次），新出现的人脸在淡入的头几帧用椭圆。
+- Model:`face_landmark.tflite`(File in MediaPipe v0.8.9 repository, Apache-2.0, SHA256 `c603fa61…26d1`), same as YuNet when running from
+  The model directory is loaded and the source code library is not entered;`TfliteLite` Read (fp16 weight expansion, DEQUANTIZE folding, those who do not know will be rejected).
+- Network: 97 operators are fused into 45 GPU layers (point-by-point convolution with residual/maximum pooling + channel zero padding/PReLU fusion), all faces are processed in one batch; cropping press
+  MediaPipe: With the tracking frame as the center, the eyeliner is flat, and the side length is 1.44 times the long side of the frame (MediaPipe uses 1.5 times for its detection frame; YuNet frame on 48 reference faces
+  The converted crop is 1/0.96 of the MediaPipe tracking crop, taking the median calibration), 192×192, display encoding 0...1, bilinear copy edge.
+- Output: 468 points are mapped back to the screen, One Euro smoothing is performed according to the track id (same parameters as face tracking), and 36 points for the outline, 20 points for the outer lips, and 16 points for both eyes are taken out.
+  10 points each for both eyebrows. Use only when grid score logit > −4 (keep > −5.5) and the outline is consistent with the detection frame (center deviation < 0.35 face width, width 0.6...1.8 times).
+  Otherwise the face falls back to an ellipse.
+- Mask: Original painting protection = Expand the outline by "Region Expansion" and soften it by "Edge Feather"; Microdermabrasion = Expand the outline by 10% × Skin color × (1 − Facial features), Facial features = Both eyes,
+  Eyebrows and lips are expanded by 2% face width and 4% soft edges; all skin tone modes also exclude detected facial features. Silhouette distances are calculated only once per pixel per face.
+- Cost control: When the tracking status continuously reports no face, the grid is not run (the outline is cleared once), and newly appeared faces are used as ellipses in the first few frames of the fade-in.
 
-实测（RTX 5070）：
-- 网络与参考（OpenCV TFLite + 按 TensorFlow 规则的 numpy 实现，两者互差 1e-4）在 62 张脸上一致：坐标最大差 0.00014 裁剪像素、
-  分数最大差 0.00002；D3D12 调试层无错误。
-- 图中实测（`mesh-landmarks`）：lena / astronaut / 两张 GTA 帧的轮廓点与参考平均差 0.4–0.8% 脸宽，最大 2.3%。
-- `mesh-contour`：调色下全强度保护，轮廓内 20071 像素逐位等于原画，轮廓外 227172 像素逐位保持调色；原椭圆会覆盖、轮廓外的
-  2787 像素（头发、帽檐）不再被恢复。
-- `mesh-features`：强档磨皮下双眼、双眉、嘴唇内部 608 像素逐位不变，皮肤细纹理仍降 21.4%。
-- 原有 15 个用例全部通过。耗时（节点中位数 + 识别/跟踪/网格均值）：1080p 一张脸 0.148 + 0.783 ≈ 0.93 ms，四张脸
-  0.139 + 0.913 ms，无脸 0.033 + 0.427 ms；4K 一张脸 0.556 + 0.868 ≈ 1.42 ms。均在预算内（1080p 平均 ≤1 ms 已接近上限）。
+Actual measurement (RTX 5070):
+- The network and the reference (OpenCV TFLite + numpy implementation according to TensorFlow rules, the difference between the two is 1e-4) are consistent on 62 faces: the maximum difference in coordinates is 0.00014 cropped pixels,
+  The maximum score difference is 0.00002; there are no errors in the D3D12 debug layer.
+- Actual measurement in the picture (`mesh-landmarks`): lena / astronaut / The silhouette points of the two GTA frames differ from the reference on average by 0.4–0.8% of the face width, with a maximum of 2.3%.
+- `mesh-contour`: Full strength protection under color correction, 20071 pixels inside the outline are equal to the original painting bit by bit, and 227172 pixels outside the outline maintain color correction bit by bit; the original ellipse will cover, and the pixels outside the outline will be covered.
+  2787 pixels (hair, hat brim) are no longer restored.
+- `mesh-features`: Under the strong mode of microdermabrasion, the 608 pixels inside the eyes, eyebrows, and lips remain unchanged bit by bit, and the fine texture of the skin is still reduced by 21.4%.
+- All 15 original use cases passed. Time consumption (node median + recognition/tracking/grid mean): 1080p one face 0.148 + 0.783 ≈ 0.93 ms, four faces
+  0.139 + 0.913 ms, no face 0.033 + 0.427 ms; 4K one face 0.556 + 0.868 ≈ 1.42 ms. All within the budget (1080p average ≤1 ms is close to the upper limit).
 
-限制：侧脸、低头、远处小脸常被网格分数否决，回退到椭圆（人群图 62 张脸中 48 张可用）；网格本身约 0.3 ms 固定开销来自约 45 次
-小调度，后续可把 6×6 以下各层合并成一次调度；没有虹膜点；新出现的人脸头几帧是椭圆。
+Limitations: Side faces, lowered heads, and small faces in the distance are often rejected by the grid score and fall back to ellipses (48 out of 62 faces in the crowd map are available); the grid itself takes about 0.3 ms and the fixed overhead comes from about 45 times
+Small scheduling, subsequent layers below 6×6 can be merged into one scheduling; there are no iris points; the first few frames of newly appeared faces are ellipses.

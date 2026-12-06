@@ -18,14 +18,14 @@ that to 4K instead of the console's scaler.
 ## Current state on main (feature/smart-sr-main, from c663312 / 2.2.0)
 
 Upstream ships the three-step SR (SR_STAGE_PLAN_2026-10-28): since 2.2.0 the
-reduction ("再次降低到") belongs to double SR and shrinks the first AI result by
+reduction ("again to") belongs to double SR and shrinks the first AI result by
 exact area in linear light; the plan leaves render-resolution detection and
 descale out. An area shrink of a console's bilinear upscale blurs it again (on
 the Switch 2 frame the 1080p SR input has gradient 5.14 against 7.71 for the
 descale), and after a first SR pass there is no bilinear upscale left to invert.
 Smart SR is therefore its own switch on the single SR pass.
 
-- Setting: `EnhancementSettings::smartSr` (default off), "智能超分" switch in
+- Setting: `EnhancementSettings::smartSr` (default off), "smart super resolution " switch in
   `SrStageEditor.qml` (list card and SR node). Active only with SR on, the
   standard RTX Video SR family (quality 1..4, NGX), no double SR and no
   supersample shrink (`activeVideoSettings` clears it otherwise, so inactive
@@ -63,14 +63,14 @@ Smart SR is therefore its own switch on the single SR pass.
 - Order: SR has to read the source's own scaled picture. In list mode without
   NR anti-aliasing normally runs at source size ahead of SR; with smart SR it
   runs behind SR (`ChainExecutionRequest::smartSr`; the SR step then also exists
-  at the same size), and the 处理顺序 strip shows it there. A denoise or an
+  at the same size), and the processing order strip shows it there. A denoise or an
   NR-first order in list mode, and any anti-aliasing, beauty, denoise or NR node
   ahead of SR in a node chain, block smart SR (`smartSrBlocked`): the graph is
   built as without it and the row says why. A colour grade stays (it is fused
   into the input conversion) and only weakens the detection.
 - Status: `PlayerSnapshot::smartSr*` -> `QmlPlayerBridge::smartSrStatus`
-  ("超分之前有会改动画面的处理…" / "正在检测…" / "检测到渲染分辨率 WxH…" /
-  "画面不是放大输出…") under the switch.
+  ("Super resolution has previously been processed that will change the screen..." / "Detecting..." / "The rendering resolution WxH..." /
+  "The picture is not amplified output...") under the switch.
 - Field log: one `[smart-sr] probes N: in use=.. kept=.. none=.. other=.. flat=..`
   line per 40 probes (about 20 s at 60 fps).
 - Storage (after merging upstream 2.2.1, which took presets v38/v39, library
@@ -78,7 +78,7 @@ Smart SR is therefore its own switch on the single SR pass.
   the way upstream saves `.video-denoise`, so the file it starts from keeps its
   bytes. Export worker ABI version 17 (16 is upstream's video denoise; the
   settings struct grew; exports do not run smart SR).
-- i18n: 8 new strings (hint says "SDR 与 HDR10") in all 9 catalogue languages (`extract.py --check`:
+- i18n: 8 new strings (hint says "SDR and HDR10") in all 9 catalog languages (`extract.py --check`:
   missing 0, placeholder problems 0).
 - Tests: `veyra_effect_chain_tests` (math, verdict rules incl. unmeasured
   heights, normalization, rebuild, graph description),
@@ -89,7 +89,7 @@ Smart SR is therefore its own switch on the single SR pass.
 - Results on main with the switch (zh-TW UI, private data dir): turning it on
   rebuilds once (`smart-sr auto: 22 candidate heights ... whole-source SR`),
   the Switch 2 clip settles at `render 1920x1080 (knee x5.3 notch x3.4)` and the
-  row under the switch reads "偵測到渲染解析度 1920x1080，依此還原後超解析".
+  row under the switch reads "Detected rendering resolution 1920x1080, restored to super resolution accordingly".
   The session goes to `chain-session.v1.smart-sr` (v18 in the first test; v24 for integration) with the original file
   unchanged; after a restart the switch is on and the clip settles again.
   Synthetic 1440p -> `render 2560x1440 (knee x21.7 notch x14.4)`; native 4K

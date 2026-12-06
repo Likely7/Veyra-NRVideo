@@ -1,20 +1,20 @@
-# 日志50：采集补帧误重置修复
+# Log 50: capture frame generation error reset repair
 
-2026-10-12。当前用户授权“尝试修复”，起点 main a167831，隔离分支 codex/fg-capture-recovery-20261012。main/既有树不改，不推送或制作发布包。
+2026-10-12. Current user authorization "try repair", starting point main a167831, isolation branch codex/fg-capture-recovery-20261012. Main/The existing tree will not be modified, and no release package will be pushed or produced.
 
-## 证据与边界
+## evidence and boundaries
 
-原日志 SHA256 cf2ea29a124385e62bf65858c89ff6b449303aebe4f17d01087988dfca706e55；诊断与最小生产代码复现在 E:/项目/Veyra/reports/log50-fg-diagnosis-20261012。Elgato4KPro 协商60Hz、回调约59.94，常见样本 PTS/时长20.833ms，周期性出现1ms短增量。SceneCadenceAnalyzer 将这个单帧增量作为下一帧的基线，下一正常间隔被误判为断点。733条场景边界中726条 cadenceBreak=true。这是已证实的软件缺陷；导致驱动时钟变化的外部条件未确定。
+Original log SHA256 cf2ea29a124385e62bf65858c89ff6b449303aebe4f17d01087988dfca706e55; diagnostics and minimal production code are reproduced in E:/项目/Veyra/reports/log50-fg-diagnosis-20261012. Elgato4KPro negotiates 60Hz, callback is about 59.94, common sample PTS/duration is 20.833ms, and short increments of 1ms appear periodically. SceneCadenceAnalyzer uses this single frame increment as the baseline for the next frame, and the next normal interval is misjudged as a breakpoint. 726 out of 733 scene boundaries have cadenceBreak=true. This is a confirmed software defect; the external conditions that cause the drive clock to change are undetermined.
 
-日志另有负补帧截止时间和 Present CPU 阻塞，以及切换后 CreateSwapChainForHwnd/ResizeBuffers 失败。当前 main 已包含108cbaa交换链复用、失败resize保留旧缓冲；先做真实对象/像素回归，不凭模块名字归咎某个叠加层，不重复引入未经验证的窗口替换。
+The logs also show negative frame generation deadlines and Present CPU blocking, as well as CreateSwapChainForHwnd/ResizeBuffers failures after switching. Currently main already contains 108cbaa swap chain reuse, failed resize retains the old buffer; do real object/pixel regression first, do not blame an overlay based on the module name, and do not repeatedly introduce unverified window replacement.
 
-## 实施
+## implement
 
-1. 存档64旧工作树/515未提交文件的状态和SHA、main增量Git bundle，建立独立工作树。原日志、所有已有包/运行库保持原样。
-2. 将单个上一间隔基线改为固定小窗口的稳健基线，短异常不能污染下一帧；不改源PTS/样本时长、不删真正画面、不硬锁60Hz。保留 sourceStep 跳帧归一化、真实大间隔、重复帧、切镜、显式reset语义。先在旧代码上确认新回归失败，再修复。
-3. 同一生产库做连续时序回放与实际GPU补帧验证；补充DLSS/VFG切换持有外部COM引用、resize失败后继续出画的真实回归。若发现新的根因，只加有证据的最小接点，不提高优先级、放宽补帧截止时间或增加排队掩盖问题。
-4. 构建当前依赖闭包和应用，运行场景/采集时序/呈现回归以及用户GTA视频定向回归；原件校验，写REPORT/WORKLOG，封存已验源码。现场Elgato/5070Ti/120Hz仍需用户重测，不能承诺恢复固定120fps。
+1. Archive the status of 64 old working trees/515 uncommitted files and SHA, main incremental Git bundle, and establish an independent working tree. The original logs and all existing packages/runtime libraries remain intact.
+2. Change the single previous interval baseline to a robust baseline with a fixed small window. Short anomalies cannot contaminate the next frame; do not change the source PTS/sample duration, do not delete the real picture, and do not hard lock 60Hz. Retain sourceStep frame skipping normalization, real large intervals, repeated frames, lens cutting, and explicit reset semantics. First confirm the new regression failure on the old code and then fix it.
+3. The same production library is used for continuous timing playback and actual GPU frame generation verification; the real regression of DLSS/VFG switching to hold external COM references and continue drawing after resize failure is added. If a new root cause is discovered, only the smallest contact with evidence is added without increasing the priority, relaxing the frame generation deadline, or increasing the queuing mask problem.
+4. Build current dependency closures and applications, run scene/capture timing/presentation regression and user GTA video directional regression; verify the original, write REPORT/WORKLOG, and archive the verified source code. field Elgato/5070Ti/120Hz still needs to be retested by the user, and we cannot promise to restore the fixed 120fps.
 
-## 输出与验证
+## Output and verification
 
-产物统一 E:/项目/Veyra/{archives,build,tests,logs,tmp,reports}/fg-capture-recovery-20261012。构建复用不可变缓存，明确记录实际重编对象，不能冒称clean全量。测试每进程≤300秒，构建≤900秒；GUI不增加Timer、不改33ms统计/250ms状态节奏。无 proprietary runtime/SDK/模型进入Git，不修改真实配置。失败回执保留，收益仅按本轮实际对照报告。
+Product unified E:/项目/Veyra/{archives,build,tests,logs,tmp,reports}/fg-capture-recovery-20261012. Build a reusable immutable cache and clearly record the actual reprogrammed objects. You cannot pretend to be clean. Test each process ≤300 seconds, build ≤900 seconds; the GUI does not increase the timer and does not change the 33ms statistics/250ms status rhythm. No proprietary runtime/SDK/model is entered into Git, and the real configuration is not modified. Failure receipts will be retained, and the income will only be reported based on the actual comparison of this round.

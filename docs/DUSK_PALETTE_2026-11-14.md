@@ -1,181 +1,181 @@
-# 日落配色与经典配色切换（2026-11-14，Claude）
+# Switching between sunset color matching and classic color matching (2026-11-14, Claude)
 
-- **背景**：为迎接 GTA6，用户要求参考两张封面图（日落天空：靛蓝 → 淡紫 → 粉 → 桃橙，深紫阴影，白色霓虹字）做一套"高级不丑"的渐变新配色，并能在设置里切回现在的版本。
-- **分支与基线**：分支 `claude/dusk-palette-20261114`，基于 main `20955b5`。
-- **目录**：工作树 `worktrees/claude-dusk-palette-20261114`，构建 `build/claude-dusk-palette-20261114`（标签 2.1.6-dusk-palette-test）。
-- **状态**：未提交，未合 main，未 push / 发布。
+- **Background**: In order to welcome GTA6, users requested to refer to the two cover images (sunset sky: indigo → lilac → pink → peach orange, deep purple shadow, white neon characters) to create a new set of "advanced and not ugly" gradient color matching, and be able to switch back to the current version in the settings.
+- **Branch vs. Baseline**: Branch `claude/dusk-palette-20261114`, based on main `20955b5`. 
+- **Directory**: working tree `worktrees/claude-dusk-palette-20261114`, build `build/claude-dusk-palette-20261114`(tag 2.1.6-dusk-palette-test).
+- **Status**: Not submitted, not merged into main, not pushed/published.
 
-## 做了什么
+## what did
 
-### 配色
+### color matching
 
-`设置 → 外观 → 界面配色`：
-- **日落**：新配色，默认。
-- **经典**：原配色。经典下所有颜色值与原型逐一相同，切换不影响播放和增强设置。
+`Settings → Appearance → Interface Color`: 
+- **Sunset**: New color, default.
+- **Classic**: Original colorway. All color values in classic mode are the same as those in prototype, and switching does not affect playback and enhancement settings.
 
-| 项 | 经典（原样） | 日落 |
+| item | Classic (as is) | Sunset |
 |---|---|---|
-| 底色 / 卡片 | 中性黑灰（#070709 … #24242A） | 同深度的低饱和靛紫（#100E1D … #262238），描边带淡紫 |
-| 文字 | #F3F3F5 | 淡紫白 #F7F4FC |
-| 强调色（橙） | #FF8A3D 平涂 | 日落粉 #F287A7；填充为桃橙 #F0B17B → 粉 #EF6FA3 渐变，进度条再延到淡紫 #BB96F3 |
-| 强调色（白） | 白色光晕 | 霓虹白 #FFF6FB，粉色光晕 |
-| 正常状态 | 绿 #3DDC84 | 薄荷青 #5ED4B2 |
-| 警告 / 错误 | 原值 | 原值（不和粉色强调混淆） |
-| 窗口背景 | 灰色径向渐变图 | 暮色天空图：上靛蓝、中紫、下梅紫，右下桃色、左下品红的低亮度霞光 |
+| background/card | Neutral Black Gray (#070709... #24242A) | Low saturated indigo of the same depth (#100E1D... #262238), with lavender in the stroke |
+| Word | #F3F3F5 | Lilac white #F7F4FC |
+| Accent color (orange) | #FF8A3D flat coating | Sunset pink #F287A7; fill with peach orange #F0B17B → pink #EF6FA3 gradient, and the progress bar extends to lavender #BB96F3 |
+| Accent color (white) | white halo | Neon white #FFF6FB, pink halo |
+| normal state | Green #3DDC84 | Mint Green #5ED4B2 |
+| warning/error | original value | Original value (not to be confused with pink emphasis) |
+| window background | Gray radial gradient map | Twilight sky: indigo, middle violet, plum purple at the top, peach at the bottom right, and magenta at the bottom left. |
 
-### 实现
+### accomplish
 
-- **`Theme.qml`**：
-  - 新增 `paletteName` 和 `dusk`；各颜色在两套配色之间切换。
-  - `accentGradient`、`accentFrom/To/Far`：渐变强调色。
-  - `backdropImage`：按配色和"背景渐变强度"选择背景图。
-  - `shade(r,g,b,a)`：组件里写死的深色中性色，经典下原值不变，日落下同深度偏靛紫。用于电影条、极简页、节点画布、顶部栏、快速面板。
-- **新组件 `VAccentFill.qml`**：平涂强调色，或日落渐变。
-  - 用于开关（打开时）、滑块填充、主按钮、两条进度条（经典下仍为白色）。
-  - 滑块和进度条的渐变铺满整条轨道，填多少就露出多少颜色，不会挤在已填部分里。
-- **背景图**：新增 `tools/qt_probe/make-backdrop-dusk.py`，生成 `backdrop-dusk.png` / `backdrop-dusk-strong.png`。
-  - 方法同原生成器：浮点计算、固定种子、三角抖动，防暗部色带。
-  - "背景渐变强度"的无 / 轻 / 中照常生效。
-- **设置页**：
-  - 外观首行增加"界面配色"切换。
-  - 强调色色块在日落下显示渐变 / 霓虹白。
-  - 背景强度的说明随配色变化。
-- **其他**：
-  - 偏好键 `palette`（`dusk` / `classic`），在 `Preferences.cpp` 中校验；未设置时为日落。
-  - 节点连线高亮在日落下跟随强调色。
-- **词库**：新增 6 条，三种语言均有翻译。
-- **没有用到 GTA 的任何美术素材、标志或名称**：只参考了颜色气质，数值是自己定的。
+- **`Theme.qml`**: 
+  - New `paletteName` and `dusk`;Each color switches between two sets of colors.
+  - `accentGradient`, `accentFrom/To/Far`: Gradient accent color.
+  - `backdropImage`: Select the background image based on color matching and "Background Gradient Strength".
+  - `shade(r,g,b,a)`: The dark neutral color is hard-coded in the component. The original value remains unchanged in classic mode, and becomes indigo purple at the same depth in sunset mode. Used for movie strips, minimalist pages, node canvases, top bars, and quick panels.
+- **New components `VAccentFill.qml`**: Flat painted accent color, or sunset gradient.
+  - Used for switches (when on), slider padding, home button, and two progress bars (still white in classic).
+  - The gradient of the slider and progress bar covers the entire track, revealing as much color as possible without being crowded into the filled parts.
+- **Background Image**: Newly added `tools/qt_probe/make-backdrop-dusk.py`,generate `backdrop-dusk.png` / `backdrop-dusk-strong.png`. 
+  - The method is the same as the original generator: floating point calculation, fixed seed, triangle jitter, and anti-dark color banding.
+  - None/Light/Medium for "Background Gradient Strength" works as usual.
+- **Settings page**:
+  - Added "interface color matching" switch in the first row of the appearance.
+  - Accent color block shows gradient/neon white under sunset.
+  - The description of the background intensity changes with the color scheme.
+- **other**:
+  - Preference key `palette` (`dusk` / `classic`),exist `Preferences.cpp` Medium calibration; sunset when not set.
+  - Node line highlights follow the accent color in the sunset.
+- **Thesaurus**: 6 new items, translated in three languages.
+- **No art materials, logos or names of GTA were used**: Only the color temperament was used as a reference, and the values were determined by ourselves.
 
-### 饱和度下调（用户反馈：饱和度有点偏高）
+### Decreased saturation (user feedback: saturation is a bit high)
 
-- **原则**：色相和明度不变，只降低饱和度，所以还是同一套配色，只是更沉稳。
-- **底色、卡片与背景图**：按亮度保持的方式降到 0.72。背景生成器里的参数是 `SATURATION = 0.72`，原来是 1.0。
-- **强调色与渐变**：HLS 饱和度降到 0.8。
-- **其他**：`shade()` 的靛紫偏移由 (+3,−2,+20) 改为 (+2,−1,+14)；首页呼吸光改为 #F396CE。
-- **新旧数值**：上表已是新值。旧值依次为 #100D22 … #27213F、#F8F3FF、#FF7AA2、#FFB06C → #FF5FA0 → #B98AFF、#4FE3B8。
-- **对比图**：`reports/claude-dusk-palette-20261114/dusk-saturation-before-after.png`。
+- **Principle**: Hue and lightness remain unchanged, only saturation is reduced, so it is still the same color scheme, just more stable.
+- **Background, Card and Background Image**: Reduce the brightness to 0.72 while maintaining brightness. The parameters in the background generator are `SATURATION = 0.72`, which turned out to be 1.0.
+- **Accent Colors and Gradients**: HLS saturation reduced to 0.8.
+- **other**:`shade()` The indigo offset was changed from (+3,−2,+20) to (+2,−1,+14); the home breathing light was changed to #F396CE.
+- **Old and new values**: The above table is the new value. The old values are #100D22... #27213F, #F8F3FF, #FF7AA2, #FFB06C → #FF5FA0 → #B98AFF, #4FE3B8.
+- **Comparison Chart**:`reports/claude-dusk-palette-20261114/dusk-saturation-before-after.png`. 
 
-### 新 Logo（用户提供）
+### New Logo (provided by user)
 
-- **用法**：日落配色下，首页大图标、顶部栏按钮、设置 → 关于都换成用户给的新 Logo：像素手柄，淡紫 → 粉 → 桃色渐变，带霓虹光晕。经典配色仍是原来的白色 Logo（`Theme.logoImage`）。
-- **原图**：原样保存为 `assets/veyra-logo-dusk.webp`（1254×1254，背景透明，光晕本身在透明通道里，SHA256 a9b899d2…）。
-- **`tools/qt_probe/make-logo-dusk.py`**：从原图生成 `qml/Veyra/logo-dusk.png`。
-  - 尺寸 720×480，与 `logo.png` 同为 3:2 画布，并且是它的 2 倍。
-  - 手柄主体放在旧 Logo 形状所占的同一位置（宽度 75%、居中），所以三处布局都不变。
-  - 光晕落在边距里，只有 0.14% 的极淡外雾被裁掉。
-  - 用预乘透明度缩放，光晕边缘没有黑边。
-- **首页呼吸光**：日落下改成淡粉色（不透明度 0.22–0.42），经典下仍是白色。
-- **未改**：程序文件图标和任务栏图标（`assets/veyra.ico`，编进 exe）。
+- **Usage**: In the sunset color scheme, the homepage large icon, top bar button, Settings → About are all replaced with the new logo given by the user: pixel handle, lavender → pink → peach gradient, with neon halo. The classic color scheme is still the original white Logo (`Theme.logoImage`). 
+- **Original image**: Save as is `assets/veyra-logo-dusk.webp`(1254×1254, background transparent, halo itself in transparent channel, SHA256 a9b899d2...).
+- **`tools/qt_probe/make-logo-dusk.py`**: Generated from original image `qml/Veyra/logo-dusk.png`. 
+  - Size 720×480, with `logo.png` Same as 3:2 canvas, but 2x the size.
+  - The main body of the handle is placed in the same position that the old logo shape occupied (width 75%, centered), so the layout remains unchanged in all three places.
+  - The halo falls into the margins and only 0.14% of the very light exterior fog is clipped.
+  - With premultiplied transparency scaling, there are no black edges around the halo edges.
+- **Home Breathing Light**: Changed to light pink in sunset (opacity 0.22–0.42), still white in classic.
+- **unchanged**: program file icons and taskbar icons (`assets/veyra.ico`, compiled into exe).
 
-## 验证（本机 RTX 5070）
+## Verification (native RTX 5070)
 
-| 项 | 结果 |
+| item | result |
 |---|---|
-| QML 组件测试（软件绘制，默认日落） | 199 / 0 / 0，两次；新代码无警告 |
-| 界面合同 | 3 / 3 |
-| 翻译 | 2851 条，缺失与占位符问题均为 0 |
-| 构建 | 3 目标首次 316 s，增量 8 s |
-| 着色器 | 88 个与构建一致 |
+| QML component testing (software drawing, default sunset) | 199/0/0, twice; no warning for new code |
+| interface contract | 3 / 3 |
+| translate | 2851 items, missing and placeholder issues are 0 |
+| Build | 3 Target first 316 s, increments 8 s |
+| shader | 88 consistent with build |
 
-**真实程序截图**：
-- 方法：探针在进程内抓图，不模拟输入。
-- 范围：两套配色各截首页、设置外观、专业页（播放合成片段）、音频对话框、控件条；日落另截 GPU 绘制（d3d12）。
-- 结果：
-  - 日志确认两套配色的实际值：日落 accent #ff7aa2 / card #16132b / backdrop-dusk.png；经典 accent #ff8a3d / card #131317 / backdrop.png。
-  - 渐变在软件绘制与 GPU 绘制下都正确。
-- 文件：`reports/claude-dusk-palette-20261114/shots/`，对比图 `dusk-vs-classic.png`。
+**Real program screenshots**:
+- Method: The probe captures images within the process and does not simulate input.
+- Scope: Each of the two sets of colors cuts through the homepage, setting appearance, professional page (playing composite clips), audio dialog box, and control strip; sunset cuts another one into GPU drawing (d3d12).
+- result:
+  - The log confirms the actual value of two color combinations: sunset accent #ff7aa2 / card #16132b / backdrop-dusk.png; classic accent #ff8a3d / card #131317 / backdrop.png.
+  - Gradient is correct under both software drawing and GPU drawing.
+- document:`reports/claude-dusk-palette-20261114/shots/`, comparison chart `dusk-vs-classic.png`. 
 
-**新 Logo 截图**：
-- 日落：首页、固定显示的顶部栏、设置 → 关于都显示新 Logo，位置和大小与旧版一致。
-- 经典：Logo 像素均值为 (242,242,243)，即原白色 Logo。日落为 (232,193,231)。
-- 加 Logo 后，QML 组件测试仍为 199 / 0 / 0。
+**New Logo screenshots**:
+- Sunset: The homepage, fixed top bar, Settings → About all display the new logo, and the position and size are consistent with the old version.
+- Classic: The average pixel value of the logo is (242,242,243), which is the original white logo. The sunset is (232,193,231).
+- After adding the logo, the QML component test is still 199/0/0.
 
-**手动入口**：`tests/claude-dusk-palette-20261114/启动日落配色测试.cmd`。
-- 配置：独立配置 `manual-profile`，复制自 2.1.6 手动入口的设置文件，原配置未改。
-- 冒烟：已带 `--exit-after` 实际启动并正常退出。
+**Manual Entry**:`tests/claude-dusk-palette-20261114/Start sunset color test.cmd`. 
+- Configuration: independent configuration `manual-profile`, copied from the setting file of the 2.1.6 manual entry, the original configuration has not been changed.
+- Smoke: Already brought `--exit-after` actually starts and exits normally.
 
-## 边界
+## boundary
 
-- **没有改的部分**：
-  - 调色工具（曲线、色轮）保持中性底，避免影响判色。
-  - 旧原生程序 `apps/veyra` 不在范围内。
-  - 节点分类色、HDR/字幕等专用颜色未改。
-- **节点画布**：切换配色后，连线颜色在下一次重绘时更新。
-- **电影页控制条**：需鼠标悬停才出现，未截图；它的底色和进度条与专业页用的是同一套改法。
-- **未验证**：
-  - 其他显卡上的效果。
-  - 高 DPI 下的效果。
-  - 用户主观观感。
+- **No changes**:
+  - Color adjustment tools (curves, color wheels) should be kept neutral to avoid affecting color judgment.
+  - old native program `apps/veyra` Not in scope.
+  - Special colors such as node classification colors and HDR/subtitles have not been changed.
+- **Node Canvas**: After switching the color scheme, the connection color will be updated the next time it is redrawn.
+- **Movie page control bar**: It only appears when you hover the mouse, no screenshot is taken; its background color and progress bar use the same modification method as the professional page.
+- **Not verified**:
+  - Effect on other graphics cards.
+  - Effect at high DPI.
+  - User subjective perception.
 
-## 首页字标、启动动画与启动音乐（2026-11-15）
+## Home page logo, startup animation and startup music (2026-11-15)
 
-- **用户要求（按先后）**：
-  - 日落主题下，首页的手柄图标和 "Veyra NR Video" 换成用户给的 "Veyra NR" 字标，饱和度稍降、适配主题；
-  - 开软件时播放一段"非常牛逼"的入场动画，可参考用户录的 GTA6 官方 Logo 出场视频；
-  - 光效不要有塑料感；把字母拆开做视差；缓入缓出要更"炸"；
-  - 启动时播放用户给的 BGM 并让动画卡点，只播一次、不循环，打开任意播放源后自动暂停，界面角落放一个关闭声音的地方。
-- **字标**：原图原样保存为 `assets/veyra-wordmark-dusk.webp`（1254×1254，透明背景，sRGB，SHA256 702e2ad8…）。`tools/qt_probe/make-wordmark-dusk.py` 生成以下文件：
-  - `wordmark-dusk.png`：OKLCH 色度 ×0.8，色相和明度不变（与强调色同一比例），裁到字形，1164×969。去掉了抠图残留的背景雾点：离字形 6px 以外、alpha<16 的 22668 个像素。
-  - `wordmark-dusk-glow.png`：同色柔光。软件绘制没有 MultiEffect，所以预先烘焙。
-  - `wordmark-dusk-n.png`、`wordmark-dusk-r.png`、`wordmark-dusk-veyra.png`：三层视差。
-    - 拆分：“Veyra” 与 N、R 在 y=520 平切对接，只有 y 的尾巴压在 N、R 上；N 与 R 在 x=635 的竖缝处分开。
-    - 尾巴：在手画轮廓内按图像边缘填色抠出，外扩 4px，连同贴边阴影一起随尾巴移动。
-    - 补画：被尾巴挡住的部分按纸片分区（N 顶部紫带、N 里的棕榈场景、R）分别做调和填充，露出来时像尾巴的投影。
-    - 校验：三层叠回原位，与原图只在尾巴边缘 1px 有差异，其余 ≤3.6/255（舍入误差）。
-- **首页**：
-  - 日落配色下，手柄和标题换成字标。高度为页面高度的 0.24，限制在 130–210px；背后是烘焙光晕，呼吸透明度 0.16–0.30。
-  - 经典配色首页完全不变，截图核对。
-- **入场动画 `DuskIntro.qml`**：
-  - 时长与节拍：3.26 秒，卡 BGM 开头的实测节拍（0.16、0.64、0.79、0.88、1.12 秒最强拍、3.26 秒）。
-  - 入场：夜色海面上，N、R、“Veyra” 三层依次从暗处、从靠近镜头的位置漂入，再加速冲下，在各自的拍上急停（N 0.64、R 0.79、“Veyra” 1.12），带挤压回弹。每次落位镜头都有冲击，最后一下带抖动。这一版回应了"不够炸"：不再缓停，而是加速撞拍。
-  - 场景：最强拍时地平线点亮，随后天空变暖、条纹太阳升起、余烬上飘。镜头持续推近、横移，三层始终有相对错动，形成视差。
-  - 交接：2.7–3.26 秒，三层飞到首页字标的位置（近层拖后），太阳沉入海中，场景溶解成首页。最后一帧就是首页字标本身的像素，无缝交接。
-  - 参考范围：用户的 GTA6 Logo 录屏只借鉴了"快速后拉后静止"的节奏，没有使用它的标志、画面或任何素材。
-  - 光效：按用户反馈去掉了白色过曝、扫光和镜头光斑（塑料感），改为从暗处曝光，加柔光、胶片颗粒和暗角。
-  - 交互：单击或按任意键跳过（落位前直接淡出，落位后以 2.5 倍速收尾）；拖动可以移动窗口；打开任何来源或切换页面时立即淡出。
-  - 播放条件：日落配色、从首页启动、没关"启动动画"、没开"减少动画"、没有测试开关。设置 → 外观新增"启动动画"开关。
-  - 时钟：一个时钟驱动全部画面；有音乐时以音乐的播放位置为时钟。
-  - 绘制：软件绘制下只用 Image、Rectangle、裁剪、透明度和变换；光晕、颗粒、暗角都是预烘焙图（`tools/qt_probe/make-intro-dusk.py`）。
-- **启动音乐**：
-  - 新组件 `StartupMusic`（`include/veyra/ui/StartupMusic.h`、`src/ui/StartupMusic.cpp`，独立小库 `veyra_startup_music`）：用 Media Foundation 媒体引擎的纯音频模式，靠 Windows 自带的 MP3 解码，链接的是程序已在用的 mfplat、mfuuid。
-  - 播放规则：只播一次，不循环。播放结束、出错或暂停后释放音频设备。
-  - 文件位置：读程序目录下的 `media/startup-music.mp3`；没有这个文件就不放音乐，动画照常播放。
-  - 版权：用户这首 BGM（115 秒，128kbps，没有标题和作者信息，来源与授权未知）**没有进源码仓库，也没有进任何包**，只复制到了测试 stage。公开发布前需要用户确认版权。
-  - 自动暂停：打开任意播放源（`veyra.hasSource` 变为真）即暂停，之后不再继续。
-  - 静音按钮：在首页右下角，音乐播放时显示，动画期间也能点。点击切换静音并记为偏好。
-  - 设置：外观页新增"启动音乐"开关，与按钮共用偏好 `introMusic`。
-  - 音量：取播放器的音量。
-- **偏好与词库**：新增偏好 `introAnimation`、`introMusic`，未设置时为开；词库新增 8 条，三种语言齐全。
+- **User requirements (in order)**:
+  - Under the sunset theme, the handle icon and "Veyra NR Video" on the homepage are replaced by the "Veyra NR" wordmark given by the user, with slightly lower saturation and adapting to the theme;
+  - When opening the software, a "very awesome" entrance animation will be played. You can refer to the GTA6 official Logo appearance video recorded by the user;
+  - The lighting effect should not have a plastic feel; disassemble the letters to create parallax; the ease-in and ease-out should be more "explosive";
+  - When starting up, the BGM given by the user is played and the animation is stuck. It only plays once and does not loop. It automatically pauses after opening any playback source. There is a place to turn off the sound in the corner of the interface.
+- **Wordmark**: The original image is saved as `assets/veyra-wordmark-dusk.webp`(1254×1254, transparent background, sRGB, SHA256 702e2ad8...).`tools/qt_probe/make-wordmark-dusk.py` The following files are generated:
+  - `wordmark-dusk.png`: OKLCH Chroma ×0.8, hue and lightness unchanged (same ratio as accent color), cropped to font, 1164×969. The background fog points left by the cutout are removed: 22668 pixels outside 6px of the glyph and with alpha<16.
+  - `wordmark-dusk-glow.png`: Same color soft light. Software drawing does not have MultiEffect, so it is pre-baked.
+  - `wordmark-dusk-n.png`, `wordmark-dusk-r.png`, `wordmark-dusk-veyra.png`: Three layers of parallax.
+    - Split: "Veyra" is flat-cut and butt-jointed with N and R at y=520, with only the tail of y pressing on N and R; N and R are separated at the vertical seam at x=635.
+    - Tail: Fill in the hand-drawn outline according to the edge of the image and cut it out by 4px, and move with the tail together with the edge shadow.
+    - Fill-in painting: The parts blocked by the tail are divided according to the paper (the purple band at the top of N, the palm scene in N, R) and mixed and filled respectively. When exposed, it looks like the projection of the tail.
+    - Verification: The three layers are stacked back to the original position. The only difference from the original image is 1px at the tail edge, and the rest is ≤3.6/255 (rounding error).
+- **front page**:
+  - In the sunset color scheme, the handle and title are replaced by wordmarks. Height is 0.24 of page height, limited to 130–210px; behind baked glow, breathing opacity 0.16–0.30.
+  - The classic color matching homepage is completely unchanged, check with screenshots.
+- **Admission animation `DuskIntro.qml`**: 
+  - Duration and beat: 3.26 seconds, measured beat at the beginning of BGM (0.16, 0.64, 0.79, 0.88, 1.12 seconds strongest beat, 3.26 seconds).
+  - Entrance: On the night sea, the three layers of N, R and "Veyra" float in from the darkness and close to the camera, then accelerate down and stop suddenly on their respective shots (N 0.64, R 0.79, "Veyra" 1.12), with squeeze and rebound. There is an impact every time the shot is placed, and the last shot brings a jitter. This version responds to "not exciting enough": instead of slowing down and stopping, it speeds up and hits the beat.
+  - Scene: The horizon lights up at peak intensity, then the sky warms, the streaking sun rises, and embers drift upward. The camera continues to zoom in and move sideways, and the three layers are always moving relative to each other, creating parallax.
+  - Handover: 2.7–3.26 seconds, the third floor flies to the position of the homepage wordmark (the near floor is dragged behind), the sun sinks into the sea, and the scene dissolves into the homepage. The last frame is the pixels of the homepage wordmark itself, seamlessly transitioning.
+  - Reference range: The user's GTA6 Logo screen recording only draws on the rhythm of "quickly pull back and then freeze", and does not use its logo, pictures or any materials.
+  - Lighting effects: Based on user feedback, white overexposure, sweeping light, and lens flare (plastic feel) were removed, and instead exposed from the dark, soft light, film grain, and vignetting were added.
+  - Interaction: click or press any key to skip (fade out directly before landing, end at 2.5x speed after landing); drag to move the window; fade out immediately when opening any source or switching pages.
+  - Playback conditions: sunset color scheme, starting from the home page, not turning off "Start Animation", not turning on "Reduce Animation", and no test switch. Settings → Appearance adds a "Startup Animation" switch.
+  - Clock: One clock drives all screens; when there is music, the playing position of the music is used as the clock.
+  - Drawing: Only Image, Rectangle, cropping, transparency and transformation are used for drawing in the software; halo, particles and vignetting are all pre-baked images (`tools/qt_probe/make-intro-dusk.py`). 
+- **Start Music**:
+  - new components `StartupMusic` (`include/veyra/ui/StartupMusic.h`, `src/ui/StartupMusic.cpp`, independent small library `veyra_startup_music`): Use the pure audio mode of the Media Foundation media engine, rely on the MP3 decoding that comes with Windows, and link to the mfplat and mfuuid already used by the program.
+  - Playing rules: only play once, no loop. Release the audio device after playback ends, an error occurs, or is paused.
+  - File location: in the reading program directory `media/startup-music.mp3`; Without this file, the music will not be played and the animation will be played as usual.
+  - Copyright: The user's BGM (115 seconds, 128kbps, no title and author information, source and authorization unknown)** has not been entered into the source code warehouse, nor any package**, and has only been copied to the test stage. Users are required to confirm copyright before public release.
+  - Auto-pause: Open any play source (`veyra.hasSource` becomes true), it pauses and does not continue thereafter.
+  - Mute button: In the lower right corner of the homepage, it is displayed when music is playing and can also be clicked during animation. Click Toggle Mute and mark as preference.
+  - Settings: A new "Start Music" switch is added to the appearance page, sharing preferences with the button `introMusic`. 
+  - Volume: Get the volume of the player.
+- **Preferences and Vocabulary**: New preferences `introAnimation`, `introMusic`, it is on when not set; 8 new entries are added to the vocabulary, complete in three languages.
 
-### 验证（本机 RTX 5070）
+### Verification (native RTX 5070)
 
-| 项 | 结果 |
+| item | result |
 |---|---|
-| 构建 | EXE 9a27ebb7…，增量 4.9–20 s，零警告 |
-| QML 组件测试（软件绘制） | 199 / 0 / 0；459 条 QWARN 与改动前相同，没有一条来自改动的文件 |
-| 界面合同 | 3 / 3 |
-| 词库 | 2859 条，缺失 0 |
+| Build | EXE 9a27ebb7..., increments 4.9–20 s, zero warnings |
+| QML component testing (software drawing) | 199/0/0; 459 QWARNs are the same as before the change, none of them are from the changed files |
+| interface contract | 3 / 3 |
+| vocabulary | 2859 items, 0 missing |
 
-**真实程序**：
-- 条件：测试 stage、独立配置、进程内抓图、不模拟输入；自动测试时音乐以静音状态播放。
-- 结果：14 个场景全部通过，无 QML 错误。
-- 帧率：
-  - 软件绘制 1280×800：3.26 秒内 207 帧，约 63 帧/秒（软件绘制的上限），最差一帧 28ms。
-  - 软件绘制 2400×1300：206 帧。
-  - GPU 绘制：1034 帧（跟随 320Hz 屏）。
-- 卡点：每 0.2 秒采样一次，动画时钟与音乐位置相差 0–1ms。
-- 行为：
-  - 跳过：落位后跳过，以 2.5 倍速收尾。
-  - 切页：立即淡出。
-  - 经典配色或关掉"启动动画"：不播放。
-  - 关掉"启动音乐"或缺少音乐文件：动画照常。
-  - 只播一次：用 4 秒音频代替时，播放结束（ended）后没有循环。
-  - 动画结束后打开文件：音乐在 4.17 秒打开文件，4.53 秒暂停。
-  - 带文件启动：动画不播放，音乐在 0 秒暂停。
-  - 静音按钮：按钮处理函数切换静音并写入偏好。
-- 预览视频：`reports/claude-dusk-intro-20261115/intro-preview.mp4`，真实程序逐帧 60fps，配 BGM 前 3.8 秒。
-- 未验证：其他显卡、高 DPI、用户的主观观感。
+**Real Program**:
+- Conditions: test stage, independent configuration, in-process snapshot, no simulated input; music is played in mute state during automatic testing.
+- Result: All 14 scenarios passed with no QML errors.
+- Frame rate:
+  - Software drawing 1280×800: 207 frames in 3.26 seconds, about 63 frames/second (the upper limit of software drawing), and the worst frame is 28ms.
+  - Software draws 2400×1300: 206 frames.
+  - GPU draw: 1034 frames (following 320Hz screen).
+- Stuck point: Sampled every 0.2 seconds, animation clock differs from music position by 0–1ms.
+- Behavior:
+  - Skip: Skip after landing, ending at 2.5x speed.
+  - Page cut: fade out immediately.
+  - Classic color matching or turn off "startup animation": not played.
+  - Turn off "Startup Music" or missing music file: animation works as usual.
+  - Play only once: When replaced with 4 seconds of audio, there will be no looping after the play ends.
+  - Open file after animation ends: Music opens file at 4.17 seconds and pauses at 4.53 seconds.
+  - Start with file: animation does not play, music pauses at 0 seconds.
+  - Mute button: Button handler toggles mute and writes preferences.
+- Preview video:`reports/claude-dusk-intro-20261115/intro-preview.mp4`, real program frame-by-frame 60fps, 3.8 seconds before BGM.
+- Not verified: other graphics cards, high DPI, user subjective perception.
 
-**测试中的意外**：
-- 第一版按钮测试想用音量 0 来静音，但播放器音量是异步生效的，BGM 实际以 100% 音量从扬声器放了约 7 秒（中途被测试点了一次静音）。之后所有测试都在启动前就设为静音。
-- 4 秒短音频场景里，测试窗口右下角的按钮被一次真实点击点到（日志为 unmuted (button)），放出约 0.3 秒很轻的 330Hz 测试音。
+**Accident during testing**:
+- The first version of the button test wanted to use volume 0 to mute the sound, but the player volume took effect asynchronously, and the BGM was actually played from the speaker at 100% volume for about 7 seconds (mute was clicked once during the test). All subsequent tests were muted before starting.
+- In the 4-second short audio scene, the button in the lower right corner of the test window is clicked by a real click (the log is unmuted (button)), and a very light 330Hz test sound is emitted for about 0.3 seconds.

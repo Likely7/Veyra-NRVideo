@@ -1,57 +1,57 @@
-# 底栏常用操作与毛玻璃选择器交付
+# Common operations on bottom bar and delivery of frosted glass selector
 
-基线本地提交：`97ccd19`。当前仍为 **Phase 7 / needs_review**；本次完成用户要求的UI范围，整体产品门禁、实卡验收与分发边界不因这次UI更新改变。
+Baseline local commit:`97ccd19`. It is still in **Phase 7 / needs_review**; this time the UI scope required by users has been completed, and the overall product access control, real card acceptance and distribution boundaries will not change due to this UI update.
 
-最终程序：`out/build/x64-release/veyra.exe`，SHA256：
+Final procedure:`out/build/x64-release/veyra.exe`, SHA256: 
 
 `7EEA31511FFA649F3E6B0829F5D1D3A5D454010167A70137786D4430F71E9514`
 
-## 最终行为
+## final act
 
-- 日常底栏直接显示打开、采集卡、最近文件、总增强、SR、停止/播放、音量、字幕、全屏、专业模式、最小化和关闭。文件名与时间放上行。删除齿轮菜单入口；窄窗口收起部分文字而保留所有操作。720px实际检查无重叠，SR文字完整。
-- 图标采用Lucide，24个用途映射到23份SVG，统一线宽与圆头矢量绘制。固定上游版本 `a537cb6eb323b885f4c60baf3cec1a995982d167`，原文件与完整ISC / Feather MIT许可证保留。程序运行时无需字体、下载或额外图标库。
-- 字幕与全部应用内下拉框共用深色Desktop Acrylic弹层：圆角、细边、橙色当前值与勾选，方向键/首尾键、回车、Esc、正反Tab、滚动、外部关闭与焦点恢复。保留原生LISTBOX可访问名称与COMBOBOX通知契约。异步刷新或同步通知取消/销毁不会提交失效选项。
-- 底栏SR与专业面板共享设置处理；总增强关闭后SR显示关闭，点击SR可以恢复总增强，非法数值草稿不阻挡开关也不会被提交。
-- 保留真实桌面毛玻璃和不透明视频。未打开媒体时视频区纯黑；专业展开动画、视频全屏和原有播放/导出处理保持原合同。Windows文件对话框、独立采集设置窗口的外框仍采用系统/普通深色界面，其下拉选择已共用新弹层。
+- The daily bottom bar directly displays open, capture card, recent files, total enhancement, SR, stop/play, volume, subtitles, full screen, professional mode, minimize and close. Put the file name and time on the top line. Delete the gear menu entry; the narrow window closes some text and retains all operations. 720px Actual inspection shows no overlap and the SR text is complete.
+- The icon uses Lucide, 24 uses are mapped to 23 SVGs, and the line width and round head vector are drawn uniformly. Fixed upstream version `a537cb6eb323b885f4c60baf3cec1a995982d167`, the original files remain with the full ISC/Feather MIT license. No fonts, downloads or additional icon libraries are required to run the program.
+- The subtitles share the dark Desktop Acrylic pop-up layer with all in-app drop-down boxes: rounded corners, thin edges, orange current value and check, arrow keys/first and last keys, Enter, Esc, forward and reverse Tab, scroll, external close and focus recovery. Preserves native LISTBOX accessible names and COMBOBOX notification contracts. Asynchronous refresh or synchronous notification cancellation/destroy will not submit invalidation options.
+- The bottom bar SR shares setting processing with the professional panel; after the total enhancement is turned off, the SR display is turned off. Click SR to restore the total enhancement. Illegal value drafts do not block the switch and will not be submitted.
+- Preserve the real desktop frosted glass and opaque video. When the media is not opened, the video area is completely black; professional expansion animation, video full screen and original playback/export processing remain the original contract. The outer frames of the Windows file dialog box and the independent capture settings window still use the system/normal dark interface, and their drop-down selections have shared the new pop-up layer.
 
-## 修改文件
+## Modify files
 
-- `apps/veyra/ui/AppShell.cpp`：底栏、专业来源栏、共享SR路由、字幕弹层、唯一HWND布局批次。
-- `apps/veyra/ui/Theme.h`、`PopupSelector.h`、`TransportLayout.h`、`LucideIcons.h`：控件绘制、弹层行为、响应布局和矢量路径。
-- `assets/icons/lucide/*`、`scripts/generate-lucide-icons.py`、`THIRD_PARTY_NOTICES.md`：固定源SVG、许可证、文件身份与可重建生成器。生成器开发依赖fonttools4.64.0；没有把该依赖带入播放器。
-- `tests/unit/UiContractTests.cpp`、`tests/integration/PopupSelectorTests.cpp`、`apps/veyra/ui/UiRepairChecks.h`、`CMakeLists.txt`、`scripts/acceptance/ui-controls-v4.ps1`：窄布局、14场景原生弹层交互、实际底栏按钮与SR恢复检查。
-- 本报告、独立复核记录、使用指南、WORKLOG、DELIVERY_STATUS与loop记录：实际结果及延续状态。
+- `apps/veyra/ui/AppShell.cpp`: Bottom column, professional source column, shared SR routing, subtitle pop-up layer, unique HWND layout batch.
+- `apps/veyra/ui/Theme.h`, `PopupSelector.h`, `TransportLayout.h`, `LucideIcons.h`: Control drawing, spring layer behavior, responsive layout and vector paths.
+- `assets/icons/lucide/*`, `scripts/generate-lucide-icons.py`, `THIRD_PARTY_NOTICES.md`: Fixed source SVG, license, file identity and rebuildable generator. Generator development depends on fonttools4.64.0; this dependency is not brought into the player.
+- `tests/unit/UiContractTests.cpp`, `tests/integration/PopupSelectorTests.cpp`, `apps/veyra/ui/UiRepairChecks.h`, `CMakeLists.txt`, `scripts/acceptance/ui-controls-v4.ps1`: Narrow layout, 14 scenes native elastic layer interaction, actual bottom bar buttons and SR recovery check.
+- This report, independent review records, usage guide, WORKLOG, DELIVERY_STATUS and loop records: actual results and continuation status.
 
-## 实际命令与结果
+## Actual commands and results
 
-每次测试调用均小于300秒；累计测试时间不是单轮上限。
+Each test call is less than 300 seconds; the cumulative test time is not the upper limit for a single round.
 
-| 命令 | 结果与证据 |
+| Order | Results and evidence |
 | --- | --- |
-| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root . -Preset x64-release` | 最终构建成功，`logs/ui-controls-v4/build-final.log`。 |
-| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-controls-v4.ps1 -Root .` | 最终EXE，1.312秒PASS：固定图标/许可身份、各宽度布局、14个原生弹层交互场景。`logs/ui-controls-v4/b03d18f21e404b7a9106c133ea05395f/result.json`。 |
-| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-dual-mode.ps1 -Root . -Case switch` | 最终EXE，15.008秒PASS，40次模式切换。`logs/ui-dual-mode/e0a09d4eef9541edb9607853133bae26/result.json`。 |
-| `veyra.exe --smoke-seconds 25 --nr --no-sr --no-fg --smoke-repair-ui logs/ui-repair-v3/cabd46022aa244d2a521bea6807773fd/aspect-4x3.png` | 最终EXE，25.858秒、exit0：实际原生NR/SR点击、NaN草稿、总增强、底栏所有控件可见与互不重叠、滚动和全屏。实际命令中媒体绝对路径已加引号，见`logs/ui-controls-v4/native-sr-final.json`及`.app.log`。 |
-| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-repair-v3.ps1 -Root .` | 最后12DIP排版微调前的EXE `AAEF44C6…795E5F1`，80.91秒、11命令PASS，包括图片/视频SR、失败回滚与2880×2160导出解码。`logs/ui-repair-v3/cabd46022aa244d2a521bea6807773fd/result.json`。 |
-| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-dual-mode.ps1 -Root . -Case all` | 同一排版微调前EXE，141.503秒、15命令PASS，包括切换/暂停、总开关与回滚、音量、冻结设置导出、取消和退出。`logs/ui-dual-mode/abe2b4a697e344a3aa6a8825081a196c/result.json`。 |
+| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root . -Preset x64-release` | The final build was successful,`logs/ui-controls-v4/build-final.log`.  |
+| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-controls-v4.ps1 -Root .` | Final EXE, 1.312 seconds PASS: fixed icon/license identity, various width layouts, 14 native elastic layer interaction scenes.`logs/ui-controls-v4/b03d18f21e404b7a9106c133ea05395f/result.json`.  |
+| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-dual-mode.ps1 -Root . -Case switch` | The final EXE, 15.008 seconds PASS, 40 mode switches.`logs/ui-dual-mode/e0a09d4eef9541edb9607853133bae26/result.json`.  |
+| `veyra.exe --smoke-seconds 25 --nr --no-sr --no-fg --smoke-repair-ui logs/ui-repair-v3/cabd46022aa244d2a521bea6807773fd/aspect-4x3.png` | Final EXE, 25.858 seconds, exit0: actual native NR/SR click, NaN draft, total enhancement, all controls in the bottom bar visible and non-overlapping, scrolling and full screen. The absolute path of the media in the actual command is quoted, see`logs/ui-controls-v4/native-sr-final.json`and`.app.log`.  |
+| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-repair-v3.ps1 -Root .` | EXE before final 12DIP typesetting fine-tuning `AAEF44C6…795E5F1`, 80.91 seconds, 11 command PASS, including picture/video SR, failed rollback and 2880×2160 export decoding.`logs/ui-repair-v3/cabd46022aa244d2a521bea6807773fd/result.json`.  |
+| `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/ui-dual-mode.ps1 -Root . -Case all` | The same EXE before fine-tuning the layout, 141.503 seconds, 15 command PASS, including switch/pause, main switch and rollback, volume, freeze settings export, cancel and exit.`logs/ui-dual-mode/abe2b4a697e344a3aa6a8825081a196c/result.json`.  |
 
-不是只编译：本机NVIDIA实验运行时已实际执行。最终`native-sr-final.app.log`记录 `CreateFeature id=18 result=0x1 (NVSDK_NGX_Result_Success) handle=non-null seh=0`；SR `Evaluate #1 result=0x1`；结束 `failed=false nrEvaluated=5`。底栏SR恢复与专业开关同步、NaN草稿保留断言为true。视频和导出证据分别在上述80.91秒专项及141.503秒全套日志；静态图片不冒充视频/NVOF或采集卡实测。
+Instead of just compiling: the native NVIDIA experimental runtime is actually executed. final`native-sr-final.app.log`Record `CreateFeature id=18 result=0x1 (NVSDK_NGX_Result_Success) handle=non-null seh=0`; SR `Evaluate #1 result=0x1`;Finish `failed=false nrEvaluated=5`. The bottom bar SR resumes synchronization with the professional switch, and the NaN draft retains the assertion as true. The video and export evidence are respectively in the above-mentioned 80.91 seconds special and 141.503 seconds full set of logs; the static pictures do not pretend to be video/NVOF or capture card actual measurement.
 
-## 实际窗口检查
+## Actual window check
 
-使用Computer Use操作真实程序，未用网页模型代替原生窗口。检查底栏入口、720px缩窄、专业面板、字幕及NR档位弹层、方向键高亮、回车确认和Esc取消。
+Use Computer Use to operate real programs and do not use web page models to replace native windows. Check the bottom bar entrance, 720px narrowing, professional panel, subtitles and NR gear elastic layer, direction key highlighting, Enter to confirm and Esc to cancel.
 
-- `logs/ui-controls-v4/daily-final.jpg`：最终EXE，宽窗口底栏。
-- `logs/ui-controls-v4/daily-720-final.jpg`：最终EXE，720px窗口，SR完整可读。
-- `logs/ui-controls-v4/subtitle-popup.jpg`、`professional-selector.jpg`：本轮早期同样式构建的弹层截图；后续改动为取消/焦点行为及SR宽度，不能把这两张标成最终EXE抓图。
-- `logs/ui-controls-v4/visual-delivery.app.log`：最终实际窗口，字幕弹层打开与取消，180秒预览正常自动退出；预览不保存用户偏好。
+- `logs/ui-controls-v4/daily-final.jpg`: Final EXE, wide window bottom bar.
+- `logs/ui-controls-v4/daily-720-final.jpg`: Final EXE, 720px window, SR fully readable.
+- `logs/ui-controls-v4/subtitle-popup.jpg`, `professional-selector.jpg`: Screenshots of the elastic layer built in the same way earlier in this round; subsequent changes were to cancel/focus behavior and SR width. These two cannot be marked as final EXE screenshots.
+- `logs/ui-controls-v4/visual-delivery.app.log`: In the final actual window, the subtitle pop-up layer is opened and canceled, and the 180-second preview will exit normally; the preview does not save user preferences.
 
-## 失败、复核与剩余边界
+## Failure, Review, and Residual Boundaries
 
-保留早期失败日志：一次非Unicode测试目标的IDC_ARROW类型不匹配已改为明确宽字符资源；预览占用EXE造成的链接失败经正常关闭/限时预览结束后重建解决；首次实际布局缺少新增按钮，原因是同批重复HIDE/SHOW；弹层Tab测试最初因STARTUPINFO隐藏了测试窗口失败，显式显示测试fixture后原断言通过；720px的SR省略已增加12DIP宽度修复。未改断言自我放行。
+Keep early failure logs: A mismatch in the IDC_ARROW type of a non-Unicode test target has been changed to a clear wide character resource; the link failure caused by the preview occupying the EXE was solved by normal shutdown/rebuilding after the limited-time preview; the first actual layout lacked a new button because HIDE/SHOW was repeated in the same batch; the elastic layer Tab test initially failed because the test window was hidden by STARTUPINFO, and the original assertion passed after the test fixture was explicitly displayed; the SR omission of 720px has been fixed by adding 12DIP width. Unchanged assertions are self-released.
 
-[独立只读复核](REVIEW_UI_CONTROLS_V4_2026-09-08.md)核对源码、许可与真实14场景结果，限定范围未发现未关闭P0/P1/P2。最终12DIP排版调整另经主Agent测试与实际窗口复核。
+[Independent read-only review](REVIEW_UI_CONTROLS_V4_2026-09-08.md)After checking the source code, license and real 14 scene results, P0/P1/P2 was not found to be closed within the limited range. The final 12DIP layout adjustment will be tested by the main Agent and reviewed by the actual window.
 
-七个保护文件与既有基线全部相同，见`logs/ui-controls-v4/protected-after.json`；两个指定二进制与staged NR哈希相符。没有改保护门禁、SDK、runtime或用户已删除的媒体。没有上传、发布或打包。本轮没有开启采集流；实卡、长稳、多屏物理DPI/IME候选及分发仍沿用既有未验收边界，旧delivery gate失败没有被本次UI测试消除。
+The seven protection files are all the same as the existing baselines, see`logs/ui-controls-v4/protected-after.json`;Two specified binaries match staged NR hashes. There is no protection for access control, SDK, runtime, or user-deleted media. No uploading, publishing or packaging. The capture stream is not enabled in this round; real card, long-term stability, and multi-screen physical DPI/IME candidates and distribution still use the existing unaccepted boundaries, and the old delivery gate failure has not been eliminated by this UI test.
 
-下一条唯一任务：用户从`Veyra.cmd`验收新的直接操作底栏和统一选择器，并按原合同完成实卡体验验收。
+Next unique task: User starts from`Veyra.cmd`Accept the new direct operation bottom bar and unified selector, and complete the actual card experience acceptance according to the original contract.

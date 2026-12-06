@@ -1,8 +1,8 @@
-# 2.0.8 → 2.0.9 变更覆盖索引
+# 2.0.8 → 2.0.9 Change coverage index
 
-固定比较v2.0.8至bfce70b，共57个非merge提交/70个产品/构建/测试路径。包含验证夹具的中间修正与文档收尾，不将所有提交都算作新功能；最终保留行为以RELEASE_NOTES_2.0.9为准。
+Fixed comparison v2.0.8 to bfce70b, total 57 non-merge commits/70 prod/build/test paths. Including intermediate corrections and document closing of the verification fixture, all submissions are not counted as new features; the final retention behavior is subject to RELEASE_NOTES_2.0.9.
 
-## 全部提交
+## Submit all
 
 - `bfce70be7b61845dda1d7b3fe1a7cdb8fd5b228c` Record sealed 2.0.9 test packages and four extracted playback checks
 - `c9e779bbb77840be2ce29e39fd6d8e5e84e8174d` Record verified NR model, persistence, reuse and native export checks for 2.0.9
@@ -49,8 +49,8 @@
 - `31fa17b412a70f075e4f6ee0c4044832816278cd` Fix VRR eligibility and pro status wrapping; add URL playback and file deinterlacing
 - `a21bf7c28a65b590146c8c5daf7ea40f1aa51d02` docs: scope issues 41 42 43 and 45 repair
 - `8d8eb094f9930390600a62af7ac1c4f2bae053f1` docs: record current branch integration audit
-- `3ee17b62f00154fd3efef2d91f6053ce12470f06` style(hdr): HDR 元数据面板加 12px 上间距，与 HDR 亮度曲线面板不再贴在一起
-- `b1dffdf610747ba2287f313aea54b6efaf640352` feat(hdr): 界面卡片化 —— HDR 亮度曲线面板重排为五张分组卡片
+- `3ee17b62f00154fd3efef2d91f6053ce12470f06` style(hdr): Add 12px upper spacing to the HDR metadata panel and no longer stick together with the HDR brightness curve panel
+- `b1dffdf610747ba2287f313aea54b6efaf640352` feat(hdr): interface cardization - the HDR brightness curve panel is rearranged into five grouped cards
 - `ced1d8c2af19eab3a49ddd8fffb72de1ce107265` hdr: follow the last applied preset system, not the panel view
 - `9a0085bb57df3d402854f3d7a0a244da1fa9f031` hdr: finish the English comments for the status and equivalence lines
 - `00a05fbf9b2f4a6a17dc3c4cd2555675ab0e8331` hdr: English comments for the curve panel (UI strings stay Chinese, as upstream's do)
@@ -62,7 +62,7 @@
 - `0cfa8a8c8770bd394ed9df923c8d86724590e560` Clarify final release audit checkout line-ending equivalence
 - `37f768685188cc26db2497bc91916f5c09429229` Record verified Veyra 2.0.8 publication and unchanged package digests
 
-## 全部变化路径
+## All change paths
 
 - `CMakeLists.txt`
 - `i18n/catalog.json`
@@ -135,11 +135,11 @@
 - `tests/unit/RepairContractTests.cpp`
 - `tests/unit/RepairPresetTests.cpp`
 
-## 功能对应
+## Function correspondence
 
-- SF双模型/默认与保存/缓存/导出：更新第1节及NR_SF_310916_REPORT。
-- HDR显示PR44：第2节及PR44_HDR_DISPLAY_REPORT，保留georgeg911原提交。
-- 字幕预算/游戏热键与对齐：第3节及FAN_SUBTITLE_PASSTHROUGH_REPORT。
-- VRR/英文专业底栏/网络/去隔行：第4节及ISSUES_41_45_REPORT，包含最终CMake缓存头文件修正。
-- NVOF注册/NR失败状态：第4节及NR2060_SYNC_REPORT。
-- 剩余路径为上述共享设置/音频/来源/翻译/打包与回归接点；2.0.8发布收尾和分支审计未带来额外产品功能。
+- SF Dual Model/Default vs. Save/Cache/Export: Updated Section 1 and NR_SF_310916_REPORT.
+- HDR display PR44: Section 2 and PR44_HDR_DISPLAY_REPORT, retain georgeg911's original submission.
+- Subtitle budget/game hotkeys and alignment: Section 3 and FAN_SUBTITLE_PASSTHROUGH_REPORT.
+- VRR/English Professional Bottom Column/Network/Deinterlacing: Section 4 and ISSUES_41_45_REPORT, including the final CMake cache header file correction.
+- NVOF registration/NR failure status: Section 4 and NR2060_SYNC_REPORT.
+- The remaining paths are the above-mentioned shared settings/audio/source/translation/packaging and return points; the 2.0.8 release closing and branch audit do not bring additional product features.

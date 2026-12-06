@@ -1,70 +1,70 @@
-# 2.1.0 整合与测试包验证（2026-10-19，Claude）
+# 2.1.0 Integration and test package verification (2026-10-19, Claude)
 
-用户：“之前的所有修复，包括 Codex 那边的都一起合并到 Main，然后打包 2.1.0 测试包，我做发布前的测试，这边也审一下 Codex
-那边的一些修复有没有问题。”整合分支 `claude/release-2.1.0-20261019`，合并内容与构建方法见 [BUILD_2.1.0_TEST.md](BUILD_2.1.0_TEST.md)。
-没有推送、发布 GitHub Release 或上传。
+User: "All previous fixes, including those on the Codex, are merged into Main, and then the 2.1.0 test package is packaged. I do pre-release testing, and I also review the Codex here.
+Is there any problem with some fixes over there. "Integration branch `claude/release-2.1.0-20261019`, the merging content and construction method can be found in [BUILD_2.1.0_TEST.md](BUILD_2.1.0_TEST.md). 
+There are no GitHub Releases pushed, published, or uploaded.
 
-## 合并
+## merge
 
-四次 `--no-ff` 合并，代码文件全部自动合并，冲突只在记录类文件：`AGENTS.md`、`docs/WORKLOG.md`（两边都新增条目，保留双方）与
-`i18n/catalog.json`（两边都新增字符串，按条目合并后用 `scripts/i18n/extract.py` 从合并后的源码重建，2607 条，繁中/英/日 0 缺失）。
-合并中发现一个遗漏并已补上：#48 把连接超时提示从 15 秒改成 40 秒，但目录里只有旧句的翻译，英文/日文界面会显示中文；新增
-“连接服务器超时（40 秒内没有完成）”三种语言。AMD NR 图测试在 CMake 里按字面改写 `EnhanceGraph.cpp` 的一行，美颜分支也改了
-该文件，已核对该行仍唯一匹配。版本号 2.1.0（测试包显示 2.1.0-test）。
+four times `--no-ff` Merge, all code files are automatically merged, and conflicts are only in the recorded class files:`AGENTS.md`, `docs/WORKLOG.md`(Add new entries on both sides, keep both sides) and
+`i18n/catalog.json`(Add new strings on both sides, merge by entry and use `scripts/i18n/extract.py` Rebuilt from the merged source code, 2607 items, Traditional Chinese/English/Japanese 0 missing).
+An omission was found during the merge and has been filled in: #48 Changed the connection timeout prompt from 15 seconds to 40 seconds, but there are only translations of old sentences in the directory, and the English/Japanese interface will display Chinese; new
+"Connection to server timed out (not completed within 40 seconds)" in three languages. AMD NR graph test rewritten literally in CMake `EnhanceGraph.cpp` A line of, the beauty branch has also changed
+The file has been checked and the line still uniquely matches. Version number 2.1.0 (test package shows 2.1.0-test).
 
-## 审查 Codex 的修复
+## Review Codex fixes
 
-只读审查，未改 Codex 的代码。
+Read-only review, no changes to Codex code.
 
-- **全屏输入（`codex/fullscreen-input-20261018`）**：画面单击/双击的归属改为在按下时判定（是否在画面内、是否在浮层上），全屏按钮
-  不再被当成画面点击；双击退出全屏不再在松开时重判几何。原生视频窗口的指针与 QML 共用一个隐藏条件，只在 Veyra 是前台窗口、
-  指针在视频区域且不在浮层挖空处时 `SetCursor(nullptr)`，状态变化时才调用，没有轮询，也不动其他程序的指针。未发现问题。
-- **AMD NR 0.44（`codex/amd-nr-044-20261018`）**：每层 Small / 原模型由两个独立编译的模块承担，避免上游模块级状态互相影响；
-  旧 0.39 模块（缺少新导出）和不完整的 Small 资源会被明确拒绝，不会静默退回；模型切换按拓扑变化重建，关闭的层改设置不重建。
-  需要注意两点：一是 AMD 用户升级后每层默认改用 Small 模型（原来固定原模型），画面可能与 2.0.9 不同，发布说明应写明；二是
-  AMD 包必须同时带两个新模块与 0.44 资源，否则 NR 会报错不可用——本次打包按 Codex 的发布配方放入并审计。本机没有 AMD 显卡，
-  HIP 推理、画质与性能均未验证（Codex 报告同样如实写明）。
-- **PR63 / PR64 圆刚音频（已在 main）**：厂商音频图只在设备路径为 `vid_07ca` 或名称含 AVerMedia / Live Gamer、且音频不是
-  “仅 PCM”时启用；其他采集卡的 `vid_` 路径直接排除，走原 DirectShow 流程，因此对非圆刚设备没有行为变化。厂商调用有 SEH 保护、
-  独立线程与看门狗，停止时会等回调线程结束。位流解码在声道布局中途变化时丢弃本次回调里旧格式的样本以免混接（属预期的短暂断续）。
-  无圆刚实卡，只用假厂商模块验证。
+- **Full screen input (`codex/fullscreen-input-20261018`)**: The ownership of single/double-click on the screen is changed to be determined when pressed (whether it is in the screen or on the floating layer), the full-screen button
+  It will no longer be regarded as a screen click; double-clicking to exit full screen will no longer re-judge the geometry when releasing. The pointer of the native video window shares a hidden condition with QML, only when Veyra is the front window,
+  When the pointer is in the video area and not at the floating layer hollow point `SetCursor(nullptr)`, it is called only when the status changes, there is no polling, and the pointers of other programs are not moved. No issues found.
+- **AMD NR 0.44 (`codex/amd-nr-044-20261018`)**: Each layer of Small/original model is undertaken by two independently compiled modules to avoid upstream module-level states from affecting each other;
+  Old 0.39 modules (lack of new exports) and incomplete Small resources will be explicitly rejected and will not be silently returned; model switches are rebuilt according to topology changes, and closed layer changes are not rebuilt.
+  Two points need to be noted: first, after AMD users upgrade, each layer will switch to the Small model by default (originally the original model was fixed). The screen may be different from 2.0.9, and the release notes should state this; second,
+  The AMD package must carry two new modules and 0.44 resources at the same time, otherwise NR will report an error and is unavailable - this package is put in and audited according to the Codex release recipe. This machine does not have an AMD graphics card,
+  HIP inference, image quality and performance are not verified (the Codex report also states this truthfully).
+- **PR63 / PR64 AVerMedia audio (already in main)**: The manufacturer audio map is only available when the device path is `vid_07ca` Or the name contains AVerMedia / Live Gamer and the audio is not
+  Enabled for "PCM only"; for other capture cards `vid_` The path is directly excluded and the original DirectShow process is followed, so there is no behavior change for non-AVerMedia devices. Vendor calls have SEH protection,
+  Independent threads and watchdogs will wait for the callback thread to end when stopped. Bitstream decoding discards the old format samples in this callback when the channel layout changes midway to avoid mixing (an expected short interruption).
+  There is no real AVerMedia card, only the fake manufacturer's module is used for verification.
 
-## 构建与回归
+## Build and return
 
-- 构建：43 个目标（应用与全部相关测试）153 秒通过，`logs/claude-release-2.1.0-20261019/build-20261019-114759`。
-- 回归：`tmp/claude-release-2.1.0-20261019/tools/release_sweep.py`，每组独立进程（≤300 秒），共 58 组，
-  日志 `logs/claude-release-2.1.0-20261019/sweep-20261019-115046`：
+- Build: 43 targets (application and all related tests) passed in 153 seconds,`logs/claude-release-2.1.0-20261019/build-20261019-114759`. 
+- return:`tmp/claude-release-2.1.0-20261019/tools/release_sweep.py`, each group of independent processes (≤300 seconds), 58 groups in total,
+  log `logs/claude-release-2.1.0-20261019/sweep-20261019-115046`: 
 
-| 范围 | 结果 |
+| scope | result |
 |---|---|
-| 美颜 / 抗锯齿 / E0（原美颜分支终检全部用例） | 效果链、预设库、NR 模型设置、四语言、管线合同、调色 GPU 与生命周期、视频 HDR、NR 时域、Qt Quick 88 项、抗锯齿/美颜导出、颜色槽回归与 AA 基线逐位一致、抗锯齿 GPU、人脸识别 62 张脸对照、美颜 GPU 全部用例、美颜与抗锯齿真实程序界面：全部通过 |
-| AMD NR 0.44（Codex 的检查） | 采集格式选择、界面合同、设置事务、QML 数据迁移、真实 0.44 运行库元数据 10 项、假运行库 ABI 合同、AMD 共享图、NVIDIA NR 运行库切换（GTA 4K）：全部通过 |
-| PR63 / PR64（Codex 的检查） | 载波、位流、假 SDK 三种、假厂商组件与缺导出、开关、IEC61937、采集音频含 5.1、颜色、格式发现、能力、波形：全部通过 |
-| #48 | `veyra_network_buffer_tests selftest` 通过 |
-| 赞助页 | 真实程序 6 组（四语言、150%、软件界面）真实点击全部通过 |
+| Beauty / Anti-aliasing / E0 (all use cases of the original beauty branch final inspection) | Effect chain, preset library, NR model settings, four languages, pipeline contract, color correction GPU and life cycle, video HDR, NR time domain, Qt Quick 88 items, anti-aliasing/beautification export, color slot regression and AA baseline bit-by-bit consistency, anti-aliasing GPU, face recognition 62 face comparison, beautification GPU all use cases, beautification and anti-aliasing real program interface: all passed |
+| AMD NR 0.44 (Codex check) | capture format selection, interface contract, setup transaction, QML data migration, real 0.44 runtime metadata 10 items, fake runtime ABI contract, AMD shared graph, NVIDIA NR runtime switching (GTA 4K): all passed |
+| PR63/PR64 (Codex check) | Carrier, bitstream, fake SDK three, fake manufacturer components and missing export, switch, IEC61937, capture audio including 5.1, color, format discovery, capabilities, waveform: all passed |
+| #48 | `veyra_network_buffer_tests selftest` Pass |
+| Sponsored page | Real program 6 groups (four languages, 150%, software interface) real clicks all passed |
 
-`image-dimension` 唯一失败的是 NR 分块那一例：测试程序在含中文的路径下找不到 `ngx-local.json`，与合并前美颜分支终检
-（`logs/claude-beauty-20261017/final-sweep-20261019-013815`）同一位置、同一报错，前面所有分块用例通过，属测试环境问题。
-`qml-data` 与 AMD 元数据测试首轮因本回归脚本预先建了它们要求不存在的临时目录而退出，修正脚本后单独重跑通过
-（`sweep-20261019-115705`）。
+`image-dimension` The only failure was the case of NR chunking: the test program could not be found in a path containing Chinese characters. `ngx-local.json`, and the final inspection of the beauty branch before the merger
+ (`logs/claude-beauty-20261017/final-sweep-20261019-013815`) The same location, the same error, all the previous block use cases passed, it is a test environment problem.
+`qml-data` The first round of testing with AMD metadata exited because the regression script pre-created a temporary directory that they requested did not exist. After correcting the script, the script was rerun and passed.
+ (`sweep-20261019-115705`). 
 
-## 没有验证
+## No verification
 
-- AMD / Intel 显卡（AMD NR 0.44 实际推理）、RTX 20/30/40、真实采集卡画面与圆刚实卡、长时间播放与显存。
-- 美颜只在本机素材上测过；用户尚未用真实画面看过人脸网格版。
+- AMD / Intel graphics card (AMD NR 0.44 actual inference), RTX 20/30/40, real capture card screen and AVerMedia real card, long playback and video memory.
+- Beauty has only been tested on native footage; users have not seen the face grid version with real footage.
 
-## 打包与冷启动
+## Packaging and cold start
 
-本地 main 已快进到 `f3ab441`（未推送）。以该提交打包，输出 `E:/项目/Veyra/test-packages/claude-release-2.1.0-20261019`：
+Local main has fast forwarded to `f3ab441`(not pushed). Package with this submission and output `E:/项目/Veyra/test-packages/claude-release-2.1.0-20261019`: 
 
-| 文件 | 大小 | SHA256 前 16 位 |
+| document | size | SHA256 first 16 digits |
 |---|---|---|
 | `Veyra-2.1.0-test-NVIDIA-win64-portable.zip` | 679,281,636 | `945334619e9c3718` |
 | `Veyra-2.1.0-test-AMD-win64-portable.zip` | 465,924,476 | `bab4684712270aec` |
-| `Veyra-2.1.0-test-source.zip`（2186 个源码文件） | 72,521,685 | `d7826411d3bb3c40` |
+| `Veyra-2.1.0-test-source.zip`(2186 source code files) | 72,521,685 | `d7826411d3bb3c40` |
 
-另附原依赖源、字幕 FFmpeg 源、去隔行模块源与 AMD lmxxf 0.44 对应源码，完整 SHA 在各 `.sha256` 与 `DELIVERY.json`。
-打包审计全部通过：两包与 2.0.9-test 底包逐文件核对后只替换应用、QML、着色器与文档；PE 版本 2.1.0.0；全部 DLL/EXE 的导入
-可在包内或系统中解析；美颜模型按哈希核对；NVIDIA SF 310.9.16 槽不变；AMD `runtime/amd-nr` 为 0.44 Small/原模型两个模块
-（行数 654）。冷启动：两个 ZIP 各自重新解压，GPU 界面与软件界面各播放 GTA 4K 片段 14 秒，实际送显 398–404 帧、无错误，
-`cold-start.json` 全部通过（只验证启动与播放，不是性能测试；AMD 包在本机 NVIDIA 显卡上运行，未执行 AMD NR）。
+Also attached are the original dependency sources, subtitle FFmpeg sources, deinterlacing module sources and AMD lmxxf 0.44 corresponding source codes. The complete SHA is in each `.sha256` and `DELIVERY.json`. 
+All packaging audits passed: the two packages were checked against the 2.0.9-test base package file by file, and only applications, QML, shaders and documents were replaced; PE version 2.1.0.0; all DLL/EXE imports
+Can be parsed in the package or on the system; beauty models are checked by hash; NVIDIA SF 310.9.16 slot unchanged; AMD `runtime/amd-nr` For 0.44 Small/original model two modules
+(Line 654). Cold start: The two ZIPs were re-decompressed respectively, and the GPU interface and software interface each played the GTA 4K clip for 14 seconds. The actual presentation was 398–404 frames without errors.
+`cold-start.json` All passed (only verifying startup and playback, not performance testing; AMD package runs on native NVIDIA graphics card, AMD NR is not performed).

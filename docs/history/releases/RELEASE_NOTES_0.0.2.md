@@ -1,33 +1,33 @@
 # Veyra 0.0.2
 
-## 下载与使用
+## Download and use
 
-下载 **Veyra-0.0.2-win64-portable.zip**，完整解压，运行 **Veyra.exe**。无需另装SDK或开发工具。支持Windows 11 x64；NVIDIA增强需兼容RTX显卡及驱动，主要验证设备为RTX 5070。
+Download **Veyra-0.0.2-win64-portable.zip**, unzip it completely, and run **Veyra.exe**. No need to install additional SDK or development tools. Supports Windows 11 x64; NVIDIA enhancements need to be compatible with RTX graphics cards and drivers, and the main verification device is RTX 5070.
 
-升级请使用新目录。可迁移旧版 `runtime_local/*.v1` 和 `veyra.ini` 设置文件，不要覆盖新版DLL目录。源码压缩包不是可运行软件。
+Please use the new directory when upgrading. Migrate old versions `runtime_local/*.v1` and `veyra.ini` Set the file and do not overwrite the new version of the DLL directory. The source code compressed package is not runnable software.
 
-`Veyra-0.0.2-FFmpeg-source.zip` 是开源依赖的源码与构建资料，普通用户无需下载。`.sha256` 文件用于自愿核对下载完整性，不限制软件加载替换后的DLL。
+`Veyra-0.0.2-FFmpeg-source.zip` It is the source code and construction data of open source dependencies, and ordinary users do not need to download it.`.sha256` The file is used to voluntarily check the download integrity and does not restrict the software from loading the replaced DLL.
 
-## 本次更新
+## This update
 
-- 新增 XeSS 2X 预览补帧选择，补齐随包 XeSS / XeLL 运行组件；DLSS仍提供2X/3X/4X。
-- 新增2K、8K超分目标，保留4K和画面比例；增加AMD FidelityFX光流选项，不包含AMD NR。
-- 增加60fps采集按30fps内容处理的选项，在增强前减少重复处理。
-- 改进真实处理产出、有效补帧、呈现提交统计，集中显示软件总延迟和各链路耗时。
-- 采集采用单GPU线程调度、有界队列和过期补帧筛选；输入暂时断流时仍推进已有输出。
-- 修正实卡关闭补帧时不必要的源时钟等待，避免首次回调迟到造成额外显示等待。
-- 改进采集音频漂移补偿、设备恢复和切换淡入淡出；修复文件音频端点断开、暂停与seek恢复。
-- 修复专业面板可见性、紧凑窗口布局、滚动和部分DPI/绘制问题。
-- 移除FRUC后端与组件；旧预设迁移到当前DLSS/XeSS格式。
-- EXE新增0.0.2版本信息；运行组件按目录独立放置。允许用户自行替换DLL，不再使用固定哈希/签名锁；清单记录本次发布原件。
+- Added XeSS 2X preview frame generation option to complement the included XeSS / XeLL running components; DLSS still provides 2X/3X/4X.
+- Added 2K and 8K super resolution targets, retaining 4K and aspect ratio; added AMD FidelityFX optical flow option, excluding AMD NR.
+- Added an option to process 60fps capture according to 30fps content to reduce repeated processing before enhancement.
+- Improve real processing output, effective frame generation, present submission statistics, and centrally display the total software delay and time consumption of each link.
+- Capture uses single-GPU thread scheduling, bounded queue and expired frame generation filtering; existing output is still advanced when the input is temporarily cut off.
+- Fixed unnecessary source clock waiting when the real card turns off frame generation to avoid extra display waiting caused by late first callback.
+- Improved capture audio drift compensation, device recovery and switching fade; fixed file audio endpoint disconnection, pause and seek recovery.
+- Fixed professional panel visibility, compact window layout, scrolling and some DPI/drawing issues.
+- Removed FRUC backend and components; old defaults migrated to current DLSS/XeSS format.
+- EXE adds 0.0.2 version information; running components are placed independently by directory. Allow users to replace DLLs by themselves, no longer using fixed hash/signature locks; the manifest records the original version of this release.
 
-## 边界
+## boundary
 
-NR与DLSS补帧为 **community experimental / 社区实验集成**，不代表NVIDIA官方合作、认证或支持。替换DLL不保证兼容；程序仍检查接口和初始化结果。XeSS仅用于预览，AMD NR、HDR和AV1/ProRes导出未提供。原生高分辨率NR和高倍率补帧仍可能过载，软件计时不等于物理显示延迟。
+NR and DLSS frame generation are **community experimental/community experimental integration** and do not represent official cooperation, certification or support from NVIDIA. Replacing a DLL does not guarantee compatibility; the program still checks the interface and initialization results. XeSS is for preview only, AMD NR, HDR and AV1/ProRes exports are not provided. Native high-resolution NR and high-magnification frame generation can still be overloaded, and software timing does not equal physical display latency.
 
-本地构建和定向软件回归不代表所有显卡、驱动、采集卡及长期稳定性已验收。尚未完成与其他播放器的同源物理延迟对照。
+Local builds and targeted software regressions do not mean that all graphics cards, drivers, capture cards, and long-term stability have been accepted. No homologous physical latency comparison with other players has been completed.
 
-使用教程：[中文](https://github.com/Likely7/Veyra-NRVideo/blob/main/README.md) / [English](https://github.com/Likely7/Veyra-NRVideo/blob/main/README_EN.md)。组件、版本、哈希及卸载方式见包内 `docs/RUNTIME_COMPONENTS_0.0.2.md` 和组件清单。退出后删除解压目录即可卸载。
+Instructions for use: [Chinese](https://github.com/Likely7/Veyra-NRVideo/blob/main/README.md) / [English](https://github.com/Likely7/Veyra-NRVideo/blob/main/README_EN.md). See the package for components, versions, hashes and uninstall methods. `docs/RUNTIME_COMPONENTS_0.0.2.md` and component list. After exiting, delete the decompression directory to uninstall.
 
 ## English
 

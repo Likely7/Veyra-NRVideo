@@ -19,7 +19,7 @@ Local hardware: RTX 5070, SDR 2560x1440 at 100 Hz. Window capture tests use an i
 
 Artifacts: `E:/项目/Veyra/logs/xess-gc573-20260919/` and `E:/项目/Veyra/tests/xess-gc573-20260919/`. Build: `E:/项目/Veyra/build/slider-reset-20260919/`. Process TEMP/TMP: `E:/项目/Veyra/tmp/xess-gc573-20260919/`.
 
-Build command: `scripts/build-isolated.ps1 -Root . -BuildDirectory E:/项目/Veyra/build/slider-reset-20260919 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/xess-gc573-20260919 -Targets veyra,veyra_presentation_pacing_tests,veyra_experimental_backend_tests,veyra_live_timing_tests,veyra_presentation_worker_tests,veyra_capture_color_tests` (PowerShell array used for Targets). `build5.log`: exit 0.
+Build command: `scripts/build-isolated.ps1 -Root. -BuildDirectory E:/项目/Veyra/build/slider-reset-20260919 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/xess-gc573-20260919 -Targets veyra,veyra_presentation_pacing_tests,veyra_experimental_backend_tests,veyra_live_timing_tests,veyra_presentation_worker_tests,veyra_capture_color_tests` (PowerShell array used for Targets). `build5.log`: exit 0.
 
 - `veyra_live_timing_tests`: exit 0; alternating compositor duration deadline ordering for 2X/4X/6X, sample-duration precedence, existing timing contracts.
 - `veyra_presentation_worker_tests`: exit 0; warmup contamination with and without graph timestamps, repeated recovery at 2X/4X/6X, real GPU overload still rejected, existing bounded scheduler tests.

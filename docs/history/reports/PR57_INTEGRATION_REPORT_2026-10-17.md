@@ -1,52 +1,52 @@
-# PR57 Windows接入与验收报告（2026-10-17）
+# PR57 Windows access and acceptance report (2026-10-17)
 
-用户要求合入云端Agent的PR57并完成本机测试。本机验收已完成，并已正常推送main；GitHub确认PR57已合并，回执见本报告末尾。原云端提交1295d6bc6c9077738e230da9dc1d4f551be3b29e、09ac54bd31ceb28f613f38beab6bbb05b486efdb通过no-ff合并9c7b342保留。整合基线d68d6be9c37127350698a1d4d47fc01b36b29475，隔离分支codex/pr57-capture-window-20261017，最终实测产品代码1f283dc9ccbd9461124372b5dfb53c4737184aac。未重新制作或修改已发布2.0.9包/标签，没有新增Release。
+The user requested to integrate the PR57 of the cloud agent and complete the local test. The local acceptance has been completed and main has been pushed normally; GitHub confirmed that PR57 has been merged, and the receipt can be found at the end of this report. The original cloud commits 1295d6bc6c9077738e230da9dc1d4f551be3b29e, 09ac54bd31ceb28f613f38beab6bbb05b486efdb are retained by no-ff merge 9c7b342. Integrated baseline d68d6be9c37127350698a1d4d47fc01b36b29475, isolated branch codex/pr57-capture-window-20261017, final measured product code 1f283dc9ccbd9461124372b5dfb53c4737184aac. The released 2.0.9 package/tag has not been remade or modified, and no new Release has been added.
 
-## 接入内容与本机补齐
+## The access content is complemented by the local machine.
 
-- 窗口游戏模式在会话、全屏、热键监听就绪后接管输入，不再等待首页动画或增强引擎首帧；稳定消息窗口接收退出/面板热键，原生窗口句柄更换后重新绑定，退出先恢复输入。
-- 原始对齐模式保持精确鼠标穿透；填充、拉伸、固定比例、原始像素等缩放显示保持源窗口前台，挡住坐标会错误的鼠标穿透。源尺寸变化同步SourceInfo、Engine快照及DAR，维持已有300ms缩放防抖、250ms几何心跳、33ms/250ms界面更新节奏与看门狗。
-- DirectShow明确选择采集视频pin，GetStreamCaps明确不支持/空表/无可解析格式时回退EnumMediaTypes，保留真实驱动失败；展开驱动区间与步长，提供自定义尺寸检查。范围组合明确标为候选，连接时验证，不能把枚举候选称为实卡全部支持。
-- 精确媒体身份包含子类型、尺寸、帧间隔、格式与扫描方式；验证SetFormat/GetFormat/连接后格式，不自动改成相邻模式。显示层只合并标准帧率附近±1个100ns tick，59.94/60及逐行/隔行仍区分，精确key不改。
-- 三个菜单缓存、查询排队及旧设备回执隔离；新增可搜索、可复用delegate的旧版完整列表，两种入口共用精确key。
-- **额外实测修复**：连续点击缩放模式时，播放器的全局双击Handler会误退出全屏。游戏输入生效时同时禁用播放器单击/双击Handler，实际快速双击回归通过。
-- **额外兼容修复**：旧版列表保留MJPEG红色及“不建议使用”；搜索框、列表项及滚动条显式采用Qt Basic控件，消除Windows native style不允许自定义background的运行错误，没有修改全局主题。
-- **额外静态源修复**：静止窗口缩放后，Recreate丢弃现有帧，系统可能不再送新帧。保留原300ms防抖；仅在重建后另300ms仍无帧时恢复一次WGC会话和pool，沿用指针/无边框设置。首次只重建session而复用关闭后的pool在本机报0x8000FFFF，已修为新pool与session一起创建。动态来源不额外恢复；不重绘用户目标，不造帧/造PTS，不增加逐帧等待或UI轮询。独立C++静态源及完整QML静态/动态源均取得真实新尺寸帧、DAR与reset标记。
+- Window game mode takes over input after session, full screen, and hotkey monitoring are ready, no longer waiting for home page animation or enhanced engine first frame; stable message window receives exit/panel hotkey, native window handle is rebind after replacement, and input is restored first after exiting.
+- The original alignment mode maintains accurate mouse penetration; scaling displays such as fill, stretch, fixed ratio, and original pixels keep the source window in the foreground, and blocking coordinates will cause incorrect mouse penetration. Source size changes synchronize SourceInfo, Engine snapshots and DAR, maintaining the existing 300ms zoom anti-shake, 250ms geometric heartbeat, 33ms/250ms interface update rhythm and watchdog.
+- DirectShow explicitly selects the capture video pin, and GetStreamCaps explicitly does not support/empty table/unparseable format, falls back to EnumMediaTypes, and fails to retain the real driver; expands the driver range and step size, and provides custom size checks. Range combinations are explicitly marked as candidates and are verified when connecting. Enumeration candidates cannot be called real cards and are all supported.
+- Precise media identity includes subtype, size, frame interval, format and scanning method; verify SetFormat/GetFormat/post-connection format and do not automatically change to adjacent mode. The display layer only merges ±1 100ns tick near the standard frame rate, 59.94/60 and progressive/interlaced are still distinguished, and the precise key does not change.
+- Three menu caches, query queuing and old device receipt isolation; a new searchable and reusable delegate's complete list of old versions, and the two entrances share the exact key.
+- **Additional measured fix**: When clicking zoom mode continuously, the player's global double-click Handler will accidentally exit full screen. The player click/double-click Handler is also disabled when the game input is in effect, and the actual fast double-click return is passed.
+- **Additional compatibility fixes**: The old version of the list retains the MJPEG red color and "not recommended for use"; the search box, list items and scroll bars explicitly use Qt Basic controls, eliminating the running error that Windows native style does not allow customizing the background, without modifying the global theme.
+- **Additional static source fix**: After the static window is scaled, Recreate discards existing frames and the system may no longer send new frames. Retain the original 300ms of anti-shake; only restore a WGC session and pool when there is still no frame for another 300ms after reconstruction, and use the pointer/borderless setting. For the first time, only the session was rebuilt and the closed pool was reused and the error code 0x8000FFFF was reported on the local machine. This has been corrected so that the new pool is created together with the session. There is no additional recovery of dynamic sources; no redrawing of user targets, no frame/PTS creation, and no additional frame-by-frame waiting or UI polling. Both standalone C++ static sources and complete QML static/dynamic sources obtain true new size frames, DAR and reset tags.
 
-## 真实验收与边界
+## True Experimental Harvest and Boundaries
 
-| 验证 | 结果与证据 |
+| verify | Results and evidence |
 | --- | --- |
-| MSVC原生构建 | 应用等24个相关目标通过。首次独立全编译131.1s；最终代码增量21.0s，回执freshCMakeBuild=false，不把增量叫干净全编译。 |
-| 相关16程序 | 全部通过；游戏策略44项、能力区间25项、fake COM发现24项、精确格式、采集颜色合同、384布局、效果链、事务、几何、数据、i18n、NR设置、HDR设置、实时呈现及3轮sink生命周期。 |
-| Qt Quick | 82通过，0失败/跳过；含真实CaptureLegacyPicker搜索、禁用项、精确选择、MJPEG红色及提示。 |
-| 多语言 | extract.py --check：2448条、繁体/英文/日文缺失0、占位错误0；采集页四语言实际截图及控件边界通过，人工查看英文截图。 |
-| 原生输入 | 实际低层键盘钩子、键重复/修饰键/所有权、GUI忙1.5s、面板、全屏/Qt flags、句柄替换、热键退出及原生样式恢复通过。 |
-| 完整应用窗口 | 正常D3D12/列表、OBS软件UI/节点及可控125%缩放通过；实际独立进程Raw Input目标、鼠标落点100/100、面板、改键、源移动/resize及重入通过。另五种aspect、缩放快速双击、竖屏同步、反复退出/重入在动态与静态两种目标共四场景通过。125%是测试环境缩放，不代表真实混合DPI多屏全部验收。 |
-| 本机采集卡 | MCS4K-T911。1136条实际驱动模板/范围候选在“显示全部可用帧率”打开后可由三级菜单到达；完整列表搜索及共享选择通过。NV12/YUY2的1080p60各两轮6秒采样，中间实际重连；连接59.999880fps，回调分别60.153700/60.132939与60.072959/60.062973fps，PTS单调。 |
-| 保存及恢复 | 10个实际应用场景：编辑/旧列表、四语言布局、重启恢复、排队刷新、实卡连接、关闭自动恢复后的手动继续、自动恢复、缺失格式/音频/设备拒绝且不覆盖原选择。实际采集1080p30、音频关闭，翻转/SDR/色彩/缓存/入口设置均保存恢复。 |
-| WGC真实图/时序 | 池上限、最小化/恢复、横竖/静态resize、DAR/reset、实际NR和DLSS4x各>100次执行、engine resize快照与停机排空均通过。**整套屏幕测试并未全绿，见下段。** |
+| MSVC native build | 24 related goals including application passed. The first independent full compilation took 131.1s; the final code increment was 21.0s, the response was freshCMakeBuild=false, and the increment was not called a clean full compilation. |
+| Related 16 programs | All passed; 44 items of game strategy, 25 items of capability range, 24 items of fake COM discovery, precise format, capture color contract, 384 layout, effect chain, transaction, geometry, data, i18n, NR settings, HDR settings, real-time rendering and 3 rounds of sink life cycle. |
+| Qt Quick | 82 passed, 0 failed/skipped; includes real CaptureLegacyPicker search, disabled items, precise selection, MJPEG red and prompts. |
+| multilingual | extract.py --check: 2448 entries, 0 missing Traditional/English/Japanese, 0 placeholder errors; actual screenshots of the four languages of the capture page and control boundaries passed, manually view the English screenshots. |
+| native input | Actual low-level keyboard hooks, key duplication/modifier keys/ownership, GUI busy 1.5s, panels, full screen/Qt flags, handle replacement, hotkey exit and native style restoration passed. |
+| Full application window | Normal D3D12/list, OBS software UI/node and controllable 125% scaling passed; actual independent process Raw Input target, mouse point 100/100, panel, key change, source move/resize and re-entry passed. The other five aspects, quick double-click to zoom, vertical screen synchronization, and repeated exit/re-entry are passed in four scenarios, both dynamic and static. 125% is a test environment scaling and does not represent full acceptance of real mixed DPI multi-screens. |
+| native capture card | MCS4K-T911. 1136 actual driver template/range candidates can be reached from the third-level menu after "Show all available frame rates" is turned on; full list search and sharing selection are passed. NV12/YUY2's 1080p60 has two rounds of 6-second sampling each, with actual reconnection in the middle; the connection is 59.999880fps, the callbacks are 60.153700/60.132939 and 60.072959/60.062973fps respectively, and the PTS is monotonous. |
+| Save and restore | 10 practical application scenarios: edit/old list, four-language layout, restart recovery, queued refresh, real card connection, manual continuation after turning off automatic recovery, automatic recovery, missing format/audio/device rejection without overwriting the original selection. Actual capture 1080p30, audio off, flip/SDR/color/cache/entry settings are all saved and restored. |
+| WGC real graph/timing | Pool cap, minimize/restore, vertical/horizontal/static resize, DAR/reset, actual NR and DLSS4x >100 executions each, engine resize snapshot and shutdown drain all passed. **The entire set of screen tests is not all green, see the next paragraph. ** |
 
-**保留的既有失败**：当前HDR桌面的RGB绝对阈值断言失败。用原2.0.9原生测试EXE同环境对照，旧5个颜色样例失败，当前增加竖屏样例后6个失败；两边所有对应像素完全一致：红(255,110,115)、绿(96,255,122)、蓝(78,97,255)。没有降低阈值、改颜色链路或隐藏失败。最终native验收回执明确fullScreenSuitePassed=false、knownBaselineOnly=true、prChecksPassed=true。本次窗口/输入/精确格式改动及新增静态恢复通过，不宣称既有HDR颜色问题已修复。
+**Preserved Existing Failure**: RGB absolute threshold assertion failed for the current HDR desktop. Comparing the original 2.0.9 native test EXE with the environment, the old 5 color samples failed, and the current 6 failed after adding the vertical screen sample; all corresponding pixels on both sides are exactly the same: red (255,110,115), green (96,255,122), blue (78,97,255). There is no lowering the threshold, changing the color of the link, or hiding the failure. The final native acceptance receipt clearly states fullScreenSuitePassed=false, knownBaselineOnly=true, prChecksPassed=true. This time the window/input/accurate format changes and new static recovery are passed, and it is not claimed that the existing HDR color problem has been fixed.
 
-没有反馈者BMD实卡，本机T911成功不能扩成“BMD黑屏已解决”、所有驱动/所有候选组合均可连接。没有端到端光学延迟或新性能提升百分比测量；输入接管先于首帧仅证明控制时序。补帧模型、运行库、采集mailbox、增强图处理顺序和UI绘制频率没有调整。旧delivery.ps1明确只接受legacy Win32，不套用到此次QML验收；执行上述相关原生/Qt/完整应用测试。
+Without the BMD real card of the feedback person, the T911 success of this machine cannot be expanded to "BMD black screen has been resolved", and all drivers/all candidate combinations can be connected. There are no end-to-end optical delays or new performance improvement percentage measurements; input takeover before first frame only demonstrates control timing. The frame generation model, runtime library, capture mailbox, enhanced graph processing order and UI drawing frequency have not been adjusted. The old delivery.ps1 clearly only accepts legacy Win32 and does not apply to this QML acceptance; perform the above related native/Qt/complete application tests.
 
-## 命令、记录和保护
+## Order, record and protect
 
-产物根为E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/pr57-capture-window-20261017。QA程序在tests/.../app，原用户配置不参与；注入的测试QML每次finally恢复并逐文件核对。全部私有测试进程结束，没有自动拉起交付播放器。
+The product root is E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/pr57-capture-window-20261017. The QA program is in tests/.../app, and the original user configuration does not participate; the injected test QML is finally restored each time and checked file by file. All private test processes ended, and the delivery player was not automatically launched.
 
-主要命令：py -3.11 -X utf8 -B -I <tmp>/build.py；restage.py；native-final.py；ui-window.py [--static]；ui-legacy.py；ui-capture.py edit/layout/restore/queued-refresh/connect/resume/auto/missing-format/missing-audio/missing-device；card.py；checks.py；verify.py。实卡程序：veyra_capture_tests --rate-test capture:0:9:-1 60及capture:0:8:-1 60；WGC：veyra_screen_capture_tests --engine。源码检查：scripts/i18n/extract.py --check、git diff --check。每个测试进程受300秒内期限保护，没有并发GPU竞争的结果用于最终通过证据。
+Main command: py -3.11 -X utf8 -B -I <tmp>/build.py; restage.py; native-final.py; ui-window.py [--static]; ui-legacy.py; ui-capture.py edit/layout/restore/queued-refresh/connect/resume/auto/missing-format/missing-audio/missing-device; card.py; checks.py; verify.py. Real card program: veyra_capture_tests --rate-test capture:0:9:-1 60 and capture:0:8:-1 60; WGC: veyra_screen_capture_tests --engine. Source code check: scripts/i18n/extract.py --check, git diff --check. Each test process is protected by a 300-second deadline and the result of no concurrent GPU contention is used as proof of final passing.
 
-最终证据（完整命令、exit、日志及SHA见各receipt）：
-- build-20261017-215831/receipt.json；checks-20261017-220627/receipt.json及quick.txt。
-- native-20261017-215901/final-receipt.json；screen-baseline-20261017-214242/receipt.json。早期颜色失败、静态失败及0x8000FFFF尝试均保留。
-- window-20261017-215938、window-static-20261017-220005、ui-220541；四语言ui-layout-20261017-220243。
-- reports/.../{capture-ui-receipt,card,runtime-protection,verification}.json汇总其余最终路径。
+Final evidence (full command, exit, log and SHA see each receipt):
+- build-20261017-215831/receipt.json; checks-20261017-220627/receipt.json and quick.txt.
+- native-20261017-215901/final-receipt.json; screen-baseline-20261017-214242/receipt.json. Early color failures, static failures, and 0x8000FFFF attempts are retained.
+- window-20261017-215938, window-static-20261017-220005, ui-220541; four-language ui-layout-20261017-220243.
+- reports/.../{capture-ui-receipt,card,runtime-protection,verification}.json summarizes the remaining final paths.
 
-保留早期夹具错误：两个旧测试第一次缺少CLI参数；首页提前接管输入后的原生viewport需等待异步落位；测试调用stop而非stopPlayback；未打开全部帧率就断言完整遍历；隔离profile尚未建立第一次连接就调用继续。这些均修正并回归，原失败不删。一次退出时Qt报告位置差1px：仅允许同尺寸、位置各差≤1px的明确平台舍入警告，实际视频矩形仍严格相等；最终四场景无该警告或其他QML错误。前期存在有重叠的未通过探索运行，不用于性能/验收结论，最终各GPU测试串行。
+Retain early fixture errors: two old tests lack CLI parameters for the first time; the native viewport after the home page takes over the input in advance needs to wait for asynchronous placement; the test calls stop instead of stopPlayback; the complete traversal is asserted without turning on the full frame rate; the isolation profile calls continue before the first connection is established. These are corrected and returned, and the original failures are not deleted. Qt reports a position difference of 1px when exiting once: only clear platform rounding warnings of the same size and position difference of ≤1px are allowed, and the actual video rectangles are still strictly equal; there are no such warnings or other QML errors in the final four scenes. There were overlapping failed exploration runs in the early stage, which were not used for performance/acceptance conclusions. In the end, each GPU was tested serially.
 
-存档checkpoint/pre-pr57-capture-window-20261017；source-before.bundle verify通过，SHA78826150658331c101903a3125aa1c2a8a59a60719ea293bd0467e4585b50d88。84个原工作区、96原分支及509未提交文件逐项保持；只允许授权main推进。1524个原运行组件与QA副本逐文件相同，SF310.9.16和原版NR身份不变，无SDK/DLL/模型加入Git。原分支和已发布2.0.9不删不改。最终source-after.bundle与远端合并状态在archives/reports下记录。
+Archive checkpoint/pre-pr57-capture-window-20261017; source-before.bundle Verify passed, SHA78826150658331c101903a3125aa1c2a8a59a60719ea293bd0467e4585b50d88. 84 original workspaces, 96 original branches and 509 uncommitted files are maintained one by one; only authorized main advancement is allowed. The 1524 original running components are the same as the QA copy file by file. The identities of SF310.9.16 and the original NR remain unchanged, and no SDK/DLL/model is added to Git. The original branch and the released 2.0.9 will not be deleted or modified. The final source-after.bundle and remote merge status are recorded under archives/reports.
 
-## 远端合并回执
+## Remote merge receipt
 
-2026-10-17 22:09:26（UTC+8），GitHub确认PR57状态MERGED、非Draft。云端head仍为09ac54bd31ceb28f613f38beab6bbb05b486efdb，mergeCommit为9c7b342a9f53697e2ec3663c71e1202e12477550；main经快进、正常非force推送至7e2157d3a427e361fb8a71eb4b6dff1c3f09edbe，包含云端提交、本机适配和验收报告。云端源分支保留。其后的本回执提交只更新报告/WORKLOG，不改变已验收产品源码或现有Release。完整命令回执E:/项目/Veyra/logs/pr57-capture-window-20261017/main-integration/commands.json，最终远端SHA与备份校验见reports/pr57-capture-window-20261017/final.json。
+2026-10-17 22:09:26 (UTC+8), GitHub confirmed that PR57 status is MERGED and not Draft. The cloud head is still 09ac54bd31ceb28f613f38beab6bbb05b486efdb, and the mergeCommit is 9c7b342a9f53697e2ec3663c71e1 202e12477550; main is pushed to 7e2157d3a427e361fb8a71eb4b6dff1c3f09edbe via fast forward and normal non-force, including cloud submission, local adaptation and acceptance report. The cloud source branch is retained. Subsequent submissions of this receipt will only update the report/WORKLOG and will not change the source code of the accepted product or the existing Release. The complete command receipt is E:/项目/Veyra/logs/pr57-capture-window-20261017/main-integration/commands.json. For the final remote SHA and backup verification, see reports/pr57-capture-window-20261017/final.json.

@@ -1,91 +1,91 @@
-# HDR / Dolby Vision PR 审查与待审批适配方案
+# HDR/Dolby Vision PR review and adaptation plans pending approval
 
-## 建议决定
+## Recommend decision
 
-吸收 #13 的 P5 输入识别、FFmpeg RPU 元数据接线和回归探针，改用成熟实现的完整颜色参数与重塑算法；吸收 #14 的亮度设置保存修复和可关闭的场景亮度入口，重做其统计与状态接点。**两份 PR 均不直接合并。当前只完成静态审查、独立数值反例和方案，HDR 产品代码未施工。**
+Absorb #13's P5 input recognition, FFmpeg RPU metadata wiring and regression probes, and switch to maturely implemented complete color parameters and reshaping algorithms; absorb #14's brightness settings saving repair and closeable scene brightness entry, and redo its statistics and status contacts. **Neither PR will be merged directly. Currently, only static review, independent numerical counterexamples and solutions have been completed, and the HDR product code has not yet been constructed. **
 
-这不是“他全部做得不好”：#13 的方向正确，还补了缺失 RPU 拒绝、逐帧参数、seek 和参考解码对比；#14 修复了真实的设置回退与长场景滑杆不生效问题。但当前完整性、色度与时序问题会影响其他素材，不能靠一部电影正常就通过。
+This is not "he did it all badly": #13 is in the right direction, and also adds missing RPU rejection, frame-by-frame parameters, seek and reference decoding comparison; #14 fixes the problem of real settings rollback and long scene sliders not taking effect. But current integrity, colorimetric and timing issues will affect other material, and one film cannot be passed on just fine.
 
-## 审查对象与证据边界
+## Review objects and evidence boundaries
 
-| PR | 固定 head | 最新实际范围 |
+| PR | fixed head | latest actual range |
 | --- | --- | --- |
-| [#13](https://github.com/Likely7/Veyra-NRVideo/pull/13) | `f08934b8a535bb0ac085cd8f5689b9029b416726` | P5 IPT-PQ-C2 基层转 PQ/BT.2020，然后进入已有 HDR/SDR 路线；12 文件 |
-| [#14](https://github.com/Likely7/Veyra-NRVideo/pull/14) | `57f2541b3173b5285661ddf6c448ffb2722f6433` | 原生 HDR 场景亮度管理、参数保存/UI、部分构建修复；26 文件 |
+| [#13](https://github.com/Likely7/Veyra-NRVideo/pull/13) | `f08934b8a535bb0ac085cd8f5689b9029b416726` | P5 IPT-PQ-C2 grassroots transfer to PQ/BT.2020, and then enter the existing HDR/SDR route; 12 files |
+| [#14](https://github.com/Likely7/Veyra-NRVideo/pull/14) | `57f2541b3173b5285661ddf6c448ffb2722f6433` | Native HDR scene brightness management, parameter saving/UI, partial build repairs; 26 files |
 
-两者 merge-base 与当时 main 均为 `66cd3e50590766e5a654528ab61e491dc4d30c83`，不是彼此包含关系。2026-10-04 再查远端，head 未变、均 OPEN，无 status check。PR 创建日期为 2026-10-03（UTC）。固定 blob、diff、SHA 清单在 `E:/项目/Veyra/downloads/minimal-edge-hdr-review-20261004/`；没有 checkout/执行贡献者代码，没有代发评论。
+Both merge-base and main are then `66cd3e50590766e5a654528ab61e491dc4d30c83`, are not mutually inclusive. 2026-10-04 Check the remote end again, the head has not changed, both are OPEN, and there is no status check. The PR creation date is 2026-10-03 (UTC). Fixed blob, diff, SHA list in `E:/项目/Veyra/downloads/minimal-edge-hdr-review-20261004/`;No checkout/execution of contributor code, no posting of comments.
 
-#14 标题已过时：`e7879e0` 撤回 HDR→SDR→TrueHDR，`57f2541` 撤回 HDR→SDR 的四个自定义参数。最新版 TrueHDR 保持 SDR 输入，不按旧标题设计功能。原 SDK 的产品范围也为 SDR→HDR：[NVIDIA RTX Video SDK](https://developer.nvidia.com/rtx-video-sdk)。
+#14 Title is out of date:`e7879e0` Withdraw HDR→SDR→TrueHDR,`57f2541` Undo the four custom parameters of HDR→SDR. The latest version of TrueHDR maintains SDR input and does not feature the old title design. The product range of the original SDK is also SDR→HDR: [NVIDIA RTX Video SDK](https://developer.nvidia.com/rtx-video-sdk). 
 
-#13 文档报告 RTX 5080、一份 P5 影片的 1500 帧元数据扫描、PQ 域对 libplacebo 的单帧误差与短播放，以及 249/236/204 个本地检查。它有用，但不是本机验收、多影片验收或原生 DV 输出证明；SDR on/off 差异也不是 SDR 参考准确性证明。本轮没有运行其 GPU probe 或参考影片。
+#13 Documentation reports RTX 5080, 1500 frame metadata scan of a P5 movie, single frame errors and short playback of PQ domain to libplacebo, and 249/236/204 local checks. It is useful, but is not proof of native acceptance, multi-movie acceptance, or native DV output; SDR on/off differences are not proof of SDR reference accuracy. This round did not run its GPU probe or reference footage.
 
-## 已确认的源代码问题
+## Confirmed source code issues
 
-| 优先级 / 定位 | 问题与后果 | 适配方式 |
+| Priority/Positioning | Problems and Consequences | Adaptation method |
 | --- | --- | --- |
-| P1 #14 `src/pipeline/EnhanceGraph.cpp:2,1419,2199` | 引用并使用 `DolbyVisionP5.h`、常量和 `resolved.dolbyVisionP5`，但固定 head 没有该头文件、P5 参数成员和对应 shader 转换。单独 PR 的提交树不完整。作者本地成功不能证明干净 checkout 可构建。 | 先去掉半套 P5 接点，或在完整 P5 适配后显式接入同一接口；不得靠本地未跟踪文件补洞。 |
-| P1 #13 `include/veyra/source/DolbyVisionRpu.h:164` / shader `DoviP5ToPqBt2020` | 只复制 RPU 矩阵，忽略 `ycc_to_rgb_offset[3]`；shader 固定色差减 0.5、亮度不减 offset。不能代表全部 RPU 的颜色合同。 | 按 RPU offset/normalization 处理。FFmpeg 明确提供这些字段；libplacebo 也显式消费，而不是固定中心值。 |
-| P1 #13 `fitDolbyVisionP5Curve` | 64 个样点拟合为 `{1,sqrt(x),x}`，损失原始分段多项式；MMR 直接不支持。最新代码会拒绝不能描述全部分量的帧，不再静默当普通 YUV 显绿。 | 完整保留 pivots、分段 polynomial 与 MMR；优先移植 libplacebo 的成熟算法，固定提交与许可证。 |
-| P1 #13 `dolbyVisionP5CurveIsPlaceholder` | 只凭曲线斜率近零就把常量映射改为 identity。将一个样本的黑场猜测写成普遍语义，会破坏有意的黑场/淡入。逐帧纯函数已解决先后播放不一致，但不证明该替换正确。 | 根据解码后的有效 RPU 和参考结果处理，不能凭系数猜 placeholder；加入真实淡入、黑场、重复元数据的对照。 |
-| P1 #14 `HdrSceneMapping.h` / `analyzeLuma` | P010/P016 的原始高字节直接作为 full-range PQ bin；没有合法范围展开，且编码域 luma 不等于解码后的线性亮度。接 P5 后原始 IPT 统计更不能当 PQ 亮度。 | 在显式颜色解码及 DV 转换后的 HDR linear RGB 上计算亮度统计。 |
-| P1 #14 `HdrSceneReduce.hlsl` / graph `reduceSrv` | shader 是 `Texture2D<float>`，硬解 array 分支绑定 `TEXTURE2DARRAY`；资源维度不匹配。 | 验证 2D / array-slice 两条合同，或移到统一非 array 的工作纹理，避免两种统计源。 |
-| P1 #14 `EnhanceGraph.cpp:2032–2061` | 实际新增 64×36 浮点网格 GPU pass、9216 B 回读和 8 个槽。把上次槽的数据标成当前 PTS/frame，同时送入共有 cadence/scene 检测。存在统计延迟、场景切换错位及开关影响补帧 reset 的风险。 | GPU 统计只返回计数/参数，不回读图像网格；携带 epoch/frame/PTS/fence。保持原 cadence 合同，过期统计丢弃，不引入逐帧 CPU wait。 |
-| P1 #14 状态生命周期 | 新增 gain、peak、ramp、lastPTS、measured 和 readback-valid 没随已有 open/seek/source/reset 清理。旧统计可能跨源/跨 seek 混入。 | 纳入统一 reset，源 epoch 改变即失效；重复帧不推进，seek 后与 fresh-open 对齐。 |
-| P2 #14 `HdrSceneReduce.hlsl` | 硬解是先对每格 PQ 值平均再统计，软解是抽点统计。均值的分位数不等于像素分位数，细小高光会被抹掉。 | 使用相同域、相同采样策略的 GPU histogram/reduction；比较软硬解统计误差，单独检查星点、字幕、高光与黑边。 |
-| P2 #14 `EnhanceGraph.cpp:1910` | transition 用 PTS，但 response 是固定每帧 alpha，24/60 fps 的响应不同。 | 用 PTS 差和毫秒时间常数；暂停、重复、跳帧、seek 有明确合同。 |
-| P2 #14 资源/参数 | 即使开关关闭也创建统计资源、加载新 shader；用 float 通道按位装 gain/peak 参数，注释仍有已撤回的 EV/shoulder。 | 按能力/开关建资源，失败只回退该功能；显式参数 buffer，更新实现文档与 diagnostics。 |
-| P2 #14 UI/模型 | 同一亮度组重复出现在 Pro“显示”和 Settings，Node 没有对应编辑器；默认 target=1000、范围400..4000没有显示器实测依据。“暗场自动抬”还可能改变作品有意的曝光。 | 默认关闭，命名为可选“场景亮度调整”；把显示器输出参数与内容效果分开，参数只有一个真源。 |
+| P1 #14 `src/pipeline/EnhanceGraph.cpp:2,1419,2199` | Quote and use `DolbyVisionP5.h`, constant and `resolved.dolbyVisionP5`, but the fixed head does not have the header file, P5 parameter member and corresponding shader conversion. The commit tree for a single PR is incomplete. The author's local success does not prove a clean checkout buildable. | Remove half a set of P5 contacts first, or explicitly connect to the same interface after complete P5 adaptation; do not rely on local untracked files to fill holes. |
+| P1 #13 `include/veyra/source/DolbyVisionRpu.h:164` / shader `DoviP5ToPqBt2020` | Only copy the RPU matrix, ignore `ycc_to_rgb_offset[3]`; The shader fixed color difference is reduced by 0.5, and the brightness is not reduced by offset. Color contracts are not representative of all RPUs. | Processed by RPU offset/normalization. FFmpeg provides these fields explicitly; libplacebo also consumes them explicitly, rather than fixing the center value. |
+| P1 #13 `fitDolbyVisionP5Curve` | The 64 sample points are fitted as `{1,sqrt(x),x}`, loss of the original piecewise polynomial; MMR does not support this directly. The latest code rejects frames that do not describe all components and no longer silently renders green when normal YUV. | Pivots, segmented polynomial and MMR are completely retained; priority is given to porting libplacebo's mature algorithms, and commits and licenses are fixed. |
+| P1 #13 `dolbyVisionP5CurveIsPlaceholder` | Just because the slope of the curve is close to zero changes the constant mapping to identity. Writing a sample's blackpoint guess into universal semantics destroys intentional blackpoint/fade-in. The frame-by-frame pure function has solved the inconsistency in sequential playback, but it does not prove that the replacement is correct. | Processed based on the decoded effective RPU and reference results, the placeholder cannot be guessed based on the coefficient; add comparison of real fade-in, black field, and repeated metadata. |
+| P1 #14 `HdrSceneMapping.h` / `analyzeLuma` | The original high byte of P010/P016 is directly used as the full-range PQ bin; there is no legal range expansion, and the coding domain luma is not equal to the decoded linear brightness. After connecting to P5, the original IPT statistics cannot be used as PQ brightness. | Compute brightness statistics on HDR linear RGB after explicit color decoding and DV conversion. |
+| P1 #14 `HdrSceneReduce.hlsl` / graph `reduceSrv` | shader is `Texture2D<float>`, hardware decoding array branch binding `TEXTURE2DARRAY`;The resource dimensions do not match. | Validate both 2D/array-slice contracts, or move to a unified non-array working texture to avoid both sources of statistics. |
+| P1 #14 `EnhanceGraph.cpp:2032–2061` | Actual new 64×36 floating point grid GPU pass, 9216 B readback, and 8 slots. Mark the data of the last slot as the current PTS/frame and send it to the total cadence/scene detection. There is a risk of statistical delays, misaligned scene switches, and switch effects on frame generation reset. | GPU statistics only returns counts/parameters, does not read back the image grid; carries epoch/frame/PTS/fence. The original cadence contract is maintained, expired statistics are discarded, and frame-by-frame CPU wait is not introduced. |
+| P1 #14 State Life Cycle | Added gain, peak, ramp, lastPTS, measured and readback-valid without the existing open/seek/source/reset cleanup. Old statistics may be mixed in across sources/cross seek. | Incorporated into a unified reset, the source epoch will be invalidated if it changes; repeated frames will not be advanced and will be aligned with fresh-open after seek. |
+| P2 #14 `HdrSceneReduce.hlsl` | Hardware decoding is to average the PQ value of each grid before statistics, while software decoding is to collect statistics at random points. The quantile of the mean is not equal to the pixel quantile, and small highlights will be erased. | GPU histogram/reduction using the same domain and the same sampling strategy; comparing statistical errors of soft hardware decoding, and checking star points, subtitles, highlights and black edges separately. |
+| P2 #14 `EnhanceGraph.cpp:1910` | The transition uses PTS, but the response is fixed alpha per frame, and the response at 24/60 fps is different. | Use PTS difference and millisecond time constant; pause, repeat, frame skip, seek have clear contracts. |
+| P2 #14 Resources/Parameters | Create statistical resources and load new shaders even if the switch is turned off; use float channels to install gain/peak parameters bitwise, and annotations still have withdrawn EV/shoulders. | Create resources according to capabilities/switches, and only roll back the function if failed; explicit parameter buffer, update implementation documentation and diagnostics. |
+| P2 #14 UI/Model | The same brightness group appears repeatedly in Pro "Display" and Settings, and Node has no corresponding editor; the default target=1000 and the range of 400..4000 have no actual display measurement basis. Darkfield Auto Lift may also change the intended exposure of your work. | Off by default, named optional "Scene Brightness Adjustment"; separates the display output parameters from the content effects, and the parameters have only one true source. |
 
-静态审查脚本 `scripts/acceptance/hdr-pr-review.py` 不运行 PR 代码。其独立 ST2084 反例在 `logs/minimal-edge-hdr-review-20261004/hdr-pr-static-findings.json`：合法范围 P010 中约 1000 nit 的中性像素，按该 8-bit 原始 proxy 会被读成约 **655 nit**；黑电平会被读成 **0.102 nit**，刚好超过其 0.1 nit 黑场排除线。数值用于证明 range 错误，不是新 tone mapper 的画质验收。
+Static review script `scripts/acceptance/hdr-pr-review.py` PR code is not run. Its independent ST2084 counterexample is in `logs/minimal-edge-hdr-review-20261004/hdr-pr-static-findings.json`: A neutral pixel of about 1000 nit in the legal range P010 will be read as about **655 nit** according to the 8-bit original proxy; the black level will be read as **0.102 nit**, just above its 0.1 nit black field exclusion line. The numerical value is used to prove the range error, not the image quality acceptance of the new tone mapper.
 
-颜色参考：[FFmpeg AVDOVIColorMetadata](https://ffmpeg.org/doxygen/9.0/structAVDOVIColorMetadata.html)；[libplacebo 固定源 colorspace](https://github.com/haasn/libplacebo/blob/92b5ac6db79f4d680eb656692f7bf51e9606f42a/src/colorspace.c#L1921)；[完整 reshape 算法](https://github.com/haasn/libplacebo/blob/92b5ac6db79f4d680eb656692f7bf51e9606f42a/src/shaders/colorspace.c)。后者 LGPL-2.1-or-later，与 Veyra GPLv3 可兼容移植，施工时逐文件标注来源、固定 commit、改动与 notice，本轮未移入产品。
+Color reference: [FFmpeg AVDOVIColorMetadata](https://ffmpeg.org/doxygen/9.0/structAVDOVIColorMetadata.html);[libplacebo fixed source colorspace](https://github.com/haasn/libplacebo/blob/92b5ac6db79f4d680eb656692f7bf51e9606f42a/src/colorspace.c#L1921);[Complete reshape algorithm](https://github.com/haasn/libplacebo/blob/92b5ac6db79f4d680eb656692f7bf51e9606f42a/src/shaders/colorspace.c). The latter, LGPL-2.1-or-later, is compatible with Veyra GPLv3 and can be transplanted. During construction, sources, fixed commits, changes and notices are marked on a file-by-file basis. It has not been moved into the product this round.
 
-根签名：[D3D12 上限](https://learn.microsoft.com/en-us/windows/win32/direct3d12/root-signature-limits)是整个签名64 DWORD。#13 的60个常量加descriptor tables已接近上限，但不能因此牺牲 RPU 精度；使用显式 CBV/SRV 传完整参数。不要把该 pass 的剩余预算说成所有 D3D12 程序只能用60个常量。
+Root signature: [D3D12 upper limit](https://learn.microsoft.com/en-us/windows/win32/direct3d12/root-signature-limits)Is the entire signature 64 DWORD. The 60 constants plus descriptor tables in #13 are close to the upper limit, but the RPU accuracy cannot be sacrificed; use explicit CBV/SRV to pass complete parameters. Don't say that the remaining budget for this pass means that all D3D12 programs can only use 60 constants.
 
-## 当前 AMD NR / VFG 分支的适配差异
+## Adaptation differences for current AMD NR/VFG branches
 
-1. 当前 `FrameGenerationBackend::Vfg`、`NrRuntime` AMD 值和质量参数不在 PR 基线。保留所有既有枚举ID、2X–8X/三档、AMD能力判断与不支持时的实际提示；不能用 PR 原文件覆盖当前实现。
-2. 当前 legacy `PresetStore` v28 保存 VFG；#14 v28 却是读取已撤回 HDR→SDR 参数，二者含义冲突。当前 library v7 保存 VFG质量，#14 legacy v7读取撤回的HDR参数；当前 chain-session v5 保存VFG质量，#14 v5/v6保存HDR亮度/transition。要为统一格式分配新版本/标识并备份、迁移、验证旧文本，不能只把 `maxVersion` 取大。库的不同分叉 v7/v5不能仅凭版本号猜布局；判不明保留文件并明确报错，不静默覆盖。
-3. `ExportJobManager.cpp` 的 Shared **整份复制 EnhancementSettings**，所以不能说“PR丢了导出亮度参数”。实际适配工作是更新当前 ABI8 的布局版本与 frozen 日志，验证父进程改设置不改变已启动任务；#14保持ABI7且检查sizeof，不是手写字段遗漏。
-4. `YuvToLinearRgb` / EnhanceGraph 同时涉及当前 HDR保留、NR残差合成和 VFG 10bit 路线。P5在输入颜色解码处转换一次；不能在各后端重复 RPU、range或tone map。仍不能把 NR 的 SDR模型推理称为原生HDR推理。
-5. VFG/HDR色度、RX9000 NR/HDR实卡尚未验收；scRGB与各补帧后端只按当前真实能力展示，不能用“8X已支持”推断全部HDR模式通过。
+1. current `FrameGenerationBackend::Vfg`, `NrRuntime` AMD values and quality parameters are not in the PR baseline. All existing enumeration IDs, 2X–8X/three levels, AMD capability judgments, and actual prompts when not supported are retained; the current implementation cannot be overwritten with the original PR file.
+2. current legacy `PresetStore` v28 saves VFG; #14 v28 reads the withdrawn HDR→SDR parameters, and the two have conflicting meanings. The current library v7 saves VFG quality, #14 legacy v7 reads the withdrawn HDR parameters; the current chain-session v5 saves VFG quality, #14 v5/v6 saves HDR brightness/transition. To assign a new version/identity to the unified format and back up, migrate, and verify the old text, you can't just `maxVersion` Take the larger one. Different forks of the library, v7/v5, cannot guess the layout based on the version number alone; it is unclear whether the file should be retained and an error will be reported clearly, and no silent overwriting will be performed.
+3. `ExportJobManager.cpp` The Shared **Copy the entire EnhancementSettings**, so you can't say "PR lost the exported brightness parameter". The actual adaptation work is to update the layout version and frozen log of the current ABI8, and verify that the settings of the parent process do not change the started tasks; #14 Keep ABI7 and check sizeof to see if the handwritten field is not missing.
+4. `YuvToLinearRgb` / EnhanceGraph also involves current HDR preservation, NR residual synthesis and VFG 10bit routes. P5 converts once at input color decoding; it cannot repeat RPU, range, or tone maps across backends. NR's SDR model inference still cannot be called native HDR inference.
+5. VFG/HDR chroma and RX9000 NR/HDR real cards have not yet been accepted; scRGB and each frame generation backend are only displayed according to the current real capabilities, and "8X is supported" cannot be used to infer that all HDR modes have passed.
 
-## 推荐的界面编排（等待审批）
+## Recommended interface layout (pending approval)
 
-### 三类状态分开
+### Three types of status are separated
 
-- **输入**：自动检测，只读“SDR / HDR10 / HLG / Dolby Vision P5/P7/P8”，位深与元数据状态。P5成功显示“DV P5 已转换”；缺有效RPU显示具体原因，不能只写一个 DV 绿色徽标。
-- **HDR画面处理**：SDR显示“RTX HDR：SDR→HDR”开关与现有四参数；原生HDR显示“场景亮度调整（默认关）”。P5转换属于解码，没有让用户猜的转换开关。自动调整强度为主参数；时间响应与过渡折叠进高级。
-- **实际输出**：只读“SDR / HDR10 / scRGB”，Windows HDR、当前显示器、实际回退原因。显示器峰值/校准属于此处，不能放进NR版本或把片源峰值当显示器峰值。
+- **Input**: Auto-detection, read-only "SDR/HDR10/HLG/Dolby Vision P5/P7/P8", bit depth and metadata status. P5 successfully displays "DV P5 converted"; lack of valid RPU displays the specific reason and cannot just write a DV green logo.
+- **HDR picture processing**: SDR displays the "RTX HDR: SDR→HDR" switch and the existing four parameters; native HDR displays "Scene Brightness Adjustment (default off)". P5 conversion is decoding and there is no conversion switch for the user to guess. Automatically adjust intensity as the main parameter; time response and transition are folded into advanced.
+- **Actual Output**: Read only "SDR/HDR10/scRGB", Windows HDR, current monitor, actual fallback reason. Monitor peaking/calibration belongs here, you cannot put it into the NR version or use the film source peak as the monitor peak.
 
-### 页面落位
+### Page placement
 
-| 页面 | 编排 |
+| page | Arrange |
 | --- | --- |
-| 专业·列表 | 效果区放唯一 HDR 处理卡，处在补帧前；“显示”页只给输出状态与“显示设置”入口，不重复四个场景滑杆。 |
-| 节点 | 输入卡显示源格式/DV转换状态；唯一HDR处理节点使用列表同源编辑组件并保持补帧前；输出卡显示最终格式并链接显示设置。不能增加第二套亮度配置。 |
-| 设置·显示 | Windows HDR/当前屏幕状态、HDR10/scRGB偏好、显示器峰值（自动读数标为报告值，允许手动校准）。内容效果留在链/预设，不放这里。当前203 nit参考白若无可调后端，仅显示真实固定值。 |
-| 极简/全屏 | 仅显示简短输出徽标；详细“DV P5→HDR10”在源信息/专业页，避免把控制胶囊塞成参数面板。 |
-| 导出 | 输出SDR/HDR10按实际编码能力列出，显示最后格式/位深/颜色标记。P5转HDR10后不复制原RPU而宣称导出了DV；不提供未实现的DV认证输出选项。 |
+| Major·List | The only HDR processing card is placed in the effect area, in front of the frame generation; the "Display" page only provides access to the output status and "Display Settings", without repeating the four scene sliders. |
+| node | The input card shows the source format/DV conversion status; the only HDR processing node uses a list of source editing components and remains pre-frame generation; the output card shows the final format and links display settings. A second brightness configuration cannot be added. |
+| Settings·Display | Windows HDR/Current Screen State, HDR10/scRGB Preference, Monitor Peaking (automatic readings marked as reported values, manual calibration allowed). Content effects stay in the chain/preset and are not placed here. The current 203 nit reference Bairuo has no adjustable backend and only displays true fixed values. |
+| Minimalist/full screen | Only display the brief output logo; detailed "DV P5 → HDR10" on the source information/professional page to avoid cramming the control capsule into a parameter panel. |
+| Export | Output SDR/HDR10 is listed by actual encoding capabilities, showing final format/bit depth/color markers. After converting P5 to HDR10, it does not copy the original RPU but claims to have exported DV; it does not provide unimplemented DV certified output options. |
 
-用户流程示例：
+User flow example:
 
 ```
-SDR文件       → NR/SR/颜色 → [RTX HDR，可选]          → FG → HDR10显示
-HDR10/HLG     → 已有HDR颜色合同/增强 → [亮度调整，可选] → FG → HDR10或可用scRGB
-DV P5 + RPU   → 精确转换到统一HDR工作域 → 同上          → FG → HDR10/SDR
-DV P7兼容基层 → HDR10基层（明确未使用增强层）→ 同上
+SDR file → NR/SR/Color → [RTX HDR, optional] → FG → HDR10 display
+HDR10/HLG → existing HDR color contract/enhancement → [brightness adjustment, optional] → FG → HDR10 or scRGB available
+DV P5 + RPU → Accurate conversion to unified HDR working domain → Same as above → FG → HDR10/SDR
+DV P7 compatible base layer → HDR10 base layer (clearly no enhancement layer used) → Same as above
 ```
 
-全局设备参数、列表/节点的内容参数、每个导出任务的输出合同分别有单一真源。预设可以保存创作效果，不能未经提示改当前显示器校准；迁移旧全局HDR输出偏好要保留用户当前值。上述新参数/状态接口缺口在审批后的功能分支补齐，不能先画能点但不生效的控件。
+Global device parameters, list/node content parameters, and output contracts for each export task each have a single source of truth. Presets can save creative effects and cannot change the current monitor calibration without prompting; migrating old global HDR output preferences must retain the user's current values. The above-mentioned new parameter/status interface gap will be filled in the functional branch after approval. Controls that can be clicked but do not take effect cannot be drawn first.
 
-## 审批后的施工与验收顺序
+## Construction and acceptance sequence after approval
 
-1. 再存档、开独立 HDR 适配分支。先吸收小范围构建/保存修复，解决缺失 P5 依赖与版本分叉；当前黑边修复保持独立。
-2. 适配完整P5颜色算法与参数buffer。严格比对libplacebo参考的多素材、offset、分段、多项式/MMR、黑场/淡入、seek/fresh-open、缺失RPU、软解/2D/array硬解。PQ与SDR分别做参考对比，普通SDR/HDR10/HLG/P7/P8不退化。
-3. 独立接原生HDR亮度统计和状态机，保留关闭时原结果。测试合法/全范围、窄高光、字幕/黑边、24/30/60fps、pause/repeat/skip/seek、跨源/显示器、hist延迟；看实际GPU耗时与队列驻留，不用“没有全帧回读”冒充“没有新pass”。
-4. 用同一组件接列表/节点/输出状态，验证参数保存、重启、旧预设与两种链模式、worker冻结与导出标记。能力不足时显示真实回退，不伪装HDR成功。
-5. HDR10/scRGB/各FG、NR开关、TrueHDR SDR输入、DV转SDR和导出按本机真实能力验收。无法在本机验证的RX9000/其他型号、物理峰值和屏幕端到端效果单列，不能外推。
-6. 提交完整构建、针对性颜色/时序/UI证据后，按用户本次审批范围整合。当前没有实施HDR、merge、push或Release。
+1. Then archive and open an independent HDR adaptation branch. First absorb small-scale build/save fixes to resolve missing P5 dependencies and version forks; current black edge fixes remain independent.
+2. Adapt to the complete P5 color algorithm and parameter buffer. Strictly compare the multi-material, offset, segmentation, polynomial/MMR, blackfield/fade-in, seek/fresh-open, missing RPU, software decoding/2D/array hardware decoding referenced by libplacebo. PQ and SDR are compared separately for reference. Ordinary SDR/HDR10/HLG/P7/P8 will not degrade.
+3. Independently connect to the native HDR brightness statistics and state machine, retaining the original results when turned off. Test legal/full range, narrow highlight, subtitles/black borders, 24/30/60fps, pause/repeat/skip/seek, cross-source/monitor, hist delay; see the actual GPU time consumption and queue retention, do not use "no full frame readback" to pretend to be "no new pass".
+4. Use the same component to connect the list/node/output status, verify parameter saving, restart, old preset and two chain modes, worker freeze and export flag. When the capability is insufficient, the real fallback is displayed and HDR success is not faked.
+5. HDR10/scRGB/each FG, NR switch, TrueHDR SDR input, DV to SDR conversion and export are accepted according to the actual capabilities of the machine. For RX9000/other models that cannot be verified locally, physical peaks and screen end-to-end effects are listed separately and cannot be extrapolated.
+6. After submitting the complete build and targeted color/timing/UI evidence, it will be integrated according to the user's current approval scope. There is currently no implementation of HDR, merge, push or release.
 
-审批对象：**上述分拆吸收、精确P5转换、默认关闭的场景亮度调整及三类界面编排。**
+Approval objects: **The above-mentioned split absorption, precise P5 conversion, scene brightness adjustment and three types of interface arrangement that are turned off by default. **

@@ -1,53 +1,53 @@
 # Veyra 2.1.2
 
-2026-11-02 · Windows x64 · 从 2.1.1 升级
+2026-11-02 · Windows x64 · Upgrade from 2.1.1
 
-本版汇总 2.1.1 发布后 Claude 与 Codex 完成并合入 main 的功能和修复。下载 NVIDIA 或 AMD 中与实际处理显卡对应的一个完整免安装包，解压运行 `veyra_qml_ui.exe`。Windows 文件版本为 2.1.2.0。
+This version summarizes the functions and fixes that Claude and Codex completed after the release of 2.1.1 and merged into main. Download a complete installation-free package corresponding to the actual processing graphics card in NVIDIA or AMD, unzip and run `veyra_qml_ui.exe`. The Windows file version is 2.1.2.0.
 
-## 超分辨率：两种新玩法
+## super resolution resolution: two new ways to play
 
-- **双重超分**：基础 RTX 视频超分 → 缩小第一次 AI 处理结果 → 第二次 RTX 视频超分。开关在基础超分下方，展开后独立调整第二次的缩小比例、目标尺寸与质量；列表和节点设置均可保存，默认关闭。
-- **超分后缩回到**：单次 RTX 视频超分到更高分辨率，再按线性光精确面积采样缩回原尺寸或 2K／4K／5K／6K／7K。例如 1080p → 8K → 4K，后续 NR、补帧和输出按缩回后的尺寸处理。开启双重超分时暂停使用此项，并保留选择。
-- 普通单次 8K 超分继续保留。新的双重与超采样处理图在创建资源前检查 WDDM 显存预算，不足时明确拒绝该组合，避免擅自降低用户选择的尺寸。画质取决于素材和参数，双重超分属于可选实验效果。
+- **Double super resolution**: Basic RTX video super resolution → reduce the first AI processing result → second RTX video super resolution. The switch is under the basic super resolution. After expansion, the second reduction ratio, target size and quality can be independently adjusted; both list and node settings can be saved and are turned off by default.
+- ** Super resolution and then shrink back to **: A single RTX video super resolution to a higher resolution, and then shrink back to the original size or 2K/4K/5K/6K/7K according to linear light precise area sampling. For example, 1080p → 8K → 4K, subsequent NR, frame generation and output are processed according to the reduced size. Suspends the use of this option when dual super resolution is enabled and retains the selection.
+- Ordinary single-shot 8K super resolution will continue to be retained. The new dual and supersampling processing graph checks the WDDM memory budget before creating the resource and explicitly rejects the combination if it is insufficient to avoid arbitrarily reducing the user-selected size. Image quality depends on the material and parameters, and dual super resolution is an optional experimental effect.
 
-## 英伟达低延迟与 AMD NR
+## NVIDIA Low Latency vs. AMD NR
 
-- **英伟达低延迟：关／开／开＋增强**，直接接入 NVAPI Reflex；原帧与生成帧分开标记，避免补帧路径重复 Sleep。保存用户选择，并兼容旧低排队配置；XeSS 使用提供方自己的调度。降低排队的实际收益随设备和设置变化。
-- **新增 RX 7000 · RedDuke 实验 NR**：在 NR 版本处选择“RX 7000 / 9000 · AMD NR（实验）”，程序按显卡路由；性能优化开关对应 Small／Original，各层兼容 25%–100% 手动处理比例、预设与会话。通过独立 worker 隔离，与 RX 9000 的 lmxxf 和 NVIDIA 路径分开。
-- AMD NR 依赖系统已安装的 HIP 7 驱动组件；包内不附带真实显卡驱动。RX 7000 接入完成了本机协议、设置与界面验证，实卡适配按实验功能提供。实时视频采用受预算限制的内部推理尺寸，再合成至输出尺寸。
+- **NVIDIA low latency: off/on/on+enhancement**, directly connected to NVAPI Reflex; the original frame and the generated frame are marked separately to avoid repeated sleep in the frame generation path. User selections are saved and compatible with old low queuing configurations; XeSS uses the provider's own schedule. The actual benefits of queuing reduction vary with device and setting.
+- **Added RX 7000 · RedDuke Experimental NR**: Select "RX 7000 / 9000 · AMD NR (Experimental)" for the NR version, the program is routed according to the graphics card; the performance optimization switch corresponds to Small/Original, and each layer is compatible with 25%–100% manual processing ratio, preset and session. Isolated via independent workers, separate from the lmxxf and NVIDIA paths of the RX 9000.
+- AMD NR relies on HIP 7 driver components already installed on the system; the actual graphics card driver is not included in the package. RX 7000 access has completed native protocol, settings and interface verification, and real card adaptation is provided as an experimental function. Live video is synthesized to output size using internal budget-constrained inference sizes.
 
-## 补帧、去重与帧节奏
+## frame generation, deduplication and frame rhythm
 
-- 修正自动剔除重复帧对采集微小噪点过于敏感的问题：整画面比较允许极少量分量超出 ±3 级，并持续参考最近一张真正的新画面，保留缓慢变化的累计识别能力。
-- 删除图内额外的 64×36 亮度粗判断，防止已计算好的生成帧被再次误丢弃。针对 30 帧内容补帧后阶段性只到约 45 FPS 的问题修正重复过滤路径。
-- T911、4K60 NV12、PS5 30 帧内容的同一批 **5401 个样本／90 秒**：旧算法 5 次噪点误判，新算法为 0。实机短测中 86 张带噪重复帧均正确识别。这是该样本的结果，不是所有采集设备的性能保证。
-- 平滑源时间戳与回调呈现锚点，维持低排队；60→30 采集保留重复画面的第一份，减少额外等待。界面名称统一为“自动剔除重复帧”。
-- **VFG 自动调控**：列表／节点补帧质量区可开关。实时 2X 负载紧张时可为当前帧对选用下一档更快模型；已有关闭选择保留。模型预加载需足够显存，4K 下额外占用约 1.9 GB。
-- **垂直同步抖动适应**：有效垂直同步路径、输出不高于 80 FPS 且具备平滑锚点时，生成帧容量等待随回调抖动调整，上限 3 ms。自动模式选中垂直同步路径时也适用。真实 60 Hz 回放注入 1.9 ms 抖动的短测：DLSS 生成帧提交缺口约 37.7 → 5.6 次／分，VFG 中档约 5.6 → 2.8 次／分；这是软件提交统计，不等同于物理显示掉帧或屏幕端到端延迟。
+- Corrected the problem that automatic elimination of duplicate frames is too sensitive to capture tiny noise: the whole picture comparison allows a very small amount of components to exceed ±3 levels, and continues to refer to the latest truly new picture, retaining slowly changing cumulative recognition capabilities.
+- Delete the extra 64×36 rough brightness judgment in the picture to prevent the calculated generated frames from being mistakenly discarded again. Corrected the duplicate filtering path for the problem that after frame generation of 30 frames of content, the performance only reaches about 45 FPS.
+- The same batch of T911, 4K60 NV12, and PS5 30-frame content **5401 samples/90 seconds**: the old algorithm misjudged noise 5 times, and the new algorithm 0. In the real machine short test, 86 noisy repeated frames were correctly identified. These are results from this sample and are not guaranteed performance for all capture devices.
+- Smooth source timestamps and callback presentation anchors to maintain low queuing; 60→30 capture retains the first copy of repeated images to reduce additional waiting. The interface name is unified as "Automatically eliminate duplicate frames".
+- **VFG automatic regulation**: List/node frame generation quality area can be switched on and off. Under real-time 2X load, the next faster model can be selected for the current frame pair; the existing off selection remains. Model preloading requires sufficient video memory, which occupies an additional 1.9 GB at 4K.
+- **Vertical synchronization jitter adaptation**: When the vertical synchronization path is valid, the output is no higher than 80 FPS, and has a smooth anchor point, the generated frame capacity waits for adjustment with the callback jitter, with an upper limit of 3 ms. Also applicable when vertical sync path is selected in automatic mode. Short test with real 60 Hz playback injected 1.9 ms jitter: DLSS generates frame submission gap of about 37.7 → 5.6 times/min, VFG mid-range about 5.6 → 2.8 times/min; this is a software submission statistic and is not equivalent to physical display frame drops or screen end-to-end delay.
 
-## 捕获、声音与日常操作
+## Capture, sound and daily operations
 
-- **屏幕捕获帧率**：修正 Windows Graphics Capture 默认 16 ms 更新间隔与高刷桌面节奏冲突，改进捕获限速和 HDR 状态缓存。本机 60 FPS 源测试，旧约 53.55／53.72 FPS，修正后约 60.00／59.99 FPS（捕获上限 60／120）。
-- **无补帧捕获延迟**：采集／屏幕捕获在 GPU 就绪后直接呈现，移除固定首帧锚点造成的额外扣留。
-- **采集卡 Dolby／DTS 载波音频**：自动识别通过通用 16 位双声道 PCM 引脚传来的 IEC 61937 AC3／EAC3／DTS，解码并混成立体声，保留中置人声。普通 PCM 路径保持；需要采集卡原样透传载波。
-- **F7 截图、F8 开始／停止录制**，游戏模式也可用，可在设置重绑。
-- **极简音量**：修复快速拖动、0%／100% 端点难拖、窗口拖动抢占；输入数值后 Return／小键盘 Enter／点击空白提交，Esc 取消；编辑时保持控制条和焦点稳定。
-- 桥接层按职责拆分，公共 QML 面板与历史状态处理收拢；开发目录、分支及文档归档统一入口，便于后续维护。
+- **Screen Capture Frame Rate**: Fixed Windows Graphics Capture default 16 ms update interval conflict with high refresh desktop rhythm, improved capture rate limiting and HDR state caching. Native 60 FPS source test, old approx. 53.55/53.72 FPS, corrected approx. 60.00/59.99 FPS (capture capped at 60/120).
+- **No frame generation capture delay**: The capture/screen capture is rendered directly after the GPU is ready, removing the additional hold caused by fixed first frame anchor point.
+- ** capture card Dolby/DTS carrier audio**: Automatically recognizes IEC 61937 AC3/EAC3/DTS transmitted through the universal 16-bit two-channel PCM pin, decodes and mixes it into stereo, and retains the center vocal. The ordinary PCM path is maintained; the capture card is required to transparently transmit the carrier as it is.
+- **F7 screenshot, F8 start/stop recording**, game mode is also available, and can be rebind in settings.
+- **Minimalist volume**: Fixed fast dragging, 0%/100% endpoint difficulty dragging, and window dragging preemption; enter values and return/keyboard Enter/click blank to submit, Esc to cancel; keep the control bar and focus stable during editing.
+- The bridging layer is split according to responsibilities, and the public QML panel and historical status processing are combined; the development directory, branches and document archives have unified entrances to facilitate subsequent maintenance.
 
-## 验证与组件
+## Validation and components
 
-本次直接使用 Claude 最新去重修复构建的程序：产品提交 `358be8cfe82a1563cc05fdeca34f684a0e95b6fc`，主 EXE SHA256 `33d8e615666365ba84f1cfebbc6ffef4bb6c2dbaf08119bdad6648e7d9cefa44`。发布整理只更新说明、二维码和打包元数据，程序、QML、shader、运行库与模型保留已验字节。
+This time, the program built directly using Claude’s latest deduplication and repair: product submission `358be8cfe82a1563cc05fdeca34f684a0e95b6fc`, main EXE SHA256 `33d8e615666365ba84f1cfebbc6ffef4bb6c2dbaf08119bdad6648e7d9cefa44`. Only the description, QR code and packaging metadata are updated during release and compilation, while verified bytes are retained for programs, QML, shaders, runtime libraries and models.
 
-该构建通过 8 组合同／设置检查、QtQuick **132 通过／0 失败／1 跳过**、DLSS／VFG／XeSS 功能短测以及 NVIDIA／AMD 两包解压冷启动。主要测试设备 RTX 5070；AMD 包在该设备上的基础冷启动不能代替 RX 7000／9000 实卡推理验收。提交 FPS 与生成帧统计不代表显示器扫描输出。运行库身份和实验标记见随包 manifest、许可证和 [对应源码说明](BUILD_2.1.2.md)。
+The build passed 8 combination sync/setup checks, QtQuick **132 pass/0 fail/1 skip**, DLSS/VFG/XeSS functionality short test, and NVIDIA/AMD two-pack unpack cold boot. The main test device is RTX 5070; the basic cold boot included by AMD on this device cannot replace the RX 7000/9000 real card inference acceptance. Submitted FPS and generated frame statistics do not represent monitor scan output. The runtime identity and experimental tags can be found in the package manifest, license and [corresponding source code description]](BUILD_2.1.2.md). 
 
-## 升级并保留设置
+## Upgrade and keep settings
 
-1. 退出旧版和新版，在旧版“设置 → 关于 → 用户数据 → 打开目录”确认并备份数据位置。
-2. 推荐把同显卡类型的 2.1.2 包完整解压到新目录，再把旧版的 **`runtime_local/user-data-2.0.0`** 复制到新版同位置；自定义数据目录以软件显示为准。
-3. 自定义 LUT 另复制 **`runtime_local/luts`**。只迁移自己的数据，不要把整个旧 `runtime`／`runtime_local` 或旧 DLL 覆盖进新包。
-4. 同显卡类型也可退出后覆盖解压，但覆盖不会删除旧版多余组件。为保持组件清单一致，本次优先使用“新目录＋迁移数据”；保留旧包方便回退。
+1. Exit the old version and the new version, and confirm and back up the data location in the old version "Settings → About → User Data → Open Directory".
+2. It is recommended to completely unzip the 2.1.2 package of the same graphics card type to a new directory, and then unzip the old version **`runtime_local/user-data-2.0.0`** Copy to the same location in the new version; the customized data directory is subject to the software display.
+3. Custom LUT copied separately **`runtime_local/luts`**. Only migrate your own data, don't move the entire old `runtime`/`runtime_local` Or the old DLL is overwritten into the new package.
+4. The same graphics card type can also be overwritten and decompressed after exiting, but overwriting will not delete the old redundant components. In order to keep the component list consistent, this time the "new directory + migrated data" will be used first; the old package will be retained for easy rollback.
 
-下载：[2.1.2 完整运行包](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.2) · [应用与 RX 7000 网络对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.2-sources)。开箱运行只需要一个显卡包，不需要下载源码包。
+Download: [2.1.2 complete running package](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.2) · [Application and RX 7000 network corresponding source code](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.2-sources). Running out of the box only requires a graphics card package and does not require downloading the source code package.
 
 ---
 
@@ -67,29 +67,29 @@
 
 **Upgrade:** close Veyra and back up the directory shown in Settings → About → User data. Prefer extracting the matching GPU package into a new folder; copy only `runtime_local/user-data-2.0.0` and your custom `runtime_local/luts` (or use the displayed custom data path). In-place overlay is possible after exit, but does not remove stale components; do not overwrite new DLLs with an entire old runtime folder. Keep the previous package for rollback. [Application and RX 7000 network source](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.2-sources); unchanged dependency sources are linked in [BUILD_2.1.2.md](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.2/docs/BUILD_2.1.2.md).
 
-## 支持与反馈 / Support & feedback
+## Support & feedback / Support & feedback
 
 <p align="center">
   <a href="https://discord.gg/c9aREyMj8"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join Veyra on Discord" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/cw/Likely7" title="Patreon 主页 / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon 主页 / Creator page" height="36"></a>
+  <a href="https://www.patreon.com/cw/Likely7" title="Patreon Home / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon Home / Creator page" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="请我喝杯咖啡 · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ 请我喝杯咖啡 · US$5 / Coffee support" height="36"></a>
+  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="Buy me a cup of coffee · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ Buy me a cup of coffee · US$5 / Coffee support" height="36"></a>
 </p>
 
 <p align="center">
-  Patreon 主页查看作者动态；☕ 咖啡按钮直达 US$5 赞助页面。<br>
+  Check out the author’s updates on the Patreon homepage; ☕ Click the coffee button to go directly to the US$5 sponsorship page.<br>
   Visit the creator page for updates, or open the US$5 coffee support page.
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="微信赞助" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat Sponsored" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/community/group-8-20261102.png" alt="Veyra 交流群 8" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/community/group-8-20261102.png" alt="Veyra Communication Group 8" width="220">
 </p>
 
-左：微信赞助（自愿，不影响功能）；右：交流群 8。群码按图片标注于 **2026-11-09 前**有效，过期请查看仓库更新。
+Left: WeChat sponsorship (voluntary, does not affect functionality); Right: Communication group 8. The group code is marked in the picture and is valid before **2026-11-09**. Please check the warehouse for updates when it expires.
 
 Left: optional donation; right: community group 8. QR valid before 2026-11-09.
 
-[Veyra 软件知识库 / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home)：四个群聊汇总的使用文档，涵盖软件与采集卡常见问题。
+[Veyra Software Knowledge Base / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home): A collection of usage documents for four group chats, covering software and capture card FAQs.

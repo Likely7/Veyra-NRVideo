@@ -1,25 +1,25 @@
-# 1a 精确重复输入与整链复用：画面不变前提未成立
+# 1a Exactly repeated input and whole chain reuse: the premise that the picture remains unchanged is not established
 
-## 实际产品链反例
+## Actual product chain counterexample
 
-使用 M1 真实解码出的第一张自然画面，固定像素和颜色语义，连续输入300次，每次PTS/序号真实递增；处理一轮后继续保留SDK/光流/时域历史。Graph不注入2a缓存，没有生产重复跳过改动。仅在测试中读回完整RGBA、逐字节比较和SHA256；处理计时不含读回。不是CPU模型替身，也不是主机实卡30-in-60素材。
+The first natural picture truly decoded using M1, with fixed pixels and color semantics, input continuously 300 times, and the PTS/serial number is truly incremented each time; the SDK/optical flow/time domain history continues to be retained after one round of processing. Graph does not inject 2a cache, and there is no production duplication skipping changes. Full RGBA, byte-by-byte comparison, and SHA256 are read back in testing only; processing timings do not include readback. It is not a CPU model stand-in, nor is it a 30-in-60 material of the actual card of the host computer.
 
-RTX5070 / 616.56 / Lecram F95FEB原字节，native EXE `082bb45fc1f3567e6312d0b947c77d098d023f5b260f016b09948478ed8ffb33`，构建3e28be0。五组各独立三轮，共4500次源帧处理：15/15 native测量有效、debug0、设备正常、实际NR/SR Evaluate数符合请求。
+RTX5070/616.56/Lecram F95FEB original byte, native EXE `082bb45fc1f3567e6312d0b947c77d098d023f5b260f016b09948478ed8ffb33`, build 3e28be0. Each of the five groups has three independent rounds, with a total of 4500 source frame processing: 15/15 native measurements are valid, debug0, the device is normal, and the actual NR/SR Evaluate number meets the requirements.
 
-| 配置 | 三轮A-A不同帧 | 复用首帧对A的不同帧（每轮300） | 后100帧与上一帧不同 | MAE对首帧中位数（0–255） |
+| Configuration | Three rounds of A-A different frames | Multiplex first frame on different frames of A (300 per round) | The next 100 frames are different from the previous frame | MAE on first frame median (0–255) |
 |---|---|---|---:|---:|
-| NR1层，外部抗闪烁关 | 0/0/0 | 299/299/299 | 100 | 0.560520 |
-| NR1层，外部抗闪烁开 | 0/0/0 | 299/299/299 | 100 | 0.555252 |
-| NR1层 + DLSS SR4K | 0/0/0 | 299/299/299 | 100 | 0.609764 |
-| 仅DLSS SR4K | 0/0/0 | 299/299/299 | 100 | 0.166118 |
-| 所有效果关 | 0/0/0 | 0/0/0 | 0 | 0 |
+| NR1 layer, external anti-flicker switch | 0/0/0 | 299/299/299 | 100 | 0.560520 |
+| NR1 layer, external anti-flicker on | 0/0/0 | 299/299/299 | 100 | 0.555252 |
+| NR1 layer + DLSS SR4K | 0/0/0 | 299/299/299 | 100 | 0.609764 |
+| DLSS SR4K only | 0/0/0 | 299/299/299 | 100 | 0.166118 |
+| All effects off | 0/0/0 | 0/0/0 | 0 | 0 |
 
-原始数据 `E:/项目/Veyra/logs/perf-nr-20261004/static-M1-v1-{nr,nr-temporal,srnr,sr,off}-r{1,2,3}/`：300行frames.csv、完整11张关键帧、console/engine日志、result.json。三轮输出序列逐帧SHA相同，噪声底线0；`static-M1-v1-summary.json` / `static-M1-v1-comparison.json`。`nr-static.py B2a static-M1-v1`及report均exit0，测量成功不等于优化通过。
+raw data `E:/项目/Veyra/logs/perf-nr-20261004/static-M1-v1-{nr,nr-temporal,srnr,sr,off}-r{1,2,3}/`: 300 lines of frames.csv, complete 11 key frames, console/engine log, result.json. The three rounds of output sequences have the same SHA frame by frame, and the noise floor is 0;`static-M1-v1-summary.json` / `static-M1-v1-comparison.json`. `nr-static.py B2a static-M1-v1`and report are all exit0. Successful measurement does not mean that the optimization has passed.
 
-## 决定
+## Decide
 
-方案第9.4要求1a“不应改画面”，第9.5要求画面不一致回退或关默认。当前链中完全相同的源像素并不保证下一次完整处理输出相同，首个后续帧就有736,284个RGBA字节变化；持续预热后仍有变化。不能归咎于随机噪声，因为独立A-A重复相同；也不能仅以“外部抗闪烁关”推断整个SDK链无状态。
+Requirement 1a of 9.4 of the plan "should not change the screen", and 9.5 requires that if the screen is inconsistent, fall back or turn off the default. The exact same source pixel in the current chain does not guarantee that the next complete processing output will be the same. The first subsequent frame has 736,284 RGBA bytes changed; there are still changes after continuous warm-up. It cannot be attributed to random noise, because independent A-A repeats the same; nor can it be inferred that the entire SDK chain is stateless just from the "external anti-flicker switch".
 
-因此拒绝把“精确重复输入→不推进NR/SR/光流→复用旧完整输出”作为不改画面的默认优化。未加入生产候选，没有生产代码需revert，原行为保留。不能用大幅省计算量替代画面合同，不能宣称所有NR运行库或其它GPU均有同样差异。
+Therefore, we reject "repeat input exactly → do not advance NR/SR/optical flow → reuse old complete output" as the default optimization that does not change the picture. No production candidates have been added, no production code needs to be revert, and the original behavior is retained. You can't replace the graphics contract with a huge computational savings, and you can't claim that all NR runtimes or other GPUs have the same difference.
 
-GPU精确比较、奇数边界/Alpha及真实WGC比例仍作为E3独立测量继续，不代表产品开启整链跳过。1b不能在增强仍处理每个transport帧时，仅凭内容30fps把60fps工作预算翻倍；需等实际去重处理合同成立。暂停后显式reset与残差-only重合成属于5c，须单独测，不能由本反例直接否定或通过。
+GPU precise comparison, odd boundary/Alpha and real WGC ratio will continue as E3 independent measurements, which does not mean that the product will enable the entire chain skip. 1b cannot double the 60fps work budget based on 30fps content while the enhancement is still processing each transport frame; it needs to wait until the actual deduplication processing contract is established. The coincidence of explicit reset after pause and residual-only belongs to 5c, which must be measured separately and cannot be directly denied or passed by this counterexample.

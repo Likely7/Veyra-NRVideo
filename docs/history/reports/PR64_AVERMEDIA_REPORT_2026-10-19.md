@@ -1,36 +1,36 @@
-# PR64 圆刚音频修正验收（2026-10-19）
+# PR64 AVerMedia Audio Correction Acceptance (2026-10-19)
 
-保留原 PR64 `a7034d67ab75e16f85a17e123b9b07d391a7c75c`，在 main786efeb 之上隔离适配。最终验收代码 `c55a4bf547ed18f9b911755b323dcc7581975040`；GitHub PR64已合并 `f21b27317180666dc8c1d1a746d3ecacbe3a7700`；整合提交 `4facb8144a442149054f0d59d53d980e3c0da131` 与已验树核对相同，本PR及适配正常同步本地与远端main。无发布/新包/关机/代发消息。
+Keep original PR64 `a7034d67ab75e16f85a17e123b9b07d391a7c75c`, isolate adaptation on top of main786efeb. final acceptance code `c55a4bf547ed18f9b911755b323dcc7581975040`;GitHub PR64 has been merged `f21b27317180666dc8c1d1a746d3ecacbe3a7700`;Integrate submission `4facb8144a442149054f0d59d53d980e3c0da131` Same as the verified tree check, this PR and adaptation synchronize the local and remote main normally. No release/new package/shutdown/transmission messages.
 
-## 修正与适配
+## Correction and adaptation
 
-1. **真正补开 non-PCM flag**：PR63 只调用了 DeviceOpener 的切设备/监测，没有显式确认底层开关。本轮保留 PR64 的 `getNonPcmOnOff`/`setNonPcmOnOff(1)`；芯片格式取低字节，`-236 (0xFFFFFF14)` 识别为非 PCM。只有读到确定关闭才补开，已开启不重复强制写，明确禁止主动关闭。缺查询、读取失败/SEH、格式查询失败时不盲写；缺 setter 保留当前模式；写入后回读，不把返回0直接当作硬件已开启。失败码/SEH完整记日志。另修补 stop 后 SDK ready 残留导致同对象复用跳过初始化的问题。
-2. **已分包音频即时解码**：载波层的完整 payload 调用新 `pushFramed`，普通未知边界字节流仍调用 `push`。保留安全分配/padding与空指针/超大包检查，格式切换/声道布局/reset保持PR63契约。测试确认一个 payload 可包含多编码帧，实际FFmpeg能全部解出；修正“一个IEC载荷就是一个编码帧”的注释，不改解析器去丢弃聚合尾帧。调用者不得在不reset的情况下混用两种输入契约。
-3. **单块拒收不拆源**：保留PR64意图，偶发拒收继续接收，下一个成功块按断点重新对齐时钟。补连续30块拒收触发原有限恢复，日志只记首次/阈值；避免原改动无期限吞掉所有错误或逐块刷日志。初始化/格式配置失败仍属于硬错误，生产回调/看门狗及失败回退继承PR63。
+1. **Really turn on the non-PCM flag**: PR63 only calls DeviceOpener's device switching/monitoring, without explicitly confirming the underlying switch. PR64 is reserved for this round `getNonPcmOnOff`/`setNonPcmOnOff(1)`;The chip format takes the low byte,`-236 (0xFFFFFF14)` Identified as non-PCM. Only when it is read and confirmed to be closed will it be re-opened. Once it is opened, it will not be forced to write repeatedly, and active closing is clearly prohibited. Blind writing is not performed when query is missing, read fails/SEH, or format query fails; the current mode is retained when the setter is missing; read back after writing, and do not directly regard the return of 0 as the hardware is turned on. Failure code/SEH is fully logged. Also fixed is an issue where SDK ready remains after stop, causing reuse of the same object to skip initialization.
+2. **Packetized Audio On-the-fly Decoding**: Complete payload of carrier layer calls new `pushFramed`, ordinary unknown boundary byte streams are still called `push`. Keep safe allocation/padding and null pointer/oversized packet check, format switching/channel layout/reset keep PR63 contract. The test confirmed that a payload can contain multiple encoded frames, and FFmpeg can actually decode them all; correct the comment "an IEC payload is an encoded frame" and do not change the parser to discard the aggregated tail frame. The caller may not mix two input contracts without resetting.
+3. **Single block rejection does not remove the source**: Keep the PR64 intention, continue to receive the occasional rejection, and realign the clock according to the breakpoint of the next successful block. Replenishing 30 consecutive block rejections triggers the original limited recovery, and the log only records the first time/threshold; this prevents the original changes from swallowing up all errors indefinitely or flushing the log block by block. Failures in initialization/format configuration are still hard errors, and production callbacks/watchdogs and failure fallbacks inherit PR63.
 
-4. **串行启用监测**：厂商图设置前暂停该SDK对象旧监测，确认/补开后启动音频图，图Start成功再启动监测，避免自家监测与补写并发。默认旧入口仍保留自动开启监测；同设备快速复用也可正确恢复。自写SDK夹具验证启动顺序、重建暂停、重复已开启不写及默认快速路径恢复；不冒充真实驱动并发时序实测。
+4. **Serial Enable Monitoring**: Pause the old monitoring of the SDK object before setting the manufacturer map, start the audio map after confirming/reopening, and restart monitoring after the map Start is successful to avoid the concurrency of own monitoring and rewriting. By default, the old entrance will still be automatically enabled for monitoring; rapid reuse of the same device can also be restored correctly. The self-written SDK fixture verifies the startup sequence, rebuild pause, repeat is turned on but does not write, and default fast path recovery; does not pretend to be a real driver for concurrency timing measurement.
 
-## 验证结果
+## Verification results
 
-- MSVC Release **19目标构建通过**，含完整QML程序；RemotePlay/Moonlight/Xbox保持启用。首次全新构建232.4秒，补故障日志后增量19.1秒，均-j2。生产源输入与构建收据匹配，共用运行文件1374份哈希未变。
-- **16组定向回归全通过**；随后补故障日志及监测顺序，相关 **5组复测通过**；编解码、PCM会话和视频处理代码未再修改。包含真实AC3/EAC3编解码、声道映射、PCM/杜比与采样率切换、分片/坏包/有界恢复、厂商图生命周期/ABI与缺失导出、静音双声道/5.1 WASAPI、音频DSP及采集格式/颜色/枚举。
-- 新SDK夹具分别模拟完整、缺get、缺set接口：26/8/8条检查通过。覆盖正20/负236格式、已开启不再写、拒绝关闭、查询错误/SEH不盲写、写入失败、写成功但回读未开、正常恢复和stop后重用。这是自写ABI测试DLL，不是实卡厂商组件；测试DLL未进入app staging/源码二进制/发布包。
-- AC3、EAC3完整第一包**当次输出1536采样**；字节流解析第一包0、第二包1536。48kHz下1536/48000=32ms，说明移除了该解码阶段多等下一包的时长，**不是整体音视频或屏幕延迟降低32ms的实测结论**。原两次有效载波确认及现有音频输出缓冲仍保留。
-- AC3/EAC3各六帧聚合包输出 **9216采样帧**，EAC3聚合载波测试也保留全部尾部音频；原始/分片解析路径和每声道幅度顺序测试通过。
-- 本机 **MCS 4K-T911** NV12 1080p60 含重连两轮实际回调 **60.166882 / 60.082424 FPS**，PTS单调；原DirectShow HDMI音频48kHz/16bit，67输入块、0underruns，缓冲所有权/过期帧覆盖/断点/停启通过。采集源与当前UI/引擎以外的增强链路、33ms/250ms节奏未改。
+- MSVC Release **19 target build passed**, including complete QML program; RemotePlay/Moonlight/Xbox remain enabled. The first new build took 232.4 seconds, and the increment after filling the fault log was 19.1 seconds, both -j2. The production source input matches the build receipt and 1374 hashes of the shared run files remain unchanged.
+- **16 groups of directional regression all passed**; then the fault log and monitoring sequence were supplemented, and **5 groups of retests passed**; the codec, PCM session and video processing codes have not been modified. Includes true AC3/EAC3 codec, channel mapping, PCM/Dolby and sample rate switching, fragmentation/bad packets/bounded recovery, vendor map life cycle/ABI and missing export, silent two-channel/5.1 WASAPI, audio DSP and capture format/color/enumeration.
+- The new SDK fixture simulates complete, missing get and missing set interfaces respectively: 26/8/8 checks passed. Covers the positive 20/negative 236 format, no more writing if it is turned on, refusal to close, query error/SEH not blind writing, writing failure, writing success but readback is not turned on, normal recovery and reuse after stop. This is a self-written ABI test DLL, not an actual card manufacturer component; the test DLL has not been included in the app staging/source binary/release package.
+- The complete first packet of AC3 and EAC3** outputs 1536 samples**; the byte stream parses the first packet 0 and the second packet 1536. 1536/48000=32ms at 48kHz, indicating that the extra waiting time for the next packet in the decoding stage has been removed. It is not an actual measurement conclusion that the overall audio, video or screen delay is reduced by 32ms**. The original two valid carrier confirmations and existing audio output buffering are still retained.
+- Each AC3/EAC3 six-frame aggregation package outputs **9216 sampling frames**, and the EAC3 aggregation carrier test also retains all tail audio; the original/fragmentation analysis path and each channel amplitude sequential test passed.
+- Native **MCS 4K-T911** NV12 1080p60 with two rounds of reconnect actual callbacks **60.166882 / 60.082424 FPS**, PTS monotonic; original DirectShow HDMI audio 48kHz/16bit, 67 input blocks, 0underruns, buffer ownership/expired frame override/breakpoint/stop-start pass. The enhanced link between the capture source and the current UI/engine and the 33ms/250ms rhythm remain unchanged.
 
-完整构建收据：`E:\项目\Veyra\logs\pr64-avermedia-20261019\build-20261019-094942\receipt.json`
+Full build receipt:`E:\项目\Veyra\logs\pr64-avermedia-20261019\build-20261019-094942\receipt.json`
 
-首轮16组：`E:\项目\Veyra\logs\pr64-avermedia-20261019\checks-20261019-094222\receipt.json`
+First round of 16 groups:`E:\项目\Veyra\logs\pr64-avermedia-20261019\checks-20261019-094222\receipt.json`
 
-日志/监测顺序修正后5组：`E:\项目\Veyra\logs\pr64-avermedia-20261019\checks-20261019-095041\receipt.json`
+5 groups after correcting the log/monitoring order:`E:\项目\Veyra\logs\pr64-avermedia-20261019\checks-20261019-095041\receipt.json`
 
-实卡：`E:\项目\Veyra\logs\pr64-avermedia-20261019\card-20261019-095051\final.json`
+Real card:`E:\项目\Veyra\logs\pr64-avermedia-20261019\card-20261019-095051\final.json`
 
-## 边界与审查
+## Boundaries and censorship
 
-本轮构建/测试无失败，不扩大为圆刚实卡验收。本机没有圆刚卡/官方音频组件；PR作者的1.0.15验证是作者证据，已与本机模拟证据区分。仍需持卡者检查GC553G2等型号、真实功放声道、Dolby↔PCM、热插拔及持续运行。旧组件没有状态查询接口时仅安全兼容，不保证能补开5.1；需要提供相应导出的官方组件。MAT/TrueHD/DTS-HD及外部SDK不能强制取消/失败Stop隔离保留的边界继续见PR63报告，不宣称本轮解决。
+There are no failures in this round of build/testing and will not be extended to AVerMedia real card acceptance. This machine does not have AVerMedia cards/official audio components; the PR author's 1.0.15 verification is the author's evidence and has been distinguished from the native simulation evidence. Card holders are still required to check GC553G2 and other models, real amplifier channels, Dolby↔PCM, hot-swappable and continuous operation. When old components do not have a status query interface, they are only securely compatible and are not guaranteed to be able to re-open 5.1; corresponding exported official components need to be provided. MAT/TrueHD/DTS-HD and external SDK cannot forcibly cancel/fail Stop isolation and retain the boundary. See the PR63 report, which is not claimed to be solved in this round.
 
-所有新增产物在E:/项目/Veyra的pr64-avermedia-20261019目录。档案保存91旧工作树、104分支状态及509脏路径（桌面466、四个其他旧树43）哈希/已有ZIP对照与已验证bundle。旧桌面及其他原脏路径保持，Claude和其他未合分支不夹带。顺带按原始start.json更正PR63文档“桌面509”的统计误标；代码/验收结论没有因此改写。来源与ABI参考见THIRD_PARTY_NOTICES.md；只读使用既有运行库/SDK，不修改驱动/真实配置，不下载或提交厂商DLL。
+All new products are in the pr64-avermedia-20261019 directory of E:/项目/Veyra. The archive saves 91 old working trees, 104 branch status, and 509 dirty paths (466 on desktop, 43 on four other old trees) hash/existing ZIP comparisons and verified bundles. The old desktop and other original dirty paths are retained, and Claude and other unmerged branches are not carried over. By the way, the statistical mislabeling of the PR63 document "Desktop 509" is corrected according to the original start.json; the code/acceptance conclusion has not been rewritten as a result. For source and ABI reference, see THIRD_PARTY_NOTICES.md; read-only uses the existing runtime library/SDK, does not modify the driver/real configuration, and does not download or submit the manufacturer's DLL.
 
-命令脚本位于 `E:/项目/Veyra/tmp/pr64-avermedia-20261019/`：`prepare.py`、`build.py`、`stage.py`、`checks.py`、`card.py`、`verify.py`；审查收据 `E:/项目/Veyra/reports/pr64-avermedia-20261019/verification.json`。本地测试程序 `E:/项目/Veyra/tests/pr64-avermedia-20261019/app/veyra_qml_ui.exe`。
+The command script is located at `E:/项目/Veyra/tmp/pr64-avermedia-20261019/`: `prepare.py`, `build.py`, `stage.py`, `checks.py`, `card.py`, `verify.py`;Review receipt `E:/项目/Veyra/reports/pr64-avermedia-20261019/verification.json`. local test program `E:/项目/Veyra/tests/pr64-avermedia-20261019/app/veyra_qml_ui.exe`. 

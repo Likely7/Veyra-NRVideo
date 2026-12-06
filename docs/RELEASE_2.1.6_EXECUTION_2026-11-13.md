@@ -1,16 +1,16 @@
-# Veyra 2.1.6 发布执行记录
+# Veyra 2.1.6 release execution record
 
-用户明确要求整理2.1.5以来全部更新与数据并发布GitHub。应用Release：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.6，publishedAt 2026-11-14T05:50:21Z；对应源码：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.6-sources。应用设为Latest、sources不抢Latest。发行tag v2.1.6/v2.1.6-sources均固定 `7244307b7930a8e742831ee59d5512d512b825e2`；精确应用源码 `f46df7f7cec4e8d2df3b8fc7bcbc9b2e9d7ad54e`，EXE `bf27ebed5d81a79814441671e933c7a8ef6be584c784f75b8ec80493642c10f3`/PE2.1.6.0。后续只追加本验收文档，不改tag/二进制。
+The user explicitly requested to sort out all updates and data since 2.1.5 and publish them on GitHub. Application Release: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.6, publishedAt 2026-11-14T05:50:21Z; corresponding source code: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.6-sources. The application is set to Latest, and sources do not grab Latest. Release tag v2.1.6/v2.1.6-sources are fixed `7244307b7930a8e742831ee59d5512d512b825e2`;Accurate application source code `f46df7f7cec4e8d2df3b8fc7bcbc9b2e9d7ad54e`, EXE `bf27ebed5d81a79814441671e933c7a8ef6be584c784f75b8ec80493642c10f3`/PE2.1.6.0. Only this acceptance document will be added in the future, and the tag/binary will not be changed.
 
-## 内容与来源
+## Content and sources
 
-全部更新见[双语说明](RELEASE_NOTES_2.1.6.md)及[测量条件/限制](RELEASE_VALIDATION_2.1.6.md)：回放/F9、麦克风混音/独立轨、全效果剔除/NR节点、自动/半速去重与实时送帧/日志、精修光流、GPU/VFG默认值/Boost移除、HDR收纳/美颜删除/PSNTools及社区支持更新。阶段A/B、CPU成本、重档真实帧延后与过载探测代价同时列出，不冒充所有数据来自两正式包直接比较或光学延迟。
+For all updates, see [Bilingual Instructions](RELEASE_NOTES_2.1.6.md)and [Measurement conditions/limitations](RELEASE_VALIDATION_2.1.6.md): Playback/F9, microphone mix/independent track, full effect culling/NR node, automatic/half-speed deduplication and real-time frame sending/log, refined optical flow, GPU/VFG default value/Boost removal, HDR storage/beauty removal/PSNTools and community support updates. Stage A/B, CPU cost, real frame latency and overload detection cost are listed simultaneously, without pretending that all data comes from direct comparison of the two official packages or optical latency.
 
-ANR协作者2026-11-13于Issue9明确禁止当前Beta第三方再分发，公开包不带任何ANR运行库/模型/配置/程序包或生成桥接loader；适配源码保留，未做自动下载/镜像。本机完整ANR实验包和用户配置不改。其余已批准组件原字节/许可保留，源码和运行二进制分离。
+ANR collaborators clearly prohibited third-party redistribution of the current Beta in Issue 9 on 2026-11-13. The public package does not contain any ANR runtime library/model/configuration/package or generate a bridge loader; the adaptation source code is retained and no automatic download/mirroring is performed. The complete ANR experimental package and user configuration of this machine remain unchanged. The original bytes/licenses of the remaining approved components are retained, and the source code and running binaries are separated.
 
-## 资产身份
+## Asset Identity
 
-| 文件 | 字节 | SHA256 |
+| document | byte | SHA256 |
 |---|---:|---|
 | Veyra-2.1.6-NVIDIA-win64-portable.zip | 725702391 | `c55fbb2eb7395f29c997d0f744928f645f991729ff722f95f1d90394f80d0968` |
 | Veyra-2.1.6-AMD-win64-portable.zip | 716696981 | `5dd97d7413a1bb1a630dbc6a7d0669677b779b2bfb36272a94940f06a099f094` |
@@ -18,16 +18,16 @@ ANR协作者2026-11-13于Issue9明确禁止当前Beta第三方再分发，公开
 | Veyra-2.1.6-rdna3-network-source.zip | 29191 | `0b4657f1340ed4775e702a9eda27cbc558a49ee5d4a2ed25bbecdd2447d3eb48` |
 | SHA256SUMS.txt | 401 | `b7ddf936b9ed8680a1db174d11b2758a4c71dcedb6eb980965935a3b5ed585f1` |
 
-两包ZIP逐成员SHA/CRC、PE导入、模型/许可、全部88个shader、无ANR原件哈希和无用户数据检查通过；公开包独立解压、最小PATH播放213/221真实帧、0错误，实际UI验证ANR不可用且不假报加载、回放/麦克风默认关、顶部开关和HDR默认折叠。当前EXE沿用已验证bf27ebed，不用发行文档改动重新制造性能成绩。精确应用/网络源ZIP从已验证包复制并校验，固定依赖源码四链接可访问。
+Two packages of ZIP member-by-member SHA/CRC, PE import, model/license, all 88 shaders, no ANR original hash and no user data check passed; public package independently decompressed, minimum PATH playback 213/221 real frames, 0 errors, actual UI verification ANR is not available and no false positives are loaded, playback/microphone default off, top switch and HDR default folding. The current EXE still uses the proven bf27ebed, and there is no need to modify the release file to recreate performance issues. The precise application/network source ZIP is copied and verified from the verified package, and the fixed dependency source code four links are accessible.
 
-## 发布操作与验证
+## Release operations and verification
 
-工具连接器用于读取最新Release、远端main及ANR作者声明；因没有Release写入/二进制上传接口，使用本机gh。脚本位于E:/项目/Veyra/reports/codex-release-2.1.6-20261113：init.py、docs.py、package.py、metadata-adjustment.py、cold.py、upload.py、verify.py、finish.py。源码常规快速前进合main，git push --atomic nrvideo main v2.1.6 v2.1.6-sources；未推origin或私人检查点。先创建草稿/上传，再核对每个资产服务端大小/SHA和逐字正文，随后PATCH公开并设置应用Latest。
+The tool connector is used to read the latest Release, remote main and ANR author statement; because there is no Release writing/binary upload interface, the native gh is used. The script is located in E:/项目/Veyra/reports/codex-release-2.1.6-20261113: init.py, docs.py, package.py, metadata-adjustment.py, cold.py, upload.py, verify.py, finish.py. Source code regular fast forward and main, git push --atomic nrvideo main v2.1.6 v2.1.6-sources; no origin or private checkpoint is pushed. First create a draft/upload, then check the server size/SHA and verbatim text of each asset, then PATCH expose and set the application Latest.
 
-所有公开下载入口HTTP200，ZIP前缀匿名抽样可下载，摘要匿名全量GET匹配；完整ZIP已在本地逐文件哈希并与GitHub服务端SHA一致，未声称匿名重新完整下载两个大包。两Release正文与预备文件逐字一致，赞助/10群两二维码各width220、图片字节/标签与README检查通过。2.1.5原正文/标签/资产ID、大小、SHA及应用/网络源码保持，下载次数自然变化不作为修改。
+All public download entrances are HTTP 200, ZIP prefix anonymous sampling can be downloaded, and the summary anonymous full GET matches; the complete ZIP has been hashed locally file by file and is consistent with the GitHub server SHA, and the two large packages are completely re-downloaded anonymously. The two Release texts are word-for-word consistent with the preliminary documents, and the two QR codes of Sponsor/10 Group each have a width of 220, the image bytes/labels and the README have passed the inspection. 2.1.5 The original text/tag/asset ID, size, SHA and application/network source code are maintained, and natural changes in the number of downloads will not be modified.
 
-为修正包内根目录更新说明到验收文档的相对链接，追加同内容MD别名并更新manifest。已有ZIP本地记录原字节复制，仅zipfile重写中心目录及两个文本成员；全部成员重新解压SHA核验通过，不改任何运行二进制。没有把未验证的ZIP操作当通过。GitHub上传成功不冒充功能或其他GPU验收。
+To correct the relative link between the root directory update instructions in the package and the acceptance document, add an MD alias with the same content and update the manifest. The original byte of the existing ZIP local record is copied, and only the zipfile rewrites the central directory and two text members; all members are re-decompressed and SHA verified, and no running binary is changed. Unverified ZIP operations are not considered passed. Successful GitHub uploads do not impersonate features or other GPU acceptances.
 
-29原工作树HEAD/状态/脏文件SHA核验，main只允许本次授权推进。仅本轮两解压验证副本在路径/父链reparse/进程检查后退役；记录CLEANUP.json，公开完整app/ZIP/对应源码/当前build及必要证据保留。本机原ANR包、用户配置、依赖/Junction、正式2.1.5及其他版本保持。单Agent自审，不声明独立Reviewer，不群发，不关机。
+29 Original working tree HEAD/status/dirty file SHA verification, main only allows this authorization to advance. Only the two decompression verification copies of this round will be decommissioned after path/parent chain reparse/process check; CLEANUP.json is recorded, and the complete app/ZIP/corresponding source code/current build and necessary evidence are retained. The original ANR package, user configuration, dependency/Junction, official 2.1.5 and other versions of this machine are maintained. Single Agent self-review, no declaration of independent Reviewer, no group posting, and no shutdown.
 
-最终事实与服务端响应在reports同任务FINAL.json；实际上传日志在logs同任务。
+The final facts and server response are in reports in the same task FINAL.json; the actual upload log is in logs in the same task.

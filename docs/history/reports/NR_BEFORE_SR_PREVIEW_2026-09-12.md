@@ -1,40 +1,40 @@
-# NR先行低延迟预览与悬停说明
+# NR first low-latency preview and hover instructions
 
-用户2026-09-12授权。开工存档：`checkpoint/pre-nr-before-sr-2026-09-12`。当前实现完成并通过下列本机检查，未发布。
+Authorized by user 2026-09-12. Start of construction archive:`checkpoint/pre-nr-before-sr-2026-09-12`. The current implementation is complete and passes the following native checks and is not released.
 
-## 行为
+## Behavior
 
-专业增强页的NR处理档位下新增“低延迟模式 · 实验”，默认关闭。只有同时实际启用NR和超分放大时改变顺序：
+A new "Low Latency Mode·Experimental" is added under the NR processing gear on the professional enhancement page, which is turned off by default. Only when NR and super resolution are actually enabled at the same time does the order change when zooming in:
 
-- 默认：源颜色→SR→NR→残差/保护→FG→显示。
-- 开启：源颜色→NR→源尺寸残差/保护→SR→FG→显示。
+- Default: Source Color→SR→NR→Residual/Guard→FG→Display.
+- Turn on: Source Color→NR→Source Size Residual/Protection→SR→FG→Display.
 
-光流仍从源画面估算，并按NR与最终输出尺寸分别适配；不是从处理后的画面重复估算一遍。NR原生档使用该阶段源尺寸，实时档仍受1080内部处理上限约束。输出仍为选择的2K/4K/8K上限；不是先插值放大再谎称超分。RGBA16F线性残差送DLSS SR；RTX Video SR使用现有显式编码/解码转换。共用SR调用、NR/FG及呈现循环，正常播放没有像素回读。
+Optical flow is still estimated from the source picture and adapted separately according to NR and final output size; it is not estimated again from the processed picture. NR native files use this stage source size, and real-time files are still subject to the 1080 internal processing upper limit. The output is still the selected 2K/4K/8K upper limit; it is not interpolation and amplification first and then lying about super resolution. RGBA16F linear residual is sent to DLSS SR; RTX Video SR uses existing explicit encoding/decoding conversion. Sharing SR calls, NR/FG and rendering loops, there is no pixel readback during normal playback.
 
-切换会排空旧任务并重建依赖尺寸/描述符/历史，短暂停顿正常。仅预览更换顺序；图片和视频导出维持默认完整路线。对照底图在NR先行路径为源图缩放，不宣称是独立无NR超分对照。没有超分放大或关闭NR时，低延迟选择不改变实际路线。
+Switching will drain old tasks and rebuild dependent sizes/descriptors/history, a short pause is normal. Only preview the change order; image and video export maintain the default complete route. The control base image is scaled for the source image in the NR advance path and is not claimed to be independent without NR super resolution control. Without super resolution zoom in or with NR off, the low latency selection does not change the actual route.
 
-画质/延迟收益不是保证。尤其原本已用实时1080 NR档时，收益可能小；低尺寸NR的错误可能被SR放大。拖影/边缘瑕疵与真正显示撕裂不是同一概念。没有声称达到游戏原生集成画质。
+Image quality/delayed returns are not guaranteed. Especially when the real-time 1080 NR file has been used originally, the benefit may be small; errors in low-size NR may be amplified by SR. Smearing/edge artifacts are not the same thing as actually showing tearing. There is no claim to achieve native integrated image quality for the game.
 
-预设格式11追加lowLatency字段；旧1–10版本默认关闭，默认设置false；保存的用户预设可记住选择。
+Preset format 11 adds a lowLatency field; old versions 1–10 are turned off by default and set to false by default; saved user presets can remember the selection.
 
-## 悬停说明
+## Hover description
 
-专业设置的按钮、下拉、数值框及滑条通过SettingHelp.h提供具体说明，覆盖NR、SR、光流、补帧、音频、保护区、模型参数、预设、导出等。主界面常用增强/播放设置及采集、PS5连接面板也补充说明。深色小浮窗约550ms触发、15秒消失；滑条纳入提示注册。语气轻松，但实验与未证实参数、SDK限制及取值范围明确说明，不把“开最大”冒充最好。
+Professionally set buttons, drop-downs, value boxes and sliders provide specific instructions through SettingHelp.h, covering NR, SR, optical flow, frame generation, audio, protected areas, model parameters, presets, export, etc. Commonly used enhancement/playback settings and capture and PS5 connection panels on the main interface are also explained. The small dark floating window triggers in about 550ms and disappears in 15 seconds; the slider is included to prompt registration. The tone is relaxed, but the experimental and unproven parameters, SDK limitations and value ranges are clearly stated, and "maximum" is not pretended to be the best.
 
-## 代码与证据
+## Code and evidence
 
-- EnhancementSettings/ResolutionPlan/EnhanceGraphDesc增加可选顺序；EngineController负责初始、设置事务、串流尺寸变化时同步计划。
-- EnhanceGraph复用runSr逻辑，NR输入与残差按源尺寸绑定，输出合成改取后SR结果；默认路线保留。
-- SettingsWindow、AppShell、CapturePanel、RemotePlayPanel及SettingHelp.h提供开关、提示和注册。
-- PresetStore v11与迁移回归；RepairContractTests增加预览/导出尺寸边界；LivePresentationTests增加 `--nr-first` 真GPU验证。
+- EnhancementSettings/ResolutionPlan/EnhanceGraphDesc adds optional order; EngineController is responsible for initialization, setting up transactions, and synchronizing plans when the stream size changes.
+- EnhanceGraph reuses the runSr logic, NR input and residual are bound according to the source size, and the output is synthesized and changed to the SR result; the default route is retained.
+- SettingsWindow, AppShell, CapturePanel, RemotePlayPanel and SettingHelp.h provide switches, prompts and registration.
+- PresetStore v11 and migration return; RepairContractTests increases preview/export size boundaries; LivePresentationTests increases `--nr-first` Real GPU verification.
 
-构建：`out/remoteplay/build-extra-delay.cmd`，最终记录 `logs/nr-first-final2-build.log`。90项contract通过，`logs/nr-first-contract.log`。预设完整字段roundtrip及42组旧后端迁移通过，`logs/nr-first-presets-final.log`；早先测试仍断言写入版本10而失败，已更新预期11并保留 `logs/nr-first-presets.log`。
+Build:`out/remoteplay/build-extra-delay.cmd`, final record `logs/nr-first-final2-build.log`. 90 contracts passed,`logs/nr-first-contract.log`. The default complete field roundtrip and 42 groups of old backends were migrated.`logs/nr-first-presets-final.log`;earlier test still asserted write to version 10 and failed, updated to expect 11 and retained `logs/nr-first-presets.log`. 
 
-实际RTX5070测试：`veyra_live_presentation_tests.exe logs/ps5-p1-1080p30-long.mp4 logs/nr-first-integration --nr-first`，9项exit0：NR先行RTX Video SR+FG、实际NR源尺寸、4K PNG、换DLSS SR、seek、关闭低延迟恢复4K原生NR、停止。`logs/nr-first-integration/engine.log` 明确记录pipeline-order和实际Evaluate；RTX Video SR阶段样本P95约2.03ms、NR约5.88ms，不作为端到端延迟结论。实际3840×2160输出PNG已查看，非黑图，仅诊断保存允许回读。
+Actual RTX5070 test:`veyra_live_presentation_tests.exe logs/ps5-p1-1080p30-long.mp4 logs/nr-first-integration --nr-first`, 9 items exit0: NR first RTX Video SR+FG, actual NR source size, 4K PNG, change to DLSS SR, seek, turn off low latency and restore 4K native NR, stop.`logs/nr-first-integration/engine.log` Clearly record pipeline-order and actual Evaluate; RTX Video SR stage sample P95 is about 2.03ms and NR is about 5.88ms, which is not used as a conclusion on end-to-end delay. The actual 3840×2160 output PNG has been viewed, not a black image, and only diagnostic saves allow readback.
 
-统一回归 `scripts/gates/delivery.ps1 -Root $PWD -BuildDirectory out/remoteplay/product-repair -PlayerExe out/remoteplay/product-repair/veyra.exe` 48.25秒PASS，`logs/delivery/2cb7655434ef4cf6a5d71dfad282a8e4/result.json`：默认NR/NVOF/GBV/颜色/播放/图片/视频音轨导出通过。之后只补充串流动态尺寸时的路线更新及状态文案，最终重建和UI检查通过；没有用旧gate哈希冒充最终EXE哈希。
+unified return `scripts/gates/delivery.ps1 -Root $PWD -BuildDirectory out/remoteplay/product-repair -PlayerExe out/remoteplay/product-repair/veyra.exe` 48.25 seconds PASS,`logs/delivery/2cb7655434ef4cf6a5d71dfad282a8e4/result.json`: Default NR/NVOF/GBV/Color/Playback/Picture/Video Audio Track export is passed. After that, only the route update and status copy when streaming dynamic sizes were added, and the final reconstruction and UI check passed; the old gate hash was not used to pretend to be the final EXE hash.
 
-UI检查 `out/remoteplay/test-low-help.ps1` 通过，`logs/nr-first-help-ui.log`：低延迟控件存在且默认关闭，tooltip窗口存在，原模式/全屏/PS5面板与精细面板切换通过。未对每条提示逐条截图；未做真实PS5、采集卡、新路线8K或长期画质对照。本轮下一步为用户实际低延迟开关A/B验收，不发布、不上传SDK/DLL。
+UI inspection `out/remoteplay/test-low-help.ps1` pass,`logs/nr-first-help-ui.log`: Low-latency controls exist and are turned off by default, tooltip windows exist, and switching between original mode/full screen/PS5 panel and fine panel is passed. No screenshots were taken of each prompt one by one; no real PS5, capture card, new route 8K or long-term image quality comparison was done. The next step in this round is the user's actual low-latency switch A/B acceptance, and no SDK/DLL will be released or uploaded.
 
-## 悬停注册修复（2026-09-12）
-用户实测发现无说明。旧测试只确认窗口存在，未验证注册或实际弹出；当前环境完整 TOOLINFOW 大小被拒绝，工具数为0。改用兼容 V2 大小，嵌套控件直接父窗口及静态文字，失败记录日志。最终实际鼠标悬停低延迟控件，工具数103、浮窗可见，中文截图已检查。构建 logs/hover-final-build.log；悬停 logs/hover-visible-final.log 与 hover-visible.png；详见 WORKLOG 同日修复记录。未逐一截图所有设置。
+## Hover registration fix (2026-09-12)
+User testing found no explanation. The old test only confirmed that the window existed, but did not verify registration or actual popup; the current environment's full TOOLINFOW size was rejected and the number of tools was 0. Switch to compatible V2 size, nested controls directly parent windows and static text, and log failures. Finally, the actual mouse hover low-latency control, the number of tools is 103, the floating window is visible, and the Chinese screenshot has been checked. Build logs/hover-final-build.log; hover logs/hover-visible-final.log and hover-visible.png; see WORKLOG same-day repair record for details. Not screenshots of all settings one by one.

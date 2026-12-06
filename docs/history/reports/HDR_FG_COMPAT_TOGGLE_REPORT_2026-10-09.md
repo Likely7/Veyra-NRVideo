@@ -1,28 +1,28 @@
-# HDR 补帧兼容：默认关闭的设置开关
+# HDR frame generation compatibility: setting switch turned off by default
 
-用户要求将 HDR 闪黑兼容候选改为设置页开关、默认关闭。已在“设置 → 兼容”增加“HDR 补帧闪黑兼容”，保存为全局偏好 `hdrFgCompatibility`，新配置和没有该字段的旧配置均关闭。画质预设、节点和导出设置不接管这个选择。
+Users requested that the HDR flash black compatibility candidate be changed to a settings page switch and turned off by default. "HDR frame generation flash black compatibility" has been added in "Settings → Compatibility" and saved as a global preference `hdrFgCompatibility`, both new configurations and old configurations without this field are turned off. image quality presets, node and export settings do not take over this selection.
 
-## 行为与代价
+## behavior and cost
 
-默认继续直接呈现，不分配兼容合成纹理。用户开启且输出满足 NVIDIA HDR10 应用侧补帧条件时，才使用单张 GPU 合成纹理 → 交换链复制。非适用输出保留选择，实际路径不启用。使用既有 presentation revision 传递到 GPU 所属线程，允许播放中切换；仅切换时排空呈现队列，关闭后释放该纹理。切换可能短暂停顿，正常逐帧没有新增 CPU 等待、睡眠或像素回读。
+The default continues to render directly, without allocating compatible composite textures. Only when the user turns it on and the output meets the frame generation conditions on the NVIDIA HDR10 application side, a single GPU is used to synthesize the texture → swap chain copy. Non-applicable outputs remain selected and actual paths are not enabled. Use the existing presentation revision to be passed to the GPU's own thread, allowing switching during playback; only empty the rendering queue when switching, and release the texture after closing. Switching may pause briefly, but normally does not involve CPU waits, sleeps, or pixel readbacks on a frame-by-frame basis.
 
-4K 兼容纹理实际分配 33,423,360 字节（31.875 MiB），固定复用。开启后每次显示增加 GPU 图像复制与屏障，可能增加带宽、GPU 耗时及满载时的延迟；不保证零开销。分配失败或切换排空失败记录日志，effective 设置反映实际路径，保留有效呈现。没有做真实 OOM/显存压力测试。
+4K compatible textures actually allocate 33,423,360 bytes (31.875 MiB), fixed multiplexing. After being enabled, GPU image copying and barriers will be added to each display, which may increase bandwidth, GPU time-consuming, and latency at full load; zero overhead is not guaranteed. Allocation failures or switch drain failures are logged. The effective setting reflects the actual path and retains effective rendering. No real OOM/memory stress test was done.
 
-随包 Compatible/Direct 启动器改为设置私有配置中的同一个布尔值，移除环境强制；正常设置不依赖环境变量。仅原生回归保留测试覆盖变量。启动器保持原 EXE 名字和用户原配置。
+The packaged Compatible/Direct launcher instead sets the same boolean value in the private configuration, removing environment enforcement; the normal setting does not rely on environment variables. Only native regression retains test coverage variables. The launcher retains the original EXE name and user's original configuration.
 
-## 本机验证
+## native authentication
 
-RTX5070 / 616.56，普通单进程串行负载，无竞争或压力测试。缓存产品为已验 71723e0，未改缓存原件。按 Ninja 实际头依赖重新编译 13 个生产消费者及新的翻译资源，然后链接 GUI；GUI SHA256 `8f69759434fe96036d768755db3d890307321f47f188e33a40ccc9d9bbe43e00`。测试 fixture 单独重编后 native SHA256 `108e827fcace3d9d09c019ffa8dd5c3ca881f9d40a94037dc00a9e9579f3ffd6`，GUI 保持。
+RTX5070/616.56, normal single-process serial load, no contention or stress testing. The cached product is verified 71723e0, and the cached original has not been changed. Recompile 13 producers and consumers and new translation resources according to Ninja's actual header dependencies, and then link the GUI; GUI SHA256 `8f69759434fe96036d768755db3d890307321f47f188e33a40ccc9d9bbe43e00`. Test fixture is individually reprogrammed to native SHA256 `108e827fcace3d9d09c019ffa8dd5c3ca881f9d40a94037dc00a9e9579f3ffd6`, the GUI remains.
 
-- 真实 QML/bridge 五次运行：新配置关闭 → 开启保存 → 重启恢复开启 → 关闭保存 → 重启关闭；旧配置缺字段关闭；其它显示设置不擦除选择、哨兵偏好保留；英文翻译从 EXE 内新资源加载。各进程约 8 秒、exit0，无 QML 错误。测试调用真实组件 toggled 信号，不冒充人工鼠标点击。设置页稳定截图已查看，控件显示正常、默认关闭。
-- HDR DLSS 4K 交换链与 HDR VFG 4K 交换链：各 512 原帧 / 620 生成帧、94 次无损 10-bit 窗口对照，最大 RGB 码值误差 0，D3D12 错误 0。包括默认 false、启用、关闭、再次启用；窗口/全屏、resize、reset 与销毁顺序。4K 是输出缓冲验证，测试输入 640×360 P010，不宣称 4K NR 或物理 HDR 显示验收。
-- 原 HDR 直接路径对照同样 94 次无损检查误差 0，D3D12 错误 0。SDR 4X/6X/4X 分别生成 114/190/114 帧，误差 0、D3D12 错误 0，默认没有启用复制。
-- Windows PowerShell 5.1 实际 Compatible/Direct 入口各 15 秒私有配置测试，结果与原配置保护见 launcher 回执。正常 GUI 没有诊断像素探针。
+- Five runs of real QML/bridge: new configuration is closed → open and save → restart and restore on → close and save → restart and close; old configuration missing fields are closed; other display settings are not erased and selected, and sentinel preferences are retained; English translations are loaded from new resources in EXE. Approximately 8 seconds per process, exit0, no QML errors. The test calls the toggled signal of the real component and does not pretend to be a human mouse click. The stable screenshot of the settings page has been viewed. The controls are displayed normally and are turned off by default.
+- HDR DLSS 4K swap chain and HDR VFG 4K swap chain: 512 original frames / 620 generated frames each, 94 lossless 10-bit window comparisons, maximum RGB code value error 0, D3D12 error 0. Including default false, enable, close, enable again; window/full screen, resize, reset and destruction sequence. 4K is output buffer verification, test input 640×360 P010, does not claim 4K NR or physical HDR display acceptance.
+- The original HDR direct path comparison has the same 94 non-destructive inspection errors of 0 and D3D12 error of 0. SDR 4X/6X/4X generate 114/190/114 frames respectively, error 0, D3D12 error 0, replication is not enabled by default.
+- Windows PowerShell 5.1 actually performs a 15-second private configuration test on each Compatible/Direct entry. The results and original configuration protection are shown in the launcher receipt. The normal GUI does not have diagnostic pixel probes.
 
-实际命令：`py -3.11 -B scripts/acceptance/hdr-fg-toggle-build.py`，fixture 更正后仅 `--tests-only`；`hdr-fg-toggle-test.py gui <label> fresh|restore-on|restore-off|legacy|visual`，`native <label> hdr-4k|vfg-4k|sdr|direct`。构建/测试完整 argv、哈希、退出码和成功/失败原日志在 `E:/项目/Veyra/logs/hdr-fg-toggle-20261009`，构建指针在对应 reports/build-current.json。全部新产物在 E 盘；1614 项原便携母包前后逐项 SHA 相同。
+Actual command:`py -3.11 -B scripts/acceptance/hdr-fg-toggle-build.py`, after fixing the fixture only `--tests-only`; `hdr-fg-toggle-test.py gui <label> fresh|restore-on|restore-off|legacy|visual`, `native <label> hdr-4k|vfg-4k|sdr|direct`. Build/test complete argv, hash, exit code and success/failure raw logs at `E:/项目/Veyra/logs/hdr-fg-toggle-20261009`, the build pointer is in corresponding reports/build-current.json. All new products are on disk E; the 1614 items in the original portable mother package are the same SHA item by item.
 
-## 失败与边界
+## Failure and boundaries
 
-构建包装脚本初次把 `/implib:` 输出选项当输入库；之后翻译资源的 `.qt/rcc` 路径及 Windows 分隔符识别错误，均在最终链接前中止。修正后构建成功，未写缓存。原生回归新增像素检查落在 800×450 resize 窗口内，错误与 640×360 原图逐位比较而失败；将检查移到恢复相同尺寸后，仅重编测试并通过，产品 GUI 没改。首张 UI 截图拍在入场动画完成前，只能证明组件存在；补取稳定截图确认实际可见布局。没有把这些测试环境错误当现场闪黑原因。
+Building the wrapper script for the first time `/implib:` Export options when importing libraries; then translate resources `.qt/rcc` Path and Windows delimiter recognition errors, both aborted before final linking. After the correction, the build was successful and the cache was not written. The new pixel check for native regression fell within the 800×450 resize window, and the error was compared bit by bit with the 640×360 original image and failed; after moving the check to restore the same size, only the test was re-edited and passed, and the product GUI remained unchanged. The first UI screenshot is taken before the entrance animation is completed, which can only prove the existence of the components; take a stable screenshot to confirm the actual visible layout. These test environment errors are not considered as the cause of the field flashing black.
 
-HDR 闪黑根因未确认，用户 RTX5090 尚未回测本兼容候选；不能承诺开启必然解决、所有显卡通过或屏幕延迟不变。NVIDIA 持续显存增长仍未定位。BMD 另一项兼容候选的实卡黑屏和延迟仍需测试。用户已授权本地 main 整合，最终合并提交、组合构建/回归及保全结果见 docs/MERGE_MAIN_2026-10-09.md；未推送或发布新版本。
+The root cause of HDR flash blackout has not been confirmed, and the user RTX5090 has not yet back-tested this compatible candidate; we cannot promise that turning it on will definitely solve it, that all graphics cards will pass, or that the screen delay will remain unchanged. NVIDIA is still not positioned for continued graphics memory growth. BMD’s other compatible candidate, real-card black screen and lag, still needs to be tested. The user has authorized local main integration. The final merge submission, combined build/regression and preservation results can be found in docs/MERGE_MAIN_2026-10-09.md; no new version has been pushed or released.

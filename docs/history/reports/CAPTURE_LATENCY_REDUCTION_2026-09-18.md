@@ -1,74 +1,74 @@
-# 采集 DLSS 成对呈现延迟优化
+# capture DLSS paired rendering delay optimization
 
-状态：本机历史版本同参数对照、候选构建与针对性回归完成；仅确认约 2ms 软件延迟收益，偶发长帧未解决，候选不代表全面验收。基准 `410061a`，存档 `checkpoint/pre-capture-latency-reduction-20260918`，沿用隔离分支 `codex/frame-pacing-20260918`，不合并或发布。
+Status: The historical version of this machine has been compared with parameters, candidate construction and targeted regression have been completed; only about 2ms software delay benefit has been confirmed, occasional long frames have not been resolved, and the candidate does not represent full acceptance. benchmark `410061a`, archive `checkpoint/pre-capture-latency-reduction-20260918`, follow the isolation branch `codex/frame-pacing-20260918`, not merged or published.
 
-## 依据与范围
+## Basis and scope
 
-上一轮 VC-007PRO 4K30 NV12、NR 实时 1080p、DLSS 4X 实测原帧回调到呈现返回约 42.2ms；原帧就绪约 10.1ms，随后等待约 31.8ms。旧策略以源周期加基础 GPU 成本安排 B 的目标时刻。4X 的三张插值必须位于 A/B 之间且顺序呈现，不能将 B 提前插到它们前面冒充降延迟。
+In the last round of VC-007PRO 4K30 NV12, NR real-time 1080p, DLSS 4X, the measured original frame callback to rendering returned about 42.2ms; the original frame was ready for about 10.1ms, and then waited for about 31.8ms. The old strategy schedules B's target time at the source period plus the underlying GPU cost. The three interpolations of 4X must be between A/B and presented sequentially. B cannot be inserted in front of them in advance to pretend to reduce delay.
 
-本轮只优化物理采集的自有 DLSS 呈现相位。保留倍率、PTS、画质、音频和资源 fence；文件、导出、PS5 与 XeSS 提供方时序不变。
+This round only optimizes the physical capture's own DLSS rendering phase. Magnification, PTS, image quality, audio, and resource fences preserved; file, export, PS5, and XeSS provider timings unchanged.
 
-## 实现
+## accomplish
 
-从既有 CPU fence 观测取得每个已完成有效批次的 `max(ready_i - arrival_B + pts_B - pts_i)`。它是保持原子帧间隔时所需的 B 延后量；CPU 观测是保守上界，不冒充 GPU 时间戳。
+Get the statistics of each completed valid batch from existing CPU fence observations `max(ready_i - arrival_B + pts_B - pts_i)`. It is the amount of B delay required to maintain atomic frame intervals; the CPU observations are a conservative upper bound and do not pretend to be GPU timestamps.
 
-下一批提交前选择最近一秒、最多 64 批的 P95，加 1ms 唤醒余量。至少 8 个有效批次才开始缩短；每批缩短不超过 0.25ms 且不超过一个子帧间隔的 1/16，增加则立即跟随更保守的估计，最多恢复到旧策略。没有当前批次完成后重锚、隐藏降倍率、额外 fence wait 或丢帧抵债。
+Before submitting the next batch, select P95 in the latest second and up to 64 batches, plus a 1ms wake-up margin. Shortening begins after at least 8 valid batches; each batch is shortened by no more than 0.25ms and no more than 1/16 of a subframe interval, and increases are immediately followed by more conservative estimates, at most reverting to the old strategy. There is no reanchoring, hidden scaling down, extra fence waits or dropped frames after the current batch is completed.
 
-设置变更与显式排空清除估计，预热/恢复批次不训练；过期样本回到旧策略，旧呈现 generation 不参与新估计。诊断环境变量 `VEYRA_TEST_LEGACY_CAPTURE_PHASE` 仅用于同构建基线对照。
+Setting changes and explicit draining clear estimation, warm-up/recovery batches are not trained; expired samples are returned to the old strategy, and the old rendering generation does not participate in new estimation. Diagnostic environment variables `VEYRA_TEST_LEGACY_CAPTURE_PHASE` Only used for baseline comparison with the same construction.
 
-## 验收计划
+## acceptance plan
 
-单测覆盖 2X/4X/6X、缺测、慢帧、样本老化、逐步前移和重置。实际编译产品和测试程序，先短测，再固定实卡配置各 120 秒对照旧/新关闭模式与低排队，检查延迟、实际提交间隔、丢帧、补帧受限和递增延迟。只有收益与节奏证据同时成立才保留。所有运行均不超过 300 秒。
+Single test covers 2X/4X/6X, missing test, slow frame, sample aging, gradual forward and reset. Actually compile the product and test program, first perform a short test, and then fix the real card configuration for 120 seconds each to compare the old/new off mode and low queuing, check the delay, actual submission interval, dropped frames, frame generation limit and incremental delay. Only benefits and rhythm evidence are established simultaneously. All runs were 300 seconds or less.
 
-产物：构建沿用 `E:/项目/Veyra/build/frame-pacing-20260918`；本轮测试/日志分别为 `E:/项目/Veyra/tests/capture-latency-reduction-20260918`、`E:/项目/Veyra/logs/capture-latency-reduction-20260918`；临时目录沿用 `E:/项目/Veyra/tmp/frame-pacing-20260918`。不生成便携包。
+Product: Build inheritance `E:/项目/Veyra/build/frame-pacing-20260918`;The tests/logs of this round are respectively `E:/项目/Veyra/tests/capture-latency-reduction-20260918`, `E:/项目/Veyra/logs/capture-latency-reduction-20260918`;The temporary directory is inherited `E:/项目/Veyra/tmp/frame-pacing-20260918`. No portable package is generated.
 
-物理 HDMI/卡内部/USB 和显示扫描未测；场景由当前主机提供，不能把静态主界面当作快速游戏验收。
+Physical HDMI/card internal/USB and display scanning are not tested; the scene is provided by the current host, and the static main interface cannot be regarded as a quick game acceptance.
 
-## 同构建实卡对照
+## Comparison of real cards of the same construction
 
-固定 VC-007PRO 3840x2160 30fps NV12、NR 内部 1080p、DLSS 4X 输出 4K、SR 关闭、音频入口开启但输出静音，RTX 5070 / 616.56。每轮预热 10 秒再正式采样 120 秒。窗口 1280x760、显示器 2560x1440 / 100Hz、允许撕裂，与上一轮相同。旧/新使用同一二进制，仅旧组设置进程环境变量绕过相位估计。
+Fixed VC-007PRO 3840x2160 30fps NV12, NR internal 1080p, DLSS 4X output 4K, SR off, audio inlet on but output muted, RTX 5070/616.56. Each round is preheated for 10 seconds and then officially sampled for 120 seconds. Window 1280x760, Monitor 2560x1440 / 100Hz, tearing allowed, same as last round. Old/new use the same binary, only the old group sets the process environment variable to bypass phase estimation.
 
-| 指标，毫秒 | 旧策略 / 关闭 | 新策略 / 关闭 | 新策略 / 低排队 |
+| Metrics, milliseconds | old policy/closed | new policy/closed | New strategy/low queuing |
 | --- | ---: | ---: | ---: |
-| 原帧回调到 Present 返回 P50 | 42.439 | 40.233 | 40.057 |
+| Call back the original frame to Present and return P50 | 42.439 | 40.233 | 40.057 |
 | P95 | 42.788 | 40.857 | 40.427 |
 | P99 | 42.930 | 41.557 | 40.737 |
-| 最大 | 43.230 | 42.466 | 41.278 |
+| Max | 43.230 | 42.466 | 41.278 |
 
-同模式前后 P50 降低 2.206ms（5.20%）；低排队相对新关闭的差别很小，不能解释为普适模式收益。三轮 NR/FG 始终激活，正式窗新增采集 dropped、FG skipped、FG expired、command slot wait 全为 0，实际约 29.97 回调/秒、119.88 次 Present 提交/秒。100Hz 面板不会完整显示每秒 120 张画面。
+The P50 before and after the same mode is reduced by 2.206ms (5.20%); the difference between low queuing and new shutdown is very small and cannot be explained as a universal mode benefit. Three rounds of NR/FG are always activated. In the official window, the newly added capture dropped, FG skipped, FG expired, and command slot wait are all 0. The actual number is about 29.97 callbacks/second and 119.88 Present submissions/second. A 100Hz panel won't display the full 120 frames per second.
 
-旧/新关闭组的提交间隔 P01/P50/P95/P99 分别为 5.424/8.375/10.684/11.118ms 和 7.827/8.359/8.716/8.866ms；两组没有小于目标一半或大于目标 1.5 倍的间隔。新组首/末 30 秒延迟 P50 为 40.248/40.217ms，没有延迟积累。本轮观测到间隔波动缩小，不能推广为全部内容或机器都更平滑。
+The submission intervals P01/P50/P95/P99 of the old/new closed group are 5.424/8.375/10.684/11.118ms and 7.827/8.359/8.716/8.866ms respectively; there is no interval smaller than half the target or larger than 1.5 times the target for the two groups. The P50 of the first/last 30 seconds delay of the new group is 40.248/40.217ms, with no delay accumulation. The observed reduction in interval fluctuations this round cannot be generalized to smoother conditions for all content or machines.
 
-预热阶段仍有 provider warmup/跳过，正式窗开头约 0.85 秒保留既有受限标签（样本约 0.7%），正式窗没有新增跳过。未将启动标签隐藏或统计清零。
+There is still provider warmup/skipping in the warm-up phase. The existing restricted labels are retained for about 0.85 seconds at the beginning of the official window (about 0.7% of the sample). There is no new skip in the official window. The startup label is not hidden or the statistics are cleared.
 
-### 为什么没有省掉 32ms
+### Why not save 32ms
 
-原帧就绪后等待约 32ms，其中大部分是 A/B 补帧按 PTS 顺序排布的时间。第一张补帧已经拥有独立的 GPU fence，无须等第二、第三张算完。新关闭组第一张补帧就绪观察 P50 为 13.104ms、呈现为 15.222ms；再排三段约 8.34ms 后才到原帧 B，约 40.23ms。直接提前显示 B 会破坏时序，不能算同质量、同倍率的优化。
+Wait about 32ms after the original frame is ready, most of which is the time for A/B frame generation to be arranged in PTS order. The first frame generation already has an independent GPU fence, so there is no need to wait for the second and third frames to be completed. The first frame generation of the newly closed group is ready to observe. The P50 is 13.104ms, and the rendering time is 15.222ms. It takes about 8.34ms for another three segments before reaching the original frame B, which is about 40.23ms. Displaying B directly in advance will destroy the timing and cannot be considered an optimization of the same quality and magnification.
 
-用户要求保持采集方案，继续对比加入帧同步前的真实 1.4.2beta。停止 60fps/MJPEG 替代试验，移除相应测试入口。上表的“旧策略”只是在新版本中关闭相位优化，不能当作历史版本对照。
+The user requested to keep the capture plan and continue to compare the real 1.4.2beta before adding frame synchronization. Stop the 60fps/MJPEG alternative test and remove the corresponding test entry. The "old strategy" in the above table only turns off phase optimization in the new version and cannot be used as a comparison with historical versions.
 
-## 历史版本对照方法
+## Historical version comparison method
 
-从 `checkpoint/pre-frame-pacing-20260918` / `6e69eeb` 创建 `codex/beta-latency-ab-20260918`，工作区 `E:/项目/Veyra/worktrees/beta-latency-ab-20260918`。将其 `src/`、`include/` 与原始 `Veyra-1.4.2beta-source.zip` 对比，220 个源码/头文件一致（仅统一 CRLF/LF）。历史引擎保持原样，只加入共同采样程序及 CMake 测试目标。
+from `checkpoint/pre-frame-pacing-20260918` / `6e69eeb` create `codex/beta-latency-ab-20260918`, workspace `E:/项目/Veyra/worktrees/beta-latency-ab-20260918`. put it `src/`, `include/` with original `Veyra-1.4.2beta-source.zip` In comparison, 220 source code/header files are consistent (only CRLF/LF are unified). The history engine remains unchanged, with only the common sampler and CMake test targets added.
 
-两版编译同一 `CaptureLatencyComparisonTests.cpp`，复用相同 NR/FG/SR 原件与 NGX 配置，关闭逐帧详细日志。每轮预热 10 秒，正式 120 秒；固定 VC-007PRO 4K30 NV12、NR 内部 1080p、DLSS 4X、SR 关闭、WASAPI 采集且输出静音、1280x760 窗口、100Hz 显示器，默认同步关闭。通过旧版已存在的 snapshot 读取计时，每 50ms 采样，只保留原帧 Present 计数变化的快照。统计是**抽样快照分布**，不是全帧统计，也不是 HDMI 到屏幕。
+Both versions compile the same `CaptureLatencyComparisonTests.cpp`, reuse the same NR/FG/SR originals with NGX configuration, turn off frame-by-frame detailed logging. 10 seconds warmup per round, officially 120 seconds; fixed VC-007PRO 4K30 NV12, NR internal 1080p, DLSS 4X, SR off, WASAPI capture with output muted, 1280x760 window, 100Hz monitor, sync off by default. Read the timing through the old version of the existing snapshot, sample every 50ms, and only retain the snapshot of the change in the Present count of the original frame. Statistics are **sampled snapshot distribution**, not full frame statistics, nor HDMI to screen.
 
-三组分别为历史 beta、新版同步关闭且绕过本轮相位优化、新版同步关闭且启用相位优化。最后重复历史 beta 检查顺序/负载漂移。此对照使用历史源码重新编译的产品引擎，不冒充原便携 GUI 二进制的外部端到端测量。
+The three groups are historical beta, new version synchronization is turned off and phase optimization is bypassed, and new version synchronization is turned off and phase optimization is enabled. Finally repeat historical beta to check sequence/load drift. This comparison uses the production engine recompiled from historical source code and does not pretend to be an external end-to-end measurement of the original portable GUI binary.
 
-历史构建：`E:/项目/Veyra/build/beta-latency-ab-20260918`；证据：`E:/项目/Veyra/tests/beta-latency-ab-20260918`；临时：`E:/项目/Veyra/tmp/beta-latency-ab-20260918`；构建日志仍在本轮 `logs/capture-latency-reduction-20260918`。第一次启动缺少新测试目标的 PresentBlit shader 依赖和本地 NGX 配置，失败证据保留于 `beta120`；补齐测试目标依赖与配置后重新开始，失败启动不参与正式结果。
+Historical construction:`E:/项目/Veyra/build/beta-latency-ab-20260918`;evidence:`E:/项目/Veyra/tests/beta-latency-ab-20260918`;temporary:`E:/项目/Veyra/tmp/beta-latency-ab-20260918`;The build log is still in this round `logs/capture-latency-reduction-20260918`. The first launch is missing the PresentBlit shader dependencies and local NGX configuration of the new test target, and evidence of failure remains in `beta120`; Complete the test target dependencies and configuration and then restart. Failure to start will not participate in the official results.
 
-### 执行命令
+### execute command
 
-在历史工作区执行：
+Execute in the history workspace:
 
 ```powershell
-./scripts/build-isolated.ps1 -Root . -BuildDirectory E:/项目/Veyra/build/beta-latency-ab-20260918 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/beta-latency-ab-20260918 -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests
+./scripts/build-isolated.ps1 -Root. -BuildDirectory E:/项目/Veyra/build/beta-latency-ab-20260918 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/beta-latency-ab-20260918 -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests
 ```
 
-在当前工作区执行：
+Execute in the current workspace:
 
 ```powershell
-./scripts/build-isolated.ps1 -Root . -BuildDirectory E:/项目/Veyra/build/frame-pacing-20260918 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/frame-pacing-20260918 -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests,veyra_presentation_pacing_tests
+./scripts/build-isolated.ps1 -Root. -BuildDirectory E:/项目/Veyra/build/frame-pacing-20260918 -DependencyCache E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt -TempDirectory E:/项目/Veyra/tmp/frame-pacing-20260918 -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests,veyra_presentation_pacing_tests
 ./scripts/test-capture-version-comparison.ps1 -Build E:/项目/Veyra/build/beta-latency-ab-20260918 -Name beta-a120
 ./scripts/test-capture-version-comparison.ps1 -Build E:/项目/Veyra/build/frame-pacing-20260918 -Name current-off120 -LegacyPhase
 ./scripts/test-capture-version-comparison.ps1 -Build E:/项目/Veyra/build/frame-pacing-20260918 -Name candidate120
@@ -76,54 +76,54 @@
 python scripts/acceptance/analyze-capture-version-comparison.py E:/项目/Veyra/tests/beta-latency-ab-20260918 beta-a120 current-off120 candidate120 beta-b120
 ```
 
-共同测试源 SHA256：`129F56C6EC5B705BBF95CC6C76D1E6BE3CDB474568A291D22905E56F9BC2B9B1`。源码审计和运行库身份分别保存于 `source-audit.json`、`runtime-identities.json`。旧引擎新增测试 target 包含独立 PresentBlit shader 依赖；NVIDIA/AMD/Intel 目录复用已批准运行库，根目录 FFmpeg DLL 沿用当前已打补丁依赖，本地 `ngx-local.json` 同源复制。没有读取或覆盖用户 UI 偏好。
+Common test source SHA256:`129F56C6EC5B705BBF95CC6C76D1E6BE3CDB474568A291D22905E56F9BC2B9B1`. Source code audit and runtime identity are stored in `source-audit.json`, `runtime-identities.json`. The new test target for the old engine contains independent PresentBlit shader dependencies; NVIDIA/AMD/Intel directories reuse approved runtime libraries, and the root directory FFmpeg DLL inherits the currently patched dependencies, local `ngx-local.json` Homologous replication. No user UI preferences are read or overwritten.
 
-### 已完成恢复回归
+### Recovery completed
 
-本轮 `recovery/result.txt`：实卡注入 80ms 工作延迟后报告 mailbox 丢帧，撤销后恢复 NR/完整补帧且没有持续积累延迟；暂停/恢复、2X→6X→4X 均恢复真实 NR/FG，正常停止。单测覆盖相位范围/过期/重置，`unit.log` PASS；修复契约 `contracts.log` 205 项 0 失败。RTX 30/40 未在本轮执行，不以 5070 结果代替。
+This round `recovery/result.txt`: Real card injection reports mailbox dropped frames after 80ms work delay, and restores NR/complete frame generation after cancellation without continuous accumulated delay; pause/resume, 2X→6X→4X all restore real NR/FG, and stop normally. Single measurement covers phase range/expiration/reset,`unit.log` PASS; Repair Contract `contracts.log` 205 items 0 failed. RTX 30/40 was not executed in this round and is not replaced with 5070 results.
 
-## 历史对照结果
+## Historical comparison results
 
-实际顺序为旧 beta A → 新版关闭且禁用相位优化 → 新版关闭且启用相位优化 → 旧 beta B。四轮均预热后正式运行 120 秒并 exit0，NR 与 DLSS4X 全程激活。软件回调约 29.97fps，提交读数中位数 120fps；不代表 100Hz 面板显示 120fps。
+The actual sequence is old beta A → new version turned off and phase optimization disabled → new version turned off and phase optimization enabled → old beta B. After all four rounds are warmed up, it officially runs for 120 seconds and exits 0. NR and DLSS4X are fully activated. Software callback is around 29.97fps, with a median submission reading of 120fps; does not represent a 100Hz panel showing 120fps.
 
-| 抽样软件延迟，ms | 旧 beta A | 新版关闭/未优化 | 新版关闭/优化候选 | 旧 beta B |
+| Sampling software delay, ms | old beta A | The new version is closed/not optimized | New version closed/optimization candidate | old beta B |
 | --- | ---: | ---: | ---: | ---: |
 | P50 | 42.578 | 42.631 | 40.496 | 42.683 |
 | P95 | 43.412 | 43.503 | 42.829 | 43.392 |
 | P99 | 45.179 | 44.171 | 43.662 | 44.437 |
-| 最大 | 317.326 | 172.015 | 56.673 | 45.045 |
-| 首 30 秒中位数 | 42.523 | 42.480 | 40.574 | 42.485 |
-| 末 30 秒中位数 | 42.808 | 43.245 | 40.452 | 43.027 |
-| 正式窗新增采集丢帧 | 23 | 5 | 0 | 0 |
-| 正式窗新增 FG 提前跳过 | 3 | 0 | 0 | 0 |
-| 正式窗新增生成帧过期 | 18 | 5 | 8 | 4 |
-| command slot 等待 | 0 | 0 | 0 | 0 |
+| Max | 317.326 | 172.015 | 56.673 | 45.045 |
+| Median first 30 seconds | 42.523 | 42.480 | 40.574 | 42.485 |
+| Median last 30 seconds | 42.808 | 43.245 | 40.452 | 43.027 |
+| Added capture dropped frames to the official window | 23 | 5 | 0 | 0 |
+| Added FG in the official window and skipped it in advance | 3 | 0 | 0 | 0 |
+| Formal window new generation frame expires | 18 | 5 | 8 | 4 |
+| command slot wait | 0 | 0 | 0 | 0 |
 
-结论：**新版关闭模式的软件延迟落在两次旧 beta 中位数之间，未测出新增帧同步带来的明显基础延迟回归。** 优化候选比新版未优化下降 2.135ms（5.01%），与本轮前一组逐帧日志对照的约 2.2ms 收益一致。没有改变分辨率、采集格式、倍率或 NR 档位。
+Conclusion: **The software latency of the new version of off mode falls between the two old beta medians, and no obvious basic latency regression caused by the new frame synchronization has been measured. ** The optimization candidate is 2.135ms (5.01%) lower than the new version without optimization, which is consistent with the approximately 2.2ms gain in the previous set of frame-by-frame log comparisons in this round. No changes to resolution, capture format, magnification or NR levels.
 
-尾部不能省略：旧 beta A 正式窗约 87.5/87.8/92.4 秒出现丢帧与 276–317ms 延迟；旧 beta B 没有重现同级尖峰。新版未优化也有 172ms 抽样尖峰。优化候选仍过期 8 张生成帧，不能宣称消除了卡顿，也不能凭单轮更小的最大值断言稳定性修复成功。本机存在其他运行中的应用，未关闭用户进程；缺少系统级调度跟踪，无法把尖峰武断归因于应用、驱动或外部负载。受限状态的快照比例依次为 1.483%/0.719%/0.718%/0.719%，含正式窗开头继承的预热标签；各计数增量如实保留。
+The tail cannot be omitted: the old beta A official window has dropped frames and 276–317ms delay in about 87.5/87.8/92.4 seconds; the old beta B does not reproduce the same level spike. The new version also has a 172ms sampling spike without optimization. The optimization candidate is still 8 frames out of date, so we cannot claim to have eliminated stutter, nor can we claim that the stability fix was successful based on a single round of smaller maximums. There are other running applications on this machine, and the user process has not been closed; there is a lack of system-level scheduling tracking, and the spike cannot be arbitrarily attributed to applications, drivers, or external loads. The proportion of snapshots in the restricted state is 1.483%/0.719%/0.718%/0.719%, including the warm-up tag inherited from the beginning of the official window; each count increment is retained faithfully.
 
-### 阶段交叉核对
+### stage cross checking
 
-以下是旧版已有 rolling-mean 指标的快照中位数，不是逐帧阶段总和，也不与前一组完整日志统计混用：
+Here is the snapshot median of the legacy rolling-mean metric, not a frame-by-frame stage sum, nor mixed with the previous set of full log statistics:
 
-| 阶段，ms | 旧 beta A | 新版关闭/未优化 | 优化候选 | 旧 beta B |
+| Stage, ms | old beta A | The new version is closed/not optimized | Optimization candidates | old beta B |
 | --- | ---: | ---: | ---: | ---: |
-| 回调到 read | 1.066 | 1.047 | 1.098 | 1.038 |
-| GPU 颜色/上传 | 0.193 | 0.196 | 0.193 | 0.195 |
-| GPU 光流 | 1.064 | 1.070 | 1.083 | 1.089 |
+| callback to read | 1.066 | 1.047 | 1.098 | 1.038 |
+| GPU Color/Upload | 0.193 | 0.196 | 0.193 | 0.195 |
+| GPU optical flow | 1.064 | 1.070 | 1.083 | 1.089 |
 | GPU NR | 6.270 | 6.297 | 6.296 | 6.292 |
-| GPU 残差合成 | 0.258 | 0.262 | 0.262 | 0.271 |
-| GPU FG 批次 | 5.836 | 5.904 | 6.137 | 6.138 |
-| 增强阶段区间 | 13.425 | 13.507 | 13.770 | 13.787 |
-| 每次呈现 CPU 服务 | 0.268 | 0.246 | 0.251 | 0.254 |
+| GPU residual synthesis | 0.258 | 0.262 | 0.262 | 0.271 |
+| GPU FG batch | 5.836 | 5.904 | 6.137 | 6.138 |
+| Enhancement phase interval | 13.425 | 13.507 | 13.770 | 13.787 |
+| Render per CPU service | 0.268 | 0.246 | 0.251 | 0.254 |
 
-NV12 为原生像素输入，无 H.264/HEVC/MJPEG 压缩解码。旧版已有 `capture-pair` 时序与 A/B 插帧排布，约 42ms 不由新选项凭空产生；优化来自减少保守呈现余量，GPU 运算没有更快。CPU/GPU 异步重叠、三张生成帧与原帧按 PTS 排布，这些阶段不可简单相加为物理总延迟。
+NV12 is native pixel input without H.264/HEVC/MJPEG compression decoding. The old version already exists `capture-pair` Timing and A/B frame interpolation arrangement, about 42ms is not generated out of thin air by new options; the optimization comes from reducing conservative rendering margins, and GPU operations are not faster. CPU/GPU asynchronous overlap, three generated frames and original frames are arranged according to PTS. These stages cannot be simply added to the total physical delay.
 
-四轮日志均真实创建 NR Feature18 与 DLSSG，Create 返回 `0x1 seh=0`；DLSSG warm-up Evaluate `ok=1 result=0x1`，后续 NR/FG 计数持续增加，正式运行无 ERROR。详细 Evaluate 逐帧输出在本次历史 A/B 统一关闭，不能编造逐帧返回码证据；前述同构建详细日志保留。
+All four rounds of logs are actually created. NR Feature18 and DLSSG, Create returns `0x1 seh=0`; DLSSG warm-up Evaluate `ok=1 result=0x1`, the subsequent NR/FG count continues to increase, and there is no ERROR in official operation. Detailed Evaluate frame-by-frame output is turned off uniformly in this history A/B, and frame-by-frame return code evidence cannot be fabricated; the above is the same as the construction of detailed logs.
 
-## 交付与边界
+## Delivery and boundaries
 
-产品引擎修改为 `LivePairLatency.h` 与 `EngineController.cpp`；单测/恢复场景、共用历史对照探针、CMake 目标、两个分析脚本和对照启动脚本负责验收，文档更新到 WORKLOG/CURRENT_STATUS。本轮产品构建记录 `build.log`，共同探针构建 `build-current-ab.log`、`build-beta-ab.log`、`build-beta-ab-repair.log`，结果 CSV/JSON、失败启动与四轮日志均保留。未新增 SDK/运行库到 Git；未打包、合并、推送或发布，原 beta 包未改。
+The product engine is modified to `LivePairLatency.h` and `EngineController.cpp`; Single test/recovery scenario, shared historical comparison probe, CMake target, two analysis scripts and comparison startup script are responsible for acceptance, and the document is updated to WORKLOG/CURRENT_STATUS. This round of product construction records `build.log`, common probe construction `build-current-ab.log`, `build-beta-ab.log`, `build-beta-ab-repair.log`, the result CSV/JSON, failed startup and four-round logs are retained. No SDK/runtime library has been added to Git; it has not been packaged, merged, pushed or released, and the original beta package has not been changed.
 
-这里只完成采集 callback→软件 Present 返回比较；卡内部/USB 前半段、Present 后显示队列和扫描均未测，因此不能排除用户体感在未测阶段的差异。下一项唯一任务是对偶发长帧作同源可重复归因，并补齐实际屏幕端对照，不能用改采集格式替代。
+Only the capture callback→software Present return comparison is completed here; the internal card/USB first half, the display queue after Present, and scanning have not been tested, so the difference in user somatosensory in the untested stage cannot be ruled out. The only next task is to make repeatable attribution of the same origin to occasional long frames and complete the actual screen-side comparison, which cannot be replaced by changing the capture format.

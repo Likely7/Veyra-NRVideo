@@ -1,220 +1,220 @@
-# P2：NR 多层与旧链兼容执行记录
+# P2: NR multi-layer execution record compatible with old chains
 
-## 当前结果：P2非防闪切片已验收，防闪延期（2026-09-27）
+## Current results: P2 non-anti-flash slices have been accepted, anti-flash extension (2026-09-27)
 
-- 本轮交付：1–4层NR各自显示/启停/编辑/复制/删除；模型6项、残差5项及实验参数入口可达；每层内部尺寸独立，新建默认1080p。六档沿用1.4.4枚举，不放大小输入，不改变最终输出尺寸。肤质参数只允许未指定(-1)或自定义0–2，不再产生非法(-1,0)值。
-- 尺寸已进入每层settings、EffectChain、GraphDescription、NR实际纹理/NGX调用、尺寸重建及motion适配，不是把全局控件重复显示。光流仍共享计算；运行时选择和NR/SR顺序仍按既有全层合同。未修改本轮防闪shader、解码、音频、采集或Present链路。
-- 保存合同：PresetStore v23保存多层参数/启停/尺寸并保留多调色；旧flat配置保留明确全局nrPolicy；PresetLibrary v3保存逐节点尺寸并保留v2颜色。旧library v1/v2没有保存的尺寸只能默认1080p，不能声称恢复不存在的数据。复制继承原层尺寸。
-- 最新独立候选：`E:/项目/Veyra/tests/p2-nr-ui-resolution-20260927/final-candidate/veyra_qml_ui.exe`；EXE SHA256=`967e2f0cf3e18f2dbd010f99dba5f2d4e81f39eca2dd0e559368e2a16de7f8d7`。用户正在试用的temporal候选、其数据目录和原桌面checkout未替换。
+- This round of delivery: 1–4 layers of NR can be displayed/started/stopped/edited/copied/delete respectively; 6 model items, 5 residual items, and experimental parameter entrances are accessible; the internal dimensions of each layer are independent, and the new default is 1080p. The sixth gear follows the 1.4.4 enumeration, does not amplify the input size, and does not change the final output size. The skin parameter only allows unspecified (-1) or customized 0–2, and no longer produces illegal (-1,0) values.
+- The size has been included in each layer's settings, EffectChain, GraphDescription, NR actual texture/NGX call, size reconstruction and motion adaptation, instead of displaying the global control repeatedly. Optical flow still shares calculations; runtime selection and NR/SR order still follow the existing full-layer contract. The anti-flicker shader, decoding, audio, capture or Present links of this round have not been modified.
+- Save contract: PresetStore v23 saves multi-layer parameters/start/stop/size and retains multiple colors; the old flat configuration retains the clear global nrPolicy; PresetLibrary v3 saves node-by-node dimensions and retains v2 colors. The size that is not saved in the old library v1/v2 can only default to 1080p, and it cannot claim to recover non-existent data. The copy inherits the dimensions of the original layer.
+- Latest independent candidates:`E:/项目/Veyra/tests/p2-nr-ui-resolution-20260927/final-candidate/veyra_qml_ui.exe`; EXE SHA256=`967e2f0cf3e18f2dbd010f99dba5f2d4e81f39eca2dd0e559368e2a16de7f8d7`. The temporal candidate that the user is trying out, its data directory, and the original desktop checkout are not replaced.
 
-### 本轮实际证据
+### Actual evidence for this round
 
-所有编号来自`E:/项目/Veyra/logs/p2-nr-ui-resolution-20260927/commands.json`，失败记录保留，不把单项成功扩展为全部画质/硬件验收。
+All numbers come from`E:/项目/Veyra/logs/p2-nr-ui-resolution-20260927/commands.json`, failure records are retained, and single success is not expanded to all image quality/hardware acceptance.
 
-| 证据 | 结果与边界 |
+| evidence | results and boundaries |
 | --- | --- |
-| 002/006/010/021 构建 | UI、QuickTest、EffectChain/两类预设测试及GPU probe构建通过；021为最终增量构建 |
-| 003–005 数据单元测试 | 六档映射、默认值、四层尺寸、尺寸重建、旧配置迁移、复制保存及4K离线完整尺寸合同通过 |
-| 014–016 三组真实GPU | 四层混合尺寸、NR先行、SR先行均8帧；4独立参数/代理/输出，32次NR Evaluate，共享光流、逐次纹理尺寸及同帧层间零差异断言通过，debugErrors=0 |
-| 018/024 Qt Quick | 生产NrLayerCard控件、fixture数据；鼠标下拉/滑条、全部参数入口、独立索引和展开状态：11 passed / 0 failed；这部分不冒称引擎测试 |
-| 020 真实播放器 | 独立数据目录，真实鼠标修改第1层且选中索引故意指向第4层，确保不串层；实际尺寸选择、复制/删除/旁路、保存及第二进程重启恢复通过。`real-player-v2/result.json`为success=true、main_restored=true |
-| 025/026 离线GPU尺寸 | exportJob/stillImage各8帧，四层实际内部尺寸保持完整1920×1080；不是完整NVENC文件导出或4K实机导出验收 |
-| 027 单层结构回归 | 8帧/8次Evaluate、共享光流、实际纹理尺寸、debugErrors=0；不替代单层性能或视觉验收 |
+| 002/006/010/021 Build | UI, QuickTest, EffectChain/two types of preset tests and GPU probe build passed; 021 is the final incremental build |
+| 003–005 Data Unit Test | Six-level mapping, default value, four-layer size, size reconstruction, old configuration migration, copy save and 4K offline full size contract approval |
+| 014–016 Three sets of real GPUs | Four layers of mixed size, NR first, SR first, 8 frames each; 4 independent parameters/agent/output, 32 NR Evaluate, shared optical flow, successive texture size and zero difference assertion between layers in the same frame passed, debugErrors=0 |
+| 018/024 Qt Quick | Produce NrLayerCard control, fixture data; mouse drop-down/slider, all parameter entries, independent index and expansion status: 11 passed / 0 failed; this part does not pretend to be engine testing |
+| 020 real player | Independent data directory, the real mouse modifies the first layer and the selected index deliberately points to the fourth layer to ensure that there is no layer aliasing; actual size selection, copy/delete/bypass, save and second process restart recovery pass.`real-player-v2/result.json`For success=true, main_restored=true |
+| 025/026 Offline GPU size | exportJob/stillImage has 8 frames each, and the actual internal size of the four layers remains intact at 1920×1080; it is not a complete NVENC file export or 4K real machine export acceptance |
+| 027 Single-layer structure regression | 8 frames/8 Evaluate, shared optical flow, actual texture size, debugErrors=0; does not replace single-layer performance or visual acceptance |
 
-### 本轮失败归因与收口限制
+### Failure attribution and closing restrictions of this round
 
-- 最初构建请求了不存在的`veyra_export_worker` target，纠正目标列表；Qt测试类型注册与布局屏障问题在测试侧修复，保留原断言，使用`waitForPolish`等待真实布局；真实播放器脚本首轮因CRLF导致测试import未注入，脚本修正后通过，产品Main.qml没有修改。
-- 023干净staging控件测试失败查明是构建目录残留旧ProPage：CMake只在UI target链接后的POST_BUILD复制QML，单改QML不会触发复制；stage再从build/qml拷贝。按源码同步本轮build及final候选后，024原测试通过，未放宽断言；旧新SHA见`final-qml-sync.json`。本轮未改CMake或stage脚本。后续每次staging必须显式同步源码QML并逐文件验hash，不能仅凭增量build成功认为界面最新。
-- 真实播放器退出日志仍有`core-host: destroying leaked parameter block at shutdown`；旧`p2-nr-temporal-repair-20260927/qml-interaction-v2/engine.log:183,279`已有同文警告。本轮未修复该所有权诊断，不声称零warning，也不能仅据该文案推定新增GPU泄漏。
-- **防闪按用户要求延期，不修改其算法、不重置原两次修复计数、不宣称画质通过。节点无法点入、列表/节点隔离与节点执行仍属P3前置未完成；17屏/42动效完整还原属P5未验。** 本轮测试不代表长稳、其他显卡、实屏HDR或4层60fps通过，完整P2/2.0.0不标全完成。
-- 非防闪目标到此收口，后续不自动重开循环、不自动推进P3；无commit/tag/merge/push/Release或删除旧UI。下方保留本轮开工与此前阶段记录；其中“未实现/只登记”不再代表当前非防闪功能状态。
+- The initial build requested a non-existent`veyra_export_worker` target, correct the target list; Qt test type registration and layout barrier issues are fixed on the test side, retain the original assertion, use`waitForPolish`Waiting for the real layout; the test import of the real player script was not injected in the first round due to CRLF. The script passed after correction, and the product Main.qml was not modified.
+- 023 The clean staging control test failed and it was found that the old ProPage was left in the build directory: CMake only copies QML in POST_BUILD after the UI target link. Changing QML alone will not trigger copying; the stage is copied from build/qml. After synchronizing this round of build and final candidates according to the source code, the original test of 024 passed without relaxing the assertion; see the old and new SHA`final-qml-sync.json`. The CMake or stage scripts have not been changed in this round. Each subsequent staging must explicitly synchronize the source code QML and verify the hash file by file. The interface cannot be considered the latest based on the success of the incremental build.
+- The real player exit log still exists`core-host: destroying leaked parameter block at shutdown`;old`p2-nr-temporal-repair-20260927/qml-interaction-v2/engine.log:183,279`Already have the same warning. This ownership diagnosis has not been fixed in this round, it does not claim a zero warning, and it cannot be inferred that a new GPU leak has been added based on this copy alone.
+- **Anti-flash is extended at the request of the user, without modifying its algorithm, not resetting the original two-time repair count, and not declaring that the image quality has passed. Nodes cannot be clicked, list/node isolation and node execution are still pending for P3 pre-production; the complete restoration of 17 screens/42 motion effects is pending for P5. ** This round of testing does not mean that Changsheng, other graphics cards, real-screen HDR or 4-layer 60fps have passed, and the complete P2/2.0.0 does not meet the standards.
+- The non-anti-flash target ends here, and the cycle will not be automatically reopened or P3 will be automatically advanced in the future; there is no commit/tag/merge/push/Release or deletion of the old UI. The records of this round of construction and previous stages are retained below; among them, "not implemented/registered only" no longer represents the current non-anti-flash function status.
 
-## 本轮开工范围（历史记录）
+## Scope of construction in this round (historical record)
 
-- 用户本轮明确开启目标完成P2剩余项，防闪延期。本节覆盖下方历史“仅登记尺寸接口缺口、不施工”的状态；只为本切片必要接口解除冻结，不进入P3/R5.4/R5.5。
-- 顺序：逐层尺寸与预设合同→分层完整参数界面→定向构建/数据与GPU/控件交互回归→独立候选和证据收口。不修改正在手测的candidate-v2；防闪代码/既有两次修复计数冻结。
-- 旧guard通过后保存25个许可路径的写前文件及新的独立baseline：`E:/项目/Veyra/archives/p2-nr-ui-resolution-20260927/scope-baseline.json`，SHA256=`7a3f811468e76b545a6e88284f14953e4a7da75e71f757c3ebfe9e9d39e781ce`。沿用原guard实现，不改旧baseline或guard，不放开source/decode/audio/FG/shaders。
-- 产物限定 `E:/项目/Veyra/{tests,logs,tmp,archives}/p2-nr-ui-resolution-20260927`；复用 `E:/项目/Veyra/build/p2-nr-20260927`，测试≤300秒/构建≤900秒，源码前后身份与候选分别记录。
+- The user clearly starts the goal in this round to complete the remaining items of P2 and prevent flash extension. This section covers the status of "Only registration of size interface gaps, no construction" in the history below; only the necessary interfaces for this slice are unfrozen and do not enter P3/R5.4/R5.5.
+- Sequence: layer-by-layer size and preset contract → layered complete parameter interface → directional construction/regression of data and GPU/control interaction → independent candidate and evidence closure. Do not modify candidate-v2 that is being tested manually; anti-flash code/existing two repair counts are frozen.
+- After the old guard passes, the pre-write files of 25 permission paths and the new independent baseline are saved:`E:/项目/Veyra/archives/p2-nr-ui-resolution-20260927/scope-baseline.json`, SHA256=`7a3f811468e76b545a6e88284f14953e4a7da75e71f757c3ebfe9e9d39e781ce`. Use the original guard implementation, do not change the old baseline or guard, and do not release source/decode/audio/FG/shaders.
+- Product restrictions `E:/项目/Veyra/{tests,logs,tmp,archives}/p2-nr-ui-resolution-20260927`;Reuse `E:/项目/Veyra/build/p2-nr-20260927`, test ≤ 300 seconds / build ≤ 900 seconds, the identities and candidates before and after the source code are recorded separately.
 
-## 2026-09-27 用户追加：NR处理分辨率放入每个实例参数
+## 2026-09-27 User added: NR processing resolution is put into each instance parameter
 
-- 用户要求：处理分辨率并入单个 NR 的参数，默认 1080p 内部处理，可选范围与 1.4.4 一致；列表各层及后续节点参数面板使用同一合同。这是本轮分层整改的必需项，不归为纯视觉润色。
-- 已核对标签 `v1.4.4` 的 `apps/veyra/SettingsWindow.cpp:1309`：选项为“1080p NR · 实时默认”“原生NR · 高性能成本”“480p NR”“720p NR”“900p NR”“1440p NR”。展示可按 480/720/900/1080/1440/原生排列，必须保持旧枚举映射：Realtime=0、Native=1、P480=2、P720=3、P900=4、P1440=5；不得按新显示顺序直接写旧枚举。
-- 标签 `v1.4.4` 的 `include/veyra/pipeline/ResolutionPlan.h:12–15,31–52` 定义真实语义：1080p 是内部尺寸上限（1920×1080 包围框），保留比例且不因选择档位而强制放大小输入；其他 p 档同理。原生指对应链位置的未降采样尺寸，不固定冒充 4K。NR 内部尺寸与最终输出/SR目标尺寸分开显示和保存。
-- 每个新建 NR 层默认 Realtime/1080p；修改只影响选中层。复制继承被复制层的档位，不重置为默认；切换选层、删除邻层、保存/重开和列表/节点状态恢复不能串层。已有明确配置保留；旧预设只有全局 nrPolicy 时须显式迁移到原有层，没有保存值才使用 1080p 默认，不静默覆盖用户的原生或其他档位。
-- 沿用 1.4.4 的预览/导出边界：预览内部降采样不得偷偷限制图片处理及最终视频导出的完整处理尺寸，不改变输出分辨率；导出例外要在控件说明中写清楚。
-- **现状与接口缺口（未实现）**：当前 `EnhancementSettings::nrPolicy` 是全局字段，`ChainNrParams`/`NrLayerSettings` 没有每层 size policy；`describeStages()` 只产出一组 `desc.nrWidth/nrHeight`，`describeNrLayers()` 未传递每层尺寸。QML bridge 也没有对应的逐层分辨率属性。仅把全局控件摆进每层卡片会制造假独立，禁止这样交付。当前只登记该缺口，按 UI-only 的接口边界停止产品写入，不擅自修改引擎/管线或扩大旧 guard。
-- 最小实现切片应覆盖：每层参数→bridge→链描述→各 NR 实例尺寸→实际纹理/历史资源→预设迁移。修改尺寸须正确重建及 reset 受影响的实例和依赖历史，同时保留其他层的参数；不借此更换播放/解码/呈现链路。实际实施前依当时有效范围建立独立增量 baseline，旧保护记录不改写。
-- 验收：新建层默认1080p、六档及原生映射、四层不同档位的真实内部尺寸/输出尺寸、鼠标选层与修改、复制删除不串层、保存重开/旧预设迁移、低延迟前后顺序和导出完整尺寸。UI文本变化或直调 setter 不等于真实分辨率已改变；未经实际执行不打勾。
-- 本次仅完成旧版核对和需求/缺口入档，未修改产品代码、构建或替换手测候选，不声称该控件已可用。
+- User requirements: The processing resolution is incorporated into the parameters of a single NR, the default is 1080p internal processing, the optional range is consistent with 1.4.4; each layer of the list and subsequent node parameter panels use the same contract. This is a necessary item for this round of layered rectification and is not classified as purely visual polish.
+- Checked tags `v1.4.4` of `apps/veyra/SettingsWindow.cpp:1309`: Options are "1080p NR · Live Default" "Native NR · High Performance Cost" "480p NR" "720p NR" "900p NR" "1440p NR". The display can be arranged according to 480/720/900/1080/1440/Native, and the old enumeration mapping must be maintained: Realtime=0, Native=1, P480=2, P720=3, P900=4, P1440=5; the old enumeration cannot be written directly in the new display order.
+- Label `v1.4.4` of `include/veyra/pipeline/ResolutionPlan.h:12–15,31–52` Define real semantics: 1080p is the upper limit of the internal size (1920×1080 bounding box), retains the proportion and does not force small input to be enlarged due to the selected gear; the same is true for other p gears. Native refers to the undownsampled size of the corresponding chain position, which is not fixed to pretend to be 4K. NR internal dimensions are displayed and saved separately from final output/SR target dimensions.
+- Each new NR layer defaults to Realtime/1080p; modifications only affect the selected layer. Copying inherits the gear of the copied layer and does not reset it to the default; switching selected layers, deleting adjacent layers, saving/reopening and list/node status restoration cannot link layers. Explicit configurations have been retained; old defaults must be explicitly migrated to the original layer only when the global nrPolicy is used. If there is no saved value, the 1080p default will be used, and the user's native or other gears will not be silently overwritten.
+- Inherit the preview/export boundary of 1.4.4: downsampling within the preview must not secretly limit the complete processing size of image processing and final video export, without changing the output resolution; export exceptions must be clearly written in the control description.
+- **Current status and interface gaps (not implemented)**: Current `EnhancementSettings::nrPolicy` is a global field,`ChainNrParams`/`NrLayerSettings` There is no per-layer size policy;`describeStages()` Only one group is produced `desc.nrWidth/nrHeight`, `describeNrLayers()` Per-layer dimensions not passed. QML bridge also has no corresponding layer-by-layer resolution attribute. Simply placing global controls into each layer of cards creates false independence and prohibits such delivery. Currently, only the gap is registered, product writing is stopped according to UI-only interface boundaries, and the engine/pipeline is not modified without authorization or the old guard is expanded.
+- The minimum implementation slice should cover: each layer parameters → bridge → chain description → each NR instance size → actual texture/history resources → preset migration. Modifying the size must correctly rebuild and reset the affected instances and dependency history, while retaining the parameters of other layers; it does not replace the playback/decoding/rendering link. Before actual implementation, an independent incremental baseline will be established based on the valid range at that time, and the old protection records will not be overwritten.
+- Acceptance: Default 1080p for new layers, six gears and native mapping, real internal size/output size of four layers at different gears, mouse selection and modification of layers, copy and delete without stringing layers, save and reopen/migrate old defaults, low latency before and after sequence and export full size. UI text changes or direct setter adjustments do not mean that the actual resolution has changed; do not check the box without actual implementation.
+- This time, only the old version verification and requirement/gap filing have been completed. The product code has not been modified, the hand test candidate has been built or replaced, and the control is not claimed to be available.
 
-## 2026-09-27 用户补充：节点入口与列表修复必须一起对齐
+## 2026-09-27 User supplement: Node entry and list repair must be aligned together
 
-- 用户反馈节点面板点不进去。该项是功能可达性缺口，不归为 P5 纯视觉问题，也不能因为节点执行属于 P3 而漏记。
-- 静态接线：`ProPage.qml` 的节点按钮调用本页 `switchDialog.open()`，确认后才请求换页；按钮没有显式禁用。此处 Controls `Dialog` 未像既有 `DialogHost` 面板一样声明 `videoCover`，而 `apps/veyra-qml/main.cpp` 的原生视频避让依赖该标记，因此存在被原生视频遮挡的接线缺口。尚未通过运行时点击/几何确认它就是本次“点不进去”的唯一原因。
-- 未闭环：`Main.qml` 换页只同步 `currentPage`，`NodePage.qml` 直接消费 `veyra.chain`；`setNodeMode` 当前只改 mode 并通知，没有在该切换路径上保存恢复两套模式状态。不能把换页或弹窗文案当成独立节点执行链已经实现。
-- P2 列表修复必须核对节点面板可共用的参数定义、范围、默认值、启用状态和选层语义。四层各自可辨认；复制/删除后的选中对象不串层。不另做一套节点 NR 参数，不把数组下标当跨删除/模式切换的持久身份。新增身份/模式快照接口若缺失，登记 P3，不在当前改执行器。
-- P3 增加入口与模式隔离前置关：真实鼠标打开确认框（有视频/无视频）、取消不变、确认进入正确页面、选节点打开对应参数、返回列表恢复原设置；失败明确反馈且不串改列表。独立模式与真实执行合同具备后才能标节点可用，禁止只放开入口制造假完成。
-- 本轮只更新方案和记录；未改产品代码、重建、关闭或替换用户手测候选。节点入口尚未修复，节点执行未验收；不据此启动 P3/R5.4/R5.5。
+- Users reported that the node panel cannot be clicked. This item is a functional accessibility gap, which is not classified as a purely visual issue in P5, nor can it be missed because the node execution belongs to P3.
+- Static wiring:`ProPage.qml` The node button calls this page `switchDialog.open()`, request a page change after confirmation; the button is not explicitly disabled. Controls here `Dialog` not as existing `DialogHost` Declare the same as the panel `videoCover`,and `apps/veyra-qml/main.cpp` The native video avoidance relies on this flag, so there is a wiring gap that is obscured by the native video. Not confirming it with runtime click/geometry is the only reason why this "click won't go in".
+- Unclosed loop:`Main.qml` Paging only syncs `currentPage`, `NodePage.qml` direct consumption `veyra.chain`; `setNodeMode` Currently, only the mode is changed and notified, and the two sets of mode states are not saved and restored on the switching path. Page changes or pop-up window copy cannot be regarded as independent node execution chains that have been implemented.
+- P2 list repair must check parameter definitions, ranges, default values, enabled states, and layer selection semantics that can be shared by node panels. The four layers are each identifiable; the selected objects after copying/deleting will not be strung together. Don't make another set of node NR parameters, don't treat array subscripts as persistent identities across deletes/mode switches. If the new identity/mode snapshot interface is missing, register P3 and no longer change the current executor.
+- P3 adds entrance and mode isolation pre-conditions: real mouse opens the confirmation box (with video/without video), cancels unchanged, confirms to enter the correct page, selects the node to open the corresponding parameters, returns to the list and restores the original settings; failure is given clear feedback and the list is not modified. The independent mode and the real execution of the contract can only be used when the standard node is available. It is prohibited to only open the entrance to create fake completions.
+- In this round, only the plans and records are updated; the product code is not changed, the user manual test candidates are not rebuilt, closed or replaced. The node entry has not been repaired and the node execution has not been accepted; P3/R5.4/R5.5 will not be started accordingly.
 
-日期：2026-09-27。状态：用户已解除迁移必要修复的范围限制；防闪shader已获授权并完成两次有反证的最小修复。**暗部异常负值已消除，75秒四层对照的明显暗墙网纹不再出现；125秒亮粒子/渐变仍有细轮廓，P2画质未通过，Goal不标完成，不推进P3。** 旧“等待接线/shader授权”均为历史，不再请示相同授权。
+Date: 2026-09-27. Status: The user has lifted the scope restriction of necessary fixes for migration; the anti-flash shader has been authorized and has completed two minimal fixes with counter-evidence. **The abnormal negative values in the dark parts have been eliminated, and the obvious dark wall texture in the 75-second four-layer comparison no longer appears; the bright particles/gradients still have thin outlines at 125 seconds, and the P2 image quality failed. Goal was not completed and P3 was not advanced. ** The old "Waiting for wiring/shader authorization" is history, and the same authorization will no longer be requested.
 
-## 用户手动试用补录：P2不只剩防闪（2026-09-27，最新）
+## User manual trial supplementary recording: P2 is not only anti-flash (2026-09-27, latest)
 
-- 用户确认四层叠加能看到效果；这是本机手动反馈，不替代独立参数、全部路径或画质验收。用户截图 `C:/Users/123/AppData/Local/Temp/codex-clipboard-f05f0457-83bf-456e-ba78-9a1e25ee6686.png` 显示“第4层”共用参数面板，只有“模型强度”可见，没有每层独立展示，也没有模型参数/实验分组入口。
-- 只读核查：`ProPage.qml` 目前仅实例化一个NR编辑Accordion，绑定`selectedNrLayer`；不是四个独立层编辑卡。局部明暗、局部结构、肤质及防闪/低延迟的控件代码仍存在，不能说这些功能已经从引擎删除。直接使用的两个`VSubGroup`缺少`Layout.fillWidth`，且组件没有`implicitWidth`，是分组不可见的具体布局嫌疑；尚未取得运行时几何或修后验证，不宣称根因已确证。
-- 本轮已核对候选`ProPage.qml`、`VAccordion.qml`、`VSlider.qml`与隔离区源码相同。此前17步测试是Timer直调真实bridge+engine，不能证明用户能看见、用鼠标到达每个控件，不能代替逐层手动交互验收。
-- **更正剩余项**：除防闪画质外，P2还欠NR分层的清晰识别与独立编辑入口、既有NR参数的可见可操作性，以及真实界面选层→修改→切层→复制/删除/启停→检查仅对应层变化的闭环。这些是P2功能可用性，不可统统留到P5视觉精修。参数完整性须对照已批准设计和旧功能清单，不新增未经验证的模型能力。
-- 样式、17屏与42动效的全面还原仍归P5；节点真实排序归P3，不混入本次P2。10/30分钟长稳、其他显卡与实屏HDR仍列为未验边界；已有短测不作长期或跨硬件承诺。
-- 本轮只修正文档状态，没有修改产品/QML/shader、没有新建构建或GPU样本，没有关闭正在运行的手动测试窗口或更改用户配置。防闪同因两次修复的计数不变；P2不标完成，不自动推进P3。
+- The user confirms that the four-layer superposition can see the effect; this is manual feedback from the machine and does not replace independent parameters, all paths or image quality acceptance. User screenshots `C:/Users/123/AppData/Local/Temp/codex-clipboard-f05f0457-83bf-456e-ba78-9a1e25ee6686.png` The "Layer 4" shared parameter panel is displayed. Only "Model Strength" is visible. There is no independent display of each layer, and there is no entry for model parameters/experiment grouping.
+- Read only verification:`ProPage.qml` Currently only one NR editing Accordion is instantiated and bound`selectedNrLayer`; Not four independent layer editing cards. The control codes for local shading, local structure, skin texture, and anti-flicker/low latency still exist. It cannot be said that these functions have been removed from the engine. Two directly used`VSubGroup`Lack`Layout.fillWidth`, and the component does not have`implicitWidth`, it is suspected that the specific structure of the group is not visible; no runtime geometry or post-repair verification has been obtained, and the root cause is not claimed to be confirmed.
+- Candidates verified in this round`ProPage.qml`, `VAccordion.qml`, `VSlider.qml`Same as Quarantine source code. The previous 17-step test was based on Timer directly adjusting the real bridge+engine, which cannot prove that users can see and use the mouse to reach each control, and cannot replace layer-by-layer manual interactive acceptance.
+- **Correction of remaining items**: In addition to anti-flash image quality, P2 also lacks clear identification and independent editing entrance of NR layers, visible operability of existing NR parameters, and a real interface to select layers → modify → cut layers → copy/delete/start and stop → check only the closed loop of corresponding layer changes. These are P2 function availability and cannot be left to P5 visual refinement. Parameter integrity must be compared with the approved design and the old function list, and unverified model capabilities will not be added.
+- The full restoration of styles, 17 screens, and 42 motion effects still belongs to P5; the actual ordering of nodes belongs to P3 and will not be mixed into this P2. The 10/30-minute long-term stability, other graphics cards, and real-screen HDR are still listed as untested; there are short-term tests and no long-term or cross-hardware commitments.
+- This round only corrects the document status, does not modify the product/QML/shader, does not create a new build or GPU sample, does not close the running manual test window or change the user configuration. The count of two anti-flash repairs for the same reason remains unchanged; P2 is not completed and P3 is not automatically advanced.
 
-## 防闪必要修复：已封存的实际结果
+## Anti-flash necessary fixes: archived actual results
 
-- 工作区及分支不变。新不可变baseline：`E:/项目/Veyra/archives/p2-nr-temporal-repair-20260927/scope-baseline.json`，SHA256 `b2636ea6d185bbf666d2bae47287944a84d5e7245ccb663a0ef5d1868750c509`。未改旧baseline或guard。授权“解除，为了新版的迁移，需要的合理部分都可以解除，不需要再问我”已落实于AGENTS与新白名单。
-- 本轮产品改动仅`shaders/NrTemporal.hlsl`，测试改动仅`tests/integration/NrTemporalGpuTests.cpp`。原图、解码、音频、采集、FG、NR强度、80ms历史权重、默认开关和层间调度未改；没有全局裁掉signed HDR。
-- **第一项缺陷**：旧的负历史残差重新加到更暗的当前base，能将原本非负的SDR通道变成负数。005 GPU反例三项失败且debugErrors=0；007同一反例转绿。对非负base/raw使用与现有阴影安全合成同类的连续软限制，并保存真正输出对应的残差。合法负base/raw保持signed。v1的异常负值消失，但网纹仍在，未判完成。
-- **第二项缺陷**：在线性暗部使用绝对guide容差，会将四倍亮度差仍作为可复用观察。012新增独立GPU反例失败；014转绿。只将guide距离改为有符号、HDR有界映射后的sRGB感知域；工作纹理/残差/输出仍在线性域，未改颜色链。稳定暗部仍平滑、变化暗部拒绝旧历史、高亮及signed数据保留均有断言。
-- 上述证明的是两个具体数值/匹配缺陷，**不是剩余所有轮廓伪影的根因已全部确定**。固定上游提交`3841698348bfb246623d4acf791984c8b68a577b`的时域源码已核对，未另行移植新模块。
+- The workspace and branches remain unchanged. New immutable baseline:`E:/项目/Veyra/archives/p2-nr-temporal-repair-20260927/scope-baseline.json`, SHA256 `b2636ea6d185bbf666d2bae47287944a84d5e7245ccb663a0ef5d1868750c509`. The old baseline or guard has not been changed. The authorization "Release, for the migration to the new version, all necessary reasonable parts can be released, no need to ask me again" has been implemented in AGENTS and the new whitelist.
+- This round of product changes only`shaders/NrTemporal.hlsl`, testing changes only`tests/integration/NrTemporalGpuTests.cpp`. The original image, decoding, audio, capture, FG, NR intensity, 80ms historical weight, default switch and inter-layer scheduling remain unchanged; there is no global cropping of signed HDR.
+- **The first flaw**: The old negative historical residuals are re-added to the darker current base, which can turn the originally non-negative SDR channel into a negative number. 005 Three GPU counterexamples failed and debugErrors=0; 007 The same counterexample turns green. Use the same continuous soft constraints as existing shadow safe synthesis for non-negative base/raw, and save the residuals corresponding to the true output. Legal negative base/raw remains signed. The abnormal negative value of v1 disappears, but the reticulation is still there and it is not completed.
+- **Second flaw**: Using absolute guide tolerance in linear dark parts will still treat four times the brightness difference as reusable observation. 012 Failed to add independent GPU counterexample; 014 turned green. Only the guide distance is changed to the sRGB perceptual domain after signed, HDR bounded mapping; the working texture/residual/output is still in the linear domain, and the color chain is not changed. Stable shadows remain smooth, changing shadows reject old history, highlights and signed data are all asserted.
+- What is demonstrated above is two specific numerical/matching defects, **not that the root cause of all remaining contour artifacts has been fully determined**. Fixed upstream commit`3841698348bfb246623d4acf791984c8b68a577b`The time domain source code has been checked and no new modules have been ported.
 
-所有下列编号均来自`E:/项目/Veyra/logs/p2-nr-temporal-repair-20260927/commands.json`，不得与之前目录编号混用。
+All following numbers are from`E:/项目/Veyra/logs/p2-nr-temporal-repair-20260927/commands.json`, must not be mixed with previous catalog numbers.
 
-| 编号 | 实际证据 | 结论与边界 |
+| serial number | actual evidence | Conclusion and boundaries |
 |---|---|---|
-| 001、005–007 | 已捕获像素越零定位；旧shader红例、首次修复绿例 | 修复异常负通道，不等于视觉通过 |
-| 009–010 | v1的75秒四层40帧及对照 | 负值归零但网纹残留，失败保留 |
-| 011–014 | 感知guide反例先红后绿；旧保护/reset/signed/HDR测试仍过 | 第二次且本轮最后一次产品修复 |
-| 016–020、027 | 75秒/125秒 × 单层/四层，各40帧；复用原关闭防闪对照 | base逐字节一致，首帧及四层中点reset精确，160帧均未制造负通道；数值平滑不作为画质分数 |
-| 021–024 | 四层羽化、带PQ/BT.2020标记的合成HDR、SR→NR与NR→SR | 羽化严格GPU参照逐字节一致；层间同帧参照、共享光流、评估计数和debugErrors=0 |
-| 025–026、029 | 静态/运动文字各40帧及原开关样本对照 | 输入/reset精确、像素有限非负；不是实拍自然素材或全面画质认证 |
-| 028 | 真实QML bridge+engine 17步交互，35.396秒 | 通过，Main.qml还原哈希一致；不是鼠标/设计稿/动效验收 |
+| 001, 005–007 | Zero-crossing positioning of captured pixels; old shader red example, first repaired green example | Fix abnormal negative channel, not equal to visual pass |
+| 009–010 | v1’s 75 seconds four-layer 40 frames and comparison | Negative values are reset to zero but the texture remains, retained on failure |
+| 011–014 | The perceptual guide counterexample is red first and then green; the old protection/reset/signed/HDR test still passes | The second and final product fix of this round |
+| 016–020, 027 | 75 seconds/125 seconds × single layer/four layers, 40 frames each; reuse the original closed anti-flash control | The base is consistent byte by byte, the first frame and the midpoint reset of the four layers are accurate, and no negative channels are created in 160 frames; numerical smoothing is not used as an image quality score. |
+| 021–024 | Four-layer feathering, synthetic HDR with PQ/BT.2020 tag, SR→NR and NR→SR | Feathering has strict GPU reference byte-for-byte consistency; inter-layer same-frame reference, shared optical flow, evaluation count and debugErrors=0 |
+| 025–026, 029 | 40 frames each of static/moving text and original switch sample comparison | Input/reset is accurate, pixels are limited and non-negative; not real natural footage or comprehensive image quality certification |
+| 028 | Real QML bridge+engine 17-step interaction, 35.396 seconds | Passed, Main.qml restoration hash is consistent; not mouse/design draft/dynamic effect acceptance |
 
-### 当前候选及未通过项
+### Current candidates and failed items
 
-- 新候选：`E:/项目/Veyra/tests/p2-nr-temporal-repair-20260927/candidate-v2/`。QML EXE SHA256 `1a850fe4590129edb17879c454c4ca694331dbd9be5d5cf7b0bd9464ceee42c0`；`shaders/NrTemporal.dxil` SHA256 `f6fe501ca236eea3a7fdc5a086072750d1ebd528c0b6810f2d73bca7e8cc28fb`。**EXE与旧候选相同，实际改变在外置shader，不能只拿EXE哈希判断版本。** v1与旧final-candidate均未覆盖。
-- 实际查看`spot-check-v2-75-4.png`、`remaining-gameplay-v2-125-1.png`及`remaining-gameplay-v2-125-4.png`：暗墙明显改善；亮粒子内部及渐变仍有细轮廓，多层更明显。视觉门槛仍失败，未出P2。
-- 本轮已执行两次有证据修复，停止继续试调。不用降低NR强度、关闭防闪、改容差或重复整套矩阵制造通过。下一有效动作仅是利用已有125秒输入与历史定位具体残留轮廓，提出不同且可证伪的机制；在新的严格反例前不继续产品修改。授权不是阻塞，不再逐文件重复请示；不得将本段变成自动重复测试队列。
-- GPU测试、构建及runner均串行。29条ledger记录无超时，最长35.396秒；005/012是预期红例。002的LF批处理产生假exit0，003实际跑到旧测试，**两项不计验收**；004规范CRLF后确认重新编译。008 staging只带应用，首次探针启动报WinError2、未执行；补复制指定已构建探针后009才执行。保留这些工具层失败，不藏为产品pass。
-- 产物：`E:/项目/Veyra/{logs,tests,tmp,archives}/p2-nr-temporal-repair-20260927`；复用`build/p2-nr-20260927`，runner的TEMP/TMP仍仅对子进程指向E盘。源码增量与结果封存于本阶段`archives/.../verified-partial/`。未commit/tag/merge/push/Release，未动main、桌面checkout、1.4.4、设计稿或用户配置。
-- RTX30/40及其他GPU、10/30分钟长稳、实屏HDR和17屏/42动效仍未验；core-host残留parameter block警告的历史边界不变。本轮不得推广为播放器底层全部无问题。
+- New candidates:`E:/项目/Veyra/tests/p2-nr-temporal-repair-20260927/candidate-v2/`. QML EXE SHA256 `1a850fe4590129edb17879c454c4ca694331dbd9be5d5cf7b0bd9464ceee42c0`; `shaders/NrTemporal.dxil` SHA256 `f6fe501ca236eea3a7fdc5a086072750d1ebd528c0b6810f2d73bca7e8cc28fb`. **EXE is the same as the old candidate, the actual change is in the external shader, and the version cannot be judged just by the EXE hash. ** v1 and the old final-candidate are not covered.
+- actual view`spot-check-v2-75-4.png`, `remaining-gameplay-v2-125-1.png`and`remaining-gameplay-v2-125-4.png`: Dark walls are significantly improved; bright particles still have fine outlines inside and in gradients, and multiple layers are more obvious. The visual threshold still failed and P2 was not released.
+- This round has been performed twice with evidence of repair, and further debugging has been stopped. There is no need to reduce NR intensity, turn off anti-flash, change tolerances or repeat the entire matrix manufacturing pass. The next effective action is to use the existing 125 seconds of input and history to locate the specific residual outline and propose a different and falsifiable mechanism; do not continue product modifications before a new strict counterexample. Authorization is not blocking, and requests for instructions will no longer be repeated file by file; this section must not be turned into an automatic repeated test queue.
+- GPU testing, build and runner are all serial. The 29 ledger records have no timeout, with a maximum length of 35.396 seconds; 005/012 is an expected red example. The LF batch processing of 002 generates false exit0, 003 actually runs to the old test, **two items are not included in the acceptance**; 004 confirms recompilation after standardizing CRLF. 008 Staging only includes applications. WinError2 is reported when the probe is started for the first time and is not executed; 009 is executed only after copying and specifying that the probe has been built. Failure to retain these tool layers is not hidden as a product pass.
+- product:`E:/项目/Veyra/{logs,tests,tmp,archives}/p2-nr-temporal-repair-20260927`;Reuse`build/p2-nr-20260927`, the runner's TEMP/TMP still only points to the E drive for the child process. Source code increments and results are archived at this stage`archives/.../verified-partial/`. Not commit/tag/merge/push/Release, main, desktop checkout, 1.4.4, design draft or user configuration not touched.
+- RTX30/40 and other GPUs, 10/30 minute long-term stability, real-screen HDR and 17-screen/42 motion effects are still not tested; the historical boundaries of core-host residual parameter block warnings remain unchanged. This round shall not be promoted as the bottom layer of the player is all problem-free.
 
-## 接线后结果与停点（防闪修复前的历史证据）
+## Post-wiring results and stopping points (historical evidence before anti-flash repair)
 
-固定接线baseline v2：`E:/项目/Veyra/archives/p2-nr-wiring-20260927/scope-baseline-v2.json`，SHA256 `ad44036873581823f1eb77bef2465ca9051dca1dcf70199b6e9858cdf27c493b`。旧baseline、P1及P2部分成果不覆盖；所有以下编号来自 `E:/项目/Veyra/logs/p2-nr-wiring-20260927/commands.json`，与更早 `logs/p2-nr-20260927` 的编号分开。
+Fixed wiring baseline v2:`E:/项目/Veyra/archives/p2-nr-wiring-20260927/scope-baseline-v2.json`, SHA256 `ad44036873581823f1eb77bef2465ca9051dca1dcf70199b6e9858cdf27c493b`. Some results of the old baseline, P1 and P2 are not covered; all the following numbers are from `E:/项目/Veyra/logs/p2-nr-wiring-20260927/commands.json`, and earlier `logs/p2-nr-20260927` numbers separately.
 
-| 范围 | 证据与实际结果 | 不代表什么 |
+| scope | Evidence and actual results | Doesn't mean anything |
 |---|---|---|
-| settings/链/图接线 | 001–011：固定4层、count=0兼容旧单层，2/3/4层真实映射；不同运行库/非法混合顺序拒绝。逐层live参数/reset与history revision生效 | 不是P3任意节点执行器 |
-| QML列表 | 013–016、035–037、070/072：添加/选层/参数/复制/删除/启停/拒绝回滚/seek/reset/原图命令17步，以及保护6步通过；修正nr类型id、重建reset、保护setter被fromChain覆盖 | Timer驱动真实bridge+engine；不是鼠标、17屏、42动效或设计1:1 |
-| 全栈保护 | 018负例、019–025修复：最后保护必须对NR前基底及最终层统一作用，不可只保护最后层增量；无保护旧输出hash不变 | 未改变单层旧路径或着色器 |
-| 保护羽化 | 061严格GPU参照首帧失败、debugErrors=0；仅把全栈保护第8常量固定为1，避免重裁signed输出。064八帧逐字节等于独立GPU参照，debugErrors=0 | CPU简化lerp不是bit-exact oracle；旧失败不抹除 |
-| 生命周期 | 031：1/2/3/4层、1920/1280/960尺寸、九轮真实创建/3帧/reset/shutdown；最后三轮释放显存spread 4,767,744 bytes，小于事先64MiB门槛 | 四层live约3.23GB，释放约158MB；不能证明长期无泄漏 |
-| 原图/关闭 | 065/066和`final-original-reference.json`：开增强与全关的sourceReference逐字节一致；全关输出=原图；开启NR+调色的处理输出确实不同，均8帧 | GPU原图资源语义，不是屏幕截图比对 |
-| 调色/SR顺序 | 055–057、067：保护中心保留调色前/NR前约定基底；真实SR→NR及NR→SR，各4K工作图/1080NR，评估计数与层间精确对照通过 | 不重跑P1全套，不宣称低延迟必然更快 |
-| HDR | 059拒绝丢失PQ标记的FFV1 fixture是正确防错；068新建Main10 HEVC并ffprobe确认PQ/BT.2020，069八帧保护对照通过，NR实际32次，debugErrors=0 | 合成数值fixture，不是自然HDR/屏幕HDR/所有显卡验收 |
-| 实际素材防闪 | 038–053是网页文字/字幕，不是实拍。074–081补75秒游戏纹理/镜头移动、125秒粒子/强亮度变化；同源1/4层、开/关各40帧、首帧及四层中点reset一致 | 数值诊断不是画质分数；视觉检查发现伪影，故本项未通过 |
+| settings/chain/graph wiring | 001–011: Fixed 4 layers, count=0, compatible with old single layer, real mapping of 2/3/4 layers; different runtime libraries/illegal mixed order rejected. Layer-by-layer live parameters/reset and history revision take effect | Not a P3 arbitrary node executor |
+| QML list | 013–016, 035–037, 070/072: Add/select layer/parameter/copy/delete/start/stop/reject rollback/seek/reset/original image command step 17, and pass protection step 6; correct nr type id, rebuild reset, protection setter to be overwritten by fromChain | Timer drives the real bridge+engine; not the mouse, 17 screens, 42 animations or design 1:1 |
+| Full stack protection | 018 negative example, 019-025 repair: the final protection must act on the NR pre-base and final layer uniformly, and cannot only protect the last layer increment; the old output hash without protection remains unchanged | No single layer old paths or shaders changed |
+| protect feathering | 061 Strict GPU reference first frame failure, debugErrors=0; only the 8th constant of full stack protection is fixed to 1 to avoid re-cutting the signed output. 064 Eight frames byte by byte equal to independent GPU reference, debugErrors=0 | CPU simplified lerp is not a bit-exact oracle; old failures are not erased |
+| life cycle | 031: Layers 1/2/3/4, size 1920/1280/960, nine rounds of real creation/3 frames/reset/shutdown; the last three rounds release the memory spread of 4,767,744 bytes, which is less than the previous 64MiB threshold | The four-layer live is about 3.23GB, and the release is about 158MB; it cannot be proved that there will be no leakage in the long term. |
+| Original image/closed | 065/066 and`final-original-reference.json`: The sourceReference of on-enhancement and fully-off are consistent byte by byte; fully-off output = original image; the processing output of turning on NR + color correction is indeed different, both are 8 frames | GPU original image resource semantics, not screenshot comparison |
+| Color correction/SR order | 055–057, 067: The protection center retains the agreed base before color grading/before NR; real SR→NR and NR→SR, each 4K working image/1080NR, passed the evaluation count and accurate comparison between layers | Don’t re-run the full set of P1, don’t claim that low latency will necessarily be faster |
+| HDR | 059 Rejecting the FFV1 fixture that lost the PQ mark is correct error prevention; 068 Create a new Main10 HEVC and ffprobe to confirm PQ/BT.2020, 069 The eight-frame protection control passed, NR actually occurred 32 times, debugErrors=0 | Synthetic numerical fixture, not natural HDR/screen HDR/acceptance of all graphics cards |
+| Actual material anti-flash | 038–053 are web text/subtitles, not real shots. 074–081 75 seconds of game texture/lens movement, 125 seconds of particles/strong brightness changes; same source 1/4 layer, 40 frames each on/off, first frame and four layer midpoint reset consistent | Numerical diagnosis is not an image quality score; visual inspection revealed artifacts, so this item failed |
 
-### 保留的失败与真实归因
+### Retained Failure and True Attribution
 
-- 026/027生命周期探针编译错误是测试使用错误的`source::FramePacket`命名空间；028改成实际`pipeline::FramePacket`后编译成功。029将累计`nrEvaluateCount`误当单轮数，改测试用每轮差值；030/031通过，未改产品计数。日志仍有core-host shutdown销毁残留parameter block警告，不隐瞒、不据此直接断言永久泄漏。
-- 032真实QML保护反证exit23；035保护修复通过。061为严格像素负例，064为同条件绿色证据；都保留。旧`pixel-audit.json`的CPU羽化断言仍标失败，不放宽half-ULP阈值，改用相同已冻结shader、独立描述符/输出的严格GPU参照。
-- 071最终QML失败：引擎08:32:36.917Z已Applied revision=16、NR=0，QML08:32:36.926Z仍读缓存`nrActive=true`。`applying()`查facade、`nrActive`查定时快照，测试跨时点比较。只修外部测试等待应用后的新snapshot；072保留17步全部原断言和150秒上限，33.925秒通过。失败不是借口删除断言，也未为此改产品。
+- 026/027 life cycle probe compilation error is the wrong test use`source::FramePacket`Namespace; change 028 to actual`pipeline::FramePacket`The final compilation was successful. 029 will accumulate`nrEvaluateCount`The number of single rounds was mistakenly used, and the difference of each round was used for the test; 030/031 passed, and the product count was not changed. The logs still contain warnings about core-host shutdown and remaining parameter block destruction, but do not conceal or directly assert permanent leaks based on this.
+- 032 Real QML protection counter-evidence exit23; 035 protection repair passed. 061 is a strictly negative pixel example, and 064 is the green evidence of the same condition; both are retained. old`pixel-audit.json`The CPU feathering assertion still fails, the half-ULP threshold is not relaxed, and the strict GPU reference of the same frozen shader, independent descriptor/output is used instead.
+- 071 Final QML failure: Engine 08:32:36.917Z has Applied revision=16, NR=0, QML08:32:36.926Z is still reading the cache`nrActive=true`. `applying()`Check facade,`nrActive`Check time snapshots and test comparisons across time points. Only repair the external test and wait for the new snapshot after application; 072 retains all the original assertions in 17 steps and the 150 second upper limit, and passed in 33.925 seconds. Failure is not an excuse to remove assertions and not change the product for it.
 
-### 防闪质量：明确未出关
+### Anti-flash quality: clearly not cleared
 
-`gameplay-quality.json`的同帧配对诊断（on / off的运动补偿稳定区域残差波动）：75秒单层0.000522 / 0.001407，四层0.000922 / 0.001794；125秒单层0.003077 / 0.008156，四层0.006810 / 0.012794。所有40帧齐全、finite，开关源基底与reset帧一致；单层原NR输出及光流也逐字节一致。说明开关确实做了时域处理，不是降低NR强度或吞帧。
+`gameplay-quality.json`Same-frame pairing diagnosis (on/off motion compensation stable area residual fluctuation): 75 seconds single layer 0.000522/0.001407, four layers 0.000922/0.001794; 125 seconds single layer 0.003077/0.008156, four layers 0.006810/0.012794. All 40 frames are complete and finite, and the switching source base is consistent with the reset frame; the single-layer original NR output and optical flow are also consistent byte by byte. It shows that the switch does perform time domain processing, not reducing NR intensity or swallowing frames.
 
-但实际查看`gameplay-review-75-1.png`、`gameplay-review-75-4.png`、`gameplay-review-125-4.png`发现暗墙及亮粒子上出现新网纹/轮廓，四层更明显；不能将低残差波动直接标“防闪画质通过”，也不能宣称无拖影、四层一定更好。`NrTemporal.hlsl`和`NrTemporalPass.cpp`与固定开工基线及main `df41580`均无diff，因此不是本轮新改的时域实现；没有运行旧1.4.4二进制做该画质对照，不把源码相同冒称旧包实测。当前只定位到开启时域后的输出差异，根因未确证，不猜测模型路由或硬件原因。
+But actually looking at`gameplay-review-75-1.png`, `gameplay-review-75-4.png`, `gameplay-review-125-4.png`It is found that new textures/contours appear on dark walls and bright particles, and the fourth layer is more obvious; low residual fluctuations cannot be directly marked as "anti-flash image quality passed", nor can it be claimed that no smear, four layers is necessarily better.`NrTemporal.hlsl`and`NrTemporalPass.cpp`with fixed starting baseline and main `df41580`There is no diff, so it is not a new time domain implementation of this round; the old 1.4.4 binary is not run for image quality comparison, and the source code is not pretended to be the old package for actual testing. Currently, only the output difference after turning on the time domain is located. The root cause has not been confirmed, and no model routing or hardware reasons are speculated.
 
-当前shader仍在不可变guard白名单之外。此路径停止继续等价重测；保留像素/光流/失败候选。后续仅允许针对该问题做一次有根据的最小诊断/修复，若需改`shaders/NrTemporal.hlsl`先解决冻结范围，另建明确范围记录但绝不修改旧baseline洗白。默认关闭防闪的既有策略不变；不把问题移到P3/P6后假称P2完成。其他GPU、连续10/30分钟稳定、实屏HDR和完整UI设计/动效仍未验。SR/HDR/color通用QML setter可能有flat→chain覆盖风险，未修未验，不顺手扩到P4。
+The current shader is still outside the immutable guard whitelist. This path stops and continues equivalent retest; retain pixels/optical flow/failed candidates. Only a minimum and well-founded diagnosis/repair is allowed for this problem in the future. If changes are required,`shaders/NrTemporal.hlsl`First solve the frozen range, create another clear range record, but never modify the old baseline to whiten it. The existing strategy of turning off anti-flash by default remains unchanged; do not move the problem to P3/P6 and then pretend that P2 is completed. Other GPUs, continuous 10/30 minutes stability, real-screen HDR and complete UI design/animation effects have not yet been tested. The SR/HDR/color universal QML setter may have the risk of flat→chain coverage. It has not been repaired or verified, and it cannot be easily expanded to P4.
 
-### 当前继续执行：用户已解除必要修复范围（2026-09-27）
+### Current execution continues: The user has released the necessary repair scope (2026-09-27)
 
-用户已明确解除防闪shader及原定迁移必要依赖的冻结，不再重复询问计划内最小修复。下文“等待shader确认”是先前停点，不再是当前阻塞。旧v2 baseline与两个封存检查点不变；新阶段用`E:/项目/Veyra/archives/p2-nr-temporal-repair-20260927/scope-baseline.json`和记录的固定SHA执行，新增具体文件仅`shaders/NrTemporal.hlsl`，AGENTS更新后重新冻结。
+The user has clearly unfrozen the anti-flash shader and the necessary dependencies for the original migration, and will no longer ask repeatedly for the minimum repair in the plan. The following "waiting for shader confirmation" is the previous stopping point and is no longer the current blocking point. The old v2 baseline and two archived checkpoints remain unchanged; the new phase uses`E:/项目/Veyra/archives/p2-nr-temporal-repair-20260927/scope-baseline.json`and documented fixed SHA implementation, adding specific files only`shaders/NrTemporal.hlsl`, refreeze after AGENTS update.
 
-本轮闭环：从现有捕获像素定位能解释网纹的机制 → 增加对应严格GPU负例 → 最小shader修复与同条件绿例 → 原两段游戏素材的有限1/4层开关对照及必要保护/HDR/真实QML回归。不得以调低强度、默认关闭、防闪失效、放宽oracle或仅数值波动下降冒充修复；不重跑全部P1/性能矩阵。P2其余原有强制验收仍保留。当前尚未修复，不提前写通过。新产物只在E盘`{logs,tests,tmp,archives}/p2-nr-temporal-repair-20260927`，复用P2增量build，绝不覆盖旧候选。
+This round of closed loop: The mechanism of explaining the texture from the existing captured pixel positioning → Adding strict GPU negative examples → Minimum shader repair and the same condition green example → Comparing the limited 1/4 layer switch of the original two game materials and necessary protection/HDR/real QML return. It is not allowed to pretend to be repaired by lowering the intensity, turning it off by default, anti-flash failure, relaxing the oracle, or just numerical fluctuations and decreases; do not rerun all P1/performance matrices. The rest of the original mandatory acceptance of P2 will still be retained. It has not been fixed yet and will not be approved in advance. New products are only on disk E`{logs,tests,tmp,archives}/p2-nr-temporal-repair-20260927`, reuse P2 incremental build and never overwrite old candidates.
 
-### 082：冻结范围内的单样本离线诊断（非修复）
+### 082: Single sample offline diagnosis within frozen range (non-repair)
 
-- 上轮封存已实际完成：`review-checkpoint/checkpoint.json` SHA256 `4bb35df48cb4b1e1c6e72490f50b668a7ffba78271c85d4590078eaed9878fdf`，19个相对P1源码增量、1055份源码清单、415项保护身份检查；封存通过不等于P2通过。
-- 自动续跑不是新的shader解冻授权。本轮只读冻结的`NrTemporal.hlsl`及host，查看已有75秒四层对照图；执行一次`temporal-offline-replay.py`，使用已有75秒单层的前12帧，不启动播放器、不重新解码、不生成新GPU样本。命令082耗时2.283秒、exit0、前后guard通过；既有基底/原始NR/光流的开关组逐字节身份一致。
-- CPU按现有shader公式复算：首帧完全相等；帧1–11支持区域的平均绝对误差约`1.02e-5`至`1.56e-5`，同期防闪相对关闭输出的平均变化约`0.00102`至`0.00255`。结果支持优先检查现有时域公式，而不是无依据重写QML接线或NGX实例；但非首帧逐分量完全相等比例仅约46%–58%，单点最大误差最高0.00934，**不是严格像素oracle，更不是根因或画质通过证明**。CPU/GPU浮点执行、半精度存储及裁剪外历史的边界均在报告里披露，不能把差异一概认定为浮点误差。
-- 报告：`E:/项目/Veyra/logs/p2-nr-wiring-20260927/temporal-offline-replay-75-stack1.json`；外部脚本在同任务tests目录。源码shader、host、候选与默认防闪设置未修改。已经完成这一轮有根据的离线诊断，不再以调整复算精度或重复相同样本耗尽额度。若要尝试shader修复，先取得最小冻结范围确认；P2仍未完成，P3不启动。
-- 上轮检查点不覆盖、不重制。本轮仅两份文档及离线诊断证据另存`E:/项目/Veyra/archives/p2-nr-wiring-20260927/temporal-readonly-review/`，以其中实际`checkpoint.json`为核验依据。
+- The last round of sealing has actually been completed:`review-checkpoint/checkpoint.json` SHA256 `4bb35df48cb4b1e1c6e72490f50b668a7ffba78271c85d4590078eaed9878fdf`, 19 relative P1 source code increments, 1055 source code lists, and 415 protection identity checks; passing the sealing does not mean passing P2.
+- Automatic continuation is not a new shader unfreezing authorization. This round is read-only and frozen`NrTemporal.hlsl`and host, view the four-layer comparison chart for 75 seconds; execute once`temporal-offline-replay.py`, using the first 12 frames of a 75-second single layer without starting the player, re-decoding, or generating new GPU samples. Command 082 takes 2.283 seconds, exit0, and front and rear guards pass; the existing base/original NR/optical flow switch group has the same identity byte by byte.
+- The CPU recalculates according to the existing shader formula: the first frame is completely equal; the average absolute error of the frame 1–11 support area is approximately`1.02e-5`to`1.56e-5`, the average change of anti-flash relative to off output in the same period is about`0.00102`to`0.00255`. The results support prioritizing checking of existing time domain formulas instead of unfounded rewriting of QML wiring or NGX instances; however, the non-first frame component-by-component completely equal ratio is only about 46%–58%, and the single-point maximum error is up to 0.00934, **not a strict pixel oracle, let alone root cause or image quality certified**. The boundaries of CPU/GPU floating point execution, half-precision storage, and clipped history are all disclosed in the report, and the differences cannot be regarded as floating point errors.
+- Report:`E:/项目/Veyra/logs/p2-nr-wiring-20260927/temporal-offline-replay-75-stack1.json`;The external script is in the tests directory of the same task. The source code shader, host, candidate and default anti-flash settings have not been modified. This round of well-founded offline diagnosis has been completed, and quotas will no longer be exhausted by adjusting the accuracy of recalculation or repeating the same samples. If you want to try shader repair, first obtain the minimum freeze range confirmation; P2 is not completed yet, and P3 is not started.
+- The previous round of checkpoints will not be overwritten or remade. Only two documents and offline diagnostic evidence from this round are saved separately.`E:/项目/Veyra/archives/p2-nr-wiring-20260927/temporal-readonly-review/`, in which the actual`checkpoint.json`as the basis for verification.
 
-### 当前候选、命令与恢复
+### Current Candidates, Commands and Recovery
 
-- 062构建成功，063独立staging；当前真实QML：`E:/项目/Veyra/tests/p2-nr-wiring-20260927/final-candidate/veyra_qml_ui.exe`，SHA256 `1a850fe4590129edb17879c454c4ca694331dbd9be5d5cf7b0bd9464ceee42c0`。不是正式发行包或P2验收完成品。注入QML测试后Main.qml已恢复且hash核对。
-- 运行模板：`python -B scripts/acceptance/p0-p1-r53-control.py run --baseline <上述v2路径> --sha256 <上述SHA> --seconds <不超过300> --case <唯一名> --revision <证据版本> --output E:/项目/Veyra/logs/p2-nr-wiring-20260927 --cwd <明确工作目录> -- <命令>`；构建另加`--kind build --seconds 900`。具体每项完整命令、日志、返回码、前后guard都在ledger及对应`*.result.json`。
-- 全部产物在E盘`build/p2-nr-20260927`及`{tests,logs,tmp,archives}/p2-nr-wiring-20260927`。保留旧失败PQ文件、羽化CPU失败及原始像素，不为整理删除证据。未新建中间发行包或解压副本；必要诊断候选保留。
-- 本轮增量恢复点：`E:/项目/Veyra/archives/p2-nr-wiring-20260927/review-checkpoint/`；保护及源文件封存结果见`logs/p2-nr-wiring-20260927/closeout-verification.json`。旧partial核验文件实际为`logs/p2-nr-20260927/closeout-verification.json`，不在旧checkpoint目录内。未commit/tag/merge/push/Release。
+- 062 built successfully, 063 independent staging; current real QML:`E:/项目/Veyra/tests/p2-nr-wiring-20260927/final-candidate/veyra_qml_ui.exe`, SHA256 `1a850fe4590129edb17879c454c4ca694331dbd9be5d5cf7b0bd9464ceee42c0`. It is not an official release package or a finished product for P2 acceptance. After injecting QML for testing, Main.qml has been restored and the hash has been verified.
+- Run the template:`python -B scripts/acceptance/p0-p1-r53-control.py run --baseline <v2 path above> --sha256 <SHA above> --seconds <no more than 300> --case <unique name> --revision <evidence version> --output E:/项目/Veyra/logs/p2-nr-wiring-20260927 --cwd <explicit working directory> -- <command>`;Build plus`--kind build --seconds 900`. Specifically, each complete command, log, return code, and front and rear guards are in the ledger and corresponding`*.result.json`. 
+- All products are on disk E`build/p2-nr-20260927`and`{tests,logs,tmp,archives}/p2-nr-wiring-20260927`. Old failed PQ files, feathered CPU failures and original pixels are retained and the evidence is not deleted for sorting. No intermediate distribution package or decompressed copy has been created; necessary diagnostic candidates remain.
+- Incremental recovery points for this round:`E:/项目/Veyra/archives/p2-nr-wiring-20260927/review-checkpoint/`;For protection and source file archiving results, see`logs/p2-nr-wiring-20260927/closeout-verification.json`. The old partial verification file is actually`logs/p2-nr-20260927/closeout-verification.json`, not in the old checkpoint directory. Not committed/tag/merge/push/Release.
 
-## 授权、起点与保护
+## Authorization, starting point and protection
 
-- 最新授权：仅做总方案 P2；此前 1080p240 问题暂缓，不归因于电脑性能，不继续该专项。
-- 源码工作区复用 `E:/项目/Veyra/worktrees/p0-p1-r53-20260927`，分支 `codex/p2-nr-20260927`；HEAD 保持 `53a2d31c6b34f74b7b6d2953ee2caaec63d44e1d`。
-- 开工核对 P1 最终快照全部 1054 份源码一致，63 项 dirty/untracked 全部保留。P2 起点记录：`E:/项目/Veyra/archives/p2-nr-20260927/entry.json`。
-- P1 可恢复完整快照：`E:/项目/Veyra/archives/p0-p1-r53-20260927-131215/final-p0-p1-r53/`，checkpoint SHA256 `93ed34bee8545709c310582f2c723baf038023eede2a19c452b47db38bcafc80`。不覆盖快照、不伪称已提交/tag。
-- 独立 P2 baseline 和其 SHA256 固化在外部 archives；复用不改动的 `scripts/acceptance/p0-p1-r53-control.py` 的通用 guard/限时执行逻辑。旧 P0/P1 baseline 仍保留并固定旧分支，不修改它来适配本次阶段转换。
-- 原桌面 checkout、main、1.4.4 包、设计稿、已验 P1 可执行文件、运行库和用户配置禁止修改。NR 白名单外文件冻结；共享图若需要修改，先证实 NR 缺陷，不能改 P1 调色语义。
+- The latest authorization: only the overall plan P2; the previous 1080p240 problem was temporarily suspended and was not attributed to computer performance, so the project will not be continued.
+- Source code workspace reuse `E:/项目/Veyra/worktrees/p0-p1-r53-20260927`, branch `codex/p2-nr-20260927`;HEAD remains `53a2d31c6b34f74b7b6d2953ee2caaec63d44e1d`. 
+- Started checking that all 1054 source codes of the final snapshot of P1 were consistent, and all 63 dirty/untracked items were retained. P2 starting point record:`E:/项目/Veyra/archives/p2-nr-20260927/entry.json`. 
+- P1 can restore a full snapshot:`E:/项目/Veyra/archives/p0-p1-r53-20260927-131215/final-p0-p1-r53/`, checkpoint SHA256 `93ed34bee8545709c310582f2c723baf038023eede2a19c452b47db38bcafc80`. Do not overwrite snapshots, do not pretend to have submitted/tag.
+- Independent P2 baseline and its SHA256 are solidified in external archives; reused unchanged `scripts/acceptance/p0-p1-r53-control.py` General guard/time-limited execution logic. The old P0/P1 baseline still retains and fixes the old branch, and does not modify it to adapt to this stage transition.
+- The original desktop checkout, main, 1.4.4 package, design draft, verified P1 executable file, runtime library and user configuration are prohibited from modification. Files outside the NR whitelist are frozen; if the shared image needs to be modified, the NR defect must be confirmed first, and the P1 color grading semantics cannot be changed.
 
-## 最小闭环与出关矩阵
+## Minimum closed loop and exit matrix
 
-1. 资源生命周期：借用/自有输入关闭、失败/重建，1/2/3/4 层资源、参数和历史隔离；一个 adapter/多 Feature，光流共享，不重造引擎。
-2. 已有 NR 图：单层旧默认与 NR→SR 路径兼容；2/3/4 层参数、开关、复制/删除、reset、尺寸和显存；确认已有黑帧修复无回归。
-3. 防闪：相同静态、运动、细节和切场景序列，开关和多层比较；实际 GPU 历史权重、upstream revision 与 reset；不能用降强度/吞帧制造改善。合成测试与真实 NGX 画质分开记。
-4. 语义与回归：最后 NR 输出/保护区域、不启用 NR、总增强关闭、原图旁路、调色/HDR；真实断点 reset，不恢复 1.4.4 已修的普通预览跳帧/重复呈现/采集 drop 无条件 reset。
-5. 仅对本次改动跑必要回归和真 QML 入口检查；复用已验证 P1 性能证据，仅当影响旧路径时补同条件测试。多层成本如实报告，不能承诺四层等速。
+1. Resource life cycle: borrowed/own input closure, failure/reconstruction, 1/2/3/4 layer resource, parameter and history isolation; one adapter/multiple Features, optical flow sharing, no engine rebuilding.
+2. Existing NR map: single layer old default is compatible with NR→SR path; 2/3/4 layer parameters, switches, copy/deletion, reset, size and video memory; confirm that there is no regression in black frame repair.
+3. Anti-Flicker: Same static, motion, detail and cut scene sequences, switches and multi-layer comparisons; actual GPU historical weights, upstream revision and reset; cannot be improved with downgrade/frame swallowing. Synthetic testing and real NGX image quality are recorded separately.
+4. Semantics and regression: last NR output/protected area, NR not enabled, total enhancement off, original image bypass, color correction/HDR; real breakpoint reset, no recovery 1.4.4 Fixed ordinary preview frame skipping/repeated rendering/capture drop unconditional reset.
+5. Only run necessary regression and true QML entry checks for this change; reuse the verified P1 performance evidence, and only supplement the same condition test when it affects the old path. Multi-layer costs are reported truthfully, and four layers of equal speed cannot be promised.
 
-每项记录具体命令、可执行身份、退出码、输出与未测边界。RTX5070 不能证明 30/40 系；短测不能代替 10/30 分钟长稳；测试设备重建不能称整机 TDR；Win32/底层 probe 不能算新 QML 视觉验收。未满足强制项不关闭目标。
+Each item records the specific command, executable identity, exit code, output and untested boundaries. RTX5070 cannot prove the 30/40 series; short test cannot replace 10/30 minutes of long-term stability; test equipment reconstruction cannot be called the complete machine TDR; Win32/underlying probe cannot be counted as the new QML visual acceptance. The target is not closed if the mandatory conditions are not met.
 
-## 限时与停止合同
+## Limited time and stop contracts
 
-- 单测试 ≤300 秒，构建 ≤900 秒；同一原因一次诊断、最多两次有依据修复，禁止原样重试。20 分钟没有新证据停止该路径。
-- 不并发 GPU 测试/构建/ledger runner；禁止子 Agent；不自动推进 P3–P8 或发布。
-- 日志、测试、临时目录：`E:/项目/Veyra/{logs,tests,tmp}/p2-nr-20260927/`；guard runner 自身临时子目录沿用 E 盘 `tmp/p0-p1-r53-20260927/`，仅影响子进程，不改全局 TEMP/TMP。
-- 新构建单独配置至 `E:/项目/Veyra/build/p2-nr-20260927`，不覆盖 P1 已验可执行文件。
+- A single test takes ≤300 seconds, and a build takes ≤900 seconds; the same cause can be diagnosed once and repaired up to two times based on evidence, and retrying as is is prohibited. No new evidence stopped the path for 20 minutes.
+- No concurrent GPU test/build/ledger runner; disable child agents; do not automatically advance P3–P8 or release.
+- Logs, tests, temporary directories:`E:/项目/Veyra/{logs,tests,tmp}/p2-nr-20260927/`;guard runner’s own temporary subdirectory follows the E drive `tmp/p0-p1-r53-20260927/`, only affects the child process and does not change the global TEMP/TMP.
+- New builds are individually configured to `E:/项目/Veyra/build/p2-nr-20260927`, does not overwrite the P1 verified executable.
 
-## 执行记录
+## Execution record
 
-- 开工：P0/P1 guard pass，原 checkout 1457 文件、隔离 1054 文件受检。全量比较 P1 最终源码快照一致后转 P2 分支，无代码改动。进程检查未发现 veyra/veyra_qml_ui；PowerShell 无匹配导致整条命令返回 1，不是分支操作失败。
-- 下一步：运行现有最小 NR 测试；借用输入 close 的 ComPtr 引用疑点须先复现，不能先称 GPU 泄漏。
-- 基线：`scope-baseline.json` SHA256 `e66a8c95fcec590fced24ada038263288f9246b0a4eb8f3931597c827f40083b`；1055 文件受保护。AGENTS 和旧 guard 已冻结。
-- 命令 001：构建脚本生成时转义错误，未进行编译；002 修正 UTF-8/CRLF 生成后初始构建通过（68.8 秒）。本项是执行工具错误，不是产品缺陷。
-- 命令 003：`NrTemporalGpuTests` 实际复现借用输入 close 后不为空；四层 24 纹理隔离/重建及原 GPU 防闪测试通过，debug error 0。`NrInstance::close()` 改为无条件释放自己的 ComPtr 引用；005 同一回归通过。没有宣称永久泄漏或底层播放器整体损坏。
-- 命令 006：新增真实 NGX 层间同帧 oracle，两层首帧比较 1,843,200 字节，1,611,565 字节不同，exit 1、debug error 0。根因：先执行所有 NR，再执行所有残差合成；第二层提前读了尚未写好的上游结果。修复仅把中间层残差/防闪移到下层 encode 前；单层最后合成位置不变、不加 CPU 等待、不改调色/采集/解码/播放调度。修后验证待执行。
+- Start of work: P0/P1 guard pass, original checkout 1457 files and quarantine 1054 files are inspected. After full comparison, the final source code snapshot of P1 is consistent and then transferred to the P2 branch without code changes. The process check did not find veyra/veyra_qml_ui; there is no match in PowerShell, causing the entire command to return 1, which is not a branch operation failure.
+- Next step: Run the existing minimum NR test; the doubtful point of borrowing the ComPtr reference of the input close must be reproduced first, and the GPU leak cannot be called first.
+- Baseline:`scope-baseline.json` SHA256 `e66a8c95fcec590fced24ada038263288f9246b0a4eb8f3931597c827f40083b`;1055 File protected. AGENTS and the old guard are frozen.
+- Command 001: Escape error during build script generation, not compiled; 002 Fixed initial build passing (68.8 seconds) after UTF-8/CRLF generation. This item is an execution tool error, not a product defect.
+- Command 003:`NrTemporalGpuTests` The actual reproduction is not empty after inputting close; the four-layer 24 texture isolation/reconstruction and the original GPU anti-flash test passed, with debug error 0.`NrInstance::close()` Instead, release its own ComPtr reference unconditionally; 005 same regression passes. There are no claims of permanent leaks or overall damage to the underlying player.
+- Command 006: Add real NGX inter-layer same frame oracle, compare the first frame of the two layers with 1,843,200 bytes, 1,611,565 bytes are different, exit 1, debug error 0. Root cause: All NR is executed first, and then all residual synthesis is executed; the second layer reads in advance the upstream results that have not yet been written. The repair only moves the middle layer residual/anti-flicker before the lower layer encode; the final synthesis position of the single layer remains unchanged, no CPU wait is added, and the color grading/capture/decoding/playback schedule is not changed. Post-repair verification is pending.
 
-## 严格复验补录（006 的初始 oracle 不作为最终反证）
+## Strict re-examination and supplementary entry (the initial oracle of 006 will not be used as final counter-evidence)
 
-- 007–011：两项测试自身缺陷已明确修正。其一，同尺寸下采样并不保证浮点采样逐字节恒等，因此期望值改用同一 `NrDownsample.dxil` 从已完成上层输出生成，仍要求 FP16 **零字节差异**，没有放宽阈值；其二，诊断读回曾错误假设资源固定处于 NON_PIXEL_SHADER_RESOURCE，现读取图内 tracker 的实际状态并在读回后恢复。没有借此修改播放器 barrier 或 shader。
-- 012–017：2/3/4 层 × 防闪开/关共六组，每组 8 帧，frame 0/4 reset。每层输入中心 640×360、1,843,200 字节精确比较全部零差异；参数块/proxy/neural output 地址互异；NR evaluate 为 16/24/32 次，NVOF 各为 6 次、失败 0，D3D12 debug error 0。
-- 018–035：P2 起点与修后候选的九个单层场景（passthrough、nr、nr-temporal、nr-style2、nr-residual、nr-protect、sr-nr、nr-sr、color-nr）各 8 帧逐帧 hash 完全一致。证据：`E:/项目/Veyra/logs/p2-nr-20260927/single-layer-equivalence.json`。这里的起点是 P1 已修版本，不是直接运行官方 1.4.4。
-- 防闪开关在同一合成运动片上的输出确有变化，reset 首帧开关结果一致；帧差下降只说明该短样本的数值现象，**不等于自然素材的拖影/细节质量验收**。证据：同目录 `temporal-observation.json`。
-- 036/037：将同一份最新测试 object 链接到封存的 P1 原顺序 pipeline 库。严格 oracle 在两层首帧即检出 **1,612,446 / 1,843,200 字节不同**，exit 1（预期反证失败）、debug error 0；证明修正后的测试确能抓住旧实现缺陷。没有覆盖旧库或 P1 可执行文件。证据：`037-old-order-counterexample.stdout.log`、`old-order-library-identity.json`。
+- 007–011: Two test flaws have been explicitly corrected. First, downsampling with the same size does not guarantee that floating-point samples are byte-by-byte identical, so the expected value is changed to the same size. `NrDownsample.dxil` From the completed upper layer output generation, FP16 **zero byte difference** is still required, and the threshold is not relaxed; secondly, the diagnostic readback once incorrectly assumed that the resource is fixed at NON_PIXEL_SHADER_RESOURCE. Now the actual status of the tracker in the graph is read and restored after reading back. No player barriers or shaders are modified by this.
+- 012–017: Layer 2/3/4 × anti-bounce on/off, six groups in total, each group has 8 frames, frame 0/4 reset. The input center of each layer is 640×360, 1,843,200 bytes, and all zero differences are accurately compared; the parameter block/proxy/neural output addresses are different; NR evaluate is 16/24/32 times, NVOF is 6 times each, failure is 0, and D3D12 debug error is 0.
+- 018–035: The P2 starting point is completely consistent with the 8-frame frame-by-frame hash of each of the nine single-layer scenes (passthrough, nr, nr-temporal, nr-style2, nr-residual, nr-protect, sr-nr, nr-sr, color-nr) that can be modified. evidence:`E:/项目/Veyra/logs/p2-nr-20260927/single-layer-equivalence.json`. The starting point here is the P1 fixed version, not running the official 1.4.4 directly.
+- The output of the anti-flash switch does change on the same synthetic motion film, and the results of the reset first frame switch are consistent; the decrease in frame difference only indicates the numerical phenomenon of this short sample, and is not equivalent to the smear/detail quality acceptance of natural materials. Evidence: Same directory `temporal-observation.json`. 
+- 036/037: Link the same latest test object to the archived P1 original sequence pipeline library. Strict Oracle detects **1,612,446 / 1,843,200 bytes difference** in the first frame of the two layers, exit 1 (expected disproof failure), and debug error 0; proving that the revised test can indeed catch the old implementation flaws. There is no overwriting of old libraries or P1 executables. evidence:`037-old-order-counterexample.stdout.log`, `old-order-library-identity.json`. 
 
-## 接线追加授权（2026-09-27，当前执行状态）
+## Wiring additional authorization (2026-09-27, current execution status)
 
-用户已明确回复“允许，这种原本设定中的都允许”，解除下述 NR 列表多层接线的范围阻塞。本阶段沿用 P2 目标，不重开、不缩小，也不自动推进 P3。先核验旧 baseline、十份已验源码和候选身份，再建立独立 `archives/p2-nr-wiring-20260927/scope-baseline.json`；旧 baseline 和 `verified-partial` 永久保留。仅新增设置/链映射/图描述及直接测试的具体文件白名单，尽量复用 QML 桥，不改设计、不扩展处理链。
+The user has clearly replied "Allow, all the original settings are allowed" to remove the range blocking of the multi-layer wiring in the NR list below. This stage follows the P2 target and does not reopen, shrink, or automatically advance to P3. First verify the old baseline, ten verified source codes and candidate status, and then establish an independent `archives/p2-nr-wiring-20260927/scope-baseline.json`; old baseline and `verified-partial` Reserved permanently. Only add settings/chain mapping/graph descriptions and specific file whitelists for direct testing. Try to reuse the QML bridge without changing the design or extending the processing chain.
 
-执行顺序：固定容量设置和列表映射 → 真实映射路径的单元/GPU 红绿验证 → 必要的真实 QML 回归及剩余 P2 证据。已通过的单层九场景和 P1 全套不无条件重跑；接线改变到的路径才补测。新产物使用 `E:/项目/Veyra/{logs,tests,tmp,archives}/p2-nr-wiring-20260927`，复用独立 P2 build 增量构建，绝不覆盖已验候选。P2 仍未完成。
+Execution order: Fixed capacity setup and list mapping → Cell/GPU red-green verification of true mapping paths → Necessary true QML regression and remaining P2 evidence. Passed single-layer nine scenarios and the complete P1 set are not unconditionally re-tested; the path to which the wiring is changed can only be re-tested. New product use `E:/项目/Veyra/{logs,tests,tmp,archives}/p2-nr-wiring-20260927`, reuses independent P2 build incremental builds and never overwrites verified candidates. P2 is still not finished.
 
-## 当前接口缺口与剩余验收（追加授权前的历史记录）
+## Current interface gap and remaining acceptance (history before additional authorization)
 
-- 只读核查发现 `EffectChain::fromChain()` 仅把第一层 NR 映射回 settings，`GraphDescription` 未把多层 NR 参数完整传给图；QML 桥使用该路径。底层 probe 多层通过不能算 QML 多层功能已完成。原先把接线统一留到 P3，会阻塞 P2 自身的**列表多层**验收：这是方案依赖缺口，不是测试失败可以豁免。engine/bridge 不在当前固定白名单，禁止静默越界。
-- 已完成直接依赖的调色/P1 保全回归、当前真实 QML 候选构建与入口回归。尚待多层参数修改/upstream revision、启停/复制删除/尺寸及显存趋势、完整自然素材质量矩阵和组合语义。实例纹理重建通过不能替代产品图重建或界面复制删除。
-- P2 未完成，不关闭目标、不自动推进 P3。下一步先取得**仅 NR 列表多层接线**的最小范围确认，再为新增白名单单独固化新检查点和合同；当前 baseline 不修改、不洗白。P3 的节点排序/编辑执行闭环仍单独保留，不提前实施。
+- Read-only verification found `EffectChain::fromChain()` Only map the first layer NR back to settings,`GraphDescription` Multilayer NR parameters are not passed completely to the graph; the QML bridge uses this path. The multi-layer pass of the underlying probe cannot be counted as the QML multi-layer function has been completed. Originally, leaving the wiring to P3 would block P2's own **list multi-layer** acceptance: this is a solution dependency gap, not a test failure that can be exempted. engine/bridge is not in the current fixed whitelist, and silent crossing is prohibited.
+- Completed color grading/P1 preservation regression of direct dependencies, current real QML candidate build and entry regression. Awaiting multi-layer parameter modification/upstream revision, start/stop/copy deletion/size and memory trends, complete natural material quality matrix and combination semantics. Instance texture reconstruction via cannot replace product image reconstruction or interface copy removal.
+- P2 is not completed, the target is not closed, and P3 is not automatically advanced. The next step is to first obtain the minimum scope confirmation of **NR list multi-layer wiring only**, and then solidify new checkpoints and contracts separately for the newly added whitelist; the current baseline will not be modified or whitewashed. The node sorting/editing execution closed loop of P3 is still retained separately and will not be implemented in advance.
 
-## 本轮直接依赖回归与候选
+## This round directly relies on regression and candidates
 
-| 证据编号 | 实际执行结果 | 边界 |
+| Evidence number | Actual execution results | boundary |
 |---|---|---|
-| 038 | 独立 P2 构建通过，7.988 秒；包含真实 QML 和直接依赖测试 | 不改 CMake，不覆盖 P1 构建 |
-| 039 / 040 | NR 借用引用/纹理隔离/时域 GPU 测试、EffectChain 单元测试通过 | 单元模型通过不代表多层已传入产品图 |
-| 041 | 调色 GPU 合同通过 | P1 的直接依赖回归，不重跑全部性能 |
-| 042 | 同进程 Ampere→Original→Community→Ampere NR 切换、实际截图、关闭增强及 GPU drain 通过 | 只证明本机已批准运行库可执行，不证明 RTX30/40 硬件兼容或长期稳定 |
-| 043 / 044 | 独立 QML staging 及三项 QML 测试通过 | 不使用旧 Win32 外壳冒充 QML |
-| 045 | 八个 QML 入口全部通过；真实文件播放日志 realPresented=346、generatedPresented=0 | 效果关闭短播放；不是多层交互、FG、17屏设计或42动效验收 |
-| 046 | 复用封存参考的 R5.3 严格全图比较通过 | 不覆盖参考，不重制基线 |
+| 038 | Standalone P2 build passes in 7.988 seconds; includes real QML and direct dependency tests | No changes to CMake, no overwriting of P1 build |
+| 039 / 040 | NR borrow reference/texture isolation/time domain GPU test, EffectChain unit test passed | The passing of the unit model does not mean that multiple layers have been passed into the product diagram. |
+| 041 | Color grading GPU contract approved | P1's direct dependency regression, without re-running all performance |
+| 042 | Same process Ampere→Original→Community→Ampere NR switch, actual screenshot, turn off enhancement and GPU drain passed | It only proves that the machine has approved the runtime library to be executable, and does not prove that the RTX30/40 hardware is compatible or long-term stable. |
+| 043 / 044 | Independent QML staging and three QML tests passed | Impersonating QML without using the old Win32 shell |
+| 045 | All eight QML entries passed; real file playback log realPresented=346, generatedPresented=0 | The effect is turned off for short playback; it is not multi-layer interaction, FG, 17-screen design or 42-motion effect acceptance |
+| 046 | R5.3 strict full-image comparison of reused archived reference passed | No overwriting of references, no rebaselining |
 
-当前 QML：`E:/项目/Veyra/tests/p2-nr-20260927/qml-p2/veyra_qml_ui.exe`，SHA256 `a7f268ff3d56c5f3677b4f1ec11ef8a7f68a833512450d190160217a817f521c`。后端候选位于同级 `fixed/`；均不是正式发行包，不能把它们作为 2.0.0 完成品。
+Current QML:`E:/项目/Veyra/tests/p2-nr-20260927/qml-p2/veyra_qml_ui.exe`, SHA256 `a7f268ff3d56c5f3677b4f1ec11ef8a7f68a833512450d190160217a817f521c`. Backend candidates are at the same level `fixed/`; None of them are official release packages, and they cannot be regarded as 2.0.0 completed products.
 
-全部新执行命令及返回码在 `E:/项目/Veyra/logs/p2-nr-20260927/commands.json`；各命令前后 guard 均通过。源码相对 P2 起点而非 HEAD 记账，避免把已保留的 63 项既有修改算成本轮新增。可恢复增量保存在 `E:/项目/Veyra/archives/p2-nr-20260927/verified-partial/`；最终完整性以该目录 checkpoint 和 `closeout-verification.json` 为准，不冒称 Git commit/tag。
+All new execution commands and return codes are in `E:/项目/Veyra/logs/p2-nr-20260927/commands.json`; The guard before and after each command is passed. The source code is accounted relative to the starting point of P2 rather than HEAD to avoid counting the 63 existing modifications that have been retained as new additions in this round. Recoverable increments are saved in `E:/项目/Veyra/archives/p2-nr-20260927/verified-partial/`;The final integrity is checkpointed with this directory and `closeout-verification.json` shall prevail and do not pretend to be Git commit/tag.

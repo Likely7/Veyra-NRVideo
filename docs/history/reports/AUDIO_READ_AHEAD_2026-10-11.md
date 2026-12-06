@@ -1,63 +1,63 @@
-# 文件播放间歇卡顿：音频预读线程（2026-10-11，logs(16)）
+# File playback interval stutter: audio pre-reading thread (2026-10-11, logs(16))
 
-## 授权与范围
+## Authorization and Scope
 
-- 用户提交 `logs(16).zip`，反馈“播放视频开启补帧间歇卡顿”。沿用规则：先存档、开分支，负优化就退回；不 merge/push/Release。
-- 只改文件播放的音频读包方式（`AudioPipeline`）、诊断日志和音频测试。默认设置、补帧/NR/呈现、运行库、驱动、用户配置不变。
+- User Submissions `logs(16).zip`, feedback "Play video, turn on frame generation, intermittent stutter". Inheritance rules: archive first, open a branch, then return to negative optimization; no merge/push/Release.
+- Only change the audio packet reading method for file playback (`AudioPipeline`), diagnostic logs and audio tests. The default settings, frame generation/NR/rendering, runtime, driver, and user configuration remain unchanged.
 
-## 存档与分支
+## Archives and branches
 
-- 检查点 `checkpoint/pre-claude-logs16-20261011` → main `5ba186a`；`archives/claude-logs16-20261011/`（bundle 已 verify，start.json 记录 50 个工作树、495 个未提交文件）。
-- 分支 `claude/audio-reader-20261011`，工作树 `worktrees/audio-reader-20261011`；构建 `py -3.11 -I tmp/claude-logs16-20261011/build.py audio`。
+- checkpoint `checkpoint/pre-claude-logs16-20261011` → main `5ba186a`; `archives/claude-logs16-20261011/`(bundle has been verified, start.json records 50 working trees and 495 uncommitted files).
+- branch `claude/audio-reader-20261011`, working tree `worktrees/audio-reader-20261011`;Build `py -3.11 -I tmp/claude-logs16-20261011/build.py audio`. 
 
-## 现场证据（RTX 3060 Ti，驱动 617.14，2.0.6，4K HDR HEVC 24 帧电影，TrueHD/E-AC-3，DLSS 补帧 2X/3X/6X）
+## field evidence (RTX 3060 Ti, driver 617.14, 2.0.6, 4K HDR HEVC 24-frame movie, TrueHD/E-AC-3, DLSS frame generation 2X/3X/6X)
 
-- 约 1 小时日志里有 20 次与设置切换、拖动进度都无关的 0.25–0.59 秒停顿（`[engine-stall] controlAndScheduleMs`），其中一次发生在补帧关闭时（05:00:55，x1）。
-- 停顿时引擎在呈现背压里等待：已处理好的帧等着按音频时钟到点呈现，而音频时钟本身没走。例：05:31:15→16 的 1 秒内音频时钟只走了 0.59 秒；04:59:45 那次，音频线程每秒一次的摘要晚到 0.56 秒。
-- 视频读包没有卡（仅一次 49 ms，在拖动时），停的是音频线程。
+- There are 20 0.25-0.59 second pauses in the log of about 1 hour that have nothing to do with setting switching or dragging progress (`[engine-stall] controlAndScheduleMs`), one of which occurs when frame generation is turned off (05:00:55, x1).
+- When paused, the engine is waiting in rendering backpressure: the processed frames are waiting to be rendered according to the audio clock time, but the audio clock itself has not moved. Example: The audio clock only moved 0.59 seconds within 1 second of 05:31:15→16; at 04:59:45, the audio thread's digest once per second was 0.56 seconds late.
+- There is no lag in the video reading packet (only once, 49 ms, while dragging), it is the audio thread that is stopped.
 
-## 原因
+## reason
 
-- 文件音频由音频线程一边每 22 ms 给 WASAPI 补数据，一边自己 `av_read_frame`。为取一条音轨，它要把交错在里面的 4K 视频包一起读过去，而且领先视频读取约 1 秒，所以慢盘读取总是落在它身上。
-- 音频线程卡在读盘上时，声卡缓冲（22 ms）很快见底，设备位置停住。文件播放的主时钟就是这个设备时钟，视频随之停住；线程卡住期间也不会补静音，所以日志里没有任何 underrun。
-- 补帧不是原因，但补帧后画面更流畅，停顿更显眼。
+- The file audio is supplemented by the audio thread to WASAPI every 22 ms, while its own `av_read_frame`. To fetch an audio track, it has to read the interleaved 4K video packets together, and it leads the video read by about 1 second, so the slow disk read always falls on it.
+- When the audio thread is stuck reading the disk, the sound card buffer (22 ms) quickly bottoms out and the device position freezes. The main clock for file playback is the device clock, and the video stops; the silence will not be added while the thread is stuck, so there is no underrun in the log.
+- Frame generation is not the reason, but after frame generation, the picture is smoother and the pauses are more noticeable.
 
-## 修复
+## repair
 
-- 启动预填充后启动独立读包线程：稳定播放时由它独占 `av_read_frame`，只把本音轨的包放进有界队列（2.5 秒音频 / 4096 包 / 16 MiB）。解码时从队列取包，取不到就立刻回去喂声卡，不再等读盘。
-- 拖动、起播预填充、声卡恢复时先暂停读包线程并清空队列，按原来的同步方式读到目标位置，然后从新位置继续预读。切换音轨仍是停线程后带当前位置重开（会重新定位）。
-- 给 `avformat` 加中断回调：`stopThread()` 时能中止卡在慢盘上的读取。
-- 每秒 `[audio-continuity]` 摘要新增 `underruns`、`pcmMs`、`queuedPacketMs`、`maxReadMs`（最慢一次读文件）、`maxLoopMs`（音频循环最长一轮，声卡断粮时这里会变大，即使没有 underrun）、`readAhead`。
-- 测试开关：`VEYRA_TEST_AUDIO_DIRECT_READ=1` 恢复旧读法；`VEYRA_TEST_AUDIO_READ_STALL_MS` / `_EVERY_MS` 注入慢读。
+- After starting pre-filling, start an independent packet reading thread: it is exclusive during stable playback `av_read_frame`, only put the packets of this audio track into the bounded queue (2.5 seconds of audio / 4096 packets / 16 MiB). When decoding, get the packet from the queue. If you can't get it, go back and feed it to the sound card immediately, no longer waiting for the disk to be read.
+- When dragging, starting pre-filling, or sound card recovery, first pause the packet reading thread and clear the queue, read the target position according to the original synchronization method, and then continue pre-reading from the new position. Switching tracks still stops the thread and reopens it with the current position (it will be repositioned).
+- Give `avformat` Add interrupt callback:`stopThread()` A stuck read on a slow disk can be aborted.
+- per second `[audio-continuity]` Abstract new `underruns`, `pcmMs`, `queuedPacketMs`, `maxReadMs`(The slowest time to read a file),`maxLoopMs`(The longest audio loop is one round, and it will become larger when the sound card is out of power, even if there is no underrun),`readAhead`. 
+- Test switch:`VEYRA_TEST_AUDIO_DIRECT_READ=1` Restore the old pronunciation;`VEYRA_TEST_AUDIO_READ_STALL_MS` / `_EVERY_MS` Inject slow reading.
 
-## 测试
+## test
 
-### 音频管线（同一 EXE，`veyra_audio_timeline_tests --read-stall[-direct]`，每 700 ms 有一次读文件耗时 300 ms）
+### Audio pipeline (same EXE,`veyra_audio_timeline_tests --read-stall[-direct]`, reading the file every 700 ms takes 300 ms)
 
-| 读法 | 5 秒内音频时钟 | 最长时钟停顿 | underrun |
+| pronunciation | Audio clock in 5 seconds | longest clock pause | underrun |
 | --- | --- | --- | --- |
-| 旧：音频线程直接读 | 3.84 秒 | 297 ms | 0 |
-| 新：预读线程 | 5.009 秒（墙钟 5.009 秒） | 0 | 0 |
+| Old: Audio thread reads directly | 3.84 seconds | 297 ms | 0 |
+| New: Pre-read thread | 5.009 seconds (wall clock 5.009 seconds) | 0 | 0 |
 
-### 真实播放器（`veyra_live_presentation_tests --file-continuity`，GTA 4K 文件，NR + XeSS 补帧，真实音频）
+### real player (`veyra_live_presentation_tests --file-continuity`, GTA 4K files, NR + XeSS frame generation, real audio)
 
-| 运行 | 音频时钟/墙钟 | 音频循环最长一轮 | 引擎停顿 ≥150 ms |
+| run | Audio clock/wall clock | The longest audio loop | Engine pause ≥150 ms |
 | --- | --- | --- | --- |
-| 新读法 | 1.000 | 26 ms | 0 |
-| 旧读法 | 1.000 | 25 ms | 0 |
-| 新读法 + 慢读 | 1.000 | 25 ms | 0 |
-| 旧读法 + 慢读 | **0.727** | **309 ms** | **4** |
+| New pronunciation | 1.000 | 26 ms | 0 |
+| old pronunciation | 1.000 | 25 ms | 0 |
+| New reading method + slow reading | 1.000 | 25 ms | 0 |
+| Old reading method + slow reading | **0.727** | **309 ms** | **4** |
 
-`--file-continuity` 自身的判定在本机四种运行下都因起播计时失败（旧读法、不注入慢读也一样），属于环境问题，与本次改动无关；上表取自各次 `engine.log`。
+`--file-continuity` The own judgment fails due to start timing failure in the four runs of this machine (the same is true for the old reading method and slow reading without injection), which is an environmental problem and has nothing to do with this change; the above table is taken from each time `engine.log`. 
 
-### 回归（全部通过）
+### Return (all passed)
 
-- 音频：默认全套（解码/拖动/暂停/端点恢复/视频门控）、`--jitter`、`--underrate`、`--startup-seek`、两种 read-stall、`veyra_audio_playback_rate_tests`（440 Hz 5 秒 PCM）：`logs/claude-logs16-20261011/audio/tests-20261011-142349`。
-- 播放器：`--seek-stress`（9 次拖动，音频定位 P50 27.6 ms，最大 42 ms，无错误）、`--file-endpoint`（声卡丢失后在 570.7 ms 处恢复）、video（设置重建）、rollback、lifecycle、presenter、timing、chain、contracts：`logs/claude-logs16-20261011/audio/tests-20261011-142812`。
+- Audio: Default full set (decode/drag/pause/endpoint resume/video gating),`--jitter`, `--underrate`, `--startup-seek`, two kinds of read-stall,`veyra_audio_playback_rate_tests`(440 Hz 5 seconds PCM):`logs/claude-logs16-20261011/audio/tests-20261011-142349`. 
+- Player:`--seek-stress`(9 drags, audio positioning P50 27.6 ms, max 42 ms, no errors),`--file-endpoint`(recovered at 570.7 ms after sound card loss), video (settings reconstruction), rollback, lifecycle, presenter, timing, chain, contracts:`logs/claude-logs16-20261011/audio/tests-20261011-142812`. 
 
-## 未验证与边界
+## Unvalidated and borderline
 
-- 现场盘和文件不在手边，“慢读”是根据日志推断（音频线程被阻塞 0.25–0.6 秒、视频读包正常）。如果用户换上新版后仍卡，新的 `maxReadMs`/`maxLoopMs` 会直接指出卡在读盘还是别处。
-- 读取单次超过约 1 秒（已解码缓冲上限）仍会断音；预读队列只负责让音频线程不再等盘。
-- 旧路径里还有一个独立的已知问题没动：真的断粮并补静音时，静音也计入媒体时间，之后音频会比视频晚相应时长，直到下一次拖动。
-- 设置切换时 30 系 DLSS-G 重建约 1.5–1.9 秒，以及 1440p60 文件开 3X（180 帧，超过 170 Hz 显示器）时生成帧过期，都是另外的问题，本次未改。
+- The field disk and files are not at hand, and the "slow reading" is inferred from the log (the audio thread is blocked for 0.25–0.6 seconds, and the video packet reading is normal). If the user is still stuck after updating to the new version, the new `maxReadMs`/`maxLoopMs` It will directly indicate whether the card is stuck in disk reading or elsewhere.
+- A single read that exceeds about 1 second (the upper limit of the decoded buffer) will still cause audio interruption; the read-ahead queue is only responsible for keeping the audio thread from waiting for the disk.
+- There is an independent known issue in the old path that has not been changed: when the silence is really cut off and the silence is added, the silence will also be included in the media time, and then the audio will be delayed by the corresponding length of time than the video until the next drag.
+- The 30-series DLSS-G reconstruction takes about 1.5–1.9 seconds when switching settings, and the frame generation expires when 1440p60 files are opened at 3X (180 frames, over 170 Hz monitor). These are other issues that have not been corrected this time.

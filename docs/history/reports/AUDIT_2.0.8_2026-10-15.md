@@ -1,83 +1,83 @@
-# 2.0.8 发布前审查（Claude，2026-10-15）
+# 2.0.8 Pre-release review (Claude, 2026-10-15)
 
-用户：“准备发2.0.8，整个软件审一遍，看看有没有已知bug和性能缺陷”。本轮只审查、测量，不合并、不改产品；测量用私有程序副本和独立配置，产物在 `E:/项目/Veyra/{logs,tmp}/claude-field-20261015`。
+User: "Preparing to release 2.0.8, review the entire software to see if there are any known bugs and performance defects." This round only reviews and measures, without merging or changing products; private program copies and independent configurations are used for measurement, and the products are `E:/项目/Veyra/{logs,tmp}/claude-field-20261015`. 
 
-## 结论
+## in conclusion
 
-可以准备 2.0.8。要先合入 4 个分支（冲突很少），并决定 dlssg-lite 运行库能不能进正式包。实测发现 5 个缺陷，其中“参数滑块拖动卡顿”和“开关断开绑定”影响面最大，改动也小，建议发版前修掉。其余已知问题在发布说明里继续写清。
+Ready for 2.0.8. You need to merge 4 branches first (with few conflicts), and decide whether the dlssg-lite runtime library can be included in the official package. The actual measurement found 5 defects, among which "parameter slider drag stutter" and "switch disconnect binding" have the greatest impact, and the changes are small. It is recommended to repair them before release. Other known issues will be further documented in the release notes.
 
-## A. 待合入的分支（main = 7571919 = 2.0.7）
+## A. The branch to be merged (main = 7571919 = 2.0.7)
 
-| 分支 | 内容 | 验证情况 |
+| branch | content | Verification status |
 |---|---|---|
-| `claude/field-20261015`（7 个提交，另加本文档） | logs(18) 15474 个格式卡死；GPU 重置后图标消失、自动重连一次、补写 DRED；帧率只列常用帧率 + “显示全部可用帧率”；原尺寸 RTX Video SR 只给压缩视频 | 本机回归和实卡测试通过；现场靠 r1–r3 测试包 |
-| `claude/fg-gpu-home-20261014`（20 个，已包含 `latency-min` 的 10 个） | DLSS 性能模式（dlssg-lite 运行库）、双卡运算（对应 #35）、全屏 Home 菜单、PC 游戏模式、补帧预算提示/可变刷新开关/VSync 统计、PS5 手柄控制 | r6 包用户使用正常；PS5 手柄控制没连过真 PS5；PBP 和真实 VRR 未复测 |
-| `codex/issues36-37-bmd-20261013`（5 个） | #36 竖屏旋转、#37 节点模式画面遮挡操作区、BMD 连接记忆 | Codex 已验 |
-| `codex/update-check-20261013`（5 个） | 启动时查新版、顶部短暂提示（用户要求的功能） | Codex 已验；GitHub API 异步、12 秒超时、失败不提示，能处理 `-test-r2` 这类版本后缀 |
-| `codex/latency-chain-audit-20261013`（1 个） | 延迟链审查文档和验收脚本 `scripts/acceptance/latency-chain-evidence.py`，不改产品代码 | — |
+| `claude/field-20261015`(7 commits, plus this document) | logs(18) 15474 formats are stuck; the icon disappears after the GPU is reset, automatically reconnects once, and DRED is written; the frame rate only lists commonly used frame rates + "show all available frame rates"; the original size RTX Video SR only gives compressed videos | Native regression and real card test passed; field relies on r1–r3 test package |
+| `claude/fg-gpu-home-20261014`(20 included `latency-min` of 10) | DLSS performance mode (dlssg-lite runtime library), dual-card operation (corresponding to #35), full-screen Home menu, PC game mode, frame generation budget prompt/variable refresh switch/VSync statistics, PS5 controller control | r6 package users use it normally; PS5 controller control has not been connected to a real PS5; PBP and real VRR have not been retested |
+| `codex/issues36-37-bmd-20261013`(5 pieces) | #36 vertical screen rotation, #37 node mode screen occlusion operation area, BMD connection memory | Codex verified |
+| `codex/update-check-20261013`(5 pieces) | Check the latest version at startup and short prompt at the top (feature requested by users) | Codex has been verified; GitHub API is asynchronous, 12 seconds timeout, fails without prompt, and can be processed `-test-r2` This type of version suffix |
+| `codex/latency-chain-audit-20261013`(1 piece) | Delay chain review documentation and acceptance scripts `scripts/acceptance/latency-chain-evidence.py`, do not change the product code | — |
 
-- 冲突（`git merge-tree` 试算）：只有 AGENTS.md、WORKLOG.md、i18n/catalog.json（都是末尾追加），加上 `QmlPlayerBridge.cpp` 偏好白名单一行：fg-gpu-home 加了 `computeOnMonitorGpu`，field 加了 `captureShowAllFrameRates`，合并时两个都保留。
-- **需要用户决定**：fg-gpu-home 的 DLSS 性能模式用的是新的运行库 `runtime/experimental/dlssg-lite/nvngx_dlssg.dll`（310.9.16，来自 NVIDIA App OTA，测试包已获准）。按 AGENTS 的 Runtime Pack 规则，进正式 Release 需要单独明确授权。
+- conflict(`git merge-tree` Trial calculation): only AGENTS.md, WORKLOG.md, i18n/catalog.json (all appended at the end), plus `QmlPlayerBridge.cpp` Preference whitelist line: fg-gpu-home added `computeOnMonitorGpu`, field added `captureShowAllFrameRates`, both are retained when merging.
+- **User decision required**: The DLSS performance mode of fg-gpu-home uses a new runtime library `runtime/experimental/dlssg-lite/nvngx_dlssg.dll`(310.9.16, from NVIDIA App OTA, test package approved). According to AGENTS's Runtime Pack rules, official Release requires separate and explicit authorization.
 
-## B. 本轮实测的缺陷
+## B. Defects of this round of actual measurement
 
-| # | 问题 | 严重度 | 实测 | 修法 |
+| # | question | Severity | Actual measurement | Amend the law |
 |---|---|---|---|---|
-| B1 | 拖动效果参数滑块卡顿 | 高 | 6 个效果时，每次 `chainChanged` 占 UI 线程 65–80 ms；在首页、极简、专业、节点页都一样（专业页和节点页始终加载）。滑块拖动时每 40 ms 发一次，NR 强度、Video HDR 等滑块只有约 12–15 fps | 参数编辑改发细粒度信号，只刷新对应的层或节点；chain/nrLayers 列表缓存；节点卡片改用 C++ 列表模型，不再用 `veyra.chain[index]` |
-| B2 | 窗口捕获时，被捕获的窗口一改大小就整图重建 | 中 | 开 NR + 补帧时，每次重建冻结约 0.6 秒；连续拖窗口 12 秒内 20 次约 605 ms 的停顿，画面几乎一直不动 | 尺寸变化去抖（稳定约 300 ms 后再重建），或按上限尺寸分配后裁剪 |
-| B3 | 日志没有大小上限 | 中 | `veyra-qml.log` 跨会话一直追加，现场日志 129–186 MB，微信难发、占盘 | 启动时超过约 32 MB 就轮转一份 |
-| B4 | 开关点一下就断开绑定（GitHub #29） | 中 | `VSwitch` 点击执行 `checked = !checked`，外部绑定从此失效；设置被拒绝（例如查询中切 BMD 原生）或加载预设后，开关显示和实际不一致 | 点击只发 `toggled`，不改 `checked`，由设置回写 |
-| B5 | 设置页“组件”列表跟着 60 Hz 快照刷新 | 低 | `componentList` 每次读都查 VFG 目录并读取解析 manifest（0.28 ms），播放时可能每秒 60 次，还会重建 49 行 | 只在打开设置页或运行库变化时读一次 |
+| B1 | Drag effect parameter slider stutter | high | 6 effects each time `chainChanged` Occupies 65–80 ms of the UI thread; it is the same on homepage, minimalist, professional, and node pages (professional pages and node pages are always loaded). It fires every 40 ms when the slider is dragged, and the sliders for NR Strength, Video HDR, etc. only have about 12–15 fps | Parameter editing changes to send fine-grained signals, only refreshing the corresponding layer or node; chain/nrLayers list cache; node cards use the C++ list model instead, no longer used `veyra.chain[index]` |
+| B2 | During window capture, the entire image will be rebuilt as soon as the captured window is resized. | 中 | When NR + frame generation is turned on, each reconstruction freezes for about 0.6 seconds; after dragging the window continuously, there are 20 pauses of about 605 ms within 12 seconds, and the picture almost remains motionless. | Debounce size changes (rebuild after stabilization for about 300 ms), or crop after allocating according to the upper limit size |
+| B3 | No upper limit on log size | 中 | `veyra-qml.log` Continuously appending across sessions, field log 129–186 MB, WeChat is difficult to send and takes up disk space | Rotate a copy if it exceeds approximately 32 MB at startup |
+| B4 | Disconnect the binding with a click of the switch (GitHub #29) | 中 | `VSwitch` Click to execute `checked = !checked`, the external binding will be invalid from now on; the setting will be rejected (such as querying the BMD native) or after loading the preset, the switch display will be inconsistent with the actual one. | Click to send only `toggled`, do not change `checked`, written back by setting |
+| B5 | Settings page "Components" list refreshed with 60 Hz snapshot | Low | `componentList` Check the VFG directory and read and parse the manifest every time (0.28 ms). During playback, it may be 60 times per second, and 49 lines will be reconstructed. | Only read once when opening the settings page or when the runtime changes |
 
-观察（不算缺陷）：1080p 播放、无效果时，UI 线程占一个核约 18%（极简页）到 23%（专业页），引擎线程约 3%。B1、B5 修完后会下降。
+Observations (not counting defects): When playing 1080p without effects, the UI thread accounts for about 18% (minimalist page) to 23% (professional page) of a core, and the engine thread accounts for about 3%. B1 and B5 will decrease after repair.
 
-5090 现场日志 57（2.0.7）里还有 111 次约 108 ms 的交换链 `ResizeBuffers`，以及 Present 偶发阻塞约 109 ms。该会话同时开着游戏加加和 NVIDIA 浮窗，代码里已注明游戏加加会拖慢每次 resize，属于环境因素。该日志没有错误、崩溃或卡死记录。所有现场日志里都没有崩溃处理器记录。
+There are 111 exchange chains of about 108 ms in 5090 field log 57 (2.0.7). `ResizeBuffers`, and Present blocks occasionally for about 109 ms. This session has Game Plus and NVIDIA floating windows open at the same time. It is noted in the code that Game Plus will slow down each resize, which is an environmental factor. The log contains no errors, crashes or freezes. There are no crash handler records in any field logs.
 
-## C. 开着的 GitHub issue（Likely7/Veyra-NRVideo，18 个）
+## C. Open GitHub issues (Likely7/Veyra-NRVideo, 18)
 
-- **2.0.8 合入后可以关**：#36、#37（Codex 分支），#35（双卡，fg-gpu-home），#18（作者已回复已修复），#21 播放列表、#17 中间倍速、#10 英文（都已实现）。
-- **需要处理或调查**：
-  - #38 圆刚 GC550 勾选音频监听后，采集循环“信号中断 / 重新连接”（2.0.7）。issue 附了两份日志，下载需要用户同意。
-  - #33 窗口捕获时改窗口大小崩溃（2 人反馈）。本机 280+ 次缩放（无效果、NR + 补帧各一轮）没复现，需要日志或转储。重建冻结见 B2。
-  - #32 4090 开 4K 超分负载高。如果片源本身是 4K，就是今天修掉的原尺寸 VSR；如果是 1080p→4K，属于正常超分成本。
-  - #28 开 HDR 元数据后界面叠加卡顿（60 Hz）。
-  - #29 见 B4。
-  - #23 10-05 的崩溃转储未分析。
-  - #30 DLSS 补帧帧率不变（作者已回复属预期）。
-- **其他需求**：#2、#3、#4、#12。
+- **2.0.8 can be turned off after being merged**: #36, #37 (Codex branch), #35 (dual card, fg-gpu-home), #18 (the author has replied and has been fixed), #21 playlist, #17 mid-speed, #10 English (all implemented).
+- **Requires processing or investigation**:
+  - #38 AVerMedia GC550 After checking audio monitoring, capture loops "Signal Interruption/Reconnection" (2.0.7). Two logs are attached to the issue, and user consent is required for downloading.
+  - #33 Crash when changing window size during window capture (reported by 2 people). 280+ scaling natively (no effect, one round each of NR + frame generation) is not reproducible, requires logs or dumps. Rebuild Freeze See B2.
+  - #32 4090 on 4K super resolution load is high. If the film source itself is 4K, it is the original size VSR that has been trimmed today; if it is 1080p→4K, it is a normal super resolution cost.
+  - #28 After turning on HDR metadata, the interface overlays stutter (60 Hz).
+  - #29 See B4.
+  - #23 Crash dump from 10-05 not analyzed.
+  - #30 DLSS frame generation The frame rate remains unchanged (the author has replied as expected).
+- **Other Needs**: #2, #3, #4, #12.
 
-## D. 已知未解决（发布说明继续写清）
+## D. Known unresolved (continue to be clarified in the release notes)
 
-- NVIDIA 长时间显存增长（2.0.5 起）。
-- GPU 卡死（TDR，日志 56）根因未定；2.0.8 只做恢复（图标重画、自动重连一次、补写 DRED）。“用久了变卡”的规律未定位。
-- PBP 60 Hz 下 XeSS 路径 112 ms 延迟：诊断和方案在等批准。
-- XeSS 补帧人物肢体“果冻”残留。
-- 扩展 NR + DLSS 热切换回放 31/34。
-- AV1 4K 高码率软件回退极慢；节点离线导出、BMD 原生多声道等既有限制。
-- PS5 手柄控制、真实 VRR、BMD/Elgato/AMD/Intel 实卡未全面验收。
-- “2.0.7 后 2K 选项没了”的反馈：代码对比没有找到 2.0.7 删格式的路径，本机 T911 两版一致，需要该用户 2.0.7 日志和下拉截图。
+- NVIDIA long-term graphics memory growth (since 2.0.5).
+- The root cause of GPU stuck (TDR, log 56) is undetermined; 2.0.8 only performs recovery (icon redraw, automatic reconnection, and rewriting DRED). The rule of "getting stuck after being used for a long time" has not been established.
+- PBP 60 Hz XeSS path 112 ms latency: Diagnosis and protocol pending approval.
+- XeSS frame generation "jelly" remains of character limbs.
+- Extended NR + DLSS hot-switch playback 31/34.
+- AV1 4K high bitrate software has extremely slow rollback; there are existing limitations such as node offline export and BMD native multi-channel.
+- PS5 controller control, real VRR, BMD/Elgato/AMD/Intel real cards have not been fully accepted.
+- Feedback of "The 2K option is gone after 2.0.7": The code comparison did not find the path to delete the format in 2.0.7. The two versions of the local T911 are consistent, and the user's 2.0.7 logs and drop-down screenshots are required.
 
-## E. 建议顺序
+## E. Suggested order
 
-1. 授权合并 field、fg-gpu-home、issues36-37、update-check（加文档分支），并决定 dlssg-lite 是否进正式包。
-2. 修 B1、B4、B3（改动小、风险低），时间够再修 B2、B5。
-3. 下载并分析 #38 的两份日志。
-4. 完整构建、回归、NVIDIA/AMD 打包、冷启动；发版后关闭能关的 issue。
+1. Authorize the merge of field, fg-gpu-home, issues36-37, update-check (add document branch), and decide whether dlssg-lite will be included in the official package.
+2. Repair B1, B4, and B3 (small changes, low risk), and then repair B2 and B5 if you have enough time.
+3. Download and analyze both logs for #38.
+4. Complete build, regression, NVIDIA/AMD packaging, cold start; close issues that can be closed after release.
 
-## 证据
+## evidence
 
-- 分支和冲突：`git merge-tree --write-tree`（未写任何分支）。
-- B1：`tmp/claude-field-20261015/node_cost.py`，日志 `logs/claude-field-20261015/audit-{node,pro,home,min,list-pro,list-home}-*`。
-- B2 和 #33：`resize_repro.py`，`audit-resize-105305`（无效果）、`audit-resize-fx-105354`（NR + 补帧）。
-- B5：`audit-complist-*`。CPU：`thread_cpu.py`，`cpu-min-*`、`cpu-pro-*`。
-- 现场日志：`downloads/claude-5090-perf-20261015/log57`（2.0.7）、`log44`（2.0.6）。
-- 收尾：私有程序副本 `tests/claude-field-20261015/app`（1651 个文件；自有 68.5 MB，另有 173 个硬链接文件共 974 MB 与原件共享，删除时不释放）、12 份独立配置和空的运行目录已删除；脚本、`tmp/.../out` 构建输出和全部日志保留。没有新增崩溃转储或系统 TEMP 残留。
+- Branches and conflicts:`git merge-tree --write-tree`(No branches have been written).
+- B1: `tmp/claude-field-20261015/node_cost.py`,log `logs/claude-field-20261015/audit-{node,pro,home,min,list-pro,list-home}-*`. 
+- B2 and #33:`resize_repro.py`, `audit-resize-105305`(no effect),`audit-resize-fx-105354`(NR + frame generation).
+- B5: `audit-complist-*`. CPU: `thread_cpu.py`, `cpu-min-*`, `cpu-pro-*`. 
+- field log:`downloads/claude-5090-perf-20261015/log57` (2.0.7), `log44` (2.0.6). 
+- Finishing touches: private program copy `tests/claude-field-20261015/app`(1651 files; own 68.5 MB, and 173 hard link files totaling 974 MB are shared with the original and will not be released when deleted), 12 independent configurations and the empty run directory have been deleted; scripts,`tmp/.../out` Build output and all logs are retained. There are no new crash dumps or system TEMP remnants.
 
-## F. 用户决定（2026-10-15，审查之后）
+## F. User decision (2026-10-15, after review)
 
-- 不再列出：NVIDIA 长时间显存增长（已无人反馈，估计与系统有关）、PBP 延迟（已修复）、XeSS 补帧肢体果冻。
-- PS5 手柄控制：用户已实测正常。“2K 选项消失”：暂不处理。
-- GPU 卡死（日志 56 以及现场日志 1、2）：用户确认与抖音直播伴侣同时运行有关，要求做兼容。
-- dlssg-lite 运行库（310.9.16）进正式包。
-- B1–B5 全部修复；修复 #38（用户提供 issue 附带的两份日志）。
-- 修好后把全部修复（含 Codex 分支）合入 main，打 2.0.8 测试包。实施与验证见 docs/TEST_2.0.8_REPORT_2026-10-15.md。
+- No longer listed: NVIDIA long-term memory growth (no one has reported back, probably related to the system), PBP delay (fixed), XeSS frame generation limb jelly.
+- PS5 controller control: Users have tested it to be normal. "2K option disappears": Not processed yet.
+- GPU stuck (log 56 and field logs 1 and 2): The user confirmed that it is related to the simultaneous operation of Douyin Live Companion and requires compatibility.
+- The dlssg-lite runtime library (310.9.16) has entered the official package.
+- B1–B5 all fixed; fix #38 (two logs attached to the user-provided issue).
+- After repairing, merge all repairs (including the Codex branch) into main, and build the 2.0.8 test package. Implementation and verification see docs/TEST_2.0.8_REPORT_2026-10-15.md.

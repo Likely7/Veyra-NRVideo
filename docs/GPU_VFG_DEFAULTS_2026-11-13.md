@@ -1,27 +1,27 @@
-# GPU与VFG默认值调整（2026-11-13）
+# GPU and VFG default value adjustment (2026-11-13)
 
-用户明确要求：默认GPU优先级改为“高”，VFG自动调控默认关闭。直接在已整合main的工作树 `E:/项目/Veyra/worktrees/main-claude-anr-20261113` 修改，起点325f300、检查点checkpoint/pre-gpu-vfg-defaults-20261113。
+The user explicitly requested that the default GPU priority be changed to "High" and VFG automatic regulation be turned off by default. Directly in the work tree of integrated main `E:/项目/Veyra/worktrees/main-claude-anr-20261113` Modified, starting point 325f300, checkpoint checkpoint/pre-gpu-vfg-defaults-20261113.
 
-- GPU状态初值、未设置偏好时的实际请求、设置页选项与提示统一为High。显式保存的Normal/High/Realtime仍按原值读取；两个“无上限”的cap保持Realtime，未把手动Realtime强制钳制到High。只调Veyra自己的GPU进程优先级，不改系统/驱动的全局设置。
-- EnhancementSettings和EnhanceGraphDesc的vfgAutoRegulate均改为false。已有明确保存的全局VFG开关仍读取，不在启动时覆盖为false。列表/节点绑定沿用同一开关。
-- 提示与三语翻译同步。没有更改补帧算法、调度逻辑或运行组件。
+- The initial value of the GPU status, the actual request when no preference is set, and the settings page options and prompts are unified to High. The explicitly saved Normal/High/Realtime is still read according to the original value; the two "uncapped" caps maintain Realtime, and the manual Realtime is not forced to High. It only adjusts Veyra's own GPU process priority and does not change the global settings of the system/driver.
+- EnhancementSettings and EnhanceGraphDesc's vfgAutoRegulate are both changed to false. Global VFG switches that have been explicitly saved are still read and are not overwritten to false at startup. List/node bindings inherit the same switch.
+- The prompts are synchronized with the trilingual translation. There are no changes to the frame generation algorithm, scheduling logic, or operational components.
 
-复用独立主线build，4目标235.0秒构建通过：
+Reusing the independent mainline build, the 4-target build passed in 235.0 seconds:
 
 ```powershell
 py -3.11 -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task codex-gpu-vfg-defaults-20261113 --root E:/项目/Veyra/worktrees/main-claude-anr-20261113 --build-dir E:/项目/Veyra/build/codex-main-claude-anr-20261113 --reconfigure --label 2.1.5-main-integration-test --jobs 2 veyra_qml_ui veyra_vfg_settings_tests veyra_repair_contract_tests veyra_preset_library_tests
 ```
 
-VFG设置683、合同308、预设629通过；i18n2797条、三语缺失0/占位错误0。真实应用私有配置测试三组通过：
+VFG setting 683, contract 308, preset 629 passed; i18n2797 items, three languages missing 0/placeholder errors 0. Three groups of real application private configuration tests passed:
 
-| 情况 | 设置页与实际GPU请求/读回 | VFG自动调控 |
+| Condition | Settings page vs actual GPU request/readback | VFG automatic regulation |
 | --- | --- | --- |
-| 全新配置，VFG2X实播 | high，requested=4 actual=4 state=Applied | false |
-| 手动保存普通+开，退出重启实播 | normal，2/2/Applied | true保留 |
-| 已保存实时+开，实播 | realtime，5/5/Applied | true保留 |
+| Brand new configuration, VFG2X live broadcast | high, requested=4 actual=4 state=Applied | false |
+| Manually save normal + open, exit and restart live broadcast | normal, 2/2/Applied | true reserved |
+| Saved real-time + open, live broadcast | realtime, 5/5/Applied | true reserved |
 
-首轮测试从设置页直接打开文件，日志出现“video host has no valid client rectangle”，虽然后续播放与默认值检查成功，但严格错误门槛未通过。保留UI-first-from-settings.json和原日志；调整测试流程先切专业页等布局，再打开文件，三组无ERROR。不忽略错误或把exit0当通过；本轮没有顺手修改窗口几何逻辑。
+In the first round of testing, the file was opened directly from the settings page, and "video host has no valid client rectangle" appeared in the log. Although subsequent playback and default value checks were successful, the strict error threshold was not passed. Keep UI-first-from-settings.json and the original log; adjust the test process to first cut the professional page and other layouts, and then open the file. There are no ERRORs in the three groups. Do not ignore errors or treat exit0 as passed; the window geometry logic is not modified in this round.
 
-新EXE已更新当前main测试入口 `E:/项目/Veyra/tests/codex-main-claude-anr-20261113/启动main整合测试.cmd`，原c343e428主线EXE独立留在archives/codex-gpu-vfg-defaults-20261113用于追溯，不复制整运行包。实际用户配置和旧Claude/ANR工作树不改，QML探针已恢复。没有重做高档VFG的窗口上屏性能对照，不能据此宣称该问题已根治。未push/Release/关机。
+The new EXE has updated the current main test entry `E:/项目/Veyra/tests/codex-main-claude-anr-20261113/Start main integration test.cmd`, the original c343e428 mainline EXE is left independently in archives/codex-gpu-vfg-defaults-20261113 for traceability, and the entire run package is not copied. The actual user configuration and the old Claude/ANR working tree have not been changed, and the QML probe has been restored. Without redoing the window on-screen performance comparison of high-end VFG, we cannot claim that the problem has been cured. Not push/Release/shutdown.
 
-新程序身份及当前main提交见 `E:/项目/Veyra/reports/codex-gpu-vfg-defaults-20261113/FINAL.json`。标签仍为2.1.5-main-integration-test，不是新公开发行版。
+See the new program identity and current main submission. `E:/项目/Veyra/reports/codex-gpu-vfg-defaults-20261113/FINAL.json`. The label is still 2.1.5-main-integration-test, which is not a new public release.

@@ -1,6 +1,6 @@
-# 下一版发布说明
+# Next release notes
 
-采集占用恢复提示和重复启动唤起需要新版 Veyra 启动器。请下载完整安装包或完整便携包更新。应用内更新只替换版本目录，旧启动器遇到安装目录正在使用时仍会显示「正在运行或更新」。
+Capture recovery prompts and repeated launch arouses require a new version of the Veyra launcher. Please download the full installation package or the full portable package update. In-app updates only replace the version directory. The old launcher will still display "Running or Updating" when the installation directory is in use.
 
 ## Next release
 

@@ -1,179 +1,179 @@
-# 补帧稳定性与现有功能收尾方案
+# Frame generation stability and existing function finishing plan
 
-2026-09-21 后续研究：P1/P2 调度施工细节由
-[补帧执行与呈现重构方案](FG_RUNTIME_REPAIR_PLAN_2026-09-21.md) 收敛；
-新方案尚未实施或取得性能验收，其他待办及下面的历史证据状态继续保留。
+2026-09-21 Follow-up study: P1/P2 scheduling construction details by
+[frame generation execution and presentation reconstruction plan](FG_RUNTIME_REPAIR_PLAN_2026-09-21.md) convergence;
+The new solution has not yet been implemented or has achieved performance acceptance, and other to-do and historical evidence status below will continue to be retained.
 
-日期：2026-09-21。状态：用户已授权执行，P0 时间线诊断进行中。
-开工存档 `d2ae8ee` / `checkpoint/pre-fg-stability-20260921`；
-隔离分支 `codex/fg-stability-20260921`。尚无已完整验收的调度优化。
-P0诊断已存档；P1真实源时间提示候选重复短测有收益、默认关闭，仍有输出突发。
-证据及剩余验收见 [施工进展](../reports/FG_STABILITY_PROGRESS_2026-09-21.md)。
-允许本地修改、构建与有界测试，不推送、不打包发布。
+Date: 2026-09-21. Status: User authorized to execute, P0 timeline diagnostics in progress.
+Start of construction archive `d2ae8ee` / `checkpoint/pre-fg-stability-20260921`; 
+Isolate branch `codex/fg-stability-20260921`. There are no fully accepted scheduling optimizations yet.
+P0 diagnosis has been archived; P1 true source time prompts candidates for repeated short tests with benefits, is turned off by default, and there are still output bursts.
+Evidence and remaining acceptance can be found in [Construction Progress](../reports/FG_STABILITY_PROGRESS_2026-09-21.md). 
+Allow local modification, construction and bounded testing, without pushing or packaging for release.
 
-## 目标与边界
+## goals and boundaries
 
-目标是减少长空档、保持源画面连续并改善插值正确性，同时保留用户选择的
-倍率、分辨率、增强质量和功能。平均 FPS 提升不能单独作为修复完成依据。
-不添加固定等待，不自动降倍率，不靠模糊、关闭效果、降低内部尺寸或偷偷
-丢更多源帧制造收益。既有有界实时追赶仍须按真实 PTS 处理并记录丢帧。
+The goal is to reduce long gaps, maintain source frame continuity, and improve interpolation accuracy while preserving user-selected
+Magnification, resolution, enhancement quality and functionality. Average FPS improvements alone cannot be relied upon to complete a fix.
+No fixed waits, no automatic magnification reduction, no reliance on blurring, turning off effects, reducing internal dimensions, or sneaking in
+Lose more source frames to create revenue. Existing bounded real-time catch-ups must still process and record dropped frames according to the real PTS.
 
-本机 RTX 5070 是工程验收基准；其他硬件交给用户内测，不阻塞本机修复，
-也不能把本机通过写成全部型号通过。NR 叠层、杜比视界新处理路径继续暂缓。
-已决定停止的泛化 1.4.2/1.4.3 功耗调查不重启；只研究本方案能复现的具体问题。
+The native RTX 5070 is the engineering acceptance benchmark; other hardware is given to users for internal testing and will not block native repairs.
+It is also not possible to write that this machine has passed as all models have passed. New processing paths for NR overlays and Dolby Vision continue to be on hold.
+The generalization 1.4.2/1.4.3 that has been decided to stop will not be restarted; only specific problems that can be reproduced by this solution will be studied.
 
-60fps 源帧间隔为 16.667ms，4X/6X 的理想输出间隔为 4.167/2.778ms。
-必须分别观察源帧覆盖、生成画面的时间位置、提交间隔和帧龄。
-软件提交、SDK 内部提交、系统显示事件、屏幕实际发光是不同指标。
-GPU 平均占用低不证明关键资源有余量；功耗平稳也不独立证明流畅。
+The 60fps source frame interval is 16.667ms, and the ideal output interval for 4X/6X is 4.167/2.778ms.
+Source frame coverage, temporal position of generated frames, commit interval and frame age must be observed separately.
+Software submission, SDK internal submission, system display events, and screen actual light are different indicators.
+Low average GPU usage does not prove that key resources are available; stable power consumption does not independently prove smoothness.
 
-## 基线与当前状态
+## Baseline and current status
 
-- 工作区：`E:/项目/Veyra/worktrees/playback-nr-20260920`。
-- 历史对照基线：`codex/fg-utilization-20260921` / `e71d715`；
-  当前施工基线为上述 `d2ae8ee`，其中包含默认关闭、未接受的 overlap 实验。
-- 已交付 beta：`f029707` 对应
-  `E:/项目/Veyra/test-packages/1.4.4beta-20260921-nr-followup/`。
-- 正式版参照：`v1.4.3` / `3b4570e`，不代表高倍率稳定性已经通过。
-- 现存未提交的光流/超分重叠实验、质量探针和脚本必须先清点，单独保存，
-  不覆盖、不混入基线，也不把默认关闭的实验视为已验收优化。
-- 实施前为实际基线和实验状态分别创建可恢复存档。每项验收通过的修改独立
-  提交；失败时只撤销本项改动，保留证据，不回退用户或其他任务的修改。
+- Workspace:`E:/项目/Veyra/worktrees/playback-nr-20260920`. 
+- Historical comparison baseline:`codex/fg-utilization-20260921` / `e71d715`; 
+  The current construction baseline is the above `d2ae8ee`, which contains overlap experiments that are turned off by default and not accepted.
+- Beta delivered:`f029707` correspond
+  `E:/项目/Veyra/test-packages/1.4.4beta-20260921-nr-followup/`. 
+- Official version reference:`v1.4.3` / `3b4570e`, does not mean that high rate stability has been passed.
+- Existing unsubmitted optical flow/super resolution overlapping experiments, quality probes and scripts must be inventoried first and saved separately.
+  It does not overwrite or mix with the baseline, and experiments that are turned off by default are not considered accepted optimizations.
+- Create separate recoverable archives of actual baseline and experimental status before implementation. Each modification that passes acceptance is independent
+  Submit; if it fails, only this change will be revoked, the evidence will be retained, and the modifications made by users or other tasks will not be rolled back.
 
-| 项目 | 当前结论 | 后续归属 |
+| project | current conclusion | Subsequent vesting |
 | --- | --- | --- |
-| XeSS 4X 重负载源帧连续性 | 比 1.4.3 差；旧版反复停补帧，不是正确修复基准 | P1 |
-| DLSS 4X/6X 长空档 | 仍存在；不是所有负载都失败 | P2 |
-| 果冻感/变形 | 未取得改善验收证据 | P1/P2 图像合同检查 |
-| 输出限帧 | 默认不限制；XeSS/FSR 路径尚不支持 | P3 |
-| UI 布局/采集启动 | 已修并有局部回归，快速滚动与真实跨屏仍未完整验收 | P4 |
-| 字幕两行缩小/全屏锁定 | 默认字号已修、锁定已实现，HDR浮窗行为仍需核对 | P4 |
-| NR 防闪 | 已实现且默认关闭，部分样本有效，快速运动与重负载仍有限制 | P5 |
-| 独立降噪 | 未接入，已有 VFX 创建尝试失败 | P6 |
-| NR 模型风格 | 仍为 0/1/2，033 未提供可移植的新模型风格 | 不虚构新编号 |
-| GC551/GC573 等设备反馈 | 未有受影响设备修复验收 | 保留问题，不宣称解决 |
-| Elgato HDR | 有用户修复成功反馈，禁止推广为全设备验收 | 保留修复及回归 |
+| XeSS 4X heavy load source frame continuity | Worse than 1.4.3; the old version repeatedly stops frame generation, which is not a correct repair baseline. | P1 |
+| DLSS 4X/6X long gap | Still exists; not all loads fail | P2 |
+| Jelly feeling/deformation | No improvement acceptance evidence obtained | P1/P2 Image Contract Check |
+| Output frame limit | Unlimited by default; XeSS/FSR paths are not yet supported | P3 |
+| UI layout/capture startup | It has been repaired and there are partial regressions. Fast scrolling and true cross-screen have not yet been fully accepted. | P4 |
+| Subtitles two lines reduced/full screen locked | The default font size has been modified and locking has been implemented, but the HDR floating window behavior still needs to be checked. | P4 |
+| NR anti-flash | Already implemented and turned off by default. Some samples are valid. There are still limitations on fast movement and heavy loads. | P5 |
+| independent denoising | Not connected, existing VFX creation attempts failed. | P6 |
+| NR model style | Still as of 0/1/2, 033 does not provide a portable new model style | No fictitious new number |
+| Feedback from GC551/GC573 and other devices | No affected equipment has been repaired and accepted | Keep the problem, don’t claim to solve it |
+| Elgato HDR | If there is user feedback on successful repair, promotion to full device acceptance is prohibited. | Keep fixes and regressions |
 
-## P0：收拢证据，建立可归因基线
+## P0: Gather evidence and establish an attributable baseline
 
-优先复用现有日志、源码与测试，不重复大矩阵跑分。固定媒体片段、效果顺序、
-NR内部尺寸、超分模式/质量、光流、窗口/交换链尺寸、显示模式和运行库身份。
-原生4K输入到4K不等于真实1080p超分到4K。XeSS与DLSS目前输出尺寸不同，
-不能把不同像素负载的跨后端结果当性能排名。
+Prioritize the reuse of existing logs, source code and tests, and do not repeat large matrix benchmarks. Fixed media clips, effects order,
+NR internal size, super resolution mode/quality, optical flow, window/swap chain size, display mode and runtime identity.
+Native 4K input to 4K is not the same as true 1080p super resolution to 4K. XeSS and DLSS currently have different output sizes.
+Cross-backend results with different pixel loads cannot be used as performance rankings.
 
-先做时间线对齐：source ID、epoch、revision、真实 PTS、A/B 身份、子帧索引、
-生成有效性、预算拒绝原因、GPU提交/完成、XeLL、Present起止、队列驻留。
-复用有界内存追踪；整段在线累计间隔分布及长空档，不能只报告最后几秒或
-一组生成帧内部间隔。采样导出在测试结束后做，禁止正常播放逐帧写盘或像素回读。
-跨CPU/GPU时钟需校准；没有校准的数据分别报告，禁止相加无关阶段P95。
+First do timeline alignment: source ID, epoch, revision, real PTS, A/B identity, subframe index,
+Generate validity, budget rejection reasons, GPU submission/completion, XeLL, Present start and end, queue residence.
+Multiplexing bounded memory tracking; the entire online cumulative interval distribution and long gaps cannot only report the last few seconds or
+A set of generated intra-frame intervals. Sampling export is done after the test. Normal playback, frame-by-frame writing to disk or pixel readback is prohibited.
+Cross-CPU/GPU clocks need to be calibrated; data without calibration are reported separately, and the addition of irrelevant stages P95 is prohibited.
 
-产出：给主要长空档分类并标出证据覆盖率及未知部分。无证据不改调度。
+Output: Classify the main long gaps and mark the evidence coverage and unknown parts. The schedule will not be changed without evidence.
 
-## P1：XeSS 时间与帧对应关系
+## P1: Correspondence between XeSS time and frame
 
-参照 Magpie fork `3841698348bfb246623d4acf791984c8b68a577b` 的源码，
-不再把不同输入链路的二进制面板跑分作为优劣判定。
+See Magpie fork `3841698348bfb246623d4acf791984c8b68a577b` source code,
+No longer use binary panel running scores of different input links as a judge of merit.
 
-1. 核对输入纹理、上一帧、光流、尺寸/单位/方向与 A/B 时间间隔是否一致；
-   覆盖跳帧、重复画面、重置、缩放和格式切换。游戏原生向量不可假定在视频中存在。
-2. 分开真实源时间、接受输入时间、GPU工作时间及SDK等待。确认 `frameRenderTime`
-   在当前SDK和兼容补丁中的实际用途。当前传0不是已证实错误。
-3. 优先验证“Present反压使估计周期变长，进一步拖慢输入”的反馈假设。
-   若成立，试验源身份/时间戳感知估计与明确重置；Magpie的中位数估计只作候选。
-   不能把名义16.667ms硬填到实际跳过多帧的输入，也不能重复扣除等待。
-4. 若证据指向资源等待或XeLL标记周期，则只修该处；不同时换光流和节奏算法。
+1. Check whether the input texture, previous frame, optical flow, size/unit/direction and A/B time interval are consistent;
+   Covers frame skipping, repeating frames, resets, zooming and format switching. Game native vectors are not assumed to exist in the video.
+2. Separate the real source time, input input time, GPU working time and SDK wait. confirm `frameRenderTime`
+   Practical usage in current SDK and compatibility patches. Passing 0 is not a confirmed error.
+3. Prioritize the verification of the feedback hypothesis that "Present backpressure lengthens the estimation period and further slows down the input."
+   If true, experiment with source identity/timestamp-aware estimates with explicit reset; Magpie's median estimate is only a candidate.
+   You cannot hard-fill the nominal 16.667ms to actually skip multiple frames of input, nor can you repeatedly deduct waiting.
+4. If the evidence points to resource waiting or XeLL marking cycles, only that part will be repaired; the optical flow and rhythm algorithms will not be changed at the same time.
 
-核对文件：`src/engine/VideoPresenter.cpp`、`src/gfx/XessPresenter.cpp`、
-`src/gfx/XessPacing.cpp`、`src/engine/EngineController.cpp`。
-Magpie来源重点：`XeSSFGTiming.h`、`XeSSFGPresenter.cpp`、`Renderer.cpp`。
-复用代码须记录固定提交、GPLv3来源、实际改动和第三方声明。
+Check documents:`src/engine/VideoPresenter.cpp`, `src/gfx/XessPresenter.cpp`, 
+`src/gfx/XessPacing.cpp`, `src/engine/EngineController.cpp`. 
+Magpie source highlights:`XeSSFGTiming.h`, `XeSSFGPresenter.cpp`, `Renderer.cpp`. 
+Reused code must document fixed commits, GPLv3 sources, actual changes, and third-party statements.
 
-完成条件：同负载源帧覆盖和整段输出节奏改善，帧龄不增加，图像对应关系正确，
-轻载2X/4X及切换/缩放不退步。若仅FPS上涨、突发更重或变形增加，则回退。
-本地XeSS最高4X，禁止把DLSS6X配置当XeSS6X验收。
+Completion conditions: The frame coverage of the same load source and the entire output rhythm are improved, the frame age does not increase, and the image correspondence is correct.
+No regression in 2X/4X and switching/zooming under light load. If only the FPS increases, the burst becomes heavier, or the deformation increases, then roll back.
+The maximum local XeSS limit is 4X. It is prohibited to use DLSS6X configuration as XeSS6X acceptance.
 
-## P2：DLSS 整组空档与恢复
+## P2: DLSS full set of gaps and recovery
 
-对每次长空档关联：首/尾截止时间、预算估计、实际GPU耗时、整组拒绝、
-过期丢弃、状态回读、历史预热。先区分“来不及算”和“有时间却被错误拒绝”。
-重点检查 `FgRecoveryBudget.h`、`EnhanceGraph.cpp`、`EngineController.cpp`。
+For each long gap association: first/last deadline, budget estimate, actual GPU time consumption, entire group rejection,
+Expired discarding, status readback, and history warm-up. First, distinguish between "too late to count" and "had time but was mistakenly rejected".
+Key inspections `FgRecoveryBudget.h`, `EnhanceGraph.cpp`, `EngineController.cpp`. 
 
-只修证实的重复计费、失效估计、错误期限或不必要恢复。需要恢复的历史不能
-跳过；每个生成输出仍须有匹配的有效性和fence。不能无限强制接纳晚到的整组。
-保留2X/4X/6X选择，不以自动降档替代用户请求。
+Only correct proven double billing, failure estimates, incorrect deadlines, or unnecessary recovery. The history that needs to be restored cannot
+Skip; each generated output must still have matching validity and fences. You cannot force admission of an entire group of late arrivals indefinitely.
+Keep the 2X/4X/6X selection and do not replace user requests with automatic downshifting.
 
-仅当时间线证明存在可消除空闲时，再选择一个方向：隔离阻塞的源读取/Present，
-或让真正独立的NVOF与Video SR工作重叠。资源所有权、取消、退休和队列上限先
-写清再实现。已有独立呈现队列，不把再加队列当新方案。
+Choose another direction only if the timeline proves that there is an idle that can be eliminated: Isolate blocked source Read/Present,
+Or have a truly independent NVOF work overlapping with Video SR. Resource ownership, cancellation, retirement and queue caps first
+Write it clearly and then implement it. There is already an independent rendering queue, and adding another queue is not considered a new solution.
 
-完成条件：长空档数量/尾部间隔下降，生成有效覆盖不减少，源覆盖、帧龄、音频
-及画质不退步。计算能力不足的组合报告实测边界，不宣称稳定满倍率。
+Completion conditions: The number of long gaps/tail intervals decreases, the effective coverage generated does not decrease, source coverage, frame age, audio
+And image quality does not deteriorate. Combinations with insufficient computing power report measured boundaries and do not claim stable full magnification.
 
-## P3：完成输出限帧合同
+## P3: Complete the output frame limit contract
 
-默认保持不限制；用户限帧与垂直同步、显示刷新率分别保存和解释。
-先验证XeSS/FSR提供方是否有可用输出节奏接口，禁止直接把真实输入限制成
-目标输出FPS/倍率来冒充输出限制。不能按显示刷新率偷偷降低源帧率。
-若需呈现层选择帧，必须证明不破坏SDK队列、生命周期和均匀采样合同；
-明确这是输出上限，不保证任意倍率/刷新率都能等间隔显示。
+The default is left unrestricted; user frame limits, vertical synchronization, and display refresh rate are saved and interpreted separately.
+First verify whether the XeSS/FSR provider has an available output rhythm interface. It is forbidden to directly limit the real input to
+Target output FPS/magnification to pretend to be output limit. You cannot secretly lower the source frame rate by the display refresh rate.
+If you need to render layer selection frames, you must prove that the SDK queue, life cycle and uniform sampling contract are not violated;
+Make it clear that this is the upper limit of the output, and there is no guarantee that any magnification/refresh rate can be displayed at equal intervals.
 
-覆盖不限、30/60/120、自定义非整除值、动态切换、保存恢复、垂直同步开关。
-24fps影片在60Hz上无法显示120张完整独立画面每秒，不作错误承诺。
-没有正确集成路径时保留明确“未完成”，不得伪装成功。
+Unlimited coverage, 30/60/120, custom non-divisible values, dynamic switching, save and restore, vertical synchronization switch.
+24fps video cannot display 120 complete independent frames per second at 60Hz, no false promises are made.
+Remain explicitly "incomplete" when there is no correct integration path, and must not pretend to be successful.
 
-## P4：现有功能回归收尾
+## P4: Return of existing functions and finishing
 
-- UI：快速滚动、收放分组、下拉悬停、数值输入、单项还原、NR预设、专业窗口
-  连续拖动和缩放；核对重叠、残影、闪烁和坐标漂移。布局单测不代替动态目视检查。
-- 字幕：同字号单行/双行/多行、文本/图形、字幕切换及连续调节；保留屏幕溢出保护。
-- 全屏锁定：鼠标移动不弹控件，退出路径有效；记录HDR状态与交换链重建，不能
-  仅因锁定按钮有效就宣称HDR色调跳变消除。
-- 采集：在本机可用设备验证首帧、持续呈现、格式/帧率切换及断开恢复；没有有效
-  信号时不能当游戏验收，视频也不能代替DirectShow采集验收。
-- DLSS/XeSS切换、seek、暂停恢复、场景切换、缩放/DPI、退出和初始化失败回退。
-  本机只有单屏时明确记录真实跨屏未测，合成DPI不冒充物理多屏通过。
-- 保留HDR颜色合同、调色、截图、设置迁移；共享图有修改时增加针对性导出回归。
+- UI: fast scrolling, grouping, drop-down hover, numerical input, single item restoration, NR preset, professional window
+  Drag and zoom continuously; check for overlap, ghosting, flickering and coordinate drift. Layout single testing does not replace dynamic visual inspection.
+- Subtitles: single line/double line/multiple lines, text/graphics, subtitle switching and continuous adjustment in the same font size; retain screen overflow protection.
+- Full screen lock: the mouse does not pop up the control, and the exit path is valid; recording HDR status and swap chain reconstruction cannot
+  Claims HDR tone jump elimination just because the lock button is active.
+- capture: available devices on this machine to verify first frame, continuous rendering, format/frame rate switching and disconnection recovery; not valid
+  The signal cannot be used as a game acceptance, and the video cannot replace the DirectShow capture acceptance.
+- DLSS/XeSS switching, seek, pause and resume, scene switching, zoom/DPI, exit and initialization failure rollback.
+  When this machine only has a single screen, it clearly records the real cross-screen test, and the synthetic DPI does not pretend to be a physical multi-screen pass.
+- HDR color contracts, color grading, screenshots, and settings migration are retained; targeted export regression is added when shared images are modified.
 
-只修复复现问题，不做全UI重构或全采集架构替换。
+Only recurring issues will be fixed, no full UI reconstruction or full capture architecture replacement will be done.
 
-## P5/P6：NR 防闪与独立降噪分开交付
+## P5/P6: NR anti-flash and independent denoising delivered separately
 
-P5：防闪默认关闭。使用相同源帧对比关闭/开启，重点快速转身、遮挡、细线、
-文字、肤色、暗部噪点、切镜和HDR。既看残差闪烁，也看细节及拖尾；边缘能量
-不等于细节全保留。历史权重有视觉响应代价，不因没有额外未来帧就声称零延迟。
-先定位GPU成本/历史拒绝问题再优化，不通过强平滑换取低闪烁数值。
+P5: Anti-flash is turned off by default. Use the same source frame comparison to turn off/on, focus on quick turns, occlusion, thin lines,
+Text, skin tone, dark noise, lens cutting and HDR. Look at both residual flicker and details and tailing; edge energy
+This does not mean that all details are preserved. History weighting has a visual response cost and does not claim zero latency because there are no additional future frames.
+First locate the GPU cost/history rejection problem and then optimize. Do not use strong smoothing in exchange for low flicker values.
 
-P6：独立降噪先完成最小GPU-only创建、输入输出与质量验证，再讨论产品接入。
-之前NvVFX创建失败不等于本机显卡不支持；仅在有新接口/依赖证据时重试。
-不能把超分质量编号或命名预设说成新NR模型风格。无可用实现则明确未完成，
-不追加空开关；新运行组件需遵守现有来源、许可和发布授权规则。
+P6: Independent denoising: First complete the minimum GPU-only creation, input and output and quality verification, and then discuss product integration.
+The previous failure to create NvVFX does not mean that the native graphics card does not support it; only retry when there is evidence of new interfaces/dependencies.
+One cannot speak of super resolution quality numbers or named presets as new NR model styles. If no implementation is available, it is explicitly unfinished.
+No null switches are appended; new running components must comply with existing source, license, and release authorization rules.
 
-## 有限实验与验收规则
+## Limited Experimentation and Acceptance Rules
 
-每个已定位假设先做一个最小候选；失败后最多一次有新证据的修订，无新证据
-立即停该方向。禁止换参数无限刷跑分。旧失败方向查
-[非NR实验记录](../reports/FG_NON_NR_EXPERIMENTS_2026-09-20.md)，不无理由重复。
+Each positioned hypothesis first makes a minimum candidate; after failure, it can be revised with new evidence at most once, and there is no new evidence.
+Stop in that direction immediately. It is forbidden to change parameters to increase the running score infinitely. Old failed direction check
+[Non-NR experiment record](../reports/FG_NON_NR_EXPERIMENTS_2026-09-20.md), repeated without reason.
 
-诊断通常10-30秒，候选采用相同片段顺序交错的30秒对照；只在有稳定收益时做
-120秒持续验证。每次进程最长300秒并带watchdog；构建与GPU性能测试不并行。
-记录全段和稳态段，启动、切镜另列；不同运行的收益必须超过基线自身波动。
-已有证据足够时不重跑，观察不到生成帧实际间隔或像素时明确该项未验收。
+Diagnosis usually takes 10-30 seconds. Candidates use 30-second comparisons of the same fragment order and staggered; only do it when there is stable profit.
+120 seconds continuous verification. Each process takes up to 300 seconds with a watchdog; the build is not parallel to the GPU performance test.
+Record the entire segment and the steady-state segment, and start and cut lenses are listed separately; the income from different runs must exceed the baseline's own fluctuations.
+Do not rerun when there is sufficient evidence. If you cannot observe the actual interval or pixels of the generated frames, it is clear that the item is not accepted.
 
-验收同时记录：源帧覆盖/跳帧、有效生成帧、整段间隔P50/P95/P99/max与长空档
-次数、提交突发、帧龄/队列驻留、音频连续性、GPU耗时/等待以及画质。
-功耗/占用仅辅助定位。不增加固定等待，也不接受通过增加排队获得的平滑收益。
+Simultaneous recording of acceptance: source frame coverage/frame skipping, valid generated frames, entire interval P50/P95/P99/max and long gap
+Number of times, commit burst, frame age/queue residency, audio continuity, GPU time/wait, and image quality.
+Power consumption/occupancy only assists positioning. Does not increase fixed waiting, nor accept the smoothing gains from increasing queuing.
 
-每阶段状态用“待执行/已定位/候选验证/接受/回退/受条件限制”，禁止把进程退出0
-写成画质或帧节奏通过。接受后创建独立Git存档，记录命令、EXE及运行库身份、
-测试配置、结果、未测范围和可回退点。最终再决定是否制作新beta。
+The status of each stage is "to be executed/located/candidate verification/accepted/rollback/restricted by conditions", and the process is prohibited from exiting 0
+Written as image quality or frame rhythm pass. After acceptance, create an independent Git archive to record commands, EXE and runtime identities,
+Test configuration, results, untested range, and fallback points. We will ultimately decide whether to create a new beta.
 
-产物统一在 `E:/项目/Veyra/{tests,logs,tmp,build}/fg-stability-20260921/`；
-源码、方案和WORKLOG在当前工作区。不推送、不发布、不替换现有交付包。
+Products are unified in `E:/项目/Veyra/{tests,logs,tmp,build}/fg-stability-20260921/`; 
+The source code, scheme and WORKLOG are in the current workspace. Do not push, do not publish, do not replace existing delivery packages.
 
-## 证据入口
+## evidence entrance
 
-- [当前状态](../../CURRENT_STATUS.md)
-- [链路审查](../reports/FG_PIPELINE_REASSESSMENT_2026-09-21.md)
-- [同条件1.4.3对照](../releases/RELEASE_143_SCHEDULING_COMPARISON_2026-09-21.md)
-- [已交付beta验收及限制](../reports/NR_FG_FOLLOWUP_ACCEPTANCE_2026-09-21.md)
-- [UI、采集及原六项需求纠偏](../reports/CORRECTIVE_AUDIT_2026-09-21.md)
+- [Current status](../../CURRENT_STATUS.md)
+- [Link Review](../reports/FG_PIPELINE_REASSESSMENT_2026-09-21.md)
+- [Compare with condition 1.4.3](../releases/RELEASE_143_SCHEDULING_COMPARISON_2026-09-21.md)
+- [Delivered for beta acceptance and limitations](../reports/NR_FG_FOLLOWUP_ACCEPTANCE_2026-09-21.md)
+- [UI, capture and correction of the original six requirements](../reports/CORRECTIVE_AUDIT_2026-09-21.md)

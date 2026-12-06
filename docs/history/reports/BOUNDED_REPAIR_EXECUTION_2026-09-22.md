@@ -1,180 +1,180 @@
-# 全链路有界修复执行记录
+# Full-link bounded repair execution record
 
-用户已授权实施、验收、有效修复存档、无效实验回退，结束后关机；没有推送或发布授权。
-开工存档 `7724ea8` / `checkpoint/pre-bounded-repair-20260922`。
-隔离分支 `codex/bounded-full-chain-20260922`，工作区沿用 `playback-nr-20260920`。
-存档包含尚未验收的 HDR 查询候选，不等于这些改动已通过。
+The user has been authorized to implement, accept, archive effective repairs, roll back invalid experiments, and shut down after completion; there is no push or release authorization.
+Start of construction archive `7724ea8` / `checkpoint/pre-bounded-repair-20260922`. 
+Isolate branch `codex/bounded-full-chain-20260922`, the workspace inherits `playback-nr-20260920`. 
+The archive contains HDR query candidates that have not yet been accepted, which does not mean that these changes have been approved.
 
-## 执行边界
+## execution boundary
 
-- 全部问题以 [总台账](WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md)为入口，
-  [全链路方案](../plans/FULL_CHAIN_REGRESSION_REPAIR_PLAN_2026-09-22.md)为技术边界。
-- 每条新性能假设最多一次基线/候选比较和一次必要复核；没有收益就撤回。
-  已排除路线不重复，不降低画质、不自动降倍率、不增加固定等待或队列深度。
-- 优先修复可证明的合同错误：HDR 查询必须区分失败和 SDR、缓存按显示器隔离；
-  采集格式必须按稳定身份恢复、协商结果包含帧率验证。
-- DLSS 2X/6X、XeSS 2X/4X 检查整个资源/历史/呈现链；上游资料仅作为合同依据，
-  不当作本机性能证据。只有新证据指向具体错误才改，不再无目标调整节奏参数。
-- 清晰度、采集断档、音频、字幕、UI、导出等逐项记录处理结果和实机边界。
-  无日志或缺少受影响硬件的项目不写“已根治”。
-- 当前轮产物集中在 `E:/项目/Veyra/tests/bounded-repair-20260922/`，
-  临时文件在 `E:/项目/Veyra/tmp/bounded-repair-20260922/`；沿用隔离构建目录。
+- All questions should be answered with [General Ledger](WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md)for the entrance,
+  [Full link solution](../plans/FULL_CHAIN_REGRESSION_REPAIR_PLAN_2026-09-22.md)for the technical boundary.
+- Maximum of one baseline/candidate comparison and one necessary review per new performance hypothesis; withdraw without benefit.
+  Excluded routes do not repeat, do not reduce image quality, do not automatically reduce magnification, and do not increase fixed waiting or queue depth.
+- Prioritize fixing provable contract bugs: HDR queries must differentiate between failures and SDR, cache isolation per display;
+  The capture format must be restored with stable identity and the negotiation result includes frame rate verification.
+- DLSS 2X/6X, XeSS 2X/4X check the entire resource/history/rendering chain; upstream data is only used as a contractual basis,
+  Not considered proof of native performance. Only changes are made when new evidence points to specific errors, and rhythm parameters are no longer adjusted without target.
+- Clarity, capture, audio, subtitles, UI, export, etc. record the processing results and actual machine boundaries one by one.
+  Projects with no logs or missing affected hardware do not write "cured".
+- The current round of products is concentrated in `E:/项目/Veyra/tests/bounded-repair-20260922/`, 
+  Temporary files are in `E:/项目/Veyra/tmp/bounded-repair-20260922/`;Inherit the isolated build directory.
 
-## 进度
+## schedule
 
-1. 已完成开工存档和隔离分支；干净工作区确认。
-2. 已完成 HDR 目标隔离、采集格式身份与协商检查，产品及相关测试构建通过。
-3. 针对性构建/回归完成；性能主问题仍开放，按有界停止条件收尾，不宣称全部根治。
+1. The start-up archive and isolated branch have been completed; the clean workspace has been confirmed.
+2. HDR target isolation, capture format identity and negotiation checks have been completed, and the product and related test builds have passed.
+3. Targeted construction/regression completed; the main performance issues are still open and will be concluded with bounded stopping conditions, and no claims are made that all issues have been cured.
 
-## 保留的产品修改
+## Reserved product modifications
 
-- HDR 查询区分明确 SDR 和查询失败。同一显示器失败时保留最近成功结果，
-  换显示器、无显示目标、新会话不沿用其他目标的 HDR 状态。查询结果与 HMONITOR
-  来自同一次查询，避免跨屏时再次 MonitorFromWindow 取到另一个目标。
-  此项消除的是已证实的状态错误，不是用户所有欠速闪烁的根因结论。
-- 采集 URI 新增格式键，最近打开和重连按分辨率、帧率、像素类型等身份恢复。
-  键不存在时明确报错，不退回已变含义的序号；旧 URI 仍保留原序号语义。
-  连接结果核对尺寸、帧率、设备子类型，重连复核原颜色和帧率合同。
-  不能证明用户那次重开变糊就是格式串位；也不改变色彩或增加锐化。
+- HDR queries differentiate between unambiguous SDR and query failures. When the same display fails, the most recent successful result is retained,
+  When changing monitors, no target is displayed, and new sessions do not inherit the HDR state of other targets. Query results and HMONITOR
+  From the same query, avoid using MonitorFromWindow to get another target again when crossing screens.
+  This item eliminates confirmed status errors, not the root cause of all under-speed flickering by the user.
+- Capture URI adds a new format key, and recently opened and re-clicked the resolution, frame rate, pixel type, etc. to restore the identity.
+  When the key does not exist, an error will be clearly reported and the sequence number with changed meaning will not be returned; the old URI still retains the original sequence number semantics.
+  The connection result checks the size, frame rate, and device subtype, and reconnects to check the original color and frame rate contract.
+  It cannot be proven that the format string is the reason why the user restarted the blurry time; nor does it change the color or add sharpening.
 
-修改入口：`CapturePanel.cpp`、`CaptureCardSource.{h,cpp}`、
-`CaptureFormatSelection.h`、`HdrDisplayState.h`、`PresentSink.{h,cpp}`、
-`EngineController.cpp`，配套单元/集成测试及 CMake 注册。
-没有修改 DLSS/XeSS 调度策略、倍率、队列深度、画质、NR/SR 参数或等待时间。
+Modify entry:`CapturePanel.cpp`, `CaptureCardSource.{h,cpp}`, 
+`CaptureFormatSelection.h`, `HdrDisplayState.h`, `PresentSink.{h,cpp}`, 
+`EngineController.cpp`, supporting unit/integration testing and CMake registration.
+There are no modifications to DLSS/XeSS scheduling policies, scaling, queue depth, image quality, NR/SR parameters, or wait times.
 
-## 插值位置诊断：失败保留，未改产品
+## Interpolation position diagnosis: failed to retain, product unchanged
 
-`veyra_fg_presentation_tests` 原资源检查 PASS：4X→6X→4X、resize、
-原帧早呈现/生成读取生命周期，呈现像素一致、D3D12 errors=0。
-新增单独 `temporal` / `temporal-exact` 诊断模式，640×360 灰底运动矩形，
-每源帧平移 12px，20 源帧并包含一次显式跳源 reset；静态灰块同时监测亮度。
-位置容差固定 2.5px，没有为通过而放宽。
+`veyra_fg_presentation_tests` Original resource check PASS: 4X→6X→4X, resize,
+The original frame is rendered/generated in the read life cycle early, with consistent rendering pixels and D3D12 errors=0.
+Add separate `temporal` / `temporal-exact` Diagnostic mode, 640×360 gray background motion rectangle,
+Each source frame is shifted by 12px, 20 source frames and includes an explicit source jump reset; the static gray block also monitors the brightness.
+Position tolerance is fixed at 2.5px and is not relaxed for passing.
 
-| 倍率 | NVOF 最大位置误差 | 解析运动向量最大位置误差 | NVOF/解析向量违规帧 |
+| magnification | NVOF maximum position error | Analytical motion vector maximum position error | NVOF/parse vector violation frame |
 | --- | ---: | ---: | ---: |
 | 2X | 0.880074px | 0.883735px | 0 / 0 |
 | 4X | 2.25125px | 2.26911px | 0 / 0 |
 | 6X | 3.55059px | 3.54614px | 18 / 18 |
 
-两种模式分别生成 18/54/90 帧，灰块误差均为 0，D3D12 errors=0；
-两个诊断进程均 exit3，代表画质门槛失败，不是通过。
-精确的是该矩形的解析位移，并不表示我们具备游戏原生深度/所有引擎信息。
-此现象对应 09-17 已记录的内容相关方块/正弦位置误差：当时直接 NGX、
-精确/NVOF/反向向量、矩阵和串行等待也未消除，非周期纹理又能通过。
-因此不是新发现的统一调度根因，不重试这些参数路线，不归咎于运行库内部算法。
-本次只保留回归诊断，没有产品实验需要回退。
-日志：`fg-normal.log`、`fg-temporal.log`、`fg-temporal-exact.log`。
+The two modes generate 18/54/90 frames respectively, the gray block error is 0, D3D12 errors=0;
+Both diagnostic processes exit3, which means the image quality threshold failed, not passed.
+Precisely the analytic displacement of the rectangle, it does not mean we have the game's native depth/all engine information.
+This phenomenon corresponds to the content-related square/sine position error recorded in 09-17: at that time, it was directly NGX,
+Exact/NVOF/inverse vector, matrix, and serial waits are not eliminated, and aperiodic textures pass through again.
+So it's not a newly discovered root cause of unified scheduling, not retrying these parameter routes, it's not attributable to runtime internal algorithms.
+This time only regression diagnosis is retained, and no product experiments need to be rolled back.
+log:`fg-normal.log`, `fg-temporal.log`, `fg-temporal-exact.log`. 
 
-## 上游合同复核
+## Upstream contract review
 
-- Intel XeSS 指南固定提交 `de0fb9c1c510661c571164e1418ceca8101dab69`：
+- Intel XeSS Guide Fixed Commitment `de0fb9c1c510661c571164e1418ceca8101dab69`: 
   https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/doc/xess_fg_developer_guide_english.md
-  `UNTIL_NEXT_PRESENT` 需保持到配对 Present；frameRenderTime=0 允许表示未知，
-  COMMON 合法、NON_PIXEL_SHADER_RESOURCE 是优化建议，不能据这些值直接判错误。
-- 本地 Magpie `3841698348bfb246623d4acf791984c8b68a577b`：
-  `XeSSFGPresenter.cpp` 的复制/提交/tag/Present 顺序与资源生存期，
-  `DLSSFrameGenerator.cpp` 的生成张数、子帧编号、motion/相机参数分别核对。
-  参数约定不同不等于 Veyra 错误；既有位置实验不支持盲搬 motionScale。
-  没有抄入未经验证的新调度器，没有以 Magpie 项目名代替本机证据。
+  `UNTIL_NEXT_PRESENT` Need to be kept until paired Present; frameRenderTime=0 allows to indicate unknown,
+  COMMON is legal and NON_PIXEL_SHADER_RESOURCE are optimization suggestions. You cannot directly judge errors based on these values.
+- Local Magpie `3841698348bfb246623d4acf791984c8b68a577b`: 
+  `XeSSFGPresenter.cpp` The copy/commit/tag/Present order and resource lifetime,
+  `DLSSFrameGenerator.cpp` The number of generated images, subframe number, and motion/camera parameters are checked separately.
+  Different parameter conventions do not mean Veyra errors; existing position experiments do not support blind motionScale.
+  No new unvalidated schedulers are copied in, no native proofs are replaced with Magpie project names.
 
-## 验收日志与可重复命令
+## Acceptance logs and repeatable commands
 
-下列相对日志路径均位于 `E:/项目/Veyra/tests/bounded-repair-20260922/`。
-可运行目录为其中 `app/`；它使用本机受控 runtime/依赖链接，是研发 staging，
-不是独立便携包。NR 原件此次核验 SHA256 为
-`E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`，
-165840496 字节，NVIDIA 有效签名；不宣称本次重新审计所有运行库身份。
+The following relative log paths are located at `E:/项目/Veyra/tests/bounded-repair-20260922/`. 
+The runnable directory is `app/`;It uses native controlled runtime/dependency linking and is R&D staging,
+Not a stand-alone carrying case. The SHA256 of the NR original for this verification is
+`E16BCF15E16E13F527491CDF7845B2FE6521A738D8F7C9C721866A8496E1FC8E`, 
+165840496 bytes, NVIDIA valid signature; does not claim all runtime identities for this re-audit.
 
-- 构建：`scripts/build-isolated.ps1 -Root E:/项目/Veyra/worktrees/playback-nr-20260920
+- Build: `scripts/build-isolated.ps1 -Root E:/项目/Veyra/worktrees/playback-nr-20260920
   -BuildDirectory E:/项目/Veyra/build/playback-nr-20260920
   -DependencyCache E:/项目/Veyra/build/playback-nr-20260920/CMakeCache.txt
-  -TempDirectory E:/项目/Veyra/tmp/bounded-repair-20260922 -Targets ...`。
-  产品/相关目标 `build-final.log` exit0；后续仅诊断目标 `build-temporal.log` exit0。
-- `veyra_hdr_display_state_tests`、`veyra_capture_format_selection_tests`、
-  `veyra_ui_contract_tests`、`veyra_color_grade_tests`、`veyra_subtitle_panel_tests`、
-  `veyra_control_paint_tests` 均 exit0，各自 `*-final.log`。
-- `veyra_repair_preset_tests` 首次漏必需路径 exit2；补上本轮 `preset-fixture.txt`
-  后 exit0，证据 `repair_preset-final2.log`。首次失败未抹除。
-- `veyra_capture_tests --rate-test capture:0:2:-1 0` exit0，
-  `capture-key-reconnect.log`。MCS4K--T800 NV12 3840×2160 nominal30，
-  先验证不存在的键被拒绝，再用故意无效的序号 999999 + 正确格式键打开、重连，
-  两段各6秒，后段实测回调29.972fps，PTS单调。PS5关闭，此项不是游戏信号画质测试。
-- `veyra_fg_presentation_tests <out> <app/runtime/experimental> [temporal|temporal-exact]`，
-  三种运行结果如上，诊断 GPU→CPU 读回不进入产品实时路径。
+  -TempDirectory E:/项目/Veyra/tmp/bounded-repair-20260922 -Targets...`.
+  Product/related goals `build-final.log` exit0; only diagnose the target later `build-temporal.log` exit0. 
+- `veyra_hdr_display_state_tests`, `veyra_capture_format_selection_tests`, 
+  `veyra_ui_contract_tests`, `veyra_color_grade_tests`, `veyra_subtitle_panel_tests`, 
+  `veyra_control_paint_tests` Both exit0, each `*-final.log`. 
+- `veyra_repair_preset_tests` The necessary path exit2 is missed for the first time; make up for this round `preset-fixture.txt`
+  After exit0, evidence `repair_preset-final2.log`. The first failure is not erased.
+- `veyra_capture_tests --rate-test capture:0:2:-1 0` exit0, 
+  `capture-key-reconnect.log`. MCS4K--T800 NV12 3840×2160 nominal30, 
+  First verify that the non-existent key is rejected, then use the deliberately invalid sequence number 999999 + the correct format key to open and reconnect.
+  The two sections are 6 seconds each, and the measured callback in the latter section is 29.972fps, and the PTS is monotonous. PS5 is turned off, this is not a game signal image quality test.
+- `veyra_fg_presentation_tests <out> <app/runtime/experimental> [temporal|temporal-exact]`, 
+  The three running results are as above. Diagnostic GPU→CPU readback does not enter the product real-time path.
 
-### 追加功能回归
+### Return of additional functions
 
-- `veyra_fg_settings_tests <p001.mp4> <output> backend-switch` exit0，
-  XeSS4→DLSS4→XeSS4→XeSS2→XeSS4→DLSS6→XeSS4 均实际恢复生成并退出。
-  不带末参数再跑 exit0：DLSS 2/6/关/6、暂停 seek、恢复历史、退出通过。
-  日志 `backend-switch.*.log`、`lifecycle.*.log`，各上限180秒，实际各约数秒。
-- 同一实卡 `--rate-test capture:0:<格式>:-1 0`：
-  格式4 NV12 2560×1440 nominal60，回调58.691/58.664fps；
-  格式22 YUY2 2560×1440 nominal50，回调50.004/50.004fps；
-  格式38 P010 1920×1080 nominal60，回调57.159/57.286fps。
-  三项打开、缺键拒绝、旧序号被键覆盖、重连和 PTS 单调检查均通过。
-  原测试有5%回调容差，所以 exit0 **不等于两项60模式实测稳定满60**。
-  不拿本机设备替代 GC573，更不把未开 PS5 的输入当实际游戏验收。
-  证据 `capture-mode-{4,22,38}-corrected.*.log`。
-  首次 mode4 通过 PowerShell CLI 传数组时参数合并，测试走错入口 exit3；
-  改用 PowerShell 脚本直接数组调用后通过，保留首次日志，不改产品掩盖。
-- `veyra_yuy2_color_tests --4k` exit0，四种601/709与范围组合，
-  源颜色最大误差1个8bit码值、1:1呈现误差0；交替单像素亮度线条保留。
-  `yuy2-4k.*.log`。这排除该合成路径的额外亮度模糊，不是 PotPlayer 同输入实测。
+- `veyra_fg_settings_tests <p001.mp4> <output> backend-switch` exit0, 
+  XeSS4→DLSS4→XeSS4→XeSS2→XeSS4→DLSS6→XeSS4 actually resumes generation and exits.
+  Run exit0 without the last parameter: DLSS 2/6/off/6, pause seek, restore history, exit and pass.
+  log `backend-switch.*.log`, `lifecycle.*.log`, each upper limit is 180 seconds, and the actual time is approximately a few seconds.
+- The same real card `--rate-test capture:0:<format>:-1 0`: 
+  Format 4 NV12 2560×1440 nominal60, callback 58.691/58.664fps;
+  Format 22 YUY2 2560×1440 nominal50, callback 50.004/50.004fps;
+  Format 38 P010 1920×1080 nominal60, callback 57.159/57.286fps.
+  Three open, missing key rejection, old sequence number overwritten by key, reconnection and PTS monotonic checks all passed.
+  The original test has a 5% callback tolerance, so exit0 ** is not equal to the actual measured stable full 60 in the two 60 modes**.
+  Do not replace the GC573 with a local device, let alone accept the input of an unopened PS5 as an actual game.
+  evidence `capture-mode-{4,22,38}-corrected.*.log`. 
+  For the first time, mode4 parameters were merged when passing an array through PowerShell CLI, and the test went to the wrong entrance exit3;
+  Instead, use the PowerShell script to pass the direct array call, retain the first log, and do not change the product mask.
+- `veyra_yuy2_color_tests --4k` exit0, four 601/709 and range combinations,
+  The maximum source color error is 1 8-bit code value, and the 1:1 rendering error is 0; alternating single-pixel brightness lines are retained.
+  `yuy2-4k.*.log`. This excludes the additional luminance blur of the composition path, which is not measured with PotPlayer input.
 
-### 六组实际视频回归
+### Six sets of actual video returns
 
-命令为 `scripts/acceptance/fg-utilization-matrix.py --exe <app/veyra.exe>
---native <用户p001.mp4> --derived <nr-fg-followup-20260921/p001-derived1080.mp4>
---output <matrix-final> --temp <本轮tmp> --seconds 30 --cases` 加下表六个 case。
-每进程30秒、45秒额外 watchdog，顺序执行，六项均 exit0 / failed=false。
-RTX5070，NR实时内部1920×1080，真超分使用 RTX Video SR quality3。
-EXE SHA256 `29C0E9A6693EC46A44F6F362999CE8583535E2BE96323608F2957AB3854B8139`。
+The command is `scripts/acceptance/fg-utilization-matrix.py --exe <app/veyra.exe>
+--native <User p001.mp4> --derived <nr-fg-followup-20260921/p001-derived1080.mp4>
+--output <matrix-final> --temp <This round tmp> --seconds 30 --cases` Add six cases in the table below.
+Additional watchdogs of 30 seconds and 45 seconds per process are executed sequentially. All six items are exit0/failed=false.
+RTX5070, NR real-time internal 1920×1080, true super resolution using RTX Video SR quality3.
+EXE SHA256 `29C0E9A6693EC46A44F6F362999CE8583535E2BE96323608F2957AB3854B8139`. 
 
-| Case | 有界追踪末段秒数 | 提交/源提交每秒 | 间隔P99 ms | NVML平均GPU |
+| Case | Bounded tracking of last seconds | Submits/source commits per second | Interval P99 ms | NVML average GPU |
 | --- | ---: | ---: | ---: | ---: |
 | native-nr-dlss2 | 9.742 | 120.001 | 8.883 | 60.97% |
 | native-nr-dlss6 | 5.367 | 287.329 | 16.790 | 90.37% |
-| native-nr-xess2 | 13.633 | 60.001 源提交 | 17.439 源间隔 | 61.75% |
-| native-nr-xess4 | 13.634 | 59.998 源提交 | 17.566 源间隔 | 88.34% |
+| native-nr-xess2 | 13.633 | 60.001 Source Commit | 17.439 source interval | 61.75% |
+| native-nr-xess4 | 13.634 | 59.998 source commit | 17.566 source interval | 88.34% |
 | sr-nr-dlss6 | 7.750 | 148.393 | 17.103 | 91.07% |
-| sr-nr-xess4 | 19.031 | 39.988 源提交 | 40.501 源间隔 | 70.60% |
+| sr-nr-xess4 | 19.031 | 39.988 source submission | 40.501 source interval | 70.60% |
 
-必须区分统计范围：NVML取10至29秒；追踪环被覆盖后的末段时长如表，
-不是整段30秒均值。XeSS行只测外层源提交，不能把60当补后60，也不能
-把source×multiplier直接声称物理屏幕FPS；没有新抓取逐输出/scanout。
-原生 XeSS2/4 全运行计数分别1643/4929生成，真超分XeSS4为2475生成，
-但累计计数不能证明这些帧均匀显示。
+The statistical range must be distinguished: NVML takes 10 to 29 seconds; the final duration after the tracking ring is covered is as shown in the table.
+It is not the average of the entire 30 seconds. The XeSS line only tests outer source submissions, and cannot treat 60 as the last 60, nor can
+Put source×multiplier directly to claim physical screen FPS; no new grab output/scanout.
+Native XeSS2/4 full run counts are generated at 1643/4929 respectively, true super resolution XeSS4 is generated at 2475,
+But the cumulative count does not prove that the frames are displayed evenly.
 
-DLSS6原生/真超分末段分别78/328次>10ms空档，对应相同数量的real-only组；
-这些组同时带拒绝和播种状态，不能将两类标签相加算两份丢帧。
-末段没有已生成子帧丢弃记录，但全段周期计数分别有3/13张过期生成帧。
-因此“平均数上升”“末段未丢生成”均不构成均匀6X验收通过。
-真超分XeSS4仍约40源/s、周期累计544源预览跳过，重负载问题明确未解除。
-本轮没有同期旧二进制交错对照，不能用287对历史268、148对历史138宣传收益。
-未改变这两后端调度，不重跑已失败的全局放行/固定等待/缩队列等方案。
+DLSS6 native/real super resolution has 78/328 times >10ms gaps respectively in the last segment, corresponding to the same number of real-only groups;
+These groups have both rejection and seeding status, and the two types of labels cannot be added to count as two dropped frames.
+There is no discarded record of generated subframes in the last segment, but the cycle count of the entire segment shows 3/13 expired generated frames.
+Therefore, "increase in the average number" and "no loss of generation at the end" do not constitute an average 6X acceptance pass.
+True super resolution XeSS4 is still about 40 sources/s, with a total of 544 source previews skipped in cycles, and the heavy load problem has clearly not been resolved.
+There is no interleaved comparison of old binary systems of the same period in this round, so 287 versus historical 268 and 148 versus historical 138 cannot be used to promote earnings.
+The scheduling of these two backends has not been changed, and failed global release/fixed waiting/queue shrinking and other schemes have not been rerun.
 
-## 全软件收尾与停止条件
+## Full software closing and stopping conditions
 
-总台账所有编号均已给出处置；没有把“未动”写成“本轮修复”。
-本轮接受 C2/H1 合同修复和回归覆盖；先前已验收的 P010 上传优化继续保留。
-D1/D2/X1–X4/F1 等历史性能/闪烁问题**没有攻克**。现有证据既不能证明
-全是硬件极限，也没有确认一个未尝试、可删除且无副作用的具体阻塞点。
-依用户的有限尝试要求，本轮停止性能实验，不继续靠改参数烧测试时间。
+All numbers in the general ledger have been dealt with; "Untouched" is not written as "Repair this round".
+This round will accept C2/H1 contract repair and regression coverage; the previously accepted P010 upload optimization will continue to be retained.
+Historical performance/flicker issues with D1/D2/X1–X4/F1 etc. are **not overcome**. The available evidence neither proves
+It's all about hardware limitations, and there's no identified specific chokepoint that's untried, removable, and has no side effects.
+According to the user's limited trial requirements, the performance experiment will be stopped this round and the test time will not be burned by changing parameters.
 
-GC551/GC573/Elgato、30/40/5090、真实HDR/跨屏快速移动未进行本轮实机验收。
-没有重测所有压缩codec、完整大MKV/音轨、导出组合、PS5/窗口采集或24/30fps全倍率矩阵。
-共享增强图/导出/音频本轮未改，没有新增失败证据的既有修复继续保留。
-本机采集无PS5有效游戏信号，不能比较其真实清晰度或端到端显示延迟。
-独立降噪、XeSS/FSR输出限帧、原生Reflex+FG仍是未交付边界；
-杜比视界/NR叠层保持暂缓，NVIDIA FSR4保持撤回。
+GC551/GC573/Elgato, 30/40/5090, and true HDR/cross-screen fast movement have not undergone this round of actual machine acceptance.
+No retesting of all compression codecs, full large MKV/audio track, export mix, PS5/windowed capture or 24/30fps full scale matrix.
+Shared enhanced images/export/audio have not been changed this round, and existing fixes without new failure evidence will continue to be retained.
+This native capture does not have a valid PS5 game signal, and its true clarity or end-to-end display latency cannot be compared.
+Independent denoising, XeSS/FSR output frame limiting, and native Reflex+FG are still undelivered boundaries;
+Dolby Vision/NR overlay remains on hold and NVIDIA FSR4 remains withdrawn.
 
-没有新增发布包，没有合并main/推送/发布。最终仅本地提交及checkpoint；
-git状态、提交号和关机交接在工作记录与CURRENT_STATUS登记。
+There is no new release package, and there is no merge of main/push/release. In the end, only local submission and checkpoint are required;
+The git status, commit number and shutdown handover are registered in the work record with CURRENT_STATUS.
 
-## 验收原则
+## acceptance principle
 
-测试覆盖本次修改的失败分支，构建通过后运行现有相关回归；
-性能同时看源覆盖、输出间隔和帧龄，不只看平均 FPS。
-新代码未通过则回退到本轮存档对应状态，保留失败证据。
-既有功能未改且无新反例时，不为宣称“全修完”进行无根据重写。
+The test covers the failed branch of this modification, and the existing relevant regressions are run after the build passes;
+Performance looks at source coverage, output interval and frame age simultaneously, not just average FPS.
+If the new code fails, it will fall back to the corresponding state of the current round of archives, and the failure evidence will be retained.
+When the existing functions have not been changed and there are no new counterexamples, no unfounded rewriting will be carried out to claim that it is "completely repaired".

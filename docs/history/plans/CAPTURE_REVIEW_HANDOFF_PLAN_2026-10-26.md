@@ -1,9 +1,9 @@
-# 采集链路整体排查接手
+# capture overall link troubleshooting takes over
 
-用户要求读取Claude已完成工作并完成后续。原会话8ec1c944-fff6-4d57-af33-3ea3ca27c6ab最后交接与源码b2eb77d已核对；从干净claude/capture-review-20261026新开codex/capture-review-handoff-20261026，checkpoint/pre-capture-review-handoff-20261026，原分支保留。产物统一E:/项目/Veyra/{用途}/codex-capture-review-handoff-20261026。
+The user asked to read Claude's completed work and complete the follow-up. The final handover of the original session 8ec1c944-fff6-4d57-af33-3ea3ca27c6ab has been checked with the source code b2eb77d; newly opened codex/capture-review-handoff-20261026 from clean claude/capture-review-20261026, checkpoint/pre-capture-review-handoff-20261026, and the original branch is retained. Product unified E:/项目/Veyra/{purpose}/codex-capture-review-handoff-20261026.
 
-- 保留Claude的AA列表顺序、VRR/HDR事件查询及信号卡片刷新UI，复核实际启用的效果与计数，不能把源PTS/GPU提交/捕获估计当屏幕端到端延迟。
-- 已完成135.6秒采集，其中60秒稳态；遵守用户“不要测很多轮，一轮就够”，不重跑实卡，不停止/争抢用户进程。离线用已有截图固定同一帧，完成real-frame真实NR/AA顺序对照，补HDR/合成边缘定向GPU契约。原节点截图不算AA前置证据，但可作为无效果输入；实际HDR截图转SDR后须明确不等价原HDR处理。
-- 复核遗留问题：HDR截图路径提示与实际JXR不符、全屏恢复尺寸抖动、区域/格式日志。只修确认的最小接点；尤其不能通过改变Windows音量/AGC掩盖采集增益。声音+30dB依据原端点探针与软件映射核对。
-- 审查事件查询是否仍在渲染路径等待；已有缓存不应因过期而等待慢驱动，冷启动遵守既有100ms上限。失败/超时/换屏使用已有保守颜色合同。
-- 新改动做相应构建/测试，单Agent，-j2/<=900秒，单测试<=300秒。保留失败和原证据，写报告/WORKLOG/FINAL.json。主线68def10、软件UI默认独立分支保持；继承本任务不合main、不push、不Release、不封包，Lecram暂停。
+- Keep Claude's AA list order, VRR/HDR event query and signal card refresh UI, review the actual enabled effects and counts, and do not estimate source PTS/GPU submission/capture as screen end-to-end delay.
+- Completed 135.6 seconds of capture, including 60 seconds of steady state; comply with the user's "don't test many rounds, one round is enough", do not re-run the real card, and do not stop/compete for user processes. Use existing screenshots to fix the same frame offline, complete real-frame real NR/AA sequence comparison, and complement HDR/synthetic edge directional GPU contract. Original node screenshots are not counted as AA pre-evidence, but can be used as input without effect; actual HDR screenshots must be clearly not equivalent to the original HDR processing after being converted to SDR.
+- Review the remaining issues: HDR screenshot path prompt is inconsistent with actual JXR, full-screen recovery size jitter, region/format log. Only repair the minimum confirmed contacts; especially do not mask the capture gain by changing the Windows volume/AGC. Sound +30dB is checked based on the original endpoint probe and software mapping.
+- Check whether event queries are still waiting on the rendering path; existing caches should not wait for slow drivers due to expiration, and cold starts comply with the existing 100ms upper limit. Failure/timeout/screen change uses existing conservative color contract.
+- New changes should be built/tested accordingly, single Agent, -j2/<=900 seconds, single test <=300 seconds. Keep the failure and original evidence and write report/WORKLOG/FINAL.json. Mainline 68def10, software UI default independent branch maintenance; inherit this task does not match main, does not push, does not release, does not package, Lecram is suspended.

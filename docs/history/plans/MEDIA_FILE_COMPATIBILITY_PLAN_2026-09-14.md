@@ -1,86 +1,86 @@
-# 媒体文件兼容性计划（2026-09-14）
+# Media File Compatibility Plan (2026-09-14)
 
-## 结论
+## in conclusion
 
-“MOV 不支持”和“AV1 不支持”不是同一件事。MOV 是容器，AV1 是容器内的视频编码；同一个 `.mov` 也可能是 ProRes、H.264、HEVC、AV1 或其他编码。不能按扩展名承诺可播放。
+"MOV not supported" and "AV1 not supported" are not the same thing. MOV is the container, AV1 is the video encoding within the container; the same `.mov` It could also be ProRes, H.264, HEVC, AV1 or other encodings. Playability cannot be guaranteed by extension.
 
-本机随 1.2.0 发布的 patched FFmpeg n9.0.1 配置已经包含 `avformat` 和原生软件解码器。对实际随包 `avcodec-63.dll` 调用 `avcodec_descriptor_get_by_name` / `avcodec_find_decoder` 的结果为：H.264、HEVC、AV1、VP9、ProRes、DNxHD、MPEG-2、MPEG-4、VC-1 均能找到解码器；配置也保留 MOV/MP4、Matroska/WebM、AVI、MPEG-TS 解封装器。文件选择框已经列出 MP4/MKV/MOV/AVI/TS，且保留“所有文件”。
+The patched FFmpeg n9.0.1 configuration released with this machine 1.2.0 is already included `avformat` and native software decoders. to the actual package `avcodec-63.dll` call `avcodec_descriptor_get_by_name` / `avcodec_find_decoder` The results are: H.264, HEVC, AV1, VP9, ProRes, DNxHD, MPEG-2, MPEG-4, VC-1 can all find decoders; the configuration also retains MOV/MP4, Matroska/WebM, AVI, MPEG-TS decapsulators. The file selection box already lists MP4/MKV/MOV/AVI/TS and retains "All Files".
 
-这不等于产品已经可靠支持这些素材。1.2.0 基线的普通文件播放曾强制 `preferHardwareDecode=false`，全部走软件解码；本分支已改为先尝试共享 D3D12VA，并在首帧导入契约不满足时回到软件。图在创建前只从 `AVCodecParameters` 推断色彩与位深仍然不够，许多 MOV/AV1 文件的真实像素格式、HDR 信令、色度位置要到首帧才确定；失败 UI 只显示“无法打开视频”。因此用户看到“不支持”时，可能是软件 AV1 性能不足、HDR/10-bit/4:2:2/4:4:4 输入契约不完整、音轨初始化失败，或文件本身损坏，而不是 FFmpeg 完全没有 AV1/MOV。
+This does not mean that the product has reliably supported these materials. 1.2.0 Baseline normal file playback was forced `preferHardwareDecode=false`, all are decoded by software; this branch has been changed to try to share D3D12VA first, and return to the software when the first frame import contract is not satisfied. The graph is created only from `AVCodecParameters` Inferring color and bit depth is still not enough. The real pixel format, HDR signaling, and chroma position of many MOV/AV1 files are not determined until the first frame; the failure UI only displays "Unable to open video". So when users see "Not Supported", it's probably due to insufficient software AV1 performance, incomplete HDR/10-bit/4:2:2/4:4:4 input contracts, failed audio track initialization, or corrupted files themselves, rather than FFmpeg's complete lack of AV1/MOV.
 
-1.2.0 随包的 patched FFmpeg 构建配置禁用了 `libdav1d`。对实际 AV1 MP4 做软件探针时，原生 AV1 解码器枚举成功，但首包返回 `-40 / Function not implemented`，所以“能枚举”不能当成“能播放”。本轮已在项目外依赖目录用同一套 PS5 slice 补丁重建 FFmpeg，启用 `libdav1d 1.5.4`；新构建的 AV1 30 帧、ProRes-MOV 30 帧软件探针均通过，H.264 D3D12VA + NR 探针也通过。该新依赖尚未替换 1.2.0 发布资产，完整便携包和对应源码包审计仍是下一步。RTX 30 及更早显卡通常不能把 AV1 解码交给硬件，不能假装它们会获得 RTX 40/50 的 AV1 硬解表现。
+1.The patched FFmpeg build configuration shipped with 2.0 package is disabled `libdav1d`. When doing software probe on actual AV1 MP4, the native AV1 decoder enumeration is successful, but the first packet is returned `-40 / Function not implemented`, so "can enumerate" cannot be regarded as "can play". This round has used the same set of PS5 slice patches to rebuild FFmpeg in the dependency directory outside the project and enable it. `libdav1d 1.5.4`;The newly constructed AV1 30-frame and ProRes-MOV 30-frame software probes all passed, as did the H.264 D3D12VA + NR probe. This new dependency has not yet replaced the 1.2.0 release assets, and auditing of the complete portable package and corresponding source code package is still the next step. RTX 30 and earlier graphics cards generally cannot offload AV1 decoding to hardware and cannot pretend that they will get the AV1 hardware decoding performance of the RTX 40/50.
 
-## 范围与不承诺
+## Scope and non-commitment
 
-本节点只扩展**本地文件输入**的容器、视频解码、色彩契约和诊断。不会把“可打开”宣传成每种编码参数、每块显卡、每个损坏文件都稳定；不会把 Dolby Vision、HDR10+ 动态元数据、ProRes RAW、alpha、交错视频、DRM、加密蓝光、无损多轨编辑工程或任意外挂字幕列入本轮承诺。
+This node only extends the local file input container, video decoding, color contract and diagnostics. "Openable" will not be promoted as being stable for every encoding parameter, every graphics card, and every damaged file; Dolby Vision, HDR10+ dynamic metadata, ProRes RAW, alpha, interlaced video, DRM, encrypted Blu-ray, lossless multi-track editing projects, or any external subtitles will not be included in this round of commitments.
 
-导出保持独立：当前仍是 NVENC H.264/HEVC MP4，HDR 是 HEVC Main10/PQ。输入能播放不代表其原音频可无损装进 MP4；现有导出会拒绝 MP4 不兼容音频，不能悄悄丢音轨。
+Exports remain independent: currently still NVENC H.264/HEVC MP4, HDR is HEVC Main10/PQ. Just because the input can be played does not mean that the original audio can be loaded into MP4 losslessly; the existing export will reject MP4-incompatible audio, and audio tracks cannot be lost silently.
 
-## 实施顺序
+## Implementation sequence
 
-### A. 先做媒体预检和真实错误报告
+### A. Do a media pre-check and real error report first
 
-现有 `veyra_media_probe` 和文件源日志在创建增强图前读取：容器名称、视频 codec/profile、像素格式/位深、尺寸、帧率与 VFR、色彩范围/矩阵/transfer/primaries、色度位置、音频 codec/声道布局，以及 FFmpeg 能否找到软件解码器和 D3D12VA 硬件配置。
+existing `veyra_media_probe` and file source logs read before creating the enhancemap: container name, video codec/profile, pixel format/bitdepth, dimensions, framerate and VFR, color range/matrix/transfer/primaries, chroma position, audio codec/channel layout, and whether FFmpeg can find the software decoder and D3D12VA hardware configuration.
 
-预检结果产生明确的支持结论，而不是靠扩展名：
+Preflight results produce unambiguously supported conclusions, rather than relying on extensions:
 
-- `可播放（硬解）`：第一帧验证为可导入的 D3D12 NV12/P010，并且共享设备、fence、平面 SRV 都有效；
-- `可播放（软件解）`：解码器与 CPU→图像转换契约都有效；
-- `可播放但有边界`：如 SDR 10-bit 将明确写出当前转换策略；
-- `拒绝`：给出具体 codec/pixel format/色彩元数据/损坏数据/音频布局原因和 FFmpeg 错误码。
+- `Playable (hardware decoding)`: The first frame is verified as importable D3D12 NV12/P010, and the shared device, fence, and plane SRV are all valid;
+- `Playable (software solution)`: Both decoder and CPU→image conversion contracts are valid;
+- `Playable but with boundaries`: For example, SDR 10-bit will clearly write out the current conversion strategy;
+- `reject`: Give specific codec/pixel format/color metadata/corrupt data/audio layout reasons and FFmpeg error codes.
 
-UI 在打开失败时显示上述原因；日志完整记录 FFmpeg codec id/name、profile、实际首帧 format 和硬解回退理由。这样用户可以把一段诊断发回来，不再靠“这个格式不支持”猜。
+The UI displays the above reasons when opening fails; the log fully records the FFmpeg codec id/name, profile, actual first frame format and hardware decoding fallback reasons. In this way, users can send back a piece of diagnosis and no longer rely on guessing "this format is not supported".
 
-### B. 把文件解码改成安全的 Auto 硬解→软件回退
+### B. Change the file decoding to safe Auto hardware decoding → software rollback
 
-普通文件改为默认尝试 D3D12VA，不把硬解当必需项。只有 AVCodecHWConfig 表明该 codec 可以 D3D12VA，且首帧的共享纹理是本图已经支持的 NV12/P010 时才保留硬解；否则从开头原子重开为软件解，重置音频、PTS、增强历史和 UI 状态。
+Ordinary files are changed to try D3D12VA by default, and hardware decoding is not required. Only when AVCodecHWConfig indicates that the codec can D3D12VA, and the shared texture of the first frame is NV12/P010, which is already supported by this image, hardware decoding is retained; otherwise, it is atomically restarted from the beginning to software decoding, and audio, PTS, enhancement history and UI state are reset.
 
-不能像现在这样在图中第一次碰到不认识的硬件纹理才失败。D3D12VA 失败、设备不支持 AV1、10-bit 纹理格式不符、驱动返回异常，都必须走可观察的软件回退，并显示“软件解码（原因）”。不会使用 CPU 每帧 readback，也不会把失败的硬解帧与已处理帧混在同一会话。
+You can't fail when you encounter an unknown hardware texture for the first time in the picture like now. If D3D12VA fails, the device does not support AV1, the 10-bit texture format does not match, or the driver returns an exception, observable software rollback must be performed and "Software decoding (reason)" will be displayed. No CPU per-frame readback is used, and failed hardware decoding frames are not mixed with processed frames in the same session.
 
-### C. 明确首发兼容矩阵
+### C. Clarify the launch compatibility matrix
 
-先以合成样本与真实用户样本验证，再写入 README：
+First verify with synthetic samples and real user samples, and then write the README:
 
-| 输入 | 计划目标 | 关键条件 |
+| Input | plan goals | Key conditions |
 | --- | --- | --- |
-| MP4/MOV/MKV：H.264、HEVC | 完整播放 | 8/10-bit 4:2:0；HDR 需完整 BT.2020 + PQ/HLG 信令 |
-| MP4/MOV/MKV/WebM：AV1、VP9 | 完整播放 | Auto 硬解，不支持时软件回退；性能按设备区分 |
-| MOV：ProRes、DNxHD/HR | SDR 完整播放优先 | 先验证 4:2:2/4:4:4 的 `sws_scale` 输入转换；不承诺 alpha/RAW |
-| AVI/TS/M2TS/MPEG/WMV | 逐项预检后播放 | 允许选择，不以扩展名误报支持；按 codec/交错/VFR 结论显示 |
-| Dolby Vision / HDR10+ / ProRes RAW | 明确拒绝或 SDR 基础层 | 不伪造动态元数据，也不假装原生 HDR 保留 |
+| MP4/MOV/MKV: H.264, HEVC | Play in full | 8/10-bit 4:2:0; HDR requires full BT.2020 + PQ/HLG signaling |
+| MP4/MOV/MKV/WebM: AV1, VP9 | Play in full | Auto hardware decoding, software fallback when not supported; performance is differentiated by device |
+| MOV: ProRes, DNxHD/HR | SDR full playback priority | Verify 4:2:2/4:4:4 first `sws_scale` Input conversion; does not commit to alpha/RAW |
+| AVI/TS/M2TS/MPEG/WMV | Play after item-by-item pre-check | Allow selection, no false positive support by extension; display by codec/interleave/VFR conclusion |
+| Dolby Vision / HDR10+ / ProRes RAW | Explicit deny or SDR base layer | No fake dynamic metadata, no fake native HDR retention |
 
-打开框改为按“常用视频”“专业/摄像机容器”“所有文件”分组，加入 `.webm .m4v .m2ts .mts .mpg .mpeg .wmv .flv .ogv .mxf`，但文案写“列出不等于保证可解码”。MOV 不再是特殊格式。
+Open the box and change it to group by "Common Videos" "Professional/Camera Container" "All Files" and join `.webm .m4v .m2ts .mts .mpg .mpeg .wmv .flv .ogv .mxf`, but the copy reads "Listing does not mean guaranteed to be decodable". MOV is no longer a special format.
 
-### D. 修复颜色与位深的创建时机
+### D. Fix the creation timing of color and bit depth
 
-文件来源改为先 decode/probe 至首个有效视频帧，解析实际 `AVFrame` 的 pixel format 和色彩 metadata，再创建 EnhanceGraph。图描述增加文件 `inputBitDepth`，不再只给采集卡填写 bit depth。
+The file source is changed to first decode/probe to the first valid video frame and parse the actual `AVFrame` pixel format and color metadata, and then create an EnhanceGraph. Figure description adding file `inputBitDepth`, no longer only fill in the bit depth for the capture card.
 
-- SDR 10-bit/12-bit：保留明确输入范围和矩阵；本轮先允许转换到图的工作格式，状态栏显示是否发生精度转换。
-- HDR PQ/HLG：只有真实首帧具有 BT.2020 NCL + BT.2020 primaries + PQ/HLG 才进入现有 HDR 图；缺失/矛盾 metadata 需要用户选择“按 SDR / 按 PQ / 按 HLG”，默认不猜。
-- 4:2:2 / 4:4:4：软件转换时记录色度抽样与下采样；第一版不把它说成无损输入保留。ProRes 4444 alpha 直接忽略 alpha 前必须在 UI 说明，优先在本轮拒绝而不是静默丢透明度。
+- SDR 10-bit/12-bit: Retain clear input range and matrix; this round first allows conversion to the working format of the graph, and the status bar shows whether precision conversion occurs.
+- HDR PQ/HLG: Only the real first frame with BT.2020 NCL + BT.2020 primaries + PQ/HLG will enter the existing HDR map; missing/contradictory metadata requires the user to select "By SDR / By PQ / By HLG", which is not guessed by default.
+- 4:2:2 / 4:4:4: The software records chroma sampling and downsampling when converting; the first version does not describe it as lossless input retention. ProRes 4444 alpha must be explained in the UI before directly ignoring alpha, giving priority to rejecting it in this round instead of silently losing transparency.
 
-### E. AV1 性能路径，先量化再改依赖
+### E. AV1 performance path, first quantify and then change dependencies
 
-基准以 1080p60、1440p60、4K30/60 AV1 各跑硬解和软件解，记录 decode P50/P95、掉帧、CPU、GPU、首帧、seek、音画同步。当前软件线程上限为 4；只有基准证明 AV1 受 CPU 解码限制时，才做 codec/分辨率感知的有上限线程策略。
+The benchmark runs hardware decoding and software decoding at 1080p60, 1440p60, and 4K30/60 AV1, recording decode P50/P95, dropped frames, CPU, GPU, first frame, seek, and audio/video synchronization. The current upper limit of software threads is 4; a codec/resolution-aware upper-limit threading strategy will only be implemented when the benchmark proves that AV1 is limited by CPU decoding.
 
-本轮已经完成了依赖评估：原生 AV1 路径对真实样本失败，因此 `libdav1d 1.5.4` 接入 FFmpeg。重建保留了 PS5 H.264 32→256 slice patch，配置仍是 LGPL；独立 prefix 的 `veyra-local-build.json` 记录五个 FFmpeg DLL 和 `dav1d.dll` 的 SHA-256、版本、许可证与来源。仍未把它直接替换进 1.2.0 发布包：发布前必须把 dav1d 对应源码/port、版权与 SPDX、运行库清单、完整便携包和 AV1/MOV 回归一起审计。
+Dependency evaluation has been completed this round: the native AV1 path fails on real samples, so `libdav1d 1.5.4` Access FFmpeg. The reconstruction retains the PS5 H.264 32→256 slice patch, and the configuration is still LGPL; independent prefix `veyra-local-build.json` Document five FFmpeg DLLs and `dav1d.dll` of SHA-256, version, license and source. It has not been directly replaced into the 1.2.0 release package: dav1d corresponding source code/port, copyright and SPDX, runtime list, complete portable package and AV1/MOV regression must be audited before release.
 
-### F. 音频和导出不要借机回归
+### F. Don’t take the opportunity to return to audio and export
 
-播放音频使用 FFmpeg 解码再进入已有 PCM 管线；预检必须单列“视频可播放、音频不支持”的状态，不能因为某条音轨失败把视频误报为不支持。导出仍默认 MP4，遇 PCM/Opus/FLAC 等不能封装的音频时给出两个显式选项：转 AAC（需实现重编码并测试同步）或选择 MKV 容器（需新增导出合同）。此项不混入首个“AV1/MOV 可播放”补丁。
+Use FFmpeg to decode the audio before entering the existing PCM pipeline; the pre-check must list the status of "video can be played, audio is not supported", and the video cannot be mistakenly reported as not supported because a certain audio track fails. The export still defaults to MP4. When encountering audio that cannot be encapsulated such as PCM/Opus/FLAC, two explicit options are given: convert to AAC (requiring re-encoding and testing synchronization) or selecting an MKV container (requiring a new export contract). This does not mix in the first "AV1/MOV playable" patch.
 
-## 验收与回退
+## Acceptance and return
 
-1. 不带增强的每个矩阵样本连续播放、暂停、seek、重开、音频同步；同一素材分别强制软件和 Auto 路径。
-2. AV1 SDR、AV1 HDR、MOV H.264/HEVC、MOV ProRes、MKV/WebM VP9/AV1、TS 需要实际 `ffprobe` + Veyra 日志双证据。测试媒体只存本地/测试路径，不提交源码仓库或 Release。
-3. 8/10-bit、4:2:0/4:2:2/4:4:4、VFR、负 PTS/edit list、无音轨/多声道音轨分开覆盖；对不支持项验证错误文本和无资源泄漏。
-4. 再打开 NR、SR、DLSS/XeSS FG 做至少一条 SDR 和一条 HDR 回归；导出、截图、PS5、采集卡必须跑现有 delivery，确保本节点没有改变它们的输入路径。
-5. 每次解码路径切换、seek、首帧色彩改变都原子 reset 图历史。硬解首次帧不符合 NV12/P010 时回退软件，不允许半会话继续。
+1. Each matrix sample without enhancement is played, paused, seeked, restarted, and audio synchronized continuously; the same material is forced to the Software and Auto paths separately.
+2. AV1 SDR, AV1 HDR, MOV H.264/HEVC, MOV ProRes, MKV/WebM VP9/AV1, TS require actual `ffprobe` + Veyra log double evidence. The test media only stores the local/test path and does not submit the source code repository or Release.
+3. 8/10-bit, 4:2:0/4:2:2/4:4:4, VFR, negative PTS/edit list, no audio track/multi-channel audio track separate coverage; verify error text and no resource leaks for unsupported items.
+4. Then open NR, SR, DLSS/XeSS FG and do at least one SDR and one HDR regression; export, screenshot, PS5, and capture card must run the existing delivery to ensure that this node does not change their input path.
+5. Each decoding path switch, seek, and first frame color change atomically resets the graph history. hardware decoding The first time the frame does not comply with NV12/P010, the software falls back and does not allow the half-session to continue.
 
-当前代码已完成首帧颜色/位深探测、普通文件 Auto 硬解到软件回退、硬件纹理导入契约和具体解码日志；实际新 FFmpeg 的 AV1/ProRes 探针证据见 `docs/WORKLOG.md`。若用户样本是 Dolby Vision、ProRes RAW 或受 DRM 保护，则仍明确拒绝并说明原因，不做不可靠的兼容层。新 FFmpeg 尚未成为正式发布资产，不能把本地验证写成 1.2.0 已支持。
+The current code has completed first frame color/bit depth detection, ordinary file Auto hardware decoding to software fallback, hardware texture import contract and specific decoding log; actual new FFmpeg's AV1/ProRes probe evidence can be found here `docs/WORKLOG.md`. If the user sample is Dolby Vision, ProRes RAW or protected by DRM, it will still be clearly rejected and the reasons will be explained, and unreliable compatibility layers will not be made. The new FFmpeg is not yet an official release asset and local verification cannot be written as 1.2.0 has support.
 
-## 用户 MOV 黑屏补充验证（2026-09-14）
+## User MOV black screen supplementary verification (2026-09-14)
 
-用户样本 `C:/Users/123/Videos/2026-08-11 21-29-44.mov` 已实际跑通。该文件是 H.264 + AAC 的 QuickTime MOV；视频-only 副本和软件/D3D12VA 探针均通过，黑屏只在带 AAC 的播放器启动路径复现。原因不是容器或视频 codec，而是 AAC 编码器 priming 造成的合法负首帧 PTS（约 `-1.3ms`）被音频启动逻辑误判为空队列，导致 renderer 未锚定、音频主时钟未释放，文件调度停在首帧前。
+user sample `C:/Users/123/Videos/2026-08-11 21-29-44.mov` Has actually run through. The file is a QuickTime MOV in H.264 + AAC; both the video-only copy and the software/D3D12VA probe pass, and the black screen only recurs on the player launch path with AAC. The cause is not the container or the video codec, but the legitimate negative first frame PTS caused by AAC encoder priming (approx. `-1.3ms`) was misjudged as an empty queue by the audio startup logic, resulting in the renderer not being anchored, the audio main clock not being released, and the file scheduling stopping before the first frame.
 
-`WasapiAudioSink.cpp` 已改为用实际音频预填充时长区分空队列与负 PTS，并在 PTS 有限时照常锚定。原始文件无增强 10 秒播放器回归：`smoke frames=542`、`realPresented=540`、`failed=false`、约60fps；软件解码30帧、D3D12VA12帧和音频时间线完整测试均通过。完整证据和局限写入 `docs/WORKLOG.md`；尚未替换正式 Release 资产。
+`WasapiAudioSink.cpp` Changed to distinguish empty queues from negative PTS with actual audio prefill duration, and anchor as usual when PTS is limited. Original file without enhancement 10 second player return:`smoke frames=542`, `realPresented=540`, `failed=false`, about 60fps; software decoding 30 frames, D3D12VA12 frames and audio timeline complete tests all passed. Complete evidence and limitations written `docs/WORKLOG.md`;Has not been replaced by official Release assets.

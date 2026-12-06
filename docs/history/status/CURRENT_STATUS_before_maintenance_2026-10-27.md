@@ -1,603 +1,603 @@
-> **2026-10-27 2.1.1已发布**：[运行包](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.1) / [源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.1-sources)。默认软件绘制、可选GPU界面、RTX视频超分新默认及2.1.0以来整合修复；完整更新RELEASE_NOTES_2.1.1.md，发行记录RELEASE_2.1.1_EXECUTION_2026-10-27.md。
+> **2026-10-27 2.1.1 released**: [Run package](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.1) /[source code](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.1-sources). Default software rendering, optional GPU interface, RTX video super resolution, new default and integrated repairs since 2.1.0; fully updated RELEASE_NOTES_2.1.1.md, release record RELEASE_2.1.1_EXECUTION_2026-10-27.md.
 
-# 当前项目状态 / Current Status
+# Current Project Status / Current Status
 
-## 2026-10-27 当前开发基线与整理入口
+## 2026-10-27 Current development baseline and finishing entry
 
-2.1.1发行提交`2fecacf`已是本地和远端main的祖先；核对时两端main同为`9520946`，其后仅发行记录和迁移文档，产品源码与2.1.1无差异。`git merge --ff-only v2.1.1`返回Already up to date。当前源码仍在`E:/项目/Veyra/worktrees/screen-recording-fix-20261022`；后续下方“未合main”等内容是历史状态。清理方案见[项目整理方案](../../PROJECT_MAINTENANCE_PLAN_2026-10-27.md)：132分支、101工作树、6脏树/516状态记录已盘点；当前仅方案，未删产物或分支，Lecram暂停。
+2.1.1 Release submission`2fecacf`It is the ancestor of local and remote main; when checking, the main of both ends is the same`9520946`, only the release records and migration documents will be released thereafter, and the product source code is no different from 2.1.1.`git merge --ff-only v2.1.1`Return Already up to date. The source code is still available`E:/项目/Veyra/worktrees/screen-recording-fix-20261022`;The following contents such as "Not merged with main" below are historical status. For the cleanup plan, see [Project Cleanup Plan](../../PROJECT_MAINTENANCE_PLAN_2026-10-27.md): 132 branches, 101 working trees, 6 dirty trees/516 status records have been inventoried; currently only plans, no products or branches have been deleted, Lecram is suspended.
 
-## 2026-10-26 采集审查接手完成（隔离分支）
+## 2026-10-26 capture review completed (isolated branch)
 
-当前施工在`codex/capture-review-handoff-20261026`，继承Claude的AA后置、事件式VRR/HDR与信号卡片刷新，补完同帧AA对照、截图实际完成路径、HDR缓存/失败重试及全屏最大化恢复修复。完整证据与覆盖纠偏见[采集审查报告](../reports/CAPTURE_REVIEW_REPORT_2026-10-26.md)。主线仍68def10，软件UI默认ea148bf独立保留，未合main/push/封包。原实卡轮次只覆盖NR/AA/调色/VFG，不能称全部效果；本次不重复实卡。Lecram暂停。
+Currently under construction in`codex/capture-review-handoff-20261026`, inherits Claude’s AA post-processing, event-based VRR/HDR and signal card refresh, and completes the AA comparison of the same frame, the actual completion path of screenshots, HDR caching/failure retry and full-screen maximum recovery repair. Complete evidence and coverage to correct bias [capture review report](../reports/CAPTURE_REVIEW_REPORT_2026-10-26.md). The main line is still 68def10, and the software UI defaults to ea148bf being reserved independently and not combined with main/push/packet. The original real card round only covered NR/AA/Coloring/VFG, not all effects; the real card will not be repeated this time. Lecram pauses.
 
-## 2026-10-25 近期功能与修复本地整合
+## 2026-10-25 Recent features and fixes for local integration
 
-用户已授权合入本地main：录制/AMD超分关闭、90°旋转、NR每层手动百分比、FG后台VRR查询、NR视频导出尺寸、#67 NVAPI生命周期，以及本轮采集无时戳预备样本/全屏与播放列表键归属修复。Windows构建、9个定向测试目标、115项QML、真实NR切换/关闭/重开、4K37%+NVOF导出与原生全屏操作通过。CV710原卡/原3090关闭问题仍需现场复测，不冒充已确认根因。详见[整合报告](../reports/CAPTURE_AUDIO_MAIN_REPORT_2026-10-25.md)；准确main与包身份在E盘reports/capture-audio-main-20261025。正式发布仍为2.1.0；无push/Release，Lecram暂停。以下“未合main”为各历史时点记录，不覆盖本次整合。
+The user has been authorized to merge into the local main: recording/AMD super resolution off, 90° rotation, NR manual percentage per layer, FG background VRR query, NR video export size, #67 NVAPI life cycle, and this round of capture no timestamp preparation sample/full screen and playlist key ownership repair. Windows build, 9 targeted test targets, 115 QML items, real NR switching/off/re-on, 4K37%+NVOF export and native full-screen operation passed. The problem of closing the original CV710 card/original 3090 still needs to be retested in the field, and the root cause has been confirmed without pretending. For details, see [Integrated Report](../reports/CAPTURE_AUDIO_MAIN_REPORT_2026-10-25.md);The exact main and package identities are in E drive reports/capture-audio-main-20261025. The official release is still 2.1.0; no push/Release, Lecram is suspended. The following "not merged with main" are records at various historical points and do not cover this integration.
 
-## 2026-10-21 Claude 中断任务本地接手
+## 2026-10-21 Claude interrupts the task and takes over locally
 
-隔离分支 `codex/claude-handoff-20261022` 完成 AMD 超分关闭修复与带声音实时录制的生命周期/队列/收尾修复，真实 Radeon 核显开关、NVENC/MF实录、约62秒录制、4K文件、限帧/静音/暂停/改效果/尺寸分段/补帧及错误路径有本机证据。详细范围、命令、已测与未测见 [接手报告](../reports/CLAUDE_HANDOFF_REPORT_2026-10-22.md)。Lecram 按用户明确指令暂停。此分支没有合并 main、推送或发布，正式版本仍为2.1.0；隔离环境中 DLSS SR 首次初始化卡顿在原2.1.0也复现，未算通过。
+Isolate branch `codex/claude-handoff-20261022` Completed AMD super resolution shutdown repair and life cycle/queue/ending repair with real-time recording with sound, real Radeon core display switch, NVENC/MF real recording, about 62 seconds of recording, 4K files, frame limiting/mute/pause/change effects/size segmentation/frame generation and error paths with local evidence. Detailed scope, command, measured and unmeasured [takeover report](../reports/CLAUDE_HANDOFF_REPORT_2026-10-22.md). Lecram pauses on explicit user command. This branch has not been merged with main, pushed or released, and the official version is still 2.1.0; the first initialization stutter of DLSS SR in an isolated environment also reappears in the original 2.1.0, and is not considered passed.
 
-## 2026-10-11 当前 Codex / Claude 修复合并完成
+## 2026-10-11 Current Codex/Claude repair merge completed
 
-本地main已通过功能merge `d2e1396`合入已验整合tip `adcf509`，合并完整Git树相同；后续仅补四份收尾文档。包含DLSS SR K/M/L选择与持久化、正常去重/同步/限速状态和设置事务确认，以及VFG三种混合档/每对帧GPU镜头切换判断。此前六Claude分支/UI裁剪修复继续保留，默认档和33ms统计/250ms状态节奏不变，负优化未恢复。
+Local main has passed the function merge `d2e1396`Incorporate verified integration tips `adcf509`, the same as merging the complete Git tree; only four closing documents will be added later. Including DLSS SR K/M/L selection and persistence, normal deduplication/synchronization/rate limiting status and setting transaction confirmation, and VFG three mixed files/GPU lens switching judgment for each pair of frames. The previous six Claude branches/UI clipping repairs will continue to be retained, the default file and 33ms statistics/250ms state rhythm remain unchanged, and negative optimization has not been restored.
 
-42依赖闭包/13EXE增量构建、完整CMake、16组回归、VFG异步/同步各2425检查、12真实GUI状态/6布局及组合预设/独立session重启通过；原失败夹具证据保留。原包1626文件和其它58旧树/504脏文件保持，真实用户配置未动。本轮未重新性能A/B，也未扩大到AMD/其它NVIDIA/实卡/HDR实际导出/长期显存验收；没有推送、重新打包、更新发行版本或发布。详见[整合验收](../reports/MERGE_CURRENT_FIXES_REPORT_2026-10-11.md)，最终核对见E盘reports/merge-current-fixes-20261011/final.json。下方“未合并”语句仅代表历史任务当时状态。
+42 dependency closures/13 EXE incremental builds, complete CMake, 16 groups of regressions, 2425 checks each of VFG asynchronous/synchronous, 12 real GUI states/6 layout and combination presets/independent session restart passed; the original failed fixture evidence is retained. The original package 1626 files and other 58 old trees/504 dirty files are maintained, and the real user configuration remains unchanged. There is no re-performance A/B in this round, nor is it expanded to AMD/other NVIDIA/real cards/HDR actual export/long-term memory acceptance; there is no push, repackage, release version update or release. For details, see [Integrated Acceptance](../reports/MERGE_CURRENT_FIXES_REPORT_2026-10-11.md), for final verification, please see E disk reports/merge-current-fixes-20261011/final.json. The "unmerged" statement below only represents the current status of historical tasks.
 
-## 2026-10-11 Claude修复整合验收完成
+## 2026-10-11 Claude repair integration acceptance completed
 
-六个Claude修复分支（VFG/配对统计/浮窗卡死诊断/内容节奏/音频预读/Elgato）及已验UI29e33df已在隔离分支完成整合，补退出回调竞态，负优化均保持撤回。50对象依赖闭包/19EXE、完整CMake、26项回归、滚动裁剪和卡死注入、普通class2 GTA NR性能守卫通过；没有恢复高频UI绘制。实测候选`9c14ee2`已通过功能merge`3a08ce8`合入本地main，完整Git树核对相同；之后仅补收尾文档，最终回执见reports/merge-claude-fixes-20261011/final.json。原54工作树/496脏文件与1626文件测试包保持；没有新包、推送或发布，NV显存和实卡边界不变。详见[整合验收](../reports/MERGE_CLAUDE_FIXES_REPORT_2026-10-11.md)。下方未合并语句是各任务历史状态。
+The six Claude repair branches (VFG/Pairing Statistics/Floating Window Stuck Diagnosis/Content Rhythm/Audio Pre-reading/Elgato) and the verified UI29e33df have been integrated in the isolation branch, and the callback race state has been supplemented and all negative optimizations have been withdrawn. 50 object dependency closures/19EXE, complete CMake, 26 regressions, scroll clipping and stuck injection, ordinary class2 GTA NR performance guard passed; high-frequency UI drawing was not restored. Tested candidates`9c14ee2`Passed function merge`3a08ce8`Merge into the local main and check the complete Git tree to be the same; then only the final document will be added, and the final receipt can be found in reports/merge-claude-fixes-20261011/final.json. The original 54 working tree/496 dirty files and 1626 file test package are maintained; there are no new packages, pushes or releases, and the NV memory and real card boundaries remain unchanged. For details, see [Integrated Acceptance](../reports/MERGE_CLAUDE_FIXES_REPORT_2026-10-11.md). The unmerged statements below are the historical status of each task.
 
-## 2026-10-11 软件 UI 残影及超分图标裁剪
+## 2026-10-11 Software UI afterimage and super resolution icon cropping
 
-在 `codex/ui-smear-handoff-20261011` 接手 Claude 未完成修复。已复现 Qt6.8.3 软件 Shape 的空裁剪越界；旧环境变量没有实际作用。最终仅软件图标/虚线边框改用缓存 SVG Image，GPU 保留 Shape。整窗重绘、条件重绘、软件 Shape layer 原型均撤回；没有新持续绘制或修改 33ms 统计策略。
+exist `codex/ui-smear-handoff-20261011` Claude, who took over, did not complete the restoration. The empty clipping of Qt6.8.3 software Shape has been reproduced out of bounds; the old environment variable has no practical effect. In the end, only the software icon/dotted border was changed to cached SVG Image, and the GPU retained Shape. Whole window redrawing, conditional redrawing, and software Shape layer prototypes have all been withdrawn; there is no new continuous drawing or modification of the 33ms statistical strategy.
 
-真实生产页150% DPI滚动回归：原版相关区域残留1237像素、完整重绘后头部越界209像素，修复后OBS/RTSS选择路径均0。GTA4K30/原版NR1080p/普通class2短测：GPU UI NR 5.919→5.899ms、UI35→35次/秒；软件UI NR 5.863→5.836ms、UI38→37.5次/秒，进程CPU未增长。不将单次小幅差异宣传为普遍性能收益。构建和定向回归通过，现场完整overlay环境仍待复测；详见[修复记录](../reports/UI_SOFTWARE_DAMAGE_REPORT_2026-10-11.md)。本轮未合入main、未打新包或发布，原包及既有工作树保持。
+150% DPI rolling regression of the real production page: 1237 pixels remain in the relevant area of the original version, 209 pixels are out of bounds for the head after complete redrawing, and both OBS/RTSS selection paths are 0 after repair. GTA4K30/original NR1080p/normal class2 short test: GPU UI NR 5.919→5.899ms, UI35→35 times/second; software UI NR 5.863→5.836ms, UI38→37.5 times/second, and the process CPU did not increase. Do not advertise a single small difference as a general performance gain. The construction and directed regression passed, and the complete overlay environment of the field still needs to be retested; for details, see [Repair Record](../reports/UI_SOFTWARE_DAMAGE_REPORT_2026-10-11.md). This round has not been merged into main, no new packages have been built or released, and the original packages and existing work trees remain unchanged.
 
-## 2026-10-10 已验修复合入本地main
+## 2026-10-10 Verified repairs merged into local main
 
-用户在本地测试包交付后授权合并main。`codex/sr-visual-quality-20261010`的实测tip `48d8f34`及11个未合入提交已通过功能merge `ff80a49`合入，合并Git树与实测树完全相同；后续只增加文档记录。包含内嵌PGS/压缩字幕、播放列表/文件夹导入及PR31采集音频、Blackmagic原生可保存开关、设置切换恢复、数字输入快捷键、多语言布局和关闭效果器编辑不重建；现有HDR补帧兼容开关默认关闭。超分画质实验全部撤回，无本轮新的普遍画质收益。
+The user authorizes merging main after the local test package is delivered.`codex/sr-visual-quality-20261010`actual test tips `48d8f34`and 11 unmerged submissions have passed the merge function `ff80a49`Merge and merge the Git tree exactly the same as the actual tree; only document records will be added later. Includes embedded PGS/compressed subtitles, playlist/folder import and PR31 capture audio, Blackmagic native saveable switch, setting switch recovery, digital input shortcut keys, multi-language layout and closed effect editing without reconstruction; the existing HDR frame generation compatibility switch is turned off by default. All super resolution image quality experiments have been withdrawn, and there will be no new general image quality benefits for this round.
 
-已有完整NVIDIA测试包 `E:/项目/Veyra/test-packages/fixes-20261010/Veyra-2.0.6-fixes-20261010-NVIDIA-win64-portable.zip` 保持，来源commit48d8f34，13组回归、GPU/软件QML私有配置冷启动播放及1626文件SHA/CRC通过。**本次没有推送或GitHub发布、没有更新版本或重新打包**；公开版本记录仍见下方2.0.6发布回执。本机/实卡边界保留，NV显存持续增长尚未根治。详细证据与保护范围见[合并记录](../reports/MERGE_MAIN_2026-10-10.md)。
+A complete NVIDIA test package is available `E:/项目/Veyra/test-packages/fixes-20261010/Veyra-2.0.6-fixes-20261010-NVIDIA-win64-portable.zip` Maintain, source commit48d8f34, 13 sets of regression, GPU/software QML private configuration cold start playback and 1626 file SHA/CRC passed. **There is no push or GitHub release, no updated version or repackaging**; the public version record can still be found in the 2.0.6 release receipt below. The native/real card boundary is retained, and the continued growth of NV memory has not yet been cured. For detailed evidence and scope of protection, please see [Consolidated Records](../reports/MERGE_MAIN_2026-10-10.md). 
 
-后续构建须显式传 `VEYRA_DECKLINK_SDK_DIR` 指向E盘外置SDK；打包FFmpeg须用 `E:/项目/Veyra/deps/ffmpeg-subtitle-formats-20261009/installed` 的已验zlib版，保留PS5 H.264 slices256/dav1d及对应源码/许可证。不要仅从旧缓存复制DLL而丢掉压缩PGS修复。下方未合并/未打包语句均为历史阶段状态。
+Subsequent builds must explicitly pass `VEYRA_DECKLINK_SDK_DIR` Point to the E drive external SDK; required to package FFmpeg `E:/项目/Veyra/deps/ffmpeg-subtitle-formats-20261009/installed` The verified zlib version retains PS5 H.264 slices256/dav1d and corresponding source code/license. Don't just copy the DLL from the old cache and throw away the compressed PGS fix. The unmerged/unpackaged statements below are all in historical stage status.
 
-## 2026-10-07 当前公开正式版2.0.6
+## 2026-10-07 The current public official version 2.0.6
 
-[v2.0.6](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.6)已发布且核对latest。VFG调度、AMD NR→FSR输出、Blackmagic兼容整合；NVIDIA/AMD完整包、应用/依赖源码及SHA256SUMS共5资产远端digest一致，最终ZIP冷启通过。详见[发布回执](../releases/RELEASE_2.0.6_REPORT_2026-10-07.md)。5群二维码已替换，图片标注10月14日前有效。NV显存持续增长未修复，AMD/Blackmagic实卡复测边界见验收；下方记录仅代表当时状态。
+[v2.0.6](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.6)Published and checked latest. VFG scheduling, AMD NR→FSR output, Blackmagic compatible integration; NVIDIA/AMD complete package, application/dependency source code and SHA256SUMS, a total of 5 assets remote digest are consistent, and finally the ZIP cold start is passed. For details, see [Release Receipt](../releases/RELEASE_2.0.6_REPORT_2026-10-07.md). The QR code of Group 5 has been replaced, and the picture annotation is valid until October 14th. NV video memory continues to grow and has not been repaired. AMD/Blackmagic real card retest boundaries are subject to acceptance; the records below only represent the current status.
 
 
-## 2026-10-07 2.0.6 发布施工
+## 2026-10-07 2.0.6 Release Construction
 
-用户授权构建并发布2.0.6：整合已验VFG优化、Blackmagic兼容及AMD NR→FSR结果交接修复，替换为5群二维码，保留赞助/Discord/Ko-fi。按[本轮方案](../plans/RELEASE_2.0.6_PLAN_2026-10-07.md)执行；构建/当前测试和实际公开状态分别由验收及GitHub回执证明。NVIDIA显存增长仍未修复，AMD/HIP与Blackmagic实卡边界保持。下方记录为历史状态。
+User authorized build and release 2.0.6: Integrate verified VFG optimization, Blackmagic compatibility and AMD NR→FSR result handover repair, replace with 5 groups of QR codes, retain sponsorship/Discord/Ko-fi. Press [Current Plan](../plans/RELEASE_2.0.6_PLAN_2026-10-07.md)Execution; build/current testing and actual public status are evidenced by acceptance and GitHub receipts respectively. NVIDIA's graphics memory growth has not yet been repaired, and the boundary between AMD/HIP and Blackmagic's real cards remains. The following records are historical status.
 
-## 2026-10-07 当前公开正式版2.0.5
+## 2026-10-07 The current public official version 2.0.5
 
-[v2.0.5](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.5)已发布并核对为latest，NVIDIA/AMD完整便携包、应用/依赖源码及SHA256SUMS共5资产的远端digest一致。产品与已测2.0.5保持，正式冷启通过，详见[发布回执](../releases/PUBLISH_2.0.5_REPORT_2026-10-07.md)。NVIDIA显存持续增长仍未定位/修复，AMD实卡离线编码仍待复测；下方各记录仅代表其当时状态。
+[v2.0.5](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.5)It has been published and verified as the latest, and the remote digest of a total of 5 assets including NVIDIA/AMD complete portable package, application/dependency source code and SHA256SUMS are consistent. The product remains the same as the tested 2.0.5, and the official cold start has been passed. For details, please see [Release Receipt]](../releases/PUBLISH_2.0.5_REPORT_2026-10-07.md). NVIDIA's video memory continues to grow and has not yet been located/fixed, and AMD's real card offline encoding still needs to be retested; the records below only represent its current status.
 
 
-## 2026-10-07 2.0.5 正式发布
+## 2026-10-07 2.0.5 officially released
 
-用户在本地交付后新增明确发布授权，按[PUBLISH_2.0.5_PLAN](../plans/PUBLISH_2.0.5_PLAN_2026-10-07.md)整理正式版本；下方“未授权发布”只描述各历史阶段。产品与已测2.0.5保持，发布阶段只更新文档/脚本/包元数据；最新线上状态及正式资产身份以本轮GitHub回执为准。详情见[正式更新](../releases/RELEASE_NOTES_2.0.5.md)。NVIDIA显存持续增长仍未定位/修复，AMD真实HIP高分辨率导出/硬编码仍待复测。
+After the user adds explicit release authorization after local delivery, press [PUBLISH_2.0.5_PLAN](../plans/PUBLISH_2.0.5_PLAN_2026-10-07.md)Organize the official version; the "Unauthorized Release" below only describes each historical stage. The product remains the same as tested 2.0.5, and only documents/scripts/package metadata are updated during the release phase; the latest online status and official asset identity are subject to the GitHub receipt of this round. For details, see [Official Update](../releases/RELEASE_NOTES_2.0.5.md). NVIDIA's graphics memory continues to grow and has not yet been located/fixed, and AMD's real HIP high-resolution export/hardcoding still needs to be retested.
 
-## 2026-10-07 2.0.5 本地测试包整合
+## 2026-10-07 2.0.5 Local test package integration
 
-用户要求将已完成的跨厂商补帧/导出、AMD旧DLSS选择迁移、自动显示同步及统计动画性能修复合入main并构建2.0.5本地测试包。隔离分支codex/release-2.0.5-20261007从71483d5准备，保留既有PR19/20和fix1；具体进度以 [整合验收记录](../releases/RELEASE_2.0.5_ACCEPTANCE_2026-10-07.md) 与任务DELIVERY/main-merge收据为准。公开版仍2.0.4，本次未授权新公开发布。
+Users requested that the completed cross-vendor frame generation/export, AMD old DLSS selection migration, automatic display synchronization and statistical animation performance fixes be integrated into main and the 2.0.5 local test package be built. The isolation branch codex/release-2.0.5-20261007 is prepared from 71483d5, retaining the existing PR19/20 and fix1; the specific progress is in [Integrated acceptance record](../releases/RELEASE_2.0.5_ACCEPTANCE_2026-10-07.md) Subject to task DELIVERY/main-merge receipt. The public version is still 2.0.4, and this time it is newly released to the public without authorization.
 
-**NV显存持续增长尚未定位/修复，按用户决定延期到下一版本。** 下方调查及fix2记录保留历史事实，不能将本机短测未复现或缺失Shutdown疑点宣传为已解决。2.0.5只纳入已完成产品修复，不新增这些假设对应的生命周期改动。
+**The continued growth of NV graphics memory has not yet been located/fixed, and will be postponed to the next version at the user's discretion. ** The investigation and fix2 records below retain historical facts. Do not promote the problem that the machine has not been reappeared in the short test or the Shutdown is missing as solved. 2.0.5 only includes completed product fixes and does not add new life cycle changes corresponding to these assumptions.
 
-## 2026-10-07 NV 显存深入排查
+## 2026-10-07 NV memory in-depth investigation
 
-用户明确实际反馈主要是NVIDIA、AMD尚无这类现场，已调整为NV优先。在新隔离分支codex/nv-vram-deep-20261007，从aeb544c只新增只读诊断工具与文档；main、产品源码/运行库和既有包不动。找回微信原log8/12、哈希与封存一致：5060Ti/616.92/4K225%采集，单层1080 NR+光流、FG关，在无重建/无reset/无窗口区域更新的一段6分21秒内LOCAL1849→18501MiB；这不是普通补帧排队或重建棘轮能解释的。
+The actual feedback from users is that NVIDIA and AMD do not yet have such fields, and have been adjusted to NV priority. In the new isolation branch codex/nv-vram-deep-20261007, only read-only diagnostic tools and documents are added from aeb544c; main, product source code/runtime library and existing packages are unchanged. Retrieve WeChat's original log8/12, the hash is consistent with the archive: 5060Ti/616.92/4K225% capture, single-layer 1080 NR+optical flow, FG off, LOCAL1849→18501MiB within a period of 6 minutes and 21 seconds without reconstruction/no reset/no window area update; this cannot be explained by ordinary frame generation queuing or reconstruction ratchet.
 
-发现产品直接NR Init_Ext没有显式配对snippet Shutdown，旧harness与固定Magpie有共享session收尾；仍不能断言这是现场根因。本机5070/616.56/1440p/普通class2，4K60输入/1080 NR，旧发布版专业页及主Qt零提交两组全屏150秒均平台期；fix2也1800MiB平台。停止后NR/NVOF模块卸载、Dedicated计数减少1316MiB，是不能将缺失调用直接判为泄漏的反证。一次尾部断言误把旧nrActive快照当资源存活而exit3，修正测试条件后51秒正常停止契约通过，原失败保留。PresentMon ETW access denied，未改权限；受影响4K显示/真实采集与分配所有者仍未闭环。
+It is found that the product's direct NR Init_Ext does not explicitly pair snippet Shutdown, and the old harness and fixed Magpie have shared session endings; it is still not possible to conclude that this is the root cause of the field. This machine 5070/616.56/1440p/normal class2, 4K60 input/1080 NR, the old release version professional page and the main Qt zero submission two sets of full screen 150 seconds average platform period; fix2 is also 1800MiB platform. After stopping, the NR/NVOF module is unloaded and the Dedicated count is reduced by 1316MiB, which is disproof that the missing call cannot be directly judged as a leak. A tail assertion mistakenly regarded the old nrActive snapshot as a resource alive and exit3. After correcting the test conditions, the normal stop contract passed in 51 seconds, and the original failure was retained. PresentMon ETW access denied, permissions have not been changed; the affected 4K display/real capture and assigned owners have not closed the loop.
 
-详见 [NV深查记录](../reports/NV_VRAM_DEEP_INVESTIGATION_2026-10-07.md)；新增 `scripts/diagnostics/collect-nv-vram.ps1` 无需管理员，按PID/路径/进程启动时间只读采集Dedicated/Shared/PrivateBytes、模块驻留与SHA，每段≤280秒、拒绝覆盖。不自动启动/停止播放器或改系统。当前没有“已根治”结论，不将AMD代码隐患或本机短测替代NV现场验收。
+For details, see [NV in-depth investigation records](../reports/NV_VRAM_DEEP_INVESTIGATION_2026-10-07.md);New `scripts/diagnostics/collect-nv-vram.ps1` No administrator is required, read-only capture Dedicated/Shared/PrivateBytes, module residency and SHA by PID/path/process startup time, each segment is ≤280 seconds, and override is refused. Does not automatically start/stop the player or change the system. There is currently no "cured" conclusion, and AMD code hidden dangers or native short tests will not be used to replace NV field acceptance.
 
-## 2026-10-07 显存增长方案接管与复核（仅文档）
+## 2026-10-07 Video memory growth plan takeover and review (document only)
 
-已查本机Claude会话25277ee4：02:10写出242行方案，02:11收尾时weekly limit中断，没有产品修复。现补齐 [显存排查计划](../plans/VRAM_LEAK_INVESTIGATION_PLAN_2026-10-07.md)：AMD runtime卸载与静态裸资源池生命周期不匹配是明确代码隐患，poison/Drain失败后的主动资源保留为另一条件性路径，仍需RX9000同机验证；NVIDIA 5060Ti全屏持续增长单独未定位，不能归为AMD或直接判驱动。
+Checked local Claude session 25277ee4: A 242-line plan was written at 02:10, and the weekly limit was interrupted at the end of 02:11. There is no product fix. Now completed [Video Memory Troubleshooting Plan](../plans/VRAM_LEAK_INVESTIGATION_PLAN_2026-10-07.md): The mismatch between AMD runtime offloading and the static bare resource pool life cycle is a clear code hazard. Active resources after poison/drain failure are retained as another conditional path, which still needs to be verified on the same machine as RX9000. The continuous growth of NVIDIA 5060Ti full-screen is not positioned separately and cannot be classified as AMD or directly judged as a driver.
 
-纠正“新PreviewGpuSession必然换设备”（D3D12同适配器存活设备为单例）、“重建无回收即排除自有链路”和短测无泄漏泛化。Claude旧实验实际为RTX5070/616.56、社区NR、GPU class5、窗口，36次开关NR开/关净增8/9MiB；5080最长32.7分钟平台期实际nr=0。完成既有日志重算与代码/官方契约复核，产物E:/项目/Veyra/reports/vram-leak-audit-20261007；未新构建/测试GPU/改产品/合main/发布。P0低干扰日志、P1模块保活、独立全屏对照与实卡门槛均在计划，尚未实施。下方fix2交付状态保持。
+Corrected the "new PreviewGpuSession must change the device" (the surviving device with the same adapter in D3D12 is a singleton), "rebuilding without recycling means excluding its own link" and short-term leak-free generalization. Claude's old experiment is actually RTX5070/616.56, community NR, GPU class5, window, 36 times of switching NR on/off, a net increase of 8/9MiB; the actual nr=0 during the longest 32.7-minute platform period of 5080. Completed existing log recalculation and code/official contract review, product E:/项目/Veyra/reports/vram-leak-audit-20261007; no new build/test GPU/modified product/main/release. P0 low-interference log, P1 module keep-alive, independent full-screen comparison and real-card threshold are all planned but have not yet been implemented. The delivery status of fix2 below remains.
 
-## 2026-10-07 2.0.4-fix2 本地修复候选
+## 2026-10-07 2.0.4-fix2 local fix candidate
 
-隔离分支 codex/stability-export-priority-20261006 修复跨厂商 FG 入口/导出、AMD NR 视频内部1080p与原尺寸输出、Auto 显示同步及 AMD 旧 DLSS 选择迁移到可用 FSR（可用手动 XeSS 保留）。最终 EXE 65fc23e33598d7efd77ea50ba8062a89beaacb29eb14369ffc78d03563312626；真实 FSR/H264/HEVC、预设重启、12组呈现合同、GPU像素/复用及新增 GUI 生命周期通过。
+Isolated branch codex/stability-export-priority-20261006 Fixes cross-vendor FG import/export, AMD NR video internal 1080p vs. full size output, Auto display sync, and AMD legacy DLSS selection migration to available FSR (can be preserved with manual XeSS). Finally EXE 65fc23e33598d7efd77ea50ba8062a89beaacb29eb14369ffc78d03563312626; real FSR/H264/HEVC, default restart, 12 sets of rendering contracts, GPU pixels/multiplexing and new GUI life cycle passed.
 
-已核实 2.0.3 默认 GPU 优先级为普通（原进程135次只读查询 class2，源码无 setter）。此前约7%差距已定位到持续统计动画争用GPU，修复为有界更新，保留交互动效/数值/NR工作；同普通档、原版单层1080p NR，用户 GTA VI 4K30 相邻旧/新6.558881/6.559476ms（+0.009%），原 M2 4K60 为6.632515/6.590205ms（−0.638%）。同EXE反向恢复旧统计动画再次退化，详 [本轮报告](../reports/STABILITY_EXPORT_PRIORITY_REPORT_2026-10-06.md)。此结论限本机匹配设置，不代表全硬件/物理延迟/长期稳定性。
+It has been verified that the default GPU priority of 2.0.3 is normal (the original process read-only queries class2 135 times, and the source code has no setter). The previous gap of about 7% has been localized to continuous statistical animation contention for GPU, fixed to bounded update, retaining interactive effects/values/NR work; same as normal file, original single layer 1080p NR, user GTA VI 4K30 adjacent old/new 6.558881/6.559476ms (+0.009%), original M2 4K60 is 6.632515/6.590205ms (−0.638%). Use EXE to reversely restore the old statistics animation and degrade again, detailed [Current report](../reports/STABILITY_EXPORT_PRIORITY_REPORT_2026-10-06.md). This conclusion is limited to local matching settings and does not represent full hardware/physical latency/long-term stability.
 
-本地测试包已经完成：E:/项目/Veyra/test-packages/stability-export-priority-20261006，两厂商完整ZIP及应用源码，产品commit4c917aa；DELIVERY.json/全部CRC与逐文件SHA通过，两最终ZIP重新解压/仅系统PATH/隔离profile启动exit0、各26个Qt/FFmpeg模块来自包内，final-check.json通过。真实AMD离线推理/编码与用户显示撕裂仍待实卡复测。未合入main/推送/公开发布，25其他工作树与14既有发布文件不变。以下为历史状态。
+The local test package has been completed: E:/项目/Veyra/test-packages/stability-export-priority-20261006, complete ZIP and application source code of both manufacturers, product commit4c917aa; D ELIVERY.json/all CRC and file-by-file SHA passed, two final ZIPs were re-decompressed/only system PATH/isolated profile started exit0, 26 Qt/FFmpeg modules each came from the package, final-check.json passed. Real AMD offline inference/encoding and user display tearing are still to be retested on real cards. Not merged into main/push/public release, 25 other working trees and 14 existing release files remain unchanged. The following is the historical status.
 
-## 2026-10-06 PR19/PR20 适配验收
+## 2026-10-06 PR19/PR20 adaptation acceptance
 
-已合入并普通推送main：功能合并 `357c136`（此前main f8045fb）；PR20原历史合并2e3d239。GitHub REST核实PR19/20均closed/merged，原作者head保留为main祖先，合并Git树与实际验证树相同。v2.0.4 Release/tag/正文/资产不变。后续仅记录收尾和清理自有测试重复组件，565产品输入、生产EXE及92验收证据保持；最终main SHA见本轮logs/final-check.json。其他23原工作树原状态保留。
+Main has been merged and pushed normally: function merge `357c136`(previously main f8045fb); PR20 original history merged 2e3d239. GitHub REST verifies that PR19/20 are all closed/merged, the original author's head is retained as the main ancestor, and the merged Git tree is the same as the actual verification tree. v2.0.4 Release/tag/text/assets remain unchanged. In the follow-up, only the closing and cleaning of self-test duplicate components will be recorded, and 565 product input, production EXE and 92 acceptance evidence will be maintained; the final main SHA can be found in this round's logs/final-check.json. The other 23 original working trees are retained in their original state.
 
-用户已确认RX9000 NR实卡可用。本轮在E盘隔离分支审查PR19（HDR输出调优）及PR20（MSVC日志/RemotePlay条件编译），保留已验OBS软件重绘、Native多层NR导出和AMD共享合成修复。PR19增加静态曲线、七档预设、强度/显示峰值及可选HDR10 metadata；补正确的PQ解码/再编码与保色亮度映射、source epoch/resize/暂停cache生命周期、library v11/session v6及旧NR/Flow配置兼容。新曲线和metadata默认关闭。PR20保留UTF-8日志与禁用PS5接点，并补CMake独立C语言初始化，RemotePlay关闭时Moonlight/Xbox仍可构建。
+The user has confirmed that the RX9000 NR real card is available. This round is reviewing PR19 (HDR output tuning) and PR20 (MSVC log/RemotePlay conditional compilation) on the E disk isolation branch, retaining the verified OBS software redraw, Native multi-layer NR export and AMD shared synthesis repairs. PR19 adds static curves, seven-level presets, intensity/display peaking and optional HDR10 metadata; correct PQ decoding/re-encoding and color-preserving brightness mapping, source epoch/resize/pause cache life cycle, library v11/session v6 and old NR/Flow configuration compatibility are added. New curves and metadata are turned off by default. PR20 retains UTF-8 logs and disables PS5 contacts, and adds CMake independent C language initialization. Moonlight/Xbox can still be built when RemotePlay is closed.
 
-最终生产11目标及RemotePlay-off构建通过；HDR124、效果链239、预设482、i18n、HDR像素与metadata resize、AMD共享图7例/ABI62例、真GUI持久化/重启和五次完整60帧NR导出通过。EXE SHA d8803feb58a60a3cecc32641c3851b03c3e56059f1eef28dd13a1ad169e1a701；GPU灰阶knee误差0.0779%（scRGB）/0.4415%（HDR10），不冒充物理HDR测量。AMD identity是RTX诊断，未扩展用户RX9000反馈范围。完整命令/失败/限制见[PR19/20记录](../plans/PR19_PR20_INTEGRATION_PLAN_2026-10-06.md)，产物全在E:/项目/Veyra同名任务目录。本次不创建Release，不修改v2.0.4既有资产；main实际合并/推送SHA以该记录及日志收据为准。以下为历史状态。
+Final production target 11 and RemotePlay-off build passed; HDR124, effects chain 239, preset 482, i18n, HDR pixel and metadata resize, AMD shared graph 7 examples/ABI62 examples, true GUI persistence/restart and five full 60 frame NR exports passed. EXE SHA d8803feb58a60a3cecc32641c3851b03c3e56059f1eef28dd13a1ad169e1a701; GPU grayscale knee error 0.0779% (scRGB)/0.4415% (HDR10), not pretending to be a physical HDR measurement. AMD identity is an RTX diagnostic and does not extend the scope of user RX9000 feedback. Full commands/failures/limitations see [PR19/20 record](../plans/PR19_PR20_INTEGRATION_PLAN_2026-10-06.md), all products are in the work directory of the same name in E:/项目/Veyra. No Release will be created this time, and the existing assets of v2.0.4 will not be modified; the actual merge/push SHA of main is subject to the record and log receipt. The following is the historical status.
 
-## 2026-10-06 2.0.4预设纠偏
+## 2026-10-06 2.0.4 Preset Correction
 
-用户截图说明不要独立补帧预设，而是把共享光流·运动估算区块纳入既有列表预设。分支codex/list-preset-flow-20261006从main d2e589a隔离施工；before全引用bundle、21工作树原字节/patch及旧2.0.4 ZIP/manifest SHA封存。移除独立FG UI/API，旧fgPresets数据不删除；统一库Flow可选范围含后端/质量/AMD半分辨率/内容节奏，默认启动节奏优先级同步修复。v10另存.flow、v1–9行为保留，新未勾选项不被ChainGlobalSettings覆盖。新增checkbox/完整摘要，四语言词条齐全。
+User screenshots illustrate that instead of independent frame generation presets, the shared optical flow and motion estimation blocks should be incorporated into the existing list presets. Branch codex/list-preset-flow-20261006 is constructed in isolation from main d2e589a; before fully references the bundle, 21 working tree original bytes/patch and the old 2.0.4 ZIP/manifest SHA archive. The independent FG UI/API is removed, and the old fgPresets data is not deleted; the unified library Flow optional range includes backend/quality/AMD half resolution/content rhythm, and the rhythm priority synchronization repair is started by default. v10 save.flow and v1–9 behaviors are retained, and new unchecked options are not overwritten by ChainGlobalSettings. Added checkbox/full summary, complete entries in four languages.
 
-实际命令、输出路径、失败与修复详 LIST_PRESET_FLOW_ACCEPTANCE_2026-10-06.md：生产496步及增量构建均0；482预设/236效果链/246修复/旧存储/i18n通过；Qt50/0，生产弹窗及重启/导入导出/部分范围，FSR/XeSS/DLSS切换、原版双NR5、4K HEVC完整60帧且导出worker明确flow=0/content=3，两个包ASS及默认D3D12启动通过。EXE d01329aa6d9fbd6ac2d1eee294782f4cb9d233490595ed2e3e1a9ea12c16b2d6，File/Product2.0.4。preset1旧保护节点夹具、ui1隐藏弹窗定位、nrexport1变量重名失败保留；更正后重测通过。
+Actual commands, output paths, failure and repair details LIST_PRESET_FLOW_ACCEPTANCE_2026-10-06.md: 496 production steps and incremental builds are both 0; 482 presets/236 effect chains/246 repairs/old storage/i18n passed; Qt50/0, production pop-up windows and restart/import export/partial range, FSR/XeSS/DLSS switching, original dual NR5, 4K HEVC has a full 60 frames and the export worker clearly shows flow=0/content=3. The two packages ASS and the default D3D12 are started successfully. EXE d01329aa6d9fbd6ac2d1eee294782f4cb9d233490595ed2e3e1a9ea12c16b2d6, File/Product2.0.4. Preset1 old protection node fixture, ui1 hidden pop-up window positioning, nrexport1 variable with duplicate name failed to be retained; retested after correction and passed.
 
-新产物全部 E:/项目/Veyra/{build,tests,logs,tmp,test-packages,verify,archives}/list-preset-flow-20261006，AMD/NVIDIA分别694/215既有组件文件原字节保持。20个其它工作区、原2.0.4包与Claude修改不变，无SDK/runtime进Git。已完成本地main --no-ff合并 8cb55b8（来源1b0f576），无冲突、合并树与实测源树完全相同；最终封包和独立解压启动以DELIVERY/cold收据为准；无新push/Release，不扩大Xbox/AMD/20–40/采集/物理延迟通过范围。
+All new products E:/项目/Veyra/{build,tests,logs,tmp,test-packages,verify,archives}/list-preset-flow-20261006, AMD/NVIDIA respectively maintain 694/215 original bytes of existing component files. 20 other workspaces, the original 2.0.4 package and Claude modifications remain unchanged, and no SDK/runtime is entered into Git. Completed local main --no-ff merge 8cb55b8 (source 1b0f576), no conflicts, the merge tree is exactly the same as the measured source tree; the final packet and independent decompression start are subject to DELIVERY/cold receipt; no new push/Release, no expansion of Xbox/AMD/20–40/capture/physical delay passing range.
 
 
-## 2026-10-06 2.0.4 本地整合与发布准备
+## 2026-10-06 2.0.4 Local integration and release preparation
 
-已审查其他分支及Claude最新18份未提交UI修复，纳入当前NR强度5/三风格九参数调控、Xbox解码恢复，并保留main已有性能/计时/AMD NR/字幕/RTSS/倍速/布局修复。原桌面、Claude与其他工作区修改均完整保留；不把旧诊断/撤回实验重新合入。生产版本2.0.4构建与针对性回归通过，实际补帧切换、完整预设恢复/非法值拒绝、两层NR及HEVC4K60帧导出、Qt50项、两包独立启动/ASS和默认D3D12通过。最终EXE SHA dadb7cd28022a4ebff9291b4fc6b282e6253bad397fff7ae6f81ff2bf069322d。
+Other branches and Claude's latest 18 unsubmitted UI fixes have been reviewed, incorporating the current NR intensity 5/three styles and nine parameter controls, Xbox decoding recovery, and retaining main's existing performance/timing/AMD NR/subtitles/RTSS/double speed/layout fixes. The original desktop, Claude, and other workspace modifications are fully retained; old diagnostic/withdrawal experiments will not be re-merged. Production version 2.0.4 build passed with targeted regression, actual frame generation switching, full preset restoration/illegal value rejection, two-layer NR and HEVC4K60 frame export, Qt50 items, two-pack independent boot/ASS and default D3D12 passed. Final EXE SHA dadb7cd28022a4ebff9291b4fc6b282e6253bad397fff7ae6f81ff2bf069322d.
 
-本地main已于00:13完成 `--no-ff` 合并，merge **2a39a8b**（来源270aaaa），无冲突，Git树与实测整合树完全相同；随后仅补充合并记录。完整NVIDIA/AMD测试包封存按 [2.0.4验收](../releases/RELEASE_2.0.4_ACCEPTANCE_2026-10-05.md) 执行；最终commit、包大小/CRC/SHA与干净解压启动结果以E:/项目/Veyra同任务archives/main-merge.json、test-packages/DELIVERY.json、logs/cold-verify-results.json为准。公开版本仍2.0.3，未执行新push/Release。受影响Xbox/RX9070XT、RX9000 NR、RTX20/30/40、采集后台长稳与物理显示仍待对应用户实测；HDR/Dolby PR13/14继续暂缓。以下为历史阶段记录，不覆盖本轮事实。
+Local main completed at 00:13 `--no-ff` Merge, merge **2a39a8b** (source 270aaaa), no conflict, the Git tree is exactly the same as the measured integration tree; then only the merge record is added. Complete NVIDIA/AMD test package archive press [2.0.4 acceptance](../releases/RELEASE_2.0.4_ACCEPTANCE_2026-10-05.md) Execution; the final commit, package size/CRC/SHA and clean decompression startup results are subject to E:/项目/Veyra same task archives/main-merge.json, test-packages/DELIVERY.json, logs/cold-verify-results.json. The public version is still 2.0.3, and no new push/Release has been executed. Affected Xbox/RX9070XT, RX9000 NR, RTX20/30/40, capture background stability and physical display are still to be tested by corresponding users; HDR/Dolby PR13/14 continues to be suspended. The following is a record of the historical stage and does not cover the facts of this round.
 
-最终封包执行 list-preset-flow-package.py refresh refresh1 / finalize final3：AMD 355097760 bytes，SHA256 fbca93300e43e382441d62ede3fb7e18586dbcc397a9d81c72b1fbcbb9880436；NVIDIA 714156331 bytes，SHA256 a24141d31fc7de87665b3fc45ec5eea1a6ef6a62bda773c32274ba37c2576472。源码ZIP 69900970 bytes，SHA256 debd6f5ee456d9b4fa0b729a94bd71941ca62ee9748bf0a6281c6e6d7d5f701f。两包全部载荷CRC/SHA/PE依赖闭合通过，NVIDIA/AMD 215/694组件原字节不变；list-preset-flow-cold.py从最终ZIP独立解压，在移除开发PATH的环境中各加载26个自身Qt/FFmpeg模块，默认效果关闭的ASS播放/退出均通过。DELIVERY、tested-inputs、cold-verify-results和FINAL_ACCEPTANCE收据保留，构建/候选目录/最终ZIP/必要测试证据保留，临时副本清理被自动审批两次拒绝（仅返回blocked by policy，无详细理由）；已验证路径边界和无reparse point，仍保留本轮验证解压副本与重试bundle，未改用其它工具删除。正式包/验收不受影响，详情logs同任务cleanup.json。
+Final packet execution list-preset-flow-package.py refresh refresh1 / finalize final3: AMD 355097760 bytes, SHA256 fbca93300e43e382441d62ede3fb7e18586dbcc397a9d81c72b1fbcbb9880436; NVIDIA 714156331 bytes, SHA256 a24141d31fc7de87665b3fc45ec5eea1a6ef6a62bda773c32274ba37c2576472. Source code ZIP 69900970 bytes, SHA256 debd6f5ee456d9b4fa0b729a94bd71941ca62ee9748bf0a6281c6e6d7d5f701f. All payloads in both packages passed the CRC/SHA/PE dependency closure, and the original bytes of the NVIDIA/AMD 215/694 components remained unchanged; list-preset-flow-cold.py was independently decompressed from the final ZIP, and each loaded 26 own Qt/FFmpeg modules in an environment with the development PATH removed. ASS playback/exit with the default effect turned off passed. DELIVERY, tested-inputs, cold-verify-results and FINAL_ACCEPTANCE receipts are retained, build/candidate directory/final ZIP/necessary test evidence is retained, temporary copy cleaning is automatically approved and rejected twice (only blocked by policy is returned, no detailed reason); path boundaries have been verified and there is no reparse point, this round of verification decompression copy and retry bundle are still retained, and other tools are not used for deletion. The official package/acceptance will not be affected, and the detailed logs are the same as the task cleanup.json.
 
-final1遗漏候选说明刷新，人工审核拒绝并中止，不作交付；已封完的旧AMD和未封完NVIDIA中间ZIP原大小/SHA记在final1-review-rejected.json后删除。refresh1同步了实际提交说明；final2在生成便携ZIP前因首轮独占source-final-verify.log文件碰撞退出，保留失败收据/首轮日志，重新命名后final3完整通过。生产EXE和测试结果从始至终不变。包/source-final.bundle对应85ec414，此后仅补充这段交付记录到main；Git差异必须只含三个记录文档，473个生产输入与实测冻结SHA完全一致，不重新编译或冒充源码包包含稍后的文档记录。未push/Release。
+Final1 missing candidate instructions are refreshed, manual review is rejected and suspended, and delivery is not made; the original size/SHA of the closed old AMD and unsealed NVIDIA intermediate ZIP is recorded in final1-review-rejected.json and then deleted. refresh1 synchronized the actual submission instructions; final2 exited due to a collision with the first-round exclusive source-final-verify.log file before generating the portable ZIP, retaining the failure receipt/first-round log, and final3 passed completely after renaming. Production EXE and test results remain unchanged from start to finish. Package/source-final.bundle corresponds to 85ec414, and only this delivery record will be added to main thereafter; the Git difference must only contain three record documents, and the 473 production inputs are completely consistent with the measured frozen SHA. Do not recompile or pretend that the source code package contains later document records. Not pushed/Release.
 
-## 2026-10-05 性能优化及 Claude 现场修复已合入本地 main
+## 2026-10-05 Performance optimization and Claude field repair have been merged into the local main
 
-用户明确要求先合并再处理其他修复。已在 `E:/项目/Veyra/worktrees/main-merge-20261002` 完成本地 `--no-ff` 合并：合并前 main `354b1c6`，继承修复提交 `6e9d827`，合并提交 `f7ced91`。包含 NR 性能分支的完整历史、Claude 六组现场修复以及本轮接管验证记录；合并无冲突，合并树与已复测分支的 Git 树完全相同，后续仅更新合并文档。
+The user explicitly requested that it be merged before working on other fixes. Already in `E:/项目/Veyra/worktrees/main-merge-20261002` complete local `--no-ff` Merge: main before merge `354b1c6`, inherit the fix commit `6e9d827`, merge commit `f7ced91`. Contains the complete history of the NR performance branch, Claude's six groups of field repairs, and this round of takeover verification records; the merge has no conflicts, the merge tree is exactly the same as the Git tree of the retested branch, and only the merge document will be updated in the future.
 
-合并前源码 bundle、29 个未提交文件原字节、补丁、各工作树状态与 SHA 已归档，合并前/来源/合并后三个 checkpoint 标签已建立。桌面旧工作区和其余 14 个工作树核验未变，来源分支保留。详见 [本地合并记录](../reports/MERGE_MAIN_2026-10-05.md)。
+The pre-merge source code bundle, 29 original bytes of uncommitted files, patches, each working tree status and SHA have been archived, and the three checkpoint labels of pre-merge/source/post-merge have been established. The old workspace on the desktop and the remaining 14 working trees are verified to be unchanged, and the source branches are retained. For details, see [Local merge records](../reports/MERGE_MAIN_2026-10-05.md). 
 
-沿用已实际完成的 build-6、第二版本地包审核、五测试和七阶段真实播放验证；本次没有产品源码改动或重新构建，没有 push/Release。AMD 实卡、受影响用户后台采集卡、暂停后新接 OBS、其他 RTX 生命周期和可选尺寸主观画质仍未验；这些问题留给后续具体修复。本地合并不代表公开发布或补齐实机验收。以下内容为合并前的历史过程记录。
+The actually completed build-6, second version package review, five tests and seven stages of real playback verification will be used; there will be no product source code changes or rebuilds this time, and there will be no push/release. AMD real cards, affected user background capture cards, new OBS connections after suspension, other RTX life cycles and optional size subjective image quality have not yet been tested; these issues are left for subsequent specific fixes. Local merging does not mean public release or completion of actual machine acceptance. The following content is a record of the historical process before the merger.
 
-## 2026-10-05 接管时记录：Claude 现场修复与第二版本地包复核
+## 2026-10-05 Record during takeover: Claude field repair and second version package review
 
-当前接管工作树 `E:/项目/Veyra/worktrees/field-fixes-20261005`，分支 `claude/field-fixes-20261005`，基于 NR 性能分支 `2dbf26c`，修复仍未提交。包含预热默认关闭/设置分类、采集跳帧节奏反馈修复、电源节流处理、AMD NR 非 NVIDIA 规范化修复、libass ASS 字幕，以及播放中重建后 GPU 耗时“未测量”的修复。AMD 实卡推理和受影响用户后台卡顿效果未验，不称已彻底解决。
+Currently taking over the work tree `E:/项目/Veyra/worktrees/field-fixes-20261005`, branch `claude/field-fixes-20261005`, based on the NR performance branch `2dbf26c`, the fix has still not been committed. Contains preheat default off/set classification, capture frame skip cadence feedback fix, power throttling handling, AMD NR non-NVIDIA normalization fix, libass ASS subtitles, and fix for "unmeasured" GPU time spent after rebuilding during playback. The effect of AMD real card inference and background stutter for affected users has not been verified, and it is not said to have been completely resolved.
 
-第二版包已完成：`E:/项目/Veyra/test-packages/field-fixes-20261005/Veyra-2.0.3-field-20261005b-NVIDIA-win64-portable.zip`。Codex 核对全部 1578 载荷、1605 对应源码、123 运行组件，并重新运行五个相关测试和真实播放七阶段效果切换通过；开启的 NR/SR/FG 及多层计时均 measured、有样本，正常退出。仅包修订号为 `...05b`，编译显示标签仍为 `...05`。详细身份、命令、日志与剩余项见 [现场修复与接管记录](../reports/FIELD_FIXES_2026-10-05.md)。既有构建与包保持，本轮没有新编译或源码改动，没有合并/推送/发布。
+The second version of the package is complete:`E:/项目/Veyra/test-packages/field-fixes-20261005/Veyra-2.0.3-field-20261005b-NVIDIA-win64-portable.zip`. Codex checked all 1578 payloads, 1605 corresponding source code, and 123 running components, and re-ran five related tests and passed the seven-stage real playback effect switching; the enabled NR/SR/FG and multi-layer timing were all measured, had samples, and exited normally. Only package revision numbers are `...05b`, the compilation display label is still `...05`. For detailed identities, commands, logs and remaining items, see [ field Repair and Takeover Records](../reports/FIELD_FIXES_2026-10-05.md). Existing builds and packages are maintained, there are no new compilations or source code changes in this round, and there are no merges/pushes/releases.
 
-Claude 原性能验收为“有条件通过”；下一项是暂停后才接入 OBS 游戏采集的本机验证。周期卡顿复测消失仅说明该组未复现，具体外部负载根因未确认。以下 NR 性能候选记录属于接管前版本，不能当作这批现场修复的全量验收。
+Claude's original performance acceptance is "conditionally passed"; the next item is the local verification of OBS game capture after pausing. The disappearance of periodic stutter retest only means that the group has not reappeared, and the specific external load root cause has not been confirmed. The following NR performance candidate records belong to the pre-takeover version and cannot be regarded as full acceptance of this batch of field repairs.
 
-## 2026-10-05 NR优化节点全部完成处置；本地候选交付审核完成
+## 2026-10-05 All NR optimization nodes have been processed; local candidate delivery review completed
 
-`codex/perf-nr-20261004`从8cdc612独立施工，本机全部优化节点已有实际实验、存档和保留/拒绝决定，详`PERF_EXECUTION_NR_2026-10-04.md`。保留核心复用、单NR实例缓存、首页空闲预热、暂停NR残差/呈现空闲、普通默认的进程优先级、限定组合COMPUTE及无FG NVENC两帧/事件；自动首层尺寸与既有先粗后细提示只作可选，未获主观画质确认。重复帧整链跳过/盲预测/依赖其预算、后台Create、SR缓存扩大、低尺寸多层整链、黑边检测填黑及NVOF预取均拒绝或明确回退，不放无效开关。
+`codex/perf-nr-20261004`Independently constructed from 8cdc612, all optimization nodes of this machine have actual experiments, archives and retention/rejection decisions, details`PERF_EXECUTION_NR_2026-10-04.md`. Retain core multiplexing, single NR instance cache, homepage idle warm-up, pause NR residual/rendering idle, normal default process priority, limited combination COMPUTE and no FG NVENC two frames/events; automatic first layer size and the existing first thick then thin prompt are only optional and have not been confirmed by subjective image quality. Repeated frame whole chain skipping/blind prediction/reliance on its budget, background Create, SR cache expansion, low-size multi-layer whole chain, black border detection and black filling and NVOF prefetching are all rejected or explicitly rolled back, and the invalid switch is not turned on.
 
-最终普通33组匹配对照：单层原生NR约6.1ms，未测到普遍模型加速；双NR1080+SR4K+DLSS2X整链19.481→18.795ms（3.52%），同B DIRECT关闭对照19.299→18.795（2.61%）。软件Present P99几乎不变，旧约2.8s断档这33组未复现，但约110ms CPU图提交长尾仍在，严重后台掉帧不能称根治。2a暖NR创建1569.510→379.349ms、单NR缓存363.851→3.602ms、首页空闲后首次成功软件Present约1942→100ms、自身暂停GPU约2.237→0.011%分别是不同场景；5b整次导出根据配置减少3.91–44.37%，8K未达到草案10%目标。
+The final common 33 sets of matching comparisons: single-layer native NR is about 6.1ms, no universal model acceleration was measured; dual NR1080+SR4K+DLSS2X whole chain 19.481→18.795ms (3.52%), same as B DIRECT closed comparison 19.299→18.795 (2.61%). Software Present P99 is almost unchanged. The 33 groups of old 2.8s breaks have not reappeared, but the long tail of CPU graph submission of about 110ms is still there. Serious background frame drops cannot be said to be a cure. 2a warm NR creation 1569.510→379.349ms, single NR cache 363.851→3.602ms, first successful software presentation after the home page is idle about 1942→100ms, self-pause GPU about 2.237→0.011% are different scenarios respectively; 5b entire export is reduced by 3.91–44.37% depending on the configuration, and 8K does not reach the 10% target of the draft.
 
-产品最终代码9403521、UI SHA06fc3703b0007df8467a7dd08e1e7acba25d21d539fb44ba42292d32e7b256e3。构建成功，7退出/16合同（Quick39、D3D12 debug0）/4实际GPU与软件UI/5导出worker/10原生470全帧及两120帧原生导出/8严格页面全部通过。另修复本来存在的重建中关闭C0000005：失效HWND/借用queue生命周期及NGX长调用后的退出检查；基线也复现的原崩溃证据保留。
+The final product code is 9403521, UI SHA06fc3703b0007df8467a7dd08e1e7acba25d21d539fb44ba42292d32e7b256e3. The build was successful, 7 exit/16 contracts (Quick39, D3D12 debug0)/4 actual GPU and software UI/5 export worker/10 native 470 full frame and two 120 frame native exports/8 strict pages all passed. Also fixes the existing C0000005 shutdown during reconstruction: invalid HWND/borrowed queue life cycle and exit check after NGX long call; the original crash evidence that is also reproduced in the baseline is retained.
 
-OBS32.1.2软件界面兼容六真实捕获场景与resize后50ms退出通过，实际录像783帧完整解码；GPU UI游戏采集的窗口/全屏均可能只抓Qt背景，严格封存A也复现，未修复。之前过宽截图判定及“5c根因”推测均已更正，全部无效采集候选已撤回。实际RTSS6普通场景及用户Profiles恢复的早期R0证据保留；不能把兼容路径通过说成GPU捕获通过。正常前台/后台/再前台三轮A/B共6组通过，18次真实焦点变化，三阶段提交均约60fps、源跳过0；这不证明其他窗口负载下的严重掉帧已根治。
+The OBS32.1.2 software interface is compatible with six real capture scenes and exits in 50ms after resize. The actual video recording is completely decoded with 783 frames; the window/full screen of GPU UI game capture may only capture the Qt background, and the strict archive A also reappears and has not been repaired. The previous determination of excessively wide screenshots and the "5c root cause" speculation have been corrected, and all invalid capture candidates have been withdrawn. The early R0 evidence recovered from the actual RTSS6 common scenes and user profiles is retained; passing the compatible path cannot be said to be passing the GPU capture. A total of 6 groups passed the three rounds of A/B in the normal foreground/background/re-foreground, 18 real focus changes, the three stages of submission were all about 60fps, and the source skipped 0; this does not prove that the serious frame drops under other window loads have been eradicated.
 
-完整本地NVIDIA测试包已生成并审核：`E:/项目/Veyra/test-packages/perf-nr-20261004/Veyra-2.0.3-perf-20261005-NVIDIA-win64-portable.zip`，713088417 bytes（680.05 MiB），普通ZIP；SHA256 `bc2e95ae1d543d3fe6865c027310bb2af74e364e8c142250d03683773639191e`。独立源码ZIP快照`cd65cb787f089cc44be89df78b33577685ea2e4d`，生产代码仍为9403521；后续只补审核夹具/交付文档，不冒充重编译。1569载荷/95 PE依赖/48运行组件/123未变依赖、1602源码文件与Git快照一致（1543文本仅Windows CRLF转换）；GPU与软件UI在Windows-only PATH正常播放退出，启动前后载荷全SHA一致。`DELIVERY.json`及R0报告存完整身份、证据与未验边界。自动审批拒绝清理本轮干净解压验证副本，未给具体原因；约1.06GB副本保持，不绕过拒绝。候选未合主线、未发布。
+Full local NVIDIA test package generated and reviewed:`E:/项目/Veyra/test-packages/perf-nr-20261004/Veyra-2.0.3-perf-20261005-NVIDIA-win64-portable.zip`, 713088417 bytes (680.05 MiB), ordinary ZIP; SHA256 `bc2e95ae1d543d3fe6865c027310bb2af74e364e8c142250d03683773639191e`. Independent source code ZIP snapshot`cd65cb787f089cc44be89df78b33577685ea2e4d`, the production code is still 9403521; in the future, only the fixtures/delivery documents will be reviewed, and no recompilation will be attempted. 1569 payload/95 PE dependencies/48 running components/123 unchanged dependencies, 1602 source code files are consistent with Git snapshots (1543 text only Windows CRLF conversion); the GPU and software UI play and exit normally in Windows-only PATH, and the SHA of the load before and after startup is consistent.`DELIVERY.json`And the R0 report retains complete identity, evidence and unverified boundaries. The automatic approval rejection cleans up the clean decompression verification copy of this round, without giving a specific reason; about 1.06GB of copies are kept, and the rejection is not bypassed. The candidate is not in line with the main line and has not been released.
 
-三语1960条缺失/占位问题0，main354b1c6、桌面旧工作树和既有修复线保持。不合并/推送/Release/关机，不改用户驱动/配置，不做压力测试。真实主机/采集卡、AMD/Intel/其他RTX/616.92、物理显示延迟、外部Magpie参考计时和可选尺寸的主观画质缺口仍列明；本地候选不能代替这些验收，下文旧“仍待节点”只是历史过程。
+There are 0 missing/occupied items in Trilingual 1960, main354b1c6, the old working tree on the desktop and the existing repair lines are maintained. No merging/push/Release/shutdown, no user driver/configuration changes, no stress testing. Subjective image quality gaps for real host/capture card, AMD/Intel/other RTX/616.92, physical display latency, external Magpie reference timing, and optional sizes are still listed; local candidates cannot replace these acceptances, and the old "still pending node" below is just a historical process.
 
-## 2026-10-05 普通负载续推：3c限定保留、4a回退
+## 2026-10-05 Normal load resumption: 3c limited reservation, 4a rollback
 
-用户继续授权优化并明确不做压力测试。3c完整18组普通负载实测：双NR1080p+SR4K+DLSS2X/3X，普通COMPUTE增强21.386→19.477ms / 23.330→21.542ms（8.93%/7.66%）。自动准入只限已测RTX5070/616.56文件组合，其余DIRECT；9组队列迁移1278完整输出及PTS一致，真实Qt FSR3.1/XeSS/VFG/调色/时域回退通过，HIGH不默认。成功软件Present P99未改善，R0未完成，不称卡顿根治。
+Users continue to authorize optimization and explicitly do not perform stress testing. 3c complete 18 sets of normal load actual measurement: dual NR1080p+SR4K+DLSS2X/3X, normal COMPUTE enhancement 21.386→19.477ms / 23.330→21.542ms (8.93%/7.66%). Automatic access is only limited to the tested RTX5070/616.56 file combination, the rest are DIRECT; 9 groups of queue migration 1278 complete output and PTS are consistent, the real Qt FSR3.1/XeSS/VFG/color correction/time domain fallback is passed, HIGH is not the default. The successful software Present P99 has not been improved, R0 has not been completed, and it is not called stutter.
 
-4a低分辨率整链候选20组800PNG与控制/debug通过，但多层画面有数值变化（最高81/255）。12组普通播放整体仅下降1.09%/0.62%，Present P99未改善；已明确回退产品实现，保留候选/原图/HTML/计时证据。标签checkpoint/perf-nr-4a-low-chain-rejected-20261004（8dac9ec）。R0长帧进一步定位在NR运行时CPU调用（样本108.279ms，GPU约6.7ms），尚未修复。
+4a low-resolution whole chain candidate 20 groups of 800PNG and control/debug passed, but the multi-layer picture has numerical changes (up to 81/255). The overall performance of 12 groups of ordinary playback only dropped by 1.09%/0.62%, and Present P99 did not improve; the product implementation has been clearly rolled back, and the candidate/original image/HTML/timing evidence has been retained. Tag checkpoint/perf-nr-4a-low-chain-rejected-20261004 (8dac9ec). R0 long frames are further localized in NR runtime CPU calls (sample 108.279ms, GPU ~6.7ms), which has not yet been fixed.
 
-已保留2a/2c单NR/2d/5c/3a及限定3c，均待最终产品回归；剩余5a黑边、3b自动尺寸、5b跨帧、4b推荐、UI整合与R0继续。下文较早“3c待测”等语句仅代表当时状态。本轮未合并、推送或发布，不改用户配置/驱动/原桌面工作树。
+2a/2c single NR/2d/5c/3a and limited 3c have been reserved, all waiting for the final product to return; the remaining 5a black border, 3b automatic size, 5b cross-frame, 4b recommendation, UI integration and R0 continue. Statements such as "3c to be tested" earlier below only represent the current status. This round has not been merged, pushed or released, and the user configuration/driver/original desktop working tree will not be changed.
 
-## 2026-10-05 正常负载匹配复测
+## 2026-10-05 Normal load matching retest
 
-用户要求测一波：封存A与确实用于压力测试的同一B EXE，三轮交错六组及一对确认共八组完成，无额外自有竞争进程。全四轮保留异常，NR中位A/B7.3925/7.256ms，增强合计21.394/21.245ms；B压力时11.367/27.653ms的高读数回落，未测到此配置普遍NR回退，但差异小，不宣称持续播放提速。A3提交断档2.84s/源跳89，B3源跳13/生成过期14，确认组0源跳；根因未明，调度/图提交长间隔列入R0。EXE/DLL/QML manifest前后完整一致，测试已退出、数据与源码存档。详PERF_3C_NORMAL_LOAD_2026-10-05，完整COMPUTE性能和全方案仍待；未改产品、未合并或发布。
+The user requested a wave of tests: archive A and the same B EXE that was actually used for stress testing, three rounds of interleaved six groups and one pair of confirmations, a total of eight groups were completed, and there was no additional self-competition process. All four wheels were retained abnormally, with a median NR of 7.3925/7.256ms for A/B, and a total enhancement of 21.394/21.245ms; the high reading of 11.367/27.653ms fell back during B pressure. No general NR regression was detected for this configuration, but the difference was small, and continuous playback speed-up was not claimed. A3 submission outage 2.84s/source hop 89, B3 source hop 13/generation expired 14, confirmation group 0 source hop; the root cause is unknown, scheduling/graph submission long interval is included in R0. The EXE/DLL/QML manifest is complete and consistent, the test has been exited, and the data and source code are archived. Details of PERF_3C_NORMAL_LOAD_2026-10-05, complete COMPUTE performance and full solution are still pending; the product has not been changed, merged or released.
 
-## 2026-10-04 性能优化开工与项目进度对齐
+## 2026-10-04 Performance optimization starts in line with project progress
 
-追加实测：2d空闲预热三组首次成功软件Present约1942→100、2053→107、1733→92ms，54张完整输出0差异、5项生命周期通过，已保留待R0（23591e2）。2c仅单NR保留，SR/SRNR旧实例复用每轮21/50帧不一致已拒绝；2b后台创建新鲜输出Present P99 32.044→74.189ms、间隔>33.333ms次数3→55，未加入产品。队列/自动尺寸/黑边/多NR/跨帧与全回归继续，不称全方案完成。
+Additional actual measurement: The first successful software presentation of three groups of 2d idle warm-up was about 1942 → 100, 2053 → 107, 1733 → 92ms, 54 complete outputs with 0 differences, and 5 life cycles passed. It has been reserved for R0 (23591e2). 2c only single NR is retained, SR/SRNR old instances are reused and 21/50 frames per round are inconsistent and rejected; 2b background creates fresh output Present P99 32.044→74.189ms, interval >33.333ms times 3→55, not added to the product. Queue/auto size/black border/multi-NR/cross-frame and full regression continue, but the entire solution is not completed.
 
-本轮队列检查已收尾：HIGH实际2X/3X竞争12组，2X P99退0.46%而3X改善1.35%，不足以默认启用；原普通队列保持。compute单特性540帧与完整Graph/NVOF/2X/3X二十四组2502输出及PTS均一致、debug0，源码只保留为测试候选，完整COMPUTE真实UI性能及B-off未跑，不记提速。用户要求这一轮结束汇报，当前无运行测试；整份方案尚未完成。
+This round of queue inspection has been completed: HIGH actually competes with 12 groups of 2X/3X, 2X P99 is reduced by 0.46% and 3X is improved by 1.35%, which is not enough to enable it by default; the original ordinary queue remains. Compute single feature 540 frames is consistent with the complete Graph/NVOF/2X/3X twenty-four groups of 2502 output and PTS, debug0, the source code is only retained as a test candidate, the complete COMPUTE real UI performance and B-off are not run, and the speed increase is not recorded. The user requested a report at the end of this round, and there are currently no running tests; the entire plan has not yet been completed.
 
-公开版本：2.0.3（main `354b1c6`，产品源码 `f82f649`）；AMD/NVIDIA分包、AMD NR宿主、VFG全档、Xbox/导出码率/背景/极简缺口修复已发布。当前优化从本地修复tip `8cdc612` 开出 `codex/perf-nr-20261004`，工作树 `E:/项目/Veyra/worktrees/perf-nr-20261004`；继承已验RTSS误提示/重启循环、自定义倍速/字幕/UI热路径/专业布局和全屏恢复。它们尚未进入远端2.0.3，不能将本地候选称为公开版本。
+Public version: 2.0.3 (main `354b1c6`, product source code `f82f649`); AMD/NVIDIA subcontracting, AMD NR host, VFG full file, Xbox/export bit rate/background/minimalist gap repair have been released. The current optimization is from local repair tips `8cdc612` draw out `codex/perf-nr-20261004`, working tree `E:/项目/Veyra/worktrees/perf-nr-20261004`;Inherits the verified RTSS error prompt/restart loop, customized double speed/subtitles/UI hot path/professional layout and full-screen recovery. They are not yet in remote 2.0.3 and local candidates cannot be called public releases.
 
-本轮按 `PERF_PLAN_NR_2026-10-03.md` / `PERF_EXECUTION_NR_2026-10-04.md`：先对齐文档/归档，再全新构建当前基线、逐节点A/B/B-off复测和存档，负优化回退。原方案中RTSS/启动优化“未合并”和2.0.1基线为历史状态，不再执行重复合并。M1五设置各三轮优化前基线已封存；2a核心复用暖创建减少约65–76%，三轮画面完全一致，保留待R0。重复帧整链复用/节奏盲预测均有画面反例，未加入产品；E1/E2/E3实验分别记录边界。5c已保留：单NR暂停残差编辑减少89.74%，自身暂停GPU三轮约2.237→0.011%；四FG暂停/恢复/seek通过，导出等最终回归仍待。2c单NR缓存实际界面create约363.9→3.6ms，画面及压力失效通过；3a三档已接入，普通默认，实测60Hz实时P99改善6.83%，High无稳定收益。其余节点继续，不能称全方案完成。下面早期阶段条目均按各自日期理解。
+Press this round `PERF_PLAN_NR_2026-10-03.md` / `PERF_EXECUTION_NR_2026-10-04.md`: Align documents/archives first, then build the current baseline, perform node-by-node A/B/B-off retest and archive, and perform negative optimization rollback. In the original plan, RTSS/startup optimization "unmerged" and the 2.0.1 baseline are in historical status, and repeated merging will no longer be performed. The baselines before each of the three rounds of optimization of the M1 five settings have been archived; the 2a core reuse warm creation is reduced by about 65–76%, and the three rounds of images are completely consistent, and are reserved for R0. There are picture counterexamples for repeated frame whole chain multiplexing/rhythm blind prediction, which are not added to the product; the E1/E2/E3 experiments record the boundaries respectively. 5c has been retained: the single NR pause residual editing is reduced by 89.74%, the self-pause GPU for three rounds is about 2.237 → 0.011%; the four FG pause/resume/seek passes, and the final return of export and so on is still pending. The actual interface creation of 2c single NR cache is about 363.9→3.6ms, and the picture and pressure failure pass; 3a third gear has been connected, normal default, the measured 60Hz real-time P99 improved by 6.83%, and High has no stable income. The remaining nodes continue, and the entire solution cannot be called completed. The early stage entries below are understood by their respective dates.
 
-仍未解决/未验：严重后台掉帧根因；真实Xbox有声/长期稳定；AMD RX9000推理/画质；RTX30/40实际NR/FG；用户616.92；物理显示节奏/端到端延迟。HDR/Dolby PR13/14用户暂缓，不纳入此次优化。不merge/push/Release/关机，不改用户驱动、配置或原桌面工作树。
+Still unresolved/untested: root causes of serious background frame drops; real Xbox audio/long-term stability; AMD RX9000 inference/image quality; RTX30/40 actual NR/FG; user 616.92; physical display rhythm/end-to-end delay. HDR/Dolby PR13/14 users are temporarily suspended and will not be included in this optimization. No merge/push/Release/shutdown, no change to user driver, configuration or original desktop working tree.
 
-## 2026-10-04 倍速、字幕、UI 热路径与专业布局修复（本地）
+## 2026-10-04 Double speed, subtitles, UI hot path and professional layout fixes (local)
 
-隔离分支 `codex/playback-smoothness-20261004` 沿用此前本地 RTSS 修复：自定义文件倍速 0.25～4.00（两位小数、保音调）；内嵌字幕按 FFmpeg ASS rectangle 的固定八字段头部解析，正文逗号/多行保留，并修复 VTT CRLF。能力查询缓存并拆分通知，稳定播放不再反复查磁盘/重建效果菜单；保留组件替换发现和统一灰色入口。
-专业模式输入信息只放顶部，输出分辨率紧邻；底部移除重复标签，窄窗口进度与按钮分行。倍速菜单的窗口 mask、上方边界、提示覆盖与非激活浮条输入焦点已修复。实际发现并修复最大化→全屏→退出丢失最大化状态；普通窗口尺寸、全屏控制条隐藏/菜单保留/锁定回归通过。
-产品 Release 构建成功；音频18组、外置/内嵌5字幕轨30作者cue、三行overlay、硬件能力56组及真实Qt倍速/菜单/720–1600宽度回归通过。组件临时缺失/恢复时灰色菜单更新通过，原运行库字节恢复。本机RTX5070/616.56：软件UI后台DLSS6X提交180fps、16ms Timer采样中位16ms（旧2.0.3约41.5ms）；VFG4X中位115提交fps，不保证120。
-**严重后台掉帧仍未复现、根因未确认。** 原始前后台样本不支持宣称因失焦大幅下降；PresentMon ETW采集被Windows权限拒绝，未取得显示事件，软件提交FPS不能冒充实屏结果。增加焦点/实际吞吐/进程节流状态日志，未改驱动/系统调度设置，未新增AMD实卡验收。所有11条非PR Issue及评论重新核对，未找到单独全屏故障描述，具体编号/现象待用户补充。
-本地完整NVIDIA候选已在 `E:/项目/Veyra/test-packages/playback-smoothness-20261004/` 封存；产品显示 `2.0.3-smoothfix`，1541载荷/95PE依赖闭包/48运行组件身份通过，GPU与软件UI在Windows-only PATH、外部独立数据目录下干净启动及纯内嵌字幕显示通过、正常退出，运行前后全部载荷SHA保持。源码ZIP、逐文件manifest与DELIVERY.json独立，EXE SHA `c86b38de206c4f4e5853eee510295d44890cf84b798eff8d84e1d04c17d3c055`。未合入main或替换GitHub2.0.3，桌面原修改保留。方案、命令和失败修正见 WORKLOG 与 PLAYBACK_SMOOTHNESS_PLAN_2026-10-04.md。
+Isolate branch `codex/playback-smoothness-20261004` Previous local RTSS fixes are adopted: custom file speed is doubled from 0.25 to 4.00 (two decimal places, pitch preservation); embedded subtitles are parsed according to the fixed eight-field header of FFmpeg ASS rectangle, text commas/multiple lines are retained, and VTT CRLF is fixed. Ability to query the cache and split notifications for stable playback without repeatedly checking the disk/rebuilding effect menu; retain component replacement discovery and unified gray entry.
+In professional mode, the input information is only placed at the top, and the output resolution is next to it; duplicate labels are removed at the bottom, and the narrow window progress and buttons are separated. The window mask, upper border, prompt overlay and inactive floating bar input focus of the double speed menu have been fixed. Actual discovery and repair of maximize → full screen → exit lost maximized state; normal window size, full screen control bar hiding/menu retention/lock return passed.
+The product release was built successfully; 18 sets of audio, 5 external/embedded subtitle tracks and 30 author cues, three-line overlay, 56 sets of hardware capabilities and real Qt double speed/menu/720–1600 width return passed. When components are temporarily missing/restored, the gray menu is updated and the original runtime library bytes are restored. Native RTX5070/616.56: Software UI background DLSS6X submits 180fps, 16ms Timer sampling median 16ms (old 2.0.3 is about 41.5ms); VFG4X median 115 submits fps, 120 is not guaranteed.
+**Severe background frame drops have not recurred, and the root cause has not been confirmed. ** The original front-end and back-end samples do not support the claim of a significant drop due to out-of-focus; PresentMon ETW capture was denied permission by Windows and did not obtain display events. The FPS submitted by the software cannot pretend to be a full-screen result. The focus/actual throughput/process throttling status log has been added, the driver/system scheduling settings have not been changed, and the AMD real card acceptance has not been added. All 11 non-PR Issues and comments were rechecked and no single full-screen fault description was found. The specific number/phenomenon needs to be supplemented by the user.
+Native full NVIDIA candidate is now available `E:/项目/Veyra/test-packages/playback-smoothness-20261004/` Archive; product display `2.0.3-smoothfix`, 1541 payload/95PE dependency closure/48 running component identity passed, GPU and software UI passed clean startup and pure embedded subtitle display in Windows-only PATH, external independent data directory, and exited normally, and all load SHAs were maintained before and after running. Source code ZIP, file-by-file manifest and DELIVERY.json are independent, EXE SHA `c86b38de206c4f4e5853eee510295d44890cf84b798eff8d84e1d04c17d3c055`. It has not been merged into main or replaced with GitHub2.0.3, and the original modifications on the desktop are retained. See WORKLOG and PLAYBACK_SMOOTHNESS_PLAN_2026-10-04.md for scenarios, commands, and failure corrections.
 
-## 2026-10-04 RTSS 现场误提示与重启循环已修复（本地）
+## 2026-10-04 RTSS field error prompts and restart loops have been fixed (local)
 
-隔离分支 codex/rtss-restart-loop-20261004：查明并停止Agent旧测试遗漏的RTSS加载器；软件判活增加RTSS.exe存活条件，过滤孤立hook/残留映射。接受兼容重启携带本次启动意图，避免重复弹窗；用户关闭/强制渲染器/OBS选择保持。
-最终构建成功，真实用户安装RTSS7.3.5.28314，11启动/重启+33参数组合通过，OSD/NR/4K超分/四类补帧/暂停seek/全屏退窗实际验证。RTSS原配置逐字节恢复，测试进程及子加载器零遗留。此前RTSS7.3.7记录已纠正。
-RTX5070/616.56短测；VFG8High实时播放有调度降档，不能保证240fps。未新增AMD/OBS捕获/Xbox长稳验收。完整本地NVIDIA候选已封存，1537载荷/95PE依赖审计、对应Veyra源码ZIP与DELIVERY索引通过，产品commit c9d946e。未合main/推送/改远端2.0.3。证据和失败修正见WORKLOG与RTSS_RESTART_LOOP_PLAN_2026-10-04.md。
+Isolated branch codex/rtss-restart-loop-20261004: identify and stop the RTSS loader missed by the old test of Agent; add RTSS.exe survival conditions for software live judgment and filter orphan hooks/residual mappings. Accept compatible restarts and carry this startup intention to avoid repeated pop-ups; the user closes/forces the renderer/OBS selection to remain.
+The final build was successful, real users installed RTSS7.3.5.28314, the 11 start/restart + 33 parameter combination passed, OSD/NR/4K super resolution/four types of frame generation/pause seek/full screen exit window actual verification. The original RTSS configuration is restored byte by byte, leaving zero legacy in the test process and subloader. The previous RTSS7.3.7 record has been corrected.
+RTX5070/616.56 short test; VFG8High real-time playback has scheduled downshifts and cannot guarantee 240fps. AMD/OBS capture/Xbox long-term stable acceptance has not been added. The complete local NVIDIA candidate has been sealed, 1537 payload/95PE dependency audit, corresponding Veyra source code ZIP and DELIVERY index passed, product commit c9d946e. Not compatible with main/push/remote 2.0.3. For evidence and failure correction, see WORKLOG and RTSS_RESTART_LOOP_PLAN_2026-10-04.md.
 
-## 2026-10-04 2.0.3 已正式发布
+## 2026-10-04 2.0.3 has been officially released
 
-已将本轮Xbox/码率/RTSS背景/误判/极简边缘、AMD NR、VFG全档位及分包能力合入main并发布 [v2.0.3](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.3)。
-发布产品代码/源码标签对应`f82f6499ff0db9c36953bcafb752b9be2d7fca4d`；后续发布记录仅改文档。源码与二进制分离，桌面原修改保持。
-NVIDIA完整7z361.72MiB、AMD完整7z199.14MiB；运行只需选实际使用显卡对应的一个包。两包保留FSR3.1/4共用组件，NV的FSR4置灰；所有不可用入口可见并有原因，旧参数保留。
-最终独立解压的CRC/全SHA/依赖闭包、两个包GPU+软件各六页通过；远端5资产SHA256/大小/下载200、latest状态与双width220二维码核验通过，回执见WORKLOG和E:/项目/Veyra/logs/release-2.0.3-20261004/release-published-verified.json。
-本轮中间包清理被自动审批拦截（仅返回blocked by policy），命令未执行、不重试，E盘临时副本保留；最终发布资产不受影响。
-HDR/Dolby PR13/14仍暂缓未合并。RX9000推理、Xbox有声/长稳、RTX40与616.92未实卡验收，不能用本机5070短测替代。本轮不再关机。
+This round of Xbox/code rate/RTSS background/misjudgment/minimalist edge, AMD NR, VFG full range and subcontracting capabilities have been integrated into the main and released [v2.0.3](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.3). 
+Publish product code/source code tag correspondence`f82f6499ff0db9c36953bcafb752b9be2d7fca4d`;Subsequent release records will only change the document. The source code and binary are separated, and the original modifications on the desktop are maintained.
+NVIDIA complete 7z361.72MiB, AMD complete 7z199.14MiB; to run, you only need to select a package corresponding to the actual graphics card used. The two packages retain the common components of FSR3.1/4, and NV's FSR4 is grayed out; all unavailable entries are visible and have reasons, and the old parameters are retained.
+Finally, the independently decompressed CRC/full SHA/dependency closure and six pages of each of the two packages GPU+software passed; the remote 5 asset SHA256/size/download 200, latest status and double width220 QR code passed the verification. The receipt can be found in WORKLOG and E:/项目/Veyra/logs/release-2.0.3-20261004/release-published-verified.json.
+This round of intermediate package cleanup is blocked by automatic approval (only blocked by policy is returned), the command is not executed, and is not retried. A temporary copy of the E disk is retained; the final released assets are not affected.
+HDR/Dolby PR13/14 is still on hold and has not been merged. RX9000 inference, Xbox audio/long-stable, RTX40 and 616.92 have not been accepted by the actual card and cannot be replaced by the native 5070 short test. No more shutdown this round.
 
-## 2026-10-04 2.0.3 显卡分包发布施工
+## 2026-10-04 2.0.3 Graphics card subcontracting release construction
 
-当前用户授权合并已完成修复到main并发布2.0.3；HDR/Dolby PR13/14暂缓。先存档/方案/新分支，桌面原修改保持。
-NVIDIA/AMD两个完整包使用同EXE；分别排除AMD NR和NV专用库。按用户追加决定，两包保留原FSR3.1/4共用2.3组件，NV只开放FSR3.1，FSR4可见置灰。
-四NR/三SR/五FG入口、列表/节点菜单及直接设置统一硬件/组件能力；旧不可用配置禁用效果并保留参数。
-实际FSR/VFG/bitrate导出/RTSS透明背景/极简DPI/软件UI和AMD宿主布局、源码独立重建通过，详细证据见 RELEASE_2.0.3_ACCEPTANCE_2026-10-04.md。
-当前仍在最终合并、压缩和上传阶段；本机5070/616.56不能替代RX9000、RTX40、616.92或Xbox真实长稳验收。最终回执完成后追加本文件/WORKLOG。
+The current user authorization merge has been completed and repaired to main and 2.0.3 has been released; HDR/Dolby PR13/14 has been postponed. Archive/Project/New Branch first, and keep the original modifications on the desktop.
+The two complete packages of NVIDIA/AMD use the same EXE; AMD NR and NV special libraries are excluded respectively. According to the user's decision, the two packages retain the original FSR3.1/4 and share 2.3 components. NV only opens FSR3.1, and FSR4 can be seen in gray.
+Four NR/three SR/five FG entrance, list/node menu and direct setting of unified hardware/component capabilities; old unavailable configurations disable effects and retain parameters.
+The actual FSR/VFG/bitrate export/RTSS transparent background/minimalist DPI/software UI and AMD host layout and source code independent reconstruction passed. For detailed evidence, see RELEASE_2.0.3_ACCEPTANCE_2026-10-04.md.
+Currently still in the final stages of merging, compression and uploading; native 5070/616.56 cannot replace RX9000, RTX40, 616.92 or Xbox Real Long Term Stability Acceptance. Append this file/WORKLOG after the final receipt is completed.
 
-## 2026-10-04 VFG / AMD NR 瘦身候选
+## 2026-10-04 VFG / AMD NR slimming candidate
 
-`codex/runtime-size-20261004` 以黑边已验修复fc2ca716为基线，先存档/写方案。
-VFG移除九个当前路径未用NPP，目录497,894,432→210,788,400 bytes；全部档位和插件原字节保持。
-720p/4K各463 native checks、331 settings、21 NVENC导出、组合/缺库/GUI/worker冻结通过。
-AMD生产噪声/reciprocal表、权重与62 HIP kernel保持；仅ABI/布局/哈希验证，不称实卡推理通过。
-最终完整7z523327604 bytes /499.08MiB，备用ZIP943265095 /899.57MiB；比原1098.25MiB ZIP减54.56%。
-2076载荷+manifest独立解压SHA、官方7-Zip CRC、包内VFG热切换/预设/High8冻结worker和GPU/软件六页通过。
-极简新EXE6个DPR用例通过；本机5070/616.56短测边界保持，原桌面/main/2077旧载荷复核一致。
-源码/完整bundle及HDR PR计划、最终索引在E:/项目/Veyra/test-packages/runtime-size-20261004；代码存档2df6dd7。
-临时/解压副本清理遭自动审批拒绝（无具体原因），未重试/绕过，E盘副本保留。HDR仍等审批，未merge/push/Release。
-完成存档/索引后按用户明确要求安排正常关机，使用延迟helper后shutdown /s /t0，操作结果另记E盘日志。
+`codex/runtime-size-20261004` Taking the black-edged and verified repair fc2ca716 as the baseline, archive/write the plan first.
+VFG removes nine current paths that are not using NPP, and the directory is 497,894,432 → 210,788,400 bytes; all stalls and the original bytes of the plug-in are maintained.
+720p/4K each passed 463 native checks, 331 settings, 21 NVENC export, combination/missing library/GUI/worker freeze.
+AMD produces noise/reciprocal tables, weights and 62 HIP kernels; only ABI/layout/hash verification, not real card inference passed.
+The final complete 7z523327604 bytes /499.08MiB, the spare ZIP943265095 /899.57MiB; 54.56% less than the original 1098.25MiB ZIP.
+2076 payload + manifest independent decompression SHA, official 7-Zip CRC, in-package VFG hot switch/preset/High8 frozen worker and GPU/software six pages passed.
+The minimalist new EXE 6 DPR use cases passed; the local 5070/616.56 short test boundary is maintained, and the original desktop/main/2077 old load review is consistent.
+The source code/complete bundle and HDR PR plan and final index are in E:/项目/Veyra/test-packages/runtime-size-20261004; the code archive is 2df6dd7.
+The temporary/decompressed copy cleanup was rejected by automatic approval (no specific reason), was not retried/bypassed, and the E disk copy was retained. HDR is still waiting for approval and has not been merged/push/released.
+After completing the archiving/indexing, arrange a normal shutdown according to the user's explicit requirements. Use the delay helper to shutdown /s /t0. The operation results are recorded in the E disk log.
 
-## 2026-10-04 极简像素缺口已修；HDR PR 等审批
+## 2026-10-04 Minimalist pixel gap has been repaired; HDR PR and other approvals
 
-独立分支 `codex/minimal-edge-hdr-review-20261004` 从已验VFG候选存档开工。
-修复分数DPI时native child/region少一列与默认极简窗口contain取整黑线，完整输入映射到整数client，保留真实比例/原始像素/全屏黑边。
-完整/增量构建通过；30个尺寸/DPR/渲染模式真实GUI用例、12个行为回归、2个确定性跨页回归通过。
-RTX5070/616.56，Qt scale factor模拟，未宣称实显示器DPI移动或新HDR/FG画质通过。
-只制作基于`2.0.2-vfg-20261003`的EXE小补丁，记录见 `docs/MINIMAL_EDGE_ACCEPTANCE_2026-10-04.md`。
+independent branch `codex/minimal-edge-hdr-review-20261004` Start work from the verified VFG candidate archive.
+Fix the native child/region missing one column when using fractional DPI and the default minimalist window contains rounded black lines, the complete input is mapped to the integer client, and the true proportion/original pixels/full-screen black borders are retained.
+Complete/incremental build passed; 30 size/DPR/rendering mode real GUI use cases, 12 behavioral regressions, and 2 deterministic cross-page regressions passed.
+RTX5070/616.56, Qt scale factor simulation, no real display DPI movement or new HDR/FG image quality claimed.
+Only make based on`2.0.2-vfg-20261003`EXE small patch, see the record `docs/MINIMAL_EDGE_ACCEPTANCE_2026-10-04.md`. 
 
-PR #13/#14固定head静态审查完成：P5 offset/拟合/flat映射、#14缺失头文件/半套P5、HDR统计range/array/延迟/reset等问题和当前VFG持久化格式分叉均已记录。
-`docs/HDR_DOVI_PR_REVIEW_2026-10-04.md` 提供分拆适配、验收及“输入/处理/输出”界面编排；**HDR产品代码未施工，等用户通过后再修复并入**。
-桌面patch/11份未跟踪源码、main、原2077个便携载荷复核一致；未merge/push/Release。
+PR #13/#14 fixed head static review completed: P5 offset/fitting/flat mapping, #14 missing header file/half set of P5, HDR statistics range/array/delay/reset and other issues and the current VFG persistence format fork have been recorded.
+`docs/HDR_DOVI_PR_REVIEW_2026-10-04.md` Provides split adaptation, acceptance and "input/processing/output" interface arrangement; **HDR product code has not been constructed and will be repaired and incorporated after user approval**.
+Desktop patch/11 untracked source code, main, original 2077 portable loads were reviewed and consistent; no merge/push/Release.
 
-## 2026-10-04 VFG 全档位：独立本地交付
+## 2026-10-04 VFG Full Scale: Independent Local Delivery
 
-`codex/vfg-integration-20261003` 已接原生 NVIDIA VFG 2X–8X、Low/Medium/High，
-共享图、实际预览/NVENC导出、列表/节点、预设/会话和worker冻结均接入。720p/4K
-8/10-bit全部21组合、21种真实导出、2K30AVI+最高SR4K+原生NR+VFG8、24/60fps、
-取消/缺失SDK、GUI热切换/重启和旧格式回归通过；缺失组件UI仍显示8X的错误已修复。
-RTX5070/616.56短测，不代表40系/616.92/HDR色度/物理显示/长稳通过。高档8X实时会降档。
-最终本地便携包完成并通过独立解压实跑：2077载荷哈希、包内VFG全GUI/High8 worker、
-GPU与软件各六页检查通过。交付在 `E:/项目/Veyra/test-packages/vfg-integration-20261003`，
-公开2.0.2保持原状；详情 `VFG_INTEGRATION_ACCEPTANCE_2026-10-03.md`。
+`codex/vfg-integration-20261003` Connected to native NVIDIA VFG 2X–8X, Low/Medium/High,
+Shared graphs, actual preview/NVENC export, list/node, preset/session and worker freeze are all accessed. 720p/4K
+8/10-bit all 21 combinations, 21 real exports, 2K30AVI+up to SR4K+native NR+VFG8, 24/60fps,
+Cancel/missing SDK, GUI hot switch/restart and old format regression passed; the error of missing component UI still showing 8X has been fixed.
+RTX5070/616.56 short test does not mean that the 40 series/616.92/HDR color/physical display/long-term stable pass. The high-end 8X will downshift in real time.
+Finally, the local portable package is completed and run through independent decompression: 2077 payload hash, VFG full GUI/High8 worker in the package,
+Six pages each of GPU and software were checked and passed. delivered at `E:/项目/Veyra/test-packages/vfg-integration-20261003`, 
+Public 2.0.2 remains as is; details `VFG_INTEGRATION_ACCEPTANCE_2026-10-03.md`. 
 
-## 2026-10-03 五项问题修复：独立本地候选
+## 2026-10-03 Five bug fixes: independent local candidates
 
-分支 codex/field-upgrade-20261003，已先存档写方案。修复 Xbox 音频输出线程未
-启动，加入按原因的有界重连；修复码率提交/回跳与范围；修复软件 UI 背景透明；
-删除 NVIDIA App 模块存在性误判。AMD RX9000 NR 的独立 MIT runtime 接入共享
-图，用户 0.39 模型/HIP 完整资产已补齐。真实 RTX5070 NVENC 导出、RTSS 下软件
-背景、39 项 QML、本地 Xbox/音频、AMD C ABI 测试通过。真实 Xbox 有声/长稳、
-RX9000 推理未验；AMD 当前限 1080p 像素预算，HDR/原生 4K NR 导出未支持。
-详见 FIELD_UPGRADE_ACCEPTANCE_2026-10-03.md。未合并 main、推送或发布，
-下面 2.0.2 已发布记录仍是公开版本事实。
+Branch codex/field-upgrade-20261003, the writing plan has been archived first. Fix Xbox audio output thread not
+Start, add bounded reconnection by reason; fix code rate submission/rebound and range; fix software UI background transparency;
+Deletion of NVIDIA App module exists misjudgment. Independent MIT runtime access sharing for AMD RX9000 NR
+Figure, user 0.39 model/HIP complete assets completed. Real RTX5070 NVENC export, RTSS download software
+Background, 39 QML, native Xbox/audio, AMD C ABI tests passed. Real Xbox with sound/stable,
+RX9000 inference has not been tested; AMD is currently limited to 1080p pixel budget, and HDR/native 4K NR export is not supported.
+See FIELD_UPGRADE_ACCEPTANCE_2026-10-03.md for details. Not merged into main, push or release,
+The following 2.0.2 published records remain public version of fact.
 
-## 2026-10-03 2.0.2 已发布（最新）
+## 2026-10-03 2.0.2 released (latest)
 
-[正式 Release](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.2)，tag/source `0dafc57`，已合并并推送 nrvideo/main，latest/公开/一个便携 ZIP。三版 NR、Claude RTSS 兼容、Codex Xbox/VRR/倍速/启动恢复全部包含；英文首页、中文切换、双语 Release 与支持二维码已远端核对。最终包 1520 文件审计、干净解压实跑和远端 SHA256 一致。完整身份与验证在 WORKLOG 最新节；以下准备/未发布状态均为历史。用户现场显存根因与 Xbox/VRR 实卡边界没有冒称通过。
+[Official Release](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.2), tag/source `0dafc57`, merged and pushed nrvideo/main, latest/public/to a portable ZIP. Three versions of NR, Claude RTSS compatibility, Codex Xbox/VRR/double speed/boot recovery are all included; English homepage, Chinese switching, bilingual Release and support for QR codes have been verified remotely. The final package 1520 file audit, clean decompression run and remote SHA256 are consistent. Full identity and verification is in the latest section of WORKLOG; the following ready/unreleased statuses are historical. The user field graphics stub does not pretend to pass through the Xbox/VRR real card boundary.
 
-## 2026-10-03 2.0.2 集成与发布
+## 2026-10-03 2.0.2 Integration and Release
 
-用户最新明确授权恢复 NVIDIA 原版 NR，与 Lecram、SF-v2 共三版，并合并 Claude `28a440b` 和 Codex `bfafbea` 后发布 2.0.2。两边已合入隔离发布分支，新增原版用 ID 3，旧 ID/默认值保留。已通过编译、11 组回归、真实列表/节点 NR 切换与重启保存、倍速与启动恢复。英文 README 为首页，中文见 README_CN.md；Release 英文在前中文在后，保留 2.0.0 主要更新与双 220px 二维码，资产为单个便携 ZIP。发布和最终包证据见 WORKLOG 与 RELEASE_2.0.2_PLAN_2026-10-03.md；以下“未授权/README 不动/候选不发布”等是此前历史，不覆盖此次授权。
+The user's latest explicit authorization to restore the original NVIDIA NR, three versions in total with Lecram and SF-v2, and merge with Claude `28a440b` and Codex `bfafbea` Later released 2.0.2. Both sides have been merged into the isolated release branch, the new original version uses ID 3, and the old ID/default value is retained. Passed compilation, 11 sets of regressions, real list/node NR switch and reboot save, speedup and boot recovery. The English README is the homepage, Chinese please see README_CN.md; Release English comes first and Chinese comes last, retaining the 2.0.0 major updates and dual 220px QR codes, and the asset is a single portable ZIP. For release and final package evidence, see WORKLOG and RELEASE_2.0.2_PLAN_2026-10-03.md; the following "Unauthorized/README not moving/candidate not released" etc. are previous history and do not cover this authorization.
 
-RTSS 冲突按本机复现修复；Xbox 协议/关闭竞态及 VRR 输入时序软件回归通过，但真实 Xbox 长稳、主机 VRR 实卡与 5060 Ti 显存增长根因仍未确认。全屏退窗保护可选且默认关闭。
+RTSS conflicts are fixed according to local reproduction; Xbox protocol/turn off race conditions and VRR input timing software return have been passed, but the root cause of real Xbox stability, host VRR real card and 5060 Ti video memory growth has not yet been confirmed. Full screen exit protection is optional and turned off by default.
 
-## 2026-10-03 独立候选：Xbox/采集 VRR、启动恢复与倍速
+## 2026-10-03 Independent candidate: Xbox/capture VRR, boot recovery and double speed
 
-当前 `codex/player-startup-speed-20261003` 已实现：默认关闭的全屏显存保护开关，启动自动继续视频进度/采集配置，双页面 1/1.5/2/3× 保调倍速；修复 Xbox 关闭时发送异常、回调寿命、空字段并补帧反馈；修复 VRR 可变采集间隔被固定帧率条件反复重置以及补帧相位使用标称间隔。软件回归及实际播放/普通采集测试通过，详情见 `PLAYER_STARTUP_SPEED_PLAN_2026-10-03.md` 和 WORKLOG。Xbox 反馈者连接稳定性、VRR 主机实卡结果、5060 Ti 显存根因仍未确认。D3D12 UI 的 0x887A002B 在新旧候选都可复现，软件 UI 对照通过；不与 Claude 的 RTSS 分支重叠改动。未合并 main、未推送、未发布 2.0.1；下方历史保护“自动退出”现在仅显式启用时执行。
+current `codex/player-startup-speed-20261003` Implemented: Full-screen memory protection switch turned off by default, auto-continuation of video progress/capture configuration enabled, dual page 1/1.5/2/3× pitch-preserving multiple speeds; fixes for sending exceptions, callback lifetimes, empty fields and frame generation feedback when Xbox is turned off; fixes for VRR variable capture intervals being repeatedly reset by fixed frame rate conditions and frame generation phases using nominal intervals. Software regression and actual playback/normal capture test passed, see details `PLAYER_STARTUP_SPEED_PLAN_2026-10-03.md` and WORKLOG. Xbox feedback connection stability, VRR console actual card results, and 5060 Ti graphics stub root causes are still unconfirmed. 0x887A002B of D3D12 UI can be reproduced in both old and new candidates, and the software UI comparison passes; there is no overlapping change with Claude's RTSS branch. Not merged into main, not pushed, not released in 2.0.1; the history protection "auto-exit" below now only executes when explicitly enabled.
 
 
-## 2026-10-02 2.0.1 接管候选（尚未发布）
+## 2026-10-02 2.0.1 Takeover Candidate (not yet released)
 
-Claude 的 `8f42fd5` 已在 nrvideo/main，2.0.1 tag/Release 未创建。当前修复在 `codex/field-2.0.1-20261002` 的 E 盘隔离 worktree，README 不动。Xbox 空值/等待/错误码/ICE 解析已修，80 项协议/本地 WebRTC 验证通过；显存做持续全屏增长退出全屏的应急保护，补帧开/关故障注入均通过，**5060 Ti 4K 全屏泄漏根因与真实现场结果未确认，不能称为彻底修好**。本地 5070 加载相同插件时仍稳定，不能只凭插件加载归因。用户授权修好后发布；先保持未发布，候选待反馈者验证。完整接管记录 `FIELD_2.0.1_REPAIR_PLAN_2026-10-02.md`，历史状态不覆盖本节。
+Claude's `8f42fd5` Already in nrvideo/main, 2.0.1 tag/Release not created. Currently fixed in `codex/field-2.0.1-20261002` The E drive isolates the worktree, and the README does not move. Xbox null value/wait/error code/ICE parsing has been fixed, 80 protocols/local WebRTC verification passed; video memory continues full-screen growth to exit full-screen emergency protection, frame generation on/off fault injection has passed, **5060 Ti 4K full-screen leakage root cause and real field result have not been confirmed, and cannot be called completely repaired**. Local 5070 is still stable when loading the same plug-in, and cannot be attributed solely based on plug-in loading. The user authorizes it to be released after it is repaired; it remains unreleased for now and can be verified by feedback providers. Complete takeover record `FIELD_2.0.1_REPAIR_PLAN_2026-10-02.md`, the historical status does not cover this section.
 
-## 2026-10-02 2.0.0 发布更新
+## 2026-10-02 2.0.0 release update
 
-用户已确认 OBS 兼容并授权发布 GitHub 2.0.0、更新中英文 README 和新版操作教程。当前发布内容以 README、RELEASE_NOTES_2.0.0.md、BUILD_2.0.0.md 及 RELEASE_2.0.0_PUBLIC_2026-10-02.md 为准。以下未发布/未授权等旧阶段表述保留作历史，不覆盖本次授权；硬件未验边界仍保留。
+The user has confirmed that OBS is compatible and authorized to release GitHub 2.0.0, updated Chinese and English README, and new version operation tutorials. The current release content is subject to README, RELEASE_NOTES_2.0.0.md, BUILD_2.0.0.md and RELEASE_2.0.0_PUBLIC_2026-10-02.md. The following unreleased/unauthorized and other old stage expressions are retained as history and do not cover this authorization; the hardware unverified boundary is still retained.
 
 
-## 2.0.0 总览（2026-10-01，合并 `main` 时对齐）
+## 2.0.0 Overview (2026-10-01, merged `main` time alignment)
 
-**代码位置与状态**
-- 2.0.0（`CMakeLists.txt` `project VERSION 2.0.0`；QML 新界面 `veyra_qml_ui.exe`）已合并进**本地** `main`，在此之前 `main` 停在 1.4.4 发布后的 `df41580`。**未 push、未发布**：`nrvideo/main` 与 GitHub 仍是 1.4.4。push / Release / 删除旧 Win32 界面 / Runtime Pack 上传都还需要单独授权。
-- 2.0.0beta 测试包（`docs/TEST_PACKAGE_2.0.0beta.md`）已交内测用户试用，不是正式发布候选。
-- 分支整理、存档位置、标签、桌面原目录与 worktree 的处理见 `docs/BRANCH_MAP_2026-10-01.md`。存档 `E:/项目/Veyra/archives/merge-2.0.0-20261001/`。
+**Code location and status**
+- 2.0.0 (`CMakeLists.txt` `project VERSION 2.0.0`;QML new interface `veyra_qml_ui.exe`) has been merged into **local** `main`, before that `main` Stopped after the release of 1.4.4 `df41580`. **Not pushed, not released**:`nrvideo/main` Still at 1.4.4 with GitHub. Push/Release/Delete the old Win32 interface/Runtime Pack upload also require separate authorization.
+- 2.0.0beta test package (`docs/TEST_PACKAGE_2.0.0beta.md`) has been handed over to internal beta users for trial use and is not a candidate for official release.
+- See the processing of branch organization, archive location, label, desktop original directory and worktree. `docs/BRANCH_MAP_2026-10-01.md`. Archive `E:/项目/Veyra/archives/merge-2.0.0-20261001/`. 
 
-**总方案进度**（`docs/UI_V2_0_0_MASTER_PLAN_2026-09-27.md` §4）：P0–P5 完成；P6 同一候选的全产品回归、P7 独立 2.0.0 候选包、P8 旧 UI 淘汰/推送/发布**未做**。
+**Total plan progress** (`docs/UI_V2_0_0_MASTER_PLAN_2026-09-27.md` §4): P0–P5 completed; P6 full product return of the same candidate, P7 independent 2.0.0 candidate package, P8 old UI elimination/push/release **not done**.
 
-**2026-09-30 至 10-01 真人反馈修复**（Codex 实施，Claude Code 复核修正后继续；详见 `docs/FIELD_ISSUES_EXECUTION_2026-09-30.md`，方案与证据在 `E:/项目/Veyra/reports/field-issues-20260930/`）
-- **NR 运行库**：新配置 RTX20/30/40 默认 SF-v2、RTX50 默认 Lecram，NR 列表/节点可选两个版本，全链原子切换。40 系卡死与社区 NR 版本相关，只加了诊断，**没有自动恢复**。
-- **显示同步**：「自动」= 窗口/全屏都不等垂直同步、也不带撕裂标志（Codex 原来在全屏启用垂直同步，已撤销）；「垂直同步」「允许撕裂」为显式选项。物理屏幕是否还撕裂**尚未由用户确认**。
-- **采集**：AVerMedia 色调映射只在 P010/P016 时请求关闭、其它格式只读记录日志（Codex 原来对 8 位格式强制打开）；MJPEG 队列溢出丢帧不再标成不连续（原先每次丢帧重置整个时序历史）；采集色彩选项改成「HDR · PQ / HDR · HLG / SDR · 709」「有限 · Limited / 完全 · Full」并附说明。
-- **2.0 界面**：QML 程序加崩溃转储（`veyra-crash-*.dmp`）；全屏时任务栏隐藏；双击画面进出全屏；列表/节点页有全屏按钮（专业模式在画面右下角）；全屏内鼠标移到最上沿唤出顶部胶囊切换极简/专业且保持全屏；Home 键在全屏列表模式弹出左侧快速调节面板（同列表设置页，附性能悬浮球）。
-- **采集到显示的内部延迟**（采集回调 → Present 返回，效果全关，KUHAIMI 27P，RTX 5070，窗口模式）：
-  - 2K60 NV12：1.4.4 约 1.95 ms → 0.90 ms；4K30 NV12：约 3.2 ms → 1.47 ms。
-  - 其它原生格式（YUY2 / I420 / RGB24 / P010 / P016 / UYVY / YVYU / RGB555 / RGB565）统一走「采集回调直接写入显卡上传区」的单次拷贝：YUY2 1080p60 1.04 → 0.81，I420 1440p60 1.50 → 0.95，RGB24 1440p30 2.20 → 1.21 ms。
-  - MJPEG：多解码器并行 + 直接写 NV12：1440p144 27.5 → 7.2 ms，1080p240 16.3 → 4.2 ms，4K60 62.2 → 11.3 ms，且不再丢帧。
-  - 开效果：NR 单开约 8.4–8.8 ms（1.4.4 9.9），补帧 2X 真实帧约 14 ms，NR+补帧约 20–22 ms（1.4.4 22.3）；GPU 各阶段首尾相接，正常负载下没有可挤的空隙。显卡跟不上（3 层 NR）时原来会多叠一帧排队，已修（53.4 → 30.6 ms）。
-  - 全部逐格式画面对比与前一版一致（MJPEG 因色度滤波不同有 1.8% 边缘像素差异）。
+**2026-09-30 to 10-01 Real person feedback repair** (Codex implementation, Claude Code review and correction before continuing; see for details `docs/FIELD_ISSUES_EXECUTION_2026-09-30.md`, the plan and evidence are in `E:/项目/Veyra/reports/field-issues-20260930/`)
+- **NR runtime**: New configuration RTX20/30/40 defaults to SF-v2, RTX50 defaults to Lecram, NR list/node has two optional versions, and full-chain atomic switching. The 40 series stuck is related to the community NR version, which only adds diagnosis and **no automatic recovery**.
+- **Display synchronization**: "Auto" = no vertical synchronization in window/full screen, and no tearing flag (Codex originally enabled vertical synchronization in full screen, but has been revoked); "Vertical synchronization" and "Allow tearing" are explicit options. Whether the physical screen is still tearing **has not yet been confirmed by the user**.
+- ** capture **: AVerMedia tone mapping is only requested to be closed at P010/P016, and other formats can only be read and logged (Codex was originally forced to open for 8-bit formats); MJPEG queue overflow dropped frames are no longer marked as discontinuous (originally, the entire timing history is reset every time a dropped frame is reset); the capture color option is changed to "HDR · PQ / HDR · HLG / SDR · 709" "Limited · Limited / Full · Full" with instructions.
+- **2.0 Interface**: QML program plus crash dump (`veyra-crash-*.dmp`); the taskbar is hidden when full screen; double-click the screen to enter and exit full screen; there is a full screen button on the list/node page (professional mode is in the lower right corner of the screen); move the mouse to the top edge in full screen to call up the top capsule to switch minimalist/professional and maintain full screen; the Home button pops up the left quick adjustment panel in full screen list mode (same as the list settings page, with a performance floating ball).
+- ** Internal delay from capture to display ** (capture callback → Present return, effects all off, KUHAIMI 27P, RTX 5070, window mode):
+  - 2K60 NV12: 1.4.4 about 1.95 ms → 0.90 ms; 4K30 NV12: about 3.2 ms → 1.47 ms.
+  - Other native formats (YUY2 / I420 / RGB24 / P010 / P016 / UYVY / YVYU / RGB555 / RGB565) use a single copy of "capture callback directly written to the graphics card upload area": YUY2 1080p60 1.04 → 0.81, I420 1440p60 1.50 → 0.95, RGB24 1440p30 2.20 → 1.21 ms.
+  - MJPEG: Multi-decoder parallel + direct write NV12: 1440p144 27.5 → 7.2 ms, 1080p240 16.3 → 4.2 ms, 4K60 62.2 → 11.3 ms, and no more dropped frames.
+  - Opening effect: NR single opening is about 8.4–8.8 ms (1.4.4 9.9), frame generation 2X real frame is about 14 ms, NR+ frame generation is about 20–22 ms (1.4.4 22.3); the GPU stages are connected end to end, and there is no gap to squeeze under normal load. When the graphics card couldn't keep up (3-layer NR), one more frame would be queued, which has been fixed (53.4 → 30.6 ms).
+  - All format-by-format screen comparisons are consistent with the previous version (MJPEG has a 1.8% edge pixel difference due to different chroma filtering).
 
-**已知未验证 / 未处理**
-- 2.0.0beta 在 RTX 5090 D 上 XeSS 补帧时的进程闪退：在 5070 上复现不出，已加崩溃转储，**等用户复测提供日志和 `.dmp`**。
-- 5090 补帧「一半无效」：已复现（内容节奏模式下，30fps 内容在 60Hz 采集里出现像素相同的重复帧被丢弃）；改法（跳过重复源帧）**未获授权，未做**；默认「采用源时间戳」不受影响。
-- 8K 视频导出红屏未复现；GC573 红屏、Elgato 4K X 只做了保守处理，未验实卡。
-- RTX 30 / 40 实卡（NR SF-v2、补帧 310.9.1 + Transfusion）、FSR 4 在 RX 9000 上的实际生成，**均未验**。
-- 全屏双击、Home 快速调节、顶部胶囊悬停只经状态/信号驱动测试，没用真实鼠标键盘验过。
-- 延迟优化只在 KUHAIMI 27P、静态画面上测过：运动画面、其它采集卡、输出 4:2:0 的 MJPEG 未验。开启 NR/补帧的瞬间画面停约 1.7–2.1 秒（特性创建，1.4.4 同样）未处理；开 NR 约 10 秒后一次 20 ms 处理尖峰原因未查。
+**Known Not Verified/Unprocessed**
+- The process crash during XeSS frame generation in 2.0.0beta on RTX 5090 D: cannot be reproduced on 5070. A crash dump has been added. ** Waiting for user retest to provide logs and `.dmp`**. 
+- 5090 frame generation "half invalid": Recurred (in content rhythm mode, 30fps content in 60Hz capture has duplicate frames with the same pixels and is discarded); the modification (skipping duplicate source frames) is not authorized and has not been done; the default "use source timestamp" is not affected.
+- The red screen in 8K video export has not been reproduced; the red screen of GC573 and Elgato 4K X have only been processed conservatively and the card has not been verified.
+- The actual generation of RTX 30 / 40 actual cards (NR SF-v2, frame generation 310.9.1 + Transfusion) and FSR 4 on RX 9000 has not been verified.
+- Full-screen double-click, Home quick adjustment, and top capsule hover are only tested by status/signal driver and have not been tested with a real mouse and keyboard.
+- Latency optimization has only been tested on KUHAIMI 27P and static images: motion images, other capture cards, and MJPEG output 4:2:0 have not been tested. The moment NR/frame generation is turned on, the picture freezes for about 1.7–2.1 seconds (feature creation, same as 1.4.4) without processing; after turning on NR for about 10 seconds, there is a 20 ms processing spike, and the cause of the processing spike has not been investigated.
 
-> **2026-09-30 反馈修复形成独立本机候选**：修复前存档完成；RTX20/30/40新QML配置默认SF-v2，50默认Lecram，NR列表/节点双版本全链切换、失败恢复及保存重开通过。所有效果关闭时全屏同步不再被低排队开关强制关闭，Automatic全屏实际Present(1,0)；HDR10/scRGB、显示比例、独立motion和5/6/7K已接入并完成针对性软件回归。GTA4K→8K原生NR与无NR各120帧导出/解码正常，本机未复现红屏。40系卡死/TDR自动恢复、GC573/4KX实卡、5090/HDR屏/物理撕裂及G真值画质AB仍未结案，不能称A–K全修好。分支codex/field-issues-20260930，HEAD/main不变，无push/Release，原beta保留。[本轮执行记录与未完成清单](../reports/FIELD_ISSUES_EXECUTION_2026-09-30.md)。本机候选E:/项目/Veyra/tests/field-issues-20260930/candidate-final/veyra_qml_ui.exe，非新便携包。
+> **2026-09-30 Feedback repair to form an independent local candidate**: Archive before repair is completed; RTX20/30/40 new QML configuration defaults to SF-v2, 50 defaults to Lecram, NR list/node dual version full chain switching, failure recovery and save and restart passed. Full-screen synchronization is no longer forced to turn off by the low queue switch when all effects are turned off. Automatic full-screen actual Present(1,0); HDR10/scRGB, display ratio, independent motion and 5/6/7K have been connected and targeted software returns have been completed. GTA4K → 8K native NR and no NR 120 frames each are exported/decoded normally, and the red screen does not reappear on this machine. 40 series stuck/TDR automatic recovery, GC573/4KX real card, 5090/HDR screen/physical tearing and G true value image quality AB has not yet closed the case, so it cannot be said that all A–K have been repaired. Branch codex/field-issues-20260930, HEAD/main remains unchanged, no push/Release, and the original beta is retained. [Execution record and unfinished list of this round](../reports/FIELD_ISSUES_EXECUTION_2026-09-30.md). Native candidate E:/项目/Veyra/tests/field-issues-20260930/candidate-final/veyra_qml_ui.exe, not a new portable package.
 
 
-> **2026-09-30 本轮 XeSS / FSR 补帧修复已形成独立本地候选：** 分支 `codex/fg-fsr-xess-20260930`，HEAD 仍为 `53a2d31`。FSR 3.1 改为独立生成纹理，热切换不再依赖 retained swapchain；列表/节点新增独立 FSR 3.1 / FSR 4 ML 入口、2× 上限、真实 provider 显示及预设/session 往返。修复非法 FSR 4× 预设保存和 FSR 4 被拒绝后 UI 未回滚的问题。RTX 5070 与本机 AMD 核显的真实 GPU 生成和同 HWND 连续切换通过；XeSS 2/3/4× 在本机可运行。最终 QML 4K30 产品切换、暂停/seek/resize/resume、预设重开通过。
-> **未完成的边界：** FSR 4 ML 只完成接入与不支持负例，RX 9000 实际生成未验；AMD 反馈者的具体 XeSS 2× 限制仍缺型号/日志，不能称已根治。HDR 实屏/物理延迟/长时稳定及 P6 同候选全产品回归、P7 正式候选与升级回退未完成。FSR 离线补帧导出未新增。PS5 “卡死”本次由用户确认是未连上，后已连接，不列入这轮 FG 故障。
-> 候选 `E:/项目/Veyra/tests/fg-fsr-xess-20260930/candidate/veyra_qml_ui.exe`，SHA256 `25439d59af47813b7fadad7b4e3b3c839acc7531414a8613d9d86f6730b7d8a8`；这是本地测试 staging，依赖本机运行库路径。原 `2.0.0beta` 保留，未 commit/tag/merge/push/Release。[执行方案与实际证据](../reports/FG_FSR_XESS_EXECUTION_2026-09-30.md)。下方为此前各候选的历史结果。
+> **2026-09-30 This round of XeSS / FSR frame generation repair has formed an independent local candidate: ** branch `codex/fg-fsr-xess-20260930`, HEAD is still `53a2d31`. FSR 3.1 changed to generate textures independently, and hot switching no longer relies on retained swapchain; list/node adds independent FSR 3.1/FSR 4 ML entrance, 2× upper limit, real provider display and default/session round-trip. Fixed issue with UI not rolling back after illegal FSR 4× preset save and FSR 4 rejected. RTX 5070 passes real GPU generation and HWND continuous switching with native AMD graphics; XeSS 2/3/4× runs natively. Finally, QML 4K30 product switching, pause/seek/resize/resume, and default restart passed.
+> **Unfinished Boundary:** FSR 4 ML has only completed access and does not support negative examples, and the actual generation of RX 9000 has not been verified; the specific XeSS 2× restrictions of the AMD reporter are still missing models/logs, and cannot be said to have been cured. HDR real screen/physical delay/long-term stability and the return of all products with the same candidate as P6, P7 official candidate and upgrade rollback have not been completed. FSR offline frame generation export has not been added. The user confirmed that the PS5 was "stuck" this time because it was not connected, and then it was connected. It is not included in this round of FG failures.
+> candidate `E:/项目/Veyra/tests/fg-fsr-xess-20260930/candidate/veyra_qml_ui.exe`, SHA256 `25439d59af47813b7fadad7b4e3b3c839acc7531414a8613d9d86f6730b7d8a8`;This is local test staging, relying on the local runtime library path. Original `2.0.0beta` Reserved, not committed/tag/merge/push/Release. [Implementation plan and actual evidence](../reports/FG_FSR_XESS_EXECUTION_2026-09-30.md). Below are the historical results for each previous candidate.
 
-> **2026-09-30 补帧运行库升 310.9.1（DLSSG-Transfusion 移植）：** `nvngx_dlssg.dll` 换成官方 310.9.1（`FF6E90EB…`，Valid/NVIDIA），
-> SR 仍为 310.7；40/30 系补帧解锁改由移植的 Transfusion 补丁在 NGX 初始化前写入 provider（记录式写入 + 逐字节回滚，
-> NvAPI 仅改 provider 自己的 IAT 槽），优化内核以 29 个 `.ptx` 运行时文件随包提供（不进源码 Git）。本机 5070 已验收：
-> 补丁应用/回滚、harness 真值、产品 60fps 冒烟（2400+ 生成帧、failed=false）通过；310.7 与 310.9.1 未打补丁时合成序列哈希一致。
-> **未验证**：RTX 40/30 实卡；另有未决项——质量策略与优化内核同时生效时哈希与基线不同（单独任一项一致）。见 `docs/NR_FG_OPTIMIZATION_PLAN_2026-09-29.md` §2026-09-30。
+> **2026-09-30 frame generation runtime library upgraded to 310.9.1 (DLSSG-Transfusion transplant):** `nvngx_dlssg.dll` Change to official 310.9.1 (`FF6E90EB…`, Valid/NVIDIA), 
+> SR is still 310.7; 40/30 system frame generation unlocking is changed to the transplanted Transfusion patch written to the provider before NGX initialization (recorded writing + byte-by-byte rollback,
+> NvAPI only changes the provider's own IAT slot), optimizing the kernel to 29 `.ptx` The runtime files are provided with the package (the source code is not included in Git). This machine 5070 has been accepted:
+> Patch apply/rollback, harness true, production 60fps smoke (2400+ generated frames, failed=false) passes; 310.7 is consistent with 310.9.1 synthetic sequence hash when unpatched.
+> **Unverified**: RTX 40/30 real card; there is another pending item - when the quality strategy and optimized kernel are in effect at the same time, the hash is different from the baseline (either single item is consistent). See `docs/NR_FG_OPTIMIZATION_PLAN_2026-09-29.md` §2026-09-30. 
 
-> **2026-09-29 P5 逐屏差异修复：** 用户圈定的差异项已全部实现并在同一候选实测（清单、方案、结果见 `docs/UI_P5_DESIGN_DIFF_2026-09-29.md`）。候选 `E:/项目/Veyra/tests/p5-fix-20260929/candidate-final`（EXE SHA256 `a553e995ecdbfbb07391747db6f03c9d7ad559f951f70a222b99f774b737b93d`）。内置预设已从新界面删除。未 commit。
+> **2026-09-29 P5 screen-by-screen difference repair:** All the difference items circled by the user have been implemented and tested on the same candidate (see list, plan, and results) `docs/UI_P5_DESIGN_DIFF_2026-09-29.md`). candidate `E:/项目/Veyra/tests/p5-fix-20260929/candidate-final` (EXE SHA256 `a553e995ecdbfbb07391747db6f03c9d7ad559f951f70a222b99f774b737b93d`). Built-in presets have been removed from the new interface. Not committed.
 
-> **2026-09-29 设计稿功能补齐：** 用户圈定的 A/B/C/D/E/F/G 项已全部实现并在同一候选实测（清单与结果见 `docs/UI_DESIGN_GAP_2026-09-29.md`）。候选 `E:/项目/Veyra/tests/design-gap-20260929/candidate-final2`（EXE SHA256 `65f86c3a9a3fa199f6731df0e095ebdacc2fd6540af85c3776da8766be651e95`）。
+> **2026-09-29 Functional completion of the design draft:** The A/B/C/D/E/F/G items circled by the user have all been implemented and tested on the same candidate (see the list and results `docs/UI_DESIGN_GAP_2026-09-29.md`). candidate `E:/项目/Veyra/tests/design-gap-20260929/candidate-final2` (EXE SHA256 `65f86c3a9a3fa199f6731df0e095ebdacc2fd6540af85c3776da8766be651e95`). 
 
-> **2026-09-29 试用 18 条问题：** 17 条已修并在同一候选实测（见 `docs/UI_TRIAL_FIXES_2026-09-29.md` 末节与 WORKLOG 同日条），#18 PS5 卡死已加收尾诊断日志、需用户在场联调。候选 `E:/项目/Veyra/tests/trial-fixes-20260929/candidate-final`（EXE SHA256 `56b22f997a10efc461d38b4e511e81a2431f84a5970780b0a4386b2ad0e08287`）。本轮未重跑 P4-d 真机音频端点切换与 P4-e 采集卡连接（避免干扰用户正在使用的采集）。
+> **2026-09-29 Trial 18 questions:** 17 have been revised and tested on the same candidate (see `docs/UI_TRIAL_FIXES_2026-09-29.md` The final section is published on the same day as WORKLOG), #18 PS5 stuck, a final diagnosis log has been added, and the user is required to be present for joint debugging. candidate `E:/项目/Veyra/tests/trial-fixes-20260929/candidate-final` (EXE SHA256 `56b22f997a10efc461d38b4e511e81a2431f84a5970780b0a4386b2ad0e08287`). This round has not been rerun. The P4-d real audio endpoint is switched to connect to the P4-e capture card (to avoid interfering with the capture being used by the user).
 
-> **2026-09-28 P4（Claude Code续推）：** P4-b至P4-g接点补齐并在同一候选实测：LUT/独立颜色预设、字幕（轨道/外挂/偏移/样式/真实叠层像素）、音频输出设备选择/回落/下混、导出队列冲突修复+图片导出+MF、设置页全部项与可重绑快捷键、采集卡/屏幕捕获/PS5完整连接（此前对话框只切页面）。候选`E:/项目/Veyra/tests/p4-rest-20260928/candidate-p4`（EXE SHA256 `9eac448ade392142c1dd13cb51524a29b9f13580fd902b968356454e79c45776`）。未验/未做：任意导出宽高（需新管线步骤）、PS5实机串流与手柄、多声道设备下混差异、设备拔插事件。
-> **同日试用修复：** 首页背景发白（P4-f背景强度改动引入）已修；另修两处既有缺陷（极简页离开后下一页被压成画面高度、无副标题对话框关闭按钮错位）。修后回归全通过，EXE不变，增补存档`archives/p4-rest-20260928/p4-final-r2`。
+> **2026-09-28 P4 (continuation of Claude Code): ** P4-b to P4-g contacts are completed and tested on the same candidate: LUT/independent color preset, subtitles (track/plug-in/offset/style/real overlay pixel), audio output device selection/fallback/downmix, export queue conflict repair + image export + MF, all settings page items and rebindable shortcut keys, capture card /Screen Capture/PS5 full connection (previously the dialog box only cut pages). candidate`E:/项目/Veyra/tests/p4-rest-20260928/candidate-p4` (EXE SHA256 `9eac448ade392142c1dd13cb51524a29b9f13580fd902b968356454e79c45776`). Not tested/done: Arbitrary export of width and height (requires new pipeline steps), PS5 real machine streaming and controller, multi-channel device downmix differences, device plug-in events.
+> **Trial fixes on the same day:** The white background of the homepage (introduced by the P4-f background intensity change) has been fixed; two other existing defects have been fixed (the next page is pressed to the height of the screen after leaving the minimalist page, and the close button of the dialog box without subtitle is misplaced). All returns passed after repair, the EXE remains unchanged, and the archive is added.`archives/p4-rest-20260928/p4-final-r2`. 
 
-> **2026-09-28 a32：** 节点编辑器按设计稿补齐：卡内完整参数（与列表同源）、固定节点可移动并保存、防重叠弹簧、端口点击/拖拽连线（修复a30引入的连线回归）、拖到连线插入/拖远断开。候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a32`（EXE SHA256 `b8b356a3403dc3cff7dc253cc82a58260c6153b3c2a0b41b2fbfbd4e7885e34b`）。
+> **2026-09-28 a32:** The node editor has been completed according to the design draft: complete parameters in the card (same origin as the list), fixed nodes can be moved and saved, anti-overlapping springs, port click/drag connections (fixes the connection regression introduced in a30), drag to connect insertion/drag away to disconnect. candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a32` (EXE SHA256 `b8b356a3403dc3cff7dc253cc82a58260c6153b3c2a0b41b2fbfbd4e7885e34b`). 
 
-> **2026-09-28 a31：** 补帧开关、DLSS倍率列表{2,3,4,6}（本机6X实测）、XeSS显示SDK提交率并支持4X、DLSS高倍率切XeSS自动夹倍率、单按Alt系统菜单拦截已完成。候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a31-v2`（EXE SHA256 `91451380d4891040ebfe6e71ed733e0e57bc4dcd004bafa4f86f7ce41aa627ff`）。Alt卡顿原现象未能在应用内复现，修复为防护。
+> **2026-09-28 a31:** frame generation switch, DLSS magnification list {2,3,4,6} (actual measurement of 6X on this machine), XeSS displays SDK submission rate and supports 4X, DLSS high magnification switch, XeSS automatic clip magnification, single-press Alt system menu interception has been completed. candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a31-v2` (EXE SHA256 `91451380d4891040ebfe6e71ed733e0e57bc4dcd004bafa4f86f7ce41aa627ff`). The original phenomenon of Alt stutter cannot be reproduced in the application, and the fix is for protection.
 
-> **2026-09-28 a30：P4前修复批次完成。** 用户手测提出的9条（暂停无法继续、节点页胶囊状态、极简预设跳转全屏、窗口移动/缩放/三按钮、列表光流与HDR、确认框风格、节点画布右键添加/中键平移/工具栏、耗时面板溢出、滚动条风格）全部修复并在真实app验证。最终候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a30-v2`（EXE SHA256 `163eb9ea9feed1172b9daf3e8f39c5cea120880ef6fbdc759a93da0c20f82ae6`）。未commit/push，P4待用户开工。
+> **2026-09-28 a30: The pre-P4 repair batch is completed. ** The 9 items raised by user manual testing (pause cannot be continued, node page capsule state, minimalist preset jump to full screen, window movement/zoom/three buttons, list optical flow and HDR, confirmation box style, node canvas right-click addition/middle-click panning/toolbar, time-consuming panel overflow, scroll bar style) have all been fixed and verified in the real app. final candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a30-v2` (EXE SHA256 `163eb9ea9feed1172b9daf3e8f39c5cea120880ef6fbdc759a93da0c20f82ae6`). It has not been committed/push, and P4 is waiting for the user to start work.
 
-> **2026-09-28 a29：P3完成。** 逐节点GPU计时（NR每层/Color每实例，节点卡显示P95或原因）、TrueHDR能力参数块所有权修复、原图像素/真实失焦/HDR+DLSS FG实卡生成帧补验全部通过。最终候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a29-v2`（EXE SHA256 `cf761b566542f6c5ca5ac6660f56404b20f4eb2170debbf62d6d97259028a01e`）。本机SDR显示器，HDR实时上屏未验；其他显卡未验。未commit/push，下一阶段P4待用户开工。
+> **2026-09-28 a29: P3 completed. ** Node-by-node GPU timing (NR per layer/Color per instance, node card displays P95 or reason), TrueHDR capability parameter block ownership repair, original image pixels/real defocus/HDR+DLSS FG real card generated frame supplementary inspection all passed. final candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a29-v2` (EXE SHA256 `cf761b566542f6c5ca5ac6660f56404b20f4eb2170debbf62d6d97259028a01e`). This machine's SDR monitor and HDR real-time on-screen have not been tested; other graphics cards have not been tested. It has not been committed/push, and the next phase P4 is waiting for users to start work.
 
-> **2026-09-28 a28 131–143（Claude Code接续）：** Codex因429额度耗尽停在136收取前；136列表保护实际已通过。新增138列表保护SR前/后×1/4层与负对照通过，S1关闭。最终候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a28-p3-final`（EXE SHA256 `8d4660075191c71277551768649fd6e4a8deb5523b6e33cde5c3c5f6ae256d39`，QML已显式同步源码，旧stage会带旧QML）回归通过。P3剩余仅冻结接口类缺口（逐节点GPU计时、TrueHDR warning）及原图像素/失焦/HDR-FG实卡未验，需用户裁定；不标完成、未关机。
+> **2026-09-28 a28 131–143 (continued by Claude Code): ** Codex stopped before 136 collection due to exhaustion of 429 quota; 136 list protection has actually passed. Added 138 list protection SR front/rear × 1/4 layer and negative control pass, S1 is closed. final candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a28-p3-final` (EXE SHA256 `8d4660075191c71277551768649fd6e4a8deb5523b6e33cde5c3c5f6ae256d39`, QML has explicitly synchronized the source code, and the old stage will return with the old QML). The rest of P3 only freezes the interface gaps (node-by-node GPU timing, TrueHDR warning) and the original image pixel/defocus/HDR-FG real card has not been verified and needs to be judged by the user; it is not completed and has not been shut down.
 
-> **2026-09-28 a28 128–130：** 已修复NR滑条点击穿透重叠Color卡、意外打开参数页的问题；组件21 passed及原重叠布局真实app三滑条回归通过。未改引擎，未永久替换旧候选；画面/运行重启及冻结诊断边界仍待收口，P3不冒称完成。
+> **2026-09-28 a28 128–130:** Fixed the problem of the NR slider clicking through the overlapping Color card and accidentally opening the parameter page; component 21 passed and the original overlapping layout real app three slider return passed. The engine has not been changed, and the old candidate has not been permanently replaced; screen/run restart and freeze diagnostic boundaries are still to be closed, and P3 does not pretend to be complete.
 
-> **2026-09-28 a28 122–127：** 绑定修复存档已落盘；NR紧凑卡3滑条在不重叠布局下验证通过。原夹具覆盖Color后出现一次点击同时改NR并进入Color页，已定位而未掩盖；正在限定修复共享滑条命中，不改引擎。P3仍未完成。
+> **2026-09-28 a28 122–127:** The binding repair archive has been downloaded; the NR compact card 3 slider has been verified in a non-overlapping layout. After the original fixture covers the Color, a single click appears to simultaneously change the NR and enter the Color page. It has been positioned but not covered; the shared slider hit is being limited and repaired, and the engine is not changed. P3 is still not finished.
 
-> **2026-09-28 a28 117–121：** 已修复NR/调色参数滑条操作后断开绑定、组/节点还原时显示陈旧的问题。模型35而滑条75的红测已转绿；组件20 passed（含生命周期2项），真实调色页38及NR完整参数页9个滑条通过鼠标改值/复位/实例隔离。只改5个允许QML及1个QML测试；引擎、算法、旧Win32、构建定义未改。旧候选字节恢复，新QML待最终独立候选同步。未运行媒体或像素验证，P3仍未完成，未关机。
+> **2026-09-28 a28 117–121:** Fixed the problem of disconnecting the binding after NR/color adjustment parameter slider operation and showing stale display when group/node is restored. The model is 35 and the red test of the slider 75 has turned green; the component 20 passed (including 2 life cycle items), the real color palette page 38 and the NR complete parameter page 9 sliders can be changed/reset/instance isolated through the mouse. Only 5 changes have been made to allow QML and 1 QML test; the engine, algorithm, old Win32, and build definition have not been changed. The old candidate bytes are restored, and the new QML is to be synchronized by the final independent candidate. No media or pixel verification is running, P3 is still not completed, and it is not shut down.
 
-> **2026-09-28 a28 114–116：** 当前Goal active，P3未完成、不关机。114固定光流/互斥FG/单SR及两进程重启合同通过，候选Main恢复，无媒体运行；这是已有合同的复核，不是新增功能。115核验历史存档：合法旧Protection仅已知线性v1，编辑侧车初版就拒绝Protection；不再将人工非法侧车成功迁移列为待办。100–104合法迁移和损坏数据原子拒绝继续有效。116双守卫pass；本片没有产品代码修改。下方paused/blocked及旧侧车缺口语句均为历史。
+> **2026-09-28 a28 114–116:** Currently Goal active, P3 is not completed and will not shut down. 114 Fixed optical flow/mutually exclusive FG/single SR and two-process restart contracts passed, candidate Main restored, no media running; this is a review of the existing contract, not a new function. 115 Verification history archive: Only linear v1 of the legal old Protection is known, and Protection was rejected when editing the first version of the sidecar; the successful migration of manual illegal sidecars is no longer listed as a to-do. 100–104 Legal migration and atomic rejection of corrupted data remain in effect. 116 double guard pass; there are no product code modifications for this film. The paused/blocked and old sidecar notch statements below are historical.
 
-> 2026-09-28 a28 111–112：真实ExportJobManager配置值隔离CPU测试通过（4.099秒，10断言）：开始/排队快照不随调用方节点参数或返回快照修改而变化。子进程为非编码生命周期替身，不能冒称完整导出/GUI端到端通过。四NR/三Color完整settings比较；冻结后端未改，P3仍未完成，不关机。
+> 2026-09-28 a28 111–112: Real ExportJobManager configuration value isolation CPU test passes (4.099 seconds, 10 assertions): Starting/queuing snapshots do not change with caller node parameters or return snapshot modifications. The child process is a non-coding life cycle stand-in and cannot be pretended to be a complete export/GUI end-to-end pass. Comparison of four NR/three Color complete settings; the frozen backend has not been changed, P3 has not been completed, and the computer will not shut down.
 
-> **a28 105–109：** ColourPanel补齐按住看原图，复用原holdOriginal接口；107真实鼠标按压/松手、页面/标签隐藏复位、组旁路保参/组还原隔离通过，EXE未改，候选`candidate-a28-original`。106失败为stage取build旧QML，显式同步源码后通过。108/109焦点辅助窗口未产生可验证的主窗失焦事件，虽有off回调仍不算失焦验收；此路径停止，不再重试。未做像素对比，不勾P3整体完成。
+> **a28 105–109:** ColourPanel completes the hold to see the original image and reuses the original holdOriginal interface; 107 real mouse press/release, page/label hiding reset, group bypass parameter preservation/group restore isolation passed, EXE unchanged, candidate`candidate-a28-original`. 106 failure means that the stage retrieves and builds the old QML and passes after explicitly synchronizing the source code. 108/109 The focus auxiliary window does not generate a verifiable main window out-of-focus event. Although there is an off callback, it is not considered out-of-focus acceptance; this path is stopped and will not be retried. No pixel comparison was done, and P3 was unchecked to complete the whole process.
 
-> **a28 100–104：** 旧线性预设Protection在SR前/后、NR层间/全栈后且启用/禁用的8组合迁移通过，剩余完整链字段/布局及原文件字节保留；迁移侧车新reader一致。编辑侧车重复ID/悬空边/旁置自环/合流4类磁盘加载原子拒绝通过，原文件与有效状态保留；旁置Protection只证明新保存拒绝，不能称旧侧车迁移成功。103构建、104完整PresetLibrary 187断言通过。产品候选不变，P3-01及P3整体仍不勾完成。
+> **a28 100–104:** The 8 combinations of old linear preset Protection before/after SR, NR inter-layer/after full stack and enabled/disabled are migrated through. The remaining complete chain fields/layout and original file bytes are retained; the new reader on the side of migration is consistent. Editing sidecar duplicate ID/dangling edge/side self-loop/merge 4 types of disk loading atoms are rejected, and the original file and valid status are retained; sidecar protection only proves that the new save is rejected, and the migration of the old sidecar cannot be said to be successful. 103 construction, 104 complete PresetLibrary 187 assertion passed. The product candidate remains unchanged, and P3-01 and P3 as a whole are still unchecked.
 
-> **a28 095–098最新状态：** 节点离线导出四入口先行模式门禁已修；095红测复现空字段遮盖模式提示，098真实QML/鼠标绿测通过，节点模式不打开选择框，列表空字段校验及列表/节点预设过滤保留。新候选`candidate-a28-export-gates`，EXE SHA256 `8d4660075191c71277551768649fd6e4a8deb5523b6e33cde5c3c5f6ae256d39`。未运行编码，不冒充正向导出或冻结作业配置隔离通过；P3仍未完成。下一片S1旧Protection迁移边界；不重跑200链和50切换。
+> **a28 095–098 latest status:** Node offline export four-entry advance mode access control has been repaired; 095 red test reappears empty field mask mode prompt, 098 real QML/mouse green test passed, node mode does not open the selection box, list empty field verification and list/node preset filtering are retained. new candidate`candidate-a28-export-gates`, EXE SHA256 `8d4660075191c71277551768649fd6e4a8deb5523b6e33cde5c3c5f6ae256d39`. Encoding is not running, forward export is not pretended, or frozen job configuration isolation is passed; P3 is still not completed. The next S1 old Protection migration boundary; do not rerun the 200 chain and 50 switch.
 
-> **a28 084–093最新状态：** 200条固定种子真实生产建图通过，六档NR/1–4NR/1–6Color/禁用槽/单SR及HDR、DLSS FG均覆盖；363个NR参数块创建/显式销毁对应。最长批次44.537秒，不代表200条逐链播放或像素。133条既存TrueHDR能力查询untracked警告已定位并保留，销毁返回未测，冻结NGX后端未改。候选仍为`candidate-a28-lifetime`；仅外部验收与文档变化。下一片S1迁移、S2导出边界，不重跑200链/50切换；完整S4/S5、逐节点计时及最终交付仍未完成，不关机。证据见WORKLOG和`production-plans/result.json`。
+> **a28 084–093 latest status: ** 200 fixed seeds passed the real production mapping, six levels of NR/1–4NR/1–6Color/disabled slots/single SR, HDR, and DLSS FG are covered; 363 NR parameter block creation/explicit destruction corresponding. The longest batch is 44.537 seconds, which does not represent 200 chain-by-chain playback or pixels. 133 existing TrueHDR capability query untracked warnings have been located and retained, destroyed and returned untested, and the NGX backend has been frozen unchanged. Candidates are still`candidate-a28-lifetime`;External acceptance and documentation changes only. The next piece of S1 migration, S2 export boundary, will not rerun the 200 chain/50 switch; the complete S4/S5, node-by-node timing and final delivery are still not completed, and will not be shut down. For evidence, see WORKLOG and`production-plans/result.json`. 
 
-> **a28 075–082接续（2026-09-28）：** 阶段诊断/队列/输出尺寸已纠错，NR逐层参数块退出遗漏已修；单层/四层真实GPU退出无兜底告警。082同进程6次预热+50切换、925条系统采样满足预定资源上限，57组创建/销毁对应，无QML/参数块告警；内存仍增长，不宣称长期无泄漏。候选`candidate-a28-lifetime`。200链生产建图、完整迁移/像素与冻结的逐节点计时缺口仍在，S6/P3未完成，不关机。
+> **a28 075–082 continued (2026-09-28): ** Stage diagnosis/queue/output size has been corrected, NR layer-by-layer parameter block exit omission has been fixed; single-layer/four-layer real GPU exit without back-up alarm. 082 The same process has 6 preheating times + 50 switching, 925 system samples meet the predetermined resource upper limit, 57 groups of creation/destruction correspondence, no QML/parameter block alarm; the memory is still growing, and there is no claim to be leak-free in the long term. candidate`candidate-a28-lifetime`. The node-by-node timing gap of 200 chain production mapping, complete migration/pixel and freezing is still there, S6/P3 is not completed and does not shut down.
 
-> **a28 061–074最新状态（2026-09-28）：** 断线/旁置SR、FG、光流全局草稿与最后有效运行参数已分离；session v3/preset v5独立sidecar及旧格式读取、运行DLSS6X/草稿XeSS2X保存重启通过。069/070构建和CPU、072–074真实bridge/菜单/复杂复制回归通过。最终候选`candidate-a28-globals-final`；成功request计数不代表GPU零影响。S1/S2剩余边界、S3全控件与GPU、S4生产矩阵、S5完整迁移和S6/S7仍未验齐；P3未完成，不关机。失败及证据见WORKLOG。
+> **a28 061–074 latest status (2026-09-28):** Disconnected/bypassed SR, FG, optical flow global draft and the last effective operating parameters have been separated; session v3/preset v5 independent sidecar and old format reading, running DLSS6X/draft XeSS2X save and restart passed. 069/070 build and CPU, 072–074 real bridge/menu/complex copy regression passed. final candidate`candidate-a28-globals-final`;Successful request count does not represent zero impact on the GPU. The remaining boundaries of S1/S2, S3 full control and GPU, S4 production matrix, S5 complete migration and S6/S7 are not yet complete; P3 is not completed and will not shut down. See WORKLOG for failure and evidence.
 
-> **a28 053–060当前切片：** 整页reset导致多节点(0,0)叠放已先复现后在QML桥接层修复；059真实右键重置/连接及旁置删除/4NR与6Color上限，060完整曲线/HSL/分级/LUT强度与NR六档参数独立复制及重启通过。当前候选`candidate-a28-reset-layout`，不是P3交付版。仍缺断线全局参数隔离、GPU资源/生产验收等，不关机；证据及已保留失败见WORKLOG。
+> **a28 053–060 Current slice: ** Full page reset caused multi-node (0,0) overlapping, which has been reproduced and then repaired in the QML bridge layer; 059 real right-click reset/connection and side deletion/4NR and 6Color upper limit, 060 complete curve/HSL/grading/LUT intensity and NR six-level parameters are independently copied and restarted. current candidate`candidate-a28-reset-layout`, not the P3 delivery version. There is still a lack of disconnected global parameter isolation, GPU resources/production acceptance, etc., and it does not shut down; see the WORKLOG for evidence and retained failures.
 
-> **a28 045–052已核实：** 部分预设拓扑、SR完整复位、断线草稿显示、页面reset保护遗留已补修；完整旁置/断线预设v4独立保存及真实QML重启恢复通过。两进程无QML错误，非GPU/资源趋势验收。S3/S5及P3仍未完成，不关机；详情见WORKLOG。下一片右键删除/重置及目标/容量边界。
+> **a28 045–052 Verified:** Partial preset topology, SR complete reset, disconnection draft display, page reset protection legacy have been patched; complete bypass/disconnection preset v4 independent saving and real QML restart recovery passed. There are no QML errors in the two processes, and non-GPU/resource trend acceptance. S3/S5 and P3 are not completed yet and will not shut down; see WORKLOG for details. Right click on the next slice to delete/reset and target/capacity boundaries.
 
-> **a28 037–044编辑图接线：** 三项右键/旁置复制/端口连线/独立编辑文档与最后运行链隔离已接入，CPU及真实鼠标/双进程重启通过；没有GPU/资源趋势验收。部分预设临时拒绝、SR完整复位、断线草稿显示和页面reset仍须修验，不能称S3/S5或P3完成。详情及失败记录见WORKLOG；恢复点`s3-editor-wired-slice`。
+> **a28 037–044 Editing diagram wiring:** Three items of right-click/side copy/port connection/independent editing of documents and isolation of the last running chain have been connected, CPU and real mouse/dual process restart passed; no GPU/resource trend acceptance. Temporary rejection of some presets, complete SR reset, disconnected draft display and page reset still need to be repaired, and S3/S5 or P3 cannot be called completed. See WORKLOG for details and failure records; recovery points`s3-editor-wired-slice`. 
 
-> **a28 032–036属性提交修复：** 已复现并修复SR/HDR/FG设置被旧链覆盖、列表开关未提交的问题；双模式API/倍率边界/保存重启通过，非GPU或逐控件验收。恢复点`s2-setters-verified-slice`；S3旁置选择/右键/接线、S4–S7及S1/S2待验项仍未完成。P3未完成，不关机；详情见WORKLOG最新节。
+> **a28 032–036 Property submission fix:** The problem of SR/HDR/FG settings being overwritten by the old chain and the list switch not being submitted has been reproduced and fixed; the dual-mode API/magnification boundary/save and restart passed, non-GPU or control-by-control acceptance. recovery point`s2-setters-verified-slice`;S3 side selection/right click/wiring, S4–S7 and S1/S2 items to be checked have not yet been completed. P3 is not completed and does not shut down; see the latest section of WORKLOG for details.
 
-> **a28 S3参数复位切片027–031：** NR/颜色参数单项复位已接真实控件，19项组件鼠标检查与实际bridge保存重启通过。S3右键/旁置/完整编辑图接线仍未做，S1/S2剩余边界及S4–S7保留；P3未完成、不关机。下一片编辑文档与运行链隔离。
+> **a28 S3 parameter reset slice 027–031:** NR/color parameter single reset has been connected to the real control, 19 component mouse checks and actual bridge save and restart passed. S3 right-click/bypass/complete editing diagram wiring has not yet been completed, the remaining boundaries of S1/S2 and S4–S7 are retained; P3 is not completed and does not shut down. The next piece of editing document is isolated from the run chain.
 
-> **a28 S3基础接续：** 稳定ID/旁置编辑图与独立schema2存储已构建并通过CPU测试（022–026），尚未接bridge/QML，不是画布交付。S1/S2仍有待验项，S3–S7未完成；继续逐参数复位及编辑图接线，不关机。证据/外部恢复点见WORKLOG顶部。
+> **a28 S3 basic continuation:** Stable ID/side editing diagram and independent schema2 storage have been built and passed the CPU test (022–026). Bridge/QML has not yet been connected, and it is not a canvas delivery. There are still items to be checked in S1/S2, and S3-S7 are not completed; continue to reset parameters one by one and edit diagram wiring without shutting down. See the top of the WORKLOG for evidence/external recovery points.
 
-> **a28接续：** S2入口/保存隔离双进程测试通过，候选candidate-a28-s2；尚非光流/FG GPU全验收。S1/S2仍有待验项，S3–S7未完成，不关机。下一片实现旁置复制所需编辑图身份，证据与恢复点见WORKLOG；下方历史“最新”不覆盖本条。
+> **a28 continues:** S2 entrance/save isolation dual-process test passed, candidate candidate-a28-s2; not yet fully accepted by optical flow/FG GPU. S1/S2 still have items to be checked, S3–S7 are not completed and will not shut down. The identity of the edited image required to realize side-by-side copying in the next piece, see the WORKLOG for evidence and recovery points; the "latest" history below does not cover this article.
 
-> **a28切片进展：** 节点保护移除/旧配置非覆盖迁移、列表全局保护UI已实现；CPU迁移及四项GPU短测、真实QML双进程检查通过（日志001–017）。S1完整边界验收仍待补，S2–S7未完成；不称P3交付、不提前关机。候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a28-s1`；阶段切片存档`E:/项目/Veyra/archives/p3-execution-20260928-a28/s1-verified-slice/`。
+> **a28 slicing progress:** Node protection removal/old configuration non-overwriting migration, list global protection UI has been implemented; CPU migration and four GPU short tests, real QML dual-process inspection passed (log 001–017). The complete boundary acceptance of S1 is still to be completed, and S2-S7 are not completed; it will not be called P3 delivery and will not be shut down in advance. candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a28-s1`;stage slice archive`E:/项目/Veyra/archives/p3-execution-20260928-a28/s1-verified-slice/`. 
 
-> **2026-09-28 a28当前状态：Goal active，P3未完成。** 用户授权开工、每阶段存档及P3完成后关机。新目标已创建，原checkout及隔离32路径守卫均pass，先推进S1保护遗留清理，再按S2–S7执行。工作区仍为E盘`p0-p1-r53-20260927`、分支`codex/p3-node-backend-20260927`。本次不改变冻结项，不自动进入P4/P5；未全部验收不关机。开工日志/存档分别为`E:/项目/Veyra/logs/p3-execution-20260928-a28/`、`E:/项目/Veyra/archives/p3-execution-20260928-a28/`。下方paused等均为历史。
+> **2026-09-28 a28 current status: Goal active, P3 not completed. ** User authorization starts work, archives each stage and shuts down after P3 is completed. The new target has been created. The original checkout and isolation 32 path guards have all passed. First, proceed with S1 protection legacy cleanup, and then execute S2–S7. The workspace is still E drive`p0-p1-r53-20260927`, branch`codex/p3-node-backend-20260927`. The frozen items will not be changed this time, and P4/P5 will not be automatically entered; the computer will not be shut down until all are accepted. The startup logs/archives are as follows:`E:/项目/Veyra/logs/p3-execution-20260928-a28/`, `E:/项目/Veyra/archives/p3-execution-20260928-a28/`. The paused words below are all historical.
 
-> **2026-09-28 a27 当前状态：P3未完成；最新读取Goal为paused。本轮只修订方案，没有启动/恢复无人值守，也没有修改产品代码。** 用户确认继续NR跨SR和多调色合法穿插；编辑改为节点右键删除/复制/重置、每个滑条单项重置；复制为旁边的独立未连接副本，数量/单SR/互斥FG约束不可绕过。2.0仅列表模式/列表预设可离线导出，节点导出延期，不再阻塞交付；其他节点工作台、诊断、字幕/屏幕及设计需求保留。
-> **唯一下一次执行顺序：** `UI_P3_REMAINING_EXECUTION_2026-09-27.md`已原位重写为S0守卫→S1节点Protection遗留/列表全栈保护→S2光流/补帧/单SR/导出门禁→S3右键与滑条重置→S4合法交错链→S5编辑运行保存恢复→S6真实诊断/200链/50切换/资源警告→S7验收交付。旧A–E、a21/a23“下一步”及下方active等文字是历史，不覆盖本条。a24撤回后仍待构建/定向回归，合入下一必要代码候选；不再进行保护节点或第二SR探索。
+> **2026-09-28 a27 Current status: P3 is not completed; the latest read Goal is paused. This round only revised the plan, there was no startup/restoration unattended, and no product code modifications. ** The user confirms that NR continues to be legally interspersed across SRs and multi-colors; editing is changed to node right-click deletion/copy/reset, and each slider is reset individually; copying is an independent unconnected copy next to it, and quantity/single SR/mutually exclusive FG constraints cannot be bypassed. 2.0 Only list mode/list presets can be exported offline, node export is postponed, and delivery is no longer blocked; other node workbench, diagnosis, subtitles/screens and design requirements are retained.
+> **The only next execution order:** `UI_P3_REMAINING_EXECUTION_2026-09-27.md`It has been rewritten in situ as S0 guard→S1 node Protection legacy/list full stack protection→S2 optical flow/frame generation/single SR/export access control→S3 right click and slider reset→S4 legal interleaved chain→S5 edit run save and restore→S6 real diagnosis/200 chain/50 switch/resource warning→S7 acceptance delivery. The old words A–E, a21/a23 "next step" and active below are historical and do not cover this article. After a24 is withdrawn, it still needs to be constructed/directed regression and merged into the next necessary code candidate; no protection node or second SR exploration will be carried out.
 
-> **2026-09-28 最新有效范围：节点模式取消NR保护区域；列表模式保留一个全局保护配置，作用于全部NR叠层，并保留应有非NR效果。** 节点层间/任意位置/跨SR保护原图探索和相应验收从P3删除，不再作为阻塞项；下方a22/a23等保护记录仅是历史，不覆盖本决定。节点设计改为7类（光流配置、调色、超分、NR、RTX Video HDR、DLSS补帧、XeSS补帧；输入/输出另计），光流固定输入后、补帧互斥、超分单实例。唯一执行入口为`UI_P3_REMAINING_EXECUTION_2026-09-27.md`第1.1/1.2节。**本轮仅改方案；入口移除、旧配置兼容、列表全NR栈保护及a24撤回后的定向验证尚未执行，P3未完成。**
+> **2026-09-28 Latest valid range: Node mode cancels the NR protection area; list mode retains a global protection configuration that applies to all NR overlays and retains the non-NR effects. ** Inter-node layer/any location/cross-SR protected original image exploration and corresponding acceptance are deleted from P3 and are no longer blocked items; the protection records such as a22/a23 below are only historical and do not cover this decision. The node design is changed to 7 categories (optical flow configuration, color correction, super resolution, NR, RTX Video HDR, DLSS frame generation, XeSS frame generation; input/output is additional). After the optical flow is fixed, frame generation is mutually exclusive, and super resolution is a single instance. The only execution entry is`UI_P3_REMAINING_EXECUTION_2026-09-27.md`Section 1.1/1.2. **This round only changes the plan; entrance removal, old configuration compatibility, list full NR stack protection and directional verification after a24 withdrawal have not been implemented, and P3 has not been completed. **
 
-> **当前最新：P3 C层间Protection切片a22通过**（承接2026-09-27任务，主机时钟2026-09-28凌晨）。`NR→Protection→NR`、SR后同尺寸层间保护及SR前多NR层间保护均实际执行；六个GPU新场景+一个受影响回归通过，保护和下游输入参考max FP16 ULP=0、最终≤1 code，未重复保护。产品真实顺序`SR→NR→Protection→Color→NR`的live/独立模式/保存重启通过，Main恢复。当前候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a22`，EXE SHA256=`788aa7b5ca5e862b2a4e94e0dc869a4cf75dab32aa6316bbbe02cf1f39514cfd`；证据`internr-protection-order-a22-v1/result.json`及`E:/项目/Veyra/logs/p3-internr-protection-20260927-a22/001–006*.result.json`。跨SR后全栈Protection原图及其他合法位置仍未完成，D/E及A整页接口边界仍在；Goal active、完整P3未完成。下方“最新”均为历史记录。
+> **The latest: P3 C inter-layer Protection slice a22 passed** (undertaken the task of 2026-09-27, the host clock is 2026-09-28 early morning).`NR→Protection→NR`, same-size inter-layer protection after SR and multi-NR inter-layer protection before SR are actually implemented; six new GPU scenarios + one affected regression pass, protection and downstream input reference max FP16 ULP=0, final ≤1 code, no repeated protection. Product actual order`SR→NR→Protection→Color→NR`The live/independent mode/save restart is passed, and Main is restored. current candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a22`, EXE SHA256=`788aa7b5ca5e862b2a4e94e0dc869a4cf75dab32aa6316bbbe02cf1f39514cfd`;evidence`internr-protection-order-a22-v1/result.json`and`E:/项目/Veyra/logs/p3-internr-protection-20260927-a22/001–006*.result.json`. After crossing SR, the original full-stack Protection image and other legal positions are still not completed, and the D/E and A full-page interface boundaries are still there; Goal active and complete P3 are not completed. The "latest" below are all historical records.
 
-> **最新：P3 C源尺寸Protection切片a21通过（2026-09-27）**。真实执行`NR(s)→Protection→Color(s)→SR→Color(s)→NR(s)→Color(s)`；四场景保护FP16参考max ULP=0、SR输入/最终输出误差≤1 code、下游NR实际生效。产品edit/reload、live、模式隔离及保存重启通过，Main恢复。候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a21-v2`，EXE SHA256=`31e5189430f0c27a627bec532b37003d6733510e59d74c208c2414ccccf05c90`；证据`protection-order-a21-v2/result.json`及`E:/项目/Veyra/logs/p3-protection-boundary-20260927-a21/`。005首次8位敏感性断言失败已留档，010强化为FP16独立参考后通过。只证明该保护位置，不代表SR后全栈保护、任意合法位置、完整鼠标编辑或资源稳定性已完成；Goal active，完整P3未完成。
+> **Latest: P3 C source size Protection slice a21 passed (2026-09-27)**. real execution`NR(s)→Protection→Color(s)→SR→Color(s)→NR(s)→Color(s)`;Four-scenario protection FP16 refers to max ULP=0, SR input/final output error ≤1 code, and downstream NR actually takes effect. Product edit/reload, live, mode isolation and save restart passed, and Main was restored. candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a21-v2`, EXE SHA256=`31e5189430f0c27a627bec532b37003d6733510e59d74c208c2414ccccf05c90`;evidence`protection-order-a21-v2/result.json`and`E:/项目/Veyra/logs/p3-protection-boundary-20260927-a21/`. 005 failed the first 8-bit sensitivity assertion and has been archived. 010 passed after being enhanced to FP16 independent reference. It only proves the protection position and does not mean that the full stack protection after SR, any legal position, complete mouse editing or resource stability has been completed; Goal active, complete P3 has not been completed.
 
-> **最新：P3 C跨SR的NR分段执行a20通过RTX SDR定向验收（2026-09-27）**。NR→SR→NR及四NR跨SR已实际执行，两侧Color/live改值、两模式隔离/切换、保存重启通过；最新v2另通过live非法改值不污染状态及拒绝后继续真实渲染。候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a20-v2`，EXE SHA256=`ba19b6102e7be43d215cca5ac54d29a84dfd9a0a80ffe298218aebf68ee16b68`；证据`split-nr-order-a20-v2/result.json`与`E:/项目/Veyra/logs/p3-split-nr-20260927-a20/007、013、014*.result.json`。SR输入参考误差≤1 code，后NR输入/最终输出max code=0。合法Protection跨SR原图引用仍待接入，DLSS/FSR/HDR分段未实机验收；节点完整编辑、资源趋势、退出参数块警告及整页接口边界仍未完成。Goal active，完整P3未完成；下方均为历史进展。
+> **Latest: P3 C NR segmentation across SR implementation a20 passes RTX SDR directed acceptance (2026-09-27)**. NR→SR→NR and four NR cross-SR have been actually implemented. Color/live changes on both sides, two-mode isolation/switching, save and restart passed; the latest v2 also passed illegal live changes without polluting the state and continued real rendering after rejection. candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a20-v2`, EXE SHA256=`ba19b6102e7be43d215cca5ac54d29a84dfd9a0a80ffe298218aebf68ee16b68`;evidence`split-nr-order-a20-v2/result.json`and`E:/项目/Veyra/logs/p3-split-nr-20260927-a20/007,013,014*.result.json`. SR input reference error ≤1 code, post-NR input/final output max code=0. Legal Protection cross-SR original image references are still to be accessed, DLSS/FSR/HDR segmentation has not been accepted on the actual machine; node complete editing, resource trends, exit parameter block warnings and full-page interface boundaries have not yet been completed. Goal active, the complete P3 is not completed; the historical progress is shown below.
 
-> **最新：P3 C预SR调色切片a19通过RTX SDR直接验收（2026-09-27）**。NR→Color(s)→SR及多NR/Protection后的调色已实际执行，SR输入与独立参考max code=0，最终输出与真实SR结果max code=0；live、模式隔离/切换及重启恢复通过。候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a19`，证据`pre-sr-order-a19-v1/result.json`及`E:/项目/Veyra/logs/p3-pre-sr-color-20260927-a19/007–008*.result.json`。DLSS/FSR/HDR接点已连接但不冒充实机验收。下一项NR→SR→NR；退出参数块警告、完整节点编辑、资源趋势及整页接口边界仍未完成。Goal active，完整P3未完成；下方全部为历史进展。
+> **Latest: P3 C pre-SR color grading slice a19 passed RTX SDR direct acceptance (2026-09-27)**. Color grading after NR→Color(s)→SR and multiple NR/Protection has been actually executed, SR input and independent reference max code=0, final output and real SR result max code=0; live, mode isolation/switching and restart recovery passed. candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a19`,evidence`pre-sr-order-a19-v1/result.json`and`E:/项目/Veyra/logs/p3-pre-sr-color-20260927-a19/007–008*.result.json`. The DLSS/FSR/HDR contacts are connected but do not assume full machine acceptance. Next item NR → SR → NR; Exit parameter block warning, full node editing, resource trends and full page interface boundaries are still not completed. Goal active, the complete P3 is unfinished; all historical progress is shown below.
 
-> **最新：P3 C层间Color切片a18直接验收通过（2026-09-27）**。连续NR→Color(s)→NR、四NR三个调色边界及SR前源尺寸链已实际执行；输入max ULP=0，最终误差≤1 code。产品edit/reload、live不重建、两模式隔离/恢复和导出保护通过。当前候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a18-v2`；证据`inter-nr-order-a18-v1/result.json`、a18日志010的普通多层通过场景、012的preview补测及013产品验收。010整体exit1已记录，不掩盖失败。下一项NR→Color→SR；NR跨SR、完整节点编辑、资源趋势、整页接口边界仍待完成，参数块警告未定位。Goal active，完整P3未完成；下方为历史记录。
+> **Latest: P3 C interlayer Color slice a18 was directly accepted and passed (2026-09-27)**. The three color correction boundaries of continuous NR→Color(s)→NR, four NR and SR front source size chain have been actually implemented; input max ULP=0, the final error is ≤1 code. Product edit/reload, live does not rebuild, two-mode isolation/recovery and export protection pass. current candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a18-v2`;evidence`inter-nr-order-a18-v1/result.json`, a18 log 010's ordinary multi-layer passing scenario, 012's preview supplementary test and 013 product acceptance. 010 Overall exit1 has been recorded and the failure is not covered. The next item NR→Color→SR; NR cross-SR, full node editing, resource trends, full page interface boundaries are still to be completed, and parameter block warnings are not located. Goal active, the complete P3 is not completed; the historical record is below.
 
-> **当前产品证据：P3 C中间Color切片a17通过（2026-09-27）**。SR→Color→NR→Color已连接原GPU算法：真实640→1440 SR，NR输入逐通道max half ULP=0，最终输出误差≤1 code；尾部受影响回归通过。产品edit/reload均exit0，live不重建、两模式隔离/切换/重启、单项及批量导出拒绝通过，qml_errors=[]，测试Main已恢复。当前候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a17`；证据`prenr-order-a17-v1/result.json`及`E:/项目/Veyra/logs/p3-prenr-color-20260927-a17/001–007*.result.json`。下一项是NR之间Color；NR跨SR、完整节点编辑、资源趋势和调色整页仍未完成，退出参数块警告尚未定位。Goal继续active，完整P3未完成，下方为历史记录。
+> **Current product evidence: P3 C middle Color slice a17 passed (2026-09-27)**. SR→Color→NR→Color is connected to the original GPU algorithm: real 640→1440 SR, NR input channel-by-channel max half ULP=0, final output error ≤1 code; the tail affected regression passes. Product edit/reload both exit0, live is not rebuilt, two-mode isolation/switching/restarting, single item and batch export are rejected, qml_errors=[], test Main has been restored. current candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a17`;evidence`prenr-order-a17-v1/result.json`and`E:/项目/Veyra/logs/p3-prenr-color-20260927-a17/001–007*.result.json`. The next item is Color between NRs; NR cross-SR, complete node editing, resource trends, and color correction pages are not yet completed, and the exit parameter block warning has not yet been positioned. Goal continues to be active, and the complete P3 has not been completed. The historical record is below.
 
-> **当前产品证据：P3 C尾部Color切片a16已通过（2026-09-27）**。NR→Color真实GPU逐像素、live改值、禁用槽/多Color及QML切换/重启通过；批量导出防摊平保护已补。曾发现live输出绕过tail的真实接线bug，已修复并复测。当前候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a16`，证据`tail-order-a16-v1/result.json`与`logs/p3-tail-color-20260927-a15/011-tail-gpu-pixels.*`。C仍是部分支持，A/C/D/E未全部完成；Goal继续active，旧blocked段落是历史。
+> **Current product evidence: P3 C tail Color slice a16 passed (2026-09-27)**. NR → Color real GPU pixel-by-pixel, live value change, disable slot/multi-Color and QML switching/restart pass; batch export anti-flattening protection has been added. A real wiring bug was discovered where the live output bypassed the tail, which has been fixed and retested. current candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a16`,evidence`tail-order-a16-v1/result.json`and`logs/p3-tail-color-20260927-a15/011-tail-gpu-pixels.*`. C is still partially supported, A/C/D/E are not all completed; Goal continues to be active, and the old blocked paragraphs are history.
 
-> **最新真人授权恢复（2026-09-27）**：用户“允许，继续吧”明确恢复P3限定节点后端接点，Goal已active；其余冻结不变。开始C真实合法顺序执行，P3仍未完成。下方blocked仅为此前停止记录，当前唯一队列仍为`UI_P3_REMAINING_EXECUTION_2026-09-27.md`。
+> **The latest real-person authorization restoration (2026-09-27)**: The user "Allow, continue" explicitly restores the P3 limited node back-end contacts, Goal is active; the rest are frozen unchanged. Start C real legal sequence execution, P3 has not yet been completed. The blocked below only records that were stopped before, and the current only queue is still`UI_P3_REMAINING_EXECUTION_2026-09-27.md`. 
 
-> **最新状态（2026-09-27）：Goal工具已确认blocked，不再active。** 同一UI-only/后端接点授权冲突持续三个实际目标轮次，安全UI切片已验证，无新授权可继续。完整P3未完成：A局部通过、B通过、C–E未完成；a14及全部旧证据保留。未新增产品修改/测试。下方active描述为此前记录；恢复条件及唯一队列见`UI_P3_REMAINING_EXECUTION_2026-09-27.md`。
+> **Latest status (2026-09-27): The Goal tool has been confirmed to be blocked and is no longer active. ** The same UI-only/backend contact authorization conflict lasts for three actual target rounds, the secure UI slice has been verified, and no new authorization can continue. Complete P3 is not completed: Part A is passed, B is passed, C-E is not completed; a14 and all old evidence are retained. No new product modifications/tests have been added. The active description below is the previous record; see the recovery conditions and unique queue.`UI_P3_REMAINING_EXECUTION_2026-09-27.md`. 
 
-## 最新：P3 a14安全UI切片已验证，完整P3仍受阻（2026-09-27）
+## Latest: P3 a14 secure UI slice verified, full P3 still blocked (2026-09-27)
 
-- A混色器控件同状态对照通过：实际1280×800/DPR1、318px内宽、150px滑轨列对齐、38px行距、中心填色/正数显示；7定向用例+init/cleanup共9 passed，真实bridge参数/旁路/还原通过。整页片源/工具栏有接口边界，A不整体勾选。
-- B保存重启沿用a9-v3通过；C–E不越过最新UI-only冻结。没有新的后端授权，不进入合法交错执行、节点编辑后端或资源趋势施工。Goal仍active/未完成；后续按真实目标轮次执行三轮阻塞停止条件，不重复A/B证据。
-- 候选`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a14`；证据`E:/项目/Veyra/logs/p3-colour-controls-20260927-a14/final-colour-comparison.json`。原生exe未变，仅QML及定向测试修改，未提交/合并/推送/发布。唯一剩余队列见`UI_P3_REMAINING_EXECUTION_2026-09-27.md`，下方旧记录不覆盖本条。
+- A color mixer control passed the same status comparison: actual 1280×800/DPR1, 318px inner width, 150px rail column alignment, 38px line spacing, center coloring/positive number display; 7 directional use cases + init/cleanup, a total of 9 passed, and the real bridge parameters/bypass/restore passed. The full-page video source/toolbar has interface boundaries, and A is not checked as a whole.
+- B saves and restarts and passes a9-v3; C–E does not pass the latest UI-only freeze. No new backend authorization, no entry into legal staggered execution, node editing backend or resource trend construction. Goal is still active/unfinished; subsequent three rounds of blocking and stopping conditions will be executed according to the actual target rounds, without repeating A/B evidence.
+- candidate`E:/项目/Veyra/tests/p3-node-backend-20260927/candidate-a14`;evidence`E:/项目/Veyra/logs/p3-colour-controls-20260927-a14/final-colour-comparison.json`. The native exe has not changed, only the QML and directed tests have been modified, and have not been submitted/merged/pushed/published. The only remaining queue is`UI_P3_REMAINING_EXECUTION_2026-09-27.md`, the old record below does not cover this article.
 
-## 当前推进：P3调色控件续接，后端停在最新冻结边界（2026-09-27）
+## Current progress: P3 color control continues, the backend stops at the latest frozen boundary (2026-09-27)
 
-- Goal active，完整P3未完成。用户本轮重新提供的UI-only规则优先于此前节点后端授权；C–E后端接点不继续修改或回滚，也不靠guard放行替代授权。原checkout/main/1.4.4和既有候选不变。
-- A的a11补齐紧凑图标组头、150px对齐滑条、校准渐变；5个定向鼠标用例通过，真实bridge页面检查exit0且无QML错误。同全部状态设计对照尚未通过，A不整体勾选。B保存重启已在`runtime-order-a9-v3`通过，不再沿用a7失败作为最新结论。剩余唯一队列与证据见`UI_P3_REMAINING_EXECUTION_2026-09-27.md`。下方blocked为旧Goal历史，不代表当前工具状态。
+- Goal active, full P3 unfinished. The UI-only rules re-provided by the user in this round take precedence over the previous node backend authorization; the C-E backend contact points will not be modified or rolled back, nor will guard be released to replace the authorization. The original checkout/main/1.4.4 and existing candidates remain unchanged.
+- A's a11 completes the compact icon group header, 150px alignment slider, and calibration gradient; 5 directional mouse use cases passed, and the real bridge page checked exit0 and had no QML errors. The design comparison with all states has not yet passed, and A is not checked overall. BSave and restart already in`runtime-order-a9-v3`Passed, no longer use a7 failure as the latest conclusion. The only remaining queue and evidence see`UI_P3_REMAINING_EXECUTION_2026-09-27.md`. The blocked below is the old Goal history and does not represent the current tool status.
 
-## 当前结果：P3-a调色通过定向验收，P3未完成（2026-09-27）
+## Current results: P3-a color grading passed the directional acceptance, P3 has not been completed (2026-09-27)
 
-- **目标状态：blocked。** 同一后端接口缺口与UI-only冻结冲突已连续三轮复核，update_goal已确认阻塞；不再自动续跑重复测试，完整P3未缩减或标完成。继续须用户明确授权节点后端范围，并遵循另开分支/另做验收的现行规则。
+- **Target status: blocked. ** The conflict between the same backend interface gap and the UI-only freeze has been reviewed for three consecutive rounds, and update_goal has been confirmed to be blocked; it will no longer automatically continue to run and repeat the test, and the complete P3 has not been reduced or completed. Users must explicitly authorize the node backend scope and follow the current rules of opening new branches/doing separate acceptance.
 
-- 调色setter/总开关改为写实际选中Color节点，消除fromChain覆盖；补真实点曲线、八色HSL/黑白混色器、四区H/S/L色轮、分组旁路/重置。沿用1.4.4参数合同和既有ColorGradeTables采样，不改颜色算法。混合默认50、LUT强度默认100，拒绝非有限/越界输入。
-- 验收：Qt控件14/0；真实播放器鼠标操作及第二进程预设恢复通过；原生D3D窗口的固定SDR图像像素对照通过，曝光/曲线/混色器/色轮均改变实际画面，关闭调色与中性基准逐像素一致。证据为本轮`real-a3`、`pixels-a1`，不是Qt空白视频截图。
-- 节点页只修复已有共享链视图的入口、实例参数与布局问题，不冒充独立节点系统。`toChain`重建固定列表链，`fromChain`写回固定字段，尚无自由连线/任意拓扑执行和独立模式恢复闭环；R5.4/R5.5受当前UI-only冻结限制，不继续修改后端或重复测试尝试绕过。
-- 最终节点交互013有/无视频均通过：确认/取消、返回列表、两层NR快捷参数不串改、NR/Color完整参数定位；实拍节点布局已核对。最终控件014仍14/0。候选在`E:/项目/Veyra/tests/p3-node-color-20260927/candidate-a1/`；45份QML与源码/build逐文件一致，旧P2候选不替换。节点独立配置、任意执行及完整设计动效仍未验收。
-- 在原E盘隔离区继续，P2成果和候选保持不变；本切片只改QML/bridge/直接测试和文档，不动播放链路。执行和验收见 `P3_NODE_COLOR_EXECUTION_2026-09-27.md`。下方“不自动启动P3”等条目为此前阶段历史状态。
+- The color setter/master switch is changed to write the actual selected Color node, eliminating fromChain coverage; supplementing the real point curve, eight-color HSL/black and white color mixer, four-zone H/S/L color wheel, group bypass/reset. The 1.4.4 parameter contract and existing ColorGradeTables sampling will be used without changing the color algorithm. The blending defaults to 50, the LUT strength defaults to 100, and non-limited/out-of-bounds input is rejected.
+- Acceptance: Qt control 14/0; the real player mouse operation and the second process preset recovery passed; the fixed SDR image pixel comparison of the native D3D window passed, the exposure/curve/color mixer/color wheel all changed the actual picture, and the closed color correction was consistent with the neutral benchmark pixel by pixel. Evidence for this cycle`real-a3`, `pixels-a1`, not Qt blank video screenshot.
+- The node page only fixes the entrance, instance parameters and layout problems of the existing shared chain view, and does not pretend to be an independent node system.`toChain`Rebuild the fixed list chain,`fromChain`Writing back fixed fields, there is no free connection/arbitrary topology execution and independent mode recovery closed loop; R5.4/R5.5 is subject to the current UI-only freeze restriction and does not continue to modify the backend or repeat testing to try to bypass it.
+- The final node interaction 013 passed with/without video: confirmation/cancellation, return to list, two-layer NR shortcut parameters without string modification, NR/Color complete parameter positioning; the real-shot node layout has been verified. Final control 014 is still 14/0. Candidates in`E:/项目/Veyra/tests/p3-node-color-20260927/candidate-a1/`; 45 copies of QML are consistent with the source code/build file by file, and the old P2 candidates will not be replaced. Node independent configuration, arbitrary execution and complete design animation effects have not yet been accepted.
+- Continue in the original E disk isolation area, and the P2 results and candidates remain unchanged; this slice only changes the QML/bridge/direct tests and documents, but does not change the playback link. See Execution and Acceptance `P3_NODE_COLOR_EXECUTION_2026-09-27.md`. Items such as "Do not automatically start P3" below refer to the historical status of the previous stage.
 
-## 当前结果：P2非防闪功能收口，防闪明确延期（2026-09-27）
+## Current results: P2 non-anti-flash function closed, anti-flash clearly postponed (2026-09-27)
 
-- 用户本轮指定的NR逐层识别/独立编辑、完整参数入口和每层独立内部处理尺寸已完成定向验收；新建默认1080p，六档与1.4.4一致。复制继承、保存重启、旧明确配置迁移、图片/视频离线完整尺寸合同均有对应测试。
-- 最新可运行候选：`E:/项目/Veyra/tests/p2-nr-ui-resolution-20260927/final-candidate/veyra_qml_ui.exe`，SHA256=`967e2f0cf3e18f2dbd010f99dba5f2d4e81f39eca2dd0e559368e2a16de7f8d7`。在`codex/p2-nr-20260927`隔离区施工；原checkout/main/1.4.4和原用户手测候选未替换。
-- 3组数据测试、Qt真实控件11项、真实播放器鼠标修改与第二进程恢复、3组混合尺寸GPU、离线export/still及单层短测通过。最终staging发现旧QML拷贝后按源码同步并重新验hash/测试；详见[P2执行记录](../reports/P2_NR_EXECUTION_2026-09-27.md)。
-- **完成的是本轮非防闪目标，不是完整P2画质或2.0.0。** 防闪残留轮廓延期；节点入口/模式隔离与执行仍待P3，完整设计/动效待P5。保留旧退出参数块warning待后续定向调查；无长稳/其他显卡/实屏HDR/完整NVENC导出或四层60fps新承诺。
-- 不自动启动下一阶段，不提交/合并/推送/发布/删除旧UI。以下为历史状态，以本节和P2最新验收表为准。
+- The NR layer-by-layer recognition/independent editing, complete parameter entry and independent internal processing size of each layer specified by the user in this round have been completed for directional acceptance; the default for new creation is 1080p, and the six levels are consistent with 1.4.4. There are corresponding tests for copy inheritance, save and restart, old explicit configuration migration, and image/video offline full-size contracts.
+- Latest runnable candidates:`E:/项目/Veyra/tests/p2-nr-ui-resolution-20260927/final-candidate/veyra_qml_ui.exe`, SHA256=`967e2f0cf3e18f2dbd010f99dba5f2d4e81f39eca2dd0e559368e2a16de7f8d7`. exist`codex/p2-nr-20260927`Construction in the isolation area; the original checkout/main/1.4.4 and the original user hand test candidates have not been replaced.
+- 3 sets of data tests, 11 Qt real controls, real player mouse modification and second process recovery, 3 sets of mixed-size GPU, offline export/still and single-layer short test passed. In the end, staging found the old QML copy and synchronized it according to the source code and re-verified the hash/test; for details, see [P2 execution record](../reports/P2_NR_EXECUTION_2026-09-27.md). 
+- **What is completed is the non-anti-flash target of this round, not the full P2 image quality or 2.0.0. ** The anti-flash residual outline is postponed; node entry/mode isolation and execution are still waiting for P3, and the complete design/animation effect is waiting for P5. The old exit parameter block warning is retained for subsequent directional investigation; there is no new commitment for long-term stability/other graphics cards/real-screen HDR/full NVENC export or four-layer 60fps.
+- Don't automatically start the next phase, don't commit/merge/push/publish/delete the old UI. The following is the historical status, which is subject to this section and the latest acceptance form of P2.
 
-## 历史阶段：P2防闪已部分修复，画质仍未出关（2026-09-27）
+## Historical stage: P2 anti-flash has been partially repaired, but the image quality has not yet cleared (2026-09-27)
 
-用户已追加授权原定 P2 接线，复用 E 盘隔离区，分支 `codex/p2-nr-20260927`。1080p240 采集问题明确暂缓，不推断为电脑性能。1–4 层 NR 已经通过真实 QML→EffectChain→settings→GraphDescription→图执行，不再是只传第一层。独立参数、启停、添加/复制/删除、重置、共享光流、尺寸和九轮显存短测已有证据；先前单层九场景及 P1/R5.3 证据保留，不重复整套测试。
+The user has additionally authorized the original P2 wiring, reuse the E disk isolation area, and branch `codex/p2-nr-20260927`. 1080p240 capture The issue is explicitly suspended and does not infer computer performance. Layer 1–4 NR has been implemented through the real QML→EffectChain→settings→GraphDescription→graph, instead of only passing the first layer. There is evidence for independent parameters, start and stop, add/copy/deletion, reset, shared optical flow, size and nine-round video memory short test; the previous single-layer nine scenes and P1/R5.3 evidence are retained, and the entire set of tests will not be repeated.
 
-**P2 尚未出关，当前阻塞是防闪画质，不再是接线授权。** 保护区原图被前层 NR 改写、QML 保护开关被链映射覆盖，以及全栈保护误裁区外负残差均已定点修复。最终候选严格羽化 GPU 逐字节参照、原图/全关旁路、调色保护、带实证 PQ 标记的合成 HDR 和真实 QML 6步/17步交互通过。最后一轮 QML 测试曾读到应用完成前的缓存快照；引擎已关闭 NR，测试改为等待应用后的新快照，保留原断言和超时后通过，未为此修改产品。
+**P2 has not yet been released. The current blocking is anti-flash image quality and is no longer a wiring authorization. ** The original image of the protection zone has been overwritten by the previous layer NR, the QML protection switch has been covered by the chain mapping, and the negative residual outside the full-stack protection misinterpretation zone has been repaired at fixed points. Finalist for strict feathering GPU byte-by-byte referencing, original/full bypass, color correction protection, synthetic HDR with empirical PQ tags and real QML 6-step/17-step cross-pass. The last round of QML testing had read the cached snapshot before the application was completed; the engine had turned off NR, and the test was changed to wait for the new snapshot after application, passing after retaining the original assertion and timeout, and the product was not modified for this purpose.
 
-用户现已授权迁移必需的合理解冻，不再存在shader授权阻塞。独立新baseline下，仅修`NrTemporal.hlsl`并扩展现有GPU测试：修复历史残差造成非负通道越零，以及线性暗部guide误接受明显亮度变化；先红后绿，保留signed/HDR，不降NR强度。75秒四层暗墙对照已明显改善；125秒亮粒子及渐变仍有细轮廓，**视觉门槛仍失败，P2不标完成**。本轮两次有证据修复后停止继续试调，不启动P3，不重复整套测试。
+The user has now authorized the appropriate defrost necessary for migration, and there is no longer shader authorization blocking. Under the independent new baseline, only repair`NrTemporal.hlsl`And expand the existing GPU test: repair the historical residual error that causes the non-negative channel to cross zero, and the linear dark guide to mistakenly accept obvious brightness changes; first red then green, retain signed/HDR, and not reduce the NR intensity. The 75-second four-layer dark wall contrast has been significantly improved; the 125-second bright particles and gradients still have thin outlines, and the **visual threshold still fails, and P2 does not mark completion**. If there is evidence of repair twice in this round, the debugging will be stopped, P3 will not be started, and the entire set of tests will not be repeated.
 
-当前独立候选`E:/项目/Veyra/tests/p2-nr-temporal-repair-20260927/candidate-v2/`：EXE哈希仍为`1a850fe4590129edb17879c454c4ca694331dbd9be5d5cf7b0bd9464ceee42c0`，外置`NrTemporal.dxil`哈希为`f6fe501ca236eea3a7fdc5a086072750d1ebd528c0b6810f2d73bca7e8cc28fb`。真实QML17步、保护羽化严格GPU参照、PQ HDR、两种SR/NR顺序及四组游戏和两组文字捕获通过对应结构/数值断言；不把它们称为视觉通过。29项命令和失败归因见[P2执行记录](../reports/P2_NR_EXECUTION_2026-09-27.md)最新章节。旧候选、原checkout、main、1.4.4与既有P0/P1证据保留。
+Current independent candidates`E:/项目/Veyra/tests/p2-nr-temporal-repair-20260927/candidate-v2/`:EXE hash is still`1a850fe4590129edb17879c454c4ca694331dbd9be5d5cf7b0bd9464ceee42c0`, external`NrTemporal.dxil`hash to`f6fe501ca236eea3a7fdc5a086072750d1ebd528c0b6810f2d73bca7e8cc28fb`. True QML 17-step, protected feathering strict GPU reference, PQ HDR, two SR/NR sequences and four sets of game and two sets of text capture passes corresponding to structural/numeric assertions; don't call them visual passes. The 29 commands and failure attributions can be found in [P2 execution record](../reports/P2_NR_EXECUTION_2026-09-27.md)Latest chapter. The old candidates, original checkout, main, 1.4.4 and existing P0/P1 evidence are retained.
 
-P0/P1 成果、原桌面 checkout/main/1.4.4 保留。当前真实 QML 候选：`E:/项目/Veyra/tests/p2-nr-wiring-20260927/final-candidate/veyra_qml_ui.exe`，SHA256 `1a850fe4590129edb17879c454c4ca694331dbd9be5d5cf7b0bd9464ceee42c0`，不是验收完成品。详情见 `P2_NR_EXECUTION_2026-09-27.md`；本轮恢复点为 `E:/项目/Veyra/archives/p2-nr-wiring-20260927/review-checkpoint/`。Goal 不标完成，P3–P8 不启动，未提交/合并/推送/发布/删除旧 UI。下方为历史状态。
+P0/P1 results and original desktop checkout/main/1.4.4 are retained. Current real QML candidates:`E:/项目/Veyra/tests/p2-nr-wiring-20260927/final-candidate/veyra_qml_ui.exe`, SHA256 `1a850fe4590129edb17879c454c4ca694331dbd9be5d5cf7b0bd9464ceee42c0`, not acceptance of the finished product. For details, see `P2_NR_EXECUTION_2026-09-27.md`;The recovery point of this round is `E:/项目/Veyra/archives/p2-nr-wiring-20260927/review-checkpoint/`. Goal is not completed, P3–P8 is not started, old UI is not committed/merged/pushed/published/deleted. Below is the historical status.
 
-## 当前活动：仅 P0/P1 隔离修复（2026-09-27）
+## Current activity: P0/P1 isolation fix only (2026-09-27)
 
-用户追加授权“先开目标模式把p0和p1解决掉”。本轮只在 `E:/项目/Veyra/worktrees/p0-p1-r53-20260927` / `codex/p0-p1-r53-20260927` 工作；原桌面 checkout、main、1.4.4 包及原型均保留。P2–P8、R5.4/R5.5、合并/推送/发布和旧 UI 删除未授权。下方“只改方案/未开工”是历史状态。
+The user adds authorization "first open the target mode and solve p0 and p1". This round is only in `E:/项目/Veyra/worktrees/p0-p1-r53-20260927` / `codex/p0-p1-r53-20260927` Working; the original desktop checkout, main, 1.4.4 packages and prototypes are retained. P2–P8, R5.4/R5.5, merge/push/publish, and legacy UI removal are not authorized. "Only plan changes/no construction started" below is the historical status.
 
-P0保护已完成。P1发现并定点恢复默认融合调色的一处曝光舍入回归：严格全图对照从999字节不同恢复为344064字节完全一致；未重写播放器。多实例GPU、HDR、生命周期、设备资源释放/新设备重建、平铺图像和11场景视频颜色导出通过；修复后QML三项测试及八入口/真实播放短测通过。设备资源测试不等于整机TDR恢复，QML短测不等于全部交互验收。
+P0 protection has been completed. P1 discovered and fixed-point restoration of an exposure rounding regression in default fusion color grading: the strict full-image comparison was restored from 999 bytes different to 344064 bytes completely consistent; the player was not rewritten. Multi-instance GPU, HDR, life cycle, device resource release/new device reconstruction, tiled image and 11 scene video color export passed; after repair, the three QML tests and the eight-entry/real playback short test passed. Equipment resource testing does not equal TDR recovery of the entire machine, and QML short testing does not equal full interactive acceptance.
 
-**P0/P1（R5.3限定范围）已收口**：四种底层性能及同修复后端QML/Win32外壳对照全部在原门槛内；45次正式采样复核通过，无替代重测。1.4.4独立行为锚点出帧；旧快照/修复候选两种固定MJPEG采集模式都真实出帧，历史零帧本次未复现。1080p240共有丢帧/频繁PTS重置按用户最新决定暂缓，不再列为本轮P2专项，仍不宣称全播放器全绿。新QML的17屏、42动效与设计稿1:1验收仍未完成，不用旧窗口代替。完整命令、最终候选哈希、失败归因、外部checkpoint及边界见 [P0/P1执行记录](../reports/P0_P1_R53_EXECUTION_2026-09-27.md)。本段描述P0/P1目标的结束，当前追加P2状态以上文为准。
+**P0/P1 (R5.3 limited range) has been closed**: The four underlying performances and the comparison with the repaired back-end QML/Win32 shell are all within the original threshold; 45 formal sampling reviews have been passed, and there is no alternative retest. 1.4.4 Independent behavior anchor point out of frame; old snapshot/repair candidate two fixed MJPEG capture modes are real out of frame, historical zero frame does not reappear this time. 1080p240 has a total of dropped frames/frequent PTS resets. It is suspended according to the latest user decision. It is no longer listed as a special item for this round of P2, and it is still not claimed that all players are all green. The 1:1 acceptance of the new QML's 17 screens, 42 animations and design drafts has not yet been completed, so there is no need to replace it with the old window. For the complete command, final candidate hash, failure attribution, external checkpoint and boundary, see [P0/P1 execution record](../reports/P0_P1_R53_EXECUTION_2026-09-27.md). This paragraph describes the end of the P0/P1 target. The current status of additional P2 is subject to the above.
 
-## 当前活动：Claude + Codex 需求核对、设计动效方案（2026-09-27）
+## Current activities: Claude + Codex requirement verification, design of dynamic effect plan (2026-09-27)
 
-已补核三段后续 Codex 对话 `01a0dbab… / 01a0dd72… / 01a0de1a…` 的真实用户消息和 Git 方案修订，与 Claude 原始需求合并到 [完整升级与恢复总方案](../plans/UI_V2_0_0_MASTER_PLAN_2026-09-27.md)。完整历史需求和 R5.3 债务保留，但计划不是新授权：当前仍为 AGENTS 规定的 UI migration，后端另行授权、另开分支、另做验收。
+Three subsequent Codex dialogues have been reviewed `01a0dbab… / 01a0dd72… / 01a0de1a…` Real user news and Git plan revisions, merged with Claude's original requirements into [Complete upgrade and recovery master plan](../plans/UI_V2_0_0_MASTER_PLAN_2026-09-27.md). The complete historical requirements and R5.3 debt are retained, but the plan is not a new authorization: it is still the UI migration specified by AGENTS, and the backend will be separately authorized, branched, and accepted.
 
-恢复完整升级获明确授权后的顺序：`P0 授权/保护合同 → P1 R5.3 → P2 NR/旧链 → P3 R5.4/R5.5 → P4 全部功能 → P5 设计动效 → P6 总回归 → P7 候选包 → P8 授权交付`。进度只记在 [统一执行记录](../reports/UI_MIGRATION_EXECUTION_2026-09-25.md)，不自动重启历史 Goal。
+To restore the full upgrade sequence after explicit authorization:`P0 Authorization/Protection Contract → P1 R5.3 → P2 NR/Old Chain → P3 R5.4/R5.5 → P4 Full Function → P5 Design Dynamic Effect → P6 Total Regression → P7 Candidate Package → P8 Authorized Delivery`. Progress is only recorded in [Unified Execution Record](../reports/UI_MIGRATION_EXECUTION_2026-09-25.md), do not automatically restart the historical Goal.
 
-**设计稿仍在**：包括入口 `prototypes/ui-redesign-2026-09-25/index.html` 在内的16个核心设计文件相对 `5f307fc` 内容一致（仅换行差异）；实质变化是截图辅助文件。P5 已明确尽量1:1还原17屏、42动效及 Codex 延期 UI 缺陷，要求实际查看对照图、验证时序/曲线和真实交互；字体/模糊/播放条位置的默认折中不算用户批准。以上均是待验收标准，不是已还原/已测试结论。
+**The design draft is still in progress**: including entrance `prototypes/ui-redesign-2026-09-25/index.html` The 16 core design files including `5f307fc` The content is the same (only line breaks differ); the essential change is the screenshot auxiliary file. P5 has made it clear that it will try its best to restore 17 screens, 42 motion effects and Codex extension UI defects to a 1:1 ratio, requiring actual viewing of comparison diagrams, verification of timings/curves and real interactions; the default compromise of fonts/blurs/playbar positions does not count as user approval. The above are all standards to be accepted, not restored/tested conclusions.
 
-本轮仅修订文档，未修 R5.3、未重新构建/功能测试、未启动无人值守。现有 AGENTS、scope guard、baseline 与后端冻结保持原样；必须先明确代码开工范围并完成 P0，不能用新计划暗中绕过保护。早前 QML 构建/入口/自动 smoke 通过不代表底层、全部交互或完整 2.0.0 验收。
+This round only documents are revised, R5.3 is not revised, rebuilt/functional tested, and unattended is not started. Existing AGENTS, scope guards, baselines, and backend freezes remain intact; the code scope must be clarified and P0 completed first, and new plans cannot be used to secretly bypass protection. Earlier QML build/entry/automatic smoke passes do not represent underlying, full interaction, or complete 2.0.0 acceptance.
 
-分支为 `codex/ui-qml-migration-20260925`，起点 main `df41580`（标签 `checkpoint/pre-ui-qml-migration-20260925`）。
-当前目录是该分支的主 checkout，不是 managed linked worktree；未合并 main、未推送、未发布，旧 Win32 UI 未删除。
-R5.3 旧性能、采集、导出及 unit 记录保留用于归因，不冒充新候选通过；旧程序在复跑中也存在性能漂移，尚不能把历史差值全部归因于新代码。1.4.4 正式包和 main 保留为回归锚点，当前开发版正确性仍需实证。
+The branch is `codex/ui-qml-migration-20260925`, starting point main `df41580`(Label `checkpoint/pre-ui-qml-migration-20260925`). 
+The current directory is the main checkout of this branch, not the managed linked worktree; main is not merged, not pushed, not published, and the old Win32 UI is not deleted.
+R5.3 old performance, capture, export and unit records are retained for attribution and are not passed as new candidates; old programs also have performance drift during re-runs, and it is not yet possible to attribute all historical differences to the new code. 1.4.4 The official package and main are reserved as regression anchor points, and the correctness of the current development version still needs to be verified.
 
-## 正式版 1.4.4 已发布（2026-09-22）
+## The official version 1.4.4 has been released (2026-09-22)
 
-`v1.4.4` 已推送到 GitHub 并作为 latest 发布：源码提交 `6851c27`，
-https://github.com/Likely7/Veyra-NRVideo/releases/tag/v1.4.4 。
-便携包 472478966 字节 / SHA256 `BFF5149B55F8665FEBEAECEEE421956DF72370FA56515A013EE6ABBD45B8878B`，
-对应源码 215437386 字节 / SHA256 `7D3A8EFED76422EAB536D714221F579F1478921B927149FBB5ADFFA8635C53BA`；
-发布 EXE SHA256 `92AC81B14AB050895B33FD2A822C179F65C4A42BD89C6C00772B89C5684D7121`，
-与用户已验收的 test6 包一致。便携冒烟 7/7 PASS，受影响 UI 门槛全过；README 更新日志只保留 1.4.4
-（介绍/功能表/使用教程保留；首次改写误删，已在 `b5821cc` 找回）。
-完整步骤、失败记录与遗留见 [1.4.4 发布执行记录](../releases/RELEASE_1.4.4_EXECUTION.md)。
+`v1.4.4` Pushed to GitHub and published as latest: source code submission `6851c27`, 
+https://github.com/Likely7/Veyra-NRVideo/releases/tag/v1.4.4. 
+Carrying case 472478966 bytes / SHA256 `BFF5149B55F8665FEBEAECEEE421956DF72370FA56515A013EE6ABBD45B8878B`, 
+Corresponding source code 215437386 bytes / SHA256 `7D3A8EFED76422EAB536D714221F579F1478921B927149FBB5ADFFA8635C53BA`; 
+Publish EXE SHA256 `92AC81B14AB050895B33FD2A822C179F65C4A42BD89C6C00772B89C5684D7121`, 
+It is consistent with the test6 package that has been accepted by the user. Portable Smoke 7/7 PASS, all affected UI thresholds have been passed; the README update log only retains 1.4.4
+(Introduction/menu/tutorials are retained; deleted by mistake after rewriting for the first time, already in `b5821cc` retrieve).
+For complete steps, failure records and legacy see [1.4.4 Release execution records](../releases/RELEASE_1.4.4_EXECUTION.md). 
 
-## 1.4.4 test6：UI 修复重构建（2026-09-22）
+## 1.4.4 test6: UI repair and reconstruction (2026-09-22)
 
-test5 反馈的两处 UI 问题已修复并重构建：`严格补帧节奏` 之前不在帧生成页的 final layout 里
-（保留创建坐标 `y=190`，与上下两行实测重叠 4/12 dip），现已按 8 dip 节奏独占 `y=370` 一行；
-面板滚动改为在输入消息内提交整帧重绘（`RDW_UPDATENOW`）+ 视口外行虚拟化，滚动瞬间抓屏与
-稳定帧差值 4263→0 像素。补帧调度逻辑未改。新增 `veyra_settings_layout_tests`；受影响
-UI 门槛全过。产物 `E:\项目\Veyra\test-packages\1.4.4\Veyra-1.4.4-test6`
-（`veyra.exe` SHA256 `92AC81B14AB050895B33FD2A822C179F65C4A42BD89C6C00772B89C5684D7121`）。
-**未推送、未发布。** 详见 [WORKLOG](../../WORKLOG.md) 顶部。
+Two UI issues reported by test5 have been fixed and rebuilt:`Strict frame generation rhythm` It was not in the final layout of the frame generation page before.
+(Keep creation coordinates `y=190`, overlapping with the measured 4/12 dip of the upper and lower rows), now exclusive to the 8 dip rhythm `y=370` one line;
+Panel scrolling instead commits a full frame redraw within the input message (`RDW_UPDATENOW`)+ Layer virtualization of viewport, instant screen capture and
+Stable frame difference 4263→0 pixels. The frame generation scheduling logic has not changed. New `veyra_settings_layout_tests`; affected
+All UI thresholds have been passed. product `E:\项目\Veyra\test-packages\1.4.4\Veyra-1.4.4-test6`
+ (`veyra.exe` SHA256 `92AC81B14AB050895B33FD2A822C179F65C4A42BD89C6C00772B89C5684D7121`). 
+**Not pushed, not published. ** See [WORKLOG for details](../../WORKLOG.md) top.
 
-## 最新入口：统一修复计划（2026-09-22）
+## Latest entry: Unified Restoration Plan (2026-09-22)
 
-分支 `codex/fg-independent-repair-20260922`（存档 `checkpoint/pre-fg-independent-repair-20260922`）。
-已实施并短测的 FG 修复见 [执行记录](../reports/FG_INDEPENDENT_REPAIR_EXECUTION_2026-09-22.md)：
-XeSS 真实源周期提示、有界跳帧保留历史、DLSS 超预算对改 2X 组、显示帧统计；
-X2/X3 已撤回。[统一修复计划](../plans/UNIFIED_REPAIR_PLAN_2026-09-22.md) 第 1–9 批已实施（标签
-`checkpoint/plan-b9-done-20260922`），结果、XeSS 复跑排查（时段差异，非回归）、
-直写 upload 堆的实测否决与专业模式延迟实测见
-[执行记录](../reports/UNIFIED_REPAIR_EXECUTION_2026-09-22.md)；
-依据为 [全软件清扫](../reports/WHOLE_SOFTWARE_SWEEP_2026-09-22.md) 与
-[采集延迟复查](../reports/CAPTURE_LATENCY_REVIEW_2026-09-22.md)。运行入口
-`E:/项目/Veyra/tests/fg-independent-repair-20260922/app/veyra.exe`（staging，非便携包）。
-长测、实卡、肉眼验收由用户执行；未合并 main、未推送、未发布。下文为历史状态。
+branch `codex/fg-independent-repair-20260922`(Archived `checkpoint/pre-fg-independent-repair-20260922`). 
+The implemented and short-tested FG fixes can be found in [Execution Record](../reports/FG_INDEPENDENT_REPAIR_EXECUTION_2026-09-22.md): 
+XeSS real source cycle prompts, bounded frame skipping history, DLSS over-budget modification 2X group, display frame statistics;
+X2/X3 withdrawn. [Unified Restoration Plan](../plans/UNIFIED_REPAIR_PLAN_2026-09-22.md) Batch 1–9 implemented (tag
+`checkpoint/plan-b9-done-20260922`), results, XeSS rerun investigation (time period difference, non-regression),
+See the measured rejection of the direct write upload heap and the measured delay in professional mode.
+[Execution record](../reports/UNIFIED_REPAIR_EXECUTION_2026-09-22.md); 
+Based on [full software cleaning](../reports/WHOLE_SOFTWARE_SWEEP_2026-09-22.md) and
+[ capture delayed review](../reports/CAPTURE_LATENCY_REVIEW_2026-09-22.md). Run entry
+`E:/项目/Veyra/tests/fg-independent-repair-20260922/app/veyra.exe`(staging, non-carrying case).
+Long-term testing, actual card, and visual acceptance are performed by users; main is not merged, not pushed, and not released. The following is a historical status.
 
-## 最新结果：有界修复收尾（2026-09-22）
+## Latest results: Bounded restoration ending (2026-09-22)
 
-本轮已完成有限范围的实施与验收；下节“只出方案”为历史记录。
-开工存档 `7724ea8` / `checkpoint/pre-bounded-repair-20260922`，
-当前分支 `codex/bounded-full-chain-20260922`。
-保留修复：HDR 查询状态按显示器隔离 `f718c02`，采集格式身份恢复及协商核对
-`7fe6201`，分别有 `checkpoint/hdr-target-state-20260922` 和
-`checkpoint/capture-format-contract-20260922`；此前 P010 上传优化继续保留。
-完整证据见 [有界修复执行记录](../reports/BOUNDED_REPAIR_EXECUTION_2026-09-22.md)。
+This round has completed a limited range of implementation and acceptance; the next section "Only Plans" is a historical record.
+Start of construction archive `7724ea8` / `checkpoint/pre-bounded-repair-20260922`, 
+current branch `codex/bounded-full-chain-20260922`. 
+Preserve fix: HDR query status isolated by display `f718c02`, capture format identity recovery and negotiation verification
+`7fe6201`, respectively `checkpoint/hdr-target-state-20260922` and
+`checkpoint/capture-format-contract-20260922`;The previous P010 upload optimization will continue to be retained.
+For complete evidence, see [Bounded Repair Execution Record](../reports/BOUNDED_REPAIR_EXECUTION_2026-09-22.md). 
 
-产品构建、相关 UI/字幕/颜色/预设、后端切换、暂停 seek、实卡格式重连通过。
-独立的运动矩形诊断在 DLSS 6X 位置误差门槛失败，已记录，不能列入通过项。
-RTX5070 原生视频+NR：DLSS2 末段约120提交/s，DLSS6约287但P99仍16.79ms；
-真超分+NR：DLSS6约148提交/s，XeSS4约40源提交/s。均为有界追踪末段，
-不是整段均值或物理屏幕FPS，也没有同期旧版A/B证明本轮性能收益。
+Product construction, related UI/subtitles/colors/presets, backend switching, seek pause, and real card format reconnection passed.
+The independent motion rectangle diagnostic failed the DLSS 6X position error threshold and was logged as a pass.
+RTX5070 native video + NR: DLSS2 last section is about 120 submissions/s, DLSS6 is about 287 but P99 is still 16.79ms;
+True super resolution +NR: about 148 commits/s for DLSS6 and about 40 source commits/s for XeSS4. They are all bounded tracking end stages,
+It is not the average or physical screen FPS for the entire period, nor is there any old version A/B of the same period to prove the performance gains of this round.
 
-高倍率不均匀、欠速闪烁、间歇卡顿及历史 XeSS 重负载倒退仍未解决。
-本轮没有新的产品调度改动；查过 Intel/Magpie 合同后未确认可靠的新修复点，
-按用户要求停止无依据的性能尝试，既不宣称全是硬件瓶颈，也不宣称全部修好。
-未重新验收的设备/功能及未交付项见总台账。本机开发运行入口：
-`E:/项目/Veyra/tests/bounded-repair-20260922/app/veyra.exe`，依赖本机链接，非便携包。
-本轮没有打包、合并 main、推送或发布；关机由最终交接执行。
+High rate unevenness, underspeed flickering, intermittent stutter, and historical XeSS regression under heavy load are still unresolved.
+There are no new product scheduling changes in this round; no reliable new fix points have been confirmed after checking the Intel/Magpie contract.
+Conduct unfounded performance experiments based on user requirements, neither claiming that all are hardware bottlenecks nor claiming that all have been fixed.
+Equipment/functions that have not been re-accepted and items that have not been delivered are shown in the general ledger. Local development and running entrance:
+`E:/项目/Veyra/tests/bounded-repair-20260922/app/veyra.exe`, relies on native links, non-portable packages.
+There is no packaging, main merging, pushing or publishing in this round; shutdown is performed by the final handover.
 
-## 当前任务：全链路回归复核，只出方案（2026-09-22）
+## Current task: Full link regression review, only plan (2026-09-22)
 
-完整问题入口：[全软件问题台账及历史 DLSS/XeSS 专项](../reports/WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md)。
-历史 DLSS 6X 的高提交率/长空档、真超分+NR 下 XeSS 4X 相对 1.4.3 的源连续性倒退
-仍未解决，列为第一优先级；最新采集日志不取代这些问题。台账同时列出其他模块的
-未解决项、代码/功能缺口、已有修复的实机验收边界和暂缓项，不把它们一概标成新 bug。
+Complete problem entrance: [Full software problem ledger and history DLSS/XeSS special project](../reports/WHOLE_PRODUCT_ISSUE_LEDGER_2026-09-22.md). 
+History The high commit rate/long gap of DLSS 6X and the regression of source continuity of XeSS 4X relative to 1.4.3 under true super resolution +NR
+Remaining unresolved and listed as first priority; the latest capture log does not supersede these issues. The ledger also lists other modules’
+Unresolved items, code/feature gaps, fixed machine acceptance boundaries, and suspended items are not all marked as new bugs.
 
-最新入口：[卡顿、闪烁与采集清晰度全链路方案](../plans/FULL_CHAIN_REGRESSION_REPAIR_PLAN_2026-09-22.md)。
-当前开发分支 `codex/5090-capture-fg-20260921`，HEAD `edfd886`，仍在
-`E:/项目/Veyra/worktrees/playback-nr-20260920`。下方分支名和“下一步”属于历史状态。
+Latest entry: [stutter, flicker and capture resolution full link solution](../plans/FULL_CHAIN_REGRESSION_REPAIR_PLAN_2026-09-22.md). 
+Current development branch `codex/5090-capture-fg-20260921`, HEAD `edfd886`, still
+`E:/项目/Veyra/worktrees/playback-nr-20260920`. The branch name and "next step" below belong to the historical status.
 
-新用户日志的 8 次图初始化均关闭 SR/NR/FG/NVOF；4K30 P010 有约 1.18/1.31 秒
-真实回调来帧间隔。上游停供、应用回调阻塞与线程调度仍未区分，不能归因于补帧。
-另确认采集最近打开只持有数字格式索引、默认重连帧率核对缺失的合同风险；
-日志中有手动改模式，不能称用户已遭静默降级。采集色度/最终缩放路径差异单独验清晰度。
+8 graph initializations for new user logs with SR/NR/FG/NVOF turned off; 4K30 P010 has ~1.18/1.31 seconds
+Real callback to frame interval. Upstream supply outage, application callback blocking and thread scheduling are still not distinguished and cannot be attributed to frame generation.
+Also confirm that the capture recently opened only holds the digital format index and default reconnection frame rate to check the missing contract risk;
+There is a manual change mode in the log, so it cannot be said that the user has been silently downgraded. capture Chroma/Final Scale Path Difference separates sharpness.
 
-用户要求先排查和写方案，本轮未新增产品代码或运行测试。既有未提交 HDR 查询
-三态候选仅构建未运行，SDR 呈现资源测试通过不等于用户欠速闪烁通过。
-“约 15 秒”不作为固定计时器假设；DLSS/XeSS 从 2X 到各自最高倍率一起覆盖。
-已失败的扩队列、固定等待、拆 owner、重叠、全局取消 admission 等未列为新施工项。
-没有新增包、提交、合并、推送或发布；用户实际闪烁和间歇卡顿仍未解决。
+Users requested that the solution be checked and written first, and no product code or tests were added in this round. Existing unsubmitted HDR query
+The tri-state candidate is only built but not run, and the SDR rendering resource test pass does not equal the user under-speed flash pass.
+"About 15 seconds" is not assumed as a fixed timer; DLSS/XeSS are covered together from 2X to their respective highest magnifications.
+Failed queue expansion, fixed waiting, owner splitting, overlap, global admission cancellation, etc. are not listed as new construction items.
+There are no new packages, commits, merges, pushes, or releases; actual user flickering and intermittent stutter remain unresolved.
 
-## 最新实修：5090 P010 采集反馈（2026-09-21）
+## Latest practice: 5090 P010 capture feedback (2026-09-21)
 
-工作分支 `codex/5090-capture-fg-20260921`，开工存档 `3953bff`。
-已去掉 CPU P010/P016 上传前的冗余转换/复制；本机两轮 P010 上传中位耗时
-约 2.4ms 降至 0.93–0.98ms，18 项实际 GPU 像素输出与基线完全一致，HDR
-颜色测试及 DLSS 呈现资源回归通过。不改变画质、倍率或增加等待。
-这不是 5090 整链路帧率验收；15 秒卡顿、欠速闪烁、高倍率不均匀仍未解决。
-实测工况、范围和证据见 [5090 采集修复记录](../reports/RTX5090_CAPTURE_FG_REPAIR_2026-09-21.md)。
-未更新既有便携包；本轮仅本地构建，无合并、推送或发布。
+working branch `codex/5090-capture-fg-20260921`, start archive `3953bff`. 
+The redundant conversion/copy before CPU P010/P016 upload has been removed; the median time consumption of the two rounds of P010 upload on this machine
+~2.4ms down to 0.93–0.98ms, 18 Actual GPU Pixel Outputs Exactly Same as Baseline, HDR
+Color test and DLSS rendering resource regression passed. Does not change image quality, magnification or increase wait.
+This is not 5090 whole link frame rate acceptance; 15 seconds of stutter, underspeed flickering, and high magnification unevenness have not yet been resolved.
+For the actual measured working conditions, scope and evidence, see [5090 capture repair record](../reports/RTX5090_CAPTURE_FG_REPAIR_2026-09-21.md). 
+Existing portable packages have not been updated; this round is only local builds, no merges, pushes or releases.
 
-## 当前执行入口（2026-09-21，链路复核后）
+## Current execution entry (2026-09-21, after link review)
 
-1.4.3 之后的完整修复、回退、诊断和未完成项总账见
-[POST_1_4_3_REPAIR_LEDGER_2026-09-21](../reports/POST_1_4_3_REPAIR_LEDGER_2026-09-21.md)。
+1.A complete ledger of fixes, rollbacks, diagnostics and outstanding items after 4.3 can be found in
+[POST_1_4_3_REPAIR_LEDGER_2026-09-21](../reports/POST_1_4_3_REPAIR_LEDGER_2026-09-21.md). 
 
-此前研究方案：[DLSS / XeSS 补帧执行与呈现重构](../plans/FG_RUNTIME_REPAIR_PLAN_2026-09-21.md)。
-基于 `b69d22c`、固定 Magpie 源码、Intel SDK 合同和既有测试；本轮仅更新文档，
-未实施重构、未运行新性能测试。方案覆盖 2X、DLSS 最高 6X 与 XeSS 最高 4X，
-先核对资源和线程合同，只修有证据的时间/准入或资源错误；不再把关键路径重叠列为默认待办。当前不能承诺
-所有硬件与负载有 90% 成功率；高倍率稳定性和 30/40 本轮实卡验收仍未完成。
+Previous research plan: [DLSS/XeSS frame generation execution and presentation reconstruction](../plans/FG_RUNTIME_REPAIR_PLAN_2026-09-21.md). 
+based on `b69d22c`, fixed Magpie source code, Intel SDK contract and existing tests; this round only updates the documentation,
+No refactoring was implemented, no new performance tests were run. The plan covers 2X, DLSS up to 6X and XeSS up to 4X,
+Check resource and thread contracts first, and only fix proven time/admission or resource errors; no longer list critical path overlaps as default to-dos. Unable to commit at the moment
+All hardware and loads have a 90% success rate; high rate stability and 30/40 actual card acceptance for this round have not yet been completed.
 
-本轮另生成两个 1.4.4 XeSS A/B 测试包：当前 XeSS 与仅恢复 1.4.3 XeSS
-实现的对照包。两包都保留同一 1.4.4 其他修复，短测均能进入 XeSS 4X；
-路径、差异和限制见 [1.4.4 XeSS A/B 对照](../reports/XESS_1_4_4_AB_COMPARE_2026-09-21.md)。
+Two additional 1.4.4 XeSS A/B test packages are generated this round: current XeSS and recovery-only 1.4.3 XeSS
+Implemented control package. Both packages retain the same 1.4.4 other fixes, and both short tests can enter XeSS 4X;
+Paths, differences and limitations are found in [1.4.4 XeSS A/B Comparison](../reports/XESS_1_4_4_AB_COMPARE_2026-09-21.md). 
 
-继续优化前先查 [实验索引与重试约束](../reports/FG_EXPERIMENT_INDEX_2026-09-21.md)：
-区分已删除的失败实验、默认关闭的未验收候选和只读诊断，禁止无新证据重复已失败方案。
-已同步并复核 [Magpie 最新 experimental 源码](../reports/MAGPIE_SCHEDULING_SOURCE_AUDIT_2026-09-21.md)：
-上游仍为3841698；其DLSS最高4X且逐生成帧等待，XeSS包含时间戳改写和独立队列交接，不能直接推断性能更好。
+Before continuing to optimize, check [Experimental Index and Retry Constraints](../reports/FG_EXPERIMENT_INDEX_2026-09-21.md): 
+Distinguish between deleted failed experiments, non-acceptance candidates that are closed by default, and read-only diagnoses, and it is prohibited to repeat failed solutions without new evidence.
+Synchronized and reviewed [Magpie latest experimental source code](../reports/MAGPIE_SCHEDULING_SOURCE_AUDIT_2026-09-21.md): 
+The upstream is still 3841698; its DLSS is up to 4X and waits for frames to be generated. XeSS includes timestamp rewriting and independent queue handover, so it cannot be directly inferred that the performance is better.
 
-既有执行与其他功能收尾：[补帧稳定性与现有功能收尾](../plans/FG_STABILITY_COMPLETION_PLAN_2026-09-21.md)。
-用户已授权执行；源帧关联诊断已构建并运行，XeSS真实源时间提示候选在120秒测试中保持吞吐收益，
-整段统计仍发现约四分之一的输出间隔短于1ms及约46ms的偶发长间隔；后端/倍率切换回归通过。
-尚未通过完整节奏/画质验收，默认仍关闭。详见
-[本轮诊断与候选](../reports/FG_STABILITY_PROGRESS_2026-09-21.md)。
-新增只读 fence 追踪：重负载保留的351次首帧调度全部在进入时有未完成GPU依赖，
-不能把约8.5ms的前段耗时全部当作无效等待删除；仍需区分队列积压、GPU工作与唤醒。
-诊断版后端切换回归通过，尚无新增已接受的调度优化。
-后续“XeSS仅保留一组待处理”实验降低了突发与帧龄，但源帧吞吐退步，已撤回并重新构建。
-DLSS旧证据复核确认重负载整组空档主要伴随预算拒绝/历史播种；同组GPU耗时也超过60fps预算，
-尚不能归结为纯调度故障或直接取消预算检查。具体数字见WORKLOG最新条目。
-开发工作区为 `E:/项目/Veyra/worktrees/playback-nr-20260920`，
-分支 `codex/fg-stability-20260921`；开工存档 `d2ae8ee`，诊断存档 `0143baf`。
-正式版仍为1.4.3，最新本地交付仍为下述1.4.4beta。
+Existing implementation and other functional closures: [frame generation stability and existing functional closures](../plans/FG_STABILITY_COMPLETION_PLAN_2026-09-21.md). 
+User authorized to execute; source frame correlation diagnostics built and run, XeSS true source time prompt candidate maintains throughput gains in 120 second test,
+The entire statistics still found that about a quarter of the output intervals are shorter than 1ms and occasional long intervals of about 46ms; the backend/magnification switching regression passes.
+It has not passed full rhythm/image quality acceptance and is still turned off by default. See details
+[This round of diagnosis and candidates](../reports/FG_STABILITY_PROGRESS_2026-09-21.md). 
+Added read-only fence tracing: 351 first frame schedules retained by heavy load all had outstanding GPU dependencies on entry,
+The previous time consumption of about 8.5ms cannot be regarded as invalid and waiting to be deleted; it is still necessary to distinguish between queue backlog, GPU work and wake-up.
+The backend switching regression of the diagnostic version has passed, and there are no new accepted scheduling optimizations.
+The subsequent "XeSS only keeps one group to be processed" experiment reduced the burst and frame age, but the source frame throughput deteriorated and has been withdrawn and rebuilt.
+A review of DLSS old evidence confirmed that the entire group of heavy load gaps was mainly associated with budget rejection/history seeding; the same group of GPUs also exceeded the 60fps budget,
+This cannot yet be chalked up to a pure scheduling glitch or outright cancellation of budget checks. See the latest entry in WORKLOG for specific numbers.
+The development workspace is `E:/项目/Veyra/worktrees/playback-nr-20260920`, 
+branch `codex/fg-stability-20260921`; Start of construction archive `d2ae8ee`, diagnostic archive `0143baf`. 
+The official version is still 1.4.3, and the latest local delivery is still 1.4.4beta as mentioned below.
 
-- **XeSS**：真实1080p到4K超分＋NR＋4X的源帧连续性比1.4.3差；旧版反复
-  关闭补帧，不能直接恢复它并宣称4X修好。果冻感、功耗波动尚未解决。
-- **DLSS**：4X/6X重负载均匀呈现仍未通过；不能将原生4K输入的高FPS套用到真实超分。
-- **输出限制**：默认不限制；XeSS/FSR输出限帧尚未完成。
-- **NR**：防闪默认关闭、部分样本验证通过，快速游戏画质及重负载有待验收；
-  独立降噪未接入，模型风格仍为0/1/2，NR叠层继续暂缓。
-- **UI/字幕/采集**：已有修复和局部回归不撤销；快速滚动、物理跨屏、受影响
-  设备及HDR浮窗观感不得算全面通过。杜比视界新处理继续暂缓。
+- **XeSS**: The source frame continuity from real 1080p to 4K super resolution + NR + 4X is worse than 1.4.3; the old version repeats
+  Turn off frame generation, can't just restore it and claim 4X fixed. The jelly feeling and power consumption fluctuations have not yet been resolved.
+- **DLSS**: 4X/6X heavy load uniform rendering has not yet passed; the high FPS of native 4K input cannot be applied to real super resolution.
+- **Output Limitation**: No limit by default; XeSS/FSR output frame limiting has not yet been completed.
+- **NR**: Anti-flash is turned off by default, some samples have been verified, and fast game image quality and heavy load are subject to acceptance;
+  Independent denoising is not connected, the model style is still 0/1/2, and the NR stacking continues to be suspended.
+- **UI/Subtitles/capture**: Existing fixes and partial regressions are not undone; fast scrolling, physical cross-screen, affected
+  The equipment and HDR floating window look and feel cannot be considered fully passed. The new Dolby Vision processing continues to be on hold.
 
-最新同条件证据见[版本对照](../releases/RELEASE_143_SCHEDULING_COMPARISON_2026-09-21.md)，
-原因与未知项见[链路审查](../reports/FG_PIPELINE_REASSESSMENT_2026-09-21.md)。
-下文按历史顺序保留；“未发现回退”“通过”“最新”等只适用于对应日期和工况，
-与本节冲突时以本节及其引用证据为准。
+For the latest evidence of the same conditions, see [version comparison](../releases/RELEASE_143_SCHEDULING_COMPARISON_2026-09-21.md), 
+Causes and unknowns see [link review](../reports/FG_PIPELINE_REASSESSMENT_2026-09-21.md). 
+The following is kept in historical order; "No rollback found", "Passed", "Latest", etc. are only applicable to the corresponding dates and working conditions.
+In the event of a conflict with this section, this section and the evidence cited shall control.
 
-## 既有交付与历史记录
+## Existing Deliveries and History
 
 2026-09-21 local test package delivered from source checkpoint `f029707`:
 `E:/项目/Veyra/test-packages/1.4.4beta-20260921-nr-followup/`.
@@ -622,75 +622,75 @@ delivered. No general 1.4.3 performance regression established. See
 [evidence and limits](../reports/NR_QUALITY_PERFORMANCE_ACCEPTANCE_2026-09-21.md).
 No new release or main merge.
 
-**2026-09-20：1.4.3 已正式发布为 [GitHub Latest](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v1.4.3)。** 发布源码/标签对应 `3b4570e`，正确修复已整合至 main；正式便携包七项检查、120 个载荷校验、对应源码 856 个文件校验及四项远端资产哈希核对通过。用户最新测试包与正式 EXE 完全相同。固定 6X 均匀呈现及未定因设备反馈仍按下方边界处理。发布记录见 [RELEASE_1.4.3_EXECUTION.md](../releases/RELEASE_1.4.3_EXECUTION.md)。
+**2026-09-20: 1.4.3 has been officially released as [GitHub Latest](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v1.4.3). ** Publish source code/tag correspondence `3b4570e`, the correct fix has been integrated into main; the official portable package has passed seven inspections, 120 payload verifications, 856 file verifications of the corresponding source code, and four remote asset hash verifications. The latest user test package is exactly the same as the official EXE. Fixed 6X uniform rendering and undetermined device feedback still being handled at the bottom boundary. For the release record, see [RELEASE_1.4.3_EXECUTION.md](../releases/RELEASE_1.4.3_EXECUTION.md). 
 
-2026-09-20：用户验收最新 1.4.3 测试包并授权正式发布。当前发布工作包含截至 `139db25` 的产品修复及远端中文 README 精简，分支审计与正式构建/发布结果统一记录在 [1.4.3 发布执行记录](../releases/RELEASE_1.4.3_EXECUTION.md)。下方“仅本地/未发布”语句均为历史阶段记录；固定 6X 均匀呈现仍未解决，不随正式版发布改为通过。
+2026-09-20: Users accepted the latest 1.4.3 test package and authorized its official release. The current published work includes as of `139db25` Product repairs and remote Chinese README simplification, branch audit and formal build/release results are uniformly recorded in [1.4.3 Release execution record](../releases/RELEASE_1.4.3_EXECUTION.md). The "local only/unreleased" statements below are all historical stage records; fixed 6X uniform rendering has not yet been resolved, and will not be released with the official version and will be changed to pass.
 
-2026-09-20 后续修复：设置数值草稿、羽化刷新递归通知和单项还原已修正；跨屏 DPI 字体/布局刷新合并到异步 UI 消息，避免 SetWindowPos 内重复布局。DLSS 6X / XeSS 4X 合成 DPI 切换与设置回归通过。本机仅一个物理显示器，不能宣称真实双屏卡死已验证消除。新本地包目录 `E:/项目/Veyra/test-packages/1.4.3-20260920-display-fix/`，验收见窗口修复文档。本轮不改变补帧调度。
+2026-09-20 Subsequent fixes: Set value draft, feather refresh recursive notification and single item restore have been corrected; cross-screen DPI font/layout refresh is merged into asynchronous UI messages to avoid repeated layout within SetWindowPos. DLSS 6X / XeSS 4X synthetic DPI switching and settings regression passed. This machine only has one physical display, so it cannot be claimed that the real dual-screen freeze has been verified and eliminated. New local package directory `E:/项目/Veyra/test-packages/1.4.3-20260920-display-fix/`, see window repair documentation for acceptance. The frame generation schedule is not changed in this round.
 
-2026-09-20 窗口边角拖动崩溃已定位为 UI 回调栈耗尽，拆分 AppShell / SettingsWindow 的重型消息处理后，本机真实鼠标拖动、采集、DLSS 6X / XeSS 4X 缩放和合成 DPI 回归通过。新版测试包输出到 `E:/项目/Veyra/test-packages/1.4.3-20260920-resize-fix/`；下方 final 目录为旧包。本轮不修改补帧调度，固定 6X 均匀呈现仍未解决。见 [窗口缩放修复](../reports/WINDOW_RESIZE_REPAIR_2026-09-20.md)。
+2026-09-20 Window corner drag crash has been pinned to UI callback stack exhaustion, native real mouse dragging, capture, DLSS 6X/XeSS 4X scaling and synthetic DPI regression after splitting heavy message handling of AppShell/SettingsWindow. The new version of the test package is output to `E:/项目/Veyra/test-packages/1.4.3-20260920-resize-fix/`;The final directory below is the old package. The frame generation schedule is not modified in this round, and the fixed 6X uniform rendering is still unresolved. See [Window scaling fixes](../reports/WINDOW_RESIZE_REPAIR_2026-09-20.md). 
 
-2026-09-20 用户决定暂止优化，交付重新构建的 1.4.3 本地测试包。基于 `d60ec88`，产品代码保持 `7a3dfae`，失败实验均回退；固定 6X 均匀呈现问题仍未解决。最新包位于 `E:/项目/Veyra/test-packages/1.4.3-20260920-final/`，构建、CPU/UI 回归及便携包七项运行检查通过。未推送或发布 GitHub；此前“目标继续”和“未打包”是历史状态。
+2026-09-20 The user decided to suspend optimization and deliver a rebuilt 1.4.3 local test package. based on `d60ec88`, the product code remains `7a3dfae`, all failed experiments are rolled back; the fixed 6X uniform rendering problem remains unresolved. The latest package is located at `E:/项目/Veyra/test-packages/1.4.3-20260920-final/`, the seven running checks of build, CPU/UI regression and portable package passed. Not pushed or published to GitHub; previous "Target continued" and "Unpacked" were historical statuses.
 
-2026-09-20 最新约束与实验：跳过 NR 优化，不增加等待，不自动降档。`7a3dfae` 保留用户所选倍率，`55e0bdd` 撤回不安全的共享状态回读。新增整组耗时预测、取消重复清屏、光流历史直接复制三项对照均未证明显著改善，已全部回退；固定 6X 本轮留存窗口约 298–303 提交/s，仍有约 17ms 空档，**尚未修好**。详见 [非 NR 实验记录](../reports/FG_NON_NR_EXPERIMENTS_2026-09-20.md)。下文自动 4X 结果仅是历史，已不代表当前行为。
+2026-09-20 Latest constraints and experiments: skip NR optimization, do not increase waiting, and do not automatically downshift.`7a3dfae` Keep the user selected magnification,`55e0bdd` Unsafe shared state readbacks are withdrawn. The three new comparisons of adding the entire set of time-consuming predictions, canceling repeated screen clearing, and direct copying of optical flow history have not proven significant improvement, and have all been rolled back; the fixed 6X current round retention window is about 298–303 submissions/s, and there is still about 17ms gap, which has not been fixed yet**. For details, see [Non-NR Experiment Records](../reports/FG_NON_NR_EXPERIMENTS_2026-09-20.md). The automatic 4X results below are historical only and do not represent current behavior.
 
-最新恢复修正：预算不足时在当前原帧完成可承受的单次预热，避免下一组再次只出原帧。固定 6X 同参数约 280 提交/s，仍有约 15ms 空档，尚未完成均匀呈现修复。126 项 CPU 检查、2X/6X GPU 恢复检查、生命周期、主程序启动和 XeSS 2X 短测通过。详情见本轮部分验收文档，不能用降档结果替代固定 6X 验收。
+The latest recovery correction: when the budget is insufficient, a single warm-up can be completed on the current original frame to prevent the next group from producing only the original frame again. Fixed 6X with the same parameters, about 280 submissions/s, there is still about 15ms gap, and the uniform rendering repair has not yet been completed. 126 CPU checks, 2X/6X GPU recovery checks, lifecycle, main program startup and XeSS 2X short test passed. See the partial acceptance document of this round for details. The downshift results cannot be used to replace the fixed 6X acceptance.
 
-更新：2026-09-20。发布状态与开发状态分别记录，历史计划不代表当前验收。
+Updated: 2026-09-20. Release status and development status are recorded separately, and historical plans do not represent current acceptance.
 
-最新固定 6X 调查：同一 p001.mp4、RTX5070、NR 开启、4K 目标，首帧截止时间与排队成本修正后，固定 6X 末尾留存窗口约 265 提交/s，但仍有 15-17ms 空档，**尚未通过均匀呈现验收**。2X 仍稳定 120；请求 6X 自动回退实际 4X 时稳定 240，此结果不能代替固定 6X 修复。关闭 NR 的诊断对照固定 6X 可达稳定 360，不作为用户解决方案。121 项 CPU 检查及 GPU 恢复/倍率检查通过，详见 [本轮部分验收](../reports/FG_CADENCE_REPAIR_ACCEPTANCE_2026-09-20.md)。仅本地构建，未打包或发布。
+Latest fixed 6X survey: same p001.mp4, RTX5070, NR on, 4K target, after first frame deadline and queuing cost correction, the fixed 6X end retention window is about 265 submissions/s, but there is still a 15-17ms gap, **has not yet passed the uniform rendering acceptance**. 2X is still stable at 120; requesting 6X automatically falls back to a stable 240 at actual 4X, this result is not a substitute for a fixed 6X fix. Turning off NR's diagnostic control fixation 6X up to stable 360 is not available as a user solution. 121 CPU checks and GPU recovery/multiply checks passed. For details, please see [Partial Acceptance of this Round]](../reports/FG_CADENCE_REPAIR_ACCEPTANCE_2026-09-20.md). Only built locally, not packaged or released.
 
-最新节奏调查：已存档 `b2c3d0e` / `checkpoint/pre-fg-cadence-audit-20260920`，在 `codex/fg-cadence-audit-20260920` 复测相同实卡参数。关闭逐帧文件日志后仍约 194 提交/s，末尾 8.07 秒内 90 次间隔超过 16.667ms，478 批中 233 批只呈现原帧，直接记录到 114 次拒绝后预热。确认提交节奏断续，尚未修复；PresentMon 权限不足，未测物理显示。见 [节奏调查](../reports/FG_CADENCE_AUDIT_2026-09-20.md)。
+Latest Rhythm Survey: Archived `b2c3d0e` / `checkpoint/pre-fg-cadence-audit-20260920`,exist `codex/fg-cadence-audit-20260920` Retest the same real card parameters. After turning off the frame-by-frame file log, there are still about 194 submissions/s, and the interval between 90 times in the last 8.07 seconds exceeds 16.667ms. 233 of the 478 batches only present the original frame, and 114 rejections are directly recorded after warm-up. The confirmation submission rhythm is intermittent and has not yet been fixed; PresentMon has insufficient permissions and physical display has not been tested. See [Rhythm Survey](../reports/FG_CADENCE_AUDIT_2026-09-20.md). 
 
-最新 DLSS 恢复修复：`codex/dlss-recovery-20260920` 从 `c8a3828` 隔离，将无有效 A/B 历史时的整组 MFG 重置改为单次完整预热，按实际预热成本判定预算，新增未执行重置候选计数。主程序构建、105 项 CPU 调度检查和 RTX5070 的 1080p NR+DLSS 2X/4X/6X 恢复检查通过，D3D12 错误为 0。用户关闭程序后，实卡 1440p60 NV12、NR＋DLSS SR 到 4K＋6X 各 120 秒对照：提交率 202.57→204.10/s，预热调用减少但主要吞吐限制未解决；关闭测试预算拒绝反而降到 184.76/s，采集丢帧及生成过期增加。未达到稳定 6X，不能宣称已修好。未覆盖用户便携包、未发布。见 [恢复修复记录](../reports/DLSS_RECOVERY_REPAIR_2026-09-20.md)。
+Latest DLSS recovery fixes:`codex/dlss-recovery-20260920` from `c8a3828` Isolate, change the reset of the entire MFG group when there is no valid A/B history to a single complete preheating, determine the budget based on the actual preheating cost, and add a count of unexecuted reset candidates. Main program build, 105 CPU scheduling checks and 1080p NR+DLSS 2X/4X/6X recovery checks for RTX5070 passed with 0 D3D12 errors. After the user closes the program, the real card 1440p60 NV12, NR+DLSS SR to 4K+6X are compared for 120 seconds each: the submission rate is 202.57→204.10/s, the preheating call is reduced but the main throughput limit is not resolved; the test budget rejection is turned off but dropped to 184.76/s, and capture dropped frames and generation expiration are increased. Has not reached stable 6X and cannot be declared fixed. Not covered by user carrying case, not released. See [Restore Repair Record](../reports/DLSS_RECOVERY_REPAIR_2026-09-20.md). 
 
-最新切换修复（09-20 最终回归）：`codex/fg-backend-switch-20260919` 修正 XeSS 旧倍率缓存、UI 请求拒绝、失败回退及异步准备帧的 XeLL 标记周期。RTX5070 引擎/真实下拉切换、失败注入、拖动/重置/缩放回归通过。YUY2 50fps 合成输入 2X/4X 有生成输出，1:1 单像素测试未发现额外模糊；用户所述观感及与 PotPlayer 的差异仍缺同条件对照，不能宣称解决。详见 [切换修复记录](../reports/FG_BACKEND_SWITCH_REPAIR_2026-09-19.md)。仅本地编译，未更新用户便携包或发布。
+Latest switching fixes (final return on 09-20):`codex/fg-backend-switch-20260919` Fixed XeSS old rate caching, UI request rejection, failback, and XeLL marking period for asynchronous prepare frames. RTX5070 engine/real drop-down switching, fail injection, drag/reset/zoom regression passed. YUY2 50fps synthetic input 2X/4X has generated output, and the 1:1 single-pixel test found no additional blur; the user's perception and differences with PotPlayer still lack the same conditions and cannot be claimed to be resolved. For details, see [Switch Repair Record](../reports/FG_BACKEND_SWITCH_REPAIR_2026-09-19.md). Compiled locally only, no user portable packages or releases have been updated.
 
-最新补充修复：`codex/seven-audit-20260919` 基于 `80f7dc4` 完成七项独立审查修复，涵盖压缩采集参考链/帧身份/PTS、FFmpeg EAGAIN 重送、D3D11 引用释放及字幕布局/缓存；同时修正构建依赖编码和字幕设置编译类型问题。干净构建、H.264/HEVC 软件及硬解、4K 文件、字幕像素、时序回归和主程序启动检查通过。实际采集卡队列与 GC573/GC551 未验收，详见 [七项修复报告](../reports/SEVEN_AUDIT_REPAIR_2026-09-19.md)。此前 DLSS/XeSS 调度修复保留；本轮仅本地，未打包或发布。
+Latest additional fixes:`codex/seven-audit-20260919` based on `80f7dc4` Completed seven independent review fixes, covering compressed capture reference chain/frame identity/PTS, FFmpeg EAGAIN retransmission, D3D11 reference release and subtitle layout/caching; also fixed build-dependent encoding and subtitle settings compilation type issues. Clean build, H.264/HEVC software and hardware decoding, 4K files, subtitle pixels, timing regression and main program startup checks passed. The actual capture card queue and GC573/GC551 have not been accepted. For details, please see [Seven Repair Reports]](../reports/SEVEN_AUDIT_REPAIR_2026-09-19.md). Previous DLSS/XeSS scheduling fixes are retained; this round is local only and not packaged or released.
 
-最新本地修复：`codex/fg-scheduling-repair-20260919` 从存档 `5a1931b` 修复 DLSS 暖机预算污染、CPU Present 重复计费、窗口采集期限抖动，以及 XeSS 实时呈现前的额外相位等待。构建和本机持续生成/拥堵恢复测试结果见 [补帧调度验收](../reports/FG_SCHEDULING_ACCEPTANCE_2026-09-19.md)。GC573 53fps 只新增定位诊断，尚无实卡根因与修复证明；5080 功耗、30/40 系和物理显示验收未覆盖。本轮未打包、合并 main、推送或发布。
+Latest local fixes:`codex/fg-scheduling-repair-20260919` from archive `5a1931b` Fixes for DLSS warm-up budget pollution, CPU Present double billing, window capture deadline jitter, and extra phase wait before XeSS live rendering. Build and native continuous generation/congestion recovery test results are available in [ frame generation scheduling acceptance](../reports/FG_SCHEDULING_ACCEPTANCE_2026-09-19.md). GC573 53fps only adds positioning diagnosis, and there is no actual card root cause and repair certificate; 5080 power consumption, 30/40 series and physical display acceptance are not covered. This round has not been packaged, merged into main, pushed or released.
 
-**1.4.2 已正式发布并设为最新版**：[GitHub Release](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v1.4.2)，标签提交274d826。正式包、对应源码和SHA256共四资产已核对远端digest；软件短测、HDR组合与便携包七组检查通过。具体边界与发布后证据见WORKLOG。以下为历史开发记录。
+**1.4.2 has been officially released and set to the latest version**: [GitHub Release](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v1.4.2), tag commit 274d826. A total of four assets, the official package, corresponding source code and SHA256, have been verified by the remote digest; seven groups of software short tests, HDR combinations and portable packages have passed the inspection. See WORKLOG for specific boundaries and post-release evidence. The following are historical development records.
 
-当前任务：用户已授权正式发布 **1.4.2**，整合 RTX Video HDR、帧同步及后续采集/字幕/UI 修复，并修复全屏操作提示残留。新群二维码与用户 HDR 对比照片纳入 README/Release，赞助图保留。正式发布进度、验收与资产以 [1.4.2 发布记录](../releases/RELEASE_1.4.2_EXECUTION.md) 为准，下方“仅本地”“未合并”等均是先前阶段记录。
+Current task: The user has authorized the official release of **1.4.2**, integrating RTX Video HDR, frame synchronization and subsequent capture/subtitle/UI repairs, and repairing the remaining full-screen operation prompts. New group QR codes and user HDR comparison photos are included in README/Release, and sponsored images are retained. Formal release of progress, acceptance and assets with [1.4.2 Release Record](../releases/RELEASE_1.4.2_EXECUTION.md) The "local only" and "not merged" below are all records from previous stages.
 
-最新本地交付准备：`codex/screen-capture-20260919` 汇总此前隔离修复，构建显示版本 1.4.2，新增设备帧率手动协商、恢复专业模式 PS5 入口、修复设置滚动及选框重绘。下方“未打包”等描述为各阶段当时状态，本轮以 [1.4.2 验收记录](../reports/UI_CAPTURE_RATE_1.4.2_2026-09-19.md) 和 WORKLOG 为准。仅本地测试包，无 main 合并、推送或 GitHub Release。
+Latest local delivery preparation:`codex/screen-capture-20260919` Summarizing previous isolation fixes, we build display version 1.4.2, which adds manual device frame rate negotiation, restores professional mode PS5 entry, fixes settings scrolling and marquee redrawing. The descriptions such as "Unpackaged" below are the current status of each stage. This round is based on [1.4.2 Acceptance Record](../reports/UI_CAPTURE_RATE_1.4.2_2026-09-19.md) and WORKLOG shall prevail. Local test package only, no main merge, push or GitHub Release.
 
-## 已发布 1.4.1
+## Released 1.4.1
 
-- RTX 30/40 DLSS 开启、6X 解锁及 3060 初始化/执行卡死修复；用户已反馈测试可用，不代表所有型号和驱动均覆盖。
-- 修复持续播放后的补帧受限、源帧与生成帧调度、采集瞬时停顿；软件 FPS 是提交读数，不是屏幕物理刷新率。
-- MKV 字幕与音轨选择、打开/拖动、设置保存、全屏播放阻止休眠等修复已发布。
-- 导出保留实际编码/封装错误处理，已取消资格门禁与结束逐帧扫描。
-- 原生 HDR 输入保留、HDR 基底增强和 HEVC Main10 导出已存在；这不等于 SDR 转 RTX Video HDR。
-- Dolby/DTS 采集可解码为 PCM；不等于压缩码流直通或 Atmos 对象渲染。圆刚专项探索已收尾；独立诊断工具留在存档分支。
-- Smooth Motion 由 NVIDIA App 管理，用户确认本机可用。Veyra 不修改驱动配置，不把驱动生成帧计入导出。
+- RTX 30/40 DLSS is turned on, 6X unlocked and 3060 initialization/execution stuck repair; users have reported that the test is available, but it does not mean that all models and drivers are covered.
+- Fixed frame generation limitations, source frame and generated frame scheduling, and capture instantaneous pauses after continuous playback; software FPS is a submitted reading, not the physical refresh rate of the screen.
+- Fixes for MKV subtitles and audio track selection, opening/dragling, setting saving, full-screen playback preventing hibernation, etc. have been released.
+- Export preserves actual encoding/encapsulation error handling, disqualification gates and end-of-frame scans.
+- Native HDR input preservation, HDR base enhancement, and HEVC Main10 export are present; this is not equivalent to SDR to RTX Video HDR.
+- Dolby/DTS capture decodes to PCM; not equivalent to compressed stream passthrough or Atmos object rendering. AVerMedia's special exploration has been completed; independent diagnostic tools remain in the archive branch.
+- Smooth Motion is managed by the NVIDIA App and the user confirms that it is available on this machine. Veyra does not modify the driver configuration and does not include driver-generated frames in the export.
 
-发布证据见 [1.4.1 执行记录](../releases/RELEASE_1.4.1_EXECUTION.md)、[更新说明](../releases/RELEASE_NOTES_1.4.1.md)。
+For release evidence, see [1.4.1 Execution Record](../releases/RELEASE_1.4.1_EXECUTION.md), [Update instructions](../releases/RELEASE_NOTES_1.4.1.md). 
 
-## 本轮开发
+## This round of development
 
-新增本地修复（2026-09-19）：[5060、命名调色预设与图形字幕报告](../plans/5060_PRESETS_BITMAP_PLAN_2026-09-18.md)。从 `050811b` 存档后在 `codex/5060-presets-subtitles-20260918` 隔离完成预设按钮重叠/窄窗口布局、命名保存反馈、PGS/DVD/DVB图形字幕显示及状态误分类修正；CPU、实际UI、5070 DLSS2/4/6X和VC-007PRO NR+DLSS4X短测通过。5060日志实际效果全关且输入时间线反复重置，新增原因诊断，**尚未根治或通过该用户实卡验收**。保留可运行构建 `E:/项目/Veyra/build/frame-pacing-20260918/veyra.exe`，未打新包、合并main、推送或发布。
+Added local fixes (2026-09-19): [5060, named color presets and graphics subtitles report](../plans/5060_PRESETS_BITMAP_PLAN_2026-09-18.md). from `050811b` Save after `codex/5060-presets-subtitles-20260918` Isolation completes the preset button overlap/narrow window layout, naming save feedback, PGS/DVD/DVB graphic subtitle display and status misclassification correction; the CPU, actual UI, 5070 DLSS2/4/6X and VC-007PRO NR+DLSS4X passed the short test. The 5060 log effect is fully disabled and the input timeline is repeatedly reset. A new cause diagnosis is added. **It has not yet been cured or passed the user's real card acceptance**. Keep a runnable build `E:/项目/Veyra/build/frame-pacing-20260918/veyra.exe`, no new package, merged into main, pushed or released.
 
-VC-007PRO 1440p60 / 4K30、NR实时+DLSS4X 的同构建对照已完成，各120秒中位软件延迟25.36/40.09ms。追加20秒逐帧短测：原帧观察就绪后等待呈现15.92/29.65ms；2K60自动/最小/驱动默认均实际分配10个allocator缓冲，没有测得缓冲选项带来的有效差异。详见[1440p60与设备缓冲实测](../reports/CAPTURE_1440P60_COMPARISON_2026-09-18.md)，非HDMI到屏幕端延迟，未修改产品调度。
+The same-build comparison of VC-007PRO 1440p60/4K30 and NR real-time + DLSS4X has been completed, with the median software delay of 120 seconds each being 25.36/40.09ms. Additional 20 seconds frame-by-frame short test: 15.92/29.65ms waiting for presentation after original frame observation is ready; 2K60 auto/minimum/driver actually allocate 10 allocator buffers by default, and no effective difference caused by buffer options was measured. For details, see [1440p60 and device buffer measurement](../reports/CAPTURE_1440P60_COMPARISON_2026-09-18.md), non-HDMI to screen side delay, product scheduling has not been modified.
 
-帧同步已在隔离分支 `codex/frame-pacing-20260918` 实现并完成本机短测，基线存档 `6e69eeb`。入口：专业模式 → 运动 → 帧同步，默认关闭；低排队、均匀呈现、Reflex 实验和独立显示同步偏好可保存。无补帧文件测试减少了一帧提前缓存驻留；6X 提交吞吐保持 144fps，未证明显著降延迟或更平滑。Reflex 无补帧时真实调用 NVAPI，开启补帧时明确回退低排队并保留倍率；XeSS 继续由提供方调度。VC-007PRO 4K30 NV12、NR+DLSS4X 已完成四模式各 120 秒实卡测试，详见[采集阶段计时](../reports/CAPTURE_LATENCY_DLSS4X_2026-09-18.md)。屏幕端到端延迟、30/40 实卡、PS5、VRR 未验证，完整原计划尚未全部验收。其他验收见[帧同步报告](../reports/FRAME_PACING_ACCEPTANCE_2026-09-18.md)。未合并 main、推送、发布或更新现有 1.4.2beta 包。
+Frame synchronization is already on the isolation branch `codex/frame-pacing-20260918` Implement and complete local short test and baseline archiving `6e69eeb`. Entrance: Pro Mode → Sports → Frame Sync, off by default; Low Queuing, Even Rendering, Reflex Experimentation and Independent Display Sync preferences can be saved. The no frame generation file test reduced one frame ahead of cache dwell; 6X commit throughput remained at 144fps and did not demonstrate significantly lower latency or smoother performance. Reflex actually calls NVAPI when there is no frame generation. When frame generation is enabled, it explicitly falls back to low queuing and retains the magnification; XeSS continues to be scheduled by the provider. VC-007PRO 4K30 NV12, NR+DLSS4X has completed the 120-second real card test in each of the four modes. For details, please see [capture stage timing]](../reports/CAPTURE_LATENCY_DLSS4X_2026-09-18.md). Screen end-to-end delay, 30/40 real card, PS5, VRR have not been verified, and the complete original plan has not yet been fully accepted. For other acceptances see [Frame Synchronization Report](../reports/FRAME_PACING_ACCEPTANCE_2026-09-18.md). Existing 1.4.2beta packages have not been merged into main, pushed, published or updated.
 
-采集呈现相位优化及原始 1.4.2beta 引擎同参数对照见[延迟优化与历史对比](../reports/CAPTURE_LATENCY_REDUCTION_2026-09-18.md)。保持 4K30 NV12、NR、DLSS4X，不使用换格式或降低倍率解释收益。
+capture presents phase optimization and original 1.4.2beta engine comparison with the same parameters, see [Latency Optimization and Historical Comparison](../reports/CAPTURE_LATENCY_REDUCTION_2026-09-18.md). Keep 4K30 NV12, NR, DLSS4X, and don’t use format changes or magnification reduction to explain the gains.
 
-DLSS / XeSS 双侧长帧调查及后续修复见[调查](../reports/FRAME_STALL_INVESTIGATION_2026-09-18.md)与[修复实测](../reports/FRAME_STALL_REPAIR_2026-09-18.md)。XeSS 改为保留呈现缓冲，三次缩放从丢 9 帧降到 0，代价是小窗口原生 NR 测得约多 2–4ms；另修复过期生成帧先等 GPU、阻挡就绪原帧的问题。DLSS4X 与 XeSS2X 后续各 120 秒均零采集丢帧，DLSS 注入阻塞恢复及 2X/6X/4X 切换通过。不代表全部卡顿已修好：两后端均抓到第 304 帧 NR Evaluate 约 49ms；另一次 DLSS CPU 尾部约 388ms、粉丝 HDR 正常播放约 1.4 秒呈现阻塞仍未根治。保留细分诊断，不更新既有 beta 包。
+DLSS/XeSS bilateral long frame investigation and subsequent repairs see [Investigation](../reports/FRAME_STALL_INVESTIGATION_2026-09-18.md)With [Repair Actual Measurement](../reports/FRAME_STALL_REPAIR_2026-09-18.md). XeSS changed to retain the rendering buffer, and the triple scaling dropped from 9 frames to 0. The cost was that the native NR of the small window was measured to be about 2–4ms longer; it also fixed the problem of expired generated frames waiting for the GPU first, blocking the ready original frame. The subsequent 120 seconds of DLSS4X and XeSS2X were all zero capture dropped frames, DLSS injection blocking recovery and 2X/6X/4X switching passed. It does not mean that all stutter has been fixed: both backends caught the 304th frame and the NR Evaluate was about 49ms; the other time the DLSS CPU tail was about 388ms and the fan HDR normal playback was about 1.4 seconds, showing that the blocking has not been eliminated. Preserve segmentation diagnostics and do not update existing beta packages.
 
-RTX Video HDR 独立改动保留。用户已明确终止 NVIDIA FSR 4.1 实验并要求回退，不再执行此前 FSR4 施工和画质修复计划。
+RTX Video HDR independent changes retained. The user has explicitly terminated the NVIDIA FSR 4.1 experiment and requested a rollback, and will no longer implement the previous FSR4 construction and image quality repair plan.
 
-**最新决定：FSR4 画质不接受，已撤掉实验入口和接入。** 原有 DLSS SR、RTX Video SR、官方 AMD FSR 保留；旧实验预设 mode 6 读取时转为 RTX Video SR 高档，保留其他参数。HDR 在 SDR 显示器预览不执行转换，保留开关旁的真实状态提示。回退构建与检查结果见 WORKLOG。
+**Latest decision: FSR4 image quality is not acceptable, and the experimental entrance and access have been removed. ** The original DLSS SR, RTX Video SR, and official AMD FSR are retained; the old experimental default mode 6 is converted to RTX Video SR high-end when reading, and other parameters are retained. HDR does not perform conversion on the SDR display preview, retaining the actual status prompt next to the switch. See the WORKLOG for rollback build and check results.
 
-- 存档提交 `0e3d4ac`，标签 `checkpoint/pre-video-hdr-fsr41-20260918`。
-- 隔离分支 `codex/video-hdr-20260918`；工作区 `E:/项目/Veyra/worktrees/video-hdr-20260918`。
-- RTX Video HDR 已接入共享图、设置和 Main10 导出；RTX 5070 / 616.56 上 Create/Evaluate、2X/4X/6X、NR+SR+6X、原生 HDR 回归、HDR 导出与缺库 SDR 回退通过。显示器 HDR 当前未开启，实际 HDR 显示、采集卡、PS5 与 RTX 30/40 未执行。
-- HDR 里程碑提交 `3477ed2`；后续隔离分支 `codex/fsr41-nvidia-20260918`，同名外部工作区。
-- NVIDIA FSR 4.1.1 INT8 的 UI、环境变量接入、后端适配、专用测试及构建/打包脚本已回退到 HDR 里程碑前的 FSR 实现。旧日志和外部研究产物只作失败实验记录，不作为当前可用功能。
-- HDR 参数页在 1280x800 窗口已目视检查，滑块数值即时更新。全部测试、限制及本地包说明见 [本地测试记录](../reports/LOCAL_HDR_FSR41_TEST_2026-09-18.md)。
-- 用户授权本地 `1.4.2beta` 内测群包，新增已核验的官方 TrueHDR 原件；未授权 GitHub push/Release 或 Agent 代发。便携包路径、哈希及解压后实测见 WORKLOG。实际 HDR 屏幕和 RTX30/40 HDR 仍待内测。
+- Archive submission `0e3d4ac`,Label `checkpoint/pre-video-hdr-fsr41-20260918`. 
+- Isolate branch `codex/video-hdr-20260918`;Workspace `E:/项目/Veyra/worktrees/video-hdr-20260918`. 
+- RTX Video HDR has access to shared images, settings and Main10 export; Create/Evaluate, 2X/4X/6X, NR+SR+6X, native HDR regression, HDR export and missing library SDR fallback are passed on RTX 5070 / 616.56. Monitor HDR is currently not enabled, actual HDR display, capture card, PS5 and RTX 30/40 are not implemented.
+- HDR milestone submission `3477ed2`;Subsequent isolation branch `codex/fsr41-nvidia-20260918`, an external workspace with the same name.
+- NVIDIA FSR 4.1.1 INT8's UI, environment variable access, backend adaptation, dedicated testing, and build/packaging scripts have been rolled back to the pre-HDR milestone FSR implementation. Old logs and external research products are only recorded as failed experiments and are not used as currently available functions.
+- The HDR parameter page was visually inspected in the 1280x800 window and the slider values updated instantly. For all tests, restrictions and local package descriptions, see [Local Test Record](../reports/LOCAL_HDR_FSR41_TEST_2026-09-18.md). 
+- User authorization local `1.4.2beta` Internal testing group package, adding verified official TrueHDR originals; GitHub push/Release or Agent distribution is not authorized. For the portable package path, hash and actual measurement after decompression, see WORKLOG. The actual HDR screen and RTX30/40 HDR are still under internal testing.
 
-所有新产物放 `E:/项目/Veyra/`，源码/文档留在隔离工作区；逐项结果以 [WORKLOG](../../WORKLOG.md) 为准。
-> 2026-10-06 2.0.4已正式发布：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.4 ，2026-10-06 09:58:03 Asia/Taipei（01:58:03Z），Release404229374为latest、非draft/prerelease。源码/tag为67b6dd63be6b797ca445ba810dad0227c890a98c；其后main只补发布回执。5项远端资产大小/SHA与本地一致，公开下载均HTTP206，SHA256SUMS全文一致；两包干净解压启动通过，473生产输入/已测EXE及原组件保持。README保留远端页头/Star History和原两个220宽QR，新增Discord及Ko-fi咖啡按钮。公告最终596字符；用户授权发布完成后关机。实际证据在E:/项目/Veyra/logs/publish-2.0.4-20261006/，详PUBLISH_2.0.4_PLAN与WORKLOG；真实Xbox/AMD/受影响采集卡等未验边界继续保留。
+All new products are released `E:/项目/Veyra/`, the source code/documentation remains in the isolated workspace; itemized results end with [WORKLOG](../../WORKLOG.md) shall prevail.
+> 2026-10-06 2.0.4 has been officially released: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.4, 2026-10-06 09:58:03 Asia/Taipei (01:58:03Z), Release404229374 is latest, non-draft/prerelease. The source code/tag is 67b6dd63be6b797ca445ba810dad0227c890a98c; after that, main only adds the release receipt. The size/SHA of the 5 remote assets is consistent with the local one, the public downloads are all HTTP206, and the full text of SHA256SUMS is consistent; the clean decompression startup of the two packages passed, and the 473 production input/tested EXE and original components are maintained. README retains the remote page header/Star History and the original two 220 width QR, and adds Discord and Ko-fi coffee buttons. The final announcement is 596 characters; shut down after user authorization is released. The actual evidence is in E:/项目/Veyra/logs/publish-2.0.4-20261006/, details of PUBLISH_2.0.4_PLAN and WORKLOG; unverified boundaries such as real Xbox/AMD/affected capture card will continue to be retained.

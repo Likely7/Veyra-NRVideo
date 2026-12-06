@@ -1,33 +1,33 @@
-# 软件 UI 滚动残影、图标裁剪与性能保护
+# Software UI scrolling afterimage, icon cropping and performance protection
 
-用户要求接手 Claude 刚才的 UI 修复，避免恢复 2.0.4 的高频 UI 绘制回退，随后补充超分图标滚出页面后没有遮挡。只修 OBS / RTSS 软件 UI 的绘制和裁剪；不改视频、NR、补帧、GPU 优先级、其它 Claude 分支或真实配置。本轮没有新打包/合并/推送/发布/关机。
+Users requested to take over Claude's UI fix just now to avoid restoring the high-frequency UI drawing fallback of 2.0.4, and then added that the super resolution icon is not blocked after scrolling off the page. Only the drawing and cropping of OBS/RTSS software UI are modified; no changes are made to video, NR, frame generation, GPU priority, other Claude branches or real configuration. There is no new packaging/merging/pushing/releasing/shutdown this round.
 
-## 接手事实与定位
+## Take over facts and positioning
 
-- Claude 会话 fea88e5a-198c-4f0f-b9db-ac275fa983ae 最后实际定位于 2026-10-11 14:54，14:55 额度耗尽。原工作树只有 main.cpp 未完成编辑：删除无效环境变量、引入两个 Qt 私有头，尚未实现替代修复或构建。
-- main 基线 5ba186a；独立分支 codex/ui-smear-handoff-20261011。E:/项目/Veyra/archives/ui-smear-handoff-20261011/start.json 保全 53 个既有工作树、496 份未提交文件、Claude 原始补丁、Git bundle 和原包 EXE。旧基线/guard 不改。
-- 当前 Qt 6.8.3 的 Qt6Quick.dll 没有实现 QSG_SOFTWARE_RENDERER_FORCE_PARTIAL_UPDATES，旧日志声称关闭局部更新并不成立。
-- 固定 Qt 源码显示软件 Shape RenderNode 在 clip region 为空时跳过设裁剪却继续 drawPath，软件 RenderNode 又不同于普通 Image/Glyph 对空 damage 的处理。实际生产页面已复现残留、完整重绘仍把超分图标画到固定头部，说明只扩大重绘区域不足以修正裁剪。
-- 2.0.4 回退来自持续统计动画跟随 320Hz 屏幕绘制。已验 VTelemetryValue.qml 保持 33ms 有界插值；历史 GTA NR 6.964 → 6.559ms 不是本轮收益。
+- Claude's session fea88e5a-198c-4f0f-b9db-ac275fa983ae was last actually located at 2026-10-11 14:54, and the quota was exhausted at 14:55. The original working tree only has main.cpp with unfinished edits: deletion of invalid environment variables, introduction of two Qt private headers, replacement fixes or builds not yet implemented.
+- main baseline 5ba186a; independent branch codex/ui-smear-handoff-20261011. E:/项目/Veyra/archives/ui-smear-handoff-20261011/start.json Preserve 53 existing working trees, 496 uncommitted files, Claude's original patch, Git bundle and original package EXE. The old baseline/guard will not be changed.
+- The current Qt6Quick.dll of Qt 6.8.3 does not implement QSG_SOFTWARE_RENDERER_FORCE_PARTIAL_UPDATES, and the old log claims that partial updates are turned off is not true.
+- Fixed the Qt source code display software Shape RenderNode skipping the clipping but continuing to drawPath when the clip region is empty. The software RenderNode is different from ordinary Image/Glyph in handling empty damage. The actual production page has reproduced the residual, complete redraw and still draws the super resolution icon to the fixed head, indicating that simply expanding the redraw area is not enough to correct the cropping.
+- 2.0.4 Fallback from continuous statistics animation following 320Hz screen drawing. It has been verified that VTelemetryValue.qml maintains 33ms bounded interpolation; historical GTA NR 6.964 → 6.559ms is not a gain in this round.
 
-## 最终实施
+## final implementation
 
-1. 软件渲染时，VIcon 将相同 Lucide PathSvg 数据、颜色/透明度、填充或描边生成 SVG data URI，按屏幕 DPR 光栅化为缓存 Image。由 Qt 普通 Image 节点遵守父级 clip 和局部 damage；GPU 模式保留原 Shape。
-2. 专业页“添加 NR 层”的虚线边框采用同样的软件 Image / GPU Shape 分支。其它页面 Shape 中 VBackdrop 已有软件矩形路径，保持原样。
-3. 删除宿主无效环境变量和错误日志，记录真实绘制策略。没有 Qt DLL 修改、新依赖、QuickPrivate、新动画/绘制定时器或 update/requestUpdate。QtSvg 和 qsvg 插件已在原包内。
-4. 整窗重绘原型撤回：相同 NR 短测中 CPU 从 0.197661 增到 0.325101 CPU 秒/秒，约 +64.5%，且仍存在裁剪越界。条件重绘及软件 Shape layer 原型也撤回；layer 还出现图标绘制位置异常。原型补丁/日志保留追溯，不计最终通过。
+1. When software renders, VIcon generates an SVG data URI from the same Lucide PathSvg data, color/transparency, fill or stroke, and rasterizes it into a cached Image according to the screen DPR. The Qt normal Image node respects the parent clip and local damage; GPU mode retains the original Shape.
+2. The dotted border of the "Add NR Layer" on the professional page uses the same software Image / GPU Shape branch. There is already a software rectangular path for VBackdrop in the Shape of other pages, so keep it as it is.
+3. Delete the host's invalid environment variables and error logs, and record the actual drawing strategy. No Qt DLL modifications, new dependencies, QuickPrivate, new animation/draw timers or update/requestUpdate. QtSvg and qsvg plugins are already included in the original package.
+4. Whole window redraw prototype withdrawn: In the same NR short test, the CPU increased from 0.197661 to 0.325101 CPU seconds/second, about +64.5%, and there is still a clipping out of bounds. Conditional redrawing and software Shape layer prototypes were also withdrawn; the layer also had an abnormal icon drawing position. Prototype patches/logs are retained for traceability, regardless of final approval.
 
-## 验证及失败判定
+## Verification and failure determination
 
-- 私有测试 EXE 驱动实际 Main/ProPage 的 Flickable；不把测试驱动编进生产 EXE。150% DPI，展开第一 NR 层及三个 NR 层形成真实长列表，80 次 1.25px 滚动；通过 QScreen 读取已呈现窗口像素。QQuickWindow::grabWindow 会主动绘制，不能用来证明没有残影。
-- 比较滚动后与 resize 触发的完整重绘参考；另比较滚动前后固定头部，尤其检查完整重绘后超分图标是否越界。要求修复路径相关区域像素差为零、图标 Image.Ready、两条兼容路径正确。GPU 监控读数变化在独立区域记录，不当残影。
-- 使用用户 GTA 4K 视频、原版 NR、内部 1080p、普通 GPU 优先级做同配置顺序短测，记录 UI 提交次数、进程 CPU 时间和 NR GPU 时间。实际读取 GPU 调度 class=2；不提高优先级掩盖回退。
-- 保持 VTelemetryValue 文件 SHA。若增加持续绘制、出现可重复性能退步或仍有图标越界，则修正/撤回，不通过降低画质换取成功。
-- 每测试进程 ≤300 秒、构建 ≤900 秒；产物全在 E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/ui-smear-handoff-20261011。收尾核对既有工作树、原包与运行库。实测结论和用户现场待验分开记录于同轮 REPORT。
+- The private test EXE drives the actual Main/ProPage Flickable; the test driver is not compiled into the production EXE. 150% DPI, expand the first NR layer and three NR layers to form a real long list, 80 times 1.25px scroll; read the rendered window pixels through QScreen. QQuickWindow::grabWindow will be drawn automatically and cannot be used to prove that there is no afterimage.
+- Compare the complete redraw reference triggered by resize after scrolling; also compare the fixed head before and after scrolling, especially check whether the super resolution icon is out of bounds after complete redraw. It is required that the pixel difference in the relevant area of the repair path is zero, the icon Image.Ready, and the two compatible paths are correct. GPU monitoring reading changes are recorded in separate areas without any artifacts.
+- Use user GTA 4K video, original NR, internal 1080p, and normal GPU priority to do a short test in the same configuration sequence, recording the number of UI submissions, process CPU time, and NR GPU time. Actual read GPU scheduling class=2; does not increase priority to mask fallback.
+- Keep VTelemetryValue file SHA. If continuous drawing is added, repeatable performance degradation occurs, or there are still icons out of bounds, correction/withdrawal will be made without reducing image quality in exchange for success.
+- Each test process takes ≤300 seconds, and the build takes ≤900 seconds; the products are all in E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/ui-smear-handoff-20261011. Final check of the existing working tree, original package and runtime library. The actual measurement conclusion and the user field to be verified are recorded separately in the same round of REPORT.
 
-## 固定版本依据
+## Fixed version basis
 
-- [Qt 6.8.3 软件 Shape 的空裁剪处理](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quickshapes/qquickshapesoftwarerenderer.cpp)
-- [Qt 6.8.3 软件 RenderNode 与普通节点的 damage 处理](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quick/scenegraph/adaptations/software/qsgsoftwarerenderablenode.cpp)
-- [Qt 6.8.3 软件渲染损伤区域](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quick/scenegraph/adaptations/software/qsgabstractsoftwarerenderer.cpp)
+- [Qt 6.8.3 Empty clipping processing of software Shape](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quickshapes/qquickshapesoftwarerenderer.cpp)
+- [Qt 6.8.3 Software RenderNode and damage processing of ordinary nodes](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quick/scenegraph/adaptations/software/qsgsoftwarerenderablenode.cpp)
+- [Qt 6.8.3 Software rendering of damaged areas](https://github.com/qt/qtdeclarative/blob/v6.8.3/src/quick/scenegraph/adaptations/software/qsgabstractsoftwarerenderer.cpp)
 - docs/STABILITY_EXPORT_PRIORITY_REPORT_2026-10-06.md

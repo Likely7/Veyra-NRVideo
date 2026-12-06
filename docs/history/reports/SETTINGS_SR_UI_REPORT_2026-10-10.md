@@ -1,74 +1,74 @@
-# 设置切换、数字输入、超分和多语言布局修复
+# Settings switching, numeric input, super resolution and multi-language layout fixes
 
-2026-10-10。本轮在 `codex/settings-sr-ui-20261010` 实施，基点 `af2edf4052857c7db99d7c33f92827f02ab34319`。代码、构建和本机定向回归完成；不打测试包、不更新版本、不合并 main、不推送或发布。收尾凭据见 `E:/项目/Veyra/reports/settings-sr-ui-20261010/final.json`。
+2026-10-10. This cycle is in `codex/settings-sr-ui-20261010` Implementation, base point `af2edf4052857c7db99d7c33f92827f02ab34319`. Code, build, and native directed regression completed; no test packages, no version updates, no main merges, no pushes or releases. See closing credentials `E:/项目/Veyra/reports/settings-sr-ui-20261010/final.json`. 
 
-## 1. 改设置后软件错误、重启才能恢复
+## 1. After changing the settings, software errors occur and can only be recovered by restarting.
 
-日志46的直接故障在呈现初始化，不是 NR 参数验证失败。2026-10-09 15:12:34.051 UTC 关闭 NR 时，HDR10 输出和 DLSS 2X 仍启用；旧实现连同原生交换链一起销毁、重建。`CreateSwapChainForHwnd` 返回 `0x80070005 / E_ACCESSDENIED`，8 次有界重试仍失败，随后恢复旧设置再次遇到相同错误，最终停止播放。
+Log 46 is a direct failure in rendering initialization, not NR parameter validation failure. 2026-10-09 15:12:34.051 UTC When NR is turned off, HDR10 output and DLSS 2X are still enabled; the old implementation is destroyed and rebuilt along with the native swap chain.`CreateSwapChainForHwnd` return `0x80070005 / E_ACCESSDENIED`, still failed after 8 bounded retries, then restored the old settings and encountered the same error again, eventually stopping playback.
 
-DXGI 对同一 HWND 的 flip-model 交换链有生命周期约束，外部仍持有旧对象时重新创建可能失败。微软的 [D3D12 交换链说明](https://learn.microsoft.com/en-us/windows/win32/direct3d12/swap-chains) 和 [flip-model 建议](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/for-best-performance--use-dxgi-flip-model) 支持这一机制。日志同时有 GamePP `GPP64.dll` 和 NVIDIA overlay，但不能据此断言是哪一个钩子或驱动保留了对象；原引用数也包括程序自己的接口引用，不能当作泄漏证明。
+DXGI has life cycle constraints on the flip-model swap chain of the same HWND, and re-creation may fail when the old object is still held externally. Microsoft's [D3D12 Swap Chain Instructions](https://learn.microsoft.com/en-us/windows/win32/direct3d12/swap-chains) and [flip-model suggestions](https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/for-best-performance--use-dxgi-flip-model) support this mechanism. The log also has GamePP `GPP64.dll` and NVIDIA overlay, but it cannot be used to determine which hook or driver retains the object; the original reference number also includes the program's own interface reference, which cannot be used as proof of leakage.
 
-修复是在相同窗口、设备、输出格式及 OBS 兼容合同下保留原生交换链与呈现队列，排空后只重建效果图和它的描述符。初始化降级、设置重建、恢复旧设置、输入尺寸变化和运行时后端恢复共用这个边界。XeSS 自有呈现，以及窗口、设备、HDR/SDR 格式、兼容模式真正改变时，仍正确关闭重建。
+The fix is to keep the native swap chain and render queue under the same window, device, output format, and OBS compatibility contract, and only rebuild the rendering and its descriptors after draining. Initialization downgrades, setup rebuilds, restoration of old setups, input size changes, and runtime backend recovery share this boundary. XeSS's own rendering still correctly turns off rebuilding when windows, devices, HDR/SDR formats, and compatibility modes actually change.
 
-原生呈现队列现在具有稳定生命周期；关闭补帧也不需要换掉同一 HWND 的链。排空仅在切换边界执行，未加入逐帧 CPU 等待、像素回读或新的无界队列。兼容复制的旧合成纹理在重绑定时释放，避免关闭兼容后留下一块无用纹理。HDR 元数据已发送状态保留，以便新设置关闭时清除交换链上的旧提示。
+The native render queue now has a stable lifetime; turning off frame generation does not require swapping out chains of the same HWND. Drainage is only performed at switch boundaries, without adding frame-by-frame CPU waits, pixel readbacks, or new unbounded queues. Old synthetic textures that are compatible with copying are released during rebinding to avoid leaving a useless texture after turning off compatibility. HDR metadata sent state is retained so that old tips on the swap chain are cleared when the new settings are turned off.
 
-另外修复了回退诊断：恢复旧图后的首帧暖机曾把“已回退”覆盖成“成功”；现在保留失败设置 revision 和实际回退耗时，后续显式 seek/resize 等新 reset 仍正常记录。
+In addition, the rollback diagnosis has been fixed: the first frame warm-up after restoring the old image once overwrote "Returned" to "Successful"; now the failure setting revision and actual rollback time are retained, and subsequent explicit seek/resize and other new resets are still recorded normally.
 
-本机使用 RTX 5070 12GB、驱动 616.56（Windows 32.0.16.1656）。日志反馈者是 RTX 5070 Ti 16GB，不能混为同一台机器。测试主动保留外部 COM 引用：8 次 SDR 图替换、8 次 P010/PQ HDR10＋原版 NR 开关＋DLSS 2X 替换均通过，HDR 还交替开启/关闭兼容复制。实际呈现中心像素与当前图输出比对，HDR RGB 三通道最大误差 1/1023，D3D12 错误 0。用户 GTA6 4K 视频、1080p 原版 NR 连续 8 次 NR/SR/补帧切换及放大视窗均继续呈现，无需重启。
+This machine uses RTX 5070 12GB, driver 616.56 (Windows 32.0.16.1656). The person reporting the log is an RTX 5070 Ti 16GB, which cannot be confused with the same machine. The test actively retains external COM references: 8 times of SDR map replacement, 8 times of P010/PQ HDR10 + original NR switch + DLSS 2X replacement all passed, and HDR also turned on/off compatible copy alternately. Comparing the actual rendering center pixel with the current image output, the maximum error of HDR RGB three channels is 1/1023, and the D3D12 error is 0. User GTA6 4K video, 1080p original NR, 8 consecutive NR/SR/frame generation switches and zoom windows continue to appear without restarting.
 
-这证明本机生命周期与恢复路径通过，尚未取得反馈者叠加层环境复测，不宣称所有概率性错误已被现场证实根治。
+This proves that the native life cycle and recovery path have been passed. Feedback has not yet been obtained from the overlay environment retest, and it does not claim that all probabilistic errors have been confirmed and cured by the field.
 
-## 2. 手动输入数字后快捷键失效
+## 2. The shortcut keys become invalid after manually entering numbers.
 
-`VSliderValue` 提交或取消时隐藏输入框，却没有清除它的焦点。快捷键过滤仍将隐藏的 `QQuickTextInput` 视为正在输入，所以重置按钮夺走焦点后才恢复，拖动滑杆则不会触发。
+`VSliderValue` Hides the input box when submitting or canceling, but does not clear its focus. Shortcut filtering will still be hidden `QQuickTextInput` It is considered to be input, so the reset button takes away the focus and then resumes. Dragging the slider will not trigger.
 
-现在提交、Esc 和失焦关闭均清除编辑器焦点。仅当它仍持有活动焦点时才返回窗口内容焦点；用户点击另一个输入框时不会把新输入框的焦点抢走。真实键盘测试覆盖 Return/Esc 后方向快捷键、点击外部、继续编辑下一项、数值限幅/百分比/无效输入，13 条 Qt 测试记录通过。
+Submit, Esc, and out-of-focus close now clear editor focus. Returns focus to the window content only if it still holds active focus; the user does not steal focus from the new input box when the user clicks on another input box. The real keyboard test covers the Return/Esc back direction shortcut keys, click outside, continue editing the next item, numerical limiter/percentage/invalid input, and 13 Qt test records passed.
 
-## 3. 超分执行路径修复（未完成实际画质优化）
+## 3. Super resolution performs path repair (actual image quality optimization has not been completed)
 
-2026-10-10用户纠正：原需求是三个超分后端的画质改善不明显，不是算法没有运行。本节证据仅覆盖执行路径和输出变化，不能作为该画质需求已完成的结论；实际画质工作续见 `SR_VISUAL_QUALITY_PLAN_2026-10-10.md`。
+2026-10-10 User correction: The original requirement is that the image quality of the three super resolution backends is not improved significantly, not because the algorithm is not running. The evidence in this section only covers the execution path and output changes, and cannot be used as a conclusion that the image quality requirements have been completed; see the actual image quality work continued `SR_VISUAL_QUALITY_PLAN_2026-10-10.md`. 
 
-已确认并修复两处真正没有执行模型的路径：
+Two paths that did not actually execute the model have been identified and fixed:
 
-- RTX Video SR 1–4 档：原尺寸达到目标时，被“无需放大”判定跳过。4K 片源选择 4K 就会出现开关无区别。现在视频在原尺寸也执行 RTX Video SR 的压缩伪影修复；DLSS SR、FSR 及静态图片仍保留原尺寸不放大的规则。
-- FSR：首次或光流尚未可用的帧直接落到普通缩放。现在使用明确的零运动输入执行 FSR；请求光流却缺失时重置累积，避免使用旧运动历史。未把估算运动宣称为引擎原生数据。
+- RTX Video SR 1–4: When the original size reaches the target, it will be skipped by the "no need to enlarge" judgment. If you select 4K as a 4K film source, there will be no difference between the switch and the switch. Now the video also performs RTX Video SR's compression artifact repair at the original size; DLSS SR, FSR and still images still retain the rule of not enlarging the original size.
+- FSR: Frames for the first time or where optical flow is not yet available fall directly to normal scaling. FSR is now performed with explicit zero motion input; accumulation is reset when optical flow is requested but missing, avoiding the use of old motion history. Estimated motion is not claimed as engine-native data.
 
-UI 已说明 RTX Video SR 的原尺寸修复与 DLSS/FSR 放大的区别。视频导出提示也读取共享图的实际 `enableSr`，不会在原尺寸 VSR 正在执行时错误提示“导出关闭超分”。12 组预览/导出/图片、三种后端合同检查覆盖这一差异。
+UI has explained the difference between RTX Video SR's full-size restoration and DLSS/FSR upscaling. Video export prompt also reads actual shared graph `enableSr`, there will be no error message "Export turned off super resolution" when the original size VSR is being executed. 12 sets of previews/exports/images, three backend contract checks cover this difference.
 
-对照旧判定：原尺寸 VSR 的执行数为 0，开关输出差异为 0；修复后 3 帧执行 3 次。GTA6 第 12 秒实际解码画面在原生 3840×2160 输出下有 16,268,204 个 RGB 通道值变化，8 位平均绝对差 1.1377；合成纹理样本变化 9,220,022 个通道，平均差 1.89597。FSR 的 3 帧测试从首次执行 0 次、总计 2 次，变为首次 1 次、总计 3 次。质量 1/4 档、DLSS/FSR 放大与调色输入检查通过，PNG 对照保留。
+Comparing with the old judgment: the number of executions of the original size VSR is 0, and the switch output difference is 0; after repair, it is executed 3 times in 3 frames. The actual decoded picture of GTA6 at the 12th second has 16,268,204 RGB channel value changes under the native 3840×2160 output, with an 8-bit average absolute difference of 1.1377; the synthetic texture sample changes by 9,220,022 channels, with an average difference of 1.89597. FSR's 3-frame test went from executing 0 times for the first time and 2 times total to executing 1 time for the first time and 3 times total. Quality 1/4 stop, DLSS/FSR upscaling and color correction input check passed, PNG control retained.
 
-这些数字证明执行和输出变化，**不是画质提升百分比**。普通调色原先已生效；排查中关于它被 SR 绕过的假设被实际像素对照否定，没有把正常链路改坏或包装成修复。也未增加假锐化、替换模型或宣称高质量 4K 源必然明显改善。原先被跳过的 1:1 VSR 现在确实工作，因此会增加 GPU 工作量；仍可关闭 SR 或降低原有质量档。本轮没有受控吞吐率/屏幕延迟对照，也未重新验收全部编码器与导出封装。
+These numbers demonstrate execution and output changes, not image quality improvement percentages. Normal grading was already in effect; the assumption in the troubleshooting that it was bypassed by SR was refuted by actual pixel comparison, and the normal link was not modified or packaged as a fix. Nor does it add fake sharpening, replace models, or claim that high-quality 4K sources necessarily improve significantly. 1:1 VSR that was previously skipped now does work and therefore increases GPU workload; it is still possible to turn off SR or reduce the original quality level. There is no controlled throughput/screen latency comparison in this round, nor are all encoders and export packages re-accepted.
 
-## 4. 多语言和中文长选项裁切
+## 4. Multi-language and Chinese long option cropping
 
-共享菜单按文字、图标和标签测量宽度，限制在窗口内；长标题、正文及说明换行，长列表有界滚动，窗口或锚点移动时重新定位。采集格式无需靠固定 220px 宽度硬裁，已选值被截断时可悬停看全文。参数行根据控件和标签宽度上下排布，行高随文字增长；按钮按实际可用宽度排版并提供全文提示。
+The sharing menu measures width by text, icons, and labels and is limited to the window; long titles, text, and descriptions wrap, long lists scroll bounded, and are repositioned when the window or anchor point is moved. The capture format does not need to be hard-cropped with a fixed width of 220px. When the selected value is truncated, you can hover to see the full text. Parameter lines are arranged up and down according to the width of controls and labels, and the line height increases with the text; buttons are arranged according to the actual available width and full-text prompts are provided.
 
-截图复核另发现节点页统计被按钮挤没、英文操作提示越界：窄窗口将统计单独排第二行，统计可横向滚动/悬停查看，画布提示按宽度换行。右键菜单在右下角也保持完整并限制在窗口内。
+Screenshot review also found that the node page statistics were crowded by buttons and the English operation prompt was out of bounds: the narrow window placed the statistics in a separate second row, the statistics can be viewed by horizontal scrolling/hovering, and the canvas prompts to wrap according to the width. The right-click menu also remains intact in the lower right corner and restricted to the window.
 
-真实生产界面验证使用本机 KUHAIMI 27P 的实际格式枚举、真实节点编辑 API 和真实专业页，而不是复制一套样式。简中/英语 1280×900、繁中/日语 900×800、英语 900×800＋150% 缩放共 5 组通过；逐项验证菜单完整文字、窗口边界、节点操作栏及专业页参数行。截图在页面动画完成后保存并人工检查。另有 8 条菜单/布局、22 条现有组件 Qt 测试记录通过。
+Real production interface verification uses native KUHAIMI 27P's real format enumeration, real node editing API, and real professional pages, rather than copying a set of styles. Simplified Chinese/English 1280×900, Traditional Chinese/Japanese 900×800, English 900×800+150% scaling, a total of 5 groups passed; the complete text of the menu, window border, node operation bar and professional page parameter row were verified item by item. Screenshots were saved and manually reviewed after the page animation was completed. Another 8 menu/layout and 22 existing component Qt test records passed.
 
-本次新增 5 个来源键均有繁中/英文/日文，placeholder 错误 0。基线的 29 个历史缺译保持 29，没有新增缺译；这不是全项目翻译已经完整的声明。
+The 5 new source keys added this time are all in Traditional Chinese/English/Japanese, and the placeholder error is 0. The baseline's 29 historical missing translations remain at 29, with no new missing translations; this is not a statement that the entire project translation is complete.
 
-## 验证记录和输出
+## Verify records and output
 
-命令均从 `E:/项目/Veyra/worktrees/settings-sr-ui-20261010` 执行；以下目录前缀为 `E:/项目/Veyra/logs/settings-sr-ui-20261010/`：
+All orders are from `E:/项目/Veyra/worktrees/settings-sr-ui-20261010` Execute; the following directory prefix is `E:/项目/Veyra/logs/settings-sr-ui-20261010/`: 
 
-| 检查 | 命令/回执 | 结果 |
+| examine | Order/Receipt | result |
 |---|---|---|
-| 当前产品、测试和依赖闭包构建 | `py -3.11 -B scripts/acceptance/settings-sr-ui-build.py`；`build-20261010-015445/receipt.json` | 成功；旧对象/SDK 原件哈希不变 |
-| CMake 原生/no-SDK 配置及实际对象编译 | 同脚本 `cmake-check`；`build-20261010-015524/receipt.json` | 两种驱动对象和新集成测试对象成功 |
-| 定向完整回归 | `settings-sr-ui-test.py sr presenter slider menu components lifecycle video rollback`；`tests-20261010-014713/receipt.json` | 8 组成功；回退/暂停/恢复/停止/4X/来源新鲜度覆盖 |
-| 最终呈现及实际视频 | 同脚本 `presenter video`；`tests-20261010-015303/receipt.json` | 成功，兼容复制开/关、HDR/SDR 中心像素和 8 次真实视频切换 |
-| GTA6 实际画面超分 | 同批脚本 `sr-gta video rollback` 中的 `sr-gta`；`tests-20261010-013544/receipt.json` | SR 子用例通过；该批次总结果失败，回退问题修复后在014713通过 |
-| 旧 HDR/采集颜色/格式回归 | 同脚本 `hdr color formats`；`tests-20261010-014401/receipt.json` | 全部 exit 0，无颜色/格式失败 |
-| 真实多语言界面 | `settings-sr-ui-gui-test.py`；`gui-20261010-014928/receipt.json` | 5 组通过，无 QML 错误 |
-| 最终 SR 合同与输出 | 同脚本 `sr`；`tests-20261010-015539/receipt.json` | 12 组合同及实际 GPU 输出通过 |
-| 范围/原件保全 | `settings-sr-ui-control.py final-audit`；`E:/项目/Veyra/reports/settings-sr-ui-20261010/final-audit.json` | 43 旧工作树、495 脏文件和 main 核对 |
+| Current product, test and dependency closure builds | `py -3.11 -B scripts/acceptance/settings-sr-ui-build.py`; `build-20261010-015445/receipt.json` | Success; old object/SDK original hash unchanged |
+| CMake native/no-SDK configuration and actual object compilation | Same script `cmake-check`; `build-20261010-015524/receipt.json` | Both driver objects and the new integration test object succeeded |
+| directed complete regression | `settings-sr-ui-test.py sr presenter slider menu components lifecycle video rollback`; `tests-20261010-014713/receipt.json` | 8 sets of success; rollback/pause/resume/stop/4X/source freshness coverage |
+| Final presentation and actual video | Same script `presenter video`; `tests-20261010-015303/receipt.json` | Successful, compatible with copy on/off, HDR/SDR center pixel and 8x real video switching |
+| GTA6 actual screen super resolution | Same batch of scripts `sr-gta video rollback` in `sr-gta`; `tests-20261010-013544/receipt.json` | The SR sub-use case passed; the overall result of this batch failed, and passed at 014713 after the rollback problem was fixed. |
+| Return of old HDR/capture color/format | Same script `hdr color formats`; `tests-20261010-014401/receipt.json` | All exit 0, no color/format failed |
+| True multilingual interface | `settings-sr-ui-gui-test.py`; `gui-20261010-014928/receipt.json` | 5 groups passed without QML errors |
+| Final SR contract and output | Same script `sr`; `tests-20261010-015539/receipt.json` | 12 combinations and actual GPU output via |
+| Scope/original preservation | `settings-sr-ui-control.py final-audit`; `E:/项目/Veyra/reports/settings-sr-ui-20261010/final-audit.json` | 43 old working tree, 495 dirty files and main check |
 
-构建使用 MSVC 14.44、Windows SDK 10.0.26100、Qt 6.8.3，重编受影响源码和头依赖闭包，复用经哈希校验的旧对象；不是宣称重新编译了整个工程及全部第三方库。CMake 额外验证可正常配置新增目标。运行时使用私有硬链接目录，替换 EXE/QML 时原子换文件，前后校验原便携包 1614 个文件。保留带 PS5 slices256 补丁的 FFmpeg；未修改第三方 DLL、驱动、模型或真实用户配置。
+The build uses MSVC 14.44, Windows SDK 10.0.26100, and Qt 6.8.3. The affected source code and header dependency closures are recompiled, and the old objects that have been hashed are reused; it is not claimed that the entire project and all third-party libraries have been recompiled. CMake additional verification can configure the new target normally. Use a private hard link directory when running, atomically swap files when replacing EXE/QML, and verify the 1614 files in the original portable package before and after. Preserved FFmpeg with PS5 slices256 patch; no third-party DLLs, drivers, models, or real user configuration modified.
 
-排查中的初次失败均保留日志：PNG 导出缺 COM 初始化、FSR 私有目录漏放已有加载器、Popup 属性名与 Qt FINAL 属性冲突、尺寸变化后菜单定位、UI 截图落在过渡动画中，以及一次测试脚本缺少 `hdr` 分支。修正后重验；旧失败未计为产品通过。失败注入测试还真实发现并推动修复了回退诊断覆盖。
+Logs are kept for the first failure in troubleshooting: PNG export lacks COM initialization, FSR private directory misses existing loader, Popup attribute name conflicts with Qt FINAL attribute, menu positioning after size change, UI screenshot falls in transition animation, and a test script is missing `hdr` branch. Re-inspect after correction; old failures are not counted as product passes. Failure injection testing also found and drove fixes for fallback diagnostic coverage.
 
-所有新增构建、私有 app、PNG、日志、缓存和增量源码存档均在 `E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/settings-sr-ui-20261010`。保留单份当前构建/私有运行目录、必要证据和增量 bundle；新增磁盘占用及源码 commit/checkpoint 记录在 `final.json`。测试每进程少于 300 秒，构建少于 900 秒。本机无反馈者 AMD 9070/5070Ti 环境，不把通用 QML 或 RTX5070 回归冒充那些设备现场通过。按用户要求在源码与报告保存后安排非强制关机，关机动作回执与最终审计分开保存。
+All new builds, private apps, PNGs, logs, caches and incremental source archives are in `E:/项目/Veyra/{build,tests,logs,tmp,reports,archives}/settings-sr-ui-20261010`. Keep a single copy of the current build/private running directory, necessary evidence and incremental bundles; new disk usage and source code commit/checkpoint are recorded in `final.json`. Tests take less than 300 seconds per process and builds take less than 900 seconds. This machine does not respond to the AMD 9070/5070Ti environment and does not pass the generic QML or RTX5070 regression fields to impersonate those devices. Arrange non-forced shutdown according to user requirements after saving the source code and report, and store the shutdown action receipt separately from the final audit.
 
-临时缓存清理未执行：已核对绝对目标 `E:/项目/Veyra/tmp/settings-sr-ui-20261010` 后的 PowerShell 删除请求被自动审批拒绝，返回信息仅为 `blocked by policy`。没有换工具绕过；保留 2773 个临时文件、284748097 逻辑字节（约271.6MiB），未声称释放磁盘空间。保全记录见 reports 同名目录的 `cleanup.json`。
+Temporary cache cleanup not performed: absolute targets checked `E:/项目/Veyra/tmp/settings-sr-ui-20261010` The subsequent PowerShell deletion request was rejected by automatic approval, and the returned information was only `blocked by policy`. There is no tool change to bypass; 2773 temporary files and 284748097 logical bytes (about 271.6MiB) are retained, and no disk space is claimed to be released. For preservation records, please see the reports directory with the same name. `cleanup.json`. 

@@ -1,22 +1,22 @@
-# 自动去重、60→30 与间歇卡顿修复
+# Automatic deduplication, 60→30 and intermittent stutter repair
 
-用户要求一起修复自动识别仅稳定帧率有效、60→30 异常以及前轮附件的间歇卡顿，完成适配与验证。基线 `57c75cd`（含上一轮只读诊断），检查点 `checkpoint/pre-dedup-stutter-repair-20261112`，隔离分支 `codex/dedup-stutter-repair-20261112`。单 Agent，沿用活动施工树与共享 build；产物放 `E:/项目/Veyra/{reports,logs,tmp,tests}/codex-dedup-stutter-20261112`。
+Users requested that the automatic recognition of only stable frame rates be effective, the 60→30 abnormality, and the intermittent stutter of the front wheel attachment be fixed together to complete the adaptation and verification. baseline `57c75cd`(Including the last round of read-only diagnostics), checkpoint `checkpoint/pre-dedup-stutter-repair-20261112`, isolate branch `codex/dedup-stutter-repair-20261112`. Single Agent, using active construction tree and shared build; product placement `E:/项目/Veyra/{reports,logs,tmp,tests}/codex-dedup-stutter-20261112`. 
 
-## 范围与证据
+## Scope and Evidence
 
-1. 内容去重的画面判定与周期拟合分开：内容变帧率时仍报告/跟随实际观察，不强行锁为30/40/60，不把拟合失败等同没有新画面。不扩大噪声容差，不引入GPU像素回读。
-2. 60→30 保持半速采样含义，核对首次/第二份、静止恢复、59.94/60、mailbox覆盖、PTS断点和热切换。不得偷偷恢复已撤销的预读/预算扩张实验，不自动开启VFG调控。
-3. 采集断点与软件处理迟到分开：GPU历史仍按真实断点复位；采样/内容时钟不因软件丢帧无限反复重启。呈现相位不能因漏读帧形成越来越长的等待与丢帧反馈。
-4. 同步日志是348ms现场停顿的嫌疑而非已证明根因；消除播放/采集线程对慢输出的直接依赖，并用人为阻塞日志sink验证有界队列、顺序、溢出诊断和显式flush/关闭。不能仅关闭日志掩盖问题。
+1. The screen determination of content deduplication is separated from the cycle fitting: when the content changes frame rate, it still reports/follows the actual observation, does not force the lock to 30/40/60, and does not treat failure of fitting as no new screen. Does not expand noise tolerance and does not introduce GPU pixel readback.
+2. 60→30 maintains half-speed sampling meaning, checks first/second copy, static recovery, 59.94/60, mailbox coverage, PTS breakpoint and hot switch. Canceled pre-reading/budget expansion experiments are not allowed to be restored secretly, and VFG control is not automatically enabled.
+3. Capture breakpoints are separated from late software processing: GPU history is still reset at the real breakpoint; sampling/content clocks are not restarted infinitely due to software dropped frames. The rendering phase must not cause longer and longer waits and dropped frames feedback due to missed frames.
+4. Synchronized logging is a suspected rather than proven cause of 348ms field stalls; eliminates the play/capture thread's direct dependence on slow output, and verifies bounded queues, ordering, overflow diagnostics, and explicit flush/shutdown with artificial blocking log sinks. You can't just turn off logging to mask the problem.
 
-## 验证
+## verify
 
-- 先增加能让旧实现失败的针对性用例，保留失败证据。覆盖24/25/29.97/30/40/45/50/59.94/60、真变帧率及段间变化、静止、噪声/小运动、回调抖动/漏读与断点。检查保留的真实画面、重复画面、单调PTS、实际相邻间隔及有界延迟，不只检查counter。
-- 构建应用及相关timing/scheduler/preview/合同/日志目标；相关设置/预设/QML回归保持已有ID0/1/5及旧迁移，单进程测试≤300秒、构建并发2且≤900秒。
-- 通过真实生产引擎回放带真值素材，覆盖无FG、DLSS/VFG以及提供方FG的适配边界。复用单运行目录，私有data-dir/TEMP；现有用户配置、驱动及运行组件不改。
-- 实卡仅在设备空闲且已有授权范围内使用；不可停止/抢占用户进程。优先把不依赖实卡的回放/合成验证做完，再按可用条件验证当前PS5画面。软件提交计时不冒充光学延迟；其他现场显卡未验项如实报告。
-- 最终对抗审查：变帧率是否被伪装为固定帧率；软件跳过是否污染源间隔；60→30是否因重锚无限多取或少取；断点是否残留旧代参数；异步日志是否引入无界队列、静默丢日志、死锁或退出丢失。
+- Start by adding targeted use cases that can cause the old implementation to fail and retain evidence of failure. Covers 24/25/29.97/30/40/45/50/59.94/60, true variable frame rate and inter-segment changes, stillness, noise/small motion, callback jitter/missing reads and breakpoints. Check the retained real picture, repeated picture, monotonic PTS, actual adjacent interval and bounded delay, not just the counter.
+- Build the application and related timing/scheduler/preview/contract/log targets; related settings/presets/QML regression keep existing ID0/1/5 and old migrations, single-process test ≤300 seconds, build concurrency 2 and ≤900 seconds.
+- Playback material with real values through the real production engine, covering the adaptation boundaries of no FG, DLSS/VFG and provider FG. Reuse a single running directory, private data-dir/TEMP; existing user configuration, driver and running components remain unchanged.
+- The real card can only be used when the device is idle and authorized; user processes cannot be stopped/preempted. Prioritize the playback/synthesis verification that does not rely on the actual card, and then verify the current PS5 screen according to the available conditions. Software submission timing does not pretend to be optical delay; other field graphics card untested items are reported truthfully.
+- Final confrontation review: whether the variable frame rate is disguised as a fixed frame rate; whether the software skips the pollution source interval; whether 60 → 30 is infinitely more or less due to heavy anchors; whether the breakpoints retain old generation parameters; whether the asynchronous log introduces unbounded queues, silent log loss, deadlock or exit loss.
 
-## 交付
+## deliver
 
-本地可审查源码、可启动测试构建、验证报告与失败/限制、WORKLOG和最终回执。未授权merge main、push、Release、改驱动、代发消息或关机。不作绝对无故障保证，以真实覆盖和未验证项界定结果。
+Locally reviewable source code, launchable test build, verification report and failure/limitation, WORKLOG and final receipt. Unauthorized merge main, push, release, driver change, message sending or shutdown. There is no absolute fault-free guarantee, and the results are defined by true coverage and unverified items.

@@ -1,155 +1,155 @@
-# 采集卡延迟：还能降多少，从哪里降
+# Capture card delay: How much can it be reduced and where can it be reduced?
 
-日期：2026-09-22。基线 `codex/fg-independent-repair-20260922` `d9baf27`。只读源码核对加
-既有实卡证据（VC-007PRO，RTX 5070，2026-09-18 各 120 s 测试），未运行新测试。
-本文只谈软件段：采集回调进入 → 呈现 `Present` 返回。HDMI 到卡、卡内部/USB、
-Present 之后到屏幕扫描三段未测量，本文不能宣称降低了这些。
+Date: 2026-09-22. baseline `codex/fg-independent-repair-20260922` `d9baf27`. Read-only source code verification plus
+There is existing real card evidence (VC-007PRO, RTX 5070, 2026-09-18 120 s test each), and no new tests have been run.
+This article only talks about the software segment: capture callback entry → presentation `Present` return. HDMI to card, card internal/USB,
+Three segments of screen scanning after Present are unmeasured, and this article cannot claim to have reduced these.
 
-## 1. 当前延迟账（实测，ms，P50）
+## 1. Current delay account (actual measurement, ms, P50)
 
-| 段 | 4K30 NV12，NR 实时 1080，DLSS 4X | 1440p60 同设置 | 来源 |
+| part | 4K30 NV12, NR Live 1080, DLSS 4X | 1440p60 Same settings | source |
 | --- | ---: | ---: | --- |
-| 回调进入 → 复制完成（锁内 memcpy） | 1.01 | ~0.7 | `stages.md` callback_copy_lock |
-| 复制完成 → owner 读到 | 0.01 | 0.01 | mailbox_until_read |
-| 读到 → 图提交完成（CPU） | 2.06 | ~2 | graph_cpu_submission |
-| 提交 → 原帧 GPU 就绪（颜色 0.2 + 光流 1.0 + NR 6.1 + 残差 0.2 + 3 张 FG 5.9） | 7.2 | ~6.6 | real_submit_to_ready |
-| **原帧就绪 → 原帧 Present 开始（等待）** | **29.5**（旧策略 31.9） | **15.9** | real_ready_to_present_begin |
-| Present 调用 | 0.22 | 0.20 | real_present_call |
-| **回调 → 原帧 Present 返回** | **40.2** | **25.4** | real_callback_to_present_return |
-| 回调 → 第 1 张生成帧 Present | 15.2 | — | subframe_1_callback_to_present |
-| 无 FG 时回调 → Present 返回 | 约 10.5（=回调到就绪+0.2） | 约 9.5 | 由 paceSourcePts=false 推出，见 §2.1 |
+| Callback entry → copy completed (memcpy within lock) | 1.01 | ~0.7 | `stages.md` callback_copy_lock |
+| Copy completed → owner reads | 0.01 | 0.01 | mailbox_until_read |
+| Read → Figure submission completed (CPU) | 2.06 | ~2 | graph_cpu_submission |
+| Submit → Original frame GPU ready (color 0.2 + optical flow 1.0 + NR 6.1 + residual 0.2 + 3 FG 5.9) | 7.2 | ~6.6 | real_submit_to_ready |
+| **Original frame ready → Original frame Present starts (waiting)** | **29.5** (old strategy 31.9) | **15.9** | real_ready_to_present_begin |
+| Present call | 0.22 | 0.20 | real_present_call |
+| **Callback → original frame Present returns** | **40.2** | **25.4** | real_callback_to_present_return |
+| Callback → 1st generated frame Present | 15.2 | — | subframe_1_callback_to_present |
+| Callback when there is no FG → Present returns | About 10.5 (= callback to ready + 0.2) | about 9.5 | Introduced by paceSourcePts=false, see §2.1 |
 
-**结论：开 FG 时，40 ms 里有 29.5 ms 是软件主动等待，不是处理耗时。** 关 FG 时软件延迟
-约 10 ms，几乎全部是 GPU 处理。
+**Conclusion: When FG is turned on, 29.5 ms out of 40 ms is the software actively waiting, not processing time. **Software delay when turning off FG
+About 10 ms, almost all GPU processing.
 
-## 2. 每一段的成因与可降空间
+## 2. The causes and possible reduction space of each section
 
-### 2.1 无 FG 路径（约 10 ms）：已接近下限，只剩约 1–2 ms
+### 2.1 No FG path (about 10 ms): Close to the lower limit, only about 1–2 ms left
 
-`EngineController.cpp:1292` `paceSourcePts=options.fg||!physicalCapture` → 无 FG 的实卡
-`deadline()` 返回 `host_`（`PresentationScheduler.h:20`），就绪即呈现。剩余成本：
+`EngineController.cpp:1292` `paceSourcePts=options.fg||!physicalCapture` → Real card without FG
+`deadline()` return `host_` (`PresentationScheduler.h:20`), presented when ready. Remaining cost:
 
-| 项 | 现状 | 可降 | 做法 |
+| item | status quo | Can be reduced | practice |
 | --- | --- | --- | --- |
-| 回调锁内 memcpy 4K NV12 12 MB（`CaptureCardSource.cpp:444`） | 1.0 ms 且阻塞 `tryRead` | 0.3–0.5 ms | 回调只在锁内交换指针，memcpy 移到锁外（三帧轮转：驱动写、我们复制、owner 读） |
-| owner 唤醒粒度（`waitLive` `slice(1ms)`，`DeadlineWait.h:16`） | 每次等待最多 1 ms 过冲 | 0.3–0.5 ms | 采集回调 `wake.notify_one()` 已存在，但 owner 在 `waitLive` 用的是定时器不是该条件变量；把等待改为"条件变量或截止时间，先到先醒" |
-| 第二次拷贝：mailbox AVFrame → upload 堆（`EnhanceGraph.cpp:1507`） | 约 0.9 ms（已优化后的 P010 值） | 0.5–0.9 ms | 回调直接写入 upload 堆的三缓冲（write-combined，只顺序写），跳过 AVFrame 中转 |
-| NR 6.1 ms | 算法成本 | 0 | 不动 |
-| 光流 1.0 ms、颜色 0.2 ms | 算法成本 | 0 | 不动 |
+| memcpy inside callback lock 4K NV12 12 MB (`CaptureCardSource.cpp:444`) | 1.0 ms and blocked `tryRead` | 0.3–0.5 ms | The callback only exchanges pointers within the lock, and memcpy moves outside the lock (three-frame rotation: driver writes, we copy, owner reads) |
+| owner wakeup granularity (`waitLive` `slice(1ms)`, `DeadlineWait.h:16`) | Wait up to 1 ms for overshoot each time | 0.3–0.5 ms | capture callback `wake.notify_one()` Exists, but owner is `waitLive` The timer is used instead of the condition variable; change the waiting to "condition variable or deadline, first come first wake up" |
+| Second copy: mailbox AVFrame → upload heap (`EnhanceGraph.cpp:1507`) | Approx. 0.9 ms (optimized P010 value) | 0.5–0.9 ms | The callback directly writes to the three buffers of the upload heap (write-combined, only writes sequentially), skipping the AVFrame transfer |
+| NR 6.1 ms | Algorithm cost | 0 | Not moving |
+| Optical flow 1.0 ms, color 0.2 ms | Algorithm cost | 0 | Not moving |
 
-合计可降约 1–2 ms，从约 10 到约 8–9 ms。风险低，改动局部。
+The total can be reduced by about 1–2 ms, from about 10 to about 8–9 ms. Low risk, partial changes.
 
-### 2.2 FG 路径（约 40 ms）：29.5 ms 等待的构成
+### 2.2 FG path (about 40 ms): 29.5 ms wait composition
 
-`EngineController.cpp:1098–1102`：
+`EngineController.cpp:1098–1102`: 
 
 ```
-pairDelay = LivePairLatency.select(...)   // 自适应，下限 = 实测 max(ready_i − arrival_B + pts_B − pts_i) 的 P95 + 1 ms
-legacyPairDelay = liveInterval + processingAllowance   // 一个源周期 33.3 + baseCost P95(≤33.3)
+pairDelay = LivePairLatency.select(...) // Adaptive, lower limit = P95 + 1 ms of measured max(ready_i − arrival_B + pts_B − pts_i)
+legacyPairDelay = liveInterval + processingAllowance // One source period 33.3 + baseCost P95(≤33.3)
 ```
 
-B 帧到达后，B 的呈现时刻被安排在 `arrival_B + pairDelay`，三张生成帧按 PTS 均匀排在
-B 之前。4X 时 B 之前要放 3 张，所以 B 至少延后 3/4 周期 = 25 ms，加上第 1 张生成帧
-必须先算好（回调后 13.1 ms 就绪）。当前自适应结果 29.5 ms = 25 ms 相位 + 约 4.5 ms
-余量（P95 + 1 ms 唤醒 + 自适应每步 0.25 ms 的收敛滞后）。
+After the B frame arrives, the presentation time of B is scheduled at `arrival_B + pairDelay`, the three generated frames are evenly arranged according to PTS
+B before. At 4X, 3 pictures must be placed before B, so B is delayed by at least 3/4 period = 25 ms, plus the first generated frame
+Must be calculated first (ready 13.1 ms after callback). Current adaptation result 29.5 ms = 25 ms phase + approx. 4.5 ms
+Margin (P95 + 1 ms wake-up + adaptive 0.25 ms convergence lag per step).
 
-**这 25 ms 是"插值帧要显示在 A 和 B 之间"的几何结果，不是可优化的浪费。** 要显示
-A→B 之间的 3 张帧，B 必须等它们显示完。唯一能压缩的是：
+**These 25 ms are the geometric result of "interpolated frame to be displayed between A and B" and are not an optimizable waste. ** To display
+For the 3 frames between A→B, B must wait for them to be displayed. The only thing that can be compressed is:
 
-| 项 | 现状 | 可降 | 做法 | 风险 |
+| item | status quo | Can be reduced | practice | risk |
 | --- | --- | --- | --- | --- |
-| 自适应余量 | P95 + 1 ms，8 批起步，每批最多前移 0.25 ms | 1–2 ms | 余量改为 P95 + 0.3 ms（唤醒改条件变量后可行）；收敛步长放宽到 0.5 ms | 余量不足时生成帧过期，已有过期计数可监控 |
-| 第 1 张生成帧的就绪时刻 13.1 ms | NR 6.1 + 光流 1.0 + FG1 2.6 + 提交 2 + 回调 1 | 1–3 ms | 2.1 节的三项 + FG1 与 NR 无法并行（依赖） | 低 |
-| 提交间隔抖动导致的 P95 尾巴 | present_interval P95 8.7 vs P50 8.36 | 0.3 ms | 同上唤醒改进 | 低 |
+| adaptive margin | P95 + 1 ms, starting from 8 batches, each batch can move forward 0.25 ms at most | 1–2 ms | The margin is changed to P95 + 0.3 ms (feasible after waking up to change the condition variable); the convergence step is relaxed to 0.5 ms | Frame expiration is generated when the margin is insufficient, and there is an expiration count that can be monitored. |
+| Ready time for the first generated frame 13.1 ms | NR 6.1 + optical flow 1.0 + FG1 2.6 + commit 2 + callback 1 | 1–3 ms | 2.Three items in section 1 + FG1 and NR cannot be parallelized (dependency) | Low |
+| P95 tail caused by commit interval jitter | present_interval P95 8.7 vs P50 8.36 | 0.3 ms | Ditto wake-up improvements | Low |
 
-FG 路径合计可降约 2–4 ms，从 40 到 36–38 ms。**不可能降到 20 ms 级别，除非改变
-呈现语义**（见 §3）。
+The total FG path decreases by approximately 2–4 ms, from 40 to 36–38 ms. **Not possible to drop to 20 ms level unless changed
+Presentation semantics** (see §3).
 
-### 2.3 XeSS 路径
+### 2.3 XeSS path
 
-`legacyPairDelay=0`（`:1101`），Veyra 不加相位；XeSS 提供方内部持有当前帧直到下一帧
-到达才插值，本身就是一个源周期的滞后（Intel 文档"Frame generation delays presentation
-of the application frames"）。加上本日 X1 修复前的 Present 阻塞，XeSS 采集延迟应该
-与 DLSS 同量级，但没有实卡测量。2.1 节的改动同样适用于 XeSS 输入侧。
+`legacyPairDelay=0` (`:1101`), Veyra does not add phase; the XeSS provider internally holds the current frame until the next frame
+Interpolation is achieved only when it is reached, which is itself a source cycle lag (Intel document "Frame generation delays presentation
+of the application frames"). Coupled with Present blocking before today's X1 fix, XeSS capture latency should
+Same magnitude as DLSS, but no real-world measurements. The changes in Section 2.1 also apply to the XeSS input side.
 
-## 3. 需要用户决定的语义选项（能大幅降但改变产品行为）
+## 3. Semantic options that require user decision-making (can significantly reduce but change product behavior)
 
-| 选项 | 延迟变化 | 代价 | 判定 |
+| Options | Latency changes | cost | determination |
 | --- | --- | --- | --- |
-| A. FG 下"外推"而非"插值"：用 A、B 预测 B 之后的帧，B 到达即显示 | 从 40 降到约 12–15 ms | DLSSG/XeFG 都是插值 API，不支持外推；需要自己写运动补偿外推，画质在快速运动下明显下降，且与 AGENTS.md "不用重复/线性混合冒充 DLSSG" 冲突 | 不建议 |
-| B. FG 下 B 到达立即显示 B，把生成帧显示在 B 之后（即插值帧"回放"过去） | 原帧延迟降到约 12 ms，但画面时间线倒退，运动出现来回抖动 | 视觉上不可接受 | 不做 |
-| C. 采集默认"低延迟档"：NR 关或 NR 降到 720 内部，FG 关 | 约 4–6 ms（NR 6.1 ms 是最大项） | 画质换延迟，用户已可手动选择 | 已是用户可选项，不改默认 |
-| D. 2X 而非 4X | B 相位从 3/4 周期降到 1/2 周期：40 → 约 32 ms | 用户可选 | 已可选 |
+| A. "Extrapolation" instead of "interpolation" under FG: use A and B to predict the frame after B, and display it as soon as B arrives | from 40 to about 12–15 ms | DLSSG/XeFG are interpolation APIs and do not support extrapolation; You need to write your own motion compensation extrapolation. The image quality drops significantly under fast motion and conflicts with AGENTS.md "No repetitive/linear mixing to pretend to be DLSSG" | Not recommended |
+| B. When B arrives under FG, B will be displayed immediately, and the generated frame will be displayed after B (that is, the interpolation frame "plays back" in the past) | The original frame delay dropped to about 12 ms, but the picture timeline went backwards and the motion jittered back and forth. | Visually unacceptable | Don't do it |
+| C. capture default "low latency level": NR off or NR reduced to 720 internal, FG off | ~4–6 ms (NR 6.1 ms is the largest term) | Image quality change delay, users can now manually select | It is already a user selectable option and does not change the default. |
+| D. 2X instead of 4X | B phase decrease from 3/4 period to 1/2 period: 40 → approx. 32 ms | User selectable | Already selected |
 
-## 4. 未测量但可能存在的段
+## 4. Unmeasured but possible segments
 
-| 段 | 现状 | 建议 |
+| part | status quo | suggestion |
 | --- | --- | --- |
-| Present 返回 → 屏幕 | `vsync=0`、允许撕裂、flip-discard 三缓冲、`SetMaximumFrameLatency(3)`（`PresentSink.cpp:454`，默认 pacing 关时为 3） | 默认 3 帧队列深度在 GPU 未饱和时不会积压，但没有测量。低排队模式改为 1 已存在（帧同步开关），实卡数据显示低排队与关闭 P50 差 0.2 ms，说明当前没有积压。建议用本日新增的 `display-stats` 长测确认 `notDisplayed` 分布 |
-| 专业模式视频子窗口 `SetWindowRgn` 圆角（`AppShell.cpp:358`） | 带 region 的子窗口会让 DWM 走重定向合成而不是独立 flip | 可能多 1 帧合成延迟（约 8–16 ms）；这是所有段里最可能被忽视的一项。验证：全屏（无 region）与专业模式各测 `display-stats` 与 PresentMon 的 `PresentMode`（Composed 还是 Hardware Independent Flip） |
-| 字幕/保护 overlay 为 `WS_EX_LAYERED` 子窗口（`SubtitleOverlay.cpp:58`） | 分层子窗口覆盖在视频上同样会阻止独立 flip | 只在有字幕时存在；同上验证 |
-| 卡内部/USB | 未测 | 需要外部计时器（LED + 高速相机）或带时间码的信号源；软件无法测 |
-| 线程优先级 | 全库无 `SetThreadPriority`/MMCSS | 采集回调（DirectShow 线程）与 owner 线程都是普通优先级；重负载 UI 重绘或系统活动可抢占。加 MMCSS "Pro Audio"/"Games" 到 owner 与回调线程是低风险、可能收回 0.5–2 ms 尾部的改动 |
+| Present Return → Screen | `vsync=0`, allow tearing, flip-discard triple buffering,`SetMaximumFrameLatency(3)` (`PresentSink.cpp:454`, the default is 3 when pacing is off) | The default 3 frame queue depth does not backlog when the GPU is not saturated, but this is not measured. The low queuing mode has been changed to 1 (frame synchronization switch). The real card data shows that the difference between low queuing and off P50 is 0.2 ms, indicating that there is currently no backlog. It is recommended to use the new ones added today `display-stats` Long test confirmation `notDisplayed` distributed |
+| Professional mode video sub-window `SetWindowRgn` rounded corners (`AppShell.cpp:358`) | Sub-windows with regions will cause DWM to perform redirection synthesis instead of independent flip | Possibly 1 more frame of synthesis delay (~8–16 ms); this is the most likely to be overlooked of all segments. Verification: Full screen (no region) and professional mode tests `display-stats` with PresentMon `PresentMode`(Composed or Hardware Independent Flip) |
+| subtitle/protect overlay for `WS_EX_LAYERED` subwindow(`SubtitleOverlay.cpp:58`) | Layered subwindows overlaid on the video will also prevent independent flips | Only exists when there are subtitles; verify as above |
+| Card internal/USB | Not tested | Requires external timer (LED + high-speed camera) or source with timecode; cannot be measured by software |
+| Thread priority | None in the database `SetThreadPriority`/MMCSS | The capture callback (DirectShow thread) and owner thread are both normal priority; heavy load UI redrawing or system activity can be preempted. Adding MMCSS "Pro Audio"/"Games" to owner and callback threads is a low-risk, potentially undoable 0.5–2 ms tail change |
 
-## 5. 建议的最小方案（按收益/风险排序）
+## 5. Recommended minimum solution (ordered by benefit/risk)
 
-1. **验证 DWM 合成模式**（0 代码，最高潜在收益）：专业模式（圆角 region）与全屏各跑
-   30 s，用 PresentMon（若权限允许）或本日 `display-stats` 看 `refreshesWithoutNewFrame`；
-   若专业模式是 Composed，把圆角改为在 blit 着色器里画（去掉 `SetWindowRgn`），能省
-   一帧合成延迟。
-2. **owner 唤醒改条件变量**（约 0.5 ms，低风险）：采集回调已 `notify_one`，让
-   `waitLive` 同时等条件变量与截止时间。
-3. **回调锁外复制 + 直写 upload 堆**（约 1–1.5 ms，中风险）：三缓冲 upload 堆，回调
-   写、owner 读、GPU 复制各占一个；去掉 AVFrame 中转。与清扫方案 C3 合并。
-4. **MMCSS 线程特征**（0.5–2 ms 尾部，低风险）：owner 与采集回调线程注册
-   `AvSetMmThreadCharacteristics("Pro Audio")`，失败即忽略。
-5. **自适应余量收紧**（1–2 ms，中风险）：`LivePairLatency.h:29` 的 `+10000`（1 ms）
-   改为 `+3000`，步长 `2500` 改 `5000`；以 `generatedExpiredAfterEval` 不上升为门槛。
+1. **Verified DWM compositing mode** (0 codes, highest potential revenue): professional mode (rounded corner region) and full screen each run
+   30 s, using PresentMon (if permissions allow) or Today `display-stats` look `refreshesWithoutNewFrame`; 
+   If the professional mode is Composed, change the rounded corners to be drawn in the blit shader (remove `SetWindowRgn`), can save
+   One frame compositing delay.
+2. **owner wakes up and changes condition variables** (about 0.5 ms, low risk): capture callback has been `notify_one`,let
+   `waitLive` Wait for condition variables and deadline at the same time.
+3. **Callback out-of-lock copy + write-through upload heap** (~1–1.5 ms, medium risk): triple-buffered upload heap, callback
+   Write, owner read, and GPU copy each occupy one; remove AVFrame transfer. Merge with cleaning protocol C3.
+4. **MMCSS thread characteristics** (0.5–2 ms tail, low risk): owner and capture callback thread registration
+   `AvSetMmThreadCharacteristics("Pro Audio")`, ignored if failed.
+5. **Adaptive margin tightening** (1–2 ms, medium risk):`LivePairLatency.h:29` of `+10000` (1 ms)
+   Change to `+3000`, step size `2500` change `5000`;by `generatedExpiredAfterEval` Not rising to the threshold.
 
-预计总收益：无 FG 约 2–3 ms（10 → 7–8），FG 4X 约 3–5 ms（40 → 35–37）。若第 1 项
-证实专业模式在 Composed 模式，再额外减一帧合成延迟。
+Estimated total gain: ~2–3 ms without FG (10 → 7–8), ~3–5 ms with FG 4X (40 → 35–37). If item 1
+Confirmed that professional mode is in Composed mode, which reduces the compositing delay by an additional frame.
 
-每项一次 30 s 实卡 A/B（`test-capture-version-comparison.ps1` 已有），判定指标：
-`real_callback_to_present_return` P50/P95 下降，`generatedExpiredAfterEval`、
-`mailboxOverwritten`、`slotWaits` 不上升。
+30 s real card A/B for each item (`test-capture-version-comparison.ps1` existing), judgment indicators:
+`real_callback_to_present_return` P50/P95 decreases,`generatedExpiredAfterEval`, 
+`mailboxOverwritten`, `slotWaits` Not rising.
 
-## 6. 不做的事
+## 6. Things not to do
 
-- 不减少 FG 倍率、不关 NR 来"降延迟"；这些已是用户选项。
-- 不做外推或时间线倒退的呈现。
-- 不把 Present 返回当作屏幕延迟；HDMI 输入端到屏幕的端到端只能用外部计时。
+- Do not reduce the FG magnification or turn off NR to "reduce latency"; these are already user options.
+- No extrapolation or timeline backwards presentation.
+- Present returns are not treated as screen delays; end-to-end HDMI input to screen can only be clocked externally.
 
-## 附：2560×1440 60p NV12 软件内部延迟实测（2026-09-22，交付构建）
+## Attached: 2560×1440 60p NV12 software internal delay measurement (2026-09-22, delivered and built)
 
-设备 MCS 4K--T800，`capture:0:4:-1`（device 0 / format 4，`SetFormat nativeIndex=4
-subtype=0x3231564E`，`bytes=5529600` = 2560×1440×1.5，确认 NV12 1440p）。
-每档 25 s、跑 2 轮，数据 `b12/capture-2k60/`，日志 `logs/.../capture-2k60.log`。
+Equipment MCS 4K--T800,`capture:0:4:-1` (device 0 / format 4, `SetFormat nativeIndex=4
+subtype=0x3231564E`, `bytes=5529600` = 2560×1440×1.5, confirmed NV12 1440p).
+25 s per gear, 2 rounds, data `b12/capture-2k60/`,log `logs/.../capture-2k60.log`. 
 
-**测量口径**：DirectShow 回调拿到采集样本 → `Present()` 返回。
-**不含**采集卡自身延迟、USB 传输、驱动排队（都发生在回调之前），
-**也不含** `Present()` 之后的扫描输出。所以这是软件内部这一段，不是端到端到眼睛。
+**Measurement caliber**: DirectShow callback to get the capture sample → `Present()` return.
+**Not included** capture card's own delay, USB transmission, driver queuing (all occur before callback),
+**also does not include** `Present()` Scan output afterwards. So this is this section inside the software, not end-to-end to the eyes.
 
-| 配置 | 回调拷贝 | 读取时龄 | CPU 处理 | GPU 执行 | Present | 配对等待 | **合计 P95** | 最差 |
+| Configuration | callback copy | Read age | CPU processing | GPU execution | Present | Waiting for pairing | **Total P95** | worst |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 不开增强 | 0.39 / 0.34 | 0.40 / 0.36 | 0.48 / 0.49 | 1.21 / 1.09 | 0.40 / 0.35 | 0.001 | **2.34 / 2.26** | 2.51 / 3.00 |
-| 仅降噪 | 0.41 / 0.36 | 0.41 / 0.38 | 1.39 / 1.32 | 7.95 / 7.89 | 0.41 / 0.38 | 0.001 | **9.90 / 9.81** | 10.86 / 10.98 |
-| 降噪 + 补帧 2X | 0.39 / 0.37 | 0.38 / 0.39 | 1.76 / 1.63 | 10.02 / 9.80 | 0.39 / 0.35 | 9.96 | **21.93 / 22.33** | 26.46 / 26.60 |
-| 降噪 + 补帧 4X | 0.41 / 0.35 | 0.48 / 0.51 | 2.22 / 1.86 | 9.88 / 10.03 | 0.37 / 0.32 | 13.52 | **26.03 / 26.08** | 27.44 / 26.70 |
+| Do not enable enhancement | 0.39 / 0.34 | 0.40 / 0.36 | 0.48 / 0.49 | 1.21 / 1.09 | 0.40 / 0.35 | 0.001 | **2.34 / 2.26** | 2.51 / 3.00 |
+| only denoising | 0.41 / 0.36 | 0.41 / 0.38 | 1.39 / 1.32 | 7.95 / 7.89 | 0.41 / 0.38 | 0.001 | **9.90 / 9.81** | 10.86 / 10.98 |
+| denoising + frame generation 2X | 0.39 / 0.37 | 0.38 / 0.39 | 1.76 / 1.63 | 10.02 / 9.80 | 0.39 / 0.35 | 9.96 | **21.93 / 22.33** | 26.46 / 26.60 |
+| denoising + frame generation 4X | 0.41 / 0.35 | 0.48 / 0.51 | 2.22 / 1.86 | 9.88 / 10.03 | 0.37 / 0.32 | 13.52 | **26.03 / 26.08** | 27.44 / 26.70 |
 
-全部 8 轮 `callbackFps=59.94`、0 ERROR；不开增强 dropped=0，其余各 1–2 帧（启动期）。
+All 8 rounds `callbackFps=59.94`, 0 ERROR; no enhancement, dropped=0, and the rest are 1–2 frames each (startup period).
 
-三条结论：
+Three conclusions:
 
-1. **软件自身的固定开销约 2.3 ms**，其中回调拷贝 0.35–0.41、邮箱读取时龄 0.36–0.51、
-   CPU 处理 0.48、Present 0.35–0.40，GPU 仅做颜色与 blit 约 1.1–1.2。
-   即"搬运"这条路已经很薄，继续优化拷贝的空间见 `UNIFIED_REPAIR_EXECUTION` §3d
-   （实测上限 0.43 ms）。
-2. **降噪加约 7.5 ms，全部是 GPU 时间**（`gpuNrP95` 6.6–6.8）。这是模型推理成本，
-   不是调度问题。
-3. **补帧加的是"配对等待"，不是处理时间**：`schedulingWaitP95Ms` 从不开补帧的
-   0.001 跳到 2X 的 9.96、4X 的 13.52，而 GPU 执行只从 7.9 升到 9.9。
-   要在 A 与 B 之间插帧，必须等 B 真正到达，60 fps 下一个源间隔就是 16.67 ms。
-   这是补帧的固有代价，不是可以"优化掉"的开销（见 AGENTS.md 对 lookahead 的规定）。
+1. **The fixed overhead of the software itself is about 2.3 ms**, including callback copy 0.35–0.41, mailbox reading age 0.36–0.51,
+   CPU handles 0.48, Present 0.35–0.40, GPU only does color and blit about 1.1–1.2.
+   That is to say, the road of "transportation" is already very thin. Continue to optimize the copy space. `UNIFIED_REPAIR_EXECUTION` §3d
+   (The measured upper limit is 0.43 ms).
+2. ** denoising adds about 7.5 ms, all GPU time** (`gpuNrP95` 6.6–6.8). This is the model inference cost,
+   It's not a scheduling issue.
+3. ** frame generation adds "pairing waiting", not processing time**:`schedulingWaitP95Ms` Never enable frame generation
+   0.001 jumps to 9.96 for 2X, 13.52 for 4X, while GPU execution only goes from 7.9 to 9.9.
+   To frame interpolate between A and B, you must wait for B to actually arrive. The next source interval at 60 fps is 16.67 ms.
+   This is an inherent cost of frame generation, not an overhead that can be "optimized away" (see AGENTS.md's provisions for lookahead).
 
-**给用户的取舍**：要最低延迟就关补帧（2.3 ms）；要画质又要低延迟就只开降噪（9.9 ms）；
-开补帧则 2X 约 22 ms、4X 约 26 ms，多出来的十几毫秒买的是插出来的中间帧。
+**Trade-offs for users**: If you want the lowest latency, turn off frame generation (2.3 ms); if you want image quality and low latency, just turn on denoising (9.9 ms);
+When frame generation is turned on, 2X takes about 22 ms and 4X takes about 26 ms. The extra ten milliseconds are used to insert the intermediate frames.

@@ -1,112 +1,112 @@
-# Veyra 2.1.0 · AMD NR 双模型、抗锯齿与人脸美颜
+# Veyra 2.1.0 · AMD NR dual model, anti-aliasing and face beautification
 
-2026-10-19。整合2.0.9发布后Claude与Codex已合入主线的功能及修复。重点是 **AMD NR 0.44、小模型切换、独立抗锯齿、美颜与人脸原画保护，以及采集卡分辨率/格式列表修复**；同时包含网络缓冲、圆刚多声道、窗口捕获与全屏操作改进。
+2026-10-19. After the integration of 2.0.9, Claude and Codex have been integrated into the mainline functions and fixes. The focus is on **AMD NR 0.44, small model switching, independent anti-aliasing, beautification and face original painting protection, and capture card resolution/format list repair**; it also includes network buffering, AVerMedia multi-channel, window capture and full-screen operation improvements.
 
-## 下载与升级
+## Download and upgrade
 
-- [NVIDIA 便携包](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.1.0/Veyra-2.1.0-NVIDIA-win64-portable.zip)
-- [AMD 便携包](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.1.0/Veyra-2.1.0-AMD-win64-portable.zip)
+- [NVIDIA Carrying Case](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.1.0/Veyra-2.1.0-NVIDIA-win64-portable.zip)
+- [AMD Carrying Case](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.1.0/Veyra-2.1.0-AMD-win64-portable.zip)
 
-按软件实际使用的显卡选一个，完整解压到新目录，运行 `veyra_qml_ui.exe`。本次直接发布用户验收过的两个ZIP，只改外部文件名，**不重新构建、不重新压缩**；包内目录、清单及界面中的 `2.1.0-test` 保留，Windows文件版本为2.1.0.0。两个正式下载与验收包逐字节一致。新二维码更新在仓库README和本页，原ZIP内文档保持验收时字节。
+Select one according to the graphics card actually used by the software, completely unzip it to a new directory, and run `veyra_qml_ui.exe`. This time, two ZIPs that have been accepted by users are directly released. Only the external file names are changed, **no rebuilding, no recompression**; the directory, list and interface in the package are `2.1.0-test` Reserved, Windows file version is 2.1.0.0. The two official download and acceptance packages are consistent byte by byte. The new QR code is updated in the warehouse README and this page, and the documents in the original ZIP retain the bytes at the time of acceptance.
 
-**[Veyra 软件知识库](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home)**：汇总四个群聊的使用文档，涵盖软件设置、采集卡和常见问题。遇到问题可以先查阅。
+**[Veyra Software Knowledge Base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home)**: Summarizes the usage documents of four group chats, covering software settings, capture cards and FAQs. If you encounter problems, you can check it out first.
 
-## 1. AMD NR：接入 lmxxf 0.44，支持 Small / 原模型
+## 1. AMD NR: access lmxxf 0.44, support Small / original model
 
-- 将AMD NR从0.39升级为0.44热修源码适配版，继续面向 **RX 9000 / RDNA 4（gfx1200、gfx1201）**，需要相应HIP 7驱动环境。本次不是将NR开放到全部AMD显卡，也没有新增RX 6000/7000支持。
-- AMD每层NR现在也使用 **“启用性能优化版”**，默认开启，选Small 310.9.16；关闭使用原模型。升级后默认画面可能与旧版不同，需要旧效果可关闭该开关。模型变更有画质差异，不能保证等画质提速。
-- 列表、节点、各层参数、复制、预设、继续上次、会话与导出配置均保存模型选择。不同层可以分别选Small或原模型，两个独立模块避免上游全局模型开关让各层串改。关闭NR或旁路层时修改模型仅保存设置，不打断播放。
-- 同时检查运行模块、实际模型选择和Small资源；资源缺失/旧模块/冲突配置明确报错，不用静默换模型来冒充成功。保留现有内部1080p预算、同队列同步、重置与错误处理，HDR NR边界不变。
-- NVIDIA继续沿用2.0.9的SF310.9.16与NVIDIA原版；本版没有替换NVIDIA模型或加入Lecram插件。
+- Upgrading AMD NR from 0.39 to 0.44 hot-fix source code adaptation version, continuing to target **RX 9000 / RDNA 4 (gfx1200, gfx1201)**, requires the corresponding HIP 7 driver environment. This time, NR is not open to all AMD graphics cards, nor is RX 6000/7000 support added.
+- Each layer of AMD's NR now also uses **"Enable performance optimized version"**, which is turned on by default, select Small 310.9.16; turned off to use the original model. The default screen after the upgrade may be different from the old version. If you need the old effect, you can turn off this switch. Model changes have image quality differences, and there is no guarantee that image quality will speed up.
+- List, node, layer parameters, copy, preset, continue from last time, session and export configurations all save model selections. Different layers can select Small or original models respectively. The two independent modules prevent the upstream global model switch from causing serial changes in each layer. Modifying the model when turning off the NR or bypass layer only saves the settings and does not interrupt playback.
+- At the same time, check the running module, actual model selection and Small resources; missing resources/old modules/conflicting configurations will clearly report errors, and there is no need to silently change the model to pretend to be successful. Existing internal 1080p budget, same-queue synchronization, reset and error handling are retained, and HDR NR boundaries remain unchanged.
+- NVIDIA continues to use 2.0.9's SF310.9.16 and the original NVIDIA version; this version does not replace the NVIDIA model or add the Lecram plug-in.
 
-来源为 [lmxxf/dlss5-on-amd-9070xt-porting](https://github.com/lmxxf/dlss5-on-amd-9070xt-porting)，固定提交 `4764e4f1a24f5234b8e29952dc41f493b2d77c90`。Veyra自行构建的Small/Original模块、原样权重/HIP资源及许可证均有清单；没有依赖Magpie或ReShade宿主。**本机为RTX 5070，完成集成与合同验证，没有测得AMD实卡性能百分比。** [适配与验证详情](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/AMD_NR_044_REPORT_2026-10-18.md)。
+The source is [lmxxf/dlss5-on-amd-9070xt-porting](https://github.com/lmxxf/dlss5-on-amd-9070xt-porting), fixed commit `4764e4f1a24f5234b8e29952dc41f493b2d77c90`. Veyra's self-built Small/Original modules, original weight/HIP resources and licenses are all listed; there is no dependence on Magpie or ReShade hosts. **This machine is RTX 5070 and has completed integration and contract verification. AMD real card performance percentage has not been measured. ** [Adaptation and verification details](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/AMD_NR_044_REPORT_2026-10-18.md). 
 
-## 2. 独立抗锯齿：FXAA、SMAA、MLAA
+## 2. Independent anti-aliasing: FXAA, SMAA, MLAA
 
-新增可单独开关的抗锯齿效果器，列表“画质”页和节点模式都能使用，可配合VSR等超分减轻斜线、细边的锯齿。
+A new anti-aliasing effector that can be switched on and off independently is added. It can be used in the "image quality" list page and node mode. It can be used with VSR and other super resolutions to reduce the aliasing of diagonal lines and thin edges.
 
-- **FXAA**：低成本快速平滑，提供质量档位。
-- **SMAA**：按边缘形态混合，提供低/中/高/超高质量；额外提供默认关闭的实验时域模式。
-- **MLAA**：可调边缘阈值与强度，按素材控制平滑程度。
-- 列表在放大前处理；节点最多两个实例，可在允许位置放到超分前后。参数、顺序、会话、预设及列表离线导出共用处理图。
-- HDR下用感知亮度检测边缘、在线性域混合；切源、拖动、尺寸变化等重置时域历史。时域SMAA基于现成视频帧，没有游戏引擎抖动采样，**不能当成游戏原生TAA/SMAA T2x或4x的等价实现**；运动素材可能拖影，默认关闭。
+- **FXAA**: Low cost, fast and smooth, providing quality level.
+- **SMAA**: Blending according to edge morphology, providing low/medium/high/super high quality; additionally provides experimental time domain mode that is turned off by default.
+- **MLAA**: Adjustable edge threshold and intensity, control smoothness according to material.
+- Lists are processed before scaling up; nodes are at most two instances, placed before and after super resolution where allowed. Parameters, sequences, sessions, presets and lists can be exported offline to share processing graphs.
+- Use perceived brightness to detect edges and online linear domain blending under HDR; reset the time domain history through source cutting, dragging, size changes, etc. Temporal SMAA is based on ready-made video frames and does not have game engine jitter sampling. It cannot be regarded as an equivalent implementation of the game's native TAA/SMAA T2x or 4x. Motion materials may smear and are turned off by default.
 
-移植自SAOG0721/Magpie固定提交 `d687997`，保留GPL来源和SMAA许可说明。[实施与数据](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/EFFECTS_INFRA_AA_53_PLAN_2026-10-17.md)。本机RTX 5070的4K标准测试中，FXAA约0.15ms、SMAA约0.30ms、MLAA约0.30ms；密集边缘及实验时域模式更贵。这是指定测试图的GPU阶段耗时，不是所有素材的固定开销或整体FPS提升承诺。
+Ported from SAOG0721/Magpie fixed commit `d687997`, retain GPL source and SMAA license instructions. [Implementation and Data](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/EFFECTS_INFRA_AA_53_PLAN_2026-10-17.md). In the 4K standard test of the native RTX 5070, FXAA is about 0.15ms, SMAA is about 0.30ms, and MLAA is about 0.30ms; dense edge and experimental time domain modes are more expensive. This is the GPU phase time for a given test graph, not a fixed cost for all assets or an overall FPS improvement commitment.
 
-## 3. 美颜：468点人脸轮廓、原画保护与磨皮
+## 3. Beauty: 468-point face contour, original painting protection and skin resurfacing
 
-美颜是独立效果器；列表在NR组及其保护区域之后、RTX Video HDR之前，节点模式可自行编排允许的顺序，最多6层，新层默认关闭。提供自然磨皮、轻度磨皮、人脸原画保护、保护+自然磨皮预设。
+Beauty is an independent effector; the list is after the NR group and its protection area, and before RTX Video HDR. The node mode can arrange the allowed order by itself, up to 6 layers, and new layers are turned off by default. Provides natural microdermabrasion, light microdermabrasion, face original painting protection, protection + natural microdermabrasion presets.
 
-### 两个独立子开关
+### Two independent sub-switches
 
-- **人脸原画保护**：自动识别人脸，把当前帧任何效果之前的原画混回人脸区域。保护的是调色、超分、NR及之前美颜处理之前的画面，不是仅取消某一层NR。可调保护强度、整脸/皮肤范围、区域扩展和羽化。源视频低分辨率时，恢复的是放大前的原画信息，不能保留增强细节又称完全恢复原画。
-- **磨皮**：只处理本节点接收到的画面，可选人脸或全部肤色，调节整体强度、磨皮程度、半径、细节保护、纹理保留和提亮；高级肤色参数可进一步限定范围。识别到的眼睛、眉毛和嘴唇从磨皮区域排除。
+- **Face original painting protection**: Automatically recognize faces and blend the original painting before any effects in the current frame back into the face area. What is protected is the color grading, super resolution, NR and the image before the previous beauty processing, not just canceling a certain layer of NR. Adjustable protection intensity, full face/skin coverage, zone expansion and feathering. When the source video has a low resolution, the information of the original picture before enlargement is restored, and the enhanced details cannot be retained, which is also called completely restoring the original picture.
+- **Dermabrasion**: Only processes the images received by this node. You can select faces or all skin colors to adjust the overall intensity, degree of dermabrasion, radius, detail protection, texture retention and brightening; advanced skin color parameters can further limit the range. The identified eyes, eyebrows, and lips were excluded from the resurfacing area.
 
-### 识别与跟踪
+### Identify and track
 
-YuNet人脸检测搭配MediaPipe **468点人脸网格**，按脸型生成遮罩，减少旧椭圆遮罩把头发、帽檐或背景一起恢复的问题；支持1–8张脸、检测质量档位、置信度及遮罩预览。所有美颜层共用本帧识别，不为每层重复运行检测。
+YuNet face detection is paired with MediaPipe **468-point face grid** to generate masks according to face shape, reducing the problem of old elliptical masks that restore hair, hat brim or background together; supports 1–8 faces, detection quality levels, confidence and mask preview. All beauty layers share this frame recognition and do not run detection repeatedly for each layer.
 
-跟踪改为每个新帧检测及One Euro平滑，减少旧15Hz检测、固定平滑和速度预测造成的拖后/回弹。漏检保留短暂宽限后淡出；侧脸、低头、小脸网格不可信时回退椭圆，新出现的人脸头几帧也可能使用椭圆。不是所有画面都能正确识别人脸。
+Tracking changed to every new frame detection and One Euro smoothing to reduce lag/bounce caused by the old 15Hz detection, fixed smoothing and speed prediction. Missing detections will fade out after a short grace period; fall back to ellipses when the side face, lower head, and small face meshes are untrustworthy; ellipses may also be used in the first few frames of newly appeared faces. Not all images can recognize faces correctly.
 
-本机RTX 5070、最终网格版一张脸测试：**1080p约0.93ms，4K约1.42ms**（美颜节点中位数加识别/跟踪/网格均值）；会增加GPU工作量。参考对照62张脸，轮廓网络坐标最大差0.00014裁剪像素；特定测试图轮廓内20,071像素全强度保护逐位等于原画，五官内部608像素强磨皮时保持不变。以上是工程样本结果，不代表所有真人/游戏角色的主观效果或所有GPU性能。
+Native RTX 5070, final grid version one face test: **1080p about 0.93ms, 4K about 1.42ms** (median beauty node plus recognition/tracking/grid mean); will increase GPU workload. Referring to 62 faces, the maximum difference in contour network coordinates is 0.00014 cropped pixels; 20,071 pixels of full-strength protection within the contours of a specific test image are equal to the original painting bit by bit, and 608 pixels within the facial features remain unchanged during strong skin resurfacing. The above are engineering sample results and do not represent the subjective effects of all real people/game characters or the performance of all GPUs.
 
-支持实时预览及列表视频导出，保存每层参数；导出自动关闭遮罩调试显示。大图分块路径暂时跳过美颜并提示；没有实现单节点前后对照，暂停调参仍可能重跑前面的NR。[完整实施、性能及限制](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/BEAUTY_IMPLEMENTATION_PLAN_2026-10-17.md)。
+Supports real-time preview and list video export, saving parameters of each layer; export automatically turns off the mask debugging display. The large image block path temporarily skips beautification and prompts; before and after comparison of a single node is not implemented, pausing parameter adjustment may still rerun the previous NR. [Full implementation, capabilities and limitations](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/BEAUTY_IMPLEMENTATION_PLAN_2026-10-17.md). 
 
-## 4. 采集卡分辨率 / 格式选不到：重做发现与精确连接
+## 4. Capture card resolution/format cannot be selected: redo discovery and precise connection
 
-整合PR57并补齐Windows实测适配，重点修复“OBS里有，Veyra里选不到”以及菜单遗漏像素格式。
+Integrate PR57 and complete Windows measured adaptation, focusing on fixing "available in OBS, but not available in Veyra" and missing pixel formats in the menu.
 
-- 驱动能力接口未实现、为空或无可解析项时，使用视频pin的原生媒体类型枚举；明确的权限/访问错误保留错误原因。优先真正的capture pin，不盲选preview pin。
-- 读取驱动尺寸范围、步长和帧率范围，保留离散项，并提供 **自定义分辨率检查**。区间推导项显示“范围候选（连接时验证）”；这些不是已经确认能连接的全部组合。
-- 修复166666/166667等100ns时间取整导致同组格式丢失；同组列出各像素格式，连接仍使用其真实帧间隔。**59.94与60、逐行与隔行继续区分**，不伪造未知帧率。
-- 三联菜单以分辨率、帧率、像素格式约束选择；新增 **“旧版格式选择”完整可搜索列表**，可查看被常用帧率过滤的项。两种入口共用选择和保存；MJPEG继续标红并注明“不建议使用”。
-- 连接时核对SetFormat/GetFormat及实际连接后的尺寸、帧率、像素格式和扫描方式。驱动偷换模式或请求不支持时明确报错，**不静默路由到另一格式**。
-- 修复刷新排队、设备切换旧回执覆盖、选择保存和恢复。翻转、色彩、SDR、帧率、音频、入口等沿用上次；缺失设备/音频/格式明确失败并保留原选择，避免错误结果覆盖设置。
+- When the driver capability interface is not implemented, is empty, or has no parsable items, the native media type enumeration of the video pin is used; explicit permission/access errors retain the error reason. Give priority to real capture pins and do not blindly select preview pins.
+- Reads driver size ranges, step sizes, and frame rate ranges, retains discrete terms, and provides **custom resolution checks**. Range derivation entries show "Range Candidates (verified at join time)"; these are not all combinations that have been confirmed to join.
+- Fixed the problem of 100ns time rounding such as 166666/166667 causing the formats in the same group to be lost; each pixel format is listed in the same group, and the connection still uses its real frame interval. **Continue to differentiate between 59.94 and 60, progressive and interlaced**, without forging unknown frame rates.
+- The triple menu constrains selection by resolution, frame rate, and pixel format; a new **"Legacy Format Selection" complete searchable list** is added to view items filtered by commonly used frame rates. Both entrances share selection and saving; MJPEG continues to be marked in red and marked "not recommended for use".
+- When connecting, check SetFormat/GetFormat and the size, frame rate, pixel format and scanning method after the actual connection. The driver explicitly reports an error when changing modes or requesting unsupported formats, and **does not silently route to another format**.
+- Fixed refresh queuing, device switching old receipt overwriting, selection save and restore. Flip, color, SDR, frame rate, audio, entrance, etc. are the same as last time; missing devices/audio/formats explicitly fail and retain the original selection to avoid incorrect results from overwriting settings.
 
-本机MCS 4K-T911发现1,136条驱动模板/范围候选，打开“显示全部可用帧率”后菜单可达；NV12/YUY2 1080p60真实连接、重连、保存恢复均通过。**未取得反馈者BMD实卡，不宣称本次已经根治所有BMD黑屏或所有驱动组合。** 枚举只发生在打开/刷新/配置时，没有提高UI绘制频率或新增逐帧枚举。[Windows验收](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/PR57_INTEGRATION_REPORT_2026-10-17.md)。
+The native MCS 4K-T911 found 1,136 driver template/range candidates, and the menu was accessible after turning on "Show all available frame rates"; NV12/YUY2 1080p60 real connection, reconnection, save and restore all passed. **We have not obtained the actual BMD card from the person who responded, and we do not claim that this time we have cured all BMD black screens or all driver combinations. ** Enumeration only occurs when opening/refreshing/configuring. There is no increase in UI drawing frequency or new frame-by-frame enumeration. [Windows Acceptance](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/PR57_INTEGRATION_REPORT_2026-10-17.md). 
 
-## 5. 网络视频与服务器播放（#48）
+## 5. Online video and server playback (#48)
 
-- 网络与服务器文件使用共享解复用会话，音视频共用有界包缓存，避免各自读流互相抢连接；本地普通文件保留原直读路径。
-- 设置→播放新增可保存的网络缓冲、起播预缓冲、断线自动重连和损坏画面处理选项；支持自动/关闭/小/中/大缓冲，预缓冲可跟随档位或自行选秒数，下次打开网络片源生效。
-- 带宽持续低于视频码率时暂停缓冲并说明原因；信号面板显示缓冲秒数、下载速度、重连及丢包。正常缓冲显示“缓冲中”，不误报“输出未达标”。缓冲会按档位增加等待或内存占用，并非免费消除网络延迟。
-- 区分整个打开40秒期限与15秒读期限；断线重连适配直播时间线重启，清理解码历史，不把重连恢复后的帧当旧时间线。
-- HLS主列表选择最高码率变体；修复损坏网络音频、隔行IPTV损坏帧直接停止、预览跳帧循环误处理Waiting，以及音轨切换与读线程同步。
-- 服务器文件字幕扫描先等播放，再限速扫描，减少大文件起播被字幕读盘拖慢。不会提升服务器本身带宽。
+- Network and server files use shared demultiplexing sessions, and audio and video share bounded packet cache to prevent their respective read streams from competing for connections; local ordinary files retain their original direct read paths.
+- Settings → Playback adds saveable network buffering, start-up pre-buffering, automatic reconnection after disconnection, and damaged picture processing options; supports automatic/off/small/medium/large buffering, and the pre-buffering can follow the gear or select the number of seconds. It will take effect next time you open the online video source.
+- When the bandwidth continues to be lower than the video bit rate, buffering is paused and the reason is explained; the signal panel displays buffering seconds, download speed, reconnection and packet loss. Normal buffering displays "Buffering" and does not falsely report "Output is not up to standard". Buffering increases waiting or memory usage by gears and does not eliminate network latency for free.
+- Distinguish between the entire 40-second opening period and the 15-second reading period; disconnect and reconnect to adapt to the live broadcast timeline restart, clean up the decoding history, and do not treat the frames after reconnection as the old timeline.
+- The HLS main list selects the variant with the highest bit rate; repairs damaged network audio, interlaced IPTV damaged frames that stop directly, preview frame skip loop mishandling Waiting, and audio track switching and reading thread synchronization.
+- Server file subtitle scanning waits for playback first, and then scans at a limited speed to reduce the delay in the start of large files being slowed down by subtitle reading. It will not increase the bandwidth of the server itself.
 
-19/19本机网络矩阵通过，另有隔行损坏补测；公开Twitch回放HLS实际播放69秒、一个会话、0卡顿/0重连，剪辑MP4播放30秒。真实用户NAS/SMB及原问题地址仍需各自验证。[网络改动与完整测试条件](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/NETWORK_BUFFER_48_PLAN_2026-10-17.md)。
+19/19 The local network matrix passed, and there was a supplementary test for interlaced damage; the public Twitch playback HLS actually played for 69 seconds, one session, 0 stutter /0 reconnection, and the edited MP4 played for 30 seconds. The real user NAS/SMB and the original problem address still need to be verified separately. [Network changes and complete test conditions](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/NETWORK_BUFFER_48_PLAN_2026-10-17.md). 
 
-## 6. 圆刚采集音频（PR63 / PR64）
+## 6. AVerMedia capture audio (PR63 / PR64)
 
-- 增加圆刚厂商音频图，针对符合身份的AVerMedia / Live Gamer设备、非“仅PCM”模式使用；其他采集卡保留原DirectShow音频路径。需要用户已安装的对应官方组件，包里不伪造或替代驱动。
-- 识别IEC61937、解码AC-3/E-AC-3并按真实声道布局配置，可处理PCM/杜比、采样率和声道数切换，不将压缩载波当成PCM噪声。
-- PR64补齐non-PCM开关查询、必要时开启和回读验证；厂商监测与启用顺序串行化，缺接口或查询失败不盲写。保留回调看门狗、有限重建及回退，单块拒收不再直接拆掉采集会话，连续错误仍触发恢复。
-- 已分包的完整编码帧即时送解码，AC-3/E-AC-3第一包当次输出1,536采样；48kHz下移除了解码阶段等待下一包的32ms，**不等于整体采集或屏幕延迟实测降低32ms**。聚合包保留所有尾帧，缓存和无进展恢复有上限。
+- Added AVerMedia manufacturer audio map, for use with AVerMedia / Live Gamer devices that meet the identity and non-"PCM only" mode; other capture cards retain the original DirectShow audio path. The corresponding official components need to be installed by the user, and there are no forged or substituted drivers in the package.
+- Recognize IEC61937, decode AC-3/E-AC-3 and configure it according to the real channel layout. It can handle PCM/Dolby, sampling rate and channel number switching, and does not treat the compressed carrier as PCM noise.
+- PR64 completes non-PCM switch query, enable and readback verification when necessary; the manufacturer monitors and enables sequence serialization, and does not blindly write if the interface is missing or the query fails. The callback watchdog, limited reconstruction and rollback are retained. Single block rejection no longer directly tears down the capture session. Continuous errors still trigger recovery.
+- The complete encoded frame that has been sub-packaged is sent to decoding immediately. The first packet of AC-3/E-AC-3 outputs 1,536 samples at a time; at 48kHz, the 32ms waiting for the next packet in the decoding stage is removed, which is not equal to the actual measured reduction of 32ms in overall capture or screen latency**. Aggregation packets retain all tail frames, cache and no-progress recovery are capped.
 
-厂商ABI夹具、真实编解码及普通采集卡回归通过；本机没有圆刚实卡，作者报告的GC553G2结果与本机验证分开记录。MAT/TrueHD/DTS-HD及Atmos不在此入口承诺范围。[PR63](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/PR63_AVERMEDIA_AUDIO_REPORT_2026-10-18.md) / [PR64](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/PR64_AVERMEDIA_REPORT_2026-10-19.md)。
+The manufacturer's ABI fixture, real codec and ordinary capture card regression passed; this machine does not have a real AVerMedia card, and the GC553G2 results reported by the author are recorded separately from the native verification. MAT/TrueHD/DTS-HD and Atmos are not within the scope of this portal commitment. [PR63](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/PR63_AVERMEDIA_AUDIO_REPORT_2026-10-18.md) / [PR64](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/PR64_AVERMEDIA_REPORT_2026-10-19.md). 
 
-## 7. 其他操作、兼容与底层修复
+## 7. Other operations, compatibility and underlying repairs
 
-- **窗口游戏模式**：会话、全屏和快捷键监听就绪即可接管输入，不再额外等待首页动画或增强首帧；退出先恢复普通输入，窗口句柄变化后快捷键重新绑定。保持3秒异常恢复保护。
-- **窗口画面对齐**：贴合原窗口时精确鼠标穿透；填充/拉伸/原生像素/固定比例真正应用。缩放后坐标不再一一对应时阻止错误鼠标穿透，键盘/手柄仍交给源窗口；没有伪装实现任意缩放鼠标映射。
-- **捕获尺寸恢复**：源窗口resize正确更新宽高比及源信息；静止窗口重建后无新帧时，一次性重建WGC会话与帧池，修复黑边/旧尺寸/等待新帧。保留原300ms防抖与250ms几何心跳。
-- **全屏操作**：专业模式点击全屏按钮不再误触暂停/继续；双击退出保留原点击归属；极简全屏指针按实际画面区域隐藏，浮层可正常操作；游戏面板快速双击不再误退全屏。
-- **效果器基础**：处理链容量16→32，满额明确拒绝；抗锯齿/美颜支持统一插入位置与计时、参数保存、预设与会话兼容。修复默认关闭节点恢复时整链顺序失效、NR旁路时只重绑调色、分块图片继承整图执行计划导致被拒，以及导出worker协议不匹配导致任务拒绝。
-- **首页与赞助页**：首页标题改为Veyra NR Video，咖啡入口连接“赞助作者”页，保留微信/支付宝、Ko-fi及作者主页；B站主页已纠正为用户指定账号。补齐新增提示的繁中/英文/日文与网络40秒超时翻译。
-- **发行资料**：替换新的7群二维码（图片注明10月27日前有效），保留微信赞助、Discord、Ko-fi和知识库。UI原33ms/250ms节奏、默认GPU优先级、现行补帧模型不因本次发行文档更新而变化。
+- **Window Game Mode**: Session, full-screen and shortcut key monitoring are ready to take over input, no additional waiting for home page animation or enhanced first frame; normal input is restored first when exiting, and shortcut keys are rebind after the window handle changes. Maintain abnormal recovery protection for 3 seconds.
+- **Window screen alignment**: Accurate mouse penetration when fitting the original window; fill/stretch/native pixels/fixed ratio are truly applied. Prevents incorrect mouse penetration when the coordinates no longer correspond one-to-one after scaling, and the keyboard/handle is still handed over to the source window; there is no disguise to implement arbitrary scaling mouse mapping.
+- **Capture Size Recovery**: The source window resize correctly updates the aspect ratio and source information; when there are no new frames after the static window is rebuilt, the WGC session and frame pool are rebuilt at once, and black borders/old size/waiting for new frames are restored. The original 300ms anti-shake and 250ms geometric heartbeat are retained.
+- **Full-screen operation**: Clicking the full-screen button in professional mode no longer accidentally touches pause/continue; double-clicking to exit retains the original click attribution; the minimalist full-screen pointer is hidden according to the actual screen area, and the floating layer can operate normally; a quick double-click on the game panel no longer accidentally returns to full screen.
+- **Effect Basics**: Processing chain capacity 16 → 32, full capacity will be explicitly rejected; anti-aliasing/beautification supports unified insertion position and timing, parameter saving, preset and session compatibility. Fixes include the failure of the entire chain sequence when a node is shut down by default and restoration, only rebinding for color grading when NR bypasses, block images inheriting the entire image execution plan resulting in rejection, and export worker protocol mismatch resulting in task rejection.
+- **Homepage and Sponsored Page**: The title of the homepage is changed to Veyra NR Video, the coffee entrance is connected to the "Sponsored Author" page, WeChat/Alipay, Ko-fi and the author's homepage are retained; the Bilibili homepage has been corrected to the user's designated account. Completed the Traditional Chinese/English/Japanese and network 40-second timeout translations of newly added prompts.
+- **Release Information**: Replace the new 7-group QR code (the picture indicates that it is valid before October 27), and retain WeChat sponsorship, Discord, Ko-fi and knowledge base. The original UI 33ms/250ms rhythm, default GPU priority, and current frame generation model will not change due to this release document update.
 
-## 验证、源码与组件
+## Verification, source code and components
 
-整合构建43目标通过；58组整合回归覆盖效果链/保存/四语言、抗锯齿与美颜GPU及导出、AMD接口/图合同、采集/音频和真实UI。一个既有NR分块测试因中文源码路径找不到ngx-local.json未通过，普通尺寸/分块用例通过；不能把它抹成全部通过。最终修正B站链接的两ZIP又分别完成GPU/软件UI四次解压冷启动和GTA 4K基础播放，每场399–404帧。用户随后确认本次两包实测可发布。
+Integration build 43 goals passed; 58 sets of integration regression covering effect chain/save/four languages, anti-aliasing and beauty GPU and export, AMD interface/image contract, capture/audio and real UI. An existing NR chunking test failed because the Chinese source code path could not find ngx-local.json, but the normal size/chunking test case passed; it cannot be cleared to pass all. Finally, the two ZIPs linked to Bilibili completed four decompression cold starts of the GPU/software UI and GTA 4K basic playback, with 399–404 frames per game. The user subsequently confirmed that this two-pack actual test can be released.
 
-AMD HIP实际推理、AMD/Intel与RTX20/30/40完整覆盖、圆刚/BMD反馈实卡、长时间显存稳定及光学端到端延迟，不由本机RTX5070结果替代。此次不宣称NVIDIA长期显存增长已根治。
+Actual inference of AMD HIP, complete coverage of AMD/Intel and RTX20/30/40, real card feedback from AVerMedia/BMD, long-term memory stability and optical end-to-end latency are not replaced by native RTX5070 results. This time we do not claim that NVIDIA’s long-term graphics memory growth has been cured.
 
-- [完整对应源码与依赖](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.0-sources)
-- [全部提交及文件变更索引](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/RELEASE_2.1.0_CHANGE_INDEX.md)
-- [构建、原包与源码对应说明](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/BUILD_2.1.0.md)
-- [第三方来源及许可证](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/THIRD_PARTY_NOTICES.md)
+- [Complete corresponding source code and dependencies](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.0-sources)
+- [Index of all commits and file changes](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/RELEASE_2.1.0_CHANGE_INDEX.md)
+- [Construction, original package and source code correspondence instructions](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/docs/BUILD_2.1.0.md)
+- [Third Party Sources and Licenses](https://github.com/Likely7/Veyra-NRVideo/blob/v2.1.0/THIRD_PARTY_NOTICES.md)
 
-| 文件 | SHA256 |
+| document | SHA256 |
 | --- | --- |
 | NVIDIA ZIP | `259a800768e24ee6b8b03e6ee537b5e2a1a7b9f60e7b39c6573055786da33391` |
 | AMD ZIP | `e9ad547c0711f03d8277a47cae5e100b8817ee0da496916d56770d1c4927689e` |
@@ -125,29 +125,29 @@ AMD HIP实际推理、AMD/Intel与RTX20/30/40完整覆盖、圆刚/BMD反馈实�
 
 See the detailed sections and linked reports above for test evidence, hardware limitations and corresponding sources. Long-run NVIDIA VRAM growth and untested hardware are not claimed resolved.
 
-## 支持与反馈 / Support & feedback
+## Support & feedback / Support & feedback
 
 <p align="center">
   <a href="https://discord.gg/c9aREyMj8"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join Veyra on Discord" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/cw/Likely7" title="Patreon 主页 / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon 主页 / Creator page" height="36"></a>
+  <a href="https://www.patreon.com/cw/Likely7" title="Patreon Home / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon Home / Creator page" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="请我喝杯咖啡 · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ 请我喝杯咖啡 · US$5 / Coffee support" height="36"></a>
+  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="Buy me a cup of coffee · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ Buy me a cup of coffee · US$5 / Coffee support" height="36"></a>
 </p>
 
 <p align="center">
-  Patreon 主页查看作者动态；☕ 咖啡按钮直达 US$5 赞助页面。<br>
+  Check out the author’s updates on the Patreon homepage; ☕ Click the coffee button to go directly to the US$5 sponsorship page.<br>
   Visit the creator page for updates, or open the US$5 coffee support page.
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="微信赞助" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat Sponsored" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/community/group-7-20261020.png" alt="Veyra 交流群 7" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/community/group-7-20261020.png" alt="Veyra Communication Group 7" width="220">
 </p>
 
-左：微信赞助（自愿，不影响功能）；右：交流群。群码按图片标注于 **2026-10-27 前**有效，过期请查看仓库更新。
+Left: WeChat sponsorship (voluntary, does not affect functionality); right: communication group. The group code is marked in the picture and is valid before **2026-10-27**. Please check the warehouse for updates when it expires.
 
 Left: optional donation; right: community group. QR valid before 2026-10-27.
 
-[Veyra 软件知识库 / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home)：四个群聊汇总的使用文档，涵盖软件与采集卡常见问题。
+[Veyra Software Knowledge Base / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home): A collection of usage documents for four group chats, covering software and capture card FAQs.

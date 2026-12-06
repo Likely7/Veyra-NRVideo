@@ -1,20 +1,20 @@
-# 2026-10-24 NR内部手动百分比
+# 2026-10-24 NR internal manual percentage
 
-已实现NR内部处理分辨率的“手动”选项。选择后显示25%–100%、1%步进的处理比例滑条；列表/节点各层共用同一编辑器与参数合同。仅改变视频预览内部尺寸，最终输出不变。补帧调度只诊断，报告见docs/FG_SCHEDULING_LOG_DIAGNOSIS_2026-10-24.md。
+A "manual" option for NR internal processing resolution has been implemented. After selection, a processing ratio slider of 25%–100% and 1% step is displayed; each layer of the list/node shares the same editor and parameter contract. Only the internal size of the video preview is changed, the final output remains unchanged. The frame generation schedule only diagnoses. For the report, see docs/FG_SCHEDULING_LOG_DIAGNOSIS_2026-10-24.md.
 
-## 行为
+## Behavior
 
-- 宽、高同时按百分比缩放，按既有规则向下对齐偶数，极小输入保持至少1像素。50%是约四分之一像素数，不是“像素总数减少一半”。比例相对于该NR层实际输入：SR之后按SR底图，NR先行按源尺寸。
-- 选择手动才显示滑条；拖动时显示待选值，松开才提交，避免拖动每40ms重建GPU特征。键盘至少1%步进、双击/Enter输入、范围限制与100%重置均有效，绑定保留。切回固定档再选手动会记住当前编辑器中的最后比例；当前选中的手动比例能保存至预设/会话并重启恢复。
-- AMD手动比例基于原有最高1080p预算内的输入，界面明示；没有扩大模型预算。NVIDIA图片/视频导出仍按完整尺寸，AMD视频导出保留既有内部预算；不把实时档冒充原生导出。图片预览沿用既有完整处理策略。
-- 旧0..6档位ID不变。手动百分比作为既有NrSizePolicy的具名扩展：125..200编码25..100，Manual=200。校验/转换集中在ResolutionPlan.h，不增加共享POD字段或改变导出进程协议布局；QML使用桥接的manualSize/sizePercent，不计算存档编码。旧版不识别新手动档，应由本更新读取其预设；旧格式预设仍能加载。
-- 不改任何NGX/模型/运行组件字节、采集/补帧预算/呈现/状态判定代码或真实用户配置。继承当前分支已完成的录制、AMD超分关闭、旋转改动；Lecram继续暂停，无main合并/push/Release。
+- The width and height are scaled by percentages at the same time, aligned downward to even numbers according to existing rules, and the minimum input is kept at least 1 pixel. 50% is about a quarter of the number of pixels, not "the total number of pixels is reduced by half." The scale is relative to the actual input of this NR layer: SR followed by SR basemap, NR first by source size.
+- The slider is displayed only when manual is selected; the selected value is displayed when dragging, and is submitted when released to avoid dragging to rebuild the GPU characteristics every 40ms. Keyboard steps of at least 1%, double-click/Enter input, range limits, and 100% reset all work, and bindings are retained. Switching back to fixed mode and selecting manual again will remember the last ratio in the current editor; the currently selected manual ratio can be saved to the preset/session and restored upon restart.
+- AMD manual scale is based on input within the original maximum 1080p budget, which is clearly indicated on the interface; there is no expansion of the model budget. NVIDIA image/video export is still at full size, and AMD video export retains the existing internal budget; real-time files are not passed off as native exports. Image preview follows the existing complete processing strategy.
+- The old 0..6 gear IDs remain unchanged. Manual percentage as a named extension of the existing NrSizePolicy: 125..200 encoded 25..100, Manual=200. Verification/conversion is concentrated in ResolutionPlan.h and does not add shared POD fields or change the export process protocol layout; QML uses the bridged manualSize/sizePercent and does not calculate the archive encoding. The old version does not recognize the new manual file, and its defaults should be read from this update; the old format defaults can still be loaded.
+- No changes to any NGX/model/runtime component bytes, capture/frame generation budget/rendering/state determination code or real user configuration. Inherit the completed recording, AMD super resolution shutdown, and rotation changes of the current branch; Lecram continues to be paused without main merge/push/Release.
 
-## 修改与构建
+## Modify and build
 
-主要文件：ResolutionPlan.h、GraphDescription.h、EffectChain.cpp的NR尺寸规划；QmlPlayerBridge.cpp的每层参数与校验；NrLayerEditor.qml共用编辑器、VSlider.qml可选步进；catalog.json四语言；NrModelSettingsTests.cpp、tst_components.qml与本轮原生测试脚本。新步进参数默认0，其他滑条维持连续行为。
+Main files: NR size planning of ResolutionPlan.h, GraphDescription.h, EffectChain.cpp; parameters and verification of each layer of QmlPlayerBridge.cpp; NrLayerEditor.qml shared editor, VSlider.qml optional stepping; catalog.json four languages; NrModelSettingsTests.cpp, tst_components.qml and this round of native test scripts. The new step parameter defaults to 0, and other sliders maintain continuous behavior.
 
-复用 `E:\项目\Veyra\build\claude-screen-recording-20261022`，无新工作树/重复构建目录。命令：
+Reuse `E:\项目\Veyra\build\claude-screen-recording-20261022`, no new working tree/duplicate build directory. Order:
 
 ```
 python -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task codex-nr-manual-scale-20261024 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --reconfigure --label 2.1.0-nr1 veyra_qml_ui veyra_qml_quick_tests veyra_ui_contract_tests veyra_ui_i18n_tests veyra_repair_contract_tests veyra_nr_model_settings_tests veyra_effect_chain_tests veyra_preset_library_tests veyra_repair_preset_tests
@@ -24,35 +24,35 @@ python -X utf8 -B -I scripts/acceptance/nr-manual-scale.py --four-k
 python -X utf8 -B -I scripts/acceptance/nr-manual-scale.py --four-k --pixels
 ```
 
-首轮同源增量构建180秒通过；随后显式重新配置、构建36.8秒通过，内部标签2.1.0-nr1，限-j2。build-recording-handoff.py增加--reconfigure，是因为复用已存在的build.ninja时原脚本不会应用新的显示版本。未修改CMakeLists.txt。
+The first round of the same-origin incremental build passed in 180 seconds; the subsequent explicit reconfiguration and build passed in 36.8 seconds, with the internal label 2.1.0-nr1, limited to -j2. --reconfigure is added to build-recording-handoff.py because the original script will not apply the new display version when reusing the existing build.ninja. CMakeLists.txt has not been modified.
 
-## 实测结果
+## Actual measurement results
 
-所有证据 `E:\项目\Veyra\reports\nr-manual-scale-20261024`；日志 `E:\项目\Veyra\logs\nr-manual-scale-20261024`，构建日志在 `logs\codex-nr-manual-scale-20261024`。
+all evidence `E:\项目\Veyra\reports\nr-manual-scale-20261024`;log `E:\项目\Veyra\logs\nr-manual-scale-20261024`, the build log is in `logs\codex-nr-manual-scale-20261024`. 
 
-- NR模型设置、EffectChain、PresetLibrary、旧PresetStore、Repair272、UI契约含384布局、i18n2664条均通过。新增76个整数百分比的尺寸/输出/边界合同；同时覆盖纵向画面、1×1输入、NR在SR之前、各层独立比例、AMD预算、原生导出与List/Node/未连接草稿的实际磁盘序列化恢复。
-- QtQuick **110通过、0失败**，新增真实鼠标拖动/松开只提交一次、整数键盘、越界输入、手动与固定切换和重置；原有滑条/模式/旋转测试保留。
-- RTX5070真实SF310.9.16、性能模型B，输入1080p30和原生4K30，分别跑25/37/50/75/100及节点75%，NGX Feature18 Create均成功、有非零GPU NR计时与连续播放；每次尺寸重建无错误，输出保持输入大小。两次独立重启恢复List50%/Node75%成功。完整日志、Create返回值与尺寸见 `native-nr-verification.json`、`real-player.json`、`real-player-4k.json`。
-- 另从真实4K37%处理中截图读取GPU输出：PNG为3840×2160，RGB标准差约82/97/86，非空白/全黑；`pixel-validation.json`记录路径与SHA。该截图是诊断读回，不新增正常播放读回，也不把尺寸/非黑检查冒充与上游模型的画质等价。
+- NR model settings, EffectChain, PresetLibrary, old PresetStore, Repair272, UI contract including 384 layout, i18n2664 are all passed. Added 76 integer percentage size/output/bounds contracts; also covers portrait view, 1×1 input, NR before SR, independent scaling of each layer, AMD budget, native export and actual disk serialization recovery of List/Node/unconnected drafts.
+- QtQuick **110 passed, 0 failed**, new real mouse drag/release only submitted once, integer keyboard, out-of-bounds input, manual and fixed switching and reset; the original slider/mode/rotation test is retained.
+- RTX5070 real SF310.9.16, performance model B, input 1080p30 and native 4K30, running 25/37/50/75/100 and node 75% respectively, NGX Feature18 Create was successful, with non-zero GPU NR timing and continuous playback; each size reconstruction has no errors, and the output maintains the input size. Two independent restarts successfully restored List50%/Node75%. See the complete log, Create return value and size `native-nr-verification.json`, `real-player.json`, `real-player-4k.json`. 
+- In addition, the GPU output is read from the screenshot of the real 4K37% processing: PNG is 3840×2160, RGB standard deviation is about 82/97/86, non-blank/full black;`pixel-validation.json`Record path and SHA. This screenshot is a diagnostic readback, and does not add a normal playback readback, nor does it pretend that the size/non-black check is equivalent to the image quality of the upstream model.
 
-| 比例 | 1080p输入的NR尺寸 | 4K输入的NR尺寸 | 输出 |
+| Proportion | NR size for 1080p input | NR dimensions for 4K input | output |
 | --- | --- | --- | --- |
-| 25% | 480×270 | 960×540 | 原1080p/4K |
-| 37% | 710×398 | 1420×798 | 原1080p/4K |
-| 50% | 960×540 | 1920×1080 | 原1080p/4K |
-| 75% | 1440×810 | 2880×1620 | 原1080p/4K |
-| 100% | 1920×1080 | 3840×2160 | 原1080p/4K |
+| 25% | 480×270 | 960×540 | Original 1080p/4K |
+| 37% | 710×398 | 1420×798 | Original 1080p/4K |
+| 50% | 960×540 | 1920×1080 | Original 1080p/4K |
+| 75% | 1440×810 | 2880×1620 | Original 1080p/4K |
+| 100% | 1920×1080 | 3840×2160 | Original 1080p/4K |
 
-NVIDIA/AMD专有运行身份不变；用户现有E:/App包177个DLL/模型/着色器只读SHA审计零差异。没有RX9000 NR实卡、其他NVIDIA型号、HDR、真实采集/主机串流、跨屏、长期稳定性或光学延迟验收；不能由本机结果宣称所有硬件无bug。AMD范围只通过尺寸/预算合同测试。
+NVIDIA/AMD's proprietary running identity remains unchanged; the user's existing E:/App package contains 177 DLLs/models/shaders with read-only SHA audit zero differences. There is no acceptance of real RX9000 NR cards, other NVIDIA models, HDR, real capture/host streaming, cross-screen, long-term stability or optical latency; all hardware cannot be declared bug-free from native results. The AMD range is size/budget contract tested only.
 
-## 失败与修正（保留原始记录）
+## Failures and corrections (keep original record)
 
-- 初次QtQuick跑到旧staging测试脚本，旧期望7项与新8项冲突；不是产品回退。将实际源码测试目录同步并逐文件校验后110通过，原失败 `contracts-084912` 保留。
-- 第一版原生夹具在冷启动NR初始化后过早要求媒体进度，虽Create成功且已出帧仍判失败；改为有界等待真实进度。随后首次进节点模式没有NR节点，按既有产品流程显式添加/连接；第三次复用失败profile导致同名预设被正常拒绝，改每轮新建私有profile。以上均只改夹具，没有降低模型运行/错误检查门槛；成功记录gpu-091045/restore-091133及gpu-4k-091514/restore-4k-091602。失败日志仍在该任务目录。
-- 重新配置时发现上一轮依赖迁移遗漏：Chiaki阶段工作树的8个子模块.git元数据以跨C盘相对core.worktree定位。普通C兼容入口与增量构建不暴露问题，Git递归校验才发现。先备份8个原config，再仅将core.worktree写为其原有C盘源码工作树的绝对路径；没有移动/改写源码、子模块提交或已审核patch。原 `verify-chiaki-stage.py` 全子模块/完整patch验证通过，随后完整重新配置通过。证据 `dependency-git-path-plan/repair.json`、`chiaki-stage-verification.log`。迁移时149125文件哈希是当时证据，之后这8份Git元数据是有意修正，不应依旧清单撤回。
+- The first time QtQuick ran the old staging test script, the old expected items 7 conflicted with the new 8 items; it was not a product rollback. After synchronizing the actual source code test directory and verifying it file by file, 110 passed, and the original failed. `contracts-084912` reserve.
+- The first version of the native fixture requested media progress prematurely after cold start NR initialization. Although Create was successful and the frame was out, it still failed; it was changed to bounded waiting for the real progress. Subsequently, there was no NR node when entering the node mode for the first time, and it was explicitly added/connected according to the existing product process; the profile reuse failed for the third time, causing the preset with the same name to be rejected normally, and a new private profile was created in each round. All of the above only changed the fixture and did not lower the model running/error checking threshold; gpu-091045/restore-091133 and gpu-4k-091514/restore-4k-091602 were successfully recorded. The failure log remains in the task directory.
+- During the reconfiguration, it was discovered that the previous round of dependency migration was omitted: the.git metadata of the eight submodules of the Chiaki stage work tree was positioned relative to the core.worktree across the C drive. Ordinary C-compatible entries and incremental builds did not expose the problem, and Git recursive verification only discovered it. First back up the 8 original configs, and then write core.worktree only to the absolute path of its original C drive source code working tree; there is no moving/rewriting of source code, sub-module submission or audited patches. Original `verify-chiaki-stage.py` The whole sub-module/full patch verification passed, and then the complete reconfiguration passed. evidence `dependency-git-path-plan/repair.json`, `chiaki-stage-verification.log`. The 149125 file hash at the time of migration was evidence at that time. The eight pieces of Git metadata were subsequently modified intentionally and should not be withdrawn from the list.
 
-## 本地交付
+## local delivery
 
-交付为小更新层，复用2.1.0已有运行库，仅含Veyra EXE、当前QML/i18n和说明/逐文件清单，不包含任何新DLL/模型/SDK/用户配置。包含此前已交付的旋转与录制修复。用户E:/App原包只读未覆盖；包路径、精确SHA、源码提交及最终验证以 `reports\nr-manual-scale-20261024\update-package.json` 为准。正式Release与旧完整rot1供体保留。本轮私有测试app/生成媒体按收尾清单清理，实际结果单独记录，不从计划假定已删除。
+Delivered as a small update layer, reusing the existing runtime library of 2.1.0, only containing Veyra EXE, current QML/i18n and description/file-by-file list, and does not contain any new DLL/model/SDK/user configuration. Contains previously delivered rotation and recording fixes. The original package of user E:/App is read-only and not covered; the package path, precise SHA, source code submission and final verification are `reports\nr-manual-scale-20261024\update-package.json` shall prevail. Official Release with old intact rot1 donor retained. This round of private test apps/generated media are cleaned according to the closing list, the actual results are recorded separately, and are not presumed to have been deleted from the plan.
 
-收尾：小更新ZIP9886711字节（约9.43MiB），83个清单文件CRC/SHA通过；79个程序/UI运行文件由更新提供，其余1523个运行输入与用户原2.1.0包完全一致，不依赖额外运行组件。原完整rot1供体1739个清单文件和用户四个原始日志SHA均未变。核验发现旧供体manifest还含日志/启动生成态，测试helper后续明确排除这些可变文件，避免共享硬链接；它们不属于更新负载，也不作为组件缺口。产品源码提交f743556，后续仅测试工具/文档收尾，不重编译或改变已验证EXE。尝试删除本轮E盘app/media中间物被自动审批blocked by policy拒绝，未执行且未换工具/移动绕过；两目录仍保留，test-cleanup.json如实记录。
+Closing: small update ZIP9886711 bytes (about 9.43MiB), 83 manifest files CRC/SHA passed; 79 program/UI running files are provided by the update, and the remaining 1523 running inputs are completely consistent with the user's original 2.1.0 package and do not rely on additional running components. The original complete rot1 donor 1739 manifest files and the user's four original log SHAs have not changed. After verification, it was found that the old donor manifest also contained log/startup generation state. The test helper subsequently explicitly excluded these variable files to avoid sharing hard links; they did not belong to the update load, nor were they used as component gaps. The product source code is submitted to f743556, and the follow-up will only test the tools/documentation, and will not recompile or change the verified EXE. Attempts to delete app/media intermediates on disk E this round were rejected by automatic approval blocked by policy. They were not executed and tools were not changed/moved to bypass them; both directories are still retained and test-cleanup.json is recorded truthfully.

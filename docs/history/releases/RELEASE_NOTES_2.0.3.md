@@ -1,19 +1,19 @@
 # Veyra 2.0.3
 
-## 中文
+## Chinese
 
-运行包按显卡分为 **NVIDIA** 和 **AMD**。选 Veyra 实际使用的显卡对应包，完整解压后运行 `veyra_qml_ui.exe`。两包使用同一程序，播放器、采集、串流、图片/视频导出完整保留。运行只需下载一个显卡包；源码包仅供重编译。
+The running packages are divided into **NVIDIA** and **AMD** according to the graphics card. Select the corresponding package for the graphics card actually used by Veyra, decompress it completely and run it `veyra_qml_ui.exe`. Both packages use the same program, and the player, capture, streaming, and image/video export are completely retained. To run, you only need to download a graphics card package; the source code package is only for recompilation.
 
-- **NVIDIA 包**：保留三版 NVIDIA NR、DLSS/RTX 超分、RTX Video HDR、DLSS 补帧、NVIDIA VFG、FSR3.1 和 XeSS；不携带 AMD NR。按用户追加决定保留原有 FSR3.1/4 共用组件，NVIDIA 的 FSR4 选项仍置灰。
-- **AMD 包**：保留 lmxxf AMD NR、FSR4/FSR3.1 兼容和 XeSS；不携带 NVIDIA NR、NGX、VFG 或 CUDA 运行库。AMD NR 需要 RX9000 与驱动 HIP 7，已携带完整 0.39 模型/内核。
-- **不可用功能保留并置灰**：NR 四版本、超分算法、补帧后端、RTX HDR、光流选择与节点添加使用统一能力判断并显示原因。恢复旧预设/会话会关闭不可用效果，保留参数；直接设置和导出预设也检查能力。
-- **NVIDIA VFG**：2X/3X/4X/5X/6X/7X/8X 全倍率及低/中/高三档，接入预览、预设、重启保存与独立视频导出 worker。裁掉九个未使用的 NPP 库，减少约 274 MiB 解压体积。High 8X 运算成本高，不能保证实时 240fps；离线导出保持完整处理。
-- **Xbox**：补齐音频配置后的 WASAPI 启动，增加有界重连恢复与诊断。用户日志里的服务器关闭/会话断开仍可能发生；本轮没有 Xbox 真机长测，不宣称网络根因已消除。
-- **视频导出码率**：编辑有效码率立即提交，修改其他选项保留草稿，开始导出前完整验证并冻结 worker 设置，修复自动跳回默认及直接导出被误拒绝。
-- **小飞机兼容**：修复软件绘制界面的透明背景；保留兼容绘制与不透明背景。不再把 NVIDIA App 图画插件注入直接判断为崩溃原因并拦截；真正 GPU/运行错误继续记录。
-- **极简模式**：修复非整数缩放时原生视频窗口右侧少像素造成的黑边，按实际客户区覆盖和边缘裁剪处理。
+- **NVIDIA package**: Retains three versions of NVIDIA NR, DLSS/RTX super resolution, RTX Video HDR, DLSS frame generation, NVIDIA VFG, FSR3.1 and XeSS; does not carry AMD NR. The original FSR3.1/4 shared components are retained according to the user's decision to add, and NVIDIA's FSR4 option is still grayed out.
+- **AMD package**: Preserves lmxxf AMD NR, FSR4/FSR3.1 compliant, and XeSS; does not carry NVIDIA NR, NGX, VFG, or CUDA runtimes. AMD NR requires RX9000 with driver HIP 7, already carrying full 0.39 models/kernels.
+- **Unavailable functions are retained and grayed out**: NR version four, super resolution algorithm, frame generation backend, RTX HDR, optical flow selection and node addition use unified capabilities to judge and display the reasons. Restoring an old preset/session will turn off unavailable effects and preserve parameters; direct setup and export of presets will also check capabilities.
+- **NVIDIA VFG**: 2X/3X/4X/5X/6X/7X/8X full magnification and low/medium/high gears, access to preview, preset, restart save and independent video export worker. Trim nine unused NPP libraries, reducing the unpacked size by approximately 274 MiB. High 8X has high computational cost and cannot guarantee real-time 240fps; offline export maintains complete processing.
+- **Xbox**: Complete WASAPI startup after audio configuration, add bounded reconnection recovery and diagnosis. Server shutdowns/session disconnections in user logs may still occur; there is no long-term Xbox test this round, and there is no claim that the network root cause has been eliminated.
+- **Video export bitrate**: Edit the effective bitrate and submit it immediately, modify other options and keep the draft, completely verify and freeze the worker settings before starting the export, fix the automatic jump back to the default and the direct export being mistakenly rejected.
+- **Small aircraft compatibility**: Repair the transparent background of the software drawing interface; retain compatible drawing and opaque backgrounds. The NVIDIA App graphics plug-in injection is no longer directly determined as the cause of the crash and intercepted; real GPU/running errors continue to be recorded.
+- **Minimalist Mode**: Repair the black border caused by the few pixels on the right side of the native video window during non-integer scaling, and process it according to the actual client area coverage and edge cropping.
 
-NR/补帧仍是带明确边界的实验能力。AMD NR 内部最高 1080p 像素预算，HDR、原生 1440p/4K NR 导出尚不支持。实际 NVIDIA 测试机为 RTX5070 / 驱动616.56；AMD RX9000 推理、RTX40、用户616.92、Xbox真机有声/长期稳定和屏幕端到端延迟未获实机验收。软件提交帧率不等于物理显示帧率。HDR/Dolby Vision PR #13/#14 本轮暂缓。
+NR/frame generation is still an experimental capability with clear boundaries. AMD NR internally has a maximum 1080p pixel budget, HDR, native 1440p/4K NR export is not yet supported. The actual NVIDIA test machine is RTX5070/driver 616.56; AMD RX9000 inference, RTX40, user 616.92, Xbox real machine sound/long-term stability and screen end-to-end delay have not been accepted by the real machine. The software submission frame rate is not equal to the physical display frame rate. HDR/Dolby Vision PR #13/#14 On hold for this round.
 
 ## English
 
@@ -29,14 +29,14 @@ RTX5070/616.56 was tested. RX9000 inference, RTX40, the reported 616.92 driver, 
 
 Both packages carry separate identities, licenses and matching [application source](https://github.com/Likely7/Veyra-NRVideo/archive/refs/tags/v2.0.3.zip), [dependency source](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.0.3/Veyra-2.0.3-dependency-source.zip) and [rebuild instructions](https://github.com/Likely7/Veyra-NRVideo/blob/v2.0.3/docs/BUILD_2.0.3.md). Source Git excludes proprietary SDKs/models/runtimes. Experimental runtime distribution is user-authorized, not vendor endorsement/certification. Publisher manifests do not hash-lock user DLL replacements.
 
-## 支持与反馈 / Support & feedback
+## Support & feedback / Support & feedback
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="微信赞助" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat Sponsored" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v2.0.0/docs/images/2.0.0/community-group.png" alt="Veyra 交流群 4" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v2.0.0/docs/images/2.0.0/community-group.png" alt="Veyra Communication Group 4" width="220">
 </p>
 
-左：微信赞助（自愿，不影响功能）；右：交流群。群码按图片标注于 **2026-10-09 前**有效，过期请查看仓库更新。
+Left: WeChat sponsorship (voluntary, does not affect functionality); right: communication group. The group code is marked in the picture and is valid before **2026-10-09**. Please check the warehouse for updates when it expires.
 
 Left: optional donation; right: community group. QR valid before 2026-10-09.

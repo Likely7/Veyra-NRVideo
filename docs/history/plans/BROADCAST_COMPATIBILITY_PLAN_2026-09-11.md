@@ -1,26 +1,26 @@
-# 直播兼容实验模式
+# Live streaming compatible with experimental mode
 
-## 范围
+## scope
 
-用户要求提供可选开关进行捕获对照，并先提供专业模式UI调整方案。本次默认恢复FLIP_DISCARD，勾选“直播兼容 · 实验”使用FLIP_SEQUENTIAL。没有进程检测，不依赖OBS先后启动。该实验不是已经证明解决捕获问题的修复；前序对“子窗口FLIP_DISCARD就是根因”的定论缺乏实际捕获对照，撤回该定论。
+Users requested to provide optional switches for capture and comparison, and to provide professional mode UI adjustment solutions first. This time, FLIP_DISCARD is restored by default, and "Live Broadcast Compatibility·Experimental" is checked to use FLIP_SEQUENTIAL. There is no process detection, and there is no reliance on OBS to start successively. This experiment is not a fix that has been proven to solve the capture problem; the previous conclusion that "sub-window FLIP_DISCARD is the root cause" lacks actual capture control, so the conclusion is withdrawn.
 
-入口位于专业参数面板顶部、还原默认按钮右侧，四个页面均可见，不随参数滚动。生效模式在实时处理状态中显示。UI整体重排仅写方案，见 `PROFESSIONAL_UI_LAYOUT_PLAN_2026-09-11.md`。
+The entrance is located at the top of the professional parameter panel and to the right of the restore default button. All four pages are visible and do not scroll with the parameters. The active mode is displayed in the real-time processing status. The overall UI rearrangement only writes the plan, see `PROFESSIONAL_UI_LAYOUT_PLAN_2026-09-11.md`. 
 
-## 行为与边界
+## behavior and boundaries
 
-- `EnhancementSettings.captureCompatible` 默认false；v10预设保存开关，旧v1-v9默认false。还原默认关闭直播兼容。
-- `PresentSink::Desc` 接收开关，以GetDesc1确认创建的交换链类型符合请求；失败返回错误，设置事务负责回退。保持RGBA8、三缓冲、原有vsync/tearing和GPU呈现路径，没有逐帧CPU像素回读。
-- `VideoPresenter`向呈现端传递设置，播放/采集/普通图片在原有事务边界排空、重建和回退，包含暂停预览与恢复路径。切换存在短暂停顿，目前沿用完整图重建，不能称为仅一行参数无成本切换。
-- 总增强关闭时，显示设置仍独立请求生效，不打开NR/SR/FG。大图单独重建预览呈现器，纯显示变化不重新处理全部NR分块。离线视频导出不使用该选项改变输出。
-- XeSS使用代理交换链；以实际GetDesc1为准，不兼容则通过既有错误/回退机制处理。本轮不承诺第三方捕获能获取所有XeSS生成帧。
-- 没有自动检测外部软件是否抓到画面，状态只表示交换链选项已应用。两种模式均不能保证传统BitBlt捕获GPU画面；后续对照应区分WGC窗口捕获、游戏捕获和显示器捕获。
-- 性能和画质变化尚无外部捕获对照证据。不能宣称固定增加一帧、必然黑屏或已经改善GPU占用。
+- `EnhancementSettings.captureCompatible` Default is false; v10 default save switch, old v1-v9 defaults to false. Restore the default to turn off live broadcast compatibility.
+- `PresentSink::Desc` Receive the switch and use GetDesc1 to confirm that the swap chain type created meets the request; if it fails, an error is returned and the set transaction is responsible for rollback. Maintain RGBA8, triple buffering, original vsync/tearing and GPU rendering paths, no frame-by-frame CPU pixel readback.
+- `VideoPresenter`Pass settings to the rendering side, play/capture/ordinary pictures are emptied, reconstructed and rolled back at the original transaction boundary, including pause preview and recovery paths. There is a short pause in the switching, and the complete graph reconstruction is currently used. It cannot be called a cost-free switching of only one row of parameters.
+- When the total enhancement is turned off, the display settings still take effect independently of the request, and NR/SR/FG are not turned on. The preview renderer is reconstructed separately for large images, and all NR tiles are not reprocessed for pure display changes. Offline video export does not use this option to change the output.
+- XeSS uses a proxy swap chain; the actual GetDesc1 shall prevail, and incompatibilities will be handled through the existing error/fallback mechanism. This round does not promise that third-party capture will capture all XeSS generated frames.
+- There is no automatic detection of whether external software has captured the screen, the status only indicates that the swap chain option has been applied. Neither mode guarantees traditional BitBlt capture of GPU footage; subsequent comparisons should differentiate between WGC window capture, game capture, and monitor capture.
+- There is no external capture control evidence of changes in performance and image quality. It cannot be claimed that one frame is permanently added, the screen is bound to be black, or that GPU usage has been improved.
 
-## 验证记录
+## Verify records
 
-本轮开关与设置接入完成，标准入口 `Veyra.cmd` 对应 `out/build/x64-release/veyra.exe` 已更新。EXE SHA256 `041A14751E182936B21A8878AE7C3508C96EF9009FA9C1D05171121315A82F74`。
+This round of switch and setting access is completed, standard entrance `Veyra.cmd` correspond `out/build/x64-release/veyra.exe` Updated. EXE SHA256 `041A14751E182936B21A8878AE7C3508C96EF9009FA9C1D05171121315A82F74`. 
 
-实际执行：
+Actual execution:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root . -Preset x64-release
@@ -31,12 +31,12 @@ python scripts/acceptance/ui-broadcast-mode.py out/build/x64-release/veyra.exe -
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.ps1 -Root . -BuildDirectory out/build/x64-release
 ```
 
-构建exit0，日志 `logs/broadcast-mode-build.log`；CPU合同81项、v4-v10预设42组迁移和完整设置往返通过，v1升级亦通过。真实RTX5070运行，NR及DLSSG Create `0x1` / SEH0。UI脚本以实际按钮触发标准→兼容→标准，再关闭总增强后往返；覆盖暂停、全屏进出、1280x900和1040x540固定位置及滚动不移动开关，截图非黑。DLSS结果 `logs/broadcast-mode/1789101764400727400/result.json`，XeSS结果 `logs/broadcast-mode/1789101876592375800/result.json` 均PASS，对应app.log记录请求和实际swapEffect及Applied revision。截图为软件桌面显示，未冒充外部窗口捕获。
+Build exit0, log `logs/broadcast-mode-build.log`; 81 CPU contract items, 42 groups of v4-v10 preset migrations and complete settings passed, and the v1 upgrade also passed. Real RTX5070 running, NR and DLSSG Create `0x1` /SEH0. The UI script uses the actual button to trigger Standard → Compatible → Standard, and then closes the total enhancement and then goes back and forth; covering pause, full screen entry and exit, 1280x900 and 1040x540 fixed position and scrolling non-moving switches, the screenshot is not black. DLSS results `logs/broadcast-mode/1789101764400727400/result.json`,XeSS results `logs/broadcast-mode/1789101876592375800/result.json` Both are PASS, corresponding to app.log record request and actual swapEffect and Applied revision. The screenshot is the software desktop display and is not captured pretending to be an external window.
 
-delivery23项PASS，42.881秒，`logs/delivery/e6eb77b2bcc5468781d458f7e5371e77/result.json`、`logs/broadcast-delivery.log`。本次没有执行实体采集卡、社区NR与兼容模式组合、超大图片切换专项、外部录制画质/性能对照或新的错误注入回退测试；回退接入既有事务。下一步唯一验收为用户在同一捕获源上切换开关对照，记录外部软件捕获方式。不要把测试通过解释为原捕获故障已解决。
+delivery23 items PASS, 42.881 seconds,`logs/delivery/e6eb77b2bcc5468781d458f7e5371e77/result.json`, `logs/broadcast-delivery.log`. This time there is no physical capture card, community NR and compatibility mode combination, special large picture switching project, external recording image quality/performance comparison or new error injection fallback test; rollback access to existing transactions. The only next step for acceptance is for the user to switch on and off the same capture source and record the external software capture method. Do not interpret a passing test as meaning that the original capture failure has been resolved.
 
-修改文件：设置结构和v10预设/单元测试；`PresentSink.h/.cpp`、`VideoPresenter.h/.cpp`、`EngineController.cpp`、`EngineControllerImage.cpp`；`SettingsWindow.cpp`、`AppShell.cpp`、`LiveStatusPanel.h`；新增UI回归脚本、本方案和专业布局方案、WORKLOG。没有引入逐帧进程枚举或额外颜色转换。
+Modify files: setup structure and v10 presets/unit tests;`PresentSink.h/.cpp`, `VideoPresenter.h/.cpp`, `EngineController.cpp`, `EngineControllerImage.cpp`; `SettingsWindow.cpp`, `AppShell.cpp`, `LiveStatusPanel.h`; Added UI regression script, this plan and professional layout plan, and WORKLOG. No frame-by-frame process enumeration or additional color conversions are introduced.
 
-首次UI脚本等候采集专用frame-rate日志，在文件回放中超时，程序实际播放正常；改为等候文件player-timing记录。第二次总增强关闭后立即点击触发已有的主开关事务互斥，脚本增加等待UI完成事务；不绕过产品互斥。
+The first time the UI script waits for the capture dedicated frame-rate log, it times out during file playback, but the program actually plays normally; it waits for the file player-timing record instead. Click immediately after the second total enhancement is closed to trigger the existing main switch transaction mutual exclusion, and the script is added to wait for the UI to complete the transaction; the product mutual exclusion is not bypassed.
 
-本次未新增运行DLL、未推送或发布。原NR双运行时工作区修改继续保留。
+There is no new running DLL this time, and it has not been pushed or released. The original NR dual runtime workspace modifications continue to be retained.

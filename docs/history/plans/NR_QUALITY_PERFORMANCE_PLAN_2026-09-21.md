@@ -45,7 +45,7 @@ Artifacts: E:/项目/Veyra/tests/nr-quality-perf-20260921/.
 Logs: E:/项目/Veyra/logs/nr-quality-perf-20260921/.
 Process temporary files: E:/项目/Veyra/tmp/nr-quality-perf-20260921/.
 Build: E:/项目/Veyra/build/playback-nr-20260920/ (existing configured tree).
-Video: E:/项目/Likely7 个人账号/Deepseek Grok/p001.mp4; PS5 is off.
+Video: E:/项目/Likely7 Personal Account/Deepseek Grok/p001.mp4; PS5 is off.
 
 ## Progress
 

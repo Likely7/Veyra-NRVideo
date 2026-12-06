@@ -1,51 +1,51 @@
 # Veyra 2.2.1
 
-**感谢大理喜鹊（[SAOG0721/Magpie](https://github.com/SAOG0721/Magpie)）为 2.2.1 提供部分性能优化与分析。** 本版采纳了 FSR 光流重采样、减少逐帧百分位统计开销、VFG 历史维护路径和逐帧诊断方面的贡献。
+**Thanks to Dali Magpie ([SAOG0721/Magpie](https://github.com/SAOG0721/Magpie)) provides some performance optimization and analysis for 2.2.1. ** This release incorporates contributions from FSR optical flow resampling, frame-by-frame percentile statistics overhead reduction, VFG history maintenance paths, and frame-by-frame diagnostics.
 
-**Thanks to 大理喜鹊 of [SAOG0721/Magpie](https://github.com/SAOG0721/Magpie) for contributing performance analysis and optimizations to 2.2.1.** This release incorporates work on FSR motion resampling, frame-time statistics, VFG history handling, and frame-by-frame diagnostics.
+**Thanks to Dali Magpie of [SAOG0721/Magpie](https://github.com/SAOG0721/Magpie) for contributing performance analysis and optimizations to 2.2.1.** This release incorporates work on FSR motion resampling, frame-time statistics, VFG history handling, and frame-by-frame diagnostics.
 
-## 简体中文
+## Simplified Chinese
 
-### 采集、音频与录制
+### capture, audio and recording
 
-- **冷启动先播原画。** 采集卡和屏幕捕获先显示原画，增强模型在后台准备完成后再接管，加载中暂停或更改设置也有对应处理。专业模式片源栏显示进度，采集完成后进入专业模式。
-- 改善 NV12、YUY2 等原始采集的节奏、相近时间戳和断续帧处理。修正补帧容量与相位等待、意外低帧及暂停期间的卡顿误报。片尾统计计入已排空的原帧和生成帧。
-- **去重提供三档。** 「60→30」保持固定取样节奏，30 FPS 内容对齐每组第一份画面。「60→30（兼容自动去重）」可在内容低于 30 FPS 时跳过重复画面。「自动去除」按内容检测。升级时，2.2.0 保存的 60→30 继续对应兼容档。
-- 采集卡启动失败时可按条件回退至仅画面，限制无帧重开及设备重新枚举。记录失败的 DirectShow 时钟调用和 Windows 错误码，细化资源占用、设备到达/移除与恢复提示。启动器可唤起现有窗口，确认旧进程退出后再恢复采集。
-- Elgato 等采集卡支持独立启停本机监听，录音仍读取采集音轨。默认解码 PCM；可选 HDMI 压缩码流直通和 AC-3 回放。NV12/P010 等补齐色度插值，MJPEG 手动限幅/全幅保留到 GPU 转换。界面显示实际采集格式与 HDR 信号。
-- **奇数裁剪可以录制和保存即时回放。** NV12/P010 编码尺寸向上补成偶数，转换时复制边缘最后一列或一行，保留原画。屏幕捕获继续提供窗口/显示器的视频观看入口，移除游戏鼠标穿透，并在入口提供 Magpie 链接。
-- 改善 AMD FreeSync 识别、固定刷新送显和持续撕裂诊断。全屏可显示合成到送显画面的帧率统计，保留经典全屏输出选项。
+- **Cold start will broadcast the original painting first. ** Capture card and screen capture will display the original painting first, and the enhanced model will take over after preparation is completed in the background. Pausing or changing settings during loading are also handled accordingly. The professional mode source bar displays the progress. After the capture is completed, it enters professional mode.
+- Improved pacing, close timestamps, and choppy frame handling for raw captures such as NV12, YUY2, etc. Fixed stutter false positives during frame generation capacity and phase waits, unexpected low frames, and pauses. Ending statistics include drained original and generated frames.
+- **Three levels are provided for deduplication. ** "60→30" maintains a fixed sampling rhythm, and 30 FPS content is aligned with the first frame of each group. "60→30 (compatible with automatic deduplication)" can skip duplicate screens when the content is below 30 FPS. "Automatic removal" is detected by content. When upgrading, the 60→30 saved in 2.2.0 will continue to correspond to the compatible files.
+- When the capture card fails to start, it can conditionally fall back to the screen only, limiting frameless restart and device re-enumeration. Record failed DirectShow clock calls and Windows error codes, detail resource usage, device arrival/removal and recovery prompts. The launcher can bring up an existing window, confirm that the old process has exited, and then resume capture.
+- Capture cards such as Elgato support independent start and stop of local monitoring, and recording still reads the capture audio track. Default decodes PCM; optional HDMI compressed stream passthrough and AC-3 playback. NV12/P010 etc. complete chroma interpolation, MJPEG manual clipping/full frame preservation to GPU conversion. The interface shows the actual capture format and HDR signal.
+- **Odd crops can be recorded and saved for instant playback. ** The encoding size of NV12/P010 is padded upward to an even number. During conversion, the last column or row of the edge is copied and the original painting is retained. Screen capture continues to provide window/monitor video viewing portals, removes gaming mouse penetration, and provides Magpie links at the portal.
+- Improved AMD FreeSync recognition, fixed refresh present and persistent tearing diagnostics. Full screen can display frame rate statistics synthesized into the present picture, retaining the classic full screen output option.
 
-### 补帧、超分与画质
+### frame generation, super resolution and image quality
 
-- **准星与 HUD 保护。** 支持自动中心准星、用户框选和动态 HUD，剔除区域可按效果范围设置。稳定识别后按圆点、细十字或框形局部合成，避免冻结一整块背景。
-- **视频降噪。** 分别调节亮度颗粒和彩噪，支持 SDR 与 P010 HDR，默认关闭。列表模式在源尺寸处理，节点模式可放入独立降噪节点。算法来源见[第三方许可](../THIRD_PARTY_NOTICES.md)。
-- **超分增加 NVIDIA Image Scaling 和 AMD VideoSR。** AMD VideoSR 使用已验证的 D3D12 路径，之前选择的实验档位会迁移到兼容档。FSR 处理更多 HDR/BGRA 格式，光流按正确尺寸和像素单位重采样，双超分的两段按各自尺寸传递运动信息。
-- **减少冗余 GPU 工作。** 纹理和负向去朦胧跳过低分辨率统计及两次模糊。双超分首段同尺寸旁路时直接送入降采样，省去一张 FP16 中间纹理和整帧复制。逐帧统计跳过无需计算的百分位，VFG 仅维护历史帧时跳过该帧对的镜头检测。
-- 补帧或组件页可以按需下载安装 ANR FG 官方组件。RIFE 提供 SDR 2×/3× DirectML 路径，使用[独立组件和模型](RIFE_DIRECTML.md)。AMD FRC 在适用独显与分辨率启用 SUPER 档。FSR 3.1 和 FSR 4 ML 的可用性按设备能力显示。
-- Ada VFG 中档发生初始化或评估故障时可使用兼容质量恢复，后端切换和重开保留有效配置。RX 7000 NR 后台初始化并补齐 HIP 诊断。修正关闭补帧时的预设匹配，新增效果和去重档位按需保存到可兼容旧版的独立预设文件。
+- **Sight and HUD protection. ** Supports automatic center sight, user frame selection and dynamic HUD, and the culling area can be set according to the effect range. After stable recognition, use dots, thin crosses or box shapes to partially synthesize to avoid freezing the entire background.
+- **Video denoising. ** Adjust brightness grain and color noise separately, support SDR and P010 HDR, turned off by default. List mode handles at source size, node mode can be put into independent denoising nodes. For the source of the algorithm, see [Third Party License](../THIRD_PARTY_NOTICES.md). 
+- ** super resolution adds NVIDIA Image Scaling and AMD VideoSR. ** AMD VideoSR uses the verified D3D12 path, and previously selected experimental files will be migrated to compatible files. FSR handles more HDR/BGRA formats, optical flow is resampled to the correct size and pixel units, and the two segments of dual super resolution deliver motion information at their respective sizes.
+- **Reduce redundant GPU work. ** Texture and negative deblur skip low-resolution statistics and double blur. When the first segment of dual super resolution is bypassed with the same size, it is directly sent to downsampling, eliminating the need for an FP16 intermediate texture and full frame copying. Frame-by-frame statistics skip percentiles that do not need to be calculated. When VFG only maintains historical frames, it skips the shot detection of this frame pair.
+- The frame generation or component page can download and install ANR FG official components on demand. RIFE provides SDR 2×/3× DirectML paths using [independent components and models](RIFE_DIRECTML.md). AMD FRC enables the SUPER profile on applicable discrete graphics and resolutions. Availability of FSR 3.1 and FSR 4 ML is shown by device capability.
+- Ada VFG mid-range can use compatible quality recovery when initialization or evaluation failures occur, and backend switches and restarts retain valid configurations. RX 7000 NR background initialization and completion of HIP diagnostics. Fixed preset matching when frame generation is turned off, and new effects and deduplication gears are saved on demand to separate preset files that are compatible with older versions.
 
-### 串流、字幕与界面
+### Streaming, Subtitles and Interface
 
-- **PS5 串流。** Takion 使用独立 4 MiB UDP 接收缓冲。断流后延时重连，FFmpeg 解码错误进入应用日志；保留 H.264 256 slice 补丁并加入 D3D12VA 参考帧池修复。Account ID 指南改用索尼登录途径。Xbox 软件解码保留真实协商尺寸。
-- **实时字幕。** 可从 Veyra 音频做本地语音识别，也可读画面文字 OCR 或 Windows 字幕。同一段快语速测试中缩短定稿等待，语音断点和积压时保留句序。字幕字号、颜色、阴影和行数可调，本地模型及推理组件按需下载。
-- 修复 HTTP MKV/WebM 内封字幕加载、隔行场频设置和网络地址窗口的 Ctrl+V 聚焦。播放列表可一键清空历史，带鱼屏两侧支持独立背景，默认黑色。
-- 界面动画和部分统计提升到约 60 Hz。修复全屏与极简播放条的眼睛按钮越界、性能光晕裁切、NR 设置窄面板截断，以及节点调色滑条松手回弹。
-- 修复虚拟摄像机组件安装时，Windows 授权弹窗引发的锁重入闪退。崩溃日志记录返回地址及所属模块。固定 Windows CI 依赖，打包双架构虚拟摄像机，统一开发检查至 Qt 主程序，清理已退役的 Win32 UI 和一次性脚本。
+- **PS5 streaming. ** Takion uses a separate 4 MiB UDP receive buffer. Delayed reconnection after disconnection, FFmpeg decoding errors entered the application log; retain the H.264 256 slice patch and add D3D12VA reference frame pool repair. Account ID guide to use Sony login path instead. Xbox software decoding preserves true negotiated dimensions.
+- **Live subtitles. ** Can do local speech recognition from Veyra audio, and can also read screen text OCR or Windows subtitles. In the fast speaking speed test of the same paragraph, the waiting time for finalization is shortened, and the sentence order is preserved during speech breakpoints and backlog. The subtitle font size, color, shadow and number of lines are adjustable, and local models and inference components are downloaded on demand.
+- Fixed HTTP MKV/WebM inline subtitle loading, interlaced field frequency setting, and Ctrl+V focus of the network address window. The playlist history can be cleared with one click, and both sides of the hairtail screen support independent backgrounds, which are black by default.
+- Interface animations and some statistics have been increased to approximately 60 Hz. Fixes for full-screen and minimalist playbar eye button out-of-bounds, performance halo clipping, NR settings narrow panel clipping, and node coloring slider rebounding when released.
+- Fixed the lock re-entry crash caused by the Windows authorization pop-up window when installing the virtual camera component. The crash log records the return address and the module it belongs to. Fixed Windows CI dependencies, packaged dual-architecture virtual cameras, unified development and inspection into the Qt main program, and cleaned up retired Win32 UI and one-time scripts.
 
-### 实测数据
+### Measured data
 
-| 项目 | 结果 |
+| project | result |
 | --- | --- |
-| 采集先出原画 | RTX 5070 + T900 4K60 MJPEG 首帧 0.940–0.965 秒，增强接管处的提交间隔 17.6–18.1 ms。 |
-| 奇数裁剪录制与回放 | WGC 测试窗口的 9 个 SDR/HDR MP4 共解码 648 帧。补齐的边缘亮度差抽样 P95 为 0。 |
-| 调色与双超分 | 优化前后 16 个 SDR/P010 FP16 样本逐字节一致。双超分 31 组通过，首段旁路的线性像素最大误差 0.000488。 |
-| 视频降噪 | RTX 5070、60 FPS 测试片的降噪 GPU P95 为 1080p 0.114 ms、4K 1.516 ms。 |
-| 准星合成 | 1440p 游戏录屏的 VFG 2× 中、高档各检查 159 个生成帧，背景锁帧各从 75 降到 0。片头仍有个别准星残影。 |
-| 实时字幕 | 快语速混音中，Parakeet 英文 P50 2.510 → 1.808 秒，Whisper 英文 2.487 → 1.997 秒，Whisper 中文 2.538 → 2.088 秒。 |
-| 整包回归 | 25 组通用检查通过，含 257 项 Qt Quick 检查。NVIDIA、AMD 各核验 108 个着色器。 |
+| capture comes out with the original painting first | RTX 5070 + T900 4K60 MJPEG first frame 0.940–0.965 seconds, commit interval at enhanced takeover 17.6–18.1 ms. |
+| Odd crop recording and playback | A total of 648 frames decoded for 9 SDR/HDR MP4s in the WGC test window. Complemented edge brightness difference sample P95 is 0. |
+| Color grading and dual super resolution | The 16 SDR/P010 FP16 samples are consistent byte-for-byte before and after optimization. Dual super resolution 31 groups passed, and the maximum linear pixel error of the first bypass was 0.000488. |
+| video denoising | The denoising GPU P95 of the RTX 5070, 60 FPS test piece is 1080p 0.114 ms, 4K 1.516 ms. |
+| Crosshair synthesis | VFG 2× Medium and High each for 1440p game recording checked 159 generated frames, and background lock frames dropped from 75 to 0 each. There are still some afterimages of individual crosshairs at the beginning of the film. |
+| Live subtitles | In the fast-speaking mix, Parakeet English P50 2.510 → 1.808 seconds, Whisper English 2.487 → 1.997 seconds, Whisper Chinese 2.538 → 2.088 seconds. |
+| Return of the whole package | 25 sets of general checks passed, including 257 Qt Quick checks. NVIDIA and AMD each verify 108 shaders. |
 
-数据对应各项所列设备和测试条件。采集时间采用应用侧首帧与提交间隔。
+Data corresponds to equipment and test conditions listed. The capture time uses the first frame and submission interval on the application side.
 
 ## English
 
@@ -83,16 +83,16 @@
 - Denoise GPU P95 was 0.114 ms at 1080p60 and 1.516 ms at 4K60 on the RTX 5070 test clips. Median English caption latency in the fast-speech mix fell from 2.510 to 1.808 s for Parakeet and from 2.487 to 1.997 s for Whisper.
 - 25 regression groups passed, including 257 Qt Quick checks. Both GPU packages were checked against 108 compiled shaders.
 
-## 社区贡献 / Community contributions
+## Community contributions / Community contributions
 
-感谢提交问题、提供日志与实测的用户，以及这次收录的 17 项社区 PR。Thanks to the users who reported, logged and tested these issues, and the contributors to the 17 PRs included in this release.
+Thanks to the users who submitted questions, provided logs and actual measurements, and the 17 community PRs included this time. Thanks to the users who reported, logged and tested these issues, and the contributors to the 17 PRs included in this release.
 
-- 采集、串流和显卡兼容 / Capture, streaming and GPU compatibility · [#213](https://github.com/Likely7/Veyra-NRVideo/pull/213), [#219](https://github.com/Likely7/Veyra-NRVideo/pull/219), [#233](https://github.com/Likely7/Veyra-NRVideo/pull/233), [#244](https://github.com/Likely7/Veyra-NRVideo/pull/244), [#246](https://github.com/Likely7/Veyra-NRVideo/pull/246), [#251](https://github.com/Likely7/Veyra-NRVideo/pull/251), [#253](https://github.com/Likely7/Veyra-NRVideo/pull/253), [#254](https://github.com/Likely7/Veyra-NRVideo/pull/254)
-- 界面、字幕与诊断 / UI, subtitles and diagnostics · [#206](https://github.com/Likely7/Veyra-NRVideo/pull/206), [#215](https://github.com/Likely7/Veyra-NRVideo/pull/215), [#228](https://github.com/Likely7/Veyra-NRVideo/pull/228), [#242](https://github.com/Likely7/Veyra-NRVideo/pull/242)
-- 构建和项目维护 / Build and maintenance · [#176](https://github.com/Likely7/Veyra-NRVideo/pull/176), [#198](https://github.com/Likely7/Veyra-NRVideo/pull/198), [#199](https://github.com/Likely7/Veyra-NRVideo/pull/199), [#201](https://github.com/Likely7/Veyra-NRVideo/pull/201), [#202](https://github.com/Likely7/Veyra-NRVideo/pull/202)
+- capture, streaming and GPU compatibility · [#213](https://github.com/Likely7/Veyra-NRVideo/pull/213), [#219](https://github.com/Likely7/Veyra-NRVideo/pull/219), [#233](https://github.com/Likely7/Veyra-NRVideo/pull/233), [#244](https://github.com/Likely7/Veyra-NRVideo/pull/244), [#246](https://github.com/Likely7/Veyra-NRVideo/pull/246), [#251](https://github.com/Likely7/Veyra-NRVideo/pull/251), [#253](https://github.com/Likely7/Veyra-NRVideo/pull/253), [#254](https://github.com/Likely7/Veyra-NRVideo/pull/254)
+- UI, subtitles and diagnostics · [#206](https://github.com/Likely7/Veyra-NRVideo/pull/206), [#215](https://github.com/Likely7/Veyra-NRVideo/pull/215), [#228](https://github.com/Likely7/Veyra-NRVideo/pull/228), [#242](https://github.com/Likely7/Veyra-NRVideo/pull/242)
+- Build and project maintenance / Build and maintenance · [#176](https://github.com/Likely7/Veyra-NRVideo/pull/176), [#198](https://github.com/Likely7/Veyra-NRVideo/pull/198), [#199](https://github.com/Likely7/Veyra-NRVideo/pull/199), [#201](https://github.com/Likely7/Veyra-NRVideo/pull/201), [#202](https://github.com/Likely7/Veyra-NRVideo/pull/202)
 
-[2.2.0 到 2.2.1 的完整提交 / Full commit comparison](https://github.com/Likely7/Veyra-NRVideo/compare/v2.2.0...v2.2.1)
+[Full commit from 2.2.0 to 2.2.1 / Full commit comparison](https://github.com/Likely7/Veyra-NRVideo/compare/v2.2.0...v2.2.1)
 
-## 支持 / Support
+## Support / Support
 
-[交流群、赞助和中英文教程](RELEASE_SUPPORT.md) · [构建及对应源码](BUILD_2.2.1.md)
+[Communication group, sponsorship and Chinese and English tutorials](RELEASE_SUPPORT.md) · [Construction and corresponding source code](BUILD_2.2.1.md)

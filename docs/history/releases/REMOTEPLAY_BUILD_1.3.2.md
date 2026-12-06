@@ -1,4 +1,4 @@
-# Remote Play build and corresponding source / 串流构建与对应源码
+# Remote Play build and corresponding source / Streaming build and corresponding source code
 
 The 1.3.2 portable package enables `VEYRA_ENABLE_REMOTEPLAY`. The default build without this option does not include PS5 Remote Play. This beta package is built from the isolated branch `codex/capture-decode-latency-20260916` (not merged, not pushed); the `v1.3.2` tag will be created when the build is released.
 

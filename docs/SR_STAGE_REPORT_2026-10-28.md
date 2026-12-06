@@ -1,99 +1,99 @@
-# 三段式超分（单层）实施报告 2026-10-28
+# Three-stage super resolution (single layer) implementation report 2026-10-28
 
-> 本文保留Claude阶段的实施与测试记录。Codex接手后的边界修复、独立导出与最终验收见[接手记录](SR_STAGE_HANDOFF_2026-10-28.md)，以该记录和对应FINAL回执为当前交付依据。
+> This article retains the implementation and testing records of the Claude phase. Boundary repair, independent export and final acceptance after Codex took over [takeover record]](SR_STAGE_HANDOFF_2026-10-28.md), based on this record and the corresponding FINAL receipt as the current delivery basis.
 
-依据[方案](SR_STAGE_PLAN_2026-10-28.md)。用户回复“图片测试就行，这张是原生 4K”，视为同意按方案实施并用图片测试。分支`claude/sr-stage-20261028`，基线main `7b0b64b`；未合并、未push、未Release。
+According to [plan](SR_STAGE_PLAN_2026-10-28.md). The user replies "Just test with pictures, this is native 4K", which means they agree to implement the plan and test with pictures. branch`claude/sr-stage-20261028`, baseline main `7b0b64b`; Not merged, not pushed, not released.
 
-## 1. 做了什么
+## 1. What did you do?
 
-超分卡片（列表模式）和超分节点（节点模式）共用新组件`SrStageEditor.qml`：**先降到 → 超分到 → 再缩到**，另有“实际尺寸”一行显示引擎正在使用的尺寸。
+Super resolution cards (list mode) and super resolution nodes (node mode) share new components`SrStageEditor.qml`: **First reduce to → super resolution to → and then reduce to **, and there is also an "actual size" line to display the size being used by the engine.
 
-| 设置 | 选项 | 存储 |
+| Setting | Options | storage |
 |---|---|---|
-| 先降到 | 关闭 / 720p / 900p / 1080p / 1440p / 手动 50–90% | `SrPrescale`，手动=100+百分比 |
-| 超分到 | 原“目标尺寸”，2K–8K 不变 | `SrTarget` |
-| 再缩到 | 不缩 / 片源尺寸 / 2K / 4K / 5K / 6K / 7K | `SrOutput` |
+| first drop to | Off / 720p / 900p / 1080p / 1440p / Manual 50–90% | `SrPrescale`,manual=100+percent |
+| super resolution to | Original "target size", 2K–8K unchanged | `SrTarget` |
+| Then shrink to | Unreduced / Source size / 2K / 4K / 5K / 6K / 7K | `SrOutput` |
 
-- 尺寸：`srStageExtents`（`ResolutionPlan.h`）统一给出“先降后 / SR 结果 / 步骤输出”。先降后已无法再放大、或再缩框不小于 SR 结果时，该步“未生效”并在界面写明原因，不报错。`ResolutionPlan`新增`srInput/srOutput`；链路编译的 SR 步骤`processing`=SR 结果、`output`=再缩后尺寸。
-- 只在 RTX 视频超分（质量 1–4、NVIDIA）运行：`runningSrPrescale/Output`对其他后端/显卡给出关闭值；`activeVideoSettings`同样归一化，所以 DLSS/FSR 下改这两项不重建图；界面两行禁用并写“目前仅 RTX 视频超分支持”，桥接也拒绝写入。
-- GPU（`EnhanceGraph.cpp` VSR 分支）：先降复用`NrDownsample.dxil`精确面积缩小（线性光）到`srPrescaled_`；`videoSrInput_/videoSrOutput_`按先降尺寸/SR 结果尺寸分配；再缩用新`SrResolve.hlsl`，逐 SR 像素先解码（SDR）或 HDR 还原，再按面积权重平均写入工作纹理，不分配 8K FP16 中间纹理。HDR 还原所用底图与代理输入同为先降尺寸。全部在原命令列表内，无回读、无 CPU 等待；`GpuStage::Sr`计时包含先降和再缩。
-- 采集卡原尺寸跳过、压缩视频原尺寸修复等原规则在“先降关闭/不缩”时不变；开启先降后，采集源与静态图片也执行（用户显式选择）。
-- 重建：`requiresGraphRebuild`与引擎尺寸比较都加入新项；日志`[video-sr] selected ... three-step prescale=WxH evaluate=WxH`。
-- 存储：PresetStore v33、预设库 v16、模式会话 v11，只有用到新项才写新版本；库/会话写入新的`.sr-stage`旁路文件，旧文件保留供 2.1.1 回退。
-- i18n：15 条新文案补齐繁中/英/日，`extract.py --check`缺失 0。
+- size:`srStageExtents` (`ResolutionPlan.h`) uniformly gives "first drop then / SR result / step output". When it is lowered first and then can no longer be enlarged, or when the frame is not smaller than the SR result, the step "does not take effect" and the reason will be written on the interface, and no error will be reported.`ResolutionPlan`New`srInput/srOutput`;SR step of link compilation`processing`=SR result,`output`=reduced size.
+- Only runs in RTX video super resolution (quality 1–4, NVIDIA):`runningSrPrescale/Output`Give off values for other backends/graphics cards;`activeVideoSettings`It is also normalized, so changing these two items under DLSS/FSR will not reconstruct the image; two lines of the interface are disabled and write "Currently only RTX video super resolution is supported", and the bridge also refuses to write.
+- GPU (`EnhanceGraph.cpp` VSR branch): first drop multiplexing`NrDownsample.dxil`Exact area reduction (linear light) to`srPrescaled_`; `videoSrInput_/videoSrOutput_`Allocate by first reducing size/SR result size; then reduce using new`SrResolve.hlsl`, first decode (SDR) or HDR restore SR pixel by pixel, and then write the working texture equally by area weight, without allocating 8K FP16 intermediate texture. The basemap used for HDR restoration is the same as the proxy input and is downsized first. All in the original command list, no readback, no CPU waiting;`GpuStage::Sr`Timing includes first falling and then shrinking.
+- The original rules such as capture card original size skipping and compressed video original size restoration remain unchanged when "first drop off/no shrink"; after turning on first drop, the capture source and static images are also executed (explicitly selected by the user).
+- reconstruction:`requiresGraphRebuild`New items have been added to engine size comparisons; logs`[video-sr] selected ... three-step prescale=WxH evaluate=WxH`. 
+- Storage: PresetStore v33, preset library v16, mode session v11, only new versions are written when new items are used; new libraries/sessions are written`.sr-stage`Bypass files, old files retained for 2.1.1 rollback.
+- i18n: 15 new pieces of copy to complete Traditional Chinese/English/Japanese,`extract.py --check`Missing 0.
 
-与方案的差异：`HdrVideoSrRestore.hlsl`未改动，`SrResolve.hlsl`直接用`HdrColor.hlsli`的`HdrRestore`并自带同样的双线性采样，避免改动现有 HDR 路径；HDR 正确性改由下文第 3 节的比对证明。
+Differences from the scheme:`HdrVideoSrRestore.hlsl`unchanged,`SrResolve.hlsl`Use directly`HdrColor.hlsli`of`HdrRestore`And it comes with the same bilinear sampling to avoid changing the existing HDR path; the correctness of HDR is proved by the comparison in Section 3 below.
 
-## 2. 构建
+## 2. Build
 
-`tmp/claude-sr-stage-20261028/build/build.py`（vcvars64，`--parallel 2`，≤900 秒）：单元测试目标 35.9 秒；`veyra_qml_ui`+SR/契约/i18n 测试 216.4 秒；其余增量均通过。运行目录`tests/claude-sr-stage-20261028/app`由`stage_app.py`硬链接 2.1.1 测试供体，再写入本次构建的 EXE、测试 EXE 和`SrResolve.dxil`（其余 shader 与供体逐 SHA 相同），DLL/模型逐 SHA 核对。
+`tmp/claude-sr-stage-20261028/build/build.py` (vcvars64, `--parallel 2`, ≤900 seconds): unit test target 35.9 seconds;`veyra_qml_ui`+SR/contract/i18n test 216.4 seconds; remaining increments pass. Run directory`tests/claude-sr-stage-20261028/app`Depend on`stage_app.py`Hard link 2.1.1 test donor, then write the EXE, test EXE and`SrResolve.dxil`(The rest of the shaders are the same as donor SHA-by-SHA), DLL/models are checked SHA-by-SHA.
 
-## 3. 测试结果（全部通过）
+## 3. Test results (all passed)
 
-| 测试 | 结果 |
+| test | result |
 |---|---|
-| `veyra_effect_chain_tests` | 全部通过，含新增三段式 40 项：关闭时 7 种片源×6 目标与原公式一致；14 个尺寸例子；链路步骤；描述在 DLSS/FSR/非 NVIDIA 下保持单步；导出/静图/采集；校验、归一化、重建、全局项往返 |
-| `veyra_repair_preset_tests` | v21（默认仍旧版本）/v33 往返；v33 非法先降值整文件拒绝且原文件保留 |
-| `veyra_preset_library_tests` | 新增 13 项：库 v16、会话 v11 旁路文件，原文件字节不变，导入导出、非法值原子拒绝 |
-| `veyra_repair_contract_tests` | 272 项 0 失败 |
-| `veyra_ui_i18n_tests` | 0 失败 |
-| `veyra_qml_quick_tests` | 117 通过 / 0 失败 / 1 跳过 |
-| `veyra_sr_quality_tests stage`（真实 RTX 视频超分） | 见下 |
-| `veyra_sr_quality_tests`（原有单步回归） | 原尺寸修复、质量档、前置调色、DLSS/FSR 全部通过 |
-| `veyra_live_presentation_tests --settings-rebuild` / `--inactive-effects` | 21 项 PASS / 9 次编辑 0 失败（GTA VI 原生 4K 视频） |
-| `veyra_effect_slot_regression_tests` | 12 个用例全部 exit 0 |
-| `scripts/acceptance/sr-stage-ui.py`（真实程序） | 15 项通过，无 QML 错误 |
+| `veyra_effect_chain_tests` | All passed, including 40 new three-stage items: 7 sources × 6 when closed, consistent with the original formula; 14 size examples; link steps; description to maintain single step under DLSS/FSR/non-NVIDIA; export/still image/capture; verification, normalization, reconstruction, global item round-trip |
+| `veyra_repair_preset_tests` | v21 (default still version)/v33 round trip; v33 illegally downgrades the entire file first and rejects it and the original file is retained |
+| `veyra_preset_library_tests` | 13 new items added: library v16, session v11 bypass file, original file bytes unchanged, import and export, illegal value atomic rejection |
+| `veyra_repair_contract_tests` | 272 items 0 failed |
+| `veyra_ui_i18n_tests` | 0 failed |
+| `veyra_qml_quick_tests` | 117 passed / 0 failed / 1 skipped |
+| `veyra_sr_quality_tests stage`(Real RTX video super resolution) | See below |
+| `veyra_sr_quality_tests`(original single-step regression) | Original size restoration, quality file, pre-color grading, DLSS/FSR all passed |
+| `veyra_live_presentation_tests --settings-rebuild` / `--inactive-effects` | 21 PASSes / 9 edits, 0 failures (GTA VI native 4K video) |
+| `veyra_effect_slot_regression_tests` | 12 use cases all exit 0 |
+| `scripts/acceptance/sr-stage-ui.py`(real program) | 15 passed, no QML errors |
 
-GPU 测试（合成画面，读回只在测试中）：
+GPU test (synthetic screen, readback only in test):
 
-- 不开超分时输入输出转换无损（最大差 0），A/B 基线可信。
-- 先降：4K→1080p 后的 VSR 输入与 CPU 线性光面积平均一致，q1/q4 最大差 1 LSB、超过 1 的 0 个。
-- SDR 再缩：2K→8K→4K 输出与“同图 8K 结果的 CPU 面积平均”一致，最大差 1 LSB。
-- HDR 再缩（P010 PQ 输入，scRGB 输出）：与 8K 还原结果的面积平均一致，超出容差 0 个。
-- HDR 先降：`HdrRestore`的结果只会在底图 ±1.27 范围内；单步相对全尺寸底图最大 1.199，先降相对“先降底图双线性采样”最大 1.276（容差 1.319），平均亮度比 0.998。若误用全尺寸底图，细高光线处会超出该范围。
+- When super resolution is not turned on, the input and output conversion is lossless (maximum difference is 0), and the A/B baseline is credible.
+- First drop: the VSR input after 4K→1080p is on average consistent with the CPU linear light area, the maximum difference of q1/q4 is 1 LSB, and 0 exceeds 1.
+- SDR re-scaled: 2K→8K→4K output is consistent with the "CPU area average of the 8K results in the same figure", with a maximum difference of 1 LSB.
+- HDR Rescale (P010 PQ input, scRGB output): Area average consistent with 8K restoration, 0 out of tolerance.
+- HDR first down:`HdrRestore`The result will only be within the range of ±1.27 of the base map; the single-step relative to the full-size base map has a maximum of 1.199, the first-step relative to the "first-drop base map bilinear sampling" has a maximum of 1.276 (tolerance 1.319), and the average brightness ratio is 0.998. If you misuse the full-size basemap, the thin highlights will exceed this range.
 
-界面验收（4K30 合成视频，VSR 质量 3）：通过控件本身切换先降 1080p、超分到 8K、再缩到 4K、手动 75%，实际尺寸依次为`3840x2160 → 1920x1080 → 3840x2160`、`… → 7680x4320 → 3840x2160`、`3840x2160 → 2880x1620 → 7680x4320 → 3840x2160`。每次都有新的`[video-sr] selected`（真实重建）。2K 目标时 1440p 选项置灰，手动设置后显示“先降到未生效”。切到 FSR 两行禁用、桥接拒绝写入。关闭后恢复单步。会话按 v11 写入`.sr-stage`，原文件保留。
+Interface acceptance (4K30 composite video, VSR quality 3): Switch through the control itself to first downgrade 1080p, super resolution to 8K, then reduce to 4K, manual 75%, the actual size is as follows`3840x2160 → 1920x1080 → 3840x2160`, `… → 7680x4320 → 3840x2160`, `3840x2160 → 2880x1620 → 7680x4320 → 3840x2160`. new every time`[video-sr] selected`(True Reconstruction). When the 2K target is used, the 1440p option is grayed out, and after manual setting, it displays "Downgrade first but not effective". Switching to FSR two lines disabled, bridge rejects writes. Resume single step after closing. Sessions are written as v11`.sr-stage`, the original file is retained.
 
-## 4. 图片 A/B（RTX 视频超分质量 4，RTX 5070）
+## 4. Picture A/B (RTX video super resolution quality 4, RTX 5070)
 
-素材：用户附件实际是 2000×1125、69KB 的 webp（聊天传输压缩过，不是原生 4K 原图）；有参照的对比改用项目以前用过的本地原生 4K 自然视频`GTAVI_An_Extended_Look_4K_Native.mp4`，抽取 t=780 秒（城市+HUD 小地图）和 t=95 秒（人物/金属/纹理）两帧无损 PNG 作参照。退化：糊的 4K = 面积缩到 1080p→JPEG q70→双三次放回 4K；原生 2K = Lanczos 缩到 2560×1440。PSNR/SSIM 按亮度对参照计算；“锐度”是梯度均值（参照 t780 为 0.00736、t95 为 0.00601），超过参照多半是过锐/光晕。
+Material: The user attachment is actually a 2000×1125, 69KB webp (the chat transmission is compressed, not the native 4K original image); for reference comparison, the local native 4K natural video used before in the project is used`GTAVI_An_Extended_Look_4K_Native.mp4`, extract two frames of lossless PNG at t=780 seconds (city+HUD minimap) and t=95 seconds (character/metal/texture) for reference. Degradation: blurry 4K = area reduced to 1080p → JPEG q70 → bicubic replacement to 4K; native 2K = Lanczos reduced to 2560×1440. PSNR/SSIM is calculated by brightness versus reference; "sharpness" is the gradient mean (reference t780 is 0.00736, t95 is 0.00601), anything exceeding the reference is probably oversharp/halo.
 
-| 场景 / 方式 | t780 PSNR / SSIM / 锐度 | t95 PSNR / SSIM / 锐度 | SR 耗时 |
+| scene/method | t780 PSNR / SSIM / Sharpness | t95 PSNR / SSIM / Sharpness | SR takes time |
 |---|---|---|---|
-| 糊 4K：不超分 | 41.65 / 0.9780 / 0.0062 | 43.85 / 0.9744 / 0.0031 | – |
-| 糊 4K：现有单步（4K 原尺寸修复） | 40.91 / 0.9706 / 0.0090 | 42.77 / 0.9664 / 0.0063 | 23.1 ms |
-| 糊 4K：先降 1440p→4K | 40.49 / 0.9668 / 0.0093 | 42.24 / 0.9626 / 0.0066 | 10.5 ms |
-| 糊 4K：先降 1080p→4K | 40.96 / 0.9659 / 0.0094 | 42.56 / 0.9638 / 0.0069 | 6.0 ms |
-| 糊 4K：先降 1080p→8K→4K | 40.98 / 0.9695 / 0.0083 | 42.53 / 0.9646 / 0.0057 | 7.2 ms |
-| 原生 2K：双三次放大 | 48.63 / 0.9957 / 0.0068 | 51.86 / 0.9941 / 0.0048 | – |
-| 原生 2K：现有单步 2K→4K | 44.76 / 0.9805 / 0.0095 | 45.74 / 0.9781 / 0.0071 | 10.5 ms |
-| 原生 2K：2K→8K→4K | **45.40 / 0.9835** / 0.0085 | **46.52 / 0.9812** / 0.0062 | 11.5 ms |
-| 原生 2K：先降 1080p→4K | 42.57 / 0.9757 / 0.0093 | 44.54 / 0.9731 / 0.0068 | 6.0 ms |
+| Blush 4K: Not super resolution | 41.65 / 0.9780 / 0.0062 | 43.85 / 0.9744 / 0.0031 | – |
+| Paste 4K: existing single step (4K full size restoration) | 40.91 / 0.9706 / 0.0090 | 42.77 / 0.9664 / 0.0063 | 23.1 ms |
+| Paste 4K: First downgrade to 1440p → 4K | 40.49 / 0.9668 / 0.0093 | 42.24 / 0.9626 / 0.0066 | 10.5 ms |
+| Paste 4K: First downgrade to 1080p → 4K | 40.96 / 0.9659 / 0.0094 | 42.56 / 0.9638 / 0.0069 | 6.0 ms |
+| Paste 4K: First downgrade to 1080p→8K→4K | 40.98 / 0.9695 / 0.0083 | 42.53 / 0.9646 / 0.0057 | 7.2 ms |
+| Native 2K: Bicubic upscaling | 48.63 / 0.9957 / 0.0068 | 51.86 / 0.9941 / 0.0048 | – |
+| Native 2K: Existing single-step 2K→4K | 44.76 / 0.9805 / 0.0095 | 45.74 / 0.9781 / 0.0071 | 10.5 ms |
+| Native 2K: 2K→8K→4K | **45.40 / 0.9835** / 0.0085 | **46.52 / 0.9812** / 0.0062 | 11.5 ms |
+| Native 2K: Downgrade to 1080p→4K first | 42.57 / 0.9757 / 0.0093 | 44.54 / 0.9731 / 0.0068 | 6.0 ms |
 
-结论（两帧，结果可复现）：
+Conclusion (two frames, results can be reproduced):
 
-- **原生 2K 想更清楚：2K→8K→4K 在两帧上 PSNR、SSIM 都高于现有单步，锐度更接近原图**，1:1 观感也更自然；单步明显偏过锐。
-- **糊的 4K：三段式在客观分上与现有单步基本持平**（1080p→8K→4K 的 PSNR 略高、SSIM 略低），主要收益是开销降到 1/3–1/4（23 ms→6–7 ms）。观感差别需要用户自己看裁切图判断。
-- 所有 AI 超分的 PSNR 都低于双三次/不超分，这是重建细节类方法的常态，数值不当最终结论。
-- **已知限制得到量化**：把原图清晰的小地图贴回糊画面（模拟 PS5“画面糊、HUD 原生 4K”），HUD 区域 PSNR 单步 44.19 dB，先降后 35.0–36.6 dB；文字仍可读但边缘改变。这正是第二阶段“细节保留混合”要解决的。
-- 用户附件（2000×1125 放大成糊 4K，无参照）：先降 1080p→4K 6.7 ms，现有单步 26.4 ms；压缩块明显减少、边缘更干净，但这张图压缩太重，看不出真实细节差异。
+- **Native 2K wants to be more clear: 2K → 8K → 4K. On both frames, the PSNR and SSIM are higher than the existing single-step, the sharpness is closer to the original image**, and the 1:1 look and feel is more natural; the single-step is obviously too sharp.
+- **Fuzzy 4K: The three-stage method is basically the same as the existing single-stage in terms of objective scores** (the PSNR of 1080p→8K→4K is slightly higher and the SSIM is slightly lower). The main benefit is that the overhead is reduced to 1/3–1/4 (23 ms→6–7 ms). The difference in look and feel requires the user to judge by looking at the cropped image.
+- The PSNR of all AI super resolutions is lower than bicubic/non-super resolution, which is the norm for reconstructing detail-like methods, and the numerical values are not the final conclusion.
+- **Known limitations are quantified**: Paste the original clear mini-map back to the blurry screen (simulating PS5 "blurry screen, HUD native 4K"), the PSNR in the HUD area is 44.19 dB in a single step, first reduced and then 35.0–36.6 dB; the text is still readable but the edges change. This is exactly what the second phase of Detail Preserving Blending is about.
+- User attachment (2000×1125 enlarged to blurry 4K, no reference): First downgrade to 1080p → 4K 6.7 ms, the current single step is 26.4 ms; the compression blocks are significantly reduced and the edges are cleaner, but this image is compressed too heavily and the real detail difference cannot be seen.
 
-图片与数据：`reports/claude-sr-stage-20261028/ab/{gta-t780,gta-t95,attachment-soft4k}/`（`ab.json`、`hud-case.json`、各组 100% 裁切和`zoom-*.png` 1:1 对比）；输入/输出 PNG 在`tests/claude-sr-stage-20261028/ab/`。
+Pictures and data:`reports/claude-sr-stage-20261028/ab/{gta-t780,gta-t95,attachment-soft4k}/` (`ab.json`, `hud-case.json`, 100% cropping of each group and`zoom-*.png` 1:1 contrast); input/output PNG in`tests/claude-sr-stage-20261028/ab/`. 
 
-## 5. 性能（RTX 5070，`GpuStage::Sr`中位数，含编码/先降/再缩）
+## 5. Performance (RTX 5070,`GpuStage::Sr`Median, including coding/first reduction/then reduction)
 
-| 情况 | 现有单步 | 三段式 |
+| Condition | Existing single step | three-stage |
 |---|---|---|
-| 4K 合成画面 q1 | 6.2 ms（4K→4K） | 1.64 ms（1080p→4K） |
-| 4K 合成画面 q4 | 25.1 ms | 6.8 ms |
-| 2K→8K q2：整条链 8K / 再缩 4K | 4.85 ms | 4.60 ms（后续 NR/补帧按 4K） |
+| 4K composite picture q1 | 6.2 ms (4K→4K) | 1.64 ms (1080p→4K) |
+| 4K composite picture q4 | 25.1 ms | 6.8 ms |
+| 2K→8K q2: The entire chain is 8K / then reduced to 4K | 4.85 ms | 4.60 ms (subsequent NR/frame generation by 4K) |
 
-4K 片源用质量 4 做原尺寸修复每帧约 23–26 ms，已超过 60fps 预算；先降 1080p 后 6–7 ms。
+The original size restoration of 4K source footage at quality 4 takes about 23–26 ms per frame, which exceeds the 60fps budget; it first downgrades to 1080p and then takes 6–7 ms.
 
-## 6. 未验证与边界
+## 6. Unvalidation and boundaries
 
-- 未用户本人的原生 4K 原图跑参照对比（附件被压成 2000×1125）；拿到原图路径后可用`scripts/acceptance/sr-stage-ab.py --mode native`直接跑（该脚本已随单层模式退休，双重超分对比见`scripts/acceptance/dual-sr-ab.py`）。
-- 未实测显存峰值，第 3.4 节方案中的数字是纹理尺寸计算值。
-- 未与 main 构建做逐像素对比；关闭时代码路径只多了描述符槽位，由原有单步回归测试覆盖。
-- 未上采集卡实测（会占用设备，需要用户同意）；未测 5K–7K 目标、1080p→8K 以外的 4x 以上倍率（6x 等）。本机 VSR 在 3x/4x 输出 8K 均正常。
-- DLSS SR/FSR 三段式、多层、细节保留混合、descale 均未做（第二阶段起）。
+- The user's own native 4K original image is not used for reference comparison (the attachment is compressed to 2000×1125); it can be used after getting the original image path.`scripts/acceptance/sr-stage-ab.py --mode native`Run directly (this script has been retired with single-layer mode, see double super resolution comparison`scripts/acceptance/dual-sr-ab.py`). 
+- The peak memory value has not been measured, and the numbers in the scheme in Section 3.4 are texture size calculations.
+- There is no pixel-by-pixel comparison with the main build; when closed, the code path only has more descriptor slots, which are covered by the original single-step regression test.
+- Not tested with capture card (it will occupy the equipment and requires user consent); not tested on 5K–7K targets and 4x or above magnifications other than 1080p→8K (6x, etc.). Native VSR works fine at 3x/4x output 8K.
+- DLSS SR/FSR three-stage, multi-layer, detail-preserving mixing, and descale are not implemented (from the second stage).

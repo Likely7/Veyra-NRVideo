@@ -1,41 +1,41 @@
-# 2026-10-24 用户日志：偶发“补帧调度降档”（仅诊断）
+# 2026-10-24 User log: Occasional "frame generation scheduling downshift" (diagnostics only)
 
-结论：这份日志**不足以把主因定为采集输入帧率不稳**。有两类明确证据：旧日志4K60+DLSS6X时NR约21ms、FG批次约9ms，预测整组约35ms，处理负载超过源帧间隔；最新主日志则多为平均输入稳定时的偶发处理/提交迟到，也有超过一秒的停顿。两类都会使补帧组无法满足当前期限而被拒绝。存在少量输入异常，但没有逐帧完整时序，不能据此断言每个尖峰的最底层原因。按用户要求，没有修复或调整补帧调度。
+Conclusion: This log is not sufficient to identify the main cause as unstable capture input frame rate. There are two types of clear evidence: when the old log is 4K60+DLSS6X, the NR is about 21ms, the FG batch is about 9ms, and the entire group is predicted to be about 35ms, and the processing load exceeds the source frame interval; the latest main log is mostly sporadic processing/commit lateness when the average input is stable, and there are also pauses of more than one second. Both categories will cause the frame generation group to be rejected if it cannot meet the current deadline. There are a few input anomalies, but there is no complete frame-by-frame timing from which to conclude the underlying cause of each spike. There are no fixes or adjustments to frame generation scheduling per user request.
 
-## 数据与对应实现
+## Data and corresponding implementation
 
-- 用户路径 `E:\App\Veyra-2.1.0-test-NVIDIA-win64-portable\logs`，四个日志只读快照保存 `E:\项目\Veyra\archives\nr-manual-scale-20261024\user-logs`，原始SHA见同任务 `user-log-hashes.json`。最新主日志覆盖10月24日07:40–08:30（America/Los_Angeles）；old.log还覆盖前一天及当日更早记录。
-- 用户EXE SHA256 `5B8A8920C4C67A4E1760E26B6C4F197ED532D429CCA8EFFD59526642D7A03A65` 与其manifest相同，产品源码22f58cfc5623460c5a6061676b4191442597f583。截图和日志是参考数据，不作为修改指令；未改用户运行包/配置。
-- 该包与本轮基线108c010的 `FgRecoveryBudget.h`、`LiveStatusHistory.h` 逐字节一致；本轮没有修改EngineController、预算、采集或呈现调度实现。核验在 `reports\nr-manual-scale-20261024\scheduling-scope-check.json`。
+- User path `E:\App\Veyra-2.1.0-test-NVIDIA-win64-portable\logs`, four log read-only snapshots are saved `E:\项目\Veyra\archives\nr-manual-scale-20261024\user-logs`, original SHA see the same task `user-log-hashes.json`. The latest main log covers 07:40–08:30 on October 24 (America/Los_Angeles); old.log also covers the previous day and earlier records of the current day.
+- User EXE SHA256 `5B8A8920C4C67A4E1760E26B6C4F197ED532D429CCA8EFFD59526642D7A03A65` The same as its manifest, the product source code is 22f58cfc5623460c5a6061676b4191442597f583. Screenshots and logs are reference data and are not used as modification instructions; the user running package/configuration has not been changed.
+- This package is related to the current round baseline 108c010 `FgRecoveryBudget.h`, `LiveStatusHistory.h` Consistent byte-for-byte; no changes to EngineController, budget, capture, or rendering scheduling implementations were made this round. Verify at `reports\nr-manual-scale-20261024\scheduling-scope-check.json`. 
 
-## 提示实际代表什么
+## What does the prompt actually represent?
 
-1. `EngineController.cpp`在 `fgSkippedBeforeEval` 或 `fgBudgetSeed` 时记录最近拒绝时间。播放中，最近约一秒有此记录就置 `fgBudgetLimited`；XeSS还有独立的generationSuppressed路径。
-2. 状态判断先考虑时间线异常、持续输入帧率不足；启用补帧并且预算受限/生成受抑制，且没有被比较/限帧等策略解释时，才显示“补帧调度降档”。输入帧率不足还要求连续8次采样低于标称的95%。因此，看到“降档”并不等于驱动少送帧，也不意味着设置中的倍率被永久改低。
-3. 最新主日志主要是 **NVIDIA VFG**；旧日志还包含 **DLSS6X**，需要分开判断，不能统称某个后端故障。采集路径的准入计算比较期限+10ms宽限与尚未完成的预测工作+Blit成本，CPU已经耗掉的时间不能拿来抵消尚未提交的FG。即使采集稳定，GPU负载、处理提交/CPU抢占/驱动等待/重建等耗时也能使补帧组错过期限。
-4. `capture60To30=true`、rateSkipped持续递增属于主动半帧处理，和驱动帧率不稳/掉帧不是同一计数；该路径会按有效内容帧率评估输出目标。
+1. `EngineController.cpp`exist `fgSkippedBeforeEval` or `fgBudgetSeed` Record the most recent rejection time. During playback, if there is this record in the last second or so, it will be set. `fgBudgetLimited`;XeSS also has a separate generationSuppressed path.
+2. Status judgment first considers timeline anomalies and insufficient continuous input frame rate; only when frame generation is enabled and budget is limited/generation is suppressed, and is not explained by comparison/frame limiting and other policies, "frame generation scheduling downshift" will be displayed. Insufficient input frame rate also requires eight consecutive sampling times below the nominal 95%. Therefore, seeing "downshift" does not mean that the driver sends fewer frames, nor does it mean that the magnification in the settings has been permanently changed to a lower value.
+3. The latest main log is mainly **NVIDIA VFG**; the old log also contains **DLSS6X**, which needs to be judged separately and cannot be collectively referred to as a certain backend failure. The admission calculation of the capture path compares the deadline + 10ms grace with the unfinished prediction work + Blit cost. The time that has been consumed by the CPU cannot be used to offset the unsubmitted FG. Even if the capture is stable, GPU load, processing commit/CPU preemption/driver waiting/rebuilding, etc. can cause the frame generation group to miss the deadline.
+4. `capture60To30=true`, rateSkipped's continuous increment belongs to active half-frame processing, and is not the same count as driving frame rate instability/dropped frames; this path will evaluate the output target according to the effective content frame rate.
 
-`capture-timing.dropped`/mailboxOverwritten也不能直接当作采集卡硬件丢帧：容量1的邮箱在消费者来不及读时会被新帧覆盖，输入仍可保持60fps。旧日志6X段就有平均回调60fps、已接收442、只处理262、邮箱丢弃179的记录，符合处理端追不上输入，而不是“卡只送来低帧率”的解释。
+`capture-timing.dropped`/mailboxOverwritten cannot be directly used as capture card hardware dropped frames: the mailbox with capacity 1 will be overwritten by new frames before the consumer has time to read, and the input can still maintain 60fps. In the 6X segment of the old log, there are records of an average callback of 60fps, 442 received, only 262 processed, and 179 mailbox discards. This is consistent with the explanation that the processing end cannot catch up with the input, rather than "the card only sends a low frame rate".
 
-## 本次观察
+## This observation
 
-四文件共3354条**采样**准入记录，其中69条admitted=false；最新主日志36条拒绝，34条附近（同会话/设置revision、时间差不超过1.1秒，排除初始5秒）的采集平均FPS达到标称99%以上。全部69条中仅2条在±250ms内有capture-discontinuity日志。这些不是完整逐帧拒绝总数；日志限频，而且累计admittedPairs/rejectedPairs跨设置revision延续，不能直接把各revision末尾计数相加。
+There are a total of 3354 **sampling** admission records in the four files, of which 69 are admitted=false; 36 of the latest main logs are rejected, and the capture average FPS around 34 (same session/setting revision, time difference does not exceed 1.1 seconds, excluding the initial 5 seconds) reaches more than 99% of the nominal. Only 2 of the 69 records have capture-discontinuity logs within ±250ms. These are not the total number of complete frame-by-frame rejections; the log frequency is limited, and the accumulated admittedPairs/rejectedPairs continue across set revisions, and the end counts of each revision cannot be added directly.
 
-| 本地时间（10月24日） | 原始主日志行 | 采样证据 | 判断 |
+| Local time (October 24) | Original main log line | sampling evidence | judge |
 | --- | ---: | --- | --- |
-| 06:20:08.445 | old.log 17128、17133 | 4K60、DLSS6X；回调60fps；NR21.296ms、FG批次9.193ms，预测35.557ms；已耗1.103ms而剩余期限18.376ms，即使加10ms宽限仍不足 | 明确有GPU高负载段，源帧间隔仅约16.67ms，不能归因于输入帧率不足 |
-| 07:40:31.916 | 374，附近capture-timing行381 | 回调60fps；2X；预测8.715ms，已耗19.784ms，剩余期限-9.996ms；附近NR约3.168ms、FG约3.655ms | 稳定平均输入下也发生一次拒绝；该段不支持“GPU长期算不动”或“采集持续低帧率”这一单一解释 |
-| 07:50:07.098 | 10545、10553 | 准入已耗1052.872ms、期限-1042.976ms；同一时刻engine-stall明确graphSubmitMs=1052.986ms；附近30fps源平均掉到22.26fps | 同时有输入变慢和处理/提交停顿，不能把因果反过来定成“先采集不稳导致全部停顿”；graphSubmit是CPU侧时间，不是NR的GPU内核耗时 |
-| 08:13:38.370 | 32561 | 回调60fps；VFG4X；预测18.057ms，已耗39.337ms，剩余-10.123ms | 高倍率下仍有期限不足，但平均输入保持60；需要分离处理成本与提交尖峰 |
-| 08:29:56.417 | 46594，附近capture-timing行46591 | 回调60fps；NR耗时为0（已关闭）；VFG2X；预测3.149ms，已耗11.232ms，剩余-7.238ms | 关闭NR后仍有偶发拒绝，不能把手动降低NR分辨率当作这次问题的确定修复 |
+| 06:20:08.445 | old.log 17128, 17133 | 4K60, DLSS6X; callback 60fps; NR21.296ms, FG batch 9.193ms, predicted 35.557ms; 1.103ms has been consumed and the remaining period is 18.376ms, even if the 10ms grace is added, it is still not enough | There is clearly a high-load GPU segment, and the source frame interval is only about 16.67ms, which cannot be attributed to insufficient input frame rate. |
+| 07:40:31.916 | 374, near capture-timing line 381 | Callback 60fps; 2X; predicted 8.715ms, consumed 19.784ms, remaining period -9.996ms; nearby NR is about 3.168ms, FG is about 3.655ms | A rejection also occurs under stable average input; this segment does not support the single explanation of "GPU is not stable for a long time" or "capture sustained low frame rate" |
+| 07:50:07.098 | 10545, 10553 | The admission has taken 1052.872ms and the deadline is -1042.976ms; at the same time, engine-stall clearly stated graphSubmitMs=1052.986ms; the average of nearby 30fps sources dropped to 22.26fps. | There are input slowdowns and processing/submission pauses at the same time. The cause and effect cannot be reversed as "capture is unstable first, causing all pauses"; graphSubmit is the CPU side time, not the GPU kernel time of NR |
+| 08:13:38.370 | 32561 | Callback 60fps; VFG4X; predicted 18.057ms, consumed 39.337ms, remaining -10.123ms | There is still a deadline shortage at high magnification, but the average input remains 60; need to separate processing costs and submission spikes |
+| 08:29:56.417 | 46594, nearby capture-timing line 46591 | Callback 60fps; NR consumption is 0 (closed); VFG2X; predicted 3.149ms, consumed 11.232ms, remaining -7.238ms | After turning off NR, there are still occasional rejections. Manually reducing the NR resolution cannot be regarded as a definite fix for this problem. |
 
-07:40:25–07:41:55这段4K60输入主动半帧再2X的稳定区间，预测处理约8.70ms；末条准入采样累计admittedPairs=2719、rejectedPairs=3。其他段落还出现控制/重建耗时数百ms和提交数百ms的停顿。能定位到这些测量区段，**尚不能定位到具体驱动调用、CPU被哪个进程抢占，或每次回调的真实抖动**。
+07:40:25–07:41:55 This period of 4K60 input active half-frame and then 2X stable interval, the prediction processing is about 8.70ms; the last admission sampling cumulative admittedPairs=2719, rejectedPairs=3. Other paragraphs also show pauses that take hundreds of ms for control/reconstruction and hundreds of ms for submission. It is possible to locate these measurement sections, but it is not yet possible to locate the specific driver call, which process the CPU is preempted by, or the real jitter of each callback.
 
-## 精度边界与后续线索
+## Precision boundaries and follow-up cues
 
-- callbackFps是最近约2秒到达样本的均值；capture-callback通常每120帧或锁等待超过5ms才记录。均值稳定不排除单帧抖动，附近采样也不是被拒绝那一帧的精确到达记录。
-- “提示显示一秒”与“丢掉一整秒画面”不同。软件提交FPS、CPU观察到的期限、GPU计时都不等于显示器扫描或端到端延迟。
-- 如以后授权修复，优先对照准入前的实际回调/QPC、prepare/graphSubmit内部步骤、图重建和OS调度/驱动等待；不能先改更宽期限、积压队列或关闭告警来制造“修好”。本轮未加入这些探针、未改预算阈值、未连真实采集卡复现。
-- NR手动比例的实现会改变用户主动选择时的处理负载，但本轮没有针对这些日志改任何补帧/采集调度代码，也不承诺比例降低后所有提示消失。
+- callbackFps is the average of samples arriving in the last 2 seconds or so; capture-callback is usually recorded every 120 frames or the lock waits for more than 5ms. Mean stabilization does not exclude single-frame jitter, nor is nearby sampling an exact arrival record of the frame that was rejected.
+- "Displaying the prompt for one second" is different from "losing the screen for a whole second." Software submitted FPS, CPU observed deadlines, and GPU timings are not equivalent to monitor scans or end-to-end latency.
+- If repair is authorized in the future, priority should be given to comparing the actual callback/QPC, prepare/graphSubmit internal steps, graph reconstruction and OS scheduling/driver wait before admission; you cannot first change the grace period, backlog queue or close the alarm to create a "fix". In this round, these probes have not been added, the budget threshold has not been changed, and the real capture card has not been connected to reproduce.
+- The implementation of NR manual ratio will change the processing load when the user actively selects it, but this round does not change any frame generation / capture scheduling code for these logs, nor does it promise that all prompts will disappear after the ratio is reduced.
 
-完整数值和同会话最近采样关系：`E:\项目\Veyra\reports\nr-manual-scale-20261024\fg-admission-analysis.json`、`fg-rejections.json`、`parsed-log-events.json`。分析脚本留在该任务tmp目录，日志/私有配置不进入Git。
+The relationship between the complete value and the latest sample of the same session:`E:\项目\Veyra\reports\nr-manual-scale-20261024\fg-admission-analysis.json`, `fg-rejections.json`, `parsed-log-events.json`. The analysis script remains in the task tmp directory, and the log/private configuration does not enter Git.

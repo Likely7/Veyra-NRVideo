@@ -1,32 +1,32 @@
-# E2 同设备并行NR创建实验
+# E2 Parallel NR creation experiment on the same device
 
-## 结论
+## in conclusion
 
-本机RTX5070/616.56、默认Lecram运行库上，**同一个NGX核心/NR适配器会话**中的旧Feature持续Evaluate，同时后台线程创建、Evaluate、释放另一Feature，可以完成本轮压力测试，无SEH、D3D12错误或设备移除。不能用这个结果证明两个独立Init/Shutdown/IAT会话能并行；产品2b必须共享同一个会话，不能直接同时初始化两张旧结构的图。
+On the native RTX5070/616.56 and the default Lecram runtime, the old Feature in the same NGX core/NR adapter session continues to Evaluate, and at the same time, the background thread creates, Evaluates, and releases another Feature. This round of stress testing can be completed without SEH, D3D12 errors or device removal. This result cannot be used to prove that two independent Init/Shutdown/IAT sessions can be parallelized; Product 2b must share the same session and cannot directly initialize two old structure graphs at the same time.
 
-并发安全通过不代表切换无停顿。短测最大前台Evaluate完成间隔108.7962ms，三次240秒压力测最大间隔110.5127/110.4173/115.9049ms，明显大于60fps的两帧33.3ms。当前实验使用逐次等待的诊断路径，不是实际Present；2b还需真实输出、命令槽/队列调度证据，不能直接写“无缝”。
+Concurrency safety does not mean that switching is pause-free. The maximum front-end Evaluate completion interval of the short test is 108.7962ms, and the maximum interval of three 240-second stress tests is 110.5127/110.4173/115.9049ms, which is significantly larger than the 33.3ms of two frames at 60fps. The current experiment uses the diagnosis path of waiting one after another, not the actual Present; 2b also requires real output and command slot/queue scheduling evidence, and cannot directly write "seamless".
 
-## 实验与实测
+## Experiments and actual measurements
 
-`tests/perf/NrConcurrentCreateExperiment.cpp`调用产品库。前台1920×1080；后台轮换1280×720、1920×1080、960×540，参数块在启动线程前分配，避开当前CoreHost跟踪数组的并发写入。独立allocator/list和**独立fence/event/timeline**，共享同一D3D12设备/direct queue及单个适配器/IAT所有者。所有返回值/SEH/HRESULT保留；主/后台各自图像资源与历史独立。
+`tests/perf/NrConcurrentCreateExperiment.cpp`Call the product library. The frontend is 1920×1080; the background rotates 1280×720, 1920×1080, and 960×540. The parameter block is allocated before starting the thread to avoid concurrent writing of the current CoreHost tracking array. Independent allocator/list and **independent fence/event/timeline**, share the same D3D12 device/direct queue and single adapter/IAT owner. All return values/SEH/HRESULT are retained; main/backend image resources and history are independent.
 
-| 运行 | 前台Evaluate次数 | 后台Create/Evaluate/Release | 最大前台完成间隔ms | debug/设备错误 |
+| run | Frontend Evaluate times | BackendCreate/Evaluate/Release | Maximum foreground completion interval ms | debug/device error |
 |---|---:|---:|---:|---:|
-| 串行控制12秒 | 629 | 10/10/10 | 66.9154 | 0 |
-| 并发短测12秒 | 651 | 10/10/10 | 108.7962 | 0 |
-| 并发240秒，轮1 | 13,614 | 50/50/50 | 110.5127 | 0 |
-| 并发240秒，轮2 | 13,606 | 50/50/50 | 110.4173 | 0 |
-| 并发240秒，轮3 | 13,607 | 50/50/50 | 115.9049 | 0 |
+| Serial control 12 seconds | 629 | 10/10/10 | 66.9154 | 0 |
+| Concurrent short test 12 seconds | 651 | 10/10/10 | 108.7962 | 0 |
+| Concurrency 240 seconds, round 1 | 13,614 | 50/50/50 | 110.5127 | 0 |
+| Concurrency 240 seconds, round 2 | 13,606 | 50/50/50 | 110.4173 | 0 |
+| Concurrency 240 seconds, round 3 | 13,607 | 50/50/50 | 115.9049 | 0 |
 
-长测是**三个独立进程各4分钟，累计12分钟**，不是一次连续10分钟；每进程上限280秒，符合当前300秒测试限制。三个长测释放后DXGI用量均92,545,024字节，串行/并发短测也是相同值；起点初始化后35,815,424字节，不能把差额武断叫泄漏或宣称全部归零。后台循环中的释放后显存保持同一主Feature占用，未见随50次创建线性增长。
+The long test is **three independent processes of 4 minutes each, totaling 12 minutes**, not 10 consecutive minutes at a time; the upper limit of each process is 280 seconds, which is in line with the current 300-second test limit. After the release of the three long tests, the DXGI usage is 92,545,024 bytes, and the serial/concurrent short tests are also the same value; after the starting point is initialized, it is 35,815,424 bytes. The difference cannot be arbitrarily called a leak or claimed to be all reset to zero. After the release in the background loop, the video memory remains occupied by the same main Feature, and there is no linear growth with 50 creations.
 
-静态输入前台输出在30次预热后与后续不同次数Evaluate后SHA不同，但各运行30次预热的SHA相同。这提示NR有历史依赖，不能由“源像素一样”推断再次Evaluate结果一样；1a须做固定次数/A-A噪声底和复用对照。本实验没有把这种历史变化直接归因于并发错误。
+The SHA of the static input front-end output after 30 times of preheating is different from that after different subsequent times of Evaluate, but the SHA of each run of 30 times of preheating is the same. This suggests that NR has historical dependence, and it cannot be inferred from "the source pixels are the same" that the Evaluate results will be the same again; 1a requires a fixed number of times/A-A noise floor and multiplexing comparison. This experiment does not directly attribute this historical change to concurrency errors.
 
-## 可重现证据与边界
+## Reproducible evidence and boundaries
 
-- build-E2-v1.log，`nr-build.py E1 build-E2-v1 veyra_nr_concurrent_create_experiment` exit0。
-- `nr-e2.py E2-v1`完成5组，driver/native退出0；summary与各组console/engine/background.csv/result.json及before/after.rgba在`E:/项目/Veyra/logs/perf-nr-20261004/E2-v1*`。
-- EXE SHA256 `3a2c90318c9e9524b027173f82b075cfc2136d89af0d40e0172d2219f3bee68b`。
-- NR SHA256 `f95feb54137ea11979f9b4ec4f00afd84b5c98a5624d3388fbf6a87714a39fcc`。
+- build-E2-v1.log, `nr-build.py E1 build-E2-v1 veyra_nr_concurrent_create_experiment` exit0. 
+- `nr-e2.py E2-v1`After completing 5 groups, driver/native exits 0; summary is in console/engine/background.csv/result.json and before/after.rgba of each group.`E:/项目/Veyra/logs/perf-nr-20261004/E2-v1*`. 
+- EXE SHA256 `3a2c90318c9e9524b027173f82b075cfc2136d89af0d40e0172d2219f3bee68b`. 
+- NR SHA256 `f95feb54137ea11979f9b4ec4f00afd84b5c98a5624d3388fbf6a87714a39fcc`. 
 
-没有测原版/Ampere/SF-v2、HDR、SR/DLSSG混合并发、真实Present/音画、天然画质或其他GPU。2b只能按本机已验证的单会话设计继续实验，原路径需要作为回退。
+Not tested on original/Ampere/SF-v2, HDR, SR/DLSSG hybrid concurrency, true Present/audio/video, native image quality or other GPUs. 2b can only continue the experiment according to the single-session design that has been verified by this machine, and the original path needs to be used as a fallback.

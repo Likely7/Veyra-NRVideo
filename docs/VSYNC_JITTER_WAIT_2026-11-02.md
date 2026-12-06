@@ -1,40 +1,40 @@
-# 垂直同步容量等待跟随回调抖动（2026-11-02）
+# Vertical sync capacity wait following callback jitter (2026-11-02)
 
-用户在 60 Hz 丢帧的问题上问“垂直同步也还是会丢部分帧，那有什么解决办法吗”，看完方案对比后选择“上限 3 ms”。
+A user asked about the problem of 60 Hz dropped frames, "Vertical synchronization will still drop some frames, so what's the solution?" After comparing the solutions, he chose "upper limit 3 ms".
 
-分支 `claude/vsync-jitter-wait-20261102`，基于 main `8535791`。未提交、未 merge、未 push、未 Release。
+branch `claude/vsync-jitter-wait-20261102`, based on main `8535791`. Not committed, not merged, not pushed, not released.
 
-分析和选项对比见 `E:/项目/Veyra/reports/claude-vsync-slots-20261102/FINDINGS.md`，脚本在 `E:/项目/Veyra/tmp/claude-vsync-slots-20261102/`。
+For analysis and comparison of options see `E:/项目/Veyra/reports/claude-vsync-slots-20261102/FINDINGS.md`, the script is in `E:/项目/Veyra/tmp/claude-vsync-slots-20261102/`. 
 
-## 原因
+## reason
 
-垂直同步下的丢帧分两种：
+There are two types of dropped frames under vertical synchronization:
 
-1. 时钟差造成的滑移，比如 59.944 fps 对 60.005 Hz，每约 16.5 秒一次。软件消不掉，只有可变刷新能消除。这次没有动。
-2. 回调抖动造成的额外丢帧。相位靠近刷新边界时生成帧偶尔赶不上，屏幕队列被占住，等约 1 ms 仍没有空位就丢掉（`[fg-drops] capacity`）。
+1. Slip caused by clock differences, such as 59.944 fps vs. 60.005 Hz, every ~16.5 seconds. Software cannot eliminate it, only variable refresh can eliminate it. This time it didn't move.
+2. Additional dropped frames caused by callback jitter. When the phase is close to the refresh boundary, the generated frame occasionally fails to catch up, and the screen queue is occupied. If there is still no space after waiting for about 1 ms, it will be discarded (`[fg-drops] capacity`). 
 
-第二种取决于采集卡。日志里的回调抖动：MCS T911 和 KUHAIMI G50 是 0.01–0.06 ms，KUHAIMI 4K60 Version（4K30）是 1.87 ms。11-01 实测注入的 1.9 ms 只代表最后这张卡。
+The second one depends on the capture card. Callback jitter in the log: MCS T911 and KUHAIMI G50 are 0.01–0.06 ms, KUHAIMI 4K60 Version (4K30) is 1.87 ms. The 1.9 ms measured in 11-01 only represents the last card.
 
-## 改动
+## change
 
-`liveSmoothedCapacityWaitMs(输出间隔, 回调抖动)`：
+`liveSmoothedCapacityWaitMs(output interval, callback jitter)`: 
 
-| 输出间隔 | 等待 |
+| Output interval | wait |
 |---|---|
-| 短于 12.5 ms（高于 80 fps） | 原规则，不看抖动 |
-| 12.5 ms 及以上 | `1 + 3.125 × 平均偏差`，下限是原规则，上限 3 ms |
+| Less than 12.5 ms (above 80 fps) | Original rules, don’t read jitter |
+| 12.5 ms and above | `1 + 3.125 × average deviation`, the lower limit is the original rule, and the upper limit is 3 ms |
 
-- 平均偏差是 `LiveArrivalSmoother::jitterMs()`，约等于 0.8 倍标准差，所以公式等于 `1 + 2.5 × sd`。
-- 只影响显式垂直同步下的图内补帧，且只在平滑锚点生效时（物理和屏幕采集）。自动模式没有这个等待。内容去重和串流没有平滑锚点，仍是原来的 2 ms。
-- `[live-anchor]` 增加 `capacityWaitMs`。自动模式下这个值只是算出来的，不起作用。
-- `VEYRA_TEST_FIXED_CAPACITY_WAIT=1` 恢复固定等待，用于 A/B。
-- 单测：`tests/unit/LivePresentationTimingTests.cpp`。
+- The average deviation is `LiveArrivalSmoother::jitterMs()`, which is approximately equal to 0.8 times the standard deviation, so the formula is equal to `1 + 2.5 × sd`. 
+- Only affects in-graph frame generation under explicit vertical sync, and only when smoothing anchors are in effect (physical and screen capture). Automatic mode does not have this wait. There is no smoothing anchor point for content deduplication and streaming, which is still the original 2 ms.
+- `[live-anchor]` Increase `capacityWaitMs`. In automatic mode, this value is only calculated and has no effect.
+- `VEYRA_TEST_FIXED_CAPACITY_WAIT=1` Restore fixed wait for A/B.
+- Single test:`tests/unit/LivePresentationTimingTests.cpp`. 
 
-## 预期（模型，不是实测）
+## Expected (model, not measured)
 
-59.94 fps 对 60.005 Hz，生成帧就绪 5 ms，每分钟丢帧数和相对旧规则的真实帧延迟：
+59.94 fps vs. 60.005 Hz, generated frame ready 5 ms, dropped frames per minute and real frame latency relative to the old rule:
 
-| 抖动 sd | 旧 | 新（上限 3 ms） | 平均 | P99 |
+| jitter sd | old | New (limited to 3 ms) | average | P99 |
 |---|---|---|---|---|
 | 0.05 ms | 0.1 | 0 | +0.01 ms | 0 |
 | 0.3 ms | 0.5 | 0 | +0.03 ms | 0 |
@@ -43,83 +43,83 @@
 | 1.87 ms | 37.7 | 5.7 | +1.38 ms | +0.8 ms |
 | 2.6 ms | 63.0 | 22.3 | +1.42 ms | +0.3 ms |
 
-高抖动的卡延迟确实会增加，这是用户看过上表后选的取舍。
+Card latency with high jitter will indeed increase. This is a trade-off chosen by users after reading the above table.
 
-## 实测
+## Actual measurement
 
-### 构建
+### Build
 
-`py -3.11 -I -B tmp/claude-vsync-slots-20261102/build/build.py veyra_live_timing_tests veyra_realtime_preview_tests veyra_presentation_pacing_tests veyra_live_presentation_tests veyra_qml_ui`。
+`py -3.11 -I -B tmp/claude-vsync-slots-20261102/build/build.py veyra_live_timing_tests veyra_realtime_preview_tests veyra_presentation_pacing_tests veyra_live_presentation_tests veyra_qml_ui`. 
 
-第一次失败：调用点所在的 lambda 是显式捕获，`error C3493` 没有捕获 `liveArrival`。当时用管道看输出，后台任务报告退出码 0，是管道造成的，后来改成直接检查退出码。补上捕获后 69.4 秒通过。
+The first failure: the lambda where the call point is located is explicitly captured,`error C3493` no capture `liveArrival`. At that time, I used a pipeline to check the output. The background task reported an exit code of 0, which was caused by the pipeline. Later, I changed it to check the exit code directly. Passed 69.4 seconds after catch.
 
-### 320 Hz 短测
+### 320 Hz short test
 
-`verify.py wait sanity`：真实程序 + 4K 回放（`VEYRA_TEST_REPLAY_AS_CARD`），VFG 中档 2X，每轮 8 秒。结果 `tmp/claude-vsync-slots-20261102/wait-sanity.txt`。
+`verify.py wait sanity`: Real program + 4K playback (`VEYRA_TEST_REPLAY_AS_CARD`), VFG mid-range 2X, 8 seconds per round. result `tmp/claude-vsync-slots-20261102/wait-sanity.txt`. 
 
-| 同步 | 注入抖动 | 规则 | 测得平均偏差 | 等待 | 容量丢帧 | 呈现 平均/P95 | 面板平均 |
+| synchronous | Inject jitter | rule | Measured average deviation | wait | Capacity dropped frames | Presentation Average/P95 | Panel average |
 |---|---|---|---|---|---|---|---|
-| 垂直同步 | 0.05 ms | 新 | 0.048 | 1.15 ms | 0 | 22.26/22.60 | 24.15 |
-| 垂直同步 | 0.6 ms | 新 | 0.514 | 2.60 ms | 0 | 22.36/22.78 | 24.24 |
-| 垂直同步 | 1.9 ms | 新 | 1.623 | 3.00 ms | 0 | 22.36/23.07 | 24.25 |
-| 垂直同步 | 1.9 ms | 固定 | 1.624 | 1.02 ms | 0 | 22.42/23.19 | 24.33 |
-| 自动 | 1.9 ms | 新 | 1.624 | 不适用 | 0 | 22.36/22.99 | 24.10 |
+| vertical sync | 0.05 ms | new | 0.048 | 1.15 ms | 0 | 22.26/22.60 | 24.15 |
+| vertical sync | 0.6 ms | new | 0.514 | 2.60 ms | 0 | 22.36/22.78 | 24.24 |
+| vertical sync | 1.9 ms | new | 1.623 | 3.00 ms | 0 | 22.36/23.07 | 24.25 |
+| vertical sync | 1.9 ms | fixed | 1.624 | 1.02 ms | 0 | 22.42/23.19 | 24.33 |
+| automatic | 1.9 ms | new | 1.624 | not applicable | 0 | 22.36/22.99 | 24.10 |
 
-估计值符合预期。启动后前几秒偏差读数略高（0.05 ms 时短暂到 0.17），等待短暂到 1.5 ms，随后回落。320 Hz 下队列本来不紧张，所以这只说明没有副作用，不能说明丢帧减少。
+The estimates are as expected. The bias reading is slightly higher for the first few seconds after startup (briefly to 0.17 at 0.05 ms), waits briefly to 1.5 ms, and then falls back down. The queue is not tight at 320 Hz, so this only means that there are no side effects, but it does not mean that dropped frames are reduced.
 
-### 回归
+### return
 
-`verify.py cpu`、`cpu2`、`gpu`、`live`，结果在 `E:/项目/Veyra/reports/claude-vsync-slots-20261102/`，都在 320 Hz 屏上跑。
+`verify.py cpu`, `cpu2`, `gpu`, `live`, the result is in `E:/项目/Veyra/reports/claude-vsync-slots-20261102/`, all running on a 320 Hz screen.
 
-| 阶段 | 结果 |
+| Stage | result |
 |---|---|
-| `veyra_live_timing_tests` | 通过，151 项，含新增规则和估计值测试 |
-| `veyra_realtime_preview_tests` | 通过 |
-| `cpu` | 14 项通过。列出的 7 个失败项都是没传参数（`usage:`），名单和上个任务相同，由 `cpu2` 带参数覆盖 |
+| `veyra_live_timing_tests` | Passed, 151 items, including new rules and estimated value tests |
+| `veyra_realtime_preview_tests` | Pass |
+| `cpu` | 14 passed. The 7 failed items listed are all parameters not passed (`usage:`), the list is the same as the previous task, consisting of `cpu2` With parameter override |
 | `cpu2` | 12/0 |
-| `gpu` | 20/0（VFG、DLSS 6X、FSR、XeSS、过载、生命周期） |
-| `live` | 5/1。`--source-gap` 失败：结束时的快照 `last real source frame is completed and current epoch fully presented`。上个任务记录过同一项，在未改动的 main 上 3 次只过 1 次，这次没有再查 |
+| `gpu` | 20/0 (VFG, DLSS 6X, FSR, XeSS, overload, lifecycle) |
+| `live` | 5/1. `--source-gap` Failure: Snapshot at end `last real source frame is completed and current epoch fully presented`. The same item was recorded in the previous task, and it was only passed 1 time out of 3 times on the unmodified main. This time, it was not checked again. |
 
-没有重跑 `qml` 和 `lifecycle`，这次没有动界面和设置。
+no reruns `qml` and `lifecycle`, this time the interface and settings were not touched.
 
-### 真实 60 Hz 实测
+### Real 60 Hz measured
 
-用户把本机屏幕切到 60.000 Hz（每轮日志都核对过）。RTX 5070，4K 片源按采集卡节奏回放，自身时钟偏 800 ppm，输出 59.74/s，垂直同步，2X。`verify.py wait hz60`、`hz60b`、`hz60c`，共 14 轮，全部退出 0，无 D3D12 错误。固定规则用 `VEYRA_TEST_FIXED_CAPACITY_WAIT=1`，长轮次按“旧新新旧”交替。
+The user switches the local screen to 60.000 Hz (the logs are checked for each round). RTX 5070, 4K source is played back according to the capture card rhythm, its own clock is biased by 800 ppm, output is 59.74/s, vertical synchronization, 2X.`verify.py wait hz60`, `hz60b`, `hz60c`, 14 rounds in total, all exits with 0, no D3D12 errors. For fixed rules `VEYRA_TEST_FIXED_CAPACITY_WAIT=1`, press "Old New New Old" for long rounds to alternate.
 
-统计跳过每轮前 5 秒。Codex 接手时复算了所有 14 轮原始日志（`reports/codex-vsync-handoff-20261101/evidence-review.json`）：
+Statistics skip the first 5 seconds of each round. When Codex took over, all 14 rounds of original logs were recalculated (`reports/codex-vsync-handoff-20261101/evidence-review.json`): 
 
-| 补帧 / 注入抖动 | 规则 | 稳定段 | 真实帧 / 生成帧提交数 | 提交数差折算每分钟 | 回调时钟拟合线→Present 结束均值 |
+| frame generation / injection jitter | rule | stable section | Real frames/generated frame submissions | Submit the difference conversion per minute | Callback clock fitting line→Present end mean |
 |---|---|---|---|---|---|
-| DLSS / 1.9 ms | 固定 | 3 轮合计约 43 秒 | 1284 / 1257 | 37.7 | 21.88 ms |
-| DLSS / 1.9 ms | 自适应 | 3 轮合计约 43 秒 | 1285 / 1281 | 5.6 | 21.97 ms |
-| VFG 中档 / 1.9 ms | 固定 | 3 轮合计约 43 秒 | 1284 / 1280 | 5.6 | 21.85 ms |
-| VFG 中档 / 1.9 ms | 自适应 | 3 轮合计约 43 秒 | 1286 / 1284 | 2.8 | 21.83 ms |
-| DLSS / 0.05 ms | 固定 / 自适应 | 各约 9 秒 | 269/269、268/268 | 都为 0 | 21.87 / 21.92 ms |
+| DLSS / 1.9 ms | fixed | 3 rounds total about 43 seconds | 1284 / 1257 | 37.7 | 21.88 ms |
+| DLSS / 1.9 ms | Adaptive | 3 rounds total about 43 seconds | 1285 / 1281 | 5.6 | 21.97 ms |
+| VFG mid-range / 1.9 ms | fixed | 3 rounds total about 43 seconds | 1284 / 1280 | 5.6 | 21.85 ms |
+| VFG mid-range / 1.9 ms | Adaptive | 3 rounds total about 43 seconds | 1286 / 1284 | 2.8 | 21.83 ms |
+| DLSS / 0.05 ms | fixed/adaptive | About 9 seconds each | 269/269, 268/268 | All are 0 | 21.87 / 21.92 ms |
 
-这里计数来自应用的呈现提交记录，不是实际显示的帧。提交差还受统计窗口边界、生成准入与提供方输出影响，不能逐帧等同于容量丢弃。包括启动段的日志累计容量丢弃：DLSS 固定 29、自适应 10；VFG 中档 13→8，支持容量等待确实减少提前丢弃的方向。日志按秒记录累计值，尾部还可能有未记录的丢弃，不能把它当作结束时精确总数。
+This count comes from the app's rendering commit record, not the actual frames displayed. Submission differences are also affected by statistics window boundaries, generation admission, and provider output, and cannot be equated to capacity drops on a frame-by-frame basis. Log cumulative capacity discard including startup segment: DLSS fixed 29, adaptive 10; VFG mid-range 13→8, supports the direction of capacity waiting to indeed reduce early discarding. The log records the cumulative value by seconds, and there may be unrecorded discards at the end. It cannot be regarded as an accurate total at the end.
 
-原结论“DLSS 少显示帧减少 85%”改为“短样本中的生成帧提交缺口减少约 85%”。VFG 是 4→2 的小样本，不能给稳定收益保证。回调时钟拟合线→Present 的均值差分别约 +0.095 ms、−0.018 ms，只是软件时刻，不是屏幕端到端延迟；也不保证零延迟代价。
+The original conclusion "DLSS reduces display frames by 85%" was changed to "The generated frame submission gap in short samples is reduced by approximately 85%". VFG is a small sample of 4→2 and cannot guarantee stable income. The mean differences of the callback clock fitting line → Present are approximately +0.095 ms and −0.018 ms respectively. They are only software moments, not end-to-end screen delays; nor does it guarantee zero delay cost.
 
-原 `panel_est.py` 强制为每次提交分配互不重复的刷新格点，并拟合每秒延迟中位数。这个假设无法判断哪些提交实际被替换；原“上屏平均 +1.27/+0.39 ms”“重复帧/分”及其 P95/P99/最大值不再作为验收证据。原文件与脚本保留供追溯。原 `wait-*.json` 的 `captureToPresent*` 直接用 host 时间减相对媒体 PTS，也无物理意义，不采信。这里的误差不是靠增加小数精度能补救的。
+Original `panel_est.py` Force each commit to a unique refresh grid and fit the median latency per second. This assumption makes it impossible to tell which commits were actually replaced; the original "on-screen average +1.27/+0.39 ms" "duplicate frames/minute" and its P95/P99/max values no longer serve as evidence of acceptance. The original files and scripts are retained for traceability. Original `wait-*.json` of `captureToPresent*` Directly subtracting the relative media PTS from the host time has no physical meaning and is not accepted. The error here cannot be remedied by increasing the decimal precision.
 
-中途纠错：第一版统计包含 DLSS 启动的前 2–3 秒，呈现 P95 一度读成 34 ms；两套规则都有该启动段，已排除前 5 秒。当前短测不足以证明所有尾延迟都没有增长。
+Correction in the middle: The first version of statistics includes the first 2–3 seconds of DLSS startup, and the rendering P95 was once read as 34 ms; both sets of rules have this startup segment, and the first 5 seconds have been excluded. The current short test is not sufficient to prove that all tail latencies are not growing.
 
-## Codex 续接收尾（本地日期 2026-11-01）
+## Codex continuation ends (local date 2026-11-01)
 
-已读 Claude 最新会话 `9720f799-88ff-48b9-847a-6fef8a5f00e5`，确认用户选择 3 ms，并已自行切屏到 60 Hz；中断发生在 14 轮对比和最终编译完成后的整理阶段。本文原日期及分支使用 11-02，是原任务标识，续接按用户所在时区记 11-01。
+Read Claude's latest conversation `9720f799-88ff-48b9-847a-6fef8a5f00e5`, confirming that the user has selected 3 ms, and has cut the screen to 60 Hz by itself; the interruption occurs during the finishing stage after 14 rounds of comparison and final compilation. The original date and branch of this article use 11-02, which is the original task identifier. The continuation is recorded as 11-01 according to the user's time zone.
 
-保全 7 个未提交文件、原补丁和 SHA 到 `archives/codex-vsync-handoff-20261101`。产品算法、调用点和单测不重写；仅把头文件中不能成立的物理显示收益注释改为提交口径。增量构建 4 个相关目标通过，11.8 秒；日志 `logs/codex-vsync-handoff-20261101/build-20261101-223612/compile.log`。
+Secure 7 uncommitted files, original patches and SHA to `archives/codex-vsync-handoff-20261101`. The product algorithm, call points and unit tests are not rewritten; only the untenable physical display benefit comments in the header file are changed to the submission standard. Incremental build 4 related targets passed, 11.8 seconds; log `logs/codex-vsync-handoff-20261101/build-20261101-223612/compile.log`. 
 
-两组 CPU 合同通过；再跑 DLSS 2X 和 VFG 中档 2X 各 8 秒测量窗口，均核对 `refreshHz=60.000`、实际提供方生成、正常退出、无 D3D12 错误，抖动 1.9 ms 时预算从约 1.02 ms 跟随到 3 ms。测试夹具含初始化，所以进程分别用时 18.9 / 10.2 秒。没有复制整套运行包，没有修改显示模式或连接真实采集卡。Claude 原有 GPU 20 项等结果与本轮 4 项复验分开记录；已知 `source-gap` EOF 快照失败保留，不冒称全套通过。
+The two sets of CPU contracts passed; run DLSS 2X and VFG mid-range 2X each with an 8-second measurement window, and check both `refreshHz=60.000`, actual provider generation, normal exit, no D3D12 errors, jitter 1.9 ms followed by budget from ~1.02 ms to 3 ms. The test fixture includes initialization, so the process takes 18.9 / 10.2 seconds respectively. There is no copying of the entire runtime package, no modification of the display mode, or connection of a real capture card. Claude's original 20 GPU results are recorded separately from the 4 retests of this round; known `source-gap` EOF snapshot failures are retained and do not pretend to be fully passed.
 
-运行目录仍为 `E:/项目/Veyra/tests/claude-sr-stage-20261028/app`，原测试启动脚本 `E:/项目/Veyra/tests/claude-fg-60hz-pacing-20261031/启动补帧刷新率测试.cmd` 使用独立配置。EXE/worker/shader 与构建核对，97 个默认运行组件及原用户配置核对结果见最终回执。活动分支保留 `claude/vsync-jitter-wait-20261102`，未提交、未合并 main、未 push/Release。
+The running directory is still `E:/项目/Veyra/tests/claude-sr-stage-20261028/app`, the original test startup script `E:/项目/Veyra/tests/claude-fg-60hz-pacing-20261031/Start frame generation refresh rate test.cmd` Use standalone configuration. EXE/worker/shader is checked against the build. The 97 default running components and the original user configuration check results are shown in the final receipt. Active branch retained `claude/vsync-jitter-wait-20261102`, not submitted, not merged into main, not pushed/Release.
 
-最终证据：`E:/项目/Veyra/reports/codex-vsync-handoff-20261101/FINAL.json`。
+Final evidence:`E:/项目/Veyra/reports/codex-vsync-handoff-20261101/FINAL.json`. 
 
-## 未验证
+## Not verified
 
-- 没有在真实采集卡上跑，都是回放加注入抖动。T911 的低抖动来自日志，不是这次测量。
-- 高抖动实卡（KUHAIMI 4K60 Version）没有。
-- 只测了 DLSS 和 VFG 中档 2X，FSR、VFG 高档没有在 60 Hz 上对比。
-- 现场时钟差比这里小（59.94 对 60.005，每 16.5 秒一次），丢帧的绝对数字会不同。
-- 主观观感没有评估。
+- It's not run on a real capture card, it's all played back and injected into the jitter. The T911's low jitter comes from logs, not this measurement.
+- High jitter real card (KUHAIMI 4K60 Version) does not have it.
+- Only DLSS and VFG mid-range 2X were tested, and FSR and VFG high-end were not compared at 60 Hz.
+- If the field clock difference is smaller than here (59.94 vs. 60.005, every 16.5 seconds), the absolute number of dropped frames will be different.
+- Subjective perceptions are not evaluated.

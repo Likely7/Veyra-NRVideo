@@ -1,74 +1,74 @@
-# Veyra 2.1.6 更新说明
+# Veyra 2.1.6 update instructions
 
-本次汇总已发布 **2.1.5 之后** 的功能和修复：即时回放、麦克风录制、全效果剔除，以及自动去重、60→30 和实时补帧调度改进。
+This roundup has released **post-2.1.5** features and fixes: instant replay, microphone recording, full effects culling, as well as automatic deduplication, 60→30 and real-time frame generation scheduling improvements.
 
-## 新增：即时回放与麦克风
+## New: Instant replay and microphone
 
-- **保留刚才那一段画面。** 即时回放默认关闭，开启后滚动缓存最近 **1 分钟**，可选 **15 秒至 10 分钟**。在录制按钮旁直接开关，或到「设置 → 播放」调节长度；按 **F9** 或顶部回放按钮保存到录制目录。快捷键可修改，游戏模式也支持；**F8 普通录制可以同时运行**。
-- 缓存保存的是实际处理、呈现的画面和声音。保存从关键帧开始，可能比所选长度多一个 GOP；刚开启、切源/尺寸/HDR变化或触及内存上限时，可保存长度会缩短，不跨不同尺寸拼接。
-- **录制麦克风。** 支持选择设备、与游戏声音混音，或保存为独立 AAC 音轨；只录麦克风也可用。双轨录制需在播放器/剪辑软件选择音轨，普通播放器通常默认播放第一轨。麦克风断开或权限不足会提示，画面和游戏声音继续录制。
-- 即时回放开启后持续占用额外一路硬件编码和内存，并非按 F9 时才开始工作。缩短缓存主要节省内存；降低录制帧率可减轻编码负担。不保证满载机器开启后仍不掉帧。
-- 修复回放音频在画面停止更新时突破内存上限、单个过大 GOP 无法裁剪、保存过程中片段结束导致保存截止越界；限制快速切源积压的编码线程，并验证并发保存拒绝、保存失败恢复及退出中保存。
+- **Keep the scene just now. ** Instant playback is turned off by default. When turned on, the last **1 minute** will be scrolled and cached, optional **15 seconds to 10 minutes**. Switch directly next to the recording button, or go to "Settings → Playback" to adjust the length; press **F9** or the top playback button to save to the recording directory. The shortcut keys can be modified, and game mode is also supported; **F8 and normal recording can be run at the same time**.
+- The cache stores the actual processed and rendered images and sounds. Saving starts from the key frame, which may be one GOP more than the selected length; when it is just turned on, when the source/size/HDR changes, or when the memory limit is reached, the saveable length will be shortened and will not be spliced across different sizes.
+- **Recording microphone. **Supports selecting a device, mixing with game sound, or saving as a standalone AAC track; microphone-only recording is also available. Dual-track recording requires selecting the audio track in the player/editing software. Ordinary players usually play the first track by default. If the microphone is disconnected or the permission is insufficient, a prompt will appear, and the screen and game sound will continue to be recorded.
+- After instant playback is turned on, it continues to occupy an additional channel of hardware encoding and memory, and does not start working when F9 is pressed. Shortening the cache mainly saves memory; reducing the recording frame rate can reduce the encoding burden. There is no guarantee that frames will not drop after a fully loaded machine is turned on.
+- Fixed the issue of playback audio exceeding the memory limit when the picture stops updating, a single too large GOP being unable to be cropped, and the clip ending during the saving process causing the save cutoff to cross the boundary; limiting fast source cutting and backlogged encoding threads, and verifying concurrent save rejection, save failure recovery, and exiting saves.
 
-## 画面保护与补帧
+## Screen protection and frame generation
 
-- **全效果剔除区域。** 支持最多四个矩形/椭圆区域及羽化；区域内恢复原画面、按原始画面节奏刷新，补帧也不参与。列表和节点设置可保存。修正 ANR 生成后覆盖区域合成的顺序，并对 SDR/HDR、缩放、NR＋SR 和多倍率补帧做了像素回归。
-- **恢复独立 NR 保护区域和输出稳定器节点**，保留与全效果剔除不同的作用范围。修复列表中美颜层删除，删除失败可回滚。
-- **精修光流扩展到图内 DLSS、FSR、ANR**，继续复用已有边缘修复；VFG 使用其内部光流。合成平移场景中 ANR/FSR 边缘误差下降，但静止 HUD 模糊没有因此解决，且存在额外 GPU 开销。
-- **ANR FG 适配源码已接入**共享图、2×–6×、设置/预设、HDR、导出及失败回退。**公开包不携带 ANR DLL、模型或程序包**：上游协作者于 2026-11-13 明确禁止当前 Beta 第三方再分发。没有外部运行组件时该选项不可用；本机实验数据不代表 AMD/Intel 或所有显卡通过。[上游声明](https://github.com/apex-compute/ANR/issues/9#issuecomment-6857895225)
-- 补帧选项增加 VFG 金色皇冠、ANR 红色及当前界面提示。这些标签不是本次跨显卡客观画质排名。
+- **Full effect culling area. ** Supports up to four rectangular/elliptical areas and feathering; the original picture is restored in the area and refreshed according to the original picture rhythm, and frame generation is not involved. List and node settings can be saved. Corrected the order of coverage area synthesis after ANR generation, and performed pixel regression for SDR/HDR, scaling, NR+SR and multi-magnification frame generation.
+- **Restored independent NR guard zones and output stabilizer nodes**, retaining different scopes than full effect culling. The beauty layer is deleted from the repair list. If the deletion fails, it can be rolled back.
+- **Refined optical flow is extended to DLSS, FSR, and ANR within the image** and continues to reuse existing edge repairs; VFG uses its internal optical flow. ANR/FSR edge errors are reduced in synthetic panning scenes, but static HUD blur is not resolved and there is additional GPU overhead.
+- **ANR FG adaptation source code has been integrated into** shared images, 2×–6×, settings/presets, HDR, export and failure fallback. **Public packages do not carry ANR DLLs, models or packages**: Current Beta third-party redistribution was expressly prohibited by upstream collaborators on 2026-11-13. This option is not available without external running components; native experimental data does not represent a pass for AMD/Intel or all graphics cards. [Upstream Statement](https://github.com/apex-compute/ANR/issues/9#issuecomment-6857895225)
+- The frame generation option adds VFG golden crown, ANR red and current interface prompts. These labels are not objective image quality rankings across graphics cards.
 
-## 自动去重、60→30 与间歇卡顿
+## Automatic deduplication, 60→30 and intermittent stutter
 
-- 「去除重复帧」统一为独立开关，下拉保留「自动去除」与「60→30」；旧的多余模式读取时迁移到自动。
-- 自动去重不再只接受稳定周期：使用独立滚动变化窗口识别变帧率，静止画面不伪造新帧。软件漏读不再重置整个内容时钟，恢复后不会沿用此前停顿跨度作为每对画面的等待时间。
-- 60→30 只用相邻「新图 → 重复图」建立相位证据，优先每对保留第一份，修复静止恢复或漏读后连续追取。59–61 Hz 范围外不强制减半。**它是固定半速采样，40/60 FPS 内容会舍去部分新图，不能替代自动去重。**
-- 优先送出已到期帧，在图处理前/补帧提交后增加非阻塞检查点；物理采集无补帧路径使用 GPU fence 交接，减少 CPU 观察等待。采集补帧期限余量在 **0–1 ms** 内自适应；XeSS 保留提供方内部节奏。
-- 对能在一个源间隔内完成的重档补帧放宽相位上限；补帧持续被预算拒绝满一秒后，真实帧就绪即送，避免继续按不可达的补帧相位扣留。重负载探测仍有代价，见下方数据和限制。
-- 采集回调发现明显新画面后提前结束比较，参考帧复制放到发布后。实时应用日志改为有界异步写入，播放/采集线程不执行文件/stdout写入和 flush；队列压力丢弃会计数报告。修正 Waiting/EOF 后尾帧进度快照遗漏。
+- "Remove duplicate frames" is unified into an independent switch, and the drop-down retains "Automatic removal" and "60 → 30"; the old redundant mode is migrated to automatic when reading.
+- Automatic deduplication no longer accepts only stable cycles: variable frame rates are recognized using independent rolling change windows, and still images do not fake new frames. Software missed reads will no longer reset the entire content clock, and the previous pause span will not be used as the waiting time for each pair of frames after recovery.
+- 60→30 Only use adjacent "new pictures → duplicate pictures" to establish phase evidence, giving priority to retaining the first copy of each pair, and repairing static recovery or missed readings and then continuously pursuing them. No halving is forced outside the 59–61 Hz range. **It is a fixed half-speed sampling, 40/60 FPS content will discard some new images, and cannot replace automatic deduplication. **
+- Priority is given to sending expired frames, and non-blocking checkpoints are added before graph processing/after frame generation is submitted; the physical capture path without frame generation uses GPU fence handover to reduce CPU observation and waiting. capture frame generation deadline margin is adaptive within **0–1 ms**; XeSS preserves provider-internal pacing.
+- Relax the phase upper limit for heavy frame generation that can be completed within one source interval; after the frame generation continues to be rejected by the budget for one second, the real frame is sent as soon as it is ready to avoid continuing to withhold the phase of the unreachable frame generation. Heavy load detection still comes at a cost, see data and limitations below.
+- The capture callback ends the comparison early after discovering an obvious new picture, and the reference frame is copied and placed after release. Real-time application logs are changed to bounded asynchronous writing, and the playback/capture thread does not perform file/stdout writing and flushing; queue pressure discarding will be counted and reported. Fixed missing last frame progress snapshot after Waiting/EOF.
 
-## 默认值、界面与兼容
+## Defaults, interface and compatibility
 
-- **默认 GPU 优先级改为「高」；VFG 自动调控默认关闭。** 已明确保存的优先级和开关保持，不覆盖用户选择。VFG 自动调控仍受倍率、质量档和实时输入条件限制。
-- NVIDIA 低延迟仅保留「关/开」，移除 Boost；旧增强值迁移为普通开。驱动 Sleep 反复异常长等待时，本会话回退，避免继续阻塞。
-- **HDR 曲线预设、亮度曲线与元数据默认折叠**，展开后完整调节，收起不重置参数；HDR 输出格式仍直接可见。
-- PS5 Account ID 获取改用 PSNTools 网页后手动配对，移除应用内旧 PSN OAuth 登录；已有主机/凭据数据不删除。
-- 赞助入口改为 Patreon 主页和咖啡支持，交流群更新为 10 群，保留微信赞助、Discord 与知识库。
-- 打包递归核验 **88 个着色器**，包括 GPU DIS 子目录；避免只复制顶层而漏掉某个效果。
+- **The default GPU priority is changed to "High"; VFG automatic regulation is turned off by default. ** Explicitly saved priorities and switches are maintained and do not overwrite user selections. VFG automatic regulation is still limited by magnification, quality level and real-time input conditions.
+- NVIDIA Low Latency only retains "Off/On" and removes Boost; the old boost value is migrated to Normal On. When the driver Sleep repeatedly waits for an abnormally long time, the session rolls back to avoid further blocking.
+- **HDR curve presets, brightness curves and metadata are collapsed by default**. After expansion, they are fully adjusted. When collapsed, the parameters are not reset; the HDR output format is still directly visible.
+- To obtain the PS5 Account ID, switch to the PSNTools webpage and manually pair it, and remove the old PSN OAuth login in the app; the existing host/credential data will not be deleted.
+- The sponsorship entrance was changed to the Patreon homepage and coffee support, the communication group was updated to 10 groups, and WeChat sponsorship, Discord and knowledge base were retained.
+- Packaged recursive verification of **88 shaders**, including GPU DIS subdirectory; avoid copying just the top layer and missing an effect.
 
-## 本轮数据：条件和代价一起列出
+## Data for this round: conditions and costs are listed together
 
-以下是**本轮各修复阶段的同场景 A/B**，并非所有项目都使用公开 2.1.5 与最终 2.1.6 两包直接对比。后续整合做了功能回归，没有重跑全部性能对照。主要设备为 RTX 5070、Ryzen 7 9700X、1440p/320 Hz 显示器、T911 4K60 NV12；采集测试使用一层 1080p NR。FPS 和延迟均为软件侧计时，**不是物理屏幕刷新率或手柄到光子的端到端延迟**。
+The following is **the same scenario A/B** in each repair stage of this round**. Not all projects use the public 2.1.5 and final 2.1.6 packages for direct comparison. Subsequent integration made functional regressions and did not re-run all performance comparisons. The main devices are RTX 5070, Ryzen 7 9700X, 1440p/320 Hz monitor, T911 4K60 NV12; the capture test uses a layer of 1080p NR. FPS and latency are both software side timings, not physical screen refresh rate or controller to photon end-to-end latency.
 
-| 同条件采集对照 | 修复前 | 修复后 |
+| Same condition capture comparison | before repair | After repair |
 |---|---:|---:|
-| DLSS 2×：提交间隔折算 1% low，窗口 / 全屏 | 105.39 / 106.66 FPS | 115.19 / 115.76 FPS |
-| VFG 2×：同上 | 107.08 / 109.10 FPS | 114.67 / 115.36 FPS |
-| 无补帧：回调到 Present 返回中位数，窗口 / 全屏 | 1.548 / 1.564 ms | 1.067 / 1.081 ms |
-| 60→30＋VFG 高＋低 4×：1% low | 97.5 FPS | 111–114 FPS |
-| 同场景每段 GPU 迟到帧数 | 300 | 2–9 |
-| VFG 高 3×持续被拒：真实帧软件等待 | 38–46 ms | 约 6.5 ms |
+| DLSS 2×: Commit interval converted to 1% low, window/full screen | 105.39 / 106.66 FPS | 115.19 / 115.76 FPS |
+| VFG 2×: Same as above | 107.08 / 109.10 FPS | 114.67 / 115.36 FPS |
+| No frame generation: callback to Present returns median, window/full screen | 1.548 / 1.564 ms | 1.067 / 1.081 ms |
+| 60→30+VFG high+low 4×: 1% low | 97.5 FPS | 111–114 FPS |
+| Number of late GPU frames in each segment of the same scene | 300 | 2–9 |
+| VFG High 3×Continuous Rejection: Real Frame Software Waiting | 38–46 ms | about 6.5 ms |
 
-代价：精度/检查点增加本机约 0.4–0.8 个 CPU 总占用百分点；上述 60→30 重档相位调整让真实帧晚约 0.3–2.2 ms。高 3×过载探测仍会产生长间隔，1% low 在该过载场景由 29.8 变为 26.5–29.4 FPS，不能把等待缩短宣传成满负载流畅问题已根治。
+Cost: Accuracy/checkpointing increases the machine's total CPU usage by about 0.4–0.8 percentage points; the above-mentioned 60→30 heavy-duty phase adjustment makes the real frame late by about 0.3–2.2 ms. High 3× overload detection will still produce long intervals, and 1% low will change from 29.8 to 26.5–29.4 FPS in this overload scenario. The shortened wait cannot be promoted as a full load smooth problem that has been eradicated.
 
-| 1080p 合成平移、精修光流关闭 → 开启 | 关闭 | 开启 |
+| 1080p synthetic panning, refined optical flow off → on | closure | turn on |
 |---|---:|---:|
-| ANR 边缘带平均绝对误差（0–255，越低越好；本机实验） | 4.93 | 0.74 |
-| FSR 3.1 边缘带平均绝对误差 | 2.62 | 0.27 |
-| DLSS 光流阶段 GPU 时间中位数 | 1.360 ms | 2.443 ms |
-| ANR 光流阶段 GPU 时间中位数 | 1.261 ms | 2.269 ms |
-| FSR 光流阶段 GPU 时间中位数 | 1.261 ms | 2.314 ms |
+| ANR edge band average absolute error (0–255, lower is better; native experiment) | 4.93 | 0.74 |
+| FSR 3.1 edge band mean absolute error | 2.62 | 0.27 |
+| DLSS optical flow stage median GPU time | 1.360 ms | 2.443 ms |
+| ANR optical flow stage median GPU time | 1.261 ms | 2.269 ms |
+| FSR optical flow stage median GPU time | 1.261 ms | 2.314 ms |
 
-上述误差改善约 85%/90%，只针对该合成场景的边缘带；DLSS 边缘误差基本不变。每组十个完成时间戳样本，测量包含反向光流和精修，不能换算成所有游戏的整体画质/帧率收益。
+The above error is improved by about 85%/90%, only for the edge band of the synthetic scene; the DLSS edge error is basically unchanged. Ten completion timestamp samples per set, measurements include reverse optical flow and refinement, and cannot be converted to overall image quality/framerate gains for all games.
 
-验证覆盖：Qt Quick **199/0/0**；回放缓冲 **37/0**；VFG 设置683、预设629、修复合同308项通过；19组GPU回归、12组实际程序、28个输出文件独立解码/轨道与时间轴检查。去重参考片检查完整60秒/3600采样，全部1898次已观察画面变化保留；真实30帧游戏验证了动态识别及约3帧锁定60→30第一份。录制/回放双音轨无串轨；标记片回放音画偏差0帧、普通录制1帧（30 FPS），实际 T911-MIC 48kHz 双声道采集开关正常。这些计数来自不同模块/阶段，**不相加当作独立用例总数**。[详细条件和证据](RELEASE_VALIDATION_2.1.6.md)
+Verification coverage: Qt Quick **199/0/0**; playback buffer **37/0**; VFG settings 683, presets 629, repair contract 308 passed; 19 sets of GPU regressions, 12 sets of actual programs, 28 output files independent decoding/track and timeline checks. The deduplication reference film was checked for a complete 60 seconds/3600 samples, and all 1898 observed screen changes were retained; the real 30-frame game verified the dynamic recognition and about 3 frames of the first 60→30 lock. There is no cross-tracking when recording/playing back dual audio tracks; the audio/video deviation of marked film playback is 0 frames, and the normal recording is 1 frame (30 FPS). The actual T911-MIC 48kHz dual-channel capture switch is normal. These counts are from different modules/phases and are not added together as total number of independent use cases. [Detailed conditions and evidence](RELEASE_VALIDATION_2.1.6.md)
 
-## 已知限制与升级
+## Known limitations and upgrades
 
-- 窗口模式 VFG 高档仍可能受到 DWM 上屏合成限制；提交60 FPS不代表面板显示了60个不同画面。高倍率超预算不会凭空补足硬件性能。
-- 静止 UI/HUD 模糊、所有设备的间歇卡顿、报告人 RTX4070Ti SUPER/160Hz 的驱动全屏异常，尚不能统一宣称根治；HDR动态实卡、RTX30/40及AMD/Intel实机仍需各自验证。旧5080日志中的两层NR负载也不能靠去重修复消除。
-- 选择与 Veyra 实际使用显卡匹配的 NVIDIA/AMD 完整包。退出旧程序后解压到**新目录**，迁移旧目录的 `runtime_local/user-data-2.0.0` 和自定义 `runtime_local/luts`；自定义数据目录以「设置 → 关于」为准。即时回放/麦克风默认关闭；已保存的效果和设置保留。公开包不含用户配置、日志或测试媒体，已安装的 VB-CABLE 继续使用。
-- 实验运行组件不代表 NVIDIA/Intel/AMD 官方合作或认证，身份/许可/卸载信息见包内清单。ANR 上游当前禁止第三方再分发，公开包明确不含其运行资产。
+- Windowed mode VFG high-end may still be limited by DWM on-screen compositing; submitting 60 FPS does not mean that the panel displays 60 different images. High magnification and super budget will not make up for the hardware performance out of thin air.
+- Static UI/HUD blur, intermittent stutter of all devices, and reporter’s RTX4070Ti SUPER/160Hz driver full-screen anomaly cannot be collectively claimed to be cured; HDR dynamic real cards, RTX30/40, and AMD/Intel real machines still need to be verified individually. The two-layer NR load in the old 5080 log cannot be eliminated by deduplication repair.
+- Choose the full NVIDIA/AMD package that matches the actual graphics card used by Veyra. After exiting the old program, extract it to the **new directory** and migrate the old directory `runtime_local/user-data-2.0.0` and custom `runtime_local/luts`; The custom data directory is subject to "Settings → About". Instant replay/microphone is off by default; saved effects and settings are retained. The public package does not contain user configuration, logs or test media, the installed VB-CABLE continues to be used.
+- Experimental running components do not represent official cooperation or certification from NVIDIA/Intel/AMD. For identity/license/uninstallation information, see the package list. ANR upstream currently prohibits third-party redistribution, and the public package explicitly does not contain its running assets.
 
 ## English
 
@@ -86,4 +86,4 @@ In a 1080p synthetic translation test, ANR/FSR edge-band error fell from 4.93/2.
 
 Qt Quick 199/0/0, replay buffer 37/0, GPU/content/audio/lifecycle checks are recorded in the linked validation note. Windowed high-quality VFG/DWM behavior, static HUD blur and other-GPU/device validation remain limited. Exit Veyra, extract the matching GPU package into a new folder, and migrate `runtime_local/user-data-2.0.0` and custom LUTs (or use your existing custom data directory). Existing VB-CABLE installations are reused.
 
-[完整提交记录 / Full changes](https://github.com/Likely7/Veyra-NRVideo/compare/v2.1.5...v2.1.6) · [对应源码 / Corresponding source](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.6-sources)
+[Full commit record / Full changes](https://github.com/Likely7/Veyra-NRVideo/compare/v2.1.5...v2.1.6) · [Corresponding source code / Corresponding source](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.6-sources)

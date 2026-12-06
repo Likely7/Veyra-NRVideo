@@ -1,24 +1,24 @@
-# Veyra 2.0.2 本地完整测试包 · 2026-10-04
+# Veyra 2.0.2 local complete test package · 2026-10-04
 
-这是完整便携包，解压到一个新目录，双击 `veyra_qml_ui.exe`；无需安装Python或开发SDK。
-保留原测试包作回退，不直接在旧包运行时覆盖文件。7z为较小下载，ZIP为备用，相同功能与载荷。
-7z可用支持LZMA2的解压软件完整解压；不能仅运行压缩包里拖出的EXE。
+This is the complete portable package, unzip it to a new directory, double-click `veyra_qml_ui.exe`;No need to install Python or develop SDK.
+Keep the original test package for rollback and do not directly overwrite files when the old package is run. 7z is a smaller download, ZIP is a backup, with the same functions and loads.
+7z can be completely decompressed with decompression software that supports LZMA2; you cannot just run the EXE dragged out of the compressed package.
 
-已包含Xbox音频/重连、导出码率编辑、RTSS兼容背景与NVIDIA App误检测修复，AMD NR、
-VFG全部2X–8X/低中高质量，以及极简窗口右侧像素缺口修复。历史2.0.2版本号未作为正式新发布升级。
+Includes Xbox audio/reconnection, export bitrate editing, RTSS compatible background and NVIDIA App misdetection fix, AMD NR,
+VFG all 2X–8X/low, medium and high quality, and pixel gap repair on the right side of the minimalist window. The historical 2.0.2 version number has not been upgraded as an official new release.
 
-- VFG：专业列表“补帧”选择 NVIDIA VFG；节点模式同源，默认中档。仅RTX40/50范围，本机仅5070短测。
-  高档8X开销大，预览可能按预算降档/跳帧；离线导出完整处理。提交FPS不是物理屏幕FPS。
-- AMD NR：RX9000的NR版本显示“RX 9000 · lmxxf（实验）”，资产位于 `runtime/amd-nr`。
-  NVIDIA显卡继续显示三个NVIDIA NR版本；AMD模型不会在5070上获得运行支持。
-  AMD内部最高1080p预算，不支持HDR/超预算原生4K NR导出。需要AMD驱动自身的HIP运行支持。
-  资源/ABI已校验，RX9000推理和长稳仍需实卡反馈。
-- VFG仅去掉当前路径未用NPP，不改插件/质量档；AMD生产表/权重/两种HIP架构保留原字节。
-  无损压缩只减少传输大小；模型解压后仍占原空间。GPU、模型和主机未验项见验收文档。
+- VFG: Select NVIDIA VFG in the professional list "frame generation"; the node mode is from the same source, and the default is mid-range. Only RTX40/50 range, this machine only has 5070 short test.
+  High-end 8X is expensive, and the preview may be downscaled/skipped according to the budget; offline export is fully processed. Submitted FPS is not physical screen FPS.
+- AMD NR: The NR version of RX9000 shows "RX 9000 · lmxxf (experimental)" with assets located at `runtime/amd-nr`. 
+  NVIDIA graphics cards continue to be shown in three NVIDIA NR versions; AMD models will not get support running on the 5070.
+  AMD's internal maximum 1080p budget does not support HDR/ultra-budget native 4K NR export. Requires AMD driver's own HIP operation support.
+  The resources/ABI have been verified. RX9000 inference and long-term stability still require real card feedback.
+- VFG only removes unused NPP from the current path and does not change the plug-in/quality file; AMD production table/weight/two HIP architectures retain the original bytes.
+  Lossless compression only reduces the transmission size; the model still occupies the original space after decompression. For GPU, model and host unqualified items, see the acceptance document.
 
-本轮HDR/Dolby Vision PR #13/#14仅审查，没有实施或并入。方案在
-`docs/HDR_DOVI_PR_REVIEW_2026-10-04.md`：输入自动识别、处理区唯一HDR效果卡、输出状态与显示校准。
-先修P5精确颜色/亮度统计与reset，再做预设/worker兼容和UI，取得参考及实机证据后按用户批准范围合并。
+This round of HDR/Dolby Vision PR #13/#14 is review only, not implemented or incorporated. The plan is
+`docs/HDR_DOVI_PR_REVIEW_2026-10-04.md`: Automatic input recognition, unique HDR effect card in processing area, output status and display calibration.
+First repair P5 accurate color/brightness statistics and reset, then make preset/worker compatibility and UI, obtain reference and actual machine evidence, and merge according to user approval range.
 
-这是本地实验测试候选；未merge main、未push、未GitHub Release。许可证与逐文件manifest随包。
-交付目录 `DELIVERY.md` / `DELIVERY.json` 是最终完整包大小、SHA、验证结果与源码存档索引。
+This is a local experimental test candidate; not merged main, not pushed, not GitHub Release. The license comes with the file-by-file manifest.
+delivery catalog `DELIVERY.md` / `DELIVERY.json` It is the final complete package size, SHA, verification results and source code archive index.

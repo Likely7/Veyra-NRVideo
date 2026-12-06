@@ -1,39 +1,39 @@
 # Phase gate contract
 
-> 2026-09-10：旧 Loop/控制哈希/Phase 队列已由用户废弃，下文是历史合同。当前直接执行构建、相关回归和必要的 `delivery.ps1`，不经 `loop-gate.ps1`，不受旧 STOP 或 CONTROL_HASHES 约束。单次测试最多 300 秒；运行时身份和源码隔离校验继续生效。
+> 2026-09-10: The old Loop/Control Hash/Phase queue has been abandoned by the user, below is the historical contract. Currently directly executes the build, associated regressions and necessary `delivery.ps1`, without passing `loop-gate.ps1`, not subject to old STOP or CONTROL_HASHES. A single test lasts up to 300 seconds; runtime identity and source code isolation verification continues to take effect.
 
-> 2026-09-06 用户授权接管修订：当前推进、五分钟短测与用户实卡验收以 `../docs/ACTIVE_DELIVERY_PLAN.md` 为准，取代下文旧的严格串行施工/30分钟测试/未接设备阻塞全部交付规则。历史记录不是当前通过证明。
+> 2026-09-06 Revision of user authorization takeover: current advancement, five-minute short test and user actual card acceptance `../docs/ACTIVE_DELIVERY_PLAN.md` shall prevail, replacing the old strict serial construction/30-minute test/missed equipment blocking all delivery rules below. Historical records are not proof of current adoption.
 
-每个 scripts/gates/phaseN.ps1 都必须：
+Each scripts/gates/phaseN.ps1 must:
 
-1. 接受必填参数 param([string]$Root)；
-2. Set-StrictMode -Version Latest，失败时非零退出；
-3. 不修改源代码、控制面、STATE/BACKLOG/EVIDENCE/WORKLOG；可以运行被测程序，让它在 gitignored 的 logs/captures 下生成本次 run-id 对应的新日志、counter 和 capture；
-4. fail closed：命令、日志、capture、counter、硬件能力或解析字段缺失都失败；
-5. 实际运行当前阶段的程序/测试，不能只搜索旧日志中的“PASS”；
-6. 检查 Debug/Release 和 Playbook 要求的运行矩阵；
-7. 打印每项 check、实际值、阈值、artifact 路径和最终 exit code；
-8. 不访问 renodx add-on，不联网换 DLSSNR 文件，不上传 artifact；
-9. 可重复运行；每次生成唯一 run-id，验证证据的 run-id、时间、输入 hash 和当前可执行文件 hash，不能把旧残留误认成本次结果；
-10. exit 0 只表示本阶段机器可验证条件通过，不代替独立 Reviewer。
+1. Accepts required parameters param([string]$Root);
+2. Set-StrictMode -Version Latest, non-zero exit on failure;
+3. Do not modify the source code, control surface, STATE/BACKLOG/EVIDENCE/WORKLOG; you can run the program under test and let it generate new logs, counters and captures corresponding to this run-id under the logs/captures of gitignored;
+4. fail closed: The command, log, capture, counter, hardware capability, or parsing field all failed;
+5. To actually run the program/test at the current stage, you cannot just search for "PASS" in the old logs;
+6. Check the run matrix required by Debug/Release and Playbook;
+7. Print each check, actual value, threshold, artifact path and final exit code;
+8. Do not access renodx add-on, do not connect to the Internet to change DLSSNR files, and do not upload artifacts;
+9. Can be run repeatedly; generate a unique run-id each time, verify the run-id, time, input hash and current executable file hash of the evidence, and old residues cannot be mistaken for this result;
+10. Exit 0 only means that the machine can verify that the conditions are passed at this stage, and does not replace the independent Reviewer.
 
-Launch V1 Phase 5–7 额外要求：
+Launch V1 Phase 5–7 additional requirements:
 
-- `phase5.ps1` 必须解析真实 SR→NR graph、NVOF 非零 motion、confidence、DAV2/Auto fallback、scene/reset，以及 1080p60/native-4K60 各 30 分钟 endurance；旧的 Zero-only gate 必须重写，不能继续使用；
-- `phase6.ps1` 必须运行真实 DLSSG + 4K present/audio probe，证明 generated frame 不等于前后帧和 50/50 blend，并检查 A/B、A/B/C、PTS/cadence/latency/queue/VRAM；
-- `phase7.ps1` 是联合 gate，4K Player、真实 4K60 DirectShow/UVC Capture、Image Export、D3D12 NVENC 4K H.264/HEVC Video Export、产品 UI/恢复五组证据缺一即失败；
-- 硬件/SDK 不可用是诚实的 gate failure，不是跳过项。不得把 capability unavailable 自动改写为产品完成。
-- gate 必须证明被 Player/Capture/Export 链接的产品 library 执行了真实工作；仅在 `*_probe/main.cpp` 或 harness 中重写一套相似流程不能通过。
-- 每个运行 JSON 必须绑定本次 run-id、exe/input/config/runtime hash。4K 检查还必须记录实际 source/working/output extent 和资源格式；不能从文件名、窗口尺寸或最终 resize 推断。
-- Product Spec 要求 30 分钟时不得缩成 5 分钟。开发期可单独运行 5 分钟 smoke，但字段和 gate 名必须明确 `smoke`，不能满足 endurance check。
-- manifest 只能通过 dependency-identity check；不能单独通过 provider-created/evaluated/output-valid/quality check。
-- Debug layer/GBV/InfoQueue 必须记录 stored/retrieved/failure/saturation/error/corruption；检索不完整或 descriptor-uninitialized 均失败，不能过滤消息制造 0 error。
+- `phase5.ps1` Real SR→NR graph, NVOF non-zero motion, confidence, DAV2/Auto fallback, scene/reset, and 1080p60/native-4K60 must be parsed for 30 minutes of endurance each; the old Zero-only gate must be rewritten and cannot be used anymore;
+- `phase6.ps1` Must run real DLSSG + 4K present/audio probe, prove generated frame is not equal to before and after frames and 50/50 blend, and check A/B, A/B/C, PTS/cadence/latency/queue/VRAM;
+- `phase7.ps1` It is a joint gate, 4K Player, true 4K60 DirectShow/UVC Capture, Image Export, D3D12 NVENC 4K H.264/HEVC Video Export, product UI/recovery, if one of the five sets of evidence is missing, it will fail;
+- Hardware/SDK unavailability is an honest gate failure, not a skip item. Capability unavailable must not be automatically overridden as product completion.
+- The gate must prove that the product library linked by Player/Capture/Export performs real work; only if `*_probe/main.cpp` Or rewriting a similar process in the harness cannot pass.
+- Each run JSON must be bound to the current run-id and exe/input/config/runtime hash. The 4K check must also record the actual source/working/output extent and resource format; it cannot be inferred from the file name, window size, or final resize.
+- The Product Spec does not shorten to 5 minutes when it requires 30 minutes. During the development period, you can run smoke alone for 5 minutes, but the field and gate names must be clear. `smoke`, cannot meet the endurance check.
+- The manifest can only pass the dependency-identity check; it cannot pass the provider-created/evaluated/output-valid/quality check alone.
+- Debug layer/GBV/InfoQueue must record stored/retrieved/failure/saturation/error/corruption; incomplete retrieval or descriptor-uninitialized fails, and the message cannot be filtered to produce 0 error.
 
-基础 `scripts/loop-gate.ps1` 会在 phase gate 前后 hash 所有 Git 已跟踪和未忽略的
-项目文件；phase gate 只能让被测程序写入已忽略的 `logs/`、`captures/` 或 build
-目录。任何源码、gate、STATE/记录或控制面变化都会让外层 gate 失败。
+Base `scripts/loop-gate.ps1` All Git tracked and unignored hashes will be hashed before and after phase gate.
+Project file; phase gate can only allow the program under test to write ignored `logs/`, `captures/` or build
+Table of contents. Any source code, gate, STATE/logging, or control plane changes will cause the outer gate to fail.
 
-建议骨架：
+Suggested skeleton:
 
 ~~~powershell
 [CmdletBinding()]
@@ -51,21 +51,21 @@ if (-not $allChecksPassed) {
 exit 0
 ~~~
 
-禁止的假 gate：
+Prohibited false gates:
 
-- 只检查 exe 或日志“存在”；
-- 输出 PASS 后无条件 exit 0；
-- gate 自己伪造/补写结果文件，或用 placeholder 代替被测程序的真实输出；
-- 不核对 run-id、输入/exe hash，直接复用任意旧日志或 capture；
-- 用当前日期、代码行数、编译成功代替 Create/Evaluate/present 证据；
-- 捕获到黑图、恒定图、重复帧仍因 API 返回 0 而通过。
-- 用窗口/桌面 capture 冒充物理采集卡，或只验证设备枚举不验证持续帧流；
-- 只检查输出文件存在，不用 ffprobe/自身 decoder 检查帧数、尺寸、时长、音轨和首尾内容；
-- motion/depth texture 存在但全零、恒定、过期或方向错误仍通过；
-- 把简单 blend、重复 present 或理论 2X counter 当成 DLSSG 生成帧。
-- 用 1080p→4K 的单次 SR harness 冒充 native 4K Player/Capture/Export；
-- 第二次运行同一 1080p 素材却把 JSON 字段命名为 4K/endurance；
-- `EnhanceGraph` 只计数、复制 packet，真正 GPU work 仍由 harness 私有代码执行；
-- 仅因 model/SDK manifest 存在就把 depth/NVENC/NVOF provider 标为完成；
-- 用整帧 GPU→CPU readback/raw pipe 冒充 D3D12 NVENC export；
-- 采集 A/B/C 窗口超过 Product Spec 上限，或不记录 deliberate lookahead 帧数/毫秒数。
+- Just check if the exe or log "exists";
+- Unconditional exit 0 after outputting PASS;
+- Gate forges/rewrites the result file by itself, or uses placeholder to replace the real output of the program under test;
+- Do not check run-id, input/exe hash, directly reuse any old log or capture;
+- Replace Create/Evaluate/present evidence with current date, number of lines of code, and successful compilation;
+- Black images, constant images, and repeated frames are captured and still pass because the API returns 0.
+- Use window/desktop capture to impersonate a physical capture card, or only verify device enumeration but not continuous frame streaming;
+- Only check the existence of the output file, do not use ffprobe/self decoder to check the frame number, size, duration, audio track and first and last content;
+- Motion/depth texture exists but all zeros, constant, expired, or in the wrong direction still passes;
+- Treat a simple blend, repeated present or theoretical 2X counter as a DLSSG generated frame.
+- Use a 1080p→4K single-shot SR harness to impersonate native 4K Player/Capture/Export;
+- A second run of the same 1080p footage named the JSON field 4K/endurance;
+- `EnhanceGraph` Only packets are counted and copied, and the real GPU work is still performed by the harness private code;
+- Mark the depth/NVENC/NVOF provider as complete simply because the model/SDK manifest exists;
+- Use the whole frame GPU→CPU readback/raw pipe to impersonate D3D12 NVENC export;
+- The capture A/B/C window exceeds the Product Spec upper limit, or the deliberate lookahead frames/ms are not recorded.

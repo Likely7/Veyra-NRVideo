@@ -1,36 +1,36 @@
-# NVIDIA 低延迟增强档移除与全屏排查
+# NVIDIA low-latency enhancement file removal and full-screen troubleshooting
 
-用户要求移除“开＋增强”（口述“高＋增强”），并排查 DLSS/VFG 全屏后 1% low 下降；随后明确要求本机实测，覆盖此前暂缓应用构建的限制。用户已取消关机，不关机。
+The user requested to remove "On + Enhance" (dictating "High + Enhance") and investigate the 1% low drop in DLSS/VFG after full screen; and then explicitly requested local testing to cover the previous suspension of application construction restrictions. The user has canceled the shutdown and does not shut down the computer.
 
-分支 `codex/remove-reflex-boost-fullscreen-20261111`，基线 `0fd8a68`，保留此前未发布软件修改。工作树 `E:/项目/Veyra/worktrees/screen-recording-fix-20261022`。产物在 `E:/项目/Veyra/{reports,logs,tests,tmp}/codex-reflex-fullscreen-20261111`。
+branch `codex/remove-reflex-boost-fullscreen-20261111`, baseline `0fd8a68`, retain previously unreleased software modifications. working tree `E:/项目/Veyra/worktrees/screen-recording-fix-20261022`. The product is in `E:/项目/Veyra/{reports,logs,tests,tmp}/codex-reflex-fullscreen-20261111`. 
 
-## 实施范围
+## Implementation scope
 
-- NVIDIA 低延迟只保留关/开，列表和节点共用控件。去掉增强警告及状态文案。
-- 旧持久化值 2 迁为普通开（1），保持用户开启意图；无效值回落关。原偏好键和字段编号不变。旧 UI 请求 2 也只解释为开。
-- 删除程序内 Boost 枚举和驱动启用参数；NVAPI ABI 的 boost 字段保留且固定为零。生命周期、失败撤销与补帧带外标记保留。
-- 全屏问题按日志与真实硬件测试排查，不额外改补帧调度、帧率统计或驱动配置，不推送/合并 main/发布。
+- NVIDIA Low Latency only retains the off/on, list and node shared controls. Remove enhanced warning and status copy.
+- The old persistent value 2 is moved to normal on (1) to maintain the user's intention to open; invalid values fall back to off. The original preference key and field number remain unchanged. Old UI request 2 is also only interpreted as on.
+- Removed in-program Boost enumeration and driver enablement parameters; NVAPI ABI's boost field remains and is fixed to zero. Lifecycle, failed undo and frame generation out-of-band mark retention.
+- Full-screen problems are checked based on logs and real hardware tests. No additional changes to frame generation scheduling, frame rate statistics or driver configuration are made. No push/merge to main/release is made.
 
-## 用户日志已确认的事实
+## User log confirmed fact
 
-原 ZIP SHA256 `c75fe89aaf5b33a1bfeb4c25878d0cc563314abdfe4c2c953f2eea9aac558691`，展开日志54,257,419字节、166,658行。RTX4070 Ti SUPER、2.1.5、显示器约160Hz。
+Original ZIP SHA256 `c75fe89aaf5b33a1bfeb4c25878d0cc563314abdfe4c2c953f2eea9aac558691`, expand the log to 54,257,419 bytes and 166,658 lines. RTX4070 Ti SUPER, 2.1.5, display about 160Hz.
 
-原日志时间采用 UTC。07:06:28.517（2026-11-12）进入异常段前，Reflex Sleep 均值0.006ms；07:06:52.168撤销时报告此前716次 Sleep 均值25.964ms、最大27.497ms。07:06:33–51全屏窗口内采集回调稳定59.94fps，实际提交中位31fps（30–61），VFG GPU批次P95读数中位1.440ms，Present CPU P95读数中位0.645ms。原日志第156006行显示剩余补帧期限为负，未准入；第156012行实际提交30fps。因此不是仅1% low显示错误，也没有证据指向该时段采集输入不稳定或GPU补帧推理跑不满。
+The original log time is in UTC. 07:06:28.517 (2026-11-12) Before entering the abnormal segment, the average Reflex Sleep value is 0.006ms; when canceling 07:06:52.168, the average value of the previous 716 Sleeps is reported to be 25.964ms and the maximum value is 27.497ms. 07:06:33–51 In the full-screen window, the capture callback was stable at 59.94fps, with an actual commit median of 31fps (30–61), a median VFG GPU batch P95 reading of 1.440ms, and a median Present CPU P95 reading of 0.645ms. Line 156006 of the original log shows that the remaining frame generation period is negative and is not admitted; line 156012 actually commits 30fps. Therefore, it is not just the 1% low display error, and there is no evidence pointing to unstable capture input or GPU frame generation inference running unsatisfactory during this period.
 
-07:07:20.434退出异常全屏时 Sleep 均值25.802ms，重新启用后恢复到约0.005ms。日志另有持续正常全屏且增强开启的时段，不能推导增强必然导致、普通开一定不受影响；驱动为何在特定组合全屏下长等仍需区分。原证据在报告 `user-evidence.json`（含行号与原文）、`segments.json`。
+07:07:20.434 When exiting the abnormal full screen, the average Sleep value is 25.802ms, and it returns to about 0.005ms after re-enabling it. There is also a period in the log that lasts for normal full screen and enhanced is turned on. It cannot be deduced that enhanced will definitely cause it and normal turning will not be affected. Why the driver waits for a long time in a specific combination of full screen still needs to be distinguished. original evidence in report `user-evidence.json`(including line number and original text),`segments.json`. 
 
-## 本机实测记录
+## Actual measurement records of this machine
 
-构建6目标131.9s通过，补充翻译目标3.2s通过。原首轮T911只显示无信号，且NR新建后未启用，明确不作为真实画面或NR组合验收；用户后续接通信号，重测时显式开启NR，并逐样本检查NR/FG真实活动状态。
+The build 6 target passed in 131.9 seconds, and the supplementary translation target passed in 3.2 seconds. The original first round of T911 only showed no signal, and NR was not enabled after being created, and it was clearly not accepted as a real picture or NR combination; the user subsequently connected the signal, explicitly turned on NR when retesting, and checked the true activity status of NR/FG sample by sample.
 
 
-RTX5070、320Hz显示器、Windows HDR开启；自动显示同步、Veyra可变刷新关闭、输出上限关闭。MCS4K-T911真实4K60 NV12，实测回调约60.000fps；一层实际启用的1080p NR，DLSS/VFG均2X，VFG质量1（中）。其他效果和去重关闭；源游戏自身帧率未独立测量。此条件不同于报告人的RTX4070Ti SUPER、160Hz、59.94fps，不能替代其现场复验。
+RTX5070, 320Hz monitor, Windows HDR turned on; automatic display synchronization, Veyra variable refresh turned off, output upper limit turned off. MCS4K-T911 real 4K60 NV12, the measured callback is about 60.000fps; the actual enabled 1080p NR on one layer, DLSS/VFG are both 2X, VFG quality 1 (medium). Other effects and deduplication are turned off; the source game's own framerate is not independently measured. This condition is different from the reporter's RTX4070Ti SUPER, 160Hz, 59.94fps, and cannot replace its field re-inspection.
 
-旧程序对照使用Patreon测试版原EXE `ea6aabbe34e6321a45c093e9cb9d4cd2eddf23c76823264662a6bd2752d88684`；本轮EXE `787cf3e8391442322580d026d23988bf08493208fd58fa79058cb12102322464`（2.1.5-reflex-test）。旧程序不是只差Boost开关的同提交构建，因此不把两程序小幅数值差异归为本次移除收益；目的为检查是否能复现以及新版关/开切换回归。依赖共享只读文件，每个改动文件用新文件替换，独立配置，无真实配置/驱动/运行库改写。
+Use the Patreon beta version of the original EXE for comparison with the old program. `ea6aabbe34e6321a45c093e9cb9d4cd2eddf23c76823264662a6bd2752d88684`;Current EXE `787cf3e8391442322580d026d23988bf08493208fd58fa79058cb12102322464`(2.1.5-reflex-test). The old program was not built with the same submission except for the Boost switch, so the small numerical difference between the two programs is not classified as a gain from this removal; the purpose is to check whether it can be reproduced and whether the off/on switch returns in the new version. Rely on shared read-only files, replace each changed file with a new file, configure independently, no real configuration/driver/runtime library rewriting.
 
-每个组合按窗口→全屏→窗口，各等待4秒后采12秒；UI 1% low为滚动10秒，表中另按采样段全部Present返回间隔计算99百分位，排除切换本身。18段、6次全屏进入，逐样本核对NR/FG活动；Computer Use直接看见真实游戏画面与全屏画面。原帧和生成帧均纳入提交计数，不是物理面板FPS或光子延迟测量。
+For each combination, press Window → Full Screen → Window, wait 4 seconds each and then sample 12 seconds; UI 1% low means rolling for 10 seconds. The table also calculates the 99th percentile according to the entire Present return interval of the sampling segment, excluding the switch itself. 18 segments, 6 full-screen entries, checking NR/FG activity sample by sample; Computer Use directly sees the real game screen and full-screen screen. Both original and generated frames are included in the submission count, not the physical panel FPS or photon latency measurement.
 
-| 组合 | 低延迟存储值 | 全屏提交fps | 间隔P99 ms | 折算1% low fps |
+| combination | Low latency stored value | Full screen submission fps | Interval P99 ms | Converted to 1% low fps |
 |---|---:|---:|---:|---:|
 | baseline-vfg-signal | 2 | 119.996 | 9.2363 | 108.268 |
 | baseline-dlss-signal | 2 | 120.003 | 9.4752 | 105.539 |
@@ -39,16 +39,16 @@ RTX5070、320Hz显示器、Windows HDR开启；自动显示同步、Veyra可变�
 | fixed-dlss-signal | 0 | 120.010 | 9.4503 | 105.817 |
 | fixed-dlss-signal | 1 | 120.007 | 9.4653 | 105.649 |
 
-本机未复现全屏掉到30。旧增强档也能正常，不能据本机结果保证删除Boost即可根治报告人的问题；现场已确定阻塞点在Reflex Sleep，未证明驱动为何在其特定全屏场景下选择长等待。未改全屏节奏或统计算法。
+This machine has not reproduced the full screen drop to 30. The old boost file can also work normally, but it cannot be guaranteed based on the local results that deleting Boost will cure the reporter's problem; field has determined that the blocking point is Reflex Sleep, but it has not been proven why the driver chooses to wait long in its specific full-screen scenario. No changes to full-screen pacing or statistical algorithms.
 
-## 回归与恢复
+## Return and recovery
 
-- MSVC语法7单元通过；完整软件QtQuick199通过、0失败/跳过；合同301、计时172、预设629项通过。当前目录/运行库搜索路径修正后复测，不把首轮缺DLL或旧暂存测试当产品失败或通过证据。
-- 新版驱动启用日志均为boost=false；注入驱动单测覆盖全部启停与失败恢复调用boost=0。
-- 真实应用读取旧presentation.nvidiaLowLatency=2后变为1并写回，实际列表只剩关/开；向桥接层请求2仍只得到1。关闭重启同一独立配置后再次通过；节点同控件的两档与同步由QtQuick覆盖。首轮未创建FG节点却查找节点编辑器失败，改为查实际列表，保留原失败证据，不将未创建编辑器称为产品缺陷。
-- i18n2793条，繁体/英文/日文缺失0、占位符错误0；实际翻译测试0失败。产品可见代码/词库无增强选项残留，历史发行说明保留当时事实。
-- 首轮独立qmltestrunner缺测试专用类型导入/Windows文件URL，后使用产品Quick测试注册与当前暂存源码完整执行；报告辅助脚本首次缺__main__保护、补充构建首次相对路径错误均已纠正，无产品修改。
+- MSVC syntax unit 7 passed; complete software QtQuick 199 passed, 0 failed/skipped; contract 301, timing 172, preset 629 passed. Retest after correcting the current directory/runtime library search path, and do not treat the first round of missing DLLs or old temporary tests as evidence of product failure or passing.
+- The new driver enablement logs all show boost=false; the injected driver single test covers all startup, stop, and failure recovery calls with boost=0.
+- The real application reads the old presentation.nvidiaLowLatency=2 and changes it to 1 and writes it back. The actual list only has off/on; requesting 2 from the bridge layer still only gets 1. Close and restart the same independent configuration and pass again; the two levels and synchronization of the same node control are covered by QtQuick. In the first round, the FG node was not created but the node editor failed to be found. Instead, the actual list was checked, the original failure evidence was retained, and the failure to create an editor was not called a product defect.
+- i18n2793 entries, 0 Traditional/English/Japanese missing, 0 placeholder errors; 0 actual translation tests failed. There are no enhancement options left in the product visible code/lexicon, and historical release notes retain the facts at that time.
+- The first round of independent qmltestrunner lacked the test-specific type import/Windows file URL, and later used the product Quick test registration and the current temporary source code to be completely executed; the report auxiliary script lacked __main__ protection for the first time, and the relative path error for the first time in the supplementary build has been corrected, without product modification.
 
-完整逐段数据 `reports/codex-reflex-fullscreen-20261111/LIVE.json`，每例各自JSON、驱动启停原文及原始日志；本地入口 `E:/项目/Veyra/tests/codex-reflex-fullscreen-20261111/启动低延迟移除测试.cmd`。不制作新正式包、不合main/push/发布、不关机。
+Complete segment-by-segment data `reports/codex-reflex-fullscreen-20261111/LIVE.json`, each case has its own JSON, driver start and stop original text and original log; local entrance `E:/项目/Veyra/tests/codex-reflex-fullscreen-20261111/Start Low Latency Removal Test.cmd`. Do not create a new official package, do not main/push/publish, and do not shut down.
 
-日志空间整理：用户ZIP原字节保存到 `E:/项目/Veyra/logs/codex-reflex-fullscreen-20261111/user-input.zip`；54MB展开副本与10份较大测试日志先逐SHA256核验归档，再删除本任务独占的原展开文件。测试原文在相邻`.log.gz`，映射见`log-archives.json`，日志目录逻辑字节减少207.4MiB（未测卷净空闲增量）。未删用户原ZIP、配置、既有测试包或依赖。保留单份可启动测试目录，当前EXE与Main.qml/编辑器/词库逐字节核对构建/源码，Main无诊断Loader。
+Log space sorting: save the original bytes of user ZIP to `E:/项目/Veyra/logs/codex-reflex-fullscreen-20261111/user-input.zip`; The 54MB expansion copy and 10 larger test logs are archived by SHA256 verification first, and then the original expansion file exclusive to this task is deleted. Test the original text in the adjacent`.log.gz`, see mapping`log-archives.json`, the log directory logical bytes decreased by 207.4MiB (unmeasured volume net idle increase). The user's original ZIP, configuration, existing test packages or dependencies have not been deleted. Keep a single bootable test directory. The current EXE and Main.qml/editor/lexicon check the build/source code byte by byte. Main has no diagnostic Loader.

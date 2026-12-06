@@ -1,38 +1,38 @@
-# 1.0.1 发布记录
+# 1.0.1 Release Record
 
-用户授权将采集音频修复发布为1.0.1。修复提交79734ff、用户日志复核eabf3c7；施工分支codex/release-1.0.1，合并GitHub main的用户README编辑77c2c04，保留其删除，仅补齐剩余details标签配对。
+User authorized capture audio fix released as 1.0.1. Repair commit 79734ff, user log review eabf3c7; construction branch codex/release-1.0.1, merge the user README editor 77c2c04 of GitHub main, retain its deletion, and only complete the remaining details tag matching.
 
-版本资源、双语README、Release Notes、组件/构建说明更新。七个运行组件身份沿用1.0.0、社区NR保留HashMismatch；FFmpeg使用实际slice补丁版，源码资产保留固定Chiaki及全部补丁/许可。未以反馈者旧版日志冒充新版验收。
+Updated version resources, bilingual README, Release Notes, and component/build instructions. The identities of the seven running components continue to be 1.0.0, and the community NR retains HashMismatch; FFmpeg uses the actual slice patch version, and the source code assets retain fixed Chiaki and all patches/licenses. The feedbacker's old version log was not used as a new version for acceptance.
 
-所有生成物在out/releases/1.0.1及logs/release-1.0.1，不进入Git。
+All generated products are in out/releases/1.0.1 and logs/release-1.0.1, and do not enter Git.
 
-## 构建与验证
+## Build and verify
 
-- 修复本体79734ff的完整构建100步、采集合同38 PASS、PCM/WASAPI同步16 PASS、抖动和设备恢复回归通过；delivery 23/23，53.123279秒，证据logs/delivery/c7ecf48ee7ae44a99cc3eb6f971d61fc/result.json。上述为版本资源更新前的产品代码测试，本轮未伪称重跑整套delivery。
-- 版本更新后运行`cmd.exe /c out\gpu-dis-build-all.cmd`：配置、版本资源编译通过，但用户仍运行当前EXE，链接报LNK1104。未停止用户进程；从Ninja `-t commands veyra.exe`提取实际链接命令，仅改输出EXE/implib/PDB到out/release-1.0.1-bin，使用相同对象、库和新RC资源完成链接（out/release-1.0.1-link.cmd）。FileVersion/ProductVersion均1.0.1，EXE SHA256：073B72E2D6C44045036684B115CEA99F54FCD10F52D4BA4FA79C191C54DA94BE。当前已打开的桌面进程未被替换。
-- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1 -Root . -Version 1.0.1 -OutputDirectory out/releases/1.0.1 -BuildDirectory out/release-1.0.1-bin`通过。七个增强运行文件身份/许可不变，社区NR仍HashMismatch；patched avcodec SHA256为0710F0D87A7FFCC9F998F1A35D0500345F6C66EB9A5A39C51D60D293142BD84F。
-- 使用`package-remoteplay-source.py --version 1.0.1`及`package-ffmpeg-source.py --version 1.0.1 --prefix C:/veyra-deps/installed/x64-windows --vcpkg C:/veyra-deps/vcpkg --source C:/veyra-deps/ffmpeg-ps5-slices-source`制作对应源码。输出路径均为out/releases/1.0.1。FFmpeg使用实际patched tree；Chiaki固定版本与补丁保留。
-- 解压ZIP前验证路径、便携清单全文件大小与哈希、无额外文件；源码扫描无SDK运行二进制或用户媒体。首次扩展名扫描命中FFmpeg上游tests/ref/lavf-fate的六个`.mp4`文件，检查字节确认它们是约100字节的ASCII测试哈希/大小参考文本，不是视频，保留上游源码。结果logs/release-1.0.1/asset-verification.json。
-- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/portable-smoke.ps1 -PackageDirectory out/releases/1.0.1-verify/Veyra-1.0.1-win64-portable -InputFile loop/local/fixed_clips/test_av_1080p.mp4 -OutputDirectory logs/release-1.0.1/portable-smoke`：5/5 PASS，每项7.43–7.92秒。独立目录、精简PATH、manifest临时禁用后仍成功；FFmpeg/MSVC/增强模块实际从包内加载。
-- 空窗口0帧，基线326帧；社区SR/NR/FG为228处理/205生成，原版SR/NR/FG为235/211，Video SR/NR/FG为229/205。实际NR Create Feature18 result=0x1、handle非空、seh=0；VSR op=0 result=0x1 seh=0，229次NR执行、225次NVOF执行。完整结果logs/release-1.0.1/portable-smoke/result.json。
-- 最初验证脚本因上游文本参考文件被后缀扫描拒绝，随后启动检查因未解压而退出；修正检查后才执行上述通过的验证。未把失败当成功。
+- Repair the complete build of ontology 79734ff in 100 steps, capture contract 38 PASS, PCM/WASAPI synchronization 16 PASS, jitter and device recovery regression; delivery 23/23, 53.123279 seconds, evidence logs/delivery/c7ecf48ee7ae44a99cc3eb6f971d61fc/result.json. The above is the product code test before the version resource update. This round of testing does not involve false weighing and running the entire set of delivery.
+- Run after version update`cmd.exe /c out\gpu-dis-build-all.cmd`: The configuration and version resources are compiled successfully, but the user still runs the current EXE and the link reports LNK1104. User process not stopped; from Ninja `-t commands veyra.exe`Extract the actual link command, only change the output EXE/implib/PDB to out/release-1.0.1-bin, and use the same objects, libraries and new RC resources to complete the link (out/release-1.0.1-link.cmd). FileVersion/ProductVersion are both 1.0.1, EXE SHA256: 073B72E2D6C44045036684B115CEA99F54FCD10F52D4BA4FA79C191C54DA94BE. Currently open desktop processes are not replaced.
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1 -Root . -Version 1.0.1 -OutputDirectory out/releases/1.0.1 -BuildDirectory out/release-1.0.1-bin`pass. The identity/permission of the seven enhanced running files remains unchanged, and the community NR still has HashMismatch; the patched avcodec SHA256 is 0710F0D87A7FFCC9F998F1A35D0500345F6C66EB9A5A39C51D60D293142BD84F.
+- use`package-remoteplay-source.py --version 1.0.1`and`package-ffmpeg-source.py --version 1.0.1 --prefix C:/veyra-deps/installed/x64-windows --vcpkg C:/veyra-deps/vcpkg --source C:/veyra-deps/ffmpeg-ps5-slices-source`Create corresponding source code. The output paths are all out/releases/1.0.1. FFmpeg uses the actual patched tree; Chiaki fixed versions and patches are retained.
+- Verify path, portable manifest full file size and hash, and no extra files before decompressing ZIP; source code scan does not require SDK to run binaries or user media. First extension scan hits six of FFmpeg upstream tests/ref/lavf-fate`.mp4`File, check bytes to confirm they are ~100 bytes of ASCII test hash/size reference text, not video, keep upstream source. The result logs/release-1.0.1/asset-verification.json.
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/acceptance/portable-smoke.ps1 -PackageDirectory out/releases/1.0.1-verify/Veyra-1.0.1-win64-portable -InputFile loop/local/fixed_clips/test_av_1080p.mp4 -OutputDirectory logs/release-1.0.1/portable-smoke`:5/5 PASS, 7.43–7.92 seconds each. The independent directory, simplified PATH, and manifest are still successful after being temporarily disabled; FFmpeg/MSVC/enhancement modules are actually loaded from the package.
+- Empty window 0 frames, baseline 326 frames; community SR/NR/FG is 228 processed/205 generated, original SR/NR/FG is 235/211, Video SR/NR/FG is 229/205. Actual NR Create Feature18 result=0x1, handle is not empty, seh=0; VSR op=0 result=0x1 seh=0, 229 NR executions and 225 NVOF executions. Complete results logs/release-1.0.1/portable-smoke/result.json.
+- The initial verification script was rejected by the suffix scan because the upstream text reference file was rejected, and then the startup check exited because it was not decompressed; the above passed verification was performed after correcting the check. Failure to regard failure as success.
 
-## 资产
+## assets
 
-| 文件 | 字节数 | SHA256 |
+| document | Number of bytes | SHA256 |
 | --- | ---: | --- |
 | Veyra-1.0.1-win64-portable.zip | 303913506 | B86C093D50CA50B4B1CC8D9E845BC1374CB4C199BE09AD5068B3A6D4A7F591B0 |
 | Veyra-1.0.1-RemotePlay-source.zip | 143744092 | 0A82E0FAE9299BA2FB1DD0D67284775ADB47D1F2F287B0125C85610CA29C8CFF |
 | Veyra-1.0.1-FFmpeg-source.zip | 23253197 | C95CA37A595BF8CD9EA666B21EE33E6F52307D248E91503590D9E2B784D2C933 |
 
-每个ZIP附独立.sha256。包内分别99、17714、10451个文件（包含顶层说明/构建元数据）。发布只上传这六个资产，不上传本地audit、日志或展开目录。发布结果在完成后追加。
+Each ZIP comes with an independent.sha256. There are 99, 17714, and 10451 files in the package respectively (including top-level description/build metadata). Only these six assets are uploaded when publishing, and local audit, logs or expansion directories are not uploaded. Publishing results are appended after completion.
 
-## 公开发布结果
+## Publicly publish results
 
-main与标记v1.0.1已推送到Likely7/Veyra-NRVideo；标记指向c0cba4b042ad62cc3331d7136c11a4280f566a5d。使用`gh release create v1.0.1 --repo Likely7/Veyra-NRVideo --verify-tag --title "Veyra 1.0.1" --notes-file docs/RELEASE_NOTES_1.0.1.md --draft`上传上述六资产；GitHub API逐项确认uploaded、大小及SHA256全部与本地一致，再使用`gh release edit v1.0.1 --repo Likely7/Veyra-NRVideo --draft=false --prerelease=false --latest`公开。
+main and tag v1.0.1 have been pushed to Likely7/Veyra-NRVideo; tag points to c0cba4b042ad62cc3331d7136c11a4280f566a5d. use`gh release create v1.0.1 --repo Likely7/Veyra-NRVideo --verify-tag --title "Veyra 1.0.1" --notes-file docs/RELEASE_NOTES_1.0.1.md --draft`Upload the above six assets; GitHub API confirms one by one that the uploaded, size and SHA256 are all consistent with the local one before using`gh release edit v1.0.1 --repo Likely7/Veyra-NRVideo --draft=false --prerelease=false --latest`public.
 
-2026-09-13T14:53:27Z发布，Release ID 387931939，公开latest接口确认v1.0.1、draft=false、prerelease=false、六资产。地址：https://github.com/Likely7/Veyra-NRVideo/releases/tag/v1.0.1 。证据logs/release-1.0.1/github-draft.json及github-published.json。本段以发布后文档提交补记，不移动版本标记；1.0.0资产未修改。README本地链接及Git改动文件扫描通过，工作树无SDK或运行二进制新增。
+Released on 2026-09-13T14:53:27Z, Release ID 387931939, public latest interface confirmation v1.0.1, draft=false, prerelease=false, six assets. Address: https://github.com/Likely7/Veyra-NRVideo/releases/tag/v1.0.1. Evidence logs/release-1.0.1/github-draft.json and github-published.json. This paragraph will be supplemented by document submission after release, and the version mark will not be moved; the 1.0.0 assets have not been modified. README local link and Git change file scan passed. There is no SDK or running binary added to the working tree.
 
-## 边界
+## boundary
 
-未占用反馈者的实体采集卡、未进行声学端到端延迟验收；请求10ms并不保证驱动遵守或全部设备均解决。下一步为反馈者新版测试，结合inputBlockMs、inputIntervalMs、skewMs和各队列确认。如果小块已生效仍持续落后，继续排查设备PTS/同步重锚。
+The responder's entity capture card is not occupied, and acoustic end-to-end delay acceptance is not performed; requesting 10ms does not guarantee that the driver complies or that all devices are resolved. The next step is to test the new version of the feedback, combining inputBlockMs, inputIntervalMs, skewMs and confirmation of each queue. If the small block has taken effect but continues to lag behind, continue to troubleshoot the device PTS/synchronization re-anchoring.

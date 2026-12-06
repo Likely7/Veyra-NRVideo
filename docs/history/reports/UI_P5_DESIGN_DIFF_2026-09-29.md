@@ -1,146 +1,146 @@
-# P5 设计稿逐屏对照差异清单（2026-09-29）
+# P5 design draft screen-by-screen comparison list of differences (2026-09-29)
 
-对照：设计稿 `prototypes/ui-redesign-2026-09-25`（17 屏，headless Edge 渲染最终态）与候选 `tests/design-gap-20260929/candidate-final2`（EXE `65f86c3a…1e95`，副本运行，静音，不查询采集卡）。同状态截图与左右对照图在 `E:/项目/Veyra/tests/p5-compare-20260929/`（`ref/` 设计稿、`cur/` 当前、`pair/` 对照、`verify*/` 真实屏幕复核）。用户决定：不要求 100% 还原，现有功能不删；本清单供逐项决定改或不改。未改任何产品代码。
+Compare: Design draft `prototypes/ui-redesign-2026-09-25`(17 screens, headless Edge rendering final state) and candidates `tests/design-gap-20260929/candidate-final2` (EXE `65f86c3a…1e95`, the copy is running, silent, and does not query the capture card). The screenshots of the same status and the left and right comparison pictures are at `E:/项目/Veyra/tests/p5-compare-20260929/` (`ref/` design draft,`cur/` current,`pair/` comparison,`verify*/` Real screen review). User decision: 100% restoration is not required, and existing functions will not be deleted; this list is for decision-making on an item-by-item basis whether to change or not. No product codes have been changed.
 
-## 一、实际 bug（真实屏幕截图复核）
+## 1. Actual bug (review with real screenshots)
 
-| 编号 | 问题 | 证据/原因 |
+| serial number | question | Evidence/reason |
 |---|---|---|
-| X1 | 有视频时字幕设置、另存为预设、采集卡、PS5、屏幕捕获 5 个弹窗被画面盖住（极简模式打开字幕设置整窗看不到；专业页另存预设被挡大半） | `verify2/` 真实屏幕截图；这 5 个弹窗各自设了 `objectName`，覆盖了视频挖洞用的 `"videoCover"` 标记，`main.cpp` 找不到就不挖洞（日志无 `SetWindowRgn`）。音频、管理预设未覆盖，正常 |
-| X2 | 补帧页“补帧方式”显示成原始 id `dlss` | `ProPage.qml` `value: veyra.fgBackendName` 未换成标签 |
-| X3 | 切换到节点确认框仍写“首次进入节点配置会复制当前列表”，与上一轮“节点默认为空”不符 | `ProPage.qml` switchDialog 文案 |
-| X4 | 离开极简模式后窗口高度停在影片比例（如 1280×720）；设计稿离开极简会恢复原高度 | 截图尺寸；`core.js` 离开 min 时清除高度 |
-| X5 | 导出页当前文件缩略图取片尾最后一帧，常为黑帧 | `ExportPage.qml` 取 `duration` 处 |
-| X6 | （待复核）2.39 影片窗口模式截图中字幕与播放条重叠 | 可能只是播放条刚弹出、字幕尚未上移 |
+| X1 | When there is a video, the 5 pop-up windows of subtitle settings, save as preset, capture card, PS5, and screen capture are covered by the screen (the entire window of subtitle settings cannot be seen when opened in minimalist mode; most of the professional page save preset is blocked) | `verify2/` Real screenshots; each of these 5 pop-up windows has its own `objectName`, covering the video for digging holes `"videoCover"` mark,`main.cpp` If you can’t find it, don’t dig a hole (no logs) `SetWindowRgn`). Audio and management presets are not covered, normal |
+| X2 | The frame generation page "frame generation mode" displays the original id `dlss` | `ProPage.qml` `value: veyra.fgBackendName` Not changed to label |
+| X3 | Switching to the node confirmation box still says "Entering the node configuration for the first time will copy the current list", which is inconsistent with the previous round of "Nodes are empty by default" | `ProPage.qml` switchDialog copywriting |
+| X4 | After leaving the minimalist mode, the window height stops at the video ratio (such as 1280×720); the design draft will return to the original height after leaving the minimalist mode. | Screenshot size;`core.js` Clear altitude when leaving min |
+| X5 | The thumbnail of the current file on the export page takes the last frame of the ending, which is usually a black frame. | `ExportPage.qml` Pick `duration` at |
+| X6 | (To be reviewed) 2.39 Subtitles overlap with the playback bar in the video window mode screenshot | It may be that the play bar has just popped up and the subtitles have not moved up yet. |
 
-## 二、外观/结构差异（设计稿有，当前不同）
+## 2. Differences in appearance/structure (there is one in the design draft, but it is different now)
 
-| 编号 | 页面 | 差异 |
+| serial number | page | difference |
 |---|---|---|
-| H1 | 首页 | 片源卡副标题为固定文案（“HDMI 采集设备”“局域网串流”）；设计稿显示上次设备名、已保存主机数 |
-| M1 | 极简播放条 | 左侧封面为黑块；设计稿是影片画面缩略图 |
-| M2 | 极简播放条 | 播放条半透明，伸出窗口下方的部分透出桌面；设计稿深色不透明 |
-| M3 | 极简播放条 | 音量条填充为橙色；设计稿白色 |
-| M4 | 极简播放条 | 进度条无缓冲段（设计稿有浅灰缓冲段） |
-| D1 | 采集卡弹窗 | 缺顶部实时预览与信号状态行（“信号正常 · 1920×1080 · 59.94 fps · YUY2”）；刷新为文字按钮（设计稿图标）；缺底部提示“关闭其他占用同一采集卡的软件”；主按钮无图标 |
-| D2 | PS5 弹窗 | 设计稿为主机卡片（名称/IP/配对状态/“已保存”标签/唤醒/删除图标）+ 整行“查找局域网主机”；分辨率为分段、码率为滑条；底部“外网串流暂未实现”。当前为下拉 + 文字按钮 |
-| D3 | 屏幕捕获弹窗 | 设计稿为窗口/显示器缩略图网格点选；当前为下拉列表 |
-| D4 | 字幕设置 | 缺顶部实时预览（示例字幕叠在画面上）；延时为 − 数值 + 步进器（当前四个文字按钮）；缺“恢复默认” |
-| D5 | 另存为预设 | 设计稿名称在最上方，并逐条列出将保存的效果及参数；当前按效果链/色彩/补帧/声音开关勾选、名称在下方 |
-| D6 | 切换到节点确认 | 设计稿为“列表模式 / 节点模式”两张对比卡 + 三条要点；当前纯文字 |
-| D7 | 管理预设 | 设计稿行尾为图标按钮、“启动默认”橙色标签、页签旁导入/导出；当前文字按钮 |
-| D8 | 所有弹窗 | 遮罩不压暗视频画面（原生视频窗口限制）；设计稿整页压暗 |
-| P1 | 专业页顶栏 | 片源按钮只写“片源”，设计稿“采集卡 · 设备名 ▾”；格式标签设计稿“1080p60 · YUY2 · BT.709”；列表/节点、预设按钮缺图标 |
-| P2 | 专业页视频下方 | 设计稿“源 1080p60 / 输出 3840×2160 / 2X”带文字标签与橙色倍率；当前两个无标签分辨率 |
-| P3 | 专业·画质 | 设计稿多层 NR 为一个“NR 画面增强 · N 层”父卡内嵌各层；当前每层独立卡片 |
-| P4 | 专业·补帧 | 设计稿不显示“处理顺序”块，补帧为一张带开关的总卡（“始终在所有画质效果之后”），下分“光流·运动估算”“显示同步与输出上限”两个可折叠小组；当前平铺 |
-| P5 | 专业·色彩 | 设计稿顶部卡片含工具图标与“按住看原图”按钮样式、“一键还原”；当前“按住看原图”是纯文字行。明暗类滑条设计稿从中间向两侧填色 |
-| E1 | 导出 | 设计稿左栏为带缩略图与进度条的队列列表；当前仅当前文件 + 图片入口 |
-| E2 | 导出 | 输出设置里分辨率、音轨等行的说明被挤成 3–4 行（标签列过窄） |
-| E3 | 导出 | 设计稿有“类型 视频/图片”分段、保存路径输入框 + 文件夹图标、底部“预计耗时 + 大小”、开始导出按钮带图标 |
-| E4 | 导出 | 设计稿分屏时左右角标“原画 / 增强后（预览）” |
-| S1 | 设置 | 左侧导航设计稿带图标 |
-| S2 | 设置 | 强调色设计稿为色块圆点；默认页面为分段；语言为下拉 |
-| S3 | 设置 | 设计稿内容卡片限宽约 560px；当前铺满 |
-| N1 | 节点 | 设计稿卡片头按类型着色（调色橄榄、超分蓝、NR 橙棕、HDR 琥珀、补帧绿）；当前深色头 + 小色点 |
-| N2 | 节点 | 设计稿调色节点为折叠分组列表（亮 6 项、颜色 4 项…）；当前把整个调色面板展开在节点里，很长 |
-| N3 | 节点 | 设计稿顶栏有片源下拉与“节点预设”下拉；当前为播放按钮 + 返回列表（预设在底部工具栏） |
-| K1 | 顶部 dock | 高度与收起距离与设计稿不同（原 VA07）；当前多出最小化/最大化/关闭（无边框窗口需要，保留） |
+| H1 | front page | The subtitle of the source card is fixed copy ("HDMI capture device" "LAN streaming"); the design draft displays the last device name and the number of saved hosts. |
+| M1 | Minimalist play bar | The cover on the left is a black block; the design draft is a thumbnail of the video screen |
+| M2 | Minimalist play bar | The playback bar is semi-transparent, and the part extending below the window reveals through the desktop; the design draft is dark and opaque |
+| M3 | Minimalist play bar | The volume bar is filled with orange; the design draft is white |
+| M4 | Minimalist play bar | The progress bar has no buffer section (the design draft has a light gray buffer section) |
+| D1 | capture card pop-up window | The real-time preview and signal status line at the top are missing ("Signal normal · 1920×1080 · 59.94 fps · YUY2"); refresh is a text button (design draft icon); the bottom prompt "Close other software occupying the same capture card" is missing; the main button has no icon |
+| D2 | PS5 pop-up window | The design draft is the host card (name/IP/pairing status/"saved" label/wake/delete icon) + the entire line "Find LAN host"; the resolution is segmented, and the bit rate slider; at the bottom "External network streaming has not been implemented yet". Currently drop-down + text button |
+| D3 | Screen capture popup | The design draft is a window/monitor thumbnail grid click; currently a drop-down list |
+| D4 | Subtitle settings | The top real-time preview is missing (the sample subtitles are superimposed on the screen); the delay is − value + stepper (the current four text buttons); the "restore default" is missing |
+| D5 | Save as default | The name of the design draft is at the top, and the effects and parameters to be saved are listed one by one; currently, press the effect chain/color/frame generation/sound switch to check, and the name is at the bottom |
+| D6 | Switch to node to confirm | The design draft is two comparison cards + three key points of "list mode/node mode"; currently it is pure text |
+| D7 | Manage presets | The end of the line of the design draft is the icon button, the "Start Default" orange label, and the import/export next to the tab; the current text button |
+| D8 | All pop-ups | The mask does not darken the video screen (limited by the native video window); the entire page of the design draft is darkened |
+| P1 | Professional top bar | The source button only says "film source", the design draft is "capture card · device name ▾"; the format label design draft is "1080p60 · YUY2 · BT.709"; the list/node and default buttons are missing icons |
+| P2 | Below the video on the professional page | Design draft "Source 1080p60 / Output 3840×2160 / 2X" with text label and orange magnification; currently two unlabeled resolutions |
+| P3 | Professional · image quality | The design draft multi-layer NR is a "NR picture enhancement · N layer" parent card with each layer embedded; currently each layer is an independent card |
+| P4 | Professional · frame generation | The design draft does not show the "Processing Order" block. The frame generation is a master card with a switch ("Always after all image quality effects"), which is divided into two foldable groups: "Optical Flow·Motion Estimation" and "Display Synchronization and Output Upper Limit"; currently tiled |
+| P5 | Professional·Color | The card at the top of the design draft contains tool icons, "press and hold to see the original image" button style, and "one-click restore"; currently "press and hold to see the original image" is a line of pure text. The design draft of the light and dark slider is filled with color from the middle to both sides. |
+| E1 | Export | The left column of the design draft is a queue list with thumbnails and progress bars; currently only the current file + image entry is available |
+| E2 | Export | The descriptions of the resolution, audio track, etc. rows in the output settings are squeezed into 3–4 rows (the label column is too narrow) |
+| E3 | Export | The design draft has a "Type Video/Picture" section, a save path input box + a folder icon, an "Estimated Time Elapsed + Size" at the bottom, and a Start Export button with an icon. |
+| E4 | Export | When the design draft is split-screen, the left and right corners are labeled "Original painting / Enhanced (preview)" |
+| S1 | Setting | Left navigation design draft with icons |
+| S2 | Setting | The accent color design draft is color block dots; the default page is segmentation; the language is drop-down |
+| S3 | Setting | The width limit of the design draft content card is about 560px; it is currently full |
+| N1 | node | Design draft card headers are colored by type (toned olive, super resolution blue, NR orange brown, HDR amber, frame generation green); current dark header + small color dot |
+| N2 | node | The color grading node of the design draft is a collapsed grouped list (6 bright items, 4 color items...); currently the entire color grading panel is expanded in the node, which is very long. |
+| N3 | node | The top bar of the design draft has a video source drop-down and a "node default" drop-down; currently it is the play button + return to the list (the default is in the bottom toolbar) |
+| K1 | top dock | The height and retracting distance are different from the design draft (original VA07); currently there are more minimize/maximize/close (required for borderless windows, retained) |
 
-## 三、动效（对照 M01–M42）
+## 3. Motion effects (compare M01–M42)
 
-已有且大体一致：M01–M26（dock、页面进出、按钮、开关、分段、滑块、菜单、弹窗、首页、极简窗口/画面展开/播放条）、M28/M29（参数卡展开与箭头）、M34（节点落位）、M36（右键菜单）、M40（节点页耗时条）、M42（toast）。
+Existing and generally consistent: M01–M26 (dock, page entry and exit, buttons, switches, segments, sliders, menus, pop-up windows, home page, minimalist window/screen expansion/play bar), M28/M29 (parameter card expansion and arrows), M34 (node placement), M36 (right-click menu), M40 (node page time-consuming bar), M42 (toast).
 
-| 编号 | 动效 | 差异 |
+| serial number | animation | difference |
 |---|---|---|
-| A27 | GPU 耗时条出现 | 设计稿 800 ms 逐条错峰；当前 600 ms 同时 |
-| A30 | 参数卡新增/删除 | 缺缩放淡入/淡出（仅有定位闪烁） |
-| A31 | 切换页签 | 缺内容逐项错峰浮现（原 VA06） |
-| A32 | 切换设置分区 | 缺内容逐项浮现（原 VA06） |
-| A33 | 节点新增/删除 | 缺缩放动画 |
-| A37 | 混色器色块选中 | 尺寸/圆角/缩放参数不同（原 VA05） |
-| A38 | 加载转圈图标 | 缺（查询设备、查找主机时只有文字） |
-| A39 | 音频轨道均衡条 | 缺活动音轨的跳动小条 |
-| A41 | 删除预设 | 缺行收拢动画 |
+| A27 | GPU elapsed time bar appears | The design draft 800 ms staggers peaks one by one; the current 600 ms simultaneously |
+| A30 | Add/delete parameter card | Missing zoom fade in/out (only positioning flash) |
+| A31 | Switch tab | Missing content appears one by one at staggered peaks (original VA06) |
+| A32 | Switch settings partition | Missing content appears one by one (original VA06) |
+| A33 | Node addition/deletion | Missing zoom animation |
+| A37 | Mixer color block selected | Different size/fillet/scale parameters (original VA05) |
+| A38 | Loading circle icon | Missing (only text when querying devices and searching for hosts) |
+| A39 | audio track equalizer bar | Bounce bar missing active audio track |
+| A41 | Delete preset | Missing row collapse animation |
 
-## 四、用户决定（2026-09-29）
+## 4. User decision (2026-09-29)
 
-原话：“X全修，H1就现在这样好了，M1要看影片有没有缩略图封面这种，有就显示没有就继续保持黑色，M2M3M4都不要。D1要 D2D3不要 D4要 D5要 D6要 D7要同时不要有默认预设，全部删除 D8不要  P1 P2 P3 P4 P5 全要 E全要  S全要  N全要  动效全要  开始写方案吧，然后全部干掉”
+Original words: "X is fully repaired, H1 is as good as it is now, M1 needs to see if the movie has a thumbnail cover, and if it is displayed, keep it black, M2M3M4 is not required. D1 is required, D2D3 is not required, D4 is required, D5 is required, D6 is required, D7 is required, do not have default presets at the same time, delete them all, D8 is required, P1, P2 P3, P4, P5, all, E, all, S, all, N, all motion effects, start writing the plan, and then kill them all."
 
-| 做 | 不做 |
+| Do | Don't do it |
 |---|---|
-| X1–X6、M1、D1、D4、D5、D6、D7（并删除全部内置预设）、P1–P5、E1–E4、S1–S3、N1–N3、A27/A30/A31/A32/A33/A37/A38/A39/A41 | H1、M2、M3、M4、D2、D3、D8、K1（未圈） |
+| X1–X6, M1, D1, D4, D5, D6, D7 (and delete all built-in presets), P1–P5, E1–E4, S1–S3, N1–N3, A27/A30/A31/A32/A33/A37/A38/A39/A41 | H1, M2, M3, M4, D2, D3, D8, K1 (not circled) |
 
-“不要有默认预设，全部删除”按“删除 原画/流畅/均衡/极致 四个内置预设”执行；用户自建预设与“设为启动默认”保留。
+"Do not have default presets, delete them all" and press "Delete the four built-in presets of Original Painting/Smooth/Balanced/Extreme" to execute; user-created presets and "Set as startup default" are retained.
 
-## 五、方案
+## 5. Plan
 
-**X 类（bug）**
-- X1：`DLayer`/`VConfirm`/`VMenu` 增加 `property bool videoCover: true`，`main.cpp collectCovers` 改为按该属性（兼容旧 objectName）识别，弹窗各自的 objectName 保留给测试。
-- X2：补帧方式下拉显示所选项的中文标签。X3：确认框文案改为“首次进入节点配置为空白画布”。
-- X4：进入极简前记住窗口高度，离开极简（非全屏/最大化）恢复。
-- X5：先实测（缩略图排在 13 张胶片之后异步加载）；若只是加载顺序，当前项缩略图改为先请求、胶片延后。
-- X6：窗口模式 2.39 片复核字幕与播放条；若重叠，字幕抬升改为按播放条实际压入画面的高度。
+**X class (bug)**
+- X1: `DLayer`/`VConfirm`/`VMenu` Increase `property bool videoCover: true`, `main.cpp collectCovers` Instead, they are identified by this attribute (compatible with the old objectName), and the respective objectNames of the pop-up windows are reserved for testing.
+- X2: The frame generation mode pulls down to display the Chinese label of the selected item. X3: The text of the confirmation box is changed to "The first time you enter the node configuration is a blank canvas."
+- X4: Remember the window height before entering minimalism, and restore it when leaving minimalism (non-full screen/maximized).
+- X5: Actual measurement first (thumbnails are loaded asynchronously after 13 films); if it is just the loading order, the thumbnail of the current item is requested first and the film is delayed.
+- X6: Window Mode 2.39 Check subtitles and playbar; if they overlap, the subtitles will be raised according to the actual height of the playbar pressed into the screen.
 
-**M1**：缩略图服务新增封面：读取文件的附图（MP4 `attached_pic`、MKV 图片附件），有则播放条左侧显示，没有保持黑色。
+**M1**: New cover for thumbnail service: read the attached picture of the file (MP4 `attached_pic`, MKV picture attachment), the left side of the play bar is displayed and does not remain black.
 
-**弹窗**
-- D1 采集卡：顶部预览区（有画面时每 2 秒用现有截帧存一张小预览图；无画面时为黑底提示）+ 信号状态行（信号正常/恢复中/未连接 · 分辨率 · fps · 格式）；刷新改为图标按钮；底部提示“关闭其他占用同一采集卡的软件”；主按钮加播放图标。
-- D4 字幕：顶部实时预览（当前画面缩略图或暗色底 + 示例字幕，随字号/字体/描边/背景条/底部距离实时变化）；延时改为 − 数值 + 步进器（±50 ms，Shift ±1 s，数值可直接输入）；增加“恢复默认”。
-- D5 另存预设：名称置顶并实时提示重名/空名；中间按设计稿逐条列出将保存的效果及参数（绿点 = 启用，灰 = 已关闭）；下方“选项”保留现有的效果链/色彩/补帧/声音勾选与“保存后设为启动默认”。
-- D6 切换确认：列表模式 / 节点模式两张对比卡 + 三条要点；切回列表同样改为要点列表。
-- D7 管理预设：行内图标按钮（设为启动默认/复制/删除）、“启动默认”橙色标签、页签旁导入/导出；删除行收拢动画。删除四个内置预设：`PresetLibrary` 增加“不含内置预设”开关，仅新界面使用（旧 Win32 行为不变），载入时移除旧文件中带内置标记的条目，启动默认指向内置时清空。导入/导出：`PresetLibrary` 增加单个预设导出为文件、从文件导入（重名自动加后缀）。
+**Pop-up**
+- D1 capture card: Top preview area (when there is a picture, save a small preview image every 2 seconds with the existing screenshot; when there is no picture, it is a black background prompt) + signal status line (signal normal/recovering/not connected · resolution · fps · format); refresh is changed to an icon button; the bottom prompts "Close other software occupying the same capture card"; the main button adds a play icon.
+- D4 subtitles: top real-time preview (current picture thumbnail or dark background + sample subtitles, changes in real time with font size/font/stroke/background bar/bottom distance); delay changed to − value + stepper (±50 ms, Shift ±1 s, value can be entered directly); added "restore default".
+- D5 Save Preset: The name is on the top and a real-time prompt of duplicate/empty name is given; the effects and parameters to be saved are listed one by one according to the design draft in the middle (green dot = enabled, gray = turned off); the "options" below retain the existing effect chain/color/frame generation/sound check and "set as startup default after saving".
+- D6 switching confirmation: two comparison cards + three key points in list mode/node mode; switching back to the list is also changed to a key point list.
+- D7 management presets: in-row icon button (set as startup default/copy/delete), "start default" orange label, import/export next to the tab; delete row collapse animation. Remove four built-in presets:`PresetLibrary` Added "Exclude built-in defaults" switch, only used by the new interface (old Win32 behavior remains unchanged), removes entries with built-in tags in old files when loading, and clears when starting the default to point to built-in. Import/Export:`PresetLibrary` Added the ability to export a single preset to a file and import from a file (the same name will automatically add a suffix).
 
-**专业页**
-- P1 顶栏：片源按钮显示“文件名 / 采集卡 · 设备名 / PS5 / 屏幕 · 目标”+ 下拉箭头；格式标签显示“1080p60 · 格式 · 色彩”；列表/节点与预设按钮加图标。
-- P2 视频下方：“源 1080p60”“输出 3840×2160”带文字标签，补帧开启时橙色倍率标签（关闭显示“补帧关”）。
-- P3 NR：一张“NR 画面增强 · N 层依次处理”父卡（层数指示条），各层卡片嵌入其中，“添加 NR 层”在卡内。
-- P4 补帧页：去掉“处理顺序”块；补帧总卡（开关 + “始终在所有画质效果之后”）；“光流 · 运动估算”“显示同步与输出上限”两个可折叠小组（带项数）。
-- P5 色彩页：顶部卡片含撤销/重做/复制/粘贴图标（bridge 新增调色历史与剪贴板，拖动滑条合并为一步）、“按住看原图”按钮样式、“一键还原”；中心型滑条从中点向两侧填色。
+**Professional page**
+- P1 top bar: The source button displays "File name / capture card · Device name / PS5 / Screen · Target" + drop-down arrow; the format label displays "1080p60 · Format · Color"; the list/node and preset buttons add icons.
+- Below the P2 video: "Source 1080p60" "Output 3840×2160" with text labels, orange magnification labels when frame generation is on ("frame generation off" is displayed when it is off).
+- P3 NR: A parent card (layer indicator bar) with "NR picture enhancement·N layers processed in sequence", each layer of cards is embedded in it, and "Add NR layer" is in the card.
+- P4 frame generation page: Remove the "Processing Order" block; frame generation master card (switch + "Always after all image quality effects"); "Optical Flow·Motion Estimation" and "Display Synchronization and Output Upper Limit" two collapsible groups (with number of items).
+- P5 color page: The top card contains undo/redo/copy/paste icons (bridge adds color history and clipboard, and drags the slider to merge into one step), "press and hold to see the original image" button style, and "one-click restore"; the center slider fills color from the midpoint to both sides.
 
-**导出**
-- E1 左栏改为队列列表：每项缩略图（当前文件用播放源，其他文件用缩略图服务按路径解码）、名称、格式/时长、状态与进度条（bridge 按输出路径跟踪队列项）。
-- E2 输出设置行的标签列加宽、说明换行不再挤成多行。
-- E3 “视频 / 图片”类型切换；保存路径显示为输入框样式 + 文件夹图标；底部“预计耗时 · 大小”（导出中按进度推算，开始前只显示大小）；开始导出按钮加图标。
-- E4 分屏对比时左右角标“原画 / 增强后（预览）”。
+**Export**
+- The left column of E1 is changed to a queue list: each thumbnail (the current file uses the playback source, other files use the thumbnail service to decode by path), name, format/duration, status and progress bar (bridge tracks queue items according to the output path).
+- The label column of the E2 output setting line is widened, and the description line wrap is no longer squeezed into multiple lines.
+- E3 "Video/Picture" type switch; the save path is displayed as an input box style + a folder icon; the "Estimated time consumption and size" at the bottom (calculated according to the progress during export, only the size is displayed before starting); an icon is added to the start export button.
+- The left and right corners of the E4 split-screen comparison are marked "Original painting/After enhancement (preview)".
 
-**设置**：S1 导航图标；S2 强调色色块、默认页面分段、语言下拉（仅简体中文）；S3 内容限宽 720px。
+**Settings**: S1 navigation icon; S2 accent color block, default page segmentation, language drop-down (Simplified Chinese only); S3 content limit 720px.
 
-**节点**：N1 卡片头按类型着色（调色 #E0C341、超分 #4F7BFF、NR #FF8A3D、保护 #8A8A96、HDR #FFB547、补帧 #3DDC84，渐变）；N2 调色节点改为可折叠分组列表（亮 6 项…，点开组内调参）；N3 顶栏加片源下拉、列表/节点分段、节点预设下拉（保留播放按钮）。
+**Node**: N1 card head is colored by type (color #E0C341, super resolution #4F7BFF, NR #FF8A3D, protection #8A8A96, HDR #FFB547, frame generation #3DDC84, gradient); N2 color correction node is changed to a collapsible group list (6 items are highlighted..., click on the parameter adjustment within the group); N3 Add source drop-down, list/node segmentation, and node preset drop-down to the top bar (retain the play button).
 
-**动效**：A27 GPU 条逐条错峰 800 ms；A30 参数卡新增弹出（scale .85/y-8，600 ms spring）与删除（scale .9，300 ms）；A31 页签内容逐项浮现（460 ms，每项 30 ms，y10）；A32 设置分区逐项浮现（480 ms，每项 40 ms，y12）；A33 节点新增（scale .6，600 ms）/删除（scale .7）；A37 混色器色块 22px、圆角 7、选中 1.08、400 ms spring；A38 新增转圈组件（查询设备、查找主机、导出准备中等忙碌状态）；A39 音轨均衡条（选中且播放时跳动）；A41 预设删除收拢。减少动画开启时全部跳到终态。
+**Animation effect**: A27 GPU bar-by-bar peak stagger of 800 ms; A30 parameter card new pop-up (scale.85/y-8, 600 ms spring) and deletion (scale.9, 300 ms); A31 tab content appears one by one (460 ms, 30 ms for each item, y10); A32 setting partition appears one by one (480 ms, 40 for each item) ms, y12); A33 node added (scale.6, 600 ms)/deleted (scale.7); A37 mixer color block 22px, rounded corner 7, selected 1.08, 400 ms spring; A38 added circle component (querying device, finding host, export preparation, medium busy state); A39 audio track balance bar (selected and jumping during playback); A41 preset deletion and shrinking. When the reduction animation is turned on, all jump to the final state.
 
-**验收**：构建；真实鼠标键盘交互测试覆盖每项；真实屏幕截图复核 X1/X6 与视觉项；重启保持（预设删除、导入导出）；既有回归全套。静音，不打开/查询采集卡（D1 用文件源验证预览与状态行），不连接 PS5。
+**Acceptance**: Build; real mouse and keyboard interaction test covers every item; real screenshot review X1/X6 and visual items; restart retention (preset deletion, import and export); full set of existing regressions. Mute, do not open/query capture card (D1 uses file source to verify preview and status line), do not connect to PS5.
 
-## 六、结果（2026-09-29，同一候选 `E:/项目/Veyra/tests/p5-fix-20260929/candidate-final`，EXE SHA256 `a553e995ecdbfbb07391747db6f03c9d7ad559f951f70a222b99f774b737b93d`，QML 与源码一致）
+## 6. Results (2026-09-29, the same candidate `E:/项目/Veyra/tests/p5-fix-20260929/candidate-final`, EXE SHA256 `a553e995ecdbfbb07391747db6f03c9d7ad559f951f70a222b99f774b737b93d`, QML is consistent with the source code)
 
-新增真实鼠标键盘交互测试 `tests/p5-fix-20260929/p5t`（29 项，带真实动效、不加 `--reduced-motion`）全部通过；截图对照在 `tests/p5-fix-20260929/final-pair/`（左设计稿、右当前）。
+Added real mouse and keyboard interaction test `tests/p5-fix-20260929/p5t`(29 items, with real animation effects, without `--reduced-motion`) all passed; screenshots are at `tests/p5-fix-20260929/final-pair/`(Design draft on the left, current version on the right).
 
-| 项 | 结果 |
+| item | result |
 |---|---|
-| X1 | 修复：弹窗改用 `videoCover` 属性标记，`main.cpp` 按属性挖洞。实测极简模式字幕设置、专业页另存预设打开时都有 `SetWindowRgn covers=2`，截图中弹窗在画面之上 |
-| X2 | 补帧方式显示“DLSS 帧生成” |
-| X3 | 确认框改为“首次进入为空白画布，之后保留上次的节点链” |
-| X4 | 极简 720 px → 专业恢复 800 px |
-| X5 | 不是 bug：缩略图取的是 10% 处而非片尾；首轮截图时它排在 13 张胶片后面异步加载，稍后即显示（队列行缩略图已测为 Ready） |
-| X6 | 不是 bug：测试片的字幕是烧录在画面里的，播放条压住画面下沿本就如此；外挂字幕按窗口像素抬高 56 px，高于播放条压入的 46 px |
-| M1 | MP4 封面（PNG）、MKV 图片附件（MJPEG）显示，无封面文件保持黑色。自带 FFmpeg 没有 PNG 解码器，PNG 封面改由 Qt 解码 |
-| D1 | 预览区 + 信号状态行（信号正常 / 恢复中 / 未连接 · 分辨率 · fps · 格式）+ 图标刷新（查询时转圈）+ 底部提示 + 主按钮图标。预览图只用引擎已有的会话首帧，不做周期截帧（截帧在渲染线程读回+编码 PNG，会拖慢实时采集）；实时采集时多数情况显示“画面在主窗口播放”。未连采集卡实测 |
-| D4 | 实时预览（当前画面缩略图 + 当前字幕或示例句，随字号/字体/描边/背景条/底部距离变化）、− 数值 + 步进器、恢复默认 |
-| D5 | 名称置顶 + 实时提示（空名/可以保存/重名）、逐条效果清单（绿点/已关闭）、选项（包含效果链/色彩/补帧/声音、保存后设为启动默认） |
-| D6 | 列表/节点两张对比卡 + 三条要点；切回列表同样是要点 |
-| D7 | 图标按钮（设为启动默认/复制/删除）、启动默认橙色标签、导入/导出（.vpreset）；删除行动画；四个内置预设已从新界面删除（旧文件里的内置条目载入时丢弃，启动默认指向内置时清空） |
-| P1/P2 | 片源按钮显示文件名/设备名 + 下拉箭头；格式标签“1080p60 · SDR”（采集卡含像素格式）；视频下方“源 / 输出 / 倍率或补帧关” |
-| P3 | NR 总卡（层数指示条、实验标签）内嵌各层卡片（编号、复制/恢复默认/删除菜单）与添加按钮 |
-| P4 | 补帧页去掉处理顺序块；补帧总卡 + “光流 · 运动估算”“显示同步与输出上限”两组 |
-| P5 | 调色顶部卡片：撤销/重做/复制/粘贴（bridge 新增调色历史，拖滑条合为一步）、按住看原图按钮、一键还原；中心滑条双向填色原本已有 |
-| E1–E4 | 队列列表（缩略图、状态、进度，按输出路径跟踪）；输出设置说明改到行下；视频/图片类型、路径输入框、预计耗时/大小、按钮图标；分屏角标 |
-| S1–S3 | 导航图标、强调色色块、默认页面分段、语言下拉、内容限宽 720 |
-| N1–N3 | 节点头按类型着色；调色节点折叠为分组（N 项）；顶栏片源/列表节点分段/节点预设 |
-| 动效 | A30/A31/A32/A33/A39/A41 实测动画中途取样（透明度或缩放 < 1，结束回 1）；A38 转圈组件实测转动（接在采集卡查询、PS5 查找的忙碌状态，测试不触发这两者）；A27 页面显示时重新错峰（本机无增强时耗时条为 0，只核对了触发）；A37 原已一致 |
+| X1 | Fix: Pop-up windows are used instead `videoCover` attribute tag,`main.cpp` Dig holes by attributes. Measured minimalist mode subtitle settings and professional page save presets are available when opened. `SetWindowRgn covers=2`, the pop-up window in the screenshot is above the screen |
+| X2 | The frame generation mode displays "DLSS frame generation" |
+| X3 | Change the confirmation box to "The first entry is a blank canvas, and the last node chain will be retained thereafter" |
+| X4 | Minimalist 720 px → Professional Restoration 800 px |
+| X5 | Not a bug: the thumbnail is taken from the 10% position instead of the end of the film; in the first round of screenshots, it is loaded asynchronously after 13 films and will be displayed later (the queue row thumbnail has been tested as Ready) |
+| X6 | It’s not a bug: the subtitles of the test film are burned into the screen, and the play bar presses the lower edge of the screen. The external subtitles are raised 56 px according to the window pixels, which is higher than the 46 px pressed by the play bar. |
+| M1 | MP4 cover (PNG), MKV image attachment (MJPEG) are displayed, and files without cover remain black. The built-in FFmpeg does not have a PNG decoder, and the PNG cover is decoded by Qt instead. |
+| D1 | Preview area + signal status line (signal normal/recovering/not connected · resolution · fps · format) + icon refresh (circle when querying) + bottom prompt + main button icon. The preview image only uses the first frame of the existing session of the engine, and does not perform periodic frame capture (the frame capture is read back in the rendering thread + encoded PNG, which will slow down the real-time capture); in most cases during real-time capture, "the picture is played in the main window". Actual measurement without capture card connected |
+| D4 | Real-time preview (current screen thumbnail + current subtitles or sample sentences, changes with font size/font/stroke/background bar/bottom distance), − value + stepper, restore to default |
+| D5 | Name on top + real-time prompt (empty name/can be saved/duplicate name), item-by-item effect list (green dot/closed), options (including effect chain/color/frame generation/sound, set as startup default after saving) |
+| D6 | Two comparison cards of list/node + three key points; switching back to the list is also the key point |
+| D7 | Icon button (set as startup default/copy/delete), startup default orange label, import/export (.vpreset); delete action animation; four built-in presets have been deleted from the new interface (built-in entries in old files are discarded when loading, and startup defaults are cleared when pointing to built-in) |
+| P1/P2 | The source button displays the file name/device name + drop-down arrow; the format label is "1080p60 · SDR" (capture card includes pixel format); below the video is "source/output/magnification or frame generation off" |
+| P3 | The NR master card (layer indicator bar, experiment label) has embedded cards for each layer (numbering, copy/restore default/delete menu) and add button |
+| P4 | The frame generation page removes the processing sequence block; frame generation total card + "optical flow·motion estimation" and "display synchronization and output upper limit" two groups |
+| P5 | Color grading top card: undo/redo/copy/paste (bridge adds color grading history, drag the slider to combine it into one step), press and hold the view original image button, and restore with one click; the two-way color filling of the center slider already exists |
+| E1–E4 | Queue list (thumbnail, status, progress, tracked by output path); output setting instructions changed to the bottom of the line; video/picture type, path input box, estimated time consumption/size, button icon; split screen corner mark |
+| S1–S3 | Navigation icons, accent color blocks, default page segmentation, language drop-down, content limitation 720 |
+| N1–N3 | Node heads are colored by type; coloring nodes are collapsed into groups (N items); top bar source/list node segments/node presets |
+| animation | A30/A31/A32/A33/A39/A41 The actual measured animation is sampled midway (transparency or zoom < 1, and returns to 1 when it ends); A38 The measured rotation of the circle component (connected to the busy state of capture card query and PS5 search, the test does not trigger both); A27 page display peaks again (the time consumption bar is 0 when there is no enhancement on this machine, only the trigger is checked); A37 was originally consistent |
 
-**顺带发现并修复**：所有弹窗高度公式少算 24 px（页眉页脚各 16 px 边距），内容少时最后一行被藏在滚动里（管理预设空列表时看不到“还没有预设”）。
+**Discovered and fixed by the way**: All pop-up window height formulas are undercalculated by 24 px (header and footer each have 16 px margins), and the last line is hidden in the scroll when the content is small ("No presets yet" cannot be seen when managing the empty preset list).
 
-**既有测试的适配（原文件不改，适配副本在 `tests/p5-fix-20260929/`）**：gt（另存对话框变长，先滚动再点“保存后设为启动默认”；按钮名“保存预设”）、tf（“添加 NR 层”新文案）、a32 nodeedit（调色节点分组默认折叠，先展开“亮”）。组件测试 `tst_components.qml` 的 NR 卡标题断言随“NR 层 N”更新（基线 h）。
+**Adaptation of existing tests (the original file remains unchanged, the adaptation copy is in `tests/p5-fix-20260929/`) **: gt (the save dialog box becomes longer, scroll first and then click "Save and set as startup default"; button name is "Save Preset"), tf (new copy of "Add NR layer"), a32 nodeedit (the coloring node group is collapsed by default, expand "Light" first). Component testing `tst_components.qml` The NR card header assertion is updated with "NR layer N" (baseline h).
 
-**同一候选全部通过**：单测（含新增 PresetLibrary 无内置/导入导出 10 项）、smoke、组件 21/21、离线/实播回归、tier23、nodeedit、gt/gt2/gt3、tf/tf2、17 屏巡检（不含采集卡）、P4-b/b-img/b-mf/c/f/g、p5t 29 项。未跑：P4-d 音频端点切换、P4-e 采集卡（避免干扰用户采集）；D1 未连采集卡实测。
+**All the same candidates passed**: single test (including 10 items of new PresetLibrary without built-in/import/export), smoke, component 21/21, offline/live broadcast regression, tier23, nodeedit, gt/gt2/gt3, tf/tf2, 17-screen inspection (excluding capture card), P4-b/b-img/b-mf/c/f/g, p5t 29 items. Not running: P4-d audio endpoint switching, P4-e capture card (to avoid interfering with user capture); D1 is not connected to the capture card for actual measurement.

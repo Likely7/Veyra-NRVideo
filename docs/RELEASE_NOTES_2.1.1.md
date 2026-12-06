@@ -1,84 +1,84 @@
-# Veyra 2.1.1 更新报告
+# Veyra 2.1.1 update report
 
-本版汇总2.1.0发布后Claude与Codex共同完成的功能和修复，重点是处理后录制、画面旋转、NR尺寸控制，以及采集、补帧、显示和界面链路。
+This version summarizes the functions and fixes completed by Claude and Codex after the release of 2.1.0. The focus is on post-processing recording, picture rotation, NR size control, as well as capture, frame generation, display and interface links.
 
-## 界面绘制与默认超分模型
+## Interface drawing and default super resolution model
 
-- 合入软件绘制设置：界面默认使用软件绘制，设置→兼容可切换软件/GPU绘制，重启后生效；视频解码、增强与呈现继续使用GPU。
-- 保留OBS和监控软件的自动兼容规则，设置页显示当前实际绘制方式及切换提示。
-- 默认超分模型调整为RTX视频超分（高质量）；首次启动仍保持效果关闭。已经保存的模型选择继续保留，AMD/Intel沿用可用的FSR默认项。
+- Incorporate software rendering settings: The interface uses software rendering by default, Settings → Compatible with switchable software/GPU rendering, it will take effect after restart; video decoding, enhancement and rendering continue to use the GPU.
+- The automatic compatibility rules of OBS and monitoring software are retained, and the settings page displays the current actual drawing method and switching prompts.
+- The default super resolution model is adjusted to RTX video super resolution (high quality); the first launch will keep the effect off. Model selections that have been saved will continue to be retained, and AMD/Intel will continue to use the available FSR defaults.
 
-## 录制处理后的画面与声音
+## Recorded and processed images and sounds
 
-- 新增处理后画面实时录制入口，支持开始倒计时、取消和停止保存；录制直接取播放器的处理结果。
-- 修复录制开始/停止的异步状态与资源释放，音视频工作队列有界，停止时正确收尾编码器和文件。
-- 修复录制与音频播放的生命周期衔接，保留播放器原有的声音状态。
+- A new entrance for real-time recording of processed images is added, which supports starting countdown, canceling and stopping saving; the recording directly takes the processing result of the player.
+- Fixed the asynchronous status and resource release of recording start/stop, the audio and video work queue is bounded, and the encoder and file are correctly ended when stopped.
+- Repair the life cycle connection between recording and audio playback, and retain the original sound state of the player.
 
-## 画面旋转与窗口适配
+## Screen rotation and window adaptation
 
-- 极简和专业模式增加旋转按钮，每次顺时针90°，全屏复用同一操作。
-- 播放预览、横竖比例、极简窗口尺寸及鼠标坐标随方向同步适配；切换模式、暂停和跳转保留方向。
-- 修正旋转后极简窗口反复恢复横屏比例的问题，按钮布局同步适配。
+- Minimalist and professional modes add a rotating button, turning it 90° clockwise each time, reusing the same operation in the full screen.
+- The playback preview, horizontal and vertical ratio, minimalist window size and mouse coordinates are adapted synchronously with the direction; switching modes, pausing and jumping retain the direction.
+- Fixed the problem of the minimalist window repeatedly returning to the horizontal screen ratio after rotation, and the button layout was adapted simultaneously.
 
-## NR手动比例与视频导出
+## NR manual scaling and video export
 
-- NR内部处理分辨率新增“手动”，25%–100%、1%步进，各层可独立调整，列表与节点共用。
-- 滑条松开后提交，支持键盘/数值输入、保存预设与会话，减少拖动时反复重建处理图。
-- 接入社区导出尺寸补丁，修复视频导出强制恢复原生NR尺寸的问题，固定档和手动百分比都按所选值执行。
-- NR内部尺寸与最终编码尺寸分别管理：以NVIDIA路径为例，4K视频选择1080p或50% NR，NR按1920×1080处理，最终仍按所选4K尺寸导出。
-- 修复多层尺寸与导出预设冻结，任务使用启动时的配置快照，播放界面的后续调整各自生效。
+- The internal processing resolution of NR has been added to "manual", 25%-100%, 1% step. Each layer can be adjusted independently, and the list and nodes are shared.
+- Submit after the slider is released, support keyboard/numeric input, save presets and sessions, and reduce repeated reconstruction of the processing map when dragging.
+- Access the community export size patch to fix the issue where video export is forced to restore the native NR size. Both fixed file and manual percentage are executed according to the selected value.
+- NR internal size and final encoding size are managed separately: taking the NVIDIA path as an example, select 1080p or 50% NR for 4K video, NR is processed as 1920×1080, and the final export is still at the selected 4K size.
+- Fixed multi-layer size and export preset freezing, tasks use the configuration snapshot at startup, and subsequent adjustments to the playback interface take effect.
 
-## 补帧、刷新率与HDR状态查询
+## Frame generation, refresh rate and HDR status query
 
-- 将刷新率/VRR驱动查询移出播放线程，修复该同步查询造成的周期性阻塞与调度错过期限。
-- 刷新率、VRR与HDR改为共享事件触发查询，按显示器缓存，合并重复请求，切屏和显示变更时更新。
-- 专业模式左下“信号”区统一显示刷新率、HDR和VRR，并提供手动刷新按钮。
-- 修复HDR图重建等待过期缓存的问题；已有缓存立即使用，后台更新，同时修正查询失败后的缓存恢复。
+- Move the refresh rate/VRR driver query out of the playback thread to fix the periodic blocking and scheduling missed deadlines caused by this synchronous query.
+- Refresh rate, VRR and HDR are changed to shared event-triggered queries, cached by monitor, duplicate requests merged, and updated when screen switching and display changes.
+- The "Signal" area in the lower left corner of professional mode displays the refresh rate, HDR and VRR in a unified manner, and provides a manual refresh button.
+- Fixed the problem of HDR image reconstruction waiting for expired cache; the existing cache is used immediately and updated in the background, and the cache recovery after query failure is corrected.
 
-## AMD增强与抗锯齿
+## AMD enhancements and anti-aliasing
 
-- 修复AMD关闭FSR超分后，处理状态仍可能重新启用超分的问题。
-- 修正AMD原生HDR内容启用NR时被初始化检查拒绝的路径。通过SDR线性代理进行NR，再将增强结果还原至原HDR基底，保留高光与颜色信息。
-- 调整列表模式抗锯齿顺序：启用NR时在NR组后执行AA，避免后续NR重建覆盖边缘处理。
+- Fixed an issue where after AMD turns off FSR super resolution, the processing status may still re-enable super resolution.
+- Fixed path being rejected by initialization check when NR is enabled for AMD native HDR content. NR is performed through SDR linear proxy, and then the enhancement result is restored to the original HDR base, retaining highlight and color information.
+- Adjust list mode anti-aliasing order: perform AA after NR group when NR is enabled to avoid subsequent NR reconstruction overwriting edge processing.
 
-## 采集接收与NR关闭生命周期
+## capture receives and NR closes the life cycle
 
-- 修复采集视频接收对缺少时间戳的预备样本返回失败的问题；合法缺时戳样本确认后跳过，后续有效样本继续按真实时间戳处理。
-- 增加限频的采集投递/时间戳诊断，便于核对输入状态。
-- 修正NR切换和关闭时的NVAPI模块生命周期，复用系统模块，避免逐图卸载造成的冲突；完善关闭阶段日志。
+- Fixed the problem of capture video reception failing to return prepared samples with missing timestamps; legitimate samples with missing timestamps will be skipped after confirmation, and subsequent valid samples will continue to be processed according to the real timestamps.
+- Add frequency-limited capture delivery/time stamp diagnostics to facilitate checking of input status.
+- Correct the NVAPI module life cycle when switching and closing NR, reuse system modules to avoid conflicts caused by image-by-image uninstallation; improve the shutdown phase log.
 
-## 菜单、截图、全屏与快捷键
+## Menu, screenshot, full screen and shortcut keys
 
-- 修复菜单和下拉框首次打开时文字位置跳动：打开前完成布局，保留原弹出动画。
-- 截图通知在实际保存完成后显示真实文件路径，HDR截图正确报告JXR格式。
-- 修复最大化→全屏→退出时的窗口尺寸恢复与极简布局跳变。
-- 修复播放列表与主窗口争抢Esc/Delete/Enter，统一全屏退出和控制条锁定的按键归属。
-- 同步简中、繁中、English和日本語界面说明与翻译。
+- Fix the text position jumping when the menu and drop-down box are opened for the first time: complete the layout before opening and retain the original pop-up animation.
+- Screenshot notifications show the real file path after the actual save is complete, and HDR screenshots correctly report JXR format.
+- Fixed the window size recovery and minimalist layout jump when maximizing → full screen → exiting.
+- Fixed the competition between the playlist and the main window for Esc/Delete/Enter, and unified the key ownership of full-screen exit and control bar lock.
+- Simultaneous interface description and translation in Simplified Chinese, Traditional Chinese, English and Japanese.
 
-## 下载与升级
+## Download and upgrade
 
-按实际使用的显卡下载NVIDIA或AMD完整包，运行`veyra_qml_ui.exe`。从2.1.0升级可选择以下方式，操作前先退出软件并备份用户数据：
+Download the NVIDIA or AMD complete package according to the actual graphics card used, and run`veyra_qml_ui.exe`. You can choose the following methods to upgrade from 2.1.0. Exit the software and back up user data before operation:
 
-- **原地覆盖**：将同显卡类型新包内的文件覆盖到旧版EXE所在目录，保留原数据文件夹，继续使用原设置。解压时确认文件放进原程序目录，而非额外套一层新目录。
-- **同电脑换目录**：在旧版打开“设置→关于→用户数据→打开目录”，退出软件后，将整个`user-data-2.0.0`文件夹复制到新版的`runtime_local`目录下。默认完整路径为`runtime_local/user-data-2.0.0/`。只迁移此数据文件夹，避免旧运行库混入新版。
+- **In-situ overwriting**: Overwrite the files in the new package of the same graphics card type to the directory where the old version of the EXE is located, retain the original data folder, and continue to use the original settings. When decompressing, make sure the files are placed in the original program directory, rather than in a new directory.
+- **Change directories with the computer**: In the old version, open "Settings→About→User Data→Open Directory", and after exiting the software, change the entire`user-data-2.0.0`Copy the folder to the new version`runtime_local`directory. The default full path is`runtime_local/user-data-2.0.0/`. Only migrate this data folder to avoid mixing the old runtime library into the new version.
 
-配置默认随软件目录保存；新目录首次运行会使用自己的数据目录。使用自定义`--data-dir`启动参数时，以软件内显示的路径为准。
+The configuration is saved with the software directory by default; the new directory will use its own data directory when run for the first time. Use custom`--data-dir`When starting parameters, the path displayed in the software shall prevail.
 
-- [NVIDIA完整包](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.1.1/Veyra-2.1.1-NVIDIA-win64-portable.zip)
-- [AMD完整包](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.1.1/Veyra-2.1.1-AMD-win64-portable.zip)
-- [应用与依赖对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.1-sources)
+- [NVIDIA Complete Package](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.1.1/Veyra-2.1.1-NVIDIA-win64-portable.zip)
+- [AMD Complete Package](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.1.1/Veyra-2.1.1-AMD-win64-portable.zip)
+- [Source code corresponding to applications and dependencies](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.1.1-sources)
 
-本次发布为整合软件绘制与RTX视频超分默认项后重新构建的2.1.1完整包，Windows文件版本2.1.1.0。manifest保留封包时记录，正式发布时间以本页为准。
+This release is a 2.1.1 complete package rebuilt after integrating software drawing and RTX video super resolution default options, Windows file version 2.1.1.0. The manifest retains a record of the package, and the official release time is based on this page.
 
-## 校验与组件
+## Checksum component
 
-完成13组定向回归，QML117项通过；两包的软件界面/D3D12界面共四组解压启动播放检查通过，ZIP文件逐项哈希与完整性校验通过。
+Completed 13 sets of directional regression, QML117 passed; a total of four sets of decompression and start-up playback checks for the two packages of software interface/D3D12 interface passed, and the ZIP file passed item-by-item hashing and integrity verification.
 
-运行组件与模型沿用2.1.0受控供体，随包保留来源、版本、哈希、许可证和实验/社区标记。Veyra为独立开源项目，社区实验组件不代表GPU厂商官方认证。AMD NR适用RX9000及对应HIP运行环境。
+The running components and models continue to use the 2.1.0 controlled donor, and the source, version, hash, license and experimental/community tags are retained along with the package. Veyra is an independent open source project, and community experimental components do not represent official certification from GPU manufacturers. AMD NR is suitable for RX9000 and corresponding HIP operating environment.
 
-下载文件的SHA256校验值见GitHub Release页面。
+The SHA256 check value of the downloaded file can be found on the GitHub Release page.
 
-感谢社区提供NR导出尺寸补丁与使用反馈，也感谢持续支持项目的用户。
+Thanks to the community for providing NR export size patches and usage feedback, and thanks to users who continue to support the project.
 
 ## English — Changes since 2.1.0
 
@@ -94,36 +94,36 @@
 
 For2.1.0 upgrades, close Veyra and back up user data first. You can overlay the matching GPU package into the existing executable directory, preserving its data folder. When installing into a new directory on the same PC, copy the old runtime_local/user-data-2.0.0 folder to the same location in the new package; Settings→About→User data opens the actual location. Copy only that data folder to retain the new runtimes. Runtime versions/licenses and community-experimental labels are retained from the audited2.1.0 distribution. The2.1.1 ZIPs are rebuilt with the interface-renderer and SR-default changes; embedded manifests describe their packaging time.
 
-## 支持与反馈 / Support & feedback
+## Support & feedback / Support & feedback
 
 <p align="center">
   <a href="https://discord.gg/c9aREyMj8"><img src="https://img.shields.io/badge/Discord-Join%20Community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join Veyra on Discord" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/cw/Likely7" title="Patreon 主页 / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon 主页 / Creator page" height="36"></a>
+  <a href="https://www.patreon.com/cw/Likely7" title="Patreon Home / Creator page"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-home.svg" alt="Patreon Home / Creator page" height="36"></a>
   &nbsp;&nbsp;
-  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="请我喝杯咖啡 · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ 请我喝杯咖啡 · US$5 / Coffee support" height="36"></a>
+  <a href="https://www.patreon.com/Likely7/posts/buy-me-coffee-175018110" title="Buy me a cup of coffee · US$5 / Coffee support"><img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/support/patreon-coffee.svg" alt="☕ Buy me a cup of coffee · US$5 / Coffee support" height="36"></a>
 </p>
 
 <p align="center">
-  Patreon 主页查看作者动态；☕ 咖啡按钮直达 US$5 赞助页面。<br>
+  Check out the author’s updates on the Patreon homepage; ☕ Click the coffee button to go directly to the US$5 sponsorship page.<br>
   Visit the creator page for updates, or open the US$5 coffee support page.
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="微信赞助" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat Sponsored" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/community/group-7-20261020.png" alt="Veyra 交流群 7" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/main/docs/images/community/group-7-20261020.png" alt="Veyra Communication Group 7" width="220">
 </p>
 
-左：微信赞助（自愿，不影响功能）；右：交流群。群码按图片标注于 **2026-10-27 前**有效，过期请查看仓库更新。
+Left: WeChat sponsorship (voluntary, does not affect functionality); right: communication group. The group code is marked in the picture and is valid before **2026-10-27**. Please check the warehouse for updates when it expires.
 
 Left: optional donation; right: community group. QR valid before 2026-10-27.
 
-[Veyra 软件知识库 / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home)：四个群聊汇总的使用文档，涵盖软件与采集卡常见问题。
+[Veyra Software Knowledge Base / Knowledge base](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home): A collection of usage documents for four group chats, covering software and capture card FAQs.
 
-## 下载校验 / SHA256
+## Download verification / SHA256
 
-| 完整包 | SHA256 |
+| complete package | SHA256 |
 |---|---|
 | NVIDIA | `31a4f9acf34b01c5bfc43d8af5c8de14232089f0b99a9e213a9a7c659c6a0277` |
 | AMD | `b78b8a0ceec9d677821432c847684e5caac7005910cd44173725c83e255c5226` |

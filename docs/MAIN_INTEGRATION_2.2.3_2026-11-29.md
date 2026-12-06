@@ -1,136 +1,136 @@
-# 2.2.3 并入本地 main（2026-11-29 晚）
+# 2.2.3 Merge into local main (2026-11-29 night)
 
-用户要求：把 Google（Antigravity）和 Codex 昨天以来做的 NR 及其他修复与 Claude 的修复一起审查、整合并合入 main，留下干净的工作区。整合分支 `claude/integrate-main-20261129`，工作树 `worktrees/claude-223-stabilize-20261129`，构建 `build/claude-223-stabilize-20261129`。未 push、未发版。
+User request: Review, integrate and merge the NR and other fixes made by Google (Antigravity) and Codex since yesterday with Claude's fix into main, leaving a clean workspace. Integrate branch `claude/integrate-main-20261129`, working tree `worktrees/claude-223-stabilize-20261129`, build `build/claude-223-stabilize-20261129`. Not pushed, not released.
 
-## 合入的分支
+## merged branch
 
-| 分支 | 头 | 内容 |
+| branch | head | content |
 |---|---|---|
-| `claude/auto-config-20261129` | `87e6f532` | Google 2.2.3 改造 `06cac58c`（`feat/veyra-2.2.3-overhaul`）＋ Claude 稳定化（`claude/223-stabilize-20261129`）＋ 一键适配 / 自动配置 ＋ 2.2.3 性能方案及两轮 Fable 5.2 复审修复 |
-| `codex/nr-model-lab-20261129` | `8037f083` | 原生 NR 调节与模型实验室：A 168 轴、B 86 轴，逐层画质微调，NR 前后调色，残差层，NVIDIA 光流网格 4/2/1，配方，图片 / 视频导出 |
-| `claude/perf-diagnostics-followup-20261128` | `6ad62171` | 内容早已拣入稳定化分支，这次只合入它的工作记录 |
+| `claude/auto-config-20261129` | `87e6f532` | Google 2.2.3 revamp `06cac58c` (`feat/veyra-2.2.3-overhaul`) + Claude stabilization (`claude/223-stabilize-20261129`) + One-click adaptation/automatic configuration + 2.2.3 performance solution and two rounds of Fable 5.2 review and repair |
+| `codex/nr-model-lab-20261129` | `8037f083` | Native NR adjustment and model laboratory: A 168-axis, B 86-axis, layer-by-layer image quality fine-tuning, NR before and after color correction, residual layer, NVIDIA optical flow grid 4/2/1, recipe, image/video export |
+| `claude/perf-diagnostics-followup-20261128` | `6ad62171` | The content has already been checked into the stable branch, and only its work records will be merged this time. |
 
-## 不合入的分支
+## unincorporated branches
 
-- 11-26/27 Codex GitHub 跟进分支里的 NVIDIA 1080i 候选修复（`codex/github-interlace-*` 等）：#316 的 1084 行补边让读帧 P95 从 1.063 ms 升到 1.134 ms；1082 行的候选没修好色度。Codex 做 2.2.2 整合时已决定留在分支（`docs/INTEGRATION_2.2.2.md`）。这批分支其余的提交，都已经通过 GitHub 合并进了 main。
-- `claude/perf-diagnostics-20261127`：已被 Codex 的 `19e11bcd` 取代。
-- Lecram 两线、AverMedia 诊断存档：仍暂停。
+- 11-26/27 Codex GitHub follow up on NVIDIA 1080i candidate fixes in the branch (`codex/github-interlace-*` etc.): The 1084-line padding of #316 increases the read frame P95 from 1.063 ms to 1.134 ms; the 1082-line candidate does not fix the chroma. Codex has decided to stay in the branch when doing the 2.2.2 integration (`docs/INTEGRATION_2.2.2.md`). The remaining commits of this batch of branches have been merged into main through GitHub.
+- `claude/perf-diagnostics-20261127`: Codexed `19e11bcd` replace.
+- Lecram Two Line, AverMedia Diagnostic Archives: Still on hold.
 
-## 冲突处理原则
+## Conflict handling principles
 
-Google 改造带进来的社区 PR #325“NR 叠层”（预设 v30、会话 v25、`.nr-residual-stack` 旁文件），与 Codex 的“残差层”是同一功能的两套实现。Codex 的读取器已逐字段兼容 v30/v25。
+Community PR #325 "NR Overlay" brought in by Google revamp (Default v30, Session v25,`.nr-residual-stack` side file), and Codex’s "residual layer" are two sets of implementations of the same function. Codex's reader is already v30/v25 compatible on a field-by-field basis.
 
-**统一用 Codex 的实现。** 格式为 v31/v26、`.nr-lab` 旁文件，仍能读旧格式和旧旁文件。Google 那套数据结构（`NrStackControls`、`nrStackStrengths`、`createStack`、`nrStackBases`）及其滑块界面全部删除。
+**Unified implementation using Codex. ** The format is v31/v26,`.nr-lab` files, old formats and files can still be read. Google’s data structure (`NrStackControls`, `nrStackStrengths`, `createStack`, `nrStackBases`) and its slider interface are all deleted.
 
-**Google 和 Claude 的其余改动全部保留：**
-- NR 末层直写视频帧（常量 40/41）
-- 屏障批处理
-- AMD NR 推理复用
-- 边缘修补对光流的需求
-- AMD 光流半分辨率 / 金字塔的重建判断
-- 实时生效的参数：HDR 曲线、DoVi、FSR 锐度、稳定器、残差调控
-- 长路径 compact 旁文件（PR #331）
-- 显存估算的新增项：视频降噪、RIFE、边缘修补
-- NR 界面的口语化文案
+**Remaining Google and Claude changes retained:**
+- NR last layer direct writing video frame (constant 40/41)
+- barrier batching
+- AMD NR inference multiplexing
+- Edge patching requires optical flow
+- AMD optical flow half-resolution/pyramid reconstruction judgment
+- Parameters that take effect in real time: HDR curve, DoVi, FSR sharpness, stabilizer, residual control
+- Long path compact side files (PR #331)
+- New additions to video memory estimation: video denoising, RIFE, edge patching
+- Colloquial copywriting for NR interface
 
-逐项处理：
+Processed item by item:
 
-- **降采样＋代理编码融合。** 两边各自新增了一个 `NrDownsampleEncode.hlsl`，取 Codex 版：先按 FP16 取整再编码代理，与原来的两步路径逐字节一致，融合通道建不起来时退回两步。宿主代码同样按 Codex 的条件，只在通道存在时写描述符和派发。我方 LDS 半精度打包（`Lanczos2Reduce.hlsli`）保留。
-- **`NrResidualComposite.hlsl`。** Codex 版已经移植了 Google 的直写编码和 Oklab 叠层算法。在它的基础上补回两处：1:1 尺寸直取（2 次读取，代替 8 次）；`NrMapLab` 的新签名（调用方预先算好立方根）。常量布局为 0–39 原有、40/41 直写编码、42 起画质微调，与 `kNrFineTuneConstantOffset` 一致。
-- **删除或停用被残差层依赖的真实 NR 层。** Codex 版会先播淡出动画再被校验拒绝，卡片停在透明状态。改为保留 Google 的“被依赖就直接提示、不播动画”。依赖判断改得和 `validateChain` 一致：只有后面某个启用的残差层前面不再有真实层时才拒绝。Google 原版在中间还有别的真实层时也会拒绝。提示文字用 Codex 已有的“残差层前需要已启用的真实 NR 层”。
-- **复位残差层。** 层仍是残差层，只把叠加强度、变化限制、细节叠加和变化量恢复默认。Codex 的节点复位会把它变回真实推理层。
-- **残差层不显示“防闪烁”组。** 图里残差层不做时域稳定。
-- **名称统一为“NR 残差层”。** 列表按钮、效果列表、耗时明细三处都改了，新增 2 条 10 语译文。“叠加强度”“细节叠加”取 Codex 的译文。
-- **导出工作进程共享内存版本。** 我方是 18、Codex 是 19，合并后改为 20。
-- **测试。** Google 的叠层单元测试改写成 Codex 的数据结构；v30/v25 的写出测试被 Codex 的 v31/v26 与旧格式迁移测试取代；compact 旁文件测试保留。
+- **Downsampling + proxy coding fusion. ** A new one has been added on both sides. `NrDownsampleEncode.hlsl`, take the Codex version: first round according to FP16 and then encode the proxy, which is consistent with the original two-step path byte by byte. When the fusion channel cannot be built, go back two steps. The host code also follows the conditions of the Codex and only writes descriptors and dispatches when the channel exists. Our LDS half-precision packaging (`Lanczos2Reduce.hlsli`)reserve.
+- **`NrResidualComposite.hlsl`. ** The Codex version has been ported with Google's direct writing encoding and Oklab stacking algorithm. Two additions are made based on it: 1:1 size direct fetch (2 reads instead of 8);`NrMapLab` The new signature of (the caller precomputes the cube root). Constant layouts are 0–39 native, 40/41 direct encoding, 42 onwards image quality fine-tuning, and `kNrFineTuneConstantOffset` consistent.
+- **Remove or disable the true NR layer that is relied upon by the residual layer. ** The Codex version will play the fade-out animation first and then be rejected by the verification, and the card will stop in the transparent state. Instead, retain Google’s "If you are dependent, prompt directly and do not play animations". Depend on judgment and change to sum `validateChain` Consistent: Reject only if a later enabled residual layer is no longer preceded by a real layer. Google original will also reject it if there are other layers of reality in between. The prompt text uses the existing "residual layer requires an enabled real NR layer before the residual layer" in Codex.
+- **Reset the residual layer. ** The layer is still a residual layer, only the overlay strength, change limit, detail overlay and change amount are restored to default. A node reset of Codex will turn it back to the real inference layer.
+- **Residual layers do not show the "Anti-Flicker" group. ** The residual layer in the figure is not stabilized in the time domain.
+- **The name is unified as "NR residual layer". ** The list button, effect list, and time-consuming details have all been changed, and 2 new translations in 10 languages have been added. "Overlay intensity" and "detail overlay" take the translation of Codex.
+- **Export worker process shared memory version. ** Ours is 18, Codex is 19, and changed to 20 after merging.
+- **test. ** Google's stacked unit tests are rewritten into Codex data structures; v30/v25 write tests are replaced by Codex's v31/v26 and old format migration tests; compact side file tests are retained.
 
-## 构建
+## Build
 
-CMake 在控制台代码页 936 下会静默丢掉 `CMakeFiles/rules.ninja`，项目脚本 `scripts/acceptance/build-recording-handoff.py` 里已有记载。这次表现为新目标报 `unknown build rule`。改为先 `chcp 65001` 再调用 cmake，脚本见 `tmp/claude-integrate-main-20261129/build.ps1` 和 `regen.ps1`。
+CMake will silently discard it in console code page 936 `CMakeFiles/rules.ninja`, project script `scripts/acceptance/build-recording-handoff.py` It has been recorded here. This time the performance is the new target report `unknown build rule`. Change to first `chcp 65001` Call cmake again, see the script `tmp/claude-integrate-main-20261129/build.ps1` and `regen.ps1`. 
 
-## 验证（RTX 5070，单机；数据在 `tmp/claude-integrate-main-20261129`、`tests/claude-223-stabilize-20261129/runs`）
+## Verification (RTX 5070, standalone; data in `tmp/claude-integrate-main-20261129`, `tests/claude-223-stabilize-20261129/runs`)
 
-**构建与静态检查**
-- 全量构建：538 步，0 错误，并发 2，359 s。
-- 词表：`scripts/i18n/extract.py --check` 共 4062 条，9 语 0 缺译，0 占位符问题；另有 13 条已无代码使用的旧条目（Google 叠层界面）已清理。
+**Build and Static Check**
+- Full build: 538 steps, 0 errors, 2 concurrency, 359 s.
+- Glossary:`scripts/i18n/extract.py --check` There are 4062 entries in total, 9 languages, 0 missing translations, and 0 placeholder issues; another 13 old entries (Google overlay interface) that are no longer used by codes have been cleared.
 
-**单元测试，21 组全部通过**
-- 原有 18 组 ＋ `veyra_nr_lab_recipe_tests`、`veyra_repair_preset_tests`、`veyra_frame_analysis_tests`（23 项）。
-- 用 Codex 保存的 2.2.3 测试版会话样本跑旧格式迁移：v25 会话、v30 预设能恢复残差层，旧文件不被覆盖，6 项。
-- `veyra_nr_model_settings_tests` 有一条断言按现行规则恢复，原因：
-  - 8K、AMD、只有 NR 用光流的导出场景，光流应为 1080p 预算。main 原断言就是 1080p。
-  - Codex 曾按 main 当时的代码（光流按源尺寸）把它改成源尺寸。合并后走 Google 的“只有 NR 用光流时 AMD 光流跟随 NR”，所以改回 1080p。
+**Unit test, all 21 groups passed**
+- Original 18 groups + `veyra_nr_lab_recipe_tests`, `veyra_repair_preset_tests`, `veyra_frame_analysis_tests`(23 items).
+- Use the 2.2.3 beta session sample saved by Codex to run the old format migration: v25 session, v30 default can restore the residual layer, the old file is not overwritten, 6 items.
+- `veyra_nr_model_settings_tests` There is an assertion restored according to the current rules, the reason is:
+  - For 8K, AMD, NR only exported scenes with optical flow, optical flow should be 1080p budget. The original assertion of main is 1080p.
+  - Codex once changed main's current code (optical flow according to source size) to the source size. After merging, I followed Google's "Only NR uses optical flow when AMD optical flow follows NR", so it was changed back to 1080p.
 
-**GPU 着色器测试，全部通过**
-- `veyra_nr_downsample_encode_gpu_tests`、`veyra_nr_temporal_gpu_tests`、`veyra_repair_shader_tests`。
-- `veyra_nr_correction_gpu_tests`：FP32 与 FP16 各 63 项，其中包括“关闭调控时输出与 2.2.2 正式版着色器一致”。
-- 合并过程中发现并修正两处：
-  - **Lanczos 降采样精度。** Google Wave 7 的 LDS 半精度打包会把横向中间结果舍入到 FP16，达不到修补测试要求的 FP32 精确到 1e-5（后面一串 shadow 失败是连带失败）。改回单精度 LDS。这项改动没测出性能收益，而且可能是此前“NR 输出与 2.2.2 有固定 ΔE 差”的来源之一。
-  - **调控测试栈溢出。** 我方为直写编码把常量数组扩到 42，Codex 是 56，合并后 56 个常量写进 42 的数组，测试崩溃（0xC0000409）。改回 Codex 写法。
+**GPU shader test, all passed**
+- `veyra_nr_downsample_encode_gpu_tests`, `veyra_nr_temporal_gpu_tests`, `veyra_repair_shader_tests`. 
+- `veyra_nr_correction_gpu_tests`: 63 items each for FP32 and FP16, including "When the control is turned off, the output is consistent with the 2.2.2 official version of the shader."
+- Two things were discovered and corrected during the merger process:
+  - **Lanczos downsampling accuracy. ** The LDS half-precision packaging of Google Wave 7 will round the horizontal intermediate results to FP16, and the FP32 that does not meet the patch test requirements will be accurate to 1e-5 (the subsequent shadow failures are joint failures). Change back to single precision LDS. This change has no measured performance gain and may be one of the sources of the previous "fixed ΔE difference in NR output from 2.2.2".
+  - **Regulate test stack overflow. ** We expanded the constant array to 42 for direct-write encoding, and the Codex is 56. After merging, 56 constants were written into an array of 42, and the test crashed (0xC0000409). Change back to Codex writing.
 
-**Qt Quick 界面测试**
-- 308 通过、2 失败、1 跳过。
-- 失败的 2 项 BeautyListDelete 在原始 06cac58c 构建上同样失败，不是这次引入的。
-- 通过数多出的 1 项是 Codex 新增的模型实验室界面测试。
+**Qt Quick interface test**
+- 308 passed, 2 failed, 1 skipped.
+- The 2 failed BeautyListDeletes also failed on the original 06cac58c build and were not introduced this time.
+- The one item with more passing numbers is the new Model Lab interface test in Codex.
 
-**Codex 模型实验室真实回归**
-- 在私有运行目录用真实 NGX 运行库跑：预览 17 项、分块大图 10 项、NR 前后调色 60 项，全部通过。
+**Codex Model Lab Real Return**
+- Run with the real NGX runtime library in the private run directory: 17 items for preview, 10 items for tiled large-scale images, and 60 items for NR before and after color correction, all passed.
 
-**真实程序（私有运行目录，探针注入）**
+**Real program (private running directory, probe injection)**
 
-| 场景 | 结果 |
+| scene | result |
 |---|---|
-| 4K 文件，效果全关 | 30 帧，0 错误 |
-| VFG 高 2X | 1081 对全部放行、0 拒绝，60 帧，桌面心跳最低 265 帧 |
-| 单层 NR ＋ 残差层 | 日志 `[nr-stack] layer=2 composite=3840x2160 baseLayer=1 bypass=false`；第一层标为“被依赖”；GPU 就绪 P95 9.18 ms，比单层 NR 多约 0.2 ms |
-| 用户场景：4K、VFG 高 3X、窗口 | 3X 超预算后降为 2X（1826 对），59–60 帧，桌面心跳最长 18.8 ms，与稳定化分支一致 |
+| 4K files, effects all off | 30 frames, 0 errors |
+| VFG High 2X | 1081 for all release, 0 rejection, 60 frames, desktop heartbeat minimum 265 frames |
+| Single layer NR + residual layer | log `[nr-stack] layer=2 composite=3840x2160 baseLayer=1 bypass=false`; First layer marked "Dependent"; GPU ready P95 9.18 ms, about 0.2 ms more than single layer NR |
+| User scenario: 4K, VFG high 3X, window | After 3X exceeded the budget, it was reduced to 2X (1826 pairs), 59–60 frames, and the desktop heartbeat was up to 18.8 ms, consistent with the stabilization branch |
 
-以上各组都是 0 错误、0 警告。
+Each of the above groups has 0 errors and 0 warnings.
 
-**默认 NR 路径对比 2.2.2**（同一段 4K 文件，单层 NR 1080p）
+**Default NR path comparison 2.2.2** (same 4K file, single layer NR 1080p)
 
-| 版本 | GPU 优先级 | 就绪 P95 中位 | GPU 占用 |
+| Version | GPU priority | Ready P95 Neutral | GPU usage |
 |---|---|---|---|
-| 2.2.2 正式版 | 实时 | 8.68 ms | 20.3% |
-| 合并版 | 实时 | 7.95 ms | 19.7% |
-| 合并版 | 高（现默认） | 8.97 / 9.05 ms | 21.1 / 21.2% |
+| 2.2.2 Official version | real time | 8.68 ms | 20.3% |
+| Merged version | real time | 7.95 ms | 19.7% |
+| Merged version | High (now default) | 8.97 / 9.05 ms | 21.1 / 21.2% |
 
-同优先级下合并版不慢，变快主要来自 NVIDIA 光流也跟随 NR 尺寸。高优先级多出的约 1 ms，是让出 GPU 给其他程序的代价。
+The merged version is not slow under the same priority, and the speedup mainly comes from NVIDIA optical flow and also follows the NR size. The approximately 1 ms extra for high priority is the cost of giving up the GPU to other programs.
 
-## GPU 占用显示（#435）
+## GPU usage display (#435)
 
-2.2.3 改动 D2 把读数改成按单个引擎节点（luid/phys/eng/engtype）跨进程求和、取最忙节点，与任务管理器算法一致。旧算法按引擎类型把所有节点加在一起。
+2.2.3 Changes to D2: Change the reading to sum across processes according to a single engine node (luid/phys/eng/engtype) and take the busiest node, which is consistent with the task manager algorithm. The old algorithm added all nodes together by engine type.
 
-本机核对方法：采集同一时刻的界面读数（探针，每 0.5 s）、按同一查询采的 PDH 计数器（每 1 s，离线分别按新、旧两种算法计算），以及 nvidia-smi。
+Local verification method: capture interface readings at the same time (probe, every 0.5 s), PDH counter collected according to the same query (every 1 s, calculated offline according to the new and old algorithms respectively), and nvidia-smi.
 
-| 场景 | 界面 | 任务管理器算法 | 2.2.2 算法 | nvidia-smi | 界面与任务管理器逐点差（中位 / 最大） |
+| scene | interface | task manager algorithm | 2.2.2 Algorithm | nvidia-smi | Interface vs. Task Manager point-by-point difference (median/maximum) |
 |---|---|---|---|---|---|
-| 效果全关 | 7.5% | 7.5% | 7.5% | 8.0% | 0 / 0.2 |
-| VFG 高 2X | 63.1% | 62.7% | 62.7% | 61.0% | 0.6 / 3.5 |
-| 单层 NR | 21.1% | 21.1% | 21.1% | 21.0% | 0.1 / 1.2 |
-| NR ＋ 残差层 | 22.2% | 22.2% | 22.2% | 22.5% | 0.2 / 1.4 |
+| All effects are off | 7.5% | 7.5% | 7.5% | 8.0% | 0 / 0.2 |
+| VFG High 2X | 63.1% | 62.7% | 62.7% | 61.0% | 0.6 / 3.5 |
+| Single layer NR | 21.1% | 21.1% | 21.1% | 21.0% | 0.1 / 1.2 |
+| NR + residual layer | 22.2% | 22.2% | 22.2% | 22.5% | 0.2 / 1.4 |
 
-这块 5070 上有 1 个 3D 节点、6 个 Copy 节点，最忙的始终是 3D 节点；复制引擎合计最多 7.7%，所以旧算法在这里最多只偏高 0.1。#435 中 4090 在全关效果时显示 95–100% 的情况本机无法复现，需要报告人用新版确认。
+There are 1 3D node and 6 Copy nodes on this 5070, and the busiest one is always the 3D node; the total copy engine is up to 7.7%, so the old algorithm is only 0.1 higher here. In #435, 4090 shows 95–100% when the full effect is turned off. This situation cannot be reproduced by this machine, and the reporter needs to confirm with a new version.
 
-## Codex NR 代码审查（子代理只读审查 `8037f083`，未修，留给后续）
+## Codex NR code review (subagent read-only review `8037f083`, not revised, left for follow-up)
 
-没有发现 P0（崩溃、数据损坏、安全问题）。权重表 254 轴 / 718 区域 / 索引经脚本核对无越界。其他版本或被篡改的 DLL 会因哈希不符而回退原权重。不写磁盘，也不改 DLL 文件。
+No P0 (crashes, data corruption, security issues) found. The weight table 254 axes / 718 areas / indexes are checked by the script and there is no out-of-bounds. Other versions or tampered DLLs will fall back to the original weight due to hash mismatch. No writing to disk, no changes to DLL files.
 
-**P1（条件性，需实测确认频率）：隔离状态不会解除。** `DlssNrRuntimeAdapter.cpp:852–866`：改过权重的模块在 `FreeLibrary` 后若仍被映射（例如叠加层持有引用），会被永久隔离。
-- 之后 `load()`（`:493–502`）连原权重也拒绝加载，NR 最终被关掉，但界面提示的是“已使用原权重”。
-- 模块解除映射后，`:601` 仍拒绝所有配方，约 260 MB 内存页保留到重启。
-- 只在启用模型实验室后才可能出现。
+**P1 (conditional, frequency needs to be confirmed by actual measurement): The isolation state will not be lifted. ** `DlssNrRuntimeAdapter.cpp:852–866`: The module whose weight has been changed is `FreeLibrary` If it is still mapped (for example, the overlay holds a reference), it will be permanently isolated.
+- After `load()` (`:493–502`) Even the original weights refused to be loaded, and NR was eventually turned off, but the interface prompted "Original weights have been used".
+- After the module is unmapped,`:601` All recipes are still rejected and ~260 MB memory pages are retained until reboot.
+- Only possible if Model Labs is enabled.
 
-**P2：**
-1. 只有 DLAA 用光流时，所选 NVIDIA 光流网格不生效。`prepareNvofGrid` 在 `dlaa_` 填好之前就运行了（`EnhanceGraph.cpp:929` / `:543`）。
-2. 每次松开模型实验室滑块都在引擎线程上重算哈希：276 MB DLL ＋ 148 MB 资源（两次）＋ 两次整份拷贝。作者日志约 150–400 ms，慢机器可能更久。
-3. 配方只检查轴 ID 和 |v| ≤ 1024，不按各轴范围检查（`NrModelLabSettings.h:29,85`、`NrEditingCodec.h:37–54`）。越界值能载入，然后每次建图都失败、回退原权重。
-4. `replaceModel`（`:74–83`）没有容量检查，目前靠调用方保证安全。
-5. 超大图片分块处理时，会静默去掉超分、补帧、RTX 视频 HDR 和美颜（`TiledImageProcessor.cpp:29–35`）；以前开超分会明确报错。
-6. 暂停 / 图片截图的新等待条件可能在界面 30 秒超时后仍保留保存请求（`EngineController.cpp:2550–2556` / `Export.cpp:77`）。
-7. `sameSnapshot` 不比较 `activeNvidiaFlowGrid`，实际网格的显示可能不刷新（`PlayerUiFacade.cpp:64`）。
-8. 套用不含模型实验室数据的旧预设会清空当前配方（`EffectChain.cpp:723`）。
+**P2: **
+1. When only DLAA uses optical flow, the selected NVIDIA optical flow grid does not take effect.`prepareNvofGrid` exist `dlaa_` Run it before filling it out (`EnhanceGraph.cpp:929` / `:543`). 
+2. The hash is recalculated on the engine thread every time the Model Lab slider is released: 276 MB DLL + 148 MB resource (twice) + two full copies. Author log ~150–400 ms, may be longer on slow machines.
+3. The recipe only checks the axis ID and |v| ≤ 1024, not checked according to the range of each axis (`NrModelLabSettings.h:29,85`, `NrEditingCodec.h:37–54`). Out-of-bounds values can be loaded, and then each map construction will fail and the original weight will be rolled back.
+4. `replaceModel` (`:74–83`) has no capacity check and currently relies on the caller to ensure safety.
+5. When processing extremely large images into blocks, super resolution, frame generation, RTX video HDR and beautification will be silently removed (`TiledImageProcessor.cpp:29–35`); In the past, turning on super resolution would clearly report an error.
+6. New wait condition for pause/picture screenshot may keep save request after interface 30 second timeout (`EngineController.cpp:2550–2556` / `Export.cpp:77`). 
+7. `sameSnapshot` Don't compare `activeNvidiaFlowGrid`, the display of the actual grid may not refresh (`PlayerUiFacade.cpp:64`). 
+8. Applying an old preset without model lab data will clear the current recipe (`EffectChain.cpp:723`). 
 
-## 仍未解决（与本次合并无关，沿用此前记录）
+## Still unresolved (not related to this merger, previous records will be used)
 
-热切换最长停住约 10 s；采集卡开播初始化停顿；U2（1:1 RTX 视频超分修复仍删除）待用户定；性能方案未做的项（A3/B9/C4/D5、独立送显线程等）见 `docs/PERF_IMPL_2.2.3_2026-11-29.md`。
+The longest pause for hot switching is about 10 s; the capture card initialization pause; U2 (1:1 RTX video super resolution repair will still be deleted) to be determined by the user; the items that have not been done in the performance plan (A3/B9/C4/D5, independent present thread, etc.) see `docs/PERF_IMPL_2.2.3_2026-11-29.md`. 

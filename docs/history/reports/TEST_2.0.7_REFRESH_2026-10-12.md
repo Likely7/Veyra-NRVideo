@@ -1,41 +1,41 @@
-# 2.0.7 测试包重打：内容节奏修复（2026-10-12）
+# 2.0.7 Test package re-release: content rhythm repair (2026-10-12)
 
-## 授权与整合
+## Licensing and Integration
 
-用户确认 Claude 最新修复已实机测试通过，要求合并并重新打 2.0.7 包。本轮从本地 main `05bc4b5` 隔离整合 `claude/cadence-exact-20261012` 的 `60a93f3` 与 `8d11cad`，保留已交付的 2.0.7 原包及所有既有工作树和脏文件。不推送或发布 GitHub，不关闭用户程序、不修改其设置，不派子 Agent。
+The user confirmed that Claude's latest fix has passed the actual test and requested to merge and re-package the 2.0.7 package. This round starts from local main `05bc4b5` isolation integration `claude/cadence-exact-20261012` of `60a93f3` and `8d11cad`, retaining the delivered 2.0.7 original package and all existing working trees and dirty files. Do not push or publish to GitHub, do not close user programs, do not modify their settings, and do not dispatch child agents.
 
-产物统一在 `E:/项目/Veyra/{archives,build,tests,logs,tmp,reports,test-packages,verify}/test-2.0.7-refresh-20261012`；开工快照及源码 bundle 在 archives 下。显示版本 `2.0.7-test-r2`，PE 版本继续为 `2.0.7.0`。
+Products are unified in `E:/项目/Veyra/{archives,build,tests,logs,tmp,reports,test-packages,verify}/test-2.0.7-refresh-20261012`;Startup snapshots and source code bundles are under archives. show version `2.0.7-test-r2`, the PE version continues to be `2.0.7.0`. 
 
-## 产品变化与审核
+## Product changes and reviews
 
-- 固定采集 60→30 恢复原 `CaptureHalfRate`，不再使用画面去重判定。
-- 自动 / 指定内容帧率用 Claude 的全画面逐像素比较，采集噪声容差为 8 位刻度 ±3；P010 使用对应 10 位容差。直接比较驱动样本，未增加 GPU 像素读回；只在内容去重开启时执行，画面号传给引擎去重。
-- 保留全部已合入的格式严格选择、采集设置恢复、XeSS 边缘神盾、播放条几何、字幕等修复。没有改 UI 统计 33ms / 状态 250ms、GPU 默认优先级、运行组件或增强模型。
-- 两次 Claude 提交整体合入，整合时无冲突。除这些提交外，仅参数化现有本地构建/打包脚本，防止重打覆盖原产物；冷启动检查允许用户已有播放器继续运行，并如实记录共享 GPU 条件。这不是性能对照测试。
+- Fixed capture 60→30 Restore to original `CaptureHalfRate`, no longer use screen deduplication judgment.
+- Auto/specified content frame rates use Claude's full-frame pixel-by-pixel comparison, capture noise tolerance is 8-bit scale ±3; P010 uses the corresponding 10-bit tolerance. Compare driver samples directly, without adding GPU pixel readback; it is only executed when content deduplication is turned on, and the frame number is passed to the engine for deduplication.
+- Keep all merged formats strictly selected, capture settings restored, XeSS edge shield, playbar geometry, subtitles and other fixes. No changes to UI statistics 33ms / status 250ms, GPU default priority, running components or enhanced models.
+- Two Claude submissions were merged as a whole, and there were no conflicts during integration. In addition to these commits, only existing local build/package scripts are parameterized to prevent re-printing from overwriting the original product; cold start checks allow users to continue running existing players and faithfully record shared GPU conditions. This is not a performance benchmark.
 
-## 验证计划与记录
+## Verification plan and records
 
-重新从当前源码配置、编译产品和有关回归目标；运行节奏/噪声/P010 单测、固定隔帧及内容模式引擎回放、采集格式/颜色/DeckLink/时间戳/效果链/设置等定向回归。最终 NVIDIA、AMD ZIP 需逐文件与运行组件清单审计、PE 依赖闭包检查、实际解压及 D3D12/软件 UI 冷启动。单个测试子进程不超过 300 秒。
+Re-configure and compile the product and related regression targets from the current source code; run rhythm/noise/P010 single test, fixed frame and content mode engine playback, capture format/color/DeckLink/timestamp/effect chain/settings and other directional regression. Ultimately, NVIDIA and AMD ZIP require file-by-file and run component list audits, PE dependency closure checks, actual decompression, and D3D12/software UI cold start. A single test subprocess takes no longer than 300 seconds.
 
-Claude 先前实卡数据在 [内容节奏报告](CONTENT_CADENCE_EXACT_2026-10-12.md)，用户本轮确认实机通过；不把这些历史数据冒充本轮重新测量。
+Claude’s previous actual card data is in [Content Rhythm Report](CONTENT_CADENCE_EXACT_2026-10-12.md), the user confirms that the real machine passed this round; do not pass these historical data off as this round and re-measure.
 
-### 本轮结果
+### Results of this round
 
-- `scripts/acceptance/test-2.0.7-build.py --task test-2.0.7-refresh-20261012 --label 2.0.7-test-r2`：独立空 build 目录，完整 CMake 配置、548 个编译/链接步骤、27 个目标通过，141.9 秒。日志 `logs/test-2.0.7-refresh-20261012/build-20261012-224305`。668 个构建输入逐一 SHA 核对；产品实现与用户验过的 `8d11cad` 完全相同。EXE SHA256 `6fd35109d3c668f51fd7ce1609c8176e164227e2510473ef5a6276a34b1d713d`，显示2.0.7-test-r2 / PE2.0.7.0。
-- `tests/test-2.0.7-refresh-20261012/harness/regress.py`：16 组定向回归通过，涵盖 timing（100 条断言）、采集严格格式/颜色/DeckLink、内容节奏与补帧兼容、场景切换、效果链、预设库、修复/UI合同、HDR、FSR dispatch、XeSS运动合同、呈现生命周期/设置事务、QML菜单。回执 `logs/.../integration/tests-20261012-224535` 与 `tests-20261012-225351`；未重跑上版全部28组及52几何状态，不能把历史覆盖计作本轮新验证。
-- `harness/replay.py`：3 组当前引擎回放及逐帧真值检查通过。小幅低对比运动自动去重，暖机后540张真实画面保留538张、无重复，逐秒29–30；两张变化未超过±3容差，与已知边界一致。固定60→30保留540/540、无重复无漏帧、每秒30、间隔33.333ms。GTA无损30→60自动去重保留538/538、无重复无漏帧、每秒30。此为合成文件走实时入口，不是本轮采集卡实测。回执 `logs/.../replay-20261012-224748/summary.json`。
-- NVIDIA / AMD staging 逐文件、运行组件及PE依赖闭包通过：1641 / 2081 payload文件、48 / 534 runtime记录、95 / 83 PE；未增换运行库。原包逐项 SHA 保持，用户正在运行的 cadence 程序与配置未关闭或改写。
-- 本地 main 合并需先核对当前构建输入、旧树保护及上述回执；封包后以 `archives/.../main-merge.json`、`reports/.../validation.json`、`test-packages/.../DELIVERY.json`、`cold-start.json` 和 `reports/.../final.json` 的实际状态为准。最终 ZIP 逐项校验和四组解压启动成功后才交付，不将尚未运行的检查预记为通过。
-- 首次解压启动的四次播放都成功，但最终实际渲染日志复核发现两次标为software的检查仍是D3D12：旧脚本只设QT_QUICK_BACKEND，应用会自行选择图形API。第二次误用VEYRA_UI_RHI=software，实际该变量只用于D3D11/D3D12选择，软件后端断言依旧失败，未算通过。核对启动源码后改用程序已有的 `--obs-game-capture` 参数，6秒独立预检已实际确认software和OBS兼容日志；最终脚本强制核对实际后端，独立 `--cold-run obs-renderer` 路径用于重新封包、解压及双后端重测。两次失败回执/哈希/Git源存档保留于archives，最终成功后清理这两轮临时ZIP及旧解压副本；产品EXE和668个输入不变，没有改生产渲染代码。
+- `scripts/acceptance/test-2.0.7-build.py --task test-2.0.7-refresh-20261012 --label 2.0.7-test-r2`: Standalone empty build directory, full CMake configuration, 548 compile/link steps, 27 targets passed, 141.9 seconds. log `logs/test-2.0.7-refresh-20261012/build-20261012-224305`. 668 build inputs are SHA checked one by one; product implementation and user-tested `8d11cad` Exactly the same. EXE SHA256 `6fd35109d3c668f51fd7ce1609c8176e164227e2510473ef5a6276a34b1d713d`, showing 2.0.7-test-r2/PE2.0.7.0.
+- `tests/test-2.0.7-refresh-20261012/harness/regress.py`: 16 sets of directed regression passes, covering timing (100 assertions), capture strict format/color/DeckLink, content pacing and frame generation compatibility, scene switching, effects chain, preset library, repair/UI contract, HDR, FSR dispatch, XeSS motion contract, rendering lifecycle/setup transaction, QML menu. receipt `logs/.../integration/tests-20261012-224535` and `tests-20261012-225351`; Without re-running all 28 groups and 52 geometric states of the previous version, historical coverage cannot be counted as this round of new verification.
+- `harness/replay.py`: 3 groups of current engine playback and frame-by-frame truth checks passed. Small low-contrast movements are automatically deduplicated. After warm-up, 538 of the 540 real pictures are retained without duplication, 29-30 seconds per second; the changes in the two pictures do not exceed the ±3 tolerance, which is consistent with the known boundaries. Fixed 60→30 retains 540/540, no duplication and no missing frames, 30 per second, and 33.333ms interval. GTA lossless 30→60 automatically deduplicates and retains 538/538, no duplication and no missed frames, 30 per second. This is the real-time entry of the synthetic file, not the actual measurement of this round of capture card. receipt `logs/.../replay-20261012-224748/summary.json`. 
+- NVIDIA / AMD staging passes file by file, running component and PE dependency closure: 1641 / 2081 payload files, 48 / 534 runtime records, 95 / 83 PE; no runtime library has been added. The item-by-item SHA of the original package is maintained, and the cadence program and configuration that the user is running are not closed or overwritten.
+- The local main merge needs to first check the current build input, old tree protection and the above receipt; after the package is `archives/.../main-merge.json`, `reports/.../validation.json`, `test-packages/.../DELIVERY.json`, `cold-start.json` and `reports/.../final.json` The actual status shall prevail. The final ZIP is delivered after item-by-item verification and four groups of decompression start successfully, and checks that have not yet been run are not pre-recorded as passed.
+- The four playbacks started during the first decompression were all successful, but in the end the actual rendering log review found that the two checks marked software were still D3D12: the old script only set QT_QUICK_BACKEND, and the application would choose the graphics API on its own. The second time VEYRA_UI_RHI=software was misused, this variable was actually only used for D3D11/D3D12 selection, and the software backend assertion still failed and was not passed. After checking the startup source code, use the existing one of the program instead. `--obs-game-capture` Parameters, 6-second independent pre-check has actually confirmed software and OBS compatibility logs; the final script forces verification of the actual backend, independent `--cold-run obs-renderer` Paths are used for repackaging, decompression, and dual backend retesting. The receipts/hashes/Git source archives of the two failures are retained in archives. After the final success, the two rounds of temporary ZIP and old decompressed copies are cleaned up; the product EXE and 668 inputs remain unchanged, and the production rendering code is not changed.
 
-### 扩展回归未通过：保留失败，未修改产品掩盖
+### Extended regression failed: retention failed, unmodified product masking
 
-`--half-rate` 完整34项合成回放含“从全部关闭热开启NR+DLSS”，除了固定隔帧本身，还要求在限定时间内开始生成帧。本轮两次只有31/34通过。日志显示 NVIDIA nvapi/NGX 同步初始化停顿约9–11秒，此后虚拟采集源PTS落后主机时间约9秒，生成帧在回放追赶期间被舍弃；三个失败分别为NR+2X事务生成帧、生成帧A/B计时和生成帧计数窗口。固定30帧、恢复60帧、关闭/暂停/队列等其余31项通过。
+`--half-rate` The complete 34-item composite playback includes "hot-on NR+DLSS from all off". In addition to fixing the frame interval itself, it also requires starting to generate frames within a limited time. Only 31/34 passed twice this round. The log shows that NVIDIA nvapi/NGX synchronization initialization pauses for about 9-11 seconds. After that, the virtual capture source PTS lags behind the host time by about 9 seconds, and the generated frame is discarded during playback catch-up; the three failures are NR+2X transaction generated frame, generated frame A/B timing and generated frame count window. Fixed 30 frames, resumed 60 frames, closed/paused/queued and other 31 items passed.
 
-为判断是否新修复引入，用修复前原2.0.7的测试EXE、同一媒体/运行组件/私有目录做对照：同样出现驱动初始化约9.7秒停顿及NR+2X事务超时（33/34通过）。日志 `logs/.../baseline-half-20261012-225246`，两次新版失败保留在 `replay-20261012-224748` / `replay-20261012-225002`。这说明首次事务超时也影响旧版本；没有证明其唯一原因，也不能据此声称新版完整34项通过。
+In order to determine whether a new fix has been introduced, use the original 2.0.7 test EXE before the fix and the same media/running components/private directory for comparison: there is also a pause of about 9.7 seconds in driver initialization and NR+2X transaction timeout (33/34 passed). log `logs/.../baseline-half-20261012-225246`, two new version failures remain in `replay-20261012-224748` / `replay-20261012-225002`. This shows that the first transaction timeout also affects the old version; it has not proven its sole cause, and it cannot be claimed that the new version has passed all 34 items.
 
-以上测试期间用户的采集/增强播放器始终运行，共享GPU/驱动；未擅自关闭用户程序，没有放宽断言、换低分辨率素材或修改代码规避失败。这个额外合成回放的完整NR+DLSS热切换验收仍有限制；本次内容节奏的100项单测、三组逐帧回放、实际采集节奏FG回归及用户确认的实卡验收成立。未宣称这次重打修复了所有驱动冷初始化或并行负载问题。
+During the above test, the user's capture/enhanced player was always running, sharing the GPU/driver; the user program was not closed without authorization, assertions were not relaxed, low-resolution materials were changed, or the code was modified to avoid failure. The full NR+DLSS hot-switch acceptance of this additional synthetic playback is still limited; the 100 single tests of this content rhythm, three groups of frame-by-frame playback, actual capture rhythm FG regression and user-confirmed real card acceptance are established. There is no claim that this reinstall fixes any driver cold initialization or parallel load issues.
 
-## 边界
+## boundary
 
-整张画面每个分量变化都处于噪声容差内，仍可能被认为重复；更大噪声或压缩差异可能使重复画面不被去掉。MJPEG 和硬件解码串流不参与此去重，固定 60→30 仍可隔帧。新规则只对 T911 NV12/P010 有既有实卡记录，其他采集卡不宣称通过。AMD/Intel 增强硬件与 NV 长期显存问题不由本次包验证解决；不声明物理屏幕帧率或延迟收益。
+Even if the change in each component of the entire picture is within the noise tolerance, it may still be considered repeated; greater noise or compression differences may prevent repeated pictures from being removed. MJPEG and hardware decoding streams do not participate in this deduplication, and fixed 60→30 can still separate frames. The new rule only has existing real card records for T911 NV12/P010, and other capture cards are not declared to pass. AMD/Intel enhanced hardware and NV long-term graphics memory issues are not addressed by this package verification; no physical screen frame rate or latency gains are claimed.

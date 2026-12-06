@@ -1,153 +1,153 @@
-# 显存持续增长排查计划与 Claude 方案复核 — 2026-10-07
+# Video Memory Continuous Growth Troubleshooting Plan and Claude Plan Review - 2026-10-07
 
-> **后续纠偏：NV 优先。** 用户明确现场主要发生在NVIDIA，AMD尚无这类反馈。已在新隔离分支找回原始log8/12并核对哈希，重算无重建/无重置仍持续增长的区间，补查NR独立Init/Shutdown所有权并完成正常负载对照。最新事实、反证、只读采集工具及执行顺序以 [NV深查记录](../reports/NV_VRAM_DEEP_INVESTIGATION_2026-10-07.md) 为准。下方是首次接管时的计划与历史完成状态；原P1 AMD不再先于NV调查推进，AMD池问题保留为独立未实卡证实隐患。
+> **Subsequent correction: NV takes priority. ** The user clearly stated that field mainly occurs in NVIDIA, and AMD has no such feedback. The original log8/12 has been retrieved in the new isolation branch and the hash has been checked, the interval that continues to grow without reconstruction/reset has been recalculated, the NR independent Init/Shutdown ownership has been rechecked, and the normal load comparison has been completed. The latest facts, counter-evidence, read-only capture tool and execution sequence are based on [NV deep investigation records](../reports/NV_VRAM_DEEP_INVESTIGATION_2026-10-07.md) shall prevail. Below is the plan and historical completion status at the time of the first takeover; the original P1 AMD will no longer advance ahead of the NV investigation, and the AMD pool issue will remain an independent unconfirmed risk.
 
-状态：**排查计划已补齐；产品修复尚未实施，用户现场根因尚未全部确认。** 本轮按用户要求查阅本机 Claude 记录、核对代码与已有证据、补写方案并汇报。未重新运行播放器或显存实验，未改产品源码、运行库、用户配置或驱动，未合并、推送、打包、发布。
+Status: **The troubleshooting plan has been completed; product fixes have not yet been implemented, and user field root causes have not yet been confirmed. ** In this round, according to user requirements, the local Claude records were reviewed, the code and existing evidence were checked, the plan was rewritten and reported. The player or video memory experiment has not been re-run, the product source code, runtime library, user configuration or driver has not been changed, and the product has not been merged, pushed, packaged or released.
 
-当前文档工作树：`E:/项目/Veyra/worktrees/stability-export-priority-20261006`，起点 `06d9b4966a2111e4949070473fd5a813ce8df250`。本地 main 仍为 `578d63c3a0143429b306e26eeb89137473b4d99f`。AMD 宿主、设备创建与看门狗三个关键文件在两者间逐字节一致；本轮发现适用于当前本地候选，不能据此声称已经修好。
+Current document working tree:`E:/项目/Veyra/worktrees/stability-export-priority-20261006`,starting point `06d9b4966a2111e4949070473fd5a813ce8df250`. The local main is still `578d63c3a0143429b306e26eeb89137473b4d99f`. The three key files of AMD host, device creation and watchdog are consistent byte by byte between the two; this round of discovery applies to the current local candidate and cannot be claimed to have been fixed based on this.
 
-## 1. Claude 实际完成了什么
+## 1. What Claude actually accomplished
 
-- 会话：`C:/Users/123/.claude/projects/E-----Veyra/25277ee4-b097-41f0-99ad-7680cf0d590b.jsonl`。用户原始任务是调查少数用户“玩着玩着显存逐步上涨、爆满卡顿”，要求写方案。
-- 2026-10-07 **02:10:33 Asia/Taipei**，Write 工具成功生成 `E:/项目/Veyra/reports/vram-leak-20261007/VRAM_LEAK_PLAN_2026-10-07.md`，之后校正若干标签/行号；最终有 242 行。
-- **02:11:25** 最后一次检查文件及 main 干净状态成功；随后明确返回 weekly limit，未给出最终汇报。不是“还没写出方案”，而是“方案写出后在收尾时额度耗尽”。
-- 他分析了七份已有日志，并完成约 255 秒的窗口播放/NR 反复开关实验，控制台 `RESULT PASS / exit=0`。没有提交产品修复。
-- 原报告、脚本和原始日志保持原样；本文件是审核后的执行依据。原报告 SHA256：`dc91c650adf37323d51d993e6abcd017576de93416564b5523838fd7087b5f28`。
+- Session:`C:/Users/123/.claude/projects/E-----Veyra/25277ee4-b097-41f0-99ad-7680cf0d590b.jsonl`. The user's original task was to investigate a small number of users who "played with the video memory gradually increasing, filling up the stutter" and asked to write a plan.
+- 2026-10-07 **02:10:33 Asia/Taipei**, the Write tool was successfully generated `E:/项目/Veyra/reports/vram-leak-20261007/VRAM_LEAK_PLAN_2026-10-07.md`, then corrected several labels/line numbers; ended up with 242 lines.
+- **02:11:25** The last check of files and main clean status was successful; then the weekly limit was clearly returned without giving a final report. It's not "the plan hasn't been written yet", but "the plan is written and the quota is exhausted at the end".
+- He analyzed seven existing logs and completed about 255 seconds of window playback/NR repeated switching experiments on the console. `RESULT PASS / exit=0`. No product fixes have been submitted.
+- The original reports, scripts and original logs remain intact; this document is the basis for implementation after the review. Original report SHA256:`dc91c650adf37323d51d993e6abcd017576de93416564b5523838fd7087b5f28`. 
 
-本轮审计收据：`E:/项目/Veyra/reports/vram-leak-audit-20261007/`，包括不可变 `start.json`、只读分析脚本 `audit.py`、重算结果 `ratchet-recalculated.json`、旧实验程序身份 `historical-app-identity.json` 和保全检查 `final-check.json`。不复制包含潜在私人信息的整份聊天到源码仓库。
+Audit receipts for this round:`E:/项目/Veyra/reports/vram-leak-audit-20261007/`, including immutable `start.json`, read-only analysis script `audit.py`, recalculation results `ratchet-recalculated.json`, the identity of the old experimental procedure `historical-app-identity.json` and security inspection `final-check.json`. Do not copy the entire chat containing potentially private information to the source repository.
 
-## 2. 当前可以成立的结论
+## 2. Conclusions that can be established at present
 
-| 问题 | 已有证据 | 现在的判断 | 缺口 |
+| question | There is evidence | current judgment | gap |
 |---|---|---|---|
-| AMD NR 重建后显存累积 | Veyra 每实例加载/卸载 runtime；固定上游的共享池是 DLL 内静态容器，池项为裸资源/句柄，没有释放析构 | **明确的宿主与池生命周期不匹配隐患**：最后一个模块引用卸载时，池索引会丢失，资源不会由该容器释放；重新加载不能复用旧池 | 尚无 Veyra/RX9000 同机 A/B，需验证实际模块是否卸载及增长幅度；不能解释全部用户 |
-| AMD 异常后反复恢复 | 固定上游 `Session::~Session()` 在 poisoned、排空失败等情况下主动放弃资源，以免释放 GPU 仍在访问的内存 | **第二条条件性累积路径**；自动重复创建可能放大保留量 | 需要现场错误码、failed/Drain 状态与重建次数；未证明受影响用户命中 |
-| NVIDIA 5060 Ti 全屏持续增长 | 原log8/12后续已找回、SHA与封存一致；确认无重建/无reset时分别约2.6GiB/min与0.65GiB/min的持续增长，NR开/FG关 | **当前现场主案，分配所有者尚未确认**；不能归于AMD或凭重建无回收排除SDK/自有链路 | 原始重算、NR会话缺口及本机反证见NV深查记录；4K/225%/616.92实卡与ETW仍缺 |
-| RTX5070 窗口 NR 开关短测 | 36 次开关，NR 开/关稳定采样净增 8/9 MiB | 该配置下没有出现每次几十 MiB 的大幅棘轮；仍不能宣称 NVIDIA 或自有链路无泄漏 | 不是原版 NR、不是普通优先级、不是 4K 全屏/5060 Ti，也不是长时间稳态 |
+| AMD NR memory accumulation after rebuild | Veyra loads/unloads the runtime per instance; the fixed upstream shared pool is a static container in the DLL, and the pool items are bare resources/handles, and there is no release and destruction. | **Clear potential mismatch between host and pool life cycle**: When the last module reference is unloaded, the pool index will be lost and resources will not be released by the container; reloading cannot reuse the old pool | There is no Veyra/RX9000 same machine A/B, need to verify whether the actual module is uninstalled and the growth rate; cannot explain all users |
+| AMD recovers repeatedly after abnormality | fixed upstream `Session::~Session()` Proactively give up resources in cases of poisoned, drain failure, etc. to avoid freeing memory still accessed by the GPU | **Second conditional accumulation path**; automatic duplicate creation may amplify retention volume | Requires field error code, failed/Drain status and number of rebuilds; hit by affected users not proven |
+| NVIDIA 5060 Ti full screen continues to grow | The original log8/12 has been recovered later, and the SHA is consistent with the archive; it is confirmed that there is a continuous growth of about 2.6GiB/min and 0.65GiB/min respectively without reconstruction/no reset, and NR is on/FG is off. | **The current field is the main case, and the assigned owner has not yet been confirmed**; cannot be attributed to AMD or exclude SDK/own links by rebuilding without recycling | Original recalculation, NR session gap and local counter-evidence can be found in NV in-depth investigation records; 4K/225%/616.92 real card and ETW are still missing |
+| RTX5070 window NR switch short test | 36 switches, NR on/off stable sampling net increase 8/9 MiB | There is no significant ratchet of tens of MiB per time with this configuration; still no claim that NVIDIA or own links are leak-free | Not original NR, not normal priority, not 4K full screen/5060 Ti, not long term steady state |
 
-**时间线反证：5060 Ti 的首报早于 AMD NR 接入，不能把 NVIDIA 全屏增长归因于 AMD HIP。** 也不能因为少数未复现样本就把所有自有路径排除。
+** Timeline counter-evidence: The first report of 5060 Ti was earlier than AMD NR access, so NVIDIA’s full-screen growth cannot be attributed to AMD HIP. ** It is also not possible to exclude all self-owned paths just because of a few non-recurring samples.
 
-### 2.1 AMD 生命周期问题的代码依据
+### 2.1 Code basis for AMD life cycle issues
 
-Veyra 当前 `src/pipeline/LmxxfNrBackend.cpp:26` 用绝对路径 `LoadLibraryExW`，`:111–118` 在关闭时调用 Cancel/Drain/Destroy 后 `FreeLibrary`；`NrInstance.cpp:41` 释放每层 AMD backend。设置、来源尺寸变化及看门狗重建可销毁全部 NR 实例。
+Veyra Current `src/pipeline/LmxxfNrBackend.cpp:26` use absolute path `LoadLibraryExW`, `:111–118` After calling Cancel/Drain/Destroy on shutdown `FreeLibrary`; `NrInstance.cpp:41` Release each layer of AMD backend. Settings, source size changes, and watchdog rebuilds destroy all NR instances.
 
-应以**实际随包来源**核对：`E:/项目/Veyra/deps/lmxxf-nr-20261003` 的固定提交 `78f548749e74824327b8458c57be31a1df78376a`；另一个 `lmxxf-amd-20261006` 是对照用 `359d6b3...`，不是随包来源。不能用后者当前行号冒充前者。
+Should be checked with the **actual package source**:`E:/项目/Veyra/deps/lmxxf-nr-20261003` fixed commit `78f548749e74824327b8458c57be31a1df78376a`;another `lmxxf-amd-20261006` For comparison `359d6b3...`, not the source of the package. The current line number of the latter cannot be used to impersonate the former.
 
-固定源码 `Development/HIP/hip_d3d12_bridge.h:137–153`：
+Fixed source code `Development/HIP/hip_d3d12_bridge.h:137–153`: 
 
-1. `Pool()` 是函数内静态 `vector<PoolEntry>`，键为 D3D12 device 指针、字节数、UAV 标志。
-2. PoolEntry/Shared 内是裸 `ID3D12Resource*`、Win32 handle、HIP imported/mapped handle；正常归还只是 `busy=false`。
-3. 最后一层关闭且模块真正卸载时，vector 销毁只丢弃这些裸值，不会调用资源 Release/CloseHandle/HIP 销毁，也失去了下一轮复用索引。即使 HIP 驱动本身已修复，该容器卸载行为仍有保留风险。
-4. 健康情况下，同设备、同尺寸、足够空闲池项可复用；单层档位切换会留下有限高水位缓存。多层同时占用会增加池项，不能照抄上游单层“≤9项/约200MiB”作为 Veyra 全进程上限。
+1. `Pool()` is static within the function `vector<PoolEntry>`, the keys are D3D12 device pointer, number of bytes, and UAV flag.
+2. PoolEntry/Shared is naked `ID3D12Resource*`, Win32 handle, HIP imported/mapped handle; normal return is just `busy=false`. 
+3. When the last layer is closed and the module is truly unloaded, vector destruction only discards these bare values, and resource Release/CloseHandle/HIP destruction will not be called, and the next round of reuse indexes will be lost. Even if the HIP driver itself is fixed, there is a risk that this container uninstall behavior will remain.
+4. Under healthy conditions, the same device, the same size, and enough free pool items can be reused; single-level gear switching will leave a limited high buffer level cache. Simultaneous occupation of multiple layers will increase pool items, and the upstream single-layer "≤9 items/approximately 200MiB" cannot be copied as the upper limit of the entire Veyra process.
 
-上游 `Development/results/vram-leak-20260926/README.md` 在 **RX9070XT/驱动32.0.31007.2048** 记录：裸导入释放40轮，本地使用11→3002MiB，PrivateUsage43→2924MiB；生产桥池关闭约73MiB/次，池开启在三档预热后平台期。这是**上游该环境的实测**，不是 Veyra 的当前实测，41/65/93MiB 也不能作为所有画幅/驱动/层数的固定泄漏量。
+upstream `Development/results/vram-leak-20260926/README.md` In **RX9070XT/Driver 32.0.31007.2048** records: 40 rounds of bare import release, local use 11→3002MiB, PrivateUsage43→2924MiB; the production bridge pool is closed about 73MiB/time, and the pool is opened in the plateau period after the third gear warm-up. This is **actual measurement in this environment upstream**, not Veyra's current actual measurement, and 41/65/93MiB cannot be used as a fixed leakage amount for all frames/drivers/layers.
 
-固定 runtime 的 `src/LmxxfNrRuntime.cpp:607–633` 另有失败时 `AbandonSessionResources()`。这是避免 GPU 悬空访问的故障隔离措施；不能通过“失败也强制 free”消除计数。需要限制失败后的重复建图并保留真实原因。
+fixed runtime `src/LmxxfNrRuntime.cpp:607–633` In case of failure `AbandonSessionResources()`. This is a fault isolation measure to avoid dangling GPU accesses; the count cannot be eliminated via "force free on failure". It is necessary to limit repeated mapping after failure and retain the true cause.
 
-### 2.2 必须修正 Claude 原方案的地方
+### 2.2 Where Claude’s original plan must be modified
 
-| 原判断/设计 | 修订 |
+| Original judgment/design | revision |
 |---|---|
-| 每次 `make_unique<PreviewGpuSession>()` 必然换 D3D12 设备，因此立即改全局设备架构 | **不成立。** 当前走 `D3D12CreateDevice`，同进程同 LUID 已有存活设备时返回已有设备。池内资源或 Qt 也可能保持设备存活。先记录设备的规范 IUnknown 身份、LUID、generation；只有实际发生不同设备且关联增长才设计共享所有权。见[微软设备契约](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-d3d12createdevice)。 |
-| 重建后无回收，确定不属于交换链/处理图/NGX/NR/光流 | 无回收只能证明该次重建没有明显减小采样值；异步释放、池化、高水位、遗漏引用、重新分配和注入层都可能影响结果。当前看门狗重建还复用了 `NgxCoreCache`，不是整进程/整个 NGX 全释放。 |
-| 自有约130处分配点看起来有界，所以稳态无泄漏 | 静态审阅不能覆盖私有运行时、错误路径、隐藏引用、失去句柄后仍存活的对象；需要分配/退休计数和现场趋势。 |
-| 显存差额直接等于驱动泄漏，按调用者模块能精确归属 | 逻辑分配大小与 DXGI 进程使用口径不同；placed 资源与 heap 不能重复记账，共享导入也不能重复计数。未解释差额只能叫“未解释”，不能直接归因驱动。 |
-| 默认开启全设备虚表改写、自动串行探针，一份日志就能定位 | 不保证同一虚表覆盖所有设备/包装器/私有 API；调用者地址不等于最终所有者。先用自有边界日志与独立 ETW；不将虚表补丁纳入首版诊断。每个对照独立新进程且只改一项。 |
-| 关闭全屏/HDR/叠加层后停止上涨就已确认具体模块 | 只能缩小触发条件。须同机恢复原条件再次增长、固定其他条件，结合分配/退休证据；不能同时关三个功能后选一个背锅。 |
-| GetStatus 已提供 HIP 空闲量和池命中 | 固定 ABI 的状态串没有这些字段。现成接口可提供 runtime状态/重建信息；HIP空闲量是设备口径，池命中计数需要另行接口或诊断构建，缺失时标记 unavailable。 |
+| every time `make_unique<PreviewGpuSession>()` It is inevitable to change the D3D12 device, so change the global device architecture immediately | **Not true. ** Currently going `D3D12CreateDevice`, when the same process and the same LUID already have a surviving device, return the existing device. Pooled resources or Qt may also keep the device alive. Record the device's specification IUnknown identity, LUID, and generation first; only design shared ownership when different devices actually occur and the association grows. See [Microsoft Device Compact](https://learn.microsoft.com/en-us/windows/win32/api/d3d12/nf-d3d12-d3d12createdevice).  |
+| There is no recycling after reconstruction, and it is determined not to belong to the exchange chain/processing map/NGX/NR/optical flow. | No recycling can only prove that the reconstruction did not significantly reduce the sample value; asynchronous release, pooling, high buffer level, missing references, reallocation and injection layer may affect the results. The current watchdog rebuild is also reused `NgxCoreCache`, not a full release of the entire process/entire NGX. |
+| About 130 distribution points appear to be bounded, so there is no leakage in the steady state. | Static review cannot cover private runtimes, error paths, hidden references, objects that survive losing handles; allocation/retirement counts and field trends are required. |
+| The difference in video memory is directly equal to the driver leakage, which can be accurately attributed according to the caller module. | The logical allocation size is different from the caliber used by the DXGI process; placed resources and heap cannot be accounted repeatedly, and shared imports cannot be counted repeatedly. Unexplained differences can only be called "unexplained" and cannot be directly attributed to the driver. |
+| By default, all device virtual table rewriting and automatic serial probes are enabled, and a log can locate the | There is no guarantee that the same vtable covers all devices/wrappers/private APIs; the caller address is not equal to the final owner. Use your own boundary log and independent ETW first; do not include virtual table patches in the first version of diagnosis. Each comparison is an independent new process and only one item is changed. |
+| The specific module has been confirmed when full screen/HDR/overlays are turned off and the rise stops. | Only trigger conditions can be narrowed down. It is necessary to restore the original conditions on the same machine to increase again, fix other conditions, and combine the distribution/retirement evidence; you cannot turn off three functions at the same time and then choose one to take the blame. |
+| GetStatus already provides HIP idle amounts and pool hits | Fixed ABI's status string not having these fields. The ready-made interface can provide runtime status/reconstruction information; the HIP idle amount is the device caliber, and the pool hit count requires another interface or diagnostic construction. If it is missing, it is marked as unavailable. |
 
-### 2.3 RTX5070 短测重新定性
+### 2.3 RTX5070 short test re-characterization
 
-原始 `tests/vram-leak-20261007/run-ratchet-v1/app.log` 明确显示 **community-Lecram-RTX50 NR**、GPU priority **requested=5 / actual=5**，窗口1080p60合成视频，recent graph cache 被测试环境变量关闭，期间每40秒还执行 seek。它不是“原版NR、普通档、持续不改设置”的测试。
+original `tests/vram-leak-20261007/run-ratchet-v1/app.log` It clearly shows **community-Lecram-RTX50 NR**, GPU priority **requested=5 / actual=5**, window 1080p60 composite video, recent graph cache tested environment variable is turned off, and seek is executed every 40 seconds during this period. It is not a test of "original NR, normal mode, and continuous settings unchanged".
 
-本轮只读取既有日志重算：NR开1293→1301MiB（19个状态采样），NR关713→722MiB（18个状态采样）；最小二乘约0.186/0.207MiB每开关周期，即约0.093/0.104MiB每次flip。**回归斜率不等于总增量除以次数**：8/36≈0.222MiB/次，前期6–8MiB台阶和后期2–3MiB漂移应分别保留。不能直接写“每次只漏0.1MiB，可以忽略”。旧实验EXE为 `d01329aa...`，community DLL为 `f95feb54...`，均不是当前fix2 EXE与原版NR的组合。
+This round only reads the existing log and recalculates: NR on 1293→1301MiB (19 state samples), NR off 713→722MiB (18 state samples); the least squares is about 0.186/0.207MiB per switching cycle, that is, about 0.093/0.104MiB per flip. **The regression slope is not equal to the total increment divided by the number of times**: 8/36≈0.222MiB/time, the 6–8MiB step in the early stage and the 2–3MiB drift in the later stage should be retained respectively. You cannot directly write "only 0.1MiB is leaked each time and can be ignored". The old experimental EXE is `d01329aa...`, community DLL is `f95feb54...`, are not the combination of the current fix2 EXE and the original NR.
 
-在 harness 结束前可见38次graph initialize、19次NVOF create/18次destroy、19次snippet Init/18次free、core初始化1次。最后一个NR实例当时仍处于开启状态；这些计数不是完整进程退出后的资源平衡证明。控制台PASS只证明该脚本完成，不能充当泄漏验收。
+Before the end of the harness, you can see 38 times of graph initialize, 19 times of NVOF create/18 times of destroy, 19 times of snippet Init/18 times of free, and 1 core initialization. The last NR instance was still open at the time; these counts are not proof of resource balance after the full process exited. The console PASS only proves that the script is completed and cannot serve as leak acceptance.
 
-5080原日志中32.7分钟2246→2246MiB的最长稳定全屏片段对应 **nr=0、FG=1**；不可把它写成“NR全屏半小时不漏”。其他NR开启片段有约7.6分钟记录，应按实际开关分别分析。
+The longest stable full-screen segment of 32.7 minutes and 2246 MiB in the original log of 5080 corresponds to **nr=0, FG=1**; it cannot be written as "NR full screen for half an hour without leakage". Other NR-on segments are recorded for about 7.6 minutes and should be analyzed separately according to the actual switches.
 
-## 3. 如何判别真正泄漏
+## 3. How to identify real leaks
 
-先区分三种情况：首次加载或新档位留下的**有界缓存**；GPU任务未退休导致的**延迟释放/队列积压**；同一组已预热条件下资源或未解释使用量仍持续增长的**异常保留**。任务管理器总GPU页会混入其他进程，不能代替Veyra按PID读数。
+First distinguish three situations: **bounded cache** left by the first load or new gear; **delayed release/queue backlog** caused by unretired GPU tasks; **abnormal retention** where resources or unexplained usage continues to grow under the same group of preheated conditions. The total GPU page of Task Manager will be mixed with other processes and cannot replace Veyra's PID reading.
 
-当前 `D3D12DeviceContext::videoMemoryInfo` 读取 node0/LOCAL 的 `QueryVideoMemoryInfo.CurrentUsage`，这是应用在该适配器内的使用口径；Budget 是OS动态预算，不是显卡物理总容量。需同时记录NON_LOCAL、PID和LUID，不能将“预算下降”当成“我们新分配了显存”。见[微软内存口径](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info)。
+current `D3D12DeviceContext::videoMemoryInfo` Read node0/LOCAL `QueryVideoMemoryInfo.CurrentUsage`, which is the usage caliber of the application within the adapter; Budget is the dynamic budget of the OS, not the total physical capacity of the graphics card. NON_LOCAL, PID and LUID need to be recorded at the same time, and "budget decrease" cannot be regarded as "we have newly allocated video memory". See [Microsoft Memory Caliber](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info). 
 
-固定设置、设备、来源epoch、图generation、分辨率和显示模式之后，才比较同一段时间的增长；设置revision不变不保证没有来源尺寸变化、错误恢复或SDK内部重建。进入新档位预热至少20秒；切换后等已有 fence 确认退休再取稳定窗口，不能凭下一秒显存下没下来下结论。
+Compare growth over the same period only after fixing the settings, device, source epoch, image generation, resolution, and display mode; setting revision unchanged does not guarantee that there will be no source size changes, error recovery, or internal SDK rebuilds. Enter the new gear to warm up for at least 20 seconds; after switching, wait for the existing fence to confirm retirement before taking the stable window. Do not draw conclusions based on whether the video memory is down in the next second.
 
-## 4. 分阶段执行与交付
+## 4. Phased execution and delivery
 
-以下是待实施方案，不代表本轮已执行。沿用无压力/竞争负载约束，不启用 `VEYRA_TEST_VRAM_LEAK_*` 人为占显存，不改用户其他应用、驱动或全局设置。每个受控测试进程≤300秒。
+The following are plans to be implemented and do not mean that this round has been implemented. Inherit unstressed/competing load constraints and disable `VEYRA_TEST_VRAM_LEAK_*` It artificially occupies video memory and does not change the user's other applications, drivers or global settings. Each controlled test process is ≤300 seconds.
 
-### P0：先补齐证据与低干扰诊断
+### P0: Complete evidence and low-interference diagnosis first
 
-1. 固定EXE/QML/运行库路径与SHA、源码提交、输入媒体、实际NR/FG后端、实际GPU优先级、PID、显卡LUID/驱动、Windows版本、显示分辨率/刷新率/DPI/Windows HDR。使用独立profile，明确原版和社区NR，不继承测试脚本的实时优先级。
-2. `vram-sample`：每秒输出 LOCAL/NON_LOCAL usage、budget、PrivateUsage、句柄数；事件共用单调时钟。查询失败记HRESULT/Win32结果，不把失败写成0MiB。记录swapchain/Qt窗口ID、source epoch、graph generation、设备规范身份、全屏/尺寸/色彩空间。
-3. `resource-lifetime`：自有graph、presenter、capture、decoder、FG/NR边界统计create/release、live/peak数量、pending retire数量与最老fence年龄。分开统计逻辑纹理、实际heap提交、交换链buffer和shared/imported资源；资源ID去重。按模块建立/销毁前后的DXGI差值只叫观察值。
-4. AMD额外记录模块load/ref/保活事件、每层context/session、输入与网络处理尺寸、PrepareFrame/GetStatus重建次数、Cancel/Drain/Destroy结果及是否poisoned，以及 `DLSS5_HIP_SHARED_POOL` 实际环境值。用户主动禁用池的配置不能声称会复用；缺少pool计数时不能伪造命中率。设备身份日志验证原方案A2前提。
-5. Qt在实际渲染线程采集本机Qt6.8.3 `QRhi::statistics()` 支持的allocator统计；单列主窗/全屏控制条，并核对是否同一个RHI以免双计。私有接口不稳定/不支持则明确记 unavailable。**不把默认日志称为零开销**：有界采样，原子发布，普通负载A/B检查采样成本。
-6. 模块清单保留 System32 下已知非系统注入模块，记录实际路径/签名/加载事件；事件回调只入有界队列，不在loader lock内取锁、读磁盘或格式化大日志。插件“已加载”与“功能启用”分开。
+1. Fixed EXE/QML/runtime library path and SHA, source code submission, input media, actual NR/FG backend, actual GPU priority, PID, graphics card LUID/driver, Windows version, display resolution/refresh rate/DPI/Windows HDR. Use an independent profile to clarify the original and community NR, and do not inherit the real-time priority of the test script.
+2. `vram-sample`: Output LOCAL/NON_LOCAL usage, budget, PrivateUsage, and number of handles per second; events share a monotonic clock. If the query fails, the HRESULT/Win32 result will be recorded, and the failure will not be written as 0MiB. Record swapchain/Qt window ID, source epoch, graph generation, device specification identity, full screen/size/color space.
+3. `resource-lifetime`: Own graph, presenter, capture, decoder, FG/NR boundary statistics create/release, live/peak number, pending retire number and oldest fence age. Separate statistics on logical textures, actual heap submissions, swap chain buffers and shared/imported resources; resource ID deduplication. The DXGI difference before and after module creation/destruction is only called the observation value.
+4. AMD additionally records module load/ref/keep-alive events, each layer context/session, input and network processing size, PrepareFrame/GetStatus reconstruction times, Cancel/Drain/Destroy results and whether it is poisoned, and `DLSS5_HIP_SHARED_POOL` Actual environment value. Configurations where users actively disable pools cannot claim to be reused; hit rates cannot be faked when the pool count is missing. The device identity log verifies the A2 premise of the original solution.
+5. Qt capture native Qt6.8.3 in the actual rendering thread `QRhi::statistics()` Supported allocator statistics; single column main window/full screen control bar, and check whether it is the same RHI to avoid double counting. If the private interface is unstable/unsupported, clearly mark it as unavailable. **Don't call the default log zero-overhead**: bounded sampling, atomic publishing, normal load A/B checking sampling costs.
+6. The module list retains known non-system injected modules under System32 and records actual paths/signatures/loading events; event callbacks only enter bounded queues and do not acquire locks in the loader lock, read disks, or format large logs. Plugin "loaded" is separate from "feature enabled".
 
-交付：一个只加诊断、不改变图/呈现行为的独立候选；日志包含采样缺失、未解释差额和精确错误。没有资源统计前，不先装全局D3D12虚表钩子。
+Delivery: A standalone candidate that only adds diagnostics and does not change plot/rendering behavior; logs contain sampling misses, unexplained gaps, and precision errors. Before there are resource statistics, the global D3D12 virtual table hook is not installed first.
 
-### P1：验证并修 AMD 模块/池生命周期
+### P1: Verify and fix AMD module/pool lifecycle
 
-从包含已测fix2的源码新开后续隔离分支；先存档，不在桌面旧工作树或main直接施工。与诊断改动分别提交，避免无法判断哪个改动生效。
+Open a new subsequent isolated branch from the source code containing the tested fix2; archive it first, and do not build directly on the old working tree or main on the desktop. Submit separately from diagnostic changes to avoid being unable to determine which changes will take effect.
 
-| 项目 | 最小设计 | 需要证明 |
+| project | minimal design | need proof |
 |---|---|---|
-| Runtime生命周期 | ABI/能力/初始化校验成功后、首次HIP共享导入前，对该绝对路径模块建立进程级保活；可用受控单一owner或PIN，记录成功/失败。每个context仍逐一Cancel/Drain/Destroy，实例引用正常配对，禁止用跳过Destroy保活会话 | 模块不再在最后一层关闭时卸载；重复同档/同并发层数后平台期。PIN失败必须在导入前明确失败。见[PIN契约](https://learn.microsoft.com/zh-cn/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandleexw)。 |
-| 有界池使用 | 同时层数遵守现有限额；同一设备/档位复用，不允许同进程无限加载不同路径/版本。首次触达新档位的高水位单独计入缓存预算 | 已见档位来回切不会继续累积；高水位按处理尺寸、UAV类、并发数计算，不照抄单层200MiB |
-| 设备身份 | 先记录同LUID的IUnknown身份；健康跨片源仍相同则不改PreviewGpuSession所有权 | 若真正变化，证明旧池不能复用后再设计设备共享；多适配器、device-removed单独处理，不能复用坏设备或无限增加generation |
-| 错误恢复 | 保留上游对未退休资源的故障隔离；一旦poison/Drain失败，禁止本进程无界自动重试同provider，告知需重启恢复，保留失败码 | 假provider/可控API返回错误的契约测试验证重试次数有界；不人为制造实卡GPU挂死/设备重置 |
-| 看门狗 | 审查当前“交换链→图”最多3轮恢复与AMD模块生命周期交互；诊断先记录净收益，再对已证实会放大增长的provider停止后续无效重建 | 不凭5060案例全局删除所有GPU恢复，不把自动退窗当成已回收。已有全屏保护保持可选、默认关闭 |
+| Runtime life cycle | After the ABI/capability/initialization verification is successful and before the first HIP share import, a process-level keepalive is established for the absolute path module; a controlled single owner or PIN can be used to record success/failure. Each context still Cancel/Drain/Destroy one by one, the instance reference is paired normally, and skipping Destroy to keep the session alive is prohibited. | The module is no longer uninstalled when the last layer is closed; the plateau period after the same file/same number of concurrent layers is repeated. PIN failures must be explicitly failed before importing. See [PIN Contract](https://learn.microsoft.com/zh-cn/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulehandleexw).  |
+| Bounded pool use | At the same time, the number of layers adheres to the existing limit; the same device/gear is reused, and the same process is not allowed to infinitely load different paths/versions. The high buffer level when the new level is reached for the first time is separately included in the cache budget. | It has been seen that switching back and forth between gears will not continue to accumulate; high buffer level is calculated based on processing size, UAV type, and number of concurrencies, and does not copy the single layer 200MiB |
+| Device identity | First record the IUnknown identity with the same LUID; if the health cross-film source is still the same, the ownership of PreviewGpuSession will not be changed. | If there is a real change, it proves that the old pool cannot be reused before designing device sharing; multiple adapters and device-removed are processed separately, and bad devices cannot be reused or the generation can be increased indefinitely. |
+| error recovery | Retain the upstream fault isolation for unretired resources; once poison/drain fails, the process is prohibited from automatically retrying the same provider without bounds, and is notified that it needs to be restarted for recovery, and the failure code is retained. | Fake provider/controllable API returns wrong contract test verification retries, the number of retries is bounded; no real card GPU hangs/device reset artificially |
+| watchdog | Review the current "swap chain → graph" for up to 3 rounds of recovery and AMD module life cycle interaction; diagnose and record net gains first, and then stop subsequent invalid reconstruction of providers that have been proven to amplify growth | Do not globally delete all GPU recovery based on the 5060 case, and do not regard the automatic exit window as being recycled. Existing full-screen protection remains optional and turned off by default. |
 
-不修改原件DLL/模型、不强行关闭共享池、不盲换驱动/runtime。若宿主保活仍无效，再单独审查上游源码可重编诊断和对应许可证/身份；源码修改须逐项归因，不能用源码提交号代替二进制身份。进程保活会保留已见档位缓存，也影响热替换；必须说明换runtime需重启。
+Do not modify the original DLL/model, do not forcefully close the shared pool, and do not blindly replace the driver/runtime. If the host keep-alive is still ineffective, the diagnosis and corresponding license/identity can be recoded by separately reviewing the upstream source code; source code modifications must be attributed item by item, and the source code submission number cannot be used in place of the binary identity. Process keep-alive will retain the cache of seen stalls and also affect hot replacement; it must be noted that a restart is required to change the runtime.
 
-### P2：把 NVIDIA 全屏持续增长分出来定位
+### P2: Separate and position NVIDIA’s full-screen continued growth
 
-首先找回受影响现场完整原日志和当前版本新日志；原 log8 SHA `03ba7ef42c6e55f7bf20909566fa635ed3eabd3e728c8ea257812d7e38bfb070`，log12 SHA `d7f9793f1f38520a9a05988fbb5036a0244ca425fc332772e877b1298c6593c3`。未找回前保留“历史摘录”标记，不重新包装成精确重算。
+First retrieve the complete original log of the affected field and the new log of the current version; the original log8 SHA `03ba7ef42c6e55f7bf20909566fa635ed3eabd3e728c8ea257812d7e38bfb070`, log12 SHA `d7f9793f1f38520a9a05988fbb5036a0244ca425fc332772e877b1298c6593c3`. The "Historical Excerpt" mark is retained until it is retrieved, and is not repackaged into an accurate recalculation.
 
-普通素材、同机、同运行库、同优先级下，每个对照新进程；每轮先确认原条件会增长，再只改一个因素，最后恢复原条件复验。顺序按诊断桶变化选择，避免让用户无目的跑全矩阵：
+With ordinary materials, the same machine, the same runtime library, and the same priority, each new process is compared; in each round, it is first confirmed that the original conditions will increase, then only one factor is changed, and finally the original conditions are restored for re-examination. Select according to the diagnosis bucket changes in order to avoid users running the entire matrix aimlessly:
 
-| 对照 | 固定项与变量 | 能回答的问题 |
+| control | Fixed items and variables | Questions that can be answered |
 |---|---|---|
-| 窗口最大化 ↔ 全屏 | 固定来源/效果和实际输出extent；另测同全屏extent下的普通窗口 | 全屏状态还是单纯4K资源尺寸相关；普通小窗口不能代替这个对照 |
-| 原版NR开 ↔ 关、FG开 ↔ 关 | 分开两组，不同时改NR和FG；确认真实backend而非UI选择 | 与哪条增强路径相关，不保证排除SDK/呈现交互 |
-| GPU界面 ↔ OBS软件界面兼容 | 重启新进程，固定视频swapchain/输出/HDR及其余设置 | Qt/RHI或兼容路径相关性；不能直接宣称Qt有泄漏 |
-| 外部叠加层/即时重放 | 仅受影响用户主动对照，一次只关一个，重启Veyra；日志记录实际注入变化 | 模块/录制触发相关性，需要恢复条件复验 |
-| Windows HDR/驱动画面增强 | 先记录是否本来开启；相关项逐一独立对照，不一次全关 | 颜色/驱动功能触发条件；本机不自动改这些设置 |
-| 真实呈现路径 | 用PresentMon/ETW按PID、swapchain记录composed/independent flip、Present退队及VidMm事件 | 不凭“内缩2像素”假定破坏MPO成功；模式变化必须有实际事件 |
-| 暂停输入/处理/呈现 | 独立诊断用例，明确哪个阶段停了、是否已排空，再看增长率 | 是每帧活动触发、队列积压还是与处理无关的保留 |
+| Maximize window ↔ full screen | Fixed source/effect and actual output extent; also tested with normal window under full-screen extent | Whether full-screen status or simply 4K resource size is related; ordinary small windows cannot replace this comparison. |
+| Original NR on ↔ off, FG on ↔ off | Separate the two groups and do not change NR and FG at the same time; confirm the real backend rather than the UI selection | Which enhancement path is relevant, SDK/rendering interaction is not guaranteed to be excluded |
+| GPU interface ↔ OBS software interface compatible | Restart new process, fix video swapchain/output/HDR and other settings | Qt/RHI or compatibility path dependency; cannot directly claim Qt has a leak |
+| External overlays/instant replay | Only affected users actively check, shut down one at a time, and restart Veyra; logs record actual injection changes | Module/recording trigger dependency, recovery condition re-verification is required |
+| Windows HDR/driver picture enhancement | First record whether it is originally turned on; compare the relevant items one by one independently, and do not turn them off all at once. | Color/driver function trigger conditions; this machine does not automatically change these settings |
+| Real presentation path | Use PresentMon/ETW to record composed/independent flip, Present withdrawal and VidMm events by PID and swapchain | Do not rely on the "shrink in 2 pixels" assumption to destroy MPO successfully; mode changes must have actual events |
+| Pause input/processing/rendering | Independently diagnose use cases to determine which stage has stopped, whether it has been emptied, and then look at the growth rate | Is it a per-frame activity trigger, a queue backlog, or a retention unrelated to processing? |
 
-`GetFrameStatisticsMedia` 可尝试记录composition mode，HRESULT不支持时记一次，不把它当作所有呈现模式的完整检测。内缩/FLIP_SEQUENTIAL/去tearing等探针留在后续显式诊断选项，不在现场播放中偷偷串行切换；原版和候选的tearing/vsync默认不同，要记录实际生效值。
+`GetFrameStatisticsMedia` You can try to record the composition mode. HRESULT does not support recording once and does not treat it as a complete test of all rendering modes. Indent/FLIP_SEQUENTIAL/remove tearing and other probes to stay in the subsequent explicit diagnosis options, and do not secretly switch serially during field playback; the original and candidate tearing/vsync defaults are different, and the actual effective values must be recorded.
 
-若自有live/heap、Qt、AMD/NGX已见缓存均平台期而DXGI仍涨，收集短WPR/ETW（带PID、VidMm分配/驻留及可用调用栈）再判断私有SDK/注入/驱动；无法采到调用栈就保留缺口。`_ReturnAddress()`单点和“unattributed”都不足以断言所有者。
+If your own live/heap, Qt, AMD/NGX have reached the cache level but DXGI is still rising, collect short WPR/ETW (with PID, VidMm allocation/resident and available call stack) and then determine the private SDK/injection/driver; if the call stack cannot be collected, leave the gap.`_ReturnAddress()`Neither a single point nor "unattributed" is sufficient to assert ownership.
 
-### P3：匹配版本回归与收敛
+### P3: Matching version regression and convergence
 
-受影响用户的原版/候选使用同一输入和显式相同设置；从2.0.3→2.0.4→fix2的**实际EXE/运行库**逐段比较，记录有效NR开关与backend。旧AMD版本未实际执行NR时不能作为AMD不漏的对照。发现可复现区间后只二分相关宿主/呈现/缓存提交，不重复更改多个模块。
+Affected users' originals/candidates use the same input and explicitly the same settings; compare piece by piece from **actual EXE/runtime** from 2.0.3→2.0.4→fix2, recording valid NR switches and backends. Old AMD versions that do not actually implement NR cannot be used as a control for AMD not leaking. After discovering the reproducible interval, only bifurcate the relevant host/rendering/cache submission, and do not repeatedly change multiple modules.
 
-每个修复单独验证：窗口/全屏切换、暂停恢复/seek、同档位重建/跨来源、正常取消/退出、NR1–4层上限、FG/输出HDR组合、图片与导出worker隔离；必须区分软件契约、实卡推理与长时间稳定性。当前本机RTX5070不能完成RX9000/5060Ti验收。
+Each fix is independently verified: window/full-screen switching, pause recovery/seek, same-file reconstruction/cross-source, normal cancellation/exit, NR1–4 layer upper limit, FG/output HDR combination, image and export worker isolation; software contract, real card inference and long-term stability must be distinguished. The current native RTX5070 cannot complete the acceptance of RX9000/5060Ti.
 
-## 5. 测试协议与完成门槛
+## 5. Testing Agreement and Completion Thresholds
 
-| 用例 | 普通负载操作（后续执行） | 记录与门槛 |
+| use case | Normal load operation (subsequent execution) | Records and Thresholds |
 |---|---|---|
-| AMD同档复用 | 一层1080p，预热后关开18周期；300秒内留足退休时间 | 模块保持同一实例；后半段同状态使用量没有按周期持续累积；有资源/错误证据，不只看PASS |
-| AMD多档复用 | 单层720/900/1080各预热一次，再重复同三档；多层另开用例 | 平台期上限由实际池尺寸和并发层数推算；初次新档增长可解释，已见档不持续上涨 |
-| AMD换来源 | 同适配器，同档位，串行开/关10次 | 规范设备身份、模块实例与同配置稳定值；不能只比PreviewGpuSession地址 |
-| AMD故障恢复 | 用宿主假provider验证Drain失败/poisoned/初始化失败 | 有界重试、无悬空调用和伪成功；不以假provider代替AMD实卡资源结论 |
-| NVIDIA重建 | 原版NR/普通档、同媒体窗口及全屏分别测，必要时社区版另组 | 净增长、去预热回归斜率、前后稳定窗口中位数均报告；不能拿原实验0.1MiB当统一阈值 |
-| 全屏稳态 | 在真正受影响设备上，每段≤300秒；连续6段保留同PID、同累计曲线 | 总30分钟、固定配置预热后漂移目标≤64MiB且无持续正趋势；段间不重启掩盖慢泄漏，未完成则标未验 |
+| AMD same file reuse | One layer of 1080p, turn on and off for 18 cycles after preheating; leave enough retirement time within 300 seconds | The module remains the same instance; the usage of the same state in the second half does not continue to accumulate according to the cycle; there is resource/error evidence, not just PASS |
+| AMD multi-level reuse | Preheat the single layer 720/900/1080 once each, and then repeat the same three levels; open a separate use case for multiple layers | The upper limit of the platform period is calculated from the actual pool size and the number of concurrent layers; the initial increase in new stalls can be explained, and the existing stalls will not continue to rise. |
+| AMD changes source | Same adapter, same gear, serial on/off 10 times | Standardize the device identity, module instance and stable value of the same configuration; it cannot only compare with the PreviewGpuSession address |
+| AMD crash recovery | Verification of drain using host fake provider failed/poisoned/initialization failed | Bounded retries, no pending calls and false successes; conclusion of not replacing AMD real card resources with fake providers |
+| NVIDIA rebuild | The original NR/normal file, the same media window and full screen are tested separately. If necessary, the community version will be separately tested. | The net growth, dewarming regression slope, and median of the before and after stability windows are all reported; the original experiment 0.1MiB cannot be used as a unified threshold |
+| Full screen steady state | On the truly affected equipment, each segment is ≤300 seconds; 6 consecutive segments retain the same PID and cumulative curve. | After a total of 30 minutes and fixed configuration warm-up, the drift target is ≤64MiB and there is no continuous positive trend; no restart between periods will cover up slow leaks. If it is not completed, it will be marked as unverified. |
 
-慢速增长不能靠单个5分钟用例判无泄漏。统计至少给出first/last/peak、每分钟斜率、时间跨度、预热截点、完整操作时间线；对照重复至少两轮。64MiB/30分钟是**工程验收目标**，不是“低于这个数一定没有泄漏”的物理定理。若预算收紧、换页/卡顿、超时或创建失败则停止用例，不继续冲显存上限。
+Slow growth cannot rely on a single 5-minute use case to determine that there is no leakage. The statistics at least give first/last/peak, slope per minute, time span, preheating cutoff point, and complete operation timeline; the control is repeated for at least two rounds. 64MiB/30 minutes is the **project acceptance target**, not a physical theorem that "below this number there must be no leakage". If the budget is tightened, page change/stutter, timeout or creation failure, the use case will be stopped and the upper limit of the video memory will not be exceeded.
 
-交付门槛：可构建；针对性功能及生命周期回归通过；受影响AMD/NVIDIA样本分别闭环；普通负载诊断成本可接受；记录未测硬件和长稳缺口；只把已证实的修复写入发布说明。没有现场增长→修复后平台期→恢复旧条件再次增长的证据，不写“彻底解决”。
+Delivery threshold: can be built; targeted functions and lifecycle regressions pass; affected AMD/NVIDIA samples are closed loop respectively; common load diagnosis cost is acceptable; untested hardware and long-term stability gaps are recorded; only confirmed fixes are written into the release notes. There is no evidence of field growth → post-repair plateau → restoration of old conditions and growth again, and do not write "complete solution".
 
-## 6. 本轮已执行与下一步
+## 6. This round has been executed and the next step
 
-已执行：读取本机会话及原报告、核对固定上游池/错误析构、当前宿主/设备/看门狗/缓存源码、Qt头文件；查微软D3D12设备/PIN/内存口径契约；只读重算Claude旧实验；更新本计划和WORKLOG/CURRENT_STATUS；对1706个已有Git文件、原证据、main、25个其他工作树和14个既有发布文件做保全检查。
+Executed: Read local session and original report, check fixed upstream pool/error destruction, current host/device/watchdog/cache source code, Qt header file; check Microsoft D3D12 device/PIN/memory caliber contract; read-only recalculate Claude's old experiment; update this plan and WORKLOG/CURRENT_STATUS; perform preservation checks on 1706 existing Git files, original evidence, main, 25 other work trees and 14 existing release files.
 
-未执行：新构建、新GPU实验、实卡AMD/5060Ti验证、产品修复、驱动/显示设置改动和发布。本轮只完成方案交付；旧短测只按其实际配置引用。
+Not implemented: new builds, new GPU experiments, real-card AMD/5060Ti verification, product fixes, driver/display settings changes and releases. This round only completes solution delivery; old short tests are only referenced based on their actual configuration.
 
-**后续任务已按用户纠偏改为NV优先：先核验NR runtime最后所有者的实际关闭和资源退休，再拆分受影响NV同机的NR/光流/呈现触发条件。** RX9000模块保活留作独立后续项。不先按未经证实的“换源必换设备”重构，也不把回收失败或插件在场写成根因。首次补写时的“未取得log8/12、未新测GPU”是当时状态，后续新增证据全部见NV深查记录，不能继续沿用为当前状态。
+**Subsequent tasks have been changed to NV priority based on user correction: first verify the actual shutdown and resource retirement of the last owner of the NR runtime, and then split the NR/optical flow/rendering trigger conditions of the affected NV machine. ** The RX9000 module is kept alive for independent follow-up items. Do not refactor first according to the unproven "change of source must change device", and do not write down the failure of recycling or the presence of plug-ins as the root cause. The "log8/12 not obtained, GPU not tested again" when the first supplement was written was the current state. All subsequent new evidence can be found in the NV in-depth investigation record, and the current state cannot be continued.

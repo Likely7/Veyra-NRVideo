@@ -68,7 +68,7 @@ An earlier test from the build directory lacked the runtime and recovered to
 ordinary presentation; it is explicitly NOT a XeSS pass.
 
 Per user steering, subsequent tests use
-E:/项目/Likely7 个人账号/Deepseek Grok/p001.mp4, not the powered-off PS5.
+E:/项目/Likely7 Personal Account/Deepseek Grok/p001.mp4, not the powered-off PS5.
 video-xess.log: 120-second NR + XeSS4x test, 7031 NR evaluations, 11046 generated,
 18075 provider presentations; repeated suppress/resume explains large rate
 variation. No claim of stable XeSS playback follows from that run.

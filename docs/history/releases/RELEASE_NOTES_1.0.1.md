@@ -1,23 +1,23 @@
 # Veyra 1.0.1
 
-## 中文
+## Chinese
 
-下载 **Veyra-1.0.1-win64-portable.zip**，完整解压后运行 **Veyra.exe**。无需另装 SDK，附加的源码包不是运行必需品。
+Download **Veyra-1.0.1-win64-portable.zip**, decompress it completely and run **Veyra.exe**. There is no need to install another SDK, and the additional source code package is not necessary for operation.
 
-### 修复与改进
+### Fixes and improvements
 
-- 修复采集音频连接时未请求低延迟缓冲的问题：现在在连接前向驱动请求约 **10ms 一批**的音频，并按实际采样率、声道和格式对齐。这针对部分设备音频分大块交付、声音明显落后画面的情况。
-- 驱动不支持或拒绝缓冲协商时保留兼容连接，记录实际结果。
-- 增加音频输入块时长、到达间隔、实际分配器容量诊断，方便区分驱动交付、软件补偿、PCM队列和输出端等待。
-- 保留现有音画同步、连续重采样、PS5、截图及增强功能。
+- Fix for capture audio connection not requesting low-latency buffering: now requests ~10ms batches of audio from the driver before connecting, aligned to actual sample rate, channel, and format. This is for the situation where the audio of some devices is delivered in large chunks, and the sound lags significantly behind the picture.
+- Keep compatible connections when the driver does not support or refuses buffer negotiation and logs the actual results.
+- Added audio input block duration, arrival interval, and actual allocator capacity diagnostics to facilitate differentiation between driver delivery, software compensation, PCM queue, and output wait.
+- Existing audio/video sync, continuous resampling, PS5, screenshots and enhancements are retained.
 
-**10ms 是请求的输入块长，不是端到端延迟承诺。** 驱动可能不接受；反馈设备仍需更新后实测。构建、采集合同和合成PCM/WASAPI回归已通过，不等同于全部采集卡的听觉验收。
+**10ms is the requested input block length, not the end-to-end latency commitment. ** The driver may not accept it; the feedback device still needs to be updated and tested. Builds, capture contracts, and synthetic PCM/WASAPI regressions are passed and do not equate to auditory acceptance of the full capture card.
 
-### 升级
+### upgrade
 
-退出旧版，解压到新目录后启动，并重新打开采集设备，使新缓冲请求生效。PS5配对保存在当前Windows用户目录，无需重新搬运。需要保留增强预设时，可复制旧目录的 `runtime_local/*.v1` 和 `veyra.ini`。
+Exit the old version, unzip it to a new directory, start it, and reopen the capture device to make the new buffering request take effect. PS5 pairing is saved in the current Windows user directory and does not need to be moved again. When you need to retain the enhanced presets, you can copy the `runtime_local/*.v1` and `veyra.ini`. 
 
-沿用1.0.0的七个增强运行文件及原实验边界。社区NR签名状态仍为 `HashMismatch`，软件允许用户替换DLL；组件清单不是加载锁。SDK/运行时不进入源码Git，FFmpeg和串流依赖的对应源码、补丁及许可作为附加资产提供。
+The seven enhanced run files and original experimental boundaries of 1.0.0 are used. Community NR signature status is still `HashMismatch`, the software allows users to replace DLLs; the component manifest is not a load lock. The SDK/runtime does not enter the source code Git, and the corresponding source code, patches and licenses for FFmpeg and streaming dependencies are provided as additional assets.
 
 ## English
 

@@ -1,12 +1,12 @@
-# Veyra 2.0.5 本地测试版
+# Veyra 2.0.5 local beta
 
-请解压到新目录运行 `veyra_qml_ui.exe`，勿混装旧运行库。NVIDIA和AMD包来自同一生产源码/EXE，保留原有厂商组件和许可证。本次供测试，公开版仍为2.0.4。
+Please unzip to a new directory and run `veyra_qml_ui.exe`, do not mix and install old runtime libraries. NVIDIA and AMD packages come from the same production source code/EXE and retain the original manufacturer components and licenses. This time it is for testing, and the public version is still 2.0.4.
 
-- AMD默认补帧优先FSR；旧配置里不可用的DLSS/VFG选择迁移到可用FSR，其次XeSS，保留启用状态和已有可用手动选择。
-- FSR视频补帧导出保留所选后端，不再错误替换为DLSS。XeSS现有集成无可编码纹理，导出会明确提示改选FSR、DLSS或VFG。
-- AMD视频NR允许原高分辨率输出，内部模型最高1080p，残差合成回原尺寸；图片模型预算不变。此前RX9000预览通过反馈不代表此次AMD离线推理/编码已通过实卡验收。
-- 自动显示同步使用垂直同步，适用于窗口/全屏；仍可手动允许撕裂。软件API验证不等于用户显示器的撕裂、VRR或屏幕延迟已经验收。
-- 修复实时统计动画与NR争抢GPU。上一轮RTX5070、普通优先级、原版单层1080p NR：GTA VI 4K30旧/新约6.559/6.559ms；M2 4K60约6.633/6.590ms。该数据来自fix2匹配验证，不冒充本次2.0.5的新性能数据，不外推所有设备。
-- 保留OBS兼容模式重绘、多NR导出、PR19 HDR调优及PR20构建兼容修复、光流列表预设等已完成改动。
+- AMD's default frame generation prioritizes FSR; unavailable DLSS/VFG selections in the old configuration are migrated to available FSR, followed by XeSS, retaining the enabled status and available manual selections.
+- FSR video frame generation export preserves the selected backend and no longer incorrectly replaces it with DLSS. XeSS currently integrates unencodable textures, and exporting will clearly prompt you to choose FSR, DLSS or VFG.
+- AMD Video NR allows original high-resolution output, the internal model is up to 1080p, and the residual is synthesized back to the original size; the image model budget remains unchanged. The previous RX9000 preview passing feedback does not mean that AMD offline inference/encoding has passed the actual card acceptance.
+- Automatic display sync uses vertical sync and works for windowed/full screen; tearing can still be allowed manually. Software API verification does not mean user monitor tearing, VRR or screen latency has been accepted.
+- Fixed real-time statistics animation competing with NR for GPU. The last round of RTX5070, normal priority, original single-layer 1080p NR: GTA VI 4K30 old/new about 6.559/6.559ms; M2 4K60 about 6.633/6.590ms. This data comes from fix2 matching verification. It does not pretend to be the new performance data of this 2.0.5, and does not extrapolate to all devices.
+- Changes such as OBS compatibility mode redrawing, multi-NR export, PR19 HDR tuning and PR20 build compatibility fixes, optical flow list presets, etc. have been retained.
 
-**NV显存持续增长尚未修复。** 用户决定延期到下一版深入排查，本包没有把Shutdown疑点当成根因修改。真实AMD HIP/硬件编码、用户显示器与真实主机/采集长稳仍需实卡复测。实际本轮检查与失败记录见 `docs/RELEASE_2.0.5_ACCEPTANCE_2026-10-07.md`；组件及载荷身份见 `package-manifest.json`。旧版本说明保留作历史材料。
+**NV memory continues to grow and has not yet been fixed. ** The user decided to postpone the in-depth investigation to the next version. This package does not treat Shutdown doubts as root cause modifications. The long-term stability of real AMD HIP/hardware encoding, user monitor and real host/capture still needs to be retested with real cards. For the actual inspection and failure records of this round, see `docs/RELEASE_2.0.5_ACCEPTANCE_2026-10-07.md`;For component and payload identities, see `package-manifest.json`. Old edition notes are retained for historical material.

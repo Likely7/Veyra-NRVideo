@@ -1,47 +1,47 @@
-# 2.2.2 整合与采集卡对照
+# 2.2.2 Integration and capture card comparison
 
-## 从 2.2.1 到 2.2.2
+## From 2.2.1 to 2.2.2
 
-| 范围 | 整合结果和代表提交 |
+| scope | Consolidate results and represent submissions |
 | --- | --- |
-| 显示与超分 | 窗口和全屏缩小、NR 和超分链路中的缩小采用 Lanczos-2 AA。全屏放大走 Catmull-Rom，源画面与输出像素对齐时逐像素送显。合入 #258 智能超分及 HDR10 恢复，兼容 FSR 锐化和旧预设。新增 NVIDIA NIS、AMD VideoSR、Intel XeSS SR 和可选 FSR RCAS。见 `f5c56a58`、`55ebc7b0`、`e38da465`、`1b1b7e96`、`cf68fcaa`、`df8af568`。 |
-| 补帧和画面保护 | 保留固定 60→30 和兼容自动去重两档，改善 60 Hz 信号的自动去重拍频和高刷新重复帧窗口。纳入 Magpie 的光流、VFG 历史与统计优化。接入可选 RIFE、多帧 XeSS、准星与 HUD 保护、游戏字幕保留。见 `a5067f12`、`90ab9246`、`3039f01e`、`82510d58`、`87ce1660`、`640e1076`、`c83dcb0b`、`8665f77e`。 |
-| 采集和截图 | 冷启动先出原画，增强加载完再接入。专业模式顶部显示加载状态。隔离驱动发现和回调重连，处理忙设备、Elgato 音频匹配、USB 音频时钟与 HDMI 音频格式。实时和文件截图移出呈现线程，PQ 转换用精确查找表。见 `a321daea`、`dfd1cffc`、`225bc8df`、`7f16ab29`、`9c766866`、`59bd033d`、`afed5ec5`、`67a816e9`、`96e9ae74`。 |
-| PS5 与 Xbox | PS5 和 Xbox 共用侧栏键鼠映射，手柄图显示实际键位。包含步行和驾驶档、死区测试、组合键和双摇杆向内推。Xbox 支持只串流手柄、1080p／1440p 请求和 D3D11VA 原生解码。PS5 改善 PIN、音频起播、帧通知和手柄震动。见 `5f68f786`、`1eb3b173`、`047c65c2`、`1c498d49`、`80d290c1`、`6bc0d3ec`、`efe87cd5`、`774e8f4e`、`62ac4515`、`4bd4dcad`。 |
-| 播放、录制和虚拟摄像机 | 新增可选自适应超宽预览。改进 IPTV SDR/HDR 切换、HTTP 内嵌字幕、播放历史以及全屏显示器恢复。录制 CFR 选帧与编码时钟对齐，支持保存两遍编码设置和即时回放同步。虚拟摄像机的缩放和 NV12 取样优化限定在实际输出范围，改善安装注册检查。见 `352b89b8`、`238dcab2`、`0be6e445`、`d7017ee1`、`34eb1d24`、`e3e8246d`、`34f1e752`、`27ddde06`、`b0b56590`、`f9d3120d`。 |
-| 翻译、启动、更新和诊断 | 修复实时翻译的运行库解包，加入画面文字来源及字幕位置和样式。完成软件内下载、进度和选时重启。Antigravity 的启动和打包修复已在 `72cc0161`。Claude 的应用内性能采样、诊断 ZIP 和离线分析对比收进 `19e11bcd`，`9fd7c244` 将解包限定在专用临时目录，并限制导出的设置范围。见 `8a11080c`、`e3894c21`、`2c78ddcb`、`fa75f7b4`、`f0874794` 和 [性能诊断](PERF_DIAGNOSTICS.md)。 |
-| SDK 和运行库 | `4b0312ca` 更新 DLSS SDK、DLSS SR、NVENC 头文件、FFmpeg 及 RedDuke worker，采用 FSR SDK 2.4.0 头文件和经对照验证的 2.3.0 兼容运行时。ANR B20 和 sherpa-onnx 2.0.3 按需下载。供应商运行库、模型和 SDK 保持在 Git 外。 |
+| display with super resolution | Lanczos-2 AA is used for window and full screen reduction, reduction in NR and super resolution links. When zooming in to full screen using Catmull-Rom, the source image is present pixel by pixel when aligned with the output pixels. Incorporated #258 Smart super resolution and HDR10 restoration, compatible with FSR sharpening and old presets. Added NVIDIA NIS, AMD VideoSR, Intel XeSS SR and optional FSR RCAS. See `f5c56a58`, `55ebc7b0`, `e38da465`, `1b1b7e96`, `cf68fcaa`, `df8af568`.  |
+| frame generation and frame protection | Retain the fixed 60→30 and compatible automatic deduplication two levels, improve the automatic deduplication beat frequency and high refresh repeating frame window of 60 Hz signals. Optical flow, VFG history and statistical optimizations incorporated into Magpie. Access optional RIFE, multi-frame XeSS, crosshair and HUD protection, and game subtitle preservation. See `a5067f12`, `90ab9246`, `3039f01e`, `82510d58`, `87ce1660`, `640e1076`, `c83dcb0b`, `8665f77e`.  |
+| capture and screenshot | During cold start, the original painting will appear first, and then the enhancement will be connected after loading. Professional mode displays loading status at the top. Isolated driver discovery and callback reconnection, handling busy devices, Elgato audio matching, USB audio clocking and HDMI audio formats. Live and file screenshots moved off rendering thread, PQ conversion using exact lookup table. See `a321daea`, `dfd1cffc`, `225bc8df`, `7f16ab29`, `9c766866`, `59bd033d`, `afed5ec5`, `67a816e9`, `96e9ae74`.  |
+| PS5 vs. Xbox | PS5 and Xbox share the sidebar keyboard and mouse mapping, and the controller map shows the actual key positions. Includes walk and drive gears, dead zone testing, key combinations and dual stick push-in. Xbox supports streaming controller only, 1080p/1440p requests, and D3D11VA native decoding. PS5 improves PIN, audio start, frame notifications and controller vibration. See `5f68f786`, `1eb3b173`, `047c65c2`, `1c498d49`, `80d290c1`, `6bc0d3ec`, `efe87cd5`, `774e8f4e`, `62ac4515`, `4bd4dcad`.  |
+| Playback, recording and virtual cameras | Added optional adaptive ultrawide preview. Improved IPTV SDR/HDR switching, HTTP inline subtitles, playback history, and full screen monitor restoration. Recording CFR frame selection is aligned with the encoding clock, supporting saving of two-pass encoding settings and instant playback synchronization. Virtual camera scaling and NV12 sampling optimizations are limited to the actual output range, improving installation registration checks. See `352b89b8`, `238dcab2`, `0be6e445`, `d7017ee1`, `34eb1d24`, `e3e8246d`, `34f1e752`, `27ddde06`, `b0b56590`, `f9d3120d`.  |
+| Translate, launch, update and diagnose | Fix the runtime unpacking of real-time translation and add the source of screen text and the position and style of subtitles. Complete in-software download, progress and selected restart. Antigravity startup and packaging fixes are in `72cc0161`. Claude's In-App Performance Sampling, Diagnostic ZIP, and Offline Analysis Comparative Earnings `19e11bcd`, `9fd7c244` Limit unpacking to a dedicated temporary directory and limit the scope of exported settings. See `8a11080c`, `e3894c21`, `2c78ddcb`, `fa75f7b4`, `f0874794` and [Performance Diagnostics](PERF_DIAGNOSTICS.md).  |
+| SDK and runtime | `4b0312ca` Updated DLSS SDK, DLSS SR, NVENC headers, FFmpeg and RedDuke workers to use FSR SDK 2.4.0 headers and a verified 2.3.0 compatible runtime. ANR B20 and sherpa-onnx 2.0.3 are available for download on demand. Vendor runtimes, models, and SDKs are kept outside of Git. |
 
-固定版本检查范围为 `v2.2.1..9fd7c244`，151 个非合并提交和 10 个合并提交。逐提交索引保留分支合并关系。 [提交索引](<E:/项目/Veyra/reports/codex-2.2.2-integration-perf-20261127/commits-2.2.1-to-2.2.2.txt>)
+The fixed version checking range is `v2.2.1..9fd7c244`, 151 non-merge commits and 10 merge commits. Per-commit indexes preserve branch-merge relationships. [Submit Index](<E:/项目/Veyra/reports/codex-2.2.2-integration-perf-20261127/commits-2.2.1-to-2.2.2.txt>)
 
-核对 82 个工作树及 46 个尚未成为主线祖先的分支头，按补丁、实现和验收记录确认已移植的工作。Claude 最新的性能诊断从原工作树单独快照，原分支的未提交改动保持可追溯。旧的 Lecram、音频驱动和设备研究继续隔离。NVIDIA 1080i #316 的 1084 行候选修复像素但读帧 P95 从 1.063 增至 1.134 ms，1082 行候选未恢复色度，两者暂留分支。RIFE #382 中经过验证的实时预算改进已集成，独立调度方案仍有容量缺口。 [分支清单](<E:/项目/Veyra/reports/codex-2.2.2-integration-perf-20261127/branch-inventory.json>) · [独立候选测试](<E:/项目/Veyra/reports/community-pr-followup-20261127/RESULTS.md>)
+Checked 82 working trees and 46 branch heads that were not yet mainline ancestors, confirming ported work by patch, implementation and acceptance records. Claude's latest performance diagnostics are taken from a separate snapshot of the original working tree, and uncommitted changes to the original branch remain traceable. Old Lecram, audio driver, and device research continue to be segregated. NVIDIA 1080i #316's 1084 row candidate fixes pixels but read frame P95 increases from 1.063 to 1.134 ms, 1082 row candidate does not restore chroma, both hold branches. While the proven real-time budgeting improvements in RIFE #382 have been integrated, there is still a capacity gap in standalone scheduling scenarios. [branch list](<E:/项目/Veyra/reports/codex-2.2.2-integration-perf-20261127/branch-inventory.json>) · [Independent Candidate Testing](<E:/项目/Veyra/reports/community-pr-followup-20261127/RESULTS.md>)
 
-## 实卡对照
+## Real card comparison
 
-RTX 5070 与 320 Hz 主屏。将同一段 30 帧 GTA 录像从 1080p HDMI 输出送入 MCS 4K-T900，采集卡向 Veyra 提供 2560×1440p60 NV12。驱动日志确认采用 format 24，软件限帧关闭。两个基线来自用户下载目录中的 2.1.9 和 2.2.0 NVIDIA 便携 ZIP，另用本地的 2.2.1 正式包复核。
+RTX 5070 with 320 Hz main screen. Feeding the same 30-frame GTA footage from the 1080p HDMI output to the MCS 4K-T900, the capture card delivers 2560×1440p60 NV12 to Veyra. The driver log confirms that format 24 is used and the software frame limit is turned off. Two baselines were taken from the 2.1.9 and 2.2.0 NVIDIA portable ZIPs in the user download directory, and the local 2.2.1 official package was used for review.
 
-VFG 均使用 1.3 SDK、2×、高 GPU 优先级和垂直同步，关闭自动调控、输出限帧、VRR、NR 和 SR。高档全屏请求自动采集缓冲，中档以 1280×800 窗口请求最小缓冲。T900 驱动两种请求实际均分配 10 个缓冲，本设备的窗口组差异包含更小的画面与不同的 VFG 质量。源、屏幕和其它设置在各组版本之间相同。
+VFG all use 1.3 SDK, 2×, high GPU priority and vertical synchronization, with auto-regulation, output frame limiting, VRR, NR and SR turned off. High-end full screen requests automatic capture buffering, mid-range requests minimum buffering with a 1280×800 window. The T900 driver actually allocates 10 buffers for both requests, and the window group differences on this device include smaller frames and different VFG quality. Sources, screens, and other settings are the same between sets of versions.
 
-各轮预热 11 秒，取稳定段 25–35 秒。送显 FPS 使用 Present 计数差。1% Low 是界面用 10 秒滚动 P99 帧间隔计算的读数，下表汇总其稳态中位数。采集丢帧列仅计入测量区间。重复轮次以范围表示。
+Each round is preheated for 11 seconds, with a stable period of 25–35 seconds. present FPS uses Present count difference. 1% Low is a reading calculated by the interface using a 10 second rolling P99 frame interval, the steady state median of which is summarized in the table below. The capture dropped frames column is only included in the measurement interval. Repeat rounds are expressed as ranges.
 
-| 版本 | 60→30 | VFG / 显示 | 送显 FPS | 1% Low | 采集丢帧 | VFG GPU 批次 P95（ms） |
+| Version | 60→30 | VFG / display | present FPS | 1% Low | capture dropped frames | VFG GPU batch P95 (ms) |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| 2.1.9 | 固定 | 高档全屏 | 60.00–60.07 | 55.6–55.9 | 0 | 18.63–19.34 |
-| 2.2.0 | 兼容 | 高档全屏 | 58.84–58.99 | 31.0–35.3 | 0 | 18.86–19.97 |
-| 2.2.1 | 固定 | 高档全屏 | 59.97 | 55.7 | 0 | 18.42 |
-| 2.2.1 | 兼容 | 高档全屏 | 58.29 | 24.7 | 2 | 18.87 |
-| 2.2.2 | 固定 | 高档全屏 | 60.00–60.01 | 54.6–55.8 | 0 | 19.39–19.74 |
-| 2.2.2 | 兼容 | 高档全屏 | 58.82–58.83 | 24.7–30.9 | 0–3 | 18.27–18.62 |
-| 2.1.9 | 固定 | 中档窗口 | 60.47 | 53.3 | 0 | 3.46 |
-| 2.2.0 | 兼容 | 中档窗口 | 59.05 | 31.5 | 0 | 3.48 |
-| 2.2.2 | 固定 | 中档窗口 | 60.75 | 53.2 | 0 | 3.48 |
+| 2.1.9 | fixed | High-end full screen | 60.00–60.07 | 55.6–55.9 | 0 | 18.63–19.34 |
+| 2.2.0 | compatible | High-end full screen | 58.84–58.99 | 31.0–35.3 | 0 | 18.86–19.97 |
+| 2.2.1 | fixed | High-end full screen | 59.97 | 55.7 | 0 | 18.42 |
+| 2.2.1 | compatible | High-end full screen | 58.29 | 24.7 | 2 | 18.87 |
+| 2.2.2 | fixed | High-end full screen | 60.00–60.01 | 54.6–55.8 | 0 | 19.39–19.74 |
+| 2.2.2 | compatible | High-end full screen | 58.82–58.83 | 24.7–30.9 | 0–3 | 18.27–18.62 |
+| 2.1.9 | fixed | mid-range window | 60.47 | 53.3 | 0 | 3.46 |
+| 2.2.0 | compatible | mid-range window | 59.05 | 31.5 | 0 | 3.48 |
+| 2.2.2 | fixed | mid-range window | 60.75 | 53.2 | 0 | 3.48 |
 
-固定档的 2.2.2 稳态送显约 60 FPS，1% Low 接近 2.1.9 和 2.2.1。高档相对 2.2.1 的 GPU 补帧批次 P95 约增加 1.0–1.3 ms，采集回调到 Present 返回 P95 由 39.88 ms 到 40.24–40.28 ms。两轮 DXGI 的送显到 vblank P95 为 9.54–11.89 ms，2.1.9 的两轮为 8.10–11.79 ms。
+The steady state of 2.2.2 in fixed gear is about 60 FPS, and 1% Low is close to 2.1.9 and 2.2.1. The high-end GPU frame generation batch P95 increases by about 1.0–1.3 ms relative to 2.2.1, and the capture callback to Present returns P95 from 39.88 ms to 40.24–40.28 ms. Present to vblank P95 is 9.54–11.89 ms for two rounds of DXGI and 8.10–11.79 ms for two rounds of 2.1.9.
 
-同机后续交替复测使用逐帧稳态记录，2.2.1 和 2.2.2 的 VFG GPU 批次 P95 为 15.79 和 15.84 ms。上表保留当时测量结果，其滚动 P95 可能包含预热样本。后续倒序替换 Lanczos 前后的送显着色器也没有复现稳定的 1 ms 差值。 [18 轮实卡复测](<E:/项目/Veyra/reports/codex-vfg-high-regression-20261127/VFG_HIGH_RETEST.md>)
+Subsequent alternating retests on the same machine used frame-by-frame steady-state recording, and the VFG GPU batch P95 of 2.2.1 and 2.2.2 was 15.79 and 15.84 ms. The table above retains current measurements and its rolling P95 may contain preheated samples. The subsequent present shader before and after replacing Lanczos in reverse order did not reproduce the stable 1 ms difference. [18 rounds of real card retest](<E:/项目/Veyra/reports/codex-vfg-high-regression-20261127/VFG_HIGH_RETEST.md>)
 
-兼容档等待新画面，2.2.2 的两轮实际分别处理约 29.67 和 29.60 张原画／秒，录得跳过重复画面和生成帧超期。2.2.0 在采集零丢帧时也出现低帧，2.2.1 兼容档另测到 24.7。2.2.2 兼容档仍有较长的输出间隔，相对 2.2.1 的回调到 Present 返回 P95 增加约 1.2–1.9 ms。13 组有效测量的原始窗口及日志保留在 E 盘。PresentMon 无权启动 ETW 会话，表中数据覆盖软件送显及 GPU 计时，物理屏幕刷新和实时主机输入延迟尚未测量。 [逐轮数据](<E:/项目/Veyra/reports/codex-2.2.2-integration-perf-20261127/capture-matrix.json>) · [2.2.2 全屏实采画面](<E:/项目/Veyra/tests/codex-2.2.2-integration-perf-20261127/profiles/real-2.2.2-high-full/veyra-20261127-191458-986.png>)
+The compatible files are waiting for new images. The two rounds of 2.2.2 actually processed approximately 29.67 and 29.60 original images/second respectively, and recorded skipped repeated images and generated frame overdue. 2.2.0 also has low frames when capturing zero dropped frames, and the 2.2.1 compatible file also measures 24.7. The 2.2.2 compatible file still has a longer output interval, which is about 1.2–1.9 ms longer than the callback to Present return P95 in 2.2.1. The original windows and logs of 13 sets of valid measurements are retained in drive E. PresentMon does not have permission to start ETW sessions, the data in the table covers software present and GPU timing, physical screen refresh and real-time host input latency have not been measured. [Round-by-round data](<E:/项目/Veyra/reports/codex-2.2.2-integration-perf-20261127/capture-matrix.json>) · [2.2.2 Full screen actual acquisition screen](<E:/项目/Veyra/tests/codex-2.2.2-integration-perf-20261127/profiles/real-2.2.2-high-full/veyra-20261127-191458-986.png>)
 
-## 构建与复测入口
+## Build and retest portal
 
-2.2.2 使用 MSVC、Qt 6.8.3、FFmpeg 9.0.2 和正式更新公钥构建，关闭测试更新通道。主程序、分析器、便携启动器、更新工作器和 Qt Quick 测试均编译成功，118 个配套 DXIL 经独立核对。测试程序在已有的共用目录中运行，以独立配置文件启动。 [启动 2.2.2](<E:/项目/Veyra/tests/codex-2.2.2-integration-perf-20261127/Start-Veyra-2.2.2.cmd>) · [构建记录](<E:/项目/Veyra/logs/codex-2.2.2-integration-perf-20261127/build-20261127-191226/receipt.json>) · [应用与分析器摘要](<E:/项目/Veyra/reports/codex-2.2.2-integration-perf-20261127/stage.json>)
+2.2.2 Build using MSVC, Qt 6.8.3, FFmpeg 9.0.2 and official update public key, close the test update channel. The main program, analyzer, portable launcher, update worker, and Qt Quick tests all compiled successfully, and the 118 accompanying DXILs were independently checked. The test program runs in an existing shared directory and is started with an independent configuration file. [Start 2.2.2](<E:/项目/Veyra/tests/codex-2.2.2-integration-perf-20261127/Start-Veyra-2.2.2.cmd>) · [Build Record](<E:/项目/Veyra/logs/codex-2.2.2-integration-perf-20261127/build-20261127-191226/receipt.json>) · [Applications and Analyzers Summary](<E:/项目/Veyra/reports/codex-2.2.2-integration-perf-20261127/stage.json>)

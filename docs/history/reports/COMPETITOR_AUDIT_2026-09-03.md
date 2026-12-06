@@ -1,171 +1,171 @@
-# Veyra 竞品与方法审计（2026-09-03）
+# Veyra Competitive Products and Method Audit (2026-09-03)
 
-> **2026-10-04 历史事实与当前用法**：以下外部状态按2026-09-03/06审计日期理解，不作为今天最新SDK或竞品能力证明。用户2026-09-16已允许优先移植有明确许可证的成熟开源实现；下文旧“Magpie不可复制”策略已被该授权覆盖，来源/固定提交/许可证/修改仍必须标注。本轮Magpie NR性能研究原件在E盘deps，逐项先验证适用于Veyra的时域模型、PTS和资源所有权，再决定移植；外部收益估计不是本机数据。Veyra当前能力/未验项目见CURRENT_STATUS，性能进度见PERF_EXECUTION_NR_2026-10-04。
+> **2026-10-04 Historical facts and current usage**: The following external status is understood based on the audit date of 2026-09-03/06, and is not used as proof of today's latest SDK or competing product capabilities. User 2026-09-16 has allowed priority porting of mature open source implementations with clear licenses; the old "Magpie cannot be copied" policy below has been covered by this authorization, and the source/fixed submission/license/modification must still be marked. The original version of this round of Magpie NR performance research is in the E disk deps. The time domain model, PTS and resource ownership applicable to Veyra must be verified item by item before deciding to transplant it; the external benefit estimate is not native data. Veyra’s current capabilities/untested projects can be found in CURRENT_STATUS, and performance progress can be found in PERF_EXECUTION_NR_2026-10-04.
 
-本文件回答两个问题：目前类似项目做到哪一步；评论区“逆编译整个渲染管线，效果与原生无区别”对 Veyra 真正有何启发。它是路线依据，不是第三方代码复制清单。
+This document answers two questions: what is the current step for similar projects; what is the real inspiration for Veyra in the comment area "Decompile the entire rendering pipeline, the effect is no different from the original one". It is a routing basis, not a third-party code copy manifest.
 
-## 1. 结论先行
+## 1. Conclusion first
 
-1. **Veyra 仍有意义，但“又一个能跑 Feature 18 的视频工具”已经没有意义。** 过去数天已有多个图片/视频增强器出现。Veyra 的差异只能是：物理采集卡实时入口、低延迟原生窗口、同一引擎兼顾播放和导出、以及比简单 Zero Motion 更可靠的 Guidance。
-2. **Magpie 已经拥有 NVOF motion、confidence、Depth Anything V2 Small 和 DLSSG。** 因此只补一张深度图不会自动超过 Magpie。
-3. **评论区所谓“原生”等价依赖游戏内部数据。** 游戏注入可以在正确渲染点取得 raw hardware depth、engine motion vectors、exposure/camera data、HUD-less color。HDMI 采集与压缩视频只有最终像素，这些信息不可逆地丢失；估算值不可能被诚实地叫作“与原生无区别”。
-4. **可迁移的不是逆编译行为，而是完整输入契约：** 正确颜色、current→previous motion、深度、曝光、reset、subrect、UI 分层和资源时序。Veyra 要独立实现这个契约。
-5. **首发不是最小 MVP。** 三个入口、4K SDR、真实硬件编码、恢复与诊断都属于发布门槛。HDR、3X/4X、VFR 原样输出和厂商私有采集 SDK 仍是独立能力，不能因为“4K”三个字被偷偷混进来，也不能拿它们拖延三个主入口。
+1. **Veyra still makes sense, but "yet another video tool that can run Feature 18" doesn't make sense anymore. ** Several image/video enhancers have appeared over the past few days. The only differences between Veyra are: real-time access to the physical capture card, low-latency native windows, the same engine for both playback and export, and Guidance that is more reliable than simple Zero Motion.
+2. **Magpie already has NVOF motion, confidence, Depth Anything V2 Small and DLSSG. ** So just filling in a depth map will not automatically outperform Magpie.
+3. **The so-called "native" equivalent in the comment area relies on internal game data. ** Game injection can obtain raw hardware depth, engine motion vectors, exposure/camera data, and HUD-less color at the correct rendering point. HDMI capture and compressed video only have final pixels, and this information is irreversibly lost; estimates cannot honestly be called "indistinguishable from native".
+4. **What is transferable is not the decompilation behavior, but the complete input contract:** Correct color, current→previous motion, depth, exposure, reset, subrect, UI layering and resource timing. It is up to Veyra to fulfill this contract independently.
+5. **The starter is not the smallest MVP. **Three portals, 4K SDR, real hardware encoding, recovery and diagnostics are all release thresholds. HDR, 3X/4X, VFR original output and manufacturer's private capture SDK are still independent capabilities. They cannot be sneaked in because of the word "4K", nor can they be used to delay the three main entrances.
 
-### 1.1 2026-09-06 官方状态补充
+### 1.1 2026-09-06 Official status supplement
 
-- NVIDIA 已正式面向消费者发布 DLSS 5，并在 NBA 2K27 首发：<https://www.nvidia.com/en-us/geforce/news/dlss-5-3d-guided-neural-rendering/>。
-- NVIDIA Research 将它描述为使用当前渲染帧、引擎 motion vectors、时序状态和艺术控制的 3D-guided neural rendering：<https://research.nvidia.com/labs/adlr/DLSS5/>。
-- 截至本次审查，公开 DLSS Developer 页面仍未提供可供任意 D3D12 视频应用下载的 DLSS 5 feature/header/API：<https://developer.nvidia.com/rtx/dlss>；公开 Streamline 仓库也没有对应公共 feature：<https://github.com/NVIDIA-RTX/Streamline>。
-- 所以“正式上线”证明 NVIDIA 已把产品交付给合作游戏，不证明 Veyra 已获得正式 SDK、Application ID、任意视频输入契约或 runtime 分发权。
-- 用户决定不等待公开 SDK，继续用当前固定 hash 的实验 Feature 18 做本机研发。竞品结论不变：可调用不是壁垒，Veyra 的价值仍必须来自采集/播放/导出、时序、Guidance、质量诊断和离线未来帧。
+- NVIDIA has officially released DLSS 5 to consumers, debuting in NBA 2K27:<https://www.nvidia.com/en-us/geforce/news/dlss-5-3d-guided-neural-rendering/>. 
+- NVIDIA Research describes it as 3D-guided neural rendering that uses the current render frame, engine motion vectors, timing state, and artistic controls:<https://research.nvidia.com/labs/adlr/DLSS5/>. 
+- As of this review, the public DLSS Developer page does not provide a DLSS 5 feature/header/API for download for any D3D12 video application:<https://developer.nvidia.com/rtx/dlss>;The public Streamline repository does not have a corresponding public feature:<https://github.com/NVIDIA-RTX/Streamline>. 
+- So "official launch" proves that NVIDIA has delivered the product to partner games, but does not prove that Veyra has obtained the official SDK, Application ID, arbitrary video input contract or runtime distribution rights.
+- The user decided not to wait for the public SDK and continue to use the current fixed hash experimental Feature 18 for native development. The conclusion of competing products remains unchanged: callability is not a barrier, Veyra’s value must still come from capture/playback/export, timing, Guidance, quality diagnostics and offline future frames.
 
-## 2. 评论区方法的可迁移部分
+## 2. The transferable part of the comment area method
 
-截图中的作者声称其项目通过逆向游戏渲染管线实现“原生 DLSS + 档位切换 + DLSS 5”。在没有仓库地址、调用日志和可复现实验的情况下，这句话本身不能当证据。但它指向了正确的工程原则。
+The author in the screenshot claims that his project achieves "native DLSS + gear switching + DLSS 5" by reverse engineering the game rendering pipeline. In the absence of warehouse addresses, call logs, and reproducible experiments, this statement alone cannot be used as evidence. But it points to sound engineering principles.
 
-### 2.1 游戏内原生路径为什么通常更好
+### 2.1 Why native in-game paths are usually better
 
-DLSS 的时间模型并不只看一张 RGB 图。高质量调用至少涉及：
+DLSS's temporal model doesn't just look at an RGB image. High-quality calls involve at least:
 
-- 插入点正确的 scene color，最好不含 HUD/字幕；
-- 与 color 同帧、同视角的 depth；
-- 单位、方向和缩放正确的 motion vectors；
-- jitter、render/output subrect、exposure、camera 常量；
-- scene cut、resize、seek、drop、device lost 时统一 reset；
-- UI 在重建/补帧后再合成。
+- The correct scene color for the insertion point, preferably without HUD/subtitles;
+- Depth in the same frame and angle as color;
+- motion vectors with correct units, orientations and scales;
+- jitter, render/output subrect, exposure, camera constants;
+- Unified reset when scene cut, resize, seek, drop, device lost;
+- UI is composited after reconstruction/frame generation.
 
-游戏内注入可以从资源绑定或渲染 pass 中拿到这些数据。评论者的“逆编译渲染管线”若确实有效，价值就在这里，不在某个 DLSS DLL 开关。
+In-game injection can get this data from resource bindings or rendering passes. If the commenter's "decompiled rendering pipeline" does indeed work, the value lies there, not in some DLSS DLL switch.
 
-### 2.2 Veyra 能照搬什么，不能照搬什么
+### 2.2 What can and cannot be copied by Veyra
 
-可做：
+Can do:
 
-- 把三种输入统一为严格的 `FramePacket` 与 `GuidanceFrame`；
-- 用 NVOF 估算 motion，并利用 cost、前后向一致性、亮度残差和深度残差生成 confidence；
-- 用 Depth Anything V2 Small 估算相对深度，并以 motion 重投影旧深度；
-- 对不可信区域将 motion 平滑衰减到 0，而不是整帧盲信；
-- 在 seek、切镜、采集丢帧或 PTS 跳变时让 SR/NR/FG/flow/depth 同时 reset；
-- 将字幕、播放控件和诊断 OSD 放在 DLSSG 之后；
-- 离线导出利用未来帧做 forward/backward consistency，这是实时 Magpie 做不到的非因果优势。
+- Unify the three inputs into strict `FramePacket` and `GuidanceFrame`; 
+- Use NVOF to estimate motion, and use cost, forward and backward consistency, brightness residuals and depth residuals to generate confidence;
+- Use Depth Anything V2 Small to estimate relative depth and reproject the old depth with motion;
+- Smoothly attenuate motion to 0 in untrustworthy areas instead of blindly believing in the entire frame;
+- Let SR/NR/FG/flow/depth reset at the same time when seeking, cutting, capture dropped frames or PTS transition;
+- Place subtitles, playback controls, and diagnostic OSDs after the DLSSG;
+- Offline export utilizes future frames for forward/backward consistency, which is a non-causal advantage that real-time Magpie cannot achieve.
 
-不能诚实做到：
+Can't do it honestly:
 
-- 从 HDMI 像素恢复游戏的 raw hardware depth；
-- 从烧录进画面的 HUD 还原完美 HUD-less color；
-- 从压缩视频恢复准确的 engine motion、camera matrices 或 exposure；
-- 未做同源 A/B 就宣称“原生等价”或“必然优于 Magpie”。
+- Restore the game's raw hardware depth from HDMI pixels;
+- Restore perfect HUD-less color from the HUD burned into the screen;
+- Recover accurate engine motion, camera matrices or exposure from compressed video;
+- Claiming to be "natively equivalent" or "necessarily better than Magpie" without doing homologous A/B.
 
-未来可以另做游戏端 sidecar，把原生 depth/motion 随采集画面传给 Veyra；它不是本次三入口首发 gate，且不能拿来掩盖纯 HDMI 模式的边界。
+In the future, you can create a game-side sidecar to pass the native depth/motion to Veyra along with the capture screen; it is not the first gate for this three-entry gate, and it cannot be used to cover the boundaries of the pure HDMI mode.
 
-## 3. Magpie 当前状态
+## 3. Magpie current status
 
-审计仓库：<https://github.com/SAOG0721/Magpie>
+Audit warehouse:<https://github.com/SAOG0721/Magpie>
 
-审计 commit：`289dc0f6d52075f5a06b47a3f70b35d438095bf5`（2026-09-03 14:14 +08:00）。
+Audit commit:`289dc0f6d52075f5a06b47a3f70b35d438095bf5` (2026-09-03 14:14 +08:00). 
 
-已在源码中确认：
+Confirmed in source code:
 
-- NVOF motion，S10.5 `/32` 处理、grid/densify、cost→confidence；
-- 可用时做 forward/back consistency；
-- Depth Anything V2 Small FP16，异步执行、P02/P98 + EMA 归一化；
-- 深度不是每帧重算，默认 interval 4，并用 motion/confidence 重投影和过滤；
-- Guidance 可切 Available / Force Zero / Motion Only / Depth Only；
-- SR、Feature 18 和 DLSSG 共用 Guidance；
-- DLSSG 2X/3X/4X，且明确注册缺失的 HUD-less/UI 类资源；
-- 诊断视图含 motion、depth、confidence、depth residual。
+- NVOF motion, S10.5 `/32` processing, grid/densify, cost→confidence;
+- Do forward/back consistency when available;
+- Depth Anything V2 Small FP16, asynchronous execution, P02/P98 + EMA normalization;
+- The depth is not recalculated every frame, the default interval is 4, and motion/confidence is used to reproject and filter;
+- Guidance can be switched to Available / Force Zero / Motion Only / Depth Only;
+- SR, Feature 18 and DLSSG share Guidance;
+- DLSSG 2X/3X/4X, and explicitly register missing HUD-less/UI resources;
+- The diagnostic view includes motion, depth, confidence, and depth residual.
 
-可攻击点：
+Attackable points:
 
-- Magpie 面向桌面/窗口捕获，不是物理采集设备工作站；
-- 它接到的是最终合成帧，无法恢复真正的 HUD-less color 和 engine buffers；
-- DAV2 路径仍存在 staging/CPU 参与，深度为因果、间隔更新；
-- 播放器/导出场景可以利用文件 PTS、无屏幕二次捕获、离线未来帧和独立字幕层，Veyra 在这些场景有结构优势。
+- Magpie is geared towards desktop/window capture, not a physical capture device workstation;
+- It receives the final composite frame and cannot restore the true HUD-less color and engine buffers;
+- The DAV2 path still involves staging/CPU participation, and the depth is causal and interval update;
+- Player/export scenes can take advantage of file PTS, screenless secondary capture, offline future frames and independent subtitle layers, where Veyra has structural advantages.
 
-因此目标不是“加深度就超过 Magpie”，而是针对三个场景做更合适的调度和质量策略。
+Therefore, the goal is not to "exceed Magpie by adding depth", but to develop a more appropriate scheduling and quality strategy for the three scenarios.
 
-## 4. 直接同类仓库
+## 4. Directly similar warehouses
 
 ### 4.1 Merserk/dlss5-visual-enhancer
 
-仓库：<https://github.com/Merserk/dlss5-visual-enhancer>
+storehouse:<https://github.com/Merserk/dlss5-visual-enhancer>
 
-审计 commit：`f90f7319eb1321601c61db83498a53032f1f2934`。MIT 只覆盖其原创代码；运行包仍涉及 NVIDIA、ReShade/RenoDX、FFmpeg 等独立许可。
+Audit commit:`f90f7319eb1321601c61db83498a53032f1f2934`. MIT only covers its original code; the running package still involves independent licenses such as NVIDIA, ReShade/RenoDX, FFmpeg, etc.
 
-它已经把图片、视频、批量导出、HDR 选项和 DLSSG 包装成 Gradio 产品，所以 Veyra 不能再以“有导出按钮”为差异。源码层观察：
+It already packages images, videos, batch exports, HDR options, and DLSSG into the Gradio product, so Veyra can no longer use "having an export button" as a differentiator. Source code layer observation:
 
-- 可见 Python 层用 OpenCV DIS optical flow，工作宽度约 640；切镜仅用缩小灰度图平均绝对差阈值；
-- 可见仓库不含关键 native worker 二进制源码，Git checkout 本身不能证明全部 README 功能；
-- 图片/视频工作流、输出不覆盖、作业 manifest、音频/字幕处理值得作为产品检查表，但不得把 README 声明当 Veyra 的实测结论。
+- It can be seen that the Python layer uses OpenCV DIS optical flow, with a working width of about 640; the mirror cutting only uses the reduced grayscale average absolute difference threshold;
+- It can be seen that the warehouse does not contain the key native worker binary source code, and Git checkout itself cannot prove all README functions;
+- Image/video workflow, output non-coverage, job manifest, and audio/subtitle processing are worthy of being used as product checklists, but the README statement should not be regarded as Veyra's actual test conclusion.
 
 ### 4.2 DaniilSokolyuk/video2dlssnr
 
-仓库：<https://github.com/DaniilSokolyuk/video2dlssnr>
+storehouse:<https://github.com/DaniilSokolyuk/video2dlssnr>
 
-审计 commit：`e1946117699c4e6dcd531f5e042401d04268320e`。审计时仓库没有 LICENSE/COPYING，**不得复制代码**。
+Audit commit:`e1946117699c4e6dcd531f5e042401d04268320e`. There is no LICENSE/COPYING in the warehouse during the audit, and **code may not be copied**.
 
-源码显示其顺序为 DLSS SR → optical flow → Feature 18 → composite；支持 NVOF，失败时退到 compute Lucas–Kanade，并有 scene-cut reset。值得吸收的行为：
+The source code shows that the order is DLSS SR → optical flow → Feature 18 → composite; supports NVOF, falls back to compute Lucas–Kanade on failure, and has scene-cut reset. Behaviors worth imbibing:
 
-- SR 在 NR 前；
-- motion 必须有可视化和已知平移测试；
-- NVOF cost 应参与置信度衰减；
-- GPU 主路径应避免中间 readback。
+- SR before NR;
+- motion must have visual and known translation tests;
+- NVOF cost should participate in confidence attenuation;
+- The GPU main path should avoid intermediate readbacks.
 
-但其 README 所称“FFmpeg decode 到 encode 都不回 CPU”与 raw stdin/stdout 架构表述存在歧义，不能照抄宣传。
+However, its README claims that "FFmpeg does not return to the CPU from decode to encode" and the description of the raw stdin/stdout architecture are ambiguous and cannot be copied and promoted.
 
 ### 4.3 Zonnery/dlss5-nr-player
 
-仓库：<https://github.com/Zonnery/dlss5-nr-player>
+storehouse:<https://github.com/Zonnery/dlss5-nr-player>
 
-审计时没有许可证。代码包含直接 Feature 18 Create/Evaluate，但主要是 FFmpeg raw pipe、GPU upload/readback 和 Zero/placeholder guidance；有播放器、离线转换和桌面复制，没有物理采集卡。不可复制代码。
+There was no license at the time of the audit. The code contains direct Feature 18 Create/Evaluate, but mainly FFmpeg raw pipe, GPU upload/readback and Zero/placeholder guidance; there is a player, offline conversion and desktop copy, no physical capture card. Code cannot be copied.
 
 ### 4.4 SamG-Coder/dlss5-infinity-studio
 
-仓库：<https://github.com/SamG-Coder/dlss5-infinity-studio>
+storehouse:<https://github.com/SamG-Coder/dlss5-infinity-studio>
 
-审计 commit：`4e936b4c3df4a448a86e197396913491354ba312`，MIT。它展示 DirectML depth + Streamline feature 1004 + NVENC 的离线工作站路线，但 README 自己承认 motion 仍为 zero、无 scene-cut reset、VFR/HDR 未完成。Veyra 继续直接 NGX，不为了追赶而同时接入 Streamline。
+Audit commit:`4e936b4c3df4a448a86e197396913491354ba312`,MIT. It shows the offline workstation route of DirectML depth + Streamline feature 1004 + NVENC, but the README itself admits that motion is still zero, no scene-cut reset, and VFR/HDR is not completed. Veyra continues to NGX directly, not simultaneously plugging into Streamline for the sake of catch-up.
 
 ### 4.5 jlrouzies-fr/DLSS5-Feeder
 
-仓库：<https://github.com/jlrouzies-fr/DLSS5-Feeder>
+storehouse:<https://github.com/jlrouzies-fr/DLSS5-Feeder>
 
-审计 commit：`03da7d9ca36c92f462ed936f5a629116b6b8ee5b`。它给无 DLSS 游戏制造 DLAA contract：ReShade backbuffer + raw hardware depth + estimated motion，再触发 DLSS/Feature 18。
+Audit commit:`03da7d9ca36c92f462ed936f5a629116b6b8ee5b`. It creates a DLAA contract for DLSS-less games: ReShade backbuffer + raw hardware depth + estimated motion, and then triggers DLSS/Feature 18.
 
-最值得并入 Veyra 自有实现的思想：
+Ideas most worth incorporating into Veyra's own implementation:
 
-- motion validation 不只看一个 flow cost，还看 static hypothesis、luma、depth 和 forward/back consistency；
-- 不可信像素用 trust mask/gating；
-- E/F 类旧 CNN preset 对透明粒子、烟尘、火焰会更强地限制 history，J/K transformer 倾向不同；但 Veyra 只能在官方 header 确认且 A/B 后暴露，不能把字母当魔法画质档；
-- raw depth 必须做 inverted/orientation 诊断；
-- D3D12 同设备零拷贝与明确资源状态比“有深度图”更重要；
-- 合成 jitter 无法凭空创造源图不存在的信息，其 README 也承认此实验可能闪烁且不省性能。
+- Motion validation not only looks at a flow cost, but also looks at static hypothesis, luma, depth and forward/back consistency;
+- Use trust mask/gating for untrusted pixels;
+- The E/F old CNN preset will have stronger restrictions on transparent particles, smoke, and flames. The J/K transformer has different tendencies; but Veyra can only be exposed after the official header is confirmed and A/B, and letters cannot be used as magic image quality files;
+- Raw depth must be diagnosed with inverted/orientation;
+- D3D12 zero copy of the same device and clear resource status are more important than "depth map";
+- Synthetic jitter cannot create information out of thin air that does not exist in the source image, and its README also admits that this experiment may flicker and have no performance benefits.
 
-其 motion provider、ReShade 链和第三方 bundle 各有许可证；Veyra 不直接集成该 add-on。
+Its motion provider, ReShade chain, and third-party bundles each have their own license; Veyra does not integrate this add-on directly.
 
-## 5. Veyra 的首发竞争策略
+## 5. Veyra’s launch competitive strategy
 
-### 5.1 统一质量核心
+### 5.1 Unified quality core
 
-每帧构造：
+Construction per frame:
 
 ```text
 FramePacket
   color       RGBA16F linear scene/display proxy
-  sourcePTS   精确时间
-  duration    帧时长
-  sequence    单调帧号
+  sourcePTS precise time
+  duration frame duration
+  sequence monotonic frame number
   colorInfo   range/matrix/transfer/primaries
   flags       discontinuity/drop/seek/cut/resize
 
 GuidanceFrame
-  motion      RG16F current->previous，源像素单位
-  depth       R32F 相对深度
+  motion RG16F current->previous, source pixel unit
+  depth R32F relative depth
   confidence  R8_UNORM
-  reset       整条历史链的单一真源
+  reset the single source of truth for the entire historical chain
   provenance  zero/nvof/dav2/offline-bidir
 ```
 
-统一处理顺序：
+Unified processing order:
 
 ```text
 source -> color normalize -> scene/cadence analysis
@@ -176,44 +176,44 @@ source -> color normalize -> scene/cadence analysis
        -> post mix/clamp -> OSD/subtitles -> display or encode
 ```
 
-这里的顺序是硬约束：`workingExtent` 由 SR 输出决定；SR bypass 时等于 source extent。NVOF、depth/confidence、Feature 18 与 FG 都使用同一个 working extent，禁止让 SR 反过来依赖尚未生成的 NVOF，形成循环图。
+The order here is a hard constraint:`workingExtent` Determined by SR output; equal to source extent when SR bypassed. NVOF, depth/confidence, Feature 18 and FG all use the same working extent. It is prohibited for SR to rely on ungenerated NVOF in turn, forming a cyclic graph.
 
-### 5.2 三套调度，而不是三套算法
+### 5.2 Three sets of scheduling, not three sets of algorithms
 
-- **NR Low Latency**：latest-frame mailbox=1；B 到达就处理 B；FG off；允许丢过期视频帧；检测 drop 后全链 reset；禁止 readback。
-- **FG Low Latency**：保留 A/B，等 B 后生成 A½；需要一帧 lookahead window，但显示附加延迟必须实测，不能直接写死为 `1/f`。采集卡已有延迟不等于免费获得 B。
-- **Buffered Quality**：保留 A/B/C；C 只用于验证 A/B guidance、depth 和 cut/trust，不冒充 DLSSG 的第三帧输入；相对 pair mode 通常再增加约一个源帧周期。
-- **Player Balanced**：按 PTS 调度，不丢源帧；音频为主时钟；NVOF + 可选深度；seek 后 reset；字幕在 FG 后合成。
-- **Export Quality**：不丢帧；允许文件级 lookahead 做 forward/back validation；depth 可逐帧或使用 Video Depth Anything Small；4K 首发用 D3D12 NVENC，只回收压缩 bitstream，不回读 raw pixels。
+- **NR Low Latency**: latest-frame mailbox=1; process B when B arrives; FG off; allow dropping of expired video frames; reset the entire chain after detecting a drop; disable readback.
+- **FG Low Latency**: Keep A/B, wait for B and then generate A½; a lookahead window is required, but the additional delay must be measured and cannot be written directly as `1/f`. Having a delayed capture card does not mean getting B for free.
+- **Buffered Quality**: Reserve A/B/C; C is only used to verify A/B guidance, depth and cut/trust, and does not pretend to be the third frame input of DLSSG; relative to pair mode, it usually adds about one source frame period.
+- **Player Balanced**: Scheduled according to PTS, without losing source frames; audio is the main clock; NVOF + optional depth; reset after seek; subtitles are synthesized after FG.
+- **Export Quality**: No dropped frames; file-level lookahead is allowed for forward/back validation; depth can be frame-by-frame or using Video Depth Anything Small; 4K first release uses D3D12 NVENC, which only recycles compressed bitstream and does not read back raw pixels.
 
-依据：NVIDIA 的 [NVOFA FRUC guide](https://docs.nvidia.com/video-technologies/optical-flow-sdk/nvfruc-programming-guide/index.html)明确以 previous/next 两帧生成中间帧并做 forward/back validation；这证明“后一帧有用”，但不证明采集卡延迟能免费提供后一帧。D3D12 NVENC 的资源与 fence contract 以 [Video Codec SDK 13.1 guide](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.1/nvenc-video-encoder-api-prog-guide/index.html)为准。
+Based on: NVIDIA’s [NVOFA FRUC guide](https://docs.nvidia.com/video-technologies/optical-flow-sdk/nvfruc-programming-guide/index.html)Explicitly generate the intermediate frame from the previous/next two frames and do forward/back validation; this proves that "the latter frame is useful", but does not prove that the capture card delay can provide the latter frame for free. D3D12 NVENC resources and fence contract are listed in [Video Codec SDK 13.1 guide](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.1/nvenc-video-encoder-api-prog-guide/index.html)shall prevail.
 
-### 5.3 首发画质档
+### 5.3 First image quality file
 
-- `NR Low Latency`：NVOF motion；depth 自动关闭或低频；NR 开；零主动 lookahead。
-- `FG Low Latency`：A/B 配对、FG 2X、`lookaheadFrames=1`，显示延迟实测。
-- `Buffered Quality`：A/B/C、NVOF + DAV2 interval 4 + confidence gate、`lookaheadFrames=2`。
-- `Export Quality`：文件级 bidirectional validation + 稳定深度 + 无丢帧 + D3D12 NVENC 4K 输出。
-- `Motion Only`、`Depth Only`、`Zero` 只保留为诊断和 A/B，不作为默认宣传档。
+- `NR Low Latency`: NVOF motion; depth automatically off or low frequency; NR on; zero active lookahead.
+- `FG Low Latency`: A/B pairing, FG 2X,`lookaheadFrames=1`, showing the measured delay.
+- `Buffered Quality`: A/B/C, NVOF + DAV2 interval 4 + confidence gate, `lookaheadFrames=2`. 
+- `Export Quality`: File-level bidirectional validation + stable depth + no dropped frames + D3D12 NVENC 4K output.
+- `Motion Only`, `Depth Only`, `Zero` Reserved for diagnostics and A/B only, not as a default promotional profile.
 
-估计深度不应默认强开：动漫、二维 UI、快速切镜和 AI 生成的非刚体运动可能让 depth 比 zero 更坏。`Auto` 必须根据 depth residual、age 和 motion confidence 按像素/按帧降级。
+Estimated depth should not be forced on by default: animation, 2D UI, fast camera cuts, and AI-generated non-rigid body motion can make depth worse than zero.`Auto` Must be downgraded per pixel/frame based on depth residual, age and motion confidence.
 
-## 6. “优于 Magpie”的合法证明方式
+## 6. Legal way to prove "better than Magpie"
 
-不能凭架构宣称胜出。首发 gate 至少固定五类同源片段：
+You cannot claim victory based on architecture. The first gate fixes at least five types of homologous fragments:
 
-1. 慢速镜头 + 细线；
-2. 快速平移 + 遮挡/显露；
-3. 烟、火、粒子和半透明；
-4. UI/字幕/文字；
-5. 切镜、重复帧和 PTS discontinuity。
+1. Slow motion + thin lines;
+2. Quick pan + cover/reveal;
+3. smoke, fire, particles and translucency;
+4. UI/subtitles/text;
+5. Cutaways, repeating frames, and PTS discontinuity.
 
-每类比较 `Zero / Motion / Motion+Depth / Auto`，保存输入 hash、配置、输出、GPU timing、reset、flow/depth/confidence 可视化。指标至少包括 temporal warp residual、flicker、duplicate/generated-frame hash、A/V drift 和主观盲评。只有某一场景真实胜出时，才写“该场景优于 Magpie 当前默认”；禁止泛化成全面领先。
+Compare each category `Zero / Motion / Motion+Depth / Auto`, save input hash, configuration, output, GPU timing, reset, flow/depth/confidence visualization. Indicators include at least temporal warp residual, flicker, duplicate/generated-frame hash, A/V drift and subjective blind evaluation. Only when a certain scenario truly wins, write "this scenario is better than Magpie's current default"; it is forbidden to generalize into an overall lead.
 
-## 7. 许可证动作
+## 7. License Actions
 
-- Magpie GPLv3：只作黑盒行为与独立实现参考；不复制源码。
-- 无许可证仓库：不复制任何代码、shader、header 或资源。
-- MIT 项目：只有明确复用时才复制，并保留 copyright/license notice；第三方二进制不因外层 MIT 自动变成 MIT。
-- Depth Anything / Video Depth Anything：只允许 Small 且必须锁定具体 model hash 与许可证；Base/Large 的非商用限制不得混入拟商业分发。
-- NVIDIA NVOF SDK、DLSS SDK、DLSSNR/DLSSG runtime：均放 `third_party_local`/`runtime_local`，默认不随 Veyra 分发。
+- Magpie GPLv3: only for black box behavior and independent implementation reference; do not copy the source code.
+- Unlicensed repository: No code, shaders, headers or resources are copied.
+- MIT projects: Copy only when explicitly reused, and retain copyright/license notice; third-party binaries do not automatically become MIT due to outer MIT.
+- Depth Anything / Video Depth Anything: Only Small is allowed and the specific model hash and license must be locked; non-commercial restrictions on Base/Large must not be mixed with intended commercial distribution.
+- NVIDIA NVOF SDK, DLSS SDK, DLSSNR/DLSSG runtime: all `third_party_local`/`runtime_local`, is not distributed with Veyra by default.

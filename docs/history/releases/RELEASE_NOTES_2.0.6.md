@@ -1,49 +1,49 @@
 # Veyra 2.0.6
 
-本次重点：VFG 补帧吞吐优化、AMD NR 开启后结果被后续 FSR 覆盖的修复，以及 Blackmagic/DeckLink 采集兼容。提供 NVIDIA / AMD 两个完整便携包；应用版本为正式版，NR 与社区/解锁运行组件继续保留各自实验边界。
+The focus this time: VFG frame generation throughput optimization, repair of results being overwritten by subsequent FSR after AMD NR is turned on, and Blackmagic/DeckLink capture compatibility. Two complete portable packages for NVIDIA/AMD are provided; the application version is the official version, and NR and community/unlocked running components continue to retain their respective experimental boundaries.
 
-## VFG：修复“有余量却上不去”的一类瓶颈
+## VFG: Fix a type of bottleneck that "can’t go up even though there is room to spare"
 
-原先 VFG 的 CUDA/SDK 提交工作会占住呈现线程，GPU 性能球有余量也可能错过呈现时机。现在提交工作进入有上限的独立 worker，每个输出槽显式区分等待、成功与失败；只有有效完成的结果参与呈现，失败仍保留源帧。GPU 同步、停机回收和离线导出完成判定保持完整。
+Originally, VFG's CUDA/SDK submission work would occupy the rendering thread, and the rendering opportunity may be missed even if the GPU performance ball has margin. Submit work now goes to a capped independent worker, and each output slot explicitly distinguishes wait, success, and failure; only validly completed results participate in rendering, and the source frame is retained on failure. GPU synchronization, shutdown recycling, and offline export completion determination remain intact.
 
-只调整 NVIDIA VFG，不改 DLSS、XeSS 或 FSR 补帧算法，也不通过提高默认 GPU 优先级获得这次数据。队列最多 14 个任务，覆盖两组 8X 工作；这不是无界缓存。运行库缺失和生成失败仍有回退，不把未完成纹理当成功帧。
+Only the NVIDIA VFG was adjusted, no changes were made to the DLSS, XeSS or FSR frame generation algorithms, nor was this data obtained by increasing the default GPU priority. The queue has a maximum of 14 tasks, covering two sets of 8X work; this is not an unbounded cache. There is still a fallback for missing runtime libraries and failed generation, and unfinished textures are not treated as successful frames.
 
-### 匹配性能对照
+### Match performance comparison
 
-RTX5070 12GB / 驱动616.56；GTA VI 4K30 视频输入，原版单层 NR、内部1080p、强度1、风格0、零运动，自动调控/抗闪烁/SR/HDR/调色关闭；VFG仍处理4K。窗口1280×800、自动显示同步、输出不限帧，实际普通GPU优先级。每轮预热5秒、统计20秒，无并发GPU任务。下表是同次优化验收的相邻匹配对照中位数，计量为软件呈现/提交 FPS。
+RTX5070 12GB / driver 616.56; GTA VI 4K30 video input, original single layer NR, internal 1080p, intensity 1, style 0, zero motion, auto-regulation/anti-flicker/SR/HDR/color correction off; VFG still handles 4K. Window 1280×800, automatic display synchronization, unlimited frame output, actual ordinary GPU priority. Each round of warm-up takes 5 seconds, statistics takes 20 seconds, and there are no concurrent GPU tasks. The following table shows the median of adjacent matching controls for the same optimization acceptance, measured as software rendering/submission FPS.
 
-| VFG 档位 | 优化前 | 优化后 | 提升 | CPU 提交滚动 P95 的中位数 |
+| VFG gear | Before optimization | After optimization | promote | Median CPU submission rolling P95 |
 |---|---:|---:|---:|---:|
-| 中等 4X | 80 FPS | 120 FPS | +50.0% | 23.450 → 1.198 ms |
-| 高 2X | 35.5 FPS | 60 FPS | +69.0% | 30.940 → 1.079 ms |
+| Medium 4X | 80 FPS | 120 FPS | +50.0% | 23.450 → 1.198 ms |
+| High 2X | 35.5 FPS | 60 FPS | +69.0% | 30.940 → 1.079 ms |
 
-同一候选程序把中等4X强制切回同步提交后为76.5 FPS，正常异步提交为120 FPS，支持本次瓶颈定位。更完整矩阵中：低档2–8X达到对应60–240 FPS目标，中等2–5X达到60–150 FPS，高档仅2X达到60 FPS。更高倍率仍受计算/带宽等预算限制；不能推断“高档8X也能跑满”。CPU提交减少不等于推理耗时、屏幕延迟或显存占用同比减少。
+The same candidate program is 76.5 FPS after forcing the medium 4X back to synchronous submission, and the normal asynchronous submission is 120 FPS, supporting this bottleneck location. In a more complete matrix: low-end 2–8X reaches the corresponding 60–240 FPS target, medium 2–5X reaches 60–150 FPS, and high-end only 2X reaches 60 FPS. Higher magnification is still subject to budget constraints such as computing/bandwidth; it cannot be inferred that "high-end 8X can also run at full speed". The reduction in CPU submissions does not equate to a year-on-year reduction in inference time, screen latency, or video memory usage.
 
-既有优化验收覆盖3组GPU测试各913检查、168项同步/异步输出hash一致、设置331检查、21种720p导出及4K NR/VFG导出，另有切换/暂停/seek/全屏/取消/失败回退检查。2.0.6另进行新构建的针对性回归，结果见[发布验收](RELEASE_2.0.6_ACCEPTANCE_2026-10-07.md)。详细配置和原始数据见[VFG报告](../reports/VFG_OPTIMIZATION_REPORT_2026-10-07.md)。
+The existing optimization acceptance covers 3 groups of GPU tests with 913 checks each, 168 synchronous/asynchronous output hash consistency checks, setting 331 checks, 21 types of 720p exports and 4K NR/VFG exports, as well as switch/pause/seek/full screen/cancel/failure rollback checks. 2.0.6 also conducts a newly constructed targeted regression, and the results are shown in [Release Acceptance](RELEASE_2.0.6_ACCEPTANCE_2026-10-07.md). For detailed configuration and raw data, see [VFG report](../reports/VFG_OPTIMIZATION_REPORT_2026-10-07.md). 
 
-## AMD NR：修复开启执行但画面没有变化
+## AMD NR: Repair is enabled but the screen does not change
 
-在“NR先处理 → FSR超分”的链路中，NR已有正常执行记录，后续FSR却可能再次读入原图，覆盖NR结果；普通缩放的首帧/reset路径也存在同类输入选择问题。现在统一读取当前已完成的处理阶段输出，覆盖文件播放、串流共用图及相关导出路径。此修复不修改NR模型、强度参数、HIP运行库或FSR算法。
+In the "NR first processing → FSR super resolution" link, NR has normal execution records, but subsequent FSR may read the original image again, overwriting the NR results; the first frame /reset path of ordinary scaling also has the same input selection problem. Now the output of the currently completed processing stage is uniformly read, covering file playback, streaming sharing graphs and related export paths. This fix does not modify the NR model, intensity parameters, HIP runtime, or FSR algorithm.
 
-此前定向复现6个用例失败且最大像素码值偏差156；修复后20个图用例全部通过，最大偏差0、D3D12验证错误0，包含NR先行、FSR、普通缩放、首帧/reset、多层、运动/时间历史及4K导出图。该证据来自RTX5070上真实FSR3.1.5与仅用于测试的确定性NR provider；**AMD HIP、FSR4.1 ML与用户Xbox实机仍需复测**，不以替代测试冒充实卡效果验收。详见[AMD修复报告](../reports/AMD_NR_FSR_REPORT_2026-10-07.md)。
+Previously, 6 use cases for directional reproduction failed and the maximum pixel code value deviation was 156; after the repair, all 20 picture use cases passed, with a maximum deviation of 0 and D3D12 verification error of 0, including NR first, FSR, normal scaling, first frame/reset, multi-layer, motion/time history and 4K exported pictures. This evidence comes from the real FSR3.1.5 on RTX5070 and the deterministic NR provider used only for testing; **AMD HIP, FSR4.1 ML and user Xbox actual machines still need to be retested** and should not be used as substitute tests to pretend to be full card effect acceptance. For details, see [AMD Repair Report](../reports/AMD_NR_FSR_REPORT_2026-10-07.md). 
 
-## Blackmagic / DeckLink 兼容
+## Blackmagic / DeckLink compatible
 
-- 补齐Blackmagic WDM可能需要的设备medium/上游crossbar连接，不替用户改变输入路由。
-- 支持HDYC按UYVY解包，并在无明确元数据/手工覆盖时采用BT.709；保留显式颜色设置优先级。
-- 按设备返回的精确格式协商，保留VideoInfo2扫描/交错字段，减少格式看似相同但无法连接的问题。
-- 采集断开时可打开设备/输入驱动属性，选择正确HDMI等输入；增加有限频率的黑场采样诊断，帮助区分已收到黑画面与完全没帧。
+- Completes device medium/upstream crossbar connections that Blackmagic WDM may require, without changing input routing for the user.
+- Support HDYC unpacking by UYVY, and adopt BT.709 when no explicit metadata/manual override; retain explicit color setting priority.
+- Negotiate the exact format returned by the device, retain VideoInfo2 scan/interleave fields, and reduce issues where the format appears to be the same but cannot be connected.
+- When capture is disconnected, you can open the device/input driver properties and select the correct HDMI and other inputs; add limited-frequency black-field sampling diagnosis to help distinguish between a black picture received and no frame at all.
 
-来源、固定提交与LGPL声明已记录在THIRD_PARTY_NOTICES。现有回归包括213项采集/COM/颜色检查、124项GPU颜色检查和本机USB卡约60FPS回调/重连检查。**本机没有Blackmagic卡，尚不能确认反馈者真实HDMI信号已恢复；列表中的两个名称也不一定是两张卡。** 详见[采集报告](../reports/BLACKMAGIC_CAPTURE_REPORT_2026-10-07.md)。
+Source, fixed commit and LGPL notices are recorded in THIRD_PARTY_NOTICES. Existing regressions include 213 capture/COM/color checks, 124 GPU color checks, and a native USB card ~60FPS callback/reconnect check. **This unit does not have a Blackmagic card, so it cannot be confirmed that the real HDMI signal of the reporter has been restored; the two names in the list are not necessarily the two cards. ** See [ capture report for details](../reports/BLACKMAGIC_CAPTURE_REPORT_2026-10-07.md). 
 
-## 下载、更新与反馈
+## Downloads, updates and feedback
 
-1. 按显卡选择NVIDIA或AMD完整便携包，在新目录完整解压；保留2.0.5方便回退，不把两个厂商包覆盖混装。
-2. 本次不升级运行组件/模型；patched FFmpeg、许可证和对应依赖源码继续随包提供。校验下载请使用SHA256SUMS.txt。应用及依赖源码见Release独立资产；重编译/静态依赖重链接见[构建说明](BUILD_2.0.6.md)。
-3. 4群已满，README和本Release更新为用户提供的**交流群5**二维码，图片标注**2026-10-14前有效**；微信赞助二维码、Discord与Ko-fi继续保留。
-4. 反馈请附显卡/驱动、输入来源、NR/补帧运行版本、处理顺序与日志。公开日志前请隐藏账号/会话信息。
+1. Select the NVIDIA or AMD complete portable package according to the graphics card, and completely unzip it in the new directory; keep 2.0.5 for easy rollback, and do not overwrite and mix the two manufacturers' packages.
+2. The running components/models will not be upgraded this time; patched FFmpeg, license and corresponding dependency source code will continue to be provided with the package. Please use SHA256SUMS.txt to verify the download. For application and dependent source code, see Release independent assets; for recompilation/static dependency relinking, see [Build Instructions](BUILD_2.0.6.md). 
+3. The 4 groups are full. The README and this Release update provide users with the **Communication Group 5** QR code. The picture is marked **valid until 2026-10-14**; the WeChat sponsored QR code, Discord and Ko-fi will continue to be retained.
+4. Please provide feedback with graphics card/driver, input source, NR/frame generation running version, processing sequence and logs. Please hide account/session information before making your log public.
 
-已知：NVIDIA持续显存增长尚未定位/修复；部分高倍率VFG仍达不到目标帧率；AMD实卡HIP/FSR4.1、Blackmagic真实输入、所有设备的长期稳定性未全部验收。XeSS补帧/节点离线导出仍不支持。Xbox日志中的独立硬解回退问题未在本次修复范围内。
+Known: NVIDIA's continued memory growth has not yet been positioned/fixed; some high-magnification VFGs still cannot reach the target frame rate; AMD's real card HIP/FSR4.1, Blackmagic real input, and the long-term stability of all devices have not been fully accepted. XeSS frame generation/node offline export is still not supported. A separate hardware decoding fallback issue in Xbox logs is not covered by this fix.
 
 ---
 

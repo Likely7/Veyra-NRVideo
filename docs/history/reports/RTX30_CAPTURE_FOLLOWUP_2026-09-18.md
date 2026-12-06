@@ -6,7 +6,7 @@ Deliver a complete r2 portable test package with matching source.
 
 ## Evidence and Plan
 
-- New RTX3060 logs in `C:/Users/123/Desktop/30系列，无法开启` fail both 2X and
+- New RTX3060 logs in `C:/Users/123/Desktop/30 series, cannot be opened` fail both 2X and
   6X before evaluation: cached FeatureInitResult and Create are 0xBAD0000B.
   Driver update is not requested. Provider identity and SM86 patch preparation
   succeeded. Actual RTX30 hardware remains unavailable locally.

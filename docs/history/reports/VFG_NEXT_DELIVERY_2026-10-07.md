@@ -1,19 +1,19 @@
-# VFG 本地候选交付回执
+# VFG Local Candidate Delivery Receipt
 
-最终包、对应源码及 ZIP 实际冷启动均通过；候选显示版本 `2.0.6-vfg-next`，分支 `codex/vfg-next-20261007`。生产代码提交 `ba38f7e`，归档/最终构建提交 `e18942096bb65789a1701f0468acdc64f1be415e`；本回执之后的收尾提交只改文档。
+The final package, corresponding source code and ZIP all passed the actual cold start; candidate display version `2.0.6-vfg-next`, branch `codex/vfg-next-20261007`. Production code submission `ba38f7e`, archive/final build commit `e18942096bb65789a1701f0468acdc64f1be415e`;The final submission after this receipt only changes the document.
 
-| 文件 | 字节 | SHA256 |
+| document | byte | SHA256 |
 | --- | ---: | --- |
 | Veyra-2.0.6-VFG-next-NVIDIA-win64-portable.zip | 714397291 | 736d225935450f85755860b51faa15813e8691868591809e8261e24a1d0bd7ee |
 | Veyra-2.0.6-VFG-next-source.zip | 70511685 | 44d51be86fa6b7ffd2083663c23a77bbe74fbc9d048fe7932600425e23db23fa |
-| veyra_qml_ui.exe | 见包清单 | c007c7fc9072a6114eb2479b1880b65f5386a5fd445e6c58513faf3c1328a2b2 |
+| veyra_qml_ui.exe | See package list | c007c7fc9072a6114eb2479b1880b65f5386a5fd445e6c58513faf3c1328a2b2 |
 
-完整 ZIP、已解压可运行目录、源码 ZIP 和 SHA256SUMS：`E:/项目/Veyra/test-packages/vfg-next-20261007`。包只更新正式 2.0.6 的 EXE、新说明和包清单；1614 项 payload / 1065157082 字节，原运行库、模型、QML、着色器及许可证原字节保持。源码与二进制分离。
+Full ZIP, unzipped runnable directory, source ZIP and SHA256SUMS:`E:/项目/Veyra/test-packages/vfg-next-20261007`. The package only updates the official 2.0.6 EXE, new description and package list; 1614 items of payload / 1065157082 bytes, the original runtime library, model, QML, shader and license original bytes remain. Source code and binary are separated.
 
-`vfg-next-stage.py` 独立复制并逐文件核验原包、归档对应源码、生成完整 ZIP/CRC；`vfg-next-cold.py` 安全解压最终 ZIP 并核对全文件和 95 个 PE 导入闭包，实际冷启动 30.875 秒、26 个 Qt/codec 模块均从包内加载，原版 1080NR+VFG4、普通 GPU 类2正常。`vfg-next-close.py` 再核对最终 ZIP 每文件 SHA256/CRC、源码归档全部 587 编译输入、16 份 Python 语法、13 播放案例/三套1033 GPU检查/24导出/四GUI阶段回执，通过。
+`vfg-next-stage.py` Independently copy and verify the original package file by file, archive the corresponding source code, and generate a complete ZIP/CRC;`vfg-next-cold.py` Safely decompress the final ZIP and check the full file and 95 PE import closures. The actual cold start time is 30.875 seconds. All 26 Qt/codec modules are loaded from the package. The original 1080NR+VFG4 and ordinary GPU class 2 are normal.`vfg-next-close.py` Then check the final ZIP file SHA256/CRC, source code archive all 587 compilation input, 16 Python syntax, 13 playback cases/three sets of 1033 GPU checks/24 exports/four GUI stage receipts, passed.
 
-最终机器可读回执：`E:/项目/Veyra/verify/vfg-next-20261007/final-check.json`；测量原始数据与局限见 `VFG_NEXT_REPORT_2026-10-07.md` 和同任务 logs/verify 目录。最终同 EXE 高3X 70→74fps，中8X 209→216fps；高8X请求四十秒过期215→38，仍以2X约60fps回退，低频重测仍有迟到。数据是软件提交帧率，未测屏幕端到端延迟。
+Final machine-readable receipt:`E:/项目/Veyra/verify/vfg-next-20261007/final-check.json`;Measurement raw data and limitations see `VFG_NEXT_REPORT_2026-10-07.md` And the same task logs/verify directory. In the end, the same EXE high 3X 70→74fps, medium 8X 209→216fps; high 8X request expired 215→38 in 40 seconds, and still fell back to 2X about 60fps, and the low-frequency retest was still late. The data is the frame rate submitted by the software, and the screen end-to-end delay has not been measured.
 
-已验证绝对目标路径后，仅删除本任务 `tests/.../app`、`verify/.../candidate-extracted` 与 `tmp/...`，清理 2638169718 字节；最终包、构建、源码、必要测试和失败证据保留。`cleanup.json` 记录逐目标计数。其它34工作树/495脏文件及3691项发布原件/证据保护通过。main仍为开工96a7c8de；无merge/push/Release/关机。
+After the absolute target path has been verified, only this task is deleted `tests/.../app`, `verify/.../candidate-extracted` and `tmp/...`, cleaning 2638169718 bytes; final package, build, source code, necessary tests and failure evidence retained.`cleanup.json` Record per-target counts. Other 34 working trees/495 dirty files and 3691 published originals/evidence protection passed. main is still running at 96a7c8de; there is no merge/push/Release/shutdown.
 
-`archives/vfg-next-20261007/source-before.bundle` 与不可变 start.json 保留；收尾 source-final.bundle 只归档本轮新增提交，依赖已保存的基线。后续文档收尾不改变候选、源码ZIP或任何编译输入。
+`archives/vfg-next-20261007/source-before.bundle` Reserved with immutable start.json; the ending source-final.bundle only archives new submissions in this round and relies on the saved baseline. Subsequent document closing does not change the candidate, source ZIP, or any compilation input.

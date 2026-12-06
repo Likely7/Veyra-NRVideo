@@ -1,21 +1,21 @@
-# 底栏与选择器 UI v4：独立只读复核
+# Bottom bar and selector UI v4: independent read-only review
 
-复核者：现有独立子 Agent `/root/review_ui_v3`（Planck）。主 Agent 是唯一写入者；本文件由主 Agent 整理其真实返回结论，不冒充 Reviewer 亲自执行过测试。
+Reviewer: Existing independent sub-Agent `/root/review_ui_v3`(Planck). The main Agent is the only writer; this file is compiled by the main Agent and its true return conclusion is not pretended to be a Reviewer who has personally performed the test.
 
-范围：`AppShell.cpp`、`Theme.h`、`PopupSelector.h`、`TransportLayout.h`、Lucide SVG/生成器/许可证，以及本轮测试证据。阶段仍为 Phase 7 / `needs_review`。
+scope:`AppShell.cpp`, `Theme.h`, `PopupSelector.h`, `TransportLayout.h`, Lucide SVG/Generator/License, and evidence of this round of testing. The stage is still Phase 7 / `needs_review`. 
 
-首轮指出的缺陷均已修正：
+The defects pointed out in the first round have been corrected:
 
-- 总增强关闭后，底栏 SR 不再显示待恢复的缓存值；显示实际关闭状态，点击可恢复总增强。
-- `CB_SHOWDROPDOWN(FALSE)` 能关闭自定义弹层；父窗口在 `CBN_DROPDOWN` 回调中同步取消时，也会在建窗前终止。
-- Tab / Shift+Tab 取消后分别移到下一 / 上一控件；外部窗口获得焦点时不抢回焦点。
-- 字幕选项名称包含“已开启 / 已关闭”，辅助技术能读取当前状态。
-- SR 提示从不准确的“最长边4K”改为“按比例提升，最高3840×2160”。
+- After the total enhancement is turned off, the bottom column SR no longer displays the cache value to be restored; it displays the actual shutdown status, and click to restore the total enhancement.
+- `CB_SHOWDROPDOWN(FALSE)` The custom pop-up layer can be closed; the parent window is in `CBN_DROPDOWN` When synchronously canceled in the callback, it will also terminate before the window is created.
+- Tab / Shift+Tab moves to the next / previous control respectively after canceling; the external window does not regain focus when it gets focus.
+- Subtitle option names include "On/Off" and assistive technology can read the current status.
+- The SR prompt was changed from the inaccurate "4K on the longest side" to "Scale up to 3840×2160".
 
-实际窗口另发现同一个 HWND 在一次 DeferWindowPos 中重复收到 HIDE/SHOW 会保留隐藏标志。布局现在先收集每个 HWND 的最终意图，再各提交一次。Reviewer 核对该修正，720px 日常及最窄专业布局未发现重叠。
+If the actual window finds the same HWND and repeatedly receives HIDE/SHOW in a DeferWindowPos, the hidden flag will be retained. The layout now collects the final intent of each HWND before submitting each one. Reviewer checked this correction and found no overlap between the 720px daily and narrowest professional layouts.
 
-Reviewer 最终原文结论：“当前源码限定审查通过，未发现未关闭的 P0/P1/P2。”其核对的 EXE 为 `AAEF44C6A860EA1975B5A91A41641716A089E06C361F7D7D7542B0217795E5F1`，对应14个弹层场景通过记录 `logs/ui-controls-v4/d24c191e9d9e400fa59e3760da470a97/result.json`。测试覆盖正反 Tab、长列表、Esc、程序取消、同步通知取消/销毁、异步刷新及 combo/owner 销毁。
+Reviewer's final original conclusion: "The current source code limit review passed, and no unclosed P0/P1/P2 was found." The EXE it checked is `AAEF44C6A860EA1975B5A91A41641716A089E06C361F7D7D7542B0217795E5F1`, corresponding to 14 elastic layer scenes through recording `logs/ui-controls-v4/d24c191e9d9e400fa59e3760da470a97/result.json`. The test covers positive and negative Tab, long list, Esc, program cancellation, synchronous notification cancellation/destruction, asynchronous refresh and combo/owner destruction.
 
-之后唯一产品改动是窄窗口 SR 按钮宽度由48改为60 DIP，避免文本省略。最终 EXE `7EEA31511FFA649F3E6B0829F5D1D3A5D454010167A70137786D4430F71E9514` 重新通过布局/14场景弹层、40次模式切换和原生 NR/SR 控件专项，并实际检查720px窗口。此12 DIP调整及最终截图由主 Agent复核；不冒称此前Reviewer已看过此后版本。
+The only product change since then is that the narrow window SR button width has been changed from 48 to 60 DIP to avoid text omission. Final EXE `7EEA31511FFA649F3E6B0829F5D1D3A5D454010167A70137786D4430F71E9514` Re-passed the layout/14 scene bounces, 40 mode switches and native NR/SR control specialization, and actually checked the 720px window. These 12 DIP adjustments and final screenshots are reviewed by the main Agent; we do not pretend that previous Reviewers have seen subsequent versions.
 
-Lucide 的24个映射来自23份原始SVG，另有完整LICENSE；Reviewer逐项核对manifest共24个文件哈希，ISC / Feather MIT通知完整。本轮未取得或宣称Phase7整体通过。
+Lucide's 24 mappings come from 23 original SVGs, and there is also a complete LICENSE; the Reviewer checks the manifest one by one for a total of 24 file hashes, and the ISC/Feather MIT notification is complete. This round did not achieve or claim that Phase 7 passed overall.

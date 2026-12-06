@@ -1,55 +1,55 @@
-# 2026-10-25 NR视频导出尺寸：社区补丁接入与百分比兼容
+# 2026-10-25 NR video export size: community patch access and percentage compatible
 
-已从038beac在`codex/export-nr-scale-20261025`接入并验证，最终输出尺寸保持导出设置，NR内部按逐层固定档或25%–100%处理。例如4K选1080p/50%时NR按1920x1080运行、输出仍4K；8K选25%时NR同样1920x1080、输出仍8K。不能把内部NR档位当作视频编码尺寸。旧代码是三处历史策略主动强制Native，不是预设字段没有保存。
+Already from 038beac in`codex/export-nr-scale-20261025`After accessing and verifying, the final output size remains the export settings, and NR is processed internally at a layer-by-layer fixed file or 25%–100%. For example, when 1080p/50% is selected for 4K, NR runs at 1920x1080, and the output is still 4K; when 25% is selected for 8K, NR runs at 1920x1080, and the output is still 8K. The internal NR scale cannot be regarded as the video encoding size. The old code actively forced Native through three historical policies, and the default fields were not saved.
 
-## 社区贡献与本地适配
+## Community contributions and local adaptation
 
-附件原样保存在`E:/项目/Veyra/archives/export-nr-scale-20261025`，原patch SHA256 `E4D92E28A35DFE64AE309D6B238B1061CBCDF85A1D25EA04A797C9F9F2480598`，说明SHA256 `35FB5FC6F5BA9ECF95CC58D5AEA08A700B9515D04E1A891956E503A8296DD04A`。没有提供作者姓名，不虚构署名；来源已记THIRD_PARTY_NOTICES。
+The attachment is saved as is in`E:/项目/Veyra/archives/export-nr-scale-20261025`, original patch SHA256 `E4D92E28A35DFE64AE309D6B238B1061CBCDF85A1D25EA04A797C9F9F2480598`, description SHA256 `35FB5FC6F5BA9ECF95CC58D5AEA08A700B9515D04E1A891956E503A8296DD04A`. No author name is provided, no attribution is fictitious; sources are credited to THIRD_PARTY_NOTICES.
 
-`git apply --check`确认GraphDescription/EffectChain与已有手动比例接点冲突，其余文件可接入。保留社区对固定档、Auto、导出日志、四语说明与旧测试预期的修正，手动适配冲突。直接套补丁会把AMD手动策略（nrHeightLimit返回0）重置为1080p，还会把非法策略变成合法AMD档，均已修正。
+`git apply --check`Confirm that GraphDescription/EffectChain conflicts with the existing manual proportion contact, and other files can be accessed. Keep the community's corrections to fixed files, Auto, export logs, four-language descriptions and old test expectations, and manually adapt conflicts. Applying the patch directly will reset the AMD manual policy (nrHeightLimit returns 0) to 1080p, and will also change the illegal policy into a legal AMD profile, both of which have been corrected.
 
-- `ExportFeaturePolicy.h`保留固定档/手动125..200编码，Auto在任务快照固定最高1440p，AMD固定档仍受1080p限制。手动在AMD预算内输入上乘百分比；非法策略保持非法。`freezeExportSettings`不改原预设，也不增加POD字段或改变导出IPC协议。
-- 新共享`exportNrProcessingExtent`同时用于GraphDescription与逐层编译，避免描述缩小但实际仍创建Native。保留离线base/flow/output语义；NVIDIA光流仍源尺寸，AMD维持原1080p指导预算，各层NR尺寸独立。图片全尺寸，列表导出保留既有SR先行规则；节点视频导出仍按原UI限制拒绝，没有冒称节点导出已接入。
-- `VideoExportJob.cpp`新增实际逐层input/internal/output日志；`ExportJobManager.cpp`更新冻结说明。QML及四语说明同步手动比例也适用于视频导出。`ResolutionPlan.h`和NR/光流/着色器核心实现未修改，FG1后台VRR查询与全部补帧调度未改。
+- `ExportFeaturePolicy.h`Keep the fixed file/manual 125..200 encoding, Auto is fixed at the highest 1440p in the task snapshot, and the AMD fixed file is still limited to 1080p. Manually enter superior percentages within AMD budget; illegal strategies remain illegal.`freezeExportSettings`The original default is not changed, the POD field is not added, or the export IPC protocol is changed.
+- new share`exportNrProcessingExtent`It is used for both GraphDescription and layer-by-layer compilation to avoid description reduction but actually still create Native. Retain offline base/flow/output semantics; NVIDIA optical flow remains at the source size, AMD maintains the original 1080p guidance budget, and each layer's NR size is independent. The picture is full size, and the list export retains the existing SR precedence rules; the node video export is still rejected according to the original UI restrictions, and there is no false claim that the node export has been accessed.
+- `VideoExportJob.cpp`Added actual layer-by-layer input/internal/output logs;`ExportJobManager.cpp`Updated freeze instructions. QML and four-language description synchronized manual scale are also available for video export.`ResolutionPlan.h`and NR/optical flow/shader core implementation are unchanged, FG1 background VRR query and full frame generation scheduling are unchanged.
 
-## 真GPU、真实子进程导出
+## Real GPU, real sub-process export
 
-本机RTX5070、现有SF runtime（Ampere槽、性能模型），SDR合成短片，每例6帧。`NrExportSizeTests.cpp`只调用产品ExportJobManager；子进程调用原产品runExportWorker/exportVideo、D3D12 NVENC、mux，测试没有NR或编码替代实现。逐例核对NR模型Create尺寸、逐层执行尺寸、成功CreateFeature18 `result=0x1`、源/编码帧数、ffprobe完整解码6帧及中间帧非黑。下列9例全部通过：
+Native RTX5070, existing SF runtime (Ampere slot, performance model), SDR synthesized short film, 6 frames per example.`NrExportSizeTests.cpp`Only the product ExportJobManager is called; the child process calls the original product runExportWorker/exportVideo, D3D12 NVENC, mux, and the test does not have NR or coding alternative implementation. Check the NR model Create size case by case, execute the size layer by layer, and successfully CreateFeature18 `result=0x1`, source/encoded frame number, ffprobe fully decodes 6 frames and the intermediate frame is not black. All the following 9 cases passed:
 
-| 输入/输出 | 所选NR | 实际每层NR尺寸 | 编码 |
+| input/output | SelectedNR | Actual NR size of each layer | coding |
 | --- | --- | --- | --- |
-| 3840x2160 | 固定1080p | 1920x1080 | H.264 |
-| 3840x2160 | 手动50% | 1920x1080 | HEVC |
-| 3840x2160 | 手动37% | 1420x798 | HEVC |
-| 3840x2160 | 手动100% | 3840x2160 | HEVC |
-| 3840x2160 | 两层720p/50% | 1280x720、1920x1080 | HEVC |
+| 3840x2160 | Fixed 1080p | 1920x1080 | H.264 |
+| 3840x2160 | Manual 50% | 1920x1080 | HEVC |
+| 3840x2160 | Manual 37% | 1420x798 | HEVC |
+| 3840x2160 | Manual 100% | 3840x2160 | HEVC |
+| 3840x2160 | Two layers 720p/50% | 1280x720, 1920x1080 | HEVC |
 | 3840x2160 | Auto | 2560x1440 | HEVC |
-| 7680x4320 | 固定1080p | 1920x1080 | HEVC |
-| 7680x4320 | 手动25% | 1920x1080 | HEVC |
-| 3840x2160 | 手动37%＋光流 | 1420x798，指导源3840x2160 | HEVC |
+| 7680x4320 | Fixed 1080p | 1920x1080 | HEVC |
+| 7680x4320 | Manual 25% | 1920x1080 | HEVC |
+| 3840x2160 | Manual 37% + optical flow | 1420x798, guide source 3840x2160 | HEVC |
 
-两份8K输出逐字节相同，SHA256 `ff4de85bf384342daeebb602fefe91b479978fbaf1e9970ec1f02458b7bebe40`。它们使用零运动输入；另一个4K光流导出实际启用了NVOF，成功执行5次，非黑输出通过，不能把零运动样本冒充8K光流通过。
+Two 8K outputs are identical byte-for-byte, SHA256 `ff4de85bf384342daeebb602fefe91b479978fbaf1e9970ec1f02458b7bebe40`. They use zero motion input; the other 4K optical flow export actually has NVOF enabled and was successfully executed 5 times, with non-black output passing through, and zero motion samples cannot be passed off as 8K optical flow.
 
-还通过真实QML/桥接/预设路径：保存37%列表预设，选择为导出预设，再将当前预览改100%并关闭NR；启动导出后又将当前滑条改25%。worker仍创建1420x798 NR并输出4K/6帧，导出没有篡改当前预览25%/关闭NR。实测应用EXE SHA256 `251ed807f2a45fcd5b2274d61797e4f6e71c9b62cffe8aece5cc57f0915d9905`。
+Also through the real QML/bridge/preset path: save the 37% list preset, select it as the export preset, then change the current preview to 100% and turn off NR; after starting the export, change the current slider to 25%. The worker still creates 1420x798 NR and outputs 4K/6 frames, and the export does not tamper with the current preview by 25%/turn off NR. Measured application EXE SHA256 `251ed807f2a45fcd5b2274d61797e4f6e71c9b62cffe8aece5cc57f0915d9905`. 
 
-`NrVideoQualityProbe`真实GPU两例：`stack1-percent-still`的50%策略仍按1920x1080全尺寸创建/执行NR2次；`stack2-percent-export`按两层独立百分比创建纹理、执行NR4次，逐层同帧对照相等。两例D3D12 debug errors=0。前者证明图片模式完整处理的GPU合同，没有据此声称实际PNG编码或HDR全链验收。
+`NrVideoQualityProbe`Two real GPU examples:`stack1-percent-still`50% of the strategies are still created/executed NR2 times at 1920x1080 full size;`stack2-percent-export`Create the texture according to the independent percentage of the two layers, perform NR4 times, compare the photos layer by layer in the same frame, etc. Two cases of D3D12 debug errors=0. The former certifies the GPU contract for complete processing of picture modes, without claiming actual PNG encoding or HDR full-chain acceptance.
 
-## CPU/界面与失败记录
+## CPU/Interface and Failure Logging
 
-六项合同最终全部通过：EffectChain（含1008尺寸/上下文组合与8K/超宽/小输入/SR/禁用层）、NrModelSettings（全部76个整数百分比的NVIDIA/AMD 8K导出尺寸及冻结/存档兼容、非法值拒绝）、UI i18n、Repair272、UI384布局、QtQuick110通过/0失败。未改变旧0..6档ID或125..200手动编码。
+All six contracts finally passed: EffectChain (including 1008 size/context combination and 8K/ultrawide/small input/SR/disabled layer), NrModelSettings (all 76 integer percentages of NVIDIA/AMD 8K export sizes and freeze/archive compatibility, illegal value rejection), UI i18n, Repair272, UI384 layout, QtQuick110 passed/0 failed. No changes to the old 0..6 file IDs or 125..200 manual encoding.
 
-首轮两个测试失败，均保留证据：社区补丁新增长结构体局部夹具使EffectChain测试的默认1MiB栈溢出（0xC00000FD），仅将此测试目标栈扩到32MiB，与已有大型合同测试一致；新测试误读单层冻结后的已清空数组，改用既有nrLayer(0)访问规范化后的单层字段。产品逻辑未通过放宽尺寸/校验来迁就测试。修正后两测试通过；原contracts-initial.json和失败日志保留。
+The first round of two tests failed, and both retained evidence: the new growth structure local fixture in the community patch overflowed the default 1MiB stack of the EffectChain test (0xC00000FD), and only expanded the test target stack to 32MiB, which is consistent with the existing large contract test; the new test misread the cleared array after the single-layer freeze, and instead used the existing nrLayer(0) to access the normalized single-layer fields. Product logic is not accommodated by testing by relaxing size/validation. The two tests passed after the correction; the original contracts-initial.json and failure log are retained.
 
-命令：`python -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task codex-export-nr-scale-20261025 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --reconfigure --label 2.1.0-nre1 ...`，首轮65.5秒；定向测试目标构建19.8秒，GPU探针21.5秒，最终QML/界面目标5.9秒，最后单独增加光流测试目标3.2秒，均-j2、单次远低于900秒。
+Order:`python -X utf8 -B -I scripts/acceptance/build-recording-handoff.py --task codex-export-nr-scale-20261025 --root E:/项目/Veyra/worktrees/screen-recording-fix-20261022 --build-dir E:/项目/Veyra/build/claude-screen-recording-20261022 --reconfigure --label 2.1.0-nre1...`, the first round is 65.5 seconds; the directional test target construction is 19.8 seconds, the GPU probe is 21.5 seconds, the final QML/interface target is 5.9 seconds, and finally the optical flow test target is added alone for 3.2 seconds, both -j2 and single time are well below 900 seconds.
 
-验收脚本`nr-export-size.py`（首次8例，再`--case 4k-flow`）、`nr-export-preset.py`与`NrVideoQualityProbe`两例。单测试均<=300秒、全部顺序执行GPU，不停止其它进程、不连真实采集/串流/配对主机、不改真实用户配置或运行库。旧Win32脚本只更新尺寸合同，未在本轮执行。
+Acceptance script`nr-export-size.py`(8 cases for the first time, again`--case 4k-flow`), `nr-export-preset.py`and`NrVideoQualityProbe`Two examples. A single test takes <=300 seconds, all are executed sequentially on the GPU, other processes are not stopped, real capture/streaming/pairing hosts are not connected, and real user configuration or runtime libraries are not changed. The old Win32 script only updates the size contract and is not executed in this round.
 
-证据根`E:/项目/Veyra/reports/export-nr-scale-20261025`：contracts.json、gpu-exports-all.json、gpu-exports-4k-flow.json、ui-preset-export.json、image-flow-probes.json。原日志`logs/export-nr-scale-20261025`，worker日志在唯一私有app的`tests/export-nr-scale-20261025/app/logs`。QtQuick结果110项；日志使用UTC，验收发生于用户America/Los_Angeles的10月25日。
+evidence root`E:/项目/Veyra/reports/export-nr-scale-20261025`: contracts.json, gpu-exports-all.json, gpu-exports-4k-flow.json, ui-preset-export.json, image-flow-probes.json. Original log`logs/export-nr-scale-20261025`, the worker log is in the only private app`tests/export-nr-scale-20261025/app/logs`. QtQuick results 110 items; the log uses UTC, and the acceptance occurred on October 25th for user America/Los_Angeles.
 
-## 范围与交付
+## Scope and Delivery
 
-AMD预算/百分比仅CPU合同通过，未做AMD实卡；没有用户原8K黑场素材，合成6帧短片不能证明其黑场闪烁已根治、长期画质或稳定性通过。HDR、其它显卡/NR运行版本、音轨、8K NVOF未在本轮验收。降低NR内部尺寸可能改变效果，不等同原生尺寸画质。
+AMD budget/percentage only passed the CPU contract, not the actual AMD card; without the user's original 8K black field material, the synthesized 6-frame short film cannot prove that the black field flickering has been eliminated, and the long-term image quality or stability has passed. HDR, other graphics cards/NR running versions, audio tracks, and 8K NVOF are not accepted in this round. Reducing the internal size of the NR may change the effect, not equivalent to the native size image quality.
 
-本地更新`Veyra-2.1.0-nre1-NVIDIA-update.zip`需要完整2.1.0 NVIDIA底包：关闭播放器，将文件解压覆盖原包根目录。含手动比例、NR视频导出修复与此前fg1/旋转/录制改动；无DLL/模型/SDK/配置/测试媒体。源提交、ZIP SHA与逐文件核验见update-package.json。未合main/push/Release，Lecram暂停。共用一份私有测试app、没有复制整工程，收尾保留当前构建/交付与必要证据。
+local update`Veyra-2.1.0-nre1-NVIDIA-update.zip`Requires the complete 2.1.0 NVIDIA base package: close the player, decompress the file and overwrite the original package root directory. Contains manual scaling, NR video export repairs and previous fg1/rotation/recording changes; no DLL/model/SDK/configuration/test media. For source submission, ZIP SHA and file-by-file verification, see update-package.json. Before main/push/Release is closed, Lecram is suspended. Share a private test app, do not copy the entire project, and retain the current build/delivery and necessary evidence at the end.
 
-本任务tmp子目录约105MiB（含CUDA缓存与私有进程状态，非运行库实体副本）。曾请求原生PowerShell仅删除本任务下名为cuda的生成缓存，带绝对路径边界/重解析点/活动进程守卫，自动审批在执行前以blocked by policy拒绝，未提供详细原因；未执行、未用其他方法删除或移动绕过，缓存保留，见cache-cleanup.json。验收脚本后续共用任务级CUDA缓存，避免逐例重复缓存。
+The tmp subdirectory of this task is about 105MiB (including CUDA cache and private process status, non-runtime library entity copy). Native PowerShell was requested to delete only the generated cache named cuda under this task, with absolute path boundaries/reparse points/active process guards. Automatic approval was rejected as blocked by policy before execution. No detailed reason was provided. It was not executed, and was not deleted or moved to bypass by other methods. The cache is retained. See cache-cleanup.json. The acceptance script subsequently shares the task-level CUDA cache to avoid repeated caching on a case-by-case basis.

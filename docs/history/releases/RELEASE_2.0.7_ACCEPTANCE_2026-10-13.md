@@ -1,30 +1,30 @@
-# 2.0.7 发布输入验收
+# 2.0.7 Release input acceptance
 
-此次按用户决定直接发布既有2.0.7-test-r2，不重新构建或更改包内容。只有外部ZIP名字改为2.0.7，内部显示/测试说明/manifest原状态保持；本页不声称包内显示已经变为另一版。软件的支持按钮打开在线README，因此六群与知识库可通过在线入口获取。
+This time, the existing 2.0.7-test-r2 will be released directly according to the user's decision, without rebuilding or changing the package content. Only the external ZIP name has been changed to 2.0.7, and the internal display/test description/manifest remains in its original state; this page does not claim that the display in the package has changed to another version. The software's support button opens the online README, so the six groups and knowledge base are available through the online portal.
 
-## 实际本轮检查
+## Actual current inspection
 
-`python -X utf8 -B -I E:/项目/Veyra/tmp/release-2.0.7-20261013/audit.py`：exit0。
+`python -X utf8 -B -I E:/项目/Veyra/tmp/release-2.0.7-20261013/audit.py`: exit0. 
 
-- NVIDIA1641/AMD2081项payload全部逐字节SHA/size匹配package manifest；ZIP全部项读取完成（CRC验证），无重复名/危险路径。
-- 所有48/534条runtime manifest逐项匹配；原EXE SHA一致，PE2.0.7.0，显示2.0.7-test-r2。旧运行库签名/社区身份不改，以原批准manifest记录为准，不伪称重新签名。
-- 原应用源码1970文件逐项SHA，FFmpeg/dav1d/zlib与未变依赖源码哈希/CRC核对；新上传应用/FFmpeg源无DLL/EXE/LIB/PDB/OBJ/模型。未变依赖源继续指向既有v2.0.6资产及相同SHA，保留原重链接材料。
-- 发布改动没有触及src/include/apps/qml/shaders/CMake，产品与67ab696一致。待普通推送范围新增文件无专有runtime/SDK/模型；原tracked历史缓存不新增。
-- 原最终ZIP四次真实冷启回执各自绑定同一个ZIP SHA及EXE：NVIDIA D3D12/software提交406/401真实帧，AMD D3D12/software407/401，exit0。software以实际`--obs-game-capture`入口及日志确认，不再使用此前无效的环境变量假定。
-- 中英README/Release support/新报告相对文档链接存在；六群PNG原字节a237d642...，赞助图/Discord/Ko-fi保留，两二维码各width220。
-- `git diff --check`通过；源码before bundle verify通过。完整保护最终核对另记reports/release-2.0.7-20261013/protection.json。
+- All NVIDIA1641/AMD2081 payloads match the package manifest byte by byte SHA/size; all ZIP items are read (CRC verification), and there are no duplicate names/dangerous paths.
+- All 48/534 runtime manifests match one by one; the original EXE SHA is consistent, PE2.0.7.0, and 2.0.7-test-r2 is displayed. The old runtime signature/community identity will not be changed, and the original approval manifest record will prevail, and no false claims will be made to re-sign.
+- Original application source code 1970 file item-by-item SHA, FFmpeg/dav1d/zlib and unchanged dependency source code hash/CRC check; newly uploaded application/FFmpeg source has no DLL/EXE/LIB/PDB/OBJ/model. Unchanged dependency sources continue to point to existing v2.0.6 assets and the same SHA, retaining the original link material.
+- The release changes do not touch src/include/apps/qml/shaders/CMake, and the product is consistent with 67ab696. There are no proprietary runtime/SDK/models for new files to be added to the normal push range; the original tracked history cache will not be added.
+- The four real cold start receipts of the original final ZIP were each bound to the same ZIP SHA and EXE: NVIDIA D3D12/software submitted 406/401 real frames, AMD D3D12/software 407/401, exit0. software based on actual`--obs-game-capture`Entry and log confirmation, previously invalid environment variable assumptions are no longer used.
+- Chinese and English README/Release support/new report relative document link exists; six groups of PNG original bytes a237d642..., sponsored picture/Discord/Ko-fi reserved, two QR codes each with width 220.
+- `git diff --check`Passed; the source code before bundle verify passed. The final verification of complete protection is recorded in reports/release-2.0.7-20261013/protection.json.
 
-## 原验收证据，不冒充本轮重测
+## Original acceptance evidence, do not pretend to be a retest of this round
 
-[刷新验收](../reports/TEST_2.0.7_REFRESH_2026-10-12.md)：新鲜完整构建548步骤/27目标，16组定向回归、100时间线断言、3内容真值回放、四最终ZIP启动。先前[整合验收](../reports/TEST_2.0.7_REPORT_2026-10-12.md)28组、378格式/15GUI/52几何状态及XeSS真实GUI。VFG/XeSS/T911数据均标明开发时条件，没有新增发布性能A/B或全硬件长稳。
+[Refresh Acceptance](../reports/TEST_2.0.7_REFRESH_2026-10-12.md): Fresh and complete construction of 548 steps/27 goals, 16 groups of directed regressions, 100 timeline assertions, 3 content truth playbacks, and four final ZIP launches. Previously [Integrated Acceptance](../reports/TEST_2.0.7_REPORT_2026-10-12.md)28 groups, 378 formats/15GUI/52 geometry states and XeSS real GUI. VFG/XeSS/T911 data all indicate development conditions, and there is no new release performance A/B or full hardware stability.
 
-扩展NR+DLSS热切换回放31/34，原2.0.7同场33/34，冷初始化后虚拟时间线追赶超时；并发不是已证唯一根因，失败保留。NV长期显存、BMD/Elgato/HDR现场及AMD/Intel仍有未解决/未验项。
+Extended NR+DLSS hot switch playback 31/34, original 2.0.7 same playback 33/34, virtual timeline catch up timed out after cold initialization; concurrency is not the only root cause proven, failure is retained. There are still unresolved/unchecked items for NV long-term video memory, BMD/Elgato/HDR field and AMD/Intel.
 
-## 上传固定输入
+## Upload fixed input
 
-| 主Release文件 | 字节 | SHA256 |
+| Main Release file | byte | SHA256 |
 | --- | ---: | --- |
 | Veyra-2.0.7-NVIDIA-win64-portable.zip | 714741907 | 3105d62545a76b6e971c1e32f094bb312d5af22332e310c93c19f28550fd9036 |
 | Veyra-2.0.7-AMD-win64-portable.zip | 355675904 | 24ea0ed5f8ce6a65d3769e946a870c2eda3383c30864ead612fc3af673b46a2d |
 
-应用EXE `6fd35109d3c668f51fd7ce1609c8176e164227e2510473ef5a6276a34b1d713d`。对应源SHA及路径见[构建说明](BUILD_2.0.7.md)。本轮外部发布目录以硬链接保存同一不可变ZIP，未重复复制/解压整套工程；保护脚本再次验证原包未变。记录在E:/项目/Veyra/{archives,logs,tmp,reports,releases}/release-2.0.7-20261013。远端发布完成必须另有服务器digest/大小/正文/标签/latest与公开链接回执，本页不代替远端成功。
+Application EXE `6fd35109d3c668f51fd7ce1609c8176e164227e2510473ef5a6276a34b1d713d`. For the corresponding source SHA and path, see [Build Instructions](BUILD_2.0.7.md). This round of external release directory saves the same immutable ZIP as a hard link, and the entire set of projects is not copied/decompressed repeatedly; the protection script verifies again that the original package has not changed. Recorded in E:/项目/Veyra/{archives,logs,tmp,reports,releases}/release-2.0.7-20261013. To complete remote publishing, there must be server digest/size/text/label/latest and public link receipt. This page does not replace the remote success.

@@ -1,61 +1,61 @@
-# 2a：NGX 核心重建基线与复用实验
+# 2a: NGX core reconstruction baseline and reuse experiment
 
-## 优化前实测（A）
+## Actual measurement before optimization (A)
 
-起点产品源码 `8cdc612120cbf23ba116a33c3cb0a53e2043f718`；实际产品 EnhanceGraph，RTX5070 / 616.56 / Lecram NR SHA256 F95FEB54137EA11979F9B4EC4F00AFD84B5C98A5624D3388FBF6A87714A39FCC。固定 M1 的前三帧，每轮 20 次重建，每组独立三轮。CPU create/destroy 包含必要 GPU 等待，像素读回在计时段外；没有实际 Present，不能当成界面最大呈现间隔。
+Starting point product source code `8cdc612120cbf23ba116a33c3cb0a53e2043f718`; Actual product EnhanceGraph, RTX5070/616.56/Lecram NR SHA256 F95FEB54137EA11979F9B4EC4F00AFD84B5C98A5624D3388FBF6A87714A39FCC. The first three frames of M1 are fixed, 20 reconstructions per round, and each set of three independent rounds. CPU create/destroy includes necessary GPU waiting, and pixels are read back outside the timing period; there is no actual Present and cannot be regarded as the maximum rendering interval of the interface.
 
-| 组 | 创建耗时三轮中位数 ms | 各轮中位数范围 ms |
+| Group | Creating the median of three rounds takes ms | Median range of each round ms |
 |---|---:|---:|
-| NR 开（开关交替中仅取开） | 1569.935 | 1561.335–1577.420 |
-| NR 关（仅取关） | 39.020 | 38.791–39.377 |
-| SR 开关（NR 始终开） | 1411.975 | 1395.785–1561.080 |
-| NR 层数 1/2/3 | 1462.380 | 1459.055–1490.710 |
-| NR 尺寸原生/720/480 | 1351.520 | 1350.655–1352.670 |
+| NR open (only open during switch alternation) | 1569.935 | 1561.335–1577.420 |
+| NR off (off only) | 39.020 | 38.791–39.377 |
+| SR switch (NR always on) | 1411.975 | 1395.785–1561.080 |
+| NR layer number 1/2/3 | 1462.380 | 1459.055–1490.710 |
+| NR size native/720/480 | 1351.520 | 1350.655–1352.670 |
 
-四组共 240 次重建 / 720 次源帧处理：12/12 native exit0，D3D12 debug error0，设备正常，实际 NR/SR Evaluate 数与配置一致。各组每轮保存20张完整 RGBA；r1/r2/r3 同配置对应图像逐字节完全相同（80/80图像，重复两次比较均0差异）。这是后续候选输出的噪声底线，不能用“接近”代替相同。
+Four groups total 240 reconstructions/720 source frame processing: 12/12 native exit0, D3D12 debug error0, the device is normal, and the actual NR/SR Evaluate number is consistent with the configuration. Each group saves 20 complete RGBA images in each round; the corresponding images of r1/r2/r3 with the same configuration are exactly the same byte by byte (80/80 images, repeated comparisons twice, all have 0 differences). This is the noise floor for subsequent candidate outputs, and "close" cannot be used instead of identical.
 
-原始证据：`E:/项目/Veyra/logs/perf-nr-20261004/A-rebuild-v1-summary.json`，各 `A-rebuild-v1-{nr,sr,layers,sizes}-r{1,2,3}/` 中的 rebuild.csv、engine.log、console.log、result.json 和 frame-0..19.rgba。native EXE SHA256 `2d71772f8d59bf063f2b48504ce6e1f4430566f5e815547d7b0bf42a56305e27`；`nr-build.py A build-A-rebuild-v1 veyra_nr_rebuild_benchmark`、`nr-rebuild.py A A-rebuild-v1` 均 exit0。逐次显存数据保留在 CSV，不混用 DXGI 本进程使用量与 nvidia-smi 全卡量。
+Original evidence:`E:/项目/Veyra/logs/perf-nr-20261004/A-rebuild-v1-summary.json`,each `A-rebuild-v1-{nr,sr,layers,sizes}-r{1,2,3}/` rebuild.csv, engine.log, console.log, result.json and frame-0..19.rgba in. native EXE SHA256 `2d71772f8d59bf063f2b48504ce6e1f4430566f5e815547d7b0bf42a56305e27`; `nr-build.py A build-A-rebuild-v1 veyra_nr_rebuild_benchmark`, `nr-rebuild.py A A-rebuild-v1` Both exit0. Transmit memory data is kept in CSV and does not mix DXGI per-process usage with nvidia-smi full card usage.
 
-## 候选范围
+## Candidate range
 
-先只在同设备、同 runtime、同 NR 模块与相同补帧配置下保留 NGX 核心；功能及参数仍释放。设备移除、初始化失败、运行库/补帧配置改变或未释放参数均清空核心。Ada/Ampere 补丁会话先保持完整原流程，待实卡验证后再扩大。候选必须支持同一二进制 `VEYRA_TEST_DISABLE_NGX_CORE_REUSE=1` 对照，参数销毁与最终核心关闭顺序必须可核对。
+First, only keep the NGX core under the same device, the same runtime, the same NR module and the same frame generation configuration; functions and parameters are still released. Device removal, initialization failure, runtime/frame generation configuration changes, or unreleased parameters clear the core. The Ada/Ampere patch session will keep the original process intact and will be expanded after the real card is verified. Candidates must support the same binary `VEYRA_TEST_DISABLE_NGX_CORE_REUSE=1` In contrast, the sequence of parameter destruction and final core shutdown must be checkable.
 
-候选将核心所有者放在 EngineController 的设备会话中，Graph 使用共享借用；缓存仅一份，借用者未释放时拒绝下一次 prepare，旧图全部参数释放且设备正常才 retain。普通 Graph 消费者默认不启用。NR 适配器仍每次重建加载/释放，是否允许在保留核心时重新 Init_Ext 必须实测。benchmark 通过显式缓存注入测试，B-off 同一 EXE 环境开关；最终关闭发生在设备销毁之前。此时尚未测得收益；上述时间全部是优化前数据。
+The candidate places the core owner in the device session of the EngineController, and the Graph uses shared borrowing; there is only one copy of the cache, and the next prepare is rejected when the borrower has not released it. All parameters of the old graph are retained only after they are released and the device is normal. Normal Graph consumers are not enabled by default. The NR adapter is still loaded/released on every rebuild, whether it is allowed to re-Init_Ext while retaining the core must be tested. benchmark tests with explicit cache injection, B-off the same EXE environment switch; final shutdown occurs before device destruction. The benefits have not yet been measured at this time; the above times are all pre-optimization data.
 
-## 第一候选 A / B / B-off 结果
+## First candidate A/B/B-off results
 
-`fbaffeb10158d3bea63f53b1d913b18182e694f1`，全新479步构建exit0。四组各20次×三轮，B12/12、同一B EXE关闭缓存12/12有效；合计A/B/B-off720次重建。下表排除每进程第一次冷创建，取每轮暖创建中位数，再取三轮中位；NR开只取开的时候，避免把基础播放器的39ms混入。
+`fbaffeb10158d3bea63f53b1d913b18182e694f1`, a new 479 steps to build exit0. Four groups of 20 times each × three rounds, B12/12, the same B EXE closed cache 12/12 is effective; a total of A/B/B-off720 reconstructions. The following table excludes the first cold creation of each process, takes the median of each round of warm creation, and then takes the median of the three rounds; when NR is on, only take the 39ms of the basic player to avoid mixing in.
 
-| 组 | A ms | B ms | B-off ms | 对A减少 |
+| Group | A ms | B ms | B-off ms | Decrease to A |
 |---|---:|---:|---:|---:|
-| NR开 | 1569.510 | 386.758 | 1563.090 | 75.36% |
-| SR开关 | 1409.580 | 415.158 | 1580.430 | 70.55% |
-| 1/2/3层 | 1456.600 | 544.314 | 1701.260 | 62.63% |
-| 原生/720/480 | 1348.730 | 403.039 | 1596.630 | 70.12% |
+| NR open | 1569.510 | 386.758 | 1563.090 | 75.36% |
+| SR switch | 1409.580 | 415.158 | 1580.430 | 70.55% |
+| 1/2/3 floors | 1456.600 | 544.314 | 1701.260 | 62.63% |
+| Native/720/480 | 1348.730 | 403.039 | 1596.630 | 70.12% |
 
-逐轮完整输出240张对A相同，B-off240张也相同；A自身重复一致。没有用PSNR容差掩盖像素差异，相同像素数学上PSNR=∞、SSIM=1；这不是尚未执行的视频编码导出比较。每轮Core Init/Shutdown：NR组A及B-off10/10、其他组20/20，B所有组1/1，liveParameters=0、漏参数警告0、debug0、设备正常。证据 `B2a-rebuild-v1-comparison.json` 及三组原始目录。
+The complete output of 240 pictures round by round is the same for A, and the B-off 240 pictures are also the same; A repeats itself consistently. There is no PSNR tolerance used to mask pixel differences, the same pixel mathematically has PSNR=∞, SSIM=1; this is not a video encoding export comparison that has not yet been performed. Each round of Core Init/Shutdown: NR group A and B-off 10/10, other groups 20/20, all groups B 1/1, liveParameters=0, missing parameter warning 0, debug0, equipment normal. evidence `B2a-rebuild-v1-comparison.json` and three sets of original directories.
 
-限制：B首次冷创建仍约1.99–2.50秒；多层暖创建P95仍约0.7–0.85秒，不能宣称全体低于0.6秒。B-off SR/层数/尺寸比早些运行A慢，保留原始范围；未采逐秒频率的native v1不能归因CPU/GPU时钟，不用该差额虚增收益。NR开组同构对照1563ms与1569ms吻合。
+Limitations: B’s first cold creation is still about 1.99–2.50 seconds; multi-layer warm creation P95 is still about 0.7–0.85 seconds, and cannot be claimed to be less than 0.6 seconds overall. B-off SR/number of layers/size is slower than the earlier running A, retaining the original range; native v1 that does not adopt second-by-second frequency cannot be attributed to the CPU/GPU clock, and the difference is not used to inflate revenue. NR opening group isomorphism comparison 1563ms is consistent with 1569ms.
 
-核心保留会保留运行库内部资源，SR组释放图后的DXGI使用量约605MiB，A/B-off末周期约175MiB，额外缓存要明确报告；其他组缓存使用量更低。20次内B每周期增长小于A，不声称所有显存完全释放。后续补最终Core close显存及生命周期拒绝检查。还未做真实UI/导出/其他GPU验收。
+Core reservation will retain the internal resources of the runtime library. The DXGI usage after the SR group releases the graph is about 605MiB, and the A/B-off final cycle is about 175MiB. Additional cache must be clearly reported; the cache usage of other groups is lower. Within 20 times, B's growth per cycle is less than A, which does not claim that all video memory is completely released. The final Core close memory and life cycle rejection check will be added later. The real UI/export/other GPU acceptance has not yet been done.
 
-## 修订版复测与保留决定
+## Revised version retesting and retention decision
 
-产品修订 `3e28be0b94a855b32006f4fa72d9cf67584ab9c8` 为功能release、参数destroy和SEH建立健康状态：任何失败不缓存，初始化早于Core借用失败也清理旧缓存。`B2a-rebuild-v2` 和同二进制 `B2a-rebuild-v2-off` 各12/12通过；每组仍是20次×三轮，保存的240张完整输出分别与A相同，零漏参数、零D3D12 debug error、设备正常。
+product revisions `3e28be0b94a855b32006f4fa72d9cf67584ab9c8` Establish a healthy state for the function release, parameters destroy and SEH: any failures are not cached, initialization earlier than Core borrow failure also clears the old cache.`B2a-rebuild-v2` and the same binary `B2a-rebuild-v2-off` Each passed 12/12; each group is still 20 times × three rounds, and the 240 complete outputs saved are the same as A, with zero missing parameters, zero D3D12 debug error, and normal equipment.
 
-| 组（排除首次冷创建） | A ms | B-v2 ms | B-v2-off ms | 对A减少 |
+| Group (excluding first cold creation) | A ms | B-v2 ms | B-v2-off ms | Decrease to A |
 |---|---:|---:|---:|---:|
-| NR开 | 1569.510 | 379.349 | 1388.100 | 75.83% |
-| SR开关 | 1409.580 | 405.504 | 1399.670 | 71.23% |
-| 1/2/3层 | 1456.600 | 515.900 | 1493.650 | 64.58% |
-| 原生/720/480 | 1348.730 | 377.124 | 1354.940 | 72.04% |
+| NR open | 1569.510 | 379.349 | 1388.100 | 75.83% |
+| SR switch | 1409.580 | 405.504 | 1399.670 | 71.23% |
+| 1/2/3 floors | 1456.600 | 515.900 | 1493.650 | 64.58% |
+| Native/720/480 | 1348.730 | 377.124 | 1354.940 | 72.04% |
 
-原始对照 `E:/项目/Veyra/logs/perf-nr-20261004/B2a-rebuild-v2-comparison.json`；逐次数据、显卡自动频率/功率保存在对应目录的rebuild.csv和meters.json。B-off与较早A的NR组有约12%差异，其他组三轮中位接近；不把机器状态差异算成缓存收益。相对于同一修订EXE的B-off，四组仍减少72.67%、71.03%、65.46%、72.17%。
+original control `E:/项目/Veyra/logs/perf-nr-20261004/B2a-rebuild-v2-comparison.json`;The sequential data and graphics card automatic frequency/power are saved in rebuild.csv and meters.json in the corresponding directories. There is about 12% difference between B-off and the NR group of earlier A, and the median of the three rounds of other groups is close; the difference in machine status is not counted as cache revenue. Relative to the B-off of the same revised EXE, the four groups still decreased by 72.67%, 71.03%, 65.46%, and 72.17%.
 
-最终Core关闭后的本进程DXGI使用量，三轮均相同：NR 139501568 bytes、SR 141803520、层数141344768、尺寸163143680。SR保留期间约605MiB下降到135.2MiB；不将驱动及其他图资源的剩余用量称为泄漏，也不称为全部归零。
+The final DXGI usage of this process after the Core is closed is the same in the three rounds: NR 139501568 bytes, SR 141803520, number of layers 141344768, and size 163143680. During the SR retention period, approximately 605MiB dropped to 135.2MiB; the remaining usage of the driver and other graphics resources is not called a leak, nor is it called all reset to zero.
 
-真实Qt/Engine界面 `B2a-core-ui-v3` 六组各20次请求均通过。NR/SR/层数/尺寸分别实际重建20/20/26/20次，Core均Init/Shutdown 1/1；层数编辑的多个独立属性引起中间重建，明确记录26次。创建中位/最大ms分别226.246/450.883（开关混合）、436.756/473.378、545.669/744.298、384.465/407.519。FG开关和NR运行库切换仍完整重开21/21，创建中位1478.256/1506.613ms。此UI单组数据用于生命周期验证，性能收益以三轮native对照为准；200ms状态观察不冒充实际Present间隔。v2界面实验曾因倍率属性自动打开FG，保留为额外2X组合，不混入v3非FG结论。
+Real Qt/Engine interface `B2a-core-ui-v3` All 20 requests from each of the six groups were approved. NR/SR/layer number/size were actually reconstructed 20/20/26/20 times respectively, and Core was Init/Shutdown 1/1; multiple independent attributes of layer editing caused intermediate reconstruction, and 26 times were clearly recorded. Creating median/maximum ms of 226.246/450.883 (switch mix), 436.756/473.378, 545.669/744.298, 384.465/407.519 respectively. The FG switch and NR runtime switch are still fully reopened on 21/21, with a median of 1478.256/1506.613ms. This UI single set of data is used for life cycle verification, and the performance benefits are based on three rounds of native comparison; the 200ms status observation does not pretend to be the actual Present interval. The v2 interface experiment once automatically turned on FG due to the magnification attribute, which was retained as an additional 2X combination and was not mixed into v3 non-FG conclusions.
 
-实际SDK生命周期拒绝检查 `B2a-core-contract-v2` exit0：活跃借用者阻止第二次核心初始化；64个真实参数分配后第65次触发调用方容量拒绝并使缓存失效；销毁全部64个参数后旧核心仍不能复用；初始化测试失败清除旧缓存；随后正常初始化/关闭成功。该测试是受控错误注入，不是实测TDR或SDK硬件异常。
+Actual SDK lifecycle rejection check `B2a-core-contract-v2` exit0: active borrower prevents second core initialization; 65th time after 64 real parameter allocation triggers caller capacity rejection and invalidates cache; old core cannot be reused after all 64 parameters are destroyed; initialization test fails to clear old cache; subsequent normal initialization/shutdown succeeds. This test is a controlled error injection, not a measured TDR or SDK hardware anomaly.
 
-决定：保留2a实现及同EXE关闭入口，标记“本机Engine/图像验证通过，待R0导出及全产品回归”。首启未提速，层数最大值仍超过0.6s。仅验证本机RTX5070原生路径；Ada/Ampere补丁会话继续原流程，AMD/其他RTX实卡与设备移除后恢复未验。不得提前标整份方案完成。
+Decision: Keep the 2a implementation and close the entrance with EXE, mark "Native Engine/image verification passed, pending R0 export and full product return". The speed is not increased during the first startup, and the maximum number of layers is still more than 0.6s. Only the native RTX5070 path is verified; the Ada/Ampere patch session continues the original process, and the AMD/other RTX real cards and devices are restored after being removed and not verified. The entire proposal may not be completed in advance.

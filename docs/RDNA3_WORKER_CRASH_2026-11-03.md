@@ -1,31 +1,31 @@
-# RX7900 XTX NR：架构通过后的worker退出
+# RX7900 XTX NR: Worker exits after architecture passes
 
-用户确认首个NVAPI更新后仍不可用，并提供veyra-qml(4).log与cache(1).zip。继续在codex/rdna3-nvapi-luid-20261103（已提交基线b27c0df）排查，不合main、不push/Release。此次先补足崩溃证据，不能把诊断更新说成第二处崩溃已修复。
+The user confirmed that the first NVAPI update is still unavailable and provided veyra-qml(4).log and cache(1).zip. Continue to troubleshoot codex/rdna3-nvapi-luid-20261103 (baseline b27c0df has been submitted), which is not consistent with main and does not push/Release. This time, the crash evidence is supplemented first, and the diagnostic update cannot be said to have fixed the second crash.
 
-## 新证据
+## new evidence
 
-- 新主日志UTC12:35:36.490、12:35:51.074、12:36:33.615均为`RDNA3 worker status pipe failed`，不再是之前的CreateFeature明确返回0xBAD00001。管道断开只说明子进程通信中止，不给出异常码或退出点。
-- 新NGX日志本地时间20:36:30明确`m_gpuArch=0x1b0`，目标LUID0x100e2；NR进入CreateFeature、列出两种模型，选中Small：`hnet-crazy-cuckoo-small-fp8`，1920×1080。最后记录权重heap请求113907200字节（108.6MiB）。架构识别补丁确实生效。
-- 对应worker-14168/13764/13260只记录三行基础信息，最后仍有24351MiB显存空闲。日志没有证明是哪次分配、CUDA调用或翻译失败；不能仅凭最后heap日志认定OOM。gate日志只见原生内核登记，也没有异常码。
+- The new main log UTC12:35:36.490, 12:35:51.074, and 12:36:33.615 are all`RDNA3 worker status pipe failed`, no longer the previous CreateFeature explicitly returns 0xBAD00001. The disconnection of the pipe only indicates that the child process communication is terminated, and no exception code or exit point is given.
+- New NGX log clear at 20:36:30 local time`m_gpuArch=0x1b0`, target LUID0x100e2; NR enter CreateFeature, list two models, and select Small:`hnet-crazy-cuckoo-small-fp8`,1920×1080. The last recorded weight heap request was 113907200 bytes (108.6MiB). The architecture awareness patch does take effect.
+- Corresponding to worker-14168/13764/13260, only three lines of basic information are recorded, and at the end there is still 24351MiB of free video memory. The log does not prove which allocation, CUDA call or translation failed; OOM cannot be determined based on the last heap log alone. The gate log only sees native kernel registrations and no exception codes.
 
-当前结论：初始设备身份缺口已解决，新的阻塞发生在Small网络创建阶段、权重heap请求附近。仅凭这两份新日志，尚不能确定具体崩溃指令或原因。
+Current conclusion: The initial device identity gap has been resolved, and new blocking occurs during the Small network creation phase, near the weight heap request. Based on these two new logs alone, it's not possible to determine the exact command or cause of the crash.
 
-## 有限诊断改动
+## Limited diagnostic changes
 
-只更新独立worker：记录初始化阶段及请求模型/设备参数；把CRT和Windows标准错误/输出句柄都重定向到独立stderr日志（原CREATE_NO_WINDOW进程会丢失Rust/CUDA异常输出）；未处理SEH异常记录异常码、地址、访问地址和最后阶段，仍交原Windows异常机制处理，不假装从损坏上下文恢复。某些fail-fast会绕过普通异常过滤器，因此同时提供只读收集Windows Application 1000/1001中匹配worker的事件。
+Only update the independent worker: record the initialization phase and request model/device parameters; redirect the CRT and Windows standard error/output handles to the independent stderr log (the original CREATE_NO_WINDOW process will lose the Rust/CUDA exception output); unhandled SEH exceptions record the exception code, address, access address and final stage, and still hand it over to the original Windows exception mechanism for processing, without pretending to recover from the damaged context. Some fail-fasts bypass ordinary exception filters and therefore provide read-only collection of events matching workers in Windows Application 1000/1001.
 
-不改变模型选择、CUDA参数、共享纹理/fence、调度、颜色或原失败回退。主EXE不改，保留已验证身份映射DLL；只在worker初始化打印阶段，不加逐帧日志。无自动上传、无注册表/驱动修改，不下载模型，不尝试以切换模型/分辨率掩盖未知崩溃。
+No changes to model selection, CUDA parameters, shared textures/fences, scheduling, colors or original failure fallback. The main EXE will not be changed, and the verified identity mapping DLL will be retained; only in the worker initialization printing phase, frame-by-frame logging will not be added. No automatic uploads, no registry/driver modifications, no model downloads, no attempts to cover up unknown crashes by switching models/resolutions.
 
-新增scripts/diagnostics/collect-rdna3-nr.ps1：只复制app日志/worker日志与组件身份清单，读取近3小时、最多20条匹配worker的崩溃事件；不复制ComputeCache数据库、模型或配置。默认输出软件logs下ZIP。-AppRoot/-OutputRoot允许在E盘夹具中验证，-SkipWindowsEvents用于明确的离线夹具，不把跳过说成真实事件已验。
+Added scripts/diagnostics/collect-rdna3-nr.ps1: only copies app logs/worker logs and component identity lists, reads up to 20 crash events matching workers in the past 3 hours; does not copy the ComputeCache database, model or configuration. The default output software logs is ZIP. -AppRoot/-OutputRoot allows verification in the E disk fixture, -SkipWindowsEvents is used for explicit offline fixtures, and skipping is not verified as a real event.
 
-## 实际验证与本地交付
+## Real-world verification and local delivery
 
-构建入口build-recording-handoff.py，task codex-rdna3-crash-diagnostics-20261103，既有build-dir，reconfigure、label2.1.2-test、jobs2，目标worker/test-worker/diagnostics-tests/rdna3-contract-tests；23.1秒退出0，回执logs/codex-rdna3-crash-diagnostics-20261103/build-20261103-044618。
+Build entry build-recording-handoff.py, task codex-rdna3-crash-diagnostics-20261103, existing build-dir, reconfigure, label2.1.2-test, jobs2, target worker/test-worker/diagn ostics-tests/rdna3-contract-tests; exited 0 in 23.1 seconds, receipt logs/codex-rdna3-crash-diagnostics-20261103/build-20261103-044618.
 
-CPU诊断夹具14项通过：无控制台子进程正常退出和故意SEH退出的阶段、CRT/原生stderr、异常记录与原退出码保持；不吞掉异常。既有跨进程D3D12合同54项通过，包含颜色、双层并存和死worker自有等待解除；是协议夹具，不是AMD NR推理。回执reports/rdna3-crash-diagnostics-20261103/tests.json。
+CPU diagnostic fixture passed 14 items: no console subprocess normal exit and intentional SEH exit stage, CRT/native stderr, exception record and original exit code are maintained; exceptions are not swallowed. 54 items of the existing cross-process D3D12 contract have been approved, including color, dual-layer coexistence, and dead workers waiting to be released; it is a protocol fixture, not AMD NR inference. Receipt reports/rdna3-crash-diagnostics-20261103/tests.json.
 
-最终增量构建4.2秒通过（build-20261103-045220），加Rust panic backtrace默认值和更细的共享fence/预热阶段。最终CPU14项与跨进程GPU54项再次通过，见reports/rdna3-crash-diagnostics-20261103/final/tests.json。中间重复跑GPU合同因复用已有证据目录被程序以exit2拒绝，不是产品崩溃；改每轮独立目录后通过，tests-repeat-refused.json保留。
+The final incremental build passed in 4.2 seconds (build-20261103-045220), plus Rust panic backtrace defaults and a more detailed shared fence/warm-up phase. In the end, the CPU 14 items and the cross-process GPU 54 items passed again, see reports/rdna3-crash-diagnostics-20261103/final/tests.json. The GPU contract was repeatedly run in the middle and was rejected by the program with exit2 due to the reuse of the existing evidence directory. It was not a product crash; it passed after changing the independent directory for each round, and tests-repeat-refused.json was retained.
 
-收集脚本在PowerShell5.1私有夹具验证：CRT/原生stderr都进入ZIP，真实新worker哈希与Python独立SHA256一致，包中不含数据库/可执行组件，Windows事件查询实际执行（不是Skip分支）。起初Get-FileHash在子进程脚本环境不可解析，改为.NET流式SHA256以消除该命令依赖后通过；保留失败日志collector-final.log和成功collector-test.json。输出里没有匹配worker事件只代表本机这次未找到该事件，不冒充用户那台机器的崩溃已定位。
+The collection script is verified in the PowerShell5.1 private fixture: CRT/native stderr are all entered into the ZIP, the real new worker hash is consistent with Python standalone SHA256, the package does not contain database/executable components, and the Windows event query is actually executed (not the Skip branch). At first, Get-FileHash could not be parsed in the child process script environment. It was changed to.NET streaming SHA256 to eliminate the dependency of this command and passed; the failure log collector-final.log and the success collector-test.json were retained. If there is no matching worker event in the output, it only means that the event was not found on this machine this time, and the crash of the machine that does not pretend to be the user has been located.
 
-最终ZIP、文件身份与源码证据写FINAL.json。本地诊断更新只带新worker、保留的身份修复DLL、收集工具和对应源码/许可，放test-packages/codex-rdna3-crash-diagnostics-20261103；不是NR已跑通的交付。先收集用户刚才三次失败留下的Windows事件即可；证据若仍不足再用新worker开启一次NR，不反复变更设置。原正式包、工作app及运行组件原件不覆盖。
+The final ZIP, file identity and source code evidence are written in FINAL.json. Local diagnostic updates only bring new workers, retained identity repair DLLs, collection tools and corresponding source code/licenses, put test-packages/codex-rdna3-crash-diagnostics-20261103; it is not a NR run-through delivery. First collect the Windows events left by the user's three previous failures; if the evidence is still insufficient, use a new worker to enable NR again without repeatedly changing the settings. The original official package, working app and original running components will not be covered.

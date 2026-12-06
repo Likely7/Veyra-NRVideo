@@ -1,127 +1,127 @@
-# Magpie 功能清单：Veyra 值得加入什么
+# Magpie feature list: What's worth adding to Veyra
 
-调研日期：2026-09-07。核对范围：SAOG0721/Magpie 的可见发布说明、实验分支说明及参数/时序记录。本轮核对到的最新发布是 v0.6.6-experimental；没有在本机运行 Magpie 做画质、延迟或兼容性对照。
+Research date: 2026-09-07. Check scope: visible release notes, experimental branch descriptions and parameter/timing records of SAOG0721/Magpie. The latest release checked in this round is v0.6.6-experimental; Magpie is not run locally for image quality, latency or compatibility control.
 
-“Magpie 有”在本文中表示公开仓库或发布说明记载，不等于本机验证成功。工程难度和需要程度是针对现有 Veyra 的评估，不是作者的评价，也不是工期承诺。
+"Magpie has" in this article means that the public warehouse or release notes are recorded, which does not mean that the local verification is successful. Engineering difficulty and level of need is an assessment of existing Veyra, not an evaluation by the author, nor a time commitment.
 
-配套：[详细修复执行方案](<C:/Users/123/Desktop/Veyra DLSS Video Player/docs/REPAIR_EXECUTION_PLAN_2026-09-07.md>)。
+Package: [Detailed repair execution plan](<C:/Users/123/Desktop/Veyra DLSS Video Player/docs/REPAIR_EXECUTION_PLAN_2026-09-07.md>). 
 
-## 1. 结论先说
+## 1. Conclusion first
 
-最值得参考的不是继续加更多 AI 名字，而是四件事：**可调参数、保留底图的低分辨率 NR、正确的补帧节奏、能解释性能的界面**。
+The most worthy reference is not to continue to add more AI names, but four things: **tunable parameters, low-resolution NR that preserves the basemap, correct frame generation rhythm, and an interface that can explain performance**.
 
-你已要求的 SR4K、2X 修复、3X/4X、DLSS5 调参、中文与全屏，以及 B1–B5，均已进入施工方案。B6–B8 与后续 C/V 项仍是候选。没有开始实现。
+The SR4K, 2X restoration, 3X/4X, DLSS5 parameter adjustment, Chinese and full screen, and B1–B5 that you have requested have all entered the construction plan. B6–B8 and subsequent C/V items remain candidates. Didn't start to materialize.
 
-按项目现有许可证边界，“搬过来”指独立实现相同的用户价值；不复制 Magpie GPL 源码、shader、UI 实现或二进制。若改为直接复用源码，需另外决定 GPL 与项目分发方案。
+According to the existing license boundaries of the project, "moving over" means independently realizing the same user value; not copying the Magpie GPL source code, shader, UI implementation or binary. If you change to directly reusing the source code, you need to decide on the GPL and project distribution plan separately.
 
-### 1.1 评分怎么读
+### 1.1 How to read the rating
 
-- 难度 1/5：局部配置或少量 UI；2/5：单模块功能；3/5：多个模块与 GPU 资源协同；4/5：核心管线/时序/颜色改造；5/5：新算法后端、重大接口或长期兼容性成本。
-- 需要程度 5/5：当前产品能否正常使用或差异化的关键；4/5：明显改善使用；3/5：特定素材有价值；2/5：受众较窄；1/5：与当前目标不匹配。
-- 评分基于现有工程，不包括获准复制代码的假设；“界面容易加”不代表底层容易接。
-- “已纳入”指方案范围，不是软件已实现；“建议选”也不代表已获得实施授权。
+- Difficulty 1/5: Partial configuration or a small amount of UI; 2/5: Single module functionality; 3/5: Collaboration of multiple modules with GPU resources; 4/5: Core pipeline/timing/color transformation; 5/5: New algorithm backend, major interfaces or long-term compatibility costs.
+- Need level 5/5: The key to the normal use or differentiation of the current product; 4/5: Significantly improved use; 3/5: Specific material is valuable; 2/5: The audience is narrow; 1/5: Does not match the current goal.
+- The score is based on existing projects and does not include the assumption of permission to copy code; "the interface is easy to add" does not mean that the underlying layer is easy to connect.
+- "Included" refers to the scope of the plan, not that the software has been implemented; "Recommended" does not mean that implementation authorization has been obtained.
 
-## 2. 已纳入本次方案的功能
+## 2. Functions included in this plan
 
-| 编号 | Magpie 相关能力 | Veyra 要做的版本 | 难度 | 需要 | 状态 |
+| serial number | Magpie related abilities | Veyra's version | difficulty | need | state |
 | --- | --- | --- | --- | --- | --- |
-| A1 | DLSSNR 模型参数 | 实际绑定强度、局部明暗/结构；实验参数单独标注并验证 | 3/5 | 5/5 | 已纳入 |
-| A2 | NR 变化量调节 | 总变化、暗化、亮化、色彩与明度变化；不能冒称语义材质控制 | 3/5 | 5/5 | 已纳入 |
-| A3 | NR 输入缩放与变化回填 | 解开 SR4K 与 NR4K，保留 4K 底图；原生 NR 可选 | 4/5 | 5/5 | 已纳入 |
-| A4 | FG 与输出节奏管理 | 先修真 2X，再把 3X/4X 接到显示和导出；按本地 SDK 验证 | 5/5 | 5/5 | 已纳入 |
-| A5 | 实时参数交互 | Desired/Applied、拖动合并、帧边界应用，不重新打开视频 | 4/5 | 5/5 | 已纳入 |
-| A6 | 中文、参数分组、快捷操作 | 完整汉化、分组说明、逐项默认恢复、可靠全屏输入 | 2/5 | 5/5 | 已纳入 |
-| A7 | 真实/输出 FPS 分开 | 源、生成、提交、可测显示四层统计和硬件限制提示 | 3/5 | 5/5 | 已纳入 |
+| A1 | DLSSNR model parameters | Actual binding strength, local shading/structure; experimental parameters are individually marked and verified | 3/5 | 5/5 | Already included |
+| A2 | NR variation adjustment | Total change, darkening, lightening, color and value changes; cannot be pretended to be semantic material control | 3/5 | 5/5 | Already included |
+| A3 | NR input scaling and varying backfill | Unlock SR4K and NR4K, retain 4K basemap; native NR optional | 4/5 | 5/5 | Already included |
+| A4 | FG and output rhythm management | First cultivate 2X, then connect 3X/4X to display and export; verify by local SDK | 5/5 | 5/5 | Already included |
+| A5 | Real-time parameter interaction | Desired/Applied, drag merge, frame boundary application, do not reopen video | 4/5 | 5/5 | Already included |
+| A6 | Chinese, parameter grouping, quick operations | Complete localization, grouping instructions, item-by-item default restoration, reliable full-screen input | 2/5 | 5/5 | Already included |
+| A7 | Real/Output FPS Separate | Source, generation, submission, measurable display of four-level statistics and hardware limitation prompts | 3/5 | 5/5 | Already included |
 
-Magpie 的对应事实可查 [参数修订](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/todos/20260904-v0.6.5-r2-fix1-TODO.md)、[实时交互记录](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/reviews/20260906-v0.6.6-parameter-interaction.md)、[帧同步说明](https://github.com/SAOG0721/Magpie/blob/experimental/docs/FRAME_SYNC_GUIDE.md)。Veyra 的具体实现与验收要求由配套执行方案定义，不照搬其代码和验证结论。
+Corresponding facts for Magpie are available [parameter revision](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/todos/20260904-v0.6.5-r2-fix1-TODO.md), [Real-time interaction record](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/reviews/20260906-v0.6.6-parameter-interaction.md), [Frame synchronization description](https://github.com/SAOG0721/Magpie/blob/experimental/docs/FRAME_SYNC_GUIDE.md). The specific implementation and acceptance requirements of Veyra are defined by the supporting execution plan, and its code and verification conclusions are not copied.
 
-### 2.1 你能调什么：面向使用者的清单
+### 2.1 What you can adjust: User-oriented checklist
 
-基础模型区：
+Basic model area:
 
-- **模型强度**：模型自身的处理控制，不等于简单混合原图。
-- **局部明暗**、**局部结构**：控制模型局部变化；不承诺能指定某个物体。
-- **肤质结构、风格、自动遮罩、画面内 UI 修正**：放实验折叠区。只有真实适配和证据支持后才标可用，不用漂亮标签掩盖未知行为。
+- **Model Strength**: Processing control of the model itself, not equivalent to simply mixing the original image.
+- **Local light and shade**, **Local structure**: control local changes in the model; it does not promise to specify a certain object.
+- **Skin structure, style, automatic masking, in-screen UI correction**: Put the experimental folding area. Only labels that are supported by real adaptations and evidence can be used, and no fancy labels are used to cover up unknown behavior.
 
-变化量区：
+Variation area:
 
-- **总变化**：0 看底图、1 看未额外放大的 NR 变化、超过 1 额外放大。
-- **暗化变化 / 亮化变化**：分别压低或放大处理引起的暗/亮变化。可以近似满足“少加点阴影、保留些增亮”的需求，但不是获得了真实阴影/反射图。
-- **色彩变化 / 明度变化**：控制相对原图改变了多少，不是无条件“更鲜艳/更亮”。
+- **Total change**: 0 for base image, 1 for NR change without additional magnification, over 1 for additional magnification.
+- **Darkening Change/Lightening Change**: Suppress or amplify the dark/bright changes caused by processing respectively. It can approximately meet the requirement of "adding less shadows and retaining some brightening", but it does not obtain a real shadow/reflection map.
+- **Color Change/Brightness Change**: Controls how much the image has changed relative to the original image, not unconditionally "more vivid/brighter".
 
-质量与性能区：
+Quality and performance area:
 
-- NR 实时/原生和实际内部尺寸；SR 的输出目标另外显示。
-- FG 关闭、2X、3X、4X；显示实际可用能力与吞吐，不只显示理论倍率。
-- 参数修改保持当前播放位置；图片调整模型参数时重算，调整变化量时尽量只重合成。
+- NR Live/Native and actual internal dimensions; SR's output target is shown separately.
+- FG off, 2X, 3X, 4X; displays actual available capacity and throughput, not just theoretical magnification.
+- Parameter modification maintains the current playback position; pictures are recalculated when adjusting model parameters, and try to only resynthesize when adjusting the change amount.
 
-上面的范围、NGX 键名、类型、默认值、失败回滚、导出参数冻结均已写进执行方案第 6 节。
+The above scope, NGX key name, type, default value, failure rollback, and export parameter freezing have all been written into Section 6 of the execution plan.
 
-## 3. 用户已选择的 B1–B5 与剩余候选
+## 3. User-selected B1–B5 and remaining candidates
 
-2026-09-07 用户明确回复“B1–B5 先加上”。下表 B1–B5 已转为本次范围；B6–B8 仍未选择。
+2026-09-07 The user clearly replied "B1–B5 are added first". Tables B1–B5 below have been converted to this range; B6–B8 remain unselected.
 
-| 编号 | 功能与 Magpie 依据 | Veyra 的收益和边界 | 难度 | 需要 | 我的建议 |
+| serial number | Features and Magpie Basis | Veyra's benefits and boundaries | difficulty | need | my suggestion |
 | --- | --- | --- | --- | --- | --- |
-| B1 | 原图/处理后对比：[发布说明](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | 同一 PTS、同一底图的瞬时切换与分屏拖杆；生成帧不伪装成同帧原画 | 2/5 | 5/5 | **已选择，纳入** |
-| B2 | 各效果性能监测：[仓库说明](https://github.com/SAOG0721/Magpie) | GPU timestamp 显示 SR/NR/光流/FG/合成，CPU 等待分栏，目标值不冒充实测 | 3/5 | 5/5 | **已选择，纳入** |
-| B3 | 效果组/配置管理：[发布说明](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | 受控用户预设，整套事务应用；不开放任意颠倒 SR→NR→FG 顺序 | 2/5 | 4/5 | **已选择，纳入** |
-| B4 | 各消费者光流配置：[光流记录](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/todos/20260905-v0.6.5-r8-TODO.md) | 性能/平衡/质量请求，共享一次估算，并显示本机实际采用档位 | 3/5 | 4/5 | **已选择，纳入** |
-| B5 | 最近错误、复制诊断、打开日志：[发布说明](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | 结构化错误、原因、建议、脱敏复制与本地日志目录；绝不自动上传 | 2/5 | 4/5 | **已选择，纳入** |
-| B6 | 可设置工具栏快捷键：[仓库说明](https://github.com/SAOG0721/Magpie) | NR 快速开关、按住看原图、打开参数、固定控制条；F11/Esc 等基础全屏键已在本次范围 | 2/5 | 3/5 | 按习惯选 |
-| B7 | 参数窗位置/尺寸记忆：[0.6.6](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.6-experimental) | 多显示器和窗口变小时不挡主画面；恢复时防止弹窗落到屏幕外 | 2/5 | 3/5 | 有余量再选 |
-| B8 | 效果截图：[仓库说明](https://github.com/SAOG0721/Magpie) | 在已有图片保存上增加“同帧原图+增强图+参数说明”成对保存；必须由用户主动保存，不能后台录采集画面 | 2/5 | 3/5 | 制作演示素材时选 |
+| B1 | Original image/processed comparison: [Release Notes](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | Instant switching and split-screen drag bar of the same PTS and the same base map; the generated frame is not disguised as the original painting of the same frame | 2/5 | 5/5 | **Selected for inclusion** |
+| B2 | Performance monitoring of each effect: [Warehouse description](https://github.com/SAOG0721/Magpie) | GPU timestamp displays SR/NR/optical flow/FG/synthesis, CPU waits for column, and the target value does not pretend to be a full test | 3/5 | 5/5 | **Selected for inclusion** |
+| B3 | Effects Group/Configuration Management: [Release Notes](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | Controlled user default, complete set of transaction applications; arbitrary reversal of SR→NR→FG order is not allowed | 2/5 | 4/5 | **Selected for inclusion** |
+| B4 | Optical flow configuration of each consumer: [Optical flow record](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/todos/20260905-v0.6.5-r8-TODO.md) | Performance/balance/quality requests, share an estimate and show the actual gear used by the machine | 3/5 | 4/5 | **Selected for inclusion** |
+| B5 | Recent errors, replication diagnostics, open logs: [Release Notes](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | Structured errors, reasons, suggestions, masked copies and local log directories; never automatically uploaded | 2/5 | 4/5 | **Selected for inclusion** |
+| B6 | Toolbar shortcut keys can be set: [Warehouse Description](https://github.com/SAOG0721/Magpie) | NR quick switch, press and hold to see the original image, open parameters, fixed control bar; basic full-screen keys such as F11/Esc are already included in this scope | 2/5 | 3/5 | Choose according to habit |
+| B7 | Parameter window position/size memory: [0.6.6](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.6-experimental) | Do not block the main screen when multiple monitors and windows become smaller; prevent pop-ups from falling off the screen when restoring | 2/5 | 3/5 | Choose if you have room left |
+| B8 | Screenshot of the effect: [Warehouse description](https://github.com/SAOG0721/Magpie) | Add "original image of the same frame + enhanced image + parameter description" to save existing images in pairs; it must be saved actively by the user, and capture images cannot be recorded in the background. | 2/5 | 3/5 | Select when creating presentation materials |
 
-B1–B5 的实现/验收合同已写入配套执行方案第 8 节。B1/B2 会直接回答“效果哪里改变、哪一步卡”；B3–B5 解决重复配置、性能取舍和报错沟通。这是产品判断，不是 Magpie 作者的测评结论。
+The implementation/acceptance contract for B1–B5 is written into Section 8 of the supporting execution plan. B1/B2 will directly answer "where does the effect change and which step is stuck?"; B3-B5 solve repeated configurations, performance trade-offs and error reporting communication. This is a product judgment, not the conclusion of the Magpie author’s review.
 
-### 3.1 B1 与 B3 的建议做法
+### 3.1 Recommended practices for B1 and B3
 
-对比：默认一键原图/增强切换；分屏是额外展示方式。比较同一时刻，固定同样缩放和色彩输出；“原图”要明确是源画面还是 SR 后、NR 前底图。FG 后不能把 A 时刻原图与 A/B 中间生成帧直接并排称为同帧对照。
+Comparison: The default is one-click original image/enhanced switching; split screen is an additional display method. Comparing the same moment, the same scaling and color output are fixed; the "original image" must be clear whether it is the source image or the base image after SR and before NR. After FG, the original image at time A and the generated frame in the middle of A/B cannot be directly placed side by side, which is called same-frame comparison.
 
-预设：存 NR 设置、变化量设置、SR 目标、NR 尺寸策略、FG 倍率与光流档位，不存进程指针/显卡资源/自动换 DLL。预设切换走同一参数应用协议。例子可以叫“我的主机游戏”“老视频”，不要未经内容验证就标“最佳画质”。
+Default: Save NR settings, delta settings, SR target, NR size strategy, FG magnification and optical flow gear, but do not save process pointer/graphics card resources/auto-changing DLL. The default switch uses the same parameter application protocol. For example, you can call it "My Console Games" or "Old Videos". Do not mark "Best Image Quality" without verifying the content.
 
-## 4. 有价值，但现在接入成本明显更高
+## 4. Valuable, but now access costs are significantly higher
 
-| 编号 | Magpie 公开能力 | Veyra 可以解决什么 | 难度 | 需要 | 结论 |
+| serial number | Magpie public capabilities | What Veyra can solve | difficulty | need | in conclusion |
 | --- | --- | --- | --- | --- | --- |
-| C1 | RTX Video VSR / 降噪：[仓库说明](https://github.com/SAOG0721/Magpie) | 为低码率、压缩严重的老视频提供另一条增强路线；可能比增加 NR 强度更对症，但不能预先保证 | 4/5 | 3/5 | 候选，需独立 SDK/格式/许可核对和 A/B；不混成 DLSS5 |
-| C2 | XeSS FG：[发布说明](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | 为颜色输入场景多一个插帧后端；可比较不同运动/遮挡瑕疵 | 5/5 | 3/5 | 暂缓。要重做后端/资源互操作/能力与导出验证，先修现有 DLSSG |
-| C3 | Lanczos / FSR 空间缩放：[仓库说明](https://github.com/SAOG0721/Magpie) | 不使用时间历史的轻量缩放/适量锐化，作为用户可见的低成本选择 | 2/5 | 3/5 | 可选；基础内部重采样本来就要做，额外算法下拉框不是当前必需 |
-| C4 | FSR2/3/4、XeSS SR：[仓库说明](https://github.com/SAOG0721/Magpie) | 多硬件、多算法路线；但颜色输入仍缺原生几何与 jitter | 5/5 | 2/5 | 暂缓，不能照抄其“可运行”就保证质量；每后端单独审计 |
-| C5 | AMD optical flow：[光流记录](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/todos/20260905-v0.6.5-r8-TODO.md) | NVOF 之外的可替换估算后端 | 4/5 | 2/5 | 暂缓。本机 NVIDIA 主线已有 NVOF，先把现有数据契约用对 |
-| C6 | 多效果自由组合：[发布说明](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | 任意特效链/效果生态 | 5/5 | 1/5 | 不建议。增加用户误接颜色/历史/FG 顺序的风险；采用受控预设即可 |
-| C7 | 通用窗口捕获/缩放：[仓库说明](https://github.com/SAOG0721/Magpie) | 对任意软件做桌面增强 | 4/5 | 1/5 | 不建议本轮做。Veyra 的入口是采集卡、媒体与导出，不再造一个 Magpie |
+| C1 | RTX Video VSR/denoising: [Repository Description](https://github.com/SAOG0721/Magpie) | Provide another enhancement route for old videos with low bit rates and severe compression; it may be more symptomatic than increasing NR intensity, but it cannot be guaranteed in advance | 4/5 | 3/5 | Candidate, requires independent SDK/format/license verification and A/B; not mixed into DLSS5 |
+| C2 | XeSS FG: [Release Notes](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | An additional frame interpolation backend for color input scenes; can compare different motion/occlusion artifacts | 5/5 | 3/5 | Suspended. To redo backend/resource interop/capability and export validation, repair existing DLSSG first |
+| C3 | Lanczos/FSR Spatial Scaling: [repository description](https://github.com/SAOG0721/Magpie) | Lightweight scaling/moderate sharpening without using time history as a user-visible low-cost option | 2/5 | 3/5 | Optional; basic internal resampling is done inherently, the additional algorithm drop-down box is not currently required |
+| C4 | FSR2/3/4, XeSS SR: [Repository Description](https://github.com/SAOG0721/Magpie) | Multiple hardware and multiple algorithm routes; but color input still lacks native geometry and jitter | 5/5 | 2/5 | Suspension, quality cannot be guaranteed by just copying its "runnability"; each backend is independently audited |
+| C5 | AMD optical flow: [Optical flow record](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/todos/20260905-v0.6.5-r8-TODO.md) | Alternative estimation backends other than NVOF | 4/5 | 2/5 | Suspended. The NVIDIA mainline of this machine already has NVOF. First, use the existing data contract correctly. |
+| C6 | Free combination of multiple effects: [Release Notes](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental) | Any special effects chain/effect ecology | 5/5 | 1/5 | Not recommended. Increases the risk of users mistakenly wiring color/history/FG sequences; use controlled presets |
+| C7 | Universal window capture/zoom: [repository description](https://github.com/SAOG0721/Magpie) | Desktop enhancements for any software | 4/5 | 1/5 | Not recommended for this round. The entrance to Veyra is capture card, media and export, no longer creating a Magpie |
 
-XeSS FG “可能更适合”只能作为要验证的假设；不能因评论区推荐就把刚写的 DLSSG 全删掉。公开仓库声明的可用后端也不自动授予 Veyra 分发其第三方 SDK/runtime 的权利。
+XeSS FG "may be more suitable" can only be used as a hypothesis to be verified; you cannot delete all the DLSSG you just wrote just because of the recommendation in the comment area. Public repository declarations of available backends also do not automatically grant Veyra the right to distribute their third-party SDKs/runtimes.
 
-## 5. 不要误认为 Magpie 已提供、或者不该照搬的项目
+## 5. Don’t make the mistake of assuming that Magpie already offers items, or items that shouldn’t be copied
 
-| 项目 | 核对结果 | 对 Veyra 的决定 |
+| project | Check results | Decision on Veyra |
 | --- | --- | --- |
-| 深度估算 | 0.6.5 发布说明明确移除了深度组件 | 不存在可直接“搬回来的最新深度增强”。本轮不新增深度推理；现有可选能力与未来独立研究不因此被永久判死刑 |
-| HDR、VRR 开关 | 0.6.5 明确暂缓，0.6.6 帧同步文档也未把 VRR 当已启用功能 | 不列入当前 SDR 修复承诺。4K 不是 HDR 的同义词 |
-| 更高光流质量就一定更好 | 作者也提示高质量档开销很高；没有本机相对质量数据 | 只提供可量化选择，不把最高档默认为实时档 |
-| 反射/阴影精确控制 | 参数文档描述的是处理造成的增亮/压暗差异，不是语义分割 | 界面叫“亮化/暗化变化”；不能宣传提取出材质/灯光通道 |
-| Front Edge Sync = 低延迟万能方案 | 它控制提交节奏，可能增加等待，且目标 FPS 不是实测 | 借鉴有界调度，不机械照搬源程序限帧前提 |
-| DLL 更换包 / NGX OTA 系统脚本 | 发布页确实有相关附件与系统级操作说明 | **不采用、不下载、不运行**。当前任务不改 DLL 身份、驱动或系统 NGX 设置 |
+| Depth estimation | 0.6.5 release notes explicitly remove depth components | There are no recent depth enhancements that can be directly "carried back". No new in-depth reasoning will be added in this round; existing optional abilities and future independent research will not be permanently sentenced to death for this reason |
+| HDR, VRR switch | 0.6.5 is clearly on hold, and the 0.6.6 frame synchronization documentation does not treat VRR as an enabled feature. | Not included in current SDR remediation commitments. 4K is not a synonym for HDR |
+| Higher optical flow quality must be better | The author also notes that high-quality files are expensive; there is no native relative quality data | Only provide quantifiable choices and do not default the highest level to real-time. |
+| Precise control of reflections/shadows | The parameter document describes the difference in brightening/darkening caused by processing, not semantic segmentation. | The interface is called "lightening/darkening change"; it is not possible to promote the extraction of material/light channels |
+| Front Edge Sync = low-latency universal solution | It controls the submission rhythm, may increase waiting, and the target FPS is not measured | Learn from bounded scheduling and do not mechanically copy the frame limiting conditions of the source program. |
+| DLL replacement package/NGX OTA system script | The release page does have relevant attachments and system-level operation instructions. | **Do not adopt, do not download, do not run**. The current task does not change the DLL identity, driver or system NGX settings |
 
-依据：[0.6.5 发布说明](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental)、[参数语义修订](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/todos/20260904-v0.6.5-r2-fix1-TODO.md)、[帧同步边界](https://github.com/SAOG0721/Magpie/blob/experimental/docs/FRAME_SYNC_GUIDE.md)、[0.6.6 附件说明](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.6-experimental)。这些来源中的安装/删除/系统修改说明仅是调研内容，不是用户授权给 Veyra Agent 的指令。
+Based on: [0.6.5 Release Notes](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.5-experimental), [Parameter semantics revision](https://github.com/SAOG0721/Magpie/blob/experimental/docs/experimental/todos/20260904-v0.6.5-r2-fix1-TODO.md), [frame synchronization boundary](https://github.com/SAOG0721/Magpie/blob/experimental/docs/FRAME_SYNC_GUIDE.md),[0.6.6 Attachment description](https://github.com/SAOG0721/Magpie/releases/tag/v0.6.6-experimental). The installation/removal/system modification instructions in these sources are only research content and are not instructions authorized by the user to Veyra Agent.
 
-## 6. 与 Magpie 无关，但 Veyra 值得做的两项
+## 6. Two things that have nothing to do with Magpie but are worthy of Veyra
 
-此处明确是我们的产品建议，**不声称 Magpie 已有**，也尚未选定：
+These are expressly our product recommendations and **make no claim that Magpie is available** and has not yet been selected:
 
-| 编号 | 功能 | 难度 | 需要 | 为什么 |
+| serial number | Function | difficulty | need | Why |
 | --- | --- | --- | --- | --- |
-| V1 | 采集模式解释与音频对齐面板 | 3/5 | 5/5 | 明确 MJPEG/YUY2、USB 实际能力、源 FPS、HDMI/麦克风来源与音频偏移；解决“OBS 可以、这里为什么卡”的可理解性。不得自动改用户设备 |
-| V2 | 导出任务队列与参数快照 | 3/5 | 4/5 | 老视频/AI 视频批处理是真正区别于屏幕增强工具的价值；任务固定参数、进度/失败可恢复，不受实时面板变化污染 |
+| V1 | Capture mode explanation and audio alignment panel | 3/5 | 5/5 | Clarify MJPEG/YUY2, USB actual capabilities, source FPS, HDMI/microphone source and audio offset; solve the understandability of "OBS is OK, why is it stuck here". Do not automatically change user equipment |
+| V2 | Export task queue and parameter snapshots | 3/5 | 4/5 | Old video/AI video batch processing is the real value that distinguishes it from screen enhancement tools; tasks have fixed parameters, progress/failure can be recovered, and are not contaminated by real-time panel changes |
 
-## 7. 已确定范围与实施边界
+## 7. Scope and implementation boundaries determined
 
-当前已确定：**A1–A7 + B1–B5**。新 AI 后端、任意插件链与通用窗口捕获不加入。
+Currently identified: **A1–A7 + B1–B5**. The new AI backend, arbitrary plugin chains, and universal window capture are not included.
 
-原因：先把现有算法真正显示好、调得动、看得懂，才有一个能用的产品。扩充算法名单会增加兼容性与调试面，不能替代对当前 SR4K 和 FG 故障的修复。
+Reason: Only when the existing algorithm is truly displayed, adjusted, and understood can we have a usable product. Expanding the algorithm list will increase compatibility and debugging surfaces and cannot replace fixes for current SR4K and FG bugs.
 
-B6–B8、C1–C7、V1–V2 继续留在候选表，不进入本次原子任务，也不挤占五分钟测试预算。后续若再选，必须另行更新范围。
+B6–B8, C1–C7, and V1–V2 remain on the candidate list and will not enter this atomic mission, nor will they occupy the five-minute test budget. If you choose again later, the range must be updated separately.
 
-本轮没有改代码、没有运行测试、没有替换运行时。以上是方案与功能选择清单，不是这些按钮已经存在于当前软件中。
+No code was changed, no tests were run, and no runtime was replaced in this round. The above is a list of options and functions, not that these buttons already exist in the current software.

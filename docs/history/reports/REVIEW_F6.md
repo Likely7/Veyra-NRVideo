@@ -1,16 +1,16 @@
-# F6 独立只读复核 — 2026-09-07
+# F6 independent read-only review - 2026-09-07
 
-Reviewer：新上下文 `final_readonly_review`。接管基线6f0ebaa，主体为当前用户授权的本机软件交付合同，非原始规格所有项/公开发布许可。
+Reviewer: new context `final_readonly_review`. Taking over baseline 6f0ebaa, the subject is the native software delivery contract authorized by the current user, non-original specification ownership/public release license.
 
-初审 preflight/phase5=0/0，但 VERDICT FAIL：默认实时档误缩小4K图片；取消时编码回调捕获对象先析构；第二次音轨源读取失败静默降为无声。Maker修复后再次构建。
+First review: preflight/phase5=0/0, but VERDICT FAIL: The default real-time file mistakenly reduces the 4K image; when canceling, the encoding callback capture object is destructed first; the second audio track source reading fails and is silent. Maker fixes and builds again.
 
-最终 GATE_EXIT=0/0，WORKTREE_MUTATED_BY_REVIEWER=no，VERDICT=PASS，未发现新的P0/P1。当前EXE SHA256=70DD23C44337004FC734FBAE8BB6139E185C52370AE97CCE6C3432A3C6F30DE1。
+Final GATE_EXIT=0/0, WORKTREE_MUTATED_BY_REVIEWER=no, VERDICT=PASS, no new P0/P1 found. Current EXE SHA256=70DD23C44337004FC734FBAE8BB6139E185C52370AE97CCE6C3432A3C6F30DE1.
 
-独立复验 `logs/delivery/9be0614da5d642e394a35c71d80f6207/result.json`，40.31秒。
+independent retest `logs/delivery/9be0614da5d642e394a35c71d80f6207/result.json`, 40.31 seconds.
 
-- 所有联合短测通过，含真实NR/NVOF、GBV、4K输入实时FG播放、暂停定位、WIC、H264/HEVC原生4K音视频导出和解码。
-- Live1080开启时，4K静态图保存仍3840×2160。
-- 取消前实际提交43次NVENC EncodePicture，随后排空释放，预期exit3，仅保留.partial，没有成功MP4。
-- tracked diff与四个修复文件SHA256在Reviewer运行前后不变。
+- All joint short tests passed, including real NR/NVOF, GBV, 4K input real-time FG playback, pause positioning, WIC, H264/HEVC native 4K audio and video export and decoding.
+- When Live1080 is turned on, 4K still images are still saved at 3840×2160.
+- NVENC EncodePicture was actually submitted 43 times before cancellation, and then drained and released. Exit3 was expected, only.partial was retained, and MP4 was not successful.
+- The tracked diff and four repaired files SHA256 remain unchanged before and after the Reviewer is run.
 
-证据边界：实卡、长时稳定、完整device-loss压力未证明；音轨检查失败分支完成代码复核，未故障注入。短测与本机交付PASS不等于公开分发许可、原始完整规格全部验收或与竞品画质等价。
+Evidence boundary: real card, long-term stability, complete device-loss pressure is not proven; the failed branch of the track check completes the code review and no fault injection. Short-term testing and native delivery PASS do not equate to public distribution permission, full acceptance of the original complete specifications, or equivalent image quality to competing products.

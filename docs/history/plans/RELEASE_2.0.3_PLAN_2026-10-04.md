@@ -1,28 +1,28 @@
-# 2.0.3 显卡分包、现场修复合并与发布方案
+# 2.0.3 Graphics card subcontracting, field repair merging and release plan
 
-用户本轮明确授权：分别打 AMD/NVIDIA 包，排除对该显卡无效的运行内容；软件功能保留并置灰；规则写入 AGENTS.md；将此前完成的几项修复合并 main 并发布 Likely7/Veyra-NRVideo 2.0.3。HDR/Dolby Vision PR #13/#14 明确暂缓，既有静态研究文档不是施工授权。此前关机请求已经执行，本次不重复关机。
+Users explicitly authorize this round: separately package AMD/NVIDIA to exclude running content that is invalid for the graphics card; software functions are retained and grayed out; rules are written into AGENTS.md; several previously completed fixes are merged into main and released likely7/Veyra-NRVideo 2.0.3. HDR/Dolby Vision PR #13/#14 To clarify the hold, existing static study documents are not construction authorization. The previous shutdown request has been executed, and the shutdown will not be repeated this time.
 
-## 基线与存档
+## Baseline and archive
 
-- 开工产品/文档基线 cb9b89e4259d1c430f40f976997f6155886bff46，包含 Xbox、导出码率、RTSS、不再误判 NVIDIA App 插件、AMD NR、VFG 全倍率/质量、极简像素缺口及依赖瘦身。
-- 分支 codex/release-2.0.3-20261004；沿用 E:/项目/Veyra/worktrees/field-upgrade-20261003。桌面旧工作树仍有用户改动，禁止切分支或覆盖。
-- 开工 tag checkpoint/pre-release-2.0.3-20261004；完整 bundle E:/项目/Veyra/archives/release-2.0.3-20261004/source-before.bundle，verify 成功，SHA256 06A8A2EBCD2F8580E7583342696986EAADA80C3B244400213C3E23461BFB0E93；桌面 working patch/status 和本地 main status 同目录保存。
-- 本地 main 66cd3e5；远端 main 712daf3 只调整 README 语言链接位置，已 fetch 并在发布分支保留该提交，不能覆盖其改动。后续 push 使用常规快进，不 force。
-- 产物统一 E:/项目/Veyra/{build,tests,logs,tmp,releases,verify,archives}/release-2.0.3-20261004；每测试子进程最多 300 秒，每构建最多 900 秒，TEMP/TMP 只设子进程。
+- Starting product/document baseline cb9b89e4259d1c430f40f976997f6155886bff46, including Xbox, export code rate, RTSS, no more misjudgment NVIDIA App plug-in, AMD NR, VFG full magnification/quality, minimalist pixel notch and dependency slimming.
+- Branch codex/release-2.0.3-20261004; inherited from E:/项目/Veyra/worktrees/field-upgrade-20261003. The old working tree on the desktop is still modified by users, and branching or overwriting is prohibited.
+- Start tag checkpoint/pre-release-2.0.3-20261004; complete bundle E:/项目/Veyra/archives/release-2.0.3-20261004/source-before.bundle, verify successful, SHA256 06A8A2EBCD2F8580E7583342696986EAADA80C3B244400213C3E23461BFB0E93; Desktop working patch/status and local main status are saved in the same directory.
+- Local main 66cd3e5; remote main 712daf3 only adjusts the README language link position, has fetched and retained the commit in the release branch, and cannot overwrite its changes. Subsequent pushes use regular fast forward, no force.
+- Product Unification E:/项目/Veyra/{build,tests,logs,tmp,releases,verify,archives}/release-2.0.3-20261004; Maximum 300 seconds per test sub-process, maximum 900 seconds per build, TEMP/TMP only set sub-processes.
 
-## 修改与验证
+## Modification and verification
 
-1. 审计现有 runtime 锁、AMD/VFG manifest、PE imports/delay imports 和动态加载路径，建立 NVIDIA/AMD/公共依赖清单。两份包使用同一生产构建，包含公共文件/Qt/完整基础功能；拒绝另一厂商专用内容。NVIDIA 不带 AMD NR/HIP，AMD 不带 DLSS/NGX/NVOF/VFG/CUDA。用户追加决定保留现有 FSR3.1/4 共用组件，两包均使用已核验 SDK 2.3.0 三 DLL；NVIDIA 的 FSR4 ML 仍可见置灰。旧 SDK 独立 FSR3.1 研究与兼容试改已撤下，不进入最终产品。FSR3.1/XeSS 等跨厂商支持按实际契约保留，不因品牌名删除。
-2. 修复列表/节点/NR/SR/FG/Video HDR/光流选择的隐藏行为，使缺失库或不支持硬件的功能可见且置灰，说明真实原因。复用统一能力判断，保留 settings/preset/session；直接接口也拒绝不支持的请求，不将 UI 灰色当后端保护证明。
-3. 建立可复用分包脚本/每包清单与运行身份记录，并将长期规则写入 AGENTS.md。更新 2.0.3 版本、双语 README、Release notes、组件说明、实际构建/对应源码指南；继续携带 fixed runtime identities、patched FFmpeg 及许可。AMD/VFG 的新运行内容只作 Release 资产，绝不进 Git。
-4. 编译当前生产目标及相关能力/设置/Qt/Xbox/音频回归。实际 NVIDIA 包测试 NR+SR+VFG 2–8X/三质量/worker 冻结、旧码率交互、极简边缘和软件 UI 不透明。AMD 包在本机验证无 NVIDIA 文件的干净启动与能力禁用、宿主 ABI/模型内核身份；没有 RX9000，不宣称 AMD 推理通过。
-5. 提交后在干净 main 工作树合并当前发布分支，检查源码差异和 no-HDR-PR 范围；用最终 main 构建或验证产品源树与实跑构建一致，生成两份最终包、项目源码及最新依赖对应源码，压缩/解压校验、可启动、版本和 manifest 全部核对。
-6. push main 和 v2.0.3 到 nrvideo，创建 Release 并上传已核验资产与 SHA256。Release 保留微信赞助/交流群两图各 width=220，验证远端正文/图片可访问、所有资产大小/digest。记录准确测试和未测边界；不把自动重连宣传成网络根治，不把 8X High 宣传成实时 240fps，不借本机 RTX 测试冒称 RX9000/RTX40 或用户 616.92 已验。
+1. Audit existing runtime locks, AMD/VFG manifest, PE imports/delay imports and dynamic load paths, and build NVIDIA/AMD/common dependency manifests. Both packages use the same production build and contain common files/Qt/complete base functionality; the other vendor's proprietary content is rejected. NVIDIA does not ship with AMD NR/HIP, AMD does not ship with DLSS/NGX/NVOF/VFG/CUDA. The user decided to retain the existing FSR3.1/4 shared components. Both packages use the verified SDK 2.3.0 three DLLs; NVIDIA's FSR4 ML is still visible as gray. The old SDK independent FSR3.1 research and compatibility trial modification has been withdrawn and will not enter the final product. Cross-vendor support such as FSR3.1/XeSS is retained according to the actual contract and will not be deleted due to brand name.
+2. Fix the hidden behavior of List/Node/NR/SR/FG/Video HDR/Optical Flow selection so that functions with missing libraries or unsupported hardware are visible and grayed out, indicating the real reason. Reuse unified capability judgment and retain settings/preset/session; the direct interface also rejects unsupported requests, and does not use gray UI as proof of backend protection.
+3. Establish reusable sub-packaging scripts/per-package manifests and running identity records, and write long-term rules into AGENTS.md. Updated version 2.0.3, bilingual README, Release notes, component descriptions, actual construction/corresponding source code guide; continue to carry fixed runtime identities, patched FFmpeg and license. The new running content of AMD/VFG is only used as Release assets and will never be entered into Git.
+4. Compile current production target and related capabilities/settings/Qt/Xbox/audio regression. Actual NVIDIA package testing NR+SR+VFG 2–8X/tri-quality/worker freezes, old bitrate interactions, minimalist edges, and software UI opacity. AMD package natively verifies clean boot without NVIDIA files with capability disabled, host ABI/model kernel identity; without RX9000, does not claim AMD inference pass.
+5. After submission, merge the current release branch into the clean main work tree, check the source code differences and no-HDR-PR scope; use the final main to build or verify that the product source tree is consistent with the actual running build, generate two final packages, project source code and the latest dependency corresponding source code, compression/decompression verification, bootability, version and manifest are all checked.
+6. Push main and v2.0.3 to nrvideo, create Release and upload verified assets with SHA256. Release: Keep the WeChat sponsorship/communication group images with width=220 each, verify that the remote text/image is accessible, and the size/digest of all assets. Record accurate tests and untested boundaries; do not promote automatic reconnection as a network cure, do not promote 8X High as real-time 240fps, and do not use native RTX testing to pretend to be RX9000/RTX40 or user 616.92 verified.
 
-## 当前状态
+## Current status
 
-开工存档、新分支、能力 UI、显卡分包脚本、构建与本机定向回归已完成；FSR 原共用组件按追加决定保留。实际证据与首次失败修正见 RELEASE_2.0.3_ACCEPTANCE_2026-10-04.md。当前进入最终 main 合并、无损归档及 GitHub 上传，最终状态以 WORKLOG 发布回执为准，不能用方案推断尚未执行的上传已通过。
+The start-up archive, new branch, capability UI, graphics card subcontracting script, build and native directed regression have been completed; the original shared components of FSR will be retained according to the additional decision. See RELEASE_2.0.3_ACCEPTANCE_2026-10-04.md for actual evidence and first-failure corrections. Currently entering the final main merge, lossless archiving and GitHub upload, the final status is subject to the WORKLOG release receipt. The plan cannot be used to infer that the upload that has not yet been executed has passed.
 
-## 发布回执
+## Posting receipt
 
-已于 2026-10-04T04:05:20Z 完成 main/tag 推送与正式发布；5资产、最终解压及远端身份核验通过。精确大小/SHA/未测边界见 WORKLOG 的“2.0.3 正式发布完成”，Release https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.3。历史阶段文字保持作为当时记录，不再代表当前未完成。
+Main/tag push and official release completed at 2026-10-04T04:05:20Z; 5 assets, final decompression and remote identity verification passed. The exact size/SHA/unmeasured boundaries can be found in WORKLOG's "2.0.3 Official Release Complete", Release https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.0.3. The text in the historical stage remains as a record of that time and no longer represents the current unfinished state.

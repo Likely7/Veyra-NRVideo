@@ -1,20 +1,20 @@
 # Veyra 1.0.2
 
-## 中文
+## Chinese
 
-下载 **Veyra-1.0.2-win64-portable.zip**，完整解压后运行 **Veyra.exe**。其余源码包供开发者使用。
+Download **Veyra-1.0.2-win64-portable.zip**, decompress it completely and run **Veyra.exe**. The remaining source code packages are for developers to use.
 
-- 修复 PS5 恢复播放后仍永久耗尽重连次数的问题。连续正常解码30秒后，下一次断流重新获得最多3次重试；短暂恢复一两帧不会刷新次数。
-- 手动连接遇到主机暂时被旧串流会话占用时，会有限等待重试，不再立即放弃。不强制抢占其他用户的会话。
-- 每次重新建立会话都给予30秒等待首帧，避免沿用旧会话的6秒断流计时；认证拒绝等明确终止仍停止重试。
-- 连接失败显示具体原因和错误码，不再一律要求重新配对。增加会话清理日志；重启保留之前的日志，多实例分别记录。
-- 保留1.0.1的采集音频缓冲修复，以及现有PS5、增强、补帧、截图和导出功能。
+- Fixed an issue where PS5 would permanently run out of reconnections after resuming playback. After 30 seconds of continuous normal decoding, the next time the stream is interrupted, up to 3 retries will be obtained; a brief recovery of one or two frames will not refresh the count.
+- When a manual connection encounters a host temporarily occupied by an old streaming session, it will wait for a limited time to retry and no longer give up immediately. Do not force preemption of other users' sessions.
+- Each time a session is re-established, a 30-second wait for first frame is given to avoid using the 6-second disconnection timer of the old session; retries will still be stopped if the authentication is rejected and explicitly terminated.
+- If the connection fails, the specific reason and error code will be displayed, and re-pairing will no longer be required. Add session cleanup log; keep the previous log after restart, and record separately for multiple instances.
+- Retains 1.0.1's capture audio buffering fixes, as well as existing PS5, enhancement, frame generation, screenshot and export functionality.
 
-这是恢复逻辑修复，不保证消除Wi-Fi丢包或主机断流。电脑和PS5优先使用有线连接。
+This is a recovery logic fix and is not guaranteed to eliminate Wi-Fi packet loss or host outages. The computer and PS5 preferentially use wired connections.
 
-升级：退出旧版，解压到新目录运行。已保存的PS5配对保留在当前Windows用户目录，无需重新输入配对码。需要保留增强设置时迁移 `runtime_local/*.v1` 与 `veyra.ini`。
+Upgrade: Exit the old version, unzip it to a new directory and run it. Saved PS5 pairings remain in the current Windows user directory and there is no need to re-enter the pairing code. Migrate when enhancement settings need to be preserved `runtime_local/*.v1` and `veyra.ini`. 
 
-七个增强运行文件与实验功能边界不变，社区NR仍标注 `HashMismatch`；允许用户替换DLL。SDK/运行时不进入源码Git，附FFmpeg和串流依赖对应源码、补丁及许可证。PS5 H.264硬解切片补丁继续保留。
+The boundaries of the seven enhanced running files and experimental functions remain unchanged, and the community NR is still marked. `HashMismatch`;Allows users to replace DLLs. The SDK/runtime does not enter the source code Git, and comes with the corresponding source code, patches and licenses for FFmpeg and streaming dependencies. PS5 H.264 hardware decoding slicing patch remains.
 
 ## English
 

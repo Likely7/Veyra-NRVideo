@@ -1,247 +1,247 @@
-# XeSS 开启光流：Codex 修复复审与前后向一致性改进（2026-10-12，Claude）
+# XeSS turns on optical flow: Codex repair review and forward and backward consistency improvements (2026-10-12, Claude)
 
-## 授权与范围
+## Authorization and Scope
 
-用户：“你没额度了，codex完成了后续的修复工作，但实际效果一般，你可以审一下，看看还有没有可以优化的地方，有没有可能是默认光流是1080p的问题？当然codex还在处理其他的任务，你不要打断他，你们不要互相影响到”。
+User: "You have no quota. Codex has completed the subsequent repair work, but the actual effect is average. You can review it to see if there is anything that can be optimized. Is it possible that the default optical flow is 1080p? Of course, Codex is still processing other tasks. Don't interrupt him, and don't affect each other."
 
-- **只读 Codex 的成果**：分支 `codex/xess-handoff-20261012`（f0fafdf）、它的构建对象、回执和测试包，均不修改。
-- **本轮自己的位置**：
-  - 工作树 `worktrees/xess-flow-tune-20261012`，分支 `claude/xess-flow-tune-20261012`；
-  - 构建、测试、日志、报告目录统一为 `{build,tests,logs,reports,tmp,archives}/claude-xess-tune-20261012`。
-- **存档**：标签 `checkpoint/pre-claude-xess-tune-20261012`（f0fafdf），以及 `archives/claude-xess-tune-20261012/start.json` 和 `source-before.bundle`（已 verify）。
-- **与 Codex 互不干扰**：
-  - 抓屏、GUI 和 GPU 计时脚本启动前，都会检查有没有其他 Veyra 进程。Codex 运行 `veyra_capture_cadence_fg_tests`、`veyra_live_presentation_tests`、`veyra_qml_ui` 期间，脚本拒绝启动并等待。
-  - 构建时读取 Codex 的对象和着色器前先核对哈希；着色器用复制，不用硬链接。
-- **不做**：不派子 Agent；不 merge、push、Release。
+- **Read only Codex results**: Branch `codex/xess-handoff-20261012`(f0fafdf), its build objects, receipts, and test packages are not modified.
+- **Own position in this round**:
+  - working tree `worktrees/xess-flow-tune-20261012`, branch `claude/xess-flow-tune-20261012`; 
+  - The build, test, log, and report directories are unified into `{build,tests,logs,reports,tmp,archives}/claude-xess-tune-20261012`. 
+- **Archive**: Tags `checkpoint/pre-claude-xess-tune-20261012`(f0fafdf), and `archives/claude-xess-tune-20261012/start.json` and `source-before.bundle`(verified).
+- **Does not interfere with Codex**:
+  - Screen capture, GUI and GPU timing scripts all check for other Veyra processes before starting. Codex run `veyra_capture_cadence_fg_tests`, `veyra_live_presentation_tests`, `veyra_qml_ui` Meanwhile, the script refuses to start and waits.
+  - The hashes are checked before reading Codex objects and shaders during build; shaders are copied, not hard-linked.
+- **Do not do**: Do not send sub-Agents; do not merge, push, or release.
 
-## 1. Codex 实现复审
+## 1. Codex implementation review
 
-- **接线正确**，未发现功能缺陷：
-  - 资源、描述符、状态转换和屏障；
-  - NVOF 输入角色：`nvofInA_` 为上一帧，`nvofInB_` 为当前帧；
-  - 首帧和 reset 时送零运动；
-  - NR/SR 仍用校验后的光流；
-  - 新增工作计入光流阶段的计时。
-- **效果有限，原因在算法而不在接线**（见第 3 节）。
+- **Wiring is correct**, no functional defects found:
+  - Resources, descriptors, state transitions, and barriers;
+  - NVOF input role:`nvofInA_` is the previous frame,`nvofInB_` is the current frame;
+  - Send zero motion when first frame and reset;
+  - NR/SR still uses the verified optical flow;
+  - The new work is included in the timing of the optical flow phase.
+- **Limited effect, due to algorithm not wiring** (see Section 3).
 
-## 2. “默认光流 1080p”是不是原因：不是
+## 2. Is "default optical flow 1080p" the reason: No
 
-- **产品默认**：4K 源在实时 NR 策略下，光流尺寸等于 NR 尺寸 1920×1080（`ResolutionPlan`）。每个 NVOF 向量覆盖 4K 画面的 8×8 像素块。
-- **证据 1，运动误差**（下文“无窗口运动质量测试”，侧跑 80 px/帧，半分辨率 → 全分辨率，即 1440p 测试里的 1080p 等价 → 4K 等价）：
-  - 修复前光流：总 EPE 4.69 → 4.47；
-  - Codex 版：3.09 → 3.06；
-  - 本版在全分辨率下反而变差：背景横移露出区 7.6 → 16.7，因为填补的搜索半径按光流像素计。
-- **证据 2，XeSS 实测**（J0）：修复前光流改用全分辨率，轮廓带误差 8.2148 → 8.1977，基本没变。
-- **代价**：NVOF 1080p 约 0.84 ms，4K 约 2.97 ms（09-08 实测）；而且会改变 NR 使用的光流输入。
-- **结论**：不建议改默认光流分辨率。
+- **Product Default**: For 4K sources under real-time NR policy, the optical flow size is equal to the NR size 1920×1080 (`ResolutionPlan`). Each NVOF vector covers an 8×8 pixel block of the 4K picture.
+- **Evidence 1, motion error** ("Windowless motion quality test" below, side running 80 px/frame, half resolution → full resolution, that is, 1080p equivalent → 4K equivalent in 1440p test):
+  - Optical flow before repair: total EPE 4.69 → 4.47;
+  - Codex version: 3.09 → 3.06;
+  - This version actually gets worse at full resolution: the background is laterally shifted to reveal an area of 7.6 → 16.7 because the filled search radius is measured in optical flow pixels.
+- **Evidence 2, XeSS actual measurement** (J0): Before repair, the optical flow was switched to full resolution, and the contour band error was 8.2148 → 8.1977, basically unchanged.
+- **Price**: NVOF 1080p is about 0.84 ms, 4K is about 2.97 ms (09-08 actual measurement); and it will change the optical flow input used by NR.
+- **Conclusion**: It is not recommended to change the default optical flow resolution.
 
-## 3. 剩余误差在哪里
+## 3. Where is the remaining error?
 
-新增无窗口测试 `veyra_xess_motion_quality_tests`：
-- 场景与 `veyra_fg_xess_boundary_tests` 相同；
-- 经产品 `EnhanceGraph` 读回送给 XeSS 的运动矢量，按区域与场景真值比较 EPE；
-- 无窗口、无抓屏，可以和 Codex 的工作并行。
+Added windowless test `veyra_xess_motion_quality_tests`: 
+- scene with `veyra_fg_xess_boundary_tests` same;
+- Economic products `EnhanceGraph` Read the motion vectors sent back to XeSS and compare the EPE by region with the scene ground truth;
+- No windows, no screen capture, can be done in parallel with Codex work.
 
-侧跑 80 px/帧，1280×720 光流（单位：像素 EPE；括号内为误差 >4 px 的比例）：
+Side running 80 px/frame, 1280×720 optical flow (unit: pixel EPE; the ratio of error >4 px is in brackets):
 
-| 区域 | 修复前 | Codex 版 |
+| area | before repair | Codex version |
 | --- | ---: | ---: |
-| 轮廓附近背景 | 6.42 | 3.09 |
-| 人物刚移开、新露出的背景 | 73.7（99%） | 38.5（63%） |
-| 人物自身轮廓带 | 12.6 | 12.2 |
-| 远处背景 | 0.04 | 0.02 |
+| silhouette near background | 6.42 | 3.09 |
+| The characters have just been removed and the background is newly exposed | 73.7 (99%) | 38.5 (63%) |
+| The character's own outline | 12.6 | 12.2 |
+| distant background | 0.04 | 0.02 |
 
-**问题 1：新露出的背景。** FlowFill 只在“最佳候选的颜色代价 > 0.06”时触发。在平滑背景上，错误的“人物向量”代价并不高：
-- 这些像素本身不触发填补；
-- 它们还被当成“可信像素”，把错误向量扩散给旁边颜色相近的像素。
+**Issue 1: Newly revealed background. ** FlowFill is only triggered when "color cost of best candidate > 0.06". On a smooth background, the wrong "person vector" is not costly:
+- These pixels themselves do not trigger filling;
+- They are also treated as "trusted pixels", spreading error vectors to nearby pixels of similar colors.
 
-**问题 2：快速摆动的四肢。** 所有版本的四肢 EPE 都在 20–50 px，NVOF 本身跟不上旋转加条纹纹理。
+**Problem 2: Rapidly swinging limbs. ** All versions of the limb EPE are at 20–50 px, and the NVOF itself cannot keep up with the rotate plus stripe texture.
 
-**XeSS 对各区域的敏感度**（侧跑 80，实际插值帧，轮廓带 MAE）：
+**XeSS sensitivity to various regions** (side run 80, actual interpolated frames, contour with MAE):
 
-| 送给 XeSS 的运动 | 轮廓带 MAE | 相对理想向量 |
+| A campaign for XeSS | Contour tape MAE | relative ideal vector |
 | --- | ---: | ---: |
-| 理想向量 | 6.0076 | — |
-| 理想向量，露出区置零 | 7.5111 | +1.50 |
-| 理想向量，四肢置零 | 7.2748 | +1.27 |
+| ideal vector | 6.0076 | — |
+| Ideal vector, exposed area set to zero | 7.5111 | +1.50 |
+| Ideal vector, limbs set to zero | 7.2748 | +1.27 |
 
-## 4. 改进：NVOF 前后向一致性判定露出区
+## 4. Improvement: NVOF forward and backward consistency determination exposed area
 
-**做法**
-- 仅在 XeSS + 运动来源“光流” + NVIDIA NVOF 时，让 NVOF 同时输出后向光流（`NV_OF_PRED_DIRECTION_BOTH`，现有 `NvOfSession` 已支持）。
-- FlowRefine 的候选选择与 Codex 版完全相同（颜色代价）。选定后，查后向光流：当前像素按选定向量落到上一帧，再按那里的后向向量回到当前帧，偏离多少记为“前后向不一致量”。
-- 新露出的背景没有任何向量能前后一致：
-  - 真实向量落在当时挡住它的人物上；
-  - 人物的向量落在已经移走的背景上。
-- FlowFill 规则：
-  - 不一致量 > 2 光流像素，或颜色代价 > 0.06：填补；
-  - 只有不一致量 ≤ 0.5 且代价 ≤ 0.06 的像素可以提供向量（一致的背景、身体 P90 约 0.2）；
-  - 在同色、一致的邻近像素里取向量。
+**practice**
+- Only when XeSS + motion source "optical flow" + NVIDIA NVOF, let the NVOF output backward optical flow at the same time (`NV_OF_PRED_DIRECTION_BOTH`,existing `NvOfSession` already supported).
+- FlowRefine's candidate selection is exactly the same as the Codex version (color cost). After selection, check the backward optical flow: the current pixel falls to the previous frame according to the selected vector, and then returns to the current frame according to the backward vector there. The deviation is recorded as the "forward and backward inconsistency".
+- The newly exposed background has no consistent vectors:
+  - The true vector falls on the character blocking it at the time;
+  - The vector of the character falls on the background that has been removed.
+- FlowFill rules:
+  - Inconsistency > 2 optical flow pixels, or color cost > 0.06: padding;
+  - Only pixels with inconsistency ≤ 0.5 and cost ≤ 0.06 can contribute vectors (consistent background, body P90 about 0.2);
+  - Get vectors in adjacent pixels of the same color and consistency.
 
-**影响范围**
-- NR/SR 的光流逐字节不变（Codex 合同测试第 160 项检查）；其他补帧、AMD 光流、GPU DIS、“自动”（零运动）都不变。
-- 测试开关：`VEYRA_TEST_FLOW_CONSISTENCY=0` 恢复 Codex 版；`VEYRA_TEST_FLOW_REFINE=0` 恢复修复前光流。
+**scope of influence**
+- Optical flow for NR/SR is unchanged byte-by-byte (Codex contract test check 160); other frame generation, AMD optical flow, GPU DIS, "auto" (zero motion) are unchanged.
+- Test switch:`VEYRA_TEST_FLOW_CONSISTENCY=0` Restore Codex version;`VEYRA_TEST_FLOW_REFINE=0` Restore optical flow before restoration.
 
-**撤回或未采用的尝试**（同一 EXE，同场景 A/B）
-- **一致性参与候选选择**：密集竖条 9.7037 → 9.9149，负收益。撤回，改为只用于判定填补。
-- **填补额外要求代价下限**：只是把露出区误差和四肢误差互换。撤回。
-- **触发阈值 4 或 8 px**：与 2 px 无差异，保留 2。
-- **来源阈值 2 或 0.25**：与 0.5 基本一致，保留 0.5。
+**Withdrawn or Unused Attempt** (same EXE, same scenario A/B)
+- **Consistency participates in candidate selection**: dense vertical bars 9.7037 → 9.9149, negative return. Withdrawn and used only for judgment filling.
+- **Fill the additional cost limit**: Just swap the exposure area error and limb error. withdraw.
+- **Trigger threshold 4 or 8 px**: No difference from 2 px, leave 2.
+- **Source threshold 2 or 0.25**: Basically consistent with 0.5, retain 0.5.
 
-## 5. 结果
+## 5. Results
 
-### 运动误差（无窗口，1280×720 光流，像素 EPE）
+### Motion error (no window, 1280×720 optical flow, pixel EPE)
 
-| 场景 | 总 EPE：Codex → 本版 | 露出区：Codex → 本版 | 轮廓附近背景：Codex → 本版 | 人物轮廓带：Codex → 本版 |
+| scene | Total EPE: Codex → This edition | Exposed area: Codex → This version | Background near the outline: Codex → this version | Character outline tape: Codex → this version |
 | --- | --- | --- | --- | --- |
-| 侧跑 27 | 1.92 → 1.87 | 27.8 → 3.1 | 2.13 → 0.87 | 9.43 → 14.10 |
-| 侧跑 80 | 3.09 → 2.07 | 38.5 → 6.6 | 3.09 → 1.87 | 12.20 → 14.65 |
-| 背景横移 80 | 1.60 → 0.35 | 41.9 → 7.5 | 2.34 → 2.51 | 0.09 → 0.08 |
-| 密集竖条 27 | 1.35 → 0.79 | 27.7 → 7.1 | 6.92 → 5.46 | 0.03 → 0.04 |
+| Side running 27 | 1.92 → 1.87 | 27.8 → 3.1 | 2.13 → 0.87 | 9.43 → 14.10 |
+| Side running 80 | 3.09 → 2.07 | 38.5 → 6.6 | 3.09 → 1.87 | 12.20 → 14.65 |
+| Background shift 80 | 1.60 → 0.35 | 41.9 → 7.5 | 2.34 → 2.51 | 0.09 → 0.08 |
+| Dense vertical strips 27 | 1.35 → 0.79 | 27.7 → 7.1 | 6.92 → 5.46 | 0.03 → 0.04 |
 
-### XeSS 实际插值帧（SDK 只显示插值帧，桌面复制抓屏，11 帧轮廓带 MAE8）
+### XeSS actual interpolated frames (SDK only displays interpolated frames, desktop copy screen capture, 11 frame outlines with MAE8)
 
-条件：RTX 5070，2560×1440，XeSS 2X，NR/SR 关。Codex 版的数字在本构建里逐位复现。
+Conditions: RTX 5070, 2560×1440, XeSS 2X, NR/SR off. The numbers from the Codex version are reproduced bit by bit in this build.
 
-| 场景 | 修复前 | Codex 版 | 本版 | 理想向量 | 本版 vs Codex |
+| scene | before repair | Codex version | This edition | ideal vector | This version vs Codex |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 侧跑 27 | 6.8755 | 6.3781 | 6.4016 | 5.4667 | +0.37% |
-| 侧跑 80 | 8.2148 | 7.4180 | 7.3042 | 6.0076 | −1.53% |
-| 背景横移 80 | 3.7651 | 3.0332 | **2.5901** | 2.0984 | **−14.61%** |
-| 密集竖条 27 | 10.1397 | 9.7037 | 9.6196 | 4.8518 | −0.87% |
+| Side running 27 | 6.8755 | 6.3781 | 6.4016 | 5.4667 | +0.37% |
+| Side running 80 | 8.2148 | 7.4180 | 7.3042 | 6.0076 | −1.53% |
+| Background shift 80 | 3.7651 | 3.0332 | **2.5901** | 2.0984 | **−14.61%** |
+| Dense vertical strips 27 | 10.1397 | 9.7037 | 9.6196 | 4.8518 | −0.87% |
 
-误差 >32 级的像素比例：
-- 背景横移 80 由 2.72% 降到 2.51%；
-- 密集竖条 27 由 8.73% 降到 8.71%；
-- 侧跑 27 由 7.96% 升到 8.88%，侧跑 80 由 9.01% 升到 9.63%。
+Pixel ratio with error >32 levels:
+- Background shift 80 reduced from 2.72% to 2.51%;
+- Dense vertical bars 27 dropped from 8.73% to 8.71%;
+- Side run 27 increased from 7.96% to 8.88%, and side run 80 increased from 9.01% to 9.63%.
 
-**解读**
-- **人物轮廓 + 高速横移背景**（镜头跟随人物、人物在画面中基本不动）：本版明显改善，与理想向量的剩余差距缩小 47%。人物内部误差也从 Codex 版的 0.0483 回到 0.0002。
-- **侧跑场景**：剩余误差几乎全部来自高速摆动的四肢。本版 7.30，约等于“理想向量 + 四肢置零”的 7.27。四肢上前后向不一致的像素被填补时，可能借到另一肢体或背景的向量，所以坏像素比例略增。
-- **密集竖条**：理想向量 4.85，两版光流约 9.6–9.7。按用户判断，这属于光流混叠和 XeSS 模型问题，本轮不处理。
+**Interpretation**
+- **Character outline + high-speed traversing background** (the camera follows the character and the character basically does not move in the picture): This version is significantly improved, and the remaining gap with the ideal vector is reduced by 47%. The internal character error is also back from 0.0483 in the Codex version to 0.0002.
+- **Side running scene**: The remaining error almost all comes from the limbs swinging at high speed. This version is 7.30, which is approximately equal to 7.27 of "ideal vector + zeroing the limbs". When the pixels on the limbs that are inconsistent forward and backward are filled, they may borrow the vector of another limb or the background, so the proportion of bad pixels increases slightly.
+- **Dense Vertical Bars**: Ideal vector 4.85, two versions of optical flow about 9.6–9.7. According to the user's judgment, this is an optical flow aliasing and XeSS model problem and will not be dealt with in this round.
 
-### 性能（RTX 5070）
+### Performance (RTX 5070)
 
-**无窗口 4K**（4K 源，NVOF 1920×1080，XeSS，无 NR，152 帧中位数）：
+**Unwindowed 4K** (4K source, NVOF 1920×1080, XeSS, no NR, 152 frame median):
 
-| 版本 | 光流阶段 | 整图 |
+| Version | Optical flow stage | whole picture |
 | --- | ---: | ---: |
-| 修复前 | 1.02 ms | 1.31 ms |
-| Codex 版 | 1.52 ms | 1.81 ms |
-| 本版 | 2.27 ms | 2.57 ms |
+| before repair | 1.02 ms | 1.31 ms |
+| Codex version | 1.52 ms | 1.81 ms |
+| This edition | 2.27 ms | 2.57 ms |
 
-**真实 GUI**（GTA VI 原生 4K30，原版 NR 一层 1080p，NVOF 1080p，XeSS 2X，普通 GPU 优先级，同一批源帧 300–840，共 541 帧）：
-- 光流阶段：Codex 版 1.53 ms → 本版 2.26 ms（+0.72 ms）；
-- 整图：9.52 → 9.19 ms。这一对的差在两次运行的波动范围内，不声称提速；
-- 提交帧率：都是 60。
+**Real GUI** (GTA VI native 4K30, native NR one-tier 1080p, NVOF 1080p, XeSS 2X, normal GPU priority, same batch of source frames 300–840, 541 frames total):
+- Optical flow stage: Codex version 1.53 ms → this version 2.26 ms (+0.72 ms);
+- Whole image: 9.52 → 9.19 ms. The difference between this pair is within the fluctuation range of the two runs, and no speed improvement is claimed;
+- Submission frame rate: both 60.
 
-**增量来源**：主要是 NVOF 在光流专用硬件上多算一次后向光流，与 09-08 实测的 +0.67 ms 一致。显存增加两张网格尺寸纹理（1080p 光流时约 0.6 MB）。
+**Increment source**: Mainly because NVOF calculates the backward optical flow one more time on the optical flow dedicated hardware, which is consistent with the measured +0.67 ms in 09-08. Added two grid-size textures to video memory (~0.6 MB at 1080p optical flow).
 
-## 6. 回归
+## 6. Return
 
-- **Codex 合同测试** `veyra_xess_motion_contract_tests`：160 项检查，0 失败，D3D12 调试层 0 错误。覆盖首帧/reset/自动模式送零运动、NR/SR 光流逐字节不变、重建与释放。
-- **GUI 生命周期**（Codex 的 ProbeXess 原样复制，52.6 s 通过）：
-  - 覆盖：起播、seek、暂停与恢复、2X→4X、零运动、AMD 光流 ⇄ NVIDIA 光流、补帧关与开；
-  - 日志显示三种运动路径都出现（前后向、校验光流、零），NVOF 只在 XeSS + 光流分支用双向。
-- **抓屏**：四场景各 11/11 帧，采集与 D3D12 错误均为 0。
+- **Codex Contract Test** `veyra_xess_motion_contract_tests`: 160 checks, 0 failures, D3D12 debug layer 0 errors. Covers first frame /reset/automatic mode to send zero motion, NR/SR optical flow byte-by-byte unchanged, reconstruction and release.
+- **GUI life cycle** (Codex's ProbeXess copied as is, 52.6 s passed):
+  - Coverage: start, seek, pause and resume, 2X→4X, zero motion, AMD optical flow ⇄ NVIDIA optical flow, frame generation off and on;
+  - The log shows that all three motion paths occur (forward and backward, check optical flow, zero), and NVOF only uses two directions in the XeSS + optical flow branch.
+- **Screen capture**: 11/11 frames in each of the four scenes, capture and D3D12 errors are both 0.
 
-## 7. 本地测试版
+## 7. Local beta version
 
-位置：`E:/项目/Veyra/tests/claude-xess-tune-20261012/delivery`。
-- 同一个 EXE、同一份设置（XeSS 2X、运动来源光流、NVIDIA 光流、原版 NR 1080p），两个入口：
-  - `Start-XeSS-New.cmd`：本版；
-  - `Start-XeSS-Codex.cmd`：Codex 版。
-- “修复前”改由软件内「边缘神盾」开关关闭得到（第 9 节）。最初的第三个入口 `Start-XeSS-Original.cmd` 已移除。
-- 日志：`logs/claude-xess-tune-20261012/manual/`。
-- 程序 SHA256、着色器哈希、全部数字及来源文件见 `reports/claude-xess-tune-20261012/results.json`。
+Location:`E:/项目/Veyra/tests/claude-xess-tune-20261012/delivery`. 
+- The same EXE, the same settings (XeSS 2X, motion source optical flow, NVIDIA optical flow, original NR 1080p), two entrances:
+  - `Start-XeSS-New.cmd`:This version;
+  - `Start-XeSS-Codex.cmd`: Codex version.
+- "Before repair" is changed by turning off the "Edge Shield" switch in the software (Section 9). The initial third entrance `Start-XeSS-Original.cmd` Removed.
+- log:`logs/claude-xess-tune-20261012/manual/`. 
+- Program SHA256, shader hash, full numbers and source files see `reports/claude-xess-tune-20261012/results.json`. 
 
-## 8. 限制
+## 8. Restrictions
 
-- 合成场景的改善不等于真实游戏的观感比例，以用户实机为准。
-- **四肢**：需要更强的光流，例如能处理旋转或周期纹理，本轮未做。
-- **栏杆**：属于光流混叠和 XeSS 模型问题，按用户要求不处理。
-- 本机只有 RTX 5070。AMD、Intel 显卡、长期显存、屏幕端到端延迟都未验证。
+- The improvement of the synthetic scene is not equal to the look and feel ratio of the real game, and is subject to the user's actual machine.
+- **Extremities**: Needs stronger optical flow, such as being able to handle rotation or periodic textures, which is not done in this round.
+- **Railrail**: It is a problem of optical flow aliasing and XeSS model, and will not be processed according to user requirements.
+- This unit only has an RTX 5070. AMD, Intel graphics, long-term video memory, and screen end-to-end latency have not been verified.
 
-## 9. 追加：「边缘神盾」开关与 AMD 光流（同日）
+## 9. Added: "Edge Shield" switch and AMD optical flow (same day)
 
-用户：“这个修复是只在NV光流上生效吗，还是AMD光流也可以用？如果不可能就把AMD光流也加上这个优化，并且把这个设置成一个独立的开关，在选择补帧光流的下面，你给取一个屌炸天的名字”。
+User: "Does this fix only take effect on NV optical flow, or can AMD optical flow also be used? If it is not possible, add this optimization to AMD optical flow, and set this as an independent switch. Under the frame generation optical flow, give it a cool name."
 
-**回答**：此前 Codex 的精修和本版的前后向检查都只在 NVIDIA NVOF 上生效；AMD 光流和 GPU DIS 仍走原光流。
+**Answer**: The previous refinement of Codex and the forward and backward inspection of this version only take effect on NVIDIA NVOF; AMD optical flow and GPU DIS still use the original optical flow.
 
-### 开关「边缘神盾」（Edge Aegis）
+### Switch "Edge Aegis"
 
-- **位置**：
-  - 列表模式：补帧页 →「光流 · 运动估算」→「光流算法」下面一行；
-  - 节点模式：「输入 · 光流」卡，光流算法下面。
-- **行为**：
-  - 默认开启；关闭即修复前的光流；
-  - 只在 XeSS 补帧、运动来源“光流”时起作用，此时切换会重建处理图。其他组合不受影响，也不会因为它重建（`activeVideoSettings` 把它视为非活动设置）。
-- **保存方式**：与 NR 抗闪烁、音频同步一样，作为全局控件存进界面偏好 `qml-preferences.v1.json` 的 `edgeAegis`，启动时在会话之后恢复。会话和预设文件格式都不改，旧版本读取不受影响。
-- **代码链路**：`EnhancementSettings::fgMotionRefine` → `GraphDescription` → `EnhanceGraphDesc::fgMotionRefine`，以及桥接属性 `edgeAegis`。
-- **翻译**：繁中、英、日。只追加本次 4 条；本分支的 catalog 与全量提取本来就不同步，所以没有运行 `extract.py`。
+- **Location**:
+  - List mode: frame generation page → "Optical Flow·Motion Estimation" → the line below "Optical Flow Algorithm";
+  - Node mode: "Input · Optical Flow" card, under the optical flow algorithm.
+- **Behavior**:
+  - On by default; off means the optical flow before repair;
+  - It only works when XeSS frame generation and motion source "optical flow" are used. At this time, switching will rebuild the processing map. Other combinations are not affected and will not be rebuilt because of it (`activeVideoSettings` Treat it as an inactive setting).
+- **Save method**: Same as NR anti-flicker and audio synchronization, saved as a global control in the interface preference `qml-preferences.v1.json` of `edgeAegis`, resume after session on startup. The session and preset file formats will not be changed, and reading of older versions will not be affected.
+- **Code link**:`EnhancementSettings::fgMotionRefine` → `GraphDescription` → `EnhanceGraphDesc::fgMotionRefine`, and the bridge attribute `edgeAegis`. 
+- **Translation**: Traditional Chinese, English, Japanese. Only 4 items are appended this time; the catalog of this branch is not synchronized with the full extraction, so it is not run. `extract.py`. 
 
-### AMD（FidelityFX）光流
+### AMD (FidelityFX) Optical Flow
 
-**FlowRefine 读取 FidelityFX 向量**
-- 网格 8，整像素；
-- 与 NvofDensify 同样处理：预热帧和场景切换历史期间输出零运动。
+**FlowRefine reads FidelityFX vector**
+- Grid 8, whole pixels;
+- Same thing as NvofDensify: outputs zero motion during warmup frames and scene change history.
 
-**露出区检测：新增 `FlowClaim.hlsl`**
+**Exposed area detection: new `FlowClaim.hlsl`**
 
-FidelityFX 只算单向，没有后向光流。改用“认领”检查，每帧三次派发：
-- **清零**；
-- **认领**：每个光流像素认领它落到的上一帧位置。按颜色代价排序，用 `InterlockedMax`，代价最低者得；
-- **结算**：记录每个像素的向量与认领胜者向量的差，供 FlowFill 使用，与 NVIDIA 的前后向差同一阈值（>2 填补，≤0.5 可借出）。
+FidelityFX only counts one direction, no backward optical flow. Use a "claim" check instead, dispatched three times per frame:
+- **Clear**;
+- **Claim**: Each optical flow pixel claims the position of the previous frame where it fell. To sort by color cost, use `InterlockedMax`, the one with the lowest price wins;
+- **Settlement**: Record the difference between the vector of each pixel and the claimed winner vector for use by FlowFill, the same threshold as NVIDIA's forward and backward difference (>2 to fill, ≤0.5 to lend).
 
-原理：新露出的背景无论带哪个向量，落点都被别的像素以更好的匹配占着：
-- 落在人物上，人物还在原地，与自己完全匹配；
-- 落在移走的背景上，被现在显示那块背景的像素认领。
+Principle: No matter which vector the newly exposed background carries, the landing point will be occupied by other pixels with better matching:
+- When it falls on the character, the character is still in place, completely matching himself;
+- Drops on the removed background and is claimed by the pixels that now display that background.
 
-这两种情况下它的向量都与胜者不同。同向的像素（取整、缩放）差为 0，不受影响。
+In both cases its vector is different from the winner. Pixels in the same direction (rounding, scaling) have a difference of 0 and are not affected.
 
-**其他**：测试开关 `VEYRA_TEST_FLOW_CONSISTENCY=0` 同样关掉 AMD 的认领检查。
+**Other**: Test switch `VEYRA_TEST_FLOW_CONSISTENCY=0` Also turn off AMD's claim check.
 
-### 结果
+### result
 
-**NVIDIA 路径不变**：无窗口运动误差与改动前逐位相同（run80：总 2.07、露出区 6.61）。
+**NVIDIA path unchanged**: Windowless motion error is bit-for-bit the same as before the change (run80: 2.07 total, 6.61 exposure).
 
-**AMD 无窗口运动误差**（露出背景 EPE；修复前 → 只精修 → 精修+认领）：
+**AMD windowless motion error** (background EPE exposed; before repair → refinement only → refinement + claim):
 
-| 场景 | 修复前 | 只精修 | 精修+认领 |
+| scene | before repair | Only intensive practice | Refine + Claim |
 | --- | ---: | ---: | ---: |
 | run80 | 71.7 | 67.3 | 19.7 |
 | run27 | 35.4 | 41.0 | 23.8 |
 | orbit80 | 68.0 | 63.3 | 17.4 |
 
-密集竖条：FidelityFX 自带的场景切换判断在该图案上一直触发，三条路径都是零运动。这是原有行为，未改。
+Dense vertical bars: FidelityFX’s own scene switching judgment is always triggered on this pattern, and all three paths have zero motion. This is the original behavior and has not been changed.
 
-**AMD XeSS 实际插值帧**（轮廓带 MAE8；AMD 跑 22 帧，前 10 帧预热不计分，每项 11/11 帧，采集与 D3D12 错误 0）：
+**AMD XeSS Actual Interpolated Frames** (outlined with MAE8; AMD ran 22 frames, first 10 frames warm up not scored, 11/11 frames per item, capture with D3D12 error 0):
 
-| 场景 | 修复前 | 只精修 | 精修+认领 | 相对修复前 |
+| scene | before repair | Only intensive practice | Refine + Claim | Before relative repair |
 | --- | ---: | ---: | ---: | ---: |
-| 侧跑 27 | 7.5361 | 7.6048 | 7.2088 | −4.3% |
-| 侧跑 80 | 8.2161 | 7.8578 | 7.2462 | −11.8% |
-| 背景横移 80 | 3.8166 | 3.2447 | 2.6991 | −29.3% |
+| Side running 27 | 7.5361 | 7.6048 | 7.2088 | −4.3% |
+| Side running 80 | 8.2161 | 7.8578 | 7.2462 | −11.8% |
+| Background shift 80 | 3.8166 | 3.2447 | 2.6991 | −29.3% |
 
-误差 >32 级的像素比例也同步下降：9.89% → 9.02%，2.99% → 2.38%。
+The proportion of pixels with error >32 levels also decreased simultaneously: 9.89% → 9.02%, 2.99% → 2.38%.
 
-**成本**（无窗口 4K，1080p 光流，RTX 5070，152 帧中位数）：
-- AMD：光流阶段 0.41 → 0.91（只精修）→ 1.01 ms（加认领）；
-- NVIDIA：1.03 → 1.58 → 2.29 ms。
+**Cost** (Windowless 4K, 1080p optical flow, RTX 5070, 152 FPS median):
+- AMD: Optical flow stage 0.41 → 0.91 (refinement only) → 1.01 ms (plus claim);
+- NVIDIA: 1.03 → 1.58 → 2.29 ms. 
 
-AMD 的认领检查只多约 0.1 ms，NVIDIA 的后向光流约多 0.7 ms。
+AMD's claim check is only about 0.1 ms longer, and NVIDIA's backward optical flow is about 0.7 ms longer.
 
-**回归**：
-- 效果链测试：新增“只在 XeSS+光流时生效、切换重建、自动模式不重建”；
-- 预设库、Codex 合同测试 160/0、界面合同（384 布局用例）、修复合同 259/0、HDR 颜色、非活动效果编辑 9/0、真实视频设置重建：全部通过。
+**return**:
+- Effect chain test: Added "Only takes effect when XeSS+optical flow, switch to rebuild, automatic mode does not rebuild";
+- Preset Library, Codex Contract Test 160/0, Interface Contract (384 Layout Use Cases), Repair Contract 259/0, HDR Colors, Inactive Effects Editing 9/0, Real Video Settings Rebuild: All passed.
 
-**GUI 实测**（GTA VI 4K30，XeSS 2X）：
-- 默认开 → NVOF 前后向；
-- 关 → 校验光流；
-- AMD 光流 + 开 → FidelityFX 认领；
-- 回 NVIDIA 开 → 关；
-- 重启后保持“关”，再打开写回偏好；
-- 截图见 `reports/claude-xess-tune-20261012/edge-aegis-ui.png`。
+**GUI actual measurement** (GTA VI 4K30, XeSS 2X):
+- Default on → NVOF forward and backward;
+- Off → Verify optical flow;
+- AMD Optical Flow + On → FidelityFX Claim;
+- Return to NVIDIA on → off;
+- After restarting, keep it "Off" and then turn on Write Back Preferences;
+- See screenshot `reports/claude-xess-tune-20261012/edge-aegis-ui.png`. 
 
-**限制**：AMD 路径在本机 RTX 5070 上运行 FidelityFX 光流，未在 AMD 显卡上验证。认领检查弱于 NVIDIA 的真实后向光流：run80 露出区剩 19.7，NVIDIA 为 6.6。
+**Limitations**: AMD path runs FidelityFX Optical Flow on native RTX 5070, not verified on AMD graphics cards. Claim checking is weaker than NVIDIA's true backward optical flow: run80 exposed area left 19.7, NVIDIA 6.6.
 

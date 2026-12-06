@@ -1,20 +1,20 @@
-# 2.1.6 本地整合与交付计划
+# 2.1.6 Local integration and delivery plan
 
-用户要求接手Claude未完成的修复/功能、整理分支合入main并构建2.1.6。仅本地构建交付，不push/Release，不关机。起点main3682f8a，checkpoint/pre-main-2.1.6-20261113；隔离codex/integrate-2.1.6-20261113，源码worktrees/integrate-2.1.6-20261113。
+Users requested to take over Claude's unfinished fixes/features, organize branches and merge them into main and build 2.1.6. Only local build and delivery, no push/release, no shutdown. Starting point main3682f8a, checkpoint/pre-main-2.1.6-20261113; isolation codex/integrate-2.1.6-20261113, source code worktrees/integrate-2.1.6-20261113.
 
-## 已保存的施工内容
+## Saved construction content
 
-- 精修光流：Claude原10文件未提交改动已快照并原样提交7bacdb0。DLSS/FSR/ANR接入现有精修光流，VFG路径保持；不把未实现的UI自动保护或已取消的自动打码研究混入。
-- 即时回放与麦克风：Claude原25文件未提交改动已快照并提交6061d90。对应Issue103最近N秒/分钟保存、Issue101可选麦克风及独立音轨，原程序已能构建但缺真实运行验收。
-- 29个原工作树的HEAD/status/改动文件SHA已记录；原脏树保持。历史已合产品分支按祖先和脏文件核对，Lecram两暂停线、AVerMedia诊断及原生音频驱动原型继续保留，不恢复撤销实验。
+- Refinement of optical flow: Claude's original 10 file has not been submitted, the changes have been snapshotted and submitted to 7bacdb0 as it is. DLSS/FSR/ANR is connected to the existing refined optical flow, and the VFG path is maintained; unimplemented UI automatic protection or canceled automatic coding research is not mixed in.
+- Instant replay and microphone: Claude's original 25 files have not been submitted, the changes have been snapshotted and submitted to 6061d90. Corresponding to the last N seconds/minute storage of Issue103, optional microphone and independent audio track of Issue101, the original program can be constructed but lacks actual operation acceptance.
+- The HEAD/status/change file SHA of 29 original working trees has been recorded; the original dirty tree remains. The historical merged product branches are checked according to ancestors and dirty files. Lecram's two pause lines, AVerMedia diagnostics and native audio driver prototypes will continue to be retained, and the undo experiment will not be restored.
 
-## 必须完成
+## must be completed
 
-1. 审查线程/资源/关停、GOP与内存限制、音画时间轴、编码/保存错误和UI持久化；修实际缺陷，补必要回归。
-2. 正式数值版本、显示版本、PE均为2.1.6/2.1.6/2.1.6.0；单Agent，并发2，构建≤900s，每测试≤300s。
-3. CPU/QtQuick、精修光流GPU与耗时、全效果剔除回归；真实程序回放/录制共存、F9/游戏快捷键、设置保存/重启、音轨混合与独立、关闭无声/断开恢复、切源/尺寸/暂停/seek、保存并发/失败及退出。
-4. 独立解码保存结果验证IDR开头、帧与PTS、音轨/同步、字幕元数据边界和HDR；合成麦克风测试与真实设备验收分别报告。
-5. 当前build着色器逐SHA同步并检查。以已发布2.1.5不可变ZIP为NVIDIA/AMD运行供体，源码/二进制分离；ANR仍本地实验、非公开分发许可。
-6. 合main前存档并检查原施工树保持；整理可安全退休的已合分支，保护脏树与独有数据。交付两完整便携包/源码/摘要/启动入口，ZIP逐文件核验、最小PATH解压冷启动。记录实际失败、未验项及产物路径。
+1. Review threads/resources/shutdown, GOP and memory limits, audio/video timeline, encoding/save errors and UI persistence; fix actual defects and make necessary regressions.
+2. The official numerical version, display version, and PE are all 2.1.6/2.1.6/2.1.6.0; single Agent, concurrency 2, build ≤900s, each test ≤300s.
+3. CPU/QtQuick, refined optical flow GPU and time-consuming, full effect elimination return; real program playback/recording coexistence, F9/game shortcut key, setting save/restart, audio track mixing and independence, turn off silence/disconnect recovery, cut source/size/pause/seek, save concurrency/failure and exit.
+4. Independent decoding and saving results verify IDR beginning, frame and PTS, audio track/sync, subtitle metadata boundaries and HDR; synthetic microphone testing and real device acceptance are reported separately.
+5. The current build shader is synchronized and checked SHA by SHA. The released 2.1.5 immutable ZIP is used as the NVIDIA/AMD running donor, with source code/binary separation; ANR is still a local experiment and has a non-public distribution license.
+6. Archive and check the original construction tree before merging main; organize merged branches that can be safely retired to protect dirty trees and unique data. Delivery of two complete portable packages/source code/summary/startup portal, ZIP file-by-file verification, minimum PATH decompression and cold start. Record actual failures, untested items, and product paths.
 
-本轮所有新产物位于E:/项目/Veyra/{build,tests,logs,reports,tmp,archives,test-packages,verify}/codex-build-2.1.6-20261113。最终事实以执行记录和reports同任务FINAL.json为准。
+All new products in this round are located in E:/项目/Veyra/{build,tests,logs,reports,tmp,archives,test-packages,verify}/codex-build-2.1.6-20261113. The final facts are subject to the execution records and reports of the same task FINAL.json.

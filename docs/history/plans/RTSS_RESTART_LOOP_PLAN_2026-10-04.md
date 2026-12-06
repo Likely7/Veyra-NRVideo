@@ -1,55 +1,55 @@
-# RTSS 未启动误提示与兼容重启循环修复
+# RTSS not started error message and compatible restart loop repair
 
-## 现场证据与开工存档
+## field evidence and construction filing
 
-用户在已发布 NVIDIA 2.0.3 本地包反馈：没有开启小飞机，弹出要求兼容重启的对话框；重启后仍反复弹出。三份用户日志均显示启动时 `running=false injected=false compat=auto`，约两秒后 RTSSHooks64.dll 注入并建议重启。用户最后手动把 overlayCompat 改为 off，不能修改或重置这份配置来制造通过。
+Feedback from users on the released NVIDIA 2.0.3 local package: The miniplane was not turned on, and a dialog box asking for a compatible restart popped up; it still popped up repeatedly after restarting. All three user logs show that on startup `running=false injected=false compat=auto`, after about two seconds RTSSHooks64.dll is injected and a restart is recommended. The user finally manually changes overlayCompat to off, and cannot modify or reset this configuration to pass.
 
-本机发现 `E:/项目/Veyra/deps/rtss-overlay-20261002/RTSSHooksLoader64.exe /i`，PID 13316、父 PID 11020、启动时间 2026-10-04 11:31:40 +08:00。父 PID 与上一轮 `logs/release-2.0.3-20261004/rtss-test-pid.txt` 完全一致，主 RTSS 已退出，子加载器仍在注入。这是 Agent 上轮测试收尾遗漏，不是用户开了小飞机。
+local discovery `E:/项目/Veyra/deps/rtss-overlay-20261002/RTSSHooksLoader64.exe /i`, PID 13316, parent PID 11020, startup time 2026-10-04 11:31:40 +08:00. Parent PID and previous round `logs/release-2.0.3-20261004/rtss-test-pid.txt` Exactly the same, the main RTSS has exited and the subloader is still injecting. This is an omission at the end of the last round of testing of Agent, not the user flying a small plane.
 
-独立 profile 运行已发布原 EXE 的 `baseline-orphan` 实际复现同样日志，exit 0。开工主线/源码基线 354b1c6e39ba0f62b2e6aac4c161f682dea9c2ff，分支 `codex/rtss-restart-loop-20261004`，标签 `checkpoint/pre-rtss-restart-loop-20261004`。全引用 bundle 已 verify，SHA256 `08679242174753dbf6f367f3dfe2cd85b0a8981180d6597767e0b2ea9a491dd2`。原现场日志和状态在 `E:/项目/Veyra/archives/rtss-restart-loop-20261004/`。
+Standalone profile runs the original published EXE `baseline-orphan` Actually reproduce the same log, exit 0. Start mainline/source code baseline 354b1c6e39ba0f62b2e6aac4c161f682dea9c2ff, branch `codex/rtss-restart-loop-20261004`,Label `checkpoint/pre-rtss-restart-loop-20261004`. Full reference bundle verified, SHA256 `08679242174753dbf6f367f3dfe2cd85b0a8981180d6597767e0b2ea9a491dd2`. The original field log and status are in `E:/项目/Veyra/archives/rtss-restart-loop-20261004/`. 
 
-## 最小修复范围
+## Minimum repair scope
 
-1. 记录并停止本轮查明的 Agent 自有残留加载器，只按已核验 PID/绝对路径/父 PID/创建时间处理，不停用户的监控程序。验证没有 RTSS 后原发布 EXE 正常运行且不再触发此提示。
-2. 区分 RTSS 活跃服务器和仅加载钩子。启动与晚到检测统一以活跃服务器为自动兼容/弹窗依据；只有模块存在不推断“小飞机已启动”。保留实际模块路径和状态日志，GPU UI 保持已有的进程内 OSD 关闭策略。
-   - 原用户安装测试 installed-matrix-v1 暴露 force terminate 后共享内存仍为有效 signature、但无 RTSS/加载器进程的真实反例。仅共享内存签名不足以证明运行；补充 RTSS.exe 存活检查，并在该残留 mapping 下回测。原配置已在失败后逐字节恢复。
-3. 兼容重启携带一次性、专用途径的 software UI 参数，避免服务器检测时序或启动退出造成反复重启。普通设置重启不强制 RTSS 模式，off/显式 RHI/OBS 的用户选择仍适用，不永久改用户设置。
-4. 修正提示措辞，不断言小飞机主程序刚刚启动；独立 profile 验证未启动、孤立钩子、真实 RTSS 启动/晚到、off、设置重启、接受兼容重启及第二进程渲染方式。真实视频/软件背景做针对性回归。测试清理包括 owned RTSS 的子加载器，验证无遗留。
+1. Record and stop the Agent's own residual loader identified in this round, and only process it according to the verified PID/absolute path/parent PID/creation time, without stopping the user's monitoring program. After verifying that without RTSS the original release EXE runs normally and no longer triggers this prompt.
+2. Differentiate between RTSS active servers and load-only hooks. Startup and late arrival detection are unified based on the active server as the basis for automatic compatibility/pop-up windows; as long as the module exists, it will not be inferred that "the small plane has started". Actual module paths and status logs are retained, and the GPU UI maintains the existing in-process OSD shutdown policy.
+   - The original user installation test installed-matrix-v1 exposed a real counterexample that the shared memory is still a valid signature after force terminate, but there is no RTSS/loader process. The shared memory signature alone is not enough to prove running; supplement RTSS.exe survival check and backtest under this residual mapping. The original configuration has been restored byte by byte after failure.
+3. Restart-compatible software UI parameters carry one-time, dedicated paths to avoid repeated restarts caused by server detection timing or startup and exit. Restarting with normal settings does not force RTSS mode, the user selection of off/explicit RHI/OBS still applies, and user settings are not permanently changed.
+4. Correct the wording of the prompt to not assert that the main program of the small aircraft has just been started; independent profile verification is not started, isolated hooks, real RTSS start/late arrival, off, set restart, accept compatible restart and second process rendering mode. Targeted regression of real video/software background. Test cleanup includes subloaders owned by RTSS, verifying no legacy.
 
-必要改动限 `apps/veyra-qml/main.cpp`、RTSS 检测/重启桥接与 QML 对话框、翻译和定向验收脚本/文档。增强/音频/串流/颜色/运行库均保持。最新现场问题授权覆盖对应历史 UI 冻结，未授权新 merge/push/Release/关机；HDR PR 仍暂缓。桌面旧工作树、用户配置、已发布压缩包及其 manifest 不改。
+Necessary change limit `apps/veyra-qml/main.cpp`, RTSS detection/restart bridging with QML dialogs, translations and directed acceptance scripts/documents. Enhance/Audio/Streaming/Color/Runtime are all maintained. The latest field issue authorization overwrite corresponding historical UI is frozen, new merge/push/Release/shutdown is not authorized; HDR PR is still on hold. The old desktop working tree, user configuration, published compressed packages and their manifests remain unchanged.
 
-所有新构建/测试/日志/临时/本地修复交付产物在 `E:/项目/Veyra/{build,tests,logs,tmp,test-packages,archives}/rtss-restart-loop-20261004`，单测试进程最多 300 秒、构建最多 900 秒，TEMP/TMP 仅子进程。仅提供本地可验证修复，远端发布另按当前用户指令。
+All new build/test/log/temporary/local fix deliverables in `E:/项目/Veyra/{build,tests,logs,tmp,test-packages,archives}/rtss-restart-loop-20261004`, single test process up to 300 seconds, build up to 900 seconds, TEMP/TMP subprocess only. Only local verifiable fixes are provided, remote release is subject to current user instructions.
 
-## 验收要求
+## Acceptance requirements
 
-- 原发布包现场复现留证；停自有残留后原包不再误提示；孤立钩子在修复版中不要求重启。
-- 真实 RTSS 自动兼容仍生效、透明背景不回归；晚到情况下仅一次建议，接受后实际第二进程为软件 UI 且不再弹窗。
-- 无 RTSS / off / 显式渲染器 / OBS / 普通重启保持各自行为；导出期间不能重启。
-- 构建成功；记录实际命令、退出码、原生日志、用户目录/源码/Runtime 隔离与本轮自启进程零遗留。
-- 测试过程不篡改 proprietary DLL 或永久关闭系统 RTSS、不把“未弹窗”冒充全部监控软件兼容。
+- The original released package field reappears and keeps a certificate; the original package no longer prompts incorrectly after stopping the remaining residue; the orphan hook does not require restarting in the repaired version.
+- The real RTSS automatic compatibility is still in effect, and the transparent background will not return; if it is late, it is only recommended once. After acceptance, the actual second process is the software UI and no pop-ups will occur.
+- No RTSS / off / explicit renderer / OBS / normal restart maintains respective behavior; cannot restart during export.
+- The build is successful; the actual command, exit code, native log, user directory/source code/Runtime isolation and zero legacy of this round of self-starting process are recorded.
+- The testing process does not tamper with the proprietary DLL or permanently close the system RTSS, nor pretend that "no pop-up windows" are compatible with all monitoring software.
 
-## 用户追加真实安装测试
+## User adds real installation test
 
-用户提供 `E:/App/RivaTuner Statistics Server/` 并要求“真实启动，并且多设置几个参数”。直接运行该目录的 RTSS.exe/加载器，按官方随附 SDK 的 Profile API 设置 Veyra 专属测试 profile，包含检测级别、OSD 开关/缩放/位置/颜色/阴影与帧率限制；不改变全局检测和启动设置。写入前存档现有 Profiles 文件，收尾恢复逐字节并清除本轮创建的 Veyra profile，只停止本轮启动的已核验进程及其加载器。
+User provided `E:/App/RivaTuner Statistics Server/` And asked to "real start and set a few more parameters." Directly run the RTSS.exe/loader in this directory, and set the Veyra-specific test profile according to the Profile API of the official accompanying SDK, including detection level, OSD switch/zoom/position/color/shadow and frame rate limits; the global detection and startup settings will not be changed. Archive existing Profiles files before writing, restore byte-by-byte at the end and clear the Veyra profiles created in this round, and only stop the verified processes and their loaders started in this round.
 
-同时在本地修复候选/独立用户目录里实际播放测试视频，切换 NR 参数、RTX 4K 超分、DLSS/XeSS/FSR/VFG 的倍率与质量、暂停/seek、窗口/全屏/页面，使用官方共享内存的独立 OSD 槽投放真实屏显文字，并保留帧进展、实际后端、原生截图和故障日志。每个 GUI 测试 ≤300 秒。
+At the same time, actually play the test video in the local repair candidate/independent user directory, switch NR parameters, RTX 4K super resolution, DLSS/XeSS/FSR/VFG magnification and quality, pause/seek, window/full screen/page, use the independent OSD slot of the official shared memory to place real screen text, and retain frame progress, actual backend, native screenshots and fault logs. ≤300 seconds per GUI test.
 
-版本记录纠正：本轮读出用户安装和之前测试目录 RTSS.exe 的 FileVersion/ProductVersion 都为 `7.3.5.28314`、SHA256 `84E6E439D313DCEE0BA9549D8248D3923D9DE6805D0380BE5EAB337446856736`。此前文档写 RTSS 7.3.7 没有对应二进制证据，应改为 7.3.5.28314；不能因为目录/下载说明便宣称另一版本通过。RTSSHooks64.dll 为 `68C496DEA7DED5B8766092F0159F4E9BA3947DF0829F594EB6981D2B06352AD5`。
+Version record correction: The FileVersion/ProductVersion of RTSS.exe in the current round of user installation and previous test directory are both read. `7.3.5.28314`, SHA256 `84E6E439D313DCEE0BA9549D8248D3923D9DE6805D0380BE5EAB337446856736`. The previous document stated that RTSS 7.3.7 does not have corresponding binary evidence and should be changed to 7.3.5.28314; another version cannot be declared to be passed just because of the directory/download description. RTSSHooks64.dll is `68C496DEA7DED5B8766092F0159F4E9BA3947DF0829F594EB6981D2B06352AD5`. 
 
-## 最终真实验收（2026-10-04）
+## Final real experiment accepted (2026-10-04)
 
-最终 build-v3.log 成功，EXE SHA256 d4ab803562641ef16d7b917b4b27db51b7b379ebb7ea975d47d6b472598bf994，17,342,976 bytes。实际用户安装版 7.3.5.28314；installed-matrix-v3 11启动/重启项通过，installed-stress-v4三套RTSS Profile API配置×11效果/操作=33项通过，installed-transport-v1先验证异步seek/全屏恢复。
+The final build-v3.log was successful, EXE SHA256 d4ab803562641ef16d7b917b4b27db51b7b379ebb7ea975d47d6b472598bf994, 17,342,976 bytes. Actual user installed version 7.3.5.28314; installed-matrix-v3 11 startup/restart items passed, installed-stress-v4 three sets of RTSS Profile API configurations × 11 effects/operations = 33 items passed, installed-transport-v1 first verified asynchronous seek/full-screen recovery.
 
-| RTSS配置 | 实际参数 | 结果 |
+| RTSS configuration | actual parameters | result |
 |---|---|---|
-| low-osd | 检测1，OSD开，2倍，(16,16)，橙，背景开，统计开，不限帧 | 11/11；真实视频截图+RTSS计数/颜色/坐标/缩放一致 |
-| high-large-osd | 检测3，OSD开，3倍，(24,24)，绿，背景关，统计开，不限帧 | 11/11；实际大OSD截图与原生统计一致 |
-| medium-osd-off-cap60 | 检测2，OSD关，1倍，(48,32)，背景开，统计关，限60 | 11/11；视频截图无测试OSD，限制属性读回60 |
+| low-osd | Detection 1, OSD on, 2 times, (16,16), orange, background on, statistics on, no frame limit | 11/11; Real video screenshots + RTSS count/color/coordinates/zoom consistent |
+| high-large-osd | Detection 3, OSD on, 3 times, (24,24), green, background off, statistics on, no frame limit | 11/11; The actual large OSD screenshot is consistent with the native statistics |
+| medium-osd-off-cap60 | Detection 2, OSD off, 1 times, (48,32), background on, statistics off, limited to 60 | 11/11; There is no test OSD in the video screenshot, and the restricted attribute is read back to 60 |
 
-每套含基础、NR四参数、NR+最高RTX4K、NR+RTX+DLSS2、DLSS6、XeSS4、FSR3.1 2、VFG2Low/4Medium/8High、NR resize/暂停/seek2s/全屏/退窗。33视频与33UI截图，软件背景alpha255，进度和实际active后端核验；最终3个GUI约80秒，日志无ERROR/FATAL，无第二次重启提示或设备移除。
+Each set contains basic, NR four parameters, NR+up to RTX4K, NR+RTX+DLSS2, DLSS6, XeSS4, FSR3.1 2, VFG2Low/4Medium/8High, NR resize/pause/seek2s/full screen/exit window. 33 video and 33UI screenshots, software background alpha255, progress and actual active backend verification; the final 3 GUIs take about 80 seconds, no ERROR/FATAL in the log, no second restart prompt or device removal.
 
-失败记录保留：matrix-v1 Win740普通用户启动修正；installed-matrix-v1共享内存残留反例；stress-v1 seek调用名/手算字段偏移、v2 PNG写入读取竞争、v3 NR冷初始化期间固定时间断言，分别修正测试脚本而非放宽实际状态断言。v4使用真实SDK编译offsetof，异步操作等待已呈现2秒目标帧/真正全屏/窗口恢复。不能把失败轮内的QML PASS计作通过。
+Failure record retention: matrix-v1 Win740 normal user startup correction; installed-matrix-v1 shared memory residual counterexample; stress-v1 seek call name/hand-calculated field offset, v2 PNG write read competition, v3 NR fixed time assertion during cold initialization, respectively correct the test script instead of relaxing the actual state assertion. v4 uses the real SDK to compile offsetof, and the asynchronous operation waits for the target frame to be rendered for 2 seconds/true full screen/window recovery. QML PASS in the failed round cannot be counted as passed.
 
-本机RTX5070/616.56：VFG8High 2K30有实时调度降档，瞬时提交约30–31fps；VFG4在限60时也降档。软件稳定短测不代表稳定240fps、实屏刷新率/延迟、全部驱动或画质。未新增OBS捕获、AMD或Xbox实机测试。
+Native RTX5070/616.56: VFG8High 2K30 has real-time scheduling downshifting, delivering about 30–31fps instantaneously; VFG4 also downshifts when limited to 60. The short test of software stability does not mean stable 240fps, real screen refresh rate/latency, all drivers or image quality. There is no new OBS capture, AMD or Xbox actual machine testing.
 
-RTSS Config/Global逐字节恢复，SHA256 46e3258195f5784f99f152dfe7e1405f614d7b42f6609d95993cc19396b1ac83 / 1e44c57669402f4c49e519c8322613170b72f3ddd519f8f1a495d9cc828ee7ca，测试profile删除，主RTSS和加载器零遗留。最初现场配置为off，但原包在12:44–12:45又运行两次并切为auto；保留当前值，不能回写最初off。主日志增加4359字节，最初2341字节前缀完整且三份原日志已完整存档，其余两日志byte-identical。最终本地完整NVIDIA包/源码/manifest已由rtss-restart-deliver.py生成并独立审计通过：1537载荷、95PE、48运行组件，产品commit c9d946e；索引在test-packages/task/DELIVERY.json。仅本地，不公开发布。
+RTSS Config/Global byte-by-byte recovery, SHA256 46e3258195f5784f99f152dfe7e1405f614d7b42f6609d95993cc19396b1ac83/ 1e44c57669402f4c49e519c8322613170b72f3ddd519f8f1a495d9cc828ee7ca, test profile deleted, main RTSS and loader zero legacy. Initially field was configured as off, but the original package was run twice more at 12:44–12:45 and switched to auto; the current value is retained and the original off cannot be written back. The main log has increased by 4359 bytes. The initial 2341 bytes are prefixed and three original logs have been fully archived. The remaining two logs are byte-identical. The final complete local NVIDIA package/source code/manifest has been generated by rtss-restart-deliver.py and independently audited and passed: 1537 payloads, 95PE, 48 running components, product commit c9d946e; indexed in test-packages/task/DELIVERY.json. Local only, not publicly released.

@@ -1,37 +1,37 @@
-# 全效果剔除与独立 NR 节点
+# Full effect culling and independent NR nodes
 
-用户要求暂缓构建和打包，先完成代码。基线 37f13a0 含已完成的 Patreon 入口修改。Patreon Qt Quick 175/0/0、界面合同和多语言检查已通过，实际窗口检查尚未执行。
+Users requested that building and packaging be put on hold to complete the code first. Baseline 37f13a0 contains completed Patreon entry modifications. Patreon Qt Quick 175/0/0, interface contract and multilingual checks passed, actual window check not yet performed.
 
-## 本轮范围
+## Scope of this round
 
-- 新增全效果剔除，矩形、圆形/椭圆、羽化。用户明确选择补帧也排除，遮罩内部保持原始源帧节奏。
-- 恢复节点模式的 NR 保护区域，停止添加菜单、验证和存储迁移主动删除它。
-- 输出稳定器作为可独立添加、启停和保存的节点，继续调用现有 NR Hold 实现。
-- 现有 NR 列表设置和旧配置保持可读取，新增字段按版本保存，断流、seek、resize、暂停恢复清空时域状态。
-- 实时、文件、截图和导出共享遮罩数据和 GPU 合成。图内生成帧以该时间段的原始 A 帧填回遮罩，真实 B 帧填回原始 B。XeSS 在呈现器中生成，需用其 UI 纹理通路保证遮罩图层不参与插帧。
-- 当前按用户要求进行源码和静态检查，编译、GPU 和实际窗口验收另记实际结果。
+- Added full effect culling, rectangle, circle/ellipse, and feathering. Explicit user selection of frame generation is also excluded, and the original source frame rhythm is retained internally within the mask.
+- Restore NR protection area for node mode, stop adding menu, validation and storage migration from actively removing it.
+- The output stabilizer continues to call the existing NR Hold implementation as a node that can be added, started, stopped, and saved independently.
+- Existing NR list settings and old configurations remain readable, new fields are saved according to versions, and time domain status is cleared when disconnection, seek, resize, and pause are resumed.
+- Share matte data and GPU compositing in real time, files, screenshots and exports. The generated frame in the picture fills in the mask with the original A frame of this time period, and fills in the original B with the real B frame. XeSS is generated in the renderer and needs to use its UI texture pass to ensure that the mask layer does not participate in frame interpolation.
+- Currently, source code and static inspection are carried out according to user requirements, and actual results for compilation, GPU and actual window acceptance are recorded separately.
 
-## 实现
+## accomplish
 
-- 分支 `codex/effect-exclusion-nodes-20261111`，保留基线中的 Patreon 修改；未合并 main、推送或替换正式程序。
-- 列表新增“全效果剔除”；节点提供独立“全效果剔除”“NR 保护区域”“NR 输出稳定器”。两种遮罩共用 MaskEditor，最多四个矩形/圆形/椭圆区域和 0–64 输出像素羽化，沿用原有旋转、缩放、平移坐标映射。
-- 图内 DLSS/FSR/VFG 生成帧填回原始 A，真实 B 填回原始 B。未遮罩的增强历史单独保留；重置时只引用已初始化的当前原始帧。XeSS 使用现有 SDK 的 UI 合成接口，提供 UI 和 HUD-less 纹理；HDR10 两位 alpha 的 SDK 修正与时间相位须实际验收。
-- 原始画面仍经过输入颜色解码、普通尺寸适配和显示转换；窗口几何、显示校准照常执行，不是原文件字节复制。NVIDIA App 等应用外驱动插帧不在软件控制范围内。
-- 默认关闭，不分配遮罩纹理。开启增加有界 GPU 纹理和合成工作，纳入显存预算；不增加未来帧窗口、像素回读或逐帧 CPU 等待，不套用尚未验收的预热/异步计算组合。
-- NR 保护不再被节点验证、添加菜单、模式切换、预设载入主动删除。稳定器调用现有 NR Hold，参数、启停、连线独立保存。NR 推理复用的原有列表模式准入限制保持。
-- NR 关闭时稳定器不创建/读取无有效内容的残差历史；切模式、切预设、删除节点等结构变化取消尚未提交的绘制，避免画进另一个文档或重新创建已删除节点。
-- 库版本 21、会话 16 使用 `.output-controls` 旁文件，保留旧文件；删除新节点后的编辑仍存该旁文件，避免重启读回旧状态。平面预设 37 保存新遮罩及两类遮罩的椭圆，导出 worker 协议升级到 15。
-- 参数更新使用各自信号，滑条不触发整张节点图刷新，保留模型绑定。补充恢复节点、非法参数、保存/删除/重启、未连线参数等 C++ 用例，尚未执行。
+- branch `codex/effect-exclusion-nodes-20261111`, Patreon modifications from the baseline are retained; main is not merged, pushed, or replaced in the official program.
+- "Full Effect Culling" is added to the list; the node provides independent "Full Effect Culling", "NR Protection Area" and "NR Output Stabilizer". Both masks share the MaskEditor, with up to four rectangular/circular/elliptical areas and 0–64 output pixel feathering, using the original rotation, scaling, and translation coordinate mapping.
+- In the figure, the DLSS/FSR/VFG generated frame fills back the original A, and the real B fills back the original B. The unmasked enhancement history is kept separately; only the current raw frame that was initialized is referenced on reset. XeSS uses the UI synthesis interface of the existing SDK to provide UI and HUD-less textures; the SDK correction and time phase of HDR10 two-digit alpha must be actually accepted.
+- The original picture still undergoes input color decoding, normal size adaptation and display conversion; window geometry and display calibration are performed as usual, not a byte copy of the original file. The frame interpolation of external drivers such as NVIDIA App is not within the scope of software control.
+- Off by default, no mask texture is assigned. Enable the addition of bounded GPU texturing and compositing work and incorporate it into the video memory budget; do not increase future frame windows, pixel readbacks, or frame-by-frame CPU waits, and do not apply unaccepted warm-up/asynchronous calculation combinations.
+- NR protection is no longer actively deleted by node verification, adding menus, mode switching, and preset loading. The stabilizer calls the existing NR Hold, and the parameters, start and stop, and connections are saved independently. The original list mode admission restrictions for NR inference reuse are maintained.
+- When NR is turned off, the stabilizer does not create/read residual history without valid content; structural changes such as switching modes, switching presets, and deleting nodes cancel uncommitted drawing to avoid drawing into another document or re-creating deleted nodes.
+- Library version 21, session 16 used `.output-controls` Next file, keep the old file; edits after deleting the new node will still save the side file to avoid restarting and reading back the old state. Plane preset 37 saves the new mask and the ellipse of the two types of masks, and the export worker protocol is upgraded to 15.
+- Parameter updates use their own signals, and the slider does not trigger a refresh of the entire node graph, retaining model binding. Supplemented C++ use cases such as recovery nodes, illegal parameters, save/delete/restart, unconnected parameters, etc., which have not been implemented yet.
 
-## 本轮验证
+## This round of verification
 
-- `python -B E:/项目/Veyra/reports/codex-effect-exclusion-nodes-20261111/check_syntax.py`：使用现有 Ninja 编译参数，MSVC `/Zs` 检查 18 个改动的 C++ 翻译单元，全部通过；不产生 OBJ 或链接程序。
-- Qt 6.8.3 `qmltestrunner -input tests/qml/quick/tst_mask_editor.qml -import qml`，离屏软件后端：6 passed、0 failed、0 skipped。验证绘制按钮路由、稀疏存储区域删除、羽化外部更新/切换不丢绑定、320px 面板按钮可达。模拟桥接，不代表真实引擎运行。
-- 三个修改的 QML 文件经 `qmllint` 未发现语法错误；仍有动态上下文、组件外访问等警告，不能称警告清零。
-- DXC `-T cs_6_0 -E main -Fo NUL shaders/EffectExclusion.hlsl`、`-T ps_6_0 -E psMain -Fo NUL shaders/PresentBlit.hlsl` 通过。输出丢弃，构建目录着色器未更新。
-- `python -B scripts/i18n/extract.py --check`：2812 条，三语言缺失均 0、占位符错误 0。`git diff --check` 通过。
-- 首轮修正 QML `state` 属性冲突、WRL 重载取址、HLSL `linear` 保留字、重置引用历史、旁文件路径叠加、滑条模型绑定与整图刷新。最初 DXC 不支持 `-fsyntax-only`，改用输出丢弃的检查；失败日志保留。
+- `python -B E:/项目/Veyra/reports/codex-effect-exclusion-nodes-20261111/check_syntax.py`: Use existing Ninja compilation parameters, MSVC `/Zs` Checked 18 changed C++ translation units, all passed; no OBJs or linkers were generated.
+- Qt 6.8.3 `qmltestrunner -input tests/qml/quick/tst_mask_editor.qml -import qml`, off-screen software backend: 6 passed, 0 failed, 0 skipped. Verify drawing button routing, sparse storage area deletion, feathering external update/switching without losing binding, and 320px panel button reachability. Simulated bridging does not represent real engine operation.
+- Three modified QML files were `qmllint` No syntax errors were found; there are still warnings such as dynamic context and access outside the component, and the warnings cannot be cleared.
+- DXC `-T cs_6_0 -E main -Fo NUL shaders/EffectExclusion.hlsl`, `-T ps_6_0 -E psMain -Fo NUL shaders/PresentBlit.hlsl` pass. Output is discarded and build directory shaders are not updated.
+- `python -B scripts/i18n/extract.py --check`: 2812 entries, 0 missing and 0 placeholder errors in all three languages.`git diff --check` pass.
+- First round of revisions to QML `state` Attribute conflicts, WRL overloaded addressing, HLSL `linear` Reserved words, resetting reference history, overlaying side file paths, binding slider models, and refreshing the entire image. Initially DXC is not supported `-fsyntax-only`, use checks that output discarding instead; failure logs are retained.
 
-应用本体未重新构建、打包或启动。C++ 用例执行、实际采集/播放、各补帧后端遮罩帧节奏、HDR 羽化、seek/切源/旋转/缩放、图片/视频导出和显存压力须下一次构建验收，不能宣称无 bug。
+The application itself has not been rebuilt, packaged or launched. C++ use case execution, actual capture/playback, back-end mask frame rhythm of each frame generation, HDR feathering, seek/cut source/rotation/zoom, image/video export and video memory pressure must be accepted by the next build, and cannot be claimed to be bug-free.
 
-证据分别在 `E:/项目/Veyra/reports/codex-effect-exclusion-nodes-20261111`、`E:/项目/Veyra/logs/codex-effect-exclusion-nodes-20261111`，响应文件在同任务 `tmp`。真实配置、驱动、模型和运行库未修改。
+The evidence is in `E:/项目/Veyra/reports/codex-effect-exclusion-nodes-20261111`, `E:/项目/Veyra/logs/codex-effect-exclusion-nodes-20261111`, the response file is in the same task `tmp`. The real configuration, driver, model and runtime library are not modified.

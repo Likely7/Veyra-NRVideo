@@ -1,64 +1,64 @@
-# 补帧＋源时间戳闪黑：当前证据与现场诊断
+# frame generation + source timestamp flash black: current evidence and field diagnosis
 
-**整幅黑闪已由录像确认；根因尚未锁定，未提交产品修复。** 不应由60→30有效推断PTS错误，也不能由FPS或NGX/Present成功推断像素正常。
+**The entire black flash has been confirmed by video; the root cause has not been locked and product repair has not been submitted. ** PTS errors should not be validly inferred from 60→30, nor pixel normal should be successfully inferred from FPS or NGX/Present.
 
-## 原始证据
+## original evidence
 
-`veyra-qml(41).log` 为42,664,677字节、141,315行，SHA256 `4714f8ee048f12965bd8ccd8c546191c5659cc7d40f40702d816faf670bd7d96`。手机录像 `ebdc538711ace23c8edc69cc11a57bfc.mp4` 为612,092字节、720×1280/30fps/146帧，SHA256 `9481aaddfe254ad46e8c8a53caf650b9702c4841f7af4846bff5771c09ad5ee6`。
+`veyra-qml(41).log` 42,664,677 bytes, 141,315 lines, SHA256 `4714f8ee048f12965bd8ccd8c546191c5659cc7d40f40702d816faf670bd7d96`. Mobile phone video `ebdc538711ace23c8edc69cc11a57bfc.mp4` 612,092 bytes, 720×1280/30fps/146 frames, SHA256 `9481aaddfe254ad46e8c8a53caf650b9702c4841f7af4846bff5771c09ad5ee6`. 
 
-录像第104帧（约3.467秒）和129帧（4.300秒）屏幕接近全黑，邻帧恢复；黑帧画面ROI平均码值分别约1.97/255、2.09/255，周围正常画面约89–92/255。不是局部运动残影。每次只占一张手机录像帧，不据此声称屏幕黑了33ms。视频创建时间06:24:11Z附近应用使用DLSS 2X/transport并有全屏切换，但手机和电脑时钟未校准，不能硬对齐两个事件。
+The screen is almost completely black at frame 104 (about 3.467 seconds) and frame 129 (4.300 seconds) of the video, and the adjacent frames are restored; the average ROI code value of the black frame picture is about 1.97/255 and 2.09/255 respectively, and the surrounding normal picture is about 89-92/255. It's not a local motion afterimage. Each time it only occupies one mobile phone video frame, it is not claimed that the screen was black for 33ms. Video creation time 06:24:11Z Nearby app uses DLSS 2X/transport and has full screen switching, but the phone and computer clocks are not calibrated and cannot hard align the two events.
 
-现场日志：RTX5090/32GB、驱动617.42、Magewell Pro Capture HDMI4K+、3840×2160/P010/PQ/约59.94fps，LG TV SSCR2约143.988Hz。存在DLSS、VFG、XeSS切换，不能把全部时段归给VFG。光流常为AMD FidelityFX，NR常为两层1080p、NVIDIA原版。
+field log: RTX5090/32GB, driver 617.42, Magewell Pro Capture HDMI4K+, 3840×2160/P010/PQ/about 59.94fps, LG TV SSCR2 about 143.988Hz. There are DLSS, VFG, and XeSS switching, and all time periods cannot be assigned to VFG. Optical flow is usually AMD FidelityFX, and NR is usually two-layer 1080p, NVIDIA original version.
 
-## 日志和代码核对
+## Log and code verification
 
-- 18条ERROR为17次QML几何操作失败和1次配置保存失败；没有NGX/FG/Present/device-lost错误。错误和黑闪的关联没有被证实。
-- 最后DLSS/transport稳定段约927秒、924个FPS样本，中位源60/提交120。55399个有效FG、invalid=0/providerDisabled=0；存在72次新增生成前跳过、11次过期等，不是“完全没有丢帧”。只有一次场景边界以及开段设置重建，没有反复reset证据。这些计数没有包含逐帧像素。
-- 60→30保留真实PTS并减半源工作量、扩大每对帧处理窗口。它缓解故障不能单独证明源PTS有错。
-- 核对有界作业、纹理奇偶复用、生成帧warmup/validity、producer/consumer fence、present slot和HDR生命周期；没有找到能够据现有日志定罪的资源竞争或“跳过生成帧就清黑”的路径。
-- 正式2.0.6→当前main的产品差异集中在VFG预算；未改DLSS/XeSS graph、VideoPresenter或PresentSink。当前没有版本二分证据证明哪个改动引入黑闪。
+- The 18 ERRORs are 17 QML geometry operation failures and 1 configuration save failure; there are no NGX/FG/Present/device-lost errors. The connection between the bug and Black Flash has not been confirmed.
+- The final DLSS/transport stable segment is about 927 seconds, 924 FPS samples, median source 60/submission 120. 55399 valid FG, invalid=0/providerDisabled=0; there are 72 new skips before generation, 11 expiration, etc., which is not "no dropped frames at all". There is only one reconstruction of the scene boundary and the opening section settings, and there is no evidence of repeated resets. These counts do not include frame-by-frame pixels.
+- 60→30 preserves the true PTS and halve the source workload and expands the processing window of each pair of frames. Its mitigation failure cannot alone prove that the source PTS is at fault.
+- Checked bounded operations, texture parity multiplexing, generated frame warmup/validity, producer/consumer fence, present slot and HDR life cycle; no resource contention or "skip generated frame and clear" path that could be determined based on existing logs was found.
+- Official 2.0.6 → The current main product differences focus on VFG budget; DLSS/XeSS graph, VideoPresenter or PresentSink have not been changed. There is currently no version-specific evidence of which change introduced Black Flash.
 
-## 实际本机验证
+## Actual native verification
 
-本机RTX5070/616.56；GUI日志显示本机显示器约320Hz，与现场5090/617.42/LG144Hz不同。原生诊断没有实卡输入，也没有HDR面板扫描验收。复用已构建`71723e0`产品库，只有外部VideoPresenter副本加入取样；确定非黑输入下，分布九点均非黑。样本统计不作为性能验收，诊断窗口、额外GPU拷贝、debug layer及过期策略会影响负载。
+Native RTX 5070/616.56; GUI logs show native monitor around 320Hz, different from field 5090/617.42/LG144Hz. Native diagnosis does not have real card input, nor does it have HDR panel scanning and acceptance. Reuse has been built`71723e0`In the product library, only the external VideoPresenter copy is added to the sample; under the determined non-black input, all nine points of the distribution are non-black. Sample statistics are not used as performance acceptance. Diagnostic windows, additional GPU copies, debug layers and expiration policies will affect the load.
 
-| 原生用例 | 原帧样本 | 生成帧样本 | 九点全黑 |
+| Native use cases | Original frame sample | Generate frame samples | All black at nine o'clock |
 | --- | ---: | ---: | ---: |
-| HDR4K、FG关 | 480 | 0 | 0 |
-| HDR4K、DLSS2X、NVOF、源60 | 794 | 673 | 0 |
-| HDR4K、DLSS2X、NVOF、隔帧30 | 294 | 293 | 0 |
-| HDR4K、DLSS2X、AMD光流、静止60 | 647 | 441 | 0 |
-| 同上＋两层Lecram NR1080 | 477 | 219 | 0 |
-| 同上＋两层NVIDIA原版NR1080 | 628 | 242 | 0 |
+| HDR4K, FG off | 480 | 0 | 0 |
+| HDR4K, DLSS2X, NVOF, Source 60 | 794 | 673 | 0 |
+| HDR4K, DLSS2X, NVOF, every frame 30 | 294 | 293 | 0 |
+| HDR4K, DLSS2X, AMD optical flow, still 60 | 647 | 441 | 0 |
+| Same as above + two layers of Lecram NR1080 | 477 | 219 | 0 |
+| Same as above + two layers of NVIDIA original NR1080 | 628 | 242 | 0 |
 
-六组均exit0、GPU错误0、运行组件前后SHA保持。早期两层用例用了枚举0（Lecram），没有冒充NVIDIA原版；修正为`NvidiaOriginal=3`后另做最后一组。初次缺少EXE旁shaders的初始化失败保留，不计通过。
+All six groups have exit 0, GPU error 0, and SHA maintained before and after running the component. The early two-layer use case used enumeration 0 (Lecram) and did not pretend to be the original NVIDIA version; corrected to`NvidiaOriginal=3`Then do the last set. If the initialization failure of the shaders next to the EXE is missing for the first time, it will be retained and will not be counted as passed.
 
-真实GUI最终诊断EXE SHA256 `4c38d320585ff545dac231910fe7f64b71a2930af5e164f6c40fb32fce9804a1`：
+Real GUI Final Diagnosis EXE SHA256 `4c38d320585ff545dac231910fe7f64b71a2930af5e164f6c40fb32fce9804a1`: 
 
-- GTA6原片＋NR1080＋VFG4，最终EXE/PowerShell入口取得203张原帧、608张生成帧，两处取样全非黑，正常退出。
-- DLSS2X/源60，已知黑场输入共480原帧/479生成帧，准确检测到13张黑原帧/12张黑生成帧，呈现输入与buffer一致，exit0、无ERROR。
-- 最终Windows PowerShell5.1入口/已知黑场＋VFG4：449原帧/1345生成帧，检测到13/36张黑帧，exit0、forcedStop=false；原配置源文件SHA保持，自动证据ZIP CRC通过且不含profile。
-- 首次PowerShell5.1入口取得像素但ExitCode为null，不记为退出码验收通过。保留原收据；保活Process.Handle后另做上述独立用例通过。QML测试注入第一次因CRLF匹配失败，尚未写文件/启动进程，保留失败记录后修正。
+- GTA6 original film + NR1080 + VFG4, the final EXE/PowerShell entry obtained 203 original frames and 608 generated frames. Both samples were not black and exited normally.
+- DLSS2X/source 60, the known black input is a total of 480 original frames/479 generated frames, and 13 black original frames/12 black generated frames are accurately detected. The presented input is consistent with the buffer, exit0, and no ERROR.
+- The final Windows PowerShell5.1 entrance/known black field + VFG4: 449 original frames/1345 generated frames, 13/36 black frames were detected, exit0, forcedStop=false; the original configuration source file SHA is maintained, the automatic evidence ZIP CRC passes and does not contain profile.
+- The first time the PowerShell 5.1 entrance obtains pixels but the ExitCode is null, it is not recorded as exit code acceptance. Keep the original receipt; keep Process.Handle alive and then pass the above independent use case. The QML test injection failed for the first time due to CRLF matching, and the file/process has not been written yet. The failure record is retained and corrected later.
 
-已知黑场是故意生成的测试素材，不是现场故障复现。最终取样器能检测黑图，仍不代表现场bug已修复。原生VFG/HDR全矩阵、XeSS内部生成帧、现场实卡/全屏/VRR/长稳未验。
+It is known that the black field is intentionally generated test material and is not a recurrence of the field fault. Finally, the sampler can detect black images, but it still does not mean that the field bug has been fixed. Native VFG/HDR full matrix, XeSS internally generated frames, field real card/full screen/VRR/long-term stability yet to be verified.
 
-## 现场诊断程序
+## field diagnostic program
 
-交付 `E:/项目/Veyra/test-packages/fg-source-flash-20261008/Veyra-2.0.6-black-flash-diagnostic.zip`，只追加命名不同的诊断EXE和入口；包含完整对应基础源码及诊断补充源码/许可证。没有新增或替换DLL/模型，不是正式修复版。
+deliver `E:/项目/Veyra/test-packages/fg-source-flash-20261008/Veyra-2.0.6-black-flash-diagnostic.zip`, only appending diagnostic EXEs and entries with different names; including complete corresponding basic source code and diagnostic supplementary source code/license. There are no new or replaced DLLs/models, and it is not an official repair version.
 
-1. 关闭现有播放器，将ZIP顶层文件放在原2.0.6 **NVIDIA**便携版根目录（与`veyra_qml_ui.exe`同级）。不覆盖原EXE。
-2. 双击`Start-Flash-Diagnostic.cmd`。启动器将当前链/界面配置复制到独立profile，只修改副本。
-3. 使用原采集源、同一补帧后端/倍率及“采用源时间戳”。在原来容易黑闪的静止场景复现15–20秒，看到黑闪后关闭诊断播放器。
-4. 程序最多90秒自动退出；取样最多10000次提交，120fps约83秒，高倍率更早到上限。需要正常关闭才会保存取样；将`logs/flash-diagnostic-时间.zip`交回分析。
+1. Close the existing player and place the ZIP top-level file in the original 2.0.6 **NVIDIA** portable version root directory (with`veyra_qml_ui.exe`same level). Does not overwrite the original EXE.
+2. double click`Start-Flash-Diagnostic.cmd`. The launcher copies the current chain/interface configuration to a separate profile and only modifies the copy.
+3. Use original capture source, same frame generation backend/scale and "take source timestamp". Replay the static scene that is prone to black flash for 15-20 seconds, and close the diagnostic player after seeing the black flash.
+4. The program will automatically exit in up to 90 seconds; the sampling can be submitted up to 10,000 times, about 83 seconds at 120fps, and the high magnification reaches the upper limit earlier. Normal shutdown is required before the sampling will be saved; the`logs/flash-diagnostic-time.zip`Return for analysis.
 
-每次在同一GPU呈现命令中采样9个位置，分别来自最终增强原帧/生成帧纹理和Draw后的buffer。CPU只在收尾fence完成后读取一次；约88MiB有界readback，不是持续增长的图像存储。CSV保留码值、帧ID、PTS、wall time、epoch/revision、buffer index、fence及Present结果，不包含整幅抓帧。正常电影黑场同样会被检测，需要与相邻原帧及现场时点区分。XeSS在代理swapchain内部生成的帧不在此probe覆盖范围。
+Each time, 9 positions are sampled in the same GPU rendering command, respectively from the final enhanced original frame/generated frame texture and the buffer after Draw. The CPU only reads once after the closing fence is completed; about 88MiB bounded readback, not a continuously growing image storage. CSV retains the code value, frame ID, PTS, wall time, epoch/revision, buffer index, fence and Present results, and does not include the entire captured frame. Normal movie black points will also be detected and need to be distinguished from adjacent original frames and field time points. Frames generated by XeSS inside the proxy swapchain are not covered by this probe.
 
-像素正常而屏幕黑闪只能把方向移到后续呈现/窗口/合成/驱动/显示，不能直接宣布电视或驱动有问题。取样会带来额外命令和屏障，现场阴性也不能彻底排除时序竞争。下一步唯一关键证据是**实际闪黑那次的双阶段像素及事件CSV**。
+If the pixels are normal but the screen flashes black, the direction can only be moved to subsequent rendering/window/compositing/driver/display. It cannot directly declare that there is a problem with the TV or driver. Sampling will bring additional commands and barriers, and field negation cannot completely eliminate timing competition. The only key piece of evidence for the next step is the dual-stage pixel and event CSV of the actual blackout.
 
-## 复现命令与保全
+## Recurrence orders and preservation
 
-外部脚本目录 `E:/项目/Veyra/reports/fg-source-flash-20261008`：`analyze-log.py`、`segment-log.py`、`analyze-video.py`，输出log/segmented/video分析JSON、亮度CSV与检视图片；`build-probe.py`、`run-probe.py`构建/运行原生诊断；`build-field.py`重链接实际GUI；`run-field.py`隔离GUI用例。实际编译/链接argv与产品库SHA见`logs/.../build-receipt.json`和`field-build/receipt.json`，每组实际参数/EXE SHA/退出码见对应`receipt.json`，汇总`reports/.../test-summary.json`。
+external script directory `E:/项目/Veyra/reports/fg-source-flash-20261008`: `analyze-log.py`, `segment-log.py`, `analyze-video.py`, output log/segmented/video analysis JSON, brightness CSV and view images;`build-probe.py`, `run-probe.py`Build/run native diagnostics;`build-field.py`Relink the actual GUI;`run-field.py`Isolate GUI use cases. See the actual compile/link argv with the product library SHA`logs/.../build-receipt.json`and`field-build/receipt.json`, for each set of actual parameters/EXE SHA/exit code, see the corresponding`receipt.json`, summary`reports/.../test-summary.json`. 
 
-原生末组实际命令：`python reports/.../run-probe.py hdr-dlss-amd-static-original-nr2 dlss transport hdr 2 20 3840 2160 amd static`。GUI末组用`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/diagnostics/start-fg-flash-diagnostic.ps1`并明确指定E盘共享app、private配置源、独立输出、15秒及已知黑场源；完整参数在收据/WORKLOG。
+The actual command of the native final group:`python reports/.../run-probe.py hdr-dlss-amd-static-original-nr2 dlss transport hdr 2 20 3840 2160 amd static`. For GUI final assembly`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/diagnostics/start-fg-flash-diagnostic.ps1`And clearly specify the E disk shared app, private configuration source, independent output, 15 seconds and known black field source; complete parameters are in receipt/WORKLOG.
 
-Phone视频解码使用本机FFmpeg8.1.1作离线检视，未替换产品带PS5补丁的FFmpeg9.0.1。全部GPU用例串行、无竞争/压力程序；没有改驱动、用户配置或其它工作树。main仍dbfceab，产品源码无改动，不合并/推送/发布/关机。保全和新增占用以本轮`preservation-check.json`、`delivery.json`及`storage.json`最终收据为准。
+Phone video decoding uses native FFmpeg8.1.1 for offline viewing, and does not replace the product's FFmpeg9.0.1 with PS5 patch. All GPU use cases are serial, no race/stress procedures; no driver, user configuration or other work-tree changes. Main is still dbfceab, the product source code has not been changed, and there is no merge/push/release/shutdown. Preservation and new occupation are based on this round`preservation-check.json`, `delivery.json`and`storage.json`The final receipt shall prevail.

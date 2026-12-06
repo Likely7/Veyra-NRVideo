@@ -103,7 +103,7 @@ Run from this worktree unless indicated otherwise. Each hardware run is serial,
 with a200s process timeout (below the300s single-test limit).
 
 ```powershell
-./scripts/build-isolated.ps1 -Root . -BuildDirectory 'E:/项目/Veyra/build/frame-pacing-20260918' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/frame-stall-repair-20260918' -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests,veyra,veyra_preview_geometry_tests,veyra_presentation_worker_tests,veyra_presentation_pacing_tests
+./scripts/build-isolated.ps1 -Root. -BuildDirectory 'E:/项目/Veyra/build/frame-pacing-20260918' -DependencyCache 'E:/项目/Veyra/build/frame-pacing-20260918/CMakeCache.txt' -TempDirectory 'E:/项目/Veyra/tmp/frame-stall-repair-20260918' -DisplayVersion 1.4.2beta -Targets veyra_capture_latency_tests,veyra,veyra_preview_geometry_tests,veyra_presentation_worker_tests,veyra_presentation_pacing_tests
 ./scripts/test-capture-version-comparison.ps1 -Build 'E:/项目/Veyra/build/frame-pacing-20260918' -Name xess2-final-resize40 -Backend xess -Multiplier 2 -Nr native -Resize -Seconds 40 -Output 'E:/项目/Veyra/tests/frame-stall-repair-20260918' -TempDirectory 'E:/项目/Veyra/tmp/frame-stall-repair-20260918'
 ./scripts/test-capture-version-comparison.ps1 -Build 'E:/项目/Veyra/build/frame-pacing-20260918' -Name dlss4-tail120 -Output 'E:/项目/Veyra/tests/frame-stall-repair-20260918' -TempDirectory 'E:/项目/Veyra/tmp/frame-stall-repair-20260918'
 ```
@@ -145,7 +145,7 @@ was not run; this is scoped preview acceptance, not a release certification.
 Analysis:
 
 ```powershell
-python scripts/acceptance/analyze-capture-version-comparison.py 'E:/项目/Veyra/tests/frame-stall-repair-20260918' xess2-drain-experiment40 xess2-retained40 xess2-final-resize40 dlss4-final120 dlss4-tail120 xess2-tail120 xess2-graph40 xess2-nr-trace10 xess4-final-resize40
+python scripts/acceptance/analyze-capture-version-comparison.py 'E:/项目/Veyra/tests/frame-stall-repair-20260918' xess2-graph40 xess2-nr-trace10 xess4-final-resize40
 ```
 
 `comparison.json` holds sampled statistics plus whole-run slow events separately.

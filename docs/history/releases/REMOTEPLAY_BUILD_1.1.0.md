@@ -1,4 +1,4 @@
-# Remote Play build and corresponding source / 串流构建与对应源码
+# Remote Play build and corresponding source / Streaming build and corresponding source code
 
 1.1.0 portable enables VEYRA_ENABLE_REMOTEPLAY. The default build without that option does not include PS5.
 

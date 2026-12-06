@@ -1,41 +1,41 @@
-# 2.0.1（2026-10-02）
+# 2.0.1 (2026-10-02)
 
-用户要求：修 8K 导出失败、再查 Xbox（"其他软件能串流上"）、看爆显存有没有抓到，修好发 2.0.1；README 不动；Release 正文保留 2.0.0 全部内容并加上这次的修复。2.0.0 当晚的原地更新包内容见 `docs/HOTFIX_2.0.0_2026-10-02.md`，2.0.1 全部包含。
+User requirements: Fix the 8K export failure, check Xbox again ("Other software can stream"), see if the video memory explosion is caught, fix it and release 2.0.1; README does not move; the Release text retains all the contents of 2.0.0 and adds this fix. 2.0.0 The content of the in-place update package that night is available here `docs/HOTFIX_2.0.0_2026-10-02.md`, 2.0.1 all included.
 
-## Codex 接管复核（当前）
+## Codex takeover review (current)
 
-当前授权要求日志 8/12 显存与日志 11 Xbox 修复后再发布。`8f42fd5` 的显存改动只做诊断/归因提示，未解决增长；Xbox null 异常也不能证明主机拒绝成功协商。已修 Xbox 正常空字段、未完成应答轮询、数字错误码与 nullable ICE，并去掉通用 UDP 归因；80 项协议/真实本地 WebRTC 检查通过，反馈者主机待确认。
+Current License Requirements Log 8/12 Video Memory and Log 11 Xbox will be fixed before release.`8f42fd5` The video memory changes only provide diagnostic/attribution prompts and do not resolve the growth; the Xbox null exception cannot prove that the host refuses to successfully negotiate. Xbox normal empty fields, incomplete response polling, numeric error codes and nullable ICE have been fixed, and universal UDP attribution has been removed; 80 protocols/real local WebRTC check passed, and the feedback host needs to be confirmed.
 
-显存原日志负数“released”实际代表增长；本机同样加载 `nvppex` 时仍稳定，模块加载不足以确认因果。新增应急保护：设置稳定后持续全屏增长就退回窗口继续原片源/增强，当前会话禁止再次全屏。补帧开/关故障注入已验，**不等于修复分配泄漏根因**。4K 文件与本机 1440p60 采集短测未复现，用户 5060 Ti 的 4K/225%/616.92 配置尚未验。详细证据、源码隔离与产物路径见 `FIELD_2.0.1_REPAIR_PLAN_2026-10-02.md`。当前先出候选，不发布、不把诊断冒充修复。
+The negative number "released" in the original log of the video memory actually represents growth; the machine is also loaded `nvppex` is still stable, module loading is not enough to confirm cause and effect. Added emergency protection: after the setting is stable and full-screen growth continues, the window will be returned to the original source/enhancement. The current session is prohibited from full-screen again. Frame generation on/off fault injection has been verified, **not equal to fixing the root cause of allocation leaks**. The short test of 4K files and native 1440p60 capture has not been reproduced, and the user's 4K/225%/616.92 configuration of 5060 Ti has not yet been verified. For detailed evidence, source code isolation and product paths, see `FIELD_2.0.1_REPAIR_PLAN_2026-10-02.md`. The current candidates are the first to be selected, and the diagnosis is not released or passed off as a repair.
 
-## Claude 阶段判断（保留历史，以接管复核为准）
+## Claude stage judgment (retain history, subject to takeover review)
 
-| 日志 | 结论 |
+| log | in conclusion |
 |---|---|
-| export-worker-8564（RTX 4070 Ti SUPER，8K 7680×3840，NR 原生，SF-v2） | 第 697 帧左右 GPU 挂起，nvlddmkm 153 / 0x887A0006。同机播放日志 qml(10) 在 8K + NR（内部 2560×1280）也挂过一次。和 4070S 的"社区 NR 在 Ada 上随机挂起"同类；1.4.4（另一个社区版）这位用户同一片子在 2091 帧挂。不是导出流程本身的错误 |
-| qml(10) 重置后 | 同进程 `NGX Init_with_ProjectID` 返回 0xBAD00001：设备重置后 NGX 不能在同一进程再起来 |
-| qml(12)（RTX 5060 Ti，采集 4K60） | vram-watch 抓到：只在全屏时涨（约 700 MiB/min，32~128 MiB 一块），退出全屏停止且不回落；重建交换链 0 MiB、重建处理链 −148~−225 MiB；第三方模块里有 `nvppex.dll`（NVIDIA App 画面插件），无 NvPresent64。本机 5070（进程里没有 nvppex）全屏两分钟 0 增长，未能复现 |
-| xbox qml(9)（2.0.0 原包） | SDP 应答解析在 null 字段上抛异常，真实拒绝原因丢失；我们的 offer 与 Greenlight 的传输、方向、通道、编解码顺序一致，会话参数相同。**根因未找到**，需要用 2.0.1 / 更新后的 2.0.0 的日志 |
+| export-worker-8564 (RTX 4070 Ti SUPER, 8K 7680×3840, NR native, SF-v2) | GPU hang around frame 697, nvlddmkm 153/0x887A0006. The same machine playback log qml(10) also failed once at 8K + NR (internal 2560×1280). It's the same type as 4070S's "Community NR hangs randomly on Ada"; in 1.4.4 (another community version) this user hung at frame 2091 for the same movie. It is not an error in the export process itself |
+| qml(10) after reset | same process `NGX Init_with_ProjectID` Return 0xBAD00001: NGX cannot start up again in the same process after device reset |
+| qml(12) (RTX 5060 Ti, capture 4K60) | vram-watch caught: only increased when full screen (about 700 MiB/min, 32~128 MiB per piece), stopped when exiting full screen and did not fall back; rebuild the exchange chain 0 MiB, rebuild the processing chain −148~−225 MiB; third-party modules have `nvppex.dll`(NVIDIA App screen plug-in), no NvPresent64. Native 5070 (no nvppex in the process) full screen for two minutes, 0 growth, cannot be reproduced |
+| xbox qml(9) (2.0.0 original package) | SDP response parsing throws an exception on the null field, and the real rejection reason is lost; the transmission, direction, channel, codec order of our offer and Greenlight are consistent, and the session parameters are the same. **Root cause not found**, you need to use the log of 2.0.1/updated 2.0.0 |
 
-## 改动
+## change
 
-- **导出跨设备重置续导**：`VideoExportJob` 在 GPU 被重置时不再整段失败：不让死设备排空，把已收到的编码包、音频写完并写索引，得到合法的分段文件，报告"从源时间 X 接着导"（取最后写入帧后半帧，不会因舍入多跳或重复一帧）；导出进程以退出码 4 结束。`ExportJobManager` 收到后保留分段、沿用同一个任务编号重新启动导出进程（最多 3 次续导、4 段）；最后一个进程完成自己那段后用 `joinExportSegments` 逐包复制拼接（按各段首帧源时间平移时间戳，丢弃接缝处不前进的包，要求轨道与视频参数集一致，否则保留各段并说明），成功后删除分段。取消会删除全部分段。共享内存版本 6→7。测试钩子 `VEYRA_TEST_EXPORT_REMOVE_DEVICE_AT=<帧>`（只在第一段进程生效，调用 `ID3D12Device5::RemoveDevice`）。
-- **爆显存**：检测到 `nvppex.dll` / `NvPresent64.dll` 时，看门狗不再做重建（现场证明释放不了、还会闪屏），提示到 NVIDIA App 为 Veyra 关闭 RTX HDR / 智能平滑运动 / 动态鲜艳度；`overlay-hooks` 记录 nvppex 何时注入。
-- **Xbox**：日志写出完整 offer / answer SDP（offer 不含候选地址），配合更新包里已修的空字段处理，下一份日志能看到主机的拒绝原因。
-- 版本 2.0.1（数据目录仍为 `user-data-2.0.0`，设置不丢）；打包脚本接受 2.0.x，发行说明按版本取，运行库锁沿用 2.0.0（运行库未变）。
+- **Export cross-device reset and resume**:`VideoExportJob` When the GPU is reset, the whole segment will no longer fail: the dead device will not be drained, the received encoding packets and audio will be written and indexed, a legal segmented file will be obtained, and "from source time`ExportJobManager` After receiving, keep the segment and restart the export process with the same task number (up to 3 continuations, 4 segments); the last process uses `joinExportSegments` Copy and splice packet by packet (shift the timestamp according to the first frame source time of each segment, discard packets that do not advance at the seam, and require the track to be consistent with the video parameter set, otherwise keep each segment and explain it), and delete the segment after success. Cancel will delete all segments. Shared memory version 6→7. test hook `VEYRA_TEST_EXPORT_REMOVE_DEVICE_AT=<frame>`(Only takes effect in the first process, call `ID3D12Device5::RemoveDevice`). 
+- **Video Memory Explosion**: Detected `nvppex.dll` / `NvPresent64.dll` At this time, the watchdog no longer performs reconstruction (the field proves that it cannot be released and the screen will flicker), prompting the NVIDIA App to turn off RTX HDR/intelligent smooth motion/dynamic vividness for Veyra;`overlay-hooks` Log when nvppex is injected.
+- **Xbox**: The log writes the complete offer/answer SDP (the offer does not include the candidate address), and with the revised empty field processing in the update package, the next log can see the host's rejection reason.
+- Version 2.0.1 (the data directory is still `user-data-2.0.0`, the settings are not lost); the packaging script accepts 2.0.x, the release notes are taken according to versions, and the runtime lock follows 2.0.0 (the runtime remains unchanged).
 
-## 验证
+## verify
 
-| 项目 | 结果 |
+| project | result |
 |---|---|
-| 续导：12 s 1080p30 带音轨，NR 开，第 120 帧移除设备 | 第一段 116 帧收尾，从 3.850 s 续导，第二段 243 帧；拼接 921 包、0 丢弃；输出 359 帧 = 源帧数，时长 11.967 s，无帧间空洞，完整解码 0 错误，接缝前后画面连续；界面队列显示"成功 1"，说明"显卡重置 1 次，已分 2 段导出并无损拼接" |
-| 导出回归（未注入）：queue / lifecycle / lifecycle-boundary / mp4 / mkv | 全部 PASS |
-| queue-unit / qml-data / color-chain worker | PASS（qml-easing 所需旧候选目录已在清理时删除，未跑） |
-| 爆显存提示 | 编译通过；本机无 nvppex，**提示路径未实机触发** |
-| Xbox | 编译通过、xbox 单测 72/72；**未实机** |
+| Continue: 12 s 1080p30 with audio track, NR on, device removed at frame 120 | The first section of 116 frames ends, continuing from 3.850 s, the second section of 243 frames; splicing 921 packets, 0 discarded; output 359 frames = source frame number, duration 11.967 s, no inter-frame holes, complete decoding 0 errors, continuous pictures before and after the seam; the interface queue displays "Success 1", indicating "The graphics card was reset once and divided into 2 Segment export and lossless splicing" |
+| Export regression (not injected): queue/lifecycle/lifecycle-boundary/mp4/mkv | All PASS |
+| queue-unit / qml-data / color-chain worker | PASS (the old candidate directory required by qml-easing has been deleted during cleanup and has not been run) |
+| Memory explosion prompt | Compilation passed; this machine does not have nvppex, **prompt path is not triggered on the actual machine** |
+| Xbox | Compilation passed, xbox single test 72/72; **not actual machine** |
 
-## 仍待用户
+## Still waiting for user
 
-- 8K 导出：请 4070 Ti SUPER 用户用 2.0.1 重导；挂起仍会发生，但应自动续上。若一次导出里挂了 4 次以上会失败并列出已保存的分段。
-- 爆显存：请 5060 Ti 用户在 NVIDIA App 里对 Veyra 关闭 RTX HDR / 智能平滑运动 / 动态鲜艳度再全屏试，确认是否就是它。
-- Xbox：请用 2.0.1 再连一次并发日志（`xbox` 行里会有主机原因和完整 SDP）。
+- 8K export: 4070 Ti SUPER users please reboot with 2.0.1; hangs will still occur, but should resume automatically. If an export hangs more than 4 times, it will fail and list the saved segments.
+- Exploding video memory: 5060 Ti users please turn off RTX HDR / Intelligent Smooth Motion / Dynamic Vividness on Veyra in the NVIDIA App and try it in full screen to confirm whether it is what it is.
+- Xbox: Please use 2.0.1 to connect to the concurrent log again (`xbox` There will be host reason and full SDP in the row).

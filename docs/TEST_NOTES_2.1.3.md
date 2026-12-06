@@ -1,20 +1,20 @@
-# Veyra 2.1.3 本地测试版
+# Veyra 2.1.3 local beta
 
-## 本次更新（相对2.1.2）
+## This update (relative to 2.1.2)
 
-- RTX视频超分基础和第二次超分默认使用“中”；从DLSS/FSR首次切入RTX各版本时也从中档开始，已保存的档位和预设保留。
-- NR增强变化量、画面调控手动设置，各自可选择网状或列表。变化四轴搭配总量滑条，手动画面调控保留全部九项；数值、撤销、默认及原参数保存共用。
-- 修复软件绘制下弹出菜单文字来回跳1像素；保留原动画风格，GPU绘制不变。
-- 修复全屏进度条拖动被取消。
-- NVENC导出H.264/HEVC周期IDR与GOP同步，恢复文件的随机跳转索引。
-- RTX30 VFG实验兼容；RTX40/50保留原生路径。
-- RX7000 NR多GPU身份匹配与HIP设备选择修复，补齐worker诊断。
-- RTX视频超分分为标准、高码率、流媒体；档位低/中/高/超高，流媒体提供中/超高。双重超分第二次可以独立选版本和档位，兼容超采样。
-- 英伟达低延迟仅在选择“开＋增强”时显示红色高负载警告，“关”和“开”时隐藏。
+- RTX video super resolution base and second super resolution use "medium" by default; when switching to each RTX version from DLSS/FSR for the first time, it also starts from mid-range, and the saved gears and presets are retained.
+- The NR enhancement variation amount and picture control are manually set, and each can choose mesh or list. The four axes of change are combined with the total slider, and all nine items of manual screen control are retained; the value, undo, default and original parameters are saved and shared.
+- Fix the pop-up menu text jumping back and forth by 1 pixel under software drawing; retain the original animation style and GPU drawing remains unchanged.
+- Fixed full screen progress bar drag being canceled.
+- NVENC exports H.264/HEVC periodic IDR and synchronizes it with the GOP, and restores the random jump index of the file.
+- RTX30 VFG experiment is compatible; RTX40/50 retains the native path.
+- RX7000 NR multi-GPU identity matching and HIP device selection are fixed, and worker diagnosis is completed.
+- RTX video super resolution is divided into standard, high bit rate, and streaming media; the gears are low/medium/high/super high, and streaming media provides medium/ultra high. Dual super resolution The second time, you can independently select the version and gear, and it is compatible with super sampling.
+- NVIDIA Low Latency only displays a red high load warning when "On + Enhance" is selected, and is hidden when "Off" and "On" are selected.
 
-## 使用
+## use
 
-按显卡选择NVIDIA或AMD包，完整解压到新目录，运行veyra_qml_ui.exe。首次效果默认关闭，包内没有个人配置。
-迁移设置先完全退出旧版和新版，再复制旧目录runtime_local/user-data-2.0.0；自定义LUT另复制runtime_local/luts。保留旧目录以便对照。附带测试启动脚本使用独立配置；要验收迁移设置则直接打开解压目录中的EXE。
-高码率/流媒体仅放大，同尺寸增强用标准。新模型第一次初始化可能较慢。RTX30 VFG、AMD NR仍按实际显卡验证，不保证所有型号的性能或稳定性。
-包身份和组件见package-manifest.json、release-runtime-manifest.json；构建与测试见docs/BUILD_2.1.3_TEST_2026-11-06.md。本次只供本地测试，未发布GitHub。
+Select the NVIDIA or AMD package according to the graphics card, completely unzip it to a new directory, and run veyra_qml_ui.exe. The first time effect is turned off by default, and there is no personal configuration in the package.
+To migrate settings, first completely exit the old and new versions, and then copy the old directory runtime_local/user-data-2.0.0; for custom LUTs, copy runtime_local/luts. Keep the old directory for reference. The included test startup script uses independent configuration; to accept the migration settings, directly open the EXE in the decompression directory.
+High bit rate/streaming media only amplifies, same size enhancement uses standard. New models may be slower to initialize for the first time. RTX30 VFG and AMD NR are still verified based on actual graphics cards, and the performance or stability of all models is not guaranteed.
+For package identity and components, see package-manifest.json and release-runtime-manifest.json; for build and testing, see docs/BUILD_2.1.3_TEST_2026-11-06.md. This time it is only for local testing and has not been released to GitHub.

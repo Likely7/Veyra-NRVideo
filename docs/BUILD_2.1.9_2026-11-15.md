@@ -1,34 +1,34 @@
-# Veyra 2.1.9 本地测试包
+# Veyra 2.1.9 local test package
 
-按用户要求由2.1.6直接跳到2.1.9。此为本地整合测试交付，没有推送或GitHub发布，不关机。最终源码提交、EXE/ZIP摘要与实际main合并状态见E:/项目/Veyra/reports/codex-build-2.1.9-20261115/FINAL.json。
+According to user requirements, jump directly from 2.1.6 to 2.1.9. This is a local integration test delivery, there is no push or GitHub release, and no shutdown. The final source code submission, EXE/ZIP summary and actual main merge status can be found in E:/项目/Veyra/reports/codex-build-2.1.9-20261115/FINAL.json.
 
-## 本次完成
+## Completed this time
 
-- 全效果剔除增加“显示区域红框”开关；列表可选中区域，也可在画面内点选拖移。选择的区域显示较粗红框与角标。窗口/全屏、列表/节点/极简共用原生显示层及PreviewView变换，支持旋转、缩放、平移和黑边。移动保持区域大小，限制在画面范围；拖动只改预览，松手一次提交；Esc取消移动、节点/源切换取消旧编辑。显示开关保存，效果开关和区域不因隐藏而重置。红框不写入截图、录制或导出。
-- Claude日落配色、字标、启动动画保留，可切回经典；AMD AMF FRC 2X及RX9000 FSR4 ML默认/回退整合。保留原GPU高优先级、VFG自动调控默认关闭，以及用户已保存设置。
-- 采集声音输入与本机监听分离：不监听仍可录制/即时回放；明确关闭音频输入时没有游戏声音可录。麦克风仍独立。
-- 浏览器全屏尺寸变化导致XeSS累计计数回退后无符号下溢的卡死修复：按会话/回退重置差分，统计窗口批量计数，不再按外部count逐个循环。另一份转储的15秒JIT等待未冒充同一问题根治。
-- 远端作者X/YouTube和英中教程文档合入；英文教程从零开始。
+- A "Show Area Red Frame" switch has been added for full effect elimination; areas can be selected in the list, or clicked and dragged within the screen. The selected area displays a thick red frame and corner mark. Window/full screen, list/node/minimalist share the native display layer and PreviewView transformation, and support rotation, zoom, translation and black borders. The movement maintains the size of the area and is limited to the scope of the screen; dragging only changes the preview, and releases once to submit; Esc cancels the move, and node/source switching cancels the old edit. Show switches are saved, effect switches and areas are not reset due to hiding. The red box does not write screenshots, recordings or exports.
+- Claude's sunset color scheme, word mark, and startup animation are retained and can be switched back to classic; AMD AMF FRC 2X and RX9000 FSR4 ML default/fallback integration. Keep the original GPU high priority, VFG automatic regulation turned off by default, and user-saved settings.
+- The capture sound input is separated from the local monitoring: recording/instant playback is still possible without monitoring; no game sound can be recorded when the audio input is explicitly turned off. The microphone remains independent.
+- Fix for unsigned underflow caused by changes in browser full-screen size caused by XeSS cumulative count rollback: reset the difference by session/rollback, count statistics windows in batches, and no longer cycle by external count one by one. The 15-second JIT wait for another dump did not appear to cure the same problem.
+- Remote author X/YouTube and English and Chinese tutorial documents are merged; English tutorials are started from scratch.
 
-## 启动音乐
+## Start music
 
-每次开软件播放一次；动画结束、跳过动画、关闭动画、经典配色、减少动态效果均不强制终止音乐。发起有效媒体打开操作就立即停止并释放音频引擎，打开失败也不恢复。角落按钮仅停止本次，不保存关闭状态，下次启动重新播放；设置中关闭启动音乐则保存为长期偏好。此进程内不会重播或循环；重新启用设置开关用于下次启动。第二次启动不播放的跟进修复见STARTUP_MUSIC_RESTART_2026-11-15.md。
+It plays once every time you open the software; the music will not be forced to terminate when animation ends, skips animation, closes animation, classic color matching, and reduces dynamic effects. If a valid media open operation is initiated, the audio engine will be immediately stopped and released. If the open operation fails, the audio engine will not be restored. The corner button only stops this time, does not save the closed state, and will restart the playback next time; turning off the startup music in the settings will be saved as a long-term preference. There are no replays or loops within this process; the settings switch is re-enabled for the next startup. Please see STARTUP_MUSIC_RESTART_2026-11-15.md for the follow-up fix for non-playback on startup for the second time.
 
-用户提供BGM.MP3并确认可以随软件分发，原件1847011字节、SHA256 `3005aa601f06a97d3968fd9fa171e870fceb4ec47586f1e950c9ed3c7875fb6a`，只放运行包`media/startup-music.mp3`，有单独说明和manifest。不进入Git或对应源码ZIP。Windows Media Foundation解码，不额外打包音频SDK。无文件则正常静默启动。播放器媒体和启动音乐生命周期独立。
+The user provides BGM.MP3 and confirms that it can be distributed with the software. The original is 1847011 bytes and SHA256 `3005aa601f06a97d3968fd9fa171e870fceb4ec47586f1e950c9ed3c7875fb6a`, only put the running package`media/startup-music.mp3`, with separate instructions and manifest. Do not enter Git or the corresponding source code ZIP. Windows Media Foundation decoding, no additional audio SDK packaging. If there is no file, it will start silently normally. Player media and startup music lifecycles are independent.
 
-## 本机已执行验证
+## This machine has performed verification
 
-- 主程序及相关测试构建成功；早期错误分别为测试目标名、Qt LONG→QVariant显式转换、测试目标UTF-8/COM头文件遗漏，均修正后通过，失败构建日志保留。最后以提交后增量构建回执确认源码一致。
-- CPU调度/计数/坐标、修复合同、界面合同、回放缓冲、呈现工作线程通过。坐标覆盖四种旋转×七种布局×三种缩放及平移、边界保持大小、椭圆角落不可命中。
-- QtQuick实际209通过/0失败/0跳过；新增点击测试抓到“选中”和删除按钮重叠，改为并排后通过。第一次重测stage因原曲测试EXE在运行而拒绝替换，未覆盖运行进程，改用相同字节跳过并在结束后更新；测试报告CP936文字解码错误仅影响报告读取，原Quick实际退出0且Totals为209/0/0。原始记录保留。
-- BGM原文件静音完整跑117.06秒：115.826秒到达自然结束，playing一次/ended一次、不循环、结束后不能重启；音频位置超过4秒证实跨越约3.26秒片头。加载前停止、加载中停止、播放4秒后停止、缺文件通过。实际程序经典/无动画/减少动态/禁用/运行时关闭/打开视频/打开不存在文件通过；失败文件预期产生打开错误，音乐仍同步停止。
-- 四语实际程序区域绘制/选择/松手提交/隐藏保留/删除、列表→节点→极简检查通过。computer-use真实鼠标在窗口和全屏各拖一次：left 0.200000→0.385443、top 0.198229→0.363068，宽度保持0.25；全屏重排仍正确。截图无红边，录制独立严格解码并抽14帧检查没有持续区域红边。此场景有一次Qt剪贴板重试日志（引擎与控制台各记一份），非图像/录制错误，未隐藏。
-- 本机RTX5070真实WGC动态窗口＋XeSS2X/4X各约21.5秒，分别六次尺寸变化、六次计数重置，停止正常回收。GPU后端切换、非RX9000的FSR4→FSR3.1回退通过；全效果剔除原帧、DLSS/VFG生成帧及HDR原帧像素检查通过。XeSS图内用例没有生成帧，不以此冒称XeSS生成画面像素验证。
-- AMD核显AMF实际48输入帧、45生成帧，45/45位置在前后帧中间，最大误差0.5像素，D3D12调试层0错误；这不是独显或画质综合评测。
-- 采集PCM零增益、录制/回放两个消费者分别52800/105600帧、峰值0.25、时间戳单调通过。本机PCM输出和媒体文件不替代受影响Elgato实卡验收。
+- The main program and related tests were built successfully; early errors were the test target name, Qt LONG → QVariant explicit conversion, and the test target UTF-8/COM header file was missing. All were corrected and passed, and the failed build log was retained. Finally, the incremental build receipt after submission is used to confirm that the source code is consistent.
+- CPU scheduling/counting/coordinates, repair contracts, interface contracts, replay buffering, rendering worker thread passing. Coordinates cover four rotations × seven layouts × three zooms and translations, boundaries maintain size, and ellipse corners cannot be hit.
+- QtQuick actually passed 209/0 failed/0 skipped; the new click test caught the "select" and delete buttons overlapping, and changed them to pass side by side. The first retest stage refused to be replaced because the original song test EXE was running, and the running process was not covered. The same byte was skipped and updated after the end. The test report CP936 text decoding error only affected the report reading. The original Quick actually exited 0 and Totals was 209/0/0. Original records retained.
+- The original BGM file ran silently for 117.06 seconds and reached its natural end at 115.826 seconds. It plays once/ended once, does not loop, and cannot be restarted after the end. The audio position exceeds 4 seconds and is confirmed to span about 3.26 seconds of the title. Stop before loading, stop during loading, stop after 4 seconds of playback, and pass if missing files. Actual program classic/no animation/reduce dynamics/disable/runtime off/open video/open non-existing file passes; failed file expected produces open error, music still stops synchronously.
+- The four-language actual program area drawing/selecting/letting go to submit/hide retain/delete, list → node → minimalist check passed. Computer-use the real mouse and drag it once in the window and once in the full screen: left 0.200000→0.385443, top 0.198229→0.363068, the width remains 0.25; the full screen rearrangement is still correct. There is no red edge in the screenshot. The recording is strictly decoded independently and 14 frames are taken to check that there is no continuous red edge in the area. This scene has a Qt clipboard retry log (one for the engine and one for the console), non-image/recording errors, and is not hidden.
+- The native RTX5070 real WGC dynamic window + XeSS2X/4X each takes about 21.5 seconds, with six size changes, six count resets, and normal recycling stopped. GPU backend switching, non-RX9000 FSR4→FSR3.1 rollback passed; full effect elimination of original frames, DLSS/VFG generated frames and HDR original frame pixel inspection passed. The use case in the XeSS diagram does not generate frames, so do not pretend to use XeSS to generate screen pixel verification.
+- AMD core display AMF actually has 48 input frames and 45 generated frames. The 45/45 position is between the front and rear frames. The maximum error is 0.5 pixels. The D3D12 debugging layer has 0 errors; this is not a comprehensive evaluation of independent graphics or image quality.
+- capture PCM zero gain, record/playback two consumers respectively 52800/105600 frames, peak value 0.25, timestamp passing monotonic. Native PCM output and media files do not replace affected Elgato real cards for acceptance.
 
-## 包与边界
+## Packages and borders
 
-NVIDIA、AMD完整运行包和精确源码ZIP放`E:/项目/Veyra/test-packages/codex-build-2.1.9-20261115`；两个启动测试脚本使用独立配置，不覆盖原用户设置。逐文件SHA、88个递归着色器、固定运行DLL、ZIP CRC及逐项内容、最小PATH新配置冷启动以最终回执为准。AMD原生worker代码和协议从2.1.6未改，沿用已核验原worker与独立对应源码。ANR作者禁止Beta再分发，包内不带ANR二进制；既有自写适配保留。
+NVIDIA, AMD complete running package and accurate source code ZIP release`E:/项目/Veyra/test-packages/codex-build-2.1.9-20261115`;The two startup test scripts use independent configurations and do not overwrite the original user settings. File-by-file SHA, 88 recursive shaders, fixed running DLL, ZIP CRC and item-by-item content, minimum PATH new configuration cold start is subject to the final receipt. AMD's native worker code and protocol have not changed from 2.1.6, and the verified original worker and independent corresponding source code are still used. The ANR author prohibits beta redistribution, and the package does not contain the ANR binary; existing self-written adaptations are retained.
 
-未在用户RTX5090、RX9000 ML、AMD独显/其他采集卡实机或物理屏幕延迟上验收；真实浏览器网页全屏操作未完成，本次用真实WGC尺寸切换验证同一重建路径。未把软件提交FPS冒称屏幕刷新率。暂停Lecram/旧驱动诊断/原生音频原型不恢复，不重复导入已经合并的旧脏快照。
+It has not been accepted on the user's RTX5090, RX9000 ML, AMD independent display/other capture card real machine or physical screen delay; the full-screen operation of the real browser web page has not been completed. This time, the real WGC size switch is used to verify the same reconstruction path. The software was not submitted for FPS and pretended to be screen refresh rate. Pausing Lecram/old driver diagnostics/native audio prototype is not restored, and old dirty snapshots that have been merged are not re-imported.

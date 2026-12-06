@@ -1,295 +1,295 @@
-# Moonlight 与 Xbox 串流接入方案（调研 + 设计，2026-10-01）
+# Moonlight and Xbox streaming access solution (Research + Design, 2026-10-01)
 
-> 状态：**只是调研和方案，没有写任何代码，没有连接过任何主机、主机账号或主机设备。** 信息来自公开仓库与网页（文末来源）。凡是第三方博客里的数字都标了"第三方说法"，不是本机实测。
-> 读者决定三件事：先做哪个、怎么排页面、Xbox 的账号风险要不要担。见第 9 节。
+> Status: **Just research and plans, no code has been written, and no host, host account or host device has been connected. ** Information comes from public warehouses and web pages (source at the end of the article). All numbers in third-party blogs are marked with "third-party statement" and are not actual measurements on this machine.
+> Readers decide three things: which to do first, how to arrange the pages, and whether to risk their Xbox account. See Section 9.
 
-## 0. 结论
+## 0. Conclusion
 
-| | Moonlight（PC 串流） | Xbox 串流 |
+| | Moonlight (PC streaming) | Xbox streaming |
 |---|---|---|
-| 能不能接入 | **能，而且顺**。协议成熟，核心库是 C、GPLv3，与软件同许可 | **能做，但风险高、不稳**。官方没有开放协议，全靠社区逆向 |
-| 主机端 | 用户的电脑装 Sunshine（开源，GPLv3） | Xbox 主机本身，无需装东西，但要开远程功能 |
-| 延迟 | 局域网第三方说法 5–15 ms；软件这边能做到"解码完直接进处理链" | 走 WebRTC，延迟取决于实现方式，没有可靠数据 |
-| 视频编码 | H.264 / HEVC / AV1，含 10-bit HDR | 目前开源实现只处理 H.264（High 档优先） |
-| 登录 | 局域网 PIN 配对，不碰任何账号 | 要登录微软账号，官方没给第三方的登录通道 |
-| 建议 | **先做**，约一条完整的垂直功能 | **Moonlight 做完后再评估**，先做一个小型可行性验证 |
+| Can it be accessed? | **Effective and smooth*. The protocol is mature, the core library is C, GPLv3, and is licensed under the same license as the software | **It can be done, but the risk is high and unstable**. There is no official open protocol, it all relies on community reverse engineering. |
+| Host side | The user's computer installs Sunshine (open source, GPLv3) | The Xbox console itself does not need to be installed, but the remote function must be turned on |
+| Delay | Third-party LAN statement: 5–15 ms; the software can achieve "directly into the processing chain after decoding" | Go to WebRTC, the delay depends on the implementation, and there is no reliable data |
+| video encoding | H.264 / HEVC / AV1, including 10-bit HDR | The current open source implementation only handles H.264 (High profile first) |
+| Log in | LAN PIN pairing without touching any account | To log in to a Microsoft account, there is no official third-party login channel. |
+| suggestion | **Do it first**, make an appointment for a complete vertical function | **Moonlight will be evaluated after completion**, and a small feasibility verification will be done first. |
 
-最重要的一条产品判断：大多数人玩主机用的是采集卡，采集卡路径已经做到内部延迟 1 ms 左右。Xbox 串流的价值是"不用采集卡"，不是"更低延迟"。Moonlight 的价值更实在：电脑游戏（含 4K60）串到另一台电脑上，画面进入软件现有的处理链，和采集卡、PS5 串流一样使用同一套效果器。
+The most important product judgment: Most people use capture cards to play consoles, and the capture card path has achieved an internal delay of about 1 ms. The value of Xbox streaming is "no capture card", not "lower latency". The value of Moonlight is more tangible: computer games (including 4K60) are streamed to another computer, and the images enter the existing processing chain of the software, using the same set of effects as the capture card and PS5 streaming.
 
-**范围说明（2026-10-01 按用户纠正）：接入的只是"串流核心"（协议、解码、音频、输入、主机与游戏选择界面）。NR / SR / 补帧 / 调色是软件现有的同一条处理链，开关、默认值（补帧本来就默认关）、预设、延迟提示全部沿用现有界面，不为串流另设预设或开关。**
+**Scope description (corrected by user on 2026-10-01): Only the "streaming core" (protocol, decoding, audio, input, host and game selection interface) is connected. NR / SR / frame generation / color correction are the same processing chain as the software currently has. The switches, default values (frame generation is off by default), presets, and delay prompts all use the existing interface. There are no additional presets or switches for streaming. **
 
-## 1. Moonlight / Sunshine 调研
+## 1. Moonlight/Sunshine Survey
 
-### 1.1 它是什么
+### 1.1 What is it
 
-- **Moonlight** 是 NVIDIA GameStream 协议的开源客户端；GameStream 停止后，社区做了开源主机端 **Sunshine**，说同一套协议，支持 NVIDIA / AMD / Intel 编码器。
-- 核心库 **moonlight-common-c**：GameStream 协议的 C 实现，**GPL-3.0**；自带 ENet 分支（可靠 UDP 控制通道）和 nanors（FEC 纠错）。README 特别警告不能链接系统的其它 ENet，否则连新版主机会崩。
-- 官方客户端 **moonlight-qt**：C++/Qt，**GPL-3.0**。和软件同为 Qt，目录里 `app/backend` 有配对、发现、主机列表的全部逻辑（`nvhttp.cpp` 19.5 KB、`nvpairingmanager.cpp` 13.6 KB、`computermanager.cpp` 36.5 KB 等），`app/streaming` 是会话、音视频、输入。
-- Sunshine 2026-05 出了新版（Vulkan 编码等），另有社区分支（如 foundation-sunshine）加强了 HDR 与 AMD 编码。兼容性按"说同一协议"估计，实现前要逐个验证。
+- **Moonlight** is an open source client of the NVIDIA GameStream protocol; after GameStream was discontinued, the community made an open source host client **Sunshine**, which said that the same set of protocols supports NVIDIA/AMD/Intel encoders.
+- Core library **moonlight-common-c**: C implementation of GameStream protocol, **GPL-3.0**; comes with ENet branch (reliable UDP control channel) and nanors (FEC error correction). The README specifically warns that you cannot connect to other ENets in the system, otherwise even the new version of the host will crash.
+- Official client **moonlight-qt**: C++/Qt, **GPL-3.0**. The same as the software is Qt, in the directory `app/backend` Has all the logic for pairing, discovery, host lists (`nvhttp.cpp` 19.5 KB, `nvpairingmanager.cpp` 13.6 KB, `computermanager.cpp` 36.5 KB etc.),`app/streaming` It's conversation, audio and video, input.
+- Sunshine 2026-05 has a new version (Vulkan encoding, etc.), and there are community branches (such as foundation-sunshine) that enhance HDR and AMD encoding. Compatibility is estimated by "saying the same protocol" and needs to be verified one by one before implementation.
 
-### 1.2 库的接口（读自 `Limelight.h`）
+### 1.2 Library interface (read from `Limelight.h`)
 
-- 启动：`LiStartConnection(服务器信息, 串流配置, 连接回调, 视频回调, 音频回调, …)`，同步执行、非线程安全；可用 `LiInterruptConnection` 中断。
-- 视频回调 `submitDecodeUnit` 给的是 **Annex-B 码流**（SPS/PPS/VPS/图像数据缓冲链）。每个单元带：帧号、帧类型（IDR/P）、`frameHostProcessingLatency`（主机处理延迟，0.1 ms 单位）、`receiveTimeUs`、`enqueueTimeUs`、`presentationTimeUs`、RTP 时间戳、HDR 标志与色彩空间。解码不了就返回 `DR_NEED_IDR` 请求关键帧。
-- 有 **拉取模式**（`CAPABILITY_PULL_RENDERER`：`LiWaitForNextVideoFrame` / `LiCompleteVideoFrame`）：渲染线程自己取最新帧，不需要库里再排一层队列。另有 `CAPABILITY_DIRECT_SUBMIT`（在接收线程直接提交，要求回调不阻塞）。
-- 编码格式位：H.264、H.264 4:4:4、HEVC Main / Main10 / 4:4:4、AV1 Main8 / Main10 / 4:4:4。
-- 串流配置：宽高帧率、码率、包大小、是否远程、音频声道、`supportedVideoFormats`、色彩空间与范围、加密开关。
-- 输入：鼠标相对/绝对、键盘、最多 16 个手柄（Sunshine 15）、手柄到达事件（带类型与能力位）、陀螺仪/加速度、触控、手写笔；震动、扳机、LED、自适应扳机通过连接回调回传。
-- 统计：`LiGetEstimatedRttInfo`（往返时间）、`LiGetRTPVideoStats` / `LiGetRTPAudioStats`（丢包与纠错计数）、HDR 元数据。
-- **库不做的事**：配对、主机发现、`/serverinfo` `/launch` `/resume` `/cancel` 这些 HTTP(S) 调用。这些在 moonlight-qt 的 backend 里，需要 OpenSSL（证书、RSA、AES）。
+- start up:`LiStartConnection(server information, streaming configuration, connection callback, video callback, audio callback, ...)`, synchronous execution, non-thread safety; available `LiInterruptConnection` Interrupt.
+- Video callback `submitDecodeUnit` What is given is **Annex-B code stream** (SPS/PPS/VPS/image data buffer chain). Each unit has: frame number, frame type (IDR/P),`frameHostProcessingLatency`(Host processing delay, 0.1 ms units),`receiveTimeUs`, `enqueueTimeUs`, `presentationTimeUs`, RTP timestamps, HDR flags and color spaces. If it cannot be decoded, it returns `DR_NEED_IDR` Request keyframes.
+- There is **Pull Mode** (`CAPABILITY_PULL_RENDERER`: `LiWaitForNextVideoFrame` / `LiCompleteVideoFrame`): The rendering thread takes the latest frame by itself, without the need for another layer of queue in the library. Also `CAPABILITY_DIRECT_SUBMIT`(Submit directly in the receiving thread, requiring the callback not to block).
+- Encoding format bits: H.264, H.264 4:4:4, HEVC Main / Main10 / 4:4:4, AV1 Main8 / Main10 / 4:4:4.
+- Streaming configuration: width and height frame rate, bit rate, packet size, remote or not, audio channel,`supportedVideoFormats`, color space and range, encryption switch.
+- Input: mouse relative/absolute, keyboard, up to 16 controllers (Sunshine 15), controller arrival event (with type and ability bits), gyroscope/acceleration, touch, stylus; vibration, trigger, LED, adaptive trigger returned through connection callback.
+- statistics:`LiGetEstimatedRttInfo`(round trip time),`LiGetRTPVideoStats` / `LiGetRTPAudioStats`(Packet loss and error correction counts), HDR metadata.
+- **Things the library doesn't do**: pairing, host discovery,`/serverinfo` `/launch` `/resume` `/cancel` These HTTP(S) calls. These are in the moonlight-qt backend and require OpenSSL (certificate, RSA, AES).
 
-### 1.3 延迟
+### 1.3 Delay
 
-- 第三方说法：局域网 5–15 ms（主机采集 + 编码 + 网络 + 解码），对比 Parsec 10–20 ms、Steam 远程畅玩 10–25 ms；硬件解码能把解码从约 8 ms 压到约 2 ms。**这些不是本机实测。**
-- 主机端编码（NVENC/AMF/QSV）约几毫秒，网络（有线）约 1–2 ms，这两块软件管不了。软件能管的是：接收后的排队、解码、上传、处理链、呈现。
+- Third-party statement: LAN 5–15 ms (host capture + encoding + network + decoding), compared to Parsec 10–20 ms, and Steam remote play 10–25 ms; hardware decoding can reduce decoding from about 8 ms to about 2 ms. **These are not actual measurements on this machine. **
+- Host-side encoding (NVENC/AMF/QSV) takes about a few milliseconds, and network (wired) takes about 1–2 ms. These two pieces of software cannot control it. What the software can manage is: queuing, decoding, uploading, processing chain, and presentation after receiving.
 
-### 1.4 与软件的契合点
+### 1.4 Matching points with software
 
-1. **解码可直接复用**：`CaptureCompressedDecoder` 已经用 D3D12VA 解 H.264 / HEVC / AV1 / VP9，失败回落软件；输入正是 Annex-B。解码后的 GPU 表面直接进处理链，没有 CPU 拷贝。
-2. **会话结构有现成模板**：PS5 的 `RemotePlaySessionSource`（后台线程、遥测、音频 WASAPI、断线恢复），新的来源类照着写。
-3. **构建有现成模板**：`VEYRA_ENABLE_REMOTEPLAY` + `cmake/VeyraRemotePlay.cmake`（固定版本第三方源码 + 来源校验脚本）。PS5 那套已经带了 OpenSSL 和 Opus，Moonlight 要的加密和音频解码都在。
-4. **手柄层有现成模板**：`ControllerInput`（SDL3）。目前语义按 PS 按键，要加一层通用映射。
-5. **许可**：GPLv3 对 GPLv3，可以直接移植，义务同以前：逐项记录来源仓库、固定提交、改动，写进 `THIRD_PARTY_NOTICES.md`。
+1. **Decoding can be reused directly**:`CaptureCompressedDecoder` I have used D3D12VA to decode H.264/HEVC/AV1/VP9. If it fails, I fall back to the software; the input is Annex-B. The decoded GPU surface goes directly into the processing chain with no CPU copy.
+2. **Session structure has ready-made templates**: for PS5 `RemotePlaySessionSource`(Background thread, telemetry, audio WASAPI, disconnection recovery), the new source class is written accordingly.
+3. **Built with ready-made templates**:`VEYRA_ENABLE_REMOTEPLAY` + `cmake/VeyraRemotePlay.cmake`(Fixed version third-party source code + source verification script). The PS5 set already comes with OpenSSL and Opus, and the encryption and audio decoding required by Moonlight are all there.
+4. **There are ready-made templates for the handle layer**:`ControllerInput`(SDL3). The current semantics is to press the PS button, and a layer of universal mapping needs to be added.
+5. **License**: GPLv3 can be directly ported to GPLv3, and the obligations are the same as before: record the source repository item by item, fixed commits, changes, and write in `THIRD_PARTY_NOTICES.md`. 
 
-## 2. Xbox 调研
+## 2. Xbox Research
 
-### 2.1 官方与开源现状
+### 2.1 Official and open source status
 
-- 微软没有开放 Xbox 远程游玩协议。现有第三方客户端都是**逆向**出来的，同一套叫 xHome（家庭串流）/ xCloud（云游戏）。
-- 主要开源项目：
-  - **Greenlight**（unknownskl，MIT，TypeScript，Electron 类桌面程序）：包装 `xbox-xcloud-player`。
-  - **xbox-xcloud-player**（同作者，`package.json` 写 MIT，但 GitHub 没识别出 LICENSE 文件；**复制代码前要向作者确认**）：WebRTC 客户端库，依赖浏览器的 `RTCPeerConnection`。
-  - **Kite**（Rust + Tauri，MIT）：Windows 客户端，WebRTC 仍在 WebView 里，用 Insertable Streams 把已编码视频取出来交给 Rust 做录像。其自带技术文档和 README 互相矛盾（文档说没做输入，README 说做了），只能当线索。
-  - **XStreaming**（移动端）、**blacklight**（Tauri + Svelte）、**GreenOvercast** 等。
-- 这些项目**没有一个是原生（非浏览器）的 WebRTC 实现**，都借用浏览器引擎的 WebRTC。
+- Microsoft has not opened up the Xbox Remote Play protocol. The existing third-party clients are all reverse engineered, and the same set is called xHome (home streaming)/xCloud (cloud gaming).
+- Main open source projects:
+  - **Greenlight** (unknownskl, MIT, TypeScript, Electron-like desktop programs): wrapper `xbox-xcloud-player`. 
+  - **xbox-xcloud-player** (same author,`package.json` Writing MIT, but GitHub did not recognize the LICENSE file; **Confirm with the author before copying the code**): WebRTC client library, dependent on the browser `RTCPeerConnection`. 
+  - **Kite** (Rust + Tauri, MIT): Windows client, WebRTC is still in WebView, use Insertable Streams to take out the encoded video and hand it to Rust for recording. Its own technical documentation and README are contradictory (the documentation says no input is made, but the README says it is), so it can only be used as a clue.
+  - **XStreaming** (mobile), **blacklight** (Tauri + Svelte), **GreenOvercast**, etc.
+- None of these projects are native (non-browser) WebRTC implementations, and all borrow WebRTC from browser engines.
 
-### 2.2 协议要点（来自上述项目）
+### 2.2 Points of Agreement (from the above project)
 
-1. 登录链：微软 OAuth → Xbox Live 令牌 → XSTS 令牌（`gssv` 受众）→ 请求头 `XBL3.0 x=用户哈希;令牌`。
-2. 信令走**微软的服务器**（即使在同一局域网）：`GET /v2/login/user` 列主机；`POST /v5/sessions/home/{serverId}/play` 建会话，返回 SDP offer；`/sdp` 回 answer；`/ice` 交换候选。
-3. 媒体走 WebRTC（ICE 点对点或中继）：一路视频、一路音频，外加 **4 条数据通道**：`input`（手柄/键盘）、`control`、`message`、`chat`。
-4. 视频编码：`xbox-xcloud-player` 的编码偏好只处理 H.264（High 优先，其次 Baseline）加 VP8/VP9，**没见 HEVC/AV1 处理**。这只是这个库的偏好，不等于主机不支持别的。
-5. 分辨率帧率：通用说明是家庭串流最高 1080p60（不是这些项目的实测）。
-6. 主机要求：设置里开启远程功能；睡眠模式选"即开"才能被唤醒；从外网用要上行约 15 Mbps、NAT 最好是开放。
+1. Login chain: Microsoft OAuth → Xbox Live token → XSTS token (`gssv` Audience) → Request Header `XBL3.0 x=user hash; token`. 
+2. Signaling goes to **Microsoft Server** (even on the same LAN):`GET /v2/login/user` column host;`POST /v5/sessions/home/{serverId}/play` Establish a session and return SDP offer;`/sdp` return answer;`/ice` Exchange candidates.
+3. Media uses WebRTC (ICE point-to-point or relay): one video, one audio, plus **4 data channels**:`input`(handle/keyboard),`control`, `message`, `chat`. 
+4. Video encoding:`xbox-xcloud-player` The encoding preference only handles H.264 (High first, followed by Baseline) plus VP8/VP9, **no HEVC/AV1 processing**. This is just a preference of this library, it does not mean that the host does not support others.
+5. Resolution Frame Rate: General description is for home streaming up to 1080p60 (not an actual test for these projects).
+6. Host requirements: Turn on the remote function in the settings; select "Instant On" in sleep mode to wake up; use uplink from the external network to about 15 Mbps, and NAT is best open.
 
-### 2.3 三个必须正视的问题
+### 2.3 Three issues that must be faced squarely
 
-- **登录没有合规通道**。Kite 要求**每个用户自己在 Azure 注册应用**（设备码登录），项目不带共享的客户端 ID；其说明里没有提账号风险。另一类做法是冒用微软自家 App 的客户端 ID（Greenlight 这一类的做法，我没核实）。两种都不理想：前者用户门槛高，后者有账号/条款风险。**这是 Xbox 能不能做的第一道关。**
-- **协议随时会变**，而且完全不受我们控制。微软一改，功能就坏，且没有官方渠道通知。
-- **条款**：各项目只写了"不隶属于微软，仅限自己的账号和主机、遵守微软服务协议"，没做法律评估，我也不做。产品里只能标"实验功能 / 非官方"，并由你承担是否发布的判断。
+- **No compliance channel for login**. Kite requires each user to register their own application in Azure (log in with device code), and the project does not have a shared client ID; its description does not mention account risks. Another approach is to use the client ID of Microsoft's own app (I have not verified Greenlight's approach). Both are not ideal: the former has a high user threshold, and the latter has account/terms risks. **This is the first hurdle of whether Xbox can do it. **
+- **Protocols are subject to change** and are completely beyond our control. Once Microsoft changes it, the functions will break, and there will be no official notification channels.
+- **Terms**: Each project only states "Not affiliated with Microsoft, limited to your own account and host, and abides by the Microsoft Service Agreement." There is no legal evaluation, and I won't do either. Products can only be marked with "Experimental Features/Unofficial", and it is your responsibility to decide whether to release it.
 
-## 3. 方案取舍
+## 3. Plan selection
 
-### 3.1 先 Moonlight，后 Xbox
+### 3.1 First Moonlight, then Xbox
 
-理由：Moonlight 风险低、收益明确、可本机闭环验证；Xbox 的"登录 + 协议稳定性"两个问题不先解决，做多少都可能白做。Xbox 只做一个小型可行性验证（第 8 节 X0），通过再立项。
+Reason: Moonlight has low risk, clear benefits, and can be verified in a closed-loop manner; if the two issues of "login + protocol stability" of Xbox are not solved first, no matter how much you do, it may be in vain. Xbox only does a small feasibility verification (Section 8 X0) and passes the project approval.
 
-### 3.2 不要一次性重构 PS5 的串流代码
+### 3.2 Don’t refactor the PS5 streaming code all at once
 
-PS5 路径已经稳定，串流类型绑在 `RemotePlayConnectDesc` 上。新协议**另写一个并列的会话来源**，先复制这套模式，等 Moonlight 稳定后，再评估抽出公共的"串流会话"接口。避免为了整洁去动已验证的 PS5。
+The PS5 path has been stabilized and the streaming type is tied to `RemotePlayConnectDesc` superior. For the new protocol, **write another parallel session source**, copy this pattern first, and then evaluate and extract the public "streaming session" interface after Moonlight is stable. Avoid messing with a proven PS5 for the sake of neatness.
 
-## 4. Moonlight 技术设计
+## 4. Moonlight technical design
 
-### 4.1 模块
+### 4.1 Modules
 
 ```
 src/moonlight/
-  MoonlightHttp      HTTP(S) 调用：serverinfo / pair / applist / launch / resume / cancel
-  MoonlightPairing   PIN 配对、客户端证书（移植自 moonlight-qt 的 nvhttp/nvpairingmanager）
-  MoonlightDiscovery mDNS（_nvstream._tcp）+ 手填 IP
-  MoonlightSession   封装 LiStartConnection、回调、统计
-  MoonlightSource    实现 IFrameSource（像 RemotePlaySessionSource）
-  MoonlightInput     手柄/键鼠 → Li* 输入函数
-third_party/moonlight-common-c（固定提交 + ENet + nanors，带来源校验脚本）
-cmake/VeyraMoonlight.cmake，选项 VEYRA_ENABLE_MOONLIGHT
+  MoonlightHttp HTTP(S) calls: serverinfo / pair / applist / launch / resume / cancel
+  MoonlightPairing PIN pairing, client certificate (ported from moonlight-qt’s nvhttp/nvpairingmanager)
+  MoonlightDiscovery mDNS (_nvstream._tcp) + hand-filled IP
+  MoonlightSession encapsulates LiStartConnection, callbacks, and statistics
+  MoonlightSource implements IFrameSource (like RemotePlaySessionSource)
+  MoonlightInput controller/keyboard and mouse → Li* input function
+third_party/moonlight-common-c (fixed commit + ENet + nanors, with source verification script)
+cmake/VeyraMoonlight.cmake, option VEYRA_ENABLE_MOONLIGHT
 ```
 
-### 4.2 数据流与线程
+### 4.2 Data flow and threads
 
 ```
-Sunshine ──UDP──▶ moonlight-common-c ──Annex-B──▶ 接收线程（不阻塞）
-   ▲                                                   │ 最新帧邮箱（容量 1）
-   │ 输入(ENet)                                         ▼
-MoonlightInput ◀── 输入线程（≥250 Hz）       解码线程：D3D12VA（已有解码器）
-                                                        │ GPU 表面，0 次 CPU 拷贝
+Sunshine ──UDP──▶ moonlight-common-c ──Annex-B──▶ Receive thread (not blocking)
+   ▲ │ Latest frame mailbox (capacity 1)
+   │ Input (ENet) ▼
+MoonlightInput ◀── Input thread (≥250 Hz) Decoding thread: D3D12VA (existing decoder)
+                                                        │ GPU surface, 0 CPU copies
                                                         ▼
-                                           EnhanceGraph（NR/SR/补帧，可全关）──▶ 呈现
-音频：Opus 多声道解码 ──▶ WASAPI（10 ms 缓冲，沿用采集路径的经验）
+                                           EnhanceGraph (NR/SR/ frame generation, can be turned off)──▶ Presentation
+Audio: Opus multi-channel decoding ──▶ WASAPI (10 ms buffering, following capture path experience)
 ```
 
-### 4.3 低延迟设计（沿用这几轮的经验）
+### 4.3 Low-latency design (using the experience of these rounds)
 
-1. **每一帧都立刻解码，丢帧放在"解码之后"**。解码后的表面丢掉很便宜；在码流层丢 P 帧会打断参考链，逼主机重发关键帧（`DR_NEED_IDR`），一次丢帧变成一次画质冲击。
-2. **丢帧不标"不连续"**。这几轮查出来的教训：把丢帧标成时间线断点，会让 NR/补帧的历史被整个重置。只有真实的解码错误或码流缺口才算断点。
-3. **优先用拉取模式**（`LiWaitForNextVideoFrame`），引擎线程自己拿最新帧，库里不再多排一层。
-4. **"解码完成"的 GPU 围栏直接唤醒引擎线程**（这次采集路径已经这样做，目前只对物理采集生效，要扩到串流）。
-5. **效果器不属于串流接入**：串流只是一个新来源，解码后的画面以和采集卡、PS5 相同的方式进入处理链。处理链的开关、默认值（补帧本来就默认关）、预设、延迟提示都沿用现有界面，不为串流另设。接入要保证的只是：来源不额外增加排队，处理链的延迟行为和采集卡路径一致。
-6. **延迟分解面板**：主机处理（库给的 `frameHostProcessingLatency`）+ 网络 + 接收排队 + 解码 + 软件处理 + 呈现。这也是验收依据。
+1. **Every frame is decoded immediately, dropped frames are placed "after decoding"**. It is cheap to discard the decoded surface; discarding P frames at the code stream layer will interrupt the reference chain and force the host to resend key frames (`DR_NEED_IDR`), a dropped frame becomes an image quality impact.
+2. ** dropped frames are not marked with "discontinuous"**. Lessons learned from these rounds of investigation: Marking dropped frames as timeline breakpoints will reset the entire history of NR/frame generation. Only actual decoding errors or stream gaps are considered breakpoints.
+3. **Priority to use pull mode** (`LiWaitForNextVideoFrame`), the engine thread gets the latest frame by itself, and there is no more queue in the library.
+4. **The "decoding completed" GPU fence directly wakes up the engine thread** (This time the capture path has already done this. It currently only takes effect for physical capture and needs to be expanded to streaming).
+5. **Effects are not part of the streaming connection**: The streaming is just a new source, and the decoded picture enters the processing chain in the same way as the capture card and PS5. The processing chain's switches, default values (frame generation is off by default), presets, and delay prompts all follow the existing interface and are not set separately for streaming. The only thing that needs to be ensured for access is that the source does not add additional queuing, and the delay behavior of the processing chain is consistent with the capture card path.
+6. **Delayed decomposition panel**: Host processing (given by the library `frameHostProcessingLatency`) + network + receive queuing + decoding + software processing + rendering. This is also the basis for acceptance.
 
-### 4.3.1 验收基准
+### 4.3.1 Acceptance criteria
 
-同一主机、同一分辨率帧率编码，对比官方 moonlight-qt：**软件"接收到呈现"的中位数不高于它 + 1 ms（处理链全关时）**。这个数字要在 S2 实测后再确认合理性。
+The same host, the same resolution frame rate encoding, compared to the official moonlight-qt: **The median of the software "received rendering" is not higher than it + 1 ms (when the processing chain is fully turned off)**. The rationality of this number must be confirmed after actual measurement of S2.
 
-### 4.4 HDR 与编码
+### 4.4 HDR and encoding
 
-- HEVC Main10 / AV1 10-bit PQ 走硬件解码的 P010 表面，进现有的 HDR 合同（PS5 的 `H265Hdr` 已有先例）。**软件解码路径目前只输出 8-bit NV12**，所以 HDR 要求硬解，硬解失败必须明确提示，不静默降成 SDR 假装正常。
-- 主机 HDR 状态走 `setHdrMode` 回调和 `LiGetHdrMetadata`；要核对与 Windows HDR 开关的关系。
-- 先做 H.264 / HEVC，AV1 与 HDR 放到 S5。
-- **4K60**：`STREAM_CONFIGURATION` 直接传宽高帧率，协议没有固定上限，官方 Moonlight 提供 4K 与 60/120 fps 选项。实际能否跑满取决于主机编码器、网络带宽和本机解码；本机 4K60 HEVC/AV1 硬解的耗时没测过，S2 里实测。4K 画面进处理链的开销与 4K 采集卡相同，不是串流特有的问题。
+- HEVC Main10/AV1 10-bit PQ takes the hardware decoding of the P010 surface, into existing HDR contracts (PS5 `H265Hdr` There are precedents). **The software decoding path currently only outputs 8-bit NV12**, so HDR requires hardware decoding. If hardware decoding fails, it must be clearly prompted, and it is not silently reduced to SDR to pretend to be normal.
+- Host HDR status `setHdrMode` callback and `LiGetHdrMetadata`;To check the relationship with Windows HDR switch.
+- First do H.264/HEVC, AV1 and HDR and put them on S5.
+- **4K60**: `STREAM_CONFIGURATION` Direct transmission of wide and high frame rates, the protocol has no fixed upper limit, and the official Moonlight provides 4K and 60/120 fps options. Whether it can actually run fully depends on the host encoder, network bandwidth and local decoding; the time consuming of local 4K60 HEVC/AV1 hardware decoding has not been measured, and it is actually measured in S2. The overhead of moving a 4K image into the processing chain is the same as a 4K capture card and is not a streaming-specific issue.
 
-### 4.5 输入
+### 4.5 Input
 
-- **手柄**：SDL3 读取，**独立输入线程**（现有 `ControllerInput` 的 SDL 调用在界面线程，串流要更高频、更稳）；`LiSendControllerArrivalEvent` 声明能力，震动/扳机由连接回调回到手柄。陀螺仪要主机明确要求才发。
-- **键鼠**：捕获模式下用 Raw Input 读相对鼠标；QML 窗口里视频窗口是穿透的，输入在主窗口侧拿。捕获期间软件自己的快捷键会和游戏冲突，所以约定：捕获时只保留一组带修饰键的保留键（沿用 Moonlight 习惯：Ctrl+Alt+Shift+Z 释放鼠标，Ctrl+Alt+Shift+Q 退出串流），F11、Home、Alt 等全部交给游戏；释放捕获后恢复。
-- 全屏"Home 快速调节面板"在串流里同样可用（释放捕获时），这是软件的独有优势：边玩边调 NR/SR。
+- **handle**: SDL3 reading, **independent input thread** (existing `ControllerInput` The SDL call is in the interface thread, and the streaming must be more frequent and stable);`LiSendControllerArrivalEvent` Declaring the ability, the vibration/trigger is returned to the handle by the connection callback. The gyroscope must be explicitly requested by the host.
+- **Keyboard and Mouse**: Use Raw Input to read relative to the mouse in capture mode; the video window in the QML window is transparent, and the input is taken from the side of the main window. During capture, the software's own shortcut keys will conflict with the game, so it is agreed that only a set of reserved keys with modifier keys will be retained during capture (follow the Moonlight habit: Ctrl+Alt+Shift+Z to release the mouse, Ctrl+Alt+Shift+Q to exit streaming), F11, Home, Alt, etc. are all handed over to the game; they will be restored after releasing the capture.
+- The full-screen "Home Quick Adjustment Panel" is also available during streaming (when releasing capture), which is a unique advantage of the software: adjust NR/SR while playing.
 
-### 4.6 安全与存储
+### 4.6 Security and storage
 
-- 配对产生的客户端证书和私钥、主机密钥：DPAPI 加密保存在 `%LOCALAPPDATA%\Veyra\moonlight`，与 PS5 凭据同一原则；日志不得出现密钥、PIN、证书。
-- 只在局域网自动发现；手填地址时校验格式（沿用 PS5 的 `validHost` 思路）。
-- 远程（外网）串流先不做；库有 `streamingRemotely` 开关，留到 S6。
+- The client certificate, private key and host key generated by pairing: DPAPI encryption is stored in `%LOCALAPPDATA%\Veyra\moonlight`, the same principle as PS5 credentials; keys, PINs, and certificates must not appear in the logs.
+- Only automatically discovered on the LAN; verify the format when manually filling in the address (following the PS5's `validHost` ideas).
+- Remote (external network) streaming will not be done yet; the library has `streamingRemotely` switch, left to S6.
 
-### 4.7 引擎接入点
+### 4.7 Engine Access Point
 
-- `IFrameSource` 直接实现；`SourceReadStatus::Waiting` 用于"暂时没有新帧"。
-- `EngineController::run(..., remoteRequest)` 现有的 `isRemote` 分支按 PS5 写，要么扩成"串流来源"，要么加一条并列分支；**评估后决定，不在方案阶段拍板**。
-- 引擎里和采集相关的几项延迟优化（围栏唤醒、背压）当前部分只对物理采集生效，要逐项检查哪些应该对串流生效。
+- `IFrameSource` Direct implementation;`SourceReadStatus::Waiting` Used for "no new frames yet".
+- `EngineController::run(..., remoteRequest)` existing `isRemote` The branch is written according to PS5, either expanded to "streaming source", or a parallel branch is added; **Decided after evaluation, no decision will be made during the planning stage**.
+- Several capture-related latency optimizations in the engine (fence wake-up, backpressure) are currently only effective for physical capture, and you need to check which ones should take effect for streaming one by one.
 
-## 5. Xbox 技术设计（仅在 X0 通过后）
+## 5. Xbox technical design (only after X0 is passed)
 
-### 5.1 三种做法
+### 5.1 Three approaches
 
-| | A 内嵌网页引擎 + 取编码帧 | B 原生 libdatachannel | C 原生 libwebrtc |
+| | A Embedded web page engine + get encoded frame | B native libdatachannel | C native libwebrtc |
 |---|---|---|---|
-| 做法 | 用 WebView2 / QtWebEngine 跑现成的 JS 协议库，用 Insertable Streams 读出已编码的视频帧，丢给软件自己的硬解，不让浏览器解码 | 用 C++17 的轻量 WebRTC 库自己收 RTP、自己做抖动缓冲和关键帧请求 | 用谷歌的完整 WebRTC 栈，注入自己的解码器 |
-| 优点 | 最快出原型；协议细节都在现成 JS 里 | 延迟最可控，包小，最贴合处理链 | 抖动缓冲、带宽估计、丢包恢复都现成 |
-| 缺点 | 多一层浏览器运行时和跨进程传输；JS 里的一跳增加不可控延迟 | 缺带宽估计和抖动缓冲，要自己写；和微软服务器互通性未知；**许可 MPL-2.0（我凭记忆写，使用前要核对）** | Windows 上体积和构建都很重 |
-| 判断 | 用来做 X0 的可行性验证 | **量产首选，前提是 X0 证明互通** | B 不通时的后备 |
+| practice | Use WebView2 / QtWebEngine to run the ready-made JS protocol library, use Insertable Streams to read out the encoded video frames, and throw them to the software's own hardware decoding to prevent the browser from decoding | Use C++17's lightweight WebRTC library to collect RTP, do jitter buffering and keyframe requests by yourself | Use Google's complete WebRTC stack and inject your own decoder |
+| advantage | Quickest prototype; protocol details are all in ready-made JS | The delay is the most controllable, the package is small, and it is most suitable for the processing chain. | Jitter buffering, bandwidth estimation, and packet loss recovery are all ready-made |
+| shortcoming | One more layer of browser runtime and cross-process transmission; one hop in JS adds uncontrollable delay | Lack of bandwidth estimation and jitter buffering, you have to write it yourself; interoperability with Microsoft servers is unknown; ** License MPL-2.0 (I wrote it from memory, please check before use) ** | Heavy in size and build on Windows |
+| judge | Used for feasibility verification of X0 | **First choice for mass production, provided X0 proves interoperability** | B backup in case of failure |
 
-- 现成数据点（第三方）：另一个开源桌面串流项目用浏览器解码约占 33 ms（总约 50 ms），其路线图里的原生客户端就是为了压这一段。说明浏览器解码确实是延迟大头，做法 A 必须绕开浏览器解码。
-- 解码之后（硬解 → 处理链）与 Moonlight 完全相同，共用同一套实现。
+- Ready-made data point (third party): Another open source desktop streaming project takes about 33 ms for browser decoding (about 50 ms total), and the native client in its roadmap is designed to suppress this period. This shows that browser decoding is indeed a major source of delay, and approach A must bypass browser decoding.
+- After decoding (hardware decoding → processing chain), it is exactly the same as Moonlight and shares the same set of implementations.
 
-### 5.2 X0 可行性验证要回答的问题（不写产品代码）
+### 5.2 Questions to be answered in X0 feasibility verification (without writing product code)
 
-1. 登录：有没有一条不冒用微软第一方客户端 ID、又不要普通用户自己注册 Azure 应用的办法？（没有就停。）
-2. 互通：B 方案（libdatachannel）能否与微软的信令与 WebRTC 端点完成 SDP/ICE/DTLS/SCTP 握手，并收到视频。
-3. 编码：实际协商出的是什么编码、分辨率、码率。
-4. 延迟：收到 RTP 到出画的耗时，与做法 A 对比。
-5. 稳定：关键帧请求、断线重连、主机唤醒。
+1. Login: Is there a way to avoid using Microsoft’s first-party client ID, and without requiring ordinary users to register Azure applications themselves? (If not, stop.)
+2. Interoperability: Can Plan B (libdatachannel) complete the SDP/ICE/DTLS/SCTP handshake with Microsoft's signaling and WebRTC endpoints and receive video.
+3. Encoding: What encoding, resolution, and bit rate are actually negotiated.
+4. Latency: The time it takes from receiving the RTP to drawing, compared with approach A.
+5. Stable: key frame request, disconnection and reconnection, host wake-up.
 
-**X0 需要你本人在场**：用你自己的微软账号和 Xbox 主机，由你授权并操作登录；我不会代为登录、不会碰账号令牌。
+**X0 requires your presence**: Use your own Microsoft account and Xbox console, and you will authorize and operate the login; I will not log in for you, and I will not touch the account token.
 
-### 5.3 输入与账号存储
+### 5.3 Input and account storage
 
-- 手柄包格式从 `xbox-xcloud-player` 的输入通道代码读取（MIT，先确认许可）；同样走独立输入线程。
-- 令牌用 DPAPI 加密存盘，日志脱敏；提供"退出登录并清除"。
+- The handle package format is from `xbox-xcloud-player` The input channel code is read (MIT, confirm permission first); it also uses an independent input thread.
+- The token is encrypted and saved using DPAPI, and the logs are desensitized; "log out and clear" is provided.
 
-## 6. 前端方案
+## 6. Front-end solution
 
-### 6.1 总体原则
+### 6.1 General principles
 
-- 沿用软件现有的设计语言：`VPage`、`VCard`、`DLayer` 对话框、`VRow`/`VSelect`/`VSeg`/`VSwitch` 设置行、`PerfOrbs`；**不新造控件**，除非必须（主机卡片、游戏卡片是新的两个组件）。
-- 串流前的"设置"和串流中的"观看"分开：设置在页面/对话框里做；一旦连上，立刻进入现有的播放页（极简 / 专业 / 节点都能用），不另造播放界面。
-- 上面的线框图是**版式示意**，不是最终配色和尺寸。
+- Use the existing design language of the software:`VPage`, `VCard`, `DLayer` dialog box,`VRow`/`VSelect`/`VSeg`/`VSwitch` set line,`PerfOrbs`; **No new controls** unless necessary (host card and game card are two new components).
+- The "settings" before streaming are separated from the "watching" during streaming: settings are done in the page/dialog box; once connected, you will immediately enter the existing playback page (minimalist/professional/node can be used), without creating a new playback interface.
+- The wireframe above is a **layout representation**, not the final color matching and size.
 
-### 6.2 页面与流程
+### 6.2 Pages and processes
 
-**① 首页**（`HomePage.qml`）
-- 来源卡片现在是 4 张（打开视频、采集卡、PS5 串流、屏幕捕获），一排 164 px 宽。加两张变 6 张，共约 1044 px，在 1280 窗口内放得下，窄窗口换成两行。
-- 新卡片：**PC 串流**（副标题显示"已保存 N 台主机"或"Sunshine 主机"）；**Xbox 串流**（标"实验"，仅在设置里打开"实验功能"后显示）。
-- 另一种做法：合成一张"游戏串流"卡，点开后选 PS5 / PC / Xbox。好处是首页干净，坏处是改变 PS5 现有入口。**默认建议加卡片、不动 PS5**，见第 9 节。
-- "继续上次"那一行已经有 `lastSource`，新增 `moonlight` 类型，点一下直接重连上次的主机与游戏。
+**①Home** (`HomePage.qml`)
+- Source cards are now 4 (open video, capture card, PS5 stream, screen capture), 164 px wide in a row. Add two to make six, totaling about 1044 px, which can fit within the 1280 window. The narrow window can be changed to two lines.
+- New cards: **PC Streaming** (subtitle displays "N consoles saved" or "Sunshine Console"); **Xbox Streaming** (labeled "Experimental", only displayed after turning on "Experimental Features" in settings).
+- Another way: synthesize a "Game Streaming" card, click it and select PS5 / PC / Xbox. The advantage is that the homepage is clean, but the disadvantage is that the existing entrance of PS5 is changed. **The default recommendation is to add a card and leave PS5 untouched**, see Section 9.
+- The line "continue from last time" already exists `lastSource`, add `moonlight` Type, click to directly reconnect to the last console and game.
 
-**② PC 串流页**（新页面，三栏，对应线框图 2）
-- **左栏 主机列表**：自动发现 + 手填 IP。每台主机一张卡：名称、地址、状态点（在线 / 未配对 / 忙 / 离线）。操作：配对、删除、刷新。
-- **配对对话框**：软件生成 4 位 PIN 显示出来，提示"到主机的 Sunshine 网页（本机 47990 端口）的配对页输入这个 PIN"；配对成功自动关闭，失败给出可操作的原因。
-- **中栏 游戏网格**：选中主机后拉取游戏列表，显示封面（复用现有的缩略图服务）；正在运行的游戏带"运行中"标记，操作有"继续"和"退出游戏"。首项常是"桌面"。
-- **右栏 串流设置**：只放串流核心参数——分辨率与帧率（列出档位，含 4K 60）、码率（默认自动，可手调）、编码（自动 / H.264 / HEVC / AV1）、HDR、音频声道（立体声 / 5.1 / 7.1）、手柄（按键映射、仅观看）。效果器不在这里，连上后用软件现有的页面调。底部一个主按钮"开始串流"。
-- 设置按主机分别保存。
-- 首次使用、没有主机时，主区域显示"怎么装 Sunshine"的三步引导，带官网链接；软件不捆绑 Sunshine。
+**② PC streaming page** (new page, three columns, corresponding to wireframe 2)
+- **Left column host list**: automatic discovery + manual IP. One card per host: name, address, status point (online/unpaired/busy/offline). Operations: pair, delete, refresh.
+- **Pairing dialog**: The software generates a 4-digit PIN and displays it, prompting "Go to the pairing page of the host's Sunshine web page (local port 47990) to enter this PIN"; automatically closes if pairing is successful, and gives an actionable reason if it fails.
+- **Middle Column Game Grid**: After selecting the host, pull out the game list and display the cover (reusing the existing thumbnail service); the running game is marked with "Running", and the operations include "Continue" and "Exit Game". The first item is always "Desktop".
+- **Right column Streaming settings**: Only the core parameters of streaming are displayed - resolution and frame rate (listed gears, including 4K 60), bit rate (default automatic, can be adjusted manually), encoding (automatic / H.264 / HEVC / AV1), HDR, audio channel (stereo / 5.1 / 7.1), handle (button mapping, viewing only). The effect device is not here. After connecting it, use the existing page of the software to adjust it. A main button at the bottom "Start Streaming".
+- Settings are saved separately by host.
+- When using it for the first time and without a host, the main area displays a three-step guide on "How to install Sunshine" with an official website link; the software is not bundled with Sunshine.
 
-**③ 串流中**（复用播放页，对应线框图 3）
-- **顶部胶囊**（`TopDock`）在串流时多一个延迟小胶囊：往返时间、丢包率、鼠标捕获状态和释放键。
-- **专业 / 列表模式**的耗时区多一块"串流延迟分解"：主机 / 网络 / 接收 / 解码 / 软件处理，一条彩色分段条加各项毫秒（线框里的数值只是示意）。
-- **控制条**（`CineBar`）新增：断开、退出主机上的游戏、释放鼠标。断开和退出是两个不同动作，文案要写清"断开后游戏继续运行"。
-- 全屏 Home 快速调节面板照常可用。
+**③ Streaming** (reused playback page, corresponding to wireframe 3)
+- **TOP CAPSULE**(`TopDock`) has one more delay capsule when streaming: round trip time, packet loss rate, mouse capture status and release key.
+- **Professional/List Mode** has an additional "streaming delay decomposition" in the time-consuming area: host/network/receiving/decoding/software processing, a colored segmented bar plus each millisecond (the values in the wireframe are just for illustration).
+- **Control Bar**(`CineBar`) New: Disconnect, exit the game on the console, release the mouse. Disconnecting and exiting are two different actions. The copy should clearly state "the game continues to run after disconnecting".
+- The full-screen Home quick adjustment panel is still available.
 
-**④ 设置页新增"串流"分组**
-默认预设、统计显示默认开关、保留键、清除所有配对和证书。
+**④ Added "Streaming" group to the settings page**
+Default presets, statistics display default switches, keep keys, clear all pairings and certificates.
 
-**⑤ Xbox 对话框**（X0 之后）
-登录状态 → 主机列表（含电源状态、唤醒按钮）→ 分辨率 / 码率 / 手柄 → 连接。顶部固定一条"非官方实验功能，仅限自己的账号和主机"的提示。
+**⑤Xbox Dialog** (after X0)
+Login status → Host list (including power status, wake button) → Resolution/Bit rate/Controller → Connection. A prompt "Unofficial experimental function, only for your own account and host" is fixed at the top.
 
-### 6.3 桥接接口（沿用 `ps5*` 的写法）
+### 6.3 Bridge interface (inherited `ps5*` way of writing)
 
 ```
-veyra.moonlight            状态对象：hosts、active、busy、status、stats
+veyra.moonlight status object: hosts, active, busy, status, stats
 moonlightScan() / moonlightAddHost(addr)
-moonlightPair(hostId) → PIN 文本 / 结果信号
-moonlightApps(hostId) → 游戏列表
+moonlightPair(hostId) → PIN text / result signal
+moonlightApps(hostId) → game list
 moonlightConnect(hostId, appId, options) / moonlightDisconnect(quitApp)
-moonlightSet(key, value)   设置按主机保存
+moonlightSet(key, value) settings are saved by host
 moonlightForget(hostId)
 ```
 
-### 6.4 测试
+### 6.4 Testing
 
-- QML 组件测试（与现有 `tst_components.qml` 同路）：主机卡状态、配对对话框流程、游戏网格"运行中"、设置行。
-- 用录制的 `serverinfo` / `applist` XML 固件做协议解析与配对的无网络单元测试。
-- 真实截图检查（和这几轮一样，按页面逐屏对照线框）。
+- QML component testing (with existing `tst_components.qml` Same path): host card status, pairing dialog process, game grid "running", settings row.
+- recorded with `serverinfo` / `applist` XML firmware does network-less unit testing of protocol parsing and pairing.
+- Real screenshot inspection (as in these rounds, compare the wireframes screen by page).
 
-## 7. 风险与未知
+## 7. Risks and unknowns
 
-| 风险 | 影响 | 处理 |
+| risk | Influence | deal with |
 |---|---|---|
-| Sunshine 各分支对协议的扩展不一致 | 个别主机连不上或缺功能 | 以官方 Sunshine 为基线，其它分支单独列兼容清单 |
-| 输入捕获与软件快捷键冲突 | 误触发或按不了 | 保留键方案 + 释放捕获时才响应软件快捷键 |
-| HDR 路径依赖硬解 | 部分显卡无法 HDR 串流 | 明确提示，不静默降级 |
-| D3D12VA 对 HEVC/AV1 的支持因显卡而异 | 部分显卡只能 H.264 | 按能力选择并告知 |
-| Xbox 登录方式 | 可能整个停摆 | X0 先验证，不通就不做 |
-| Xbox 协议被微软改动 | 功能随时失效 | 标实验功能，版本里写明 |
-| 本机只有一张 RTX 5070 | 其它显卡（解码、HDR）未验 | 如实标"未验"，由持卡用户验收 |
-| 我无法在没有用户在场时完成的验证 | 实际串流、Xbox 登录 | 明确列为需用户在场的项 |
+| Sunshine branches have inconsistent extensions to the protocol | Some hosts cannot connect or lack functions. | Take the official Sunshine as the baseline, and make separate compatibility lists for other branches. |
+| Input capture conflicts with software shortcut keys | Triggered by mistake or cannot be pressed | Reserve key scheme + respond to software shortcuts only when capturing is released |
+| HDR path depends on hardware decoding | Some graphics cards cannot stream HDR | Clear reminder, no silent downgrade |
+| D3D12VA HEVC/AV1 support varies by graphics card | Some graphics cards only support H.264 | Choose according to ability and inform |
+| How to sign in with Xbox | Maybe the whole thing is shut down | X0 Verify first, if it doesn’t work, don’t do it. |
+| Xbox agreement changed by Microsoft | Function fails at any time | Mark the experimental function and state it in the version |
+| This machine only has one RTX 5070 | Other graphics cards (decoding, HDR) have not been tested | If it is actually marked "Not Inspected", it will be accepted by the cardholder. |
+| I can't authenticate without the user present | Actual streaming, Xbox login | Items explicitly listed as requiring user presence |
 
-## 8. 分阶段计划
+## 8. Phased plan
 
-工作量用相对大小（S 小、M 中、L 大）表示，不写具体周数，因为取决于验证中遇到的问题。
+The workload is expressed in relative sizes (S is small, M is medium, and L is large). The specific number of weeks is not written because it depends on the problems encountered in the verification.
 
 ### Moonlight
 
-| 阶段 | 内容 | 交付与验收 | 需要用户 |
+| Stage | content | Delivery and acceptance | need user |
 |---|---|---|---|
-| **S0** 准备 | 定范围；固定 moonlight-common-c 与 moonlight-qt 的提交；核对各依赖许可；写入 NOTICES 草稿；准备一台 Sunshine 主机（可以是你的电脑本机回环） | 决策清单确认；来源校验脚本 | **同意下载并安装 Sunshine**（下载须你授权） |
-| **S1** 协议层 (M) | 移植 HTTP/配对/发现；固件单测 | 无网络单测全过；与本机 Sunshine 成功配对、列游戏 | 在 Sunshine 网页输入 PIN |
-| **S2** 会话与画面 (L) | 会话来源、解码、音频、遥测、引擎接入 | 处理链全关时，延迟对比 moonlight-qt（第 4.3.1）；延迟分解日志 | 无（本机回环即可） |
-| **S3** 输入 (M) | 手柄、键鼠捕获、保留键、震动 | 本机回环下手柄/键鼠能控制；输入线程频率实测 | 你在场操作输入 |
-| **S4** 前端 (M–L) | 首页卡、PC 串流页、配对对话框、设置、串流中 UI | QML 测试通过；逐屏截图与线框对照 | 你确认版式 |
-| **S5** 质量 (M) | HDR、AV1、4K60 实测、丢包与重连、睡眠恢复、1 小时稳定性 | 各项实测记录；未验项如实列出 | 有第二台电脑或不同显卡更好 |
-| **S6** 可选 | 外网串流 | — | — |
+| **S0** Preparation | Define the scope; fix the submission of moonlight-common-c and moonlight-qt; check each dependent license; write a NOTICES draft; prepare a Sunshine host (it can be a local loopback of your computer) | Decision Checklist Validation; Source Verification Script | **Agree to download and install Sunshine** (The download requires your authorization) |
+| **S1** Protocol layer (M) | Ported HTTP/pairing/discovery; firmware single test | Passed all single tests without network; successfully paired with the local Sunshine and listed games | Enter your PIN on the Sunshine web page |
+| **S2** Sessions and Screens (L) | Session sources, decoding, audio, telemetry, engine access | When the processing chain is fully closed, delay comparison moonlight-qt (section 4.3.1); delay decomposition log | None (local loopback is sufficient) |
+| **S3** Input (M) | Controller, keyboard and mouse capture, key retention, vibration | The controller/keyboard and mouse can be controlled under local loopback; the input thread frequency is measured | You are present to operate the input |
+| **S4** Front End (M–L) | Home card, PC streaming page, pairing dialog, settings, streaming UI | QML test passed; screen-by-screen screenshots compared with wireframes | You confirm the layout |
+| **S5** Quality (M) | HDR, AV1, 4K60 actual measurement, packet loss and reconnection, sleep recovery, 1 hour stability | All actual measurement records; untested items are listed truthfully | It's better to have a second computer or a different graphics card |
+| **S6** optional | External network streaming | — | — |
 
 ### Xbox
 
-| 阶段 | 内容 | 判定 |
+| Stage | content | determination |
 |---|---|---|
-| **X0** 可行性验证 (S–M) | 第 5.2 的五个问题；一个一次性的验证程序，不进产品 | 登录方案和 libdatachannel 互通两项任一不通，则停止并如实汇报 |
-| **X1+** | 原生会话、输入、前端（按 X0 结论定，前端对应第 6.2 ⑤） | 另行立项 |
+| **X0** Feasibility Verification (S–M) | Five questions in Section 5.2; a one-time verification process that does not enter the product | If either of the login scheme and libdatachannel interoperability fails, stop and report truthfully. |
+| **X1+** | Native session, input, front end (according to X0 conclusion, front end corresponds to Chapter 6.2 ⑤) | Establish another project |
 
-## 9. 需要你决定的事
+## 9. Things you need to decide
 
-1. **顺序**：是否同意先做 Moonlight，Xbox 只做 X0 验证？
-2. **首页**：加卡片（6 张、不动 PS5），还是合成一张"游戏串流"卡？我默认建议加卡片。
-3. **Sunshine**：S0 要下载安装 Sunshine 做本机回环测试，你是否同意我下载？（我不会自己去下载。）
-4. **Xbox 风险**：你是否接受"非官方、依赖逆向协议、登录方式未定"作为立项前提？以及 X0 需要你本人用自己的账号和主机在场操作，是否接受？
-5. **许可**：`xbox-xcloud-player` 缺 LICENSE 文件，使用其代码前是否由你联系作者确认？（仅在 X0 通过后才需要。）
+1. **Order**: Do you agree to do Moonlight first and Xbox only do X0 verification?
+2. **Homepage**: Add cards (6, immobile PS5), or combine into a "game streaming" card? My default recommendation is to add cards.
+3. **Sunshine**: S0 I want to download and install Sunshine for local loopback testing. Do you agree with my download? (I wouldn’t download it myself.)
+4. **Xbox Risk**: Do you accept "unofficial, relying on reverse protocols, and undetermined login methods" as a prerequisite for project establishment? And X0 requires you to operate it with your own account and host. Do you accept it?
+5. **license**:`xbox-xcloud-player` The LICENSE file is missing. Did you contact the author to confirm before using the code? (Only required after X0 passes.)
 
-## 10. 来源
+## 10. Source
 
-- moonlight-common-c：https://github.com/moonlight-stream/moonlight-common-c ；接口头文件 `Limelight.h`（读取于 2026-10-01）
-- moonlight-qt 源码结构：https://github.com/moonlight-stream/moonlight-qt
-- Sunshine（LizardByte）：https://app.lizardbyte.dev/Sunshine/ ；社区分支 foundation-sunshine：https://github.com/AlkaidLab/foundation-sunshine
-- Greenlight：https://github.com/unknownskl/greenlight ；xbox-xcloud-player：https://github.com/unknownskl/xbox-xcloud-player
-- Kite：https://github.com/DRHATL95/kite（含 AZURE_SETUP.md、TECHNICAL_DETAILS.md）
-- Xbox 远程游玩通用说明（第三方）：https://www.digitalcitizen.life/how-xbox-remote-play-works-and-why-it-feels-different-from-cloud-gaming/
-- libdatachannel 与 libWebRTC 对比：https://tensorworks.com.au/blog/a-brief-comparison-of-libdatachannel-and-libwebrtc/
-- 原生串流项目的延迟拆分（第三方）：https://github.com/jrf63/desktop-streaming
-- 软件内的参照实现：`src/source/RemotePlaySessionSource.cpp`、`src/remoteplay/ControllerInput.cpp`、`cmake/VeyraRemotePlay.cmake`、`qml/Veyra/HomePage.qml`、`qml/Veyra/DialogHost.qml`（PS5 对话框）
+- moonlight-common-c: https://github.com/moonlight-stream/moonlight-common-c; interface header file `Limelight.h`(Read on 2026-10-01)
+- moonlight-qt source code structure: https://github.com/moonlight-stream/moonlight-qt
+- Sunshine (LizardByte): https://app.lizardbyte.dev/Sunshine/; community branch foundation-sunshine: https://github.com/AlkaidLab/foundation-sunshine
+- Greenlight: https://github.com/unknownskl/greenlight; xbox-xcloud-player: https://github.com/unknownskl/xbox-xcloud-player
+- Kite: https://github.com/DRHATL95/kite (including AZURE_SETUP.md, TECHNICAL_DETAILS.md)
+- Xbox Remote Play General Instructions (Third Party): https://www.digitalcitizen.life/how-xbox-remote-play-works-and-why-it-feels-different-from-cloud-gaming/
+- Comparison of libdatachannel and libWebRTC: https://tensorworks.com.au/blog/a-brief-comparison-of-libdatachannel-and-libwebrtc/
+- Delayed splitting of native streaming projects (third party): https://github.com/jrf63/desktop-streaming
+- Reference implementation within the software:`src/source/RemotePlaySessionSource.cpp`, `src/remoteplay/ControllerInput.cpp`, `cmake/VeyraRemotePlay.cmake`, `qml/Veyra/HomePage.qml`, `qml/Veyra/DialogHost.qml`(PS5 dialog box)

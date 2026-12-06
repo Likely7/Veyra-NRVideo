@@ -1,14 +1,14 @@
-# PR44 HDR显示调节整合计划
+# PR44 HDR display adjustment integration plan
 
-用户要求研究并合并Likely7/Veyra-NRVideo#44，固定head3ee17b62f00154fd3efef2d91f6053ce12470f06，base0cfa8a8；本地main8d8eb09。隔离分支codex/pr44-hdr-display-20261016，保留原贡献提交与作者。78旧树/509脏文件快照archives/pr44-hdr-display-20261016/start.json、checkpoint/pre-pr44-hdr-20261016。上一轮issues41–45分支ab0a266不混入本次PR合并。
+User requested research and merge Likely7/Veyra-NRVideo#44, fixed head3ee17b62f00154fd3efef2d91f6053ce12470f06, base0cfa8a8; local main8d8eb09. Isolate the branch codex/pr44-hdr-display-20261016 and retain the original contribution submissions and authors. 78 old tree/509 dirty file snapshot archives/pr44-hdr-display-20261016/start.json, checkpoint/pre-pr44-hdr-20261016. The last round of issues 41–45 branch ab0a266 will not be mixed into this PR merge.
 
-本次授权必要HDR显示/UI/参数保存/元数据/低频统计和对应shader/测试/构建接点；旧UI-only冻结不阻断用户明确要求。用户已授权PR合并，检查通过后普通合入main并同步GitHubPR；不发Release/打用户包/代发评论/关机，不派Agent，不改SDK/runtime/模型/真实配置。所有产物E:/项目/Veyra/{用途}/pr44-hdr-display-20261016，测试≤300秒、构建≤900秒。
+This authorization requires HDR display/UI/parameter storage/metadata/low-frequency statistics and corresponding shader/test/build contacts; the old UI-only freeze does not block user requests. The user has authorized PR merging. After passing the check, it will be merged into main and synchronized with GitHub PR; Release/user package/comments will not be sent/shutdown will not be sent, Agent will not be sent, and SDK/runtime/model/real configuration will not be changed. All products E:/项目/Veyra/{Use}/pr44-hdr-display-20261016, test ≤300 seconds, build ≤900 seconds.
 
-研究重点与必须适配：
+Research focus and must adapt:
 
-1. 保留五张折叠卡片、两轴/旧档切换、精确/简化调节、推荐与显示器/影片记忆；补齐返回失败、保存优先级、开播/重开/退出、关闭记忆语义和外语布局。不能在33ms轮询路径每次枚举显示设备或写盘，不改现有33ms/250ms节奏。
-2. 曲线仍作用于HDR输出，包含RTX Video HDR转换，避免仅HDR源gate使现有SDR转HDR失效。图示/提示/元数据使用和着色器一致的已解析强度/显示峰值曲线，显示器不合理报告作为可核对提示，不能凭高峰值/低黑位就断言真实屏不支持。
-3. 原PR64x36像素回读违反正常播放契约。改为GPU抽样归约，只异步读少量统计整数，显示页/读数卡可见且HDR曲线生效时才采样，最多4次/秒、不额外submit/CPU fence wait；黑帧是有效零统计。scRGB/HDR10正确单位，切曲线/源epoch/关闭/seek清空过期值。读数明确抽样估计，硬裁剪按实际曲线阶段计算。
-4. 用现有CPU HDR单测与真正GPU呈现夹具验证：曲线/metadata/graph/dials、强度0/关闭/SDR/RTXHDR/scRGB/HDR10、异步统计/黑帧/重置/默认无探针/窗口缩放；预设双向读写与记忆重开；英文/繁中/日文默认窄面板，旧UI/遥测回归。记录上游宣称与本机证据区别，未测实体投影仪不冒充验收。
+1. Keep five folded cards, two-axis/old gear switching, precise/simplified adjustment, recommendation and display/movie memory; complete return failure, save priority, start/restart/exit, close memory semantics and foreign language layout. You cannot enumerate display devices or write disks in the 33ms polling path each time, and the existing 33ms/250ms rhythm will not be changed.
+2. The curve still acts on HDR output, including RTX Video HDR conversion, to prevent HDR source gate alone from invalidating existing SDR conversion to HDR. Illustrations/hints/metadata use the same parsed intensity/display peak curve as the shader, monitor unreasonable reporting is used as a checkable hint, high peak/low black level cannot be used to conclude that the real screen does not support it.
+3. Original PR64x36 pixel readback violates the normal playback contract. Changed to GPU sampling reduction, only a small number of statistical integers are read asynchronously, sampling is performed only when the display page/reading card is visible and the HDR curve is in effect, up to 4 times/second, and no additional submit/CPU fence wait; black frames are effectively zero statistics. scRGB/HDR10 correct units, cut curve/source epoch/close/seek clear expired values. Readings are explicitly sampled estimates, and hard clipping is calculated based on actual curve stages.
+4. Use the existing CPU HDR single test and real GPU rendering fixture to verify: curve/metadata/graph/dials, intensity 0/off/SDR/RTXHDR/scRGB/HDR10, asynchronous statistics/black frame/reset/default no probe/window scaling; default bidirectional reading and writing and memory reopening; English/Traditional Chinese/Japanese default narrow panel, old UI/telemetry regression. Record the difference between the upstream claim and the local evidence, and the untested physical projector does not pretend to be accepted.
 
-最终报告PR44_HDR_DISPLAY_REPORT_2026-10-16.md、WORKLOG，构建输入SHA/原树保护/来源许可证与发布状态回执。不将本轮后端适配冒充无代价或普遍性能收益。
+Final report PR44_HDR_DISPLAY_REPORT_2026-10-16.md, WORKLOG, build input SHA/original tree protection/source license and release status receipt. Do not pass off this round of backend adaptation as free or widespread performance gains.

@@ -1,19 +1,19 @@
-# 去隔行模块构建与接入
+# Deinterlacing module construction and access
 
-本轮在独立E盘前缀增加LGPL avfilter，不重编译/覆盖已批准的播放器FFmpeg五DLL、dav1d或专有NR/FG组件。默认 `VEYRA_ENABLE_DEINTERLACE=ON`，配置时要求所选FFmpeg前缀具有libavfilter头文件。显式关闭该编译选项时，界面显示组件不可用，不把不可用开关留作有效设置。
+This round adds LGPL avfilter to the independent E drive prefix, and does not recompile/cover the approved player FFmpeg5 DLL, dav1d or proprietary NR/FG components. default `VEYRA_ENABLE_DEINTERLACE=ON`, the selected FFmpeg prefix is required to have the libavfilter header file when configuring. When this compilation option is explicitly turned off, the interface display component is unavailable and the unavailable switch is not left as a valid setting.
 
-在此源码树执行：
+Execute in this source tree:
 
 ```powershell
 python -X utf8 -B -I scripts/ffmpeg/build-deinterlace-module.py --task issues41-45-20261016
 ```
 
-固定FFmpeg n9.0.1提交 `bf1b838f2ab88b4f8fd83443325c782ea0e0f7fa`，上游ZIP SHA256 `d16837ddbb0963753aa2739971a09b07fe14fe855a6e84f253f851127f99c746`。脚本核对身份并应用Git内patch，只启用bwdif/deinterlace_d3d12；使用本机MSVC14.44及现有MSYS构建工具，不把SDK/头文件/DLL提交Git。重复编译已有配置可加 `--compile-only`。
+Fixed FFmpeg n9.0.1 commit `bf1b838f2ab88b4f8fd83443325c782ea0e0f7fa`, upstream ZIP SHA256 `d16837ddbb0963753aa2739971a09b07fe14fe855a6e84f253f851127f99c746`. The script checks the identity and applies the patch in Git, and only enables bwdif/deinterlace_d3d12; uses the native MSVC14.44 and the existing MSYS build tool, and does not submit the SDK/header file/DLL to Git. Repeat compilation and add existing configurations `--compile-only`. 
 
-输出前缀 `E:/项目/Veyra/deps/ffmpeg-filter-issues41-45-20261016`；CMake选择该目录为 `VEYRA_FFMPEG_ROOT`，其余引擎/厂商SDK参数沿用当前已接受配置。模块放在EXE同目录，绝对路径受限加载。旧运行组件从 `deps/ffmpeg-subtitle-formats-20261009/installed` 复用并核验逐文件SHA；没有迁移/覆盖旧目录。
+Output prefix `E:/项目/Veyra/deps/ffmpeg-filter-issues41-45-20261016`;CMake selects the directory as `VEYRA_FFMPEG_ROOT`, the remaining engine/vendor SDK parameters inherit the currently accepted configuration. The module is placed in the same directory as the EXE, and the absolute path is restricted for loading. Old running components from `deps/ffmpeg-subtitle-formats-20261009/installed` Reuse and verify file-by-file SHA; no migration/overwriting of old directories.
 
-日志/命令/配置：`E:/项目/Veyra/logs/issues41-45-20261016/ffmpeg-filter`。模块元数据 `share/ffmpeg/veyra-filter-build.json` 含DLL/patch/对应源码SHA。完整对应源码 `E:/项目/Veyra/archives/issues41-45-20261016/FFmpeg-9.0.1-deinterlace-module-source.zip`，包含完整上游源码、实际修改、构建脚本/配置；不含编译DLL或微软SDK。软件便携构建脚本已切到该前缀，发布审计会把模块加入文件清单并携带许可证。后续交付必须同时交付此新增依赖源码，不能只链接旧的字幕FFmpeg源码包；本轮没有制作用户测试包或发布。
+logs/commands/config:`E:/项目/Veyra/logs/issues41-45-20261016/ffmpeg-filter`. module metadata `share/ffmpeg/veyra-filter-build.json` Contains DLL/patch/corresponding source code SHA. Complete corresponding source code `E:/项目/Veyra/archives/issues41-45-20261016/FFmpeg-9.0.1-deinterlace-module-source.zip`, including complete upstream source code, actual modifications, build scripts/configurations; does not include compiled DLL or Microsoft SDK. The software portable build script has been cut to this prefix, and the release audit will add the module to the file list and carry the license. Subsequent delivery must deliver this new dependent source code at the same time, and cannot only link the old subtitle FFmpeg source code package; there is no user test package or release in this round.
 
-自动去隔行默认开，只处理解码器标记隔行的文件/网络视频；优先D3D12视频处理器（由驱动决定CUSTOM/BOB能力），软解使用bwdif双场输出。标记逐行的视频直接旁路。设置保存，下一次打开视频生效。不宣称所有驱动具有Adaptive模式；错误标记为逐行的梳齿视频不会被自动识别。采集路径和离线导出保持原行为。
+Automatic de-interlacing is enabled by default, and only processes files/network videos with decoders marking interlacing; priority is given to the D3D12 video processor (CUSTOM/BOB capabilities are determined by the driver), and software decoding uses bwdif dual-field output. Marked progressive video is bypassed directly. The settings are saved and will take effect the next time you open the video. Adaptive mode is not claimed for all drivers; comb videos incorrectly marked as progressive will not be automatically recognized. Capture paths and offline export retain the original behavior.
 
-测试入口 `veyra_network_interlace_tests`：软/硬解×TFF/BFF/1080i/非零PTS单帧/逐行/关闭，重复seek与EOF完整帧数/PTS/标志；GPU回读仅存在于测试可执行程序。真实EngineController另外验证普通播放和NR+XeSS组合；网络验证HTTP点播/RTSP双流、取消连接、UI入口/非法协议/隐私和设置保存。详见本轮报告和日志。
+Test entrance `veyra_network_interlace_tests`:Soft/hardware decoding ×TFF/BFF/1080i/non-zero PTS single frame/progressive/off, repeated seek with EOF full frame number/PTS/flag; GPU readback only exists in test executables. The real EngineController also verifies normal playback and NR+XeSS combination; network verifies HTTP on-demand/RTSP dual streams, cancels connection, UI entry/illegal protocol/privacy and settings saving. See this round’s report and log for details.

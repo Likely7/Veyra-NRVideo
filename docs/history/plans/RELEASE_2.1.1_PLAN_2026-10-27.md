@@ -1,17 +1,17 @@
-# Veyra 2.1.1 GitHub发布计划（2026-10-27）
+# Veyra 2.1.1 GitHub release plan (2026-10-27)
 
-用户明确授权发布到GitHub，整理2.1.0以来Claude/Codex已完成且入包的修复，更新报告只介绍实际交付内容，发布后提供1000字以内群公告，不代发消息。允许本轮发布必要的main普通整合、push、v2.1.1及v2.1.1-sources标签/Release/资产上传；覆盖此前仅本地交付限制。Lecram及独立软件UI默认分支不混入既有已验包，不重编/重压缩用户包，不改运行组件、驱动或用户设置，单Agent/全E盘。
+The user explicitly authorizes the release to GitHub to sort out the repairs that have been completed and included in Claude/Codex since 2.1.0. The update report only introduces the actual delivery content. After release, a group announcement within 1000 words is provided, and messages are not sent on behalf of others. The necessary main normal integration, push, v2.1.1 and v2.1.1-sources tags/Release/assets upload for this round of release are allowed; overriding the previous local delivery restrictions only. The default branch of Lecram and independent software UI does not mix into existing verified packages, does not recompile/recompress user packages, does not change running components, drivers or user settings, single Agent/all E disks.
 
-起点00d7d2d，已验包应用源码快照89116ba。原refs/工作树HEAD与远端元数据存archives/reports/release-2.1.1-20261027，工作分支codex/release-2.1.1-20261027。远端main新增c525379只改Star图，普通merge保留。新正文/双语README/来源索引，不改产品逻辑；通过Git diff核对最终产品与应用源码快照一致。
+Starting point 00d7d2d, verified package application source code snapshot 89116ba. The original refs/working tree HEAD and remote metadata are stored in archives/reports/release-2.1.1-20261027, and the working branch codex/release-2.1.1-20261027. The new remote main c525379 only changes the Star image, and ordinary merge is retained. New text/bilingual README/source index without changing the product logic; check that the final product is consistent with the application source code snapshot through Git diff.
 
-1. 按v2.1.0..00d7d2d全部提交及对应验收整理功能，不把独立分支/仅诊断事项写成已修。
-2. 使用已验NVIDIA/AMD两个ZIP原件；核对SHA/CRC/清单，源码与依赖来源哈希匹配。正式归档只复制这两个原ZIP和应用源码，不重新构建/打包。
-3. 更新双语README及RELEASE_NOTES_2.1.1，保留支持区块的交流群/赞助图及各width=220。核对远端图像可访问，保留图片所示有效期。
-4. main普通快进，普通atomic push主线及两个新tag；保留旧分支/tag和其它工作树。草稿上传并按服务器size/digest/state逐项核对；源码页非latest，主Release只两个运行ZIP并设latest。
-5. 发布后复查latest、正文、两个二维码及资产；输出最终URL/哈希与1000字以内群公告。新产物E:/项目/Veyra/{releases,reports,logs,tmp,archives}/release-2.1.1-20261027。
+1. According to v2.1.0..00d7d2d, all submissions and corresponding acceptance and sorting functions will be performed, and independent branches/diagnosis-only matters will not be written as repaired.
+2. Use the two verified NVIDIA/AMD ZIP originals; check the SHA/CRC/manifest, and the source code matches the dependent source hash. The official archive only copies the two original ZIPs and the application source code, and does not rebuild/package them.
+3. Update the bilingual README and RELEASE_NOTES_2.1.1, retain the communication group/sponsorship images that support the block and each width=220. Check that the remote image is accessible and retain the validity period shown in the image.
+4. Main normal fast forward, normal atomic push main line and two new tags; retain old branches/tags and other working trees. The draft is uploaded and checked item by item according to server size/digest/state; the source code page is not latest, and the main release only runs two ZIPs and is set to latest.
+5. After publishing, review the latest, text, two QR codes and assets; output the final URL/hash and group announcement within 1000 words. New product E:/项目/Veyra/{releases,reports,logs,tmp,archives}/release-2.1.1-20261027.
 
-## 2026-10-27 用户追加：整合软件绘制并重建
+## 2026-10-27 User added: Integrated software rendering and reconstruction
 
-前阶段发布因用户要求查看分支而暂停，未push/上传/创建Release。用户现要求合入claude/software-ui-default-20261026并将默认SR模型改RTX视频超分，然后重新构建2.1.1发布。覆盖此前原样发布不重建约束。先保存发行文档脏改动，再正常merge保留Claude历史，保留当前菜单/HDR/事件查询修复。新任务codex-release-2.1.1-final-20261027，新staging/构建回执/源码及交付ZIP；此前2.1.1包不作最终发布资产。
+The release in the previous stage was suspended due to the user's request to view the branch, and no release was pushed/uploaded/created. The user is now required to merge claude/software-ui-default-20261026 and change the default SR model to RTX video super resolution, and then rebuild the 2.1.1 release. Overwriting a previous release as is does not rebuild the constraints. First save the dirty changes in the release document, then merge normally to retain the Claude history, and retain the current menu/HDR/event query and repair. New task codex-release-2.1.1-final-20261027, new staging/build receipt/source code and delivery ZIP; the previous 2.1.1 package is not a final release asset.
 
-默认SR只改变未明确选择模型时的选择，不自动打开超分；AMD/Intel继续原FSR选择。验证新配置/既有DLSS及FSR选择/预设与节点默认、软件/GPU实际重启切换、事件查询与菜单/HDR回归。复用同源build，-j2<=900秒、单测试<=300秒；最终按新ZIP/SHA/来源/依赖闭包/解压冷启动审核，更新正文/双语README，main普通合入后发布。
+By default, SR only changes the selection when the model is not explicitly selected, and does not automatically turn on super resolution; AMD/Intel continues the original FSR selection. Verify new configuration/existing DLSS and FSR selections/presets and node defaults, software/GPU actual restart switching, event query and menu/HDR regression. Reuse the same source build, -j2 <= 900 seconds, single test <= 300 seconds; finally press the new ZIP/SHA/source/dependency closure/decompression cold start review, update the text/bilingual README, and release the main after normal integration.

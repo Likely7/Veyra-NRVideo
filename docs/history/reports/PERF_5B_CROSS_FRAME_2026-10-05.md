@@ -1,63 +1,63 @@
-# 5b 文件/导出跨帧并行实验
+# 5b file/export cross-frame parallel experiments
 
-从4a明确回退后的8dac9ec继续，先封存方案、无优化产品probe和真实基线，再写候选。用户明确禁止额外GPU竞争、人为满载和显存压力；本节点只做正常文件导出与必要正确性/取消检查。
+Continuing from 8dac9ec after the clear fallback of 4a, first save the plan, non-optimized product probe and real baseline, and then write the candidate. The user explicitly prohibits additional GPU contention, artificial overloading, and video memory pressure; this node only does normal file export and necessary correctness/cancellation checks.
 
-现状实查：VideoExportJob每帧先等resolveGeneration完成，再交给NVENC；NvencD3D12Encoder本身已有4个异步槽，RGB到NV12转换与Graph同DIRECT ring，NVENC inputFencePoint明确等待转换提交fence。Graph有两份输出和上传缓冲，重用上传缓冲仍等待对应producer fence，不删除这些同步。补帧有效性读回必须在GPU完成后读取，不能一并跳过。
+Current status check: VideoExportJob waits for resolveGeneration to complete each frame before handing it over to NVENC; NvencD3D12Encoder itself has 4 asynchronous slots, RGB to NV12 conversion and Graph are the same as the DIRECT ring, and NVENC inputFencePoint explicitly waits for the conversion submission fence. Graph has two output and upload buffers. The reused upload buffer is still waiting for the corresponding producer fence and these synchronizations are not deleted. The frame generation validity readback must be read after the GPU is completed and cannot be skipped altogether.
 
-第一候选只对无补帧NVENC导出消除“刚提交即CPU等GPU”的串行点，限制两帧在途，重用前显式确认最旧帧完成；保留取消、设备健康、30秒超时、slow-frame测试语义。其他编码器和补帧仍原路径。先用测试ENV，默认关闭。输出逐帧decoded SHA、PTS、帧数、尺寸、音频轨与时长匹配串行版；同一EXE交错三轮并记录导出整体/处理区间，不把API提交速度冒充最终导出提速。
+The first candidate only exports non-frame generation NVENC to eliminate the serial point of "just submitted, CPU waiting for GPU", restricts two frames in transit, explicitly confirms completion of the oldest frame before reuse; retains cancellation, device health, 30-second timeout, and slow-frame test semantics. Other encoders and frame generation remain at their original paths. Use test ENV first, which is turned off by default. Output frame-by-frame decoded SHA, PTS, frame number, size, audio track and duration to match the serial version; the same EXE is interleaved for three rounds and the entire export/processing interval is recorded, without pretending that the API submission speed is used to speed up the final export.
 
-此候选不代表NVOF(N+1)与NR(N)已重叠。原计划这一部分需要分离源颜色、两份flow/conf及各自producer/consumer fence，当前共用纹理和DIRECT顺序不满足。先测实际剩余瓶颈，再独立实验，不凭代码结构宣称已实现。直播/采集路径不进入此导出候选。
+This candidate does not mean that NVOF(N+1) and NR(N) overlap. This part of the original plan requires the separation of source colors, two flows/confs, and respective producer/consumer fences. The current shared texture and DIRECT order are not satisfied. First test the actual remaining bottlenecks, then independently experiment, and do not claim to have achieved it based on the code structure. The live/capture path does not enter this export candidate.
 
-基线以真实exportVideo生产接口构建定向probe；普通4K导出、自然1080源单/双NR、NR+SR4K和无NR的SR8K分开报告。8K高负载NR/其他GPU/设备移除边界不强行测试，不扩展实卡通过范围。每个进程有250秒上限，构建与GPU计时不重叠，导出后软件解码核对在计时波次结束才执行。
+The baseline uses the real exportVideo production interface to build a directional probe; ordinary 4K export, natural 1080 source single/dual NR, NR+SR4K and SR8K without NR are reported separately. 8K high-load NR/other GPU/device removal boundaries are not forcibly tested, and the actual card passing range is not expanded. Each process has an upper limit of 250 seconds. The construction and GPU timing do not overlap. After exporting, the software decoding verification is only executed at the end of the timing wave.
 
-## 串行基线已执行
+## Serial baseline executed
 
-build-export-baseline-v1 UI/probe构建成功，编译产品源码86e0458；只修正驱动gpu_query拼写后以b71fa96脚本跑`nr-export-pipeline.py B2d B5b-serial-v2 serial none4k nr nr2 nrsr4k sr8k`，15/15导出完成、帧数足量、最终编码drain完成、全部载荷SHA保持。M2是4K60作者测试媒体，M1是自然1080p30；三轮baseline输出留待完整软件解码A-A检查。
+build-export-baseline-v1 UI/probe was built successfully, and product source code 86e0458 was compiled; only the driver gpu_query spelling was corrected and then ran with the b71fa96 script.`nr-export-pipeline.py B2d B5b-serial-v2 serial none4k nr nr2 nrsr4k sr8k`, 15/15 The export is completed, the number of frames is sufficient, the final encoding drain is completed, and all payload SHA is maintained. M2 is 4K60 author test media, M1 is natural 1080p30; three rounds of baseline output are left for complete software decoding A-A inspection.
 
-串行总耗时三轮中位约普通4K2.484s、1080单NR4.306s、双NR4.544s、NR+SR4K6.341s、4K→8K的SR4.400s。除最后60帧，其余120帧。包含创建的总耗时和排除创建的pipeline计时必须分开，前者是实际用户等待。
+The total serial time is about 2.484s for ordinary 4K, 4.306s for 1080 single NR, 4.544s for dual NR+SR4K, 6.341s for NR+SR4K, and 4.400s for 4K→8K SR. Except for the last 60 frames, the remaining 120 frames. The total time including creation and the pipeline time excluding creation must be separated, the former is the actual user wait.
 
-观察到多个配置pipeline每源帧约15.8ms、NR+SR4K约31.4ms，completionWait占比很高。当前等待是Sleep(1)轮询，尚未测其真实休眠时长，不能直接断言系统timer根因。候选将把fence事件等待和两帧在途作为独立开关/组，避免混淆等待精度与跨帧并行的收益。
+It is observed that each source frame of multiple configuration pipelines is about 15.8ms, NR+SR4K is about 31.4ms, and completionWait accounts for a high proportion. The current wait is Sleep(1) polling, and its actual sleep duration has not been measured, so the root cause of the system timer cannot be directly determined. Candidates would treat fence event waits and two-frame-in-transit as separate switches/groups to avoid confusing wait accuracy with gains in cross-frame parallelism.
 
-基线完整软件解码15/15、1620帧，三轮A-A全图/PTS/尺寸/轨道/时长完全一致；核实SR8K实际7680×4320，NR+SR实际3840×2160。review在E:/项目/Veyra/logs/perf-nr-20261004/B5b-serial-v2-decoded-review.json，framemd5每帧覆盖完整重建图。后续复用这些不可变源与已核验hash，避免无依据重复解码。
+The baseline complete software decodes 15/15 and 1620 frames, and the three rounds of A-A full picture/PTS/size/track/duration are exactly the same; verify that SR8K is actually 7680×4320, and NR+SR is actually 3840×2160. The review is in E:/项目/Veyra/logs/perf-nr-20261004/B5b-serial-v2-decoded-review.json, and framemd5 covers the complete reconstruction map for each frame. Subsequent reuse of these immutable sources and verified hashes avoids repeated decoding without basis.
 
-候选实现：每个pending持有完整FrameOutputs/lease与NVENC转换consumerFence，最多两帧；在第3帧进入Graph前确认最旧producer+consumer完成并释放lease，末尾全部收齐再encoder.finish。Graph上传/allocator和NVENC4槽依赖不变。fence事件仅同一fence对象上的值取max，FG status仍完成后resolve；50ms有界wait、250ms健康检查和30s超时保留，事件注册失败记HRESULT并回退轮询。两个测试ENV分别启用，默认关闭，未测不标产品通过。
+Candidate implementation: Each pending holds complete FrameOutputs/lease and NVENC conversion consumerFence, up to two frames; before entering the Graph in the third frame, confirm that the oldest producer+consumer is completed and release the lease, and finally collect them all before encoder.finish. Graph upload/allocator and NVENC4 slot dependencies remain unchanged. For fence events, only the value on the same fence object takes max, and is resolved after FG status is still completed; 50ms bounded wait, 250ms health check, and 30s timeout are retained. If event registration fails, HRESULT will be recorded and polling will fall back. The two test ENVs are enabled respectively and turned off by default. Products that are not tested and not marked pass.
 
-## 候选普通对照与完整输出
+## Candidate normal comparison and full output
 
-`nr-export-pipeline.py B2d B5b-candidate-v1 all none4k nr nr2 nrsr4k sr8k`60/60实际导出通过，五配置×四策略×三轮交错，同EXE/组件载荷前后SHA一致，无压力。`nr-export-report.py`核实每组策略实际生效、maxInFlight1/2、NR真实创建数与无ERROR，再输出comparison.json；初次报表因运行库写入非UTF8字节读失败，改errors=replace（仅ASCII字段解析），未删改raw日志。
+`nr-export-pipeline.py B2d B5b-candidate-v1 all none4k nr nr2 nrsr4k sr8k`60/60 actually passed the export, five configurations × four strategies × three rounds of interleaving, the same SHA before and after the EXE/component load, no pressure.`nr-export-report.py`Verify that each group of policies actually takes effect, maxInFlight1/2, the actual number of NR creations and no ERROR, and then output comparison.json; the first report fails to read because the runtime library writes non-UTF8 bytes, so errors=replace (only ASCII field parsing) is changed, and the raw log is not deleted.
 
-| 三轮中位 | 串行总ms | 组合总ms | 总耗时降幅 | 串行处理ms | 组合处理ms | 处理降幅 |
+| Middle of three rounds | Serial total ms | Combined total ms | Reduction in total time spent | Serial processing ms | Combination processing ms | Dealing with decline |
 |---|---:|---:|---:|---:|---:|---:|
-| 普通4K / 120帧 | 2488.830 | 1384.420 | 44.37% | 1892.387 | 801.251 | 57.66% |
-| 自然1080单NR / 120帧 | 4338.210 | 3314.370 | 23.60% | 1881.085 | 860.843 | 54.24% |
-| 自然1080双NR / 120帧 | 5492.240 | 4712.150 | 14.20% | 1941.885 | 1614.626 | 16.85% |
-| NR+SR4K / 120帧 | 7189.020 | 6727.860 | 6.41% | 3796.911 | 3226.199 | 15.03% |
-| 4K→SR8K / 60帧 | 4649.890 | 4467.930 | 3.91% | 1901.832 | 1703.155 | 10.45% |
+| Normal 4K/120 frames | 2488.830 | 1384.420 | 44.37% | 1892.387 | 801.251 | 57.66% |
+| Natural 1080 single NR/120 frames | 4338.210 | 3314.370 | 23.60% | 1881.085 | 860.843 | 54.24% |
+| Natural 1080 dual NR/120 frames | 5492.240 | 4712.150 | 14.20% | 1941.885 | 1614.626 | 16.85% |
+| NR+SR4K / 120 frames | 7189.020 | 6727.860 | 6.41% | 3796.911 | 3226.199 | 15.03% |
+| 4K→SR8K/60 frames | 4649.890 | 4467.930 | 3.91% | 1901.832 | 1703.155 | 10.45% |
 
-总耗时含初始化/最终保存；处理区间不含创建但含encoder.finish，不能将后二列当作整次导出改善。双NR初始化波动较大，组合总耗时范围4648.730–5127.380ms，完整范围在comparison.json。多数普通4K改善来自改变等待方式：仅fence事件处理814.877ms，组合801.251ms；单NR仅事件946.126ms，组合860.843ms，可见两帧并行的额外收益。8K仅事件1704.953ms，组合1703.155ms，不能宣称8K跨帧本身明显收益。
+The total time consumption includes initialization/final saving; the processing interval does not include creation but includes encoder.finish. The last two columns cannot be treated as the entire export for improvement. Double NR initialization fluctuates greatly, and the total combined time consumption ranges from 4648.730 to 5127.380ms. The complete range is in comparison.json. Most general 4K improvements come from changing the waiting method: only fence event processing is 814.877ms, and the combination is 801.251ms; single NR only event is 946.126ms, and the combination is 860.843ms, which shows the additional benefit of two frames in parallel. 8K only has an event of 1704.953ms and a combination of 1703.155ms. It cannot be claimed that 8K cross-frame itself has obvious benefits.
 
-`nr-export-verify.py B5b-serial-v2 B5b-candidate-v1`75/75通过、8100完整decoded帧与PTS/尺寸/轨道/时长全部一致；所有策略生成的整个封装文件SHA也与各自A一致。收据B5b-candidate-v1-decoded-review.json，各原始framemd5/ffprobe保留。该验证覆盖当前本机/运行库/素材，不代表其他GPU、HDR或直播通过。
+`nr-export-verify.py B5b-serial-v2 B5b-candidate-v1`75/75 passed, 8100 complete decoded frames are all consistent with PTS/size/track/duration; the entire encapsulation file SHA generated by all strategies is also consistent with their respective A. Receipt B5b-candidate-v1-decoded-review.json, each original framemd5/ffprobe is retained. This verification covers the current machine/runtime library/material and does not mean that other GPUs, HDR or live broadcasts have passed.
 
-下一步单独验证GPU debug、取消、单帧、FG保持串行和事件API失败回退。只模拟API错误分支，不制造GPU压力或设备重置；候选继续默认关闭。
+The next step is to separately verify GPU debug, cancellation, single frame, FG maintain serial and event API failure fallback. Only emulates API bug branches and does not create GPU stress or device resets; candidates continue to be closed by default.
 
-## 边界检查已执行
+## Bounds check performed
 
-`nr-export-edges.py B2d B5b-edges-v1`15/15通过（编译产品f94d0bc，EXE SHA256 `0bd9993fda49d55210456764e09a790ca12e5ce72c5617925b1bec9fb2975359`）：单帧、双NR/NR+SR的debug层、DLSS2X保持串行、取消后无正式/owned partial、事件创建/注册错误回退、既有作者HDR720p/PQ/Main10导出。7组对照整个输出文件SHA相同；debug ERROR/CORRUPTION为0，removedReason=0。事件故障是逻辑注入ERROR_INVALID_HANDLE/E_FAIL，未制造真实内存不足、设备移除或GPU压力。
+`nr-export-edges.py B2d B5b-edges-v1`Passed on 15/15 (compile product f94d0bc, EXE SHA256 `0bd9993fda49d55210456764e09a790ca12e5ce72c5617925b1bec9fb2975359`): Single frame, dual NR/NR+SR debug layer, DLSS2X remains serial, no formal/owned partial after cancellation, event creation/registration error fallback, existing author HDR720p/PQ/Main10 export. The SHA of the entire output file in the 7 groups is the same; debug ERROR/CORRUPTION is 0 and removedReason=0. The event failure is a logical injection of ERROR_INVALID_HANDLE/E_FAIL and does not create real memory shortage, device removal or GPU pressure.
 
-原始日志和收据在`E:/项目/Veyra/logs/perf-nr-20261004/B5b-edges-v1-summary/summary.json`及15个case目录；HDR源SHA256 `05827c1b08f27a84be2074435365289a82e21ae435f39f4891cc26d921128e2d`，它是既有作者测试媒体，不冒充自然HDR影片或全效果HDR验收。候选仍默认关闭，下一步仅将已测无FG/NVENC路径启为默认，并以显式B-off保护复测产品worker生命周期。
+Original logs and receipts are at`E:/项目/Veyra/logs/perf-nr-20261004/B5b-edges-v1-summary/summary.json`And 15 case directories; HDR source SHA256 `05827c1b08f27a84be2074435365289a82e21ae435f39f4891cc26d921128e2d`, it is both author-tested media and does not pretend to be natural HDR footage or full-effect HDR acceptance. The candidate is still closed by default. In the next step, only the tested FG/NVENC path will be enabled as the default, and the worker life cycle of the retested product will be protected with explicit B-off.
 
-默认提升候选：仅NVENC且无FG、无slow-frame hook默认使用两帧/事件；FG/MFT保持串行。`VEYRA_TEST_EXPORT_SERIAL=1`明确关闭两者，独立ASYNC/FENCE_EVENTS测试开关支持0/1，不把无ENV的默认版误记为串行。原baseline/四策略原始EXE及数据不改写。边界存档前首次guard因WORKLOG空白行含一个空格失败，提交后工作区检查不再覆盖该提交；本次明确移除空格并在promotion前检查整个分支diff，不将这次格式错误隐藏为首次通过。
+Default promotion candidate: NVENC only and no FG, no slow-frame hook uses two frames/event by default; FG/MFT remains serial.`VEYRA_TEST_EXPORT_SERIAL=1`Explicitly turn off both, the independent ASYNC/FENCE_EVENTS test switch supports 0/1, and the default version without ENV is not mistakenly recorded as serial. The original EXE and data of the original baseline/four strategies will not be rewritten. Before the boundary archiving, guard failed for the first time because the WORKLOG blank line contained a space, and the workspace check after submission no longer covered the submission; this time, the spaces were explicitly removed and the entire branch diff was checked before promotion, so that this format error was not hidden as the first pass.
 
-## 无测试ENV的默认产品路径已保留
+## Default product paths for no test ENVs have been retained
 
-`build-export-default-v1` UI/native/真实worker成功（产品4fceda8）。`nr-export-pipeline.py B2d B5b-default-v1 default-interleaved nr nrsr4k fg2`18/18通过，三轮无ENV默认与显式serial交错：单NR整次4263.150→3242.470ms，处理1885.012→864.259ms；NR+SR4K整次6325.810→5755.350ms，处理3778.987→3218.773ms。FG两组都实际serial/events=false/max1，输出119生成+1hold+120原帧，没有改变补帧吞吐承诺。每组6个完整文件SHA相同，前两组还与之前75文件/8100完整解码证明的文件SHA相同。无ENV的max2/events=true及serial-off实际日志已核对，acceptance.json保存中位和范围，不重做无依据的大矩阵。
+`build-export-default-v1` UI/native/real worker successful (product 4fceda8).`nr-export-pipeline.py B2d B5b-default-v1 default-interleaved nr nrsr4k fg2`Passed on 18/18, three rounds of no ENV default and explicit serial interleaving: single NR is 4263.150→3242.470ms, processing is 1885.012→864.259ms; NR+SR4K is 6325.810→5755.350ms, processing is 3778.987→3218.773ms. Both groups of FG actually have serial/events=false/max1, output 119 and generate +1hold+120 original frames, without changing the frame generation throughput commitment. Each group of 6 complete files has the same SHA, and the first two groups are also the same as the file SHA proved by the previous 75 files/8100 complete decodings. The actual logs of max2/events=true and serial-off without ENV have been checked. Acceptance.json saves the median and range, and does not redo unfounded large matrices.
 
-`nr-export-worker.py B2d B5b-worker-v1`5/5真实ExportJobManager/ExportQueue检查通过：创建中/暂停中/编码中取消并回收worker、同路径重试、最终保存前取消、无法删除partial位置报告、保存后退出前迟到取消保留成功、冻结批次顺序/追加项/缺失源、MP4/MKV剪辑。各进程≤250秒；无设备移除/压力。日志`E:/项目/Veyra/logs/perf-nr-20261004/B5b-worker-v1-summary/summary.json`，产物载荷前后SHA一致。
+`nr-export-worker.py B2d B5b-worker-v1`5/5 The real ExportJobManager/ExportQueue check passed: canceling and recycling workers during creation/pause/encoding, retrying with the same path, canceling before final saving, unable to delete partial position report, late cancellation and retention after saving and before exiting, freezing batch sequence/append items/missing sources, MP4/MKV clipping. ≤250 seconds per process; no device removal/stress. log`E:/项目/Veyra/logs/perf-nr-20261004/B5b-worker-v1-summary/summary.json`, the SHA before and after the product load is consistent.
 
-保留这一导出子节点的默认行为。其他显卡/MFT保持原串行路径且未实卡验证；NVOF未来帧准备还需独立尝试，文件播放尚未改变，所以整个5b仍为in-progress。
+Keep the default behavior of this exported child node. Other graphics cards/MFT keep the original serial path and have not been verified by the actual card; NVOF future frame preparation needs to be tried independently, and file playback has not changed, so the entire 5b is still in-progress.
 
-## 收尾决定
+## Final decision
 
-后续NVOF准备器已独立实测24个普通导出：完整输出相同但整次慢1.41–5.25%、额外232–867MiB，明确拒绝并回退，详`PERF_5B_NVOF_PREFETCH_2026-10-05.md`。因此5b处置完成：只保留已测无FG NVENC两帧/事件，FG/MFT原串行，不扩到文件播放/采集/串流。8K整次仅减少3.91%，未达到草案10%，不得拿10.45%处理区间代替整次收益。
+The subsequent NVOF preparer has independently measured 24 ordinary exports: the complete output is the same but 1.41–5.25% slower and 232–867MiB extra. It is explicitly rejected and rolled back. Details`PERF_5B_NVOF_PREFETCH_2026-10-05.md`. Therefore, 5b processing is completed: only the measured NVENC frames/events without FG are retained, the original serial of FG/MFT is not extended to file playback/capture/streaming. The entire 8K reduction is only 3.91%, which does not reach the 10% of the draft, and the 10.45% processing range is not allowed to replace the entire income.
 
-最终构建`R0-export-worker-final-v2`5/5通过（真实队列四个完整文件SHA同），`R0-native-final-v2`两个120帧Auto/固定原生完整文件SHA同。最终原生全解码、退出及完整包证据见`PERF_R0_ACCEPTANCE_2026-10-05.md`；上文“in-progress/待尝试”保留为当时过程，不覆盖最终处置。
+final build`R0-export-worker-final-v2`5/5 passed (the four complete files in the real queue have the same SHA),`R0-native-final-v2`Two 120-frame Auto/fixed native complete file SHAs are the same. The final native full decoding, exit and complete package evidence can be found in`PERF_R0_ACCEPTANCE_2026-10-05.md`;The above "in-progress/to be tried" is retained as the current process and does not cover the final disposition.

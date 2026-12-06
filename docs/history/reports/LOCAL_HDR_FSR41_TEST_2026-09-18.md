@@ -1,51 +1,51 @@
-# RTX Video HDR / NVIDIA FSR4 本地测试
+# RTX Video HDR / NVIDIA FSR4 local test
 
-> 已撤回的实验记录：用户于 2026-09-18 要求停止并回退 FSR4。本页的旧测试包、命令与接口通过结果仅供追溯，不再推荐运行。当前源码和回退构建已移除该入口，RTX Video HDR 保留；以 CURRENT_STATUS 和 WORKLOG 为准。
+> Withdrawn experiment record: The user requested to stop and roll back FSR4 on 2026-09-18. The old test packages, commands and interface passing results on this page are only for traceability and are no longer recommended to be run. This entry has been removed from the current source code and rollback builds, and RTX Video HDR is retained; subject to CURRENT_STATUS and WORKLOG.
 
-这是基于 1.4.1 的本地实验构建，未发布、未合并 main。
+This is a local experimental build based on 1.4.1, unreleased, unmerged main.
 
-最新结论：用户实测 FSR4 明显变糊、细节丢失，画质验收失败；下文通过仅为当时的接口/稳定性证据。确认固定模型布局与 4K 请求不匹配，完整修复尚未完成。用户已要求停止构建；HDR 状态提示的后续源码修改也未编译。见 [画质修复记录](FSR41_QUALITY_REPAIR_2026-09-18.md)。
+The latest conclusion: FSR4 measured by users is obviously blurred, details are lost, and image quality acceptance fails; the following pass is only evidence of the interface/stability at that time. Confirmed fixed model layout does not match 4K request, full fix not yet complete. The user has asked to stop the build; subsequent source code modifications to the HDR status prompt are not compiled. See [ image quality repair record](FSR41_QUALITY_REPAIR_2026-09-18.md). 
 
-## 使用
+## use
 
-- 视频 HDR：专业模式 -> 增强页，向下滚动到 RTX Video HDR。默认关闭，支持对比度、饱和度、中间灰、峰值亮度；设置会保存。
-- 预览需要 Windows HDR 与 HDR 显示器；当前显示器未启用 HDR 时保留 SDR 预览。离屏 HDR 视频导出不依赖显示器 HDR，使用 HEVC Main10 / BT.2020 / PQ。
-- 原生 HDR 输入不再做 SDR 转 HDR。字幕与 OSD 在 FG 之后合成。游戏版 RTX HDR 没有加入。
-- 新版 `-hdr-fsr41-ui-test` 包已包含独立 FSR4 provider：专业模式 -> 增强 -> 勾选超分辨率 -> 算法选择「FSR 4.1 AI（实验）」。设置自动保存；选择其他算法或关闭超分即可退出，不需要环境变量。旧 `-video-hdr-test` 包没有此界面入口。
-- FSR4 DLL 位于 `runtime_local/amd/fsr41-int8/`，不覆盖官方 FSR。开发者可用 `VEYRA_FSR41_PROVIDER` 覆盖实验 DLL 路径；该变量不再改变普通 FSR 选项。详情见 `scripts/fsr41/README.md`（包内 `docs/FSR41_EXPERIMENT.md`）。
-- FSR4 失败会报告并关闭 SR，不以 FSR3 成功冒充 FSR4。原有运行库替换自由不变，身份日志不是加载锁。
+- Video HDR: Pro Mode -> Enhancement page, scroll down to RTX Video HDR. Off by default, supports contrast, saturation, middle gray, and peak brightness; settings will be saved.
+- Preview requires Windows HDR and an HDR monitor; SDR preview is retained when HDR is not enabled on the current monitor. Off-screen HDR video export does not rely on monitor HDR, using HEVC Main10 / BT.2020 / PQ.
+- Native HDR input no longer converts SDR to HDR. Subtitles and OSD are combined after FG. The gaming version of RTX HDR is not included.
+- new version `-hdr-fsr41-ui-test` The package already contains an independent FSR4 provider: Professional mode -> Enhanced -> Check super resolution resolution -> Algorithm selection "FSR 4.1 AI (Experimental)". Set up automatic saving; choose other algorithms or turn off super resolution to exit, no environment variables are required. old `-video-hdr-test` The package does not have this interface entry.
+- The FSR4 DLL is located in `runtime_local/amd/fsr41-int8/`, does not cover the official FSR. Available to developers `VEYRA_FSR41_PROVIDER` Override experimental DLL path; this variable no longer changes normal FSR options. For details, see `scripts/fsr41/README.md`(Inside the bag `docs/FSR41_EXPERIMENT.md`). 
+- FSR4 failure will report and close the SR, without FSR3 success impersonating FSR4. The original runtime library can be freely replaced, and the identity log is not a load lock.
 
-## 实测
+## Actual measurement
 
-本机 RTX 5070，驱动 616.56 / 32.0.16.1656。以下是本机证据，不替代 30/40 系实测。
+Native RTX 5070, driver 616.56/32.0.16.1656. The following is local evidence and does not replace actual measurements of the 30/40 series.
 
-HDR：TrueHDR Create/Evaluate/Release 均为 0x1，SEH=0；独立 HDR、DLSS 2X/4X/6X、NR+DLSS SR+6X、原生 HDR 回归通过。90 帧 HDR 导出经开发期 ffprobe 与解码确认 Main10、10bit、BT.2020/PQ；缺 DLL 时 SDR 导出回退通过。未恢复产品导出结束扫描。预设 roundtrip 与 66 个旧格式迁移通过。参数页在 1280x800 窗口无文字重叠，滑块中灰 44 -> 59 即时更新；当前 SDR 显示不能证明实际屏幕 HDR 效果。
+HDR: TrueHDR Create/Evaluate/Release are all 0x1, SEH=0; independent HDR, DLSS 2X/4X/6X, NR+DLSS SR+6X, and native HDR regression pass. The 90-frame HDR export has been confirmed by ffprobe and decoding during the development period for Main10, 10bit, BT.2020/PQ; the SDR export fallback passed when the DLL is missing. The product export ended the scan without recovery. Default roundtrip with 66 legacy formats migrated through. The parameter page has no text overlap in the 1280x800 window, and the slider is grayed out 44 -> 59. It is updated immediately; the current SDR display cannot prove the actual screen HDR effect.
 
-FSR4：CPU smoke 和六槽调用方 ABI 通过。使用上游固定提交的真实 ML passes，包含 R11G11B10 输入/输出适配。实验 DLL 874496 字节，未签名，SHA256 `F6EB66096E80CB9A8C066FA7519CF5C82442D0876C8C7A461F489402A6AD44F2`。
+FSR4: CPU smoke and six-slot caller ABI pass. Real ML passes using upstream fixed commits, including R11G11B10 input/output adaptation. Experimental DLL 874496 bytes, unsigned, SHA256 `F6EB66096E80CB9A8C066FA7519CF5C82442D0876C8C7A461F489402A6AD44F2`. 
 
-| 测试 | 结果 |
+| test | result |
 |---|---|
-| 720p -> 1080p 持续处理 | 12000 帧，11675 次 SR，53.24 秒；command GPU 平均 1.84 / P95 4.34 ms；显存 345 -> 388 MiB |
-| 1080p -> 2160p 持续处理 | 3600 帧，3502 次 SR，23.39 秒；command GPU 平均 1.66 / P95 3.88 ms；显存 1088 -> 1131 MiB |
-| 1279x719 -> 1919x1079 | 90 帧 / 87 次 SR，D3D12 debug errors=0 |
-| NR + FSR4 + HDR + DLSS 6X | NR 12、SR 10、生成批次 10，像素与参数变化检查通过 |
-| 实际影片 720p -> 1080p | 同一 60 帧：普通缩放 SR=0、FSR3/FSR4 各 58 次；输出均非空并保持内容 |
+| 720p -> 1080p continuous processing | 12000 frames, 11675 SRs, 53.24 seconds; command GPU average 1.84 / P95 4.34 ms; video memory 345 -> 388 MiB |
+| 1080p -> 2160p continuous processing | 3600 frames, 3502 SRs, 23.39 seconds; command GPU average 1.66 / P95 3.88 ms; video memory 1088 -> 1131 MiB |
+| 1279x719 -> 1919x1079 | 90 frames / 87 SRs, D3D12 debug errors=0 |
+| NR + FSR4 + HDR + DLSS 6X | NR 12, SR 10, generate batch 10, pixel and parameter change check passed |
+| Actual video 720p -> 1080p | The same 60 frames: normal scaling SR=0, FSR3/FSR4 58 times each; the output is not empty and the content is maintained |
 
-持续处理是两个分别重启的进程，不能称为连续十分钟。GPU 时间为整条 command list，不是完整播放链路或单独 SR 的时间，不等于屏幕 FPS。首帧及每 37 帧 reset 时没有光流则暂不 SR，计数不伪造；pending reset 保留到下一次实际 dispatch。
+Continuous processing is two processes that are restarted separately and cannot be called continuous ten minutes. The GPU time is the entire command list, not the time of the complete playback link or a single SR, and is not equal to screen FPS. If there is no optical flow in the first frame and every 37 frames, the SR will not be performed temporarily, and the count will not be forged; the pending reset will be retained until the next actual dispatch.
 
-实际影片同帧 PNG 位于 `E:/项目/Veyra/tests/fsr41-nvidia-20260918/media-{baseline,fsr3,fsr4}/fsr-frame.png`。已目视检查内容和几何，FSR4 与基线差异较小，合成棋盘存在边缘/调性差异；没有足够证据宣称画质提升。该对照不是长片动态拖影/闪烁验收。
+The actual video frame PNG is located in `E:/项目/Veyra/tests/fsr41-nvidia-20260918/media-{baseline,fsr3,fsr4}/fsr-frame.png`. Visual inspection of content and geometry shows that FSR4 differs slightly from the baseline and there are edge/tonal differences in the synthetic checkerboard; there is not enough evidence to claim an image quality improvement. This comparison is not a feature film dynamic smear/flicker acceptance.
 
-## 限制与下一步
+## Limitations and next steps
 
-FSR4 上游模型的中间工作类固定 960x540，PRE/POST 支持不同几何不等于原生 4K 模型质量。视频没有游戏引擎的 jitter、真实 motion/depth；使用零 jitter、估计光流、常量深度和固定曝光。第一次 Create 实测 23.7 秒，后续进程约 0.5 秒；冷启动仍有明显等待。
+The intermediate working class of FSR4 upstream models is fixed at 960x540, and PRE/POST support for different geometries does not equal the native 4K model quality. Video has no game engine jitter, true motion/depth; uses zero jitter, estimated optical flow, constant depth, and fixed exposure. The first time Create was measured was 23.7 seconds, and the subsequent process took about 0.5 seconds; there was still a significant wait for the cold start.
 
-未执行：RTX 30/40 新功能矩阵、真实 HDR 显示/跨屏、物理采集/PS5 HDR 转换、所有颜色格式和完整动态画质场景。现有 30/40 DLSS 兼容代码没有在本轮修改，但不以 5070 测试代替回归实卡。
+Not implemented: RTX 30/40 new feature matrix, true HDR display/cross-screen, physical capture/PS5 HDR conversion, all color formats and full dynamic image quality scenes. The existing 30/40 DLSS compatibility code has not been modified in this round, but 5070 testing will not be used instead of returning to real cards.
 
-下一步：HDR 显示器和 RTX 30/40 本地测试包验收；FSR4 在形成可靠的动态画质证据前保持实验入口。
+Next steps: HDR monitor and RTX 30/40 native test package acceptance; FSR4 remains experimental until reliable evidence of dynamic image quality is established.
 
-## 产物与源码
+## Products and source code
 
-- HDR 提交 `3477ed2`，分支 `codex/video-hdr-20260918`。
-- FSR 分支 `codex/fsr41-nvidia-20260918`，源码在 `E:/项目/Veyra/worktrees/fsr41-nvidia-20260918`。
-- 构建、测试、日志、临时文件分别位于 `E:/项目/Veyra/{build,tests,logs,tmp}/{video-hdr-20260918,fsr41-nvidia-20260918}`。
-- 本地包目录：`E:/项目/Veyra/test-packages/hdr-fsr41-20260918`。二进制、SDK、影片与生成模型数据均未进入源码 Git。
+- HDR submission `3477ed2`, branch `codex/video-hdr-20260918`. 
+- FSR branch `codex/fsr41-nvidia-20260918`, the source code is in `E:/项目/Veyra/worktrees/fsr41-nvidia-20260918`. 
+- Build, test, log, and temporary files are located respectively in `E:/项目/Veyra/{build,tests,logs,tmp}/{video-hdr-20260918,fsr41-nvidia-20260918}`. 
+- Local package directory:`E:/项目/Veyra/test-packages/hdr-fsr41-20260918`. Binary, SDK, movie, and generated model data are not entered into source Git.

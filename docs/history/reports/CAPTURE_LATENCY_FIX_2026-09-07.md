@@ -1,24 +1,24 @@
-# 采集延迟修复 — 2026-09-07
+# capture delay fix - 2026-09-07
 
-状态：正式源代码与本机 EXE 已更新，实卡吞吐短测和软件联合回归通过；独立复核尚未完成，手柄体感/音画同步/实际显示帧间隔仍由用户确认。不是公开发布或新的阶段 checkpoint。
+Status: The official source code and the native EXE have been updated, and the real card throughput short test and software joint regression have passed; the independent review has not yet been completed, and the controller somatosensory/audio/video synchronization/actual display frame interval is still confirmed by the user. Not a public release or new stage checkpoint.
 
-## 根因与修复
+## Root cause and repair
 
-旧实现先 Run 采集，再初始化 NGX；回调保留唯一 RGB32 `IMediaSample`，占住生产者的单缓冲，积压旧帧。播放器拿第一张旧帧重建时间戳时钟，又对后来的新帧主动等待。诊断隔离到无 GPU/无 DLSS 后仍可复现：29 帧/4 秒，一次等待 940.79ms；仅去掉第二层等待，185 帧/4 秒。完整原始记录在 `logs/capture-diag-20260907/FINDINGS.md`，其中“退到 YUY2/10”的猜测已经由实际协商日志证伪。
+The old implementation runs capture first and then initializes NGX; the callback retains only RGB32 `IMediaSample`, occupying the producer's single buffer and backlog old frames. The player takes the first old frame to rebuild the timestamp clock, and then actively waits for subsequent new frames. Diagnostic isolation to no GPU/no DLSS is still reproducible: 29 frames/4 seconds, one wait 940.79ms; only removing the second layer of wait, 185 frames/4 seconds. The complete original record is at `logs/capture-diag-20260907/FINDINGS.md`, where the speculation of "regressing to YUY2/10" has been falsified by the actual negotiation log.
 
-实施内容：
+Implementation content:
 
-- `src/source/CaptureCardSource.cpp` / 对应头文件：configure/start 分离，图与显示器就绪后才 Run；回调复制到自有的两张 AVFrame（一个读者持有，一个容量1待取帧），立即归还驱动 sample。消费者慢时覆盖待取帧而不积压；丢帧、时间戳断点触发历史 reset。记录实际上游 subtype、真实 callback cadence 和取帧年龄。
-- `src/engine/EngineController.cpp` / 对应头文件 / `LivePresentationTiming.h`：采集不再等待绝对源 PTS。无 FG 立即提交最新帧；FG 的生成帧先提交，真实帧按每一对当前 host-time 锚点最多等待半个输入间隔（硬上限33.33ms）。文件播放仍用原音频主时钟和 PTS 调度。全关增强时跳过 NGX 创建。
-- `src/engine/VideoPresenter.cpp`、`src/gfx/CommandSlotRing.cpp`、`src/pipeline/EnhanceGraph.cpp` / 对应头文件：图与显示共用 command-slot 游标，不再固定复用显示 slot；窗口 resize 限频并检查实际 buffer extent。最小化不再反复重建1×1 swapchain。
-- `apps/veyra/main.cpp`：采集状态显示输入/处理 FPS、丢帧和 callback→Present 返回的程序内部耗时；不再显示虚假的近零采集 lateness。smoke 测试不改用户 Recent。
-- `src/base/Log.cpp`：允许读取运行中的日志，仍排斥其他写入者。
-- `tests/unit/LivePresentationTimingTests.cpp`、`tests/integration/CaptureSourceTests.cpp`、`CMakeLists.txt`：纯时间策略回归，以及真实设备的延迟启动、消费者停顿、内存所有权、latest-frame/drop/reset 验证。
-- `scripts/gates/delivery.ps1`：增加 `-VisiblePlayer`，这轮播放器回归在可见窗口执行；不把隐藏窗口的成功提交当成可见显示证明。
+- `src/source/CaptureCardSource.cpp` / Corresponding header file: configure/start separation, Run after the image and display are ready; the callback is copied to its own two AVFrames (one held by the reader, one with a capacity of 1 frame to be fetched), and the driver sample is immediately returned. When the consumer is slow, the frames to be fetched are overwritten without being backlogged; dropped frames and timestamp breakpoints trigger a history reset. Records the actual upstream subtype, true callback cadence and frame age.
+- `src/engine/EngineController.cpp` / Corresponding header file / `LivePresentationTiming.h`: capture no longer waits for absolute source PTS. Without FG, the latest frame is submitted immediately; the generated frame of FG is submitted first, and the real frame waits for up to half the input interval (hard upper limit 33.33ms) for each pair of current host-time anchor points. File playback still uses the original audio master clock and PTS scheduling. Skip NGX creation when all enhancements are turned off.
+- `src/engine/VideoPresenter.cpp`, `src/gfx/CommandSlotRing.cpp`, `src/pipeline/EnhanceGraph.cpp` / Corresponding header file: The command-slot cursor is shared between the image and the display, and the display slot is no longer fixed and multiplexed; the window resize is limited and the actual buffer extent is checked. Minimize no longer rebuilds the 1×1 swapchain repeatedly.
+- `apps/veyra/main.cpp`: Capture status shows internal program latency returned by input/processing FPS, dropped frames, and callback→Present; no longer shows spurious near-zero capture lateness. The smoke test does not change the user Recent.
+- `src/base/Log.cpp`: Allows reading of the running log, but excludes other writers.
+- `tests/unit/LivePresentationTimingTests.cpp`, `tests/integration/CaptureSourceTests.cpp`, `CMakeLists.txt`: Pure time strategy regression, and validation of delayed start, consumer pauses, memory ownership, latest-frame/drop/reset on real devices.
+- `scripts/gates/delivery.ps1`:Increase `-VisiblePlayer`, this round of player return is executed in the visible window; the successful submission of the hidden window is not regarded as visible display proof.
 
-没有改变驱动、OBS、远程软件、用户设置或专有二进制。用户删除的 `validation/fixed_clips/test_h264_1080p.mp4` 保留。实卡测试不保存采集画面；图片/导出回归使用项目的合成测试媒体。
+No changes to drivers, OBS, remote software, user settings or proprietary binaries. Deleted by user `validation/fixed_clips/test_h264_1080p.mp4` reserve. The real card test does not save the capture screen; the image/export regression uses the project's synthetic test media.
 
-## 实际命令与结果
+## Actual commands and results
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1 -Root . -Preset x64-release
@@ -31,30 +31,30 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/gates/delivery.p
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/loop-gate.ps1 -Gate preflight
 ```
 
-采集测试使用同一实卡 USB2 Video、MJPEG 1920×1080/50、原音频索引2。NR/SR/FG 原设置为1/0/0，因此第二/第三条应用测试分别为 NR、NR+FG。其他用户配置复现时必须核对日志中的实际开关及 Evaluate 计数，不能只看退出码。
+The capture test uses the same real card USB2 Video, MJPEG 1920×1080/50, and original audio index 2. The original setting of NR/SR/FG is 1/0/0, so the second/third application test is NR and NR+FG respectively. When reproducing the configuration of other users, they must check the actual switches and Evaluate counts in the log, not just the exit code.
 
-| 首轮实卡短测 | 实际源处理 FPS | 源帧 / 生成帧 | 采集丢帧 | callback→Present返回 p95 |
+| First round of real card short test | Actual Source Processing FPS | source frame/generated frame | capture dropped frames | callback→Present returns p95 |
 |---|---:|---:|---:|---:|
-| 增强全关 | 49.82 | 276 / 0 | 0 | 3.672ms |
+| Enhance all levels | 49.82 | 276 / 0 | 0 | 3.672ms |
 | NR | 49.83 | 181 / 0 | 0 | 4.770ms |
 | NR + FG | 49.53 | 201 / 200 | 0 | 16.277ms |
 
-这些是每个6秒应用窗口中的有效采集阶段，NR 模式有约1–2秒初始化，不拿总6秒除计数伪造运行 FPS。原始日志：`logs/capture-fix-20260907/{off,nr,nr-fg}.log`。NR181/NVOF180 与 NR201/NVOF200 都在实际 RTX/runtime 上执行，不是桩或纯 counter。
+These are the effective capture phases in each 6 second application window, NR mode has about 1–2 seconds to initialize, not counting the total 6 seconds to fake running FPS. Original log:`logs/capture-fix-20260907/{off,nr,nr-fg}.log`. NR181/NVOF180 and NR201/NVOF200 are executed on the actual RTX/runtime, not stubs or pure counters.
 
-最终 EXE SHA256：`4A9BA4B321DEEC17C5E3562AF03EF75A316856200A8708FA8E692475A05B59C9`。
+Final EXE SHA256:`4A9BA4B321DEEC17C5E3562AF03EF75A316856200A8708FA8E692475A05B59C9`. 
 
-最终 EXE 实卡复验：`final-nr-fg.log`，exit0，49.40 processed / 50.13 callback fps、195源帧/193生成帧、0采集丢帧、NR195/NVOF193、callback→Present返回 p95 16.395ms；不把 history reset 跳过的生成帧算成功。
+Final EXE real card re-test:`final-nr-fg.log`, exit0, 49.40 processed / 50.13 callback fps, 195 source frames / 193 generated frames, 0 capture dropped frames, NR195/NVOF193, callback→Present returns p95 16.395ms; the generated frames skipped by history reset are not counted as successful.
 
-时间策略单测7/7；实卡 source 测试8/8。消费者保留读帧停顿300ms时仍收到16个callback、覆盖14帧，读者持有的数据不变，恢复时读到最新帧（callback age 8.889ms），不是排队读旧帧。
+Time strategy single test 7/7; real card source test 8/8. The consumer still receives 16 callbacks and covers 14 frames when the read frame pauses for 300ms. The data held by the reader remains unchanged. When recovering, the latest frame (callback age 8.889ms) is read, instead of queuing to read old frames.
 
-收尾状态校验发现把 `needs_review` 错放入 phase 子状态（该字段只允许 `gate_passed` 等）且阶段名称不一致；已按现有 schema 修正为顶层 `needs_review`、Phase7 `gate_passed`，未修改门禁或控制 hash。保留失败记录 `logs/capture-fix-20260907/preflight-final.log`；随后复验另存 `preflight-state-corrected.log`。
+Closing status verification found `needs_review` Wrong placement into phase substate (this field only allows `gate_passed` etc.) and the stage name is inconsistent; it has been corrected to the top level according to the existing schema `needs_review`, Phase7 `gate_passed`, the access or control hash is not modified. Keep failure records `logs/capture-fix-20260907/preflight-final.log`;Retest later and save as `preflight-state-corrected.log`. 
 
-软件联合 gate：exit0，21 checks，47.309秒，`logs/delivery/01b72df768524af9ab0aa8d2e3dbb59e/result.json`，EXE hash 与最终版本一致。包括真实 NR/NVOF/GBV、4K实时档文件播放和音频同步、暂停seek/resume、4K图片保存、4K H.264/HEVC各23帧输出+音轨解码、NVENC取消/partial。preflight71/71；`git diff --check` 无空白错误。没有跑30分钟耐久。
+Software union gate: exit0, 21 checks, 47.309 seconds,`logs/delivery/01b72df768524af9ab0aa8d2e3dbb59e/result.json`, the EXE hash is consistent with the final version. Including true NR/NVOF/GBV, 4K real-time file playback and audio synchronization, pause seek/resume, 4K picture saving, 4K H.264/HEVC 23 frames each output + audio track decoding, NVENC cancellation/partial. preflight71/71;`git diff --check` No whitespace errors. Didn't last 30 minutes.
 
-## 限制与下一步
+## Limitations and next steps
 
-- callback→Present返回不是 HDMI→屏幕光子的端到端延迟，也不是GPU完成时间。未测系统合成器实际显示了多少生成帧，不宣称屏幕100Hz或已证明FG均匀显示；GPU超预算时，CPU配对间隔不保证物理显示间隔。不得拿吞吐改善冒充所有画质/延迟问题都解决。
-- 这是当前 USB2 的1080p50实卡证据；历史 OBS 的 USB3/YUY2/1080p60记录保留，不混为同一次输入模式。4K实卡模式仍未测。
-- 原音频索引2对应Realtek麦克风，未擅自改成索引0的USB2数字音频。用户应在采集设置选择采集卡的USB数字音频，不能按旧索引猜设备。
-- 独立只读 Reviewer 尝试异常结束，未返回最终审查结论；此前版本的 REVIEW_F6 PASS 不覆盖本补丁。保留 `needs_review`，未创建新阶段 checkpoint。
-- 下一项：用户在重开的 NR 预览中操作主机确认体感和音频；若仍卡，读实时日志中的 callbackFps、processedFps、drop 和各段耗时，不再先怀疑驱动或关闭无关软件。
+- The callback→Present return is not the end-to-end latency of HDMI→Screen Photons, nor is it the GPU completion time. Untested how many generated frames the system compositor actually displays, does not claim screen 100Hz or proven FG uniform display; CPU pairing intervals do not guarantee physical display intervals when the GPU is over budget. Don't pretend that throughput improvements have resolved all image quality/latency issues.
+- This is the current USB2 1080p50 real card evidence; the historical OBS USB3/YUY2/1080p60 records are retained and are not mixed into the same input mode. The 4K real card mode is still not tested.
+- The original audio index 2 corresponds to the Realtek microphone and has not been changed to USB2 digital audio with index 0 without authorization. Users should select the USB digital audio of the capture card in the capture settings, and cannot guess the device by the old index.
+- The independent read-only Reviewer attempt ended abnormally and did not return the final review conclusion; the previous version of REVIEW_F6 PASS does not cover this patch. reserve `needs_review`, no new stage checkpoint is created.
+- Next item: The user operates the host to confirm the motion sensing and audio in the restarted NR preview; if it is still stuck, read the callbackFps, processedFps, drop and each period of time in the real-time log, and no longer doubt the driver or close irrelevant software.

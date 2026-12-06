@@ -1,26 +1,26 @@
-# BMD 黑屏跟进：驱动交帧兼容候选
+# BMD black screen follow-up: driver cross-frame compatibility candidate
 
-用户在 2.0.6 后继续报告 BMD 黑屏，提供 `veyra-qml(43).log`，并确认 OBS 的视频采集设备与 Blackmagic 来源都可显示。当前任务只修这项采集兼容，不沿用上一轮关机请求，不合并 main、不推送或发布。
+Users continue to report BMD black screens after 2.0.6, provide `veyra-qml(43).log`, and confirm that both the OBS video capture device and the Blackmagic source can be displayed. The current task only fixes this capture compatibility. The previous round of shutdown requests will not be used, main will not be merged, and it will not be pushed or released.
 
-## 已确认和未知
+## Confirmed and unknown
 
-- 日志七次连接均能持续出帧，增强关闭仍黑；HDYC 已原生直连，旧 crossbar 修复在两入口都没有找到上游。38 次 YUV/RGB 黑采样、6 次 ARGB 全白采样，不能把后者当真实画面恢复。
-- 上轮报告只验了合成接口、本机 USB 和 GPU 颜色，没有 BMD 真卡验收。本轮不重复宣称实卡已修好。
-- 对照 OBS libdshowcapture 固定提交 `c13d4b7b0c66979396ba0a9060c9aafc15bb7b22`：其接收 pin 不提供分配器/缓冲要求，ConnectDirect 不强塞 media type，终端暴露 renderer 标记。Veyra 原生接收器主动提供通用 MemoryAllocator、3 个缓冲的要求及 N4 上游建议。此为真实接口差异，尚不是已证实现场根因。
-- 卡型号、物理输入、实际信号制式仍未知；驱动 GetFormat 是配置，不能当信号检测。禁止盲切 HDMI/SDI、盲遍历制式、隐藏黑帧或将黑场认定失去信号。
+- The log can continue to output frames after seven connections, and it is still black after the enhancement is turned off; HDYC has native direct connection, and the old crossbar repair cannot find the upstream at both entrances. There are 38 YUV/RGB black samples and 6 ARGB all-white samples. The latter cannot be restored as a real picture.
+- The last round of reports only verified the synthetic interface, native USB and GPU color, without BMD real card acceptance. This round will not repeatedly declare that the real card has been repaired.
+- Fixed commit against OBS libdshowcapture `c13d4b7b0c66979396ba0a9060c9aafc15bb7b22`: Its receive pin does not provide allocator/buffering requirements, ConnectDirect does not enforce media type, and the terminal exposes the renderer tag. Veyra native receiver proactively provides universal MemoryAllocator, 3 buffer requirements and N4 upstream recommendations. This is a real interface difference, not a confirmed field root cause.
+- The card model, physical input, and actual signal format are still unknown; the driver GetFormat is a configuration and cannot be used for signal detection. It is prohibited to blindly cut HDMI/SDI, blind traverse formats, hide black frames or regard black points as loss of signal.
 
-## 本轮实现与验证
+## This round of implementation and verification
 
-1. 仅识别为 Blackmagic/DeckLink 的原生视频接收使用 OBS 式驱动分配器协商：无接收端 allocator 提案、无硬编码缓冲要求/上游建议，保留驱动 NotifyAllocator 的实际分配器供日志读取；标记真正的终端 renderer。普通采集与音频策略保持。
-2. BMD 保留驱动声明的 DIB 方向，不再额外尝试负高度 SetFormat；SetFormat 后让输出 pin 提供连接类型，并严格核对实际 subtype/尺寸/stride/方向/颜色/帧时长，变化则明确失败。不能以兼容为名偷偷换格式。
-3. 仅本轮 BMD 候选提供进程级 `VEYRA_BMD_DSHOW_LEGACY=1` 对照开关，使用相同 EXE、运行库、媒体模式和私有配置比较。无自动重连或黑场触发切换。ReceiveCanBlock 保持真实 S_OK，Stop/flush/动态模式检查继续生效。
-4. 真实 COM allocator/sample 测试覆盖驱动提供 buffer、只读样本、不改原字节、短帧/动态变更/停止/flush/重连和 COM 身份；现有普通 video/audio 分配器、格式/颜色、GPU ingress 与本机 USB 1080p60 回归。每测试 ≤300 秒，不做压力或并发 GPU 测试。
-5. 从当前 main `dbfceab` 隔离施工，复用产品相同的已验 `71723e0` 缓存构建输入，重新编译两个产品 source 及相关测试，链接同一组产品 object；构建输入先后 SHA 核对。所有新产物在 `E:/项目/Veyra/{reports,archives,build,tests,logs,tmp,test-packages}/blackmagic-followup-20261009`。
-6. 本地候选、对应源码、真实命令/日志/失败记录、简明实卡步骤交付。38 原工作树和 495 未提交文件按不可变 start 保护；旧 guard/start 不改。运行库、SDK、模型不进 Git，不改驱动、用户配置或其他算法。没有子 Agent。
+1. Native video sink recognized only as Blackmagic/DeckLink uses OBS-style driver allocator negotiation: no sink allocator proposal, no hard-coded buffering requirements/upstream proposals, actual allocator driving NotifyAllocator retained for log reading; marking real terminal renderer. Normal capture is maintained with the audio policy.
+2. BMD retains the DIB direction declared by the driver and no longer attempts negative height SetFormat; after SetFormat, the output pin provides the connection type and strictly checks the actual subtype/size/stride/direction/color/frame duration, and the change will clearly fail. You cannot secretly change formats in the name of compatibility.
+3. Only BMD candidates in this round provide process-level `VEYRA_BMD_DSHOW_LEGACY=1` Compare switches, using the same EXE, runtime, media mode and private configuration. No automatic reconnection or black trigger switching. ReceiveCanBlock remains true S_OK, Stop/flush/dynamic mode checks continue to take effect.
+4. Real COM allocator/sample test coverage driver provides buffer, read-only sample, original bytes unchanged, short frame/dynamic change/stop/flush/reconnect and COM identity; existing common video/audio allocator, format/color, GPU ingress and native USB 1080p60 return. ≤300 seconds per test, no stress or concurrent GPU testing.
+5. from current main `dbfceab` Isolate construction and reuse the same tested products `71723e0` Cache the build input, recompile the two product sources and related tests, and link the same set of product objects; the build input is SHA checked successively. All new products in `E:/项目/Veyra/{reports,archives,build,tests,logs,tmp,test-packages}/blackmagic-followup-20261009`. 
+6. Local candidates, corresponding source code, real commands/logs/failure records, and concise implementation steps are delivered. 38 The original working tree and 495 uncommitted files are protected by immutable start; the old guard/start does not change. The runtime library, SDK, and models will not be entered into Git, and the driver, user configuration, or other algorithms will not be changed. There are no child agents.
 
-## 参考
+## refer to
 
-- [OBS CapturePin / terminal filter](https://github.com/obsproject/libdshowcapture/blob/c13d4b7b0c66979396ba0a9060c9aafc15bb7b22/source/capture-filter.cpp)，LGPL-2.1-or-later，Copyright (C) 2023 Lain Bailey；复用协商逻辑，保留 Veyra 的 RAII、状态/布局检查与分配器诊断。
-- [OBS direct connection](https://github.com/obsproject/libdshowcapture/blob/c13d4b7b0c66979396ba0a9060c9aafc15bb7b22/source/device.cpp)。
-- [Microsoft GetAllocator](https://learn.microsoft.com/en-us/windows/win32/api/strmif/nf-strmif-imeminputpin-getallocator)：输出 pin 决定实际 allocator；NotifyAllocator 后 GetAllocator 返回已选择 allocator。
-- [Microsoft IAMFilterMiscFlags](https://learn.microsoft.com/en-us/windows/win32/api/strmif/nn-strmif-iamfiltermiscflags)：source/renderer 应提供类型标记；此标记不是像素正确证明。
+- [OBS CapturePin / terminal filter](https://github.com/obsproject/libdshowcapture/blob/c13d4b7b0c66979396ba0a9060c9aafc15bb7b22/source/capture-filter.cpp), LGPL-2.1-or-later, Copyright (C) 2023 Lain Bailey; reuse negotiation logic, preserving Veyra's RAII, status/layout checks, and allocator diagnostics.
+- [OBS direct connection](https://github.com/obsproject/libdshowcapture/blob/c13d4b7b0c66979396ba0a9060c9aafc15bb7b22/source/device.cpp). 
+- [Microsoft GetAllocator](https://learn.microsoft.com/en-us/windows/win32/api/strmif/nf-strmif-imeminputpin-getallocator): The output pin determines the actual allocator; GetAllocator after NotifyAllocator returns the selected allocator.
+- [Microsoft IAMFilterMiscFlags](https://learn.microsoft.com/en-us/windows/win32/api/strmif/nn-strmif-iamfiltermiscflags):source/renderer A type tag should be provided; this tag is not pixel-correct proof.

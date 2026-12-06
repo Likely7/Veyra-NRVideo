@@ -1,161 +1,161 @@
-# XeSS 撕裂、卡顿与 GC573 RGB 掉速：三份日志联合排查
+# XeSS tearing, stutter and GC573 RGB slowdown: joint troubleshooting of three logs
 
-日期：2026-09-19。状态：诊断与施工方案，尚未实施本方案新增修复。
+Date: 2026-09-19. Status: Diagnosis and construction plan, new repairs in this plan have not yet been implemented.
 
-当前分支 `codex/capture-ui-sync-20260919` 有上一轮未提交修复，保留原状。本轮不构建、不打包、不发布。已有修复的验收范围见 `CAPTURE_UI_SYNC_ACCEPTANCE_2026-09-19.md`，不能当作这三位用户通过的证据。
+current branch `codex/capture-ui-sync-20260919` There are uncommitted fixes from the previous round and will remain as they are. This round will not be built, packaged or released. For the acceptance scope of repairs, see `CAPTURE_UI_SYNC_ACCEPTANCE_2026-09-19.md`, cannot be used as evidence that these three users passed.
 
-## 1. 输入与证据边界
+## 1. Input and evidence boundaries
 
-原始日志均在 `C:/Users/123/Desktop/`；下文时间保留日志原始 Z 时间，不换算。文件分别为：
+The original logs are all in `C:/Users/123/Desktop/`;The following time retains the original Z time of the log without conversion. The files are:
 
-|编号|文件|主要来源|SHA256|
+|serial number|document|primary source|SHA256|
 |---|---|---|---|
-|A|画面撕裂，xess卡顿的，功率不稳定.log|RTX 5080，ASUS 4K PRO，P010/NV12 多次切换|EF8CC4897FF7D75751DF374D856509871412D19B1C6E9034A4B3A512BDDD6CF8|
-|B|573 采集RGB60fps模式卡53fps.log|RTX 5090，GC573，多种采集模式|82AD479467D20CEDDEA77B61D39DCF963142631B0764CC85D4ED2B188200C8A4|
-|C|画面撕裂 xess卡.log|RTX 5070 Ti，PS5 RemotePlay，1080p60 H.265|9DB419ACD30FD24FE86DBF2519A7F2D4384CAA9F3119AC369C64F0A0620128C8|
+|A|Screen tearing, xess stutter, power instability.log|RTX 5080, ASUS 4K PRO, P010/NV12 multiple switching|EF8CC4897FF7D75751DF374D856509871412D19B1C6E9034A4B3A512BDDD6CF8|
+|B|573 capture RGB60fps mode card 53fps.log|RTX 5090, GC573, multiple capture modes|82AD479467D20CEDDEA77B61D39DCF963142631B0764CC85D4ED2B188200C8A4|
+|C|Screen tearing xess card.log|RTX 5070 Ti, PS5 RemotePlay, 1080p60 H.265|9DB419ACD30FD24FE86DBF2519A7F2D4384CAA9F3119AC369C64F0A0620128C8|
 
-按会话、格式、设置 revision 和提供方分别分析。C 不是采集卡；其通用 capture-timing 日志 callbackFps=0 不代表无输入。没有功率采样或物理屏幕扫描证据，不能从这些日志测出瓦数波动原因或眼睛看到的延迟。
+Analyzed separately by session, format, setting revision, and provider. C is not a capture card; its general capture-timing log callbackFps=0 does not mean no input. Without power sampling or physical screen scan evidence, the cause of wattage fluctuations or latency seen by the eye cannot be measured from these logs.
 
-## 2. 已证实与尚待证明
+## 2. Proven and yet to be proven
 
-### 2.1 GC573 确有约 53.49fps 的输入吞吐，不能仅修 FPS 显示
+### 2.1 GC573 does have an input throughput of about 53.49fps. You cannot just modify the FPS display.
 
-B 第 18034–18050 行：08:24:26，协商 3840x2160、60fps、RGB24，stride=11520，样本 24883200 字节；请求 3 个缓冲，实际返回 4 个。实际缓冲数量不等于已测得的排队延迟。
+B Lines 18034–18050: 08:24:26, negotiate 3840x2160, 60fps, RGB24, stride=11520, sample 24883200 bytes; requested 3 buffers, returned 4. The actual buffer count does not equal the measured queuing delay.
 
-效果关闭后的稳定区间：
+Stable interval after the effect is turned off:
 
-|时间|received|processed|dropped|处理 CPU P95|GPU ready P95|Present CPU P95|
+|Time|received|processed|dropped|Processing CPU P95|GPU ready P95|Present CPU P95|
 |---|---:|---:|---:|---:|---:|---:|
-|08:28:00.825，第19534行|11337|10348|7|2.092ms|0.769ms|0.390ms|
-|08:29:00.385，第19921行|14523|13534|7|2.014ms|0.683ms|0.289ms|
+|08:28:00.825, line 19534|11337|10348|7|2.092ms|0.769ms|0.390ms|
+|08:29:00.385, line 19921|14523|13534|7|2.014ms|0.683ms|0.289ms|
 
-59.560 秒内 received 和 processed 都增加 3186，即约 53.49fps，丢弃数未增长。NR/Flow/SR/FG 阶段耗时为零，残留的 NR 累计计数不能解释成仍在运行。问题在完成采集回调之前或回调自身，不是这一段增强渲染算不过来。
+59.Within 560 seconds, both received and processed increased by 3186, which is about 53.49fps, and the number of discards did not increase. The NR/Flow/SR/FG phase takes zero time, and the remaining NR cumulative count cannot be interpreted as still running. The problem is before the capture callback is completed or the callback itself, not this period of enhanced rendering.
 
-不能据此断言硬件只输出 53fps：`CaptureCardSource.cpp` 的 received 在复制后增长；`NativeCaptureSink::Receive` 持锁调用回调，回调再持采集锁执行 `copyCaptureSample`。`CaptureMediaType.h` 的 RGB24 路径逐像素扩展 BGR24 到 BGR0，发生在驱动送帧线程。软件回调反过来阻塞驱动是明确风险，但旧日志没有复制耗时，尚不能定为唯一根因。
+You can't conclude from this that the hardware only outputs 53fps:`CaptureCardSource.cpp` The received grows after copying;`NativeCaptureSink::Receive` Call the callback while holding the lock, and then execute the callback while holding the capture lock. `copyCaptureSample`. `CaptureMediaType.h` The RGB24 path extends BGR24 to BGR0 pixel by pixel, which occurs in the driver's frame sending thread. Software callbacks that in turn block the driver are a clear risk, but the copying of old logs is not time-consuming, so it cannot be determined as the only root cause.
 
-### 2.2 XeSS 防撕裂存在独立的接入问题，当前工作区已有修复
+### 2.2 XeSS anti-tear has an independent access problem, which has been fixed in the current workspace
 
-C 第 166、944 行分别记录 requested=true/2/2、true/0/1，而 effective=false；旧实现 `VideoPresenter::configurePresentation` 和 `PresentSink::configurePacing` 在 XeSS 下直接清掉 vsync。选择了显示同步却被软件关闭，属于代码确认的缺陷。
+Lines 166 and 944 of C record requested=true/2/2, true/0/1 respectively, and effective=false; old implementation `VideoPresenter::configurePresentation` and `PresentSink::configurePacing` Clear vsync directly under XeSS. Display synchronization is selected but is turned off by the software, which is a defect confirmed by the code.
 
-当前未提交改动已经将 XeSS 的显示同步交给提供方，同时不启用应用层队列等待。上一轮验证的是外层 Present 参数 sync=1/flags=0，不是最终生成子帧扫描，也不证明用户屏幕已无撕裂。新实现 effective.enabled=false 仅表示应用节奏控制关闭，不能再把它单独解释为 VSync 关闭。必须补充提供方最终呈现的证据。
+Currently uncommitted changes have handed XeSS display synchronization to the provider without enabling application layer queue waiting. The last round of verification was based on the outer Present parameter sync=1/flags=0, which did not ultimately generate a subframe scan, nor did it prove that the user's screen was tear-free. The new implementation of effective.enabled=false only means that application cadence control is off, it can no longer be interpreted as VSync off alone. The evidence ultimately presented by the provider must be supplemented.
 
-VSync 解决扫描时换帧导致的撕裂，不能自动解决输入不足、帧间隔不均或历史频繁失效。
+VSync solves the tearing caused by frame changing during scanning, but cannot automatically solve insufficient input, uneven frame intervals or frequent historical failures.
 
-### 2.3 PS5 日志把 XeSS 卡顿指向解码之后的链路
+### 2.3 PS5 log points XeSS stutter to the decoded link
 
-C 06:35:14–24 的 remoteplay-progress：接收/解码约 58–60fps，多数为 60，received=decoded、queue=0、errors=0。该窗口 transport/assembly errors=0，packetWindowLost=0；这些是窗口指标，不能推断整个文件从未丢包。
+C remoteplay-progress at 06:35:14–24: receive/decode ~58–60fps, mostly 60, received=decoded, queue=0, errors=0. The window transport/assembly errors=0, packetWindowLost=0; these are window metrics and cannot be inferred that the entire file was never lost.
 
-同段 capture-timing：06:35:15.565 至 06:35:24.660，received 从 214 到 756，processed 从 126 到 630，dropped 从 86 到 124，historyResets 从 11 到 49。对应输入约 59.59fps、处理约 55.42fps，新增 38 次丢弃和 38 次重置。Present CPU P95 多次约 17–18ms，GPU ready P95 约 20–21ms；这些分位数不能相加当作单帧总延迟。
+The same segment capture-timing: 06:35:15.565 to 06:35:24.660, received from 214 to 756, processed from 126 to 630, dropped from 86 to 124, historyResets from 11 to 49. This corresponds to about 59.59fps input and 55.42fps processing, with 38 new discards and 38 new resets. Present CPU P95 multiple times around 17–18ms, GPU ready P95 around 20–21ms; these quantiles cannot be added together for a single frame total latency.
 
-代码 `EngineController.cpp` 对 Drop/预览跳帧触发 temporalBreak；XeSS 按 motion 前帧身份不连续等条件 reset。因此“后端等待拖慢消费 -> mailbox 覆盖 -> 历史重置 -> 补帧不连续”是优先验证的机制。日志数量相关与代码路径支持此方向，但还缺逐帧等待归属和 reset 原因，不能宣称完整因果已证明。不能通过取消必要 reset 掩盖掉帧，否则会把不连续运动信息用于插帧。
+code `EngineController.cpp` Trigger temporalBreak for Drop/preview frame skipping; XeSS resets according to conditions such as motion discontinuity of the previous frame. Therefore, "backend waiting slows down consumption -> mailbox coverage -> history reset -> frame generation discontinuity" is the priority verification mechanism. The number of logs related to the code path supports this direction, but there is still a lack of frame-by-frame waiting for attribution and reset reasons, and it cannot be claimed that complete cause and effect has been proven. Frame drops cannot be covered up by canceling the necessary reset, otherwise discontinuous motion information will be used for frame interpolation.
 
-C 的 inBurst 间隔曾出现 0.385–7.476ms、0.608–11.406ms，60fps 4X 的名义间隔是 4.167ms。现有 inBurst 统计排除了批次边界，既不能代表完整输出均匀，也不是扫描间隔。
+C's inBurst intervals have been seen as 0.385–7.476ms, 0.608–11.406ms, and the nominal interval for 60fps 4X is 4.167ms. Existing inBurst statistics exclude batch boundaries and represent neither full output uniformity nor scan intervals.
 
-### 2.4 5080 功耗波动：调度长帧与生成量变化是主线，主动限帧仅是统计边界
+### 2.4 5080 power consumption fluctuation: Scheduling long frames and changes in generation volume are the main thread, active frame limiting is only a statistical boundary
 
-用户追加说明：5080 的主要症状是功耗忽高忽低。此前强调最后一段主动限帧不足以解释这个症状。进一步检查发现，无主动限帧的原生 4K30 段也有持续调度长帧；不能将其归为正常 60->30 行为。
+Additional user note: The main symptom of the 5080 is that the power consumption goes up and down. Previously, it was emphasized that active frame limiting in the last segment is not enough to explain this symptom. Further inspection revealed that native 4K30 segments without active frame limiting also had persistently scheduled long frames; this cannot be classified as normal 60->30 behavior.
 
-**原生 30fps、设置不变的证据：**
+**Evidence of native 30fps, unchanged settings:**
 
-- 11:22:20.299（第833行），source=1846：增强图 GPU span=14.059ms，readyObservedAge=21.215ms，deadlineWait=12.168ms，present=60.573ms，callbackToReturn=93.955ms。11:22:21.994（第848行）另一次 present=55.485ms，图 GPU span=13.027ms。这里是单帧字段，不是把不同 P95 相加。GPU span 不包含完整 XeSS 内部工作，Present 也不是纯睡眠。
-- 11:27:25–34，revision=11，反复出现 engine-stall 总计约 68–69ms，其中 scheduleAndPresent 约 62–64ms，graphSubmit CPU 约 3.4–4.0ms。第3541行确认 capture60To30=false、rateSkipped=0。不是用户切换设置期间一次初始化，也不是主动跳一半帧。
-- 11:27:32.198 -> 11:27:33.228，输入约 30.1fps、处理约 27.2fps，生成帧增量约 61.2fps，新增 3 次 dropped 和 3 次 historyReset；NR P95 约 14.50ms。11:27:33.158 同期 SDK result=3、framesPresented=1。输入仍在，增强/生成/输出工作量不再均匀。
-- 11:22 的 NR P95 多数约 13–14ms，Present P95 却从约 5–6ms 到 30ms 以上变化。P95 只支持窗口差异，不能反推每一帧或具体瓦数。
+- 11:22:20.299 (line 833), source=1846: Enhanced graph GPU span=14.059ms, readyObservedAge=21.215ms, deadlineWait=12.168ms, present=60.573ms, callbackToReturn=93.955ms. 11:22:21.994 (line 848) Another present=55.485ms, graph GPU span=13.027ms. This is a single frame field, not adding different P95s. GPU spans do not contain the full XeSS inner workings, and Present is not pure sleep.
+- 11:27:25–34, revision=11, engine-stall occurs repeatedly, totaling about 68–69ms, of which scheduleAndPresent takes about 62–64ms, and graphSubmit CPU takes about 3.4–4.0ms. Line 3541 confirms capture60To30=false, rateSkipped=0. It is not an initialization during user switching settings, nor is it an active half-frame jump.
+- 11:27:32.198 -> 11:27:33.228, input is about 30.1fps, processing is about 27.2fps, generated frame increment is about 61.2fps, 3 new drops and 3 historyResets are added; NR P95 is about 14.50ms. 11:27:33.158 SDK result=3, framesPresented=1 in the same period. The input is still there, the enhancement/generation/output workload is no longer even.
+- Most of the NR P95 at 11:22 is about 13–14ms, but the Present P95 varies from about 5–6ms to more than 30ms. P95 only supports window differences and cannot backend each frame or specific wattage.
 
-**即使在主动限帧段，也有额外异常：**
+**Even in active frame limiting segments, there are additional exceptions:**
 
-12:58:11.738 -> 12:58:12.743，received +60、processed +27、generated +54、dropped +6、historyResets +6；此前约一秒 generated +93。NR P95 两点都是 14.346ms，Present P95 从 1.966ms 到 24.590ms，设置 revision=5 不变。随后恢复到每秒约 90 个生成帧。该段主动限帧目标稳定在 30，不能解释生成量短暂跌到约 54；这些计数存在异步完成边界，短窗口比例不是逐对生成成功率。
+12:58:11.738 -> 12:58:12.743, received +60, processed +27, generated +54, dropped +6, historyResets +6; generated +93 about one second before. NR P95 is 14.346ms at both points, Present P95 is from 1.966ms to 24.590ms, and the setting revision=5 remains unchanged. It then returned to around 90 generated frames per second. The active frame limit target of this segment is stable at 30, which cannot explain the temporary drop in the generation volume to about 54; these counts have asynchronous completion boundaries, and the short window ratio is not the pair-by-pair generation success rate.
 
-**多方面核对结果：**
+**Multiple verification results:**
 
-|方向|日志/代码事实|当前判断|
+|direction|Log/Code Facts|current judgment|
 |---|---|---|
-|输入突然断流|原生30段增量输入仍约30；capture-discontinuity 记录集中在每次连接的最初几帧|不能用开流约100ms缺口解释几分钟后的反复卡顿；短时到达抖动仍需逐帧验证|
-|NR 每帧工作量大幅变动|所选异常窗口 NR P95 相对稳定，生成量与等待变化更明显|不支持把 NR 算力波动定为主因；没有完整单帧 GPU 序列，不能完全排除|
-|补帧主动预算抑制|采集 XeSS 不走图内 FgRecoveryBudget admission；日志无 xess-fg-gate 事件|不能套用 DLSS 预算反复拒绝的旧诊断；enable/reset 的变化仍须检查|
-|呈现拖住下一次增强|单 GPU owner 主循环同步调用 presenter.present；队列容量2，推进过程中 Present 返回前不能继续该线程的源处理|已确认代码耦合，且长帧主要在调度/呈现；是最高优先级机制|
-|多层等待相互影响|当前路径有 XeLL beginInput sleep、采集时间线 deadline、提供方子帧 scheduler|各自有不同职责，不能仅数等待点就认定重复；需量出各自期限、用时及 GPU 空洞|
-|提供方子帧节奏|11:22:02.424 inBurst min=0.615ms/max=8.879ms；11:22:06.438 min=0.664ms/max=8.344ms，名义目标8.333ms；refused/bypassed=0|有短间隔，且该段不是 fallback 所致；只覆盖批内，缺批间完整证据|
-|场景/历史变化|掉帧、historyReset、AMD OF reset 与生成下降同段出现|需区分 Drop、scene cut、参数变更、ID不连续，不能一律取消reset|
-|CPU日志/UI/重建|所选稳定长帧 periodicLogs/tail 很小；初始化及切换另有秒级stall|不能把切换重建计入稳态；没有证据表明日志写入是所选长帧主因|
-|显存/驱动功率管理|初始化预算约15GiB，记录的图下限约1GiB，但不含全部SDK分配；无瓦数/频率/节流遥测|没有足够证据认定显存耗尽或降频；也不能据初始化预算排除运行时驻留问题|
+|Input suddenly cut off|The native 30-segment incremental input is still about 30; capture-discontinuity recording is concentrated on the first few frames of each connection|The gap of about 100ms in open flow cannot be used to explain the repeated stutter after a few minutes; the jitter arriving in a short time still needs to be verified frame by frame.|
+|NR The workload per frame changes significantly|The selected exception window NR P95 is relatively stable, and the changes in generation and waiting are more obvious|It is not supported to identify NR computing power fluctuation as the main cause; without a complete single-frame GPU sequence, it cannot be completely ruled out|
+|frame generation active budget suppression|Capture XeSS does not take FgRecoveryBudget admission; there is no xess-fg-gate event in the log|Old diagnostic of DLSS budget repeated rejection cannot be applied; enable/reset changes still need to be checked|
+|render drag next enhancement|The main loop of a single GPU owner calls presenter.present synchronously; the queue capacity is 2, and the thread's source processing cannot be continued before Present returns during the advancement process.|Confirmed code coupling and long frames are primarily scheduled/rendered; the highest priority mechanism|
+|Multiple layers of waiting interact with each other|The current path is XeLL beginInput sleep, capture timeline deadline, provider subframe scheduler|Each has different responsibilities, and you cannot conclude that they are duplicated just by counting waiting points; you need to measure their respective deadlines, time usage, and GPU holes.|
+|Provides subframe rhythm|11:22:02.424 inBurst min=0.615ms/max=8.879ms; 11:22:06.438 min=0.664ms/max=8.344ms, nominal target 8.333ms; refused/bypassed=0|There is a short gap, and this segment is not caused by fallback; it only covers within the batch, and lacks complete evidence between batches.|
+|Scenario/Historical changes|Frame drops, historyReset, AMD OF reset and generation drop appear in the same section|It is necessary to distinguish between Drop, scene cut, parameter change, and ID discontinuity, and reset cannot be canceled uniformly.|
+|CPU Log/UI/Rebuild|The selected stable long frame periodicLogs/tail is very small; there is a second-level stall for initialization and switching.|Handover reconstruction cannot be counted as steady state; there is no evidence that log writing is the main reason for the selected long frame|
+|Video memory/driver power management|Initial budget ~15GiB, recorded graph minimum ~1GiB, but does not include full SDK allocation; no wattage/frequency/throttle telemetry|There is insufficient evidence to conclude that the video memory is exhausted or underclocked; nor can the initialization budget rule out runtime persistence issues.|
 
-最符合当前证据的解释是：调度/呈现长帧打断主循环供给，部分源帧被覆盖并触发历史重置，生成工作量随之下降，再恢复。它可以导致用户观察到的负载/功耗起伏，但功耗因果仍须同步遥测确认；不能把 Present 60ms 直接称为 GPU 空闲60ms。
+The explanation that is most consistent with the current evidence is that scheduling/rendering long frames interrupts the main loop supply, and some source frames are overwritten and trigger a history reset. The generation workload decreases and then resumes. It can cause user-observed load/power consumption fluctuations, but the power consumption causation must still be confirmed by synchronization telemetry; the Present 60ms cannot be directly called the GPU idle 60ms.
 
-A 最后一段输入约 59.95fps，但明确启用了 60 -> 30 的采集限帧。结束时 sourceAccepted=3190、sourceSkippedBeforeGraph=3189，约一半跳过与用户设置一致。需另查 mailbox 丢弃和重置，不能把 3189 全计入故障。
+A The last segment of the input is about 59.95fps, but the capture frame limit of 60 -> 30 is explicitly enabled. At the end, sourceAccepted=3190, sourceSkippedBeforeGraph=3189, and about half of the skips are consistent with user settings. It is necessary to check the discarding and resetting of the mailbox. All 3189 cases cannot be counted as faults.
 
-A 11:22:02.918 有 enabled=0/framesPresented=1，11:22:06.942 有 enabled=1/result=3/framesPresented=1，说明存在没有达到 4X 的时段。本地 XeSS 3.0.2 头文件将 3 定义为 WARNING_TOO_FEW_FRAMES，注释为 Frame ID should be over 0；不得误译为显卡性能不足。需要将它与 enable/reset/Frame ID 串联定位。
+A 11:22:02.918 has enabled=0/framesPresented=1, and 11:22:06.942 has enabled=1/result=3/framesPresented=1, indicating that there is a period that does not reach 4X. The native XeSS 3.0.2 header defines 3 as WARNING_TOO_FEW_FRAMES, annotated as Frame ID should be over 0; must not be misinterpreted as insufficient graphics card performance. It needs to be positioned in series with enable/reset/Frame ID.
 
-原生 P010/NV12/RGB 路径与此前审查发现的压缩采集包丢弃、EAGAIN、重排 PTS 问题不是同一条路径，不把后者强行当成这三份日志的根因。
+The native P010/NV12/RGB path is not the same path as the compressed capture packet discarding, EAGAIN, and rearranged PTS problems discovered in the previous review, and the latter is not forced to be the root cause of these three logs.
 
-## 2.5 DLSS 4X/6X 补帧受限追加审查
+## 2.5 DLSS 4X/6X frame generation limited additional review
 
-用户追加反馈多用户4X/6X受限。不能假设补帧成本恒小：当前 `src/pipeline/EnhanceGraph.cpp:1902` 对4X执行3次、6X执行5次 Evaluate，另有资源转换、状态读取和提交；实际成本须按分辨率、设备、倍率测量。GPU低利用率也可能是输入不足、显示反压或软件拒绝工作。
+Additional user feedback is limited to 4X/6X for multiple users. It cannot be assumed that the cost of frame generation is always small: currently `src/pipeline/EnhanceGraph.cpp:1902` Execute Evaluate 3 times for 4X and 5 times for 6X, as well as resource conversion, status reading and submission; the actual cost must be measured according to resolution, equipment, and magnification. Low GPU utilization could also be a result of insufficient input, display backpressure, or software refusing to work.
 
-### 已确认的代码机制
+### Confirmed code mechanism
 
-1. `EngineController.cpp:1186` 的计算前拒绝更新 `lastFgRejected100ns`，界面在约1秒内标为受限。该标志不是GPU饱和判据。XeSS走呈现端，不使用此图内预算，必须分别诊断。
-2. `EngineController.cpp:1289` 的 Present 服务样本只扣除 allocator 等待，仍包含 DXGI/驱动阻塞；`FgRecoveryBudget::admit` 再将其P95加到预计剩余工作。显示反压可以导致尚未计算的整组FG被拒绝。当前单测甚至明确覆盖“80ms Present导致拒绝”，但只验证样本过期恢复，未覆盖周期性显示阻塞与持续生成。
-3. `EnhanceGraph.cpp:1892` 一次决定整组是否执行；拒绝置 `fgHistorySkipped_`。下一次获准会 reset 并执行全部子帧，但 `hasGenerated=false`，再下一对连续获准才可能输出。一次拒绝至少损失本组和随后暖机组的生成机会；交替拒绝/获准可以持续算暖机却没有有效补帧。不能直接删掉必要reset，否则历史错误会变为画面故障。
-4. 预算使用最后一个子帧的期限，呈现按每个子帧期限另做过期淘汰（采集容差10ms）。所以“获准计算”不保证3/5个子帧全部赶得上。`LivePairLatency` 当前只允许比旧相位更早，不能超出“一源帧间隔+base成本上限”；需要检查其对较慢FG和6X首子帧是否足够，不能未经测量直接全局增加延迟。
-5. 预算的 graph span 是同队列首尾GPU时间戳包络，包含依赖等待，并非各阶段纯执行耗时之和。CPU elapsed 也不等于GPU已完成量：admission前有条件提交点，但最后一段base在admission后才提交。必须拆开执行、依赖、供给空洞和显示等待，不能重复计费或把CPU忙碌当GPU进度。
+1. `EngineController.cpp:1186` Refuse to update before calculating `lastFgRejected100ns`, the interface is marked as restricted in about 1 second. This flag is not a GPU saturation criterion. XeSS runs on the presentation side and does not use the budget in this diagram, so it must be diagnosed separately.
+2. `EngineController.cpp:1289` The Present service sample only deducts allocator waits and still contains DXGI/driver blocking;`FgRecoveryBudget::admit` Then add its P95 to the estimated remaining work. Displaying backpressure can cause an entire set of FGs that have not yet been calculated to be rejected. The current single test even explicitly covers "80ms Present leads to rejection", but it only verifies sample expiration recovery and does not cover periodic display blocking and continuous generation.
+3. `EnhanceGraph.cpp:1892` Decide whether to execute the entire group at once; refuse to set `fgHistorySkipped_`. The next time it is allowed, it will reset and execute all subframes, but `hasGenerated=false`, the next pair can be output only if they are allowed in succession. A rejection at least loses the chance of generating the current group and the subsequent warm-up group; alternate rejection/approval can continue to count the warm-up but has no effective frame generation. You cannot directly delete necessary resets, otherwise historical errors will turn into screen glitches.
+4. The budget uses the duration of the last subframe, and rendering is eliminated based on the duration of each subframe (capture tolerance 10ms). Therefore, "permitted calculation" does not guarantee that all 3/5 subframes can catch up.`LivePairLatency` Currently, it is only allowed to be earlier than the old phase, and cannot exceed the "one source frame interval + base cost upper limit"; it needs to be checked whether it is sufficient for the slower FG and 6X first subframe, and the delay cannot be directly increased globally without measurement.
+5. The budgeted graph span is the envelope of GPU timestamps at the beginning and end of the same queue, including dependent waits, and is not the sum of the pure execution times of each stage. CPU elapsed is not equal to the amount completed by GPU: there is a conditional submission point before admission, but the last base segment is submitted only after admission. Execution, dependencies, supply holes and display waits must be separated. Repeated billing or CPU busyness cannot be used as GPU progress.
 
-算式示例（仅模型，不是实机测试）：预算预测12ms、base进度抵扣2ms、剩余期限8ms，容差10ms时，无Present等待需要10ms，可获准；Present P95为17ms时需求变成27ms，被拒绝。它证明等待可触发受限，不证明17ms阻塞必然可以安全忽略；显示吞吐确实不足时仍需有界背压。
+Calculation example (only model, not real-machine test): budget forecast 12ms, base schedule deduction 2ms, remaining period 8ms, tolerance 10ms, no Present waiting requires 10ms, it can be approved; when Present P95 is 17ms, the demand becomes 27ms, and it is rejected. It proves that waiting can trigger a limit, but does not prove that 17ms blocking can definitely be safely ignored; it shows that bounded backpressure is still needed when throughput is indeed insufficient.
 
-### 日志边界与反证
+### Log boundaries and counter-evidence
 
-A的11:35:30.863至11:35:34.929，`fgSkippedBeforeEval`始终为9，是累计值，不能把每行9都算成持续新拒绝。11:35:31/32有约121/120fps提交；11:35:33跌至94，epoch100->102、暖机15->21、生成过期3->7，而计算前拒绝未增加。这次下降更符合历史重置/过期，不能全归预算门禁。A的87条节流admission日志均为true，但累计计数证明存在漏采的拒绝事件，现有每秒采样不能还原其当时成本。
+A's 11:35:30.863 to 11:35:34.929,`fgSkippedBeforeEval`It is always 9, which is a cumulative value. Each row of 9 cannot be counted as a continuous new rejection. There were about 121/120fps submitted at 11:35:31/32; it dropped to 94 at 11:35:33, epoch100->102, warm-up 15->21, generation expired 3->7, and the rejection before calculation did not increase. This drop is more in line with a historical reset/expiration and cannot all be attributed to budget gates. A's 87 throttling admission logs are all true, but the cumulative count proves that there is a rejection event of missed sampling, and the current sampling per second cannot restore its current cost.
 
-另外检查桌面旧5060日志，未找到非零 `fgSkippedBeforeEval`，不能用它证明本次4X/6X预算根因；旧5090指定日志当前不存在。本轮没有覆盖所有反馈用户的6X失败现场，也没有新增硬件实测。
+Also check the desktop old 5060 log, no non-zero found `fgSkippedBeforeEval`, it cannot be used to prove the root cause of this 4X/6X budget; the old 5090 specified log does not currently exist. This round does not cover the 6X failure field of all feedback users, and there is no new hardware test.
 
-### 修复顺序与验收补充
+### Repair sequence and acceptance supplement
 
-1. 优先记录拒绝事件的原因和分项成本：预算、首/末子帧期限、显示等待、GPU阶段/依赖、来源间隔、倍率、暖机状态。按窗口聚合并保留首个状态转换，避免逐帧大量日志造成干扰。UI区分计算前拒绝、过期、暖机、SDK无效、显示吞吐上限。
-2. 将必需计算成本和显示反压分开建模；保留有界显示队列。不能仅把Present项归零，也不能通过关闭预算一律猛算来宣称修复。基于首子帧就绪与后续子帧节奏校准期限，确认同一等待未被重复扣除。
-3. 恢复策略必须能完成连续的暖机与有效生成，避免交替拒绝反复暖机；在真实源断点时仍reset。对所有子帧都过期、只有前几个过期和短暂显示阻塞分别验证，不制造假帧或修改FPS计数。
-4. 检查单owner同步Present及上一批GPU完成等待是否阻断可安全准备的下一帧；先量化，再在现有资源所有权和有界队列内修复，与5080工作连续性排查共同推进。
-5. 增加受控时间线回归：2X/4X/6X，30/59.94/60源，周期性17/33/80ms呈现阻塞，一次拒绝、交替拒绝、连续恢复、样本老化、真实GPU超预算和输入断点。断言有效生成恢复、每类丢帧原因、队列上限及历史正确性，而不是只断言admit返回值。再同参数120秒实机对照，分别报告FG执行耗时、有效生成、显示提交、过期和恢复时间；30/40/50系验收独立记录。
+1. Prioritize logging of reasons and itemized costs for rejection events: budget, first/last subframe deadline, display wait, GPU stage/dependency, source interval, multiplier, warm-up state. Aggregate by window and retain the first state transition to avoid interference caused by large amounts of logs frame by frame. The UI distinguishes pre-calculation rejection, expiration, warm-up, invalid SDK, and display throughput upper limit.
+2. Model required computation costs and display backpressure separately; preserve bounded display queues. You can't just reset the Present item to zero, nor can you claim to have fixed it by turning off the budget and calculating it all. Based on the first subframe readiness and subsequent subframe rhythm calibration period, it is confirmed that the same wait is not deducted repeatedly.
+3. The recovery strategy must be able to complete continuous warm-up and effective generation to avoid alternate rejection and repeated warm-up; it must still reset when the real source breakpoint is reached. Verify that all subframes are expired, only the first few are expired, and brief display blocking is performed without creating false frames or modifying the FPS count.
+4. Check whether the single owner synchronization Present and the previous batch of GPU completion waits block the next frame that can be safely prepared; first quantify, then repair within the existing resource ownership and bounded queue, and advance together with the 5080 work continuity troubleshooting.
+5. Added controlled timeline regression: 2X/4X/6X, 30/59.94/60 sources, periodic 17/33/80ms rendering blocking, one-time rejection, alternating rejection, continuous recovery, sample aging, real GPU over-budget and input breakpoints. Assert valid generation recovery, reasons for dropped frames per class, queue caps, and historical correctness, rather than just asserting the admit return value. Then compare it with the parameters of 120 seconds of real machine, and report respectively the FG execution time, effective generation, display submission, expiration and recovery time; 30/40/50 is an independent record of acceptance.
 
-## 3. 施工顺序
+## 3. Construction sequence
 
-### P0：把每次等待和丢帧归属测清
+### P0: Measure the ownership of each waiting and dropped frames
 
-1. 在现有诊断中增加会话内增量：实际来源类型、输入到达、解码完成、图提交/完成、呈现入队、提供方调用开始/返回。绑定 source ID、epoch、revision；统计固定窗口 P50/P95/P99/max，不逐帧刷生产日志。
-2. 区分输入 mailbox 覆盖、主动限帧、性能跳过、生成失败、显示淘汰；reset 记录原因与前后源帧身份。
-3. 同步状态拆成用户请求、应用等待、提供方调度、实际 sync/tearing flags。提供方生成帧记录全序列间隔，包含批次边界，并解码 SDK 返回码。
-4. 利用上一轮已有回调锁等待/复制指标，补齐回调入口/出口、驱动 PTS、协商格式和 allocator；确认诊断不会显著拉低吞吐。
+1. Add in-session increments to existing diagnostics: actual source type, input arrived, decode completed, graph submitted/completed, render enqueued, provider call started/returned. Bind source ID, epoch, revision; statistics fixed window P50/P95/P99/max, do not refresh production logs frame by frame.
+2. Distinguish between input mailbox overwriting, active frame limiting, performance skipping, generation failure, and display elimination; reset records the reason and the identity of the preceding and following source frames.
+3. The synchronization status is split into user request, application waiting, provider scheduling, and actual sync/tearing flags. The provider generates frames that record the full sequence interval, including batch boundaries, and decodes the SDK return code.
+4. Use the existing callback lock wait/replication indicators from the previous round to complete the callback entry/exit, driver PTS, negotiation format and allocator; confirm that diagnosis will not significantly reduce throughput.
 
-### P1：XeSS 呈现与历史连续性
+### P1: XeSS presentation and historical continuity
 
-5080 优先做同输入三组120秒对照：NR only、XeSS4X only、NR+XeSS4X；固定原生4K30、画布和显示模式，排除主动限帧与参数切换。分别测增强图 GPU、XeSS 提供方 GPU、XeLL sleep、媒体 deadline、proxy Present 和最终子帧调度；同步采功率/核心频率/显存/利用率/节流原因，并用共同单调时钟对齐。无5080时本机只验证机制，不能代替该用户功耗验收。
+5080 gives priority to three sets of 120-second comparisons with the same input: NR only, XeSS4X only, NR+XeSS4X; fixed native 4K30, canvas and display modes, excluding active frame limiting and parameter switching. Measure enhanced graph GPU, XeSS provider GPU, XeLL sleep, media deadline, proxy present and final subframe scheduling respectively; synchronously adopt power/core frequency/video memory/utilization/throttling reasons, and align with a common monotonic clock. Without 5080, this machine only verifies the mechanism and cannot replace the user's power consumption acceptance.
 
-必须用 GPU 时间线或等价可验证的队列证据区分“Present 在等 GPU 执行”和“CPU 等显示导致下一批 GPU 工作未提交”。如果确认后者，优先在现有有界调度器内调整准备/提交顺序，让允许独立的下一源帧准备利用等待时间；保留 XeSS tag->Present 期间同队列资源状态和消费者 fence 合同。不能直接把 Present 搬到另一个线程并同时复用纹理。若涉及独立队列/线程，另列资源所有权和GPU验证矩阵后实施。只在测量证实期限重复时合并等待，不能同时撤掉所有节奏控制或用忙等耗电“稳定功率”。验收目标是减少稳态长帧和异常生成缺口，不是强求瓦数恒定。
+A GPU timeline or equivalent verifiable queue evidence must be used to differentiate between "Present waiting for GPU execution" and "CPU waiting for display causing next batch of GPU work to not be submitted". If the latter is confirmed, preferentially adjust the preparation/commit order within the existing bounded scheduler to allow independent next source frame preparation to take advantage of wait times; preserve the same queue resource state and consumer fence contract during XeSS tag->Present. You cannot directly move the Present to another thread and reuse the texture at the same time. If independent queues/threads are involved, separate resource ownership and GPU verification matrices will be implemented before implementation. Only merge waits when the measurement confirmation period is repeated. You cannot remove all rhythm control at the same time or use busy waiting to consume power to "stabilize power". The acceptance goal is to reduce steady-state long frames and abnormal generation gaps, not to insist on constant wattage.
 
-1. 基于现有 VSync 改动验证提供方最终 Present；完全关闭仍必须生效。低排队/Reflex 等应用等待不叠到 XeSS 调度器上，界面说明实际生效范围。
-2. 分解 Present 内等待、GPU ready 和图线程被阻塞的位置。检查资源生命周期、共享 GPU 所有权及锁持有范围；有证据后缩短阻塞，不用无界队列换表面高 FPS。
-3. 沿用已有 XeSS 原生 scheduler 接入、零 render-time 反馈修复；核对用户包是否包含这些修改。2X 与多帧路径分别验收，避免重新引入双重等待。
-4. 核对 enable/reset/Frame ID：断点当前真实帧正确入历史，下一对连续帧恢复；重复重绘不生成。保留必要历史重置，不通过拖动/转身时停止生成、重复原帧或改计数掩盖问题。
+1. Authentication provider final Present based on existing VSync changes; full shutdown must still be in effect. Low queuing/Reflex and other application waits are not stacked on the XeSS scheduler, and the interface explains the actual effective range.
+2. Break down where wait, GPU ready, and graph threads are blocked within Present. Check resource life cycle, shared GPU ownership and lock scope; shorten blocking when evidence is available, and do not use unbounded queues in exchange for high FPS.
+3. Use the existing XeSS native scheduler access and zero render-time feedback fixes; check whether the user package contains these modifications. 2X and multi-frame paths are accepted separately to avoid reintroducing double waits.
+4. Check enable/reset/Frame ID: the current real frame at the breakpoint is correctly entered into the history, and the next pair of consecutive frames is restored; repeated redrawing is not generated. Preserve necessary history resets and don't mask problems by stopping generation when dragging/turning, repeating original frames, or changing counts.
 
-### P1：GC573 RGB60 回调与协商
+### P1: GC573 RGB60 callback and negotiation
 
-1. 同卡同信号，分别运行 OBS 与 Veyra，记录实际 AM_MEDIA_TYPE、AvgTimePerFrame、尺寸、subtype、stride、方向、allocator 和音频路径。不能只对比界面都显示“60”。比较 60 与 60000/1001 时使用真实有理数。
-2. 先全效果关做入口测试，再单 NR、XeSS 4X、组合；音频开关仅作定位变量。检查 graph clock/交付节奏，而非直接移除时钟。
-3. 若复制/锁确为瓶颈：将驱动回调压缩为有界的应用自有 packed RGB 复制，复用既有 GPU 解包路径；保留 top-down、翻转、stride、range/matrix 合同。必要 CPU 回退优先复用已有成熟矢量化实现并记录来源。
-4. 不长期持有驱动样本，不复用消费者仍持有的帧，不增加无界排队；保持 latest-frame mailbox。不能通过强制换 NV12、重复帧或隐藏实际 FPS 作为 RGB60 修复。
+1. Use the same card and the same signal, run OBS and Veyra respectively, and record the actual AM_MEDIA_TYPE, AvgTimePerFrame, size, subtype, stride, direction, allocator and audio path. You can’t just compare the interface to display "60". Use real rational numbers when comparing 60 to 60000/1001.
+2. First do the entrance test with all effects turned off, then single NR, XeSS 4X, and combination; the audio switch is only used as a positioning variable. Check the graph clock/delivery cadence instead of removing the clock directly.
+3. If copy/lock is indeed the bottleneck: compress driver callbacks into bounded application-owned packed RGB copies, reuse existing GPU unpacking paths; retain top-down, flip, stride, range/matrix contracts. Necessary CPU fallback priority reuse has been implemented in mature vectorization and the source has been recorded.
+4. Do not hold driver samples for a long time, do not reuse frames still held by consumers, do not increase unbounded queuing; keep the latest-frame mailbox. Can't be fixed by forcing NV12, duplicating frames, or hiding actual FPS as RGB60.
 
-### 独立审查项
+### independent review items
 
-此前全软件审查的压缩包队列/帧身份/EAGAIN/PTS、D3D11 context4 释放、字幕锚点重叠/缓存键遗漏，另行回归处理。它们是代码审查发现，不是三份日志全部症状的共同解释。
+The compressed package queue/frame identity/EAGAIN/PTS, D3D11 context4 release, subtitle anchor overlap/missing cache key previously reviewed by the software will be regressed separately. They are code review findings and are not a common explanation for all symptoms in the three logs.
 
-后续状态：这七项已在 `codex/seven-audit-20260919` 完成代码修复及本机针对性回归，证据与未覆盖项见 [七项修复报告](../reports/SEVEN_AUDIT_REPAIR_2026-09-19.md)。真实采集卡验证仍未完成。
+Follow-up status: These seven items have been `codex/seven-audit-20260919` Completed code repairs and native targeted regressions. For evidence and uncovered items, please see [Seven Repair Reports]](../reports/SEVEN_AUDIT_REPAIR_2026-09-19.md). Authentic capture card verification is still not complete.
 
-## 4. 验收与交付
+## 4. Acceptance and delivery
 
-- 修复前后使用同输入、同格式、同效果、同显示刷新率和驱动设置；每个稳定场景 120 秒，单次测试不超过 300 秒。过渡阶段单列，不能删掉失败窗口制造平均值。
-- GC573：原生 RGB 4K60 全效果关闭，比较回调入口、复制完成和处理吞吐；目标为跟随真实输入 60/59.94，无持续 53fps 平台。以同条件 OBS/驱动 PTS 为基准，缺实卡则明确未验收。检查 RGB 方向、颜色、花屏和音画同步。
-- XeSS：2X/3X/4X，60fps 与 30fps 来源，关闭/VSync 两类显示条件，静止、持续转身、平移、resize、设置切换、断点恢复；DLSS 2X/4X/6X 作回归对照。当前 XeSS 上限 4X，不把 DLSS 6X 误写为 XeSS 支持。
-- 统计全输出序列的长短间隔、每秒有效生成量、掉帧/reset/警告及队列上限；独立检查显示事件和可见撕裂。提供方 submitted/presented 计数不替代物理屏幕刷新证据。
-- 功率须另采带时间戳的硬件遥测，判断是否跟随工作断续；不能从利用率单独归因。屏幕端到端延迟须外部测量，软件日志只报告进程内指标。
-- 构建、相关单元/集成测试、GPU debug layer 和真实来源回归后再写验收结论；无实卡或显示设备的场景列为待用户验证。不得用本机 RTX5070 替代 5070 Ti/5080/5090/GC573 全型号验收。
+- Use the same input, format, effect, display refresh rate and driver settings before and after repair; each stable scene lasts 120 seconds, and a single test does not exceed 300 seconds. There is a single column in the transition stage, and the failure window cannot be deleted to create an average.
+- GC573: Native RGB 4K60 with full effects off, comparing callback entry, copy completion, and processing throughput; target follows real input 60/59.94, no sustained 53fps platform. Based on the same conditions OBS/driver PTS, if the actual card is missing, it will be clearly not accepted. Check RGB orientation, color, artifacts, and audio/video sync.
+- XeSS: 2X/3X/4X, 60fps and 30fps sources, two types of display conditions off/VSync, static, continuous turning, panning, resize, setting switching, breakpoint recovery; DLSS 2X/4X/6X for regression control. The current XeSS upper limit is 4X, and DLSS 6X is not mistakenly written as XeSS support.
+- Statistics of the length of the full output sequence, effective generation per second, frame drops/resets/warnings, and queue caps; independent inspection of display events and visible tearing. Provider submitted/presented counts do not replace physical screen refresh evidence.
+- Power must be separately measured by hardware telemetry with timestamps to determine whether it follows work interruptions; it cannot be attributed solely from utilization. Screen end-to-end latency must be measured externally, and software logs only report in-process metrics.
+- The acceptance conclusion will be written after the build, related unit/integration tests, GPU debug layer and true source return; scenarios without real cards or display devices are listed for user verification. Do not use native RTX5070 in place of 5070 Ti/5080/5090/GC573 Full model acceptance.
 
-初次方案阶段仅读取原日志与代码。后续用户授权施工，存档 `5a1931b`，隔离分支 `codex/fg-scheduling-repair-20260919`；实现及实际验收见 [补帧调度验收](../reports/FG_SCHEDULING_ACCEPTANCE_2026-09-19.md)。日志、测试、临时产物在 `E:/项目/Veyra/{tests,logs,tmp}/xess-gc573-20260919/`，构建复用 `E:/项目/Veyra/build/slider-reset-20260919/`。GC573 日志所用 packed RGB 已走 GPU 解包，不能继续将 CPU 逐像素扩展写成已确认根因；实卡 53fps 和 5080 功耗仍待验证。
+In the initial planning phase, only the original logs and codes are read. Subsequent user authorization construction and archiving `5a1931b`, isolate branch `codex/fg-scheduling-repair-20260919`;For implementation and actual acceptance, see [ frame generation scheduling acceptance](../reports/FG_SCHEDULING_ACCEPTANCE_2026-09-19.md). Logs, tests, and temporary products are in `E:/项目/Veyra/{tests,logs,tmp}/xess-gc573-20260919/`, build reuse `E:/项目/Veyra/build/slider-reset-20260919/`. The packed RGB used in the GC573 log has been unpacked by the GPU, and the CPU pixel-by-pixel expansion cannot be continued to be written as a confirmed root cause; the actual card's 53fps and 5080 power consumption still need to be verified.

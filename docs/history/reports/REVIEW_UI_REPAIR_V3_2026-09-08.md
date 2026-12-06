@@ -1,20 +1,20 @@
-# UI 修复 v3 独立只读复核 — 2026-09-08
+# UI fix v3 independent read-only review - 2026-09-08
 
-Reviewer：`/root/review_ui_v3`（独立上下文，只读）。主Agent实现和运行测试，Reviewer没有修改文件或再次执行GPU测试；下列结论来自实际只读审查回复，不能当作第二次独立运行。
+Reviewer: `/root/review_ui_v3`(Separate context, read-only). The main agent implements and runs the test, and the reviewer does not modify the file or perform the GPU test again; the following conclusions are from the actual read-only review response and cannot be regarded as a second independent run.
 
-最终结论：**本轮限定修复审查通过，未发现未关闭的 P0/P1/P2。**
+Final conclusion: **This round of limited repair review was passed, and no unclosed P0/P1/P2 was found. **
 
-- 核对build16与两组结果的EXE哈希一致：`B1892C51E8AFC27D7223E271D48D93107C34CAA96BC4014DFF6F45FDE0D7BF74`。
-- 原生专项11条命令通过，81.001秒；UI全套15条命令通过，141.187秒。
-- 回滚测试只修正观察起点，断言未变；日志证实草稿始终保留，复选框随后同步。
-- 40次切换P95 8.191ms、最大9.963ms；442次提交、epoch保持1，GDI和句柄稳定。暂停、后台导出及取消通过。
-- 实际查看build14红/蓝截图：控制区随背窗变色、空闲视频保持黑色；video-red中画面及字幕清晰。截图不冒充独立运行。
-- 代码确认视频空闲A=255黑色，未发现把玻璃画入视频像素的路径；DIB/DC/GDI+释放顺序正确，诊断父背景已统一。
+- Check that the EXE hashes of build16 and the two sets of results are consistent:`B1892C51E8AFC27D7223E271D48D93107C34CAA96BC4014DFF6F45FDE0D7BF74`. 
+- The 11 commands of the native special project passed in 81.001 seconds; the full set of UI commands passed in 141.187 seconds.
+- Rollback testing only corrects the observation starting point, the assertion remains unchanged; the log verification draft is always retained, and the checkbox is subsequently synchronized.
+- Switching P95 40 times, 8.191ms, maximum 9.963ms; 442 submissions, epoch remains 1, GDI and handles are stable. Pause, background export and cancel pass.
+- Actual viewing of build14 red/blue screenshots: the control area changes color with the back window, and the idle video remains black; the picture and subtitles in video-red are clear. Screenshots do not pretend to run independently.
+- The code confirms that video idle A=255 black, no path to draw glass into video pixels is found; DIB/DC/GDI+ release sequence is correct, diagnosis parent background has been unified.
 
-审查中修复：诊断父面板原先实色、HTHEME没有失效处理及raw-GDI文字回退破坏alpha、EDIT重绘缺少粘贴/滚动/IME消息。后续已核对主题reset与coverage-mask回退闭合，没有新的阻断P0/P1/P2。
+Fixed under review: diagnosis of the original solid color of the parent panel, HTHEME without invalidation processing and raw-GDI text fallback destroying alpha, EDIT redraw missing paste/scroll/IME messages. Subsequently, it was verified that the topic reset and coverage-mask were rolled back and closed, and there was no new blocking P0/P1/P2.
 
-build15 `bfc72bf...`失败保留：回滚结束仅34ms后读取复选框，早于250ms UI timer。build16把有界等待起点放在后台回滚完成之后，原断言不变；最终独立字段日志证实checkbox先旧值、约547ms后正确，draft一直保留。
+build15 `bfc72bf...`Failed to retain: The checkbox is read only 34ms after the rollback ends, earlier than the 250ms UI timer. Build 16 puts the bounded waiting starting point after the background rollback is completed, and the original assertion remains unchanged; the final independent field log confirms that the checkbox has the old value and is correct after about 547ms, and the draft has been retained.
 
-结论限于本轮UI、材质、开关、草稿和SR修复。真实IME候选、实卡及长稳未获证明；旧保护gate的FAIL保留。Reviewer最终回复之后，主Agent又完成Repair18项、原生4K当前合同23项与最终原生截图；这三项是主Agent补充证据，不谎称Reviewer另行执行或复查。
+Conclusion is limited to this round of UI, materials, switches, drafts and SR fixes. The real IME candidate, real card and long-term stability have not been proven; the FAIL of the old protection gate is retained. After the Reviewer's final reply, the Main Agent completed 18 items of Repair, 23 items of the native 4K current contract, and final native screenshots; these three items were supplementary evidence by the Main Agent and did not lie to the Reviewer for separate execution or review.
 
-完整日志、失败记录、命令和限制：[交付报告](UI_REPAIR_V3_DELIVERY_2026-09-08.md)。
+Full logs, failure records, commands and limits: [delivery report](UI_REPAIR_V3_DELIVERY_2026-09-08.md). 

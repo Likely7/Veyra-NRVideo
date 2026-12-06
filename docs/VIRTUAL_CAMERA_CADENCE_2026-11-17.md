@@ -1,41 +1,41 @@
-# 虚拟摄像机 3X/4X 直播卡顿修复（2026-11-17，Claude）
+# Virtual camera 3X/4X live broadcast stutter repair (2026-11-17, Claude)
 
-用户反馈：Codex 的虚拟摄像机在软件里用 3X、4X 或超过 60 帧时，OBS 里明显变卡；30 帧游戏 2X 正常，3X、4X 卡；把 OBS 的采集帧率改成 120 也没用。要求修好并构建带虚拟摄像机的 2.1.9 版本。在 Codex 未提交的同一工作树 `worktrees/virtual-camera-20261117`（分支 codex/virtual-camera-20261117，基线 bf596e1，含 2.1.9 发行 d442b4e）上继续，改动前快照在 `reports/claude-virtual-camera-cadence-20261117/codex-snapshot`。
+User feedback: When the Codex virtual camera is used at 3X, 4X or over 60 frames in the software, the OBS becomes obviously stuck; 30-frame game 2X is normal, but 3X, 4X is stuck; changing the OBS capture frame rate to 120 has no effect. Asking for a fix and build for version 2.1.9 with virtual camera. The same working tree that was not committed in Codex `worktrees/virtual-camera-20261117`(branch codex/virtual-camera-20261117, baseline bf596e1, including 2.1.9 release d442b4e), the snapshot before the change is at `reports/claude-virtual-camera-cadence-20261117/codex-snapshot`. 
 
-## 根因
+## root cause
 
-1. 摄像机模块（直播软件进程里的 DirectShow 滤镜，改编自 OBS 虚拟摄像机）按自己的时钟去取"最新一帧"。它的时钟与 Veyra 的出帧时刻互相拍频：同一帧被取两次（重复）或一帧被跳过。出帧越密（3X、4X 的 90、120 帧）越明显；OBS 设 120 时摄像机端照样按自己的节拍取，所以没用。
-2. Veyra 端送帧线程用 2 ms 等待轮询（本程序保持系统默认计时精度时最长约 15.6 ms），并按槽位序号而不是录制顺序发布，可能先发出较旧的一帧。
-3. 产出端帧率上限默认 60，直播软件要 120 也给不到。
-4. 修复过程中在 OBS 实测又发现两点：摄像机模块的自适应延迟每 2 秒下调 2 ms，送帧时刻一直在漂，漂过 OBS 自己的取帧时刻就成串重复、跳帧；OBS 对本设备默认不缓冲，每个渲染节拍只取最新一帧，送帧时刻离节拍太近时就看运气。
+1. The camera module (DirectShow filter in the live broadcast software process, adapted from the OBS virtual camera) takes the "latest frame" according to its own clock. Its clock beats Veyra's out-of-frame moment: the same frame is fetched twice (duplicated) or a frame is skipped. The denser the outgoing frames are (90 and 120 frames for 3X and 4X), the more obvious it is; when OBS is set to 120, the camera will still take it at its own pace, so it is useless.
+2. The Veyra-side frame sending thread waits for 2 ms for polling (the maximum time is about 15.6 ms when this program maintains the system's default timing accuracy), and publishes by slot number rather than recording order, possibly sending an older frame first.
+3. The upper limit of the output frame rate is 60 by default, and the live broadcast software cannot provide 120.
+4. During the repair process, two more points were discovered in the actual measurement of OBS: the adaptive delay of the camera module is reduced by 2 ms every 2 seconds, and the frame sending time has been drifting. If it drifts past OBS's own frame fetching time, it will repeat and skip frames in a series; OBS does not buffer this device by default, and only takes the latest frame for each rendering beat. If the frame sending time is too close to the beat, it depends on luck.
 
-## 修复
+## repair
 
-- 共享队列协议 2（`third_party/obs_virtualcam/ipc`）：6 帧有序环，每帧带序号、相机网格时间、写入时间；直播软件登记自己要的帧率（最多 8 个消费者，取最快的、3 秒无心跳作废）。对象名带 V2，与旧模块不互通。
-- Veyra 端（`src/engine/VirtualCamera.cpp`、`include/veyra/engine/CameraGrid.h`）：按直播软件要的帧率建均匀网格，挑离网格点最近的已呈现帧并打上网格时间；GPU 回读完成由栅栏事件唤醒，按录制顺序发布。摄像机输出帧率默认"自动"（跟随直播软件），可选 30/60/120 作上限。
-- 摄像机模块（`third_party/obs_virtualcam/module/virtualcam-filter.cpp`）：每帧按顺序只送一次，在"网格时间 + 自适应延迟"送出（高精度计时器）。延迟按帧计、立即上调、600 帧都富余 2 ms 以上才一次下调，送帧相位保持不动。在 OBS 进程内通过 libobs 公开接口 `obs_get_video_frame_time`/`obs_get_frame_interval_ns` 读取 OBS 的渲染节拍，把送帧放在两次取帧正中间（60 帧时两侧各约 8 ms 余量）；OBS 采集帧率是画布帧率整数倍（如画布 60、采集 120）时按画布帧率送，多出来的帧 OBS 本来也看不到。样本时间戳用目标送出时刻；单调保护只 +1，不再整帧前推（否则带时钟的下游会在 Receive 里卡住送帧线程一帧，测试中发现并修正）。送帧线程提高为 HIGHEST 优先级。
-- 设置页：摄像机输出帧率"自动/30/60/120"；系统级组件过期时提示并把按钮变成"更新组件"；输出帧率不是直播帧率整数倍时（如 30 帧游戏 3X=90 帧对 60 帧直播）显示"直播画面节奏"提示，建议改用 2X 或 4X。四语译文同步。
+- Shared Queue Protocol 2 (`third_party/obs_virtualcam/ipc`): 6-frame ordered ring, each frame with serial number, camera grid time, and writing time; the live broadcast software registers the frame rate it wants (up to 8 consumers, whichever is the fastest, and if there is no heartbeat within 3 seconds, it will be discarded). The object name contains V2 and is not interoperable with the old module.
+- Veyra end(`src/engine/VirtualCamera.cpp`, `include/veyra/engine/CameraGrid.h`): Build a uniform grid according to the frame rate required by the live broadcast software, select the presented frame closest to the grid point and mark the grid time; the GPU readback is awakened by the fence event and released in the recording order. The camera output frame rate defaults to "auto" (following the live broadcast software), and can be optionally set to 30/60/120 as the upper limit.
+- camera module (`third_party/obs_virtualcam/module/virtualcam-filter.cpp`): Each frame is sent only once in sequence, and is sent in "grid time + adaptive delay" (high-precision timer). The delay is calculated in frames, and is adjusted immediately. If there is a margin of more than 2 ms for 600 frames, it is adjusted down once, and the frame sending phase remains unchanged. Expose the interface through libobs within the OBS process `obs_get_video_frame_time`/`obs_get_frame_interval_ns` Read the rendering beat of OBS and place the sent frame in the middle of the two frame captures (about 8 ms margin on both sides at 60 frames); when the OBS capture frame rate is an integer multiple of the canvas frame rate (such as canvas 60, capture 120), the frame is sent according to the canvas frame rate, and the extra frames cannot be seen by OBS. The sample timestamp uses the target sending time; the monotonic protection is only +1, and the entire frame is no longer pushed forward (otherwise the downstream with the clock will get stuck in the frame sending thread in Receive for one frame, which was discovered and corrected during the test). The frame sending thread is raised to HIGHEST priority.
+- Settings page: Camera output frame rate is "Auto/30/60/120"; when the system-level component expires, it prompts and changes the button to "Update Component"; when the output frame rate is not an integer multiple of the live broadcast frame rate (such as 30-frame game 3X=90 frames vs. 60-frame live broadcast), the "Live Screen Rhythm" prompt is displayed, and it is recommended to use 2X or 4X instead. Four language translations are synchronized.
 
-## 验证（本机 RTX 5070，结果在 reports 同任务）
+## Verification (native RTX 5070, results in reports same task)
 
-测试素材：1080p 30 帧纹理平移，每源帧 8 px；DLSS 帧生成；按画面纹理互相关测每帧位移。
+Test material: 1080p 30 frames texture translation, 8 px per source frame; DLSS frame generation; displacement per frame measured by screen texture cross-correlation.
 
-| 场景 | 修复前 | 修复后 |
+| scene | before repair | After repair |
 | --- | --- | --- |
-| 便携 OBS 33.0.1（非管理员、1080p60 画布，录像逐帧）4X、采集 60 | 443 步中重复 53、跳帧 54 | 443/443 均匀（5 次） |
-| 同上 4X、采集 120 | 重复 60、跳帧 61、错帧 107 | 443/443、444/444 |
-| 同上 2X / 缓冲开 / 缓冲关 | — | 均 443/443 |
-| 同上 3X、采集 60 | 本次一轮恰好无重复 | 严格 2.67/5.33 px 交替（90→60 固有），0 重复/跳帧 |
-| 同上 4X，所有 CPU 核满载 | — | 437/441；剩余 4 步与 Veyra 自身满载时呈现卡顿对应 |
-| 直连消费端（无 OBS）实际程序 4X→60/120、3X、2X | 4X→60 重复 22、4X→120 重复 418/837 | 0 重复，送达抖动 0.2–0.3 ms |
-| 合成生产端 8 组（含 144→60、慢回读） | — | 全部 0 重复 |
+| Portable OBS 33.0.1 (non-admin, 1080p60 canvas, video frame by frame) 4X, capture 60 | 443 Repeat in step 53, skip frame 54 | 443/443 even (5 times) |
+| Same as above 4X, capture 120 | Repeat 60, skip 61, wrong frame 107 | 443/443, 444/444 |
+| Same as above 2X / Buffer on / Buffer off | — | average 443/443 |
+| Same as above 3X, capture 60 | There happens to be no duplication in this round | Strict 2.67/5.33 px alternating (90→60 intrinsic), 0 repeat/frame skipping |
+| Same as above 4X, all CPU cores are fully loaded | — | 437/441; the remaining 4 steps correspond to the stutter when Veyra itself is fully loaded |
+| Directly connected to the consumer (without OBS) actual program 4X→60/120, 3X, 2X | 4X→60 repeats 22, 4X→120 repeats 418/837 | 0 repeats, delivered to jitter 0.2–0.3 ms |
+| Synthetic production end 8 groups (including 144→60, slow readback) | — | All 0 duplicates |
 
-回归：传输单元 64/32 位各 73 项、原生 64+32 位同时采集（480p/720p/4K、ffmpeg 两种格式、生产端退出黑屏、慢消费端）10 项、GPU 摄像机 523 项 0 调试错误、UI 合同、QtQuick 209/0/0、i18n 缺失 0、实际程序"直播画面节奏"提示 3X 显示/2X·4X 隐藏。
+Regression: 73 items each for 64/32-bit transmission unit, 10 items for native 64+32-bit simultaneous capture (480p/720p/4K, ffmpeg two formats, production end exits black screen, slow consumer end), 523 items for GPU camera, 0 debugging errors, UI contract, QtQuick 209/0/0, i18n missing 0, actual program "live screen rhythm" prompt 3X Show/2X·4XHide.
 
-## 限制
+## limit
 
-- 3X 在 30 帧游戏下输出 90 帧，60 帧直播必然两帧、一帧交替，无法做到均匀；界面已提示改用 2X 或 4X。
-- 管理员身份运行的 OBS 只加载系统级组件：已装旧版系统组件的机器需在设置里点"更新组件"（Windows 管理员确认），否则管理员 OBS 仍是旧模块和旧行为。本机测试用非管理员 OBS 加载当前用户注册的新模块。
-- 节拍对齐只在 OBS（含使用 libobs 的软件）内生效；Zoom、Teams、浏览器等只有稳定相位和精确时间戳，未逐一实测。
-- 只在本机 RTX 5070、320 Hz 屏验证；AMD/Intel 实卡、用户 5090、实采集卡、真实游戏直播未测。
-- 测试专用：`VEYRA_TEST_VIRTUALCAM_TRACE`（Veyra 端每帧）与 `VEYRA_TEST_VIRTUALCAM_FILTER_TRACE`（摄像机模块每帧送出时刻）。
+- 3X outputs 90 frames in a 30-frame game. A 60-frame live broadcast must alternate between two frames and one frame, making it impossible to achieve uniformity; the interface has prompted to use 2X or 4X instead.
+- OBS running as an administrator only loads system-level components: machines with old system components installed need to click "Update Components" in the settings (confirmed by the Windows administrator), otherwise the administrator OBS will still have the old module and old behavior. Native testing uses non-administrator OBS to load new modules registered by the current user.
+- Beat alignment only takes effect in OBS (including software using libobs); Zoom, Teams, browsers, etc. only have stable phases and precise timestamps, and have not been measured one by one.
+- Only verified on native RTX 5070, 320 Hz screen; not tested on AMD/Intel real card, user 5090, real capture card, real game live broadcast.
+- For testing only:`VEYRA_TEST_VIRTUALCAM_TRACE`(Veyra side per frame) vs. `VEYRA_TEST_VIRTUALCAM_FILTER_TRACE`(The camera module sends the time of each frame).

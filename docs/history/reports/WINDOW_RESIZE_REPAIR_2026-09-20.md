@@ -45,9 +45,9 @@ ui-stack-budget.py under scripts/acceptance.
   successful app exit. Reader corrected to tolerate those bytes; rerun passed.
 
 Build command: scripts/build-isolated.ps1 -Root . -BuildDirectory
-E:/项目/Veyra/build/slider-reset-20260919 -DependencyCache
+E:/项目/Veyra/build/slider-reset-20260919-DependencyCache
 E:/项目/Veyra/build/slider-reset-20260919/CMakeCache.txt -TempDirectory
-E:/项目/Veyra/tmp/fg-cadence-repair-20260920 -Targets
+E:/项目/Veyra/tmp/fg-cadence-repair-20260920-Targets
 veyra,veyra_presentation_worker_tests,veyra_ui_contract_tests -DisplayVersion 1.4.3.
 Linker /MAP enabled in the local cache for stack-budget inspection.
 

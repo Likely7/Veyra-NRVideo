@@ -1,21 +1,21 @@
-# HDR 补帧兼容开关与本地 main 整合
+# HDR frame generation compatible switch integrated with local main
 
-用户在授权“先把目前修复合并到 main”后，要求先解释 HDR 补帧闪黑原因、修复和代价，随后明确“把这个弄成一个开关吧，弄到设置页里，默认关闭”。根因仍未确认；本轮把 ce50d18 的兼容候选改为明确选择启用，再执行既有本地合并授权，不发布、不推送、不关机。
+After the user authorized "merge the current fix into main first", he asked to first explain the reasons for the HDR frame generation blackout, fixes and costs, and then made it clear "make this a switch, put it in the settings page, and turn it off by default." The root cause has not yet been confirmed; this round, the compatibility candidate of ce50d18 is changed to explicitly selected and enabled, and then the existing local merge authorization is executed, without publishing, pushing, or shutting down.
 
-## 实施范围
+## Implementation scope
 
-- 沿用 `codex/fg-flash-fix-20261009` / E 盘工作树；仅改 PresentationSettings、VideoPresenter、QmlPlayerBridge、SettingsPage、翻译及直接测试/验收文档。其它算法、源时间戳、音频、补帧倍率、运行库和驱动保持。
-- 设置 → 兼容增加“HDR 补帧闪黑兼容”，全局偏好保存，首次和缺字段旧配置均为 false。不进入画质预设、节点配置或导出设置。
-- 默认使用原直接呈现，且不分配合成纹理；仅用户开启且为 NVIDIA HDR10 应用补帧才使用兼容复制。SDR、非 NVIDIA、关闭补帧和 XeSS 保留原路径。
-- 使用既有 presentation revision 将选择送到渲染线程。仅切换时排空呈现队列后创建/释放单张合成纹理；逐帧没有新增 CPU 等待或像素回读。切换可能短暂停顿；分配/排空失败有日志并保留有效路径，不伪报生效。
-- 保留仅诊断使用的环境覆盖入口；正常程序不靠环境变量持久化。现场启动脚本的 Compatible/Direct 应修改私有配置中的同一开关，不强迫修改用户原配置。
+- Inherit `codex/fg-flash-fix-20261009` / E disk working tree; only change PresentationSettings, VideoPresenter, QmlPlayerBridge, SettingsPage, translation and direct test/acceptance documents. Other algorithms, source timestamps, audio, frame generation scaling, runtime and driver retention.
+- Settings → Compatibility Added "HDR frame generation flash black compatibility", global preferences are saved, the first and missing fields of the old configuration are both false. Does not enter image quality presets, node configurations or export settings.
+- The default is to use raw direct rendering and no synthetic textures are allocated; compatible copying is only used if the user turns it on and applies frame generation for NVIDIA HDR10. SDR, non-NVIDIA, turn off frame generation and XeSS retain the original path.
+- Use the existing presentation revision to send the selection to the rendering thread. Create/release single composite textures after draining the render queue only on switch; no new CPU waits or pixel readbacks on a frame-by-frame basis. The switching may pause briefly; allocation/draining failures are logged and valid paths are retained, and no false alarms take effect.
+- Reserve the environment override entry for diagnostic use only; normal programs do not rely on environment variables for persistence. The Compatible/Direct field startup script should modify the same switch in the private configuration and does not force modification of the user's original configuration.
 
-## 保全、构建与检查
+## Preservation, construction and inspection
 
-不可变开工基线 `E:/项目/Veyra/archives/hdr-fg-toggle-20261009/start.json` 保护 39 工作树、495 脏文件；增量 `source-before.bundle` 110765 字节，verify 通过。允许本轮 FG 工作树修改与按授权推进 main；其余工作树、原工作区、分支及原包保持。旧 start/guard 不改，不派 Agent、不做压力或竞争 GPU 负载。
+Immutable start baseline `E:/项目/Veyra/archives/hdr-fg-toggle-20261009/start.json` Protect 39 working tree, 495 dirty files; delta `source-before.bundle` 110765 bytes, verify passed. This round of FG work tree modification is allowed and main is promoted according to authorization; the rest of the work tree, original workspace, branches and original packages are maintained. The old start/guard will not be changed, no agents will be sent, no pressure will be applied or competition for GPU load will occur.
 
-构建产物、日志、独立运行配置与脚本分别在 E:/项目/Veyra/{build,logs,tests,tmp,reports}/hdr-fg-toggle-20261009。按头文件依赖重编译受影响生产 objects，复用并逐项校验 71723e0 缓存中未改的依赖，链接同一 GUI 与原生回归。单测试 ≤300 秒、单构建 ≤900 秒。
+The build products, logs, independent run configurations and scripts are in E:/项目/Veyra/{build,logs,tests,tmp,reports}/hdr-fg-toggle-20261009. Recompile affected production objects according to header file dependencies, reuse and verify unchanged dependencies in the 71723e0 cache one by one, link the same GUI with native regression. Single test ≤300 seconds, single build ≤900 seconds.
 
-验收：新配置/旧配置默认关闭、真实设置开关保存/重启恢复、HDR DLSS/VFG 开关热切换与纹理释放、无损 HDR 输出、SDR/无 FG 不误启用、窗口/全屏/resize/close 与 D3D12 错误。正常 GUI 不含像素探针。BMD 实卡黑屏/延迟、5090 现场闪黑及显存增长根因仍未验，不能由本轮开关测试宣称已解决。
+Acceptance: New configuration/old configuration are turned off by default, real settings switch save/restart recovery, HDR DLSS/VFG switch hot switching and texture release, lossless HDR output, SDR/no FG enabled without error, window/full screen/resize/close and D3D12 bugs. The normal GUI does not contain pixel probes. The root causes of BMD real card black screen/lag, 5090 field flash black and video memory growth are still unexamined and cannot be claimed to have been solved by this round of switch testing.
 
-通过后保留原提交与来源，合入 BMD 886b461、HDR 候选与本轮开关、两个仅含诊断脚本/记录的分支。合并冲突仅允许合并新增文档段落，不覆盖原工作内容；合并后检查生产差异、编译输入与针对性回归。合并前后打 checkpoint，本地 main 干净为完成条件，Release 及版本号保持。
+After passing, the original submission and source will be retained, and BMD 886b461, HDR candidate, current switch, and two branches containing only diagnostic scripts/records will be merged. Merge conflicts only allow the merging of new document paragraphs, and do not cover the original work content; check production differences, compilation input and targeted regression after merging. Checkpoint is performed before and after the merge, the local main is clean as a completion condition, and the release and version number are maintained.

@@ -1,31 +1,31 @@
-# WASAPI录音端点接入（2026-09-15）
+# WASAPI recording endpoint access (2026-09-15)
 
-状态：**已实现本地候选，未发布；本机USB3采集卡端点已通过静音回归，反馈者设备与听感未验收。**
+Status: ** Local candidate has been implemented and not released; the native USB3 capture card endpoint has passed the mute return, and the feedback device and listening sense have not been accepted. **
 
-用户授权“把这个加入”。在DirectShow视频采集旁新增WASAPI共享模式录音输入，保留原独立DirectShow与内置音频路径。仅本地开发，不发布、不改运行组件、不自动选择麦克风、不提供系统回录。
+The user authorizes "add this to". Added WASAPI shared mode recording input next to DirectShow video capture, retaining the original independent DirectShow and built-in audio paths. Only local development, no publishing, no modification of running components, no automatic microphone selection, and no system recording.
 
-## 实施合同
+## implement contract
 
-- 枚举active eCapture端点，显示来源标签，用endpoint ID精确绑定；默认不监听，不使用GetDefaultAudioEndpoint。已保存DirectShow连接串继续兼容。
-- 独立产品输入类拥有MTA采集线程、事件和COM资源；PCM交给共享CaptureAudioSession，复用重采样、音量、声道及输出。采用设备mix format，不声称原始bit-perfect或绕过Windows APO。
-- GetBuffer设备时间/QPC为样本起点，不把回调到达时间冒充采样时刻；SILENT补足真实静音包，TIMESTAMP_ERROR按连续帧位置估计并明确计数，断点重置历史。GetBuffer/ReleaseBuffer同线程配对；队列、单包和重连有界。
-- WASAPI源PTS映射到本进程steady-clock轴，视频在采集回调处建立PTS→host映射供呈现通知转换。只估计软件链延迟，不宣称消除HDMI音视频固有延迟；原DirectShow共图同步不变。
-- 输入故障保留视频，显示HRESULT/错误；只重连同一ID，最多3次，停止可中断等待。输入重新打开时重新协商格式、创建音频epoch，不留悬空回调。切换设备仍通过关闭旧会话再打开。
-- 当前媒体/音频修复继续保留，不能用新增输入路径宣称火堆/口哨沙沙声根治。
+- Enumerate active eCapture endpoints, display source tags, and bind them accurately with endpoint IDs; do not listen by default, and do not use GetDefaultAudioEndpoint. Saved DirectShow connection strings continue to be compatible.
+- The independent product input class owns the MTA capture thread, events and COM resources; the PCM is handed over to the shared CaptureAudioSession to reuse resampling, volume, channels and output. Uses device mix format, does not claim raw bit-perfect or bypass Windows APO.
+- GetBuffer device time/QPC is the starting point of the sample, and the callback arrival time is not pretended to be the sampling time; SILENT complements the real silent packet, TIMESTAMP_ERROR is estimated and clearly counted according to the position of consecutive frames, and the breakpoint resets the history. GetBuffer/ReleaseBuffer are paired with threads; queues, single packets, and reconnects are bounded.
+- The WASAPI source PTS is mapped to the steady-clock axis of this process. The video establishes a PTS→host mapping at the capture callback for presentation notification conversion. It only estimates the software chain delay and does not claim to eliminate the inherent delay of HDMI audio and video; the original DirectShow image synchronization remains unchanged.
+- Input fault and save video, display HRESULT/error; only reconnect one ID, up to 3 times, stop to interrupt and wait. When the input is reopened, the format is renegotiated and audio epochs are created without leaving dangling callbacks. Switching devices still occurs by closing the old session and opening it again.
+- Current media/audio fixes continue to be retained, and fire/whistle rustling cures cannot be claimed with the new input path.
 
-## 验证与交付门槛
+## Verification and delivery thresholds
 
-离线覆盖连接串、时间戳/帧连续性、静音及异常包；枚举不启动录音；仅明确指定USB采集卡端点才做短时静音输入测试，不保存PCM。构建RemotePlay ON且保留patched FFmpeg/dav1d；重跑既有音频专项。实卡拔插、用户设备和同源听感未执行时必须标明。文档和WORKLOG记录结果，提交本地main保持工作区干净。
+Offline coverage of connection strings, timestamp/frame continuity, silence and exception packets; enumeration does not start recording; only USB capture card endpoints are explicitly specified for short-term silent input testing, and PCM is not saved. Build RemotePlay ON and keep patched FFmpeg/dav1d; rerun existing audio projects. It must be marked when real card removal, user equipment and homologous listening are not implemented. Documents and WORKLOG record results, and submit local main to keep the workspace clean.
 
-API依据：[GetBuffer](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudiocaptureclient-getbuffer)、[Device Formats](https://learn.microsoft.com/en-us/windows/win32/coreaudio/device-formats)。独立实现，不复制第三方源码。
+API basis: [GetBuffer](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudiocaptureclient-getbuffer), [Device Formats](https://learn.microsoft.com/en-us/windows/win32/coreaudio/device-formats). Implemented independently without copying third-party source code.
 
-## 本轮实际实现与证据
+## Actual implementation and evidence of this round
 
-- 新增 `WasapiAudioInput`：枚举活动 `eCapture` 端点，绑定用户选择的 endpoint ID，使用共享模式事件采集；没有 loopback flag、默认端点选择或设备替换回退。
-- 采集卡连接串仍为 `capture2:`，WASAPI 音频模式使用 `-3` 和编码后的端点 ID；DirectShow 内置/独立音频以及旧 `capture:` 均保留。UI 标签明确 `[WASAPI]` / `[DirectShow]` 来源。
-- `IAudioCaptureClient::GetBuffer` 的QPC时间转换到进程steady-clock轴；设备位置跳变、数据断点和坏时间戳分别处理。静音包按帧数补零，空包、超界包和非静音空指针拒绝；`GetBuffer` 与 `ReleaseBuffer` 同线程配对。
-- 设备失效只重试所选 endpoint，最多三次；不会切换到默认麦克风。停止事件可中断重试等待，恢复后重新建立PCM epoch和共享 `CaptureAudioSession`。
-- 代码构建：`cmd.exe /c out\build\veyra-build-x64-release.cmd` exit 0，最终 `[30/30] Linking CXX executable veyra.exe`；首次构建的 `cguid.h` 头文件顺序错误已修正，失败日志保留在 `logs/wasapi-input-20260915/build-first.log`。
-- `veyra_wasapi_input_tests.exe --offline`：时间轴、连接串、静音包和异常包 **18项通过**；`--invalid`：无效ID不回退、三次重试、停止可中断 **exit 0**。
-- 本机 `USB3 Digital Audio` WASAPI endpoint（`{0.0.1.00000000}.{73a0923c-3eaf-4f12-945e-c8a0271e60b7}`）3秒静音输入收到超过20个PCM块，48kHz/32-bit float，停止并重开通过；DirectShow视频+WASAPI音频组合测试 exit 0；DirectShow原路径回归 exit 0。
-- 旧音频连续性专项仍保留；本轮未重跑完整GPU delivery、RTX Create/Evaluate或用户反馈者设备。所有本机端点测试均静音，不能把通过结果写成沙沙声已根治。
+- New `WasapiAudioInput`: enumeration activities `eCapture` Endpoint, bound to user-selected endpoint ID, using shared mode event capture; no loopback flag, default endpoint selection, or device replacement fallback.
+- The capture card connection string is still `capture2:`, WASAPI audio mode uses `-3` and encoded endpoint ID; DirectShow built-in/standalone audio and legacy `capture:` All are reserved. UI labels are clear `[WASAPI]` / `[DirectShow]` source.
+- `IAudioCaptureClient::GetBuffer` The QPC time is converted to the process steady-clock axis; device position jumps, data breakpoints and bad timestamps are handled separately. Silent packets are zero-padded according to the frame number, and empty packets, out-of-bounds packets and non-silent null pointers are rejected;`GetBuffer` and `ReleaseBuffer` Pair with the same thread.
+- Device failure will only retry the selected endpoint up to three times; it will not switch to the default microphone. A stop event can interrupt the retry wait and re-establish the PCM epoch and sharing after recovery. `CaptureAudioSession`. 
+- Code build:`cmd.exe /c out\build\veyra-build-x64-release.cmd` exit 0, final `[30/30] Linking CXX executable veyra.exe`; first built `cguid.h` Header file order error fixed, failure log retained in `logs/wasapi-input-20260915/build-first.log`. 
+- `veyra_wasapi_input_tests.exe --offline`: Timeline, connection string, silent package and abnormal package **18 items passed**;`--invalid`: No rollback for invalid ID, three retries, stop can be interrupted **exit 0**.
+- local machine `USB3 Digital Audio` WASAPI endpoint (`{0.0.1.00000000}.{73a0923c-3eaf-4f12-945e-c8a0271e60b7}`) 3 seconds silent input received more than 20 PCM blocks, 48kHz/32-bit float, stopped and restarted passed; DirectShow video + WASAPI audio combination test exit 0; DirectShow original path returned to exit 0.
+- The old audio continuity specialization remains; there is no rerun of full GPU delivery, RTX Create/Evaluate or user feedback devices in this round. All native endpoint tests are muted, and passing results cannot be written as rustling sound has been cured.

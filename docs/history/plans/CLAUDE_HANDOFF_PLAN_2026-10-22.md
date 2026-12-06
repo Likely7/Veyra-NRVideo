@@ -1,25 +1,25 @@
-# Claude 中断任务接手与验收
+# Claude interrupts task takeover and acceptance
 
-## 授权与范围
+## Authorization and Scope
 
-用户在读取 Claude 对话和本机结果后要求“把后续工作接上，然后完成他”。承接 AMD 超分关闭修复、带声音的处理后画面实时录制修复、Lecram 原生接入；覆盖这些必要接点的旧 UI migration 冻结。按既有原生方案不引入 ReShade，不将控制接口或 SF 输出冒充 Lecram 原生处理。此轮不合并 main、不推送或发布。单 Agent，构建 -j2 ≤900秒、单测试≤300秒，产物全 E盘，私有配置，不终止用户进程。
+The user, after reading Claude's dialogue and native results, asked "to pick up the follow-up work and finish it." Undertake AMD super resolution shutdown repair, post-processing screen real-time recording repair with sound, and Lecram native access; the old UI migration covering these necessary contacts is frozen. According to the existing native solution, ReShade is not introduced, and the control interface or SF output is not passed off as Lecram native processing. This round does not merge main, push or publish. Single Agent, build -j2 ≤900 seconds, single test ≤300 seconds, all products are in E disk, private configuration, user process will not be terminated.
 
-## 起点保护
+## starting point protection
 
-- 复用 E盘 screen-recording-fix-20261022 工作树，切 `codex/claude-handoff-20261022`。
-- 原 20 个未提交文件、SHA256、二进制 diff 和 ZIP：`E:/项目/Veyra/archives/codex-claude-handoff-20261022`。
-- 原实现存档提交 `5614e8d`，标签 `checkpoint/claude-recording-before-handoff-20261022`；不代表实现已验收。
-- AMD 修复 1b94bae 已 cherry-pick 为 88dbc26，未进 main。
-- 桌面旧 UI 分支及其他工作树不改。
+- Reuse E disk screen-recording-fix-20261022 working tree, cut `codex/claude-handoff-20261022`. 
+- Original 20 uncommitted files, SHA256, binary diff and ZIP:`E:/项目/Veyra/archives/codex-claude-handoff-20261022`. 
+- Original implementation archive submission `5614e8d`,Label `checkpoint/claude-recording-before-handoff-20261022`; does not mean that the implementation has been accepted.
+- AMD fixed 1b94bae which has been cherry-picked to 88dbc26 and has not entered main.
+- The old UI branch of the desktop and other working trees remain unchanged.
 
-## 步骤与完成门槛
+## Steps and completion thresholds
 
-1. 审查录制时钟、GPU资源寿命、音频分流、队列、异步停止与错误路径。补齐带声音、改效果、输出大小变化、暂停恢复、补帧、MF/AMD、失败收尾的有证据验收；检查录制对播放的开销。
-2. AMD 修复在集成源码上构建，跑契约与本机核显开/关对照，保留真实日志。
-3. 核对 Lecram 本地包和公开资料是否存在可确认的原生帧处理合同。具备合同才调用 GPU 资源接口；缺少源码/签名/资源所有权合同则记录明确缺口，不猜 ABI、不裸指针试错、不用外挂代替原生接入。
-4. 构建相关产品及回归目标，执行真实进程和文件分析；只编译不算通过。使用既有 2.1.0 依赖和原样运行组件做本地测试副本，记录准确源码与文件哈希。长期、未持有硬件、屏幕光学延迟分别明示。
-5. 保存提交、执行文档及 WORKLOG，交付可复现入口、已测/未测清单。遇到实质合同缺口不伪报完成。
+1. Review recording clock, GPU resource life, audio offloading, queues, asynchronous stops and error paths. Complete evidence-based acceptance of sound, effect changes, output size changes, pause and resume, frame generation, MF/AMD, and failed endings; check the overhead of recording on playback.
+2. AMD fixes are built on the integrated source code, running contracts are compared with the native core display on/off, and real logs are retained.
+3. Check Lecram native packages and public sources for a confirmable native frame processing contract. Only call the GPU resource interface if you have a contract; if there is no source code/signature/resource ownership contract, clear gaps will be recorded. No ABI guessing, no bare pointer trial and error, no plug-ins to replace native access.
+4. Build related products and regression targets, and perform real process and file analysis; just compiling does not count as passing. Make a local test copy using existing 2.1.0 dependencies and run components as-is, recording accurate source code and file hashes. Long-term, unowned hardware, and screen optical delays are stated separately.
+5. Save submissions, execution documents and WORKLOG, and deliver reproducible entries and tested/untested lists. Do not falsely report completion when encountering substantial contract gaps.
 
-## 状态
+## state
 
-接手、存档、AMD 提交移入完成；录制审查与复测进行中。用户后续明确“Lecram，先放着，不弄了”，本项暂停，不调用插件、改原生链或继续研究。
+Taking over, archiving, and AMD submission are completed; recording review and retest are in progress. The user later made it clear "Lecram, leave it alone for now, don't do it any more", and this item was paused without calling plug-ins, changing the source chain or continuing research.

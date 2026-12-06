@@ -1,233 +1,233 @@
-# 采集解码与延迟：最终架构实施方案（2026-09-16）
+# capture decoding and delay: final architecture implementation (2026-09-16)
 
-状态：**施工中**（2026-09-16 晚：N4/N3/N1 已完成并各自取证，N2 尝试后回退——实测负收益，见 WORKLOG；
-压缩解码链路待开工；逐项进度见
-WORKLOG 对应条目与本文标注）。包含两部分：①压缩格式
-（MJPEG/H.264/HEVC）的解码架构；②原生格式（YUY2/NV12/RGB…）的 N1–N4 优化。目标是一条架构做到
-"低延迟 + 顶级效果 + N/A/I 三家全覆盖"，不分期、不并行多套过渡形态。
+Status: **Under construction** (2026-09-16 night: N4/N3/N1 have been completed and obtained their respective certificates, N2 has been rolled back after the attempt - measured negative income, see WORKLOG;
+The compression and decoding link is to be started; see the progress for each item
+WORKLOG corresponding entries and annotations in this article). Contains two parts: ①Compression format
+(MJPEG/H.264/HEVC) decoding architecture; ② N1–N4 optimization of native formats (YUY2/NV12/RGB...). The goal is to achieve a structure
+"Low latency + top-level effects + N/A/I full coverage of three companies", no staging or multiple sets of transition forms in parallel.
 
-> **唯一权威版本（2026-09-16 晚统一）**：隔离分支旧版 `1028ddb` 与 main 重建版 `8a681d0`
-> 的内容已按并集并入本版（分支的实测依据/模块清单/施工顺序/验收表 + main 的 §8–§10 原生链路）。
-> 此后只维护本文档；2026-09-16 已随分支合并进 main（merge `24e7de7`），main 旧版被本版取代。
+> **The only authoritative version (2026-09-16 late unification)**: Isolated branch old version `1028ddb` Rebuilt version with main `8a681d0`
+> The contents of have been merged into this version (actual measurement basis/module list/construction sequence/acceptance form of the branch + §8–§10 native link of main).
+> From now on, only this document will be maintained; it has been merged into main with the branch on 2026-09-16 (merge `24e7de7`), the old version of main is replaced by this version.
 >
-> **相邻修复（不属本计划施工，但与本计划有交互）**：
-> - RGB24 采集方向修复（分支 `015f8a4`、main `87ad4cd`）：直连 RGB DIB 先协商 top-down，
->   另加手动"画面上下翻转"开关。N1 要改写同一个 `copyCaptureSample`，方向契约是硬性约束（见 §8 N1）。
->   本机没有 RGB24 设备，实机确认只能由受影响用户做（看 `[capture] DIB top-down request` 日志）。
-> - PS5 串流首帧中止修复（分支 `015f8a4`）：`2ffb5c7` 的 dangling else 回归，与延迟链路无关。
+> **Adjacent restoration (not part of the construction of this plan, but interacts with this plan)**:
+> - RGB24 capture direction fix (branch `015f8a4`, main `87ad4cd`): Directly connect to RGB DIB and negotiate top-down first.
+>   In addition, a manual "flip screen up and down" switch is added. N1 wants to rewrite the same `copyCaptureSample`, the direction contract is a hard constraint (see §8 N1).
+>   This machine does not have an RGB24 device, and actual machine confirmation can only be done by the affected users (see `[capture] DIB top-down request` log).
+> - PS5 streaming first frame aborted fix (branch `015f8a4`): `2ffb5c7` The dangling else regression has nothing to do with delayed links.
 
-## 1. 实测依据（本机 RTX 5070 + AMD 核显 + USB3 采集卡）
+## 1. Actual measurement basis (native RTX 5070 + AMD core display + USB3 capture card)
 
-| 事实 | 数字 | 来源 |
+| fact | number | source |
 | --- | --- | --- |
-| 我们软件段（1080p60 原生、无增强） | **2.640 ms**（=0.16 帧） | 实卡 `[capture-timing]` |
-| 我们软件段（1080p60 MJPEG、无增强） | 4.121 ms（CPU 2.16ms/帧） | 实卡 |
-| 4K（卡上限 18fps）MJPEG 每帧 CPU | 7.04 ms | 实卡 |
-| 4K MJPEG 软解（多线程无效，熵解码串行） | 7.2 ms/帧（单线程 8.0） | ffmpeg benchmark |
-| 4K MJPEG 用 NVDEC（帧留 GPU） | **2.97 ms/帧** | `-hwaccel cuda -hwaccel_output_format cuda` |
-| 4K MJPEG 用 D3D11VA | 7.34 ms/帧（=软解回退） | 同左 |
-| 增强代价（60fps 实卡） | NR+SR +10.5ms；再开补帧 +4.4ms | 实卡 |
-| 卡侧 A/V 相对偏移 | 视频比音频晚 ≈46ms（YUY2 与 MJPEG 相同） | `[live-audio-sync] skewMs` |
-| D3D12 解码能力探针 | N 卡：H264/HEVC/HEVC10/AV1/VP9 + **MJPEG_420**；A 卡核显：仅 H264/HEVC/AV1/VP9，**MJPEG 全不支持** | `veyra_decode_profile_probe.exe` |
-| OBS 同卡配置 | `format: YUY2`、`buffering: disabled`、`hardware decode` 开关 | OBS 日志 |
-| 4K 采集回调：YUY2 行拷贝（16.6MB） | 0.89 ms/帧 | 微基准（本机） |
-| 4K 采集回调：BGR24→BGR0 逐像素 | **3.88 ms/帧** | 微基准 |
-| 4K 采集回调：UYVY→YUY2 逐像素 | **2.22 ms/帧** | 微基准 |
-| 4K 采集回调：RGB565→BGR0 逐像素 | **8.41 ms/帧** | 微基准 |
-| 4K 对照：单次 16.6MB memcpy | 0.70 ms | 微基准 |
+| Our software segment (1080p60 native, no enhancement) | **2.640 ms** (=0.16 frames) | Real card `[capture-timing]` |
+| Our software segment (1080p60 MJPEG, no enhancement) | 4.121 ms (CPU 2.16ms/frame) | Real card |
+| 4K (card capped at 18fps) MJPEG per frame CPU | 7.04 ms | Real card |
+| 4K MJPEG software decoding (multi-threading invalid, entropy decoding serial) | 7.2 ms/frame (single thread 8.0) | ffmpeg benchmark |
+| 4K MJPEG with NVDEC (frame-preserving GPU) | **2.97 ms/frame** | `-hwaccel cuda -hwaccel_output_format cuda` |
+| 4K MJPEG with D3D11VA | 7.34 ms/frame (= software decoding fallback) | Tongzuo |
+| Enhancement cost (60fps real card) | NR+SR +10.5ms; restart frame generation +4.4ms | Real card |
+| Card side A/V relative offset | Video is ≈46ms later than audio (YUY2 is the same as MJPEG) | `[live-audio-sync] skewMs` |
+| D3D12 decoding capability probe | N card: H264/HEVC/HEVC10/AV1/VP9 + **MJPEG_420**; A card core display: only H264/HEVC/AV1/VP9, **MJPEG is not supported at all** | `veyra_decode_profile_probe.exe` |
+| OBS same card configuration | `format: YUY2`, `buffering: disabled`, `hardware decode` switch | OBS log |
+| 4K capture callback: YUY2 row copy (16.6MB) | 0.89 ms/frame | Microbenchmark (native) |
+| 4K capture callback: BGR24→BGR0 pixel by pixel | **3.88 ms/frame** | microbenchmark |
+| 4K capture callback: UYVY→YUY2 pixel by pixel | **2.22 ms/frame** | microbenchmark |
+| 4K capture callback: RGB565→BGR0 pixel by pixel | **8.41 ms/frame** | microbenchmark |
+| 4K comparison: single 16.6MB memcpy | 0.70 ms | microbenchmark |
 
-完整排查过程、A/B 方法与全部原始数字见 [采集延迟调查报告](../reports/CAPTURE_LATENCY_INVESTIGATION_2026-09-16.md)。
+The complete investigation process, A/B method and all raw numbers can be found in [ capture Delay Investigation Report](../reports/CAPTURE_LATENCY_INVESTIGATION_2026-09-16.md). 
 
-结论：**H.264/HEVC/AV1 可以靠系统硬解三家通吃；MJPEG 押不住硬解，必须我们自己解。**
+Conclusion: **H.264/HEVC/AV1 can rely on system hardware decoding and all three companies take advantage of it; MJPEG cannot support hardware decoding and we must solve it ourselves. **
 
-## 2. 最终架构（压缩格式）
+## 2. Final architecture (compressed format)
 
 ```
-采集卡 → UVC 驱动样本
-  ├─ 原生格式 YUY2/NV12/P010/RGB24/RGB32 → 现有原生路径（§8 N1–N4 处理）
-  ├─ H.264 / HEVC / AV1（含 10bit） → FFmpeg D3D12VA 解码（复用我们已有的 D3D12 设备/队列）
-  │        → 解出 AV_PIX_FMT_D3D12 纹理 → 图的硬件入口（已存在，文件播放就在用）
-  └─ MJPEG → 自研"帧级并行软解"（MJPEG 每帧独立，可多帧并行）
-           → NV12 帧 → 图现有的软件入口
+capture card → UVC driver sample
+  ├─ Native format YUY2/NV12/P010/RGB24/RGB32 → Existing native path (§8 N1–N4 processing)
+  ├─ H.264 / HEVC / AV1 (including 10bit) → FFmpeg D3D12VA decoding (reuse our existing D3D12 device/queue)
+  │ → Unlock the AV_PIX_FMT_D3D12 texture → Hardware entry of the image (already exists and is used for file playback)
+  └─ MJPEG → Self-developed "frame-level parallel software decoding" (Each frame of MJPEG is independent, and multiple frames can be parallelized)
+           → NV12 Frame → Figure Existing Software Entry
                                    ↓
-        统一：显式颜色合同（BT.601/709/2020、full/limited、PQ/HLG）
-              → GPU 色度/转换 → NR/超分/补帧 → 呈现（vsync=0 + tearing）
+        Unification: explicit color contracts (BT.601/709/2020, full/limited, PQ/HLG)
+              → GPU chroma/conversion → NR/ super resolution / frame generation → rendering (vsync=0 + tearing)
 ```
 
-**彻底移除**：系统解码器 → 强制 RGB32 → SampleGrabber → NullRenderer 这条兼容路径（2026-09-16 已完成：
-压缩族默认走自有解码；RGB32 路径保留为回退/诊断，任一级失败时自动启用）。
+**Complete removal**: System Decoder → Force RGB32 → SampleGrabber → NullRenderer This compatibility path (completed on 2026-09-16:
+The compression family uses its own decoding by default; the RGB32 path is reserved for fallback/diagnosis and is automatically enabled when any level fails).
 
-### 为什么这条可行（不是画饼）
+### Why is this possible (not a pie)
 
-1. **图已经有硬件纹理入口**：`EnhanceGraph` 支持 `AV_PIX_FMT_D3D12` 输入（`hardwareInputFrames_`），文件播放的 D3D12VA 就是走这条路 —— 采集压缩流复用同一入口，**不需要新的零拷贝管线**。
-2. **FFmpeg 已包着我们的 D3D12 设备**：`FFmpegVideoDecoder::openD3D12VA()` 用 `AVD3D12VADeviceContext` 包我们的 device/queue；采集侧复用同一套。
-3. **构建里已有需要的解码封装**：`CONFIG_H264/HEVC/AV1/VP9_D3D12VA_HWACCEL=YES`；**没有** MJPEG 的封装 → 正好对应"两条实现"。
-4. **能力探针已就绪**，可在任意机器上确认支持面（Intel 待跑）。
+1. **The picture already has hardware texture entry**:`EnhanceGraph` support `AV_PIX_FMT_D3D12` enter(`hardwareInputFrames_`), D3D12VA for file playback takes this path - the capture compressed stream reuses the same entrance, **no need for a new zero-copy pipeline**.
+2. **FFmpeg is wrapped with our D3D12 device**:`FFmpegVideoDecoder::openD3D12VA()` use `AVD3D12VADeviceContext` Package our device/queue; the capture side reuses the same set.
+3. **The required decoding package is already included in the build**:`CONFIG_H264/HEVC/AV1/VP9_D3D12VA_HWACCEL=YES`; **No** MJPEG encapsulation → corresponds to "two implementations".
+4. **Capability Probe is ready** to confirm support surface on any machine (Intel ready).
 
-## 3. 模块级改动清单
+## 3. Module-level change list
 
-| 模块 | 改什么 | 关键点 |
+| module | What to change | Key points |
 | --- | --- | --- |
-| `src/source/CaptureCardSource.cpp/.h` | ①格式分类：原生 / 压缩两族；②压缩格式改为 `ConnectDirect(设备pin → 我们的 sink)`，不再 `RenderStream`+RGB32；③对**视频**输出 pin 调 `IAMBufferNegotiation::SuggestAllocatorProperties`（现在只有音频做）；④解析 H.264/HEVC 媒体类型里的 sequence header 作为 `extradata` | 压缩类型不再要求 `captureMediaLayout`；记录实际 `cBuffers/cbBuffer` |
-| `src/source/NativeCaptureSink.cpp/.h` | 接受压缩媒体类型（不解析像素布局），把样本 payload + 时间戳交给上层队列 | 保持"借样+立即归还"，压缩样本必须**拷贝一份**（大小只有几十~几百 KB，远小于一帧未压缩数据） |
-| 新增 `src/source/CaptureDecodeQueue.cpp/.h` | 有界队列 + 工作线程池：压缩样本 → 解码 → 输出帧 | MJPEG 池化并行（2–4 路）；H.264/HEVC/AV1 走 FFmpeg D3D12VA（单路或 2 路）；下游慢时**丢旧帧**（与现有 mailbox 语义一致） |
-| 新增 `src/source/CaptureDecoder.cpp/.h` | 后端选择 + 回退：`D3D12VA(格式支持)→并行软解→单线程软解`；MJPEG 直接走并行软解 | 能力判定用 `ID3D12VideoDevice::CheckFeatureSupport`（复用探针逻辑，抽成 `decodeProfilesAvailable()`） |
-| `src/media/FFmpegVideoDecoder.*` | 抽出可复用的"D3D12VA 会话"（设备/队列/池参数），供采集解码复用 | 不改文件播放行为；`extra_hw_frames` 按最坏延迟给 2–3 |
-| `src/engine/EngineController.cpp` | 采集分支接入新入口；压缩路径的帧直接是 D3D12 纹理，原生路径不变；新增诊断字段（decodeBackend、每帧解码耗时、队列深度） | 现有 `[capture-timing]` 增加 `decodeMs`、`queueDepth`、`backend=` |
-| `apps/veyra/ui/CapturePanel.cpp` | 格式列表按"延迟成本"排序并标注：原生（最低）/卡内编码（+1~3 帧）/需系统解码（更高）；显示"需 CPU 解码"提示 | 4K60 且选到压缩格式时给一次建议 |
-| `apps/veyra/SettingsWindow.cpp` | 新增"设备缓冲：自动 / 最小 / 驱动默认"档位 | 默认=自动（按分辨率选择 cBuffers） |
-| `tests/integration/CaptureSourceTests.cpp` | 新增：压缩格式直连成功、后端选择与回退、缓冲协商数值、并行软解吞吐 | 真机可跳过（无卡时按现有约定） |
+| `src/source/CaptureCardSource.cpp/.h` | ①Format classification: native/compressed two families; ②The compressed format is changed to `ConnectDirect(device pin → our sink)`,no longer `RenderStream`+RGB32; ③ Adjust the **video** output pin `IAMBufferNegotiation::SuggestAllocatorProperties`(Now only audio is done); ④ Parse the sequence header in the H.264/HEVC media type as `extradata` | Compression type is no longer required `captureMediaLayout`;Record actual `cBuffers/cbBuffer` |
+| `src/source/NativeCaptureSink.cpp/.h` | Accept compressed media types (do not parse pixel layout), and hand the sample payload + timestamp to the upper queue | Maintain "borrow sample + return immediately", the compressed sample must be **copied** (the size is only tens to hundreds of KB, much smaller than one frame of uncompressed data) |
+| New `src/source/CaptureDecodeQueue.cpp/.h` | Bounded queue + worker thread pool: compress samples → decode → output frames | MJPEG pooled parallel (2–4 way); H.264/HEVC/AV1 goes FFmpeg D3D12VA (single or 2 way); **drop old frames** when downstream is slow (consistent with existing mailbox semantics) |
+| New `src/source/CaptureDecoder.cpp/.h` | Backend selection + fallback:`D3D12VA (format support) → parallel software decoding → single-threaded software decoding`;MJPEG directly uses parallel software decoding | For ability determination `ID3D12VideoDevice::CheckFeatureSupport`(Reuse probe logic, take commission `decodeProfilesAvailable()`) |
+| `src/media/FFmpegVideoDecoder.*` | Extract the reusable "D3D12VA session" (device/queue/pool parameters) for capture decoding reuse | Does not change file playback behavior;`extra_hw_frames` Give 2–3 by worst delay |
+| `src/engine/EngineController.cpp` | The capture branch is connected to a new entrance; the frames in the compression path are directly D3D12 textures, and the native path remains unchanged; new diagnostic fields (decodeBackend, decoding time per frame, queue depth) | existing `[capture-timing]` Increase `decodeMs`, `queueDepth`, `backend=` |
+| `apps/veyra/ui/CapturePanel.cpp` | The format list is sorted by "Latency Cost" and marked: native (lowest)/card encoding (+1~3 frames)/system decoding required (higher); "CPU decoding required" prompt is displayed | 4K60 and give a suggestion when selecting the compression format |
+| `apps/veyra/SettingsWindow.cpp` | Added "Device Buffering: Auto/Minimum/Driver Default" gear | Default=Auto (cBuffers selected by resolution) |
+| `tests/integration/CaptureSourceTests.cpp` | New: compression format direct connection successful, backend selection and fallback, buffer negotiation value, parallel software decoding throughput | You can skip the real machine (if there is no card, follow the existing agreement) |
 
-## 4. 施工顺序（单一序列，不是分期方案）
+## 4. Construction sequence (single sequence, not phased plan)
 
-1. **能力与契约**：抽出 `decodeProfilesAvailable()`（探针逻辑）+ 定义"解码输出帧"契约（D3D12 纹理 或 NV12 CPU 帧）。
-2. **压缩样本直连**：压缩格式改 `ConnectDirect`，`NativeCaptureSink` 接受压缩类型并拷贝 payload；日志记录 subtype 与字节数。
-3. **H.264/HEVC/AV1 后端**：复用 FFmpeg D3D12VA，解出的纹理走图现有硬件入口；先保证"能出画面、颜色正确"。
-4. **MJPEG 并行软解**：线程池 + 有界队列 + 丢旧帧；输出 NV12 走现有软件入口。
-5. **缓冲协商 + UI**：视频 pin 协商、缓冲档位、格式排序标注。
-6. **原生格式拷贝合并**：sink 直接写进图中转缓冲（省一次整帧拷贝）。
-7. **清理与验收**：默认不再走 RGB32 兼容路径；跑完整门禁 + 真机对比。
+1. **Abilities and Contracts**: Draw `decodeProfilesAvailable()`(Probe Logic) + Define the "Decode Output Frame" contract (D3D12 texture or NV12 CPU frame).
+2. **Compressed sample direct connection**: compression format changed `ConnectDirect`, `NativeCaptureSink` Accepts compression type and copies payload; logs subtype and number of bytes.
+3. **H.264/HEVC/AV1 backend**: Reuse FFmpeg D3D12VA, and the extracted texture map has the existing hardware entrance; first ensure that "the picture can be produced and the color is correct".
+4. **MJPEG parallel software decoding**: thread pool + bounded queue + discard old frames; output NV12 through existing software entry.
+5. **Buffer Negotiation + UI**: Video pin negotiation, buffering gear, format sorting annotation.
+6. **Native format copy and merge**: The sink writes directly into the image transfer buffer (save a full frame copy).
+7. **Cleaning and Acceptance**: No longer taking the RGB32 compatible path by default; run complete access control + real machine comparison.
 
-> 进度（2026-09-16 深夜收工）：①**已完成**（解码后端选择/回退与输出帧契约为 `CaptureCompressedDecoder`，
-> 含硬件帧可导入校验）；②**已完成**（压缩族全部直连压缩 sink，payload 拷贝入有界队列，MJPEG 真机验证）；
-> ③**已完成**（H.264/HEVC/AV1/VP9 走 D3D12VA，首帧不可导入自动回退软解；合成验证见报告 §6，真卡未验）；
-> ④**不做**（并行软解池：单 worker 已 0 丢帧且吞吐远超需求，并行只提高吞吐不降低单帧延迟，理由见报告 §7）；
-> ⑤（=N4）**已完成**；⑥（=N2）**尝试后回退（实测负收益，见 WORKLOG）**；⑦**部分完成**（默认不再走 RGB32，
-> 保留为回退/诊断；delivery 门禁已纳入解码测试）。完整报告：`docs/CAPTURE_MPEG_CHAIN_REPAIR_2026-09-16.md`。
+> Progress (end of work late at night on 2026-09-16): ① **Completed** (Decoding backend selection/fallback and output frame contract are `CaptureCompressedDecoder`, 
+> (Including hardware frames that can be imported for verification); ②**Completed** (all compression families are directly connected to the compression sink, the payload is copied into the bounded queue, and MJPEG is verified on a real machine);
+> ③**Completed** (H.264/HEVC/AV1/VP9 uses D3D12VA, the first frame cannot be imported and automatically falls back to software decoding; for synthesis verification, see report §6, the real card has not been verified);
+> ④**Don’t do it** (Parallel software decoding pool: a single worker has dropped 0 frames and the throughput far exceeds the demand. Parallel only improves the throughput but does not reduce the single frame delay. For the reason, see report §7);
+> ⑤ (=N4) **Completed**; ⑥ (=N2) **Rewind after trying (actual measured negative income, see WORKLOG)**; ⑦**Partially completed** (RGB32 is no longer used by default,
+> Reserved for fallback/diagnostics; delivery access has been included in decode testing). Full report:`docs/CAPTURE_MPEG_CHAIN_REPAIR_2026-09-16.md`. 
 
-## 5. 验收指标（可量化，达不到不算完成）
+## 5. Acceptance indicators (quantifiable, if not achieved, it is not completed)
 
-**本机可测（RTX 5070 + 这张 USB3 卡）**
+**Testable on this machine (RTX 5070 + this USB3 card)**
 
-| 指标 | 目标 |
+| index | Target |
 | --- | --- |
-| 1080p60 原生，无增强 | callback→Present ≤ **3 ms**（现状 2.64，不许回退） |
-| 1080p60 MJPEG | callback→Present ≤ **3.5 ms**（现状 4.12） |
-| 4K（尽可能高帧率）MJPEG | 每帧 CPU ≤ **3 ms**（现状 7.0+） |
-| 4K MJPEG 4K60 推算 | 每帧 CPU ≤ 3 ms 且 `readAgeMs` ≤ 1 帧、`callbackFps` ≥ 名义 98%（**不出现积压**） |
-| H.264/HEVC | 解码在 GPU：每帧 CPU ≤1 ms，颜色与软解逐像素差 ≤2 code |
-| 颜色一致性 | 同一画面：压缩路径输出与"软解参考"逐像素差 ≤ 阈值（RGB32 路径作对照） |
-| 回退 | 任一级失败自动降级，不断流；日志写明后端 |
-| 门禁 | 修复合同 181 项、delivery 短测、预设/UI 合同全过；采集/导出既有行为不回归 |
+| 1080p60 native, no enhancement | callback→Present ≤ **3 ms** (current status 2.64, no rollback allowed) |
+| 1080p60 MJPEG | callback→Present ≤ **3.5 ms** (current situation 4.12) |
+| 4K (highest possible frame rate) MJPEG | CPU ≤ **3 ms** per frame (current 7.0+) |
+| 4K MJPEG 4K60 extrapolation | CPU ≤ 3 ms per frame and `readAgeMs` ≤ 1 frame,`callbackFps` ≥ Nominal 98% (**No backlog**) |
+| H.264/HEVC | Decoding on GPU: CPU ≤1 ms per frame, pixel-by-pixel difference between color and software decoding ≤2 code |
+| color consistency | Same picture: Compression path output and "software decoding reference" pixel-by-pixel difference ≤ threshold (RGB32 path for comparison) |
+| rollback | If any level fails, it will be automatically downgraded and flow will continue; the log will indicate the backend. |
+| access control | Repaired 181 contract items, delivery short test, preset/UI contract all passed; capture/export existing behavior will not return |
 
-**必须真机（本机替代不了）**：见 §10。
+**Must be a real machine (this machine cannot be replaced)**: See §10.
 
-## 6. 风险与对策
+## 6. Risks and Countermeasures
 
-| 风险 | 对策 |
+| risk | Countermeasures |
 | --- | --- |
-| AMD 要求 **reference-only allocations**（探针 flags 已给出） | 解码帧池按该约束创建；初始化失败时记明确日志并回退并行软解 |
-| 卡的 MJPEG 可能是 **4:2:2**（N 卡只硬解 4:2:0） | 不押注硬解：MJPEG 一律走并行软解；若确认是 4:2:0 再启用 D3D12 MJPEG 加速 |
-| UVC 的 H.264 媒体类型 sequence header 位置/形式不一 | 同时支持 `MPEG2VIDEOINFO`(SPS/PPS) 与采样内 in-band SPS/PPS；解析失败→回退软解并记录 |
-| 并行软解和 NR/SR 抢 CPU | 线程数默认 = min(4, 核数-2)，可在诊断里看到占用；GPU 侧业务不受影响 |
-| 驱动/码流兼容导致解码失败 | 三级回退（D3D12VA → 并行软解 → 单线程软解），任何一级失败都不断流 |
-| 缓冲压到最小引发丢帧 | 档位制（自动/最小/驱动默认），默认自动；丢帧计入 `captureDropped` 并在 UI 显示 |
-| 颜色回归 | 引入"软解参考帧"作为对照测试；颜色合同沿用现有显式解析，不新增隐式转换 |
+| AMD requires **reference-only allocations** (probe flags given) | The decoding frame pool is created according to this constraint; if the initialization fails, a clear log is recorded and the parallel software decoding is rolled back. |
+| The card's MJPEG may be **4:2:2** (N cards only have hardware decoding 4:2:0) | Don’t bet on hardware decoding: MJPEG will always use parallel software decoding; if it is confirmed to be 4:2:0, then enable D3D12 MJPEG acceleration |
+| UVC's H.264 media type sequence header has different positions/forms | Support both `MPEG2VIDEOINFO`(SPS/PPS) and sampled in-band SPS/PPS; parsing failure → fallback to software decoding and recorded |
+| Parallel software decoding and NR/SR grab CPU | The default number of threads = min(4, number of cores-2), the occupation can be seen in the diagnosis; GPU side business is not affected |
+| Driver/code stream compatibility causes decoding failure | Three-level fallback (D3D12VA → parallel software decoding → single-threaded software decoding), any level failure will continue to flow |
+| Buffering to minimum causes dropped frames | Gear system (automatic/minimum/drive default), default automatic; dropped frames are counted `captureDropped` and displayed in the UI |
+| color return | Introducing "software decoding reference frame" as a control test; the color contract continues to use the existing explicit parsing, and no new implicit conversions are added |
 
-## 7. 明确不做（边界）
+## 7. Make it clear what not to do (boundary)
 
-- 不动导出链路（NVENC/MF、码率、CFR 逻辑）。
-- 不动 NR/SR/补帧算法与其调度。
-- 不动文件播放路径（D3D12VA 文件解码只做"抽出来复用"，不改变其行为）。
-- 不引入新的第三方二进制依赖（复用已批准的 FFmpeg 构建能力；若将来需要 NVDEC 直连再单独审批）。
-- 不宣称"整体延迟 X ms"：卡内部、DWM、显示器三段不在我们控制内，只能靠真机端到端测量给结论。
+- Export link unchanged (NVENC/MF, code rate, CFR logic).
+- Unmoved NR/SR/ frame generation algorithm and its scheduling.
+- The file playback path is not changed (D3D12VA file decoding is only "extracted and reused" without changing its behavior).
+- No new third-party binary dependencies are introduced (reuse the approved FFmpeg build capabilities; if NVDEC direct connection is required in the future, it will be approved separately).
+- Not claiming "overall latency X ms": Inside the card, DWM, The three segments of the display are not within our control. We can only draw conclusions based on end-to-end measurements on real machines.
 
-## 8. 原生链路（未压缩格式）优化：N1–N4 全部实施
+## 8. Native link (uncompressed format) optimization: N1–N4 all implemented
 
-原生格式不走解码器，但当前在**采集回调线程里**做两件重活，且有 5 种打包格式是**逐像素 CPU
-转换**（基线见 §1 微基准）。
+The native format does not go through the decoder, but currently does two heavy tasks in the capture callback thread, and there are 5 packaging formats that are pixel-by-pixel CPU
+Transform** (see §1 Microbenchmarks for baselines).
 
-> **进度（2026-09-16 晚）**：N4 ✅（视频 pin 缓冲协商 + 三档设置 + requested/actual 日志；本机 UVC 卡驱动忽略建议、如实标注）/ N3 ✅（排序 + 延迟档位 + 一次性提示）/ N1 ✅（GPU 解包；4K 回调成本 RGB24 1.12ms、RGB565 0.83ms、UYVY 0.64ms，全部达标；`--capture-cpu-unpack` 可回退）/ N2 ✖ 尝试后回退（直接写入图上传缓冲，功能可用但 1080p/4K 均净亏 ~0.85ms，原因见 WORKLOG；代码已整体移除）。证据见 WORKLOG 2026-09-16 各节。
+> **Progress (late 2026-09-16)**: N4 ✅ (Video pin buffer negotiation + three-level settings + requested/actual logs; native UVC card driver ignores suggestions, labels truthfully) / N3 ✅ (sort + delay gear + one-time prompt) / N1 ✅ (GPU unpacking; 4K callback cost RGB24 1.12ms, RGB565 0.83ms, UYVY 0.64ms, all meet the standards;`--capture-cpu-unpack` Can be rolled back) / N2 ✖ Roll back after trying (write directly to the image upload buffer, the function is available but the net loss of 1080p/4K is ~0.85ms, the reason is shown in WORKLOG; the code has been removed as a whole). See the sections of WORKLOG 2026-09-16 for evidence.
 
-### N1：逐像素转换从 CPU 挪到 GPU
+### N1: Pixel-by-pixel conversion moved from CPU to GPU
 
-- **改动**：`copyCaptureSample` 对 UYVY/YVYU/BGR24/RGB555/RGB565 只做"按行原始字节拷贝"；
-  `EnhanceGraph` 入口接受这些 packed 布局；着色器用**一个带 packing 常量的统一变体**，
-  保留现有 `Yuy2ToLinear`/`RgbToLinear` 行为。
-- **方向契约（硬性）**：这次改的 `copyCaptureSample` 同时承担 2026-09-16 的 RGB24 方向修复：
-  RGB DIB 按协商后的 `biHeight` 符号决定翻转、手动"画面上下翻转"按样本生效（YUV 连色度行一起翻）。
-  N1 只准把逐像素转换挪走，不准改动方向判定与传递；完成后
-  `veyra_capture_color_tests.exe` 的方向断言（bottom-up 读最后一行 / top-down 直通 / 手动翻转对
-  两种输入都反相 / NV12 色度行跟随）必须继续全过，`--capture-flip` 烟测必须继续 exit 0。
-- **验收**：
-  - 4K RGB565 采集回调每帧 **≤1.2 ms**（现 8.41）；4K BGR24 **≤1.5 ms**（现 3.88）；
-    4K UYVY **≤1.2 ms**（现 2.22）；4K YUY2 不回退 ≤1.0 ms；
-  - 颜色：各格式与旧 CPU 路径逐像素比对，平均误差 ≤1、最大 ≤2 code（合成色卡 + 真实信号各一次）；
-  - 720p/1080p/4K 各连续 60 秒：`captureDropped=0`、无花屏；
-  - 提供"切回 CPU 转换"的诊断开关。
+- **change**:`copyCaptureSample` For UYVY/YVYU/BGR24/RGB555/RGB565, only do "row-by-row raw byte copy";
+  `EnhanceGraph` The portal accepts these packed layouts; the shader uses a uniform variant with a packing constant,
+  keep existing `Yuy2ToLinear`/`RgbToLinear` Behavior.
+- **Direction Contract (Hard)**: Changed this time `copyCaptureSample` Also responsible for the RGB24 direction fix on 2026-09-16:
+  RGB DIB according to the negotiated `biHeight` The symbol determines the flip, and the manual "flip of the screen up and down" takes effect according to the sample (YUV flips together with the chromaticity row).
+  N1 is only allowed to remove the pixel-by-pixel conversion, and is not allowed to change the direction determination and transmission; after completion
+  `veyra_capture_color_tests.exe` The direction assertion (bottom-up reads the last line / top-down passes / manually flips the pair
+  Both inputs are inverted / NV12 chroma row following) must continue to pass through,`--capture-flip` Smoke testing must continue with exit 0.
+- **acceptance**:
+  - 4K RGB565 capture callback per frame **≤1.2 ms** (currently 8.41); 4K BGR24 **≤1.5 ms** (currently 3.88);
+    4K UYVY **≤1.2 ms** (currently 2.22); 4K YUY2 does not fall back ≤1.0 ms;
+  - Color: Each format is compared with the old CPU path pixel by pixel, the average error is ≤1, the maximum is ≤2 code (synthetic color card + real signal once each);
+  - 720p/1080p/4K 60 seconds each:`captureDropped=0`, no flower screen;
+  - Provides a diagnostic switch for "switch back to CPU conversion".
 
-### N2：两次拷贝合并成一次
+### N2: Two copies are merged into one
 
-- **改动**：`EnhanceGraph` 暴露 `acquireIngressBuffer(parity)` / `commitIngressFrame(parity,pitch,format,pts)`；
-  `NativeCaptureSink` 直接写进图的上传缓冲；无图上下文时保留旧信箱路径。
-- **验收**：
-  - 4K YUY2 全链路每帧 CPU **≤1.0 ms**（现 1.186）；4K RGB32 **≤2.0 ms**（现约 2.4）；
-  - 写入前等待该 parity 的 fence；debug 断言 + 日志证明从不写"正在被 GPU 读"的缓冲；
-  - 连续 5 分钟 4K60 + 3 次分辨率切换 + 2 次暂停/恢复：无撕裂/花屏，`captureDropped` 不高于旧路径；
-  - 失败自动回退旧路径并记日志。
+- **change**:`EnhanceGraph` exposed `acquireIngressBuffer(parity)` / `commitIngressFrame(parity,pitch,format,pts)`; 
+  `NativeCaptureSink` Write directly into the image's upload buffer; retain the old mailbox path when there is no image context.
+- **acceptance**:
+  - 4K YUY2 full link per frame CPU **≤1.0 ms** (now 1.186); 4K RGB32 **≤2.0 ms** (now about 2.4);
+  - Wait for the parity's fence before writing; debug assertion + log proof never write to buffer "being read by GPU";
+  - 5 minutes of continuous 4K60 + 3 resolution switches + 2 pause/resume: no tearing/distortion,`captureDropped` no higher than the old path;
+  - If it fails, it will automatically fall back to the old path and log it.
 
-### N3：格式排序与延迟标注
+### N3: Format sorting and delayed annotation
 
-- **改动**：推荐顺序 `NV12/P010 < YUY2 < RGB24 < RGB32 < UYVY/YVYU/BGR24/RGB555/RGB565`，
-  压缩格式永远排在原生之后；每项标注"延迟档位：低/中/高"与"是否需要 CPU 拆包"；选到高成本模式给一次性提示。
-- **验收**：
-  - 自动化断言：同一设备同时提供 YUY2 与 RGB565 时，推荐列表把 YUY2 排在前面；
-  - **用户已记住的格式优先于推荐**（不覆盖用户选择）；
-  - 4K60 + 压缩格式选择时出现提示（可关闭）。
+- **Change**: Recommended order `NV12/P010 < YUY2 < RGB24 < RGB32 < UYVY/YVYU/BGR24/RGB555/RGB565`, 
+  The compression format is always ranked after the native one; each item is marked with "Latency gear: low/medium/high" and "Whether CPU unpacking is required"; a one-time prompt will be given if the high-cost mode is selected.
+- **acceptance**:
+  - Automated assertion: When the same device provides both YUY2 and RGB565, the recommendation list ranks YUY2 first;
+  - **Formats that the user has remembered take precedence over recommendations** (does not override user selection);
+  - Prompt appears when selecting 4K60+ compression format (can be turned off).
 
-### N4：视频 pin 缓冲协商 + 界面档位
+### N4: Video pin buffer negotiation + interface gear
 
-- **改动**：两条直连路径在 `ConnectDirect` 之前对视频输出 pin 调
-  `IAMBufferNegotiation::SuggestAllocatorProperties`（advisory）；日志记录 requested/actual
-  `cBuffers/cbBuffer`；设置项"设备缓冲：自动 / 最小 / 驱动默认"（默认自动）。
-- **验收**：
-  - 日志出现 actual `cBuffers/cbBuffer`（现在完全没有）；
-  - 支持协商的卡上 `cBuffers` 从驱动默认（常见 3）降到 **≤2**，并给出 `readAgeMs` 变化；
-  - 1080p60 YUY2 的 `readAgeMs` 目标 **≤0.6 ms**（现约 1.0）；
-  - 驱动不理会时写"协商未生效"，**不得计入收益**；
-  - `captureDropped` 超旧路径 1.5 倍时自动回到"自动"档。
+- **Change**: Two direct paths are added in `ConnectDirect` Before adjusting the video output pin
+  `IAMBufferNegotiation::SuggestAllocatorProperties`(advisory); log record requested/actual
+  `cBuffers/cbBuffer`;Setting item "Device Buffering: Auto/Minimum/Driver Default" (default is automatic).
+- **acceptance**:
+  - The log appears actual `cBuffers/cbBuffer`(Not at all now);
+  - On cards that support negotiation `cBuffers` Downgrade from driver default (common 3) to **≤2** and give `readAgeMs` change;
+  - 1080p60 YUY2 `readAgeMs` Target **≤0.6 ms** (currently about 1.0);
+  - If the driver ignores it, it will write "Negotiation is not effective" and ** shall not be included in the income **;
+  - `captureDropped` Automatically returns to "Auto" when the old path exceeds 1.5 times.
 
-### 8.1 原生链路施工顺序
+### 8.1 Native link construction sequence
 
-N4 → N3 → N1 → N2（N4/N3 便宜且立刻可测；N1 要动 shader 与入口格式；N2 风险最高放最后）。
+N4 → N3 → N1 → N2 (N4/N3 are cheap and immediately testable; N1 requires changing the shader and entry format; N2 is the highest risk and is put last).
 
-### 8.2 原生链路总验收（硬性）
+### 8.2 General acceptance of native links (hard)
 
-1. **延迟必须比现在低**：同一台机、同一张卡、同一路信号，改前/改后各跑 3 次 60 秒，
-   下列指标**至少两项改善 ≥5% 且无一项回退 >3%**：`callback→Present P95`、每帧采集回调 CPU、
-   `readAgeMs`、`captureDropped`。若某张卡四项全无变化（例如纯 YUY2 且驱动不响应协商），
-   **如实报告"该卡无收益"**，不得把未生效项写进收益。
-2. **逐像素格式必须显著改善**：RGB565/UYVY/BGR24 的采集回调每帧成本相对 §1 基线
-   **至少下降 50%**（目标见 N1）。
-3. **颜色与方向零回归**：N1 各格式与旧路径逐像素差 ≤2 code；P010(HDR) 路径不受影响；
-   RGB DIB 方向契约（见 N1）断言全过。
-4. **稳定性**：4K60 连续 30 分钟（含 3 次分辨率切换、2 次暂停/恢复）无花屏、无丢帧尖峰、
-   RSS 增长 ≤50 MB、无句柄泄漏。
-5. **门禁**：修复合同 181 项、`delivery.ps1` 短测、预设/UI 合同全过；采集/导出/图片路径无回归。
-6. **可回退**：N1、N2 各自独立开关，出问题无需改版本即可切回旧路径。
+1. **Latency must be lower than now**: The same machine, the same card, the same signal, run 3 times for 60 seconds each before/after the change.
+   At least two of the following indicators** improved ≥5% and none regressed >3%**:`callback→Present P95`, each frame capture callback CPU,
+   `readAgeMs`, `captureDropped`. If all four items of a card have not changed (for example, pure YUY2 and the driver does not respond to negotiation),
+   **Truthfully report "the card has no income"** and do not write unvalidated items into the income.
+2. **Pixel-by-pixel format must improve significantly**: RGB565/UYVY/BGR24 capture callback cost per frame relative to §1 baseline
+   **At least 50% reduction** (see N1 for target).
+3. **Color and direction zero regression**: N1 The pixel-by-pixel difference between each format and the old path is ≤2 code; P010 (HDR) path is not affected;
+   The RGB DIB direction contract (see N1) asserts all.
+4. **Stability**: 4K60 for 30 consecutive minutes (including 3 resolution switches, 2 pauses/resumes), no screen blur, no dropped frames spikes,
+   RSS growth ≤50 MB, no handle leaks.
+5. **Access Control**: 181 restoration contracts,`delivery.ps1` All short tests and preset/UI contracts have been passed; there is no regression in the capture/export/picture path.
+6. **Reversible**: N1 and N2 are switched independently. If there is a problem, you can switch back to the old path without changing the version.
 
-### 8.3 原生链路真机要求
+### 8.3 Native link real device requirements
 
-这张 ¥30 卡只提供 YUY2/MJPEG，**没有 UYVY/BGR24/RGB555/RGB565** → N1 的正收益本机无法取证。
-两条路径：① 找一张能输出这些格式的卡（很多 USB3.0 卡低带宽模式就是 UYVY/RGB565）跑改前/改后；
-② 拿不到卡时用合成样本喂 `copyCaptureSample` 与着色器做逐像素比对 + 微基准，并在报告里明确
-标注"未在真卡验证"，不得写成已验收。
+This ¥30 card only offers YUY2/MJPEG, **no UYVY/BGR24/RGB555/RGB565** → N1’s positive yield cannot be authenticated natively.
+Two paths: ① Find a card that can output these formats (the low-bandwidth mode of many USB3.0 cards is UYVY/RGB565) and run before/after modification;
+② Use synthetic samples to feed when you can’t get the card `copyCaptureSample` Do pixel-by-pixel comparison + micro-benchmarks with shaders and make this clear in the report
+Marking "not verified on the real card" shall not be written as accepted.
 
-## 9. 三家显卡兼容（实测 + 待测）
+## 9. Compatible with three graphics cards (actual test + to be tested)
 
-| 能力 | NVIDIA | AMD | Intel |
+| ability | NVIDIA | AMD | Intel |
 | --- | --- | --- | --- |
-| H264/HEVC/AV1 D3D12 硬解 | ✅ 实测 tier2 | ✅ 实测 tier2（ref-only alloc） | 待探针确认 |
-| MJPEG D3D12 硬解 | ✅ 仅 4:2:0 | ❌ | 不押注 |
-| MJPEG 自研并行软解 | ✅ | ✅ | ✅ |
-| 原生格式 N1–N4 | ✅ | ✅ | ✅ |
+| H264/HEVC/AV1 D3D12 hardware decoding | ✅ Actual measurement tier2 | ✅ Measured tier2 (ref-only alloc) | Awaiting probe confirmation |
+| MJPEG D3D12 hardware decoding | ✅ 4:2:0 only | ❌ | no bet |
+| MJPEG self-developed parallel software decoding | ✅ | ✅ | ✅ |
+| Native format N1–N4 | ✅ | ✅ | ✅ |
 
-## 10. 必须真机验证
+## 10. Must be verified by real device
 
-1. Intel 显卡跑 `veyra_decode_profile_probe.exe`（只读），确认 D3D12 解码支持面；
-2. 一张真 4K30/4K60 卡：MJPEG 采样格式（4:2:0/4:2:2）、改前/改后每帧成本、掉帧率；
-3. 能输出 UYVY/BGR24/RGB565 的卡：N1 的改前/改后（否则只能合成样本验证）；
-4. 相机端到端（240fps 拍主机画面 + 显示器）：改前/改后 + OBS/PotPlayer 同条件对比；
-5. 能输出 RGB24/BGR24 的卡（相邻修复 `015f8a4`/`87ad4cd` 的实机验收，可与第 3 项同卡同轮做）：
-   确认 `[capture] DIB top-down request … accepted=0/1` 与画面方向；若 accepted=0 仍倒置，
-   勾选面板"画面上下翻转"兜底。
+1. Intel graphics card running `veyra_decode_profile_probe.exe`(read-only), confirm D3D12 decoding support;
+2. A true 4K30/4K60 card: MJPEG sampling format (4:2:0/4:2:2), cost per frame before/after modification, frame drop rate;
+3. Cards capable of outputting UYVY/BGR24/RGB565: N1 before/after modification (otherwise only synthetic samples can be used for verification);
+4. Camera end-to-end (240fps shooting host screen + monitor): before/after modification + OBS/PotPlayer comparison under the same conditions;
+5. Card capable of outputting RGB24/BGR24 (adjacent fix `015f8a4`/`87ad4cd` The actual machine acceptance can be done in the same round as item 3):
+   confirm `[capture] DIB top-down request … accepted=0/1` with the screen direction; if accepted=0 it is still inverted,
+   Check the "Flip the screen up and down" box on the panel.

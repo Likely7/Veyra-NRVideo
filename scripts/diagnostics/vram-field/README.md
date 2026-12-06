@@ -1,33 +1,33 @@
-# Veyra 2.0.6 NVIDIA 显存诊断包
+# Veyra 2.0.6 NVIDIA Memory Diagnostic Package
 
-这是收集证据的程序，**不是已经修复显存增长的新版本**。基于当前 2.0.6 / VFG 优化后的产品代码，增加低频内存与资源生命周期记录，没有像素回读、显存压力负载、SDK/vtable hook、驱动修改或自动清缓存。原运行库不变。
+This is a program for gathering evidence, not a new version that has fixes for memory growth. Based on the current 2.0.6 / VFG optimized product code, low-frequency memory and resource life cycle records are added, without pixel readback, memory pressure load, SDK/vtable hook, driver modification or automatic cache clearing. The original runtime library remains unchanged.
 
-## 给测试用户
+## to test users
 
-1. 先退出 Veyra。将本包的 `veyra-vram-diagnostic.exe`、`Start-VRAM-Diagnostic.cmd`、`Start-VRAM-Diagnostic.ps1`、`Summarize-VRAM-Diagnostic.ps1`、`Pack-VRAM-Diagnostic.cmd`、`Pack-VRAM-Diagnostic.ps1` **放到已解压的 Veyra 2.0.6 NVIDIA 目录内，与原主程序并排**。不用覆盖或重命名原主程序，也不用管理员权限。不能直接在 ZIP 内运行。
-2. 双击 `Start-VRAM-Diagnostic.cmd`，在弹出的诊断播放器里，用原来会出问题的输入、NR 版本和设置正常播放。先保持条件不变；如果以前要几分钟才涨，就继续观察，不要每几分钟重启程序。控制台可以最小化，**不要关掉**。诊断没有默认倒计时，也不会替你开关效果。
-3. 一旦确认显存持续涨或明显卡顿，不必等到爆显存。可以先关闭 NR 观察约 20 秒，再**停止播放、保持播放器打开约 30 秒**，最后正常退出播放器。若情况已经很卡，直接停止播放即可。关闭播放器后，控制台会生成 `logs/vram-diagnostic-日期时间.zip`；把这个 ZIP 发回来。
+1. Exit Veyra first. package this `veyra-vram-diagnostic.exe`, `Start-VRAM-Diagnostic.cmd`, `Start-VRAM-Diagnostic.ps1`, `Summarize-VRAM-Diagnostic.ps1`, `Pack-VRAM-Diagnostic.cmd`, `Pack-VRAM-Diagnostic.ps1` **Place it in the unzipped Veyra 2.0.6 NVIDIA directory, side by side with the original main program**. There is no need to overwrite or rename the original main program, and no administrator rights are required. Cannot be run directly within a ZIP.
+2. double click `Start-VRAM-Diagnostic.cmd`, in the diagnostic player that pops up, use the original input, NR version and settings that caused the problem to play normally. Keep the conditions unchanged for now; if it used to take a few minutes to rise, continue to observe and don't restart the program every few minutes. The console can be minimized, **do not close**. The diagnosis does not have a default countdown, and it will not turn the effect on or off for you.
+3. Once it is confirmed that the video memory continues to increase or is obviously stuttered, there is no need to wait until the video memory is exploded. You can first turn off NR and observe for about 20 seconds, then stop playing, keep the player open for about 30 seconds, and finally exit the player normally. If the situation is already very stuck, just stop playing. After closing the player, the console will generate `logs/vram-diagnostic-datetime.zip`;Send this ZIP back.
 
-需要辅助标记时，切回控制台按数字：`1` 窗口、`2` 全屏、`3` 已关 NR、`4` 已开 NR、`5` 已停止播放、`6` 已看到增长。这些按键只记录你已完成的操作，不会操作播放器。主日志也会记录实际处理图/设置变化。尽量用原来正常播放条件复现，先不要同时改驱动、NR 包、画面尺寸和补帧。
+When you need auxiliary marking, switch back to the console and press the numbers:`1` window,`2` full screen,`3` Closed NR,`4` Open NR,`5` Playing has stopped,`6` Growth has been seen. These buttons only record the operations you have completed and will not operate the player. The master log also records actual processing map/setup changes. Try to reproduce it under the original normal playback conditions. Do not change the driver, NR package, picture size and frame generation at the same time.
 
-如果控制台被误关或播放器崩溃，先退出诊断播放器，再双击 `Pack-VRAM-Diagnostic.cmd`，它会重新打包最近一轮已有记录。异常退出不会补出缺失的退出前采样。
+If the console is accidentally closed or the player crashes, exit the diagnostic player first and then double-click `Pack-VRAM-Diagnostic.cmd`, it will repackage existing records in the latest round. Abnormal exits do not compensate for missing pre-exit samples.
 
-诊断使用独立配置副本，不写回原来的配置。只复制普通设置白名单；串流账号/密钥不复制，需要时在诊断播放器中重新登录。返回 ZIP 不包含配置目录、视频、截图、崩溃内存转储或凭据文件；**日志仍可能包含媒体路径、Windows 用户目录、设备标识和模块路径**。没有网络上传，文件由你自行发送。退出后不需要长期使用诊断 EXE。
+Diagnostics uses an independent copy of the configuration and does not write back the original configuration. Only the normal settings whitelist is copied; the streaming account/key is not copied, and you need to log in again in the diagnostic player if necessary. The returned ZIP does not contain configuration directories, videos, screenshots, crash memory dumps, or credentials files; **Logs may still contain media paths, Windows user directories, device IDs, and module paths**. There is no network upload, you send the files yourself. Long-term use of the diagnostic EXE is not required after exiting.
 
-## 这次多了什么证据
+## What evidence is there this time?
 
-- `dxgi-memory.csv`：每 2 秒采进程在设备适配器 node0 的 LOCAL/NON_LOCAL Usage/Budget/Reservation，保留字节、LUID、设备代次、原始 HRESULT 和完成 fence。查询失败留空，不伪填 0；contextActive=0 表示引擎 context 已关闭，不表示整个进程已退出。
-- `resource-events.csv` / `tracked-live-resources.csv`：选定调用点的处理图纹理、NR 层纹理、处理图上传缓冲的创建/最终 COM 销毁，存活资源 ID、年龄和大小估计。group 0/1/2 分别是 graph texture / NR texture / graph upload。通过资源私有数据中的观察 token 跟踪，观察器不持有资源或设备引用。释放事件队列最多 4096 项，溢出次数明确记录；没有无界历史缓存。
-- `windows.csv`：每 2 秒记录本进程可见顶层窗口几何、所在显示器分辨率/刷新率、窗口 DPI 和前台状态，不记录窗口标题。coversMonitor 仅表示几何覆盖显示器，不等于独立翻转或 MPO；DPI=0/空显示模式表示 API 数据不可用。
-- `process-memory.jsonl`：每 5 秒的 WDDM GPU 进程计数，保留每个 LUID/phys 实例，以及 PrivateBytes、工作集、句柄和当时已加载模块列表。字段不可用明确记录。按 EXE/PID/启动时刻验证身份，不混入 PID 复用后的进程。
-- `modules.jsonl`：模块首次出现时的磁盘路径、版本、大小、修改时间和 SHA256；退出时复核已观察文件是否变化。模块加载不等于功能启用，磁盘 SHA 不等于内存映像校验。
-- `engine.log`：实际 NR/光流/补帧选择、分辨率、设置 revision、处理图和 NGX/NVOF 创建/关闭及错误。已有产品显存看门狗保持原行为，若触发重建或退出全屏，必须按此日志分段分析。
-- `summary.txt/json`：有效样本数量、观察时长、峰值/净增、各用户标记段。全程可能包含开关效果/停止，首尾变化率不能冒充稳态泄漏率。
+- `dxgi-memory.csv`: Process LOCAL/NON_LOCAL Usage/Budget/Reservation on device adapter node0 every 2 seconds, retaining bytes, LUID, device generation, original HRESULT and completion fence. If the query fails, leave it blank and do not fill in 0; contextActive=0 means that the engine context has been closed, but does not mean that the entire process has exited.
+- `resource-events.csv` / `tracked-live-resources.csv`: Handle map texture, NR layer texture, handle map upload buffer creation/final COM destruction, live resource ID, age and size estimate for the selected call point. Group 0/1/2 are graph texture / NR texture / graph upload respectively. Tracked by an observation token in the resource's private data, the observer does not hold a resource or device reference. The maximum number of released event queues is 4096 items, and the number of overflows is clearly recorded; there is no unbounded history cache.
+- `windows.csv`: Record the geometry of the top-level window visible to this process, resolution/refresh rate of the monitor, window DPI and foreground status every 2 seconds, but do not record the window title. coversMonitor only represents geometry covering the display, not equivalent to independent flipping or MPO; DPI=0/empty display mode means API data is not available.
+- `process-memory.jsonl`: WDDM GPU process count every 5 seconds, keeping each LUID/phys instance, along with PrivateBytes, working set, handles, and list of modules loaded at that time. Field is not available for explicit documentation. Verify identity according to EXE/PID/start time, and do not mix in the process after PID reuse.
+- `modules.jsonl`: The disk path, version, size, modification time and SHA256 when the module first appears; review whether the observed files have changed when exiting. Module loading does not equal feature enablement, and disk SHA does not equal memory image verification.
+- `engine.log`: Actual NR/optical flow/frame generation selection, resolution, settings revision, processing graph and NGX/NVOF creation/closure and errors. The video memory watchdog of existing products maintains its original behavior. If a rebuild is triggered or the system exits full screen, this log must be analyzed in segments.
+- `summary.txt/json`: Number of effective samples, observation duration, peak value/net increase, and each user's marked segment. The entire process may include switching effects/stops, and the first and last change rates cannot be passed off as steady-state leakage rates.
 
-三种口径不能互换：DXGI Usage、WDDM Dedicated/Shared、已跟踪资源的分配大小估计。**不能相减后把余数叫“驱动泄漏”**。此轮没有覆盖 Qt/decoder/采集源/其它 passes/SDK 的所有内部资源，尚不能直接给出完整分配所有者；D3D12 对象销毁也不保证 WDDM 立刻回收板载驻留。这些是诊断包的边界。
+The three calibers are not interchangeable: DXGI Usage, WDDM Dedicated/Shared, and allocation size estimation of tracked resources. **You cannot call the remainder after subtraction "driver leakage"**. This round does not cover all internal resources of Qt/decoder/capture source/other passes/SDK, and the complete allocation owner cannot be directly given; D3D12 object destruction does not guarantee that WDDM will immediately reclaim the onboard resident. These are the boundaries of the diagnostic package.
 
-## 对应源码与构建
+## Corresponding source code and construction
 
-本包包含原产品对应源码 ZIP 和诊断补充源码（VramField.h、3 份生成的覆盖 cpp、构建脚本与收据）。产品实现未修改；构建脚本从 source/src 生成只加诊断的对象，将它们置于原静态库前重链接 GUI。现有缓存对象要求与收据一致；若更换源码必须用完整开发环境重新构建。没有把 NVIDIA/FFmpeg/Qt 开发 SDK 或运行 DLL 放入补充源码。
+This package contains the source code ZIP corresponding to the original product and the diagnostic supplementary source code (VramField.h, 3 copies of the generated coverage cpp, build script and receipt). The product implementation is unmodified; the build script generates diagnostic-only objects from source/src, places them in front of the original static library and relinks the GUI. The existing cache object must be consistent with the receipt; if the source code is changed, it must be rebuilt with a complete development environment. No NVIDIA/FFmpeg/Qt development SDK or runtime DLL is included in the supplementary source code.
 
-本机 RTX5070 短测只验证工具工作与本机回收，并不能代替受影响显卡的真实复现。根因仍待现场证据。
+The native RTX5070 short test only verifies tool working and native recovery, and is not a substitute for actual reproduction of the affected graphics card. The root cause still awaits field evidence.

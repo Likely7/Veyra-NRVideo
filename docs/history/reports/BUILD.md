@@ -1,16 +1,16 @@
-# Build / 构建
+# Build / Build
 
-普通用户下载Release免安装包即可。以下用于开发者构建，不需要把SDK提交到Git。
+Ordinary users can download the Release installation-free package. The following is for developers to build, and there is no need to submit the SDK to Git.
 
-## Current workspace policy / 当前本机目录
+## Current workspace policy / current local directory
 
-2026-09-18 起，本机所有新构建、日志、临时文件和测试包放到 `E:/项目/Veyra/`。当前隔离源码为 `E:/项目/Veyra/worktrees/video-hdr-20260918`，构建为 `E:/项目/Veyra/build/video-hdr-20260918`，进程级 `TEMP`/`TMP` 为 `E:/项目/Veyra/tmp/video-hdr-20260918`。SDK、运行库和既有 patched FFmpeg 继续引用原绝对路径，不进入源码 Git。
+Starting from 2026-09-18, all new builds, logs, temporary files and test packages of this machine will be placed in `E:/项目/Veyra/`. The current isolation source code is `E:/项目/Veyra/worktrees/video-hdr-20260918`, constructed as `E:/项目/Veyra/build/video-hdr-20260918`, process level `TEMP`/`TMP` for `E:/项目/Veyra/tmp/video-hdr-20260918`. The SDK, runtime library and existing patched FFmpeg continue to reference the original absolute path and do not enter the source code Git.
 
-下文 `out/`、`logs/` 和 1.3.0 命令是历史参考，不能原样作为本机新任务默认命令。执行脚本须显式传 `-BuildDirectory`、`-LogDirectory`/`-LogPrefix`；脚本仍硬编码产物位置时先修正再运行。隔离 worktree 不含忽略的 SDK，不能依赖 `build.ps1` 自动探测便宣称构建了完整播放器。需显式配置 NGX、FSR、XeSS、NVENC 和 Remote Play 的实际依赖路径，并保留 FFmpeg slice 补丁。
+below `out/`, `logs/` and 1.3.0 commands are historical references and cannot be used as the default commands for new tasks on this machine as they are. To execute the script, you must explicitly pass `-BuildDirectory`, `-LogDirectory`/`-LogPrefix`;If the script still hard-codes the product location, modify it first and then run it. The isolated worktree does not contain ignored SDKs and cannot be relied upon `build.ps1` Automatic detection claims to have built a complete player. The actual dependency paths for NGX, FSR, XeSS, NVENC and Remote Play need to be explicitly configured and the FFmpeg slice patch retained.
 
-本轮可复现命令与结果随施工记录在 [Video HDR 计划](../plans/VIDEO_HDR_FSR41_EXECUTION_PLAN_2026-09-18.md) 和 [WORKLOG](../../WORKLOG.md)；尚未运行的命令不作为构建成功证据。
+The reproducible commands and results of this round are recorded with the construction in [Video HDR Plan](../plans/VIDEO_HDR_FSR41_EXECUTION_PLAN_2026-09-18.md) and [WORKLOG](../../WORKLOG.md);Commands that have not yet been run are not used as evidence of successful build.
 
-## Current release / 当前版本（2026-09-18）
+## Current release / current version (2026-09-18)
 
 Version 1.4.1 merges the post-1.4.0 player, scheduling, RTX30/40 FG and export repairs plus the AverMedia initialization repair. The release build uses `out/build/scheduling-audit-20260918`, RemotePlay ON and `C:/veyra-deps/ffmpeg-ps5-dav1d-installed`. See [release execution](../releases/RELEASE_1.4.1_EXECUTION.md), [corresponding source instructions](../releases/REMOTEPLAY_BUILD_1.4.1.md) and [runtime identities](RUNTIME_COMPONENTS_1.4.1.md).
 
@@ -18,7 +18,7 @@ NVENC requires **nv-codec-headers tag n13.0.19.0**, staged at `third_party_local
 
 ## Previous 1.3.0 build reference
 
-Version 1.3.0 integrates the repairs through `14b6ee0`. The release build uses `out/build/audio-continuity-repair-20260915`, RemotePlay **ON**, and `C:/veyra-deps/ffmpeg-ps5-dav1d-installed` (PS5 slice patch retained, dav1d enabled). Full machine-specific build arguments are recorded in [audio repair §6](../plans/CAPTURE_AUDIO_WAVEFORM_REPAIR_PLAN_2026-09-15.md#6-用户要求先修已知缺陷后的实施2026-09-15); use equivalent paths on your machine. See [1.3.0 source instructions](../releases/REMOTEPLAY_BUILD_1.3.0.md) and [runtime identities](RUNTIME_COMPONENTS_1.3.0.md).
+Version 1.3.0 integrates the repairs through `14b6ee0`. The release build uses `out/build/audio-continuity-repair-20260915`, RemotePlay **ON**, and `C:/veyra-deps/ffmpeg-ps5-dav1d-installed` (PS5 slice patch retained, dav1d enabled). Full machine-specific build arguments are recorded in [audio repair §6](../plans/CAPTURE_AUDIO_WAVEFORM_REPAIR_PLAN_2026-09-15.md#6-User request for implementation after fixing known defects first 2026-09-15); use equivalent paths on your machine. See [1.3.0 source instructions](../releases/REMOTEPLAY_BUILD_1.3.0.md) and [runtime identities](RUNTIME_COMPONENTS_1.3.0.md).
 
 The reduced default build below is not the full release configuration. Version 1.3.0 supplies corresponding FFmpeg/dav1d and Remote Play source assets separately from the portable ZIP. Historical instructions below remain reference material.
 

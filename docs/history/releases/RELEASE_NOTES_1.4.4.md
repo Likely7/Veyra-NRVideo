@@ -1,96 +1,96 @@
 # Veyra 1.4.4
 
-本版汇总 1.4.3 发布后的修复，重点是**补帧闪烁的三个独立成因、帧同步重做、采集串档与延迟**。
-只保留有实测证据的修复；已证伪的实验方向（同组 GPU 成本估算、去掉 Present 清屏、盲目加队列、
-固定等待、单 pending、无条件接纳晚到生成等）全部没有进入本版。
+This version summarizes the fixes since the release of 1.4.3, focusing on the three independent causes of frame generation flickering, frame synchronization redo, and capture cross-coding and latency.
+Only repairs with actual measurement evidence are retained; experimental directions that have been falsified (cost estimation of the same group of GPUs, removal of Present screen clearing, blind addition of queues,
+Fixed waiting, single pending, unconditional acceptance of late arrivals, etc.) have not entered this version.
 
-## 补帧与呈现
+## frame generation and rendering
 
-- **修掉三类闪烁源头**，三个问题互不相关、都已被日志坐实：
-  - 文件播放跳帧后不再清空 NR/补帧时域历史。原判定按“跳帧计数超阈值”触发，计数器还在“提交”
-    环节清零，误判频繁；改为按媒体时间间隔判断，250 ms 内保留历史。
-  - 重复呈现同一帧不再被当成断点：它曾让 `xessWasEnabled_` 变假，下一帧强制提供方重置历史，
-    XeSS/FSR 每次都要重新预热。
-  - 采集丢帧不再整条时域历史重置。丢一帧就清空 NR 累积、让提供方重新预热，是采集下闪烁的直接来源。
-- **新增“严格补帧节奏”开关**（专业模式 → 补帧页，默认关闭）。关闭＝1.4.0 的宽松规则：整组能赶上
-  最后期限就生成；开启＝第一张生成帧也要赶上自己的期限，否则整组不生成，节奏更整齐、生成帧更少。
-  本版同时修正该开关的排版：它此前和上下两行控件重叠。
-- **帧同步重新设计**。旧的三个模式选择器（低排队／均匀呈现／Reflex）实测无可测差异，已删除；
-  改为三项独立控件：**低延迟队列、显示同步、输出上限**。
-  - **输出上限现在决定补帧实际生成多少**，不再是“算完再丢”。原生 DLSS 6X 开启“跟随显示器”实测：
-    生成帧 5636→1659（−71%）、GPU 88.5%→62.7%、**功耗 221→174 W**；真超分档只降约 4 W，
-    **不要按原生档的数字期待省电**。
-  - 限速器改为绝对时间网格，修掉 100 FPS 上限实测只跑到 95.7–97.4/s 的漂移，现在四轮都是 100.0/s。
-  - XeSS/FSR 由提供方持有交换链，相关控件置灰并说明“提供方自行调度”，不会偷偷压低输入帧率。
-- **撤回一个指标结论**：`display-stats` 的计数器无法反映面板真实显示帧数（撕裂 + 翻转丢弃下 DXGI
-  给不出），日志已改为只报原始计数并注明局限；此前基于它得出的“稳定性”结论全部撤回。
+- **Fixed three types of flickering sources**. The three problems are unrelated to each other and have been confirmed by the log:
+  - The NR/frame generation time domain history is no longer cleared after skipping frames during file playback. The original judgment was triggered by "skip frame count exceeds threshold", and the counter is still "submitting"
+    The link is cleared, and misjudgments are frequent; it is judged according to the media time interval instead, and the history is retained within 250 ms.
+  - Repeated rendering of the same frame is no longer considered a breakpoint: it used to `xessWasEnabled_` becomes false, forcing the provider to reset the history in the next frame.
+    XeSS/FSR needs to be re-warmed every time.
+  - capture dropped frames no longer resets the entire time domain history. Clearing the NR accumulation after losing one frame and allowing the provider to re-warm up is the direct source of flickering under capture.
+- **Added "strict frame generation rhythm" switch** (Professional mode → frame generation page, off by default). Close = relaxed rules for 1.4.0: whole group can catch up
+  Generate on deadline; turn on = the first generated frame must also meet its own deadline, otherwise the entire group will not be generated, the rhythm will be more orderly, and fewer frames will be generated.
+  This version also corrects the layout of the switch: it overlaps with the previous two rows of controls.
+- **Frame sync redesign**. The old three mode selectors (Low Queuing/Even Presentation/Reflex) have no measurable differences in actual testing and have been deleted;
+  Changed to three independent controls: **Low latency queue, display synchronization, and output upper limit**.
+  - **The output upper limit now determines how much frame generation actually generates**, no longer "calculate and then throw away". Actual measurement of native DLSS 6X turning on "Follow the Monitor":
+    Generated frames 5636→1659 (−71%), GPU 88.5%→62.7%, **power consumption 221→174 W**; the true super resolution level only drops about 4 W,
+    **Don’t go by the numbers in the native file expecting to save power**.
+  - The speed limiter was changed to an absolute time grid, and the drift of the 100 FPS limit, which was only measured at 95.7–97.4/s, was removed. Now all four wheels are 100.0/s.
+  - The exchange chain of XeSS/FSR is held by the provider, and the relevant controls are grayed out and state "Provider self-scheduling", which will not secretly lower the input frame rate.
+- **Withdraw an indicator conclusion**:`display-stats` The counter does not reflect the actual number of frames displayed by the panel (tearing + flipping discarded under DXGI
+  cannot be given), the log has been changed to only report raw counts and indicate limitations; all previous "stability" conclusions based on it have been withdrawn.
 
-## 采集卡
+## capture card
 
-- **修掉采集格式串档**：格式选择改用稳定标识（宽高＋时长＋子类型＋格式类型＋位深＋压缩），修复某些
-  驱动会改动能力表导致“选 1080p YUY2 却打开 4K RGB24”的问题；重连时逐项核对协商结果。
-- 采集颜色/HDR：新增输入色彩空间（自动／PQ／HLG／Rec.709）与输入范围（自动／有限／完整）选择，
-  按设备保存并兼容旧配置；只有 P010/P016 才允许手动 HDR 覆盖。
-- 新增 Elgato 4K60 Pro MK.2 专用入口：读取驱动私有 HDR InfoFrame，接收原生 HDR 时关闭卡内
-  HDR→SDR 映射；不修改其他采集卡，也不改全局色彩公式。**该设备仍需实卡复测。**
-- **采集链路内部延迟**（1440p60 NV12，本机实测）：不开增强 2.3 ms、仅 NR 9.9 ms、NR+2X 22 ms、
-  NR+4X 26 ms。补帧多出来的部分是**配对等待**（要等下一帧才能插中间帧），不是处理时间变慢。
-- 采集音频与线程韧性：回调拷贝移出邮箱锁、owner 按采集事件唤醒、压缩采集缓冲池复用、原生帧
-  256 字节行对齐与单平面单次拷贝、软解线程数收敛、音频端点变化走恢复、owner 线程 MMCSS 优先级。
-- 过滤“持续粘住”的驱动 discontinuity 标志（要求时间戳与到达节奏同时证明正常）；孤立标志、压缩
-  输入和真实断点仍然保留。
+- **Fix capture format string**: Format selection uses stable identifier (width and height + duration + subtype + format type + bit depth + compression), fixes some
+  The driver will change the capability table, causing the problem of "selecting 1080p YUY2 but turning on 4K RGB24"; check the negotiation results item by item when reconnecting.
+- capture color/HDR: Added input color space (Auto/PQ/HLG/Rec.709) and input range (Auto/Limited/Full) selection,
+  Saved per device and compatible with old configurations; manual HDR override is only allowed on P010/P016.
+- Added a dedicated entrance for Elgato 4K60 Pro MK.2: read the driver’s private HDR InfoFrame and close the card when receiving native HDR
+  HDR→SDR mapping; does not modify other capture cards, nor does it change the global color formula. **This device still needs to be retested with actual cards. **
+- **Capture link internal delay** (1440p60 NV12, measured on this machine): 2.3 ms without enhancement, 9.9 ms only with NR, 22 ms with NR+2X,
+  NR+4X 26 ms. The extra part of frame generation is **pairing waiting** (you have to wait for the next frame before inserting the intermediate frame), not that the processing time is slower.
+- Capture audio and thread resilience: callback copy removal from the mailbox lock, owner wake-up by capture event, compression capture buffer pool reuse, native frame
+  256-byte row alignment and single plane single copy, software decoding thread number convergence, audio endpoint change recovery, owner thread MMCSS priority.
+- Filter "continuously stuck" driver discontinuity flag (requires timestamp and arrival rhythm to both prove normal); orphan flag, compression
+  Input and real breakpoints are still preserved.
 
-## 界面、字幕与导出
+## Interface, subtitles and export
 
-- 修复专业模式**快速滚动时的白影/重叠**：面板此前用 `SWP_NOREDRAW` 搬子窗口后只做异步重绘，滚动
-  那一刻屏幕上还是旧位置像素（实测与稳定帧相差 4263 像素，现为 0）。滚动改为在输入消息内提交
-  整帧，并把滚出视口的行隐藏，一次滚动只重绘可见行。
-- 增强页与补帧页重排：控件不再互相压盖；`Smooth Motion 开启方法` 展开说明时会把下方各行整体下移，
-  不再覆盖其他控件。
-- 字幕：默认保留设置字号，双行不再自动缩小；目标行数可调并保存。
-- 全屏新增锁定：锁定时鼠标活动不弹出控制条，避免 HDR 反复开关导致的色调跳动。
-- 输出限帧：关闭／跟随显示器／自定义帧率，**默认关闭**。
-- 其它界面与稳定性修复：设置保存合并、诊断面板不可见时不刷新、拖动边角不再栈耗尽、最大化按真
-  最大化、崩溃时写出 minidump 并 flush 日志、导出管理器析构等待、暂停轮询降到 50 ms。
+- Fix professional mode **white shadow/overlap when scrolling quickly**: panel was previously used `SWP_NOREDRAW` After moving the child window, only asynchronous redrawing and scrolling are performed
+  At that moment, the old position pixels were still on the screen (the difference between the measured and stable frames was 4263 pixels, now 0). Scroll instead submit within input message
+  The entire frame is hidden, and rows that scroll out of the viewport are hidden. Only visible rows are redrawn once scrolled.
+- Enhancement page and frame generation page rearrangement: controls no longer overlap each other;`How to turn on Smooth Motion` When the description is expanded, the entire lower rows will be moved downwards.
+  No more covering other controls.
+- Subtitles: Keep the set font size by default, double lines will no longer be automatically reduced; the target number of lines can be adjusted and saved.
+- New full-screen lock: When locked, the control bar will not pop up due to mouse activity to avoid tonal jumps caused by repeated switching of HDR.
+- Output frame limit: turn off/follow the monitor/customize frame rate, **off by default**.
+- Other interface and stability fixes: Settings are saved and merged, the diagnostic panel is not refreshed when it is not visible, dragging corners no longer exhausts the stack, and press true when maximizing
+  Maximize, write minidump and flush logs when crashing, export manager destruction wait, pause polling reduced to 50 ms.
 
 ## NR
 
-- 新增**时间域防闪烁**（默认关闭）：双历史纹理、光流重投影、邻域一致性、保护区/羽化和无效时间/
-  切镜 reset，保留 HDR 有符号分量；自然样本源残差波动下降约 71–76%。**它不是独立输入降噪。**
-- NR 新增可命名预设（保存/覆盖/应用/删除），只覆盖 NR 模型、残差、剔除区与时间域开关，不碰超分、
-  补帧、调色或音频。
+- New **Time domain anti-flicker** (off by default): dual history textures, optical flow reprojection, neighborhood consistency, protection zone/feathering and invalid time/
+  Cut the lens and reset to retain the HDR signed component; the residual fluctuation of the natural sample source is reduced by about 71–76%. **It is not independent of input denoising. **
+- NR adds new nameable presets (save/overwrite/apply/delete), which only cover the NR model, residual, culling area and time domain switches, and do not touch super resolution,
+  frame generation, color correction or audio.
 
-## 验证与已知问题
+## Verification and known issues
 
-本机 RTX 5070 门槛：UI 合同 384 用例、呈现 worker 127、修复合同 205、补帧呈现 D3D12 errors=0、
-后端切换 16，以及新增的设置面板布局与滚动提交回归（含 96/192 DPI 与展开态）。补帧、采集延迟、
-帧同步与输出上限为 30 秒量级短测 + 交替 A/B；便携包经打包校验与冒烟运行。
+Native RTX 5070 threshold: UI contract 384 use cases, render worker 127, fix contract 205, frame generation render D3D12 errors=0,
+Backend switch 16, as well as the new settings panel layout and scroll submission regression (including 96/192 DPI and expanded state). frame generation, capture delay,
+The upper limit of frame synchronization and output is 30 seconds short test + alternating A/B; the portable package is packaged and verified and runs with smoke.
 
-**未解决 / 不宣称**：
+**Unresolved/Not Claimed**:
 
-- 真 1080p→4K 超分＋NR 下 DLSS 4X/6X 仍有长间隔，XeSS 4X 重负载连续性不足；**软件提交 FPS 不等于
-  屏幕刷新率或肉眼流畅度**，本版不宣称“补帧受限已根治”。
-- 独立输入降噪尚未实现；时间域防闪烁不等于源画面降噪。
-- XeSS/FSR 提供方交换链的最终输出限帧仍未支持。
-- 杜比视界 P5/RPU 重建按用户决定暂缓。
-- GC551/GC573、Elgato MK.2 实卡、多显示器、HDR 屏观感与 input-to-photon 延迟未由发布者验收；
-  本机只有一个物理显示器，合成 DPI 检查不冒充真实双屏验收。
-- `display-stats` 相关结论已撤回，不再作为任何“稳定”证据。
+- True 1080p→4K super resolution + NR, DLSS 4X/6X still has long gaps, XeSS 4X has insufficient heavy load continuity; **Software submission FPS is not equal to
+  Screen refresh rate or visual smoothness**, this version does not claim that "frame generation limitation has been eradicated".
+- Independent input denoising is not yet implemented; time domain anti-flicker is not equivalent to source screen denoising.
+- Final output frame limiting for XeSS/FSR provider switch chains is still not supported.
+- Dolby Vision P5/RPU rebuilds are on hold at user discretion.
+- GC551/GC573, Elgato MK.2 real card, multi-monitor, HDR screen look and feel and input-to-photon delay have not been accepted by the publisher;
+  This unit only has one physical display, and the synthetic DPI check does not pretend to be a true dual-screen acceptance.
+- `display-stats` The relevant conclusions have been withdrawn and no longer serve as any "stable" evidence.
 
-NR 与 DLSS 帧生成属于 **community experimental / 社区实验集成**，不是 NVIDIA 官方认证、官方合作
-或完整游戏原生集成。首次启动全部增强默认关闭；包内不含个人配置、凭据或测试媒体。
+NR and DLSS frame generation belong to **community experimental/community experimental integration** and are not officially certified or officially cooperated by NVIDIA
+Or full game native integration. All enhancements are turned off by default on first launch; package does not include personal configuration, credentials or test media.
 
-## 快速上手要点
+## Tips for getting started quickly
 
-- **采集卡**：先关掉其他软件对同一张卡的占用 → 点“采集”选设备/分辨率/帧率/像素格式 → 先关掉增强确认基础画面，再逐项打开 NR、超分、补帧。同一模式下优先试 YUY2 / NV12。音频监听默认关闭，按来源选 `[DirectShow]` 或 `[WASAPI]`。
-- **内容节奏**：主机游戏 30fps、采集卡输出 60fps 时，在“内容节奏”选“采集60→30fps处理（PS5 30帧）”；真正的 60fps 内容保持源时间戳。
-- **PS5 串流**：PS5 与电脑同一局域网，PS5 设置 → 系统 → 远程游玩 启用；软件点 **PS5** 搜索主机（搜不到就用 IPv4 手填）→ 填 **PSN Account ID**（不是昵称）→ 首次仍需 PS5 上的八位配对码。手柄接**电脑**，DualSense 优先 USB。
-- **Smooth Motion（NVIDIA App 驱动插帧）**：只用驱动插帧时，把软件补帧倍率设为**关闭补帧**，再到 NVIDIA App → 图形 → Veyra.exe → AI 插帧 → 开，然后重启播放器。只想用软件 DLSS / XeSS 时，在 NVIDIA App 关掉 AI 插帧并重启。两者也允许同时开启，但叠加效果未验证。
-- **NR 运行版本**：专业模式 → 增强 → NR 运行版本，可选 NVIDIA 原版（RTX 50）、社区兼容版（RTX 40/50 实验）或 RTX 30 兼容（实验）。切换会短暂停顿，失败自动恢复上一套设置；选定版本后再手动开启 NR。
-- **HDR**：采集默认跟随设备元数据；设备漏报时手动选 PQ 或 HLG，且必须选 P010/P016（10bit 本身不代表 HDR）。HDR 预览需要显示器开启 Windows HDR；HDR 视频导出选 HEVC（Main10 / BT.2020 / PQ）。
-- **OBS / 录屏**：添加“窗口采集”选 Veyra，并把捕获方式**手动**设为 **Windows 10（1903及以上）**；“自动”可能选中 BitBlt 导致视频区域全黑。软件里的“直播兼容 · 实验”只切换显示交换链，默认关闭即可。
-- **音量与画面**：上下方向键、日常模式滚轮调音量；专业模式画面滚轮是缩放，中键拖动平移，右键恢复适应窗口。
-- **保留设置**：升级时只复制旧目录的 `runtime_local/*.v1` 与 `veyra.ini`；不要用旧目录整体覆盖新版运行组件。卸载=退出后删除解压目录。
+- ** capture card **: First turn off other software's use of the same card → click "capture" to select device/resolution/frame rate/pixel format → first turn off the enhancement to confirm the basic screen, and then turn on NR, super resolution, and frame generation one by one. In the same mode, try YUY2 / NV12 first. Audio monitoring is turned off by default, select by source `[DirectShow]` or `[WASAPI]`. 
+- **Content Rhythm**: When the console game is 30fps and the capture card outputs 60fps, select "capture 60→30fps processing (PS5 30 frames)" in "Content Rhythm"; the real 60fps content keeps the source timestamp.
+- **PS5 Streaming**: PS5 is on the same LAN as the computer, PS5 Settings → System → Remote Play is enabled; software click **PS5** to search for the console (if not found, use IPv4 to manually fill it in) → fill in the **PSN Account ID** (not a nickname) → the eight-digit pairing code on the PS5 is still required for the first time. The controller is connected to the computer, DualSense takes priority over USB.
+- **Smooth Motion (NVIDIA App driver frame interpolation)**: When only driving frame interpolation, set the software frame generation magnification to **Off frame generation**, then go to NVIDIA App → Graphics → Veyra.exe → AI frame interpolation → On, and then restart the player. When you only want to use software DLSS / XeSS, turn off AI frame interpolation in the NVIDIA App and restart it. Both are allowed to be turned on at the same time, but the superimposed effect has not been verified.
+- **NR running version**: Professional mode → Enhanced → NR running version, optional NVIDIA original (RTX 50), community compatible version (RTX 40/50 experimental) or RTX 30 compatible (experimental). The switching will pause briefly, and the previous set of settings will be automatically restored if it fails; manually turn on NR after selecting the version.
+- **HDR**: capture follows device metadata by default; when the device fails to report, manually select PQ or HLG, and P010/P016 must be selected (10bit itself does not represent HDR). HDR preview requires the monitor to turn on Windows HDR; HDR video export selects HEVC (Main10 / BT.2020 / PQ).
+- **OBS/Screen Recording**: Add "Window capture" and select Veyra, and set the capture mode **Manual** to **Windows 10 (1903 and above)**; "Auto" may select BitBlt, causing the video area to be completely black. The "Live Broadcast Compatibility·Experimental" in the software only switches the display of the swap chain, and it can be turned off by default.
+- **Volume and Screen**: Use the up and down arrow keys and the daily mode wheel to adjust the volume; the professional mode screen wheel is for zooming, middle-click to drag and pan, and right-click to restore the fit window.
+- **Keep settings**: Only copy the old directory when upgrading `runtime_local/*.v1` and `veyra.ini`;Do not use the old directory to completely overwrite the new version of the running components. Uninstall = delete the unzipped directory after exiting.
 
 ## Download / English Summary
 
@@ -108,13 +108,13 @@ path, and fixes the professional panel's scroll ghosting (4263 → 0 stale pixel
 true-upscale 4X/6X still shows long gaps, XeSS 4X continuity under heavy load is still open,
 independent input denoising is not implemented, and submitted FPS is not physical refresh.
 
-## 支持与反馈
+## Support and feedback
 
-如果这个项目帮到了你，可以请作者喝杯咖啡（微信扫码，完全自愿，不影响任何功能）；有问题或想第一时间拿到 beta 版，欢迎进群。
+If this project helps you, you can invite the author for a cup of coffee (scanning the code on WeChat is completely voluntary and does not affect any functions); if you have any questions or want to get the beta version as soon as possible, please join the group.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="微信赞助" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.0/docs/images/1.4.0/donate-wechat.jpg" alt="WeChat Sponsored" width="220">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.4/docs/images/1.4.4/community-group.png" alt="Veyra 交流群 / bug 反馈 / beta 版本" width="220">
+  <img src="https://raw.githubusercontent.com/Likely7/Veyra-NRVideo/v1.4.4/docs/images/1.4.4/community-group.png" alt="Veyra communication group / bug feedback / beta version" width="220">
 </p>
-<p align="center"><small>左：微信赞助　右：Veyra 交流群（bug 反馈与 beta 版本发布）</small></p>
+<p align="center"><small>Left: WeChat sponsorship Right: Veyra communication group (bug feedback and beta version release)</small></p>

@@ -1,46 +1,46 @@
-# 采集格式识别与旧版入口修复
+# Capture format recognition and old version entry repair
 
-日期：2026-10-17。用户授权：修复前次 OBS 对比发现的问题，并在采集页面增加旧版格式选择入口。
+Date: 2026-10-17. User authorization: Fix the problems found in the previous OBS comparison, and add an old version format selection entry to the capture page.
 
-基线：公开 main `d68d6be9c37127350698a1d4d47fc01b36b29475`，继承窗口游戏模式修复 `1295d6b`；本任务在隔离分支 `codex/capture-format-fixes-20261017` 实施。没有修改原 main、运行库、模型、驱动或真实用户配置，没有发布或生成用户安装包。
+Baseline: public main `d68d6be9c37127350698a1d4d47fc01b36b29475`, inheritance window game mode fix `1295d6b`;This task is in the isolation branch `codex/capture-format-fixes-20261017` implementation. The original main, runtime library, model, driver or real user configuration has not been modified, and user installation packages have not been released or generated.
 
-## 改动与结果
+## Changes and results
 
-1. `GetNumberOfCapabilities` 未实现、列表为空或全部格式块不可解析时，使用采集 pin 的 `EnumMediaTypes`。明确的设备访问错误不会伪装成成功。部分能力读取失败保留可用项，并显示阶段、HRESULT 和列表可能不完整的提示。未知帧率保持未知，不填造 59.94/60。
-2. 读取 `VIDEO_STREAM_CONFIG_CAPS` 的尺寸上下限、步进和帧间隔范围，保留原始离散类型及 `IAMVideoControl` 帧率。范围派生项明确标为“范围候选（连接时验证）”，不是声称这些模式已实卡验证。列出常用合法尺寸/帧率及边界，额外尺寸可用“自定义分辨率 → 检查并选择”请求；不枚举范围中的无穷组合。
-3. 帧率菜单仅在标准帧率附近吸收 1 个 100ns 整数取整误差。同一组收集全部像素格式，而持久化和实际连接仍使用各自精确 interval、subtype、format type、尺寸和扫描标识。59.94 与 60、逐行与隔行不合并，移除旧菜单二次按显示值去重造成的丢项。
-4. 配置时重新发现能力，用精确 key 找回原生模板，构造具体媒体类型，核对 `SetFormat`、`GetFormat` 和实际连接。尺寸、帧率、像素格式或扫描方式被驱动替换会失败并说明原因，不使用最近似模式冒充成功。`SetFormat=E_NOTIMPL` 允许尝试精确连接，但必须通过实际连接验证。
-5. 优先明确的 video capture pin；只有一个未分类视频输出时允许兼容；预览 pin、输入 pin、多个未分类输出不会被盲选。连接沿用选中的 pin。保留 VideoInfo/VideoInfo2 和隔行信息。
-6. 采集页面增加 **旧版格式选择 → 打开旧版格式列表**，在一个可搜索、虚拟化列表中组合显示分辨率、帧率和像素格式，包括常用帧率开关隐藏的项。两个入口共用同一个精确 key、保存和恢复逻辑；不支持的布局仍不能连接。查询或设备切换时关闭旧列表，避免选择过时数据。
+1. `GetNumberOfCapabilities` When not implemented, the list is empty, or all format blocks cannot be parsed, use the capture pin's `EnumMediaTypes`. Explicit device access errors do not disguise themselves as successes. A partial capability read fails leaving available items and displays a hint that the stage, HRESULT, and list may be incomplete. Unknown frame rate remains unknown, not filled in 59.94/60.
+2. read `VIDEO_STREAM_CONFIG_CAPS` upper and lower size limits, step and frame interval range, retaining the original discrete type and `IAMVideoControl` frame rate. Scope derivatives are explicitly marked as "Scope Candidates (Validated at Connect Time)", which is not a claim that these patterns have been verified. Lists common legal sizes/framerates and bounds, additional sizes can be requested with "Custom Resolution → Check and Select"; infinite combinations in the range are not enumerated.
+3. The frame rate menu only absorbs 1 100ns rounding error around the standard frame rate. The same set collects all pixel formats, and persistence and actual connections still use their own precise interval, subtype, format type, size, and scan identifiers. 59.94 and 60, progressive and alternate lines are not merged, and the lost items caused by double pressing the displayed value in the old menu are removed.
+4. Ability to rediscover during configuration, retrieve native templates with precise keys, construct specific media types, and verify `SetFormat`, `GetFormat` and actual connection. If the size, frame rate, pixel format or scanning method is replaced by the driver, it will fail and explain the reason. If the nearest approximation mode is not used, it will succeed.`SetFormat=E_NOTIMPL` Precise connection attempts are allowed but must be verified by an actual connection.
+5. Prioritize clear video capture pins; compatibility is allowed when there is only one unclassified video output; preview pins, input pins, and multiple unclassified outputs will not be blindly selected. The connection follows the selected pin. Preserve VideoInfo/VideoInfo2 and interlaced information.
+6. The capture page adds **Legacy format selection → Open legacy format list**, which combines display resolution, frame rate and pixel format in a searchable, virtualized list, including items hidden by common frame rate switches. Both entries share the same exact key, save and restore logic; unsupported layouts still cannot be connected. Close old lists when querying or device switching to avoid selecting stale data.
 
-范围候选由所属 COM 线程持有的原始模板克隆，不修改驱动返回的模板；重建 sample size、stride 对应字节数、裁剪框和 VideoInfo2 宽高比。原始模板不穿过 UI 线程或存入配置。失败的自定义尺寸请求保留原有效选择。能力数、格式块和总内存有界，达到上限明确标记列表不完整。
+The range candidate is cloned from the original template held by the corresponding COM thread, and the template returned by the driver is not modified; the sample size, corresponding number of bytes in stride, cropping box and VideoInfo2 aspect ratio are reconstructed. The original template does not traverse the UI thread or store configuration. Failed custom size requests retain the original valid selection. The number of capabilities, format blocks, and total memory are bounded, and reaching the upper limit explicitly marks the list as incomplete.
 
-没有引入 OBS 的采集运行时、排队、缓冲、解码、音频或渲染实现。现有 DirectShow 低延迟 native/compressed 路径、BMD 原生后端、回调、增强、调度和 UI 33ms/250ms 节奏保持。旧 RGB 兼容路径也核对上游实际类型。没有延迟性能改善的测量结论。
+There is no capture runtime, queuing, buffering, decoding, audio or rendering implementation introduced for OBS. Existing DirectShow low-latency native/compressed path, BMD native backend, callbacks, enhancements, scheduling and UI 33ms/250ms cadence maintenance. The old RGB compatibility path also checks the upstream actual type. There is no measurement of latency performance improvement.
 
-## OBS 对照来源
+## OBS comparison source
 
-- OBS 32.2.2：`ba2f32bdf791005443988a4955e963663e16b1ed`。
-- 对应 libdshowcapture：`8878638324393815512f802640b0d5ce940161f1`；`src/dshow-enum.cpp`、`src/dshow-base.cpp`。
-- 不照搬 OBS 回退时填 59.94、静默最近似模式替换等行为；维持 Veyra 的精确身份和 VideoInfo2 扫描区分。
-- 首次对比的复现：166667 与 166666 两种帧间隔分别提供 NV12/YUY2，旧版三联默认菜单只能访问一个像素格式；现在同一显示组内两者均可访问，各自精确 key 不变。
+- OBS 32.2.2: `ba2f32bdf791005443988a4955e963663e16b1ed`. 
+- Corresponds to libdshowcapture:`8878638324393815512f802640b0d5ce940161f1`; `src/dshow-enum.cpp`, `src/dshow-base.cpp`. 
+- Do not copy OBS fallback behavior such as filling in 59.94, silent nearest mode replacement, etc.; maintain Veyra's accurate identity and VideoInfo2 scanning distinction.
+- Reappearance of the first comparison: 166667 and 166666 frame intervals are provided for NV12/YUY2 respectively. The old triple default menu can only access one pixel format; now both can be accessed in the same display group, and their precise keys remain unchanged.
 
-## 验证及限制
+## Verification and restrictions
 
-- 原生 Linux C++20：`CaptureCapabilityTests`，25 个检查；尺寸范围/步进、保存 key、未知帧率、59.94/60/p/i 分离、精确像素选择，以及 16,000 条记录的菜单生成。
-- Windows 目标编译、链接并在 Wine 10 运行：`DirectShowFormatDiscoveryTests`，24 个检查；未实现/空能力回退、权限失败、部分失败及其诊断阶段、VideoInfo2 范围构造、实际类型替换拒绝、capture/preview/未分类 pin。驱动为 COM 测试替身，未访问真实设备。
-- 同样编译、链接并在 Wine 运行现有 `CaptureFormatSelectionTests`，0 failures。
-- Qt Quick Test / Qt 6.8.3 software/offscreen：新增 `tst_capture_legacy.qml` 4 项通过，搜索、精确选择、关闭/重开、禁用布局和空结果；16,000 行只实例化可见委托，独立 UI 探针看到 17 个列表子项。现有 `tst_menu_layout.qml` 9 项通过。
-- `CaptureCardSource.cpp` 与 `QmlPlayerBridge.cpp` 的 Windows x86-64 COFF 对象编译通过。使用 MinGW 14、真实 Win32/DirectShow、Qt 与 FFmpeg 公开头文件；NGX 公开头文件仅作桥接语法检查的外部依赖。MinGW 对原有 MSVC `__declspec(uuid)` 声明有已记录警告；此检查不代替 MSVC 链接。
-- `DialogHost.qml`、`CaptureLegacyPicker.qml` 和新增 QML 测试的 qmlcachegen 字节码/basic-block 检查；三语 i18n 占位符与缺失检查；`git diff --check`。
+- Native Linux C++20:`CaptureCapabilityTests`, 25 checks; size range/stepping, save key, unknown frame rate, 59.94/60/p/i separation, precise pixel selection, and menu generation for 16,000 records.
+- Windows target compiles, links and runs in Wine 10:`DirectShowFormatDiscoveryTests`, 24 checks; unimplemented/null capability fallback, permission failure, partial failure and its diagnostic phase, VideoInfo2 range construction, actual type substitution rejection, capture/preview/uncategorized pin. The driver is a COM test double and does not access the real device.
+- Also compile, link and run the existing `CaptureFormatSelectionTests`, 0 failures. 
+- Qt Quick Test / Qt 6.8.3 software/offscreen: New `tst_capture_legacy.qml` 4 passes, search, precise selection, close/reopen, disabled layout, and empty results; 16,000 lines with only visible delegates instantiated, and the standalone UI probe sees 17 list children. existing `tst_menu_layout.qml` 9 passed.
+- `CaptureCardSource.cpp` and `QmlPlayerBridge.cpp` The Windows x86-64 COFF object compiles through. Use MinGW 14, real Win32/DirectShow, Qt and FFmpeg public header files; NGX public header files are only used to bridge external dependencies for syntax checking. MinGW vs. original MSVC `__declspec(uuid)` Statement has logged warnings; this check does not replace MSVC linking.
+- `DialogHost.qml`, `CaptureLegacyPicker.qml` And newly added qmlcachegen bytecode/basic-block check for QML test; trilingual i18n placeholder and missing check;`git diff --check`. 
 
-本机为 Linux，无 Windows GPU/真实采集卡和项目完整的 MSVC/厂商运行环境，因此**未完成完整 Windows 程序构建或实卡端到端验证**，不能宣称反馈用户的硬件已恢复。上述 Wine 运行属于程序逻辑测试。临时工具、公开 SDK 头文件和 Wine 全在仓库外，不进入产品源码或发布包。原始回执保存在 `/workspace/scratch/capture-format-fix-checks/`。
+This machine is Linux and does not have a Windows GPU/real capture card and a complete MSVC/vendor operating environment for the project. Therefore, it has not completed the complete Windows program construction or real card end-to-end verification, and cannot claim that the feedback user's hardware has been restored. The above Wine run is a program logic test. Temporary tools, public SDK header files and Wine are all outside the warehouse and do not enter the product source code or release package. The original receipt is saved in `/workspace/scratch/capture-format-fix-checks/`. 
 
-## Windows 后续验收
+## Windows subsequent acceptance
 
-在项目原有 Windows 构建环境构建 `veyra_qml_ui`、`veyra_capture_format_selection_tests`、`veyra_capture_capability_tests`、`veyra_dshow_format_discovery_tests`、`veyra_qml_quick_tests`，运行相关测试后，用反馈采集卡核对：
+Build in the project's original Windows build environment `veyra_qml_ui`, `veyra_capture_format_selection_tests`, `veyra_capture_capability_tests`, `veyra_dshow_format_discovery_tests`, `veyra_qml_quick_tests`, after running the relevant tests, use the feedback capture card to check:
 
-1. 关闭 OBS，刷新 Veyra，比较同一驱动在 OBS 中的分辨率、59.94/60、像素格式与隔行项；旧版列表应可找到被常用帧率过滤的精确模式。
-2. 三联菜单和旧列表分别选择 NV12/YUY2/MJPEG/其他实际支持项，连接后对照日志的 requested 与 connected；驱动不接受的范围候选必须明确失败，不能变成另一个模式。
-3. 保存/重启/继续上次/断线重连，确认按 key 恢复；合法自定义尺寸可验证，非法步进保留原选择。
-4. 设备被占用、部分枚举失败、查询中切换设备或关闭对话框时，不出现旧列表覆盖新设备或静默空列表。
-5. 正常预览、音频、NR/SR/FG 及已有低延迟链路做定向回归。格式枚举仅在打开/刷新/配置时进行，没有每帧增加枚举操作。
+1. Turn off OBS, refresh Veyra, and compare resolution, 59.94/60, pixel format, and interlacing in OBS for the same driver; the old list should reveal the exact mode filtered by the common framerate.
+2. Select NV12/YUY2/MJPEG/other actual supported items in the triple menu and old list respectively, and check requested and connected in the log after connection; range candidates that are not accepted by the driver must clearly fail and cannot be changed to another mode.
+3. Save/restart/continue last time/disconnect and reconnect, confirm by pressing key to restore; legal custom sizes can be verified, illegal steps retain the original selection.
+4. When a device is occupied, part of the enumeration fails, a device is switched during query, or a dialog box is closed, the old list overwrites the new device or the silent empty list does not appear.
+5. Normal preview, audio, NR/SR/FG and existing low-latency links are used for directional regression. Format enumeration is only performed when opening/refreshing/configuring, there is no additional enumeration operation per frame.

@@ -13,8 +13,8 @@ The package is assembled with `scripts/package-qml-release.py --label 2.0.2 --re
 
 The original Veyra code is GPL-3.0; the combined Chiaki application also follows AGPL-3.0 with the documented OpenSSL exception. Qt remains dynamically linked and replaceable. SoundTouch is LGPL-2.1; its corresponding source and build integration are in the tagged application source. See the packaged `licenses/` and `THIRD_PARTY_NOTICES.md` for all third-party notices. These links provide source without adding separate downloadable assets to the 2.0.2 release.
 
-## 中文
+## Chinese
 
-运行软件只需下载一个便携压缩包。需要重编译时，下载上面的 **v2.0.2 应用源码** 和 **2.0.0 依赖源码包**，后者未改动，哈希如上。SoundTouch 2.4.1 的完整源码、许可证和静态构建接入已放入应用源码，可修改后重新链接整个应用。原有 Qt、patched FFmpeg、Chiaki、Moonlight、Xbox 等构建材料沿用；必须保留 PS5 H.264 slice 补丁。具体工具链和依赖路径见 2.0.0 构建说明。
+To run the software, you only need to download a portable compressed package. When you need to recompile, download the above **v2.0.2 application source code** and **2.0.0 dependency source code package**. The latter has not been changed and the hash is as above. The complete source code, license and static build access of SoundTouch 2.4.1 have been placed in the application source code and can be modified and re-linked to the entire application. The original Qt, patched FFmpeg, Chiaki, Moonlight, Xbox and other building materials are still used; the PS5 H.264 slice patch must be retained. For specific tool chains and dependency paths, see the 2.0.0 build instructions.
 
-NR 新增 NVIDIA 原版独立目录，其余两版及运行组件不变。发行 manifest 是发布者核验清单，不阻止用户替换 DLL。实验运行组件不代表厂商认证或完整官方 DLSS 5 集成。
+NR adds the NVIDIA original version independent directory, and the other two versions and running components remain unchanged. The release manifest is a publisher checklist and does not prevent users from replacing DLLs. Experimental running components do not represent vendor certification or full official DLSS 5 integration.

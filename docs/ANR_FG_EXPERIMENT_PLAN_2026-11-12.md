@@ -1,11 +1,11 @@
-# ANR FG 本地实验
+# ANR FG local experiment
 
-用户明确要求开分支接入试效果，授权本地集成、构建与验证，不包含合并／推送／发布。分支codex/anr-fg-experiment-20261112，独立工作树worktrees/anr-fg-experiment-20261112，起点6e3747a，检查点checkpoint/pre-anr-fg-20261112。Claude的复审脏树和共享构建不改；本轮单Agent。
+Users explicitly request to open a branch to access the trial effect, and authorize local integration, construction and verification, excluding merging/push/release. Branch codex/anr-fg-experiment-20261112, independent worktree worktrees/anr-fg-experiment-20261112, starting point 6e3747a, checkpoint checkpoint/pre-anr-fg-20261112. Claude's review of dirty trees and shared construction remains unchanged; single Agent is used in this round.
 
-使用研究阶段已SHA核验的官方FG-V.B15 Addon原件，仅放任务私有运行目录，按ANR真实身份记录，保留原文件，不改名伪装NVIDIA原版、不修改DLL、不执行安装器。未发现明确的ANR核心分发许可，本地实验授权不等同公开发布许可；不复制无许可上游实现代码。
+Use the original official FG-V.B15 Addon that has been SHA verified during the research phase. Only put it in the private running directory of the task. Record it according to the ANR real identity. Keep the original file. Do not change the name to disguise the original NVIDIA version, do not modify the DLL, and do not execute the installer. No explicit ANR core distribution license was found, and local experimental authorization is not equivalent to a public release license; do not copy unlicensed upstream implementation code.
 
-实现独立ANR提供方，复用现有NGX参数合同、共享增强图、运动输入、reset及呈现调度，不接OptiScaler或Streamline。独立加载器／模块／参数／Feature生命周期，与NVIDIA NR/SR/FG分开；增加独立提供方ID，已有ID与默认设置保持。未知输入格式或初始化／Evaluate失败明确回退和记录，不显示虚假活动状态。
+Implement an independent ANR provider, reusing existing NGX parameter contracts, shared enhancement maps, motion input, reset and presentation scheduling, without connecting to OptiScaler or Streamline. Independent loader/module/parameter/Feature life cycle, separate from NVIDIA NR/SR/FG; add an independent provider ID, and keep the existing ID and default settings. Unknown input format or initialization/Evaluate failure is clearly rolled back and recorded, and no false activity status is displayed.
 
-用户后续明确要求完整接入，不做只支持SDR2X的半成品。先以1080p SDR2X完成最小真实输出检查，再接通运行库全部实际倍率、SDR/HDR、保存/恢复、节点、文件/采集/串流和导出、热切换、NR/SR共存，逐项验收；不保留人为2X上限。SR/RR尚无上游可用组件，不做占位功能。逐帧读回只在诊断测试使用，产品图不加像素回读／逐帧CPU等待。
+Users will clearly require complete access in the future, and no semi-finished products that only support SDR2X will be made. First complete the minimum real output check with 1080p SDR2X, and then connect all actual magnifications of the runtime library, SDR/HDR, save/restore, nodes, file/capture/streaming and export, hot switching, NR/SR coexistence, and accept each item; no artificial 2X upper limit is retained. SR/RR has no upstream components available and does not have a placeholder function. Frame-by-frame readback is only used for diagnostic testing, and pixel readback/frame-by-frame CPU wait is not added to product images.
 
-所有产物在E:/项目/Veyra/{build,tests,logs,reports,tmp}/codex-anr-fg-20261112；构建并发2、单次≤900秒、测试每进程≤300秒。保留错误与失败证据，记录软件提交与生成GPU时间，不冒充屏幕延迟。最终交付隔离启动入口、源码提交、效果证据与边界。不合main/push/Release，不关机。
+All products are in E:/项目/Veyra/{build,tests,logs,reports,tmp}/codex-anr-fg-20261112; build concurrency 2, single time ≤900 seconds, test per process ≤300 seconds. Keep evidence of errors and failures, record software submission and generation GPU times, and do not pretend to be screen delays. The final delivery is isolation startup entry, source code submission, effect evidence and boundaries. Does not match main/push/Release and does not shut down.

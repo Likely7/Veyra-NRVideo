@@ -1,26 +1,26 @@
-# Veyra 2.1.2 本地测试版
+# Veyra 2.1.2 local beta
 
-本包整合当前 main 上从2.1.1发布后完成的功能和修复，含Claude与Codex的工作。尚未发布到GitHub。
+This package integrates the functions and fixes completed since the release of 2.1.1 on the current main, including the work of Claude and Codex. Not published to GitHub yet.
 
-## 本次内容
+## This content
 
-- 真正双重超分：基础超分后降低第一次的结果，再第二次超分，独立展开第二组参数；普通单次8K保持原有能力。
-- 超采样“超分后缩回到”：较高尺寸超分后线性光缩回，后续NR/补帧按最终尺寸运行。
-- 英伟达低延迟：关、开、开＋增强；保留各补帧提供方的调度归属。
-- RX7000 NR实验路径：RedDuke Small/Original独立worker，兼容每层内部百分比；RX9000仍走lmxxf。
-- 实时补帧呈现锚点平滑、VFG自动调控开关及“自动剔除重复帧”名称调整。
-- 自适应垂直同步容量等待：抖动较大时适当多等，上限3ms；普通自动/允许撕裂保持原路径。自动＋VRR若走垂直同步队列也受此规则约束。
-- 屏幕采集无补帧时就绪即呈现、捕获帧率、采集载波Dolby/DTS、F7/F8、60→30取第一份等已合入的修复。
-- 极简音量：修复快速拖动、0%/100%起拖、输入焦点、回车/数字键盘Enter及点击空白提交，Esc取消；音量操作不触发窗口移动。
-- 自动剔除重复帧更准确：4K采集时零星噪点不再让重复帧被当成新画面，30帧游戏稳定保持每秒30帧，补帧不再因此跳帧；同时去掉了图内会在静止画面里扔掉一半补帧的粗略重复判断。
+- True dual super resolution: After basic super resolution, the first result is reduced, and then the second super resolution is performed to independently expand the second set of parameters; a normal single 8K maintains the original capability.
+- Supersampling "retract to" after super resolution: Linear light retracts to higher dimensions after super resolution, and subsequent NR/frame generation runs at the final size.
+- NVIDIA low latency: off, on, on + enhanced; retains the scheduling ownership of each frame generation provider.
+- RX7000 NR experimental path: RedDuke Small/Original independent worker, compatible with the internal percentage of each layer; RX9000 still uses lmxxf.
+- Real-time frame generation presents anchor point smoothing, VFG automatic adjustment switch and "automatic elimination of duplicate frames" name adjustment.
+- Adaptive vertical synchronization capacity waiting: When the jitter is large, wait more, the upper limit is 3ms; normal automatic/allow tearing to maintain the original path. Automatic +VRR is also subject to this rule if the vertical synchronization queue is used.
+- Screen capture is ready when there is no frame generation, capture frame rate, capture carrier Dolby/DTS, F7/F8, 60→30 takes the first copy and other integrated fixes.
+- Minimalist volume: Fix quick drag, 0%/100% drag, input focus, Enter/numeric keyboard Enter and click blank to submit, Esc to cancel; volume operation does not trigger window movement.
+- Automatically removing duplicate frames is more accurate: sporadic noise during 4K capture no longer causes duplicate frames to be regarded as new pictures, 30-frame games maintain a stable 30 frames per second, and frame generation no longer skips frames due to this; at the same time, the rough repeated judgment in the picture that will throw away half of the frame generation in still pictures is eliminated.
 
-## 启动与设置
+## Startup and setup
 
-1. 根据实际用于Veyra的显卡选择NVIDIA或AMD包，完整解压到新文件夹，运行 `veyra_qml_ui.exe`。
-2. 本包不包含你的配置、登录信息和测试媒体，首次效果默认关闭。建议先用干净设置验收；要迁移已有设置，先关闭两边程序，再复制旧包的 `runtime_local/user-data-2.0.0`；自定义LUT另复制 `runtime_local/luts`。
-3. 建议新目录解压，避免旧DLL/缓存留在目录里使测试结果混杂；保留旧版便于对照。
-4. AMD包同时提供7000/9000两条NR实验路径。RX7000选择实际AMD显卡，先以1080p内部尺寸和Small测试；需要目标机已有可用HIP7驱动组件。本机测试不能替代RX7000实卡验证。
+1. Select the NVIDIA or AMD package according to the actual graphics card used for Veyra, completely unzip it to a new folder, and run `veyra_qml_ui.exe`. 
+2. This package does not include your configuration, login information and test media, and the first-time effect is turned off by default. It is recommended to use clean settings for acceptance first; to migrate existing settings, close both programs first, and then copy the old package `runtime_local/user-data-2.0.0`;Customized LUT is copied separately `runtime_local/luts`. 
+3. It is recommended to decompress in a new directory to avoid leaving old DLLs/cache in the directory, which will confuse the test results; keep the old version for easy comparison.
+4. The AMD package also provides two NR experimental paths, 7000/9000. RX7000 selects an actual AMD graphics card and tests it with 1080p internal size and Small first; the target machine needs to have available HIP7 driver components. This machine test cannot replace the RX7000 real card verification.
 
-## 验收口径
+## Acceptance criteria
 
-应用显示的提交FPS不是屏幕物理刷新次数；补帧和显示延迟分别看实际采集卡与显示器表现。2.1.2回归结果、构建源码快照和完整组件身份在 `package-manifest.json`、`release-runtime-manifest.json` 及开发测试回执中记录。此本地测试包不代表所有显卡或长时间稳定性验收。
+The submitted FPS displayed by the application is not the number of physical screen refreshes; frame generation and display delay depend on the actual capture card and monitor performance respectively. 2.1.2 Regression results, build source code snapshots and complete component identities in `package-manifest.json`, `release-runtime-manifest.json` And recorded in the development test receipt. This local test package does not represent all graphics cards or long-term stability acceptance.
