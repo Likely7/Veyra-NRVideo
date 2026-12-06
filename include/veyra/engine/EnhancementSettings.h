@@ -645,7 +645,7 @@ struct EnhancementSettings {
     // Issue #391 object mode adds foreground-aware motion to AMD FidelityFX FG.
     bool amdFlowObject=false;
     uint32_t nvidiaFlowGrid=kDefaultNvidiaFlowGrid;
-    // UI "Edge Shield": refined optical-flow motion for frame generation (edge ​​refinement and
+    // UI "Edge Shield": refined optical-flow motion for frame generation (edge refinement and
     // the uncovered-background fill): DLSS, FSR and ANR, and XeSS with the optical-flow
     // source (2026-11-13; VFG estimates its own motion). A global control kept in shell
     // preferences.

@@ -417,7 +417,7 @@ ColumnLayout {
                                 required property var modelData
                                 text: modelData.label
                                 ghost: true
-                                // The two sets of presets write the same curve, so the values ​​​​may match at the same time (when "no compensation" is used, the free combination is equal to the entire set of presets).
+                                // The two sets of presets write the same curve, so the values may match at the same time (when "no compensation" is used, the free combination is equal to the entire set of presets).
                                 // Only the current mode line is lit to avoid looking like two modes are in effect at the same time.
                                 primary: veyra.hdrAppliedFrom !== "axes" && veyra.hdrTuningPreset === modelData.id
                                 onClicked: { veyra.hdrPresetMode = "legacy"; veyra.applyHdrTuningPreset(modelData.id) }

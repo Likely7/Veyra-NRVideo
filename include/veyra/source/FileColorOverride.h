@@ -5,7 +5,7 @@ namespace veyra::source {
 // HLG automatic recognition (issue #350)
 //
 // Domestic IPTV 4K channels often use HLG as "BT.2020 primary color + BT.2020 matrix + 10 bits", but in
-// Transfer functions are not declared in any standard location: color_description_present=0 (three
+// Transfer functions are not declared in any standard location: In the VUI of SPS, colour_description_present=0 (three
 // color field does not exist at all), SEI 147's preferred_transfer_characteristics is written as 0.
 // This is the case for measured CCTV-4K multicast streams.
 //

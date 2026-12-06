@@ -345,7 +345,7 @@ int main(){
                       "DV curve adapter converts PQ to nits with the ST 2084 curve");
             }
 
-            // Custom (P5): Reference implementation of BL+EL reconstruction, parameters are taken from actual measured values ​​of Dolby FEL test piece
+            // Custom (P5): Reference implementation of BL+EL reconstruction, parameters are taken from actual measured values of Dolby FEL test piece
             // (luma inverse mapping identity, coef_log2_denom=23, bit depth 10/10/12, NLQ LINEAR_DZ).
             {
                 AVDOVIRpuDataHeader header{};

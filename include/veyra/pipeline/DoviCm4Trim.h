@@ -65,7 +65,7 @@ inline constexpr int kDoviRetentionEntries = 257;
 // Constants not given by the contract are filled in by this implementation.
 //
 // It is extracted separately so that you can get the real material of "CM v4.0 + L8 long block + vector non-128" in the future.
-// Do A/B directly without changing the operator itself. The default value is the group that is pinned to the current single test; changing to other values ​​must
+// Do A/B directly without changing the operator itself. The default value is the group that is pinned to the current single test; changing to other values must
 // At the same time, supplement the corresponding tests, otherwise the "verified" conclusion will not be established.
 struct DoviCm4TrimTuning {
     // Assumption A4: The mid-tone pivot takes this ratio of the anchor peak (classic 18% gray). Another candidate is absolute
@@ -186,7 +186,7 @@ inline void doviTrimApply(const DoviCm4Anchor& anchor, const double rgbNits[3], 
     const double mid = midContrastOf(anchor);
     const double clip = clipTrimOf(anchor);
     // Hypothesis A4: Medial pivot. By default, the normalized code value of the middle gray with 18% of the anchor point peak value after PQ mapping is taken;
-    // Use absolute PQ code values ​​instead when tuning.midContrastPivotPq > 0 (another candidate).
+    // Use absolute PQ code values instead when tuning.midContrastPivotPq > 0 (another candidate).
     const double midPivot = tuning.midContrastPivotPq > 0.0
         ? tuning.midContrastPivotPq / targetPq
         : cm4NitsToPq(tuning.midContrastPivotFraction * peakNits) / targetPq;
@@ -195,7 +195,7 @@ inline void doviTrimApply(const DoviCm4Anchor& anchor, const double rgbNits[3], 
         double nits = rgbNits[j];
         if (!std::isfinite(nits)) nits = 0.0;
         nits = std::clamp(nits, 0.0, 10000.0);
-        // Range of PQ code values ​​normalized to anchor peak: anchor's own white point = 1.0.
+        // Range of PQ code values normalized to anchor peak: anchor's own white point = 1.0.
         double q = targetPq > 0.0 ? cm4NitsToPq(nits) / targetPq : 0.0;
         if (!std::isfinite(q) || !(q > 0.0)) q = 0.0;
         // Slope/offset/power (assuming A3): Linear first and then power. When base is negative, it is treated as 0.

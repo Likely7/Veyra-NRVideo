@@ -255,7 +255,7 @@ int main() {
             return 0.5 * dt * std::max(t - m, 0.12 * m);
         };
 
-        // Specific values ​​of the normative formula in neutral/normal scenarios.
+        // Specific values of the normative formula in neutral/normal scenarios.
         check(close(doviTransitionBudget(dt, 1000.0, 1000.0), 0.5 * dt * 0.12 * 990.0, 1e-12),
               "budget: T==M uses the 0.12*(M-10) floor");
         check(close(doviTransitionBudget(dt, 100.0, 1000.0), 0.5 * dt * 900.0, 1e-12),
