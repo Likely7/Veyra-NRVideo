@@ -6375,16 +6375,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 false,lockPacingOffset100ns,deferFlip))return {State::Failed};
                             if(presenter->deferredPresentPending()){
                                 item.lease->consumerFence=presenter->consumerFenceValue(ring.lastSignaledValue());
-                                // Preserve the existing graph/present order when the native
-                                // flip finishes promptly. Only a slow flip yields to capture.
-                                if(WaitForSingleObject(presenter->deferredPresentEvent(),1)!=WAIT_OBJECT_0){
-                                    s.finishDeferredFlip=std::move(finishFlip);
-                                    return {State::Pending};
-                                }
-                                const auto result=presenter->finishDeferredPresent();
-                                if(!result||!result->presented)return {State::Failed};
-                                finishFlip(result->returnedHost);
-                            }else finishFlip(host100ns());
+                                s.finishDeferredFlip=std::move(finishFlip);
+                                return {State::Pending};
+                            }
+                            finishFlip(host100ns());
                         }
                         return {State::Complete};
                     },[&,watch,step,flow=frameFlow]{
