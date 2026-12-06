@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docs · CodyKoInABox&#x27;s Veyra</title>
+<meta name="description" content="Install, build, use and troubleshoot CodyKoInABox&#x27;s Veyra.">
+<meta name="theme-color" content="#0b0d12">
+<meta property="og:title" content="Docs · CodyKoInABox&#x27;s Veyra"><meta property="og:description" content="Install, build, use and troubleshoot CodyKoInABox&#x27;s Veyra."><meta property="og:type" content="website">
+<link rel="icon" href="site/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="site/icon-64.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="site/icon-180.png">
+<script>(function(){try{var t=localStorage.getItem('vy-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',t)})()</script>
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><nav class="wrap nav" aria-label="Main">
+<a class="brand" href="index.html"><img src="site/icon-64.png" alt="" width="28" height="28">CodyKoInABox's Veyra <small>fork</small></a>
+<button class="iconbtn" id="menu-btn" type="button" aria-expanded="false" aria-controls="site-links" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<ul class="links" id="site-links"><li><a href="index.html">Home</a></li><li><a href="docs.html" aria-current=page>Docs</a></li><li><a href="differences.html">Differences</a></li><li><a href="stats.html">Stats</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="credits.html">Credits</a></li><li><a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox">GitHub ↗</a></li></ul>
+<button class="iconbtn" id="theme-btn" type="button" aria-label="Switch theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+</nav></header>
+<main id="main">
+<div class="wrap page-head"><h1>Documentation</h1><p class="lead">Install, build, settings, capture cards and the comparison tool.</p></div>
+<div class="wrap docs"><nav class="toc" aria-label="On this page"><ol><li><a href="#install">Install</a></li><li><a href="#build">Build from source</a></li><li><a href="#usage">Usage</a></li><li><a href="#settings">Settings</a></li><li><a href="#capture">Capture cards</a></li><li><a href="#recording">Recording</a></li><li><a href="#compare">Compare with original</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#faq">FAQ</a></li></ol></nav><div class="doc"><div class="warnbox" role="note"><p style="margin:0"><strong>This is a custom fork. Not the official Veyra project. Do not download this version unless you know what you are doing.</strong> It is recklessly optimized and extremely experimental, <strong>can cause serious damage to your physical hardware</strong>, and is tailored to one specific PC. It may not work well on other setups.</p></div><section id="install" aria-labelledby="install-h"><h2 id="install-h">Install</h2><p>This fork publishes <strong>no releases</strong>. There are two ways to get a build:</p>
+<ol><li><strong>Build from source</strong> (below). This is the route the fork is developed with.</li>
+<li><strong>CI artifact.</strong> Each run of the <a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/actions/workflows/windows-build.yml">Windows build workflow</a> uploads an artifact named <code>veyra-windows-ci-no-gpu-runtimes</code>: a portable zip plus <code>SHA256SUMS.txt</code>. It does not contain proprietary GPU runtime DLLs, so features that need them will not load from that zip alone.</li></ol>
+<p>Requirements: Windows (64-bit) and an NVIDIA GPU for VFG and RTX Video Super Resolution. The fork was tuned on Windows 10 with an RTX 4060 Ti 8 GB. Non-Windows CMake configure exits without a target (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/27">#27</a>).</p></section><section id="build" aria-labelledby="build-h"><h2 id="build-h">Build from source</h2><p>The tracked CMake presets are:</p>
+<div class="tablewrap"><table><thead><tr><th>Preset</th><th>Build type</th><th>Output folder</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>x64-debug</code></td><td>Debug</td><td><code>out/build/x64-debug</code></td><td>Ninja, D3D12 debug layer on, exports <code>compile_commands.json</code></td></tr>
+<tr><td><code>x64-release</code></td><td>Release</td><td><code>out/build/x64-release</code></td><td>Ninja, D3D12 debug layer off</td></tr></tbody></table></div>
+<h3>Prerequisites</h3><ul>
+<li>Visual Studio 2022 with the C++ x64 tools (<code>Microsoft.VisualStudio.Component.VC.Tools.x86.x64</code>).</li>
+<li>CMake 3.24 or newer and Ninja.</li>
+<li>Qt 6.8 (CI uses 6.8.3, MSVC 2022 64-bit) with Core, Gui, Qml, Quick, QuickControls2, Widgets and Network.</li>
+<li>vcpkg at the <code>builtin-baseline</code> in <code>vcpkg.json</code> (<code>30ef65ca…</code>) for FFmpeg (avcodec, avformat, swresample, swscale). CI builds FFmpeg 9.0.2 with the patches in <code>scripts/ffmpeg/</code>, plus libdovi 3.4.0.</li>
+<li>SDK headers and import libraries. CI stages pinned ones with <code>scripts/ci/fetch-sdks.ps1</code>, including the CUDA driver headers for VFG and VFX SR.</li></ul>
+<p>The complete, reproducible recipe is <a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/blob/main/.github/workflows/windows-build.yml"><code>.github/workflows/windows-build.yml</code></a>. When in doubt, follow it step by step.</p>
+<h3>With the build wrapper</h3>
+<p><code>scripts/build.ps1</code> finds Visual Studio with <code>vswhere</code> and runs a tracked preset. It writes only under the gitignored <code>out/</code> folder.</p>
+<pre><code>git clone https://github.com/CodyKoInABox/Veyra-CodyKoInABox.git
+cd Veyra-CodyKoInABox
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Root . -Preset x64-release -FfmpegRoot C:\path\to\ffmpeg</code></pre>
+<p>Other switches: <code>-BuildDirectory</code>, <code>-Clean</code>, <code>-PkgConfigPath</code>.</p>
+<h3>Plain CMake (what CI runs)</h3>
+<pre><code>cmake --preset x64-release -B C:\b `
+  -DVEYRA_BUILD_QML_UI=ON `
+  -DVEYRA_FFMPEG_ROOT=C:/v/installed/x64-windows `
+  -DVEYRA_LIBDOVI_ROOT=C:/dovi `
+  -DVEYRA_CUDA_DRIVER_INCLUDE_DIR=C:/cuda-hdr/nvidia/cuda_runtime/include `
+  "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+cmake --build C:\b --parallel --target veyra_qml_ui</code></pre>
+<p>CI also passes the DLSS SDK root and the libass root, and builds the <code>veyra_shader_*</code> targets. Unit tests that need no GPU or audio endpoint run with <code>ctest --test-dir C:\b --output-on-failure</code>.</p></section><section id="usage" aria-labelledby="usage-h"><h2 id="usage-h">Usage</h2><ol><li>Build the <code>x64-release</code> preset.</li>
+<li>Run <code>Veyra.cmd</code> from the repository root. It starts <code>out/build/x64-release/veyra_qml_ui.exe</code> and puts the Qt this build was configured with (from <code>CMakeCache.txt</code>) on <code>PATH</code>.</li>
+<li>On the home page, start with your capture card (or screen capture). File open, network addresses, PS5 Remote Play, PC streaming and Xbox are no longer listed (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/38">#38</a>).</li>
+<li>Turn on the picture stages you want: RTX Video Super Resolution (tiers 1–4), NVIDIA VFG frame generation, and color adjustments.</li>
+<li>Check the effect in Settings, in the performance panel and on <a href="#compare">Compare with original</a>.</li></ol>
+<p>The window title, home page and About page say <strong>Veyra - CodyKoInABox Edition (experimental)</strong>.</p></section><section id="settings" aria-labelledby="settings-h"><h2 id="settings-h">Settings</h2><h3>Capture buffers (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/8">#8</a>)</h3>
+<p>When the frame size is known, the DirectShow allocator floor follows the buffer setting. At 1080p, <strong>Auto</strong> asks for 2 buffers and <strong>Minimum</strong> asks for 1. Unknown frame size and <strong>Driver Default</strong> keep the old floors (3 raw, 4 compressed, 512 KiB). The <code>capture-buffer</code> log line records requested against actual.</p>
+<h3>Presentation and pacing (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/14">#14</a>, <a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/16">#16</a>)</h3>
+<p><strong>Automatic</strong> presents with <code>Present(0, 0)</code> and DXGI maximum frame latency 3. <strong>Explicit VSync</strong> uses <code>Present(1, 0)</code> with latency 1. The capture pacing hold runs only for explicit VSync with variable refresh off. Automatic, tearing and variable refresh submit when the frame is ready.</p>
+<h3>RTX 4060 Ti 8 GB fresh profile (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/15">#15</a>, <a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/20">#20</a>)</h3>
+<p>Applied on a fresh session when the adapter is an NVIDIA RTX 4060 Ti (<code>0x2803</code> or <code>0x2805</code>) with 7–10 GiB of dedicated video memory. A saved chain or saved presentation map still wins. The seed keeps NR, super resolution and frame generation off, sets the video-SR tier to low, NR reuse to Auto, a 2560×1440 SR target, a stored 2× frame-generation multiplier for when you enable it, tearing, and the ultra-low capture profile.</p>
+<h3>Performance panel (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/13">#13</a>)</h3>
+<p>Settings shows counters the player already records: capture rate, decode, enhancement, present-return latency, drops, queue depth, command slots and GPU stage time, next to the existing low-latency controls. Unknown timings stay blank. <strong>Reset</strong> moves a display baseline only and leaves engine counters alone. Opening the page writes no defaults.</p></section><section id="capture" aria-labelledby="capture-h"><h2 id="capture-h">Capture cards</h2><ul>
+<li><strong>DirectShow</strong> is the capture path. Native DeckLink and Magewell SDK paths were removed (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/35">#35</a>), so cards like the Ripsaw stay on DirectShow.</li>
+<li>Capture is <strong>video-only</strong>. The capture graph does not open an audio pin (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/29">#29</a>, <a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/43">#43</a>).</li>
+<li><strong>Prefer YUY2.</strong> MJPEG 4:2:2 is still averaged down to NV12. 8-bit 4:2:2 (YUY2, UYVY, YVYU) follows DXVA chroma siting (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/10">#10</a>).</li>
+<li>Untagged HD capture is treated as limited-range BT.709 and keeps those code values.</li>
+<li>For compressed capture (MJPEG, H.264, HEVC, AV1) the decoder reuses one packet buffer and the capture-lock copy is gone (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/19">#19</a>).</li>
+<li>Direct YUY2 upload reuse is ordered on the GPU queue, so the CPU thread does not wait (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/41">#41</a>).</li></ul></section><section id="recording" aria-labelledby="recording-h"><h2 id="recording-h">Recording</h2><p><strong>Recording is not part of this fork.</strong> NVENC / Media Foundation recording, instant replay, screenshots and the virtual camera were deleted in <a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/30">#30</a>. Image export and screenshot readback followed in <a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/43">#43</a>, so the present path never reads pixels back.</p>
+<p>If you need to record, use the <a href="https://github.com/Likely7/Veyra-NRVideo">original Veyra</a> or a separate capture tool.</p></section><section id="compare" aria-labelledby="compare-h"><h2 id="compare-h">Compare with original</h2><p>Measures the original Veyra install and this build on the same picture and shows both side by side (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/46">#46</a>).</p>
+<h3>In the app</h3>
+<p>Settings → <strong>Compare with original</strong>, also linked from <strong>Performance &amp; Diagnostics → Compare with original Veyra</strong>.</p>
+<ol><li><strong>Browse…</strong> to the original install's <code>veyra_qml_ui.exe</code>. PresentMon is found on <code>PATH</code> or next to the program, or pick it with <strong>Browse…</strong>. Without it, only CPU, memory and GPU load are compared.</li>
+<li><strong>Open original</strong>, stop the capture in this window, open the same input there, then <strong>Measure</strong>. The start delay (10 s by default) lets you bring the original's picture to the front.</li>
+<li>Close the original, open the same input here, then <strong>Measure this build</strong>.</li>
+<li>The page shows both sides and the change (this build minus original) for median, mean, P95 or P99. Green is better, red is worse.</li></ol>
+<div class="grid g3">
+<figure><img src="images/compare-with-original/setup.png" alt="Compare with original: setup step" loading="lazy" width="800"><figcaption>Setup (mock screenshot)</figcaption></figure>
+<figure><img src="images/compare-with-original/countdown.png" alt="Compare with original: countdown before measuring" loading="lazy" width="800"><figcaption>Countdown (mock screenshot)</figcaption></figure>
+<figure><img src="images/compare-with-original/results.png" alt="Compare with original: results table" loading="lazy" width="800"><figcaption>Results (mock screenshot)</figcaption></figure></div>
+<p>Each side is sampled for 60 s by default: per-process CPU and working set, a query-only <code>nvidia-smi</code> row each second, and PresentMon when available. Results go to <code>Documents\Veyra Compare\&lt;date&gt;_&lt;time&gt;\</code>. The page never closes Veyra or changes driver, clock, capture or picture settings. PresentMon display times are Windows estimates, not a camera or photodetector reading.</p>
+<h3>From a terminal: <code>compare-veyra.ps1</code></h3>
+<pre><code>powershell -NoProfile -ExecutionPolicy Bypass -File tools\measurement_harness\compare-veyra.ps1 `
+  -OriginalExe 'C:\Program Files\Veyra\veyra_qml_ui.exe' -ForkExe 'D:\VeyraFork\veyra_qml_ui.exe'</code></pre>
+<div class="tablewrap"><table><thead><tr><th>Parameter</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>-OriginalExe</code></td><td>required</td><td>Original Veyra's <code>veyra_qml_ui.exe</code></td></tr>
+<tr><td><code>-ForkExe</code></td><td>required</td><td>This fork's <code>veyra_qml_ui.exe</code> (must be a different file)</td></tr>
+<tr><td><code>-Seconds</code></td><td>60</td><td>Sampling time per side, 5 to 1800</td></tr>
+<tr><td><code>-WorkDir</code></td><td><code>Documents\Veyra Compare\&lt;date&gt;_&lt;time&gt;</code></td><td>Session folder</td></tr>
+<tr><td><code>-PresentMon</code></td><td>from <code>PATH</code></td><td>Optional PresentMon path</td></tr>
+<tr><td><code>-StartDelay</code></td><td>5</td><td>Seconds before sampling, 0 to 60</td></tr>
+<tr><td><code>-NoLaunch</code> / <code>-NoOpen</code></td><td>off</td><td>Don't start Veyra / don't open the report</td></tr>
+<tr><td><code>-Python</code></td><td><code>py -3</code></td><td>Python used for the report</td></tr></tbody></table></div>
+<p>It runs <code>collect-compare.ps1</code> for the original, then the fork, then writes <code>host-compare.md</code> with every metric's definition. See <a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/tree/main/tools/measurement_harness"><code>tools/measurement_harness</code></a>.</p></section><section id="troubleshooting" aria-labelledby="troubleshooting-h"><h2 id="troubleshooting-h">Troubleshooting</h2><dl>
+<dt><strong>“Build Veyra first using scripts/build.ps1 -Preset x64-release”</strong></dt><dd><code>Veyra.cmd</code> looks for <code>out/build/x64-release/veyra_qml_ui.exe</code>. Build that preset first.</dd>
+<dt><strong>“Qt6_DIR missing from CMakeCache.txt; configure the QML build first”</strong></dt><dd>The release build was configured without Qt. Reconfigure with Qt 6.8 on <code>CMAKE_PREFIX_PATH</code> and <code>VEYRA_BUILD_QML_UI=ON</code>.</dd>
+<dt><strong>“build.ps1: Visual Studio 2022 VC tools not found”</strong></dt><dd>Install Visual Studio 2022 (or Build Tools) with the C++ x64 tools.</dd>
+<dt><strong>“OriginalExe and ForkExe are the same file”</strong></dt><dd>The comparison needs two different installs. Point <code>-OriginalExe</code> at the original Veyra.</dd>
+<dt><strong>The comparison only shows CPU, memory and GPU load</strong></dt><dd>PresentMon was not found. Put it on <code>PATH</code>, next to the program, or pass <code>-PresentMon</code>.</dd>
+<dt><strong>No sound</strong></dt><dd>By design. This fork does not use PC audio; capture is video-only.</dd>
+<dt><strong>A feature from original Veyra is missing</strong></dt><dd>It was probably removed on purpose. See <a href="differences.html#removed">Differences → Removed</a>.</dd>
+</dl></section><section id="faq" aria-labelledby="faq-h"><h2 id="faq-h">FAQ</h2><details><summary>Is this the official Veyra?</summary><p>No. It is a single-user fork of <a href="https://github.com/Likely7/Veyra-NRVideo">Likely7/Veyra-NRVideo</a>. Use the original for a supported app.</p></details>
+<details><summary>Will it work on my PC?</summary><p>Maybe not. It is tailored to one setup (i9-9900K, RTX 4060 Ti 8 GB, Razer Ripsaw, 1440p 200 Hz VRR). Other PCs are out of scope.</p></details>
+<details><summary>Are the speedups measured?</summary><p>Most fork PRs separate code facts from estimates, and say when something was not timed on the target PC. Use <a href="#compare">Compare with original</a> to measure on yours.</p></details>
+<details><summary>Can it play video files?</summary><p>No. File playback was removed (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/43">#43</a>). Capture-card and screen paths are the only sources.</p></details>
+<details><summary>Linux or macOS?</summary><p>No. The app is Windows-only, and the Linux OBS filter was removed (<a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/27">#27</a>).</p></details>
+<details><summary>What license?</summary><p>GPL-3.0, same as upstream. See <a href="credits.html">Credits</a>.</p></details></section></div></div>
+</main>
+<footer><div class="wrap">
+<div>CodyKoInABox's Veyra, a single-user fork of <a href="https://github.com/Likely7/Veyra-NRVideo">Veyra</a> by Likely7. GPL-3.0. Not an official Veyra release.</div>
+<div>Site content generated from <a href="https://github.com/CodyKoInABox/Veyra-CodyKoInABox/commit/c120017cdf21a865ee8c24800a5124750c4cdb5b"><code>c120017c</code></a> (2026-12-06).</div>
+</div></footer>
+<script src="site/site.js" defer></script>
+</body>
+</html>
