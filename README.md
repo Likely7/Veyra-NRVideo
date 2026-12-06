@@ -6,13 +6,11 @@
 
 It is recklessly optmized and extremely experimental, **can cause serious damage to your physical hardware**.
 
+This fork is tailored to my specific hardware, may not work well in other setups
 
-This fork is tailored to my specific hardware, may not work well in other setups:
-- I9 9900K
-- 32gb DDR4
-- RTX 4060ti
-- 2016 Razer Ripsaw
 
+-----
+-----
 ## Veyra - CodyKoInABox Edition (experimental)
 
 Single-user fork of [Veyra](https://github.com/Likely7/Veyra-NRVideo). The warning above still applies. This is not an official Veyra release, and the download links in the upstream text further down point at Likely7/Veyra-NRVideo.
