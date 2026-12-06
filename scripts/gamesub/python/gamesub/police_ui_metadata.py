@@ -27,6 +27,19 @@ NON_SUSPECT_LOCATIONS = frozenset(("unit_destination", "police_destination",
     "located_vehicle_site", "last_seen_vehicle_site", "business_lockdown_area", "police_search_area",
     "suspect_vehicle_route", "mass_casualty_site", "body_found", "vehicle_found",
     "intended_hiding_place", "intended_movement", "intended_destination", "event_origin"))
+DEPLOYMENT_LOCATIONS = frozenset(("unit_destination", "police_destination",
+    "deployment_destination", "support_destination", "search_area", "police_search_area",
+    "roadblock_site", "business_lockdown_area", "unit_area", "police_operating_area",
+    "police_road_closure", "police_breach_target", "unit_search_area", "unit_response_area",
+    "police_watch_area", "police_response_site", "perimeter_area", "road_closure",
+    "roadblock_location", "police_operation", "verification_area", "unit_position",
+    "unit_location", "police_position"))
+KNOWN_LOCATIONS = frozenset(("reported", "observed", "last_seen", "last_sighting", "last_reported",
+    "possible_sighting", "possible_vicinity", "recorded_sighting", "last_reported_vicinity",
+    "nearby", "last_seen_generic_site", "possible_presence", "outside", "beyond",
+    "suspect_at_large_area", "camera_sighting", "entered_area", "reported_inside",
+    "caller_reported", "alarm_site", "relative_position", "possible_location",
+    "incident", "incident_site", "last_reported_incident_site", "possible_incident_site"))
 SUBJECT_ALIASES = {"unassigned": "unattributed", "unknown": "unattributed",
     "suspect": "suspect_single", "first": "suspect_a", "second": "suspect_b"}
 VEHICLE_SLOTS = {name:mode for stem,mode in (("automobile class","car"),
@@ -404,6 +417,30 @@ def _same_values(old, new):
                if key not in ("updatedAt", "description", "newVehicle"))
 
 
+def project_display_location(state, values, stamp, qualifiers=None):
+    """Update the single HUD row without changing the canonical suspect position."""
+    q = qualifiers or {}
+    role = values.get("role", "reported")
+    if not str(values.get("place", "")).strip():
+        return
+    deployment = role in DEPLOYMENT_LOCATIONS
+    if not deployment and (role not in KNOWN_LOCATIONS or q.get("time_scope") == "future"):
+        return
+    value = dict(values, kind="deployment" if deployment else "known", updatedAt=stamp, reportedAt=stamp,
+                 timeScope=q.get("time_scope", "unspecified"), certainty=q.get("certainty", "unknown"))
+    if not value.get("source") or value["source"] == "unknown":
+        value["source"] = q.get("evidence_source", "unknown")
+    old = state.status.get("displayLocation", {})
+    if value["timeScope"] == "historical" and all(old.get(k) == value.get(k)
+            for k in ("kind", "place", "role", "source")):
+        value["updatedAt"] = old["updatedAt"]
+    elif value["timeScope"] == "historical" and not deployment:
+        known = state.status.get("location", {})
+        if known.get("place") == value["place"] and known.get("updatedAt") is not None:
+            value["updatedAt"] = known["updatedAt"]
+    state.status["displayLocation"] = value
+
+
 def _clear(state, effect, report):
     values = effect.get("values", {})
     reference = values.get("reference")
@@ -460,6 +497,8 @@ def _clear(state, effect, report):
                 # An unbound retraction cannot erase another unit's live sight.
                 continue
             state.status.pop(scope, None)
+            if scope == "location":
+                state.status.pop("displayLocation", None)
             state.status.get("_uiFactMeta", {}).pop(scope, None)
             if scope == "visual":
                 state.status.pop("_directVisual", None)
@@ -490,6 +529,10 @@ def apply_reviewed_effects(state, effects, stamp, report):
             continue
         q = effect.get("qualifiers", {})
         time_scope = q.get("time_scope", "unspecified")
+        if target == "location" and effect.get("operation") != "clear":
+            if values.get("role") in DEPLOYMENT_LOCATIONS or (
+                    _applies_to_suspect(effect) and not _unbound_against_known_person(state, effect, report)):
+                project_display_location(state, values, stamp, q)
         if target in ("mobility", "appearance", "clothing", "visual", "location",
                       "threat", "suspects", "tracker") and not _applies_to_suspect(effect):
             continue
@@ -643,6 +686,10 @@ def apply_reviewed_effects(state, effects, stamp, report):
                     state.status["majorEvent"] = dict(kind="unit_report", updatedAt=stamp,
                         label=values.get("label") or prefix+str(values.get("unit", "单位"))+stages.get(values.get("stage"),"通报"),
                         timeScope=time_scope,certainty=q.get('certainty','unknown'))
+                continue
+            if values.get("stage") == "reported":
+                # A mention without an action is subtitle-only; it cannot
+                # replace a previously confirmed fleet phase.
                 continue
             state.status["deployments"] = [
                 x for x in state.status.get("deployments", []) if x.get("unit") != value.get("unit")]+[value]

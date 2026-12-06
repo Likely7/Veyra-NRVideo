@@ -132,8 +132,8 @@ Display.Hud { id:hud; objectName:"hud"; width:1920; height:1080 }
     check('expired support retains the last visible card until exit completes',card.isVisible() and len(val(police,'deploymentItems'))==1 and val(h,'hasContent'))
     QTest.qWait(340);check('expired support releases its host afterwards',not val(h,'hasContent'))
     # Temporary alert can be the only content, and must retain its own text.
-    apply(reducedMotion=True,timeSeconds=100,policeStatus=dict(majorEvent=dict(kind='officer_down',label='警员倒地',updatedAt=99)))
-    QTest.qWait(40);apply(reducedMotion=False,timeSeconds=106);QTest.qWait(70)
+    apply(reducedMotion=True,timeSeconds=100,policeStatus=dict(deployments=[dict(unit='路障',stage='deploying',updatedAt=100)]))
+    QTest.qWait(40);apply(reducedMotion=False,policeStatus=None);QTest.qWait(70)
     alert=w.findChild(QQuickItem,'policeMajorEvent')
     check('expired alert retains the host during side exit',alert.isVisible() and val(h,'hasContent'))
     QTest.qWait(340);check('expired last alert releases the host',not val(h,'hasContent'))

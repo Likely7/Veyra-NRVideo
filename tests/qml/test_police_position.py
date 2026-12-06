@@ -64,8 +64,8 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
                 mobility=dict(mode='car', description='冒险家女妖', colorKey='red', updatedAt=98),
                 location=dict(place='繁缕街上的鲍威尔建材仓库以北，沿滨海道路前往高速公路出口', updatedAt=98),
                 threat=dict(label='确认持械', certainty='confirmed', updatedAt=98),
-                deployments=[dict(unit='空中单位', stage='on_scene', updatedAt=99),
-                             dict(unit='战术单位', stage='en_route', updatedAt=99)],
+                deployments=[dict(unit='空中单位', stage='on_scene', updatedAt=98),
+                             dict(unit='战术单位', stage='en_route', updatedAt=98)],
                 clothing=[dict(subjectId='suspect_a', parts=dict(
                     headgear=dict(type='棒球帽', description='棒球帽', colorKey='black', updatedAt=98),
                     top=dict(type='战术背心', description='战术背心', colorKey='blue', updatedAt=98),
@@ -93,6 +93,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
 
     apply()
     edges('detailed bilingual')
+    initial_card_width = card.width()
     native_prompts = QRectF(1320,980,600,100)
     check('detailed card and radio leave the native lower-right prompt band clear',
           not rect(card).intersects(native_prompts) and not rect(plate()).intersects(native_prompts))
@@ -100,7 +101,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     win.grabWindow().save(str(args.out_dir/'detailed.png'))
     apply(caption=long)
     edges('long bilingual')
-    check('long radio reaches 500px without widening the status card', plate().width() == 500 and card.width() == 300)
+    check('long radio reaches 500px without widening the status card', plate().width() == 500 and card.width() == initial_card_width)
     win.grabWindow().save(str(args.out_dir/'long-bilingual.png'))
     tick = next(x for x in descendants(plate()) if x.objectName() == 'policeCaptionPrimaryTicker')
     phase = val(tick, 'resetKey')
@@ -109,7 +110,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     check('card contraction leaves the existing radio presentation intact',
           card.width() == 260 and plate().width() == 500 and bool(phase) and val(tick,'resetKey') == phase)
 
-    event_state = dict(full, majorEvent=dict(kind='officer_down', label='警员倒地', updatedAt=99))
+    event_state = dict(full, deployments=full['deployments']+[dict(unit='路障',stage='deploying',updatedAt=100)])
     apply(policeStatus=event_state)
     a,b,e = rect(card),rect(plate()),rect(event)
     check('temporary alert sits between radio and card without overlap',

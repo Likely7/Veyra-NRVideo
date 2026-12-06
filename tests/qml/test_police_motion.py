@@ -94,16 +94,16 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         return dict(type=kind, description=kind, colorKey=color, updatedAt=99)
 
     minimal = dict(visual=dict(state='regained', updatedAt=99))
-    full = dict(minimal,
+    full = dict(minimal, visual=dict(state='lost',updatedAt=99),
         mobility=dict(mode='car', description='冒险家女妖', colorKey='red', updatedAt=98),
         location=dict(place='繁缕街上的鲍威尔建材', source='officer', updatedAt=98),
         threat=dict(label='确认持械', certainty='confirmed', updatedAt=98),
         clothing=[dict(subjectId='suspect_a', parts=dict(headgear=part('棒球帽'),top=part('战术背心','blue'),bottom=part('紧身裤'))),
                   dict(subjectId='suspect_b', parts=dict(top=part('夹克','red')))],
-        deployments=[dict(unit='空中单位',stage='on_scene',updatedAt=99),dict(unit='战术单位',stage='en_route',updatedAt=99)])
+        deployments=[dict(unit='空中单位',stage='on_scene',updatedAt=98),dict(unit='战术单位',stage='en_route',updatedAt=98)])
     wide = copy.deepcopy(full)
     wide['location']['place'] = '繁缕街上的鲍威尔建材仓库以北、沿滨海道路前往高速公路出口附近'
-    wide['deployments'].append(dict(unit='急救单位',stage='en_route',updatedAt=99))
+    wide['deployments'].append(dict(unit='急救单位',stage='en_route',updatedAt=98))
     caption = dict(visible=True,identity='motion-fixed',speakerRole='officer',text='注意前方路口。',updatedAt=99)
     hud.setProperty('currentTimeSec', 100.)
     hud.setProperty('caption', caption)
@@ -202,10 +202,10 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
 
     # TC-06: event insertion/expiry keeps caption position rigidly attached.
     apply(full,True)
-    event = dict(full,majorEvent=dict(kind='officer_down',label='通报：一名警员倒地',updatedAt=99))
+    event = dict(full,deployments=full['deployments']+[dict(unit='路障',stage='deploying',updatedAt=100)])
     apply(event)
     event_in = sample('event_in')
-    check('major event height grows over multiple frames',len({x['caption_y'] for x in event_in}) > 5)
+    check('support notice height grows over multiple frames',len({x['caption_y'] for x in event_in}) > 5)
     apply(full)
     event_out = sample('event_out')
     check('event removal returns caption to its original gap',abs(plate().mapToScene(QPointF()).y()-140-card.height()-8) < .01)

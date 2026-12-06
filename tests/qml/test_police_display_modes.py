@@ -141,7 +141,7 @@ Window {
     click('详细信息')
     check('detailed restores original information without refreshing timestamps',
           bridge.selected == [0, 1] and val(police, 'hasAnyStatus')
-          and val(police, 'majorEventObj')['updatedAt'] == 100
+          and val(police, 'majorEventObj') is None
           and val(police, 'status') == status and val(police, 'captionVisible'))
     win.setProperty('currentCaption', None)
     click('简洁播报')
@@ -158,7 +158,7 @@ Window {
     bounds = val(police, 'statusBounds')
     check('detailed mode restores facts at the lower-right safe edge',
           abs(bounds.right()-1888) < .01 and abs(bounds.bottom()-948) < .01
-          and val(police, 'status') == status and val(police, 'majorEventObj')['updatedAt'] == 100)
+          and val(police, 'status') == status and val(police, 'majorEventObj') is None)
     win.grabWindow().save(str(args.out_dir/'bottom-right.png'))
     click('左上角', position_seg)
     bounds = val(police, 'statusBounds')

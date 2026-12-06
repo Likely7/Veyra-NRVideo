@@ -61,7 +61,7 @@ Window { width:1920; height:1080; visible:false
     check("the first card measurement contains its detail sections", card.height() > 70)
 
     # Changing information while hidden must also update its natural positions.
-    full = dict(sparse, visual=dict(state="regained", updatedAt=99),
+    full = dict(sparse, visual=dict(state="lost", updatedAt=99),
                 location=dict(place="海德岛", updatedAt=99))
     reference = None
     for corner in ("topLeft", "bottomRight"):

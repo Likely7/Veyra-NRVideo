@@ -13,7 +13,7 @@ import sqlite3
 
 from .police_clothing import clothing_update, merge_clothing
 from .police_support import support_update
-from .police_ui_metadata import annotation_is_accepted, common_effects, apply_reviewed_effects
+from .police_ui_metadata import annotation_is_accepted, common_effects, apply_reviewed_effects, project_display_location
 
 
 VERIFIED = {'verified_event', 'verified_speech_context', 'verified_grammar_no_event_id'}
@@ -371,12 +371,15 @@ class PoliceState:
             for k, v in delta.items():
                 if k not in ('clear', 'deployment', 'identity', 'clothing'):
                     self.status[k] = self._mobility(v, stamp) if k == 'mobility' else dict(v, updatedAt=stamp)
+            if 'location' in delta:
+                project_display_location(self, delta['location'], stamp)
             if 'clothing' in delta:
                 self.status['clothing'] = merge_clothing(self.status.get('clothing'), delta['clothing'], stamp, report.get('subject_id'))
             if 'deployment' in delta:
                 item = dict(delta['deployment'], updatedAt=stamp, assetId=report.get('asset_id',''))
                 old = self.status.get('deployments', [])
-                self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
+                if item.get('stage') != 'reported':
+                    self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
         phase = self.status.get('wantedPhase', {}).get('state')
         if phase:
             vehicle = self.status.get('mobility', {})
@@ -445,6 +448,7 @@ class PoliceState:
                 fact[field] = '可能：'+str(text)
         qualify(result.get('mobility',{}),'description')
         qualify(result.get('location',{}),'place')
+        qualify(result.get('displayLocation',{}),'place')
         qualify(result.get('appearance',{}),'description')
         for person in result.get('appearances',[]):
             qualify(person,'description')

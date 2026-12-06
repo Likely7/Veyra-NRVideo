@@ -81,6 +81,51 @@ class ReviewedStateTests(unittest.TestCase):
         result = self.apply(effect("location", {"place":"警情地点","role":"incident_site"}, source="witness"))
         self.assertEqual(result["location"]["place"], "嫌犯街道")
 
+    def test_display_location_switches_between_known_and_deployment_without_corrupting_position(self):
+        self.apply(effect("location", {"place":"嫌犯街道","role":"last_seen"}))
+        result = self.apply(effect("location", {"place":"路口","role":"police_destination"},
+                                   scope="future", subject_scope="responding_police_units"))
+        self.assertEqual(result["displayLocation"]["kind"], "deployment")
+        self.assertEqual(result["displayLocation"]["place"], "路口")
+        self.assertEqual(result["location"]["place"], "嫌犯街道")
+        result = self.apply(effect("location", {"place":"案发商店","role":"incident_site"},source="witness"))
+        self.assertEqual(result["displayLocation"]["kind"], "known")
+        self.assertEqual(result["displayLocation"]["place"], "案发商店")
+        self.assertEqual(result["location"]["place"], "嫌犯街道")
+
+    def test_route_and_other_entities_are_caption_only_for_the_display_location(self):
+        self.apply(effect("location", {"place":"海滩","role":"reported"}))
+        for role in ("passed_landmark","suspect_destination","departed_from","officer_incident_site",
+                     "abandoned_vehicle_site","caller_origin","victim_location"):
+            result = self.apply(effect("location", {"place":"不能顶替的位置","role":role}))
+            self.assertEqual(result["displayLocation"]["place"], "海滩", role)
+
+    def test_all_police_location_roles_share_the_deployment_row(self):
+        for role in ("unit_destination","police_destination","deployment_destination","support_destination",
+                     "search_area","police_search_area","roadblock_site"):
+            result = self.apply(effect("location", {"place":role,"role":role}))
+            self.assertEqual(result["displayLocation"]["kind"], "deployment", role)
+
+    def test_reported_support_mention_preserves_confirmed_deployment(self):
+        self.apply(effect("deployment", {"unit":"空中单位","stage":"on_scene"}))
+        result = self.apply(effect("deployment", {"unit":"空中单位","stage":"reported"}))
+        self.assertEqual(result["deployments"][0]["stage"], "on_scene")
+        self.assertEqual(result["deployments"][0]["updatedAt"], 1)
+
+    def test_location_retraction_also_clears_the_display_projection(self):
+        self.apply(effect("location", {"place":"海滩","role":"reported"}))
+        result = self.apply(effect("clear", {"scope":"location"},operation="clear"))
+        self.assertNotIn("displayLocation", result)
+
+    def test_historical_location_restored_after_deployment_retains_observation_time(self):
+        fact = effect("location", {"place":"隧道","role":"last_seen"},scope="historical")
+        self.apply(fact,at=10)
+        self.apply(effect("location", {"place":"路口","role":"roadblock_site"}),at=20)
+        result = self.apply(fact,at=30)
+        self.assertEqual(result["displayLocation"]["kind"], "known")
+        self.assertEqual(result["displayLocation"]["updatedAt"], 10)
+        self.assertEqual(result["displayLocation"]["reportedAt"], 30)
+
     def test_officer_injury_does_not_infer_death_or_change_wanted_phase(self):
         self.apply(effect("wantedPhase", {"state":"pursuit"}))
         result = self.apply(effect("majorEvent", {"kind":"officer_injured","label":"警员中弹"}))

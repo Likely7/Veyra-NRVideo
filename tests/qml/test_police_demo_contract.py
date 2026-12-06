@@ -53,11 +53,11 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
                    pursuit=("#ffffff", False), visual_lost=("#999999", False),
                    heat_known=("#ed2939", False), heat_unknown=("#ed2939", True),
                    inactive=("#3b3b3b", False))
-    support = dict(requested="等待空中单位", ordered="等待空中单位", authorized="等待空中单位",
-                   dispatched="等待空中单位", expected="等待空中单位", en_route="空中单位在途",
+    support = dict(requested="空中单位在途", ordered="空中单位在途", authorized="空中单位在途",
+                   dispatched="空中单位在途", expected="空中单位在途", en_route="空中单位在途",
                    arriving="空中单位在途", on_scene="空中单位已到场", withdrawing="空中单位撤离中",
                    returning="空中单位撤离中", withdrawn="空中单位已撤离", refueling="空中单位不可用",
-                   unavailable="空中单位不可用", reported="空中单位通报")
+                   unavailable="空中单位不可用", reported="")
     for corner in ("topLeft", "bottomRight"):
         hud.setProperty("position", corner)
         for state, label in visual_labels.items():
@@ -76,7 +76,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
                   and value(hud,"wantedTone").name()==tone and value(hud,"wantedOutline")==dashed)
         for stage, label in support.items():
             check(corner+" support "+stage, hud.stageLabel(dict(unit="空中单位",stage=stage))==label)
-        for stage,label in dict(ordered="路障待部署",deploying="路障部署中",on_scene="路障已设置").items():
+        for stage,label in dict(ordered="路障待部署",deploying="路障已设置",on_scene="路障已设置").items():
             check(corner+" roadblock "+stage,hud.stageLabel(dict(unit="路障",stage=stage))==label)
         old = dict(visual=dict(state="lost",updatedAt=10),mobility=dict(mode="car",description="红色跑车",updatedAt=10))
         apply(old)
