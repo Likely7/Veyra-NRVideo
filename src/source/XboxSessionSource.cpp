@@ -20,6 +20,7 @@ extern "C" {
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <optional>
 #include <vector>
 
 #include "veyra/Log.h"
@@ -114,11 +115,12 @@ void logVideoReceive(const XboxStats& stats, const char* sample) {
         "sample={} rtp_received={} rtp_pending_missing={} rtp_expired_missing={} rtp_recovered_reorder={} "
         "rtp_duplicate={} rtp_outside_window={} rtp_sequence_resets={} au_received={} au_queue_evicted={} "
         "au_waiting_keyframe={} pictures_decoded={} pictures_mailbox_overwritten={} pictures_interop_skipped={} decode_errors={} "
-        "keyframe_requests={} decode_queue={}/{} au_to_decode_ms={:.3f}",
+        "keyframe_requests={} decode_queue={}/{} au_to_decode_ms={:.3f} "
+        "nacks_sent={} packets_recovered={} frames_dropped_incomplete={}",
         sample, rtp.received, rtp.pendingMissing, rtp.expiredMissing, rtp.recoveredReorder, rtp.duplicate,
         rtp.outsideWindow, rtp.sequenceResets, stats.units, stats.ingressEvicted, stats.waitingKeyframeDropped,
         stats.decoded, stats.mailboxOverwritten, stats.interopSkipped, stats.decodeErrors, stats.keyframeRequests, stats.decodeQueueDepth,
-        stats.decodeQueueHighWater, stats.decodeQueueMs));
+        stats.decodeQueueHighWater, stats.decodeQueueMs, stats.nacksSent, stats.packetsRecovered, stats.framesDroppedIncomplete));
 }
 
 } // namespace
@@ -130,13 +132,20 @@ struct XboxSessionSource::Impl {
     std::string host, gsToken;
     std::string sessionId;
     xbox::WebRtcSession rtc;
+    bool repair = false;
     std::atomic<bool> streaming{false}, ended{false};
     std::wstring endReason;
     std::string disconnectReason;
     std::mutex endMutex;
 
     // Video: the WebRTC thread queues access units; the decode thread drains them.
-    struct Unit { std::vector<uint8_t> data; uint32_t rtp; int64_t arrival; bool inputLoss=false; };
+    struct Unit {
+        std::vector<uint8_t> data;
+        uint32_t rtp;
+        int64_t arrival;
+        bool inputLoss = false;
+        std::optional<xbox::VideoWithheld> withheld = std::nullopt;
+    };
     std::mutex queueMutex;
     std::condition_variable queueCv;
     std::deque<Unit> queue;
@@ -195,6 +204,20 @@ struct XboxSessionSource::Impl {
     mutable Clock::time_point rateStart = Clock::now();
     mutable uint64_t rateUnits = 0, rateDecoded = 0, rateBytes = 0;
     mutable double receivedFps = 0, decodedFps = 0, videoMbps = 0;
+
+    void enqueueVideo(Unit unit) {
+        if (!unit.withheld) units.fetch_add(1, std::memory_order_relaxed);
+        std::lock_guard lock(queueMutex);
+        // Bound the backlog while allowing a burst of repaired pictures.
+        const auto lost = xbox::trimVideoInputs(queue, repair ? xbox::repairDecodeQueueCapacity : 8);
+        if (lost) ingressEvicted.fetch_add(lost, std::memory_order_relaxed);
+        unit.inputLoss = lost > 0 && queue.empty();
+        queue.push_back(std::move(unit));
+        const unsigned depth = unsigned(queue.size());
+        queueDepth.store(depth, std::memory_order_relaxed);
+        if (depth > queueHighWater.load(std::memory_order_relaxed)) queueHighWater.store(depth, std::memory_order_relaxed);
+        queueCv.notify_one();
+    }
 
     void releaseNative() {
         nativeEdges.clear();
@@ -259,6 +282,7 @@ void XboxSessionSource::run(XboxConnectDesc desc) {
     const auto session = p_.load();
     auto& p = *session;
     p.desc = std::move(desc);
+    p.repair = !p.desc.controlOnly && p.desc.profile.lossRecovery == xbox::LossRecovery::Repair;
     if (p.desc.controlOnly) {
         p.rtc.preferVideoSize(1280, 720);
     } else if (p.desc.resolution != xbox::StreamResolution::Auto) {
@@ -342,17 +366,13 @@ void XboxSessionSource::run(XboxConnectDesc desc) {
             };
         } else {
             callbacks.video = [&p](std::vector<uint8_t>&& unit, uint32_t rtp, int64_t arrival) {
-                p.units.fetch_add(1, std::memory_order_relaxed);
-                std::lock_guard lock(p.queueMutex);
-                // Latency first: keep only a short backlog; a decoder that falls behind drops the oldest.
-                const auto lost = xbox::trimVideoInputs(p.queue, 8);
-                if (lost) p.ingressEvicted.fetch_add(lost, std::memory_order_relaxed);
-                p.queue.push_back({std::move(unit), rtp, arrival, lost > 0 && p.queue.empty()});
-                const unsigned depth = unsigned(p.queue.size());
-                p.queueDepth.store(depth, std::memory_order_relaxed);
-                if (depth > p.queueHighWater.load(std::memory_order_relaxed)) p.queueHighWater.store(depth, std::memory_order_relaxed);
-                p.queueCv.notify_one();
+                p.enqueueVideo({std::move(unit), rtp, arrival});
             };
+            if (p.repair) {
+                callbacks.videoWithheld = [&p](xbox::VideoWithheld kind) {
+                    p.enqueueVideo({{}, 0, 0, false, kind});
+                };
+            }
         }
         callbacks.audio = [this, &p](const uint8_t* data, size_t size, uint32_t rtp) {
             auto& q = p;
@@ -604,9 +624,11 @@ void XboxSessionSource::decodeLoop() {
     bool haveRtp = false;
     std::deque<Impl::Meta> metas;
     const auto requestKeyframe = [&] {
-        const auto now = Clock::now();
-        if (now - p.lastKeyframeRequest < std::chrono::milliseconds(500)) return;
-        p.lastKeyframeRequest = now;
+        if (!p.repair) {
+            const auto now = Clock::now();
+            if (now - p.lastKeyframeRequest < std::chrono::milliseconds(500)) return;
+            p.lastKeyframeRequest = now;
+        }
         p.rtc.requestKeyframe();
     };
     const auto waitForKeyframe = [&] {
@@ -630,16 +652,23 @@ void XboxSessionSource::decodeLoop() {
             p.queue.pop_front();
             p.queueDepth.store(unsigned(p.queue.size()), std::memory_order_relaxed);
         }
-        if (unit.inputLoss) {
-            // A missing compressed AU invalidates H.264's reference chain.
-            // An IDR request alone does not repair an already broken decode
-            // context. The field log shows sustained errors after FG rebuilds.
+        const bool skippedToKeyframe = unit.withheld == xbox::VideoWithheld::SkippedToKeyframe;
+        if (unit.inputLoss || skippedToKeyframe || unit.withheld == xbox::VideoWithheld::Loss) {
+            // Reset the decoder's reference history before accepting another keyframe.
             if (p.decoderOpen) p.decoder.recoverAtKeyframe();
             seenKeyframe = false;
             recovering = true;
             metas.clear();
+        }
+        if (unit.inputLoss && !skippedToKeyframe) {
+            // A skip marker is followed by the complete keyframe, so no request is needed.
             requestKeyframe();
             log::warn("xbox-decode-recovery", "input queue lost access units; history reset, waiting for keyframe");
+        }
+        if (unit.withheld) {
+            // A skip marker is followed by a complete keyframe. Other markers keep the wait active.
+            if (!seenKeyframe && !skippedToKeyframe && !waitForKeyframe()) break;
+            continue;
         }
         if (!seenKeyframe && !startsDecoding(unit.data)) {
             p.waitingKeyframeDropped.fetch_add(1, std::memory_order_relaxed);
