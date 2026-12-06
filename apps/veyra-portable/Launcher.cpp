@@ -62,7 +62,7 @@ FailureText failureText(FailureKind kind) {
     case FailureKind::Wait: return {L"wait", wait, L"Windows could not wait for the program to exit."};
     case FailureKind::ExitCode: return {L"exit-code", exitCode, L"Windows could not read the program's exit code."};
     case FailureKind::Loader: return {L"loader", start, L"Windows could not load the program."};
-    case FailureKind::Crash: return {L"crash", L"主程序在启动阶段意外退出。", L"The main program exited unexpectedly during startup."};
+    case FailureKind::Crash: return {L"crash", L"The main program quit unexpectedly during startup.", L"The main program exited unexpectedly during startup."};
     case FailureKind::Lock: return {L"lock", lock, L"Windows could not acquire the installation lock. Check access to the Veyra folder."};
     case FailureKind::Start: return {L"start", start, L"Windows could not start the program."};
     }
@@ -224,19 +224,19 @@ bool instanceNotice(instance::Notice notice, DWORD pid, const fs::path& dump) {
     std::wstring message;
     if (notice == instance::Notice::EndPending) {
         message = identifier
-            + L" 仍未退出，Windows 可能还在等待设备操作结束。如果使用 USB 采集卡，请重新插拔后再打开；必要时请在任务管理器中检查并结束该进程，问题仍在时请重启电脑。\n\n"
+            + L" is still running. Windows may be waiting for a device operation to finish. If you use a USB capture card, unplug it and plug it back in, then open Veyra again. If it is still stuck, end the process in Task Manager. Restart the PC if the problem remains.\n\n"
             + identifier + L" has not exited. Windows may still be waiting for a device operation. "
               L"If you use a USB capture card, reconnect it and open Veyra again; otherwise check and end this process in Task Manager, or restart Windows if the problem persists.";
     } else if (notice == instance::Notice::Hung) {
         message = identifier
-            + L" 未响应。请在任务管理器中检查并结束该进程，然后重新打开 Veyra。\n\n"
+            + L" is not responding. End the process in Task Manager, then open Veyra again.\n\n"
             + identifier + L" is not responding. Check and end this process in Task Manager, then open Veyra again.";
     } else if (notice == instance::Notice::StartingOrClosing) {
-        message = L"Veyra 正在打开或退出。请稍候再试。\nVeyra is starting or closing. Wait a moment and try again.";
+        message = L"Veyra is starting or closing. Wait a moment and try again.";
     } else {
-        message = L"Veyra 已经打开。请切换到原窗口继续使用。\nVeyra is already open. Switch to its window to continue.";
+        message = L"Veyra is already open. Switch to its window to continue.";
     }
-    if (!dump.empty()) message += L"\n\n反馈时请附上以下转储文件。\nAttach this dump when reporting the issue.\n" + dump.wstring();
+    if (!dump.empty()) message += L"\n\nAttach this dump when reporting the issue.\n" + dump.wstring();
     showError(message.c_str());
     return false;
 }
@@ -316,7 +316,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     // Clean up previous self-updated launcher backup if present.
     if (plainPath(root / oldLauncherName, false)) DeleteFileW((root / oldLauncherName).c_str());
     if (packageFlavor(root).empty() || !plainPath(root / versionState, false))
-        return showError(L"便携包文件不完整，请重新解压。\nExtract the complete Veyra portable ZIP.");
+        return showError(L"Extract the complete Veyra portable ZIP.");
 
     int count = 0;
     auto* wide = CommandLineToArgvW(GetCommandLineW(), &count);
@@ -350,7 +350,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (lockError == ERROR_SHARING_VIOLATION && instance::reportStalledOwnerFromStamp(profile, logs, instanceNotice)) return 0;
     }
     if (lockError == ERROR_SHARING_VIOLATION)
-        return showError(L"这份 Veyra 正在运行或更新。\nThis copy of Veyra is running or updating.");
+        return showError(L"This copy of Veyra is running or updating.");
     if (lockError != ERROR_SUCCESS) {
         const auto active = activeVersionDirectory(root, installedVersions(root));
         const auto path = root / L".veyra-running.lock";
@@ -362,7 +362,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
 
     auto state = installedVersions(root);
-    if (state.current.empty()) return showError(L"便携包版本记录损坏。\nInvalid Veyra version record.");
+    if (state.current.empty()) return showError(L"Invalid Veyra version record.");
 
     auto rollback = [&] {
         // Option A rollback: swap rollback\ back into stable app\.
@@ -399,7 +399,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         return true;
     };
     if (manualRollback && !rollback())
-        return showError(L"没有可恢复的版本。\nNo previous version is available.");
+        return showError(L"No previous version is available.");
 
     auto args = std::move(initialArgs);
     for (;;) {

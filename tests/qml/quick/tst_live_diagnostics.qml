@@ -105,8 +105,8 @@ Item {
             veyra.commandSlotsKnown = true
             veyra.commandSlots = 2
             veyra.stageTimings = [
-                { label: "超分", measured: true, ms: 1.5, p95: 2.25 },
-                { label: "NR采样", measured: false, ms: 0, p95: 0 }
+                { label: "SR", measured: true, ms: 1.5, p95: 2.25 },
+                { label: "NR", measured: false, ms: 0, p95: 0 }
             ]
             compare(findChild(panel, "live-capture-fps").value, "59.94 fps")
             compare(findChild(panel, "live-decode").value, "1.20 / 1.80 ms")

@@ -53,7 +53,7 @@ Rectangle {
                 }
                 Text {
                     visible: sub.count > 0
-                    text: sub.count + qsTr(" 项")
+                    text: sub.count + qsTr(" items")
                     color: Theme.t3
                     font.family: Theme.fontUi
                     font.pixelSize: 11
@@ -72,7 +72,7 @@ Rectangle {
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: sub.label
-            Accessible.description: sub.expanded ? qsTr("已展开") : qsTr("已收起")
+            Accessible.description: sub.expanded ? qsTr("Expanded") : qsTr("Collapsed")
             Accessible.onPressAction: header.toggle()
             Keys.onShortcutOverride: event => event.accepted = K.isActivateKey(event)
             Keys.onPressed: event => K.activate(event, () => header.toggle())

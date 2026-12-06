@@ -205,7 +205,7 @@ ColumnLayout {
                 visible: sliderRow.axisControl
                 icon: true
                 iconName: page.splitAxes ? "unlink" : "split"
-                tip: page.splitAxes ? qsTr("横纵联动") : qsTr("横纵分开")
+                tip: page.splitAxes ? qsTr("Link horizontal and vertical axes") : qsTr("Adjust axes separately")
                 onClicked: page.splitAxes = !page.splitAxes
             }
         }
@@ -237,7 +237,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 64
         Accessible.role: Accessible.Graphic
-        Accessible.name: qsTr("瞄准曲线")
+        Accessible.name: qsTr("Aim curve")
 
         onSettingsChanged: if (visible) requestPaint()
         onGraphFillChanged: if (visible) requestPaint()
@@ -290,7 +290,7 @@ ColumnLayout {
         spacing: 12
 
         ToggleRow {
-            label: qsTr("鼠标控右摇杆")
+            label: qsTr("Mouse controls right stick")
             setting: "mouseLook"
             initial: true
         }
@@ -298,15 +298,15 @@ ColumnLayout {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 6
-            Hint { text: qsTr("预设"); color: Theme.t1 }
+            Hint { text: qsTr("Presets"); color: Theme.t1 }
             Flow {
                 Layout.fillWidth: true
                 spacing: 6
                 Repeater {
                     model: [
-                        {index: 1, label: qsTr("第三人称")},
-                        {index: 0, label: qsTr("低死区 FPS")},
-                        {index: 2, label: qsTr("线性")}
+                        {index: 1, label: qsTr("Third-person")},
+                        {index: 0, label: qsTr("Low-deadzone FPS")},
+                        {index: 2, label: qsTr("Linear")}
                     ]
                     delegate: ControllerPanelButton {
                         required property var modelData
@@ -320,8 +320,8 @@ ColumnLayout {
         }
 
         VRow {
-            label: qsTr("鼠标实际 DPI")
-            hint: qsTr("与鼠标驱动的档位填同一个值。想调快慢，请调灵敏度。")
+            label: qsTr("Mouse hardware DPI")
+            hint: qsTr("Match the DPI set in your mouse driver. Use sensitivity to change aim speed.")
             hintBelow: true
             enabled: page.mouseLook && page.input !== null
             RowLayout {
@@ -340,7 +340,7 @@ ColumnLayout {
                     stepSize: 50
                     editable: true
                     value: Math.round(Number(page.tune.dpi ?? 800))
-                    Accessible.name: qsTr("鼠标实际 DPI")
+                    Accessible.name: qsTr("Mouse hardware DPI")
                     onValueModified: page.input?.setTuning("dpi", value)
                     background: Rectangle {
                         radius: Theme.rCtl
@@ -378,7 +378,7 @@ ColumnLayout {
                 ControllerPanelButton {
                     objectName: "controller-panel-dpi-confirm"
                     visible: page.tune.dpiConfirmed === false
-                    text: qsTr("确认")
+                    text: qsTr("Confirm")
                     onClicked: page.input?.setTuning("dpiConfirmed", true)
                 }
             }
@@ -386,7 +386,7 @@ ColumnLayout {
 
         TuneSlider {
             setting: page.physicalAim ? "aimHorizontal" : "horizontal"
-            label: page.splitAxes ? qsTr("横向灵敏度") : qsTr("灵敏度")
+            label: page.splitAxes ? qsTr("Horizontal sensitivity") : qsTr("Sensitivity")
             minimum: .1; maximum: 6; step: page.physicalAim ? .05 : .1
             initial: 1; decimals: page.physicalAim ? 2 : 1; unit: "×"
             axisControl: true
@@ -395,12 +395,12 @@ ColumnLayout {
         TuneSlider {
             visible: page.splitAxes
             setting: page.physicalAim ? "aimVertical" : "vertical"
-            label: qsTr("纵向灵敏度")
+            label: qsTr("Vertical sensitivity")
             minimum: .1; maximum: 6; step: page.physicalAim ? .05 : .1
             initial: 1; decimals: page.physicalAim ? 2 : 1; unit: "×"
         }
         ToggleRow {
-            label: qsTr("反转纵向")
+            label: qsTr("Invert vertical axis")
             setting: "invertY"
             enabled: page.mouseLook && page.input !== null
         }
@@ -422,21 +422,21 @@ ColumnLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
-                    Hint { text: qsTr("横向约 %1 cm/s 时推满右摇杆").arg(page.fullSpeed.toFixed(1)) }
+                    Hint { text: qsTr("About %1 cm/s horizontally for full right stick").arg(page.fullSpeed.toFixed(1)) }
                     Hint {
                         visible: page.liveInput
                         color: page.stickMagnitude > .98 ? Theme.warn : Theme.t1
-                        text: qsTr("手速 %1 cm/s · 右摇杆 %2%")
+                        text: qsTr("Hand speed %1 cm/s · Right stick %2%")
                             .arg(Number(page.pad.speedCms ?? 0).toFixed(1)).arg(Math.round(100 * page.stickMagnitude))
                     }
                     Hint {
                         visible: page.liveInput && page.pad.timingReady === true
-                        text: qsTr("满杆占比 %1%").arg(page.saturation)
+                        text: qsTr("Full stick %1% of the time").arg(page.saturation)
                     }
                     Hint {
                         visible: page.liveInput && page.saturation > 30
                         color: Theme.warn
-                        text: qsTr("右摇杆经常推满。可降低映射灵敏度，或调高游戏内灵敏度。")
+                        text: qsTr("The right stick often reaches full deflection. Lower mapping sensitivity or raise in-game sensitivity.")
                     }
                 }
                 Rectangle {
@@ -473,27 +473,27 @@ ColumnLayout {
 
         FeelSection {
             objectName: "controller-panel-calibration"
-            label: qsTr("游戏校准")
+            label: qsTr("Game calibration")
             visible: page.physicalAim
             VRow {
                 id: deadzoneRow
-                label: qsTr("测游戏死区")
-                hint: qsTr("选择方向后回到游戏，镜头刚开始移动时按空格保存。")
+                label: qsTr("Measure game deadzone")
+                hint: qsTr("Pick an axis and return to the game. Press Space to save as soon as the camera moves.")
                 hintBelow: true
                 enabled: page.keyboardEnabled
                 FeelSelect {
                     label: deadzoneRow.label
-                    placeholder: qsTr("选择")
-                    options: [{id: "1", label: qsTr("横向")}, {id: "2", label: qsTr("纵向")}]
+                    placeholder: qsTr("Select")
+                    options: [{id: "1", label: qsTr("Horizontal")}, {id: "2", label: qsTr("Vertical")}]
                     onPicked: id => page.input?.armAimTest(Number(id))
                 }
             }
             VRow {
-                label: qsTr("校准当前游戏")
-                hint: qsTr("面向有纹理的静止场景。测试会自动转动镜头，约 20 秒。")
+                label: qsTr("Calibrate current game")
+                hint: qsTr("Face a still scene with visible detail. The test turns the camera automatically and takes about 20 seconds.")
                 hintBelow: true
                 enabled: page.keyboardEnabled
-                ControllerPanelButton { text: qsTr("开始"); onClicked: page.input?.armAimTest(3) }
+                ControllerPanelButton { text: qsTr("Start"); onClicked: page.input?.armAimTest(3) }
             }
             Hint { visible: text.length > 0; text: page.input?.aimStatus ?? "" }
             ResponseGraph {
@@ -502,8 +502,8 @@ ColumnLayout {
             }
             ToggleRow {
                 visible: Number(page.tune.measuredMax ?? 0) > 0
-                label: qsTr("新版甩枪补偿")
-                hint: qsTr("推满后最多补足 150 ms 的转动量，停手后镜头可能继续转动。")
+                label: qsTr("Flick compensation")
+                hint: qsTr("Carries forward up to 150 ms of rotation at full stick. The camera may keep turning after the mouse stops.")
                 hintBelow: true
                 setting: "angleCarry"
             }
@@ -511,18 +511,18 @@ ColumnLayout {
 
         FeelSection {
             objectName: "controller-panel-aim-and-movement"
-            label: qsTr("开镜与移动")
+            label: qsTr("Aiming and movement")
             TuneList {
                 model: [
-                    {id: "adsScale", label: qsTr("开镜灵敏度"), min: .1, max: 3, step: .05, initial: 1, decimals: 2, unit: "×"},
-                    {id: "adsDelayMs", label: qsTr("开镜延时"), max: 300, step: 1, initial: 0, unit: " ms"},
-                    {id: "walkScale", label: qsTr("慢走"), min: .2, max: .8, step: .01, initial: .45, scale: 100, unit: "%"},
-                    {id: "deadzoneShape", label: qsTr("方形死区比例"), max: 1, step: .01, initial: 0, scale: 100, unit: "%"}
+                    {id: "adsScale", label: qsTr("Aim sensitivity"), min: .1, max: 3, step: .05, initial: 1, decimals: 2, unit: "×"},
+                    {id: "adsDelayMs", label: qsTr("Aim delay"), max: 300, step: 1, initial: 0, unit: " ms"},
+                    {id: "walkScale", label: qsTr("Walk slowly"), min: .2, max: .8, step: .01, initial: .45, scale: 100, unit: "%"},
+                    {id: "deadzoneShape", label: qsTr("Square deadzone mix"), max: 1, step: .01, initial: 0, scale: 100, unit: "%"}
                 ]
             }
             VRow {
                 id: adsRow
-                label: qsTr("开镜触发键")
+                label: qsTr("Aim trigger")
                 enabled: page.mouseLook
                 FeelSelect {
                     label: adsRow.label
@@ -535,10 +535,10 @@ ColumnLayout {
                 id: gyroRow
                 visible: !page.xbox
                 enabled: page.mouseLook
-                label: qsTr("鼠标陀螺仪")
+                label: qsTr("Mouse to gyro")
                 FeelSelect {
                     label: gyroRow.label
-                    options: [{id: "0", label: qsTr("关闭")}, {id: "1", label: qsTr("始终开启")}, {id: "2", label: qsTr("仅开镜")}]
+                    options: [{id: "0", label: qsTr("Close")}, {id: "1", label: qsTr("Always on")}, {id: "2", label: qsTr("While aiming")}]
                     selected: String(page.tune.gyro ?? 0)
                     onPicked: id => page.input?.setTuning("gyro", Number(id))
                 }
@@ -547,24 +547,24 @@ ColumnLayout {
 
         FeelSection {
             objectName: "controller-panel-auto-driving"
-            label: qsTr("步行／驾驶自动切换")
+            label: qsTr("Auto Walking / Driving switch")
             expanded: true
             ToggleRow {
                 visible: !page.xbox
-                label: qsTr("PS5 自适应扳机自动识别（如 GTA V）")
-                hint: qsTr("根据 PS5 阻力扳机信号自动切换步行与驾驶（需在主机开启扳机效果）。按 %1 手动切换始终生效。").arg(page.input?.driveKeyLabel || "F6")
+                label: qsTr("PS5 Adaptive Trigger auto-detect (e.g. GTA V)")
+                hint: qsTr("Automatically switch between Walking and Driving from PS5 trigger resistance signals (requires Trigger Effect enabled on PS5). Manual toggle (%1) always takes priority.").arg(page.input?.driveKeyLabel || "F6")
                 hintBelow: true
                 setting: "autoDrivingTrigger"
             }
             ToggleRow {
-                label: qsTr("进出载具时切换布局")
-                hint: qsTr("按下 %1 对应的键后延时切换。").arg(labels.names[3])
+                label: qsTr("Switch layout when entering or exiting a vehicle")
+                hint: qsTr("Switches after a delay when you press the key mapped to %1.").arg(labels.names[3])
                 hintBelow: true
                 setting: "autoDriving"
             }
             TuneSlider {
                 setting: "autoDriveMs"
-                label: qsTr("进出载具切换延时")
+                label: qsTr("Vehicle layout switch delay")
                 visible: page.tune.autoDriving === true
                 minimum: 200; maximum: 3000; step: 50; initial: 1200; unit: " ms"
             }
@@ -573,23 +573,23 @@ ColumnLayout {
         FeelSection {
             objectName: "controller-panel-driving-feel"
             visible: page.driving
-            label: qsTr("驾驶")
-            ToggleRow { label: qsTr("分段转向"); setting: "graduatedSteering" }
+            label: qsTr("Driving")
+            ToggleRow { label: qsTr("Progressive steering"); setting: "graduatedSteering" }
             TuneList {
                 model: [
-                    {id: "steeringInitial", label: qsTr("初始转向"), min: .2, max: .6, step: .01,
+                    {id: "steeringInitial", label: qsTr("Initial steering"), min: .2, max: .6, step: .01,
                         initial: .4, scale: 100, unit: "%", showWhen: "graduatedSteering"},
-                    {id: "steeringFullMs", label: qsTr("转向加满时间"), min: 80, max: 400, step: 5,
+                    {id: "steeringFullMs", label: qsTr("Time to full steering"), min: 80, max: 400, step: 5,
                         initial: 240, unit: " ms", showWhen: "graduatedSteering"},
-                    {id: "steeringReturnMs", label: qsTr("转向回正时间"), min: 30, max: 200, step: 5,
+                    {id: "steeringReturnMs", label: qsTr("Steering return time"), min: 30, max: 200, step: 5,
                         initial: 60, unit: " ms", showWhen: "graduatedSteering"},
-                    {id: "pedalRiseMs", label: qsTr("油门／刹车上升时间"), max: 300, step: 5, initial: 0, unit: " ms"}
+                    {id: "pedalRiseMs", label: qsTr("Throttle / brake ramp time"), max: 300, step: 5, initial: 0, unit: " ms"}
                 ]
             }
-            ToggleRow { label: qsTr("驾驶时鼠标转向"); setting: "mouseSteering" }
+            ToggleRow { label: qsTr("Steer with mouse while driving"); setting: "mouseSteering" }
             TuneSlider {
                 setting: "mouseSteerGain"
-                label: qsTr("鼠标转向灵敏度")
+                label: qsTr("Mouse steering sensitivity")
                 visible: page.tune.mouseSteering === true
                 minimum: .1; maximum: 6; step: .1; initial: 1; decimals: 1; unit: "×"
             }
@@ -597,16 +597,16 @@ ColumnLayout {
 
         FeelSection {
             objectName: "controller-panel-curve"
-            label: qsTr("曲线（专家）")
+            label: qsTr("Response curve (expert)")
             VRow {
                 id: algorithmRow
-                label: qsTr("瞄准算法")
+                label: qsTr("Aim algorithm")
                 enabled: page.input !== null
                 FeelSelect {
                     label: algorithmRow.label
                     options: [
-                        {id: "physical", label: qsTr("游戏曲线补偿（推荐）")},
-                        {id: "legacy", label: qsTr("旧算法（兼容）")}
+                        {id: "physical", label: qsTr("Game curve compensation (recommended)")},
+                        {id: "legacy", label: qsTr("Legacy algorithm (compatibility)")}
                     ]
                     selected: page.physicalAim ? "physical" : "legacy"
                     onPicked: id => page.input?.selectAimAlgorithm(id === "physical")
@@ -614,28 +614,28 @@ ColumnLayout {
             }
             TuneList {
                 model: page.physicalAim ? [
-                    {id: "aimFullSpeed", label: qsTr("满杆手速"), min: .25, max: 150, step: .25, initial: 25, decimals: 1, unit: " cm/s"},
-                    {id: "gameDeadzoneX", label: qsTr("游戏横向死区"), max: .5, step: .01, initial: .18, scale: 100, unit: "%"},
-                    {id: "gameDeadzoneY", label: qsTr("游戏纵向死区"), max: .5, step: .01, initial: .18, scale: 100, unit: "%"},
-                    {id: "gameCurve", label: qsTr("游戏响应曲线"), min: 1, max: 3, step: .05, initial: 2, decimals: 2}
+                    {id: "aimFullSpeed", label: qsTr("Speed for full stick"), min: .25, max: 150, step: .25, initial: 25, decimals: 1, unit: " cm/s"},
+                    {id: "gameDeadzoneX", label: qsTr("In-game horizontal deadzone"), max: .5, step: .01, initial: .18, scale: 100, unit: "%"},
+                    {id: "gameDeadzoneY", label: qsTr("In-game vertical deadzone"), max: .5, step: .01, initial: .18, scale: 100, unit: "%"},
+                    {id: "gameCurve", label: qsTr("In-game response curve"), min: 1, max: 3, step: .05, initial: 2, decimals: 2}
                 ] : [
-                    {id: "turnSpeed", label: qsTr("满杆速度（800 DPI）"), min: 1000, max: 6000, step: 100, initial: 2400,
-                        hint: qsTr("数值越小，越容易快速推满右摇杆。")},
-                    {id: "turnBoost", label: qsTr("快速转身倍率"), min: 1, max: 6, step: .1, initial: 1, decimals: 1, unit: "×"},
-                    {id: "curve", label: qsTr("瞄准曲线"), min: .3, max: 2.5, step: .05, initial: 1, decimals: 2},
-                    {id: "inputDeadzone", label: qsTr("输入死区"), max: .1, step: .005, initial: 0, scale: 100, decimals: 1, unit: "%"},
-                    {id: "deadzone", label: qsTr("死区补偿"), max: .3, step: .01, initial: .08, scale: 100, unit: "%"},
-                    {id: "smoothing", label: qsTr("平滑时间"), max: 32, step: 1, initial: 0, unit: " ms"}
+                    {id: "turnSpeed", label: qsTr("Full stick speed (800 DPI)"), min: 1000, max: 6000, step: 100, initial: 2400,
+                        hint: qsTr("Lower values reach full right-stick deflection sooner.")},
+                    {id: "turnBoost", label: qsTr("Fast turn multiplier"), min: 1, max: 6, step: .1, initial: 1, decimals: 1, unit: "×"},
+                    {id: "curve", label: qsTr("Aim curve"), min: .3, max: 2.5, step: .05, initial: 1, decimals: 2},
+                    {id: "inputDeadzone", label: qsTr("Input deadzone"), max: .1, step: .005, initial: 0, scale: 100, decimals: 1, unit: "%"},
+                    {id: "deadzone", label: qsTr("Deadzone compensation"), max: .3, step: .01, initial: .08, scale: 100, unit: "%"},
+                    {id: "smoothing", label: qsTr("Smoothing time"), max: 32, step: 1, initial: 0, unit: " ms"}
                 ]
             }
             VRow {
                 id: fpsRow
                 visible: page.physicalAim
                 enabled: page.mouseLook
-                label: qsTr("游戏帧率")
+                label: qsTr("Game frame rate")
                 FeelSelect {
                     label: fpsRow.label
-                    options: [{id: "0", label: qsTr("自动")}, {id: "30", label: "30 FPS"}, {id: "60", label: "60 FPS"}]
+                    options: [{id: "0", label: qsTr("Auto")}, {id: "30", label: "30 FPS"}, {id: "60", label: "60 FPS"}]
                     selected: String(page.tune.aimFps ?? 0)
                     onPicked: id => page.input?.setTuning("aimFps", Number(id))
                 }
@@ -643,24 +643,24 @@ ColumnLayout {
             ToggleRow {
                 visible: !page.physicalAim
                 enabled: page.mouseLook && page.input !== null
-                label: qsTr("快速转身补偿")
+                label: qsTr("Carry excess turn")
                 setting: "carry"
             }
             ResponseGraph { visible: !page.physicalAim }
             Hint {
                 visible: !page.physicalAim
-                text: qsTr("曲线小于 1 提高低速响应；等于 1 为线性；大于 1 便于微调。")
+                text: qsTr("Below 1 increases low-speed response. At 1 the curve is linear. Above 1 allows finer adjustments.")
             }
             Hint {
                 visible: page.physicalAim
-                text: qsTr("游戏内灵敏度决定转速上限。能调的话，降低游戏死区、关闭加速、选线性曲线。改动后请重新设置 Veyra 中的游戏死区和曲线。")
+                text: qsTr("In-game sensitivity sets the top turn speed. If available, lower the deadzone, turn off acceleration and select a linear curve. Update the game deadzone and curve in Veyra afterward.")
             }
         }
 
         ControllerPanelButton {
             objectName: "controller-panel-reset-feel"
             Layout.alignment: Qt.AlignRight
-            text: qsTr("重置鼠标手感")
+            text: qsTr("Reset mouse tuning")
             enabled: page.input !== null
             ghost: true
             onClicked: page.requestReset()
@@ -672,31 +672,31 @@ ColumnLayout {
         visible: page.advanced
         spacing: 12
         ToggleRow {
-            label: qsTr("键鼠控制时降低延迟")
+            label: qsTr("Reduce latency during keyboard & mouse control")
             setting: "consoleLowLatency"
         }
         VRow {
-            label: qsTr("测输入延迟")
+            label: qsTr("Measure input latency")
             enabled: page.keyboardEnabled
-            ControllerPanelButton { text: qsTr("开始"); onClicked: page.input?.armAimTest(4) }
+            ControllerPanelButton { text: qsTr("Start"); onClicked: page.input?.armAimTest(4) }
         }
         Hint { visible: text.length > 0; text: page.input?.aimStatus ?? "" }
         Hint {
             visible: page.pad.timingReady === true
-            text: qsTr("最近 10 秒 · 按键 P50/P95 %1 ms · 鼠标 P50/P95 %2 ms · 发送间隔 P95 %3 ms · 满杆 %4%")
+            text: qsTr("Last 10 s · Keys P50/P95 %1 ms · Mouse P50/P95 %2 ms · Send interval P95 %3 ms · Full stick %4%")
                 .arg(page.pad.keyCount ? Number(page.pad.keyP50).toFixed(1) + "/" + Number(page.pad.keyP95).toFixed(1) : "—")
                 .arg(page.pad.mouseCount ? Number(page.pad.mouseP50).toFixed(1) + "/" + Number(page.pad.mouseP95).toFixed(1) : "—")
                 .arg(Number(page.pad.sendP95 ?? 0).toFixed(1)).arg(page.saturation)
         }
         VRow {
-            label: qsTr("同时转发实体手柄")
-            ControllerPanelButton { text: qsTr("方式"); trailingIcon: "right"; onClicked: page.methodRequested() }
+            label: qsTr("Also forward a controller")
+            ControllerPanelButton { text: qsTr("Method"); trailingIcon: "right"; onClicked: page.methodRequested() }
         }
         VRow {
             id: nativeXboxRow
             visible: page.xbox
-            label: qsTr("Xbox 原生键鼠（实验）")
-            hint: qsTr("向 Xbox 发送键鼠报告（仅 V1 传输引擎支持；V2 增强版或主机／游戏不接受时自动保持虚拟手柄输入）。")
+            label: qsTr("Xbox native keyboard & mouse (experimental)")
+            hint: qsTr("Send native keyboard & mouse reports to Xbox (V1 transport only; V2 Enhanced or unsupported titles automatically keep virtual gamepad input).")
             hintBelow: true
             enabled: page.input !== null
             FeelSwitch {
@@ -707,7 +707,7 @@ ColumnLayout {
         }
         VRow {
             id: unlockRow
-            label: qsTr("释放键鼠的快捷键")
+            label: qsTr("Release shortcut")
             hint: (page.input?.learning ?? -1) < 0 ? (page.input?.feedback ?? "") : ""
             hintBelow: true
             enabled: page.input !== null
@@ -736,14 +736,14 @@ ColumnLayout {
             background: Rectangle { radius: Theme.rCard; color: Theme.card; border.color: Theme.stroke2 }
             contentItem: ColumnLayout {
                 spacing: 12
-                Hint { text: qsTr("恢复当前档案的默认鼠标手感？"); color: Theme.t1; font.pixelSize: Theme.fsBody }
+                Hint { text: qsTr("Reset this profile’s mouse settings?"); color: Theme.t1; font.pixelSize: Theme.fsBody }
                 RowLayout {
                     Layout.fillWidth: true
                     Item { Layout.fillWidth: true }
-                    ControllerPanelButton { id: keepSettings; text: qsTr("取消"); onClicked: dialogs.resetConfirm.close() }
+                    ControllerPanelButton { id: keepSettings; text: qsTr("Cancel"); onClicked: dialogs.resetConfirm.close() }
                     ControllerPanelButton {
                         objectName: "controller-panel-reset-feel-confirm"
-                        text: qsTr("确定")
+                        text: qsTr("OK")
                         primary: true
                         onClicked: {
                             dialogs.resetConfirm.close()

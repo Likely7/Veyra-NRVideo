@@ -101,7 +101,7 @@ int main(){
             check(std::abs(size.first/size.second-ratio)<.00001,"forced display ratio shares preview transform");}
     }
     check(std::wstring_view(engine::ngxFailureHint(0xFFFFFFFFBAD00002ull)).find(L"驱动")!=std::wstring_view::npos,"signed NGX PlatformError reports actual driver/platform failure");
-    check(std::wstring_view(engine::ngxFailureHint(0xBAD00001)).find(L"不支持")!=std::wstring_view::npos,"NGX FeatureNotSupported has a distinct visible reason");
+    check(std::wstring_view(engine::ngxFailureHint(0xBAD00001)).find(L"Not supported")!=std::wstring_view::npos,"NGX FeatureNotSupported has a distinct visible reason");
     for(bool lowQueue:{false,true})for(bool fullscreen:{false,true})for(auto sync:{engine::DisplaySync::Tearing,engine::DisplaySync::Vsync,engine::DisplaySync::Automatic}) {
         engine::PresentationSettings s;s.enabled=lowQueue;s.fullscreen=fullscreen;s.display=sync;
         check(engine::presentationVsync(s)==(sync==engine::DisplaySync::Vsync)&&engine::presentationTearing(s)==(sync==engine::DisplaySync::Tearing),"Automatic neither waits for VSync nor tears (Present(0,0) replaces unshown frames), independently of low queue/fullscreen; only explicit Vsync waits and only explicit Tearing tears");
@@ -186,7 +186,7 @@ int main(){
         check(!engine::disableFailedBackend(recovered,engine::FailedBackend::OpticalFlow),"repeated failure cannot create an unbounded recovery loop");
         source::DolbyVisionInfo dv;dv.present=dv.baseLayer=true;dv.profile=5;dv.compatibility=1;
         check(dv.route()==source::DolbyBaseLayer::Hdr10,"DV P5 base layer is pinned to the routed HDR10 container so the RPU conversion can run");
-        check(dv.description().find(L"还没有可用的 RPU 转换参数")!=std::wstring::npos,
+        check(dv.description().find(L"no usable RPU conversion parameters")!=std::wstring::npos,
               "DV P5 does not report an RPU conversion before its parameters are actually in effect");
         dv.profile5Converted=true;
         check(dv.description().find(L"IPT-PQ-C2")!=std::wstring::npos,

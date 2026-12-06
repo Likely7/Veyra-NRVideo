@@ -319,7 +319,7 @@ int wmain(int argc, wchar_t** argv) {
         const auto& region = report["log"]["videoWindowRegionSeconds"];
         passed &= check(region["complex"].number() > 25 && region["none"].number() > 5, "video window region seconds from the log");
         passed &= check(report["log"]["gpuPriorityChanges"].number() == 1, "GPU priority change counted");
-        passed &= check(read(root / "vfr" / "SUMMARY.md").find("送显调用→可上屏") != std::string::npos, "SUMMARY.md lists the flip time");
+        passed &= check(read(root / "vfr" / "SUMMARY.md").find("Present call to displayable") != std::string::npos, "SUMMARY.md lists the flip time");
     } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
     writeVfrPackage(root / "mixed-cadence", true);
     passed &= check(analysis::analyze(root / "mixed-cadence", root / "mixed-cadence", options, error) == 0, "analyze mixed output cadence");
@@ -360,7 +360,7 @@ int wmain(int argc, wchar_t** argv) {
             passed &= check(ids.count("R21") == 0 && ids.count("R22") == 0 && ids.count("G0") == 1,
                             "healthy 60 Hz scanout allows G0 and suppresses R21/R22");
             passed &= check(read(root / "scanout-healthy" / "SUMMARY.md").find("真实上屏") != std::string::npos &&
-                            read(root / "scanout-healthy" / "report.html").find("真实上屏帧率") != std::string::npos,
+                            read(root / "scanout-healthy" / "report.html").find("True display rate") != std::string::npos,
                             "SUMMARY.md and report.html render true scanout sections");
         } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
     }

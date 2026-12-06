@@ -13,8 +13,8 @@ DialogLayer {
     objectName: "autotune-dialog"
     key: "autotune"
     glyph: "sparkles"
-    title: qsTr("自动配置")
-    sub: qsTr("实际跑几套补帧方案，按帧率、1% low、过期帧和显卡占用给出结果")
+    title: qsTr("Auto setup")
+    sub: qsTr("Runs a few frame-generation setups for real and reports frame rate, 1% low, expired frames and GPU load")
     dialogWidth: 660
 
     // ---- state ---------------------------------------------------------
@@ -51,23 +51,23 @@ DialogLayer {
     function capOk(id) { return !!(caps[id] && caps[id].available) }
     function capReason(id) { return caps[id] && caps[id].reason ? caps[id].reason : "" }
     readonly property bool nrAvailable: Support.available(veyra, "nr-enhance")
-    readonly property string nrBlockedReason: Support.reason(veyra, "nr-enhance") || qsTr("当前显卡或运行包不支持 NR 画面增强")
+    readonly property string nrBlockedReason: Support.reason(veyra, "nr-enhance") || qsTr("NR Enhancement is not supported by this GPU or package")
     readonly property bool srAvailable: Support.available(veyra, "super-resolution")
-    readonly property string srBlockedReason: Support.reason(veyra, "super-resolution") || qsTr("当前显卡或运行包不支持 AI 超分辨率")
+    readonly property string srBlockedReason: Support.reason(veyra, "super-resolution") || qsTr("AI Super Resolution is not supported by this GPU or package")
     readonly property bool sourceReady: veyra.running && veyra.hasSource && veyra.sourceKind !== "image"
     readonly property bool liveSource: ["capture", "screen", "ps5", "xbox", "moonlight", "url", "stream"].indexOf(veyra.sourceKind) >= 0
     readonly property bool hdrBlocked: !capOk("hdr") || veyra.displayHdr <= 0
-    readonly property string hdrBlockedReason: veyra.displayHdr <= 0 ? qsTr("Windows 没有为这台显示器开启 HDR，无法使用 RTX 视频 HDR")
-                                                                     : (capReason("hdr") || qsTr("当前不可用"))
+    readonly property string hdrBlockedReason: veyra.displayHdr <= 0 ? qsTr("Windows HDR is off for this monitor, so RTX Video HDR cannot be used")
+                                                                     : (capReason("hdr") || qsTr("Unavailable now"))
 
-    actions: phase === "setup" ? [{ label: qsTr("取消") }, { label: qsTr("开始测试"), primary: true, icon: "play", enabled: sourceReady && anyFg }]
-           : phase === "running" ? [{ label: qsTr("跳过这一套") }, { label: qsTr("停止测试") }]
-           : [{ label: qsTr("恢复原设置") }, { label: qsTr("关闭"), primary: true }]
+    actions: phase === "setup" ? [{ label: qsTr("Cancel") }, { label: qsTr("Start test"), primary: true, icon: "play", enabled: sourceReady && anyFg }]
+           : phase === "running" ? [{ label: qsTr("Skip this one") }, { label: qsTr("Stop test") }]
+           : [{ label: qsTr("Restore original") }, { label: qsTr("Close"), primary: true }]
     onActionTriggered: label => {
-        if (label === qsTr("开始测试")) start()
-        else if (label === qsTr("跳过这一套")) finishStep(true)
-        else if (label === qsTr("停止测试")) stop(qsTr("测试已停止，已恢复原设置"))
-        else if (label === qsTr("恢复原设置")) { restore(); dialogHost.close() }
+        if (label === qsTr("Start test")) start()
+        else if (label === qsTr("Skip this one")) finishStep(true)
+        else if (label === qsTr("Stop test")) stop(qsTr("Test stopped; your settings were restored"))
+        else if (label === qsTr("Restore original")) { restore(); dialogHost.close() }
         else dialogHost.close()
     }
     onOpened: {
@@ -98,33 +98,33 @@ DialogLayer {
         const dmlMediumSafe = !!(veyra.vfgPerfOptimized && veyra.vfgPerfOptimizedAvailable)
         const avoidCudaMedium = !!(veyra.isAdaGpu || veyra.vfgAdaMediumLocked)
         if (veyra.vfgPerfOptimizedLocked) {
-            add("vfg", 2, 2, qsTr("VFG 高 · 2X"))
-            add("vfg", 2, 3, qsTr("VFG 高 · 3X"))
-            add("vfg", 2, 4, qsTr("VFG 高 · 4X"))
-            add("vfg", 1, 2, qsTr("VFG 中 · 2X"))
-            add("vfg", 1, 3, qsTr("VFG 中 · 3X"))
-            add("vfg", 1, 4, qsTr("VFG 中 · 4X"))
+            add("vfg", 2, 2, qsTr("VFG High · 2X"))
+            add("vfg", 2, 3, qsTr("VFG High · 3X"))
+            add("vfg", 2, 4, qsTr("VFG High · 4X"))
+            add("vfg", 1, 2, qsTr("VFG Medium · 2X"))
+            add("vfg", 1, 3, qsTr("VFG Medium · 3X"))
+            add("vfg", 1, 4, qsTr("VFG Medium · 4X"))
         } else {
-            add("vfg", 2, 2, qsTr("VFG 高 · 2X"))
+            add("vfg", 2, 2, qsTr("VFG High · 2X"))
             if (avoidCudaMedium) {
-                add("vfg", 4, 3, qsTr("VFG 混合（高+低）· 3X"))
-                add("vfg", 4, 4, qsTr("VFG 混合（高+低）· 4X"))
+                add("vfg", 4, 3, qsTr("VFG Mixed (High+Low) · 3X"))
+                add("vfg", 4, 4, qsTr("VFG Mixed (High+Low) · 4X"))
                 if (dmlMediumSafe) {
-                    add("vfg", 1, 2, qsTr("VFG 中 · 2X"))
-                    add("vfg", 1, 4, qsTr("VFG 中 · 4X"))
+                    add("vfg", 1, 2, qsTr("VFG Medium · 2X"))
+                    add("vfg", 1, 4, qsTr("VFG Medium · 4X"))
                 } else {
-                    add("vfg", 0, 2, qsTr("VFG 低 · 2X"))
-                    add("vfg", 0, 4, qsTr("VFG 低 · 4X"))
+                    add("vfg", 0, 2, qsTr("VFG Low · 2X"))
+                    add("vfg", 0, 4, qsTr("VFG Low · 4X"))
                 }
             } else {
-                add("vfg", 3, 3, qsTr("VFG 混合（高+中）· 3X"))
-                add("vfg", 3, 4, qsTr("VFG 混合（高+中）· 4X"))
-                add("vfg", 1, 2, qsTr("VFG 中 · 2X"))
-                add("vfg", 1, 4, qsTr("VFG 中 · 4X"))
+                add("vfg", 3, 3, qsTr("VFG Mixed (High+Medium) · 3X"))
+                add("vfg", 3, 4, qsTr("VFG Mixed (High+Medium) · 4X"))
+                add("vfg", 1, 2, qsTr("VFG Medium · 2X"))
+                add("vfg", 1, 4, qsTr("VFG Medium · 4X"))
             }
         }
-        add("xess", -1, 2, qsTr("XeSS 补帧 · 2X"))
-        if (!capOk("vfg")) add("dlss", -1, 2, qsTr("DLSS 帧生成 · 2X"))
+        add("xess", -1, 2, qsTr("XeSS frame generation · 2X"))
+        if (!capOk("vfg")) add("dlss", -1, 2, qsTr("DLSS Frame Generation · 2X"))
         add("fsr4", -1, 2, qsTr("FSR 4 ML · 2X"))
         if (!capOk("fsr4")) add("fsr3", -1, 2, qsTr("FSR 3.1 · 2X"))
         if (!capOk("vfg") && !capOk("xess")) add("amdfrc", -1, 2, qsTr("AMD FRC · 2X"))
@@ -140,9 +140,9 @@ DialogLayer {
     function start() {
         if (!sourceReady) return
         const list = buildCandidates()
-        if (list.length === 0) { runNote = qsTr("这台电脑没有可用的补帧方式"); return }
-        backupName = qsTr("自动配置前的设置") + " " + Qt.formatDateTime(new Date(), "MMdd-hhmmss")
-        if (!veyra.savePresetAs(backupName, 31, veyra.nodeMode === 1)) { runNote = qsTr("无法先保存当前设置，测试没有开始"); backupName = ""; return }
+        if (list.length === 0) { runNote = qsTr("No frame generation method is available on this PC"); return }
+        backupName = qsTr("Settings before auto setup") + " " + Qt.formatDateTime(new Date(), "MMdd-hhmmss")
+        if (!veyra.savePresetAs(backupName, 31, veyra.nodeMode === 1)) { runNote = qsTr("Could not save your current settings first, so the test did not start"); backupName = ""; return }
         candidates = list
         results = []
         runNote = ""
@@ -213,12 +213,12 @@ DialogLayer {
         }
         const passing = all.filter(r => r.pass)
         const rec = passing.find(r => r.load <= 1) || passing.find(r => r.load <= 2) || passing[0]
-        if (rec) rec.badges.push(qsTr("推荐"))
+        if (rec) rec.badges.push(qsTr("Recommended"))
         if (passing.length > 1) {
             const fastest = passing.reduce((a, b) => b.fps > a.fps ? b : a)
-            if (fastest !== rec) fastest.badges.push(qsTr("最高帧率"))
+            if (fastest !== rec) fastest.badges.push(qsTr("Highest frame rate"))
             const lightest = passing.reduce((a, b) => (b.gpu >= 0 && b.gpu < a.gpu) ? b : a)
-            if (lightest !== rec && lightest !== fastest) lightest.badges.push(qsTr("最省显卡"))
+            if (lightest !== rec && lightest !== fastest) lightest.badges.push(qsTr("Lightest on GPU"))
         }
         results = all
         phase = "done"
@@ -244,20 +244,20 @@ DialogLayer {
         veyra.antiAliasEnabled = wantAa
         veyra.vfgAutoRegulate = false
         applyCandidate(r)
-        runNote = qsTr("已应用：%1").arg(r.name)
+        runNote = qsTr("Applied: %1").arg(r.name)
     }
     function saveResult(r) {
         applyResult(r)
-        const name = qsTr("自动配置 · %1").arg(r.name)
-        if (veyra.savePresetAs(name, 31, veyra.nodeMode === 1)) runNote = qsTr("已保存为预设：%1").arg(name)
-        else runNote = qsTr("保存失败：名称可能已存在")
+        const name = qsTr("Auto setup · %1").arg(r.name)
+        if (veyra.savePresetAs(name, 31, veyra.nodeMode === 1)) runNote = qsTr("Saved as preset: %1").arg(name)
+        else runNote = qsTr("Save failed: the name may already exist")
     }
 
     Timer {
         interval: 500; repeat: true
         running: dlg.phase === "running"
         onTriggered: {
-            if (!dlg.sourceReady) { dlg.stop(qsTr("画面停止了，测试已中止并恢复原设置")); return }
+            if (!dlg.sourceReady) { dlg.stop(qsTr("The picture stopped; the test was cancelled and your settings restored")); return }
             const now = Date.now()
             const settle = 3500
             if (now - dlg.stepStarted < settle || veyra.applying) return
@@ -286,64 +286,64 @@ DialogLayer {
         spacing: 8
         DialogNote {
             visible: !dlg.sourceReady
-            text: qsTr("请先连接采集卡或打开游戏画面/视频，再开始自动配置")
+            text: qsTr("Connect a capture card or open a game / video first, then start auto setup")
         }
         DialogNote {
             visible: dlg.sourceReady && !dlg.anyFg
-            text: qsTr("这台电脑没有可用的补帧方式")
+            text: qsTr("No frame generation method is available on this PC")
         }
-        DialogSection { text: qsTr("游戏本身的帧率") }
+        DialogSection { text: qsTr("The game’s own frame rate") }
         VSeg {
             objectName: "autotune-game"
             enabled: dlg.liveSource
             opacity: enabled ? 1 : 0.5
-            options: [{id: "2", label: qsTr("稳定 30 帧")}, {id: "3", label: qsTr("30 帧但会掉帧")},
-                      {id: "1", label: qsTr("60 帧")}, {id: "0", label: qsTr("不确定")}]
+            options: [{id: "2", label: qsTr("Steady 30 fps")}, {id: "3", label: qsTr("30 fps with drops")},
+                      {id: "1", label: qsTr("60 fps")}, {id: "0", label: qsTr("Not sure")}]
             current: String(dlg.game)
             onPicked: id => dlg.game = Number(id)
         }
         Text {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: dlg.liveSource ? qsTr("决定去除重复帧的方式：稳定 30 帧用固定 60→30，会掉帧用智能兼容，60 帧关闭，不确定用自动识别")
-                                 : qsTr("视频文件按片源帧率补帧，不需要去除重复帧")
+            text: dlg.liveSource ? qsTr("This sets duplicate-frame removal: steady 30 fps uses fixed 60→30, 30 with drops uses smart compatible, 60 fps turns it off, not sure uses automatic detection")
+                                 : qsTr("Video files are interpolated at their own frame rate; no duplicate removal needed")
             color: Theme.t2
             font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
         }
-        DialogSection { text: qsTr("想要的画质效果") }
+        DialogSection { text: qsTr("Picture effects you want") }
         DialogGroup {
             VRow {
-                label: qsTr("NR 画面增强")
-                hint: dlg.nrAvailable ? qsTr("用你现在的 NR 层设置一起测") : dlg.nrBlockedReason
+                label: qsTr("NR enhancement")
+                hint: dlg.nrAvailable ? qsTr("Tested with your current NR layers") : dlg.nrBlockedReason
                 VSwitch { objectName: "autotune-nr"; checked: dlg.wantNr && dlg.nrAvailable; enabled: dlg.nrAvailable; onToggled: on => dlg.wantNr = on }
             }
             VRow {
-                label: qsTr("RTX 视频 HDR")
-                hint: dlg.hdrBlocked ? dlg.hdrBlockedReason : qsTr("把 SDR 画面转成 HDR")
+                label: qsTr("RTX Video HDR")
+                hint: dlg.hdrBlocked ? dlg.hdrBlockedReason : qsTr("Turns an SDR picture into HDR")
                 VSwitch { objectName: "autotune-video-hdr"; checked: dlg.wantVideoHdr && !dlg.hdrBlocked; enabled: !dlg.hdrBlocked; onToggled: on => dlg.wantVideoHdr = on }
             }
             VRow {
-                label: qsTr("AI 超分辨率")
-                hint: dlg.srAvailable ? qsTr("用你现在的超分设置一起测") : dlg.srBlockedReason
+                label: qsTr("AI Super Resolution")
+                hint: dlg.srAvailable ? qsTr("Tested with your current super resolution settings") : dlg.srBlockedReason
                 VSwitch { objectName: "autotune-sr"; checked: dlg.wantSr && dlg.srAvailable; enabled: dlg.srAvailable; onToggled: on => dlg.wantSr = on }
             }
             VRow {
-                label: qsTr("抗锯齿")
-                hint: qsTr("PS5 / Xbox 主机游戏不建议开：主机自带抗锯齿，叠加会发糊，还多占显卡")
+                label: qsTr("Anti-aliasing")
+                hint: qsTr("Not recommended for PS5 / Xbox games: consoles already apply anti-aliasing, adding more blurs the picture and costs GPU time")
                 VSwitch { objectName: "autotune-aa"; checked: dlg.wantAa; onToggled: on => dlg.wantAa = on }
             }
         }
-        DialogSection { text: qsTr("测试时长") }
+        DialogSection { text: qsTr("Test length") }
         VSeg {
             objectName: "autotune-length"
-            options: [{id: "0", label: qsTr("快速（每套 8 秒）")}, {id: "1", label: qsTr("标准（每套 15 秒）")}, {id: "2", label: qsTr("深度（每套 30 秒）")}]
+            options: [{id: "0", label: qsTr("Quick (8 s each)")}, {id: "1", label: qsTr("Standard (15 s each)")}, {id: "2", label: qsTr("Thorough (30 s each)")}]
             current: String(dlg.lengthIndex)
             onPicked: id => dlg.lengthIndex = Number(id)
         }
         Text {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("将测试 %1 套方案，约 %2 分钟。测试时请保持游戏在动（不要停在菜单），结束后自动恢复你原来的设置。")
+            text: qsTr("Will test %1 setups, about %2 min. Keep the game moving during the test (not on a menu); your own settings come back automatically at the end.")
                   .arg(dlg.buildCandidates().length).arg(Math.max(1, Math.round(dlg.buildCandidates().length * (dlg.lengths[dlg.lengthIndex] + 4) / 60)))
             color: Theme.t2
             font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
@@ -359,7 +359,7 @@ DialogLayer {
         Text {
             Layout.fillWidth: true
             text: dlg.current >= 0 && dlg.current < dlg.candidates.length
-                  ? qsTr("正在测试第 %1 / %2 套：%3").arg(dlg.current + 1).arg(dlg.candidates.length).arg(dlg.candidates[dlg.current].name) : ""
+                  ? qsTr("Testing %1 of %2: %3").arg(dlg.current + 1).arg(dlg.candidates.length).arg(dlg.candidates[dlg.current].name) : ""
             color: Theme.t1
             font.family: Theme.fontUi; font.pixelSize: Theme.fsBody; font.weight: Font.DemiBold
         }
@@ -376,16 +376,16 @@ DialogLayer {
         Timer { id: progressClock; property double now: Date.now(); interval: 250; repeat: true; running: dlg.phase === "running"; onTriggered: now = Date.now() }
         Text {
             Layout.fillWidth: true
-            text: dlg.sampleStarted > 0 ? qsTr("实时：%1 fps · 1% low %2 · 显卡 %3%").arg(veyra.submitFps.toFixed(1))
+            text: dlg.sampleStarted > 0 ? qsTr("Live: %1 fps · 1% low %2 · GPU %3%").arg(veyra.submitFps.toFixed(1))
                                               .arg(veyra.submitLowFps > 0 ? veyra.submitLowFps.toFixed(1) : "—").arg(Math.round(veyra.gpuUtilization))
-                                       : qsTr("切换中，等画面稳定…")
+                                       : qsTr("Switching, waiting for the picture to settle…")
             color: Theme.t2
             font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
         }
         Text {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: qsTr("请保持游戏画面在动。“跳过这一套”只跳过当前方案；“停止测试”会恢复原设置。")
+            text: qsTr("Keep the game moving. “Skip this one” skips only the current setup; “Stop test” restores your settings.")
             color: Theme.t3
             font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
         }
@@ -396,7 +396,7 @@ DialogLayer {
         visible: dlg.phase === "done" || (dlg.phase === "running" && dlg.results.length > 0)
         Layout.fillWidth: true
         spacing: 6
-        DialogSection { text: dlg.phase === "done" ? qsTr("测试结果（已恢复原设置，点“应用”使用某一套）") : qsTr("已完成") }
+        DialogSection { text: dlg.phase === "done" ? qsTr("Results (your settings are back; press “Apply” to use one)") : qsTr("Finished") }
         DialogNote { visible: dlg.phase === "done" && dlg.runNote.length > 0; text: dlg.runNote }
         Repeater {
             model: dlg.results
@@ -409,7 +409,7 @@ DialogLayer {
                 radius: 10
                 color: Theme.card3
                 border.width: 1
-                border.color: (modelData.badges || []).indexOf(qsTr("推荐")) >= 0 ? Theme.accent : Theme.stroke
+                border.color: (modelData.badges || []).indexOf(qsTr("Recommended")) >= 0 ? Theme.accent : Theme.stroke
                 ColumnLayout {
                     id: rowBody
                     anchors.fill: parent
@@ -425,8 +425,8 @@ DialogLayer {
                         }
                         VTag {
                             visible: dlg.phase === "done"
-                            text: row.modelData.load === 0 ? qsTr("低负载") : row.modelData.load === 1 ? qsTr("中负载")
-                                  : row.modelData.load === 2 ? qsTr("高负载") : qsTr("超载（不推荐）")
+                            text: row.modelData.load === 0 ? qsTr("Low load") : row.modelData.load === 1 ? qsTr("Medium load")
+                                  : row.modelData.load === 2 ? qsTr("High load") : qsTr("Overloaded (not recommended)")
                             kind: row.modelData.load === 3 ? "warn" : row.modelData.load === 0 ? "ok" : ""
                         }
                         Repeater {
@@ -436,14 +436,14 @@ DialogLayer {
                         Item { Layout.fillWidth: true }
                         VButton {
                             visible: dlg.phase === "done" && !row.modelData.userSkipped
-                            text: qsTr("应用")
-                            primary: (row.modelData.badges || []).indexOf(qsTr("推荐")) >= 0
+                            text: qsTr("Apply")
+                            primary: (row.modelData.badges || []).indexOf(qsTr("Recommended")) >= 0
                             onClicked: dlg.applyResult(row.modelData)
                         }
                         VButton {
                             visible: dlg.phase === "done" && !row.modelData.userSkipped
                             ghost: true
-                            text: qsTr("存为预设")
+                            text: qsTr("Save as preset")
                             onClicked: dlg.saveResult(row.modelData)
                         }
                     }
@@ -451,7 +451,7 @@ DialogLayer {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         visible: row.modelData.fps !== undefined
-                        text: qsTr("平均 %1 fps（目标 %2）· 1% low %3 · 显卡 %4%")
+                        text: qsTr("Average %1 fps (target %2) · 1% low %3 · GPU %4%")
                               .arg((row.modelData.fps || 0).toFixed(1)).arg(Math.round(row.modelData.target || 0))
                               .arg(row.modelData.low1 > 0 ? row.modelData.low1.toFixed(1) : "—")
                               .arg(row.modelData.gpu >= 0 ? Math.round(row.modelData.gpu) : "—")
@@ -462,7 +462,7 @@ DialogLayer {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         visible: row.modelData.fps !== undefined
-                        text: qsTr("过期帧 %1（%2%）· 降档/跳过 %3 · 丢弃源帧 %4%")
+                        text: qsTr("Expired frames %1 (%2%) · stepped down / skipped %3 · dropped source frames %4%")
                               .arg(row.modelData.expired || 0).arg((row.modelData.expiredPct || 0).toFixed(1))
                               .arg(row.modelData.fgSkips || 0).arg((row.modelData.droppedPct || 0).toFixed(1))
                         color: Theme.t2
@@ -472,8 +472,8 @@ DialogLayer {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         visible: row.modelData.overload === true || row.modelData.userSkipped === true || row.modelData.fps === undefined
-                        text: row.modelData.overload ? qsTr("持续降档：这台电脑跑不满这一套，已提前结束")
-                              : row.modelData.userSkipped === true ? qsTr("已跳过") : qsTr("没有测到数据")
+                        text: row.modelData.overload ? qsTr("Kept stepping down: this PC cannot run this setup in full; ended early")
+                              : row.modelData.userSkipped === true ? qsTr("Skipped") : qsTr("No data measured")
                         color: Theme.warn
                         font.family: Theme.fontUi; font.pixelSize: Theme.fsSmall
                     }

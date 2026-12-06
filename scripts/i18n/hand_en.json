@@ -1,0 +1,37 @@
+{
+  "comment": "English overrides for catalog rows whose en column is still Chinese, plus the CodyKoInABox edition wording. apply_english.py reads this on every run. Keys are the Simplified Chinese source text.",
+  "overrides": [
+    {
+      "zh": "这是 CodyKoInABox 实验分支，不是官方 Veyra 发行版。",
+      "en": "Veyra - CodyKoInABox Edition (experimental). Not an official Veyra release."
+    },
+    {
+      "zh": "版本: CodyKoInABox 实验分支，不是官方 Veyra 发行版",
+      "en": "Version: Veyra - CodyKoInABox Edition (experimental), not an official Veyra release"
+    },
+    {
+      "zh": "简体中文",
+      "en": "Simplified Chinese"
+    },
+    {
+      "zh": "繁體中文",
+      "en": "Traditional Chinese"
+    },
+    {
+      "zh": "日本語",
+      "en": "Japanese"
+    },
+    {
+      "zh": "Veyra诊断_%1",
+      "en": "Veyra-diagnostics_%1"
+    },
+    {
+      "zh": "Veyra诊断_%1-%2",
+      "en": "Veyra-diagnostics_%1-%2"
+    },
+    {
+      "zh": "诊断",
+      "en": "Diagnostics"
+    }
+  ]
+}

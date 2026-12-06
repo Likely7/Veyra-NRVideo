@@ -21,14 +21,14 @@ QString QmlPlayerBridge::fgBackendName() const {
 }
 QVariantList QmlPlayerBridge::fgBackendChoices() const {
     QVariantList choices = {
-        QVariantMap{{"id","vfg"},{"label",tr("VFG（推荐 · 画质最佳）")},{"gold",true}},
-        QVariantMap{{"id","dlss"},{"label",tr("DLSS 帧生成")}},
+        QVariantMap{{"id","vfg"},{"label",tr("VFG (Recommended · Best Quality)")},{"gold",true}},
+        QVariantMap{{"id","dlss"},{"label",tr("DLSS Frame Generation")}},
         QVariantMap{{"id","fsr4"},{"label",tr("FSR 4 ML（RX 9000）")}},
-        QVariantMap{{"id","fsr3"},{"label",tr("FSR 3.1（通用 · 2X）")}},
-        QVariantMap{{"id","xess"},{"label",tr("Intel XeSS（实验）")}},
-        QVariantMap{{"id","amdfrc"},{"label",tr("AMD FRC（视频补帧 · 2X）")}},
-        QVariantMap{{"id","rife"},{"label",tr("RIFE（AI 视频补帧 · 2X / 3X）")}},
-        QVariantMap{{"id","anr"},{"label",tr("ANR FG（实验 · 画质较低）")},{"danger",true}}
+        QVariantMap{{"id","fsr3"},{"label",tr("FSR 3.1 (Universal · 2X)")}},
+        QVariantMap{{"id","xess"},{"label",tr("Intel XeSS (Experimental)")}},
+        QVariantMap{{"id","amdfrc"},{"label",tr("AMD FRC (Video FG · 2X)")}},
+        QVariantMap{{"id","rife"},{"label",tr("RIFE (AI Video FG · 2X / 3X)")}},
+        QVariantMap{{"id","anr"},{"label",tr("ANR FG (Experimental · Lower Quality)")},{"danger",true}}
     };
     const auto caps = effectCapabilities();
     for (auto& choice : choices) {
@@ -40,41 +40,41 @@ QVariantList QmlPlayerBridge::fgBackendChoices() const {
         row["disabled"] = !cap.value("available").toBool() && !downloadable;
         row["note"] = downloadable
             ? (id == QLatin1String("rife")
-                ? tr("点击自动下载 ONNX Runtime DirectML 与 RIFE 模型并启用（约 250 MB）")
-                : tr("点击从 Apex Compute 下载并启用（约 4.1 MB）"))
+                ? tr("Click to download and enable ONNX Runtime DirectML & RIFE models (~250 MB)")
+                : tr("Download from Apex Compute and enable (about 4.1 MB)"))
             : cap.value("reason");
         choice = row;
     }
     return choices;
 }
 QString QmlPlayerBridge::fgProviderText() const {
-    if(fgBackendName()==QLatin1String("anr"))return tr("实验性本地补帧（2X～6X），鬼影较多，仅作备选");
+    if(fgBackendName()==QLatin1String("anr"))return tr("Experimental local FG (2X–6X) with more ghosting — fallback option only");
     const auto& s=impl_->snapshot;
     if(fgBackendName()==QLatin1String("vfg")){
         const auto cap=effectCapabilities().value("vfg").toMap();
-        if(!vfgHardwarePossible())return tr("VFG 需要 NVIDIA RTX 30 / 40 / 50 或 AMD 显卡");
+        if(!vfgHardwarePossible())return tr("VFG requires an NVIDIA RTX 30 / 40 / 50 or AMD GPU");
         if(!cap.value("available").toBool())return cap.value("reason").toString();
         if(primaryGpuVendor()==0x1002u)
-            return tr("画质最稳的 AI 补帧（2X～8X · 支持 SDR/HDR10）；AMD 显卡固定使用性能优化版（DirectML + HLSL 特征缓存），支持高/中两档与原生光流分辨率调节");
+            return tr("Most stable AI frame generation (2X–8X · SDR/HDR10); AMD GPUs always use Perf Optimized (DirectML + HLSL feature caching) with High/Medium tiers and native flow resolution scaling");
         if(vfgPerfOptimized() && vfgPerfOptimizedAvailable())
-            return tr("画质最稳的 AI 补帧（2X～8X）；已启用性能优化版，高/中档在 3X 及以上复用特征缓存大幅提速，关闭可随时切回原版 CUDA VFG");
-        if(effectGpu().ampere)return tr("RTX 30 兼容模式 · 支持 2X～8X；建议优先 2X 高或中档");
-        return tr("画质最稳的 AI 补帧（2X～8X）；30→60 推荐「高」，3X/4X 推荐「混合」，6X～8X 显卡负载极高");
+            return tr("Most stable AI frame generation (2X–8X); Perf Optimized is ON, caching features on High/Medium for major 3X+ speedups—turn off anytime to revert to original CUDA VFG");
+        if(effectGpu().ampere)return tr("RTX 30 compatibility mode · supports 2X–8X; 2X High or Medium recommended");
+        return tr("Highest-stability AI frame generation (2X–8X); 'High' for 30→60, 'Mixed' for 3X/4X; 6X–8X is very GPU-heavy");
     }
     if(engine::fsrFrameGeneration(s.applied.frameGenerationBackend)&&s.applied.multiplier>1&&!s.fsrProviderVersion.empty())
-        return tr("实际运行：FSR %1 · 2X").arg(QString::fromStdString(s.fsrProviderVersion));
-    if(fgBackendName()==QLatin1String("rife"))return tr("通用 AI 视频补帧（2X / 3X），任意 DX12 显卡可用，画面干净但显卡开销和延迟略高");
-    if(fgBackendName()==QLatin1String("amdfrc"))return tr("AMD 驱动自带低开销 2X 视频补帧，适合轻负载流畅播放");
-    if(fgBackendName()==QLatin1String("fsr4"))return tr("AMD RX 9000 专属 ML 补帧（2X），驱动不支持时自动改用 FSR 3.1");
-    if(fgBackendName()==QLatin1String("fsr3"))return tr("FSR 3.1 通用补帧（最高 2X），N / A / I 显卡皆可用");
+        return tr("Actually running: FSR %1 · 2X").arg(QString::fromStdString(s.fsrProviderVersion));
+    if(fgBackendName()==QLatin1String("rife"))return tr("Universal AI video frame generation (2X / 3X) for any DX12 GPU; clean picture with higher GPU cost and latency");
+    if(fgBackendName()==QLatin1String("amdfrc"))return tr("Low-overhead 2X video frame generation built into AMD drivers for smooth lightweight playback");
+    if(fgBackendName()==QLatin1String("fsr4"))return tr("AMD RX 9000 exclusive ML frame generation (2X); falls back to FSR 3.1 if unsupported by driver");
+    if(fgBackendName()==QLatin1String("fsr3"))return tr("Universal FSR 3.1 frame generation (up to 2X), works on NVIDIA, AMD, and Intel GPUs");
     if(fgBackendName()==QLatin1String("xess")){
         if(s.xessIntelNative)
-            return s.xessMaxInterpolatedFrames>0?tr("Intel XeSS 原生补帧 · 最高 %1X").arg(fgMaxMultiplier()):
-                tr("Intel XeSS 原生补帧 · 播放后自动检测最高倍率");
-        return fgMaxMultiplier()<4?tr("Intel XeSS 跨卡补帧 · 当前支持 2X"):
-            tr("Intel XeSS 跨卡补帧 · 2X 原生，3X / 4X 为实验档");
+            return s.xessMaxInterpolatedFrames>0?tr("Native Intel XeSS frame generation · up to %1X").arg(fgMaxMultiplier()):
+                tr("Intel XeSS native frame generation · auto-detects max multiplier on playback");
+        return fgMaxMultiplier()<4?tr("Intel XeSS cross-vendor FG · currently supports 2X"):
+            tr("Intel XeSS cross-vendor FG · 2X native, 3X / 4X experimental");
     }
-    return tr("NVIDIA RTX 原生帧生成，支持高倍率与低延迟配合");
+    return tr("Native NVIDIA RTX frame generation with high multipliers and low-latency support");
 }
 // XeSS ceiling (SettingsWindow): 4X with the audited unlock provider, else 2X,
 // or a running session's reported interpolation count above 2X.
@@ -96,7 +96,7 @@ void QmlPlayerBridge::setFgBackendName(const QString& rawValue) {
     // Transparently alias legacy "amdvfg" callers to unified "vfg".
     const bool legacyAmdAlias = rawValue == QLatin1String("amdvfg");
     const QString value = legacyAmdAlias ? QStringLiteral("vfg") : rawValue;
-    if(value!=QLatin1String("anr")&&value!=QLatin1String("dlss")&&value!=QLatin1String("xess")&&value!=QLatin1String("fsr3")&&value!=QLatin1String("fsr4")&&value!=QLatin1String("vfg")&&value!=QLatin1String("amdfrc")&&value!=QLatin1String("rife")){emit notice(tr("未知补帧后端"),true);return;}
+    if(value!=QLatin1String("anr")&&value!=QLatin1String("dlss")&&value!=QLatin1String("xess")&&value!=QLatin1String("fsr3")&&value!=QLatin1String("fsr4")&&value!=QLatin1String("vfg")&&value!=QLatin1String("amdfrc")&&value!=QLatin1String("rife")){emit notice(tr("Unknown frame generation backend"),true);return;}
     const auto availability = effectCapabilities().value(value).toMap();
     if (availability.value("downloadable").toBool()) {
         if (value == QLatin1String("rife")) downloadRife();
@@ -116,7 +116,7 @@ void QmlPlayerBridge::setFgBackendName(const QString& rawValue) {
     if (s.frameGenerationBackend == want && !(want == engine::FrameGenerationBackend::Vfg && legacyAmdAlias && !s.vfgPerfOptimized)) return;
     if (want == engine::FrameGenerationBackend::Fsr4 && !fsr4Possible()) {
         // Keep the previous choice; the menu snaps back to it.
-        emit notice(tr("FSR 4 ML 补帧只支持 AMD RX 9000 显卡，当前显卡不能使用，已保持原来的补帧方式"), true);
+        emit notice(tr("FSR 4 ML frame generation only supports AMD RX 9000 GPUs; this GPU cannot use it, so the current frame generation is kept"), true);
         emit settingsChanged();
         return;
     }
@@ -140,9 +140,9 @@ void QmlPlayerBridge::setFgBackendName(const QString& rawValue) {
     const bool clamped = chain.fgMultiplier != beforeMultiplier;
     if(!impl_->commit(s)){
         chain.fgMultiplier = beforeMultiplier;
-        emit notice(tr("补帧后端切换未被接受，原设置保留"),true);return;
+        emit notice(tr("The frame generation backend change was not accepted; previous setting kept"),true);return;
     }
-    if (clamped) emit notice(tr("所选补帧后端的倍率已调整为 %1X").arg(chain.fgMultiplier), false);
+    if (clamped) emit notice(tr("The selected frame-generation backend adjusted the multiplier to %1X.").arg(chain.fgMultiplier), false);
     emit settingsChanged();
     emitChainChanged();
 }
@@ -193,18 +193,18 @@ int QmlPlayerBridge::vfgQuality()const{
 void QmlPlayerBridge::setVfgQuality(int value){
     if(value<0||uint32_t(value)>=engine::kVfgQualityCount)return;
     if (primaryGpuVendor() == 0x1002u && value != 1 && value != 2) {
-        emit notice(tr("AMD 显卡当前仅支持 VFG 高档与中档"), true);
+        emit notice(tr("AMD GPUs currently only support VFG High and Medium tiers"), true);
         emit settingsChanged();
         return;
     }
     auto s=settings();if(s.vfgQuality==uint32_t(value))return;
     s.vfgQuality=uint32_t(value);
-    if(!impl_->commit(s)){emit notice(tr("VFG 质量设置未被接受，原设置保留"),true);return;}
+    if(!impl_->commit(s)){emit notice(tr("VFG quality was not accepted; the previous setting was kept."),true);return;}
     emit settingsChanged();emitChainChanged();
 }
 QVariantList QmlPlayerBridge::vfgQualityChoices() const {
     const bool amdLimited = primaryGpuVendor() == 0x1002u;
-    const QString amdNote = tr("AMD 显卡当前仅支持 VFG 高档与中档");
+    const QString amdNote = tr("AMD GPUs currently only support VFG High and Medium tiers");
     auto make = [&](const char* id, const QString& label, bool enabled) {
         QVariantMap item{{"id", QString::fromLatin1(id)}, {"label", label}};
         if (!enabled) {
@@ -214,12 +214,12 @@ QVariantList QmlPlayerBridge::vfgQualityChoices() const {
         return QVariant(item);
     };
     return {
-        make("0", tr("低"), !amdLimited),
-        make("1", tr("中"), true),
-        make("2", tr("高"), true),
-        make("3", tr("高+中"), !amdLimited),
-        make("4", tr("高+低"), !amdLimited),
-        make("5", tr("中+低"), !amdLimited)
+        make("0", tr("Low"), !amdLimited),
+        make("1", tr("Medium"), true),
+        make("2", tr("High"), true),
+        make("3", tr("High+Medium"), !amdLimited),
+        make("4", tr("High+Low"), !amdLimited),
+        make("5", tr("Medium+Low"), !amdLimited)
     };
 }
 bool QmlPlayerBridge::vfgPerfOptimized() const {
@@ -234,7 +234,7 @@ void QmlPlayerBridge::setVfgPerfOptimized(bool value) {
     auto s = settings();
     if (s.vfgPerfOptimized == value) return;
     s.vfgPerfOptimized = value;
-    if (!impl_->commit(s)) { emit notice(tr("VFG 性能优化版切换未被接受，原设置保留"), true); return; }
+    if (!impl_->commit(s)) { emit notice(tr("VFG Performance Optimized toggle was not accepted; previous setting kept"), true); return; }
     impl_->prefs[QStringLiteral("vfgPerfOptimized")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "VFG perf-optimized preference not saved");
     emit settingsChanged();
@@ -256,7 +256,7 @@ void QmlPlayerBridge::setVfgFlowResolution(int value){
     if(!engine::validVfgMediumFlowResolution(r))return;
     auto s=settings();if(s.vfgFlowResolution==r)return;
     s.vfgFlowResolution=r;
-    if(!impl_->commit(s)){emit notice(tr("VFG 渲染分辨率未被接受，原设置保留"),true);return;}
+    if(!impl_->commit(s)){emit notice(tr("VFG render resolution was rejected; previous setting kept"),true);return;}
     impl_->prefs[QStringLiteral("vfgFlowResolution")]=int(r);
     if(!impl_->savePrefs())veyra::log::warn("ui-prefs","VFG flow resolution preference not saved");
     emit settingsChanged();emitChainChanged();
@@ -274,7 +274,7 @@ void QmlPlayerBridge::setVfgHighFlowResolution(int value){
     auto& resolution = amd ? s.amdVfgFlowResolution : s.vfgHighFlowResolution;
     if (resolution == r) return;
     resolution = r;
-    if(!impl_->commit(s)){emit notice(tr("VFG 高档渲染分辨率未被接受，原设置保留"),true);return;}
+    if(!impl_->commit(s)){emit notice(tr("VFG High render resolution was rejected; previous setting kept"),true);return;}
     if (!amd) {
         impl_->prefs[QStringLiteral("vfgHighFlowResolution")] = int(r);
         if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "VFG high flow resolution preference not saved");
@@ -355,7 +355,7 @@ void QmlPlayerBridge::setFlowQuality(int value) {
     auto s = settings();
     if (int(s.flow) == value) return;
     s.flow = static_cast<engine::FlowQuality>(value);
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受运动估算质量，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept the motion estimation quality; previous setting kept"), true); return; }
     emit settingsChanged();
 }
 bool QmlPlayerBridge::amdFlowHalf() const { return settings().amdFlowHalfResolution; }
@@ -363,7 +363,7 @@ void QmlPlayerBridge::setAmdFlowHalf(bool value) {
     auto s = settings();
     if (s.amdFlowHalfResolution == value) return;
     s.amdFlowHalfResolution = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 AMD 性能档，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept AMD performance mode; previous setting kept"), true); return; }
     emit settingsChanged();
 }
 bool QmlPlayerBridge::amdFlowPyramid() const { return settings().amdFlowPyramid; }
@@ -371,7 +371,7 @@ void QmlPlayerBridge::setAmdFlowPyramid(bool value) {
     auto s = settings();
     if (s.amdFlowPyramid == value) return;
     s.amdFlowPyramid = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 AMD 纹理稳流设置，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept the AMD periodic texture flow setting; previous setting kept"), true); return; }
     impl_->prefs[QStringLiteral("amdFlowPyramid")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "AMD flow pyramid preference not saved");
     emit settingsChanged();
@@ -383,7 +383,7 @@ void QmlPlayerBridge::setAmdFlowObject(bool value) {
     if (s.amdFlowObject == value) return;
     s.amdFlowObject = value;
     if (!impl_->commit(std::move(s))) {
-        emit notice(tr("引擎未接受 AMD 前景稳流设置，原设置保留"), true);
+        emit notice(tr("The engine rejected the AMD foreground stabilization setting and kept the previous value"), true);
         return;
     }
     impl_->prefs[QStringLiteral("amdFlowObject")] = value;
@@ -395,7 +395,7 @@ void QmlPlayerBridge::setEdgeAegis(bool value) {
     auto s = settings();
     if (s.fgMotionRefine == value) return;
     s.fgMotionRefine = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受边缘神盾，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept Edge Aegis; previous setting kept"), true); return; }
     impl_->prefs[QStringLiteral("edgeAegis")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "edge aegis not saved");
     emit settingsChanged();
@@ -405,7 +405,7 @@ void QmlPlayerBridge::setEdgeRepair(bool value) {
     auto s = settings();
     if (s.fgBorderGuard == value) return;
     s.fgBorderGuard = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受画面边缘修补，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept screen-edge repair; the previous setting is kept"), true); return; }
     impl_->prefs[QStringLiteral("fgBorderGuard")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "screen-edge repair not saved");
     emit settingsChanged();
@@ -415,7 +415,7 @@ void QmlPlayerBridge::setFgAntiFlicker(bool value) {
     auto s = settings();
     if (s.fgAntiFlicker == value) return;
     s.fgAntiFlicker = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受补帧防闪烁，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept Frame Generation Anti-Flicker; previous setting kept"), true); return; }
     impl_->prefs[QStringLiteral("fgAntiFlicker")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "FG anti-flicker preference not saved");
     emit settingsChanged();
@@ -425,7 +425,7 @@ void QmlPlayerBridge::setDlssgLite(bool value) {
     auto s = settings();
     if (s.dlssgLite == value) return;
     s.dlssgLite = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 DLSS 性能模式，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept the DLSS performance mode; the previous setting is kept"), true); return; }
     impl_->prefs[QStringLiteral("dlssgPerformance")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "DLSS performance mode not saved");
     emit settingsChanged();
@@ -435,7 +435,7 @@ void QmlPlayerBridge::setVfgAutoRegulate(bool value) {
     auto s = settings();
     if (s.vfgAutoRegulate == value) return;
     s.vfgAutoRegulate = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 VFG 自动调控，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept VFG auto regulation; the previous setting is kept"), true); return; }
     impl_->prefs[QStringLiteral("vfgAutoRegulate")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "VFG auto regulation not saved");
     emit settingsChanged();
@@ -448,7 +448,7 @@ void QmlPlayerBridge::setFgAdaptive(bool value) {
     auto s = settings();
     if (s.fgAdaptive == value) return;
     s.fgAdaptive = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受自适应倍率，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept the adaptive multiplier; the previous setting is kept"), true); return; }
     impl_->prefs[QStringLiteral("fgAdaptive")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "adaptive multiplier not saved");
     emit settingsChanged();
@@ -458,7 +458,7 @@ void QmlPlayerBridge::setPacingRepair(bool value) {
     auto s = settings();
     if (s.pacingRepair == value) return;
     s.pacingRepair = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受帧节奏修复，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept frame pacing repair; the previous setting is kept"), true); return; }
     impl_->prefs[QStringLiteral("pacingRepair")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "frame pacing repair not saved");
     emit settingsChanged();
@@ -470,7 +470,7 @@ void QmlPlayerBridge::setHudAllEffects(bool value) {
     const bool enableTextLock = value && !s.hudLock && !s.dynamicHud && !s.subtitleHold && s.hudProtect == engine::HudProtectMode::Off;
     if (enableTextLock) s.hudLock = true;
     s.hudAllEffects = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("无法应用 HUD 全效果剔除"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("Could not exclude the HUD from all effects."), true); return; }
     impl_->prefs[QStringLiteral("hudAllEffects")] = value;
     if (enableTextLock) impl_->prefs[QStringLiteral("hudLock")] = true;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "HUD effect scope not saved");
@@ -481,7 +481,7 @@ void QmlPlayerBridge::setHudLock(bool value) {
     auto s = settings();
     if (s.hudLock == value) return;
     s.hudLock = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受 HUD 自动锁定，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine did not accept auto HUD lock; the previous setting is kept"), true); return; }
     impl_->prefs[QStringLiteral("hudLock")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "HUD lock not saved");
     emit settingsChanged();
@@ -510,7 +510,7 @@ void QmlPlayerBridge::setSubtitleHold(bool value) {
     auto s = settings();
     if (s.subtitleHold == value) return;
     s.subtitleHold = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("字幕保护设置未生效"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("Subtitle protection could not be applied"), true); return; }
     impl_->prefs[QStringLiteral("subtitleHold")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "subtitle hold setting not saved");
     emit settingsChanged();
@@ -520,7 +520,7 @@ void QmlPlayerBridge::setDynamicHud(bool value) {
     auto s = settings();
     if (s.dynamicHud == value) return;
     s.dynamicHud = value;
-    if (!impl_->commit(std::move(s))) { emit notice(tr("动态 HUD 保护设置未生效"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The dynamic HUD protection setting could not be applied"), true); return; }
     impl_->prefs[QStringLiteral("dynamicHud")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "dynamic HUD setting not saved");
     emit settingsChanged();
@@ -530,12 +530,12 @@ bool QmlPlayerBridge::dlssgLiteAvailable() const {
     return present;
 }
 QString QmlPlayerBridge::dlssgLiteHint() const {
-    if (!dlssgLiteAvailable()) return tr("此软件包没有附带性能模式所需的 DLSS 帧生成 310.9.16 运行库");
+    if (!dlssgLiteAvailable()) return tr("This package does not include the DLSS Frame Generation 310.9.16 runtime the performance mode needs");
     const auto& s = impl_->snapshot;
-    if (s.running && s.dlssgLiteState == 3) return tr("RTX 40 的 3 倍及以上、以及 RTX 30，继续使用原版运行库：多帧解锁只适用于它。RTX 40 的 2 倍可以打开性能模式");
-    if (s.running && s.dlssgLiteState == 4) return tr("性能模式运行库未能在这张显卡上启动，已改回原版 DLSS 补帧");
-    if (s.running && s.dlssgLiteState == 1) return tr("生效中：NVIDIA DLSS 帧生成性能模式（测试版）");
-    return tr("NVIDIA 的 DLSS 补帧性能模式（测试版）：补帧更省 GPU，画质可能略降。RTX 40 仅在 2 倍时使用这份运行库，3 倍及以上仍用原版；导出仍用标准模式");
+    if (s.running && s.dlssgLiteState == 3) return tr("RTX 40 at 3x and above, and RTX 30, keep the standard runtime: the multi-frame unlock applies only to it. RTX 40 at 2x can turn performance mode on");
+    if (s.running && s.dlssgLiteState == 4) return tr("The performance-mode runtime did not start on this GPU, so standard DLSS frame generation is running");
+    if (s.running && s.dlssgLiteState == 1) return tr("Active: NVIDIA DLSS Frame Generation performance mode (beta)");
+    return tr("NVIDIA DLSS frame-generation performance mode (beta): frame generation uses less GPU and quality may drop slightly. On RTX 40 this runtime is used only at 2x; 3x and above stay on the standard runtime. Export keeps the standard mode");
 }
 int QmlPlayerBridge::contentRate() const { return int(engine::currentContentRate(settings().content)); }
 void QmlPlayerBridge::setContentRate(int value) {
@@ -544,7 +544,7 @@ void QmlPlayerBridge::setContentRate(int value) {
     auto s = settings();
     if (int(s.content) == value) return;
     s.content = static_cast<engine::ContentRate>(value);
-    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受去除重复帧设置，原设置保留"), true); return; }
+    if (!impl_->commit(std::move(s))) { emit notice(tr("The engine rejected the duplicate-removal setting. The previous setting was kept."), true); return; }
     // Shared cadence stays in shell preferences and can be included in presets.
     impl_->prefs[QStringLiteral("contentRate")] = value;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "content cadence not saved");
@@ -602,11 +602,11 @@ QString QmlPlayerBridge::vrrSummary() const { return vrrSummaryText(impl_->vrrSt
 // The 信号 card's short form of vrrHintText.
 QString QmlPlayerBridge::vrrSummaryText(int level) const {
     switch (level) {
-    case 0: return tr("无法检测");
-    case 1: return tr("不支持");
-    case 2: return tr("当前不可用");
-    case 3: return impl_->presentation.variableRefresh && impl_->snapshot.running ? tr("已请求") : tr("可用");
-    default: return tr("生效中");
+    case 0: return tr("Cannot detect");
+    case 1: return tr("Not supported");
+    case 2: return tr("Unavailable now");
+    case 3: return impl_->presentation.variableRefresh && impl_->snapshot.running ? tr("Requested") : tr("Available");
+    default: return tr("Active");
     }
 }
 QString QmlPlayerBridge::vrrHintText(int level) const {
@@ -614,14 +614,14 @@ QString QmlPlayerBridge::vrrHintText(int level) const {
     // can do VRR even if the driver setting is still off.
     const bool on = impl_->presentation.variableRefresh, running = impl_->snapshot.running;
     switch (level) {
-    case 0: return tr("无法检测屏幕是否支持（目前只支持 NVIDIA 和 AMD 显卡）");
-    case 1: return tr("当前屏幕不支持可变刷新");
-    case 2: return tr("屏幕支持可变刷新，但当前显示模式不可用；请检查连接、刷新率及驱动设置");
+    case 0: return tr("Cannot detect whether the display supports it (NVIDIA and AMD GPUs only for now)");
+    case 1: return tr("This display does not support variable refresh");
+    case 2: return tr("The display supports VRR, but it is unavailable in the current display mode. Check the connection, refresh rate and driver settings.");
     case 3:
-        if (!on) return tr("屏幕跟着画面刷新：不撕裂，也几乎不用等刷新");
-        return running ? tr("已请求可变刷新，驱动尚未确认生效（AMD 驱动不报告是否生效，可看显示器菜单中的刷新率）；可检查窗口/全屏 G-SYNC 或 FreeSync 设置，当前状态不代表驱动已关闭")
-                       : tr("已开启，将在播放时请求可变刷新；是否生效以驱动报告为准");
-    default: return on ? tr("生效中：屏幕跟着画面刷新") : tr("屏幕正处于可变刷新（驱动已开启）");
+        if (!on) return tr("The display refreshes when each frame arrives: no tearing and almost no waiting");
+        return running ? tr("VRR presentation requested; the driver has not confirmed activation (AMD drivers do not report it; check the refresh rate in the monitor's menu). Check windowed/fullscreen G-SYNC or FreeSync settings. This does not mean the driver setting is off.")
+                       : tr("Enabled. VRR will be requested during playback; activation is confirmed by the driver.");
+    default: return on ? tr("Active: the display refreshes with each frame") : tr("The display is in variable refresh (enabled by the driver)");
     }
 }
 QString QmlPlayerBridge::fgDisplayHint() const { return impl_->fgDisplayHint; }
@@ -630,7 +630,7 @@ QString QmlPlayerBridge::fgEffectiveDetail() const { return impl_->fgEffectiveDe
 bool QmlPlayerBridge::fgOverBudget() const {
     const auto& s = impl_->snapshot;
     return s.running && !s.image && s.applied.multiplier > 1 &&
-        (impl_->history.fgScheduleLimited(s) || impl_->runAction == tr("性能不足"));
+        (impl_->history.fgScheduleLimited(s) || impl_->runAction == tr("Not enough performance"));
 }
 bool QmlPlayerBridge::vfgAdaMediumLocked() const {
     return impl_->engine.vfgAdaFaultLockActive();
@@ -644,8 +644,8 @@ bool QmlPlayerBridge::clearVfgAdaMediumLock() {
     emit effectCapabilitiesChanged();
     emit fgChoicesChanged();
     emit notice(removed
-        ? tr("已清除 RTX 40（Ada）VFG 中档故障锁记录；如需再次测试中档，建议先更新驱动或重启显卡设备")
-        : tr("当前没有 VFG 中档故障锁记录"), false);
+        ? tr("Cleared the RTX 40 (Ada) VFG Medium fault lock record; before testing Medium again, consider updating the driver or restarting the GPU device")
+        : tr("No VFG Medium fault lock record currently exists"), false);
     return removed;
 }
 QString QmlPlayerBridge::fgDowngradeLabel() const {
@@ -656,50 +656,50 @@ QString QmlPlayerBridge::fgDowngradeLabel() const {
         (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && primaryGpuVendor() == 0x1002u)) {
         const bool amdMedium = s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg && s.vfgQuality == 1u;
         if (amdMedium) {
-            if (s.vfgFlowResolution > 540) return tr("一键降档：VFG 渲染分辨率降至 540p");
+            if (s.vfgFlowResolution > 540) return tr("One-click step-down: Lower VFG render resolution to 540p");
             if (mult > 2) {
                 const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
-                return tr("一键降档：补帧 %1X → %2X").arg(mult).arg(next);
+                return tr("Quick Step Down: FG %1X → %2X").arg(mult).arg(next);
             }
         } else {
             const uint32_t flowRes = s.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg
                 ? s.amdVfgFlowResolution : s.vfgHighFlowResolution;
-            if (flowRes > 480) return tr("一键降档：VFG 渲染分辨率降至 480p");
-            if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) return tr("一键降档：VFG 高 → 中");
+            if (flowRes > 480) return tr("Quick step-down: Lower VFG render resolution to 480p");
+            if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) return tr("Quick Step Down: VFG High → Medium");
             if (mult > 2) {
                 const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
-                return tr("一键降档：补帧 %1X → %2X").arg(mult).arg(next);
+                return tr("Quick Step Down: FG %1X → %2X").arg(mult).arg(next);
             }
-            if (flowRes > 384) return tr("一键降档：VFG 渲染分辨率降至 384p");
+            if (flowRes > 384) return tr("Quick step-down: Lower VFG render resolution to 384p");
         }
     } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
         const bool dmlMedSafe = vfgPerfOptimized() && vfgPerfOptimizedAvailable();
         const bool skipMedium = !dmlMedSafe && (isAdaGpu() || vfgAdaMediumLocked());
         if (s.vfgQuality == 2) {
-            if (mult > 2) return tr("一键降档：VFG 高 → 混合");
-            return skipMedium ? tr("一键降档：VFG 高 → 低") : tr("一键降档：VFG 高 → 中");
+            if (mult > 2) return tr("Quick Step Down: VFG High → Mixed");
+            return skipMedium ? tr("Quick Step Down: VFG High → Low") : tr("Quick Step Down: VFG High → Medium");
         }
         if (mult > 2) {
             const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
-            return tr("一键降档：补帧 %1X → %2X").arg(mult).arg(next);
+            return tr("Quick Step Down: FG %1X → %2X").arg(mult).arg(next);
         }
-        if (s.vfgQuality != 0) return tr("一键降档：VFG 降至低档");
+        if (s.vfgQuality != 0) return tr("Quick Step Down: VFG → Low");
     } else if (mult > 2) {
         const int next = mult > 4 ? 4 : mult - 1;
-        return tr("一键降档：补帧 %1X → %2X").arg(mult).arg(next);
+        return tr("Quick Step Down: FG %1X → %2X").arg(mult).arg(next);
     } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Dlss && dlssgLiteAvailable() && !s.dlssgLite) {
-        return tr("一键省载：开启 DLSS 性能模式");
+        return tr("Quick Reduce: Enable DLSS Performance");
     }
     if (nrAnyEnabled() && s.nrReuse == engine::NrReuseMode::Off) {
-        return tr("一键省载：开启 NR 隔帧复用");
+        return tr("Quick Reduce: Enable NR Frame Reuse");
     }
-    return tr("一键保流畅：关闭补帧");
+    return tr("Quick Fix: Turn Off Frame Gen");
 }
 bool QmlPlayerBridge::applyFgDowngrade() {
     if (!fgOverBudget()) return false;
     auto finish = [&]() {
         impl_->history.clearFgScheduleLimited();
-        if (impl_->runAction == tr("性能不足")) impl_->runAction.clear();
+        if (impl_->runAction == tr("Not enough performance")) impl_->runAction.clear();
         emit perfChanged();
         return true;
     };
@@ -711,13 +711,13 @@ bool QmlPlayerBridge::applyFgDowngrade() {
         if (amdMedium) {
             if (s.vfgFlowResolution > 540) {
                 setVfgFlowResolution(540);
-                emit notice(tr("已将 VFG 渲染分辨率降至 540p 以保流畅"), false);
+                emit notice(tr("Lowered VFG render resolution to 540p to keep playback smooth"), false);
                 return finish();
             }
             if (mult > 2) {
                 const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
                 setFgMultiplier(next);
-                emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
+                emit notice(tr("Lowered frame generation to %1X for smooth playback").arg(next), false);
                 return finish();
             }
         } else {
@@ -725,23 +725,23 @@ bool QmlPlayerBridge::applyFgDowngrade() {
                 ? s.amdVfgFlowResolution : s.vfgHighFlowResolution;
             if (flowRes > 480) {
                 setVfgHighFlowResolution(480);
-                emit notice(tr("已将 VFG 渲染分辨率降至 480p 以保流畅"), false);
+                emit notice(tr("Lowered VFG render resolution to 480p for smoother playback"), false);
                 return finish();
             }
             if (s.frameGenerationBackend == engine::FrameGenerationBackend::Vfg) {
                 setVfgQuality(1);
-                emit notice(tr("已将 VFG 降为中档以保流畅"), false);
+                emit notice(tr("Switched VFG to Medium for smooth playback"), false);
                 return finish();
             }
             if (mult > 2) {
                 const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
                 setFgMultiplier(next);
-                emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
+                emit notice(tr("Lowered frame generation to %1X for smooth playback").arg(next), false);
                 return finish();
             }
             if (flowRes > 384) {
                 setVfgHighFlowResolution(384);
-                emit notice(tr("已将 VFG 渲染分辨率降至 384p 以保流畅"), false);
+                emit notice(tr("Lowered VFG render resolution to 384p for smoother playback"), false);
                 return finish();
             }
         }
@@ -751,44 +751,44 @@ bool QmlPlayerBridge::applyFgDowngrade() {
         if (s.vfgQuality == 2) {
             if (mult > 2) {
                 setVfgQuality(4);
-                emit notice(tr("已将 VFG 降为混合档以保流畅"), false);
+                emit notice(tr("Switched VFG to Mixed for smooth playback"), false);
             } else if (skipMedium) {
                 setVfgQuality(0);
-                emit notice(tr("已将 VFG 降为低档以保流畅"), false);
+                emit notice(tr("Switched VFG to Low for smooth playback"), false);
             } else {
                 setVfgQuality(1);
-                emit notice(tr("已将 VFG 降为中档以保流畅"), false);
+                emit notice(tr("Switched VFG to Medium for smooth playback"), false);
             }
             return finish();
         }
         if (mult > 2) {
             const int next = mult > 6 ? 6 : mult > 4 ? 4 : mult - 1;
             setFgMultiplier(next);
-            emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
+            emit notice(tr("Lowered frame generation to %1X for smooth playback").arg(next), false);
             return finish();
         }
         if (s.vfgQuality != 0) {
             setVfgQuality(0);
-            emit notice(tr("已将 VFG 降为低档以保流畅"), false);
+            emit notice(tr("Switched VFG to Low for smooth playback"), false);
             return finish();
         }
     } else if (mult > 2) {
         const int next = mult > 4 ? 4 : mult - 1;
         setFgMultiplier(next);
-        emit notice(tr("已将补帧倍率降至 %1X 以保流畅").arg(next), false);
+        emit notice(tr("Lowered frame generation to %1X for smooth playback").arg(next), false);
         return finish();
     } else if (s.frameGenerationBackend == engine::FrameGenerationBackend::Dlss && dlssgLiteAvailable() && !s.dlssgLite) {
         setDlssgLite(true);
-        emit notice(tr("已开启 DLSS 性能模式以降低显卡负载"), false);
+        emit notice(tr("Enabled DLSS Performance mode to reduce GPU load"), false);
         return finish();
     }
     if (nrAnyEnabled() && s.nrReuse == engine::NrReuseMode::Off) {
         setNrReuseMode(1);
-        emit notice(tr("已开启 NR 隔帧复用（自动）以降低显卡负载"), false);
+        emit notice(tr("Enabled automatic NR frame reuse to reduce GPU load"), false);
         return finish();
     }
     setFgEnabled(false);
-    emit notice(tr("已关闭补帧以优先保证源帧流畅"), false);
+    emit notice(tr("Frame generation turned off to keep source frames smooth"), false);
     return finish();
 }
 int QmlPlayerBridge::outputRateMode() const { return int(impl_->presentation.outputRate); }
@@ -799,7 +799,7 @@ void QmlPlayerBridge::setOutputRateMode(int value) {
 }
 double QmlPlayerBridge::outputCustomFps() const { return impl_->presentation.customFps; }
 void QmlPlayerBridge::setOutputCustomFps(double value) {
-    if (!std::isfinite(value) || value < 1.0 || value > 1000.0) { emit notice(tr("输出上限需在 1–1000 fps 之间"), true); return; }
+    if (!std::isfinite(value) || value < 1.0 || value > 1000.0) { emit notice(tr("The output cap must be between 1 and 1000 fps"), true); return; }
     if (std::abs(impl_->presentation.customFps - value) < 1e-6) return;
     impl_->presentation.customFps = value;
     applyPresentation();

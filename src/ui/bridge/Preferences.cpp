@@ -35,10 +35,10 @@ void QmlPlayerBridge::setDefaultPage(const QString& value) {
 }
 QString QmlPlayerBridge::defaultPageLabel() const {
     const QString page = defaultPage();
-    if (page == QLatin1String("min")) return tr("极简模式");
-    if (page == QLatin1String("pro")) return tr("专业模式");
-    if (page == QLatin1String("last")) return tr("上次");
-    return tr("首页");
+    if (page == QLatin1String("min")) return tr("Minimal mode");
+    if (page == QLatin1String("pro")) return tr("Pro mode");
+    if (page == QLatin1String("last")) return tr("Last");
+    return tr("Home");
 }
 
 QString QmlPlayerBridge::initialPage() const {
@@ -104,11 +104,11 @@ QVariantList QmlPlayerBridge::readComponentList() const {
         {"loaded",rifeInstalled},{"experimental",true}};
     const auto vfgDirectory=pipeline::VfgBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
     const bool vfgAvailable=pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
-    out<<QVariantMap{{"name",QStringLiteral("VFG (CUDA 原版)")},{"detail",QString::fromStdWString(vfgDirectory)},
+    out<<QVariantMap{{"name",QStringLiteral("VFG (Original CUDA)")},{"detail",QString::fromStdWString(vfgDirectory)},
         {"loaded",vfgAvailable},{"experimental",true}};
     const auto amdVfgDirectory=pipeline::VfgAmdDmlBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
     const bool amdVfgAvailable=pipeline::VfgAmdDmlBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
-    out<<QVariantMap{{"name",QStringLiteral("VFG (性能优化版 · DirectML)")},{"detail",QString::fromStdWString(amdVfgDirectory)},
+    out<<QVariantMap{{"name",QStringLiteral("VFG (Performance Optimized · DirectML)")},{"detail",QString::fromStdWString(amdVfgDirectory)},
         {"loaded",amdVfgAvailable},{"experimental",true}};
     const auto manifest = runtime::localRuntimeDirectory() / L"release-runtime-manifest.json";
     QFile file(QString::fromWCharArray(manifest.c_str()));
@@ -148,13 +148,13 @@ QVariantList QmlPlayerBridge::readComponentList() const {
 void QmlPlayerBridge::openProjectPage() {
     // 关于 → 交流群: the group QR codes are kept current in the project README.
     if (!QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/Likely7/Veyra-NRVideo#readme"))))
-        emit notice(tr("无法打开浏览器"), true);
+        emit notice(tr("Could not open the browser"), true);
 }
 
 void QmlPlayerBridge::copyDiagnostics() {
     if (auto* clipboard = QGuiApplication::clipboard()) {
         clipboard->setText(diagnosticsReport());
-        emit notice(tr("诊断信息已复制"), false);
+        emit notice(tr("Diagnostics copied"), false);
     }
 }
 
@@ -176,9 +176,9 @@ void QmlPlayerBridge::setLaunchAtLogin(bool enabled) {
     const auto status = login_startup::setEnabled(HKEY_CURRENT_USER, loginStartupExecutable(), enabled);
     veyra::log::info("ui-startup", std::format("launch at login={} status={}", enabled, status));
     if (status == ERROR_ALREADY_EXISTS)
-        emit notice(tr("Veyra 启动项已指向其他位置。请先移除原来的启动项。"), true);
+        emit notice(tr("The Veyra startup entry already points to a different location. Remove the existing entry first."), true);
     else if (status != ERROR_SUCCESS)
-        emit notice(tr("没能更改 Windows 启动项（错误 %1）").arg(status), true);
+        emit notice(tr("Could not change the Windows startup entry (error %1)").arg(status), true);
     emit launchAtLoginChanged();
 }
 // GPU priority (2.2.3 stabilisation). "Auto" (and an unset profile): High in a window, Realtime
@@ -204,38 +204,38 @@ QString QmlPlayerBridge::gpuPriorityStatus() const {
     const auto status=gfx::gpuPriorityStatus();
     const auto mode=impl_->prefString("gpuPriority");
     const bool automatic=mode.isEmpty()||mode==QLatin1String("auto");
-    const auto name=[](int priority){return priority==5?tr("实时"):priority==4?tr("高"):tr("普通");};
-    if(status.state==gfx::GpuPriorityState::Pending)return automatic?tr("自动（窗口高 · 全屏实时），创建显卡会话后生效"):tr("创建显卡会话后生效");
-    if(status.state==gfx::GpuPriorityState::Unavailable)return tr("系统不支持调整 GPU 优先级");
-    if(status.state==gfx::GpuPriorityState::Rejected)return tr("系统未接受设置，当前：%1").arg(status.actual<0?tr("未知"):name(status.actual));
-    const QString actualText=status.actual<0?tr("未知"):name(status.actual);
-    if(status.computeCapped)return tr("已生效：%1（AMD 计算兼容）").arg(actualText);
+    const auto name=[](int priority){return priority==5?tr("Realtime"):priority==4?tr("High"):tr("Normal");};
+    if(status.state==gfx::GpuPriorityState::Pending)return automatic?tr("Auto (High in a window · Realtime in fullscreen); applies once the GPU session is created"):tr("Applies when a GPU session is created");
+    if(status.state==gfx::GpuPriorityState::Unavailable)return tr("GPU priority adjustment is unavailable");
+    if(status.state==gfx::GpuPriorityState::Rejected)return tr("Setting was not accepted; current: %1").arg(status.actual<0?tr("Unknown"):name(status.actual));
+    const QString actualText=status.actual<0?tr("Unknown"):name(status.actual);
+    if(status.computeCapped)return tr("Active: %1 (AMD compute compatibility)").arg(actualText);
     if(status.coRunningCapped){
         const auto obsRaw=impl_->prefString("obsCompat").toStdString();
         const auto obsLegacy=impl_->prefs.value(QStringLiteral("obsGameCapture"));
         const auto obsMode=obsCompatibilityMode(obsRaw,obsLegacy.isValid()?std::optional(obsLegacy.toBool()):std::nullopt);
         const bool obsPriorityCapped=obsMode==ObsCompatibility::On||(obsCompatibilityEnabled(obsMode,impl_->obsRunning)&&automatic);
-        if(impl_->liveCompanionCap&&obsPriorityCapped)return tr("已生效：%1（OBS 兼容 · 抖音直播伴侣）").arg(actualText);
-        if(obsPriorityCapped)return tr("已生效：%1（OBS 兼容）").arg(actualText);
-        if(impl_->liveCompanionCap)return tr("已生效：%1（抖音直播伴侣）").arg(actualText);
-        return tr("已生效：%1（外部程序兼容限制）").arg(actualText);
+        if(impl_->liveCompanionCap&&obsPriorityCapped)return tr("Active: %1 (OBS compatibility · Douyin Live Companion)").arg(actualText);
+        if(obsPriorityCapped)return tr("Active: %1 (OBS compatibility)").arg(actualText);
+        if(impl_->liveCompanionCap)return tr("Active: %1 (Douyin Live Companion)").arg(actualText);
+        return tr("Active: %1 (external app compatibility cap)").arg(actualText);
     }
     if(status.overloadCapped&&status.actual>=0&&status.actual<5){
-        const QString reason=status.overloadReason==gfx::GpuPriorityHoldReason::ScanoutWait?tr("上屏等待偏高")
-            :status.overloadReason==gfx::GpuPriorityHoldReason::DwmComposition?tr("检测到系统合成")
-            :tr("显卡持续满载");
-        return tr("自动 · 当前全屏（%1，%2）").arg(actualText,reason);
+        const QString reason=status.overloadReason==gfx::GpuPriorityHoldReason::ScanoutWait?tr("high scanout wait")
+            :status.overloadReason==gfx::GpuPriorityHoldReason::DwmComposition?tr("DWM composition active")
+            :tr("sustained GPU overload");
+        return tr("Auto · Fullscreen (%1, %2)").arg(actualText,reason);
     }
     if(automatic&&impl_->presentation.fullscreen&&status.autoHeld){
-        const QString reason=status.autoHoldReason==gfx::GpuPriorityHoldReason::DwmComposition?tr("检测到系统合成")
-            :status.autoHoldReason==gfx::GpuPriorityHoldReason::WindowOccluded?tr("窗口被遮挡")
-            :status.autoHoldReason==gfx::GpuPriorityHoldReason::ScanoutWait?tr("上屏等待偏高")
-            :tr("等待确认直出全屏");
-        return tr("自动 · 当前全屏（%1，%2）").arg(actualText,reason);
+        const QString reason=status.autoHoldReason==gfx::GpuPriorityHoldReason::DwmComposition?tr("DWM composition active")
+            :status.autoHoldReason==gfx::GpuPriorityHoldReason::WindowOccluded?tr("window occluded")
+            :status.autoHoldReason==gfx::GpuPriorityHoldReason::ScanoutWait?tr("high scanout wait")
+            :tr("verifying direct fullscreen");
+        return tr("Auto · Fullscreen (%1, %2)").arg(actualText,reason);
     }
-    if(automatic&&impl_->presentation.fullscreen)return tr("自动 · 当前全屏（%1）").arg(actualText);
-    if(automatic)return tr("自动 · 当前窗口（%1，窗口模式）").arg(actualText);
-    return tr("已生效：%1").arg(actualText);
+    if(automatic&&impl_->presentation.fullscreen)return tr("Auto · Fullscreen (%1)").arg(actualText);
+    if(automatic)return tr("Auto · Windowed (%1, windowed mode)").arg(actualText);
+    return tr("Active: %1").arg(actualText);
 }
 bool QmlPlayerBridge::enhancementPrewarmAvailable() const {
     // PreviewGpuSession::prepare refuses RTX 30/40 (patched FG sessions keep the
@@ -367,7 +367,7 @@ bool QmlPlayerBridge::placeFullscreenWindow(QObject* object, const QString& disp
 
 bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     if(key==QLatin1String("blackmagicNativeCapture")){
-        if(captureQueryBusy()){emit notice(tr("请等待采集设备查询完成后再切换接口"),true);return false;}
+        if(captureQueryBusy()){emit notice(tr("Wait for device discovery to finish before switching interfaces."),true);return false;}
         if(captureBlackmagicDevice())impl_->prefs[source::decklink::isPath(impl_->captureDevice)?"blackmagicNativeLastDevice":"blackmagicDirectShowLastDevice"]=utf8Of(impl_->captureDevice);
     }
     static const QHash<QString, std::pair<int, int>> ranges{
@@ -430,7 +430,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         stored = view;
     } else if (key == QLatin1String("screenshotDir")) {
         const QString dir = value.toString();
-        if (!dir.isEmpty() && !QFileInfo(dir).isDir()) { emit notice(tr("截图目录不存在：%1").arg(dir), true); return false; }
+        if (!dir.isEmpty() && !QFileInfo(dir).isDir()) { emit notice(tr("Screenshot folder does not exist: %1").arg(dir), true); return false; }
         stored = dir;
     } else if (key == QLatin1String("hdrScreenshotMode")) {
         const QString mode = value.toString();
@@ -438,7 +438,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         stored = mode;
     } else if (key == QLatin1String("recordDir")) {
         const QString dir = value.toString();
-        if (!dir.isEmpty() && !QFileInfo(dir).isDir()) { emit notice(tr("录制目录不存在：%1").arg(dir), true); return false; }
+        if (!dir.isEmpty() && !QFileInfo(dir).isDir()) { emit notice(tr("The recording folder does not exist: %1").arg(dir), true); return false; }
         stored = dir;
     } else if (key == QLatin1String("audioDevice")) {
         stored = value.toString();
@@ -539,7 +539,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     impl_->prefs[key] = stored;
     if (!impl_->savePrefs()) {
         impl_->prefs = previous;
-        emit notice(tr("偏好保存失败，已保留原设置"), true);
+        emit notice(tr("Could not save preferences; previous settings kept"), true);
         return false;
     }
     veyra::log::info("ui-prefs", std::format("{}={}", key.toStdString(), stored.toString().toStdString()));
@@ -619,9 +619,9 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     else if (key == QLatin1String("blackmagicNativeCapture")) { if(impl_->captureListed)refreshCaptureDevices();emit captureChanged(); }
     else if (key == QLatin1String("language")) {
         const QString code = i18n::resolve(impl_->prefString("language"));
-        if (!i18n::apply(code)) emit notice(tr("这个语言的翻译没有找到，界面保持简体中文"), true);
+        if (!i18n::apply(code)) emit notice(tr("No translation found for this language; the interface stays in Simplified Chinese"), true);
         gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
-        gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
+        gameSub_->setSourceLabels(tr("Radio:") + QChar(0x00a0), tr("Podcast:") + QChar(0x00a0));
         if (gameSubEnabled()) drawSubtitleOverlay();
         if (impl_->qmlEngine) {
             impl_->qmlEngine->setUiLanguage(i18n::current());
@@ -696,7 +696,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
                     emitChainChanged(); emit settingsChanged();
                 } else veyra::log::warn("effect-availability", "compute gpu refit not accepted; chain unchanged");
                 if (!disabled.isEmpty()) {
-                    const auto message = tr("已关闭当前硬件或包不支持的效果，参数仍保留：") + disabled.join("; ");
+                    const auto message = tr("Unavailable effects have been disabled; their parameters are preserved: ") + disabled.join("; ");
                     veyra::log::warn("effect-availability", message.toStdString());
                     emit notice(message, false);
                 }
@@ -706,22 +706,22 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
             // there, the plain switch elsewhere (the NVIDIA choice is kept).
             if (engine::syncNvidiaLowLatencyQueue(impl_->presentation, nvidiaLowLatencyAvailable())) applyPresentation();
             if (impl_->snapshot.running)
-                emit notice(impl_->computeLuid ? tr("运算显卡已切换为「%1」，重新打开视频后生效").arg(impl_->computeGpuName)
-                                               : tr("运算显卡已恢复默认（性能最强的显卡），重新打开视频后生效"), false);
+                emit notice(impl_->computeLuid ? tr("Compute GPU switched to \"%1\"; it applies after reopening the video").arg(impl_->computeGpuName)
+                                               : tr("Compute GPU back to the default (the most powerful GPU); it applies after reopening the video"), false);
         }
     }
 }
 QVariantList QmlPlayerBridge::gpuMonitorChoices() const {
     QVariantList out;
-    out << QVariantMap{{"id", QString()}, {"label", tr("自动（独立显卡）")}};
+    out << QVariantMap{{"id", QString()}, {"label", tr("Auto (discrete GPU)")}};
     for (const auto& a : impl_->gpuAdapters) out << QVariantMap{{"id", a.id}, {"label", a.name}};
     return out;
 }
 QString QmlPlayerBridge::gpuMonitorName() const { return impl_->gpuMonitorName; }
 QString QmlPlayerBridge::computeGpuHint() const {
-    if (!impl_->prefBool("computeOnMonitorGpu", false)) return tr("关闭时增强、补帧和导出用性能最强的显卡");
-    if (impl_->computeLuid) return tr("增强、补帧和导出都在「%1」上运行；切换后重新打开视频生效").arg(impl_->computeGpuName);
-    return tr("上面选“自动”时仍用性能最强的显卡；选一块显卡后它也负责运算");
+    if (!impl_->prefBool("computeOnMonitorGpu", false)) return tr("When off, enhancement, frame generation and export use the most powerful GPU");
+    if (impl_->computeLuid) return tr("Enhancement, frame generation and export run on \"%1\"; reopen the video after switching").arg(impl_->computeGpuName);
+    return tr("With \"Auto\" above, the most powerful GPU is still used; pick a GPU above to compute on it too");
 }
 QString QmlPlayerBridge::uiLanguage() const { return i18n::current(); }
 void QmlPlayerBridge::setQmlEngine(QQmlEngine* engine) {
@@ -730,30 +730,30 @@ void QmlPlayerBridge::setQmlEngine(QQmlEngine* engine) {
 }
 QVariantList QmlPlayerBridge::audioDevices() const {
     QVariantList out;
-    out << QVariantMap{{"id", QString()}, {"label", tr("跟随系统默认")}, {"isDefault", false}};
+    out << QVariantMap{{"id", QString()}, {"label", tr("Follow the system default")}, {"isDefault", false}};
     const QString chosen = impl_->prefString("audioDevice");
     bool listed = chosen.isEmpty();
     for (const auto& e : impl_->audioEndpoints) {
         const QString id = QString::fromStdWString(e.id);
         listed = listed || id == chosen;
-        out << QVariantMap{{"id", id}, {"label", QString::fromStdWString(e.name) + (e.isDefault ? tr(" · 当前默认") : QString())},
+        out << QVariantMap{{"id", id}, {"label", QString::fromStdWString(e.name) + (e.isDefault ? tr(" · current default") : QString())},
                            {"isDefault", e.isDefault}};
     }
     // A saved device that is unplugged stays visible, marked, instead of vanishing.
-    if (!listed) out << QVariantMap{{"id", chosen}, {"label", tr("已保存的设备（未连接）")}, {"isDefault", false}, {"missing", true}};
+    if (!listed) out << QVariantMap{{"id", chosen}, {"label", tr("Saved device (not connected)")}, {"isDefault", false}, {"missing", true}};
     return out;
 }
 QString QmlPlayerBridge::audioOutputStatus() const {
     const auto bitstream = impl_->engine.hdmiBitstream().state();
     if (bitstream.status == sink::HdmiBitstreamStatus::Active) {
-        const auto format = tr("%1 码流直通").arg(QString::fromLatin1(sink::bitstreamKindName(bitstream.codec)));
+        const auto format = tr("%1 passthrough").arg(QString::fromLatin1(sink::bitstreamKindName(bitstream.codec)));
         return bitstream.endpoint.empty() ? format : QString::fromStdWString(bitstream.endpoint) + " · " + format;
     }
     const auto& a = impl_->audioActive;
-    if (!a.valid) return tr("尚未打开音频输出");
-    QString text = QString::fromStdWString(a.name.empty() ? L"(未命名设备)" : a.name) + tr(" · %1 声道").arg(a.channels);
-    if (a.downmix) text += tr(" · 下混");
-    if (a.fallback) text = tr("所选设备不可用，已回落到系统默认：") + text;
+    if (!a.valid) return tr("Audio output not opened yet");
+    QString text = QString::fromStdWString(a.name.empty() ? L"(unnamed device)" : a.name) + tr(" · %1 ch").arg(a.channels);
+    if (a.downmix) text += tr(" · downmix");
+    if (a.fallback) text = tr("The selected device is unavailable; fell back to the system default: ") + text;
     return text;
 }
 bool QmlPlayerBridge::audioOutputFallback() const { return impl_->audioActive.valid && impl_->audioActive.fallback; }
@@ -813,21 +813,21 @@ void QmlPlayerBridge::logShortcuts() {
 bool QmlPlayerBridge::setShortcut(const QString& action, const QString& sequence) {
     if (!shortcutDefaults().contains(action)) return false;
     const QKeySequence seq(sequence, QKeySequence::PortableText);
-    if (seq.isEmpty() || seq.count() != 1) { emit notice(tr("无效的按键"), true); return false; }
+    if (seq.isEmpty() || seq.count() != 1) { emit notice(tr("Invalid key"), true); return false; }
     const QString text = seq.toString(QKeySequence::PortableText);
     // Keys the shell already owns cannot be taken over.
     static const QStringList reserved{"Esc", "F11", "Home", "Shift+Z", "Shift+X", "Alt+Return"};
-    if (reserved.contains(text)) { emit notice(tr("%1 已被固定功能占用").arg(text), true); return false; }
+    if (reserved.contains(text)) { emit notice(tr("%1 is reserved for a fixed function").arg(text), true); return false; }
     const auto current = shortcuts();
     for (auto it = current.begin(); it != current.end(); ++it)
         if (it.key() != action && it.value().toString() == text) {
-            emit notice(tr("%1 已用于其他操作").arg(text), true); return false;
+            emit notice(tr("%1 is already used for another action").arg(text), true); return false;
         }
     auto custom = impl_->prefs.value("shortcuts").toMap();
     custom[action] = text;
     const auto previous = impl_->prefs;
     impl_->prefs["shortcuts"] = custom;
-    if (!impl_->savePrefs()) { impl_->prefs = previous; emit notice(tr("快捷键保存失败"), true); return false; }
+    if (!impl_->savePrefs()) { impl_->prefs = previous; emit notice(tr("Could not save the shortcut"), true); return false; }
     veyra::log::info("ui-prefs", std::format("shortcut {}={}", action.toStdString(), text.toStdString()));
     logShortcuts();
     emit preferencesChanged();
@@ -866,7 +866,7 @@ void QmlPlayerBridge::applyCoRunningCap() {
         obs,int(mode),impl_->obsRunning,hardCap?"High":"none",autoObsCap?"High":"none"));
     const auto status = gfx::gpuPriorityStatus();
     if(obs&&status.requested==gfx::GpuPriority::Realtime&&(mode==ObsCompatibility::On||status.automatic))
-        emit notice(tr("直播 / OBS 兼容：GPU 优先级最高用“高”，不用“实时”，避免 OBS 合成和编码掉帧"),false);
+        emit notice(tr("Live streaming / OBS compatibility: GPU priority stays at High at most instead of Realtime, so OBS compositing and encoding do not drop frames"),false);
     emit preferencesChanged();
 }
 bool QmlPlayerBridge::overlayCompatActive() const { return qApp && qApp->property("veyraOverlayCompat").toBool(); }
@@ -890,7 +890,7 @@ void QmlPlayerBridge::updateLiveCompanionCompat() {
     veyra::log::warn("overlay-hooks", std::format("Douyin live companion {}: GPU priority cap={} requested={} actual={}",
         running ? "running" : "gone", running ? "high" : "none", int(status.requested), status.actual));
     if (running && status.coRunningCapped)
-        emit notice(tr("检测到抖音直播伴侣：GPU 优先级暂时从“实时”降为“高”，避免两个程序争用显卡时卡死；直播伴侣退出后自动恢复"), false);
+        emit notice(tr("Douyin Live Companion detected: GPU priority is lowered from Realtime to High for now, so the two programs do not hang while sharing the GPU; it returns when the companion exits"), false);
     emit preferencesChanged();
 }
 
@@ -898,7 +898,7 @@ int QmlPlayerBridge::uiScaleActive() const { return qApp ? qApp->property("veyra
 void QmlPlayerBridge::openFeedbackPage() {
     copyDiagnostics();
     QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/Likely7/Veyra-NRVideo/issues")));
-    emit notice(tr("诊断信息已复制，可直接粘贴到反馈里"), false);
+    emit notice(tr("Diagnostics copied; paste them straight into your report"), false);
 }
 void QmlPlayerBridge::openReleasesPage() {
     QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/Likely7/Veyra-NRVideo/releases")));
@@ -924,7 +924,7 @@ bool QmlPlayerBridge::openSponsorLink(const QString& id) {
             return true;
         }
         if (QDesktopServices::openUrl(QUrl(QString::fromLatin1(url)))) return true;
-        emit notice(tr("无法打开浏览器"), true);
+        emit notice(tr("Could not open the browser"), true);
         return false;
     }
     return false;
@@ -1001,21 +1001,21 @@ QString QmlPlayerBridge::dataDirectory() const { return QString::fromStdWString(
 // main() records the file it actually opened (it falls back to a per-process name).
 QString QmlPlayerBridge::logFile() const { return qApp ? qApp->property("veyraLogFile").toString() : QString(); }
 void QmlPlayerBridge::chooseScreenshotDirectory() {
-    const QString dir = QFileDialog::getExistingDirectory(nullptr, tr("选择截图目录"), screenshotDirectory());
+    const QString dir = QFileDialog::getExistingDirectory(nullptr, tr("Choose screenshot folder"), screenshotDirectory());
     if (!dir.isEmpty()) setPreference(QStringLiteral("screenshotDir"), dir);
 }
 void QmlPlayerBridge::openScreenshotDirectory() {
     const QString dir = screenshotDirectory();
     QDir().mkpath(dir);
-    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(dir))) emit notice(tr("无法打开目录：%1").arg(dir), true);
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(dir))) emit notice(tr("Could not open the folder: %1").arg(dir), true);
 }
 void QmlPlayerBridge::openLogFolder() {
     const QString file = logFile();
     const QString dir = file.isEmpty() ? QString() : QFileInfo(file).absolutePath();
-    if (dir.isEmpty() || !QDesktopServices::openUrl(QUrl::fromLocalFile(dir))) emit notice(tr("日志目录不可用"), true);
+    if (dir.isEmpty() || !QDesktopServices::openUrl(QUrl::fromLocalFile(dir))) emit notice(tr("Log folder unavailable"), true);
 }
 void QmlPlayerBridge::openDataFolder() {
-    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(dataDirectory()))) emit notice(tr("无法打开数据目录"), true);
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(dataDirectory()))) emit notice(tr("Could not open the data folder"), true);
 }
 
 // --- P5 (2026-09-29): headers, colour history, export rows, presets -------
@@ -1031,16 +1031,16 @@ QString QmlPlayerBridge::sourceKind() const {
 QString QmlPlayerBridge::sourceTitle() const {
     const QString kind = sourceKind();
     if (kind.isEmpty()) return {};
-    if(kind==QLatin1String("url"))return tr("网络视频 · %1").arg(impl_->liveLabel);
+    if(kind==QLatin1String("url"))return tr("Network video · %1").arg(impl_->liveLabel);
     if (kind == QLatin1String("file") || kind == QLatin1String("image")) return sourceName();
     if (kind == QLatin1String("capture")) {
         const QString name = impl_->prefString("captureDeviceName");
-        return tr("采集卡 · %1").arg(name.isEmpty() ? impl_->liveLabel : name);
+        return tr("Capture card · %1").arg(name.isEmpty() ? impl_->liveLabel : name);
     }
-    if (kind == QLatin1String("ps5")) return tr("PS5 串流 · %1").arg(impl_->liveLabel);
-    if (kind == QLatin1String("moonlight")) return tr("PC 串流 · %1").arg(impl_->liveLabel);
-    if (kind == QLatin1String("xbox")) return tr("Xbox 串流 · %1").arg(impl_->liveLabel);
-    return tr("屏幕捕获 · %1").arg(impl_->liveLabel);
+    if (kind == QLatin1String("ps5")) return tr("PS5 streaming · %1").arg(impl_->liveLabel);
+    if (kind == QLatin1String("moonlight")) return tr("PC streaming · %1").arg(impl_->liveLabel);
+    if (kind == QLatin1String("xbox")) return tr("Xbox streaming · %1").arg(impl_->liveLabel);
+    return tr("Screen capture · %1").arg(impl_->liveLabel);
 }
 // "1080p60" / "1080p59.94": the reported height and nominal rate only.
 QString QmlPlayerBridge::sourceRateText() const {
@@ -1121,11 +1121,11 @@ bool QmlPlayerBridge::colourRedo() {
     return false;
 }
 void QmlPlayerBridge::colourCopy() {
-    if (impl_->colourIndex() < 0) { emit notice(tr("处理链中没有调色节点"), true); return; }
+    if (impl_->colourIndex() < 0) { emit notice(tr("The chain has no color node"), true); return; }
     impl_->colourClip = selectedColourSettings();
     veyra::log::info("ui-colour", "copy");
     emit settingsChanged();
-    emit notice(tr("已复制调色参数"), false);
+    emit notice(tr("Color settings copied"), false);
 }
 bool QmlPlayerBridge::colourPaste() {
     if (!impl_->colourClip) return false;
@@ -1169,7 +1169,7 @@ QVariantList QmlPlayerBridge::exportTracks()const{
     for(const auto& track:item->info.tracks){const auto& selection=track.audio?item->media.audio:item->media.subtitles;
         const bool selected=selection.policy==engine::ExportTrackPolicy::All||selection.contains(track.index);
         result<<QVariantMap{{"index",track.index},{"audio",track.audio},{"selected",selected},{"compatible",track.compatible},
-            {"label",QStringLiteral("%1 · %2 · %3%4").arg(track.index).arg(utf8Of(track.codec)).arg(utf8Of(track.language)).arg(track.channels?tr(" · %1 声道").arg(track.channels):QString())},
+            {"label",QStringLiteral("%1 · %2 · %3%4").arg(track.index).arg(utf8Of(track.codec)).arg(utf8Of(track.language)).arg(track.channels?tr(" · %1 ch").arg(track.channels):QString())},
             {"title",utf8Of(track.title)},{"action",uiText(track.action)}};
     }
     return result;
@@ -1180,7 +1180,7 @@ void QmlPlayerBridge::setExportTrackPolicy(bool audio,int policy){
     engine::ExportTrackSelection selection;selection.policy=static_cast<engine::ExportTrackPolicy>(policy);
     if(selection.policy==engine::ExportTrackPolicy::Selected){
         for(const auto& track:item->info.tracks)if(track.audio==audio){selection.indices[0]=track.index;selection.count=1;break;}
-        if(!selection.count){emit notice(tr("该文件没有可选轨道"),true);return;}
+        if(!selection.count){emit notice(tr("This file has no selectable tracks"),true);return;}
     }
     if(queue.setTracks(id,audio,selection))impl_->exportQueue.refresh();
 }
@@ -1192,7 +1192,7 @@ void QmlPlayerBridge::toggleExportTrack(bool audio,int index,bool keep){
         // Leaving "all" keeps what "all" actually carried: tracks it skipped for
         // this container stay out instead of turning into a hard failure.
         const bool selected=track.index==index?keep:previous.policy==engine::ExportTrackPolicy::All?track.compatible:previous.contains(track.index);
-        if(selected){if(selection.count>=selection.indices.size()){emit notice(tr("手动选择最多 64 条；保留全部不限制轨道数量"),true);return;}selection.indices[selection.count++]=track.index;}
+        if(selected){if(selection.count>=selection.indices.size()){emit notice(tr("Up to 64 when choosing by hand; Keep all has no track limit"),true);return;}selection.indices[selection.count++]=track.index;}
     }
     if(!selection.count)selection.policy=engine::ExportTrackPolicy::None;
     if(queue.setTracks(id,audio,selection))impl_->exportQueue.refresh();
@@ -1207,7 +1207,7 @@ void QmlPlayerBridge::previewExportItem(qulonglong id){
 bool QmlPlayerBridge::exportCompletionSound()const{return impl_->prefs.value(QStringLiteral("exportCompletionSound"),true).toBool();}
 void QmlPlayerBridge::setExportCompletionSound(bool enabled){
     const auto previous=impl_->prefs;impl_->prefs[QStringLiteral("exportCompletionSound")]=enabled;
-    if(!impl_->savePrefs()){impl_->prefs=previous;emit notice(tr("提示音设置保存失败"),true);}
+    if(!impl_->savePrefs()){impl_->prefs=previous;emit notice(tr("Could not save the sound setting"),true);}
     emit exportChanged();
 }
 void QmlPlayerBridge::clearFinishedExportItems() {
@@ -1251,16 +1251,16 @@ QString QmlPlayerBridge::captureSignalLevel() const {
 }
 QString QmlPlayerBridge::captureSignalText() const {
     const auto& s = impl_->snapshot;
-    if (s.captureDriverWaitMs) return tr("等待采集卡驱动");
-    if (captureSignalLevel() == QLatin1String("idle")) return tr("未连接");
-    if (s.captureRecovering) return tr("正在恢复");
-    if (s.captureFps > 0.5 && s.captureSampledBlack) return tr("收到黑帧 · 检查输入制式");
-    return s.captureFps > 0.5 ? tr("正在收帧") : tr("等待信号");
+    if (s.captureDriverWaitMs) return tr("Waiting for capture driver");
+    if (captureSignalLevel() == QLatin1String("idle")) return tr("Not connected");
+    if (s.captureRecovering) return tr("Recovering");
+    if (s.captureFps > 0.5 && s.captureSampledBlack) return tr("Black frames received · Check the input mode");
+    return s.captureFps > 0.5 ? tr("Receiving frames") : tr("Waiting for signal");
 }
 
 void QmlPlayerBridge::importPresetDialog() {
-    const QString path = QFileDialog::getOpenFileName(nullptr, tr("导入预设"), QString(),
-                                                      tr("Veyra 预设 (*.vpreset);;所有文件 (*)"));
+    const QString path = QFileDialog::getOpenFileName(nullptr, tr("Import preset"), QString(),
+                                                      tr("Veyra preset (*.vpreset);;All files (*)"));
     if (!path.isEmpty()) importPreset(path);
 }
 bool QmlPlayerBridge::importPreset(const QString& path) {
@@ -1268,17 +1268,17 @@ bool QmlPlayerBridge::importPreset(const QString& path) {
     auto& library = impl_->facade.presets();
     const bool ok = library.importFile(std::filesystem::path(wideOf(path)), name);
     veyra::log::info("ui-preset", std::format("import ok={} name={}", ok, utf8Of(name).toStdString()));
-    if (!ok) { emit notice(tr("导入失败：%1").arg(uiText(library.error())), true); return false; }
+    if (!ok) { emit notice(tr("Import failed: %1").arg(uiText(library.error())), true); return false; }
     emit presetsChanged();
-    emit notice(tr("已导入预设：%1").arg(utf8Of(name)), false);
+    emit notice(tr("Preset imported: %1").arg(utf8Of(name)), false);
     return true;
 }
 void QmlPlayerBridge::exportPresetDialog(int index) {
     const auto& entries = impl_->facade.presets().entries();
     if (index < 0 || size_t(index) >= entries.size()) return;
-    const QString path = QFileDialog::getSaveFileName(nullptr, tr("导出预设"),
+    const QString path = QFileDialog::getSaveFileName(nullptr, tr("Export preset"),
                                                       utf8Of(entries[size_t(index)].name) + QStringLiteral(".vpreset"),
-                                                      tr("Veyra 预设 (*.vpreset)"));
+                                                      tr("Veyra preset (*.vpreset)"));
     if (!path.isEmpty()) exportPreset(index, path);
 }
 bool QmlPlayerBridge::exportPreset(int index, const QString& path) {
@@ -1286,8 +1286,8 @@ bool QmlPlayerBridge::exportPreset(int index, const QString& path) {
     if (index < 0 || size_t(index) >= library.entries().size()) return false;
     const bool ok = library.exportEntry(size_t(index), std::filesystem::path(wideOf(path)));
     veyra::log::info("ui-preset", std::format("export index={} ok={}", index, ok));
-    if (!ok) { emit notice(tr("导出失败：%1").arg(uiText(library.error())), true); return false; }
-    emit notice(tr("预设已导出到：%1").arg(QDir::toNativeSeparators(path)), false);
+    if (!ok) { emit notice(tr("Export failed: %1").arg(uiText(library.error())), true); return false; }
+    emit notice(tr("Preset exported to: %1").arg(QDir::toNativeSeparators(path)), false);
     return true;
 }
 
@@ -1298,9 +1298,9 @@ QString QmlPlayerBridge::liveOpeningText() const {
     if (s.running || s.failed || s.transport != engine::TransportState::Opening) return {};
     const QString status = veyra::ui::i18n::text(s.status);
     if (s.remotePlay)
-        return status.contains(QStringLiteral("PIN")) ? status : tr("正在连接 PS5 · %1").arg(impl_->liveLabel);
-    if (impl_->liveKind == QLatin1String("screen")) return tr("正在开始屏幕捕获…");
-    if (s.capture) return tr("正在打开采集设备…");
+        return status.contains(QStringLiteral("PIN")) ? status : tr("Connecting to PS5 · %1").arg(impl_->liveLabel);
+    if (impl_->liveKind == QLatin1String("screen")) return tr("Starting screen capture…");
+    if (s.capture) return tr("Opening the capture device…");
     return {};
 }
 

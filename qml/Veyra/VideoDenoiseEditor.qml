@@ -10,7 +10,7 @@ ColumnLayout {
 
     Text {
         Layout.fillWidth: true
-        text: qsTr("单帧保边降噪，可分别调节亮度颗粒和彩色噪点。")
+        text: qsTr("Edge-preserving, single-frame filtering with separate luma and chroma controls.")
         color: Theme.t3
         font.family: Theme.fontUi
         font.pixelSize: 11
@@ -38,6 +38,6 @@ ColumnLayout {
         }
     }
 
-    StrengthRow { channel: "luma"; label: qsTr("亮度降噪"); fallback: 0.20 }
-    StrengthRow { channel: "chroma"; label: qsTr("彩噪抑制"); fallback: 0.60 }
+    StrengthRow { channel: "luma"; label: qsTr("Luma denoise"); fallback: 0.20 }
+    StrengthRow { channel: "chroma"; label: qsTr("Chroma denoise"); fallback: 0.60 }
 }

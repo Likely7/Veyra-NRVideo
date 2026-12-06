@@ -10,8 +10,8 @@ DialogLayer {
     property bool inlinePrompt: false
     objectName: "ps5-login-pin-dialog"
     key: "ps5-pin"
-    title: qsTr("PlayStation 要求输入登录 PIN")
-    sub: qsTr("请输入主机的 4 位登录 PIN。")
+    title: qsTr("PlayStation requires a login PIN")
+    sub: qsTr("Please enter the console's 4-digit login PIN.")
     glyph: "gamepad"
     dialogWidth: 400
     minimumBodyWidth: 0
@@ -66,7 +66,7 @@ DialogLayer {
         Item { Layout.fillWidth: true }
         VButton {
             objectName: "ps5-login-pin-cancel"
-            text: qsTr("取消连接")
+            text: qsTr("Cancel Connection")
             ghost: true
             onClicked: panel.cancelConnection()
         }

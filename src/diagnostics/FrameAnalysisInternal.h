@@ -18,8 +18,8 @@ inline const char* causeId(int cause) {
     return cause >= 0 && cause < CauseCount ? ids[cause] : "";
 }
 inline const char* causeZh(int cause) {
-    static const char* names[] = {"输入断档（采集/解码没按时送来新画面）", "引擎排队（CPU 侧处理晚了）", "GPU 处理超时", "送显调用阻塞（驱动/系统/叠加层）",
-                                  "节拍等待", "生成帧被跳过或丢弃（补帧没赶上）", "重建（改设置/切换/跳转）", "片源时间戳不连续（变帧率片源）", "未能归因"};
+    static const char* names[] = {"Input gap (capture or decode did not deliver a new picture on time)", "Engine queue (CPU-side processing late)", "GPU processing ran late", "Present call blocked (driver, system, or an overlay)",
+                                  "Pacing wait", "Generated frames skipped or discarded (frame generation fell behind)", "Rebuild (settings change, switch, or seek)", "Source timestamps are not continuous (variable frame rate)", "Not attributed"};
     return cause >= 0 && cause < CauseCount ? names[cause] : "";
 }
 

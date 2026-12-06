@@ -117,20 +117,20 @@ Window {
                 readonly property string amdRuntimeLabel: {
                     const choices = veyra.nrRuntimeChoices || []
                     const choice = choices.find(entry => String(entry.id) === "4")
-                    return choice ? choice.label : qsTr("RX 7000 / 9000 · AMD NR（实验）")
+                    return choice ? choice.label : qsTr("RX 7000 / 9000 · AMD NR (experimental)")
                 }
 
                 readonly property var sizeChoices: [
                     {id:"2",label:"480p"}, {id:"3",label:"720p"}, {id:"4",label:"900p"},
-                    {id:"0",label:qsTr("1080p · 默认")},
-                    {id:"5",label:"1440p",disabled:amdNr,note:amdNr ? qsTr("AMD NR 最高 1080p 像素预算") : ""},
-                    {id:"1",label:qsTr("原生"),disabled:amdNr,note:amdNr ? qsTr("AMD NR 最高 1080p 像素预算") : ""},
-                    {id:"6",label:qsTr("自动（按负载）"),disabled:autoReason.length > 0,note:autoReason},
-                    {id:"manual",label:qsTr("手动")}
+                    {id:"0",label:qsTr("1080p · default")},
+                    {id:"5",label:"1440p",disabled:amdNr,note:amdNr ? qsTr("AMD NR has a maximum 1080p pixel budget") : ""},
+                    {id:"1",label:qsTr("Native"),disabled:amdNr,note:amdNr ? qsTr("AMD NR has a maximum 1080p pixel budget") : ""},
+                    {id:"6",label:qsTr("Auto (by load)"),disabled:autoReason.length > 0,note:autoReason},
+                    {id:"manual",label:qsTr("Manual")}
                 ]
                 readonly property string sizeLabel: !hasLayer ? ""
-                    : manualSize ? (qsTr("手动 · %1%").arg(nrLayer.sizePercent ?? 100))
-                    : (sizeChoices.find(o => Number(o.id) === nrLayer.sizePolicy)?.label ?? qsTr("未知"))
+                    : manualSize ? (qsTr("Manual · %1%").arg(nrLayer.sizePercent ?? 100))
+                    : (sizeChoices.find(o => Number(o.id) === nrLayer.sizePolicy)?.label ?? qsTr("Unknown"))
 
                 function usesWeb(key) {
                     const prefs = veyra.preferences
@@ -140,29 +140,29 @@ Window {
                 readonly property bool correctionWeb: usesWeb("nrCorrectionView")
 
                 readonly property var inferenceResidualSpecs: [
-                    {key:"total",label:qsTr("总增强力度"),hint:qsTr("整体倍率（最高 5.00）；默认 1.00"),min:0,max:5,defaultValue:1},
-                    {key:"darken",label:qsTr("暗部对比力度"),hint:qsTr("控制 AI 让暗处更深邃的程度"),min:0,max:3.5,defaultValue:1},
-                    {key:"brighten",label:qsTr("亮部提亮力度"),hint:qsTr("控制 AI 提亮高光与细节的程度"),min:0,max:3.5,defaultValue:1},
-                    {key:"color",label:qsTr("色彩增艳力度"),hint:qsTr("控制 AI 增加色彩饱和的程度"),min:0,max:3.5,defaultValue:1},
-                    {key:"luminance",label:qsTr("明暗层次力度"),hint:qsTr("控制 AI 增强明暗立体感的程度"),min:0,max:3.5,defaultValue:1}
+                    {key:"total",label:qsTr("Overall Enhancement Strength"),hint:qsTr("Overall multiplier (max 5.00); default 1.00"),min:0,max:5,defaultValue:1},
+                    {key:"darken",label:qsTr("Shadow Depth"),hint:qsTr("Control how much AI deepens dark regions"),min:0,max:3.5,defaultValue:1},
+                    {key:"brighten",label:qsTr("Highlight Boost"),hint:qsTr("Control how much AI lifts highlights and detail"),min:0,max:3.5,defaultValue:1},
+                    {key:"color",label:qsTr("Color Vibrance"),hint:qsTr("Control how much AI boosts color saturation"),min:0,max:3.5,defaultValue:1},
+                    {key:"luminance",label:qsTr("Contrast Depth"),hint:qsTr("Control how much AI enhances tonal depth"),min:0,max:3.5,defaultValue:1}
                 ]
                 readonly property var residualSpecs: residualStack ? [
-                    {key:"stackStrength",label:qsTr("叠加强度"),hint:qsTr("0 旁路这一层，1 完整叠加"),min:0,max:1,defaultValue:1},
+                    {key:"stackStrength",label:qsTr("Stack strength"),hint:qsTr("0 bypasses this layer, 1 applies the full effect"),min:0,max:1,defaultValue:1},
                     inferenceResidualSpecs[1], inferenceResidualSpecs[2], inferenceResidualSpecs[3],
-                    {key:"stackLimit",label:qsTr("变化限制"),hint:qsTr("压低过强的明暗与色彩变化"),min:0,max:1,defaultValue:0},
-                    {key:"stackDetail",label:qsTr("细节叠加"),hint:qsTr("优先叠加边缘与纹理"),min:0,max:1,defaultValue:0}
+                    {key:"stackLimit",label:qsTr("Change limit"),hint:qsTr("Tame overly strong brightness and color shifts"),min:0,max:1,defaultValue:0},
+                    {key:"stackDetail",label:qsTr("Detail emphasis"),hint:qsTr("Prioritize stacking edges and fine textures"),min:0,max:1,defaultValue:0}
                 ] : inferenceResidualSpecs
 
                 readonly property var correctionSpecs: [
-                    {key:"hueProtection",label:qsTr("防偏色（色相保护）"),hint:qsTr("防止人物肤色或物体偏黄偏红，保留原色相"),min:0,max:1,defaultValue:1},
-                    {key:"chromaProtection",label:qsTr("防过艳（色度保护）"),hint:qsTr("限制过度色彩增艳，保留自然润色"),min:0,max:1,defaultValue:0.75},
-                    {key:"neutralProtection",label:qsTr("白墙防染色"),hint:qsTr("防止白墙、白云和灰色区域染上杂色"),min:0,max:1,defaultValue:0},
-                    {key:"colorRetention",label:qsTr("原图色彩保留"),hint:qsTr("1.00 为完全保留原图色相与饱和度"),min:0,max:1,defaultValue:0},
-                    {key:"luminanceRetention",label:qsTr("原图亮度保留"),hint:qsTr("1.00 为完全保留原图亮度"),min:0,max:1,defaultValue:0},
-                    {key:"shadowProtection",label:qsTr("暗部防死黑"),hint:qsTr("减少暗处压死，保留阴影细节"),min:0,max:1,defaultValue:0},
-                    {key:"highlightProtection",label:qsTr("防过曝（高光保护）"),hint:qsTr("防止天空、灯光发白刺眼"),min:0,max:1,defaultValue:1},
-                    {key:"localCompression",label:qsTr("局部柔化保护"),hint:qsTr("缓和局部过强的明暗与颜色跳变"),min:0,max:1,defaultValue:0.75},
-                    {key:"temporalStability",label:qsTr("时域抗闪稳定"),hint:qsTr("播放时减轻细微闪烁；暂停单帧不体现"),min:0,max:1,defaultValue:0.8}
+                    {key:"hueProtection",label:qsTr("Anti-Color-Shift (Hue Guard)"),hint:qsTr("Prevents skin tones or objects from shifting yellow/red; keeps original hue"),min:0,max:1,defaultValue:1},
+                    {key:"chromaProtection",label:qsTr("Anti-Oversaturation (Chroma Guard)"),hint:qsTr("Caps excessive saturation while preserving natural enhancement"),min:0,max:1,defaultValue:0.75},
+                    {key:"neutralProtection",label:qsTr("Neutral White Guard"),hint:qsTr("Prevent color casts on white walls, clouds, and neutral grays"),min:0,max:1,defaultValue:0},
+                    {key:"colorRetention",label:qsTr("Source color retention"),hint:qsTr("1.00 preserves original hue and saturation completely"),min:0,max:1,defaultValue:0},
+                    {key:"luminanceRetention",label:qsTr("Preserve Source Brightness"),hint:qsTr("1.00 preserves original luminance completely"),min:0,max:1,defaultValue:0},
+                    {key:"shadowProtection",label:qsTr("Shadow Detail Guard"),hint:qsTr("Prevent crushed blacks and retain shadow detail"),min:0,max:1,defaultValue:0},
+                    {key:"highlightProtection",label:qsTr("Anti-Clipping (Highlight Guard)"),hint:qsTr("Prevents skies and lights from blowing out"),min:0,max:1,defaultValue:1},
+                    {key:"localCompression",label:qsTr("Local Contrast Smoothing"),hint:qsTr("Soften abrupt local brightness and color jumps"),min:0,max:1,defaultValue:0.75},
+                    {key:"temporalStability",label:qsTr("Temporal Anti-Flicker"),hint:qsTr("Reduces fine shimmer during playback; not visible on a paused frame"),min:0,max:1,defaultValue:0.8}
                 ]
 
                 function editLayer(key, value) {
@@ -174,69 +174,69 @@ Window {
                 property string padPlane: "sculpt" // sculpt | contrast | chroma | fine
                 readonly property var padPlanes: residualStack ? [
                     {
-                        id: "contrast", label: qsTr("暗部 × 亮部"),
-                        xKey: "darken", xLabel: qsTr("暗部对比"), xMin: 0, xMax: 3.5, xDef: 1.0,
-                        yKey: "brighten", yLabel: qsTr("亮部提亮"), yMin: 0, yMax: 3.5, yDef: 1.0,
-                        zKey: "stackStrength", zLabel: qsTr("叠加强度"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 1.0,
-                        bl: qsTr("柔和低反差"), tr: qsTr("深邃暗部 / 通透高光")
+                        id: "contrast", label: qsTr("Shadow × Highlight"),
+                        xKey: "darken", xLabel: qsTr("Shadow Contrast"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "brighten", yLabel: qsTr("Highlight Lift"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "stackStrength", zLabel: qsTr("Stack strength"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 1.0,
+                        bl: qsTr("Soft / Low Contrast"), tr: qsTr("Deep Shadows / Crisp Highlights")
                     },
                     {
-                        id: "chroma", label: qsTr("色彩 × 细节"),
-                        xKey: "color", xLabel: qsTr("色彩增艳"), xMin: 0, xMax: 3.5, xDef: 1.0,
-                        yKey: "stackDetail", yLabel: qsTr("细节叠加"), yMin: 0, yMax: 1.0, yDef: 0.0,
-                        zKey: "stackLimit", zLabel: qsTr("变化限制"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 0.0,
-                        bl: qsTr("原色柔和"), tr: qsTr("鲜活色彩 / 边缘锐化")
+                        id: "chroma", label: qsTr("Color × Detail"),
+                        xKey: "color", xLabel: qsTr("Color Boost"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "stackDetail", yLabel: qsTr("Detail emphasis"), yMin: 0, yMax: 1.0, yDef: 0.0,
+                        zKey: "stackLimit", zLabel: qsTr("Change limit"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 0.0,
+                        bl: qsTr("Natural / Soft"), tr: qsTr("Vivid Color / Crisp Edges")
                     }
                 ] : (amdNr ? [
                     {
-                        id: "contrast", label: qsTr("暗部 × 亮部"),
-                        xKey: "darken", xLabel: qsTr("暗部对比"), xMin: 0, xMax: 3.5, xDef: 1.0,
-                        yKey: "brighten", yLabel: qsTr("亮部提亮"), yMin: 0, yMax: 3.5, yDef: 1.0,
-                        zKey: "total", zLabel: qsTr("总增强力度"), zMin: 0, zMax: 5.0, zStep: 0.1, zDef: 1.0,
-                        bl: qsTr("轻柔过渡"), tr: qsTr("强暗部 / 高光通透")
+                        id: "contrast", label: qsTr("Shadow × Highlight"),
+                        xKey: "darken", xLabel: qsTr("Shadow Contrast"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "brighten", yLabel: qsTr("Highlight Lift"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "total", zLabel: qsTr("Overall Enhancement Strength"), zMin: 0, zMax: 5.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("Gentle Roll-off"), tr: qsTr("Deep Shadows / Bright Highlights")
                     },
                     {
-                        id: "chroma", label: qsTr("色彩 × 立体"),
-                        xKey: "color", xLabel: qsTr("色彩增艳"), xMin: 0, xMax: 3.5, xDef: 1.0,
-                        yKey: "luminance", yLabel: qsTr("明暗层次"), yMin: 0, yMax: 3.5, yDef: 1.0,
-                        zKey: "intensity", zLabel: qsTr("AI 模型强度"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 1.0,
-                        bl: qsTr("素雅平顺"), tr: qsTr("浓烈色彩 / 立体光影")
+                        id: "chroma", label: qsTr("Color × Depth"),
+                        xKey: "color", xLabel: qsTr("Color Boost"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "luminance", yLabel: qsTr("Luminance Depth"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "intensity", zLabel: qsTr("AI Model Strength"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 1.0,
+                        bl: qsTr("Calm / Smooth"), tr: qsTr("Rich Color / 3D Depth")
                     },
                     {
-                        id: "fine", label: qsTr("光影 × 纹理"),
-                        xKey: "fine.tone", xLabel: qsTr("大面光影"), xMin: 0, xMax: 4.0, xDef: 1.0,
-                        yKey: "fine.texture", yLabel: qsTr("精细纹理"), yMin: 0, yMax: 4.0, yDef: 1.0,
-                        zKey: "fine.clarity", zLabel: qsTr("局部微反差"), zMin: 0, zMax: 4.0, zStep: 0.1, zDef: 1.0,
-                        bl: qsTr("平滑舒展"), tr: qsTr("立体体块 / 锐利材质")
+                        id: "fine", label: qsTr("Tone × Texture"),
+                        xKey: "fine.tone", xLabel: qsTr("Broad Tone"), xMin: 0, xMax: 4.0, xDef: 1.0,
+                        yKey: "fine.texture", yLabel: qsTr("Fine Texture"), yMin: 0, yMax: 4.0, yDef: 1.0,
+                        zKey: "fine.clarity", zLabel: qsTr("Local Micro-Contrast"), zMin: 0, zMax: 4.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("Smooth / Calm"), tr: qsTr("3D Volume / Crisp Texture")
                     }
                 ] : [
                     {
-                        id: "sculpt", label: qsTr("结构 × 影调"),
-                        xKey: "structure", xLabel: qsTr("局部结构"), xMin: 0, xMax: 1.0, xDef: 1.0,
-                        yKey: "tone", yLabel: qsTr("局部明暗"), yMin: 0, yMax: 1.0, yDef: 1.0,
-                        zKey: "total", zLabel: qsTr("总增强力度"), zMin: 0, zMax: 5.0, zStep: 0.1, zDef: 1.0,
-                        bl: qsTr("柔和 / 轻影调"), tr: qsTr("锐利结构 / 强明暗")
+                        id: "sculpt", label: qsTr("Structure × Tone"),
+                        xKey: "structure", xLabel: qsTr("Local structure"), xMin: 0, xMax: 1.0, xDef: 1.0,
+                        yKey: "tone", yLabel: qsTr("Local tone"), yMin: 0, yMax: 1.0, yDef: 1.0,
+                        zKey: "total", zLabel: qsTr("Overall Enhancement Strength"), zMin: 0, zMax: 5.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("Soft / Light Tone"), tr: qsTr("Crisp Structure / Strong Tone")
                     },
                     {
-                        id: "contrast", label: qsTr("暗部 × 亮部"),
-                        xKey: "darken", xLabel: qsTr("暗部对比"), xMin: 0, xMax: 3.5, xDef: 1.0,
-                        yKey: "brighten", yLabel: qsTr("亮部提亮"), yMin: 0, yMax: 3.5, yDef: 1.0,
-                        zKey: "total", zLabel: qsTr("总增强力度"), zMin: 0, zMax: 5.0, zStep: 0.1, zDef: 1.0,
-                        bl: qsTr("轻柔过渡"), tr: qsTr("深邃暗部 / 通透高光")
+                        id: "contrast", label: qsTr("Shadow × Highlight"),
+                        xKey: "darken", xLabel: qsTr("Shadow Contrast"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "brighten", yLabel: qsTr("Highlight Lift"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "total", zLabel: qsTr("Overall Enhancement Strength"), zMin: 0, zMax: 5.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("Gentle Roll-off"), tr: qsTr("Deep Shadows / Crisp Highlights")
                     },
                     {
-                        id: "chroma", label: qsTr("色彩 × 立体"),
-                        xKey: "color", xLabel: qsTr("色彩增艳"), xMin: 0, xMax: 3.5, xDef: 1.0,
-                        yKey: "luminance", yLabel: qsTr("明暗层次"), yMin: 0, yMax: 3.5, yDef: 1.0,
-                        zKey: "intensity", zLabel: qsTr("AI 模型强度"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 1.0,
-                        bl: qsTr("素雅平顺"), tr: qsTr("浓烈色彩 / 立体光影")
+                        id: "chroma", label: qsTr("Color × Depth"),
+                        xKey: "color", xLabel: qsTr("Color Boost"), xMin: 0, xMax: 3.5, xDef: 1.0,
+                        yKey: "luminance", yLabel: qsTr("Luminance Depth"), yMin: 0, yMax: 3.5, yDef: 1.0,
+                        zKey: "intensity", zLabel: qsTr("AI Model Strength"), zMin: 0, zMax: 1.0, zStep: 0.05, zDef: 1.0,
+                        bl: qsTr("Calm / Smooth"), tr: qsTr("Rich Color / 3D Depth")
                     },
                     {
-                        id: "fine", label: qsTr("光影 × 纹理"),
-                        xKey: "fine.tone", xLabel: qsTr("大面光影"), xMin: 0, xMax: 4.0, xDef: 1.0,
-                        yKey: "fine.texture", yLabel: qsTr("精细纹理"), yMin: 0, yMax: 4.0, yDef: 1.0,
-                        zKey: "fine.clarity", zLabel: qsTr("局部微反差"), zMin: 0, zMax: 4.0, zStep: 0.1, zDef: 1.0,
-                        bl: qsTr("平滑舒展"), tr: qsTr("立体体块 / 锐利材质")
+                        id: "fine", label: qsTr("Tone × Texture"),
+                        xKey: "fine.tone", xLabel: qsTr("Broad Tone"), xMin: 0, xMax: 4.0, xDef: 1.0,
+                        yKey: "fine.texture", yLabel: qsTr("Fine Texture"), yMin: 0, yMax: 4.0, yDef: 1.0,
+                        zKey: "fine.clarity", zLabel: qsTr("Local Micro-Contrast"), zMin: 0, zMax: 4.0, zStep: 0.1, zDef: 1.0,
+                        bl: qsTr("Smooth / Calm"), tr: qsTr("3D Volume / Crisp Texture")
                     }
                 ])
                 readonly property var activePad: {
@@ -317,11 +317,11 @@ Window {
                 readonly property var eqBandsSpec: {
                     const raw = Neural.depthBands(labModel)
                     const meta = {
-                        shallow: { title: qsTr("浅层微结构"), sub: qsTr("表层锐度与边沿") },
-                        mid:     { title: qsTr("中层材质"),   sub: qsTr("质感过渡与体积") },
-                        context: { title: qsTr("全局语境"),   sub: qsTr("场景氛围与关联") },
-                        deep:    { title: qsTr("深层光影"),   sub: qsTr("大面影调重建") },
-                        crisp:   { title: qsTr("末层锐度"),   sub: qsTr("终帧清晰还原") }
+                        shallow: { title: qsTr("Shallow Relief"), sub: qsTr("Surface sharpness & edges") },
+                        mid:     { title: qsTr("Mid Volume"),   sub: qsTr("Material transitions & volume") },
+                        context: { title: qsTr("Global Context"),   sub: qsTr("Scene context & cohesion") },
+                        deep:    { title: qsTr("Deep Lighting"),   sub: qsTr("Broad tonal rebuild") },
+                        crisp:   { title: qsTr("Final Crispness"),   sub: qsTr("Final frame crispness") }
                     }
                     return raw.map(b => ({
                         key: b.key,
@@ -340,18 +340,18 @@ Window {
 
                 // Translated metadata for the 12 Veyra-original high-impact core controls
                 readonly property var neuralControlsMeta: ({
-                    semantic:        { label: qsTr("全局语义重塑"), hint: qsTr("驱动网络全局理解与材质重构力度（最强画质主轴）") },
-                    tension:         { label: qsTr("特征张力强度"), hint: qsTr("增强非线性细节与画面层次冲击力") },
-                    sourceAnchor:    { label: qsTr("源画锚定比例"), hint: qsTr("越高越贴近原游戏纹理，越低越偏向 AI 重绘") },
-                    baseLighting:    { label: qsTr("底层光影深度"), hint: qsTr("调节模型全分辨率基础明暗与环境光氛围") },
-                    rgbGain:         { label: qsTr("色彩输出增益"), hint: qsTr("控制神经网络解码输出的整体色彩与反差力度") },
-                    chromaBias:      { label: qsTr("色彩倾向偏移"), hint: qsTr("正向更浓郁鲜活，负向更素雅克制") },
-                    lumaBias:        { label: qsTr("明暗倾向偏移"), hint: qsTr("正向整体提亮通透，负向加深暗部影调") },
-                    toneStyleBias:   { label: qsTr("影调风格偏移"), hint: qsTr("在网络内部偏移整体对比与风格曲线") },
-                    detailPass:      { label: qsTr("多尺度纹理贯通"), hint: qsTr("联动多级跳跃连接，控制原图精细结构透传比例") },
-                    temporalInertia: { label: qsTr("时域历史惯性"), hint: qsTr("提高更稳抗闪烁，降低则快速镜头响应更利落") },
-                    grainFloor:      { label: qsTr("神经噪点容忍度"), hint: qsTr("权衡画面降噪平滑与胶片颗粒纹理保留") },
-                    edgeMaskWeight:  { label: qsTr("边缘与遮罩权重"), hint: qsTr("调节模型对轮廓边缘及人像/前景遮罩的敏感度") }
+                    semantic:        { label: qsTr("Global Semantic Weight"), hint: qsTr("Drives global scene semantics and material reconstruction (strongest primary axis)") },
+                    tension:         { label: qsTr("Feature Tension"), hint: qsTr("Boosts nonlinear micro-detail and visual depth punch") },
+                    sourceAnchor:    { label: qsTr("Source Anchor Blend"), hint: qsTr("Higher stays faithful to original game textures; lower leans toward AI re-synthesis") },
+                    baseLighting:    { label: qsTr("Base Lighting Depth"), hint: qsTr("Adjusts full-resolution base lighting and ambient mood inside the model") },
+                    rgbGain:         { label: qsTr("RGB Output Gain"), hint: qsTr("Controls overall color and contrast punch from the neural decoder output") },
+                    chromaBias:      { label: qsTr("Chroma Direction Bias"), hint: qsTr("Positive makes colors richer and livelier; negative keeps palette calm and restrained") },
+                    lumaBias:        { label: qsTr("Luma Direction Bias"), hint: qsTr("Positive lifts overall clarity & brightness; negative deepens shadow tone") },
+                    toneStyleBias:   { label: qsTr("Tone & Style Bias"), hint: qsTr("Shifts the internal network contrast and style curve") },
+                    detailPass:      { label: qsTr("Multi-Scale Detail Pass"), hint: qsTr("Links multi-scale skip connections to control how much original fine structure passes through") },
+                    temporalInertia: { label: qsTr("Temporal History Inertia"), hint: qsTr("Higher for steadier anti-flicker; lower for crisper response during fast camera motion") },
+                    grainFloor:      { label: qsTr("Neural Grain Floor"), hint: qsTr("Balances neural denoising smoothness against film grain and micro-texture retention") },
+                    edgeMaskWeight:  { label: qsTr("Edge & Mask Weight"), hint: qsTr("Adjusts model sensitivity to contour edges and portrait/foreground masks") }
                 })
 
                 // Slider rows of one control group. Layout only: each row reads its
@@ -521,7 +521,7 @@ Window {
                                 VIcon { anchors.centerIn: parent; name: "sparkles"; size: 14; color: Theme.accent }
                             }
                             Text {
-                                text: qsTr("NR 画质精调工作台")
+                                text: qsTr("NR Tuning Studio")
                                 color: Theme.t1
                                 font.family: Theme.fontUi
                                 font.pixelSize: 14
@@ -537,8 +537,8 @@ Window {
                                         required property var modelData
                                         required property int index
                                         readonly property bool active: frame.hasLayer && modelData.index === frame.nrLayer.index
-                                        text: (modelData.residualStack ? qsTr("残差层 ") : qsTr("NR 层 ")) + (index + 1)
-                                              + (modelData.enabled === false ? qsTr("（关）") : "")
+                                        text: (modelData.residualStack ? qsTr("Residual Layer ") : qsTr("NR layer ")) + (index + 1)
+                                              + (modelData.enabled === false ? qsTr(" (Off)") : "")
                                         primary: active
                                         ghost: !active
                                         fontSize: Theme.fsSmall
@@ -564,7 +564,7 @@ Window {
                                     spacing: 5
                                     VIcon { name: "eye"; size: 12; color: holdOrigArea.pressed ? Theme.accentInk : Theme.t2; anchors.verticalCenter: parent.verticalCenter }
                                     Text {
-                                        text: qsTr("按住对比原画")
+                                        text: qsTr("Hold to Compare Original")
                                         color: holdOrigArea.pressed ? Theme.accentInk : Theme.t1
                                         font.family: Theme.fontUi
                                         font.pixelSize: Theme.fsSmall
@@ -581,7 +581,7 @@ Window {
                             }
 
                             VButton {
-                                text: qsTr("恢复默认")
+                                text: qsTr("Reset to default")
                                 ghost: true
                                 fontSize: Theme.fsSmall
                                 enabled: frame.hasLayer
@@ -592,14 +592,14 @@ Window {
                                 iconName: "pin"
                                 ghost: !win.pinned
                                 primary: win.pinned
-                                tip: win.pinned ? qsTr("取消置顶") : qsTr("窗口置顶")
+                                tip: win.pinned ? qsTr("Unpin Window") : qsTr("Pin on Top")
                                 onClicked: win.pinnedToggled(!win.pinned)
                             }
                             VButton {
                                 icon: true
                                 iconName: "x"
                                 ghost: true
-                                tip: qsTr("关闭工作台")
+                                tip: qsTr("Close Studio")
                                 onClicked: win.hide()
                             }
                         }
@@ -616,7 +616,7 @@ Window {
                             VIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "sparkles"; size: 30; color: Theme.accent }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: qsTr("当前效果链中没有 NR 画质增强层")
+                                text: qsTr("No NR Enhancement Layer in Chain")
                                 color: Theme.t1
                                 font.family: Theme.fontUi
                                 font.pixelSize: 15
@@ -624,7 +624,7 @@ Window {
                             }
                             Text {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: qsTr("添加一层 NR 画质增强后，即可在此工作台实时精调全部画质与神经引擎参数。")
+                                text: qsTr("Add an NR enhancement layer to fine-tune all picture and neural engine parameters live in this studio.")
                                 color: Theme.t3
                                 font.family: Theme.fontUi
                                 font.pixelSize: Theme.fsSmall
@@ -633,7 +633,7 @@ Window {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 primary: true
                                 iconName: "plus"
-                                text: qsTr("添加 NR 画质增强层")
+                                text: qsTr("Add NR Enhancement Layer")
                                 onClicked: {
                                     const idx = veyra.addEffect("nr")
                                     if (idx >= 0) win.targetNodeIndex = idx
@@ -669,7 +669,7 @@ Window {
                                     Layout.leftMargin: 8
                                     Layout.topMargin: 2
                                     Layout.bottomMargin: 4
-                                    text: qsTr("工作区")
+                                    text: qsTr("Workspaces")
                                     color: Theme.t3
                                     font.family: Theme.fontUi
                                     font.pixelSize: 11
@@ -678,11 +678,11 @@ Window {
 
                                 Repeater {
                                     model: [
-                                        { id: "core",     icon: "wand",    title: qsTr("质感工作台"), sub: qsTr("2D 触控板 · 核心与肤质"), badge: "" },
-                                        { id: "detail",   icon: "sliders", title: qsTr("光影与分频"), sub: qsTr("残差力度 · 13 项分频"),   badge: (frame.nrLayer?.fineTune?.enabled ? qsTr("开") : "") },
-                                        { id: "guard",    icon: "shield",  title: qsTr("护栏与抗闪"), sub: qsTr("9 项防失真 · 时域稳定"),  badge: (frame.nrLayer?.correctionEnabled ? qsTr("开") : "") },
-                                        { id: "neural",   icon: "cpu",     title: qsTr("神经引擎调谐"), sub: qsTr("12 项主控 · 5 段 EQ"),   badge: (frame.editedNeuralCount > 0 ? String(frame.editedNeuralCount) : "") },
-                                        { id: "pipeline", icon: "layers",  title: qsTr("管线与运行"), sub: qsTr("版本 · 分辨率 · 光流"),   badge: "" }
+                                        { id: "core",     icon: "wand",    title: qsTr("Sculpt Desk"), sub: qsTr("2D pad · Core & skin"), badge: "" },
+                                        { id: "detail",   icon: "sliders", title: qsTr("Tone & Bands"), sub: qsTr("Residual · 13 bands"),   badge: (frame.nrLayer?.fineTune?.enabled ? qsTr("On") : "") },
+                                        { id: "guard",    icon: "shield",  title: qsTr("Guard & Flicker"), sub: qsTr("9 guardrails · Temporal"),  badge: (frame.nrLayer?.correctionEnabled ? qsTr("On") : "") },
+                                        { id: "neural",   icon: "cpu",     title: qsTr("Neural Sculpting"), sub: qsTr("12 core axes · 5-band EQ"),   badge: (frame.editedNeuralCount > 0 ? String(frame.editedNeuralCount) : "") },
+                                        { id: "pipeline", icon: "layers",  title: qsTr("Pipeline"), sub: qsTr("Runtime · Res · Flow"),   badge: "" }
                                     ]
                                     delegate: Item {
                                         id: navItem
@@ -783,7 +783,7 @@ Window {
                                         RowLayout {
                                             Layout.fillWidth: true
                                             Text {
-                                                text: frame.residualStack ? qsTr("残差层 %1").arg(win.activeLayerOrdinal) : qsTr("NR 层 %1").arg(win.activeLayerOrdinal)
+                                                text: frame.residualStack ? qsTr("Residual Layer %1").arg(win.activeLayerOrdinal) : qsTr("NR Layer %1").arg(win.activeLayerOrdinal)
                                                 color: Theme.t1
                                                 font.family: Theme.fontUi
                                                 font.pixelSize: 12
@@ -799,9 +799,9 @@ Window {
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
                                             text: frame.residualStack
-                                                  ? qsTr("复用上游 NR（零推理）")
+                                                  ? qsTr("Reuses upstream NR (zero inference)")
                                                   : (frame.amdNr ? qsTr("AMD NR · %1").arg(frame.sizeLabel)
-                                                                 : qsTr("模型 %1 · %2").arg(frame.labModel === 1 ? "A" : frame.labModel === 2 ? "B" : "NR").arg(frame.sizeLabel))
+                                                                 : qsTr("Model %1 · %2").arg(frame.labModel === 1 ? "A" : frame.labModel === 2 ? "B" : "NR").arg(frame.sizeLabel))
                                             color: Theme.t3
                                             font.family: Theme.fontUi
                                             font.pixelSize: 11
@@ -809,7 +809,7 @@ Window {
                                         Text {
                                             Layout.fillWidth: true
                                             visible: !frame.residualStack
-                                            text: qsTr("总增强力度 %1 · 模型强度 %2")
+                                            text: qsTr("Total %1 · Model %2")
                                                   .arg(Number(frame.nrLayer?.total ?? 1).toFixed(2))
                                                   .arg(Number(frame.nrLayer?.intensity ?? 1).toFixed(2))
                                             color: Theme.t2
@@ -869,7 +869,7 @@ Window {
                                                     Layout.fillWidth: true
                                                     spacing: 8
                                                     Text {
-                                                        text: qsTr("多平面 2D 质感触控板")
+                                                        text: qsTr("Multi-Plane 2D Texture Sculpt Pad")
                                                         color: Theme.t1
                                                         font.family: Theme.fontUi
                                                         font.pixelSize: Theme.fsBody
@@ -877,7 +877,7 @@ Window {
                                                     }
                                                     Item { Layout.fillWidth: true }
                                                     Text {
-                                                        text: qsTr("滚轮：%1 %2")
+                                                        text: qsTr("Wheel: %1 %2")
                                                               .arg(frame.activePad.zLabel)
                                                               .arg(frame.readLayerVal(frame.activePad.zKey, frame.activePad.zDef).toFixed(2))
                                                         color: Theme.accent
@@ -885,7 +885,7 @@ Window {
                                                         font.pixelSize: 11
                                                     }
                                                     VButton {
-                                                        text: qsTr("平面归位")
+                                                        text: qsTr("Reset Plane")
                                                         ghost: true
                                                         fontSize: Theme.fsSmall
                                                         onClicked: {
@@ -1060,13 +1060,13 @@ Window {
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 6
-                                                    Text { text: qsTr("快捷手感"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
+                                                    Text { text: qsTr("Quick Feel"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
                                                     Repeater {
                                                         model: [
-                                                            { id: "balanced", label: qsTr("原厂均衡") },
-                                                            { id: "cinema",   label: qsTr("影院深邃") },
-                                                            { id: "crisp",    label: qsTr("通透锐利") },
-                                                            { id: "portrait", label: qsTr("柔和人像") }
+                                                            { id: "balanced", label: qsTr("Stock Balanced") },
+                                                            { id: "cinema",   label: qsTr("Cinema Depth") },
+                                                            { id: "crisp",    label: qsTr("Crisp & Clear") },
+                                                            { id: "portrait", label: qsTr("Soft Portrait") }
                                                         ]
                                                         delegate: VButton {
                                                             required property var modelData
@@ -1089,17 +1089,17 @@ Window {
                                         spacing: 12
 
                                         StudioSectionCard {
-                                            title: qsTr("核心塑形主控")
-                                            subtitle: frame.residualStack ? qsTr("低成本残差层") : qsTr("实时生效 · 零重建")
+                                            title: qsTr("Core Sculpting Controls")
+                                            subtitle: frame.residualStack ? qsTr("Low-cost residual layer") : qsTr("Live update · No rebuild")
                                             StudioSliderRow {
                                                 visible: !frame.residualStack
-                                                spec: ({ key: "total", label: qsTr("总增强力度"), hint: qsTr("整体倍率（最高 5.00，默认 1.00）"), min: 0, max: 5, defaultValue: 1 })
+                                                spec: ({ key: "total", label: qsTr("Overall Enhancement Strength"), hint: qsTr("Overall multiplier (max 5.00, default 1.00)"), min: 0, max: 5, defaultValue: 1 })
                                                 amount: frame.nrLayer.total ?? 1
                                                 onEdited: v => frame.editLayer("total", v)
                                             }
                                             StudioSliderRow {
                                                 visible: frame.residualStack
-                                                spec: ({ key: "stackStrength", label: qsTr("叠加强度"), hint: qsTr("0 旁路此层，1 完整叠加"), min: 0, max: 1, defaultValue: 1 })
+                                                spec: ({ key: "stackStrength", label: qsTr("Stack strength"), hint: qsTr("0 bypasses this layer, 1 applies full stack"), min: 0, max: 1, defaultValue: 1 })
                                                 amount: frame.nrLayer.stackStrength ?? 1
                                                 onEdited: v => frame.editLayer("stackStrength", v)
                                             }
@@ -1107,7 +1107,7 @@ Window {
                                                 visible: !frame.residualStack
                                                 enabled: frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
-                                                spec: ({ key: "intensity", label: qsTr("AI 模型强度"), hint: qsTr("神经网络干预深度（0.00–1.00）"), min: 0, max: 1, defaultValue: 1 })
+                                                spec: ({ key: "intensity", label: qsTr("AI Model Strength"), hint: qsTr("Neural network intervention depth (0.00–1.00)"), min: 0, max: 1, defaultValue: 1 })
                                                 amount: frame.nrLayer.intensity ?? 1
                                                 onEdited: v => frame.editLayer("intensity", v)
                                             }
@@ -1115,13 +1115,13 @@ Window {
                                                 visible: !frame.residualStack && !frame.amdNr
                                                 enabled: frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
-                                                label: qsTr("画面基调预设")
-                                                hint: qsTr("切换模型原生风格倾向（0 自然写实 · 1 影院立体 · 2 通透鲜活）")
+                                                label: qsTr("Visual Tone Preset")
+                                                hint: qsTr("Switch native model style bias (0 Natural · 1 Cinematic · 2 Vivid)")
                                                 VSeg {
                                                     options: [
-                                                        { id: "0", label: qsTr("自然写实") },
-                                                        { id: "1", label: qsTr("影院立体") },
-                                                        { id: "2", label: qsTr("通透鲜活") }
+                                                        { id: "0", label: qsTr("Natural") },
+                                                        { id: "1", label: qsTr("Cinematic") },
+                                                        { id: "2", label: qsTr("Vivid") }
                                                     ]
                                                     current: String(frame.nrLayer.style ?? 0)
                                                     onPicked: id => frame.editLayer("style", Number(id))
@@ -1131,7 +1131,7 @@ Window {
                                                 visible: !frame.residualStack && !frame.amdNr
                                                 enabled: frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
-                                                spec: ({ key: "tone", label: qsTr("局部明暗"), hint: qsTr("模型内局部明暗反差塑造"), min: 0, max: 1, defaultValue: 1 })
+                                                spec: ({ key: "tone", label: qsTr("Local tone"), hint: qsTr("In-model local contrast and tonal shaping"), min: 0, max: 1, defaultValue: 1 })
                                                 amount: frame.nrLayer.tone ?? 1
                                                 onEdited: v => frame.editLayer("tone", v)
                                             }
@@ -1139,7 +1139,7 @@ Window {
                                                 visible: !frame.residualStack && !frame.amdNr
                                                 enabled: frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
-                                                spec: ({ key: "structure", label: qsTr("局部结构"), hint: qsTr("模型内纹理与几何结构刻画"), min: 0, max: 1, defaultValue: 1 })
+                                                spec: ({ key: "structure", label: qsTr("Local structure"), hint: qsTr("In-model fine texture and geometry definition"), min: 0, max: 1, defaultValue: 1 })
                                                 amount: frame.nrLayer.structure ?? 1
                                                 onEdited: v => frame.editLayer("structure", v)
                                             }
@@ -1149,12 +1149,12 @@ Window {
                                             visible: !frame.residualStack && !frame.amdNr
                                             enabled: frame.runtimeAvailable
                                             opacity: enabled ? 1 : 0.45
-                                            title: qsTr("人像肤质与文字保护")
+                                            title: qsTr("Portrait Skin & HUD Protection")
                                             VRow {
-                                                label: qsTr("人像肤质精修")
+                                                label: qsTr("Portrait Skin Refinement")
                                                 hint: (frame.nrLayer.skin >= 0)
-                                                      ? qsTr("已自动联动智能遮罩（UseAutoMask=1），实时作用于人物皮肤")
-                                                      : qsTr("关闭时交由模型自动处理；开启后精细控制皮肤质感")
+                                                      ? qsTr("Auto-mask linked (UseAutoMask=1), actively sculpting portrait skin in real time")
+                                                      : qsTr("Handled automatically when off; fine-tune skin texture when on")
                                                 VSwitch {
                                                     checked: frame.nrLayer.skin >= 0
                                                     onToggled: on => frame.editLayer("skin", on ? 1.0 : -1.0)
@@ -1162,13 +1162,13 @@ Window {
                                             }
                                             StudioSliderRow {
                                                 visible: frame.nrLayer.skin >= 0
-                                                spec: ({ key: "skin", label: qsTr("肤质质感强度"), hint: qsTr("低值更柔和细腻，1.00 标准，高值保留更多皮肤微纹理"), min: 0, max: 2, defaultValue: 1 })
+                                                spec: ({ key: "skin", label: qsTr("Skin Texture Strength"), hint: qsTr("Lower is smoother, 1.00 is standard, higher keeps more skin micro-texture"), min: 0, max: 2, defaultValue: 1 })
                                                 amount: Math.max(0, frame.nrLayer.skin)
                                                 onEdited: v => frame.editLayer("skin", v)
                                             }
                                             VRow {
-                                                label: qsTr("手动强制智能遮罩")
-                                                hint: qsTr("开启人像肤质精修时已自动生效；也可单独开启供前景/背景识别")
+                                                label: qsTr("Force Smart Mask Manually")
+                                                hint: qsTr("Enabled automatically with Portrait Skin; can also be toggled standalone for foreground/background masking")
                                                 VSwitch {
                                                     checked: frame.nrLayer.autoMask || frame.nrLayer.skin >= 0
                                                     enabled: !(frame.nrLayer.skin >= 0)
@@ -1177,8 +1177,8 @@ Window {
                                                 }
                                             }
                                             VRow {
-                                                label: qsTr("界面文字防涂抹")
-                                                hint: qsTr("保护游戏 HUD 与细小字幕边缘清晰度")
+                                                label: qsTr("HUD & Text Anti-Smear")
+                                                hint: qsTr("Protect game HUD and fine subtitle edge sharpness")
                                                 VSwitch {
                                                     checked: frame.nrLayer.uiCorrection ?? false
                                                     onToggled: on => frame.editLayer("uiCorrection", on ? 1 : 0)
@@ -1216,12 +1216,12 @@ Window {
                                         spacing: 12
 
                                         StudioSectionCard {
-                                            title: qsTr("AI 细节力度（残差塑形）")
-                                            subtitle: qsTr("总力度上限 5.00 · 支持蛛网图联动")
+                                            title: qsTr("AI Detail Power (Residual Sculpting)")
+                                            subtitle: qsTr("Max total power 5.00 · Supports web-pad view")
                                             VRow {
-                                                label: qsTr("视图模式")
+                                                label: qsTr("View Mode")
                                                 VSeg {
-                                                    options: [{ id: "list", label: qsTr("滑条列表") }, { id: "web", label: qsTr("蛛网图") }]
+                                                    options: [{ id: "list", label: qsTr("Sliders") }, { id: "web", label: qsTr("Web Pad") }]
                                                     current: frame.residualWeb ? "web" : "list"
                                                     onPicked: id => veyra.setPreference("nrResidualView", id)
                                                 }
@@ -1254,11 +1254,11 @@ Window {
                                         spacing: 12
 
                                         StudioSectionCard {
-                                            title: qsTr("分区光影与分频微调（13 项）")
-                                            subtitle: qsTr("4K 自动等比放大分离半径")
+                                            title: qsTr("Zonal Tone & Frequency Fine-Tune (13)")
+                                            subtitle: qsTr("Radius scales automatically at 4K")
                                             VRow {
-                                                label: qsTr("启用分区与分频微调")
-                                                hint: qsTr("独立控制暗/中/高三区响应、三频段质感与安全上限")
+                                                label: qsTr("Enable Zonal & Frequency Fine-Tune")
+                                                hint: qsTr("Independently tune shadow/midtone/highlight zones, 3 frequency bands, and safety caps")
                                                 VSwitch {
                                                     checked: frame.nrLayer.fineTune?.enabled ?? false
                                                     onToggled: on => frame.editLayer("fine.enabled", on ? 1 : 0)
@@ -1270,25 +1270,25 @@ Window {
                                                 Layout.fillWidth: true
                                                 spacing: 6
                                                 Repeater {
-                                                    model: [qsTr("暗/中/高三区响应"), qsTr("大面光影 · 微反差 · 精细纹理"), qsTr("暗边/亮边光晕收敛"), qsTr("提亮/压暗/色度安全上限")]
+                                                    model: [qsTr("Shadows / midtones / highlights response"), qsTr("Macro tone · micro-contrast · fine texture"), qsTr("Dark / bright edge halo suppression"), qsTr("Brighten / darken / chroma safety caps")]
                                                     delegate: VTag { required property string modelData; text: modelData }
                                                 }
                                             }
                                             Repeater {
                                                 model: (frame.nrLayer.fineTune?.enabled ?? false) ? [
-                                                    {key:"shadows",label:qsTr("暗部区域响应"),min:0,max:4,defaultValue:1},
-                                                    {key:"midtones",label:qsTr("中间调立体感"),min:0,max:4,defaultValue:1},
-                                                    {key:"highlights",label:qsTr("高光区域响应"),min:0,max:4,defaultValue:1},
-                                                    {key:"tone",label:qsTr("大面体块光影"),min:0,max:4,defaultValue:1},
-                                                    {key:"clarity",label:qsTr("局部微反差"),min:0,max:4,defaultValue:1},
-                                                    {key:"texture",label:qsTr("精细材质纹理"),min:0,max:4,defaultValue:1},
-                                                    {key:"radius",label:qsTr("空间分离半径"),min:1,max:4,defaultValue:2},
-                                                    {key:"hue",label:qsTr("色相鲜活度"),min:0,max:4,defaultValue:1},
-                                                    {key:"darkHalo",label:qsTr("暗边光晕收敛"),min:0,max:1,defaultValue:0},
-                                                    {key:"brightHalo",label:qsTr("亮边光晕收敛"),min:0,max:1,defaultValue:0},
-                                                    {key:"maxBrighten",label:qsTr("提亮安全上限（档）"),hint:qsTr("设为 0 不限制"),min:0,max:4,defaultValue:0},
-                                                    {key:"maxDarken",label:qsTr("压暗安全上限（档）"),hint:qsTr("设为 0 不限制"),min:0,max:4,defaultValue:0},
-                                                    {key:"maxChroma",label:qsTr("色度安全上限"),hint:qsTr("设为 0 不限制"),min:0,max:2,defaultValue:0}
+                                                    {key:"shadows",label:qsTr("Shadow Region Response"),min:0,max:4,defaultValue:1},
+                                                    {key:"midtones",label:qsTr("Midtone Dimensionality"),min:0,max:4,defaultValue:1},
+                                                    {key:"highlights",label:qsTr("Highlight Region Response"),min:0,max:4,defaultValue:1},
+                                                    {key:"tone",label:qsTr("Broad Form Shading"),min:0,max:4,defaultValue:1},
+                                                    {key:"clarity",label:qsTr("Local Micro-Contrast"),min:0,max:4,defaultValue:1},
+                                                    {key:"texture",label:qsTr("Fine Material Texture"),min:0,max:4,defaultValue:1},
+                                                    {key:"radius",label:qsTr("Spatial Separation Radius"),min:1,max:4,defaultValue:2},
+                                                    {key:"hue",label:qsTr("Hue Vibrance"),min:0,max:4,defaultValue:1},
+                                                    {key:"darkHalo",label:qsTr("Dark Halo Suppression"),min:0,max:1,defaultValue:0},
+                                                    {key:"brightHalo",label:qsTr("Bright Halo Suppression"),min:0,max:1,defaultValue:0},
+                                                    {key:"maxBrighten",label:qsTr("Brighten Safety Ceiling (EV)"),hint:qsTr("0 = unlimited"),min:0,max:4,defaultValue:0},
+                                                    {key:"maxDarken",label:qsTr("Darken Safety Ceiling (EV)"),hint:qsTr("0 = unlimited"),min:0,max:4,defaultValue:0},
+                                                    {key:"maxChroma",label:qsTr("Chroma Safety Ceiling"),hint:qsTr("0 = unlimited"),min:0,max:2,defaultValue:0}
                                                 ] : []
                                                 delegate: StudioSliderRow {
                                                     required property var modelData
@@ -1299,7 +1299,7 @@ Window {
                                             }
                                             VButton {
                                                 visible: frame.nrLayer.fineTune?.enabled ?? false
-                                                text: qsTr("重置全部 13 项分频微调")
+                                                text: qsTr("Reset All 13 Fine-Tune Parameters")
                                                 ghost: true
                                                 onClicked: frame.editLayer("fine.reset", 1)
                                             }
@@ -1335,19 +1335,19 @@ Window {
                                         spacing: 12
 
                                         StudioSectionCard {
-                                            title: qsTr("画质防失真护栏")
-                                            subtitle: frame.residualStack ? qsTr("残差层直接继承上游护栏") : qsTr("约束偏色、过曝、死黑与闪烁")
+                                            title: qsTr("Image Fidelity Guardrails")
+                                            subtitle: frame.residualStack ? qsTr("Residual layer inherits upstream guardrails") : qsTr("Prevents color shift, blown highlights, crushed blacks, and flicker")
                                             Text {
                                                 visible: frame.residualStack
                                                 Layout.fillWidth: true
                                                 wrapMode: Text.WordWrap
-                                                text: qsTr("低成本残差层复用上游真实 NR 层的变化量，防失真护栏请在对应的上游真实 NR 层中调节。")
+                                                text: qsTr("Low-cost residual layers reuse the upstream real NR layer's delta. Configure anti-distortion guardrails on that upstream NR layer.")
                                                 color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12
                                             }
                                             VRow {
                                                 visible: !frame.residualStack
-                                                label: qsTr("开启防失真护栏")
-                                                hint: qsTr("防止 AI 改过头（人物偏色、天空过曝、暗部死黑）；满意原效果可保持关闭")
+                                                label: qsTr("Enable Anti-Distortion Guardrails")
+                                                hint: qsTr("Prevents over-processing (skin color shift, blown sky, crushed shadows); keep off if you prefer the raw look")
                                                 VSwitch {
                                                     checked: frame.nrLayer.correctionEnabled ?? false
                                                     onToggled: on => frame.editLayer("correctionEnabled", on ? 1 : 0)
@@ -1358,30 +1358,30 @@ Window {
                                                 Layout.fillWidth: true
                                                 spacing: 6
                                                 Repeater {
-                                                    model: [qsTr("色相/色度防偏色"), qsTr("高光防过曝 · 暗部防死黑"), qsTr("智能自动 / 9 项手动蛛网图"), qsTr("时域闪烁协同稳流")]
+                                                    model: [qsTr("Hue / chroma drift guard"), qsTr("Highlight roll-off · shadow crush guard"), qsTr("Smart auto / 9-axis manual spider pad"), qsTr("Coordinated temporal anti-flicker")]
                                                     delegate: VTag { required property string modelData; text: modelData }
                                                 }
                                             }
                                             VRow {
                                                 visible: !frame.residualStack && (frame.nrLayer.correctionEnabled ?? false)
-                                                label: qsTr("护栏模式")
+                                                label: qsTr("Guard Mode")
                                                 VSeg {
-                                                    options: [{ id: "1", label: qsTr("智能自动") }, { id: "0", label: qsTr("手动精调") }]
+                                                    options: [{ id: "1", label: qsTr("Smart Auto") }, { id: "0", label: qsTr("Manual Fine-Tune") }]
                                                     current: (frame.nrLayer.correctionAuto ?? true) ? "1" : "0"
                                                     onPicked: id => frame.editLayer("correctionAuto", Number(id))
                                                 }
                                             }
                                             StudioSliderRow {
                                                 visible: !frame.residualStack && (frame.nrLayer.correctionEnabled ?? false) && (frame.nrLayer.correctionAuto ?? true)
-                                                spec: ({ key: "correctionAmount", label: qsTr("智能护栏力度"), hint: qsTr("0 保留原始变化，1 按当前风格完整纠偏"), min: 0, max: 1, defaultValue: 1 })
+                                                spec: ({ key: "correctionAmount", label: qsTr("Smart Guard Strength"), hint: qsTr("0 keeps raw changes, 1 applies full style-matched correction"), min: 0, max: 1, defaultValue: 1 })
                                                 amount: frame.nrLayer.correctionAmount ?? 1
                                                 onEdited: v => frame.editLayer("correctionAmount", v)
                                             }
                                             VRow {
                                                 visible: !frame.residualStack && (frame.nrLayer.correctionEnabled ?? false) && !(frame.nrLayer.correctionAuto ?? true)
-                                                label: qsTr("手动视图")
+                                                label: qsTr("Manual View")
                                                 VSeg {
-                                                    options: [{ id: "list", label: qsTr("滑条列表") }, { id: "web", label: qsTr("蛛网图") }]
+                                                    options: [{ id: "list", label: qsTr("Sliders") }, { id: "web", label: qsTr("Web Pad") }]
                                                     current: frame.correctionWeb ? "web" : "list"
                                                     onPicked: id => veyra.setPreference("nrCorrectionView", id)
                                                 }
@@ -1406,7 +1406,7 @@ Window {
                                             }
                                             VButton {
                                                 visible: !frame.residualStack && (frame.nrLayer.correctionEnabled ?? false) && !(frame.nrLayer.correctionAuto ?? true)
-                                                text: qsTr("载入当前风格的推荐护栏值")
+                                                text: qsTr("Load recommended guard values for current style")
                                                 ghost: true
                                                 onClicked: frame.editLayer("correctionUseAuto", 1)
                                             }
@@ -1421,13 +1421,13 @@ Window {
 
                                         StudioSectionCard {
                                             visible: !frame.residualStack
-                                            title: qsTr("时域防画面闪烁")
-                                            subtitle: qsTr("需配合光流 · 稳定树叶、栅栏与细小文字")
+                                            title: qsTr("Temporal Anti-Flicker")
+                                            subtitle: qsTr("Uses optical flow · Stabilizes foliage, fences, and fine text")
                                             VRow {
-                                                label: qsTr("开启防画面闪烁")
+                                                label: qsTr("Enable Anti-Flicker")
                                                 hint: (frame.nrLayer.correctionEnabled ?? false)
-                                                      ? qsTr("防失真护栏已开启，时域抗闪已由护栏自动接管")
-                                                      : qsTr("减轻复杂纹理与字幕边缘的细微帧间闪烁（需光流）")
+                                                      ? qsTr("Anti-distortion guardrails are on; temporal anti-flicker is managed automatically")
+                                                      : qsTr("Reduces fine inter-frame shimmer on foliage, fences, and subtitles (requires optical flow)")
                                                 VSwitch {
                                                     checked: frame.nrLayer.temporal ?? false
                                                     enabled: !(frame.nrLayer.correctionEnabled ?? false)
@@ -1436,17 +1436,17 @@ Window {
                                             }
                                             VRow {
                                                 visible: frame.nrLayer.temporal ?? false
-                                                label: qsTr("防闪烁策略")
-                                                hint: qsTr("智能跟随适合绝大多数场景；文字/静态画面选静止优先，怕变糊选保留纹理")
+                                                label: qsTr("Anti-Flicker Mode")
+                                                hint: qsTr("Smart Follow fits most scenes; choose Static Priority for text/UI or Preserve Texture to avoid softening")
                                                 VSelect {
                                                     enabled: !(frame.nrLayer.correctionEnabled ?? false)
                                                     options: [
-                                                        {id:"1",label:qsTr("静止优先（文字更稳）")},
-                                                        {id:"2",label:qsTr("智能跟随（默认）")},
-                                                        {id:"3",label:qsTr("智能增强（抗闪更强）")},
-                                                        {id:"4",label:qsTr("保留纹理（不易变糊）")}
+                                                        {id:"1",label:qsTr("Static First (Steadier Text)")},
+                                                        {id:"2",label:qsTr("Smart Follow (Default)")},
+                                                        {id:"3",label:qsTr("Smart Boost (Stronger Anti-Flicker)")},
+                                                        {id:"4",label:qsTr("Preserve Texture (Less Blur)")}
                                                     ]
-                                                    value: options.find(o => Number(o.id) === frame.nrLayer.antiFlicker)?.label ?? qsTr("智能跟随（默认）")
+                                                    value: options.find(o => Number(o.id) === frame.nrLayer.antiFlicker)?.label ?? qsTr("Smart Follow (Default)")
                                                     onPicked: id => frame.editLayer("antiFlicker", Number(id))
                                                 }
                                             }
@@ -1476,7 +1476,7 @@ Window {
                                     // Unavailable message (AMD NR or Residual Stack)
                                     StudioSectionCard {
                                         visible: frame.residualStack || frame.labModel <= 0
-                                        title: qsTr("神经引擎调谐暂不可用")
+                                        title: qsTr("Neural Engine Sculpting Unavailable")
                                         Text {
                                             Layout.fillWidth: true
                                             wrapMode: Text.WordWrap
@@ -1484,8 +1484,8 @@ Window {
                                             font.family: Theme.fontUi
                                             font.pixelSize: 12
                                             text: frame.residualStack
-                                                  ? qsTr("低成本残差层不执行独立神经网络推理，请切换到对应的真实 NR 层进行神经引擎调谐。")
-                                                  : qsTr("当前 NR 版本不支持神经权重调谐。请在「管线与运行」中选择 RTX 20–50 · SF 310.9.16（模型 A 或模型 B）即可开启。")
+                                                  ? qsTr("Low-cost residual layers do not run standalone neural inference. Switch to the upstream real NR layer to tune the neural engine.")
+                                                  : qsTr("Neural Engine Sculpting is not supported by this NR runtime. Select RTX 20–50 · SF 310.9.16 (Model A or B) under Pipeline & Runtime.")
                                         }
                                     }
 
@@ -1520,14 +1520,14 @@ Window {
                                                     ColumnLayout {
                                                         spacing: 1
                                                         Text {
-                                                            text: qsTr("启用神经引擎调谐 · 模型 %1（同型号 NR 层共享）").arg(frame.labModel === 1 ? qsTr("A · 高精度") : qsTr("B · 性能优先"))
+                                                            text: qsTr("Enable Neural Engine Sculpting · Model %1 (shared across same-model NR layers)").arg(frame.labModel === 1 ? qsTr("A · High Precision") : qsTr("B · Performance"))
                                                             color: Theme.t1
                                                             font.family: Theme.fontUi
                                                             font.pixelSize: Theme.fsBody
                                                             font.weight: Font.DemiBold
                                                         }
                                                         Text {
-                                                            text: frame.labStatus.length > 0 ? frame.labStatus : qsTr("基于实测筛选的 12 项核心主轴 + 5 段深度均衡器，拖动实时热更新，松手保存")
+                                                            text: frame.labStatus.length > 0 ? frame.labStatus : qsTr("12 tested core axes + 5-band depth EQ — drag for live hot-reload, release to save")
                                                             color: Theme.t3
                                                             font.family: Theme.fontUi
                                                             font.pixelSize: 11
@@ -1537,23 +1537,23 @@ Window {
                                                     }
                                                     Item { Layout.fillWidth: true }
                                                     VButton {
-                                                        text: qsTr("撤销")
+                                                        text: qsTr("Undo")
                                                         fontSize: Theme.fsSmall; implicitHeight: 26
                                                         enabled: frame.nrLayer.labCanUndo ?? false
                                                         onClicked: veyra.undoNrModelLab(frame.nrLayer.index, frame.labModel)
                                                     }
                                                     VButton {
-                                                        text: qsTr("复制方案")
+                                                        text: qsTr("Copy Profile")
                                                         fontSize: Theme.fsSmall; implicitHeight: 26
                                                         onClicked: veyra.copyNrModelLabRecipe(frame.nrLayer.index, frame.labModel)
                                                     }
                                                     VButton {
-                                                        text: qsTr("粘贴方案")
+                                                        text: qsTr("Paste Profile")
                                                         fontSize: Theme.fsSmall; implicitHeight: 26
                                                         onClicked: veyra.pasteNrModelLabRecipe(frame.nrLayer.index, frame.labModel, 0)
                                                     }
                                                     VButton {
-                                                        text: qsTr("全部归零")
+                                                        text: qsTr("Reset All")
                                                         fontSize: Theme.fsSmall; implicitHeight: 26
                                                         onClicked: veyra.resetNrModelLab(frame.nrLayer.index, frame.labModel, -1)
                                                     }
@@ -1562,13 +1562,13 @@ Window {
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 6
-                                                    Text { text: qsTr("Veyra 调谐预设"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
+                                                    Text { text: qsTr("Veyra Tuning Presets"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11 }
                                                     Repeater {
                                                         model: [
-                                                            { id: "default", label: qsTr("原厂均衡") },
-                                                            { id: "cinema",  label: qsTr("影院深邃") },
-                                                            { id: "crisp",   label: qsTr("锐利写实") },
-                                                            { id: "vivid",   label: qsTr("通透鲜活") }
+                                                            { id: "default", label: qsTr("Stock Balanced") },
+                                                            { id: "cinema",  label: qsTr("Cinema Depth") },
+                                                            { id: "crisp",   label: qsTr("Crisp Realism") },
+                                                            { id: "vivid",   label: qsTr("Vivid") }
                                                         ]
                                                         delegate: VButton {
                                                             required property var modelData
@@ -1583,9 +1583,9 @@ Window {
                                                     Row {
                                                         visible: veyra.hasSource && !veyra.isCapture && (veyra.paused || veyra.isImage)
                                                         spacing: 4
-                                                        VButton { text: qsTr("原画"); fontSize: Theme.fsSmall; implicitHeight: 26; ghost: veyra.nrLabPreviewMode !== 3; onClicked: veyra.setNrLabPreviewMode(3, frame.nrLayer.index, frame.labModel) }
-                                                        VButton { text: qsTr("当前调谐"); fontSize: Theme.fsSmall; implicitHeight: 26; ghost: veyra.nrLabPreviewMode !== 0; onClicked: veyra.setNrLabPreviewMode(0, frame.nrLayer.index, frame.labModel) }
-                                                        VButton { text: qsTr("上次调谐"); fontSize: Theme.fsSmall; implicitHeight: 26; ghost: veyra.nrLabPreviewMode !== 2; enabled: frame.nrLayer.labCanUndo ?? false; onClicked: veyra.setNrLabPreviewMode(2, frame.nrLayer.index, frame.labModel) }
+                                                        VButton { text: qsTr("Original"); fontSize: Theme.fsSmall; implicitHeight: 26; ghost: veyra.nrLabPreviewMode !== 3; onClicked: veyra.setNrLabPreviewMode(3, frame.nrLayer.index, frame.labModel) }
+                                                        VButton { text: qsTr("Current Tuning"); fontSize: Theme.fsSmall; implicitHeight: 26; ghost: veyra.nrLabPreviewMode !== 0; onClicked: veyra.setNrLabPreviewMode(0, frame.nrLayer.index, frame.labModel) }
+                                                        VButton { text: qsTr("Previous Tuning"); fontSize: Theme.fsSmall; implicitHeight: 26; ghost: veyra.nrLabPreviewMode !== 2; enabled: frame.nrLayer.labCanUndo ?? false; onClicked: veyra.setNrLabPreviewMode(2, frame.nrLayer.index, frame.labModel) }
                                                     }
                                                 }
                                             }
@@ -1616,8 +1616,8 @@ Window {
 
                                             StudioSectionCard {
                                                 Layout.alignment: Qt.AlignTop
-                                                title: qsTr("神经主干驱动（3 项）")
-                                                subtitle: qsTr("高影响力全局语义与重绘比例")
+                                                title: qsTr("Neural Backbone Drive (3)")
+                                                subtitle: qsTr("High-impact global semantics & source-vs-AI balance")
                                                 Repeater {
                                                     model: frame.neuralBackboneSpecs
                                                     delegate: StudioSliderRow {
@@ -1635,8 +1635,8 @@ Window {
 
                                             StudioSectionCard {
                                                 Layout.alignment: Qt.AlignTop
-                                                title: qsTr("结构、时域与噪点基因（4 项）")
-                                                subtitle: qsTr("原图纹理透传、时域稳定与颗粒感")
+                                                title: qsTr("Structure, Temporal & Grain DNA (4)")
+                                                subtitle: qsTr("Source texture pass-through, temporal stability & film grain")
                                                 Repeater {
                                                     model: frame.neuralStructureSpecs
                                                     delegate: StudioSliderRow {
@@ -1654,8 +1654,8 @@ Window {
 
                                             StudioSectionCard {
                                                 Layout.columnSpan: neuralCol.width >= 760 ? 2 : 1
-                                                title: qsTr("影调与色彩基因（5 项）")
-                                                subtitle: qsTr("神经网络内部光影基底与色彩风格倾向")
+                                                title: qsTr("Tone & Color DNA (5)")
+                                                subtitle: qsTr("In-network base lighting depth and color style bias")
                                                 GridLayout {
                                                     Layout.fillWidth: true
                                                     columns: neuralCol.width >= 760 ? 2 : 1
@@ -1708,14 +1708,14 @@ Window {
                                         spacing: 12
 
                                         StudioSectionCard {
-                                            title: qsTr("推理引擎与内部分辨率")
-                                            subtitle: qsTr("切换引擎或分辨率会重建 NR 管线")
+                                            title: qsTr("Inference Engine & Internal Resolution")
+                                            subtitle: qsTr("Changing runtime or resolution rebuilds the NR pipeline")
                                             VRow {
                                                 visible: frame.residualStack || (frame.nrLayer.stackAvailable ?? false)
-                                                label: qsTr("低成本残差层")
+                                                label: qsTr("Low-cost residual layer")
                                                 hint: frame.residualStack && !(frame.nrLayer.stackHasBase ?? false)
-                                                      ? qsTr("当前旁路。请将此层放到真实 NR 层之后。")
-                                                      : qsTr("复用连续 NR 段的画面变化，省去这一层的模型推理")
+                                                      ? qsTr("Currently bypassed. Place this layer after a real NR layer.")
+                                                      : qsTr("Reuses the changes from the current NR segment and skips this layer’s model inference")
                                                 VSwitch {
                                                     checked: frame.residualStack
                                                     onToggled: on => frame.editLayer("residualStack", on ? 1 : 0)
@@ -1723,26 +1723,26 @@ Window {
                                             }
                                             VRow {
                                                 visible: !frame.residualStack
-                                                label: qsTr("NR 版本")
-                                                hint: qsTr("全链共享 · 切换会重建 NR 管线")
+                                                label: qsTr("NR version")
+                                                hint: qsTr("Shared by the whole chain · switching rebuilds the NR pipeline")
                                                 VSelect {
                                                     implicitWidth: 204
                                                     value: frame.nrLayer.runtime === 4 ? frame.amdRuntimeLabel
-                                                           : frame.nrLayer.runtime === 3 ? qsTr("RTX 50 · NVIDIA 原版")
+                                                           : frame.nrLayer.runtime === 3 ? qsTr("RTX 50 · NVIDIA original")
                                                            : "RTX 20–50 · SF 310.9.16"
                                                     options: veyra.nrRuntimeChoices || [
                                                         {id:"2",label:"RTX 20–50 · SF 310.9.16"},
-                                                        {id:"3",label:qsTr("RTX 50 · NVIDIA 原版")},
-                                                        {id:"4",label:qsTr("RX 7000 / 9000 · AMD NR（实验）")}
+                                                        {id:"3",label:qsTr("RTX 50 · NVIDIA original")},
+                                                        {id:"4",label:qsTr("RX 7000 / 9000 · AMD NR (experimental)")}
                                                     ]
                                                     onPicked: id => frame.editLayer("runtime", Number(id))
                                                 }
                                             }
                                             VRow {
                                                 visible: !frame.residualStack
-                                                label: qsTr("性能优先模型（Model B）")
-                                                hint: frame.amdNr ? qsTr("开启使用轻量 Small 模型，关闭使用原版高精度模型")
-                                                                  : qsTr("开启使用轻量 Model B（省 25–40% 耗时）；关闭使用高精度 Model A")
+                                                label: qsTr("Performance Model (Model B)")
+                                                hint: frame.amdNr ? qsTr("On: lightweight Small model; Off: full high-precision model")
+                                                                  : qsTr("On: lightweight Model B (~25–40% faster); Off: high-precision Model A")
                                                 enabled: (frame.nrLayer.runtime === 2 || frame.amdNr) && frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
                                                 VSwitch {
@@ -1752,13 +1752,13 @@ Window {
                                             }
                                             VRow {
                                                 visible: !frame.residualStack
-                                                label: qsTr("内部处理分辨率")
-                                                hint: qsTr("内部降采样 · 不改变最终输出尺寸")
+                                                label: qsTr("Internal processing resolution")
+                                                hint: qsTr("Internal downscale · Output resolution stays unchanged")
                                                 enabled: frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
                                                 VSelect {
-                                                    value: frame.manualSize ? qsTr("手动")
-                                                           : (frame.sizeChoices.find(o => Number(o.id) === frame.nrLayer.sizePolicy)?.label ?? qsTr("未知"))
+                                                    value: frame.manualSize ? qsTr("Manual")
+                                                           : (frame.sizeChoices.find(o => Number(o.id) === frame.nrLayer.sizePolicy)?.label ?? qsTr("Unknown"))
                                                     options: frame.sizeChoices
                                                     onPicked: id => id === "manual"
                                                                     ? frame.editLayer("sizePercent", frame.lastManualPercent)
@@ -1769,8 +1769,8 @@ Window {
                                                 visible: !frame.residualStack && frame.manualSize
                                                 enabled: frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
-                                                label: qsTr("手动处理比例")
-                                                hint: qsTr("松开后应用 · 宽高同比例缩放")
+                                                label: qsTr("Manual Scale")
+                                                hint: qsTr("Applies on release · Scales width & height proportionally")
                                                 value: Math.round(studioPercentSlider.displayedValue) + "%"
                                                 VSlider {
                                                     id: studioPercentSlider
@@ -1788,7 +1788,7 @@ Window {
                                                 visible: !frame.residualStack && frame.nrLayer.sizePolicy === 6
                                                 wrapMode: Text.WordWrap
                                                 color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 11
-                                                text: qsTr("自动档按显卡负载动态调整 100%–40%；预建实例约增加 1.7 GB 显存。") +
+                                                text: qsTr("Auto scales 100%–40% by GPU load; prebuilt instances use ~1.7 GB extra VRAM.") +
                                                       (veyra.nrAutoStatus.length > 0 ? "\n" + veyra.nrAutoStatus : "")
                                             }
                                         }
@@ -1802,14 +1802,14 @@ Window {
 
                                         StudioSectionCard {
                                             visible: !frame.residualStack
-                                            title: qsTr("运动估计与管线顺序")
+                                            title: qsTr("Motion Estimation & Pipeline Order")
                                             VRow {
-                                                label: qsTr("NR 运动来源")
-                                                hint: qsTr("全链共享；抗闪烁开启时仍需估算光流")
+                                                label: qsTr("NR motion source")
+                                                hint: qsTr("Shared by the whole chain; anti-flicker still needs optical flow when on")
                                                 enabled: frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
                                                 VSeg {
-                                                    options: [{ id: "0", label: qsTr("零运动") }, { id: "1", label: qsTr("光流") }]
+                                                    options: [{ id: "0", label: qsTr("Zero motion") }, { id: "1", label: qsTr("Optical flow") }]
                                                     current: String(veyra.nrMotionSource)
                                                     onPicked: id => veyra.nrMotionSource = Number(id)
                                                 }
@@ -1819,10 +1819,10 @@ Window {
                                                          && veyra.opticalFlowChoice === 0 && Support.available(veyra, "flow0")
                                                 enabled: frame.runtimeAvailable
                                                 opacity: enabled ? 1 : 0.45
-                                                label: qsTr("NVIDIA 光流网格")
-                                                hint: qsTr("全链共享 · 切换会重建光流资源")
+                                                label: qsTr("NVIDIA optical flow grid")
+                                                hint: qsTr("Shared across the chain · Changing this rebuilds optical flow resources")
                                                 value: veyra.activeNvidiaFlowGrid > 0
-                                                       ? qsTr("实际网格 %1×%2").arg(veyra.activeNvidiaFlowGrid).arg(veyra.activeNvidiaFlowGrid) : ""
+                                                       ? qsTr("Active grid %1×%2").arg(veyra.activeNvidiaFlowGrid).arg(veyra.activeNvidiaFlowGrid) : ""
                                                 VSeg {
                                                     options: [{ id: "4", label: "4×4" }, { id: "2", label: "2×2" }, { id: "1", label: "1×1" }]
                                                     current: String(veyra.nvidiaFlowGrid)
@@ -1830,8 +1830,8 @@ Window {
                                                 }
                                             }
                                             VRow {
-                                                label: qsTr("先画质增强再放大（更省显卡）")
-                                                hint: qsTr("把 NR 移到超分前处理（更低延迟、省显卡）；看电影追求极致细节可关")
+                                                label: qsTr("Enhance Before Upscale (Lighter GPU)")
+                                                hint: qsTr("Runs NR before super-resolution (lower latency & GPU cost); turn off for maximum cinema detail")
                                                 VSwitch {
                                                     checked: veyra.lowLatency
                                                     onToggled: on => veyra.lowLatency = on
@@ -1840,13 +1840,13 @@ Window {
                                         }
 
                                         StudioSectionCard {
-                                            title: qsTr("图层管理")
+                                            title: qsTr("Layer Management")
                                             Flow {
                                                 Layout.fillWidth: true
                                                 spacing: 8
                                                 VButton {
                                                     iconName: "copy"
-                                                    text: qsTr("复制此层")
+                                                    text: qsTr("Copy this layer")
                                                     enabled: win.allLayers.length < 4
                                                     onClicked: {
                                                         const nextIdx = veyra.duplicateNrLayer(frame.nrLayer.index)
@@ -1855,12 +1855,12 @@ Window {
                                                 }
                                                 VButton {
                                                     iconName: "reset"
-                                                    text: qsTr("恢复此层默认")
+                                                    text: qsTr("Reset This Layer")
                                                     onClicked: veyra.resetNrLayer(frame.nrLayer.index)
                                                 }
                                                 VButton {
                                                     iconName: "trash"
-                                                    text: qsTr("删除此层")
+                                                    text: qsTr("Delete this layer")
                                                     danger: true
                                                     onClicked: veyra.removeEffect(frame.nrLayer.index)
                                                 }

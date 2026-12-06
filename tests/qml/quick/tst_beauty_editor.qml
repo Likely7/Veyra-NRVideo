@@ -35,7 +35,7 @@ Item {
         params: ({})
         namePrefix: "t-shared"
         detectionOnly: true
-        status: "未检测到人脸"
+        status: "No face detected"
     }
     TestCase {
         name: "BeautyEditor"

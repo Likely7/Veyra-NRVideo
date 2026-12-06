@@ -28,11 +28,11 @@ Rectangle {
         [355,195], [355,289], [306,242], [404,242]
     ]
     readonly property var shortNames: ({
-        [qsTr("鼠标左键")]: "M1", [qsTr("鼠标中键")]: "M3", [qsTr("鼠标右键")]: "M2",
-        [qsTr("鼠标侧键 1")]: "M4", [qsTr("鼠标侧键 2")]: "M5",
-        [qsTr("滚轮向上")]: "W↑", [qsTr("滚轮向下")]: "W↓",
-        [qsTr("滚轮向左")]: "W←", [qsTr("滚轮向右")]: "W→",
-        "space": qsTr("空格"), "enter": "↵", "return": "↵", "backspace": "Bksp",
+        [qsTr("Left mouse")]: "M1", [qsTr("Middle mouse")]: "M3", [qsTr("Right mouse")]: "M2",
+        [qsTr("Mouse side button 1")]: "M4", [qsTr("Mouse side button 2")]: "M5",
+        [qsTr("Wheel up")]: "W↑", [qsTr("Wheel down")]: "W↓",
+        [qsTr("Wheel left")]: "W←", [qsTr("Wheel right")]: "W→",
+        "space": qsTr("Space"), "enter": "↵", "return": "↵", "backspace": "Bksp",
         "lshift": "L⇧", "rshift": "R⇧"
     })
     signal picked(int action)
@@ -56,12 +56,12 @@ Rectangle {
         if (action >= 4 && action <= 7) return ["←", "→", "↑", "↓"][action - 4]
         if (action === 12) return "≡"
         if (action === 13) return xbox ? "⧉" : "↗"
-        if (action === 14) return qsTr("触摸板")
+        if (action === 14) return qsTr("Touchpad")
         return labels.names[action]
     }
 
     function keyDescription(action) {
-        return qsTr("%1，主键 %2，备用键 %3").arg(labels.names[action])
+        return qsTr("%1, primary %2, alternate %3").arg(labels.names[action])
             .arg(labels.binding(input, driving, action))
             .arg(labels.binding(input, driving, action, 1))
     }
@@ -118,7 +118,7 @@ Rectangle {
 
         Accessible.role: Accessible.Button
         Accessible.name: diagram.keyDescription(action)
-        Accessible.description: stick ? (action === 10 ? qsTr("左摇杆") : qsTr("右摇杆")) : ""
+        Accessible.description: stick ? (action === 10 ? qsTr("Left stick") : qsTr("Right stick")) : ""
         Accessible.onPressAction: if (enabled) diagram.picked(action)
         Keys.onReturnPressed: diagram.picked(action)
         Keys.onSpacePressed: diagram.picked(action)
@@ -190,7 +190,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: qsTr("点手柄上的按键即可录入主键。")
+                text: qsTr("Click a controller button to record its primary binding.")
                 wrapMode: Text.Wrap
                 color: Theme.t2
                 font.family: Theme.fontUi

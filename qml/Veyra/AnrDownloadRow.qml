@@ -14,7 +14,7 @@ ColumnLayout {
         hint: parent.anr.status || ""
         value: visible ? parent.anr.percent + "%" : ""
         VButton {
-            text: qsTr("取消")
+            text: qsTr("Cancel")
             onClicked: veyra.cancelAnrDownload()
         }
     }
@@ -24,7 +24,7 @@ ColumnLayout {
         hint: parent.rife.status || ""
         value: visible ? parent.rife.percent + "%" : ""
         VButton {
-            text: qsTr("取消")
+            text: qsTr("Cancel")
             onClicked: veyra.cancelRifeDownload()
         }
     }

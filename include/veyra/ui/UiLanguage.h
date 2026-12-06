@@ -1,26 +1,20 @@
 #pragma once
-// Interface language (设置 → 界面语言). Simplified Chinese is the source language:
-// every user-visible string in QML (qsTr) and C++ (tr) is written in it and is
-// itself the lookup key. i18n/catalog.json, compiled into the executable, maps each
-// source string to each supported locale; a missing entry shows the Chinese source.
-//
-// Logs stay in the source language on purpose: field logs are read by the developers.
+// CodyKoInABox Edition is English-only. qsTr() and tr() source strings are
+// English, so the interface does not load i18n/catalog.json. The catalog stays
+// in the tree as the map scripts/i18n/apply_english.py uses when Chinese source
+// text shows up again.
 #include <QString>
 #include <string>
 
 namespace veyra::ui::i18n {
 
-// An explicit supported locale wins. Otherwise use the system language, falling back to English.
+// Ignored. This edition always runs in English.
 QString resolve(const QString& preference);
-// Installs the translator for `code` on the application (zh-CN removes it).
-// Returns false when the catalog has no column for it; the source text then shows.
+// Does not install a translator. Returns true.
 bool apply(const QString& code);
 QString current();
 
-// Text that did not pass through tr()/qsTr(): engine status and error messages and
-// fixed tables. Exact catalog match first, then the catalog's message patterns
-// (std::format "{}" slots and "…：" prefixes), then piece by piece across "；",
-// "\n" and " · ". Text with no match comes back unchanged.
+// Status and error text used to be translated here. The source is English now.
 QString text(const QString& source);
 QString text(const std::wstring& source);
 

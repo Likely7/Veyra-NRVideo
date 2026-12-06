@@ -93,15 +93,15 @@ QString bindingLabel(int binding) {
     case VK_RCONTROL:return text+QStringLiteral("RCtrl");
     case VK_LMENU:return text+QStringLiteral("LAlt");
     case VK_RMENU:return text+QStringLiteral("RAlt");
-    case Mapper::MouseLeft: return text + T::tr("鼠标左键");
-    case Mapper::MouseMiddle: return text + T::tr("鼠标中键");
-    case Mapper::MouseRight: return text + T::tr("鼠标右键");
-    case Mapper::MouseBack: return text + T::tr("鼠标侧键 1");
-    case Mapper::MouseForward: return text + T::tr("鼠标侧键 2");
-    case Mapper::WheelUp: return text + T::tr("滚轮向上");
-    case Mapper::WheelDown: return text + T::tr("滚轮向下");
-    case Mapper::WheelLeft: return text + T::tr("滚轮向左");
-    case Mapper::WheelRight: return text + T::tr("滚轮向右");
+    case Mapper::MouseLeft: return text + T::tr("Left mouse");
+    case Mapper::MouseMiddle: return text + T::tr("Middle mouse");
+    case Mapper::MouseRight: return text + T::tr("Right mouse");
+    case Mapper::MouseBack: return text + T::tr("Mouse side button 1");
+    case Mapper::MouseForward: return text + T::tr("Mouse side button 2");
+    case Mapper::WheelUp: return text + T::tr("Wheel up");
+    case Mapper::WheelDown: return text + T::tr("Wheel down");
+    case Mapper::WheelLeft: return text + T::tr("Wheel left");
+    case Mapper::WheelRight: return text + T::tr("Wheel right");
     default: break;
     }
     const UINT scan = MapVirtualKeyW(UINT(key), MAPVK_VK_TO_VSC_EX);
@@ -480,7 +480,7 @@ bool StreamInputCapture::begin(Route route) {
             if (aimTest_->needsFrames()) engine_.setConsoleAimProbe(aimTest_);
             if (mode == Mode::Latency && !engine_.setConsoleRenderMode(Render::MeasureWithoutFg)) {
                 end();
-                setAimStatus(tr("画面尚未就绪。请先进入游戏并确认画面正常播放。"));
+                setAimStatus(tr("Game video is not ready. Enter the game and make sure the video is playing."));
                 return false;
             }
             emit aimStatusChanged();
@@ -536,7 +536,7 @@ void StreamInputCapture::end() {
     if (mapped_) mapped_->stop();
     if (aimTest_) {
         if (aimTest_->status().state == remoteplay::AimTest::State::Cancelled)
-            setAimStatus(tr("校准或延迟测试已取消"));
+            setAimStatus(tr("Calibration or latency test cancelled"));
         engine_.setConsoleAimProbe({});
         aimTest_.reset();
         emit aimStatusChanged();
@@ -781,7 +781,7 @@ void StreamInputCapture::armAimTest(int mode) {
     if (mode < 0 || mode > int(remoteplay::AimTest::Mode::Latency)) return;
     releasePs5();
     armedAimMode_ = mode;
-    setAimStatus(mode ? tr("站在原地，面向有纹理的静止场景。点击下方按钮返回游戏开始测试。") : QString{});
+    setAimStatus(mode ? tr("Stand still and face a scene with visible detail. Use the button below to return to the game and start the test.") : QString{});
 }
 void StreamInputCapture::tickAimTest() {
     using Test = remoteplay::AimTest;
@@ -791,22 +791,22 @@ void StreamInputCapture::tickAimTest() {
     if (status.state == Test::State::Cancelled || status.state == Test::State::Unreliable) {
         const bool manual = !aimTest_->needsFrames();
         end();
-        if (status.state == Test::State::Cancelled) setAimStatus(tr("校准或延迟测试已取消"));
-        else if (manual) setAimStatus(tr("未确认死区。请在镜头开始移动时按空格保存。"));
+        if (status.state == Test::State::Cancelled) setAimStatus(tr("Calibration or latency test cancelled"));
+        else if (manual) setAimStatus(tr("Dead zone was not confirmed. Press Space when the camera starts moving to save it."));
         else {
-            setAimStatus(tr("只检测到 %1 次有效镜头响应。请换到有纹理的静止场景再试。").arg(status.latencySamples[0]));
+            setAimStatus(tr("Detected only %1 usable camera responses. Try a still scene with visible detail.").arg(status.latencySamples[0]));
             veyra::log::info("console-aim", std::format("latency responses={} motionSamples={}", status.latencySamples[0], status.motionSamples));
         }
         return;
     }
     const auto baselineLatency = [&] {
-        return tr("摇杆发送到画面提交 · 关闭补帧 %1 ms").arg(status.latencyMs[0], 0, 'f', 1);
+        return tr("Stick send to frame submission · Frame generation off %1 ms").arg(status.latencyMs[0], 0, 'f', 1);
     };
     if (status.state == Test::State::Complete) {
         if (mode == Test::Mode::Latency) {
             const bool compared = status.latencySamples[1] >= Test::kMinLatencySamples;
             setAimStatus(compared
-                ? tr("摇杆发送到画面提交 · 关闭补帧 %1 ms · 开启补帧 %2 ms")
+                ? tr("Stick send to frame submission · FG off %1 ms · FG on %2 ms")
                     .arg(status.latencyMs[0], 0, 'f', 1).arg(status.latencyMs[1], 0, 'f', 1)
                 : baselineLatency());
             veyra::log::info("console-aim", std::format("inputToPresent fgOffSamples={} fgOffMs={:.2f} fgOnSamples={} fgOnMs={:.2f}",
@@ -824,16 +824,16 @@ void StreamInputCapture::tickAimTest() {
                 if (!curve.valid()) {
                     end();
                     if (result.failure == Test::CalibrationFailure::NoResponse)
-                        setAimStatus(tr("没有检测到足够的镜头转动。确认手柄已连接、角色能转动视角，也可以手动测死区。"));
+                        setAimStatus(tr("Too little camera movement was detected. Check the controller connection and make sure you can turn the camera in-game. You can also measure the dead zone manually."));
                     else if (result.failure == Test::CalibrationFailure::MovingScene)
-                        setAimStatus(tr("静止时画面也在移动。请面向有纹理的静止场景，松开手柄后重试。"));
-                    else setAimStatus(tr("镜头转动速度不稳定。可以换个场景再试，或手动测死区。"));
+                        setAimStatus(tr("The image moved with the stick centered. Face a still scene with visible detail, release the controller, and try again."));
+                    else setAimStatus(tr("Camera rotation speed was inconsistent. Try a different scene or measure the dead zone manually."));
                     return;
                 }
                 tune.measuredCurve = curve;
                 tune.gameDeadzoneX = curve.deadzone;
                 tune.gameCurve = std::clamp(curve.exponent, 1., 3.);
-                setAimStatus(tr("校准完成 · 横向死区 %1% · 满杆画面速度 %2 px/s")
+                setAimStatus(tr("Calibration complete · Horizontal deadzone %1% · Full-stick image speed %2 px/s")
                     .arg(curve.deadzone * 100., 0, 'f', 1).arg(curve.maxPixelsPerSecond, 0, 'f', 1));
                 veyra::log::info("console-aim", std::format("calibration deadzone={:.3f} response={:.3f} speedPxPerSec={:.2f} acceleration={:.3f}",
                     curve.deadzone, curve.exponent, curve.maxPixelsPerSecond, curve.acceleration));
@@ -843,7 +843,7 @@ void StreamInputCapture::tickAimTest() {
                     tune.gameDeadzoneX = status.manualDeadzone;
                     tune.measuredCurve = {};
                 }
-                setAimStatus(tr("已保存游戏死区 %1%").arg(status.manualDeadzone * 100., 0, 'f', 0));
+                setAimStatus(tr("Saved game deadzone of %1%").arg(status.manualDeadzone * 100., 0, 'f', 0));
             }
             applyMouseTuning(tune);
         }
@@ -864,15 +864,15 @@ void StreamInputCapture::tickAimTest() {
     if (!ready && nowUs() - aimStageAt_ > 15000000) {
         end();
         setAimStatus(status.latencySamples[0] >= Test::kMinLatencySamples ? baselineLatency() :
-            tr("画面尚未就绪。请先进入游戏并确认画面正常播放。"));
+            tr("Game video is not ready. Enter the game and make sure the video is playing."));
         return;
     }
     if (!ready) {
-        setAimStatus(tr("正在等待游戏画面 · Esc 取消"));
+        setAimStatus(tr("Waiting for game video · Esc cancels"));
     } else if (aimTest_->needsFrames()) {
-        setAimStatus(tr("正在测量画面响应 %1% · Esc 取消").arg(status.progress));
+        setAimStatus(tr("Measuring video response %1% · Esc cancels").arg(status.progress));
     } else {
-        setAimStatus(tr("摇杆 %1% · 镜头开始转动时按空格保存 · ←／→ 暂停并微调 · Esc 取消").arg(status.percent));
+        setAimStatus(tr("Stick %1% · Space saves when the camera starts moving · ←/→ holds and adjusts · Esc cancels").arg(status.percent));
     }
 }
 
@@ -958,7 +958,7 @@ void StreamInputCapture::resolveBindingConflict(bool move) {
     const auto conflict = conflict_;
     conflict_ = {};
     if (move && mapper_.setBinding(conflict.action, conflict.binding, conflict.driving, conflict.slot)) {
-        feedback_ = tr("已将 %1 从原按键移到此处。").arg(bindingLabel(conflict.binding));
+        feedback_ = tr("Moved %1 from its previous binding.").arg(bindingLabel(conflict.binding));
         save();
     }
     emit mappingChanged();
@@ -967,13 +967,13 @@ void StreamInputCapture::bind(int key, int modifiers) {
     const int encoded = Mapper::encode(key, modifiers);
     if (unlockChord(encoded, mapper_.tuning().unlock) ||
         (learning_ != LearnQuickKey && encoded == quickKey_)) {
-        feedback_ = tr("此键用于释放鼠标或查看键位，请换一个键。");
+        feedback_ = tr("This key releases the mouse or opens the bindings panel. Choose another key.");
         emit mappingChanged();
         return;
     }
     if (learning_ == LearnQuickKey) {
         if (!quickKeyAvailable(encoded)) {
-            feedback_ = tr("该快捷键已被占用，或不是可用的键盘组合。");
+            feedback_ = tr("This shortcut is in use or is not a supported key combination.");
             emit mappingChanged();
             return;
         }
@@ -984,7 +984,7 @@ void StreamInputCapture::bind(int key, int modifiers) {
         return;
     }
     if (!Mapper::validBinding(encoded,mapper_.tuning().unlock!=0)) {
-        feedback_ = tr("此键用于系统或 Veyra 快捷键，请换一个键。");
+        feedback_ = tr("This key is reserved by the system or Veyra. Choose another key.");
         emit mappingChanged();
         return;
     }
@@ -1012,12 +1012,12 @@ void StreamInputCapture::bind(int key, int modifiers) {
     const bool assigned = isDriveKey ? mapper_.setDriveKey(encoded)
         : mapper_.setBinding(learning_, encoded, learningDriving_, learningSlot_);
     if (!assigned) {
-        feedback_ = tr("此键已被另一套键位或布局切换占用。");
+        feedback_ = tr("This input is already used by another layout or the layout shortcut.");
         emit mappingChanged();
         return;
     }
     feedback_ = !isDriveKey && moved ?
-        tr("已将 %1 从原按键移到此处。").arg(bindingLabel(encoded)) : QString{};
+        tr("Moved %1 from its previous binding.").arg(bindingLabel(encoded)) : QString{};
     restoreIme();
     learning_ = -1;
     panelLearning_ = false;
@@ -1133,7 +1133,7 @@ void StreamInputCapture::applyMouseTuning(const Mapper::Tuning& next) {
     if (normalized.autoDrivingTrigger) normalized.autoDriving = false;
     if (normalized == mapper_.tuning()) return;
     if (normalized.unlock != mapper_.tuning().unlock && !unlockAvailable(normalized.unlock)) {
-        feedback_ = tr("此快捷键已绑给手柄动作或其他功能，请先解绑。");
+        feedback_ = tr("Remove the controller or feature binding before using this shortcut.");
         emit mappingChanged();
         return;
     }
@@ -1347,7 +1347,7 @@ void StreamInputCapture::renameProfile(const QString& value) {
     const auto name = value.trimmed();
     if (!canRemoveProfile() || name.isEmpty() || name.size() > 40 || name == profile_) return;
     if (profiles_.contains(name)) {
-        feedback_ = tr("档案名称已存在。");
+        feedback_ = tr("A profile with this name already exists.");
         emit mappingChanged();
         return;
     }
@@ -1470,7 +1470,7 @@ bool StreamInputCapture::save() {
     QSaveFile file(profilePath_);
     const auto data = QJsonDocument(json).toJson(QJsonDocument::Compact);
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
-        feedback_ = tr("无法保存键鼠映射。");
+        feedback_ = tr("Could not save the keyboard and mouse mapping.");
         veyra::log::warn("stream-input", "saving PS5 keyboard mapping failed");
         return false;
     }

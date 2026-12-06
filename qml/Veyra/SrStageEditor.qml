@@ -37,7 +37,7 @@ ColumnLayout {
             anchors.margins: 8
             spacing: 6
             Text {
-                text: qsTr("当前源已是 4K，未放大")
+                text: qsTr("Source is already 4K — no upscaling applied")
                 color: Theme.warn
                 font.family: Theme.fontUi
                 font.pixelSize: 12
@@ -46,7 +46,7 @@ ColumnLayout {
                 Layout.fillWidth: true
             }
             Text {
-                text: qsTr("游戏机 4K 画面常由 1080p/1440p 放大输出，可一键开启智能超分先还原再超分；若希望同分辨率去糊锐化，可切换 1:1 AI 去模糊，或调高目标尺寸至 5K–8K。")
+                text: qsTr("Console 4K output is often upscaled from 1080p/1440p—enable Smart SR in one click to descale and re-upscale cleanly, switch to 1:1 AI Deblur for same-resolution sharpening, or raise target size to 5K–8K.")
                 color: Theme.t1
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -61,14 +61,14 @@ ColumnLayout {
                     visible: Support.available(veyra, "sr2")
                     primary: true
                     fontSize: 11
-                    text: qsTr("一键开启智能超分")
+                    text: qsTr("Enable Smart SR")
                     onClicked: veyra.enableSmartSrOneClick()
                 }
                 VButton {
                     objectName: editor.namePrefix + "-sr-oneclick-deblur"
                     visible: Support.available(veyra, "sr13")
                     fontSize: 11
-                    text: qsTr("切换 1:1 AI 去模糊")
+                    text: qsTr("Switch to 1:1 AI Deblur")
                     onClicked: veyra.enableDeblurSrOneClick()
                 }
             }
@@ -76,12 +76,12 @@ ColumnLayout {
     }
     VRow {
         visible: !editor.deblur
-        label: qsTr("目标尺寸")
-        hint: qsTr("基础超分的尺寸；设置缩回时为中间尺寸。")
+        label: qsTr("Target size")
+        hint: qsTr("Base SR size; with a shrink set, this is the intermediate size.")
         VSeg {
             objectName: editor.namePrefix+"-sr-target"
             // G2a: "跟随显示器" picks the size of the monitor the window is on (option; default off).
-            options: [{id:"display",label:qsTr("跟随显示器")}].concat(editor.targets)
+            options: [{id:"display",label:qsTr("Follow the display")}].concat(editor.targets)
             current: veyra.srTargetFollowDisplay ? "display" : String(veyra.srTargetIndex)
             onPicked: id => {
                 if (id === "display") { veyra.srTargetFollowDisplay = true; return }
@@ -92,13 +92,13 @@ ColumnLayout {
     }
     VRow {
         visible: !editor.supported
-        label: qsTr("超分运动来源")
-        hint: qsTr("供 DLSS / FSR / XeSS 时序重建参考运动信息")
-        VSeg { options:[{id:"0",label:qsTr("零运动")},{id:"1",label:qsTr("光流")}]; current:String(veyra.srMotionSource); onPicked:id=>veyra.srMotionSource=Number(id) }
+        label: qsTr("Super resolution motion source")
+        hint: qsTr("Motion reference for DLSS / FSR / XeSS temporal upscaling")
+        VSeg { options:[{id:"0",label:qsTr("Zero motion")},{id:"1",label:qsTr("Optical flow")}]; current:String(veyra.srMotionSource); onPicked:id=>veyra.srMotionSource=Number(id) }
     }
     VRow {
-        label: qsTr("档位")
-        hint: qsTr("越高越清晰、越耗时；流媒体只有中和超高两档。")
+        label: qsTr("Tier")
+        hint: qsTr("Higher tiers are sharper and take longer; Streaming has only Medium and Ultra.")
         enabled: editor.supported; opacity: enabled ? 1 : 0.4
         VSeg {
             objectName: editor.namePrefix+"-sr-quality"
@@ -110,16 +110,16 @@ ColumnLayout {
     // Supersampling: a single RTX Video SR pass at the target, shrunk into this size.
     VRow {
         visible: !editor.deblur
-        label: qsTr("先超清再缩回（超采样抗锯齿）")
-        hint: !editor.supported ? qsTr("超采样缩回目前仅支持 RTX 视频超分")
-            : veyra.dualSrEnabled ? qsTr("双重超分开启时不使用；关闭双重超分后恢复。")
-            : qsTr("先放大到更高清再细腻缩回，锯齿更少，还能减轻后续画质增强和补帧的显卡负担。1080p/2K 屏想看接近 4K 边缘时推荐开。")
+        label: qsTr("Supersample Downscale (SSAA)")
+        hint: !editor.supported ? qsTr("Supersample downscale is currently available for RTX Video SR only")
+            : veyra.dualSrEnabled ? qsTr("Not used while double SR is on; it returns when double SR is turned off.")
+            : qsTr("Upscales higher then downsamples cleanly for fewer jaggies and lighter downstream NR/FG load. Recommended on 1080p/2K displays for near-4K edges.")
         enabled: editor.supported && !veyra.dualSrEnabled
         opacity: enabled ? 1 : 0.4
         VSelect {
             objectName: editor.namePrefix+"-sr-output"
-            options: [{id:"0",label:qsTr("不缩回")},{id:"1",label:qsTr("片源尺寸")},{id:"2",label:"2K"},{id:"3",label:"4K"},{id:"4",label:"5K"},{id:"5",label:"6K"},{id:"6",label:"7K"}]
-            value: options.find(o=>o.id===String(veyra.srOutput))?.label||qsTr("不缩回")
+            options: [{id:"0",label:qsTr("No shrink")},{id:"1",label:qsTr("Source size")},{id:"2",label:"2K"},{id:"3",label:"4K"},{id:"4",label:"5K"},{id:"5",label:"6K"},{id:"6",label:"7K"}]
+            value: options.find(o=>o.id===String(veyra.srOutput))?.label||qsTr("No shrink")
             onPicked: id => veyra.srOutput=Number(id)
         }
     }
@@ -127,10 +127,10 @@ ColumnLayout {
     // invert that upscale and let the standard RTX Video SR enlarge the render instead.
     VRow {
         visible: !editor.deblur
-        label: qsTr("智能超分")
-        hint: !editor.smartSrSupported ? qsTr("智能超分目前仅支持 RTX 视频超分（标准）")
-            : veyra.dualSrEnabled || veyra.srOutput !== 0 ? qsTr("双重超分或超分后缩回开启时不使用。")
-            : qsTr("游戏机常把 1080p、1440p 的画面放大成 4K 输出。开启后自动检测实际渲染分辨率，精确还原后再超分；原生画面照常处理。用于实时视频，支持 SDR 与 HDR10。列表模式的抗锯齿会移到超分之后执行。")
+        label: qsTr("Smart SR")
+        hint: !editor.smartSrSupported ? qsTr("Smart SR currently supports RTX Video SR (Standard) only")
+            : veyra.dualSrEnabled || veyra.srOutput !== 0 ? qsTr("Not used while double SR or the shrink after SR is on.")
+            : qsTr("Consoles often upscale a 1080p or 1440p picture to a 4K output. When on, the actual render resolution is detected, the picture is restored to it exactly and then super-resolved; native pictures are processed as usual. For live video, SDR and HDR10. In list mode anti-aliasing then runs after SR.")
         enabled: editor.smartSrSupported && !veyra.dualSrEnabled && veyra.srOutput === 0
         opacity: enabled ? 1 : 0.4
         VSwitch { objectName: editor.namePrefix+"-smart-sr-toggle"; checked: veyra.smartSr; onToggled: checked => veyra.smartSr=checked }
@@ -138,8 +138,8 @@ ColumnLayout {
     Text { text: veyra.smartSrStatus; visible: text.length>0 && !editor.deblur && veyra.smartSr; color: Theme.t2; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
     VRow {
         visible: !editor.deblur
-        label: qsTr("双重超分")
-        hint: qsTr("先完成基础超分，再将结果降低分辨率并执行第二次超分；两次执行独立，会增加耗时和显存。")
+        label: qsTr("Double super resolution")
+        hint: qsTr("Finish base SR, reduce its result, then run SR again. The two evaluations increase GPU time and memory.")
         enabled: editor.srAvailable
         opacity: enabled ? 1 : 0.4
         VSwitch { objectName: editor.namePrefix+"-dual-sr-toggle"; checked: veyra.dualSrEnabled; onToggled: checked => veyra.dualSrEnabled=checked }
@@ -151,18 +151,18 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 6
         VRow {
-            label: qsTr("再次降低到")
-            hint: qsTr("降低的是基础超分后的画面，不是原始输入；选项必须小于基础结果和第二次超分目标。")
+            label: qsTr("Reduce the first result to")
+            hint: qsTr("This reduces the base SR result, not the original input. Select a size below both the base result and the second SR target.")
             VSelect {
                 objectName: editor.namePrefix+"-sr-prescale"
-                options: [{id:"1",label:"720p"},{id:"2",label:"900p"},{id:"3",label:"1080p"},{id:"4",label:"1440p"},{id:"manual",label:qsTr("手动")}]
-                value: editor.manual ? qsTr("手动") : (options.find(o=>o.id===String(veyra.srPrescale))?.label||"1080p")
+                options: [{id:"1",label:"720p"},{id:"2",label:"900p"},{id:"3",label:"1080p"},{id:"4",label:"1440p"},{id:"manual",label:qsTr("Manual")}]
+                value: editor.manual ? qsTr("Manual") : (options.find(o=>o.id===String(veyra.srPrescale))?.label||"1080p")
                 onPicked: id => veyra.srPrescale=id==="manual"?175:Number(id)
             }
         }
         VRow {
             visible: editor.manual
-            label: qsTr("二次处理比例")
+            label: qsTr("Second-pass scale")
             value: Math.round(percent.displayedValue)+"%"
             VSlider {
                 id: percent; objectName: editor.namePrefix+"-sr-prescale-percent"
@@ -172,12 +172,12 @@ ColumnLayout {
             }
         }
         VRow {
-            label: qsTr("第二次超分到")
+            label: qsTr("Second SR target")
             VSeg { objectName: editor.namePrefix+"-dual-sr-target"; options: editor.targets; current: String(veyra.dualSrTargetIndex); onPicked: id=>veyra.dualSrTargetIndex=Number(id) }
         }
         VRow {
-            label: qsTr("第二次超分算法")
-            hint: qsTr("独立于基础超分，可以选任意一种超分；DLSS SR 两次共用上面的 DLSS 模型。")
+            label: qsTr("Second SR algorithm")
+            hint: qsTr("Independent of the base SR; any SR algorithm works. Both DLSS SR passes use the DLSS model above.")
             VSelect {
                 objectName: editor.namePrefix+"-dual-sr-algorithm"
                 implicitWidth: 210
@@ -189,7 +189,7 @@ ColumnLayout {
         }
         VRow {
             visible: editor.secondRtx
-            label: qsTr("第二次超分档位")
+            label: qsTr("Second SR tier")
             VSeg {
                 objectName: editor.namePrefix+"-dual-sr-quality"
                 options: veyra.srTierChoices(veyra.dualSrQuality)
@@ -202,8 +202,8 @@ ColumnLayout {
         visible: editor.supported || editor.secondRtx
         enabled: editor.srAvailable
         opacity: enabled ? 1 : 0.4
-        label: qsTr("超分强度（RTX VSR）")
-        hint: qsTr("控制 RTX VSR 1.8.3 模型融合强度（默认 100%）；觉得边缘过锐或有油画感时可适当调低，实时生效无需重建。")
+        label: qsTr("Upscale strength (RTX VSR)")
+        hint: qsTr("Controls RTX VSR 1.8.3 model blend strength (default 100%); lower if edges look overly sharp or painterly. Updates live without rebuild.")
         value: Math.round(vsrStr.displayedValue) + "%"
         VSlider {
             id: vsrStr
@@ -217,8 +217,8 @@ ColumnLayout {
         visible: editor.usesNis
         enabled: Support.available(veyra, "sr24")
         opacity: enabled ? 1 : 0.4
-        label: qsTr("画面锐化（NVIDIA NIS）")
-        hint: qsTr("控制 NVIDIA NIS 空间超分锐化强度（默认 25%）；实时生效且不增加显卡耗时。")
+        label: qsTr("Sharpening (NVIDIA NIS)")
+        hint: qsTr("Adjusts NVIDIA NIS spatial upscaling sharpness (default 25%); updates live with zero extra GPU cost.")
         value: Math.round(nisSharp.displayedValue) + "%"
         VSlider {
             id: nisSharp
@@ -232,13 +232,13 @@ ColumnLayout {
         visible: editor.finalFsr
         enabled: Support.available(veyra, "sr5")
         opacity: enabled ? 1 : 0.4
-        label: qsTr("FSR 超分版本")
+        label: qsTr("FSR Super Resolution Version")
         hint: (veyra.fsrSrProviderText && veyra.fsrSrProviderText.length > 0)
-              ? qsTr("当前运行版本：%1 · 自动优先驱动支持的最高版本，也可手动锁定 FSR 3.1 或 FSR 4（需硬件/驱动支持）").arg(veyra.fsrSrProviderText)
-              : qsTr("自动优先驱动支持的最高版本；锁定 FSR 4 需 RX 9000 与支持 FSR 4 的驱动，否则明确报错并可回退")
+              ? qsTr("Active version: %1 · Auto prefers the highest version supported by your driver; you can also lock FSR 3.1 or FSR 4 manually (requires hardware/driver support)").arg(veyra.fsrSrProviderText)
+              : qsTr("Auto prefers the highest version supported by your driver; locking FSR 4 requires RX 9000 and an FSR 4-capable driver, otherwise reports an explicit error with fallback")
         VSeg {
             objectName: editor.namePrefix + "-fsr-sr-version"
-            options: [{ id: "0", label: qsTr("自动") }, { id: "1", label: "FSR 3.1" }, { id: "2", label: "FSR 4" }]
+            options: [{ id: "0", label: qsTr("Auto") }, { id: "1", label: "FSR 3.1" }, { id: "2", label: "FSR 4" }]
             current: String(veyra.fsrSrVersion || 0)
             onPicked: id => veyra.fsrSrVersion = Number(id)
         }
@@ -247,8 +247,8 @@ ColumnLayout {
         visible: editor.finalFsr
         enabled: Support.available(veyra, "sr5")
         opacity: enabled ? 1 : 0.4
-        label: qsTr("画面锐化（FSR 内置）")
-        hint: qsTr("提升纹理清晰度；画面偏糊调至 20–40%，文字出现白边则调低或设 0。")
+        label: qsTr("Sharpening (FSR RCAS)")
+        hint: qsTr("Boosts texture crispness; try 20–40% for soft video, or lower to 0 if text shows white halos.")
         value: Math.round(sharpness.displayedValue) + "%"
         VSlider {
             id: sharpness

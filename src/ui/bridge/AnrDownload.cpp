@@ -102,7 +102,7 @@ void QmlPlayerBridge::downloadAnr() {
         // For a first install, a later backend, switch or editor choice takes precedence.
         if (!update && settings().frameGenerationBackend == backend && fgEnabled() == enabled && impl_->chain.mode == mode &&
             addEffect(QStringLiteral("anr-fg")) < 0) return;
-        emit notice(tr("ANR FG 组件已就绪"), false);
+        emit notice(tr("ANR FG components are ready"), false);
     });
     installer->download();
 }

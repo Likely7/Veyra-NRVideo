@@ -39,22 +39,22 @@ Item {
 
     function token(value) {
         const normalized = value.toLocaleLowerCase()
-        if (kind === "mouse" && value !== qsTr("鼠标左键") && value !== qsTr("鼠标右键") &&
-            value !== qsTr("鼠标中键") && value !== qsTr("鼠标侧键 1") && value !== qsTr("鼠标侧键 2"))
+        if (kind === "mouse" && value !== qsTr("Left mouse") && value !== qsTr("Right mouse") &&
+            value !== qsTr("Middle mouse") && value !== qsTr("Mouse side button 1") && value !== qsTr("Mouse side button 2"))
             return { label: value, icon: "mouse" }
         if (kind === "wheel") return { label: value, icon: "wheel" }
-        if (value === qsTr("鼠标左键")) return { label: qsTr("左"), icon: "mouse" }
-        if (value === qsTr("鼠标右键")) return { label: qsTr("右"), icon: "mouse" }
-        if (value === qsTr("鼠标中键")) return { label: qsTr("中键"), icon: "wheel" }
-        if (value === qsTr("鼠标侧键 1")) return { label: qsTr("侧1"), icon: "mouse" }
-        if (value === qsTr("鼠标侧键 2")) return { label: qsTr("侧2"), icon: "mouse" }
-        if (value === qsTr("滚轮向上")) return { label: "↑", icon: "wheel" }
-        if (value === qsTr("滚轮向下")) return { label: "↓", icon: "wheel" }
-        if (value === qsTr("滚轮向左")) return { label: "←", icon: "wheel" }
-        if (value === qsTr("滚轮向右")) return { label: "→", icon: "wheel" }
-        if (normalized === "space") return { label: qsTr("空格"), icon: "" }
-        if (normalized === "enter" || normalized === "return") return { label: qsTr("回车"), icon: "" }
-        if (normalized === "backspace") return { label: qsTr("退格"), icon: "" }
+        if (value === qsTr("Left mouse")) return { label: qsTr("L"), icon: "mouse" }
+        if (value === qsTr("Right mouse")) return { label: qsTr("R"), icon: "mouse" }
+        if (value === qsTr("Middle mouse")) return { label: qsTr("M"), icon: "wheel" }
+        if (value === qsTr("Mouse side button 1")) return { label: qsTr("X1"), icon: "mouse" }
+        if (value === qsTr("Mouse side button 2")) return { label: qsTr("X2"), icon: "mouse" }
+        if (value === qsTr("Wheel up")) return { label: "↑", icon: "wheel" }
+        if (value === qsTr("Wheel down")) return { label: "↓", icon: "wheel" }
+        if (value === qsTr("Wheel left")) return { label: "←", icon: "wheel" }
+        if (value === qsTr("Wheel right")) return { label: "→", icon: "wheel" }
+        if (normalized === "space") return { label: qsTr("Space"), icon: "" }
+        if (normalized === "enter" || normalized === "return") return { label: qsTr("Enter"), icon: "" }
+        if (normalized === "backspace") return { label: qsTr("Bksp"), icon: "" }
         return { label: value, icon: "" }
     }
     function partWidth(part) {

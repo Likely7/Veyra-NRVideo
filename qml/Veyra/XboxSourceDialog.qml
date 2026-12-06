@@ -9,9 +9,9 @@ DialogLayer {
     key: "xbox"
     glyph: "gamepad"
     property bool chooseForCapture: false
-    title: chooseForCapture ? qsTr("Xbox 手柄控制") : qsTr("Xbox 串流")
-    sub: chooseForCapture ? qsTr("选择用于采集卡手柄控制的 Xbox 主机")
-        : qsTr("串流你自己的 Xbox 主机 · 非官方实验功能 · 增强与调色沿用软件自己的处理链")
+    title: chooseForCapture ? qsTr("Xbox controller mode") : qsTr("Xbox streaming")
+    sub: chooseForCapture ? qsTr("Select the Xbox console to control alongside capture")
+        : qsTr("Stream your own Xbox console · unofficial, experimental · enhancement and color use this app's own pipeline")
     dialogWidth: 680
     // Shown under the header (DialogLayer), always in view.
     status: xbDialog.st.status || ""
@@ -20,24 +20,24 @@ DialogLayer {
     readonly property var st: xb ? xb.state : ({})
     readonly property var list: xb ? xb.consoles : []
     actions: chooseForCapture ? [
-        { label: st.busy ? qsTr("取消操作") : qsTr("返回") },
-        ...(st.signedIn ? [{ label: qsTr("使用此主机"), primary: true, enabled: canStart }] : [])
+        { label: st.busy ? qsTr("Cancel") : qsTr("Back") },
+        ...(st.signedIn ? [{ label: qsTr("Use this console"), primary: true, enabled: canStart }] : [])
     ] : st.streaming ? [
-        { label: qsTr("关闭") },
-        { label: qsTr("断开"), primary: true }
+        { label: qsTr("Close") },
+        { label: qsTr("Disconnect"), primary: true }
     ] : !st.signedIn ? [
-        { label: st.busy ? qsTr("取消操作") : qsTr("关闭") }
+        { label: st.busy ? qsTr("Cancel") : qsTr("Close") }
     ] : [
-        { label: st.busy ? qsTr("取消操作") : qsTr("关闭") },
-        { label: qsTr("开始串流"), primary: true, icon: "play", enabled: canStart }
+        { label: st.busy ? qsTr("Cancel") : qsTr("Close") },
+        { label: qsTr("Start streaming"), primary: true, icon: "play", enabled: canStart }
     ]
     readonly property bool canStart: !!st.signedIn && !st.busy && (st.selected || "").length > 0
-    foot: st.streaming || st.busy || canStart || !st.signedIn ? "" : qsTr("先选择一台主机")
+    foot: st.streaming || st.busy || canStart || !st.signedIn ? "" : qsTr("Choose a console first")
     onActionTriggered: label => {
-        if (label === qsTr("断开")) { veyra.xboxDisconnect(); dialogHost.close(); return }
-        if (label === qsTr("取消操作")) { xb.cancel(); return }
-        if (chooseForCapture && label === qsTr("返回")) { dialogHost.open("capture"); return }
-        if (label === qsTr("关闭")) { dialogHost.close(); return }
+        if (label === qsTr("Disconnect")) { veyra.xboxDisconnect(); dialogHost.close(); return }
+        if (label === qsTr("Cancel")) { xb.cancel(); return }
+        if (chooseForCapture && label === qsTr("Back")) { dialogHost.open("capture"); return }
+        if (label === qsTr("Close")) { dialogHost.close(); return }
         if (canStart) {
             if (chooseForCapture) selectForCapture()
             else xb.connectStream()
@@ -54,28 +54,28 @@ DialogLayer {
     }
 
     DialogNote {
-        text: qsTr("非官方：使用与 Greenlight 等开源客户端相同的方式连接微软的串流服务，不隶属于微软，微软随时可能改动导致失效。仅限你自己的账号和主机。")
+        text: qsTr("Unofficial: connects to Microsoft's streaming service the same way open-source clients such as Greenlight do. Not affiliated with Microsoft; it may stop working whenever Microsoft changes something. Only for your own account and console.")
     }
-    DialogSection { text: qsTr("账号") }
+    DialogSection { text: qsTr("Account") }
     ControllerPanelButton {
         objectName: "controller-panel-xbox-entry"
         Layout.alignment: Qt.AlignLeft
         visible: !!veyra.ps5Input
-        text: qsTr("手柄映射")
+        text: qsTr("Controller mapping")
         trailingIcon: "chevronRight"
         onClicked: dialogHost.openPs5Mapping(true)
     }
 
     DialogGroup {
         VRow {
-            label: xbDialog.st.signedIn ? qsTr("已登录") : qsTr("未登录")
-            hint: xbDialog.st.signedIn ? qsTr("登录信息加密保存在本机；退出会删除它") : qsTr("用你的 Xbox（微软）账号在微软的页面登录，软件看不到密码")
+            label: xbDialog.st.signedIn ? qsTr("Signed in") : qsTr("Not signed in")
+            hint: xbDialog.st.signedIn ? qsTr("Sign-in data is stored encrypted on this PC; signing out deletes it") : qsTr("Sign in on Microsoft's page with your Xbox (Microsoft) account; the app never sees the password")
             RowLayout {
                 spacing: 6
                 VSpinner { visible: xbDialog.st.busy === true; Layout.alignment: Qt.AlignVCenter }
-                VButton { objectName: "xbox-signin"; visible: !xbDialog.st.signedIn; text: qsTr("登录"); primary: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.xb.signIn() }
-                VButton { visible: !!xbDialog.st.signedIn; text: qsTr("退出登录"); ghost: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.dialogHost.confirm.ask(qsTr("退出 Xbox 账号？"),
-                    qsTr("会删除本机保存的登录信息，以后需要重新用登录码登录。"), qsTr("退出登录"), () => xbDialog.xb.signOut()) }
+                VButton { objectName: "xbox-signin"; visible: !xbDialog.st.signedIn; text: qsTr("Sign in"); primary: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.xb.signIn() }
+                VButton { visible: !!xbDialog.st.signedIn; text: qsTr("Sign out"); ghost: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.dialogHost.confirm.ask(qsTr("Sign out of Xbox?"),
+                    qsTr("The sign-in saved on this PC is deleted; you will need to sign in with a code again."), qsTr("Sign out"), () => xbDialog.xb.signOut()) }
             }
         }
     }
@@ -97,7 +97,7 @@ DialogLayer {
             spacing: 8
             Text {
                 Layout.fillWidth: true
-                text: qsTr("在手机或浏览器打开 ") + (xbDialog.st.verificationUri || "https://www.microsoft.com/link") + qsTr("，输入下面的登录码：")
+                text: qsTr("On your phone or browser, open ") + (xbDialog.st.verificationUri || "https://www.microsoft.com/link") + qsTr(", enter the sign-in code below:")
                 color: Theme.t2
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fsSmall
@@ -112,11 +112,11 @@ DialogLayer {
                 font.pixelSize: 30
                 font.letterSpacing: 4
             }
-            VButton { Layout.alignment: Qt.AlignHCenter; text: qsTr("在浏览器打开登录页"); ghost: true; onClicked: xbDialog.xb.openSignInPage() }
+            VButton { Layout.alignment: Qt.AlignHCenter; text: qsTr("Open the sign-in page in the browser"); ghost: true; onClicked: xbDialog.xb.openSignInPage() }
         }
     }
 
-    DialogSection { visible: !!xbDialog.st.signedIn; text: qsTr("主机") }
+    DialogSection { visible: !!xbDialog.st.signedIn; text: qsTr("Host") }
     Repeater {
         model: xbDialog.st.signedIn ? xbDialog.list : []
         delegate: Rectangle {
@@ -146,7 +146,7 @@ DialogLayer {
                 anchors.leftMargin: 14
                 anchors.rightMargin: 12
                 spacing: 12
-                VDot { off: consoleRow.modelData.power === qsTr("关机"); warn: consoleRow.modelData.power === qsTr("正在更新"); Layout.alignment: Qt.AlignVCenter }
+                VDot { off: consoleRow.modelData.power === qsTr("Off"); warn: consoleRow.modelData.power === qsTr("Updating"); Layout.alignment: Qt.AlignVCenter }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 1
@@ -159,14 +159,14 @@ DialogLayer {
     DialogGroup {
         visible: !!xbDialog.st.signedIn
         VRow {
-            label: qsTr("主机列表")
-            hint: qsTr("主机要用同一个账号登录，并在 设置 → 设备和连接 → 远程功能 里启用远程功能")
-            VButton { text: qsTr("刷新"); ghost: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.xb.refresh() }
+            label: qsTr("Hosts")
+            hint: qsTr("The console must be signed in with the same account, with remote features enabled under Settings → Devices & connections → Remote features")
+            VButton { text: qsTr("Refresh"); ghost: true; enabled: !xbDialog.st.busy; onClicked: xbDialog.xb.refresh() }
         }
         VRow {
             visible: !xbDialog.chooseForCapture
-            label: qsTr("手柄与键鼠输入")
-            hint: qsTr("把电脑手柄和键鼠映射当作主机上的手柄输入")
+            label: qsTr("Controller & KB/M input")
+            hint: qsTr("Send your PC controller and keyboard/mouse mapping to the console as controller input")
             VSwitch { objectName: "xbox-gamepad"; checked: xbDialog.st.gamepad !== false; onToggled: checked => xbDialog.xb.set("gamepad", checked) }
         }
         XboxResolutionRow {
@@ -175,14 +175,14 @@ DialogLayer {
         }
         VRow {
             visible: !xbDialog.chooseForCapture
-            label: qsTr("软件视频解码")
-            hint: qsTr("兼容选项：画面出现持续花屏时尝试开启，断开后重新连接生效。可能增加 CPU 占用和延迟；超分和补帧仍使用 GPU。")
+            label: qsTr("Software video decoding")
+            hint: qsTr("Compatibility option: try this if picture corruption persists, then disconnect and reconnect. May increase CPU usage and latency; super resolution and frame generation still use the GPU.")
             VSwitch { objectName: "xbox-software-decode"; checked: xbDialog.st.softwareDecode === true; onToggled: checked => xbDialog.xb.set("softwareDecode", checked) }
         }
         VRow {
             visible: !xbDialog.chooseForCapture
-            label: qsTr("D3D11VA 硬件解码")
-            hint: qsTr("部分 Intel 核显花屏时可尝试。关闭软件解码后重新连接生效。")
+            label: qsTr("D3D11VA hardware decoding")
+            hint: qsTr("Try this if video is corrupted on an Intel iGPU. Turn off software decoding and reconnect to apply.")
             VSwitch {
                 objectName: "xbox-d3d11-decode"
                 enabled: xbDialog.st.softwareDecode !== true
@@ -192,22 +192,22 @@ DialogLayer {
         }
         VRow {
             visible: !xbDialog.chooseForCapture
-            label: qsTr("传输引擎")
-            hint: qsTr("V1 原版：原生 libdatachannel 收流，延迟略低。V2 增强版：与 XStreaming 相同的 Chromium WebRTC 收流（WebView2），抗丢包/抖动更强、复杂网络更稳。断开后重新连接生效。")
+            label: qsTr("Transport engine")
+            hint: qsTr("V1 original: native libdatachannel receive, slightly lower latency. V2 enhanced: the same Chromium WebRTC receive as XStreaming (WebView2), stronger loss/jitter handling and more stable on complex networks. Takes effect on the next connection.")
             hintBelow: true
             VSelect {
                 objectName: "xbox-transport-engine"
                 implicitWidth: 170
-                title: qsTr("传输引擎")
-                options: [{id:"1",label:qsTr("V1 原版")},{id:"2",label:qsTr("V2 增强版")}]
-                value: xbDialog.st.transportEngine === 1 ? qsTr("V1 原版") : qsTr("V2 增强版")
+                title: qsTr("Transport engine")
+                options: [{id:"1",label:qsTr("V1 Original")},{id:"2",label:qsTr("V2 Enhanced")}]
+                value: xbDialog.st.transportEngine === 1 ? qsTr("V1 Original") : qsTr("V2 Enhanced")
                 onPicked: id => xbDialog.xb.set("transportEngine", Number(id))
             }
         }
         VRow {
             visible: !xbDialog.chooseForCapture
-            label: qsTr("码率上限 (Mbps)")
-            hint: qsTr("0 = 由主机决定。建议 15–30；过高可能被主机钳制。")
+            label: qsTr("Bitrate cap (Mbps)")
+            hint: qsTr("0 = the console decides. 15–30 recommended; higher values may be clamped by the console.")
             DialogTextField {
                 objectName: "xbox-bitrate"
                 implicitWidth: 110
@@ -218,8 +218,8 @@ DialogLayer {
         }
         VRow {
             visible: !xbDialog.chooseForCapture
-            label: qsTr("自定义 TURN（可选）")
-            hint: qsTr("格式 turn:主机:端口；复杂 NAT 下的兜底中继。用户名/密码可留空。")
+            label: qsTr("Custom TURN (optional)")
+            hint: qsTr("Format turn:host:port; a fallback relay for complex NATs. Username/password may be left empty.")
             DialogTextField {
                 objectName: "xbox-turn-url"
                 implicitWidth: 190
@@ -230,7 +230,7 @@ DialogLayer {
         }
         VRow {
             visible: !xbDialog.chooseForCapture && (xbDialog.st.turnUrl || "").length > 0
-            label: qsTr("TURN 用户名")
+            label: qsTr("TURN username")
             DialogTextField {
                 objectName: "xbox-turn-user"
                 implicitWidth: 150
@@ -240,7 +240,7 @@ DialogLayer {
         }
         VRow {
             visible: !xbDialog.chooseForCapture && (xbDialog.st.turnUrl || "").length > 0
-            label: qsTr("TURN 密码")
+            label: qsTr("TURN password")
             DialogTextField {
                 objectName: "xbox-turn-pass"
                 implicitWidth: 150

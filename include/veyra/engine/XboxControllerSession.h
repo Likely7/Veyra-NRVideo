@@ -165,7 +165,7 @@ private:
                 if (request != request_ || request->cancelled || stop.stop_requested()) break;
                 failure_ = result;
                 if (failure_.message.empty() && failure_.state == source::XboxStats::State::Failed)
-                    failure_.message = L"Xbox 手柄控制连接失败，请检查主机远程功能与网络代理/TUN 设置后重试。";
+                    failure_.message = L"Xbox controller connection failed. Check console Remote Features and network proxy/TUN settings, then retry.";
                 reconnecting_ = retry;
                 if (!retry) break;
                 const auto delay = std::chrono::seconds(1 << (budget.attempts() - 1));

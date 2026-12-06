@@ -159,7 +159,7 @@ Item {
             const inward = findChild(reference, "controller-panel-list-primary-34")
             verify(inward)
             compare(inward.text, "T")
-            verify(inward.accessibleText.includes("双摇杆向内推"))
+            verify(inward.accessibleText.includes("Push both sticks inward"))
             if (data.tag === "narrow") {
                 const list = findChild(reference, "console-keymap-bindings")
                 tryVerify(() => list.contentHeight > list.height)
