@@ -37,6 +37,7 @@
 #include "veyra/Log.h"
 #include "veyra/pipeline/CaptureUploadFrame.h"
 #include "veyra/pipeline/VfgOverlap.h"
+#include "veyra/pipeline/DirectCaptureHandoff.h"
 #include "veyra/Result.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
@@ -4477,7 +4478,44 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     }
     uint32_t slot = 0;
     cpuTrace.mark("validate");
-    if (uploadFences_[parity] && !context_.waitForFenceValue(uploadFences_[parity])) return false;
+    // Packed/YUY2/RGB capture that already lives in this device's upload
+    // buffer does not memcpy into the graph's mapped heap. The textures this
+    // frame will overwrite still have to wait for the previous same-parity
+    // frame, and that wait belongs on the queue. The memcpy path keeps the
+    // CPU wait: it writes that mapped heap.
+    CaptureUploadFrame* directCaptureFrame=nullptr;
+    if(frame&&(desc_.rgbInput||desc_.yuy2Input||desc_.packedInput)){
+        const bool packed=desc_.packedInput!=0;
+        const unsigned ingressTexels=packed?packedIngressTexels(desc_.packedInput,srcW_):desc_.yuy2Input?srcW_/2:srcW_;
+        const unsigned expectedPixelBytes=packed?(desc_.packedInput>=6?4u:desc_.packedInput==1?3u:2u):(desc_.yuy2Input?2u:4u);
+        if(auto* upload=captureUploadFrame(frame)){
+            DirectCaptureUploadProbe probe;
+            probe.hasUpload=true;
+            probe.direct=upload->direct;
+            probe.proxyValid=upload->proxyValid;
+            probe.planes=int(upload->planes);
+            probe.sameDevice=upload->device.Get()==context_.device();
+            probe.dataIsMapped=frame->data[0]==upload->mapped;
+            probe.extentMatches=upload->width==srcW_&&upload->height==srcH_;
+            probe.pitchFits=upload->pitch>=ingressTexels*4;
+            probe.pixelBytesMatch=upload->pixelBytes==expectedPixelBytes;
+            if(directCaptureUpload(probe))directCaptureFrame=upload;
+        }
+    }
+    if(uploadFences_[parity]){
+        // A finished fence is a read. The queue wait is only while the previous
+        // same-parity frame is still on the GPU, and only for a direct upload
+        // that will not write the mapped heap.
+        const bool queueWait=!captureReuseNeedsCpuFence(directCaptureFrame!=nullptr)&&ring_->queue()&&context_.fence();
+        if(queueWait){
+            const auto completed=context_.fence()->GetCompletedValue();
+            if(completed==UINT64_MAX){context_.reportDeviceFailure("fence-sentinel",uploadFences_[parity]);return false;}
+            if(completed<uploadFences_[parity]){
+                const HRESULT hr=ring_->queue()->Wait(context_.fence(),uploadFences_[parity]);
+                if(FAILED(hr)){veyra::log::error("graph",std::format("direct-capture upload queue wait hr=0x{:X}",unsigned(hr)));return false;}
+            }
+        }else if(!context_.waitForFenceValue(uploadFences_[parity]))return false;
+    }
     // Presentation returns the shared output to COMMON before this parity
     // can be written again. Direct graph callers also need the GPU dependency.
     if(presentationFences_[parity]){
@@ -4556,12 +4594,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         const unsigned ingressRowBytes=packed?packedIngressRowBytes(desc_.packedInput,srcW_):srcW_*(desc_.yuy2Input?2:4);
         if(frame->width!=int(srcW_)||frame->height!=int(srcH_)||!frame->data[0]||std::abs(int64_t(frame->linesize[0]))<int64_t(ingressRowBytes))return false;
         const unsigned ingressTexels=packed?packedIngressTexels(desc_.packedInput,srcW_):desc_.yuy2Input?srcW_/2:srcW_;
-        // Live capture frame already in an upload buffer of this device
-        // (CaptureUploadFrame.h): the GPU copies from the frame's own buffer.
-        const unsigned expectedPixelBytes=packed?(desc_.packedInput>=6?4u:desc_.packedInput==1?3u:2u):(desc_.yuy2Input?2u:4u);
-        if(auto* upload=captureUploadFrame(frame);upload&&upload->direct&&upload->proxyValid&&upload->planes==1&&
-           upload->device.Get()==context_.device()&&frame->data[0]==upload->mapped&&upload->width==srcW_&&upload->height==srcH_&&
-           upload->pitch>=ingressTexels*4&&upload->pixelBytes==expectedPixelBytes)gpuDirectFrame=upload;
+        // Same probe as the fence choice above (DirectCaptureHandoff.h).
+        // The GPU copies from the frame's own buffer when that probe matched.
+        if(directCaptureFrame)gpuDirectFrame=directCaptureFrame;
         activeGpuDirectFrame_=gpuDirectFrame;
         if(desc_.rgbInput){
             if(frame->format==AV_PIX_FMT_BGR0)rgbSrvSlot_=5;
