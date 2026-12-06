@@ -78,7 +78,6 @@
 #include "veyra/ui/UpdateChecker.h"
 #include "veyra/base/PortableLayout.h"
 #include "ProfileInstance.h"
-#include "GameSubSelfTest.h"
 
 using namespace veyra;
 
@@ -1676,8 +1675,6 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
 }
 
 int main(int argc, char** argv) {
-    if (argc >= 2 && std::strcmp(argv[1], "--gamesub-self-test") == 0)
-        return veyra::ui::runGameSubSelfTest(argc, argv);
     if (argc == 2 && std::strcmp(argv[1], "--read-live-captions") == 0)
         return veyra::ui::runLiveCaptionReader();
     if (argc == 2 && std::strcmp(argv[1], "--asr-worker") == 0)
