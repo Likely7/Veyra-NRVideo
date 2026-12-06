@@ -1545,6 +1545,15 @@ VPage {
                         font.family: Theme.fontUi
                         font.pixelSize: Theme.fsBody
                     }
+                    Text {
+                        objectName: "keys-stream-hint"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: qsTr("键鼠交给 PS5 / Xbox 串流时，预设、补帧、超分、NR 和画面对比快捷键只有绑定到 F7–F10 才生效；交给 PC 串流时不生效。需要时请先释放键鼠。")
+                        color: Theme.t2
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsBody
+                    }
                     VGroup {
                         Repeater {
                             model: [
@@ -1560,6 +1569,13 @@ VPage {
                                 { id: "lock", a: qsTr("锁定全屏控制条") },
                                 { id: "hold", a: qsTr("按住查看原画") },
                                 { id: "rotateVideo", a: qsTr("画面顺时针旋转 90°") },
+                                { id: "presetNext", a: qsTr("下一个预设") },
+                                { id: "presetPrev", a: qsTr("上一个预设") },
+                                { id: "fgMultiplierCycle", a: qsTr("切换补帧倍率") },
+                                { id: "fgToggle", a: qsTr("补帧开关") },
+                                { id: "srToggle", a: qsTr("超分开关") },
+                                { id: "nrToggle", a: qsTr("NR 开关") },
+                                { id: "compareToggle", a: qsTr("画面对比开关") },
                                 { id: "screenshot", a: qsTr("截图") },
                                 { id: "record", a: qsTr("开始 / 停止录制") },
                                 { id: "replay", a: qsTr("保存即时回放"), note: qsTr("需先在「设置 → 录制与摄像机」开启即时回放") },

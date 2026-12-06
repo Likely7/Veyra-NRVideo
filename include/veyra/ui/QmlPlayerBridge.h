@@ -304,6 +304,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString dataDirectory READ dataDirectory CONSTANT)
     // Rebindable shortcuts: action -> key sequence text (defaults merged in).
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY preferencesChanged)
+    // A text field in any Veyra window has keyboard focus: hotkeys stand aside.
+    Q_PROPERTY(bool textInputFocused READ textInputFocused NOTIFY textInputFocusChanged)
     // The interface scale chosen for the next start (0 = follow Windows).
     Q_PROPERTY(int uiScaleActive READ uiScaleActive CONSTANT)
     Q_PROPERTY(bool obsGameCaptureActive READ obsGameCaptureActive CONSTANT)
@@ -1747,6 +1749,15 @@ public:
     // Presets. A preset carries selected parts, so there is one preset concept,
     // not several.
     Q_INVOKABLE bool applyPresetIndex(int index);
+    // Enhancement hotkeys. Each goes through the existing setter and its
+    // validation, and confirms the result with a notice.
+    Q_INVOKABLE bool cyclePreset(int step);      // +1 next, -1 previous, same edit mode, wraps
+    Q_INVOKABLE bool cycleFgMultiplier();        // next of fgMultiplierChoices(), wraps
+    Q_INVOKABLE bool toggleFgHotkey();
+    Q_INVOKABLE bool toggleSrHotkey();
+    Q_INVOKABLE bool toggleNrHotkey();           // every NR layer, like the NR master switch
+    Q_INVOKABLE bool toggleCompare();            // off <-> the last compare view (only original by default)
+    bool textInputFocused() const;
     Q_INVOKABLE bool selectExportPreset(int index);
     Q_INVOKABLE bool savePresetAs(const QString& name, int contentsMask, bool nodeMode);
     Q_INVOKABLE bool deletePreset(int index);
@@ -1843,6 +1854,7 @@ signals:
     // User-facing notices the UI shows as a transient message: a rejected
     // chain edit, an export that finished, a failed open.
     void notice(const QString& text, bool isError);
+    void textInputFocusChanged();
     void warningNotice(const QString& text);
     // A presentation-hooking overlay appeared in a run whose interface draws on the GPU
     // ("rtss": its OSD is kept out of this process; "nvidia": NVIDIA's in-game overlay and
@@ -1940,6 +1952,7 @@ private:
     void setupMoonlight();
 #endif
     void queryCapture(int kind, std::wstring device, bool startupFullscreen = false);
+    QString fgRateNotice(int multiplier) const;
     // Opens a device/stream URI (capture, screen) the way openPath opens a file.
     void openSourceUri(const std::wstring& uri, const std::wstring& label, bool screenFill = false,
                        bool startupFullscreen = false);
@@ -1947,6 +1960,7 @@ private:
     friend struct CaptureQueryBridgeTest;
     friend struct Ps5FormBridgeTest;
     friend struct RifeAvailabilityBridgeTest;
+    friend struct EnhancementHotkeyBridgeTest;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;

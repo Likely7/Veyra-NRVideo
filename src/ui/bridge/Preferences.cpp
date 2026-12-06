@@ -775,11 +775,21 @@ const QVariantMap& shortcutDefaults() {
         {"rotateVideo", "Ctrl+R"},
         {"subtitleToggle", "B"}, {"subtitleDelayBack", "Z"}, {"subtitleDelayForward", "X"},
         {"subtitleCyclePrimary", "T"}, {"subtitleCycleSecondary", "Y"},
-        {"openFile", "Ctrl+O"}, {"openUrl", "Ctrl+U"}, {"exportPage", "Ctrl+E"}
+        {"openFile", "Ctrl+O"}, {"openUrl", "Ctrl+U"}, {"exportPage", "Ctrl+E"},
+        // Enhancement hotkeys. Ctrl+Alt keeps them off playback keys.
+        {"presetNext", "Ctrl+Alt+PgDown"}, {"presetPrev", "Ctrl+Alt+PgUp"},
+        {"fgMultiplierCycle", "Ctrl+Alt+G"}, {"fgToggle", "Ctrl+Alt+F"},
+        {"srToggle", "Ctrl+Alt+S"}, {"nrToggle", "Ctrl+Alt+N"}, {"compareToggle", "Ctrl+Alt+C"}
     };
     return d;
 }
+// Typing into a text field (any Veyra window) never triggers a key action.
+bool textFocus() {
+    const QObject* focus = QGuiApplication::focusObject();
+    return focus && (focus->inherits("QQuickTextInput") || focus->inherits("QQuickTextEdit"));
 }
+}
+bool QmlPlayerBridge::textInputFocused() const { return textFocus(); }
 QVariantMap QmlPlayerBridge::shortcuts() const {
     QVariantMap out = shortcutDefaults();
     const auto custom = impl_->prefs.value("shortcuts").toMap();
@@ -945,8 +955,7 @@ bool QmlPlayerBridge::eventFilter(QObject* watched, QEvent* event) {
             const QKeySequence hold(shortcuts().value("hold").toString(), QKeySequence::PortableText);
             const int pressed = key->key() | int(key->modifiers() & ~Qt::KeypadModifier);
             // Typing into a text field never compares.
-            const QObject* focus = QGuiApplication::focusObject();
-            const bool typing = focus && (focus->inherits("QQuickTextInput") || focus->inherits("QQuickTextEdit"));
+            const bool typing = textFocus();
             // The walkthrough owns keyboard input, including custom hold-to-compare bindings.
             const bool onboarding = watched->property("onboardingActive").toBool();
             if (!hold.isEmpty() && hold[0].toCombined() == pressed && !typing && !onboarding && impl_->prefBool("holdCompare", true)) {
