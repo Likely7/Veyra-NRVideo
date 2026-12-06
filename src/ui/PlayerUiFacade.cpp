@@ -232,6 +232,28 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
                                   std::optional<veyra::engine::ChainRuntimeOrder> order) {
     auto settings=savedSettings;
     settings.content=veyra::engine::currentContentRate(settings.content);
+    // Same-value gate, complementing the engine-side one in
+    // EngineController::publishSettingsRequest. That gate returns early for a
+    // request EQUAL to desired_, but a request that differs in any non-video
+    // field (audio, subtitle, preference state carried along in the struct) still
+    // bumps the revision and flips snapshot_.applying - measured 2026-12-05:
+    // during one playback start, such requests arrived every 40-50 ms for about
+    // three seconds, 25 revisions in a row, and each flip made the UI show the
+    // "applying picture settings" spinner even though the video configuration
+    // never changed (sameVideoConfiguration stays true, so no graph rebuild -
+    // the cost is the spinner flicker and the churn, not a rebuild).
+    //
+    // Call sites re-commit without checking: mode switches that re-apply the
+    // active configuration, preference writes that rebuild settings from
+    // scratch, session restore paths. A request identical to the last ACCEPTED
+    // one is a no-op by definition: report success and leave the engine alone.
+    // Compared AFTER the content-rate normalisation above, because that is the
+    // field the engine actually sees. Requests carrying an `order` (chain
+    // layout) bypass the gate on purpose - a different runtime order is never a
+    // no-op even when the settings struct happens to compare equal.
+    if (settings == lastAcceptedSettings_ && !order) {
+        return true;
+    }
     uint64_t acceptedRevision=0;
     if (!engine_.requestSettings(settings, order,&acceptedRevision)) return false;
     veyra::log::info("ui-settings-request", std::format(
@@ -239,6 +261,7 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
         int(settings.srTarget), settings.videoSrQuality, int(settings.frameGenerationBackend), int(settings.opticalFlowBackend),
         uint32_t(settings.srPrescale), uint32_t(settings.srOutput)));
     pending_ = settings;
+    lastAcceptedSettings_ = settings;
     pendingFgRevision_=acceptedRevision;
     pendingNrRevision_=acceptedRevision;requestedNrRuntime_=settings.nrRuntime;
     pendingSrRevision_=acceptedRevision;
