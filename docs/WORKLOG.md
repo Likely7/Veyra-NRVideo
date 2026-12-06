@@ -1,5 +1,15 @@
 # 当前工作日志
 
+## 2026-12-06 NVIDIA 补帧稳定性测试包
+
+测试分支 `codex/vfg-test-no-radio-20261206`，构建源码 `7c8b2f13`，沿用 `4ffe3442` 的 VFG、逐帧呈现与着色器。独立撤销 #502 电台/播客字幕，保留常规字幕、游戏字幕防拖影及 HUD 保护。打包从已验证的上一个 NVIDIA 便携包复用运行组件，剔除 GameSub 程序、数据库与对应许可目录共 1332 项。从 ZIP 逐文件解压核验 1911 项。
+
+`build-no-radio.cmd` 全新 Release 构建完成 442 步。 `ctest -R ^veyra_live_timing$`、VFG 设置 706 项与常规字幕合成测试通过。VFG 单测需要一个尚未创建的绝对测试数据目录，补传参数后通过。多语言检查仅报原补帧分支已有的「GPU 送显队列等待失败，已停止。详见日志」缺译，两个分支均无占位符错误。
+
+从解压根目录的 `Veyra.exe` 用隔离配置启动 RTX 5070 的 4K30 SDR 文件，原生 CUDA 和 DirectML 性能优化版各运行 42 秒，均初始化高 2×、实际生成帧并正常退出。开播分别有一次约 0.13 秒和 1.24 秒的补帧降档，随后恢复，测试记录有效生成帧 883 和 1033 张。本轮为文件播放验证。 [ZIP 核验](<E:/项目/Veyra/logs/codex-vfg-test-no-radio-20261206/package-verification.json>) · [启动短测](<E:/项目/Veyra/logs/codex-vfg-test-no-radio-20261206/launcher-smoke.json>)
+
+[本地 NVIDIA 便携测试包](<E:/项目/Veyra/test-packages/codex-vfg-test-no-radio-20261206/Veyra-2.2.4-NVIDIA-VFG-Test-NoRadio.zip>)
+
 ## 2026-12-05 G-SYNC 游戏动作实卡对照
 
 在 `codex/vfg-pacing-recovery-20261205` 验证 4ffe3442。RTX 5070、320 Hz G-SYNC Compatible、PS5 通过 PCIe 采集 4K60 P010 HDR，开启 60→30、社区版 SF NR 性能档和原版 VFG 高 2×。运行日志的 NR 内部分辨率为 2.1.9 的 1920×1080 和候选的 2560×1440。两个播放器走各自的隔离档案，控制会话只送手柄指令。2.1.9 从发行源代码加 DXGI 观察采样，运行组件逐文件保留 2.1.9。 [三版 NR 1080p 同档性能对照](<E:/项目/Veyra/reports/codex-219-223-224-deep-bench-20261205/Veyra-2.1.9-2.2.3-2.2.4-深度实测.html>)
