@@ -14,7 +14,6 @@
 #include "veyra/engine/EnhancementDelayEstimate.h"
 #include "veyra/engine/LiveGpuScheduler.h"
 #include "veyra/engine/PresentLatency.h"
-#include "veyra/pipeline/VfgOverlap.h"
 #include "veyra/engine/PreviewGpuCompletion.h"
 #include "veyra/engine/LivePresentationResetPolicy.h"
 #include "veyra/engine/TimingWindow.h"
@@ -155,18 +154,6 @@ bool adapterIsAda(const gfx::AdapterInfo& adapter) {
     if (ngx::AdaMfgUnlock::adapterIsAda(adapter.vendorId, adapter.deviceId)) return true;
     return adapter.description.find(L"RTX 40") != std::wstring::npos ||
         adapter.description.find(L"Ada Generation") != std::wstring::npos;
-}
-// VEYRA_VFG_OVERLAP=0|1 overrides the vfgOverlapCapture preference for A/B runs.
-// The environment is fixed for the process, so read it once instead of on every
-// frame of the live loop (twice per frame before).
-bool vfgOverlapCaptureEnabled(bool preference) {
-    static const int envOverride = [] {
-        wchar_t value[8]{};
-        const DWORD length = GetEnvironmentVariableW(L"VEYRA_VFG_OVERLAP", value, 8);
-        if (length == 0 || length >= 8) return -1;
-        return (length == 1 && value[0] == L'0') ? 0 : 1;
-    }();
-    return envOverride < 0 ? preference : envOverride == 1;
 }
 bool vfgWantsFastFallback(const EnhancementSettings& s, bool isImage, bool avoidVfgMedium, bool isAda) {
     if (isImage || s.frameGenerationBackend != FrameGenerationBackend::Vfg || s.multiplier < 2) return false;
@@ -3078,22 +3065,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // all generated frames expired (VFG High 2X 1080p60 replay: P95 17-19 ms
                             // on 16.7 ms, 2.2.2 110 fps with 15 expired; with early ingest 60 fps,
                             // ~60 expired per second at 88% GPU). 2.2.2 always waited here.
-                            // Native VFG keeps that sustainable gate unless vfgOverlapCapture is on.
-                            // Then one completion and scheduler occupancy below 2 are the bounds,
-                            // including when the group is over budget. A third input slot keeps the
-                            // copy off the buffers CUDA is still reading. Late generated frames are
-                            // dropped at their deadline instead of being shown into the next slot.
-                            const bool videoDone=pendingCompletions.size()==1&&pendingCompletions[0]->output.videoFenceObject&&
+                            // Native CUDA VfgBackend shares one NvVFX_Handle per tier and a
+                            // 2-slot D3D12/CUDA input ring; never overlap a new capture pair
+                            // ahead of an in-flight VFG pair (matches 2.2.2).
+                            const bool earlyIngestAllowed=fgRunning&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
+                                options.settings.frameGenerationBackend!=FrameGenerationBackend::Vfg&&
+                                pendingCompletions.size()==1&&liveScheduler->occupancy()<2&&!fgBudget.limited()&&
+                                lastNominalPhaseInterval100ns>0&&fgBudget.sustainableForInterval(host100ns(),lastNominalPhaseInterval100ns,0.0,0.0)&&
+                                pendingCompletions[0]->output.videoFenceObject&&
                                 pipeline::fenceComplete(pendingCompletions[0]->output.videoFenceObject.Get(),pendingCompletions[0]->output.videoFenceValue);
-                            const bool overlap=vfgOverlapCaptureEnabled(options.settings.vfgOverlapCapture);
-                            const bool earlyIngestAllowed=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg
-                                ?pipeline::vfgOverlapIngestAllowed(pipeline::VfgOverlapIngest{
-                                    overlap,fgRunning,true,presentSinkFrameGeneration(options.settings.frameGenerationBackend),
-                                    static_cast<unsigned>(pendingCompletions.size()),liveScheduler->occupancy(),videoDone})
-                                :fgRunning&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend)&&
-                                    pendingCompletions.size()==1&&liveScheduler->occupancy()<2&&!fgBudget.limited()&&
-                                    lastNominalPhaseInterval100ns>0&&fgBudget.sustainableForInterval(host100ns(),lastNominalPhaseInterval100ns,0.0,0.0)&&
-                                    videoDone;
                             return !earlyIngestAllowed;
                         }
                         // File playback (2.2.3 stabilisation P0-6): never queue more than one
@@ -4824,10 +4804,6 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     overloadGuardIntervalMs=isCapture?sourceIntervalMs:sourceIntervalMs/std::max(0.01,double(playbackRate));
                     const double loadRatioNow=(isCapture&&nominalPhaseInterval>0)?
                         fgBudget.predicted(host100ns(),false).value_or(0.0)/(double(nominalPhaseInterval)/10000.0):0.0;
-                    const bool vfgOverlapOn=vfgOverlapCaptureEnabled(options.settings.vfgOverlapCapture);
-                    const bool vfgDropLate=vfgOverlapOn&&isCapture&&options.fg&&
-                        options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&nominalPhaseInterval>0&&
-                        !fgBudget.sustainableForInterval(host100ns(),nominalPhaseInterval,livePresentGpu.p95(),0.0);
                     const auto baselineReady=pkt.decodedHost100ns>0?pkt.decodedHost100ns:captureArrival;
                     const bool delayEnhanced=options.nr||options.sr||options.fg;
                     // Captures are explicit on purpose (sweep 2026-09-22 B1): this step runs
@@ -4840,7 +4816,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!liveScheduler->push([this,&anchor,&anchorMs,&captureSource,&xessSubmissions,&lastFilePresentLateness,&lastFilePresentedMs,&liveSubmissions,&presentationCompletedReal,
                         appFg=options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend),
                         vfgQuality=options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg?int(options.settings.vfgQuality):-1,
-                        &seekDecoded,&seekStarted,&seekDemuxDone,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,vfgDropLate,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock](int64_t now)->LiveGpuScheduler::Step{
+                        &seekDecoded,&seekStarted,&seekDemuxDone,&audioStarted,&cadence,&ctx,&fileAudioAlignPending,&fileAwaitingVideo,&fileInputEnded,&generatedDropCap,&generatedDropCapacity,&generatedDropDeadline,&playbackRate,&frameFlow,&graph,&host100ns,&isCapture,&isImage,isLiveStream,&liveArrival,&livePresent,&liveScheduler,&nextFgDeadlineLog,&nowMs,&options,&pendingCompletions,&physicalCapture,&processingGraph,&presentEntryDeviation,&presentReturnDeviation,&presentationEffective,&presentationGeneration,&presentationPaced,&liveDisplayCapacityStalled,&liveDisplayHistoryResetPending,cardCapacityRecovery,liveDisplayCapacityTimeout,&presentationSkippedGenerated,&presenter,&ring,&runSessionId,&seekPreviewPending,&observeFrameReady,&traceSubframe,&traceCpu,&captureStarting,&rawFirstPresent,&lastRawPresent,&firstEnhancedRevision,&retiredCapturePreview,&capturePreviewWindow,&rawSurfaceRevealed,privateTrace,traceSubframes,watch,step,timeline,captureArrival,sourceArrivalHost=pkt.arrivalHost100ns,baselineReady,delayEnhanced,activeSeekId,lineage,jobGeneration,rereadCached,recoveredDisplay,sourceIntervalMs,fileGpuHeadroom,submitThenPresent,generatedGrace=liveGeneratedGrace,smoothedCapacity=smoothTransportAnchor||smoothContentAnchor,halfRate,dedupActive,pairFgHeld,loadRatioNow,ultraLowLatency,smoothLatency,legacyLateGenerated,captureClockCorrected,hasDriverPts,driverPts100ns,flow=frameFlow,&deadlineMargin,learnDeadlineMargin=marginPair&&!precedingHalfRatePair,pairExtra,&displayLock,&displayLockAllowance,&displayLockStats,&displayLockActive,&nextDisplayLockLog,&setDisplayLockActive,&resetDisplayLock](int64_t now)->LiveGpuScheduler::Step{
 
                         using State=LiveGpuScheduler::State;auto& batch=watch->output;auto& s=*step;
                         // The graph may have started this capture frame before an older batch
@@ -4895,8 +4871,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                         // to that grace after its deadline, and a tighter expiry (round-2 review)
                                         // expired on-time frames above ~240 fps output and every frame of
                                         // admitted pairs near budget.
-                                        const auto effectiveExpiry=pipeline::vfgGeneratedExpiry100ns(itemDeadline,nextDeadline,generatedGrace,vfgDropLate,legacyLateGenerated);
-                                        generationExpired=pipeline::vfgGeneratedFrameExpired(decisionTime,effectiveExpiry);
+                                        const auto slot=std::max<int64_t>(0,nextDeadline-itemDeadline);
+                                        const auto effectiveExpiry=legacyLateGenerated?std::max(itemDeadline+generatedGrace,nextDeadline-25000):
+                                            std::max(itemDeadline+generatedGrace,nextDeadline-std::max<int64_t>(25000,slot*2/5));
+                                        generationExpired=decisionTime>effectiveExpiry;
                                         if(!generationExpired&&!legacyLateGenerated&&decisionTime>itemDeadline+generatedGrace&&
                                            presentationEffective.display==DisplaySync::Vsync&&!presenter->vrrSync()){
                                             const auto grid=presenter->refreshGrid();
@@ -5059,27 +5037,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 }
                             }
                             if(!lockEligible&&displayLockActive)resetDisplayLock();
-                            // The PTS slot between the last generated frame and this real
-                            // frame is interval/multiplier. On a 200 Hz panel that is longer
-                            // than one refresh. Cap it there. UltraLow tearing/VRR does not
-                            // keep the slot: the real frame is due when the generated one is.
-                            // Display-locked pacing has already chosen its own release.
-                            int64_t presentDue=timeline.deadline(item.pts100ns);
-                            if(isCapture&&!generated&&!lockEligible&&appFg&&timeline.paced()){
-                                int64_t generatedDue=0;
-                                for(unsigned j=0;j<s.next;++j){
-                                    const auto& earlier=batch.batch.frames[j];
-                                    if(earlier.kind==pipeline::FrameKind::Generated&&earlier.pts100ns<item.pts100ns)
-                                        generatedDue=timeline.deadline(earlier.pts100ns);
-                                }
-                                if(generatedDue>0){
-                                    const auto grid=presenter->refreshGrid();
-                                    const int64_t refresh=grid.nominalPeriod100ns>0?int64_t(std::llround(grid.nominalPeriod100ns)):0;
-                                    const bool tearingOrVrr=presentationEffective.display==DisplaySync::Tearing||presenter->vrrSync();
-                                    presentDue=realFramePresentDeadline100ns(presentDue,generatedDue,refresh,
-                                        realFrameGapPolicy(tearingOrVrr,ultraLowLatency,refresh>0));
-                                }
-                            }
+                            // FG pacing: every frame keeps its own PTS slot, as upstream 2.2.4 does.
+                            // The fork used to pull the real frame forward to the generated frame's
+                            // deadline (UltraLow + tearing/VRR) or to one refresh after it (other
+                            // modes). That hid the generated frame or made the cadence uneven,
+                            // so frame generation looked like it was not running.
+                            const int64_t presentDue=timeline.deadline(item.pts100ns);
                             if(isCapture){
                                 if(!lockDecision&&host100ns()<presentDue){
                                     prepareAhead(item,generated);
@@ -5110,7 +5073,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // would otherwise hold it back until its deadline (near the latch).
                             if(!lockDecision&&(presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom)){
                                 const auto interval=std::max<int64_t>(1,(isCapture?int64_t(sourceIntervalMs*10000/playbackRate):int64_t(double(fileSpan100ns)/playbackRate))/std::max(1u,batch.batch.count));
-                                const auto mediaDeadline=isCapture?(timeline.paced()?presentDue:optionalNow):fileAwaitingVideo?optionalNow:optionalNow+int64_t((itemPtsMs-nowMs())*10000/playbackRate);
+                                const auto mediaDeadline=isCapture?timeline.cadenceDeadline(item.pts100ns,optionalNow):fileAwaitingVideo?optionalNow:optionalNow+int64_t((itemPtsMs-nowMs())*10000/playbackRate);
                                 // Media time is the deadline. The old "even" mode
                                 // added a spacing floor on top; it measured as a
                                 // no-op because production already lands within
