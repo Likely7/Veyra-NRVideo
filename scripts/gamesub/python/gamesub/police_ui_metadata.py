@@ -385,7 +385,7 @@ def _applies_to_suspect(effect):
     q = effect.get("qualifiers", {})
     scope = str(q.get("subject_scope", effect.get("subject", ""))).lower()
     return not (scope in ("police", "officer", "police_unit", "support_unit",
-                          "shooter", "bystander", "victim", "civilian",
+                          "shooter", "unidentified_driver", "bystander", "victim", "civilian",
                           "speaker_officer", "speaker_unit", "addressed_units", "addressed_police_units",
                           "all_police_units", "responding_police_units", "pursuit_units", "canine", "canine_unit",
                           "swat_officers", "rappel_officers", "ems", "fire_department", "emergency_response")
@@ -400,7 +400,7 @@ def _unbound_against_known_person(state, effect, report):
     if not (scope.startswith(("unassigned", "unattributed")) or explicit == "unattributed"):
         return False
     people = state.status.get("appearances", []) + state.status.get("clothing", [])
-    return (any(p.get("subjectId") in ("suspect_a", "suspect_b", "suspect_c", "suspect_single") for p in people)
+    return (any(_subject(p.get("subjectId")) not in ("unattributed", "inherit_composed_subject") for p in people)
             or state.status.get("suspects", {}).get("state") == "identified")
 
 
@@ -415,6 +415,67 @@ def _same_values(old, new):
         return False
     return all(old.get(key) == value for key, value in new.items()
                if key not in ("updatedAt", "description", "newVehicle"))
+
+
+def _person_fact(state, target, values):
+    subject = _subject(values.get('subjectId'))
+    if target == 'appearance':
+        return next((p for p in state.status.get('appearances', [])
+                     if _subject(p.get('subjectId')) == subject), {}) if subject != 'unattributed' else state.status.get('appearance', {})
+    if target == 'clothing':
+        return next((p for p in state.status.get('clothing', [])
+                     if _subject(p.get('subjectId')) == subject), {})
+    if target == 'threat':
+        return state.status.get('_threats', {}).get(subject, {})
+    return state.status.get(target, {})
+
+
+def _observer(value):
+    value = str(value or 'unknown')
+    return {'空中一号':'air_1', '空中二号':'air_2', '空中三号':'air_3'}.get(value, value)
+
+
+def _contact(state, values, stamp, q, report):
+    """Retain explicitly named observers; ASR lanes are never observer IDs."""
+    visual = values.get('state')
+    direct = state.status.get('_directVisual', {})
+    subject = _subject(values.get('subjectId') or report.get('subject_id'))
+    observer = _observer(values.get('observerId') or q.get('observer_id'))
+    contacts = state.status.setdefault('_visualContacts', {})
+    if visual == 'lost' and q.get('observer_scope') == 'all':
+        contacts = {key:fact for key,fact in contacts.items()
+                    if subject != 'unattributed' and fact.get('subjectId') != subject}
+    elif visual == 'lost' and observer != 'unknown':
+        # An earlier anonymous observer might be this very unit. It is not
+        # independent proof of a second unit still holding visual contact.
+        contacts.pop(subject+'|unknown',None)
+    if visual == 'visual' and direct.get('state') == 'lost' and (
+            not direct.get('subjectId') or subject == 'unattributed' or direct['subjectId'] == subject):
+        values['state'] = visual = 'regained'
+    key = subject+'|'+observer
+    contacts[key] = dict(values, subjectId=subject, observerId=observer, updatedAt=stamp,
+                         reportId=str(report.get('asset_id',''))+':'+str(stamp),
+                         timeScope=q.get('time_scope','unspecified'), certainty=q.get('certainty','unknown'))
+    contacts = dict(sorted(contacts.items(),key=lambda pair:pair[1]['updatedAt'])[-32:])
+    state.status['_visualContacts'] = contacts
+    active = [f for f in contacts.values() if f.get('state') in ('visual','regained')]
+    chosen = max(active,key=lambda f:f['updatedAt']) if active else contacts[key]
+    state.status['visual'] = deepcopy(chosen)
+    state.status['_directVisual'] = dict(state='visual' if active else 'lost',
+        subjectId=chosen.get('subjectId'),updatedAt=chosen['updatedAt'])
+    if visual in ('visual','regained') and values.get('targetKind') == 'person':
+        state.status.setdefault('_appearanceKnowledge', {})[subject] = dict(
+            subjectId=subject, known=True, updatedAt=stamp, knownUpdatedAt=stamp,
+            timeScope=q.get('time_scope','unspecified'),certainty=q.get('certainty','unknown'),
+            knowledgeKind='person_observation', reportId=str(report.get('asset_id',''))+':'+str(stamp))
+
+
+def _summarize_threats(state):
+    facts = [f for subject,f in state.status.get('_threats', {}).items() if subject != 'suspect_c']
+    if facts:
+        state.status['threat'] = deepcopy(max(facts,key=lambda f:(f.get('certainty')=='confirmed',f['updatedAt'])))
+    else:
+        state.status.pop('threat',None)
 
 
 def project_display_location(state, values, stamp, qualifiers=None):
@@ -438,6 +499,7 @@ def project_display_location(state, values, stamp, qualifiers=None):
         known = state.status.get("location", {})
         if known.get("place") == value["place"] and known.get("updatedAt") is not None:
             value["updatedAt"] = known["updatedAt"]
+    state.status["deploymentLocation" if deployment else "knownLocation"] = deepcopy(value)
     state.status["displayLocation"] = value
 
 
@@ -447,10 +509,10 @@ def _clear(state, effect, report):
     reporter = report.get("reporter_id")
     if str(reference or "").startswith("speaker_"):
         if not reporter:
-            return
+            return False
         previous = state.status.get("lastReport", {})
         if previous.get("reporter_id") != reporter:
-            return
+            return False
     scopes = values.get("scope", [])
     if isinstance(scopes, str):
         scopes = [scopes]
@@ -496,12 +558,31 @@ def _clear(state, effect, report):
             if scope == "visual" and not reference and state.status.get("visual", {}).get("state") in ("visual","regained"):
                 # An unbound retraction cannot erase another unit's live sight.
                 continue
-            state.status.pop(scope, None)
+            if scope != 'appearance' or not values.get('subjectId') or _subject(
+                    state.status.get('appearance',{}).get('subjectId')) == _subject(values['subjectId']):
+                state.status.pop(scope, None)
             if scope == "location":
-                state.status.pop("displayLocation", None)
+                for key in ('displayLocation','knownLocation','deploymentLocation'):
+                    state.status.pop(key,None)
+            if scope == 'appearance':
+                subject = values.get('subjectId')
+                if subject:
+                    state.status['appearances'] = [p for p in state.status.get('appearances',[])
+                                                  if _subject(p.get('subjectId')) != _subject(subject)]
+                    state.status.get('_appearanceKnowledge',{}).pop(_subject(subject),None)
+                else:
+                    state.status.pop('appearances',None)
+                    state.status.pop('_appearanceKnowledge',None)
+            if scope == 'threat':
+                if values.get('subjectId'):
+                    state.status.get('_threats',{}).pop(_subject(values['subjectId']),None)
+                    _summarize_threats(state)
+                else:
+                    state.status.pop('_threats',None)
             state.status.get("_uiFactMeta", {}).pop(scope, None)
             if scope == "visual":
                 state.status.pop("_directVisual", None)
+                state.status.pop('_visualContacts',None)
         elif scope in ("appearance.identityConfirmed", "appearance.name"):
             key = scope.split(".", 1)[1]
             state.status.get("appearance", {}).pop(key, None)
@@ -515,6 +596,9 @@ def _clear(state, effect, report):
                 state.status["deployments"] = [x for x in state.status.get("deployments", [])
                     if x.get("unit") != unit or (reference == "speaker_last_backup_request"
                         and x.get("stage") not in ("requested", "ordered", "authorized"))]
+                state.status['deploymentPlans'] = [x for x in state.status.get('deploymentPlans',[])
+                                                   if x.get('unit') != unit]
+    return True
 
 
 def apply_reviewed_effects(state, effects, stamp, report):
@@ -529,10 +613,15 @@ def apply_reviewed_effects(state, effects, stamp, report):
             continue
         q = effect.get("qualifiers", {})
         time_scope = q.get("time_scope", "unspecified")
-        if target == "location" and effect.get("operation") != "clear":
-            if values.get("role") in DEPLOYMENT_LOCATIONS or (
-                    _applies_to_suspect(effect) and not _unbound_against_known_person(state, effect, report)):
-                project_display_location(state, values, stamp, q)
+        if q.get('subject_scope') in ('shooter','unidentified_driver'):
+            continue
+        if target == 'location' and values.get('role') in DEPLOYMENT_LOCATIONS and effect.get('operation') != 'clear':
+            old_display = state.status.get('displayLocation',{})
+            if old_display and ((q.get('certainty') == 'possible' and old_display.get('certainty') == 'asserted')
+                    or time_scope == 'historical' and old_display.get('timeScope') != 'historical'):
+                continue
+            project_display_location(state,values,stamp,q)
+            continue
         if target in ("mobility", "appearance", "clothing", "visual", "location",
                       "threat", "suspects", "tracker") and not _applies_to_suspect(effect):
             continue
@@ -547,12 +636,52 @@ def apply_reviewed_effects(state, effects, stamp, report):
         if target == "clear" or effect.get("operation") == "clear":
             if time_scope == "historical" or q.get("certainty") == "possible":
                 continue
-            _clear(state, effect, report)
+            previous = deepcopy(state.status)
+            applied = _clear(state, effect, report)
+            raw_scopes = values.get('scope',[])
+            if isinstance(raw_scopes,str):
+                raw_scopes=[raw_scopes]
+            whole_clear = values.get('all') is True or bool(set(raw_scopes) & {'all','pursuit','all_police_hud'})
+            if state.status != previous or applied and whole_clear:
+                state.status['intelligenceUpdate'] = dict(updatedAt=stamp)
+                scopes = values.get('scope') or (['all'] if values.get('all') else [target])
+                if isinstance(scopes,str):
+                    scopes=[scopes]
+                barriers=state.status.setdefault('_clearedFacts',{})
+                for scope in scopes:
+                    key='all' if scope in ('all','pursuit','all_police_hud') else scope
+                    if values.get('subjectId'):
+                        key+=':'+_subject(values['subjectId'])
+                    if target == 'clothing' and values.get('parts'):
+                        for part in values['parts']:
+                            barriers[key+':'+part]=stamp
+                    elif target == 'appearance' and values.get('attribute'):
+                        barriers[key+':'+values['attribute']]=stamp
+                    else:
+                        barriers[key]=stamp
             continue
-        old = state.status.get(target, {})
+        old = _person_fact(state,target,values)
         meta = state.status.setdefault("_uiFactMeta", {})
-        if target in ("mobility", "location", "threat") and old and q.get("certainty") == "possible":
-            previous_q = meta.get(target, {})
+        subject = _subject(values.get('subjectId'))
+        meta_key = target+':'+subject if target in ('appearance','clothing','threat') else target
+        if time_scope == 'historical':
+            barriers=state.status.get('_clearedFacts',{})
+            keys={'all',target,meta_key}
+            if target == 'appearance':
+                if values.get('attribute'):
+                    keys.add(meta_key+':'+values['attribute'])
+                for field in ('identityConfirmed','name'):
+                    if field in values:
+                        keys.update((target+'.'+field,target+'.'+field+':'+subject))
+            if keys & barriers.keys():
+                continue
+            if target == 'clothing':
+                values['parts']={part:fact for part,fact in values.get('parts',{}).items()
+                    if meta_key+':'+part not in barriers and target+':'+part not in barriers}
+                if not values['parts']:
+                    continue
+        if target in ("mobility", "location", "threat", "appearance") and old and q.get("certainty") == "possible":
+            previous_q = meta.get(meta_key, meta.get(target,{}))
             if previous_q.get("certainty") == "asserted" or old.get("certainty") in ("asserted", "confirmed"):
                 continue
         if target == "location":
@@ -563,6 +692,8 @@ def apply_reviewed_effects(state, effects, stamp, report):
                 # A report address can seed an empty panel; never displace a
                 # separately known suspect location.
                 if old and old.get("role") not in ("incident", "incident_site"):
+                    if time_scope != 'historical' and q.get('certainty') != 'possible':
+                        project_display_location(state,values,stamp,q)
                     continue
             if q.get("evidence_source") in ("cctv", "witness") and old:
                 if state.status.get("_directVisual", {}).get("state") == "visual":
@@ -581,8 +712,10 @@ def apply_reviewed_effects(state, effects, stamp, report):
             # A newly spoken reminder is not a new observation. Keep an existing
             # vehicle/location instead of allowing report-time to defeat fact-time.
             if _same_values(old, values):
+                if target == 'location' and old.get('timeScope') == 'historical':
+                    project_display_location(state,values,stamp,q)
                 continue
-            if meta.get(target, {}).get("time_scope") != "historical":
+            if meta.get(meta_key, meta.get(target,{})).get("time_scope") != "historical":
                 continue
         if target == "visual":
             visual = values.get("state", "")
@@ -594,14 +727,9 @@ def apply_reviewed_effects(state, effects, stamp, report):
             if visual in ("reported", "suspected") and direct.get("state") in ("visual", "regained", "lost"):
                 continue
             if visual in ("visual", "regained", "lost"):
-                old_subject = direct.get("subjectId")
-                subject = values.get("subjectId") or report.get("subject_id")
-                same_subject = not (old_subject and subject and old_subject != subject)
-                if visual == "visual" and direct.get("state") == "lost" and same_subject:
-                    values["state"] = "regained"
-                state.status["_directVisual"] = dict(
-                    state="lost" if visual == "lost" else "visual",
-                    subjectId=subject, updatedAt=stamp)
+                _contact(state,values,stamp,q,report)
+                meta[target] = dict(q,reportedAt=stamp)
+                continue
         if target == "wantedPhase" and q.get("certainty") == "possible":
             continue
         if target == "mobility":
@@ -614,8 +742,14 @@ def apply_reviewed_effects(state, effects, stamp, report):
                 values["mode"] = old["mode"]
             if effect.get("operation") == "replace":
                 values["newVehicle"] = True
+            if effect.get('operation') == 'replace' or values.get('mode') == 'foot':
+                tracker = state.status.get('tracker',{})
+                if (tracker and tracker.get('trackedObject') not in ('person','suspect')
+                        and tracker.get('reportId') != str(report.get('asset_id',''))+':'+str(stamp)):
+                    state.status.pop('tracker',None)
             if values.get("description"):
                 values["movementDetail"] = values["description"]
+            values['reportId'] = str(report.get('asset_id',''))+':'+str(stamp)
             value = state._mobility(values, stamp, replace_conflicts=False)
         elif target == "clothing":
             values["subjectId"] = _subject(values.get("subjectId"))
@@ -631,12 +765,17 @@ def apply_reviewed_effects(state, effects, stamp, report):
                 if not part.get("description"):
                     part["description"] = part.get("type", "")
                 part.update(timeScope=time_scope, certainty=q.get("certainty", "unknown"))
+            if q.get('certainty') == 'possible':
+                values['parts'] = {key:part for key,part in values.get('parts',{}).items()
+                    if old.get('parts',{}).get(key,{}).get('certainty') != 'asserted'}
+                if not values['parts']:
+                    continue
             state.status["clothing"] = merge_clothing(
                 state.status.get("clothing"), values, stamp)
             for person in state.status["clothing"]:
                 if person.get("subjectId") == values["subjectId"]:
                     person["reportId"] = report_id
-            meta[target] = dict(q, reportedAt=stamp)
+            meta[meta_key] = dict(q, reportedAt=stamp)
             continue
         elif target == "appearance":
             values["subjectId"] = _subject(values.get("subjectId"))
@@ -645,8 +784,17 @@ def apply_reviewed_effects(state, effects, stamp, report):
                 values.pop('identityConfirmed')
                 values['identityCandidate'] = True
             subject = values["subjectId"]
+            if subject == 'inherit_composed_subject':
+                continue
             people = state.status.get("appearances", [])
             report_id = str(report.get("asset_id", ""))+":"+str(stamp)
+            if values.get('known') and not any(values.get(key) for key in (
+                    'description','marking','attributes','attribute','identityConfirmed','name')):
+                state.status.setdefault('_appearanceKnowledge',{})[subject] = dict(
+                    values,updatedAt=stamp,knownUpdatedAt=stamp,timeScope=time_scope,
+                    certainty=q.get('certainty','unknown'),reportId=report_id)
+                meta[meta_key] = dict(q,reportedAt=stamp)
+                continue
             previous = next((p for p in people if p.get("subjectId") == subject), {}) if subject != "unattributed" else (
                 state.status.get("appearance", {}) if state.status.get("appearance", {}).get("reportId") == report_id else {})
             value = deepcopy(previous)
@@ -665,7 +813,7 @@ def apply_reviewed_effects(state, effects, stamp, report):
                 people = [x for x in state.status.get("appearances", [])
                           if x.get("subjectId") != values["subjectId"]]
                 state.status["appearances"] = people+[value]
-                meta[target] = dict(q, reportedAt=stamp)
+                meta[meta_key] = dict(q, reportedAt=stamp)
                 continue
         elif target == "deployment":
             if time_scope == "future" and values.get("stage") in (
@@ -691,8 +839,21 @@ def apply_reviewed_effects(state, effects, stamp, report):
                 # A mention without an action is subtitle-only; it cannot
                 # replace a previously confirmed fleet phase.
                 continue
+            old_unit = next((x for x in state.status.get('deployments',[])
+                             if x.get('unit') == value.get('unit')), {})
+            if (value.get('stage') in ('requested','ordered','authorized','expected')
+                    and old_unit.get('stage') in ('dispatched','en_route','arriving','on_scene','deploying')):
+                # A plan for more/recalled units is not a new observation of
+                # where the already dispatched units actually are.
+                state.status['deploymentPlans'] = [p for p in state.status.get('deploymentPlans',[])
+                    if p.get('unit') != value.get('unit')]+[dict(value,noticeOnly=True)]
+                state.status['deploymentPlans'] = state.status['deploymentPlans'][-32:]
+                meta['deploymentPlan:'+str(value.get('unit',''))] = dict(q,reportedAt=stamp)
+                continue
             state.status["deployments"] = [
                 x for x in state.status.get("deployments", []) if x.get("unit") != value.get("unit")]+[value]
+            state.status['deploymentPlans'] = [p for p in state.status.get('deploymentPlans',[])
+                                               if p.get('unit') != value.get('unit')]
             meta["deployment:"+str(value.get("unit", ""))] = dict(q, reportedAt=stamp)
             continue
         elif target == "suspects":
@@ -707,12 +868,37 @@ def apply_reviewed_effects(state, effects, stamp, report):
                 values["label"] = "疑似"+str(values.get("label", "警情"))
             value = dict(values, updatedAt=stamp)
         elif target == "threat":
-            if q.get("certainty") == "possible" and old.get("certainty") == "confirmed":
+            certainty = 'suspected' if q.get('certainty') == 'possible' else values.get('certainty','suspected')
+            if certainty != 'confirmed' and old.get('certainty') == 'confirmed':
                 continue
-            value = dict(values, updatedAt=stamp)
+            value = dict(values,subjectId=subject,certainty=certainty,updatedAt=stamp,timeScope=time_scope)
+            state.status.setdefault('_threats',{})[subject] = value
+            _summarize_threats(state)
+            meta[meta_key] = dict(q,reportedAt=stamp)
+            continue
         else:
             value = dict(values, updatedAt=stamp)
         value["timeScope"] = time_scope
         value["certainty"] = q.get("certainty", "unknown") if target != "threat" else values.get("certainty", "suspected")
         state.status[target] = value
-        meta[target] = dict(q, reportedAt=stamp)
+        if target == 'location':
+            project_display_location(state,values,stamp,q)
+        if target == 'tracker':
+            value['reportId'] = str(report.get('asset_id',''))+':'+str(stamp)
+        meta[meta_key] = dict(q, reportedAt=stamp)
+
+    # A currently seen pedestrian in this same accepted sentence supports
+    # generic appearance knowledge. A past foot report or a different lane's
+    # vehicle sight cannot provide this implication.
+    visual, movement = state.status.get('visual',{}), state.status.get('mobility',{})
+    report_id = str(report.get('asset_id',''))+':'+str(stamp)
+    if (visual.get('state') in ('visual','regained') and visual.get('targetKind') != 'vehicle'
+            and visual.get('reportId') == movement.get('reportId') == report_id
+            and movement.get('mode') == 'foot' and movement.get('timeScope') != 'historical'
+            and movement.get('certainty') != 'possible'
+            and _subject(visual.get('subjectId')) == _subject(movement.get('subjectId'))):
+        subject = _subject(visual.get('subjectId'))
+        state.status.setdefault('_appearanceKnowledge',{})[subject] = dict(
+            subjectId=subject,known=True,updatedAt=stamp,knownUpdatedAt=stamp,
+            timeScope=visual.get('timeScope','current'),certainty=visual.get('certainty','unknown'),
+            knowledgeKind='person_observation',reportId=report_id)

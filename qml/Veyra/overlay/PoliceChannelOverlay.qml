@@ -164,7 +164,8 @@ Item {
                     latest = Math.max(latest,Number(stamp))
             }
         }
-        for (const key of ["visual","search","wantedStyle","threat","mobility","displayLocation","location","suspects"])
+        for (const key of ["visual","search","wantedStyle","threat","mobility","displayLocation","location",
+                           "knownLocation","deploymentLocation","suspects","intelligenceUpdate"])
             include(value[key])
         const people = value.appearances != null ? value.appearances : value.appearance ? [value.appearance] : []
         for (const person of people) if (person.subjectId !== "suspect_c") include(person)
@@ -173,6 +174,7 @@ Item {
             for (const key of ["headgear","top","bottom","fullBody"]) include((person.parts || {})[key])
         }
         for (const item of value.deployments || []) if (item.stage !== "reported") include(item)
+        for (const item of value.deploymentPlans || []) if (item.stage !== "reported") include(item)
         return latest
     }
     function inputStatusVisible(value) {
@@ -185,8 +187,8 @@ Item {
             || locationForDisplay(value) !== null
             || inputFact(value.suspects) && ["identified","multiple","split"].indexOf(value.suspects.state)>=0) return true
         const people = value.appearances != null ? value.appearances : value.appearance ? [value.appearance] : []
-        if (people.some(p => inputFact(p) && (p.description || p.marking
-            || p.identityConfirmed === true && String(p.name || "").trim()))) return true
+        if (people.some(p => inputFact(p) && (p.description || p.marking || p.known === true
+            || p.identityConfirmed === true))) return true
         if ((value.clothing || []).some(p => p.subjectId !== "suspect_c"
             && ["headgear","top","bottom","fullBody"].some(k => inputFact((p.parts || {})[k]) && p.parts[k].description))) return true
         return settledDeployments.some(item => availableDeploymentItems.some(current => current.unit === item.unit))
@@ -360,7 +362,7 @@ Item {
                 const widths = appearanceColumns.map(person => Math.max(
                     metaMetrics.advanceWidth(appearanceSubjectLabel(person)),
                     ...(person.rows.length ? person.rows.map(row => clothingMetrics.advanceWidth(row.description))
-                        : [clothingMetrics.advanceWidth(person.description || "")])
+                        : [clothingMetrics.advanceWidth(appearanceText(person))])
                 ))
                 values.push(Math.max(...widths)*Math.min(2,widths.length)+(widths.length > 1 ? 24 : 0))
             }
@@ -991,7 +993,12 @@ Item {
         // Direct sight suppresses known-location history, never police deployment.
         const visual = value.visual
         if (!deployment && visual && ["visual","regained"].indexOf(visual.state) >= 0
-            && visual.timeScope !== "historical" && reportedFact(visual)) return null
+            && visual.timeScope !== "historical" && reportedFact(visual)
+            && !(value.wantedStyle && ["heat_known","heat_unknown","inactive"].indexOf(value.wantedStyle.state)>=0)) {
+            const point = value.deploymentLocation
+            return point && reportedFact(point) && String(point.place || "").trim()
+                ? Object.assign({},point,{kind:"deployment"}) : null
+        }
         return Object.assign({},fact,{kind: deployment ? "deployment" : "known"})
     }
     readonly property var locationObj: locationForDisplay(displayedStatus)
@@ -1008,8 +1015,8 @@ Item {
         // old aggregate description after the caller has cleared the people.
         const candidates = displayedStatus.appearances != null ? displayedStatus.appearances
             : displayedStatus.appearance ? [displayedStatus.appearance] : []
-        return candidates.filter(item => item && (item.description || item.marking
-            || item.identityConfirmed === true && String(item.name || "").trim()) && reportedFact(item) !== null)
+        return candidates.filter(item => item && (item.description || item.marking || item.known === true
+            || item.identityConfirmed === true) && reportedFact(item) !== null)
     }
     // Kept for existing single-report callers; all rendering uses the list.
     readonly property var appearanceObj: appearanceItems.length > 0 ? appearanceItems[0] : null
@@ -1048,9 +1055,9 @@ Item {
             else columns.push(Object.assign({}, person, {rows: rows, columnKey: appearanceColumnKey(person,"clothing"),
                 updatedAt: Math.min(...rows.map(r => r.updatedAt))}))
         }
-        const rank = {suspect_a: 0, suspect_b: 1, suspect_single: 2}
+        const rank = {suspect_a: 0, suspect_b: 1, suspect_single: 2, jason_duval: 3, lucia_caminos: 4}
         return columns.filter(p => p.subjectId !== "suspect_c")
-            .sort((a,b) => (rank[a.subjectId] ?? 3) - (rank[b.subjectId] ?? 3)).slice(0,2)
+            .sort((a,b) => (rank[a.subjectId] ?? 5) - (rank[b.subjectId] ?? 5)).slice(0,2)
     }
     readonly property int clothingRowCount: Math.min(3,Math.max(0,...appearanceColumns.map(p => p.rows.length)))
     readonly property real personColumnWidth: (statusContent.width - (appearanceColumns.length > 1 ? 24 : 0))
@@ -1073,6 +1080,11 @@ Item {
         case "suspect_single": return "嫌犯"
         default: return "嫌疑人"
         }
+    }
+    function appearanceText(item) {
+        const parts = [String(item.description || ""),String(item.marking || "")]
+            .filter((text,index,array) => text && array.indexOf(text) === index)
+        return parts.join(" · ") || (item.known === true ? "已知外貌" : "")
     }
     readonly property var threatObj: displayedStatus && displayedStatus.threat && displayedStatus.threat.label
                                       ? reportedFact(displayedStatus.threat) : null
@@ -1111,7 +1123,9 @@ Item {
     readonly property color mobilityInk: mobilityColor(mobilityObj)
     // Keep native stages in the snapshot, but use one vocabulary for the
     // displayed label, glyph, emphasis and ordering.
-    function supportPhase(stage, unit) {
+    function supportPhase(stage, unit, direction) {
+        if (direction === "outbound" && ["requested","ordered","authorized"].indexOf(stage)>=0)
+            return "outbound_order"
         if (unit === "路障" && (stage === "deploying" || stage === "on_scene")) return "on_scene"
         switch (stage) {
         case "requested": case "ordered": case "authorized":
@@ -1123,12 +1137,12 @@ Item {
         default: return stage
         }
     }
-    function stageGlyph(stage, unit) {
-        switch (supportPhase(stage,unit)) {
+    function stageGlyph(stage, unit, direction) {
+        switch (supportPhase(stage,unit,direction)) {
         case "pending": return "◷"
         case "incoming": return "→"
         case "on_scene": return "▲"
-        case "leaving": case "withdrawn": return "↶"
+        case "leaving": case "withdrawn": case "outbound_order": return "↶"
         case "unavailable": return "⊘"
         case "deploying": return "»"
         default: return "·"
@@ -1136,13 +1150,16 @@ Item {
     }
     function stageLabel(item) {
         const unit = item.unit || "支援"
-        const phase = supportPhase(item.stage,unit)
+        const phase = supportPhase(item.stage,unit,item.direction)
         // Roadblocks are set rather than arriving as a responding unit.
         if (unit === "路障") {
             if (phase === "pending") return "路障待部署"
             if (phase === "on_scene") return "路障已设置"
         }
         switch (phase) {
+        case "outbound_order": return unit
+            + (item.stage === "authorized" ? "获准" : item.stage === "requested" ? "申请" : "奉命")
+            + (item.action === "stand_down" ? "撤回" : "返航")
         case "pending": return "等待" + unit
         case "incoming": return unit + "在途"
         case "on_scene": return unit + "已到场"
@@ -1157,7 +1174,7 @@ Item {
     readonly property var availableDeploymentItems: {
         if (!status || !status.deployments) return []
         const ranks = {on_scene:0, incoming:1, deploying:1, pending:2,
-                       reported:3, unavailable:4, leaving:5, withdrawn:6}
+                       reported:3, unavailable:4, outbound_order:5, leaving:5, withdrawn:6}
         return status.deployments.filter(function(item) {
             if (!item || !item.stage || item.stage === "reported" || !inputFact(item)) return false
             const until = Math.max(Number(item.updatedAt) + root.deploymentDurationSec,
@@ -1165,10 +1182,14 @@ Item {
             if (root.currentTimeSec > until) return false
             return true
         }).slice().sort(function(a, b) {
-            return (ranks[root.supportPhase(a.stage,a.unit)] ?? 99)
-                 - (ranks[root.supportPhase(b.stage,b.unit)] ?? 99)
+            return (ranks[root.supportPhase(a.stage,a.unit,a.direction)] ?? 99)
+                 - (ranks[root.supportPhase(b.stage,b.unit,b.direction)] ?? 99)
         })
     }
+    readonly property var availableSupportItems: availableDeploymentItems.concat(
+        (status && status.deploymentPlans || []).filter(item => item && inputFact(item)
+            && ageSec(item.updatedAt) <= root.deploymentDurationSec && item.stage !== "reported")
+            .map(item => Object.assign({},item,{noticeOnly:true})))
     property var settledDeployments: []
     property var retainedDeploymentItems: []
     property var supportQueue: []
@@ -1182,8 +1203,10 @@ Item {
         const order = {"空中单位":0,"战术单位":1,"特警":1,"国安局":1,"路障":3}
         return items.slice().sort((a,b) => (order[a.unit] ?? 2)-(order[b.unit] ?? 2))
     }
-    function supportSignature(item) { return item.unit+":"+supportPhase(item.stage,item.unit) }
+    function supportKey(item) { return item.unit + (item.noticeOnly ? ":plan" : "") }
+    function supportSignature(item) { return supportKey(item)+":"+supportPhase(item.stage,item.unit,item.direction) }
     function settleSupport(item) {
+        if (item.noticeOnly) return
         const old = settledDeployments.find(value => value.unit === item.unit)
         if (JSON.stringify(old) === JSON.stringify(item)) return
         settledDeployments = settledDeployments.filter(old => old.unit !== item.unit).concat([item])
@@ -1195,35 +1218,35 @@ Item {
             supportNotice = null; supportQueue = []; supportSeen = ({}); settledDeployments = []
             refreshStatusPresentation(); return
         }
-        const items = availableDeploymentItems, seen = Object.assign({},supportSeen)
-        settledDeployments = settledDeployments.filter(old => items.some(item => item.unit === old.unit))
-        supportQueue = supportQueue.filter(old => items.some(item => item.unit === old.unit))
+        const items = availableSupportItems, seen = Object.assign({},supportSeen)
+        settledDeployments = settledDeployments.filter(old => availableDeploymentItems.some(item => item.unit === old.unit))
+        supportQueue = supportQueue.filter(old => items.some(item => supportKey(item) === supportKey(old)))
         for (const item of items) {
-            const signature = supportSignature(item)
-            if (seen[item.unit] === signature) {
+            const signature = supportSignature(item), key = supportKey(item)
+            if (seen[key] === signature) {
                 if (supportNotice && supportSignature(supportNotice) === signature) supportNotice = item
-                else if (supportQueue.some(old => old.unit === item.unit))
-                    supportQueue = supportQueue.map(old => old.unit === item.unit ? item : old)
+                else if (supportQueue.some(old => supportKey(old) === key))
+                    supportQueue = supportQueue.map(old => supportKey(old) === key ? item : old)
                 else settleSupport(item)
                 continue
             }
-            seen[item.unit] = signature
+            seen[key] = signature
             if (ageSec(item.updatedAt) >= 2) {
                 // Resuming an older snapshot must not replay a fresh notice.
-                supportQueue = supportQueue.filter(old => old.unit !== item.unit)
-                if (supportNotice && supportNotice.unit === item.unit) {
+                supportQueue = supportQueue.filter(old => supportKey(old) !== key)
+                if (supportNotice && supportKey(supportNotice) === key) {
                     supportHold.stop(); supportTransition.stop(); supportTransitionActive = false
                     supportNotice = null; majorPresence.dismiss()
                 }
                 settleSupport(item)
             }
-            else if (supportNotice && supportNotice.unit === item.unit && !supportTransitionActive) {
+            else if (supportNotice && supportKey(supportNotice) === key && !supportTransitionActive) {
                 supportNotice = item; supportHold.restart()
-            } else supportQueue = supportQueue.filter(old => old.unit !== item.unit).concat([item])
+            } else supportQueue = supportQueue.filter(old => supportKey(old) !== key).concat([item])
         }
-        for (const unit of Object.keys(seen)) if (!items.some(item => item.unit === unit)) delete seen[unit]
+        for (const key of Object.keys(seen)) if (!items.some(item => supportKey(item) === key)) delete seen[key]
         supportSeen = seen
-        if (supportNotice && !items.some(item => item.unit === supportNotice.unit)) {
+        if (supportNotice && !items.some(item => supportKey(item) === supportKey(supportNotice))) {
             supportHold.stop(); supportTransition.stop(); supportTransitionActive = false; supportNotice = null
         }
         beginSupportNotice()
@@ -1253,6 +1276,7 @@ Item {
         duration: root.sideExitMs; easing.type: Easing.Linear; onFinished: root.finishSupportTransfer()
     }
     onAvailableDeploymentItemsChanged: Qt.callLater(synchronizeSupport)
+    onAvailableSupportItemsChanged: Qt.callLater(synchronizeSupport)
     onShowStatusChanged: Qt.callLater(synchronizeSupport)
 
     ListModel { id: peopleModel; dynamicRoles: true }
@@ -1356,7 +1380,7 @@ Item {
     // a quiet header badge; never drop it merely because one named row exists.
     readonly property bool identityInAppearanceHeader: appearanceItems.length > 0
         && (suspectsObj !== null && suspectsObj.state === "identified"
-            || appearanceItems.some(person => person.identityConfirmed === true && String(person.name || "").trim()))
+            || appearanceItems.some(person => person.identityConfirmed === true))
     readonly property bool showSuspectsChip: suspectsObj !== null && !identityInAppearanceHeader
     readonly property bool threatConfirmed: threatObj !== null && threatObj.certainty === "confirmed"
     function inputMajorEvent() {
@@ -2163,7 +2187,7 @@ Item {
                                                     HudText {
                                                         objectName: "policeAppearanceDescription"
                                                         width: parent.width; visible: !personAppearance.fact.rows.length && text.length > 0
-                                                        text: String(personAppearance.fact.description || "")
+                                                        text: root.appearanceText(personAppearance.fact)
                                                         horizontalAlignment: Text.AlignHCenter
                                                         color: root.factValueInk(personAppearance.updatedAt,false)
                                                         font.pixelSize: root.pxBody
@@ -2328,7 +2352,7 @@ Item {
                                                 }
                                                 objectName: "policeDeploymentChip"
                                                 readonly property string st: String(modelData.stage)
-                                                readonly property string phase: root.supportPhase(st,modelData.unit)
+                                                readonly property string phase: root.supportPhase(st,modelData.unit,modelData.direction)
                                                 readonly property bool urgent: phase === "on_scene"
                                                 readonly property bool fresh: root.isFreshEnough(modelData.updatedAt)
                                                 readonly property bool mobilizing: phase === "incoming"
@@ -2371,7 +2395,7 @@ Item {
                                                         Layout.minimumWidth: 14
                                                         Layout.maximumWidth: 14
                                                         horizontalAlignment: Text.AlignHCenter
-                                                        text: root.stageGlyph(depChip.st,depChip.modelData.unit)
+                                                        text: root.stageGlyph(depChip.st,depChip.modelData.unit,depChip.modelData.direction)
                                                         color: depChip.urgent ? root.supportAlertInk
                                                             : depChip.mobilizing ? root.cInkSecondary : depChip.inactive ? root.cInkMuted : root.cInkSecondary
                                                         font.pixelSize: root.pxMeta
@@ -2508,7 +2532,7 @@ Item {
                             spacing: 7
 
                             HudText {
-                                text: majorPresence.content ? root.stageGlyph(majorPresence.content.stage,majorPresence.content.unit) : ""
+                                text: majorPresence.content ? root.stageGlyph(majorPresence.content.stage,majorPresence.content.unit,majorPresence.content.direction) : ""
                                 color: majorEventCard.isCritical ? root.wantedRed : root.cInkSecondary
                                 font.pixelSize: root.pxBody
                             }

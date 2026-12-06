@@ -13,6 +13,7 @@ import sqlite3
 
 from .police_clothing import clothing_update, merge_clothing
 from .police_support import support_update
+from .police_semantics import normalize_reviewed_effects
 from .police_ui_metadata import annotation_is_accepted, common_effects, apply_reviewed_effects, project_display_location
 
 
@@ -69,7 +70,8 @@ def project(document):
         # These complete, verified native identity events were exported with
         # their reviewed identities in contextual_effects. Unlike vocabulary
         # fragments, the event itself already confirms the named suspect.
-        if annotation.get("ui_relevance") == "update" and document.get("metadata_status") in VERIFIED:
+        if (annotation.get("ui_relevance") == "update" and document.get("metadata_status") in VERIFIED
+                and not annotation.get('review_refs')):
             confirmed = document.get("confirmed", {})
             subjects = {NATIVE_NAMED_IDENTITIES[row["native_rule_name"]]
                         for key in ("events", "grammar_expansions") for row in confirmed.get(key, [])
@@ -84,7 +86,7 @@ def project(document):
                             and qualifiers.get("time_scope") == "current"
                             and qualifiers.get("certainty") == "asserted" and item not in effects):
                         effects.append(item)
-        return {"_ui_effects": deepcopy(effects)}
+        return {"_ui_effects": normalize_reviewed_effects(document, effects)}
     c = document.get('confirmed', {})
     names = {e['native_rule_name'] for e in c.get('events', []) if e.get('native_rule_name')}
     names.update(e['native_rule_name'] for e in c.get('grammar_expansions', []) if e.get('native_rule_name'))
@@ -370,19 +372,48 @@ class PoliceState:
     def __init__(self):
         self.status = {}
         self.tokens = {}
+        # Recognition lanes can finish in different polls. Retain a bounded
+        # recent window so a late independent fact is reduced in event order,
+        # while newer changes and explicit clears still take precedence.
+        self._history = []
+        self._seen = set()
+        self._checkpoint = {}
+        self._cutoff = -1
+        self._serial = 0
 
     def apply(self, report):
         if not report or not report.get('confirmed'):
             return
         token = report['occurrence']
         channel = report.get('channel', '')
-        if self.tokens.get(channel) == token:
+        key = (channel,json.dumps(token,sort_keys=True))
+        stamp = report['updatedAt']
+        if key in self._seen or stamp <= self._cutoff or not isfinite(stamp):
             return
         self.tokens[channel] = token
+        self._seen.add(key)
+        self._serial += 1
+        late = bool(self._history and stamp < self._history[-1][0])
+        self._history.append((stamp,self._serial,key,deepcopy(report)))
+        if late:
+            self._history.sort(key=lambda item:(item[0],item[1]))
+            self.status = deepcopy(self._checkpoint)
+            for _,_,_,item in self._history:
+                self._reduce(item)
+        else:
+            self._reduce(report)
+        if len(self._history) > 128:
+            old_stamp,_,old_key,old_report = self._history.pop(0)
+            current = self.status
+            self.status = deepcopy(self._checkpoint)
+            self._reduce(old_report)
+            self._checkpoint = deepcopy(self.status)
+            self.status = current
+            self._seen.discard(old_key)
+            self._cutoff = old_stamp
+
+    def _reduce(self, report):
         stamp = report['updatedAt']
-        last = self.status.get('lastReport', {})
-        if stamp < last.get('updatedAt', -1):
-            return  # A slower worker cannot undo a newer report.
         delta = report.get('updates', {})
         if "_ui_effects" in delta:
             apply_reviewed_effects(self, delta["_ui_effects"], stamp, report)
@@ -401,23 +432,39 @@ class PoliceState:
                 old = self.status.get('deployments', [])
                 if item.get('stage') != 'reported':
                     self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
-        phase = self.status.get('wantedPhase', {}).get('state')
+        self._refresh_wanted_style(stamp)
+        # Keep the complete recognized information, even where no HUD fact is defined.
+        self.status['lastReport'] = {k: deepcopy(v) for k, v in report.items() if k != 'updates'}
+
+    def _refresh_wanted_style(self, stamp):
+        phase_fact = self.status.get('wantedPhase', {})
+        phase = phase_fact.get('state')
+        visual = self.status.get('visual',{})
+        if (phase not in ('heat','inactive') or phase_fact.get('updatedAt',-1) < visual.get('updatedAt',-1)):
+            if visual.get('state') in ('visual','regained'):
+                phase = 'pursuit'
+            elif visual.get('state') == 'lost':
+                phase = 'visual_lost'
         if phase:
             vehicle = self.status.get('mobility', {})
+            def reliable(fact):
+                return fact.get('certainty') != 'possible'
+            people = self.status.get('appearances',[]) + [self.status.get('appearance',{})]
             known = (self.status.get('suspects', {}).get('state') == 'identified'
-                     or bool(self.status.get('appearance', {}).get('description'))
-                     or any(p.get('description') for p in self.status.get('appearances', []))
-                     or any(part.get('description') for person in self.status.get('clothing', [])
+                     or any(reliable(p) and any(p.get(k) for k in ('description','marking','known','identityConfirmed'))
+                            for p in people if p.get('subjectId') != 'suspect_c')
+                     or any(reliable(p) and p.get('known') for p in self.status.get('_appearanceKnowledge',{}).values()
+                            if p.get('subjectId') != 'suspect_c')
+                     or any(reliable(part) and part.get('description') for person in self.status.get('clothing', [])
+                            if person.get('subjectId') != 'suspect_c'
                             for part in person.get('parts', {}).values())
-                     or (vehicle.get('mode') != 'foot' and any(vehicle.get(k) for k in
+                     or (reliable(vehicle) and vehicle.get('mode') != 'foot' and any(vehicle.get(k) for k in
                              ('model', 'vehicleClass', 'colorKey'))))
             style = ('heat_known' if known else 'heat_unknown') if phase == 'heat' else (
                 'responding' if phase == 'reported' and known else phase)
             previous = self.status.get('wantedStyle', {})
             self.status['wantedStyle'] = dict(state=style, traitsKnown=bool(known),
                 updatedAt=stamp if previous.get('state') != style else previous['updatedAt'])
-        # Keep the complete recognized information, even where no HUD fact is defined.
-        self.status['lastReport'] = {k: deepcopy(v) for k, v in report.items() if k != 'updates'}
 
     def _mobility(self, update, stamp, *, replace_conflicts=True):
         old = self.status.get('mobility', {})
@@ -448,6 +495,25 @@ class PoliceState:
         if not self.status:
             return None
         result = deepcopy(self.status)
+        # Generic observed appearance is a knowledge fact, never a fabricated
+        # description. Prefer actual descriptions/garments in the same space.
+        for subject,knowledge in result.get('_appearanceKnowledge',{}).items():
+            if subject == 'suspect_c' or knowledge.get('certainty') == 'possible':
+                continue
+            if subject == 'unattributed':
+                if not (result.get('appearance') or result.get('appearances') or any(
+                        p.get('parts') for p in result.get('clothing',[]))):
+                    if 'appearances' in result:
+                        result['appearances'].append(deepcopy(knowledge))
+                    else:
+                        result['appearance'] = deepcopy(knowledge)
+            else:
+                people = result.setdefault('appearances',[])
+                match = next((p for p in people if p.get('subjectId') == subject),None)
+                if match:
+                    match.update(known=True,knownUpdatedAt=knowledge['updatedAt'])
+                elif not any(p.get('subjectId') == subject and p.get('parts') for p in result.get('clothing',[])):
+                    people.append(deepcopy(knowledge))
         # Native data also contains unused third-suspect sentences. Preserve
         # their canonical facts, while the approved HUD only has two people.
         for key in ('appearances','clothing'):
