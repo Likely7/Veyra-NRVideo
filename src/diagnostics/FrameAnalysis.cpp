@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// 性能诊断 analysis. Extends the method of tools/frame_analyzer (the private
+// Performance diagnostic analysis. Extends the method of tools/frame_analyzer (the private
 // trace analyzer contributed by the Magpie author): one host clock for every
 // event, steady-state statistics, and anomalies explained by the stage that
 // took the extra time. Rules R1–R17 encode past field cases (docs/PERF_DIAGNOSTICS.md).
@@ -1685,7 +1685,7 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
             const double refresh = disp["refreshHz"].number();
             Finding f{"R5", "medium", "Hitches repeat on a fixed period (about every " + fmt(g.p50 / 1000.0, 1) + " s)",
                            "Usually a beat between the output frame rate and a refresh rate that is not a whole multiple: make the output rate equal to the refresh rate or a whole fraction of it, or turn on variable refresh.",
-                           fmt(double(c.hitchOnsets.size()), 0) + " hitches, median gap " + fmt(g.p50 / 1000.0, 2) + " s (spread " + fmt(g.sd / g.mean * 100, 0) + "%）" +
+                           fmt(double(c.hitchOnsets.size()), 0) + " hitches, median gap " + fmt(g.p50 / 1000.0, 2) + " s (spread " + fmt(g.sd / g.mean * 100, 0) + "%)" +
                                (refresh > 0 ? "; refresh " + fmt(refresh, 2) + " Hz, output " + fmt(fps, 2) + " fps" : std::string()),
                            "Beat period ≈ 1/|f_out − f_refresh/k| (16.5 s case 2026-11-01).", 60};
             f.params["periodSeconds"] = round1(g.p50 / 1000.0);
@@ -1704,7 +1704,7 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     const double sd = src["arrivalIntervalMs"]["sd"].number(), p99 = src["arrivalIntervalMs"]["p99"].number(), med = src["arrivalIntervalMs"]["p50"].number();
     if (capture && med > 0 && sd > 1.0 && p99 > 1.3 * med)
         add(c, Finding{"R6", inputShare > 0.3 ? "high" : "medium", "The capture card delivers frames unevenly", "Try another USB port (a motherboard USB 3 port), another cable, and turn off USB selective suspend. Compare with another capture card.",
-                       "Median arrival interval " + fmt(med, 2) + " ms, standard deviation " + fmt(sd, 2) + " ms、P99 " + fmt(p99, 2) + " ms", "Arrival SD > 1 ms (ITE 048d:900c case 2026-11-20).", 55});
+                       "Median arrival interval " + fmt(med, 2) + " ms, standard deviation " + fmt(sd, 2) + " ms, P99 " + fmt(p99, 2) + " ms", "Arrival SD > 1 ms (ITE 048d:900c case 2026-11-20).", 55});
     // R7 Capture clock drift (#268).
     const double drift = src["clockDriftPpm"].number(0);
     if (capture && std::abs(drift) > 300)
@@ -1730,7 +1730,7 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     if (overBudget)
         add(c, Finding{"R9", "high", "Frame generation exceeds the GPU budget", "Lower the frame-generation quality (VFG High to Medium) or the multiplier, drop one NR layer, or set internal processing to 1080p or Auto.",
                        "Generated frames discarded " + fmt(discardShare * 100, 1) + "%, frame generation skipped before evaluation " + fmt(skippedShare * 100, 1) + "%" + (admitted + rejected > 0 ? ", frame-generation pairs rejected " + fmt(rejected, 0) + "/" + fmt(admitted + rejected, 0) : std::string()) +
-                           (fgP95 > 0 ? ", frame-generation GPU P95 " + fmt(fgP95, 2) + " ms (source interval " + fmt(interval, 2) + " ms）" : std::string()),
+                           (fgP95 > 0 ? ", frame-generation GPU P95 " + fmt(fgP95, 2) + " ms (source interval " + fmt(interval, 2) + " ms)" : std::string()),
                        "Generated frames discarded/rejected or FG P95 near the source interval.", 85});
     if (overBudget && c.hitchOnsets.size() >= 4) {
         std::vector<double> gaps;
@@ -1746,7 +1746,7 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     const double othersMax = tel["gpu_others_max"]["p90"].number(0);
     if (othersMax > 30) {
         std::string who;
-        for (const auto& p : tel["topOtherGpuProcesses"].array()) { if (!who.empty()) who += "、"; who += p["process"].string(); if (who.size() > 60) break; }
+        for (const auto& p : tel["topOtherGpuProcesses"].array()) { if (!who.empty()) who += ", "; who += p["process"].string(); if (who.size() > 60) break; }
         add(c, Finding{"R10", othersMax > 50 ? "high" : "medium", "Another program is using the GPU heavily", "Quit or pause those programs (games, recorders, wallpapers) and try again. If a game is running on the same PC, cap its frame rate.",
                        "Other processes' GPU use, P90 " + fmt(othersMax, 0) + "%" + (who.empty() ? std::string() : ", mostly " + who), "Other processes on the GPU engines (PDH GPU Engine).", 70});
     }
@@ -1865,7 +1865,7 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
             if (submitLow1 > 0.0) ev += ", submitted 1% low (P99) " + fmt(submitLow1, 1) + " fps";
             if (scRefreshHz > 0.0) ev += "; display " + fmt(scRefreshHz, 2) + " Hz";
             Finding f{"R22", severeLow1 ? "high" : "medium",
-                      "True scanout 1% low is under the threshold (" + fmt(scLow1P50, 1) + " fps）",
+                      "True scanout 1% low is under the threshold (" + fmt(scLow1P50, 1) + " fps)",
                       std::move(advice), std::move(ev),
                       "True DXGI scanout 1% low below threshold (not submission 1% low).",
                       severeLow1 ? 84.0 : 64.0};
@@ -1897,7 +1897,7 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
         if (scanoutSupported && scanout["fpsMean"].number(-1) > 0) {
             g0Ev += "; true scanout " + fmt(scanout["fpsMean"].number(), 1) + " fps";
             if (scanout["low1FpsP50"].number(-1) > 0)
-                g0Ev += "（1% low " + fmt(scanout["low1FpsP50"].number(), 1) + " fps, 0 drops)";
+                g0Ev += " (1% low " + fmt(scanout["low1FpsP50"].number(), 1) + " fps, 0 drops)";
         }
         add(c, Finding{"G0", "pass", "Smooth overall", "No obvious problem in this recording.", std::move(g0Ev), "", 1});
     } else if (c.findings.empty() && hitchesPerMin >= 1) {
@@ -2026,7 +2026,7 @@ std::string headline(const Object& summary) {
                        " · 1% low(P99) " + fmt(s["low1FpsP99"].number(), 1) + " · hitches " + fmt(s["hitches"].number(), 0) + " times";
     if (s["scanoutSupported"].boolean(false) && s["scanoutFps"].number(-1) > 0) {
         text += " · true scanout " + fmt(s["scanoutFps"].number(), 1) + " fps";
-        if (s["scanoutLow1Fps"].number(-1) > 0) text += "（1% low " + fmt(s["scanoutLow1Fps"].number(), 1) + "）";
+        if (s["scanoutLow1Fps"].number(-1) > 0) text += " (1% low " + fmt(s["scanoutLow1Fps"].number(), 1) + ")";
         text += " · scanout drops " + fmt(s["scanoutDrops"].number(0), 0);
     }
     return text;
@@ -2231,7 +2231,7 @@ int compare(const fs::path& a, const fs::path& b, const fs::path& outDir, const 
     };
     metric("averageFps", "Average frame rate", ra["summary"]["averageFps"], rb["summary"]["averageFps"], true);
     metric("low1FpsSlowestAverage", "Slowest 1% average", ra["summary"]["low1FpsSlowestAverage"], rb["summary"]["low1FpsSlowestAverage"], true);
-    metric("low1FpsP99", "1% low（P99）", ra["summary"]["low1FpsP99"], rb["summary"]["low1FpsP99"], true);
+    metric("low1FpsP99", "1% low (P99)", ra["summary"]["low1FpsP99"], rb["summary"]["low1FpsP99"], true);
     const auto optPos = [](const Value& v) { return v.isNumber() && v.number(-1) > 0 ? v : Value(); };
     metric("scanoutFps", "True display rate", optPos(ra["summary"]["scanoutFps"]), optPos(rb["summary"]["scanoutFps"]), true);
     metric("scanoutLow1Fps", "True scanout 1% low", optPos(ra["summary"]["scanoutLow1Fps"]), optPos(rb["summary"]["scanoutLow1Fps"]), true);

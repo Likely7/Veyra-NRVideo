@@ -289,14 +289,14 @@ bool PresetLibrary::load() {
     // DLAA anti-aliasing nodes (library v20, session v15).
     const auto dlaaPath=std::filesystem::path(path_).concat(L".dlaa");
     if(std::filesystem::exists(directDlaa))path_=directDlaa;else if(std::filesystem::exists(dlaaPath))path_=dlaaPath;
-    // v22: 「自动」倍率标记（本地功能；上游的 v21 已是 output-controls）。
+    // v22: "Automatic" magnification flag (native feature; upstream v21 is already output-controls).
     const auto autoFgPath=std::filesystem::path(path_).concat(L".auto-fg");
     const auto controlsPath=std::filesystem::path(path_).concat(L".output-controls");
     if(std::filesystem::exists(directAutoFg))path_=directAutoFg;
     else if(std::filesystem::exists(directControls))path_=directControls;
     else if(std::filesystem::exists(autoFgPath))path_=autoFgPath;
     else if(std::filesystem::exists(controlsPath))path_=controlsPath;
-    // An .output-controls file later saved with the 「自动」 flag continues as its own .auto-fg sidecar.
+    // An.output-controls file later saved with the "auto" flag continues as its own.auto-fg sidecar.
     if(path_.wstring().ends_with(L".output-controls")){
         const auto upgradedControls=std::filesystem::path(path_).concat(L".auto-fg");
         if(std::filesystem::exists(upgradedControls))path_=upgradedControls;
@@ -425,7 +425,7 @@ bool PresetLibrary::save() {
     // Opting into a new model must leave the older build's library intact.
     // v14 (anti-aliasing nodes, chains past 16 nodes) and v15 (beauty nodes) get their own files too.
     // v16 (three-step SR) as well.
-    // v22 (「自动」倍率标记, local) gets its own file; v21 is upstream's output-controls.
+    // v22 ("auto" magnification flag, local) gets its own file; v21 is upstream's output-controls.
     // Once in the compact file, stay there: no further tags or upgrade copies.
     const auto fsrSrVerPath = fsrSrVerSidecar(base_);
     const bool compactFile=path_==compactSidecar(base_);
@@ -1637,14 +1637,14 @@ bool ChainSessionStore::load(ChainSession& session) {
     // DLAA anti-aliasing nodes (library v20, session v15).
     const auto dlaaPath=std::filesystem::path(path_).concat(L".dlaa");
     if(std::filesystem::exists(directDlaa))path_=directDlaa;else if(std::filesystem::exists(dlaaPath))path_=dlaaPath;
-    // v22: 「自动」倍率标记（本地功能；上游的 v21 已是 output-controls）。
+    // v22: "Automatic" magnification flag (native feature; upstream v21 is already output-controls).
     const auto autoFgPath=std::filesystem::path(path_).concat(L".auto-fg");
     const auto controlsPath=std::filesystem::path(path_).concat(L".output-controls");
     if(std::filesystem::exists(directAutoFg))path_=directAutoFg;
     else if(std::filesystem::exists(directControls))path_=directControls;
     else if(std::filesystem::exists(autoFgPath))path_=autoFgPath;
     else if(std::filesystem::exists(controlsPath))path_=controlsPath;
-    // An .output-controls file later saved with the 「自动」 flag continues as its own .auto-fg sidecar.
+    // An.output-controls file later saved with the "auto" flag continues as its own.auto-fg sidecar.
     if(path_.wstring().ends_with(L".output-controls")){
         const auto upgradedControls=std::filesystem::path(path_).concat(L".auto-fg");
         if(std::filesystem::exists(upgradedControls))path_=upgradedControls;
@@ -1714,7 +1714,7 @@ bool ChainSessionStore::save(const ChainSession& session) {
     const bool upgrade=!compactFile&&!separate&&data.starts_with("VEYRA_CHAIN_SESSION 20\n");
     if(!compactFile&&!separate&&!upgradeFsrSrVer&&!upgradeAmdVfg&&!upgradeNrEditing&&!upgradeSmart&&!upgrade&&!upgradeDenoise&&!upgradeXessSr&&!upgradeRcas&&!path_.wstring().ends_with(L".exclusion-modes")&&
        !path_.wstring().ends_with(L".half-rate-variants")){
-    // v17 (「自动」倍率标记) gets its own file like library v22, so a v16 build
+    // v17 ("auto" magnification mark) gets its own file like library v22, so a v16 build
     // never finds a version it cannot read in its .output-controls session.
     if(data.starts_with("VEYRA_CHAIN_SESSION 17")&&!path_.wstring().ends_with(L".auto-fg"))path_=std::filesystem::path(path_).concat(L".auto-fg");
     if(data.starts_with("VEYRA_CHAIN_SESSION 16")&&!path_.wstring().ends_with(L".output-controls"))path_=std::filesystem::path(path_).concat(L".output-controls");

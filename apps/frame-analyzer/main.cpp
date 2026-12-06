@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// veyra_frame_analyzer — offline analysis of Veyra 性能诊断 packages.
+// veyra_frame_analyzer - offline analysis of Veyra performance diagnostic packages.
 //
 //   veyra_frame_analyzer analyze <folder | trace.csv | veyra-qml.log> [--out <dir>] [--quiet]
 //                                [--warmup <seconds>] [--target-fps <fps>]
-//   veyra_frame_analyzer compare <A> <B> [--out <dir>]     (folders or Veyra诊断_*.zip)
+//   veyra_frame_analyzer compare <A> <B> [--out <dir>] (folders or Veyra diagnostic_*.zip)
 //
 // Reads only the files it is given and writes only into the output folder.
 // Nothing is sent anywhere.

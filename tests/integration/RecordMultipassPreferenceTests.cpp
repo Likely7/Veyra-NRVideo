@@ -30,7 +30,7 @@ QString readLog(const QString& path) {
 }
 }
 
-// 设置 → 播放 → 二次编码 writes recordMultipass. The key has to round-trip
+// Settings → Play → Secondary Encoding writes recordMultipass. The key has to round-trip
 // through the same preference file the bridge reloads, without moving bitrate,
 // frame-rate, or encoder defaults.
 int main(int argc, char** argv) {

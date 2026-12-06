@@ -1,5 +1,5 @@
 #pragma once
-// 一键适配 (capture page): pick capture formats for the monitor Veyra is shown on.
+// One-click adaptation (capture page): pick capture formats for the monitor Veyra is shown on.
 // Pure logic over the card's enumerated formats; no device or UI access, so every card
 // class can be unit-tested with a synthetic format list (tests/unit/CaptureAutoAdaptTests.cpp).
 //
@@ -9,7 +9,7 @@
 //    auto dedup), which is lower latency than a 30 fps capture mode;
 //  - P010 / 10-bit formats are tied to HDR · PQ, every SDR plan to automatic colour, so a
 //    per-device colour override from an earlier session cannot leave the picture grey or neon;
-//  - "SDR 高规格" means RGB (4:4:4);
+//  - "SDR High Spec" means RGB (4:4:4);
 //  - a 4K monitor on a card that only does 4K30 gets both: 2K60 (low latency) and 4K30 (native).
 // Card tiers this was written against: MS2131-class (1080p60, 2K30), 5G USB (ITE/Realtek:
 // 4K30 / 2K60 NV12), 10G USB (4K60 NV12, 2K60 HDR/RGB), PCIe / 20G FPGA (4K60 in every format).

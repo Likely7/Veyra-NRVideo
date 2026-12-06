@@ -1,6 +1,6 @@
-// 一键适配 inside the capture dialog: capture plans for the selected card and the monitor
+// One-click adaptation inside the capture dialog: capture plans for the selected card and the monitor
 // (veyra.captureAutoAdapt, planner in include/veyra/source/CaptureAutoAdapt.h). Applying a
-// plan writes format, colour and de-duplication together; the user then presses 连接并开始.
+// plan writes format, color and de-duplication together; the user then presses to connect and get started.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

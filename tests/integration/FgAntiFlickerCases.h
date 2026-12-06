@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Included by RepairFgTests.cpp. GPU verification for FgAntiFlicker ("补帧防闪烁"):
+// Included by RepairFgTests.cpp. GPU verification for FgAntiFlicker (" frame generation anti-flicker"):
 //   1) Direct shader verification on SDR (R8G8B8A8_UNORM) & HDR10 (R10G10B10A2_UNORM):
 //      - Still-frame bit-exact invariance (0 pixels changed)
 //      - Moving high-contrast foliage: physical linear-light luminance deficit drop >75%

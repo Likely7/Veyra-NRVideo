@@ -168,8 +168,8 @@ static QVariantMap scanEffectCapabilities() {
     out["anr"] = anr;
     add("dlss", H::Nvidia, exists(nr / "nvngx_dlssg.dll"), QObject::tr("Requires an NVIDIA RTX GPU"));
     {
-        // Unified VFG: NVIDIA RTX 30/40/50 (DirectML+HLSL "性能优化版" default ON, toggleable to native CUDA)
-        // and AMD DX12 GPUs (DirectML+HLSL "性能优化版" locked ON).
+        // Unified VFG: NVIDIA RTX 30/40/50 (DirectML+HLSL "performance optimized version" default ON, toggleable to native CUDA)
+        // and AMD DX12 GPUs (DirectML+HLSL "Performance Optimized Edition" locked ON).
         const bool vfgHw = ui::hardwareSupports(H::Vfg, gpu);
         const bool isAmd = gpu.vendor == 0x1002;
         const bool dmlCompiled = pipeline::VfgAmdDmlBackend::compiledIn();
@@ -411,7 +411,7 @@ QVariantList QmlPlayerBridge::srBackendChoices() const {
             {"rtx-db", 13, tr("RTX Video SR · 1:1 AI Deblur")},
             {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · Automatic compatibility") : QString("FSR 3.1")},
             {QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS Super Resolution · experimental")},
-            {QString::number(engine::kVideoSrFsr4), engine::kVideoSrFsr4, tr("FSR 4 ML（Intel Arc）")},
+            {QString::number(engine::kVideoSrFsr4), engine::kVideoSrFsr4, tr("FSR 4 ML (Intel Arc)")},
             {QString::number(engine::kVideoSrNis), engine::kVideoSrNis, "NVIDIA NIS"},
             {QString::number(engine::kVideoSrAmf10), engine::kVideoSrAmf10, "AMD VideoSR 1.0"}}) {
         const auto cap = caps.value("sr" + QString::number(entry.capability)).toMap();

@@ -84,7 +84,7 @@ int main() {
     verify(hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
     ampereGpu.vendor=0x1002;verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
-    // Unified VFG DirectML+HLSL ("性能优化版"): supported on AMD (0x1002) and NVIDIA RTX 30/40/50 (0x10DE), never Intel (0x8086) or pre-Ampere.
+    // Unified VFG DirectML+HLSL ("Performance Optimized Edition"): supported on AMD (0x1002) and NVIDIA RTX 30/40/50 (0x10DE), never Intel (0x8086) or pre-Ampere.
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[0]));
     verify(hardwareSupports(HardwareEffect::AmdVfg,devices[1]));
     verify(hardwareSupports(HardwareEffect::AmdVfg,devices[2]));

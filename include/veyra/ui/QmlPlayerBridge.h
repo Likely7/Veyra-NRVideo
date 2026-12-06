@@ -141,7 +141,7 @@ class QmlPlayerBridge : public QObject {
     // list here could drift from what the package actually contains.
     Q_PROPERTY(QVariantList componentList READ componentList NOTIFY componentListChanged)
     Q_PROPERTY(QObject* updates READ updates CONSTANT)
-    // 设置 → 关于 → 性能诊断 (PerfDiagnostics.h).
+    // Settings → About → Performance Diagnostics (PerfDiagnostics.h).
     Q_PROPERTY(QObject* perfDiagnostics READ perfDiagnostics CONSTANT)
 
     // --- capture dialog ----------------------------------------------------
@@ -248,7 +248,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool ps5VideoActive READ ps5VideoActive NOTIFY mediaStateChanged)
     Q_PROPERTY(QVariantList ps5Profiles READ ps5Profiles NOTIFY ps5Changed)
     Q_PROPERTY(QObject* psn READ psnModel NOTIFY psnChanged)
-    // PS5 手柄控制 (采集卡对话框): a controller-only Remote Play session beside the
+    // PS5 controller control (capture card dialog): a controller-only Remote Play session beside the
     // capture card, using the pairing selected in the PS5 dialog. {available,
     // enabled, background, state: off|starting|connected|pin|recovering|failed|
     // nopair, message, keepaliveFps (-1 = not yet), pad, gyro, touch}
@@ -310,24 +310,24 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool obsGameCaptureActive READ obsGameCaptureActive CONSTANT)
     // G2a (deep-perf 2026-11-30): SR target follows the monitor (an option; default off).
     Q_PROPERTY(bool srTargetFollowDisplay READ srTargetFollowDisplay WRITE setSrTargetFollowDisplay NOTIFY settingsChanged)
-    // O1: 直播 / OBS 兼容 in effect now (on, or auto with OBS running).
+    // O1: Live broadcast / OBS compatible in effect now (on, or auto with OBS running).
     Q_PROPERTY(bool obsCompatActive READ obsCompatActive NOTIFY preferencesChanged)
     // This run draws the interface in software because RivaTuner (RTSS) was running at start
-    // (设置 → 监控软件兼容, main.cpp): its OSD then sits on the video only.
+    // (Settings → Monitoring software compatibility, main.cpp): its OSD then sits on the video only.
     Q_PROPERTY(bool overlayCompatActive READ overlayCompatActive CONSTANT)
-    // This run draws the interface in software: 设置 → 界面绘制 (software unless GPU is
+    // This run draws the interface in software: Settings → Interface Drawing (software unless GPU is
     // chosen) or one of the compatibility rules above (veyra/ui/InterfaceRenderer.h).
     Q_PROPERTY(bool softwareUiActive READ softwareUiActive CONSTANT)
     // Audio output (P4-d): the active WASAPI render endpoints by device id, the
     // stored choice (preferences.audioDevice, empty = system default) and what
     // the renderer actually opened, including a fallback to the default.
     Q_PROPERTY(QVariantList audioDevices READ audioDevices NOTIFY audioDevicesChanged)
-    // The GPU the "GPU 占用" orb measures (设置 → 通用与外观): [{id, label}], the first
-    // entry ("", 自动) picks the high-performance (discrete) GPU. Field report
+    // The GPU the "GPU usage" orb measures (Settings → General & Appearance): [{id, label}], the first
+    // entry ("", automatic) picks the high-performance (discrete) GPU. Field report
     // 2026-10-02: the orb used to add the integrated and the discrete GPU together.
     Q_PROPERTY(QVariantList gpuMonitorChoices READ gpuMonitorChoices NOTIFY preferencesChanged)
     Q_PROPERTY(QString gpuMonitorName READ gpuMonitorName NOTIFY preferencesChanged)
-    // 设置 -> "同时用这块显卡运算" (preference computeOnMonitorGpu): the GPU picked
+    // Settings -> "Also use this graphics card for computing" (preference computeOnMonitorGpu): the GPU picked
     // for monitoring also runs enhancement, frame generation and export.
     Q_PROPERTY(QString computeGpuHint READ computeGpuHint NOTIFY preferencesChanged)
     Q_PROPERTY(QString audioOutputStatus READ audioOutputStatus NOTIFY audioDevicesChanged)
@@ -403,7 +403,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(double captureFps READ captureFps NOTIFY telemetryChanged)
     Q_PROPERTY(double captureDropped READ captureDropped NOTIFY telemetryChanged)
     Q_PROPERTY(bool captureFpsKnown READ captureFpsKnown NOTIFY telemetryChanged)
-    // Settings → 性能. Means and baselines over counters the snapshot already has.
+    // Settings → Performance. Means and baselines over counters the snapshot already has.
     Q_PROPERTY(bool decodeMsKnown READ decodeMsKnown NOTIFY snapshotChanged)
     Q_PROPERTY(double decodeMs READ decodeMs NOTIFY snapshotChanged)
     Q_PROPERTY(bool decodeP95Known READ decodeP95Known NOTIFY snapshotChanged)
@@ -529,7 +529,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantMap nrStabilizerState READ nrStabilizerState NOTIFY nrStabilizerChanged)
     Q_PROPERTY(bool colorEnabled READ colorEnabled WRITE setColorEnabled NOTIFY settingsChanged)
     Q_PROPERTY(int audioOffsetMs READ audioOffsetMs WRITE setAudioOffsetMs NOTIFY settingsChanged)
-    // 1.4.4 声音补偿: 0 自动(软件估算) / 1 手动 / 2 关闭; live sources only.
+    // 1.4.4 Sound compensation: 0 automatic (software estimation) / 1 manual / 2 off; live sources only.
     Q_PROPERTY(int audioSyncMode READ audioSyncMode WRITE setAudioSyncMode NOTIFY settingsChanged)
     Q_PROPERTY(bool audioSyncLive READ audioSyncLive NOTIFY mediaStateChanged)
     Q_PROPERTY(double audioCompensationMs READ audioCompensationMs NOTIFY telemetryChanged)
@@ -541,7 +541,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString runStatusDetail READ runStatusDetail NOTIFY perfChanged)
     Q_PROPERTY(QString runStatusAction READ runStatusAction NOTIFY perfChanged)
     Q_PROPERTY(QString runStatusHint READ runStatusHint NOTIFY perfChanged)
-    // Live FG output hint ("当前帧率…超出屏幕刷新率，建议降至…"), empty when the
+    // Live FG output hint ("The current frame rate... exceeds the screen refresh rate, it is recommended to reduce it to..."), empty when the
     // output fits; a suggestion only, the multiplier is never changed.
     Q_PROPERTY(QString fgDisplayHint READ fgDisplayHint NOTIFY perfChanged)
     // Effective FG tier/multiplier when auto step-down or VFG auto-regulate is active.
@@ -556,26 +556,26 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(double outputRateRatio READ outputRateRatio NOTIFY perfChanged)
     // Frame interval history (ms, newest last) for the frame-time line.
     Q_PROPERTY(QVariantList frameTimes READ frameTimes NOTIFY perfChanged)
-    // 补帧 / 光流 (design gap A1-A5): motion estimation quality 0 性能 1 平衡 2 质量,
+    // frame generation / optical flow (design gap A1-A5): motion estimation quality 0 performance 1 balance 2 quality,
     // AMD half-resolution flow, content cadence (engine::ContentRate order).
     Q_PROPERTY(int flowQuality READ flowQuality WRITE setFlowQuality NOTIFY settingsChanged)
     Q_PROPERTY(bool amdFlowHalf READ amdFlowHalf WRITE setAmdFlowHalf NOTIFY settingsChanged)
-    // 建筑/周期纹理稳流: phase-correlation pyramid + affine planes for AMD FidelityFX flow (Issue #391).
+    // Architectural/periodic texture steady flow: phase-correlation pyramid + affine planes for AMD FidelityFX flow (Issue #391).
     Q_PROPERTY(bool amdFlowPyramid READ amdFlowPyramid WRITE setAmdFlowPyramid NOTIFY settingsChanged)
     Q_PROPERTY(bool amdFlowObject READ amdFlowObject WRITE setAmdFlowObject NOTIFY settingsChanged)
     Q_PROPERTY(bool amdFlowObjectForcesMotion READ amdFlowObjectForcesMotion NOTIFY settingsChanged)
-    // 边缘神盾: refined optical-flow motion for XeSS (EnhancementSettings::fgMotionRefine).
+    // Edge Shield: refined optical-flow motion for XeSS (EnhancementSettings::fgMotionRefine).
     Q_PROPERTY(bool edgeAegis READ edgeAegis WRITE setEdgeAegis NOTIFY settingsChanged)
-    // 画面边缘修补: post-FG border splat repair (EnhancementSettings::fgBorderGuard).
+    // Screen edge repair: post-FG border splat repair (EnhancementSettings::fgBorderGuard).
     Q_PROPERTY(bool edgeRepair READ edgeRepair WRITE setEdgeRepair NOTIFY settingsChanged)
-    // 补帧防闪烁: post-FG detail anti-flicker (EnhancementSettings::fgAntiFlicker).
+    // frame generation anti-flicker: post-FG detail anti-flicker (EnhancementSettings::fgAntiFlicker).
     Q_PROPERTY(bool fgAntiFlicker READ fgAntiFlicker WRITE setFgAntiFlicker NOTIFY settingsChanged)
-    // DLSS 性能模式: NVIDIA's DLSS-G performance mode (EnhancementSettings::dlssgLite);
+    // DLSS performance mode: NVIDIA's DLSS-G performance mode (EnhancementSettings::dlssgLite);
     // available when the package carries its runtime (runtime/experimental/dlssg-lite).
     Q_PROPERTY(bool dlssgLite READ dlssgLite WRITE setDlssgLite NOTIFY settingsChanged)
-    // VFG 自动调控: EnhancementSettings::vfgAutoRegulate.
+    // VFG automatic regulation: EnhancementSettings::vfgAutoRegulate.
     Q_PROPERTY(bool vfgAutoRegulate READ vfgAutoRegulate WRITE setVfgAutoRegulate NOTIFY settingsChanged)
-    // 自适应倍率 / 帧节奏修复 / HUD 自动锁定 (ported from PushFPS): EnhancementSettings::
+    // Adaptive magnification/frame rhythm repair/HUD auto-lock (ported from PushFPS): EnhancementSettings::
     // fgAdaptive, pacingRepair and hudLock, global controls kept in shell preferences.
     Q_PROPERTY(bool fgAdaptive READ fgAdaptive WRITE setFgAdaptive NOTIFY settingsChanged)
     Q_PROPERTY(bool pacingRepair READ pacingRepair WRITE setPacingRepair NOTIFY settingsChanged)
@@ -594,10 +594,10 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool nrUsesOpticalFlow READ nrUsesOpticalFlow NOTIFY settingsChanged)
     Q_PROPERTY(int nvidiaFlowGrid READ nvidiaFlowGrid WRITE setNvidiaFlowGrid NOTIFY settingsChanged)
     Q_PROPERTY(int activeNvidiaFlowGrid READ activeNvidiaFlowGrid NOTIFY snapshotChanged)
-    // Presentation: display sync 0 允许撕裂 1 垂直同步 2 自动; output cap 0 关闭
-    // 1 跟随显示器 2 自定义 (+ fps). Owned by XeSS when presentationOwned.
+    // Presentation: display sync 0 enable tearing 1 vertical sync 2 auto; output cap 0 off
+    // 1 Follow monitor 2 Custom (+ fps). Owned by XeSS when presentationOwned.
     Q_PROPERTY(int displaySync READ displaySync WRITE setDisplaySync NOTIFY presentationChanged)
-    // 可变刷新 switch (persisted with the presentation settings) and the
+    // variable refresh switch (persisted with the presentation settings) and the
     // presenting monitor's VRR level: 0 unknown, 1 the monitor cannot do VRR
     // (switch greyed), 2 it can but the driver setting is off, 3 possible,
     // 4 active; vrrHint explains it beside the switch.
@@ -607,10 +607,10 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QObject* liveTranslation READ liveTranslation CONSTANT)
     Q_PROPERTY(int vrrState READ vrrState NOTIFY perfChanged)
     Q_PROPERTY(QString vrrHint READ vrrHint NOTIFY perfChanged)
-    // Display state of the shown monitor for the 信号 card: Windows HDR (-1
+    // Display state of the shown monitor for the signal card: Windows HDR (-1
     // unknown, 0 off, 1 on), refresh rate (0 unknown) and a short VRR summary.
     // Everything is read on events only (startup, another monitor, a display
-    // change, the switch turned on); 刷新显示器状态 (recheckDisplay) asks the
+    // change, the switch turned on); refresh the display status (recheckDisplay) asks the
     // driver again, and displayChecking is true until that answer arrives.
     Q_PROPERTY(int displayHdr READ displayHdr NOTIFY perfChanged)
     Q_PROPERTY(double displayRefreshHz READ displayRefreshHz NOTIFY perfChanged)
@@ -620,8 +620,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(double outputCustomFps READ outputCustomFps WRITE setOutputCustomFps NOTIFY presentationChanged)
     Q_PROPERTY(bool presentationOwned READ presentationOwned NOTIFY mediaStateChanged)
     Q_PROPERTY(QString presentationStatus READ presentationStatus NOTIFY mediaStateChanged)
-    // 显示: compare 0 增强 1 原画 2 分屏; base false 输入原画 / true 增强前底图;
-    // split 0..1 of the picture. Aspect 0 适应 1 原始 2 填充.
+    // Display: compare 0 enhance 1 original painting 2 split screen; base false input original painting / true base image before enhancement;
+    // split 0..1 of the picture. Aspect 0 Adapt 1 Original 2 Fill.
     Q_PROPERTY(int compareMode READ compareMode WRITE setCompareMode NOTIFY compareChanged)
     Q_PROPERTY(bool compareBase READ compareBase WRITE setCompareBase NOTIFY compareChanged)
     Q_PROPERTY(double compareSplit READ compareSplit NOTIFY compareChanged)
@@ -636,7 +636,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool audioSkewKnown READ audioSkewKnown NOTIFY telemetryChanged)
     // Export: an estimate of the output size ("" when there is nothing to base it on).
     Q_PROPERTY(QString exportSizeEstimate READ exportSizeEstimate NOTIFY exportChanged)
-    // 继续上次: {kind: capture|ps5|screen, label, summary}; empty when none.
+    // Continue from last time: {kind: capture|ps5|screen, label, summary}; empty when none.
     Q_PROPERTY(QVariantMap lastSource READ lastSource NOTIFY preferencesChanged)
     // P5 (2026-09-29): what is playing, for the page headers.
     // sourceKind: "" | file | image | capture | ps5 | screen.
@@ -645,7 +645,7 @@ class QmlPlayerBridge : public QObject {
     // "1080p60 · YUY2 · SDR": reported values only.
     Q_PROPERTY(QString sourceFormatText READ sourceFormatText NOTIFY mediaStateChanged)
     Q_PROPERTY(QString sourceRateText READ sourceRateText NOTIFY mediaStateChanged)
-    // 调色 undo / redo / copy / paste for the selected colour layer.
+    // Color undo / redo / copy / paste for the selected color layer.
     Q_PROPERTY(bool colourCanUndo READ colourCanUndo NOTIFY settingsChanged)
     Q_PROPERTY(bool colourCanRedo READ colourCanRedo NOTIFY settingsChanged)
     Q_PROPERTY(bool colourCanPaste READ colourCanPaste NOTIFY settingsChanged)
@@ -668,7 +668,7 @@ class QmlPlayerBridge : public QObject {
     // A live source (PS5 / capture) that is still opening: what the picture area
     // says meanwhile ("" once it plays or when nothing is opening).
     Q_PROPERTY(QString liveOpeningText READ liveOpeningText NOTIFY mediaStateChanged)
-    // Network / server playback (#48): the signal-panel line ("缓冲 18.2 s · 下载 12.4 MB/s · 重连 0"),
+    // Network / server playback (#48): the signal-panel line ("Buffer 18.2 s · Download 12.4 MB/s · Reconnect 0"),
     // whether playback is paused to buffer, and the reason text shown while it is.
     Q_PROPERTY(bool networkActive READ networkActive NOTIFY mediaStateChanged)
     Q_PROPERTY(bool networkHolding READ networkHolding NOTIFY mediaStateChanged)
@@ -703,7 +703,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantList recentFiles READ recentFiles NOTIFY recentFilesChanged)
     Q_PROPERTY(QObject* playlist READ playlist CONSTANT)
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
-    // The name of the preset currently in effect, or "自定义" when the
+    // The name of the preset currently in effect, or "custom" when the
     // settings no longer match any stored preset. Derived, never guessed.
     Q_PROPERTY(QString currentPresetName READ currentPresetName NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY mediaStateChanged)
@@ -950,7 +950,7 @@ public:
     Q_INVOKABLE void openCaptureVirtualAudioVendor();
     Q_INVOKABLE bool openCaptureDriverSettings(bool inputSelector = false);
     Q_INVOKABLE bool startCaptureSession();
-    // 一键适配 (veyra/source/CaptureAutoAdapt.h): capture plans for the selected card and the
+    // One-click adaptation (veyra/source/CaptureAutoAdapt.h): capture plans for the selected card and the
     // monitor Veyra is on. game: 0 unknown, 1 stable 60 fps, 2 stable 30, 3 30 with drops.
     // Returns {ready, busy, deviceCount, tier, tierLabel, display{width,height,refreshHz,hdr,hdrKnown,label}, plans[...]}.
     Q_INVOKABLE QVariantMap captureAutoAdapt(int game) const;
@@ -1072,12 +1072,12 @@ public:
     bool softwareUiActive() const;
     // RivaTuner Statistics Server is running now (gfx::rivaTunerRunning).
     Q_INVOKABLE bool rivaTunerRunning() const;
-    // An overlay that 监控软件兼容 reacts to is running now: RTSS, NVIDIA's in-game overlay
+    // An overlay that monitoring software is compatible with reacts to is running now: RTSS, NVIDIA's in-game overlay
     // or GamePP (gfx/PresentationHooks.h).
     Q_INVOKABLE bool presentationOverlayRunning() const;
     Q_INVOKABLE void openFeedbackPage();
     Q_INVOKABLE void openReleasesPage();
-    // 设置 → 赞助作者: opens the author's page for `id` (douyin, x, github,
+    // Settings → Sponsored Authors: opens the author's page for `id` (douyin, x, github,
     // youtube, kofi) in the browser. The addresses live here; any other id does nothing.
     Q_INVOKABLE bool openSponsorLink(const QString& id);
     QObject* updates() const;
@@ -1749,14 +1749,14 @@ public:
     Q_INVOKABLE void restartApplication();
     Q_INVOKABLE void restartForOverlayCompatibility();
     // Returns this page's controls to the engine defaults (the design's
-    // "重置本页"); it does not touch presets or other pages.
+    // "Reset this page"); it does not touch presets or other pages.
     Q_INVOKABLE void resetCurrentPage();
 
     // Chain editing. The validator decides whether an edit is allowed where it
     // was asked (frame generation is pinned last, RTX Video HDR immediately
     // before it) and reports why when it is not.
     Q_INVOKABLE int addEffect(const QString& type, bool residualStack = false);
-    // 自动配置 (AutoTuneDialog.qml): one sample of the running session - cumulative frame-flow
+    // Autoconfiguration (AutoTuneDialog.qml): one sample of the running session - cumulative frame-flow
     // counters (callers difference two samples), present rate, 1% low, FG step-down and GPU load.
     Q_INVOKABLE QVariantMap autoTuneSample() const;
     Q_INVOKABLE int duplicateNrLayer(int index);
@@ -1793,11 +1793,11 @@ public:
     // Diagnostics for the settings page: what the engine actually reports,
     // never a summary written by hand.
     Q_INVOKABLE QString diagnosticsReport() const;
-    // Settings → 性能. Moves the panel's displayed baselines. Does not touch engine counters.
+    // Settings → Performance. Moves the panel's displayed baselines. Does not touch engine counters.
     Q_INVOKABLE void resetLiveDiagnostics();
     Q_INVOKABLE void openProjectPage();
     Q_INVOKABLE void copyDiagnostics();
-    // Re-reads the runtime manifest (Settings → 组件与许可 calls it when shown).
+    // Re-reads the runtime manifest (Settings → Components and Permissions calls it when shown).
     Q_INVOKABLE void refreshComponentList();
 
     void showFormatBadge(const engine::PlayerSnapshot& snapshot);
@@ -1901,8 +1901,8 @@ private:
     void pollReplay();
     // DLAA anti-aliasing needs the DLSS SR runtime and adapter; false (with a notice) otherwise.
     bool dlaaAllowed();
-    // 抖音直播伴侣 running (gfx/PresentationHooks.h): Realtime GPU priority is capped at
-    // High while it runs and restored when it exits; 监控软件兼容 "off" leaves it alone.
+    // Douyin Live Companion running (gfx/PresentationHooks.h): Realtime GPU priority is capped at
+    // High while it runs and restored when it exits; monitoring software compatible "off" leaves it alone.
     void updateLiveCompanionCompat();
     // O1: applies the GPU priority cap for Douyin live companion and OBS together.
     void applyCoRunningCap();
@@ -1917,7 +1917,7 @@ private:
     void requestApplicationRestart(bool overlayCompatibility);
     void updateRunStatus();
     void syncAutoWindowsHdr(bool immediate = false);
-    // vrrHint's text for a VRR level (the 重新检测 result notice uses it too).
+    // vrrHint's text for a VRR level (the redetection result notice uses it too).
     QString vrrHintText(int level) const;
     QString vrrSummaryText(int level) const;
     void applyPresentation();
@@ -1947,7 +1947,7 @@ private:
     // Pushes a stored preference to whatever consumes it (subtitle overlay,
     // audio endpoint). Called after load and after every accepted change.
     void applyPreference(const QString& key);
-    // "自动" GPU priority: High in a window, Realtime in fullscreen (no-op for an explicit choice).
+    // "Auto" GPU priority: High in a window, Realtime in fullscreen (no-op for an explicit choice).
     void applyAutomaticGpuPriority();
     void scheduleEnhancementPrewarm();
     // Hold-to-compare key (press/release), handled for the whole application.

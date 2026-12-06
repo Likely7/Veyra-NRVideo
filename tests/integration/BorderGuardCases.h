@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Included by RepairFgTests.cpp. Synthetic analytic truth verification for
-// BorderGuard ("画面边缘修补") across pan, exiting bar, radial zoom, static HUD
+// BorderGuard ("screen edge patching") across pan, exiting bar, radial zoom, static HUD
 // + letterbox, and scene cut scenarios.
 #include "../../src/pipeline/BorderGuard.h"
 

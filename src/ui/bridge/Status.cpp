@@ -100,7 +100,7 @@ QString QmlPlayerBridge::srStageNote() const {
         if (s.applied.sr && engine::spatialVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
             notes << tr("The source already meets the target size. Choose a larger target to use this algorithm.");
     }
-    return notes.join(QStringLiteral("；"));
+    return notes.join(QStringLiteral("; "));
 }
 
 // Smart SR as the running graph has it: blocked by a stage ahead of SR, still
@@ -608,7 +608,7 @@ void QmlPlayerBridge::updateRunStatus() {
         fgStepAdvice = s.applied.fgBorderGuard
             ? tr("To run it in full every time, use Medium quality or 2X, or lower NR/super resolution; screen-edge repair adds about 0.5 ms per generated frame at 4K and can also be turned off.")
             : tr("To run it in full every time, use Medium quality or 2X, or lower NR/super resolution.");
-        fgEffDetail = fgStepText + tr("。") + fgStepAdvice;
+        fgEffDetail = fgStepText + tr(". ") + fgStepAdvice;
     }
     if (s.failed) { status = tr("Error"); level = QStringLiteral("err"); }
     else if (s.remoteRecovering) { status = tr("Recovering"); level = QStringLiteral("warn"); }
@@ -638,7 +638,7 @@ void QmlPlayerBridge::updateRunStatus() {
     // refresh-alignment-only VFG auto-regulate when GPU is within budget.
     if (!fgStepText.isEmpty() && !s.fgStepDownAutoRegulate && active && !s.applying && !s.failed && !s.remoteRecovering) {
         status = uiText(L"Frame generation stepped down"); level = QStringLiteral("warn");
-        action = tr("Not enough performance"); hint = fgStepText + tr("。") + fgStepAdvice;
+        action = tr("Not enough performance"); hint = fgStepText + tr(". ") + fgStepAdvice;
         secondaryFgWarning = false;
     }
     // E3 (2.2.3 plan): high-quality present scaling costs 0.1-1.2 ms per present
@@ -670,8 +670,8 @@ void QmlPlayerBridge::updateRunStatus() {
     // refresh rate: the presenting monitor while playing, otherwise the main
     // window's monitor. They come from the engine's DisplayStateService,
     // queried in the background on events only (startup, another monitor,
-    // WM_DISPLAYCHANGE, the switch turned on, 刷新显示器状态), never on a timer.
-    // The driver and Windows settings are the user's; the 可变刷新 switch decides
+    // WM_DISPLAYCHANGE, the switch turned on, refresh the display status), never on a timer.
+    // The driver and Windows settings are the user's; the variable refresh switch decides
     // how Veyra presents when it is possible.
     auto& displays=i.engine.displayStates();
     if(i.displayChanged){i.displayChanged=false;displays.invalidate("display-change");}
@@ -751,7 +751,7 @@ void QmlPlayerBridge::updateRunStatus() {
                 detail<<tr("If Windows offers 119.88 Hz, compare it with the current 120 Hz mode.");
         }
     }
-    // Live output hint: also shown under the 倍率 control (fgDisplayHint).
+    // Live output hint: also shown under the magnification control (fgDisplayHint).
     QString fgHint;
     if (s.running && !s.image && s.applied.multiplier > 1 && i.compareMode == 0 && s.displayFgSuggestion > 0 &&
         s.displayFgContentFps > 0 && s.displayFgRefreshHz > 0) {

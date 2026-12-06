@@ -80,7 +80,7 @@ ColumnLayout {
         hint: qsTr("Base SR size; with a shrink set, this is the intermediate size.")
         VSeg {
             objectName: editor.namePrefix+"-sr-target"
-            // G2a: "跟随显示器" picks the size of the monitor the window is on (option; default off).
+            // G2a: "Follow the monitor" picks the size of the monitor the window is on (option; default off).
             options: [{id:"display",label:qsTr("Follow the display")}].concat(editor.targets)
             current: veyra.srTargetFollowDisplay ? "display" : String(veyra.srTargetIndex)
             onPicked: id => {

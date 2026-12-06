@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-// Runtime-started frame trace for 性能诊断 (performance diagnostics).
+// Runtime-started frame trace for performance diagnostics.
 //
 // The environment-variable recorder (VEYRA_PRIVATE_FRAME_TRACE_FILE) keeps its
 // in-memory v1 behaviour. This recorder streams the same CSV schema

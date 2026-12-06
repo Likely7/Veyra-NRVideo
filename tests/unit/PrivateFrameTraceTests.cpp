@@ -26,7 +26,7 @@ void source(unsigned id=1){
     recordPrivateFrame(event);
 }
 
-// 性能诊断 streaming recorder cases (no environment variable set).
+// Performance diagnostics streaming recorder cases (no environment variable set).
 int streamCase(std::wstring_view name,const fs::path& path){
     if(privateFrameTraceActive())return 11;
     if(name==L"stream"){

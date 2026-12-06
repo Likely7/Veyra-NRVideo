@@ -214,7 +214,7 @@ void QmlPlayerBridge::tickPs5() {
     tickPs5Control();
 }
 
-// --- PS5 手柄控制 (capture card dialog) ----------------------------------------
+// --- PS5 controller control (capture card dialog) ----------------------------------------
 QVariantMap QmlPlayerBridge::ps5Control() const {
     QVariantMap out = impl_->ps5ControlState;
     if (!out.contains(QStringLiteral("state"))) out[QStringLiteral("state")] = QStringLiteral("off");
@@ -227,8 +227,8 @@ QVariantMap QmlPlayerBridge::ps5Control() const {
 // leaves it alone but does not set snapshot.capture.
 bool QmlPlayerBridge::captureCardLive() const {
     const auto& s = impl_->snapshot;
-    // Not while Stopping: after 断开 the run keeps `running` until it has torn
-    // down, and the tick would start PS5 手柄控制 again in that window.
+    // Not while Stopping: after disconnect the run keeps `running` until it has torn
+    // down, and the tick would start PS5 controller controls again in that window.
     const bool playing = s.running && !s.image && !s.remotePlay &&
                          (s.transport == engine::TransportState::Playing || s.transport == engine::TransportState::Paused);
     // Tests only: any playing source stands in for the capture card (no card needed).

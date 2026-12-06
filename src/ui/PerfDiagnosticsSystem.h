@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-// 性能诊断: the environment snapshot and the once-per-second system sampler.
+// Performance diagnostics: the environment snapshot and the once-per-second system sampler.
 // Everything here is read-only: no driver, registry or power setting changes.
 #include <QJsonObject>
 #include <QString>

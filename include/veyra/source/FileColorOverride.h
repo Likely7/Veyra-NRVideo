@@ -2,16 +2,16 @@
 #include "veyra/pipeline/FramePacket.h"
 
 namespace veyra::source {
-// HLG 自动识别（issue #350）
+// HLG automatic recognition (issue #350)
 //
-// 国内 IPTV 的 4K 频道常把 HLG 做成「BT.2020 原色 + BT.2020 矩阵 + 10 位」，却在
-// 任何标准位置都不声明传输函数：SPS 的 VUI 里 colour_description_present=0（三个
-// 颜色字段根本不存在），SEI 147 的 preferred_transfer_characteristics 写 0。
-// 实测 CCTV-4K 的组播流就是这样。
+// Domestic IPTV 4K channels often use HLG as "BT.2020 primary color + BT.2020 matrix + 10 bits", but in
+// Transfer functions are not declared in any standard location: In the VUI of SPS, colour_description_present=0 (three
+// color field does not exist at all), SEI 147's preferred_transfer_characteristics is written as 0.
+// This is the case for measured CCTV-4K multicast streams.
 //
-// 这种流唯一的线索是「广色域 + 高位深」这个组合。它**不是**声明，只是统计上的强
-// 相关：同样组合也可能是真正的 BT.2020-10 SDR（HDR 转制片源、专业 SDR 广播），
-// 猜错会让画面明显变暗。所以推断本身默认关闭，由用户在设置里显式打开。
+// The only clue to this flow is the combination of "wide color gamut + high bit depth". It's not a statement, just statistically strong
+// Related: The same combination could also be true BT.2020-10 SDR (HDR converted source, professional SDR broadcast),
+// Guessing wrong will darken the picture significantly. Therefore, inference itself is turned off by default and must be turned on explicitly by the user in the settings.
 //
 // HLG auto-detection (issue #350). Chinese IPTV 4K channels commonly carry HLG as
 // BT.2020 + 10-bit while declaring no transfer anywhere: the SPS VUI sets
@@ -20,8 +20,8 @@ namespace veyra::source {
 // go on, which is a correlation and not a declaration: the same combination can be
 // genuine BT.2020-10 SDR, so the inference is opt-in and the viewer decides.
 
-// 四个条件同时成立才算「像 IPTV 的 HLG」：流没声明传输函数、原色 BT.2020、
-// 矩阵 BT.2020 NCL、位深高于 8 位。推断和提示共用这一处判断。
+// Four conditions must be met at the same time to be considered "IPTV-like HLG": stream no declaration transfer function, primary color BT.2020,
+// Matrix BT.2020 NCL, bit depth higher than 8 bits. Inference and prompting share this judgment.
 // The four conditions that make a stream look like an undeclared IPTV HLG feed:
 // no declared transfer, BT.2020 primaries, BT.2020 NCL matrix, more than 8 bits.
 // Both the inference and the hint use this one predicate.
@@ -36,8 +36,8 @@ inline bool looksLikeUndeclaredIptvHlg(const pipeline::ColorDescription& color) 
     return color.pixelFormat == SourcePixelFormat::P010 || color.pixelFormat == SourcePixelFormat::P016;
 }
 
-// 按开关把「无声明」的广色域高位深流解释成 HLG。返回 true 表示真的改了。
-// `transferAssumed` 保持 true：这是推断，不是流里的声明，界面与日志据此区分。
+// Press the switch to interpret "undeclared" wide color gamut high bit depth streams as HLG. Returning true means it has really been changed.
+// `transferAssumed` Keep true: This is inference, not a statement in the flow, and the interface and log are distinguished accordingly.
 // Applies the opt-in inference; returns true when the description changed.
 // `transferAssumed` stays true because this is an inference, not a declaration.
 inline bool applyIptvHlgInference(pipeline::ColorDescription& color, bool enabled) {

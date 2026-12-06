@@ -1,4 +1,4 @@
-// 设置 → 赞助作者: the author's pages, then Patreon, then the WeChat / Alipay codes for
+// Settings → Sponsored Author: the author's pages, then Patreon, then the WeChat / Alipay codes for
 // users in mainland China (the order the author asked for, 2026-10-19).
 //
 // The page names a link by id only; the bridge owns the addresses
@@ -27,7 +27,7 @@ ColumnLayout {
         id: section
         property alias text: title.text
         property alias hint: hintText.text
-        // A block inside a section (中国大陆用户) rather than a section of its own.
+        // A block inside a section (Mainland China users) rather than a section of its own.
         property bool small: false
         property real motionDy: 0
         transform: Translate { y: motionDy }
@@ -48,7 +48,7 @@ ColumnLayout {
 
     VH1 { text: qsTr("Support the author") }
 
-    // The appeal, on the accent-tinted plate the home page uses for 继续上次.
+    // The appeal, on the accent-tinted plate the home page uses for continuation of last time.
     Rectangle {
         id: hero
         property real motionDy: 0
@@ -104,7 +104,7 @@ ColumnLayout {
 
     SectionTitle { text: qsTr("Follow the author") }
 
-    // One tile per platform: the brand tile, its name and 前往主页. The whole card
+    // One tile per platform: the brand tile, its name and Go to homepage. The whole card
     // is the button; it lifts on hover like the home page's source cards.
     Flow {
         id: socialFlow

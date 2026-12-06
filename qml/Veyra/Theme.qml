@@ -1,6 +1,6 @@
 // Design tokens, transcribed from the approved prototype's app.css.
 //
-// Three palettes under 设置 → 外观 → 界面配色:
+// Three palettes under Settings → Appearance → Interface Color:
 //   * "classic" (default): the approved black-grey design, values preserved verbatim;
 //   * "light":   a calm, low-glare studio alabaster/paper theme with deep slate ink
 //                and dedicated dithered backdrop (make-backdrop-light.py) + graphite
@@ -92,7 +92,7 @@ QtObject {
                               : dusk ? Qt.rgba(0.969, 0.957, 0.988, 0.50) : Qt.rgba(0.953, 0.953, 0.961, 0.50)
 
     // --- accent and state -------------------------------------------------
-    // 设置 → 强调色: orange (default; sunset gradient in dusk; deep amber in light) or
+    // Settings → Accent color: orange (default; sunset gradient in dusk; deep amber in light) or
     // "white" (monochrome glow in dark; refined graphite ink in light).
     property string accentName: "orange"
     readonly property bool accentWhite: accentName === "white"
@@ -112,7 +112,7 @@ QtObject {
     readonly property color accentFrom: "#F0B17B"
     readonly property color accentTo: "#EF6FA3"
     readonly property color accentFar: "#BB96F3"
-    // 设置 → 背景渐变强度: 0 none, 1 light (the design default), 2 medium.
+    // Settings → Background Gradient Strength: 0 none, 1 light (the design default), 2 medium.
     property int backdropLevel: 1
     readonly property string backdropImage: (dusk ? "backdrop-dusk" : light ? "backdrop-light" : "backdrop")
                                           + (backdropLevel === 2 ? "-strong" : "") + ".png"

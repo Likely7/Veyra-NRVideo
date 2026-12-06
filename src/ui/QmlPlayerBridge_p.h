@@ -91,7 +91,7 @@
 namespace Gdiplus { using std::min; using std::max; }
 #include <gdiplus.h>
 #pragma comment(lib, "gdiplus.lib")
-// 1.4.4's live status rules (正常 / 补帧调度降档 / 输出未达标 / 输入帧率不足).
+// 1.4.4's live status rules (normal/frame generation scheduling downshift/output not up to standard/input frame rate insufficient).
 #include "LiveStatusHistory.h"
 #include "GpuAdapterFilter.h"
 // GPU utilization for the performance orb: the Windows "GPU Engine" counters,
@@ -135,7 +135,7 @@ inline QString injectionAdvice(const QString& modules) {
     QStringList parts;
     if (modules.contains(QStringLiteral("RTSSHooks64.dll"), Qt::CaseInsensitive) && !qApp->property("veyraSoftwareUi").toBool())
         parts << QCoreApplication::translate("QmlPlayerBridge", "RivaTuner (RTSS OSD) is injected into Veyra. Set Settings → Monitoring overlay compatibility to Auto and restart Veyra while RTSS is running: the interface uses compatible drawing and the OSD shows on the video only");
-    return parts.join(QStringLiteral("；"));
+    return parts.join(QStringLiteral("; "));
 }
 // Messages and fixed table labels shown to the user, in the interface language
 // (UiLanguage.h). Data that only passes through the UI - paths, device, preset and
@@ -172,7 +172,7 @@ const DXGI_ADAPTER_DESC1* engineAdapterDesc();
 
 namespace bridge_detail {
 // WM_DISPLAYCHANGE reaches every top-level window when a display mode, refresh
-// rate or HDR state, or the set of screens, changes: the 可变刷新 state is then
+// rate or HDR state, or the set of screens, changes: the variable refresh state is then
 // read once more (DisplayStateService) instead of on a timer.
 struct DisplayEventFilter final : QAbstractNativeEventFilter {
     bool* changed = nullptr;
@@ -225,7 +225,7 @@ struct QmlPlayerBridge::Impl {
     // Last published snapshot and the revision it came from. Polling compares
     // revisions, so an unchanged snapshot costs one comparison per tick.
     engine::PlayerSnapshot snapshot;
-    // Settings → 性能 "重置计数". Display baselines only; the engine counters stay.
+    // Settings → Performance "Reset Counts". Display baselines only; the engine counters stay.
     live_diagnostics::CounterBaseline liveCounters;
     uint64_t publishedRevision = 0;
     bool haveSnapshot = false;
@@ -270,7 +270,7 @@ struct QmlPlayerBridge::Impl {
     engine::ChainSession session;
     engine::ChainSession savedSession;
     QTimer* sessionSaveTimer = nullptr;
-    // 音量 is a shell preference (2026-11-08); a drag is written once it settles.
+    // Volume is a shell preference (2026-11-08); a drag is written once it settles.
     QTimer* prefsSaveTimer = nullptr;
     int selectedNr=-1;
     std::array<std::optional<engine::NrModelLabSettings>, 2> previousNrLab;
@@ -302,7 +302,7 @@ struct QmlPlayerBridge::Impl {
     // generation lets a newer open or a stop cancel it.
     int liveOpenGen = 0;
     QString pendingLiveText;
-    // 调色 history: each commit pushes the layer's previous state; a slider
+    // Color correction history: each commit pushes the layer's previous state; a slider
     // drag (edits under 600 ms apart on one layer) is one step.
     struct ColourStep { int index = -1; engine::ColorSettings colour{}; };
     std::vector<ColourStep> colourUndo, colourRedo;
@@ -477,7 +477,7 @@ struct QmlPlayerBridge::Impl {
     std::chrono::steady_clock::time_point netLossNoticeAt{};
     struct CaptureListCache { bool valid = false; uint64_t generation = 0; QString language; std::wstring a, b; QVariantList list; };
     CaptureListCache captureFormatsCache, captureResolutionCache, captureRateCache, capturePixelCache;
-    // Settings → 组件与许可. Read once and on refreshComponentList(): the property used to
+    // Settings → Components and Permissions. Read once and on refreshComponentList(): the property used to
     // notify with every engine snapshot, so each 60 Hz tick re-read the manifest and
     // rebuilt the page's 49 rows (audit 2026-10-15 B5).
     QVariantList componentList; bool componentListRead = false;
@@ -486,7 +486,7 @@ struct QmlPlayerBridge::Impl {
     ModelAssets* rifeInstaller = nullptr; // QObject child of the bridge.
     bool rifeInstallCancelled = false;
     bool liveCompanionCap = false;   // updateLiveCompanionCompat
-    // O1 (deep-perf 2026-11-30): 直播 / OBS 兼容. obsRunning from the periodic process scan;
+    // O1 (deep-perf 2026-11-30): Live broadcast / OBS compatible. obsRunning from the periodic process scan;
     // obsCompatCap while it is in effect; the GPU priority cap is the OR with the Douyin rule.
     bool obsRunning = false, obsCompatCap = false, coRunningCapApplied = false, obsJudderHintShown = false;
     unsigned obsJudderSamples = 0;
@@ -534,7 +534,7 @@ struct QmlPlayerBridge::Impl {
     std::atomic<bool> ps5Done{false};
     bool ps5Busy = false;
     QTimer* controllerTimer = nullptr;
-    // PS5 手柄控制 (capture card dialog).
+    // PS5 controller control (capture card dialog).
     QTimer* ps5ControlTimer = nullptr;
     QVariantMap ps5ControlState;
     std::wstring ps5ControlProfile;          // pairing (or test host) the session was started with
@@ -594,7 +594,7 @@ struct QmlPlayerBridge::Impl {
     QString runStatus, runLevel, runDetail, runAction, runHint;
     QStringList runOptions;
     double effectiveOutputFps=-1;
-    // FG output hint for the 倍率 row; 可变刷新 level (gfx::vrrLevel) of the
+    // FG output hint for the magnification row; variable refresh level (gfx::vrrLevel) of the
     // presenting monitor, or of the main window's monitor while idle.
     QString fgDisplayHint;
     QString fgEffectiveBadge;
@@ -603,7 +603,7 @@ struct QmlPlayerBridge::Impl {
     // The shown monitor's Windows HDR (-1 unknown) and refresh rate.
     int displayHdr=-1;double displayRefreshHz=0;
     bool reportedRifeHdrRestriction=false;
-    // 刷新显示器状态: the display generation it asked for, until the shown monitor
+    // Refresh display status: the display generation it asked for, until the shown monitor
     // answers (displayChecking also covers any query in flight).
     bool displayChecking=false,displayRecheckPending=false,displayChanged=false;
     uint64_t displayRecheckGeneration=0;
@@ -683,8 +683,8 @@ struct QmlPlayerBridge::Impl {
                     all[listed[i].index].dedicatedBytes >> 20, gpuEngineLuidSet.empty() ? "pending" : "yes"));
         return changed;
     }
-    // The monitored GPU also computes when 设置 -> "同时用这块显卡运算" is on
-    // and a specific GPU (not 自动) is chosen; otherwise the default order.
+    // The monitored GPU also computes when Settings -> "Also use this graphics card for computing" is on
+    // and a specific GPU (not automatic) is chosen; otherwise the default order.
     QString computeGpuName;
     uint64_t computeLuid = 0;
     void applyComputeGpu() {

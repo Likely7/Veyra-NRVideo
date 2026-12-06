@@ -86,7 +86,7 @@ struct StageRequest {
     const ChainRuntimeOrder* nodeOrder=nullptr; // paired with this settings transaction
     bool amdAdapter=false;
     bool liveSource=false; // capture, screen and console streams
-    pipeline::Extent baseCap{}; // G2b: monitor size when 处理尺寸 follows the display (else invalid)
+    pipeline::Extent baseCap{}; // G2b: monitor size when processing size follows the display (else invalid)
 };
 
 // UHD Deblur Ultra needs an established timing budget for the active preview

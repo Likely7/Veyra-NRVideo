@@ -96,7 +96,7 @@ Item {
     }
 
     // Keyboard (field request 2026-10-01): a clicked or dragged slider takes focus and the
-    // arrow keys move it by the 设置 step (1 / 0.1 / 0.01), at least a thousandth of the
+    // arrow keys move it by the setting step (1 / 0.1 / 0.01), at least a thousandth of the
     // range so wide ranges still move. While focused the arrows belong to the slider, not
     // to the window's seek and volume shortcuts; Esc gives them back.
     activeFocusOnTab: enabledControl

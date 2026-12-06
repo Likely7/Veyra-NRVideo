@@ -1,12 +1,12 @@
-// 专业 · 节点模式, rebuilt from the design (pages-node.js + pages.css .nodeview).
+// Professional · Node pattern, rebuilt from the design (pages-node.js + pages.css.nodeview).
 //
 // Design structure: padding 14; a fixed 330px video card on top with a stats bar
 // at its foot; a 10px split handle; then an infinite canvas with the nodes. The
-// stats bar carries 输入 / 输出 / 显示 fps / 提交 fps / 排队 / 链路总耗时, and each
+// stats bar carries input / output / display fps / submit fps / queue / total link time, and each
 // node shows its own cost in its header. A timing strip along the bottom of the
 // canvas colours each stage by its cost, with the remaining budget hatched.
 //
-// Pinned stages: 补帧 is always last, RTX Video HDR always immediately before it.
+// Pinned stages: frame generation is always last, RTX Video HDR always immediately before it.
 // Both are drawn locked; everything else is freely arrangeable.
 import QtQuick
 import QtQuick.Controls
@@ -67,7 +67,7 @@ VPage {
     // Where a node picked from the add menu lands (world coordinates).
     property var addAt: null
     readonly property real cardWidth: 236
-    // Fixed boxes (输入 / 光流 / 输出) move on the canvas like any card; their
+    // Fixed boxes (input / optical flow / output) move on the canvas like any card; their
     // positions are editor furniture saved by the bridge (node-anchors.json).
     readonly property var anchorDefaults: ({ input: Qt.point(-190, 30), flow: Qt.point(-190, 106), output: Qt.point(1120, 30) })
     function anchorPos(key) {
@@ -197,7 +197,7 @@ VPage {
         }
         return false
     }
-    // 适配视图 (pages-node.js fit): every box in view.
+    // Fit view (pages-node.js fit): every box in view.
     function fitView() {
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
         for (const b of boxes()) {
@@ -220,7 +220,7 @@ VPage {
         while (next[id] !== undefined && next[id] > 1 && guard++ < 32) { id = next[id]; path.push(id) }
         return path
     }
-    // 自动排列 (pages-node.js data-auto): the wired path left to right, detached
+    // Automatic arrangement (pages-node.js data-auto): the wired path left to right, detached
     // cards on a row below, output after the last card. Saved like a drag.
     function autoArrange() {
         const path = pathIds(), GAP = 40
@@ -559,7 +559,7 @@ VPage {
                         }
                     }
 
-                    // Total time / GPU / output-vs-target orbs (replace "已测增强 P95").
+                    // Total time / GPU / output-vs-target orbs (replace "measured enhancement P95").
                     ProPage.PerfOrbs {
                         id: nodeOrbs
                         objectName: "node-perf-orbs"
@@ -577,7 +577,7 @@ VPage {
                         tip: qsTr("Fullscreen (double-click the picture / F11)")
                         onClicked: root.requestFullscreen()
                     }
-                    // .viewtog: 列表 asks first (the list configuration comes back).
+                    // .viewtog: list asks first (the list configuration comes back).
                     VSeg {
                         id: nodeModeSwitch
                         Layout.row: 0; Layout.column: statsBar.compact ? 6 : 7
@@ -757,7 +757,7 @@ VPage {
 
                 // Input, shared optical-flow and output boxes: fixed in the chain,
                 // free on the canvas (user decision 2026-09-28).
-                // 输入: the source plus the shared optical-flow choice (moved in
+                // Input: the source plus the shared optical-flow choice (moved in
                 // from its own box, user request 2026-09-29). Port 0 starts the chain.
                 AnchorBox {
                     id: inputBox
@@ -837,7 +837,7 @@ VPage {
                     }
                 }
 
-                // 输出: plus the sound settings. Audio is not a processing step, so
+                // Output: plus the sound settings. Audio is not a processing step, so
                 // it lives on the output box rather than as a node in the chain.
                 AnchorBox {
                     id: outputBox
@@ -904,7 +904,7 @@ VPage {
                             color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 10; wrapMode: Text.WordWrap
                         }
                         HudProtectControl { objectName: "node-hud-protect"; namePrefix: "node" }
-                        // 显示同步 / 输出上限: presentation belongs to the output.
+                        // Display sync/output cap: presentation belongs to the output.
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 6
@@ -918,9 +918,9 @@ VPage {
                                 current: String(veyra.displaySync)
                                 onPicked: id => veyra.displaySync = Number(id)
                             }
-                            // 可变刷新 (G-SYNC / FreeSync): the switch greys when the monitor
-                            // cannot do it. The node page has no 信号 card, so the shared
-                            // 刷新显示器状态 (HDR, refresh rate, VRR; read on events only) sits here.
+                            // Variable refresh (G-SYNC / FreeSync): the switch grays when the monitor
+                            // cannot do it. The node page has no signal card, so the shared
+                            // Refresh display status (HDR, refresh rate, VRR; read on events only) sits here.
                             RowLayout {
                                 Layout.fillWidth: true
                                 NodeLabel { Layout.fillWidth: true; text: qsTr("Variable refresh"); wrapMode: Text.WordWrap }
@@ -1003,7 +1003,7 @@ VPage {
                 }
             }
             // Issue #505: a trackpad with no middle button pans with the left button
-            // after 平移 is turned on. Cards and ports keep their own drag handlers.
+            // after pan is turned on. Cards and ports keep their own drag handlers.
             DragHandler {
                 objectName: "node-canvas-hand-pan"
                 target: null
@@ -1137,7 +1137,7 @@ VPage {
                 }
             }
 
-            // .canvas-tools: 适配视图 · 自动排列 | 添加节点 | chain summary.
+            // .canvas-tools: Adapt view · Automatic arrangement | Add node | chain summary.
             Rectangle {
                 id: canvasTools
                 objectName: "node-canvas-tools"
@@ -1269,14 +1269,14 @@ VPage {
                             }
                             HoverHandler { id: segHover; cursorShape: Qt.PointingHandCursor }
                             ToolTip.visible: segHover.hovered
-                            ToolTip.text: modelData.label + "：" + (modelData.measured ? modelData.ms.toFixed(2) + qsTr(" ms (GPU, last-second average)") : modelData.reason || qsTr("No timing for this node yet"))
+                            ToolTip.text: modelData.label + ": " + (modelData.measured ? modelData.ms.toFixed(2) + qsTr(" ms (GPU, last-second average)") : modelData.reason || qsTr("No timing for this node yet"))
                             TapHandler {
                                 gesturePolicy: TapHandler.WithinBounds
                                 onTapped: root.focusNode(modelData.id)
                             }
                         }
                     }
-                    // 源帧预算余量: striped, as in the design.
+                    // Source frame budget margin: striped, as in the design.
                     Rectangle {
                         visible: timingStrip.spare > 0
                         height: parent.height
@@ -1304,7 +1304,7 @@ VPage {
         font.family: Theme.fontUi
         font.pixelSize: 10
     }
-    // A draggable fixed box (输入 / 光流 / 输出). The top strip (or the whole box
+    // A draggable fixed box (input / optical flow / output). The top strip (or the whole box
     // when it has no controls) is the drag handle.
     component AnchorBox: Rectangle {
         id: box
@@ -1807,7 +1807,7 @@ VPage {
                 AnrDownloadRow {}
                 VRow {
                     label: qsTr("Multiplier")
-                    // 档位与作者原版一致（只有数字档）；自动选择由下方独立开关控制。
+                    // The gears are consistent with the author's original version (only digital gears); automatic selection is controlled by an independent switch below.
                     hint: veyra.fgDisplayHint.length > 0 ? veyra.fgDisplayHint : veyra.fgMaxMultiplier + qsTr("X is the cap")
                     hintColor: veyra.fgDisplayHint.length > 0 ? Theme.warn : Theme.t3
                     VSeg {

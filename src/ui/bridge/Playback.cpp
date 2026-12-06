@@ -109,7 +109,7 @@ double QmlPlayerBridge::sourceAspect() const {
 // --- live performance -------------------------------------------------------
 // XeSS generates inside the provider: the engine only submits source frames,
 // so its own rate would read 60 while the SDK presents 120. Show the provider's
-// reported submissions for XeSS (AppShell: "SDK提交（非屏幕实测）").
+// reported submissions for XeSS (AppShell: "SDK submissions (non-screen testing)").
 static bool xessPresenting(const engine::PlayerSnapshot& s) {
     return s.fgActive && s.applied.frameGenerationBackend == engine::FrameGenerationBackend::XeSS &&
         s.metrics.flow.xessSdkSubmitFps > 0;
@@ -507,9 +507,9 @@ bool QmlPlayerBridge::openNetworkAddress(const QString& address){
 }
 
 void QmlPlayerBridge::bringToFront() {
-    // Windows 只允许前台进程直接 SetForegroundWindow。点击发生在浏览器里，
-    // Veyra 是后台进程，所以第一次调用会被拒绝（任务栏闪烁）。
-    // 依次尝试：直接调用 -> 挂到前台线程 -> TOPMOST 切换强制改 Z 序。
+    // Windows only allows foreground processes to setForegroundWindow directly. The click happens in the browser,
+    // Veyra is a background process, so the first call will be rejected (taskbar flashes).
+    // Try in this order: direct call -> hang to the foreground thread -> TOPMOST switch to force Z order change.
     for (QWindow* w : QGuiApplication::topLevelWindows()) {
         if (!w->isVisible() || w->flags().testFlag(Qt::Tool)) continue;
         const auto hwnd = reinterpret_cast<HWND>(w->winId());
@@ -537,7 +537,7 @@ void QmlPlayerBridge::bringToFront() {
             break;
         }
 
-        // 系统仍拒绝：短暂置顶再取消，强制改变 Z 序后再抢一次前台。
+        // The system still refuses: put it on top briefly and then cancel it, force the Z order to change and then grab the front desk again.
         SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
@@ -704,7 +704,7 @@ void QmlPlayerBridge::setWindowMask(QObject* window, const QRectF& rect, qreal r
     w->setMask(region);
 }
 void QmlPlayerBridge::holdOriginal(bool held) {
-    // Releasing the key returns to whatever the 显示 page chose (off or split).
+    // Releasing the key returns to whatever the display page chose (off or split).
     if (held) impl_->engine.comparison(1, false);
     else impl_->engine.comparison(impl_->compareMode, impl_->compareBase, float(impl_->compareSplit));
     veyra::log::info("ui-compare", held ? "hold original on" : "hold original off");

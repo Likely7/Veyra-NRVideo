@@ -23,7 +23,7 @@ QVariantList QmlPlayerBridge::fgBackendChoices() const {
     QVariantList choices = {
         QVariantMap{{"id","vfg"},{"label",tr("VFG (Recommended · Best Quality)")},{"gold",true}},
         QVariantMap{{"id","dlss"},{"label",tr("DLSS Frame Generation")}},
-        QVariantMap{{"id","fsr4"},{"label",tr("FSR 4 ML（RX 9000）")}},
+        QVariantMap{{"id","fsr4"},{"label",tr("FSR 4 ML (RX 9000)")}},
         QVariantMap{{"id","fsr3"},{"label",tr("FSR 3.1 (Universal · 2X)")}},
         QVariantMap{{"id","xess"},{"label",tr("Intel XeSS (Experimental)")}},
         QVariantMap{{"id","amdfrc"},{"label",tr("AMD FRC (Video FG · 2X)")}},
@@ -295,7 +295,7 @@ void QmlPlayerBridge::setFgStrict(bool value) {
     emitChainChanged();
 }
 
-// 低延迟队列 is the presentation queue (1.4.4 PresentationSettings.enabled),
+// The low-latency queue is the presentation queue (1.4.4 PresentationSettings.enabled),
 // not EnhancementSettings::lowLatency, which means "NR before SR".
 bool QmlPlayerBridge::fgLowQueue() const { return impl_->presentation.enabled; }
 void QmlPlayerBridge::setFgLowQueue(bool value) {
@@ -599,7 +599,7 @@ void QmlPlayerBridge::recheckDisplay() {
 }
 QString QmlPlayerBridge::vrrHint() const { return vrrHintText(impl_->vrrState); }
 QString QmlPlayerBridge::vrrSummary() const { return vrrSummaryText(impl_->vrrState); }
-// The 信号 card's short form of vrrHintText.
+// The signal card's short form of vrrHintText.
 QString QmlPlayerBridge::vrrSummaryText(int level) const {
     switch (level) {
     case 0: return tr("Cannot detect");
@@ -610,7 +610,7 @@ QString QmlPlayerBridge::vrrSummaryText(int level) const {
     }
 }
 QString QmlPlayerBridge::vrrHintText(int level) const {
-    // The 可变刷新 switch is available (not grey) from level 2: the monitor
+    // The variable refresh switch is available (not gray) from level 2: the monitor
     // can do VRR even if the driver setting is still off.
     const bool on = impl_->presentation.variableRefresh, running = impl_->snapshot.running;
     switch (level) {

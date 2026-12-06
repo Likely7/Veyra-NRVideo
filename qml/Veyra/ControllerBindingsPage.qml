@@ -607,7 +607,7 @@ ColumnLayout {
                                 text: slotColumn.listening ? qsTr("Press a key…") : page.binding(page.selected, slotColumn.index)
                                 visualState: slotColumn.listening ? "recording"
                                     : text === "—" ? "empty" : slotColumn.index === 1 ? "secondary" : "normal"
-                                accessibleText: qsTr("%1：%2").arg(slotColumn.modelData).arg(text)
+                                accessibleText: qsTr("%1: %2").arg(slotColumn.modelData).arg(text)
                                 onClicked: page.beginLearning(slotColumn.index)
                             }
                         }

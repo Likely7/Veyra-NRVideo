@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-// XboxSessionSource (V1 原版): one home-streaming session from the user's own Xbox console (unofficial;
+// XboxSessionSource (V1 original): one home-streaming session from the user's own Xbox console (unofficial;
 // protocol of Greenlight). It provisions the session through Microsoft's streaming service, receives
 // H.264 and Opus over WebRTC (libdatachannel), decodes the video with the shared hardware decoder and
 // plays the audio. Also serves capture-side controller-only sessions (controlOnly).

@@ -25,7 +25,7 @@ Rectangle {
         property bool exportPaused: false
         property bool exportHevc: false
         property bool exportCompletionSound: true
-        // 导出时关闭正在播放的内容 reads the preference map like the real bridge.
+        // Close playing content when exporting reads the preference map like the real bridge.
         property var preferences: ({ exportStopsPlayback: true })
         function setPreference(key, value) { const next = Object.assign({}, preferences); next[key] = value; preferences = next; return true }
         property bool exportSelectionEditable: true

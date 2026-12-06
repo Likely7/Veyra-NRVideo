@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// 性能诊断 session: see include/veyra/ui/PerfDiagnostics.h and docs/PERF_DIAGNOSTICS.md.
+// Performance diagnostics session: see include/veyra/ui/PerfDiagnostics.h and docs/PERF_DIAGNOSTICS.md.
 #include "veyra/ui/PerfDiagnostics.h"
 #include "PerfDiagnosticsSystem.h"
 #include "veyra/Log.h"

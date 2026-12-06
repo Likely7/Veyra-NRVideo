@@ -17,7 +17,7 @@ ColumnLayout {
             enabled: root.available
             opacity: enabled ? 1 : 0.4
             options: [{id:"0",label:qsTr("Off")},{id:"1",label:qsTr("On")}]
-            // Another adapter shows 关: the NVIDIA choice is kept for the next
+            // Another adapter shows off: the NVIDIA choice is kept for the next
             // NVIDIA session but does nothing there.
             current: root.available ? (root.backend.nvidiaLowLatency > 0 ? "1" : "0") : "0"
             onPicked: id => root.backend.nvidiaLowLatency=Number(id)

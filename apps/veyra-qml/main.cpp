@@ -795,7 +795,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     _set_invalid_parameter_handler(fatalInvalidParameterHandler);
     logStartupStage(startupOrigin, "log-ready");
 
-    // Interface scale (设置 → 界面缩放) has to be fixed before Qt starts, so the
+    // Interface scale (Settings → Interface Scale) has to be fixed before Qt starts, so the
     // preference file is read here, from the same data directory the bridge uses.
     // "Auto" leaves Qt following the Windows display scale.
     int uiScale = saved.value(QStringLiteral("uiScale")).toInt();
@@ -842,7 +842,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     const bool douyin = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_DOUYIN", nullptr, 0) && overlays.douyin;
     const bool obsAtStart = !GetEnvironmentVariableW(L"VEYRA_TEST_IGNORE_OBS", nullptr, 0) && overlays.obs;
     const bool obsGameCapture = obsGameCaptureArg || veyra::ui::obsCompatibilityEnabled(obsMode,obsAtStart);
-    // 设置 → 界面绘制 (software unless GPU is chosen) together with the compatibility
+    // Settings → Interface rendering (software unless GPU is chosen) together with the compatibility
     // rules above, which are unchanged: veyra/ui/InterfaceRenderer.h.
     const auto renderer = veyra::ui::decideInterfaceRenderer({gpuUiChosen, obsGameCapture, overlayCompatAuto,
         rivaTuner || nvidiaOverlay || gamePP || douyin, overlayCompatRestart, forcedRenderer[0] != 0});
@@ -864,7 +864,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         veyra::log::info("app", std::format("GPU UI: {}", forcedRenderer[0] ? "renderer forced by VEYRA_UI_RHI" : "interface drawing preference: GPU"));
     {
         // A GPU interface keeps RTSS from drawing in this process at all, so a RivaTuner
-        // started after Veyra (or kept with 监控软件兼容 off) cannot take the device down.
+        // started after Veyra (or kept with monitoring software compatible off) cannot take the device down.
         // RTSS reads the variable when it loads its profile here; a software interface
         // leaves it out (and clears it after a restart from a GPU-interface run).
         wchar_t current[64]{};
@@ -908,7 +908,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     }
     app.setWindowIcon(appIcon);
     veyra::log::info("app-icon", std::format("embedded window icon sizes={}", appIcon.availableSizes().size()));
-    // A GPU interface (设置 → 界面绘制 = GPU, or VEYRA_UI_RHI) draws with Direct3D 12, like the video. Qt's default is Direct3D 11,
+    // A GPU interface (Settings → Interface Drawing = GPU, or VEYRA_UI_RHI) draws with Direct3D 12, like the video. Qt's default is Direct3D 11,
     // and a D3D11 device in the process changed how overlays treat it: RivaTuner (MSI
     // Afterburner) then crashed in d3d11.dll inside its own hooks while drawing its OSD on
     // the XeSS swapchain through D3D11On12 (field dumps 2026-10-01). 1.4.4 drew its UI with
@@ -1120,7 +1120,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     //   --exit-after <ms>       quit the app by itself after N ms, so a test run ends
     //                           through the engine's own teardown instead of a kill
     //   --video-probe <normal|hidden|no-region|covers-only>  native-window diagnosis
-    //   --diagnostic-trace <dir>  start a 性能诊断 recording into <dir> at launch
+    //   --diagnostic-trace <dir>  start a performance diagnostic recording into <dir> at launch
     //   --diagnostic-seconds <n>  its length (30–1800, default 180)
     const QStringList args = QCoreApplication::arguments();
     QString openPath;
@@ -1322,7 +1322,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         veyra::Logger::instance().flush();
         QCoreApplication::quit();
     }, Qt::DirectConnection);
-    // 性能诊断: a recording still running at exit keeps its raw data.
+    // Performance diagnostics: a recording still running at exit keeps its raw data.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &bridge, [&bridge] {
         if (auto* diagnostics = bridge.diagnosticsSession()) diagnostics->shutdown();
     });
@@ -1399,7 +1399,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         // every animation frame can starve input and timers before any source opens.
         if (!bridge.hasSource()) {
             // The window stays up for the presenter, but empty: the QML stage and its
-            // "正在连接" pill show instead of the last source's frozen frame.
+            // "Connecting" pill show instead of the last source's frozen frame.
             if (bridge.openingSource()) { blankVideo("opening"); return; }
             if (IsWindowVisible(g_video)) {
                 veyra::log::info("qml-window", "follow: hide video because source snapshot is inactive");
@@ -1430,8 +1430,8 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             syncVideoCovers(window, host, sceneInsetFraction(window));
     };
     // Hold-to-compare (V by default) is the bridge's application event filter:
-    // the key is rebindable (设置 → 快捷键) and can be switched off (显示 →
-    // 按住 V 查看原画). A second hard-wired V filter here used to override both.
+    // the key is rebindable (Settings → Shortcut keys) and can be switched off (Display →
+    // Hold V to view original image). A second hard-wired V filter here used to override both.
     QObject::connect(window, &QQuickWindow::afterAnimating, &app, follow);
     QObject::connect(&bridge, &ui::QmlPlayerBridge::mediaStateChanged, &app, follow);
     // The first frame may come before the page layout settles; one pass after the

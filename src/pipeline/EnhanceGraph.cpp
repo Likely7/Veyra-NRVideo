@@ -2440,7 +2440,7 @@ bool EnhanceGraph::vfgShouldUseDml() const
     if(desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg)return true;
     if(desc_.frameGenerationBackend!=engine::FrameGenerationBackend::Vfg)return false;
     if(context_.adapter().vendorId==0x1002u)return desc_.vfgQuality==1u||desc_.vfgQuality==2u;
-    // NVIDIA: when Perf Optimized ("性能优化版") is ON, route High (2) and Medium (1) to DirectML + HLSL.
+    // NVIDIA: when Perf Optimized ("performance optimized version") is ON, route High (2) and Medium (1) to DirectML + HLSL.
     // Low (0) and Mixed (3/4/5) remain on native CUDA VfgBackend.
     return context_.adapter().vendorId==0x10DEu&&desc_.vfgPerfOptimized&&(desc_.vfgQuality==2u||desc_.vfgQuality==1u);
 }
@@ -6649,7 +6649,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             continue;
         }
         auto* flist=ring_->acquireNext(slot,st); if(!flist)return false;
-        // 边缘神盾: the refined vectors, same current->previous work-pixel units as baseFlow_.
+        // Edge Shield: the refined vectors, same current->previous work-pixel units as baseFlow_.
         auto* motion=fgMotion;
         if(!fsrFgBackend_){
             tracker_.queueTransition(flist,fgFrame,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);

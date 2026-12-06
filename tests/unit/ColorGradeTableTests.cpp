@@ -150,7 +150,7 @@ int main(){
         const auto withLut=ColorGradeTables::bake(s);
         check(std::abs(withLut.lutStrength-0.75f)<1e-6f,"lut strength normalises to 0..1 when a lut is selected");
     }
-    // 10. Black & white mixer: the eight 黑白 rows must not be inert sliders.
+    // 10. Black & white mixer: the eight black and white rows must not be inert sliders.
     // The per-band weight is baked into the hue table's alpha channel and the
     // mode itself into the packed flags, so the shader needs no extra table.
     {
@@ -174,13 +174,13 @@ int main(){
         ColorSettings plain;s.enabled=true;
         check(ColorGradeTables::bake(plain).hue[std::size_t(greenIndex)*4+3]==0.0f,"identity bake leaves the B&W column at zero");
     }
-    // 11. Per-section bypass ("分组眼睛"): bypassing a group must bake as if that
+    // 11. Per-section bypass ("group eye"): bypassing a group must bake as if that
     // group were neutral while leaving the other groups alone.
     {
         ColorSettings s;s.enabled=true;s.exposure=1.0f;s.saturation=-100.0f;
         const auto full=ColorGradeTables::bake(s);
         check(!full.identity,"a real grade clears the identity flag");
-        auto lightOnly=s;lightOnly.groupBypassMask=1u<<0;      // 亮 bypassed
+        auto lightOnly=s;lightOnly.groupBypassMask=1u<<0;      // bright bypassed
         const auto withoutLight=ColorGradeTables::bake(lightOnly);
         check(withoutLight.exposure==0.0f,"bypassing 亮 removes its exposure from the bake");
         check(withoutLight.saturation==-100.0f,"bypassing 亮 leaves the 颜色 section alone");

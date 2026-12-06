@@ -113,7 +113,7 @@ inline bool isIceOrTimeoutError(std::string_view detail) {
 }
 
 inline std::wstring describeIceOrConnectionFailure(std::string_view detail, int transportEngine) {
-    const std::wstring reason = detail.empty() ? std::wstring() : L"（" + detail::utf8ToWide(detail) + L"）";
+    const std::wstring reason = detail.empty() ? std::wstring() : L" (" + detail::utf8ToWide(detail) + L")";
     if (transportEngine == 1) {
         return L"Xbox WebRTC / ICE connection timed out or failed" + reason +
                L". Check Windows proxy, Clash TUN mode, or game booster routing (temporarily disable the TUN virtual adapter, or switch to the V2 Enhanced transport engine in Xbox settings).";

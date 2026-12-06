@@ -212,13 +212,13 @@ struct EnhanceGraphDesc {
     bool amdObjectShaderRequired=false;
     std::shared_ptr<const ComputePass> amdObjectShader;
     uint32_t nvidiaFlowGrid=engine::kDefaultNvidiaFlowGrid;
-    // XeSS motion refinement with the optical-flow source (UI "边缘神盾"): FlowRefine/
+    // XeSS motion refinement with the optical-flow source (UI "Edge Shield"): FlowRefine/
     // FlowFill plus NVOF forward-backward or FidelityFX FlowClaim. Off: validated flow.
     bool fgMotionRefine=true;
-    // Post-FG screen-edge repair (UI "画面边缘修补"): forward-splats single-frame edge
+    // Post-FG screen-edge repair (UI "screen edge repair"): forward-splats single-frame edge
     // content along the four border bands for in-graph FG backends (unsupported on XeSS). Default OFF.
     bool fgBorderGuard=false;
-    // Post-FG detail anti-flicker (UI "补帧防闪烁"): motion-gated anti-ringing sharpness
+    // Post-FG detail anti-flicker (UI "frame generation anti-flicker"): motion-gated anti-ringing sharpness
     // restoration + linear-light luminance conservation for in-graph FG backends (unsupported on XeSS).
     bool fgAntiFlicker=false;
     bool borderGuardOwnHalfFlow=false;
@@ -1276,7 +1276,7 @@ private:
     std::string nrReuseUnavailable_;
     bool nrReuseLimited() const;
     std::string nrReuseIneligibility() const;
-    // 纹理 / 清晰度 / 去朦胧 of the list grade fused into input conversion (srcRgba_).
+    // Texture / Clarity / Dehazing of the list grade fused into input conversion (srcRgba_).
     ColorDetailPass colorDetail_;
     // The texture the rest of the graph reads as "the NR result". Without the
     // stabiliser this is residualRgba_; with it, the stabilised copy the pass

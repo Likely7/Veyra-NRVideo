@@ -2,7 +2,7 @@ import QtQuick
 import QtTest
 import Veyra
 
-// 性能诊断 dialog against a scripted veyra.perfDiagnostics: start, recording,
+// Performance Diagnostics dialog against a scripted veyra.perfDiagnostics: start, recording,
 // result with three findings, dismiss. Screenshots go to the working folder.
 Item {
     id: root

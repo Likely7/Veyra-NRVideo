@@ -441,7 +441,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     if(viewWidth_!=unsigned(rc.right)||viewHeight_!=unsigned(rc.bottom)){
         if(temporarySurface_)SetWindowPos(temporarySurface_,nullptr,0,0,rc.right,rc.bottom,
                                          SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
-        // 进出全屏 or a resized window during VRR presentation: VRR may start
+        // In and out of full screen or a resized window during VRR presentation: VRR may start
         // or stop for it, so ask once 3 s after the size settles.
         if(viewWidth_&&vrrSync_)vrrConfirmAt_=now+std::chrono::seconds(3);
         viewWidth_=rc.right;viewHeight_=rc.bottom;xessWasEnabled_=false;
@@ -733,9 +733,9 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     // Main HDR10/FG surfaces already contain PQ BT.2020. Decode only when
     // tuning, then encode back; disabled tuning keeps the original exact blit.
     // Display tuning also applies after RTX Video HDR converted an SDR source.
-    // 抖动位：HDR 输出、且这一帧来自 P7 重建时开启。
-    // 重建出的是 12 位，而交换链是 R10G10B10A2（10 位），硬件在 resolve 时截断，
-    // 平滑渐变会因此出现色带。加一个亚于 1 个台阶的偏移把台阶变成人眼会平均掉的噪声。
+    // Jitter bit: On when HDR output and this frame comes from P7 reconstruction.
+    // The reconstructed one is 12 bits, and the swap chain is R10G10B10A2 (10 bits). The hardware truncates it when it resolves.
+    // Smooth gradients can cause color banding. Adding an offset less than 1 step turns the steps into noise that the human eye will average out.
     // The dither bit: on for HDR output when this frame came from the P7 reconstruction.
     // The reconstruction produces 12 bits and the swapchain takes 10, and the hardware
     // truncates on resolve, which leaves banding in smooth gradients. A sub-LSB offset
@@ -1328,7 +1328,7 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
         effective.outputRate=OutputRateMode::Off;
         capNotice=L"this frame generation provider cannot cap its own output yet; setting kept";
     }
-    // 可变刷新: when the applied monitor mode can request VRR, Automatic presents like
+    // Variable refresh: when the applied monitor mode can request VRR, Automatic presents like
     // explicit Vsync - the G-SYNC/FreeSync + V-SYNC combination. Inside the
     // VRR range the panel starts a refresh when the frame arrives, so the
     // VSync wait is about zero and nothing tears; above the range the
@@ -1346,7 +1346,7 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
     // (the previous `!vrrSync_` fallback had inverted logic and enabled tearing on fixed-refresh monitors).
     const bool vsync=presentationVsync(requested),tearing=presentationTearing(requested);
     providerOwnedPresentation_=xessActive();
-    // The interface translates this line piece by piece at " · " and "；"
+    // The interface translates this line piece by piece at " · " and "; "
     // (UiLanguage), so every piece is its own catalog entry without separators.
     const auto join=[](std::initializer_list<std::wstring> pieces){
         std::wstring line;

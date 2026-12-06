@@ -18,9 +18,9 @@ Rectangle {
     property string tip: ""
     // Long labels (a file name in the source button) elide in the middle.
     property int maxTextWidth: 0
-    // 字号覆盖：默认 0 表示用 Theme.fsBody（所有按钮的常规尺寸）。
-    // 窄容器里的短按钮（如 100px 侧栏里的账号区）需要更小的字号才放得下，
-    // 但把整个 VButton 的字号改小会影响全应用，所以做成按实例覆盖。
+    // Font size override: Default 0 means using Theme.fsBody (normal size for all buttons).
+    // Short buttons in narrow containers (such as the account area in the 100px sidebar) need a smaller font size to fit.
+    // However, changing the font size of the entire VButton to a smaller size will affect the entire application, so it is covered by instances.
     // Font-size override: 0 means Theme.fsBody, the normal button size. Narrow
     // containers (the 100px rail's account block) need a smaller size for a short
     // label, and changing VButton globally would resize every button, so this is per

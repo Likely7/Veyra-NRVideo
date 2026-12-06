@@ -2,8 +2,8 @@
 //
 // From pages.css .editor .sub: a slim rounded strip whose summary row shows the
 // group name, an item count on the right, and a chevron that flips when open.
-// The design uses one for each advanced group (模型参数 6 项, 增强变化量 5 项,
-// 实验 2 项).
+// The design uses one for each advanced group (6 model parameters, 5 enhancement variables,
+// Experiment 2).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts

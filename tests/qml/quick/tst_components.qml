@@ -476,7 +476,7 @@ Item {
             // Opens above the anchor, from its centre.
             verify(menu.y + menu.height <= anchorItem.y)
             compare(menu.checks[0], true)
-            // Pick 乙 (index 2): the tick moves at once, the signal comes 130 ms later.
+            // Pick B (index 2): the tick moves at once, the signal comes 130 ms later.
             const rows = findRows(menu.contentItem)
             compare(rows.length, 3)
             mouseClick(rows[1])
@@ -537,7 +537,7 @@ Item {
             const optionIndices=[0,1,4,5]
             for(let i=0;i<4;++i) {
                 const card=findChild(fixture,"nr-card-"+(i+1))
-                // 2026-09-29 P5: the layer cards sit inside the NR stage card, titled "NR 层 N".
+                // 2026-09-29 P5: the layer cards sit inside the NR stage card, titled "NR Layer N".
                 verify(card.title.includes("NR layer "+(i+1)))
                 compare(card.layerData.sizePolicy,0)
                 mouseClick(card,40,24)

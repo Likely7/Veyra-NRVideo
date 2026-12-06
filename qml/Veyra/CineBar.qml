@@ -1,4 +1,4 @@
-// Unified slim floating playback island shared by Fullscreen and Minimal (极简) modes.
+// Unified slim floating playback island shared by Fullscreen and Minimal modes.
 //
 // Two-tier layout when seekable (64px tall, radius 18):
 //   * Top tier (20px): full-island precision seek rail with hover ghost preview,
@@ -16,7 +16,7 @@ Rectangle {
     signal requestDialog(string key)
     signal requestFullscreen()
     signal requestLock()
-    // Windowed 极简: dragging empty space moves the main window smoothly.
+    // Windowed: dragging empty space moves the main window smoothly.
     signal requestMove()
     signal requestHide()
     signal requestPlaylist()

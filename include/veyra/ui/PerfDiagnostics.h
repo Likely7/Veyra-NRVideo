@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-// 设置 → 关于 → 性能诊断: a timed recording of the frame trace, a once-per-second
+// Settings → About → Performance Diagnostics: a timed recording of the frame trace, a once-per-second
 // system sample, the environment snapshot and the log written meanwhile. When
 // it ends, veyra_frame_analyzer.exe (next to this program) writes the report
-// and the folder is packed into Veyra诊断_<date>_<time>.zip. Nothing is sent
+// and the folder is packed into Veyra Diagnostics_<date>_<time>.zip. Nothing is sent
 // anywhere; the user decides whom to give the package to.
 #include <QHash>
 #include <QJsonArray>

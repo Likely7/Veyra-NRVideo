@@ -141,7 +141,7 @@ int main(){
     }
     {
         // logs(18): a driver listing 1..120 fps for every format. The menu keeps the common
-        // rates (59.94 and 60.00024 count as 60) and hides the rest behind 显示全部可用帧率.
+        // rates (59.94 and 60.00024 count as 60) and hides the rest behind showing all available frame rates.
         check(captureCommonFrameRate(60)&&captureCommonFrameRate(60000.0/1001)&&captureCommonFrameRate(60.00024)&&captureCommonFrameRate(29.97)
               &&captureCommonFrameRate(23.976)&&captureCommonFrameRate(143.856)&&captureCommonFrameRate(239.76)&&captureCommonFrameRate(165),"60, 59.94, 60.00024 and the 1000/1001 rates are common");
         check(!captureCommonFrameRate(59)&&!captureCommonFrameRate(61)&&!captureCommonFrameRate(75)&&!captureCommonFrameRate(1),"neighbouring and odd rates are not");

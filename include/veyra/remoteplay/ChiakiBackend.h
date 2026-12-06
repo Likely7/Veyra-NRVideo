@@ -84,7 +84,7 @@ public:
     ChiakiBackend& operator=(const ChiakiBackend&)=delete;
     // All methods except serialized controller submission must run on the session-owner thread,
     // NEVER from a Chiaki callback. This object is not a renderer or a decoder.
-    // discardMedia (PS5 手柄控制): video samples are counted and accepted without
+    // discardMedia (PS5 controller control): video samples are counted and accepted without
     // a copy, audio goes to a no-op sink, so Chiaki keeps its reference-frame
     // bookkeeping and never reports a dropped sample to the console as a
     // corrupt frame. The DualSense channel is forced on; feedback is unchanged.

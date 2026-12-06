@@ -29,7 +29,7 @@ DialogLayer {
     onOpened: {
         if (captureDialog.onboardingActive) return
         veyra.refreshCaptureDevices()
-        // The PS5 手柄控制 host list is the PS5 dialog's saved pairings.
+        // The PS5 controller host list is the PS5 dialog's saved pairings.
         if (veyra.ps5Control.available === true) veyra.ps5Load()
     }
     function onboardingTarget(key) {

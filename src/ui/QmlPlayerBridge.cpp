@@ -435,7 +435,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         if(p.contains("captureBufferMode")){const int value=p.value("captureBufferMode").toInt();if(value>=0&&value<=2){changed|=int(s.captureBuffer)!=value;s.captureBuffer=static_cast<source::CaptureBufferMode>(value);}}
         if (changed && !impl_->commit(std::move(s))) veyra::log::warn("ui-prefs", "saved global controls not accepted");
     }
-    // Presentation (低延迟队列 / 显示同步 / 输出上限) and the picture aspect.
+    // Presentation (low latency queue / display sync / output cap) and the picture aspect.
     {
         const auto saved = impl_->prefs.value(QStringLiteral("presentation")).toMap();
         auto& pr = impl_->presentation;
@@ -697,7 +697,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 // the hint is also left for the next start.
                 const QString injected = utf8Of(gfx::riskyInjections());
                 if (const QString advice = injectionAdvice(injected); !advice.isEmpty()) {
-                    text += QStringLiteral("；") + advice;
+                    text += QStringLiteral("; ") + advice;
                     QFile marker(lastFailurePath());
                     if (marker.open(QIODevice::WriteOnly)) marker.write((QStringLiteral("device\n") + injected + QStringLiteral("\n")).toUtf8());
                 }
@@ -705,7 +705,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 const bool reconnect = s.gpuFailed && !s.remotePlay && impl_->liveKind == QLatin1String("capture") &&
                     (impl_->gpuReconnectLast == std::chrono::steady_clock::time_point{} || now - impl_->gpuReconnectLast > std::chrono::minutes(10));
                 if (s.gpuFailed) veyra::log::warn("gpu-reconnect", std::format("session={} kind={} automatic={}", s.sessionId, impl_->liveKind.toStdString(), reconnect));
-                if (reconnect) { impl_->gpuReconnectSession = s.sessionId; impl_->gpuReconnectDue = {}; text += QStringLiteral("；") + tr("the capture card will be reconnected once automatically"); }
+                if (reconnect) { impl_->gpuReconnectSession = s.sessionId; impl_->gpuReconnectDue = {}; text += QStringLiteral("; ") + tr("the capture card will be reconnected once automatically"); }
                 emit notice(text, true);
                 if (!reconnect && impl_->currentPage == QLatin1String("min")) emit navigate(QStringLiteral("home"));
             }
@@ -976,7 +976,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         const QString head = kind.startsWith(QStringLiteral("crash"))
             ? tr("Veyra closed unexpectedly last time (crash in %1)").arg(kind.mid(6).trimmed())
             : tr("The GPU device was lost during the last capture");
-        emit notice(head + QStringLiteral("；") + advice, true);
+        emit notice(head + QStringLiteral("; ") + advice, true);
     });
     // Unsupported saved FG choices were repaired together with both modes
     // above, using actual provider availability rather than a brand alone.

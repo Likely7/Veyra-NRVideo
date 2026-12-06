@@ -320,7 +320,7 @@ void QmlPlayerBridge::setCompareMode(int value) {
     veyra::log::info("ui-compare", std::format("mode={} base={} split={:.3f}", value, impl_->compareBase, impl_->compareSplit));
     // Comparison shows real frames only (a generated frame has no original to set beside
     // it), so frame generation pauses while it is on. A field user left split compare on
-    // for 24 minutes and reported "补帧无效" (logs9, 2026-10-01): say so.
+    // for 24 minutes and reported "frame generation invalid" (logs9, 2026-10-01): say so.
     if (value != 0 && impl_->snapshot.running && impl_->snapshot.applied.multiplier > 1)
         emit notice(tr("Frame generation pauses in compare mode (comparison can only use real frames) and resumes automatically when it is off"), false);
     emit compareChanged();

@@ -1,4 +1,4 @@
-// Settings → 性能. Reads counters the bridge already publishes. No capture,
+// Settings → Performance. Reads counters the bridge already publishes. No capture,
 // decode, or present changes, and no GPU readback from this panel.
 import QtQuick
 import QtQuick.Layouts

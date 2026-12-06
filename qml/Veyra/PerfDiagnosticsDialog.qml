@@ -1,4 +1,4 @@
-// 设置 → 关于 → 性能诊断. veyra.perfDiagnostics records, analyses and packs;
+// Settings → About → Performance Diagnostics. veyra.perfDiagnostics records, analyzes and packs;
 // this dialog only starts it and shows what came out (PerfDiagnostics.h).
 import QtQuick
 import QtQuick.Controls

@@ -1,7 +1,7 @@
-// Colour effects, step 3 of 3, Lightroom's 效果 group:
-//   纹理 texture  - fine detail: log luminance against an 8-tap ring a few pixels wide;
-//   清晰度 clarity - midtone local contrast against the blurred block base;
-//   去朦胧 dehaze  - dark-channel haze removal (positive) or a uniform veil (negative).
+// Color effects, step 3 of 3, Lightroom's effects group:
+//   Texture texture - fine detail: log luminance against an 8-tap ring a few pixels wide;
+//   clarity clarity - midtone local contrast against the blurred block base;
+//   dehaze - dark-channel haze removal (positive) or a uniform veil (negative).
 // Detail is changed as a luminance ratio, so hue and saturation of each pixel stay;
 // the step is limited to 1.5 stops so a hard edge cannot ring into a black or
 // white halo. Values are scene-referred (1.0 = SDR white) inside the shader.
