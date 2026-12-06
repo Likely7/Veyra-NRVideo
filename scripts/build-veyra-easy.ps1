@@ -252,6 +252,15 @@ function Find-VsWithVc {
     if (-not (Test-Path -LiteralPath (Join-Path $path 'VC\Auxiliary\Build\vcvars64.bat'))) { return $null }
     return $path
 }
+# CI's windows-2022 image builds with Windows SDK 10.0.26100: the code uses its
+# 4-argument ID3D12DeviceFactory::CreateDevice, and the shaders need its DXC
+# (HLSL 2021: select()). Older SDKs such as 10.0.22621 fail to compile.
+$SdkVersion = '10.0.26100.0'
+function Find-Sdk {
+    $kit = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+    return (Test-Path -LiteralPath (Join-Path $kit "Include\$SdkVersion\um\d3d12.h")) -and
+           (Test-Path -LiteralPath (Join-Path $kit "bin\$SdkVersion\x64\dxc.exe"))
+}
 function Find-Dxc {
     $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
     if (-not (Test-Path -LiteralPath $kits)) { return $null }
@@ -291,7 +300,7 @@ $vsOverride = '--quiet --wait --norestart --nocache ' +
     '--add Microsoft.VisualStudio.Workload.VCTools ' +
     '--add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 ' +
     '--add Microsoft.VisualStudio.Component.VC.Redist.14.Latest ' +
-    '--add Microsoft.VisualStudio.Component.Windows11SDK.22621 ' +
+    '--add Microsoft.VisualStudio.Component.Windows11SDK.26100 ' +
     '--includeRecommended --addProductLang En-us'
 
 # winget only lists OpenSSL 3.6.1/3.6.2 (whose downloads the publisher has
@@ -336,8 +345,8 @@ if (-not (Test-Tool ninja))  { $needs.Add(@{ Name = 'Ninja';  Id = 'Ninja-build.
 if (-not ((Test-Tool cargo) -or (Test-Tool rustup))) { $needs.Add(@{ Name = 'Rust (rustup)'; Id = 'Rustlang.Rustup' }) }
 if (-not (Find-OpenSsl))     { $needs.Add(@{ Name = 'OpenSSL 3.x (developer files)'; Id = 'ShiningLight.OpenSSL'; Direct = $true }) }
 $vsPath = Find-VsWithVc
-if (-not $vsPath -or -not (Find-Dxc)) {
-    $needs.Add(@{ Name = 'Visual Studio 2022 Build Tools (C++ x64 + Windows SDK, ~7 GB)'; Id = 'Microsoft.VisualStudio.2022.BuildTools'; Override = $vsOverride })
+if (-not $vsPath -or -not (Find-Dxc) -or -not (Find-Sdk)) {
+    $needs.Add(@{ Name = $(if ($vsPath) { "Windows SDK $SdkVersion (added to your Visual Studio)" } else { 'Visual Studio 2022 Build Tools (C++ x64 + Windows SDK, ~7 GB)' }); Id = 'Microsoft.VisualStudio.2022.BuildTools'; Override = $vsOverride })
 }
 
 if ($needs.Count -gt 0) {
@@ -369,7 +378,7 @@ if ($needs.Count -gt 0) {
             $modifyArgs = @('modify', '--installPath', "`"$vsPath`"", '--quiet', '--norestart',
                 '--add', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
                 '--add', 'Microsoft.VisualStudio.Component.VC.Redist.14.Latest',
-                '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.22621',
+                '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.26100',
                 '--addProductLang', 'En-us')
             Add-BuildLog ">> $installer $($modifyArgs -join ' ')"
             $proc = Start-Process -FilePath $installer -ArgumentList $modifyArgs -Verb RunAs -Wait -PassThru
@@ -408,6 +417,7 @@ if (-not $OpenSslRoot) { throw 'OpenSSL developer files are still not found (exp
 $vsPath = Find-VsWithVc
 if (-not $vsPath) { throw 'Visual Studio 2022 C++ build tools are still not found.' }
 if (-not (Find-Dxc)) { throw 'dxc.exe (Windows SDK) is still not found under C:\Program Files (x86)\Windows Kits\10\bin.' }
+if (-not (Find-Sdk)) { $script:CurrentHint = "Open the Visual Studio Installer, click Modify, and under Individual components tick 'Windows 11 SDK ($SdkVersion)'. Then run again."; throw "Windows SDK $SdkVersion is still not installed." }
 $cmakeVersion = [version]((& cmake --version | Select-Object -First 1) -replace '[^0-9.]', '')
 if ($cmakeVersion -lt [version]'3.24') { throw "CMake $cmakeVersion is too old (3.24+ needed). Run: winget upgrade Kitware.CMake" }
 Say "  Visual Studio: $vsPath"
@@ -418,7 +428,7 @@ Say "  Python: $Python   CMake: $cmakeVersion   OpenSSL: $OpenSslRoot"
 # ===========================================================================
 Start-Step 2 'Loading the Visual Studio x64 build environment' 'Repair "Visual Studio Build Tools 2022" in the Visual Studio Installer (C++ build tools + Windows 11 SDK), then run again.'
 $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvars64.bat'
-$envDump = & cmd.exe /d /s /c "`"$vcvars`" >nul 2>&1 && set"
+$envDump = & cmd.exe /d /s /c "`"$vcvars`" $SdkVersion >nul 2>&1 && set"
 if ($LASTEXITCODE -ne 0) { throw 'vcvars64.bat failed' }
 foreach ($line in $envDump) {
     $i = $line.IndexOf('=')
@@ -578,6 +588,10 @@ if (Test-Path -LiteralPath $cache) {
     $home_ = [regex]::Match((Get-Content -LiteralPath $cache -Raw), '(?m)^CMAKE_HOME_DIRECTORY:INTERNAL=(.+)$').Groups[1].Value.Trim()
     if ($home_ -and ([IO.Path]::GetFullPath($home_).TrimEnd('\') -ne $RepoRoot.TrimEnd('\'))) {
         Say "  Build folder belongs to another checkout ($home_); starting a fresh one." Yellow
+        Remove-IfExists $BuildDir
+    }
+    elseif ((Test-Path -LiteralPath $cache) -and -not (Select-String -LiteralPath $cache -SimpleMatch $SdkVersion -Quiet)) {
+        Say "  Build folder was configured with another Windows SDK; starting a fresh one." Yellow
         Remove-IfExists $BuildDir
     }
 }
