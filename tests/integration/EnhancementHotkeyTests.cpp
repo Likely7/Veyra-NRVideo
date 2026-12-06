@@ -67,6 +67,12 @@ struct EnhancementHotkeyBridgeTest {
               "a key used by an upstream action (next track) is refused");
         check(!bridge.setShortcut("nrToggle", "F11") && lastNotice(notices) == QmlPlayerBridge::tr("%1 已被固定功能占用").arg("F11"),
               "a reserved key is refused");
+        bool fixedChords = true;
+        for (const auto* k : {"Ctrl+Alt+F1", "Ctrl+Alt+M", "Ctrl+Alt+Shift+S", "Ctrl+Alt+Shift+M", "Alt+Enter"})
+            fixedChords &= !bridge.setShortcut("compareToggle", QString::fromLatin1(k)) &&
+                           lastNotice(notices) == QmlPlayerBridge::tr("%1 已被固定功能占用").arg(QString::fromLatin1(k));
+        check(fixedChords && bridge.shortcuts().value("compareToggle").toString() == "Ctrl+Alt+C",
+              "the shell's fixed Ctrl+Alt chords and Alt+Enter cannot be bound");
         check(!bridge.setShortcut("nrToggle", "") && bridge.shortcuts().value("nrToggle").toString() == "Ctrl+Alt+N",
               "an empty key is refused (actions can be rebound, not unbound)");
     }
