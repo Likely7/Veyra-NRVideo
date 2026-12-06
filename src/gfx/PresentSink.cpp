@@ -18,6 +18,7 @@
 #include <mutex>
 #include <share.h>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "veyra/Log.h"
@@ -488,6 +489,113 @@ private:
     ComPtr<IDXGISwapChain> chain_;
 };
 
+// The worker owns only the synchronous DXGI call. Buffer selection, GPU
+// recording, presentation statistics and every owner-thread state change stay
+// with the engine. At most one native flip may be outstanding.
+struct PresentSink::NativeCall {
+    HRESULT result = E_PENDING;
+    int64_t beforeQpc = 0, afterQpc = 0;
+    int64_t startedHost = 0, returnedHost = 0;
+
+    static NativeCall run(IDXGISwapChain3* swapChain, UINT interval, UINT flags, DWORD testDelay) {
+        using Clock = std::chrono::steady_clock;
+        NativeCall result;
+        LARGE_INTEGER tick;
+        QueryPerformanceCounter(&tick);
+        result.beforeQpc = tick.QuadPart;
+        result.startedHost = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count() / 100;
+        if (testDelay) {
+            log::info("present-stall-test", std::format("delayMs={} host={}", testDelay, result.startedHost));
+            Sleep(testDelay);
+        }
+        result.result = swapChain->Present(interval, flags);
+        result.returnedHost = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count() / 100;
+        QueryPerformanceCounter(&tick);
+        result.afterQpc = tick.QuadPart;
+        return result;
+    }
+};
+
+class PresentSink::NativePresentWorker {
+public:
+    struct Completed {
+        NativeCall call;
+        UINT interval = 0, flags = 0;
+    };
+
+    NativePresentWorker() : completed_(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
+    ~NativePresentWorker() {
+        {
+            std::lock_guard lock(mutex_);
+            stopping_ = true;
+        }
+        ready_.notify_one();
+        if (thread_.joinable()) thread_.join();
+        if (completed_) CloseHandle(completed_);
+    }
+
+    bool start() {
+        if (!completed_) return false;
+        try {
+            thread_ = std::thread([this] { run(); });
+        } catch (const std::system_error&) {
+            return false;
+        }
+        return true;
+    }
+
+    HANDLE event() const { return completed_; }
+
+    void submit(IDXGISwapChain3* swapChain, UINT interval, UINT flags, DWORD delay) {
+        {
+            std::lock_guard lock(mutex_);
+            ResetEvent(completed_);
+            job_.emplace(Job{ComPtr<IDXGISwapChain3>(swapChain), interval, flags, delay});
+        }
+        ready_.notify_one();
+    }
+
+    std::optional<Completed> take(bool wait) {
+        if (WaitForSingleObject(completed_, wait ? INFINITE : 0) != WAIT_OBJECT_0) return {};
+        std::lock_guard lock(mutex_);
+        return std::exchange(result_, std::nullopt);
+    }
+
+private:
+    struct Job {
+        ComPtr<IDXGISwapChain3> swapChain;
+        UINT interval, flags;
+        DWORD delay;
+    };
+
+    void run() {
+        SetThreadDescription(GetCurrentThread(), L"Veyra DXGI present");
+        for (;;) {
+            std::optional<Job> job;
+            {
+                std::unique_lock lock(mutex_);
+                ready_.wait(lock, [&] { return stopping_ || job_.has_value(); });
+                if (!job_) return;
+                job = std::exchange(job_, std::nullopt);
+            }
+            auto call = NativeCall::run(job->swapChain.Get(), job->interval, job->flags, job->delay);
+            {
+                std::lock_guard lock(mutex_);
+                result_.emplace(Completed{call, job->interval, job->flags});
+                SetEvent(completed_);
+            }
+        }
+    }
+
+    HANDLE completed_ = nullptr;
+    std::mutex mutex_;
+    std::condition_variable ready_;
+    std::optional<Job> job_;
+    std::optional<Completed> result_;
+    bool stopping_ = false;
+    std::thread thread_;
+};
+
 PresentSink::PresentSink() = default;
 
 PresentSink::~PresentSink()
@@ -905,11 +1013,28 @@ ID3D12Resource* PresentSink::currentBackBuffer(uint32_t* acquiredIndex)
     return backBuffers_[index].Get();
 }
 
-bool PresentSink::present(Status& status, bool retainDisplaySlot)
+HANDLE PresentSink::deferredPresentEvent() const {
+    return deferredPending_ ? nativePresentWorker_->event() : nullptr;
+}
+
+std::optional<PresentSink::DeferredPresentResult> PresentSink::finishDeferredPresent(bool wait) {
+    if (!deferredPending_) return {};
+    const auto result = nativePresentWorker_->take(wait);
+    if (!result) return {};
+    deferredPending_ = false;
+    Status status = Status::Ok;
+    const bool presented = finishNativeCall(status, result->interval, result->flags, result->call);
+    return DeferredPresentResult{presented, result->call.startedHost, result->call.returnedHost};
+}
+
+bool PresentSink::present(Status& status, bool retainDisplaySlot, bool deferNativeFlip)
 {
     using Clock=std::chrono::steady_clock;
-    auto begin=Clock::now();
-    const auto split=[&]{const auto end=Clock::now();const double ms=std::chrono::duration<double,std::milli>(end-begin).count();begin=end;return ms;};
+    if (deferredPending_) {
+        status = Status::WindowFailure;
+        return false;
+    }
+    const auto begin=Clock::now();
     presentTiming_={};
     capacityAcquired_=false;
     xessFailed_=false;
@@ -920,27 +1045,54 @@ bool PresentSink::present(Status& status, bool retainDisplaySlot)
     const UINT flags = (desc_.tearing && !desc_.vsync && tearingSupported_) ? DXGI_PRESENT_ALLOW_TEARING : 0;
     ++attemptedPresentCount_;
     const bool beforeOk=!xess_||xess_->beforePresent();
-    presentTiming_.beforeMs=split();
+    presentTiming_.beforeMs=std::chrono::duration<double,std::milli>(Clock::now()-begin).count();
     if(!beforeOk){xessFailed_=true;status=Status::WindowFailure;return false;}
+
+    // Deterministic replay of the field stall, only when explicitly enabled.
+    const auto stallFrame = attemptedPresentCount_ == 1200 || attemptedPresentCount_ == 2400;
+    const DWORD delay = stallFrame && GetEnvironmentVariableW(L"VEYRA_TEST_PRESENT_STALL_38MS", nullptr, 0) ? 38 : 0;
+    if (deferNativeFlip && !xess_ && !deferredWorkerUnavailable_) {
+        if (!nativePresentWorker_) {
+            auto worker = std::make_unique<NativePresentWorker>();
+            if (worker->start()) {
+                nativePresentWorker_ = std::move(worker);
+                log::info("present-worker", "native DXGI flip worker active, one outstanding call");
+            } else {
+                deferredWorkerUnavailable_ = true;
+                log::warn("present-worker", "could not start native flip worker; using synchronous presentation");
+            }
+        }
+        if (nativePresentWorker_) {
+            nativePresentWorker_->submit(swapChain_.Get(), syncInterval, flags, delay);
+            deferredPending_ = true;
+            return true;
+        }
+    }
+    return finishNativeCall(status, syncInterval, flags, NativeCall::run(swapChain_.Get(), syncInterval, flags, delay));
+}
+
+bool PresentSink::finishNativeCall(Status& status, UINT syncInterval, UINT flags, const NativeCall& call) {
+    using Clock=std::chrono::steady_clock;
+    auto begin=Clock::now();
+    const auto split=[&]{const auto end=Clock::now();const double ms=std::chrono::duration<double,std::milli>(end-begin).count();begin=end;return ms;};
     // Vsync and Automatic Present(0,0) frames are shown at a vblank; a torn
     // frame has no single vblank to date it by.
     const bool trackScanout=displayLatencyEnabled_&&!xess_&&!(flags&DXGI_PRESENT_ALLOW_TEARING);
-    LARGE_INTEGER presentQpc{};QueryPerformanceCounter(&presentQpc);
-    const HRESULT hr = swapChain_->Present(syncInterval, flags);
-    presentTiming_.callMs=split();presentTiming_.result=hr;
+    const HRESULT hr=call.result;
+    presentTiming_.callMs=double(call.returnedHost-call.startedHost)/10000;
+    presentTiming_.result=hr;
     UINT presentId=0;
     if(SUCCEEDED(hr)&&trackScanout){
         if(SUCCEEDED(swapChain_->GetLastPresentCount(&presentId)))
-            pendingPresents_[pendingPresentNext_++%pendingPresents_.size()]={presentId,presentQpc.QuadPart,syncInterval==0};
+            pendingPresents_[pendingPresentNext_++%pendingPresents_.size()]={presentId,call.beforeQpc,syncInterval==0};
         // Query GetFrameStatistics AFTER Present() so synchronous DXGI stats
         // overhead never adds to capture-to-display latency.
         sampleDisplayLatency();
     }
     if(SUCCEEDED(hr)&&!xess_&&scanoutMonitor_&&scanoutMonitor_->hasLogFile()){
-        LARGE_INTEGER after{};QueryPerformanceCounter(&after);
         UINT id=presentId;
         if(!id)swapChain_->GetLastPresentCount(&id);
-        scanoutMonitor_->present(id,presentQpc.QuadPart,after.QuadPart);
+        scanoutMonitor_->present(id,call.beforeQpc,call.afterQpc);
     }
     if(presentContractDirty_||attemptedPresentCount_<=3||attemptedPresentCount_%120==0){
         log::info("present-contract",std::format("backend={} sync={} flags=0x{:X} hr=0x{:X}",xess_?"XeSS":"DXGI",syncInterval,flags,unsigned(hr)));
@@ -1349,6 +1501,9 @@ void PresentSink::resize(uint32_t width, uint32_t height)
 
 void PresentSink::shutdown()
 {
+    if (deferredPending_) finishDeferredPresent(true);
+    nativePresentWorker_.reset();
+    deferredWorkerUnavailable_ = false;
     if(latencyHandle_){CloseHandle(latencyHandle_);latencyHandle_=nullptr;}
     pacing_=false;capacityAcquired_=false;
     // Dependency order (s10, proven by the 0x87D matrix): backbuffers ->

@@ -113,7 +113,15 @@ public:
 
     // Presents the current back buffer. Returns false on device-lost class
     // failures (caller must trigger recovery).
-    bool present(Status& status, bool retainDisplaySlot = false);
+    bool present(Status& status, bool retainDisplaySlot = false, bool deferNativeFlip = false);
+    struct DeferredPresentResult {
+        bool presented = false;
+        int64_t startedHost = 0;
+        int64_t returnedHost = 0;
+    };
+    bool deferredPresentPending() const { return deferredPending_; }
+    HANDLE deferredPresentEvent() const;
+    std::optional<DeferredPresentResult> finishDeferredPresent(bool wait = false);
     struct PresentTiming {
         double beforeMs=0,callMs=0,bufferMs=0,afterMs=0;
         HRESULT result=S_OK;
@@ -221,6 +229,13 @@ public:
     // True when XeSS was requested but an injected overlay made us present natively.
 
 private:
+    struct NativeCall;
+    class NativePresentWorker;
+    bool finishNativeCall(Status&, UINT syncInterval, UINT flags, const NativeCall&);
+    std::unique_ptr<NativePresentWorker> nativePresentWorker_;
+    bool deferredPending_ = false;
+    bool deferredWorkerUnavailable_ = false;
+
     static LRESULT CALLBACK wndProcThunk(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
     bool refetchBackBuffers();
