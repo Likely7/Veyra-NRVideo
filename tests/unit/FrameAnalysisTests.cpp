@@ -11,7 +11,6 @@
 #include <iostream>
 #include <set>
 #include <sstream>
-#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -360,13 +359,10 @@ int wmain(int argc, wchar_t** argv) {
                             "healthy 60 Hz scanout reports pass with 0 drops and 59.9 1% low");
             passed &= check(ids.count("R21") == 0 && ids.count("R22") == 0 && ids.count("G0") == 1,
                             "healthy 60 Hz scanout allows G0 and suppresses R21/R22");
-            // The report text is being translated to English, so accept either wording.
-            const auto mentions = [](const std::string& text, std::initializer_list<const char*> words) {
-                for (const char* word : words) if (text.find(word) != std::string::npos) return true;
-                return false;
-            };
-            passed &= check(mentions(read(root / "scanout-healthy" / "SUMMARY.md"), {"True scanout", "真实上屏"}) &&
-                            mentions(read(root / "scanout-healthy" / "report.html"), {"True display rate", "True scanout", "真实上屏"}),
+            // SUMMARY.md is English since the English-only UI change; report.html's
+            // dashboard script still renders its tiles in Chinese.
+            passed &= check(read(root / "scanout-healthy" / "SUMMARY.md").find("True scanout") != std::string::npos &&
+                            read(root / "scanout-healthy" / "report.html").find("真实上屏帧率") != std::string::npos,
                             "SUMMARY.md and report.html render true scanout sections");
         } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
     }
