@@ -2528,7 +2528,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                 }
                 if(captureRetryAt){
-                    if(Clock::now()<*captureRetryAt){const auto idleStart=Clock::now();std::this_thread::sleep_for(std::chrono::milliseconds(20));loopTrace.excludeIdle(Clock::now()-idleStart);continue;}
+                    if(const auto now=Clock::now();now<*captureRetryAt){
+                        // Wait out the reconnect backoff in slices of at most 20 ms, but
+                        // never past the retry time, and let stop()/control calls end
+                        // the wait at once (sleep_for(20) could overshoot by a tick).
+                        const auto idleStart=now;
+                        idleWake_.waitFor(std::min<Clock::duration>(*captureRetryAt-now,std::chrono::milliseconds(20)));
+                        loopTrace.excludeIdle(Clock::now()-idleStart);continue;
+                    }
                     captureRetryAt.reset();
                     captureRetries.attemptStarted();
                     {std::lock_guard lock(mutex_);snapshot_.captureReconnectAttempts=captureRetries.attempts();}
