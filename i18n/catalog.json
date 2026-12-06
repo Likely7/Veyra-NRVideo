@@ -4453,20 +4453,6 @@
       "tr": "HLG otomatik algılama ayarı kaydedilemedi; lütfen yapılandırma dizininin yazılabilir olduğunu kontrol edin"
     },
     {
-      "zh": "HLG 自动识别（无声明时）",
-      "src": "qml/ProDisplayPanel.qml",
-      "zh-TW": "HLG 自動辨識（無宣告時）",
-      "en": "HLG Auto-Detection (When Unspecified)",
-      "ja": "HLG 自動判別（未指定時）",
-      "ko": "HLG 자동 감지(미지정 시)",
-      "es": "Detección automática de HLG (sin señalización)",
-      "fr": "Détection automatique HLG (si non signalé)",
-      "de": "Automatische HLG-Erkennung (ohne Angabe)",
-      "pt-BR": "Detecção automática de HLG (quando não sinalizado)",
-      "ru": "Автоопределение HLG (если не указано)",
-      "tr": "HLG Otomatik Algılama (Belirtilmediğinde)"
-    },
-    {
       "zh": "HUD 自动锁定",
       "src": "qml/HudProtectControl.qml",
       "zh-TW": "HUD 自動鎖定",
@@ -38754,20 +38740,6 @@
       "tr": "En yüksek kare hızı"
     },
     {
-      "zh": "有些 IPTV 的 4K 频道是 HLG，但码流里没写。打开后，这类「BT.2020 广色域 + 10 位以上」且未声明传输函数的内容按 HLG 处理。同样的组合也可能是真正的 BT.2020-10 SDR，那种片源打开后会变暗，遇到就关掉。改动后需重新打开才生效",
-      "src": "qml/ProDisplayPanel.qml",
-      "zh-TW": "有些 IPTV 的 4K 頻道是 HLG，但串流裡沒寫。開啟後，這類「BT.2020 廣色域 + 10 位元以上」且未宣告轉換函數的內容會按 HLG 處理。同樣的組合也可能是真正的 BT.2020-10 SDR，那類片源開啟後會變暗，遇到就關掉。變更後需重新開啟才生效",
-      "en": "Some 4K IPTV channels are HLG without flagging it in the stream. When enabled, unflagged BT.2020 wide-gamut 10-bit+ streams are treated as HLG. The same combination can also be genuine BT.2020-10 SDR, which will look dark with this on — turn it off if that happens. Reopen the video for changes to take effect",
-      "ja": "一部の IPTV 4K チャンネルは HLG でありながらストリームに記載がありません。オンにすると、伝達関数が未記載の「BT.2020 広色域 + 10bit 以上」の映像を HLG として処理します。同じ組み合わせの正規 BT.2020-10 SDR 映像では画面が暗くなるため、その場合はオフにしてください。変更は動画を開き直すと反映されます",
-      "ko": "일부 IPTV 4K 채널은 HLG이지만 스트림에 표시되어 있지 않습니다. 켜면 전달 함수가 미표시된 'BT.2020 광색역 + 10비트 이상' 콘텐츠를 HLG로 처리합니다. 같은 조합의 실제 BT.2020-10 SDR 영상은 이 옵션을 켜면 어두워지므로 그럴 때는 꺼 주세요. 변경 사항은 영상을 다시 열어야 적용됩니다",
-      "es": "Algunos canales 4K de IPTV son HLG pero no lo indican en el flujo. Al activarlo, el contenido con gama amplia BT.2020 + 10 bits o más sin función de transferencia declarada se trata como HLG. La misma combinación también puede ser BT.2020-10 SDR real, que se verá oscura; si ocurre, desactívalo. Reabre el vídeo para aplicar el cambio",
-      "fr": "Certaines chaînes IPTV 4K sont en HLG sans l'indiquer dans le flux. Activée, cette option traite les contenus « BT.2020 large gamut + 10 bits ou plus » sans fonction de transfert déclarée comme du HLG. Cette combinaison peut aussi correspondre à du vrai BT.2020-10 SDR, qui paraîtra sombre ; désactivez-la alors. Rouvrez la vidéo pour appliquer le changement",
-      "de": "Einige 4K-IPTV-Kanäle sind HLG, ohne dies im Stream anzugeben. Wenn aktiviert, werden nicht signalisierte Inhalte mit BT.2020-Farbraum + mindestens 10 Bit als HLG behandelt. Dieselbe Kombination kann auch echtes BT.2020-10 SDR sein, das dann zu dunkel wirkt — schalten Sie die Option in diesem Fall aus. Änderungen gelten erst nach erneutem Öffnen",
-      "pt-BR": "Alguns canais 4K de IPTV são HLG, mas não sinalizam isso no fluxo. Ao ativar, conteúdos com ampla gama BT.2020 + 10 bits ou mais sem função de transferência declarada são tratados como HLG. A mesma combinação também pode ser BT.2020-10 SDR real, que ficará escuro; se ocorrer, desative. Reabra o vídeo para aplicar a alteração",
-      "ru": "Некоторые 4K-каналы IPTV используют HLG без указания в потоке. При включении контент с широким охватом BT.2020 + 10 бит и выше без объявленной передаточной функции обрабатывается как HLG. Такое же сочетание бывает у настоящего BT.2020-10 SDR — тогда картинка станет темнее, и опцию нужно выключить. Изменение вступит в силу после повторного открытия видео",
-      "tr": "Bazı 4K IPTV kanalları HLG'dir ancak akışta bunu belirtmez. Açıldığında, aktarım işlevi belirtilmemiş 'BT.2020 geniş renk gamı + 10 bit ve üzeri' içerikler HLG olarak işlenir. Aynı birleşim gerçek BT.2020-10 SDR de olabilir; bu durumda görüntü kararır, böyle bir kaynakta kapatın. Değişikliğin etkili olması için videoyu yeniden açın"
-    },
-    {
       "zh": "有效目标 %1 fps",
       "src": "src/ui/bridge/Status.cpp",
       "zh-TW": "有效目標 %1 fps",
@@ -66920,6 +66892,48 @@
       "pt-BR": "; ver o log para mais detalhes",
       "ru": "; см. журнал для деталей",
       "tr": "; ayrıntılar için günlüğe bakın"
+    },
+    {
+      "zh": "HLG 自动识别",
+      "src": "qml/ProDisplayPanel.qml",
+      "zh-TW": "HLG 自動辨識",
+      "en": "HLG auto-detect",
+      "ja": "HLG 自動検出",
+      "ko": "HLG 자동 감지",
+      "es": "Detección automática HLG",
+      "fr": "Détection auto HLG",
+      "de": "HLG-Erkennung",
+      "pt-BR": "Detecção automática HLG",
+      "ru": "Автоопределение HLG",
+      "tr": "HLG otomatik algılama"
+    },
+    {
+      "zh": "扩展",
+      "src": "qml/ProDisplayPanel.qml",
+      "zh-TW": "擴充",
+      "en": "Extended",
+      "ja": "拡張",
+      "ko": "확장",
+      "es": "Extendido",
+      "fr": "Étendu",
+      "de": "Erweitert",
+      "pt-BR": "Estendido",
+      "ru": "Расширенный",
+      "tr": "Genişletilmiş"
+    },
+    {
+      "zh": "有些 IPTV 4K 频道是 HLG 却未在码流声明。「打开」按 HLG 处理 10 位以上的无声明流，SDR 片源会变暗，关掉即可；「扩展」再接受运营商转码的 8 位流（画面发白那种），暗部可能有色带。改后需重开片源。",
+      "src": "qml/ProDisplayPanel.qml",
+      "zh-TW": "有些 IPTV 4K 頻道是 HLG，卻未在碼流宣告。「開啟」將 10 位元以上且未宣告的串流視為 HLG；SDR 片源會變暗，關掉即可。「擴充」另外接受電信業者轉碼的 8 位元串流（畫面發白那種），暗部可能有色帶。變更後需重新開啟片源。",
+      "en": "Some IPTV 4K channels carry HLG without declaring it. 打开 treats undeclared 10-bit-and-above streams as HLG; SDR sources will darken, turn it off if so. 扩展 also accepts 8-bit carrier transcodes (the washed-out ones); shadows may band slightly. Reopen the source after changing.",
+      "ja": "一部の IPTV 4K チャンネルは HLG を伝送しながら宣言しません。「オン」は宣言のない 10 ビット以上のストリームを HLG として扱います。SDR ソースは暗くなるので、その場合はオフにしてください。「拡張」は事業者がトランスコードした 8 ビット（白っぽくなる）ストリームも受け付けます。暗部にバンディングが出る場合があります。変更後はソースを開き直してください。",
+      "ko": "일부 IPTV 4K 채널은 HLG를 전송하면서 선언하지 않습니다. \"켜기\"는 선언되지 않은 10비트 이상 스트림을 HLG로 처리합니다. SDR 소스는 어두워지니 그런 경우 끄면 됩니다. \"확장\"은 사업자가 트랜스코딩한 8비트(화면이 창백한) 스트림도 허용합니다. 암부에 밴딩이 생길 수 있습니다. 변경 후 소스를 다시 열어야 합니다.",
+      "es": "Algunos canales IPTV 4K transportan HLG sin declararlo. 打开 trata como HLG las corrientes no declaradas de 10 bits o más; las fuentes SDR se oscurecerán, desactívelo en ese caso. 扩展 acepta además transcodificaciones de 8 bits de los operadores (las que se ven lavadas); pueden aparecer bandas en las sombras. Reabra la fuente tras el cambio.",
+      "fr": "Certaines chaînes IPTV 4K transportent le HLG sans le déclarer. 打开 traite les flux non déclarés en 10 bits et plus comme du HLG ; les sources SDR s'assombriront, désactivez alors l'option. 扩展 accepte aussi les transcodages 8 bits des opérateurs (ceux qui paraissent lavés) ; des bandes peuvent apparaître dans les ombres. Rouvrez la source après modification.",
+      "de": "Einige IPTV-4K-Kanäle übertragen HLG, ohne es zu deklarieren. 打开 behandelt nicht deklarierte Streams ab 10 Bit als HLG; SDR-Quellen werden dunkler, schalten Sie es dann aus. 扩展 akzeptiert zusätzlich 8-Bit-Transcodierungen der Anbieter (die verwaschen aussehen); in den Schatten kann Banding auftreten. Öffnen Sie die Quelle nach der Änderung erneut.",
+      "pt-BR": "Alguns canais IPTV 4K transportam HLG sem declará-lo. 打开 trata fluxos não declarados de 10 bits ou mais como HLG; fontes SDR ficarão escuras, desative nesse caso. 扩展 também aceita transcodificações de 8 bits das operadoras (as que ficam esbranquiçadas); pode haver banding nas sombras. Reabra a fonte após alterar.",
+      "ru": "Некоторые IPTV-каналы 4K передают HLG без объявления. 打开 считает необъявленные потоки от 10 бит HLG; источники SDR потемнеют — в этом случае отключите. 扩展 также принимает 8-битные перекодировки операторов (с «белёсым» изображением); возможны полосы в тенях. После изменения откройте источник заново.",
+      "tr": "Bazı IPTV 4K kanalları HLG'yi bildirmeden taşır. 打开, bildirilmemiş 10 bit ve üzeri akışları HLG olarak işler; SDR kaynaklar koyulaşır, böyleyse kapatın. 扩展 ayrıca operatörlerin 8 bit transcode'larını (soluk görünenler) da kabul eder; gölgelerde bantlaşma olabilir. Değiştirdikten sonra kaynağı yeniden açın."
     }
   ]
 }
