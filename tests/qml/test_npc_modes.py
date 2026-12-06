@@ -20,7 +20,7 @@ class Bridge(QObject):
     preferencesChanged=Signal()
     def __init__(self):
         super().__init__()
-        self.mode=0
+        self.mode=1
         self.selected=[]
     @Property(int, notify=preferencesChanged)
     def gameSubNpcMode(self): return self.mode
@@ -76,14 +76,16 @@ Window {
         pos=label.mapToScene(QPointF(label.width()/2,label.height()/2))
         QTest.mouseClick(win,Qt.LeftButton,Qt.NoModifier,QPoint(round(pos.x()),round(pos.y())))
         QTest.qWait(80)
-    check('default_precision',bridge.mode==0 and seg.property('current')=='0')
-    click('标准补全')
-    check('pointer_selects_completion',bridge.mode==1 and seg.property('current')=='1')
-    check('completion_explanation','短回应' in row.property('hint'))
-    win.grabWindow().save(str(args.out_dir/'completion.png'))
+    check('default_standard',bridge.mode==1 and seg.property('current')=='1')
+    check('standard_explanation','简短回应' in row.property('hint'))
+    win.grabWindow().save(str(args.out_dir/'standard.png'))
     click('低误报')
     check('pointer_selects_precision',bridge.mode==0 and seg.property('current')=='0')
-    check('precision_explanation','连续补全' in row.property('hint'))
+    check('precision_explanation','更谨慎' in row.property('hint'))
+    click('标准')
+    check('pointer_selects_standard',bridge.mode==1 and seg.property('current')=='1')
+    bridge.gameSubNpcMode=0
+    QTest.qWait(80)
     bridge.gameSubNpcMode=1
     QTest.qWait(80)
     check('external_change_updates_selection',seg.property('current')=='1')
@@ -91,7 +93,7 @@ Window {
     QTest.qWait(80)
     check('narrow_layout_keeps_control_inside',seg.mapToScene(QPointF(0,0)).x()>=0
           and seg.mapToScene(QPointF(seg.width(),0)).x()<=win.width())
-    win.grabWindow().save(str(args.out_dir/'completion-narrow.png'))
+    win.grabWindow().save(str(args.out_dir/'standard-narrow.png'))
     bridge.gameSubNpcMode=0
     win.setWidth(760)
     QTest.qWait(80)

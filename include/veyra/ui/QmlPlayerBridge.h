@@ -140,6 +140,7 @@ class QmlPlayerBridge : public QObject {
     // list here could drift from what the package actually contains.
     Q_PROPERTY(QVariantList componentList READ componentList NOTIFY componentListChanged)
     Q_PROPERTY(QObject* updates READ updates CONSTANT)
+    Q_PROPERTY(QObject* gameSubUpdates READ gameSubUpdates CONSTANT)
     // 设置 → 关于 → 性能诊断 (PerfDiagnostics.h).
     Q_PROPERTY(QObject* perfDiagnostics READ perfDiagnostics CONSTANT)
 
@@ -1069,6 +1070,7 @@ public:
     // youtube, kofi) in the browser. The addresses live here; any other id does nothing.
     Q_INVOKABLE bool openSponsorLink(const QString& id);
     QObject* updates() const;
+    QObject* gameSubUpdates() const { return gameSubUpdates_; }
     QObject* perfDiagnostics() const;
     // The same object for main(): command-line automation and exit handling.
     PerfDiagnostics* diagnosticsSession() const { return perfDiagnostics_; }
@@ -1968,6 +1970,7 @@ private:
     LiveTranslation* liveTranslation_ = nullptr;
     GameSubController* gameSub_ = nullptr;
     QObject* updates_ = nullptr;
+    QObject* gameSubUpdates_ = nullptr;
     PerfDiagnostics* perfDiagnostics_ = nullptr;
     void createPerfDiagnostics();
 };

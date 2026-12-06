@@ -2,6 +2,7 @@
 #include "QmlPlayerBridge_p.h"
 #include "LiveTranslation.h"
 #include "GameSubController.h"
+#include "GameSubUpdates.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/MicrophoneCapture.h"
 #include "veyra/ui/NvidiaVrrProfileController.h"
@@ -67,6 +68,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         });
     }
     liveTranslation_ = new LiveTranslation(QString::fromStdWString(impl_->dataDir.wstring()), this);
+    auto* gameSubUpdates = new GameSubUpdates(this);
+    gameSubUpdates_ = gameSubUpdates;
+    connect(gameSubUpdates, &GameSubUpdates::notice, this, &QmlPlayerBridge::notice);
     gameSub_ = new GameSubController(this);
     connect(gameSub_, &GameSubController::changed, this, [this] {
         drawSubtitleOverlay();

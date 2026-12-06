@@ -1242,7 +1242,7 @@ Window {
         && !root.fullLocked && !root.ps5InputLocked && !veyra.moonlightCaptured
     function toggleNpcMode() {
         veyra.gameSubNpcMode = veyra.gameSubNpcMode === 1 ? 0 : 1
-        toast.show(qsTr("路人字幕匹配") + " · " + (veyra.gameSubNpcMode === 1 ? qsTr("标准补全") : qsTr("低误报")), false)
+        toast.show(qsTr("路人字幕匹配") + " · " + (veyra.gameSubNpcMode === 1 ? qsTr("标准") : qsTr("低误报")), false)
     }
     function toggleGameSub() {
         veyra.gameSubEnabled = !veyra.gameSubEnabled
@@ -1776,6 +1776,7 @@ Window {
     }
     Component.onCompleted: {
         veyra.updates.startAutomaticCheck()
+        veyra.gameSubUpdates.automaticCheck()
         applyStartupSize()
         // Open on the configured page: the user's saved preference, or the
         // override a test passes on the command line.

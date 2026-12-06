@@ -12,8 +12,9 @@ inline std::filesystem::path gameSubRoot(const std::filesystem::path& playerDire
 }
 
 inline std::filesystem::path findGameSubHud(const std::filesystem::path& root) {
-    const auto file = root / L"ui" / L"Hud.qml";
     std::error_code error;
+    if (std::filesystem::exists(root / L".updates" / L"transaction.json", error)) return {};
+    const auto file = root / L"ui" / L"Hud.qml";
     return std::filesystem::is_regular_file(file, error) ? file : std::filesystem::path{};
 }
 

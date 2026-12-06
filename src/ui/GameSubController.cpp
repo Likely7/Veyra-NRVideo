@@ -168,6 +168,8 @@ struct GameSubController::Impl {
         const bool multiResource = !resources.isEmpty();
         const auto config = root.absoluteFilePath(QStringLiteral("engine.json"));
         QStringList missing;
+        if (QFileInfo::exists(root.filePath(QStringLiteral(".updates/transaction.json"))))
+            missing << q.tr("GameSub 更新尚未恢复，请重启 Veyra");
         if (!QFileInfo(python).isFile())
             missing << q.tr("缺少字幕运行时（GameSub/runtime/python.exe）");
         if (!multiResource && database.isEmpty())
@@ -719,7 +721,7 @@ struct GameSubController::Impl {
     bool appearancePending = false;  // Browser presentation changes do not invalidate pending matches.
     GameSubAppearance appearance;
     int offsetMs = 0;
-    int npcMode = 0;
+    int npcMode = 1;
     quint64 npcModeRevision = 0;
     quint64 sessionId = 0, epoch = 1;
     qint64 expiresUs = 0, startedAtMs = 0, startupMs = -1, stopAtMs = 0, lastCreditAtMs = 0;

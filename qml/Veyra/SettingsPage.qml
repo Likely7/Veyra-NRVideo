@@ -1014,6 +1014,42 @@ VPage {
                             }
                         }
                     }
+                    VEyebrow { text: qsTr("独立更新"); Layout.topMargin: 4 }
+                    VGroup {
+                        visible: veyra.gameSubUpdates.available
+                        VRow {
+                            label: qsTr("本地化增强插件")
+                            hint: veyra.gameSubUpdates.pending ? qsTr("更新已下载，下次启动生效")
+                                : veyra.gameSubUpdates.plugin > 0 ? qsTr("有可用更新")
+                                : qsTr("与 Veyra 主程序分开更新")
+                            VButton {
+                                text: veyra.gameSubUpdates.busy ? qsTr("处理中…")
+                                    : veyra.gameSubUpdates.plugin > 0 ? qsTr("下载更新") : qsTr("检查更新")
+                                enabled: !veyra.gameSubUpdates.busy && !veyra.gameSubUpdates.pending
+                                onClicked: veyra.gameSubUpdates.plugin > 0 ? veyra.gameSubUpdates.download()
+                                    : veyra.gameSubUpdates.check(true)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("更新源")
+                            hint: qsTr("可修改下载地址及备用顺序")
+                            VButton {
+                                text: qsTr("编辑配置")
+                                enabled: !veyra.gameSubUpdates.busy
+                                onClicked: veyra.gameSubUpdates.editSources()
+                            }
+                        }
+                        VRow {
+                            visible: (veyra.gameSubUpdates.database.version || "").length > 0
+                            label: qsTr("字幕数据库有更新")
+                            hint: veyra.gameSubUpdates.database.notes || ""
+                            VButton {
+                                visible: (veyra.gameSubUpdates.database.url || "").length > 0
+                                text: qsTr("查看下载")
+                                onClicked: veyra.gameSubUpdates.openDatabase()
+                            }
+                        }
+                    }
                     VEyebrow { text: qsTr("电台与播客"); Layout.topMargin: 4 }
                     VGroup {
                         objectName: "gamesub-radio-group"
