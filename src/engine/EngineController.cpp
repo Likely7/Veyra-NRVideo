@@ -3271,7 +3271,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto resizeRequested=options.snapshot();
                     std::wstring resizeSafetyWarning;
                     guardPreviewDeblur(options,gd,resizeSafetyWarning);
-                    const auto resizeSourceColor=networkHdrChanged?pkt.colorInfo:activeSource->info().color;
+                    const auto resizeSourceColor=activeSource->info().color;
                     gd.hdrInput=!isImage&&resizeSourceColor.isHdrPath();gd.hdrOutput=options.settings.useHdrPreview(gd.hdrInput,displayHdrActive());
                     const unsigned resizeMastering=hdrMetadataNits(resizeSourceColor.hdrMasteringPeakNits);
                     const unsigned resizeCll=hdrMetadataNits(resizeSourceColor.hdrMaxCllNits);
@@ -3284,11 +3284,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                     // Window capture publishes the same geometry used to rebuild
                     // the graph, rather than retaining its opening DAR.
-                    if(isScreen||nativeCapture||networkHdrChanged){
+                    if(isScreen||nativeCapture){
                         std::lock_guard lock(mutex_);snapshot_.sourceWidth=width;snapshot_.sourceHeight=height;snapshot_.sourceHdr=gd.hdrInput;snapshot_.sourceMasteringPeakNits=resizeMastering;snapshot_.sourceMaxCllNits=resizeCll;snapshot_.sourceMaxFallNits=resizeFall;snapshot_.sourceDisplayAspect=activeSource->info().displayAspect;
                     }
                     if(!presenter->prepareGraphChange()){status(L"Could not drain presentation for the input size change.",true);break;}
-                    graph->shutdown();recentGraphCache.evict(networkHdrChanged?"source-color":"source-resize");
+                    graph->shutdown();recentGraphCache.evict("source-resize");
                     graph=std::make_unique<pipeline::EnhanceGraph>(ctx,ring,captureStarting?nullptr:&coreCache);graphBytes=0;out={};hasOutput=false;
                     deferredAmdObject=!prepareAmdObject(gd);
                     {
@@ -3301,9 +3301,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         snapshot_.desired=desired_;snapshot_.rejectedRevision=resizeRequested.revision;
                         snapshot_.backendWarning=resizeSafetyWarning;
                     }
-                    if(networkHdrChanged)log::info("display-color",std::format("network color change frame={} transfer={} hdrInput={} hdrOutput={}",
-                        pkt.sequence,int(resizeSourceColor.transfer),gd.hdrInput,gd.hdrOutput));
-                    reset=true;pendingResetCause=networkHdrChanged?pipeline::ResetReason::SourceSwitch:pipeline::ResetReason::Resize;
+                    reset=true;pendingResetCause=pipeline::ResetReason::Resize;
                 }
                 if(captureStarting&&rawFirstPresent&&!paused_){
                     EnhancementSettings target;
