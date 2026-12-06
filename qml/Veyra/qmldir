@@ -11,6 +11,7 @@ PlaybackRateDialog 1.0 PlaybackRateDialog.qml
 PerfDiagnosticsDialog 1.0 PerfDiagnosticsDialog.qml
 LiveDiagnosticsPanel 1.0 LiveDiagnosticsPanel.qml
 ForkNotice 1.0 ForkNotice.qml
+VersionComparePanel 1.0 VersionComparePanel.qml
 singleton Theme 1.0 Theme.qml
 VAccordion 1.0 VAccordion.qml
 VSubGroup 1.0 VSubGroup.qml

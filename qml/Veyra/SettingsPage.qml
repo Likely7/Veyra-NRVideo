@@ -32,7 +32,7 @@ VPage {
         // render(true): 480 ms, i*40 ms, y 12).
         Qt.callLater(() => stagger(sectionColumns[section] || null))
     }
-    readonly property var sectionColumns: ({ look: secLook, window: secWindow, play: secPlay, record: secRecord, sub: secSub, audio: secAudio, perf: secPerf, compat: secCompat, ps5: secPs5, xbox: secXbox, keys: secKeys, comp: secComp, about: secAbout, sponsor: secSponsor })
+    readonly property var sectionColumns: ({ look: secLook, window: secWindow, play: secPlay, record: secRecord, sub: secSub, audio: secAudio, perf: secPerf, compare: secCompare, compat: secCompat, ps5: secPs5, xbox: secXbox, keys: secKeys, comp: secComp, about: secAbout, sponsor: secSponsor })
     readonly property var portableUpdate: veyra.updates.portable
     Component { id: staggerComp; VRise.Stagger {} }
     function stagger(col) {
@@ -51,6 +51,7 @@ VPage {
         { id: "window", label: qsTr("Startup & window"), icon: "appwin" },
         { id: "play",   label: qsTr("Playback & Decoding"), icon: "play" },
         { id: "perf",   label: qsTr("Performance & Diagnostics"), icon: "gauge" },
+        { id: "compare", label: qsTr("Compare with original"), icon: "split" },
         { id: "compat", label: qsTr("Compatible"), icon: "monitor" },
         { id: "keys",  label: qsTr("Shortcuts"), icon: "zap" },
         { id: "comp",  label: qsTr("Components and licenses"), icon: "box" },
@@ -1051,6 +1052,16 @@ VPage {
                                 onClicked: root.requestPage("perf-diagnostics")
                             }
                         }
+                        VRow {
+                            objectName: "set-perf-compare-original"
+                            label: qsTr("Compare with original Veyra")
+                            hint: qsTr("Measure the original install and this build on the same picture and see latency, CPU and GPU side by side")
+                            VButton {
+                                objectName: "set-perf-compare-original-open"
+                                text: qsTr("Open…")
+                                onClicked: root.section = "compare"
+                            }
+                        }
                     }
                     VGroup {
                         VRow {
@@ -1158,6 +1169,14 @@ VPage {
                             }
                         }
                     }
+                }
+
+                // --- Compare with original (VersionComparePanel.qml) ---
+                VersionComparePanel {
+                    id: secCompare
+                    Layout.fillWidth: true
+                    visible: root.section === "compare"
+                    compare: typeof vyCompare !== "undefined" ? vyCompare : null
                 }
 
                 // --- 兼容 ---
