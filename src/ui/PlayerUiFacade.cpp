@@ -129,6 +129,11 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
             snapshot.rejectedRevision, unsigned(recoveredLab.enabledModels)));
     }
     if(pendingNrRevision_&&snapshot.rejectedRevision==pendingNrRevision_&&pending_.nrRuntime==requestedNrRuntime_) {
+        pending_.nr=snapshot.desired.nr;
+        if(pending_.nrLayerCount==snapshot.desired.nrLayerCount){
+            for(uint32_t i=0;i<pending_.nrLayerCount&&i<pending_.nrLayers.size();++i)
+                pending_.nrLayers[i].enabled=snapshot.desired.nrLayers[i].enabled;
+        }
         pending_.nrRuntime=snapshot.desired.nrRuntime;pendingNrRevision_=0;
         for(uint32_t i=0;i<pending_.nrLayerCount&&i<pending_.nrLayers.size();++i)
             pending_.nrLayers[i].runtime=pending_.nrRuntime;
@@ -185,6 +190,7 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
     }
     // A source open can assign a fresh revision to a saved SR choice. Wait
     // for the safe tier to be applied and leave any newer request alone.
+    if(pendingSrRevision_&&snapshot.rejectedRevision==pendingSrRevision_)pending_.sr=snapshot.desired.sr;
     if (pendingSrRevision_ && snapshot.rejectedRevision >= pendingSrRevision_ &&
         snapshot.applied.revision >= snapshot.rejectedRevision &&
         snapshot.applied.revision == snapshot.desired.revision && !snapshot.applying &&

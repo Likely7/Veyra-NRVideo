@@ -148,11 +148,13 @@ public:
     double displayRefreshHz();
     // Variable refresh state of that monitor (NVIDIA only), read with it.
     gfx::VrrState displayVrr()const{return vrr_;}
-    // The 可变刷新 rule: the switch is on, Automatic is selected and VRR is
-    // possible on the monitor, so Automatic presents like explicit Vsync.
-    // vrrSync() is what the last configurePresentation applied.
-    static bool vrrSyncWanted(const PresentationSettings& requested,const gfx::VrrState& vrr){
-        return requested.variableRefresh&&requested.display==DisplaySync::Automatic&&gfx::vrrPresentationAvailable(vrr)&&gfx::vrrLevel(vrr)>=3;
+    // The driver can already be running G-SYNC without an in-app request.
+    // Preserve application-generated frames in the one-deep VRR flip queue.
+    static bool vrrSyncWanted(const PresentationSettings& requested,const gfx::VrrState& vrr,bool appFg){
+        if(requested.display!=DisplaySync::Automatic)return false;
+        const bool driverGsync=appFg&&!vrr.amd&&vrr.known&&(vrr.inVrrMode||vrr.enabled);
+        const bool requestedVrr=requested.variableRefresh&&gfx::vrrPresentationAvailable(vrr)&&gfx::vrrLevel(vrr)>=3;
+        return driverGsync||requestedVrr;
     }
     bool vrrSync()const{return vrrSync_;}
     TearingHint tearingHint()const { return tearingHint_; }
@@ -357,7 +359,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> vrrConfirmAt_;
     void startDisplayState();
     void applyDisplayState(const DisplayState&);
-    bool currentVrrActive()const{return (!vrr_.amd&&vrrSync_)||vrr_.enabled||vrr_.inVrrMode;}
+    bool currentVrrActive()const{return vrr_.enabled||vrr_.inVrrMode;}
     uint32_t xessInputId_=0;
     struct XessWork {pipeline::FrameIdentity identity{};uint32_t id=0;};
     std::array<XessWork,4> xessWork_{};

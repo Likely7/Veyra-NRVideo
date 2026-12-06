@@ -2323,21 +2323,24 @@ int main(){
                   "ScanoutTelemetryTracker DF 12-02 repeat+drop oscillation pulls true scanout 1% low down to 30.0 fps");
         }
 
-        // 4. VRR mode: exact SyncRefresh==PresentRefresh feeds low1Fps; delayed poll breaks
-        //    continuity without fabricating bogus intervals or wiping history.
+        // 4. VRR sync timestamps can be earlier than the submitted flips.
+        //    Displayed IDs still provide a 200 ms low from their observations.
         {
             ScanoutTelemetryTracker tracker(kQpcFreq);
             constexpr double kPeriod75 = kQpcFreq / 75.0;
             int64_t qpc = 40000000;
             uint32_t p = 1, r = 1;
             for (int i = 0; i < 200; ++i) {
-                tracker.observe(makeSample(p, r, r, qpc, kPeriod75, true));
+                auto sample=makeSample(p, r, r, qpc-(i%2?90000:1000), kPeriod75, true);
+                sample.observedQpc=qpc;
+                tracker.observe(sample);
                 ++p; ++r;
                 qpc += int64_t(std::llround(kPeriod75));
             }
             const auto beforeDelayed = tracker.snapshot(qpc, true, 2);
-            check(beforeDelayed.supported && beforeDelayed.low1Fps && std::abs(*beforeDelayed.low1Fps - 75.0) < 1.0,
-                  "ScanoutTelemetryTracker VRR exact sync polls report accurate 75 fps 1% low");
+            check(beforeDelayed.supported && !beforeDelayed.low1Fps &&
+                      beforeDelayed.displayLow1Fps && std::abs(*beforeDelayed.displayLow1Fps - 75.0) < 1.0,
+                  "VRR reports the displayed-ID rate without dating a flip from the driver sync clock");
 
             // Inject delayed polls (syncRefresh > presentRefresh) across a 40 ms gap: must NOT fabricate a 25 fps spike.
             for (int i = 0; i < 4; ++i) {
@@ -2350,11 +2353,14 @@ int main(){
             for (int i = 0; i < 50; ++i) {
                 ++p; ++r;
                 qpc += int64_t(std::llround(kPeriod75));
-                tracker.observe(makeSample(p, r, r, qpc, kPeriod75, true));
+                auto sample=makeSample(p, r, r, qpc, kPeriod75, true);
+                sample.observedQpc=qpc;
+                tracker.observe(sample);
             }
             const auto afterDelayed = tracker.snapshot(qpc, true, 2);
-            check(afterDelayed.supported && afterDelayed.low1Fps && std::abs(*afterDelayed.low1Fps - 75.0) < 1.0,
-                  "ScanoutTelemetryTracker VRR delayed polls break continuity without fabricating 25 fps spikes or wiping history");
+            check(afterDelayed.supported && !afterDelayed.low1Fps && afterDelayed.displayLow1Fps &&
+                      std::abs(*afterDelayed.displayLow1Fps - 75.0) < 1.0,
+                  "VRR delayed polls break continuity without fabricating 25 fps spikes or wiping history");
         }
 
         // 5. observeDisjoint() and > 2 s idle gap avoid fabricating bogus intervals.

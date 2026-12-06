@@ -432,11 +432,13 @@ private:
             } else if (stats.SyncQPCTime.QuadPart) {
                 const double periodQpc = periodQpc_.load(std::memory_order_relaxed);
                 const bool vrrActive = vrrActive_.load(std::memory_order_relaxed);
+                LARGE_INTEGER polled{};
+                if(vrrActive||fileMode)QueryPerformanceCounter(&polled);
                 {
                     std::lock_guard lock(mutex_);
                     tracker_.observe({stats.PresentCount, stats.PresentRefreshCount,
                                       stats.SyncRefreshCount, stats.SyncQPCTime.QuadPart,
-                                      periodQpc, vrrActive});
+                                      periodQpc, vrrActive, polled.QuadPart});
                 }
                 if (fileMode && stats.PresentCount != lastLoggedPresent) {
                     lastLoggedPresent = stats.PresentCount;
@@ -445,8 +447,6 @@ private:
                 }
                 if (fileMode && stats.SyncRefreshCount != lastLoggedRefresh) {
                     lastLoggedRefresh = stats.SyncRefreshCount;
-                    LARGE_INTEGER polled{};
-                    QueryPerformanceCounter(&polled);
                     enqueueLog({'O', stats.PresentCount, stats.PresentRefreshCount, stats.SyncRefreshCount,
                                 stats.SyncQPCTime.QuadPart, polled.QuadPart});
                 }
@@ -1076,7 +1076,7 @@ void PresentSink::sampleDisplayLatency(){
     const UINT previous=lastDisplayedPresent_;
     lastDisplayedPresent_=stats.PresentCount;
     const double period=refreshQpc_>0?refreshQpc_:displayRefreshHz_>=1?frequency/displayRefreshHz_:0;
-    const bool scanoutDated=period>0&&stats.SyncRefreshCount>=stats.PresentRefreshCount&&stats.SyncRefreshCount-stats.PresentRefreshCount<=16;
+    const bool scanoutDated=!vrrActive_&&period>0&&stats.SyncRefreshCount>=stats.PresentRefreshCount&&stats.SyncRefreshCount-stats.PresentRefreshCount<=16;
     const double scanout=scanoutDated
         ?double(stats.SyncQPCTime.QuadPart)-double(stats.SyncRefreshCount-stats.PresentRefreshCount)*period
         :double(stats.SyncQPCTime.QuadPart);

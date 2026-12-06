@@ -14,6 +14,7 @@ struct ScanoutSampleInput {
     int64_t syncQpc = 0;
     double periodQpc = 0.0;
     bool vrrActive = false;
+    int64_t observedQpc = 0;
 };
 
 struct ScanoutTelemetry {
@@ -75,20 +76,27 @@ public:
             return;
         }
 
-        const bool exactSync = (s.syncRefreshCount == s.presentRefreshCount);
+        // In VRR the driver sync timestamp can predate the present being
+        // reported. Use the first observation of the displayed ID for rate
+        // and 200 ms windows. It does not give a per-frame scanout timestamp.
+        const bool observedVrr = s.vrrActive && s.observedQpc > 0;
+        const bool exactSync = !s.vrrActive && s.syncRefreshCount == s.presentRefreshCount;
         const bool canBackdate = !s.vrrActive && s.periodQpc > 0.0 &&
             s.syncRefreshCount > s.presentRefreshCount &&
             (s.syncRefreshCount - s.presentRefreshCount) <= 16u;
-        const bool dated = exactSync || canBackdate;
-        const int64_t scanoutQpc = exactSync
+        const bool dated = exactSync || canBackdate || observedVrr;
+        const int64_t scanoutQpc = observedVrr ? s.observedQpc : exactSync
             ? s.syncQpc
             : (canBackdate
                 ? s.syncQpc - int64_t(std::llround(double(s.syncRefreshCount - s.presentRefreshCount) * s.periodQpc))
                 : s.syncQpc);
         const int64_t scanout100ns = qpcTo100ns(scanoutQpc);
 
-        if (!hasLast_ || s.presentCount < lastPresentCount_ || s.presentRefreshCount < lastPresentRefresh_) {
+        if (!hasLast_ || s.vrrActive != lastVrr_ ||
+            s.presentCount < lastPresentCount_ || s.presentRefreshCount < lastPresentRefresh_) {
             hasLast_ = true;
+            if(s.vrrActive != lastVrr_)pace_.reset();
+            lastVrr_ = s.vrrActive;
             lastPresentCount_ = s.presentCount;
             lastPresentRefresh_ = s.presentRefreshCount;
             lastSyncRefreshForPrev_ = (std::max)(s.presentRefreshCount, s.syncRefreshCount);
@@ -163,7 +171,7 @@ public:
         const int64_t now100ns = nowQpc > 0 ? qpcTo100ns(nowQpc) : lastScanout100ns_;
         t.supported = true;
         t.fps = rate_.rate(now100ns);
-        t.low1Fps = pace_.lowFpsAvg(now100ns);
+        if (!lastVrr_) t.low1Fps = pace_.lowFpsAvg(now100ns);
         t.displayLow1Fps = pace_.lowFpsTimeWindowAvg(now100ns);
         return t;
     }
@@ -176,6 +184,7 @@ private:
     double qpcFreq_ = 10000000.0;
     int64_t epochQpc_ = 0;
     bool hasLast_ = false;
+    bool lastVrr_ = false;
     uint32_t lastPresentCount_ = 0;
     uint32_t lastPresentRefresh_ = 0;
     uint32_t lastSyncRefreshForPrev_ = 0;

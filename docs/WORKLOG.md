@@ -1,5 +1,19 @@
 # 当前工作日志
 
+## 2026-12-05 G-SYNC 送显与实时切效果
+
+继续在 `codex/vfg-pacing-recovery-20261205` 的 `3a37b38d` 之后施工。NVIDIA 驱动确认可变刷新已开启时，显示同步「自动」下的应用内补帧使用单帧深度的有序翻转。实时采集以源时钟为基准，并限制相位调整后过短的送显间隔。VRR 的显示帧率使用 DXGI 实际显示 ID，200 ms 帧率窗口以这些 ID 的系统观察时刻计算。
+
+已旁路的同尺寸普通超分只更新设置。兼容同一呈现格式的采集热切换，复用原画预览和后台准备线程。旧增强图先排空再退役，新图预热后接回，保留采集及音频。仅实际启用的 DLSS-G 兼容会话禁用普通 NGX 核心复用。同运行库的 NR 与 VFG 可以沿用健康核心。首个真实输入执行失败时只尝试一次恢复上一套增强，界面同步恢复效果开关。
+
+RTX 5070、物理 320 Hz G-SYNC Compatible 与 PCIe 4K60 P010 HDR，60→30、1440p NR 和原版 VFG 高档 2×。连续 904.984 秒观测 54,300 个显示 ID，平均 60.000 FPS，原帧 27,152、生成帧 27,148，匹配的重复身份为 0。最长系统观察间隔 34.740 ms，P99 19.937 ms。九次真卡效果切换的同设置对照，最长间隔从 1,680.782 ms 降至 76.764 ms，后台加载期间持续送出原画。最终构建另测全屏性能版高档 3×、384p 处理分辨率，89.993 秒观察到 8,091 个显示 ID，89.896 FPS，有一个提交 ID 缺独立观察。 [稳态记录](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/candidate-gsync-60-long/display-results.json>) · [切换记录](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/candidate-effects/display-results.json>) · [高 3× 补测](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/candidate-gsync-90/display-results.json>)
+
+实卡人工拒绝第一次真实输入后，引擎与界面的 NR、VFG 均恢复原设置。加载中退出返回 0，停止请求至采集源解绑为 252 ms。长测后补齐界面开关回写，送显与增强图对象逐一确认字节一致。最终构建实际复测了回退、退出和全屏高 3×。旧日志的独立长停顿没有在此次实机上复现，新增上传栅栏、队列依赖、命令槽和 D3D12 reset 分段计时。 [恢复实测](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/effect-fault-final/result.json>) · [构建范围核对](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/ui-only-rebuild-verified.txt>)
+
+使用同一隔离构建的 MSVC、Ninja 与 Qt 6.8.3，复用 `build.cmd`、`run-vrr.py` 和 `verify-effect-rollback-stop.py`。实时计时、呈现工作器、VFG 设置 706 项、NGX 核心实机合同及虚拟固定 60 Hz 门禁通过。PresentMon 被当前 ETW 权限拒绝，用实际 DXGI 显示 ID 及其系统观察时刻做对照。 [构建日志](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/build-final.log>) · [固定 60 Hz 门禁](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/virtual-fixed-60/gate-result.json>) · [实测对照](<E:/项目/Veyra/reports/vfg-vrr-effect-switch-20261205/G-SYNC与效果切换实测.md>)
+
+NVIDIA 便携测试包基于此前已核验的 NVIDIA 本地包，替换实测应用并核对 159 个构建着色器，包含此前漏带的 GPU DIS 着色器和已提供的对应许可。包和解压核验留在 `E:/项目/Veyra/test-packages/vfg-vrr-effect-switch-20261205` 与 `E:/项目/Veyra/verify/vfg-vrr-effect-switch-20261205`。 [包校验](<E:/项目/Veyra/reports/vfg-vrr-effect-switch-20261205/package-verification.json>)
+
 ## 2026-12-05 VFG 固定刷新送显与动态 HUD 实机修复
 
 独立工作树分支 `codex/vfg-pacing-recovery-20261205` 基于 `165e2298`。用 `v2.1.9` 的 `d442b4e5` 源码和发布过的媒体输出作对照。固定刷新锁吸收入卡时间戳抖动，为原帧与生成帧保持同一释放相位，并为已分配刷新槽使用 DXGI 同步间隔 1。HDR 高倍率 DirectML 的送显预合成优先于后续图提交，整数同频路径使用槽内裕量。新配置的 GPU 调度默认为实时，应用已验证请求值与实际值均为 5。动态 HUD 要求相邻原帧在同位置都有真实局部锚点。

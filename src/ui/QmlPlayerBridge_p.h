@@ -1008,6 +1008,24 @@ struct QmlPlayerBridge::Impl {
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
         const bool srRollback=before.videoSrQuality!=restored.videoSrQuality||before.dualSrQuality!=restored.dualSrQuality;
+        bool nrEnableRollback=before.nr!=restored.nr;
+        for(uint32_t i=0;i<restored.nrLayerCount&&i<restored.nrLayers.size();++i)
+            nrEnableRollback|=before.nrLayers[i].enabled!=restored.nrLayers[i].enabled;
+        const bool srEnableRollback=before.sr!=restored.sr;
+        if(nrEnableRollback||srEnableRollback){
+            for(auto* c:{&chain,&acceptedChain}){
+                uint32_t nrIndex=0;
+                for(uint32_t i=0;i<c->nodeCount;++i){
+                    auto& node=c->nodes[i];
+                    if(node.type==engine::EffectType::NrEnhance&&nrEnableRollback){
+                        if(restored.nrLayerCount==0&&nrIndex==0)node.enabled=restored.nr;
+                        else if(nrIndex<restored.nrLayerCount)node.enabled=restored.nrLayers[nrIndex].enabled;
+                        ++nrIndex;
+                    }
+                    if(node.type==engine::EffectType::SuperResolution&&srEnableRollback)node.enabled=restored.sr;
+                }
+            }
+        }
         if (nrLabRollback && draftGlobals.nrModelLab == before.nrModelLab)
             draftGlobals.nrModelLab=restored.nrModelLab;
         if(nrRollback) {
@@ -1041,9 +1059,9 @@ struct QmlPlayerBridge::Impl {
             if (draftGlobals.dualSrQuality == before.dualSrQuality)
                 draftGlobals.dualSrQuality = restored.dualSrQuality;
         }
-        if (fgRollback || srRollback)
+        if (fgRollback || srRollback || nrEnableRollback || srEnableRollback)
             options=engine::PlayerOptions::from(restored,engine::runtimeOrder(acceptedChain));
-        const bool rolledBack = fgRollback || nrRollback || nrLabRollback || srRollback;
+        const bool rolledBack = fgRollback || nrRollback || nrLabRollback || srRollback || nrEnableRollback || srEnableRollback;
         if (!frame.changed && haveSnapshot) return rolledBack;
         snapshot = frame.snapshot;
         publishedRevision = frame.revision;

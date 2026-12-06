@@ -849,6 +849,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.mode == "virtual-60hz":
             env["VEYRA_TEST_VIRTUAL_REFRESH_HZ"] = "60"
             env["VEYRA_TEST_VIRTUAL_REFRESH_PHASE_MS"] = f"{args.virtual_phase_ms:.3f}"
+            # Keep the synthetic fixed-refresh panel independent of the host's
+            # driver-enabled G-SYNC mode.
+            env["VEYRA_TEST_VRR_LEVEL"] = "1"
 
         # Args: media, evidence_dir, mode(-1=off), display(2=Automatic), multiplier(2), seconds, scenario
         cmd = [

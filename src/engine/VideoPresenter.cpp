@@ -1340,15 +1340,12 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
         effective.outputRate=OutputRateMode::Off;
         capNotice=L"此补帧提供方暂不支持独立输出限帧，已保留设置";
     }
-    // 可变刷新: when the applied monitor mode can request VRR, Automatic presents like
-    // explicit Vsync - the G-SYNC/FreeSync + V-SYNC combination. Inside the
-    // VRR range the panel starts a refresh when the frame arrives, so the
-    // VSync wait is about zero and nothing tears; above the range the
-    // one-deep VSync queue below holds. Without VRR (switch off, another
-    // monitor, driver setting off) Automatic stays Present(0,0).
+    // A VRR request or a G-SYNC display already active with application FG
+    // uses an ordered one-deep flip queue. Present(0,0) can discard the frame
+    // ahead of it even when the GPU and media clock are keeping up.
     displayRefreshHz();
     const bool wasVrrSync=vrrSync_;
-    vrrSync_=vrrSyncWanted(requested,vrr_);
+    vrrSync_=vrrSyncWanted(requested,vrr_,fg&&!xessActive());
     sink_.setVrrActive(currentVrrActive());
     // VRR presentation just started: ask the driver once more whether it runs.
     if(vrrSync_&&!wasVrrSync)vrrConfirmAt_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
