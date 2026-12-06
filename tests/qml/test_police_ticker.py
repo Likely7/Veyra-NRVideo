@@ -178,6 +178,9 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
           val(descriptions[1],'color').blueF() > val(descriptions[1],'color').redF()
           and val(descriptions[-1],'color').redF() > val(descriptions[-1],'color').blueF())
     fresh = val(visible('policeLocationValue')[0], 'color').redF()
+    aging = copy.deepcopy(base)
+    aging['search']['updatedAt'] = 140  # Renew the card, not the old location.
+    hud.setProperty('status', aging)
     hud.setProperty('currentTimeSec', 140.)
     QTest.qWait(80)
     old = val(visible('policeLocationValue')[0], 'color').redF()
@@ -424,10 +427,11 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
               pixel == caption_stroke_pixel and abs(val(caption_frame,'strokeColor').alphaF()-.22) < .01
               and val(caption_frame,'radius') == 2)
         image.save(str(args.out_dir/(state+'.png')))
-    # A real, already confirmed heat report does not vanish with a UI age threshold.
+    # The detail card idles out, while confirmed backend knowledge stays intact.
     hud.setProperty('currentTimeSec',200.)
     QTest.qWait(80)
-    check('silence does not erase explicit wanted-style state',val(hud,'wantedDisplayState') == 'inactive')
+    check('silence hides the detail card without erasing explicit wanted-style state',
+          not val(hud,'hasAnyStatus') and val(hud,'status')['wantedStyle']['state'] == 'inactive')
     check('no QML warnings', not warnings)
     result = dict(success=True, checks=checks, count=len(checks), warnings=warnings,
                   status_max=300, caption_max=500, Windows_player_built=False)

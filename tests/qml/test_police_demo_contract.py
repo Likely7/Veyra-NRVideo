@@ -78,7 +78,10 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             check(corner+" support "+stage, hud.stageLabel(dict(unit="空中单位",stage=stage))==label)
         for stage,label in dict(ordered="路障待部署",deploying="路障已设置",on_scene="路障已设置").items():
             check(corner+" roadblock "+stage,hud.stageLabel(dict(unit="路障",stage=stage))==label)
-        old = dict(visual=dict(state="lost",updatedAt=10),mobility=dict(mode="car",description="红色跑车",updatedAt=10))
+        # Fresh search activity keeps the card active while individual old
+        # facts retain their original age and dimming.
+        old = dict(visual=dict(state="lost",updatedAt=10),search=dict(state="active",updatedAt=99),
+                   mobility=dict(mode="car",description="红色跑车",updatedAt=10))
         apply(old)
         check(corner+" old information dims without deleting the state",value(hud,"hasAnyStatus") and value(hud,"visualStale"))
 

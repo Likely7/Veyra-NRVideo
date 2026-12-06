@@ -42,7 +42,8 @@ Item {
     property string position: "topLeft"     // "topLeft" | "bottomRight"
     readonly property bool bottomRight: position === "bottomRight"
     property bool showSourceText: false     // Optional English original, OFF by default
-    property real factExpireSec: 45         // Freshness threshold; silence never erases reported facts
+    property real factExpireSec: 45         // Brightness threshold; backend facts remain intact
+    property real statusIdleTimeoutSec: 30 // Entire detail card exits after no fact updates
     property real majorEventDurationSec: 6.5
     property real deploymentDurationSec: 20 // Minimum display lifetime; matching subtitles may extend it.
     property real deploymentCaptionTailSec: 5
@@ -149,8 +150,34 @@ Item {
         return value && value.updatedAt !== undefined && value.updatedAt !== null
             && !isNaN(value.updatedAt) && currentTimeSec >= Number(value.updatedAt)
     }
+    function latestStatusUpdate(value) {
+        if (!value) return -1
+        let latest = -1
+        function include(fact) {
+            if (!fact) return
+            for (const key of Object.keys(fact)) {
+                if (key !== "updatedAt" && !key.endsWith("UpdatedAt")) continue
+                const stamp = fact[key]
+                if (stamp !== undefined && stamp !== null && !isNaN(stamp)
+                    && Number(stamp) >= 0 && Number(stamp) <= currentTimeSec)
+                    latest = Math.max(latest,Number(stamp))
+            }
+        }
+        for (const key of ["visual","search","wantedStyle","threat","mobility","displayLocation","location","suspects"])
+            include(value[key])
+        const people = value.appearances != null ? value.appearances : value.appearance ? [value.appearance] : []
+        for (const person of people) if (person.subjectId !== "suspect_c") include(person)
+        for (const person of value.clothing || []) {
+            if (person.subjectId === "suspect_c") continue
+            for (const key of ["headgear","top","bottom","fullBody"]) include((person.parts || {})[key])
+        }
+        for (const item of value.deployments || []) if (item.stage !== "reported") include(item)
+        return latest
+    }
     function inputStatusVisible(value) {
         if (!showStatus || !hasVideoArea || !value) return false
+        const latest = latestStatusUpdate(value)
+        if (latest < 0 || currentTimeSec-latest >= statusIdleTimeoutSec) return false
         if (inputFact(value.visual) && value.visual.state || inputFact(value.search) && value.search.state
             || inputFact(value.wantedStyle) || inputFact(value.threat) && value.threat.label
             || inputFact(value.mobility) && (value.mobility.description || value.mobility.mode)
