@@ -1075,6 +1075,15 @@ VPage {
                             }
                         }
                         VRow {
+                            objectName: "set-precise-timer"
+                            label: qsTr("Precise system timer (low latency)")
+                            hint: qsTr("Off by default. Asks Windows for a 1 ms timer while Veyra runs, so the remaining short waits (demux, encoder, driver and SDK back-offs, interface timers) wake in about 1 ms instead of up to 15.6 ms. Frame pacing already uses precise timers and does not need it. Costs some idle power; turn off on laptops on battery.")
+                            VSwitch {
+                                checked: veyra.preferences.preciseSystemTimer === true
+                                onToggled: checked => veyra.setPreference("preciseSystemTimer", checked)
+                            }
+                        }
+                        VRow {
                             label: qsTr("Display Output Scaling")
                             hint: qsTr("High Quality default (Lanczos-2 AA) keeps fullscreen and window scaling crisp; switch to 'Fast' (bilinear) on mid-range high-refresh setups.")
                             VSeg {
