@@ -177,13 +177,16 @@ ColumnLayout {
         // HLG auto-detect (off by default, issue #350).
         VRow {
             objectName: "display-iptv-hlg"
-            label: qsTr("HLG 自动识别（无声明时）")
-            hint: qsTr("有些 IPTV 的 4K 频道是 HLG，但码流里没写。打开后，这类「BT.2020 广色域 + 10 位以上」且未声明传输函数的内容按 HLG 处理。同样的组合也可能是真正的 BT.2020-10 SDR，那种片源打开后会变暗，遇到就关掉。改动后需重新打开才生效")
+            label: qsTr("HLG 自动识别")
+            hint: qsTr("有些 IPTV 4K 频道是 HLG 却未在码流声明。「打开」按 HLG 处理 10 位以上的无声明流，SDR 片源会变暗，关掉即可；「扩展」再接受运营商转码的 8 位流（画面发白那种），暗部可能有色带。改后需重开片源。")
             hintBelow: true
-            VSwitch {
-                objectName: "iptv-hlg-compatibility"
-                checked: veyra.iptvHlgCompatibility
-                onToggled: checked => veyra.iptvHlgCompatibility = checked
+            VSeg {
+                objectName: "iptv-hlg-mode"
+                options: [{ id: "0", label: qsTr("关闭", "off") },
+                          { id: "1", label: qsTr("打开") },
+                          { id: "2", label: qsTr("扩展") }]
+                current: String(veyra.iptvHlgMode)
+                onPicked: id => veyra.iptvHlgMode = Number(id)
             }
         }
         // Read-only: what the running source resolved to.

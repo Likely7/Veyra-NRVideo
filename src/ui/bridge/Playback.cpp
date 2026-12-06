@@ -475,8 +475,9 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     options.network.autoReconnect=impl_->prefBool("networkAutoReconnect",true);
     options.network.timeshiftSeconds=impl_->prefInt("networkTimeshift",0);
     options.network.corrupt=media::corruptPolicyFromId(impl_->prefString("networkCorrupt").toStdString());
-    // "HLG auto-detect", read at open like the options above.
-    options.iptvHlgCompatibility = impl_->prefBool("iptvHlgCompatibility", false);
+    // "HLG auto-detect", read at open like the options above. Stored as an int
+    // preference; older builds wrote a bool, which prefInt maps to 0/1.
+    options.iptvHlgMode = static_cast<source::IptvHlgMode>(impl_->prefInt("iptvHlgCompatibility", 0));
     impl_->engine.open(impl_->videoWindow, wide, options);
     bindOpeningSession(startupFullscreen);
     impl_->playlistSession = impl_->openingSessionId;
