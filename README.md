@@ -63,6 +63,23 @@ The [Windows build workflow](.github/workflows/windows-build.yml) also stages pi
 
 ## Build and run
 
+### Easy build (recommended)
+
+One double-click builds a ready-to-run portable folder, the same way CI does. You need Windows 10/11 x64 and an internet connection; nothing else has to be installed first.
+
+1. Get the code: **Code → Download ZIP** on GitHub and unzip it (for example to `C:\Veyra`), or `git clone https://github.com/CodyKoInABox/Veyra-CodyKoInABox.git`.
+2. Double-click **`Build-Veyra.cmd`** in that folder. It lists any missing tools (Visual Studio 2022 Build Tools, CMake, Ninja, Python, Rust, Git, OpenSSL), asks once, and installs them with `winget`. Click **Yes** on the Windows permission prompts.
+3. Wait. The first run builds FFmpeg and other libraries from source; on CI that alone takes about 25–30 minutes, so plan for roughly an hour. Later runs reuse everything and are much faster.
+4. When it says **Veyra is built!**, the folder `out\Veyra-portable\` opens. Double-click `veyra_qml_ui.exe`.
+
+If a step fails, the window says which step, the likely fix, and where the log is (`out\build-veyra-easy.log`). Fix it and double-click again: finished steps are skipped. `Build-Veyra.cmd -Clean` starts over.
+
+DLSS, XeSS and RIFE need proprietary files that this repository cannot ship. To copy them from your official Veyra install, run `Build-Veyra.cmd -OriginalVeyraDir "C:\path\to\Veyra"`.
+
+**No build at all:** open [Actions → Windows build](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/actions/workflows/windows-build.yml?query=branch%3Amain), click the newest green run on `main`, and download the **veyra-windows-ci-no-gpu-runtimes** artifact at the bottom of the page. Unzip it and run `veyra_qml_ui.exe`.
+
+### Manual build
+
 This repository does not publish an installer. After the tools above are installed, from the repo root:
 
 ```powershell
