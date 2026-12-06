@@ -30,7 +30,13 @@ QmlDiskCacheChoice chooseQmlDiskCache(const QString& moduleDir, const QString& c
     }
 
     QStringList files;
-    QDirIterator it(moduleDir, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
+    // Only what Qt compiles into the disk cache feeds the digest: QML, JS
+    // modules and qmldir. The module also carries ~5 MB of backdrop, wordmark
+    // and icon images that the cache never holds; hashing them cost most of
+    // this startup step (about 7.1 MB read and SHA-256'd before the window,
+    // now about 1.8 MB) without making the folder choice any safer.
+    static const QStringList compiled{QStringLiteral("*.qml"), QStringLiteral("*.js"), QStringLiteral("*.mjs"), QStringLiteral("qmldir")};
+    QDirIterator it(moduleDir, compiled, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
     while (it.hasNext()) files << module.relativeFilePath(it.next());
     files.sort();   // the same tree gives the same digest whatever the listing order
 
