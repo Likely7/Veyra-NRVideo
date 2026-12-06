@@ -405,18 +405,22 @@ QVariantList QmlPlayerBridge::srBackendChoices() const {
     const auto caps = effectCapabilities();
     // RTX Video SR families take string ids (srAlgorithmOf); the tier is chosen
     // separately. Availability follows each family's runtime.
-    struct Entry { QString id; int capability; QString label; };
-    for (const auto& entry : std::initializer_list<Entry>{{"0", 0, "DLSS SR"}, {"rtx", 4, tr("RTX Video SR · Standard")},
-            {"rtx-hb", 16, tr("RTX Video SR · High bitrate")}, {"rtx-st", 21, tr("RTX Video SR · Sharp (Streaming)")},
-            {"rtx-db", 13, tr("RTX Video SR · 1:1 AI Deblur")},
-            {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · Automatic compatibility") : QString("FSR 3.1")},
-            {QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS Super Resolution · experimental")},
-            {QString::number(engine::kVideoSrFsr4), engine::kVideoSrFsr4, tr("FSR 4 ML (Intel Arc)")},
-            {QString::number(engine::kVideoSrNis), engine::kVideoSrNis, "NVIDIA NIS"},
-            {QString::number(engine::kVideoSrAmf10), engine::kVideoSrAmf10, "AMD VideoSR 1.0"}}) {
-        const auto cap = caps.value("sr" + QString::number(entry.capability)).toMap();
-        choices << QVariantMap{{"id", entry.id}, {"label", entry.label}, {"disabled", !cap.value("available").toBool()}, {"note", cap.value("reason")}};
-    }
+    // Appended one by one: MSVC 14.41 hits C1001 (internal compiler error) on
+    // a std::initializer_list of this aggregate with QString members.
+    const auto add = [&](const QString& id, int capability, const QString& label) {
+        const auto cap = caps.value("sr" + QString::number(capability)).toMap();
+        choices << QVariantMap{{"id", id}, {"label", label}, {"disabled", !cap.value("available").toBool()}, {"note", cap.value("reason")}};
+    };
+    add(QStringLiteral("0"), 0, QStringLiteral("DLSS SR"));
+    add(QStringLiteral("rtx"), 4, tr("RTX Video SR · Standard"));
+    add(QStringLiteral("rtx-hb"), 16, tr("RTX Video SR · High bitrate"));
+    add(QStringLiteral("rtx-st"), 21, tr("RTX Video SR · Sharp (Streaming)"));
+    add(QStringLiteral("rtx-db"), 13, tr("RTX Video SR · 1:1 AI Deblur"));
+    add(QStringLiteral("5"), 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · Automatic compatibility") : QStringLiteral("FSR 3.1"));
+    add(QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS Super Resolution · experimental"));
+    add(QString::number(engine::kVideoSrFsr4), engine::kVideoSrFsr4, tr("FSR 4 ML (Intel Arc)"));
+    add(QString::number(engine::kVideoSrNis), engine::kVideoSrNis, QStringLiteral("NVIDIA NIS"));
+    add(QString::number(engine::kVideoSrAmf10), engine::kVideoSrAmf10, QStringLiteral("AMD VideoSR 1.0"));
     return choices;
 }
 
