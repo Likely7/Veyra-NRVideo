@@ -1018,7 +1018,7 @@ struct QmlPlayerBridge::Impl {
             options=engine::PlayerOptions::from(restored,engine::runtimeOrder(acceptedChain));
         const bool rolledBack = fgRollback || nrRollback || nrLabRollback || srRollback;
         if (!frame.changed && haveSnapshot) return rolledBack;
-        snapshot = frame.snapshot;
+        snapshot = std::move(frame.snapshot);
         liveCounters.observe(snapshot.captureDropped, snapshot.captureRateSkipped);
         publishedRevision = frame.revision;
         haveSnapshot = true;

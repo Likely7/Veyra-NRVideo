@@ -116,7 +116,7 @@ bool PlayerUiFacade::saveChainSession(const veyra::engine::ChainSession& session
 PlayerUiFacade::Frame PlayerUiFacade::poll() {
     // The engine owns the snapshot lock; taking it here and comparing keeps the
     // UI free of the read-modify pattern it used to do at 4 Hz.
-    const auto snapshot = engine_.snapshot();
+    auto snapshot = engine_.snapshot();
     const bool rejectedLabEdit = pendingNrRevision_ && snapshot.rejectedRevision == pendingNrRevision_;
     const auto& recoveredLab = snapshot.desired.nrModelLab;
     const bool stockFallback = snapshot.rejectedRevision > pendingNrRevision_ &&
@@ -208,7 +208,6 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         }
     }
     Frame frame;
-    frame.snapshot = snapshot;
     frame.changed = !haveLast_ || !sameSnapshot(snapshot, last_);
     if (frame.changed) {
         last_ = snapshot;
@@ -216,6 +215,9 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         ++revision_;
     }
     frame.revision = revision_;
+    // The engine copy is ours: hand it over instead of deep-copying every
+    // string, vector and metrics block again on each UI tick.
+    frame.snapshot = std::move(snapshot);
     return frame;
 }
 
