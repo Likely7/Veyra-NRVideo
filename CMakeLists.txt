@@ -1092,6 +1092,9 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_features(veyra_idle_wake_tests PRIVATE cxx_std_20)
   target_include_directories(veyra_idle_wake_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_test(NAME veyra_idle_wake COMMAND veyra_idle_wake_tests)
+  # CI builds an explicit list of unit-test targets; build this one with the
+  # live timing tests so ctest finds its executable.
+  add_dependencies(veyra_live_timing_tests veyra_idle_wake_tests)
   add_executable(veyra_control_paint_tests tests/integration/ControlPaintTests.cpp)
   target_compile_features(veyra_control_paint_tests PRIVATE cxx_std_20)
   target_compile_definitions(veyra_control_paint_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
