@@ -56,16 +56,28 @@ Other PCs are out of scope.
 
 ### Compare this fork with original Veyra on this PC
 
-Use [`tools/measurement_harness`](tools/measurement_harness/README.md). It reads a private frame trace, an engine log, or a pair of PPM images that you recorded, and it writes `report.json` only under `--work-dir`. It does not launch Veyra, write settings, or change the driver. `ingress_to_present_return` ends when `Present` returns. It is the software interval in the trace. Screen delay and HDMI delay are outside it.
+**In the app:** Settings → **Compare with original** (also linked from Performance & Diagnostics).
 
-Record the same PS5 scene once from the original Veyra install and once from this fork, then run the harness on each trace and compare the reports. That comparison is the measurement. This README does not publish one.
+1. **Browse…** to the original install's `veyra_qml_ui.exe`. PresentMon is found on PATH or next to the program, or pick it with **Browse…**. Without it, only CPU, memory and GPU load are compared.
+2. **Open original**, stop the capture in this window, open the same input there, then **Measure**. The start delay (10 s by default) gives you time to bring the original's picture to the front.
+3. Close the original, open the same input here, then **Measure this build**, and go back to the picture during the countdown.
+4. The page shows both sides and the change (this build minus original) for the median, mean, P95 or P99. Green is better and red is worse. Clocks and the frame interval have no better side.
+
+Each side is sampled for 60 s by default: per-process CPU and working set, a query-only `nvidia-smi` row each second, and PresentMon when it is available. Results go to `Documents\Veyra Compare\<date>_<time>\` (`original\`, `fork\`, `in-app-compare.md`). The page only reads. It starts the original exe and the samplers, and never closes Veyra or changes driver, clock, capture or picture settings. PresentMon display times are Windows estimates. They are not a camera or photodetector reading.
+
+**From a terminal:** one command runs both sides and writes the full report:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\measurement_harness\compare-veyra.ps1 `
+  -OriginalExe 'C:\Program Files\Veyra\veyra_qml_ui.exe' -ForkExe 'D:\VeyraFork\veyra_qml_ui.exe'
+```
+
+`harness.py compare-hosts --work-dir <session folder>` turns a session folder from either route into `host-compare.md`, with every metric's definition. See [`tools/measurement_harness`](tools/measurement_harness/README.md). That folder also has the trace, log and image tools. `ingress_to_present_return` ends when `Present` returns. It is the software interval in the trace. Screen delay and HDMI delay are outside it.
 
 ```bash
 python3 tools/measurement_harness/test_harness.py
 python3 tools/measurement_harness/harness.py self-check --work-dir /tmp/veyra-measure-self-check
 ```
-
-A collector that samples both installs with PresentMon, a query-only `nvidia-smi`, and per-process CPU is pending in [#21](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/pull/21). It is not in this branch. Its `present_return` field has the same meaning: `Present` has returned. PresentMon `MsUntilDisplayed` is an operating-system display-time estimate.
 
 ### Pending
 

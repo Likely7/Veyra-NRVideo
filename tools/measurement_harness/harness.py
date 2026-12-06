@@ -404,8 +404,12 @@ def command_compare_runs(args):
 
 def command_compare_hosts(args):
     work = prepare_work_dir(args.work_dir)
+    # A session folder from compare-veyra.ps1 or Settings > Compare with original
+    # holds original/ and fork/ itself, so --work-dir alone is enough.
+    original = args.original if args.original is not None else work / "original"
+    fork = args.fork if args.fork is not None else work / "fork"
     report = host_compare.build_host_compare(
-        args.original, args.fork, args.fork_latency, args.display_width, args.display_height, args.display_hz)
+        original, fork, args.fork_latency, args.display_width, args.display_height, args.display_hz)
     json_path, markdown_path = host_compare.write_host_compare(work, report)
     print(json_path)
     print(markdown_path)
@@ -476,10 +480,10 @@ def parser():
     )
     hosts.add_argument("--work-dir", type=Path, required=True,
                        help="Absolute private directory outside the source tree. The host comparison is written here.")
-    hosts.add_argument("--original", type=Path, required=True,
-                       help="Folder written by collect-compare.ps1 -App original.")
-    hosts.add_argument("--fork", type=Path, required=True,
-                       help="Folder written by collect-compare.ps1 -App fork.")
+    hosts.add_argument("--original", type=Path, default=None,
+                       help="Folder written by collect-compare.ps1 -App original. Defaults to <work-dir>/original.")
+    hosts.add_argument("--fork", type=Path, default=None,
+                       help="Folder written by collect-compare.ps1 -App fork. Defaults to <work-dir>/fork.")
     hosts.add_argument("--fork-latency", type=Path, default=None,
                        help="Fork latency-run.json. Defaults to latency-run.json inside the fork folder when that file exists.")
     hosts.add_argument("--display-width", type=int, default=2560)
