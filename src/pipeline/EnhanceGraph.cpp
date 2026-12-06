@@ -5986,7 +5986,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 tracker_.queueTransition(nlist, layer->finalRgba(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                 tracker_.flushBarriers(nlist);
                 const float constants[8] = {1.0f, 1.0f, 1.0f, desc_.hdrWorking() ? 1.0f : 0.0f,
-                    uintBits(nrW), uintBits(nrH), 0.0f, 0.0f};
+                    uintBits(nrW), uintBits(nrH), 0.0f, uintBits(layer->model.hdrHighlightProtection ? 0u : 1u)};
                 {
                     const UINT layers = UINT(std::max<size_t>(1, nrInstances_.size()));
                     decPass_.bind(nlist, constants, gpuHandleOf(decPass_, 3u * UINT(layerIndex)).ptr,
@@ -6962,7 +6962,9 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
             layer.protection=nextProtection;
         }
         const bool isLmxxf=layer.amd&&dynamic_cast<LmxxfNrBackend*>(layer.amd.get())!=nullptr;
-        if(earlierLayerOutputChanged||styleOrMaskChanged){
+        const bool highlightProtectionChanged = desc_.hdrWorking() && !layer.amd &&
+            nextModel.hdrHighlightProtection != prevModel.hdrHighlightProtection;
+        if(earlierLayerOutputChanged||styleOrMaskChanged||highlightProtectionChanged){
             layer.temporal().reset();
             // lmxxf keeps its own Fast History of the network output; the
             // live sliders (intensity is applied in the runtime's decode, residual and

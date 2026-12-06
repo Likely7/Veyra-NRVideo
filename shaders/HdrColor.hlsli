@@ -20,12 +20,12 @@ float3 HdrProxy(float3 hdr) {
     float3 c=max(hdr*(80.0/203.0),0);
     return select(c<=.75,c,.75+.25*(1-exp(-5.778*max(c-.75,0))));
 }
-float3 HdrRestore(float3 base,float3 proxy,float3 enhanced) {
+float3 HdrRestore(float3 base,float3 proxy,float3 enhanced,bool protectHighlights = true) {
     if (all(enhanced == proxy)) return base;
     const float3 delta = clamp(enhanced - proxy, -0.5, 0.5);
     const float peak = max(max(proxy.r, proxy.g), proxy.b);
     // Preserve compressed highlights (>150 nits) and exact zero-delta wide gamut.
-    const float hiGate = 1.0 - smoothstep(0.75, 0.995, peak);
+    const float hiGate = protectHighlights ? 1.0 - smoothstep(0.75, 0.995, peak) : 1.0;
     const float3 base2020 = HdrTo2020(base);
     const float3 rawDelta2020 = HdrTo2020(delta * (203.0 / 80.0) * hiGate);
     const float3 b = max(base2020, 0.0);
