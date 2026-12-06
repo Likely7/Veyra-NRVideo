@@ -508,6 +508,7 @@ struct QmlPlayerBridge::Impl {
     bool anrInstallCancelled = false;
     ModelAssets* rifeInstaller = nullptr; // QObject child of the bridge.
     bool rifeInstallCancelled = false;
+    bool gameSubGpuPriorityCap = false;
     bool liveCompanionCap = false;   // updateLiveCompanionCompat
     // O1 (deep-perf 2026-11-30): 直播 / OBS 兼容. obsRunning from the periodic process scan;
     // obsCompatCap while it is in effect; the GPU priority cap is the OR with the Douyin rule.

@@ -108,6 +108,20 @@ static bool gameSubLayout() {
     return !band(1920,1080,1,P::Top).visible() && near(band(1920,1080,1).bottom,513);
 }
 
+static bool gameSubPriorityProtection() {
+    // Any enabled display channel is enough, even before the first caption.
+    for (unsigned channel = 1; channel < 16; ++channel) {
+        const auto protectedFor = [&](bool automatic, bool enabled, bool playing) {
+            return gameSubProtectGpuPriority(automatic, enabled, playing,
+                                             channel & 1, channel & 2, channel & 4, channel & 8);
+        };
+        if (!protectedFor(true, true, true) || protectedFor(false, true, true) ||
+            protectedFor(true, false, true) || protectedFor(true, true, false)) return false;
+    }
+    // Matching may stay on when all display channels are switched off.
+    return !gameSubProtectGpuPriority(true, true, true, false, false, false, false);
+}
+
 int main() {
     auto caption = [](bool enabled, bool running, bool image, bool failed, bool opening,
                       bool playing, bool original, bool translated,
@@ -116,7 +130,7 @@ int main() {
                                    original, translated, display);
     };
     using Mode = SupplementalCaption;
-    const bool passed = gameSubDatabases() && gameSubLayout() &&
+    const bool passed = gameSubPriorityProtection() && gameSubDatabases() && gameSubLayout() &&
         gameSubSourceLabel(GameSubSource::Unknown).empty() &&
         gameSubSourceLabel(GameSubSource::Radio) == L"\u7535\u53f0:\u00a0" &&
         gameSubSourceLabel(GameSubSource::Podcast) == L"\u64ad\u5ba2:\u00a0" &&

@@ -152,6 +152,7 @@ void QmlPlayerBridge::tickSubtitles() {
     if (changed) emit subtitlesChanged();
 
     const auto& s = i.snapshot;
+    updateGameSubGpuPriorityCap();
     gameSub_->setPlaybackActive(gameSubEnabled() && gameSubPlaybackAllowed(s.running, s.image, s.failed,
         i.openingSource, s.transport == engine::TransportState::Playing), s.sessionId);
     liveTranslation_->setPlayback(s.sessionId, !gameSubEnabled() && s.running && !s.image &&
