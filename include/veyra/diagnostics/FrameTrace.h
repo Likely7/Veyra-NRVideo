@@ -7,7 +7,7 @@
 namespace veyra::diagnostics {
 enum class TraceKind { Submitted, Ready, Present, Gpu, Reset, Cancelled, FrameReady, Discarded, XessSleep, XessBind, XessPresent, ProviderOutput, ProviderDeadline,
     Source, SourceSkipped, Cpu, GpuUnavailable,
-    // Performance Diagnostics additions; appended so earlier numeric values ​​stay unchanged.
+    // Performance Diagnostics additions; appended so earlier numeric values stay unchanged.
     Mark,
     // GPU/host clock pair from ID3D12CommandQueue::GetClockCalibration: gpuBegin is the
     // queue timestamp, host100ns the same instant on the trace clock, stage the queue.
