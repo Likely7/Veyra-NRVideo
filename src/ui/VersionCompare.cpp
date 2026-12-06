@@ -473,8 +473,13 @@ void VersionCompare::startPresentMon(bool legacyArguments) {
         }
         if (state_ == QLatin1String("finishing")) finalize();
     });
-    process->start(run.presentMonExe, run.presentMonArguments);
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart || !run_ || run_->presentMon != process) return;
+        run_->notes << QStringLiteral("PresentMon could not be started: %1").arg(process->errorString());
+        run_->presentMonStarted = false;
+    });
     run.presentMonStarted = true;
+    process->start(run.presentMonExe, run.presentMonArguments);
 }
 
 void VersionCompare::sample() {
