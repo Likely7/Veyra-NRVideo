@@ -82,10 +82,44 @@ Query current playback state and timeline position.
     "path": "Z:\\Movies\\Example.mkv",
     "positionSec": 120.91,
     "durationSec": 3182.26,
-    "paused": false
+    "paused": false,
+    "ended": false,
+    "playlistIndex": 0,
+    "playlistCount": 3,
+    "autoAdvance": true
   }
   ```
   - `state`: `"idle"` | `"opening"` | `"playing"` | `"paused"` | `"stopped"`
+  - `ended` (boolean): `true` when playback reached natural end-of-stream without an error.
+  - `playlistIndex` (integer): active index in `PlaylistModel` (`-1` if empty/unselected).
+  - `playlistCount` (integer): total entries in `PlaylistModel`.
+  - `autoAdvance` (boolean): whether Veyra automatically advances on end-of-stream.
+
+### `playlist_set` / `playlist_append`
+Populate or append entries to `PlaylistModel` (and optionally configure `autoAdvance`).
+- **Request**:
+  ```json
+  {
+    "cmd": "playlist_set",
+    "paths": ["Z:\\Shows\\S01E01.mkv", "Z:\\Shows\\S01E02.mkv"],
+    "autoAdvance": false,
+    "clear": true
+  }
+  ```
+  - `paths` (string array, optional): media paths or URLs to add.
+  - `autoAdvance` (boolean, optional): sets `PlaylistModel::autoAdvance` (e.g., `false` when an external cast bridge owns queue progression).
+  - `clear` (boolean, optional, `playlist_set` only, default `true`): clears existing playlist items before adding `paths`.
+- **Response**: `{"ok":true,"cmd":"playlist_set","queuedPaths":2,"autoAdvance":false}`
+
+### `playlist_clear`
+Clear all entries in `PlaylistModel`.
+- **Request**: `{"cmd":"playlist_clear"}`
+- **Response**: `{"ok":true,"cmd":"playlist_clear"}`
+
+### `playlist_next` / `playlist_prev`
+Move to the next or previous item in `PlaylistModel`.
+- **Request**: `{"cmd":"playlist_next"}` | `{"cmd":"playlist_prev"}`
+- **Response**: `{"ok":true,"cmd":"playlist_next","playlistIndex":1,"playlistCount":2}` (`ok` is `false` if at boundary or empty)
 
 ### Errors
 Invalid JSON, missing required fields, or unknown commands return:
