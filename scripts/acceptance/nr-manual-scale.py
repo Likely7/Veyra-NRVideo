@@ -7,7 +7,7 @@ first to preserve the hardlinked donor. Tests do not connect capture/PS5 hosts.
 from pathlib import Path
 import json,os,hashlib,shutil,subprocess,time,argparse
 parser=argparse.ArgumentParser();parser.add_argument('--four-k',action='store_true');parser.add_argument('--pixels',action='store_true');args=parser.parse_args()
-B=Path('E:/projects/Veyra');T='nr-manual-scale-20261024';ROOT=Path(__file__).resolve().parents[2]
+B=Path('E:/项目/Veyra');T='nr-manual-scale-20261024';ROOT=Path(__file__).resolve().parents[2]
 BUILD=B/'build/claude-screen-recording-20261022';APP=B/'tests'/T/'app';PROFILE=B/'tests'/T/('player-profile-'+time.strftime('%H%M%S'));MEDIA=B/'tests'/T/'media';TMP=B/'tmp'/T/'player';REPORT=B/'reports'/T
 for p in [PROFILE,MEDIA,TMP,REPORT]:p.mkdir(parents=True,exist_ok=True)
 def sha(p):

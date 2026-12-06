@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra'); TASK='playback-smoothness-20261004'
+BASE=Path('E:/项目/Veyra'); TASK='playback-smoothness-20261004'
 BUILD,TMP,LOGS=(BASE/part/TASK for part in ('build','tmp','logs'))
 guard=ROOT/'scripts/acceptance/playback-smoothness-control.py'
 subprocess.run([sys.executable,'-B',str(guard)],check=True)

@@ -2,7 +2,7 @@
 import hashlib, json, os, subprocess, sys, zipfile
 from pathlib import Path
 from PIL import Image
-BASE=Path('E:/projects/Veyra');TASK='vfg-integration-20261003';LABEL='2.0.2-vfg-20261003';ROOT=Path(__file__).resolve().parents[2]
+BASE=Path('E:/项目/Veyra');TASK='vfg-integration-20261003';LABEL='2.0.2-vfg-20261003';ROOT=Path(__file__).resolve().parents[2]
 archive=BASE/'test-packages'/TASK/('Veyra-'+LABEL+'-win64-portable.zip')
 verify=BASE/'verify'/TASK;verify.mkdir(parents=True,exist_ok=False)
 with zipfile.ZipFile(archive) as z:

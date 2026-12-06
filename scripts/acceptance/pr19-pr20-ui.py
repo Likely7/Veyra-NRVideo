@@ -1,7 +1,7 @@
 """Real QML bridge, own portable app/profile; bounded persistence or export checks."""
 from pathlib import Path
 import hashlib,json,os,shutil,subprocess,sys,time
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='pr19-pr20-20261006'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='pr19-pr20-20261006'
 label,case=sys.argv[1:3]
 assert case in ('hdr','restore','export')
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/pr19-pr20-control.py')],check=True)

@@ -6,7 +6,7 @@
 # QML layer, so dialogs and the dock would not be visible; the design frames have no
 # film either (the minimal page is black until a source plays).
 param(
-  [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\qml-ref',
+  [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\qml-ref',
   [string[]]$Frames = @(),
   [int]$WaitSeconds = 5
 )

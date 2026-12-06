@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,os,re,shutil,subprocess,sys,time
 import psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='hdr-fg-toggle-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='hdr-fg-toggle-20261009'
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 APP=BASE/'tests'/TASK/'app';BUILD=BASE/'build'/TASK
 def sha(p):

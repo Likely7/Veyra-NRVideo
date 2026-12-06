@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = Path('E:/project/Veyra/downloads/minimal-edge-hdr-review-20261004')
+OUT = Path('E:/项目/Veyra/downloads/minimal-edge-hdr-review-20261004')
 heads = {13: 'f08934b8a535bb0ac085cd8f5689b9029b416726', 14: '57f2541b3173b5285661ddf6c448ffb2722f6433'}
 records = []
 for number, head in heads.items():

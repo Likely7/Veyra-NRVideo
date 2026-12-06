@@ -1,7 +1,7 @@
 """Only owned NR competition; actual independent FG presentation queue HIGH."""
 from pathlib import Path
 import csv,importlib.util,json,os,re,shutil,subprocess,sys,time,statistics
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='perf-nr-20261004'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='perf-nr-20261004'
 spec=importlib.util.spec_from_file_location('matrix',ROOT/'scripts/perf/nr-matrix.py');matrix=importlib.util.module_from_spec(spec);spec.loader.exec_module(matrix)
 variant,label=sys.argv[1:3];full_graph=sys.argv[3:] == ['graph'];matrix.assert_gpu_tests_idle()
 app=BASE/'tests'/TASK/(label+'-load-app');assert not app.exists()

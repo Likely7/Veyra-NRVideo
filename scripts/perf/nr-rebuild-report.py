@@ -5,7 +5,7 @@ import json
 import statistics
 import sys
 
-BASE=Path('E:/project/Veyra/logs/perf-nr-20261004')
+BASE=Path('E:/项目/Veyra/logs/perf-nr-20261004')
 labels=sys.argv[1:4]
 assert len(labels)==3 and all(x.replace('-','').isalnum() for x in labels)
 groups=('nr','sr','layers','sizes')

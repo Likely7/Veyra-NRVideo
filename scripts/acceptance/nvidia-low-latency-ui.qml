@@ -44,7 +44,7 @@ Item {
             }
             if(step===31){
                 if(ticks<3)return
-                test.parent.parent.grabToImage(r=>r.saveToFile("E:/project/Veyra/tests/nvidia-low-latency-20261028/controls.png"))
+                test.parent.parent.grabToImage(r=>r.saveToFile("E:/项目/Veyra/tests/nvidia-low-latency-20261028/controls.png"))
                 next(32);return
             }
             if(step===32){

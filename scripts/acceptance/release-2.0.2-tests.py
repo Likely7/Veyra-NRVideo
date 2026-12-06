@@ -2,7 +2,7 @@
 import hashlib, json, math, os, shutil, struct, subprocess, sys, wave
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='release-2.0.2-20261003'
+BASE=Path('E:/项目/Veyra');TASK='release-2.0.2-20261003'
 BUILD=BASE/'build'/TASK;TESTS=BASE/'tests'/TASK;APP=TESTS/'app'
 QT=Path('C:/veyra-deps/qt-veyra/6.8.3/msvc2022_64')
 def main():

@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'sr-visual-quality-20261010'
 start = json.loads((BASE/'archives'/TASK/'start.json').read_text(encoding='utf8'))
 

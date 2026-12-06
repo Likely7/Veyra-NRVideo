@@ -1,7 +1,7 @@
 """Bounded serial pixel regressions with real FSR and a test-only NR provider."""
 from pathlib import Path
 import hashlib,json,os,re,shutil,subprocess,sys,time,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='amd-nr-fsr-handoff-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='amd-nr-fsr-handoff-20261007'
 label,phase=sys.argv[1:3];assert label.replace('-','').isalnum() and phase in ('before','after','abi','units')
 BUILD=BASE/'build'/TASK;PACKAGE=BASE/'releases/publish-2.0.5-20261007/packages/Veyra-2.0.5-AMD-win64-portable'
 out=BASE/'tests'/TASK/label;tmp=BASE/'tmp'/TASK/label;logs=BASE/'logs'/TASK/label

@@ -1,7 +1,7 @@
 """Serial real graph/NVENC export checks, including frame counts and PTS."""
 from pathlib import Path
 import argparse,json,os,re,shutil,subprocess,time,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-next-20261007';APP=BASE/'tests'/TASK/'app'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-next-20261007';APP=BASE/'tests'/TASK/'app'
 p=argparse.ArgumentParser();p.add_argument('label');a=p.parse_args();assert a.label.replace('-','').isalnum()
 subprocess.run(['python','-B',str(ROOT/'scripts/acceptance/vfg-next-control.py')],cwd=ROOT,check=True)
 assert not any(x.info['name'].lower() in ('veyra.exe','veyra_qml_ui.exe','veyra_vfg_gpu_tests.exe','veyra_vfg_export_probe.exe') for x in psutil.process_iter(['name']))

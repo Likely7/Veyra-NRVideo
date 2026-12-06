@@ -1,7 +1,7 @@
 """Local VFG + field-fix candidate; official runtime separate from Veyra source."""
 import hashlib, importlib.util, json, os, shutil, subprocess, sys, zipfile
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-integration-20261003';LABEL='2.0.2-vfg-20261003'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-integration-20261003';LABEL='2.0.2-vfg-20261003'
 OUTPUT=BASE/'test-packages'/TASK;STAGE=OUTPUT/('Veyra-'+LABEL+'-win64-portable');LOGS=BASE/'logs'/TASK
 SDK=BASE/'deps/vfg-python-20261003';WHEEL=BASE/'downloads/vfg-research-20261003/nvidia_vfx-0.2.0.0-cp311-cp311-win_amd64.whl'
 NAMES=('cudart64_12.dll','nppc64_12.dll','nppial64_12.dll','nppicc64_12.dll','nppidei64_12.dll','nppif64_12.dll','nppig64_12.dll','nppim64_12.dll','nppist64_12.dll','nppitc64_12.dll','NVCVImage.dll','nvngxruntime.dll','NVVideoEffects.dll','nvVFXVideoFrameGeneration.dll')

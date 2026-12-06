@@ -3,7 +3,7 @@ from pathlib import Path
 import csv,hashlib,json,math,statistics,sys
 import numpy as np
 from PIL import Image
-BASE=Path('E:/project/Veyra/logs/perf-nr-20261004');label=sys.argv[1];assert label.replace('-','').isalnum()
+BASE=Path('E:/项目/Veyra/logs/perf-nr-20261004');label=sys.argv[1];assert label.replace('-','').isalnum()
 source=json.loads((BASE/(label+'-summary.json')).read_text(encoding='utf-8'));comparisons=[]
 for group in [c['group'] for c in source['comparisons']]:
  off,on=[r for r in source['results'] if r['group']==group];rows=[]

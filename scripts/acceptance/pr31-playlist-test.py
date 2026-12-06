@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'pr31-playlist-20261009'
 BUILD = BASE/'build'/TASK
 DONOR = BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'

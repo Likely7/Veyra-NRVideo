@@ -1,7 +1,7 @@
 """Bounded software-rendered tests of the actual staged telemetry component."""
 from pathlib import Path
 import hashlib,json,os,shutil,subprocess,sys,time
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.5-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.5-20261007'
 label=sys.argv[1];assert label.replace('-','').isalnum()
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/release-2.0.5-control.py')],check=True)
 app=BASE/'tests'/TASK/label;tmp=BASE/'tmp'/TASK/label;logs=BASE/'logs'/TASK

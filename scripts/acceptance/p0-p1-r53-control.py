@@ -75,9 +75,9 @@ def run(args, b):
     if not 0 < args.seconds <= limit:
         raise RuntimeError(f'{args.kind} timeout must be 1..{limit} seconds')
     output = Path(args.output).resolve()
-    artifact_root = Path('E:/projects/Veyra').resolve()
+    artifact_root = Path('E:/项目/Veyra').resolve()
     if not output.is_relative_to(artifact_root) or output.is_relative_to(Path(b['root'])):
-        raise RuntimeError('Output must stay under E:/Projects/Veyra and outside source workspace')
+        raise RuntimeError('Output must stay under E:/项目/Veyra and outside source workspace')
     output.mkdir(parents=True, exist_ok=True)
     ledger_path = output / 'commands.json'
     ledger = json.loads(ledger_path.read_text(encoding='utf-8')) if ledger_path.exists() else []
@@ -98,7 +98,7 @@ def run(args, b):
     temp = artifact_root / 'tmp' / 'p0-p1-r53-20260927' / f'{index:03d}-{args.case}'
     temp.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, 'TEMP': str(temp), 'TMP': str(temp)}
-    env['QT_PLUGIN_PATH'] = 'E:/project/Veyra/deps/qt/6.8.3/msvc2022_64/plugins'
+    env['QT_PLUGIN_PATH'] = 'E:/项目/Veyra/deps/qt/6.8.3/msvc2022_64/plugins'
     started = time.time()
     timed_out = False
     with Path(str(prefix) + '.stdout.log').open('wb') as out, Path(str(prefix) + '.stderr.log').open('wb') as err:

@@ -1,6 +1,6 @@
 ﻿# Screenshot the running QML app so the interface can be looked at, not assumed.
-param([string]$App = 'E:\Projects\Veyra\tests\ui-qml-migration-20260925\qml-app',
-      [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\qml-shots',
+param([string]$App = 'E:\项目\Veyra\tests\ui-qml-migration-20260925\qml-app',
+      [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\qml-shots',
       [int]$WaitSeconds = 7)
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @"

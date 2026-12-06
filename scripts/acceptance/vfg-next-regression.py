@@ -1,7 +1,7 @@
 """Serial GPU correctness, lifecycle and offline-export regression of the final binary."""
 from pathlib import Path
 import hashlib,json,subprocess,sys,time
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-next-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-next-20261007'
 PACKAGE=BASE/'releases/release-2.0.6-20261007/packages/Veyra-2.0.6-NVIDIA-win64-portable';APP=BASE/'tests'/TASK/'app'
 def sha(p):
  with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

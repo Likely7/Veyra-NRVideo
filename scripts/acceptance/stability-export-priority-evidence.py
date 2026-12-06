@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,subprocess,sys,zipfile
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='stability-export-priority-20261006'
+BASE=Path('E:/项目/Veyra');TASK='stability-export-priority-20261006'
 LOG=BASE/'logs'/TASK;ARCH=BASE/'archives'/TASK;PACK=BASE/'test-packages'/TASK
 EXE=BASE/'build'/TASK/'standard/veyra_qml_ui.exe'
 def sha(path):

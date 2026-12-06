@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,os,re,shutil,subprocess,sys,time
 import psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='inactive-effects-20261010'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='inactive-effects-20261010'
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 BUILD=BASE/'build'/TASK;APP=BASE/'tests'/TASK/'app'
 QT=Path('C:/veyra-deps/qt-veyra/6.8.3/msvc2022_64')

@@ -1,7 +1,7 @@
 """Preserve all other worktrees and existing packages during capture compatibility work."""
 from pathlib import Path
 import hashlib,json,subprocess
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='blackmagic-capture-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='blackmagic-capture-20261007'
 START=BASE/'archives'/TASK/'start.json'
 ALLOWED={'AGENTS.md','docs/WORKLOG.md','THIRD_PARTY_NOTICES.md',
  'src/source/CaptureCardSource.cpp','include/veyra/source/CaptureCardSource.h',

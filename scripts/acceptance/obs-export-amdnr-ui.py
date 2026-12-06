@@ -4,7 +4,7 @@ import ctypes as C
 from ctypes import wintypes as W
 import os,sys,json,subprocess,shutil,time,re,hashlib
 from PIL import Image,ImageChops
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='obs-export-amdnr-20261006'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='obs-export-amdnr-20261006'
 label,case,version=sys.argv[1:4];out=BASE/'tests'/TASK/label;tmp=BASE/'tmp'/TASK/label;logs=BASE/'logs'/TASK
 for p in (out,tmp):p.mkdir(parents=True,exist_ok=False)
 app=BASE/'verify'/TASK/'ui-app'

@@ -17,7 +17,7 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-ARTIFACTS = Path('E:/projects/Veyra')
+ARTIFACTS = Path('E:/项目/Veyra')
 FORBIDDEN = {'.pdb', '.lib', '.obj', '.h', '.hpp', '.cpp', '.c', '.zip', '.7z',
              '.pth', '.onnx', '.log', '.dmp', '.mp4', '.mkv', '.partial', '.addon64'}
 # Optional shader compilers on a build host's PATH (for example Chromium/Dawn

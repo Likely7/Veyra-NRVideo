@@ -7,7 +7,7 @@ PIN='3d7eb7cac4a5185455ae029d9a3339369d900f88'
 BLOBS={"runtime/core/network.cpp":"9e4ca661a9f8dedefeda46cabd152ac8ee215063","runtime/core/network.h":"d3603a0bca8de880facd90a09ad01eb33e796eb6","runtime/common/cuda_min.h":"54ba01035ae482db84cd5a45aa0930025d355d67","runtime/common/ngx_cuda.h":"52593d310f2b7c3ed189e7a88c4b4aa197eeda9c","LICENSE":"4911a84c7accd4a87755c96512e42912878206a4"}
 FILES=['runtime/core/network.cpp','runtime/core/network.h','runtime/common/cuda_min.h','runtime/common/ngx_cuda.h','LICENSE']
 p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);a=p.parse_args()
-a.out.resolve().relative_to(Path('E:/projects/Veyra').resolve())
+a.out.resolve().relative_to(Path('E:/项目/Veyra').resolve())
 rows=[]
 for name in FILES:
     source=a.out/'source-pinned'/name;source.parent.mkdir(parents=True,exist_ok=True)

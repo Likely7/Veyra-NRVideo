@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'nr-strength-protection-20261005'
 label = sys.argv[1]
 display='2.0.3-nr-controls'

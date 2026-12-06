@@ -11,7 +11,7 @@ usage: py -3.11 -X utf8 -B -I scripts/acceptance/capture-review.py
 from pathlib import Path
 import hashlib, json, os, re, shutil, subprocess, time
 
-B = Path('E:/projects/Veyra'); T = 'claude-capture-review-20261026'; R = Path(__file__).resolve().parents[2]
+B = Path('E:/项目/Veyra'); T = 'claude-capture-review-20261026'; R = Path(__file__).resolve().parents[2]
 D = B/'build/claude-screen-recording-20261022'; A = B/'tests'/T/'app'; P = B/'tests'/T/'profile'
 L = B/'logs'/T/'capture'; TMP = B/'tmp'/T/'capture'; OUT = B/'reports'/T; SHOTS = B/'tests'/T/'shots'
 USER_DATA = Path('E:/App/Veyra-2.1.0-test-NVIDIA-win64-portable/runtime_local/user-data-2.0.0')

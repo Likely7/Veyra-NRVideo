@@ -1,7 +1,7 @@
 """Serial, bounded GPU checks with immutable approved runtime components."""
 from pathlib import Path
 import os,json,sys,subprocess,shutil,hashlib,time
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='stability-export-priority-20261006'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='stability-export-priority-20261006'
 label,case=sys.argv[1:3];assert label.replace('-','').isalnum()
 out=BASE/'tests'/TASK/label;tmp=BASE/'tmp'/TASK/label;logs=BASE/'logs'/TASK
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/stability-export-priority-control.py')],check=True)

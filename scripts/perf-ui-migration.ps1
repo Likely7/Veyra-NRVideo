@@ -10,13 +10,13 @@ param(
   [Parameter(Mandatory = $true)][string]$BuildDirectory,
   [Parameter(Mandatory = $true)][string]$StagingDirectory,
   [string]$Fixtures = 'C:\Users\123\Desktop\Veyra DLSS Video Player\loop\local\fixed_clips',
-  [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\perf',
+  [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\perf',
   [string]$Save = '',
   [string]$Compare = '',
   [int]$Seconds = 8
 )
 $ErrorActionPreference = 'Stop'
-$env:TEMP = 'E:\Projects\Veyra\tmp\ui-qml-migration-20260925'
+$env:TEMP = 'E:\项目\Veyra\tmp\ui-qml-migration-20260925'
 $env:TMP = $env:TEMP
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $outPath = [IO.Path]::GetFullPath($Out)

@@ -52,7 +52,7 @@ for sub in ('moonlight', 'xbox', 'magewell'):
         shutil.copytree(repo / 'licenses' / sub, pkg / 'licenses' / sub, dirs_exist_ok=True)
 
 # Magewell Pro Capture low-latency mode: the SDK library, unmodified (see licenses/magewell).
-magewell = Path('E:/Project/Veyra/deps/magewell/3.3.1.1596/bin/x64/LibMWCapture.dll')
+magewell = Path('E:/项目/Veyra/deps/magewell/3.3.1.1596/bin/x64/LibMWCapture.dll')
 if magewell.exists():
     (pkg / 'runtime/magewell').mkdir(parents=True, exist_ok=True)
     shutil.copy2(magewell, pkg / 'runtime/magewell/LibMWCapture.dll')

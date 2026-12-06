@@ -14,7 +14,7 @@ import subprocess
 import time
 
 PIN = 'b135e233bb7a6ff7f8690e49701f87f4944adcee'
-BASE = Path('E:/projects/Veyra').resolve()
+BASE = Path('E:/项目/Veyra').resolve()
 
 
 def sha(data):
@@ -27,8 +27,8 @@ def main():
     parser.add_argument('--output-root', type=Path, required=True)
     args = parser.parse_args()
     source, out = args.source.resolve(), args.output_root.resolve()
-    assert source.is_relative_to(BASE / 'deps'), 'Use a task checkout under E:/projects/Veyra/deps'
-    assert out.is_relative_to(BASE / 'build'), 'Build output must be under E:/project/Veyra/build'
+    assert source.is_relative_to(BASE / 'deps'), 'Use a task checkout under E:/项目/Veyra/deps'
+    assert out.is_relative_to(BASE / 'build'), 'Build output must be under E:/项目/Veyra/build'
     patch = Path(__file__).resolve().parents[2] / 'third_party/redduke/zluda-current-device-luid.patch'
     def git(*command):
         return subprocess.check_output(['git', *command], cwd=source)

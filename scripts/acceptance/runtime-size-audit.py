@@ -3,7 +3,7 @@ import gc, hashlib, json, re, subprocess, sys, zipfile
 from pathlib import Path
 import pefile
 
-ROOT=Path(__file__).resolve().parents[2]; BASE=Path('E:/projects/Veyra'); TASK='runtime-size-20261004'
+ROOT=Path(__file__).resolve().parents[2]; BASE=Path('E:/项目/Veyra'); TASK='runtime-size-20261004'
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/runtime-size-control.py')],check=True)
 OLD=BASE/'test-packages/vfg-integration-20261003/Veyra-2.0.2-vfg-20261003-win64-portable'
 ARCHIVE=Path(str(OLD)+'.zip'); LOGS=BASE/'logs'/TASK; LOGS.mkdir(parents=True,exist_ok=True)

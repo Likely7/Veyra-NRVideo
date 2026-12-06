@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 spec = importlib.util.spec_from_file_location('qml_package', ROOT / 'scripts/package-qml-release.py')
 pkg = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pkg)

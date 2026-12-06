@@ -33,7 +33,7 @@ callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 u.EnumWindows.argtypes = [callback, w.LPARAM]
 u.EnumChildWindows.argtypes = [w.HWND, callback, w.LPARAM]
 env = os.environ.copy()
-env['TEMP'] = env['TMP'] = 'E:/project/Veyra/tmp/5060-presets-subtitles-20260918'
+env['TEMP'] = env['TMP'] = 'E:/项目/Veyra/tmp/5060-presets-subtitles-20260918'
 process = None
 
 

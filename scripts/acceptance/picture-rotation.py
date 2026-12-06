@@ -6,7 +6,7 @@ All subprocesses use private profiles on E:, and each run is bounded to 240 s.
 from pathlib import Path
 import argparse, hashlib, json, os, shutil, subprocess, time
 
-B=Path('E:/projects/Veyra'); T='codex-picture-rotation-20261023'
+B=Path('E:/项目/Veyra'); T='codex-picture-rotation-20261023'
 ROOT=Path(__file__).resolve().parents[2]; BUILD=B/'build/claude-screen-recording-20261022'
 DONOR=B/'releases/release-2.1.0-20261019/runtime-base/NVIDIA'
 APP=B/'tests'/T/'app'; MEDIA=B/'tests'/T/'media'

@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra'); TASK = 'ui-smear-handoff-20261011'
+BASE = Path('E:/项目/Veyra'); TASK = 'ui-smear-handoff-20261011'
 TEST = BASE / 'tests' / TASK; APP = TEST / 'app'
 BUILD = BASE / 'build' / TASK
 DONOR = BASE / 'test-packages/fixes-20261010/Veyra-2.0.6-fixes-20261010-NVIDIA-win64-portable'

@@ -1,7 +1,7 @@
 """Freeze tested product inputs and audit preserved negative evidence without rewriting it."""
 from pathlib import Path
 import hashlib,json,subprocess,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='obs-export-amdnr-20261006'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='obs-export-amdnr-20261006'
 LOG=BASE/'logs'/TASK;BUILD=BASE/'build'/TASK
 def sha(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

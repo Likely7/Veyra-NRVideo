@@ -1,7 +1,7 @@
 """Bounded serial contract, GPU and real USB tests; BMD hardware is not local."""
 from pathlib import Path
 import hashlib,json,os,re,subprocess,sys,time,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='blackmagic-followup-20261009';BUILD=BASE/'build'/TASK
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='blackmagic-followup-20261009';BUILD=BASE/'build'/TASK
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 label=sys.argv[1];assert label.replace('-','').isalnum()
 OUT=BASE/'tests'/TASK/label;TMP=BASE/'tmp'/TASK/label;LOG=BASE/'logs'/TASK/label

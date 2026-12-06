@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-BASE=Path('E:/projects/Veyra');TASK='playback-smoothness-20261004'
+BASE=Path('E:/项目/Veyra');TASK='playback-smoothness-20261004'
 build=BASE/'build'/TASK;logs=BASE/'logs'/TASK;tmp=BASE/'tmp'/TASK
 env=os.environ.copy()
 env.update(TEMP=str(tmp),TMP=str(tmp),PATH=';'.join([

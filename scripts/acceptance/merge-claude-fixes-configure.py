@@ -7,7 +7,7 @@ from pathlib import Path
 import ctypes, hashlib, json, os, re, subprocess, time
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra'); TASK = 'merge-claude-fixes-20261011'
+BASE = Path('E:/项目/Veyra'); TASK = 'merge-claude-fixes-20261011'
 OUT = BASE / 'build' / TASK; CACHE = BASE / 'build/vfg-next-20261007'
 TMP = BASE / 'tmp' / TASK / 'configure'; TMP.mkdir(parents=True, exist_ok=True)
 LOG = BASE / 'logs' / TASK / ('configure-' + time.strftime('%Y%m%d-%H%M%S'))

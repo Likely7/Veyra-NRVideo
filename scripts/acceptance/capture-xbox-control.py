@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib, json, subprocess
 
-BASE=Path('E:/projects/Veyra'); TASK='capture-xbox-field-20261005'
+BASE=Path('E:/项目/Veyra'); TASK='capture-xbox-field-20261005'
 ROOT=Path(__file__).resolve().parents[2]; ARCH=BASE/'archives'/TASK
 allowed={
  'AGENTS.md','docs/WORKLOG.md','docs/CAPTURE_XBOX_FIELD_PLAN_2026-10-05.md',

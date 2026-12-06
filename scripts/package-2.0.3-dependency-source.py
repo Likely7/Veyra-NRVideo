@@ -6,7 +6,7 @@ The legacy archive remains nested with its verified identity for reproducibility
 import hashlib, json, subprocess, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
-BASE = Path('E:/projects/Veyra'); OUT = BASE / 'releases/release-2.0.3-20261004'
+BASE = Path('E:/项目/Veyra'); OUT = BASE / 'releases/release-2.0.3-20261004'
 OLD = BASE / 'releases/2.0.0-final-20261002/Veyra-2.0.0-dependency-source.zip'
 LMXXF = BASE / 'deps/lmxxf-nr-20261003'
 BAD = {'.dll', '.exe', '.lib', '.pdb', '.obj', '.o', '.a', '.so', '.dylib', '.onnx', '.pth', '.pt', '.f16', '.f32',

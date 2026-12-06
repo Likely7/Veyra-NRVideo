@@ -1,7 +1,7 @@
 """Build standard and RemotePlay-off configurations with approved dependencies."""
 from pathlib import Path
 import hashlib,json,os,subprocess,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.5-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.5-20261007'
 label=sys.argv[1];assert label.replace('-','').isalnum()
 remote_off='--remote-off' in sys.argv
 BUILD=BASE/'build'/TASK/('remote-off' if remote_off else 'standard')

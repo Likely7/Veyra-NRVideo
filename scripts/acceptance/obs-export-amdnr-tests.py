@@ -1,7 +1,7 @@
 """Bounded real graph / actual worker regressions, never AMD inference claims."""
 from pathlib import Path
 import os,json,sys,subprocess,shutil,hashlib,time
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='obs-export-amdnr-20261006'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='obs-export-amdnr-20261006'
 label,case=sys.argv[1:3];out=BASE/'tests'/TASK/label;tmp=BASE/'tmp'/TASK/label;logs=BASE/'logs'/TASK
 out.mkdir(parents=True,exist_ok=False);tmp.mkdir(parents=True,exist_ok=False)
 app=BASE/'releases/publish-2.0.4-20261006/packages/Veyra-2.0.4-NVIDIA-win64-portable';build=BASE/'build'/TASK

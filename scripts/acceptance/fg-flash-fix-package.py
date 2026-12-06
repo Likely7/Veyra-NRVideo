@@ -1,7 +1,7 @@
 """Local overlay with exact corresponding source; no runtime/SDK/model upload."""
 from pathlib import Path
 import hashlib,io,json,os,shutil,subprocess,zipfile
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='fg-flash-fix-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='fg-flash-fix-20261009'
 OUT=BASE/'test-packages'/TASK;OUT.mkdir(parents=True,exist_ok=True)
 def sha(p):
  with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

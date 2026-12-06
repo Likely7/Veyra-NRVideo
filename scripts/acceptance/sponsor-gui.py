@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra'); TASK = 'claude-sponsor-20261019'
+BASE = Path('E:/项目/Veyra'); TASK = 'claude-sponsor-20261019'
 APP = Path(sys.argv[1])
 LOG = BASE / 'logs' / TASK / ('gui-' + time.strftime('%Y%m%d-%H%M%S')); LOG.mkdir(parents=True)
 LINKS = [('douyin', 'https://v.douyin.com/9s06Bf2Inqc/'),

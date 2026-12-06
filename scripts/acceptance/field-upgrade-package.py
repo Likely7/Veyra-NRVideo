@@ -3,7 +3,7 @@ import hashlib, importlib.util, json, os, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='field-upgrade-20261003';LABEL='2.0.2-field-20261003'
+BASE=Path('E:/项目/Veyra');TASK='field-upgrade-20261003';LABEL='2.0.2-field-20261003'
 OUTPUT=BASE/'test-packages'/TASK
 STAGE=OUTPUT/('Veyra-'+LABEL+'-win64-portable')
 AMD=BASE/'deps/veyra-amd-nr-039-20261003'

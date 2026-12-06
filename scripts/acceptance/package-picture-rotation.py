@@ -5,7 +5,7 @@ usage: python -X utf8 -B -I scripts/acceptance/package-picture-rotation.py
 from pathlib import Path
 import hashlib,json,os,subprocess,zipfile
 
-B=Path('E:/projects/Veyra'); T='codex-picture-rotation-20261023'
+B=Path('E:/项目/Veyra'); T='codex-picture-rotation-20261023'
 ROOT=Path(__file__).resolve().parents[2];BUILD=B/'build/claude-screen-recording-20261022'
 OUT=B/'test-packages'/T;REPORT=B/'reports'/T
 for p in [OUT,REPORT]:p.mkdir(parents=True,exist_ok=True)

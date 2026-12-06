@@ -13,7 +13,7 @@ import psutil
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'rtss-restart-loop-20261004'
 RUN = BASE / 'tests' / TASK / sys.argv[1]
 LOGS = BASE / 'logs' / TASK / sys.argv[1]

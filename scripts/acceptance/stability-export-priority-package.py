@@ -1,7 +1,7 @@
 """Make isolated local candidates, retaining every approved runtime byte."""
 from pathlib import Path
 import hashlib,json,subprocess,sys,shutil,zipfile
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='stability-export-priority-20261006';VERSION='2.0.4-fix2'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='stability-export-priority-20261006';VERSION='2.0.4-fix2'
 PACK=BASE/'test-packages'/TASK;BUILD=BASE/'build'/TASK/'standard';LOG=BASE/'logs'/TASK;ARCH=BASE/'archives'/TASK
 mode=sys.argv[1];assert mode in ('stage','refresh','finalize')
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/stability-export-priority-control.py'),'--published'],check=True)

@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,shutil,subprocess,sys,zipfile
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='nr-strength-protection-20261005'
+BASE=Path('E:/项目/Veyra');TASK='nr-strength-protection-20261005'
 SOURCE=BASE/'test-packages/field-fixes-20261005/Veyra-2.0.3-field-20261005b-NVIDIA-win64-portable'
 PARENT=BASE/'test-packages'/TASK
 styles='--styles' in sys.argv

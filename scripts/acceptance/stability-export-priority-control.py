@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib,json,subprocess,sys
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='stability-export-priority-20261006'
+BASE=Path('E:/项目/Veyra');TASK='stability-export-priority-20261006'
 START=BASE/'archives'/TASK/'start.json'
 def digest(f):
     with Path(f).open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()

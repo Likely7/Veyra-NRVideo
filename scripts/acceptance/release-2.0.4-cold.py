@@ -1,7 +1,7 @@
 from pathlib import Path, PurePosixPath
 import ctypes, hashlib, json, os, stat, subprocess, time, zipfile
 
-BASE=Path('E:/projects/Veyra'); TASK='release-2.0.4-20261005'
+BASE=Path('E:/项目/Veyra'); TASK='release-2.0.4-20261005'
 PACK=BASE/'test-packages'/TASK; LOG=BASE/'logs'/TASK
 receipt=json.loads((PACK/'DELIVERY.json').read_text(encoding='utf8'))
 results=[]

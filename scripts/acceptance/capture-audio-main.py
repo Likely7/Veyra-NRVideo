@@ -1,7 +1,7 @@
 """Bounded local integration checks; no real user state or proprietary changes."""
 from pathlib import Path
 import argparse,hashlib,json,os,shutil,subprocess,time
-B=Path('E:/projects/Veyra');T='capture-audio-main-20261025';R=Path(__file__).resolve().parents[2]
+B=Path('E:/项目/Veyra');T='capture-audio-main-20261025';R=Path(__file__).resolve().parents[2]
 D=B/'build/claude-screen-recording-20261022';A=B/'tests'/T/'app';O=B/'reports'/T;L=B/'logs'/T;TMP=B/'tmp'/T
 for p in [O,L,TMP]:p.mkdir(parents=True,exist_ok=True)
 arg=argparse.ArgumentParser();arg.add_argument('stage',choices=['prepare','contracts','quick','gpu','launch']);arg.add_argument('--mode',default='software');a=arg.parse_args()

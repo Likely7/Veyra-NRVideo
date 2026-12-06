@@ -3,7 +3,7 @@
 # compared against. shotpage.js mounts one app per page and sets the title to 'ready'
 # after 900 ms; the virtual time budget covers that and the dialog entrance animations.
 param(
-  [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\design-ref',
+  [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\design-ref',
   [string[]]$Frames = @(),
   [int]$BudgetMs = 4000
 )
@@ -16,7 +16,7 @@ $sizes = [ordered]@{
   'f-node'='1600,1150'; 'f-exp'='1280,800'; 'f-set'='1280,800'
 }
 New-Item -ItemType Directory -Force $Out | Out-Null
-$profile = 'E:\Projects\Veyra\tmp\ui-qml-migration-20260925\edge-profile'
+$profile = 'E:\项目\Veyra\tmp\ui-qml-migration-20260925\edge-profile'
 New-Item -ItemType Directory -Force $profile | Out-Null
 $url0 = 'file:///' + ($proto -replace '\\', '/')
 foreach ($id in $sizes.Keys) {

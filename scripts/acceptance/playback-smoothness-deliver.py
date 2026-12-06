@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='playback-smoothness-20261004';LABEL='2.0.3-smoothfix'
+BASE=Path('E:/项目/Veyra');TASK='playback-smoothness-20261004';LABEL='2.0.3-smoothfix'
 OUT=BASE/'test-packages'/TASK;LOGS=BASE/'logs'/TASK;TMP=BASE/'tmp'/TASK
 APP=OUT/('Veyra-'+LABEL+'-NVIDIA-win64-portable')
 PUBLISHED=BASE/'releases/release-2.0.3-20261004/Veyra-2.0.3-NVIDIA-win64-portable'

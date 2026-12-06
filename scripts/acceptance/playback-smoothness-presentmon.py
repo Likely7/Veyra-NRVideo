@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='playback-smoothness-20261004'
+BASE=Path('E:/项目/Veyra');TASK='playback-smoothness-20261004'
 logs=BASE/'logs'/TASK
 tool=BASE/'deps/rtss-overlay-20261002/Plugins/Client/PresentMonDataProvider/PresentMon-2.3.1-x64.exe'
 env=os.environ.copy();env.update(TEMP=str(BASE/'tmp'/TASK),TMP=str(BASE/'tmp'/TASK))

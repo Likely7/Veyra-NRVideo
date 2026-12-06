@@ -12,7 +12,7 @@ usage: py -3.11 -X utf8 -I run_sr_toggle.py before|after
 from pathlib import Path
 import json, os, re, shutil, subprocess, sys, time
 
-B = Path('E:/projects/Veyra'); T = 'codex-claude-handoff-20261022'
+B = Path('E:/项目/Veyra'); T = 'codex-claude-handoff-20261022'
 PKG = B / 'releases/release-2.1.0-20261019/runtime-base/AMD'
 HERE = Path(__file__).resolve().parent
 os.environ['PATH'] = str(next((Path(os.environ['LOCALAPPDATA'])/'Microsoft/WinGet/Packages/Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe').glob('*/bin'))) + os.pathsep + os.environ['PATH']

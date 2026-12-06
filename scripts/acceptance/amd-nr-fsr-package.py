@@ -1,7 +1,7 @@
 """Prepare, cold-start and audit the local AMD candidate; never publish."""
 from pathlib import Path
 import ast,hashlib,json,os,re,shutil,subprocess,sys,time,zipfile,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='amd-nr-fsr-handoff-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='amd-nr-fsr-handoff-20261007'
 LOGS=BASE/'logs'/TASK;OUT=BASE/'test-packages'/TASK;VERIFY=BASE/'verify'/TASK
 APP=OUT/'Veyra-2.0.5-amd-nr-test-AMD-win64-portable'
 PACKAGE=BASE/'releases/publish-2.0.5-20261007/packages/Veyra-2.0.5-AMD-win64-portable'

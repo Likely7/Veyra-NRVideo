@@ -1,7 +1,7 @@
 """Close during ordinary user-requested provider/NR rebuild; no forced GPU fault."""
 from pathlib import Path
 import importlib.util, json, os, shutil, subprocess, sys, time
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='perf-nr-20261004'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='perf-nr-20261004'
 spec=importlib.util.spec_from_file_location('matrix',ROOT/'scripts/perf/nr-matrix.py');matrix=importlib.util.module_from_spec(spec);spec.loader.exec_module(matrix)
 variant,label=sys.argv[1:3];selected=sys.argv[3:];matrix.assert_gpu_tests_idle();folder=BASE/'logs'/TASK/(label+'-summary');folder.mkdir(exist_ok=False)
 app=BASE/'tests'/TASK/(label+'-app');assert not app.exists()

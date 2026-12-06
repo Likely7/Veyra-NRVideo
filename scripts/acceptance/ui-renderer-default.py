@@ -17,7 +17,7 @@ parser.add_argument('--task',default='claude-software-ui-default-20261026')
 parser.add_argument('--package-dir',type=Path)
 options=parser.parse_args()
 assert re.fullmatch(r'(claude|codex)-[a-z0-9.-]+',options.task)
-B = Path('E:/projects/Veyra'); T = options.task; R = Path(__file__).resolve().parents[2]
+B = Path('E:/项目/Veyra'); T = options.task; R = Path(__file__).resolve().parents[2]
 D = B/'build/claude-screen-recording-20261022'; A = B/'tests'/T/'app'; P = B/'tests'/T/'profile'
 L = B/'logs'/T/'launches'; TMP = B/'tmp'/T/'launches'; OUT = B/'reports'/T; SHOTS = B/'tests'/T/'shots'
 for p in [L, TMP, OUT, SHOTS]: p.mkdir(parents=True, exist_ok=True)

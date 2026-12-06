@@ -2,7 +2,7 @@
 from pathlib import Path
 import importlib.util,json,statistics,sys
 import re
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='perf-nr-20261004'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='perf-nr-20261004'
 spec=importlib.util.spec_from_file_location('matrix',ROOT/'scripts/perf/nr-matrix.py');matrix=importlib.util.module_from_spec(spec);spec.loader.exec_module(matrix)
 variant,label=sys.argv[1:3];groups=sys.argv[3:] or ['2-720','3-720','2-sr','3-sr'];assert all(g in ('2-720','3-720','2-sr','3-sr') for g in groups)
 folder=BASE/'logs'/TASK/(label+'-summary');folder.mkdir(parents=True,exist_ok=False);matrix.assert_gpu_tests_idle();app=matrix.stage(variant,label)

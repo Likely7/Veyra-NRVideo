@@ -1,7 +1,7 @@
 """One shared private app and a small overlay; keep runtimes unchanged."""
 from pathlib import Path
 import hashlib,json,os,shutil,subprocess,sys,zipfile
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='blackmagic-followup-20261009'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='blackmagic-followup-20261009'
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 OUT=BASE/'test-packages'/TASK;APP=BASE/'tests'/TASK/'app';BUILD=BASE/'build'/TASK
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()

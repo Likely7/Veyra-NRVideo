@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib, json, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'pr19-pr20-20261006'
 START = BASE / 'archives' / TASK / 'start.json'
 assert hashlib.sha256(START.read_bytes()).hexdigest() == 'f3d49a940e731ef7412d83666525cc37f08464f7a48ad226b9f9a286e947c771'

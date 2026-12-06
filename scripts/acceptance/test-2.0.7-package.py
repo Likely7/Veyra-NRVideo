@@ -8,8 +8,8 @@ parser=argparse.ArgumentParser()
 parser.add_argument('mode',choices=('stage','seal','cold'))
 parser.add_argument('--task',default='test-2.0.7-20261012')
 parser.add_argument('--label',default='2.0.7-test')
-parser.add_argument('--nvidia-donor',default='E:/Projects/Veyra/test-packages/fixes-20261010/Veyra-2.0.6-fixes-20261010-NVIDIA-win64-portable')
-parser.add_argument('--amd-donor',default='E:/Projects/Veyra/releases/release-2.0.6-20261007/packages/Veyra-2.0.6-AMD-win64-portable')
+parser.add_argument('--nvidia-donor',default='E:/项目/Veyra/test-packages/fixes-20261010/Veyra-2.0.6-fixes-20261010-NVIDIA-win64-portable')
+parser.add_argument('--amd-donor',default='E:/项目/Veyra/releases/release-2.0.6-20261007/packages/Veyra-2.0.6-AMD-win64-portable')
 parser.add_argument('--validation-record',default='docs/TEST_2.0.7_REPORT_2026-10-12.md')
 parser.add_argument('--cold-run',help='Separate verification run directory; preserves earlier evidence')
 args=parser.parse_args()
@@ -17,7 +17,7 @@ assert re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,79}',args.task)
 assert re.fullmatch(r'2\.0\.7-[A-Za-z0-9.-]+',args.label)
 assert re.fullmatch(r'docs/[A-Za-z0-9_.-]+\.md',args.validation_record)
 assert args.cold_run is None or re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}',args.cold_run)
-ROOT=Path(__file__).resolve().parents[2];B=Path('E:/projects/Veyra');TASK=args.task;LABEL=args.label
+ROOT=Path(__file__).resolve().parents[2];B=Path('E:/项目/Veyra');TASK=args.task;LABEL=args.label
 VALIDATION=args.validation_record
 BUILD=B/'build'/TASK;OUT=B/'test-packages'/TASK;REPORT=B/'reports'/TASK
 FF=B/'deps/ffmpeg-subtitle-formats-20261009/installed'

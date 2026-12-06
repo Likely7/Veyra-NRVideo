@@ -1,7 +1,7 @@
 """Summarize matched ordinary exports, separating complete job and processing costs."""
 from pathlib import Path
 import json,re,statistics,sys
-BASE=Path('E:/projects/Veyra');TASK='perf-nr-20261004';label=sys.argv[1]
+BASE=Path('E:/项目/Veyra');TASK='perf-nr-20261004';label=sys.argv[1]
 folder=BASE/'logs'/TASK/(label+'-summary');data=json.loads((folder/'summary.json').read_text(encoding='utf-8'));rows=[]
 for run in data['runs']:
  assert run['passed'];line=run['pipeline'][-1];values=dict(re.findall(r'(\w+)=([-\w.]+)',line))

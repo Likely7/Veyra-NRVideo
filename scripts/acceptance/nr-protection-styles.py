@@ -1,7 +1,7 @@
 """Three real NR styles on one paused frame; immutable input package copy."""
 from pathlib import Path
 import argparse,hashlib,json,os,shutil,subprocess,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='nr-strength-protection-20261005'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='nr-strength-protection-20261005'
 parser=argparse.ArgumentParser()
 parser.add_argument('label');parser.add_argument('--app',required=True);parser.add_argument('--media',required=True)
 parser.add_argument('--scenarios')

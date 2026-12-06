@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'runtime-size-20261004'
 BUILD, TMP, LOGS = (BASE / part / TASK for part in ('build', 'tmp', 'logs'))
 CONTROL = ROOT / 'scripts/acceptance/runtime-size-control.py'
@@ -22,7 +22,7 @@ for line in (BASE / 'build/release-2.0.2-20261003/CMakeCache.txt').read_text(enc
         continue
     if key.startswith('VEYRA_') or key in ('CMAKE_PREFIX_PATH', 'CMAKE_MAKE_PROGRAM', 'PROTOC', 'PKG_CONFIG_EXECUTABLE'):
         settings.append(f'set({key} [[{value}]] CACHE {kind} "Existing dependency" FORCE)')
-settings.append('set(VEYRA_CUDA_DRIVER_INCLUDE_DIR [[E:/project/Veyra/deps/nvidia-vfx-audit-20260921/nvidia/cuda_runtime/include]] CACHE PATH "External CUDA driver headers" FORCE)')
+settings.append('set(VEYRA_CUDA_DRIVER_INCLUDE_DIR [[E:/项目/Veyra/deps/nvidia-vfx-audit-20260921/nvidia/cuda_runtime/include]] CACHE PATH "External CUDA driver headers" FORCE)')
 (TMP / 'dependencies.cmake').write_text('\n'.join(settings), encoding='utf8')
 targets = sys.argv[2:] or ['veyra_qml_ui', 'veyra_vfg_gpu_tests', 'veyra_vfg_export_probe', 'veyra_vfg_settings_tests']
 if any(not t.replace('_', '').isalnum() for t in targets):

@@ -4,7 +4,7 @@ Usage: py -3.11 -I merge-claude-fixes-test.py case ...
 from pathlib import Path
 import hashlib, json, os, re, shutil, subprocess, sys, time
 
-BASE = Path('E:/projects/Veyra'); TASK = 'merge-claude-fixes-20261011'
+BASE = Path('E:/项目/Veyra'); TASK = 'merge-claude-fixes-20261011'
 NAME = 'merged'
 ROOT = BASE / 'worktrees' / TASK
 DONOR = BASE / 'test-packages/fixes-20261010/Veyra-2.0.6-fixes-20261010-NVIDIA-win64-portable'

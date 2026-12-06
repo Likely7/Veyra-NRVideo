@@ -2,7 +2,7 @@
 import hashlib, importlib.util, json, subprocess, sys, time, zipfile
 from pathlib import Path
 import py7zr
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='runtime-size-20261004';LABEL='2.0.2-slim-20261004'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='runtime-size-20261004';LABEL='2.0.2-slim-20261004'
 OUT=BASE/'test-packages'/TASK;STAGE=OUT/('Veyra-'+LABEL+'-win64-portable');LOGS=BASE/'logs'/TASK
 spec=importlib.util.spec_from_file_location('qml_package',ROOT/'scripts/package-qml-release.py');pkg=importlib.util.module_from_spec(spec);spec.loader.exec_module(pkg)
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/runtime-size-control.py')],check=True)

@@ -1,7 +1,7 @@
 """Bounded serial source contracts and real GPU pixel checks; no signal claims."""
 from pathlib import Path
 import hashlib,json,os,re,subprocess,sys,time,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='blackmagic-capture-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='blackmagic-capture-20261007'
 label=sys.argv[1];assert label.replace('-','').isalnum()
 BUILD=BASE/'build'/TASK;PACKAGE=BASE/'releases/publish-2.0.5-20261007/packages/Veyra-2.0.5-NVIDIA-win64-portable'
 out=BASE/'tests'/TASK/label;tmp=BASE/'tmp'/TASK/label;logs=BASE/'logs'/TASK/label

@@ -4,7 +4,7 @@ import hashlib, importlib.util, json, os, re, shutil, subprocess, sys, time, zip
 import psutil
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='sr-visual-quality-20261010';LABEL='2.0.6-fixes-20261010'
+BASE=Path('E:/项目/Veyra');TASK='sr-visual-quality-20261010';LABEL='2.0.6-fixes-20261010'
 DONOR=BASE/'test-packages/vfg-next-20261007/Veyra-2.0.6-VFG-next-NVIDIA-win64-portable'
 BUILD=BASE/'build'/TASK;OUT=BASE/'test-packages/fixes-20261010'
 STAGE=OUT/('Veyra-'+LABEL+'-NVIDIA-win64-portable')

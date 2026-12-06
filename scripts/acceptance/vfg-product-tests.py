@@ -1,7 +1,7 @@
 """Bounded real product regressions; SDK and all test artifacts remain outside Git."""
 import json, os, re, shutil, subprocess, sys
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-integration-20261003'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-integration-20261003'
 BUILD=BASE/'build'/TASK;APP=BASE/'tests'/TASK/'app';QT=Path('C:/veyra-deps/qt-veyra/6.8.3/msvc2022_64')
 label=sys.argv[1];mode=sys.argv[2] if len(sys.argv)>2 else 'unit'
 if not label.replace('-','').isalnum():raise SystemExit('invalid label')

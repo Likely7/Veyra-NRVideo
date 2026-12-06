@@ -1,7 +1,7 @@
 """Analyse bounded physical-capture A/B intervals, not sampled log counts as totals."""
 from pathlib import Path
 import json,re,statistics,datetime
-B=Path('E:/projects/Veyra');T='fg-scheduling-repair-20261024';O=B/'reports'/T
+B=Path('E:/项目/Veyra');T='fg-scheduling-repair-20261024';O=B/'reports'/T
 results=[]
 for receipt in sorted(O.glob('capture-*.json')):
     r=json.loads(receipt.read_text('utf8'))

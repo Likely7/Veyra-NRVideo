@@ -8,7 +8,7 @@ import sys
 import time
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='playback-smoothness-20261004'
+BASE=Path('E:/项目/Veyra');TASK='playback-smoothness-20261004'
 env=os.environ.copy();env.update(TEMP=str(BASE/'tmp'/TASK),TMP=str(BASE/'tmp'/TASK))
 proc=subprocess.Popen([sys.executable,'-B',str(ROOT/'scripts/acceptance/playback-smoothness-baseline.py'),
     'candidate','capability','capability-v1','--wait'],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf8')

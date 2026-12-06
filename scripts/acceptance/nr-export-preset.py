@@ -1,7 +1,7 @@
 """Real QML saved-preset -> frozen worker -> encoded video; private state only."""
 from pathlib import Path
 import json,os,subprocess,hashlib,shutil,re
-B=Path('E:/projects/Veyra');T='export-nr-scale-20261025';R=Path(__file__).resolve().parents[2];D=B/'build/claude-screen-recording-20261022';A=B/'tests'/T/'app';P=B/'tests'/T/'ui-profile';L=B/'logs'/T/'ui';TMP=B/'tmp'/T/'ui';O=B/'reports'/T
+B=Path('E:/项目/Veyra');T='export-nr-scale-20261025';R=Path(__file__).resolve().parents[2];D=B/'build/claude-screen-recording-20261022';A=B/'tests'/T/'app';P=B/'tests'/T/'ui-profile';L=B/'logs'/T/'ui';TMP=B/'tmp'/T/'ui';O=B/'reports'/T
 assert A.exists() and not P.exists()
 for p in [P,L,TMP]:p.mkdir(parents=True,exist_ok=True)
 def replace(p,data):

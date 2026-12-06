@@ -1,16 +1,16 @@
 [CmdletBinding()]
 param(
-    [string]$Build='E:/project/Veyra/build/frame-pacing-20260918',
-    [string]$Media='E:/project/Veyra/tests/1.4.2beta/visible-scene.mkv',
-    [string]$Output='E:/project/Veyra/tests/frame-pacing-20260918',
-    [string]$PresentMon='E:/Projects/Veyra/downloads/PresentMon-2.5.1-x64.exe',
+    [string]$Build='E:/项目/Veyra/build/frame-pacing-20260918',
+    [string]$Media='E:/项目/Veyra/tests/1.4.2beta/visible-scene.mkv',
+    [string]$Output='E:/项目/Veyra/tests/frame-pacing-20260918',
+    [string]$PresentMon='E:/项目/Veyra/downloads/PresentMon-2.5.1-x64.exe',
     [string]$Name='off', [int]$Mode=-1,[int]$Sync=0,[int]$Multiplier=1,[int]$Seconds=10,[string]$Scenario='normal',
     [switch]$CaptureDisplay
 )
 $ErrorActionPreference='Stop'
 $dir=Join-Path $Output $Name
 New-Item -ItemType Directory -Force $dir | Out-Null
-$env:TEMP='E:/project/Veyra/tmp/frame-pacing-20260918';$env:TMP=$env:TEMP
+$env:TEMP='E:/项目/Veyra/tmp/frame-pacing-20260918';$env:TMP=$env:TEMP
 $monitorArgs=@('--process_name','veyra_presentation_pacing_tests.exe','--output_file',('"'+(Join-Path $dir 'presentmon.csv')+'"'),'--no_console_stats','--qpc_time','--timed',($Seconds+35),'--terminate_after_timed','--session_name',('VeyraPacing'+$PID))
 $monitor=$null
 if($CaptureDisplay){$monitor=Start-Process -FilePath $PresentMon -ArgumentList $monitorArgs -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $dir 'presentmon.stdout') -RedirectStandardError (Join-Path $dir 'presentmon.stderr')}

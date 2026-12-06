@@ -2,7 +2,7 @@
 from pathlib import Path
 import argparse, hashlib, json, os, subprocess, zipfile
 
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'codex-claude-handoff-20261022'
 REPORT = BASE/'reports'/TASK
 VERIFY = BASE/'verify'/TASK

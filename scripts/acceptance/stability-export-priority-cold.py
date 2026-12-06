@@ -2,7 +2,7 @@
 from pathlib import Path
 import os,sys,json,subprocess,time,hashlib,ctypes,zipfile
 from ctypes import wintypes
-BASE=Path('E:/projects/Veyra');TASK='stability-export-priority-20261006'
+BASE=Path('E:/项目/Veyra');TASK='stability-export-priority-20261006'
 ROOT=Path(__file__).resolve().parents[2]
 label=sys.argv[1];assert label.replace('-','').isalnum()
 from_zip='--zip' in sys.argv

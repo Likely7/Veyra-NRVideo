@@ -12,7 +12,7 @@ import time
 from PIL import ImageGrab
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'runtime-size-20261004'
 APP = BASE/'tests'/TASK/'app'
 REFERENCE = BASE/'test-packages/runtime-size-20261004/Veyra-2.0.2-slim-20261004-win64-portable'

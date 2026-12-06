@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib, json, shutil, subprocess, sys, zipfile
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra'); TASK='capture-xbox-field-20261005'; VERSION='2.0.3-streamfix1'
+BASE=Path('E:/项目/Veyra'); TASK='capture-xbox-field-20261005'; VERSION='2.0.3-streamfix1'
 PARENT=BASE/'test-packages'/TASK; LOG=BASE/'logs'/TASK; ARCH=BASE/'archives'/TASK
 mode=sys.argv[1]; assert mode in ('stage','refresh','finalize')
 vendors=sys.argv[2:] or ['AMD','NVIDIA']; assert vendors and set(vendors)<= {'AMD','NVIDIA'}

@@ -1,7 +1,7 @@
 """Promote the user-approved ZIP bytes unchanged; no build/repack operations."""
 from pathlib import Path
 import argparse,hashlib,json,os,re,shutil,subprocess,zipfile
-R=Path(__file__).resolve().parents[2];B=Path('E:/projects/Veyra');TASK='release-2.1.0-20261019'
+R=Path(__file__).resolve().parents[2];B=Path('E:/项目/Veyra');TASK='release-2.1.0-20261019'
 P=B/'test-packages/bilibili-2.1.0-20261019';OUT=B/'releases'/TASK;REPORT=B/'reports'/TASK;ARCH=B/'archives'/TASK
 for d in (OUT,REPORT,ARCH):d.mkdir(parents=True,exist_ok=True)
 def git(*args):return subprocess.check_output(['git',*args],cwd=R,text=True,encoding='utf8').strip()

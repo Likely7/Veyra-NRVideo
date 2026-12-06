@@ -9,7 +9,7 @@ import subprocess
 import time
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='subtitle-formats-20261009'
+BASE=Path('E:/项目/Veyra');TASK='subtitle-formats-20261009'
 CACHE=BASE/'build/vfg-next-20261007';OUT=BASE/'build'/TASK
 LOG=BASE/'logs'/TASK/('build-'+time.strftime('%Y%m%d-%H%M%S'));TMP=BASE/'tmp'/TASK/'build'
 for p in (OUT,LOG,TMP):p.mkdir(parents=True,exist_ok=True)

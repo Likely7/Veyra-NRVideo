@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 
-base=Path('E:/projects/Veyra');task='perf-nr-20261004'
+base=Path('E:/项目/Veyra');task='perf-nr-20261004'
 out=base/'tests/perf-matrix/media';out.mkdir(parents=True,exist_ok=True)
 logs=base/'logs'/task/'authored-media-v1';logs.mkdir(exist_ok=False)
 tmp=base/'tmp'/task/'authored-media-v1';tmp.mkdir(parents=True,exist_ok=False)

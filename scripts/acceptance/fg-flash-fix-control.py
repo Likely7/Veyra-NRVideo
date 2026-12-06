@@ -1,7 +1,7 @@
 """Read-only preservation/scope checks against this task's immutable start."""
 from pathlib import Path
 import hashlib,json,subprocess
-ROOT=Path(__file__).resolve().parents[2];REPORT=Path('E:/project/Veyra/reports/fg-flash-fix-20261009')
+ROOT=Path(__file__).resolve().parents[2];REPORT=Path('E:/项目/Veyra/reports/fg-flash-fix-20261009')
 def git(*args,cwd=ROOT):return subprocess.check_output(['git',*args],cwd=cwd)
 before=json.loads((REPORT/'pre-document-state.json').read_text(encoding='utf8'))
 errors=[]

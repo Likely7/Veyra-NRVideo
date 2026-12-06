@@ -66,7 +66,7 @@ def rect(h):
     return [r.left,r.top,r.right,r.bottom]
 
 
-env=os.environ.copy();env['TEMP']=env['TMP']='E:/project/Veyra/tmp/frame-pacing-20260918'
+env=os.environ.copy();env['TEMP']=env['TMP']='E:/项目/Veyra/tmp/frame-pacing-20260918'
 results=[]
 process=None
 try:

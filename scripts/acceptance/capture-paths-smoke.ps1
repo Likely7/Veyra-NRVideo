@@ -14,7 +14,7 @@ param(
   [Parameter(Mandatory = $true)][ValidateSet('legacy')][string]$UiTarget,
   [int]$CaseSeconds = 12,
   [int]$Device = 0,
-  [string]$OutputDirectory = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\capture-paths'
+  [string]$OutputDirectory = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\capture-paths'
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $Root).Path

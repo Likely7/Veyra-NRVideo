@@ -3,7 +3,7 @@ from pathlib import Path
 from datetime import datetime
 import hashlib, json, re, statistics
 
-BASE=Path('E:/projects/Veyra'); TASK='capture-xbox-field-20261005'
+BASE=Path('E:/项目/Veyra'); TASK='capture-xbox-field-20261005'
 LOG=BASE/'logs'/TASK; INPUT=LOG/'input'
 inputs={
  'logs(4).7z':'bb7fc5ff2663a0553415b3af7bdd7564a2de3af8bb52bb014496c45956487efb',

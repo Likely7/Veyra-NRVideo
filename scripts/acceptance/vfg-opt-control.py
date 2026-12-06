@@ -1,7 +1,7 @@
 """Immutable scope/ownership baseline for the explicitly authorized VFG work."""
 from pathlib import Path
 import hashlib,json,subprocess,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-optimization-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-optimization-20261007'
 START=BASE/'archives'/TASK/'start.json'
 ALLOWED={'AGENTS.md','docs/WORKLOG.md','src/pipeline/VfgBackend.cpp','include/veyra/pipeline/VfgBackend.h',
  'src/pipeline/EnhanceGraph.cpp','include/veyra/pipeline/EnhanceGraph.h','src/engine/EngineController.cpp',

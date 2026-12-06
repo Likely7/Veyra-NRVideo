@@ -2,7 +2,7 @@
 import json, os, re, shutil, subprocess, sys
 FFMPEG=shutil.which("ffmpeg");FFPROBE=shutil.which("ffprobe");assert FFMPEG and FFPROBE
 from pathlib import Path
-BASE=Path('E:/projects/Veyra');TASK='runtime-size-20261004';APP=BASE/'tests'/TASK/'app'
+BASE=Path('E:/项目/Veyra');TASK='runtime-size-20261004';APP=BASE/'tests'/TASK/'app'
 label=sys.argv[1];out=BASE/'tests'/TASK/label;logs=BASE/'logs'/TASK/label;tmp=BASE/'tmp'/TASK/label
 for p in (out,logs,tmp):p.mkdir(parents=True,exist_ok=False)
 env=os.environ.copy();env['PATH']=os.pathsep.join((env['WINDIR']+'/System32',env['WINDIR'],env['WINDIR']+'/System32/Wbem'));env.update(TEMP=str(tmp),TMP=str(tmp),CUDA_CACHE_PATH=str(tmp/'cuda-cache'),VEYRA_VFG_RUNTIME=str(BASE/'test-packages/runtime-size-20261004/Veyra-2.0.2-slim-20261004-win64-portable/runtime/nvidia-vfg'))

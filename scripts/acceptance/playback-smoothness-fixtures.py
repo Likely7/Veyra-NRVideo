@@ -4,7 +4,7 @@ import os
 import shutil
 import subprocess
 
-BASE=Path('E:/projects/Veyra'); TASK='playback-smoothness-20261004'
+BASE=Path('E:/项目/Veyra'); TASK='playback-smoothness-20261004'
 OUT=BASE/'tests'/TASK/'fixtures'; TMP=BASE/'tmp'/TASK/'fixtures'; LOGS=BASE/'logs'/TASK
 for p in (OUT,TMP,LOGS):p.mkdir(parents=True,exist_ok=True)
 text=['It is over, Sauron.','Ka-Zar, I warn you!','Your reign of terror over\nthe Savage Land ends now!',

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BASE = 'aafdeb061e45ae8cdaebfaf68e16c3d589771c05'
 # 2026-10-02: user requested icons, then accepted OBS repair and requested restart UI + package.
 ICON_SCOPE = {'README.md', 'README_EN.md', 'assets/veyra.ico', 'assets/veyra-app-icon.png', 'apps/veyra-qml/main.cpp', 'include/veyra/ui/QmlPlayerBridge.h', 'src/ui/QmlPlayerBridge.cpp', 'qml/Veyra/SettingsPage.qml', 'i18n/catalog.json'}
-ARCHIVE = Path('E:/Projects/Veyra/archives/release-2.0.0-20261002')
+ARCHIVE = Path('E:/项目/Veyra/archives/release-2.0.0-20261002')
 
 def git(*args):
     return subprocess.check_output(['git', '-C', str(ROOT), *args]).decode('utf8').strip()

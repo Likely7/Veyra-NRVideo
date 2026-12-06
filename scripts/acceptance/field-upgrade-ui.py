@@ -2,7 +2,7 @@
 import json, os, shutil, subprocess, sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='field-upgrade-20261003'
+BASE=Path('E:/项目/Veyra');TASK='field-upgrade-20261003'
 APP=BASE/'tests'/TASK/'app';BUILD=BASE/'build'/TASK
 out=BASE/'tests'/TASK/('production-'+sys.argv[1]);out.mkdir(parents=True,exist_ok=False)
 tmp=BASE/'tmp'/TASK/('production-'+sys.argv[1]);tmp.mkdir(parents=True,exist_ok=False)

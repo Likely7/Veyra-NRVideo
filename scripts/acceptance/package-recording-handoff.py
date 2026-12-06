@@ -6,7 +6,7 @@ usage: python -X utf8 -B scripts/acceptance/package-recording-handoff.py [--zip]
 from pathlib import Path
 import argparse, hashlib, json, os, subprocess, time, zipfile
 
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'codex-claude-handoff-20261022'
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = BASE / 'build/claude-screen-recording-20261022'

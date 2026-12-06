@@ -3,7 +3,7 @@ from pathlib import Path
 import ctypes,hashlib,json,os,re,shutil,statistics,subprocess,sys,time
 import psutil
 from ctypes import wintypes
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.5-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.5-20261007'
 PACKAGES={'203':BASE/'releases/release-2.0.3-20261004/Veyra-2.0.3-NVIDIA-win64-portable',
  '204':BASE/'releases/publish-2.0.4-20261006/packages/Veyra-2.0.4-NVIDIA-win64-portable',
  '205':BASE/'test-packages'/TASK/'Veyra-2.0.5-NVIDIA-win64-portable'}

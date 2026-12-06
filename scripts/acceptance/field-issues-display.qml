@@ -14,7 +14,7 @@
                 veyra.nrEnabled=false;veyra.srEnabled=false;veyra.fgEnabled=false
                 veyra.videoHdr=false;veyra.colorEnabled=false;veyra.outputRateMode=0
                 check(veyra.displaySync===2,"fresh default Automatic")
-                veyra.openPath("E:/Projects/Veyra/tests/nr-sfv2-lecram-20260930/media/gta6-native-4k30-silent-90s.mp4")
+                veyra.openPath("E:/项目/Veyra/tests/nr-sfv2-lecram-20260930/media/gta6-native-4k30-silent-90s.mp4")
                 next(1,"DISPLAY_WINDOW_AUTO_BEGIN");return
             }
             if(ticks<24||veyra.applying||!veyra.running)return

@@ -14,7 +14,7 @@ import psutil
 from PIL import Image, ImageGrab
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra'); TASK='rtss-restart-loop-20261004'
+BASE=Path('E:/项目/Veyra'); TASK='rtss-restart-loop-20261004'
 RUN=BASE/'tests'/TASK/sys.argv[1]; LOGS=BASE/'logs'/TASK/sys.argv[1]; TMP=BASE/'tmp'/TASK/sys.argv[1]
 for path in (RUN,LOGS,TMP):path.mkdir(parents=True,exist_ok=False)
 APP=BASE/'test-packages'/TASK/'Veyra-2.0.3-rtssfix-NVIDIA-win64-portable'

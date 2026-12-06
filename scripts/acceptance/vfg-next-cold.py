@@ -1,7 +1,7 @@
 """Verify the final ZIP and cold-start its unmodified GUI with private settings."""
 from pathlib import Path,PurePosixPath
 import ctypes,hashlib,json,os,re,shutil,stat,subprocess,sys,time,zipfile,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-next-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-next-20261007'
 VERIFY=BASE/'verify'/TASK;receipt=json.loads((VERIFY/'candidate-package.json').read_text(encoding='utf8'))
 def sha(p):
  with Path(p).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

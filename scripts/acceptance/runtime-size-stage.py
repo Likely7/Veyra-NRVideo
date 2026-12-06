@@ -1,7 +1,7 @@
 """Stage a complete owned portable copy with only the audited VFG DLLs."""
 import hashlib, importlib.util, json, shutil, subprocess, sys
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='runtime-size-20261004'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='runtime-size-20261004'
 OLD=BASE/'test-packages/vfg-integration-20261003/Veyra-2.0.2-vfg-20261003-win64-portable'
 STAGE=BASE/'test-packages'/TASK/'Veyra-2.0.2-slim-20261004-win64-portable'
 BUILD=BASE/'build'/TASK

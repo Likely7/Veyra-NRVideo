@@ -1,7 +1,7 @@
 """Use the existing product GUI hot-switch/export checks in a private app/profile."""
 from pathlib import Path
 import argparse,json,os,re,shutil,subprocess,time,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-next-20261007';APP=BASE/'tests'/TASK/'app'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-next-20261007';APP=BASE/'tests'/TASK/'app'
 p=argparse.ArgumentParser();p.add_argument('label');modes=p.add_mutually_exclusive_group();modes.add_argument('--failure-only',action='store_true');modes.add_argument('--edge-from');a=p.parse_args();assert a.label.replace('-','').isalnum()
 if a.edge_from:assert a.edge_from.replace('-','').isalnum()
 subprocess.run(['python','-B',str(ROOT/'scripts/acceptance/vfg-next-control.py')],cwd=ROOT,check=True)

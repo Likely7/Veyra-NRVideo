@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 TASK = 'field-2.0.1-20261002'
 BUILD = BASE / 'build' / TASK
 QT = Path('C:/veyra-deps/qt-veyra/6.8.3/msvc2022_64')

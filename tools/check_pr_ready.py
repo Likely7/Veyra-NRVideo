@@ -20,7 +20,7 @@ try:
 except Exception:
     pass
 
-REPO = r"D:\Projects\Veyra-NV\Veyra-NRVideo"
+REPO = r"D:\项目\Veyra-NV\Veyra-NRVideo"
 
 # Files that only belong locally and should never go upstream
 LOCAL_ONLY = {

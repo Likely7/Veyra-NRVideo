@@ -4,10 +4,10 @@
 # real window, so the window is chosen by enumerating every top-level window the
 # process owns and taking the biggest one that is visible.
 param(
-  [string]$App = 'E:\Projects\Veyra\tests\ui-qml-migration-20260925\qml-app',
+  [string]$App = 'E:\项目\Veyra\tests\ui-qml-migration-20260925\qml-app',
   [string]$Page = 'pro',
   [string]$Clip = '',
-  [string]$Out = 'E:\Project\Veyra\logs\ui-qml-migration-20260925\qml-shots',
+  [string]$Out = 'E:\项目\Veyra\logs\ui-qml-migration-20260925\qml-shots',
   [string]$Name = '',
   [int]$WaitSeconds = 9
 )

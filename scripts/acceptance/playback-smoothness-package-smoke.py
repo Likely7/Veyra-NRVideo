@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-BASE=Path('E:/projects/Veyra');TASK='playback-smoothness-20261004'
+BASE=Path('E:/项目/Veyra');TASK='playback-smoothness-20261004'
 OUT=BASE/'test-packages'/TASK
 APP=OUT/'Veyra-2.0.3-smoothfix-NVIDIA-win64-portable'
 manifest=json.loads((APP/'package-manifest.json').read_text(encoding='utf8'))

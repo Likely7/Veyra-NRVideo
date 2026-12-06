@@ -2,14 +2,14 @@
 
 Reuses the pinned CMake options of the accepted 2.1.0 main build (pr64 receipt),
 points them at the given worktree and builds the requested targets into
-E:/project/Veyra/build/<task>. No downloads; dependencies are only read.
+E:/项目/Veyra/build/<task>. No downloads; dependencies are only read.
 
 usage: py -3.11 -X utf8 -B -I build.py --task TASK --root WORKTREE [--label L] [--jobs N] [targets...]
 """
 from pathlib import Path
 import argparse, hashlib, json, os, re, subprocess, sys, time
 
-BASE = Path('E:/projects/Veyra')
+BASE = Path('E:/项目/Veyra')
 RECEIPT = BASE / 'logs/pr64-avermedia-20261019/build-20261019-094942/receipt.json'
 CMAKE = r'C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'
 LIBEXE = r'C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/lib.exe'
@@ -19,7 +19,7 @@ parser.add_argument('--task', required=True)
 parser.add_argument('--root', required=True)
 parser.add_argument('--label', default='2.1.1-test')
 parser.add_argument('--jobs', default='2')
-parser.add_argument('--build-dir', help='Existing task-local build directory under E:/project/Veyra/build')
+parser.add_argument('--build-dir', help='Existing task-local build directory under E:/项目/Veyra/build')
 parser.add_argument('--reconfigure', action='store_true', help='Apply pinned CMake options and the requested display label to an existing build')
 parser.add_argument('--timeout', type=int, default=880)
 parser.add_argument('--option', action='append', default=[], help='extra -D option NAME=VALUE')

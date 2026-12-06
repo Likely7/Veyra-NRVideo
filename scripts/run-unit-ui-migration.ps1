@@ -28,7 +28,7 @@ if ([string]::IsNullOrWhiteSpace($TempDirectory)) {
 $outPath = [IO.Path]::GetFullPath($Out)
 foreach ($path in @($outPath, [IO.Path]::GetFullPath($TempDirectory))) {
   if (-not $path.StartsWith($artifactRoot, [StringComparison]::OrdinalIgnoreCase)) {
-    throw "Unit output and TEMP must be under E:\Project\Veyra: $path"
+    throw "Unit output and TEMP must be under E:\项目\Veyra: $path"
   }
 }
 [IO.Directory]::CreateDirectory((Split-Path -Parent $outPath)) | Out-Null

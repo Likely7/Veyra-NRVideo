@@ -8,7 +8,7 @@ import argparse, hashlib, importlib.util, json, os, re, shutil, subprocess, time
 import pefile
 
 ROOT = Path(__file__).resolve().parents[2]
-B = Path('E:/projects/Veyra')
+B = Path('E:/项目/Veyra')
 TASK = 'codex-build-2.1.1-20261026'
 BUILD = B/'build/claude-screen-recording-20261022'
 OUT = B/'test-packages'/TASK

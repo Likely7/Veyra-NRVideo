@@ -2,7 +2,7 @@
 from pathlib import Path
 import argparse,json,os,re,shutil,subprocess,sys,time
 
-R=Path(__file__).resolve().parents[2];B=Path('E:/projects/Veyra');T='menu-amd-hdr-fix-20261026'
+R=Path(__file__).resolve().parents[2];B=Path('E:/项目/Veyra');T='menu-amd-hdr-fix-20261026'
 D=B/'build/claude-screen-recording-20261022';O=B/'reports'/T;L=B/'logs'/T;A=B/'tests'/T/'amd-graph'
 parser=argparse.ArgumentParser();parser.add_argument('mode',choices=['gpu','menu','contracts'])
 parser.add_argument('--task',default=T);args=parser.parse_args()

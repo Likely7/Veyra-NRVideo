@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib, json, os, re, shutil, subprocess, sys, time
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = Path('E:/projects/Veyra'); TASK = 'release-2.0.4-20261005'
+BASE = Path('E:/项目/Veyra'); TASK = 'release-2.0.4-20261005'
 label = sys.argv[1]; case = sys.argv[2]
 assert label.replace('-', '').isalnum()
 if case == 'qml':

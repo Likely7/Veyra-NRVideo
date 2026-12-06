@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$Build,
     [Parameter(Mandatory)][string]$Name,
-    [string]$Output='E:/projects/Veyra/tests/beta-latency-ab-20260918',
+    [string]$Output='E:/项目/Veyra/tests/beta-latency-ab-20260918',
     [int]$Seconds=120,
     [switch]$LegacyPhase,
     [ValidateSet('dlss','xess')][string]$Backend='dlss',
@@ -12,7 +12,7 @@ param(
     [ValidateSet('4k30','1440p60')][string]$CaptureProfile='4k30',
     [ValidateSet('auto','minimum','driver')][string]$BufferMode='auto',
     [switch]$TraceFrames,
-    [string]$TempDirectory='E:/project/Veyra/tmp/beta-latency-ab-20260918'
+    [string]$TempDirectory='E:/项目/Veyra/tmp/beta-latency-ab-20260918'
 )
 $ErrorActionPreference='Stop'
 if($Seconds -lt 3 -or $Seconds -gt 120){throw 'Seconds must be 3..120'}

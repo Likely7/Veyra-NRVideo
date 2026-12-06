@@ -1,7 +1,7 @@
 """Real GUI hot switches, persistence and process-isolated VFG export; each run <300s."""
 import json, os, re, shutil, subprocess, sys
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-integration-20261003'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-integration-20261003'
 APP=BASE/'tests'/TASK/'app';BUILD=BASE/'build'/TASK
 FFPROBE=shutil.which('ffprobe');assert FFPROBE
 label=sys.argv[1];out=BASE/'tests'/TASK/label;logs=BASE/'logs'/TASK/label;tmp=BASE/'tmp'/TASK/label

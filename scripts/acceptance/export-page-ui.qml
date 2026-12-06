@@ -9,7 +9,7 @@ Item {
     property int step: 0
     property int ticks: 0
     property var ids: []
-    property string media: "E:/project/Veyra/tests/export-page-20261002/media/"
+    property string media: "E:/项目/Veyra/tests/export-page-20261002/media/"
     function find(item,name){if(item.objectName===name)return item;for(const child of item.children||[]){const hit=find(child,name);if(hit)return hit}return null}
     function require(ok,why){if(!ok){console.error("EXPORT_UI_FAIL",step,why);timer.stop();Qt.quit();throw new Error(why)}}
     function done(){console.log("EXPORT_UI_PASS: production model, per-file trim, cancel/retry, frozen batch, mixed failure, sound enabled/disabled, image batch success/failure/cancel");timer.stop();Qt.quit()}

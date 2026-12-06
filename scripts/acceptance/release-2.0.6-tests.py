@@ -1,7 +1,7 @@
 """Fresh serial release checks; all fixtures, profiles and output stay on E:."""
 from pathlib import Path
 import hashlib,json,os,re,shutil,subprocess,sys,time,psutil
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='release-2.0.6-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='release-2.0.6-20261007'
 BUILD=BASE/'build'/TASK;APP=BASE/'tests'/TASK/'app'
 def sha(p):
  with Path(p).open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

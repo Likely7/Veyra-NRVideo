@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-BASELINE = Path('E:/project/Veyra/archives/field-2.0.1-20261002/scope-baseline.json')
+BASELINE = Path('E:/项目/Veyra/archives/field-2.0.1-20261002/scope-baseline.json')
 ALLOWED = {
     'src/xbox/StreamApi.cpp', 'src/xbox/WebRtcSession.cpp',
     'include/veyra/xbox/StreamApi.h', 'tests/xbox/XboxTests.cpp',

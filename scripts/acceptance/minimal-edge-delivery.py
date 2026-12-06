@@ -8,7 +8,7 @@ import sys
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra')
+BASE=Path('E:/项目/Veyra')
 TASK='minimal-edge-hdr-review-20261004'
 LOGS=BASE/'logs'/TASK
 OUT=BASE/'test-packages'/TASK

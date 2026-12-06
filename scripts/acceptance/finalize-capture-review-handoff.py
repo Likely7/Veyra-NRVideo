@@ -1,7 +1,7 @@
 """Verify receipts, protected refs, restored fixture files and immutable runtimes."""
 from pathlib import Path
 import hashlib,json,subprocess
-B=Path('E:/projects/Veyra');T='codex-capture-review-handoff-20261026';R=Path(__file__).resolve().parents[2]
+B=Path('E:/项目/Veyra');T='codex-capture-review-handoff-20261026';R=Path(__file__).resolve().parents[2]
 O=B/'reports'/T;S=B/'archives'/T;A=B/'tests'/T/'app';D=B/'build/claude-screen-recording-20261022'
 def sha(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()

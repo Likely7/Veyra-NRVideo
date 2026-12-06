@@ -1,7 +1,7 @@
 """Local NVIDIA candidate from the approved package; independent file copies."""
 from pathlib import Path
 import hashlib,json,os,shutil,subprocess,sys
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='vfg-optimization-20261007'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='vfg-optimization-20261007'
 PACKAGE=BASE/'releases/publish-2.0.5-20261007/packages/Veyra-2.0.5-NVIDIA-win64-portable'
 OUT=BASE/'test-packages'/TASK;APP=OUT/'Veyra-2.0.5-VFG-test-NVIDIA-win64-portable'
 def sha(p):

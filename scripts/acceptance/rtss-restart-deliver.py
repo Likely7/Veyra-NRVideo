@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE=Path('E:/projects/Veyra');TASK='rtss-restart-loop-20261004'
+BASE=Path('E:/项目/Veyra');TASK='rtss-restart-loop-20261004'
 OUT=BASE/'test-packages'/TASK; LOGS=BASE/'logs'/TASK; TMP=BASE/'tmp'/TASK
 APP=OUT/'Veyra-2.0.3-rtssfix-NVIDIA-win64-portable'
 PUBLISHED=BASE/'releases/release-2.0.3-20261004/Veyra-2.0.3-NVIDIA-win64-portable'

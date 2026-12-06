@@ -33,7 +33,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$BuildDir,
     [Parameter(Mandatory=$true)][string]$DeployDir,
-    [string]$EvidenceDir = 'E:/project/Veyra/tests/verify-build',
+    [string]$EvidenceDir = 'E:/项目/Veyra/tests/verify-build',
     [string]$VcVars = '',
     [switch]$SkipBuild,
     [ValidateRange(1,240)][int]$RunSeconds = 8

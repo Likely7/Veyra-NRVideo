@@ -18,13 +18,13 @@ if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
 }
 [string]$outputRoot = [IO.Path]::GetFullPath($OutputDirectory)
 if (-not $qmlBuildPath.StartsWith($artifactRoot, [StringComparison]::OrdinalIgnoreCase)) {
-  throw "QmlBuild must be under E:\Project\Veyra: $qmlBuildPath"
+  throw "QmlBuild must be under E:\项目\Veyra: $qmlBuildPath"
 }
 if ($qmlBuildPath -match '\\qt-probe(?:-|\\|$)') {
   throw "QmlBuild cannot use a legacy qt-probe directory: $qmlBuildPath"
 }
 if (-not $outputRoot.StartsWith($artifactRoot, [StringComparison]::OrdinalIgnoreCase)) {
-  throw "OutputDirectory must be under E:\Project\Veyra: $outputRoot"
+  throw "OutputDirectory must be under E:\项目\Veyra: $outputRoot"
 }
 $runId = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ') + '-' + ([Guid]::NewGuid().ToString('N').Substring(0, 8))
 $outRoot = Join-Path $outputRoot ('run-' + $runId)

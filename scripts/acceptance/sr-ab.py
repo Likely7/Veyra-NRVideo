@@ -25,7 +25,7 @@ ap = argparse.ArgumentParser(); ap.add_argument('--mode', choices=['blurry', 'na
 ap.add_argument('--image', required=True); ap.add_argument('--tag', default=''); ap.add_argument('--task', default='claude-sr-supersample-20261028')
 args = ap.parse_args()
 assert args.task.startswith(('codex-', 'claude-')) and '/' not in args.task and '\\' not in args.task and '..' not in args.task
-B = Path('E:/projects/Veyra'); T = args.task; tag = args.tag or args.mode
+B = Path('E:/项目/Veyra'); T = args.task; tag = args.tag or args.mode
 A = B/'tests/claude-sr-stage-20261028/app'; TMP = B/'tmp'/T/'ab'
 OUT = B/'reports'/T/'ab'/tag; WORK = B/'tests'/T/'ab'/tag
 for p in (OUT, WORK, TMP): p.mkdir(parents=True, exist_ok=True)

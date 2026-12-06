@@ -1,7 +1,7 @@
 """Bounded integration checks; real DXGI pixels, not physical HDR/HIP claims."""
 from pathlib import Path
 import os,json,sys,subprocess,shutil,hashlib,time
-ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/projects/Veyra');TASK='pr19-pr20-20261006'
+ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='pr19-pr20-20261006'
 label,case=sys.argv[1:3];out=BASE/'tests'/TASK/label;tmp=BASE/'tmp'/TASK/label;logs=BASE/'logs'/TASK
 subprocess.run([sys.executable,'-B',str(ROOT/'scripts/acceptance/pr19-pr20-control.py')],check=True)
 out.mkdir(parents=True,exist_ok=False);tmp.mkdir(parents=True,exist_ok=False)

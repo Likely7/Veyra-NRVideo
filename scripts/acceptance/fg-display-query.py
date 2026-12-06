@@ -1,7 +1,7 @@
 """Private real-VFG playback/async-display regression; no capture or real profile."""
 from pathlib import Path
 import os,json,hashlib,shutil,subprocess,time
-B=Path('E:/projects/Veyra');T='fg-scheduling-repair-20261024';R=Path(__file__).resolve().parents[2]
+B=Path('E:/项目/Veyra');T='fg-scheduling-repair-20261024';R=Path(__file__).resolve().parents[2]
 D=B/'build/claude-screen-recording-20261022';A=B/'tests'/T/'app';P=B/'tests'/T/'profile';L=B/'logs'/T/'native';TMP=B/'tmp'/T/'native';OUT=B/'reports'/T
 for p in [P,L,TMP,OUT]:p.mkdir(parents=True,exist_ok=True)
 def sha(p):

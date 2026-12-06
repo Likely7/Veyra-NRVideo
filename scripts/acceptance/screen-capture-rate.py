@@ -12,7 +12,7 @@ import argparse, ctypes, hashlib, json, os, re, shutil, subprocess, time
 from ctypes import wintypes
 
 ap = argparse.ArgumentParser(); ap.add_argument('--exe', choices=['build', 'release'], required=True); args = ap.parse_args()
-B = Path('E:/projects/Veyra'); T = 'claude-capture-fps-audio-20261027'; R = Path(__file__).resolve().parents[2]
+B = Path('E:/项目/Veyra'); T = 'claude-capture-fps-audio-20261027'; R = Path(__file__).resolve().parents[2]
 D = B/'build/claude-screen-recording-20261022'; A = B/'tests'/T/'app'; P = B/'tests'/T/('profile-' + args.exe)
 L = B/'logs'/T/('screen-rate-' + args.exe); TMP = B/'tmp'/T/'screen-rate'; OUT = B/'reports'/T
 PROBE = B/'tmp'/T/'bench/wgc_rate_probe.exe'
