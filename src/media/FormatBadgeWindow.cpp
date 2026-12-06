@@ -125,8 +125,8 @@ void FormatBadgeWindow::pushToWindow() {
 }
 
 void FormatBadgeWindow::show(HWND parent, const std::wstring& title, const std::wstring& detail) {
-    // parent 可能已经被销毁（切换片源会重建视频窗口），此时再画就是往一个失效的
-    // 窗口上贴图，实测在这里 0xC0000005。
+    // The parent may have been destroyed (switching the video source will rebuild the video window), and drawing again at this time will be to an invalid one.
+    // A picture is attached to the window, and the measured value is 0xC0000005.
     // The parent may already be gone (switching sources rebuilds the video window);
     // painting into it then is a use-after-free (measured 0xC0000005).
     if (!parent || !IsWindow(parent)) return;

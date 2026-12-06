@@ -7,7 +7,7 @@
 
 namespace veyra::pipeline {
 
-// Post-FG detail anti-flicker ("补帧防闪烁"):
+// Post-FG detail anti-flicker (" frame generation anti-flicker"):
 // suppresses 30 Hz moving-foliage brightness and blur pumping on generated frames
 // across SDR (sRGB), scRGB (FP16), and HDR10 (ST.2084 PQ) for all in-graph FG backends
 // (VFG, DLSS, FSR, ANR, AMF FRC, RIFE; unsupported on present-sink XeSS).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// 性能诊断 report files: frames.csv, SUMMARY.md (for people and for Claude/Codex),
+// Performance diagnostic report files: frames.csv, SUMMARY.md (for people and for Claude/Codex),
 // a single offline report.html, and the comparison outputs.
 #include "FrameAnalysisInternal.h"
 #include <algorithm>
@@ -66,7 +66,7 @@ void writeSummary(const Analysis& a, const fs::path& path) {
     std::ostringstream o;
     o << "# Veyra performance diagnostic summary\n\n";
     o << "- Version: " << text(env["veyraVersion"]) << "; recorded " << n(s["durationSeconds"], 0) << " s; source " << text(s["sourceKind"])
-      << "(arrival " << n(s["sourceFps"], 2) << " fps）\n";
+      << "(arrival " << n(s["sourceFps"], 2) << " fps)\n";
     o << "- " << text(s["headline"]) << "\n";
     o << "- Expected output " << n(s["expectedFps"], 2) << " fps, longest frame interval " << n(s["worstIntervalMs"], 1) << " ms, hitches per minute "
       << n(s["hitchesPerMinute"], 2) << ", user marks " << n(s["marks"], 0) << " times\n";
@@ -77,7 +77,7 @@ void writeSummary(const Analysis& a, const fs::path& path) {
         o << "- True scanout (DXGI): average " << (scTop["fpsMean"].number(-1) > 0 ? n(scTop["fpsMean"], 2) + " fps" : std::string("—"))
           << ", 1% low median " << (scTop["low1FpsP50"].number(-1) > 0 ? n(scTop["low1FpsP50"], 2) + " fps" : std::string("—"))
           << " (lowest " << (scTop["low1FpsMin"].number(-1) > 0 ? n(scTop["low1FpsMin"], 2) : std::string("—"))
-          << "), steady drops " << n(scTop["dropsSteady"], 0) << "（" << n(scTop["dropsPerMinute"], 1) << "/min, whole recording "
+          << "), steady drops " << n(scTop["dropsSteady"], 0) << " (" << n(scTop["dropsPerMinute"], 1) << "/min, whole recording "
           << n(scTop["dropsTotal"], 0) << "), repeats " << n(scTop["repeatsSteady"], 0)
           << ", repeats across 3+ refreshes " << n(scTop["multiRepeatsSteady"], 0) << ", verdict: " << svZh << "\n";
     } else if (scTop["hasData"].boolean(false)) {
@@ -85,7 +85,7 @@ void writeSummary(const Analysis& a, const fs::path& path) {
         const char* urZh = ur == "tearing" ? "Allow-tearing mode cannot monitor scanout"
                          : ur == "xess" ? "XeSS owns presentation, so scanout cannot be monitored"
                          : "No DXGI scanout stats were collected";
-        o << "- True scanout (DXGI): not enabled (" << urZh << "）\n";
+        o << "- True scanout (DXGI): not enabled (" << urZh << ")\n";
     }
     if (r["trace"]["partial"].boolean() || r["trace"]["dropped"].number() > 0)
         o << "- Recording incomplete: partial=" << text(r["trace"]["partial"]) << " dropped=" << n(r["trace"]["dropped"], 0) << "\n";
@@ -107,7 +107,7 @@ void writeSummary(const Analysis& a, const fs::path& path) {
             o << "| " << key << " | " << n(d["p50"], 3) << " | " << n(d["p90"], 3) << " | " << n(d["max"], 3) << " | " << n(d["n"], 0) << " |\n";
     }
     o << "\n## Key figures (steady stretch)\n\n| Metric | Value |\n|---|---|\n";
-    o << "| Presented frames (real/generated) | " << n(out["presents"], 0) << "（" << n(out["realPresents"], 0) << "/" << n(out["generatedPresents"], 0) << "） |\n";
+    o << "| Presented frames (real/generated) | " << n(out["presents"], 0) << " (" << n(out["realPresents"], 0) << "/" << n(out["generatedPresents"], 0) << ") |\n";
     o << "| Frame interval P50/P95/P99/max ms | " << n(out["intervalMs"]["p50"], 2) << " / " << n(out["intervalMs"]["p95"], 2) << " / "
       << n(out["intervalMs"]["p99"], 2) << " / " << n(out["intervalMs"]["max"], 2) << " |\n";
     o << "| Average fps | " << n(out["averageFps"], 2) << " |\n";
@@ -139,14 +139,14 @@ void writeSummary(const Analysis& a, const fs::path& path) {
           << n(sc["multiRepeatsSteady"], 0) << " / " << n(sc["repeatsTotal"], 0) << " |\n";
         o << "| Scanout path / DisplayLock / verdict | " << (sc["composed"].boolean(false) ? "System composition" : "Independent flip") << " / "
           << n(sc["displayLockActiveSeconds"], 0) << " s (discarded " << n(sc["displayLockDropped"], 0)
-          << ", late " << n(sc["displayLockMissed"], 0) << "） / " << svZh << " |\n";
+          << ", late " << n(sc["displayLockMissed"], 0) << ") / " << svZh << " |\n";
     } else if (sc["hasData"].boolean(false)) {
-        o << "| True scanout (DXGI) | not enabled (" << text(sc["unsupportedReason"]) << "） |\n";
+        o << "| True scanout (DXGI) | not enabled (" << text(sc["unsupportedReason"]) << ") |\n";
     }
     const Value& tl = r["gpuTimeline"];
     if (tl.isObject()) {
         o << "| GPU idle between frames P50/P95 ms (share) | " << n(tl["chainIdleMs"]["p50"], 3) << " / " << n(tl["chainIdleMs"]["p95"], 3)
-          << "（" << n(Value(tl["chainIdleShare"].number() * 100), 1) << "%） |\n";
+          << " (" << n(Value(tl["chainIdleShare"].number() * 100), 1) << "%) |\n";
         if (tl["calibrated"].boolean(false)) {
             o << "| Processing start to GPU start P50/P95 ms | " << n(tl["processToFirstGpuMs"]["p50"], 3) << " / " << n(tl["processToFirstGpuMs"]["p95"], 3) << " |\n";
             o << "| Present call to displayable (real frame) P50/P95 ms | " << n(tl["presentToFlippableMs"]["real"]["p50"], 3) << " / "
@@ -168,7 +168,7 @@ void writeSummary(const Analysis& a, const fs::path& path) {
               << n(v["observedMultiplier"], 2) << " | " << n(v["hitches"], 0) << " |\n";
     }
     o << "\n## Hitch causes (share of extra time)\n\n";
-    for (const auto& [cause, share] : r["hitchCauseShare"].object().items) o << "- " << cause << "：" << f1(share.number() * 100, 0) << "%\n";
+    for (const auto& [cause, share] : r["hitchCauseShare"].object().items) o << "- " << cause << ": " << f1(share.number() * 100, 0) << "%\n";
     o << "\n## First 10 hitch events\n\n| Time | Longest gap ms | Count | Cause | Stage | Mark |\n|---|---|---|---|---|---|\n";
     k = 0;
     for (const auto& e : r["events"].array()) {
@@ -181,23 +181,23 @@ void writeSummary(const Analysis& a, const fs::path& path) {
     o << "\n## GPU stages (P50 / P95 / max ms)\n\n";
     std::vector<std::pair<double, std::string>> gpu;
     for (const auto& [stage, d] : r["stages"]["gpuMs"].object().items)
-        gpu.emplace_back(d["p95"].number(), "- " + stage + "：" + n(d["p50"], 3) + " / " + n(d["p95"], 3) + " / " + n(d["max"], 2) + "（" + n(d["n"], 0) + " times)\n");
+        gpu.emplace_back(d["p95"].number(), "- " + stage + ": " + n(d["p50"], 3) + " / " + n(d["p95"], 3) + " / " + n(d["max"], 2) + " (" + n(d["n"], 0) + " times)\n");
     std::sort(gpu.rbegin(), gpu.rend());
     for (size_t i = 0; i < std::min<size_t>(12, gpu.size()); ++i) o << gpu[i].second;
     o << "\n## CPU stages (P50 / P95 / max ms)\n\n";
     std::string loop;
     for (const auto& [stage, d] : r["stages"]["cpuMs"].object().items) {
-        const std::string line = "- " + stage + "：" + n(d["p50"], 3) + " / " + n(d["p95"], 3) + " / " + n(d["max"], 2) + "\n";
+        const std::string line = "- " + stage + ": " + n(d["p50"], 3) + " / " + n(d["p95"], 3) + " / " + n(d["max"], 2) + "\n";
         // Lower-case names are the engine loop's own phases (controlAndSchedule includes idle waiting).
         if (!stage.empty() && std::islower(static_cast<unsigned char>(stage[0]))) loop += line;
         else o << line;
     }
     if (!loop.empty()) o << "\nEngine loop sections (once per lap; controlAndSchedule includes waiting):\n\n" << loop;
     const Value& fg = r["frameGeneration"];
-    o << "\n## Frame generation\n\n- Observed multiplier " << n(fg["observedMultiplier"], 2) << "; generated frames discarded " << n(fg["discardedGenerated"], 0) << "（"
+    o << "\n## Frame generation\n\n- Observed multiplier " << n(fg["observedMultiplier"], 2) << "; generated frames discarded " << n(fg["discardedGenerated"], 0) << " ("
       << f1(fg["discardedGeneratedShare"].number() * 100, 1) << "%); evaluations " << n(fg["evaluatedPairs"], 0) << ", skipped before evaluation "
-      << n(fg["skippedBeforeEvaluation"], 0) << "（" << f1(fg["skippedShare"].number() * 100, 1) << "%）\n";
-    for (const auto& [reason, count] : fg["discarded"].object().items) o << "- Discard reasons " << reason << "：" << n(count, 0) << "\n";
+      << n(fg["skippedBeforeEvaluation"], 0) << " (" << f1(fg["skippedShare"].number() * 100, 1) << "%)\n";
+    for (const auto& [reason, count] : fg["discarded"].object().items) o << "- Discard reasons " << reason << ": " << n(count, 0) << "\n";
     const Value& lg = r["log"];
     o << "- Log: admitted " << n(lg["fgAdmittedPairs"], 0) << " pairs, rejected " << n(lg["fgRejectedPairs"], 0) << " pairs, frame-generation GPU P95 median "
       << n(lg["gpuFgBatchP95Ms"]["p50"], 2) << " ms\n";
@@ -205,38 +205,38 @@ void writeSummary(const Analysis& a, const fs::path& path) {
     o << "\n## Input\n\n- Kind " << text(src["kind"]) << ", accepted " << n(src["accepted"], 0) << " frames, arrival interval P50/SD/P99 "
       << n(src["arrivalIntervalMs"]["p50"], 2) << " / " << n(src["arrivalIntervalMs"]["sd"], 2) << " / " << n(src["arrivalIntervalMs"]["p99"], 2)
       << " ms, clock drift " << n(src["clockDriftPpm"], 0) << " ppm\n";
-    for (const auto& [reason, count] : src["skipped"].object().items) o << "- Skipped " << reason << "：" << n(count, 0) << "\n";
+    for (const auto& [reason, count] : src["skipped"].object().items) o << "- Skipped " << reason << ": " << n(count, 0) << "\n";
     const Value& tel = r["telemetry"];
     o << "\n## System samples (once a second)\n\n";
     o << "- System CPU average/P90 " << n(tel["cpu_total"]["mean"], 0) << "% / " << n(tel["cpu_total"]["p90"], 0) << "%, Veyra CPU average "
       << n(tel["cpu_veyra"]["mean"], 1) << "%\n";
-    o << "- Busiest GPU engine average " << n(tel["gpu_busy_max"]["mean"], 0) << "%，Veyra " << n(tel["gpu_veyra_max"]["mean"], 0) << "%, other processes P90 "
+    o << "- Busiest GPU engine average " << n(tel["gpu_busy_max"]["mean"], 0) << "%, Veyra " << n(tel["gpu_veyra_max"]["mean"], 0) << "%, other processes P90 "
       << n(tel["gpu_others_max"]["p90"], 0) << "%\n";
     for (const auto& p : tel["topOtherGpuProcesses"].array())
-        o << "  - " << p["process"].string() << "：" << n(p["seconds"], 0) << " s, peak " << n(p["peakPercent"], 0) << "%\n";
+        o << "  - " << p["process"].string() << ": " << n(p["seconds"], 0) << " s, peak " << n(p["peakPercent"], 0) << "%\n";
     o << "- NVIDIA clock average " << n(tel["nv_clock_mhz"]["mean"], 0) << " MHz, power average " << n(tel["nv_power_w"]["mean"], 0) << " W, peak temperature "
       << n(tel["nv_temp_c"]["max"], 0) << " °C\n";
-    for (const auto& [reason, seconds] : tel["nvidiaClockReasonsSeconds"].object().items) o << "  - Clock limit reasons " << reason << "：" << n(seconds, 0) << " s\n";
+    for (const auto& [reason, seconds] : tel["nvidiaClockReasonsSeconds"].object().items) o << "  - Clock limit reasons " << reason << ": " << n(seconds, 0) << " s\n";
     o << "- Longest interface-thread gap " << n(tel["ui_gap_ms"]["max"], 0) << " ms\n";
     o << "\n## Environment\n\n";
     for (const auto& [key, value] : env.object().items) {
         if (value.isArray()) {
-            o << "- " << key << "：";
+            o << "- " << key << ": ";
             bool first = true;
-            for (const auto& item : value.array()) { o << (first ? "" : "；") << text(item); first = false; }
+            for (const auto& item : value.array()) { o << (first ? "" : "; ") << text(item); first = false; }
             o << (first ? "None" : "") << "\n";
-        } else o << "- " << key << "：" << text(value) << "\n";
+        } else o << "- " << key << ": " << text(value) << "\n";
     }
     if (!r["settingsChanges"].array().empty()) {
         o << "\n## Settings changes during the recording\n\n";
         for (const auto& c : r["settingsChanges"].array())
-            o << "- " << mmss(c["tMs"].number()) << " " << c["name"].string() << "：" << text(c["previous"]) << " → " << text(c["value"]) << "\n";
+            o << "- " << mmss(c["tMs"].number()) << " " << c["name"].string() << ": " << text(c["previous"]) << " → " << text(c["value"]) << "\n";
     }
     if (!r["marks"].array().empty()) {
         o << "\n## User marks\n\n";
         for (const auto& m : r["marks"].array())
             o << "- #" << n(m["number"], 0) << " " << mmss(m["tMs"].number()) << ": longest gap in the next 5 seconds " << n(m["worstIntervalMs5s"], 1) << " ms, hitches "
-              << n(m["hitches5s"], 0) << " times" << (m["causeText"].isString() ? "，" + m["causeText"].string() : std::string()) << "\n";
+              << n(m["hitches5s"], 0) << " times" << (m["causeText"].isString() ? ", " + m["causeText"].string() : std::string()) << "\n";
     }
     if (!r["resets"].array().empty()) {
         o << "\n## Rebuilds\n\n";
@@ -256,7 +256,7 @@ namespace {
 // SVG charts; no external files, works offline.
 const char* kPage = R"HTML(<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Veyra 性能诊断报告</title>
+<title>Veyra Performance Diagnostic Report</title>
 <style>
 :root{--bg:#101218;--card:#181b23;--line:#2a2f3b;--t1:#eef0f5;--t2:#a8afbf;--t3:#6f7787;--acc:#ff8a3d;--red:#ff5d6c;--yel:#f6c453;--grn:#4fd18b;--blu:#5aa9ff;--pur:#b88cff}
 @media (prefers-color-scheme:light){:root{--bg:#f5f6f8;--card:#fff;--line:#dfe2e8;--t1:#14161b;--t2:#4a5161;--t3:#8a91a0}}
@@ -277,23 +277,23 @@ svg{width:100%;height:auto;display:block}.legend span{margin-right:14px;color:va
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=(v,d=1)=>typeof v==='number'&&isFinite(v)?v.toFixed(d):'—';
 const mmss=ms=>{if(!(ms>=0))return'—';const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
-const sev={high:'严重',medium:'注意',info:'提示',pass:'通过'};
+const sev={high:'High',medium:'Medium',info:'Info',pass:'Pass'};
 const S=R.summary||{},O=R.output||{},L=R.latency||{},D=R.display||{},SC=D.scanout||{},T=R.telemetry||{},E=R.environment||{};
-let h='<h1>Veyra 性能诊断报告</h1><div class="sub">'+esc(E.veyraVersion||'')+' · 记录 '+num(S.durationSeconds,0)+' 秒 · 来源 '+esc(S.sourceKind||'—')+' · '+esc(S.headline||'')+'</div>';
-h+='<h2>主要发现</h2><div class="grid" style="grid-template-columns:1fr">';
-(R.findings||[]).forEach(f=>{h+='<div class="card find '+esc(f.severity)+'"><b>['+esc(f.id)+' · '+(sev[f.severity]||'')+'] '+esc(f.title)+'</b><p>证据：'+esc(f.evidence)+'</p><p>建议：'+esc(f.advice)+'</p></div>'});
-if(!(R.findings||[]).length)h+='<div class="card">没有发现。</div>';
-)HTML" R"HTML(h+='</div><h2>关键指标</h2><div class="grid">';
+let h='<h1>Veyra Performance Diagnostic Report</h1><div class="sub">'+esc(E.veyraVersion||'')+' · Recorded '+num(S.durationSeconds,0)+' s · Source '+esc(S.sourceKind||'—')+' · '+esc(S.headline||'')+'</div>';
+h+='<h2>Findings</h2><div class="grid" style="grid-template-columns:1fr">';
+(R.findings||[]).forEach(f=>{h+='<div class="card find '+esc(f.severity)+'"><b>['+esc(f.id)+' · '+(sev[f.severity]||'')+'] '+esc(f.title)+'</b><p>Evidence:'+esc(f.evidence)+'</p><p>Advice:'+esc(f.advice)+'</p></div>'});
+if(!(R.findings||[]).length)h+='<div class="card">No findings.</div>';
+)HTML" R"HTML(h+='</div><h2>Key metrics</h2><div class="grid">';
 const tile=(k,v,u)=>{h+='<div class="card"><div class="k">'+k+'</div><div class="v">'+v+(u?' <span class="k">'+u+'</span>':'')+'</div></div>'};
-tile('平均帧率',num(O.averageFps,1),'fps');tile('最慢 1% 平均',num(O.low1FpsSlowestAverage,1),'fps');tile('1% low（P99）',num(O.low1FpsP99,1),'fps');
-tile('真实上屏帧率',SC.supported&&SC.fpsMean>0?num(SC.fpsMean,1):'—',SC.supported?'fps':'');
-tile('真实上屏 1% low',SC.supported&&SC.low1FpsP50>0?num(SC.low1FpsP50,1):'—',SC.supported?'fps':'');
-tile('上屏丢帧',SC.supported?num(SC.dropsSteady,0):'—',SC.supported?'帧':'');
-tile('上屏重复',SC.supported?num(SC.repeatsSteady,0):'—',SC.supported?'次':'');
-tile('期望帧率',num(O.expectedFps,1),'fps');tile('卡顿/分钟',num((O.hitches||{}).perMinute,2),'');tile('最长帧间隔',num(S.worstIntervalMs,1),'ms');
-tile('到达→送显 P50',num((L.arrivalToPresentMs||{}).p50,1),'ms');tile('到达→送显 P95',num((L.arrivalToPresentMs||{}).p95,1),'ms');
-tile('送显调用 P95',num((L.presentCallMs||{}).p95,2),'ms');tile('送显→上屏 P50',num((D.presentToScanoutP50Ms||{}).p50,2),'ms');
-tile('系统 CPU 平均',num((T.cpu_total||{}).mean,0),'%');tile('其他进程 GPU P90',num((T.gpu_others_max||{}).p90,0),'%');
+tile('Average frame rate',num(O.averageFps,1),'fps');tile('Slowest 1% average',num(O.low1FpsSlowestAverage,1),'fps');tile('1% low (P99)',num(O.low1FpsP99,1),'fps');
+tile('True scanout frame rate',SC.supported&&SC.fpsMean>0?num(SC.fpsMean,1):'—',SC.supported?'fps':'');
+tile('True scanout 1% low',SC.supported&&SC.low1FpsP50>0?num(SC.low1FpsP50,1):'—',SC.supported?'fps':'');
+tile('Scanout drops',SC.supported?num(SC.dropsSteady,0):'—',SC.supported?'frames':'');
+tile('Scanout repeats',SC.supported?num(SC.repeatsSteady,0):'—',SC.supported?'times':'');
+tile('Expected frame rate',num(O.expectedFps,1),'fps');tile('Hitches/min',num((O.hitches||{}).perMinute,2),'');tile('Longest frame interval',num(S.worstIntervalMs,1),'ms');
+tile('Arrival → present P50',num((L.arrivalToPresentMs||{}).p50,1),'ms');tile('Arrival → present P95',num((L.arrivalToPresentMs||{}).p95,1),'ms');
+tile('Present call P95',num((L.presentCallMs||{}).p95,2),'ms');tile('Present → scanout P50',num((D.presentToScanoutP50Ms||{}).p50,2),'ms');
+tile('System CPU average',num((T.cpu_total||{}).mean,0),'%');tile('Other processes GPU P90',num((T.gpu_others_max||{}).p90,0),'%');
 h+='</div>';
 // --- chart helpers
 function chart(w,ht,series,opt){opt=opt||{};const pad={l:44,r:10,t:10,b:24};let xmax=opt.xmax||1,ymax=opt.ymax||1;
@@ -305,11 +305,11 @@ function chart(w,ht,series,opt){opt=opt||{};const pad={l:44,r:10,t:10,b:24};let 
  series.forEach(se=>{if(se.dots){se.pts.forEach(p=>{s+='<circle cx="'+X(p[0])+'" cy="'+Y(p[1])+'" r="'+(se.r||1.4)+'" fill="'+(p[2]||se.c)+'"/>'})}
   else{let d='';se.pts.forEach((p,i)=>{if(p[1]==null)return;d+=(d?'L':'M')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1)});s+='<path d="'+d+'" fill="none" stroke="'+se.c+'" stroke-width="'+(se.w||1.5)+'"/>'}});
  return s+'</svg>'}
-const P=R.perSecond||[],secs=P.length;const marks=(R.marks||[]).map(m=>({x:m.tMs/1000,c:'var(--blu)',t:'标记 #'+m.number}));
-const resets=(R.resets||[]).map(r=>({x:r.tMs/1000,c:'var(--t3)',t:'重建 '+r.reason}));const sets=(R.settingsChanges||[]).map(c=>({x:c.tMs/1000,c:'var(--pur)',t:c.name+' → '+c.value}));
+const P=R.perSecond||[],secs=P.length;const marks=(R.marks||[]).map(m=>({x:m.tMs/1000,c:'var(--blu)',t:'Mark #'+m.number}));
+const resets=(R.resets||[]).map(r=>({x:r.tMs/1000,c:'var(--t3)',t:'Rebuild '+r.reason}));const sets=(R.settingsChanges||[]).map(c=>({x:c.tMs/1000,c:'var(--pur)',t:c.name+' → '+c.value}));
 if(secs){let ymax=0;P.forEach(p=>{ymax=Math.max(ymax,p.presents||0,p.scanout_fps||0)});ymax=Math.ceil(ymax*1.15/10)*10||10;
  const hasSc=P.some(p=>p.scanout_fps!=null||p.scanout_low1_fps!=null);
- h+='<h2>每秒送显帧数与 1% low</h2><div class="card"><div class="legend"><span><i style="background:var(--acc)"></i>每秒帧数</span><span><i style="background:var(--grn)"></i>1% low（P99，10 秒）</span><span><i style="background:var(--yel)"></i>最慢 1% 平均（10 秒）</span>'+(hasSc?'<span><i style="background:var(--blu)"></i>真实上屏 fps</span><span><i style="background:var(--pur)"></i>真实上屏 1% low</span>':'')+'<span><i style="background:var(--red)"></i>卡顿 / 上屏丢帧</span><span><i style="background:var(--blu)"></i>标记</span><span><i style="background:var(--pur)"></i>设置变化</span><span><i style="background:var(--t3)"></i>重建</span></div>';
+ h+='<h2>Presented frames per second and 1% low</h2><div class="card"><div class="legend"><span><i style="background:var(--acc)"></i>Frames per second</span><span><i style="background:var(--grn)"></i>1% low (P99, 10 s)</span><span><i style="background:var(--yel)"></i>Slowest 1% average (10 s)</span>'+(hasSc?'<span><i style="background:var(--blu)"></i>True scanout fps</span><span><i style="background:var(--pur)"></i>True scanout 1% low</span>':'')+'<span><i style="background:var(--red)"></i>Hitch / scanout drop</span><span><i style="background:var(--blu)"></i>Mark</span><span><i style="background:var(--pur)"></i>Setting change</span><span><i style="background:var(--t3)"></i>Rebuild</span></div>';
  const ser=[{c:'var(--acc)',pts:P.map(p=>[p.s,p.presents])},{c:'var(--grn)',pts:P.map(p=>[p.s,p.low1P99Fps])},{c:'var(--yel)',pts:P.map(p=>[p.s,p.low1AvgFps])}];
  if(hasSc){ser.push({c:'var(--blu)',pts:P.map(p=>[p.s,p.scanout_fps])});ser.push({c:'var(--pur)',w:2,pts:P.map(p=>[p.s,p.scanout_low1_fps])});
   ser.push({dots:1,r:4,c:'var(--red)',pts:P.filter(p=>(p.scanout_drops_delta||0)>0).map(p=>[p.s,Math.min(p.scanout_fps||p.presents||0,ymax)])});}
@@ -317,23 +317,23 @@ if(secs){let ymax=0;P.forEach(p=>{ymax=Math.max(ymax,p.presents||0,p.scanout_fps
  h+=chart(1100,260,ser,{xmax:secs,ymax:ymax,vlines:marks.concat(resets,sets)})+'</div>'}
 if(F&&F.t&&F.t.length){const tgt=O.expectedIntervalMs||16.7;const ymax=Math.max(tgt*4,10);const pts=[];
  for(let i=0;i<F.t.length;i++){const k=F.k[i];pts.push([F.t[i]/1000,F.d[i],k&4?'var(--red)':k&2?'var(--pur)':'var(--acc)'])}
- h+='<h2>逐帧间隔（ms）</h2><div class="card"><div class="legend"><span><i style="background:var(--acc)"></i>真实帧</span><span><i style="background:var(--pur)"></i>生成帧</span><span><i style="background:var(--red)"></i>卡顿</span><span>期望 '+num(tgt,2)+' ms</span>'+(F.thinned?'<span>（已抽样显示 '+F.t.length+' 帧）</span>':'')+'</div>';
+ h+='<h2>Frame intervals (ms)</h2><div class="card"><div class="legend"><span><i style="background:var(--acc)"></i>Real frames</span><span><i style="background:var(--pur)"></i>Generated frames</span><span><i style="background:var(--red)"></i>Hitch</span><span>Expected '+num(tgt,2)+' ms</span>'+(F.thinned?'<span>(sampled for display, '+F.t.length+' frames)</span>':'')+'</div>';
  h+=chart(1100,300,[{dots:1,pts:pts}],{xmax:Math.max(1,secs||F.t[F.t.length-1]/1000),ymax:ymax,vlines:marks})+'</div>'}
 if(secs&&P.some(p=>p.cpu_total!=null||p.gpu_busy_max!=null)){
- h+='<h2>系统采样（%）</h2><div class="card"><div class="legend"><span><i style="background:var(--acc)"></i>系统 CPU</span><span><i style="background:var(--grn)"></i>Veyra GPU</span><span><i style="background:var(--red)"></i>其他进程 GPU</span><span><i style="background:var(--blu)"></i>GPU 最忙引擎</span></div>';
+ h+='<h2>System samples (%)</h2><div class="card"><div class="legend"><span><i style="background:var(--acc)"></i>System CPU</span><span><i style="background:var(--grn)"></i>Veyra GPU</span><span><i style="background:var(--red)"></i>Other processes GPU</span><span><i style="background:var(--blu)"></i>Busiest GPU engine</span></div>';
  h+=chart(1100,200,[{c:'var(--acc)',pts:P.map(p=>[p.s,p.cpu_total])},{c:'var(--grn)',pts:P.map(p=>[p.s,p.gpu_veyra_max])},{c:'var(--red)',pts:P.map(p=>[p.s,p.gpu_others_max])},{c:'var(--blu)',pts:P.map(p=>[p.s,p.gpu_busy_max]),w:1}],{xmax:secs,ymax:100,vlines:marks})+'</div>'}
-h+='<h2>卡顿事件（按严重程度）</h2><div class="card scroll"><table><tr><th>时间</th><th>最长间隔</th><th>次数</th><th>额外时间</th><th>归因</th><th>阶段</th><th>标记</th></tr>';
+h+='<h2>Hitches (by severity)</h2><div class="card scroll"><table><tr><th>Time</th><th>Longest interval</th><th>Count</th><th>Extra time</th><th>Cause</th><th>Stage</th><th>Mark</th></tr>';
 (R.events||[]).slice(0,40).forEach(e=>{h+='<tr><td>'+mmss(e.startMs)+'</td><td>'+num(e.worstIntervalMs,1)+' ms</td><td>'+e.hitches+'</td><td>'+num(e.extraMs,1)+' ms</td><td>'+esc(e.causeText)+'</td><td>'+esc(e.stage||'')+'</td><td>'+esc((e.marks||[]).join(','))+'</td></tr>'});
 h+='</table></div>';
 )HTML" R"HTML(const distTable=(title,obj)=>{const keys=Object.keys(obj||{});if(!keys.length)return;keys.sort((a,b)=>((obj[b]||{}).p95||0)-((obj[a]||{}).p95||0));
- h+='<h2>'+title+'</h2><div class="card scroll"><table><tr><th>阶段</th><th>次数</th><th>P50</th><th>P95</th><th>P99</th><th>最大</th></tr>';
+ h+='<h2>'+title+'</h2><div class="card scroll"><table><tr><th>Stage</th><th>Count</th><th>P50</th><th>P95</th><th>P99</th><th>Max</th></tr>';
  keys.forEach(k=>{const d=obj[k];h+='<tr><td>'+esc(k)+'</td><td>'+d.n+'</td><td>'+num(d.p50,3)+'</td><td>'+num(d.p95,3)+'</td><td>'+num(d.p99,3)+'</td><td>'+num(d.max,2)+'</td></tr>'});h+='</table></div>'};
-distTable('GPU 阶段耗时（ms）',(R.stages||{}).gpuMs);distTable('CPU 阶段耗时（ms）',(R.stages||{}).cpuMs);
-const kv=(title,obj)=>{h+='<h2>'+title+'</h2><div class="card scroll"><table>';Object.keys(obj||{}).forEach(k=>{let v=obj[k];if(Array.isArray(v))v=v.join('；');else if(v&&typeof v==='object')v=JSON.stringify(v);h+='<tr><th style="width:240px">'+esc(k)+'</th><td>'+esc(v)+'</td></tr>'});h+='</table></div>'};
-kv('环境',E);
-if((R.settingsChanges||[]).length){h+='<h2>记录期间的设置变化</h2><div class="card scroll"><table><tr><th>时间</th><th>设置</th><th>之前</th><th>之后</th></tr>';R.settingsChanges.forEach(c=>{h+='<tr><td>'+mmss(c.tMs)+'</td><td>'+esc(c.name)+'</td><td>'+esc(c.previous)+'</td><td>'+esc(c.value)+'</td></tr>'});h+='</table></div>'}
-kv('补帧',R.frameGeneration);kv('输入',R.source);kv('显示端（DXGI 统计）',R.display);
-h+='<h2>说明</h2><div class="card sub">逐帧间隔取每次 Present 调用的时刻（与 RTSS/PresentMon 相同的软件送显口径）；“真实上屏帧率 / 真实上屏 1% low / 上屏丢帧 / 上屏重复”来自亚刷新 DXGI 帧统计监控（ScanoutMonitor），允许撕裂或 XeSS 模式下不可用。卡顿：帧间隔超过期望间隔 1.5 倍且多 4 ms 以上；归因比较这一帧在“到达→处理→GPU 就绪→送显”各段比平时多花的时间。全部数据见 report.json 与 frames.csv。</div>';
+distTable('GPU stage time (ms)',(R.stages||{}).gpuMs);distTable('CPU stage time (ms)',(R.stages||{}).cpuMs);
+const kv=(title,obj)=>{h+='<h2>'+title+'</h2><div class="card scroll"><table>';Object.keys(obj||{}).forEach(k=>{let v=obj[k];if(Array.isArray(v))v=v.join('; ');else if(v&&typeof v==='object')v=JSON.stringify(v);h+='<tr><th style="width:240px">'+esc(k)+'</th><td>'+esc(v)+'</td></tr>'});h+='</table></div>'};
+kv('Environment',E);
+if((R.settingsChanges||[]).length){h+='<h2>Settings changed during recording</h2><div class="card scroll"><table><tr><th>Time</th><th>Setting</th><th>Before</th><th>After</th></tr>';R.settingsChanges.forEach(c=>{h+='<tr><td>'+mmss(c.tMs)+'</td><td>'+esc(c.name)+'</td><td>'+esc(c.previous)+'</td><td>'+esc(c.value)+'</td></tr>'});h+='</table></div>'}
+kv('Frame generation',R.frameGeneration);kv('Input',R.source);kv('Display (DXGI statistics)',R.display);
+h+='<h2>Notes</h2><div class="card sub">Frame intervals use the time of each Present call (the same software present measure as RTSS/PresentMon). "True scanout frame rate / True scanout 1% low / Scanout drops / Scanout repeats" come from sub-refresh DXGI frame statistics (ScanoutMonitor) and are unavailable when tearing is allowed or in XeSS mode. Hitch: a frame interval more than 1.5× the expected interval and at least 4 ms longer. The cause compares how much longer than usual this frame spent in each stage of "arrival → processing → GPU ready → present". All data is in report.json and frames.csv.</div>';
 $.innerHTML=h;})();
 </script></body></html>
 )HTML";
@@ -369,8 +369,8 @@ void writeHtml(const Analysis& a, const fs::path& path) {
 void writeCompare(const Value& c, const fs::path& outDir) {
     std::ostringstream o;
     o << "# Veyra performance diagnostic comparison\n\n";
-    o << "- A：" << text(c["a"]["folder"]) << "（" << text(c["a"]["version"]) << "）  " << text(c["a"]["summary"]["headline"]) << "\n";
-    o << "- B：" << text(c["b"]["folder"]) << "（" << text(c["b"]["version"]) << "）  " << text(c["b"]["summary"]["headline"]) << "\n\n";
+    o << "- A: " << text(c["a"]["folder"]) << " (" << text(c["a"]["version"]) << ")  " << text(c["a"]["summary"]["headline"]) << "\n";
+    o << "- B: " << text(c["b"]["folder"]) << " (" << text(c["b"]["version"]) << ")  " << text(c["b"]["summary"]["headline"]) << "\n\n";
     o << "## Figures (B relative to A)\n\n| Figure | A | B | Change | Verdict |\n|---|---|---|---|---|\n";
     for (const auto& m : c["metrics"].array()) {
         const std::string verdict = m["verdict"].string();
@@ -387,9 +387,9 @@ void writeCompare(const Value& c, const fs::path& outDir) {
     list("Interface setting differences", c["interfaceDifferences"]);
     list("Preference differences", c["preferenceDifferences"]);
     list("Environment differences", c["environmentDifferences"]);
-    o << "\nA：\n";
+    o << "\nA:\n";
     for (const auto& f : c["findingsA"].array()) o << "- " << f.string() << "\n";
-    o << "\nB：\n";
+    o << "\nB:\n";
     for (const auto& f : c["findingsB"].array()) o << "- " << f.string() << "\n";
     writeText(outDir / "COMPARE.md", o.str());
     // A plain page with the same tables.

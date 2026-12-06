@@ -31,7 +31,7 @@ struct PresentationSettings {
     bool fullscreen=false; // transient UI state, never persisted as a preference
     // Global opt-in compatibility choice; never part of enhancement presets.
     bool hdrFgCompatibility=false;
-    // 可变刷新 switch: where the monitor can run VRR, Automatic presents like
+    // Variable refresh switch: where the monitor can run VRR, Automatic presents like
     // explicit Vsync (G-SYNC/FreeSync + V-SYNC, see presentationVsync below).
     bool variableRefresh=false;
     NvidiaLowLatency nvidiaLowLatency=NvidiaLowLatency::Off;
@@ -46,7 +46,7 @@ struct PresentationSettings {
     bool valid()const{return unsigned(mode)<=2&&unsigned(display)<=2&&unsigned(outputRate)<=2&&unsigned(nvidiaLowLatency)<=1&&unsigned(latencyProfile)<=2&&std::isfinite(customFps)&&customFps>=1.0&&customFps<=1000.0;}
 };
 // Who owns the low queue in the interface: on an NVIDIA adapter the two
-// NVIDIA states (开 implies it, 关 clears it); on another adapter the
+// NVIDIA states (on implies it, off clears it); on another adapter the
 // plain low-queue switch, and the NVIDIA choice is only kept for the next
 // NVIDIA session. Returns whether `enabled` had to change (review 2026-10-29:
 // a kept NVIDIA choice used to force the queue on an AMD compute GPU for good).
@@ -65,7 +65,7 @@ constexpr bool syncNvidiaLowLatencyQueue(PresentationSettings& p,bool nvidiaAdap
 // does not limit. 2.0.6 (ef2069f) had made Automatic identical to Vsync; the
 // 4K NR+XeSS capture measured 112 ms on a 60 Hz panel with it.
 // Explicit Vsync makes every frame wait for a refresh; only explicit Tearing
-// passes DXGI_PRESENT_ALLOW_TEARING. With the 可变刷新 switch on and VRR
+// passes DXGI_PRESENT_ALLOW_TEARING. With the variable refresh switch on and VRR
 // possible on the monitor, the presenter reports Automatic as Vsync in its
 // effective settings: inside the VRR range the panel starts a refresh when
 // the frame arrives, so the wait is about zero and nothing tears; above the

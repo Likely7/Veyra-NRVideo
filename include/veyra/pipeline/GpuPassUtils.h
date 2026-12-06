@@ -450,7 +450,7 @@ struct GraphicsPass {
     // all 16, including neutral values when the curve flag is off.
     //
     // `doviTable` adds a third root parameter: a single CBV root descriptor at b1.
-    // It carries the Dolby Vision per-pixel expansion table (custom, 完整 B). A root
+    // It carries the Dolby Vision per-pixel expansion table (custom, full B). A root
     // descriptor rather than a heap slot because the table is one tiny buffer the
     // presenter rewrites every frame, and this pass's heap is already laid out
     // slot-for-slot across the output pool. Callers that do not opt in get exactly

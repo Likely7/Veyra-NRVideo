@@ -1195,7 +1195,7 @@ __declspec(noinline) void testInactiveEffectEdits(){
         }
         next=active;next.nrPolicy=veyra::pipeline::NrSizePolicy::Native;next.nrRuntime=NrRuntime::LmxxfAmd;
         check(active.sameVideoConfiguration(next),"active FG does not activate stored NR parameters");
-        // 边缘神盾 (fgMotionRefine) shapes every FG motion taken from optical flow (2026-11-13):
+        // Edge Shield (fgMotionRefine) shapes every FG motion taken from optical flow (2026-11-13):
         // DLSS/FSR/ANR, and XeSS with the optical-flow source; VFG estimates its own.
         next=active;next.fgMotionRefine=false;
         const bool refines=backend!=FrameGenerationBackend::Vfg;

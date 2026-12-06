@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // veyra_frame_analysis_tests <empty directory>
-// A synthetic 性能诊断 package with four hitches of known cause and two known
+// A synthetic performance diagnostic package with four hits of known cause and two known
 // environment problems; the analyzer has to name each of them.
 #include "veyra/diagnostics/FrameAnalysis.h"
 #include "../../src/diagnostics/MiniJson.h"

@@ -827,7 +827,7 @@ Window {
                             Layout.fillHeight: true
 
                             // =========================================================================
-                            // WORKSPACE 1: 质感工作台 (Upgraded 4-Plane 2D Pad + Core Sculpting + Skin)
+                            // WORKSPACE 1: Texture Workbench (Upgraded 4-Plane 2D Pad + Core Sculpting + Skin)
                             // =========================================================================
                             Flickable {
                                 anchors.fill: parent
@@ -1190,7 +1190,7 @@ Window {
                             }
 
                             // =========================================================================
-                            // WORKSPACE 2: 光影与分频 (Residual Intensities + WebPad + Full 13-Param FineTune)
+                            // WORKSPACE 2: Light, shadow and crossover (Residual Intensities + WebPad + Full 13-Param FineTune)
                             // =========================================================================
                             Flickable {
                                 anchors.fill: parent
@@ -1309,7 +1309,7 @@ Window {
                             }
 
                             // =========================================================================
-                            // WORKSPACE 3: 护栏与抗闪 (9-Param Anti-Distortion + Temporal Anti-Flicker)
+                            // WORKSPACE 3: Guardrail and Anti-Flicker (9-Param Anti-Distortion + Temporal Anti-Flicker)
                             // =========================================================================
                             Flickable {
                                 anchors.fill: parent
@@ -1456,7 +1456,7 @@ Window {
                             }
 
                             // =========================================================================
-                            // WORKSPACE 4: 神经引擎调谐 (Veyra Original 5-Band Depth EQ + 12 High-Impact Controls)
+                            // WORKSPACE 4: Neural Engine Tuning (Veyra Original 5-Band Depth EQ + 12 High-Impact Controls)
                             // =========================================================================
                             Flickable {
                                 anchors.fill: parent
@@ -1682,7 +1682,7 @@ Window {
                             }
 
                             // =========================================================================
-                            // WORKSPACE 5: 管线与运行 (Backend, Model A/B, Resolution, Motion, Order, Layer Actions)
+                            // WORKSPACE 5: Pipeline and Operations (Backend, Model A/B, Resolution, Motion, Order, Layer Actions)
                             // =========================================================================
                             Flickable {
                                 anchors.fill: parent

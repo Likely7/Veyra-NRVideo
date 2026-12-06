@@ -28,7 +28,7 @@ struct RemotePlayConnectDesc {
     enum class DecodeMode { Automatic, Software, Hardware };
     DecodeMode decodeMode=DecodeMode::Automatic;
     bool highQualitySampling=true; // local reconstruction, never a server quality promise
-    // PS5 手柄控制 beside a capture card: the controller, feedback and login-PIN
+    // PS5 controller control beside a capture card: the controller, feedback and login-PIN
     // channels work as usual, video and audio are dropped on receipt. The
     // protocol has no "stop sending media" switch, so the console still sends a
     // keepalive stream; only this side drops it.

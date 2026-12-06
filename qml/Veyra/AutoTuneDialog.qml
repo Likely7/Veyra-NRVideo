@@ -1,8 +1,8 @@
-// 自动配置 (专业模式): runs a short list of frame-generation setups on the playing source,
+// Autoconfiguration (Professional mode): runs a short list of frame-generation setups on the playing source,
 // measures each (output fps, 1% low, expired generated frames, skipped / stepped-down pairs,
 // dropped source frames, GPU load) and lists the results with load labels. The user's own
 // settings are saved first as a preset and put back when the run ends, is stopped or the
-// dialog closes; a result is applied only on 应用.
+// dialog closes; a result is applied only on application.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -205,7 +205,7 @@ DialogLayer {
     }
     function finishRun() {
         restore()
-        // Labels: load from the measured GPU, and one 推荐 / 最高帧率 / 最省电 each.
+        // Labels: load from the measured GPU, and one recommended / highest frame rate / most power efficient each.
         const all = results.slice()
         for (const r of all) {
             r.load = !r.pass ? 3 : r.gpu < 0 ? 1 : r.gpu < 55 ? 0 : r.gpu < 80 ? 1 : r.gpu < 92 ? 2 : 3

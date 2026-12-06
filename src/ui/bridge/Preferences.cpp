@@ -146,7 +146,7 @@ QVariantList QmlPlayerBridge::readComponentList() const {
 }
 
 void QmlPlayerBridge::openProjectPage() {
-    // 关于 → 交流群: the group QR codes are kept current in the project README.
+    // About → Communication Group: the group QR codes are kept current in the project README.
     if (!QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/Likely7/Veyra-NRVideo#readme"))))
         emit notice(tr("Could not open the browser"), true);
 }
@@ -184,7 +184,7 @@ void QmlPlayerBridge::setLaunchAtLogin(bool enabled) {
 // GPU priority (2.2.3 stabilisation). "Auto" (and an unset profile): High in a window, Realtime
 // in fullscreen (user, 2026-11-29). Windowed Realtime under full load starved every other
 // program and froze one user's desktop, so a window never gets it automatically; in fullscreen
-// and for a manual "实时" the engine's GpuOverloadGuard holds it at High while the GPU is
+// and for a manual "real time" the engine's GpuOverloadGuard holds it at High while the GPU is
 // overloaded, and this text only reports that state. D1 (2.2.3 plan, issue #437): the automatic
 // fullscreen Realtime stays at High until DXGI confirms an overlay or independent
 // flip for 2 s (AutoRealtimeGate).
@@ -257,7 +257,7 @@ void QmlPlayerBridge::scheduleEnhancementPrewarm(){
     });
 }
 void QmlPlayerBridge::rememberWindowSize(int width, int height) {
-    // Only kept when the user chose "记住上次"; the key is internal.
+    // Only kept when the user chose "remember last time"; the key is internal.
     if (width < 400 || height < 200 || width > 16384 || height > 16384) return;
     const QString v = QStringLiteral("%1x%2").arg(width).arg(height);
     if (impl_->prefs.value(QStringLiteral("lastWindow")).toString() == v) return;
@@ -377,7 +377,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"gameSubSize", {0, 2}}, {"gameSubPosition", {0, 2}},
         {"liveSubtitlePosition", {0, 1}}, {"liveSubtitleX", {0, 100}}, {"liveSubtitleY", {0, 100}},
         {"liveSubtitleSize", {0, 56}}, {"liveSubtitleShadow", {-1, 8}}, {"liveSubtitleLines", {0, 3}},
-        // 列表模式 parameter panel width (ProPage splitter); QML clamps it to the window.
+        // List mode parameter panel width (ProPage splitter); QML clamps it to the window.
         {"listInspectorWidth", {376, 4000}},
         {"controllerPanelWidth", {380, 520}},
         {"playlistWidth", {420, 1600}},
@@ -391,7 +391,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"recordFps", {0, 240}},
         {"recordSplitSeconds", {0, 86400}},
         {"recordSplitMiB", {0, 1048576}},
-        // 设置 → 播放 → 二次编码: 0 off, 1 quarter-resolution first pass, 2 full.
+        // Settings → Playback → Secondary encoding: 0 off, 1 quarter-resolution first pass, 2 full.
         {"recordMultipass", {0, 2}},
         {"virtualCameraFps", {0, 120}},
         {"fullscreenFrameStatsCorner", {0, 3}},
@@ -404,7 +404,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     static const QStringList flags{"recordHevc", "recordCfr", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
-                                   // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
+                                   // Settings → Appearance → Start Animation / Start Music / Cull Mask (2.1.9)
                                    "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats",
                                    // Node canvas: left-drag pan for a keyboard or trackpad with no middle button.
                                    "nodeHandPan",
@@ -448,12 +448,12 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         if (id.size() > 512) return false;
         stored = id;
     } else if (key == QLatin1String("sliderKeyStep")) {
-        // Arrow-key step of a focused slider (设置 → 通用): 1, 0.1 or 0.01.
+        // Arrow-key step of a focused slider (Settings → General): 1, 0.1 or 0.01.
         bool ok = false; const double v = value.toDouble(&ok);
         if (!ok || !(qFuzzyCompare(v, 1.0) || qFuzzyCompare(v, 0.1) || qFuzzyCompare(v, 0.01))) return false;
         stored = v;
     } else if (key == QLatin1String("palette")) {
-        // 设置 → 外观 → 界面配色 (Theme.qml): classic (default), light, or dusk.
+        // Settings → Appearance → Interface color (Theme.qml): classic (default), light, or dusk.
         const QString v = value.toString();
         if (v != QLatin1String("classic") && v != QLatin1String("light") && v != QLatin1String("dusk")) return false;
         stored = v;
@@ -470,17 +470,17 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         if (!ok || (n != 0 && n != 100 && n != 125 && n != 150)) return false;
         stored = n;
     } else if (key == QLatin1String("obsCompat")) {
-        // 设置 → 直播 / OBS 兼容 (O1); also read by main.cpp before Qt starts.
+        // Settings → Live Broadcast / OBS Compatible (O1); also read by main.cpp before Qt starts.
         const QString v = value.toString();
         if (v != QLatin1String("auto") && v != QLatin1String("on") && v != QLatin1String("off")) return false;
         stored = v;
     } else if (key == QLatin1String("overlayCompat")) {
-        // 设置 → 监控软件兼容; read by main.cpp before Qt starts.
+        // Settings → Monitoring software compatibility; read by main.cpp before Qt starts.
         const QString v = value.toString();
         if (v != QLatin1String("auto") && v != QLatin1String("off")) return false;
         stored = v;
     } else if (key == QLatin1String("uiRenderer")) {
-        // 设置 → 界面绘制 (veyra/ui/InterfaceRenderer.h); read by main.cpp before Qt starts.
+        // Settings → Interface rendering (veyra/ui/InterfaceRenderer.h); read by main.cpp before Qt starts.
         const QString v = value.toString();
         if (v != QLatin1String("software") && v != QLatin1String("gpu")) return false;
         stored = v;
@@ -852,7 +852,7 @@ bool QmlPlayerBridge::rivaTunerRunning() const { return gfx::rivaTunerRunning();
 bool QmlPlayerBridge::presentationOverlayRunning() const {
     return gfx::rivaTunerRunning() || gfx::nvidiaOverlayRunning() || gfx::gamePPRunning() || gfx::douyinLiveCompanionRunning();
 }
-// The field hangs with 抖音直播伴侣 (2026-10-15) came with this process at Realtime GPU
+// The field hangs with Douyin Live Companion (2026-10-15) came with this process at Realtime GPU
 // priority. OBS itself never asks for Realtime when hardware-accelerated GPU scheduling
 // is on (High instead, libobs-d3d11 set_priority); the same class is used here while
 // the companion runs, so neither program can hold the GPU off from the other.

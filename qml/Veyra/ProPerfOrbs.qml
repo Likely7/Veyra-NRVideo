@@ -32,7 +32,7 @@ RowLayout {
         tip: qsTr("Windows GPU engine usage (") + (veyra.gpuMonitorName || qsTr("All GPUs")) + qsTr("), sampled every second; change monitored GPU in Settings → Performance · Click to open diagnostics")
     }
     // How much of one source frame's time the enhancement chain uses (the plan's
-    // "负载预算 = 耗时 / 预算"). It used to show output fps / target fps, which
+    // "Load budget = time taken / budget"). It used to show output fps / target fps, which
     // reads 100% whenever the output keeps up, however light the load.
     ProPerfOrb {
         size: parent.size

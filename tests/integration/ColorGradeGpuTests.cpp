@@ -982,7 +982,7 @@ int wmain(int argc,wchar_t** argv){
             }
         }
         {
-            // Section bypass ("分组眼睛"): stopping the 亮 group must render
+            // Section bypass ("Group Eyes"): stopping the bright group must render
             // exactly like the ungraded reference while the numbers stay stored.
             engine::EnhancementSettings lit;lit.color.enabled=true;lit.color.exposure=1.0f;lit.color.contrast=-40.0f;
             sink::RgbaImage graded,bypassed;

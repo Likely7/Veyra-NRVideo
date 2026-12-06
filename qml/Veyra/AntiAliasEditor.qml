@@ -1,5 +1,5 @@
 // One anti-aliasing instance's parameters (#53), shared by the list page's
-// 抗锯齿 card and the node page's anti-aliasing node, so both edit the same
+// anti-aliasing card and the node page's anti-aliasing node, so both edit the same
 // values through the same bridge calls (as NrLayerEditor does for NR).
 import QtQuick
 import QtQuick.Layouts

@@ -1,4 +1,4 @@
-// 极简模式, rebuilt from the design (pages-a.js PAGES.min + pages.css .min/.cine-bar).
+// Minimalist mode, rebuilt from the design (pages-a.js PAGES.min + pages.css.min/.cine-bar).
 //
 // The design's whole point here: the window snaps to the film's aspect ratio (no
 // letterbox bars), and a large rounded control pill straddles the bottom edge of
@@ -16,7 +16,7 @@ VPage {
     property alias videoBackgroundHost: stage
     signal requestPage(string page)
 
-    // cineIn (pages.css @keyframes cineIn, plan M21 "上下各 12% 裁切展开 | 子窗口区域"):
+    // cineIn (pages.css @keyframes cineIn, plan M21 "Top and bottom 12% cropped and expanded | Subwindow area"):
     // the stage opens from inset(12% 0 12% 0 round 8px) to inset(0). The picture is a
     // native window above this scene, so a QML clip would not touch it - main.cpp
     // reads this item and insets the video window's REGION instead (no resize, so no
@@ -71,7 +71,7 @@ VPage {
             font.pixelSize: Theme.fsH3
         }
         // Nothing open: a click on the empty picture opens the source menu where it
-        // was clicked (the same menu as the professional page's 片源 button).
+        // was clicked (the same menu as the professional page's source button).
         Item { id: menuAnchor; width: 1; height: 1 }
         TapHandler {
             id: stageTap

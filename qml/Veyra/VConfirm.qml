@@ -1,5 +1,5 @@
 // A confirmation in the app's own dialog chrome (DialogHost's DLayer look):
-// scrim, #dialog card with radius 16, glyph + title, body, 取消 / 确定.
+// scrim, #dialog card with radius 16, glyph + title, body, Cancel / OK.
 // Replaces the platform Dialog whose white title bar and OK/Cancel buttons did
 // not belong to this design.
 import QtQuick
@@ -17,7 +17,7 @@ Item {
     property bool acceptEnabled: true
     property string rejectText: qsTr("Cancel")
     property bool shown: false
-    // Wider cards and custom content (the design's 列表 / 节点 comparison) go
+    // Wider cards and custom content (the design's list / node comparison) go
     // between the text and the buttons.
     property int cardWidth: 440
     property string acceptIcon: ""
@@ -73,7 +73,7 @@ Item {
 
     // Modal: while it is up no window shortcut (B, Ctrl+O, F11…) acts behind it.
     Keys.onShortcutOverride: event => event.accepted = box.shown
-    // Esc cancels; Tab moves between 取消 and the action, where Space/Enter press
+    // Esc cancels; Tab moves between cancel and the action, where Space/Enter press
     // the focused button. The box itself takes focus first, so a stray Enter
     // does not confirm a delete, reset or restart.
     Keys.onPressed: event => {

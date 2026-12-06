@@ -22,7 +22,7 @@ Window {
     id: root
     width: 1600
     height: 1000
-    // 极简 follows the film, and a portrait film needs a narrow window (the dock is
+    // Minimalism follows the film, and a portrait film needs a narrow window (the dock is
     // about 330px wide).
     minimumWidth: cinema ? 360 : 720
     minimumHeight: 260
@@ -44,14 +44,14 @@ Window {
     onTopChromeInsetChanged: Qt.callLater(videoHost.syncRect)
     // The node page splitter: height of its video card (picture + 40px bar).
     property real nodeVideoHeight: 330
-    // Every navigation goes through here: "专业" means the node page while the
+    // Every navigation goes through here: "professional" means the node page while the
     // node configuration is active, so the dock never drops into the list UI.
     function goPageTarget(p) { return p === "pro" && veyra.nodeMode === 1 ? "node" : p }
     function goPage(p) { page = goPageTarget(p) }
     property string settingsSection: "look"
     property string pendingProTab: ""
     property int pendingProEffect: -1
-    // 设置 → 赞助作者, from the home page's coffee line.
+    // Settings → Sponsored Authors, from the home page's coffee line.
     function showSponsor() {
         root.settingsSection = "sponsor"
         if (settingsPage) settingsPage.section = "sponsor"
@@ -90,7 +90,7 @@ Window {
     onReportedAspectChanged: if (reportedAspect < 0.2) fitToFilm(16 / 9)
     property string lastPage: "home"
     property real heightBeforeCinema: 0
-    // The floating playback bar now sits inside the picture's bottom edge in 极简 mode,
+    // The floating playback bar now sits inside the picture's bottom edge in minimalist mode,
     // matching fullscreen with zero overhang below the window.
     readonly property rect screenArea: veyra.screenAvailableAt(root.x + root.width / 2, root.y + 20)
     readonly property real maxPictureHeight: Math.max(200, root.screenArea.height - 16)
@@ -157,7 +157,7 @@ Window {
         }
         // Test the page itself: the cinema binding may not have caught up with
         // this change yet, and a stale value shrank the page after min instead.
-        // Leaving 极简 gives the window back the height it had before (core.js
+        // Leaving gives the window back the height it had before (core.js
         // clears the cinema height on any other page).
         const wasCinema = lastPage === "min"
         lastPage = page
@@ -489,7 +489,7 @@ Window {
         locked: root.fullLocked
         forcedTip: root.test.tip !== undefined ? root.test.tip : ""
         opened: pinned
-        // In fullscreen only the picture is on screen, so another page (专业 above all)
+        // In fullscreen only the picture is on screen, so another page (professional above all)
         // would change nothing visible: leave fullscreen first, as the pill's menu does.
         onRequestPage: p => {
             if (root.fullscreen && root.goPageTarget(p) !== root.page) root.toggleFullscreen()
@@ -569,8 +569,8 @@ Window {
     // Fullscreen quick-adjust panel (Home): the professional mode's own controls
     // over the picture - the list inspector (with the performance orbs) in list
     // mode, the node canvas along the bottom in node mode (veyra.nodeMode). From
-    // 极简 the professional page becomes current underneath the fullscreen picture
-    // while the panel is open, and 极简 returns when it closes.
+    // minimalist the professional page becomes current underneath the fullscreen picture
+    // while the panel is open, and minimalist returns when it closes.
     property bool quickPanel: false
     property string quickReturnPage: ""
     // A page change the user cannot see (under the fullscreen picture) skips the
@@ -748,7 +748,7 @@ Window {
             if (Math.abs(p.x - last.x) < 1 && Math.abs(p.y - last.y) < 1) return
             last = p
             root.pointerActivity()
-            // Fullscreen: the top edge brings the dock down (极简 / 专业 switch in
+            // Fullscreen: the top edge brings the dock down (minimalist / professional switch in
             // place). Its own 12px hot zone sits under the native picture, where
             // hover is not always delivered, so the window-wide handler helps it.
             if (root.fullscreen && !root.fullLocked) {
@@ -823,8 +823,8 @@ Window {
     }
     // Anything floating over the picture is cut out of the video window (videoCover:
     // the dock, popovers, tips). A click on it belongs to it, never to the picture:
-    // the window-wide handlers below used to see the dock's 专业模式 click too, so
-    // leaving 极简 also paused or resumed the film (field report 2026-10-05).
+    // the window-wide handlers below used to see the dock's pro mode click too, so
+    // leaving minimalist also paused or resumed the film (field report 2026-10-05).
     function overVideoCover(scenePoint) {
         const visit = item => {
             if (!item || !item.visible || item.opacity <= 0) return false
@@ -1165,7 +1165,7 @@ Window {
         veyra.gameSubEnabled = !veyra.gameSubEnabled
         toast.show(qsTr("Radio/podcast subtitles") + " · " + (veyra.gameSubEnabled ? qsTr("On") : qsTr("Off")), false)
     }
-    // Rebindable (设置 → 快捷键); the hold-to-compare key is handled by the bridge's
+    // Rebindable (Settings → Shortcut keys); the hold-to-compare key is handled by the bridge's
     // application event filter because it needs the key release too.
     // A focused control keeps its own keys: buttons, switches and selects accept
     // Space/Enter as ShortcutOverride (Keyboard.js), text fields their typing.
@@ -1211,7 +1211,7 @@ Window {
             else root.toggleFullscreen()
         }
     }
-    // Home: the fullscreen quick-adjust panel, from 极简 or 专业 (list or node view).
+    // Home: the fullscreen quick-adjust panel, from minimalist or professional (list or node view).
     Shortcut {
         sequence: "Home"
         enabled: root.fullscreen && !root.fullLocked && dialogs.dialog === "" &&
@@ -1399,7 +1399,7 @@ Window {
         }
     }
 
-    // 性能诊断 (设置 → 性能 / 关于): the dialog, a timer pill while it records, and
+    // Performance Diagnostics (Settings → Performance / About): the dialog, a timer pill while it records, and
     // Ctrl+Alt+M to mark a stutter. The pill is a video cover: over a fullscreen
     // picture its hole forces system composition, so the recording would measure
     // a slower path than normal playback. In fullscreen it only shows together
@@ -1575,7 +1575,7 @@ Window {
         }
     }
 
-    // 设置 → 启动窗口大小: a fixed size or the last one, clamped to the screen
+    // Settings → Launch window size: a fixed size or the last one, clamped to the screen
     // and centred. A --size test switch resizes after this, so tests keep theirs.
     function applyStartupSize() {
         const choice = veyra.preferences.windowSize || "1600x1000"

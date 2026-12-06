@@ -155,7 +155,7 @@ QVariantList QmlPlayerBridge::srTierChoices(int quality) const {
     for(int tier=1;tier<=4;++tier)if(!streaming||tier==2||tier==4)out<<QVariantMap{{"id",QString::number(tier)},{"label",labels[tier-1]}};
     return out;
 }
-// "超高", or "高码率 超高" with the family. Empty for DLSS SR and FSR.
+// "Ultra high", or "High bit rate ultra high" with the family. Empty for DLSS SR and FSR.
 QString QmlPlayerBridge::srQualityLabel(int quality,bool withFamily) const {
     if(quality<0||!engine::rtxVideoSr(unsigned(quality)))return {};
     const QString tiers[]={tr("Low"),tr("Medium"),tr("High"),tr("Ultra")};
@@ -301,7 +301,7 @@ void QmlPlayerBridge::setHdrDisplayPeakNits(int nits){
 QVariantMap QmlPlayerBridge::hdrDisplayInfo()const{
     // Read from QML bindings (the peak row's hint text), so no driver work here:
     // the values come from the shared display state, queried in the background on
-    // events and 刷新显示器状态 (this used to build a DXGI factory every 5 s on the
+    // events and refresh monitor status (this used to build a DXGI factory every 5 s on the
     // UI thread).
     HWND window=impl_->videoWindow;
     if(!IsWindow(window)){

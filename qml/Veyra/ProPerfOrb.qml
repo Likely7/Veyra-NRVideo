@@ -115,5 +115,5 @@ Item {
     }
     HoverHandler { id: orbHover }
     ToolTip.visible: orbHover.hovered && (orb.tip.length > 0 || !orb.showLabel)
-    ToolTip.text: (orb.showLabel ? "" : orb.label + "：") + orb.tip
+    ToolTip.text: (orb.showLabel ? "" : orb.label + ": ") + orb.tip
 }

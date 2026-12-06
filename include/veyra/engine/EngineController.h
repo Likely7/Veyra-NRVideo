@@ -48,7 +48,7 @@ struct PlayerOptions { bool nr=false,sr=false,fg=false,realtime=true; uint32_t f
     bool captureCpuUnpack=false; // N1 diagnostic: legacy per-pixel CPU unpack
     bool softwareDecode=false; // user setting: files skip D3D12VA and decode on the CPU
     bool deinterlace=true; // automatic file deinterlace, preserves progressive bypass
-    bool hardwareDecodeOnly=false; // user setting "强制硬解": files fail instead of falling back to software
+    bool hardwareDecodeOnly=false; // user setting "force hardware decoding": files fail instead of falling back to software
     media::NetworkSettings network; // buffering / reconnect / damaged-picture choices for network sources and servers
     // Separate audio address for a DASH source (Bilibili): the video container has
     // no audio track, so the audio pipeline opens this instead.
@@ -231,7 +231,7 @@ struct PlayerSnapshot {
     double displayFgRefreshHz=0,displayFgContentFps=0;
     // Variable refresh of the presenting monitor (NVIDIA only, gfx::vrrLevel):
     // 0 unknown, 1 the monitor cannot do VRR, 2 it can but VRR is not possible
-    // now, 3 possible, 4 active. presentationVrrSync: the 可变刷新 switch made
+    // now, 3 possible, 4 active. presentationVrrSync: the variable refresh switch made
     // Automatic present like Vsync for it.
     unsigned displayVrr=0;
     double displayVrrMinimumHz=0;
@@ -291,7 +291,7 @@ public:
     void pause(bool p);
     bool setPlaybackRate(double rate);
     void setFullscreenMemoryProtection(bool enabled);
-    // G2b (deep-perf 2026-11-30): 处理尺寸跟随显示器. Read when a graph is described.
+    // G2b (deep-perf 2026-11-30): Handle dimensions that follow the display. Read when a graph is described.
     void setDisplayProcessing(bool enabled){displayProcessing_=enabled;}
     void setFullscreenFrameStats(int corner){fullscreenFrameStatsCorner_=corner;}
     void observeHdrCoverage(bool on){hdrCoverageObserved_=on;}

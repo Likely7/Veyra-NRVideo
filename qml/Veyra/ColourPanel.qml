@@ -140,8 +140,8 @@ ColumnLayout {
             }
         }
     }
-    // color.js .ctop: the 调色 switch with its note, then the tool row -
-    // undo / redo / copy / paste on the left, 按住看原图 and 一键还原 on the right.
+    // color.js.ctop: the color switch with its note, then the tool row -
+    // undo / redo / copy / paste on the left, press and hold to see the original image and restore with one click on the right.
     Rectangle {
         id: colourTop
         objectName:"colour-top"
@@ -155,9 +155,9 @@ ColumnLayout {
         property real motionDy:0
         transform:Translate {y:colourTop.motionDy}
         // The tool row at its full labels. A layout whose children need more than
-        // its width grows past its anchors, which pushed the 调色 switch out of the
+        // its width grows past its anchors, which pushed the color switch out of the
         // card once the inspector scrollbar took its gutter (field report 2026-10-05,
-        // 125-150 % scale); narrower than this, 一键还原 keeps only its icon.
+        // 125-150 % scale); narrower than this, one-click restore keeps only its icon.
         TextMetrics {id:holdMetrics;font.family:Theme.fontUi;font.pixelSize:Theme.fsBody;font.weight:Font.Medium;text:qsTr("Hold for original")}
         TextMetrics {id:resetMetrics;font.family:Theme.fontUi;font.pixelSize:Theme.fsBody;font.weight:Font.Medium;text:qsTr("Reset all")}
         readonly property bool compactTools:topCol.width<4*28+5*2+holdMetrics.advanceWidth+resetMetrics.advanceWidth+2*47+8
@@ -303,8 +303,8 @@ ColumnLayout {
             id:lookMenu
             title:qsTr("Color presets")
             items:[{act:"import",label:qsTr("Import .vpcolor…"),icon:"import"}]
-                .concat(panel.api.colourLooks.map(l=>({act:"export",look:l.index,label:qsTr("Export \"")+l.name+"」…",icon:"upload"})))
-                .concat(panel.api.colourLooks.map(l=>({act:"delete",look:l.index,label:qsTr("Delete \"")+l.name+"」",icon:"trash"})))
+                .concat(panel.api.colourLooks.map(l=>({act:"export",look:l.index,label:qsTr("Export \"")+l.name+"\"...",icon:"upload"})))
+                .concat(panel.api.colourLooks.map(l=>({act:"delete",look:l.index,label:qsTr("Delete \"")+l.name+"\"",icon:"trash"})))
             onPicked:(i,item)=>{
                 if(item.act==="import")panel.api.importColourLookDialog()
                 else if(item.act==="export")panel.api.exportColourLookDialog(item.look)

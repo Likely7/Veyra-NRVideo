@@ -831,7 +831,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             uint64_t hdrDisplaySerial=0;
             // Windows HDR comes from the shared display state (the same background
             // query as refresh and VRR, asked again only on a display change, a
-            // monitor change or 刷新显示器状态). A new graph waits for a missing or
+            // monitor change or refresh monitor status). A new graph waits for a missing or
             // answer once (100ms maximum). A stale target-local cache stays
             // usable while the worker refreshes it; a settings transaction must
             // never wait for an unrelated slow VRR/driver call to finish.
@@ -926,7 +926,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     ctx.adapter().deviceId,desc.sourceWidth,desc.sourceHeight,desc.srInputWidth,desc.srInputHeight,safe.revision));
                 selected=PlayerOptions::from(safe,selected.nodeOrder,&selected);
                 describeStages(stageRequest(selected),safe,desc);
-                if(!warning.empty())warning+=L"；";
+                if(!warning.empty())warning+=L"; ";
                 warning+=L"The preview is using Medium Deblur to stay within the GPU budget.";
                 return true;
             };
@@ -1013,7 +1013,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     safe.multiplier=1;
                     selected=PlayerOptions::from(safe,selected.nodeOrder,&selected);
                     describeStages(stageRequest(selected),selected.snapshot(),desc);
-                    if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
+                    if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"; ";
                     backendRecoveryWarning+=std::wstring(L"NVIDIA VFG cannot be enabled in the current process; frame generation disabled")+vfgCudaPoisonSuffix;
                 }else if(!dmlVfg&&avoidVfgMedium&&usesVfgMedium(selected.snapshot(),isImage)){
                     auto safe=selected.snapshot();
@@ -1021,7 +1021,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     lowerVfg(safe);
                     selected=PlayerOptions::from(safe,selected.nodeOrder,&selected);
                     describeStages(stageRequest(selected),selected.snapshot(),desc);
-                    if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
+                    if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"; ";
                     backendRecoveryWarning+=vfgFaultWarningText(keptHigh,false);
                 }
                 for(unsigned attempt=0;attempt<6;++attempt){
@@ -1097,7 +1097,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     graph->shutdown();
                     selected = PlayerOptions::from(stock, selected.nodeOrder, &selected);
                     describeStages(stageRequest(selected), selected.snapshot(), desc);
-                    if (!backendRecoveryWarning.empty()) backendRecoveryWarning += L"；";
+                    if (!backendRecoveryWarning.empty()) backendRecoveryWarning += L"; ";
                     backendRecoveryWarning += L"Could not apply the NR model weights. Using the original weights. See the diagnostic log.";
                     continue;
                 }
@@ -1117,8 +1117,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 auto reduced=selected.snapshot();
                 // Requested multiplier above this GPU's capability: clamp to what
                 // the runtime supports and say so, instead of dropping frame
-                // generation entirely (the old behaviour users saw as "选了 4X
-                // 之后补帧直接没了").
+                // generation entirely (the old behavior users saw as "chosen 4X
+                // After that, the frame generation disappeared directly").
                 bool clampedOverCapability=false;
                 int capabilityGeneratedFrames=-1;
                 if(failure==FailedBackend::Fg&&reduced.multiplier>1){
@@ -1145,7 +1145,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     veyra::log::warn("backend-recovery",std::format("requested multiplier {} exceeds capability maxGeneratedFrames={}; applying {}X with frame generation kept",reduced.multiplier,capabilityGeneratedFrames,clamped));
                     reduced.multiplier=clamped;
                     clampedOverCapability=true;
-                    if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
+                    if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"; ";
                     backendRecoveryWarning+=std::format(L"Up to {}X frame generation is supported now; applied as {}X",clamped,clamped);
                 }
                 if(FAILED(ctx.device()->GetDeviceRemovedReason()))return false;
@@ -1157,7 +1157,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 else if(!clampedOverCapability&&!disableFailedBackend(reduced,failure))return false;
                     veyra::log::warn("backend-recovery",std::format("initialization failed component={} attempt={} revision={} -> nr={} sr={} multiplier={}; original SDK error above",unsigned(failure),attempt+1,reduced.revision,reduced.nr,reduced.sr,reduced.multiplier));
-                    if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
+                    if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"; ";
                     const uint32_t ngxResult=uint32_t(graph->failedNgxResult());
                     if(retryLow)backendRecoveryWarning+=vfgFaultWarningText(keptHigh,cudaPoisonedBeforeShutdown);
                     else if(selected.settings.frameGenerationBackend==FrameGenerationBackend::Anr&&failure==FailedBackend::Fg)
@@ -1190,10 +1190,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         veyra::log::warn("fsr4-sr","Intel Arc FSR4 ML SR unavailable on this adapter/runtime; SR disabled");
                     }
                     else if((ngxResult&0xFFF00000u)==0xBAD00000u)
-                        backendRecoveryWarning+=std::wstring(backendFailureName(failure))+L"："+ngxFailureHint(ngxResult)+std::format(L" (NGX 0x{:08X}, driver {}); effects that depend on it are off",ngxResult,ctx.adapter().driverVersion);
+                        backendRecoveryWarning+=std::wstring(backendFailureName(failure))+L": "+ngxFailureHint(ngxResult)+std::format(L" (NGX 0x{:08X}, driver {}); effects that depend on it are off",ngxResult,ctx.adapter().driverVersion);
                     else if(!clampedOverCapability)
                         backendRecoveryWarning+=std::wstring(backendFailureName(failure))+L" failed to initialize; effects that depend on it are off. See the diagnostic log";
-                    if(!graph->driverRequirementNotice().empty())backendRecoveryWarning+=L"；"+graph->driverRequirementNotice();
+                    if(!graph->driverRequirementNotice().empty())backendRecoveryWarning+=L"; "+graph->driverRequirementNotice();
                     if(failure==FailedBackend::Fg&&(ngx::AmpereMfgUnlock::applied()||(ngx::DlssgTransfusion::applied()&&ngx::DlssgTransfusion::snapshot().target==ngx::DlssgTransfusion::Target::Ampere)))backendRecoveryWarning+=L"; the RTX 30 frame generation unlock is applied, but with the current driver/runtime the runtime does not offer frame generation. You can use AMD FSR frame generation instead";
 
                     if(!ring.drainQueue()||!ring.discardRecording())return false;
@@ -1697,7 +1697,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             unsigned deblurHeadroomFrames=0,deblurOverBudgetFrames=0;
             Clock::time_point deblurTimingAt{};
             std::shared_ptr<FrameFlowWindow> frameFlow;
-            // Re-read at every use: 性能诊断 can start or stop mid-session. With
+            // Re-read at every use: Performance diagnostics can start or stop mid-session. With
             // nothing recording this is a relaxed atomic load.
             struct LiveTraceFlag{explicit operator bool()const noexcept{return diagnostics::privateFrameTraceActive();}};
             const LiveTraceFlag privateTrace{};
@@ -1816,7 +1816,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // The graph object is replaced on rebuilds (core reuse, recent-graph
                 // cache, prewarm adoption). Re-arm recording on whichever graph is
                 // current; arming only the first one left every later graph
-                // unmeasured ("未测量" after any effect change, 2026-10-05).
+                // unmeasured ("unmeasured" after any effect change, 2026-10-05).
                 graph->recordGpuTimings();
                 for(const auto& sample:graph->takeGpuTimings())record(sample);
                 for(const auto& sample:presenter->takeGpuTimings(ctx.fence()))record(sample);
@@ -2055,8 +2055,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     displayLockRefreshHz=refreshHz;
                 }
                 const bool capRefreshChanged=requested.outputRate==OutputRateMode::FollowDisplay&&std::abs(refreshHz-pacingRefreshHz)>0.001;
-                // 可变刷新: the monitor's VRR availability is read again on events
-                // (another monitor, a display change, 重新检测, the VRR
+                // Variable refresh: the monitor's VRR availability is read again on events
+                // (another monitor, a display change, redetection, the VRR
                 // confirmation); a change re-applies.
                 const bool vrrChanged=presenter->vrrSync()!=VideoPresenter::vrrSyncWanted(requested,presenter->displayVrr());
                 if(revision==pacingRevision&&presenterGeneration==presenter->generation()&&!vrrChanged&&!capRefreshChanged){
@@ -2237,11 +2237,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // mapped, a monotonic anchor without audio, and its frozen value
             // while an endpoint recovers. Steady-state video scheduling reads
             // this clock; it never waits on audio coverage.
-            // 网络源是否正被缓冲按住。nowMs() 要用它区分「音频真的放完了」和
-            // 「只是网络暂时没数据」：后者不能把媒体时钟交给墙钟。
+            // Whether the network source is being buffered. nowMs() is used to distinguish between "the audio is really finished" and
+            // "It's just that the network has no data temporarily": The latter cannot hand over the media clock to the wall clock.
             std::atomic<bool> networkHolding{false};
-            // 缓冲相位每秒会在 buffering / playing 之间抖好几次，直接拿它去暂停音频会
-            // 让声音断断续续。只有连续处于缓冲状态半秒以上才真的停声音；恢复则立即生效。
+            // The buffering phase will jitter between buffering / playing several times per second. Use it to pause the audio session directly.
+            // Make the sound choppy. The sound will only be stopped if it is in the buffering state continuously for more than half a second; recovery will take effect immediately.
             // The buffering phase flaps between buffering and playing several times a
             // second; pausing the audio straight from it makes the sound stutter. Only a
             // stretch of half a second really stops it, while resuming applies at once.
@@ -2260,16 +2260,16 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // Runs every loop turn and inside the presentation back-pressure wait: while playback is held
             // for buffering the frozen clock keeps queued pictures from presenting, and that wait must
             // neither look like a hang to the watchdog nor stop the statistics.
-            // P0 缓冲闸门：视频侧的水位由 demux 的 phase 给出，音频侧没有对应信号 ——
-            // B 站那种音轨单独打开（session_ 为空）的来源掉数据时，demux 一无所知，
-            // 于是画面照跑、声音断了。这里用音频自己的两个水位把它补上：PCM 缓冲见底，
-            // 或者预读队列见底。阈值带滞回（300→1000、500→1500），否则会在阈值附近
-            // 一秒钟抖好几次，声音断断续续。
+            // P0 buffer gate: The buffer level on the video side is given by the phase of demux, and there is no corresponding signal on the audio side--
+            // When data is dropped from a source like Bilibili where the track is opened separately (session_ is empty), demux knows nothing about it.
+            // Then the picture kept running and the sound cut off. Here we use the audio's own two buffer levels to make up for it: PCM buffer bottoms out,
+            // Or the read-ahead queue has bottomed out. Threshold band hysteresis (300→1000, 500→1500), otherwise it will be near the threshold
+            // It shakes several times a second and the sound is intermittent.
             // P0 buffering gate: the video side reports through the demux phase, the audio
             // side has no such signal - for a separately opened track (Bilibili) the demux
             // knows nothing when the sound runs dry, so the picture kept going in silence.
             // Two audio water levels fill that gap, with hysteresis so it cannot flap.
-            // P2：阈值从环境变量读，现场按网络情况调，不必重新编译。
+            // P2: The threshold is read from the environment variable, and the field is adjusted according to the network conditions. No need to recompile.
             // P2: thresholds come from the environment so a field can be tuned without
             // rebuilding; anything unset or <= 0 falls back to the built-in value.
             auto gateEnvMs=[](const char* name,double fallback){
@@ -2284,8 +2284,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             gateLimits.exitPcmMs=gateEnvMs("VEYRA_GATE_EXIT_PCM_MS",gateLimits.exitPcmMs);
             gateLimits.exitQueuedMs=gateEnvMs("VEYRA_GATE_EXIT_QUEUED_MS",gateLimits.exitQueuedMs);
             gateLimits.warmupMs=static_cast<long long>(gateEnvMs("VEYRA_GATE_WARMUP_MS",static_cast<double>(gateLimits.warmupMs)));
-            // 判定在 BufferingGate 里，有单元测试兜着（tests/unit/BufferingGateTests.cpp）：
-            // 阈值滞回、5 秒窗口、重连预算、放弃。
+            // It is determined that there are unit tests in BufferingGate (tests/unit/BufferingGateTests.cpp):
+            // Threshold hysteresis, 5 second window, reconnect budget, abandonment.
             // The decision lives in BufferingGate, covered by unit tests: the hysteresis,
             // the 5 s window, the reconnect budget and giving up.
             engine::BufferingGate bufferingGate(gateLimits);
@@ -2469,8 +2469,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 collectTimings();
                 loopTrace.mark("collect");
                 networkTick();
-                // P0 缓冲闸门：音频 5 秒没回来就不再一起等 —— 暂停并明确告诉用户重开，
-                // 而不是让画面和声音一起冻住、什么提示都没有。
+                // P0 buffer gate: If the audio does not come back for 5 seconds, it will no longer wait together - pause and clearly tell the user to restart,
+                // Rather than letting the picture and sound freeze together without any prompts.
                 // P0: once the sound has been gone for five seconds, stop waiting together:
                 // pause and say so, instead of freezing picture and sound in silence.
                 if(bufferingGate.gaveUp()){
@@ -2534,7 +2534,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     finishCaptureReconnect();
                 }
                 // Windows HDR flips with a newer display answer (a display or monitor
-                // change, 刷新显示器状态, a session start). Reading it calls no driver; the
+                // change, refresh the display status, a session start). Reading it calls no driver; the
                 // owner used to enumerate DXGI outputs here every 2 s (0.25-0.64 ms each).
                 if((gd.hdrInput||options.settings.videoHdr.enabled)&&GetTickCount64()-hdrDisplayCheck>250){
                     hdrDisplayCheck=GetTickCount64();
@@ -2892,7 +2892,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(accepted){
                         if(xessPresentationRecovery){backendRecoveryWarning=L"XeSS presentation failed; frame generation turned off and playback resumed. Error code in the log";xessPresentationRecovery=false;}
                         if(!deblurSafetyWarning.empty()){
-                            if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
+                            if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"; ";
                             backendRecoveryWarning+=deblurSafetyWarning;
                         }
                         if(!backendRecoveryWarning.empty()){
@@ -2963,7 +2963,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     discardBefore=seek*1000;seekPreviewPending=true;reset=true;pendingResetCause=pipeline::ResetReason::Seek;anchorMs=discardBefore;anchor=Clock::now();lastAudioClockMs=discardBefore;audioClockExhausted=false;audioRebuffering=false;
                     if(frameFlow)frameFlow->resetPace();
                     if(presenter)presenter->resetScanoutPace();
-                    bufferingGate.rearm(gateNow());   // 跳转后同理：先清空再填
+                    bufferingGate.rearm(gateNow());   // Same thing after the jump: clear it first and then fill it in
                 }
                 if(!transaction&&((paused_&&!seekPreviewPending)||(isImage&&hasOutput))){
                     // A parameter change while paused (or on a still image) only
@@ -3847,7 +3847,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     double contentFps=0,refreshHz=0;
                     // The monitor refresh is reported for EVERY source, not only
                     // capture ones: the automatic multiplier needs a target rate when
-                    // the output cap is 关闭 (2026-10-24). It used to stay 0 for files
+                    // the output cap is closed (2026-10-24). It used to stay 0 for files
                     // because the hint below is capture-only.
                     if(!isImage)refreshHz=displayFgTestHz>0?displayFgTestHz:presenter->displayRefreshHz();
                     if(hinted){
@@ -4386,7 +4386,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         }
                         // Step B: Over budget for the full group: emit a presentable 2X
                         // midpoint instead of a whole-group hole (and stay cooled down so
-                        // the GPU stays responsive and the UI reports 补帧调度降档).
+                        // the GPU stays responsive and the UI reports frame generation (scheduling downshift).
                         if(reducedGroups&&!warmingHistory&&previewFgMultiplier>2){
                             std::optional<double> singleEst=first;
                             if(!singleEst){
@@ -4489,7 +4489,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 mlSrToFsr3?std::wstring(L"FSR 4 ML super resolution failed during runtime; switched to FSR 3.1 (see log for error code)"):
                                 (std::wstring(backendFailureName(failedComponent))+L"Running failed; the effect involved was turned off. Error code in the log"+
                                  (failedComponent==FailedBackend::Fg&&attempted.frameGenerationBackend==FrameGenerationBackend::Vfg&&poisonedNow?std::wstring(vfgCudaPoisonSuffix):std::wstring())))+
-                                (backendRecoveryWarning.empty()?L"":L"；"+backendRecoveryWarning);
+                                (backendRecoveryWarning.empty()?L"":L"; "+backendRecoveryWarning);
                             {std::lock_guard lock(mutex_);desired_.rejectVideoRequest(attempted,options.snapshot());snapshot_.desired=desired_;snapshot_.applied=options.snapshot();snapshot_.rejectedRevision=attempted.revision;snapshot_.applying=desired_!=snapshot_.applied;snapshot_.backendWarning=backendRecoveryWarning;}
                             veyra::log::warn("backend-recovery",std::format("runtime component={} disabled; rebuilt revision={} nr={} sr={} multiplier={}; retry next source frame",unsigned(failedComponent),options.settings.revision,options.nr,options.sr,options.snapshot().multiplier));
                             finishReset(diagnostics::ResetOutcome::Failed);reset=true;pendingResetCause=pipeline::ResetReason::Settings;
@@ -5590,8 +5590,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }();
                 const std::wstring hdrSource = (gd.hdrInput && !sourceHdrLabel.empty()) ? sourceHdrLabel : L"HDR";
                 std::wstring colorStatus = graph->videoHdrActive()?L"SDR → RTX Video HDR":options.settings.videoHdr.enabled&&!gd.hdrInput?L"SDR → SDR (HDR display off)":gd.hdrOutput?(graph->hdr10Output()?hdrSource+L" → HDR10 / PQ":hdrSource+L" → scRGB / floating point"):gd.hdrInput?hdrSource+L" → SDR tone mapping":L"SDR → SDR";
-                if(!graph->colorLutNotice().empty())colorStatus+=L"；"+graph->colorLutNotice();
-                if(!graph->antiAliasNotice().empty())colorStatus+=L"；"+graph->antiAliasNotice();
+                if(!graph->colorLutNotice().empty())colorStatus+=L"; "+graph->colorLutNotice();
+                if(!graph->antiAliasNotice().empty())colorStatus+=L"; "+graph->antiAliasNotice();
                 const double lateP95Ms = presentReturnDeviation.p95();
                 const double processCpuP95Ms = processTimes.p95();
                 const auto speedNow=Clock::now();

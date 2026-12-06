@@ -115,7 +115,7 @@ struct ChiakiBackend::Impl {
     std::atomic<uint64_t> callbackRejected=0,transportErrors=0,assemblyErrors=0;
     std::atomic<int64_t> serverTargetBitrate=-1;
     std::atomic<uint64_t> qualityReports=0;
-    // PS5 手柄控制: set before the session starts, read only by the callbacks.
+    // PS5 controller control: set before the session starts, read only by the callbacks.
     bool discardMedia=false;
     // Only the upstream audio/Opus callback thread reads/writes these fields.
     std::uint32_t channels=0,rate=0;
@@ -277,7 +277,7 @@ struct ChiakiBackend::Impl {
             const bool accepted=self.token.video(std::move(sample));if(!accepted)++self.callbackRejected;return accepted;
         }catch(...){self.apiError=-1001;self.token.failed(-1001);return false;}
     }
-    // PS5 手柄控制 plays the capture card's audio. A sink is still attached: with
+    // PS5 controller plays the capture card's audio. A sink is still attached: with
     // no frame callback Chiaki's audio receiver returns before freeing each
     // buffered frame. Nothing is decoded.
     static void discardAudio(std::uint8_t*,std::size_t,void* user) noexcept {++static_cast<Impl*>(user)->audioCallbacks;}

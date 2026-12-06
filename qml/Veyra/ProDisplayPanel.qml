@@ -173,7 +173,7 @@ ColumnLayout {
                 onToggled: checked => veyra.setPreference("autoWindowsHdr", checked)
             }
         }
-        // HLG 自动识别（默认关闭）：issue #350。
+        // HLG automatic recognition (off by default): issue #350.
         // HLG auto-detect (off by default, issue #350).
         VRow {
             objectName: "display-iptv-hlg"
@@ -202,7 +202,7 @@ ColumnLayout {
             hintBelow: true
         }
 
-                // HDR 亮度曲线: a static curve. Unlike a plain exposure the
+                // HDR brightness curve: a static curve. Unlike a plain exposure the
                 // highlights are protected by construction.
                 VAccordion {
                     id: hdrCurveAccordion
@@ -214,8 +214,8 @@ ColumnLayout {
                     summary: veyra.hdrCurve ? qsTr("On") : qsTr("Off")
                     on: veyra.hdrCurve
                     onToggled: on => veyra.hdrCurve = on
-                    // 曲线图（自定义）：由 C++ 用与着色器相同的公式采样，
-                    // 虚线是"不做任何处理"的参考线，橙线是当前曲线。
+                    // Curve plot (custom): sampled by C++ using the same formula as the shader,
+                    // The dotted line is the "no processing" reference line, and the orange line is the current curve.
 
                         VAccordion {
                             id: hdrReadAccordion
@@ -228,7 +228,7 @@ ColumnLayout {
                             open: true
                             title: qsTr("Curve, readings and guidance")
                             summary: qsTr("2 items")
-                    // GPU 抽样统计：本卡可见且输出曲线生效时至多每秒 4 次。
+                    // GPU sampling statistics: up to 4 times per second when the card is visible and the output curve is in effect.
                     VRow {
                         hintBelow: true
                         objectName: "list-hdrcurve-live"
@@ -253,7 +253,7 @@ ColumnLayout {
                             : veyra.hdrCurveCoverage.aboveCeiling > 5 ? qsTr("High")
                             : veyra.hdrCurveCoverage.aboveCeiling > 0 ? qsTr("Slight") : qsTr("Not reached")
                     }
-                    // 高光预警（自定义）：片源峰值 vs 曲线生效后的硬上限。
+                    // Highlight warning (custom): the hard upper limit of the film source peak vs. curve after taking effect.
                     VRow {
                         objectName: "list-hdrcurve-peakwarning"
                         label: qsTr("Highlight guidance")
@@ -290,12 +290,12 @@ ColumnLayout {
                                 var v = Math.max(n, minN) / minN;
                                 return Math.log(v) / Math.log(maxN / minN);
                             }
-                            // 参考线：未启用任何调整时曲线与它重合
+                            // Guide: The curve coincides with it when no adjustments are enabled
                             ctx.strokeStyle = Theme.t3;
                             ctx.lineWidth = 1;
                             ctx.beginPath();
                             ctx.moveTo(0, h); ctx.lineTo(w, 0); ctx.stroke();
-                            // 当前曲线
+                            // current curve
                             ctx.strokeStyle = g.enabled ? "#F5C84B" : Theme.t3;
                             ctx.lineWidth = 2;
                             ctx.beginPath();
@@ -307,8 +307,8 @@ ColumnLayout {
                             ctx.stroke();
                         }
                     }
-                    // 一键按片源选档（自定义）：用片源自带的峰值 / 平均亮度
-                    // 决定档位与强度，界面只解释理由，不做测量。
+                    // One-click source selection (custom): use the peak/average brightness of the video source
+                    // Determine the gear and intensity. The interface only explains the reasons and does not measure.
                     Text {
                         Layout.fillWidth: true
                         text: qsTr("Applies to HDR10 or scRGB output, including RTX Video HDR conversion. Dim images may not reach the highlight thresholds.")
@@ -327,8 +327,8 @@ ColumnLayout {
                         open: true
                         title: qsTr("Quick presets")
                         summary: qsTr("4 items")
-                    // 选档方式（自定义）：整档预设 / 自由组合。两套写的是同一条曲线，
-                    // 所以切换只影响界面，不影响存档或画面。
+                    // File selection method (customized): whole file preset/free combination. Both sets write the same curve.
+                    // So the switch only affects the interface, not the archives or the screen.
                     VRow {
                         hintBelow: true
                         label: qsTr("Select from source")
@@ -417,8 +417,8 @@ ColumnLayout {
                                 required property var modelData
                                 text: modelData.label
                                 ghost: true
-                                // 两套预设写的是同一条曲线，所以数值上可能同时匹配（「不补偿」时自由组合就等于整档预设）。
-                                // 只让当前模式那一行点亮，免得看起来像两个模式同时生效。
+                                // The two sets of presets write the same curve, so the values ​​​​may match at the same time (when "no compensation" is used, the free combination is equal to the entire set of presets).
+                                // Only the current mode line is lit to avoid looking like two modes are in effect at the same time.
                                 primary: veyra.hdrAppliedFrom !== "axes" && veyra.hdrTuningPreset === modelData.id
                                 onClicked: { veyra.hdrPresetMode = "legacy"; veyra.applyHdrTuningPreset(modelData.id) }
                             }
@@ -459,8 +459,8 @@ ColumnLayout {
                                 required property var modelData
                                 text: modelData.label
                                 ghost: true
-                                // 只按曲线实际等于哪个组合点亮：当前是整档预设（或手动微调过）时不亮任何一项，
-    // 与整档预设显示"自定义"的行为一致。
+                                // Just click on which combination the curve actually equals to light up: no item will light up when it is currently the entire preset (or manually fine-tuned).
+    // It is consistent with the behavior of displaying "Custom" by default for the whole file.
     primary: veyra.hdrAppliedFrom === "axes" && veyra.hdrAxesMatch.content === modelData.id
                                 onClicked: { veyra.hdrPresetMode = "axes"; veyra.applyHdrAxesPreset(modelData.id, veyra.hdrAxes.environment !== "" ? veyra.hdrAxes.environment : "compensate"); }
                             }
@@ -491,8 +491,8 @@ ColumnLayout {
                             }
                         }
                     }
-                    // 当前生效状态（自定义）：整档预设模式下说明当前是哪一档；手动微调过
-                    // （不匹配任何整档预设）时明确说"自定义"，免得看起来像没生效。
+                    // Current effective status (customized): indicates which gear is currently in the entire preset mode; manually fine-tuned
+                    // (does not match any whole file preset), clearly say "custom" to avoid it looking like it doesn't take effect.
                     Text {
                         Layout.fillWidth: true
                         visible: veyra.hdrPresetMode !== "axes"
@@ -511,8 +511,8 @@ ColumnLayout {
                         color: Theme.t3
                         font.family: Theme.fontUi; font.pixelSize: 11
                     }
-                    // 当前组合（自定义）：自由组合模式下说清楚现在选的是哪两项 —— 手动微调
-                    // 过参数后没有匹配项，这一行仍然在，不会看起来像"没生效"。
+                    // Current combination (custom): In free combination mode, state clearly which two items are currently selected - manual fine-tuning
+                    // If there is no match after passing the parameters, this line will still exist and will not look like "it did not take effect".
                     Text {
                         Layout.fillWidth: true
                         visible: veyra.hdrPresetMode === "axes"
@@ -528,9 +528,9 @@ ColumnLayout {
                         color: Theme.t3
                         font.family: Theme.fontUi; font.pixelSize: 11
                     }
-                    // 等价说明（自定义）：两套预设写的是同一条曲线，「不补偿」时两轴组合与
-                    // 整档预设数值完全相同，所以这里把等价关系直接说出来，省得看起来像两个模式
-                    // 同时生效。手动微调过的曲线不匹配任何整档预设，这句话自然消失。
+                    // Equivalence description (customized): The two sets of presets write the same curve. When "no compensation" is used, the two axes are combined with
+                    // The entire preset value is exactly the same, so the equivalence relationship is stated directly here to avoid looking like two modes.
+                    // Effective at the same time. The manually fine-tuned curve does not match any full-speed preset, and this sentence disappears naturally.
                     Text {
                         Layout.fillWidth: true
                         objectName: "list-hdrcurve-equivalent"
@@ -574,13 +574,13 @@ ColumnLayout {
                         }
                     }
 
-                    // 人话滑杆（自定义）：技术参数翻译成三根好懂的滑杆，
-                    // 精确参数仍在下面的「高级」里。
+                    // Human slider (customized): The technical parameters are translated into three easy-to-understand sliders.
+                    // The precise parameters are still in the "Advanced" below.
                     VRow {
                         hintBelow: true
                         label: qsTr("Shadow brightness")
                         hint: qsTr("Lift shadows")
-                        // 档位只是快捷方式：同时给出真实参数，避免"碰一下跳值"的困惑。
+                        // The gear is just a shortcut: the real parameters are given at the same time to avoid the confusion of "jump value at a touch".
                         value: (Number(veyra.hdrCurveParams.shadowLiftEv100 ?? 0) / 100).toFixed(2) + " EV"
                         VSlider {
                             objectName: "list-hdrcurve-dial-lift"
@@ -664,7 +664,7 @@ ColumnLayout {
 
                     // The two dials. Both scale the baseline the sliders below
                     // edit, which is why moving either of them keeps the preset
-                    // above selected instead of falling back to "自定义".
+                    // above selected instead of falling back to "custom".
                     // Advanced technical parameters (custom): the exact values behind the three
                     // dials above. Collapsed by default so the panel stays readable.
                     // Advanced parameters (custom): the exact values behind the three dials above,
@@ -721,9 +721,9 @@ ColumnLayout {
                         open: false
                         title: qsTr("Memory and automation")
                         summary: qsTr("4 items")
-                    // 记忆与自动化（自定义）
-                    // 每台显示设备一套配置（自定义）：按显示器身份记住曲线，
-                    // 换设备（投影仪 / 电视）时自动套用那台设备上的设置。
+                    // Memory and Automation (Custom)
+                    // One set of configurations for each display device (customized): remember the curve according to the identity of the monitor,
+                    // When you change devices (projector/TV), automatically apply the settings on that device.
                     VRow {
                         hintBelow: true
                         label: qsTr("Remember per display")
@@ -792,7 +792,7 @@ ColumnLayout {
                     }
                 }
 
-                // 杜比视界：独立一张卡，不混进 HDR 曲线的基础设置里。
+                // Dolby Vision: a separate card, not mixed into the basic settings of the HDR curve.
                 VAccordion {
                     objectName: "list-hdr-dovi"
                     Layout.fillWidth: true
@@ -813,7 +813,7 @@ ColumnLayout {
                             : d.doviProfile === 8 ? qsTr("Compatible layer") : qsTr("Other");
                         const peak = d.doviMaxNits > 0
                             ? qsTr(" · peak %1 nit").arg(d.doviMaxNits) : "";
-                        return qsTr("Profile %1（%2）%3").arg(d.doviProfile).arg(kind).arg(peak);
+                        return qsTr("Profile %1 (%2)%3").arg(d.doviProfile).arg(kind).arg(peak);
                     }
                     VRow {
                         hintBelow: true

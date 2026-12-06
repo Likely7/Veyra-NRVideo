@@ -33,7 +33,7 @@ QVariantList QmlPlayerBridge::captureDevices() const {
         if(native&&!enabled)continue;
         if(!native&&enabled&&source::isBlackmagicCaptureDevice(d.name,d.path))continue;
         // Hardware has a kernel DevicePath (\\?\usb#..., \\?\pci#...); virtual cameras (OBS, Veyra's own,
-        // live-streaming tools) only have a software moniker. 一键适配 picks among real cards.
+        // live-streaming tools) only have a software moniker. One-click adaptation picks among real cards.
         const bool virtualCamera = !native && !(d.path.size() > 4 && d.path.compare(0, 4, L"\\\\?\\") == 0);
         out << QVariantMap{{"id", utf8Of(d.path)}, {"label", captureDeviceUiLabel(d)}, {"embeddedAudio", d.hasEmbeddedAudio},
                            {"virtual", virtualCamera}};
@@ -163,7 +163,7 @@ void QmlPlayerBridge::setCaptureResolutionId(const QString& id) {
     emit captureChanged();
 }
 QVariantList QmlPlayerBridge::captureFrameRateOptions() const {
-    // Common rates only unless 显示全部可用帧率 is on (captureVisibleFrameRates).
+    // Common rates only unless displaying all available frame rates is on (captureVisibleFrameRates).
     const bool all = impl_->prefBool("captureShowAllFrameRates", false);
     return impl_->captureList(impl_->captureRateCache, impl_->captureResolutionChoice, impl_->captureRateChoice + (all ? L"|all" : L""), [this, all] {
         size_t hidden = 0;
@@ -261,7 +261,7 @@ void QmlPlayerBridge::setCaptureAudioChoice(int choice) {
     impl_->captureAudioChoice = choice;
     impl_->captureAudioMissing=false;
     // Remember the audio choice for this device as soon as it is picked, not only on
-    // 连接并开始 (field report 2026-10-01: picked, closed, and it was gone next time).
+    // Connect and start (field report 2026-10-01: picked, closed, and it was gone next time).
     if(!impl_->persistCaptureSelection())emit notice(tr("Could not save capture settings. Check that the configuration folder is writable"),true);
     emit captureChanged();
 }
@@ -468,7 +468,7 @@ void QmlPlayerBridge::tickCapture() {
         i.captureListed = true;
     }
     // The remembered rate and audio input, matched against the inputs listed now. Both the
-    // panel (kind 0) and 继续上次 (kind 2) need it: the resume path skipped it and connected
+    // panel (kind 0) and resume (kind 2) need it: the resume path skipped it and connected
     // without sound until the panel was opened once (field report 2026-10-02).
     const auto restoreRememberedAudio = [&i] {
         i.restoreCaptureForm();
@@ -578,7 +578,7 @@ bool QmlPlayerBridge::startCaptureSession(bool startupFullscreen) {
     i.savePrefs();
     // Started beside the capture open, not after it. A running PS5 stream still
     // holds the console's slot until the capture replaces it; the tick starts
-    // PS5 手柄控制 once the capture card is live instead.
+    // PS5 controller control once the capture card is live instead.
     if (i.prefBool("ps5CaptureControl", false) && !i.snapshot.remotePlay) startPs5Control(false);
     openSourceUri(path, i.captureVideo[size_t(device)].name, false, startupFullscreen);
     emit snapshotChanged();
@@ -802,7 +802,7 @@ void QmlPlayerBridge::refreshCaptureTargets() {
     emit captureChanged();
 }
 
-// --- 一键适配 ----------------------------------------------------------------
+// --- One-click adaptation ----------------------------------------------------------------
 namespace {
 // Physical size, refresh rate and Windows HDR state of the monitor the window is on. Read on
 // demand (a button press and the panel's refreshes), cached for 2 s per monitor.

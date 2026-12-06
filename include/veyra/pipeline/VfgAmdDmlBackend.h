@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// DirectML + HLSL VFG frame generation backend ("性能优化版").
+// DirectML + HLSL VFG frame generation backend ("performance optimized version").
 //
 // Supported adapters:
 //   - AMD GPUs (0x1002): mandatory / locked ON under unified VFG.
-//   - NVIDIA GPUs (0x10DE): default ON under unified VFG ("性能优化版" toggle);
+//   - NVIDIA GPUs (0x10DE): default ON under unified VFG ("Performance Optimized Version" toggle);
 //     when toggled OFF, EnhanceGraph routes to original native CUDA VfgBackend.
 //   - Reads FGXEMA32 FP16 weights in read-only mode directly from an untouched
 //     nvVFXVideoFrameGeneration.dll (never modifies the DLL on disk or memory),

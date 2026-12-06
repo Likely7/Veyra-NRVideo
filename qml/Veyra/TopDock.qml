@@ -26,7 +26,7 @@ Item {
     signal requestMaximize()
     signal requestClose()
     signal requestMove()
-    // The cinema pill's eye: shown on 极简 and in fullscreen, toggles the pill.
+    // The cinema pill's eye: shown on minimalist and in fullscreen, toggles the pill.
     property bool pillToggleVisible: false
     property bool pillHidden: false
     signal requestTogglePill()

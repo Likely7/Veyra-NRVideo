@@ -226,7 +226,7 @@ void outputRateContracts(){
     require(std::wstring(h.rateStatus(s))==L"Frame generation stepped down","uncapped FG admission shortfall retains its own warning");
     std::cout<<"PASS output-rate policy: dedup, static, half-rate, display sync, caps, provider, speed, comparison, real deficits and resets\n";
 }
-// 设置 → 界面绘制 (2026-10-26): software unless GPU is chosen; the OBS and 监控软件兼容
+// Settings → Interface Drawing (2026-10-26): software unless GPU is chosen; the OBS and monitoring software compatible
 // rules and VEYRA_UI_RHI keep the meaning they had before the default changed.
 static void interfaceRendererContracts(){
     using namespace veyra::ui;

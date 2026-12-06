@@ -1,7 +1,7 @@
-// 设置, rebuilt from the design (pages-b.js PAGES.set + pages.css .set).
+// Settings, rebuilt from the design (pages-b.js PAGES.set + pages.css.set).
 //
-// Design: a 220px nav column (外观 / 启动与窗口 / 播放 / 音频 / 性能 / 兼容 /
-// PS5 串流 / 快捷键 / 组件与许可 / 关于 / 赞助作者; split 2026-10-05 because one page held
+// Design: a 220px nav column (Appearance / Startup & Windows / Playback / Audio / Performance / Compatibility /
+// PS5 Streaming / Shortcuts / Components & Licensing / About / Sponsored Authors; split 2026-10-05 because one page held
 // almost every setting) and a large body. The design deliberately has NO
 // capture-card section here: capture settings live in the capture dialog.
 //
@@ -171,7 +171,7 @@ VPage {
                 width: Math.min(parent.width - 52, 720)
                 spacing: 12
 
-                // --- 外观 ---
+                // --- Appearance ---
                 ColumnLayout {
                     id: secLook
                     Layout.fillWidth: true
@@ -194,7 +194,7 @@ VPage {
                         }
                     }
                     VGroup {
-                        // 经典 (default), 浅色 (light paper), or 日落 (dusk twilight).
+                        // classic (default), light (light paper), or sunset (dusk twilight).
                         VRow {
                             label: qsTr("Color scheme")
                             hint: qsTr("Classic: black-grey studio dark (default); Light: low-glare alabaster paper; Dusk: deep indigo with sunset gradient")
@@ -309,7 +309,7 @@ VPage {
                     }
                 }
 
-                // --- 启动与窗口 ---
+                // --- Startup and Windows ---
                 ColumnLayout {
                     id: secWindow
                     Layout.fillWidth: true
@@ -410,7 +410,7 @@ VPage {
                     }
                 }
 
-                // --- 播放与解码 ---
+                // --- Playback and decoding ---
                 ColumnLayout {
                     id: secPlay
                     Layout.fillWidth: true
@@ -556,7 +556,7 @@ VPage {
                     }
                 }
 
-                // --- 录制与摄像机 ---
+                // --- Recording and Camera ---
                 ColumnLayout {
                     id: secRecord
                     Layout.fillWidth: true
@@ -829,7 +829,7 @@ VPage {
                     }
                 }
 
-                // --- 字幕与翻译 ---
+                // --- Subtitles and Translation ---
                 ColumnLayout {
                     id: secSub
                     Layout.fillWidth: true
@@ -953,7 +953,7 @@ VPage {
                     }
                 }
 
-                // --- 音频 ---
+                // --- Audio ---
                 ColumnLayout {
                     id: secAudio
                     Layout.fillWidth: true
@@ -1011,7 +1011,7 @@ VPage {
                     }
                 }
 
-                // --- 性能与诊断 ---
+                // --- Performance and Diagnostics ---
                 ColumnLayout {
                     id: secPerf
                     Layout.fillWidth: true
@@ -1179,7 +1179,7 @@ VPage {
                     compare: typeof vyCompare !== "undefined" ? vyCompare : null
                 }
 
-                // --- 兼容 ---
+                // --- Compatible ---
                 ColumnLayout {
                     id: secCompat
                     Layout.fillWidth: true
@@ -1196,10 +1196,10 @@ VPage {
                     }
                     VGroup {
                         VRow {
-                            // 界面绘制 (veyra/ui/InterfaceRenderer.h, read by main.cpp at start).
+                            // Interface rendering (veyra/ui/InterfaceRenderer.h, read by main.cpp at start).
                             // Software by default: no swapchain or D3D12 device of its own for
-                            // overlays to hook, and no video memory. OBS 游戏采集兼容 and
-                            // 监控软件兼容 still draw in software when GPU is chosen.
+                            // overlays to hook, and no video memory. OBS game capture compatible and
+                            // Monitoring software compatible still draw in software when GPU is chosen.
                             readonly property bool gpuChosen: veyra.preferences.uiRenderer === "gpu"
                             label: qsTr("Interface drawing")
                             hint: gpuChosen
@@ -1239,9 +1239,9 @@ VPage {
                             }
                         }
                         VRow {
-                            // O1 (deep-perf 2026-11-30): 直播 / OBS 兼容, replacing the on/off
-                            // "OBS 游戏采集兼容" (its saved value still selects 开). In effect when
-                            // on, or on 自动 while OBS runs: GPU priority at most High (Realtime
+                            // O1 (deep-perf 2026-11-30): Live broadcast / OBS compatible, replacing the on/off
+                            // "OBS game capture compatible" (its saved value still selects on). In effect when
+                            // on, or on automatically while OBS runs: GPU priority at most High (Realtime
                             // starved other programs, OBS included), the interface drawn in
                             // software (decided at start), and a hint when the output rate is
                             // not a whole multiple of a 60 fps canvas.
@@ -1282,7 +1282,7 @@ VPage {
                         VRow {
                             // RivaTuner (MSI Afterburner's OSD), NVIDIA's in-game overlay and GamePP: see
                             // main.cpp. Auto draws the interface in software when one runs at start, so
-                            // they only hook the video. With 界面绘制 = 软件 (the default) the interface
+                            // they only hook the video. With interface drawing = software (the default) the interface
                             // is drawn in software anyway, and this choice changes nothing.
                             id: overlayCompatRow
                             readonly property bool automatic: (veyra.preferences.overlayCompat || "auto") === "auto"
@@ -1374,7 +1374,7 @@ VPage {
                     }
                 }
 
-                // --- PS5 串流 --------------------------------------------
+                // --- PS5 streaming -----------------------------------------------
                 ColumnLayout {
                     id: secPs5
                     Layout.fillWidth: true
@@ -1509,7 +1509,7 @@ VPage {
                     }
                 }
 
-                // --- 快捷键 ----------------------------------------------
+                // --- shortcut key ----------------------------------------------
                 ColumnLayout {
                     id: secKeys
                     Layout.fillWidth: true
@@ -1639,7 +1639,7 @@ VPage {
                     }
                 }
 
-                // --- 组件与许可 ------------------------------------------
+                // --- Components and Licensing ------------------------------------------
                 ColumnLayout {
                     id: secComp
                     Layout.fillWidth: true
@@ -1698,7 +1698,7 @@ VPage {
                     }
                 }
 
-                // --- 关于 ------------------------------------------------
+                // --- about ------------------------------------------------
                 ColumnLayout {
                     id: secAbout
                     Layout.fillWidth: true
@@ -1790,7 +1790,7 @@ VPage {
                             hint: qsTr("Opens GitHub Issues; diagnostics have been copied for you")
                             VButton { text: qsTr("Open"); onClicked: veyra.openFeedbackPage() }
                         }
-                        // 性能诊断: records frame times, system load and the log for a few
+                        // Performance diagnostics: records frame times, system load and the log for a few
                         // minutes, then writes a report and a package (PerfDiagnostics.h).
                         VRow {
                             objectName: "set-perf-diagnostics"
@@ -1864,7 +1864,7 @@ VPage {
                     }
                 }
 
-                // --- 赞助作者 ------------------------------------------------
+                // ---Sponsored Author------------------------------------------------
                 SponsorPanel {
                     id: secSponsor
                     objectName: "set-sponsor"

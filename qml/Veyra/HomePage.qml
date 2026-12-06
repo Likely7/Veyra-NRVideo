@@ -1,4 +1,4 @@
-// 首页, rebuilt from the design (pages-a.js PAGES.home + pages.css .home).
+// Home page, rebuilt from the design (pages-a.js PAGES.home + pages.css.home).
 //
 // The design is: a large logo, a two-line greeting, a 4-up grid of source cards
 // (164x124 each), a "continue last capture" row, and a row of recent chips.
@@ -23,7 +23,7 @@ VPage {
         }
         return null
     }
-    // The coffee line under the title: Main opens 设置 → 赞助作者.
+    // The coffee line under the title: Main opens Settings → Sponsored Authors.
     signal requestSponsor()
     // Main.qml keeps the home logo / wordmark hidden while the startup intro flies a
     // copy of it in, and aims that copy at these items.
@@ -105,7 +105,7 @@ VPage {
             }
         }
 
-        // 日落: the user's wordmark (tools/qt_probe/make-wordmark-dusk.py) in place of the gamepad
+        // sunset: the user's wordmark (tools/qt_probe/make-wordmark-dusk.py) in place of the gamepad
         // and the title, a baked glow breathing behind it (the software scene graph draws no
         // MultiEffect). 0.24 of the page height, 130..210 px, so short windows keep the cards.
         Item {
@@ -145,7 +145,7 @@ VPage {
         }
 
         // .hello: .h1 plus a muted line. The line asks for a coffee; the whole of it
-        // opens the sponsor section of 设置.
+        // opens the sponsor section of settings.
         ColumnLayout {
             id: hello
             Layout.alignment: Qt.AlignHCenter
@@ -363,7 +363,7 @@ VPage {
                             }
                         }
                     }
-                    // PS5 手柄控制 is switched on for the capture card.
+                    // PS5 controller control is switched on for the capture card.
                     VTag {
                         anchors.top: parent.top
                         anchors.right: parent.right
@@ -454,11 +454,11 @@ VPage {
             }
         }
 
-        // .recent: 692 wide, left-aligned, wrapping; "最近" in --v-t3 then 28px chips
+        // .recent: 692 wide, left-aligned, wrapping; "recent" in --v-t3 then 28px chips
         // with a film/image icon. Present only when there are recent files; a chip
         // whose file is gone is dimmed and does nothing (clicking it cannot open it).
-        // Custom: a "清空" action sits at the right edge of this block, so it lines up
-        // with 继续上次's "开始" button above it, and it wears the same primary button.
+        // Custom: a "clear" action sits at the right edge of this block, so it lines up
+        // with continues last's "Start" button above it, and it wears the same primary button.
         // Anchored Item rather than a layout: the chips' own width is what a layout
         // would use for its implicit size, and the long file names then widened the
         // whole column and pushed the button out of line.
@@ -531,7 +531,7 @@ VPage {
                 id: clearRecent
                 objectName: "home-clear-recent"
                 // Same right inset as the resume card's own row (10), so this button's
-                // right edge lands exactly on 开始's.
+                // right edge lands exactly on start's.
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.top: parent.top

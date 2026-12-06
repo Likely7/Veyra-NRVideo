@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// 性能诊断: environment snapshot and the once-per-second system sampler.
+// Performance diagnostics: environment snapshot and the once-per-second system sampler.
 // Read-only by design; see PerfDiagnosticsSystem.h.
 #include "PerfDiagnosticsSystem.h"
 #include "veyra/base/CpuThreadPolicy.h"

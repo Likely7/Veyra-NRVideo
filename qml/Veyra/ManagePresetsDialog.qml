@@ -36,7 +36,7 @@ DialogLayer {
     ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
-        // presets.js manage: the mode toggle, then 导入 / 导出 on the right.
+        // presets.js manage: the mode toggle, then import / export on the right.
         RowLayout {
             Layout.fillWidth: true
             spacing: 8

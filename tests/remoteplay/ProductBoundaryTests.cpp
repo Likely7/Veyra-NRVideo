@@ -858,7 +858,7 @@ static bool compareFrameWake() {
     ok&=largestIdleWaitMs<30.0;
     return ok;
 }
-// PS5 手柄控制 (from PR #7): the same local validation boundary as a stream, an
+// PS5 controller control (from PR #7): the same local validation boundary as a stream, an
 // owner loop that is over once the connect failed, and the shared pad queue.
 // No console is contacted.
 static void controlOnlyBoundary(){
@@ -1009,7 +1009,7 @@ int virtualInput(){
     input.stop();SDL_CloseJoystick(joystick);SDL_DetachVirtualJoystick(id);SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     std::cout<<"VIRTUAL_INPUT motion_touch_lifecycle_focus_feedback_bounded="<<ok<<" REAL_PS5_NOT_TESTED=1\n";return ok?0:23;
 }
-// 谁按键就用谁 (PS5 手柄控制): two virtual pads; the one whose button went down last
+// Whoever presses the button uses it (PS5 controller control): two virtual pads; the one whose button went down last
 // is read. Real pads on the test machine may also be open, so only names of the
 // virtual pads are asserted.
 int followInput(){

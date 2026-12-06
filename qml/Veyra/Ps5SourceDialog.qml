@@ -242,7 +242,7 @@ DialogLayer {
                 onToggled: checked => veyra.ps5Set("touchpadPressOnly", checked)
             }
         }
-        // The mirror of 仅观看: only the pad, the picture from a capture card.
+        // The mirror of viewing only: only the pad, the picture from a capture card.
         VRow {
             visible: !ps5Dialog.psnMode && veyra.ps5Control.available === true
             label: qsTr("Picture from a capture card")

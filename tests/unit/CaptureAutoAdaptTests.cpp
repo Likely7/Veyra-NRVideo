@@ -1,4 +1,4 @@
-// 一键适配 planner (include/veyra/source/CaptureAutoAdapt.h) against synthetic format lists for
+// One-click adaptation planner (include/veyra/source/CaptureAutoAdapt.h) against synthetic format lists for
 // the card classes the feature targets: MS2131-class, 5G USB, 10G USB, PCIe / 20G flagship and
 // an MJPEG-only card.
 #include "veyra/source/CaptureAutoAdapt.h"

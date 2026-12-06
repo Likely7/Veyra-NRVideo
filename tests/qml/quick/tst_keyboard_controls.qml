@@ -78,8 +78,8 @@ Item {
             wait(300)
             keyClick(Qt.Key_Return)
             verify(confirmBox.shown, "a stray Enter must not confirm")
-            keyClick(Qt.Key_Tab)          // to 取消
-            keyClick(Qt.Key_Tab)          // to 删除
+            keyClick(Qt.Key_Tab)          // to cancel
+            keyClick(Qt.Key_Tab)          // to delete
             keyClick(Qt.Key_Return)
             compare(root.confirmed, 1)
             verify(!confirmBox.shown)

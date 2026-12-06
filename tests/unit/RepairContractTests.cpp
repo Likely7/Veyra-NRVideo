@@ -345,8 +345,8 @@ int main(){
                       "DV curve adapter converts PQ to nits with the ST 2084 curve");
             }
 
-            // Custom (P5): BL+EL 重建的参考实现，参数取自 Dolby FEL 测试片实测值
-            // （luma 逆映射恒等、coef_log2_denom=23、bit depth 10/10/12、NLQ LINEAR_DZ）。
+            // Custom (P5): Reference implementation of BL+EL reconstruction, parameters are taken from actual measured values ​​of Dolby FEL test piece
+            // (luma inverse mapping identity, coef_log2_denom=23, bit depth 10/10/12, NLQ LINEAR_DZ).
             {
                 AVDOVIRpuDataHeader header{};
                 header.coef_log2_denom = 23;
@@ -377,7 +377,7 @@ int main(){
                     mapping.nlq[c].linear_deadzone_threshold = 0;
                 }
 
-                // 1) 本样本的 luma 曲线必须映射成恒等（v = s << 6），否则整条重建偏。
+                // 1) The luma curve of this sample must be mapped to identity (v = s << 6), otherwise the entire reconstruction will be biased.
                 bool identity = true;
                 for (int s : {0, 100, 512, 1023}) {
                     const auto v = engine::doviInverseMap(mapping, header, 0, s, s, s);
@@ -385,7 +385,7 @@ int main(){
                 }
                 check(identity, "DV P7 inverse mapping is identity for the HDR10 base layer");
 
-                // 2) NLQ：零点是 offset，已知样本对得上手算值
+                // 2) NLQ: The zero point is the offset, and the known samples are comparable to the hand-calculated values.
                 check(engine::doviNlq(mapping, 0, 10, 23, 512) == 0,
                       "DV P7 NLQ maps the offset to zero residual");
                 check(engine::doviNlq(mapping, 0, 10, 23, 514) == 24,
@@ -393,12 +393,12 @@ int main(){
                 check(engine::doviNlq(mapping, 0, 10, 23, 600) == 1400,
                       "DV P7 NLQ scales a +88 sample to +1400");
 
-                // 3) 重建：无残差时 h = (v + rounding) >> 4
+                // 3) Reconstruction: h = (v + rounding) >> 4 when no residuals
                 check(engine::doviComposeLumaSample(mapping, header, 512, 512) == 2048,
                       "DV P7 reconstruction passes the base layer through when EL is zero");
                 check(engine::doviComposeLumaSample(mapping, header, 512, 600) == 2136,
                       "DV P7 reconstruction adds the EL residual (2048 + 88)");
-                // 4) disable_residual_flag 时必须忽略 EL
+                // 4) EL must be ignored when disable_residual_flag
                 header.disable_residual_flag = 1;
                 check(engine::doviComposeLumaSample(mapping, header, 512, 600) == 2048,
                       "DV P7 reconstruction ignores EL when residual is disabled");
@@ -408,7 +408,7 @@ int main(){
 
         }
 
-            // Custom (P5): P7 参数打包（与着色器 dv0..dv2 的布局一一对应）
+            // Custom (P5): P7 parameter packaging (one-to-one correspondence with the layout of shader dv0..dv2)
             {
                 AVDOVIDataMapping mapping{};
                 AVDOVIRpuDataHeader header{};

@@ -193,7 +193,7 @@ Recording* recording() noexcept {
 }
 
 namespace {
-// --- 性能诊断 streaming recorder ------------------------------------------
+// ---Performance diagnosis streaming recorder ------------------------------------------
 // Same rows as the v1 CSV, written while the session runs. Producers append to
 // a bounded vector under a mutex (a few producer threads at ~1–3 k events/s);
 // a below-normal writer thread swaps it out every 200 ms and formats it. The

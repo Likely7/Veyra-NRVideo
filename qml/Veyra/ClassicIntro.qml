@@ -1,4 +1,4 @@
-// 经典 (classic) palette startup intro — "Precision Darkroom" (~1.52 s).
+// Classic palette startup intro - "Precision Darkroom" (~1.52 s).
 //
 // Always runs at a crisp, consistent 1.52 s pace (independent of startup music beats).
 // Software-scene-graph safe: uses only Image, Rectangle, opacity and transforms with

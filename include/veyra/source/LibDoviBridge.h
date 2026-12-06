@@ -34,7 +34,7 @@ inline AVDOVIMetadata* allocDoviMetadata() { return av_dovi_metadata_alloc(nullp
 // av_dovi_metadata_alloc by the caller). Returns false when the payload is not a
 // type-2 HEVC RPU or the mapping is absent.
 //
-// `cm4` (custom, 完整 C) optionally receives the creative anchors - L8 first, L2
+// `cm4` (custom, complete C) optionally receives the creative anchors - L8 first, L2
 // as compatibility fallback. Pass nullptr to keep the previous behaviour.
 inline bool decodeRpuWithLibDovi(const uint8_t* data, size_t size, AVDOVIMetadata* out,
                                  pipeline::DoviCm4Info* cm4 = nullptr) {
@@ -186,7 +186,7 @@ inline bool decodeRpuWithLibDovi(const uint8_t* data, size_t size, AVDOVIMetadat
     // Colour metadata (P5 needs it; P7's reconstruction ignores it).
     const DoviVdrDmData* dm = dovi_rpu_get_vdr_dm_data(rpu);
     if (dm != nullptr) {
-        // Custom (完整 C): creative anchors. L8 wins over L2 (CB1: "Eligible L8
+        // Custom (Full C): creative anchors. L8 wins over L2 (CB1: "Eligible L8
         // anchors take precedence over L2"), and an L8 whose target peak cannot be
         // resolved through L10 or the known-target table is dropped rather than
         // guessed. This is the only path that can see L8 at all: FFmpeg's

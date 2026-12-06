@@ -1,4 +1,4 @@
-// Unified floating control bar window shared by Fullscreen and Minimal (极简) modes.
+// Unified floating control bar window shared by Fullscreen and Minimal (minimalist) modes.
 //
 // Because the native D3D12 video HWND renders above the main window's scene graph,
 // the floating bar lives in a small owned top-level window. When hidden it is set
@@ -32,7 +32,7 @@ Window {
     readonly property bool menuOpen: bar.menuOpen
     readonly property bool editing: bar.editing
     readonly property bool interacting: bar.interacting
-    // Windowed 极简 mode uses the same floating island positioned 14px inside the
+    // Windowed minimalist mode uses the same floating island positioned 14px inside the
     // picture's bottom edge (pictureBottom, owner-relative), matching fullscreen's
     // 20px bottom float.
     property bool cinema: false

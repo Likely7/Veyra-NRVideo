@@ -13,7 +13,7 @@ void check(bool ok, const char* what) {
 }  // namespace
 
 namespace {
-// 单元测试只关心水位与超时的判定，宽限期单独测。
+// The unit test only cares about the determination of buffer level and timeout, and the grace period is measured separately.
 BufferingGate makeGate() {
     veyra::engine::BufferingGateLimits limits;
     limits.warmupMs = 0;
@@ -22,9 +22,9 @@ BufferingGate makeGate() {
 }  // namespace
 
 int main() {
-    // 刚打开、PCM 还是 0：宽限期内不判水位（现场 2026-11-01 的误判就是这里）。
+    // Just opened, PCM is still 0: the buffer level will not be judged during the grace period (the misjudgment of field 2026-11-01 is here).
     {
-        BufferingGate g;   // 默认 2000 ms 宽限
+        BufferingGate g;   // Default 2000 ms grace
         check(g.update(true, 0.0, 0.0, 0) == BufferingGate::Action::None, "warm-up: an empty ring right after open is not dryness");
         check(!g.holding(), "warm-up: nothing is held while the ring fills");
         g.update(true, 0.0, 0.0, 1999);
@@ -32,7 +32,7 @@ int main() {
         g.update(true, 0.0, 0.0, 2100);
         check(g.holding(), "warm-up: past the grace period a dry ring does hold");
     }
-    // PCM 环的稳态约 1 秒（实测 987…1019）：恢复阈值必须低于它，否则永远解不了。
+    // The steady state of the PCM loop is about 1 second (measured 987...1019): the recovery threshold must be lower than this, otherwise it will never be solved.
     {
         BufferingGate g = makeGate();
         g.update(true, 100.0, 100.0, 0);
@@ -40,39 +40,39 @@ int main() {
         g.update(true, 987.0, 2517.0, 100);
         check(!g.holding(), "the steady PCM level (987 ms) releases the hold");
     }
-    // 稳态不保持。
+    // Steady state is not maintained.
     {
         auto g = makeGate();
         check(g.update(true, 1000.0, 2517.0, 0) == BufferingGate::Action::None, "steady levels never ask for an action");
         check(!g.holding(), "steady levels do not hold");
     }
-    // 跌破进入阈值就保持，但还没到重连的时候。
+    // If it falls below the entry threshold, it will hold, but it is not yet time to reconnect.
     {
         auto g = makeGate();
         check(g.update(true, 250.0, 400.0, 1000) == BufferingGate::Action::None, "entering the hold is not an action");
         check(g.holding(), "below the enter thresholds the gate holds");
     }
-    // 滞回：回到 enter 与 exit 之间仍然保持。
+    // Hysteresis: Remaining between enter and exit.
     {
         auto g = makeGate();
         g.update(true, 250.0, 400.0, 0);
         g.update(true, 800.0, 1200.0, 1000);
         check(g.holding(), "a partial recovery between enter and exit keeps holding");
     }
-    // 两路都回到 exit 才解除。
+    // Both routes need to go back to exit to release.
     {
         auto g = makeGate();
         g.update(true, 250.0, 400.0, 0);
         g.update(true, 1100.0, 1600.0, 1000);
         check(!g.holding(), "reaching both exit thresholds releases the hold");
     }
-    // 单路低也进入保持：预读队列断、PCM 还剩一点。
+    // Single channel low also enters the hold: the pre-read queue is disconnected and there is still a little bit of PCM left.
     {
         auto g = makeGate();
         g.update(true, 900.0, 100.0, 0);
         check(g.holding(), "a dry read-ahead queue alone is enough to hold");
     }
-    // 5 秒窗口、重连预算、放弃。
+    // 5 second window, reconnect budget, abandonment.
     {
         auto g = makeGate();
         g.update(true, 100.0, 100.0, 0);
@@ -85,7 +85,7 @@ int main() {
         check(g.gaveUp(), "giving up is sticky");
         check(g.update(true, 100.0, 100.0, 60000) == BufferingGate::Action::None, "a given-up gate stops asking");
     }
-    // 重连后数据回来：解除保持，重连计数保留。
+    // Data comes back after reconnection: release the hold and retain the reconnection count.
     {
         auto g = makeGate();
         g.update(true, 100.0, 100.0, 0);
@@ -94,7 +94,7 @@ int main() {
         check(!g.holding() && !g.gaveUp(), "recovery clears both hold and give-up");
         check(g.reconnects() == 1, "recovery keeps the reconnect count");
     }
-    // 重连也失败：解除保持、保留「已放弃」—— 引擎据此提示一次，画面不再被冻住。
+    // Reconnection also failed: release the hold and keep "Abandoned" - the engine will prompt once accordingly, and the screen will no longer be frozen.
     {
         auto g = makeGate();
         g.update(true, 100.0, 100.0, 0);
@@ -104,9 +104,9 @@ int main() {
         g.abandon();
         check(!g.holding() && g.gaveUp(), "abandon releases the hold but keeps giving up");
     }
-    // 跳转或换音轨之后重新宽限：清空再填不算断流，但重连计数不重置。
+    // Re-grace after jumping or changing tracks: clearing and refilling does not count as interruption, but the reconnection count will not be reset.
     {
-        BufferingGate g;   // 默认 2000 ms 宽限
+        BufferingGate g;   // Default 2000 ms grace
         g.update(true, 1000.0, 2517.0, 0);
         g.rearm(1000);
         check(g.update(true, 0.0, 0.0, 1500) == BufferingGate::Action::None, "rearm: an empty ring after a seek is not dryness");
@@ -114,13 +114,13 @@ int main() {
         g.update(true, 0.0, 0.0, 3100);
         check(g.holding(), "rearm: past the grace period a dry ring holds again");
     }
-    // 没有音频（本地文件没开音轨、或音轨已被关掉）时不保持。
+    // It is not maintained when there is no audio (the local file has no audio track, or the audio track has been turned off).
     {
         auto g = makeGate();
         check(g.update(false, 0.0, 0.0, 0) == BufferingGate::Action::None, "no audio means no action");
         check(!g.holding(), "no audio never holds");
     }
-    // 阈值可以从外面改：现场按网络调参。
+    // The threshold can be changed from outside: field parameter adjustment by network.
     {
         veyra::engine::BufferingGateLimits limits;
         limits.warmupMs = 0;

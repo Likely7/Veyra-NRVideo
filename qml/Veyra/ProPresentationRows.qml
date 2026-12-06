@@ -23,8 +23,8 @@ ColumnLayout {
             onPicked: id => veyra.displaySync = Number(id)
         }
     }
-    // 可变刷新 (G-SYNC / FreeSync): the switch greys when the monitor cannot
-    // do it. The state is read on events only; 刷新显示器状态 in the 信号
+    // Variable refresh (G-SYNC / FreeSync): the switch grays when the monitor cannot
+    // do it. The state is read on events only; refresh the display state in the signal
     // card asks the driver again.
     VRow {
         label: qsTr("Variable refresh")
@@ -38,7 +38,7 @@ ColumnLayout {
         }
     }
     // The NVIDIA driver profile only exists on an NVIDIA GPU (the check below is
-    // the primary-GPU vendor); on AMD or Intel its 检查 could only fail.
+    // the primary-GPU vendor); on AMD or Intel its check could only fail.
     NvidiaVrrProfileRow { backend: veyra.nvidiaLowLatencyAvailable === true ? presentationRows.profileTools : null }
     VRow {
         label: qsTr("Output cap")

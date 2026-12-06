@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// QmlPlayerBridge domain: 设置 → 关于 → 性能诊断. The session object owns the
+// QmlPlayerBridge domain: Settings → About → Performance Diagnostics. The session object owns the
 // recording; this file only hands it what the bridge knows.
 #include "../QmlPlayerBridge_p.h"
 #include "../PerfDiagnosticsSystem.h"

@@ -230,7 +230,7 @@ VPage {
             contentWidth: availableWidth
             clip: true
             // A ScrollView's own bar is placed by the style; a replacement must place
-            // itself, or it sits at the top-left corner under 输出设置 (2026-10-05).
+            // itself, or it sits at the top-left corner under Output Settings (2026-10-05).
             ScrollBar.vertical: ExportScrollBar {
                 id: settingsBar
                 parent: settingsScroll
@@ -387,7 +387,7 @@ VPage {
             id: videoArea
             objectName: "videoArea"
             anchors.fill: parent
-            // 分屏对比 on the export preview: drag the divider across the picture.
+            // Split screen comparison on the export preview: drag the divider across the picture.
             MouseArea {
                 objectName: "export-compare-drag"
                 anchors.fill: parent
@@ -450,7 +450,7 @@ VPage {
         color: Theme.card
         border.width: 1
         border.color: Theme.stroke
-        // 入点 / 出点 (user request 2026-09-29): play or scrub to a spot, then
+        // In point / out point (user request 2026-09-29): play or scrub to a spot, then
         // mark it. One timeline shows the playhead, the kept range and both marks.
         readonly property bool editable: veyra.hasSource && veyra.exportSelectionEditable && veyra.duration > 0
         readonly property real inAt: veyra.exportTrimStart

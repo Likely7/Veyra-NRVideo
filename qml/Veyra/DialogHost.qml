@@ -190,7 +190,7 @@ Item {
         }
     }
 
-    // --- 屏幕捕获 ---------------------------------------------------------
+    // ---Screen Capture---------------------------------------------------------
     Loader {
         active: host.dialog === "screen"
         sourceComponent: DialogLayer {

@@ -166,7 +166,7 @@ add_executable(veyra_private_frame_trace_tests tests/unit/PrivateFrameTraceTests
 target_compile_features(veyra_private_frame_trace_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_private_frame_trace_tests PRIVATE veyra_base)
 
-# 性能诊断 analysis (docs/PERF_DIAGNOSTICS.md): standard C++ only, shipped as
+# Performance diagnostic analysis (docs/PERF_DIAGNOSTICS.md): standard C++ only, shipped as
 # veyra_frame_analyzer.exe next to the player, which runs it as a child process.
 add_library(veyra_frame_analysis STATIC
   src/diagnostics/FrameAnalysis.cpp
@@ -467,7 +467,7 @@ veyra_add_compute_shader(veyra_shader_yuv_to_rgb YuvToLinearRgb)
 veyra_add_compute_shader_variant(veyra_shader_p210_input YuvToLinearRgb P210ToLinearRgb VEYRA_P210)
 veyra_add_compute_shader(veyra_shader_rgb_to_linear RgbToLinear)
 veyra_add_compute_shader(veyra_shader_color_grade ColorGradePass)
-# 纹理 / 清晰度 / 去朦胧: block statistics, blur, apply (ColorDetailPass).
+# Texture/Sharpness/Deblur: block statistics, blur, apply (ColorDetailPass).
 veyra_add_compute_shader(veyra_shader_color_detail_reduce ColorDetailReduce)
 veyra_add_compute_shader(veyra_shader_color_detail_blur ColorDetailBlur)
 veyra_add_compute_shader(veyra_shader_color_detail_apply ColorDetailApply)
@@ -543,7 +543,7 @@ veyra_add_compute_shader(veyra_shader_flow_subpixel FlowSubpixel)
 veyra_add_compute_shader(veyra_shader_nr_motion_median NrMotionMedian)
 # VfgShotChange: per-pair shot-change test for VFG (replaces the SDK's automatic one).
 veyra_add_compute_shader(veyra_shader_vfg_shot_change VfgShotChange)
-# VFG DirectML + HLSL backend ("性能优化版"; AMD 0x1002 & NVIDIA 0x10DE).
+# VFG DirectML + HLSL backend ("performance optimized version"; AMD 0x1002 & NVIDIA 0x10DE).
 veyra_add_compute_shader(veyra_shader_vfg_amd_preprocess VfgAmdPreprocess)
 veyra_add_compute_shader(veyra_shader_vfg_amd_window_cross_attn VfgAmdWindowCrossAttn)
 veyra_add_compute_shader(veyra_shader_vfg_amd_flow_mid_warp VfgAmdFlowMidWarp)
@@ -1553,7 +1553,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     # Local NDJSON IPC server (QLocalServer) for CLI single-instance handoff and external control.
     src/ui/bridge/LocalIpcServer.cpp
     include/veyra/ui/LocalIpcServer.h
-    # 性能诊断 (设置 → 关于): session, system snapshot and sampler.
+    # Performance diagnostics (Settings → About): session, system snapshot and sampler.
     src/ui/bridge/Diagnostics.cpp
     src/ui/PerfDiagnostics.cpp
     include/veyra/ui/PerfDiagnostics.h
@@ -1713,14 +1713,14 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     add_dependencies(veyra_qml_ui veyra_libdovi_runtime)
   endif()
   # The QML copy is its own always-run step rather than a POST_BUILD of the link:
-  # its two long E:/项目 paths on the link statement pushed that command past
+  # its two long E:/project paths on the link statement pushed that command past
   # CMake's response-file threshold, and link.exe reads response files in the
   # ANSI code page (the UTF-8 Qt library paths then fail to open).
   add_custom_target(veyra_qml_files ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/qml ${CMAKE_CURRENT_BINARY_DIR}/qml
     COMMENT "Copying QML")
   add_dependencies(veyra_qml_ui veyra_qml_files)
-  # Interface translations (设置 → 界面语言): one catalog, compiled in so a package
+  # Interface translations (Settings → Interface Language): one catalog, compiled in so a package
   # cannot ship without it. scripts/i18n/ builds it from the source strings.
   qt_add_resources(veyra_qml_ui "veyra_i18n" PREFIX "/i18n" BASE "${CMAKE_CURRENT_SOURCE_DIR}/i18n" FILES i18n/catalog.json)
   set(VEYRA_VB_CABLE_PACKAGE "" CACHE FILEPATH "Original VB-Audio Pack46 ZIP to include for optional offline installation")

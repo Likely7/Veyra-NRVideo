@@ -30,7 +30,7 @@ bool QmlPlayerBridge::replayEnabled() const { return impl_->prefBool("replayEnab
 int QmlPlayerBridge::replaySeconds() const { return std::clamp(impl_->prefInt("replaySeconds", 60), 15, 600); }
 QVariantMap QmlPlayerBridge::replayState() const { return impl_->replayState; }
 
-// 设置 → 录制: what a recording and the replay buffer both follow.
+// Settings → Recording: what a recording and the replay buffer both follow.
 engine::RecordingSettings QmlPlayerBridge::recordingOptions() const {
     engine::RecordingSettings options;
     options.directory = wideOf(recordingDirectory());
@@ -44,7 +44,7 @@ engine::RecordingSettings QmlPlayerBridge::recordingOptions() const {
     options.microphoneTrack = recordingMicrophoneTrack();
     options.splitSeconds = uint32_t(std::clamp(impl_->prefInt("recordSplitSeconds", 0), 0, 86400));
     options.splitBytes = uint64_t(std::clamp(impl_->prefInt("recordSplitMiB", 0), 0, 1048576)) << 20;
-    // NVENC tuning (设置 → 录制): two-pass and psycho-visual AQ, both off by default.
+    // NVENC tuning (Settings → Recording): two-pass and psycho-visual AQ, both off by default.
     options.multipass = uint32_t(std::clamp(impl_->prefInt("recordMultipass", 0), 0, 2));
     options.psychoAq = impl_->prefBool("recordPsychoAq", false);
     options.replaySeconds = uint32_t(replaySeconds());
@@ -56,7 +56,7 @@ engine::RecordingSettings QmlPlayerBridge::recordingOptions() const {
 // Every start and stop names its trigger, and a shortcut also the key the
 // shortcut map was offered just before (field report 2026-11-08: recording
 // toggled on and off around clicks and window activation, and the log could not
-// tell a key from the 专业 button).
+// tell a key from the professional button).
 // (A template so the private Impl's key record is passed without naming it.)
 template <class Key>
 static void logRecordingRequest(const char* what, const QString& source, const QString& binding, const Key& k, const char* outcome) {
@@ -96,7 +96,7 @@ bool QmlPlayerBridge::stopRecording(const QString& source) {
 }
 void QmlPlayerBridge::toggleRecording(const QString& source) { if (recording()) stopRecording(source); else startRecording(source); }
 // --- instant replay (#103) -----------------------------------------------------
-// The buffer follows 设置 → 即时回放 and the recording settings; armed from
+// The buffer follows settings → instant replay and the recording settings; armed from
 // startup, it takes frames only while something is presented.
 void QmlPlayerBridge::syncReplay() {
     std::wstring error;
@@ -286,7 +286,7 @@ void QmlPlayerBridge::startExport() {
         settings->exportBitrateMbps,int(impl_->exportRateControl),impl_->exportHevc,int(settings->srTarget),uint32_t(settings->srPrescale),uint32_t(settings->srOutput)));
     impl_->exportQueue.refresh();pollExport();emit navigate(QStringLiteral("exp"));
     // Leave the GPU to the export (field request 2026-10-02): whatever plays is closed,
-    // unless 导出页 → 导出时关闭正在播放的内容 is off.
+    // unless export page → Turn off playing content when exporting is off.
     if(impl_->prefBool("exportStopsPlayback",true)&&(hasSource()||impl_->openingSource)){
         veyra::log::info("qml-export","export started: closing the playing source");
         stopPlayback();emit notice(tr("Closed what was playing; the whole GPU goes to the export"),false);

@@ -139,7 +139,7 @@ inline std::vector<CaptureFormatOption> captureFrameRateOptions(std::span<const 
     return out;
 }
 // Some drivers list every rate from 1 to 120 fps for each format (logs(18)). The menu shows
-// one row per common rate; the rest wait behind 显示全部可用帧率. The selected rate is always
+// one row per common rate; the rest wait behind displays all available frame rates. The selected rate is always
 // listed, and a resolution offering no common rate lists everything. Either list runs from the
 // highest rate down (signal-following/default rows first; progressive before interlaced).
 // `hidden` counts the rows the short list leaves out (0 when there is nothing more to show).

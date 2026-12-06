@@ -1,4 +1,4 @@
-// 浅色 (light) palette startup intro — "Morning Atelier" (~1.48 s).
+// Light palette startup intro - "Morning Atelier" (~1.48 s).
 //
 // Always runs at a calm, tactile 1.48 s pace (independent of startup music beats).
 // Software-scene-graph safe: only Image, Rectangle, opacity and transforms with

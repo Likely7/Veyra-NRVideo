@@ -1,10 +1,10 @@
-// 专业模式 · 列表视图, rebuilt from the design (pages-pro.js + pages.css .pro).
+// Pro mode · List view, rebuilt from the design (pages-pro.js + pages.css.pro).
 //
 // The design's grid: 1fr | 376px columns, rows auto | 1fr | auto, gap 10,
 // padding 14. The inspector spans rows 2-3 on the right; the three meters sit
 // under the video with room for the active rate-policy explanation.
 //
-// The chain order is fixed (SR → NR layers → protect → HDR → 补帧) and is NOT
+// The chain order is fixed (SR → NR layers → protect → HDR → frame generation) and is NOT
 // reorderable here: the user's reason was that dragging breaks the pipeline for
 // beginners. Node mode is where free arrangement lives, and it is a separate page
 // reached through the view toggle (which confirms first, per the design).
@@ -122,7 +122,7 @@ VPage {
         if (at < 0) at = rest.length
         return rest.slice(0, at).concat(chain.filter(n => n.type === "aa"), rest.slice(at))
     }
-    // 处理顺序 "点击定位": switch to the chip's tab, open its card and scroll
+    // Processing sequence "click to locate": switch to the chip's tab, open its card and scroll
     // the inspector so the card sits at the top.
     function locateNode(chip) {
         selectedEffect = chip.index
@@ -169,7 +169,7 @@ VPage {
     }
 
     // The NR layer card wraps the shared editor (NrLayerEditor.qml).
-    // 显示同步 and 输出上限 (1.4.4 PresentationSettings), shared by the list 补帧
+    // Display sync and output cap (1.4.4 PresentationSettings), shared by the list frame generation
     // page and the node editor's output box (ProPage.PresentationRows).
     component PresentationRows: ProPresentationRows {}    // A performance orb: a ring filled to `fraction` (green under 70 %, amber
     // under 100 %, red above), the value in the middle, the label under it.
@@ -179,8 +179,8 @@ VPage {
     // against the source frame budget, GPU utilization, and whether the output
     // keeps up with its target rate.
     component PerfOrbs: ProPerfOrbs {}
-    // The status light: 1.4.4's 当前状态 (正常 / 补帧调度降档 / 输出未达标 /
-    // 输入帧率不足 …) as a glowing strip with the detail beside it.
+    // The status light: 1.4.4's current status (normal / frame generation scheduling downshift / output not up to standard /
+    // Insufficient input frame rate...) as a glowing strip with the detail beside it.
     component StatusLight: ProStatusLight {}
 
     component StatusSummary: ProStatusSummary {}
@@ -477,8 +477,8 @@ VPage {
             height: actionViewport.height
             spacing: 8
 
-            // View toggle. Choosing 节点 asks first, because switching rebuilds the
-            // whole processing chain (design note: 切换需要确认，会重建处理链).
+            // View toggle. Choosing node asks first, because switching rebuilds the
+            // whole processing chain (design note: The switch requires confirmation and the processing chain will be rebuilt).
             VSeg {
                 id: modeSwitch
                 objectName: "pro-mode-switch"
@@ -777,7 +777,7 @@ VPage {
                     veyra.commitProtectionDraw(start.x, start.y, p.x, p.y)
                 }
             }
-            // 分屏对比: drag the divider (the presenter draws it) across the picture.
+            // Split screen comparison: drag the divider (the presenter draws it) across the picture.
             MouseArea {
                 objectName: "pro-compare-drag"
                 anchors.fill: parent
@@ -962,7 +962,7 @@ VPage {
                     text: veyra.fgEnabled ? veyra.fgMultiplier + "X" : qsTr("FG off")
                 }
                 // Subtitle and audio-track menus (field request 2026-10-01), the same menus as the
-                // 极简 pill's, beside the fullscreen button.
+                // Minimalist pill's, beside the fullscreen button.
                 component BarButton: Item {
                     id: barBtn
                     property string glyph: ""
@@ -1058,9 +1058,9 @@ VPage {
                 RowLayout {
                     Layout.fillWidth: true
                     VEyebrow { Layout.fillWidth: true; text: qsTr("Signal") }
-                    // 刷新显示器状态: Windows HDR, refresh rate and variable refresh are
+                    // Refresh monitor status: Windows HDR, refresh rate and variable refresh are
                     // read on events only (startup, a display or monitor change, the
-                    // 可变刷新 switch turned on); this asks the driver again.
+                    // variable refresh switch turned on); this asks the driver again.
                     Item {
                         implicitWidth: 22; implicitHeight: 22
                         VButton {
@@ -1793,14 +1793,14 @@ VPage {
             }
 
             // .chainbar: the processing order, chips joined by arrows. Fixed order:
-            // 补帧 is always last and RTX Video HDR sits immediately before it.
+            // frame generation is always last and RTX Video HDR sits immediately before it.
             Rectangle {
                 Layout.fillWidth: true
                 Layout.leftMargin: 10
                 Layout.rightMargin: 10
                 implicitHeight: chainCol.implicitHeight + 20
                 objectName: "pro-processing-order"
-                // The design draws the chain bar on the 画质 tab only.
+                // The design draws the chain bar on the image quality tab only.
                 // Leave the controls a usable scroll area in short windows.
                 visible: root.tab === "quality" && insp.height >= 240
                 radius: 12
@@ -1915,7 +1915,7 @@ VPage {
                     x: 10
                     spacing: 6
 
-                    // --- 画质 -------------------------------------------------
+                    // --- image quality --------------------------------------------------
                     ColumnLayout {
                         id: qualityCol
                         Layout.fillWidth: true
@@ -1989,7 +1989,7 @@ VPage {
                             readonly property bool supersampleShown: !deblur && !veyra.dualSrEnabled && veyra.srOutput > 0 && rtxVideoSr
                             readonly property bool dualShown: !deblur && veyra.dualSrEnabled && veyra.srPrescale > 0
                                 && veyra.srAlgorithmOf(veyra.dualSrQuality) !== "rtx-db"
-                            // "高码率 超高" for an RTX family, the algorithm name for DLSS SR / FSR.
+                            // "High bit rate ultra high" for an RTX family, the algorithm name for DLSS SR / FSR.
                             readonly property string secondLabel: veyra.srQualityLabel(veyra.dualSrQuality, true)
                                 || veyra.srBackendChoices?.find(o => o.id === veyra.srAlgorithmOf(veyra.dualSrQuality))?.label || ""
                             on: veyra.srEnabled
@@ -2072,7 +2072,7 @@ VPage {
                         }
 
                         // .stage: one NR card, its layers inside (pages-pro.js nrStage):
-                        // "N 层依次处理 · 每层参数独立", a bar per layer lit when it
+                        // "N layers are processed in sequence · Each layer has independent parameters", a bar per layer lit when it
                         // runs, the add button at the bottom of the stage.
                         VAccordion {
                             id: nrStage
@@ -2208,7 +2208,7 @@ VPage {
                                 full: veyra.nrLayers.length >= 4 || !hasBase
                                 label: qsTr("+  Add NR residual layer")
                                 note: veyra.nrLayers.length >= 4 ? qsTr(" (max 4 layers)")
-                                      : !hasBase ? "（" + qsTr("Enable the base NR layer above first") + "）"
+                                      : !hasBase ? " (" + qsTr("Enable the base NR layer above first") + ")"
                                       : qsTr(" (added after NR ") + veyra.nrLayers.length + qsTr(" · max 4 layers)")
                                 onAdd: { root.markPop(veyra.nrLayers.length + 1); root.selectedEffect = veyra.addEffect("nr", true) }
                             }
@@ -2402,9 +2402,9 @@ VPage {
                         }
                     }
 
-                    // --- 补帧 -------------------------------------------------
-                    // pages-pro.js fg tab: one 补帧 card with its switch ("始终在所有
-                    // 画质效果之后"), the optical-flow and presentation groups nested
+                    // --- frame generation --------------------------------------------------
+                    // pages-pro.js fg tab: one frame generation card with its switch ("always on all
+                    // image quality After the effect"), the optical-flow and presentation groups nested
                     // as sub-panels. Backend choices share the node editor's
                     // bridge contract; FSR 4 requests never silently become 3.1.
                     ColumnLayout {
@@ -2474,7 +2474,7 @@ VPage {
                             }
                             VRow {
                                 label: qsTr("Multiplier")
-                                // 档位与作者原版一致（只有数字档）；自动选择由下方独立开关控制。
+                                // The gears are consistent with the author's original version (only digital gears); automatic selection is controlled by an independent switch below.
                                 hint: veyra.fgDisplayHint.length > 0 ? veyra.fgDisplayHint : veyra.fgMaxMultiplier + qsTr("X is the cap")
                                 hintColor: veyra.fgDisplayHint.length > 0 ? Theme.warn : Theme.t3
                                 VSeg {
@@ -2825,7 +2825,7 @@ VPage {
                         }
                     }
 
-                    // --- 色彩 -------------------------------------------------
+                    // --- Color --------------------------------------------------
                     // The same real-instance editor is used by the node inspector.
                     ColourPanel {
                         id: colourPanel
@@ -2834,7 +2834,7 @@ VPage {
                         api: veyra
                     }
 
-                    // --- 显示 -------------------------------------------------
+                    // --- show -------------------------------------------------
                     ProDisplayPanel {
                         id: displayCol
                         Layout.fillWidth: true
@@ -2961,7 +2961,7 @@ VPage {
     }
     readonly property real testMenuScale: sourceMenu.motionScale
 
-    // The pill's 字幕 / 音轨 menus, for the video bar's buttons.
+    // The pill's subtitles/audio menus, for the video bar's buttons.
     VMenu {
         id: proCcMenu
         objectName: "pro-subtitle-menu"
@@ -3003,7 +3003,7 @@ VPage {
             else if (o.act === "capture") veyra.openCaptureDialog()
         }
     }
-    // The design puts 另存为 / 管理 in the professional page's preset menu.
+    // The design puts Save as / Manage in the professional page's preset menu.
     // presets.js VY.presetMenu(app, anchor, 'list').
     VMenu {
         id: presetMenu
@@ -3025,7 +3025,7 @@ VPage {
         }
     }
 
-    // pages-pro.js layer "更多": copy as a new layer, back to defaults, remove.
+    // pages-pro.js layer "more": copy as a new layer, back to defaults, remove.
     VMenu {
         id: nrLayerMenu
         objectName: "nr-layer-menu"
@@ -3050,7 +3050,7 @@ VPage {
         }
     }
 
-    // A beauty layer's "更多": copy, move within the group, back to defaults, remove.
+    // A beauty layer's "more": copy, move within the group, back to defaults, remove.
     VMenu {
         id: beautyLayerMenu
         objectName: "beauty-layer-menu"

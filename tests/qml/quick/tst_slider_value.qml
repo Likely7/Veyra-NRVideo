@@ -195,7 +195,7 @@ Item {
             verify(root.amount > data.lower && root.amount < data.upper)
             compare(pill.windowMoves, 0)
         }
-        // Field 2026-11-26 (NR 处理比例): a short, slow drag did nothing, because
+        // Field 2026-11-26 (NR processing ratio): a short, slow drag did nothing, because
         // it never crossed the drag threshold and the tap was dropped after
         // being held past the long-press time.
         function test_short_slow_drag_from_knob() {

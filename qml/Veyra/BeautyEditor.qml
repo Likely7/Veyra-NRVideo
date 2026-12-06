@@ -1,7 +1,7 @@
-// One beauty node's parameters, shared by the list page's 美颜 layers and the
+// One beauty node's parameters, shared by the list page's beauty layers and the
 // node page's beauty node, so both edit the same values through the same bridge
 // calls (as AntiAliasEditor does for anti-aliasing). Two independent sub-functions:
-// 人脸原画保护 blends the frame's original back in inside the faces, 磨皮 smooths
+// Face original painting protection blends the frame's original back in inside the faces, smooths
 // skin while keeping eyes, lashes and lips. The face detection is the chain's,
 // shared by every beauty node.
 import QtQuick
@@ -72,7 +72,7 @@ ColumnLayout {
             }
         }
 
-        // --- 人脸原画保护 ------------------------------------------------
+        // ---Protection of original face painting-------------------------------------------------
         VRow {
             label: qsTr("Original face restore")
             hint: qsTr("For example when grading or enhancement makes faces look wrong: they go back to the original")
@@ -107,7 +107,7 @@ ColumnLayout {
             visible: editor.restoreOn
         }
 
-        // --- 磨皮 --------------------------------------------------------
+        // --- Microdermabrasion --------------------------------------------------------
         VRow {
             label: qsTr("Skin smoothing")
             hint: qsTr("Runs after the original restore")
@@ -184,7 +184,7 @@ ColumnLayout {
         }
     }
 
-    // --- 人脸识别（全部美颜节点共用） -----------------------------------------
+    // --- Face recognition (shared by all beauty nodes) --------------------------------------------------
     VSubGroup {
         objectName: editor.namePrefix + "-detection-group"
         Layout.fillWidth: true

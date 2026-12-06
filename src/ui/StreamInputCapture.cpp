@@ -300,7 +300,7 @@ private:
             if (down) QMetaObject::invokeMethod(&owner, &StreamInputCapture::quickReferenceRequested, Qt::QueuedConnection);
             return;
         }
-        // 性能诊断 mark (Ctrl+Alt+M) stays with the program, like F7–F10, but
+        // Performance diagnostic mark (Ctrl+Alt+M) stays with the program, like F7–F10, but
         // only while a recording runs; otherwise the chord reaches the console.
         if (!preview && key == 'M' && (mods & Mapper::Ctrl) && (mods & Mapper::Alt) && diagnostics::diagnosticTraceStatus().active) {
             if (down) QMetaObject::invokeMethod(&owner, [&capture = owner] {

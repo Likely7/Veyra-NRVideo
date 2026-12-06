@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Read-only FGX_Medium weight reader and in-memory FP16 ONNX builder for
-// unified VFG DirectML + HLSL ("性能优化版").
+// unified VFG DirectML + HLSL ("performance optimized version").
 // Never modifies nvVFXVideoFrameGeneration.dll on disk or in memory; verifies
 // the FGX_Medium weight blob SHA-256 before loading any tensor.
 #pragma once
