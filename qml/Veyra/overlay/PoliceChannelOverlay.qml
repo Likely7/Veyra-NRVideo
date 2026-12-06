@@ -103,9 +103,11 @@ Item {
             if (seen[key]) continue
             seen[key] = true
             values.push(value)
-            if (values.length === 2) break
         }
-        return values
+        // The worker sends newest first. Demo inputs can also supply a clock.
+        if (values.every(v => typeof v.updatedAt === "number" && isFinite(v.updatedAt)))
+            values.sort((a,b) => b.updatedAt-a.updatedAt)
+        return values.slice(0,3)
     }
 
     // --- 6. Confirmed dispatch facts ONLY (independent timestamps) ---------
@@ -440,6 +442,11 @@ Item {
                 motion.to = 0; motion.duration = Math.round(root.sideExitMs*progress)
                 motion.easing.type = Easing.Linear; motion.start()
             } else { content = null; retired() }
+        }
+        function dismiss() {
+            motion.stop()
+            progress = 0; shown = false; content = null
+            retired()
         }
         property NumberAnimation motion: NumberAnimation {
             target: side; property: "progress"
@@ -2402,7 +2409,7 @@ Item {
                 }
             }
 
-            // Keep the same two instances when top entertainment subtitles
+            // Keep the same instances when top entertainment subtitles
             // move the police stack above the native dialogue band.
             PoliceCaptionStack {
                 id: captionBoxTop
@@ -2427,59 +2434,74 @@ Item {
         property real minWidth: root.captionMinWidth
         property real maxWidth: root.captionWidthLimit
         property bool ready: false
-        property bool secondLeads: false
-        readonly property bool shown: first.shown || second.shown
-        readonly property bool entering: (!first.shown || first.entering) && (!second.shown || second.entering)
-        width: Math.max(minWidth,first.shown ? first.width : 0,second.shown ? second.width : 0)
-        height: firstSpace.value+secondSpace.value+gap.value
-        visible: shown || height > 0
+        property var ordered: []
+        readonly property var slots: [first, second, third]
+        readonly property bool shown: slots.some(slot => slot.shown)
+        readonly property bool entering: slots.every(slot => !slot.shown || slot.entering)
+        width: Math.max(minWidth, ...slots.map(slot => slot.shown ? slot.width : 0))
+        height: {
+            const shownSlots = ordered.filter(slot => slot.shown)
+            return shownSlots.reduce((height, slot, i) =>
+                height + slot.rowSpace + (i < shownSlots.length-1 ? slot.rowGap : 0), 0)
+        }
+        visible: shown
+        function rowY(slot) {
+            let y = 0
+            for (const previous of ordered) {
+                if (previous === slot) break
+                y += previous.rowSpace + previous.rowGap
+            }
+            return y
+        }
         function sync() {
             if (!ready) return
-            const incoming = active ? root.visibleCaptionInputs : [], slots = [first,second], next = [null,null]
-            // A sole survivor stays nearest the card when a new neighbour arrives.
-            // Change ordering only after the retired slot has released its space.
-            if (!first.shown && firstSpace.value < 0.5) secondLeads = second.shown
-            else if (!second.shown && secondSpace.value < 0.5) secondLeads = false
-            const used = []
-            // Preserve each live instance when priority/order changes. Its ticker
-            // and presence animations belong to the utterance, not its list index.
-            for (let i=0;i<2;++i) {
-                const n = incoming.findIndex((v,j) => used.indexOf(j)<0 && root.captionKey(v) === slots[i].assignedKey)
-                if (n>=0) { next[i]=incoming[n]; used.push(n) }
+            const incoming = active ? root.visibleCaptionInputs : []
+            const keys = incoming.map(value => root.captionKey(value))
+            for (const slot of slots) {
+                const index = keys.indexOf(slot.assignedKey)
+                slot.inputCaption = index < 0 ? null : incoming[index]
+                if (index < 0 && !slot.shown) slot.assignedKey = ""
             }
-            for (let n=0;n<incoming.length;++n) {
-                if (used.indexOf(n)>=0) continue
-                let i = slots.findIndex((p,j) => next[j]===null && !p.shown)
-                if (i<0) i = next.findIndex(v => v===null)
-                if (i>=0) next[i]=incoming[n]
+            const next = []
+            for (let i=0; i<keys.length; ++i) {
+                let slot = slots.find(slot => slot.assignedKey === keys[i])
+                if (!slot) {
+                    slot = slots.find(slot => !slot.shown && !slot.assignedKey)
+                    if (!slot) {
+                        // Three physical rows: make room immediately on overflow.
+                        // A survivor keeps its own plate and ticker.
+                        slot = ordered.slice().reverse().find(slot => !slot.inputCaption)
+                        slot.drop()
+                    }
+                    slot.assignedKey = keys[i]
+                    slot.inputCaption = incoming[i]
+                }
+                next.push(slot)
             }
-            for (let i=0;i<2;++i) {
-                if (next[i]) slots[i].assignedKey=root.captionKey(next[i])
-                slots[i].inputCaption=next[i]
+            // Hold a retiring row in place while it retracts. Its remaining
+            // height drives the movement of its neighbours without overlap.
+            for (let i=0; i<ordered.length; ++i) {
+                const slot = ordered[i]
+                if (slot.shown && !slot.inputCaption) next.splice(Math.min(i,next.length),0,slot)
             }
+            ordered = next
         }
         onActiveChanged: Qt.callLater(sync)
         Connections { target: root; function onVisibleCaptionInputsChanged() { Qt.callLater(group.sync) } }
         Component.onCompleted: { ready=true; Qt.callLater(sync) }
-        DampedScalar { id:firstSpace; target:first.shown ? first.height : 0; deferred:false; settleHidden:first.shown }
-        DampedScalar { id:secondSpace; target:second.shown ? second.height : 0; deferred:false; settleHidden:second.shown }
-        DampedScalar { id:gap; target:first.shown && second.shown ? 8 : 0; deferred:false; settleHidden:first.entering || second.entering }
-        PoliceCaptionPlate {
-            id: first
-            x: root.bottomRight ? group.width-width : 0
-            readonly property real before: group.secondLeads ? secondSpace.value+gap.value : 0
-            y: root.bottomRight ? group.height-before-firstSpace.value : before
-            active: inputCaption !== null
-            minWidth: group.minWidth; maxWidth: group.maxWidth
-        }
-        PoliceCaptionPlate {
-            id: second
-            x: root.bottomRight ? group.width-width : 0
-            readonly property real before: group.secondLeads ? 0 : firstSpace.value+gap.value
-            y: root.bottomRight ? group.height-before-secondSpace.value : before
-            active: inputCaption !== null
-            minWidth: group.minWidth; maxWidth: group.maxWidth
-        }
+        StackPlate { id: first; stack: group }
+        StackPlate { id: second; stack: group }
+        StackPlate { id: third; stack: group }
+    }
+
+    component StackPlate: PoliceCaptionPlate {
+        id: row
+        required property PoliceCaptionStack stack
+        x: root.bottomRight ? stack.width-width : 0
+        y: stack.rowY(row) + (root.bottomRight ? rowSpace-height : 0)
+        active: inputCaption !== null
+        minWidth: stack.minWidth
+        maxWidth: stack.maxWidth
     }
 
     component PoliceCaptionPlate: Item {
@@ -2506,6 +2528,13 @@ Item {
         readonly property bool shown: platePresence.shown
         readonly property bool entering: platePresence.entering
         readonly property real visibilityLevel: platePresence.progress
+        readonly property real rowSpace: shown ? root.revealHeight(height,visibilityLevel) : 0
+        readonly property real rowGap: shown ? 8*Math.min(1,visibilityLevel/0.36) : 0
+        function drop() {
+            inputCaption = null
+            assignedKey = ""
+            platePresence.dismiss()
+        }
         SidePresence {
             id: platePresence
             active: plate.active
@@ -2693,10 +2722,10 @@ Item {
             readonly property bool passiveVideoCover: true
             readonly property real coverRadius: radius
 
-            x: root.bottomRight ? plate.width-width : 0
-            y: (plate.height-height)/2
+            x: 0
+            y: root.bottomRight ? plate.height-height : 0
             width: root.revealWidth(plate.width,platePresence.progress)
-            height: root.revealHeight(plate.height,platePresence.progress)
+            height: plate.rowSpace
             radius: root.captionCornerRadius
             color: root.cCaptionBg
             border.width: 0

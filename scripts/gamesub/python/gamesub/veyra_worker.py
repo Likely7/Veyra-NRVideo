@@ -91,9 +91,54 @@ def _write(event, **fields):
 
 
 def _police_reading_us(source, translation):
-    # One current caption, no queue. Allow measured two-line pages to be read;
-    # new confirmed speech preempts this hold, and RESET/GAP clear it.
+    # A long line may need more reading time than its recording provides.
     return round(min(60., max(4., 2.5+len((translation or source).strip())/4))*1_000_000)
+
+
+class _PoliceCaptionStack:
+    """Retain displayed utterances independently of the live recognition lanes."""
+
+    limit = 3
+    # Allow for the reveal (360 ms) and delivery before the full reading time.
+    reveal_allowance_us = 450_000
+
+    def __init__(self):
+        self.visible = []
+        self.recent_cues = {}
+
+    def update(self, captions, now_us):
+        self.visible = [c for c in self.visible if c['valid_until_us'] > now_us]
+        self.recent_cues = {key: cue for key, cue in self.recent_cues.items()
+                            if cue[0] > now_us}
+        other = []
+        for cue in captions:
+            identity = cue.get('presentation_id')
+            if cue.get('source_kind') != 'police' or not identity:
+                other.append(cue)
+                continue
+            key = cue['audio_id'], identity
+            end = cue['valid_until_us']
+            if key in self.recent_cues or end <= now_us:
+                continue
+            span = cue['audio_id'], cue.get('cue_start_seconds'), cue.get('cue_end_seconds')
+            start = cue['police_started_us']
+            # A short evidence gap can change the tracking revision without a
+            # new utterance. Use the same 160 ms origin tolerance as recognition.
+            same_start = next((old_start for _, old_span, old_start in self.recent_cues.values()
+                               if old_span == span and abs(old_start-start) < 160_000), None)
+            if same_start is not None:
+                # Keep the original anchor even if the re-lock shifts a little.
+                self.recent_cues[key] = (end, span, same_start)
+                continue
+            # Remember this occurrence if newer speech displaces it. A re-lock
+            # can neither reopen it nor renew its display deadline.
+            deadline = max(end, now_us + cue['police_dwell_us'] + self.reveal_allowance_us)
+            self.recent_cues[key] = (deadline, span, start)
+            self.visible.insert(0, dict(cue, valid_until_us=deadline))
+        # Audio start is stable even if two lanes confirm in a different order.
+        self.visible.sort(key=lambda c: c['police_started_us'], reverse=True)
+        del self.visible[self.limit:]
+        return other + self.visible
 
 
 class _ObsView:
@@ -169,7 +214,7 @@ def _start_obs(view):
 class _Stream:
     """Receive/credit audio independently of fingerprint and SQLite work."""
 
-    def __init__(self, cfg, obs=None):
+    def __init__(self, cfg, obs=None, *, stack_police=False):
         self.cv = threading.Condition()
         self.obs = obs
         self.epoch = None
@@ -187,6 +232,7 @@ class _Stream:
         self.previous_police = None
         self.presented_cue = None  # (timeline and cue identity, scheduled end in µs)
         self.presented_police = None
+        self.police_stack = _PoliceCaptionStack() if stack_police else None
         self.rate, self.audio_channels, self.channel_mask = RATE, 1, 4
         self.audio_protocol = PROTOCOL_VERSION
         self.configure_window(cfg)
@@ -236,7 +282,41 @@ class _Stream:
         _write('caption', epoch=self.epoch, offset_ms=self.offset_ms, npc_mode=self.npc_mode, npc_mode_revision=self.npc_mode_revision, source=source,
                translation=translation, audio_id=audio_id, reason=reason, **fields)
 
+    def _publish_caption(self, now_us, *, reason='update', source='', translation='', audio_id='', **fields):
+        if self.police_stack is None:
+            self._caption(reason=reason, source=source, translation=translation, audio_id=audio_id, **fields)
+            return
+        channels = fields.get('channels')
+        if channels is None:
+            if fields.get('source_kind') != 'police' and not self.police_stack.visible:
+                self._caption(reason=reason, source=source, translation=translation, audio_id=audio_id, **fields)
+                return
+            channels = [dict(fields, channel='police' if fields.get('source_kind') == 'police' else
+                             fields.get('source_kind', ''), audio_id=audio_id, source_text=source,
+                             translated_text=translation, capture_timestamp=fields['playout_us']/1e6)] if source or translation else []
+        stacked = self.police_stack.update(channels, now_us)
+        if stacked == channels and not self.police_stack.visible:
+            self._caption(reason=reason, source=source, translation=translation, audio_id=audio_id, **fields)
+            return
+        # The worker sends each removal separately. The host's outer expiry
+        # guards the whole snapshot; using the first deadline would clear survivors.
+        self._caption(reason=reason, source='\n'.join(c['source_text'] for c in stacked),
+                      translation='\n'.join(c['translated_text'] or c['source_text'] for c in stacked),
+                      audio_id=json.dumps([(c['channel'],c['audio_id']) for c in stacked], separators=(',', ':')) if stacked else '',
+                      state='LOCKED' if stacked else 'SEARCHING',
+                      source_kind=stacked[0]['source_kind'] if len(stacked)==1 else 'mixed',
+                      **({key: stacked[0].get(key) for key in ('cue_start_seconds', 'cue_end_seconds', 'speaker')}
+                         if len(stacked)==1 else {}),
+                      valid_until_us=max((c['valid_until_us'] for c in stacked), default=None),
+                      playout_us=round(max((c['capture_timestamp'] for c in stacked), default=now_us/1e6)*1e6),
+                      channels=stacked)
+
+    def _reset_caption_stack(self):
+        if self.police_stack is not None:
+            self.police_stack = _PoliceCaptionStack()
+
     def _clear(self, reason):
+        self._reset_caption_stack()
         self.generation += 1
         self.blocks.clear()
         self.frames = 0
@@ -319,6 +399,7 @@ class _Stream:
                                          or radio_label is not None or podcast_label is not None):
                 self.obs.set_appearance(size, position, radio_label, podcast_label)
             if self.offset_ms != offset:
+                self._reset_caption_stack()
                 self.presented_cue = None
                 self.presented_police = None
                 if self.obs is not None:
@@ -425,7 +506,7 @@ class _Stream:
         self._police(snapshot.get('police_status'))
         if 'captions' in snapshot:
             captions = snapshot['captions']
-            self._caption(reason='update', source=snapshot['source_text'], translation=snapshot['translated_text'],
+            self._publish_caption(now_us, source=snapshot['source_text'], translation=snapshot['translated_text'],
                           audio_id=snapshot['audio_id'], state=snapshot['state'],
                           valid_until_us=snapshot['valid_until_us'],
                           playout_us=round(max((c['capture_timestamp'] for c in captions), default=now)*1e6),
@@ -453,9 +534,10 @@ class _Stream:
                if snapshot['source_text'] or snapshot['translated_text'] else None)
         old_cue, old_end = self.presented_cue or (None, 0)
         if self.presented_police is not None and now_us < old_end and (cue is None or cue == old_cue):
-            self._caption(reason='update', **self.presented_police)
+            self._publish_caption(now_us, **self.presented_police)
             return
-        if now_us < old_end and cue != old_cue and self.presented_police is None:
+        if (now_us < old_end and cue != old_cue and self.presented_police is None
+                and not (self.police_stack is not None and snapshot.get('source_kind') == 'police')):
             # Recognition may lose or switch tracks while a line is on screen.
             # The visible line keeps its own deadline; never queue stale cues.
             return
@@ -463,8 +545,11 @@ class _Stream:
             cue_end = line.stamp + snapshot['cue_end_seconds']-line.pos-display.offset
             valid_until = round(cue_end*1_000_000)
             police = snapshot['source_kind'] == 'police'
-            if police and cue != old_cue:
-                valid_until = max(valid_until, now_us+_police_reading_us(snapshot['source_text'], snapshot['translated_text']))
+            if police:
+                voice_us = round((snapshot['cue_end_seconds'] - snapshot['cue_start_seconds']) * 1e6)
+                dwell_us = max(voice_us + 2_000_000,
+                               _police_reading_us(snapshot['source_text'], snapshot['translated_text']))
+                valid_until = max(valid_until, now_us + dwell_us)
             if cue == old_cue:
                 # A small clock correction must not cut this line short or bring
                 # it back after it has ended. A confirmed replay has a new revision.
@@ -480,12 +565,15 @@ class _Stream:
                               source_kind=snapshot['source_kind'],
                               speaker_role=(getattr(display,'police_report',None) or {}).get('speaker_role','')
                                   if (getattr(display,'police_report',None) or {}).get('asset_id')==snapshot['audio_id'] else '')
-                self.presented_police = dict(fields, presentation_id=json.dumps(cue, separators=(',', ':'))) if police else None
-                self._caption(reason='update', **(self.presented_police or fields))
+                self.presented_police = dict(fields, presentation_id=json.dumps(cue, separators=(',', ':')),
+                    police_dwell_us=dwell_us,
+                    police_started_us=round((line.match.capture_timestamp-line.match.offset_seconds
+                        + snapshot['cue_start_seconds']-display.offset)*1e6)) if police else None
+                self._publish_caption(now_us, **(self.presented_police or fields))
                 return
         self.presented_police = None
         reason = 'lost' if snapshot['state'] == 'LOST' else 'update'
-        self._caption(reason=reason, state=snapshot['state'], valid_until_us=None, playout_us=None)
+        self._publish_caption(now_us, reason=reason, state=snapshot['state'], valid_until_us=None, playout_us=None)
 
 
 def _serve(lib, fd):
@@ -503,7 +591,7 @@ def _serve_stream(lib, fd, obs):
     cfg = lib.cfg
     display = Display()
     engine = Engine(lib, display)
-    stream = _Stream(cfg, obs)
+    stream = _Stream(cfg, obs, stack_police=True)
     _write('ready', protocol=PROTOCOL_VERSION, audio_protocols=[PROTOCOL_VERSION, AUDIO_PROTOCOL_VERSION])
     threading.Thread(target=stream.read, args=(fd,), daemon=True).start()
     generation = consumed = 0
@@ -551,7 +639,7 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
             # The other channels retain their own independent resource intervals.
             return replace(cfg,interval=min(.125,cfg.interval))
         return cfg
-    stream = _Stream(cadence(resources), obs if server else None)
+    stream = _Stream(cadence(resources), obs if server else None, stack_police=True)
     try:
         _write('ready', protocol=PROTOCOL_VERSION, audio_protocols=[PROTOCOL_VERSION, AUDIO_PROTOCOL_VERSION],
                channels=[r.id for r in resources], npc_modes=['precision', 'completion'],
@@ -576,6 +664,7 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
                             engine.reconfigure(revised)
                             with stream.cv:
                                 stream.configure_window(cadence(revised))
+                                stream._reset_caption_stack()
                         if revised and (changed or stamp != manifest_stamp):
                             _write('resources_reloaded', channels=[r.id for r in revised])
                         manifest_stamp = stamp

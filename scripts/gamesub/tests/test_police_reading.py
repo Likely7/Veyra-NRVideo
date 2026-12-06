@@ -45,6 +45,80 @@ class PoliceReadingTest(unittest.TestCase):
             self.assertNotEqual(current['presentation_id'], previous['presentation_id'])
             self.assertLess(17_160_000, previous['valid_until_us'])
 
+    def test_new_radio_keeps_the_full_voice_plus_two_seconds(self):
+        stream = worker._Stream(Config(), stack_police=True)
+        stream.epoch = 3
+        long = self.police_display('在路口。', 'long', 17.)
+        long.cues = [(10, 18, 'At the junction.', '在路口。', None)]
+        with patch.object(worker, '_write') as emit:
+            stream.publish(long, 18_000_000)
+            first, = emit.call_args.kwargs['channels']
+            self.assertGreaterEqual(first['valid_until_us'], 28_000_000)
+            stream.publish(self.police_display('收到。', 'short', 26.), 26_100_000)
+            short, held = emit.call_args.kwargs['channels']
+            self.assertEqual(held, first)
+            self.assertEqual(short['audio_id'], 'short')
+            self.assertEqual(emit.call_args.kwargs['valid_until_us'], short['valid_until_us'])
+            stream.publish(worker.Display(), first['valid_until_us'])
+            self.assertEqual(emit.call_args.kwargs['channels'], [short])
+            stream.publish(worker.Display(), short['valid_until_us'])
+            self.assertEqual(emit.call_args.kwargs['source'], '')
+
+    def test_fourth_radio_replaces_oldest_and_never_reappears_from_old_lane(self):
+        from types import SimpleNamespace
+
+        stream = worker._Stream(Config(), stack_police=True)
+        stream.epoch = 3
+        def cue(i, start, duration=8_000_000):
+            return dict(source_kind='police', audio_id=str(i), channel='dispatch',
+                        presentation_id=f'cue-{i}', capture_timestamp=start/1e6,
+                        police_dwell_us=duration, police_started_us=start,
+                        valid_until_us=start+duration, source_text='Call', translated_text='呼叫')
+
+        live = [cue(2, 20_200_000), cue(1, 20_100_000, 40_000_000), cue(3, 20_300_000, 4_000_000)]
+        display = SimpleNamespace(snapshot=lambda now: dict(captions=live, source_text='Call',
+            translated_text='呼叫', audio_id='dispatch', state='LOCKED', valid_until_us=0))
+        with patch.object(worker, '_write') as emit:
+            stream.publish(display, 20_400_000)
+            self.assertEqual([c['audio_id'] for c in emit.call_args.kwargs['channels']], ['3','2','1'])
+            live.append(cue(4, 20_500_000))
+            stream.publish(display, 20_500_000)
+            self.assertEqual([c['audio_id'] for c in emit.call_args.kwargs['channels']], ['4','3','2'])
+            stream.publish(display, 25_000_000)
+            self.assertEqual([c['audio_id'] for c in emit.call_args.kwargs['channels']], ['4','2'])
+            stream._accept(worker.FrameType.GAP, 3, 0, b'')
+            self.assertFalse(stream.police_stack.visible)
+            self.assertFalse(stream.police_stack.recent_cues)
+
+    def test_same_acoustic_cue_after_relock_does_not_emit_a_second_plate(self):
+        # The observed re-lock arrived 2.375 s later and advanced exactly
+        # 2.375 s through the same recording. Only the tracker revision changed.
+        stream = worker._Stream(Config(), stack_police=True)
+        stream.epoch = 3
+        display = self.police_display('路口注意。', 'shared')
+        display.cues = [(0., 3.4737708333333335, 'Watch the junction.', '路口注意。', None)]
+
+        def publish(captured_at, position, revision):
+            match = Match('shared', position, captured_at, .9, 24, 0, 0)
+            display.line = Timeline('LOCKED', 'shared', position, captured_at,
+                                    captured_at + .8, match, revision=revision)
+            stream.publish(display, round((captured_at + .08)*1e6))
+
+        with patch.object(worker, '_write') as emit:
+            publish(20., .7214512471109629, 1)
+            first, = emit.call_args.kwargs['channels']
+            display.line = Timeline('LOST')
+            stream.publish(display, 21_400_000)
+            publish(22.375, 3.096451247110963, 2)
+            self.assertEqual(emit.call_args.kwargs['channels'], [first])
+            self.assertEqual(emit.call_count, 1)
+            # A real repeat of this exact asset during the first plate's
+            # reading hold starts from a different point on the audio clock.
+            publish(23.6, .7214512471109629, 3)
+            new, original = emit.call_args.kwargs['channels']
+            self.assertNotEqual(new['presentation_id'], original['presentation_id'])
+            self.assertEqual(original, first)
+
     def test_police_hold_is_cleared_by_reset_gap_and_offset(self):
         for kind,payload in [(worker.FrameType.RESET,b''),(worker.FrameType.GAP,b''),
                              (worker.FrameType.CONFIG,b'{"offset_ms":100}')]:

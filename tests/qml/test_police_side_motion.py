@@ -79,9 +79,9 @@ Display.Hud { id:hud; objectName:"hud"; width:1920; height:1080 }
         check(corner+' draws a vertical line before widening',any(x['frame'][2]<=2.1 and x['frame'][3]>x['card'][3]*.8 for x in samples))
         check(corner+' widens the panel after the line',widths[2]<widths[-1]-20 and len(set(widths))>5)
         check(corner+' radio unfolds with the same sequence',radio_widths[2]<radio_widths[-1]-20)
-        check(corner+' always retains its original side safety margin',
-              all(abs(x['frame'][0]-32)<.02 and abs(x['radio_frame'][0]-32)<.02 for x in samples) if corner=='topLeft' else
-              all(abs(x['frame'][0]+x['frame'][2]-1888)<.02 and abs(x['radio_frame'][0]+x['radio_frame'][2]-1888)<.02 for x in samples))
+        check(corner+' retains the detail card side margin and reveals radio from its left edge',
+              all((abs(x['frame'][0]-32)<.02 if corner=='topLeft' else abs(x['frame'][0]+x['frame'][2]-1888)<.02)
+                  and abs(x['radio_frame'][0]-x['radio'][0])<.02 for x in samples))
         check(corner+' keeps layout allocation stable while the frame unfolds',len({x['card'][3] for x in samples})==1)
         check(corner+' entry takes longer than the previous 150ms fade',widths[6]<widths[-1]-10)
         check(corner+' settles at the existing safe edges',abs(rect(surface).left()-32)<.02 if corner=='topLeft' else abs(rect(surface).right()-1888)<.02 and abs(rect(surface).bottom()-948)<.02)

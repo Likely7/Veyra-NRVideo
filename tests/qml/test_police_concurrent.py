@@ -1,4 +1,4 @@
-"""Two independent police utterances through the production HUD channel input."""
+"""Independent police utterances through the production HUD channel input."""
 import argparse,copy,json,os
 from pathlib import Path
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
@@ -103,8 +103,21 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
     support=dict(deployments=[dict(unit='空中单位',stage='on_scene',assetId='dispatcher-two',updatedAt=99)])
     apply([one,two],policeStatus=support,timeSeconds=118)
     check('matching second caption extends its own support fact',val(police,'deploymentHoldUntil').get('空中单位:99',0)>=123)
-    apply([one,two,cue('third','officer')],policeStatus=None)
-    check('three valid records remain bounded to two rendered plates',len(live())==2)
+    third=cue('third','officer');fourth=cue('fourth','dispatcher')
+    def order():
+        return [json.loads(val(x,'presented')['identity'])[0] for x in sorted(live(),key=lambda x:rect(x).y())]
+    apply([dict(one,updatedAt=100),dict(third,updatedAt=102),dict(two,updatedAt=101)],policeStatus=None)
+    check('three valid records are shown newest to oldest',order()==['third','dispatcher-two','officer-one'])
+    apply([third,two,one])
+    survivors={key:plate(key) for key in ['third','dispatcher-two']}
+    apply(reducedMotion=False,wait=80)
+    apply([fourth,third,two],wait=45)
+    check('fourth immediately replaces oldest while reusing both surviving plates',len(shown())==3 and
+          all(plate(key)==item for key,item in survivors.items()) and
+          all(json.loads(val(x,'presented')['identity'])[0]!='officer-one' for x in shown()))
+    apply(wait=420)
+    check('newest ends above both survivors',order()==['fourth','third','dispatcher-two'])
+    apply(reducedMotion=True)
     apply([one,two,dict(visible=True,source='radio',translation='电台节目。',original='Radio programme.')],position='top',policePosition='topLeft')
     check('top entertainment relocation retains both police captions',val(police,'captionOutsideStack') and len(live())==2)
     check('fallback stack stays entirely above native dialogue band',max(rect(x).bottom() for x in live())<=round(1080*.745)+.1)
@@ -113,12 +126,20 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
     check('relocation reuses the same two instances without duplicate outgoing frames',len(shown())==2)
     apply([one],wait=800)
     existing=plate('officer-one');old_rect=rect(existing)
-    apply([one,two],wait=60)
+    apply([two,one],wait=60)
     newcomer=plate('dispatcher-two')
-    check('second arrival leaves the existing caption in place',abs(rect(existing).y()-old_rect.y())<.1)
-    check('second arrival uses its own slower point-line reveal',val(newcomer,'visibilityLevel')<.5 and frames[id(newcomer)].width()<newcomer.width())
-    apply([one],wait=60)
-    check('second caption can reverse its entry without clearing the first',val(existing,'active') and bool(val(existing,'presented')['text']))
+    check('new arrival starts from a narrow frame on the left',frames[id(newcomer)].width()<newcomer.width()
+          and abs(rect(frames[id(newcomer)]).left()-rect(newcomer).left())<.1)
+    apply(wait=145)
+    check('existing caption moves downward as the new top row expands',rect(existing).y()>old_rect.y()+8
+          and rect(existing).top()>=rect(frames[id(newcomer)]).bottom())
+    apply(wait=275)
+    width=frames[id(newcomer)].width()
+    apply([one],wait=140)
+    check('expiration retracts to the left without clearing the survivor',
+          val(existing,'active') and bool(val(existing,'presented')['text'])
+          and val(newcomer,'shown') and 0<frames[id(newcomer)].width()<width
+          and abs(rect(frames[id(newcomer)]).left()-rect(newcomer).left())<.1)
     apply(wait=450,reducedMotion=True)
     for corner in ['topLeft','bottomRight']:
         for video in [QRectF(0,0,960,540),QRectF(320,0,1920,1080),QRectF(0,60,1920,1080)]:
