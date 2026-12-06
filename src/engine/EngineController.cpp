@@ -2503,7 +2503,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!result){
                         capturePreviewWindow.dispatchMessages();
                         const auto idleStart=Clock::now();
-                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                        // Same 10 ms bound as the old sleep, but the driver thread's
+                        // result ends the wait at once (sleep_for(10) was ~15.6 ms
+                        // at the default system tick and always ran to the end).
+                        captureDriver->waitForResult(std::chrono::milliseconds(10));
                         loopTrace.excludeIdle(Clock::now()-idleStart);
                         continue;
                     }
