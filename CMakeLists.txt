@@ -214,6 +214,14 @@ target_compile_features(veyra_rtx4060ti_profile_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_rtx4060ti_profile_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 veyra_apply_warnings(veyra_rtx4060ti_profile_tests)
 
+# Settings -> Compare with original: CSV reading and the side-by-side numbers,
+# checked against tools/measurement_harness/host_compare.py. Header only, no Qt.
+add_executable(veyra_version_compare_tests tests/unit/VersionCompareReportTests.cpp)
+target_compile_features(veyra_version_compare_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_version_compare_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+veyra_apply_warnings(veyra_version_compare_tests)
+add_test(NAME veyra_version_compare COMMAND veyra_version_compare_tests)
+
 add_executable(veyra_barrier_policy_tests tests/unit/BarrierPolicyTests.cpp)
 target_compile_features(veyra_barrier_policy_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_barrier_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -1563,8 +1571,12 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     include/veyra/ui/PerfDiagnostics.h
     src/ui/PerfDiagnosticsSystem.cpp
     src/ui/PerfDiagnosticsSystem.h
+    # Settings -> Compare with original: samples the original install and this build.
+    src/ui/VersionCompare.cpp
+    include/veyra/ui/VersionCompare.h
+    include/veyra/diagnostics/VersionCompareReport.h
     src/ui/QmlPlayerBridge_p.h)
-  target_link_libraries(veyra_qml_bridge PRIVATE pdh powrprof dxgi)
+  target_link_libraries(veyra_qml_bridge PRIVATE pdh powrprof dxgi psapi)
   set_target_properties(veyra_qml_bridge PROPERTIES AUTOMOC ON)
   # Interface language (UiLanguage.h): its own small library so the streaming models,
   # which are tested without the player, translate their messages too.
@@ -1698,6 +1710,9 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_definitions(veyra_qml_ui PRIVATE VEYRA_GAMESUB_SELFTEST_VERSION="${VEYRA_DISPLAY_VERSION}")
   # The diagnostics dialog runs it from the program folder.
   add_dependencies(veyra_qml_ui veyra_frame_analyzer)
+  # The compare page's arithmetic test is built with the player, so the CI
+  # ctest step (which runs every registered test) always has its executable.
+  add_dependencies(veyra_qml_ui veyra_version_compare_tests)
   if(VEYRA_UPDATE_PUBLIC_KEY)
     add_dependencies(veyra_qml_ui veyra_portable_launcher veyra_update_worker)
   endif()

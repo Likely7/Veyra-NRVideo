@@ -55,6 +55,7 @@
 #include <vector>
 
 #include "veyra/Log.h"
+#include "veyra/ui/VersionCompare.h"
 #include "veyra/RuntimePaths.h"
 #include "veyra/engine/EngineController.h"
 #include "veyra/engine/ExportJobManager.h"
@@ -1079,6 +1080,9 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             outcome.toStdString(), cache.digest.isEmpty() ? "none" : cache.digest.toStdString(), cache.files, cache.bytes, ms));
     }
 
+    // Settings -> Compare with original. Idle until the page is opened; declared
+    // before the engine so QML never sees it destroyed.
+    ui::VersionCompare versionCompare;
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("vySoftwareUi"), softwareUi);
     auto* thumbnails = new ui::ThumbnailProvider;
@@ -1087,6 +1091,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                      [thumbnails](const QString& path) { thumbnails->setSource(path); });
     engine.addImportPath(QCoreApplication::applicationDirPath() + "/qml");
     engine.rootContext()->setContextProperty(QStringLiteral("veyra"), &bridge);
+    engine.rootContext()->setContextProperty(QStringLiteral("vyCompare"), &versionCompare);
     bridge.setQmlEngine(&engine);   // Qt.uiLanguage drives the per-language font (Theme.qml)
 
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
