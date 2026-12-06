@@ -2109,7 +2109,86 @@ void testFsrSrVersionGlobals() {
           "kVideoSrFsr4 = 28 is temporal and switching to it rebuilds the graph");
 }
 
+__declspec(noinline) void testListNrRepeat() {
+    auto original = std::make_unique<EffectChain>();
+    original->nodeCount = 5;
+    auto& nodes = original->nodes;
+    nodes[0].type = EffectType::Color;
+    nodes[1].enabled = nodes[2].enabled = nodes[3].enabled = true;
+    nodes[1].nr.model.intensity = 0.73f;
+    nodes[1].nr.residual.total = 1.21f;
+    nodes[1].nr.sizePolicy = veyra::pipeline::NrSizePolicy::Native;
+    nodes[2].nr.model.intensity = 0.25f;
+    nodes[3].nr.residualStack = true;
+    nodes[4].type = EffectType::Protection;
+
+    auto projected = std::make_unique<EffectChain>(*original);
+    check(projectListNrRepeat(*projected, 0).accepted && *projected == *original,
+          "independent NR leaves the stored stack unchanged");
+    for (uint32_t count = 1; count <= kMaxNrInstances; ++count) {
+        *projected = *original;
+        check(projectListNrRepeat(*projected, count).accepted &&
+              projected->nodeCount == count + 2 && projected->nodes[0] == nodes[0] &&
+              projected->nodes[count + 1] == nodes[4] &&
+              std::all_of(projected->nodes.begin() + 1, projected->nodes.begin() + count + 1,
+                          [&](const auto& pass) { return pass == nodes[1]; }),
+              "repeat replaces other NR layers with consecutive copies of the first layer only");
+        EnhancementSettings settings;
+        fromChain(*projected, settings);
+        veyra::pipeline::EnhanceGraphDesc desc;
+        describeNrLayers(settings, desc);
+        check(settings.validate().empty() && settings.activeNrLayerCount() == count &&
+              (count == 1 || (desc.nrLayersModel.size() == count &&
+                              desc.nrLayersModel.back() == nodes[1].nr.model &&
+                              desc.nrLayersResidual.back() == nodes[1].nr.residual)),
+              "repeat passes reach the shared preview/export graph description");
+    }
+    for (uint32_t count = 1; count <= kMaxNrInstances; ++count) {
+        *projected = *original;
+        auto boosted = nodes[1];
+        boosted.nr.residual.total = std::min(nodes[1].nr.residual.total * float(count), ResidualSettings::kMaxTotal);
+        check(projectListNrRepeat(*projected, count, std::nullopt, NrRepeatMode::ScaleResidual).accepted &&
+              projected->nodeCount == 3 && projected->nodes[0] == nodes[0] &&
+              projected->nodes[1] == boosted && projected->nodes[2] == nodes[4],
+              "fast repeat uses one instance, scales only residual strength and preserves other effects");
+        EnhancementSettings settings;
+        fromChain(*projected, settings);
+        veyra::pipeline::EnhanceGraphDesc desc;
+        describeNrLayers(settings, desc);
+        check(settings.validate().empty() && settings.activeNrLayerCount() == 1 &&
+              desc.nrLayersModel.empty() && desc.model == nodes[1].nr.model && desc.residual == boosted.nr.residual,
+              "fast repeat selects the ordinary single-inference graph");
+    }
+    *projected = *original;
+    projected->nodes[1].nr.residual.total = 3.0f;
+    check(projectListNrRepeat(*projected, 4, std::nullopt, NrRepeatMode::ScaleResidual).accepted &&
+          projected->nodes[1].nr.residual.total == ResidualSettings::kMaxTotal,
+          "fast repeat stays within the existing residual strength limit");
+    *projected = *original;
+    projected->nodes[1].nr.residual.total = 0.0f;
+    check(projectListNrRepeat(*projected, 4, false, NrRepeatMode::ScaleResidual).accepted &&
+          !projected->nodes[1].enabled && projected->nodes[1].nr.residual.total == 0.0f,
+          "fast repeat respects zero residual and bypass");
+    *projected = *original;
+    projected->nodes[1].nr.residual.total = std::numeric_limits<float>::infinity();
+    check(!projectListNrRepeat(*projected, 4, std::nullopt, NrRepeatMode::ScaleResidual).accepted &&
+          std::isinf(projected->nodes[1].nr.residual.total),
+          "fast repeat does not replace an invalid source strength with a valid one");
+    *projected = *original;
+    check(projectListNrRepeat(*projected, 3, false).accepted, "repeat group can be bypassed");
+    EnhancementSettings bypassed;
+    fromChain(*projected, bypassed);
+    check(!bypassed.nr && nodes[1].enabled && nodes[2].nr.model.intensity == 0.25f &&
+          nodes[3].nr.residualStack, "bypassing repeat preserves the independent stack");
+    *projected = *original;
+    check(!projectListNrRepeat(*projected, kMaxNrInstances + 1).accepted && *projected == *original,
+          "repeat rejects out-of-range counts atomically");
+    projected->mode = ChainMode::Node;
+    check(!projectListNrRepeat(*projected, 2).accepted, "repeat does not change node topology");
+}
+
 int main() {
+    testListNrRepeat();
     testNrResidualStackPlan();
     testFsrSrVersionGlobals();
     {

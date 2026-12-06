@@ -15,6 +15,7 @@ Rectangle {
     signal requestPage(string page)
     signal requestDialog(string key)
     signal requestFullscreen()
+    signal requestMousePassthrough()
     signal requestLock()
     // Windowed 极简: dragging empty space moves the main window smoothly.
     signal requestMove()
@@ -25,6 +26,7 @@ Rectangle {
     signal requestControllerPanel()
 
     property bool fullscreen: false
+    property bool mousePassthroughAvailable: false
     property bool hasTimeline: veyra.timelineSeekable
     // Set by FullscreenBar so upward menus stay within the floating window headroom.
     property real menuBottomLimit: -1
@@ -679,6 +681,14 @@ Rectangle {
                     tip: qsTr("更多操作")
                     active: moreMenu.visible || loadMenu.visible
                     onTapped: moreMenu.openAt(moreBtn, "up")
+                }
+
+                BarIconBtn {
+                    objectName: "cine-mouse-passthrough"
+                    visible: bar.mousePassthroughAvailable
+                    glyph: "pointer"
+                    tip: qsTr("鼠标穿透 · 按 Ctrl+Esc 或 Ctrl+Shift+F10 恢复操作")
+                    onTapped: bar.requestMousePassthrough()
                 }
 
                 BarIconBtn {

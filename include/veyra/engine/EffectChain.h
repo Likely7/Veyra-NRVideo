@@ -140,6 +140,14 @@ struct ChainValidation {
 // but the physics of the pipeline does not change with the UI.
 ChainValidation validateChain(const EffectChain& chain);
 
+// Project a list chain to N sequential passes of its first NR layer, or one
+// inference with N times the residual strength (bounded by the existing NR
+// controls). Zero keeps the independent stack. Neither mode edits the saved list.
+enum class NrRepeatMode { Sequential, ScaleResidual };
+ChainValidation projectListNrRepeat(EffectChain& chain, uint32_t passes,
+                                    std::optional<bool> enabled = std::nullopt,
+                                    NrRepeatMode mode = NrRepeatMode::Sequential);
+
 // Editor-only topology. Deliberately NOT a field of EffectChain: that structure
 // crosses the export worker ABI. Node payloads stay in the existing chain; IDs
 // and edges never become GPU resources. 0 is the input/source (and no edge),

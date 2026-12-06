@@ -1325,7 +1325,6 @@ bool QmlPlayerBridge::setProtectionRegion(double left,double top,double right,do
         if(before.enabled!=n->enabled)emitChainChanged();                    \
         else emitParameterChanged(&QmlPlayerBridge::nrLayersChanged,wasValid); \
     }
-VEYRA_NR_PROP(nrEnabled,setNrEnabled,enabled,bool)
 VEYRA_NR_PROP(nrTemporal,setNrTemporal,nr.temporal,bool)
 VEYRA_NR_PROP(nrIntensity,setNrIntensity,nr.model.intensity,double)
 VEYRA_NR_PROP(nrTone,setNrTone,nr.model.tone,double)
@@ -1335,6 +1334,17 @@ VEYRA_NR_PROP(nrAutoMask,setNrAutoMask,nr.model.autoMask,bool)
 VEYRA_NR_PROP(nrUiCorrection,setNrUiCorrection,nr.model.uiCorrection,bool)
 VEYRA_NR_PROP(nrStyle,setNrStyle,nr.model.style,int)
 #undef VEYRA_NR_PROP
+bool QmlPlayerBridge::nrEnabled() const {
+    if (impl_->listNrPasses) return impl_->listNrRepeatEnabled;
+    const int i = impl_->nrIndex();
+    return i >= 0 && impl_->chain.nodes[i].enabled;
+}
+
+void QmlPlayerBridge::setNrEnabled(bool enabled) {
+    if (impl_->listNrPasses) { setAllNrEnabled(enabled); return; }
+    setEffectEnabled(impl_->nrIndex(), enabled);
+}
+
 int QmlPlayerBridge::selectedNrLayer() const{return impl_->nrIndex();}
 void QmlPlayerBridge::setSelectedNrLayer(int index){
     if(index<0||uint32_t(index)>=impl_->chain.nodeCount||

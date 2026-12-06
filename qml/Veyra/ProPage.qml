@@ -20,6 +20,11 @@ VPage {
     id: root
     property real topChromeInset: 0
     readonly property bool nrWarmingUp: nrWarmup.active
+    readonly property int nrRepeatPasses: veyra.nrRepeatPasses ?? 0
+    readonly property bool nrFastRepeat: veyra.nrFastRepeat === true
+    function nrRepeatLabel(count) {
+        return nrFastRepeat ? qsTr("首层残差 ×%1").arg(count) : qsTr("重复首层 · %1 次").arg(count)
+    }
     dragStripHeight: (head.compact ? 92 : 56) + root.topChromeInset
     property alias videoBackgroundHost: videoArea
     signal requestPage(string page)
@@ -190,6 +195,7 @@ VPage {
         required property var layerData
         property int layerNumber: 1
         property int layerCount: 1
+        property bool repeated: false
         property bool nrFirst: false
         signal edited(int nodeIndex, string key, double amount)
         signal enabledEdited(int nodeIndex, bool enabled)
@@ -217,6 +223,7 @@ VPage {
         }
         headerActions: VButton {
             objectName: "nr-card-more-" + card.layerNumber
+            visible: !card.repeated
             icon: true; ghost: true; iconName: "dup"
             implicitWidth: 26; implicitHeight: 26
             tip: qsTr("复制 · 恢复默认 · 删除")
@@ -2077,7 +2084,8 @@ VPage {
                             glyph: "wand"
                             hue: Theme.accent
                             title: qsTr("AI 画质增强（NR）")
-                            summary: veyra.nrLayers.length > 0 ? veyra.nrLayers.length + qsTr(" 层依次处理 · 每层参数独立") : qsTr("未添加 NR 层")
+                            summary: root.nrRepeatPasses > 0 ? root.nrRepeatLabel(root.nrRepeatPasses)
+                                     : veyra.nrLayers.length > 0 ? veyra.nrLayers.length + qsTr(" 层依次处理 · 每层参数独立") : qsTr("未添加 NR 层")
                             // Master switch (field request 2026-10-02): every layer off
                             // at once; on again brings back the layers that were on.
                             enabledSwitch: veyra.nrLayers.length > 0
@@ -2098,7 +2106,7 @@ VPage {
                                     objectName: "list-nr-count"
                                     spacing: 3
                                     Repeater {
-                                        model: veyra.nrLayers
+                                        model: root.nrRepeatPasses > 0 ? [] : veyra.nrLayers
                                         delegate: Rectangle {
                                             required property var modelData
                                             width: 14; height: 4; radius: 3
@@ -2115,7 +2123,8 @@ VPage {
                             Rectangle {
                                 id: nrWarmup
                                 objectName: "list-nr-warmup"
-                                readonly property bool amdNrOn: veyra.nrLayers.some(l => l.enabled && l.runtime === 4)
+                                readonly property bool amdNrOn: veyra.nrLayers.some((l, i) =>
+                                    (root.nrRepeatPasses === 0 || i === 0) && l.enabled && l.runtime === 4)
                                 readonly property bool active: amdNrOn && (veyra.nrPreparing === true || veyra.captureEnhancementLoading === true)
                                 property int seconds: 0
                                 onActiveChanged: seconds = 0
@@ -2165,16 +2174,46 @@ VPage {
                                     }
                                 }
                             }
+                            VRow {
+                                visible: root.nrRepeatPasses > 0 || (veyra.nrLayers.length > 0 && !veyra.nrLayers[0].residualStack)
+                                label: qsTr("NR 处理次数")
+                                hint: root.nrFastRepeat ? qsTr("只放大首层的处理前后差值，保留原有强度上限和保护。不等同于多次推理。")
+                                      : qsTr("按首层参数串联处理，跳过其他层且保留其设置。次数越多，显卡负载越高。此模式仅在当前会话生效。")
+                                VSelect {
+                                    objectName: "list-nr-repeat-passes"
+                                    implicitWidth: 188
+                                    options: [
+                                        { id: "0", label: qsTr("独立层") },
+                                        { id: "1", label: root.nrRepeatLabel(1) },
+                                        { id: "2", label: root.nrRepeatLabel(2) },
+                                        { id: "3", label: root.nrRepeatLabel(3) },
+                                        { id: "4", label: root.nrRepeatLabel(4) }
+                                    ]
+                                    value: options[root.nrRepeatPasses].label
+                                    onPicked: id => veyra.setNrRepeatPasses(Number(id), root.nrFastRepeat)
+                                }
+                            }
+                            VRow {
+                                visible: root.nrRepeatPasses > 0
+                                label: qsTr("快速增强（只推理一次）")
+                                hint: qsTr("只放大首层的处理前后差值，保留原有强度上限和保护。不等同于多次推理。")
+                                VSwitch {
+                                    objectName: "list-nr-fast-repeat"
+                                    checked: root.nrFastRepeat
+                                    onToggled: checked => veyra.setNrRepeatPasses(root.nrRepeatPasses, checked)
+                                }
+                            }
                             Repeater {
                                 // Numeric count preserves delegates during slider edits.
-                                model: veyra.nrLayers.length
+                                model: root.nrRepeatPasses > 0 ? Math.min(1, veyra.nrLayers.length) : veyra.nrLayers.length
                                 delegate: NrLayerCard {
                                     id: layerCard
                                     required property int index
                                     Layout.topMargin: 4
                                     layerData: veyra.nrLayers[index]
                                     layerNumber: index + 1
-                                    layerCount: veyra.nrLayers.length
+                                    repeated: root.nrRepeatPasses > 0
+                                    layerCount: repeated ? 1 : veyra.nrLayers.length
                                     nrFirst: veyra.lowLatency
                                     onEdited: (nodeIndex,key,amount) => veyra.setNrLayerParameter(nodeIndex,key,amount)
                                     onEnabledEdited: (nodeIndex,enabled) => veyra.setEffectEnabled(nodeIndex,enabled)
@@ -2193,6 +2232,7 @@ VPage {
                             // toggles layers, never reorders them.
                             AddLayerButton {
                                 objectName: "list-nr-add"
+                                visible: root.nrRepeatPasses === 0
                                 full: veyra.nrLayers.length >= 4
                                 label: qsTr("+  添加 NR 层")
                                 note: full ? qsTr("（最多 4 层）") : qsTr("（加在 NR ") + veyra.nrLayers.length + qsTr(" 之后 · 最多 4 层）")
@@ -2200,6 +2240,7 @@ VPage {
                             }
                             AddLayerButton {
                                 objectName: "list-nr-stack-add"
+                                visible: root.nrRepeatPasses === 0
                                 readonly property bool hasBase: veyra.nrLayers.some(layer => layer.enabled && !layer.residualStack)
                                 full: veyra.nrLayers.length >= 4 || !hasBase
                                 label: qsTr("+  添加 NR 残差层")

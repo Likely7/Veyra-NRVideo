@@ -316,6 +316,7 @@ struct NrCorrectionSettings {
     }
 };
 struct ResidualSettings {
+    static constexpr float kMaxTotal = 5.0f;
     float total=1,darken=1,brighten=1,color=1,luminance=1;
     NrCorrectionSettings correction{};
     NrFineTuneSettings fineTune{};
@@ -938,7 +939,7 @@ struct EnhancementSettings {
         if(!range(model.intensity,1)||!range(model.tone,1)||!range(model.structure,1))return "model parameter out of range";
         if(model.skin!=-1&&!range(model.skin,2))return "skin parameter out of range";
         if(model.style<0||model.style>2||model.autoMask<0||model.autoMask>1||model.uiCorrection<0||model.uiCorrection>1)return "invalid experimental parameter";
-        if(!range(residual.total,5)||!residual.correction.valid()||!residual.fineTune.valid())return "NR residual/correction parameter out of range";
+        if(!range(residual.total,ResidualSettings::kMaxTotal)||!residual.correction.valid()||!residual.fineTune.valid())return "NR residual/correction parameter out of range";
         for(float v:{residual.darken,residual.brighten,residual.color,residual.luminance})if(!range(v,3.5f))return "residual parameter out of range";
         if(nrLayerCount>nrLayers.size())return "too many NR instances";
         bool earlierNrInference=false;
@@ -952,7 +953,7 @@ struct EnhancementSettings {
                (n.model.skin!=-1&&!range(n.model.skin,2)))return "NR layer model parameter out of range";
             if(n.model.style<0||n.model.style>2||n.model.autoMask<0||n.model.autoMask>1||
                n.model.uiCorrection<0||n.model.uiCorrection>1)return "invalid NR layer experimental parameter";
-            if(!range(n.residual.total,5)||!n.residual.correction.valid()||!n.residual.fineTune.valid())return "NR layer residual/correction parameter out of range";
+            if(!range(n.residual.total,ResidualSettings::kMaxTotal)||!n.residual.correction.valid()||!n.residual.fineTune.valid())return "NR layer residual/correction parameter out of range";
             for(float v:{n.residual.darken,n.residual.brighten,n.residual.color,n.residual.luminance})
                 if(!range(v,3.5f))return "NR layer residual parameter out of range";
             if(!validNrRuntime(n.runtime))

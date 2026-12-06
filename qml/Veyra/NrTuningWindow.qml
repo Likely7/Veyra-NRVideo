@@ -38,7 +38,7 @@ Window {
     onWidthChanged: if (positioned && visible) sizeSaveTimer.restart()
     onHeightChanged: if (positioned && visible) sizeSaveTimer.restart()
 
-    readonly property var allLayers: veyra.nrLayers || []
+    readonly property var allLayers: veyra.nrRepeatPasses > 0 ? veyra.nrLayers.slice(0, 1) : (veyra.nrLayers || [])
     readonly property var activeLayer: {
         if (!allLayers || allLayers.length === 0) return null
         const hit = allLayers.find(l => l.index === targetNodeIndex)

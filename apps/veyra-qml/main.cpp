@@ -79,6 +79,7 @@
 #include "veyra/base/PortableLayout.h"
 #include "ProfileInstance.h"
 #include "GameSubSelfTest.h"
+#include "FullscreenMousePassthrough.h"
 
 using namespace veyra;
 
@@ -1089,6 +1090,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     QObject::connect(&bridge, &ui::QmlPlayerBridge::preferencesChanged, &startupMusic, [&] {
         if (!bridge.preferences().value(QStringLiteral("introMusic"), false).toBool()) startupMusic.pause();
     });
+    FullscreenMousePassthrough mousePassthrough(app);
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("vySoftwareUi"), softwareUi);
     auto* thumbnails = new ui::ThumbnailProvider;
@@ -1096,6 +1098,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     QObject::connect(&bridge, &ui::QmlPlayerBridge::thumbnailSourceChanged, &app,
                      [thumbnails](const QString& path) { thumbnails->setSource(path); });
     engine.addImportPath(QCoreApplication::applicationDirPath() + "/qml");
+    engine.rootContext()->setContextProperty(QStringLiteral("vyMousePassthrough"), &mousePassthrough);
     engine.rootContext()->setContextProperty(QStringLiteral("veyra"), &bridge);
     engine.rootContext()->setContextProperty(QStringLiteral("vyMusic"), &startupMusic);
     bridge.setQmlEngine(&engine);   // Qt.uiLanguage drives the per-language font (Theme.qml)
