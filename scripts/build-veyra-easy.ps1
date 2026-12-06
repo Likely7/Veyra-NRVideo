@@ -32,6 +32,11 @@
     Its proprietary runtimes (runtime\, runtime_local\ GPU files) are copied
     into the portable folder so DLSS, XeSS and RIFE can work.
 
+.PARAMETER ImportOriginalSettings
+    Together with -OriginalVeyraDir: also copy the official Veyra's saved presets
+    and settings into the portable folder (same as running
+    scripts\import-original-settings.ps1 afterwards). Close Veyra first.
+
 .PARAMETER Clean
     Delete this script's build state (markers, Qt, vcpkg tree, libdovi, build
     folder, portable folder) and start over. The FFmpeg binary cache in
@@ -50,6 +55,7 @@
 param(
     [string]$DepsRoot = 'C:\veyra-deps',
     [string]$OriginalVeyraDir,
+    [switch]$ImportOriginalSettings,
     [switch]$Clean,
     [switch]$RunTests,
     [switch]$Yes,
@@ -157,6 +163,36 @@ function Remove-IfExists([string]$Path) {
     if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Recurse -Force }
 }
 
+# The portable folder is recreated on every build. Settings the user made in it
+# (runtime_local\user-data-*) are moved aside first and put back afterwards.
+$SettingsKeep = Join-Path $OutDir 'user-data-keep'
+function Save-StageUserData {
+    $src = Join-Path $Stage 'runtime_local'
+    if (-not (Test-Path -LiteralPath $src)) { return }
+    $dirs = @(Get-ChildItem -LiteralPath $src -Directory -Filter 'user-data-*' -ErrorAction SilentlyContinue)
+    if ($dirs.Count -eq 0) { return }
+    New-Item -ItemType Directory -Force -Path $SettingsKeep | Out-Null
+    foreach ($d in $dirs) {
+        $dst = Join-Path $SettingsKeep $d.Name
+        if (Test-Path -LiteralPath $dst) { Move-Item -LiteralPath $dst -Destination "$dst.$(Get-Date -Format 'yyyyMMdd-HHmmss').bak" }
+        Move-Item -LiteralPath $d.FullName -Destination $dst
+    }
+    Say "  Kept your Veyra settings from the old portable folder in $SettingsKeep" DarkGray
+}
+function Restore-StageUserData {
+    if (-not (Test-Path -LiteralPath $SettingsKeep)) { return }
+    $dirs = @(Get-ChildItem -LiteralPath $SettingsKeep -Directory -Filter 'user-data-*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch '\.bak$' })
+    if ($dirs.Count -eq 0) { return }
+    $dstRoot = Join-Path $Stage 'runtime_local'
+    New-Item -ItemType Directory -Force -Path $dstRoot | Out-Null
+    foreach ($d in $dirs) {
+        $dst = Join-Path $dstRoot $d.Name
+        if (Test-Path -LiteralPath $dst) { continue }
+        Move-Item -LiteralPath $d.FullName -Destination $dst
+        Say "  Restored your Veyra settings ($($d.Name))." DarkGray
+    }
+}
+
 # ---------------------------------------------------------------------------
 # Failure handler: which step, where the log is, and a likely fix.
 # ---------------------------------------------------------------------------
@@ -209,6 +245,7 @@ $QtRoot    = Join-Path $QtOut "$QtVersion\msvc2022_64"
 
 if ($Clean) {
     Say "Cleaning previous build state under $DepsRoot and $Stage ..." Yellow
+    Save-StageUserData
     foreach ($p in $MarkerDir, $VcpkgRoot, $Overlay, $DoviRoot, $CudaHdr, $SdkSrc, $QtOut, $PyVenv, $BuildDir,
                    $SdkManifest, $VcpkgList, $Stage, (Join-Path $RepoRoot 'third_party_local')) {
         Remove-IfExists $p
@@ -687,8 +724,10 @@ if ($RunTests) {
 # Step 9: portable folder (= "Stage portable package", minus zip/attestation)
 # ===========================================================================
 Start-Step 9 'Packaging the portable Veyra folder' "Close any running Veyra from $Stage (files in use cannot be replaced), then run again."
+Save-StageUserData
 Remove-IfExists $Stage
 New-Item -ItemType Directory -Force -Path $Stage, "$Stage\qml", "$Stage\licenses" | Out-Null
+Restore-StageUserData
 Copy-Item -LiteralPath (Join-Path $BuildDir 'veyra_qml_ui.exe') -Destination $Stage
 Copy-Item -LiteralPath (Join-Path $BuildDir 'qml\Veyra') -Destination "$Stage\qml\Veyra" -Recurse
 $shaderRoot = (Resolve-Path -LiteralPath (Join-Path $BuildDir 'shaders')).Path
@@ -787,6 +826,20 @@ if ($OriginalVeyraDir) {
     }
 }
 
+if ($ImportOriginalSettings) {
+    if (-not $OriginalVeyraDir) {
+        Say '  -ImportOriginalSettings needs -OriginalVeyraDir; skipping the settings import.' Yellow
+    } else {
+        try {
+            Say '  Importing saved presets and settings from the original Veyra ...'
+            & (Join-Path $PSScriptRoot 'import-original-settings.ps1') -OriginalVeyraDir $OriginalVeyraDir -ForkDir $Stage
+        } catch {
+            Say "  Settings import skipped: $($_.Exception.Message)" Yellow
+            Say '  Close Veyra and run .\Import-Original-Settings.cmd to retry; the build itself is fine.' Yellow
+        }
+    }
+}
+
 @"
 CodyKoInABox's Veyra - local build made with Build-Veyra.cmd on $(Get-Date -Format 'yyyy-MM-dd HH:mm').
 Not an official Veyra release.
@@ -813,7 +866,7 @@ Say ' Veyra is built!' Green
 Say "   Folder : $Stage  ($sizeMb MB)" Green
 Say "   Start  : double-click veyra_qml_ui.exe in that folder" Green
 Say '   The folder is portable: copy it anywhere you like.' Green
-Say '   (It is recreated on every build, so keep your own files elsewhere.)' Green
+Say '   (It is recreated on every build; your Veyra settings are kept and put back.)' Green
 if (-not $OriginalVeyraDir) {
     Say ''
     Say ' DLSS, XeSS and RIFE need NVIDIA/Intel files that cannot be shipped here.' Yellow

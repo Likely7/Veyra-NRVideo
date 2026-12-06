@@ -76,6 +76,8 @@ If a step fails, the window says which step, the likely fix, and where the log i
 
 DLSS, XeSS and RIFE need proprietary files that this repository cannot ship. To copy them from your official Veyra install, run `Build-Veyra.cmd -OriginalVeyraDir "C:\path\to\Veyra"`.
 
+To bring your saved presets and settings from the official Veyra into this build, close both apps and run `Import-Original-Settings.cmd` (or add `-ImportOriginalSettings` to the build command). It copies them to `out\Veyra-portable\runtime_local\user-data-2.0.0`, backs up whatever the fork already had to `out\settings-backup`, and never changes the original. Add `-DryRun` to preview, or `-PresetsOnly` to copy only the saved presets. Settings are kept when you rebuild. A single preset can also be moved by hand: **Manage presets → Export** in the original, then **Import** in this build (`.vpreset` file).
+
 **No build at all:** open [Actions → Windows build](https://github.com/CodyKoInABox/Veyra-CodyKoInABox/actions/workflows/windows-build.yml?query=branch%3Amain), click the newest green run on `main`, and download the **veyra-windows-ci-no-gpu-runtimes** artifact at the bottom of the page. Unzip it and run `veyra_qml_ui.exe`.
 
 ### Manual build
