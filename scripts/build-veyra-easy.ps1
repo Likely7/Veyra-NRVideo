@@ -594,6 +594,14 @@ if (Test-Path -LiteralPath $cache) {
         Say "  Build folder was configured with another Windows SDK; starting a fresh one." Yellow
         Remove-IfExists $BuildDir
     }
+    elseif (Test-Path -LiteralPath $cache) {
+        # A Visual Studio update removes the old MSVC folder; CMake then fails at once.
+        $cxx = [regex]::Match((Get-Content -LiteralPath $cache -Raw), '(?m)^CMAKE_CXX_COMPILER:[A-Z]+=(.+)$').Groups[1].Value.Trim()
+        if ($cxx -and -not (Test-Path -LiteralPath $cxx)) {
+            Say "  Build folder was configured with a compiler that is no longer installed; starting a fresh one." Yellow
+            Remove-IfExists $BuildDir
+        }
+    }
 }
 $fwd = { param($p) ($p -replace '\\', '/') }
 $configureArgs = @(
@@ -620,7 +628,8 @@ if ($msvcVer -lt [version]'14.44') {
 } else {
     $configureArgs += '-DVEYRA_ENABLE_LTO=ON'
 }
-Invoke-Logged -FilePath 'cmake' -ArgumentList $configureArgs -WorkingDirectory $RepoRoot -Quiet
+# Not -Quiet: a configure error must be visible in the window, not only in the log.
+Invoke-Logged -FilePath 'cmake' -ArgumentList $configureArgs -WorkingDirectory $RepoRoot
 Say '  Configured. Compiling (progress is written to the log) ...'
 Invoke-Logged -FilePath 'cmake' -ArgumentList @('--build', $BuildDir, '--parallel', '--target', 'veyra_qml_ui')
 $shaders = & ninja -C $BuildDir -t targets all | ForEach-Object { ($_ -split ':')[0] } | Where-Object { $_ -match '^veyra_shader_' } | Sort-Object -Unique
