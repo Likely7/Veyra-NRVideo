@@ -37,8 +37,8 @@ Item {
                 const backend=find("list-sr-backend"),tiers=find("list-sr-quality")
                 check(backend!==null&&tiers!==null,"list SR algorithm and tier controls exist")
                 check(ids(backend.options)==="0,rtx,rtx-hb,rtx-st,5","algorithms: DLSS, three RTX Video SR families, FSR ("+ids(backend.options)+")")
-                check(backend.value===backend.options[1].label&&tiers.current==="4"&&labels(tiers.options)==="低中高超高","standard family at ultra with four named tiers")
-                check(find("list-sr").summary.indexOf(backend.options[1].label)>=0&&find("list-sr").summary.indexOf(" · 超高")>=0,
+                check(backend.value===backend.options[1].label&&tiers.current==="4"&&labels(tiers.options)==="low medium high super high","standard family at ultra with four named tiers")
+                check(find("list-sr").summary.indexOf(backend.options[1].label)>=0&&find("list-sr").summary.indexOf(" · Super high")>=0,
                       "card summary names the family and tier: "+find("list-sr").summary)
                 backend.picked("rtx-hb");next(2);return
             }
@@ -55,7 +55,7 @@ Item {
             if(step===4){
                 if(!settled())return
                 const tiers=find("list-sr-quality")
-                check(veyra.videoSrQuality===21&&labels(tiers.options)==="中超高"&&tiers.current==="2"&&veyra.srActive,"streaming offers medium and ultra, keeps medium and runs")
+                check(veyra.videoSrQuality===21&&labels(tiers.options)==="Medium to Super High"&&tiers.current==="2"&&veyra.srActive,"streaming offers medium and ultra, keeps medium and runs")
                 find("list-dual-sr-toggle").toggled(true);next(5);return
             }
             if(step===5){
@@ -71,7 +71,7 @@ Item {
                 // The second pass starts at the medium default (2.1.3, 2026-11-06), so high bitrate is 17.
                 check(veyra.videoSrQuality===21&&veyra.dualSrQuality===17,"the second family changes only the second pass ("+veyra.dualSrQuality+")")
                 check(veyra.srActive&&veyra.srStageSummary==="1280x720 → 3840x2160 → 1920x1080 → 3840x2160","streaming + high bitrate double SR runs")
-                check(find("list-sr").summary.indexOf("中 / 高码率 中")>=0,"card summary shows both passes: "+find("list-sr").summary)
+                check(find("list-sr").summary.indexOf("Medium/High Bitrate Medium")>=0,"card summary shows both passes: "+find("list-sr").summary)
                 test.saved=false
                 if(test.shot.length>0)test.parent.parent.grabToImage(r=>{r.saveToFile(test.shot);test.saved=true})
                 else test.saved=true
@@ -97,20 +97,20 @@ Item {
                 check(veyra.dualSrQuality===0&&veyra.videoSrQuality===2&&veyra.srActive&&
                       veyra.srStageSummary==="1280x720 → 3840x2160 → 1920x1080 → 3840x2160","standard base with a DLSS SR second pass runs: "+veyra.srStageSummary)
                 check(!find("list-dual-sr-quality").visible&&find("list-dlss-sr-model").visible,"a DLSS SR second pass hides the tiers and shows the DLSS model")
-                check(find("list-sr").summary.indexOf("中 / DLSS SR")>=0,"card summary names the DLSS SR second pass: "+find("list-sr").summary)
+                check(find("list-sr").summary.indexOf("Medium / DLSS SR")>=0,"card summary names the DLSS SR second pass: "+find("list-sr").summary)
                 find("list-sr-backend").picked("0");next(11);return
             }
             if(step===11){
                 if(!settled())return
                 check(veyra.videoSrQuality===0&&veyra.dualSrEnabled&&veyra.dualSrQuality===0&&veyra.srActive,"DLSS SR -> DLSS SR runs")
-                check(find("list-sr").summary.indexOf("第二次 DLSS SR")>=0,"card summary without a base tier: "+find("list-sr").summary)
+                check(find("list-sr").summary.indexOf("Second DLSS SR")>=0,"card summary without a base tier: "+find("list-sr").summary)
                 find("list-dual-sr-algorithm").picked("5");next(12);return
             }
             if(step===12){
                 if(!settled())return
                 check(veyra.videoSrQuality===0&&veyra.dualSrQuality===5&&veyra.srActive&&
                       veyra.srStageSummary==="1280x720 → 3840x2160 → 1920x1080 → 3840x2160","DLSS SR -> FSR runs: "+veyra.srStageSummary)
-                check(!find("list-dual-sr-quality").visible&&find("list-sr").summary.indexOf("第二次 FSR")>=0,"FSR second pass: no tiers, card "+find("list-sr").summary)
+                check(!find("list-dual-sr-quality").visible&&find("list-sr").summary.indexOf("Second FSR")>=0,"FSR second pass: no tiers, card "+find("list-sr").summary)
                 veyra.logUi("sr-stage-test","SR_STAGE_UI_PASS");console.log("SR_STAGE_UI_PASS");Qt.quit()
             }
         }catch(e){veyra.logUi("sr-stage-test","SR_STAGE_UI_FAIL "+e.message);console.log("SR_STAGE_UI_FAIL "+e.message);Qt.quit()}}

@@ -21,7 +21,7 @@ assert not APP.exists();OUT.mkdir(parents=True,exist_ok=True);VERIFY.mkdir(paren
 shutil.copytree(PACKAGE,APP,copy_function=shutil.copy2)
 shutil.copy2(BASE/'build'/TASK/'veyra_qml_ui.exe',APP/'veyra_qml_ui.exe')
 notes=ROOT/'docs/VFG_NEXT_REPORT_2026-10-07.md';assert notes.is_file()
-assert '状态：本机VFG定向验收通过' in notes.read_text(encoding='utf8')
+assert 'Status: Local VFG orientation acceptance passed' in notes.read_text(encoding='utf8')
 shutil.copy2(notes,APP/'VFG-NEXT-NOTES.zh-CN.md')
 source=OUT/'Veyra-2.0.6-VFG-next-source.zip';assert not source.exists()
 subprocess.run(['git','archive','--format=zip','--prefix=Veyra-vfg-next/','--output='+str(source),head],cwd=ROOT,check=True,timeout=90)

@@ -3,8 +3,8 @@
 The task build runs in a hard-linked copy of the 2.1.0 NVIDIA runtime base with this
 tree's QML/i18n, on a private profile seeded read-only from the user's own
 user-data (capture device/format/audio and effect chain); screenshots go to the
-task folder. capture-review.qml drives it: 60 s steady state, the 信号 card and
-刷新显示器状态, then anti-aliasing screenshots on a paused game.
+task folder. capture-review.qml drives it: 60 s steady state, the signal card and
+Refresh monitor status, then anti-aliasing screenshots on a paused game.
 The user's own player must be closed first (the capture card is exclusive).
 usage: py -3.11 -X utf8 -B -I scripts/acceptance/capture-review.py
 """

@@ -63,7 +63,7 @@ try {
   foreach($field in @(1,2,3,11)){[RpUi]::SetWindowText([RpUi]::GetDlgItem($panel,$field),'')|Out-Null}
   [RpUi]::PostMessage($panel,0x111,[IntPtr]6,[IntPtr]::Zero)|Out-Null
   Start-Sleep -Milliseconds 150
-  if(-not [RpUi]::Text([RpUi]::GetDlgItem($panel,13)).Contains('8 位配对码')){throw 'Pairing validation feedback missing'}
+  if(-not [RpUi]::Text([RpUi]::GetDlgItem($panel,13)).Contains('8-digit pairing code')){throw 'Pairing validation feedback missing'}
   if($round -eq 0){
    $rect=New-Object RpUi+Rect;[RpUi]::GetWindowRect($panel,[ref]$rect)|Out-Null
    $bitmap=New-Object Drawing.Bitmap(($rect.right-$rect.left),($rect.bottom-$rect.top))
@@ -105,9 +105,9 @@ try {
   $bitmap.Save((Join-Path $OutputDirectory ($view+'.png')));$graphics.Dispose();$bitmap.Dispose()
  }
  for($cycle=0;$cycle -lt 20;$cycle++){
-  $fullscreen=[RpUi]::GetDlgCtrlID([RpUi]::Button($main,'全屏 F11'))
-  if($fullscreen -eq 0){$fullscreen=[RpUi]::GetDlgCtrlID([RpUi]::Button($main,'全屏'))}
-  if($fullscreen -eq 0){$fullscreen=[RpUi]::GetDlgCtrlID([RpUi]::Button($main,'退出全屏'))}
+  $fullscreen=[RpUi]::GetDlgCtrlID([RpUi]::Button($main,'Full screen F11'))
+  if($fullscreen -eq 0){$fullscreen=[RpUi]::GetDlgCtrlID([RpUi]::Button($main,'full screen'))}
+  if($fullscreen -eq 0){$fullscreen=[RpUi]::GetDlgCtrlID([RpUi]::Button($main,'Exit full screen'))}
   if($fullscreen -eq 0){throw 'Fullscreen button not found'}
   [RpUi]::PostMessage($main,0x111,[IntPtr]$fullscreen,[IntPtr]::Zero)|Out-Null
   Start-Sleep -Milliseconds 50

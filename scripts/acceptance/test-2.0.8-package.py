@@ -27,7 +27,7 @@ DEPSOURCE=B/'releases/release-2.0.6-20261007/Veyra-2.0.6-dependency-source.zip'
 DEPSHA='4eccde6343d66e0511b641aaacc12b999e424738a383fcce268d762abb3dceb9'
 SOURCE=OUT/('Veyra-'+LABEL+'-source.zip')
 DONORS={'NVIDIA':Path(args.nvidia_donor),'AMD':Path(args.amd_donor)}
-# DLSS 性能模式 runtime (AGENTS.md: user-approved 2026-10-14; formal-package approval 2026-10-15).
+# DLSS performance mode runtime (AGENTS.md: user-approved 2026-10-14; formal-package approval 2026-10-15).
 # NVIDIA package only; copied after an identity check, never linked into the staging store.
 LITE_DIR=B/'releases/runtime-staging/dlssg-lite-310.9.16'
 LITE_ROW=json.loads((LITE_DIR/'runtime-lock-row.json').read_text('utf8'))
@@ -129,22 +129,22 @@ def refresh(flavor):
     write(app/'GPU-PACKAGE.txt',f'Veyra {LABEL} / {flavor}\nLocal test build. Extract the entire package to a new directory and run veyra_qml_ui.exe. Unsupported features remain disabled. No drivers or SDK development files are bundled.\n'.encode('utf8'))
     notes=f'''# Veyra {LABEL} · {flavor}
 
-完整解压到新目录，运行 veyra_qml_ui.exe，不要只替换旧包里的 EXE。这是本地测试版，还没有发布 GitHub 正式版。
+Completely unzip to the new directory and run veyra_qml_ui.exe. Do not just replace the EXE in the old package. This is a local beta version and has not yet been released to GitHub.
 
-本版修复（请优先测试）：
-- 抖音直播伴侣：直播伴侣运行时，GPU 优先级从“实时”暂时降为“高”，退出后自动恢复；启动时检测到它，界面改用软件绘制（和小飞机、NVIDIA 信息浮窗、游戏加加相同）。请开着直播伴侣用采集卡 + NR 测试；如果仍然卡死，日志会记下同时运行的软件和注入模块。
-- 圆刚 GC550 等采集卡勾选音频监听后无画面、反复“采集信号中断/重新连接”（GitHub #38）：音频来自采集卡自身时不再强制系统时钟；仍然只有声音没画面时，下一次重连自动换另一种时钟方式。
-- 拖动 NR、RTX Video HDR、调色、保护区域、HDR 曲线等滑块改为局部更新，减少界面卡顿；移动节点的结构性重建仍有成本。
-- 窗口捕获连续改尺寸时保留旧尺寸画面，稳定约 0.3 秒后再重建；最终切换仍有一次初始化耗时。
-- 开关点过一次后不再跟丢设置，例如应用预设或在另一页修改同一设置（GitHub #29）。
-- 日志不再无限增长：超过 16 MB 时，启动时把旧内容移到 veyra-qml.old.log；单次运行超过 64 MB 时轮换一次。
+Fixes in this version (please test first):
+- Douyin Live Companion: When the Live Companion is running, the GPU priority is temporarily reduced from "real-time" to "high" and automatically recovers after exiting; it is detected when it is started, and the interface is switched to software drawing (the same as the small airplane, NVIDIA information floating window, and Game Plus). Please turn on the live broadcast companion and use capture card + NR to test; if it is still stuck, the log will record the software and injection modules running at the same time.
+- Capture cards such as AVerMedia GC550 have no picture after checking audio monitoring and repeatedly "capture signal interruption/reconnection" (GitHub #38): when the audio comes from the capture card itself, the system clock is no longer forced; when there is still only sound but no picture, the next time the card is reconnected, it will automatically change to another clock mode.
+- Drag the NR, RTX Video HDR, color correction, protection area, HDR curve and other sliders to change to local updates to reduce interface stutter; there is still a cost for structural reconstruction of mobile nodes.
+- When the window capture is continuously resized, the old size image is retained and is rebuilt after stabilizing for about 0.3 seconds; the final switch still takes an initialization time.
+- Settings are no longer lost after clicking the switch once, such as applying a preset or modifying the same setting on another page (GitHub #29).
+- The log no longer grows infinitely: when it exceeds 16 MB, the old content is moved to veyra-qml.old.log at startup; it is rotated once when it exceeds 64 MB in a single run.
 
-本版合入：DLSS 帧生成性能模式（RTX 50，运行库 310.9.16 在 runtime/experimental/dlssg-lite，默认关闭）；设置里“同时用这块显卡运算”（双卡）；全屏 Home 呼出专业/节点面板；屏幕捕获“游戏模式”；PS5 手柄控制（画面走采集卡）；显示同步“自动”低延迟、补帧帧率提示、可变刷新开关；启动检查更新；竖屏旋转、节点模式画面遮挡、BMD 输入记忆；采集格式过多导致的卡死；GPU 重置后图标消失与自动重连；帧率菜单只列常用帧率（可勾选显示全部）；原尺寸 RTX Video SR 只处理压缩视频。
+This version incorporates: DLSS frame generation performance mode (RTX 50, runtime 310.9.16 in runtime/experimental/dlssg-lite, off by default); "Use this graphics card for computing at the same time" in settings (dual cards); full-screen Home to call out the professional/node panel; screen capture "game mode"; PS5 controller control (screen capture card); display synchronization "automatic" low latency, frame generation Frame rate prompts, variable refresh switch; startup check for updates; vertical screen rotation, node mode screen occlusion, BMD input memory; stuck caused by too many capture formats; icon disappears and automatic reconnection after GPU reset; frame rate menu only lists commonly used frame rates (you can check to show all); original size RTX Video SR only handles compressed video.
 
-本次构建与回归见 {VALIDATION}。AMD 包只做了内容与启动检查，不代表 AMD 实卡增强验证。VFG 合成校验有一次间歇失败，独立完整复测通过，原因未定，不能据此声称已经修复；本地测试包保留这项限制。
+See {VALIDATION} for this build and regression. The AMD package only performs content and startup checks, and does not represent enhanced verification of AMD real cards. The VFG synthetic check failed intermittently, but the independent complete retest passed. The reason is undetermined and cannot be claimed to have been repaired; the local test package retains this restriction.
 
-对应源码在上一级目录 Veyra-{LABEL}-source.zip；依赖源码 Veyra-2.0.6-dependency-source.zip 和字幕 FFmpeg 源码 FFmpeg-9.0.1-slices256-dav1d-zlib-source.zip 不变。构建方法见 docs/BUILD_2.0.8_TEST.md。
-运行库清单记录原版和社区版的身份；社区版 HashMismatch/NotSigned 按实际记录，不锁定用户自行替换的兼容 DLL。运行库、SDK、模型和私有素材没有混入应用源码。
+The corresponding source code is in the upper-level directory Veyra-{LABEL}-source.zip; the dependency source code Veyra-2.0.6-dependency-source.zip and the subtitle FFmpeg source code FFmpeg-9.0.1-slices256-dav1d-zlib-source.zip remain unchanged. For the build method, see docs/BUILD_2.0.8_TEST.md.
+The runtime library manifest records the identity of the original version and the community version; the community version HashMismatch/NotSigned is recorded based on actual conditions and does not lock compatible DLLs that users can replace themselves. Runtime libraries, SDKs, models, and private assets are not mixed into the application source code.
 '''
     write(app/'README-TEST.zh-CN.md',notes.encode('utf8'))
 def manifest(flavor,source=False):
@@ -226,7 +226,7 @@ def cold():
             env.update(PATH=str(win/'System32')+';'+str(win),TEMP=str(tmp),TMP=str(tmp),CUDA_CACHE_PATH=str(tmp/'cuda'),QML_DISABLE_DISK_CACHE='1',QT_FORCE_STDERR_LOGGING='1',VEYRA_LOG_FILE=str(logs/'engine.log'))
             if mode=='software':env['QT_QUICK_BACKEND']='software'
             else:env['VEYRA_UI_RHI']='d3d12'
-            command=[str(app/'veyra_qml_ui.exe'),'--data-dir',str(profile),'--page','pro','--size','1280x900','--exit-after','14000','E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4']
+            command=[str(app/'veyra_qml_ui.exe'),'--data-dir',str(profile),'--page','pro','--size','1280x900','--exit-after','14000','E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4']
             if mode=='software':command.insert(1,'--obs-game-capture')
             start=time.monotonic()
             with (logs/'console.log').open('wb') as f:run=subprocess.run(command,cwd=app,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=50)

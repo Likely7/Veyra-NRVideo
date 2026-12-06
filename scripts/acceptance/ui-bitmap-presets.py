@@ -131,7 +131,7 @@ try:
     result['timedClear'] = True
     close(main)
 
-    name = 'UI-验收命名-' + str(time.time_ns())
+    name = 'UI-acceptance naming-' + str(time.time_ns())
     for stage in ['save', 'reload']:
         main = launch('preset-'+stage, ['--colour-page'])
         body = wait(lambda: find('VeyraInspectorBody', main))

@@ -67,7 +67,7 @@ Item {
                 test.phase=2
             } else if(test.phase===2) {
                 if(!test.captured)return
-                test.savedDialog.actionTriggered("保存预设")
+                test.savedDialog.actionTriggered("save preset")
                 const row=test.preset("204 shared flow")
                 test.require(row.contents===16&&!row.nodeMode,"dialog saved incorrect mask or kind")
                 test.require(veyra.exportPreset(row.index,test.evidence+"/shared-flow.v10"),"preset export")

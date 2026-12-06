@@ -38,7 +38,7 @@
                 const later = veyra.exportEtaSeconds
                 veyra.logUi("uitest", "UITEST_NOTE paused 6s later eta=" + later.toFixed(1) + " paused=" + veyra.exportPaused)
                 if (Math.abs(later - etaPaused) > 1.0) fail("eta moved while paused " + etaPaused.toFixed(1) + " -> " + later.toFixed(1))
-                if (eta().indexOf("已暂停") < 0) fail("paused text missing: " + eta())
+                if (eta().indexOf("Suspended") < 0) fail("paused text missing: " + eta())
                 veyra.pauseExport(false)
             }
             if (ticks === 28) { veyra.logUi("uitest", "UITEST_NOTE resumed eta=" + veyra.exportEtaSeconds.toFixed(1) + " text=" + eta()); veyra.cancelExport() }

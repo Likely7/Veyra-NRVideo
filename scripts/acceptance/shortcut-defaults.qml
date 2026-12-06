@@ -11,7 +11,7 @@ Item {
             const keys = veyra.shortcuts
             let ok = true
             for (const id in test.expect) ok = ok && keys[id] === test.expect[id]
-            // The settings page shows every row, an unbound one as 未设置.
+            // The settings page shows every row, an unbound one as unset.
             const rows = []
             const walk = item => { if (item.objectName && item.objectName.startsWith("key-")) rows.push(item.objectName); for (const c of item.children) walk(c) }
             walk(test.parent.parent)   // the Loader's parent: the window's content item

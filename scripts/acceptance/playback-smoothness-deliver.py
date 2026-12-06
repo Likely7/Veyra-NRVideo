@@ -42,28 +42,28 @@ docs=('PLAYBACK_SMOOTHNESS_PLAN_2026-10-04.md','SUBTITLE_ENGINE_2026-09-16.md',
       'RTSS_RESTART_LOOP_PLAN_2026-10-04.md','RTSS_COMPAT_2026-10-03.md')
 for name in docs:
     dst=APP/'docs'/name;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(ROOT/'docs'/name,dst)
-(APP/'本地修复说明.md').write_text('''# Veyra 2.0.3-smoothfix 本地测试包（NVIDIA）
+(APP/'Local repair instructions.md').write_text('''# Veyra 2.0.3-smoothfix local test package (NVIDIA)
 
-运行本目录的 veyra_qml_ui.exe，基础依赖与已审计运行组件齐全。
+Run veyra_qml_ui.exe in this directory. The basic dependencies and audited running components are complete.
 
-- 自定义文件播放速度 0.25～4.00 倍，支持两位小数，保持原有音调。
-- 修复内嵌字幕正文逗号被吃掉、两行/三行字幕缺失及 VTT 的 CRLF。
-- 能力查询不再随播放快照反复访问磁盘/重建菜单，保留替换组件发现与灰色入口。
-- 专业模式只在顶部保留输入信息，输出分辨率放在旁边；窄窗口进度与按钮分行。
-- 修复倍速菜单裁剪/提示覆盖；自定义窗口可接受键盘输入。
-- 最大化窗口退出全屏后恢复最大化，普通窗口恢复原尺寸。
-- 包含此前本地 RTSS 误报与兼容重启循环修复。
+- Customized file playback speed is 0.25~4.00 times, supports two decimal places, and maintains the original tone.
+- Fixed commas being eaten in the text of inline subtitles, missing two/three lines of subtitles, and CRLF of VTT.
+- Capability queries no longer access the Disk/Rebuild menu repeatedly while playing snapshots, retaining replacement component discovery and gray entries.
+- Professional mode only keeps input information at the top and output resolution next to it; narrow window progress and buttons are separated.
+- Fixed double-speed menu cropping/prompt overlay; custom window accepts keyboard input.
+- Restore the maximized window after exiting full screen, and restore the normal window to its original size.
+- Contains fixes for previous local RTSS false positives and compatible restart loops.
 
-RTX5070 / 616.56 短测：音频18组、字幕30个作者cue、硬件能力56组，
-真实Qt播放/自定义倍速/字幕/菜单/720–1600宽度/全屏恢复均通过。
-软件UI后台DLSS6X提交约180fps、UI计时采样中位16ms；VFG4X提交中位约115fps。
-这些是软件提交/计时指标，不能当作屏幕实际刷新率或端到端延迟。
-用户报告的严重后台掉帧尚未复现，未找到根因；显示ETW采集被本机权限拒绝。
-新增焦点/吞吐/系统进程节流日志可辅助进一步定位。未新增AMD实卡验收。
+RTX5070 / 616.56 short test: 18 sets of audio, 30 author cues of subtitles, 56 sets of hardware capabilities,
+Real Qt playback/customized double speed/subtitles/menu/720–1600 width/full screen recovery all passed.
+The software UI background DLSS6X submits about 180fps, and the UI timing sampling median is 16ms; the VFG4X submits a median of about 115fps.
+These are software submission/timing metrics and should not be taken as actual screen refresh rates or end-to-end latency.
+The severe background frame drops reported by users have not reappeared and the root cause has not been found; it shows that ETW capture is denied by the local machine.
+Added focus/throughput/system process throttling logs to assist further positioning. AMD real card acceptance has not been added.
 
-此包未合入 main，未上传/替换 GitHub 2.0.3；与原正式包分开保存。
-运行库字节、许可证与GPU分包规则保持；不包含AMD NR、SDK、测试媒体、个人配置或日志。
-源码ZIP在上级目录，原依赖源码沿用已发布2.0.3资产。完整证据在本机logs任务目录。
+This package has not been merged into main and has not been uploaded/replaced with GitHub 2.0.3; it is saved separately from the original official package.
+Runtime bytes, licenses and GPU subcontracting rules remain; does not include AMD NR, SDK, test media, personal configurations or logs.
+The source code ZIP is in the upper-level directory, and the original dependent source code continues to use the released 2.0.3 assets. Complete evidence is in the local logs task directory.
 ''',encoding='utf8')
 names=vendor.check_vendor(APP,'NVIDIA')
 for name in names:

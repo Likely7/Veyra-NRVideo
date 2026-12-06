@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[2];BASE=Path('E:/项目/Veyra');TASK='stab
 PACKAGES={'203':BASE/'releases/release-2.0.3-20261004/Veyra-2.0.3-NVIDIA-win64-portable',
  '204':BASE/'releases/publish-2.0.4-20261006/packages/Veyra-2.0.4-NVIDIA-win64-portable',
  'fix2':BASE/'test-packages'/TASK/'Veyra-2.0.4-fix2-NVIDIA-win64-portable'}
-MEDIA=Path('E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4') if '--gta' in sys.argv else BASE/'tests/perf-matrix/media/M2.mkv'
+MEDIA=Path('E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4') if '--gta' in sys.argv else BASE/'tests/perf-matrix/media/M2.mkv'
 def sha(f):
  with Path(f).open('rb') as s:return hashlib.file_digest(s,'sha256').hexdigest()
 def copy(src,dst):

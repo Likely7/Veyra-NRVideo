@@ -140,7 +140,7 @@ timer = r'''
             }
             if(root.playlistTestStep===3) {
                 const badge=root.playlistTestFind(playlistWindow.contentItem,"playlist-state-2")
-                if(!root.playlistTestCheck(p.currentIndex===2 && badge && badge.text===(MODE==="english"?"Paused":"已暂停"),"reorder keeps actual paused file marker"))return
+                if(!root.playlistTestCheck(p.currentIndex===2 && badge && badge.text===(MODE==="english"?"Paused":"Paused"),"reorder keeps actual paused file marker"))return
                 p.remove(0)
                 if(!root.playlistTestCheck(p.currentIndex===1 && veyra.sourceName==="Movie1.mkv","removing another row keeps playback"))return
                 p.remove(1)
@@ -151,7 +151,7 @@ timer = r'''
                 if(!veyra.running || veyra.paused || veyra.openingSource)return
                 if(!root.playlistTestCheck(veyra.sourceName==="Movie10.mkv" && p.currentIndex===0,"playlist selection opens the chosen real video"))return
                 const badge=root.playlistTestFind(playlistWindow.contentItem,"playlist-state-0")
-                if(!root.playlistTestCheck(badge && badge.text===(MODE==="english"?"Playing":"正在播放"),"playing marker follows confirmed engine state"))return
+                if(!root.playlistTestCheck(badge && badge.text===(MODE==="english"?"Playing":"Playing"),"playing marker follows confirmed engine state"))return
                 playlistWindow.width=620; playlistWindow.height=480; playlistWindow.hide(); playlistWindow.open()
                 if(!root.playlistTestCheck(playlistWindow.width===620 && playlistWindow.height===480,"playlist reopen preserves resized geometry"))return
                 p.autoAdvance=true; veyra.stopPlayback(); root.playlistTestAt=root.playlistTestTicks

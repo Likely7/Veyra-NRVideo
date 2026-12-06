@@ -1,49 +1,49 @@
-// Page: 专业 · 节点视图 — video on top, Blender-style node canvas below.
+// Page: Professional · Node View - video on top, Blender-style node canvas below.
 // Every node carries all its parameters inline. Nodes can float unconnected; drag one onto a link to insert it,
-// shake it / press 断开 to pull it out. Single chain: Input → … → Output, 补帧 must be last.
+// shake it / press disconnect to pull it out. Single chain: Input → ... → Output, frame generation must be last.
 (function () {
   const { h, I, R, scene, seg, sw, clamp, PAGES } = window.VY;
 
   PAGES.node = app => {
     const st = app.st;
-    const el = h(`<section class="nodeview" aria-label="专业模式节点视图">
+    const el = h(`<section class="nodeview" aria-label="Professional mode node view">
       <div class="nv-top" data-in>
         <div class="video"></div>
-        <div class="nv-bar"><button class="btn" data-srcbtn>${I('video')}<span>采集卡 · Elgato 4K60 Pro MK.2</span>${I('down')}</button>
+        <div class="nv-bar"><button class="btn" data-srcbtn>${I('video')}<span>capture card · Elgato 4K60 Pro MK.2</span>${I('down')}</button>
           <div class="nv-stats">
-            <span><small>输入</small><b>1920×1080 · 60.00</b></span>
-            <span><small>输出</small><b>3840×2160 · HDR10</b></span>
-            <span class="hi"><small>显示</small><b data-disp>119.6</b><em>fps</em></span>
-            <span><small>提交</small><b>119.8</b><em>fps</em></span>
-            <span><small>排队</small><b>1.2 帧</b></span>
-            <span><small>链路耗时</small><b data-total></b><em>/ 16.7 ms</em></span>
+            <span><small>Input</small><b>1920×1080 · 60.00</b></span>
+            <span><small>output</small><b>3840×2160 · HDR10</b></span>
+            <span class="hi"><small>show</small><b data-disp>119.6</b><em>fps</em></span>
+            <span><small>submit</small><b>119.8</b><em>fps</em></span>
+            <span><small>queue</small><b>1.2 frames</b></span>
+            <span><small>Link time consumption</small><b data-total></b><em>/ 16.7 ms</em></span>
           </div>
           <span class="sp"></span><div class="viewtog"></div><button class="btn" data-npreset>${I('nodes')}<span data-npv></span>${I('down')}</button></div>
       </div>
-      <div class="split" title="拖动调整上下比例"></div>
-      <div class="canvas" data-in style="--d:1" tabindex="0" aria-label="节点画布">
+      <div class="split" title="Drag to adjust the upper and lower proportions"></div>
+      <div class="canvas" data-in style="--d:1" tabindex="0" aria-label="node canvas">
         <div class="cw"><svg class="links"></svg></div>
-        <span class="canvas-tip">右键添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 滚轮缩放 · 拖空白平移</span>
+        <span class="canvas-tip">Right-click to add · Drag to the connection line to insert · Drag further (more than one step up and down) or hold down Alt and release to disconnect · Use the scroll wheel to zoom · Drag the blank space to pan</span>
         <div class="canvas-toast" role="status"></div>
-        <div class="timing" aria-label="链路耗时分布"><div class="tbar"></div></div>
+        <div class="timing" aria-label="Link time consumption distribution"><div class="tbar"></div></div>
         <div class="canvas-tools">
-          <button class="btn ghost icon" data-fit title="适配视图">${I('fit')}</button>
-          <button class="btn ghost icon" data-auto title="自动排列">${I('magnet')}</button>
+          <button class="btn ghost icon" data-fit title="Adapt view">${I('fit')}</button>
+          <button class="btn ghost icon" data-auto title="automatic arrangement">${I('magnet')}</button>
           <span class="dock-sep"></span>
-          <button class="btn ghost" data-add>${I('plus')}添加节点</button>
+          <button class="btn ghost" data-add>${I('plus')}Add node</button>
           <span class="dock-sep"></span><span class="chainv" data-chainv></span>
         </div>
-        <div class="ctxmenu" role="menu"><input id="node-search-${st.uid}" class="field" placeholder="搜索节点…" autocomplete="off"><div class="ctx-list"></div></div>
+        <div class="ctxmenu" role="menu"><input id="node-search-${st.uid}" class="field" placeholder="Search for nodes..." autocomplete="off"><div class="ctx-list"></div></div>
       </div>
     </section>`);
     el.querySelector('.video').appendChild(scene(7, 0));
-    const vseg = seg(['列表', '节点'], '节点', v => { if (v === '列表') { vseg._pick('节点', false); app.dialog('toList'); } });
+    const vseg = seg(['list', 'node'], 'node', v => { if (v === 'list') { vseg._pick('node', false); app.dialog('toList'); } });
     vseg.querySelectorAll('button')[0].prepend(h(I('list'))); vseg.querySelectorAll('button')[1].prepend(h(I('nodes')));
     el.querySelector('.viewtog').appendChild(vseg);
     const npv = el.querySelector('[data-npv]');
-    const syncPreset = () => { npv.textContent = '节点预设：' + (R.presets.find(p => p.id === st.nodePreset)?.name || '未保存'); };
+    const syncPreset = () => { npv.textContent = 'Node presets:' + (R.presets.find(p => p.id === st.nodePreset)?.name || 'not saved'); };
     el.querySelector('[data-npreset]').onclick = e => VY.presetMenu(app, e.currentTarget, 'node');
-    el.querySelector('[data-srcbtn]').onclick = e => app.menu(e.currentTarget, '片源', [{ label: '采集卡 · Elgato 4K60 Pro MK.2', checked: true, icon: 'video' }, { label: '打开文件…', icon: 'folder' }, { label: 'PS5 串流…', icon: 'gamepad', d: 'ps5' }, { label: '屏幕捕获…', icon: 'monitor', d: 'screen' }], o => o.d && app.dialog(o.d), 'down');
+    el.querySelector('[data-srcbtn]').onclick = e => app.menu(e.currentTarget, 'Source', [{ label: 'capture card · Elgato 4K60 Pro MK.2', checked: true, icon: 'video' }, { label: 'Open file...', icon: 'folder' }, { label: 'PS5 streaming...', icon: 'gamepad', d: 'ps5' }, { label: 'Screen capture...', icon: 'monitor', d: 'screen' }], o => o.d && app.dialog(o.d), 'down');
 
     // graph state is separate from the list view: `g.nodes` holds every node on the canvas, `g.chain` the ordered ids connected Input→Output
     const g = st.graph || (st.graph = (() => {
@@ -63,18 +63,18 @@
     const applyView = () => { cw.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`; cv.style.backgroundPosition = `${view.x}px ${view.y}px`; cv.style.backgroundSize = `${22 * view.k}px ${22 * view.k}px`; };
     const toast = (t, bad = true) => { toastEl.textContent = t; toastEl.classList.toggle('good', !bad); toastEl.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('on'), 2600); };
     const count = type => g.nodes.filter(n => n.type === type).length;
-    const nodeLabel = n => { const same = g.nodes.filter(x => x.type === n.type); const T = R.types[n.type]; return same.length > 1 ? `${T.name.replace(' 画面增强', '')} ${same.indexOf(n) + 1}` : T.name; };
+    const nodeLabel = n => { const same = g.nodes.filter(x => x.type === n.type); const T = R.types[n.type]; return same.length > 1 ? `${T.name.replace('Screen enhancement', '')} ${same.indexOf(n) + 1}` : T.name; };
     function validate(chain) {
       const ns = chain.map(byId);
-      const fi = ns.findIndex(n => n.type === 'fg'); if (fi >= 0 && fi !== ns.length - 1) return '补帧必须是最后一个节点（它在呈现阶段执行）';
+      const fi = ns.findIndex(n => n.type === 'fg'); if (fi >= 0 && fi !== ns.length - 1) return 'frame generation must be the last node (it is executed during the rendering phase)';
       const hi = ns.findIndex(n => R.types[n.type].outHdr && n.on);
-      if (hi >= 0 && ns.slice(hi + 1).some(n => n.on && n.type !== 'fg')) return 'RTX Video HDR 输出后只能接补帧';
+      if (hi >= 0 && ns.slice(hi + 1).some(n => n.on && n.type !== 'fg')) return 'RTX Video HDR can only be connected to frame generation after output';
       return '';
     }
     const elMap = new Map(); let inEl, outEl;
     // Example GPU cost per node; the real build reads per-pass GPU timestamps.
     const COST = { color: .4, sr: 3.9, nr: 5.0, protect: .2, vhdr: .9, fg: 2.3 };
-    const costOf = n => +(COST[n.type] * (n.type === 'nr' ? (n.p.size === '原生' ? 2.6 : 1) * (.8 + .4 * n.p.intensity) : 1)).toFixed(1);
+    const costOf = n => +(COST[n.type] * (n.type === 'nr' ? (n.p.size === 'Native' ? 2.6 : 1) * (.8 + .4 * n.p.intensity) : 1)).toFixed(1);
     function timing() {
       const live = g.chain.map(byId).filter(n => n.on);
       const total = live.reduce((a, n) => a + costOf(n), 0);
@@ -89,16 +89,16 @@
         seg.onclick = () => { const e = elMap.get(n.id); select(n.id); if (e) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); } };
         bar.appendChild(seg);
       });
-      const spare = scale - total; if (spare > 0) bar.appendChild(h(`<span class="tspare" style="flex-grow:${spare}" title="源帧预算余量 ${spare.toFixed(1)} ms"></span>`));
+      const spare = scale - total; if (spare > 0) bar.appendChild(h(`<span class="tspare" style="flex-grow:${spare}" title="Source frame budget margin ${spare.toFixed(1)} ms"></span>`));
       requestAnimationFrame(() => bar.querySelectorAll('.tseg').forEach(sg => { sg.classList.remove('tight', 'tiny'); if (sg.scrollWidth > sg.clientWidth) { sg.classList.add('tight'); if (sg.scrollWidth > sg.clientWidth) sg.classList.add('tiny'); } }));
-      elMap.forEach((e, id) => { const n = byId(id), b = e.querySelector('.ms'); if (!b) return; b.textContent = g.chain.includes(id) && n.on ? costOf(n) + ' ms' : '未接入'; });
+      elMap.forEach((e, id) => { const n = byId(id), b = e.querySelector('.ms'); if (!b) return; b.textContent = g.chain.includes(id) && n.on ? costOf(n) + ' ms' : 'Not connected'; });
     }
 
     function makeNode(n) {
       const T = R.types[n.type], linked = g.chain.includes(n.id);
       const e = h(`<div class="bnode${linked ? '' : ' floating'}${n.on ? '' : ' mute'}${n.born ? ' born' : ''}" data-id="${n.id}" style="--c:${T.hue}" tabindex="0">
-        <div class="bh"><span class="collapse">${I('down')}</span><b></b>${T.exp ? '<span class="tag exp">实验</span>' : ''}<span class="sp"></span><span class="ms"></span><button class="btn ghost icon unl" title="断开连接（放在一旁）">${I('unlink')}</button><button class="btn ghost icon del" title="删除">${I('trash')}</button></div>
-        <div class="bsock"><span class="sin">画面</span><span class="sout">${T.outHdr ? 'HDR 画面' : '画面'}</span></div>
+        <div class="bh"><span class="collapse">${I('down')}</span><b></b>${T.exp ? '<span class="tag exp">experiment</span>' : ''}<span class="sp"></span><span class="ms"></span><button class="btn ghost icon unl" title="Disconnect (set aside)">${I('unlink')}</button><button class="btn ghost icon del" title="delete">${I('trash')}</button></div>
+        <div class="bsock"><span class="sin">picture</span><span class="sout">${T.outHdr ? 'HDR picture' : 'picture'}</span></div>
         <div class="bbody"></div>
         <span class="port in"></span><span class="port out${T.outHdr ? ' hdr' : ''}"></span></div>`);
       delete n.born;
@@ -129,7 +129,7 @@
         parts.push(`<path data-i="${i}" class="${hdr ? 'hdr' : ''}${i === hotLink ? ' hot' : ''}" d="${curve(a, b)}"/>`);
       }
       svg.innerHTML = parts.join('');
-      el.querySelector('[data-chainv]').textContent = `链路 ${g.chain.length} 个节点 · 未接入 ${g.nodes.length - g.chain.length}`;
+      el.querySelector('[data-chainv]').textContent = `Link ${g.chain.length} nodes · Not connected ${g.nodes.length - g.chain.length}`;
       timing();
     }
     function relabel() { elMap.forEach((e, id) => { const n = byId(id); if (n) e.querySelector('.bh b').textContent = nodeLabel(n); }); }
@@ -169,13 +169,13 @@
           const before = ['__in', ...g.chain, '__out'][drop]; const at = before === '__in' ? 0 : next.indexOf(before) + 1;
           next.splice(at, 0, n.id);
           const bad = validate(next); if (bad) { toast(bad); links(); return; }
-          if (!wasLinked && R.types[n.type].max === 1 && g.chain.some(id => byId(id).type === n.type)) { toast(`${R.types[n.type].name} 在链路里只能有一个`); links(); return; }
-          g.chain = next; e.classList.remove('floating'); app.applyChange(true); toast(`已插入：${nodeLabel(n)}`, false); relabel(); links(); settle(n.id); return;
+          if (!wasLinked && R.types[n.type].max === 1 && g.chain.some(id => byId(id).type === n.type)) { toast(`There can only be one ${R.types[n.type].name} in the link`); links(); return; }
+          g.chain = next; e.classList.remove('floating'); app.applyChange(true); toast(`Inserted: ${nodeLabel(n)}`, false); relabel(); links(); settle(n.id); return;
         }
         if (wasLinked) { // reorder by x among linked nodes
           const next = g.chain.slice().sort((a, b) => g.pos[a].x - g.pos[b].x);
           const bad = validate(next);
-          if (bad) { toast(bad + '，已退回'); g.pos[n.id] = p0; e.style.transition = 'left .5s var(--spring),top .5s var(--spring)'; place(e, p0); setTimeout(() => e.style.transition = '', 520); animLinks(560); return; }
+          if (bad) { toast(bad + ', returned'); g.pos[n.id] = p0; e.style.transition = 'left .5s var(--spring),top .5s var(--spring)'; place(e, p0); setTimeout(() => e.style.transition = '', 520); animLinks(560); return; }
           if (next.some((id, i) => id !== g.chain[i])) { g.chain = next; app.applyChange(true); }
           fitOut(); links();
         }
@@ -188,7 +188,7 @@
       g.chain = g.chain.filter(id => id !== n.id);
       const e = elMap.get(n.id); e.classList.add('floating');
       if (nudge) { g.pos[n.id] = { x: g.pos[n.id].x, y: g.pos[n.id].y + 330 }; e.style.transition = 'left .55s var(--spring),top .55s var(--spring)'; place(e, g.pos[n.id]); setTimeout(() => e.style.transition = '', 580); animLinks(600); }
-      app.applyChange(true); toast(`已断开：${nodeLabel(n)}（留在画布上，拖回连线即可重新接入）`, false); links();
+      app.applyChange(true); toast(`Disconnected: ${nodeLabel(n)} (stay on the canvas, drag the connection back to reconnect)`, false); links();
     }
     function remove(n) {
       const e = elMap.get(n.id); e.classList.add('dying');
@@ -226,8 +226,8 @@
     function animLinks(ms) { const t0 = performance.now(); const f = () => { links(); if (performance.now() - t0 < ms) requestAnimationFrame(f); }; f(); }
     function build() {
       cw.querySelectorAll('.bnode,.ionode').forEach(x => x.remove()); elMap.clear();
-      inEl = h(`<div class="ionode"><div class="bh"><span class="dotc" style="--c:#3DDC84"></span><b>输入</b></div><div class="iob"><div><span>源</span><b>1080p60</b></div><div><span>色彩</span><b>SDR · BT.709</b></div></div><span class="port out"></span></div>`);
-      outEl = h(`<div class="ionode"><div class="bh"><span class="dotc" style="--c:#FF8A3D"></span><b>输出</b></div><div class="iob"><div><span>显示</span><b>4K · HDR10</b></div><div><span>字幕 / OSD</span><b>补帧之后合成</b></div></div><span class="port in"></span></div>`);
+      inEl = h(`<div class="ionode"><div class="bh"><span class="dotc" style="--c:#3DDC84"></span><b>Input</b></div><div class="iob"><div><span>source</span><b>1080p60</b></div><div><span>color</span><b>SDR · BT.709</b></div></div><span class="port out"></span></div>`);
+      outEl = h(`<div class="ionode"><div class="bh"><span class="dotc" style="--c:#FF8A3D"></span><b>output</b></div><div class="iob"><div><span>show</span><b>4K · HDR10</b></div><div><span>Subtitles/OSD</span><b>Composite after frame generation</b></div></div><span class="port in"></span></div>`);
       cw.append(inEl, outEl); place(inEl, g.pos.__in); place(outEl, g.pos.__out);
       g.nodes.forEach(n => { const e = makeNode(n); elMap.set(n.id, e); place(e, g.pos[n.id]); cw.appendChild(e); });
       requestAnimationFrame(() => { fitOut(); links(); if (!g.settled) { g.settled = true; settle(null); } });
@@ -278,7 +278,7 @@
           list.appendChild(h(`<h6>${c.name}</h6>`));
           ts.forEach(([k, t]) => {
             const full = count(k) >= t.max;
-            const b = h(`<button class="opt" ${full ? 'disabled' : ''}><span class="sico" style="--c:${t.hue}">${I(t.icon)}</span><span>${t.name}<small>${full ? `最多 ${t.max} 个，画布上已有` : t.max === 1 ? '只能有一个' : `可添加多个 · 当前 ${count(k)} / ${t.max}`}</small></span>${t.exp ? '<span class="tag exp">实验</span>' : ''}</button>`);
+            const b = h(`<button class="opt" ${full ? 'disabled' : ''}><span class="sico" style="--c:${t.hue}">${I(t.icon)}</span><span>${t.name}<small>${full ? `At most ${t.max}, already on the canvas` : t.max === 1? 'There can only be one' : `Multiple can be added · Current ${count(k)} / ${t.max}`}</small></span>${t.exp ? '<span class="tag exp">experiment</span>' : ''}</button>`);
             b.onclick = () => add(k); list.appendChild(b);
           });
         });
@@ -292,11 +292,11 @@
       closeCtx(); const n = VY_MK(type); n.born = true; g.nodes.push(n);
       const p = ctxAt || { x: (cv.clientWidth / 2 - view.x) / view.k - NW / 2, y: (cv.clientHeight / 2 - view.y) / view.k };
       g.pos[n.id] = p; build(); select(n.id); requestAnimationFrame(() => requestAnimationFrame(() => settle(n.id)));
-      toast(`已添加 ${R.types[type].name}：尚未接入，拖到连线上即可插入`, false);
+      toast(`Added ${R.types[type].name}: not connected yet, drag it to the connection to insert`, false);
     }
     cv.addEventListener('contextmenu', e => { e.preventDefault(); if (e.target.closest('.bnode,.ionode')) return; const r = cv.getBoundingClientRect(), s = app.scale(); const x = (e.clientX - r.left) / s, y = (e.clientY - r.top) / s; openCtx(x, y, { x: (x - view.x) / view.k, y: (y - view.y) / view.k }); });
     el.querySelector('[data-add]').onclick = e => { e.stopPropagation(); const r = app.rel(e.currentTarget), c = app.rel(cv); openCtx(r.x - c.x - 80, r.y - c.y - 340, null); };
     app.on((k, d) => { if (!el.classList.contains('on')) return; if (k === 'preset') syncPreset(); if (k === 'params') timing(); if (k === 'rerender' && d && elMap.has(d.id)) { const e = elMap.get(d.id), body = e.querySelector('.bbody'); body.innerHTML = ''; body.appendChild(VY.editor(app, d, true)); body.querySelectorAll('.seg').forEach(s => requestAnimationFrame(() => s._sync(true))); requestAnimationFrame(links); } });
-    return { el, onShow() { st.nodePreset = st.nodePreset || 'n-grade'; syncPreset(); st.proView = 'node'; vseg._pick('节点', false); requestAnimationFrame(() => vseg._sync(true)); applyView(); build(); requestAnimationFrame(() => requestAnimationFrame(() => { cw.querySelectorAll('.seg').forEach(s => s._sync(true)); fit(); })); } };
+    return { el, onShow() { st.nodePreset = st.nodePreset || 'n-grade'; syncPreset(); st.proView = 'node'; vseg._pick('node', false); requestAnimationFrame(() => vseg._sync(true)); applyView(); build(); requestAnimationFrame(() => requestAnimationFrame(() => { cw.querySelectorAll('.seg').forEach(s => s._sync(true)); fit(); })); } };
   };
 })();

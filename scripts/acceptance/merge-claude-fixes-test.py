@@ -11,7 +11,7 @@ DONOR = BASE / 'test-packages/fixes-20261010/Veyra-2.0.6-fixes-20261010-NVIDIA-w
 BUILD = BASE / 'build' / TASK; APP = BASE / 'tests' / TASK / ('regress-' + NAME)
 QT = Path('C:/veyra-deps/qt-veyra/6.8.3/msvc2022_64')
 FFMPEG = BASE / 'deps/ffmpeg-subtitle-formats-20261009/installed/bin'
-GTA4K = 'E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4'
+GTA4K = 'E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4'
 cases = sys.argv[1:]; assert cases
 manifest = json.loads((DONOR / 'package-manifest.json').read_text(encoding='utf8'))
 

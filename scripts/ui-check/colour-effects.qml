@@ -1,4 +1,4 @@
-    // ---- colour 效果 group: texture / clarity / dehaze must change the picture (field report 2026-10-02) ----
+    // ---- color effect group: texture / clarity / dehaze must change the picture (field report 2026-10-02) ----
     // Paused on one frame, so a screenshot difference can only come from the setting.
     Timer { interval: 150; running: true; repeat: true; onTriggered: veyra.logUi("uitest-tick", "") }
     Timer {

@@ -39,7 +39,7 @@ for group in ('none','2-native','2-mixed','3-native','3-mixed'):
   if group in frameGroups:assert frames==frameGroups[group],'Same configuration re-run differs'
   else:frameGroups[group]=frames
 quality=BASE/'tests'/TASK/(label+'-quality');quality.mkdir(parents=True,exist_ok=False)
-comparisons=[];html=['<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>4b逐层尺寸画面对照</title><style>body{background:#18191c;color:#eee;font-family:system-ui;margin:24px}.pair{display:flex;gap:12px}figure{margin:0;flex:1}img{width:100%}p{color:#bbc1ca}a{color:#9abaff}</style><h1>既有逐层尺寸 · 画面对照</h1><p>左：每层1080p；右：先降低前层，末层1080p。不同配置会改变画面。PSNR只描述差异，不能证明画质更好。所有图来自同一产品实际完整输出；未获用户画质确认。点击打开全尺寸PNG。</p>']
+comparisons=[];html=['<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>4b layer-by-layer size screen comparison</title><style>body{background:#18191c;color:#eee;font-family:system-ui;margin:24px}.pair{display:flex;gap:12px}figure{margin:0;flex:1}img{width:100%}p{color:#bbc1ca}a{color:#9abaff}</style><h1>Existing layer-by-layer size · Screen comparison</h1><p>Left: Each layer is 1080p; Right: The front layer is lowered first, and the last layer is 1080p. Different configurations will change the picture. PSNR only describes the difference and cannot prove that the image quality is better. All images are from actual complete output of the same product; image quality has not been confirmed by the user. Click to open the full-size PNG.</p>']
 for count in (2,3):
  rows=[];sheet=Image.new('RGB',(960,4*292),(24,25,28));draw=ImageDraw.Draw(sheet)
  for index,frame in enumerate((0,1,19,20,21,39)):
@@ -48,9 +48,9 @@ for count in (2,3):
   diff=images[1]-images[0];assert np.count_nonzero(diff[:,:,3])==0
   mse=float(np.mean(diff[:,:,:3].astype(np.float64)**2));row={'frame':frame,'changedRgbPixelsPercent':float(np.any(diff[:,:,:3]!=0,axis=2).mean()*100),
         'maxRgb8':int(np.abs(diff[:,:,:3]).max()),'psnrRgb8Db':10*math.log10(255**2/mse) if mse else None,'alphaDifferentPixels':0}
-  psnrLabel=f'{row["psnrRgb8Db"]:.2f}dB' if mse else '完全一致'
-  rows.append(row);html.append(f'<h2>{count}层 · 输出帧{frame}</h2><p>变化像素 {row["changedRgbPixelsPercent"]:.2f}% · PSNR {psnrLabel} · 最大RGB8差 {row["maxRgb8"]}</p><div class="pair">')
-  for p,caption in zip(paths,('所有层1080p','前层降低，末层1080p')):html.append(f'<figure><figcaption>{caption}</figcaption><a href="{p.as_uri()}"><img src="{p.as_uri()}"></a></figure>')
+  psnrLabel=f'{row["psnrRgb8Db"]:.2f}dB' if mse else 'completely consistent'
+  rows.append(row);html.append(f'<h2>{count} layer · Output frame {frame}</h2><p>Changed pixels {row["changedRgbPixelsPercent"]:.2f}% · PSNR {psnrLabel} · Maximum RGB8 difference {row["maxRgb8"]}</p><div class="pair">')
+  for p,caption in zip(paths,('All layers 1080p','The first layer is reduced and the last layer is 1080p.')):html.append(f'<figure><figcaption>{caption}</figcaption><a href="{p.as_uri()}"><img src="{p.as_uri()}"></a></figure>')
   html.append('</div>')
   if frame in (0,19,20,39):
    sheetIndex=(0,19,20,39).index(frame);draw.text((4,sheetIndex*292+4),f'{count} layers / frame {frame}: full 1080 | mixed',fill='white')

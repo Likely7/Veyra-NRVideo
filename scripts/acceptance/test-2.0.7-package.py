@@ -100,19 +100,19 @@ def refresh(flavor):
     write(app/'GPU-PACKAGE.txt',f'Veyra {LABEL} / {flavor}\nLocal test build. Extract the entire package to a new directory and run veyra_qml_ui.exe. Unsupported features remain disabled. No drivers or SDK development files are bundled.\n'.encode('utf8'))
     notes=f'''# Veyra {LABEL} · {flavor}
 
-完整解压到新目录，运行 veyra_qml_ui.exe。不要只替换旧包的 EXE。此为本地测试版，尚未发布 GitHub 正式版。
+Completely unzip to a new directory and run veyra_qml_ui.exe. Don't just replace the old package's EXE. This is a local beta version and the official GitHub version has not yet been released.
 
-优先测试：
-- 固定“采集 60→30”恢复隔帧采样，不参与内容去重；自动识别改为全画面逐像素比较，避免旧稀疏采样漏掉小幅运动。只在内容去重开启时增加比较工作；整画面变化都在采集噪声容差内时仍可能被视为重复。T911 NV12/P010 的此前实卡记录见 docs/CONTENT_CADENCE_EXACT_2026-10-12.md。
-- 采集卡先选择分辨率，再选择实际支持的帧率和格式。MJPEG 标红“（不建议使用）”；更换分辨率/帧率后需重新选像素格式。无效组合会弹错误，不自动换格式。已有有效上次设置仍恢复。
-- XeSS + 光流的“边缘神盾”开关（默认开），可关闭对照。包括 NVIDIA 双向检查及 FidelityFX 运动边界修复；开启有计算成本，不保证所有场景画质提升。
-- 源时间戳下补帧持续性、专业模式播放条边界、采集全部设置保存/继续上次/启动恢复。
+Prioritize testing:
+- Fixed "capture 60 → 30" to restore every other frame sampling without participating in content deduplication; automatic recognition is changed to full-screen pixel-by-pixel comparison to avoid missing small movements in old sparse sampling. Comparison work is only added when content deduplication is enabled; entire frame changes may still be considered duplicates if they are within the capture noise tolerance. For previous actual card records of T911 NV12/P010, see docs/CONTENT_CADENCE_EXACT_2026-10-12.md.
+- Capture card first selects the resolution, and then selects the actual supported frame rate and format. MJPEG is marked with "(not recommended)" in red; you need to reselect the pixel format after changing the resolution/frame rate. Invalid combinations will result in an error and the format will not change automatically. The last valid settings are still restored.
+- XeSS + Optical Flow's "Edge Shield" switch (on by default), which turns off contrast. Including NVIDIA bidirectional inspection and FidelityFX motion boundary repair; there is a computational cost to enable it, and image quality improvement in all scenes is not guaranteed.
+- Frame generation persistence, professional mode playback bar boundary, capture all settings under source timestamp save/continue last/start recovery.
 
-保留字幕、播放列表/文件夹导入、DLSS SR K/M/L、VFG 混合质量档等主线修复。HDR 补帧兼容和 Blackmagic 原生采集仍是默认关闭的开关；需用户实卡验证。UI 统计33ms/状态250ms及GPU默认优先级保持。
-本次构建和回归见 {VALIDATION}；此前完整整合记录见 docs/TEST_2.0.7_REPORT_2026-10-12.md。AMD包完成内容/启动检查不代表AMD实卡增强验证。NV长期显存增长尚未根治。
+Mainline fixes include preserving subtitles, playlist/folder import, DLSS SR K/M/L, VFG mixed quality files, etc. HDR frame generation compatibility and Blackmagic native capture are still turned off by default; user verification is required. UI statistics 33ms/status 250ms and GPU default priority maintained.
+See {VALIDATION} for this build and regression; see docs/TEST_2.0.7_REPORT_2026-10-12.md for the complete previous integration record. AMD package completion content/startup check does not represent AMD real card enhanced verification. NV long-term memory growth has not yet been cured.
 
-对应源码在上一级 Veyra-{LABEL}-source.zip；同时提供原样依赖源 Veyra-2.0.6-dependency-source.zip 和新增字幕FFmpeg源 FFmpeg-9.0.1-slices256-dav1d-zlib-source.zip。保留PS5 slices256和zlib字幕支持。构建见 docs/BUILD_2.0.7_TEST.md。
-runtime清单记录原版/社区身份；社区HashMismatch/NotSigned如实保留，不锁定用户自行替换的兼容DLL。运行库、SDK、模型和私有素材未混入应用源码。
+The corresponding source code is at the upper level Veyra-{LABEL}-source.zip; at the same time, the original dependency source Veyra-2.0.6-dependency-source.zip and the new subtitle FFmpeg source FFmpeg-9.0.1-slices256-dav1d-zlib-source.zip are provided. PS5 slices256 and zlib subtitle support retained. See docs/BUILD_2.0.7_TEST.md for the build.
+The runtime list records the original version/community identity; the community HashMismatch/NotSigned is retained truthfully, and compatible DLLs replaced by users are not locked. Runtime libraries, SDKs, models, and private materials are not mixed into the application source code.
 '''
     write(app/'README-TEST.zh-CN.md',notes.encode('utf8'))
 def manifest(flavor,source=False):
@@ -191,7 +191,7 @@ def cold():
             env.update(PATH=str(win/'System32')+';'+str(win),TEMP=str(tmp),TMP=str(tmp),CUDA_CACHE_PATH=str(tmp/'cuda'),QML_DISABLE_DISK_CACHE='1',QT_FORCE_STDERR_LOGGING='1',VEYRA_LOG_FILE=str(logs/'engine.log'))
             if mode=='software':env['QT_QUICK_BACKEND']='software'
             else:env['VEYRA_UI_RHI']='d3d12'
-            command=[str(app/'veyra_qml_ui.exe'),'--data-dir',str(profile),'--page','pro','--size','1280x900','--exit-after','14000','E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4']
+            command=[str(app/'veyra_qml_ui.exe'),'--data-dir',str(profile),'--page','pro','--size','1280x900','--exit-after','14000','E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4']
             if mode=='software':command.insert(1,'--obs-game-capture')
             start=time.monotonic()
             with (logs/'console.log').open('wb') as f:run=subprocess.run(command,cwd=app,env=env,stdout=f,stderr=subprocess.STDOUT,timeout=50)

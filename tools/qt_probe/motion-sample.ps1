@@ -62,7 +62,7 @@ foreach ($name in $Probes) {
     }
   }
   $dMax = ($a.v | Measure-Object -Maximum).Maximum; $qMax = ($b.v | Measure-Object -Maximum).Maximum
-  $g.DrawString("$name   蓝=设计稿 (峰值 $([math]::Round($dMax,2)))   橙=QML (峰值 $([math]::Round($qMax,2)))   横轴 ms", $font, [Drawing.Brushes]::White, $pad, 14)
+  $g.DrawString("$name blue=design draft (peak value $([math]::Round($dMax,2))) orange=QML (peak value $([math]::Round($qMax,2))) horizontal axis ms", $font, [Drawing.Brushes]::White, $pad, 14)
   $png = Join-Path $Out "chart-$name.png"; $bmp.Save($png, [Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bmp.Dispose()
   "$name  design $($a.Count) samples peak $dMax   qml $($b.Count) samples peak $qMax   -> $png"
 }

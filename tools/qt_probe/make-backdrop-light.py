@@ -1,5 +1,5 @@
 # Generates qml/Veyra/backdrop-light.png and backdrop-light-strong.png, the window
-# background for the 浅色 (light) palette: a calm, low-glare alabaster/paper radial
+# background for the light palette: a calm, low-glare alabaster/paper radial
 # gradient computed in float with fine triangular dithering so 8-bit displays show
 # zero contour rings. Fixed seed, reproducible.
 import sys

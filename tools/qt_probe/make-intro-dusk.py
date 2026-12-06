@@ -1,4 +1,4 @@
-# Generates the light sources of the 日落 (dusk) startup intro (DuskIntro.qml), 2026-11-15.
+# Generates the light sources of the sunset (dusk) startup intro (DuskIntro.qml), 2026-11-15.
 # All procedural, nothing copied. The software scene graph has no shader effects, so
 # every soft edge and glow is baked here and only moved, scaled and faded in QML.
 #

@@ -72,7 +72,7 @@ Item {
                 test.step=3
             } else if(test.step===3) {
                 if(!veyra.running||veyra.captureFps<20)return
-                test.require(veyra.captureSignalLevel==="ok"&&veyra.captureSignalText==="正在收帧","callback status makes incorrect signal claim")
+                test.require(veyra.captureSignalLevel==="ok"&&veyra.captureSignalText==="Receiving frame","callback status makes incorrect signal claim")
                 test.require(!test.find(test.appWindow.contentItem,"capture-driver-properties").enabled,"driver properties enabled during capture")
                 test.require(!veyra.openCaptureDriverSettings(false),"driver settings opened during live capture")
                 test.require(!veyra.nrEnabled&&!veyra.srEnabled&&!veyra.fgEnabled,"basic capture silently enabled enhancement")
@@ -85,7 +85,7 @@ Item {
                 veyra.takeScreenshot();test.step=5
             } else if(test.step===5) {
                 if(!test.grabbed||!veyra.lastScreenshot.length)return
-                test.find(test.appWindow.contentItem,"capture-dialog").actionTriggered("断开")
+                test.find(test.appWindow.contentItem,"capture-dialog").actionTriggered("disconnect")
                 test.step=6
             } else if(test.step===6) {
                 if(veyra.running||veyra.captureSignalLevel!=="idle")return

@@ -1,5 +1,5 @@
 # Generates qml/Veyra/backdrop-dusk.png and backdrop-dusk-strong.png, the window
-# background of the 日落 (dusk) palette (设置 → 外观 → 界面配色).
+# background of the sunset (dusk) palette (Settings → Appearance → Interface Color).
 #
 # A twilight sky kept dark enough for the interface on top of it: deep periwinkle
 # indigo at the top, violet in the middle, plum towards the bottom, with a soft
@@ -10,7 +10,7 @@
 # Same method as make-backdrop.py: computed in float, one triangular grain dither,
 # fixed seed, so the dark ramps do not band and the files are reproducible. The
 # gradient is relative to the box, so one 1280x800 image stretched to the window
-# keeps its shape. "strong" (背景渐变强度 = 中) lifts the glows and the ramp.
+# keeps its shape. "strong" lifts the glows and the ramp.
 import sys
 from pathlib import Path
 import numpy as np

@@ -31,7 +31,7 @@ profile=out/'profile';shutil.copytree(BASE/'tests'/TASK/'final-medium4/profile',
 env={k:v for k,v in os.environ.items() if not k.upper().startswith(('VEYRA_','QT_','QSG_'))}
 windows=Path(env['WINDIR']);engine=logs/'engine.log';console=logs/'console.log'
 env.update(TEMP=str(tmp),TMP=str(tmp),CUDA_CACHE_PATH=str(tmp/'cuda-cache'),VEYRA_LOG_FILE=str(engine),QML_DISABLE_DISK_CACHE='1',QT_FORCE_STDERR_LOGGING='1',PATH=os.pathsep.join(map(str,(windows/'System32',windows,windows/'System32/Wbem'))))
-cmd=[str(APP/'veyra_qml_ui.exe'),'--data-dir',str(profile),'--page','pro','--size','1280x800','--exit-after','28000','E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4']
+cmd=[str(APP/'veyra_qml_ui.exe'),'--data-dir',str(profile),'--page','pro','--size','1280x800','--exit-after','28000','E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4']
 start=time.monotonic();modules=[]
 with console.open('xb') as stream:
  process=subprocess.Popen(cmd,cwd=APP,env=env,stdout=stream,stderr=subprocess.STDOUT)

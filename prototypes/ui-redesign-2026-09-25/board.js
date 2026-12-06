@@ -3,43 +3,43 @@
   const board = document.getElementById('board'), world = document.getElementById('world');
   const W = 1280, H = 800, COLX = [0, 1440, 2880], NOTEX = 4320;
   const ROWS = [
-    { y: 0, title: '首页与极简模式', sub: '极简模式专门用来看电影：窗口按影片画幅适配（21:9 就只显示 21:9，没有上下黑边），大圆角播放条一半压在画面下沿。鼠标碰到顶部弹出切换栏。' },
-    { y: 1250, title: '片源窗口', sub: '首页三个入口各自的窗口。采集卡“节奏”里补上了现有的“限定输入帧率”（设备帧率）。' },
-    { y: 2500, title: '字幕与音轨', sub: '播放条上字幕、音轨菜单最下面的“设置…”打开。' },
-    { y: 3750, title: '专业 · 列表模式', sub: '标准链路，固定顺序。底部读数缩进窗口内，帧率区显示“显示 fps”，后面跟“提交”。补帧页按现有软件功能重排。' },
-    { y: 5000, title: '预设', sub: '另存为：列出将要保存的内容再命名。管理：重命名、复制、删除、设为启动默认。列表预设与节点预设分开。' },
-    { y: 6250, title: '专业 · 节点模式', sub: '独立的第二套链路和预设，切换前确认。读数显示在画面下方空位，每个节点标耗时，底部彩色条按节点拆分整条链路耗时。节点放下后会自动推开，不会挤在一起。' },
-    { y: 7650, title: '导出与设置', sub: '导出只从预设里选（列表或节点预设），码率可随意填写。设置去掉了采集卡页。' }
+    { y: 0, title: 'Home page and minimalist mode', sub: 'The minimalist mode is specially used for watching movies: the window is adapted to the video frame (21:9 will only display 21:9, without upper and lower black bars), and half of the large rounded playback bar is pressed against the bottom edge of the screen. When the mouse touches the top, a switching bar pops up.' },
+    { y: 1250, title: 'Source window', sub: 'Windows for each of the three entrances to the home page. The existing "Limited Input Frame Rate" (device frame rate) has been added to the capture card "Rhythm".' },
+    { y: 2500, title: 'Subtitles and audio tracks', sub: 'Open the "Settings..." at the bottom of the subtitles and audio track menus on the playback bar.' },
+    { y: 3750, title: 'Professional · List Mode', sub: 'Standard link, fixed order. The bottom readout is within the indented window, and the frame rate area reads "Show fps" followed by "Submit." The frame generation pages are rearranged according to existing software capabilities.' },
+    { y: 5000, title: 'Default', sub: 'Save as: List the content to be saved and then name it. Management: Rename, copy, delete, set as startup default. List presets are separate from node presets.' },
+    { y: 6250, title: 'Professional · Node Mode', sub: 'Independent second set of links and presets, confirm before switching. The readings are displayed in the empty space at the bottom of the screen, with each node marked with time, and the colored bar at the bottom splits the entire link time by node. After the nodes are put down, they will be pushed apart automatically and will not be crowded together.' },
+    { y: 7650, title: 'Export and setup', sub: 'Export can only be selected from the presets (list or node presets), and the code rate can be filled in as desired. The capture card page has been removed from the setup.' }
   ];
   const FRAMES = [
-    { id: 'f-home', row: 0, col: 0, label: '首页', small: 'Logo 回到这里', cfg: { page: 'home' } },
-    { id: 'f-min', row: 0, col: 1, label: '极简 · 2.39:1 影片', small: '窗口按画幅适配', cfg: { page: 'min', aspect: 2.39 } },
-    { id: 'f-min169', row: 0, col: 2, label: '极简 · 16:9 影片', small: '顶部切换栏已弹出', cfg: { page: 'min', aspect: 16 / 9, dockPinned: true } },
-    { id: 'f-cap', row: 1, col: 0, label: '采集卡', small: '', cfg: { page: 'home', dialog: 'capture' } },
-    { id: 'f-ps5', row: 1, col: 1, label: 'PS5 串流', small: '', cfg: { page: 'home', dialog: 'ps5' } },
-    { id: 'f-scr', row: 1, col: 2, label: '屏幕捕获', small: '', cfg: { page: 'home', dialog: 'screen' } },
-    { id: 'f-sub', row: 2, col: 0, label: '字幕设置', small: '', cfg: { page: 'min', dialog: 'subtitle' } },
-    { id: 'f-aud', row: 2, col: 1, label: '音频 / 音轨设置', small: '', cfg: { page: 'min', dialog: 'audio' } },
-    { id: 'f-pro', row: 3, col: 0, label: '专业 · 画质', small: '固定顺序 · NR 叠层', cfg: { page: 'pro' } },
-    { id: 'f-fg', row: 3, col: 1, label: '专业 · 补帧', small: '按现有功能', cfg: { page: 'pro', tab: 'fg' } },
-    { id: 'f-color', row: 3, col: 2, label: '专业 · 色彩', small: '沿用现有调色页', cfg: { page: 'pro', tab: 'color' } },
-    { id: 'f-save', row: 4, col: 0, label: '另存为预设', small: '', cfg: { page: 'pro', dialog: 'savePresetList' } },
-    { id: 'f-manage', row: 4, col: 1, label: '管理预设', small: '', cfg: { page: 'pro', dialog: 'managePresetsList' } },
-    { id: 'f-tonode', row: 4, col: 2, label: '切换到节点模式', small: '确认弹窗', cfg: { page: 'pro', dialog: 'toNode' } },
-    { id: 'f-node', row: 5, col: 0, label: '专业 · 节点', small: '实验 · 单链路', cfg: { page: 'node', proView: 'node' }, wide: true },
-    { id: 'f-exp', row: 6, col: 0, label: '导出', small: '按预设导出', cfg: { page: 'exp' } },
-    { id: 'f-set', row: 6, col: 1, label: '设置', small: '', cfg: { page: 'set' } }
+    { id: 'f-home', row: 0, col: 0, label: 'front page', small: 'Logo back here', cfg: { page: 'home' } },
+    { id: 'f-min', row: 0, col: 1, label: 'Minimalist · 2.39:1 video', small: 'Window adapted to frame', cfg: { page: 'min', aspect: 2.39 } },
+    { id: 'f-min169', row: 0, col: 2, label: 'Minimalist · 16:9 Video', small: 'The top switching bar has popped up', cfg: { page: 'min', aspect: 16 / 9, dockPinned: true } },
+    { id: 'f-cap', row: 1, col: 0, label: 'capture card', small: '', cfg: { page: 'home', dialog: 'capture' } },
+    { id: 'f-ps5', row: 1, col: 1, label: 'PS5 streaming', small: '', cfg: { page: 'home', dialog: 'ps5' } },
+    { id: 'f-scr', row: 1, col: 2, label: 'screen capture', small: '', cfg: { page: 'home', dialog: 'screen' } },
+    { id: 'f-sub', row: 2, col: 0, label: 'Subtitle settings', small: '', cfg: { page: 'min', dialog: 'subtitle' } },
+    { id: 'f-aud', row: 2, col: 1, label: 'Audio/track settings', small: '', cfg: { page: 'min', dialog: 'audio' } },
+    { id: 'f-pro', row: 3, col: 0, label: 'Professional · image quality', small: 'Fixed order · NR stackup', cfg: { page: 'pro' } },
+    { id: 'f-fg', row: 3, col: 1, label: 'Professional · frame generation', small: 'According to existing functions', cfg: { page: 'pro', tab: 'fg' } },
+    { id: 'f-color', row: 3, col: 2, label: 'Professional · Color', small: 'Inherit existing palette', cfg: { page: 'pro', tab: 'color' } },
+    { id: 'f-save', row: 4, col: 0, label: 'Save as default', small: '', cfg: { page: 'pro', dialog: 'savePresetList' } },
+    { id: 'f-manage', row: 4, col: 1, label: 'Manage presets', small: '', cfg: { page: 'pro', dialog: 'managePresetsList' } },
+    { id: 'f-tonode', row: 4, col: 2, label: 'Switch to node mode', small: 'Confirm pop-up window', cfg: { page: 'pro', dialog: 'toNode' } },
+    { id: 'f-node', row: 5, col: 0, label: 'Professional · Node', small: 'Experiment · Single link', cfg: { page: 'node', proView: 'node' }, wide: true },
+    { id: 'f-exp', row: 6, col: 0, label: 'Export', small: 'Export by default', cfg: { page: 'exp' } },
+    { id: 'f-set', row: 6, col: 1, label: 'Setting', small: '', cfg: { page: 'set' } }
   ];
   const NOTES = [
-    { row: 0, y: 0, kind: '', title: '极简模式', body: '<ul><li>进入时画面从中间展开，窗口高度弹性过渡到影片画幅。</li><li>没有片源时画面纯黑。</li><li>播放条：左边封面和片名，中间字幕 / 后退 / 播放 / 前进 / 音轨和进度条，右边预设、音量、全屏。</li><li>去掉了性能读数。</li></ul>' },
-    { row: 0, y: 380, kind: 'tech', title: '技术约束', body: '真实软件中窗口大小跟随画幅，需要在打开文件时读取宽高比再调整窗口；采集卡和游戏一般是 16:9。播放条要压在视频上，得做成独立的小窗口（同全屏控制栏）。' },
-    { row: 1, y: 0, kind: '', title: '采集卡', body: '补上现有面板里有但上一版漏掉的：限定输入帧率（设备帧率，0 = 沿用格式）、转为 SDR 显示、画面上下翻转、Dolby / DTS 位流。' },
-    { row: 3, y: 0, kind: '', title: '补帧页（对照现有软件）', body: '<ul><li>补帧方式只有 DLSS 帧生成、Intel XeSS · 实验；AMD FSR 补帧保持隐藏。</li><li>倍率：DLSS 最高 6X；XeSS 最高 4X。</li><li>严格补帧节奏 = 帧同步，默认关。</li><li>光流来源、AMD 性能档、运动估算质量、内容节奏。</li><li>低延迟队列、显示同步、输出上限（关闭 / 跟随显示器 / 自定义，自定义可填任意帧率）。</li><li>Smooth Motion 开启方法。</li></ul>' },
-    { row: 3, y: 470, kind: '', title: '帧率读数', body: '“显示 fps”放在前面，后面跟“提交 fps”。注意：显示帧率要能取到系统显示事件才算真实值，取不到时应标“未测”，不能拿提交帧率代替。' },
-    { row: 4, y: 0, kind: '', title: '预设流程', body: '<ul><li>专业页右上角“预设”菜单 → 另存为 / 管理。</li><li>另存为会先列出当前正在用的每个效果和参数摘要，再填名称，重名会提示覆盖。</li><li>管理页顶部切换列表预设 / 节点预设。内置预设只能复制，不能删改。</li></ul>' },
-    { row: 5, y: 0, kind: '', title: '节点模式新增', body: '<ul><li>画面下方原来空着的位置显示：输入、输出、显示 fps、提交 fps、排队、链路总耗时。</li><li>每个节点标题栏右侧显示本节点耗时；未接入的显示“未接入”。</li><li>底部彩色条：每段颜色 = 节点颜色，长度 = 耗时，斜纹 = 剩余预算。点某段会定位到节点。</li><li>调色节点带全部参数：亮、颜色、曲线、混色器、颜色分级、校准、LUT，按组折叠。</li><li>放下节点后，被压住的节点会弹开（原来只有输出节点会）。</li></ul>' },
-    { row: 5, y: 560, kind: 'tech', title: '两套链路', body: '列表和节点是两套独立配置和预设。切换需要确认，会重建处理链。切回列表时恢复列表原来的设置；节点链保留到下次。' },
-    { row: 6, y: 0, kind: '', title: '导出', body: '导出不再单独设补帧或效果：直接选一个预设（列表或节点），没有合适的就先保存预设。码率可以拖滑条，也可以直接输入任意数值。' }
+    { row: 0, y: 0, kind: '', title: 'minimalist mode', body: '<ul><li>When entering, the screen expands from the middle, and the window is highly flexible and transitions to the video frame.</li><li>When there is no video source, the screen is completely black.</li><li>Play bar: cover and title on the left, subtitles/rewind/play/forward/audio track and progress bar in the middle, presets, volume, and full screen on the right.</li><li>Performance readings removed.</li></ul>' },
+    { row: 0, y: 380, kind: 'tech', title: 'technical constraints', body: 'In real software, the window size follows the frame, and you need to read the aspect ratio when opening the file and then adjust the window; capture cards and games are generally 16:9. The play bar must be pressed on the video and must be made into a small independent window (same as the full-screen control bar).' },
+    { row: 1, y: 0, kind: '', title: 'capture card', body: 'Fill in the existing panel but missed in the previous version: limiting the input frame rate (device frame rate, 0 = inherited format), converting to SDR display, flipping the picture up and down, Dolby / DTS bit stream.' },
+    { row: 3, y: 0, kind: '', title: 'frame generation page (versus existing software)', body: '<ul><li>The frame generation mode only has DLSS frame generation, Intel XeSS · Experimental; AMD FSR frame generation remains hidden.</li><li>Magnification: DLSS up to 6X; XeSS up to 4X.</li><li>Strict frame generation rhythm = frame synchronization, default off.</li><li>Optical flow sources, AMD performance profiles, motion estimation quality, content pacing.</li><li>Low-latency queue, display synchronization, output upper limit (off/follow monitor/custom, customizable to fill in any frame rate).</li><li>How to enable Smooth Motion.</li></ul>' },
+    { row: 3, y: 470, kind: '', title: 'Frame rate reading', body: '"Show fps" comes first, followed by "submit fps". Note: The display frame rate must be able to obtain the system display event to be the real value. If it cannot be obtained, it should be marked as "untested" and the submitted frame rate cannot be used instead.' },
+    { row: 4, y: 0, kind: '', title: 'Default process', body: '<ul><li>"Default" menu in the upper right corner of the professional page → Save as / Manage.</li><li>Save as will first list the summary of each effect and parameter currently in use, and then fill in the name. If the name is the same, you will be prompted to overwrite it.</li><li>Switch between list presets/node presets at the top of the management page. Built-in presets can only be copied and cannot be deleted.</li></ul>' },
+    { row: 5, y: 0, kind: '', title: 'Node mode added', body: '<ul><li>The originally empty space at the bottom of the screen displays: input, output, display fps, submit fps, queue, and total link time.</li><li>The time consumption of this node is displayed on the right side of the title bar of each node; "Not connected" is displayed for those that are not connected.</li><li>Bottom colored bar: each segment color = node color, length = elapsed time, twill = remaining budget. Clicking on a segment will locate the node.</li><li>Color correction node with all parameters: Brightness, Color, Curves, Mixer, Color Grading, Calibration, LUTs, collapsed into groups.</li><li>After dropping the node, the suppressed node will pop up (originally only the output node will).</li></ul>' },
+    { row: 5, y: 560, kind: 'tech', title: 'Two sets of links', body: 'Lists and nodes are two independent sets of configurations and presets. The switch requires confirmation and the processing chain will be rebuilt. When switching back to the list, the original settings of the list are restored; the node chain is retained until the next time.' },
+    { row: 6, y: 0, kind: '', title: 'Export', body: 'Export no longer sets frame generation or effects separately: directly select a preset (list or node), and save the preset if there is no suitable one. You can drag the slider for the code rate, or you can directly enter any value.' }
   ];
   const apps = [];
   const frameEls = {};
@@ -64,7 +64,7 @@
   });
   const cover = document.createElement('div'); cover.className = 'section-title';
   cover.style.left = '0px'; cover.style.top = '-420px';
-  cover.innerHTML = `Veyra 新界面原型 · 第 3 版<span>极简模式改为按画幅适配的影院窗口；补帧页对照现有功能；新增预设另存为 / 管理；节点模式与列表完全分开，加上耗时读数和彩色耗时条；导出改为按预设。所有数据是示例，画面是程序生成的占位图。</span>`;
+  cover.innerHTML = `Veyra New Interface Prototype · Version 3<span>The minimalist mode is changed to a cinema window adapted to the frame; the frame generation page compares with existing functions; a new preset is saved as / manage; the node mode is completely separated from the list, with time-consuming readings and color time-consuming bars added; export is changed to by preset. All data are examples, and images are placeholder images generated by the program.</span>`;
   world.appendChild(cover);
 
   // ---------- pan / zoom ----------

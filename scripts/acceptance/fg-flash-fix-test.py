@@ -57,7 +57,7 @@ else:
         veyra.fgEnabled = false; veyra.nrEnabled = true; veyra.fgMultiplier = 2;
         veyra.fgBackendName = "%s"; veyra.contentRate = 0;
         veyra.fgEnabled = %s;
-        veyra.openPath("E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4");
+        veyra.openPath("E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4");
     } }
 '''%(backend if backend!='off' else 'dlss','true' if backend!='off' else 'false')
  # Match the source invocation used by the earlier private QML smoke tests.

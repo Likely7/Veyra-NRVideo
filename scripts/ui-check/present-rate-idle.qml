@@ -1,5 +1,5 @@
 
-    // ---- UI present rate: idle 极简 (12 s), then a paused video (12 s) ----------------------
+    // ---- UI present rate: idle minimalist (12 s), then a paused video (12 s) -----------------------
     Timer { interval: 150; running: true; repeat: true; onTriggered: veyra.logUi("uitest-tick", "") }
     Timer {
         interval: 250; running: true; repeat: true

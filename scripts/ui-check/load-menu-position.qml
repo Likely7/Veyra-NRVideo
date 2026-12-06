@@ -1,4 +1,4 @@
-    // ---- the 极简 pill's 载入 menu opens in the same place every time ----
+    // ---- the minimalist pill's loading menu opens in the same place every time ----
     function uitestFind(item, name) {
         if (!item) return null
         if (item.objectName === name) return item
@@ -31,7 +31,7 @@
             }
             if (read.indexOf(ticks) >= 0) {
                 const ov = fullBar.contentItem.Window.window.contentItem.parent
-                const ps = uitestText(ov, "PS5 串流"), xb = uitestText(ov, "Xbox 串流")
+                const ps = uitestText(ov, "PS5 streaming"), xb = uitestText(ov, "Xbox streaming")
                 const a = ps ? ps.mapToGlobal(0, 0) : null, c = xb ? xb.mapToGlobal(0, 0) : null
                 const s = (a ? Math.round(a.y) : "none") + "/" + (c ? Math.round(c.y) : "none")
                 spots.push(s)

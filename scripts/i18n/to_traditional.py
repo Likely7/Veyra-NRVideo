@@ -38,7 +38,7 @@ TERMS = {
     '标志': '標誌', '游戏': '遊戲', '游玩': '遊玩', '关系': '關係', '联系': '聯繫', '标签': '標籤',
     '校准': '校準', '为准': '為準', '采样': '取樣', '项目': '專案', '耗尽': '耗盡', '发布': '發佈', '指针': '指標', '兼容': '相容',
 }
-# After the mapping: characters it leaves Simplified, and its 臺 where Taiwan writes 台.
+# After the mapping: characters it leaves Simplified, and its 台 where Taiwan writes 台.
 AFTER = {'后': '後', '里': '裡', '并': '並', '于': '於', '范': '範', '余': '餘', '么': '麼', '几': '幾',
          '冲': '衝', '沖': '衝', '松': '鬆', '臺': '台'}
 

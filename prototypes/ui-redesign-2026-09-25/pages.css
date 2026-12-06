@@ -1,4 +1,4 @@
-/* ===== 首页 Home ===== */
+/* ===== Home ===== */
 .home{display:none;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:40px}
 .home.on,.home.leave{display:flex}
 .home .mark{width:128px;filter:drop-shadow(0 0 20px rgba(255,255,255,.35));animation:breathe 4.5s ease-in-out infinite}
@@ -19,7 +19,7 @@
 .recent .chip{display:flex;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid var(--v-stroke);color:var(--v-t2);font-size:12px;cursor:pointer}
 .recent .chip:hover{color:var(--v-t1);background:rgba(255,255,255,.08)}
 
-/* ===== 极简 Minimal — cinema window: fitted to the film, big rounded bar straddling the bottom edge ===== */
+/* ===== Minimal - cinema window: fitted to the film, big rounded bar straddling the bottom edge ===== */
 .vy.cine{background:transparent;box-shadow:none;overflow:visible;transition:height .7s var(--spring-soft)}
 .vy.cine::after{display:none}
 .min{background:transparent}
@@ -69,7 +69,7 @@
 .vol .slider .fill{background:#fff}
 .vy.cine .dock-handle{top:5px}
 
-/* ===== 专业 Pro (list view) ===== */
+/* ===== Professional Pro (list view) ===== */
 .pro{display:none;grid-template-columns:1fr 376px;grid-template-rows:auto 1fr auto;gap:10px;padding:14px}
 .pro.on,.pro.leave{display:grid}
 .pro-head{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-height:32px}
@@ -153,7 +153,7 @@
 .insp-foot{display:flex;align-items:center;gap:8px;padding:8px 10px;border-top:1px solid var(--v-stroke);font-size:12px;color:var(--v-t2)}
 .insp-foot .sp{flex:1}
 
-/* ===== 色彩页 ===== */
+/* ===== Color Page ===== */
 .color-body.disabled .csec{opacity:.4;pointer-events:none}
 .ctop{border-radius:12px;background:var(--v-card2);border:1px solid var(--v-stroke);padding:2px 12px 8px}
 .ctop .row .lab small{display:block}
@@ -188,7 +188,7 @@ svg.curve circle{fill:#0C0C0F;stroke:#fff;stroke-width:2;cursor:grab}
 .wheel small{font-size:10.5px;color:var(--v-t3)}
 .wheel .slider{width:100%}
 
-/* ===== 节点 Node view: video on top, canvas below ===== */
+/* ===== Node view: video on top, canvas below ===== */
 .nodeview{display:none;flex-direction:column;padding:14px;gap:0}
 .nodeview.on,.nodeview.leave{display:flex}
 .nv-top{position:relative;height:330px;flex:none;border-radius:var(--r-card);overflow:hidden;border:1px solid var(--v-stroke);background:#000;display:flex;flex-direction:column}
@@ -262,7 +262,7 @@ svg.curve circle{fill:#0C0C0F;stroke:#fff;stroke-width:2;cursor:grab}
 .ctxmenu .field{width:100%;margin-bottom:4px}
 .ctxmenu h6{margin:8px 8px 4px;font-size:11px;font-weight:500;color:var(--v-t3)}
 
-/* ===== 导出 Export ===== */
+/* ===== Export ===== */
 .exp{display:none;grid-template-columns:250px 1fr 330px;grid-template-rows:auto 1fr auto;gap:10px;padding:14px}
 .exp.on,.exp.leave{display:grid}
 .exp .pro-head{grid-column:1/-1}
@@ -289,7 +289,7 @@ svg.curve circle{fill:#0C0C0F;stroke:#fff;stroke-width:2;cursor:grab}
 .big-prog{height:8px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}
 .big-prog u{display:block;height:100%;width:0;background:var(--v-accent);border-radius:9px;transition:width .3s linear}
 
-/* ===== 设置 Settings ===== */
+/* ===== Settings ===== */
 .set{display:none;grid-template-columns:220px 1fr;gap:10px;padding:14px}
 .set.on,.set.leave{display:grid}
 .setnav{padding:10px;display:flex;flex-direction:column;gap:2px}
@@ -329,9 +329,9 @@ svg.curve circle{fill:#0C0C0F;stroke:#fff;stroke-width:2;cursor:grab}
 .sub-prev .video{position:absolute;inset:0}
 .subline{position:absolute;left:0;right:0;bottom:8%;display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;font-weight:600;
   text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000;transition:font-size .2s,bottom .2s}
-.subline[data-stroke="无"]{text-shadow:none}
-.subline[data-stroke="细"]{text-shadow:0 0 2px #000}
-.subline[data-stroke="粗"]{text-shadow:0 0 4px #000,0 0 4px #000,0 0 4px #000,0 2px 3px #000}
+.subline[data-stroke="none"]{text-shadow:none}
+.subline[data-stroke="thin"]{text-shadow:0 0 2px #000}
+.subline[data-stroke="thick"]{text-shadow:0 0 4px #000,0 0 4px #000,0 0 4px #000,0 2px 3px #000}
 .subline.bar span{background:rgba(0,0,0,.6);padding:0 8px;border-radius:4px}
 .stepper{display:inline-flex;gap:4px;align-items:center}
 .stepper .btn.icon{width:28px;height:28px}

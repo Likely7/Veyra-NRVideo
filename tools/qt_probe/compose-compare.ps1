@@ -23,8 +23,8 @@ foreach ($id in $ids) {
   $bmp = New-Object Drawing.Bitmap ($d.Width + $gap + $qw), ($head + [Math]::Max($d.Height, $qh))
   $g = [Drawing.Graphics]::FromImage($bmp)
   $g.Clear([Drawing.Color]::FromArgb(40, 40, 46))
-  $g.DrawString("$id  设计稿 $($d.Width)x$($d.Height)", $font, $white, 8, 4)
-  $g.DrawString("QML $(if ($q) { "$($q.Width)x$($q.Height)" } else { '缺失' })", $font, $white, $d.Width + $gap + 8, 4)
+  $g.DrawString("$id design draft $($d.Width)x$($d.Height)", $font, $white, 8, 4)
+  $g.DrawString("QML $(if ($q) { "$($q.Width)x$($q.Height)" } else { 'missing' })", $font, $white, $d.Width + $gap + 8, 4)
   $g.DrawImage($d, 0, $head, $d.Width, $d.Height)
   if ($q) { $g.DrawImage($q, $d.Width + $gap, $head, $q.Width, $q.Height); $q.Dispose() }
   else { $g.FillRectangle([Drawing.Brushes]::DimGray, $d.Width + $gap, $head, $qw, $qh) }

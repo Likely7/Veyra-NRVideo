@@ -61,7 +61,7 @@ def qml_strings(text):
         yield unescape(text[i:j]), ctx.group(1) if ctx else ''
 
 
-# tr("关闭", "off"): a C++ string with a disambiguation.
+# tr("off", "off"): a C++ string with a disambiguation.
 CPP_DISAMBIGUATED = re.compile(r'\btr\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"([^"]*)"\s*\)')
 
 
@@ -130,7 +130,7 @@ def collect():
     # The bridge's private state/default strings moved out of its translation
     # unit. Keep collecting exactly that source alongside its domain modules.
     cpp += [ROOT / 'src/ui/QmlPlayerBridge_p.h']
-    # The live status words (正常 / 输出未达标 / ...) come from this header and
+    # The live status words (normal/output not up to standard/...) come from this header and
     # are shown through uiText() in the status bar.
     cpp += [ROOT / 'apps/veyra/ui/LiveStatusHistory.h']
     for d in ('engine', 'source', 'gfx', 'pipeline', 'moonlight', 'xbox', 'remoteplay', 'sink', 'media', 'ngx', 'base'):

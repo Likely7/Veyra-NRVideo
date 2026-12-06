@@ -22,7 +22,7 @@
             if (ticks % 5 === 0) veyra.logUi("uitest", "UITEST_NOTE t=" + ticks + " streamState=" + ss)
             if (ss === "streaming") { veyra.logUi("uitest", "UITEST_NOTE V1 STREAMING UP"); veyra.logUi("uitest", "UITEST_SHOT v1-live"); veyra.logUi("uitest", "UITEST_DONE"); running = false; return }
             const status = String(st.status || "")
-            if (status.indexOf("失败") >= 0 || status.indexOf("出错") >= 0 || ss === "failed" || ss === "ended") {
+            if (status.indexOf("fail") >= 0 || status.indexOf("Error") >= 0 || ss === "failed" || ss === "ended") {
                 veyra.logUi("uitest", "UITEST_NOTE V1 FAILURE: " + status)
                 veyra.logUi("uitest", "UITEST_SHOT v1-failure")
                 veyra.logUi("uitest", "UITEST_DONE")

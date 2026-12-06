@@ -3,7 +3,7 @@
 // capture setup and effect chain (copied read-only into a private profile).
 //   1 resume the remembered capture source; anti-aliasing and the colour grade on
 //   2 60 s steady state with every effect on (the user keeps playing)
-//   3 信号 card: Windows HDR / VRR / refresh, then 刷新显示器状态
+//   3 signal card: Windows HDR / VRR / refresh, then refresh monitor status
 //   4 banner: pause the game; anti-aliasing screenshots on a still picture
 //     (NR on: off / after NR / off again / node order = before NR; NR off: off / on)
 //   5 everything back on, banner: carry on playing; quit
@@ -62,15 +62,15 @@ Item {
                 test.log("steady-end | " + test.state())
                 test.notices = []
                 test.next(3, "display card")
-                check(veyra.displayHdr >= 0 && veyra.displayRefreshHz > 0, "信号 card has Windows HDR and the refresh rate")
+                check(veyra.displayHdr >= 0 && veyra.displayRefreshHz > 0, "Signal card has Windows HDR and the refresh rate")
                 veyra.recheckDisplay()
-                check(veyra.displayChecking, "刷新显示器状态 shows the spinner at once")
+                check(veyra.displayChecking, "Refresh display status shows the spinner at once")
             } else if (test.phase === 3) {
                 if (test.ticks < 24) return
-                const answered = test.notices.filter(t => t.indexOf("已刷新显示器状态") === 0)
+                const answered = test.notices.filter(t => t.indexOf("Display status refreshed") === 0)
                 check(answered.length === 1 && !veyra.displayChecking, "refresh notice: " + JSON.stringify(test.notices))
                 test.log("display-refreshed | " + answered[0] + " | " + test.state())
-                test.banner = "请暂停游戏（约 40 秒，画面静止即可）"
+                test.banner = "Please pause the game (about 40 seconds, the screen will be still)"
                 test.next(4, "banner: pause the game")
             } else if (test.phase === 4) {
                 if (test.ticks < 40) return       // 10 s to pause
@@ -91,7 +91,7 @@ Item {
                 if (test.ticks < 22) return
                 test.log("shot " + step.name + " file=" + veyra.lastScreenshot + " | " + test.state())
                 if (++test.shotIndex < test.steps.length) { test.ticks = 0; return }
-                test.banner = "截图完成，可以继续游戏"
+                test.banner = "The screenshot is completed and you can continue the game"
                 veyra.nodeMode = 0; veyra.nrEnabled = true; veyra.antiAliasEnabled = true
                 test.next(6, "restore every effect")
             } else if (test.phase === 6) {

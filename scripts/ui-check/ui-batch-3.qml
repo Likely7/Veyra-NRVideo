@@ -41,7 +41,7 @@
             veyra.volume = 0.5
         }],
         [1200, () => {
-            // A slider in the inspector: the first visible one (the 声音 tab's volume).
+            // A slider in the inspector: the first visible one (the sound tab's volume).
             const sliders = uiFind(proPage, i => i.keyStep !== undefined && i.visible && i.enabledControl && i.width > 40, [])
             if (!sliders.length) return uiFail("no slider found")
             root.uiSlider = sliders[0]
@@ -67,7 +67,7 @@
             root.goPage("min")
         }],
         [2500, () => {
-            if (!fullBar.visible) return uiFail("pill not shown on 极简")
+            if (!fullBar.visible) return uiFail("pill not shown on minimalist")
             dock.requestTogglePill()
         }],
         [1500, () => {

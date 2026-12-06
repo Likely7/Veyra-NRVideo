@@ -47,7 +47,7 @@ for quality in range(3):
  for multiplier in range(2,9):run(f'720p30-q{quality}-{multiplier}x',source,multiplier,quality)
 gta=out/'gta-4k30-eight-frames.mp4'
 with (logs/'fixture.log').open('xb') as f:
- subprocess.run([ffmpeg,'-v','warning','-n','-ss','42','-i','E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4','-map','0:v:0','-frames:v','8','-an','-c:v','libx264','-threads','6','-preset','fast','-crf','18',str(gta)],env=env,stdout=f,stderr=subprocess.STDOUT,timeout=90,check=True)
+ subprocess.run([ffmpeg,'-v','warning','-n','-ss','42','-i','E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4','-map','0:v:0','-frames:v','8','-an','-c:v','libx264','-threads','6','-preset','fast','-crf','18',str(gta)],env=env,stdout=f,stderr=subprocess.STDOUT,timeout=90,check=True)
 run('gta-4k30-native-nr-vfg4',gta,4,1,('--nr',))
 run('cancel-vfg8',source,8,1,('--cancel',),expected='cancel')
 run('missing-runtime-vfg8',source,8,1,expected='missing')

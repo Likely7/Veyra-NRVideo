@@ -21,7 +21,7 @@
             const ss = String(stream.state || "")
             if (ss === "streaming" || ss === "3") { veyra.logUi("uitest", "UITEST_NOTE STREAMING UP"); veyra.logUi("uitest", "UITEST_SHOT xbox-live"); veyra.logUi("uitest", "UITEST_DONE"); running = false; return }
             const status = String(st.status || "")
-            if (status.indexOf("失败") >= 0 || status.indexOf("出错") >= 0 || ss === "failed" || ss === "5" || ss === "ended" || ss === "4") {
+            if (status.indexOf("fail") >= 0 || status.indexOf("Error") >= 0 || ss === "failed" || ss === "5" || ss === "ended" || ss === "4") {
                 veyra.logUi("uitest", "UITEST_NOTE FAILURE TEXT: " + status)
                 veyra.logUi("uitest", "UITEST_SHOT xbox-failure")
                 veyra.logUi("uitest", "UITEST_DONE")

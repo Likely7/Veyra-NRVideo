@@ -20,20 +20,20 @@ def replace(p,data):
     if p.exists():p.unlink()
     p.write_bytes(data)
 
-note='''# Veyra 2.1.0 画面旋转本地测试版（rot1）
+note='''# Veyra 2.1.0 screen rotation local beta version (rot1)
 
-完整解压，运行 veyra_qml_ui.exe。构建沿用内部 2.1.0-rec 标识，功能以本文件和清单 rot1 为准。
+Completely unzip and run veyra_qml_ui.exe. The build follows the internal 2.1.0-rec flag, and the functionality is based on this file and manifest rot1.
 
-- 极简播放条、专业播放条和全屏播放条均有顺时针旋转小按钮，每次90°，四次恢复。
-- 极简窗口按横竖比例调整，专业/全屏画面适配预览区，控件保持正向。
-- 已有视频方向信息与手动旋转叠加。旋转时重置缩放/平移，取消未完成的保护选区。
-- 切换模式、暂停、seek、进出全屏保留角度；新开片源清零。
-- 本功能改变播放视图；截图、录制与导出仍使用处理纹理的原方向，不改写媒体。
-- 游戏模式旋转时沿用非原位预览策略：保留键盘/手柄，拦截错位鼠标穿透。
-- 包含上一轮 AMD 超分关闭与录制修复，专有运行库/模型/已编译着色器保持原样。
+- The minimalist playback bar, professional playback bar and full-screen playback bar all have small buttons that rotate clockwise, 90° each time, and four recovery times.
+- The minimalist window is adjusted according to the horizontal and vertical proportions, the professional/full-screen picture is adapted to the preview area, and the controls remain in the forward direction.
+- Video orientation information is already overlaid with manual rotation. Reset zoom/translation on rotation and cancel unfinished protected selections.
+- Switching modes, pausing, seeking, entering and exiting full screen retains the angle; newly opened video sources are cleared.
+- This function changes the playback view; screenshots, recording and exporting still use the original direction of the processed texture and do not rewrite the media.
+- The out-of-situ preview strategy is used when rotating in game mode: retain the keyboard/handle and intercept misplaced mouse penetration.
+- Contains last round of AMD super resolution shutdown and recording fixes, proprietary runtime libraries/models/compiled shaders remain intact.
 
-本地验证范围和未验项见 docs/PICTURE_ROTATION_REPORT_2026-10-23.md。不宣称绝无bug。
-尚未合入main或公开发布，Lecram按用户要求暂停。
+See docs/PICTURE_ROTATION_REPORT_2026-10-23.md for local validation scope and unchecked items. Not claiming to be bug-free.
+It has not yet been merged into main or released to the public, Lecram is suspended at user request.
 '''
 results=[]
 for vendor in ['NVIDIA','AMD']:

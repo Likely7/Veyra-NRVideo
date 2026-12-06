@@ -45,7 +45,7 @@ for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
 for name in ('MOONLIGHT_EXECUTION_2026-10-01.md', 'STREAMING_PLAN_MOONLIGHT_XBOX_2026-10-01.md', 'XBOX_EXECUTION_2026-10-01.md', 'STREAM_FIELD_FIXES_2026-10-01.md', 'MAGEWELL_LOW_LATENCY_2026-10-01.md', 'UI_FIELD_FIXES_2026-10-01.md'):
     if (repo / 'docs' / name).exists():
         shutil.copy2(repo / 'docs' / name, pkg / 'docs' / name)
-shutil.copy2(repo / notes, pkg / '测试说明.md')
+shutil.copy2(repo / notes, pkg / 'Test instructions.md')
 (pkg / 'licenses').mkdir(exist_ok=True)
 for sub in ('moonlight', 'xbox', 'magewell'):
     if (repo / 'licenses' / sub).exists():

@@ -21,7 +21,7 @@ BUILD = B / 'build/claude-screen-recording-20261022'
 HERE = Path(__file__).resolve().parent
 APP = B / 'tests' / T / 'app'
 MEDIA = B / 'tests' / T / 'media'
-GTA4K = Path('E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4')
+GTA4K = Path('E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4')
 
 CASES = {
     'basic': dict(seconds=12),

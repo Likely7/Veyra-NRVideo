@@ -42,7 +42,7 @@ def check_vendor_vfg_paths(flavor, version, paths):
     dml_runtime = {name for name in names if name.startswith("runtime/vfg-dml/")}
     amd_manifest = "runtime/amd-vfg-runtime-manifest.json"
     if flavor == "NVIDIA":
-        # 2.2.4+ unifies VFG ("性能优化版" DirectML + HLSL) across NVIDIA and AMD;
+        # 2.2.4+ unifies VFG ("Performance Optimized Version" DirectML + HLSL) across NVIDIA and AMD;
         # NVIDIA packages may include DirectML/ORT DLLs in runtime/vfg-dml/ or runtime/amd-vfg/.
         if ver < (2, 2, 4) and (amd_runtime or amd_manifest in names):
             raise ValueError("NVIDIA package contains AMD VFG runtime files")
@@ -142,9 +142,9 @@ def wrap(args):
                 raise ValueError(f"stage file does not match publisher audit: {name}")
             bundle.write(source, f"{version_path}/{name}")
         bundle.writestr(f"{prefix}/START-HERE.txt",
-                        "运行 Veyra.exe。2.1.9 用户先退出旧版，再按需复制旧目录中的\n"
-                        "runtime_local/user-data-2.0.0 与 runtime_local/luts 到新版根目录的 runtime_local。\n"
-                        "设置 → 关于 → 检查更新 → 立即更新。安装就绪后点立即重启。\n\n"
+                        "Run Veyra.exe. 2.1.9 The user first exits the old version, and then copies the files in the old directory as needed.\n"
+                        "runtime_local/user-data-2.0.0 and runtime_local/luts to runtime_local in the root directory of the new version.\n"
+                        "Settings → About → Check for updates → Update now. After the installation is complete, click Restart now.\n\n"
                         "Start Veyra.exe. To migrate from 2.1.9, close it, then copy\n"
                         "runtime_local/user-data-2.0.0 and runtime_local/luts to this folder's runtime_local.\n"
                         "Settings → About → Check for updates → Update now. Click Restart now when ready.\n")

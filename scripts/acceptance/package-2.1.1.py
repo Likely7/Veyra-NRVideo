@@ -106,7 +106,7 @@ def stage():
     assert git('diff',receipt['head'],'--','src','include','apps','qml','i18n','shaders','CMakeLists.txt')=='','Product changed after build'
     for flavor in ['NVIDIA','AMD']:
         donor=check_donor(flavor);app=appdir(flavor);app.mkdir(parents=True,exist_ok=False)
-        oldnotes={'README-TEST.zh-CN.md','RELEASE_NOTES.md','RELEASE_2.0.6.md','STREAM_FIX_LOCAL.md','VFG-NEXT-NOTES.zh-CN.md','本地修复说明.md'}
+        oldnotes={'README-TEST.zh-CN.md','RELEASE_NOTES.md','RELEASE_2.0.6.md','STREAM_FIX_LOCAL.md','VFG-NEXT-NOTES.zh-CN.md','Local repair instructions.md'}
         for row in donor['files']:
             if row['path'] not in oldnotes:copy(DONOR/flavor/row['path'],app/row['path'])
         copy(BUILD/'veyra_qml_ui.exe',app/'veyra_qml_ui.exe')

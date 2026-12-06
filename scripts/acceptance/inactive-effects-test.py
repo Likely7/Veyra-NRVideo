@@ -46,13 +46,13 @@ for case in cases:
         env['QSG_RHI_BACKEND']='d3d12'
         command=[str(APP/'veyra_qml_quick_tests.exe'),'-input',str(APP/'qml-tests'/file),'-o','-,txt']
     elif case in ('sr-baseline','sr','sr-gta'):
-        command=[str(APP/'veyra_sr_quality_tests.exe'),str(output)]+(['baseline'] if case=='sr-baseline' else ['natural','E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4'] if case=='sr-gta' else [])
-    elif case=='inactive':command=[str(APP/'veyra_live_presentation_tests.exe'),'E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4',str(output),'--inactive-effects']
-    elif case=='inactive-node':command=[str(APP/'veyra_live_presentation_tests.exe'),'E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4',str(output),'--inactive-effects-node']
+        command=[str(APP/'veyra_sr_quality_tests.exe'),str(output)]+(['baseline'] if case=='sr-baseline' else ['natural','E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4'] if case=='sr-gta' else [])
+    elif case=='inactive':command=[str(APP/'veyra_live_presentation_tests.exe'),'E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4',str(output),'--inactive-effects']
+    elif case=='inactive-node':command=[str(APP/'veyra_live_presentation_tests.exe'),'E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4',str(output),'--inactive-effects-node']
     elif case=='chain':command=[str(APP/'veyra_effect_chain_tests.exe')]
     elif case=='contracts':command=[str(APP/'veyra_repair_contract_tests.exe')]
-    elif case=='video':command=[str(APP/'veyra_live_presentation_tests.exe'),'E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4',str(output),'--settings-rebuild']
-    elif case=='rollback':command=[str(APP/'veyra_live_presentation_tests.exe'),'E:/Ai/知识/小七姐/GTAVI_An_Extended_Look_4K_Native.mp4',str(output),'--reset-rollback']
+    elif case=='video':command=[str(APP/'veyra_live_presentation_tests.exe'),'E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4',str(output),'--settings-rebuild']
+    elif case=='rollback':command=[str(APP/'veyra_live_presentation_tests.exe'),'E:/Ai/Knowledge/Xiao Qijie/GTAVI_An_Extended_Look_4K_Native.mp4',str(output),'--reset-rollback']
     elif case=='presenter':command=[str(APP/'veyra_settings_transaction_tests.exe'),str(output)]
     elif case=='lifecycle':command=[str(APP/'veyra_present_sink_lifecycle_tests.exe'),str(output)]
     elif case=='hdr':command=[str(APP/'veyra_hdr_color_tests.exe')]

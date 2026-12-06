@@ -1,4 +1,4 @@
-"""Sponsor page in the real app (2026-10-19): the home coffee line, 设置 → 赞助作者, every link.
+"""Sponsor page in the real app (2026-10-19): the home coffee line, Settings → Sponsored Authors, every link.
 
 usage: py -3.11 -B scripts/acceptance/sponsor-gui.py APP [one]
 
@@ -65,7 +65,7 @@ for proc in subprocess.run(['tasklist', '/fo', 'csv', '/nh'], capture_output=Tru
 
 main = APP / 'qml/Veyra/Main.qml'
 saved = main.read_bytes()
-# The last case draws the interface with Qt's software renderer (OBS 游戏捕获兼容, the same
+# The last case draws the interface with Qt's software renderer (OBS game capture compatible, the same
 # path as the RTSS / overlay compatibility mode).
 cases = [('zh-CN', 1280, 900, '1', False), ('en', 1280, 900, '1', False), ('ja', 900, 800, '1', False),
          ('zh-TW', 900, 800, '1', False), ('en', 900, 800, '1.5', False), ('zh-CN', 1280, 900, '1', True)]

@@ -69,7 +69,7 @@ else:
         const sw = find(settingsPage);
         if (!sw || sw.checked !== EXPECTED || !!veyra.preferences.hdrFgCompatibility !== EXPECTED) { console.error("HDRGUI_FAIL initial"); return; }
         console.log("HDRGUI_INITIAL", sw.checked);
-        console.log("HDRGUI_LABEL", qsTr("HDR 补帧闪黑兼容"));
+        console.log("HDRGUI_LABEL", qsTr("HDR frame generation flash black compatible"));
         sw.toggled(TOGGLE);
         Qt.callLater(() => {
             if (sw.checked !== TOGGLE || veyra.preferences.hdrFgCompatibility !== TOGGLE) { console.error("HDRGUI_FAIL saved"); return; }

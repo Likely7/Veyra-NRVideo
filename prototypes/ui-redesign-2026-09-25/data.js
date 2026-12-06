@@ -2,129 +2,129 @@
 // In the real build this comes from the C++ EffectRegistry (plan §6.1). `max` = how many instances a node graph may hold.
 window.VY_REG = {
   categories: [
-    { id: 'quality', name: '画质' },
-    { id: 'color', name: '色彩' },
+    { id: 'quality', name: 'image quality' },
+    { id: 'color', name: 'color' },
     { id: 'hdr', name: 'HDR' },
-    { id: 'motion', name: '补帧' },
-    { id: 'util', name: '工具' }
+    { id: 'motion', name: 'Frame generation' },
+    { id: 'util', name: 'tool' }
   ],
   types: {
     sr: {
-      name: '超分辨率', cat: 'quality', icon: 'sparkles', hue: '#4F7BFF', max: 1,
-      summary: p => `${p.algo} · ${p.target}${p.algo === 'RTX 视频超分' ? ' · 质量 ' + p.q : ''}`,
+      name: 'super resolution resolution', cat: 'quality', icon: 'sparkles', hue: '#4F7BFF', max: 1,
+      summary: p => `${p.algo} · ${p.target}${p.algo === 'RTX video super resolution ' ? ' · Quality ' + p.q: ''}`,
       params: [
-        { k: 'algo', label: '算法', type: 'select', opts: ['RTX 视频超分', 'DLSS 超分', 'FSR 3.1 超分'], def: 'RTX 视频超分', rebuild: true },
-        { k: 'target', label: '目标尺寸', type: 'seg', opts: ['2K', '4K', '8K'], def: '4K', rebuild: true },
-        { k: 'q', label: '质量', type: 'seg', opts: ['1', '2', '3', '4'], def: '3', when: p => p.algo === 'RTX 视频超分' },
-        { k: 'sharp', label: '锐度', type: 'slider', min: 0, max: 1, step: .01, def: .2, when: p => p.algo === 'DLSS 超分' }
+        { k: 'algo', label: 'algorithm', type: 'select', opts: ['RTX video super resolution', 'DLSS super resolution', 'FSR 3.1 super resolution'], def: 'RTX video super resolution', rebuild: true },
+        { k: 'target', label: 'target size', type: 'seg', opts: ['2K', '4K', '8K'], def: '4K', rebuild: true },
+        { k: 'q', label: 'quality', type: 'seg', opts: ['1', '2', '3', '4'], def: '3', when: p => p.algo === 'RTX video super resolution' },
+        { k: 'sharp', label: 'sharpness', type: 'slider', min: 0, max: 1, step: .01, def: .2, when: p => p.algo === 'DLSS super resolution' }
       ]
     },
     nr: {
-      name: 'NR 画面增强', cat: 'quality', icon: 'wand', hue: '#FF8A3D', exp: true, max: 4,
-      summary: p => `${p.runtime} · 强度 ${(+p.intensity).toFixed(2)} · ${p.size}`,
+      name: 'NR picture enhancement', cat: 'quality', icon: 'wand', hue: '#FF8A3D', exp: true, max: 4,
+      summary: p => `${p.runtime} · Intensity ${(+p.intensity).toFixed(2)} · ${p.size}`,
       params: [
-        { k: 'runtime', label: '运行版本', type: 'select', opts: ['NVIDIA 原版', '社区兼容版', 'RTX 30 兼容'], def: 'NVIDIA 原版', rebuild: true },
-        { k: 'size', label: '处理尺寸', type: 'seg', opts: ['实时', '原生'], def: '实时', rebuild: true },
-        { k: 'intensity', label: '模型强度', type: 'slider', min: 0, max: 1, step: .01, def: 1 },
-        { k: 'tone', label: '局部明暗', type: 'slider', min: 0, max: 1, step: .01, def: 1, group: '模型参数' },
-        { k: 'structure', label: '局部结构', type: 'slider', min: 0, max: 1, step: .01, def: 1, group: '模型参数' },
-        { k: 'skin', label: '肤质 · 未证实', type: 'slider', min: -1, max: 1, step: .01, def: -1, group: '模型参数' },
-        { k: 'style', label: '风格 · 实验', type: 'seg', opts: ['0', '1', '2'], def: '0', group: '模型参数' },
-        { k: 'autoMask', label: '自动遮罩 · 实验', type: 'toggle', def: false, group: '模型参数' },
-        { k: 'uiFix', label: 'UI 修正 · 未证实', type: 'toggle', def: false, group: '模型参数' },
-        { k: 'total', label: '总变化强度', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: '增强变化量' },
-        { k: 'darken', label: '暗化变化', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: '增强变化量' },
-        { k: 'brighten', label: '亮化变化', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: '增强变化量' },
-        { k: 'rColor', label: '色彩变化', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: '增强变化量' },
-        { k: 'rLuma', label: '明度变化', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: '增强变化量' },
-        { k: 'temporal', label: '时间域防闪烁', type: 'toggle', def: false, group: '实验' },
-        { k: 'lowLatency', label: '低延迟模式（先 NR 再超分）', type: 'toggle', def: false, group: '实验', when: (p, idx) => true }
+        { k: 'runtime', label: 'running version', type: 'select', opts: ['NVIDIA Original', 'Community Compatible Edition', 'RTX 30 compatible'], def: 'NVIDIA Original', rebuild: true },
+        { k: 'size', label: 'Handling size', type: 'seg', opts: ['real time', 'Native'], def: 'real time', rebuild: true },
+        { k: 'intensity', label: 'Model strength', type: 'slider', min: 0, max: 1, step: .01, def: 1 },
+        { k: 'tone', label: 'local shading', type: 'slider', min: 0, max: 1, step: .01, def: 1, group: 'Model parameters' },
+        { k: 'structure', label: 'local structure', type: 'slider', min: 0, max: 1, step: .01, def: 1, group: 'Model parameters' },
+        { k: 'skin', label: 'Skin type · Unconfirmed', type: 'slider', min: -1, max: 1, step: .01, def: -1, group: 'Model parameters' },
+        { k: 'style', label: 'Style·Experimentation', type: 'seg', opts: ['0', '1', '2'], def: '0', group: 'Model parameters' },
+        { k: 'autoMask', label: 'Automask · Experiment', type: 'toggle', def: false, group: 'Model parameters' },
+        { k: 'uiFix', label: 'UI fix · Not confirmed', type: 'toggle', def: false, group: 'Model parameters' },
+        { k: 'total', label: 'total change intensity', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: 'Enhanced variation' },
+        { k: 'darken', label: 'Darkening changes', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: 'Enhanced variation' },
+        { k: 'brighten', label: 'Brightness changes', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: 'Enhanced variation' },
+        { k: 'rColor', label: 'color change', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: 'Enhanced variation' },
+        { k: 'rLuma', label: 'brightness change', type: 'slider', min: 0, max: 2, step: .01, def: 1, group: 'Enhanced variation' },
+        { k: 'temporal', label: 'Time domain anti-flicker', type: 'toggle', def: false, group: 'experiment' },
+        { k: 'lowLatency', label: 'Low latency mode (first NR then super resolution)', type: 'toggle', def: false, group: 'experiment', when: (p, idx) => true }
       ]
     },
     protect: {
-      name: 'NR 保护区域', cat: 'util', icon: 'scan', hue: '#8A8A96', max: 1,
-      summary: p => `${p.count} / 4 个区域 · 羽化 ${p.feather}px`,
+      name: 'NR protected area', cat: 'util', icon: 'scan', hue: '#8A8A96', max: 1,
+      summary: p => `${p.count} / 4 areas · Feather ${p.feather}px`,
       params: [
-        { k: 'count', label: '已选区域', type: 'readout', def: 1 },
-        { k: 'feather', label: '羽化', type: 'slider', min: 0, max: 32, step: 1, def: 8 }
+        { k: 'count', label: 'Selected area', type: 'readout', def: 1 },
+        { k: 'feather', label: 'Feathering', type: 'slider', min: 0, max: 32, step: 1, def: 8 }
       ]
     },
     color: {
-      name: '调色', cat: 'color', icon: 'palette', hue: '#E0C341', max: 6,
-      summary: p => `曝光 ${(+p.exposure).toFixed(2)} · 对比 ${Math.round(p.contrast)} · ${p.lut}`,
+      name: 'Color grading', cat: 'color', icon: 'palette', hue: '#E0C341', max: 6,
+      summary: p => `Exposure ${(+p.exposure).toFixed(2)} · Contrast ${Math.round(p.contrast)} · ${p.lut}`,
       params: [
-        { k: 'exposure', label: '曝光（EV）', type: 'slider', min: -5, max: 5, step: .05, def: 0, center: true, group: '亮' },
-        { k: 'contrast', label: '对比度', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '亮' },
-        { k: 'highlights', label: '高光', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '亮' },
-        { k: 'shadows', label: '阴影', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '亮' },
-        { k: 'whites', label: '白色', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '亮' },
-        { k: 'blacks', label: '黑色', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '亮' },
-        { k: 'temperature', label: '色温（相对）', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '颜色', grad: 'linear-gradient(90deg,#4F8BFF,#ddd,#FFB547)' },
-        { k: 'tint', label: '色调', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '颜色', grad: 'linear-gradient(90deg,#4CD964,#ddd,#FF5AC8)' },
-        { k: 'vibrance', label: '自然饱和度', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '颜色' },
-        { k: 'saturation', label: '饱和度', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '颜色' },
-        { k: 'curve', label: '曲线', type: 'curve', def: null, group: '曲线' },
-        { k: 'mixer', label: '混色器', type: 'mixer', def: null, group: '混色器' },
-        { k: 'grading', label: '颜色分级', type: 'wheels', def: null, group: '颜色分级' },
-        { k: 'gBlend', label: '混合', type: 'slider', min: 0, max: 100, step: 1, def: 50, group: '颜色分级' },
-        { k: 'gBalance', label: '平衡', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '颜色分级' },
-        { k: 'calShadow', label: '阴影色调', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '校准' },
-        { k: 'calRH', label: '红原色 · 色相', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '校准' },
-        { k: 'calRS', label: '红原色 · 饱和度', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '校准' },
-        { k: 'calGH', label: '绿原色 · 色相', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '校准' },
-        { k: 'calGS', label: '绿原色 · 饱和度', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '校准' },
-        { k: 'calBH', label: '蓝原色 · 色相', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '校准' },
-        { k: 'calBS', label: '蓝原色 · 饱和度', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: '校准' },
-        { k: 'lut', label: '3D LUT', type: 'select', opts: ['不使用 LUT', 'Kodak 2383.cube', 'Teal & Orange.cube'], def: '不使用 LUT', group: 'LUT' },
-        { k: 'lutSpace', label: '输入空间', type: 'seg', opts: ['Cineon', 'sRGB', 'PQ'], def: 'Cineon', group: 'LUT' },
-        { k: 'lutStrength', label: 'LUT 强度', type: 'slider', min: 0, max: 100, step: 1, def: 100, group: 'LUT' }
+        { k: 'exposure', label: 'Exposure (EV)', type: 'slider', min: -5, max: 5, step: .05, def: 0, center: true, group: 'Bright' },
+        { k: 'contrast', label: 'Contrast', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'Bright' },
+        { k: 'highlights', label: 'Highlights', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'Bright' },
+        { k: 'shadows', label: 'shadow', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'Bright' },
+        { k: 'whites', label: 'White', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'Bright' },
+        { k: 'blacks', label: 'black', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'Bright' },
+        { k: 'temperature', label: 'Color temperature (relative)', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'color', grad: 'linear-gradient(90deg,#4F8BFF,#ddd,#FFB547)' },
+        { k: 'tint', label: 'tone', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'color', grad: 'linear-gradient(90deg,#4CD964,#ddd,#FF5AC8)' },
+        { k: 'vibrance', label: 'Vibrance', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'color' },
+        { k: 'saturation', label: 'saturation', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'color' },
+        { k: 'curve', label: 'curve', type: 'curve', def: null, group: 'curve' },
+        { k: 'mixer', label: 'Color mixer', type: 'mixer', def: null, group: 'Color mixer' },
+        { k: 'grading', label: 'color grading', type: 'wheels', def: null, group: 'color grading' },
+        { k: 'gBlend', label: 'mix', type: 'slider', min: 0, max: 100, step: 1, def: 50, group: 'color grading' },
+        { k: 'gBalance', label: 'balance', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'color grading' },
+        { k: 'calShadow', label: 'shadow tint', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'calibration' },
+        { k: 'calRH', label: 'Red primary color · Hue', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'calibration' },
+        { k: 'calRS', label: 'Red primary color · saturation', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'calibration' },
+        { k: 'calGH', label: 'Green primary color · Hue', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'calibration' },
+        { k: 'calGS', label: 'Green primary color · saturation', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'calibration' },
+        { k: 'calBH', label: 'Blue primary color · Hue', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'calibration' },
+        { k: 'calBS', label: 'Blue primary color · Saturation', type: 'slider', min: -100, max: 100, step: 1, def: 0, center: true, group: 'calibration' },
+        { k: 'lut', label: '3D LUT', type: 'select', opts: ['Not using LUTs', 'Kodak 2383.cube', 'Teal & Orange.cube'], def: 'Not using LUTs', group: 'LUT' },
+        { k: 'lutSpace', label: 'input space', type: 'seg', opts: ['Cineon', 'sRGB', 'PQ'], def: 'Cineon', group: 'LUT' },
+        { k: 'lutStrength', label: 'LUT intensity', type: 'slider', min: 0, max: 100, step: 1, def: 100, group: 'LUT' }
       ]
     },
     vhdr: {
       name: 'RTX Video HDR', cat: 'hdr', icon: 'sun', hue: '#FFB547', max: 1, outHdr: true,
-      summary: p => `峰值 ${p.peak} nits · 中灰 ${p.mid}`,
+      summary: p => `Peak ${p.peak} nits · Medium gray ${p.mid}`,
       params: [
-        { k: 'peak', label: '峰值亮度', type: 'slider', min: 400, max: 2000, step: 10, def: 1000 },
-        { k: 'mid', label: '中间灰', type: 'slider', min: 10, max: 100, step: 1, def: 50 },
-        { k: 'contrast', label: '对比', type: 'slider', min: 0, max: 200, step: 1, def: 100 },
-        { k: 'sat', label: '饱和', type: 'slider', min: 0, max: 200, step: 1, def: 100 }
+        { k: 'peak', label: 'peak brightness', type: 'slider', min: 400, max: 2000, step: 10, def: 1000 },
+        { k: 'mid', label: 'middle gray', type: 'slider', min: 10, max: 100, step: 1, def: 50 },
+        { k: 'contrast', label: 'contrast', type: 'slider', min: 0, max: 200, step: 1, def: 100 },
+        { k: 'sat', label: 'saturation', type: 'slider', min: 0, max: 200, step: 1, def: 100 }
       ]
     },
     fg: {
-      name: '补帧', cat: 'motion', icon: 'layers', hue: '#3DDC84', max: 1, last: true,
-      summary: p => `${p.method.replace(' 帧生成', '').replace(' · 实验', '')} · ${p.mult}${p.strict ? ' · 严格节奏' : ''} · 上限 ${p.cap === '自定义' ? p.capFps + ' fps' : p.cap}`,
+      name: 'Frame generation', cat: 'motion', icon: 'layers', hue: '#3DDC84', max: 1, last: true,
+      summary: p => `${p.method.replace(' frame generation', '').replace(' · experimental', '')} · ${p.mult}${p.strict? ' · strict rhythm' : ''} · upper limit ${p.cap === 'custom' ? p.capFps + ' fps' : p.cap}`,
       params: [
-        { k: 'method', label: '补帧方式', type: 'select', opts: ['DLSS 帧生成', 'Intel XeSS · 实验'], def: 'DLSS 帧生成', rebuild: true },
-        { k: 'mult', label: '倍率', type: 'seg', opts: p => p.method === 'DLSS 帧生成' ? ['2X', '3X', '4X', '6X'] : ['2X', '3X', '4X'], def: '2X', rebuild: true },
-        { k: 'strict', label: '严格补帧节奏', type: 'toggle', def: false, sub: '帧同步 · 默认关闭' },
-        { k: 'flow', label: '光流来源', type: 'select', opts: ['NVIDIA NVOF', 'AMD FidelityFX · 实验', 'GPU DIS · FAST 实验'], def: 'NVIDIA NVOF', rebuild: true, group: '光流 · 运动估算' },
-        { k: 'amdHalf', label: 'AMD 性能档 · 宽高减半', type: 'toggle', def: false, group: '光流 · 运动估算', when: p => p.flow.startsWith('AMD') },
-        { k: 'flowQ', label: '运动估算质量', type: 'seg', opts: ['性能', '平衡', '质量'], def: '平衡', group: '光流 · 运动估算' },
-        { k: 'cadence', label: '内容节奏', type: 'select', opts: ['采用源时间戳', '自动识别内容节奏', '识别 30fps 内容节奏', '识别 50fps 内容节奏', '识别 60fps 内容节奏', '采集 60→30fps 处理（PS5 30 帧）'], def: '采用源时间戳', group: '光流 · 运动估算' },
-        { k: 'lowQueue', label: '低延迟队列', type: 'toggle', def: false, group: '显示同步与输出上限', sub: '减少排队；本机无法验收' },
-        { k: 'vsync', label: '显示同步', type: 'seg', opts: ['允许撕裂', '垂直同步', '自动'], def: '自动', group: '显示同步与输出上限' },
-        { k: 'cap', label: '输出上限', type: 'seg', opts: ['关闭', '跟随显示器', '自定义'], def: '跟随显示器', group: '显示同步与输出上限' },
-        { k: 'capFps', label: '自定义上限', type: 'number', unit: 'FPS', def: '141.000', group: '显示同步与输出上限', when: p => p.cap === '自定义' }
+        { k: 'method', label: 'frame generation method', type: 'select', opts: ['DLSS frame generation', 'Intel XeSS · Experiment'], def: 'DLSS frame generation', rebuild: true },
+        { k: 'mult', label: 'magnification', type: 'seg', opts: p => p.method === 'DLSS frame generation' ? ['2X', '3X', '4X', '6X'] : ['2X', '3X', '4X'], def: '2X', rebuild: true },
+        { k: 'strict', label: 'Strict frame generation rhythm', type: 'toggle', def: false, sub: 'Frame synchronization · Off by default' },
+        { k: 'flow', label: 'Optical flow source', type: 'select', opts: ['NVIDIA NVOF', 'AMD FidelityFX · Experiment', 'GPU DIS · FAST Experiment'], def: 'NVIDIA NVOF', rebuild: true, group: 'Optical flow · motion estimation' },
+        { k: 'amdHalf', label: 'AMD performance profile · half width and height', type: 'toggle', def: false, group: 'Optical flow · motion estimation', when: p => p.flow.startsWith('AMD') },
+        { k: 'flowQ', label: 'Motion estimation quality', type: 'seg', opts: ['performance', 'balance', 'quality'], def: 'balance', group: 'Optical flow · motion estimation' },
+        { k: 'cadence', label: 'Content rhythm', type: 'select', opts: ['Take source timestamp', 'Automatically identify content rhythm', 'Recognize 30fps content cadence', 'Recognize 50fps content cadence', 'Recognize 60fps content cadence', 'capture 60→30fps processing (PS5 30 frames)'], def: 'Take source timestamp', group: 'Optical flow · motion estimation' },
+        { k: 'lowQueue', label: 'low latency queue', type: 'toggle', def: false, group: 'Display synchronization and output upper limit', sub: 'Reduce queuing; this machine cannot be accepted' },
+        { k: 'vsync', label: 'show sync', type: 'seg', opts: ['allowed to tear', 'vertical sync', 'automatic'], def: 'automatic', group: 'Display synchronization and output upper limit' },
+        { k: 'cap', label: 'Output upper limit', type: 'seg', opts: ['closure', 'follow monitor', 'Customize'], def: 'follow monitor', group: 'Display synchronization and output upper limit' },
+        { k: 'capFps', label: 'Custom upper limit', type: 'number', unit: 'FPS', def: '141.000', group: 'Display synchronization and output upper limit', when: p => p.cap === 'Customize' }
       ]
     }
   },
   fgModes: [
-    { id: 'off', name: '关', note: '' },
-    { id: '2X', name: '2X', note: 'DLSS 帧生成' },
-    { id: '3X', name: '3X', note: 'DLSS 多帧' },
-    { id: '4X', name: '4X', note: 'DLSS 多帧' },
-    { id: '6X', name: '6X', note: '仅 DLSS · RTX 50 · 实验', exp: true }
+    { id: 'off', name: 'close', note: '' },
+    { id: '2X', name: '2X', note: 'DLSS frame generation' },
+    { id: '3X', name: '3X', note: 'DLSS multiframe' },
+    { id: '4X', name: '4X', note: 'DLSS multiframe' },
+    { id: '6X', name: '6X', note: 'DLSS only · RTX 50 · Experimental', exp: true }
   ],
-  // Presets are saved in Pro mode; the minimal-mode "预设" pill only picks one.
+  // Presets are saved in Pro mode; the minimal-mode "preset" pill only picks one.
   presets: [
-    { id: 'off', name: '原画', note: '所有增强关闭', kind: 'list', builtin: true },
-    { id: 'smooth', name: '流畅', note: '超分 2K · 补帧 2X', kind: 'list', builtin: true },
-    { id: 'balanced', name: '均衡', note: '超分 4K · NR 1 层 · 补帧 2X', kind: 'list', builtin: true },
-    { id: 'max', name: '极致', note: '超分 4K · NR 2 层 · HDR · 补帧 2X', kind: 'list', builtin: true },
-    { id: 'night', name: '夜间游戏', note: '9月24日保存 · 超分 4K · NR 1 层', kind: 'list' },
-    { id: 'movie', name: '4K 电影', note: '9月20日保存 · 超分 4K · 调色', kind: 'list' },
-    { id: 'n-grade', name: '首尾双调色', note: '调色 → 超分 → NR×2 → HDR → 调色 → 补帧', kind: 'node' },
-    { id: 'n-nrfirst', name: 'NR 先行', note: 'NR → 超分 → 补帧', kind: 'node' }
+    { id: 'off', name: 'original painting', note: 'All enhancements turned off', kind: 'list', builtin: true },
+    { id: 'smooth', name: 'Smooth', note: 'super resolution 2K · frame generation 2X', kind: 'list', builtin: true },
+    { id: 'balanced', name: 'balanced', note: 'super resolution 4K · NR 1 layer · frame generation 2X', kind: 'list', builtin: true },
+    { id: 'max', name: 'extreme', note: 'super resolution 4K · NR 2 layers · HDR · frame generation 2X', kind: 'list', builtin: true },
+    { id: 'night', name: 'night games', note: 'Saved September 24th · super resolution 4K · NR 1 layer', kind: 'list' },
+    { id: 'movie', name: '4K movies', note: 'Saved on September 20th · super resolution 4K · Color correction', kind: 'list' },
+    { id: 'n-grade', name: 'Dual toning of first and last', note: 'Color grading → super resolution → NR×2 → HDR → Color grading → frame generation', kind: 'node' },
+    { id: 'n-nrfirst', name: 'NR first', note: 'NR → super resolution → frame generation', kind: 'node' }
   ]
 };
 

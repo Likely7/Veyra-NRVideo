@@ -8,7 +8,7 @@ BASE=Path('E:/项目/Veyra'); TASK='playback-smoothness-20261004'
 OUT=BASE/'tests'/TASK/'fixtures'; TMP=BASE/'tmp'/TASK/'fixtures'; LOGS=BASE/'logs'/TASK
 for p in (OUT,TMP,LOGS):p.mkdir(parents=True,exist_ok=True)
 text=['It is over, Sauron.','Ka-Zar, I warn you!','Your reign of terror over\nthe Savage Land ends now!',
-    'I am Zaladane,\nHigh Priestess of\nthe Sun God, Garokk.','中文，第一行\nEnglish, second line\n第三行, 原样保留',
+    'I am Zaladane,\nHigh Priestess of\nthe Sun God, Garokk.','Chinese, first line\nEnglish, second line\n Line 3, leave it as is',
     'A, B, C, D, E, F, G, H, I, J, K.']
 def clock(s,sep=','):return f'00:00:{s:06.3f}'.replace('.',sep)
 srt='\n\n'.join(f'{i+1}\n{clock(i*3)} --> {clock(i*3+2.5)}\n{t}' for i,t in enumerate(text))+'\n'

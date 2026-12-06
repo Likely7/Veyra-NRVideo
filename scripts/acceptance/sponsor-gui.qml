@@ -1,5 +1,5 @@
 // Loaded into a private copy of Main.qml by sponsor-gui.py. Walks the home page's
-// coffee line, 设置 → 赞助作者 and 关于 → 赞助作者 with real clicks: it prints
+// coffee line, Settings → Sponsored Authors and About → Sponsored Authors with real clicks: it prints
 // "SPONSOR_UI_CLICK <name> <x> <y>" (window pixels) and the script posts the click to
 // the window. Checks that nothing overflows its card in the current language and
 // saves the home page, the settings page, the whole panel and each code card as images.
@@ -79,8 +79,8 @@ Item {
                 test.waitUntil = test.ticks + 6; test.step = 2; return
             }
             if (test.step === 2) {
-                test.require(root.page === "set", "the coffee line opens 设置")
-                test.require(test.settings.section === "sponsor", "on the 赞助作者 section")
+                test.require(root.page === "set", "the coffee line opens settings")
+                test.require(test.settings.section === "sponsor", "on the Sponsored Authors section")
                 const panel = test.find(test.window(), "set-sponsor")
                 test.require(panel && panel.visible && panel.height > 600, "the sponsor panel shows")
                 for (const id of test.links) test.fits(test.find(panel, "sponsor-link-" + id), id + " card")
@@ -91,7 +91,7 @@ Item {
                 test.fits(panel, "sponsor panel")
                 const y = name => test.find(panel, name).mapToItem(panel, 0, 0).y
                 test.require(y("sponsor-link-patreon") < y("sponsor-mainland") && y("sponsor-link-patreonCoffee") < y("sponsor-mainland") && y("sponsor-mainland") < y("sponsor-code-wechat"),
-                             "Patreon comes first, then 中国大陆用户 and the codes")
+                             "Patreon comes first, then mainland Chinese users and the codes")
                 test.waitUntil = test.ticks + 2
                 test.shot(test.window(), "settings", 3); return
             }
@@ -123,7 +123,7 @@ Item {
             }
             if (test.step === 7) {
                 const button = test.find(test.window(), "about-sponsor")
-                test.require(button && button.visible, "关于 offers 赞助作者")
+                test.require(button && button.visible, "About offers Sponsored authors")
                 test.reveal(button)
                 test.waitUntil = test.ticks + 2; test.step = 8; return
             }
@@ -133,7 +133,7 @@ Item {
                 test.waitUntil = test.ticks + 4; test.step = 9; return
             }
             if (test.step === 9) {
-                test.require(test.settings.section === "sponsor", "关于 → 前往 opens 赞助作者")
+                test.require(test.settings.section === "sponsor", "About → Go to opens Sponsored Authors")
                 console.log("SPONSOR_UI_PASS")
                 test.step = 10
                 Qt.quit()
