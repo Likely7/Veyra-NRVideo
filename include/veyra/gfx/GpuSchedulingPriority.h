@@ -20,7 +20,7 @@ struct GpuPriorityStatus {
     uint64_t revision=0;
     bool capped=false;          // effective class is below `requested` due to a cap
     bool computeCapped=false;   // below `requested` due to computeCap (AMD HIP compatibility)
-    bool coRunningCapped=false; // below `requested` due to co-running cap (OBS / Douyin)
+    bool coRunningCapped=false; // below `requested` due to compatibility cap (OBS / Douyin / GameSub)
     bool overloadCapped=false;  // automatic Realtime held at High by engine GpuOverloadGuard
     // "Auto" asked for this class (fullscreen Realtime). It is held at High until the
     // engine confirms the display is not reporting explicit DWM composition.
@@ -37,7 +37,7 @@ GpuPriorityStatus gpuPriorityStatus();
 // Hard co-running cap (explicit obsCompat=="on", Douyin live companion). Applies to
 // both automatic and manual requests; Realtime = no cap.
 void setGpuPriorityCap(GpuPriority cap);
-// Automatic-only co-running cap (obsCompat=="auto"). Ignored when automatic == false
+// Automatic-only compatibility cap (automatic OBS compatibility / GameSub). Ignored for manual priority
 // so a manual Realtime selection is a hard user override. Realtime = no cap.
 void setGpuPriorityAutoCap(GpuPriority cap);
 // Highest class an in-process compute runtime survives here (AMD HIP self-test,

@@ -3,6 +3,9 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantList>
+#include <QVariantMap>
+
 #include <memory>
 
 namespace veyra::ui {
@@ -20,6 +23,7 @@ public:
     void setTraditionalChinese(bool traditionalChinese);
     void setSourceLabels(QString radioLabel, QString podcastLabel);
     void setOffsetMs(int offsetMs);
+    void setNpcMode(int mode);
     void setAppearance(GameSubAppearance appearance);
     // Call on the UI thread. Pauses and source changes invalidate text immediately.
     void setPlaybackActive(bool active, quint64 sessionId = 0);
@@ -28,6 +32,9 @@ public:
     QString translatedText() const;
     GameSubSource captionSource() const;
     QString audioId() const;
+    QVariantList channelCaptions() const;
+    QVariantMap music() const;
+    QVariantMap police() const;
     QString statusText() const;
     QString directory() const;
     QString databaseName() const;

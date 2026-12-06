@@ -1,0 +1,324 @@
+{
+  "source": "Existing schema-3 police metadata; selected native phase events, no new annotations",
+  "records": [
+    {
+      "category": "dispatch_central",
+      "metadata_status": "verified_event",
+      "event_system": "DispatchEvent",
+      "confirmed": {
+        "native_rule_hashes": [
+          "b35b2a60"
+        ],
+        "utterance_en": "Suspect still unaccounted for, units keep watch on Bobcat Key.",
+        "parameters": [
+          {
+            "slot_name": "suspect",
+            "value_en": "suspect",
+            "value_zh": "嫌犯",
+            "value_basis": "verified_original_grammar_expansion"
+          },
+          {
+            "slot_name": "in area",
+            "value_en": "on Bobcat Key",
+            "value_zh": "在山猫礁岛",
+            "value_basis": "verified_original_grammar_expansion"
+          }
+        ],
+        "events": [
+          {
+            "event_id": 112,
+            "native_rule_name": "dispatch: transition from wanted to heat 1 star"
+          }
+        ],
+        "grammar_expansions": [
+          {
+            "native_rule_name": "dispatch: transition from wanted to heat 1 star"
+          }
+        ]
+      },
+      "semantic_annotation": {},
+      "source_interpretation": {
+        "meaning_zh": "嫌犯仍未找到，各单位在山猫礁岛保持警戒。"
+      },
+      "asset_id": "audio_100417000_07e20e72"
+    },
+    {
+      "category": "dispatch_central",
+      "metadata_status": "verified_event",
+      "event_system": "DispatchEvent",
+      "confirmed": {
+        "native_rule_hashes": [
+          "20aa4f5a",
+          "531b5dd5"
+        ],
+        "utterance_en": "Fugitive spotted in central Lummox County.",
+        "parameters": [
+          {
+            "slot_name": "crime suspect",
+            "value_en": "fugitive",
+            "value_zh": "逃犯",
+            "value_basis": "verified_original_grammar_expansion"
+          },
+          {
+            "slot_name": "in area",
+            "value_en": "in central Lummox County",
+            "value_zh": "在鲁莫科斯郡中部",
+            "value_basis": "verified_original_grammar_expansion"
+          }
+        ],
+        "events": [
+          {
+            "event_id": 118,
+            "native_rule_name": "dispatch: transition from heat to wanted 1 star"
+          },
+          {
+            "event_id": 120,
+            "native_rule_name": "dispatch: transition from heat to wanted 3 stars"
+          }
+        ],
+        "grammar_expansions": [
+          {
+            "native_rule_name": "dispatch: transition from heat to wanted 3 stars"
+          },
+          {
+            "native_rule_name": "dispatch: transition from heat to wanted 1 star"
+          }
+        ]
+      },
+      "semantic_annotation": {},
+      "source_interpretation": {
+        "meaning_zh": "在鲁莫科斯郡中部发现逃犯。"
+      },
+      "asset_id": "audio_100417000_000aa8c9"
+    },
+    {
+      "category": "dispatch_central",
+      "metadata_status": "verified_event",
+      "event_system": "DispatchEvent",
+      "confirmed": {
+        "native_rule_hashes": [
+          "193bc5bc"
+        ],
+        "utterance_en": "All quiet on our end, suspect might be laying low for now.",
+        "parameters": [
+          {
+            "slot_name": "suspect",
+            "value_en": "suspect",
+            "value_zh": "嫌犯",
+            "value_basis": "verified_original_grammar_expansion"
+          }
+        ],
+        "events": [
+          {
+            "event_id": 296,
+            "native_rule_name": "commentary: lack of activity heat"
+          },
+          {
+            "event_id": 502,
+            "native_rule_name": "commentary: lack of activity heat"
+          }
+        ],
+        "grammar_expansions": [
+          {
+            "native_rule_name": "commentary: lack of activity heat"
+          }
+        ]
+      },
+      "semantic_annotation": {},
+      "source_interpretation": {
+        "meaning_zh": "我们这边暂无动静，嫌犯可能暂时藏了起来。"
+      },
+      "asset_id": "audio_1368a000_16b37916"
+    },
+    {
+      "category": "dispatch_central",
+      "metadata_status": "verified_event",
+      "event_system": "DispatchEvent",
+      "confirmed": {
+        "native_rule_hashes": [
+          "efe05569"
+        ],
+        "utterance_en": "All responding units stand down.",
+        "parameters": [],
+        "events": [
+          {
+            "event_id": 75,
+            "native_rule_name": "dispatch: all units stand down"
+          }
+        ],
+        "grammar_expansions": [
+          {
+            "native_rule_name": "dispatch: all units stand down"
+          }
+        ]
+      },
+      "semantic_annotation": {},
+      "source_interpretation": {
+        "meaning_zh": "所有出警单位撤回。"
+      },
+      "asset_id": "audio_1ce0f000_03634655"
+    },
+    {
+      "category": "dispatch_central",
+      "metadata_status": "verified_event",
+      "event_system": "DispatchEvent",
+      "confirmed": {
+        "native_rule_hashes": [
+          "9cbeaf85"
+        ],
+        "utterance_en": "Getting reports of a theft near Milk King on Shore Dr.",
+        "parameters": [
+          {
+            "slot_name": "a crime",
+            "value_en": "a theft",
+            "value_zh": "盗窃案",
+            "value_basis": "verified_original_grammar_expansion"
+          },
+          {
+            "slot_name": "specific building with address - enterable only",
+            "value_en": "Milk King on Shore Dr",
+            "value_zh": "滨海车道上的奶大王",
+            "value_basis": "verified_original_grammar_expansion"
+          }
+        ],
+        "events": [
+          {
+            "event_id": 402,
+            "native_rule_name": "dispatch: crime near location"
+          }
+        ],
+        "grammar_expansions": [
+          {
+            "native_rule_name": "dispatch: crime near location"
+          }
+        ]
+      },
+      "semantic_annotation": {},
+      "source_interpretation": {
+        "meaning_zh": "接报滨海车道上的奶大王附近发生盗窃案。"
+      },
+      "asset_id": "audio_100417000_00316574"
+    },
+    {
+      "category": "dispatch_central",
+      "metadata_status": "verified_event",
+      "event_system": "DispatchEvent",
+      "confirmed": {
+        "native_rule_hashes": [
+          "a0d176bf"
+        ],
+        "utterance_en": "A security system has been tripped at C.H.O. Appliances on 35.",
+        "parameters": [
+          {
+            "slot_name": "automated alarm",
+            "value_en": "a security system",
+            "value_zh": "安保系统",
+            "value_basis": "verified_original_grammar_expansion"
+          },
+          {
+            "slot_name": "specific building with address - enterable only",
+            "value_en": "C.H.O. Appliances on 35",
+            "value_zh": "35号路上的C.H.O电器",
+            "value_basis": "verified_original_grammar_expansion"
+          }
+        ],
+        "events": [
+          {
+            "event_id": 172,
+            "native_rule_name": "dispatch: crime reported by alarm"
+          }
+        ],
+        "grammar_expansions": [
+          {
+            "native_rule_name": "dispatch: crime reported by alarm"
+          }
+        ]
+      },
+      "semantic_annotation": {},
+      "source_interpretation": {
+        "meaning_zh": "35号路上的C.H.O电器触发了安保系统。"
+      },
+      "asset_id": "audio_100417000_03b75cc3"
+    },
+    {
+      "category": "police_radio",
+      "metadata_status": "verified_speech_context",
+      "event_system": "SpeechContext",
+      "audio_group": "speech.ped",
+      "confirmed": {
+        "speech_context_hash": "60efab49",
+        "speech_context_name": "dispatch_confirm_wanted_suspect_high",
+        "parameters": [],
+        "events": [],
+        "grammar_expansions": []
+      },
+      "semantic_annotation": {
+        "message_intent": "confirmation_report",
+        "action_phase": "reported_confirmed",
+        "meaning_zh": "确认发现被通缉嫌疑人（原始变体：high）"
+      },
+      "source_interpretation": {},
+      "asset_id": "audio_306966000_123f3214"
+    },
+    {
+      "category": "police_radio",
+      "metadata_status": "verified_speech_context",
+      "event_system": "SpeechContext",
+      "audio_group": "speech.ped",
+      "confirmed": {
+        "speech_context_hash": "1276d2aa",
+        "speech_context_name": "dispatch_confirm_wanted_vehicle",
+        "parameters": [],
+        "events": [],
+        "grammar_expansions": []
+      },
+      "semantic_annotation": {
+        "message_intent": "confirmation_report",
+        "action_phase": "reported_confirmed",
+        "meaning_zh": "确认发现被通缉车辆"
+      },
+      "source_interpretation": {},
+      "asset_id": "audio_306966000_1aee692b"
+    },
+    {
+      "category": "police_radio",
+      "metadata_status": "verified_speech_context",
+      "event_system": "SpeechContext",
+      "audio_group": "speech.ped",
+      "confirmed": {
+        "speech_context_hash": "497a0e2d",
+        "speech_context_name": "dispatch_cancel_wanted_suspect",
+        "parameters": [],
+        "events": [],
+        "grammar_expansions": []
+      },
+      "semantic_annotation": {
+        "message_intent": "cancel_or_correction",
+        "action_phase": "cancellation_or_correction",
+        "meaning_zh": "撤回通缉嫌疑人相关确认"
+      },
+      "source_interpretation": {},
+      "asset_id": "audio_306966000_166b0784"
+    },
+    {
+      "category": "police_radio",
+      "metadata_status": "verified_speech_context",
+      "event_system": "SpeechContext",
+      "audio_group": "speech.ped",
+      "confirmed": {
+        "speech_context_hash": "f2d37c4b",
+        "speech_context_name": "dispatch_unable_to_id_wanted_suspect_high",
+        "parameters": [],
+        "events": [],
+        "grammar_expansions": []
+      },
+      "semantic_annotation": {
+        "message_intent": "radio_context",
+        "action_phase": "not_independently_classified",
+        "meaning_zh": "汇报无法确认通缉嫌疑人身份（原始变体：high）"
+      },
+      "source_interpretation": {},
+      "asset_id": "audio_35fbee000_083efd8c"
+    }
+  ]
+}

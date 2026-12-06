@@ -255,6 +255,83 @@ Window {
         }
     }
 
+    readonly property var gameSubHudState: ({
+        active: veyra.gameSubEnabled,
+        caption: veyra.gameSubCaption,
+        music: veyra.gameSubMusic,
+        policeStatus: veyra.gameSubPolice.status || null,
+        policeEnabled: Number(veyra.preferences.gameSubPoliceEnabled ?? 1) !== 0,
+        policeDisplayMode: Number(veyra.preferences.gameSubPoliceDisplayMode ?? 1),
+        policePosition: Number(veyra.preferences.gameSubPolicePosition ?? 0) === 1 ? "bottomRight" : "topLeft",
+        timeSeconds: veyra.gameSubPolice.timeSeconds || 0,
+        radioEnabled: Number(veyra.preferences.gameSubRadioEnabled ?? 1) !== 0,
+        npcEnabled: Number(veyra.preferences.gameSubNpcEnabled ?? 1) !== 0,
+        musicSize: Number(veyra.preferences.gameSubLyricsSize ?? 1),
+        musicEnabled: Number(veyra.preferences.gameSubLyricsEnabled ?? 1) !== 0,
+        musicPosition: ["right","left","top","bottom"][Number(veyra.preferences.gameSubLyricsPosition ?? 0)] || "right",
+        displayMode: veyra.gameSubDisplayMode,
+        size: Number(veyra.preferences.gameSubSize ?? 1),
+        position: ["belowOfficial","top","aboveOfficial"][Number(veyra.preferences.gameSubPosition ?? 0)],
+        reducedMotion: veyra.reducedMotion
+    })
+    readonly property var gameSubRecordingState: veyra.recordingState?.includeGameSubHud === true ? gameSubHudState : null
+    onGameSubRecordingStateChanged: if (gameSubRecordingState) veyra.updateRecordingHud(gameSubRecordingState)
+
+    // One owned, transparent Qt Quick surface above the native D3D12 HWND.
+    // It adds no video texture, GPU readback, browser, taskbar entry or input grab.
+    Window {
+        id: videoOverlayWindow
+        objectName: "videoOverlayWindow"
+        transientParent: root
+        screen: root.screen
+        color: "transparent"
+        flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
+        x: root.x + videoHost.x
+        y: root.y + videoHost.y
+        width: Math.max(1,videoHost.width)
+        height: Math.max(1,videoHost.height)
+        property bool overlayHasClip: true // main.cpp clips it around QML menus/dialogs
+        readonly property real pixelRatio: Screen.devicePixelRatio
+        property var layoutData: ({videoRect:Qt.rect(0,0,0,0),captionRect:Qt.rect(0,0,0,0),fontPx:0})
+        visible: root.visible && root.visibility !== Window.Minimized && overlayHasClip
+            && root.shownPage === root.page && veyra.hasSource
+            && ["min","pro","node"].indexOf(root.page) >= 0
+            && !root.onboardingActive && overlays.hasContent
+        function updateLayout() {
+            layoutData=veyra.videoOverlayLayout(width,height,pixelRatio)
+        }
+        onWidthChanged: Qt.callLater(updateLayout)
+        onHeightChanged: Qt.callLater(updateLayout)
+        onScreenChanged: Qt.callLater(updateLayout)
+        onPixelRatioChanged: Qt.callLater(updateLayout)
+        Component.onCompleted: Qt.callLater(updateLayout)
+        Connections {
+            target: veyra
+            function onSnapshotChanged() { videoOverlayWindow.updateLayout() }
+            function onPreferencesChanged() { videoOverlayWindow.updateLayout() }
+            function onSubtitlesChanged() { videoOverlayWindow.updateLayout() }
+            function onCompareChanged() { videoOverlayWindow.updateLayout() }
+        }
+        VideoHudHost {
+            id: overlays
+            // A hidden Window's contentItem has no size until its first show.
+            // Size the HUD from the viewport while it waits for its first caption.
+            width: videoOverlayWindow.width
+            height: videoOverlayWindow.height
+            active: veyra.gameSubEnabled
+            source: veyra.gameSubHudSource
+            hudState: Object.assign({},root.gameSubHudState,{
+                layout: videoOverlayWindow.layoutData,
+                bottomInset: veyra.subtitleBottomInset
+            })
+            onLoadFailed: message => {
+                veyra.gameSubEnabled = false
+                veyra.logUi("gamesub-hud", message)
+                toast.show(message, false)
+            }
+        }
+    }
+
     // Where the picture sits, per page, computed from the design's own layout
     // numbers rather than read from a laid-out child. A child reports 0x0 on the
     // frame the user opens a file, and that once produced a 1x1 swapchain.
@@ -1010,6 +1087,8 @@ Window {
             if (chord === veyra.shortcuts.replay) veyra.saveReplay("shortcut")
             if (root.ps5InputLocked && root.playbackShortcutInputAllowed && chord === veyra.shortcuts.toggleGameSub)
                 root.toggleGameSub()
+            if (root.ps5InputLocked && root.playbackShortcutInputAllowed && chord === veyra.shortcuts.toggleNpcMode)
+                root.toggleNpcMode()
             if (chord === veyra.shortcuts.fullscreenStats && root.fullscreen && dialogs.dialog === "" && !screenCrop.editing)
                 veyra.setPreference("fullscreenFrameStats", !veyra.preferences.fullscreenFrameStats)
         }
@@ -1161,9 +1240,13 @@ Window {
         && !root.capturingShortcut
     readonly property bool playlistActionEnabled: root.playbackShortcutInputAllowed
         && !root.fullLocked && !root.ps5InputLocked && !veyra.moonlightCaptured
+    function toggleNpcMode() {
+        veyra.gameSubNpcMode = veyra.gameSubNpcMode === 1 ? 0 : 1
+        toast.show(qsTr("路人字幕匹配") + " · " + (veyra.gameSubNpcMode === 1 ? qsTr("标准") : qsTr("低误报")), false)
+    }
     function toggleGameSub() {
         veyra.gameSubEnabled = !veyra.gameSubEnabled
-        toast.show(qsTr("电台/播客字幕") + " · " + (veyra.gameSubEnabled ? qsTr("已开启") : qsTr("已关闭")), false)
+        toast.show(qsTr("游戏字幕增强") + " · " + (veyra.gameSubEnabled ? qsTr("已开启") : qsTr("已关闭")), false)
     }
     // Rebindable (设置 → 快捷键); the hold-to-compare key is handled by the bridge's
     // application event filter because it needs the key release too.
@@ -1189,6 +1272,13 @@ Window {
         autoRepeat: false
         enabled: root.playbackShortcutInputAllowed && !root.ps5InputLocked && !veyra.moonlightCaptured
         onActivated: root.toggleGameSub()
+    }
+    Shortcut {
+        sequence: veyra.shortcuts.toggleNpcMode
+        context: Qt.WindowShortcut
+        autoRepeat: false
+        enabled: root.playbackShortcutInputAllowed && !root.ps5InputLocked && !veyra.moonlightCaptured
+        onActivated: root.toggleNpcMode()
     }
     Shortcut {
         sequence: veyra.shortcuts.toggleMode
@@ -1686,6 +1776,7 @@ Window {
     }
     Component.onCompleted: {
         veyra.updates.startAutomaticCheck()
+        veyra.gameSubUpdates.automaticCheck()
         applyStartupSize()
         // Open on the configured page: the user's saved preference, or the
         // override a test passes on the command line.

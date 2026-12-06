@@ -1331,6 +1331,48 @@
       "tr": "%1, birincil %2, alternatif %3"
     },
     {
+      "zh": "%1：无法加载，%2",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "%1：無法載入，%2",
+      "en": "%1: failed to load, %2",
+      "ja": "%1：読み込めません（%2）",
+      "ko": "%1: 로드 실패, %2",
+      "es": "%1: no se pudo cargar, %2",
+      "fr": "%1 : impossible de charger, %2",
+      "de": "%1: Laden fehlgeschlagen, %2",
+      "pt-BR": "%1: falha ao carregar, %2",
+      "ru": "%1: не удалось загрузить, %2",
+      "tr": "%1: yüklenemedi, %2"
+    },
+    {
+      "zh": "%1：缺少%2",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "%1：缺少%2",
+      "en": "%1: missing %2",
+      "ja": "%1：%2が見つかりません",
+      "ko": "%1: %2 누락",
+      "es": "%1: falta %2",
+      "fr": "%1 : %2 manquant",
+      "de": "%1: %2 fehlt",
+      "pt-BR": "%1: %2 ausente",
+      "ru": "%1: отсутствует %2",
+      "tr": "%1: %2 eksik"
+    },
+    {
+      "zh": "%1：缺少%2（%3）",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "%1：缺少%2（%3）",
+      "en": "%1: missing %2 (%3)",
+      "ja": "%1：%2が見つかりません（%3）",
+      "ko": "%1: %2 누락(%3)",
+      "es": "%1: falta %2 (%3)",
+      "fr": "%1 : %2 manquant (%3)",
+      "de": "%1: %2 fehlt (%3)",
+      "pt-BR": "%1: %2 ausente (%3)",
+      "ru": "%1: отсутствует %2 (%3)",
+      "tr": "%1: %2 eksik (%3)"
+    },
+    {
       "zh": "(未命名设备)",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "(未命名裝置)",
@@ -4017,6 +4059,20 @@
       "pt-BR": "Etapas da GPU · média de 1 s",
       "ru": "Этапы GPU · среднее за 1 с",
       "tr": "GPU aşamaları · 1 sn ortalama"
+    },
+    {
+      "zh": "GameSub 更新尚未恢复，请重启 Veyra",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "GameSub 更新尚未復原，請重新啟動 Veyra",
+      "en": "A GameSub update has not finished recovering; please restart Veyra",
+      "ja": "GameSub の更新の復旧が完了していません。Veyra を再起動してください",
+      "ko": "GameSub 업데이트 복구가 완료되지 않았습니다. Veyra를 다시 시작하세요",
+      "es": "La actualización de GameSub aún no se ha recuperado; reinicia Veyra",
+      "fr": "La mise à jour de GameSub n’a pas encore été restaurée ; veuillez redémarrer Veyra",
+      "de": "Die Wiederherstellung des GameSub-Updates ist noch nicht abgeschlossen; bitte Veyra neu starten",
+      "pt-BR": "A atualização do GameSub ainda não foi recuperada; reinicie o Veyra",
+      "ru": "Восстановление обновления GameSub ещё не завершено; перезапустите Veyra",
+      "tr": "GameSub güncellemesi henüz kurtarılmadı; lütfen Veyra'yı yeniden başlatın"
     },
     {
       "zh": "GitHub 直连",
@@ -9479,6 +9535,20 @@
       "tr": "Hızlı Düşür: FG %1X → %2X"
     },
     {
+      "zh": "上",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "上",
+      "en": "Top",
+      "ja": "上",
+      "ko": "위",
+      "es": "Arriba",
+      "fr": "Haut",
+      "de": "Oben",
+      "pt-BR": "Topo",
+      "ru": "Верх",
+      "tr": "Üst"
+    },
+    {
       "zh": "上一任务仍在回收，请等待取消完成",
       "src": "src/engine/ExportJobManager.cpp",
       "zh-TW": "上一任務仍在回收，請等待取消完成",
@@ -9927,6 +9997,20 @@
       "tr": "Yukarıda \"Otomatik\" seçiliyken yine en güçlü ekran kartı kullanılır; onunla da hesaplamak için yukarıdan bir ekran kartı seçin"
     },
     {
+      "zh": "下",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "下",
+      "en": "Bottom",
+      "ja": "下",
+      "ko": "아래",
+      "es": "Abajo",
+      "fr": "Bas",
+      "de": "Unten",
+      "pt-BR": "Base",
+      "ru": "Низ",
+      "tr": "Alt"
+    },
+    {
       "zh": "下一步",
       "src": "qml/OnboardingGuide.qml",
       "zh-TW": "下一步",
@@ -10067,6 +10151,20 @@
       "tr": "İndirme —"
     },
     {
+      "zh": "下载后将在下次打开 Veyra 时生效。播放器和字幕数据库保持不变。",
+      "src": "qml/DialogHost.qml",
+      "zh-TW": "下載後將在下次開啟 Veyra 時生效。播放器和字幕資料庫保持不變。",
+      "en": "Applies the next time you open Veyra after downloading. The player and subtitle databases remain unchanged.",
+      "ja": "ダウンロード後、次回 Veyra を開いたときに反映されます。プレーヤーと字幕データベースは変更されません。",
+      "ko": "다운로드 후 다음에 Veyra를 열 때 적용됩니다. 플레이어와 자막 데이터베이스는 변경되지 않습니다.",
+      "es": "Se aplicará la próxima vez que abras Veyra tras la descarga. El reproductor y las bases de datos de subtítulos no cambian.",
+      "fr": "S’appliquera à la prochaine ouverture de Veyra après le téléchargement. Le lecteur et les bases de sous-titres restent inchangés.",
+      "de": "Wird nach dem Herunterladen beim nächsten Start von Veyra wirksam. Player und Untertiteldatenbanken bleiben unverändert.",
+      "pt-BR": "Entrará em vigor na próxima vez que abrir o Veyra após o download. O reprodutor e os bancos de legendas permanecem inalterados.",
+      "ru": "Вступит в силу при следующем запуске Veyra после загрузки. Плеер и базы субтитров останутся без изменений.",
+      "tr": "İndirildikten sonra Veyra'yı bir sonraki açışınızda etkinleşir. Oynatıcı ve altyazı veritabanları değişmez."
+    },
+    {
       "zh": "下载并启用",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "下載並啟用",
@@ -10107,6 +10205,20 @@
       "pt-BR": "O tamanho do arquivo baixado é inesperado",
       "ru": "Размер загруженного файла не совпадает",
       "tr": "İndirilen dosyanın boyutu beklenmedik"
+    },
+    {
+      "zh": "下载更新",
+      "src": "qml/DialogHost.qml",
+      "zh-TW": "下載更新",
+      "en": "Download update",
+      "ja": "更新をダウンロード",
+      "ko": "업데이트 다운로드",
+      "es": "Descargar actualización",
+      "fr": "Télécharger la mise à jour",
+      "de": "Update herunterladen",
+      "pt-BR": "Baixar atualização",
+      "ru": "Скачать обновление",
+      "tr": "Güncellemeyi indir"
     },
     {
       "zh": "下载模型",
@@ -10443,6 +10555,20 @@
       "pt-BR": "o pareamento com %1",
       "ru": "сопряжение с %1",
       "tr": "%1 ile eşleştirme"
+    },
+    {
+      "zh": "与 Veyra 主程序分开更新",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "與 Veyra 主程式分開更新",
+      "en": "Updated separately from the main Veyra app",
+      "ja": "Veyra 本体とは別に更新されます",
+      "ko": "Veyra 본체와 별도로 업데이트됩니다",
+      "es": "Se actualiza por separado de la aplicación principal de Veyra",
+      "fr": "Mis à jour séparément de l’application principale Veyra",
+      "de": "Wird getrennt von der Veyra-Hauptanwendung aktualisiert",
+      "pt-BR": "Atualizado separadamente do aplicativo principal do Veyra",
+      "ru": "Обновляется отдельно от основного приложения Veyra",
+      "tr": "Veyra ana uygulamasından ayrı güncellenir"
     },
     {
       "zh": "与主机的加密连接失败，主机的证书可能已改变，请重新配对。",
@@ -13105,6 +13231,34 @@
       "tr": "Düşük ölü bölgeli FPS"
     },
     {
+      "zh": "低误报",
+      "src": "qml/Main.qml",
+      "zh-TW": "低誤報",
+      "en": "Low false positives",
+      "ja": "低誤検出",
+      "ko": "오탐 최소화",
+      "es": "Pocos falsos positivos",
+      "fr": "Peu de faux positifs",
+      "de": "Wenig Fehlalarme",
+      "pt-BR": "Menos falsos positivos",
+      "ru": "Меньше ложных",
+      "tr": "Düşük yanlış pozitif"
+    },
+    {
+      "zh": "低误报：声音较弱时更谨慎地显示字幕，确认对话后仍可补出简短回应。",
+      "src": "qml/NpcSubtitleModeRow.qml",
+      "zh-TW": "低誤報：聲音較弱時更謹慎地顯示字幕，確認對話後仍可補出簡短回應。",
+      "en": "Low false positives: more cautious about showing subtitles for quiet speech, while still filling in brief replies once a conversation is confirmed.",
+      "ja": "低誤検出：音量が小さい発話では慎重に字幕を表示し、会話を確認した後も短い応答を補完できます。",
+      "ko": "오탐 최소화: 소리가 작을 때 자막 표시를 더 신중하게 판단하며, 대화가 확인되면 짧은 응답도 계속 보완합니다.",
+      "es": "Pocos falsos positivos: muestra subtítulos con mayor cautela cuando el sonido es bajo y aun así completa respuestas breves tras confirmar la conversación.",
+      "fr": "Peu de faux positifs : affiche les sous-titres avec plus de prudence lorsque le son est faible, tout en complétant les réponses brèves une fois le dialogue confirmé.",
+      "de": "Wenig Fehlalarme: zeigt Untertitel bei leisen Stimmen zurückhaltender an und ergänzt nach bestätigtem Gespräch dennoch kurze Antworten.",
+      "pt-BR": "Menos falsos positivos: exibe legendas com mais cautela em falas baixas e ainda completa respostas curtas após confirmar o diálogo.",
+      "ru": "Меньше ложных: осторожнее показывает субтитры при тихой речи, но по-прежнему дополняет короткие реплики после подтверждения диалога.",
+      "tr": "Düşük yanlış pozitif: ses kısıkken altyazı göstermede daha temkinli davranır; konuşma doğrulandığında kısa yanıtları yine tamamlar."
+    },
+    {
       "zh": "低负载",
       "src": "qml/AutoTuneDialog.qml",
       "zh-TW": "低負載",
@@ -13204,7 +13358,7 @@
     },
     {
       "zh": "使用本地音频索引匹配电台和播客",
-      "src": "qml/SettingsPage.qml",
+      "src": "qml/SubtitleSettingsDialog.qml",
       "zh-TW": "使用本機音訊索引比對電台和 Podcast",
       "en": "Match radio and podcasts using a local audio index",
       "ja": "ローカルの音声インデックスでラジオとポッドキャストを照合",
@@ -14880,7 +15034,7 @@
       "de": "Schließen",
       "pt-BR": "Fechar",
       "ru": "Закрыть",
-      "tr": "Kapalı"
+      "tr": "Kapat"
     },
     {
       "zh": "关闭",
@@ -16396,6 +16550,20 @@
       "tr": "Görüntü ön ayarını değiştir"
     },
     {
+      "zh": "切换路人字幕匹配模式",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "切換路人字幕比對模式",
+      "en": "Switch ambient NPC subtitle matching mode",
+      "ja": "周囲の NPC 字幕照合モードを切り替え",
+      "ko": "주변 NPC 자막 매칭 모드 전환",
+      "es": "Cambiar modo de coincidencia de subtítulos de NPC",
+      "fr": "Changer le mode de détection des sous-titres NPC",
+      "de": "NPC-Untertitel-Erkennungsmodus wechseln",
+      "pt-BR": "Alternar modo de correspondência de legendas de NPC",
+      "ru": "Переключить режим распознавания субтитров NPC",
+      "tr": "Çevre NPC altyazı eşleştirme modunu değiştir"
+    },
+    {
       "zh": "列出离散帧率及驱动范围内的候选；设备帧率填 0 时沿用此选择，连接时验证实际值",
       "src": "qml/CaptureSourceDialog.qml",
       "zh-TW": "列出離散影格率及驅動範圍內的候選；裝置影格率填 0 時沿用此選擇，連線時驗證實際值",
@@ -17488,6 +17656,20 @@
       "tr": "Tek yinele"
     },
     {
+      "zh": "单独调整滚动歌词的文字大小，不影响电台播客、路人或警用电台字幕。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "單獨調整捲動歌詞的文字大小，不影響電台 Podcast、路人或警用電台字幕。",
+      "en": "Adjust the text size of scrolling lyrics independently without affecting radio/podcast, NPC, or police radio subtitles.",
+      "ja": "スクロール歌詞の文字サイズを個別に調整します。ラジオ・ポッドキャスト、周囲の NPC、警察無線の字幕には影響しません。",
+      "ko": "스크롤 가사의 글자 크기만 따로 조절하며 라디오/팟캐스트, 주변 NPC, 경찰 무전 자막에는 영향을 주지 않습니다.",
+      "es": "Ajusta por separado el tamaño del texto de las letras desplazables sin afectar a los subtítulos de radio/pódcast, NPC o radio policial.",
+      "fr": "Ajuste séparément la taille du texte des paroles défilantes sans modifier les sous-titres radio/podcast, NPC ou radio de police.",
+      "de": "Passt die Textgröße der mitlaufenden Songtexte unabhängig an, ohne Radio-/Podcast-, NPC- oder Polizeifunk-Untertitel zu beeinflussen.",
+      "pt-BR": "Ajusta separadamente o tamanho do texto das letras rolantes sem afetar legendas de rádio/podcast, NPC ou rádio policial.",
+      "ru": "Отдельно настраивает размер текста бегущих текстов песен, не затрагивая субтитры радио/подкастов, NPC и полицейской рации.",
+      "tr": "Kayan şarkı sözlerinin metin boyutunu ayrı olarak ayarlar; radyo/podcast, NPC veya polis telsizi altyazılarını etkilemez."
+    },
+    {
       "zh": "卡顿主要发生在 GPU 处理",
       "src": "src/ui/PerfDiagnostics.cpp",
       "zh-TW": "卡頓主要發生在 GPU 處理",
@@ -18440,6 +18622,20 @@
       "tr": "Ortalama parlaklığı kullan"
     },
     {
+      "zh": "参考音频目录",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "參考音訊目錄",
+      "en": "reference audio folder",
+      "ja": "参照音声フォルダー",
+      "ko": "참조 오디오 폴더",
+      "es": "la carpeta de audio de referencia",
+      "fr": "dossier audio de référence",
+      "de": "Referenz-Audioordner",
+      "pt-BR": "pasta de áudio de referência",
+      "ru": "папка эталонного аудио",
+      "tr": "referans ses klasörü"
+    },
+    {
       "zh": "双击画面 / F11 / Alt+Enter",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "雙擊畫面 / F11 / Alt+Enter",
@@ -19224,6 +19420,20 @@
       "tr": "WeChat veya Alipay ile tarayın"
     },
     {
+      "zh": "可修改下载地址及备用顺序",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "可修改下載位址及備用順序",
+      "en": "Edit download URLs and fallback priority",
+      "ja": "ダウンロード先 URL や予備の優先順を変更できます",
+      "ko": "다운로드 주소 및 예비 우선순위를 수정할 수 있습니다",
+      "es": "Puedes editar las URL de descarga y el orden alternativo",
+      "fr": "Modifier les adresses de téléchargement et l’ordre de secours",
+      "de": "Download-URLs und Ausweichreihenfolge bearbeiten",
+      "pt-BR": "Permite editar os endereços de download e a ordem alternativa",
+      "ru": "Можно изменить адреса загрузки и порядок резервных источников",
+      "tr": "İndirme adreslerini ve yedek sırasını düzenleyebilirsiniz"
+    },
+    {
       "zh": "可变刷新",
       "src": "qml/NodePage.qml",
       "zh-TW": "可變更新",
@@ -19404,6 +19614,34 @@
       "pt-BR": "Inferior direito",
       "ru": "Справа внизу",
       "tr": "Sağ alt"
+    },
+    {
+      "zh": "右下角",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "右下角",
+      "en": "Bottom right",
+      "ja": "右下",
+      "ko": "오른쪽 아래",
+      "es": "Abajo a la derecha",
+      "fr": "En bas à droite",
+      "de": "Unten rechts",
+      "pt-BR": "Inferior direito",
+      "ru": "Справа внизу",
+      "tr": "Sağ alt"
+    },
+    {
+      "zh": "右下角布局将无线电字幕放在情报面板上方。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "右下角佈局會將無線電字幕放在情報面板上方。",
+      "en": "Bottom-right layout places radio subtitles above the intelligence panel.",
+      "ja": "右下レイアウトでは、無線字幕を警察情報パネルの上に表示します。",
+      "ko": "오른쪽 아래 배치에서는 무전 자막이 정보 패널 위에 표시됩니다.",
+      "es": "El diseño inferior derecho coloca los subtítulos de radio encima del panel de información.",
+      "fr": "La disposition en bas à droite place les sous-titres radio au-dessus du panneau de renseignements.",
+      "de": "Im Layout unten rechts stehen die Funk-Untertitel über dem Lage-Panel.",
+      "pt-BR": "No layout inferior direito, as legendas do rádio ficam acima do painel de informações.",
+      "ru": "В расположении справа внизу субтитры рации отображаются над панелью сводки.",
+      "tr": "Sağ alt yerleşim telsiz altyazılarını bilgi panelinin üstüne yerleştirir."
     },
     {
       "zh": "右摇杆",
@@ -20048,6 +20286,20 @@
       "pt-BR": "Falha ao ativar",
       "ru": "Не удалось включить",
       "tr": "Etkinleştirilemedi"
+    },
+    {
+      "zh": "启用游戏字幕增强",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "啟用遊戲字幕增強",
+      "en": "Enable Game Subtitle Enhancement",
+      "ja": "ゲーム字幕強化を有効にする",
+      "ko": "게임 자막 강화 활성화",
+      "es": "Activar mejora de subtítulos del juego",
+      "fr": "Activer l’amélioration des sous-titres de jeu",
+      "de": "Spieluntertitel-Erweiterung aktivieren",
+      "pt-BR": "Ativar aprimoramento de legendas de jogo",
+      "ru": "Включить улучшение игровых субтитров",
+      "tr": "Oyun Altyazı Geliştirmeyi Etkinleştir"
     },
     {
       "zh": "启用的 NR 层必须使用同一运行时和 NR/SR 顺序",
@@ -21366,6 +21618,20 @@
       "tr": "İyileştirilmiş"
     },
     {
+      "zh": "增强 HUD 无法合成，已停止录制。关闭「录制时包含 GameSub HUD」可继续录制原画面。",
+      "src": "src/engine/LiveRecorder.cpp",
+      "zh-TW": "增強 HUD 無法合成，已停止錄製。關閉「錄製時包含 GameSub HUD」可繼續錄製原畫面。",
+      "en": "Could not composite the enhanced HUD; recording stopped. Turn off \"Include GameSub HUD in recordings\" to record the original picture.",
+      "ja": "拡張 HUD を合成できなかったため、録画を停止しました。「録画に GameSub HUD を含める」をオフにすると元の映像のまま録画できます。",
+      "ko": "확장 HUD를 합성할 수 없어 녹화를 중지했습니다. \"녹화에 GameSub HUD 포함\"을 끄면 원본 화면을 계속 녹화할 수 있습니다.",
+      "es": "No se pudo componer el HUD mejorado y se detuvo la grabación. Desactiva «Incluir HUD de GameSub al grabar» para seguir grabando la imagen original.",
+      "fr": "Impossible de composer le HUD amélioré ; enregistrement arrêté. Désactivez « Inclure le HUD GameSub dans l’enregistrement » pour enregistrer l’image d’origine.",
+      "de": "Das erweiterte HUD konnte nicht eingebunden werden; die Aufnahme wurde gestoppt. Deaktivieren Sie „GameSub HUD in Aufnahme einschließen“, um das Originalbild aufzunehmen.",
+      "pt-BR": "Não foi possível compor o HUD aprimorado e a gravação foi interrompida. Desative \"Incluir HUD do GameSub na gravação\" para continuar gravando a imagem original.",
+      "ru": "Не удалось наложить расширенный HUD, запись остановлена. Отключите «Включать GameSub HUD в запись», чтобы продолжить запись исходного изображения.",
+      "tr": "Gelişmiş HUD birleştirilemedi, kayıt durduruldu. Özgün görüntüyü kaydetmeye devam etmek için \"Kayıtta GameSub HUD'yi dahil et\" seçeneğini kapatın."
+    },
+    {
       "zh": "增强、补帧和导出都在「%1」上运行；切换后重新打开视频生效",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "增強、補幀和匯出都在「%1」上執行；切換後重新開啟影片生效",
@@ -21490,6 +21756,34 @@
       "pt-BR": "Não foi possível drenar durante a recuperação da falha de realce",
       "ru": "Не мог слиться при восстановлении после сбоя усиления",
       "tr": "İyileştirme hatasından kurtarılırken boşaltılamadı"
+    },
+    {
+      "zh": "增强显示包加载失败，请检查 GameSub/ui/Hud.qml",
+      "src": "qml/VideoHudHost.qml",
+      "zh-TW": "增強顯示套件載入失敗，請檢查 GameSub/ui/Hud.qml",
+      "en": "Failed to load the HUD display package; check GameSub/ui/Hud.qml",
+      "ja": "拡張表示パッケージの読み込みに失敗しました。GameSub/ui/Hud.qml を確認してください",
+      "ko": "확장 표시 패키지를 로드하지 못했습니다. GameSub/ui/Hud.qml을 확인하세요",
+      "es": "No se pudo cargar el paquete de visualización mejorada; comprueba GameSub/ui/Hud.qml",
+      "fr": "Échec du chargement du pack d’affichage amélioré ; vérifiez GameSub/ui/Hud.qml",
+      "de": "Erweitertes Anzeigepaket konnte nicht geladen werden; bitte GameSub/ui/Hud.qml prüfen",
+      "pt-BR": "Falha ao carregar o pacote de exibição aprimorada; verifique GameSub/ui/Hud.qml",
+      "ru": "Не удалось загрузить пакет расширенного отображения; проверьте GameSub/ui/Hud.qml",
+      "tr": "Gelişmiş görünüm paketi yüklenemedi; GameSub/ui/Hud.qml dosyasını kontrol edin"
+    },
+    {
+      "zh": "增强显示包接口不兼容，请安装支持 HUD 接口 %1 的版本",
+      "src": "qml/VideoHudHost.qml",
+      "zh-TW": "增強顯示套件介面不相容，請安裝支援 HUD 介面 %1 的版本",
+      "en": "HUD display package API is incompatible; install a version supporting HUD API %1",
+      "ja": "拡張表示パッケージのインターフェースに互換性がありません。HUD インターフェース %1 対応版をインストールしてください",
+      "ko": "확장 표시 패키지 인터페이스가 호환되지 않습니다. HUD 인터페이스 %1을 지원하는 버전을 설치하세요",
+      "es": "La interfaz del paquete de visualización mejorada no es compatible; instala una versión compatible con la interfaz HUD %1",
+      "fr": "L’interface du pack d’affichage amélioré est incompatible ; installez une version compatible avec l’interface HUD %1",
+      "de": "Die Schnittstelle des erweiterten Anzeigepakets ist inkompatibel; installieren Sie eine Version mit Unterstützung für HUD-Schnittstelle %1",
+      "pt-BR": "A interface do pacote de exibição aprimorada é incompatível; instale uma versão compatível com a interface HUD %1",
+      "ru": "Интерфейс пакета расширенного отображения несовместим; установите версию с поддержкой интерфейса HUD %1",
+      "tr": "Gelişmiş görünüm paketi arayüzü uyumsuz; HUD arayüzü %1 sürümünü destekleyen bir sürüm yükleyin"
     },
     {
       "zh": "增强管线初始化失败，请查看诊断",
@@ -21658,6 +21952,20 @@
       "pt-BR": "Processando · ",
       "ru": "Обработка · ",
       "tr": "İşleme · "
+    },
+    {
+      "zh": "处理中…",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "處理中…",
+      "en": "Processing…",
+      "ja": "処理中…",
+      "ko": "처리 중…",
+      "es": "Procesando…",
+      "fr": "Traitement…",
+      "de": "Wird verarbeitet…",
+      "pt-BR": "Processando…",
+      "ru": "Обработка…",
+      "tr": "İşleniyor…"
     },
     {
       "zh": "处理尺寸跟随显示器",
@@ -22612,6 +22920,20 @@
       "tr": "Altyazı koruması uygulanamadı"
     },
     {
+      "zh": "字幕加载完毕，监听中",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "字幕載入完畢，監聽中",
+      "en": "Subtitles loaded, listening",
+      "ja": "字幕の読み込み完了、監視中",
+      "ko": "자막 로드 완료, 감지 중",
+      "es": "Subtítulos cargados, escuchando",
+      "fr": "Sous-titres chargés, écoute en cours",
+      "de": "Untertitel geladen, lauscht",
+      "pt-BR": "Legendas carregadas, ouvindo",
+      "ru": "Субтитры загружены, прослушивание",
+      "tr": "Altyazılar yüklendi, dinleniyor"
+    },
+    {
       "zh": "字幕原字体",
       "src": "qml/SubtitleSettingsDialog.qml",
       "zh-TW": "字幕原字型",
@@ -22624,6 +22946,20 @@
       "pt-BR": "Fonte própria da legenda",
       "ru": "Собственный шрифт субтитров",
       "tr": "Altyazının kendi yazı tipi"
+    },
+    {
+      "zh": "字幕后端接口不兼容，请安装支持音频接口 %1 的版本",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "字幕後端介面不相容，請安裝支援音訊介面 %1 的版本",
+      "en": "Subtitle backend API is incompatible; install a version supporting audio API %1",
+      "ja": "字幕バックエンドのインターフェースに互換性がありません。音声インターフェース %1 対応版をインストールしてください",
+      "ko": "자막 백엔드 인터페이스가 호환되지 않습니다. 오디오 인터페이스 %1을 지원하는 버전을 설치하세요",
+      "es": "La interfaz del motor de subtítulos no es compatible; instala una versión compatible con la interfaz de audio %1",
+      "fr": "L’interface du moteur de sous-titres est incompatible ; installez une version compatible avec l’interface audio %1",
+      "de": "Die Schnittstelle des Untertitel-Backends ist inkompatibel; installieren Sie eine Version mit Unterstützung für Audio-Schnittstelle %1",
+      "pt-BR": "A interface do mecanismo de legendas é incompatível; instale uma versão compatível com a interface de áudio %1",
+      "ru": "Интерфейс подсистемы субтитров несовместим; установите версию с поддержкой аудиоинтерфейса %1",
+      "tr": "Altyazı arka uç arayüzü uyumsuz; ses arayüzü %1 sürümünü destekleyen bir sürüm yükleyin"
     },
     {
       "zh": "字幕外观与延时",
@@ -22652,6 +22988,20 @@
       "pt-BR": "As legendas carregarão assim que o vídeo estiver bloqueado",
       "ru": "Субтитры будут загружаться после буферизации видео",
       "tr": "Altyazılar video arabelleğe alınınca yüklenecek"
+    },
+    {
+      "zh": "字幕库",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "字幕庫",
+      "en": "subtitle library",
+      "ja": "字幕ライブラリ",
+      "ko": "자막 라이브러리",
+      "es": "la biblioteca de subtítulos",
+      "fr": "bibliothèque de sous-titres",
+      "de": "Untertitelbibliothek",
+      "pt-BR": "biblioteca de legendas",
+      "ru": "библиотека субтитров",
+      "tr": "altyazı kitaplığı"
     },
     {
       "zh": "字幕延后 50 ms",
@@ -22724,6 +23074,20 @@
       "tr": "Altyazıyı İleri Al -50 ms"
     },
     {
+      "zh": "字幕数据库有更新",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "字幕資料庫有更新",
+      "en": "Subtitle database update available",
+      "ja": "字幕データベースの更新があります",
+      "ko": "자막 데이터베이스 업데이트 있음",
+      "es": "Hay una actualización de la base de datos de subtítulos",
+      "fr": "Mise à jour de la base de sous-titres disponible",
+      "de": "Update für Untertiteldatenbank verfügbar",
+      "pt-BR": "Atualização do banco de legendas disponível",
+      "ru": "Доступно обновление базы субтитров",
+      "tr": "Altyazı veritabanı güncellemesi var"
+    },
+    {
       "zh": "字幕数据解码失败（请查看日志）",
       "src": "src/engine/Subtitles.cpp",
       "zh-TW": "字幕資料解碼失敗（請查看日誌）",
@@ -22766,6 +23130,20 @@
       "tr": "Altyazı dosyası eksik ya da okunamıyor"
     },
     {
+      "zh": "字幕时间微调",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "字幕時間微調",
+      "en": "Subtitle timing offset",
+      "ja": "字幕タイミング微調整",
+      "ko": "자막 타이밍 미세 조정",
+      "es": "Ajuste fino de sincronización",
+      "fr": "Ajustement temporel des sous-titres",
+      "de": "Untertitel-Timing-Feinabstimmung",
+      "pt-BR": "Ajuste fino do tempo das legendas",
+      "ru": "Тонкая настройка тайминга субтитров",
+      "tr": "Altyazı zamanlama ince ayarı"
+    },
+    {
       "zh": "字幕有效时长太短，无法可靠对齐",
       "src": "src/engine/Subtitles.cpp",
       "zh-TW": "字幕有效時長太短，無法可靠對齊",
@@ -22778,6 +23156,20 @@
       "pt-BR": "As legendas cobrem muito pouco tempo para alinhar de forma confiável",
       "ru": "Субтитры охватывают слишком мало времени для надежного согласования.",
       "tr": "Altyazılar güvenilir hizalama için çok az süreyi kapsıyor"
+    },
+    {
+      "zh": "字幕未能加载",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "字幕未能載入",
+      "en": "Subtitles failed to load",
+      "ja": "字幕を読み込めませんでした",
+      "ko": "자막을 로드하지 못했습니다",
+      "es": "No se pudieron cargar los subtítulos",
+      "fr": "Impossible de charger les sous-titres",
+      "de": "Untertitel konnten nicht geladen werden",
+      "pt-BR": "Não foi possível carregar as legendas",
+      "ru": "Не удалось загрузить субтитры",
+      "tr": "Altyazılar yüklenemedi"
     },
     {
       "zh": "字幕来源",
@@ -22864,6 +23256,20 @@
       "tr": "Altyazı ayarları…"
     },
     {
+      "zh": "字幕语言",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "字幕語言",
+      "en": "Subtitle language",
+      "ja": "字幕言語",
+      "ko": "자막 언어",
+      "es": "Idioma de subtítulos",
+      "fr": "Langue des sous-titres",
+      "de": "Untertitelsprache",
+      "pt-BR": "Idioma das legendas",
+      "ru": "Язык субтитров",
+      "tr": "Altyazı dili"
+    },
+    {
       "zh": "字幕读取已停止，请重新启用",
       "src": "src/ui/LiveTranslation.cpp",
       "zh-TW": "字幕讀取已停止，請重新啟用",
@@ -22876,6 +23282,48 @@
       "pt-BR": "A leitura de legendas parou. Ative novamente.",
       "ru": "Чтение субтитров остановлено. Включите его снова.",
       "tr": "Altyazı okuma durdu. Yeniden etkinleştirin."
+    },
+    {
+      "zh": "字幕资源",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "字幕資源",
+      "en": "Subtitle resources",
+      "ja": "字幕リソース",
+      "ko": "자막 리소스",
+      "es": "Recursos de subtítulos",
+      "fr": "Ressources de sous-titres",
+      "de": "Untertitelressourcen",
+      "pt-BR": "Recursos de legendas",
+      "ru": "Ресурсы субтитров",
+      "tr": "Altyazı kaynakları"
+    },
+    {
+      "zh": "字幕资源加载超时",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "字幕資源載入逾時",
+      "en": "Loading subtitle resources timed out",
+      "ja": "字幕リソースの読み込みがタイムアウトしました",
+      "ko": "자막 리소스 로드 시간이 초과되었습니다",
+      "es": "Se agotó el tiempo de carga de los recursos de subtítulos",
+      "fr": "Le délai de chargement des ressources de sous-titres a expiré",
+      "de": "Zeitüberschreitung beim Laden der Untertitelressourcen",
+      "pt-BR": "Tempo limite ao carregar os recursos de legendas",
+      "ru": "Истекло время загрузки ресурсов субтитров",
+      "tr": "Altyazı kaynakları yüklenirken zaman aşımı oluştu"
+    },
+    {
+      "zh": "字幕资源清单（resources.json）",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "字幕資源清單（resources.json）",
+      "en": "Subtitle resource manifest (resources.json)",
+      "ja": "字幕リソース一覧（resources.json）",
+      "ko": "자막 리소스 목록(resources.json)",
+      "es": "Manifiesto de recursos de subtítulos (resources.json)",
+      "fr": "Manifeste des ressources de sous-titres (resources.json)",
+      "de": "Untertitel-Ressourcenmanifest (resources.json)",
+      "pt-BR": "Manifesto de recursos de legendas (resources.json)",
+      "ru": "Манифест ресурсов субтитров (resources.json)",
+      "tr": "Altyazı kaynak bildirimi (resources.json)"
     },
     {
       "zh": "字幕轨",
@@ -23002,6 +23450,20 @@
       "pt-BR": "Tamanho padrão das legendas",
       "ru": "Размер субтитров по умолчанию",
       "tr": "Varsayılan altyazı boyutu"
+    },
+    {
+      "zh": "字幕：%1",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "字幕：%1",
+      "en": "Subtitles: %1",
+      "ja": "字幕：%1",
+      "ko": "자막: %1",
+      "es": "Subtítulos: %1",
+      "fr": "Sous-titres : %1",
+      "de": "Untertitel: %1",
+      "pt-BR": "Legendas: %1",
+      "ru": "Субтитры: %1",
+      "tr": "Altyazılar: %1"
     },
     {
       "zh": "字幕：关",
@@ -23368,6 +23830,20 @@
       "tr": "Canlı İşlem Hattı"
     },
     {
+      "zh": "实时监听游戏音频，为原本缺少字幕的电台播客、音乐歌词、街头路人对话和警用电台补充字幕与战术 HUD。4 类字幕可独立开关并分别调整样式。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "即時監聽遊戲音訊，為原本缺少字幕的電台 Podcast、音樂歌詞、街頭路人對話和警用電台補充字幕與戰術 HUD。4 類字幕可獨立開關並分別調整樣式。",
+      "en": "Listens to game audio in real time to add subtitles and a tactical HUD for unsubtitled radio/podcasts, music lyrics, street NPC chatter, and police radio. All 4 categories can be toggled and styled independently.",
+      "ja": "ゲーム音声をリアルタイム監視し、元々字幕のないラジオ・ポッドキャスト、音楽の歌詞、街の NPC 会話、警察無線に字幕とタクティカル HUD を補完します。4 種類それぞれ個別にオン／オフとスタイル調整が可能です。",
+      "ko": "게임 오디오를 실시간 감지하여 원래 자막이 없는 라디오/팟캐스트, 음악 가사, 길거리 NPC 대화, 경찰 무전에 자막과 전술 HUD를 추가합니다. 4가지 자막은 개별적으로 켜고 끄며 스타일을 조정할 수 있습니다.",
+      "es": "Escucha el audio del juego en tiempo real para añadir subtítulos y un HUD táctico a la radio y los pódcast, las letras de música, las charlas de NPC en la calle y la radio policial que no cuentan con subtítulos. Las 4 categorías se pueden activar y personalizar por separado.",
+      "fr": "Écoute l’audio du jeu en temps réel pour ajouter des sous-titres et un HUD tactique aux radios/podcasts, paroles de musique, discussions des NPC de rue et à la radio de police dépourvus de sous-titres. Les 4 catégories s’activent et se personnalisent indépendamment.",
+      "de": "Überwacht das Spielaudio in Echtzeit und ergänzt fehlende Untertitel sowie ein taktisches HUD für Radio/Podcasts, Songtexte, Straßen-NPC-Gespräche und Polizeifunk. Alle 4 Kategorien lassen sich einzeln umschalten und anpassen.",
+      "pt-BR": "Monitora o áudio do jogo em tempo real para adicionar legendas e um HUD tático a rádio/podcasts, letras de música, conversas de NPC nas ruas e rádio policial sem legendas. As 4 categorias podem ser ativadas e ajustadas de forma independente.",
+      "ru": "Отслеживает звук игры в реальном времени, добавляя субтитры и тактический HUD для радио и подкастов, текстов песен, разговоров уличных NPC и полицейской рации. Все 4 категории включаются и настраиваются независимо.",
+      "tr": "Oyun sesini gerçek zamanlı dinleyerek altyazısız radyo/podcastler, şarkı sözleri, sokaktaki NPC sohbetleri ve polis telsizi için altyazı ve taktik HUD ekler. 4 kategori ayrı ayrı açılıp kapatılabilir ve stillendirilebilir."
+    },
+    {
       "zh": "实时翻译",
       "src": "qml/LiveTranslationDialog.qml",
       "zh-TW": "即時翻譯",
@@ -23730,6 +24206,48 @@
       "pt-BR": "Compare os FPS de entrada e de saída com os tempos de processamento da GPU para verificar a estabilidade dos ajustes. Em tela cheia, pressione Home para ver os tempos detalhados.",
       "ru": "Сравните входную и выходную частоту кадров и время работы GPU, чтобы проверить стабильность настроек. В полноэкранном режиме нажмите Home для подробных замеров.",
       "tr": "Ayarlarınızın sabit çalışıp çalışmadığını görmek için giriş FPS'sini, çıkış FPS'sini ve GPU sürelerini karşılaştırın. Ayrıntılı süreler için tam ekranda Home tuşuna basın."
+    },
+    {
+      "zh": "对白字幕位置",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "對白字幕位置",
+      "en": "Dialogue subtitle position",
+      "ja": "会話字幕の位置",
+      "ko": "대화 자막 위치",
+      "es": "Posición de subtítulos de diálogo",
+      "fr": "Position des sous-titres de dialogue",
+      "de": "Position der Dialog-Untertitel",
+      "pt-BR": "Posição das legendas de diálogo",
+      "ru": "Положение субтитров диалогов",
+      "tr": "Diyalog altyazı konumu"
+    },
+    {
+      "zh": "对白字幕大小",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "對白字幕大小",
+      "en": "Dialogue subtitle size",
+      "ja": "会話字幕のサイズ",
+      "ko": "대화 자막 크기",
+      "es": "Tamaño de subtítulos de diálogo",
+      "fr": "Taille des sous-titres de dialogue",
+      "de": "Größe der Dialog-Untertitel",
+      "pt-BR": "Tamanho das legendas de diálogo",
+      "ru": "Размер субтитров диалогов",
+      "tr": "Diyalog altyazı boyutu"
+    },
+    {
+      "zh": "对话目录",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "對話目錄",
+      "en": "dialogue folder",
+      "ja": "会話フォルダー",
+      "ko": "대화 폴더",
+      "es": "la carpeta de diálogos",
+      "fr": "dossier de dialogues",
+      "de": "Dialogordner",
+      "pt-BR": "pasta de diálogos",
+      "ru": "папка диалогов",
+      "tr": "diyalog klasörü"
     },
     {
       "zh": "导入",
@@ -24516,6 +25034,20 @@
       "tr": "Tüm NR katmanları, güzelleştirme katmanları, süper çözünürlük, kare oluşturma, HDR, renk, kenar yumuşatma, maske ve sabitleme ayarları kapatılıp temizlenecektir. Bu işlem geri alınamaz. Ses ve ekran ayarları etkilenmez."
     },
     {
+      "zh": "将增强字幕、歌词和 HUD 写入手动录制的 MP4，下次录制时生效",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "將增強字幕、歌詞和 HUD 寫入手動錄製的 MP4，下次錄製時生效",
+      "en": "Burn enhanced subtitles, lyrics, and HUD into manual MP4 recordings; takes effect on the next recording",
+      "ja": "拡張字幕・歌詞・HUD を手動録画の MP4 に焼き込みます（次回録画から有効）",
+      "ko": "확장 자막, 가사 및 HUD를 수동 녹화 MP4에 함께 기록합니다(다음 녹화부터 적용)",
+      "es": "Incluye los subtítulos mejorados, las letras y el HUD en los MP4 grabados manualmente; se aplica en la próxima grabación",
+      "fr": "Intègre les sous-titres améliorés, les paroles et le HUD aux enregistrements MP4 manuels ; s’applique au prochain enregistrement",
+      "de": "Bindet erweiterte Untertitel, Songtexte und HUD in manuelle MP4-Aufnahmen ein; gilt ab der nächsten Aufnahme",
+      "pt-BR": "Grava legendas aprimoradas, letras e HUD nos arquivos MP4 gravados manualmente; vale a partir da próxima gravação",
+      "ru": "Записывает расширенные субтитры, тексты песен и HUD в вручную записанный MP4; вступает в силу со следующей записи",
+      "tr": "Gelişmiş altyazıları, şarkı sözlerini ve HUD'yi manuel MP4 kayıtlarına işler; sonraki kayıtta etkinleşir"
+    },
+    {
       "zh": "将手柄平放并保持静止：采集 120 个稳定样本完成校准；10 秒内不稳定则保留原校准。",
       "src": "src/ui/bridge/RemotePlay.cpp",
       "zh-TW": "將手把平放並保持靜止：擷取 120 個穩定樣本完成校準；10 秒內不穩定則保留原校準。",
@@ -25132,6 +25664,20 @@
       "tr": "Sol üst"
     },
     {
+      "zh": "左上角",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "左上角",
+      "en": "Top left",
+      "ja": "左上",
+      "ko": "왼쪽 위",
+      "es": "Arriba a la izquierda",
+      "fr": "En haut à gauche",
+      "de": "Oben links",
+      "pt-BR": "Superior esquerdo",
+      "ru": "Слева вверху",
+      "tr": "Sol üst"
+    },
+    {
       "zh": "左下",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "左下",
@@ -25620,6 +26166,20 @@
       "pt-BR": "Legendas externas carregadas: %1",
       "ru": "Внешние субтитры загружены: %1",
       "tr": "Harici altyazılar yüklendi: %1"
+    },
+    {
+      "zh": "已加载的字幕正在监听，以下资源未就绪",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "已載入的字幕正在監聽，以下資源未就緒",
+      "en": "Loaded subtitles are listening; the following resources are not ready",
+      "ja": "読み込み済みの字幕で監視中です。以下のリソースが未準備です",
+      "ko": "로드된 자막은 감지 중이며, 아래 리소스가 준비되지 않았습니다",
+      "es": "Los subtítulos cargados están escuchando; los siguientes recursos no están listos",
+      "fr": "Les sous-titres chargés sont à l’écoute ; les ressources suivantes ne sont pas prêtes",
+      "de": "Geladene Untertitel lauschen; folgende Ressourcen sind nicht bereit",
+      "pt-BR": "As legendas carregadas estão ouvindo; os recursos a seguir não estão prontos",
+      "ru": "Загруженные субтитры активны; следующие ресурсы не готовы",
+      "tr": "Yüklenen altyazılar dinleniyor; aşağıdaki kaynaklar hazır değil"
     },
     {
       "zh": "已卸载当前用户的 Veyra 虚拟摄像机",
@@ -26294,20 +26854,6 @@
       "tr": "Hazır · %1"
     },
     {
-      "zh": "已就绪 · %1（开启期间暂时接管实时翻译的字幕位置）",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "已就緒 · %1（開啟期間暫時接管即時翻譯的字幕位置）",
-      "en": "Ready · %1 (temporarily uses the live translation caption slot while enabled)",
-      "ja": "準備完了 · %1（有効時はリアルタイム翻訳の字幕表示位置を一時的に使用）",
-      "ko": "준비됨 · %1(활성화 중에는 실시간 번역 자막 위치를 일시적으로 사용)",
-      "es": "Listo · %1 (ocupa temporalmente el espacio de subtítulos de traducción en vivo mientras está activo)",
-      "fr": "Prêt · %1 (utilise temporairement l’emplacement de traduction en direct lorsqu’il est activé)",
-      "de": "Bereit · %1 (übernimmt im aktiven Zustand vorübergehend den Bereich für Live-Übersetzungen)",
-      "pt-BR": "Pronto · %1 (usa temporariamente o espaço de legendas da tradução ao vivo enquanto ativado)",
-      "ru": "Готово · %1 (временно занимает область субтитров перевода в реальном времени при включении)",
-      "tr": "Hazır · %1 (etkinken canlı çeviri altyazı alanını geçici olarak kullanır)"
-    },
-    {
       "zh": "已展开",
       "src": "qml/VSubGroup.qml",
       "zh-TW": "已展開",
@@ -26896,6 +27442,20 @@
       "tr": "Etkin: %1 (Douyin Live Companion)"
     },
     {
+      "zh": "已生效：%1（游戏字幕显示保护）",
+      "src": "src/ui/bridge/Preferences.cpp",
+      "zh-TW": "已生效：%1（遊戲字幕顯示保護）",
+      "en": "Active: %1 (game subtitle display protection)",
+      "ja": "適用中：%1（ゲーム字幕表示保護）",
+      "ko": "적용됨: %1 (게임 자막 표시 보호)",
+      "es": "Activo: %1 (protección de subtítulos del juego)",
+      "fr": "Actif : %1 (protection d’affichage des sous-titres de jeu)",
+      "de": "Aktiv: %1 (Spieluntertitel-Anzeigeschutz)",
+      "pt-BR": "Ativo: %1 (proteção de exibição de legendas de jogo)",
+      "ru": "Активно: %1 (защита отображения игровых субтитров)",
+      "tr": "Etkin: %1 (oyun altyazı görünüm koruması)"
+    },
+    {
       "zh": "已生效：此前检测到 VFG 中档触发 CUDA 显存故障，当前已自动避开中档（保留高档或改用低档）。更新驱动或重启显卡后可清除记录重试。",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "已生效：先前偵測到 VFG 中檔觸發 CUDA 視訊記憶體故障，目前已自動避開中檔（保留高檔或改用低檔）。更新驅動程式或重新啟動顯示卡後可清除記錄重試。",
@@ -27090,6 +27650,20 @@
       "pt-BR": "Máscara inteligente vinculada · em tempo real",
       "ru": "Умная маска связана · в реальном времени",
       "tr": "Akıllı Maske otomatik bağlandı · canlı"
+    },
+    {
+      "zh": "已自动跟随音频延迟补偿（%1 ms）。如果字幕仍然偏快或偏慢，可拖动微调：正值让字幕提前，负值让字幕延后。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "已自動跟隨音訊延遲補償（%1 ms）。如果字幕仍然偏快或偏慢，可拖曳微調：正值讓字幕提前，負值讓字幕延後。",
+      "en": "Automatically follows audio latency compensation (%1 ms). If subtitles still feel early or late, drag to fine-tune: positive values advance subtitles; negative values delay them.",
+      "ja": "音声遅延補正（%1 ms）に自動追従しています。字幕がまだ早い・遅い場合はドラッグで微調整できます（正の値で早め、負の値で遅らせます）。",
+      "ko": "오디오 지연 보정(%1 ms)을 자동으로 따릅니다. 자막이 여전히 빠르거나 느리면 드래그하여 미세 조정하세요. 양수는 앞당기고 음수는 늦춥니다.",
+      "es": "Sigue automáticamente la compensación de latencia de audio (%1 ms). Si los subtítulos siguen adelantados o retrasados, arrastra para ajustar: los valores positivos los adelantan y los negativos los retrasan.",
+      "fr": "Suit automatiquement la compensation de latence audio (%1 ms). Si les sous-titres restent trop tôt ou trop tard, faites glisser pour affiner : une valeur positive les avance, une valeur négative les retarde.",
+      "de": "Folgt automatisch dem Audiolatenz-Ausgleich (%1 ms). Wenn Untertitel dennoch zu früh oder zu spät erscheinen, per Ziehen feinjustieren: positive Werte zeigen sie früher, negative später.",
+      "pt-BR": "Segue automaticamente a compensação de latência de áudio (%1 ms). Se as legendas ainda parecerem adiantadas ou atrasadas, arraste para ajustar: valores positivos adiantam e negativos atrasam.",
+      "ru": "Автоматически учитывается компенсация задержки звука (%1 мс). Если субтитры всё ещё спешат или отстают, подстройте ползунком: положительные значения сдвигают раньше, отрицательные — позже.",
+      "tr": "Ses gecikmesi telafisini (%1 ms) otomatik izler. Altyazılar yine de erken veya geç geliyorsa sürükleyerek ince ayar yapın: pozitif değerler öne alır, negatif değerler geciktirir."
     },
     {
       "zh": "已解锁全屏",
@@ -27972,6 +28546,62 @@
       "pt-BR": "Ligado usa o modelo leve Small para menos carga e FPS mais estáveis; desligado usa o modelo original.",
       "ru": "Вкл. — лёгкая модель Small (меньше нагрузка, стабильнее FPS); выкл. — исходная точная модель.",
       "tr": "Açıkken daha düşük GPU yükü ve daha kararlı FPS için hafif Small model kullanılır; kapalıyken orijinal tam model kullanılır."
+    },
+    {
+      "zh": "开启后在画面左上区域独立显示警方调度与警员无线电播报字幕，不遮挡底部对白；关闭后同时隐藏警方情报面板。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "開啟後在畫面左上區域獨立顯示警方調度與警員無線電播報字幕，不遮擋底部對白；關閉後同時隱藏警方情報面板。",
+      "en": "Displays police dispatch and officer radio subtitles independently in the upper-left area without covering bottom dialogue; turning this off also hides the police intelligence panel.",
+      "ja": "オンにすると警察指令や警官の無線字幕を画面左上に独立表示し、下部の会話字幕を遮りません。オフにすると警察情報パネルも非表示になります。",
+      "ko": "켜면 경찰 지령 및 경관 무전 자막을 화면 왼쪽 위에 독립 표시하여 하단 대사를 가리지 않습니다. 끄면 경찰 정보 패널도 함께 숨겨집니다.",
+      "es": "Al activarlo, muestra por separado los subtítulos de despacho y radio policial en la zona superior izquierda sin tapar los diálogos inferiores; al desactivarlo también oculta el panel de información policial.",
+      "fr": "Affiche séparément les sous-titres de régulation et de radio policière en haut à gauche sans masquer les dialogues en bas ; la désactivation masque aussi le panneau de renseignements policiers.",
+      "de": "Zeigt Polizei-Leitstelle und Einsatzfunk-Untertitel separat oben links an, ohne untere Dialoge zu verdecken; beim Deaktivieren wird auch das Polizei-Lagepanel ausgeblendet.",
+      "pt-BR": "Exibe separadamente as legendas de despacho e rádio policial na área superior esquerda sem cobrir os diálogos inferiores; ao desativar, oculta também o painel de informações policiais.",
+      "ru": "Отображает субтитры диспетчерской и полицейской рации отдельно в левой верхней области, не перекрывая нижние диалоги; при выключении также скрывается панель полицейской сводки.",
+      "tr": "Etkinleştirildiğinde polis sevkiyatı ve memur telsiz altyazılarını alt diyalogları kapatmadan sol üst alanda ayrı gösterir; kapatıldığında polis bilgi panelini de gizler."
+    },
+    {
+      "zh": "开启后在识别到电台歌曲时显示逐句滚动歌词；关闭后不再显示任何音乐歌词、歌名或歌手信息。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "開啟後在辨識到電台歌曲時顯示逐句捲動歌詞；關閉後不再顯示任何音樂歌詞、歌名或歌手資訊。",
+      "en": "Shows line-by-line scrolling lyrics when a radio song is recognized; turning this off hides all lyrics, song titles, and artist info.",
+      "ja": "ラジオの楽曲を認識すると、歌詞を 1 行ずつスクロール表示します。オフにすると歌詞・曲名・アーティスト情報は一切表示されません。",
+      "ko": "라디오 노래가 인식되면 가사를 한 줄씩 스크롤 표시합니다. 끄면 음악 가사, 곡명, 아티스트 정보가 모두 표시되지 않습니다.",
+      "es": "Muestra letras desplazables línea por línea al reconocer una canción de radio; al desactivarlo no se muestran letras, título ni artista.",
+      "fr": "Affiche les paroles défilantes ligne par ligne lorsqu’une chanson radio est reconnue ; une fois désactivé, aucune parole, aucun titre ni artiste n’est affiché.",
+      "de": "Zeigt beim Erkennen eines Radiosongs zeilenweise mitlaufende Songtexte an; im deaktivierten Zustand werden weder Songtexte noch Titel oder Künstler angezeigt.",
+      "pt-BR": "Exibe letras rolantes linha por linha ao reconhecer uma música do rádio; ao desativar, não exibe letras, título nem artista.",
+      "ru": "Показывает построчный бегущий текст при распознавании песни по радио; при выключении скрываются тексты песен, названия и исполнители.",
+      "tr": "Bir radyo şarkısı tanındığında satır satır kayan şarkı sözlerini gösterir; kapatıldığında hiçbir şarkı sözü, şarkı adı veya sanatçı bilgisi gösterilmez."
+    },
+    {
+      "zh": "开启后显示街头行人、商店等环境路人的闲聊字幕。字号与位置跟随上方“对白字幕”设置，播放电台或歌曲时会自动让位。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "開啟後顯示街頭行人、商店等環境路人的閒聊字幕。字號與位置跟隨上方「對白字幕」設定，播放電台或歌曲時會自動讓位。",
+      "en": "Shows ambient chatter subtitles from street pedestrians, shops, and bystanders. Size and position follow the Dialogue Subtitle settings above, and automatically yield when radio or music plays.",
+      "ja": "通行人や店舗など周囲の NPC の雑談字幕を表示します。文字サイズと位置は上の「会話字幕」設定に従い、ラジオや音楽の再生中は自動で譲ります。",
+      "ko": "거리 보행자나 상점 등 주변 NPC의 잡담 자막을 표시합니다. 글자 크기와 위치는 위 '대화 자막' 설정을 따르며 라디오나 음악이 재생되면 자동으로 자리를 양보합니다.",
+      "es": "Muestra subtítulos de charlas ambientales de peatones, tiendas y transeúntes. El tamaño y la posición siguen los ajustes de «Subtítulos de diálogo» de arriba y ceden el paso automáticamente al sonar la radio o música.",
+      "fr": "Affiche les sous-titres des discussions ambiantes des passants, boutiques et NPC environnants. La taille et la position suivent les réglages « Sous-titres de dialogue » ci-dessus et s’effacent automatiquement lors de la radio ou de la musique.",
+      "de": "Zeigt Untertitel für Alltagsgespräche von Passanten, Geschäften und Umgebungs-NPCs an. Größe und Position folgen den obigen „Dialog-Untertitel“-Einstellungen und weichen bei Radio oder Musik automatisch aus.",
+      "pt-BR": "Exibe legendas de conversas ambientais de pedestres, lojas e NPCs ao redor. O tamanho e a posição seguem as configurações de \"Legendas de diálogo\" acima e cedem espaço automaticamente quando toca rádio ou música.",
+      "ru": "Показывает субтитры фоновых разговоров прохожих, продавцов и окружающих NPC. Размер и положение соответствуют настройкам «Субтитры диалогов» выше и автоматически уступают место при воспроизведении радио или музыки.",
+      "tr": "Sokaktaki yayalar, dükkânlar ve çevredeki NPC'lerin sohbet altyazılarını gösterir. Boyut ve konum yukarıdaki \"Diyalog altyazı\" ayarlarını izler; radyo veya müzik çalarken otomatik olarak yer açar."
+    },
+    {
+      "zh": "开启后显示车内电台主持人发言、电台广告以及播客节目字幕；播放电台或音乐时会自动优先显示，不与路人对话混在一起。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "開啟後顯示車內電台主持人發言、電台廣告以及 Podcast 節目字幕；播放電台或音樂時會自動優先顯示，不與路人對話混在一起。",
+      "en": "Shows subtitles for in-car radio hosts, commercials, and podcasts; automatically takes priority over ambient NPC chatter while radio or music is playing.",
+      "ja": "車内ラジオの DJ トーク、CM、ポッドキャスト番組の字幕を表示します。ラジオや音楽の再生時は自動で優先表示され、周囲の NPC 会話と混ざりません。",
+      "ko": "차량 내 라디오 진행자 멘트, 광고 및 팟캐스트 프로그램 자막을 표시합니다. 라디오나 음악 재생 시 자동으로 우선 표시되어 주변 NPC 대화와 섞이지 않습니다.",
+      "es": "Muestra subtítulos de locutores de radio del vehículo, anuncios y pódcast; tiene prioridad automática al reproducir radio o música para no mezclarse con las charlas de NPC.",
+      "fr": "Affiche les sous-titres des animateurs radio en voiture, des publicités et des podcasts ; s’affiche automatiquement en priorité pendant la radio ou la musique sans se mélanger aux dialogues des NPC.",
+      "de": "Zeigt Untertitel für Autoradio-Moderatoren, Werbung und Podcasts an; hat bei laufendem Radio oder Musik automatisch Vorrang und vermischt sich nicht mit NPC-Gesprächen.",
+      "pt-BR": "Exibe legendas de locutores do rádio do carro, comerciais e podcasts; tem prioridade automática quando rádio ou música estão tocando, sem se misturar às falas de NPC.",
+      "ru": "Показывает субтитры ведущих автомобильного радио, рекламы и подкастов; при воспроизведении радио или музыки автоматически получает приоритет и не смешивается с репликами NPC.",
+      "tr": "Araç içi radyo sunucuları, reklamlar ve podcast programları için altyazı gösterir; radyo veya müzik çalarken otomatik öncelik kazanır ve NPC sohbetleriyle karışmaz."
     },
     {
       "zh": "开启后自动记住采集卡、PS5、Xbox、本地视频各自上次使用的场景方案或预设，切换片源自动套用",
@@ -29808,6 +30438,20 @@
       "tr": "Mevcut: %1"
     },
     {
+      "zh": "当字幕与声音不同步时可手动微调：向右拖（正值）让字幕提前出现，向左拖（负值）让字幕延后出现；双击右侧数值可直接输入。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "當字幕與聲音不同步時可手動微調：向右拖曳（正值）讓字幕提前出現，向左拖曳（負值）讓字幕延後出現；雙擊右側數值可直接輸入。",
+      "en": "Manually fine-tune if subtitles are out of sync with audio: drag right (positive) to show subtitles earlier, drag left (negative) to delay them; double-click the value on the right to type directly.",
+      "ja": "字幕と音声がずれる場合に手動で微調整できます。右へドラッグ（正の値）で字幕を早め、左へドラッグ（負の値）で遅らせます。右側の数値をダブルクリックすると直接入力できます。",
+      "ko": "자막과 소리가 어긋날 때 수동으로 미세 조정할 수 있습니다. 오른쪽(양수)으로 끌면 자막이 빨리, 왼쪽(음수)으로 끌면 늦게 나타나며 오른쪽 숫자를 더블클릭해 직접 입력할 수 있습니다.",
+      "es": "Ajusta manualmente si los subtítulos no coinciden con el audio: arrastra a la derecha (positivo) para adelantarlos o a la izquierda (negativo) para retrasarlos; haz doble clic en el valor de la derecha para escribirlo.",
+      "fr": "Ajustez manuellement si les sous-titres sont désynchronisés : glissez vers la droite (positif) pour les avancer, vers la gauche (négatif) pour les retarder ; double-cliquez sur la valeur à droite pour la saisir.",
+      "de": "Manuell feinjustieren, wenn Untertitel nicht synchron zum Ton laufen: nach rechts ziehen (positiv) zeigt sie früher, nach links (negativ) später; Doppelklick auf den Wert rechts erlaubt direkte Eingabe.",
+      "pt-BR": "Ajuste manualmente se as legendas estiverem fora de sincronia com o áudio: arraste para a direita (positivo) para adiantar e para a esquerda (negativo) para atrasar; dê duplo clique no valor à direita para digitar.",
+      "ru": "Подстройте вручную при рассинхронизации субтитров со звуком: вправо (плюс) — раньше, влево (минус) — позже; дважды щёлкните по числу справа для прямого ввода.",
+      "tr": "Altyazılar sesle senkronize değilse elle ince ayar yapın: sağa sürükleyin (pozitif) erken görünsün, sola sürükleyin (negatif) geciksin; doğrudan yazmak için sağdaki değere çift tıklayın."
+    },
+    {
       "zh": "录 3–10 分钟，自动分析卡顿原因并生成报告，反馈时附上",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "錄 3–10 分鐘，自動分析卡頓原因並生成報告，反饋時附上",
@@ -30086,6 +30730,20 @@
       "pt-BR": "Não foi possível finalizar a gravação",
       "ru": "Не удалось завершить запись",
       "tr": "Kayıt sonlandırılamadı"
+    },
+    {
+      "zh": "录制时包含 GameSub HUD",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "錄製時包含 GameSub HUD",
+      "en": "Include GameSub HUD in recordings",
+      "ja": "録画に GameSub HUD を含める",
+      "ko": "녹화에 GameSub HUD 포함",
+      "es": "Incluir HUD de GameSub al grabar",
+      "fr": "Inclure le HUD GameSub dans l’enregistrement",
+      "de": "GameSub HUD in Aufnahme einschließen",
+      "pt-BR": "Incluir HUD do GameSub na gravação",
+      "ru": "Включать GameSub HUD в запись",
+      "tr": "Kayıtta GameSub HUD'yi dahil et"
     },
     {
       "zh": "录制显存分配失败",
@@ -30772,6 +31430,34 @@
       "pt-BR": "Total %1 · Modelo %2",
       "ru": "Общая %1 · Модель %2",
       "tr": "Toplam %1 · Model %2"
+    },
+    {
+      "zh": "总开关。开启后自动加载字幕库并监听游戏音频；关闭后完全停止后台识别，不占用性能。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "總開關。開啟後自動載入字幕庫並監聽遊戲音訊；關閉後完全停止背景辨識，不佔用效能。",
+      "en": "Master switch. Loads subtitle libraries and listens to game audio automatically when on; stops background recognition completely with zero performance cost when off.",
+      "ja": "メインスイッチ。オンにすると字幕ライブラリを自動読み込みしてゲーム音声を監視し、オフにするとバックグラウンド認識を完全に停止して負荷をかけません。",
+      "ko": "메인 스위치입니다. 켜면 자막 라이브러리를 자동으로 로드해 게임 오디오를 감지하며, 끄면 백그라운드 인식을 완전히 중지해 성능을 사용하지 않습니다.",
+      "es": "Interruptor principal. Al activarlo carga automáticamente las bibliotecas de subtítulos y escucha el audio del juego; al desactivarlo detiene por completo el reconocimiento en segundo plano sin consumir recursos.",
+      "fr": "Interrupteur principal. Charge automatiquement les bibliothèques de sous-titres et écoute l’audio du jeu lorsqu’il est activé ; arrête totalement la reconnaissance en arrière-plan sans coût de performance lorsqu’il est désactivé.",
+      "de": "Hauptschalter. Lädt beim Aktivieren automatisch die Untertitelbibliotheken und lauscht dem Spielaudio; im deaktivierten Zustand wird die Hintergrunderkennung vollständig gestoppt und verbraucht keine Leistung.",
+      "pt-BR": "Interruptor principal. Quando ativado, carrega automaticamente as bibliotecas de legendas e monitora o áudio do jogo; quando desativado, interrompe totalmente o reconhecimento em segundo plano sem consumo de desempenho.",
+      "ru": "Главный переключатель. При включении автоматически загружает базы субтитров и отслеживает звук игры; при выключении полностью останавливает фоновое распознавание без нагрузки на систему.",
+      "tr": "Ana anahtar. Açıldığında altyazı kitaplıklarını otomatik yükler ve oyun sesini dinler; kapatıldığında arka plan tanımayı tamamen durdurur ve performans tüketmez."
+    },
+    {
+      "zh": "总开关与通用",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "總開關與通用",
+      "en": "Master switch & general",
+      "ja": "メインスイッチと一般",
+      "ko": "메인 스위치 및 일반",
+      "es": "Interruptor principal y general",
+      "fr": "Interrupteur principal et général",
+      "de": "Hauptschalter & Allgemein",
+      "pt-BR": "Interruptor principal e geral",
+      "ru": "Главный переключатель и общие",
+      "tr": "Ana anahtar ve genel"
     },
     {
       "zh": "恒定帧率供剪辑软件使用。缺帧时重复上一画面；下次录制生效。",
@@ -32762,6 +33448,34 @@
       "tr": "Sürekli kademe düşürüldü: Bu bilgisayar bu ayarı tam kapasiteyle çalıştıramıyor; erken sonlandırıldı"
     },
     {
+      "zh": "指纹库",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "指紋庫",
+      "en": "fingerprint database",
+      "ja": "フィンガープリント DB",
+      "ko": "지문 데이터베이스",
+      "es": "la base de huellas de audio",
+      "fr": "base d’empreintes audio",
+      "de": "Fingerabdruck-Datenbank",
+      "pt-BR": "banco de impressões digitais",
+      "ru": "база аудиоотпечатков",
+      "tr": "parmak izi veritabanı"
+    },
+    {
+      "zh": "指纹索引",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "指紋索引",
+      "en": "fingerprint index",
+      "ja": "フィンガープリント索引",
+      "ko": "지문 인덱스",
+      "es": "el índice de huellas de audio",
+      "fr": "index d’empreintes audio",
+      "de": "Fingerabdruck-Index",
+      "pt-BR": "índice de impressões digitais",
+      "ru": "индекс аудиоотпечатков",
+      "tr": "parmak izi dizini"
+    },
+    {
       "zh": "按 Esc 退出试用。",
       "src": "qml/ControllerBindingsPage.qml",
       "zh-TW": "按 Esc 結束試用。",
@@ -32942,20 +33656,6 @@
       "pt-BR": "Lembrar por tela",
       "ru": "Запоминать для каждого экрана",
       "tr": "Ekran başına hatırla"
-    },
-    {
-      "zh": "按游戏默认字幕区域定位。",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "按遊戲預設字幕範圍定位。",
-      "en": "Positions use the game's default subtitle area.",
-      "ja": "ゲームの既定の字幕位置を基準にします。",
-      "ko": "게임의 기본 자막 영역을 기준으로 배치합니다.",
-      "es": "Las posiciones se basan en el área de subtítulos predeterminada del juego.",
-      "fr": "Les positions sont basées sur la zone de sous-titres par défaut du jeu.",
-      "de": "Die Positionen beziehen sich auf den Standardbereich der Spieluntertitel.",
-      "pt-BR": "As posições usam a área padrão das legendas do jogo.",
-      "ru": "Позиции отсчитываются от стандартной области субтитров игры.",
-      "tr": "Konumlar oyunun varsayılan altyazı alanını temel alır."
     },
     {
       "zh": "按片源自动记住预设",
@@ -35982,6 +36682,20 @@
       "tr": "Şifreli PSN kayıt dosyası silinemiyor. Lütfen klasör izinlerini kontrol edin."
     },
     {
+      "zh": "无法加载录制 GameSub HUD 的着色器",
+      "src": "src/engine/LiveRecorder.cpp",
+      "zh-TW": "無法載入錄製 GameSub HUD 的著色器",
+      "en": "Could not load the shader for recording the GameSub HUD",
+      "ja": "GameSub HUD 録画用シェーダーを読み込めません",
+      "ko": "GameSub HUD 녹화용 셰이더를 로드할 수 없습니다",
+      "es": "No se pudo cargar el sombreador para grabar el HUD de GameSub",
+      "fr": "Impossible de charger le shader d’enregistrement du HUD GameSub",
+      "de": "Shader zum Aufnehmen des GameSub HUD konnte nicht geladen werden",
+      "pt-BR": "Não foi possível carregar o shader para gravar o HUD do GameSub",
+      "ru": "Не удалось загрузить шейдер для записи GameSub HUD",
+      "tr": "GameSub HUD kaydı için gölgelendirici yüklenemedi"
+    },
+    {
       "zh": "无法取得 PSN Account ID，请重新登录。",
       "src": "src/ui/PsnService.cpp",
       "zh-TW": "無法取得 PSN Account ID，請重新登入。",
@@ -38474,6 +39188,20 @@
       "tr": "Güncelleme kurulamadı. Lütfen tekrar deneyin."
     },
     {
+      "zh": "更新已下载，下次启动生效",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "更新已下載，下次啟動生效",
+      "en": "Update downloaded; applies on next launch",
+      "ja": "更新をダウンロード済み（次回起動時に反映）",
+      "ko": "업데이트 다운로드됨, 다음 실행 시 적용",
+      "es": "Actualización descargada; se aplicará en el próximo inicio",
+      "fr": "Mise à jour téléchargée ; effective au prochain lancement",
+      "de": "Update heruntergeladen; gilt beim nächsten Start",
+      "pt-BR": "Atualização baixada; entra em vigor na próxima inicialização",
+      "ru": "Обновление загружено; применится при следующем запуске",
+      "tr": "Güncelleme indirildi; bir sonraki açılışta etkinleşir"
+    },
+    {
       "zh": "更新未完成，已打开可用版本",
       "src": "src/ui/PortableUpdate.cpp",
       "zh-TW": "更新未完成，已開啟可用版本",
@@ -38486,6 +39214,20 @@
       "pt-BR": "A atualização não foi concluída. Uma versão funcional foi aberta.",
       "ru": "Обновление не завершилось. Запущена рабочая версия.",
       "tr": "Güncelleme tamamlanmadı. Çalışan bir sürüm açıldı."
+    },
+    {
+      "zh": "更新源",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "更新來源",
+      "en": "Update sources",
+      "ja": "更新元",
+      "ko": "업데이트 소스",
+      "es": "Fuentes de actualización",
+      "fr": "Sources de mise à jour",
+      "de": "Update-Quellen",
+      "pt-BR": "Fontes de atualização",
+      "ru": "Источники обновлений",
+      "tr": "Güncelleme kaynakları"
     },
     {
       "zh": "更新组件",
@@ -38768,6 +39510,20 @@
       "tr": "Bazı 4K IPTV kanalları HLG'dir ancak akışta bunu belirtmez. Açıldığında, aktarım işlevi belirtilmemiş 'BT.2020 geniş renk gamı + 10 bit ve üzeri' içerikler HLG olarak işlenir. Aynı birleşim gerçek BT.2020-10 SDR de olabilir; bu durumda görüntü kararır, böyle bir kaynakta kapatın. Değişikliğin etkili olması için videoyu yeniden açın"
     },
     {
+      "zh": "有可用更新",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "有可用更新",
+      "en": "Update available",
+      "ja": "利用可能な更新があります",
+      "ko": "사용 가능한 업데이트 있음",
+      "es": "Actualización disponible",
+      "fr": "Mise à jour disponible",
+      "de": "Update verfügbar",
+      "pt-BR": "Atualização disponível",
+      "ru": "Доступно обновление",
+      "tr": "Güncelleme mevcut"
+    },
+    {
       "zh": "有效目标 %1 fps",
       "src": "src/ui/bridge/Status.cpp",
       "zh-TW": "有效目標 %1 fps",
@@ -38920,6 +39676,20 @@
       "pt-BR": "Não habilitado: ",
       "ru": "Не включено: ",
       "tr": "Etkin değil: "
+    },
+    {
+      "zh": "未安装增强显示包，请检查 GameSub/ui/Hud.qml",
+      "src": "qml/VideoHudHost.qml",
+      "zh-TW": "未安裝增強顯示套件，請檢查 GameSub/ui/Hud.qml",
+      "en": "HUD display package is not installed; check GameSub/ui/Hud.qml",
+      "ja": "拡張表示パッケージがインストールされていません。GameSub/ui/Hud.qml を確認してください",
+      "ko": "확장 표시 패키지가 설치되지 않았습니다. GameSub/ui/Hud.qml을 확인하세요",
+      "es": "El paquete de visualización mejorada no está instalado; comprueba GameSub/ui/Hud.qml",
+      "fr": "Le pack d’affichage amélioré n’est pas installé ; vérifiez GameSub/ui/Hud.qml",
+      "de": "Erweitertes Anzeigepaket ist nicht installiert; bitte GameSub/ui/Hud.qml prüfen",
+      "pt-BR": "O pacote de exibição aprimorada não está instalado; verifique GameSub/ui/Hud.qml",
+      "ru": "Пакет расширенного отображения не установлен; проверьте GameSub/ui/Hud.qml",
+      "tr": "Gelişmiş görünüm paketi yüklü değil; GameSub/ui/Hud.qml dosyasını kontrol edin"
     },
     {
       "zh": "未开启",
@@ -39664,6 +40434,34 @@
       "tr": "Son Katman Netliği"
     },
     {
+      "zh": "本地化增强插件",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "本地化增強外掛",
+      "en": "Localization Enhancement Plugin",
+      "ja": "ローカライズ強化プラグイン",
+      "ko": "현지화 강화 플러그인",
+      "es": "Complemento de mejora de localización",
+      "fr": "Module d’amélioration de la localisation",
+      "de": "Lokalisierungs-Erweiterungs-Plugin",
+      "pt-BR": "Plugin de aprimoramento de localização",
+      "ru": "Плагин расширенной локализации",
+      "tr": "Yerelleştirme Geliştirme Eklentisi"
+    },
+    {
+      "zh": "本地化增强插件有更新",
+      "src": "qml/DialogHost.qml",
+      "zh-TW": "本地化增強外掛有更新",
+      "en": "Localization Enhancement Plugin update available",
+      "ja": "ローカライズ強化プラグインの更新があります",
+      "ko": "현지화 강화 플러그인 업데이트 있음",
+      "es": "Hay una actualización para el complemento de localización",
+      "fr": "Mise à jour disponible pour le module de localisation",
+      "de": "Update für Lokalisierungs-Erweiterungs-Plugin verfügbar",
+      "pt-BR": "Atualização disponível para o plugin de localização",
+      "ru": "Доступно обновление плагина расширенной локализации",
+      "tr": "Yerelleştirme Geliştirme Eklentisi için güncelleme var"
+    },
+    {
       "zh": "本地模型",
       "src": "qml/LiveTranslationDialog.qml",
       "zh-TW": "本機模型",
@@ -40182,6 +40980,20 @@
       "tr": "Görünüm"
     },
     {
+      "zh": "查看下载",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "檢視下載",
+      "en": "View download",
+      "ja": "ダウンロードを見る",
+      "ko": "다운로드 보기",
+      "es": "Ver descarga",
+      "fr": "Voir le téléchargement",
+      "de": "Download ansehen",
+      "pt-BR": "Ver download",
+      "ru": "Открыть загрузку",
+      "tr": "İndirmeyi görüntüle"
+    },
+    {
       "zh": "查看新手引导",
       "src": "qml/HomePage.qml",
       "zh-TW": "查看新手導覽",
@@ -40239,7 +41051,7 @@
     },
     {
       "zh": "标准",
-      "src": "qml/ProDisplayPanel.qml",
+      "src": "qml/Main.qml",
       "zh-TW": "標準",
       "en": "Standard",
       "ja": "標準",
@@ -40264,6 +41076,20 @@
       "pt-BR": "Padrão (15 s cada)",
       "ru": "Стандарт (по 15 с)",
       "tr": "Standart (her biri 15 sn)"
+    },
+    {
+      "zh": "标准：较容易显示小音量的对话，确认对话后可补出简短回应。",
+      "src": "qml/NpcSubtitleModeRow.qml",
+      "zh-TW": "標準：較容易顯示小音量的對話，確認對話後可補出簡短回應。",
+      "en": "Standard: more responsive to quiet dialogue, and fills in brief replies once a conversation is confirmed.",
+      "ja": "標準：小さな音量の会話も表示しやすく、会話を確認した後に短い応答も補完できます。",
+      "ko": "표준: 작은 소리의 대화도 더 쉽게 표시하며, 대화가 확인되면 짧은 응답도 보완합니다.",
+      "es": "Estándar: muestra con mayor facilidad diálogos a bajo volumen y completa respuestas breves tras confirmar la conversación.",
+      "fr": "Standard : affiche plus facilement les dialogues à faible volume et complète les réponses brèves une fois le dialogue confirmé.",
+      "de": "Standard: zeigt auch leise Gespräche leichter an und ergänzt nach bestätigtem Gespräch kurze Antworten.",
+      "pt-BR": "Padrão: exibe com mais facilidade diálogos em volume baixo e completa respostas curtas após confirmar o diálogo.",
+      "ru": "Стандарт: легче отображает тихие диалоги и дополняет короткие реплики после подтверждения разговора.",
+      "tr": "Standart: kısık sesli diyalogları daha kolay gösterir ve konuşma doğrulandığında kısa yanıtları tamamlar."
     },
     {
       "zh": "标记",
@@ -41316,6 +42142,34 @@
       "tr": "Turuncu"
     },
     {
+      "zh": "歌词位置",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "歌詞位置",
+      "en": "Lyrics position",
+      "ja": "歌詞の位置",
+      "ko": "가사 위치",
+      "es": "Posición de letras",
+      "fr": "Position des paroles",
+      "de": "Songtext-Position",
+      "pt-BR": "Posição das letras",
+      "ru": "Положение текстов песен",
+      "tr": "Şarkı sözü konumu"
+    },
+    {
+      "zh": "歌词字号",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "歌詞字號",
+      "en": "Lyrics font size",
+      "ja": "歌詞の文字サイズ",
+      "ko": "가사 글자 크기",
+      "es": "Tamaño de letras",
+      "fr": "Taille des paroles",
+      "de": "Songtext-Größe",
+      "pt-BR": "Tamanho das letras",
+      "ru": "Размер шрифта текстов песен",
+      "tr": "Şarkı sözü boyutu"
+    },
+    {
       "zh": "正值延后声音、负值提前声音（仅手动模式生效）",
       "src": "qml/ProAudioPanel.qml",
       "zh-TW": "正值延後聲音、負值提前聲音（僅手動模式生效）",
@@ -41638,6 +42492,20 @@
       "tr": "Harici altyazılar yükleniyor: %1"
     },
     {
+      "zh": "正在加载字幕资源…",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "正在載入字幕資源…",
+      "en": "Loading subtitle resources…",
+      "ja": "字幕リソースを読み込み中…",
+      "ko": "자막 리소스 로드 중…",
+      "es": "Cargando recursos de subtítulos…",
+      "fr": "Chargement des ressources de sous-titres…",
+      "de": "Untertitelressourcen werden geladen…",
+      "pt-BR": "Carregando recursos de legendas…",
+      "ru": "Загрузка ресурсов субтитров…",
+      "tr": "Altyazı kaynakları yükleniyor…"
+    },
+    {
       "zh": "正在加载本地翻译模型…",
       "src": "src/ui/LiveTranslation.cpp",
       "zh-TW": "正在載入本機翻譯模型…",
@@ -41748,20 +42616,6 @@
       "pt-BR": "Solicitando um código de entrada da Microsoft...",
       "ru": "Запрос кода входа от Microsoft...",
       "tr": "Microsoft'tan oturum açma kodu isteniyor…"
-    },
-    {
-      "zh": "正在启动电台/播客字幕…",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "正在啟動電台/Podcast 字幕…",
-      "en": "Starting radio/podcast subtitles…",
-      "ja": "ラジオ・ポッドキャスト字幕を起動中…",
-      "ko": "라디오/팟캐스트 자막을 시작하는 중…",
-      "es": "Iniciando los subtítulos de radio y pódcast…",
-      "fr": "Démarrage des sous-titres radio/podcast…",
-      "de": "Radio-/Podcast-Untertitel werden gestartet…",
-      "pt-BR": "Iniciando as legendas de rádio e podcast…",
-      "ru": "Запуск субтитров радио и подкастов…",
-      "tr": "Radyo/podcast altyazıları başlatılıyor…"
     },
     {
       "zh": "正在启动画面文字识别…",
@@ -44508,6 +45362,34 @@
       "tr": "Oyun içi tepki eğrisi"
     },
     {
+      "zh": "游戏字幕增强",
+      "src": "qml/CineBar.qml",
+      "zh-TW": "遊戲字幕增強",
+      "en": "Game Subtitle Enhancement",
+      "ja": "ゲーム字幕強化",
+      "ko": "게임 자막 강화",
+      "es": "Mejora de subtítulos del juego",
+      "fr": "Amélioration des sous-titres de jeu",
+      "de": "Spieluntertitel-Erweiterung",
+      "pt-BR": "Aprimoramento de legendas de jogo",
+      "ru": "Улучшение игровых субтитров",
+      "tr": "Oyun Altyazı Geliştirme"
+    },
+    {
+      "zh": "游戏字幕增强总开关",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "遊戲字幕增強總開關",
+      "en": "Toggle Game Subtitle Enhancement",
+      "ja": "ゲーム字幕強化のオン／オフ",
+      "ko": "게임 자막 강화 켜기/끄기",
+      "es": "Activar/desactivar mejora de subtítulos del juego",
+      "fr": "Activer/désactiver l’amélioration des sous-titres de jeu",
+      "de": "Spieluntertitel-Erweiterung umschalten",
+      "pt-BR": "Alternar aprimoramento de legendas de jogo",
+      "ru": "Переключить улучшение игровых субтитров",
+      "tr": "Oyun Altyazı Geliştirmeyi aç/kapat"
+    },
+    {
       "zh": "游戏字幕防拖影",
       "src": "qml/HudProtectControl.qml",
       "zh-TW": "遊戲字幕防殘影",
@@ -45376,6 +46258,20 @@
       "tr": "Gölge/orta ton/parlak alan tepkilerini, 3 frekans bandını ve güvenlik sınırlarını bağımsız ayarlayın"
     },
     {
+      "zh": "独立更新",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "獨立更新",
+      "en": "Independent updates",
+      "ja": "独立アップデート",
+      "ko": "독립 업데이트",
+      "es": "Actualizaciones independientes",
+      "fr": "Mises à jour indépendantes",
+      "de": "Unabhängige Updates",
+      "pt-BR": "Atualizações independentes",
+      "ru": "Независимые обновления",
+      "tr": "Bağımsız güncellemeler"
+    },
+    {
       "zh": "独立采集音频配置失败；BMD 原生视频继续运行",
       "src": "src/source/CaptureCardSource.cpp",
       "zh-TW": "獨立擷取音訊設定失敗；BMD 原生視訊繼續執行",
@@ -45698,8 +46594,22 @@
       "tr": "Eski bir ön ayardan içe aktarıldı"
     },
     {
+      "zh": "电台/播客",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "電台/Podcast",
+      "en": "Radio/Podcast",
+      "ja": "ラジオ・ポッドキャスト",
+      "ko": "라디오/팟캐스트",
+      "es": "Radio/Pódcast",
+      "fr": "Radio/Podcast",
+      "de": "Radio/Podcast",
+      "pt-BR": "Rádio/Podcast",
+      "ru": "Радио/подкасты",
+      "tr": "Radyo/Podcast"
+    },
+    {
       "zh": "电台/播客字幕",
-      "src": "qml/CineBar.qml",
+      "src": "qml/SettingsPage.qml",
       "zh-TW": "電台/Podcast 字幕",
       "en": "Radio/podcast subtitles",
       "ja": "ラジオ・ポッドキャスト字幕",
@@ -45710,48 +46620,6 @@
       "pt-BR": "Legendas de rádio e podcast",
       "ru": "Субтитры радио и подкастов",
       "tr": "Radyo/podcast altyazıları"
-    },
-    {
-      "zh": "电台/播客字幕位置",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "電台/Podcast 字幕位置",
-      "en": "Radio/podcast subtitle position",
-      "ja": "ラジオ・ポッドキャスト字幕の位置",
-      "ko": "라디오/팟캐스트 자막 위치",
-      "es": "Posición de subtítulos de radio y pódcast",
-      "fr": "Position des sous-titres radio/podcast",
-      "de": "Position der Radio-/Podcast-Untertitel",
-      "pt-BR": "Posição das legendas de rádio e podcast",
-      "ru": "Положение субтитров радио и подкастов",
-      "tr": "Radyo/podcast altyazı konumu"
-    },
-    {
-      "zh": "电台/播客字幕大小",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "電台/Podcast 字幕大小",
-      "en": "Radio/podcast subtitle size",
-      "ja": "ラジオ・ポッドキャスト字幕のサイズ",
-      "ko": "라디오/팟캐스트 자막 크기",
-      "es": "Tamaño de subtítulos de radio y pódcast",
-      "fr": "Taille des sous-titres radio/podcast",
-      "de": "Größe der Radio-/Podcast-Untertitel",
-      "pt-BR": "Tamanho das legendas de rádio e podcast",
-      "ru": "Размер субтитров радио и подкастов",
-      "tr": "Radyo/podcast altyazı boyutu"
-    },
-    {
-      "zh": "电台/播客字幕库加载超时",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "電台/Podcast 字幕庫載入逾時",
-      "en": "Loading the radio/podcast subtitle library timed out.",
-      "ja": "ラジオ・ポッドキャスト字幕ライブラリの読み込みがタイムアウトしました。",
-      "ko": "라디오/팟캐스트 자막 라이브러리 로드 시간이 초과되었습니다.",
-      "es": "Se agotó el tiempo de carga de la biblioteca de subtítulos de radio y pódcast.",
-      "fr": "Le délai de chargement de la bibliothèque de sous-titres radio/podcast a expiré.",
-      "de": "Zeitüberschreitung beim Laden der Bibliothek für Radio-/Podcast-Untertitel.",
-      "pt-BR": "Tempo limite ao carregar a biblioteca de legendas de rádio e podcast.",
-      "ru": "Истекло время загрузки библиотеки субтитров радио и подкастов.",
-      "tr": "Radyo/podcast altyazı kitaplığı yüklenirken zaman aşımı oluştu."
     },
     {
       "zh": "电台/播客字幕库目录",
@@ -45768,48 +46636,6 @@
       "tr": "Radyo/podcast altyazı kitaplığı klasörü"
     },
     {
-      "zh": "电台/播客字幕时间",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "電台/Podcast 字幕時間",
-      "en": "Radio/podcast subtitle timing",
-      "ja": "ラジオ・ポッドキャスト字幕のタイミング",
-      "ko": "라디오/팟캐스트 자막 타이밍",
-      "es": "Sincronización de subtítulos de radio y pódcast",
-      "fr": "Synchronisation des sous-titres radio/podcast",
-      "de": "Timing der Radio-/Podcast-Untertitel",
-      "pt-BR": "Sincronização das legendas de rádio e podcast",
-      "ru": "Синхронизация субтитров радио и подкастов",
-      "tr": "Radyo/podcast altyazı zamanlaması"
-    },
-    {
-      "zh": "电台/播客字幕显示",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "電台/Podcast 字幕顯示",
-      "en": "Radio/podcast subtitle display",
-      "ja": "ラジオ・ポッドキャスト字幕の表示",
-      "ko": "라디오/팟캐스트 자막 표시",
-      "es": "Visualización de subtítulos de radio y pódcast",
-      "fr": "Affichage des sous-titres radio/podcast",
-      "de": "Anzeige der Radio-/Podcast-Untertitel",
-      "pt-BR": "Exibição das legendas de rádio e podcast",
-      "ru": "Показ субтитров радио и подкастов",
-      "tr": "Radyo/podcast altyazı görünümü"
-    },
-    {
-      "zh": "电台/播客字幕未就绪：请检查 GameSub 文件夹中的运行时、字幕库和 engine.json",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "電台/Podcast 字幕尚未就緒：請檢查 GameSub 資料夾中的執行環境、字幕庫和 engine.json",
-      "en": "Radio/podcast subtitles are not ready. Check the runtime, subtitle library, and engine.json in the GameSub folder.",
-      "ja": "ラジオ・ポッドキャスト字幕の準備ができていません。GameSub フォルダーのランタイム、字幕ライブラリ、engine.json を確認してください。",
-      "ko": "라디오/팟캐스트 자막이 준비되지 않았습니다. GameSub 폴더의 런타임, 자막 라이브러리 및 engine.json을 확인하세요.",
-      "es": "Los subtítulos de radio y pódcast no están listos. Comprueba el entorno de ejecución, la biblioteca de subtítulos y engine.json en la carpeta GameSub.",
-      "fr": "Les sous-titres radio/podcast ne sont pas prêts. Vérifiez l’environnement d’exécution, la bibliothèque de sous-titres et engine.json dans le dossier GameSub.",
-      "de": "Radio-/Podcast-Untertitel sind nicht bereit. Prüfen Sie Laufzeit, Untertitelbibliothek und engine.json im Ordner GameSub.",
-      "pt-BR": "As legendas de rádio e podcast não estão prontas. Confira o ambiente de execução, a biblioteca de legendas e o arquivo engine.json na pasta GameSub.",
-      "ru": "Субтитры радио и подкастов не готовы. Проверьте среду выполнения, библиотеку субтитров и engine.json в папке GameSub.",
-      "tr": "Radyo/podcast altyazıları hazır değil. GameSub klasöründeki çalışma zamanını, altyazı kitaplığını ve engine.json dosyasını kontrol edin."
-    },
-    {
       "zh": "电台/播客字幕进程退出（%1）",
       "src": "src/ui/GameSubController.cpp",
       "zh-TW": "電台/Podcast 字幕程序已結束（%1）",
@@ -45824,20 +46650,6 @@
       "tr": "Radyo/podcast altyazı işlemi sonlandı (%1)"
     },
     {
-      "zh": "电台/播客字幕：%1",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "電台/Podcast 字幕：%1",
-      "en": "Radio/podcast subtitles: %1",
-      "ja": "ラジオ・ポッドキャスト字幕：%1",
-      "ko": "라디오/팟캐스트 자막: %1",
-      "es": "Subtítulos de radio y pódcast: %1",
-      "fr": "Sous-titres radio/podcast : %1",
-      "de": "Radio-/Podcast-Untertitel: %1",
-      "pt-BR": "Legendas de rádio e podcast: %1",
-      "ru": "Субтитры радио и подкастов: %1",
-      "tr": "Radyo/podcast altyazıları: %1"
-    },
-    {
       "zh": "电台:",
       "src": "src/ui/bridge/Preferences.cpp",
       "zh-TW": "電台:",
@@ -45850,6 +46662,48 @@
       "pt-BR": "Rádio:",
       "ru": "Радио:",
       "tr": "Radyo:"
+    },
+    {
+      "zh": "电台与播客",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "電台與 Podcast",
+      "en": "Radio & Podcasts",
+      "ja": "ラジオとポッドキャスト",
+      "ko": "라디오 및 팟캐스트",
+      "es": "Radio y pódcast",
+      "fr": "Radio et podcasts",
+      "de": "Radio & Podcasts",
+      "pt-BR": "Rádio e podcasts",
+      "ru": "Радио и подкасты",
+      "tr": "Radyo ve podcastler"
+    },
+    {
+      "zh": "电台与播客字幕",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "電台與 Podcast 字幕",
+      "en": "Radio & podcast subtitles",
+      "ja": "ラジオ・ポッドキャスト字幕",
+      "ko": "라디오 및 팟캐스트 자막",
+      "es": "Subtítulos de radio y pódcast",
+      "fr": "Sous-titres radio et podcasts",
+      "de": "Radio- & Podcast-Untertitel",
+      "pt-BR": "Legendas de rádio e podcasts",
+      "ru": "Субтитры радио и подкастов",
+      "tr": "Radyo ve podcast altyazıları"
+    },
+    {
+      "zh": "电台音乐",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "電台音樂",
+      "en": "Radio music",
+      "ja": "ラジオ音楽",
+      "ko": "라디오 음악",
+      "es": "Música de radio",
+      "fr": "Musique radio",
+      "de": "Radiomusik",
+      "pt-BR": "Música do rádio",
+      "ru": "Музыка на радио",
+      "tr": "Radyo müziği"
     },
     {
       "zh": "电影 / 番剧质感增强",
@@ -48177,7 +49031,7 @@
     },
     {
       "zh": "稍后",
-      "src": "qml/Main.qml",
+      "src": "qml/DialogHost.qml",
       "zh-TW": "稍後",
       "en": "Later",
       "ja": "後で",
@@ -48888,6 +49742,34 @@
       "pt-BR": "简体中文",
       "ru": "简体中文",
       "tr": "简体中文"
+    },
+    {
+      "zh": "简洁播报",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "簡潔播報",
+      "en": "Compact",
+      "ja": "シンプル表示",
+      "ko": "간단히 표시",
+      "es": "Compacto",
+      "fr": "Compact",
+      "de": "Kompakt",
+      "pt-BR": "Compacto",
+      "ru": "Кратко",
+      "tr": "Özet"
+    },
+    {
+      "zh": "简洁播报：仅显示警用电台逐句字幕，画面更清爽；详细信息：额外在所选位置显示警方情报面板（目视状态、最后位置、载具与增援动态）。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "簡潔播報：僅顯示警用電台逐句字幕，畫面更清爽；詳細資訊：額外在所選位置顯示警方情報面板（目視狀態、最後位置、載具與增援動態）。",
+      "en": "Compact: shows only line-by-line police radio subtitles for a cleaner screen; Detailed: also shows the police intelligence panel at the selected corner (visual contact, last known location, vehicle, and backup updates).",
+      "ja": "シンプル表示：警察無線の逐次字幕のみを表示して画面をすっきり保ちます。詳細情報：選択した位置に警察情報パネル（視認状況、最終位置、車両、増援状況）も併せて表示します。",
+      "ko": "간단히 표시: 경찰 무전 자막만 한 줄씩 표시해 화면을 깔끔하게 유지합니다. 상세 정보: 선택한 위치에 경찰 정보 패널(시야 확보, 마지막 위치, 차량 및 지원 현황)을 함께 표시합니다.",
+      "es": "Compacto: muestra solo subtítulos línea por línea de la radio policial para una pantalla más limpia; Detalles: además muestra el panel de información policial en la posición elegida (contacto visual, última ubicación, vehículo y refuerzos).",
+      "fr": "Compact : affiche uniquement les sous-titres ligne par ligne de la radio de police pour un écran plus épuré ; Détails : affiche en plus le panneau de renseignements policiers à l’emplacement choisi (contact visuel, dernière position, véhicule et renforts).",
+      "de": "Kompakt: zeigt nur zeilenweise Polizeifunk-Untertitel für ein aufgeräumtes Bild; Details: blendet zusätzlich an der gewählten Position das Polizei-Lagepanel ein (Sichtkontakt, letzter Standort, Fahrzeug und Verstärkung).",
+      "pt-BR": "Compacto: exibe apenas legendas linha por linha do rádio policial para uma tela mais limpa; Detalhes: exibe também o painel de informações policiais na posição escolhida (contato visual, última localização, veículo e reforços).",
+      "ru": "Кратко: показывает только построчные субтитры полицейской рации для более чистого экрана; Подробно: дополнительно отображает панель полицейской сводки в выбранном углу (визуальный контакт, последняя позиция, транспорт и подкрепление).",
+      "tr": "Özet: daha sade bir ekran için yalnızca satır satır polis telsizi altyazılarını gösterir; Ayrıntılı: seçilen konumda polis bilgi panelini de gösterir (görsel temas, son konum, araç ve takviye durumu)."
     },
     {
       "zh": "管理",
@@ -49730,6 +50612,20 @@
       "tr": "Yapı Doku Kayması"
     },
     {
+      "zh": "统一设置所有游戏字幕的语言显示方式：中文优先（无译文时显示原文）、仅显示原文，或中英双语对照。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "統一設定所有遊戲字幕的語言顯示方式：中文優先（無譯文時顯示原文）、僅顯示原文，或中英雙語對照。",
+      "en": "Sets the language display mode for all game subtitles: Chinese first (falls back to original if untranslated), original only, or Chinese–English bilingual.",
+      "ja": "すべてのゲーム字幕の言語表示方式を一括設定します。中国語優先（訳文がない場合は原文）、原文のみ、または中英二言語併記から選べます。",
+      "ko": "모든 게임 자막의 언어 표시 방식을 통합 설정합니다. 중국어 우선(번역이 없으면 원문 표시), 원문만 표시, 또는 중·영 이중 언어 병기를 선택할 수 있습니다.",
+      "es": "Configura el modo de idioma para todos los subtítulos del juego: chino primero (muestra el original si no hay traducción), solo original o bilingüe chino-inglés.",
+      "fr": "Définit l’affichage linguistique de tous les sous-titres de jeu : chinois en priorité (original si non traduit), original uniquement ou bilingue chinois-anglais.",
+      "de": "Legt die Sprachanzeige für alle Spieluntertitel fest: Chinesisch bevorzugen (Original bei fehlender Übersetzung), nur Original oder zweisprachig Chinesisch–Englisch.",
+      "pt-BR": "Define o modo de idioma para todas as legendas do jogo: priorizar chinês (mostra o original sem tradução), somente original ou bilíngue chinês-inglês.",
+      "ru": "Задаёт режим отображения языка для всех игровых субтитров: сначала китайский (оригинал при отсутствии перевода), только оригинал или двуязычный (китайский и английский).",
+      "tr": "Tüm oyun altyazıları için dil görünümünü tek yerden ayarlar: önce Çince (çeviri yoksa özgün metin), yalnızca özgün metin veya Çince-İngilizce çift dilli."
+    },
+    {
       "zh": "继续上次",
       "src": "qml/HomePage.qml",
       "zh-TW": "繼續上次",
@@ -49982,6 +50878,20 @@
       "tr": "Düzenle"
     },
     {
+      "zh": "编辑配置",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "編輯設定",
+      "en": "Edit config",
+      "ja": "設定を編集",
+      "ko": "설정 편집",
+      "es": "Editar config.",
+      "fr": "Modifier la config",
+      "de": "Konfig. bearbeiten",
+      "pt-BR": "Editar config.",
+      "ru": "Изменить конфиг",
+      "tr": "Yapılandırmayı düzenle"
+    },
+    {
       "zh": "缺少 DirectML / ONNX Runtime 组件（可先下载 RIFE 组件或放入 runtime/amd-vfg）",
       "src": "src/ui/bridge/Hardware.cpp",
       "zh-TW": "缺少 DirectML / ONNX Runtime 元件（可先下載 RIFE 元件或放入 runtime/amd-vfg）",
@@ -50066,6 +50976,34 @@
       "tr": "nvVFXVideoFrameGeneration.dll eksik (runtime/vfg-dml, runtime/amd-vfg veya runtime/nvidia-vfg klasörüne yerleştirin)"
     },
     {
+      "zh": "缺少字幕资源清单（GameSub/resources.json）或电台/播客字幕库（Radio_library_CHS.sqlite、Radio_library_CHT.sqlite、library.sqlite）",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "缺少字幕資源清單（GameSub/resources.json）或電台/Podcast 字幕庫（Radio_library_CHS.sqlite、Radio_library_CHT.sqlite、library.sqlite）",
+      "en": "Missing subtitle resource manifest (GameSub/resources.json) or radio/podcast subtitle library (Radio_library_CHS.sqlite, Radio_library_CHT.sqlite, library.sqlite)",
+      "ja": "字幕リソース一覧（GameSub/resources.json）またはラジオ・ポッドキャスト字幕ライブラリ（Radio_library_CHS.sqlite、Radio_library_CHT.sqlite、library.sqlite）が見つかりません",
+      "ko": "자막 리소스 목록(GameSub/resources.json) 또는 라디오/팟캐스트 자막 라이브러리(Radio_library_CHS.sqlite, Radio_library_CHT.sqlite, library.sqlite)가 없습니다",
+      "es": "Falta el manifiesto de recursos de subtítulos (GameSub/resources.json) o la biblioteca de subtítulos de radio y pódcast (Radio_library_CHS.sqlite, Radio_library_CHT.sqlite, library.sqlite)",
+      "fr": "Manifeste des ressources de sous-titres (GameSub/resources.json) ou bibliothèque de sous-titres radio/podcast (Radio_library_CHS.sqlite, Radio_library_CHT.sqlite, library.sqlite) introuvable",
+      "de": "Untertitel-Ressourcenmanifest (GameSub/resources.json) oder Radio-/Podcast-Untertitelbibliothek (Radio_library_CHS.sqlite, Radio_library_CHT.sqlite, library.sqlite) fehlt",
+      "pt-BR": "Falta o manifesto de recursos de legendas (GameSub/resources.json) ou a biblioteca de legendas de rádio/podcast (Radio_library_CHS.sqlite, Radio_library_CHT.sqlite, library.sqlite)",
+      "ru": "Отсутствует манифест ресурсов субтитров (GameSub/resources.json) или библиотека субтитров радио/подкастов (Radio_library_CHS.sqlite, Radio_library_CHT.sqlite, library.sqlite)",
+      "tr": "Altyazı kaynak bildirimi (GameSub/resources.json) veya radyo/podcast altyazı kitaplığı (Radio_library_CHS.sqlite, Radio_library_CHT.sqlite, library.sqlite) eksik"
+    },
+    {
+      "zh": "缺少字幕运行时（GameSub/runtime/python.exe）",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "缺少字幕執行環境（GameSub/runtime/python.exe）",
+      "en": "Missing subtitle runtime (GameSub/runtime/python.exe)",
+      "ja": "字幕ランタイムが見つかりません（GameSub/runtime/python.exe）",
+      "ko": "자막 런타임이 없습니다(GameSub/runtime/python.exe)",
+      "es": "Falta el entorno de ejecución de subtítulos (GameSub/runtime/python.exe)",
+      "fr": "Environnement d’exécution des sous-titres introuvable (GameSub/runtime/python.exe)",
+      "de": "Untertitel-Laufzeitumgebung fehlt (GameSub/runtime/python.exe)",
+      "pt-BR": "Falta o ambiente de execução de legendas (GameSub/runtime/python.exe)",
+      "ru": "Отсутствует среда выполнения субтитров (GameSub/runtime/python.exe)",
+      "tr": "Altyazı çalışma zamanı eksik (GameSub/runtime/python.exe)"
+    },
+    {
       "zh": "缺少此字幕格式的解码器",
       "src": "src/engine/Subtitles.cpp",
       "zh-TW": "缺少此字幕格式的解碼器",
@@ -50078,6 +51016,20 @@
       "pt-BR": "O decodificador para este formato de legendas não está disponível",
       "ru": "Декодер для этого формата субтитров недоступен",
       "tr": "Bu altyazı formatının çözücüsü kullanılamıyor"
+    },
+    {
+      "zh": "缺少电台/播客识别配置（GameSub/engine.json）",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "缺少電台/Podcast 辨識設定（GameSub/engine.json）",
+      "en": "Missing radio/podcast recognition config (GameSub/engine.json)",
+      "ja": "ラジオ・ポッドキャスト認識設定が見つかりません（GameSub/engine.json）",
+      "ko": "라디오/팟캐스트 인식 설정이 없습니다(GameSub/engine.json)",
+      "es": "Falta la configuración de reconocimiento de radio y pódcast (GameSub/engine.json)",
+      "fr": "Configuration de reconnaissance radio/podcast introuvable (GameSub/engine.json)",
+      "de": "Konfiguration für die Radio-/Podcast-Erkennung fehlt (GameSub/engine.json)",
+      "pt-BR": "Falta a configuração de reconhecimento de rádio/podcast (GameSub/engine.json)",
+      "ru": "Отсутствует конфигурация распознавания радио/подкастов (GameSub/engine.json)",
+      "tr": "Radyo/podcast tanıma yapılandırması eksik (GameSub/engine.json)"
     },
     {
       "zh": "网状",
@@ -54182,6 +55134,76 @@
       "tr": "Dokunmatik yüzey tıklaması"
     },
     {
+      "zh": "警情资料库",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "警情資料庫",
+      "en": "police metadata library",
+      "ja": "警察メタデータ DB",
+      "ko": "경찰 정보 데이터베이스",
+      "es": "la base de datos policial",
+      "fr": "base de données policières",
+      "de": "Polizei-Metadatenbank",
+      "pt-BR": "banco de dados policial",
+      "ru": "база данных полиции",
+      "tr": "polis bilgi veritabanı"
+    },
+    {
+      "zh": "警用电台",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "警用電台",
+      "en": "Police radio",
+      "ja": "警察無線",
+      "ko": "경찰 무전",
+      "es": "Radio policial",
+      "fr": "Radio de police",
+      "de": "Polizeifunk",
+      "pt-BR": "Rádio policial",
+      "ru": "Полицейская рация",
+      "tr": "Polis telsizi"
+    },
+    {
+      "zh": "警用电台位置",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "警用電台位置",
+      "en": "Police radio position",
+      "ja": "警察無線の位置",
+      "ko": "경찰 무전 위치",
+      "es": "Posición de radio policial",
+      "fr": "Position de la radio de police",
+      "de": "Polizeifunk-Position",
+      "pt-BR": "Posição do rádio policial",
+      "ru": "Положение полицейской рации",
+      "tr": "Polis telsizi konumu"
+    },
+    {
+      "zh": "警用电台字幕",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "警用電台字幕",
+      "en": "Police radio subtitles",
+      "ja": "警察無線字幕",
+      "ko": "경찰 무전 자막",
+      "es": "Subtítulos de radio policial",
+      "fr": "Sous-titres de radio de police",
+      "de": "Polizeifunk-Untertitel",
+      "pt-BR": "Legendas do rádio policial",
+      "ru": "Субтитры полицейской рации",
+      "tr": "Polis telsizi altyazıları"
+    },
+    {
+      "zh": "警用电台显示",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "警用電台顯示",
+      "en": "Police radio display",
+      "ja": "警察無線の表示",
+      "ko": "경찰 무전 표시",
+      "es": "Visualización de radio policial",
+      "fr": "Affichage de la radio de police",
+      "de": "Polizeifunk-Anzeige",
+      "pt-BR": "Exibição do rádio policial",
+      "ru": "Отображение полицейской рации",
+      "tr": "Polis telsizi görünümü"
+    },
+    {
       "zh": "让主机切换到串流分辨率",
       "src": "qml/PcSourceDialog.qml",
       "zh-TW": "讓主機切換到串流解析度",
@@ -54980,6 +56002,20 @@
       "tr": "Tanıma iş parçacıkları"
     },
     {
+      "zh": "识别配置",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "辨識設定",
+      "en": "recognition config",
+      "ja": "認識設定",
+      "ko": "인식 설정",
+      "es": "la configuración de reconocimiento",
+      "fr": "configuration de reconnaissance",
+      "de": "Erkennungskonfiguration",
+      "pt-BR": "configuração de reconhecimento",
+      "ru": "конфигурация распознавания",
+      "tr": "tanıma yapılandırması"
+    },
+    {
       "zh": "诊断",
       "src": "src/ui/PerfDiagnostics.cpp",
       "zh-TW": "诊断",
@@ -55272,6 +56308,20 @@
       "pt-BR": "Este tipo de nó atingiu o seu limite (incluindo nós desactivados e não ligados)",
       "ru": "Этот тип узла достиг своего предела (включая отключенные и неподключенные узлы).",
       "tr": "Bu düğüm türü sınırına ulaştı (devre dışı ve bağlı olmayan düğümler dahil)"
+    },
+    {
+      "zh": "详细信息",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "詳細資訊",
+      "en": "Detailed",
+      "ja": "詳細情報",
+      "ko": "상세 정보",
+      "es": "Detalles",
+      "fr": "Détails",
+      "de": "Details",
+      "pt-BR": "Detalhes",
+      "ru": "Подробно",
+      "tr": "Ayrıntılı"
     },
     {
       "zh": "语音 / 画面文字实时翻译",
@@ -56548,6 +57598,20 @@
       "tr": "Yazı tipini, dış çizgiyi, yarı saydam kutuyu ve zamanlama kaymasını ayarlayın"
     },
     {
+      "zh": "调整电台、播客和路人 NPC 对白字幕的字体大小，不影响音乐歌词与警用电台。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "調整電台、Podcast 和路人 NPC 對白字幕的字型大小，不影響音樂歌詞與警用電台。",
+      "en": "Adjust the font size of radio, podcast, and ambient NPC dialogue subtitles without affecting music lyrics or police radio.",
+      "ja": "ラジオ・ポッドキャストおよび周囲の NPC の会話字幕のフォントサイズを調整します。音楽の歌詞と警察無線には影響しません。",
+      "ko": "라디오, 팟캐스트 및 주변 NPC 대화 자막의 글꼴 크기를 조절하며 음악 가사와 경찰 무전에는 영향을 주지 않습니다.",
+      "es": "Ajusta el tamaño de fuente de los subtítulos de diálogo de radio, pódcast y NPC sin afectar a las letras de música ni a la radio policial.",
+      "fr": "Ajuste la taille de police des sous-titres de dialogue radio, podcast et NPC sans affecter les paroles de musique ni la radio de police.",
+      "de": "Passt die Schriftgröße von Radio-, Podcast- und NPC-Dialog-Untertiteln an, ohne Songtexte oder Polizeifunk zu beeinflussen.",
+      "pt-BR": "Ajusta o tamanho da fonte das legendas de diálogo de rádio, podcast e NPC sem afetar letras de música nem rádio policial.",
+      "ru": "Настраивает размер шрифта субтитров диалогов радио, подкастов и NPC, не затрагивая тексты песен и полицейскую рацию.",
+      "tr": "Radyo, podcast ve çevre NPC diyalog altyazılarının yazı tipi boyutunu ayarlar; şarkı sözlerini ve polis telsizini etkilemez."
+    },
+    {
       "zh": "调色",
       "src": "qml/ColourPanel.qml",
       "zh-TW": "調色",
@@ -56854,6 +57918,20 @@
       "pt-BR": "recursos insuficientes",
       "ru": "недостаточно ресурсов",
       "tr": "yetersiz kaynak"
+    },
+    {
+      "zh": "资源文件",
+      "src": "src/ui/GameSubController.cpp",
+      "zh-TW": "資源檔案",
+      "en": "resource file",
+      "ja": "リソースファイル",
+      "ko": "리소스 파일",
+      "es": "el archivo de recursos",
+      "fr": "fichier de ressources",
+      "de": "Ressourcendatei",
+      "pt-BR": "arquivo de recurso",
+      "ru": "файл ресурсов",
+      "tr": "kaynak dosyası"
     },
     {
       "zh": "赞助作者",
@@ -57430,34 +58508,6 @@
       "tr": "Arabellek seviyesini izle"
     },
     {
-      "zh": "跟随音频估算补偿（%1 ms）；正值提前，负值延后。",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "跟隨音訊估算補償（%1 ms）；正值提前，負值延後。",
-      "en": "Follows estimated audio compensation (%1 ms). Positive values advance subtitles; negative values delay them.",
-      "ja": "音声の推定補正（%1 ms）に追従します。正の値で字幕を早め、負の値で遅らせます。",
-      "ko": "예상 오디오 보정(%1 ms)을 따릅니다. 양수는 자막을 앞당기고 음수는 늦춥니다.",
-      "es": "Sigue la compensación de audio estimada (%1 ms). Los valores positivos adelantan los subtítulos y los negativos los retrasan.",
-      "fr": "Suit la compensation audio estimée (%1 ms). Une valeur positive avance les sous-titres, une valeur négative les retarde.",
-      "de": "Folgt dem geschätzten Audioausgleich (%1 ms). Positive Werte zeigen Untertitel früher, negative später an.",
-      "pt-BR": "Segue a compensação de áudio estimada (%1 ms). Valores positivos adiantam as legendas; negativos as atrasam.",
-      "ru": "Учитывается расчётная компенсация звука (%1 мс). Положительные значения сдвигают субтитры раньше, отрицательные — позже.",
-      "tr": "Tahmini ses telafisini izler (%1 ms). Pozitif değerler altyazıyı öne alır, negatif değerler geciktirir."
-    },
-    {
-      "zh": "跟随音频播放；正值提前，负值延后。",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "跟隨音訊播放；正值提前，負值延後。",
-      "en": "Follows audio playback. Positive values advance subtitles; negative values delay them.",
-      "ja": "音声再生に追従します。正の値で字幕を早め、負の値で遅らせます。",
-      "ko": "오디오 재생을 따릅니다. 양수는 자막을 앞당기고 음수는 늦춥니다.",
-      "es": "Sigue la reproducción de audio. Los valores positivos adelantan los subtítulos y los negativos los retrasan.",
-      "fr": "Suit la lecture audio. Une valeur positive avance les sous-titres, une valeur négative les retarde.",
-      "de": "Folgt der Audiowiedergabe. Positive Werte zeigen Untertitel früher, negative später an.",
-      "pt-BR": "Segue a reprodução de áudio. Valores positivos adiantam as legendas; negativos as atrasam.",
-      "ru": "Субтитры следуют за воспроизведением звука. Положительные значения сдвигают их раньше, отрицательные — позже.",
-      "tr": "Ses oynatımını izler. Pozitif değerler altyazıyı öne alır, negatif değerler geciktirir."
-    },
-    {
       "zh": "跟随驱动输入",
       "src": "src/ui/bridge/Capture.cpp",
       "zh-TW": "沿用驅動輸入",
@@ -57470,6 +58520,48 @@
       "pt-BR": "Entrada do driver",
       "ru": "Вход драйвера",
       "tr": "Sürücü girişi"
+    },
+    {
+      "zh": "路人 NPC",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "路人 NPC",
+      "en": "Ambient NPC",
+      "ja": "周囲の NPC",
+      "ko": "주변 NPC",
+      "es": "NPC ambientales",
+      "fr": "NPC ambiants",
+      "de": "Umgebungs-NPC",
+      "pt-BR": "NPC ambientais",
+      "ru": "Окружающие NPC",
+      "tr": "Çevre NPC"
+    },
+    {
+      "zh": "路人 NPC 字幕",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "路人 NPC 字幕",
+      "en": "Ambient NPC subtitles",
+      "ja": "周囲の NPC 字幕",
+      "ko": "주변 NPC 자막",
+      "es": "Subtítulos de NPC ambientales",
+      "fr": "Sous-titres des NPC ambiants",
+      "de": "Umgebungs-NPC-Untertitel",
+      "pt-BR": "Legendas de NPC ambientais",
+      "ru": "Субтитры окружающих NPC",
+      "tr": "Çevre NPC altyazıları"
+    },
+    {
+      "zh": "路人字幕匹配",
+      "src": "qml/Main.qml",
+      "zh-TW": "路人字幕比對",
+      "en": "NPC subtitle matching",
+      "ja": "NPC 字幕照合",
+      "ko": "NPC 자막 매칭",
+      "es": "Coincidencia de subtítulos NPC",
+      "fr": "Détection des sous-titres NPC",
+      "de": "NPC-Untertitelerkennung",
+      "pt-BR": "Correspondência de legendas NPC",
+      "ru": "Распознавание субтитров NPC",
+      "tr": "NPC altyazı eşleştirme"
     },
     {
       "zh": "路径已复制",
@@ -60146,6 +61238,20 @@
       "tr": "Bir eksen seçip oyuna dönün. Kamera hareket eder etmez kaydetmek için Boşluk'a basın."
     },
     {
+      "zh": "选择歌词停靠在画面哪一侧：“左/右”附带显示歌名与歌手，“上/下”仅显示精简歌词。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "選擇歌詞停靠在畫面哪一側：「左/右」附帶顯示歌名與歌手，「上/下」僅顯示精簡歌詞。",
+      "en": "Choose which edge of the screen to dock lyrics: Left/Right also shows song title and artist; Top/Bottom shows compact lyrics only.",
+      "ja": "歌詞を表示する画面の端を選びます。「左／右」では曲名とアーティストも表示され、「上／下」ではシンプルな歌詞のみ表示されます。",
+      "ko": "가사를 화면 어느 쪽에 배치할지 선택합니다. '왼쪽/오른쪽'은 곡명과 아티스트를 함께 표시하며, '위/아래'는 간결한 가사만 표시합니다.",
+      "es": "Elige en qué lado de la pantalla situar las letras: «Izq./Der.» muestra también título y artista; «Arriba/Abajo» solo muestra letras compactas.",
+      "fr": "Choisissez le bord d’affichage des paroles : « G/D » affiche aussi le titre et l’artiste ; « Haut/Bas » n’affiche que des paroles compactes.",
+      "de": "Wählen Sie den Bildschirmrand für Songtexte: „L/R“ zeigt zusätzlich Titel und Künstler an; „Oben/Unten“ zeigt nur kompakte Songtexte.",
+      "pt-BR": "Escolha em qual lado da tela fixar as letras: \"Esq./Dir.\" também exibe título e artista; \"Topo/Base\" exibe apenas letras compactas.",
+      "ru": "Выберите край экрана для текстов песен: «Л/П» также показывает название и исполнителя; «Верх/Низ» — только компактные строки.",
+      "tr": "Şarkı sözlerinin ekranın hangi kenarına yerleşeceğini seçin: \"Sol/Sağ\" şarkı adı ve sanatçıyı da gösterir; \"Üst/Alt\" yalnızca sade sözleri gösterir."
+    },
+    {
       "zh": "选择用于采集卡手柄控制的 Xbox 主机",
       "src": "qml/XboxSourceDialog.qml",
       "zh-TW": "選擇用於擷取卡手把控制的 Xbox 主機",
@@ -60158,6 +61264,20 @@
       "pt-BR": "Selecione o Xbox para controlar com a placa de captura",
       "ru": "Выберите Xbox для управления при захвате видео",
       "tr": "Yakalamayla birlikte kontrol edilecek Xbox konsolunu seçin"
+    },
+    {
+      "zh": "选择电台、播客与路人字幕的显示位置，自动避开游戏自带字幕；放在上部也会避让警情面板。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "選擇電台、Podcast 與路人字幕的顯示位置，自動避開遊戲內建字幕；放在上部也會避讓警情面板。",
+      "en": "Choose where to show radio, podcast, and NPC subtitles, automatically avoiding built-in game subtitles; Top also avoids the police panel.",
+      "ja": "ラジオ・ポッドキャストと周囲の NPC 字幕の表示位置を選びます。ゲーム標準字幕を自動で避け、上部に配置した場合は警察情報パネルも避けます。",
+      "ko": "라디오, 팟캐스트 및 주변 NPC 자막의 표시 위치를 선택합니다. 게임 기본 자막을 자동으로 피하며, 상단 배치 시 경찰 정보 패널도 피합니다.",
+      "es": "Elige dónde mostrar los subtítulos de radio, pódcast y NPC evitando automáticamente los subtítulos propios del juego; en la parte superior también evita el panel policial.",
+      "fr": "Choisissez l’emplacement des sous-titres radio, podcast et NPC en évitant automatiquement ceux du jeu ; en haut, ils évitent aussi le panneau policier.",
+      "de": "Wählen Sie die Position für Radio-, Podcast- und NPC-Untertitel; spielinterne Untertitel werden automatisch ausgespart, oben weichen sie auch dem Polizei-Panel aus.",
+      "pt-BR": "Escolha onde exibir legendas de rádio, podcast e NPC evitando automaticamente as legendas nativas do jogo; na parte superior também evita o painel policial.",
+      "ru": "Выберите положение субтитров радио, подкастов и NPC — они автоматически не перекрывают встроенные субтитры игры, а вверху также обходят полицейскую панель.",
+      "tr": "Radyo, podcast ve NPC altyazılarının konumunu seçin; oyunun yerleşik altyazılarıyla çakışmaz ve üst konumda polis panelinden de kaçınır."
     },
     {
       "zh": "选择要处理的图片",
@@ -63224,6 +64344,34 @@
       "pt-BR": "Olhe para uma cena parada com detalhes visíveis. O teste gira a câmera automaticamente e leva cerca de 20 segundos.",
       "ru": "Направьте камеру на неподвижную сцену с заметными деталями. Тест автоматически поворачивает камеру и занимает около 20 секунд.",
       "tr": "Görünür detayları olan durağan bir sahneye dönün. Test kamerayı otomatik çevirir ve yaklaşık 20 saniye sürer."
+    },
+    {
+      "zh": "音乐歌词",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "音樂歌詞",
+      "en": "Music lyrics",
+      "ja": "音楽の歌詞",
+      "ko": "음악 가사",
+      "es": "Letras de música",
+      "fr": "Paroles de musique",
+      "de": "Songtexte",
+      "pt-BR": "Letras de música",
+      "ru": "Тексты песен",
+      "tr": "Şarkı sözleri"
+    },
+    {
+      "zh": "音乐歌词字幕",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "音樂歌詞字幕",
+      "en": "Music lyrics subtitles",
+      "ja": "音楽の歌詞字幕",
+      "ko": "음악 가사 자막",
+      "es": "Subtítulos de letras de música",
+      "fr": "Sous-titres de paroles de musique",
+      "de": "Songtext-Untertitel",
+      "pt-BR": "Legendas de letras de música",
+      "ru": "Субтитры текстов песен",
+      "tr": "Şarkı sözü altyazıları"
     },
     {
       "zh": "音画同步",

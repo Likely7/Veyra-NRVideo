@@ -126,6 +126,21 @@ Item {
         function onInstallationReady() { host.open("update") }
     }
 
+    Connections {
+        target: veyra.gameSubUpdates
+        function onUpdateOffered() {
+            if (host.dialog !== "" || host.onboardingActive || sharedConfirm.shown)
+                return
+            gameSubUpdateConfirm.ask(qsTr("本地化增强插件有更新"),
+                qsTr("下载后将在下次打开 Veyra 时生效。播放器和字幕数据库保持不变。"),
+                qsTr("下载更新"), () => veyra.gameSubUpdates.download())
+        }
+    }
+    VConfirm {
+        id: gameSubUpdateConfirm
+        rejectText: qsTr("稍后")
+    }
+
     Loader {
         active: host.dialog === "network"
         sourceComponent: NetworkSourceDialog {

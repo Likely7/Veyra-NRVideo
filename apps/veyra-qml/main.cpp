@@ -29,6 +29,7 @@
 #include <QVariantMap>
 #include <QList>
 #include <QRect>
+#include <QRegion>
 #include <QtCore/private/qabstractanimation_p.h>
 #include <QDebug>
 #include <QAbstractNativeEventFilter>
@@ -79,6 +80,7 @@
 #include "veyra/base/PortableLayout.h"
 #include "ProfileInstance.h"
 #include "GameSubSelfTest.h"
+#include "../../src/ui/GameSubUpdates.h"
 
 using namespace veyra;
 
@@ -388,6 +390,21 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
                                                       : window->contentItem(), covers);
     const qreal dpr = window->devicePixelRatio();
     const QPointF origin = host->mapToScene(QPointF(0, 0));
+    // The transparent Qt Quick HUD is a separate owned surface above the HWND.
+    // Clip it using the same covers, rather than punching its text out of video.
+    for (auto* candidate : QGuiApplication::allWindows()) {
+        if (candidate->transientParent()!=window || candidate->objectName()!=QLatin1String("videoOverlayWindow")) continue;
+        QRegion mask(QRect(0,0,int(std::ceil(host->width())),int(std::ceil(host->height()))));
+        if (covers.isEmpty() && inset>0) {
+            const int top=int(std::ceil(inset*host->height()));
+            mask &= QRegion(QRect(0,top,int(std::ceil(host->width())),std::max(0,int(host->height())-2*top)));
+        }
+        for (const auto& cover:covers) mask-=QRegion(cover.rect.translated(-origin).toAlignedRect());
+        const bool hasClip=!mask.isEmpty();
+        if(candidate->property("overlayHasClip").toBool()!=hasClip) candidate->setProperty("overlayHasClip",hasClip);
+        if(hasClip && candidate->mask()!=mask) candidate->setMask(mask);
+    }
+
     // The region clips the native HWND, so its dimensions must come from that
     // same HWND. Repeating the logical-size floor here would cut off the last
     // column again whenever a menu/control cover is present.
@@ -993,6 +1010,8 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         if (!protocolUrl.isEmpty()) break;
     }
     logStartupStage(startupOrigin, "bridge-start");
+    if (!updateProbe) ui::GameSubUpdates::applyAtStartup(ui::gameSubRoot(
+        QDir(QCoreApplication::applicationDirPath()).filesystemPath()));
     ui::QmlPlayerBridge bridge(controller, dataDirectory);
     logStartupStage(startupOrigin, "bridge-ready");
     if (updateProbe && portable::releaseVersion(bridge.version()) != QString::fromLatin1(argv[2])) return 2;
@@ -1471,6 +1490,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         };
         watch(window, QStringLiteral("main"));
         if (auto* bar = window->findChild<QQuickWindow*>(QStringLiteral("fullscreenBar"))) watch(bar, QStringLiteral("controlBar"));
+        if (auto* overlay = window->findChild<QQuickWindow*>(QStringLiteral("videoOverlayWindow"))) watch(overlay, QStringLiteral("videoOverlay"));
     }
     // Test only: VEYRA_TEST_DPI_FLIP=<ms> sends the window the WM_DPICHANGED a move to a
     // 150 % screen would, then back to 100 % three seconds later, so the screen-change

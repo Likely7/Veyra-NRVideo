@@ -23,6 +23,12 @@ constexpr bool gameSubPlaybackAllowed(bool running, bool image, bool failed, boo
     return running && !image && !failed && !opening && playing;
 }
 
+// A display channel can open the overlay before or between matching results.
+constexpr bool gameSubProtectGpuPriority(bool automatic, bool enabled, bool playingVideo,
+                                         bool radio, bool npc, bool lyrics, bool police) {
+    return automatic && enabled && playingVideo && (radio || npc || lyrics || police);
+}
+
 constexpr SupplementalCaption supplementalCaption(bool gameSub, bool playing, bool original, bool translated,
                                                   GameSubDisplayMode display = GameSubDisplayMode::TranslationFirst) {
     if (!gameSub) return SupplementalCaption::LiveTranslation;
