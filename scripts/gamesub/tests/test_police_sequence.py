@@ -1,4 +1,5 @@
 import unittest
+import threading
 """Falsification cases, separate from captured discovery and its metrics."""
 from types import SimpleNamespace as NS
 import numpy as np
@@ -28,14 +29,86 @@ def run(refs,pcm,mode,batches,mask=None):
    row=dict(audio_id=name,hits=hits,count=len(hits),position=end-origin,score=len(hits),age=.01)
    arrivals.append((end,len(piece),(CandidateProposal('mid',(row,)),)))
   # Duplicate every delivery and every display tick: no new PCM or evidence.
-  m=seq.step(piece,end,arrivals+arrivals,end)
-  if m:events.append((m[0].audio_id,end))
-  m=seq.step(piece,end,arrivals,end)
-  if m:events.append((m[0].audio_id,end))
+  for m in seq.step_many(piece,end,arrivals+arrivals,end):events.append((m[0].audio_id,end))
+  for m in seq.step_many(piece,end,arrivals,end):events.append((m[0].audio_id,end))
   records.append((end,list(events)))
  return events,seq
 
 class SequenceTests(unittest.TestCase):
+    def test_two_known_voices_overlapping_in_one_channel(self):
+        a=sig(31,3);b=sig(97,3)
+        events,_=run({'raw:A':a,'raw:B':b},a+b,1,
+                     {k:[('raw:A',0.),('raw:B',0.)] for k in (5,7,9)})
+        self.assertEqual(sorted(aid for aid,_ in events),['A','B'])
+
+    def test_residual_discovery_suppresses_only_the_known_reference(self):
+        from gamesub.police_residual import proposals
+        a=sig(31,3);b=sig(97,3);seen=[]
+        def add(query,y,extractor,shifts):seen.append(y.copy())
+        lib=NS(cfg=cfg,references=lambda rid:a,verifier=WaveformVerifier(sr,TargetOptions()),
+               raw=None,target=None,_add=add,last_diagnostics={},tracks={2:('B','B',3.)},
+               _candidates=lambda *args:[dict(n=2,count=9,position=2.,age=.01,score=9.,hits=set())])
+        result=proposals(lib,(a+b)[:2*sr],2.,[('A',2.)])
+        self.assertEqual(result[0].rows[0]['audio_id'],'B')
+        fa=lib.verifier._filter(a[:2*sr]);fb=lib.verifier._filter(b[:2*sr]);residual=seen[0]
+        def correlation(x,y):return abs(float(x@y))/np.sqrt(float(x@x)*float(y@y))
+        self.assertLess(correlation(residual,fa),.01)
+        self.assertGreater(correlation(residual,fb),.99)
+        seen.clear()
+        self.assertEqual(proposals(lib,a[:2*sr],2.,[('A',2.)]),())
+        self.assertEqual(seen,[])  # No extra full-index lookup for a clean single voice.
+
+    def test_staggered_overlap_keeps_first_source(self):
+        a=sig(31,3);b=sig(97,2)
+        pcm=a.copy();shift=round(.5*sr);pcm[shift:shift+len(b)]+=.65*b
+        events,seq=run({'raw:A':a,'raw:B':b},pcm,1,
+                      {k:[('raw:A',0.),('raw:B',.5)] for k in (5,7,9,11)})
+        self.assertEqual(sorted(aid for aid,_ in events),['A','B'])
+        self.assertTrue(any(r.get('joint') for r in seq.decisions))
+
+    def test_absent_second_voice_is_not_inferred_from_nomination(self):
+        a=sig(31,3);b=sig(97,3)
+        events,seq=run({'raw:A':a,'raw:B':b},a,1,
+                      {k:[('raw:A',0.),('raw:B',0.)] for k in (5,7,9)})
+        self.assertEqual([aid for aid,_ in events],['A'])
+        self.assertFalse(any(r.get('joint') for r in seq.decisions))
+
+    def test_shared_prefix_is_not_a_second_voice(self):
+        a=sig(31,3);b=a.copy();b[2*sr:]=sig(97,1)
+        events,seq=run({'raw:A':a,'raw:B':b},a,1,
+                      {k:[('raw:A',0.),('raw:B',0.)] for k in (5,7,9,17,19)})
+        self.assertEqual([aid for aid,_ in events],['A'])
+        self.assertFalse(any(r.get('joint') for r in seq.decisions))
+
+    def test_stereo_overlap_and_duplicate_reference_versions(self):
+        a=sig(31,3);b=sig(97,3);pcm=np.column_stack((a,b))
+        events,seq=run({'raw:A':a,'fx:A':a,'raw:B':b},pcm,1,
+                      {k:[('raw:A',0.),('fx:A',0.),('raw:B',0.)] for k in (5,7,9)})
+        self.assertEqual(sorted(aid for aid,_ in events),['A','B'])
+
+    def test_dual_caption_output_independent_deadlines_reset_and_offset(self):
+        from gamesub.police_sequence import SequenceChannel
+        from gamesub.live import Display
+        from gamesub.tracker import Timeline
+        from gamesub.fingerprint import Match
+        channel=SequenceChannel.__new__(SequenceChannel)
+        channel.cv=threading.Condition();channel.resource=NS(id='police_unified',priority=30,config=cfg)
+        channel.lane_presentations={};channel.published_lanes=[]
+        for slot,(aid,text) in enumerate((('A','收到。'),('B','各单位注意，嫌犯正在向东行驶，请立即前往下一个路口进行拦截。'))):
+            display=Display();display.duration=3.;display.source_kind='police'
+            display.cues=[(0,3.,aid,text,None)]
+            m=Match(aid,1.,101.,1.,20,0,0)
+            display.line=Timeline('LOCKED',aid,1.,101.,102.,m,1)
+            channel.published_lanes.append((slot,(0,slot,100*sr),display))
+        first=channel.captions(101.,0.)
+        self.assertEqual([c['audio_id'] for c in first],['A','B'])
+        self.assertNotEqual(first[0]['presentation_id'],first[1]['presentation_id'])
+        self.assertLess(first[0]['valid_until_us'],first[1]['valid_until_us'])
+        self.assertEqual([c['audio_id'] for c in channel.captions(first[0]['valid_until_us']/1e6,0.)],['B'])
+        self.assertEqual(channel.captions(101.,10.),[])
+        channel.published_lanes=[];channel.lane_presentations={}
+        self.assertEqual(channel.captions(101.,0.),[])
+
     def test_disjoint_confirmation_and_shared_prefix(self):
         voice=sig(31,5);other=sig(97,5);rival=voice.copy();rival[2*sr:]=other[2*sr:]
         for mode in (1,2):

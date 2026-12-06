@@ -1,4 +1,5 @@
 import json
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sqlite3
@@ -52,10 +53,10 @@ class ResourceTests(unittest.TestCase):
             self.assertEqual(original.cues('clip'),separate.cues('clip'))
             original.close();separate.close()
             fingerprints=(root/'pack/fingerprints.sqlite').read_bytes()
-            with sqlite3.connect(root/'pack/subtitles.zh-Hans.sqlite') as s:s.execute("UPDATE subtitle_cue SET zh='更新后的字幕'")
+            with closing(sqlite3.connect(root/'pack/subtitles.zh-Hans.sqlite')) as s, s:s.execute("UPDATE subtitle_cue SET zh='更新后的字幕'")
             separate=spec.open();self.assertEqual(separate.cues('clip')[0][3],'更新后的字幕');separate.close()
             self.assertEqual(fingerprints,(root/'pack/fingerprints.sqlite').read_bytes())
-            with sqlite3.connect(root/'pack/subtitles.zh-Hans.sqlite') as s:s.execute("UPDATE meta SET value='wrong' WHERE key='audio_revision'")
+            with closing(sqlite3.connect(root/'pack/subtitles.zh-Hans.sqlite')) as s, s:s.execute("UPDATE meta SET value='wrong' WHERE key='audio_revision'")
             with self.assertRaisesRegex(ValueError,'revision'):spec.open()
 
     def test_configuration_rejects_duplicate_ids_and_disabled_paths_are_optional(self):

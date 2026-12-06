@@ -198,7 +198,9 @@ class LegacyPoliceProvider:
             raise ValueError('Grouped legacy discovery requires distinct police resources')
         self.phase = phase
         self.fast_scan = phase == 'fast' and os.environ.get('GAMESUB_POLICE_FAST_SCAN', '1') == '1'
-        self.minimum_interval = .75 if phase == 'rescue' else 0.
+        # A short voice masked by another speaker can have only one useful
+        # retrieval window. Sample rescue at the configured police cadence.
+        self.minimum_interval = min(r.config.interval for r in police) if phase == 'rescue' else 0.
         self.by_id = {r.id: r for r in police}
         self.resources = self.complete_resources = frozenset(self.by_id)
         self.lock = threading.RLock()
@@ -356,7 +358,9 @@ class LegacyPoliceProvider:
                                 extractor._add(query, samples,
                                     lambda y: extractor._hashes(y, extractor.overlap_an), (0, HOP//2))
                             for name, lib in members:
-                                rows = lib._candidates(query, duration)
+                                rows = (lib._candidates(query, duration, short_rescue=True)
+                                        if getattr(lib, 'track_postings', None) is not None
+                                        else lib._candidates(query, duration))
                                 candidate_calls += 1
                                 if rows:
                                     if (name, view) not in guards:
@@ -364,6 +368,22 @@ class LegacyPoliceProvider:
                                         if guard is not None:
                                             guards[name, view] = guard
                                     output[name].append(self._proposal(lib, view, rows, guards.get((name, view))))
+                    # A confirmed voice can hide another voice's peaks. Only
+                    # the slower rescue owner opens a bounded template reader;
+                    # residual hashes nominate, while original PCM confirms.
+                    if self.phase in ('rescue','all'):
+                        for name,lib in members:
+                            sources=getattr(window,'police_sources',{}).get(name,())
+                            resource=self.by_id[name]
+                            if len(sources)!=1 or resource.templates is None:continue
+                            if not hasattr(lib,'references'):
+                                from .waveform_templates import TemplateReferences
+                                from .target_fingerprint import WaveformVerifier
+                                lib.references=TemplateReferences(lib.tracks.db,resource.templates,cfg.rate)
+                                lib.verifier=WaveformVerifier(cfg.rate,lib.options)
+                            lib.raw,lib.target=extractor.raw,extractor.target
+                            from .police_residual import proposals
+                            output[name].extend(proposals(lib,pcm,window.end,sources,window.channel_mask))
                 finally:
                     extractor.query_cache = None
             self.last_diagnostics = dict(phase=self.phase, feature_views=feature_views,
@@ -382,6 +402,7 @@ class LegacyPoliceProvider:
             if not self.closed:
                 self.closed = True
                 for lib in self.libraries.values():
+                    if hasattr(lib,'references'):lib.references.close()
                     lib.tracks.close()
                 self.libraries.clear()
                 self.extractors.clear()

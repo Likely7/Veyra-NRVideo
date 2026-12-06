@@ -462,10 +462,11 @@ class TargetLibrary(Library):
             for t, h in rows:
                 query[int(h)].add(int(t))
 
-    def _candidates(self, query, duration):
+    def _candidates(self, query, duration, *, short_rescue=False):
         from .native_compat import target_candidates
+        minimum_votes = 4 if short_rescue else self.options.candidate_votes
         retrieved = (target_candidates(query, self.posting_index,
-                     self.options.candidate_votes, self.options.offset_limit)
+                     minimum_votes, self.options.offset_limit)
                      if self.posting_index is not None else None)
         if retrieved is not None:
             chosen, hits_by_center, row_counts = retrieved
@@ -489,7 +490,7 @@ class TargetLibrary(Library):
             # hit instead of allocating/copying four columns and an indirect sort.
             keys = np.sort(np.concatenate(parts))
             from .police_landmark_fast import eligible_offsets
-            centers, upper = eligible_offsets(keys, self.options.candidate_votes)
+            centers, upper = eligible_offsets(keys, minimum_votes)
             eligible = np.argsort(-upper, kind='stable')[:self.options.offset_limit]
             if not len(eligible):
                 return []
@@ -530,6 +531,11 @@ class TargetLibrary(Library):
             ranked.append(dict(n=n, d=d, hits=hits, count=len(unique),
                 score=sum(weights[h] for h in unique), position=pos,
                 age=max(0., duration-max(ends)*frame)))
+        if short_rescue:
+            from .police_candidates import recover_short_candidates
+            recovered = recover_short_candidates(self, query, duration, chosen, hits_by_center)
+            ranked += [row for row in recovered if not any(
+                old['n'] == row['n'] and abs(old['d']-row['d']) <= 4 for old in ranked)]
         ranked.sort(key=lambda r: (r['score'], r['count']), reverse=True)
         return self._limit_candidates(ranked)
 

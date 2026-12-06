@@ -26,6 +26,7 @@ class Hyp:
     consumed_until:float=-1e9
     last_check:float=-1e9
     spectrum_offsets:set=field(default_factory=set)
+    published_until:float=-1e9
 
 class Sequence:
     def __init__(self,lib,mode=2):
@@ -34,7 +35,65 @@ class Sequence:
         self.states=[];self.emitted=[];self.decisions=deque(maxlen=128);self.last_origin=-1e9
         self.features=lru_cache(maxsize=64)(self._features)
         self.weight=lru_cache(maxsize=8192)(self._weight)
-        self.follow=None;self.frames=0;self.counters=dict(nominations=0,states=0,blocks=0,reused=0,masked=0,contrary=0,positive=0,late=0)
+        self.followers=[];self.frames=0;self.counters=dict(nominations=0,states=0,blocks=0,reused=0,masked=0,contrary=0,positive=0,late=0)
+
+    @property
+    def follow(self):
+        return self.followers[0] if self.followers else None
+
+    def _hypothesis(self,row):
+        return next(h for h in self.states+self.followers
+                    if h.rid==row['rid'] and h.view==row['view'] and h.aligned==row['origin'])
+
+    def _joint(self,left,right,pcm,end,cache):
+        """Two references must add independent present-time sound on held-out blocks.
+
+        Alignment is fixed by the earlier source-specific fit. Fit only two
+        gains on one disjoint block; verify them on two separated later blocks.
+        Similar references and an absent second voice cannot satisfy this test.
+        """
+        a,b=self._hypothesis(left),self._hypothesis(right)
+        if a.public==b.public and abs(a.aligned-b.aligned)<.16:return None
+        r1,r2=self.features(a.rid)[0],self.features(b.rid)[0]
+        sr,B=self.sr,self.B
+        for view,raw in pcm.items():
+            if view not in cache:cache[view]=self.lib.verifier._filter(raw)
+            q=cache[view];start=end-len(q)/sr
+            lo=max(start+.075,a.aligned,b.aligned)
+            hi=min(end,a.aligned+len(r1)/sr,b.aligned+len(r2)/sr)
+            fit=None;held=[];last=-1e9
+            for k in range(max(0,math.ceil((lo-a.aligned)*sr/B)),math.floor((hi-a.aligned)*sr/B)):
+                ts=a.aligned+k*B/sr;te=ts+B/sr
+                if any(ts<h.fit[1]-1e-6 and te>h.fit[0]+1e-6 for h in (a,b)):continue
+                j=round((ts-start)*sr);j2=round((ts-b.aligned)*sr)
+                x,y=r1[k*B:(k+1)*B],r2[j2:j2+B];z=q[j:j+B]
+                if min(len(x),len(y),len(z))!=B:continue
+                xx,yy,xy,zz=map(float,(x@x,y@y,x@y,z@z))
+                if min(xx,yy,zz)<1e-8 or abs(xy)/math.sqrt(xx*yy)>.8:continue
+                zx,zy=float(z@x),float(z@y)
+                det=xx*yy-xy*xy
+                if fit is None:
+                    g1,g2=(zx*yy-zy*xy)/det,(zy*xx-zx*xy)/det
+                    if g1*a.polarity<=0 or g2*b.polarity<=0:continue
+                    fit=(g1,g2);last=te
+                    continue
+                if ts<last+B/sr-1e-6:continue
+                g1,g2=fit
+                err=z-g1*x-g2*y
+                residual=float(err@err)
+                improvement1=(float((z-g2*y)@(z-g2*y))-residual)/zz
+                improvement2=(float((z-g1*x)@(z-g1*x))-residual)/zz
+                # Partial correlations remove the other reference before asking
+                # whether this source explains any independent acoustic detail.
+                c1=(zx-zy*xy/yy)/math.sqrt(max(1e-20,(xx-xy*xy/yy)*(zz-zy*zy/yy)))
+                c2=(zy-zx*xy/xx)/math.sqrt(max(1e-20,(yy-xy*xy/xx)*(zz-zx*zx/xx)))
+                if (min(a.polarity*c1,b.polarity*c2)<.28 or
+                        min(improvement1,improvement2)<.05 or 1-residual/zz<.3):continue
+                held.append(dict(start=ts,end=te,partial=[c1,c2],improvement=[improvement1,improvement2]))
+                last=te
+                if len(held)>=2 and end-te<=self.lib.cfg.fresh:
+                    return dict(view=view,gains=list(fit),holdouts=held)
+        return None
     def _features(self,rid):
         ref=self.lib.references(rid)
         n=self.lib.by_id[rid]
@@ -150,25 +209,26 @@ class Sequence:
         return dict(ok=bool(ok),score=score,id=h.public,rid=h.rid,origin=h.aligned,view=h.view,
                     fit=h.fit_corr,blocks=len(best),contrary=negative,hashes=nh,reference_recall=recall,
                     spectrum=spec,age=age)
-    def step(self,pcm,end,arrivals,wall):
+    def step_many(self,pcm,end,arrivals,wall):
         for stamp,length,props in arrivals:
             if end-stamp>self.lib.cfg.window or stamp>end+.0001:continue
             for p in props:self._nominate(stamp,p,length)
         self.states=[s for s in self.states if end-s.last<=1.0 and end-s.origin<=self.lib.tracks[s.n][2]+.75]
-        if self.follow and end-self.follow.aligned>self.lib.tracks[self.follow.n][2]:self.follow=None
-        if not self.states and self.follow is None:return None
+        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.tracks[h.n][2]+self.lib.cfg.fresh]
+        if not self.states and not self.followers:return []
         views=dict(audio_views(pcm,getattr(self.lib,'audio_channel_mask',0)));cache={}
-        rows=[r for s in self.states if (r:=self._process(s,views,end,cache)) is not None]
+        rows=[r for s in self.states+self.followers if (r:=self._process(s,views,end,cache)) is not None]
+        for row in rows:row['independent_ok']=row['ok']
         # Do not infer a contradiction merely from loud background. A competing
         # known voice must explain that SAME present-time block, while this
         # active reference predicts a substantially different waveform there.
         # Recompute a bounded comparison; it never adds votes on repeated ticks.
         for i,r in enumerate(rows):
-            s=next(h for h in self.states if h.rid==r['rid'] and h.view==r['view'] and h.aligned==r['origin'])
+            s=self._hypothesis(r)
             ref=self.features(s.rid)[0];penalty=0
             for other in rows:
                 if other is r or other['view']!=r['view'] or (other['id']==r['id'] and abs(other['origin']-r['origin'])<.16):continue
-                rival=next(h for h in self.states if h.rid==other['rid'] and h.view==other['view'] and h.aligned==other['origin'])
+                rival=self._hypothesis(other)
                 ref2=self.features(rival.rid)[0];last_i=-10;disagreements=0
                 for j,(typ,strong,dec) in sorted(rival.blocks.items()):
                     tm=rival.aligned+(j+.5)*self.B/self.sr
@@ -186,9 +246,27 @@ class Sequence:
             r['score']-=.20*penalty
             if penalty>=2:r['ok']=False
         rows.sort(key=lambda x:-x['score'])
-        for row in rows[:1]:
+        distinct=[]
+        for row in rows:
+            if not any(r['id']==row['id'] and abs(r['origin']-row['origin'])<.16 for r in distinct):distinct.append(row)
+        selected=[]
+        for i,left in enumerate(distinct[:6]):
+            if not left['independent_ok']:continue
+            for right in distinct[i+1:6]:
+                if not right['independent_ok']:continue
+                # At most two actual simultaneous sources, including followers.
+                if any(not any(h.public==r['id'] and abs(h.aligned-r['origin'])<.16
+                               for r in (left,right)) for h in self.followers):continue
+                joint=self._joint(left,right,views,end,cache)
+                if joint:
+                    selected=[dict(left,joint=joint),dict(right,joint=joint)];break
+            if selected:break
+        if not selected and rows:
+            row=rows[0]
             rival=next((r for r in rows[1:] if r['id']!=row['id'] or abs(r['origin']-row['origin'])>.16),None)
-            if not row['ok'] or (rival and row['score']-rival['score']<.13):continue
+            if row['ok'] and not(rival and row['score']-rival['score']<.13):selected=[row]
+        matches=[]
+        for row in selected:
             rid=row['rid'];o=row['origin'];public=row['id'];variant=self.lib.identities[self.lib.by_id[rid]][1]
             if any(pub==public and abs(pr-o)<.16 for pub,pr in self.emitted):continue
             # The winner may no longer be in the live list on the next tick.
@@ -196,33 +274,45 @@ class Sequence:
             # using the shared prefix that just lost this comparison.
             for alt in rows:
                 if not alt.get('competitive_contradictions') or alt['id']==public:continue
+                if any(alt['rid']==r['rid'] and alt['origin']==r['origin'] for r in selected):continue
                 for h in self.states:
                     if h.rid==alt['rid'] and abs(h.origin-alt['origin'])<=.08:
                         h.consumed_until=end;h.blocks.clear();h.hashes.clear();h.intervals.clear()
                         h.fit=None;h.aligned=None;h.spectral=0;h.spectrum_stamp=-1e9
-            winner=next(s for s in self.states if s.rid==rid and s.view==row['view'] and s.aligned==o)
+            winner=self._hypothesis(row)
             self.emitted.append((public,o));self.states=[s for s in self.states if not(s.public==public and abs(s.origin-o)<.16)]
             while len(self.emitted)>64:self.emitted.pop(0)
             duration=self.lib.tracks[self.lib.by_id[rid]][2]
-            visible=wall-o-duration<=.35 and o>=self.last_origin-.18
+            visible=wall-o-duration<=.35 and (o>=self.last_origin-.18 or bool(row.get('joint')))
             self.decisions.append(dict(row,stamp=end,wall=wall,visible=visible))
-            if not visible:self.counters['late']+=1;return None
-            self.follow=winner
+            if not visible:self.counters['late']+=1;continue
+            if not row.get('joint'):self.followers=[]
+            winner.published_until=winner.last
+            self.followers.append(winner)
             self.last_origin=max(self.last_origin,o)
-            return Match(public,end-o,end,1.,row['hashes'],0,max(0.,end-o-duration),rid,variant),row['view']
-        return None
+            matches.append((Match(public,end-o,end,1.,row['hashes'],0,max(0.,end-o-duration),rid,variant),row['view']))
+        return matches
 
-    def continuation(self,pcm,end):
+    def step(self,pcm,end,arrivals,wall):
+        matches=self.step_many(pcm,end,arrivals,wall)
+        return matches[0] if matches else None
+
+    def continuations(self,pcm,end):
         # Refresh a confirmed long recording only when *new* aligned acoustic
         # evidence arrives, so its following cues can be published without a
         # second occurrence or extending playback through silence.
-        h=self.follow
-        if h is None or end-h.aligned>self.lib.tracks[h.n][2]:self.follow=None;return None
-        before=h.last
-        r=self._process(h,dict(audio_views(pcm,getattr(self.lib,'audio_channel_mask',0))),end,{})
-        if r and h.last>before+1e-6 and end-h.last<=.35:
-            return Match(h.public,end-h.aligned,end,1.,0,0,max(0.,end-h.last),h.rid,h.variant),h.view
-        return None
+        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.tracks[h.n][2]+self.lib.cfg.fresh]
+        matches=[];views=dict(audio_views(pcm,getattr(self.lib,'audio_channel_mask',0)));cache={}
+        for h in self.followers:
+            r=self._process(h,views,end,cache)
+            if r and h.last>h.published_until+1e-6 and end-h.last<=.35:
+                h.published_until=h.last
+                matches.append((Match(h.public,end-h.aligned,end,1.,0,0,max(0.,end-h.last),h.rid,h.variant),h.view))
+        return matches
+
+    def continuation(self,pcm,end):
+        matches=self.continuations(pcm,end)
+        return matches[0] if matches else None
 
 from .multi import PriorityVerifyChannel,Channel
 from .live import Engine,Display
@@ -232,6 +322,7 @@ from .veyra_worker import _clock_us
 class SequenceChannel(PriorityVerifyChannel):
     def __init__(self,resource,npc_mode='precision',budget_ms=200.,*,mode=2):
         self.mode=mode;self.arrivals=[];self.new_pcm=False;self.sequence_stats={}
+        self.published_lanes=[];self.lane_presentations={}
         super().__init__(resource,npc_mode,budget_ms)
     def submit(self,window,proposals=()):
         with self.cv:
@@ -247,12 +338,49 @@ class SequenceChannel(PriorityVerifyChannel):
     def reset(self):
         with self.cv:
             self.arrivals=[];self.new_pcm=False
+            self.published_lanes=[];self.lane_presentations={}
             super().reset()
+
+    def report_snapshots(self):
+        with self.cv:
+            return [dict(d.police_report,channel=f'{self.resource.id}:{slot}')
+                    for slot,token,d in self.published_lanes if d.police_report]
+
+    def source_snapshots(self,end):
+        with self.cv:
+            sources=[]
+            for slot,token,d in self.published_lanes:
+                m=d.line.match
+                if m and m.reference_id and end-d.line.source_end<=self.resource.config.window:
+                    sources.append((m.reference_id,m.offset_seconds+end-m.capture_timestamp))
+            return sources
+
+    def captions(self,now,offset):
+        from .multi import channel_presentation
+        with self.cv:
+            captions=[]
+            for slot,token,display in self.published_lanes:
+                saved=self.lane_presentations.get(slot)
+                if saved is None or saved[0]!=token or saved[1].offset_ms!=round(offset*1000):
+                    saved=(token,channel_presentation(self.resource.config))
+                    self.lane_presentations[slot]=saved
+                presenter=saved[1];presenter.offset_ms=round(offset*1000)
+                display.offset=offset;presenter.publish(display,round(now*1e6));s=presenter.caption
+                if not s or not s.get('valid_until_us') or s['valid_until_us']<=round(now*1e6):continue
+                captions.append(dict(s,channel=f'{self.resource.id}:{slot}',priority=self.resource.priority,
+                    presentation_id=f'{token}:{s.get("presentation_id","")}',capture_timestamp=s['playout_us']/1e6,
+                    source_text=s['source'],translated_text=s['translation']))
+            return captions
+
+    def caption(self,now,offset):
+        captions=self.captions(now,offset)
+        return captions[0] if captions else None
+
     def _run(self):
         from time import perf_counter
         lib=None
         try:
-            lib=self.resource.open();display=Display();engine=Engine(lib,display);gen=-1;self.ready.set()
+            lib=self.resource.open();lanes=[];gen=-1;self.ready.set()
             while True:
                 with self.cv:
                     self.cv.wait_for(lambda:self.closed or self.new_pcm or bool(self.arrivals and self.latest_window))
@@ -260,31 +388,52 @@ class SequenceChannel(PriorityVerifyChannel):
                     cur=self.generation;w=self.latest_window;packets,self.arrivals=self.arrivals,[]
                     self.new_pcm=False
                 if cur!=gen:
-                    engine.reset();seq=Sequence(lib,self.mode);self.sequence=seq;gen=cur
+                    lanes=[];seq=Sequence(lib,self.mode);self.sequence=seq;gen=cur
                 if w is None:continue
                 t=perf_counter()
                 # No need to resample empty searches; presentation retains its own clock.
-                match=None
-                if packets or seq.states or seq.follow:
+                matches=[]
+                if packets or seq.states or seq.followers:
                     lib.audio_channel_mask=w.channel_mask
                     y=w.pcm(lib.cfg,multichannel=True)
                     arrivals=[(ww.end,len(ww.pcm(lib.cfg,multichannel=True)),pp) for ww,pp in packets]
-                    match=seq.step(y,w.end,arrivals,_clock_us()/1e6)
-                    if not match:match=seq.continuation(y,w.end)
-                if match:
-                    ev=Evidence(match[0],can_switch=True,can_lock=True,split_pcm_confirmed=True,query_view=match[1])
-                    engine._apply_evidence(ev,w.end,0.,False,t)
+                    matches=seq.step_many(y,w.end,arrivals,_clock_us()/1e6)
+                    matches+=seq.continuations(y,w.end)
+                for match,view in matches:
+                    origin=match.capture_timestamp-match.offset_seconds
+                    lane=next((v for v in lanes if v['id']==match.audio_id and abs(v['origin']-origin)<.16),None)
+                    if lane is None:
+                        free=[v for v in lanes if v['end']<=origin+.02]
+                        if free:lane=max(free,key=lambda v:v['end'])
+                        elif len(lanes)<2:
+                            lane=dict(slot=len(lanes));lanes.append(lane)
+                        else:continue
+                        display=Display();engine=Engine(lib,display)
+                        lane.update(id=match.audio_id,origin=origin,display=display,engine=engine,
+                                    token=(cur,lane['slot'],round(origin*lib.cfg.rate)),
+                                    end=origin+lib.tracks[lib.by_id[match.reference_id or match.audio_id]][2])
+                    ev=Evidence(match,can_switch=True,can_lock=True,split_pcm_confirmed=True,query_view=view)
+                    lane['engine']._apply_evidence(ev,w.end,0.,False,t)
                 with self.cv:
                     self.processed_windows+=1
-                    if cur==self.generation and not self.closed and match:
-                        self.anchor=engine.tracker.anchor;self.evidence_at=w.end
-                        published=Display()
-                        for k in ('line','title','duration','cues','level','work_ms','music','source_kind','police_status','police_report'):
-                            setattr(published,k,getattr(display,k))
-                        self.published=published
+                    if cur==self.generation and not self.closed and matches:
+                        snapshots=[]
+                        for lane in lanes:
+                            published=Display()
+                            for k in ('line','title','duration','cues','level','work_ms','music','source_kind','police_status','police_report'):
+                                setattr(published,k,getattr(lane['display'],k))
+                            snapshots.append((lane['slot'],lane['token'],published))
+                        self.published_lanes=snapshots
+                        self.published=snapshots[-1][2]
+                        self.anchor=lanes[-1]['engine'].tracker.anchor;self.evidence_at=w.end
                     self.cv.notify_all()
         except BaseException as exc:
             self.error=f'{type(exc).__name__}: {exc}'
         finally:
             self.ready.set()
             if lib is not None:lib.close()
+
+    def close(self,wait=True):
+        super().close(wait)
+        with self.cv:
+            self.published_lanes=[];self.lane_presentations={}

@@ -129,7 +129,7 @@ class CompatGroupTest(unittest.TestCase):
         self.assertEqual(rescue.phase, 'rescue')
         self.assertEqual(primary.complete_resources, rescue.complete_resources)
         self.assertIsNot(primary.lock, rescue.lock)
-        self.assertEqual(rescue.minimum_interval, .75)
+        self.assertEqual(rescue.minimum_interval, rs[0].config.interval)
         window = AudioWindow(np.ones(22050,np.float32)*.1,11025,2.)
         extractors = Extractor(), Extractor()
         def candidates(lib, query, duration):

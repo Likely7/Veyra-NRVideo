@@ -682,6 +682,8 @@ class MultiEngine:
         window.expected = {c.resource.id: value for c in self.channels
                            if isinstance(c, PriorityVerifyChannel)
                            and (value := c.expected_snapshot(end)) is not None}
+        window.police_sources={c.resource.id:c.source_snapshots(end) for c in self.channels
+                               if hasattr(c,'source_snapshots')}
         if self.discovery is not None:
             failed = next((c for c in self.channels if isinstance(c, PriorityVerifyChannel) and c.error), None)
             error = self.discovery.error or (self.rescue_discovery.error if self.rescue_discovery else '') or (
@@ -718,13 +720,21 @@ class MultiEngine:
         rescue = getattr(self, 'rescue_discovery', None)
         reports=[]
         for channel in self.channels:
+            if hasattr(channel,'report_snapshots'):
+                reports.extend(channel.report_snapshots())
+                continue
             with channel.cv:
                 report=getattr(channel.published,'police_report',None)
                 if report:
                     reports.append(dict(report,channel=channel.resource.id))
         for report in sorted(reports,key=lambda r:r['updatedAt']):
             self.police.apply(report)
-        captions = [value for channel in self.channels if (value := channel.caption(now, self.offset))]
+        captions=[]
+        for channel in self.channels:
+            if hasattr(channel,'captions'):
+                captions.extend(channel.captions(now,self.offset))
+            elif (value:=channel.caption(now,self.offset)):
+                captions.append(value)
         captions.sort(key=lambda c: (-c['priority'], c['channel']))
         # audio_id identifies the same stored source across packs, including
         # different subtitle editions. Algorithm scores are not comparable.
