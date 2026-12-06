@@ -260,6 +260,7 @@ struct NrSettings {
     float intensity=1,tone=1,structure=1,skin=-1;
     int32_t style=0,autoMask=0,uiCorrection=0;
     bool performance=true; // SF: B/A; AMD 0.44: Small/Original. Create-time model choice.
+    bool hdrHighlightProtection = false; // NVIDIA NR HDR restore only.
     bool operator==(const NrSettings&) const = default;
 };
 // Create-time I32 contract, verified against both embedded models in the
