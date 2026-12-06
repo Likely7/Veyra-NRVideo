@@ -36,7 +36,6 @@
 
 #include "veyra/Log.h"
 #include "veyra/pipeline/CaptureUploadFrame.h"
-#include "veyra/pipeline/VfgOverlap.h"
 #include "veyra/pipeline/DirectCaptureHandoff.h"
 #include "veyra/Result.h"
 #include "veyra/gfx/CommandSlotRing.h"
@@ -2456,6 +2455,7 @@ bool EnhanceGraph::initVfg()
         if(amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,dmlFlowRes,dmlQuality)){
             fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
             failedBackend_=engine::FailedBackend::None;
+            veyra::log::info("vfg",std::format("engine=DirectML+HLSL (Performance optimized) quality={} multiplier={}",dmlQuality,desc_.fgMultiplier));
             return true;
         }
         amdVfgBackend_.reset();
@@ -2468,6 +2468,7 @@ bool EnhanceGraph::initVfg()
     }
     vfgBackend_=std::make_unique<VfgBackend>();
     if(!vfgBackend_->initialize(context_,desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,desc_.vfgQuality,desc_.vfgAsyncSubmission,desc_.vfgFastFallback,desc_.vfgFlowResolution,desc_.vfgHighFlowResolution))return false;
+    veyra::log::info("vfg",std::format("engine=native CUDA quality={} multiplier={} dmlCompiledIn={}",desc_.vfgQuality,desc_.fgMultiplier,VfgAmdDmlBackend::compiledIn()?1:0));
     fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
     failedBackend_=engine::FailedBackend::None;
     return true;
@@ -6379,9 +6380,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         using CaptureMode=VfgBackend::CaptureMode;
         const auto mode=resetFg?CaptureMode::ResetPair:
             vfgRecordOnly?CaptureMode::HistoryOnly:CaptureMode::ComparePair;
-        // The video textures stay on parity 0/1. The CUDA inputs use a third
-        // slot so this copy does not overwrite the pair that is still running.
-        if(!vfgBackend_->capture(list,fgFrame,vfgCaptureSlot(realFrameIndex_),mode)){failedBackend_=engine::FailedBackend::Fg;return false;}
+        if(!vfgBackend_->capture(list,fgFrame,parity,mode)){failedBackend_=engine::FailedBackend::Fg;return false;}
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COMMON);
     }
     if((runFg||amdVfgRecordOnly)&&amdVfgBackend_){

@@ -502,6 +502,57 @@ if ($sdkReady) {
 }
 $DoviSource = Join-Path $SdkSrc 'dovi_tool'
 
+# ONNX Runtime DirectML and DirectML headers (headers only; the DLLs are loaded
+# at run time from the original install's runtime\vfg-dml). Without them the
+# VFG "Performance optimized" engine (DirectML + HLSL, what the official build
+# runs on NVIDIA for VFG High and Medium) is compiled out, and every VFG run
+# falls back to the heavier native CUDA engine.
+$OrtDmlRoot = Join-Path $DepsRoot 'ort-dml'
+$OrtDmlPackages = @(
+    @{ Id = 'microsoft.ml.onnxruntime.directml'; Version = '1.24.4'; Dest = 'ort'; Prefix = 'build/native/include/'; Probe = 'build\native\include\dml_provider_factory.h' },
+    @{ Id = 'microsoft.ai.directml'; Version = '1.15.4'; Dest = 'dml'; Prefix = 'include/'; Probe = 'include\DirectML.h' }
+)
+function Test-OrtDmlHeaders {
+    foreach ($pkg in $OrtDmlPackages) {
+        if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $OrtDmlRoot $pkg.Dest) $pkg.Probe))) { return $false }
+    }
+    return $true
+}
+if (Test-OrtDmlHeaders) {
+    Say '  DirectML headers for VFG Performance optimized: present.' DarkGray
+} else {
+    Say '  Downloading the DirectML headers for VFG Performance optimized (one time, about 215 MB) ...'
+    $oldProgress = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        foreach ($pkg in $OrtDmlPackages) {
+            $nupkg = Join-Path $DepsRoot "$($pkg.Id).$($pkg.Version).nupkg"
+            $url = "https://api.nuget.org/v3-flatcontainer/$($pkg.Id)/$($pkg.Version)/$($pkg.Id).$($pkg.Version).nupkg"
+            Add-BuildLog "Downloading $url"
+            Invoke-WebRequest -Uri $url -OutFile $nupkg -UserAgent 'Mozilla/5.0' -TimeoutSec 1800
+            $dest = Join-Path $OrtDmlRoot $pkg.Dest
+            $zip = [IO.Compression.ZipFile]::OpenRead($nupkg)
+            try {
+                foreach ($entry in $zip.Entries) {
+                    if (-not $entry.FullName.StartsWith($pkg.Prefix) -or $entry.FullName.EndsWith('/')) { continue }
+                    $target = Join-Path $dest ($entry.FullName -replace '/', '\')
+                    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+                }
+            } finally {
+                $zip.Dispose()
+            }
+            Remove-Item -LiteralPath $nupkg -Force -ErrorAction SilentlyContinue
+        }
+    } catch {
+        Say "  Could not fetch the DirectML headers ($($_.Exception.Message)). VFG will use the native CUDA engine only." Yellow
+    } finally {
+        $ProgressPreference = $oldProgress
+    }
+    if (Test-OrtDmlHeaders) { Say '  DirectML headers ready.' DarkGray }
+}
+
 # ===========================================================================
 # Step 4: Qt (= jurplel/install-qt-action: aqtinstall 3.3.*, win64_msvc2022_64)
 # ===========================================================================
@@ -654,6 +705,10 @@ $configureArgs = @(
     # CI finds the runner's preinstalled OpenSSL by default search; point at ours explicitly.
     "-DOPENSSL_ROOT_DIR=$(& $fwd $OpenSslRoot)"
 )
+if (Test-OrtDmlHeaders) {
+    # Compiles the DirectML VFG engine (VEYRA_HAS_VFG_AMD_DML), as in the official build.
+    $configureArgs += "-DVEYRA_ORT_DML_ROOT=$(& $fwd $OrtDmlRoot)"
+}
 # MSVC older than 14.44 (VS 17.14, what CI's windows-2022 image ships) hits an
 # internal compiler error (C1001 in Hardware.cpp) during /LTCG code generation.
 # Build without whole-program optimisation there; updating VS restores it.

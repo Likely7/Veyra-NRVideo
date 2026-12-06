@@ -1,5 +1,4 @@
 #include "veyra/pipeline/VfgBackend.h"
-#include "veyra/pipeline/VfgOverlap.h"
 #include "veyra/base/CpuThreadApply.h"
 #include "veyra/pipeline/VfgAmpereCompat.h"
 #include "veyra/pipeline/VfgFlowScalePatch.h"
@@ -135,10 +134,7 @@ struct VfgBackend::Impl {
         CUdeviceptr pointer=0;
         void* image=nullptr;
     };
-    std::array<Buffer,kVfgInputSlots> inputs;
-    // Input slot of the capture recorded on this thread. Copied into each job
-    // so the worker still names the right buffers after the next capture.
-    unsigned inputSlot_=0;
+    std::array<Buffer,2> inputs;
     std::array<Buffer,kOutputs> outputs;
     gfx::D3D12DeviceContext* context=nullptr;
     Microsoft::WRL::ComPtr<ID3D12Fence> producer,completion;
@@ -177,7 +173,7 @@ struct VfgBackend::Impl {
     Microsoft::WRL::ComPtr<ID3D12PipelineState> cutPso;
     Microsoft::WRL::ComPtr<ID3D12Resource> cutResults;
     D3D12_RESOURCE_STATES cutState=D3D12_RESOURCE_STATE_COMMON;
-    struct Job {unsigned parity,inputSlot,sub,multiplier;bool reset;uint64_t revision,value;bool fast;bool mixedFallback;};
+    struct Job {unsigned parity,sub,multiplier;bool reset;uint64_t revision,value;bool fast;bool mixedFallback;};
     std::array<std::atomic<SubmissionState>,kOutputs> states{};
     std::atomic<bool> failed=false;
     std::atomic<bool> adaMemoryFault=false;
@@ -337,16 +333,12 @@ struct VfgBackend::Impl {
     // Runs after the pair's current input was copied (COPY_DEST); leaves both
     // inputs in COMMON for CUDA and the result in PREDICATION for copyOutput().
     void recordShotChangeTest(ID3D12GraphicsCommandList* list,unsigned parity,bool compare){
-        auto* current=inputs[parity].resource.Get();
-        // compare==false does not load A. Bind t0 to B as well so a buffer CUDA
-        // is still reading is neither sampled nor transitioned.
-        auto* previous=compare?inputs[vfgPreviousSlot(parity)].resource.Get():current;
-        std::array<D3D12_RESOURCE_BARRIER,3> enter{};
-        UINT enterCount=0;
-        transition(enter[enterCount++],current,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        if(compare)transition(enter[enterCount++],previous,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        transition(enter[enterCount++],cutResults.Get(),cutState,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        list->ResourceBarrier(enterCount,enter.data());
+        auto* current=inputs[parity].resource.Get();auto* previous=inputs[1-parity].resource.Get();
+        std::array<D3D12_RESOURCE_BARRIER,3> barriers{};
+        transition(barriers[0],current,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        transition(barriers[1],previous,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        transition(barriers[2],cutResults.Get(),cutState,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        list->ResourceBarrier(UINT(barriers.size()),barriers.data());
         // Same thresholds as the CPU scene analysis (core::SceneCadenceAnalyzer).
         const core::SceneCadenceAnalyzer::Config scene{};
         const std::array<float,6> thresholds={float(scene.sceneCutSadThreshold),float(scene.sceneCutHistogramThreshold),
@@ -359,12 +351,10 @@ struct VfgBackend::Impl {
         list->SetComputeRootShaderResourceView(2,current->GetGPUVirtualAddress());
         list->SetComputeRootUnorderedAccessView(3,cutResults->GetGPUVirtualAddress());
         list->Dispatch(1,1,1);
-        std::array<D3D12_RESOURCE_BARRIER,3> leave{};
-        UINT leaveCount=0;
-        transition(leave[leaveCount++],current,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
-        if(compare)transition(leave[leaveCount++],previous,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
-        transition(leave[leaveCount++],cutResults.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_PREDICATION);
-        list->ResourceBarrier(leaveCount,leave.data());cutState=D3D12_RESOURCE_STATE_PREDICATION;
+        transition(barriers[0],current,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
+        transition(barriers[1],previous,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
+        transition(barriers[2],cutResults.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_PREDICATION);
+        list->ResourceBarrier(UINT(barriers.size()),barriers.data());cutState=D3D12_RESOURCE_STATE_PREDICATION;
     }
     void releaseBuffer(Buffer& buffer){
         if(buffer.image){imageDestroy(buffer.image);buffer.image=nullptr;}
@@ -373,7 +363,7 @@ struct VfgBackend::Impl {
         buffer.resource.Reset();
     }
     bool cudaJob(const Job& job,bool ctxAlreadyCurrent=false){
-        const auto [parity,inputSlot,sub,multiplier,reset,revision,value,fast,mixedFallback]=job;
+        const auto [parity,sub,multiplier,reset,revision,value,fast,mixedFallback]=job;
         Current current(*this,ctxAlreadyCurrent);if(!current.active)return false;
         // NVIDIA MIT sample, commit 52011f89c1741d06b40ea312af1f20be8be9ec62,
         // VideoFrameGenerationEffectApp: both input images must be rebound for
@@ -426,8 +416,8 @@ struct VfgBackend::Impl {
             if(!profiling)profileGap=true;
         }
         if(ok&&e.boundPair!=pairSerial){
-            ok=cv(cpuCall(3,[&]{return setImage(e.handle,"SrcImage0",inputs[reset?inputSlot:vfgPreviousSlot(inputSlot)].image);}),"SetImage previous")&&
-                cv(cpuCall(4,[&]{return setImage(e.handle,"SrcImage1",inputs[inputSlot].image);}),"SetImage current")&&
+            ok=cv(cpuCall(3,[&]{return setImage(e.handle,"SrcImage0",inputs[reset?parity:1-parity].image);}),"SetImage previous")&&
+                cv(cpuCall(4,[&]{return setImage(e.handle,"SrcImage1",inputs[parity].image);}),"SetImage current")&&
                 cv(cpuCall(6,[&]{return setU32(e.handle,"ShotChange",reset?1u:0u);}),"SetU32 ShotChange");
             if(ok)e.boundPair=pairSerial;
         }
@@ -577,7 +567,7 @@ struct VfgBackend::Impl {
             std::lock_guard submit(cudaSubmissionMutex);
             const uint64_t value=++signalValue;
             if(!hr(cpuCall(1,[&]{return context->directQueue()->Signal(producer.Get(),value);}),"signal VFG producer"))return false;
-            const bool ok=cudaJob({parity,inputSlot_,sub,multiplier,reset,inputRevision,value,fast,mixedFallback},false);
+            const bool ok=cudaJob({parity,sub,multiplier,reset,inputRevision,value,fast,mixedFallback},false);
             if(!ok){
                 failed.store(true);Current current(*this);
                 if(current.active&&stream)cu(cuStreamSynchronizeFn(stream),"rejected synchronous job drain");
@@ -593,7 +583,7 @@ struct VfgBackend::Impl {
         }
         const uint64_t value=++signalValue;
         if(!hr(cpuCall(1,[&]{return context->directQueue()->Signal(producer.Get(),value);}),"signal VFG producer"))return false;
-        jobs.push_back({parity,inputSlot_,sub,multiplier,reset,inputRevision,value,fast,mixedFallback});
+        jobs.push_back({parity,sub,multiplier,reset,inputRevision,value,fast,mixedFallback});
         states[slot].store(SubmissionState::Pending);++outstanding;jobsChanged.notify_one();
         outToken=value;
         return true;
@@ -826,7 +816,7 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         // additionally verifies the actual R10/G10/B10/A2 bit layout.
         pixelFormat=13;componentType=11;layout=0;
     }else if(!p.cv(p.fromD3D(format,&pixelFormat,&componentType,&layout),"NvCVImage_FromD3DFormat"))return false;
-    log::info("vfg",std::format("encoded format={} NvCV pixel={} component={} layout={} pitch={} sharedBytes={}",unsigned(format),pixelFormat,componentType,layout,p.footprint.Footprint.RowPitch,p.bytes*(kVfgInputSlots+2*(multiplier-1))));
+    log::info("vfg",std::format("encoded format={} NvCV pixel={} component={} layout={} pitch={} sharedBytes={}",unsigned(format),pixelFormat,componentType,layout,p.footprint.Footprint.RowPitch,p.bytes*(2+2*(multiplier-1))));
     for(auto& buffer:p.inputs)if(!p.makeBuffer(buffer,pixelFormat,componentType,layout))return false;
     for(unsigned i=0;i<2*(multiplier-1);++i)if(!p.makeBuffer(p.outputs[i],pixelFormat,componentType,layout))return false;
     if(!hr(context.device()->CreateFence(0,D3D12_FENCE_FLAG_SHARED,IID_PPV_ARGS(&p.producer)),"CreateFence producer")||
@@ -893,8 +883,7 @@ bool VfgBackend::created()const{
 }
 bool VfgBackend::capture(ID3D12GraphicsCommandList* list,ID3D12Resource* texture,unsigned parity,CaptureMode mode){
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
-    auto& p=*impl_;if(!p.ready||p.failed.load()||!list||!texture||parity>=kVfgInputSlots)return false;
-    p.inputSlot_=parity;
+    auto& p=*impl_;if(!p.ready||p.failed.load()||!list||!texture||parity>1)return false;
     const auto desc=texture->GetDesc();if(desc.Width!=p.width||desc.Height!=p.height||desc.Format!=p.format)return false;
     auto* buffer=p.inputs[parity].resource.Get();
     D3D12_RESOURCE_BARRIER barrier{};barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;barrier.Transition={buffer,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_DEST};
@@ -902,17 +891,8 @@ bool VfgBackend::capture(ID3D12GraphicsCommandList* list,ID3D12Resource* texture
     D3D12_TEXTURE_COPY_LOCATION src{};src.pResource=texture;src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
     D3D12_TEXTURE_COPY_LOCATION dst{};dst.pResource=buffer;dst.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;dst.PlacedFootprint=p.footprint;
     list->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
-    if(p.gpuShotChange&&mode!=CaptureMode::HistoryOnly){
-        // A is this slot's predecessor. If that pair's CUDA fence is still open,
-        // the compare would transition a buffer the run is reading. Store "not a
-        // cut" without touching it. The CPU reset path still sets ShotChange.
-        bool compare=mode==CaptureMode::ComparePair;
-        if(compare&&p.completion){
-            const uint64_t busy=std::max(p.effects[0].lastSubmittedFence,p.effects[1].lastSubmittedFence);
-            if(busy&&p.completion->GetCompletedValue()<busy)compare=false;
-        }
-        p.recordShotChangeTest(list,parity,compare);
-    }
+    if(p.gpuShotChange&&mode!=CaptureMode::HistoryOnly)
+        p.recordShotChangeTest(list,parity,mode==CaptureMode::ComparePair);
     else{std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);list->ResourceBarrier(1,&barrier);}
     ++p.inputRevision;return true;
 #else
@@ -973,7 +953,7 @@ bool VfgBackend::copyOutput(ID3D12GraphicsCommandList* list,ID3D12Resource* text
     // On a cut every subframe of the pair shows the current input B, as the
     // SDK's own detection did. The GPU picks the copy source by predication on
     // the pair test result: no readback, no CPU wait, no extra pass.
-    auto* current=p.inputs[p.inputSlot_].resource.Get();
+    auto* current=p.inputs[slot%2].resource.Get();
     std::array<D3D12_RESOURCE_BARRIER,3> barriers{};UINT count=2;
     transition(barriers[0],buffer,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_SOURCE);
     transition(barriers[1],current,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -981,7 +961,7 @@ bool VfgBackend::copyOutput(ID3D12GraphicsCommandList* list,ID3D12Resource* text
         transition(barriers[2],p.cutResults.Get(),p.cutState,D3D12_RESOURCE_STATE_PREDICATION);count=3;p.cutState=D3D12_RESOURCE_STATE_PREDICATION;
     }
     list->ResourceBarrier(count,barriers.data());
-    const UINT64 flag=UINT64(p.inputSlot_)*8;
+    const UINT64 flag=(slot%2)*8;
     list->SetPredication(p.cutResults.Get(),flag,D3D12_PREDICATION_OP_NOT_EQUAL_ZERO);   // skipped on a cut
     list->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
     src.pResource=current;

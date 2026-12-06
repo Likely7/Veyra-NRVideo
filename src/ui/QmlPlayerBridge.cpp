@@ -345,10 +345,6 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("vfgAutoRegulate")).toBool();
             if (s.vfgAutoRegulate != on) { s.vfgAutoRegulate = on; changed = true; }
         }
-        if (p.contains(QStringLiteral("vfgOverlapCapture"))) {
-            const bool on = p.value(QStringLiteral("vfgOverlapCapture")).toBool();
-            if (s.vfgOverlapCapture != on) { s.vfgOverlapCapture = on; changed = true; }
-        }
         if (primaryGpuVendor() == 0x1002u) {
             if (!s.vfgPerfOptimized) { s.vfgPerfOptimized = true; changed = true; }
         } else if (p.contains(QStringLiteral("vfgPerfOptimized"))) {
