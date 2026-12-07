@@ -255,6 +255,15 @@ target_include_directories(veyra_version_compare_tests PRIVATE ${CMAKE_CURRENT_S
 veyra_apply_warnings(veyra_version_compare_tests)
 add_test(NAME veyra_version_compare COMMAND veyra_version_compare_tests)
 
+# Settings -> Compare with original -> Picture quality: SSIM, PSNR, alignment and
+# the no-reference numbers on synthetic pictures, checked against
+# tools/measurement_harness/image_compare.py. Header only, no Qt.
+add_executable(veyra_image_quality_tests tests/unit/ImageQualityTests.cpp)
+target_compile_features(veyra_image_quality_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_image_quality_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+veyra_apply_warnings(veyra_image_quality_tests)
+add_test(NAME veyra_image_quality COMMAND veyra_image_quality_tests)
+
 add_executable(veyra_barrier_policy_tests tests/unit/BarrierPolicyTests.cpp)
 target_compile_features(veyra_barrier_policy_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_barrier_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -1604,8 +1613,14 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/VersionCompare.cpp
     include/veyra/ui/VersionCompare.h
     include/veyra/diagnostics/VersionCompareReport.h
+    # Its picture-quality part: screen grab, alignment and picture metrics.
+    src/ui/ImageQualityCompare.cpp
+    include/veyra/ui/ImageQualityCompare.h
+    src/ui/ImageQualityCapture.cpp
+    src/ui/ImageQualityCapture.h
+    include/veyra/diagnostics/ImageQuality.h
     src/ui/QmlPlayerBridge_p.h)
-  target_link_libraries(veyra_qml_bridge PRIVATE pdh powrprof dxgi psapi)
+  target_link_libraries(veyra_qml_bridge PRIVATE pdh powrprof dxgi psapi d3d11 dwmapi)
   set_target_properties(veyra_qml_bridge PROPERTIES AUTOMOC ON)
   # Interface language (UiLanguage.h): its own small library so the streaming models,
   # which are tested without the player, translate their messages too.
@@ -1741,7 +1756,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   add_dependencies(veyra_qml_ui veyra_frame_analyzer)
   # The compare page's arithmetic test is built with the player, so the CI
   # ctest step (which runs every registered test) always has its executable.
-  add_dependencies(veyra_qml_ui veyra_version_compare_tests)
+  add_dependencies(veyra_qml_ui veyra_version_compare_tests veyra_image_quality_tests)
   if(VEYRA_UPDATE_PUBLIC_KEY)
     add_dependencies(veyra_qml_ui veyra_portable_launcher veyra_update_worker)
   endif()
