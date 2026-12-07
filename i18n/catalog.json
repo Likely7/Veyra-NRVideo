@@ -4005,6 +4005,20 @@
       "tr": "Ekran kartı çıkarıldı ya da sürücü sıfırlandı; biraz sonra yeniden bağlanın ya da NR çalışma zamanını değiştirip tekrar deneyin"
     },
     {
+      "zh": "GPU 送显队列等待失败，已停止。详见日志",
+      "src": "src/engine/EngineController.cpp",
+      "zh-TW": "GPU 送顯佇列等待失敗，已停止。詳見日誌",
+      "en": "GPU present queue wait failed; playback stopped. See the log for details",
+      "ja": "GPU 表示キューの待機に失敗したため停止しました。詳細はログを参照してください",
+      "ko": "GPU 표시 대기열 대기에 실패하여 중지되었습니다. 자세한 내용은 로그를 확인하세요",
+      "es": "Error al esperar la cola de presentación de la GPU; se ha detenido. Consulta el registro",
+      "fr": "Échec de l'attente de la file de présentation GPU ; lecture arrêtée. Voir le journal",
+      "de": "Warten auf die GPU-Ausgabewarteschlange fehlgeschlagen; gestoppt. Siehe Protokoll",
+      "pt-BR": "Falha ao aguardar a fila de apresentação da GPU; interrompido. Veja o log",
+      "ru": "Сбой ожидания очереди вывода GPU; воспроизведение остановлено. Подробности в журнале",
+      "tr": "GPU sunum kuyruğu beklemesi başarısız oldu, durduruldu. Ayrıntılar için günlüğe bakın"
+    },
+    {
       "zh": "GPU 阶段耗时 · 最近一秒平均",
       "src": "qml/ProPage.qml",
       "zh-TW": "GPU 階段耗時 · 最近一秒平均",
@@ -24740,20 +24754,6 @@
       "tr": "Ekran değişken yenilemede (sürücü tarafından etkinleştirildi)"
     },
     {
-      "zh": "屏幕跟着画面刷新，不撕裂",
-      "src": "src/engine/VideoPresenter.cpp",
-      "zh-TW": "螢幕跟著畫面更新，不撕裂",
-      "en": "the display refreshes with each frame, no tearing",
-      "ja": "画面がフレームに合わせて更新、ティアリングなし",
-      "ko": "프레임마다 디스플레이를 갱신하며 티어링이 생기지 않습니다.",
-      "es": "la pantalla refresca con cada marco, sin desgarrar",
-      "fr": "l'affichage se rafraîchit avec chaque image, sans déchirement",
-      "de": "Das Display aktualisiert sich mit jedem Frame, kein Reißen",
-      "pt-BR": "o visor atualiza com cada moldura, sem rasgar",
-      "ru": "Дисплей освежает с каждым кадром, не разрывая",
-      "tr": "ekran her karede yenilenir, yırtılma olmaz"
-    },
-    {
       "zh": "屏幕跟着画面刷新：不撕裂，也几乎不用等刷新",
       "src": "src/ui/bridge/FrameGeneration.cpp",
       "zh-TW": "螢幕跟著畫面更新：不撕裂，也幾乎不用等更新",
@@ -27022,20 +27022,6 @@
       "tr": "VRR sunumu istendi; sürücü etkinleşmeyi onaylamadı (AMD sürücüleri bunu bildirmez; monitörün menüsünden yenileme hızını kontrol edin). Pencereli/tam ekran G-SYNC veya FreeSync ayarlarını kontrol edin. Bu, sürücü ayarının kapalı olduğu anlamına gelmez."
     },
     {
-      "zh": "已请求，等待驱动确认",
-      "src": "src/engine/VideoPresenter.cpp",
-      "zh-TW": "已請求，等待驅動確認",
-      "en": "requested, awaiting driver confirmation",
-      "ja": "要求済み、ドライバーの確認待ち",
-      "ko": "요청됨 · 드라이버 확인 대기",
-      "es": "solicitado, en espera de confirmación del controlador",
-      "fr": "en attente de confirmation du pilote",
-      "de": "angefordert, bis die Bestätigung des Treibers vorliegt",
-      "pt-BR": "solicitado, aguardando confirmação do driver",
-      "ru": "Запрошенный, ожидающий подтверждения драйвера",
-      "tr": "istendi, sürücü onayı bekleniyor"
-    },
-    {
       "zh": "已跳过",
       "src": "qml/AutoTuneDialog.qml",
       "zh-TW": "已跳過",
@@ -28378,6 +28364,20 @@
       "pt-BR": "O mecanismo não aceitou o multiplicador adaptativo; a configuração anterior foi mantida",
       "ru": "Движок не принял адаптивный множитель; прежняя настройка сохранена",
       "tr": "Motor uyarlamalı çarpanı kabul etmedi; önceki ayar korundu"
+    },
+    {
+      "zh": "引擎未接受补帧丝滑设置，原设置保留",
+      "src": "src/ui/bridge/FrameGeneration.cpp",
+      "zh-TW": "引擎未接受補幀絲滑設定，原設定保留",
+      "en": "The engine did not accept the smooth frame generation setting; the previous setting is kept",
+      "ja": "エンジンがフレーム補間スムージング設定を受け付けませんでした。元の設定を維持します",
+      "ko": "엔진이 프레임 보간 부드럽게 설정을 받아들이지 않아 이전 설정을 유지합니다",
+      "es": "El motor no aceptó el ajuste de suavizado de generación de fotogramas; se mantiene el ajuste anterior",
+      "fr": "Le moteur n'a pas accepté le réglage de lissage de génération d'images ; le réglage précédent est maintenu",
+      "de": "Die Engine hat die Einstellung für glatte Frame-Generierung nicht akzeptiert; die vorherige Einstellung bleibt erhalten",
+      "pt-BR": "O motor não aceitou a configuração de suavização de geração de quadros; a configuração anterior foi mantida",
+      "ru": "Движок не принял настройку плавной генерации кадров; сохранена предыдущая настройка",
+      "tr": "Motor akıcı kare üretimi ayarını kabul etmedi; önceki ayar korundu"
     },
     {
       "zh": "引擎未接受补帧防闪烁，原设置保留",
@@ -52656,6 +52656,20 @@
       "tr": "Kare Üretimi ve NR ortak kullanır · kare başına bir kez hesaplanır"
     },
     {
+      "zh": "补帧丝滑",
+      "src": "qml/NodePage.qml",
+      "zh-TW": "補幀絲滑",
+      "en": "Smooth Frame Generation",
+      "ja": "フレーム補間スムージング",
+      "ko": "프레임 보간 부드럽게",
+      "es": "Suavizado de generación de fotogramas",
+      "fr": "Lissage de génération d'images",
+      "de": "Glatte Frame-Generierung",
+      "pt-BR": "Suavização de geração de quadros",
+      "ru": "Плавная генерация кадров",
+      "tr": "Akıcı Kare Üretimi"
+    },
+    {
       "zh": "补帧保护",
       "src": "qml/HudProtectControl.qml",
       "zh-TW": "補幀保護",
@@ -65576,6 +65590,20 @@
       "pt-BR": "Desligado por omissão. Aplica-se a NVIDIA HDR10 geração de quadros; utiliza cerca de 32 MiB de VRAM extra a 4K e pode aumentar GPU trabalho. A mudança pode pausar brevemente a imagem.",
       "ru": "По умолчанию. Применяется для NVIDIA HDR10 генерации кадров; использует около 32 МБ дополнительной VRAM при 4К и может увеличить GPU работу. Переключение может ненадолго приостановить картину.",
       "tr": "Varsayılan olarak kapalı. NVIDIA HDR10 kare üretimine uygulanır; 4K'da yaklaşık 32 MiB fazladan VRAM kullanır ve GPU yükünü artırabilir. Değiştirmek görüntüyü kısa süre duraklatabilir."
+    },
+    {
+      "zh": "默认关闭。仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。",
+      "src": "qml/NodePage.qml",
+      "zh-TW": "預設關閉。僅擷取卡 2X 補幀生效：遊戲自身掉幀導致幀對拉長時臨時補 3X 讓畫面均勻，代價是約增加 16.7 ms 延遲，拉長幀對會多生成一幀。",
+      "en": "Off by default. Only takes effect on capture card 2X frame generation: when game frame drops stretch a frame pair, temporarily interpolates at 3X for smoother pacing, at the cost of ~16.7 ms extra latency and one extra generated frame on stretched pairs.",
+      "ja": "既定ではオフ。キャプチャーカードの 2X フレーム補間のみ有効：ゲーム側のフレーム落ちでフレーム間隔が伸びた際に一時的に 3X 補間して滑らかにします。代償として遅延が約 16.7 ms 増え、間隔が伸びたペアでは生成フレームが 1 枚増えます。",
+      "ko": "기본 꺼짐. 캡처 카드 2X 프레임 보간에서만 적용됩니다. 게임 자체의 프레임 드롭으로 프레임 쌍 간격이 길어질 때 일시적으로 3X로 보간해 화면을 고르게 유지하며, 대신 지연이 약 16.7 ms 늘어나고 길어진 프레임 쌍에서 한 프레임을 추가로 생성합니다.",
+      "es": "Desactivado por defecto. Solo aplica a generación de fotogramas 2X con capturadora: cuando las caídas del juego alargan un par de fotogramas, interpola temporalmente a 3X para mantener un ritmo uniforme, a costa de ~16.7 ms más de latencia y un fotograma generado adicional en esos pares.",
+      "fr": "Désactivé par défaut. Actif uniquement pour la génération d'images 2X sur carte de capture : lorsqu'une chute du jeu allonge une paire d'images, interpole temporairement en 3X pour un rythme régulier, au prix d'environ 16,7 ms de latence supplémentaire et d'une image générée en plus sur les paires allongées.",
+      "de": "Standardmäßig aus. Gilt nur für 2X-Frame-Generation mit Capture-Card: Dehnen Framedrops des Spiels ein Bildpaar, wird vorübergehend auf 3X interpoliert, um die Bewegung gleichmäßig zu halten – zum Preis von ca. 16,7 ms zusätzlicher Latenz und einem zusätzlich erzeugten Frame bei gedehnten Paaren.",
+      "pt-BR": "Desativado por padrão. Válido apenas para geração de quadros 2X em placa de captura: quando quedas do jogo alongam um par de quadros, interpola temporariamente em 3X para manter o ritmo uniforme, ao custo de ~16,7 ms a mais de latência e um quadro gerado extra nesses pares.",
+      "ru": "По умолчанию выкл. Действует только для 2X-генерации кадров с карты захвата: при просадках игры, растягивающих пару кадров, временно переключается на 3X для плавного ритма ценой ~16,7 мс дополнительной задержки и одного лишнего сгенерированного кадра на растянутых парах.",
+      "tr": "Varsayılan olarak kapalı. Yalnızca yakalama kartı 2X kare üretiminde geçerlidir: oyundaki kare düşüşleri bir kare çiftini uzattığında akıcılığı korumak için geçici olarak 3X üretir; bunun bedeli yaklaşık 16,7 ms ek gecikme ve uzayan kare çiftlerinde fazladan bir üretilen karedir."
     },
     {
       "zh": "默认关闭。开启使用 DeckLink 原生接口，关闭使用 DirectShow。需安装 Desktop Video 驱动；切换后重新选择设备和格式并连接，不写入驱动永久配置。",

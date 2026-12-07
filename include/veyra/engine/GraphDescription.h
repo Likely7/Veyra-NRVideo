@@ -258,8 +258,12 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
             : fgBackend == FrameGenerationBackend::Vfg
                 ? (request.nvidiaAdapter || request.amdAdapter)
                 : request.nvidiaAdapter || crossVendorFrameGeneration(fgBackend);
+    desc.liveSource = request.liveSource && !request.exportJob;
     desc.enableFg = request.fg && fgSupported;
-    desc.fgMultiplier=request.fgMultiplier;
+    desc.fgSmooth = desc.enableFg && fgBackend == FrameGenerationBackend::Vfg &&
+        request.fgMultiplier == 2u && settings.fgSmooth;
+    const bool fgSmoothGraph3x = desc.fgSmooth && !request.stillImage && desc.liveSource;
+    desc.fgMultiplier = fgSmoothGraph3x ? 3u : request.fgMultiplier;
     desc.videoSrQuality=currentVideoSrQuality(settings.videoSrQuality);
     desc.dlssSrModel=settings.dlssSrModel;
     desc.fsrSrVersion=settings.fsrSrVersion;

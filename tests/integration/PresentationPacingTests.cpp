@@ -135,6 +135,7 @@ int wmain(int argc,wchar_t** argv){
         if(replayVfg){effects.frameGenerationBackend=FrameGenerationBackend::Vfg;effects.vfgQuality=scenario==L"replay-vfg-high"||scenario==L"replay-vfg-toggle"?2:scenario==L"replay-vfg-medium"?1:0;}
         if(replayRife)effects.frameGenerationBackend=FrameGenerationBackend::Rife;
         if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_NO_AUTO_REGULATE",nullptr,0)>0)effects.vfgAutoRegulate=false;
+        if(envText(L"VEYRA_TEST_PACING_FG_SMOOTH")==L"1")effects.fgSmooth=true;
         const bool replayNr1440=replayVfg&&envText(L"VEYRA_TEST_PACING_NR1440")==L"1";
         if(replayNr1440){effects.nr=true;effects.nrPolicy=veyra::pipeline::NrSizePolicy::P1440;}
         if(physical){effects.nr=true;effects.sr=false;}
@@ -145,7 +146,7 @@ int wmain(int argc,wchar_t** argv){
         if(const auto perfOpt=envText(L"VEYRA_TEST_PACING_VFG_PERF_OPT");!perfOpt.empty())effects.vfgPerfOptimized=(perfOpt!=L"0");
         auto options=PlayerOptions::from(effects);options.captureReplayForTest=scenario==L"replay"||replayVfg||replayRife;
         options.softwareDecode=envText(L"VEYRA_TEST_PACING_SOFTWARE_DECODE")==L"1";
-        std::cout<<"content="<<unsigned(effects.content)<<" softwareDecode="<<options.softwareDecode<<" fullscreen="<<pacingFullscreen<<" vfgQuality="<<effects.vfgQuality<<" vfgPerfOpt="<<effects.vfgPerfOptimized<<" autoRegulate="<<effects.vfgAutoRegulate<<" pacingRepair="<<effects.pacingRepair<<std::endl;
+        std::cout<<"content="<<unsigned(effects.content)<<" softwareDecode="<<options.softwareDecode<<" fullscreen="<<pacingFullscreen<<" vfgQuality="<<effects.vfgQuality<<" vfgPerfOpt="<<effects.vfgPerfOptimized<<" autoRegulate="<<effects.vfgAutoRegulate<<" fgSmooth="<<effects.fgSmooth<<" pacingRepair="<<effects.pacingRepair<<std::endl;
         // EngineController reads once per process whether VEYRA_TEST_VIDEO_WORK_MS exists
         // (2.2.3 deep-perf batch 7); arm it before the first open so later values apply.
         SetEnvironmentVariableW(L"VEYRA_TEST_VIDEO_WORK_MS",L"0");

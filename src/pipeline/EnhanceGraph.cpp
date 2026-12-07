@@ -6796,10 +6796,12 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     // DLSS allocates multiplier-specific feature/output resources.
     // XeSS has a fixed 2X proxy swapchain contract. Settings callers must
     // rebuild instead of accepting a change that cannot take effect in place.
+    const bool nextFgSmooth=s.multiplier==2u&&s.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&s.fgSmooth;
+    const unsigned nextFgMultiplier=std::max(2u,engine::effectiveFgGraphMultiplier(s,desc_.stillImage,desc_.liveSource));
     if((s.fsrSrVersion!=desc_.fsrSrVersion&&(srUsesFsr||nextUsesFsr))||
        (desc_.enableNr&&s.nrRuntime!=desc_.nrRuntime)||
-       (desc_.enableFg&&(std::max(2u,s.multiplier)!=desc_.fgMultiplier||s.frameGenerationBackend!=desc_.frameGenerationBackend||
-        (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate||s.vfgPerfOptimized!=desc_.vfgPerfOptimized||s.vfgFlowResolution!=desc_.vfgFlowResolution||s.vfgHighFlowResolution!=desc_.vfgHighFlowResolution))||
+       (desc_.enableFg&&(nextFgMultiplier!=desc_.fgMultiplier||s.frameGenerationBackend!=desc_.frameGenerationBackend||
+        (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate||nextFgSmooth!=desc_.fgSmooth||s.vfgPerfOptimized!=desc_.vfgPerfOptimized||s.vfgFlowResolution!=desc_.vfgFlowResolution||s.vfgHighFlowResolution!=desc_.vfgHighFlowResolution))||
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg&&s.amdVfgFlowResolution!=desc_.vfgHighFlowResolution)))||
        (desc_.enableSr&&(engine::currentVideoSrQuality(s.videoSrQuality)!=desc_.videoSrQuality||
          ((desc_.videoSrQuality==0||(desc_.dualSr&&desc_.dualSrQuality==0))&&s.dlssSrModel!=desc_.dlssSrModel)))||
@@ -6970,7 +6972,8 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
         }
         if(thisModelChanged||thisPostChanged)earlierLayerOutputChanged=true;
     }
-    desc_.fgMultiplier=std::max(2u,s.multiplier);
+    desc_.fgMultiplier=nextFgMultiplier;
+    desc_.fgSmooth=nextFgSmooth;
     const bool temporalMotion=s.usesNrTemporal();
     desc_.enableNvofStandalone=s.nr&&!desc_.stillImage&&(desc_.nrUsesFlow()||temporalMotion);nvofStandalone_=desc_.enableNvofStandalone;
     setFgEnabled(s.multiplier>1&&!engine::presentSinkFrameGeneration(s.frameGenerationBackend));

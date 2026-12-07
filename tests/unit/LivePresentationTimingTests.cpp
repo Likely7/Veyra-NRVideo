@@ -4,6 +4,7 @@
 #include "veyra/engine/LiveContentLagReserve.h"
 #include "veyra/engine/LivePresentationResetPolicy.h"
 #include "veyra/engine/DisplayLockedPacing.h"
+#include "veyra/engine/CudaSliceGuard.h"
 #include "veyra/gfx/ScanoutTelemetry.h"
 #include "veyra/engine/FgRecoveryBudget.h"
 #include "veyra/source/CaptureTiming.h"
@@ -2752,6 +2753,179 @@ int main(){
                       "ScanoutTelemetryTracker 60@60 Hz 200 ms freeze drops displayLow1Fps below 15 fps");
             }
         }
+    }
+    // =========================================================================
+    // fgSmooth 3X Stretched-Pair DisplayLockedPacing + CudaSliceGuard Tests
+    // =========================================================================
+    {
+        using veyra::engine::DisplayLockedPacing;
+        using veyra::engine::LockEarlyAllowance;
+        struct SmoothCase {
+            double panelHz;
+            int expectedRefreshesPerFrame;
+            const char* label;
+        };
+        const std::vector<SmoothCase> smoothCases{
+            {59.998, 1, "60 Hz (59.998 Hz, ratio=1.0)"},
+            {119.995, 2, "120 Hz (119.995 Hz, ratio=2.0)"},
+        };
+        for (const auto& sc : smoothCases) {
+            DisplayLockedPacing lock;
+            LockEarlyAllowance allowance;
+            const double period = 1e7 / sc.panelHz;
+            const double latch = 15000.0; // 1.5 ms
+            const int64_t v0 = 10000000;
+            const int64_t transport = 166667; // 60 Hz capture slot
+            const int64_t nominalPair = transport * 2; // 33.333 ms (30 fps)
+            const int64_t smoothPhaseDelay = 591667; // ~59.17 ms (42.5 ms 2X + 16.67 ms offset)
+            unsigned lockedBatchCount = 0;
+            int resets = 0, ineligible = 0, drops = 0, unseen = 0, multiStalls = 0;
+            int64_t lastPresent = 0;
+            int64_t bPts = v0 + 100000;
+            struct SentFrame { int64_t deadline = 0, flip = 0; bool dropped = false; };
+            std::vector<SentFrame> sent;
+            sent.reserve(300);
+
+            for (int pair = 0; pair < 100; ++pair) {
+                // Every 10th pair after startup is a 3-slot (50 ms) stretched drop promoted to 3X.
+                const bool stretched3x = (pair >= 10) && (pair % 10 == 0);
+                const int64_t rawPairSpan = stretched3x ? (transport * 3) : nominalPair;
+                const int64_t aPts = bPts;
+                bPts = aPts + rawPairSpan;
+                const int64_t anchor = bPts;
+                const unsigned batchCount = stretched3x ? 3u : 2u;
+                const double lockSourceIntervalMs = stretched3x
+                    ? (double(rawPairSpan) / 10000.0)
+                    : (double(nominalPair) / 10000.0);
+                const unsigned lockCadenceBatchCount = stretched3x ? 2u : batchCount;
+                const int64_t bDeadline = anchor + smoothPhaseDelay;
+
+                for (unsigned idx = 0; idx < batchCount; ++idx) {
+                    const bool generated = (idx + 1u < batchCount);
+                    const int64_t itemPts = generated
+                        ? veyra::pipeline::FrameBatch::interpolate(aPts, bPts, idx + 1u, batchCount)
+                        : bPts;
+                    const int64_t deadline = bDeadline - (bPts - itemPts);
+                    int64_t nextDeadline = 0;
+                    if (generated) {
+                        const int64_t nextPts = (idx + 2u < batchCount)
+                            ? veyra::pipeline::FrameBatch::interpolate(aPts, bPts, idx + 2u, batchCount)
+                            : bPts;
+                        nextDeadline = bDeadline - (bPts - nextPts);
+                    }
+                    // Realistic RTX 5070 readiness: real B ready ~3 ms after anchor,
+                    // G1 ready ~19.5 ms after anchor, G2 ready ~35.5 ms after anchor.
+                    const int64_t readyOffset = generated ? (idx == 0 ? 195000 : 355000) : 30000;
+                    const int64_t ready = anchor + readyOffset;
+                    const int64_t lockNow = std::max(ready, lastPresent);
+
+                    DisplayLockedPacing::EligibilityInput in;
+                    in.appFg = true;
+                    in.liveStream = true;
+                    in.timelinePaced = true;
+                    in.pairFgHeld = false;
+                    in.disabled = false;
+                    in.hasLease = true;
+                    in.batchCount = batchCount;
+                    in.automaticSync = true;
+                    in.customOutputRate = false;
+                    in.providerOwnedPresentation = false;
+                    in.vrrSync = false;
+                    in.driverVrr = false;
+                    in.virtualGrid = false;
+                    in.gridMeasured = true;
+                    in.now100ns = lockNow;
+                    in.lastVblank100ns = v0 + int64_t(std::llround(std::floor(double(lockNow - v0) / period) * period));
+                    in.period100ns = period;
+                    in.nominalPeriod100ns = period;
+                    in.latch100ns = latch;
+                    in.sourceIntervalMs = lockSourceIntervalMs;
+
+                    if (!DisplayLockedPacing::eligible(in)) {
+                        ++ineligible;
+                        continue;
+                    }
+                    if (lockedBatchCount != 0 && lockedBatchCount != lockCadenceBatchCount) {
+                        lock.reset();
+                        allowance.reset();
+                        ++resets;
+                    }
+                    lockedBatchCount = lockCadenceBatchCount;
+
+                    const double nominalSlotStep = lockSourceIntervalMs * 10000.0 / (double(batchCount) * period);
+                    const DisplayLockedPacing::Grid curGrid{in.lastVblank100ns, period, latch};
+                    auto d = lock.decide(curGrid, deadline, lockNow, generated,
+                        DisplayLockedPacing::kPreparedFlip100ns, allowance.value(), nextDeadline, nominalSlotStep);
+                    if (d.drop) {
+                        ++drops;
+                        sent.push_back({deadline, 0, true});
+                        continue;
+                    }
+                    const int64_t presentBegin = std::max(lockNow, d.release);
+                    const int64_t presentEnd = presentBegin + 2500;
+                    const int64_t flipComplete = presentEnd + DisplayLockedPacing::kPreparedFlip100ns;
+                    lock.presented(d, deadline, flipComplete, curGrid);
+                    if (generated) allowance.observe(deadline - flipComplete);
+                    lastPresent = presentEnd;
+                    sent.push_back({deadline, flipComplete, false});
+                }
+            }
+
+            int lastIdx = -1;
+            double prevShownV = -1.0;
+            std::vector<bool> seen(sent.size(), false);
+            for (double v = double(v0) + period; v < double(sent.back().deadline) + 2.0 * period; v += period) {
+                int newest = lastIdx;
+                for (size_t k = size_t(std::max(0, lastIdx + 1)); k < sent.size(); ++k) {
+                    if (sent[k].dropped) continue;
+                    if (double(sent[k].flip) <= v - latch) newest = int(k);
+                    else break;
+                }
+                if (newest > lastIdx) {
+                    seen[size_t(newest)] = true;
+                    if (prevShownV >= 0.0) {
+                        const int rStep = int(std::llround((v - prevShownV) / period));
+                        if (rStep > sc.expectedRefreshesPerFrame + 1) ++multiStalls;
+                    }
+                    prevShownV = v;
+                }
+                lastIdx = newest;
+            }
+            for (size_t k = 0; k + 2 < sent.size(); ++k) {
+                if (!sent[k].dropped && !seen[k]) ++unseen;
+            }
+            check(ineligible == 0 && resets == 0 && drops == 0 && unseen == 0 && multiStalls == 0,
+                  (std::string("fgSmooth 3X stretched 50 ms pairs inside steady 2X stream on ") + sc.label +
+                   ": 0 ineligible, 0 lock resets, 0 drops, 0 unseen, 0 multi-refresh stalls").c_str());
+        }
+    }
+    {
+        using veyra::engine::CudaSliceGuard;
+        CudaSliceGuard g;
+        check(g.enabled && g.lo100ns == 11000 && g.hi100ns == 23000 && g.probe100ns == 0,
+              "CudaSliceGuard defaults to enabled with [1.1, 2.3] ms window and probe=0");
+        const int64_t runStart = 10000000;
+        check(g.holdUntil(0, runStart + 15000) == 0 && g.holdUntil(runStart, runStart - 1) == 0,
+              "CudaSliceGuard::holdUntil returns 0 when idle or before runStart");
+        check(g.holdUntil(runStart, runStart + 10999) == 0,
+              "CudaSliceGuard::holdUntil returns 0 just below 1.1 ms");
+        check(g.holdUntil(runStart, runStart + 11000) == runStart + 23000 &&
+              g.holdUntil(runStart, runStart + 19700) == runStart + 23000 &&
+              g.holdUntil(runStart, runStart + 22999) == runStart + 23000,
+              "CudaSliceGuard::holdUntil holds packets inside [1.1, 2.3) ms until 2.3 ms");
+        check(g.holdUntil(runStart, runStart + 23000) == 0,
+              "CudaSliceGuard::holdUntil returns 0 at and past 2.3 ms");
+
+        g.enabled = false;
+        check(g.holdUntil(runStart, runStart + 11000) == 0 &&
+              g.holdUntil(runStart, runStart + 19700) == 0,
+              "CudaSliceGuard::holdUntil returns 0 when enabled=false and probe=0");
+
+        g.probe100ns = 19700;
+        check(g.holdUntil(runStart, runStart + 5000) == runStart + 19700 &&
+              g.holdUntil(runStart, runStart + 19699) == runStart + 19700 &&
+              g.holdUntil(runStart, runStart + 19700) == 0,
+              "CudaSliceGuard::holdUntil honors probe100ns > 0 even when enabled=false");
     }
     return failed?1:0;
 }

@@ -2704,6 +2704,17 @@ VPage {
                                 }
                             }
                             VRow {
+                                objectName: "list-fg-smooth"
+                                visible: veyra.fgEnabled && veyra.fgBackendName === "vfg"
+                                label: qsTr("补帧丝滑")
+                                hint: qsTr("默认关闭。仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。")
+                                VSwitch {
+                                    objectName: "list-fg-smooth-switch"
+                                    checked: veyra.fgSmooth === true
+                                    onToggled: v => { veyra.fgSmooth = v }
+                                }
+                            }
+                            VRow {
                                 visible: veyra.fgEnabled
                                 enabled: veyra.fgBackendName !== "xess"
                                 opacity: enabled ? 1 : 0.45
@@ -2891,6 +2902,7 @@ VPage {
                 + "|" + String(veyra.fgEnabled === true) + "|" + String(veyra.fgBackendName || "")
                 + "|" + String(veyra.fgMultiplier || 0) + "|" + String(veyra.vfgQuality || 0)
                 + "|" + String(veyra.vfgFlowResolution || 0) + "|" + String(veyra.vfgHighFlowResolution || 0)
+                + "|" + String(veyra.fgSmooth === true)
                 + "|" + String(veyra.srEnabled === true) + "|" + String(veyra.nrAnyEnabled === true)
                 + "|" + String((veyra.chain || []).length)
             onResetKeyChanged: dismissedLabel = ""

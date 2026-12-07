@@ -1997,6 +1997,17 @@ VPage {
                     }
                 }
                 VRow {
+                    objectName: "node-fg-smooth"
+                    visible: veyra.fgBackendName === "vfg"
+                    label: qsTr("补帧丝滑")
+                    hint: qsTr("默认关闭。仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。")
+                    VSwitch {
+                        objectName: "node-fg-smooth-switch"
+                        checked: veyra.fgSmooth === true
+                        onToggled: v => { veyra.fgSmooth = v }
+                    }
+                }
+                VRow {
                     label: qsTr("画面边缘修补")
                     enabled: veyra.fgBackendName !== "xess"
                     opacity: enabled ? 1 : 0.45

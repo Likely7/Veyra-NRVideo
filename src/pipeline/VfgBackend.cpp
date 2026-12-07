@@ -15,6 +15,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstring>
+#include <cwchar>
 #include <deque>
 #include <filesystem>
 #include <format>
@@ -202,8 +203,8 @@ struct VfgBackend::Impl {
     std::condition_variable watchChanged;
     std::deque<uint64_t> watchValues;
     bool watchStopping=false;
-    std::array<std::atomic<uint64_t>,8> launchValue{};
-    std::array<std::atomic<int64_t>,8> launchHost{};
+    std::array<std::atomic<uint64_t>,16> launchValue{};
+    std::array<std::atomic<int64_t>,16> launchHost{};
     std::atomic<int64_t> runStartHost{0}; // 0 while CUDA is idle
     static int64_t hostNow100ns(){
         return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()/100;
@@ -936,8 +937,12 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     p.asynchronous=asynchronousSubmission;
     try{p.worker=std::thread([&p]{p.work();});}
     catch(...){log::error("vfg","VFG worker creation failed");return false;}
-    static const bool sliceWatchDisabled=GetEnvironmentVariableW(L"VEYRA_TEST_CUDA_SLICE_GUARD",nullptr,0)>0&&[]{
-        wchar_t value[32]{};GetEnvironmentVariableW(L"VEYRA_TEST_CUDA_SLICE_GUARD",value,32);return value[0]==L'0'&&value[1]==0;}();
+    const bool sliceWatchDisabled=[]{
+        wchar_t value[64]{};
+        const bool guardOff=GetEnvironmentVariableW(L"VEYRA_TEST_CUDA_SLICE_GUARD",value,64)>0&&value[0]==L'0'&&value[1]==0;
+        const bool probeActive=GetEnvironmentVariableW(L"VEYRA_TEST_CUDA_SLICE_PROBE_MS",value,64)>0&&std::wcstod(value,nullptr)>0.0;
+        return guardOff&&!probeActive;
+    }();
     if(p.asynchronous&&!sliceWatchDisabled){
         try{p.runWatcher=std::thread([&p]{p.watchRuns();});}
         catch(...){log::warn("vfg","CUDA run watcher unavailable; present slice guard off");}

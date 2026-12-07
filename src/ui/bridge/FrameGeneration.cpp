@@ -440,6 +440,16 @@ void QmlPlayerBridge::setVfgAutoRegulate(bool value) {
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "VFG auto regulation not saved");
     emit settingsChanged();
 }
+bool QmlPlayerBridge::fgSmooth() const { return settings().fgSmooth; }
+void QmlPlayerBridge::setFgSmooth(bool value) {
+    auto s = settings();
+    if (s.fgSmooth == value) return;
+    s.fgSmooth = value;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受补帧丝滑设置，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgSmooth")] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "FG smooth not saved");
+    emit settingsChanged();
+}
 // Ported from PushFPS (GPL-3.0-or-later): adaptive multiplier, frame pacing repair and Live
 // HUD Lock. The first two only change what the engine loop reads per pair; HUD Lock
 // rebuilds the graph (EffectChain.cpp) because its passes exist only when it is on.

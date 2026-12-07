@@ -1,5 +1,9 @@
 # 当前工作日志
 
+## 2026-12-06 补帧丝滑（`fgSmooth`）实施、`CudaSliceGuard` 修复与 RTX 5070 实测（`claude/vfg-smooth-20261206`，未合 main）
+
+接续 `ee3e183b`（固定 120 Hz 拍频 V6 修正 + `CudaSliceGuard` 初版），完成 opt-in「补帧丝滑（`fgSmooth`，默认关闭）」全链路实现（仅实时采集 2× VFG 生效，预分配 3× 输出槽、50 ms 拉长帧对动态升档 3×、独立 `+16.67 ms` 相位偏置与 `62.5 ms` 防 `#401` 上限、单对回落不污染 `fgBudget`/UI 降档、`DisplayLockedPacing` 零改动兼容 2→3→2、专业/节点模式双页开关与 10 语 4,743 条 0 缺译），并修复 `VfgBackend` 在 `GUARD=0 + PROBE_MS>0` 下未启动 `runWatcher` 的校准缺陷与 16 槽环形数组边界。构建与回归全过：`ctest -R veyra_live_timing` 1/1、`veyra_vfg_settings_tests` 710/0、`veyra_effect_chain_tests` 全过、`veyra_ui_i18n_tests` 0 失败、`veyra_qml_quick_tests` 385/0/2。RTX 5070 虚拟固定刷新网格 GPU 对照（原生 CUDA VFG 高 2× + NR 1440p）：无缝 4K30 虚拟 60 Hz 门禁默认与 `fgSmooth=1` 均 PASS（0 丢帧、60.0 fps 1% Low，默认延迟略低于基线）；无缝 4K30 虚拟 119.995 Hz 下新版默认（`GUARD=1`）把 `dR=1/4` 由基线 `4/2`（关 Guard 为 `13/2+dR5`）清零至 `0/0`；无损 4K60 周期性 50 ms 掉帧片上，`fgSmooth=1` 全量升档 `promoted3x=30/fallback2x=0`，虚拟 60 Hz 真实上屏 1% Low 由 30.0 升至 **60.0 fps**（单帧重复 33→4、通过门禁），虚拟 119.995 Hz 1% Low 由 30.0/40.0 升至 **59.998 fps**（`dR=4` 12→0、`missed=0`），稳态延迟代价约 +11.6–12.6 ms。实体 PS5 4K60 P010 采集管线跑通但期间物理显示器持续返回 `DXGI_STATUS_OCCLUDED (0x087A0001)`，真屏亮屏 G-SYNC 校准与真实 60/120 Hz 屏端到端 A/B 待亮屏后补跑。详见 [VFG_SMOOTH_2026-12-06.md](VFG_SMOOTH_2026-12-06.md) 与 [FINAL.json](../../reports/claude-vfg-smooth-20261206/FINAL.json)。
+
 ## 2026-12-06 CUDA 与 D3D12 协同调度实测
 
 RTX 5070、驱动 621.47、HAGS 开启。CUDA 设备确认支持 D3D12 协同调度。独立探针给 CUDA 绑定同适配器的专用 COMPUTE 队列，现有 DIRECT 队列的 D3D12 共享缓冲和两条独立围栏均可往返。普通和协同两组各核对 16,384 个 32 位字，均完全匹配。用实际 VFG 后端和随本机测试应用的 Maxine SDK 在 3840×2160 10 位高 2× 配置各测 180 组。已知运动样本的输出校验及质心相同，GPU 交接和首张输出的中位数由 15.624 增至 16.684 ms。两个测试应用正常结束。 [共享缓冲和围栏](<E:/项目/Veyra/logs/vfg-stability-20261206/cig-interop-candidate.log>) · [原生高档配对实测](<E:/项目/Veyra/logs/vfg-stability-20261206/cig-native-comparison.json>) · [NVIDIA 协同调度接口](https://docs.nvidia.com/deeplearning/tensorrt-rtx/latest/inference-library/compute-graphics.html)

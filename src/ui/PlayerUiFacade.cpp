@@ -156,10 +156,11 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
     if(pendingFgRevision_&&(snapshot.rejectedRevision==pendingFgRevision_||recoveredGraphFg)&&
        pending_.frameGenerationBackend==requestedFgBackend_&&pending_.multiplier==requestedFgMultiplier_&&
        pending_.vfgQuality==requestedVfgQuality_&&pending_.amdVfgFlowResolution==requestedAmdVfgFlowResolution_&&
-       pending_.vfgPerfOptimized==requestedVfgPerfOptimized_){
+       pending_.vfgPerfOptimized==requestedVfgPerfOptimized_&&pending_.fgSmooth==requestedFgSmooth_){
         pending_.frameGenerationBackend=snapshot.desired.frameGenerationBackend;
         pending_.multiplier=snapshot.desired.multiplier;
         pending_.vfgQuality=snapshot.desired.vfgQuality;pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;
+        pending_.fgSmooth=snapshot.desired.fgSmooth;
         pending_.vfgPerfOptimized=snapshot.desired.vfgPerfOptimized;
         pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;pendingFgRevision_=0;
         lastHandledFgRejection_=snapshot.rejectedRevision;
@@ -172,6 +173,7 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
              !snapshot.backendWarning.empty()&&
              (snapshot.desired.vfgQuality!=pending_.vfgQuality||
               snapshot.desired.vfgAutoRegulate!=pending_.vfgAutoRegulate||
+              snapshot.desired.fgSmooth!=pending_.fgSmooth||
               (pending_.multiplier>1&&snapshot.desired.multiplier==1))){
         // Source-open, capture-startup (`pendingFgRevision_ == 0`), or runtime Ada fault
         // recovery may downgrade VFG quality/auto-regulate (or disable VFG on CUDA poison)
@@ -181,12 +183,13 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         pending_.multiplier=snapshot.desired.multiplier;
         pending_.vfgQuality=snapshot.desired.vfgQuality;
         pending_.vfgAutoRegulate=snapshot.desired.vfgAutoRegulate;
+        pending_.fgSmooth=snapshot.desired.fgSmooth;
         pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;
         pendingFgRevision_=0;
         lastHandledFgRejection_=snapshot.rejectedRevision;
         veyra::log::info("ui-fg-rollback",std::format(
-            "vfg-downgrade rejectedRevision={} restoredQuality={} restoredAutoRegulate={} restoredMultiplier={}",
-            snapshot.rejectedRevision,pending_.vfgQuality,pending_.vfgAutoRegulate?1:0,pending_.multiplier));
+            "vfg-downgrade rejectedRevision={} restoredQuality={} restoredAutoRegulate={} restoredFgSmooth={} restoredMultiplier={}",
+            snapshot.rejectedRevision,pending_.vfgQuality,pending_.vfgAutoRegulate?1:0,pending_.fgSmooth?1:0,pending_.multiplier));
     }
     // A source open can assign a fresh revision to a saved SR choice. Wait
     // for the safe tier to be applied and leave any newer request alone.
@@ -242,6 +245,7 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
     requestedFgBackend_=settings.frameGenerationBackend;requestedFgMultiplier_=settings.multiplier;
     requestedVfgQuality_=settings.vfgQuality;
     requestedVfgPerfOptimized_=settings.vfgPerfOptimized;
+    requestedFgSmooth_=settings.fgSmooth;
     requestedAmdVfgFlowResolution_=settings.amdVfgFlowResolution;
     return true;
 }

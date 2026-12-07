@@ -1000,7 +1000,7 @@ struct QmlPlayerBridge::Impl {
         }
         const auto restored=facade.pendingSettings();
         const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality||before.vfgAutoRegulate!=restored.vfgAutoRegulate||
-            before.vfgPerfOptimized!=restored.vfgPerfOptimized||before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
+            before.fgSmooth!=restored.fgSmooth||before.vfgPerfOptimized!=restored.vfgPerfOptimized||before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
         const bool srRollback=before.videoSrQuality!=restored.videoSrQuality||before.dualSrQuality!=restored.dualSrQuality;
@@ -1043,6 +1043,10 @@ struct QmlPlayerBridge::Impl {
             if(before.vfgAutoRegulate!=restored.vfgAutoRegulate){
                 prefs[QStringLiteral("vfgAutoRegulate")]=restored.vfgAutoRegulate;
                 if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back VFG auto regulation not saved");
+            }
+            if(before.fgSmooth!=restored.fgSmooth){
+                prefs[QStringLiteral("fgSmooth")]=restored.fgSmooth;
+                if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back FG smooth not saved");
             }
             if(before.vfgPerfOptimized!=restored.vfgPerfOptimized){
                 prefs[QStringLiteral("vfgPerfOptimized")]=restored.vfgPerfOptimized;

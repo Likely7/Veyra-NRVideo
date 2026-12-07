@@ -154,6 +154,7 @@ struct EnhanceGraphDesc {
     // The driver's bytes are uploaded 1:1 and unpacked by the upload shader.
     uint32_t packedInput = 0;
     bool stillImage = false;     // no temporal motion/FG history for a single image
+    bool liveSource = false;     // capture, screen and console live streams (not file/export)
     // Live preview only. The graph may take the lmxxf session the previous graph
     // parked and parks its own on shutdown; export and still-image graphs (other
     // rings, other lifetimes) never touch the slot.
@@ -186,6 +187,7 @@ struct EnhanceGraphDesc {
     bool vfgPerfOptimized=true;         // DirectML + HLSL optimized VFG engine (default ON; locked ON on AMD)
     bool vfgAsyncSubmission=false; // preview-only; export retains synchronous SDK verdicts
     bool vfgAutoRegulate=false;
+    bool fgSmooth=false;
     bool vfgFastFallback=false; // live 2X with vfgAutoRegulate: also load the next faster VFG model
     bool hudLock=false; // Live HUD Lock (HudLock.h, from PushFPS), optionally restore original pixels on every output
     engine::HudProtectMode hudProtect=engine::HudProtectMode::Off;
