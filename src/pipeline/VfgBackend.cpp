@@ -190,6 +190,79 @@ struct VfgBackend::Impl {
     double subframeYieldMs=1.0; // idle gap after a mixed tier's High subframe so its copy/present blit does not contend with sub+1 CUDA
     uint64_t subframeYields=0;
     std::atomic<bool> stopRequested{false};
+    // HAGS CUDA slice guard (2026-12-06, claude/vfg-smooth-20261206). The NVIDIA hardware
+    // scheduler gives a CUDA run segment about 2.06 ms before a waiting graphics packet
+    // preempts it; a Present/blit packet that arrives ~1.97 ms into the segment can be
+    // missed and then waits for the whole VFG batch (~13.5 ms; 54-minute DxgKrnl ETW:
+    // 8 of 9 such stalls). This watcher records, on the engine's host clock, when each
+    // job's CUDA work could start (its producer fence signalled after the worker launched
+    // it) so the presenter can keep its packets out of that window. Preview worker only.
+    std::thread runWatcher;
+    std::mutex watchMutex;
+    std::condition_variable watchChanged;
+    std::deque<uint64_t> watchValues;
+    bool watchStopping=false;
+    std::array<std::atomic<uint64_t>,8> launchValue{};
+    std::array<std::atomic<int64_t>,8> launchHost{};
+    std::atomic<int64_t> runStartHost{0}; // 0 while CUDA is idle
+    static int64_t hostNow100ns(){
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()/100;
+    }
+    void noteLaunch(uint64_t value){
+        const auto slot=size_t(value%launchHost.size());
+        launchHost[slot].store(hostNow100ns(),std::memory_order_relaxed);
+        launchValue[slot].store(value,std::memory_order_release);
+    }
+    int64_t launchedAt(uint64_t value)const{
+        const auto slot=size_t(value%launchHost.size());
+        return launchValue[slot].load(std::memory_order_acquire)==value?launchHost[slot].load(std::memory_order_relaxed):0;
+    }
+    void watchRuns(){
+        SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_TIME_CRITICAL);
+        HANDLE event=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+        if(!event)return;
+        const auto waitFence=[&](ID3D12Fence* fence,uint64_t value)->bool{
+            while(fence->GetCompletedValue()<value){
+                if(FAILED(fence->SetEventOnCompletion(value,event)))return false;
+                if(fence->GetCompletedValue()>=value)break;
+                WaitForSingleObject(event,20);
+                std::lock_guard lock(watchMutex);
+                if(watchStopping)return false;
+            }
+            return fence->GetCompletedValue()!=UINT64_MAX;
+        };
+        for(;;){
+            uint64_t value=0;
+            {
+                std::unique_lock lock(watchMutex);
+                watchChanged.wait(lock,[&]{return watchStopping||!watchValues.empty();});
+                if(watchStopping)break;
+                value=watchValues.front();watchValues.pop_front();
+            }
+            if(!waitFence(producer.Get(),value))break;
+            const auto signalled=hostNow100ns();
+            // The worker normally launches long before the GPU reaches the producer signal.
+            int64_t launched=launchedAt(value);
+            for(int spin=0;!launched&&spin<200&&!failed.load();++spin){Sleep(0);launched=launchedAt(value);}
+            const auto start=std::max(signalled,launched);
+            // A job that follows a still-running job continues the same CUDA run segment.
+            if(!(runStartHost.load(std::memory_order_relaxed)>0&&completion->GetCompletedValue()+1>=value&&
+                 completion->GetCompletedValue()<value&&launched&&launched<=signalled))
+                runStartHost.store(start,std::memory_order_release);
+            if(!waitFence(completion.Get(),value))break;
+            bool continues=false;
+            {
+                std::lock_guard lock(watchMutex);
+                if(!watchValues.empty()){
+                    const auto next=watchValues.front();
+                    continues=producer->GetCompletedValue()>=next&&launchedAt(next)!=0;
+                }
+            }
+            if(!continues)runStartHost.store(0,std::memory_order_release);
+        }
+        runStartHost.store(0,std::memory_order_release);
+        CloseHandle(event);
+    }
     bool profileCpu=false;
     std::array<double,13> cpuSum{},cpuMax{};
     std::array<unsigned,13> cpuSamples{};
@@ -437,7 +510,10 @@ struct VfgBackend::Impl {
                 log::warn("vfg","injected Ada Medium CUDA 700 recovery test; no failing GPU work submitted");
                 ok=false;
             }else if(rejectRun&&runCount==rejectRun){log::warn("vfg","injected VFG Run rejection (test hook)");ok=false;}
-            else ok=cv(cpuCall(9,[&]{return run(e.handle,1);}),"NvVFX_Run async");
+            else{
+                if(asynchronous)noteLaunch(value);
+                ok=cv(cpuCall(9,[&]{return run(e.handle,1);}),"NvVFX_Run async");
+            }
         }
         if(profiling){
             if(ok&&cu(cuEventRecordFn(events[2*profileSlot+1],stream),"profile cuEventRecord")){
@@ -580,6 +656,7 @@ struct VfgBackend::Impl {
         const uint64_t value=++signalValue;
         if(!hr(cpuCall(1,[&]{return context->directQueue()->Signal(producer.Get(),value);}),"signal VFG producer"))return false;
         jobs.push_back({parity,sub,multiplier,reset,inputRevision,value,fast,mixedFallback});
+        if(runWatcher.joinable()){std::lock_guard watch(watchMutex);watchValues.push_back(value);watchChanged.notify_one();}
         states[slot].store(SubmissionState::Pending);++outstanding;jobsChanged.notify_one();
         outToken=value;
         return true;
@@ -601,6 +678,9 @@ struct VfgBackend::Impl {
         return ok;
     }
     void stopWorker(){
+        {std::lock_guard lock(watchMutex);watchStopping=true;watchValues.clear();}
+        watchChanged.notify_all();
+        if(runWatcher.joinable())runWatcher.join();
         stopRequested.store(true,std::memory_order_relaxed);
         {std::lock_guard lock(jobsMutex);stopping=true;}
         jobsChanged.notify_one();if(worker.joinable())worker.join();
@@ -856,6 +936,12 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
     p.asynchronous=asynchronousSubmission;
     try{p.worker=std::thread([&p]{p.work();});}
     catch(...){log::error("vfg","VFG worker creation failed");return false;}
+    static const bool sliceWatchDisabled=GetEnvironmentVariableW(L"VEYRA_TEST_CUDA_SLICE_GUARD",nullptr,0)>0&&[]{
+        wchar_t value[32]{};GetEnvironmentVariableW(L"VEYRA_TEST_CUDA_SLICE_GUARD",value,32);return value[0]==L'0'&&value[1]==0;}();
+    if(p.asynchronous&&!sliceWatchDisabled){
+        try{p.runWatcher=std::thread([&p]{p.watchRuns();});}
+        catch(...){log::warn("vfg","CUDA run watcher unavailable; present slice guard off");}
+    }
     log::info("vfg",std::format("SDK submission={} capacity={} (CUDA work remains serial)",p.asynchronous?"bounded worker":"graph owner",kOutputs));
     p.ready=true;initGuard.committed=true;log::info("vfg","native VFG initialized; GPU-only D3D12 buffer/fence bridge");return true;
 #else
@@ -916,6 +1002,13 @@ bool VfgBackend::enqueueGenerate(unsigned parity,unsigned sub,unsigned multiplie
     return p.enqueueOnly(parity,sub,multiplier,reset,fast,mixedFallback,token);
 #else
     (void)parity;(void)sub;(void)multiplier;(void)reset;(void)fast;(void)mixedFallback;token=0;return false;
+#endif
+}
+int64_t VfgBackend::cudaRunStartHost100ns()const{
+#ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
+    return impl_->ready&&!impl_->failed.load()?impl_->runStartHost.load(std::memory_order_acquire):0;
+#else
+    return 0;
 #endif
 }
 bool VfgBackend::waitCompletion(uint64_t token){

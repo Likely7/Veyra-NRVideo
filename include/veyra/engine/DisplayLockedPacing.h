@@ -84,6 +84,29 @@ public:
     // Allow the existing 4 ms physical monitor poll time to report a predicted miss.
     static constexpr int64_t kScanoutReviewDelay100ns=50000;
     static constexpr int64_t kMultiRefreshHoldBand100ns=5000;
+    // Forward jitter hold for multi-refresh cadences (2026-12-06, 60 fps on 120 Hz). The steady
+    // forward hold below is measured from the continuity release, which on a short period sits a
+    // whole refresh before the target: on 120 Hz it covered ~0.1 ms past the latch, so one late
+    // capture arrival (PS5 PCIe card: p99 +2.1 ms, max +4.3 ms) at a beat crossing moved the grid
+    // a refresh later and the next frames snapped back (3,1 ping-pong: 26 one-refresh frames and
+    // 25 extra 25 ms holds in 600 s). A frame of a steady N>=2 cadence whose continuity slot is
+    // reachable keeps it while its deadline is at most this far past that slot's latch (and half a
+    // refresh), so each beat crosses once. Release timing is unchanged (safeReleaseFor).
+    static constexpr int64_t kMultiRefreshForwardJitter100ns=40000;
+    // Slower-than-panel multi-refresh content (59.94 fps pairs on 60/120 Hz) must slip one refresh per
+    // beat. When a late original forces that slip early (its generated frame cannot reach the slot),
+    // the following frames sit up to a few ms before the previous slot's latch until the drift catches
+    // up; holding them there (instead of snapping back one refresh) keeps one slip per beat. Only for
+    // measured slower-than-panel drift: on equal rates the hold would never be repaid.
+    static constexpr int64_t kMultiRefreshPostSlipBand100ns=35000;
+    static constexpr int64_t kMultiRefreshSlipGraceWindow100ns=40000000; // 4.0 s
+    static constexpr int64_t kSlowerDriftMargin100ns=3000;              // +0.3 ms/s => slower than panel
+    // Measured over 4 s, not 1 s: capture jitter at the two endpoints (+-2 ms) is larger than one
+    // second of the 59.94-on-60/120 Hz beat drift (+1 ms/s).
+    static constexpr int64_t kSlowDriftMeasureSpan100ns=40000000;
+    // An established N>=2 cadence tolerates this much step jitter (in refreshes; a late original moves
+    // the next generated frame by half of it, the original after it by the other half).
+    static constexpr double kMultiRefreshCadenceJitter=0.40;
     static constexpr double kIntegerRatioTolerance=0.08,kMaxIntegerRatioTolerance=0.16;
     static constexpr double kNominalSlotJitter=0.26;
     static constexpr unsigned kAnchorFrames=3;
@@ -132,7 +155,7 @@ public:
         lastTarget_=0;lastDeadline_=0;postSlipBand_=0;lastReleaseLead_=0;
         predictedMissTarget_=0;
         anchoredCount_=0;postSlipGrace_=0;
-        driftAnchorDeadline_=0;driftRefreshes_=0;lastStepInt_=0;fasterThanPanel_=false;
+        driftAnchorDeadline_=0;driftRefreshes_=0;lastStepInt_=0;fasterThanPanel_=false;slowerThanPanel_=false;slowAnchorDeadline_=0;slowRefreshes_=0;
     }
     bool locked()const{return lastTarget_!=0;}
     bool anchored()const{return anchoredCount_>=kAnchorFrames;}
@@ -196,8 +219,10 @@ public:
             const double ratioTol=std::min(kMaxIntegerRatioTolerance,kIntegerRatioTolerance*nearestInt);
             // The transport cadence identifies steady integer slots despite short-term
             // timestamp jitter. Use the observed interval for true gaps and pulldown.
+            const double slotJitter=(nearestInt>=2.0&&lastStepInt_==int64_t(nearestInt))
+                ?kMultiRefreshCadenceJitter:kNominalSlotJitter;
             const bool steadyNominalSlot=std::abs(nominalStep-nearestInt)<ratioTol&&
-                std::abs(rawStep-nearestInt)<kNominalSlotJitter;
+                std::abs(rawStep-nearestInt)<slotJitter;
             const bool nearIntegerRatio=steadyNominalSlot||std::abs(rawStep-nearestInt)<ratioTol;
             d.nearIntegerRatio=nearIntegerRatio;
 
@@ -213,8 +238,12 @@ public:
                 const bool continuityReachable=std::max(now,continuityRelease)+expectedFlip<=continuity-latchTicks;
                 const bool canAbsorbPhaseJitter=steadyNominalSlot&&targetIndex==cadenceIndex+1.0&&
                     deadline-continuityRelease<=int64_t(std::llround(period*0.75));
+                const bool canAbsorbMultiRefreshJitter=steadyNominalSlot&&nearestInt>=2.0&&
+                    lastStepInt_==int64_t(nearestInt)&&targetIndex==cadenceIndex+1.0&&
+                    deadline-(latchOf(continuity)+allowance)<=
+                        std::min<int64_t>(kMultiRefreshForwardJitter100ns,int64_t(std::llround(period*0.5)));
                 if(target>continuity&&continuityReachable&&
-                   (canAbsorbPhaseJitter||deadline-(latchOf(continuity)+allowance)<=kHoldBand100ns)){
+                   (canAbsorbPhaseJitter||canAbsorbMultiRefreshJitter||deadline-(latchOf(continuity)+allowance)<=kHoldBand100ns)){
                     targetIndex=lastIndex+nearestInt;
                     target=continuity;
                     d.kind=Kind::Held;
@@ -240,7 +269,9 @@ public:
                     // beat-crossing ping-pong when jitter or allowance steps pull a frame 1 refresh below
                     // `continuity` within `backwardHoldMult`.
                     const int64_t backwardHoldMult=postSlipGrace_>0
-                        ?std::max(kMultiRefreshHoldBand100ns,std::min<int64_t>(postSlipBand_,int64_t(std::llround(period*0.30))))
+                        ?std::max(kMultiRefreshHoldBand100ns,slowerThanPanel_
+                            ?std::min<int64_t>(std::max(postSlipBand_,kMultiRefreshPostSlipBand100ns),int64_t(std::llround(period*0.45)))
+                            :std::min<int64_t>(postSlipBand_,int64_t(std::llround(period*0.30))))
                         :kMultiRefreshHoldBand100ns;
                     const double prevStepIndex=lastIndex+nearestInt-1.0;
                     const int64_t prevStepVblank=vblankAt(prevStepIndex);
@@ -317,9 +348,17 @@ public:
             const double rawStep=double(deadline-lastDeadline_)/grid.period;
             const double nearestInt=std::max(1.0,std::round(rawStep));
             const double ratioTol=std::min(kMaxIntegerRatioTolerance,kIntegerRatioTolerance*nearestInt);
-            if(std::abs(rawStep-nearestInt)<ratioTol){
-                lastStepInt_=int64_t(std::llround(nearestInt));
-                contentStepPeriod=grid.period*nearestInt;
+            // An established multi-refresh cadence (N>=2, e.g. 60 fps on 120 Hz) is not broken by one
+            // capture-jittered step: with the PS5 PCIe card a late original (+2..+4 ms) moves the pair
+            // midpoint by half of it, so steps of 1.8/2.2 refreshes are routine on 120 Hz. Resetting
+            // lastStepInt_ there disabled the backward continuity hold below and let the next frame snap
+            // back one refresh (1-refresh + extra 3-refresh ping-pong at beat crossings, 2026-12-06).
+            // A true gap or a cadence change still moves the step by >= kNominalSlotJitter.
+            const int64_t stepInt=std::abs(rawStep-nearestInt)<ratioTol?int64_t(std::llround(nearestInt))
+                :(lastStepInt_>=2&&std::abs(rawStep-double(lastStepInt_))<kMultiRefreshCadenceJitter?lastStepInt_:0);
+            if(stepInt>0){
+                lastStepInt_=stepInt;
+                contentStepPeriod=grid.period*double(stepInt);
                 if(driftRefreshes_==0)driftAnchorDeadline_=lastDeadline_;
                 driftRefreshes_+=lastStepInt_;
                 const double expectedSpan=double(driftRefreshes_)*grid.period;
@@ -329,9 +368,20 @@ public:
                     driftAnchorDeadline_=deadline;
                     driftRefreshes_=0;
                 }
+                if(slowRefreshes_==0)slowAnchorDeadline_=lastDeadline_;
+                slowRefreshes_+=stepInt;
+                const double slowExpected=double(slowRefreshes_)*grid.period;
+                if(slowExpected>=double(kSlowDriftMeasureSpan100ns)){
+                    const double slowActual=double(deadline-slowAnchorDeadline_);
+                    slowerThanPanel_=slowActual>slowExpected+double(kSlowerDriftMargin100ns)*slowExpected/1e7;
+                    slowAnchorDeadline_=deadline;
+                    slowRefreshes_=0;
+                }
             }else{
                 lastStepInt_=0;
                 driftRefreshes_=0;
+                slowRefreshes_=0;
+                slowerThanPanel_=false;
             }
         }
         if(late&&grid.period>0){
@@ -345,8 +395,9 @@ public:
         }
         lastDeadline_=deadline;
         lastReleaseLead_=d.target-d.release;
+        const int64_t graceWindow=(slowerThanPanel_&&lastStepInt_>=2)?kMultiRefreshSlipGraceWindow100ns:kRepeatSlipGraceWindow100ns;
         const unsigned beatGraceFrames=contentStepPeriod>0.0
-            ?std::clamp<unsigned>(unsigned(std::ceil(double(kRepeatSlipGraceWindow100ns)/contentStepPeriod)),
+            ?std::clamp<unsigned>(unsigned(std::ceil(double(graceWindow)/contentStepPeriod)),
                 kRepeatSlipGraceFrames,kRepeatSlipMaxGraceFrames)
             :kRepeatSlipGraceFrames;
         const int64_t latchOfTarget=d.target-latchTicks-kPreparedFlip100ns;
@@ -369,10 +420,11 @@ public:
 
 private:
     int64_t lastTarget_=0,lastDeadline_=0,postSlipBand_=0,driftAnchorDeadline_=0,driftRefreshes_=0,lastStepInt_=0;
+    int64_t slowAnchorDeadline_=0,slowRefreshes_=0;
     int64_t lastReleaseLead_=0;
     int64_t predictedMissTarget_=0;
     unsigned anchoredCount_=0,postSlipGrace_=0;
-    bool fasterThanPanel_=false;
+    bool fasterThanPanel_=false,slowerThanPanel_=false;
 };
 
 // Learns how far before its deadline this stream's generated frames are reliably flip-ready:

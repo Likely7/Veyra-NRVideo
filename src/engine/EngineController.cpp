@@ -31,6 +31,7 @@
 #include "veyra/engine/VfgOverloadEstimate.h"
 #include "veyra/engine/LivePairLatency.h"
 #include "veyra/engine/DisplayLockedPacing.h"
+#include "veyra/engine/CudaSliceGuard.h"
 #include "veyra/engine/LiveContentLagReserve.h"
 #include "veyra/engine/RealtimePreviewScheduling.h"
 #include "veyra/engine/CaptureHalfRate.h"
@@ -5821,6 +5822,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         double readyMs=0,waitMs=0,presentMs=0,ageMs=0;uint64_t count=0,dropped=0;
                         diagnostics::GpuSample blit;
                         unsigned prepared=0;   // P1: index+1 of the frame whose blit was tried ahead
+                        unsigned sliceHoldFor=0,sliceHolds=0; // CudaSliceGuard holds of frame index+1
                     };
                     auto step=std::make_shared<LiveStepState>();
                     watch->jobStart=step->readyStart;
@@ -5862,8 +5864,15 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // deadline gets its present blit now, once; at the deadline present() then only
                         // flips (VideoPresenter::prepareAhead lists what is excluded). Only mark
                         // prepared when prepareAhead() actually succeeds so VSync capacity waits retry.
+                        // HAGS CUDA slice guard (CudaSliceGuard.h): a graphics packet that reaches the
+                        // GPU ~2 ms into a native VFG CUDA run can wait for the whole VFG batch.
+                        static const auto sliceGuard=CudaSliceGuard::fromEnvironment();
+                        static std::atomic<uint64_t> sliceHoldCount{0},slicePrepareSkips{0};
+                        static std::atomic<int64_t> nextSliceLog{0};
                         auto prepareAhead=[&](const pipeline::BatchFrame& item,bool generated){
                             if((!isCapture&&!fileGpuHeadroom)||s.prepared==s.next+1||!item.lease)return false;
+                            // Its blit would land in the slice window: leave it to a later step or the present.
+                            if(sliceGuard.holdUntil(graph->vfgCudaRunStartHost100ns(),host100ns())>0){++slicePrepareSkips;return false;}
                             presenter->reflexFrame(watch->reflexFrame);
                             presenter->observeHdrCoverage(hdrCoverageObserved_.load());
                             if(presenter->prepareAhead(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,previewView(),item.pts100ns)){
@@ -6233,6 +6242,23 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             static const bool traceLockSlot=GetEnvironmentVariableW(L"VEYRA_TEST_DISPLAY_LOCK_TRACE",nullptr,0)!=0;
                             const bool sampleSlot=traceLockSlot&&lockDecision.has_value();
                             const bool preblitReady=sampleSlot&&presenter->preparedBlitComplete();
+                            {
+                                if(s.sliceHoldFor!=s.next+1){s.sliceHoldFor=s.next+1;s.sliceHolds=0;}
+                                const auto sliceNow=host100ns();
+                                const auto hold=sliceGuard.holdUntil(graph->vfgCudaRunStartHost100ns(),sliceNow);
+                                if(sliceNow>=nextSliceLog.load(std::memory_order_relaxed)){
+                                    nextSliceLog.store(sliceNow+100000000,std::memory_order_relaxed);
+                                    veyra::log::info("cuda-slice-guard",std::format("enabled={} windowMs={:.2f}-{:.2f} probeMs={:.2f} holds={} prepareSkips={} (session totals; host time from the VFG CUDA run start)",
+                                        sliceGuard.enabled,double(sliceGuard.lo100ns)/10000,double(sliceGuard.hi100ns)/10000,double(sliceGuard.probe100ns)/10000,
+                                        sliceHoldCount.load(),slicePrepareSkips.load()));
+                                }
+                                // A held display-locked frame must still make its refresh.
+                                if(hold>0&&s.sliceHolds<3&&(!lockDecision||hold+DisplayLockedPacing::kUnpreparedFlip100ns<=lockDecision->latest)){
+                                    ++s.sliceHolds;++sliceHoldCount;
+                                    if(privateTrace)traceCpu("CudaSliceHold",batch.batch,sliceNow,double(hold-sliceNow)/10000,&item);
+                                    return {State::Pending,hold,true};
+                                }
+                            }
                             const auto presentBeginHost=host100ns();
                             diagnostics::PresentCallTrace callTrace(presentBeginHost,item.identity.sourceFrameId,batch.batch.batchId,generated);
                             const std::optional<int64_t> lockPacingOffset100ns=lockDecision

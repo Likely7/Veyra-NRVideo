@@ -938,6 +938,9 @@ public:
     bool rifeActive() const;
     bool amdVfgEnabled() const { return desc_.enableFg && !desc_.noFeatures && !desc_.stillImage && desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg; }
     bool amdVfgActive() const;
+    // Native CUDA VFG: host time its current CUDA run segment could start, 0 when idle
+    // (VfgBackend::cudaRunStartHost100ns; HAGS slice guard, 2026-12-06).
+    int64_t vfgCudaRunStartHost100ns() const;
     bool vfgShouldUseDml() const;
     const char* fsrProviderVersion() const;
     const char* fsrSrProviderVersion() const;

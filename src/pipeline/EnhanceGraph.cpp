@@ -2401,6 +2401,7 @@ bool EnhanceGraph::initVfg()
 }
 
 bool EnhanceGraph::amdVfgActive() const { return amdVfgBackend_&&amdVfgBackend_->created(); }
+int64_t EnhanceGraph::vfgCudaRunStartHost100ns() const { return vfgBackend_?vfgBackend_->cudaRunStartHost100ns():0; }
 bool EnhanceGraph::initAmdVfg()
 {
     if(!fgEnabled_||!amdVfgEnabled())return true;

@@ -27,6 +27,7 @@
 #include <limits>
 #include <random>
 #include <cstdio>
+#include <cstdlib>
 int main(){
     using veyra::engine::livePairHoldMs;
     int failed=0;
@@ -1537,6 +1538,130 @@ int main(){
                 }
                 check(behinds == 0 && drops == 0 && repeats >= 1 && repeats <= 2,
                       "DisplayLockedPacing: 59.94@60 Hz beat crossing with phase jitter & unprepared flip has 0 Behind drops and no double crossing");
+            }
+            // 2026-12-06 (claude/vfg-smooth-20261206): 59.94 Hz 60->30 + 2X on a ~120 Hz panel with the
+            // capture-arrival jitter measured on the PS5 PCIe card (deadline residuals p5..p95 -0.8..+1.1 ms,
+            // p99 +2.1, max +4.3 ms; the model's tail is ~2.5x heavier). The old forward hold at 120 Hz
+            // covered ~0.1 ms past the latch and one jittered step cleared the cadence, so a late original
+            // near the beat crossing moved the grid a refresh later and the next frames snapped back:
+            // 26 one-refresh frames and 25 extra 25 ms holds in a 600 s field run.
+            {
+                struct BeatStats { int singles = 0, triples = 0, other = 0, drops = 0, held = 0; double mean = 0, p50 = 0, p95 = 0, drift = 0; };
+                const auto runBeat = [](double panelHz, uint32_t seed, int64_t phase100ns) {
+                    BeatStats st;
+                    const double p120 = 1e7 / panelHz;
+                    const DisplayLockedPacing::Grid g120{0, p120, 9950.0};
+                    const double step = 1e7 / 59.938;   // one output frame of a 29.97 Hz pair rate at 2X
+                    uint32_t rng = seed;
+                    const auto next01 = [&] { rng = rng * 1664525u + 1013904223u; return double(rng >> 8) / double(1u << 24); };
+                    std::vector<int64_t> realJitter(4002);
+                    for (auto& j : realJitter) {
+                        const double u = next01();
+                        j = u < 0.98 ? int64_t(std::llround((-0.9 + 2.0 * next01()) * 10000.0))
+                                     : int64_t(std::llround((1.5 + 2.8 * next01()) * 10000.0));
+                    }
+                    DisplayLockedPacing lock;
+                    int64_t lastPresent = 0, lastTarget = 0;
+                    std::vector<double> latencyMs;
+                    const int frames = 2 * 3600;
+                    const bool dbg = std::getenv("VEYRA_TEST_BEAT_DUMP") != nullptr;
+                    struct DbgRec { int i; bool gen; int64_t jit, dl, rel, tgt; int kind; };
+                    DbgRec ring[6]{}; int ringN = 0;
+                    for (int i = 0; i < frames; ++i) {
+                        const bool generated = (i % 2 == 1);
+                        const int pair = i / 2;
+                        const int64_t jitter = generated ? (realJitter[pair] + realJitter[pair + 1]) / 2 : realJitter[pair];
+                        const int64_t dl = phase100ns + int64_t(std::llround(i * step)) + jitter;
+                        const int64_t nextDl = phase100ns + int64_t(std::llround((i + 1) * step)) +
+                            (generated ? realJitter[pair + 1] : (realJitter[pair] + realJitter[pair + 1]) / 2);
+                        // A generated frame can only start after its pair's second original arrives, so its
+                        // readiness follows that arrival while its deadline is the pair midpoint (~0.6 ms slack
+                        // at the learned phase). Originals are ready ~40 ms early. Field config (HDR+NR+VFG
+                        // High 2X at 120 Hz) passes the 3 ms graph-overlap reserve.
+                        const int64_t readyAt = generated ? dl - 6000 + (realJitter[pair + 1] - realJitter[pair]) / 2
+                                                          : dl - 400000;
+                        const int64_t reserve = DisplayLockedPacing::kGraphOverlapReserve100ns;
+                        int64_t now = std::max(lastPresent, readyAt);
+                        auto d = lock.decide(g120, dl, now, generated, DisplayLockedPacing::kPreparedFlip100ns, 0,
+                                             generated ? nextDl : 0, 2.0, reserve);
+                        if (!d.drop && now < d.release) {
+                            now = d.release;
+                            d = lock.decide(g120, dl, now, generated, DisplayLockedPacing::kPreparedFlip100ns, 0,
+                                            generated ? nextDl : 0, 2.0, reserve);
+                        }
+                        if (d.drop) { if (i > 40) ++st.drops; continue; }
+                        const int64_t presentAt = std::max(now, d.release);
+                        const int64_t flipDone = presentAt + DisplayLockedPacing::kPreparedFlip100ns;
+                        lock.presented(d, dl, flipDone, g120);
+                        // What the panel shows: a flip that lands after the target's latch scans out on a
+                        // later refresh (same rule as presented()).
+                        int64_t shown = d.target;
+                        if (flipDone > d.target - int64_t(std::llround(g120.latch)))
+                            shown = std::max(d.target + int64_t(std::llround(p120)),
+                                             int64_t(std::llround(std::ceil((double(flipDone) + g120.latch) / p120) * p120)));
+                        ring[ringN % 6] = {i, generated, jitter, dl, d.release, shown, int(d.kind)}; ++ringN;
+                        if (lastTarget && i > 40) {
+                            const auto refreshes = std::llround(double(shown - lastTarget) / p120);
+                            if (refreshes == 1) {
+                                ++st.singles;
+                                if (dbg) {
+                                    for (int k = std::max(0, ringN - 6); k < ringN; ++k) {
+                                        const auto& r = ring[k % 6];
+                                        std::printf("  i=%d gen=%d jit=%.2fms dlIdx=%.3f tgtIdx=%.1f kind=%d\n", r.i, int(r.gen), r.jit / 1e4,
+                                                    (double(r.dl) + 9950.0 + DisplayLockedPacing::kPreparedFlip100ns) / p120,
+                                                    double(r.tgt) / p120, r.kind);
+                                    }
+                                    std::printf("  ---\n");
+                                }
+                            } else if (refreshes == 3) ++st.triples;
+                            else if (refreshes != 2) ++st.other;
+                        }
+                        if (i > 40) {
+                            latencyMs.push_back(double(shown - dl) / 1e4);
+                            if (d.kind == DisplayLockedPacing::Kind::Held) ++st.held;
+                        }
+                        lastTarget = shown;
+                        lastPresent = presentAt;
+                    }
+                    std::sort(latencyMs.begin(), latencyMs.end());
+                    double sum = 0.0;
+                    for (const double v : latencyMs) sum += v;
+                    st.mean = sum / double(latencyMs.size());
+                    st.p50 = latencyMs[latencyMs.size() / 2];
+                    st.p95 = latencyMs[latencyMs.size() * 95 / 100];
+                    // 3600 pairs drift (step*2 - 4*period) * 3600 = ~127 ms = ~15 refreshes -> ~15 beat holds.
+                    st.drift = (2.0 * step - 4.0 * p120) * 3600.0 / p120;
+                    return st;
+                };
+                for (const uint32_t seed : {0x9e3779b9u, 0x2545f491u, 0x6a09e667u}) {
+                    const auto st = runBeat(119.995, seed, 2000000);
+                    std::printf("120 Hz jitter beat seed=%08x: singles=%d triples=%d other=%d drops=%d held=%d beatCrossings=%.1f "
+                                "latency mean=%.3f p50=%.3f p95=%.3f ms\n", seed, st.singles, st.triples, st.other, st.drops,
+                                st.held, st.drift, st.mean, st.p50, st.p95);
+                    // Old code on these seeds: 16/19/11 one-refresh frames and 30/33/25 triples against ~14.3
+                    // beats, mean target-deadline 5.94/5.95/5.87 ms. The few left are forced: a generated frame
+                    // whose original arrived >3 ms late cannot reach its slot ~3 ms before the crossing, and a
+                    // later -0.9 ms frame exceeds the bounded post-slip hold. Latency budget: old mean + 1.0 ms.
+                    check(st.singles <= 2 && st.drops == 0 && st.other == 0 && st.triples <= int(std::ceil(st.drift)) + 3 &&
+                              st.mean <= 6.9,
+                          "DisplayLockedPacing: 59.94@120 Hz with measured capture jitter crosses each beat ~once (no 1-refresh ping-pong)");
+                }
+                // Equal rate (59.94 fps pairs on 119.88 Hz): no beat to repay a hold, so nothing may stick a
+                // refresh late; report only, the old behaviour is the reference.
+                {
+                    int singles = 0, triples = 0, other = 0, drops = 0;
+                    double meanSum = 0.0, worstMean = 0.0;
+                    for (int eighth = 0; eighth < 8; ++eighth) {
+                        const auto st = runBeat(119.876, 0x9e3779b9u, 2000000 + int64_t(std::llround(eighth * (1e7 / 119.876) / 8.0)));
+                        singles += st.singles; triples += st.triples; other += st.other; drops += st.drops;
+                        meanSum += st.mean; worstMean = std::max(worstMean, st.mean);
+                    }
+                    std::printf("119.88 Hz jitter equal-rate 8 phases: singles=%d triples=%d other=%d drops=%d latency mean=%.3f worstPhaseMean=%.3f ms\n",
+                                singles, triples, other, drops, meanSum / 8.0, worstMean);
+                    // Old code: 217 singles over the 8 phases, mean 5.85 ms, worst phase 9.13 ms. No regression.
+                    check(singles <= 217 && other == 0 && drops == 0 && meanSum / 8.0 <= 6.85 && worstMean <= 9.2,
+                          "DisplayLockedPacing: 59.94@119.88 Hz equal rate is no worse than before (no stuck late hold)");
+                }
             }
             // Case 2: Soft-late presented() bumps lastTarget_ +1 refresh; next steady frame 0.8 ms
             // before latchOf(lastVblank) is Held (not Behind/dropped), while shortPair & >1-refresh still drop.
