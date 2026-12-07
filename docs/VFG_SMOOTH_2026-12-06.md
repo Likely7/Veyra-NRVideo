@@ -84,7 +84,20 @@
   - `ctest -R veyra_live_timing` 1/1 PASS；`veyra_effect_chain_tests` 全过；`veyra_vfg_settings_tests` 711/0；`veyra_ui_i18n_tests` 0 失败；`veyra_record_multipass_pref_tests` 68/0（含真实 `QmlPlayerBridge` 开关联动、预设切换、持久化与启动对齐测试）；`veyra_qml_quick_tests` 385/0/2；`scripts/i18n/extract.py --check` 0 缺译。
   - RTX 5070 32 s 4K60 50 ms 掉帧片段虚拟 60 Hz 复测（`VEYRA_TEST_PACING_FG_SMOOTH=1` 自动绑定 `content=5`，`NR1440=0`）：7/7 **PASS**，`promoted3x=30/30, fallback2x=0`，0 丢帧、0 多连帧、真实上屏 1% Low **60.0 fps**。
 
-## 4. 剩余未实测边界
+## 4. 内置字幕时间轴对齐修复（2026-12-07）
+
+针对用户反馈的“播放视频内置字幕对不齐时间轴”完成全链路排查、实机复现与修复（遗留自早期 `79c1fa26`/`850c90aa`，非本次补帧改动引入）：
+
+- **容器 `start_time` 基准统一**（`src/engine/Subtitles.cpp`、`src/sink/WasapiAudioSink.cpp`、`include/veyra/media/NetworkInput.h`）：
+  - `loadDemuxedSubtitleTracks` 对内封多流容器（要求同时具备音/视频主轨且 `input->start_time > 0`）统一减去 `containerStartSec`，覆盖位图 PGS/DVD/DVB（含 PGS `BlockDuration`）、嵌入式 ASS（含 `libass` `events.startMs`）与文本字幕；独立外挂字幕文件（`.sup`/`.idx`/`.mpl` 等无主媒体轨）保持不减，避免首句被错移到 `0 s`。
+  - 补齐 `packet->pts == AV_NOPTS_VALUE` 时回退 `packet->dts`、文本/ASS `UINT32_MAX` 时长与零时长 ASS 兜底。
+  - 将 `WasapiAudioSink` 与 `seekMediaInput` 对负 `start_time`（AAC/Opus priming、MP4 edit list）的判断统一为 `startTimeUs > 0`，与 `MediaFileSource::framePts()` 一致，消除音画字幕相位差。
+- **字幕偏移 `offsetMs` 正负号与自动对齐修复**（`src/ui/bridge/Subtitles.cpp`、`src/engine/Subtitles.cpp`）：
+  - `tickSubtitles()` 查询时间修正为 `s.position - double(track.offsetMs) / 1000.0`，与界面“正值 = 字幕推后”及 `alignSubtitleToAudio()` 契约一致。
+  - `alignSubtitleToAudio()` 按音频首帧相对容器 `start_time` 的真实 PTS 对齐包络原点，并直接对原始未偏移 cue 相关性求解总偏移，多次点击幂等不漂移。
+- **验证**：`veyra_subtitle_text_tests --timeline` 13/13 PASS（`+5 s` 容器内封 SRT/ASS + `libass` 事件 + 外挂/纯字幕轨 10 s 保留 + `+5 s` 容器自动对齐 `offsetMs=980 ms, score=0.991` 幂等）；`veyra_subtitle_overlay_tests`、`veyra_audio_timeline_tests`（含 `--startup-seek`）、`veyra_record_multipass_pref_tests` 68/0、`ctest -R veyra_live_timing` 均通过；`veyra_qml_ui.exe` 实机播放 `+5 s` 偏移内封 SRT/ASS MKV 在 `+0.53 s` / `+4.03 s` 准时弹出字幕（修复前恒定滞后 `+5.0 s`）。
+
+## 5. 剩余未实测边界
 
 1. **PS5 动态游戏掉帧段实卡长跑**：本轮 15 组实卡录测期间 PS5 输出稳定 30 fps 画面（0 次游戏自身 50 ms 掉帧，故 `fgSmooth=true` 实卡组 `promoted3x=0`）；50 ms 掉帧的 3× 动态升档已在 RTX 5070 真实 GPU 无损 4K60 掉帧片上以虚拟 60/119.995 Hz 实测通过（`promoted3x=30/30, fallback2x=0`，1% Low 30→60 fps）。
 2. **驱动内核层 ETW 与其他硬件**：未录管理员 UAC DxgKrnl ETW 队列包，未在 AMD/Intel 独显、HDR10 实卡、4× 补帧或 1080p/1440p 采集流上实测长跑。

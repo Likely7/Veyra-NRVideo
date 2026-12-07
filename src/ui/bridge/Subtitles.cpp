@@ -134,10 +134,11 @@ void QmlPlayerBridge::tickSubtitles() {
     }
     if (i.subAlignReady.exchange(false) && i.subAlignGeneration == i.subGeneration &&
         i.subAlignTrack >= 0 && size_t(i.subAlignTrack) < i.subTracks.size()) {
-        i.subTracks[size_t(i.subAlignTrack)].offsetMs = i.subAlignOffset.load();
+        const int alignedOffset = std::clamp(i.subAlignOffset.load(), -30000, 30000);
+        i.subTracks[size_t(i.subAlignTrack)].offsetMs = alignedOffset;
         std::lock_guard lock(i.subAlignMutex);
         i.subStatus = tr("自动对齐：%1（Z/X 可微调）").arg(uiText(i.subAlignDetail));
-        veyra::log::info("subtitle", std::format("auto align applied offsetMs={}", i.subAlignOffset.load()));
+        veyra::log::info("subtitle", std::format("auto align applied offsetMs={}", alignedOffset));
         changed = true;
     }
     if (i.subAligning.load() != (i.subStatus.startsWith(tr("正在自动对齐")))) changed = true;
@@ -193,7 +194,9 @@ void QmlPlayerBridge::tickSubtitles() {
             if (index < 0 || size_t(index) >= i.subTracks.size()) return;
             const auto& track = i.subTracks[size_t(index)];
             if (!track.usable()) return;
-            const double at = s.position + double(track.offsetMs) / 1000.0;
+            // Positive offsetMs delays subtitles (cue shown at cue.begin + offsetMs/1000),
+            // so query the unshifted cue timeline at position - offsetMs/1000.
+            const double at = s.position - double(track.offsetMs) / 1000.0;
 #ifdef VEYRA_HAS_LIBASS
             if (track.ass) {
                 // ASS/SSA: libass draws the whole script (effects, karaoke,

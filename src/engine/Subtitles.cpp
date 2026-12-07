@@ -560,7 +560,7 @@ struct ScanAvio {
 
 static std::vector<SubtitleTrack> loadDemuxedSubtitleTracks(const std::wstring& path,std::stop_token stop,
     const std::function<void(const std::vector<SubtitleTrack>&)>& metadata,const AVInputFormat* format=nullptr,
-    const std::atomic<bool>* serverGate=nullptr){
+    const std::atomic<bool>* serverGate=nullptr,bool normalizeContainerStartTime=false){
     std::vector<SubtitleTrack> tracks;
     if(stop.stop_requested())return tracks;
     const auto started=std::chrono::steady_clock::now();
@@ -613,8 +613,21 @@ static std::vector<SubtitleTrack> loadDemuxedSubtitleTracks(const std::wstring& 
         log::info("subtitle","HTTP Matroska has no finite duration; independent subtitle scan skipped");
         return tracks;
     }
-    log::info("subtitle",std::format("scan file={} demuxer={} zlib={}",sourceLabel,
-        input->iformat?input->iformat->name:"",std::strstr(avformat_configuration(),"--enable-zlib")!=nullptr));
+    // MediaFileSource and AudioPipeline normalize positive container start_time
+    // to 0-based playback time. Embedded tracks in containers with video/audio
+    // must subtract the same origin; standalone subtitle files (.sup/.idx/...)
+    // have no primary media streams so FFmpeg puts the first cue PTS in
+    // input->start_time and must NOT shift it.
+    bool hasPrimaryMediaStream=false;
+    for(unsigned i=0;i<input->nb_streams;++i){
+        const auto type=input->streams[i]->codecpar->codec_type;
+        if(type==AVMEDIA_TYPE_VIDEO||type==AVMEDIA_TYPE_AUDIO){hasPrimaryMediaStream=true;break;}
+    }
+    const double containerStartSec=(normalizeContainerStartTime&&hasPrimaryMediaStream&&
+        input->start_time!=AV_NOPTS_VALUE&&input->start_time>0)
+        ?double(input->start_time)/AV_TIME_BASE:0.0;
+    log::info("subtitle",std::format("scan file={} demuxer={} startSec={:.3f} zlib={}",sourceLabel,
+        input->iformat?input->iformat->name:"",containerStartSec,std::strstr(avformat_configuration(),"--enable-zlib")!=nullptr));
     struct DecoderCleanup {void operator()(AVCodecContext* context)const{avcodec_free_context(&context);}};
     std::vector<std::unique_ptr<AVCodecContext,DecoderCleanup>> decoders;
     std::vector<int> streamToTrack(input->nb_streams,-1);
@@ -731,8 +744,10 @@ static std::vector<SubtitleTrack> loadDemuxedSubtitleTracks(const std::wstring& 
             }
             if(decodeResult<0||!got){avsubtitle_free(&subtitle);av_packet_unref(packet);continue;}
             ++stat.displays;
-            const double packetSeconds=(subtitle.pts!=AV_NOPTS_VALUE?double(subtitle.pts)/AV_TIME_BASE:
-                packet->pts==AV_NOPTS_VALUE?0:double(packet->pts)*timeBase);
+            const int64_t rawPacketPts=packet->pts!=AV_NOPTS_VALUE?packet->pts:packet->dts;
+            const double rawPacketSeconds=(subtitle.pts!=AV_NOPTS_VALUE?double(subtitle.pts)/AV_TIME_BASE:
+                rawPacketPts==AV_NOPTS_VALUE?0.0:double(rawPacketPts)*timeBase);
+            const double packetSeconds=rawPacketSeconds-containerStartSec;
             const auto* descriptor=avcodec_descriptor_get(context->codec_id);
             const bool bitmapCodec=descriptor&&(descriptor->props&AV_CODEC_PROP_BITMAP_SUB);
             if(bitmapCodec){
@@ -774,8 +789,8 @@ static std::vector<SubtitleTrack> loadDemuxedSubtitleTracks(const std::wstring& 
                         packetSeconds+double(subtitle.end_display_time)/1000.0:std::numeric_limits<double>::infinity();
                     // Matroska BlockDuration is authoritative even when PGS has
                     // no later clear set (the decoder itself has no end time).
-                    if(context->codec_id==AV_CODEC_ID_HDMV_PGS_SUBTITLE&&packet->duration>0&&packet->pts!=AV_NOPTS_VALUE){
-                        const double end=(double(packet->pts)+double(packet->duration))*timeBase;
+                    if(context->codec_id==AV_CODEC_ID_HDMV_PGS_SUBTITLE&&packet->duration>0&&rawPacketPts!=AV_NOPTS_VALUE){
+                        const double end=(double(rawPacketPts)+double(packet->duration))*timeBase-containerStartSec;
                         if(end>begin)cue.end=std::min(cue.end,end);
                     }
                     cue.bitmap=std::move(frame);
@@ -789,12 +804,16 @@ static std::vector<SubtitleTrack> loadDemuxedSubtitleTracks(const std::wstring& 
                 if(!entry)continue;
                 std::wstring text;
                 int alignOverride=0;double posX=-1,posY=-1;
-                if(assWork[index]&&entry->ass&&*entry->ass&&subtitle.end_display_time>subtitle.start_display_time){
+                const bool hasDisplayDuration=subtitle.end_display_time>subtitle.start_display_time&&
+                    subtitle.end_display_time!=UINT32_MAX;
+                if(assWork[index]&&entry->ass&&*entry->ass){
+                    const int64_t durationMs=hasDisplayDuration
+                        ?int64_t(subtitle.end_display_time-subtitle.start_display_time):3000;
                     const size_t bytes=std::strlen(entry->ass);
                     if(bytes<=maxCacheBytes-cacheBytes){
                         cacheBytes+=bytes;
                         assWork[index]->events.push_back({int64_t(std::llround(packetSeconds*1000.0))+int64_t(subtitle.start_display_time),
-                            int64_t(subtitle.end_display_time-subtitle.start_display_time),std::string(entry->ass,bytes)});
+                            durationMs,std::string(entry->ass,bytes)});
                     }
                 }
                 const std::wstring raw=entry->ass&&*entry->ass?wide(entry->ass):(entry->text&&*entry->text?wide(entry->text):std::wstring{});
@@ -802,7 +821,7 @@ static std::vector<SubtitleTrack> loadDemuxedSubtitleTracks(const std::wstring& 
                 if(text.empty())continue;
                 SubtitleCue cue;
                 cue.begin=packetSeconds+double(subtitle.start_display_time)/1000.0;
-                cue.end=subtitle.end_display_time>subtitle.start_display_time?packetSeconds+double(subtitle.end_display_time)/1000.0:cue.begin+3.0;
+                cue.end=hasDisplayDuration?packetSeconds+double(subtitle.end_display_time)/1000.0:cue.begin+3.0;
                 cue.text=std::move(text);
                 cue.alignOverride=alignOverride;cue.posX=posX;cue.posY=posY;
                 const size_t bytes=sizeof(SubtitleCue)+sizeof(double)+cue.text.size()*sizeof(wchar_t);
@@ -841,7 +860,7 @@ static std::vector<SubtitleTrack> loadDemuxedSubtitleTracks(const std::wstring& 
 
 std::vector<SubtitleTrack> loadEmbeddedSubtitleTracks(const std::wstring& path,std::stop_token stop,
     const std::function<void(const std::vector<SubtitleTrack>&)>& metadata,const std::atomic<bool>* serverGate){
-    return loadDemuxedSubtitleTracks(path,stop,metadata,nullptr,serverGate);
+    return loadDemuxedSubtitleTracks(path,stop,metadata,nullptr,serverGate,true);
 }
 
 bool subtitleServerFile(const std::wstring& path){return serverFilePath(path);}
@@ -1082,6 +1101,11 @@ SubtitleAlignResult alignSubtitleToAudio(const std::wstring& mediaPath,const Sub
     std::vector<float> envelope;
     std::vector<float> converted;
     std::vector<float> carry;
+    const double containerStartSec=(input->start_time!=AV_NOPTS_VALUE&&input->start_time>0)
+        ?double(input->start_time)/AV_TIME_BASE:0.0;
+    const double audioTimeBase=av_q2d(stream->time_base);
+    bool haveOrigin=false;
+    double envelopeOriginSec=0.0;
     AVPacket* packet=av_packet_alloc();
     AVFrame* frame=av_frame_alloc();
     const double limitSeconds=1800.0;
@@ -1094,6 +1118,13 @@ SubtitleAlignResult alignSubtitleToAudio(const std::wstring& mediaPath,const Sub
                &&!configure(frame->ch_layout,frame->format,frame->sample_rate)){
                 log::warn("subtitle",std::format("auto align: resampler rebuild failed channels={} rate={}; using the audio before it",frame->ch_layout.nb_channels,frame->sample_rate));
                 break;
+            }
+            if(!haveOrigin){
+                const int64_t ts=frame->best_effort_timestamp!=AV_NOPTS_VALUE?frame->best_effort_timestamp:frame->pts;
+                if(ts!=AV_NOPTS_VALUE){
+                    envelopeOriginSec=double(ts)*audioTimeBase-containerStartSec;
+                    haveOrigin=true;
+                }
             }
             const int maxOut=int(swr_get_out_samples(resampler,frame->nb_samples));
             if(maxOut<=0)continue;
@@ -1130,9 +1161,11 @@ SubtitleAlignResult alignSubtitleToAudio(const std::wstring& mediaPath,const Sub
     for(size_t i=0;i<envelope.size();++i)audioActive[i]=envelope[i]>threshold?1:0;
     const double mediaSeconds=double(envelope.size())*kStepSeconds;
     std::vector<uint8_t> subtitleActive(envelope.size());
+    // Correlate raw unshifted cue timestamps against the audio envelope so the
+    // returned offsetMs is always the total shift to assign to track.offsetMs.
     for(const auto& cue:track.cues){
-        const double begin=cue.begin+double(track.offsetMs)/1000.0;
-        const double end=cue.end+double(track.offsetMs)/1000.0;
+        const double begin=cue.begin-envelopeOriginSec;
+        const double end=cue.end-envelopeOriginSec;
         if(end<=0||begin>=mediaSeconds)continue;
         const size_t first=size_t(std::max(0.0,begin)/kStepSeconds);
         const size_t last=std::min<size_t>(subtitleActive.size(),size_t(std::max(0.0,end)/kStepSeconds)+1);
