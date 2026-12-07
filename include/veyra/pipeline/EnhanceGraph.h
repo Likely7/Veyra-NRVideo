@@ -1173,6 +1173,8 @@ private:
     UINT dlaaFlowSet(UINT index)const{return secondSrFlowSet()+1+index;}
     ComPtr<ID3D12Resource> videoHdrInput_,videoHdrOutput_;
     ComPtr<ID3D12Resource> residualRgba_,nrFlow_,baseFlow_;
+    bool hasBaseFlow_=false;
+    bool hasGraphState_=false;
     ComPtr<ID3D12Resource> preSrProtectionRgba_;
     ComPtr<ID3D12Resource> interNrProtectionRgba_;
     // NR layers. One entry means the single-layer product path; the probe in

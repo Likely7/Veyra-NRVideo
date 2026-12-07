@@ -579,7 +579,7 @@ bool EnhanceGraph::createAntiAlias(uint32_t parameter,uint32_t width,uint32_t he
             // NR reuse may replace nrFlow_ with motion spanning two source frames.
             // DLAA always consumes motion from this frame to its immediate predecessor.
             const bool sharedMotion=(width==nvofW_&&height==nvofH_)||
-                (baseFlow_&&width==workW_&&height==workH_);
+                (hasBaseFlow_&&width==workW_&&height==workH_);
             if(!sharedMotion)d.adaptedMotion=makeTexture(context_.device(),width,height,DXGI_FORMAT_R16G16_FLOAT,true);
             created=d.zeroMotion&&d.depth&&(sharedMotion||d.adaptedMotion)&&
                 (!desc_.hdrWorking()||createSignedHdrRestore(d.hdr,width,height));
@@ -655,7 +655,7 @@ bool EnhanceGraph::dispatchDlaa(ID3D12GraphicsCommandList* list,const SlotPass& 
     ID3D12Resource* motion=nullptr;const char* field="none";
     if(frameFlowValid_){
         if(flowTex_&&d.width==nvofW_&&d.height==nvofH_){motion=flowTex_.Get();field="optical flow";}
-        else if(baseFlow_&&d.width==workW_&&d.height==workH_){motion=baseFlow_.Get();field="work-size flow";}
+        else if(hasBaseFlow_&&d.width==workW_&&d.height==workH_){motion=baseFlow_.Get();field="work-size flow";}
         else if(d.adaptedMotion){motion=d.adaptedMotion.Get();field="DLAA-size flow";}
     }
     const bool motionValid=motion!=nullptr;
@@ -862,7 +862,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     desc_ = desc;
     desc_.videoSrQuality=engine::currentVideoSrQuality(desc.videoSrQuality);
     desc_.dualSrQuality=engine::currentVideoSrQuality(desc.dualSrQuality);
-    lastSourceColor_={};tracker_={};prevValid_=false;fgHistorySkipped_=false;fgMotionFallbackToZero_=false;cadence_.reset();scene_.reset();sceneLastSourceId_=0;previousLuma_.clear();
+    lastSourceColor_={};tracker_={};prevValid_=false;fgHistorySkipped_=false;fgMotionFallbackToZero_=false;hasBaseFlow_=false;cadence_.reset();scene_.reset();sceneLastSourceId_=0;previousLuma_.clear();
     if(!engine::validVideoSrQuality(desc.videoSrQuality)){veyra::log::error("graph",std::format("invalid video SR quality value={}",desc.videoSrQuality));return false;}
     srcW_ = desc.sourceWidth;
     srcH_ = desc.sourceHeight;
@@ -1180,6 +1180,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     const size_t dSize = dPitch_ * workH_;
     nv12Buf_.resize(lumaSize_ + chromaSize_);
 
+    hasGraphState_=true;
     if(!gpuTimer_.initialize(context_.device(),ring_->queue()))veyra::log::warn("gpu-timestamp","GPU timing unavailable");
     if (!initHudProtect()) return false;
     if (!initHudLock()) return false;
@@ -1692,6 +1693,7 @@ bool EnhanceGraph::createFgMotionResources()
         (srEnabled_&&desc_.srUsesFlow()&&desc_.finalSrQuality()==0);
     baseFlow_=makeTexture(context_.device(),needBaseFlow?workW_:1u,needBaseFlow?workH_:1u,DXGI_FORMAT_R16G16_FLOAT,true);
     if(!baseFlow_)return false;
+    hasBaseFlow_=needBaseFlow;
     if(flowRefine_){
         fgFlowRefined_=makeTexture(context_.device(),nvofW_,nvofH_,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
         fgFlowFilled_=makeTexture(context_.device(),nvofW_,nvofH_,DXGI_FORMAT_R16G16_FLOAT,true);
@@ -3478,7 +3480,7 @@ bool EnhanceGraph::createViews()
         if(subtitleHold_)subtitleHold_->createViews(context_.device(),stager_,real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u,detection);
         if(hudLock_)hudLock_->createViews(context_.device(),stager_,real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u,desc_.hudAllEffects?detection:real);
         if(hudProtect_)hudProtect_->createViews(context_.device(),stager_,real,generated.data(),
-            effectiveFgUsesFlow()?(amdPlaneMotionActive()?amdPyr_->motion():flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nullptr,
+            effectiveFgUsesFlow()?(amdPlaneMotionActive()?amdPyr_->motion():flowRefine_?fgBaseFlow_.Get():hasBaseFlow_?baseFlow_.Get():nullptr):nullptr,
             desc_.hudAllEffects?detection:real);
     }
     if(borderGuard_){
@@ -5405,10 +5407,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             list->Dispatch((w+15)/16,(h+15)/16,1);tracker_.transition(list,output,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         };
         const bool needNrFlow=nrEnabled_&&(desc_.nrUsesFlow()||nrReusePass_!=nullptr);
-        const bool needBaseFlow=(!flowRefine_&&!amdPlaneMotionActive()&&effectiveFgUsesFlow()&&(presentSinkFg()||fgEnabled_||hudProtect_!=nullptr))||
-            (srEnabled_&&desc_.srUsesFlow()&&desc_.finalSrQuality()==0);
         if(needNrFlow)adapt(nrFlow_.Get(),nrW_,nrH_,1);
-        if(needBaseFlow)adapt(baseFlow_.Get(),workW_,workH_,2);
+        if(hasBaseFlow_)adapt(baseFlow_.Get(),workW_,workH_,2);
         // First DLSS uses first-result pixels. Each FSR pass uses its input pixels.
         if(firstSrFlow_){
             const auto extent=firstSrMotionExtent();
@@ -5587,7 +5587,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(engine::rtxVideoSr(desc_.dualSrQuality)){if(!finalVideoSr())return false;}
         else{
             if(desc_.dualSrQuality==0&&srBackend_&&srBackend_->created()){
-                if(!dlss(*srBackend_,srPrescaled_.Get(),validMotion?baseFlow_.Get():zero,workRgba_.Get()))return false;
+                if(!dlss(*srBackend_,srPrescaled_.Get(),validMotion&&hasBaseFlow_?baseFlow_.Get():zero,workRgba_.Get()))return false;
             }else if(desc_.dualSrQuality==engine::kVideoSrFsr&&fsrSrBackend_&&fsrSrBackend_->created()){
                 if(!fsr(*fsrSrBackend_,srPrescaled_.Get(),validMotion?secondSrFlow_.Get():zero,workRgba_.Get(),srInW_,srInH_,workW_,workH_))return false;
             }else if(xessSrBackend_){
@@ -5687,7 +5687,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(list,ed.color,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         ed.output = target;
         ed.depth = nrZeroDepth_.Get();
-        ed.motionVectors = haveFlow&&desc_.srUsesFlow()?baseFlow_.Get():nrZeroMotion_.Get();
+        ed.motionVectors = haveFlow&&desc_.srUsesFlow()&&hasBaseFlow_?baseFlow_.Get():nrZeroMotion_.Get();
         if(desc_.srMotionProbe)ed.motionVectors=desc_.srMotionProbe;
         ed.reset = reset;
         if (!srBackend_->evaluate(list, ngxParams_, ed, st)) {
@@ -6196,7 +6196,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.flushBarriers(list);
     }
     auto* fgMotion=desc_.fgMotionProbe?desc_.fgMotionProbe:
-        haveFlow&&effectiveFgUsesFlow()?(amdPlaneMotionActive()?amdPyr_->motion():flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nrZeroMotion_.Get();
+        haveFlow&&effectiveFgUsesFlow()?(amdPlaneMotionActive()?amdPyr_->motion():flowRefine_?fgBaseFlow_.Get():hasBaseFlow_?baseFlow_.Get():nrZeroMotion_.Get()):nrZeroMotion_.Get();
     if(hudProtect_){
         const bool useFgFlow=haveFlow&&effectiveFgUsesFlow()&&!desc_.fgMotionProbe;
         hudProtect_->prepare(list,tracker_,gpuTimer_,parity,reset||!prevValid_,useFgFlow,ring_->fence());
@@ -7184,24 +7184,46 @@ void EnhanceGraph::shutdown()
 {
     pausedNrCacheValid_=pausedNrResidualOnly_=false;pausedNrFrame_=nullptr;
     lastAppliedSettings_.reset();pausedNrSettings_.reset();
-    if (!initialized_ && !coreHost_ && !nrAdapter_ && !nvof_ && !srcRgba_) return;
-    for(unsigned i=0;i<2;++i)if(presentationFences_[i]){
-        const HRESULT hr=ring_->queue()->Wait(presentationFences_[i].Get(),presentationValues_[i]);
-        if(FAILED(hr))veyra::log::error("graph",std::format("presentation teardown wait hr=0x{:X}",unsigned(hr)));
+    if (!hasGraphState_ && !initialized_ && !coreHost_ && !nrAdapter_ && !nvof_) return;
+    bool queueDrained = true;
+    bool deviceAlive = false;
+    uint32_t removedReason = 0;
+    if (ring_ && ring_->initialized()) {
+        for(unsigned i=0;i<2;++i)if(presentationFences_[i]){
+            const HRESULT hr=ring_->queue()->Wait(presentationFences_[i].Get(),presentationValues_[i]);
+            if(FAILED(hr))veyra::log::error("graph",std::format("presentation teardown wait hr=0x{:X}",unsigned(hr)));
+        }
+        queueDrained = ring_->drainQueue();
+        deviceAlive = context_.checkDeviceAlive(removedReason);
+        if (!queueDrained && deviceAlive) {
+            veyra::log::warn("graph", std::format("shutdown: drainQueue failed on live device (lastFence={}); attempting bounded retry wait",
+                ring_->lastSignaledValue()));
+            for (int attempt = 0; attempt < 2 && !queueDrained && deviceAlive; ++attempt) {
+                (void)context_.waitForFenceValue(ring_->lastSignaledValue(), 2000);
+                queueDrained = ring_->drainQueue();
+                deviceAlive = context_.checkDeviceAlive(removedReason);
+            }
+            if (!queueDrained && deviceAlive) {
+                veyra::log::error("graph", "shutdown: GPU queue still busy after bounded retry wait; deferring in-flight AMD/FSR GPU context teardown (#169)");
+            }
+        }
+        (void)ring_->discardRecording();
+    } else {
+        deviceAlive = context_.checkDeviceAlive(removedReason);
     }
-    (void)ring_->drainQueue();(void)ring_->discardRecording();
+    const bool deferBusyGpuTeardown = !queueDrained && deviceAlive;
     presentationFences_={};presentationValues_={};
     for(auto& input:hardwareInputFrames_)input.reset();
     Status st = Status::Ok;
     if (nv12Ctx_ != nullptr) { sws_freeContext(nv12Ctx_); nv12Ctx_ = nullptr; }
-    bool featuresReleased=true;
+    bool featuresReleased=!deferBusyGpuTeardown;
 
     // Release every layer's handle before the session goes away. The snippet
     // requires release before Shutdown1, and each handle was created on this
     // same session, so the order is simply back-to-front of creation.
     // park the first layer's idle lmxxf session for the next graph (the
     // queue was drained above). Not after a device loss or with an unfinished job.
-    if(desc_.nrSessionParking&&lmxxfNr_&&!nrInstances_.empty()&&nrInstances_.front()->amd){
+    if(!deferBusyGpuTeardown&&desc_.nrSessionParking&&lmxxfNr_&&!nrInstances_.empty()&&nrInstances_.front()->amd){
         uint32_t removed=0;
         if(dynamic_cast<LmxxfNrBackend*>(nrInstances_.front()->amd.get())&&context_.checkDeviceAlive(removed)){
             std::unique_ptr<LmxxfNrBackend> lmxxf(static_cast<LmxxfNrBackend*>(nrInstances_.front()->amd.release()));
@@ -7220,26 +7242,47 @@ void EnhanceGraph::shutdown()
         uint64_t result=0;uint32_t seh=0;const bool safe=nrAdapter_->snippetReleaseFeature(layer->handle(),result,seh);
         featuresReleased=featuresReleased&&safe&&result==uint64_t(NVSDK_NGX_Result_Success)&&seh==0;layer->setHandle(nullptr);
     }
-    gpuDis_.reset();
-    amdOf_.reset();
+    if (deferBusyGpuTeardown) {
+        (void)gpuDis_.release();
+        (void)amdOf_.release();
+    } else {
+        gpuDis_.reset();
+        amdOf_.reset();
+    }
     for(auto& motion:presentMotion_)motion.Reset();
     amdObjectMask_={};
     amdObjectConfidence_={};
-    if(fsrSrBackend_){fsrSrBackend_->release();fsrSrBackend_.reset();}
-    if(firstFsrSrBackend_){firstFsrSrBackend_->release();firstFsrSrBackend_.reset();}
-    xessSrBackend_.reset();
-    firstXessSrBackend_.reset();
-    if(fsr4SrBackend_){fsr4SrBackend_->release();fsr4SrBackend_.reset();}
-    if(firstFsr4SrBackend_){firstFsr4SrBackend_->release();firstFsr4SrBackend_.reset();}
+    if (deferBusyGpuTeardown) {
+        (void)fsrSrBackend_.release();
+        (void)firstFsrSrBackend_.release();
+        (void)xessSrBackend_.release();
+        (void)firstXessSrBackend_.release();
+        (void)fsr4SrBackend_.release();
+        (void)firstFsr4SrBackend_.release();
+    } else {
+        if(fsrSrBackend_){fsrSrBackend_->release();fsrSrBackend_.reset();}
+        if(firstFsrSrBackend_){firstFsrSrBackend_->release();firstFsrSrBackend_.reset();}
+        xessSrBackend_.reset();
+        firstXessSrBackend_.reset();
+        if(fsr4SrBackend_){fsr4SrBackend_->release();fsr4SrBackend_.reset();}
+        if(firstFsr4SrBackend_){firstFsr4SrBackend_->release();firstFsr4SrBackend_.reset();}
+    }
     fsrSrDepth_.Reset();
     fsrSrZeroMotion_.Reset();upFsrSrZeroMotion_.Reset();
     upFsrSrDepth_.Reset();
-    fsrFgBackend_.reset();
+    if (deferBusyGpuTeardown) {
+        (void)fsrFgBackend_.release();
+        (void)amfFrc_.release();
+        for (auto& b : amfSr_) (void)b.release();
+    } else {
+        fsrFgBackend_.reset();
+        amfFrc_.reset();
+        amfSr_={};
+    }
     vfgBackend_.reset();
     amdVfgBackend_.reset();
-    amfFrc_.reset();
     rife_.reset();
-    amfSr_={};amfSrCodedInput_={};amfSrCodedOutput_={};amfSrTransfer_={};
+    amfSrCodedInput_={};amfSrCodedOutput_={};amfSrTransfer_={};
     nisSr_={};
     if (fgBackend_) featuresReleased=fgBackend_->release()&&featuresReleased;
     if(firstVideoSrBackend_){featuresReleased=firstVideoSrBackend_->release()&&featuresReleased;firstVideoSrBackend_.reset();}
@@ -7264,7 +7307,8 @@ void EnhanceGraph::shutdown()
     nvofCostTex_.Reset();
     nvofRawTex_.Reset();
     nvofReverseCostTex_.Reset();nvofReverseTex_.Reset();
-    amdPyr_.reset();
+    if (deferBusyGpuTeardown) (void)amdPyr_.release();
+    else amdPyr_.reset();
     amdRawVectors_ = nullptr;
     amdPyrFrames_ = 0;
     fgMotionFallbackToZero_ = false;
@@ -7310,8 +7354,9 @@ void EnhanceGraph::shutdown()
         nrAdapter_->unload();
     }
     log::info("graph", "shutdown: core retention/device health check begin");
-    const bool retainCore=coreCache_&&coreCache_->owns(coreHost_)&&(initialized_||supersededAbort_)&&featuresReleased&&coreHost_->healthy()&&
-        failedBackend_==engine::FailedBackend::None&&SUCCEEDED(context_.device()->GetDeviceRemovedReason())&&
+    const bool deviceOk = context_.device() != nullptr && SUCCEEDED(context_.device()->GetDeviceRemovedReason());
+    const bool retainCore=coreCache_&&coreCache_->owns(coreHost_)&&(initialized_||supersededAbort_)&&featuresReleased&&!deferBusyGpuTeardown&&coreHost_->healthy()&&
+        failedBackend_==engine::FailedBackend::None&&deviceOk&&
         coreHost_->liveParameterBlockCount()==0;
     log::info("graph", std::format("shutdown: core retention/device health check complete retain={}", retainCore));
     if(retainCore){
@@ -7323,7 +7368,7 @@ void EnhanceGraph::shutdown()
             coreHost_.reset();(void)coreCache_->close("graph-failure-or-device-removed");
         }else coreHost_->shutdown();
     }else if(coreCache_&&(!initialized_||failedBackend_!=engine::FailedBackend::None)&&
-        (!supersededAbort_||FAILED(context_.device()->GetDeviceRemovedReason()))){
+        (!supersededAbort_||!deviceOk)){
         // Preserve the previous healthy core if this graph was superseded
         // before borrowing it. A genuine failure still invalidates the cache.
         (void)coreCache_->close("graph-failed-before-core-borrow");
@@ -7344,7 +7389,7 @@ void EnhanceGraph::shutdown()
     nrPreparing_=false;
     nrInstances_.clear();
     for(auto& layer:nrAutoPool_)layer.reset();nrAutoLevel_=0;nrAutoPoolReady_=nrAutoResetPending_=false;
-    residualRgba_.Reset();preSrProtectionRgba_.Reset();interNrProtectionRgba_.Reset();nrFlow_.Reset();baseFlow_.Reset();
+    residualRgba_.Reset();preSrProtectionRgba_.Reset();interNrProtectionRgba_.Reset();nrFlow_.Reset();baseFlow_.Reset();hasBaseFlow_=false;
     fgFlowRefined_.Reset();fgFlowFilled_.Reset();fgBaseFlow_.Reset();flowRefinePass_={};flowFillPass_={};fgFlowAdaptPass_={};flowRefine_=flowConsistency_=false;
     fgFlowSubpixel_.Reset();flowSubpixelPass_={};subpixelFlow_=refinedSharedFlow_=srDensifiedFlow_=amdRdna4Flow_=amdNrMotionRefine_=false;
     amdNrMotion_.Reset();amdMotionMedianPass_={};
@@ -7427,7 +7472,7 @@ void EnhanceGraph::shutdown()
     srBackend_.reset();
     nrAdapter_.reset();
     coreHost_.reset();
-    gpuTimer_.close();initialized_ = false;
+    gpuTimer_.close();initialized_ = false;hasGraphState_ = false;
     veyra::log::info("graph", "shutdown complete (ordered)");
     (void)st;
 }

@@ -428,7 +428,7 @@ foreach($f in $lock.files) {
     redist = Path('C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Redist/MSVC')
     crt = sorted((f for f in redist.iterdir() if re.fullmatch(r'\d+\.\d+\.\d+', f.name)),
                  key=lambda f: tuple(map(int, f.name.split('.'))))[-1] / 'x64/Microsoft.VC143.CRT'
-    for name in ('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'):
+    for name in ('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll'):
         copy(crt / name, name)
     for name in ('LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md'):
         copy(ROOT / name, name)

@@ -36,7 +36,7 @@ constexpr UINT64 kShotChangeBytes=256;       // flags, scores and a cut count
 void transition(D3D12_RESOURCE_BARRIER& barrier,ID3D12Resource* resource,D3D12_RESOURCE_STATES from,D3D12_RESOURCE_STATES to){
     barrier={};barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;barrier.Transition={resource,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,from,to};
 }
-constexpr DWORD kDllFlags=LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS;
+constexpr DWORD kDllFlags=LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS;
 bool regularFile(const fs::path& path){std::error_code error;return fs::is_regular_file(path,error);}
 HMODULE load(const fs::path& path){
     const auto dll=LoadLibraryExW(path.c_str(),nullptr,kDllFlags);
@@ -796,11 +796,13 @@ bool VfgBackend::initialize(gfx::D3D12DeviceContext& context,const std::wstring&
         if(len&&len<std::size(test))p.injectAdaFaultRun=unsigned(std::clamp(_wtoi(test),0,1000000));
     }
     // Isolate VFG High, mixed tiers (3/4/5), and Ada Medium in a private CUDA
-    // context by default so legacy CUDA VFG does not share the primary context
-    // with NGX NR/VSR/DLSS (#517 static 47/53 blend freeze; #145 Ada CUDA 700).
+    // context by default on Ada/Blackwell so legacy CUDA VFG does not share the
+    // primary context with NGX NR/VSR/DLSS (#517 static 47/53 blend freeze;
+    // #145 Ada CUDA 700). Keep Ampere (SM 8.6, e.g. RTX 3050) on the primary
+    // context where private-context init fails (#557).
     // Diagnostic override: VEYRA_TEST_VFG_PRIVATE_CONTEXT=0 forces primary
     // context for A/B testing; any other non-empty value forces private context.
-    bool usePrivateContext=adaMedium||willLoadHigh||p.mixed;
+    bool usePrivateContext=!ampere&&(adaMedium||willLoadHigh||p.mixed);
     {
         wchar_t privEnv[16]{};
         const auto privLen=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_PRIVATE_CONTEXT",privEnv,DWORD(std::size(privEnv)));

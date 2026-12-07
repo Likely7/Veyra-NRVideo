@@ -24,7 +24,7 @@ bool NrTemporalPass::initialize(ID3D12Device* device,ID3D12Resource* base,ID3D12
     // its own pair of half-extent textures. Other routes never allocate them and
     // bind the guide history into those slots instead: the shader cannot read
     // them outside route 4, so an unused binding is safe and costs nothing.
-    const bool lowFrequency=routeOf(tier)==4;
+    bool lowFrequency=routeOf(tier)==4;
     if(lowFrequency){
         lowWidth_=(width_+1)/2;lowHeight_=(height_+1)/2;
         lowResidual_=makeTexture(device,lowWidth_,lowHeight_,DXGI_FORMAT_R16G16B16A16_FLOAT,true);
@@ -40,15 +40,24 @@ bool NrTemporalPass::initialize(ID3D12Device* device,ID3D12Resource* base,ID3D12
     if(lowFrequency){
         std::vector<uint8_t> reduce;
         // 3 SRVs + 2 UAVs = 5 slots per phase, two phases.
-        if(!reducePass_.loadShader("NrTemporalReduce.dxil",reduce)||!reducePass_.create(device,reduce,10,3,2,8))return false;
-        DescriptorStager reduceStaging;if(!reduceStaging.initialize(device,10))return false;
-        for(unsigned i=0;i<2;++i){
-            // Input and Base are the same image in this graph; the reduce shader
-            // only needs the difference Raw - Base plus the guide.
-            ID3D12Resource* sources[]={base,base,raw_.Get()};
-            for(unsigned j=0;j<3;++j)reduceStaging.stageSrv(sources[j],nullptr,reducePass_.heap.Get(),i*5+j);
-            makeUav(device,lowResidual_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpuHandleOf(reducePass_,i*5+3));
-            makeUav(device,lowGuide_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpuHandleOf(reducePass_,i*5+4));
+        if(!reducePass_.loadShader("NrTemporalReduce.dxil",reduce)||!reducePass_.create(device,reduce,10,3,2,8)){
+            veyra::log::warn("nr-temporal","NrTemporalReduce.dxil unavailable; falling back from LowFrequency to Flow temporal mode (#521)");
+            reducePass_={};
+            lowResidual_.Reset();
+            lowGuide_.Reset();
+            lowWidth_=width_;lowHeight_=height_;
+            tier_=engine::NrAntiFlicker::Flow;
+            lowFrequency=false;
+        }else{
+            DescriptorStager reduceStaging;if(!reduceStaging.initialize(device,10))return false;
+            for(unsigned i=0;i<2;++i){
+                // Input and Base are the same image in this graph; the reduce shader
+                // only needs the difference Raw - Base plus the guide.
+                ID3D12Resource* sources[]={base,base,raw_.Get()};
+                for(unsigned j=0;j<3;++j)reduceStaging.stageSrv(sources[j],nullptr,reducePass_.heap.Get(),i*5+j);
+                makeUav(device,lowResidual_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpuHandleOf(reducePass_,i*5+3));
+                makeUav(device,lowGuide_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpuHandleOf(reducePass_,i*5+4));
+            }
         }
     }
     DescriptorStager staging;if(!staging.initialize(device,20))return false;
@@ -79,8 +88,10 @@ void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,b
     // 80 ms past-history EMA; no future frames or presentation holdback.
     const float stability=correction.enabled?(correction.automatic?correction.autoAmount:correction.stability):1.f;
     const float weight=useHistory?float(std::exp(-frameMs/80.0))*stability:0.f;
-    const unsigned route=routeOf(tier_);
-    if(route==4){
+    const unsigned requestedRoute=routeOf(tier_);
+    const bool useLowFrequency=(requestedRoute==4u)&&reducePass_.pso&&lowResidual_&&lowGuide_;
+    const unsigned route=useLowFrequency?4u:(requestedRoute==4u?routeOf(engine::NrAntiFlicker::Flow):requestedRoute);
+    if(useLowFrequency){
         // The reduce pass writes the *other* phase's half-resolution pair, which
         // the main pass then reads as its current observation.
         tracker.queueTransition(list,base_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
