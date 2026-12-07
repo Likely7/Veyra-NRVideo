@@ -1,6 +1,7 @@
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/engine/GraphDescription.h"
 #include "veyra/engine/EffectChain.h"
+#include "veyra/ngx/FgCompatibilitySession.h"
 #include "veyra/ngx/NgxCoreCache.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/CommandSlotRing.h"
@@ -17,6 +18,11 @@ int wmain(){
     gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
     gfx::DeviceContextDesc device;device.enableDebugLayer=true;
     if(!ctx.initialize(device,status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),6,status))return 2;
+    // Exercise an Ada-eligible adapter even on other RTX test machines.
+    // This graph never opens the DLSS-G compatibility session.
+    SetEnvironmentVariableW(L"VEYRA_DISABLE_ADA_MFG_UNLOCK",nullptr);
+    if(!SetEnvironmentVariableW(L"VEYRA_TEST_FORCE_ADA_UNLOCK",L"1")||
+       !ngx::FgCompatibilitySession::requested(ctx.adapter().vendorId,ctx.adapter().deviceId))return 2;
     ngx::NgxCoreCache cache;pipeline::EnhanceGraph graph(ctx,ring,&cache);
     engine::EnhancementSettings settings;settings.nr=true;settings.multiplier=1;
     engine::StageRequest request;request.width=1920;request.height=1080;request.nr=true;
@@ -30,7 +36,13 @@ int wmain(){
     const bool activeRefused=!cache.prepare(key,true);
     pass=pass&&activeRefused;std::cout<<"CONTRACT activeBorrowRefused="<<activeRefused<<std::endl;
     graph.shutdown();
+    const std::weak_ptr<ngx::NgxCoreHost> retained=cache.borrow();
+    const bool rebuilt=graph.initialize(desc)&&graph.createViews();
+    graph.shutdown();
     auto core=cache.borrow();pass=pass&&bool(core)&&core->liveParameterBlockCount()==0;
+    const bool plainCoreReused=rebuilt&&core&&retained.lock()==core;
+    pass=pass&&plainCoreReused;
+    std::cout<<"CONTRACT plainCoreReusedOnCompatibilityEligibleAdapter="<<plainCoreReused<<std::endl;
     std::array<NVSDK_NGX_Parameter*,64> parameters{};
     for(auto& p:parameters){if(!core){pass=false;break;}p=core->allocateParameters(status);pass=pass&&p!=nullptr;}
     auto* rejected=core?core->allocateParameters(status):nullptr;

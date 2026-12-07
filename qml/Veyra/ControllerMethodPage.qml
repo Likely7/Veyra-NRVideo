@@ -21,7 +21,60 @@ ColumnLayout {
         : padName
     readonly property bool defaultProfile: !input?.profile || input.profile === "默认"
     property bool showDefaultHint: false
+    property bool padMapOpen: false
+    property int padMapSource: -1
     signal methodPicked()
+
+    ConsolePadLabels { id: padLabels; xbox: page.xbox }
+    // Same order and bits as GamepadButtonMap::identity(). Source 15 is SDL Misc1.
+    readonly property var defaultPadMap: [
+        1, 2, 4, 8,
+        8192, 32768, 4096,
+        1024, 2048, 256, 512,
+        64, 128, 16, 32,
+        0, 0, 0, 0, 0,
+        16384,
+        0, 0, 0, 0, 0
+    ]
+    readonly property int touchpadBit: 16384
+    readonly property var padMap: {
+        const saved = bridge && bridge.gamepadButtonMap
+        return saved && saved.length === 26 ? saved : defaultPadMap
+    }
+    readonly property bool extraKeyIsTouchpad: padMap.length > 15 && padMap[15] === touchpadBit
+    readonly property var padSources: [
+        xbox ? "A" : qsTr("下方键"), xbox ? "B" : qsTr("右方键"),
+        xbox ? "X" : qsTr("左方键"), xbox ? "Y" : qsTr("上方键"),
+        xbox ? "View" : qsTr("返回键"), xbox ? "Xbox" : qsTr("向导键"),
+        xbox ? "Menu" : qsTr("开始键"),
+        qsTr("左摇杆按下"), qsTr("右摇杆按下"),
+        xbox ? "LB" : qsTr("左肩键"), xbox ? "RB" : qsTr("右肩键"),
+        qsTr("十字键 上"), qsTr("十字键 下"), qsTr("十字键 左"), qsTr("十字键 右"),
+        qsTr("额外键"),
+        qsTr("右拨片 1"), qsTr("左拨片 1"), qsTr("右拨片 2"), qsTr("左拨片 2"),
+        qsTr("触摸板"),
+        qsTr("额外键 2"), qsTr("额外键 3"), qsTr("额外键 4"), qsTr("额外键 5"), qsTr("额外键 6")
+    ]
+    readonly property var padTargetItems: {
+        const names = padLabels.names
+        const items = [{bit: 0, label: qsTr("不转发")}]
+        for (let action = 0; action < 16; ++action)
+            items.push({bit: 1 << action, label: names[action]})
+        return items
+    }
+    readonly property string touchpadSourceText: {
+        const names = []
+        for (let i = 0; i < padMap.length && i < padSources.length; ++i)
+            if (padMap[i] === touchpadBit) names.push(padSources[i])
+        return qsTr("当前触摸板按键：%1").arg(names.length ? names.join("、") : qsTr("未映射"))
+    }
+    function assignPad(source, target) {
+        if (bridge && bridge.setGamepadButton) bridge.setGamepadButton(source, target)
+    }
+    function padTargetLabel(bit) {
+        const choice = padTargetItems.find(item => item.bit === bit)
+        return choice ? choice.label : qsTr("不转发")
+    }
 
     spacing: 12
 
@@ -149,6 +202,228 @@ ColumnLayout {
         }
     }
 
+    Rectangle {
+        id: gyroAimCard
+        objectName: "controller-panel-gyro-aim"
+        Layout.fillWidth: true
+        visible: !page.keyboard && !page.xbox && !!page.bridge
+        implicitHeight: gyroCol.implicitHeight + 24
+        color: Theme.card2
+        radius: Theme.rCard
+        border.width: 1
+        border.color: Theme.stroke2
+        readonly property var cfg: page.bridge?.ps5GyroAim ?? ({})
+        readonly property int mode: Number(cfg.mode ?? 0)
+        readonly property bool activeMode: mode > 0
+
+        ColumnLayout {
+            id: gyroCol
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 12
+            spacing: 10
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("陀螺仪瞄准（映射右摇杆）")
+                    color: Theme.t1
+                    font.family: Theme.fontUi
+                    font.pixelSize: Theme.fsBody
+                    font.weight: Font.DemiBold
+                }
+                ControllerPanelButton {
+                    objectName: "controller-panel-gyro-l2-cal"
+                    text: qsTr("L2 自动校准")
+                    enabled: page.control.gyro === true
+                    onClicked: page.bridge?.ps5L2AutoCalibrate?.()
+                }
+                ControllerPanelButton {
+                    objectName: "controller-panel-gyro-cal"
+                    text: qsTr("静止校准")
+                    enabled: page.control.gyro === true
+                    onClicked: page.bridge?.ps5Calibrate?.()
+                }
+            }
+
+            Text {
+                id: l2CalStatusText
+                objectName: "controller-panel-gyro-cal-status"
+                Layout.fillWidth: true
+                property string statusStr: String(gyroAimCard.cfg.calStatus ?? "")
+                visible: statusStr.length > 0
+                text: statusStr
+                color: Theme.accent
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fsSmall
+                wrapMode: Text.WordWrap
+            }
+
+            VRow {
+                label: qsTr("启用方式")
+                VSelect {
+                    id: gyroModeBox
+                    objectName: "controller-panel-gyro-mode"
+                    implicitWidth: 168
+                    readonly property var modeOptions: [
+                        { id: "0", label: qsTr("关闭") },
+                        { id: "1", label: qsTr("仅按住 L2 瞄准") },
+                        { id: "3", label: qsTr("L2 瞄准或 R2 开火") }
+                    ]
+                    value: {
+                        const m = String(gyroAimCard.mode)
+                        const hit = modeOptions.find(o => o.id === m)
+                        return hit ? hit.label : qsTr("关闭")
+                    }
+                    options: modeOptions
+                    onPicked: id => page.bridge?.ps5GyroAimSet?.("mode", Number(id))
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("横向灵敏度")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroSensX
+                        objectName: "controller-panel-gyro-sens-x"
+                        Layout.preferredWidth: 120
+                        from: 0.2; to: 8.0; stepSize: 0.1
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.sensX ?? 1.5)
+                        defaultValue: 1.5
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet?.("sensX", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Number(gyroSensX.displayedValue).toFixed(2) + "×"
+                        slider: gyroSensX
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("纵向灵敏度")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroSensY
+                        Layout.preferredWidth: 120
+                        from: 0.2; to: 8.0; stepSize: 0.1
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.sensY ?? 1.8)
+                        defaultValue: 1.8
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet?.("sensY", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Number(gyroSensY.displayedValue).toFixed(2) + "×"
+                        slider: gyroSensY
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("游戏死区补偿")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroDz
+                        Layout.preferredWidth: 120
+                        from: 0.0; to: 0.30; stepSize: 0.01
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.deadzone ?? 0.12)
+                        defaultValue: 0.12
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet?.("deadzone", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Math.round(gyroDz.displayedValue * 100) + "%"
+                        slider: gyroDz
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("响应曲线反演")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroCurve
+                        Layout.preferredWidth: 120
+                        from: 0.8; to: 2.6; stepSize: 0.05
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.curve ?? 1.0)
+                        defaultValue: 1.0
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet?.("curve", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Number(gyroCurve.displayedValue).toFixed(2)
+                        slider: gyroCurve
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("防手抖阈值")
+                RowLayout {
+                    spacing: 8
+                    VSlider {
+                        id: gyroTight
+                        Layout.preferredWidth: 120
+                        from: 0.0; to: 0.08; stepSize: 0.002
+                        valueFromModel: true
+                        value: Number(gyroAimCard.cfg.tightening ?? 0.0)
+                        defaultValue: 0.0
+                        resettable: true
+                        live: false
+                        onMoved: v => page.bridge?.ps5GyroAimSet?.("tightening", v)
+                    }
+                    VSliderValue {
+                        Layout.minimumWidth: 44
+                        text: Number(gyroTight.displayedValue).toFixed(3)
+                        slider: gyroTight
+                    }
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("重力空间投影（Player Space）")
+                VSwitch {
+                    checked: gyroAimCard.cfg.playerSpace !== false
+                    onToggled: on => page.bridge?.ps5GyroAimSet?.("playerSpace", on)
+                }
+            }
+
+            VRow {
+                visible: gyroAimCard.activeMode
+                label: qsTr("反转垂直轴")
+                VSwitch {
+                    checked: gyroAimCard.cfg.invertY === true
+                    onToggled: on => page.bridge?.ps5GyroAimSet?.("invertY", on)
+                }
+            }
+        }
+    }
+
     Text {
         Layout.fillWidth: true
         objectName: "controller-panel-default-binding-hint"
@@ -263,10 +538,98 @@ ColumnLayout {
             Accessible.role: Accessible.CheckBox
             Accessible.name: qsTr("同时转发实体手柄")
             Accessible.checked: checked
-            Accessible.onToggleAction: toggled(!checked)
-            Keys.onReturnPressed: toggled(!checked)
-            Keys.onSpacePressed: toggled(!checked)
             onToggled: on => page.input?.setTuning("mixPhysical", on)
         }
+    }
+
+    ColumnLayout {
+        objectName: "controller-panel-pad-map"
+        Layout.fillWidth: true
+        visible: !page.keyboard
+        spacing: 8
+
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("自定义按键")
+            color: Theme.t1
+            font.family: Theme.fontUi
+            font.pixelSize: Theme.fsBody
+            font.weight: Font.DemiBold
+            wrapMode: Text.Wrap
+        }
+        Text {
+            Layout.fillWidth: true
+            text: qsTr("第三方手柄没有触摸板时，可以把额外键或拨片映射成触摸板按下。其它按键也能改。")
+            color: Theme.t2
+            font.family: Theme.fontUi
+            font.pixelSize: Theme.fsSmall
+            wrapMode: Text.Wrap
+        }
+        Text {
+            objectName: "controller-panel-touchpad-sources"
+            Layout.fillWidth: true
+            text: page.touchpadSourceText
+            color: Theme.t1
+            font.family: Theme.fontUi
+            font.pixelSize: Theme.fsSmall
+            wrapMode: Text.Wrap
+        }
+        ControllerPanelButton {
+            objectName: "controller-panel-touchpad-from-extra"
+            Layout.fillWidth: true
+            text: page.extraKeyIsTouchpad ? qsTr("取消额外键的触摸板映射") : qsTr("把额外键映射为触摸板")
+            onClicked: page.assignPad(15, page.extraKeyIsTouchpad ? 0 : page.touchpadBit)
+        }
+        ControllerPanelButton {
+            objectName: "controller-panel-pad-map-reset"
+            Layout.fillWidth: true
+            ghost: true
+            text: qsTr("恢复默认按键")
+            onClicked: page.bridge && page.bridge.resetGamepadButtonMap && page.bridge.resetGamepadButtonMap()
+        }
+        ControllerPanelButton {
+            objectName: "controller-panel-pad-map-more"
+            Layout.fillWidth: true
+            ghost: true
+            text: page.padMapOpen ? qsTr("收起全部按键") : qsTr("自定义全部按键")
+            onClicked: page.padMapOpen = !page.padMapOpen
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: page.padMapOpen
+            spacing: 4
+            Repeater {
+                model: page.padSources.length
+                delegate: RowLayout {
+                    required property int index
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        text: page.padSources[index]
+                        color: Theme.t1
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsSmall
+                        elide: Text.ElideRight
+                    }
+                    ControllerPanelButton {
+                        objectName: "controller-panel-pad-source-" + index
+                        text: page.padTargetLabel(page.padMap[index] || 0)
+                        onClicked: {
+                            page.padMapSource = index
+                            padTargetMenu.openAt(this, "down")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    VMenu {
+        id: padTargetMenu
+        objectName: "controller-panel-pad-target-menu"
+        title: page.padMapSource >= 0 ? page.padSources[page.padMapSource] : ""
+        items: page.padTargetItems
+        onPicked: (index, item) => page.assignPad(page.padMapSource, item.bit)
     }
 }

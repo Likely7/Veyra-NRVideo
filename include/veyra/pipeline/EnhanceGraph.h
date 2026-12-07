@@ -62,6 +62,7 @@ class XessSrBackend;
 class D3D12DeviceContext;
 class CommandSlotRing;
 class FsrSrBackend;
+class Fsr4SrBackend;
 class AmfVideoSrBackend;
 class FsrFgPresenter;
 class AmfFrcBackend;
@@ -101,6 +102,7 @@ struct EnhanceGraphDesc {
     uint32_t workHeight = 2160;
     uint32_t videoSrQuality=0;
     uint32_t dlssSrModel=0;      // engine::EnhancementSettings::dlssSrModel (DLSS SR only)
+    engine::FsrSrVersion fsrSrVersion=engine::FsrSrVersion::Auto; // FSR SR provider generation
     float fsrSrSharpness=0.0f;   // The optional SDK RCAS pass on the final FSR SR stage.
     float vsrStrength=1.0f;      // [0..1] VSR.ModelStrength for nvngx_vsr 1.8.3.0.
     float nisSharpness=0.25f;    // [0..1] NVIDIA NIS sharpness.
@@ -152,6 +154,11 @@ struct EnhanceGraphDesc {
     // The driver's bytes are uploaded 1:1 and unpacked by the upload shader.
     uint32_t packedInput = 0;
     bool stillImage = false;     // no temporal motion/FG history for a single image
+    bool liveSource = false;     // capture, screen and console live streams (not file/export)
+    // Live preview only. The graph may take the lmxxf session the previous graph
+    // parked and parks its own on shutdown; export and still-image graphs (other
+    // rings, other lifetimes) never touch the slot.
+    bool nrSessionParking = false;
     uint32_t nrWidth=0,nrHeight=0; // zero preserves legacy native working extent
     uint32_t flowWidth=0,flowHeight=0; // zero preserves legacy source-space NVOF extent
     // Three-step SR (RTX Video SR): what SR reads after the prescale and what it
@@ -176,9 +183,11 @@ struct EnhanceGraphDesc {
     engine::FrameGenerationBackend frameGenerationBackend=engine::FrameGenerationBackend::Dlss;
     uint32_t vfgQuality=1;
     uint32_t vfgFlowResolution=540;     // Medium/mixed internal flow short edge (540/720/864/1080)
-    uint32_t vfgHighFlowResolution=540; // High opt-in experimental flow short edge (540 default)
+    uint32_t vfgHighFlowResolution=540; // High flow short edge (540 default; DML supports 540/480/448/416/384 natively)
+    bool vfgPerfOptimized=true;         // DirectML + HLSL optimized VFG engine (default ON; locked ON on AMD)
     bool vfgAsyncSubmission=false; // preview-only; export retains synchronous SDK verdicts
     bool vfgAutoRegulate=false;
+    bool fgSmooth=false;
     bool vfgFastFallback=false; // live 2X with vfgAutoRegulate: also load the next faster VFG model
     bool hudLock=false; // Live HUD Lock (HudLock.h, from PushFPS), optionally restore original pixels on every output
     engine::HudProtectMode hudProtect=engine::HudProtectMode::Off;
@@ -198,6 +207,10 @@ struct EnhanceGraphDesc {
     bool amdFlowHalfResolution=false;
     bool amdFlowPyramid=false;
     bool amdFlowObject=false;
+    // Saved user FG motion choice when amdFlowPyramid/amdFlowObject forced
+    // MotionSource::OpticalFlow, so an init-time pyramid fallback never overrides
+    // MotionSource::Zero with raw FidelityFX + FlowRefine.
+    std::optional<engine::MotionSource> fgMotionFallback;
     // Live preview prepares the expensive object shader before replacing a graph.
     // The offline graph can still compile it synchronously without this contract.
     bool amdObjectShaderRequired=false;
@@ -760,6 +773,7 @@ public:
     }
     uint64_t presentationReadyFence(unsigned slot,bool generated)const {
         if(generated&&slot<kGeneratedPoolSlots){if(auto lease=generatedLeases_[slot].lock())return lease->readyFence;}
+        if(!generated){if(auto lease=realLeases_[slot%2].lock())if(lease->readyFence&&lease->readyFenceObject)return lease->readyFence;}
         return uploadFences_[slot%2];
     }
     ID3D12Fence* presentationReadyFenceObject(unsigned slot,bool generated)const;
@@ -926,6 +940,10 @@ public:
     bool rifeActive() const;
     bool amdVfgEnabled() const { return desc_.enableFg && !desc_.noFeatures && !desc_.stillImage && desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg; }
     bool amdVfgActive() const;
+    // Native CUDA VFG: host time its current CUDA run segment could start, 0 when idle
+    // (VfgBackend::cudaRunStartHost100ns; HAGS slice guard, 2026-12-06).
+    int64_t vfgCudaRunStartHost100ns() const;
+    bool vfgShouldUseDml() const;
     const char* fsrProviderVersion() const;
     const char* fsrSrProviderVersion() const;
     // XeSS generates in the present sink; FSR and DLSSG generate in the graph.
@@ -938,12 +956,18 @@ public:
         (desc_.finalSrQuality()==engine::kVideoSrFsr || desc_.firstSrRuns(engine::kVideoSrFsr)); }
     // Out of line: the backend type is only forward declared here.
     bool fsrSrEnabled() const;
+    // AMD FSR4 ML upscaling via user-supplied driver DLL: Intel Arc only;
+    // temporal, same low-resolution motion harness as FSR/XeSS.
+    bool fsr4SrRequested() const { return desc_.enableSr && !desc_.stillImage &&
+        (desc_.finalSrQuality()==engine::kVideoSrFsr4 || desc_.firstSrRuns(engine::kVideoSrFsr4)); }
+    bool fsr4SrEnabled() const;
     // Requested output multiplier (2 = one generated frame). Consumed by the
     // present sink so the XeSS provider knows how many frames to generate.
     uint32_t fgMultiplier() const { return desc_.fgMultiplier; }
     ID3D12Resource* presentMotion(uint32_t slot) const { return presentMotion_[slot%2].Get(); }
     ID3D12Resource* presentDepth() const { return depthTex_.Get(); }
     bool amdObjectFlowActive() const;
+    bool amdPlaneMotionActive() const;
     ID3D12Resource* amdObjectMask(uint32_t slot) const { return amdObjectMask_[slot%2].Get(); }
     ID3D12Resource* amdObjectConfidence(uint32_t slot) const { return amdObjectConfidence_[slot%2].Get(); }
     uint32_t amdObjectFlowWidth() const { return nvofW_; }
@@ -1030,9 +1054,10 @@ public:
     uint64_t failedNgxResult() const;
     bool vfgAdaMediumMemoryFault() const;
     const std::wstring& driverRequirementNotice() const {return driverRequirementNotice_;}
-    // DLSS-G performance mode: 0 not requested (or not DLSS FG), 1 active,
-    // 2 its runtime is missing, 3 this GPU keeps the default runtime (RTX
-    // 40/30 multi-frame patches are audited for 310.9.1 only).
+    // DLSS-G performance mode (ngx/DlssgLite.h): 0 not requested, 1 active,
+    // 2 runtime missing, 3 this GPU keeps the stock runtime because the
+    // multi-frame unlock does not apply to 310.9.16, 4 the performance
+    // runtime was rejected and the stock runtime is running instead.
     uint32_t dlssgLiteState() const {return dlssgLiteState_;}
     bool fgCapabilityAvailable() const { return fgCapsAvailable_; }
     int fgMultiFrameCountMax() const { return fgMultiFrameMax_; }
@@ -1063,6 +1088,7 @@ private:
     bool initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel);
     bool initFsrSr();
     bool initXessSr();
+    bool initFsr4Sr();
     bool initSpatialSr();
     bool initFsrFg();
     bool initVfg();
@@ -1147,6 +1173,8 @@ private:
     UINT dlaaFlowSet(UINT index)const{return secondSrFlowSet()+1+index;}
     ComPtr<ID3D12Resource> videoHdrInput_,videoHdrOutput_;
     ComPtr<ID3D12Resource> residualRgba_,nrFlow_,baseFlow_;
+    bool hasBaseFlow_=false;
+    bool hasGraphState_=false;
     ComPtr<ID3D12Resource> preSrProtectionRgba_;
     ComPtr<ID3D12Resource> interNrProtectionRgba_;
     // NR layers. One entry means the single-layer product path; the probe in
@@ -1168,10 +1196,16 @@ private:
     bool presentMotionValid_[2]={};
     // FG motion with the optical-flow source (XeSS present path, and graph DLSS/FSR/ANR since
     // 2026-11-13): per-pixel refined NVOF or FidelityFX vectors with disocclusion fill
-    // (FlowRefine/FlowFill), never zeroed. NR/SR keep the validated baseFlow_.
+    // (FlowRefine/FlowFill), never zeroed. NR/SR keep the validated baseFlow_, except on
+    // RDNA4 with FidelityFX flow (refinedSharedFlow_).
     // desc.fgMotionRefine=false (or VEYRA_TEST_FLOW_REFINE=0) restores the previous input.
     bool flowRefine_=false;
+    bool refinedSharedFlow_=false; // NR/SR adapt from the refined+filled flow
+    bool srDensifiedFlow_=false;   // A/B, SR keeps the block flow at full flow extent
+    bool amdRdna4Flow_=false;      // RDNA4 + FidelityFX flow: refined shared flow, sub-pixel and median apply
+    bool amdNrMotionRefine_=false; // RDNA4 AMD NR Fast History requires FlowRefine even when AMD plane/object flow serves FG
     ComPtr<ID3D12Resource> fgFlowRefined_,fgFlowFilled_,fgBaseFlow_;
+    ComPtr<ID3D12Resource> fgFlowSubpixel_; // sub-pixel refined flow (flow extent)
     // NVOF backward output (previous->current) for the refinement's forward-backward check
     // (uncovered background). Only with flowRefine_; VEYRA_TEST_FLOW_CONSISTENCY=0 leaves
     // NVOF forward-only (photometric refinement). NR/SR never read it.
@@ -1216,8 +1250,13 @@ private:
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass firstSrRestorePass_;
-    ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
+    ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
+    ComputePass flowSubpixelPass_;
+    // 3x3 median of layer 0's motion for the AMD NR Fast History.
+    ComputePass amdMotionMedianPass_;
+    ComPtr<ID3D12Resource> amdNrMotion_;
+    bool subpixelFlow_=false;
     // Stage-5 output stabiliser (anti-flicker). Constructed only when the
     // setting is non-zero; a default (0) session never allocates it and the
     // dispatch is skipped, so the disabled path is unchanged.
@@ -1393,6 +1432,8 @@ private:
     std::unique_ptr<AmdFlowPyramid> amdPyr_;
     ID3D12Resource* amdRawVectors_ = nullptr;
     uint32_t amdPyrFrames_ = 0;
+    bool fgMotionFallbackToZero_ = false;
+    bool effectiveFgUsesFlow() const { return !fgMotionFallbackToZero_ && desc_.fgUsesFlow(); }
     std::unique_ptr<guidance::GpuDisOpticalFlow> gpuDis_;
     std::unique_ptr<ngx::VideoSrBackend> videoSrBackend_;
     std::unique_ptr<ngx::VideoSrBackend> firstVideoSrBackend_;
@@ -1419,12 +1460,13 @@ private:
     bool initFgAntiFlicker();
     void composeFgAntiFlicker(ID3D12GraphicsCommandList*,unsigned generatedSlot,unsigned parity,unsigned subframe,unsigned multiplier,
                               ID3D12Resource* predicationBuffer=nullptr,UINT64 predicationOffset=0,ID3D12Resource* disableFlag=nullptr);
-    void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud);
+    void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud,float t);
     std::unique_ptr<gfx::FsrSrBackend> fsrSrBackend_;
     // Double SR first passes on DLSS SR / FSR (the final pass keeps the members above).
     std::unique_ptr<ngx::DlssSrBackend> firstDlssSrBackend_;
     std::unique_ptr<gfx::FsrSrBackend> firstFsrSrBackend_;
     std::unique_ptr<gfx::XessSrBackend> xessSrBackend_,firstXessSrBackend_;
+    std::unique_ptr<gfx::Fsr4SrBackend> fsr4SrBackend_,firstFsr4SrBackend_;
     // Index 0 is the optional first pass, index 1 is the final or only pass.
     std::array<std::unique_ptr<NisScaler>, 2> nisSr_;
     std::array<std::unique_ptr<gfx::AmfVideoSrBackend>, 2> amfSr_;

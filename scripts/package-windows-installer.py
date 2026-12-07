@@ -111,7 +111,7 @@ def build_setup(args):
         panel, icon = compose_branding(directory)
         (directory / "portable-package.txt").write_bytes(f"VEYRA_PORTABLE_V1\n{flavor}\n".encode("ascii"))
         (directory / "veyra-installation.txt").write_bytes(f"Veyra.Win64.{flavor}".encode("ascii"))
-        version_dir = rf"\versions\{version}"
+        version_dir = r"\app"
         files = [
             installer_file(args.build / "veyra_portable_launcher.exe", "", "Veyra.exe"),
             installer_file(args.build / "portable-update-trust.json", ""),

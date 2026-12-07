@@ -199,7 +199,7 @@ ColumnLayout {
         }
     }
     VRow {
-        visible: !editor.deblur && (editor.supported || editor.secondRtx)
+        visible: editor.supported || editor.secondRtx
         enabled: editor.srAvailable
         opacity: enabled ? 1 : 0.4
         label: qsTr("超分强度（RTX VSR）")
@@ -226,6 +226,21 @@ ColumnLayout {
             from: 0; to: 100; stepSize: 5; live: false; valueFromModel: true
             value: veyra.nisSharpness
             onMoved: value => veyra.nisSharpness = Math.round(value)
+        }
+    }
+    VRow {
+        visible: editor.finalFsr
+        enabled: Support.available(veyra, "sr5")
+        opacity: enabled ? 1 : 0.4
+        label: qsTr("FSR 超分版本")
+        hint: (veyra.fsrSrProviderText && veyra.fsrSrProviderText.length > 0)
+              ? qsTr("当前运行版本：%1 · 自动优先驱动支持的最高版本，也可手动锁定 FSR 3.1 或 FSR 4（需硬件/驱动支持）").arg(veyra.fsrSrProviderText)
+              : qsTr("自动优先驱动支持的最高版本；锁定 FSR 4 需 RX 9000 与支持 FSR 4 的驱动，否则明确报错并可回退")
+        VSeg {
+            objectName: editor.namePrefix + "-fsr-sr-version"
+            options: [{ id: "0", label: qsTr("自动") }, { id: "1", label: "FSR 3.1" }, { id: "2", label: "FSR 4" }]
+            current: String(veyra.fsrSrVersion || 0)
+            onPicked: id => veyra.fsrSrVersion = Number(id)
         }
     }
     VRow {

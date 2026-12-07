@@ -1,6 +1,14 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/ui/EffectAvailability.h"
 #include "veyra/pipeline/AmdNrProvider.h"
 #include "veyra/pipeline/Rdna3NrProtocol.h"
+#include <filesystem>
 #include <iostream>
 using namespace veyra::ui;
 int main() {
@@ -10,7 +18,7 @@ int main() {
         {0x10DE,false,false,false,false},{0x1002,false,false,false,true},
         {0x1002,false,false,false,false},{0x8086,false,false,false,false}};
     const bool expected[][7] = {{0,0,0,0,0,0,0},{1,1,1,1,0,0,1},{1,0,1,1,0,0,1},
-        {1,0,1,0,0,0,1},{0,0,0,0,0,0,1},{0,0,0,0,1,1,1},{0,0,0,0,0,0,1},{0,0,0,0,0,0,1}};
+        {1,0,1,0,0,0,1},{0,0,0,0,0,0,1},{0,0,0,1,1,1,1},{0,0,0,1,0,0,1},{0,0,0,0,0,0,1}};
     for (unsigned device=0;device<8;++device) {
         for (int feature=0;feature<7;++feature) {
             ++checks;
@@ -45,18 +53,41 @@ int main() {
     EffectGpu rdna4Win10{};rdna4Win10.vendor=0x1002;rdna4Win10.rx9000=true;rdna4Win10.win11=false;
     verify(hardwareSupports(HardwareEffect::AmdNr,rdna4Win10));
     verify(!hardwareSupports(HardwareEffect::Fsr4,rdna4Win10));
+    // Opt-in Win10 FSR 4 ML unlock (#210): unlocks only AMD RX 9000 on Win10.
+    rdna4Win10.fsr4Win10Unlocked=true;
+    verify(hardwareSupports(HardwareEffect::Fsr4,rdna4Win10));
+    rdna4Win10.fsr4Win10Unlocked=false;
     rdna4Win10.win11=true;
     verify(hardwareSupports(HardwareEffect::Fsr4,rdna4Win10));
+    EffectGpu rdna3Win10{};rdna3Win10.vendor=0x1002;rdna3Win10.rx7000=true;rdna3Win10.win11=false;rdna3Win10.fsr4Win10Unlocked=true;
+    verify(!hardwareSupports(HardwareEffect::Fsr4,rdna3Win10));
+    EffectGpu nvidiaWin10{};nvidiaWin10.vendor=0x10DE;nvidiaWin10.rtx=true;nvidiaWin10.blackwell=true;nvidiaWin10.win11=false;nvidiaWin10.fsr4Win10Unlocked=true;
+    verify(!hardwareSupports(HardwareEffect::Fsr4,nvidiaWin10));
+    // PE export reader for Agility SDK D3D12Core.dll (#210).
+    verify(!veyra::gfx::readD3D12SdkVersionFromPe(L"C:\\nonexistent_veyra_agility_dir\\D3D12Core.dll").has_value());
+    verify(!veyra::gfx::readD3D12SdkVersionFromPe(L"").has_value());
+    {
+        std::error_code ec;
+        const std::filesystem::path systemD3d12Core(L"C:\\Windows\\System32\\D3D12Core.dll");
+        if (std::filesystem::is_regular_file(systemD3d12Core, ec)) {
+            const auto sdkVersion = veyra::gfx::readD3D12SdkVersionFromPe(systemD3d12Core);
+            verify(sdkVersion.has_value() && *sdkVersion > 0);
+        }
+        const std::filesystem::path systemKernel32(L"C:\\Windows\\System32\\kernel32.dll");
+        if (std::filesystem::is_regular_file(systemKernel32, ec)) {
+            verify(!veyra::gfx::readD3D12SdkVersionFromPe(systemKernel32).has_value());
+        }
+    }
     EffectGpu ampereGpu{};ampereGpu.vendor=0x10DE;ampereGpu.rtx=true;ampereGpu.ampere=true;
     verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(!hardwareSupports(HardwareEffect::NvidiaNr50,ampereGpu));
-    verify(!hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
-    ampereGpu.vendor=0x1002;verify(!hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
-    // STRICT SEPARATION: AMD VFG DirectML is AMD-only (0x1002), never NVIDIA (0x10DE) or Intel (0x8086).
+    ampereGpu.vendor=0x1002;verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
+    // Unified VFG DirectML+HLSL ("性能优化版"): supported on AMD (0x1002) and NVIDIA RTX 30/40/50 (0x10DE), never Intel (0x8086) or pre-Ampere.
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[0]));
-    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[1]));
-    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[2]));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,devices[1]));
+    verify(hardwareSupports(HardwareEffect::AmdVfg,devices[2]));
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[3]));
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[4]));
     verify(hardwareSupports(HardwareEffect::AmdVfg,devices[5]));

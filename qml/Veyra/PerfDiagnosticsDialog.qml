@@ -24,6 +24,7 @@ Popup {
 
     readonly property var diag: veyra.perfDiagnostics
     readonly property string state: diag ? diag.state : "idle"
+    readonly property var scanout: (diag && diag.scanoutSummary) ? diag.scanoutSummary : ({})
     property int minutes: 5
 
     function clock(seconds) {
@@ -32,6 +33,12 @@ Popup {
     }
     function severityColor(severity) {
         return severity === "high" ? Theme.err : severity === "medium" ? Theme.warn : severity === "pass" ? Theme.ok : Theme.t2
+    }
+    function scanoutColor(verdict) {
+        return verdict === "pass" ? Theme.ok : verdict === "warn" ? Theme.warn : verdict === "fail" ? Theme.err : Theme.t3
+    }
+    function scanoutBadgeBg(verdict) {
+        return verdict === "pass" ? Theme.okGlow : verdict === "warn" ? Theme.warnGlow : verdict === "fail" ? Theme.errGlow : Theme.tint(0.08)
     }
 
     background: Rectangle {
@@ -150,6 +157,82 @@ Popup {
                 color: dialog.state === "failed" ? Theme.warn : Theme.t2
                 font.family: Theme.fontUi; font.pixelSize: Theme.fsBody
                 text: dialog.diag ? dialog.diag.message : ""
+            }
+            Rectangle {
+                id: scanoutCard
+                objectName: "perf-diagnostics-scanout-card"
+                visible: !!(dialog.diag && dialog.diag.scanoutSummary && dialog.diag.scanoutSummary.hasData)
+                Layout.fillWidth: true
+                implicitHeight: scanoutColumn.implicitHeight + 18
+                radius: 10
+                color: Theme.card2
+                Rectangle {
+                    width: 3; radius: 1.5
+                    anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 8 }
+                    color: dialog.scanoutColor(dialog.scanout.verdict || "")
+                }
+                ColumnLayout {
+                    id: scanoutColumn
+                    anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 20; rightMargin: 12; topMargin: 9 }
+                    spacing: 4
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 0
+                            elide: Text.ElideRight
+                            text: qsTr("真实上屏检测")
+                            color: Theme.t1
+                            font.family: Theme.fontUi
+                            font.pixelSize: Theme.fsBody
+                            font.weight: Font.DemiBold
+                        }
+                        Rectangle {
+                            objectName: "perf-diagnostics-scanout-badge"
+                            visible: !!(dialog.scanout.verdictText && dialog.scanout.verdictText.length > 0)
+                            implicitWidth: scanoutBadgeText.implicitWidth + 14
+                            implicitHeight: Theme.tagHeight
+                            radius: 6
+                            color: dialog.scanoutBadgeBg(dialog.scanout.verdict || "")
+                            Layout.alignment: Qt.AlignVCenter
+                            Text {
+                                id: scanoutBadgeText
+                                anchors.centerIn: parent
+                                text: dialog.scanout.verdictText || ""
+                                color: (dialog.scanout.verdict === "pass" || dialog.scanout.verdict === "warn" || dialog.scanout.verdict === "fail")
+                                       ? dialog.scanoutColor(dialog.scanout.verdict)
+                                       : Theme.t2
+                                font.family: Theme.fontUi
+                                font.pixelSize: Theme.fsEyebrow
+                                font.weight: Font.DemiBold
+                                font.variableAxes: Theme.axesDemiBold
+                            }
+                        }
+                    }
+                    Text {
+                        objectName: "perf-diagnostics-scanout-metrics"
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        wrapMode: Text.WordWrap
+                        text: dialog.scanout.supported ? (dialog.scanout.metricsText || "") : (dialog.scanout.detail || "")
+                        visible: text.length > 0
+                        color: Theme.t2
+                        font.family: dialog.scanout.supported ? Theme.fontMono : Theme.fontUi
+                        font.pixelSize: Theme.fsSmall
+                    }
+                    Text {
+                        objectName: "perf-diagnostics-scanout-detail"
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        wrapMode: Text.WordWrap
+                        visible: !!(dialog.scanout.supported && dialog.scanout.detail && dialog.scanout.detail.length > 0)
+                        text: dialog.scanout.detail || ""
+                        color: Theme.t3
+                        font.family: Theme.fontUi
+                        font.pixelSize: Theme.fsEyebrow
+                    }
+                }
             }
             Repeater {
                 model: dialog.diag ? dialog.diag.findings : []

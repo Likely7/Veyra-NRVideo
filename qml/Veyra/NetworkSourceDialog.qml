@@ -11,6 +11,7 @@ DialogLayer {
     title: qsTr("播放地址")
     sub: qsTr("直接打开 HTTP、HTTPS、RTSP、RTP 或 UDP 视频流")
     dialogWidth: 640
+    enterTriggersPrimary: true
     onOpened: Qt.callLater(() => {
         if (networkDialog.shown) networkAddress.focusEditor()
     })

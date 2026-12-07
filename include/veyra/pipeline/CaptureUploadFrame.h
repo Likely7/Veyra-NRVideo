@@ -67,7 +67,7 @@ struct CaptureUploadFrame {
     // numbers show the same picture within the capture-noise band.
     bool pictureValid = false, pictureRepeat = false;
     uint64_t pictureId = 0, pictureOver = 0;
-    unsigned pictureMax8 = 0;
+    unsigned pictureMax8 = 0, pictureMaxDelta = 0;
     // F1 (2.2.3 plan): the picture whose pixels this frame's current target holds
     // (contentDirect: in the upload memory, else in the CPU planes); 0 unknown.
     // Only writeCaptureFrame sets it; every other writer clears it.
@@ -207,7 +207,7 @@ inline void sampleCaptureUploadProxy(AVFrame& frame, const uint8_t* source, size
 inline bool captureFramePicture(const AVFrame* frame, PictureReference& reference, bool packedCarrier, PictureReference::Result& out) {
     if (!frame || !frame->data[0] || frame->width <= 0 || frame->height <= 0) return false;
     if (const auto* info = captureUploadFrame(frame)) {
-        if (info->pictureValid) { out = {info->pictureId, info->pictureRepeat, info->pictureOver, info->pictureMax8}; return true; }
+        if (info->pictureValid) { out = {info->pictureId, info->pictureRepeat, info->pictureOver, info->pictureMax8, false, info->pictureMaxDelta}; return true; }
         if (info->direct) return false;
     }
     const auto format = AVPixelFormat(frame->format);
@@ -219,7 +219,9 @@ inline bool captureFramePicture(const AVFrame* frame, PictureReference& referenc
     bool words = depth > 8 && !(desc->flags & AV_PIX_FMT_FLAG_BE);
     for (int c = 0; c < desc->nb_components; ++c)
         words = words && desc->comp[c].depth + desc->comp[c].shift <= 16 && desc->comp[c].step % 2 == 0 && desc->comp[c].offset % 2 == 0;
-    const auto kind = depth == 8 ? PictureComponents::Bytes : words ? PictureComponents::Words : PictureComponents::Exact;
+    const bool ignore4th = (format == AV_PIX_FMT_BGR0 || format == AV_PIX_FMT_RGB0);
+    const auto kind = ignore4th ? PictureComponents::BytesIgnore4th :
+        depth == 8 ? PictureComponents::Bytes : words ? PictureComponents::Words : PictureComponents::Exact;
     PicturePlane planes[4]; unsigned count = 0;
     for (int plane = 0, total = av_pix_fmt_count_planes(format); plane < total && plane < 4; ++plane) {
         const int bytes = av_image_get_linesize(format, frame->width, plane);

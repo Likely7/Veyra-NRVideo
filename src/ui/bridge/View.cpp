@@ -1,6 +1,7 @@
 // QML bridge: View responsibilities.
 #include "../QmlPlayerBridge_p.h"
 #include "veyra/ui/MaskGeometry.h"
+#include "veyra/ui/RemotePlayResume.h"
 
 namespace veyra::ui {
 // --- NR protection regions drawn on the picture (#8) ------------------------
@@ -315,6 +316,7 @@ int QmlPlayerBridge::compareMode() const { return impl_->compareMode; }
 void QmlPlayerBridge::setCompareMode(int value) {
     if (value < 0 || value > 2 || impl_->compareMode == value) return;
     impl_->compareMode = value;
+    if (value != 0) impl_->lastCompareMode = value;
     if (!impl_->holdKeyDown) impl_->engine.comparison(value, impl_->compareBase, float(impl_->compareSplit));
     veyra::log::info("ui-compare", std::format("mode={} base={} split={:.3f}", value, impl_->compareBase, impl_->compareSplit));
     // Comparison shows real frames only (a generated frame has no original to set beside
@@ -543,17 +545,27 @@ QVariantMap QmlPlayerBridge::lastSource() const {
     } else return {};
     return saved;
 }
-void QmlPlayerBridge::rememberSource(const QString& kind, const QString& label) {
-    if(kind!=QLatin1String("file")){impl_->liveKind = kind;impl_->liveLabel = label;}
+bool QmlPlayerBridge::rememberSource(const QString& kind, const QString& label) {
+    const auto rememberLive = [&] { if (kind != QLatin1String("file")) { impl_->liveKind = kind; impl_->liveLabel = label; } };
     const bool kindChanged = impl_->lastSourceMemoryKind != kind;
-    impl_->lastSourceMemoryKind = kind;
     QVariantMap value{{"kind", kind}, {"label", label}};
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    if (kind == QLatin1String("ps5"))
+        value[QStringLiteral("remotePlay")] = remotePlayResumeForm(impl_->ps5Form, impl_->psn ? impl_->psn->accountId() : QString{});
+#endif
     if (kind == QLatin1String("screen")) value[QStringLiteral("screenKind")] = screenOptions().value(QStringLiteral("kind")).toInt();
     if (impl_->prefs.value(QStringLiteral("lastSource")).toMap() != value) {
+        const auto previous = impl_->prefs.value(QStringLiteral("lastSource"));
         impl_->prefs[QStringLiteral("lastSource")] = value;
-        if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "last source not saved");
+        if (!impl_->savePrefs()) {
+            impl_->prefs[QStringLiteral("lastSource")] = previous;
+            veyra::log::warn("ui-prefs", "last source not saved");
+            return false;
+        }
         emit preferencesChanged();
     }
+    rememberLive();
+    impl_->lastSourceMemoryKind = kind;
     if (kindChanged && !impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
         const auto savedMap = impl_->prefs.value(QStringLiteral("sourcePresets")).toMap();
         const QString token = savedMap.value(kind).toString();
@@ -574,6 +586,7 @@ void QmlPlayerBridge::rememberSource(const QString& kind, const QString& label) 
             impl_->restoringSourcePreset = false;
         }
     }
+    return true;
 }
 void QmlPlayerBridge::autoResumeLastSource(bool allowCapture) {
     if(!impl_->prefBool("autoResume",false)||impl_->openingSource||impl_->snapshot.running)return;
@@ -606,7 +619,18 @@ void QmlPlayerBridge::resumeSource(const QVariantMap& last, bool startupFullscre
     if (kind == QLatin1String("ps5")) {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
         ps5Load();
-        if (!ps5Connect(startupFullscreen)) emit notice(tr("没能继续上次的 PS5 串流：%1").arg(impl_->ps5Status), true);
+        if (!applyRemotePlayResume(last.value(QStringLiteral("remotePlay")).toMap(), impl_->ps5Form,
+                                  impl_->psn ? impl_->psn->accountId() : QString{})) {
+            impl_->startupFullscreen.cancel();
+            emit notice(tr("上次的 PlayStation 连接信息不完整或账号已更换，请重新选择主机后连接。"), true);
+            emit navigate(QStringLiteral("ps5"));
+            return;
+        }
+        emit ps5Changed();
+        if (!ps5Connect(startupFullscreen)) {
+            emit notice(tr("没能继续上次的 PlayStation 串流：%1").arg(impl_->ps5Status), true);
+            emit navigate(QStringLiteral("ps5"));
+        }
 #else
         emit notice(tr("此版本不含 PS5 串流"), true);
 #endif
@@ -680,6 +704,10 @@ QVariantList QmlPlayerBridge::frameTimes() const {
     QVariantList out;
     for (const double v : impl_->frameTimes) out << v;
     return out;
+}
+
+bool QmlPlayerBridge::hdrOutputActive() const {
+    return impl_->snapshot.running && (impl_->snapshot.hdrOutput || impl_->snapshot.videoHdrActive);
 }
 
 

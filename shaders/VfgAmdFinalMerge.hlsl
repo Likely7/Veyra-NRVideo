@@ -3,6 +3,11 @@
 // (AMD-only 0x1002; never used on NVIDIA).
 // Supports both 8-bit SDR (R8G8B8A8_UNORM) and 10-bit HDR10 (R10G10B10A2_UNORM).
 // On a detected scene cut (cutFlags[parity] != 0) or reset, passes currTex through.
+// Frame edges: the model's own 4-tap softmax is kept as is. Only the warp is held a few pixels
+// inside the source edge (makeWarpUv), so the thin screen-locked dark rim of real frames is never
+// dragged inward. Suppressing off-frame/rim taps (2.2.4), clamping a border band toward the
+// co-located pixels, or dropping only colour-mismatched off-frame taps (kept for the Medium pass)
+// all measured worse here against dropped-frame ground truth (bright bottom/side seam, 2026-12-07).
 
 cbuffer Params : register(b0)
 {
@@ -45,10 +50,22 @@ float samplePlane(ByteAddressBuffer buf, uint planeIdx, uint px0, uint px1, uint
     return lerp(lerp(v00, v10, wx), lerp(v01, v11, wx), wy);
 }
 
+// Real frames often carry a thin dark rim (capture scaler / overscan edge, about 2-3 px) that stays
+// put while the picture moves. A warp never samples closer to the source edge than its own output
+// pixel, nor inside the outer kRimInset px unless that pixel is itself there, so fast motion cannot
+// pull the rim into the picture; rim pixels still sample the rim, where the real frames have it too.
+static const float kRimInset = 3.0f;
+
 float2 makeWarpUv(float ox, float oy, float dx, float dy)
 {
-    float sx = clamp(ox + dx, 0.0f, float(srcW - 1u));
-    float sy = clamp(oy + dy, 0.0f, float(srcH - 1u));
+    float maxX = float(srcW - 1u);
+    float maxY = float(srcH - 1u);
+    float loX = min(ox, kRimInset);
+    float hiX = max(ox, maxX - kRimInset);
+    float loY = min(oy, kRimInset);
+    float hiY = max(oy, maxY - kRimInset);
+    float sx = clamp(ox + dx, loX, hiX);
+    float sy = clamp(oy + dy, loY, hiY);
     return float2((sx + 0.5f) / float(srcW), (sy + 0.5f) / float(srcH));
 }
 
@@ -114,5 +131,6 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float invSum = 1.0f / (e0 + e1 + e2 + e3);
 
     float3 rgb = (c0 * e0 + c1 * e1 + c2 * e2 + c3 * e3) * invSum;
+
     outTex[uint2(ox, oy)] = float4(rgb, 1.0f);
 }

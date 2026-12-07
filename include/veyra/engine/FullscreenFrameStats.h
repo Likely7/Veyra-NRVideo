@@ -18,7 +18,7 @@ public:
     bool needsUpdate() const {
         return std::chrono::steady_clock::now()>=nextUpdate_;
     }
-    void update(std::optional<double> fps,std::optional<double> low) {
+    void update(std::optional<double> submitFps,std::optional<double> scanoutFps,std::optional<double> scanoutLow) {
         const auto now=std::chrono::steady_clock::now();
         if(now<nextUpdate_)return;
         nextUpdate_=now+std::chrono::milliseconds(250);
@@ -26,8 +26,11 @@ public:
             return value&&std::isfinite(*value)&&*value>0
                 ? std::format("{:.1f}",std::min(*value,9999.9)) : std::string("--");
         };
-        const auto fpsText="FPS "+rate(fps),lowText="1% LOW "+rate(low);
-        if(rows_[0]!=fpsText||rows_[1]!=lowText){rows_={fpsText,lowText};layoutDirty_=true;}
+        const auto subText="SUB "+rate(submitFps),outText="OUT "+rate(scanoutFps),lowText="1% LOW "+rate(scanoutLow);
+        if(rows_[0]!=subText||rows_[1]!=outText||rows_[2]!=lowText){rows_={subText,outText,lowText};layoutDirty_=true;}
+    }
+    void update(std::optional<double> fps,std::optional<double> low) {
+        update(fps,fps,low);
     }
     void resetPass(){pass_={};passFailed_=false;}
     bool prepare(ID3D12Device* device,DXGI_FORMAT format) {
@@ -76,9 +79,12 @@ private:
         case '7': return {7,1,1,1,1};
         case '8': return {7,5,7,5,7};
         case '9': return {7,5,7,1,7};
+        case 'B': return {6,5,6,5,6};
         case 'F': return {7,4,6,4,4};
         case 'P': return {7,5,7,4,4};
         case 'S': return {7,4,7,1,7};
+        case 'T': return {7,2,2,2,2};
+        case 'U': return {5,5,5,5,7};
         case 'L': return {4,4,4,4,7};
         case 'O': return {7,5,5,5,7};
         case 'W': return {5,5,7,7,5};
@@ -91,8 +97,9 @@ private:
     void layout(unsigned width,unsigned height,int corner) {
         const LONG scale=std::clamp<LONG>(LONG(height)/540,1,std::min<LONG>(6,LONG(width)/80));
         const LONG padding=3*scale,margin=7*scale;
-        const LONG w=LONG(4*std::max(rows_[0].size(),rows_[1].size())-1)*scale+2*padding;
-        const LONG h=12*scale+2*padding;
+        const LONG maxLen=LONG(std::max({rows_[0].size(),rows_[1].size(),rows_[2].size()}));
+        const LONG w=LONG(4*maxLen-1)*scale+2*padding;
+        const LONG h=19*scale+2*padding;
         const LONG left=(corner&1)?LONG(width)-margin-w:margin;
         const LONG top=(corner&2)?LONG(height)-margin-h:margin;
         panel_={left,top,left+w,top+h};
@@ -100,18 +107,19 @@ private:
         std::fill(constants_.begin()+4,constants_.end(),0u);
         for(unsigned line=0;line<rows_.size();++line) {
             const auto& text=rows_[line];
-            for(size_t character=0;character<text.size();++character) {
+            const size_t limit=line==2?13u:12u;
+            for(size_t character=0;character<text.size()&&character<limit;++character) {
                 const auto bits=glyph(text[character]);
                 uint32_t packed=0;
                 for(unsigned row=0;row<bits.size();++row)packed|=bits[row]<<(row*3);
-                const size_t index=line*10+character;
+                const size_t index=line*12+character;
                 constants_[4+index/2]|=packed<<((index%2)*16);
             }
         }
         width_=width;height_=height;corner_=corner;layoutDirty_=false;
     }
-    std::array<std::string,2> rows_{"FPS --","1% LOW --"};
-    std::array<uint32_t,16> constants_{};
+    std::array<std::string,3> rows_{"SUB --","OUT --","1% LOW --"};
+    std::array<uint32_t,24> constants_{};
     D3D12_RECT panel_{};
     pipeline::GraphicsPass pass_;
     bool passFailed_=false;

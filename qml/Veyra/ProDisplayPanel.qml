@@ -164,6 +164,46 @@ ColumnLayout {
             hint: qsTr("HDR10（推荐，兼容全部补帧）；高精度浮点仅用于无补帧的精细调色，均需开启 Windows HDR")
             VSeg { objectName: "display-hdr-output"; options: [{id:"0",label:"HDR10"},{id:"1",label:qsTr("高精度浮点")}]; current: String(veyra.hdrOutputMode); onPicked: id => veyra.hdrOutputMode = Number(id) }
         }
+        VRow {
+            label: qsTr("全屏自动开启系统 HDR")
+            hint: qsTr("全屏播放 HDR 片源（或开启 RTX Video HDR）时自动开启 Windows HDR，退出全屏后恢复")
+            VSwitch {
+                objectName: "display-auto-windows-hdr"
+                checked: veyra.preferences.autoWindowsHdr === true
+                onToggled: checked => veyra.setPreference("autoWindowsHdr", checked)
+            }
+        }
+        // HLG 自动识别（默认关闭）：issue #350。
+        // HLG auto-detect (off by default, issue #350).
+        VRow {
+            objectName: "display-iptv-hlg"
+            label: qsTr("HLG 自动识别")
+            hint: qsTr("有些 IPTV 4K 频道是 HLG 却未在码流声明。「打开」按 HLG 处理 10 位以上的无声明流，SDR 片源会变暗，关掉即可；「扩展」再接受运营商转码的 8 位流（画面发白那种），暗部可能有色带。改后需重开片源。")
+            hintBelow: true
+            VSeg {
+                objectName: "iptv-hlg-mode"
+                options: [{ id: "0", label: qsTr("关闭", "off") },
+                          { id: "1", label: qsTr("打开", "on") },
+                          { id: "2", label: qsTr("扩展") }]
+                current: String(veyra.iptvHlgMode)
+                onPicked: id => veyra.iptvHlgMode = Number(id)
+            }
+        }
+        // Read-only: what the running source resolved to.
+        VRow {
+            objectName: "display-color-source"
+            visible: veyra.fileColorSource !== "unknown" && veyra.fileColorSource !== ""
+            label: qsTr("当前颜色判定来源")
+            hint: {
+                var src = veyra.fileColorSource
+                return src === "vui" ? qsTr("流内声明（VUI）——这是最可靠的依据，无需改动开关")
+                     : src === "iptv-hlg" ? qsTr("无声明，已按本页开关推断为 HLG")
+                     : src === "manual" ? qsTr("手动指定")
+                     : src === "sei" ? qsTr("SEI 声明")
+                     : qsTr("无声明，按默认推断为 SDR——如果是 IPTV 的 HLG 频道，请打开上面的开关")
+            }
+            hintBelow: true
+        }
 
                 // HDR 亮度曲线: a static curve. Unlike a plain exposure the
                 // highlights are protected by construction.
@@ -700,7 +740,8 @@ ColumnLayout {
                             text: qsTr("清除记忆")
                             ghost: true
                             enabled: veyra.hdrDisplayProfileCount > 0
-                            onClicked: veyra.forgetHdrDisplayProfiles()
+                            onClicked: hdrForgetConfirm.ask(qsTr("清除 %1 台显示设备的曲线记忆？").arg(veyra.hdrDisplayProfileCount),
+                                qsTr("记住的曲线配置会被删除，无法撤销。"), qsTr("清除"), () => veyra.forgetHdrDisplayProfiles())
                         }
                     }
                     VRow {
@@ -736,7 +777,19 @@ ColumnLayout {
                             text: qsTr("清除")
                             ghost: true
                             enabled: veyra.hdrTitleCount > 0
-                            onClicked: veyra.forgetHdrTitles()
+                            onClicked: hdrForgetConfirm.ask(qsTr("清除 %1 部影片的曲线记忆？").arg(veyra.hdrTitleCount),
+                                qsTr("记住的曲线配置会被删除，无法撤销。"), qsTr("清除"), () => veyra.forgetHdrTitles())
+                        }
+                    }
+                    // The hidden holder keeps the box out of this layout until it
+                    // is reparented over the whole window.
+                    Item {
+                        visible: false
+                        VConfirm {
+                            id: hdrForgetConfirm
+                            objectName: "hdr-forget-confirm"
+                            parent: displayCol.Window.window ? displayCol.Window.window.contentItem : null
+                            glyph: "trash"
                         }
                     }
                     }
@@ -749,6 +802,7 @@ ColumnLayout {
                     Layout.topMargin: 12
                     glyph: "sun"
                     hue: "#A88BF0"
+                    enabledSwitch: false
                     title: qsTr("杜比视界 / HDR10+ 设置")
                     summary: {
                         const d = veyra.hdrSourceInfo;
@@ -869,17 +923,31 @@ ColumnLayout {
             value: veyra.submitFpsKnown ? veyra.submitFps.toFixed(2) : qsTr("未测量")
         }
         VRow {
+            label: qsTr("真实上屏帧率")
+            hint: veyra.scanoutFpsHint
+            value: veyra.scanoutFpsKnown ? veyra.scanoutFps.toFixed(2) : "—"
+        }
+        VRow {
             label: qsTr("1% low")
-            hint: qsTr("最近 10 秒里最慢的 1% 提交间隔折算的帧率，和 RTSS 等叠加工具的算法相同")
-            value: veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(2) : "—"
+            hint: veyra.scanoutLowFpsHint
+            value: veyra.scanoutLowFpsKnown ? veyra.scanoutLowFps.toFixed(2) : "—"
+        }
+        VRow {
+            visible: veyra.scanoutStatsActive
+            label: qsTr("上屏丢帧 / 重复")
+            value: veyra.scanoutDrops >= 0 && veyra.scanoutRepeats >= 0
+                ? qsTr("丢帧 %1 · 重复 %2").arg(Math.round(veyra.scanoutDrops)).arg(Math.round(veyra.scanoutRepeats))
+                : qsTr("未测量")
         }
         VRow {
             label: qsTr("晚点 P95")
-            value: veyra.lateP95Ms.toFixed(2) + " ms"
+            // Both start at 0 with no flag of their own: without measured
+            // submissions "0.00 ms" read as a perfect result.
+            value: veyra.submitFpsKnown ? veyra.lateP95Ms.toFixed(2) + " ms" : qsTr("未测量")
         }
         VRow {
             label: qsTr("调度等待 P95")
-            value: veyra.scheduleP95Ms.toFixed(2) + " ms"
+            value: veyra.submitFpsKnown ? veyra.scheduleP95Ms.toFixed(2) + " ms" : qsTr("未测量")
         }
     }
 }

@@ -17,6 +17,7 @@
 #include <format>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 namespace veyra::engine {
 namespace {
@@ -74,11 +75,21 @@ struct Surfaces {
     pipeline::DescriptorStager staging;
     pipeline::StateTracker states;
     ComPtr<ID3D12Resource> y,uv;
+    struct OverlayLayer {
+        ComPtr<ID3D12Resource> texture;
+        uint32_t width=0,height=0;
+        DXGI_FORMAT format=DXGI_FORMAT_UNKNOWN;
+        uint64_t uploadedSerial=0;
+        uint64_t pendingSerial=0;
+    };
+    OverlayLayer subLayer,hudLayer;
     struct Slot {
         // Free -> recording -> submitted -> worker -> free. Publication uses
         // release/acquire; the worker alone reads a submitted slot's payload.
         std::atomic<int> state{0};
         ComPtr<ID3D12Resource> yRead,uvRead;
+        ComPtr<ID3D12Resource> subUpload,hudUpload;
+        std::vector<ComPtr<ID3D12Resource>> retired;
         ComPtr<ID3D12Fence> fence;
         unsigned yPitch=0,uvPitch=0;
         uint64_t value=0;
@@ -96,12 +107,12 @@ struct Surfaces {
         contentWidth=std::max(frame.width,frame.preferredWidth);contentHeight=std::max(frame.height,frame.preferredHeight);
         width=(contentWidth+1)&~1u;height=(contentHeight+1)&~1u;hdrMode=frame.hdrMode;epoch=e;
         std::vector<uint8_t> shader;
-        if(!convert.loadShader("VirtualCameraNv12.dxil",shader)||!convert.create(d,shader,count+2,2,2)||!staging.initialize(d,count))return false;
+        if(!convert.loadShader("VirtualCameraNv12.dxil",shader)||!convert.create(d,shader,count*3+2,3,2,20,0,true)||!staging.initialize(d,count*3))return false;
         y=pipeline::makeTexture(d,width,height,DXGI_FORMAT_R8_UNORM,true);
         uv=pipeline::makeTexture(d,width/2,height/2,DXGI_FORMAT_R8G8_UNORM,true);
         if(!y||!uv)return false;
-        pipeline::makeUav(d,y.Get(),DXGI_FORMAT_R8_UNORM,pipeline::cpuHandleOf(convert,count));
-        pipeline::makeUav(d,uv.Get(),DXGI_FORMAT_R8G8_UNORM,pipeline::cpuHandleOf(convert,count+1));
+        pipeline::makeUav(d,y.Get(),DXGI_FORMAT_R8_UNORM,pipeline::cpuHandleOf(convert,count*3));
+        pipeline::makeUav(d,uv.Get(),DXGI_FORMAT_R8G8_UNORM,pipeline::cpuHandleOf(convert,count*3+1));
         for(auto& b:buffers){
             auto alloc=[&](unsigned rows,ComPtr<ID3D12Resource>& target,unsigned& pitch){
                 pitch=(width+255)&~255u;
@@ -116,22 +127,112 @@ struct Surfaces {
         }
         return true;
     }
-    void record(ID3D12GraphicsCommandList* list,const PresentCapture::Frame& frame,unsigned index){
+    static void overlayBarrier(ID3D12GraphicsCommandList* list,ID3D12Resource* resource,
+                               D3D12_RESOURCE_STATES before,D3D12_RESOURCE_STATES after){
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition={resource,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,before,after};
+        list->ResourceBarrier(1,&barrier);
+    }
+    void prepareOverlayLayer(ID3D12GraphicsCommandList* list,Slot& slot,OverlayLayer& layer,
+                             ComPtr<ID3D12Resource>& uploadBuf,const std::shared_ptr<const GpuOverlayImage>& img,
+                             UINT srvDescriptor,float rectOut[4],bool& active){
+        rectOut[0]=rectOut[1]=rectOut[2]=rectOut[3]=0.0f;
+        active=false;
+        layer.pendingSerial=0;
+        if(img&&img->valid()){
+            const DXGI_FORMAT texFmt=img->format==OverlayPixelFormat::Bgra8Premultiplied
+                ?DXGI_FORMAT_B8G8R8A8_UNORM:DXGI_FORMAT_R8G8B8A8_UNORM;
+            if(!layer.texture||layer.width!=img->rectW||layer.height!=img->rectH||layer.format!=texFmt){
+                if(layer.texture)slot.retired.push_back(std::move(layer.texture));
+                layer.texture=pipeline::makeTexture(device.Get(),img->rectW,img->rectH,texFmt,false);
+                if(layer.texture){
+                    layer.width=img->rectW;layer.height=img->rectH;layer.format=texFmt;layer.uploadedSerial=0;
+                }else{
+                    layer.width=0;layer.height=0;layer.format=DXGI_FORMAT_UNKNOWN;layer.uploadedSerial=0;
+                }
+            }
+            if(layer.texture){
+                bool ready=true;
+                if(layer.uploadedSerial!=img->serial){
+                    const size_t rowBytes=size_t(img->rectW)*4u;
+                    const UINT pitch=(UINT(rowBytes)+D3D12_TEXTURE_DATA_PITCH_ALIGNMENT-1u)&~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT-1u);
+                    const uint64_t requiredBytes=uint64_t(pitch)*uint64_t(img->rectH);
+                    if(!uploadBuf||uploadBuf->GetDesc().Width<requiredBytes){
+                        if(uploadBuf)slot.retired.push_back(std::move(uploadBuf));
+                        const uint64_t allocBytes=std::max<uint64_t>((requiredBytes+65535ull)&~65535ull,65536ull);
+                        uploadBuf=pipeline::makeUploadBuffer(device.Get(),allocBytes);
+                    }
+                    void* mapped=nullptr;
+                    const D3D12_RANGE noRead{0,0};
+                    if(uploadBuf&&SUCCEEDED(uploadBuf->Map(0,&noRead,&mapped))&&mapped){
+                        auto* dst=static_cast<uint8_t*>(mapped);
+                        const uint8_t* src=img->pixels.data();
+                        for(uint32_t row=0;row<img->rectH;++row)
+                            std::memcpy(dst+size_t(pitch)*row,src+rowBytes*row,rowBytes);
+                        const D3D12_RANGE written{0,size_t(requiredBytes)};
+                        uploadBuf->Unmap(0,&written);
+                        D3D12_TEXTURE_COPY_LOCATION from{},to{};
+                        from.pResource=uploadBuf.Get();from.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                        from.PlacedFootprint.Footprint={texFmt,img->rectW,img->rectH,1,pitch};
+                        to.pResource=layer.texture.Get();to.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                        overlayBarrier(list,layer.texture.Get(),D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_DEST);
+                        list->CopyTextureRegion(&to,0,0,0,&from,nullptr);
+                        overlayBarrier(list,layer.texture.Get(),D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                        layer.pendingSerial=img->serial;
+                    }else{
+                        ready=false;
+                    }
+                }else{
+                    overlayBarrier(list,layer.texture.Get(),D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                }
+                if(ready){
+                    active=true;
+                    rectOut[0]=float(img->rectX)/float(img->canvasWidth);
+                    rectOut[1]=float(img->rectY)/float(img->canvasHeight);
+                    rectOut[2]=float(img->rectW)/float(img->canvasWidth);
+                    rectOut[3]=float(img->rectH)/float(img->canvasHeight);
+                }
+            }
+        }
+        D3D12_SHADER_RESOURCE_VIEW_DESC osrv{};
+        osrv.Format=active?layer.format:DXGI_FORMAT_R8G8B8A8_UNORM;
+        osrv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+        osrv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+        osrv.Texture2D.MipLevels=1;
+        staging.stageSrv(active?layer.texture.Get():nullptr,&osrv,convert.heap.Get(),srvDescriptor);
+    }
+    void record(ID3D12GraphicsCommandList* list,const PresentCapture::Frame& frame,unsigned index,
+                const std::shared_ptr<const GpuOverlayImage>& subImage,
+                const std::shared_ptr<const GpuOverlayImage>& hudImage){
         auto& b=buffers[index];
+        const UINT srvBase=index*3u;
         D3D12_SHADER_RESOURCE_VIEW_DESC srv{};srv.Format=frame.format;srv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
         srv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;srv.Texture2D.MipLevels=1;
-        staging.stageSrv(frame.texture,&srv,convert.heap.Get(),index);
+        staging.stageSrv(frame.texture,&srv,convert.heap.Get(),srvBase);
+        float subRect[4]{},hudRect[4]{};
+        bool subActive=false,hudActive=false;
+        prepareOverlayLayer(list,b,subLayer,b.subUpload,subImage,srvBase+1u,subRect,subActive);
+        prepareOverlayLayer(list,b,hudLayer,b.hudUpload,hudImage,srvBase+2u,hudRect,hudActive);
         D3D12_RESOURCE_BARRIER source{};source.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         source.Transition.pResource=frame.texture;source.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         source.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;source.Transition.StateAfter=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
         list->ResourceBarrier(1,&source);
         states.transition(list,y.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);states.transition(list,uv.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        const float constants[8]={std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(inputWidth),std::bit_cast<float>(inputHeight),std::bit_cast<float>(hdrMode),std::bit_cast<float>(unsigned(frame.highQuality)),std::bit_cast<float>(contentWidth),std::bit_cast<float>(contentHeight)};
-        convert.bind(list,constants,pipeline::gpuHandleOf(convert,index).ptr,pipeline::gpuHandleOf(convert,count).ptr);
+        const float constants[20]={
+            std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(inputWidth),std::bit_cast<float>(inputHeight),
+            std::bit_cast<float>(hdrMode),std::bit_cast<float>(unsigned(frame.highQuality)),std::bit_cast<float>(contentWidth),std::bit_cast<float>(contentHeight),
+            subRect[0],subRect[1],subRect[2],subRect[3],
+            hudRect[0],hudRect[1],hudRect[2],hudRect[3],
+            0.0f,0.0f,0.0f,0.0f
+        };
+        convert.bind(list,constants,pipeline::gpuHandleOf(convert,srvBase).ptr,pipeline::gpuHandleOf(convert,count*3u).ptr);
         list->Dispatch((width+15)/16,(height+15)/16,1);
         states.uavBarrier(list,y.Get());states.uavBarrier(list,uv.Get());
         states.transition(list,y.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);states.transition(list,uv.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
         std::swap(source.Transition.StateBefore,source.Transition.StateAfter);list->ResourceBarrier(1,&source);
+        if(subActive)overlayBarrier(list,subLayer.texture.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
+        if(hudActive)overlayBarrier(list,hudLayer.texture.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
         auto copy=[&](ID3D12Resource* from,ID3D12Resource* to,DXGI_FORMAT fmt,unsigned w,unsigned h,unsigned pitch){
             D3D12_TEXTURE_COPY_LOCATION a{},z{};a.pResource=from;a.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
             z.pResource=to;z.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
@@ -150,7 +251,15 @@ struct VirtualCamera::State {
     std::atomic<int64_t> presentedInterval{0}; // CameraGrid's smoothed presentation interval
     std::atomic<bool> systemOutdated{false};
     std::atomic<uint64_t> epoch{1},frames{0},dropped{0};
+    std::atomic<OverlayStack*> overlays{nullptr};
+    std::atomic<bool> includeOverlays{false};
     std::atomic<std::shared_ptr<Surfaces>> surfaces;
+    void clearOverlayExtent() const {
+        if(auto* ov=overlays.load(std::memory_order_acquire)){
+            ov->subtitles.extent.store(0,std::memory_order_relaxed);
+            ov->gameSubHud.extent.store(0,std::memory_order_relaxed);
+        }
+    }
     std::mutex control,groupMutex;
     mutable std::mutex textMutex;
     std::wstring error;
@@ -158,7 +267,8 @@ struct VirtualCamera::State {
     SetupLauncher setupLauncher;
     HANDLE setupProcess=nullptr;
     bool setupRemoves=false;
-    HANDLE wake=CreateEventW(nullptr,FALSE,FALSE,nullptr),done=CreateEventW(nullptr,TRUE,FALSE,nullptr),ownership=nullptr;
+    HANDLE wake=CreateEventW(nullptr,FALSE,FALSE,nullptr),done=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    std::atomic<HANDLE> ownership{nullptr};
     HANDLE gpuDone=CreateEventW(nullptr,FALSE,FALSE,nullptr); // set by the GPU fence when a readback lands
     std::shared_ptr<Surfaces> pending;
     int pendingIndex=-1;
@@ -177,7 +287,7 @@ struct VirtualCamera::State {
             cadencePresented>1?std::sqrt(cadenceDevSq/double(cadencePresented-1)):0.0,cadenceDevMax,frames.load(),dropped.load()));
         cadenceStart=now;cadencePresented=cadenceTaken=0;cadenceDevSq=cadenceDevMax=0;
     }
-    ~State(){if(wake)CloseHandle(wake);if(done)CloseHandle(done);if(gpuDone)CloseHandle(gpuDone);if(ownership)CloseHandle(ownership);if(setupProcess)CloseHandle(setupProcess);}
+    ~State(){if(wake)CloseHandle(wake);if(done)CloseHandle(done);if(gpuDone)CloseHandle(gpuDone);releaseOwnership();if(setupProcess)CloseHandle(setupProcess);}
     void pollSetupLocked(){
         if(!setupProcess||WaitForSingleObject(setupProcess,0)!=WAIT_OBJECT_0)return;
         DWORD code=ERROR_GEN_FAILURE;GetExitCodeProcess(setupProcess,&code);CloseHandle(setupProcess);setupProcess=nullptr;installing=false;
@@ -235,9 +345,13 @@ struct VirtualCamera::State {
         log::info("virtual-camera",std::format("setup requested remove={} elevation=Windows-consent",remove));
         return true;
     }
+    void releaseOwnership(){
+        if(HANDLE h=ownership.exchange(nullptr,std::memory_order_acq_rel))CloseHandle(h);
+    }
     void stopLocked(){
         if(armed.exchange(false)){++epoch;log::info("virtual-camera","disabled; old picture invalidated");}
-        if(ownership){CloseHandle(ownership);ownership=nullptr;}
+        clearOverlayExtent();
+        releaseOwnership();
         SetEvent(wake);
     }
     void fail(std::wstring why){
@@ -246,7 +360,7 @@ struct VirtualCamera::State {
         if(length)WideCharToMultiByte(CP_UTF8,0,why.data(),int(why.size()),detail.data(),length,nullptr,nullptr);
         {std::lock_guard lock(textMutex);error=std::move(why);}
         if(!failed.exchange(true))log::error("virtual-camera",detail);
-        armed=false;SetEvent(wake);
+        armed=false;clearOverlayExtent();releaseOwnership();SetEvent(wake);
     }
     void run(){
         video_queue_t* queue=nullptr;
@@ -275,7 +389,7 @@ struct VirtualCamera::State {
                     const auto completed=b.fence->GetCompletedValue();
                     if(completed<b.value){pendingGpu=true;break;}
                     const bool deviceLost=completed==UINT64_MAX;
-                    if(deviceLost){fail(L"虚拟摄像机：显卡已断开，请重新打开播放内容");b.state=0;continue;}
+                    if(deviceLost){fail(L"虚拟摄像机：显卡已断开，请重新打开播放内容");b.fence.Reset();b.retired.clear();b.state=0;continue;}
                     b.state=3;
                     if(armed.load()&&group->epoch==generation){
                         const unsigned rate=fps.load()?fps.load():60; // the format offered before a consumer asks
@@ -311,7 +425,7 @@ struct VirtualCamera::State {
                             const D3D12_RANGE none{0,0};if(SUCCEEDED(z))b.uvRead->Unmap(0,&none);if(SUCCEEDED(a))b.yRead->Unmap(0,&none);
                         }else ++dropped; // A consumer still maps the previous queue; retry each frame without blocking playback.
                     }
-                    b.fence.Reset();b.state=0;
+                    b.fence.Reset();b.retired.clear();b.state=0;
                 }
             }
             if(group&&(!armed.load()||group->epoch!=epoch.load())&&group->idle()){
@@ -348,7 +462,7 @@ bool VirtualCamera::start(uint32_t rate,std::wstring& error){
     }
     s.pollSetupLocked();
     if(s.installing){error=L"正在安装摄像机组件，请等待";return false;}
-    if(s.ownership){CloseHandle(s.ownership);s.ownership=nullptr;}
+    s.releaseOwnership();
     const auto directory=modules();
     const auto x64=directory/L"veyra-virtualcam64.dll",x86=directory/L"veyra-virtualcam32.dll";
     std::error_code ec;
@@ -382,7 +496,7 @@ bool VirtualCamera::start(uint32_t rate,std::wstring& error){
         catch(const std::exception&){CloseHandle(owner);error=L"虚拟摄像机工作线程初始化失败";s.fail(error);return false;}
     }
     {std::lock_guard text(s.textMutex);s.error.clear();}
-    s.ownership=owner;s.installed=true;s.failed=false;s.fps=rate;s.frames=s.dropped=0;s.consumerInterval=0;++s.epoch;s.armed=true;
+    s.ownership.store(owner,std::memory_order_release);s.installed=true;s.failed=false;s.fps=rate;s.frames=s.dropped=0;s.consumerInterval=0;++s.epoch;s.armed=true;
     SetEvent(s.wake);log::info("virtual-camera",std::format("enabled fpsCap={} registration={} videoOnly=1",rate,
         s.systemInstalled.load()?(s.systemOutdated.load()?"machine-outdated+current-user":"machine"):"current-user"));return true;
 }
@@ -413,7 +527,14 @@ bool VirtualCamera::uninstall(std::wstring& error){
     return s.setup(true,error);
 }
 bool VirtualCamera::installForAllUsers(std::wstring& error){return state_->setup(false,error);}
-void VirtualCamera::sessionEnded(){++state_->epoch;state_->width=state_->height=0;SetEvent(state_->wake);}
+void VirtualCamera::sessionEnded(){++state_->epoch;state_->width=state_->height=0;state_->clearOverlayExtent();SetEvent(state_->wake);}
+void VirtualCamera::setOverlays(OverlayStack* overlays){
+    state_->overlays.store(overlays,std::memory_order_release);
+}
+void VirtualCamera::setIncludeOverlays(bool enabled){
+    state_->includeOverlays.store(enabled,std::memory_order_release);
+    if(!enabled)state_->clearOverlayExtent();
+}
 VirtualCameraStatus VirtualCamera::status()const{
     auto& s=*state_;std::lock_guard control(s.control);s.pollSetupLocked();VirtualCameraStatus out;
     out.active=s.armed;out.installed=s.installed;out.failed=s.failed;out.width=s.width;out.height=s.height;
@@ -424,9 +545,22 @@ VirtualCameraStatus VirtualCamera::status()const{
     if(const auto g=s.surfaces.load()){out.processingWidth=g->inputWidth;out.processingHeight=g->inputHeight;}
     {std::lock_guard lock(s.textMutex);out.error=s.error;out.setupError=s.setupError;}return out;
 }
+// While paused, only force a present until the first frame publishes (width > 0);
+// afterward retainUnchanged can reuse the flip buffer without burning 4K readbacks.
 bool VirtualCamera::needsFrame()const{return state_->armed.load()&&state_->width.load()==0;}
+// Keep blocking VideoPresenter::prepareAhead() whenever armed so record() runs at
+// actual Present time instead of early before the flip (#526).
+bool VirtualCamera::blocksPrepareAhead()const{return state_->armed.load();}
 bool VirtualCamera::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     auto& s=*state_;if(!s.armed.load()||!list||!frame.texture||s.pending)return false;
+    const unsigned targetW=std::max(frame.width,frame.preferredWidth),targetH=std::max(frame.height,frame.preferredHeight);
+    const bool wantOverlays=s.includeOverlays.load(std::memory_order_acquire);
+    OverlayStack* overlayStack=s.overlays.load(std::memory_order_acquire);
+    if(overlayStack){
+        const uint64_t packed=(wantOverlays&&targetW>0&&targetH>0)?GpuOverlayMailbox::pack(targetW,targetH):0ull;
+        overlayStack->subtitles.extent.store(packed,std::memory_order_relaxed);
+        overlayStack->gameSubHud.extent.store(packed,std::memory_order_relaxed);
+    }
     // The rate the consumer negotiated (its camera format), within the user's cap; 60 until
     // one says. The frame nearest each grid point goes, stamped with the point (CameraGrid.h):
     // even stamps whatever the frame generation multiple and the presentation jitter.
@@ -434,9 +568,12 @@ bool VirtualCamera::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     int64_t interval=asked?int64_t(asked):10000000/(cap?cap:60);
     if(cap)interval=std::max<int64_t>(interval,10000000/cap);
     if(const auto epoch=s.epoch.load();s.gridEpoch!=epoch){s.grid.reset();s.gridEpoch=epoch;s.cadenceStart=s.cadencePrev=0;}
-    const int64_t now=clock100ns(),stamp=s.grid.take(now,interval);
+    const int64_t now=clock100ns();
+    const int64_t offset=std::clamp<int64_t>(frame.pacingOffset100ns,0,500000);
+    const int64_t logicalNow=now+offset;
+    const int64_t stamp=s.grid.take(logicalNow,interval);
     s.presentedInterval=s.grid.period;
-    s.noteCadence(now,stamp>=0,interval);
+    s.noteCadence(logicalNow,stamp>=0,interval);
     // Test only: every frame the camera saw (VEYRA_TEST_VIRTUALCAM_TRACE=<csv file>).
     static FILE* trace=[]{wchar_t path[1024]{};FILE* f=nullptr;
         if(GetEnvironmentVariableW(L"VEYRA_TEST_VIRTUALCAM_TRACE",path,1024)&&_wfopen_s(&f,path,L"w")==0&&f)std::fputs("now100ns,stamp100ns,interval100ns,generated\n",f);
@@ -445,7 +582,6 @@ bool VirtualCamera::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     if(stamp<0)return false;
     std::unique_lock lock(s.groupMutex,std::try_to_lock);
     if(!lock){++s.dropped;return false;}
-    const unsigned targetW=std::max(frame.width,frame.preferredWidth),targetH=std::max(frame.height,frame.preferredHeight);
     if(frame.width<1||frame.height<1||targetW>8192||targetH>8192||uint64_t((targetW+1)&~1u)*((targetH+1)&~1u)>33554432u){
         s.fail(L"虚拟摄像机输出尺寸超出范围（最大8192边长、约3355万像素）");return false;
     }
@@ -462,19 +598,27 @@ bool VirtualCamera::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     for(unsigned i=0;i<count;++i){int free=0;if(group->buffers[i].state.compare_exchange_strong(free,1)){index=i;break;}}
     if(index==count){++s.dropped;return false;}
     s.pendingY=group->states.get(group->y.Get());s.pendingUV=group->states.get(group->uv.Get());
-    group->record(list,frame,index);group->buffers[index].timestamp=stamp;group->buffers[index].order=++s.nextOrder;
+    std::shared_ptr<const GpuOverlayImage> subImage,hudImage;
+    if(wantOverlays&&overlayStack){
+        if(auto sub=overlayStack->subtitles.snapshot();sub&&sub->valid())subImage=std::move(sub);
+        if(auto hud=overlayStack->gameSubHud.snapshot();hud&&hud->valid())hudImage=std::move(hud);
+    }
+    group->record(list,frame,index,subImage,hudImage);group->buffers[index].timestamp=stamp;group->buffers[index].order=++s.nextOrder;
     s.pending=group;s.pendingIndex=int(index);
     return true;
 }
 void VirtualCamera::submitted(ID3D12Fence* fence,uint64_t value){
     auto& s=*state_;if(!s.pending)return;
     if(!fence||!value){discarded();s.fail(L"虚拟摄像机GPU提交栅栏无效");return;}
+    if(s.pending->subLayer.pendingSerial){s.pending->subLayer.uploadedSerial=s.pending->subLayer.pendingSerial;s.pending->subLayer.pendingSerial=0;}
+    if(s.pending->hudLayer.pendingSerial){s.pending->hudLayer.uploadedSerial=s.pending->hudLayer.pendingSerial;s.pending->hudLayer.pendingSerial=0;}
     auto& b=s.pending->buffers[size_t(s.pendingIndex)];b.fence=fence;b.value=value;b.state=2;
     if(s.gpuDone)fence->SetEventOnCompletion(value,s.gpuDone); // wakes the worker when the readback lands
     s.pending.reset();s.pendingIndex=-1;SetEvent(s.wake);
 }
 void VirtualCamera::discarded(){
     auto& s=*state_;if(!s.pending)return;
+    s.pending->subLayer.pendingSerial=0;s.pending->hudLayer.pendingSerial=0;
     s.pending->states.set(s.pending->y.Get(),s.pendingY);s.pending->states.set(s.pending->uv.Get(),s.pendingUV);
     s.pending->buffers[size_t(s.pendingIndex)].state=0;s.pending.reset();s.pendingIndex=-1;SetEvent(s.wake);
 }

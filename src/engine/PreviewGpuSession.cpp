@@ -3,6 +3,7 @@
 #include "veyra/engine/EngineController.h"
 #include "veyra/gfx/GpuSchedulingPriority.h"
 #include "veyra/RuntimePaths.h"
+#include "veyra/pipeline/LmxxfNrBackend.h"
 #include <algorithm>
 #include <chrono>
 
@@ -129,6 +130,7 @@ bool PreviewGpuSession::adopt(const EnhancementSettings& settings,const pipeline
 void PreviewGpuSession::shutdown(){
     if(ring.initialized())ring.drainQueue();
     if(graph){graph->shutdown();graph.reset();}recent.evict("device-close");
+    pipeline::LmxxfNrBackend::releaseParked("device-close");
     core.close("device-close");ring.shutdown();executionQueue.Reset();context.shutdown();prepared.reset();graphBytes=0;
 }
 }

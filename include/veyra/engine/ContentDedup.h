@@ -52,11 +52,11 @@ public:
     };
 
     void reset() {
-        haveKept_ = haveContent_ = skipSpan_ = holding_ = false; prevSample_ = 0; lastKeptSample_ = 0; lastContent_ = 0;
+        haveKept_ = haveContent_ = skipSpan_ = holding_ = false; kept_ = 0; prevSample_ = 0; lastKeptSample_ = 0; lastContent_ = 0;
         timeCount_ = 0; timeHead_ = 0; period_ = 0; misses_ = 0;
-        rateCount_ = rateHead_ = 0; observedPeriod_ = 0;ratePictures_=rateLastPicture_=rateLastSequence_=0;
+        rateCount_ = rateHead_ = 0; observedPeriod_ = 0; nominalPeriod_ = 0; ratePictures_=rateLastPicture_=rateLastSequence_=0;
         halfRateSamples_.fill(0); halfRateRepeats_={}; halfRateSeen_=0; halfRateOrigin_=0;
-        contentShift_ = 0; carryingShift_ = false; resetPhaseEase();
+        contentShift_ = 0; phaseReference_ = 0; carryingShift_ = false; resetPhaseEase();
         lastLarge_ = largeBeat_ = 0;
     }
     // picture: picture number of the sample, or nullptr (no CPU picture: keep everything).

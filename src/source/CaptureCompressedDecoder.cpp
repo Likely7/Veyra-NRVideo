@@ -74,6 +74,7 @@ struct CaptureCompressedDecoder::Impl {
     SwsContext* sws = nullptr;
     bool nativeSoftwareExtent = false;
     bool stream = false;               // setStreamProfile(): PC / Xbox streaming
+    bool preferD3D11VA = false;        // setPreferD3D11VA(): H.264 also takes leased D3D11VA
     bool hardwareRequested = false;
     bool preferredD3D11 = false;
     bool hardware = false;
@@ -276,7 +277,7 @@ bool CaptureCompressedDecoder::open(CaptureCodec codec, unsigned width, unsigned
     // decoder as the recorded fallback.
     if (codec != CaptureCodec::Mjpeg && device != nullptr && queue != nullptr) {
         p.hardwareRequested = true;
-        const bool retained = mode == HardwareMode::D3D11Retained && codec == CaptureCodec::H264;
+        const bool retained = (mode == HardwareMode::D3D11Retained || (p.stream && p.preferD3D11VA)) && codec == CaptureCodec::H264;
         p.preferredD3D11 = retained || (p.stream && codec == CaptureCodec::Hevc);
         bool opened = false;
         if (p.preferredD3D11) {
@@ -437,6 +438,7 @@ double CaptureCompressedDecoder::decodeMsAverage() const { return p_->decodeMs; 
 double CaptureCompressedDecoder::convertMsAverage() const { return p_->convertMs; }
 void CaptureCompressedDecoder::close() { p_->close(); }
 void CaptureCompressedDecoder::setStreamProfile(bool enabled) { p_->stream = enabled; }
+void CaptureCompressedDecoder::setPreferD3D11VA(bool enabled) { p_->preferD3D11VA = enabled; }
 bool CaptureCompressedDecoder::hardwareSurface(pipeline::HardwareSurfaceInput& out) const
 {
     const auto& view = p_->decoder.hardwareSurface();

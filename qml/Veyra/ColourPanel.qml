@@ -286,7 +286,10 @@ ColumnLayout {
             onClicked:{
                 const name=lookName.text.trim()
                 const exists=panel.api.colourLooks.some(l=>l.name===name)
-                if(panel.api.saveColourLook(name,exists))lookName.text=""
+                const save=()=>{ if(panel.api.saveColourLook(name,exists))lookName.text="" }
+                // Saving under an existing name replaces that preset: ask first.
+                if(exists)lookConfirm.ask(qsTr("覆盖颜色预设「%1」？").arg(name),qsTr("原有的同名预设会被替换，无法撤销。"),qsTr("覆盖"),save)
+                else save()
             }
         }
         VButton {
@@ -305,7 +308,22 @@ ColumnLayout {
             onPicked:(i,item)=>{
                 if(item.act==="import")panel.api.importColourLookDialog()
                 else if(item.act==="export")panel.api.exportColourLookDialog(item.look)
-                else if(item.act==="delete")panel.api.deleteColourLook(item.look)
+                else if(item.act==="delete"){
+                    const look=panel.api.colourLooks.find(l=>l.index===item.look)
+                    lookConfirm.askRemove(qsTr("颜色预设「%1」").arg(look?look.name:""),
+                        qsTr("预设文件会被删除，无法撤销。"),()=>panel.api.deleteColourLook(item.look))
+                }
+            }
+        }
+        // Over the whole window: this panel also sits inside small node cards.
+        // The hidden holder keeps the box out of this layout until it is reparented.
+        Item {
+            visible:false
+            VConfirm {
+                id:lookConfirm
+                objectName:"colour-look-confirm"
+                parent:panel.Window.window?panel.Window.window.contentItem:null
+                glyph:"trash"
             }
         }
     }

@@ -29,12 +29,14 @@
 #include <QVariantMap>
 #include <QList>
 #include <QRect>
+#include <QRegion>
 #include <QtCore/private/qabstractanimation_p.h>
 #include <QDebug>
 #include <QAbstractNativeEventFilter>
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
@@ -59,12 +61,16 @@
 #include "veyra/engine/EngineController.h"
 #include "veyra/engine/ExportJobManager.h"
 #include "veyra/engine/PresentationGeometry.h"
+#include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/PresentationHooks.h"
 #include "veyra/media/NetworkInput.h"
 #include "veyra/pipeline/AmdHipPreflight.h"
 #include "veyra/ui/InterfaceRenderer.h"
 #include "veyra/ui/QmlDataDirectory.h"
 #include "veyra/ui/QmlDiskCache.h"
+#include "veyra/ui/StartupCacheCleanup.h"
+#include "veyra/ui/LocalIpcServer.h"
+#include "veyra/ui/PlaylistModel.h"
 #include "veyra/ui/PlaybackServer.h"   // Custom: local HTTP endpoint for the browser extension
 #include "veyra/ui/QmlPlayerBridge.h"
 #include "veyra/ui/PerfDiagnostics.h"
@@ -76,6 +82,8 @@
 #include "veyra/ui/UpdateChecker.h"
 #include "veyra/base/PortableLayout.h"
 #include "ProfileInstance.h"
+#include "GameSubSelfTest.h"
+#include "../../src/ui/GameSubUpdates.h"
 
 using namespace veyra;
 
@@ -377,7 +385,7 @@ HRGN createExactRoundedRectRgn(int left, int top, int right, int bottom, int rad
 // region instead, so the QML under them shows. Scene rects include transforms,
 // so the hole follows a popover's scale-in. The region only changes when a cover
 // moves or the cineIn inset changes; with neither the window gets its rectangle back.
-void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
+void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset, bool hdrOutputActive = false) {
     if (!window || !host || !g_video) return;
     if (g_videoProbe == VideoProbeMode::CoversOnly) inset = 0;
     QList<Cover> covers;
@@ -385,6 +393,7 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
                                                       : window->contentItem(), covers);
     const qreal dpr = window->devicePixelRatio();
     const QPointF origin = host->mapToScene(QPointF(0, 0));
+
     // The region clips the native HWND, so its dimensions must come from that
     // same HWND. Repeating the logical-size floor here would cut off the last
     // column again whenever a menu/control cover is present.
@@ -418,10 +427,15 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
     }
     // cineIn rides along as a marker entry so one cache covers both, and the last
     // entry keeps its steadiness on a scene that renders without moving either.
+    // #524: Keep nullptr (Independent Flip + G-SYNC + 60/120 Hz zero-drop pacing) by default
+    // for fullscreen HDR10 as well. Users seeing Win11/NVIDIA MPO washout can opt into a
+    // full-rect DWM-composed HDR region with VEYRA_HDR_FULLSCREEN_COMPOSED=1.
+    static const bool hdrFullscreenComposed = qEnvironmentVariable("VEYRA_HDR_FULLSCREEN_COMPOSED") == QLatin1String("1");
+    const bool hdrComposedRegion = hdrOutputActive && hdrFullscreenComposed;
     const int insetBand = int(std::round(inset * h));
     {
         QList<QRect> key = holes;
-        key << QRect(0, 0, insetBand, 0) << QRect(0, 0, w, h);
+        key << QRect(0, 0, insetBand, hdrComposedRegion ? 1 : 0) << QRect(0, 0, w, h);
         if (key == last) return;
         last = key;
     }
@@ -456,6 +470,20 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
         return;
     }
     if (holes.isEmpty()) {
+        // #524 (opt-in via VEYRA_HDR_FULLSCREEN_COMPOSED=1): full-rect region forces
+        // DWM-composed HDR10 for systems hitting Win11/NVIDIA MPO washout, while default
+        // keeps nullptr so fullscreen HDR10 retains Independent Flip & smooth FG pacing.
+        if (hdrComposedRegion) {
+            HRGN full = CreateRectRgn(0, 0, w, h);
+            SetLastError(0);
+            const int result = SetWindowRgn(g_video, full, TRUE);
+            const DWORD error = result ? 0 : GetLastError();
+            if (!result) DeleteObject(full);
+            veyra::log::info("qml-window", std::format(
+                "SetWindowRgn hdr-full={}x{} result={} error={}", w, h, result, error));
+            logVideoWindowState(window, host, "region");
+            return;
+        }
         SetLastError(0);
         const int result = SetWindowRgn(g_video, nullptr, TRUE);
         veyra::log::info("qml-window", std::format(
@@ -662,6 +690,8 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     auto legacyDirectory = veyra::runtime::userDataDirectory();
     auto dataDirectory = legacyDirectory / L"user-data-2.0.0";
     bool explicitDataDirectory = false, obsGameCaptureArg = false, overlayCompatRestart = false, hasExitAfter = false;
+    QString cliIpcName, cliSubtitlePath;
+    double cliStartPositionSec = -1.0;
     for (size_t i = 0; i < launchArgs.size(); ++i) {
         const auto& arg = launchArgs.at(i);
         if (arg == L"--data-dir" && i + 1 < launchArgs.size()) {
@@ -669,6 +699,16 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
             explicitDataDirectory = true;
         } else if (arg == L"--import-1.4.4-data" && i + 1 < launchArgs.size()) {
             legacyDirectory = launchArgs.at(++i);
+        } else if (arg == L"--ipc-name" && i + 1 < launchArgs.size()) {
+            cliIpcName = QString::fromStdWString(launchArgs.at(++i));
+        } else if (arg.starts_with(L"--ipc-name=")) {
+            cliIpcName = QString::fromStdWString(arg.substr(11));
+        } else if (arg == L"--start-position" && i + 1 < launchArgs.size()) {
+            bool ok = false;
+            const double val = QString::fromStdWString(launchArgs.at(++i)).toDouble(&ok);
+            if (ok && val >= 0.0) cliStartPositionSec = val;
+        } else if (arg == L"--subtitle" && i + 1 < launchArgs.size()) {
+            cliSubtitlePath = QString::fromStdWString(launchArgs.at(++i));
         } else if (arg == L"--obs-game-capture") {
             obsGameCaptureArg = true;
         } else if (arg == L"--overlay-compat-restart") {
@@ -676,6 +716,18 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         } else if (arg == L"--exit-after" && i + 1 < launchArgs.size()) {
             hasExitAfter = true;
             ++i;
+        }
+    }
+    const QString ipcPipeName = ui::LocalIpcServer::resolvePipeName(cliIpcName);
+    if (!updateProbe) {
+        const auto rawTarget = instance::launchTarget(launchArgs);
+        if (!rawTarget.empty()) {
+            const QString targetText = QString::fromStdWString(rawTarget);
+            const QString protoUrl = protocolTarget(targetText);
+            const QString forwardPath = protoUrl.isEmpty() ? targetText : protoUrl;
+            if (ui::LocalIpcServer::tryForwardOpen(ipcPipeName, forwardPath, cliStartPositionSec, cliSubtitlePath)) {
+                return 0;
+            }
         }
     }
     const bool quietStartupFailure = updateProbe || hasExitAfter;
@@ -778,6 +830,11 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         legacyObs.isBool()?std::optional(legacyObs.toBool()):std::nullopt);
     const bool overlayCompatAuto = saved.value(QStringLiteral("overlayCompat")).toString() != QStringLiteral("off");
     const bool gpuUiChosen = saved.value(QStringLiteral("uiRenderer")).toString() == QStringLiteral("gpu");
+    const bool fsr4Win10Unlock = saved.value(QStringLiteral("fsr4Win10Unlock")).toBool();
+    veyra::gfx::setWin10Fsr4UnlockOptIn(fsr4Win10Unlock);
+    if (veyra::gfx::win10Fsr4UnlockOptIn()) {
+        veyra::log::info("app", std::format("Windows 10 experimental FSR 4 ML unlock opt-in enabled (pref={})", fsr4Win10Unlock));
+    }
     if (uiScale == 100 || uiScale == 125 || uiScale == 150) {
         qputenv("QT_ENABLE_HIGHDPI_SCALING", "0");
         qputenv("QT_SCALE_FACTOR", QByteArray::number(uiScale / 100.0));
@@ -961,6 +1018,19 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         if (!protocolUrl.isEmpty()) break;
     }
     logStartupStage(startupOrigin, "bridge-start");
+    const auto appDirFs = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
+    const auto gameSubRootFs = ui::gameSubRoot(appDirFs);
+    if (!updateProbe) {
+        const auto cacheUserRoot = explicitDataDirectory ? dataDirectory : runtime::userDataDirectory();
+        const auto cleanup = ui::cleanPrivateCachesOnVersionChange(
+            cacheUserRoot, appDirFs, gameSubRootFs, VEYRA_GAMESUB_SELFTEST_VERSION);
+        if (cleanup.stampChanged) {
+            veyra::log::info("startup-cache", std::format(
+                "version-change stamp={} clearedNgx={} clearedPyCaches={}",
+                cleanup.stamp, cleanup.clearedNgxCache ? 1 : 0, cleanup.clearedPyCaches));
+        }
+        ui::GameSubUpdates::applyAtStartup(gameSubRootFs);
+    }
     ui::QmlPlayerBridge bridge(controller, dataDirectory);
     logStartupStage(startupOrigin, "bridge-ready");
     if (updateProbe && portable::releaseVersion(bridge.version()) != QString::fromLatin1(argv[2])) return 2;
@@ -994,10 +1064,14 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     {
         const auto started = std::chrono::steady_clock::now();
         const QString testRoot = qEnvironmentVariable("VEYRA_TEST_QML_CACHE_ROOT");
+        QStringList extraQmlDirs;
+        const auto gsUiDir = gameSubRootFs / L"ui";
+        if (portable::plainPath(gsUiDir, true))
+            extraQmlDirs << QString::fromStdWString(gsUiDir.wstring());
         const auto cache = ui::chooseQmlDiskCache(
             QCoreApplication::applicationDirPath() + QStringLiteral("/qml/Veyra"),
             testRoot.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) : testRoot,
-            qgetenv("QML_DISK_CACHE_PATH"), qgetenv("QML_DISABLE_DISK_CACHE"));
+            qgetenv("QML_DISK_CACHE_PATH"), qgetenv("QML_DISABLE_DISK_CACHE"), extraQmlDirs);
         QString outcome = cache.note;
         if (!cache.directory.isEmpty()) {
             const auto tryAnsiPath = [](const QString& target) -> QByteArray {
@@ -1134,6 +1208,14 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         } else if (a == QLatin1String("--data-dir") && hasValue) {
             ++i;  // handled before the bridge was created
         } else if (a == QLatin1String("--import-1.4.4-data") && hasValue) {
+            ++i;  // handled before the bridge was created
+        } else if (a == QLatin1String("--ipc-name") && hasValue) {
+            ++i;  // handled before the bridge was created
+        } else if (a.startsWith(QLatin1String("--ipc-name="))) {
+            // handled before the bridge was created
+        } else if (a == QLatin1String("--start-position") && hasValue) {
+            ++i;  // handled before the bridge was created
+        } else if (a == QLatin1String("--subtitle") && hasValue) {
             ++i;  // handled before the bridge was created
         } else if (a == QLatin1String("--dock-pinned")) {
             testOptions.insert(QStringLiteral("dockPinned"), true);
@@ -1331,11 +1413,25 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     }
 #endif
 
-    // Focus changes are diagnostic only: they never pause playback, change the
-    // selected effects, or reduce submission cadence. Keep the actual throughput
-    // and Windows process throttle state alongside field reports of background lag.
-    QObject::connect(window, &QWindow::activeChanged, &app, [window, &controller] {
+    // NVIDIA can start variable refresh shortly after the window regains focus.
+    // Give the driver time to settle before refreshing the monitor's cached state.
+    auto* confirmForegroundVrr = new QTimer(window);
+    confirmForegroundVrr->setSingleShot(true);
+    confirmForegroundVrr->setInterval(250);
+    QObject::connect(confirmForegroundVrr, &QTimer::timeout, window, [window, &controller] {
+        if (!window->isActive() || !g_video || !IsWindowVisible(g_video)) return;
+        const auto s = controller.snapshot();
+        if (!s.running || !s.presentationVrrSync) return;
+        auto& displays = controller.displayStates();
+        const auto display = displays.state(displays.monitorOf(g_video));
+        if (!display || !display->vrr.amd)
+            displays.request(g_video, "foreground-vrr-confirm", true);
+    });
+    QObject::connect(window, &QWindow::activeChanged, &app, [window, &controller, confirmForegroundVrr] {
         const auto s=controller.snapshot();
+        if (window->isActive() && s.running && s.presentationVrrSync) confirmForegroundVrr->start();
+        else confirmForegroundVrr->stop();
+        // Capture throughput and Windows process throttling at each focus transition.
         PROCESS_POWER_THROTTLING_STATE throttle{};
         throttle.Version=PROCESS_POWER_THROTTLING_CURRENT_VERSION;
         const bool known=GetProcessInformation(GetCurrentProcess(),ProcessPowerThrottling,&throttle,sizeof(throttle));
@@ -1393,13 +1489,14 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                                                 w, h, int(host->x()), int(host->y())));
         }
         if (syncVideoGeometry(window, host))
-            syncVideoCovers(window, host, sceneInsetFraction(window));
+            syncVideoCovers(window, host, sceneInsetFraction(window), bridge.hdrOutputActive());
     };
     // Hold-to-compare (V by default) is the bridge's application event filter:
     // the key is rebindable (设置 → 快捷键) and can be switched off (显示 →
     // 按住 V 查看原画). A second hard-wired V filter here used to override both.
     QObject::connect(window, &QQuickWindow::afterAnimating, &app, follow);
     QObject::connect(&bridge, &ui::QmlPlayerBridge::mediaStateChanged, &app, follow);
+    QObject::connect(&bridge, &ui::QmlPlayerBridge::snapshotChanged, &app, follow);
     // The first frame may come before the page layout settles; one pass after the
     // event loop starts covers a scene that then never animates.
     QTimer::singleShot(0, &app, follow);
@@ -1513,11 +1610,130 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     startupOpen.setSingleShot(true);
     if (!updateProbe) {
         QObject::connect(&startupOpen, &QTimer::timeout, &bridge, [&] {
-            if (!protocolUrl.isEmpty()) bridge.openNetworkAddress(protocolUrl);
-            else if (!openPath.isEmpty()) bridge.openPath(openPath);
+            if (!protocolUrl.isEmpty()) bridge.openMedia(protocolUrl, cliStartPositionSec, cliSubtitlePath);
+            else if (!openPath.isEmpty()) bridge.openMedia(openPath, cliStartPositionSec, cliSubtitlePath);
             else bridge.autoResumeLastSource(!anotherVeyraLogHolder || explicitDataDirectory);
         });
         startupOpen.start(protocolUrl.isEmpty() ? 80 : 300);
+    }
+    ui::LocalIpcServer ipcServer([&bridge, &startupOpen](const QJsonObject& req) -> QJsonObject {
+        QString cmd = req.value(QStringLiteral("cmd")).toString().trimmed().toLower();
+        if (cmd.isEmpty()) cmd = req.value(QStringLiteral("command")).toString().trimmed().toLower();
+        if (cmd == QLatin1String("ping")) {
+            return QJsonObject{
+                {QStringLiteral("ok"), true},
+                {QStringLiteral("cmd"), QStringLiteral("ping")},
+                {QStringLiteral("app"), QStringLiteral("veyra")},
+            };
+        }
+        if (cmd == QLatin1String("status")) {
+            QJsonObject st = bridge.playbackStatus();
+            st.insert(QStringLiteral("ok"), true);
+            st.insert(QStringLiteral("cmd"), QStringLiteral("status"));
+            return st;
+        }
+        if (cmd == QLatin1String("open")) {
+            const QString path = req.value(QStringLiteral("path")).toString().trimmed();
+            if (path.isEmpty()) {
+                return QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("missing path")}};
+            }
+            const double startPos = req.contains(QStringLiteral("startPositionSec"))
+                ? req.value(QStringLiteral("startPositionSec")).toDouble(-1.0)
+                : -1.0;
+            const QString subtitlePath = req.value(QStringLiteral("subtitlePath")).toString().trimmed();
+            const bool activate = req.value(QStringLiteral("activate")).toBool(true);
+            startupOpen.stop();
+            if (activate) bridge.bringToFront();
+            bridge.openMedia(path, startPos, subtitlePath);
+            return QJsonObject{
+                {QStringLiteral("ok"), true},
+                {QStringLiteral("cmd"), QStringLiteral("open")},
+                {QStringLiteral("path"), path},
+            };
+        }
+        if (cmd == QLatin1String("pause")) {
+            bridge.setPaused(true);
+            return QJsonObject{{QStringLiteral("ok"), true}, {QStringLiteral("cmd"), QStringLiteral("pause")}};
+        }
+        if (cmd == QLatin1String("resume")) {
+            bridge.setPaused(false);
+            return QJsonObject{{QStringLiteral("ok"), true}, {QStringLiteral("cmd"), QStringLiteral("resume")}};
+        }
+        if (cmd == QLatin1String("toggle_pause")) {
+            bridge.togglePlayPause();
+            return QJsonObject{{QStringLiteral("ok"), true}, {QStringLiteral("cmd"), QStringLiteral("toggle_pause")}};
+        }
+        if (cmd == QLatin1String("stop")) {
+            startupOpen.stop();
+            bridge.stopPlayback();
+            return QJsonObject{{QStringLiteral("ok"), true}, {QStringLiteral("cmd"), QStringLiteral("stop")}};
+        }
+        if (cmd == QLatin1String("seek")) {
+            if (!req.contains(QStringLiteral("positionSec")) || !req.value(QStringLiteral("positionSec")).isDouble()) {
+                return QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("missing positionSec")}};
+            }
+            const double pos = std::max(0.0, req.value(QStringLiteral("positionSec")).toDouble());
+            bridge.seekTo(pos);
+            return QJsonObject{
+                {QStringLiteral("ok"), true},
+                {QStringLiteral("cmd"), QStringLiteral("seek")},
+                {QStringLiteral("positionSec"), pos},
+            };
+        }
+        if (cmd == QLatin1String("playlist_clear")) {
+            if (auto* pl = qobject_cast<ui::PlaylistModel*>(bridge.playlist())) {
+                pl->clear();
+                return QJsonObject{{QStringLiteral("ok"), true}, {QStringLiteral("cmd"), QStringLiteral("playlist_clear")}};
+            }
+            return QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("playlist unavailable")}};
+        }
+        if (cmd == QLatin1String("playlist_set") || cmd == QLatin1String("playlist_append")) {
+            auto* pl = qobject_cast<ui::PlaylistModel*>(bridge.playlist());
+            if (!pl) {
+                return QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("playlist unavailable")}};
+            }
+            if (cmd == QLatin1String("playlist_set") && req.value(QStringLiteral("clear")).toBool(true)) {
+                pl->clear();
+            }
+            if (req.contains(QStringLiteral("autoAdvance"))) {
+                pl->setAutoAdvance(req.value(QStringLiteral("autoAdvance")).toBool(true));
+            }
+            QStringList paths;
+            const QJsonArray arr = req.value(QStringLiteral("paths")).toArray();
+            for (const auto& v : arr) {
+                const QString p = v.toString().trimmed();
+                if (!p.isEmpty()) paths << p;
+            }
+            if (!paths.isEmpty()) {
+                pl->addPaths(paths);
+            }
+            return QJsonObject{
+                {QStringLiteral("ok"), true},
+                {QStringLiteral("cmd"), cmd},
+                {QStringLiteral("queuedPaths"), paths.size()},
+                {QStringLiteral("autoAdvance"), pl->autoAdvance()},
+            };
+        }
+        if (cmd == QLatin1String("playlist_next") || cmd == QLatin1String("playlist_prev")) {
+            auto* pl = qobject_cast<ui::PlaylistModel*>(bridge.playlist());
+            if (!pl) {
+                return QJsonObject{{QStringLiteral("ok"), false}, {QStringLiteral("error"), QStringLiteral("playlist unavailable")}};
+            }
+            const bool moved = (cmd == QLatin1String("playlist_next")) ? pl->next() : pl->previous();
+            return QJsonObject{
+                {QStringLiteral("ok"), moved},
+                {QStringLiteral("cmd"), cmd},
+                {QStringLiteral("playlistIndex"), pl->currentIndex()},
+                {QStringLiteral("playlistCount"), pl->count()},
+            };
+        }
+        return QJsonObject{
+            {QStringLiteral("ok"), false},
+            {QStringLiteral("error"), QStringLiteral("unknown cmd: ") + cmd},
+        };
+    });
+    if (!updateProbe) {
+        ipcServer.listen(ipcPipeName);
     }
     profileInstance.listen(reinterpret_cast<HWND>(window->winId()), [&](const QString& target) {
         // Acknowledge the handoff before running callbacks that may open media.
@@ -1532,6 +1748,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         });
     });
     const int rc = app.exec();
+    ipcServer.close();
     profileInstance.stopListening();
     if (updateProbe) veyra::log::info("portable-update-probe", "QML startup completed");
     if (rc == 0 && updater->restarting() && !bridge.exportRunning()) {
@@ -1563,6 +1780,8 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
 }
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::strcmp(argv[1], "--gamesub-self-test") == 0)
+        return veyra::ui::runGameSubSelfTest(argc, argv);
     if (argc == 2 && std::strcmp(argv[1], "--read-live-captions") == 0)
         return veyra::ui::runLiveCaptionReader();
     if (argc == 2 && std::strcmp(argv[1], "--asr-worker") == 0)

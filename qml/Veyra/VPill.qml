@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Keyboard.js" as K
 Rectangle {
     id: pill
     property string key: ""
@@ -38,5 +39,13 @@ Rectangle {
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     ToolTip.visible: hover.hovered && valueLabel.truncated
     ToolTip.text: pill.value
-    TapHandler { id: tap; gesturePolicy: TapHandler.WithinBounds; onTapped: pill.clicked() }
+    TapHandler { id: tap; gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: pill.clicked() }
+    // Keyboard and screen readers, as VButton.
+    activeFocusOnTab: enabled
+    Accessible.role: Accessible.Button
+    Accessible.name: key.length > 0 ? key + " " + value : value
+    Accessible.onPressAction: pill.clicked()
+    Keys.onShortcutOverride: event => event.accepted = K.isActivateKey(event)
+    Keys.onPressed: event => K.activate(event, () => pill.clicked())
+    VFocusRing {}
 }

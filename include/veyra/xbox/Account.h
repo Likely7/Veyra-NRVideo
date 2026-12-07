@@ -71,6 +71,8 @@ public:
     // A streaming token for the home (console) offering. Refreshes everything that has expired.
     // Throws ServiceError / NetworkError / std::runtime_error.
     StreamingAccess streamingAccess();
+    // Drops the cached streaming token and signs in to the offering again (mid-session 401/403).
+    StreamingAccess refreshStreamingAccess();
     // Use the session transport to renew its lease. An account operation in
     // progress defers renewal to the next keepalive. A valid replacement can be reused.
     std::optional<StreamingAccess> tryRenewStreamingAccess(std::string_view previousToken, HttpsTransport& transport);

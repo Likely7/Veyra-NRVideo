@@ -1,4 +1,5 @@
 #pragma once
+#include "veyra/engine/GpuOverlay.h"
 #include "veyra/engine/PresentCapture.h"
 #include <filesystem>
 #include <functional>
@@ -32,8 +33,11 @@ public:
     bool uninstall(std::wstring& error);
     bool installForAllUsers(std::wstring& error);
     void sessionEnded(); // Remains enabled; old pictures are invalidated.
+    void setOverlays(OverlayStack* overlays);
+    void setIncludeOverlays(bool enabled);
     VirtualCameraStatus status() const;
     bool needsFrame()const override;
+    bool blocksPrepareAhead()const override;
     bool record(ID3D12GraphicsCommandList*,const Frame&) override;
     void submitted(ID3D12Fence*,uint64_t) override;
     void discarded() override;

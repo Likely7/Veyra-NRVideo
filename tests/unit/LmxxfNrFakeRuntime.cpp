@@ -23,6 +23,7 @@ struct Session {
     ID3D12CommandQueue* queue=nullptr;
     unsigned state=0;
 };
+const char* lastError=nullptr;
 std::string mode(){char b[64]{};GetEnvironmentVariableA("VEYRA_TEST_LMXXF_MODE",b,sizeof(b));return b;}
 int caps(LmxxfNrCapabilities* p){p->abi_version=1;p->max_input_width=1920;p->max_input_height=1080;return 0;}
 int create(const LmxxfNrCreateInfo* p,void** out){if(p->flags||!p->device||!p->queue)return 2;auto* s=new Session;s->device=static_cast<ID3D12Device*>(p->device);s->queue=static_cast<ID3D12CommandQueue*>(p->queue);*out=s;++creates;if(mode()=="hidden-config")_putenv_s("DLSS5_TEMPORAL_MODE","1");return 0;}
@@ -30,7 +31,8 @@ int destroy(void* p){delete static_cast<Session*>(p);return 0;}
 int ok(void*){return 0;}
 int prepare(void* p,const LmxxfNrFrameInfo* info,LmxxfNrJob* job){
     auto* s=static_cast<Session*>(p);if(s->state||info->color_state!=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)return 2;
-    if(mode()=="oldabi"&&info->struct_size!=LMXXF_NR_FRAME_INFO_V1_SIZE)return 2;
+    // Same text as the 0.44 runtime, which the host keys its V1 retry on.
+    if(mode()=="oldabi"&&info->struct_size!=LMXXF_NR_FRAME_INFO_V1_SIZE){lastError="PrepareFrame: struct_size mismatch";return 2;}
     s->color=static_cast<ID3D12Resource*>(info->color);
     if(!s->output){auto desc=s->color->GetDesc();desc.Flags=D3D12_RESOURCE_FLAG_NONE;D3D12_HEAP_PROPERTIES heap{};heap.Type=D3D12_HEAP_TYPE_DEFAULT;
         if(FAILED(s->device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,nullptr,IID_PPV_ARGS(&s->output))))return 5;
@@ -72,7 +74,7 @@ int outputs(void* p,void* job,void* cmd){
 int retire(void* p,void* job){auto* s=static_cast<Session*>(p);if(job!=s||s->state!=4)return 2;s->state=0;return 0;}
 int cancel(void* p,void*){static_cast<Session*>(p)->state=0;return 0;}
 int poll(void* p,void*,uint32_t* state){*state=static_cast<Session*>(p)->state;return 0;}
-int error(char* b,uint32_t n){if(n)strncpy_s(b,n,"test provider: requested failure / incorrect call order",_TRUNCATE);return 0;}
+int error(char* b,uint32_t n){if(n)strncpy_s(b,n,lastError?lastError:"test provider: requested failure / incorrect call order",_TRUNCATE);lastError=nullptr;return 0;}
 int status(void*,char* b,uint32_t n){return error(b,n);}
 }
 extern "C" __declspec(dllexport) uint32_t VeyraLmxxfModelMode(){

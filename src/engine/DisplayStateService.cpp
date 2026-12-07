@@ -26,6 +26,13 @@ DisplayState DisplayStateService::queryDisplayState(HWND window,HMONITOR monitor
     state.color.peakValid=peak.valid;state.color.peakNits=peak.peakNits;
     state.color.fullFrameNits=peak.fullFrameNits;state.color.minNits=peak.minNits;
     state.color.peakPlausible=peak.plausible;
+    // 2026-12-01: carry the source so the UI can label the number.
+    state.color.peakSource=uint8_t(peak.peakSource);
+    if(peak.edidModel[0]){
+        state.color.edidName=peak.edidManufacturer[0]
+            ?std::format("{} {}",peak.edidManufacturer,peak.edidModel)
+            :std::string(peak.edidModel);
+    }
     const auto finished=Clock::now();
     state.refreshMs=Ms(refreshed-began).count();state.vrrMs=Ms(vrrDone-refreshed).count();state.colorMs=Ms(finished-vrrDone).count();
     if(IsWindow(window)&&MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST)==monitor)state.monitor=monitor;
@@ -106,9 +113,16 @@ void DisplayStateService::collectLocked(){
             else{
                 state.generation=job.generation;state.serial=++serial_;
                 if(!entry.state||entry.state->generation<=job.generation)entry.state=state;
-                veyra::log::info("display-query",std::format("result reason={} monitor={} generation={} refreshHz={:.3f} vrrLevel={} status={} hdr={} peakNits={} refreshMs={:.3f} vrrMs={:.3f} colorMs={:.3f} (driver wall time on the worker thread)",
+                // 2026-12-01: log the source next to the number. Without it a bare
+                // "peakNits=10000" gives no way to tell a declaration from a
+                // driver fill, which is exactly the confusion this change fixes.
+                static constexpr const char* kPeakSource[]={"none","edid","dxgi"};
+                const char* peakSource=(state.color.peakSource<3)?kPeakSource[state.color.peakSource]:"?";
+                veyra::log::info("display-query",std::format("result reason={} monitor={} generation={} refreshHz={:.3f} vrrLevel={} status={} hdr={} peakNits={} peakSource={} edid={} refreshMs={:.3f} vrrMs={:.3f} colorMs={:.3f} (driver wall time on the worker thread; peakSource=edid means the panel's CTA-861 Desired Content Max Lum, dxgi means MaxLuminance judged real, none means the caller's default applies)",
                     job.reason,monitorName(job.monitor),job.generation,state.refreshHz,gfx::vrrLevel(state.vrr),state.vrr.status,
-                    state.color.hdr?(*state.color.hdr?"on":"off"):"unknown",state.color.peakValid?int(state.color.peakNits):-1,state.refreshMs,state.vrrMs,state.colorMs));
+                    state.color.hdr?(*state.color.hdr?"on":"off"):"unknown",state.color.peakValid?int(state.color.peakNits):-1,
+                    peakSource,state.color.edidName.empty()?"unknown":state.color.edidName.c_str(),
+                    state.refreshMs,state.vrrMs,state.colorMs));
                 if(state.vrr.status!=0)failedLocked(entry,job,std::format("NVAPI status={}",state.vrr.status));
                 else if(!state.color.hdr.has_value())failedLocked(entry,job,"HDR output description unavailable");
                 else if(entry.failedGeneration==job.generation)entry.failures=0;

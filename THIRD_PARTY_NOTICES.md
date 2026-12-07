@@ -1,5 +1,26 @@
 # Third-party dependencies
 
+> For Veyra's copyright notice and GNU GPL version 3 Section 7 additional SDK linking permissions, see [NOTICE.md](NOTICE.md) alongside [LICENSE](LICENSE).
+
+## Audio fingerprints and localization HUD for optional game/radio subtitles
+
+The optional GameSub subtitle/HUD integration builds upon the upstream open-source project
+[Veyra-LocalizationPlus](https://github.com/liusihang/Veyra-LocalizationPlus)
+(GNU GPL v3.0, authored by Richard Lew / `@liusihang`, with lyric-layout contributions by `@zeke-chin`),
+including its 4-channel localization database release
+[localizationplus-db-2026.12.7](https://github.com/liusihang/Veyra-LocalizationPlus/releases/tag/localizationplus-db-2026.12.7)
+(Radio/Podcasts, Music Lyrics, NPC Dialogue, and Unified Police Dispatch HUD) and
+[GTAVI-Radio-ZH](https://github.com/liusihang/GTAVI-Radio-ZH).
+The optional GameSub worker uses the landmark analyzer and STFT adapted from
+[Dan Ellis's audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362) (MIT).
+The upstream notice is retained in
+[scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint](scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint).
+The optional RadioSub portable packages bundle embedded CPython 3.12.10, fixed Windows Python wheels,
+native C++ recognition DLLs (`gamesub_compat.dll`, `gs_stream_native.dll`), and the HUD fonts
+**Source Han Sans** (Adobe, SIL OFL 1.1) and **Roboto Condensed** (Google Fonts, SIL OFL 1.1)
+whose license texts are retained under `GameSub/ui/fonts/`.
+The source tree excludes user recordings, fingerprints and subtitle databases.
+
 ## Magpie author’s private Veyra patches (2026-11-22)
 
 The Magpie author supplied two source patches against Veyra `c6633121`.
@@ -175,6 +196,19 @@ changed (renamed, wired into Veyra's settings, engine and interface):
   multiplier uses the de-duplicated content rate (9d4e61a2); the CUDA compute cache is
   raised to 4 GiB for VFG kernels (9e9a4340); NVENC two-pass and adaptive
   quantization for recordings (e6d3e5c8).
+
+## Remote Play display-sink null guard (2026-12-07)
+
+`scripts/remoteplay/patches/0013-chiaki-display-sink-null-guard.patch` guards
+`ctrl->session->display_sink.cantdisplay_cb` against null callback invocation
+and validates display-message payload lengths in `lib/src/ctrl.c`
+(`ctrl_message_received_displaya`, `ctrl_message_received_displayb`, and
+`ctrl_connect` `RP-Prohibit` handling) onto the unchanged
+`0e16950165f06e5c3291537c2eeba6e852be7120` pin after patches 0001-0012.
+
+Source: https://github.com/chiaki-ng/chiaki-ng . License remains
+`LicenseRef-AGPL-3.0-only-OpenSSL`; see `licenses/remoteplay` and the upstream
+`COPYING`.
 
 ## Remote Play adaptive trigger request (2026-11-19)
 
@@ -603,7 +637,7 @@ FRUC was evaluated during development and has been removed from the product. No 
 
 The optional `VEYRA_ENABLE_REMOTEPLAY` build compiles chiaki-ng at
 `0e16950165f06e5c3291537c2eeba6e852be7120` from https://github.com/streetpea/chiaki-ng,
-with the two reviewed patches in `scripts/remoteplay/patches/`. Chiaki code and
+with the reviewed patches listed in `scripts/remoteplay/dependency-lock.json`. Chiaki code and
 these derived patches retain AGPL-3.0-only with the upstream OpenSSL exception;
 see `licenses/remoteplay/CHIAKI_AGPL3_OPENSSL.txt`. The metadata patch was adapted
 from the user-supplied Code 01 change description and checked against this pin.
@@ -621,7 +655,7 @@ Veyra calls the pinned Chiaki orientation tracker API (AGPL-3.0-only with OpenSS
 
 ### PSN browser authorization adapter (2026-09-12)
 
-Historical attribution: this adapter was removed on 2026-11-11. Current Veyra opens its own Account ID guide (docs/PSN_ACCOUNT_ID.md), which points to Sony's own sign-in through chiaki-ng, for manual Account ID lookup; it does not implement the old OAuth/token flow. Existing Chiaki protocol and dependency notices below still apply.
+Historical attribution: the original adapter was removed upstream on 2026-11-11. Veyra adds a new browser authorization and PSN remote connection implementation described below; manual Account ID lookup (`docs/PSN_ACCOUNT_ID.md`) remains available for LAN pairing. Existing Chiaki protocol and dependency notices below still apply.
 
 `src/remoteplay/PsnAuth.cpp` adapts the OAuth request contract and public client identifiers from chiaki-ng, commit `0e16950165f06e5c3291537c2eeba6e852be7120`, `gui/src/psnaccountid.cpp`, `gui/include/psnaccountid.h`, and `gui/src/psntoken.cpp`. Upstream credits the Account ID script to grill2010. License: AGPL-3.0-only with the upstream OpenSSL exception. The Windows HTTP, protected storage and UI integration are Veyra code. This is an unofficial client, not Sony endorsement. json-c remains an existing Chiaki dependency; its license/notice must remain in binary distributions.
 
@@ -1468,3 +1502,50 @@ Veyra uses its own time-weighted motion reports, radial deadzones, eased
 interpolation and C++ session integration. [Source](https://github.com/SWTiCC/XY-CtoPS5/blob/6c816d5356abdc7a7577f980a7c1186fe853c44d/ps5kbm/mapping.py) · [License](https://github.com/SWTiCC/XY-CtoPS5/blob/6c816d5356abdc7a7577f980a7c1186fe853c44d/LICENSE)
 
 Subtitle Hold is adapted from DosukaSOL/PushFPS at commit 731589e2 (original implementation 2de9d233), GPL-3.0-or-later. Source: https://github.com/DosukaSOL/PushFPS/tree/731589e2 . Veyra uses its SubtitleHoldRule, three PushOverlay shaders and the adapted SubtitleHold GPU pass. The pass shares cleaned input with reticle protection, reads the original frame for all-effects detection, and keeps masks on the GPU.
+
+### PSN remote streaming adapter (PR #262)
+
+`src/ui/PsnService.cpp` uses the public client identity, OAuth scopes, authorization/token endpoints and device-list JSON contract from chiaki-ng at `0e16950165f06e5c3291537c2eeba6e852be7120` (`gui/include/psnaccountid.h`, `gui/src/psnaccountid.cpp`, `gui/src/psntoken.cpp`, `lib/src/remote/holepunch.c`). Upstream credits the Account ID script to grill2010. Authentication state validation, Qt asynchronous requests, Windows DPAPI storage and Veyra UI integration were implemented for this fork. The existing Chiaki AGPL-3.0-only/OpenSSL-exception attribution applies to the combined program and derived protocol work. Additional cancellation patches under `scripts/remoteplay/patches/` retain that same license; exact pins and patch provenance are recorded in `dependency-lock.json`. No user credential, NVIDIA SDK or runtime binary is included in the Git changes.
+
+
+## Xbox V2 transport: WebView2 + XStreaming-player (2026-11-23)
+
+The selectable V2 engine (`-DVEYRA_ENABLE_XBOX=ON`, `XboxWebSource`) terminates
+WebRTC inside an offscreen **Microsoft Edge WebView2** and exports encoded
+H.264/Opus frames via `RTCRtpScriptTransform` before decode.
+
+- **WebView2 SDK**: vcpkg port `unofficial-webview2` (static loader
+  `WebView2LoaderStatic.lib`; no loader DLL ships). The Evergreen runtime must
+  be installed on the user's machine (standard on Windows 11). Microsoft SDK /
+  redistribution terms apply to the runtime; it is not bundled in source Git.
+  The SDK loader's BSD-style copyright is preserved in
+  `licenses/xbox/webview2.txt` and shipped in portable packages.
+- **XStreaming-player** (https://github.com/Geocld/XStreaming-player, MIT per
+  `package.json`, v0.3.4): the V2 player is a fork at base commit
+  `8e178aef067ec31625311865e5ee51a6924823e2` plus one local patch
+  `e4c12bd27f73e99b08b7f54eeccd2c27c330bff9` (attach the encoded transform before
+  negotiation; export via `self.postMessage`; wait for ICE gathering). Only the
+  **built** bundle `resources/xbox-player/veyra-xbox-player.js` is vendored;
+  provenance and rebuild steps are in `resources/xbox-player/README.md`, MIT
+  text in `licenses/xbox/xstreaming-player-MIT.txt`. The upstream repo ships no
+  LICENSE file; the MIT text is reproduced for attribution.
+- The V1 native engine (libdatachannel) and its notices above are unchanged and
+  remain selectable (and continue to power capture-side controller-only
+  sessions); V2 adds no libdatachannel usage of its own.
+
+## AMD RDNA3 Native D3D12 NR Worker (`DLSSNR-AMD v0.0.9m11`, PR #366)
+
+Native D3D12 Direct ELF Passthrough AMD RDNA3 NR worker tooling under
+`tools/amd-nr-m11/` is integrated from `mochizuki0323/DLSSNR-AMD` (`v0.0.9m11`,
+https://github.com/mochizuki0323/DLSSNR-AMD ), Copyright (c) 2026 mochizuki0323,
+MIT License (see `licenses/DLSSNR-AMD-MIT-LICENSE.txt`). That upstream project
+builds upon `mauri870/DLSSNR-RDNA3` (MIT License) and Windows RDNA3 / D3D12
+contributions by `TheAutomatic`. Source integration here uses only the MIT-licensed
+`DLSSNR-AMD` codebase and excludes non-MIT / PolyForm / proprietary components.
+
+"NVIDIA" and "DLSS" are trademarks of NVIDIA Corporation. NVIDIA's `nvngx_dlssnr.dll`
+and extracted `CC_*.bin` weight files are NVIDIA proprietary property and are NOT
+redistributed in this repository; users extract them locally from their own copy
+of `nvngx_dlssnr.dll` via `tools/amd-nr-m11/setup-models.bat` / `setup-models.ps1`.
+This independent community integration is not affiliated with or endorsed by
+NVIDIA Corporation or AMD.

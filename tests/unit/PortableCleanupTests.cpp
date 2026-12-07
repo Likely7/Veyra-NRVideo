@@ -1,0 +1,173 @@
+#include "veyra/base/PortableCleanup.h"
+#include "veyra/ui/QmlDiskCache.h"
+#include "veyra/ui/StartupCacheCleanup.h"
+
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+namespace fs = std::filesystem;
+
+namespace {
+int checks = 0;
+int failures = 0;
+
+void check(bool ok, const char* label) {
+    ++checks;
+    if (!ok) {
+        ++failures;
+        std::fprintf(stderr, "FAIL: %s\n", label);
+    }
+}
+
+void writeFile(const fs::path& path, const std::string& content) {
+    fs::create_directories(path.parent_path());
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+}
+} // namespace
+
+int main() {
+    const fs::path base = fs::temp_directory_path() / L"veyra-portable-cleanup-tests";
+    std::error_code ec;
+    fs::remove_all(base, ec);
+    fs::create_directories(base);
+
+    // 1. Overwrite-residue cleanup using app/package-manifest.json allowlist
+    {
+        const fs::path root = base / L"overwrite";
+        const fs::path app = root / L"app";
+        writeFile(root / L"portable-package.txt", "VEYRA_PORTABLE_V1\nNVIDIA\n");
+        writeFile(root / L"current-version.txt", "2.2.5\n\n");
+        writeFile(root / L"d3dcompiler_47.dll", "stale-root-d3d");
+        writeFile(root / L"versions" / L"2.2.3" / L"veyra_qml_ui.exe", "old-223");
+        writeFile(root / L"versions" / L"2.2.5" / L"veyra_qml_ui.exe", "shadow-225");
+        writeFile(app / L"veyra_qml_ui.exe", "new-225-player-binary");
+        writeFile(app / L"veyra_update_worker.exe", "worker");
+        writeFile(app / L"shaders" / L"Keep.dxil", "ok-dxil");
+        writeFile(app / L"shaders" / L"StaleOld.dxil", "stale-dxil");
+        writeFile(app / L"d3dcompiler_47.dll", "stale-app-d3d");
+        writeFile(app / L"runtime" / L"amd-vfg" / L"DirectML.dll", "cross-vendor-stale");
+        writeFile(app / L"runtime_local" / L"user-data-2.0.0" / L"prefs.json", "user-data");
+        writeFile(app / L"logs" / L"keep.log", "keep-log");
+        writeFile(app / L"GameSub" / L"keep.txt", "keep-bundled-gs");
+
+        const std::string playerBytes = "new-225-player-binary";
+        std::string manifest = "{\n"
+                               "  \"schema\": 1,\n"
+                               "  \"version\": \"2.2.5\",\n"
+                               "  \"gpuPackage\": \"NVIDIA\",\n"
+                               "  \"files\": [\n"
+                               "    {\"path\": \"veyra_qml_ui.exe\", \"size\": " + std::to_string(playerBytes.size()) + "},\n"
+                               "    {\"path\": \"shaders/Keep.dxil\", \"size\": 7}\n"
+                               "  ]\n"
+                               "}\n";
+        writeFile(app / L"package-manifest.json", manifest);
+
+        const auto state = veyra::portable::installedVersions(root);
+        // Plain 2.2.5 with app/package-manifest.json must beat stale versions/2.2.5!
+        const auto active = veyra::portable::activeVersionDirectory(root, state);
+        check(active == app, "activeVersionDirectory prefers app/ over stale versions/2.2.5");
+
+        const auto report = veyra::portable::cleanOverwriteResidue(root, active, state, /*minManifestFiles=*/2);
+        check(report.ran, "cleanOverwriteResidue ran on valid manifest");
+        check(report.removedAppFiles == 3, "removed exactly 3 stale files inside app/");
+        check(report.removedAppDirs >= 1, "pruned empty cross-vendor runtime/amd-vfg dir");
+        check(report.removedStaleVersions == 2, "pruned stale versions/2.2.3 and versions/2.2.5");
+        check(report.removedRootD3dCompiler, "removed stale root d3dcompiler_47.dll");
+        check(!fs::exists(app / L"d3dcompiler_47.dll"), "app/d3dcompiler_47.dll deleted");
+        check(!fs::exists(app / L"shaders" / L"StaleOld.dxil"), "stale shader deleted");
+        check(!fs::exists(app / L"runtime" / L"amd-vfg"), "empty cross-vendor dir removed");
+        check(!fs::exists(root / L"versions"), "empty versions dir removed");
+        check(fs::exists(app / L"veyra_qml_ui.exe"), "player exe preserved");
+        check(fs::exists(app / L"veyra_update_worker.exe"), "update worker preserved");
+        check(fs::exists(app / L"shaders" / L"Keep.dxil"), "manifest shader preserved");
+        check(fs::exists(app / L"runtime_local" / L"user-data-2.0.0" / L"prefs.json"), "app/runtime_local preserved");
+        check(fs::exists(app / L"logs" / L"keep.log"), "app/logs preserved");
+        check(fs::exists(app / L"GameSub" / L"keep.txt"), "app/GameSub preserved");
+    }
+
+    // 2. Safety guard: refuses to delete anything when player EXE size mismatches manifest
+    {
+        const fs::path root = base / L"mismatch";
+        const fs::path app = root / L"app";
+        writeFile(root / L"portable-package.txt", "VEYRA_PORTABLE_V1\nNVIDIA\n");
+        writeFile(root / L"current-version.txt", "2.2.5\n\n");
+        writeFile(app / L"veyra_qml_ui.exe", "different-size");
+        writeFile(app / L"extra.dll", "do-not-delete");
+        writeFile(app / L"package-manifest.json",
+                  "{\"version\":\"2.2.5\",\"gpuPackage\":\"NVIDIA\",\"files\":[{\"path\":\"veyra_qml_ui.exe\",\"size\":999}]}");
+        const auto state = veyra::portable::installedVersions(root);
+        const auto report = veyra::portable::cleanOverwriteResidue(root, app, state, 1);
+        check(!report.ran, "refuses cleanup on EXE size mismatch");
+        check(fs::exists(app / L"extra.dll"), "untracked file kept when guard fails");
+    }
+
+    // 3. Rescue 2.2.4 rollback/GameSub -> <root>/GameSub on update to Standard
+    {
+        const fs::path root = base / L"rollback-gs";
+        writeFile(root / L"rollback" / L"GameSub" / L"Radio_library_CHS.sqlite", "db");
+        check(veyra::portable::migrateRollbackGameSub(root), "migrates rollback/GameSub to root/GameSub");
+        check(fs::exists(root / L"GameSub" / L"Radio_library_CHS.sqlite"), "migrated DB exists at root/GameSub");
+        check(!fs::exists(root / L"rollback" / L"GameSub"), "rollback/GameSub moved cleanly");
+        check(!veyra::portable::migrateRollbackGameSub(root), "second migration call is a no-op");
+    }
+
+    // 4. First-launch private dirty cache cleanup on version-stamp change
+    {
+        const fs::path userData = base / L"userdata";
+        const fs::path appDir = base / L"app_cache";
+        const fs::path gsDir = base / L"gamesub_cache";
+        writeFile(appDir / L"package-manifest.json", "{\"v\":\"2.2.5-a\"}");
+        writeFile(userData / L"cache" / L"ngx" / L"stale_ngx.bin", "ngx");
+        writeFile(userData / L"cache" / L"rdna3" / L"ComputeCache" / L"zluda2.db", "keep-zluda");
+        writeFile(gsDir / L"app" / L"gamesub" / L"__pycache__" / L"foo.pyc", "pyc");
+        writeFile(gsDir / L"app" / L"gamesub" / L"vendor" / L"__pycache__" / L"bar.nbc", "nbc");
+        writeFile(gsDir / L"app" / L"gamesub" / L"veyra_worker.py", "keep-py");
+
+        const auto r1 = veyra::ui::cleanPrivateCachesOnVersionChange(userData, appDir, gsDir, "2.2.5");
+        check(r1.stampChanged, "first run detects stamp change");
+        check(r1.clearedNgxCache, "clears private cache/ngx");
+        check(r1.clearedPyCaches == 2, "clears nested GameSub __pycache__ dirs");
+        check(!fs::exists(userData / L"cache" / L"ngx"), "cache/ngx removed");
+        check(fs::exists(userData / L"cache" / L"rdna3" / L"ComputeCache" / L"zluda2.db"), "rdna3 zluda2.db preserved");
+        check(fs::exists(gsDir / L"app" / L"gamesub" / L"veyra_worker.py"), "GameSub .py source preserved");
+
+        // Re-create ngx file; second run with SAME stamp must NOT clear it!
+        writeFile(userData / L"cache" / L"ngx" / L"fresh_ngx.bin", "fresh");
+        const auto r2 = veyra::ui::cleanPrivateCachesOnVersionChange(userData, appDir, gsDir, "2.2.5");
+        check(!r2.stampChanged, "second run with same stamp is a no-op");
+        check(fs::exists(userData / L"cache" / L"ngx" / L"fresh_ngx.bin"), "fresh cache/ngx preserved on same version");
+
+        // Update manifest (simulating overwrite install); stamp MUST change and purge again!
+        writeFile(appDir / L"package-manifest.json", "{\"v\":\"2.2.5-b\"}");
+        const auto r3 = veyra::ui::cleanPrivateCachesOnVersionChange(userData, appDir, gsDir, "2.2.5");
+        check(r3.stampChanged && r3.clearedNgxCache, "manifest change triggers private cache cleanup");
+        check(!fs::exists(userData / L"cache" / L"ngx"), "stale cache/ngx cleared after manifest change");
+    }
+
+    // 5. QmlDiskCache hashes extra GameSub/ui dir
+    {
+        const fs::path qmlDir = base / L"qml" / L"Veyra";
+        const fs::path gsUi = base / L"GameSub" / L"ui";
+        const fs::path cacheRoot = base / L"qcache";
+        writeFile(qmlDir / L"Main.qml", "Item {}");
+        writeFile(gsUi / L"Hud.qml", "Item { property int v: 1 }");
+        const auto c1 = veyra::ui::chooseQmlDiskCache(
+            QString::fromStdWString(qmlDir.wstring()),
+            QString::fromStdWString(cacheRoot.wstring()), {}, {},
+            {QString::fromStdWString(gsUi.wstring())});
+        writeFile(gsUi / L"Hud.qml", "Item { property int v: 2 }");
+        const auto c2 = veyra::ui::chooseQmlDiskCache(
+            QString::fromStdWString(qmlDir.wstring()),
+            QString::fromStdWString(cacheRoot.wstring()), {}, {},
+            {QString::fromStdWString(gsUi.wstring())});
+        check(!c1.digest.isEmpty() && !c2.digest.isEmpty() && c1.digest != c2.digest,
+              "QmlDiskCache digest changes when GameSub/ui QML changes");
+    }
+
+    fs::remove_all(base, ec);
+    std::printf("PortableCleanupTests: %d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}

@@ -1,4 +1,5 @@
 #pragma once
+#include "veyra/pipeline/FramePacket.h"
 #include "veyra/engine/PresentTearingDetector.h"
 #include <windows.h>
 #include <atomic>
@@ -11,6 +12,8 @@
 #include <memory>
 #include <optional>
 #include "veyra/engine/EnhancementSettings.h"
+// IptvHlgMode: the "HLG auto-detect" level carried in PlayerOptions.
+#include "veyra/source/FileColorOverride.h"
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/PresentationSettings.h"
 #include "veyra/diagnostics/FrameMetrics.h"
@@ -19,23 +22,28 @@
 #include "veyra/sink/CaptureAudioSession.h"
 #include "veyra/sink/HdmiBitstreamOutput.h"
 #include "veyra/remoteplay/SessionInbox.h"
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+#include "veyra/remoteplay/GyroToStick.h"
+#endif
 #ifdef VEYRA_ENABLE_MOONLIGHT
 #include "veyra/source/MoonlightSessionSource.h"
 #endif
 #ifdef VEYRA_ENABLE_XBOX
-#include "veyra/source/XboxSessionSource.h"
+#include "veyra/source/IXboxSource.h"
 #include "veyra/engine/XboxControllerSession.h"
 #endif
 #include "veyra/media/AudioTrack.h"
 #include "veyra/media/NetworkSettings.h"
 #include "veyra/sink/VideoEncoder.h"
+#include "veyra/sink/ImageExportSink.h"
 #include "veyra/engine/ExportOptions.h"
 #include "veyra/engine/LiveRecorder.h"
 #include "veyra/engine/VirtualCamera.h"
+#include "veyra/engine/GpuOverlay.h"
 #include "veyra/engine/ScreenTextCapture.h"
 #include "veyra/engine/ConsoleAimReadback.h"
 #include "veyra/engine/DisplayStateService.h"
-namespace veyra::source { struct RemotePlayConnectDesc; class RemotePlaySessionSource; struct MoonlightConnectDesc; class MoonlightSessionSource; struct XboxConnectDesc; class XboxSessionSource; }
+namespace veyra::source { struct RemotePlayConnectDesc; class RemotePlaySessionSource; struct MoonlightConnectDesc; class MoonlightSessionSource; struct XboxConnectDesc; class IXboxSource; class XboxSessionSource; }
 namespace veyra::remoteplay { struct ControllerState;struct ControllerFeedback;class MappedController; }
 namespace veyra::sink { struct RgbaImage; }
 namespace veyra::gfx { class D3D12DeviceContext; class CommandSlotRing; }
@@ -59,12 +67,16 @@ struct PlayerOptions { bool nr=false,sr=false,fg=false,realtime=true; uint32_t f
     // Separate audio address for a DASH source (Bilibili): the video container has
     // no audio track, so the audio pipeline opens this instead.
     std::wstring audioPath;
+    // "HLG auto-detect" (issue #350). Off by default; on means a BT.2020 NCL stream
+    // above 8 bits with no declared transfer is read as HLG. The 8-bit level also
+    // accepts 8-bit BT.2020 NCL streams (carrier IPTV transcodes).
+    source::IptvHlgMode iptvHlgMode = source::IptvHlgMode::Off;
     EnhancementSettings snapshot()const{auto s=settings;s.nr=nr;s.sr=sr;s.multiplier=fg?fgMultiplier:1;s.nrPolicy=realtime?(settings.nrPolicy==pipeline::NrSizePolicy::Native?pipeline::NrSizePolicy::Realtime:settings.nrPolicy):pipeline::NrSizePolicy::Native;return s;}
     static PlayerOptions from(EnhancementSettings s,std::optional<ChainRuntimeOrder> order=std::nullopt,const PlayerOptions* keep=nullptr){
         PlayerOptions o;o.nr=s.nr;o.sr=s.sr;o.fg=s.multiplier>1;o.fgMultiplier=std::max(2u,s.multiplier);o.realtime=s.nrPolicy!=pipeline::NrSizePolicy::Native;o.settings=s;o.nodeOrder=order;
         // Per-open state that EnhancementSettings does not carry: a rebuild would
         // otherwise drop the DASH audio address and the site's request headers.
-        if(keep){o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;}
+        if(keep){o.deinterlace=keep->deinterlace;o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;o.iptvHlgMode=keep->iptvHlgMode;}
         return o;}
 };
 enum class TransportState { Empty, Opening, Playing, Paused, Ended, Stopping, Failed };
@@ -86,8 +98,11 @@ struct PlayerSnapshot {
     std::wstring vramInjected;
     std::wstring status=L"请打开视频或图片";
     // Set only after the encoder has finished. The actual extension can differ
-    // from the request (HDR screenshots are JXR); no UI-thread file polling.
+    // from the request (e.g. HDR-only JXR); when dual SDR+HDR mode saves both,
+    // savedFrameSecondaryPath carries the companion .jxr path.
     std::wstring savedFramePath;
+    std::wstring savedFrameSecondaryPath;
+    bool savedFrameConvertedToSdr=false;
     EnhancementSettings desired,applied;bool applying=false;
     bool captureEnhancementLoading=false;
     bool nrActive=false,srActive=false,fgActive=false;
@@ -110,6 +125,7 @@ struct PlayerSnapshot {
     uint64_t nrReuseFrames=0;
     std::string nrReuseUnavailable;
     bool videoHdrActive=false; // TrueHDR actually running this graph (needs an HDR display path)
+    bool hdrOutput=false; // True while the active graph outputs an HDR swapchain (HDR10 or scRGB)
     std::wstring backendWarning;
     bool nrPreparing=false;
     std::wstring sourceNotice;
@@ -141,6 +157,13 @@ struct PlayerSnapshot {
     // ratio (0 = use coded size). Known at open time, before the first frame.
     uint32_t sourceWidth=0,sourceHeight=0;
     bool sourceHdr=false;
+    // Where the source's transfer came from (vui / fallback / iptv-hlg / manual), so
+    // the colour panel can say why a stream reads as SDR.
+    pipeline::ColorSource sourceColorSource=pipeline::ColorSource::Unknown;
+    // The source looks like an undeclared IPTV HLG feed (switch off). The bridge turns
+    // a change into a one-off hint; nothing is inferred from it.
+    bool sourceLooksLikeUndeclaredHlg=false;
+    uint64_t sourceLooksLikeUndeclaredHlgSession=0;
     // The source's own HDR numbers, straight from the container. They survive the
     // hardware-decode path, where there is no CPU luma to measure a histogram from.
     unsigned sourceMasteringPeakNits=0;
@@ -173,6 +196,14 @@ struct PlayerSnapshot {
     diagnostics::FrameMetrics metrics;
     std::optional<double> submissionFps;
     std::optional<double> submissionLow1Fps; // 1% low of the presents, as an overlay reports it
+    bool scanoutStatsSupported=false;
+    bool scanoutComposed=false;
+    bool scanoutSlotCountsKnown=false;
+    std::optional<double> scanoutFps;
+    std::optional<double> scanoutLow1Fps;        // raw single-frame DXGI 1% low (diagnostics / reports)
+    std::optional<double> scanoutDisplayLow1Fps; // 4-frame DXGI micro-window 1% low (live UI / OSD)
+    uint64_t scanoutDisplayed=0,scanoutDrops=0,scanoutRepeats=0,scanoutMultiRepeats=0;
+    bool displayLockActive=false;
     uint32_t flowPerf=0;int contentFps=0;
     uint64_t frames=0,generated=0;
     uint64_t captureReceived=0,captureDropped=0,nrEvaluated=0,nvofExecuted=0;
@@ -230,8 +261,11 @@ struct PlayerSnapshot {
     int fgMultiFrameMax=0;
     bool fgCapabilityKnown=false;
     // DLSS-G performance mode of the active graph (EnhanceGraph::dlssgLiteState):
-    // 0 not requested, 1 active, 2 runtime missing, 3 GPU keeps the default runtime.
+    // 0 not requested, 1 active, 2 runtime missing, 3 GPU keeps the stock
+    // runtime, 4 performance runtime rejected and the stock runtime is in use.
     uint32_t dlssgLiteState=0;
+    // True when the active graph is running VFG via the DirectML + HLSL optimized engine.
+    bool vfgDmlActive=false;
     // XeSS frame-generation ceiling (generated frames; 1 = stock 2X, 3 = 4X).
     // 0 = no XeSS session has reported yet; the settings UI then falls back to
     // the audited-provider probe.
@@ -241,6 +275,8 @@ struct PlayerSnapshot {
     // 1 = 2X). 0 = no FSR session has reported yet.
     int fsrMaxGeneratedFrames=0;
     std::string fsrProviderVersion;
+    // Version of the active FSR / FSR4 SR provider ("" when none runs);
+    // reports the actual provider, never the requested mode.
     std::string fsrSrProviderVersion;
     bool running=false,failed=false,image=false,capture=false,remotePlay=false;
     // The session ended because the GPU stopped completing work (frame-ready timeout or a
@@ -278,9 +314,21 @@ public:
     remoteplay::ControllerFeedback remotePlayFeedback();
     void remotePlayController(const remoteplay::ControllerState&);
     bool remotePlayMappedController(uint64_t destination, std::weak_ptr<remoteplay::MappedController>);
+    void setRemotePlayGyroToStick(const remoteplay::GyroToStick::Config&, const remoteplay::AimCurve& = {});
     bool remotePlayInputActive() const;
-    void setRemotePlayTouchpadPressOnly(bool enabled){remotePlayTouchpadPressOnly_=enabled;}
+    void setRemotePlayTouchpadPressOnly(bool enabled);
+    void remotePlayMicrophoneMuted(bool muted);
     bool remotePlayLoginPin(uint64_t requestId,std::string_view pin);
+    bool cancelRemotePlayLoginPin(uint64_t requestId,bool& controllerOnly);
+    struct RemoteStreamEndStatus {
+        uint64_t sessionId=0;
+        bool canEnd=false,connected=false,ending=false,requested=false,finished=false;
+        bool standby=false,commandSent=false,disconnected=false;
+        int error=0;
+        unsigned attempt=0;
+    };
+    RemoteStreamEndStatus remotePlayEndStatus() const;
+    bool endRemotePlay(bool standby);
     // PS5 手柄控制 beside a capture card: a controller-only Remote Play session
     // (the console's keepalive video and audio are dropped on receipt). Start and
     // stop are queued to a dedicated thread, so callers never wait for the
@@ -319,6 +367,7 @@ public:
     // Pad and rumble for the running Xbox session; no-ops when none is streaming.
     void xboxController(const remoteplay::ControllerState&);
     remoteplay::ControllerFeedback xboxFeedback();
+    bool xboxResyncGamepad();
     uint64_t xboxInputTarget() const;
     bool xboxMappedController(uint64_t target, std::weak_ptr<remoteplay::MappedController>, bool native);
     void xboxNativeKey(uint64_t target, xbox::KeyboardFrame);
@@ -345,7 +394,8 @@ public:
     // Busiest GPU engine utilisation in percent (< 0 unknown), from the UI's own sampler
     // thread (never the UI thread). Read by the engine's GPU overload guard.
     void reportGpuUtilization(double percent){gpuUtilization_.store(percent,std::memory_order_relaxed);}
-    void saveFrame(const std::wstring& path, uint64_t requiredRevision = 0);
+    void saveFrame(const std::wstring& path, uint64_t requiredRevision = 0,
+                   sink::HdrScreenshotMode hdrMode = sink::HdrScreenshotMode::AutoSdr);
     void startExport(const std::wstring& input,const std::wstring& output,PlayerOptions,bool hevc);
     PlayerSnapshot snapshot()const;
     // Live recording of the processed picture and the played sound
@@ -355,9 +405,12 @@ public:
     void stopRecording();
     RecordingStatus recordingSnapshot()const;
     bool setVirtualCamera(bool enabled,uint32_t fps,std::wstring& error);
+    void setVirtualCameraIncludeOverlays(bool enabled);
     bool uninstallVirtualCamera(std::wstring& error);
     bool installVirtualCamera(std::wstring& error);
     VirtualCameraStatus virtualCameraSnapshot()const;
+    OverlayStack& displayOverlays() noexcept { return displayOverlays_; }
+    OverlayStack& captureOverlays() noexcept { return captureOverlays_; }
     // On-screen text for live translation (ScreenTextCapture.h): while enabled, a
     // region of the presented picture is read by Windows OCR a few times a second.
     // Any thread.
@@ -372,9 +425,12 @@ public:
     // Refresh/VRR state of monitors, shared by every session's presenter and
     // the UI; queried in the background on events only. Any thread.
     DisplayStateService& displayStates(){return displayStates_;}
+    // VFG Ada (RTX 40) Medium fault lock (`vfg-ada-*.low` in userDataDirectory).
+    bool vfgAdaFaultLockActive() const;
+    bool clearVfgAdaFaultLock();
 private:
 #ifdef VEYRA_ENABLE_XBOX
-    std::shared_ptr<source::XboxSessionSource> xboxInputSession(uint64_t target = 0) const;
+    std::shared_ptr<source::IXboxSource> xboxInputSession(uint64_t target = 0) const;
     XboxControllerSession xboxControl_;
 #endif
     void run(HWND,std::wstring,PlayerOptions,std::shared_ptr<source::RemotePlayConnectDesc> remoteRequest={},std::shared_ptr<source::MoonlightConnectDesc> moonlightRequest={},std::shared_ptr<source::XboxConnectDesc> xboxRequest={});
@@ -395,20 +451,32 @@ private:
     std::shared_ptr<source::RemotePlaySessionSource> activeRemote_;
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     std::shared_ptr<source::RemotePlaySessionSource> controlRemote_; // mutex_; PS5 手柄控制
+    remoteplay::GyroToStick::Config gyroToStickConfig_{};
+    remoteplay::AimCurve gyroAimCurve_{};
+    uint64_t activeRemoteSessionId_=0,controlRemoteRequestId_=0; // mutex_
+    std::atomic<uint64_t> controlRequestId_{0};
+    RemoteStreamEndStatus remotePlayEndStatusLocked() const; // mutex_ held
+    RemoteStreamEndStatus lastRemoteEndStatus_; // mutex_; survives source teardown
     // controlMutex_ guards the queue below; the session thread never holds it
     // (nor mutex_) while it talks to the console.
     mutable std::mutex controlMutex_;
     std::condition_variable_any controlWake_;
     std::condition_variable controlIdle_;
     std::optional<std::shared_ptr<source::RemotePlayConnectDesc>> controlPending_; // empty pointer = stop
+    std::atomic<bool> controlCancel_{false};
     bool controlBusy_=false,controlStarting_=false,controlExited_=false;
     std::jthread controlThread_; // started on first use; joined (bounded) in the destructor
 #endif
     std::shared_ptr<source::MoonlightSessionSource> activeMoonlight_;
-    std::shared_ptr<source::XboxSessionSource> activeXbox_;
+    std::shared_ptr<source::IXboxSource> activeXbox_;
     PreviewView previewView_;
     std::wstring savePath_;
     uint64_t saveRevision_=0;
+    sink::HdrScreenshotMode saveHdrMode_=sink::HdrScreenshotMode::AutoSdr;
+    // Declared before virtualCamera_ and worker_: outlives both the virtual
+    // camera's destructor and the engine thread's presenters.
+    OverlayStack displayOverlays_;
+    OverlayStack captureOverlays_;
     // Live recorder: every session's presenter records into it; it owns its
     // encoder and writer threads. Created before the engine thread starts.
     std::unique_ptr<LiveRecorder> recorder_=std::make_unique<LiveRecorder>();
@@ -422,7 +490,6 @@ private:
     ConsoleAimReadback aimReadback_;
     PresentCaptureFanout observedCaptures_{outputCaptures_,aimReadback_};
     PresentCaptureFanout captures_{recordingCaptures_,observedCaptures_};
-    // Declared before worker_: it outlives the engine thread's presenters.
     DisplayStateService displayStates_;
     std::thread worker_;
     std::unique_ptr<PreviewGpuSession> prewarmed_; // engine dispatcher only
@@ -457,6 +524,7 @@ private:
     std::atomic<bool> remotePlayTouchpadPressOnly_{false};
 #endif
     std::atomic<bool> hdrCoverageObserved_{false};
+    std::atomic<uint64_t> vfgFaultLockGeneration_{0};
     int pendingAudioTrack_=-1;uint64_t pendingAudioSession_=0; // mutex_
     std::atomic<int> comparisonMode_{0};std::atomic<bool> comparisonBase_{false};std::atomic<float> comparisonSplit_{.5f};
     // Guarded by mutex_: DLSSG MultiFrameCountMax of the active session.

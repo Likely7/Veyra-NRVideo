@@ -122,7 +122,8 @@ QVariantList QmlPlayerBridge::nrLayers() const {
             {"manualSize",pipeline::manualNrSizePolicy(n.sizePolicy)},{"sizePercent",int(pipeline::nrSizePercent(n.sizePolicy))},
             {"intensity",n.model.intensity},{"tone",n.model.tone},{"structure",n.model.structure},
             {"skin",n.model.skin},{"style",n.model.style},{"autoMask",bool(n.model.autoMask)},
-            {"uiCorrection",bool(n.model.uiCorrection)},{"performance",n.model.performance},{"total",n.residual.total},
+            {"uiCorrection",bool(n.model.uiCorrection)},{"performance",n.model.performance},
+            {"hdrHighlightProtection",n.model.hdrHighlightProtection},{"total",n.residual.total},
             {"darken",n.residual.darken},{"brighten",n.residual.brighten},
             {"color",n.residual.color},{"luminance",n.residual.luminance},{"temporal",n.temporal},
             {"antiFlicker",int(n.antiFlicker)},
@@ -536,6 +537,8 @@ bool QmlPlayerBridge::setNrLayerParameter(int index,const QString& key,double va
         else if(key=="autoMask"&&value<=1)n.model.autoMask=int(value);
         else if(key=="uiCorrection"&&value<=1)n.model.uiCorrection=int(value);
         else if(key=="performance"&&value<=1&&engine::nrUsesPerformanceModel(n.runtime))n.model.performance=value!=0;
+        else if(key=="hdrHighlightProtection" && value<=1 && !n.residualStack && n.runtime!=engine::NrRuntime::LmxxfAmd)
+            n.model.hdrHighlightProtection=value!=0;
         else if(key=="temporal"&&value<=1)n.temporal=value!=0;
         else if(key=="correctionEnabled"&&value<=1)n.residual.correction.enabled=value!=0;
         else if(key=="correctionAuto"&&value<=1)n.residual.correction.automatic=value!=0;
@@ -812,14 +815,11 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
     }
     const bool fgType=type==QLatin1String("dlss-fg")||type==QLatin1String("xess-fg")||
         type==QLatin1String("fsr3-fg")||type==QLatin1String("fsr4-fg")||type==QLatin1String("vfg-fg")||type==QLatin1String("amdvfg-fg")||type==QLatin1String("anr-fg")||type==QLatin1String("amdfrc-fg")||type==QLatin1String("rife-fg");
-    const auto fgBackend=type==QLatin1String("rife-fg")?engine::FrameGenerationBackend::Rife:type==QLatin1String("amdfrc-fg")?engine::FrameGenerationBackend::AmdFrc:type==QLatin1String("anr-fg")?engine::FrameGenerationBackend::Anr:type==QLatin1String("amdvfg-fg")?engine::FrameGenerationBackend::AmdVfg:type==QLatin1String("vfg-fg")?engine::FrameGenerationBackend::Vfg:type==QLatin1String("fsr4-fg")?engine::FrameGenerationBackend::Fsr4:
+    const auto fgBackend=type==QLatin1String("rife-fg")?engine::FrameGenerationBackend::Rife:type==QLatin1String("amdfrc-fg")?engine::FrameGenerationBackend::AmdFrc:type==QLatin1String("anr-fg")?engine::FrameGenerationBackend::Anr:(type==QLatin1String("vfg-fg")||type==QLatin1String("amdvfg-fg"))?engine::FrameGenerationBackend::Vfg:type==QLatin1String("fsr4-fg")?engine::FrameGenerationBackend::Fsr4:
         type==QLatin1String("fsr3-fg")?engine::FrameGenerationBackend::Fsr:
         type==QLatin1String("xess-fg")?engine::FrameGenerationBackend::XeSS:engine::FrameGenerationBackend::Dlss;
     const auto fgCeiling=engine::twoXFrameGeneration(fgBackend)?2u:fgBackend==engine::FrameGenerationBackend::Rife?3u:
         fgBackend==engine::FrameGenerationBackend::XeSS?uint32_t(xessCeiling(impl_->snapshot)):(fgBackend==engine::FrameGenerationBackend::Vfg||fgBackend==engine::FrameGenerationBackend::AmdVfg)?8u:6u;
-    if(fgType&&fgBackend==engine::FrameGenerationBackend::Vfg&&(!vfgHardwarePossible()||!pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring()))){
-        emit notice(!vfgHardwarePossible()?tr("VFG 需要 NVIDIA RTX 30 / 40 / 50（30 系为实验兼容）"):tr("未找到 VFG 运行组件，请在组件页核对路径"),true);return -1;
-    }
     if (impl_->chain.mode == engine::ChainMode::Node) {
         const bool fg = fgType;
         const engine::EffectInfo* info = nullptr;
@@ -833,7 +833,15 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
         const auto oldLayout = impl_->layout; const auto previous = impl_->facade.pendingSettings();
         const auto oldGlobals = impl_->draftGlobals;
         auto pending = settings();
-        if (fg){pending.frameGenerationBackend=fgBackend;c.fgMultiplier=normalizeFgMultiplier(c.fgMultiplier,fgBackend,fgCeiling);}
+        if (fg){
+            pending.frameGenerationBackend=fgBackend;
+            if (fgBackend == engine::FrameGenerationBackend::Vfg && primaryGpuVendor() == 0x1002u) {
+                pending.vfgPerfOptimized = true;
+                if (pending.vfgQuality != 1u && pending.vfgQuality != 2u)
+                    pending.vfgQuality = 2u;
+            }
+            c.fgMultiplier=normalizeFgMultiplier(c.fgMultiplier,fgBackend,fgCeiling);
+        }
         int index = -1;
         if (fg) for (uint32_t i = 0; i < c.nodeCount; ++i)
             if (c.nodes[i].type == engine::EffectType::FrameGeneration) index = int(i);
@@ -905,6 +913,11 @@ int QmlPlayerBridge::addEffect(const QString& type, bool residualStack) {
         c.fgMultiplier=normalizeFgMultiplier(c.fgMultiplier,fgBackend,fgCeiling);
         auto next=previous;engine::fromChain(c,next);
         next.frameGenerationBackend=fgBackend;
+        if (fgBackend == engine::FrameGenerationBackend::Vfg && primaryGpuVendor() == 0x1002u) {
+            next.vfgPerfOptimized = true;
+            if (next.vfgQuality != 1u && next.vfgQuality != 2u)
+                next.vfgQuality = 2u;
+        }
         impl_->validation=engine::validateChain(c);
         if(!impl_->validation.accepted||!next.validate().empty()||
            !unavailableEffects(next).isEmpty()||
@@ -1045,6 +1058,7 @@ bool QmlPlayerBridge::resetNode(uint id) {
         impl_->draftGlobals.videoSrQuality = defaults.videoSrQuality;
         impl_->draftGlobals.dlssSrModel = defaults.dlssSrModel;
         impl_->draftGlobals.fsrSrSharpness=defaults.fsrSrSharpness;
+        impl_->draftGlobals.fsrSrVersion=defaults.fsrSrVersion;
         impl_->draftGlobals.vsrStrength=defaults.vsrStrength;
         impl_->draftGlobals.nisSharpness=defaults.nisSharpness;
         impl_->draftGlobals.srPrescale = defaults.srPrescale;
@@ -1385,6 +1399,8 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
         impl_->draftGlobals = nextGlobals;
         engine::ChainGlobalSettings::capture(previous).apply(settings);
     }
+    const bool clearSmooth = settings.fgSmooth && settings.content != engine::ContentRate::Capture60To30;
+    if (clearSmooth) settings.fgSmooth = false;
     impl_->facade.setPending(settings);
     if (!impl_->revalidate(true, &previous)) {
         const auto error = impl_->validation.message; impl_->chain = *oldChain; impl_->layout = oldLayout;
@@ -1395,10 +1411,16 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
     impl_->selectedNr = selectedNr;
     impl_->selectedColour = selectedColour;
     impl_->lastAppliedPresetName=entry.name;
+    bool prefsDirty = false;
     if (entry.flow && (entry.contents & engine::presetContentMask(engine::PresetContent::Flow))) {
         impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
-        if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "preset content cadence not saved");
+        prefsDirty = true;
     }
+    if (clearSmooth) {
+        impl_->prefs[QStringLiteral("fgSmooth")] = false;
+        prefsDirty = true;
+    }
+    if (prefsDirty && !impl_->savePrefs()) veyra::log::warn("ui-prefs", "preset content cadence not saved");
     if (!impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
         const QString kind = sourceKind();
         if (!kind.isEmpty()) {
@@ -1518,6 +1540,8 @@ bool QmlPlayerBridge::applyScenarioPreset(const QString& id) {
         }
     }
     engine::fromChain(candidate, s);
+    const bool clearSmooth = s.fgSmooth && s.content != engine::ContentRate::Capture60To30;
+    if (clearSmooth) s.fgSmooth = false;
     auto oldChain = std::make_unique<engine::EffectChain>(impl_->chain);
     impl_->chain = candidate;
     impl_->facade.setPending(s);
@@ -1533,6 +1557,7 @@ bool QmlPlayerBridge::applyScenarioPreset(const QString& id) {
     impl_->selectedColour = -1;
     impl_->lastAppliedPresetName = wideOf(title);
     impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
+    if (clearSmooth) impl_->prefs[QStringLiteral("fgSmooth")] = false;
     impl_->prefs[QStringLiteral("hudProtect")] = int(this->settings().hudProtect);
     if (wantLowQueue) setFgLowQueue(true);
     if (wantFastPresent) setPreference(QStringLiteral("presentScaling"), QStringLiteral("fast"));

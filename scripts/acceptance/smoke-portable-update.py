@@ -158,13 +158,14 @@ def run(args):
     history = log_text()
     if succeeded:
         result = "installed" if "[portable-update-result] installed" in history else "no-restart"
-        assert result == "installed" and active[0].startswith(version + "-") and active[1] == before, (active, result)
+        assert result == "installed" and (active[0] == version or active[0].startswith(version + "-")) and active[1] == before, (active, result)
         assert root_idle(), "automatically reopened app did not exit"
         assert not prepared.exists() and not (update_folder / "pending.json").exists()
         assert all(f"[portable-update-install-step] {step}" in history for step in (1, 2, 3)), history
         if args.rollback:
             env.pop("VEYRA_PORTABLE_UPDATE_SMOKE")
-            player = root / "versions" / active[0] / "veyra_qml_ui.exe"
+            versioned_player = root / "versions" / active[0] / "veyra_qml_ui.exe"
+            player = versioned_player if versioned_player.is_file() else root / "app" / "veyra_qml_ui.exe"
             player.rename(player.with_suffix(".disabled-for-smoke"))
             start(["--page", "set", "--exit-after", "1700"], 30)
             assert state_file.read_text(encoding="ascii").splitlines()[0] == before

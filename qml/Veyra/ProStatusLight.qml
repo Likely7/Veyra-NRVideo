@@ -8,6 +8,9 @@ import QtQuick.Effects
 RowLayout {
     id: light
     spacing: 8
+    // 0 = standalone / unconstrained action wrap (keeps StatusLight Quick test contract);
+    // ProStatusSummary passes 1 or 2 inside fixed-height status bars so the viewport never bounces.
+    property int maximumLines: 0
     readonly property string action: veyra.runStatusAction
     readonly property string summary: veyra.runStatus + (action.length > 0 ? " · " + action : "")
     readonly property string description: summary + (veyra.runStatusDetail.length > 0 ? " · " + veyra.runStatusDetail : "")
@@ -50,29 +53,11 @@ RowLayout {
             font.pixelSize: 11
             font.weight: Font.Medium
             horizontalAlignment: Text.AlignRight
-            wrapMode: Text.Wrap
-            maximumLineCount: light.action.length > 0 ? 2147483647 : 2
-            elide: light.action.length > 0 ? Text.ElideNone : Text.ElideRight
+            wrapMode: light.maximumLines === 1 ? Text.NoWrap : Text.Wrap
+            maximumLineCount: light.maximumLines > 0 ? light.maximumLines : (light.action.length > 0 ? 2147483647 : 2)
+            elide: (light.maximumLines > 0 || light.action.length === 0) ? Text.ElideRight : Text.ElideNone
             Accessible.name: text
             Accessible.description: veyra.runStatusHint
-        }
-        Text {
-            Layout.fillWidth: true
-            visible: light.action.length > 0 && text.length > 0
-            text: veyra.runStatusDetail
-            color: light.tone
-            font.family: Theme.fontUi
-            font.pixelSize: 11
-            horizontalAlignment: Text.AlignRight
-            elide: Text.ElideRight
-        }
-        VButton {
-            objectName: "fg-one-click-downgrade"
-            Layout.alignment: Qt.AlignRight
-            visible: (veyra.fgDowngradeLabel || "").length > 0
-            primary: true
-            text: veyra.fgDowngradeLabel || ""
-            onClicked: veyra.applyFgDowngrade()
         }
         HoverHandler { id: statusHover }
         ToolTip {

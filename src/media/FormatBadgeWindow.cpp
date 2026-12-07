@@ -8,6 +8,7 @@
 #include <gdiplus.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <format>
 
@@ -48,10 +49,14 @@ bool ensureGdiplus() {
 } // namespace
 
 bool FormatBadgeWindow::create(HWND parent) {
-    if (hwnd_) return true;
+    if (!parent || !IsWindow(parent)) return false;
+    if (hwnd_ && IsWindow(hwnd_) && GetParent(hwnd_) == parent) return true;
+    destroy();
     ensureClass();
+    // Created hidden; shown only for the brief startup badge window and destroyed on hide()
+    // so no permanent WS_EX_LAYERED child HWND lingers on the video surface to block DWM Direct Flip.
     hwnd_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE,
-                            kClassName, L"", WS_CHILD | WS_VISIBLE,
+                            kClassName, L"", WS_CHILD,
                             0, 0, 1, 1, parent, nullptr, GetModuleHandleW(nullptr), nullptr);
     if (!hwnd_) {
         log::warn("format-badge", std::format("overlay creation failed err={}", GetLastError()));
@@ -63,7 +68,7 @@ bool FormatBadgeWindow::create(HWND parent) {
 void FormatBadgeWindow::destroy() {
     releaseSurface();
     if (hwnd_) {
-        DestroyWindow(hwnd_);
+        if (IsWindow(hwnd_)) DestroyWindow(hwnd_);
         hwnd_ = nullptr;
     }
     visible_ = false;
@@ -125,44 +130,63 @@ void FormatBadgeWindow::show(HWND parent, const std::wstring& title, const std::
     // The parent may already be gone (switching sources rebuilds the video window);
     // painting into it then is a use-after-free (measured 0xC0000005).
     if (!parent || !IsWindow(parent)) return;
+    if (hwnd_ && (!IsWindow(hwnd_) || GetParent(hwnd_) != parent)) destroy();
     if (!hwnd_ && !create(parent)) return;
-    if (!parent) return;
     RECT client{};
     if (!GetClientRect(parent, &client)) return;
-    const int width = client.right - client.left;
-    const int height = client.bottom - client.top;
-    if (width <= 0 || height <= 0) { hide(); return; }
-    if (!ensureSurface(width, height)) { hide(); return; }
+    const int clientW = client.right - client.left;
+    const int clientH = client.bottom - client.top;
+    if (clientW <= 0 || clientH <= 0) { hide(); return; }
+    if (!ensureGdiplus()) { hide(); return; }
+
+    // The safe area: far enough from the edge that a 16:9 letterbox on a taller
+    // window still leaves the badge on the picture.
+    const float margin = std::max(18.0f, float(clientW) * 0.02f);
+    Gdiplus::Font titleFont(L"Microsoft YaHei", std::max(15.0f, float(clientH) * 0.026f),
+                            Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+    Gdiplus::Font detailFont(L"Microsoft YaHei", std::max(11.0f, float(clientH) * 0.018f),
+                             Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+    Gdiplus::StringFormat format;
+    format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+    Gdiplus::RectF titleBox{}, detailBox{};
+    {
+        HDC screen = GetDC(nullptr);
+        if (!screen) { hide(); return; }
+        {
+            Gdiplus::Graphics measure(screen);
+            measure.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+            measure.MeasureString(title.c_str(), -1, &titleFont, Gdiplus::PointF(0, 0), &format, &titleBox);
+            if (!detail.empty())
+                measure.MeasureString(detail.c_str(), -1, &detailFont, Gdiplus::PointF(0, 0), &format, &detailBox);
+        }
+        ReleaseDC(nullptr, screen);
+    }
+    const float paddingX = margin * 0.6f, paddingY = margin * 0.4f;
+    const float gap = detail.empty() ? 0.0f : detailBox.Height * 0.35f;
+    const float boxWidth = std::max(titleBox.Width, detailBox.Width) + paddingX * 2.0f;
+    const float boxHeight = titleBox.Height + gap + detailBox.Height + paddingY * 2.0f;
+    const int posX = std::clamp(int(std::lround(margin)), 0, std::max(0, clientW - 1));
+    const int posY = std::clamp(int(std::lround(margin)), 0, std::max(0, clientH - 1));
+    const int badgeW = std::clamp(int(std::ceil(boxWidth)) + 4, 1, std::max(1, clientW - posX));
+    const int badgeH = std::clamp(int(std::ceil(boxHeight)) + 4, 1, std::max(1, clientH - posY));
+    if (badgeW < 8 || badgeH < 8) { hide(); return; }
+    // Allocate only the tight badge bounding box instead of a full-screen 4K DIB.
+    if (!ensureSurface(badgeW, badgeH)) { hide(); return; }
     std::memset(bits_, 0, size_t(width_) * size_t(height_) * 4);
-    if (ensureGdiplus()) {
+    {
         Gdiplus::Graphics graphics(memory_);
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-        // The safe area: far enough from the edge that a 16:9 letterbox on a taller
-        // window still leaves the badge on the picture.
-        const float margin = std::max(18.0f, float(width_) * 0.02f);
-        Gdiplus::Font titleFont(L"Microsoft YaHei", std::max(15.0f, float(height_) * 0.026f),
-                                Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-        Gdiplus::Font detailFont(L"Microsoft YaHei", std::max(11.0f, float(height_) * 0.018f),
-                                Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
-        Gdiplus::StringFormat format;
-        format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
-        Gdiplus::RectF titleBox;
-        graphics.MeasureString(title.c_str(), -1, &titleFont, Gdiplus::PointF(0, 0), &format, &titleBox);
-        Gdiplus::RectF detailBox;
-        if (!detail.empty())
-            graphics.MeasureString(detail.c_str(), -1, &detailFont, Gdiplus::PointF(0, 0), &format, &detailBox);
-        const float paddingX = margin * 0.6f, paddingY = margin * 0.4f;
-        const float gap = detail.empty() ? 0.0f : detailBox.Height * 0.35f;
-        const float boxWidth = std::max(titleBox.Width, detailBox.Width) + paddingX * 2.0f;
-        const float boxHeight = titleBox.Height + gap + detailBox.Height + paddingY * 2.0f;
-        const float radius = std::min(paddingY * 1.6f, boxHeight * 0.35f);
+        const float drawW = std::min(boxWidth, float(badgeW) - 2.0f);
+        const float drawH = std::min(boxHeight, float(badgeH) - 2.0f);
+        const float radius = std::min(paddingY * 1.6f, drawH * 0.35f);
+        const float r = std::clamp(radius, 1.0f, std::max(1.0f, std::min(drawW, drawH) * 0.45f));
         Gdiplus::GraphicsPath path;
-        const float x = margin, y = margin, r = radius;
+        const float x = 1.0f, y = 1.0f;
         path.AddArc(x, y, r * 2, r * 2, 180, 90);
-        path.AddArc(x + boxWidth - r * 2, y, r * 2, r * 2, 270, 90);
-        path.AddArc(x + boxWidth - r * 2, y + boxHeight - r * 2, r * 2, r * 2, 0, 90);
-        path.AddArc(x, y + boxHeight - r * 2, r * 2, r * 2, 90, 90);
+        path.AddArc(x + drawW - r * 2, y, r * 2, r * 2, 270, 90);
+        path.AddArc(x + drawW - r * 2, y + drawH - r * 2, r * 2, r * 2, 0, 90);
+        path.AddArc(x, y + drawH - r * 2, r * 2, r * 2, 90, 90);
         path.CloseFigure();
         Gdiplus::SolidBrush background(Gdiplus::Color(150, 8, 10, 16));
         Gdiplus::Pen border(Gdiplus::Color(90, 255, 255, 255), 1.0f);
@@ -178,8 +202,8 @@ void FormatBadgeWindow::show(HWND parent, const std::wstring& title, const std::
                                 &format, &detailBrush);
         }
     }
+    SetWindowPos(hwnd_, HWND_TOP, posX, posY, badgeW, badgeH, SWP_NOACTIVATE);
     pushToWindow();
-    SetWindowPos(hwnd_, HWND_TOP, 0, 0, client.right, client.bottom, SWP_NOACTIVATE);
     if (!visible_) {
         ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
         visible_ = true;
@@ -187,9 +211,9 @@ void FormatBadgeWindow::show(HWND parent, const std::wstring& title, const std::
 }
 
 void FormatBadgeWindow::hide() {
-    if (!hwnd_ || !visible_) return;
-    ShowWindow(hwnd_, SW_HIDE);
-    visible_ = false;
+    // Destroy the layered child window and free its DIB once the startup badge expires,
+    // so fullscreen DWM Hardware Independent Flip is never obstructed by a lingering child HWND.
+    destroy();
 }
 
 } // namespace veyra::media

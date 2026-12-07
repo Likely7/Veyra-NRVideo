@@ -2078,8 +2078,40 @@ static void testNrResidualStackPlan() {
           "switching to a true NR layer requires new graph resources");
 }
 
+void testFsrSrVersionGlobals() {
+    EnhancementSettings s;s.sr=true;s.videoSrQuality=kVideoSrFsr;
+    s.fsrSrVersion=FsrSrVersion::Fsr4;s.fsrSrSharpness=50u;
+    const auto g=ChainGlobalSettings::capture(s);
+    check(g.fsrSrVersion==FsrSrVersion::Fsr4&&g.fsrSrSharpness==50u,
+          "chain globals carry the FSR SR provider version and the RCAS sharpening");
+    EnhancementSettings restored;g.apply(restored);
+    check(restored.fsrSrVersion==FsrSrVersion::Fsr4&&restored.fsrSrSharpness==50u,
+          "applying chain globals restores the FSR SR provider and sharpening");
+    ChainConfiguration a{};a.fsrSrVersion=FsrSrVersion::Fsr4;a.fsrSrSharpness=50u;
+    auto b=a;check(a==b,"equal FSR SR globals compare equal");
+    b=a;b.fsrSrVersion=FsrSrVersion::Fsr31;check(!(a==b),"a different FSR SR provider compares unequal");
+    b=a;b.fsrSrSharpness=25u;check(!(a==b),"a different FSR SR sharpening compares unequal");
+    auto sharpOnly=s;sharpOnly.fsrSrSharpness=90u;
+    check(!requiresGraphRebuild(s,sharpOnly),"FSR SR sharpening is a dispatch uniform and never rebuilds the SR feature");
+    auto otherProvider=s;otherProvider.fsrSrVersion=FsrSrVersion::Fsr31;
+    check(requiresGraphRebuild(s,otherProvider),"a different FSR SR provider generation rebuilds the SR feature");
+    auto autoProvider=s;autoProvider.fsrSrVersion=FsrSrVersion::Auto;
+    check(requiresGraphRebuild(s,autoProvider),"returning the FSR SR provider to automatic rebuilds as well");
+    auto nonFsr=s;nonFsr.videoSrQuality=kVideoSrNis;
+    auto nonFsrOther=nonFsr;nonFsrOther.fsrSrVersion=FsrSrVersion::Fsr31;
+    check(!requiresGraphRebuild(nonFsr,nonFsrOther),"inactive FSR SR provider changes do not rebuild non-FSR SR");
+    StageRequest req;req.sr=true;req.width=1280;req.height=720;req.amdAdapter=true;
+    veyra::pipeline::EnhanceGraphDesc desc;
+    describeStages(req,s,desc);
+    check(desc.enableSr&&desc.fsrSrVersion==FsrSrVersion::Fsr4,"describeStages forwards fsrSrVersion into EnhanceGraphDesc");
+    auto arcFsr4=s;arcFsr4.videoSrQuality=kVideoSrFsr4;
+    check(arcFsr4.temporalSr()&&requiresGraphRebuild(s,arcFsr4),
+          "kVideoSrFsr4 = 28 is temporal and switching to it rebuilds the graph");
+}
+
 int main() {
     testNrResidualStackPlan();
+    testFsrSrVersionGlobals();
     {
         EnhancementSettings previous;
         auto next=previous;next.nvidiaFlowGrid=2;
@@ -2239,8 +2271,30 @@ int main() {
         request.amdAdapter = false;
         request.nvidiaAdapter = true;
         describeStages(request, nvidiaVfg, graph);
-        check(graph.enableFg && graph.vfgHighFlowResolution == 480,
-            "native VFG retains its own flow resolution when AMD VFG is configured");
+        check(graph.enableFg && graph.vfgHighFlowResolution == 480 && graph.vfgPerfOptimized,
+            "unified VFG defaults to Perf Optimized ON and retains its flow resolution on NVIDIA");
+        nvidiaVfg.vfgPerfOptimized = false;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && !graph.vfgPerfOptimized,
+            "turning Perf Optimized OFF on NVIDIA routes back to original CUDA VFG");
+        request.amdAdapter = true;
+        request.nvidiaAdapter = false;
+        nvidiaVfg.vfgQuality = 1;
+        nvidiaVfg.vfgFlowResolution = 720;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && graph.vfgPerfOptimized && graph.vfgQuality == 1u && graph.vfgFlowResolution == 720u,
+            "unified VFG on AMD forces Perf Optimized ON and preserves Medium tier + flow resolution");
+        nvidiaVfg.vfgQuality = 0;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && graph.vfgPerfOptimized && graph.vfgQuality == 2u,
+            "unified VFG on AMD clamps unsupported Low tier to High");
+        nvidiaVfg.vfgQuality = 3;
+        describeStages(request, nvidiaVfg, graph);
+        check(graph.enableFg && graph.vfgPerfOptimized && graph.vfgQuality == 2u,
+            "unified VFG on AMD clamps unsupported Mixed tier to High");
+        request.amdAdapter = false;
+        describeStages(request, nvidiaVfg, graph);
+        check(!graph.enableFg, "unified VFG remains disabled on Intel adapters");
     }
     testPerLayerAntiFlickerSnapshot();
     testNrCorrectionDescription();
@@ -2479,6 +2533,93 @@ int main() {
         describeStages(request, otherFlow, desc);
         check(!desc.amdFlowObject && !desc.fgUsesFlow(),
               "AMD object flow: leaves other optical-flow backends on the saved motion choice");
+    }
+    {
+        // fgSmooth (live 2X VFG 3-slot smooth promotion) contracts.
+        EnhancementSettings base;
+        check(!base.fgSmooth, "fgSmooth: defaults to false");
+        base.frameGenerationBackend = FrameGenerationBackend::Vfg;
+        base.multiplier = 2;
+        base.content = ContentRate::Capture60To30;
+        auto smoothOn = base;
+        smoothOn.fgSmooth = true;
+
+        check(smoothOn.activeVideoSettings().fgSmooth && !base.activeVideoSettings().fgSmooth,
+              "fgSmooth: activeVideoSettings preserves fgSmooth on 2X VFG with 60to30 compat dedup");
+        check(requiresGraphRebuild(base, smoothOn) && requiresGraphRebuild(smoothOn, base),
+              "fgSmooth: toggling fgSmooth on 2X VFG + 60to30 compat requires a graph rebuild");
+
+        check(effectiveFgGraphMultiplier(smoothOn, false, true) == 3u &&
+              effectiveFgGraphMultiplier(base, false, true) == 2u &&
+              effectiveFgGraphMultiplier(smoothOn, true, true) == 2u &&
+              effectiveFgGraphMultiplier(smoothOn, false, false) == 2u,
+              "fgSmooth: effectiveFgGraphMultiplier returns 3 only for live non-image 2X VFG + 60to30 compat");
+
+        for (const auto otherContent : {ContentRate::Transport, ContentRate::Auto, ContentRate::Capture60To30Original}) {
+            auto wrongContent = base;
+            wrongContent.content = otherContent;
+            auto wrongContentSmooth = wrongContent;
+            wrongContentSmooth.fgSmooth = true;
+            check(!wrongContentSmooth.activeVideoSettings().fgSmooth &&
+                  !requiresGraphRebuild(wrongContent, wrongContentSmooth) &&
+                  effectiveFgGraphMultiplier(wrongContentSmooth, false, true) == 2u,
+                  "fgSmooth: normalized inactive unless content is Capture60To30");
+            check(requiresGraphRebuild(smoothOn, wrongContentSmooth) &&
+                  requiresGraphRebuild(wrongContentSmooth, smoothOn),
+                  "fgSmooth: switching content away from Capture60To30 rebuilds graph from 3X back to 2X");
+        }
+
+        auto mult3 = base; mult3.multiplier = 3;
+        auto mult3Smooth = mult3; mult3Smooth.fgSmooth = true;
+        check(!mult3Smooth.activeVideoSettings().fgSmooth && !requiresGraphRebuild(mult3, mult3Smooth) &&
+              effectiveFgGraphMultiplier(mult3Smooth, false, true) == 3u,
+              "fgSmooth: normalized inactive at 3X VFG with no spurious rebuild");
+
+        auto mult1 = base; mult1.multiplier = 1;
+        auto mult1Smooth = mult1; mult1Smooth.fgSmooth = true;
+        check(!mult1Smooth.activeVideoSettings().fgSmooth && !requiresGraphRebuild(mult1, mult1Smooth) &&
+              effectiveFgGraphMultiplier(mult1Smooth, false, true) == 1u,
+              "fgSmooth: normalized inactive when FG is off (1X)");
+
+        auto dlss = base; dlss.frameGenerationBackend = FrameGenerationBackend::Dlss;
+        auto dlssSmooth = dlss; dlssSmooth.fgSmooth = true;
+        check(!dlssSmooth.activeVideoSettings().fgSmooth && !requiresGraphRebuild(dlss, dlssSmooth) &&
+              effectiveFgGraphMultiplier(dlssSmooth, false, true) == 2u,
+              "fgSmooth: normalized inactive on non-VFG backend (DLSS)");
+
+        auto amdVfg = base; amdVfg.frameGenerationBackend = FrameGenerationBackend::AmdVfg;
+        auto amdVfgSmooth = amdVfg; amdVfgSmooth.fgSmooth = true;
+        check(!amdVfgSmooth.activeVideoSettings().fgSmooth && !requiresGraphRebuild(amdVfg, amdVfgSmooth) &&
+              effectiveFgGraphMultiplier(amdVfgSmooth, false, true) == 2u,
+              "fgSmooth: normalized inactive on legacy AmdVfg backend");
+
+        StageRequest req;
+        req.width = 1920; req.height = 1080; req.fg = true; req.fgMultiplier = 2;
+        req.nvidiaAdapter = true; req.liveSource = true;
+        veyra::pipeline::EnhanceGraphDesc desc;
+        describeStages(req, smoothOn, desc);
+        check(desc.fgSmooth && desc.liveSource && desc.fgMultiplier == 3u,
+              "fgSmooth: describeStages allocates 3X graph multiplier for live 2X VFG");
+
+        describeStages(req, base, desc);
+        check(!desc.fgSmooth && desc.fgMultiplier == 2u,
+              "fgSmooth: describeStages keeps 2X graph multiplier when fgSmooth is off");
+
+        auto smoothFixed = smoothOn;
+        smoothFixed.content = ContentRate::Capture60To30Original;
+        describeStages(req, smoothFixed, desc);
+        check(!desc.fgSmooth && desc.fgMultiplier == 2u,
+              "fgSmooth: describeStages keeps 2X graph multiplier when content is not Capture60To30");
+
+        req.liveSource = false;
+        describeStages(req, smoothOn, desc);
+        check(desc.fgSmooth && !desc.liveSource && desc.fgMultiplier == 2u,
+              "fgSmooth: describeStages keeps 2X graph multiplier for file playback");
+
+        req.liveSource = true; req.exportJob = true;
+        describeStages(req, smoothOn, desc);
+        check(!desc.liveSource && desc.fgMultiplier == 2u,
+              "fgSmooth: describeStages keeps 2X graph multiplier for export jobs");
     }
     std::printf(failures ? "effect chain: %d FAILURES\n" : "effect chain: all checks passed\n", failures);
     return failures ? 1 : 0;

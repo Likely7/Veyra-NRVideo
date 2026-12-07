@@ -6,6 +6,7 @@
 #include <winevt.h>
 #pragma comment(lib, "wevtapi.lib")
 
+#include <atomic>
 #include <format>
 #include <mutex>
 #include <string>
@@ -13,6 +14,7 @@
 
 #include "veyra/Log.h"
 #include "veyra/NgxResult.h"
+#include "veyra/RuntimePaths.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/gfx/PresentationHooks.h"
 
@@ -124,6 +126,36 @@ bool fillAdapterInfo(IDXGIAdapter1* adapter, const DXGI_ADAPTER_DESC1& desc, Ada
     return !info.isSoftware;
 }
 
+std::atomic<bool> g_win10Fsr4UnlockOptIn{false};
+
+bool windows11OrNewer()
+{
+    static const bool cached = [] {
+        using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
+        if (const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll")) {
+            if (const auto fn = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(ntdll, "RtlGetVersion"))) {
+                OSVERSIONINFOW info{};
+                info.dwOSVersionInfoSize = sizeof(info);
+                if (fn(&info) == 0) {
+                    return info.dwMajorVersion > 10 || (info.dwMajorVersion == 10 && info.dwBuildNumber >= 22000);
+                }
+            }
+        }
+        return true;
+    }();
+    return cached;
+}
+
+std::filesystem::path executableDirectory()
+{
+    wchar_t path[32768]{};
+    const DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+    if (length == 0 || length >= std::size(path)) {
+        return {};
+    }
+    return std::filesystem::path(path).parent_path();
+}
+
 } // namespace
 
 D3D12DeviceContext::~D3D12DeviceContext()
@@ -144,11 +176,27 @@ uint64_t preferredAdapterLuid()
     return length && length < 32 ? std::wcstoull(text, nullptr, 16) : 0;
 }
 
+void setWin10Fsr4UnlockOptIn(bool enabled)
+{
+    g_win10Fsr4UnlockOptIn.store(enabled, std::memory_order_relaxed);
+}
+
+bool win10Fsr4UnlockOptIn()
+{
+    if (g_win10Fsr4UnlockOptIn.load(std::memory_order_relaxed)) {
+        return true;
+    }
+    wchar_t value[4]{};
+    return GetEnvironmentVariableW(L"VEYRA_WIN10_FSR4_UNLOCK", value, 4) == 1 && value[0] == L'1';
+}
+
 bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& status)
 {
     if (initialized_) {
         shutdown();
     }
+    device_.Reset();
+    deviceFactory_.Reset();
 
     // 1. Optional debug layer.
     if (desc.enableDebugLayer) {
@@ -244,30 +292,122 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
         ? D3D12_DRED_ENABLEMENT_FORCED_OFF : D3D12_DRED_ENABLEMENT_FORCED_ON;
     const auto pageFaultEnablement = (dredOff || amdDmlDredWorkaround)
         ? D3D12_DRED_ENABLEMENT_FORCED_OFF : D3D12_DRED_ENABLEMENT_FORCED_ON;
-    HRESULT dredHr;
-    {
-        // DRED enablement is process-wide. Apply it and create the device together
-        // so concurrent NVIDIA and AMD contexts cannot pick up each other's settings.
-        static std::mutex deviceCreationMutex;
-        const std::lock_guard lock(deviceCreationMutex);
-        ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> dredSettings;
-        dredHr = D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings));
-        if (SUCCEEDED(dredHr)) {
-            dredSettings->SetAutoBreadcrumbsEnablement(breadcrumbsEnablement);
-            dredSettings->SetPageFaultEnablement(pageFaultEnablement);
-        }
-        // 4. Device at minimum feature level 12_0, reporting the highest level.
-        result = D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));
-    }
-    const bool breadcrumbsEnabled = SUCCEEDED(dredHr) && !dredOff;
-    const bool pageFaultEnabled = SUCCEEDED(dredHr) && !dredOff && !amdDmlDredWorkaround;
-    veyra::log::info("dred", std::format("configured before device creation hr=0x{:X} breadcrumbs={} pageFault={} requestedOff={} amdWorkaround={}",
-        unsigned(dredHr), breadcrumbsEnabled, pageFaultEnabled, dredOff, amdDmlDredWorkaround));
 
-    if (FAILED(result)) {
-        status = Status::DeviceFailure;
-        veyra::log::error("gfx", std::format("D3D12CreateDevice failed hr={}", veyra::hresultString(result)));
-        return false;
+    // 4. Device at minimum feature level 12_0, reporting the highest level.
+    // On Windows 10 when explicitly opted in (#210), attempt runtime-only Agility
+    // SDK loading via ID3D12SDKConfiguration1::CreateDeviceFactory from .\agility\.
+    // On ANY failure, clean up and fall back seamlessly to standard D3D12CreateDevice.
+    bool agilityUsed = false;
+    if (!windows11OrNewer() && win10Fsr4UnlockOptIn()) {
+        const auto exeDir = executableDirectory();
+        const auto agilityCore = exeDir.empty() ? std::filesystem::path{} : (exeDir / L"agility" / L"D3D12Core.dll");
+        const auto sdkVersion = readD3D12SdkVersionFromPe(agilityCore);
+        if (!sdkVersion) {
+            veyra::log::warn("gfx", std::format(
+                "win10 agility opt-in active but {} is missing or invalid; falling back to standard D3D12CreateDevice",
+                veyra::runtime::pathUtf8(agilityCore)));
+        } else {
+            HMODULE d3d12Module = GetModuleHandleW(L"d3d12.dll");
+            if (!d3d12Module) {
+                d3d12Module = LoadLibraryW(L"d3d12.dll");
+            }
+            using D3D12GetInterfaceFn = HRESULT(WINAPI*)(REFCLSID, REFIID, void**);
+            const auto getInterface = d3d12Module
+                ? reinterpret_cast<D3D12GetInterfaceFn>(GetProcAddress(d3d12Module, "D3D12GetInterface"))
+                : nullptr;
+            if (!getInterface) {
+                veyra::log::warn("gfx", std::format(
+                    "win10 agility opt-in: D3D12GetInterface unavailable win32={}; falling back to standard D3D12CreateDevice",
+                    GetLastError()));
+            } else {
+                ComPtr<ID3D12SDKConfiguration1> sdkConfig;
+                HRESULT agilityHr = getInterface(CLSID_D3D12SDKConfiguration, IID_PPV_ARGS(&sdkConfig));
+                if (FAILED(agilityHr) || !sdkConfig) {
+                    veyra::log::warn("gfx", std::format(
+                        "win10 agility opt-in: ID3D12SDKConfiguration1 unavailable hr={} (requires Win10 KB5029331+); falling back to standard D3D12CreateDevice",
+                        veyra::hresultString(agilityHr)));
+                } else {
+                    ComPtr<ID3D12DeviceFactory> factory;
+                    agilityHr = sdkConfig->CreateDeviceFactory(*sdkVersion, ".\\agility\\", IID_PPV_ARGS(&factory));
+                    if (FAILED(agilityHr) || !factory) {
+                        veyra::log::warn("gfx", std::format(
+                            "win10 agility opt-in: CreateDeviceFactory(sdkVersion={}, path=.\\agility\\) failed hr={}; falling back to standard D3D12CreateDevice",
+                            *sdkVersion, veyra::hresultString(agilityHr)));
+                    } else {
+                        if (desc.enableDebugLayer) {
+                            ComPtr<ID3D12Debug> factoryDebug;
+                            const HRESULT dbgHr = factory->GetConfigurationInterface(CLSID_D3D12Debug, IID_PPV_ARGS(&factoryDebug));
+                            if (SUCCEEDED(dbgHr) && factoryDebug) {
+                                factoryDebug->EnableDebugLayer();
+                                debugLayerEnabled_ = true;
+                                veyra::log::info("gfx", "d3d12 agility factory debug layer enabled");
+                            } else {
+                                veyra::log::warn("gfx", std::format(
+                                    "d3d12 agility factory debug layer unavailable hr={}; continuing without it",
+                                    veyra::hresultString(dbgHr)));
+                            }
+                        }
+                        // Preserve AMD (0x1002) PageFault FORCED_OFF workaround on the Agility factory path too.
+                        ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> factoryDred;
+                        const HRESULT factoryDredHr = factory->GetConfigurationInterface(
+                            CLSID_D3D12DeviceRemovedExtendedData, IID_PPV_ARGS(&factoryDred));
+                        if (SUCCEEDED(factoryDredHr) && factoryDred) {
+                            factoryDred->SetAutoBreadcrumbsEnablement(breadcrumbsEnablement);
+                            factoryDred->SetPageFaultEnablement(pageFaultEnablement);
+                        }
+                        const bool factoryBreadcrumbs = SUCCEEDED(factoryDredHr) && !dredOff;
+                        const bool factoryPageFault = SUCCEEDED(factoryDredHr) && !dredOff && !amdDmlDredWorkaround;
+                        veyra::log::info("dred", std::format(
+                            "configured on agility factory hr=0x{:X} breadcrumbs={} pageFault={} requestedOff={} amdWorkaround={}",
+                            unsigned(factoryDredHr), factoryBreadcrumbs, factoryPageFault, dredOff, amdDmlDredWorkaround));
+
+                        agilityHr = factory->CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));
+                        if (SUCCEEDED(agilityHr) && device_) {
+                            deviceFactory_ = std::move(factory);
+                            agilityUsed = true;
+                            veyra::log::info("gfx", std::format(
+                                "win10 agility device created sdkVersion={} path=.\\agility\\",
+                                *sdkVersion));
+                        } else {
+                            veyra::log::warn("gfx", std::format(
+                                "win10 agility opt-in: ID3D12DeviceFactory::CreateDevice failed sdkVersion={} hr={}; falling back to standard D3D12CreateDevice",
+                                *sdkVersion, veyra::hresultString(agilityHr)));
+                            device_.Reset();
+                            factory.Reset();
+                            deviceFactory_.Reset();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (!agilityUsed) {
+        deviceFactory_.Reset();
+        HRESULT dredHr;
+        {
+            // DRED enablement is process-wide. Apply it and create the device together
+            // so concurrent NVIDIA and AMD contexts cannot pick up each other's settings.
+            static std::mutex deviceCreationMutex;
+            const std::lock_guard lock(deviceCreationMutex);
+            ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> dredSettings;
+            dredHr = D3D12GetDebugInterface(IID_PPV_ARGS(&dredSettings));
+            if (SUCCEEDED(dredHr)) {
+                dredSettings->SetAutoBreadcrumbsEnablement(breadcrumbsEnablement);
+                dredSettings->SetPageFaultEnablement(pageFaultEnablement);
+            }
+            result = D3D12CreateDevice(adapter_.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device_));
+        }
+        const bool breadcrumbsEnabled = SUCCEEDED(dredHr) && !dredOff;
+        const bool pageFaultEnabled = SUCCEEDED(dredHr) && !dredOff && !amdDmlDredWorkaround;
+        veyra::log::info("dred", std::format("configured before device creation hr=0x{:X} breadcrumbs={} pageFault={} requestedOff={} amdWorkaround={}",
+            unsigned(dredHr), breadcrumbsEnabled, pageFaultEnabled, dredOff, amdDmlDredWorkaround));
+
+        if (FAILED(result)) {
+            status = Status::DeviceFailure;
+            veyra::log::error("gfx", std::format("D3D12CreateDevice failed hr={}", veyra::hresultString(result)));
+            return false;
+        }
     }
 
     const D3D_FEATURE_LEVEL requested[] = { D3D_FEATURE_LEVEL_12_2, D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_0 };
@@ -282,7 +422,26 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
     else {
         featureLevel_ = "12_0";
     }
-    veyra::log::info("gfx", std::format("device created featureLevelMax={} checkHr={}", featureLevel_, veyra::hresultString(flResult)));
+
+    std::string maxShaderModel = "unknown";
+    HRESULT smResult = E_FAIL;
+    for (const D3D_SHADER_MODEL candidate : {
+             D3D_SHADER_MODEL_6_6, D3D_SHADER_MODEL_6_5, D3D_SHADER_MODEL_6_4,
+             D3D_SHADER_MODEL_6_3, D3D_SHADER_MODEL_6_2, D3D_SHADER_MODEL_6_1,
+             D3D_SHADER_MODEL_6_0, D3D_SHADER_MODEL_5_1}) {
+        D3D12_FEATURE_DATA_SHADER_MODEL shaderModel{ candidate };
+        smResult = device_->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &shaderModel, sizeof(shaderModel));
+        if (SUCCEEDED(smResult)) {
+            const uint32_t sm = static_cast<uint32_t>(shaderModel.HighestShaderModel);
+            maxShaderModel = std::format("{}.{}", (sm >> 4) & 0xFu, sm & 0xFu);
+            break;
+        }
+        if (smResult != E_INVALIDARG) {
+            break;
+        }
+    }
+    veyra::log::info("gfx", std::format("device created featureLevelMax={} checkHr={} maxShaderModel={} smCheckHr={} agility={}",
+        featureLevel_, veyra::hresultString(flResult), maxShaderModel, veyra::hresultString(smResult), agilityUsed));
 
     // 5. Direct command queue.
     D3D12_COMMAND_QUEUE_DESC queueDesc{};
@@ -325,6 +484,12 @@ bool D3D12DeviceContext::initialize(const DeviceContextDesc& desc, Status& statu
 void D3D12DeviceContext::shutdown()
 {
     if (!initialized_) {
+        fence_.Reset();
+        queue_.Reset();
+        device_.Reset();
+        deviceFactory_.Reset();
+        adapter_.Reset();
+        factory_.Reset();
         return;
     }
     // Slot work is drained by CommandSlotRing::shutdown(); the context only
@@ -333,8 +498,10 @@ void D3D12DeviceContext::shutdown()
         CloseHandle(fenceEvent_);
         fenceEvent_ = nullptr;
     }
+    fence_.Reset();
     queue_.Reset();
     device_.Reset();
+    deviceFactory_.Reset();
     adapter_.Reset();
     factory_.Reset();
     initialized_ = false;

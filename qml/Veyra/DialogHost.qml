@@ -89,14 +89,27 @@ Item {
         opacity: host.dialog !== "" && !host.onboardingActive ? 1 : 0
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.d(200) } }
+        // A MouseArea, not a passive TapHandler: the click that closes the dialog
+        // must not also reach the card or chip underneath.
         MouseArea {
             anchors.fill: parent
             enabled: host.dialog !== "" && !host.onboardingActive
+            acceptedButtons: Qt.AllButtons
             onClicked: host.close()
         }
     }
     // For the motion probe: the open dialog's scale.
     property real motionScale: 1
+
+    // One confirmation for every dialog's delete / sign-out (ask() sets its copy
+    // and action each time), above the dialogs.
+    readonly property alias confirm: sharedConfirm
+    VConfirm {
+        id: sharedConfirm
+        objectName: "dialog-confirm"
+        glyph: "trash"
+        z: 10
+    }
 
     // --- shared chrome (lazy-loaded on first open to cut startup RAM & boot time) ---
 
@@ -111,6 +124,21 @@ Item {
     Connections {
         target: veyra.updates.portable
         function onInstallationReady() { host.open("update") }
+    }
+
+    Connections {
+        target: veyra.gameSubUpdates
+        function onUpdateOffered() {
+            if (host.dialog !== "" || host.onboardingActive || sharedConfirm.shown)
+                return
+            gameSubUpdateConfirm.ask(qsTr("本地化增强插件有更新"),
+                qsTr("下载后将在下次打开 Veyra 时生效。播放器和字幕数据库保持不变。"),
+                qsTr("下载更新"), () => veyra.gameSubUpdates.download())
+        }
+    }
+    VConfirm {
+        id: gameSubUpdateConfirm
+        rejectText: qsTr("稍后")
     }
 
     Loader {
@@ -149,6 +177,14 @@ Item {
             backend: veyra
             inlinePrompt: host.controllerPanel?.inlinePin === true
                 && host.controllerPanel.captureOnly === (veyra.ps5LoginPrompt?.controlOnly === true)
+        }
+    }
+
+    Loader {
+        active: host.dialog === "ps5-stop"
+        sourceComponent: Ps5StopDialog {
+            dialogHost: host
+            backend: veyra
         }
     }
 
@@ -192,11 +228,6 @@ Item {
                     host.open("screen-viewing")
             }
 
-            Shortcut {
-                sequence: "Esc"
-                enabled: screenNotice.shown
-                onActivated: host.close()
-            }
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 12

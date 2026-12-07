@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// AMD-ONLY VFG DirectML + HLSL frame generation backend (VendorId == 0x1002).
+// DirectML + HLSL VFG frame generation backend ("性能优化版").
 //
-// STRICT SEPARATION CONTRACT (see AGENTS.md & docs/AMD_VFG_DML_2026-12-02.md):
-//   - AMD GPUs (0x1002) ONLY. initialize() hard-refuses NVIDIA (0x10DE),
-//     Intel (0x8086), and any non-AMD adapter.
-//   - NVIDIA GPUs (0x10DE) MUST continue using native CUDA VfgBackend exclusively.
-//     Never route or fall back NVIDIA GPUs to VfgAmdDmlBackend, and never mix
-//     the two backends.
+// Supported adapters:
+//   - AMD GPUs (0x1002): mandatory / locked ON under unified VFG.
+//   - NVIDIA GPUs (0x10DE): default ON under unified VFG ("性能优化版" toggle);
+//     when toggled OFF, EnhanceGraph routes to original native CUDA VfgBackend.
 //   - Reads FGXEMA32 FP16 weights in read-only mode directly from an untouched
 //     nvVFXVideoFrameGeneration.dll (never modifies the DLL on disk or memory),
 //     executes a 9-segment hybrid DirectML backbone + Tile-7 Flash-LDS HLSL
@@ -17,6 +15,7 @@
 #include <d3d12.h>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -38,17 +37,20 @@ public:
     static bool dmlRuntimeAvailable();
     static bool modelDllAvailable(const std::wstring& runtimeRoot);
     static bool shadersAvailable();
+    static bool mediumShadersAvailable();
     static bool runtimeAvailable(const std::wstring& runtimeRoot);
+    static bool mediumRuntimeAvailable(const std::wstring& runtimeRoot);
     static std::wstring runtimeDirectory(const std::wstring& runtimeRoot);
     static std::filesystem::path findDirectMlDll();
     static std::filesystem::path findOrtDll();
     static std::filesystem::path findModelDll(const std::wstring& runtimeRoot);
 
-    static uint64_t estimatedVramBytes(uint32_t width, uint32_t height, uint32_t flowResolution = 540u);
+    static uint64_t estimatedVramBytes(uint32_t width, uint32_t height, uint32_t flowResolution = 540u, uint32_t quality = 2u);
 
-    // Strictly AMD-only (context.adapter().vendorId == 0x1002).
+    // Supported on AMD (0x1002) and NVIDIA (0x10DE) D3D12 adapters.
     // Supports R8G8B8A8_UNORM (8-bit SDR) and R10G10B10A2_UNORM (10-bit HDR10),
-    // multipliers 2..8, and native flow short-edge 540/480/448/416/384.
+    // multipliers 2..8, quality 2 = High (FGXEMA32, 540/480/448/416/384p) and
+    // quality 1 = Medium (FGX_Medium, 540/720/864/1080p).
     bool initialize(gfx::D3D12DeviceContext& context,
                     ID3D12CommandQueue* queue,
                     const std::wstring& runtimeRoot,
@@ -56,7 +58,8 @@ public:
                     unsigned height,
                     DXGI_FORMAT format,
                     unsigned multiplier,
-                    unsigned flowResolution = 540u);
+                    unsigned flowResolution = 540u,
+                    unsigned quality = 2u);
 
     bool created() const;
     bool hasPair() const;
@@ -71,7 +74,10 @@ public:
 
     // Submits backbone (subframe == 1 only; cached for subframes 2..multiplier-1)
     // and t-dependent flow_head on the same D3D12 command queue. Zero CPU waits.
-    bool generate(unsigned parity, unsigned subframe, unsigned multiplier, bool reset);
+    // Optional checkpoint runs between stage groups so the owner thread can fire
+    // due display-locked presents without waiting for all synchronous ORT submits.
+    bool generate(unsigned parity, unsigned subframe, unsigned multiplier, bool reset,
+                  const std::function<void()>& checkpoint = {});
 
     // Records VfgAmdFinalMergeCS writing directly into `outputTexture`
     // (must be in UNORDERED_ACCESS) and leaves shotChangeResults() in

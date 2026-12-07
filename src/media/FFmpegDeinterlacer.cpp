@@ -57,20 +57,66 @@ struct FilterApi {
 };
 FilterApi& api(){static FilterApi value;return value;}
 
+bool resolveDxgiColorSpace(const AVFrame& frame, DXGI_FORMAT format, DXGI_COLOR_SPACE_TYPE& out)
+{
+    const bool is10Bit = (format == DXGI_FORMAT_P010);
+    const bool fullRange = (frame.color_range == AVCOL_RANGE_JPEG);
+    switch (frame.colorspace) {
+    case AVCOL_SPC_SMPTE170M:
+    case AVCOL_SPC_BT470BG:
+        out = fullRange
+            ? DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P601
+            : DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P601;
+        return true;
+    case AVCOL_SPC_BT709:
+    case AVCOL_SPC_UNSPECIFIED:
+        out = fullRange
+            ? DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P709
+            : DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709;
+        return true;
+    case AVCOL_SPC_BT2020_NCL:
+    case AVCOL_SPC_BT2020_CL:
+        if (is10Bit && frame.color_trc == AVCOL_TRC_SMPTE2084) {
+            out = DXGI_COLOR_SPACE_YCBCR_STUDIO_G2084_LEFT_P2020;
+            return true;
+        }
+        if (is10Bit && frame.color_trc == AVCOL_TRC_ARIB_STD_B67) {
+            out = fullRange
+                ? DXGI_COLOR_SPACE_YCBCR_FULL_GHLG_TOPLEFT_P2020
+                : DXGI_COLOR_SPACE_YCBCR_STUDIO_GHLG_TOPLEFT_P2020;
+            return true;
+        }
+        out = fullRange
+            ? DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P2020
+            : DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P2020;
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool supportsEdgeExtension(const AVFrame& frame, const HardwareSurfaceView& surface, int fpsNum, int fpsDen)
 {
-    if (!surface.texture || !surface.edgeExtendedHeight ||
-        (frame.colorspace != AVCOL_SPC_BT709 && frame.colorspace != AVCOL_SPC_UNSPECIFIED) ||
-        frame.color_range == AVCOL_RANGE_JPEG) {
+    if (!surface.texture || !surface.edgeExtendedHeight || frame.width <= 0 || frame.height <= 0 ||
+        surface.edgeExtendedHeight <= UINT(frame.height) ||
+        surface.edgeExtendedHeight > surface.textureHeight) {
+        return false;
+    }
+    const DXGI_FORMAT dxgiFormat = surface.texture->GetDesc().Format;
+    if (dxgiFormat != DXGI_FORMAT_NV12 && dxgiFormat != DXGI_FORMAT_P010) {
+        return false;
+    }
+    DXGI_COLOR_SPACE_TYPE colorSpace = DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709;
+    if (!resolveDxgiColorSpace(frame, dxgiFormat, colorSpace)) {
         return false;
     }
     Microsoft::WRL::ComPtr<ID3D12VideoDevice> device;
     if (FAILED(surface.texture->GetDevice(IID_PPV_ARGS(&device)))) return false;
 
-    // Match the FFmpeg filter's NV12 Rec.709 feature query at field rate.
+    // Match the FFmpeg filter's D3D12 video processor feature query at field rate.
     // Require its preferred method at both sizes so the extension preserves it.
     D3D12_FEATURE_DATA_VIDEO_PROCESS_SUPPORT support{};
-    const D3D12_VIDEO_FORMAT format{DXGI_FORMAT_NV12, DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709};
+    const D3D12_VIDEO_FORMAT format{dxgiFormat, colorSpace};
     support.InputSample = {UINT(frame.width), UINT(frame.height), format};
     support.InputFieldType = (frame.flags & AV_FRAME_FLAG_TOP_FIELD_FIRST)
         ? D3D12_VIDEO_FIELD_TYPE_INTERLACED_TOP_FIELD_FIRST : D3D12_VIDEO_FIELD_TYPE_INTERLACED_BOTTOM_FIELD_FIRST;

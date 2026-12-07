@@ -114,14 +114,17 @@ public:
         return overloadBaseSnapshot_>0.0&&hasBaseEwma_&&
             baseEwma_<=overloadBaseSnapshot_-std::max(0.3,overloadBaseSnapshot_*0.15);
     }
-    // Proactive sustainability check: prevents an over-budget full tier (e.g. 34.4 ms
-    // on a 33.3 ms budget) from queueing up, saturating the GPU at 100%, and causing
-    // expired VFG frames or desktop freezes.
+    // Proactive sustainability check: prevents a genuinely over-budget full tier (e.g.
+    // 34.4 ms on a 33.3 ms budget) from queueing up, saturating the GPU at 100%, and causing
+    // expired VFG frames or desktop freezes. Note that predicted() sums two independent P95s
+    // (base + FG) and presentMs is a third P95, and normal 2-batch pipelining routinely has
+    // 1-10 ms in flight even when the workload comfortably fits within one frame interval;
+    // only tighten the threshold when queued GPU work actually builds up (>60% of budget).
     bool sustainableForInterval(int64_t now,int64_t nominalInterval,double presentMs,double queuedMs)const{
         const auto pred=predicted(now,false);
         if(!pred||nominalInterval<=0)return true;
         const double budgetMs=double(nominalInterval)/10000.0;
-        const double limit=queuedMs>1.0?budgetMs*0.94:budgetMs*0.985;
+        const double limit=queuedMs>budgetMs*0.60?budgetMs*0.98:budgetMs*1.005;
         return (*pred+std::max(0.0,presentMs))<=limit;
     }
     std::optional<double> predicted(int64_t now,bool warmingHistory=false)const{
@@ -236,15 +239,26 @@ public:
 // at or below 1.00x (a level band locked steady 0.95-1.00x configurations off, review).
 class PhaseAllowanceHysteresis {
     bool off_=false;
-    int64_t belowSince_=0;
+    int64_t belowSince_=0,noSampleSince_=0;
 public:
     static constexpr double kOff=1.0,kOn=1.0;
     static constexpr int64_t kOnHold100ns=20000000;
-    void reset(){off_=false;belowSince_=0;}
+    void reset(){off_=false;belowSince_=0;noSampleSince_=0;}
     bool off()const{return off_;}
     // ratio: FgRecoveryBudget::fullLoadRatio(); fgCost: FgRecoveryBudget::fgCost100ns().
     int64_t apply(int64_t now,std::optional<double> ratio,int64_t fgCost){
-        if(!ratio){belowSince_=0;return 0;}
+        if(!ratio){
+            belowSince_=0;
+            // If FG cost samples aged out completely for >=2 s (e.g. after a hold/skip),
+            // clear off_ so the next fresh in-budget probe isn't permanently starved of
+            // phase allowance until an effect toggle.
+            if(off_){
+                if(!noSampleSince_)noSampleSince_=now;
+                if(now-noSampleSince_>=kOnHold100ns){off_=false;noSampleSince_=0;}
+            }
+            return 0;
+        }
+        noSampleSince_=0;
         if(!off_){
             if(*ratio>kOff){off_=true;belowSince_=0;}
         }else if(*ratio<=kOn){
@@ -313,12 +327,14 @@ public:
     // Call for each completed group in order; true marks a warmup sample.
     // costRelated=false: the group was skipped for a reason other than its cost
     // (a short pair after a hitch or an overlay sample, B1): it ends no probe.
-    bool observe(bool skipped,bool evaluated,int64_t now,bool costRelated=true){
+    // reduced=true: a reduced-tier (2X) group is not a full-tier evaluation and
+    // must not refresh lastEvaluated_ or consume full-tier warmup/probe counts (#496).
+    bool observe(bool skipped,bool evaluated,int64_t now,bool costRelated=true,bool reduced=false){
         if(skipped){
             if(probing_&&costRelated){probing_=false;left_=0;holdUntil_=now+(kRetry100ns<<failures_);failures_=std::min(failures_+1,kMaxDoublings);}
             return false;
         }
-        if(!evaluated)return false;
+        if(!evaluated||reduced)return false;
         // An A=B reset warms the history seed. The first interpolation is still cold.
         const bool first=lastEvaluated_==0;
         const bool idle=lastEvaluated_&&now-lastEvaluated_>=kIdle100ns;

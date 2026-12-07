@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "Keyboard.js" as K
 Rectangle {
     id: btn
     property string text: ""
@@ -90,5 +91,28 @@ Rectangle {
     ToolTip.delay: 500
     ToolTip.text: tip.length > 0 ? tip : label.text
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-    TapHandler { id: tap; gesturePolicy: TapHandler.WithinBounds; onTapped: btn.clicked() }
+    // A tap takes no focus, so a text field being edited never saw editingFinished
+    // and its onEdited value was lost when the button acted (PS5 address, screen
+    // crop). Finish that edit first, as a focus change would.
+    function finishTextEdit() {
+        const field = btn.Window.activeFocusItem
+        if (field !== btn && K.isTextInput(field)) field.focus = false
+    }
+    function activate() { btn.finishTextEdit(); btn.clicked() }
+    // longPressThreshold 0: a click held before release still counts (it was
+    // dropped after the platform long-press time, ~0.8 s).
+    TapHandler { id: tap; gesturePolicy: TapHandler.WithinBounds; longPressThreshold: 0; onTapped: btn.activate() }
+
+    // Keyboard and screen readers: Tab reaches the button, Space/Enter press it,
+    // and Narrator reads its label (or its tooltip for icon-only buttons).
+    // Accepting Space/Enter as ShortcutOverride keeps the window's shortcuts
+    // (Space = play/pause) off them while the button has focus.
+    activeFocusOnTab: enabled
+    Accessible.role: Accessible.Button
+    Accessible.name: text.length > 0 ? text : tip
+    Accessible.description: text.length > 0 ? tip : ""
+    Accessible.onPressAction: btn.activate()
+    Keys.onShortcutOverride: event => event.accepted = K.isActivateKey(event)
+    Keys.onPressed: event => K.activate(event, () => btn.activate())
+    VFocusRing {}
 }

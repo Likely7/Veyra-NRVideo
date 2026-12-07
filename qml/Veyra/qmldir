@@ -20,6 +20,8 @@ ClassicIntro 1.0 ClassicIntro.qml
 LightIntro 1.0 LightIntro.qml
 DuskIntro 1.0 DuskIntro.qml
 VButton 1.0 VButton.qml
+VFocusRing 1.0 VFocusRing.qml
+TabTrap 1.0 TabTrap.qml
 VCard 1.0 VCard.qml
 VDot 1.0 VDot.qml
 VEyebrow 1.0 VEyebrow.qml
@@ -30,6 +32,7 @@ VH3 1.0 VH3.qml
 VIcon 1.0 VIcon.qml
 VPill 1.0 VPill.qml
 VRow 1.0 VRow.qml
+NpcSubtitleModeRow 1.0 NpcSubtitleModeRow.qml
 NvidiaVrrProfileRow 1.0 NvidiaVrrProfileRow.qml
 VSeg 1.0 VSeg.qml
 VSelect 1.0 VSelect.qml
@@ -97,6 +100,8 @@ DynamicHudRow 1.0 DynamicHudRow.qml
 Ps5SourceDialog 1.0 Ps5SourceDialog.qml
 Ps5LoginPinDialog 1.0 Ps5LoginPinDialog.qml
 Ps5LoginPinField 1.0 Ps5LoginPinField.qml
+Ps5StopDialog 1.0 Ps5StopDialog.qml
+Ps5StreamStopButton 1.0 Ps5StreamStopButton.qml
 ControllerPanelWindow 1.0 ControllerPanelWindow.qml
 ControllerPanelButton 1.0 ControllerPanelButton.qml
 ControllerConnectionPage 1.0 ControllerConnectionPage.qml
@@ -119,3 +124,4 @@ LiveTranslationDialog 1.0 LiveTranslationDialog.qml
 AudioSettingsDialog 1.0 AudioSettingsDialog.qml
 SavePresetDialog 1.0 SavePresetDialog.qml
 ManagePresetsDialog 1.0 ManagePresetsDialog.qml
+VideoHudHost 1.0 VideoHudHost.qml

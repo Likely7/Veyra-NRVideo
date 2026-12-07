@@ -230,6 +230,7 @@ struct ChainGlobalSettings {
     pipeline::SrTarget srTarget = pipeline::SrTarget::Uhd4K;
     uint32_t videoSrQuality = kDefaultVideoSrQuality;
     uint32_t dlssSrModel = 0;   // EnhancementSettings::dlssSrModel
+    FsrSrVersion fsrSrVersion = FsrSrVersion::Auto; // EnhancementSettings::fsrSrVersion
     uint32_t fsrSrSharpness = 0; // EnhancementSettings::fsrSrSharpness
     uint32_t vsrStrength = 100;  // EnhancementSettings::vsrStrength
     uint32_t nisSharpness = 25;  // EnhancementSettings::nisSharpness
@@ -244,6 +245,7 @@ struct ChainGlobalSettings {
     uint32_t vfgFlowResolution=kDefaultVfgFlowResolution;
     uint32_t vfgHighFlowResolution=kDefaultVfgFlowResolution;
     uint32_t amdVfgFlowResolution=kDefaultVfgFlowResolution;
+    bool vfgPerfOptimized=true;
     FlowQuality flow = FlowQuality::Balanced;
     OpticalFlowBackend opticalFlowBackend = OpticalFlowBackend::Nvidia;
     bool amdFlowHalfResolution = false;

@@ -21,9 +21,18 @@ public:
         bool generated=false;
         uint32_t preferredWidth=0,preferredHeight=0; // Canvas hint for the virtual camera.
         bool highQuality=false;
+        // Early-release advance (DisplayLockedPacing, 100 ns) between Present()
+        // and the frame's scheduled scanout/deadline. Consumers that stamp on a
+        // presentation grid add this offset so early flips do not distort cadence.
+        int64_t pacingOffset100ns=0;
     };
     virtual ~PresentCapture()=default;
+    // true: must present even on a static/paused frame (e.g. screenshot or
+    // VirtualCamera's first frame before width > 0).
     virtual bool needsFrame() const {return false;}
+    // true: records/timestamps at actual flip time, so VideoPresenter::prepareAhead()
+    // must not pre-record commands ahead of the flip.
+    virtual bool blocksPrepareAhead() const {return needsFrame();}
     // true: commands were recorded into `list`; submitted() or discarded() follows.
     virtual bool record(ID3D12GraphicsCommandList* list,const Frame& frame)=0;
     // The list was submitted; this fence point covers the recorded commands.
@@ -40,6 +49,7 @@ class PresentCaptureFanout final : public PresentCapture {
 public:
     PresentCaptureFanout(PresentCapture& first,PresentCapture& second):first_(first),second_(second){}
     bool needsFrame()const override{return first_.needsFrame()||second_.needsFrame();}
+    bool blocksPrepareAhead()const override{return first_.blocksPrepareAhead()||second_.blocksPrepareAhead();}
     bool record(ID3D12GraphicsCommandList* list,const Frame& frame) override {
         const bool a=first_.record(list,frame);
         const bool b=second_.record(list,frame);
