@@ -28,6 +28,10 @@ cbuffer BeautyParams : register(b0) {
     float bHueCenter; float bHueRange; float bSatMin; float bSatMax;
     float bLumaMin; float bLumaMax; float bSoftness; uint bPass;
     uint bMaxFaces; uint bReserved0; uint bReserved1; uint bReserved2;
+    // Targeted swap (BeautySwap.hlsl reads these; every other stage ignores them).
+    uint bSwapEntry; int bSwapSlot; float bSwapStrength; float bSwapFade;
+    float bSwapM00; float bSwapM01; float bSwapM10; float bSwapM11;
+    float bSwapTx; float bSwapTy; uint bSwapFlags; uint bSwapOnlyTarget;
 };
 static const uint kBeautyRestore = 1u;     // face restore active
 static const uint kBeautySmooth = 2u;      // skin smoothing active
@@ -35,6 +39,8 @@ static const uint kBeautyRestoreSkin = 4u; // restore only the skin of the face
 static const uint kBeautyAllSkin = 8u;     // smooth every skin-coloured pixel, not only faces
 static const uint kBeautyShowMask = 16u;
 static const uint kBeautyOriginal = 32u;   // the original texture holds this frame
+static const uint kBeautySwap = 64u;       // targeted swap runs after the apply
+static const uint kBeautyOnlyTarget = 128u; // restore/smooth masks follow bSwapSlot only
 
 SamplerState bPointSampler : register(s0);  // point, clamp
 SamplerState bLinearSampler : register(s1); // bilinear, clamp
@@ -165,6 +171,7 @@ float BeautyFaces(StructuredBuffer<BeautyFace> faces, float2 p, float expand, fl
     for (uint i = 0; i < count; ++i) {
         const BeautyFace f = faces[1 + i];
         if (f.shape.z < bMinConfidence || f.shape.w <= 0.0) continue;
+        if ((bFlags & kBeautyOnlyTarget) && int(i) != bSwapSlot) continue;
         mask = max(mask, f.shape.w * BeautyFaceRegion(i, f, p, expand, feather));
     }
     return mask;
@@ -181,6 +188,7 @@ BeautyMaskSet BeautyFaceMasks(StructuredBuffer<BeautyFace> faces, float2 p, bool
     for (uint i = 0; i < count; ++i) {
         const BeautyFace f = faces[1 + i];
         if (f.shape.z < bMinConfidence || f.shape.w <= 0.0) continue;
+        if ((bFlags & kBeautyOnlyTarget) && int(i) != bSwapSlot) continue;
         const uint base = i * kShapeEntries;
         if (Shapes[base].x < 0.5) {
             m.restore = max(m.restore, f.shape.w * BeautyFaceOval(f, p, bRegionExpand, bFeather));
@@ -208,6 +216,7 @@ float BeautyFeatureMask(StructuredBuffer<BeautyFace> faces, float2 p) {
     for (uint i = 0; i < count; ++i) {
         const BeautyFace f = faces[1 + i];
         if (f.shape.z < bMinConfidence || f.shape.w <= 0.0) continue;
+        if ((bFlags & kBeautyOnlyTarget) && int(i) != bSwapSlot) continue;
         mask = max(mask, f.shape.w * BeautyFeatures(i, f, p));
     }
     return mask;
