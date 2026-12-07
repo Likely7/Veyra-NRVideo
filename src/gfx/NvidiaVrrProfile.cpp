@@ -1,5 +1,6 @@
 #include "veyra/gfx/NvidiaVrrProfile.h"
 #include <windows.h>
+#include "veyra/gfx/SystemNvapiLibrary.h"
 #include <algorithm>
 #include <cwctype>
 #include <format>
@@ -77,7 +78,7 @@ struct Api {
         wchar_t system[MAX_PATH]{};
         const auto length = GetSystemDirectoryW(system, MAX_PATH);
         if (!length || length >= MAX_PATH) return;
-        const auto path = std::wstring(system) + L"\\nvapi64.dll";
+        const auto path = std::wstring(system) + systemNvapiLibrarySuffix;
         auto module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!module) return;
         HMODULE pinned = nullptr;

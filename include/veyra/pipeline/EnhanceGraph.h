@@ -78,6 +78,7 @@ class TrueHdrBackend;
 class DlssFgBackend;
 class FgCompatibilitySession;
 class DlssNrRuntimeAdapter;
+class NativeNrSdk;
 class NvOfSession;
 }
 
@@ -1417,6 +1418,9 @@ private:
     HANDLE nvofOutEvent_ = nullptr;
     std::shared_ptr<ngx::NgxCoreHost> coreHost_;
     std::unique_ptr<ngx::DlssNrRuntimeAdapter> nrAdapter_;
+#ifdef VEYRA_PUBLIC_ARM64_NR
+    std::unique_ptr<ngx::NativeNrSdk> publicNr_;
+#endif
     bool nrModelLabFailed_ = false;
     uint8_t nrModelLabModels_ = 0, nrModelLabInstalled_ = 0;
     std::unique_ptr<ngx::DlssSrBackend> srBackend_;

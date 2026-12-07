@@ -1,10 +1,14 @@
 // QML bridge: Hardware responsibilities.
+#include "veyra/base/WindowsArchitecture.h"
 #include "../QmlPlayerBridge_p.h"
 #include "veyra/pipeline/Rdna3NrBackend.h"
 #include "veyra/pipeline/AmdNrProvider.h"
 #include "veyra/pipeline/VfxSrBackend.h"
 #include "veyra/pipeline/VfgAmdDmlBackend.h"
 #include "veyra/ngx/AnrProvider.h"
+#ifdef VEYRA_PUBLIC_ARM64_NR
+#include "veyra/ngx/Arm64NrRuntime.h"
+#endif
 #include "veyra/gfx/AmfFrcBackend.h"
 #include "veyra/gfx/RifeDmlBackend.h"
 #include "veyra/gfx/AmfVideoSrBackend.h"
@@ -48,6 +52,13 @@ const DXGI_ADAPTER_DESC1* engineAdapterDesc(){
 // verifies CUDA compute capability and the exact adapter LUID.
 bool vfgHardwarePossible(){
     return ui::hardwareSupports(ui::HardwareEffect::Vfg, effectGpu());
+}
+bool vfgRuntimeAvailableForAdapter() {
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    // The RTX 30 path needs a compatibility component supplied only on x64.
+    if (effectGpu().ampere) return false;
+#endif
+    return pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
 }
 unsigned normalizeFgMultiplier(unsigned value,engine::FrameGenerationBackend backend,unsigned cap){
     value=std::clamp(value,2u,cap);
@@ -110,11 +121,21 @@ static QVariantMap scanEffectCapabilities() {
         const bool supported = ui::hardwareSupports(hardware, gpu);
         out[id] = QVariantMap{{"available", supported && files}, {"reason", !supported ? requirement : !files ? QObject::tr("当前包缺少此功能的运行组件") : QString{}}};
     };
-    add("nr2", H::NvidiaNrSf, exists(nr / "nr-ampere/nvngx_dlssnr.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
+    const auto nrRuntimePresent = [&]([[maybe_unused]] const char* slot) {
+#if defined(VEYRA_PUBLIC_ARM64_NR)
+        return gfx::isRtxSpark(gpu.vendor, gpu.deviceId)
+            && !runtime::arm64NrRuntimeDirectory(nr).empty();
+#elif VEYRA_NATIVE_WINDOWS_ARM64
+        return false;
+#else
+        return exists(nr / slot / "nvngx_dlssnr.dll");
+#endif
+    };
+    add("nr2", H::NvidiaNrSf, nrRuntimePresent("nr-ampere"), QObject::tr("需要 NVIDIA RTX 显卡"));
     out["nr0"]=out["nr2"]; // Retired preset ID; no retired runtime is loaded.
     out["nrAuto"]=QVariantMap{{"available",gpu.vendor==0x10DE&&gpu.deviceId==0x2f04&&out.value("nr0").toMap().value("available").toBool()},
         {"reason",gpu.deviceId!=0x2f04?QObject::tr("自动 NR 当前仅验证 RTX 5070"):!out.value("nr0").toMap().value("available").toBool()?QObject::tr("当前包缺少此功能的运行组件"):QString{}}};
-    add("nr3", H::NvidiaNr50, exists(nr / "nr-original/nvngx_dlssnr.dll"), QObject::tr("需要 NVIDIA RTX 50 / Blackwell"));
+    add("nr3", H::NvidiaNr50, nrRuntimePresent("nr-original"), QObject::tr("需要 NVIDIA RTX 50 / Blackwell"));
     const auto rdna3Directory=(nr/"../amd-nr-rdna3").lexically_normal();
     const bool nativeD3d12=gpu.rx7000&&pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(rdna3Directory);
     const bool amdNrFiles=gpu.rx7000?pipeline::Rdna3NrBackend::runtimeAvailable(rdna3Directory):exists(nr / "../amd-nr/LmxxfNrRuntime.dll");
@@ -178,7 +199,7 @@ static QVariantMap scanEffectCapabilities() {
         const bool dmlShaders = pipeline::VfgAmdDmlBackend::shadersAvailable()
             && pipeline::VfgAmdDmlBackend::mediumShadersAvailable();
         const bool dmlReady = vfgHw && dmlCompiled && dmlRt && dmlModel && dmlShaders;
-        const bool cudaReady = gpu.vendor == 0x10DE && vfgHw && pipeline::VfgBackend::runtimeAvailable(nr.wstring());
+        const bool cudaReady = gpu.vendor == 0x10DE && vfgHw && vfgRuntimeAvailableForAdapter();
         const bool vfgReady = isAmd ? dmlReady : (cudaReady || dmlReady);
         QString reason;
         if (!vfgHw) {
@@ -405,18 +426,20 @@ QVariantList QmlPlayerBridge::srBackendChoices() const {
     const auto caps = effectCapabilities();
     // RTX Video SR families take string ids (srAlgorithmOf); the tier is chosen
     // separately. Availability follows each family's runtime.
-    struct Entry { QString id; int capability; QString label; };
-    for (const auto& entry : std::initializer_list<Entry>{{"0", 0, "DLSS SR"}, {"rtx", 4, tr("RTX 视频超分 · 标准")},
-            {"rtx-hb", 16, tr("RTX 视频超分 · 高码率")}, {"rtx-st", 21, tr("RTX 视频超分 · 强锐化（流媒体）")},
-            {"rtx-db", 13, tr("RTX 视频超分 · 1:1 AI 去模糊")},
-            {"5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · 自动兼容") : QString("FSR 3.1")},
-            {QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS 超分 · 实验")},
-            {QString::number(engine::kVideoSrFsr4), engine::kVideoSrFsr4, tr("FSR 4 ML（Intel Arc）")},
-            {QString::number(engine::kVideoSrNis), engine::kVideoSrNis, "NVIDIA NIS"},
-            {QString::number(engine::kVideoSrAmf10), engine::kVideoSrAmf10, "AMD VideoSR 1.0"}}) {
-        const auto cap = caps.value("sr" + QString::number(entry.capability)).toMap();
-        choices << QVariantMap{{"id", entry.id}, {"label", entry.label}, {"disabled", !cap.value("available").toBool()}, {"note", cap.value("reason")}};
-    }
+    const auto addChoice = [&](const QString& id, int capability, const QString& label) {
+        const auto cap = caps.value("sr" + QString::number(capability)).toMap();
+        choices << QVariantMap{{"id", id}, {"label", label}, {"disabled", !cap.value("available").toBool()}, {"note", cap.value("reason")}};
+    };
+    addChoice("0", 0, "DLSS SR");
+    addChoice("rtx", 4, tr("RTX 视频超分 · 标准"));
+    addChoice("rtx-hb", 16, tr("RTX 视频超分 · 高码率"));
+    addChoice("rtx-st", 21, tr("RTX 视频超分 · 强锐化（流媒体）"));
+    addChoice("rtx-db", 13, tr("RTX 视频超分 · 1:1 AI 去模糊"));
+    addChoice("5", 5, effectGpu().vendor == 0x1002 ? tr("FSR 3.1 / 4 · 自动兼容") : QString("FSR 3.1"));
+    addChoice(QString::number(engine::kVideoSrXess), engine::kVideoSrXess, tr("Intel XeSS 超分 · 实验"));
+    addChoice(QString::number(engine::kVideoSrFsr4), engine::kVideoSrFsr4, tr("FSR 4 ML（Intel Arc）"));
+    addChoice(QString::number(engine::kVideoSrNis), engine::kVideoSrNis, "NVIDIA NIS");
+    addChoice(QString::number(engine::kVideoSrAmf10), engine::kVideoSrAmf10, "AMD VideoSR 1.0");
     return choices;
 }
 

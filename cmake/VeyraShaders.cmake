@@ -1,7 +1,16 @@
 # Build-time HLSL compilation via the installed DXC (Playbook section 5.4).
 # Machine-specific DXC discovery stays here; CMakePresets stay path-free.
 
+set(VEYRA_DXC_EXECUTABLE "" CACHE FILEPATH "Optional host DirectX Shader Compiler executable")
+
 function(veyra_find_dxc out_var)
+  if(VEYRA_DXC_EXECUTABLE)
+    if(NOT EXISTS "${VEYRA_DXC_EXECUTABLE}" OR IS_DIRECTORY "${VEYRA_DXC_EXECUTABLE}")
+      message(FATAL_ERROR "VEYRA_DXC_EXECUTABLE must name a compiler executable: ${VEYRA_DXC_EXECUTABLE}")
+    endif()
+    set(${out_var} "${VEYRA_DXC_EXECUTABLE}" PARENT_SCOPE)
+    return()
+  endif()
   set(candidates "")
   file(GLOB kit_roots "$ENV{ProgramFiles\(x86\)}/Windows Kits/10/bin/*")
   if(kit_roots)

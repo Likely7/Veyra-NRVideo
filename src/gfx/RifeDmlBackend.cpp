@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "veyra/gfx/RifeDmlBackend.h"
+#include "veyra/gfx/RifeRuntimeFiles.h"
 
 #include "veyra/Log.h"
 #include "veyra/RuntimePaths.h"
@@ -35,21 +36,27 @@ std::filesystem::path manualUserDirectory() {
 std::filesystem::path appRuntimeDirectory() {
     return runtime::applicationRoot() / L"runtime" / L"rife";
 }
-std::filesystem::path findFile(std::initializer_list<std::filesystem::path> candidates) {
+std::filesystem::path findFile(std::initializer_list<std::filesystem::path> candidates, bool library = false) {
     std::error_code ec;
-    for (const auto& p : candidates)
+    for (const auto& p : candidates) {
+#if VEYRA_NATIVE_WINDOWS_ARM64
+        if (library && !veyra::isNativeArm64Dll(p)) continue;
+#else
+        (void)library;
+#endif
         if (std::filesystem::is_regular_file(p, ec)) return p;
+    }
     return {};
 }
 std::filesystem::path findDirectMlDll() {
     const auto dl = manualUserDirectory();
     const auto app = appRuntimeDirectory();
-    return findFile({dl / L"dml-1.15.4" / L"DirectML.dll", dl / L"DirectML.dll", app / L"DirectML.dll"});
+    return findFile({dl / L"dml-1.15.4" / L"DirectML.dll", dl / L"DirectML.dll", app / L"DirectML.dll"}, true);
 }
 std::filesystem::path findOrtDll() {
     const auto dl = manualUserDirectory();
     const auto app = appRuntimeDirectory();
-    return findFile({dl / L"ort-1.24.4" / L"onnxruntime.dll", dl / L"onnxruntime.dll", app / L"onnxruntime.dll"});
+    return findFile({dl / L"ort-1.24.4" / L"onnxruntime.dll", dl / L"onnxruntime.dll", app / L"onnxruntime.dll"}, true);
 }
 std::filesystem::path findModelFile(const std::string& name) {
     const auto dl = manualUserDirectory();

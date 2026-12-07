@@ -1,5 +1,7 @@
 # PS5 H.264 slice capacity repair
 
+For a native Windows ARM64 build of the 9.0.2 corresponding-source archive, see [Building the patched FFmpeg libraries for Windows ARM64](windows-arm64.md).
+
 Base: FFmpeg n9.0.1 with the original vcpkg 9.0.1#1 patches. FFmpeg remains LGPL-2.1-or-later in the recorded configuration; this patch does not enable GPL/nonfree/external codec features.
 
 The H.264 D3D12 backend uses `MAX_SLICES` from `libavcodec/h264dec.h` for its fixed slice-control array. PS5 1080p H.264 supplied 68 slices per picture during the regression, exceeding the original 32. `ps5-h264-slices.patch` increases capacity to 256, a power of two required by the internal ring indexing. This does not re-encode the stream or change bitrate, resolution or GPU decoding.

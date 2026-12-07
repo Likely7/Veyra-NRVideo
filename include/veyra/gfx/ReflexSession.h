@@ -7,6 +7,7 @@
 #include <format>
 #include <intrin.h>
 #include "veyra/Log.h"
+#include "veyra/gfx/SystemNvapiLibrary.h"
 namespace veyra::gfx {
 // Renamed public NVAPI ABI subset: NVIDIA/nvapi
 // 87dca625e83fd89a983e19b904e5f3a580da90d2 (MIT), see THIRD_PARTY_NOTICES.
@@ -129,7 +130,7 @@ private:
         // Keep NVAPI initialized/pinned through D3D12 device teardown. Unloading
         // it before the device has caused driver callbacks into unloaded code.
         wchar_t system[MAX_PATH]{};GetSystemDirectoryW(system,MAX_PATH);
-        const std::wstring path=std::wstring(system)+L"\\nvapi64.dll";
+        const std::wstring path=std::wstring(system)+systemNvapiLibrarySuffix;
         if(!module_)module_=LoadLibraryExW(path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         HMODULE pinned=nullptr;
         if(module_)GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(module_),&pinned);

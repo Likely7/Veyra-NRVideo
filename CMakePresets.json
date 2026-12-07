@@ -27,6 +27,20 @@
         "CMAKE_EXPORT_COMPILE_COMMANDS": false,
         "VEYRA_ENABLE_D3D12_DEBUG": false
       }
+    },
+    {
+      "name": "arm64-release",
+      "displayName": "Veyra Windows ARM64 Release (Ninja)",
+      "generator": "Ninja",
+      "architecture": { "value": "arm64", "strategy": "external" },
+      "binaryDir": "${sourceDir}/out/build/arm64-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VEYRA_REQUIRE_WINDOWS_ARM64": true,
+        "CMAKE_EXPORT_COMPILE_COMMANDS": true,
+        "VEYRA_ENABLE_D3D12_DEBUG": false,
+        "VEYRA_BUILD_QML_UI": true
+      }
     }
   ],
   "buildPresets": [
@@ -37,6 +51,10 @@
     {
       "name": "x64-release",
       "configurePreset": "x64-release"
+    },
+    {
+      "name": "arm64-release",
+      "configurePreset": "arm64-release"
     }
   ]
 }

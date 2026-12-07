@@ -53,6 +53,25 @@ bool sameStack(const StackSample& a, const StackSample& b) {
 // The owner is suspended while this runs: no allocation, no locks, no logging.
 __declspec(noinline) void unwindSuspended(CONTEXT* context, StackSample* out) {
     __try {
+#ifdef _M_ARM64
+        while (out->count < kMaxFrames && context->Pc) {
+            const auto pc = context->Pc;
+            const auto sp = context->Sp;
+            // After unwinding a call, the saved PC points past the instruction.
+            const auto lookup = out->count == 0 ? pc : pc - 4;
+            out->pc[out->count++] = pc;
+            DWORD64 imageBase = 0;
+            if (const auto function = RtlLookupFunctionEntry(lookup, &imageBase, nullptr)) {
+                PVOID handlerData = nullptr;
+                DWORD64 establisherFrame = 0;
+                RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, lookup, function, context,
+                                 &handlerData, &establisherFrame, nullptr);
+            } else {
+                context->Pc = context->Lr;
+            }
+            if (context->Pc == pc && context->Sp == sp) break;
+        }
+#else
         while (out->count < kMaxFrames && context->Rip) {
             out->pc[out->count++] = context->Rip;
             DWORD64 imageBase = 0;
@@ -68,6 +87,7 @@ __declspec(noinline) void unwindSuspended(CONTEXT* context, StackSample* out) {
                 context->Rsp += 8;
             }
         }
+#endif
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 

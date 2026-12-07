@@ -39,7 +39,8 @@ public:
         double cadenceBreakPtsJitterUs = 5000;    // PTS jitter beyond this = break
     };
 
-    explicit SceneCadenceAnalyzer(const Config& config = {}) : config_(config) {}
+    SceneCadenceAnalyzer() = default;
+    explicit SceneCadenceAnalyzer(const Config& config) : config_(config) {}
 
     // Analyze one frame against the previous frame's histogram and SAD.
     // `histogram` is a 256-bin luma histogram (normalized to [0,1]).

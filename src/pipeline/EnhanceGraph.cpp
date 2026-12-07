@@ -1,4 +1,10 @@
+#include "veyra/base/WindowsArchitecture.h"
 #include "veyra/pipeline/ColorMetadata.h"
+#ifdef VEYRA_PUBLIC_ARM64_NR
+#include "NativeNrSdk.h"
+#include "veyra/gfx/NvidiaAdapter.h"
+#include "veyra/ngx/Arm64NrRuntime.h"
+#endif
 #include "veyra/RuntimePaths.h"
 #include "veyra/pipeline/DolbyVisionP5.h"
 #include "veyra/pipeline/HdrToneMap.h"
@@ -2462,7 +2468,28 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
             dlssgLiteState_==1?"active":dlssgLiteState_==2?"runtime missing":"GPU keeps the default runtime",
             utf8Of(dlssgDirectory_)));
     }
-    if(coreCache_){
+    bool publicNrRequested = false;
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    if (nrEnabled_ && !lmxxfNr_ && !desc_.noFeatures && !desc_.noNgx) {
+        failedBackend_ = engine::FailedBackend::Nr;
+#ifdef VEYRA_PUBLIC_ARM64_NR
+        const auto& adapter = context_.adapter();
+        if (!gfx::isRtxSpark(adapter.vendorId, adapter.deviceId) || !engine::validNrRuntime(desc_.nrRuntime)) {
+            log::error("public-nr", "native NVIDIA NR is unavailable for this adapter or runtime selection");
+            return false;
+        }
+        publicNrRequested = true;
+#else
+        log::error("public-nr", "this ARM64 build has no public NVIDIA NR SDK");
+        return false;
+#endif
+    }
+#endif
+    // An effects-off preview may coexist with a retained native NR graph.
+    // Prepare the shared host only when this ARM64 graph will request NGX.
+    const bool needNgxCore = (nrEnabled_ && !lmxxfNr_ && !publicNrRequested) || (fgEnabled_ && !fsrEnabled() && !vfgBackend_ && !amdVfgBackend_ && !anr && !amfFrc_ && !rife_) || desc_.convertVideoHdr() ||
+        (srEnabled_ && (desc_.finalSrQuality()==0 || desc_.firstSrRuns(0) || ngxVideoSrPass(desc_, vsr183Native_))) || dlaaRequested();
+    if(coreCache_ && !publicNrRequested && (!VEYRA_NATIVE_WINDOWS_ARM64 || (needNgxCore && !desc_.noNgx && !desc_.noFeatures))){
         ngx::NgxCoreCache::Key key;
         key.device=context_.device();key.dlssgDirectory=dlssgDirectory_;
         key.runtimeDirectory=std::filesystem::absolute(desc_.runtimeAbsPath).lexically_normal().wstring();
@@ -2488,34 +2515,56 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     }
     // FSR upscaling is a FidelityFX effect: a session whose only feature is
     // FSR SR must not require (or fail on) the NGX core.
-    const bool needNgxCore = (nrEnabled_ && !lmxxfNr_) || (fgEnabled_ && !fsrEnabled() && !vfgBackend_ && !amdVfgBackend_ && !anr && !amfFrc_ && !rife_) || desc_.convertVideoHdr() ||
-        (srEnabled_ && (desc_.finalSrQuality()==0 || desc_.firstSrRuns(0) || ngxVideoSrPass(desc_, vsr183Native_))) || dlaaRequested();
-    if (!needNgxCore) {
+    if (!needNgxCore && !publicNrRequested) {
         veyra::log::info("graph", "NGX core skipped: lmxxf NR / AMD FSR stages use their own runtimes");
     }
-    if(needNgxCore){
-    // Read the local NGX identity (same loader contract as the probes).
-    std::ifstream ids(std::wstring(desc_.runtimeAbsPath) + L"\\..\\config\\ngx-local.json",
-        std::ios::binary);
-    std::string idText((std::istreambuf_iterator<char>(ids)), std::istreambuf_iterator<char>());
     std::string projectId, engineVersion;
-    {
-        auto scan = [&idText](const char* key) {
-            const std::string needle = std::string("\"") + key + "\"";
-            size_t p = idText.find(needle);
-            if (p == std::string::npos) return std::string();
-            p = idText.find('"', idText.find(':', p + needle.size()));
-            if (p == std::string::npos) return std::string();
-            return idText.substr(p + 1, idText.find('"', p + 1) - p - 1);
-        };
-        projectId = scan("ngxProjectId");
-        engineVersion = scan("engineVersion");
+    if (needNgxCore || publicNrRequested) {
+        // Read the local NGX identity (same loader contract as the probes).
+        std::ifstream ids(std::filesystem::path(desc_.runtimeAbsPath) / L".." / L"config" / L"ngx-local.json",
+            std::ios::binary);
+        std::string idText((std::istreambuf_iterator<char>(ids)), std::istreambuf_iterator<char>());
+        {
+            auto scan = [&idText](const char* key) {
+                const std::string needle = std::string("\"") + key + "\"";
+                size_t p = idText.find(needle);
+                if (p == std::string::npos) return std::string();
+                p = idText.find('"', idText.find(':', p + needle.size()));
+                if (p == std::string::npos) return std::string();
+                return idText.substr(p + 1, idText.find('"', p + 1) - p - 1);
+            };
+            projectId = scan("ngxProjectId");
+            engineVersion = scan("engineVersion");
+        }
+        if (projectId.empty()) {
+            veyra::log::error("graph", "ngx-local.json missing");
+            return false;
+        }
     }
-    if (projectId.empty()) {
-        veyra::log::error("graph", "ngx-local.json missing");
-        return false;
+#ifdef VEYRA_PUBLIC_ARM64_NR
+    if (publicNrRequested) {
+        // The native NR SDK owns the NGX device session. Never initialize two
+        // NGX loaders on the same device, including a retained preview session.
+        if (needNgxCore || anr) {
+            log::error("public-nr", "native NR cannot share this device with another NGX provider");
+            return false;
+        }
+        auto directory = runtime::arm64NrRuntimeDirectory(desc_.runtimeAbsPath);
+        if (directory.empty()) {
+            log::error("public-nr", "missing ARM64 nr-arm64/nvngx_dlssnr.dll");
+            return false;
+        }
+        if (coreCache_ && !coreCache_->close("switch-to-native-nr")) return false;
+        publicNr_ = std::make_unique<ngx::NativeNrSdk>();
+        nrResult_ = publicNr_->start(context_.device(), directory, runtime::userDataDirectory() / L"cache" / L"native-nr",
+                                     projectId.c_str(), engineVersion.c_str());
+        if (nrResult_ != NVSDK_NGX_Result_Success) {
+            log::error("public-nr", std::format("NGX initialization failed 0x{:X}", nrResult_));
+            return false;
+        }
     }
-
+#endif
+    if(needNgxCore){
     // Publish the programs before Init: the provider can register/cache CUDA
     // programs and capabilities during Init, before GetCapabilityParameters.
     if(!ngx::FgCompatibilitySession::processHealthy()){
@@ -2545,7 +2594,6 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     if(supersededAt("before-ngx-core"))return false;
     failedBackend_=engine::FailedBackend::NgxCore;
     coreHost_ = coreCache_?coreCache_->borrow():nullptr;
-    Status st = Status::Ok;
     if(!coreHost_){
     // A cold NGX initialization can outlast several UI requests. Finish
     // this graph once it starts, so a change of runtime or FG key cannot
@@ -3071,6 +3119,22 @@ bool EnhanceGraph::reloadNrModelLab(const engine::EnhancementSettings& requested
 }
 
 bool EnhanceGraph::createNrFeature(NrInstance& layer) {
+#ifdef VEYRA_PUBLIC_ARM64_NR
+    if (publicNr_) {
+        failedBackend_ = engine::FailedBackend::Infrastructure;
+        Status status = Status::Ok;
+        auto* list = ring_->acquire(0, status);
+        if (!list) return false;
+        const auto preset = engine::nrRenderPreset(desc_.nrRuntime, layer.model);
+        nrResult_ = publicNr_->create(list, layer, preset);
+        // CreateFeature may record work even if the loaded module check fails.
+        if (!ring_->submitAndSignal(0) || !ring_->waitIdle()) return false;
+        failedBackend_ = engine::FailedBackend::Nr;
+        log::info("public-nr", std::format("create preset={} {}x{} status=0x{:X} file={}", preset,
+                  layer.width(), layer.height(), nrResult_, utf8Of(publicNr_->loadedPath().wstring())));
+        return nrResult_ == NVSDK_NGX_Result_Success;
+    }
+#endif
     Status st=Status::Ok;const uint32_t nrW=layer.width(),nrH=layer.height();
     failedBackend_=engine::FailedBackend::Nr;
     layer.setParameters(coreHost_->allocateParameters(st));if(!layer.parameters())return false;
@@ -5906,8 +5970,18 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 uint64_t er = 0; uint32_t es = 0;
                 cpuTrace.mark("nrParameters");
                 if(previewCheckpoint&&!reset)previewCheckpoint();
-                if (!nrAdapter_->snippetEvaluateFeature(nlist, layer->handle(), layer->parameters(), er, es) ||
-                    er != static_cast<uint64_t>(NVSDK_NGX_Result_Success)) {
+                bool evaluated;
+#ifdef VEYRA_PUBLIC_ARM64_NR
+                if (publicNr_) {
+                    er = publicNr_->evaluate(nlist, *layer);
+                    evaluated = er == NVSDK_NGX_Result_Success;
+                } else
+#endif
+                {
+                    evaluated = nrAdapter_->snippetEvaluateFeature(nlist, layer->handle(), layer->parameters(), er, es)
+                             && er == NVSDK_NGX_Result_Success;
+                }
+                if (!evaluated) {
                     diagnostic.stage = "NR Evaluate"; diagnostic.ngx = er; diagnostic.seh = es;
                     Logger::diagnosticContext(diagnostic);
                     veyra::log::error("graph", std::format("NR layer {} evaluate failed 0x{:X} seh={}", layerIndex + 1, er, es));
@@ -7103,6 +7177,14 @@ void EnhanceGraph::shutdown()
     Status st = Status::Ok;
     if (nv12Ctx_ != nullptr) { sws_freeContext(nv12Ctx_); nv12Ctx_ = nullptr; }
     bool featuresReleased=true;
+#ifdef VEYRA_PUBLIC_ARM64_NR
+    if (publicNr_) {
+        const auto result = publicNr_->shutdown();
+        featuresReleased = NVSDK_NGX_SUCCEED(result);
+        if (!featuresReleased) log::error("public-nr", std::format("NGX shutdown failed 0x{:X}", unsigned(result)));
+        publicNr_.reset();
+    }
+#endif
 
     // Release every layer's handle before the session goes away. The snippet
     // requires release before Shutdown1, and each handle was created on this
@@ -7118,13 +7200,13 @@ void EnhanceGraph::shutdown()
     }
     for(auto& layer:nrInstances_){
         layer->amd.reset(); // drain HIP while the borrowed graph input/queue still exist
-        if(layer->handle()==nullptr)continue;
+        if(!nrAdapter_ || layer->handle()==nullptr)continue;
         uint64_t layerResult=0;uint32_t layerSeh=0;
         const bool safe=nrAdapter_->snippetReleaseFeature(layer->handle(),layerResult,layerSeh);
         featuresReleased=featuresReleased&&safe&&layerResult==uint64_t(NVSDK_NGX_Result_Success)&&layerSeh==0;
         layer->setHandle(nullptr);
     }
-    for(auto& layer:nrAutoPool_)if(layer&&layer->handle()){
+    for(auto& layer:nrAutoPool_)if(nrAdapter_&&layer&&layer->handle()){
         uint64_t result=0;uint32_t seh=0;const bool safe=nrAdapter_->snippetReleaseFeature(layer->handle(),result,seh);
         featuresReleased=featuresReleased&&safe&&result==uint64_t(NVSDK_NGX_Result_Success)&&seh==0;layer->setHandle(nullptr);
     }

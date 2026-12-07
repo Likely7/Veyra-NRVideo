@@ -1209,6 +1209,7 @@ struct QmlPlayerBridge::Impl {
 uint32_t primaryGpuVendor();
 bool fsr4Possible();
 bool vfgHardwarePossible();
+bool vfgRuntimeAvailableForAdapter();
 unsigned normalizeFgMultiplier(unsigned value, engine::FrameGenerationBackend backend, unsigned cap);
 QString fgEffectId(engine::FrameGenerationBackend backend);
 int xessCeiling(const engine::PlayerSnapshot& snapshot);

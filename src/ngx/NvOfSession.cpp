@@ -1,3 +1,4 @@
+#include "veyra/base/WindowsArchitecture.h"
 #include "veyra/ngx/NvOfSession.h"
 
 #include <windows.h>
@@ -45,9 +46,14 @@ bool NvOfSession::prepare(ID3D12Device* device, uint32_t width, uint32_t height,
     caps_ = {};
 
     // Absolute System32 load with restricted search flags (Playbook 5.4).
-    dll_ = LoadLibraryExW(L"nvofapi64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    constexpr auto driverName = L"nvofapia64.dll";
+#else
+    constexpr auto driverName = L"nvofapi64.dll";
+#endif
+    dll_ = LoadLibraryExW(driverName, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (dll_ == nullptr) {
-        log::error("nvof-session", std::format("LoadLibraryExW nvofapi64.dll failed err={}", GetLastError()));
+        log::error("nvof-session", std::format("optical flow driver load failed err={}", GetLastError()));
         status = Status::LoadLibraryFailure;
         return false;
     }

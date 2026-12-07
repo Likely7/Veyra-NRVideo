@@ -24,6 +24,15 @@ endif()
 # / Win32 bound, so the portable part of the pipeline lives in linux/ instead
 # of growing ifdefs through 100k lines of Windows code. See docs/OBS_FILTER.md.
 # ---------------------------------------------------------------------------
+set(VEYRA_WINDOWS_ARM64 OFF)
+if(WIN32 AND (CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^(ARM64|arm64|aarch64)$" OR
+   (NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$")))
+  set(VEYRA_WINDOWS_ARM64 ON)
+endif()
+option(VEYRA_REQUIRE_WINDOWS_ARM64 "Fail configuration unless the compiler targets native Windows ARM64" OFF)
+if(VEYRA_REQUIRE_WINDOWS_ARM64 AND NOT VEYRA_WINDOWS_ARM64)
+  message(FATAL_ERROR "Select an ARM64 target toolchain or an ARM64 Visual Studio developer prompt")
+endif()
 if(NOT WIN32)
   add_subdirectory(linux/obs)
   return()
@@ -280,9 +289,12 @@ endif()
 # Compiled only with the explicit experimental switch; missing SDK paths are
 # a configure-time failure, never a runtime surprise (Playbook 5.1/8.1).
 # ---------------------------------------------------------------------------
-if(VEYRA_ENABLE_EXPERIMENTAL_DLSSNR)
+# main's full EnhanceGraph links the NGX core even for a VFG-only chain.
+# Supplying that SDK on ARM64 does not select the optional neural NR provider.
+if(VEYRA_ENABLE_EXPERIMENTAL_DLSSNR OR
+   (VEYRA_WINDOWS_ARM64 AND (VEYRA_DLSS_SDK_ROOT OR VEYRA_ENABLE_DLSS_SR OR VEYRA_ENABLE_DLSS_FG)))
   if(NOT VEYRA_DLSS_SDK_ROOT OR NOT EXISTS "${VEYRA_DLSS_SDK_ROOT}/include/nvsdk_ngx.h")
-    message(FATAL_ERROR "VEYRA_ENABLE_EXPERIMENTAL_DLSSNR requires VEYRA_DLSS_SDK_ROOT pointing at a local NVIDIA DLSS SDK (include/nvsdk_ngx.h missing)")
+    message(FATAL_ERROR "The enabled NGX features require VEYRA_DLSS_SDK_ROOT pointing at a local NVIDIA DLSS SDK (include/nvsdk_ngx.h missing)")
   endif()
 add_library(veyra_ngx STATIC
   src/ngx/NgxCoreHost.cpp
@@ -295,15 +307,31 @@ add_library(veyra_ngx STATIC
     src/ngx/TrueHdrBackend.cpp
   src/ngx/AnrProvider.cpp
   src/ngx/DlssFgBackend.cpp
-  src/ngx/FgCompatibilitySession.cpp
-  src/ngx/compat/hde/hde64.c
-  src/ngx/AdaMfgUnlock.cpp
-  src/ngx/AmpereMfgUnlock.cpp
-  src/ngx/MfgUnlockUtil.cpp
-  src/ngx/NvapiArchSpoof.cpp
-  src/ngx/DlssgTransfusion.cpp
 )
-  set_source_files_properties(src/ngx/compat/hde/hde64.c PROPERTIES LANGUAGE CXX)
+  if(VEYRA_WINDOWS_ARM64)
+    set(veyra_ngx_lib_dir "Windows_aarch64")
+    target_sources(veyra_ngx PRIVATE src/ngx/FgCompatUnavailableArm64.cpp)
+    if(VEYRA_ENABLE_EXPERIMENTAL_DLSSNR)
+      set(VEYRA_ARM64_PUBLIC_NR_INCLUDE "" CACHE PATH "Directory containing the public NVIDIA DLSS NR headers")
+      if(NOT EXISTS "${VEYRA_ARM64_PUBLIC_NR_INCLUDE}/nvsdk_ngx_defs_dlssnr.h")
+        message(FATAL_ERROR "ARM64 DLSS NR requires VEYRA_ARM64_PUBLIC_NR_INCLUDE")
+      endif()
+      target_sources(veyra_ngx PRIVATE src/pipeline/NativeNrSdk.cpp)
+      target_include_directories(veyra_ngx PRIVATE "${VEYRA_ARM64_PUBLIC_NR_INCLUDE}")
+      target_compile_definitions(veyra_ngx PUBLIC VEYRA_PUBLIC_ARM64_NR=1)
+    endif()
+  else()
+    set(veyra_ngx_lib_dir "Windows_x86_64/x64")
+    target_sources(veyra_ngx PRIVATE
+      src/ngx/FgCompatibilitySession.cpp
+      src/ngx/compat/hde/hde64.c
+      src/ngx/AdaMfgUnlock.cpp
+      src/ngx/AmpereMfgUnlock.cpp
+      src/ngx/MfgUnlockUtil.cpp
+      src/ngx/NvapiArchSpoof.cpp
+      src/ngx/DlssgTransfusion.cpp)
+    set_source_files_properties(src/ngx/compat/hde/hde64.c PROPERTIES LANGUAGE CXX)
+  endif()
   veyra_apply_warnings(veyra_ngx)
   target_compile_features(veyra_ngx PUBLIC cxx_std_20)
   target_link_libraries(veyra_ngx PUBLIC veyra_base veyra_gfx d3d11)
@@ -312,10 +340,14 @@ add_library(veyra_ngx STATIC
   # NVIDIA ships the static core shim as MT-Release; the _dbg variants match
   # the MDd debug runtime. Pick per configuration to avoid LNK2038.
   target_link_libraries(veyra_ngx PRIVATE
-    "$<IF:$<CONFIG:Debug>,${VEYRA_DLSS_SDK_ROOT}/lib/Windows_x86_64/x64/nvsdk_ngx_s_dbg.lib,${VEYRA_DLSS_SDK_ROOT}/lib/Windows_x86_64/x64/nvsdk_ngx_s.lib>")
+    "$<IF:$<CONFIG:Debug>,${VEYRA_DLSS_SDK_ROOT}/lib/${veyra_ngx_lib_dir}/nvsdk_ngx_s_dbg.lib,${VEYRA_DLSS_SDK_ROOT}/lib/${veyra_ngx_lib_dir}/nvsdk_ngx_s.lib>")
   target_compile_definitions(veyra_ngx PUBLIC
-    VEYRA_EXPERIMENTAL_LOCAL_DLSSNR=1 VEYRA_HAS_NGX_CORE_CACHE=1 VEYRA_HAS_PAUSED_NR_RESIDUAL_REUSE=1)
+    $<$<BOOL:${VEYRA_ENABLE_EXPERIMENTAL_DLSSNR}>:VEYRA_EXPERIMENTAL_LOCAL_DLSSNR=1>
+    VEYRA_HAS_NGX_CORE_CACHE=1 VEYRA_HAS_PAUSED_NR_RESIDUAL_REUSE=1)
 
+endif()
+
+if(VEYRA_ENABLE_EXPERIMENTAL_DLSSNR AND NOT VEYRA_WINDOWS_ARM64)
   # Diagnostic: exercises the Ada multi-frame unlock against the local DLSS-G
   # runtime image without involving NGX (works on any NVIDIA adapter).
   add_executable(veyra_dlssg_unlock_probe tools/dlssg_unlock_probe/main.cpp)
@@ -454,6 +486,12 @@ veyra_add_compute_shader(veyra_shader_smart_sr_probe_reduce SmartSrProbeReduce)
 veyra_add_compute_shader(veyra_shader_smart_sr_probe_residual SmartSrProbeResidual)
 veyra_add_nis_shaders(veyra_shader_nis)
 enable_testing()
+
+add_executable(veyra_arm64_dll_tests tests/unit/Arm64DllTests.cpp)
+target_compile_features(veyra_arm64_dll_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_arm64_dll_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_definitions(veyra_arm64_dll_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+add_test(NAME windows.runtime_dll_architectures COMMAND veyra_arm64_dll_tests)
 
 add_subdirectory(tests/hdmi-bitstream)
 add_subdirectory(tests/screenshot-alpha)
@@ -601,10 +639,11 @@ add_library(veyra_pipeline STATIC
   src/pipeline/VfgAmdDmlBackend.cpp
   src/pipeline/VfgEma32OnnxBuilder.cpp
   src/pipeline/VfgMediumOnnxBuilder.cpp
-  src/pipeline/VfgAmpereCompat.cpp
-  src/pipeline/VfgFlowScalePatch.cpp
   src/pipeline/VfxSrBackend.cpp
 )
+if(NOT VEYRA_WINDOWS_ARM64)
+  target_sources(veyra_pipeline PRIVATE src/pipeline/VfgAmpereCompat.cpp src/pipeline/VfgFlowScalePatch.cpp)
+endif()
 veyra_apply_warnings(veyra_pipeline)
 # FFmpeg/NVOF headers are third-party: /WX stays off for this target.
 target_compile_options(veyra_pipeline PRIVATE /WX-)
@@ -747,10 +786,12 @@ target_link_libraries(veyra_vfg_amd_dml_tests PRIVATE veyra_pipeline)
 target_link_options(veyra_vfg_amd_dml_tests PRIVATE /STACK:33554432)
 target_include_directories(veyra_vfg_amd_dml_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_definitions(veyra_vfg_amd_dml_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
-add_executable(veyra_vfg_ampere_tests tests/unit/VfgAmpereTests.cpp)
-target_compile_features(veyra_vfg_ampere_tests PRIVATE cxx_std_20)
-target_compile_options(veyra_vfg_ampere_tests PRIVATE /utf-8)
-target_link_libraries(veyra_vfg_ampere_tests PRIVATE veyra_pipeline)
+if(NOT VEYRA_WINDOWS_ARM64)
+  add_executable(veyra_vfg_ampere_tests tests/unit/VfgAmpereTests.cpp)
+  target_compile_features(veyra_vfg_ampere_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_vfg_ampere_tests PRIVATE /utf-8)
+  target_link_libraries(veyra_vfg_ampere_tests PRIVATE veyra_pipeline)
+endif()
 
 add_executable(veyra_scene_tests
   tests/unit/SceneCadenceTests.cpp
@@ -1762,18 +1803,26 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # VEYRA_DISPLAY_VERSION is the human-readable version the app reports; it is
   # the same value the resource file uses, so the UI cannot drift from it.
   target_compile_definitions(veyra_qml_bridge PRIVATE VEYRA_DISPLAY_VERSION="${VEYRA_DISPLAY_VERSION}")
-  # libass (ISC) + FreeType/FriBidi/HarfBuzz, static, for full ASS/SSA effect
-  # subtitles. Local prebuilt tree only (vcpkg x64-windows-static-md); never in
-  # source Git. Without it ASS tracks fall back to the built-in styled renderer.
-  set(VEYRA_LIBASS_ROOT "" CACHE PATH "libass static install prefix (include/ass/ass.h, lib/ass.lib)")
+  # Optional libass support for animated ASS/SSA subtitles. Existing static
+  # installations and explicit runtime DLLs are both supported.
+  set(VEYRA_LIBASS_ROOT "" CACHE PATH "libass installation prefix (include/ass/ass.h)")
+  set(VEYRA_LIBASS_SHARED_IMPORT_LIBRARY "" CACHE FILEPATH "Optional libass DLL import library for the target architecture")
+  if(VEYRA_LIBASS_SHARED_IMPORT_LIBRARY AND
+     (NOT EXISTS "${VEYRA_LIBASS_SHARED_IMPORT_LIBRARY}" OR NOT EXISTS "${VEYRA_LIBASS_ROOT}/include/ass/ass.h"))
+    message(FATAL_ERROR "Shared libass requires its import library and matching public headers")
+  endif()
   if(VEYRA_LIBASS_ROOT AND EXISTS "${VEYRA_LIBASS_ROOT}/include/ass/ass.h")
     target_sources(veyra_qml_bridge PRIVATE apps/veyra/ui/AssSubtitleRenderer.cpp apps/veyra/ui/AssSubtitleRenderer.h)
     set_source_files_properties(apps/veyra/ui/AssSubtitleRenderer.cpp PROPERTIES COMPILE_OPTIONS /utf-8)
     target_include_directories(veyra_qml_bridge PRIVATE "${VEYRA_LIBASS_ROOT}/include")
     target_compile_definitions(veyra_qml_bridge PRIVATE VEYRA_HAS_LIBASS=1)
-    foreach(lib ass harfbuzz fribidi freetype libpng16 zs bz2 brotlidec brotlicommon)
-      target_link_libraries(veyra_qml_bridge PRIVATE "${VEYRA_LIBASS_ROOT}/lib/${lib}.lib")
-    endforeach()
+    if(VEYRA_LIBASS_SHARED_IMPORT_LIBRARY)
+      target_link_libraries(veyra_qml_bridge PRIVATE "${VEYRA_LIBASS_SHARED_IMPORT_LIBRARY}")
+    else()
+      foreach(lib ass harfbuzz fribidi freetype libpng16 zs bz2 brotlidec brotlicommon)
+        target_link_libraries(veyra_qml_bridge PRIVATE "${VEYRA_LIBASS_ROOT}/lib/${lib}.lib")
+      endforeach()
+    endif()
     target_link_libraries(veyra_qml_bridge PRIVATE gdi32 dwrite)
     message(STATUS "libass: ${VEYRA_LIBASS_ROOT}")
   else()

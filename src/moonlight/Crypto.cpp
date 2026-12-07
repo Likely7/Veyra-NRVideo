@@ -160,7 +160,12 @@ std::string certificateSignature(std::string_view certPem) {
     const ASN1_BIT_STRING* signature = nullptr;
     X509_get0_signature(&signature, nullptr, cert.get());
     if (!signature) return {};
-    return std::string(reinterpret_cast<const char*>(ASN1_STRING_get0_data(signature)), size_t(ASN1_STRING_length(signature)));
+#if OPENSSL_VERSION_NUMBER >= 0x40100000L
+    const auto length = ASN1_STRING_get_length(signature);
+#else
+    const auto length = static_cast<size_t>(ASN1_STRING_length(signature));
+#endif
+    return std::string(reinterpret_cast<const char*>(ASN1_STRING_get0_data(signature)), length);
 }
 
 std::string certificateDer(std::string_view certPem) {

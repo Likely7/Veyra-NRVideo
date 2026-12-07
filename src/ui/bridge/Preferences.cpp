@@ -103,7 +103,7 @@ QVariantList QmlPlayerBridge::readComponentList() const {
         {"detail",QString::fromStdWString((rifeInstalled ? gfx::RifeDmlBackend::runtimeDirectory() : gfx::RifeDmlBackend::downloadRoot()).wstring())},
         {"loaded",rifeInstalled},{"experimental",true}};
     const auto vfgDirectory=pipeline::VfgBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());
-    const bool vfgAvailable=pipeline::VfgBackend::runtimeAvailable(runtime::localRuntimeDirectory().wstring());
+    const bool vfgAvailable=vfgRuntimeAvailableForAdapter();
     out<<QVariantMap{{"name",QStringLiteral("VFG (CUDA 原版)")},{"detail",QString::fromStdWString(vfgDirectory)},
         {"loaded",vfgAvailable},{"experimental",true}};
     const auto amdVfgDirectory=pipeline::VfgAmdDmlBackend::runtimeDirectory(runtime::localRuntimeDirectory().wstring());

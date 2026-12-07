@@ -29,6 +29,22 @@ int wmain(){
     ngx::NgxCoreCache::Key key;key.device=ctx.device();key.runtimeDirectory=desc.runtimeAbsPath;
     const bool activeRefused=!cache.prepare(key,true);
     pass=pass&&activeRefused;std::cout<<"CONTRACT activeBorrowRefused="<<activeRefused<<std::endl;
+#ifdef VEYRA_PUBLIC_ARM64_NR
+    // Effects-off playback can coexist with a retained native NR graph.
+    auto offDesc = desc;
+    offDesc.enableNr = false;
+    pipeline::EnhanceGraph off(ctx, ring, &cache);
+    const bool offReady = off.initialize(offDesc);
+    off.shutdown();
+    pass = pass && offReady && ngx::NgxCoreCache::nativeNrActive(ctx.device());
+    std::cout << "CONTRACT effectsOffDuringNativeNr=" << offReady << std::endl;
+    graph.shutdown();
+    // The native provider owns its session until graph teardown and does not
+    // publish a shared NgxCoreHost. The next graph must be able to open one.
+    const bool released = !ngx::NgxCoreCache::nativeNrActive(ctx.device()) && !cache.borrow() && cache.prepare(key, true);
+    pass = pass && released;
+    std::cout << "CONTRACT nativeDeviceReleased=" << released << std::endl;
+#else
     graph.shutdown();
     auto core=cache.borrow();pass=pass&&bool(core)&&core->liveParameterBlockCount()==0;
     std::array<NVSDK_NGX_Parameter*,64> parameters{};
@@ -40,6 +56,7 @@ int wmain(){
     pass=pass&&core&&core->liveParameterBlockCount()==0;core.reset();
     const bool unhealthyEvicted=!cache.borrow();pass=pass&&unhealthyEvicted;
     std::cout<<"CONTRACT capacityRefused="<<capacityRefused<<" unhealthyEvicted="<<unhealthyEvicted<<std::endl;
+#endif
     pass=pass&&graph.initialize(desc)&&graph.createViews();graph.shutdown();
     // Failure before initNgxFeatures/borrow must also close the previous core.
     SetEnvironmentVariableW(L"VEYRA_TEST_NR_INIT_FAILURE",L"1");

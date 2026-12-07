@@ -34,10 +34,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#if defined(_M_ARM64) || defined(__aarch64__)
+#include <arm_neon.h>
+#else
 #include <emmintrin.h>
 #include <immintrin.h>
 #include <intrin.h>
 #include <smmintrin.h>
+#endif
 #include <vector>
 
 namespace veyra::pipeline {
@@ -132,6 +136,62 @@ private:
                 std::memcpy(ref, planes[p].data + size_t(y) * planes[p].pitch, planes[p].rowBytes);
         valid_ = true;
     }
+#if defined(__aarch64__) || defined(_M_ARM64)
+    static void compareBytes(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& peak) {
+        uint8x16_t maxima = vdupq_n_u8(0);
+        const uint8x16_t threshold = vdupq_n_u8(static_cast<uint8_t>(band));
+        size_t i = 0;
+        for (; i + 16 <= n; i += 16) {
+            const uint8x16_t d = vabdq_u8(vld1q_u8(a + i), vld1q_u8(b + i));
+            maxima = vmaxq_u8(maxima, d);
+            over += vaddlvq_u8(vshrq_n_u8(vcgtq_u8(d, threshold), 7));
+        }
+        peak = std::max<unsigned>(peak, vmaxvq_u8(maxima));
+        for (; i < n; ++i) {
+            const unsigned delta = a[i] >= b[i] ? a[i]-b[i] : b[i]-a[i];
+            peak = std::max(peak, delta);
+            over += delta > band;
+        }
+    }
+    static void compareWords(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& peak) {
+        uint16x8_t maxima = vdupq_n_u16(0);
+        const uint16x8_t threshold = vdupq_n_u16(static_cast<uint16_t>(band));
+        size_t i = 0;
+        for (; i + 16 <= n; i += 16) {
+            const uint16x8_t x = vreinterpretq_u16_u8(vld1q_u8(a + i));
+            const uint16x8_t y = vreinterpretq_u16_u8(vld1q_u8(b + i));
+            const uint16x8_t d = vabdq_u16(x, y);
+            maxima = vmaxq_u16(maxima, d);
+            over += vaddlvq_u16(vshrq_n_u16(vcgtq_u16(d, threshold), 15));
+        }
+        peak = std::max<unsigned>(peak, vmaxvq_u16(maxima));
+        for (; i + 2 <= n; i += 2) {
+            const unsigned x = a[i] | unsigned(a[i+1]) << 8;
+            const unsigned y = b[i] | unsigned(b[i+1]) << 8;
+            const unsigned delta = x >= y ? x-y : y-x;
+            peak = std::max(peak, delta);
+            over += delta > band;
+        }
+    }
+    static void compareBytesIgnore4th(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+        const auto colorMask = vreinterpretq_u8_u32(vdupq_n_u32(0x00FFFFFFu));
+        const auto threshold = vdupq_n_u8(static_cast<uint8_t>(band));
+        auto peak = vdupq_n_u8(0);
+        size_t i = 0;
+        for (; i + 16 <= n; i += 16) {
+            const auto delta = vandq_u8(vabdq_u8(vld1q_u8(a + i), vld1q_u8(b + i)), colorMask);
+            peak = vmaxq_u8(peak, delta);
+            over += vaddlvq_u8(vshrq_n_u8(vcgtq_u8(delta, threshold), 7));
+        }
+        max = std::max<unsigned>(max, vmaxvq_u8(peak));
+        for (; i < n; ++i) {
+            if (i % 4 == 3) continue;
+            const unsigned delta = a[i] >= b[i] ? a[i] - b[i] : b[i] - a[i];
+            max = std::max(max, delta);
+            over += delta > band;
+        }
+    }
+#else
     static bool hasAvx2() {
         static const bool supported = [] {
             int info[4]{};
@@ -370,8 +430,11 @@ private:
         for (const uint32_t v : lanes) max = std::max<unsigned>(max, v);
         over += count;
     }
+#endif
     static void compareV210(const uint8_t* a, const uint8_t* b, size_t n, unsigned band, uint64_t& over, unsigned& max) {
+#if !defined(__aarch64__) && !defined(_M_ARM64)
         if (hasAvx2() && n >= 32) { compareV210Avx2(a, b, n, band, over, max); return; }
+#endif
         uint64_t count = 0;
         for (size_t i = 0; i + 4 <= n; i += 4) {
             uint32_t x = 0, y = 0;

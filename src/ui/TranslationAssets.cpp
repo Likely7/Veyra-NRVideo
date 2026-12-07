@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "veyra/base/WindowsArchitecture.h"
 #include "TranslationAssets.h"
 #include "WinCaptionReader.h"
 #include "veyra/Log.h"
@@ -20,6 +21,21 @@
 
 namespace veyra::ui {
 namespace {
+#if VEYRA_NATIVE_WINDOWS_ARM64
+constexpr ModelFile runtimeFiles[]{
+    {"ggml-base.dll", "de831995a3e7135c48a92ef60f67d8cd0905962bcdbf1c13f99a97c72ee16b47", 695296},
+    {"ggml-cpu.dll", "2ed4d7d0a6df439e2f57d42e54281a9b457db5927b79ead04b21d5d3d8dc0b4a", 843264},
+    {"ggml-vulkan.dll", "cd0a85a153d49605448c1f46b9a9a2eff6fbe0f3d6e1fd28afa6f35eb33f83b2", 42240512},
+    {"ggml.dll", "eed716b2379b8e920e1e4673bddd5aa86e1ff1b699be4fe9a819095cd8bf1841", 69120},
+    {"libomp.dll", "26caae17f29aaf2238f664375b663cd306d596bc9e36e780fa88356c51fe876a", 764928},
+    {"LICENSE-LLVM-OpenMP", "fdad1758a9e1f9d5a81e18879b3406772115edc92c24bfa36b70c654f325e8e4", 19741},
+    {"llama-common.dll", "1fc960a618123bd7aa9c05cff82667dcd15880620fd925d53ae86c14bbcf4fa6", 7415808},
+    {"llama-server-impl.dll", "25c3efa4b7904821c0ab9303209b5838f672eb65b90fe5f2698b39a7e44267e5", 9262080},
+    {"llama-server.exe", "36498d505210dad1bf1f855566c40a3a129a16b9978b07330e04c49556c3687e", 10240},
+    {"llama.dll", "f3025c2f50c78839ea0c1152e97aa92baf05ccd0d8adc08b7ed5eb3f2b2cea97", 3407872},
+    {"mtmd.dll", "75f01ab2acceb8fe8cad271675de26b56a2f866558da87cb0ec7597fea126cc7", 1888256},
+};
+#else
 constexpr ModelFile runtimeFiles[]{
     {"ggml-base.dll", "c65ded825b8b9d462f02f3445d3ee8b7cf7ae5970de12e9d0b41b36ce2e78b08"},
     {"ggml-cpu-alderlake.dll", "9d5214cec94fae675b65f199e577bf4654abde25b3724ac123a3c217775315f7"},
@@ -46,6 +62,7 @@ constexpr ModelFile runtimeFiles[]{
     {"llama.dll", "ad279db20507ae5771c4d208de0e897281ef78f66a9acf970d68781180776bf8"},
     {"mtmd.dll", "a697f9b7d106ad80b339d0408415f911973044d59bf9fefb8167264353687817"},
 };
+#endif
 constexpr auto cpuRuntimeFiles = [] {
     std::array<ModelFile, std::size(runtimeFiles) - 1> files{};
     size_t index = 0;
@@ -53,18 +70,32 @@ constexpr auto cpuRuntimeFiles = [] {
         if (std::string_view(file.name) != "ggml-vulkan.dll") files[index++] = file;
     return files;
 }();
+#if VEYRA_NATIVE_WINDOWS_ARM64
+constexpr ModelAsset legacyCpuRuntime{
+    "llama-b12240-arm64", "https://github.com/ggml-org/llama.cpp/releases/download/b12240/llama-b12240-bin-win-cpu-arm64.zip",
+    13279373, "be182effdc8aec260bfdb910f84bf85128d92dd906d9216c277fdba47b1f195a", cpuRuntimeFiles, "", 0, true};
+constexpr ModelSource llamaRuntimeSources[]{
+    {"https://gh-proxy.com/https://github.com/ggml-org/llama.cpp/releases/download/b12240/llama-b12240-bin-win-vulkan-arm64.zip"},
+};
+#else
 constexpr ModelAsset legacyCpuRuntime{
     "llama-b12240", "https://github.com/ggml-org/llama.cpp/releases/download/b12240/llama-b12240-bin-win-cpu-x64.zip",
     24931979, "ecfd6e90619d44cdb417e073056e48a467086cdf756129e5d75fd50f14e424b6", cpuRuntimeFiles, "", 0, true};
 constexpr ModelSource llamaRuntimeSources[]{
     {"https://gh-proxy.com/https://github.com/ggml-org/llama.cpp/releases/download/b12240/llama-b12240-bin-win-vulkan-x64.zip"},
 };
+#endif
 constexpr ModelSource qwenSources[]{
     {"https://modelscope.cn/models/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/e8b19c78f775ccbcf6df15ceace6bb5276f09765/qwen2.5-1.5b-instruct-q4_k_m.gguf"},
 };
 constexpr ModelAsset translationAssets[]{
+#if VEYRA_NATIVE_WINDOWS_ARM64
+    {"llama-b12240-vulkan-arm64", "https://github.com/ggml-org/llama.cpp/releases/download/b12240/llama-b12240-bin-win-vulkan-arm64.zip",
+     25818880, "edcc0a6ebf28591e6f7e3e819b81f795e15c1c2d2478be07b8bba5f9c118e3f5", runtimeFiles, "", 0, true, llamaRuntimeSources},
+#else
     {"llama-b12240-vulkan", "https://github.com/ggml-org/llama.cpp/releases/download/b12240/llama-b12240-bin-win-vulkan-x64.zip",
      37892170, "9ea8f113961f32024e0c34409432d3bd350590b040259520bb0b98aeba3a8ac7", runtimeFiles, "", 0, true, llamaRuntimeSources},
+#endif
     {"qwen2.5-1.5b-instruct-q4_k_m.gguf",
      "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
      1117320736, "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e", {}, "", 0, false, qwenSources},

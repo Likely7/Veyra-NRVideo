@@ -90,7 +90,7 @@ bool allowedRedirect(const QUrl& url) {
 }
 
 QString packageAssetName(const QString& version, const QString& flavor) {
-    return QStringLiteral("Veyra-%1-%2-win64-portable.zip").arg(version, flavor);
+    return QStringLiteral("Veyra-%1-%2-%3-portable.zip").arg(version, flavor, QLatin1String(assetPlatform));
 }
 
 std::optional<UpdatePackage> readUpdateManifest(
@@ -111,7 +111,7 @@ std::optional<UpdatePackage> readUpdateManifest(
     if (!from || !to || *to <= *from || (!selectedVersion.isEmpty() && version != selectedVersion)
         || object.value(QStringLiteral("schema")).toInt() != 1
         || object.value(QStringLiteral("product")).toString() != QStringLiteral("Veyra-portable")
-        || object.value(QStringLiteral("arch")).toString() != QStringLiteral("windows-x64")
+        || object.value(QStringLiteral("arch")).toString() != QLatin1String(updateArchitecture)
         || object.value(QStringLiteral("channel")).toString() != QStringLiteral("stable")) return {};
 
     static const QRegularExpression sha256(QStringLiteral("\\A[0-9a-f]{64}\\z"));
