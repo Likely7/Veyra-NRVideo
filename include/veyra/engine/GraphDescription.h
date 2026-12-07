@@ -261,7 +261,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.liveSource = request.liveSource && !request.exportJob;
     desc.enableFg = request.fg && fgSupported;
     desc.fgSmooth = desc.enableFg && fgBackend == FrameGenerationBackend::Vfg &&
-        request.fgMultiplier == 2u && settings.fgSmooth;
+        request.fgMultiplier == 2u && settings.fgSmooth &&
+        settings.content == ContentRate::Capture60To30;
     const bool fgSmoothGraph3x = desc.fgSmooth && !request.stillImage && desc.liveSource;
     desc.fgMultiplier = fgSmoothGraph3x ? 3u : request.fgMultiplier;
     desc.videoSrQuality=currentVideoSrQuality(settings.videoSrQuality);

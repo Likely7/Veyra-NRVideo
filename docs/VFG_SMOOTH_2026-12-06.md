@@ -69,7 +69,22 @@
    - **新版默认（`fgSmooth=false`）**：`dR={'1':2695, '2':2}`，0 丢帧，10 s 1% Low `59.998 fps`，`sameFreqGate=PASS`，**`Cap→Shown P50/P95 = 53.602 / 60.171 ms`（较基线 `+0.867 / +0.483 ms`，`phaseP50=43.253 ms` 仅差 `+0.018 ms`，满足 `<= 基线 +1.0 ms`）**。
    - 新版 `fgSmooth=true`：`dR={'1':2695, '2':2}`，0 丢帧，10 s 1% Low `59.998 fps`，`sameFreqGate=PASS`，`Cap→Shown P50/P95 = 61.570 / 68.723 ms`，`phaseP50=60.299 ms`，**`[display-lock] behind=0, dropped=0, missed=0`**。
 
-## 3. 剩余未实测边界
+## 3. `fgSmooth` 与「60→30（智能兼容）」去重绑定（2026-12-06 后续迭代）
+
+根据用户真机试用反馈，将「补帧丝滑（`fgSmooth`）」与 `ContentRate::Capture60To30`（「60→30（智能兼容）」/ 兼容自动去重）双向强绑定，避免用户在非兼容去重模式（如关闭去重、`自动` 或 `固定 60→30`）下打开开关却无法触发 50 ms 拉长帧对 3× 升档或误增延迟：
+
+- **UI 桥接与持久化**（`src/ui/bridge/FrameGeneration.cpp`、`src/ui/QmlPlayerBridge.cpp`、`src/ui/bridge/Chain.cpp`）：
+  - 打开「补帧丝滑」（`setFgSmooth(true)`）时自动同步切换 `contentRate = ContentRate::Capture60To30 (5)` 并原子提交与持久化；关闭 `fgSmooth` 保持当前去重模式不变。
+  - 手动将去重模式切离 `Capture60To30`（含关闭去重、切至固定 60→30 / 自动，以及加载去重非 `Capture60To30` 的预设/场景方案）时，自动关闭 `fgSmooth` 并同步持久化 `fgSmooth=false`。
+  - 启动恢复时若持久化状态出现 `fgSmooth=true` 且 `content != Capture60To30`，自动对齐（默认启动预设显式设置了非兼容去重时关闭 `fgSmooth`，否则自动切回 `Capture60To30`）。
+- **引擎与图契约**（`EnhancementSettings.h`、`GraphDescription.h`、`EnhanceGraph.cpp`、`EngineController.cpp`）：
+  - `activeVideoSettings()`、`effectiveFgGraphMultiplier()`、`describeStages()`、`EnhanceGraph::applySettings()`、`preserveWorkingFg` 及 `fgSmoothSession` 全部要求 `content == ContentRate::Capture60To30`，非兼容去重下归一为未激活且不分配 3× 槽、不增加延迟。
+- **界面文案与 10 语词表**（`ProPage.qml`、`NodePage.qml`、`i18n/catalog.json`）：更新「补帧丝滑」提示说明与 10 语翻译（4,743 条 0 缺译）。
+- **回归与 GPU 复测**：
+  - `ctest -R veyra_live_timing` 1/1 PASS；`veyra_effect_chain_tests` 全过；`veyra_vfg_settings_tests` 711/0；`veyra_ui_i18n_tests` 0 失败；`veyra_record_multipass_pref_tests` 68/0（含真实 `QmlPlayerBridge` 开关联动、预设切换、持久化与启动对齐测试）；`veyra_qml_quick_tests` 385/0/2；`scripts/i18n/extract.py --check` 0 缺译。
+  - RTX 5070 32 s 4K60 50 ms 掉帧片段虚拟 60 Hz 复测（`VEYRA_TEST_PACING_FG_SMOOTH=1` 自动绑定 `content=5`，`NR1440=0`）：7/7 **PASS**，`promoted3x=30/30, fallback2x=0`，0 丢帧、0 多连帧、真实上屏 1% Low **60.0 fps**。
+
+## 4. 剩余未实测边界
 
 1. **PS5 动态游戏掉帧段实卡长跑**：本轮 15 组实卡录测期间 PS5 输出稳定 30 fps 画面（0 次游戏自身 50 ms 掉帧，故 `fgSmooth=true` 实卡组 `promoted3x=0`）；50 ms 掉帧的 3× 动态升档已在 RTX 5070 真实 GPU 无损 4K60 掉帧片上以虚拟 60/119.995 Hz 实测通过（`promoted3x=30/30, fallback2x=0`，1% Low 30→60 fps）。
 2. **驱动内核层 ETW 与其他硬件**：未录管理员 UAC DxgKrnl ETW 队列包，未在 AMD/Intel 独显、HDR10 实卡、4× 补帧或 1080p/1440p 采集流上实测长跑。

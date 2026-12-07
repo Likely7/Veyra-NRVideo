@@ -2540,19 +2540,34 @@ int main() {
         check(!base.fgSmooth, "fgSmooth: defaults to false");
         base.frameGenerationBackend = FrameGenerationBackend::Vfg;
         base.multiplier = 2;
+        base.content = ContentRate::Capture60To30;
         auto smoothOn = base;
         smoothOn.fgSmooth = true;
 
         check(smoothOn.activeVideoSettings().fgSmooth && !base.activeVideoSettings().fgSmooth,
-              "fgSmooth: activeVideoSettings preserves fgSmooth on 2X VFG");
+              "fgSmooth: activeVideoSettings preserves fgSmooth on 2X VFG with 60to30 compat dedup");
         check(requiresGraphRebuild(base, smoothOn) && requiresGraphRebuild(smoothOn, base),
-              "fgSmooth: toggling fgSmooth on 2X VFG requires a graph rebuild");
+              "fgSmooth: toggling fgSmooth on 2X VFG + 60to30 compat requires a graph rebuild");
 
         check(effectiveFgGraphMultiplier(smoothOn, false, true) == 3u &&
               effectiveFgGraphMultiplier(base, false, true) == 2u &&
               effectiveFgGraphMultiplier(smoothOn, true, true) == 2u &&
               effectiveFgGraphMultiplier(smoothOn, false, false) == 2u,
-              "fgSmooth: effectiveFgGraphMultiplier returns 3 only for live non-image 2X VFG");
+              "fgSmooth: effectiveFgGraphMultiplier returns 3 only for live non-image 2X VFG + 60to30 compat");
+
+        for (const auto otherContent : {ContentRate::Transport, ContentRate::Auto, ContentRate::Capture60To30Original}) {
+            auto wrongContent = base;
+            wrongContent.content = otherContent;
+            auto wrongContentSmooth = wrongContent;
+            wrongContentSmooth.fgSmooth = true;
+            check(!wrongContentSmooth.activeVideoSettings().fgSmooth &&
+                  !requiresGraphRebuild(wrongContent, wrongContentSmooth) &&
+                  effectiveFgGraphMultiplier(wrongContentSmooth, false, true) == 2u,
+                  "fgSmooth: normalized inactive unless content is Capture60To30");
+            check(requiresGraphRebuild(smoothOn, wrongContentSmooth) &&
+                  requiresGraphRebuild(wrongContentSmooth, smoothOn),
+                  "fgSmooth: switching content away from Capture60To30 rebuilds graph from 3X back to 2X");
+        }
 
         auto mult3 = base; mult3.multiplier = 3;
         auto mult3Smooth = mult3; mult3Smooth.fgSmooth = true;
@@ -2589,6 +2604,12 @@ int main() {
         describeStages(req, base, desc);
         check(!desc.fgSmooth && desc.fgMultiplier == 2u,
               "fgSmooth: describeStages keeps 2X graph multiplier when fgSmooth is off");
+
+        auto smoothFixed = smoothOn;
+        smoothFixed.content = ContentRate::Capture60To30Original;
+        describeStages(req, smoothFixed, desc);
+        check(!desc.fgSmooth && desc.fgMultiplier == 2u,
+              "fgSmooth: describeStages keeps 2X graph multiplier when content is not Capture60To30");
 
         req.liveSource = false;
         describeStages(req, smoothOn, desc);

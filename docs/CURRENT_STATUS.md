@@ -2,7 +2,7 @@
 
 更新于 2026-12-06。
 
-- **隔离开发分支 `claude/vfg-smooth-20261206`（未合 `main`、未推送、未发版）**：已完成固定 120 Hz 拍频防振荡 V6、`CudaSliceGuard`（含 `PROBE_MS` 校准修复与 16 槽环缓冲）与 opt-in「补帧丝滑（`fgSmooth`，默认关闭）」全链路实现（实时采集 2× VFG 50 ms 拉长帧对动态升档 3×、专业/节点模式开关与 10 语词表 4,743 条 0 缺译）。编译、单测、Qt Quick 冒烟、RTX 5070 虚拟 60/119.995 Hz 50 ms 掉帧 GPU 对照及主桌面 15 组实体 PS5 4K60 P010 真屏对照（G-SYNC + 固定 120 Hz + 固定 60 Hz 实屏门禁 PASS）全部通过，默认路径端到端延迟较基线增量均 ≤ +1.0 ms、零回退。详见 [VFG 补帧丝滑与节奏记录](VFG_SMOOTH_2026-12-06.md)。
+- **隔离开发分支 `claude/vfg-smooth-20261206`（未合 `main`、未推送、未发版）**：已完成固定 120 Hz 拍频防振荡 V6、`CudaSliceGuard`（含 `PROBE_MS` 校准修复与 16 槽环缓冲）与 opt-in「补帧丝滑（`fgSmooth`，默认关闭）」全链路实现，并与「60→30（智能兼容）」去重双向强绑定（开启自动切至 `Capture60To30`，切离去重/预设自动关闭 `fgSmooth`，引擎/图契约同步门控，专业/节点模式双页开关与 10 语词表 4,743 条 0 缺译）。编译、单测、桥接持久化测试、Qt Quick 冒烟、RTX 5070 虚拟 60/119.995 Hz 50 ms 掉帧 GPU 对照及主桌面 15 组实体 PS5 4K60 P010 真屏对照（G-SYNC + 固定 120 Hz + 固定 60 Hz 实屏门禁 PASS）全部通过，默认路径端到端延迟较基线增量均 ≤ +1.0 ms、零回退。详见 [VFG 补帧丝滑与节奏记录](VFG_SMOOTH_2026-12-06.md)。
 
 [Veyra 2.2.4](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4) 正式发布，提供 NVIDIA 和 AMD 安装器、便携版及 Ed25519 签名在线更新索引。[完整更新说明](RELEASE_NOTES_2.2.4.md) · [对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources)。
 

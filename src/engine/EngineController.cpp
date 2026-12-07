@@ -3635,8 +3635,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(stop_)break;
                     if(!accepted){finishReset(diagnostics::ResetOutcome::Failed);status(L"设置切换排空失败，已停止",true);break;}
                     backendRecoveryWarning.clear();
+                    const bool prevFgSmoothActive=previous.multiplier==2&&previous.frameGenerationBackend==FrameGenerationBackend::Vfg&&previous.fgSmooth&&previous.content==ContentRate::Capture60To30;
+                    const bool reqFgSmoothActive=requested.multiplier==2&&requested.frameGenerationBackend==FrameGenerationBackend::Vfg&&requested.fgSmooth&&requested.content==ContentRate::Capture60To30;
                     const bool preserveWorkingFg=previous.multiplier>1&&requested.multiplier>1&&
-                        (previous.frameGenerationBackend!=requested.frameGenerationBackend||previous.multiplier!=requested.multiplier||previous.vfgQuality!=requested.vfgQuality||previous.vfgAutoRegulate!=requested.vfgAutoRegulate||previous.fgSmooth!=requested.fgSmooth||previous.vfgPerfOptimized!=requested.vfgPerfOptimized);
+                        (previous.frameGenerationBackend!=requested.frameGenerationBackend||previous.multiplier!=requested.multiplier||previous.vfgQuality!=requested.vfgQuality||previous.vfgAutoRegulate!=requested.vfgAutoRegulate||prevFgSmoothActive!=reqFgSmoothActive||previous.vfgPerfOptimized!=requested.vfgPerfOptimized);
                     const bool labChanged=previous.nrModelLab.effective(previous.selectedNrLabModels())!=
                         requested.nrModelLab.effective(requested.selectedNrLabModels());
                     const bool preserveWorkingNr=previous.nr&&requested.nr&&(previous.nrRuntime!=requested.nrRuntime||labChanged);
@@ -4889,7 +4891,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     (cardTiming&&dedupActive)?contentDedup.nominalPeriod(capturePeriod):
                     liveInterval;
                 const bool stretchedPair=cardTiming&&(halfRate||dedupActive)&&liveInterval>nominalPhaseInterval*5/4;
-                const bool fgSmoothSession=cardTiming&&(halfRate||dedupActive)&&
+                const bool fgSmoothSession=cardTiming&&halfRate&&
+                    options.settings.content==ContentRate::Capture60To30&&
                     options.fg&&options.settings.fgSmooth&&
                     options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&
                     previewFgMultiplier==2u&&

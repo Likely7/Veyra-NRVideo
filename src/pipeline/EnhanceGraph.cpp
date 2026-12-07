@@ -6796,7 +6796,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     // DLSS allocates multiplier-specific feature/output resources.
     // XeSS has a fixed 2X proxy swapchain contract. Settings callers must
     // rebuild instead of accepting a change that cannot take effect in place.
-    const bool nextFgSmooth=s.multiplier==2u&&s.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&s.fgSmooth;
+    const bool nextFgSmooth=s.multiplier==2u&&s.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&s.fgSmooth&&s.content==engine::ContentRate::Capture60To30;
     const unsigned nextFgMultiplier=std::max(2u,engine::effectiveFgGraphMultiplier(s,desc_.stillImage,desc_.liveSource));
     if((s.fsrSrVersion!=desc_.fsrSrVersion&&(srUsesFsr||nextUsesFsr))||
        (desc_.enableNr&&s.nrRuntime!=desc_.nrRuntime)||

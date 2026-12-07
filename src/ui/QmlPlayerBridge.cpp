@@ -418,6 +418,17 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 }
             }
         }
+        if (s.fgSmooth && s.content != engine::ContentRate::Capture60To30) {
+            if (defaultFlowApplied) {
+                s.fgSmooth = false;
+                impl_->prefs[QStringLiteral("fgSmooth")] = false;
+            } else {
+                s.content = engine::ContentRate::Capture60To30;
+                impl_->prefs[QStringLiteral("contentRate")] = int(s.content);
+            }
+            if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "fgSmooth content cadence binding not saved");
+            changed = true;
+        }
         auto restoreHold = [&](const char* key, float& target) {
             if (!p.contains(QLatin1String(key))) return;
             bool ok = false;

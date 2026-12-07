@@ -792,7 +792,7 @@ struct EnhancementSettings {
             active.vfgAutoRegulate=defaults.vfgAutoRegulate;
             active.vfgPerfOptimized=defaults.vfgPerfOptimized;
         }
-        if(!(multiplier==2&&frameGenerationBackend==FrameGenerationBackend::Vfg))
+        if(!(multiplier==2&&frameGenerationBackend==FrameGenerationBackend::Vfg&&content==ContentRate::Capture60To30))
             active.fgSmooth=defaults.fgSmooth;
         if(!(multiplier>2))active.fgAdaptive=defaults.fgAdaptive;
         if(!(multiplier>1))active.pacingRepair=defaults.pacingRepair;
@@ -1019,7 +1019,7 @@ struct EnhancementSettings {
 inline unsigned effectiveFgGraphMultiplier(const EnhancementSettings& s, bool isImage, bool liveStream) noexcept {
     if (s.multiplier <= 1u) return 1u;
     if (!isImage && liveStream && s.frameGenerationBackend == FrameGenerationBackend::Vfg &&
-        s.multiplier == 2u && s.fgSmooth) {
+        s.multiplier == 2u && s.fgSmooth && s.content == ContentRate::Capture60To30) {
         return 3u;
     }
     return s.multiplier;

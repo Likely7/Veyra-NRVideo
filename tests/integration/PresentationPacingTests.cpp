@@ -135,12 +135,15 @@ int wmain(int argc,wchar_t** argv){
         if(replayVfg){effects.frameGenerationBackend=FrameGenerationBackend::Vfg;effects.vfgQuality=scenario==L"replay-vfg-high"||scenario==L"replay-vfg-toggle"?2:scenario==L"replay-vfg-medium"?1:0;}
         if(replayRife)effects.frameGenerationBackend=FrameGenerationBackend::Rife;
         if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_NO_AUTO_REGULATE",nullptr,0)>0)effects.vfgAutoRegulate=false;
-        if(envText(L"VEYRA_TEST_PACING_FG_SMOOTH")==L"1")effects.fgSmooth=true;
         const bool replayNr1440=replayVfg&&envText(L"VEYRA_TEST_PACING_NR1440")==L"1";
         if(replayNr1440){effects.nr=true;effects.nrPolicy=veyra::pipeline::NrSizePolicy::P1440;}
         if(physical){effects.nr=true;effects.sr=false;}
         if(const auto content=envText(L"VEYRA_TEST_PACING_CONTENT");!content.empty())
             effects.content=content==L"auto"?ContentRate::Auto:content==L"60to30"?ContentRate::Capture60To30:content==L"60to30orig"?ContentRate::Capture60To30Original:ContentRate::Transport;
+        if(envText(L"VEYRA_TEST_PACING_FG_SMOOTH")==L"1"){
+            effects.fgSmooth=true;
+            effects.content=ContentRate::Capture60To30;
+        }
         effects.pacingRepair=envText(L"VEYRA_TEST_PACING_REPAIR")==L"1";
         if(const auto tier=envText(L"VEYRA_TEST_PACING_VFG_QUALITY");!tier.empty())effects.vfgQuality=unsigned(std::clamp(_wtoi(tier.c_str()),0,2));
         if(const auto perfOpt=envText(L"VEYRA_TEST_PACING_VFG_PERF_OPT");!perfOpt.empty())effects.vfgPerfOptimized=(perfOpt!=L"0");

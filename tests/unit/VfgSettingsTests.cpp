@@ -191,6 +191,7 @@ int wmain(int argc,wchar_t** argv){
         EnhancementSettings vfg2x = legacy;
         vfg2x.frameGenerationBackend = FrameGenerationBackend::Vfg;
         vfg2x.multiplier = 2;
+        vfg2x.content = ContentRate::Capture60To30;
         check(!vfg2x.fgSmooth, "VFG fgSmooth defaults to false");
         auto vfg2xSmooth = vfg2x;
         vfg2xSmooth.fgSmooth = true;
@@ -199,7 +200,16 @@ int wmain(int argc,wchar_t** argv){
               effectiveFgGraphMultiplier(vfg2xSmooth, false, true) == 3u &&
               effectiveFgGraphMultiplier(vfg2xSmooth, false, false) == 2u &&
               effectiveFgGraphMultiplier(vfg2x, false, true) == 2u,
-              "VFG 2X fgSmooth activates live 3X graph multiplier and rebuilds on toggle");
+              "VFG 2X fgSmooth with 60to30 compat activates live 3X graph multiplier and rebuilds on toggle");
+
+        auto vfg2xOrig = vfg2x;
+        vfg2xOrig.content = ContentRate::Capture60To30Original;
+        auto vfg2xOrigSmooth = vfg2xOrig;
+        vfg2xOrigSmooth.fgSmooth = true;
+        check(!vfg2xOrigSmooth.activeVideoSettings().fgSmooth &&
+              !requiresGraphRebuild(vfg2xOrig, vfg2xOrigSmooth) &&
+              effectiveFgGraphMultiplier(vfg2xOrigSmooth, false, true) == 2u,
+              "VFG 2X fgSmooth stays inactive unless content is Capture60To30");
 
         auto vfg3x = vfg2x; vfg3x.multiplier = 3;
         auto vfg3xSmooth = vfg3x; vfg3xSmooth.fgSmooth = true;

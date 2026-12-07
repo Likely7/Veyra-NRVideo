@@ -2707,7 +2707,7 @@ VPage {
                                 objectName: "list-fg-smooth"
                                 visible: veyra.fgEnabled && veyra.fgBackendName === "vfg"
                                 label: qsTr("补帧丝滑")
-                                hint: qsTr("默认关闭。仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。")
+                                hint: qsTr("默认关闭。与「60→30（智能兼容）」去重绑定，开启后自动切换；仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。")
                                 VSwitch {
                                     objectName: "list-fg-smooth-switch"
                                     checked: veyra.fgSmooth === true

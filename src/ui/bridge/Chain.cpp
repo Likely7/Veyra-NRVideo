@@ -1396,6 +1396,8 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
         impl_->draftGlobals = nextGlobals;
         engine::ChainGlobalSettings::capture(previous).apply(settings);
     }
+    const bool clearSmooth = settings.fgSmooth && settings.content != engine::ContentRate::Capture60To30;
+    if (clearSmooth) settings.fgSmooth = false;
     impl_->facade.setPending(settings);
     if (!impl_->revalidate(true, &previous)) {
         const auto error = impl_->validation.message; impl_->chain = *oldChain; impl_->layout = oldLayout;
@@ -1406,10 +1408,16 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
     impl_->selectedNr = selectedNr;
     impl_->selectedColour = selectedColour;
     impl_->lastAppliedPresetName=entry.name;
+    bool prefsDirty = false;
     if (entry.flow && (entry.contents & engine::presetContentMask(engine::PresetContent::Flow))) {
         impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
-        if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "preset content cadence not saved");
+        prefsDirty = true;
     }
+    if (clearSmooth) {
+        impl_->prefs[QStringLiteral("fgSmooth")] = false;
+        prefsDirty = true;
+    }
+    if (prefsDirty && !impl_->savePrefs()) veyra::log::warn("ui-prefs", "preset content cadence not saved");
     if (!impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
         const QString kind = sourceKind();
         if (!kind.isEmpty()) {
@@ -1529,6 +1537,8 @@ bool QmlPlayerBridge::applyScenarioPreset(const QString& id) {
         }
     }
     engine::fromChain(candidate, s);
+    const bool clearSmooth = s.fgSmooth && s.content != engine::ContentRate::Capture60To30;
+    if (clearSmooth) s.fgSmooth = false;
     auto oldChain = std::make_unique<engine::EffectChain>(impl_->chain);
     impl_->chain = candidate;
     impl_->facade.setPending(s);
@@ -1544,6 +1554,7 @@ bool QmlPlayerBridge::applyScenarioPreset(const QString& id) {
     impl_->selectedColour = -1;
     impl_->lastAppliedPresetName = wideOf(title);
     impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
+    if (clearSmooth) impl_->prefs[QStringLiteral("fgSmooth")] = false;
     impl_->prefs[QStringLiteral("hudProtect")] = int(this->settings().hudProtect);
     if (wantLowQueue) setFgLowQueue(true);
     if (wantFastPresent) setPreference(QStringLiteral("presentScaling"), QStringLiteral("fast"));

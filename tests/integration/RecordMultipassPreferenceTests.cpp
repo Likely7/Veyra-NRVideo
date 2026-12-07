@@ -156,6 +156,70 @@ int main(int argc, char** argv) {
         checkPriority(*bridge, QStringLiteral("realtime"), GpuPriority::Realtime, false,
                       "invalid persisted GPU priority falls back to Realtime");
     }
+    // fgSmooth <-> ContentRate::Capture60To30 (5) binding across toggles, presets, and restart.
+    {
+        using veyra::engine::ContentRate;
+        const int compat60To30 = int(ContentRate::Capture60To30);
+        const int fixed60To30 = int(ContentRate::Capture60To30Original);
+        const int dedupOff = int(ContentRate::Transport);
+        const QString smoothProfile = root + "/fg-smooth-profile";
+        {
+            auto bridge = makeBridge(smoothProfile);
+            check(!bridge->fgSmooth() && bridge->contentRate() == dedupOff,
+                  "fresh profile starts with fgSmooth off and dedup off");
+            bridge->setContentRate(fixed60To30);
+            check(!bridge->fgSmooth() && bridge->contentRate() == fixed60To30,
+                  "selecting fixed 60->30 keeps fgSmooth off");
+            bridge->setFgSmooth(true);
+            check(bridge->fgSmooth() && bridge->contentRate() == compat60To30,
+                  "enabling fgSmooth auto-switches contentRate to 60->30 smart compat");
+            const auto saved = readPrefs(smoothProfile);
+            check(saved.value(QStringLiteral("fgSmooth")).toBool() &&
+                  saved.value(QStringLiteral("contentRate")).toInt() == compat60To30,
+                  "enabling fgSmooth persists both fgSmooth and 60->30 smart compat");
+        }
+        {
+            auto bridge = makeBridge(smoothProfile);
+            check(bridge->fgSmooth() && bridge->contentRate() == compat60To30,
+                  "reloaded profile keeps fgSmooth bound to 60->30 smart compat");
+            bridge->setFgSmooth(false);
+            check(!bridge->fgSmooth() && bridge->contentRate() == compat60To30,
+                  "disabling fgSmooth keeps 60->30 smart compat selected");
+            bridge->setFgSmooth(true);
+            bridge->setContentRate(fixed60To30);
+            check(!bridge->fgSmooth() && bridge->contentRate() == fixed60To30,
+                  "switching contentRate away from 60->30 smart compat auto-disables fgSmooth");
+            const auto saved = readPrefs(smoothProfile);
+            check(!saved.value(QStringLiteral("fgSmooth")).toBool() &&
+                  saved.value(QStringLiteral("contentRate")).toInt() == fixed60To30,
+                  "switching contentRate persists fgSmooth=false");
+            bridge->setFgSmooth(true);
+            check(bridge->fgSmooth() && bridge->contentRate() == compat60To30,
+                  "re-enabling fgSmooth switches back to 60->30 smart compat");
+            bridge->setContentRate(dedupOff);
+            check(!bridge->fgSmooth() && bridge->contentRate() == dedupOff,
+                  "disabling dedup auto-disables fgSmooth");
+            bridge->setFgSmooth(true);
+            check(bridge->applyScenarioPreset(QStringLiteral("console30")),
+                  "console30 scenario preset applies");
+            check(!bridge->fgSmooth() && bridge->contentRate() == fixed60To30,
+                  "scenario preset with non-compat contentRate auto-disables fgSmooth");
+        }
+        {
+            auto prefs = readPrefs(smoothProfile);
+            prefs.insert(QStringLiteral("fgSmooth"), true);
+            prefs.insert(QStringLiteral("contentRate"), fixed60To30);
+            QFile file(smoothProfile + "/qml-preferences.v1.json");
+            const auto bytes = QJsonDocument(prefs).toJson();
+            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) return 2;
+            file.close();
+            auto bridge = makeBridge(smoothProfile);
+            check(bridge->fgSmooth() && bridge->contentRate() == compat60To30,
+                  "startup reconciles persisted fgSmooth=true to 60->30 smart compat");
+            check(readPrefs(smoothProfile).value(QStringLiteral("contentRate")).toInt() == compat60To30,
+                  "startup reconciliation persists 60->30 smart compat");
+        }
+    }
     std::printf("SUMMARY: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
