@@ -11,7 +11,7 @@ runtime DLL stay the official ones.
 param(
     [Parameter(Mandatory)][string]$Build,      # CMake build directory holding veyra_qml_ui.exe
     [Parameter(Mandatory)][string]$Output,     # new directory for the ZIP and SHA256SUMS.txt
-    [Parameter(Mandatory)][string]$Donor,      # extracted official versions/<base> folder (base.json)
+    [Parameter(Mandatory)][string]$Donor,      # extracted official package root (app/ layout, base.json)
     [string]$Commit                            # expected HEAD of this checkout
 )
 $ErrorActionPreference = 'Stop'
@@ -26,7 +26,7 @@ if (!$project) { throw 'Project version not found.' }
 $version = $project.Matches[0].Groups[1].Value
 $baseInfo = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'base.json') -Raw | ConvertFrom-Json
 $Donor = (Resolve-Path -LiteralPath $Donor).Path
-if ((Get-Item -LiteralPath (Join-Path $Donor 'veyra_qml_ui.exe')).VersionInfo.ProductVersion -ne $baseInfo.version) {
+if ((Get-Item -LiteralPath (Join-Path $Donor 'app/veyra_qml_ui.exe')).VersionInfo.ProductVersion -ne $baseInfo.version) {
     throw "The donor folder is not official Veyra $($baseInfo.version)."
 }
 $build = (Resolve-Path -LiteralPath $Build).Path
@@ -36,7 +36,7 @@ $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPat
 if (Test-Path -LiteralPath $Output) { throw 'Output directory already exists.' }
 $stage = Join-Path $Output 'stage'
 $payload = Join-Path $stage 'payload'
-$versionRoot = Join-Path $payload "versions/$version"
+$versionRoot = Join-Path $payload 'app'
 $null = New-Item -ItemType Directory -Force -Path (Join-Path $versionRoot 'qml/Veyra'), (Join-Path $payload 'presets')
 foreach ($file in 'Install.cmd', 'Install-VeyraXbox.ps1', 'README.md', 'base.json') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $stage
@@ -46,10 +46,10 @@ Copy-Item -LiteralPath $player -Destination $versionRoot
 # The player loads its QML module from disk: ship every file that differs from the base,
 # or the patched player meets QML from another version (2.2.5 failed this way).
 $changedQml = @(Get-ChildItem -LiteralPath (Join-Path $root 'qml/Veyra') -File | Where-Object { $_.Extension -in '.qml', '.js' } | Where-Object {
-    $official = Join-Path $Donor "qml/Veyra/$($_.Name)"
+    $official = Join-Path $Donor "app/qml/Veyra/$($_.Name)"
     !(Test-Path -LiteralPath $official) -or (Get-FileHash -LiteralPath $official).Hash -ne (Get-FileHash -LiteralPath $_.FullName).Hash
 })
-$newQml = @($changedQml | Where-Object { !(Test-Path -LiteralPath (Join-Path $Donor "qml/Veyra/$($_.Name)")) })
+$newQml = @($changedQml | Where-Object { !(Test-Path -LiteralPath (Join-Path $Donor "app/qml/Veyra/$($_.Name)")) })
 if ($newQml) { throw "New QML files need a qmldir entry in the payload: $($newQml.Name -join ', ')" }
 foreach ($qml in $changedQml) { Copy-Item -LiteralPath $qml.FullName -Destination (Join-Path $versionRoot 'qml/Veyra') }
 Copy-Item -Path (Join-Path $root 'presets/*.vpreset') -Destination (Join-Path $payload 'presets')

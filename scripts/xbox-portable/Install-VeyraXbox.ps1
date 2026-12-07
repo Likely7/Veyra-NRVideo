@@ -60,8 +60,8 @@ function Get-VerifiedAsset([string]$Path, [string]$Url, [string]$Filename, [stri
 }
 
 # Only the player, QML/JS files of the player's own module and example presets may be written.
-$allowed = '^(versions/' + [regex]::Escape($version) + '/(veyra_qml_ui\.exe|qml/Veyra/[A-Za-z0-9_-]+\.(qml|js))|presets/[A-Za-z0-9 ._-]+\.vpreset)$'
-if (!$manifest.files -or !(@($manifest.files.path) -contains "versions/$version/veyra_qml_ui.exe")) { throw 'The payload has no player.' }
+$allowed = '^(app/(veyra_qml_ui\.exe|qml/Veyra/[A-Za-z0-9_-]+\.(qml|js))|presets/[A-Za-z0-9 ._-]+\.vpreset)$'
+if (!$manifest.files -or !(@($manifest.files.path) -contains 'app/veyra_qml_ui.exe')) { throw 'The payload has no player.' }
 foreach ($entry in $manifest.files) {
     if ($entry.path -notmatch $allowed) { throw "Unexpected payload path: $($entry.path)" }
     Assert-Hash (Join-Path $payload $entry.path) $entry.sha256
@@ -75,18 +75,33 @@ try {
     & $tar -xf $donor -C $stage
     if ($LASTEXITCODE -ne 0) { throw 'Upstream package extraction failed.' }
     $app = Join-Path $stage "Veyra-$base-NVIDIA-win64-portable"
-    $versionRoot = Join-Path $app "versions/$version"
-    $previousRoot = (Resolve-Path -LiteralPath (Join-Path $app "versions/$base")).Path
-    if ([IO.Path]::GetDirectoryName($previousRoot) -ne (Join-Path $app 'versions')) {
-        throw 'Unexpected upstream version path.'
+    # Layout v2 (official 2.2.4+): the player lives in app\ and the launcher runs it
+    # whenever app\package-manifest.json is present, so the patch goes into app\ itself.
+    $stableRoot = Join-Path $app 'app'
+    if (!(Test-Path -LiteralPath (Join-Path $stableRoot 'package-manifest.json'))) {
+        throw 'Unexpected upstream package layout (no app/package-manifest.json).'
     }
-    if ($versionRoot -ne $previousRoot) { Move-Item -LiteralPath $previousRoot -Destination $versionRoot }
     foreach ($entry in $manifest.files) {
         $target = Join-Path $app $entry.path
         $null = New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($target))
         Copy-Item -LiteralPath (Join-Path $payload $entry.path) -Destination $target -Force
         Assert-Hash $target $entry.sha256
     }
+    # Keep the package manifest truthful for the patched files: the launcher's cleanup
+    # requires the manifest version and the exact player size to match the copy on disk.
+    $manifestPath = Join-Path $stableRoot 'package-manifest.json'
+    $pkg = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $pkg.version = $version
+    $pkg.candidate = $version
+    foreach ($entry in $manifest.files) {
+        if ($entry.path -notlike 'app/*') { continue }
+        $rel = $entry.path.Substring(4)
+        $hit = @($pkg.files | Where-Object { $_.path -eq $rel })
+        if ($hit.Count -ne 1) { throw "Package manifest has no single entry for $rel." }
+        $hit[0].size = (Get-Item -LiteralPath (Join-Path $stableRoot $rel)).Length
+        $hit[0].sha256 = $entry.sha256.ToLowerInvariant()
+    }
+    $pkg | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $manifestPath -Encoding utf8
     [IO.File]::WriteAllText((Join-Path $app 'current-version.txt'), "$version`n`n", [Text.Encoding]::ASCII)
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'payload.json') -Destination (Join-Path $app 'LOCAL-BUILD.json')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination (Join-Path $app 'Xbox-NVIDIA-Guide.md')

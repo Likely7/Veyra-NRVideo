@@ -1,6 +1,6 @@
 # Veyra for Xbox Remote Play
 
-An Xbox-focused fork of Veyra for Windows 11 and NVIDIA GPUs. It adds a 1440p Remote Play option, keeps sessions alive past the four-hour token limit, fixes Xbox session teardown and controller forwarding, and retains Veyra’s NVIDIA frame generation and video enhancement. The current patch (2.2.7) is built on official Veyra 2.2.3.
+An Xbox-focused fork of Veyra for Windows 11 and NVIDIA GPUs. It adds a 1440p Remote Play option, keeps sessions alive past the four-hour token limit, fixes Xbox session teardown and controller forwarding, and retains Veyra’s NVIDIA frame generation and video enhancement. The current patch (2.2.8) is built on official Veyra 2.2.5.
 
 > [!WARNING]
 > **Download security alert.** `veyra-nrv[.]com` impersonates Veyra, and users report a trojanized launcher from that site. Download this patch only from this repository's [Releases](https://github.com/SenjuWoo/Veyra-NRVideo-Xbox/releases), and the official Veyra builds only from [Likely7/Veyra-NRVideo Releases](https://github.com/Likely7/Veyra-NRVideo/releases). Compare the file's SHA-256 with `SHA256SUMS.txt` from the same release before running anything. Setup verifies the official package against a pinned hash.
@@ -21,7 +21,7 @@ An Xbox-focused fork of Veyra for Windows 11 and NVIDIA GPUs. It adds a 1440p Re
 | **Example presets** | Six presets: a 60/90/120/240 fps ladder, a 240 fps HDR-input variant, and a 240 fps Ultra (denoise + DLSS + super resolution). |
 | **VRAM protection** | Optional fullscreen protection follows the current Windows GPU budget and keeps the stream active when returning to a window. |
 
-The official 2.2.3 package already ships the current NVIDIA DLSS Super Resolution runtime (310.9.16). At native 1440p on a 1440p display, you can leave Super Resolution off. Enable frame generation for smoother motion, or leave it off when you want the shortest processing path. The console determines the stream codec and bitrate. One live Series X test delivered H.264 at 2560×1440 and about 59.5 decoded fps. Individual games can render at a lower frame rate.
+The official 2.2.5 package already ships the current NVIDIA DLSS Super Resolution runtime (310.9.16). At native 1440p on a 1440p display, you can leave Super Resolution off. Enable frame generation for smoother motion, or leave it off when you want the shortest processing path. The console determines the stream codec and bitrate. One live Series X test delivered H.264 at 2560×1440 and about 59.5 decoded fps. Individual games can render at a lower frame rate.
 
 ## Get started
 
