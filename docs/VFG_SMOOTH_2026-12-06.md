@@ -45,13 +45,31 @@
 | 无损 4K60 50 ms 掉帧 + NR1440 · 虚拟 119.995 Hz (32s) | 新版 (`fgSmooth=0, GUARD=1`) | 39.998 fps | 0 | `{1:21, 2:1497, 3:69, 4:5}` | 0 | 49.43 + 5.84 = 55.26 ms | — |
 | 无损 4K60 50 ms 掉帧 + NR1440 · 虚拟 119.995 Hz (32s) | 新版 (`fgSmooth=1, GUARD=1`) | **59.998 fps** | **0** | **`{1:5, 2:1606, 3:8}`**（0 次 `dR=4`, `missed=0`） | **30/30** (`fallback2x=0`) | 62.50 + 4.39 = 66.89 ms (+11.6 ms) | — |
 
-### 2.3 实体 PS5 PCIe 采集卡冒烟（4K60 P010 SDR + NR 1440p + 原生 CUDA VFG 高 2×）
-在私有运行目录 `tests/claude-vfg-smooth-20261206/app` 上实测接入 `UHD Video 1`（3840×2160 @ 60.000 fps P010 SDR），验证基线、新版默认、`GUARD=0`、`PROBE_MS=1.50/1.97/2.30` 及 `fgSmooth=true` 均可稳定运行与退出（`exitCode=0`，`gpuReadyP95Ms=23.4–23.9 ms`，`slotWaits=0`，`presentationSkippedGenerated=0`，`fgSmooth=true` 启动时日志确认 `[vfg] multiplier=3` 与 `[fg-smooth]`）。
+### 2.3 实体 PS5 PCIe 采集卡 + 真实物理显示器亮屏复测（`hr=0x0, occ=0`）
+在主桌面（`WinSta0\Default`）对 MSI MAG 276QRM32（2560×1440）与实体 PS5 4K60 P010 SDR 采集（`UHD Video 1`，NR 1440p + 兼容 60→30 + 原生 CUDA VFG 高 2× + GPU 实时）完成全部 15 组实测，证据目录 `E:/项目/Veyra/reports/claude-vfg-smooth-20261206/lit-monitor/`（汇总 `gsync-summary.json`、`fixed-summary.json`）：
 
-## 3. 未实测边界及原因
+1. **真实物理 60 Hz 门禁（`fixed60-real-gate`，`mode=real-60hz`，45 s）**：**7/7 全过（PASS）** — `source=physical-dxgi`、`measuredRefreshHz=59.998 Hz`、`display_lock_frames=2706`、`trueDrops=0`、`multiRepeats=0`、`singleRepeats=2`、**`scanoutLow1Fps(10s p99)=59.998 fps`**、`lock missed=0`。
+2. **真实物理 G-SYNC（144 Hz，全程确认 `vrrLevel=4, requested=true, active=true`）**：
+   - **HAGS `CudaSliceGuard` 三点偏移扫频（`GUARD=0` + `PROBE_MS`，各 30 s）**：
+     - `1.50 ms`（`holds=1609`）：`displayed=1798, noDistinctObs=0, >30ms=0, max=19.924 ms, Cap→Obs P50=45.772 ms`
+     - `1.97 ms`（`holds=1944`）：`displayed=1797, noDistinctObs=1, >30ms=0, max=26.207 ms, Cap→Obs P50=46.074 ms`
+     - `2.30 ms`（`holds=2120`）：`displayed=1798, noDistinctObs=0, >30ms=0, max=27.015 ms, Cap→Obs P50=46.265 ms`
+     - 结论：`>=1.97 ms` 出现约 7–9 ms 尾部轻度抬升（`19.9 → 26.2–27.0 ms`），但不是每帧必现的 13.5 ms 跳变（与此前 10 分钟 0–3 次罕见竞态一致）。
+   - **G-SYNC 四方 60 s 对照**：
+     - `app-base`（`eccba614`）：除 `t=10.48 s` 鼠标触发全屏控制栏窗口内的 9 次间隔外其余 0 卡顿；`phaseP50=43.497 ms`，实测 `Cap→Obs P50/P95 = 45.740 / 46.996 ms`。
+     - 新版 `GUARD=0`：`displayed=3597, noDistinctObs=0, >30ms=0, max=19.629 ms`；`phaseP50=43.379 ms`，`Cap→Obs P50/P95 = 45.969 / 46.784 ms`。
+     - **新版默认（`GUARD=1, fgSmooth=false`）**：**`displayed=3597, noDistinctObs=0, >30ms=0, max=20.001 ms`**，`holds=202`；`phaseP50=43.460 ms`（`−0.037 ms`），**`Cap→Obs P50/P95 = 45.756 / 46.628 ms`（较基线 `+0.016 / −0.368 ms`，零延迟回退）**。
+     - 新版 `fgSmooth=true`：除 `t=56.33 s` 鼠标触发控制栏后 3 s 外前 56.3 s **0 卡顿**；`phaseP50=60.404 ms`、`Cap→Obs P50/P95 = 62.906 / 63.773 ms`（与界面说明的约 +16.7 ms 代价吻合）。
+3. **真实物理固定 120 Hz（`119.995 Hz`，关 G-SYNC，各 60 s）**：
+   - `app-base`：`dR={'2':3589, '3':7}`（0 `dR=1/4`），0 丢帧，10 s 1% Low `59.997 fps`，`observedOnePercentLow=54.681 fps`，`Cap→Shown P50/P95 = 48.895 / 52.645 ms`，`phaseP50=43.361 ms`，`[display-lock] repeat=12, tooLate=2, missed=3`。
+   - **新版默认（`fgSmooth=false`）**：**`dR={'2':3590, '3':6}`**（0 `dR=1/4`，0 乒乓振荡），0 丢帧，10 s 1% Low `59.997 fps`，`observedOnePercentLow=55.382 fps`（`+0.70 fps`），**`Cap→Shown P50/P95 = 49.052 / 52.911 ms`（较基线 `+0.157 / +0.266 ms`，远低于 +1.0 ms 上限）**，`phaseP50=43.278 ms`（`−0.083 ms`），**`[display-lock] repeat=6`（减半）、`tooLate=1`**。
+   - 新版 `fgSmooth=true`：`dR={'2':3589, '3':6}`，0 丢帧，10 s 1% Low `59.997 fps`，`Cap→Shown P50/P95 = 62.473 / 68.008 ms`，`phaseP50=60.372 ms`，`missed=1`。
+4. **真实物理固定 60 Hz（`59.998 Hz`，关 G-SYNC，各 45 s）**：
+   - `app-base`：`dR={'1':2695, '2':2}`，0 丢帧，10 s 1% Low `59.998 fps`，`sameFreqGate=PASS`，`Cap→Shown P50/P95 = 52.735 / 59.688 ms`，`phaseP50=43.235 ms`。
+   - **新版默认（`fgSmooth=false`）**：`dR={'1':2695, '2':2}`，0 丢帧，10 s 1% Low `59.998 fps`，`sameFreqGate=PASS`，**`Cap→Shown P50/P95 = 53.602 / 60.171 ms`（较基线 `+0.867 / +0.483 ms`，`phaseP50=43.253 ms` 仅差 `+0.018 ms`，满足 `<= 基线 +1.0 ms`）**。
+   - 新版 `fgSmooth=true`：`dR={'1':2695, '2':2}`，0 丢帧，10 s 1% Low `59.998 fps`，`sameFreqGate=PASS`，`Cap→Shown P50/P95 = 61.570 / 68.723 ms`，`phaseP50=60.299 ms`，**`[display-lock] behind=0, dropped=0, missed=0`**。
 
-1. **真实亮屏物理显示器的 G-SYNC 与固定 60/120 Hz 上屏对照**：本轮采集卡实测期间，物理显示器处于待机/关闭遮挡态（`GetForegroundWindow()==0`，每次 `Present()` 返回 `hr=0x087A0001 / DXGI_STATUS_OCCLUDED`，调用 `SetThreadExecutionState(ES_DISPLAY_REQUIRED)` 后仍未亮屏），导致驱动无法激活 G-SYNC（停在 `vrrLevel=3, active=false`），DXGI 帧统计退化为 ~45 Hz 合成态（连未改动的 `app-base` 同样如此）。因此以下实屏项需在**屏幕亮屏且 `Present()` 返回 `hr=0x0`** 后补跑复验（命令见 `reports/claude-vfg-smooth-20261206/HANDOFF.md`）：
-   - 亮屏 G-SYNC 下 `CudaSliceGuard` 的 `PROBE_MS=1.50/1.97/2.30` 抢占崖面校准及 Guard 开/关 60–180 s 实屏对照；
-   - 亮屏真实固定 60 Hz / 120 Hz 屏（需用户确认切刷新率）下 `app-base` vs `app`（默认 `fgSmooth=false`）端到端上屏延迟（确认 ≤ 基线 +1.0 ms）与拍频防振荡复验，以及 `fgSmooth=true` 真实 PS5 游戏掉帧段实屏对照；
-   - 如需驱动层确认 HAGS 队列抢占，需用户点击 UAC 录一段短 DxgKrnl ETW。
-2. **其他硬件边界**：未在 AMD/Intel 独显、HDR10 实卡、4× 补帧或 1080p/1440p 采集流上实测 `fgSmooth` 实卡长跑。
+## 3. 剩余未实测边界
+
+1. **PS5 动态游戏掉帧段实卡长跑**：本轮 15 组实卡录测期间 PS5 输出稳定 30 fps 画面（0 次游戏自身 50 ms 掉帧，故 `fgSmooth=true` 实卡组 `promoted3x=0`）；50 ms 掉帧的 3× 动态升档已在 RTX 5070 真实 GPU 无损 4K60 掉帧片上以虚拟 60/119.995 Hz 实测通过（`promoted3x=30/30, fallback2x=0`，1% Low 30→60 fps）。
+2. **驱动内核层 ETW 与其他硬件**：未录管理员 UAC DxgKrnl ETW 队列包，未在 AMD/Intel 独显、HDR10 实卡、4× 补帧或 1080p/1440p 采集流上实测长跑。
