@@ -97,7 +97,24 @@
   - `alignSubtitleToAudio()` 按音频首帧相对容器 `start_time` 的真实 PTS 对齐包络原点，并直接对原始未偏移 cue 相关性求解总偏移，多次点击幂等不漂移。
 - **验证**：`veyra_subtitle_text_tests --timeline` 13/13 PASS（`+5 s` 容器内封 SRT/ASS + `libass` 事件 + 外挂/纯字幕轨 10 s 保留 + `+5 s` 容器自动对齐 `offsetMs=980 ms, score=0.991` 幂等）；`veyra_subtitle_overlay_tests`、`veyra_audio_timeline_tests`（含 `--startup-seek`）、`veyra_record_multipass_pref_tests` 68/0、`ctest -R veyra_live_timing` 均通过；`veyra_qml_ui.exe` 实机播放 `+5 s` 偏移内封 SRT/ASS MKV 在 `+0.53 s` / `+4.03 s` 准时弹出字幕（修复前恒定滞后 `+5.0 s`）。
 
-## 5. 剩余未实测边界
+## 5. 游戏字幕防拖影（`SubtitleHold`）弹出/滚动优化（2026-12-07）
+
+针对用户上传的 GTA 6 实机多行堆叠字幕片段（1080p30，开启原生 NVIDIA VFG 高 2× + 字幕防拖影时仍出现字幕从底部闪上来、新旧行 50/50 叠字乱码与次帧下拉重影），排查确认四重叠加根因并完成全链路优化：
+
+- **字幕保护区高度与宽度扩展**（`include/veyra/pipeline/SubtitleHoldRule.h`）：`subtitleZoneFor()` 扩至宽 `70%`、高 `544/2160`（1080p 下 `1344×272+288+764`），完整覆盖 3–4 行堆叠字幕（`y=828..984`）与底部任务提示（`y=1010..1032`），同时避开右下角按键提示。
+- **首帧轮廓文本即时检测 + 次帧回溯提升**（`include/veyra/pipeline/SubtitleHold.h`、`src/pipeline/SubtitleHold.cpp`、`shaders/PushOverlay.hlsl`）：
+  - Stage 0/1 统计每 `16×16` 块的运动、暗描边高亮笔画（`isCrispOutlined`）、上帧字幕消失（`lostPrevSub`）及新出现笔画（`appearedOutlined`），汇总区域字幕切换标记 `zoneSubTransition`；Stage 3 新增 `inOutlinedTextRow()` 行级首帧接收（仅写当帧掩码、不写入 60 帧持久记忆，避免污染背景），消除 2 帧预热滞后导致的首帧漏罩。
+  - 新增 Stage 5（`promotePrev`）：当新出现字幕次帧站稳（`|curr-prev| <= 0.03`）且前一帧被漏罩时，在送入 VFG 前将其回溯补入 `maskBefore` 并刷新 `input_[1-parity]` 的擦除背景，彻底消除 `(B含字, C已擦)` 人造次帧下拉重影。
+  - Stage 4 输出两级掩码（`1.0` 笔画核心与闭孔、`0.5` 外圈填充裙边），`PushOverlayFill.hlsl` 阈值同步降至 `0.25`。
+- **过渡帧端点清晰切换 + 外圈羽化**（`shaders/PushOverlayCompose.hlsl`）：
+  - 通过局部 3×3 线性回归拟合残差（`maxFitErr <= 0.06`）与掩码一致性区分**稳态字幕**与**过渡字幕**（弹出、消失、上顶滚动、换字）。
+  - 稳态保留原半透明叠加回归，并对 `0.5` 外圈纯背景裙边羽化回干净生成帧 `G`；过渡态按 `useB = (t > 0.5)` 端点清晰切换（2× 时在 `t=0.5` 保持清晰 `A` 帧字幕、对仅 `B` 帧新增行输出纯 `G` 并在真帧 `B` 干脆弹出；3×/4× 时在 `t > 0.5` 切至清晰 `B`），杜绝 50/50 叠字与半透明残影。
+- **实机验证（RTX 5070，原生 NVIDIA VFG 高 2×/3×）**：
+  - 用户 GTA 6 片段逐帧实测（残影像素占比 / 与 A 帧 MAE）：`0–5 s` 1→2 行上顶 `48.1% / 45.9 → 0.6% / 2.8`、2→3 行上顶 `67.7% / 60.2 → 0.0% / 0.8`；`13–17 s` 字幕消失 `98.6% / 83.8 → 0.0% / 0.1`、空屏首次弹出 `97.0% / 86.0 → 0.0% / 1.8`（空屏段 0 背景伪影）；`19–24 s` 3 行密集滚动 `75.6% / 72.0 → 0.7% / 2.5`；`23–37 s` 4 行堆叠与任务提示全部清晰无裁切；3× VFG 单帧干脆切换无叠字。
+  - 耗时零回退：`13–17 s` 120 源帧管线耗时由 `3782.0 ms` 变为 `3715.7 ms`。
+  - 回归全过：D3D12 调试层开启下 `veyra_repair_fg_tests` 4 项（`exclusion-hud-scope-subtitle` off/fgonly/vfg/hdr-vfg）全部 `pass=1, debugErrors=0`；`ctest -R veyra_live_timing` 1/1 PASS。
+
+## 6. 剩余未实测边界
 
 1. **PS5 动态游戏掉帧段实卡长跑**：本轮 15 组实卡录测期间 PS5 输出稳定 30 fps 画面（0 次游戏自身 50 ms 掉帧，故 `fgSmooth=true` 实卡组 `promoted3x=0`）；50 ms 掉帧的 3× 动态升档已在 RTX 5070 真实 GPU 无损 4K60 掉帧片上以虚拟 60/119.995 Hz 实测通过（`promoted3x=30/30, fallback2x=0`，1% Low 30→60 fps）。
-2. **驱动内核层 ETW 与其他硬件**：未录管理员 UAC DxgKrnl ETW 队列包，未在 AMD/Intel 独显、HDR10 实卡、4× 补帧或 1080p/1440p 采集流上实测长跑。
+2. **驱动内核层 ETW 与其他硬件**：未录管理员 UAC DxgKrnl ETW 队列包，未在 AMD/Intel 独显、HDR10 实卡、4× 补帧或 1080p/1440p 采集流上实测长跑；新版 `SubtitleHold` 未在实机 4K 采集、无描边低对比半透明底框字幕或高亮度白底户外镜头上做长跑复测（合成 HDR10/PQ 3× 已通过 D3D12 调试层 GPU 测试）。

@@ -1,5 +1,9 @@
 # 当前工作日志
 
+## 2026-12-07 游戏字幕防拖影（`SubtitleHold`）弹出/滚动残影优化（`claude/vfg-smooth-20261206`，未合 main / 未打包）
+
+针对用户实机 GTA 6 多行堆叠字幕（1080p30，原生 VFG 高 2×）仍出现底部闪入、50/50 叠字乱码与次帧下拉重影完成排查与优化：① `SubtitleHoldRule.h` 扩展字幕保护区至宽 `70%` × 高 `544/2160`（1080p 下 `1344×272+288+764`），覆盖 4 行堆叠字幕与底部任务提示；② `SubtitleHold.h/.cpp` 与 `PushOverlay.hlsl` 升级每块统计（`moving/crisp/lostPrev/appeared`）与区域切换标记，Stage 3 增加暗描边行级首帧即时接收（不污染持久记忆）、Stage 4 输出两级掩码（`1.0` 核心 / `0.5` 外圈，同步更新 `PushOverlayFill.hlsl`）、新增 Stage 5（`promotePrev`）回溯补罩并刷新前一帧擦除输入，消除 2 帧预热滞后导致的次帧人造弹出重影；③ `PushOverlayCompose.hlsl` 通过 3×3 回归拟合残差区分稳态与过渡态，稳态保留半透明回归并羽化外圈，过渡态改按 `t > 0.5` 端点清晰切换（2× 保持清晰 A 帧、新增行在真帧 B 干脆弹出，3×/4× 单次干脆切换）。RTX 5070 实机 GTA 6 片段逐帧验证：1→2 行、2→3 行上顶、整行消失、空屏首次弹出、3 行密集滚动 5 组过渡残影占比由 `48.1%–98.6%` 降至 `0.0%–0.7%`（MAE `45.9–86.0 → 0.1–2.8`），4 行堆叠与 3× 补帧均清晰无拖影，120 帧管线耗时无回退（`3782 → 3716 ms`）；D3D12 调试层 `veyra_repair_fg_tests` 4 项（含 HDR10/PQ 3× VFG）全过 `debugErrors=0`、`ctest -R veyra_live_timing` 1/1 PASS。详见 [VFG_SMOOTH_2026-12-06.md](VFG_SMOOTH_2026-12-06.md)。
+
 ## 2026-12-07 内置字幕时间轴对齐与偏移方向修复（`claude/vfg-smooth-20261206`，未合 main / 未打包）
 
 排查并修复用户反馈的内置字幕时间轴错位问题：① `loadDemuxedSubtitleTracks`（`src/engine/Subtitles.cpp`）对含音/视频主轨的内封容器减去正向 `input->start_time`（覆盖 SRT/ASS/`libass` 事件/PGS 与 `BlockDuration`，独立外挂 `.sup/.idx/.mpl` 及无主媒体轨文件保持不减），补齐 `packet->dts` 回退及零时长/`UINT32_MAX` 防护；② `src/ui/bridge/Subtitles.cpp` 修正 `tickSubtitles` 查询公式为 `s.position - track.offsetMs / 1000.0`（修复“正值=字幕推后”与自动对齐方向反转），`alignSubtitleToAudio` 按首帧音频相对 PTS 对齐包络并基于原始 cue 幂等输出总偏移；③ `WasapiAudioSink.cpp` 与 `NetworkInput.h` 统一 `startTimeUs > 0` 门控消除负 `start_time` 音画字幕相位差。回归全过：`veyra_subtitle_text_tests --timeline` 13/13、`veyra_subtitle_overlay_tests`、`veyra_audio_timeline_tests`（含 `--startup-seek`）、`veyra_record_multipass_pref_tests` 68/0、`ctest -R veyra_live_timing`；`veyra_qml_ui.exe` 实机播放 `+5 s` 容器偏移内封 SRT/ASS MKV 均于 `+0.53 s`/`+4.03 s` 准时显示（修复前滞后 `+5.0 s`）。

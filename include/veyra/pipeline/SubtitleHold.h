@@ -49,8 +49,8 @@ private:
     ComPtr<ID3D12Resource> input_[2];                 // the frames frame generation gets (the picture's size)
     ComPtr<ID3D12Resource> state_;                    // the counts, four kinds a pixel
     ComPtr<ID3D12Resource> memory_[2];                // what is remembered, by the parity of the frame that wrote it
-    ComPtr<ID3D12Resource> accept_, mask_[2];         // accepted bars; the mask each frame was filled with
-    ComPtr<ID3D12Resource> blockMoves_, moving_;      // per block, and for the zone: does the picture move
+    ComPtr<ID3D12Resource> accept_, crisp_, mask_[2]; // accepted bars; crisp outlined strokes; 2-level mask (1 core, 0.5 skirt)
+    ComPtr<ID3D12Resource> blockMoves_, moving_;      // per-block (moving, crisp, lostPrev, appeared) and zone summary
     ComPtr<ID3D12Resource> zoneCopy_;                 // the zone of a generated frame as it was made
     bool writable_[kMaxGenerated]{};
     ID3D12Resource* real_[2]{};

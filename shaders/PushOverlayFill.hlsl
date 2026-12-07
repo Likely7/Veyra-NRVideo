@@ -18,7 +18,7 @@ bool inZone(int2 p) { return p.x >= 0 && p.y >= 0 && p.x < int(zoneSize) && p.y 
 void main(uint3 id : SV_DispatchThreadID) {
     if (id.x >= zoneSize || id.y >= zoneHeight) return;
     const int2 p = int2(id.xy);
-    if (!(maskTex[p].x > 0.5)) return;
+    if (!(maskTex[p].x > 0.25)) return;
     const int2 zone = int2(zoneX, zoneY);
     static const int2 dirs[8] = {int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1), int2(1, 1), int2(1, -1), int2(-1, 1), int2(-1, -1)};
     float weight = 0;
@@ -29,7 +29,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         [loop] for (int k = 1; k <= farthest; ++k) {
             const int2 q = p + dirs[n] * k;
             if (!inZone(q)) break;
-            if (maskTex[q].x > 0.5) continue;
+            if (maskTex[q].x > 0.25) continue;
             const float w = 1.0 / (float(k) * unit);
             sum += frameTex[q + zone].rgb * w; weight += w;
             break;
@@ -40,7 +40,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         [loop] for (int k=farthest+1;k<=min(kMaxReach,3*farthest) && !(weight>0);++k) {
             [unroll] for(int n=0;n<8;++n) {
                 int2 q=p+dirs[n]*k;
-                if(inZone(q)&&maskTex[q].x<=0.5){sum+=frameTex[q+zone].rgb;weight+=1;}
+                if(inZone(q)&&maskTex[q].x<=0.25){sum+=frameTex[q+zone].rgb;weight+=1;}
             }
         }
         if (!(weight>0)) return;
