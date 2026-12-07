@@ -84,6 +84,7 @@ $VcpkgPackages  = @('ffmpeg[core,avcodec,avformat,avfilter,swresample,swscale,da
 $TotalSteps     = 9
 
 $RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+. (Join-Path $PSScriptRoot 'Select-PreferredRuntimeDir.ps1')
 $OutDir   = Join-Path $RepoRoot 'out'
 $LogFile  = Join-Path $OutDir 'build-veyra-easy.log'
 $Stage    = Join-Path $OutDir 'Veyra-portable'
@@ -842,24 +843,21 @@ if ($OriginalVeyraDir) {
     if (Test-Path -LiteralPath $orig -PathType Leaf) { $orig = Split-Path -Parent $orig }
     if (-not (Test-Path -LiteralPath $orig -PathType Container)) { throw "OriginalVeyraDir '$OriginalVeyraDir' does not exist" }
     $orig = (Resolve-Path -LiteralPath $orig).Path
-    # Look in the folder, its parent (managed installs keep runtimes beside the version folder) and up to two levels down.
+    # Look in the folder, its parent, and up to two levels down. Managed installs
+    # keep a runtime_local beside versions\, and one runtime under each
+    # versions\<semver>-<hash>\ folder. When several runtime folders exist,
+    # use the highest semver (then newest LastWriteTime, then shortest path).
     $searchRoots = @($orig, (Split-Path -Parent $orig)) | Where-Object { $_ }
-    function Find-RuntimeDir([string]$Name) {
-        foreach ($r in $searchRoots) {
-            $direct = Join-Path $r $Name
-            if (Test-Path -LiteralPath $direct -PathType Container) { return $direct }
-        }
-        return Get-ChildItem -LiteralPath $orig -Directory -Recurse -Depth 2 -Filter $Name -ErrorAction SilentlyContinue |
-            Sort-Object { $_.FullName.Length } | Select-Object -First 1 -ExpandProperty FullName
-    }
     $copied = @()
-    $rt = Find-RuntimeDir 'runtime'
+    $rt = Find-OriginalRuntimeDir -Orig $orig -Name 'runtime' -SearchRoots $searchRoots
     if ($rt) {
+        $picked = Get-VeyraVersionFromPath $rt
+        if ($picked) { Say "  Using runtimes from Veyra $picked" }
         Say "  Copying proprietary runtimes from $rt ..."
         Copy-Item -LiteralPath $rt -Destination (Join-Path $Stage 'runtime') -Recurse -Force
         $copied += 'runtime\'
     }
-    $rtl = Find-RuntimeDir 'runtime_local'
+    $rtl = Find-OriginalRuntimeDir -Orig $orig -Name 'runtime_local' -SearchRoots $searchRoots
     if ($rtl) {
         Say "  Copying GPU files from $rtl (skipping the original's settings, profiles and logs) ..."
         $dstRoot = Join-Path $Stage 'runtime_local'
