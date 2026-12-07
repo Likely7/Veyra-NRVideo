@@ -490,8 +490,6 @@ private:
     ConsoleAimReadback aimReadback_;
     PresentCaptureFanout observedCaptures_{outputCaptures_,aimReadback_};
     PresentCaptureFanout captures_{recordingCaptures_,observedCaptures_};
-    // Declared before worker_: it outlives the engine thread's presenters.
-    OverlayStack displayOverlays_;
     DisplayStateService displayStates_;
     std::thread worker_;
     std::unique_ptr<PreviewGpuSession> prewarmed_; // engine dispatcher only

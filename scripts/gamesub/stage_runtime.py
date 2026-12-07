@@ -47,7 +47,7 @@ MODULES = {
     '_soundfile_data', 'soundfile.py', 'srt.py', 'srt_tools', 'typing_extensions.py',
     'webvtt', '_cffi_backend.cp312-win_amd64.pyd', 'licensing',
     'pyaudiowpatch', '_portaudiowpatch.cp312-win_amd64.pyd',
-    'numba', 'llvmlite',
+    'numba', 'llvmlite', 'llvmlite.libs',
 }
 
 
