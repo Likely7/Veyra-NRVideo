@@ -21,7 +21,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "veyra/engine/DoviElUpsample.h"
@@ -190,18 +193,15 @@ void testClipOrder() {
 // 把 .hlsl 整个读进来。路径由 CMake 的 VEYRA_YUV_SHADER 定义传入——构建系统
 // 知道源码树在哪，测试不该去猜相对路径。
 std::string readShaderSource() {
-    std::FILE* f = std::fopen(VEYRA_YUV_SHADER, "rb");
+    const std::filesystem::path path(
+        std::u8string_view(reinterpret_cast<const char8_t*>(VEYRA_YUV_SHADER)));
+    std::ifstream f(path, std::ios::binary);
     if (!f) {
         std::printf("FAIL 打不开着色器源文件 %s\n", VEYRA_YUV_SHADER);
         ++failures;
         return {};
     }
-    std::string text;
-    char buf[4096];
-    size_t n;
-    while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) text.append(buf, n);
-    std::fclose(f);
-    return text;
+    return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
 }
 
 // 取一段文本：从 begin 标记开始，到 end 标记之前。找不到返回空串。
