@@ -2,17 +2,24 @@
 
 > For Veyra's copyright notice and GNU GPL version 3 Section 7 additional SDK linking permissions, see [NOTICE.md](NOTICE.md) alongside [LICENSE](LICENSE).
 
-## Audio fingerprints for optional radio/podcast subtitles
+## Audio fingerprints and localization HUD for optional game/radio subtitles
 
+The optional GameSub subtitle/HUD integration builds upon the upstream open-source project
+[Veyra-LocalizationPlus](https://github.com/liusihang/Veyra-LocalizationPlus)
+(GNU GPL v3.0, authored by Richard Lew / `@liusihang`, with lyric-layout contributions by `@zeke-chin`),
+including its 4-channel localization database release
+[localizationplus-db-2026.12.7](https://github.com/liusihang/Veyra-LocalizationPlus/releases/tag/localizationplus-db-2026.12.7)
+(Radio/Podcasts, Music Lyrics, NPC Dialogue, and Unified Police Dispatch HUD) and
+[GTAVI-Radio-ZH](https://github.com/liusihang/GTAVI-Radio-ZH).
 The optional GameSub worker uses the landmark analyzer and STFT adapted from
-[Dan Ellis's audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362).
+[Dan Ellis's audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362) (MIT).
 The upstream notice is retained in
 [scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint](scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint).
+The optional RadioSub portable packages bundle embedded CPython 3.12.10, fixed Windows Python wheels,
+native C++ recognition DLLs (`gamesub_compat.dll`, `gs_stream_native.dll`), and the HUD fonts
+**Source Han Sans** (Adobe, SIL OFL 1.1) and **Roboto Condensed** (Google Fonts, SIL OFL 1.1)
+whose license texts are retained under `GameSub/ui/fonts/`.
 The source tree excludes user recordings, fingerprints and subtitle databases.
-The optional `--include-gtavi-db` release stage bundles the pinned
-[GTAVI-Radio-ZH](https://github.com/liusihang/GTAVI-Radio-ZH) Simplified/Traditional
-Chinese libraries with embedded CPython 3.12.10 and the fixed Windows Python wheels.
-The full GameSub stage also retains the separate HUD and multi-resource deployment options.
 
 ## Magpie author’s private Veyra patches (2026-11-22)
 
