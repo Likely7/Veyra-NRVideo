@@ -243,6 +243,9 @@ class QmlPlayerBridge : public QObject {
     // wake, stream profile, decode/sampling, view-only, login PIN, controller
     // forwarding and gyro calibration. `ps5` carries the form state.
     Q_PROPERTY(QVariantMap ps5 READ ps5 NOTIFY ps5Changed)
+    // Physical pad -> console buttons, shared by PS5, Xbox and Moonlight. Index
+    // matches SDL_GamepadButton. 0 means the physical button is not forwarded.
+    Q_PROPERTY(QVariantList gamepadButtonMap READ gamepadButtonMap NOTIFY gamepadButtonMapChanged)
     Q_PROPERTY(QVariantMap ps5LoginPrompt READ ps5LoginPrompt NOTIFY ps5LoginPromptChanged)
     Q_PROPERTY(bool ps5VideoActive READ ps5VideoActive NOTIFY mediaStateChanged)
     Q_PROPERTY(QVariantList ps5Profiles READ ps5Profiles NOTIFY ps5Changed)
@@ -252,6 +255,7 @@ class QmlPlayerBridge : public QObject {
     // enabled, background, state: off|starting|connected|pin|recovering|failed|
     // nopair, message, keepaliveFps (-1 = not yet), pad, gyro, touch}
     Q_PROPERTY(QVariantMap ps5Control READ ps5Control NOTIFY ps5ControlChanged)
+    Q_PROPERTY(QVariantMap ps5GyroAim READ ps5GyroAim NOTIFY ps5GyroAimChanged)
     // PC streaming (Moonlight / Sunshine): hosts, pairing, apps and stream settings live in
     // `moonlight` (null when the build has no Moonlight); capture state and the stats overlay here.
     Q_PROPERTY(QObject* moonlight READ moonlightModel CONSTANT)
@@ -978,6 +982,7 @@ public:
     QVariantList ps5Profiles() const;
     QObject* psnModel() const;
     QVariantMap ps5Control() const;
+    QVariantMap ps5GyroAim() const;
     QObject* moonlightModel() const;
     bool moonlightCaptured() const;
     QObject* ps5Input() const;
@@ -999,6 +1004,9 @@ public:
     uint64_t xboxInputTarget() const;
     Q_INVOKABLE void ps5Load();
     Q_INVOKABLE bool ps5Set(const QString& key, const QVariant& value);
+    QVariantList gamepadButtonMap() const;
+    Q_INVOKABLE bool setGamepadButton(int source, int target);
+    Q_INVOKABLE bool resetGamepadButtonMap();
     Q_INVOKABLE void ps5SelectProfile(const QString& id);
     Q_INVOKABLE void ps5Scan();
     Q_INVOKABLE void ps5Pair(const QString& pin);
@@ -1016,6 +1024,8 @@ public:
     Q_INVOKABLE void ps5Calibrate();
     // key: enabled | background (saved preferences ps5CaptureControl / ps5ControlBackground).
     Q_INVOKABLE void ps5ControlSet(const QString& key, const QVariant& value);
+    Q_INVOKABLE void ps5GyroAimSet(const QString& key, const QVariant& value);
+    Q_INVOKABLE void ps5L2AutoCalibrate();
     Q_INVOKABLE void ps5ControlRestart();
     QString remotePlayHost() const;
     void setRemotePlayHost(const QString& value);
@@ -1800,10 +1810,12 @@ signals:
     void playlistRequested();
     void nodeAnchorsChanged();
     void ps5Changed();
+    void gamepadButtonMapChanged();
     void psnChanged();
     void ps5PairSaved();
     void ps5LoginPromptChanged();
     void ps5ControlChanged();
+    void ps5GyroAimChanged();
     void xboxControlChanged();
     void moonlightUiChanged();
     void imageBatchChanged();
@@ -1929,6 +1941,8 @@ private:
     // Pushes a stored preference to whatever consumes it (subtitle overlay,
     // audio endpoint). Called after load and after every accepted change.
     void applyPreference(const QString& key);
+    void applySavedGamepadButtonMap();
+    bool commitGamepadButtonMap(const QVariantList& targets);
     // "自动" GPU priority: High in a window, Realtime in fullscreen (no-op for an explicit choice).
     void applyAutomaticGpuPriority();
     void scheduleEnhancementPrewarm();

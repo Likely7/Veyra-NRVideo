@@ -22,6 +22,9 @@
 #include "veyra/sink/CaptureAudioSession.h"
 #include "veyra/sink/HdmiBitstreamOutput.h"
 #include "veyra/remoteplay/SessionInbox.h"
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+#include "veyra/remoteplay/GyroToStick.h"
+#endif
 #ifdef VEYRA_ENABLE_MOONLIGHT
 #include "veyra/source/MoonlightSessionSource.h"
 #endif
@@ -308,6 +311,7 @@ public:
     remoteplay::ControllerFeedback remotePlayFeedback();
     void remotePlayController(const remoteplay::ControllerState&);
     bool remotePlayMappedController(uint64_t destination, std::weak_ptr<remoteplay::MappedController>);
+    void setRemotePlayGyroToStick(const remoteplay::GyroToStick::Config&, const remoteplay::AimCurve& = {});
     bool remotePlayInputActive() const;
     void setRemotePlayTouchpadPressOnly(bool enabled);
     void remotePlayMicrophoneMuted(bool muted);
@@ -441,6 +445,8 @@ private:
     std::shared_ptr<source::RemotePlaySessionSource> activeRemote_;
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     std::shared_ptr<source::RemotePlaySessionSource> controlRemote_; // mutex_; PS5 手柄控制
+    remoteplay::GyroToStick::Config gyroToStickConfig_{};
+    remoteplay::AimCurve gyroAimCurve_{};
     uint64_t activeRemoteSessionId_=0,controlRemoteRequestId_=0; // mutex_
     std::atomic<uint64_t> controlRequestId_{0};
     RemoteStreamEndStatus remotePlayEndStatusLocked() const; // mutex_ held

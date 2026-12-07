@@ -334,7 +334,7 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
             ?std::format(L"PlayStation 正在释放上一个串流会话，等待后自动重试（{}/3）…",recovery.episodeRetries())
             :desc.controlOnly?std::format(L"PlayStation 手柄控制中断，正在重新连接（{}/3）…",recovery.episodeRetries())
             :std::format(L"串流中断，正在重新连接（{}/3）…",recovery.episodeRetries())};
-        latest_.reset();pendingControllers_.clear();controller_={};mappedController_.reset();feedback_={};
+        latest_.reset();pendingControllers_.clear();controller_={};gyroToStick_.reset();mappedController_.reset();feedback_={};
         if (frameEvent_) ResetEvent(frameEvent_.get());
     }
     log::info("remoteplay-recovery",std::format("teardown begin attempt={} retry={} cancelled={}",recovery.reconnects(),retry,stop.stop_requested()));
@@ -457,10 +457,17 @@ void RemotePlaySessionSource::setTouchpadPressOnly(bool enabled) {
     mappedPressOnly_ = enabled;
 }
 
+void RemotePlaySessionSource::setGyroToStick(const remoteplay::GyroToStick::Config& cfg, const remoteplay::AimCurve& curve) {
+    std::lock_guard lock(mutex_);
+    gyroToStick_.setConfig(cfg);
+    gyroAimCurve_ = curve;
+}
+
 remoteplay::ControllerState RemotePlaySessionSource::takeControllerLocked(remoteplay::HostTime now){
     if(now-controllerStamp_>1000000){
         pendingControllers_.clear();
         controller_={};
+        gyroToStick_.reset();
     }
     // Remove only expired states so a fresh press and release still reach the
     // console in order, even when the decoder owner has stalled.
@@ -472,9 +479,13 @@ remoteplay::ControllerState RemotePlaySessionSource::takeControllerLocked(remote
     }
     if (const auto mapped = mappedController_.lock()) {
         auto pad = mapped->sample(now / 10, controller_);
+        controller_.motionSampleCount = 0;
         return mappedPressOnly_ ? remoteplay::touchpadPressOnly(pad) : pad;
     }
-    return controller_;
+    auto out = controller_;
+    controller_.motionSampleCount = 0;
+    gyroToStick_.apply(out, now / 10, gyroAimCurve_.valid() ? &gyroAimCurve_ : nullptr);
+    return out;
 }
 bool RemotePlaySessionSource::stopStreaming(bool standby){
     std::lock_guard lock(mutex_);
