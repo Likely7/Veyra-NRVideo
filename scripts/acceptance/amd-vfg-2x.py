@@ -28,12 +28,9 @@ WORK = {
 }
 
 
-def pair_flops(quality, short_edge, multiplier, optimized, *, cache_all_multipliers=False):
+def pair_flops(quality, short_edge, optimized):
     original, head, image_order, endpoint = WORK[quality, short_edge]
-    backbone = image_order if optimized else original
-    if optimized and (multiplier == 2 or cache_all_multipliers):
-        backbone -= endpoint
-    return backbone + head * (multiplier - 1)
+    return (image_order - endpoint if optimized else original) + head
 
 
 def heldout_quality(path, multiplier, reference_hashes=None):
@@ -93,17 +90,19 @@ def heldout_quality(path, multiplier, reference_hashes=None):
 
 
 def measure(args, folder, quality, short_edge, multiplier, optimized, *, reference=None, reference_hashes=None):
-    graph = args.mode == 'graph'
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(('VEYRA_TEST_AMD_', 'VEYRA_BENCH_AMD_', 'VEYRA_AMD_VFG_'))}
+           if not k.startswith(('VEYRA_TEST_', 'VEYRA_BENCH_', 'VEYRA_AMD_VFG_'))}
     env.update(VEYRA_BENCH_AMD_INIT_LOG=str(folder / 'initialization.log'))
     for key, dest in [('TMP', 'tmp'), ('TEMP', 'tmp'), ('APPDATA', 'roaming'), ('LOCALAPPDATA', 'local'), ('VEYRA_LOCAL_DATA_DIR', 'profile')]:
         directory = folder.parent / dest
         directory.mkdir(exist_ok=True)
         env[key] = str(directory)
-    count, warm = (160, 20) if graph else (80, 4)
+    count, warm = 160, 20
     heldout = args.mode == 'quality'
-    command = [str(args.exe)] + ([] if args.mode == 'resident' else ['--' + args.mode])
+    if heldout and optimized and quality == 1:
+        # Match the two source textures that the playback graph owns.
+        env['VEYRA_BENCH_AMD_GRAPH_SLOTS'] = '1'
+    command = [str(args.exe), '--' + args.mode]
     command += [str(args.runtime), str(args.input), *map(str, (quality, short_edge, multiplier))]
     if not heldout:
         command.extend(map(str, (count, warm)))
@@ -118,45 +117,45 @@ def measure(args, folder, quality, short_edge, multiplier, optimized, *, referen
     if ('RX 9070 XT fixed-shape preset initialized' in init) != optimized:
         raise ValueError('Unexpected preset or fallback')
     if heldout:
+        if optimized and quality == 1 and 'using graph-owned input history' not in init:
+            raise ValueError('Expected shared graph input history for Medium 2x')
         return dict(quality=quality, short_edge=short_edge, multiplier=multiplier, optimized=optimized,
                     mode=args.mode, **heldout_quality(log_path, multiplier, reference_hashes))
-    start = warm if graph else 11
+    start = warm
     rows = [list(map(float, line.split())) for line in
             (folder / 'pairs.txt').read_text().splitlines()[1:]]
     if len(rows) != count - start:
         raise ValueError('Incomplete pair log')
     for i, row in enumerate(rows, start):
-        if len(row) != (8 if graph else 3) or row[0] != i or row[1] != multiplier - 1 or not (0 < row[2] < math.inf):
+        if len(row) != 8 or row[0] != i or row[1] != multiplier - 1 or not (0 < row[2] < math.inf):
             raise ValueError(f'Invalid generated count or GPU timestamp at frame {i}')
-        if graph and (row[7] <= 0 or abs(1000 * (row[6] - row[5]) / row[7] - row[2]) > .000011):
+        if (row[7] <= 0 or abs(1000 * (row[6] - row[5]) / row[7] - row[2]) > .000011):
             raise ValueError(f'GPU ticks disagree with duration at frame {i}')
     times = sorted(row[2] for row in rows)
     median = statistics.median(times)
-    work = pair_flops(quality, short_edge, multiplier, optimized, cache_all_multipliers=False)
+    work = pair_flops(quality, short_edge, optimized)
     result = dict(quality=quality, short_edge=short_edge, multiplier=multiplier, optimized=optimized,
                   mode=args.mode, pairs=len(rows), generated=int(sum(row[1] for row in rows)), model_flops=work,
                   p50_ms=median, p95_ms=times[math.ceil(.95 * len(times)) - 1], mfu_percent=work / (median * 1.95e9))
     result.update(aggregate_mfu_percent=work * len(times) / (sum(times) * 1.95e9),
                   pairs_over_20_percent=sum(work > ms * 39e9 for ms in times))
-    if graph:
-        gaps = [b[4] - a[4] for a, b in zip(rows, rows[1:])]
-        source_gaps = [b[3] - a[3] for a, b in zip(rows, rows[1:])]
-        if any(not math.isfinite(x) or x <= 0 for x in gaps + source_gaps):
-            raise ValueError('Source or delivery timestamps are out of order')
-        errors = sorted(abs(gap - pts) for gap, pts in zip(gaps, source_gaps))
-        host_log = (folder / 'stderr.txt').read_text(encoding='utf-8', errors='replace')
-        timer = re.search(r'^replay_timer=(\w+)$', host_log, re.M)
-        result.update(delivery_timer=timer.group(1) if timer else 'unreported', delivery_intervals=len(gaps),
-                      arrival_gap_p50_ms=statistics.median(gaps), arrival_gap_p95_ms=sorted(gaps)[math.ceil(.95 * len(gaps)) - 1],
-                      arrival_error_p95_ms=errors[math.ceil(.95 * len(errors)) - 1],
-                      arrival_error_over_5ms=sum(x > 5 for x in errors))
-        for col, field in [(3, 'source_fps'), (4, 'delivered_fps')]:
-            elapsed = rows[-1][col] - rows[0][col]
-            result[field] = (len(rows) - 1) * 1000 / elapsed
-        if not 29.9 <= result['source_fps'] <= 30.1:
-            raise ValueError('The MFU comparison expects a 30 fps recording')
+    gaps = [b[4] - a[4] for a, b in zip(rows, rows[1:])]
+    source_gaps = [b[3] - a[3] for a, b in zip(rows, rows[1:])]
+    if any(not math.isfinite(x) or x <= 0 for x in gaps + source_gaps):
+        raise ValueError('Source or delivery timestamps are out of order')
+    errors = sorted(abs(gap - pts) for gap, pts in zip(gaps, source_gaps))
+    host_log = (folder / 'stderr.txt').read_text(encoding='utf-8', errors='replace')
+    timer = re.search(r'^replay_timer=(\w+)$', host_log, re.M)
+    result.update(delivery_timer=timer.group(1) if timer else 'unreported', delivery_intervals=len(gaps),
+                  arrival_gap_p50_ms=statistics.median(gaps), arrival_gap_p95_ms=sorted(gaps)[math.ceil(.95 * len(gaps)) - 1],
+                  arrival_error_p95_ms=errors[math.ceil(.95 * len(errors)) - 1],
+                  arrival_error_over_5ms=sum(x > 5 for x in errors))
+    for col, field in [(3, 'source_fps'), (4, 'delivered_fps')]:
+        elapsed = rows[-1][col] - rows[0][col]
+        result[field] = (len(rows) - 1) * 1000 / elapsed
+    if not 29.9 <= result['source_fps'] <= 30.1:
+        raise ValueError('The MFU comparison expects a 30 fps recording')
     return result
-
 
 
 def main():
@@ -192,6 +191,8 @@ def main():
                 folder.mkdir()
                 r = measure(options, folder, quality, edge, 2, optimized,
                             reference=reference, reference_hashes=hashes)
+                if optimized and r['against_baseline']['single_output_for_varying_baseline']:
+                    raise ValueError(f'Candidate produced a constant image in {folder}')
                 hashes = r['generated_sha256']
                 record['candidate' if optimized else 'baseline'] = r
         rows.append(record)
