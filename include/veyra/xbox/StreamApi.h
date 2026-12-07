@@ -78,11 +78,6 @@ public:
         tokenRefresh_ = std::move(refresh);
     }
 
-    // The streaming token lasts about four hours and a session can run longer. When a request
-    // is answered with HTTP 401, `renew` receives the rejected token and returns a new one; the
-    // request is then repeated once. Set it before other threads use this object.
-    using TokenRenewal = std::function<std::string(const std::string& rejectedToken)>;
-    void setTokenRenewal(TokenRenewal renew) { renew_ = std::move(renew); }
     std::string token() const;
 
 private:
