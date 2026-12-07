@@ -33,7 +33,7 @@ BASE_REVISION = 1
 LICENSE_FILES = {'LICENSE-audfprint'}
 HEX = re.compile(r'[0-9a-f]{64}\Z')
 SAFE_NAME = re.compile(r'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\Z')
-HOSTS = frozenset(('2.2.2', '2.2.4'))
+HOSTS = frozenset(('2.2.2', '2.2.4', '2.2.5'))
 DEVICES = {'con','prn','aux','nul',*(f'{prefix}{n}' for prefix in ('com','lpt') for n in range(10))}
 RECOVERABLE = (OSError, ValueError, BadZipFile, URLError, RuntimeError)
 
@@ -158,12 +158,16 @@ def read_offer(raw, target):
     offer = json.loads(payload)
     if offer.get('schema') != 1 or offer.get('product') != 'Veyra-GameSub' or not version(offer.get('sequence')):
         raise ValueError('Unexpected update channel')
-    plugin = offer['plugins'][target]
-    rev = version(plugin.get('revision'))
-    if (not rev or plugin.get('abi') != 1 or plugin.get('asset') != f'GameSub-plugin-{target}-{rev}.zip'
-            or not HEX.fullmatch(plugin['sha256'])
-            or type(plugin['bytes']) is not int or not 0 < plugin['bytes'] <= MAX_ZIP):
+    plugins = offer.get('plugins')
+    if not isinstance(plugins, dict):
         raise ValueError('Incompatible GameSub plugin update')
+    plugin = plugins.get(target)
+    if plugin is not None:
+        rev = version(plugin.get('revision'))
+        if (not rev or plugin.get('abi') != 1 or plugin.get('asset') != f'GameSub-plugin-{target}-{rev}.zip'
+                or not HEX.fullmatch(plugin['sha256'])
+                or type(plugin['bytes']) is not int or not 0 < plugin['bytes'] <= MAX_ZIP):
+            raise ValueError('Incompatible GameSub plugin update')
     return offer
 
 def local_revisions(root):
@@ -208,11 +212,11 @@ def check(root, cache):
         raise ValueError('No valid update manifest')
     _, raw, offer = max(offers, key=lambda o: o[0])
     write_json(cache / 'offer.json', json.loads(raw))
-    p = offer['plugins'][target]
+    p = offer.get('plugins', {}).get(target)
     pending = path_in(cache, 'pending.json').is_file()
     data = database_notice(root, offer.get('database'))
     return {'status': 'ok', 'installed': installed(root), 'pending': pending,
-            'plugin': p['revision'] if p['revision'] > installed(root) and not pending else 0,
+            'plugin': p['revision'] if p and p['revision'] > installed(root) and not pending else 0,
             'database': data}
 
 def allowed(path):
