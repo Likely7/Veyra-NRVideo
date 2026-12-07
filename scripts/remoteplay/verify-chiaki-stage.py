@@ -20,6 +20,7 @@ PATCHES = (
     "0010-chiaki-psn-notification-lifecycle.patch",
     "0011-chiaki-psn-websocket-deadline.patch",
     "0012-chiaki-standby-send-result.patch",
+    "0013-chiaki-display-sink-null-guard.patch",
 )
 
 

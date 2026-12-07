@@ -1012,6 +1012,11 @@ Window {
                 root.toggleGameSub()
             if (chord === veyra.shortcuts.fullscreenStats && root.fullscreen && dialogs.dialog === "" && !screenCrop.editing)
                 veyra.setPreference("fullscreenFrameStats", !veyra.preferences.fullscreenFrameStats)
+            // Enhancement hotkeys reach here only when rebound to a chord the capture
+            // forwards (F7-F10); the Ctrl+Alt defaults go to the console instead.
+            if (root.ps5InputLocked && root.playbackShortcutInputAllowed && !root.fullLocked)
+                for (const id of root.enhanceHotkeyIds)
+                    if (chord === veyra.shortcuts[id]) root.runEnhanceHotkey(id)
         }
     }
 
@@ -1161,6 +1166,25 @@ Window {
         && !root.capturingShortcut
     readonly property bool playlistActionEnabled: root.playbackShortcutInputAllowed
         && !root.fullLocked && !root.ps5InputLocked && !veyra.moonlightCaptured
+    // Enhancement hotkeys (preset, frame generation, SR, NR, compare). While the
+    // keyboard is handed to a PS5 / Xbox / PC stream the keys belong to the
+    // stream, so only a chord the capture forwards (F7-F10) reaches the handler
+    // above. Typing in a text field of any Veyra window keeps its keys
+    // (AltGr letters such as ś/ń/ć are Ctrl+Alt chords).
+    readonly property var enhanceHotkeyIds: ["presetNext", "presetPrev", "fgMultiplierCycle", "fgToggle", "srToggle", "nrToggle", "compareToggle"]
+    readonly property bool enhanceHotkeysAllowed: root.playbackShortcutInputAllowed && !root.fullLocked
+        && !root.keyInText && !veyra.textInputFocused && !root.ps5InputLocked && !veyra.moonlightCaptured
+    function runEnhanceHotkey(id) {
+        switch (id) {
+        case "presetNext": veyra.cyclePreset(1); break
+        case "presetPrev": veyra.cyclePreset(-1); break
+        case "fgMultiplierCycle": veyra.cycleFgMultiplier(); break
+        case "fgToggle": veyra.toggleFgHotkey(); break
+        case "srToggle": veyra.toggleSrHotkey(); break
+        case "nrToggle": veyra.toggleNrHotkey(); break
+        case "compareToggle": veyra.toggleCompare(); break
+        }
+    }
     function toggleGameSub() {
         veyra.gameSubEnabled = !veyra.gameSubEnabled
         toast.show(qsTr("Radio/podcast subtitles") + " · " + (veyra.gameSubEnabled ? qsTr("On") : qsTr("Off")), false)
@@ -1257,6 +1281,14 @@ Window {
     Shortcut { sequence: "Shift+X"; enabled: !root.capturingShortcut; onActivated: veyra.nudgeSubtitle(1000) }
     Shortcut { sequence: veyra.shortcuts.subtitleCyclePrimary || ""; enabled: !root.capturingShortcut; onActivated: veyra.cycleSubtitle(false) }
     Shortcut { sequence: veyra.shortcuts.subtitleCycleSecondary || ""; enabled: !root.capturingShortcut; onActivated: veyra.cycleSubtitle(true) }
+    // Enhancement hotkeys: one press, one change (each rebuilds the enhancement graph).
+    Shortcut { objectName: "hotkey-presetNext"; sequence: veyra.shortcuts.presetNext || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: root.runEnhanceHotkey("presetNext") }
+    Shortcut { objectName: "hotkey-presetPrev"; sequence: veyra.shortcuts.presetPrev || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: root.runEnhanceHotkey("presetPrev") }
+    Shortcut { objectName: "hotkey-fgMultiplierCycle"; sequence: veyra.shortcuts.fgMultiplierCycle || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: root.runEnhanceHotkey("fgMultiplierCycle") }
+    Shortcut { objectName: "hotkey-fgToggle"; sequence: veyra.shortcuts.fgToggle || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: root.runEnhanceHotkey("fgToggle") }
+    Shortcut { objectName: "hotkey-srToggle"; sequence: veyra.shortcuts.srToggle || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: root.runEnhanceHotkey("srToggle") }
+    Shortcut { objectName: "hotkey-nrToggle"; sequence: veyra.shortcuts.nrToggle || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: root.runEnhanceHotkey("nrToggle") }
+    Shortcut { objectName: "hotkey-compareToggle"; sequence: veyra.shortcuts.compareToggle || ""; autoRepeat: false; enabled: root.enhanceHotkeysAllowed; onActivated: root.runEnhanceHotkey("compareToggle") }
 
     // Toasts: a refused edit, a finished export, a failed open.
     UpdateBanner {

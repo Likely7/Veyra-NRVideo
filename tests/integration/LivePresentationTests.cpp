@@ -328,17 +328,19 @@ __declspec(noinline) static int runContentCadenceReplay(engine::EngineController
     bool capacityRecovered=true;
     if(capacityFault){
         std::ifstream log(output/"engine.log");
-        bool held=false,rearmed=false;
+        bool held=false,rearmed=false,drainedAfterMiss=false;
         for(std::string line;std::getline(log,line);){
             held|=line.find("[pacing-test] holding DXGI capacity")!=std::string::npos;
+            drainedAfterMiss|=held&&!rearmed&&line.find("discarding queued frames")!=std::string::npos;
             rearmed|=held&&line.find("[pacing] recovered live DXGI capacity")!=std::string::npos;
         }
         maxRealPresentGap=std::max(maxRealPresentGap,begin+std::chrono::seconds(sampleSeconds)-lastRealPresent);
         const auto& counters=end->metrics.flow.counters;
         const auto cancelled=counters.cancelledBeforePresent-start->metrics.flow.counters.cancelledBeforePresent;
-        capacityRecovered=rearmed&&maxRealPresentGap<1s&&(!fg||(cancelled>0&&counters.generatedPresented>generatedAtLongestGap));
-        std::cout<<(capacityRecovered?"PASS ":"FAIL ")<<"real presents continue after a missing DXGI notification"
-                 <<" injected="<<held<<" rearmed="<<rearmed<<" maxGapMs="<<std::chrono::duration<double,std::milli>(maxRealPresentGap).count()
+        capacityRecovered=rearmed&&!drainedAfterMiss&&maxRealPresentGap<150ms&&(!fg||counters.generatedPresented>generatedAtLongestGap);
+        std::cout<<(capacityRecovered?"PASS ":"FAIL ")<<"real presents recover early after a missing DXGI notification"
+                 <<" injected="<<held<<" rearmed="<<rearmed<<" drainedAfterMiss="<<drainedAfterMiss
+                 <<" maxGapMs="<<std::chrono::duration<double,std::milli>(maxRealPresentGap).count()
                  <<" cancelled="<<cancelled<<std::endl;
     }
     return started&&ran&&drained&&capacityRecovered?0:1;

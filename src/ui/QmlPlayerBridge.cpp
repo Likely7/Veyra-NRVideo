@@ -183,6 +183,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     applyPreference(QStringLiteral("fullscreenFrameStats"));
     connect(&impl_->exportQueue,&QmlExportQueueModel::changed,this,&QmlPlayerBridge::exportChanged);
     if (qApp) qApp->installEventFilter(this);
+    if (qGuiApp) connect(qGuiApp, &QGuiApplication::focusObjectChanged, this, &QmlPlayerBridge::textInputFocusChanged);
     impl_->displayEventFilter.changed = &impl_->displayChanged;
     if (qApp) qApp->installNativeEventFilter(&impl_->displayEventFilter);
     // Before anything opens: the renderer reads the output choice at start().
@@ -345,6 +346,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("vfgAutoRegulate")).toBool();
             if (s.vfgAutoRegulate != on) { s.vfgAutoRegulate = on; changed = true; }
         }
+        if (p.contains(QStringLiteral("fgSmooth"))) {
+            const bool on = p.value(QStringLiteral("fgSmooth")).toBool();
+            if (s.fgSmooth != on) { s.fgSmooth = on; changed = true; }
+        }
         if (primaryGpuVendor() == 0x1002u) {
             if (!s.vfgPerfOptimized) { s.vfgPerfOptimized = true; changed = true; }
         } else if (p.contains(QStringLiteral("vfgPerfOptimized"))) {
@@ -409,6 +414,17 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                     if(!impl_->savePrefs())veyra::log::warn("ui-prefs","duplicate-removal mode migration not saved");
                 }
             }
+        }
+        if (s.fgSmooth && s.content != engine::ContentRate::Capture60To30) {
+            if (defaultFlowApplied) {
+                s.fgSmooth = false;
+                impl_->prefs[QStringLiteral("fgSmooth")] = false;
+            } else {
+                s.content = engine::ContentRate::Capture60To30;
+                impl_->prefs[QStringLiteral("contentRate")] = int(s.content);
+            }
+            if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "fgSmooth content cadence binding not saved");
+            changed = true;
         }
         auto restoreHold = [&](const char* key, float& target) {
             if (!p.contains(QLatin1String(key))) return;

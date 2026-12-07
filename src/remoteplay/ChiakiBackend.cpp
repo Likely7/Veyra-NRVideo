@@ -22,6 +22,7 @@
 #include <chiaki/log.h>
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <cstring>
 #include <limits>
 #include <mutex>
@@ -39,6 +40,14 @@ void wipe(void* ptr,std::size_t n) noexcept {
 }
 BackendResult result(ChiakiErrorCode code,const char* operation) {
     return {code==CHIAKI_ERR_SUCCESS,static_cast<int>(code),operation};
+}
+std::optional<int> parseExactHttpStatus(std::string_view text,std::string_view prefix) noexcept {
+    if(!text.starts_with(prefix))return {};
+    text.remove_prefix(prefix.size());
+    int code=0;
+    const auto [end,ec]=std::from_chars(text.data(),text.data()+text.size(),code);
+    if(ec!=std::errc{}||end!=text.data()+text.size()||code<100||code>599)return {};
+    return code;
 }
 }
 SecretString::SecretString(SecretString&& other) noexcept { bytes_.swap(other.bytes_); }
@@ -107,6 +116,10 @@ struct ChiakiBackend::Impl {
     bool standbyRequested=false; // Owner thread only; one control command per session.
     std::atomic<int> standbyResult=-1;
     std::atomic<uint32_t> applicationReason=0;
+    std::atomic<int> requestStage=static_cast<int>(SessionRequestStage::None);
+    std::atomic<int> httpStatusCode=0;
+    std::atomic<bool> displayBlocked=false;
+    std::atomic<uint64_t> displayBlockedEvents=0;
     std::array<ControllerState::Touch,2> lastLoggedTouches{};
     bool lastLoggedTouchClick=false;
     std::array<uint8_t,11> lastLoggedLeftTrigger{},lastLoggedRightTrigger{};
@@ -137,6 +150,12 @@ struct ChiakiBackend::Impl {
             if(text=="VEYRA_STANDBY_SENT")self.standbyResult.store(CHIAKI_ERR_SUCCESS);
             else if(text=="VEYRA_STANDBY_FAILED")self.standbyResult.store(CHIAKI_ERR_NETWORK);
             else if(text=="Ctrl received Login message: success")self.token.loginPinAccepted();
+            else if(text=="Sending session request"){
+                self.requestStage.store(static_cast<int>(SessionRequestStage::None));
+                self.httpStatusCode.store(0);
+            }else if(text=="Session request successful"){
+                self.requestStage.store(static_cast<int>(SessionRequestStage::None));
+            }
         }
         if(self.psnDiagnostics&&message){
             if(const auto event=parsePsnDiagnostic(message)){
@@ -158,9 +177,36 @@ struct ChiakiBackend::Impl {
         // Raw upstream log strings/hexdumps may contain keys. Do not forward them.
         if(level==CHIAKI_LOG_ERROR){
             ++self.errors;
-            unsigned reason=0;
-            if(message&&std::sscanf(message,"Reported Application Reason: %x",&reason)==1)
-                self.applicationReason=reason;
+            if(message){
+                const std::string_view text=message;
+                unsigned reason=0;
+                if(std::sscanf(message,"Reported Application Reason: %x",&reason)==1){
+                    self.applicationReason=reason;
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::HttpStatusRejected));
+                }else if(text=="Session request connect failed eventually."||
+                    text=="Session request connect failed: Timeout"||
+                    text=="Session request connect failed: Host is down"||
+                    text=="Session request connect failed: No route to host"||
+                    text=="Session request connect failed: Network error"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::ConnectTimeout));
+                }else if(text=="Failed to send session request"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::SendFailed));
+                }else if(text=="Failed to receive session request response"||
+                    text=="Didn't receive http session message response"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::RecvFailed));
+                }else if(text=="Failed to parse session request response"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::HttpParseFailed));
+                }else if(text=="Nonce invalid"){
+                    self.requestStage.store(static_cast<int>(SessionRequestStage::NonceInvalid));
+                }else{
+                    auto httpCode=parseExactHttpStatus(text,"Ctrl http response was not successful. HTTP code was ");
+                    if(!httpCode)httpCode=parseExactHttpStatus(text,"Regist received HTTP code ");
+                    if(httpCode){
+                        self.httpStatusCode.store(*httpCode);
+                        self.requestStage.store(static_cast<int>(SessionRequestStage::HttpStatusRejected));
+                    }
+                }
+            }
         }
         if(level==CHIAKI_LOG_WARNING)++self.warnings;
         // Classify in memory; no upstream strings or hexdumps leave this callback.
@@ -252,6 +298,14 @@ struct ChiakiBackend::Impl {
             if(pcm.size()+size/2>600)pcm.clear();
             const auto at=pcm.size();pcm.resize(at+size/2);std::memcpy(pcm.data()+at,data,size);
         }catch(...){++self.errors;}
+    }
+    static void displayCallback(void* user,bool cantDisplay) noexcept {
+        if(!user)return;
+        auto& self=*static_cast<Impl*>(user);
+        if(!self.active.load())return;
+        self.displayBlocked.store(cantDisplay);
+        if(cantDisplay)++self.displayBlockedEvents;
+        try{log::info("remoteplay",std::format("event=display-blocked blocked={}",cantDisplay));}catch(...){}
     }
     static bool videoCallback(std::uint8_t* data,std::size_t size,
         const ChiakiVeyraVideoSampleInfo* info,void* user) noexcept {
@@ -399,6 +453,10 @@ BackendResult ChiakiBackend::start(const NativeConnectRequest& request,SessionIn
     }
     ChiakiAudioSink hapticSink{};hapticSink.user=&s;hapticSink.frame_cb=Impl::hapticsCallback;
     chiaki_session_set_haptics_sink(&s.session,&hapticSink);
+    ChiakiCtrlDisplaySink displaySink{};
+    displaySink.user=&s;
+    displaySink.cantdisplay_cb=Impl::displayCallback;
+    chiaki_session_ctrl_set_display_sink(&s.session,&displaySink);
     chiaki_session_set_event_cb(&s.session,Impl::eventCallback,&s);
     chiaki_session_set_veyra_video_sample_cb(&s.session,Impl::videoCallback,&s);
     s.active=true;
@@ -551,6 +609,10 @@ NativeSnapshot ChiakiBackend::snapshot()const{
     auto& s=*p_;
     NativeSnapshot out{s.started.load(),s.connected.load(),s.warnings.load(),s.errors.load(),s.videoCallbacks.load(),s.audioCallbacks.load(),s.quitReason.load(),s.apiError.load()};
     out.applicationReason=s.applicationReason;
+    out.requestStage=static_cast<SessionRequestStage>(s.requestStage.load());
+    out.httpStatusCode=s.httpStatusCode.load();
+    out.displayBlocked=s.displayBlocked.load();
+    out.displayBlockedEvents=s.displayBlockedEvents.load();
     using Advice=NativeSnapshot::SessionAdvice;
     switch(out.applicationReason){
     case CHIAKI_RP_APPLICATION_REASON_INVALID_PSN_ID:out.sessionAdvice=Advice::Account;break;
@@ -558,7 +620,12 @@ NativeSnapshot ChiakiBackend::snapshot()const{
     case CHIAKI_RP_APPLICATION_REASON_IN_USE:out.sessionAdvice=Advice::InUse;break;
     case CHIAKI_RP_APPLICATION_REASON_RP_VERSION:out.sessionAdvice=Advice::Version;break;
     default:
-        if(out.lastQuitReason==CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN)out.sessionAdvice=Advice::Rejected;
+        if(out.lastQuitReason==CHIAKI_QUIT_REASON_SESSION_REQUEST_UNKNOWN){
+            const bool networkStage=out.requestStage==SessionRequestStage::ConnectTimeout||
+                out.requestStage==SessionRequestStage::SendFailed||
+                out.requestStage==SessionRequestStage::RecvFailed;
+            out.sessionAdvice=(out.applicationReason==0&&networkStage)?Advice::NetworkTimeout:Advice::Rejected;
+        }
         break;
     }
     out.callbackRejected=s.callbackRejected;out.transportErrors=s.transportErrors;out.assemblyErrors=s.assemblyErrors;

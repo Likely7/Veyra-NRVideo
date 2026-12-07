@@ -346,6 +346,12 @@ struct QmlPlayerBridge::Impl {
     double exportTrimEndSeconds = 0.0;
     std::wstring exportPresetName;
     std::wstring lastAppliedPresetName;
+    // Enhancement hotkeys: a preset or multiplier the engine refused is stepped
+    // past on the next press instead of being retried forever.
+    std::wstring hotkeyFailedPreset, hotkeyFailedAnchor;
+    uint32_t hotkeyFailedMultiplier = 0, hotkeyFailedFrom = 0;
+    QString hotkeyFailedBackend;  // a refused multiplier is only stepped past on the same backend
+    int hotkeyFailedStep = 0;
     QString lastSourceMemoryKind;
     bool restoringSourcePreset = false;
     QString initialPageOverride;
@@ -717,6 +723,7 @@ struct QmlPlayerBridge::Impl {
     // when no presentation map was saved.
     bool rtx4060TiFreshProfile = false;
     int compareMode = 0;
+    int lastCompareMode = 1;  // the compare hotkey turns this view back on
     bool compareBase = false;
     double compareSplit = 0.5;
     int aspectMode = 0, aspectApplied = 0;

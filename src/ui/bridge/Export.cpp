@@ -373,8 +373,8 @@ QString QmlPlayerBridge::diagnosticsReport() const {
         QString line = tr("Display FPS: %1 (1% low %2 · dropped %3 · repeated %4)")
                            .arg(*s.scanoutFps, 0, 'f', 2)
                            .arg(s.scanoutLow1Fps ? QString::number(*s.scanoutLow1Fps, 'f', 2) : QStringLiteral("—"))
-                           .arg(qulonglong(s.scanoutDrops))
-                           .arg(qulonglong(s.scanoutRepeats));
+                           .arg(s.scanoutSlotCountsKnown ? QString::number(qulonglong(s.scanoutDrops)) : QStringLiteral("—"))
+                           .arg(s.scanoutSlotCountsKnown ? QString::number(qulonglong(s.scanoutRepeats)) : QStringLiteral("—"));
         if (s.displayLockActive) line += QStringLiteral(" [DisplayLock]");
         lines << line;
     } else {

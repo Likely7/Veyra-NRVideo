@@ -193,8 +193,8 @@ class QmlPlayerBridge : public QObject {
     // What the running source's transfer resolved to (vui / fallback / iptv-hlg /
     // manual), shown in the colour panel.
     Q_PROPERTY(QString fileColorSource READ fileColorSource NOTIFY snapshotChanged)
-    // "HLG auto-detect". Off by default; read at open.
-    Q_PROPERTY(bool iptvHlgCompatibility READ iptvHlgCompatibility WRITE setIptvHlgCompatibility NOTIFY captureChanged)
+    // "HLG auto-detect". 0 = off, 1 = on, 2 = on with 8-bit compatibility. Read at open.
+    Q_PROPERTY(int iptvHlgMode READ iptvHlgMode WRITE setIptvHlgMode NOTIFY captureChanged)
     Q_PROPERTY(double captureRequestedFps READ captureRequestedFps WRITE setCaptureRequestedFps NOTIFY captureChanged)
     Q_PROPERTY(int captureAudioIngress READ captureAudioIngress WRITE setCaptureAudioIngress NOTIFY settingsChanged)
     Q_PROPERTY(int captureBufferMode READ captureBufferMode WRITE setCaptureBufferMode NOTIFY settingsChanged)
@@ -269,6 +269,7 @@ class QmlPlayerBridge : public QObject {
     // validated key by key in setPreference(); anything unknown is refused.
     Q_PROPERTY(QVariantMap preferences READ preferences NOTIFY preferencesChanged)
     Q_PROPERTY(bool launchAtLogin READ launchAtLogin NOTIFY launchAtLoginChanged)
+    Q_PROPERTY(QString gpuPriorityMode READ gpuPriorityMode NOTIFY preferencesChanged)
     Q_PROPERTY(QString gpuPriorityStatus READ gpuPriorityStatus NOTIFY preferencesChanged)
     Q_PROPERTY(bool enhancementPrewarmAvailable READ enhancementPrewarmAvailable CONSTANT)
     // The interface language in use after "auto" is resolved;
@@ -305,6 +306,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString dataDirectory READ dataDirectory CONSTANT)
     // Rebindable shortcuts: action -> key sequence text (defaults merged in).
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY preferencesChanged)
+    // A text field in any Veyra window has keyboard focus: hotkeys stand aside.
+    Q_PROPERTY(bool textInputFocused READ textInputFocused NOTIFY textInputFocusChanged)
     // The interface scale chosen for the next start (0 = follow Windows).
     Q_PROPERTY(int uiScaleActive READ uiScaleActive CONSTANT)
     Q_PROPERTY(bool obsGameCaptureActive READ obsGameCaptureActive CONSTANT)
@@ -575,6 +578,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool dlssgLite READ dlssgLite WRITE setDlssgLite NOTIFY settingsChanged)
     // VFG automatic regulation: EnhancementSettings::vfgAutoRegulate.
     Q_PROPERTY(bool vfgAutoRegulate READ vfgAutoRegulate WRITE setVfgAutoRegulate NOTIFY settingsChanged)
+    // FG smooth: EnhancementSettings::fgSmooth.
+    Q_PROPERTY(bool fgSmooth READ fgSmooth WRITE setFgSmooth NOTIFY settingsChanged)
     // Adaptive magnification/frame rhythm repair/HUD auto-lock (ported from PushFPS): EnhancementSettings::
     // fgAdaptive, pacingRepair and hudLock, global controls kept in shell preferences.
     Q_PROPERTY(bool fgAdaptive READ fgAdaptive WRITE setFgAdaptive NOTIFY settingsChanged)
@@ -714,6 +719,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString captureSessionSummary READ captureSessionSummary NOTIFY mediaStateChanged)
     Q_PROPERTY(QString colorStatus READ colorStatus NOTIFY mediaStateChanged)
     Q_PROPERTY(QString videoHdrStatus READ videoHdrStatus NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool hdrOutputActive READ hdrOutputActive NOTIFY mediaStateChanged)
 
     // --- export ------------------------------------------------------------
     // Backed by the real ExportJobManager: state, progress and encoded counts come
@@ -925,8 +931,8 @@ public:
     int captureColorRange() const;
     // Resolved colour source of the running source, and the "HLG auto-detect" switch.
     QString fileColorSource() const;
-    bool iptvHlgCompatibility() const;
-    void setIptvHlgCompatibility(bool on);
+    int iptvHlgMode() const;
+    void setIptvHlgMode(int mode);
     void setCaptureColorRange(int value);
     double captureRequestedFps() const;
     void setCaptureRequestedFps(double value);
@@ -1037,6 +1043,7 @@ public:
     QVariantMap preferences() const;
     bool launchAtLogin() const;
     Q_INVOKABLE void setLaunchAtLogin(bool enabled);
+    QString gpuPriorityMode() const;
     QString gpuPriorityStatus() const;
     bool enhancementPrewarmAvailable() const;
     QString uiLanguage() const;
@@ -1409,6 +1416,8 @@ public:
     void setDlssgLite(bool value);
     bool vfgAutoRegulate() const;
     void setVfgAutoRegulate(bool value);
+    bool fgSmooth() const;
+    void setFgSmooth(bool value);
     bool fgAdaptive() const;
     void setFgAdaptive(bool value);
     bool pacingRepair() const;
@@ -1580,6 +1589,7 @@ public:
     QString captureSessionSummary() const;
     QString colorStatus() const;
     QString videoHdrStatus() const;
+    bool hdrOutputActive() const;
 
     bool exportRunning() const;
     bool exportPaused() const;
@@ -1779,6 +1789,15 @@ public:
     // Presets. A preset carries selected parts, so there is one preset concept,
     // not several.
     Q_INVOKABLE bool applyPresetIndex(int index);
+    // Enhancement hotkeys. Each goes through the existing setter and its
+    // validation, and confirms the result with a notice.
+    Q_INVOKABLE bool cyclePreset(int step);      // +1 next, -1 previous, same edit mode, wraps
+    Q_INVOKABLE bool cycleFgMultiplier();        // next of fgMultiplierChoices(), wraps
+    Q_INVOKABLE bool toggleFgHotkey();
+    Q_INVOKABLE bool toggleSrHotkey();
+    Q_INVOKABLE bool toggleNrHotkey();           // every NR layer, like the NR master switch
+    Q_INVOKABLE bool toggleCompare();            // off <-> the last compare view (only original by default)
+    bool textInputFocused() const;
     Q_INVOKABLE bool selectExportPreset(int index);
     Q_INVOKABLE bool savePresetAs(const QString& name, int contentsMask, bool nodeMode);
     Q_INVOKABLE bool deletePreset(int index);
@@ -1877,6 +1896,7 @@ signals:
     // User-facing notices the UI shows as a transient message: a rejected
     // chain edit, an export that finished, a failed open.
     void notice(const QString& text, bool isError);
+    void textInputFocusChanged();
     void warningNotice(const QString& text);
     // A presentation-hooking overlay appeared in a run whose interface draws on the GPU
     // ("rtss": its OSD is kept out of this process; "nvidia": NVIDIA's in-game overlay and
@@ -1970,6 +1990,7 @@ private:
     void tickXbox();
     void tickPlaylist();
     void queryCapture(int kind, std::wstring device, bool startupFullscreen = false);
+    QString fgRateNotice(int multiplier) const;
     // Opens a device/stream URI (capture, screen) the way openPath opens a file.
     void openSourceUri(const std::wstring& uri, const std::wstring& label, bool screenFill = false,
                        bool startupFullscreen = false);
@@ -1977,6 +1998,7 @@ private:
     friend struct CaptureQueryBridgeTest;
     friend struct Ps5FormBridgeTest;
     friend struct RifeAvailabilityBridgeTest;
+    friend struct EnhancementHotkeyBridgeTest;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;

@@ -348,7 +348,7 @@ void profileTests() {
     check(dedup.size() == 4, "a candidate already on port 3074 does not duplicate the 3074 pairs");
 
     // Control-only request builder (used by XboxModel::controlRequest): must inherit
-    // STUN/Teredo/TURN network resilience, P720 tier, and configured transportEngine (default V2).
+    // STUN/Teredo/TURN network resilience, P720 tier, and configured transportEngine (default V1).
     {
         const auto v2 = makeControlConnectDesc(
             nullptr, "F4001234", "LivingRoom",
@@ -368,7 +368,7 @@ void profileTests() {
               "controlRequest builder honors explicit V1 transportEngine and omits empty TURN");
 
         const auto fallback = makeControlConnectDesc(nullptr, "F2", {}, {0, {}, {}, {}});
-        check(fallback.transportEngine == 2, "controlRequest builder defaults unknown transportEngine to V2");
+        check(fallback.transportEngine == 1, "controlRequest builder defaults unknown transportEngine to V1");
     }
 
     // Actionable user-facing diagnostics for common provisioning & ICE/WebRTC failures.

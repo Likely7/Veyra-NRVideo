@@ -3,11 +3,13 @@
 #include "veyra/diagnostics/FrameTrace.h"
 #include "veyra/base/CpuThreadPolicy.h"
 #include "veyra/diagnostics/DiagnosticTrace.h"
+#include "veyra/diagnostics/PresentCallTrace.h"
 #include <windows.h>
 #include <atomic>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <share.h>
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
@@ -427,6 +429,11 @@ bool privateFrameTraceActive() noexcept {
     if(current&&current->active())return true;
     return streamUsed.load(std::memory_order_relaxed)&&stream().active();
 }
+bool detailedTimingTraceActive() noexcept {
+    static const bool enabled=GetEnvironmentVariableW(L"VEYRA_TEST_TRACE_FRAME_TIMING",nullptr,0)>0;
+    return enabled&&privateFrameTraceActive();
+}
+
 void recordPrivateFrame(const FrameTraceEvent& event) noexcept {
     if(auto* current=recording())current->add(event);
     if(streamUsed.load(std::memory_order_relaxed))stream().add(event);
@@ -446,6 +453,49 @@ DiagnosticTraceStatus diagnosticTraceStatus() noexcept {
     return stream().status();
 }
 int64_t traceHostNow() noexcept {return tick100ns(Clock::now());}
+
+namespace {
+struct PresentTraceFile {
+    FILE* file=nullptr;
+    unsigned observations=0;
+    PresentTraceFile(){
+        wchar_t path[1024]{};
+        const auto n=GetEnvironmentVariableW(L"VEYRA_TEST_PRESENT_CALL_TRACE",path,DWORD(std::size(path)));
+        if(!n||n>=std::size(path))return;
+        file=_wfsopen(path,L"wb",_SH_DENYNO);
+        if(file)std::fputs("begin,call,end,tid,source,batch,generated,presented,stage,stageEnd\n",file);
+    }
+    ~PresentTraceFile(){if(file)std::fclose(file);}
+};
+PresentTraceFile& presentTraceFile(){static PresentTraceFile value;return value;}
+}
+
+thread_local PresentCallTrace* PresentCallTrace::active_=nullptr;
+PresentCallTrace::PresentCallTrace(int64_t begin,uint64_t source,uint64_t batch,bool generated) noexcept
+    : begin_(begin),source_(source),batch_(batch),generated_(generated){
+    if(!presentTraceFile().file)return;
+    previous_=active_;active_=this;armed_=true;
+}
+PresentCallTrace::~PresentCallTrace(){if(armed_)active_=previous_;}
+void PresentCallTrace::mark(const char* name) noexcept {
+    if(active_&&active_->count_<active_->points_.size())active_->points_[active_->count_++]={name,traceHostNow()};
+}
+void PresentCallTrace::finish(int64_t call,int64_t end,bool presented) noexcept {
+    if(!armed_)return;
+    active_=previous_;armed_=false;
+    auto& trace=presentTraceFile();
+    if(++trace.observations>3 && (!presented || end-begin_<60000))return;
+    const auto tid=GetCurrentThreadId();
+    for(unsigned i=0;i<count_;++i){
+        const auto& point=points_[i];
+        std::fprintf(trace.file,"%lld,%lld,%lld,%lu,%llu,%llu,%u,%u,%s,%lld\n",
+                     static_cast<long long>(begin_),static_cast<long long>(call),static_cast<long long>(end),tid,
+                     static_cast<unsigned long long>(source_),static_cast<unsigned long long>(batch_),
+                     unsigned(generated_),unsigned(presented),point.name,static_cast<long long>(point.end));
+    }
+    std::fflush(trace.file);
+}
+
 void recordDiagnosticMark(uint32_t number) noexcept {
     FrameTraceEvent event;
     event.kind=TraceKind::Mark;event.detail=number;event.count=1;

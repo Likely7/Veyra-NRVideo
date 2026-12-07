@@ -20140,6 +20140,916 @@
    "zh": "重置计数",
    "src": "qml/LiveDiagnosticsPanel.qml",
    "en": "Reset counters"
+  },
+  {
+   "zh": "%1：无法加载，%2",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "%1: failed to load, %2"
+  },
+  {
+   "zh": "%1：缺少%2",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "%1: missing %2"
+  },
+  {
+   "zh": "%1：缺少%2（%3）",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "%1: missing %2 (%3)"
+  },
+  {
+   "zh": "GPU 送显队列等待失败，已停止。详见日志",
+   "src": "src/engine/EngineController.cpp",
+   "en": "GPU present queue wait failed; playback stopped. See the log for details"
+  },
+  {
+   "zh": "GameSub 更新尚未恢复，请重启 Veyra",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "A GameSub update has not finished recovering; please restart Veyra"
+  },
+  {
+   "zh": "HDR 高光保护",
+   "src": "qml/NrLayerEditor.qml",
+   "en": "HDR Highlight Protection"
+  },
+  {
+   "zh": "HLG 自动识别",
+   "src": "qml/ProDisplayPanel.qml",
+   "en": "HLG Auto-Detect"
+  },
+  {
+   "zh": "L2 体感自动校准完成 · 零偏已扣 · 防手抖 %1",
+   "src": "src/ui/QmlPlayerBridge_p.h",
+   "en": "L2 gyro auto-calibration complete · bias zeroed · anti-jitter %1"
+  },
+  {
+   "zh": "L2 瞄准或 R2 开火",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Hold L2 to aim or R2 to fire"
+  },
+  {
+   "zh": "L2 自动校准",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "L2 Auto-Calibrate"
+  },
+  {
+   "zh": "NR 开关",
+   "src": "qml/SettingsPage.qml",
+   "en": "Toggle NR"
+  },
+  {
+   "zh": "PS5 处于待机模式，正在唤醒…",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "en": "PS5 is in Rest Mode. Waking it up…"
+  },
+  {
+   "zh": "。默认使用「实时」。自动模式在窗口使用「高」，全屏确认直出后可切到「实时」。",
+   "src": "qml/SettingsPage.qml",
+   "en": ". Realtime is the default. Auto uses High in windowed mode and can switch to Realtime in fullscreen once direct presentation is confirmed."
+  },
+  {
+   "zh": "上",
+   "src": "qml/SettingsPage.qml",
+   "en": "Top"
+  },
+  {
+   "zh": "上一个预设",
+   "src": "qml/SettingsPage.qml",
+   "en": "Previous Preset"
+  },
+  {
+   "zh": "上方键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Top button"
+  },
+  {
+   "zh": "下",
+   "src": "qml/SettingsPage.qml",
+   "en": "Bottom"
+  },
+  {
+   "zh": "下一个预设",
+   "src": "qml/SettingsPage.qml",
+   "en": "Next Preset"
+  },
+  {
+   "zh": "下方键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Bottom button"
+  },
+  {
+   "zh": "下载后将在下次打开 Veyra 时生效。播放器和字幕数据库保持不变。",
+   "src": "qml/DialogHost.qml",
+   "en": "Applies the next time you open Veyra after downloading. The player and subtitle databases remain unchanged."
+  },
+  {
+   "zh": "下载更新",
+   "src": "qml/DialogHost.qml",
+   "en": "Download update"
+  },
+  {
+   "zh": "不转发",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Don't forward"
+  },
+  {
+   "zh": "与 Veyra 主程序分开更新",
+   "src": "qml/SettingsPage.qml",
+   "en": "Updated separately from the main Veyra app"
+  },
+  {
+   "zh": "仅按住 L2 瞄准",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Hold L2 only"
+  },
+  {
+   "zh": "低误报",
+   "src": "qml/Main.qml",
+   "en": "Low false positives"
+  },
+  {
+   "zh": "低误报：声音较弱时更谨慎地显示字幕，确认对话后仍可补出简短回应。",
+   "src": "qml/NpcSubtitleModeRow.qml",
+   "en": "Low false positives: more cautious about showing subtitles for quiet speech, while still filling in brief replies once a conversation is confirmed."
+  },
+  {
+   "zh": "切换补帧倍率",
+   "src": "qml/SettingsPage.qml",
+   "en": "Cycle Frame Gen Multiplier"
+  },
+  {
+   "zh": "切换路人字幕匹配模式",
+   "src": "qml/SettingsPage.qml",
+   "en": "Switch ambient NPC subtitle matching mode"
+  },
+  {
+   "zh": "十字键 上",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "D-pad up"
+  },
+  {
+   "zh": "十字键 下",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "D-pad down"
+  },
+  {
+   "zh": "十字键 右",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "D-pad right"
+  },
+  {
+   "zh": "十字键 左",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "D-pad left"
+  },
+  {
+   "zh": "单独调整滚动歌词的文字大小，不影响电台播客、路人或警用电台字幕。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Adjust the text size of scrolling lyrics independently without affecting radio/podcast, NPC, or police radio subtitles."
+  },
+  {
+   "zh": "参考音频目录",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "reference audio folder"
+  },
+  {
+   "zh": "反转垂直轴",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Invert Y-axis"
+  },
+  {
+   "zh": "取消额外键的触摸板映射",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Unmap the extra button from the touchpad"
+  },
+  {
+   "zh": "可修改下载地址及备用顺序",
+   "src": "qml/SettingsPage.qml",
+   "en": "Edit download URLs and fallback priority"
+  },
+  {
+   "zh": "右下角",
+   "src": "qml/SettingsPage.qml",
+   "en": "Bottom right"
+  },
+  {
+   "zh": "右下角布局将无线电字幕放在情报面板上方。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Bottom-right layout places radio subtitles above the intelligence panel."
+  },
+  {
+   "zh": "右拨片 1",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Right paddle 1"
+  },
+  {
+   "zh": "右拨片 2",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Right paddle 2"
+  },
+  {
+   "zh": "右摇杆按下",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Right stick click"
+  },
+  {
+   "zh": "右方键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Right button"
+  },
+  {
+   "zh": "右肩键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Right shoulder"
+  },
+  {
+   "zh": "右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键或 Ctrl+左键平移 · 无中键可开平移后左键拖动，或按 Alt 加方向键 · 滚轮缩放",
+   "src": "qml/NodePage.qml",
+   "en": "Right-click empty canvas to add · Drag onto a wire to insert · Drag away or release with Alt to disconnect · Drag/click ports to wire · Middle-drag or Ctrl+left-drag to pan · Or enable Pan mode / use Alt+Arrow keys · Wheel to zoom"
+  },
+  {
+   "zh": "向导键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Guide"
+  },
+  {
+   "zh": "启用方式",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Activation Mode"
+  },
+  {
+   "zh": "启用游戏字幕增强",
+   "src": "qml/SettingsPage.qml",
+   "en": "Enable Game Subtitle Enhancement"
+  },
+  {
+   "zh": "响应曲线反演",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Response Curve Inversion"
+  },
+  {
+   "zh": "增强 HUD 无法合成，已停止录制。关闭「录制时包含 GameSub HUD」可继续录制原画面。",
+   "src": "src/engine/LiveRecorder.cpp",
+   "en": "Could not composite the enhanced HUD; recording stopped. Turn off \"Include GameSub HUD in recordings\" to record the original picture."
+  },
+  {
+   "zh": "增强显示包加载失败，请检查 GameSub/ui/Hud.qml",
+   "src": "qml/VideoHudHost.qml",
+   "en": "Failed to load the HUD display package; check GameSub/ui/Hud.qml"
+  },
+  {
+   "zh": "增强显示包接口不兼容，请安装支持 HUD 接口 %1 的版本",
+   "src": "qml/VideoHudHost.qml",
+   "en": "HUD display package API is incompatible; install a version supporting HUD API %1"
+  },
+  {
+   "zh": "处理中…",
+   "src": "qml/SettingsPage.qml",
+   "en": "Processing…"
+  },
+  {
+   "zh": "字幕加载完毕，监听中",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Subtitles loaded, listening"
+  },
+  {
+   "zh": "字幕后端接口不兼容，请安装支持音频接口 %1 的版本",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Subtitle backend API is incompatible; install a version supporting audio API %1"
+  },
+  {
+   "zh": "字幕库",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "subtitle library"
+  },
+  {
+   "zh": "字幕数据库有更新",
+   "src": "qml/SettingsPage.qml",
+   "en": "Subtitle database update available"
+  },
+  {
+   "zh": "字幕时间微调",
+   "src": "qml/SettingsPage.qml",
+   "en": "Subtitle timing offset"
+  },
+  {
+   "zh": "字幕未能加载",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Subtitles failed to load"
+  },
+  {
+   "zh": "字幕语言",
+   "src": "qml/SettingsPage.qml",
+   "en": "Subtitle language"
+  },
+  {
+   "zh": "字幕资源",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Subtitle resources"
+  },
+  {
+   "zh": "字幕资源加载超时",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Loading subtitle resources timed out"
+  },
+  {
+   "zh": "字幕资源清单（resources.json）",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Subtitle resource manifest (resources.json)"
+  },
+  {
+   "zh": "字幕：%1",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Subtitles: %1"
+  },
+  {
+   "zh": "实时监听游戏音频，为原本缺少字幕的电台播客、音乐歌词、街头路人对话和警用电台补充字幕与战术 HUD。4 类字幕可独立开关并分别调整样式。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Listens to game audio in real time to add subtitles and a tactical HUD for unsubtitled radio/podcasts, music lyrics, street NPC chatter, and police radio. All 4 categories can be toggled and styled independently."
+  },
+  {
+   "zh": "对白字幕位置",
+   "src": "qml/SettingsPage.qml",
+   "en": "Dialogue subtitle position"
+  },
+  {
+   "zh": "对白字幕大小",
+   "src": "qml/SettingsPage.qml",
+   "en": "Dialogue subtitle size"
+  },
+  {
+   "zh": "对话目录",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "dialogue folder"
+  },
+  {
+   "zh": "将增强字幕、歌词和 HUD 写入手动录制的 MP4，下次录制时生效",
+   "src": "qml/SettingsPage.qml",
+   "en": "Burn enhanced subtitles, lyrics, and HUD into manual MP4 recordings; takes effect on the next recording"
+  },
+  {
+   "zh": "左上角",
+   "src": "qml/SettingsPage.qml",
+   "en": "Top left"
+  },
+  {
+   "zh": "左拨片 1",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Left paddle 1"
+  },
+  {
+   "zh": "左拨片 2",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Left paddle 2"
+  },
+  {
+   "zh": "左摇杆按下",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Left stick click"
+  },
+  {
+   "zh": "左方键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Left button"
+  },
+  {
+   "zh": "左肩键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Left shoulder"
+  },
+  {
+   "zh": "已加载的字幕正在监听，以下资源未就绪",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Loaded subtitles are listening; the following resources are not ready"
+  },
+  {
+   "zh": "已取消连接。",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "en": "Connection canceled."
+  },
+  {
+   "zh": "已开始陀螺仪静止校准，请将手柄平放桌面 1 秒保持不动。",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "en": "Gyro still calibration started. Place the controller flat on a desk for 1 second without moving."
+  },
+  {
+   "zh": "已松开 L2，自动校准已取消。",
+   "src": "src/ui/QmlPlayerBridge_p.h",
+   "en": "L2 released; auto-calibration canceled."
+  },
+  {
+   "zh": "已生效：%1（游戏字幕显示保护）",
+   "src": "src/ui/bridge/Preferences.cpp",
+   "en": "Active: %1 (game subtitle display protection)"
+  },
+  {
+   "zh": "已自动跟随音频延迟补偿（%1 ms）。如果字幕仍然偏快或偏慢，可拖动微调：正值让字幕提前，负值让字幕延后。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Automatically follows audio latency compensation (%1 ms). If subtitles still feel early or late, drag to fine-tune: positive values advance subtitles; negative values delay them."
+  },
+  {
+   "zh": "开启后在画面左上区域独立显示警方调度与警员无线电播报字幕，不遮挡底部对白；关闭后同时隐藏警方情报面板。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Displays police dispatch and officer radio subtitles independently in the upper-left area without covering bottom dialogue; turning this off also hides the police intelligence panel."
+  },
+  {
+   "zh": "开启后在识别到电台歌曲时显示逐句滚动歌词；关闭后不再显示任何音乐歌词、歌名或歌手信息。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Shows line-by-line scrolling lyrics when a radio song is recognized; turning this off hides all lyrics, song titles, and artist info."
+  },
+  {
+   "zh": "开启后显示街头行人、商店等环境路人的闲聊字幕。字号与位置跟随上方“对白字幕”设置，播放电台或歌曲时会自动让位。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Shows ambient chatter subtitles from street pedestrians, shops, and bystanders. Size and position follow the Dialogue Subtitle settings above, and automatically yield when radio or music plays."
+  },
+  {
+   "zh": "开启后显示车内电台主持人发言、电台广告以及播客节目字幕；播放电台或音乐时会自动优先显示，不与路人对话混在一起。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Shows subtitles for in-car radio hosts, commercials, and podcasts; automatically takes priority over ambient NPC chatter while radio or music is playing."
+  },
+  {
+   "zh": "开启后，将普通字幕、实时翻译与电台/警用游戏 HUD 直接合成进虚拟摄像头画面，便于推流或共享。",
+   "src": "qml/SettingsPage.qml",
+   "en": "When enabled, composites regular subtitles, live translation, and radio/police game HUD directly into the virtual camera feed for streaming or sharing."
+  },
+  {
+   "zh": "开启后，越亮的区域越接近原始亮度和颜色。仅影响 NVIDIA NR 的 HDR 画面。",
+   "src": "qml/NrLayerEditor.qml",
+   "en": "When enabled, brighter highlights stay closer to the original luminance and color. Applies only to NVIDIA NR in HDR."
+  },
+  {
+   "zh": "开始键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Start"
+  },
+  {
+   "zh": "引擎未接受补帧丝滑设置，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "en": "The engine did not accept the smooth frame generation setting; the previous setting is kept"
+  },
+  {
+   "zh": "当前触摸板按键：%1",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Touchpad buttons: %1"
+  },
+  {
+   "zh": "当字幕与声音不同步时可手动微调：向右拖（正值）让字幕提前出现，向左拖（负值）让字幕延后出现；双击右侧数值可直接输入。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Manually fine-tune if subtitles are out of sync with audio: drag right (positive) to show subtitles earlier, drag left (negative) to delay them; double-click the value on the right to type directly."
+  },
+  {
+   "zh": "录制时包含 GameSub HUD",
+   "src": "qml/SettingsPage.qml",
+   "en": "Include GameSub HUD in recordings"
+  },
+  {
+   "zh": "总开关。开启后自动加载字幕库并监听游戏音频；关闭后完全停止后台识别，不占用性能。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Master switch. Loads subtitle libraries and listens to game audio automatically when on; stops background recognition completely with zero performance cost when off."
+  },
+  {
+   "zh": "总开关与通用",
+   "src": "qml/SettingsPage.qml",
+   "en": "Master switch & general"
+  },
+  {
+   "zh": "恢复默认按键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Restore default buttons"
+  },
+  {
+   "zh": "扩展",
+   "src": "qml/ProDisplayPanel.qml",
+   "en": "Extended"
+  },
+  {
+   "zh": "把额外键映射为触摸板",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Map the extra button to the touchpad"
+  },
+  {
+   "zh": "指纹库",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "fingerprint database"
+  },
+  {
+   "zh": "指纹索引",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "fingerprint index"
+  },
+  {
+   "zh": "收起全部按键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Hide all buttons"
+  },
+  {
+   "zh": "无法加载录制字幕/HUD 合成着色器",
+   "src": "src/engine/LiveRecorder.cpp",
+   "en": "Could not load the shader for compositing recording subtitles and HUD"
+  },
+  {
+   "zh": "无法向 PS5 发送唤醒请求，请检查网络后重试。",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "en": "Could not send the wake request to the PS5. Check the network and try again."
+  },
+  {
+   "zh": "更新已下载，下次启动生效",
+   "src": "qml/SettingsPage.qml",
+   "en": "Update downloaded; applies on next launch"
+  },
+  {
+   "zh": "更新源",
+   "src": "qml/SettingsPage.qml",
+   "en": "Update sources"
+  },
+  {
+   "zh": "有些 IPTV 4K 频道是 HLG 却未在码流声明。「打开」按 HLG 处理 10 位以上的无声明流，SDR 片源会变暗，关掉即可；「扩展」再接受运营商转码的 8 位流（画面发白那种），暗部可能有色带。改后需重开片源。",
+   "src": "qml/ProDisplayPanel.qml",
+   "en": "Some 4K IPTV channels carry HLG without declaring it. \"On\" treats undeclared 10-bit+ streams as HLG (if an SDR source darkens, turn it off); \"Extended\" also accepts 8-bit carrier transcodes (the washed-out ones), though shadows may band slightly. Reopen the source after changing."
+  },
+  {
+   "zh": "有可用更新",
+   "src": "qml/SettingsPage.qml",
+   "en": "Update available"
+  },
+  {
+   "zh": "未安装增强显示包，请检查 GameSub/ui/Hud.qml",
+   "src": "qml/VideoHudHost.qml",
+   "en": "HUD display package is not installed; check GameSub/ui/Hud.qml"
+  },
+  {
+   "zh": "未映射",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Not mapped"
+  },
+  {
+   "zh": "未检测到带陀螺仪的手柄，无法校准。",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "en": "No controller with a gyroscope detected; cannot calibrate."
+  },
+  {
+   "zh": "本地化增强插件",
+   "src": "qml/SettingsPage.qml",
+   "en": "Localization Enhancement Plugin"
+  },
+  {
+   "zh": "本地化增强插件有更新",
+   "src": "qml/DialogHost.qml",
+   "en": "Localization Enhancement Plugin update available"
+  },
+  {
+   "zh": "查看下载",
+   "src": "qml/SettingsPage.qml",
+   "en": "View download"
+  },
+  {
+   "zh": "标准：较容易显示小音量的对话，确认对话后可补出简短回应。",
+   "src": "qml/NpcSubtitleModeRow.qml",
+   "en": "Standard: more responsive to quiet dialogue, and fills in brief replies once a conversation is confirmed."
+  },
+  {
+   "zh": "检测到右摇杆移动，已取消自动校准。",
+   "src": "src/ui/QmlPlayerBridge_p.h",
+   "en": "Right-stick movement detected; auto-calibration canceled."
+  },
+  {
+   "zh": "歌词位置",
+   "src": "qml/SettingsPage.qml",
+   "en": "Lyrics position"
+  },
+  {
+   "zh": "歌词字号",
+   "src": "qml/SettingsPage.qml",
+   "en": "Lyrics font size"
+  },
+  {
+   "zh": "正在加载字幕资源…",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Loading subtitle resources…"
+  },
+  {
+   "zh": "正在按住 L2 采集零偏与静止抖动，请稳住手柄 1.5 秒…",
+   "src": "src/ui/QmlPlayerBridge_p.h",
+   "en": "Holding L2 — sampling gyro bias and hand tremor, hold steady for 1.5 s…"
+  },
+  {
+   "zh": "没有中键时打开。左键拖动空白处平移，Ctrl+左键拖动或 Alt 加方向键也可以。",
+   "src": "qml/NodePage.qml",
+   "en": "Enable when you have no middle mouse button. Left-drag empty canvas to pan; Ctrl+left-drag or Alt+Arrow keys also pan."
+  },
+  {
+   "zh": "没有可切换的预设",
+   "src": "src/ui/bridge/Hotkeys.cpp",
+   "en": "No presets to switch to"
+  },
+  {
+   "zh": "游戏字幕 HUD 界面未能加载，已关闭游戏字幕。",
+   "src": "src/ui/RecordingHudRenderer.cpp",
+   "en": "The GameSub HUD interface could not be loaded; GameSub has been turned off."
+  },
+  {
+   "zh": "游戏字幕增强",
+   "src": "qml/CineBar.qml",
+   "en": "Game Subtitle Enhancement"
+  },
+  {
+   "zh": "游戏字幕增强总开关",
+   "src": "qml/SettingsPage.qml",
+   "en": "Toggle Game Subtitle Enhancement"
+  },
+  {
+   "zh": "游戏死区补偿",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "In-Game Deadzone Compensation"
+  },
+  {
+   "zh": "独立更新",
+   "src": "qml/SettingsPage.qml",
+   "en": "Independent updates"
+  },
+  {
+   "zh": "电台/播客",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Radio/Podcast"
+  },
+  {
+   "zh": "电台与播客",
+   "src": "qml/SettingsPage.qml",
+   "en": "Radio & Podcasts"
+  },
+  {
+   "zh": "电台与播客字幕",
+   "src": "qml/SettingsPage.qml",
+   "en": "Radio & podcast subtitles"
+  },
+  {
+   "zh": "电台音乐",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Radio music"
+  },
+  {
+   "zh": "画面对比开关",
+   "src": "qml/SettingsPage.qml",
+   "en": "Toggle Compare View"
+  },
+  {
+   "zh": "第三方手柄没有触摸板时，可以把额外键或拨片映射成触摸板按下。其它按键也能改。",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "A third-party controller with no touchpad can use its extra button or a paddle as the touchpad click. Other buttons can be changed too."
+  },
+  {
+   "zh": "等待 PS5 唤醒超时，请检查主机或手动开机后重试。",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "en": "The PS5 did not wake in time. Check the console or turn it on manually and try again."
+  },
+  {
+   "zh": "简洁播报",
+   "src": "qml/SettingsPage.qml",
+   "en": "Compact"
+  },
+  {
+   "zh": "简洁播报：仅显示警用电台逐句字幕，画面更清爽；详细信息：额外在所选位置显示警方情报面板（目视状态、最后位置、载具与增援动态）。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Compact: shows only line-by-line police radio subtitles for a cleaner screen; Detailed: also shows the police intelligence panel at the selected corner (visual contact, last known location, vehicle, and backup updates)."
+  },
+  {
+   "zh": "统一设置所有游戏字幕的语言显示方式：中文优先（无译文时显示原文）、仅显示原文，或中英双语对照。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Sets the language display mode for all game subtitles: Chinese first (falls back to original if untranslated), original only, or Chinese–English bilingual."
+  },
+  {
+   "zh": "编辑配置",
+   "src": "qml/SettingsPage.qml",
+   "en": "Edit config"
+  },
+  {
+   "zh": "缺少字幕资源清单（GameSub/resources.json）或电台/播客字幕库（Radio_library_CHS.sqlite、Radio_library_CHT.sqlite、library.sqlite）",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Missing subtitle resource manifest (GameSub/resources.json) or radio/podcast subtitle library (Radio_library_CHS.sqlite, Radio_library_CHT.sqlite, library.sqlite)"
+  },
+  {
+   "zh": "缺少字幕运行时（GameSub/runtime/python.exe）",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Missing subtitle runtime (GameSub/runtime/python.exe)"
+  },
+  {
+   "zh": "缺少电台/播客识别配置（GameSub/engine.json）",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "Missing radio/podcast recognition config (GameSub/engine.json)"
+  },
+  {
+   "zh": "自定义全部按键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Customize all buttons"
+  },
+  {
+   "zh": "自定义按键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Custom buttons"
+  },
+  {
+   "zh": "虚拟摄像头包含字幕与游戏 HUD",
+   "src": "qml/SettingsPage.qml",
+   "en": "Include subtitles and game HUD in virtual camera"
+  },
+  {
+   "zh": "补帧 %1X",
+   "src": "src/ui/bridge/Hotkeys.cpp",
+   "en": "Frame Gen %1X"
+  },
+  {
+   "zh": "补帧 %1X（图片来源不补帧）",
+   "src": "src/ui/bridge/Hotkeys.cpp",
+   "en": "Frame Gen %1X (not applied to images)"
+  },
+  {
+   "zh": "补帧 %1X（当前后端上限）",
+   "src": "src/ui/bridge/Hotkeys.cpp",
+   "en": "Frame Gen %1X (backend maximum)"
+  },
+  {
+   "zh": "补帧丝滑",
+   "src": "qml/NodePage.qml",
+   "en": "Smooth Frame Generation"
+  },
+  {
+   "zh": "补帧开关",
+   "src": "qml/SettingsPage.qml",
+   "en": "Toggle Frame Gen"
+  },
+  {
+   "zh": "补帧未开启",
+   "src": "src/ui/bridge/Hotkeys.cpp",
+   "en": "Frame gen is off"
+  },
+  {
+   "zh": "警情资料库",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "police metadata library"
+  },
+  {
+   "zh": "警用电台",
+   "src": "qml/SettingsPage.qml",
+   "en": "Police radio"
+  },
+  {
+   "zh": "警用电台位置",
+   "src": "qml/SettingsPage.qml",
+   "en": "Police radio position"
+  },
+  {
+   "zh": "警用电台字幕",
+   "src": "qml/SettingsPage.qml",
+   "en": "Police radio subtitles"
+  },
+  {
+   "zh": "警用电台显示",
+   "src": "qml/SettingsPage.qml",
+   "en": "Police radio display"
+  },
+  {
+   "zh": "识别配置",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "recognition config"
+  },
+  {
+   "zh": "详细信息",
+   "src": "qml/SettingsPage.qml",
+   "en": "Detailed"
+  },
+  {
+   "zh": "请按住 L2 举枪并稳住手柄 1.5 秒（松开 L2 可随时取消）…",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "en": "Hold L2 to aim and keep the controller steady for 1.5 s (release L2 to cancel)…"
+  },
+  {
+   "zh": "调整电台、播客和路人 NPC 对白字幕的字体大小，不影响音乐歌词与警用电台。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Adjust the font size of radio, podcast, and ambient NPC dialogue subtitles without affecting music lyrics or police radio."
+  },
+  {
+   "zh": "资源文件",
+   "src": "src/ui/GameSubController.cpp",
+   "en": "resource file"
+  },
+  {
+   "zh": "超分开关",
+   "src": "qml/SettingsPage.qml",
+   "en": "Toggle SR"
+  },
+  {
+   "zh": "路人 NPC",
+   "src": "qml/SettingsPage.qml",
+   "en": "Ambient NPC"
+  },
+  {
+   "zh": "路人 NPC 字幕",
+   "src": "qml/SettingsPage.qml",
+   "en": "Ambient NPC subtitles"
+  },
+  {
+   "zh": "路人字幕匹配",
+   "src": "qml/Main.qml",
+   "en": "NPC subtitle matching"
+  },
+  {
+   "zh": "返回键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Back"
+  },
+  {
+   "zh": "连接主机会话超时或网络中断，请检查主机是否在线、与电脑处于同一网络且未被防火墙拦截后重试。",
+   "src": "src/source/RemotePlaySessionSource.cpp",
+   "en": "Console session request timed out or lost network connection. Verify the console is online, on the same network, and not blocked by a firewall, then retry."
+  },
+  {
+   "zh": "选择歌词停靠在画面哪一侧：“左/右”附带显示歌名与歌手，“上/下”仅显示精简歌词。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Choose which edge of the screen to dock lyrics: Left/Right also shows song title and artist; Top/Bottom shows compact lyrics only."
+  },
+  {
+   "zh": "选择电台、播客与路人字幕的显示位置，自动避开游戏自带字幕；放在上部也会避让警情面板。",
+   "src": "qml/SettingsPage.qml",
+   "en": "Choose where to show radio, podcast, and NPC subtitles, automatically avoiding built-in game subtitles; Top also avoids the police panel."
+  },
+  {
+   "zh": "重力空间投影（Player Space）",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Gravity Projection (Player Space)"
+  },
+  {
+   "zh": "键鼠交给 PS5 / Xbox 串流时，预设、补帧、超分、NR 和画面对比快捷键只有绑定到 F7–F10 才生效；交给 PC 串流时不生效。需要时请先释放键鼠。",
+   "src": "qml/SettingsPage.qml",
+   "en": "While the keyboard and mouse are handed to a PS5 / Xbox stream, preset, frame gen, SR, NR and compare shortcuts only work when bound to F7–F10; during a PC stream they don't work. Release keyboard & mouse first if needed."
+  },
+  {
+   "zh": "防手抖阈值",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Anti-Jitter Threshold"
+  },
+  {
+   "zh": "陀螺仪瞄准（映射右摇杆）",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Gyro Aiming (Map to Right Stick)"
+  },
+  {
+   "zh": "静止校准",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Still Calibration"
+  },
+  {
+   "zh": "音乐歌词",
+   "src": "qml/SettingsPage.qml",
+   "en": "Music lyrics"
+  },
+  {
+   "zh": "音乐歌词字幕",
+   "src": "qml/SettingsPage.qml",
+   "en": "Music lyrics subtitles"
+  },
+  {
+   "zh": "预设库 HDR 高光保护字段损坏",
+   "src": "src/engine/PresetLibrary.cpp",
+   "en": "Corrupted HDR highlight protection field in preset library"
+  },
+  {
+   "zh": "预设：%1",
+   "src": "src/ui/bridge/Hotkeys.cpp",
+   "en": "Preset: %1"
+  },
+  {
+   "zh": "额外键",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Extra button"
+  },
+  {
+   "zh": "额外键 2",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Extra button 2"
+  },
+  {
+   "zh": "额外键 3",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Extra button 3"
+  },
+  {
+   "zh": "额外键 4",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Extra button 4"
+  },
+  {
+   "zh": "额外键 5",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Extra button 5"
+  },
+  {
+   "zh": "额外键 6",
+   "src": "qml/ControllerMethodPage.qml",
+   "en": "Extra button 6"
+  },
+  {
+   "zh": "默认关闭。与「60→30（智能兼容）」去重绑定，开启后自动切换；仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。",
+   "src": "qml/NodePage.qml",
+   "en": "Off by default. Bound to \"60→30 (Smart compat)\" deduplication and switches automatically when enabled; only takes effect on capture card 2X frame generation: when game frame drops stretch a frame pair, temporarily interpolates at 3X for smoother pacing, at the cost of ~16.7 ms extra latency and one extra generated frame on stretched pairs."
   }
  ]
 }

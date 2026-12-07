@@ -19,6 +19,119 @@ constexpr int kMatchElgatoAudio = std::numeric_limits<int>::min();
 static std::vector<source::CaptureDevice> captureAudioDeviceDetails() {
     return source::CaptureCardSource::deviceDetails(true, true);
 }
+namespace {
+struct SurroundProbeKey {
+    std::wstring path;
+    bool audio = false;
+    bool operator<(const SurroundProbeKey& other) const {
+        return audio != other.audio ? audio < other.audio : path < other.path;
+    }
+};
+struct SurroundProbeCache {
+    std::mutex mutex;
+    uint64_t generation = 0;
+    std::map<SurroundProbeKey, unsigned> ready;
+    std::set<SurroundProbeKey> pending;
+    std::atomic<uint64_t> updates{0};
+};
+// Immortal cache because detached DirectShow probe threads may outlive UI teardown.
+SurroundProbeCache& surroundProbeCache() {
+    static auto* cache = new SurroundProbeCache();
+    return *cache;
+}
+std::map<const void*, uint64_t>& surroundPolledUpdates() {
+    static auto* polled = new std::map<const void*, uint64_t>();
+    return *polled;
+}
+void invalidateSurroundProbeCache() {
+    auto& cache = surroundProbeCache();
+    std::lock_guard lock(cache.mutex);
+    ++cache.generation;
+    cache.ready.clear();
+    cache.pending.clear();
+}
+std::optional<SurroundProbeKey> selectedSurroundProbeTarget(
+    bool audioMissing,
+    int audioChoice,
+    const std::wstring& captureDevice,
+    std::vector<source::CaptureDevice>& captureVideo,
+    std::vector<source::CaptureDevice>& captureAudio,
+    source::CaptureDevice*& device) {
+    device = nullptr;
+    if (audioMissing) return std::nullopt;
+    if (audioChoice == source::kCaptureAudioFromVideoDevice) {
+        for (auto& d : captureVideo) {
+            if (d.path != captureDevice) continue;
+            if (!d.path.empty() && !source::decklink::isPath(d.path) && d.hasEmbeddedAudio) {
+                device = &d;
+                return SurroundProbeKey{d.path, false};
+            }
+            return std::nullopt;
+        }
+        return std::nullopt;
+    }
+    if (audioChoice >= 0 && size_t(audioChoice) < captureAudio.size()) {
+        auto& d = captureAudio[size_t(audioChoice)];
+        if (!d.wasapi && !d.virtualSpeaker && !d.path.empty()) {
+            device = &d;
+            return SurroundProbeKey{d.path, true};
+        }
+    }
+    return std::nullopt;
+}
+bool syncSelectedSurroundLayouts(
+    bool audioMissing,
+    int audioChoice,
+    const std::wstring& captureDevice,
+    std::vector<source::CaptureDevice>& captureVideo,
+    std::vector<source::CaptureDevice>& captureAudio,
+    bool startProbe) {
+    source::CaptureDevice* device = nullptr;
+    const auto target = selectedSurroundProbeTarget(audioMissing, audioChoice, captureDevice, captureVideo, captureAudio, device);
+    if (!target || !device) return false;
+    auto& cache = surroundProbeCache();
+    uint64_t gen = 0;
+    {
+        std::lock_guard lock(cache.mutex);
+        if (const auto it = cache.ready.find(*target); it != cache.ready.end()) {
+            if (device->pcmSurroundLayouts != it->second) {
+                device->pcmSurroundLayouts = it->second;
+                return true;
+            }
+            return false;
+        }
+        if (!startProbe || cache.pending.contains(*target)) return false;
+        cache.pending.insert(*target);
+        gen = cache.generation;
+    }
+    SurroundProbeKey key = *target;
+    try {
+        std::thread([key = std::move(key), gen] {
+            unsigned mask = 0;
+            const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            if (SUCCEEDED(initialized) || initialized == RPC_E_CHANGED_MODE) {
+                try {
+                    for (const unsigned ch : source::CaptureCardSource::probeSurroundPcmLayouts(key.path, key.audio))
+                        if (ch < 32) mask |= (1u << ch);
+                } catch (...) {}
+                if (SUCCEEDED(initialized)) CoUninitialize();
+            }
+            auto& c = surroundProbeCache();
+            std::lock_guard lock(c.mutex);
+            if (c.generation == gen) {
+                c.pending.erase(key);
+                c.ready[key] = mask;
+                c.updates.fetch_add(1, std::memory_order_release);
+            }
+        }).detach();
+    } catch (const std::system_error& error) {
+        std::lock_guard lock(cache.mutex);
+        if (cache.generation == gen) cache.pending.erase(*target);
+        log::error("capture-query", error.what());
+    }
+    return false;
+}
+} // namespace
 static QString captureDeviceUiLabel(const source::CaptureDevice& device) {
     return source::decklink::isPath(device.path)
         ? uiText(device.name).replace(QStringLiteral("Driver input"), uiText(L"Driver input")) : utf8Of(device.name);
@@ -382,6 +495,7 @@ void QmlPlayerBridge::openCaptureVirtualAudioVendor() { veyra::log::info("captur
 
 void QmlPlayerBridge::refreshCaptureDevices() {
     if (impl_->captureDriverSettingsOpen) return;
+    invalidateSurroundProbeCache();
     impl_->capturePrefs = ui::CapturePreferenceStore(impl_->dataDir).load();
     queryCapture(0, {});
 }
@@ -406,7 +520,7 @@ void QmlPlayerBridge::queryCapture(int kind, std::wstring device, bool startupFu
         if(FAILED(initialized)){q.info.code=initialized;q.info.stage=L"COM initialization";return q;}
         try {
             if (kind == 0 || kind == 2) {
-                q.video = source::CaptureCardSource::deviceDetails(false, true);
+                q.video = source::CaptureCardSource::deviceDetails(false, false);
                 q.audio = captureAudioDeviceDetails();
                 if (kind == 0) q.virtualAudioInstalled = false;
             }
@@ -429,6 +543,13 @@ void QmlPlayerBridge::queryCapture(int kind, std::wstring device, bool startupFu
 }
 void QmlPlayerBridge::tickCapture() {
     auto& i = *impl_;
+    if (const uint64_t seq = surroundProbeCache().updates.load(std::memory_order_acquire); seq != 0) {
+        auto& polled = surroundPolledUpdates();
+        if (auto& seen = polled[&i]; seen != seq) {
+            seen = seq;
+            if (syncSelectedSurroundLayouts(i.captureAudioMissing, i.captureAudioChoice, i.captureDevice, i.captureVideo, i.captureAudio, false)) emit captureChanged();
+        }
+    }
     if (!i.captureBusy) return;
     if (i.captureQuery.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         if (!i.captureQueryTimedOut && std::chrono::steady_clock::now() - i.captureQueryStarted >= std::chrono::seconds(12)) {
@@ -473,7 +594,10 @@ void QmlPlayerBridge::tickCapture() {
     const auto restoreRememberedAudio = [&i] {
         i.restoreCaptureForm();
     };
-    if (q.kind == 2 && q.device == i.capturePrefs.videoPath) restoreRememberedAudio();
+    if (q.kind == 2 && q.device == i.capturePrefs.videoPath) {
+        restoreRememberedAudio();
+        syncSelectedSurroundLayouts(i.captureAudioMissing, i.captureAudioChoice, i.captureDevice, i.captureVideo, i.captureAudio, true);
+    }
     if (q.kind == 0) {
         veyra::log::info("capture-ui", std::format("devices video={} audio={}", i.captureVideo.size(), i.captureAudio.size()));
         // Restore the remembered device; otherwise select the first available one.
@@ -957,6 +1081,7 @@ bool QmlPlayerBridge::applyCaptureAutoAdapt(const QString& key, int colorSpace, 
             impl_->captureAudioChannels = 0;
             impl_->captureAudioMissing = false;
             autoPickedAudio = true;
+            syncSelectedSurroundLayouts(impl_->captureAudioMissing, impl_->captureAudioChoice, impl_->captureDevice, impl_->captureVideo, impl_->captureAudio, true);
         }
     }
     if (!impl_->prefBool("captureAudioMonitor", true)) {
@@ -981,22 +1106,33 @@ QString QmlPlayerBridge::fileColorSource() const {
     return QString::fromLatin1(pipeline::colorSourceName(impl_->snapshot.sourceColorSource));
 }
 
-// "HLG auto-detect". A global switch (not per address): it describes what the viewer's
-// IPTV feeds look like, not one channel.
-bool QmlPlayerBridge::iptvHlgCompatibility() const {
-    return impl_->prefBool("iptvHlgCompatibility", false);
+// "HLG auto-detect". A global setting (not per address): it describes what the
+// viewer's IPTV feeds look like, not one channel. 0 = off, 1 = on (10/16-bit only),
+// 2 = on with 8-bit compatibility (carrier transcodes).
+int QmlPlayerBridge::iptvHlgMode() const {
+    // Clamped: a hand-edited preferences file (or a value from a future build) must
+    // not leave the setting row blank, which is what an out-of-range current value
+    // does to the segmented control. An out-of-range value would also be treated as
+    // "on" by the inference, so the UI and the behaviour would disagree.
+    return std::clamp(impl_->prefInt("iptvHlgCompatibility", 0), 0, 2);
 }
 
-void QmlPlayerBridge::setIptvHlgCompatibility(bool on) {
-    if (impl_->prefBool("iptvHlgCompatibility", false) == on) return;
-    impl_->prefs[QStringLiteral("iptvHlgCompatibility")] = on;
+void QmlPlayerBridge::setIptvHlgMode(int mode) {
+    if (mode < 0 || mode > 2) return;
+    if (iptvHlgMode() == mode) return;
+    impl_->prefs[QStringLiteral("iptvHlgCompatibility")] = mode;
     if (!impl_->savePrefs()) {
         emit notice(tr("Failed to save HLG auto-detection setting; please check whether the config directory is writable"), true);
         return;
     }
+    static const char* kEffect[] = {
+        "left on the SDR fallback",
+        "read as HLG (10/16-bit only)",
+        "read as HLG (10/16-bit, plus 8-bit compatibility)",
+    };
     veyra::log::info("ui-color", std::format(
-        "HLG auto-detect={} (broad-gamut 10-bit streams with no declared transfer: {}; "
-        "effective at the next open)", on, on ? "read as HLG" : "left on the SDR fallback"));
+        "HLG auto-detect mode={} (broad-gamut streams with no declared transfer: {}; "
+        "effective at the next open)", mode, kEffect[mode]));
     emit captureChanged();
 }
 

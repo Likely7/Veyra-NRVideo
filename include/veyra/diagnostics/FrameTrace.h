@@ -11,7 +11,7 @@ enum class TraceKind { Submitted, Ready, Present, Gpu, Reset, Cancelled, FrameRe
     Mark,
     // GPU/host clock pair from ID3D12CommandQueue::GetClockCalibration: gpuBegin is the
     // queue timestamp, host100ns the same instant on the trace clock, stage the queue.
-    GpuClock };
+    GpuClock, Wake, GpuSubmit, GpuDependency };
 inline const char* traceKindName(TraceKind kind) {
     switch(kind){
     case TraceKind::Submitted:return "Submitted";
@@ -33,6 +33,9 @@ inline const char* traceKindName(TraceKind kind) {
     case TraceKind::GpuUnavailable:return "GpuUnavailable";
     case TraceKind::Mark:return "Mark";
     case TraceKind::GpuClock:return "GpuClock";
+    case TraceKind::Wake:return "Wake";
+    case TraceKind::GpuSubmit:return "GpuSubmit";
+    case TraceKind::GpuDependency:return "GpuDependency";
     }
     return "Unknown";
 }
@@ -51,6 +54,14 @@ struct FrameTraceEvent {
     double entryDeviationMs=0,returnDeviationMs=0;
     uint32_t queueDepth=0;
     bool mediaDeviationValid=false;
+    // Wake: host100ns is the OS wait return (or the final deadline check),
+    // deadlineHost is the armed expiration. arrivalHost/processHost bracket
+    // arming the timer, presentEndHost is the owner after the optional spin
+    // tail, sourceAHost is the scheduler's target presentation wake.
+    // GpuSubmit: arrivalHost is list-close entry; host100ns/processHost
+    // bracket ExecuteCommandLists. fence is the signal following that list.
+    // GpuDependency: host100ns/processHost bracket Queue::Wait enqueue;
+    // fence is the dependency target, sourceA its completed value at entry.
     // Provider instance disambiguates cycles across rebuilds. A preparation
     // cycle is not a source ID; several queued sources can share it.
     uint64_t providerInstance=0;
@@ -70,6 +81,7 @@ struct FrameTraceEvent {
     int64_t presentCallHost=0;
 };
 bool privateFrameTraceActive() noexcept;
+bool detailedTimingTraceActive() noexcept;
 void recordPrivateFrame(const FrameTraceEvent&) noexcept;
 // Owned by the logger, independent of the deduplicated error history. No
 // allocation, formatting or disk I/O occurs when an event is recorded.

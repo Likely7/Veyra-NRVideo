@@ -41,7 +41,7 @@ This is one machine and one run each. The display time is PresentMon's estimate,
 
 ## What it is
 
-This repository is a single-user fork of [Veyra](https://github.com/Likely7/Veyra-NRVideo), merged up through **Veyra 2.2.4**. It is a Windows x64 C++ / Qt Quick player that captures live video (for example a PlayStation 5 through a capture card) and enhances it in real time with Direct3D 12 — notably VFG frame generation, standard RTX Video Super Resolution (tiers 1–4), and color adjustments.
+This repository is a single-user fork of [Veyra](https://github.com/Likely7/Veyra-NRVideo), merged up through **Veyra 2.2.5**. It is a Windows x64 C++ / Qt Quick player that captures live video (for example a PlayStation 5 through a capture card) and enhances it in real time with Direct3D 12 — notably VFG frame generation, standard RTX Video Super Resolution (tiers 1–4), and color adjustments.
 
 It is **not** an official Veyra release. This fork has no GitHub Releases of its own. Official Veyra builds come only from [`Likely7/Veyra-NRVideo` Releases](https://github.com/Likely7/Veyra-NRVideo/releases).
 
@@ -49,7 +49,7 @@ The work here favors lowest delay first, then CPU/GPU headroom. It is written ar
 
 ## What this fork changes
 
-Relative to original Veyra 2.2.4, `main` keeps a narrower live-capture path and a set of latency-oriented changes. The items below are already merged.
+Relative to original Veyra 2.2.5, `main` keeps a narrower live-capture path and a set of latency-oriented changes. The items below are already merged.
 
 **A narrower product.** Audio playback and capture, recording, export, the virtual camera, subtitles, speech recognition, OCR, file playback, image export, the Linux OBS filter, DeckLink, Magewell, and streaming sources were removed. CMake also forces PS5 Remote Play, Moonlight, and Xbox support off. Frame generation is VFG only; super resolution is standard VSR tiers 1–4. The CodyKoInABox UI is English-only.
 

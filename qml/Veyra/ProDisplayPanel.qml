@@ -177,13 +177,16 @@ ColumnLayout {
         // HLG auto-detect (off by default, issue #350).
         VRow {
             objectName: "display-iptv-hlg"
-            label: qsTr("HLG Auto-Detection (When Unspecified)")
-            hint: qsTr("Some 4K IPTV channels are HLG without flagging it in the stream. When enabled, unflagged BT.2020 wide-gamut 10-bit+ streams are treated as HLG. The same combination can also be genuine BT.2020-10 SDR, which will look dark with this on — turn it off if that happens. Reopen the video for changes to take effect")
+            label: qsTr("HLG Auto-Detection")
+            hint: qsTr("Some 4K IPTV channels are HLG without flagging it in the stream. On treats unflagged streams above 8 bits as HLG; SDR sources then look dark, so turn it off for those. Extended also accepts 8-bit carrier transcodes (the washed-out kind), which can band slightly in the shadows. Reopen the source after changing it.")
             hintBelow: true
-            VSwitch {
-                objectName: "iptv-hlg-compatibility"
-                checked: veyra.iptvHlgCompatibility
-                onToggled: checked => veyra.iptvHlgCompatibility = checked
+            VSeg {
+                objectName: "iptv-hlg-mode"
+                options: [{ id: "0", label: qsTr("Off") },
+                          { id: "1", label: qsTr("On") },
+                          { id: "2", label: qsTr("Extended") }]
+                current: String(veyra.iptvHlgMode)
+                onPicked: id => veyra.iptvHlgMode = Number(id)
             }
         }
         // Read-only: what the running source resolved to.
@@ -932,7 +935,9 @@ ColumnLayout {
         VRow {
             visible: veyra.scanoutStatsActive
             label: qsTr("Scanout drops / repeats")
-            value: qsTr("Dropped %1 · Repeated %2").arg(Math.round(veyra.scanoutDrops)).arg(Math.round(veyra.scanoutRepeats))
+            value: veyra.scanoutDrops >= 0 && veyra.scanoutRepeats >= 0
+                ? qsTr("Dropped %1 · Repeated %2").arg(Math.round(veyra.scanoutDrops)).arg(Math.round(veyra.scanoutRepeats))
+                : qsTr("Not measured")
         }
         VRow {
             label: qsTr("Late P95")

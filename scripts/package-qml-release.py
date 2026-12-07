@@ -14,6 +14,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -418,9 +419,9 @@ foreach($f in $lock.files) {
     redist = Path('C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Redist/MSVC')
     crt = sorted((f for f in redist.iterdir() if re.fullmatch(r'\d+\.\d+\.\d+', f.name)),
                  key=lambda f: tuple(map(int, f.name.split('.'))))[-1] / 'x64/Microsoft.VC143.CRT'
-    for name in ('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'):
+    for name in ('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_1.dll'):
         copy(crt / name, name)
-    for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
+    for name in ('LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md'):
         copy(ROOT / name, name)
     copy(ROOT / 'README.md', 'README.md')
     copy(ROOT / 'README_EN.md', 'README_EN.md')

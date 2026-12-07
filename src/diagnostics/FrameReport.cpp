@@ -73,7 +73,8 @@ void writeSummary(const Analysis& a, const fs::path& path) {
     const Value& scTop = r["display"]["scanout"];
     if (scTop["supported"].boolean(false)) {
         const std::string sv = scTop["verdict"].string();
-        const char* svZh = sv == "pass" ? "Pass" : sv == "warn" ? "Caution" : sv == "fail" ? "Below target" : "Not supported";
+        const char* svZh = sv == "pass" ? "Pass" : sv == "warn" ? "Caution" : sv == "fail" ? "Below target" :
+                           sv == "inconclusive" ? "Not measured" : "Not supported";
         o << "- True scanout (DXGI): average " << (scTop["fpsMean"].number(-1) > 0 ? n(scTop["fpsMean"], 2) + " fps" : std::string("—"))
           << ", 1% low median " << (scTop["low1FpsP50"].number(-1) > 0 ? n(scTop["low1FpsP50"], 2) + " fps" : std::string("—"))
           << " (lowest " << (scTop["low1FpsMin"].number(-1) > 0 ? n(scTop["low1FpsMin"], 2) : std::string("—"))
@@ -128,7 +129,8 @@ void writeSummary(const Analysis& a, const fs::path& path) {
     const Value& sc = disp["scanout"];
     if (sc["supported"].boolean(false)) {
         const std::string sv = sc["verdict"].string();
-        const char* svZh = sv == "pass" ? "Pass" : sv == "warn" ? "Caution" : sv == "fail" ? "Below target" : "Not supported";
+        const char* svZh = sv == "pass" ? "Pass" : sv == "warn" ? "Caution" : sv == "fail" ? "Below target" :
+                           sv == "inconclusive" ? "Not measured" : "Not supported";
         o << "| True scanout frame rate (average / P50) | " << (sc["fpsMean"].number(-1) > 0 ? n(sc["fpsMean"], 2) : std::string("—"))
           << " / " << n(sc["fps"]["p50"], 2) << " fps |\n";
         o << "| True scanout 1% low (P50 / lowest) | " << (sc["low1FpsP50"].number(-1) > 0 ? n(sc["low1FpsP50"], 2) : std::string("—"))

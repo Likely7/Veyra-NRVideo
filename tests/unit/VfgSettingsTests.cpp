@@ -194,6 +194,44 @@ int wmain(int argc,wchar_t** argv){
         check(sessionReader.load(*restored) && *restored == *session,
               "AMD VFG list and node selections survive restart");
     }
+    {
+        EnhancementSettings vfg2x = legacy;
+        vfg2x.frameGenerationBackend = FrameGenerationBackend::Vfg;
+        vfg2x.multiplier = 2;
+        vfg2x.content = ContentRate::Capture60To30;
+        check(!vfg2x.fgSmooth, "VFG fgSmooth defaults to false");
+        auto vfg2xSmooth = vfg2x;
+        vfg2xSmooth.fgSmooth = true;
+        check(vfg2xSmooth.activeVideoSettings().fgSmooth &&
+              requiresGraphRebuild(vfg2x, vfg2xSmooth) &&
+              effectiveFgGraphMultiplier(vfg2xSmooth, false, true) == 3u &&
+              effectiveFgGraphMultiplier(vfg2xSmooth, false, false) == 2u &&
+              effectiveFgGraphMultiplier(vfg2x, false, true) == 2u,
+              "VFG 2X fgSmooth with 60to30 compat activates live 3X graph multiplier and rebuilds on toggle");
+
+        auto vfg2xOrig = vfg2x;
+        vfg2xOrig.content = ContentRate::Capture60To30Original;
+        auto vfg2xOrigSmooth = vfg2xOrig;
+        vfg2xOrigSmooth.fgSmooth = true;
+        check(!vfg2xOrigSmooth.activeVideoSettings().fgSmooth &&
+              !requiresGraphRebuild(vfg2xOrig, vfg2xOrigSmooth) &&
+              effectiveFgGraphMultiplier(vfg2xOrigSmooth, false, true) == 2u,
+              "VFG 2X fgSmooth stays inactive unless content is Capture60To30");
+
+        auto vfg3x = vfg2x; vfg3x.multiplier = 3;
+        auto vfg3xSmooth = vfg3x; vfg3xSmooth.fgSmooth = true;
+        check(!vfg3xSmooth.activeVideoSettings().fgSmooth &&
+              !requiresGraphRebuild(vfg3x, vfg3xSmooth) &&
+              effectiveFgGraphMultiplier(vfg3xSmooth, false, true) == 3u,
+              "VFG 3X normalizes fgSmooth inactive without spurious rebuild");
+
+        auto amd2x = vfg2x; amd2x.frameGenerationBackend = FrameGenerationBackend::AmdVfg;
+        auto amd2xSmooth = amd2x; amd2xSmooth.fgSmooth = true;
+        check(!amd2xSmooth.activeVideoSettings().fgSmooth &&
+              !requiresGraphRebuild(amd2x, amd2xSmooth) &&
+              effectiveFgGraphMultiplier(amd2xSmooth, false, true) == 2u,
+              "AmdVfg 2X keeps fgSmooth normalized inactive");
+    }
     check(bytes(root/L"legacy.txt")==original,"legacy file unchanged");
     std::cout<<"VFG settings "<<checks<<" checks, "<<failures<<" failures\n";return failures?1:0;
 }

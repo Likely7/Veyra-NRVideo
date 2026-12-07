@@ -1,14 +1,25 @@
 # Third-party dependencies
 
-## Audio fingerprints for radio/podcast subtitles
+> For Veyra's copyright notice and GNU GPL version 3 Section 7 additional SDK linking permissions, see [NOTICE.md](NOTICE.md) alongside [LICENSE](LICENSE).
 
-The bundled GameSub worker uses the landmark analyzer and STFT adapted from
-[Dan Ellis's audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362).
+## Audio fingerprints and localization HUD for optional game/radio subtitles
+
+The optional GameSub subtitle/HUD integration builds upon the upstream open-source project
+[Veyra-LocalizationPlus](https://github.com/liusihang/Veyra-LocalizationPlus)
+(GNU GPL v3.0, authored by Richard Lew / `@liusihang`, with lyric-layout contributions by `@zeke-chin`),
+including its 4-channel localization database release
+[localizationplus-db-2026.12.7](https://github.com/liusihang/Veyra-LocalizationPlus/releases/tag/localizationplus-db-2026.12.7)
+(Radio/Podcasts, Music Lyrics, NPC Dialogue, and Unified Police Dispatch HUD) and
+[GTAVI-Radio-ZH](https://github.com/liusihang/GTAVI-Radio-ZH).
+The optional GameSub worker uses the landmark analyzer and STFT adapted from
+[Dan Ellis's audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362) (MIT).
 The upstream notice is retained in
 [scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint](scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint).
-Release packages bundle the embedded CPython 3.12.10 runtime, pinned scientific Python wheels,
-and the [GTAVI-Radio-ZH](https://github.com/liusihang/GTAVI-Radio-ZH) Simplified/Traditional Chinese
-subtitle databases (`Radio_library_CHS.sqlite` and `Radio_library_CHT.sqlite`).
+The optional RadioSub portable packages bundle embedded CPython 3.12.10, fixed Windows Python wheels,
+native C++ recognition DLLs (`gamesub_compat.dll`, `gs_stream_native.dll`), and the HUD fonts
+**Source Han Sans** (Adobe, SIL OFL 1.1) and **Roboto Condensed** (Google Fonts, SIL OFL 1.1)
+whose license texts are retained under `GameSub/ui/fonts/`.
+The source tree excludes user recordings, fingerprints and subtitle databases.
 
 ## Magpie author’s private Veyra patches (2026-11-22)
 
@@ -185,6 +196,19 @@ changed (renamed, wired into Veyra's settings, engine and interface):
   multiplier uses the de-duplicated content rate (9d4e61a2); the CUDA compute cache is
   raised to 4 GiB for VFG kernels (9e9a4340); NVENC two-pass and adaptive
   quantization for recordings (e6d3e5c8).
+
+## Remote Play display-sink null guard (2026-12-07)
+
+`scripts/remoteplay/patches/0013-chiaki-display-sink-null-guard.patch` guards
+`ctrl->session->display_sink.cantdisplay_cb` against null callback invocation
+and validates display-message payload lengths in `lib/src/ctrl.c`
+(`ctrl_message_received_displaya`, `ctrl_message_received_displayb`, and
+`ctrl_connect` `RP-Prohibit` handling) onto the unchanged
+`0e16950165f06e5c3291537c2eeba6e852be7120` pin after patches 0001-0012.
+
+Source: https://github.com/chiaki-ng/chiaki-ng . License remains
+`LicenseRef-AGPL-3.0-only-OpenSSL`; see `licenses/remoteplay` and the upstream
+`COPYING`.
 
 ## Remote Play adaptive trigger request (2026-11-19)
 
@@ -1507,3 +1531,20 @@ H.264/Opus frames via `RTCRtpScriptTransform` before decode.
 - The V1 native engine (libdatachannel) and its notices above are unchanged and
   remain selectable (and continue to power capture-side controller-only
   sessions); V2 adds no libdatachannel usage of its own.
+
+## AMD RDNA3 Native D3D12 NR Worker (`DLSSNR-AMD v0.0.9m11`, PR #366)
+
+Native D3D12 Direct ELF Passthrough AMD RDNA3 NR worker tooling under
+`tools/amd-nr-m11/` is integrated from `mochizuki0323/DLSSNR-AMD` (`v0.0.9m11`,
+https://github.com/mochizuki0323/DLSSNR-AMD ), Copyright (c) 2026 mochizuki0323,
+MIT License (see `licenses/DLSSNR-AMD-MIT-LICENSE.txt`). That upstream project
+builds upon `mauri870/DLSSNR-RDNA3` (MIT License) and Windows RDNA3 / D3D12
+contributions by `TheAutomatic`. Source integration here uses only the MIT-licensed
+`DLSSNR-AMD` codebase and excludes non-MIT / PolyForm / proprietary components.
+
+"NVIDIA" and "DLSS" are trademarks of NVIDIA Corporation. NVIDIA's `nvngx_dlssnr.dll`
+and extracted `CC_*.bin` weight files are NVIDIA proprietary property and are NOT
+redistributed in this repository; users extract them locally from their own copy
+of `nvngx_dlssnr.dll` via `tools/amd-nr-m11/setup-models.bat` / `setup-models.ps1`.
+This independent community integration is not affiliated with or endorsed by
+NVIDIA Corporation or AMD.

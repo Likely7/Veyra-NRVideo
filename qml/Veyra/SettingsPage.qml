@@ -1066,11 +1066,11 @@ VPage {
                     VGroup {
                         VRow {
                             label: qsTr("GPU priority")
-                            hint: veyra.gpuPriorityStatus + qsTr(". Recommended: Auto uses High in windowed mode so OBS, browsers, and other apps stay responsive, and Realtime in fullscreen for lowest latency (smoothly stepping back to High under sustained overload or DWM composition). Manually selecting Realtime stays at Realtime without automatic fallback.")
+                            hint: veyra.gpuPriorityStatus + qsTr(". Default: Realtime. Auto uses High in a window and can switch to Realtime once fullscreen presents directly.")
                             VSeg {
                                 objectName: "set-gpu-priority"
                                 options: [{ id: "auto", label: qsTr("Auto") }, { id: "normal", label: qsTr("Normal") }, { id: "high", label: qsTr("High") }, { id: "realtime", label: qsTr("Realtime") }]
-                                current: veyra.preferences.gpuPriority || "auto"
+                                current: veyra.gpuPriorityMode
                                 onPicked: id => veyra.setPreference("gpuPriority", id)
                             }
                         }
@@ -1546,6 +1546,13 @@ VPage {
                                 { id: "lock", a: qsTr("Lock the fullscreen control bar") },
                                 { id: "hold", a: qsTr("Hold to see the original") },
                                 { id: "rotateVideo", a: qsTr("Rotate Video 90° Clockwise") },
+                                { id: "presetNext", a: qsTr("Next preset") },
+                                { id: "presetPrev", a: qsTr("Previous preset") },
+                                { id: "fgMultiplierCycle", a: qsTr("Cycle frame generation multiplier") },
+                                { id: "fgToggle", a: qsTr("Frame generation on / off") },
+                                { id: "srToggle", a: qsTr("Super resolution on / off") },
+                                { id: "nrToggle", a: qsTr("NR on / off") },
+                                { id: "compareToggle", a: qsTr("Picture compare on / off") },
                                 { id: "screenshot", a: qsTr("Screenshot") },
                                 { id: "record", a: qsTr("Start / stop recording") },
                                 { id: "replay", a: qsTr("Save instant replay"), note: qsTr("Enable Instant Replay in Settings → Recording & Camera first") },

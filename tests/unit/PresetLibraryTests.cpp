@@ -1984,6 +1984,45 @@ __declspec(noinline) void testFsrSrProviderStorage() {
           "FSR SR session: the saved automatic choice wins over the older provider");
 }
 
+__declspec(noinline) void testHdrHighlightProtectionStorage() {
+    EnhancementSettings settings;
+    settings.nr = true;
+    check(!settings.model.hdrHighlightProtection, "HDR NR protection defaults to off");
+
+    const auto path = scratch(L"hdr-protection-session.v1");
+    auto session = std::make_unique<ChainSession>(ChainSession::initial(settings));
+    auto restored = std::make_unique<ChainSession>();
+    ChainSessionStore writer(path);
+    check(writer.save(*session) && ChainSessionStore(path).load(*restored) && *restored == *session,
+          "HDR NR protection stays off when loading a session without the field");
+    const auto oldBytes = readBytes(path);
+    check(!oldBytes.empty(), "HDR NR fixture uses the original session file");
+    session->configurations[0].fsrSrVersion = FsrSrVersion::Fsr4;
+    auto* nr = session->configurations[0].chain.firstOf(EffectType::NrEnhance);
+    check(nr != nullptr, "HDR NR fixture has an NR layer");
+    if (!nr) return;
+    nr->nr.model.hdrHighlightProtection = true;
+    check(writer.save(*session) && ChainSessionStore(path).load(*restored) && *restored == *session && readBytes(path) == oldBytes,
+          "HDR NR protection and FSR provider round-trip without changing the original session");
+
+    const auto presetPath = scratch(L"hdr-protection-library.v1");
+    PresetEntry entry;
+    entry.name = L"HDR protection on";
+    entry.chain = session->configurations[0].chain;
+    entry.contents = presetContentMask(PresetContent::Chain);
+    PresetLibrary library(presetPath);
+    library.setIncludeBuiltins(false);
+    check(library.put(entry), "HDR NR protection saves in a chain preset");
+    PresetLibrary reopened(presetPath);
+    reopened.setIncludeBuiltins(false);
+    check(reopened.load() && reopened.entries().size() == 1 && reopened.entries().front().chain == entry.chain,
+          "HDR NR protection persists in the reopened preset library");
+
+    nr->nr.model.hdrHighlightProtection = false;
+    check(writer.save(*session) && ChainSessionStore(path).load(*restored) && *restored == *session,
+          "HDR NR protection can be turned off again and stays off after reopening");
+}
+
 int main(int argc,char** argv) {
     if(argc==3&&std::string_view(argv[1])=="--nr-stack-legacy"){
         testLegacyNrResidualStackStorage(argv[2]);
@@ -1991,6 +2030,7 @@ int main(int argc,char** argv) {
     }
     testNrResidualStackStorage();
     testFsrSrProviderStorage();
+    testHdrHighlightProtectionStorage();
     testNvidiaFlowGridStorage();
     testVideoDenoiseStorage();
     testCompactSidecar();

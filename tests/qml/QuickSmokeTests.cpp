@@ -231,6 +231,8 @@ QtObject {
     // Off by default, as before these existed: only the low latency test turns them on.
     property bool nvidiaLowLatencyAvailable: false
     property int nvidiaLowLatency: 0
+    property int iptvHlgMode: 0
+    property string fileColorSource: ""
     property bool running: false
     property string presentationStatus: ""
     signal settingsChanged()

@@ -8,7 +8,7 @@
 cbuffer ParityParams : register(b0)
 {
     float4 paritySettings; // x=paperWhiteScale y=transferStrength z=colorStrength w=unused
-    uint4 parityDimensions; // x=width y=height
+    uint4 parityDimensions; // x=width y=height w=bypass HDR highlight protection
 };
 
 Texture2D<float4> originalTex : register(t0);
@@ -119,7 +119,7 @@ void main(uint3 dispatchThreadId : SV_DispatchThreadID)
     const float3 proxy = SrgbDecode(proxyTex[dispatchThreadId.xy].rgb);
     const float3 neural = SrgbDecode(neuralTex[dispatchThreadId.xy].rgb);
     if(paritySettings.w>0.5){
-        finalTex[dispatchThreadId.xy]=float4(HdrRestore(originalSample.rgb,proxy,neural),originalSample.a);return;
+        finalTex[dispatchThreadId.xy]=float4(HdrRestore(originalSample.rgb,proxy,neural,parityDimensions.w==0),originalSample.a);return;
     }
 
     const float originalY = Luminance(original);

@@ -343,8 +343,8 @@ VPage {
             spacing: 8
             clip: true
             readonly property real loadingSpace: sourceLoading.visible ? sourceLoading.implicitWidth + spacing : 0
-            // Reserve a readable floor for sourceBtn (68px chrome + 96px text), formatTag, loading, and trailing spacer before showing outputTag.
-            readonly property real minFormatSpace: formatTag.visible ? Math.min(formatTag.implicitWidth, 120) + spacing : 0
+            // Reserve a readable floor for sourceBtn (68px chrome + 96px text), full formatTag, loading, and trailing spacer before showing outputTag.
+            readonly property real minFormatSpace: formatTag.visible ? formatTag.implicitWidth + spacing : 0
             readonly property real outputNeededWidth: 164 + minFormatSpace + loadingSpace + spacing + outputTag.implicitWidth + spacing
             readonly property real reservedOtherFull:
                 (formatTag.visible ? formatTag.implicitWidth + spacing : 0)
@@ -381,7 +381,7 @@ VPage {
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: implicitWidth
                 Layout.maximumWidth: implicitWidth
-                ToolTip.visible: formatHover.hovered && width < implicitWidth
+                ToolTip.visible: formatHover.hovered && formatTag.truncated
                 ToolTip.text: text
                 HoverHandler { id: formatHover }
             }
@@ -448,7 +448,7 @@ VPage {
                 elideText: true
                 Layout.minimumWidth: 0
                 Layout.maximumWidth: implicitWidth
-                ToolTip.visible: outputHover.hovered && width < implicitWidth
+                ToolTip.visible: outputHover.hovered && outputTag.truncated
                 ToolTip.text: text
                 HoverHandler { id: outputHover }
             }
@@ -2722,6 +2722,17 @@ VPage {
                                 }
                             }
                             VRow {
+                                objectName: "list-fg-smooth"
+                                visible: veyra.fgEnabled && veyra.fgBackendName === "vfg"
+                                label: qsTr("FG smooth")
+                                hint: qsTr("Off by default. Tied to the 60→30 (Smart Compat) dedup and switches it on automatically. Only applies to capture-card 2X frame generation: when the game's own dropped frames stretch a frame pair, it briefly fills 3X to keep motion even. Costs about 16.7 ms of extra delay, and a stretched pair gets one extra generated frame.")
+                                VSwitch {
+                                    objectName: "list-fg-smooth-switch"
+                                    checked: veyra.fgSmooth === true
+                                    onToggled: v => { veyra.fgSmooth = v }
+                                }
+                            }
+                            VRow {
                                 visible: veyra.fgEnabled
                                 enabled: veyra.fgBackendName !== "xess"
                                 opacity: enabled ? 1 : 0.45
@@ -2902,6 +2913,7 @@ VPage {
                 + "|" + String(veyra.fgEnabled === true) + "|" + String(veyra.fgBackendName || "")
                 + "|" + String(veyra.fgMultiplier || 0) + "|" + String(veyra.vfgQuality || 0)
                 + "|" + String(veyra.vfgFlowResolution || 0) + "|" + String(veyra.vfgHighFlowResolution || 0)
+                + "|" + String(veyra.fgSmooth === true)
                 + "|" + String(veyra.srEnabled === true) + "|" + String(veyra.nrAnyEnabled === true)
                 + "|" + String((veyra.chain || []).length)
             onResetKeyChanged: dismissedLabel = ""

@@ -903,6 +903,11 @@ bool telemetryRowScanoutSupported(const Telemetry& t, size_t r) {
     return (std::isfinite(sfps) && sfps > 0.0) || (std::isfinite(slow1) && slow1 > 0.0);
 }
 
+double telemetrySlotCounter(const Telemetry& t, size_t row, const char* name) {
+    // Older diagnostic packages could report fixed-slot counts during active VRR.
+    return t.get(row, "display_vrr") == 4.0 ? NAN : t.get(row, name);
+}
+
 double scanoutLow1Threshold(double refreshHz, double expectedFps, double fpsMean) {
     if (refreshHz >= 55.0 && refreshHz <= 65.0 && expectedFps >= 54.0) return 55.0;
     if (refreshHz >= 110.0 && refreshHz <= 130.0 && expectedFps >= 105.0) return 110.0;
@@ -953,16 +958,18 @@ Value perSecond(Context& c, Object& summary) {
     ScanoutCounterAcc perSecDrops, perSecRepeats;
     for (size_t r = 0; r < c.telemetry.rows.size(); ++r) {
         const bool rowSup = telemetryRowScanoutSupported(c.telemetry, r);
-        const int64_t dDrops = hasScanoutDrops ? perSecDrops.observe(c.telemetry.get(r, "scanout_drops"), rowSup, true) : 0;
-        const int64_t dReps = hasScanoutRepeats ? perSecRepeats.observe(c.telemetry.get(r, "scanout_repeats"), rowSup, true) : 0;
+        const double drops = hasScanoutDrops ? telemetrySlotCounter(c.telemetry, r, "scanout_drops") : NAN;
+        const double repeats = hasScanoutRepeats ? telemetrySlotCounter(c.telemetry, r, "scanout_repeats") : NAN;
+        const int64_t dDrops = perSecDrops.observe(drops, rowSup, true);
+        const int64_t dReps = perSecRepeats.observe(repeats, rowSup, true);
         const double host = c.telemetry.get(r, "host");
         if (!std::isfinite(host)) continue;
         const double t = (host - double(c.trace.started)) / 10000.0;
         if (t >= 0) {
             const size_t sec = size_t(t / 1000.0);
             telemetryRow[sec] = r;
-            if (hasScanoutDrops) scanoutDropsDeltaBySec[sec] += dDrops;
-            if (hasScanoutRepeats) scanoutRepeatsDeltaBySec[sec] += dReps;
+            if (rowSup && drops >= 0.0) scanoutDropsDeltaBySec[sec] += dDrops;
+            if (rowSup && repeats >= 0.0) scanoutRepeatsDeltaBySec[sec] += dReps;
         }
     }
     std::vector<double> lowP99, lowAvg;
@@ -996,8 +1003,8 @@ Value perSecond(Context& c, Object& summary) {
                 if (const double v = c.telemetry.get(r, "scanout_fps"); std::isfinite(v) && v > 0.0) o["scanout_fps"] = round1(v);
                 if (const double v = c.telemetry.get(r, "scanout_low1_fps"); std::isfinite(v) && v > 0.0) o["scanout_low1_fps"] = round1(v);
             }
-            if (hasScanoutDrops) o["scanout_drops_delta"] = scanoutDropsDeltaBySec[s];
-            if (hasScanoutRepeats) o["scanout_repeats_delta"] = scanoutRepeatsDeltaBySec[s];
+            if (scanoutDropsDeltaBySec.contains(s)) o["scanout_drops_delta"] = scanoutDropsDeltaBySec.at(s);
+            if (scanoutRepeatsDeltaBySec.contains(s)) o["scanout_repeats_delta"] = scanoutRepeatsDeltaBySec.at(s);
             const std::string name = c.telemetry.text(r, "gpu_top_other_name");
             if (!name.empty()) o["gpu_top_other_name"] = name;
         }
@@ -1078,7 +1085,8 @@ Value displayMetrics(Context& c, Object& summary) {
         if (l.tag == "display-latency") {
             const double p50 = l.d("presentToScanoutP50Ms"), p95 = l.d("presentToScanoutP95Ms"), samples = l.d("samples", 0);
             if (samples > 0) { scanP50.push_back(p50); scanP95.push_back(p95); }
-            replaced.push_back(l.d("replacedAtLeast", 0));
+            const double replacements = l.d("replacedAtLeast");
+            if (l.s("vrrActive") != "true" && replacements >= 0.0) replaced.push_back(replacements);
             ++composition[int(l.d("compositionMode", -1))];
             const double hz = l.d("refreshHz");
             if (std::isfinite(hz) && hz > 0.0) refresh.push_back(hz);
@@ -1108,7 +1116,7 @@ Value displayMetrics(Context& c, Object& summary) {
     o["dxgiPresentsPerSecond"] = distJson(distOf(dxgiPresents));
     o["refreshesPerSecond"] = distJson(distOf(refreshes));
     double replacedTotal = std::accumulate(replaced.begin(), replaced.end(), 0.0);
-    o["replacedAtLeast"] = replacedTotal;
+    o["replacedAtLeast"] = replaced.empty() ? Value{} : Value(replacedTotal);
 
     // True DXGI scanout monitoring: telemetry.csv first, [display-latency] fallback.
     const double warmupMs = c.options.warmupSeconds * 1000.0;
@@ -1129,6 +1137,7 @@ Value displayMetrics(Context& c, Object& summary) {
     std::string source = "none";
     int totalSeconds = 0, supportedSeconds = 0, steadySeconds = 0;
     int composedSeconds = 0, displayLockActiveSeconds = 0;
+    int slotCounterSeconds = 0, steadySlotCounterSeconds = 0;
     std::vector<double> fpsSteady, fpsAll, low1Steady, low1All, telRefresh;
     int64_t displayedTotal = 0, displayedSteady = 0;
     int64_t dropsTotal = 0, dropsSteady = 0;
@@ -1177,9 +1186,15 @@ Value displayMetrics(Context& c, Object& summary) {
                 }
             }
             if (hasDisplayedCol) accDisplayed.observe(t.get(r, "scanout_displayed"), rowSupported, steadyRow);
-            if (hasDropsCol) accDrops.observe(t.get(r, "scanout_drops"), rowSupported, steadyRow);
-            if (hasRepeatsCol) accRepeats.observe(t.get(r, "scanout_repeats"), rowSupported, steadyRow);
-            if (hasMultiCol) accMulti.observe(t.get(r, "scanout_multi_repeats"), rowSupported, steadyRow);
+            const double drops = hasDropsCol ? telemetrySlotCounter(t, r, "scanout_drops") : NAN;
+            const double repeats = hasRepeatsCol ? telemetrySlotCounter(t, r, "scanout_repeats") : NAN;
+            if (rowSupported && drops >= 0.0 && repeats >= 0.0) {
+                ++slotCounterSeconds;
+                if (steadyRow) ++steadySlotCounterSeconds;
+            }
+            accDrops.observe(drops, rowSupported, steadyRow);
+            accRepeats.observe(repeats, rowSupported, steadyRow);
+            if (hasMultiCol) accMulti.observe(telemetrySlotCounter(t, r, "scanout_multi_repeats"), rowSupported, steadyRow);
             bool rowComposed = false;
             if (hasComposedCol) {
                 const double cv = t.get(r, "scanout_composed");
@@ -1209,8 +1224,9 @@ Value displayMetrics(Context& c, Object& summary) {
             if (!l.kv.count("displayedFps") && !l.kv.count("scanoutDrops") && !l.kv.count("scanoutRepeats")) continue;
             ++totalSeconds;
             const double dfps = l.d("displayedFps");
-            const double ldrops = l.d("scanoutDrops", 0.0);
-            const double lreps = l.d("scanoutRepeats", 0.0);
+            const bool fixedSlotCounts = l.s("vrrActive") != "true";
+            const double ldrops = fixedSlotCounts ? l.d("scanoutDrops") : NAN;
+            const double lreps = fixedSlotCounts ? l.d("scanoutRepeats") : NAN;
             const bool rowSupported = (std::isfinite(dfps) && dfps > 0.0) || (std::isfinite(ldrops) && ldrops > 0.0);
             const bool steadyRow = !std::isfinite(l.t) || isSteadyMs(l.t);
             if (rowSupported) {
@@ -1219,6 +1235,10 @@ Value displayMetrics(Context& c, Object& summary) {
                 if (std::isfinite(dfps) && dfps > 0.0) {
                     fpsAll.push_back(dfps);
                     if (steadyRow) fpsSteady.push_back(dfps);
+                }
+                if (ldrops >= 0.0 && lreps >= 0.0) {
+                    ++slotCounterSeconds;
+                    if (steadyRow) ++steadySlotCounterSeconds;
                 }
                 const int64_t dStep = std::isfinite(ldrops) && ldrops > 0.0 ? int64_t(std::llround(ldrops)) : 0;
                 const int64_t rStep = std::isfinite(lreps) && lreps > 0.0 ? int64_t(std::llround(lreps)) : 0;
@@ -1308,7 +1328,8 @@ Value displayMetrics(Context& c, Object& summary) {
         else unsupportedReason = "no-data";
     }
 
-    const double dropsPerMinute = steadySeconds > 0 ? round3(double(dropsSteady) / (double(steadySeconds) / 60.0)) : 0.0;
+    const double dropsPerMinute = steadySlotCounterSeconds > 0
+        ? round3(double(dropsSteady) / (double(steadySlotCounterSeconds) / 60.0)) : 0.0;
     const int compDenom = supportedSeconds > 0 ? supportedSeconds : totalSeconds;
     const bool composed = composedSeconds > 0 && compDenom > 0 && composedSeconds * 2 >= compDenom;
     const bool displayLockActive = displayLockActiveSeconds > 0;
@@ -1327,6 +1348,8 @@ Value displayMetrics(Context& c, Object& summary) {
     } else if (dropsSteady > 0 || (fullRefreshOutput && multiRepeatsSteady > 0) ||
                (low1FpsP50 > 0.0 && low1Threshold > 0.0 && low1FpsP50 < low1Threshold)) {
         verdict = "warn";
+    } else if (slotCounterSeconds < supportedSeconds) {
+        verdict = "inconclusive";
     } else {
         verdict = "pass";
     }
@@ -1347,13 +1370,14 @@ Value displayMetrics(Context& c, Object& summary) {
     sc["low1FpsMin"] = low1FpsMin;
     sc["displayedTotal"] = displayedTotal;
     sc["displayedSteady"] = displayedSteady;
-    sc["dropsTotal"] = dropsTotal;
-    sc["dropsSteady"] = dropsSteady;
-    sc["dropsPerMinute"] = dropsPerMinute;
-    sc["repeatsTotal"] = repeatsTotal;
-    sc["repeatsSteady"] = repeatsSteady;
-    sc["multiRepeatsTotal"] = multiRepeatsTotal;
-    sc["multiRepeatsSteady"] = multiRepeatsSteady;
+    sc["slotCounterSeconds"] = slotCounterSeconds;
+    sc["dropsTotal"] = slotCounterSeconds ? Value(dropsTotal) : Value{};
+    sc["dropsSteady"] = steadySlotCounterSeconds ? Value(dropsSteady) : Value{};
+    sc["dropsPerMinute"] = steadySlotCounterSeconds ? Value(dropsPerMinute) : Value{};
+    sc["repeatsTotal"] = slotCounterSeconds ? Value(repeatsTotal) : Value{};
+    sc["repeatsSteady"] = steadySlotCounterSeconds ? Value(repeatsSteady) : Value{};
+    sc["multiRepeatsTotal"] = slotCounterSeconds ? Value(multiRepeatsTotal) : Value{};
+    sc["multiRepeatsSteady"] = steadySlotCounterSeconds ? Value(multiRepeatsSteady) : Value{};
     sc["composedSeconds"] = composedSeconds;
     sc["composed"] = composed;
     sc["displayLockActiveSeconds"] = displayLockActiveSeconds;
@@ -1367,10 +1391,10 @@ Value displayMetrics(Context& c, Object& summary) {
     summary["scanoutSupported"] = supported;
     summary["scanoutFps"] = fpsMean;
     summary["scanoutLow1Fps"] = low1FpsP50;
-    summary["scanoutDrops"] = dropsSteady;
-    summary["scanoutDropsTotal"] = dropsTotal;
-    summary["scanoutRepeats"] = repeatsSteady;
-    summary["scanoutMultiRepeats"] = multiRepeatsSteady;
+    summary["scanoutDrops"] = sc["dropsSteady"];
+    summary["scanoutDropsTotal"] = sc["dropsTotal"];
+    summary["scanoutRepeats"] = sc["repeatsSteady"];
+    summary["scanoutMultiRepeats"] = sc["multiRepeatsSteady"];
     summary["scanoutVerdict"] = verdict;
 
     return o;
@@ -1891,7 +1915,8 @@ void rules(Context& c, const std::vector<HitchEvent>& events) {
     // General: output below the expected rate.
     const double expectedFps = out["expectedFps"].number();
     const double low = out["low1FpsSlowestAverage"].number();
-    const bool scanoutBlocked = (scanoutVerdict == "fail" || scanoutVerdict == "warn");
+    const bool scanoutBlocked =
+        scanoutVerdict == "fail" || scanoutVerdict == "warn" || scanoutVerdict == "inconclusive";
     if (c.findings.empty() && !scanoutBlocked && fps > 0 && hitchesPerMin < 1 && low > 0.85 * fps) {
         std::string g0Ev = "Average " + fmt(fps, 1) + " fps, slowest 1% average " + fmt(low, 1) + " fps, hitches per minute " + fmt(hitchesPerMin, 1) + " times";
         if (scanoutSupported && scanout["fpsMean"].number(-1) > 0) {

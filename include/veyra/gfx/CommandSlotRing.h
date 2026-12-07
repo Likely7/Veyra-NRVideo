@@ -8,6 +8,7 @@
 #include <string>
 
 #include "veyra/Result.h"
+#include "veyra/pipeline/FrameBatch.h"
 
 namespace veyra::gfx {
 
@@ -60,6 +61,8 @@ public:
 
     // Closes, submits and signals the slot; advances the fence timeline.
     bool submitAndSignal(uint32_t slot);
+    // Annotate the currently recording list for the opt-in timing trace.
+    void traceNextSubmission(uint32_t slot, pipeline::FrameIdentity, const char* stage, const char* frameKind);
     bool discardRecording(); // Error rollback: never execute a partially recorded list.
     void tag(uint32_t slot,const char* label){slots_.at(slot).label=label;}
 
@@ -93,12 +96,18 @@ public:
     const std::vector<double>& gpuCommandTimesMs() const { return gpuCommandTimesMs_; }
 
 private:
+    struct SubmissionTrace {
+        pipeline::FrameIdentity identity;
+        const char* stage=nullptr;
+        const char* frameKind=nullptr;
+    };
     struct Slot {
         ComPtr<ID3D12CommandAllocator> allocator;
         ComPtr<ID3D12GraphicsCommandList> list;
         uint64_t fenceValue = 0; // 0 means "never submitted"
         bool timed = false,recording=false;
         std::string label;
+        SubmissionTrace submissionTrace;
     };
 
     bool initialized_ = false;

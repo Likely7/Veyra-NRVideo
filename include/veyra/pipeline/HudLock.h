@@ -8,22 +8,25 @@
 // pixel on every real frame and kept out of frame generation.
 //
 // Frame generation interpolates every pixel between two real frames. Over a
-// moving picture it pulls a still, sharp overlay (text, crosshair, health bar,
-// minimap frame) along with the motion around it, so the overlay smears or
-// wobbles in the generated frames. HUD protection fixes this with boxes drawn
-// in advance; HUD Lock finds those pixels itself, every frame:
-//   1. update (one dispatch per real frame): a per-pixel stillness level grows
-//      while the pixel stays the same from frame to frame and drops to zero the
-//      moment it changes; beside it, how much contrast the pixel has with its
-//      neighbours (a held maximum that fades).
-//   2. compose (one dispatch per generated frame): where a pixel has been still
-//      for about a second and has an edge, the generated frame takes it from the
-//      held real frame instead (feathered, grown by one pixel), so the overlay
-//      stays exactly where the console drew it.
-// A still pixel looks the same in the real frame, so locking one that is not
-// HUD (a still wall) changes nothing visible; a pixel that starts to move is
-// released on that same frame. Capture noise that never lets a pixel settle
-// leaves it to frame generation, as without HUD Lock.
+// moving picture it pulls a still, sharp overlay (text, crosshair, buttons,
+// semi-transparent dividers, minimap frame) along with the motion around it,
+// so the overlay smears or wobbles in the generated frames. HUD Lock prevents
+// both optical-flow contamination and post-FG shimmer:
+//   1. update (per real frame, before FG capture):
+//      - HudLockUpdate: tracks RGB stillness, live two-frame edge contrast,
+//        two-sided translucent signed-bar stillness, and motion-witnessed proof.
+//      - HudLockMask: classifies confirmed HUD edges, enclosed button/stroke
+//        interiors, and anchored translucent bars (1.0 core + 0.5 fill skirt).
+//      - HudLockInpaint (when prepareFgInput is active): fills masked HUD
+//        pixels in input_[parity] before FG sees the frame so optical flow
+//        interpolates clean moving scenery underneath.
+//      - HudLockDynamic / HudLockFill (when dynamicProtection is active):
+//        tracks changing HUD meters inside static rails/anchors.
+//   2. compose (per generated frame, in-place UAV RMW):
+//      - Restores static opaque HUD razor-sharp and applies translucent-aware
+//        regression lerp(A, B, t) + m * (G - lerp(fA, fB, t)) on semi-transparent
+//        bars and fringes so moving scenery glides cleanly behind them.
+//      - Releases immediately when a HUD disappears or a paused scene starts moving.
 #include "veyra/pipeline/GpuPassUtils.h"
 #include <algorithm>
 #include <array>
@@ -36,33 +39,48 @@ public:
     static constexpr UINT kConstants = 8;
     static constexpr UINT kMaxGenerated = 32;
     // outputMode: how the frames are encoded, as EffectExclusion (0 sRGB, 1 scRGB, 2 PQ).
+    // sharedInput: optional pre-FG input textures owned by an upstream pass (e.g. HudProtect).
+    // prepareFgInput: when true (and staticLock is enabled), inpaint locked HUD out of input(parity) before FG.
     bool initialize(ID3D12Device* device, uint32_t width, uint32_t height, DXGI_FORMAT format,
-                    unsigned outputMode, bool staticLock = true, bool dynamicProtection = false, bool composeGenerated = true);
+                    unsigned outputMode, bool staticLock = true, bool dynamicProtection = false,
+                    bool composeGenerated = true, ID3D12Resource* const sharedInput[2] = nullptr,
+                    bool prepareFgInput = false);
     ID3D12Resource* stillState() const { return state_.Get(); }
     ID3D12Resource* dynamicMask() const { return protectionMask_.Get(); }
-    unsigned dynamicCell() const { return dynamicActive()?cellSize_:0; }
+    ID3D12Resource* input(unsigned parity) const { return (prepareFgInput_ && parity < 2) ? input_[parity].Get() : nullptr; }
+    unsigned dynamicCell() const { return dynamicActive() ? cellSize_ : 0; }
     bool dynamicActive() const { return bool(protectionMask_); }
-    // real[0..1]: the graph's two real-frame textures by parity; generated: the
-    // generated-frame textures, in the graph's slot order.
+    // real[0..1]: the graph's two real-frame textures by parity (color source for inpaint & compose);
+    // generated: generated-frame textures in slot order;
+    // detection: optional pre-enhancement detection frames (defaults to real).
     void createViews(ID3D12Device* device, DescriptorStager& stager, ID3D12Resource* const real[2],
-                     ID3D12Resource* const* generated, unsigned generatedCount);
-    // After real frame `parity` is final: learn from real[1-parity] -> real[parity].
+                     ID3D12Resource* const* generated, unsigned generatedCount,
+                     ID3D12Resource* const detection[2] = nullptr);
+    // Before FG capture of real frame `parity`: learn from detection[1-parity] -> detection[parity]
+    // and (when prepareFgInput is active) clean masked HUD pixels out of input(parity).
     // reset: no valid previous frame (start, seek, settings change): start over.
     bool update(ID3D12GraphicsCommandList* list, StateTracker& tracker, unsigned parity, bool reset);
-    // Locked pixels of generated[slot] come from the held real frame real[heldParity].
+    // Composes locked HUD into generated[slot] in place.
+    // heldParity: parity of the older real frame A (or latest real frame on resetFg / standalone tests).
+    // t: interpolation phase in [0..1] from older real frame A toward newer real frame B.
     bool compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, unsigned slot, unsigned heldParity,
-                 bool useNewerHud = false);
+                 bool useNewerHud = false, float t = 0.5f);
     std::string describe() const;
 
 private:
     uint32_t width_ = 0, height_ = 0;
     uint32_t cellSize_ = 0, maskWidth_ = 0, maskHeight_ = 0;
     unsigned outputMode_ = 0, generatedCount_ = 0;
+    unsigned lastUpdatedParity_ = 0;
     bool staticLock_ = true;
+    bool prepareFgInput_ = false;
+    bool sharesInput_ = false;
+    bool primed_ = false;
     DXGI_FORMAT format_ = DXGI_FORMAT_UNKNOWN;
-    ComputePass update_, dynamic_, fill_, compose_;
-    ComPtr<ID3D12Resource> state_, dynamicMask_, protectionMask_;
+    ComputePass update_, dynamic_, fill_, mask_, inpaint_, compose_;
+    ComPtr<ID3D12Resource> state_, coreMask_, lockMask_[2], input_[2], dynamicMask_, protectionMask_;
     ID3D12Resource* real_[2]{};
+    ID3D12Resource* detection_[2]{};
     ID3D12Resource* generated_[kMaxGenerated]{};
 };
 }

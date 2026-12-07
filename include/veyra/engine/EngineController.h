@@ -12,6 +12,8 @@
 #include <memory>
 #include <optional>
 #include "veyra/engine/EnhancementSettings.h"
+// IptvHlgMode: the "HLG auto-detect" level carried in PlayerOptions.
+#include "veyra/source/FileColorOverride.h"
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/PresentationSettings.h"
 #include "veyra/diagnostics/FrameMetrics.h"
@@ -27,6 +29,7 @@
 #include "veyra/engine/ExportOptions.h"
 #include "veyra/engine/LiveRecorder.h"
 #include "veyra/engine/VirtualCamera.h"
+#include "veyra/engine/GpuOverlay.h"
 #include "veyra/engine/ScreenTextCapture.h"
 #include "veyra/engine/ConsoleAimReadback.h"
 #include "veyra/engine/DisplayStateService.h"
@@ -55,14 +58,15 @@ struct PlayerOptions { bool nr=false,sr=false,fg=false,realtime=true; uint32_t f
     // no audio track, so the audio pipeline opens this instead.
     std::wstring audioPath;
     // "HLG auto-detect" (issue #350). Off by default; on means a BT.2020 NCL stream
-    // above 8 bits with no declared transfer is read as HLG.
-    bool iptvHlgCompatibility = false;
+    // above 8 bits with no declared transfer is read as HLG. The 8-bit level also
+    // accepts 8-bit BT.2020 NCL streams (carrier IPTV transcodes).
+    source::IptvHlgMode iptvHlgMode = source::IptvHlgMode::Off;
     EnhancementSettings snapshot()const{auto s=settings;s.nr=nr;s.sr=sr;s.multiplier=fg?fgMultiplier:1;s.nrPolicy=realtime?(settings.nrPolicy==pipeline::NrSizePolicy::Native?pipeline::NrSizePolicy::Realtime:settings.nrPolicy):pipeline::NrSizePolicy::Native;return s;}
     static PlayerOptions from(EnhancementSettings s,std::optional<ChainRuntimeOrder> order=std::nullopt,const PlayerOptions* keep=nullptr){
         PlayerOptions o;o.nr=s.nr;o.sr=s.sr;o.fg=s.multiplier>1;o.fgMultiplier=std::max(2u,s.multiplier);o.realtime=s.nrPolicy!=pipeline::NrSizePolicy::Native;o.settings=s;o.nodeOrder=order;
         // Per-open state that EnhancementSettings does not carry: a rebuild would
         // otherwise drop the DASH audio address and the site's request headers.
-        if(keep){o.deinterlace=keep->deinterlace;o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;o.iptvHlgCompatibility=keep->iptvHlgCompatibility;}
+        if(keep){o.deinterlace=keep->deinterlace;o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;o.iptvHlgMode=keep->iptvHlgMode;}
         return o;}
 };
 enum class TransportState { Empty, Opening, Playing, Paused, Ended, Stopping, Failed };
@@ -111,6 +115,7 @@ struct PlayerSnapshot {
     uint64_t nrReuseFrames=0;
     std::string nrReuseUnavailable;
     bool videoHdrActive=false; // TrueHDR actually running this graph (needs an HDR display path)
+    bool hdrOutput=false; // True while the active graph outputs an HDR swapchain (HDR10 or scRGB)
     std::wstring backendWarning;
     bool nrPreparing=false;
     std::wstring sourceNotice;
@@ -183,6 +188,7 @@ struct PlayerSnapshot {
     std::optional<double> submissionLow1Fps; // 1% low of the presents, as an overlay reports it
     bool scanoutStatsSupported=false;
     bool scanoutComposed=false;
+    bool scanoutSlotCountsKnown=false;
     std::optional<double> scanoutFps;
     std::optional<double> scanoutLow1Fps;        // raw single-frame DXGI 1% low (diagnostics / reports)
     std::optional<double> scanoutDisplayLow1Fps; // 4-frame DXGI micro-window 1% low (live UI / OSD)
@@ -319,6 +325,8 @@ public:
     bool uninstallVirtualCamera(std::wstring& error);
     bool installVirtualCamera(std::wstring& error);
     VirtualCameraStatus virtualCameraSnapshot()const;
+    OverlayStack& displayOverlays() noexcept { return displayOverlays_; }
+    OverlayStack& captureOverlays() noexcept { return captureOverlays_; }
     // On-screen text for live translation (ScreenTextCapture.h): while enabled, a
     // region of the presented picture is read by Windows OCR a few times a second.
     // Any thread.
@@ -354,6 +362,10 @@ private:
     std::wstring savePath_;
     uint64_t saveRevision_=0;
     sink::HdrScreenshotMode saveHdrMode_=sink::HdrScreenshotMode::AutoSdr;
+    // Declared before virtualCamera_ and worker_: outlives both the virtual
+    // camera's destructor and the engine thread's presenters.
+    OverlayStack displayOverlays_;
+    OverlayStack captureOverlays_;
     // Live recorder: every session's presenter records into it; it owns its
     // encoder and writer threads. Created before the engine thread starts.
     std::unique_ptr<LiveRecorder> recorder_=std::make_unique<LiveRecorder>();
@@ -367,7 +379,6 @@ private:
     ConsoleAimReadback aimReadback_;
     PresentCaptureFanout observedCaptures_{outputCaptures_,aimReadback_};
     PresentCaptureFanout captures_{recordingCaptures_,observedCaptures_};
-    // Declared before worker_: it outlives the engine thread's presenters.
     DisplayStateService displayStates_;
     std::thread worker_;
     std::unique_ptr<PreviewGpuSession> prewarmed_; // engine dispatcher only

@@ -707,7 +707,7 @@ VPage {
                 anchors.topMargin: 10
                 z: 4
                 text: root.wireFrom >= 0 ? qsTr("Choose an input port to finish the link · Esc to cancel") :
-                      (veyra.chainValid ? qsTr("Right-click empty space to add · drop onto a link to insert · drag far (more than a step up or down) or hold Alt when releasing to disconnect · drag/click ports to link · middle button pans · with no middle button turn on Pan then left-drag, or hold Alt and use the arrow keys · wheel zooms") : veyra.chainError)
+                      (veyra.chainValid ? qsTr("Right-click empty space to add · drop onto a link to insert · drag far (more than a step up or down) or hold Alt when releasing to disconnect · drag/click ports to link · middle button or Ctrl+left-drag pans · with no middle button turn on Pan then left-drag, or hold Alt and use the arrow keys · wheel zooms") : veyra.chainError)
                 color: Theme.t3
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -988,8 +988,9 @@ VPage {
                 }
             }
 
-            // Middle-button drag pans (user decision 2026-09-28): the left button
-            // only selects. The wheel zooms (clamped so a layout cannot vanish).
+            // Middle-button drag pans (user decision 2026-09-28): a plain left drag
+            // selects, while Ctrl+left drag or handMode left drag pans for trackpads.
+            // The wheel zooms (clamped so a layout cannot vanish).
             DragHandler {
                 objectName: "node-canvas-pan"
                 target: null
@@ -1044,7 +1045,8 @@ VPage {
             }
 
             // Rubber band: a left drag that starts on empty canvas marks every
-            // card it touches; Delete then removes them.
+            // card it touches; Delete then removes them. With Ctrl held at the start
+            // the same drag pans instead, so no middle button is needed.
             DragHandler {
                 id: marquee
                 objectName: "node-canvas-marquee"
@@ -1056,14 +1058,20 @@ VPage {
                 // nobody else wants (it was stealing the input box's drag).
                 grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
                 property bool live: false
+                property bool panning: false
+                property point panOrigin: Qt.point(0, 0)
                 property point from: Qt.point(0, 0)
                 property point to: Qt.point(0, 0)
                 onActiveChanged: {
                     if (active) {
-                        live = root.wireFrom < 0 && !root.hitWorld(centroid.pressPosition)
+                        const empty = !root.hitWorld(centroid.pressPosition)
+                        panning = empty && (centroid.modifiers & Qt.ControlModifier) !== 0
+                        panOrigin = Qt.point(root.panX, root.panY)
+                        live = !panning && empty && root.wireFrom < 0
                         from = centroid.pressPosition; to = from
                         return
                     }
+                    panning = false
                     if (!live) return
                     live = false
                     const a = world.mapFromItem(canvasCard, Math.min(from.x, to.x), Math.min(from.y, to.y))
@@ -1079,6 +1087,11 @@ VPage {
                     veyra.logUi("ui-node", "marquee marked=" + picked.length)
                 }
                 onCentroidChanged: if (active && live) to = centroid.position
+                onActiveTranslationChanged: {
+                    if (!active || !panning) return
+                    root.panX = panOrigin.x + activeTranslation.x
+                    root.panY = panOrigin.y + activeTranslation.y
+                }
             }
             Rectangle {
                 objectName: "node-canvas-band"
@@ -1161,7 +1174,7 @@ VPage {
                         ghost: !root.handMode
                         primary: root.handMode
                         text: qsTr("Pan")
-                        tip: qsTr("Turn this on when there is no middle button. Drag empty space with the left button to pan, or hold Alt and use the arrow keys.")
+                        tip: qsTr("Turn this on when there is no middle button. Drag empty space with the left button to pan; Ctrl+left-drag or Alt with the arrow keys also works.")
                         onClicked: veyra.setPreference("nodeHandPan", !root.handMode)
                     }
                     VButton { objectName: "node-auto"; icon: true; ghost: true; iconName: "magnet"; onClicked: root.autoArrange() }
@@ -2045,6 +2058,17 @@ VPage {
                             return hit ? hit.label : options[0].label
                         }
                         onPicked: id => veyra.vfgHighFlowResolution = Number(id)
+                    }
+                }
+                VRow {
+                    objectName: "node-fg-smooth"
+                    visible: veyra.fgBackendName === "vfg"
+                    label: qsTr("FG smooth")
+                    hint: qsTr("Off by default. Tied to the \"60→30 (Smart Compat)\" duplicate removal, which turns on with it. Only for 2X frame generation on a capture card: when the game's own frame drops stretch a frame pair, it briefly generates 3X so motion stays even. It adds about 16.7 ms of delay, and a stretched pair gets one extra generated frame.")
+                    VSwitch {
+                        objectName: "node-fg-smooth-switch"
+                        checked: veyra.fgSmooth === true
+                        onToggled: v => { veyra.fgSmooth = v }
                     }
                 }
                 VRow {

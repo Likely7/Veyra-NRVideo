@@ -69,7 +69,7 @@ struct CaptureUploadFrame {
     // numbers show the same picture within the capture-noise band.
     bool pictureValid = false, pictureRepeat = false;
     uint64_t pictureId = 0, pictureOver = 0;
-    unsigned pictureMax8 = 0;
+    unsigned pictureMax8 = 0, pictureMaxDelta = 0;
     // F1 (2.2.3 plan): the picture whose pixels this frame's current target holds
     // (contentDirect: in the upload memory, else in the CPU planes); 0 unknown.
     // Only writeCaptureFrame sets it; every other writer clears it.
@@ -270,7 +270,7 @@ inline void sampleCaptureUploadProxy(AVFrame& frame, const uint8_t* source, size
 inline bool captureFramePicture(const AVFrame* frame, PictureReference& reference, bool packedCarrier, PictureReference::Result& out) {
     if (!frame || !frame->data[0] || frame->width <= 0 || frame->height <= 0) return false;
     if (const auto* info = captureUploadFrame(frame)) {
-        if (info->pictureValid) { out = {info->pictureId, info->pictureRepeat, info->pictureOver, info->pictureMax8}; return true; }
+        if (info->pictureValid) { out = {info->pictureId, info->pictureRepeat, info->pictureOver, info->pictureMax8, false, info->pictureMaxDelta}; return true; }
         if (info->direct) return false;
     }
     const auto format = AVPixelFormat(frame->format);

@@ -348,7 +348,17 @@ ColumnLayout {
     VSubGroup {
         objectName: "nr-residual-group"
         Layout.fillWidth: true
-        label: qsTr("AI Detail Balance"); count: editor.residualSpecs.length
+        label: qsTr("AI Detail Balance"); count: editor.residualSpecs.length + (!editor.amdNr && !editor.residualStack ? 1 : 0)
+        VRow {
+            visible: !editor.amdNr && !editor.residualStack
+            label: qsTr("HDR highlight protection")
+            hint: qsTr("When on, the brightest areas stay closer to their original brightness and colour. Affects only NVIDIA NR on HDR pictures.")
+            VSwitch {
+                objectName: "nr-hdr-highlight-protection"
+                checked: editor.layerData.hdrHighlightProtection ?? false
+                onToggled: checked => editor.edited(editor.layerData.index, "hdrHighlightProtection", checked ? 1 : 0)
+            }
+        }
         VRow {
             label: qsTr("Adjustment method")
             VSeg {
