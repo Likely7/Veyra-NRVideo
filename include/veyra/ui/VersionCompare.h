@@ -60,9 +60,9 @@ class VersionCompare : public QObject {
     Q_PROPERTY(QVariantList results READ results NOTIFY changed)
     Q_PROPERTY(QVariantMap presentModes READ presentModes NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
+    Q_PROPERTY(bool messageIsError READ messageIsError NOTIFY changed)
     // The slow-motion camera test (SlowMoDelay.h) for the same session folder.
     Q_PROPERTY(QObject* slowMo READ slowMo CONSTANT)
-    Q_PROPERTY(bool messageIsError READ messageIsError NOTIFY changed)
 public:
     explicit VersionCompare(QObject* parent = nullptr);
     ~VersionCompare() override;
@@ -109,6 +109,9 @@ public:
     Q_INVOKABLE void stop();
     // Forgets the shown session; the next run starts a new folder.
     Q_INVOKABLE void newComparison();
+    // The session folder, created when there is none yet (the picture-quality
+    // grab, ImageQualityCompare.h, writes into the same session).
+    Q_INVOKABLE QString prepareSession();
     Q_INVOKABLE void openFolder() const;
     Q_INVOKABLE void openReport() const;
     // The harness.py compare-hosts command for this session, copied to the clipboard.

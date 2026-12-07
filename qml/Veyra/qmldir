@@ -12,6 +12,7 @@ PerfDiagnosticsDialog 1.0 PerfDiagnosticsDialog.qml
 LiveDiagnosticsPanel 1.0 LiveDiagnosticsPanel.qml
 ForkNotice 1.0 ForkNotice.qml
 VersionComparePanel 1.0 VersionComparePanel.qml
+ImageQualityPanel 1.0 ImageQualityPanel.qml
 SlowMoDelayPanel 1.0 SlowMoDelayPanel.qml
 singleton Theme 1.0 Theme.qml
 VAccordion 1.0 VAccordion.qml

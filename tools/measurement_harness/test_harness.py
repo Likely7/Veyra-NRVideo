@@ -18,6 +18,7 @@ sys.path.insert(0, str(HERE.parent / "frame_analyzer"))
 
 import harness  # noqa: E402
 import host_compare  # noqa: E402
+import image_compare  # noqa: E402
 import latency  # noqa: E402
 import metrics  # noqa: E402
 import numpy as np  # noqa: E402
@@ -689,6 +690,109 @@ class HostCompareTests(unittest.TestCase):
             self.assertEqual(report["apps"]["fork"]["exe_name"], "veyra_qml_ui.exe")
             self.assertEqual(report["apps"]["fork"]["seconds_requested"], 60)
             self.assertTrue((session / "host-compare.md").is_file())
+
+class Lcg:
+    """The generator of tests/unit/ImageQualityTests.cpp."""
+
+    def __init__(self, seed):
+        self.state = seed & 0xFFFFFFFF
+
+    def next(self):
+        self.state = (self.state * 1103515245 + 12345) & 0xFFFFFFFF
+        return (self.state >> 16) & 0x7FFF
+
+
+def lcg_pattern(width, height, seed):
+    generator = Lcg(seed)
+    out = np.zeros((height, width, 3), np.uint8)
+    for y in range(height):
+        for x in range(width):
+            n = generator.next() % 32
+            out[y, x] = ((x * 9 + y * 4 + n) % 256, ((x * x) // 7 + y * 2 + n // 2) % 256, (x * y + 3 * n) % 256)
+    return out
+
+
+def lcg_perturb(image, seed, amplitude):
+    generator = Lcg(seed)
+    flat = image.astype(np.int32).reshape(-1).copy()
+    for i in range(flat.size):
+        flat[i] = min(255, max(0, flat[i] + generator.next() % (2 * amplitude + 1) - amplitude))
+    return flat.reshape(image.shape).astype(np.uint8)
+
+
+class ImageCompareTests(unittest.TestCase):
+    """image_compare.py against the values ImageQualityTests.cpp checks in C++."""
+
+    def test_same_numbers_as_the_cpp_header(self):
+        a = lcg_pattern(64, 48, 7)
+        b = lcg_perturb(a, 11, 6)
+        s = image_compare.similarity(a, b)
+        self.assertAlmostEqual(s["mse_y"], 7.709930584479166, places=9)
+        self.assertAlmostEqual(s["ssim_y"], 0.9858394471280744, places=9)
+        self.assertAlmostEqual(s["psnr_rgb"], 36.67248634042905, places=9)
+        self.assertAlmostEqual(s["changed_percent"], 34.83072916666667, places=9)
+        st = image_compare.stats(a)
+        self.assertAlmostEqual(st["sharpness"], 6448.405840751625, places=6)
+        self.assertAlmostEqual(st["noise"], 11.377683911894529, places=9)
+        self.assertAlmostEqual(st["colourfulness"], 139.64544511935418, places=9)
+        resized = image_compare.resize_area(a, 40, 30)
+        self.assertEqual(int(resized.astype(np.int64).sum()), 437709)
+
+    def test_identical_offset_and_alignment(self):
+        a = lcg_pattern(64, 48, 7)
+        same = image_compare.similarity(a, a)
+        self.assertIsNone(same["psnr_y"])
+        self.assertAlmostEqual(same["ssim_y"], 1.0, places=12)
+        flat = np.full((32, 32, 3), 100, np.uint8)
+        self.assertAlmostEqual(image_compare.similarity(flat, flat + 10)["psnr_y"], 10 * math.log10(65025 / 100), places=4)
+        big = lcg_pattern(400, 340, 3)
+        dx, dy, score = image_compare.find_shift(image_compare.luma(big[:300, :320]), image_compare.luma(big[5:305, 9:329]))
+        self.assertEqual((dx, dy), (-9, -5))
+        self.assertAlmostEqual(score, 1.0, places=9)
+        pair = image_compare.compare_pair(big[:300, :320], image_compare.resize_area(big[:300, :320], 160, 150))
+        self.assertTrue(pair["resized"] and pair["aligned"])
+        self.assertEqual(pair["compared_size"], [160, 150])
+
+    def test_verdict_floors(self):
+        self.assertEqual(image_compare.verdict("higher", 1.0, 100, 110), -1)
+        self.assertEqual(image_compare.verdict("higher", 1.0, 100, 101.5), 0)
+        self.assertEqual(image_compare.verdict("higher", 1.0, 100, 110, 0.06, 0.06), 0)
+        self.assertEqual(image_compare.verdict("lower", 0.05, 3.0, 2.0), -1)
+        self.assertEqual(image_compare.verdict("neutral", 0.5, 100, 150), 0)
+
+    def test_image_quality_command_and_compare_hosts_section(self):
+        with tempfile.TemporaryDirectory() as directory:
+            session = Path(directory) / "2026-12-07_10-00-00"
+            folder = session / image_compare.FOLDER
+            folder.mkdir(parents=True)
+            base = lcg_pattern(96, 72, 5)
+            metrics.write_ppm(folder / "original.ppm", base)
+            metrics.write_ppm(folder / "fork.ppm", lcg_perturb(base, 2, 3))
+            completed = subprocess.run(
+                [sys.executable, str(HERE / "harness.py"), "image-quality", "--work-dir", str(session),
+                 "--original", str(folder / "original.ppm"), "--fork", str(folder / "fork.ppm")],
+                check=False, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            check = json.loads((folder / image_compare.CHECK_FILE).read_text(encoding="utf-8"))
+            self.assertEqual(check["schema"], image_compare.CHECK_SCHEMA)
+            self.assertTrue(check["aligned"])
+            self.assertEqual([row["key"] for row in check["metrics"]][:3], ["sharpness", "edges", "noise"])
+            # The app's report, as ImageQualityCompare writes it, lands in host-compare.
+            app = dict(check, schema=image_compare.REPORT_SCHEMA, notes=["synthetic"])
+            (folder / image_compare.REPORT_FILE).write_text(json.dumps(app), encoding="utf-8")
+            self.assertEqual(image_compare.agreement(app, check)["max_relative_difference"], 0.0)
+            write_host_collection(session / "original", [5, 7, 9], ["8", "NA", "NA"], [10], [10], [], ["Composed: Flip"])
+            write_host_collection(session / "fork", [4, 6, 8], ["6", "NA", "NA"], [12], [14], [], ["Composed: Flip"])
+            completed = subprocess.run(
+                [sys.executable, str(HERE / "harness.py"), "compare-hosts", "--work-dir", str(session)],
+                check=False, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            report = json.loads((session / "host-compare.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["image_quality"]["schema"], image_compare.REPORT_SCHEMA)
+            self.assertIn("## image_quality", (session / "host-compare.md").read_text(encoding="utf-8"))
+
 
 class CollectorScriptTests(unittest.TestCase):
     def test_windows_script_is_query_only_and_matches_the_csv_contract(self):

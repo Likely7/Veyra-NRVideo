@@ -111,7 +111,7 @@ ColumnLayout {
     VH1 { text: qsTr("Compare with original Veyra") }
     Text {
         Layout.fillWidth: true
-        text: qsTr("Measure the original Veyra and this build on the same picture, one after the other, and see the difference side by side. It only reads: no driver, clock, capture or picture setting is changed. For the real delay from your controller to the screen, use the slow-motion delay test at the bottom of this page.")
+        text: qsTr("Measure the original Veyra and this build on the same picture, one after the other, and see the difference side by side. It only reads: no driver, clock, capture or picture setting is changed. The picture quality section compares a paused frame from both apps. For the real delay from your controller to the screen, use the slow-motion delay test at the bottom of this page.")
         color: Theme.t2
         font.family: Theme.fontUi
         font.pixelSize: Theme.fsBody
@@ -440,6 +440,14 @@ ColumnLayout {
             enabled: !!panel.compare && !panel.busy && (panel.original.measured || panel.fork.measured)
             onClicked: panel.compare.newComparison()
         }
+    }
+
+    // --- picture quality (ImageQualityPanel.qml) -------------------------------
+    ImageQualityPanel {
+        Layout.fillWidth: true
+        Layout.topMargin: 12
+        compare: panel.compare
+        quality: typeof vyImageCompare !== "undefined" ? vyImageCompare : null
     }
 
     // End-to-end delay for both apps from a phone slow-motion clip.

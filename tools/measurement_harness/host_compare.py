@@ -571,7 +571,41 @@ def render_host_markdown(report):
     for note in report["notes"]:
         lines.append(f"- {note}")
     lines.append("")
+    quality = report.get("image_quality")
+    if quality:
+        lines.extend(_image_quality_lines(quality))
     return "\n".join(lines)
+
+
+def _image_quality_lines(quality):
+    """The picture-quality section, from image-quality/image-quality.json."""
+    similarity = quality.get("similarity", {})
+
+    def show(value, digits):
+        return "identical" if value is None else f"{value:.{digits}f}"
+
+    lines = [
+        "## image_quality",
+        "",
+        quality.get("method", ""),
+        "",
+        f"- compared size: {quality.get('compared_size')}, aligned: {quality.get('aligned')}, shift: {quality.get('shift')}",
+        f"- SSIM (luma): {show(similarity.get('ssim_y'), 4)}",
+        f"- PSNR (luma): {show(similarity.get('psnr_y'), 2)} dB",
+        f"- changed pixels: {similarity.get('changed_percent', 0):.2f}%",
+        "",
+        "| metric | unit | original | fork | delta | verdict |",
+        "| --- | --- | ---: | ---: | ---: | --- |",
+    ]
+    for row in quality.get("metrics", []):
+        verdict = {-1: "better", 1: "worse"}.get(row.get("verdict"), "same")
+        lines.append(f"| {row.get('key')} | {row.get('unit')} | {row.get('original', 0):.3f} | {row.get('fork', 0):.3f} | "
+                     f"{row.get('delta', 0):.3f} | {verdict} |")
+    lines.append("")
+    for note in quality.get("notes", []):
+        lines.append(f"- {note}")
+    lines.append("")
+    return lines
 
 
 def write_host_compare(work_dir, report):

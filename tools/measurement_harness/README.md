@@ -33,6 +33,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\measurement_harness\co
 py -3 tools\measurement_harness\harness.py compare-hosts --work-dir "C:\Users\me\Documents\Veyra Compare\2026-12-06_10-00-00"
 ```
 
+**Picture quality, original vs this fork.** The same page has a *Picture quality* section. Pause the game, then with the original Veyra showing the paused frame press **Grab original**, bring its video to the front during the start delay, close it, start the capture in this build on the same frame and press **Grab this build** (close Settings during the countdown). Each grab reads six frames of the program's window from the screen with DXGI Desktop Duplication, keeps the one most like the others and writes `image-quality/original.png` / `fork.png`. With both there the app scales the larger grab to the smaller size, finds the integer offset with the best normalised cross-correlation (±24 px), crops to the overlap and writes `aligned-original.png`, `aligned-fork.png`, `difference.png`, `image-quality.json` (schema `veyra-image-quality/1`, also embedded under `image_quality` in `in-app-compare.json` and `host-compare.json`) and `image-quality.md`.
+
+Numbers: Gaussian SSIM (11×11, σ 1.5) and PSNR on BT.709 coded luma, changed pixels (> 3 levels), and per picture the Laplacian variance (sharpness), mean Sobel gradient (edge strength), Immerkær noise estimate, mean luma, luma standard deviation, Hasler–Süsstrunk colourfulness and clipped / crushed pixel shares. A change counts only above the unit floor, 2% and the frame-to-frame spread of both grabs. They are proxies, not perceived quality: SSIM/PSNR say how alike the pictures are, not which is better; sharpness also rises with over-sharpening, and the noise estimate counts fine texture. Desktop Duplication shows what Windows composes, so a difference made only by the display hardware's own scaler (PresentMon "Hardware Composed") may not appear. On an HDR desktop the PNGs are PQ-coded.
+
+Recompute a session's numbers (Pillow reads the PNGs; `--original`/`--fork` also take P6 PPM):
+
+```powershell
+py -3 tools\measurement_harness\harness.py image-quality --work-dir "C:\Users\me\Documents\Veyra Compare\2026-12-07_10-00-00"
+```
+
+It writes `image-quality/image-quality-check.json` with an `app_agreement` block against the app's file. The rules live in `include/veyra/diagnostics/ImageQuality.h` and `image_compare.py`; `tests/unit/ImageQualityTests.cpp` and `test_harness.py` check both against the same values.
+
 The rest of this file (in Portuguese) defines every number, as well as the trace, log and image tools.
 
 ## Como rodar
