@@ -200,7 +200,7 @@ DialogLayer {
                 implicitWidth: 170
                 title: qsTr("传输引擎")
                 options: [{id:"1",label:qsTr("V1 原版")},{id:"2",label:qsTr("V2 增强版")}]
-                value: xbDialog.st.transportEngine === 1 ? qsTr("V1 原版") : qsTr("V2 增强版")
+                value: xbDialog.st.transportEngine === 2 ? qsTr("V2 增强版") : qsTr("V1 原版")
                 onPicked: id => xbDialog.xb.set("transportEngine", Number(id))
             }
         }

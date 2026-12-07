@@ -185,7 +185,7 @@ bool QmlPlayerBridge::xboxControlV2() const {
     const auto control = i.engine.xboxControlStatus();
     if (control.requested && (control.stream.transportEngine == 1 || control.stream.transportEngine == 2))
         return control.stream.transportEngine == 2;
-    if (i.xbox) return i.xbox->state().value("transportEngine", 2).toInt() == 2;
+    if (i.xbox) return i.xbox->state().value("transportEngine", 1).toInt() == 2;
 #endif
     return false;
 }
@@ -259,8 +259,8 @@ void QmlPlayerBridge::setupXbox() {
     auto& i = *impl_;
     i.xbox = std::make_unique<ui::XboxModel>();
     connect(i.xbox.get(), &ui::XboxModel::notice, this, &QmlPlayerBridge::notice);
-    connect(i.xbox.get(), &ui::XboxModel::changed, this, [this, lastEngine = 2]() mutable {
-        const int engine = impl_->xbox ? impl_->xbox->state().value("transportEngine", 2).toInt() : 2;
+    connect(i.xbox.get(), &ui::XboxModel::changed, this, [this, lastEngine = 1]() mutable {
+        const int engine = impl_->xbox ? impl_->xbox->state().value("transportEngine", 1).toInt() : 1;
         if (engine != lastEngine) {
             lastEngine = engine;
             emit xboxControlChanged();
@@ -375,7 +375,7 @@ void QmlPlayerBridge::tickXbox() {
     const auto c = i.controller.capabilities();
     const int transportEngine = (control.requested && (control.stream.transportEngine == 1 || control.stream.transportEngine == 2))
         ? control.stream.transportEngine
-        : i.xbox->state().value("transportEngine", 2).toInt();
+        : i.xbox->state().value("transportEngine", 1).toInt();
     const QVariantMap next{{"state", state}, {"keepaliveFps", control.stream.receivedFps},
         {"message", i18n::text(control.stream.message)},
         {"transportEngine", transportEngine}, {"v2", transportEngine == 2},

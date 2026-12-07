@@ -82,7 +82,7 @@ void XboxModel::loadSettings() {
     d3d11Decode_ = o.contains("d3d11Decode") ? o.value("d3d11Decode").toBool(false) : (o.value("decodeBackend").toInt(0) == 1);
     resolution_ = streamResolution(o.value("resolution").toInt()).value_or(xbox::StreamResolution::Auto);
     videoBitrateKbps_ = std::clamp(o.value("videoBitrateKbps").toInt(0), 0, 40000);
-    transportEngine_ = o.value("transportEngine").toInt(2) == 1 ? 1 : 2;
+    transportEngine_ = o.value("transportEngine").toInt(1) == 2 ? 2 : 1;
     turnUrl_ = o.value("turnUrl").toString();
     turnUser_ = o.value("turnUser").toString();
     turnPass_ = o.value("turnPass").toString();
@@ -243,7 +243,7 @@ bool XboxModel::set(const QString& key, const QVariant& value) {
     if (key == "d3d11Decode") { d3d11Decode_ = value.toBool(); saveSettings(); emit changed(); return true; }
     if (key == "decodeBackend") { d3d11Decode_ = value.toInt() == 1; saveSettings(); emit changed(); return true; }
     if (key == "videoBitrateKbps") { videoBitrateKbps_ = std::clamp(value.toInt(), 0, 40000); saveSettings(); emit changed(); return true; }
-    if (key == "transportEngine") { transportEngine_ = value.toInt() == 1 ? 1 : 2; saveSettings(); emit changed(); return true; }
+    if (key == "transportEngine") { transportEngine_ = value.toInt() == 2 ? 2 : 1; saveSettings(); emit changed(); return true; }
     if (key == "turnUrl") { turnUrl_ = value.toString().trimmed(); saveSettings(); emit changed(); return true; }
     if (key == "turnUser") { turnUser_ = value.toString().trimmed(); saveSettings(); emit changed(); return true; }
     if (key == "turnPass") { turnPass_ = value.toString(); saveSettings(); emit changed(); return true; }

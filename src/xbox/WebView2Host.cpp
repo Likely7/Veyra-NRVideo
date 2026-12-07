@@ -8,6 +8,7 @@
 #include <wrl.h>
 
 #include <WebView2.h>
+#include <WebView2EnvironmentOptions.h>
 
 #include <nlohmann/json.hpp>
 
@@ -451,7 +452,18 @@ void WebView2Host::staMain(HWND parentWindow) {
     std::filesystem::create_directories(p_->userDataDir, ec);
     if (ec) log::warn("xbox-web", "user data directory: " + ec.message());
 
-    const HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, p_->userDataDir.c_str(), nullptr,
+    // Prevent Chromium from throttling timers, WebRTC pipelines, or occlusion
+    // state on the offscreen 1x1 WebView2 host window.
+    auto envOptions = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+    if (envOptions) {
+        envOptions->put_AdditionalBrowserArguments(
+            L"--disable-background-timer-throttling "
+            L"--disable-backgrounding-occluded-windows "
+            L"--disable-renderer-backgrounding "
+            L"--disable-features=CalculateNativeWinOcclusion");
+    }
+
+    const HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, p_->userDataDir.c_str(), envOptions.Get(),
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [this](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
                 p_->onEnvironmentCreated(result, environment);

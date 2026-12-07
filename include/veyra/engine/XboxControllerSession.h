@@ -102,7 +102,7 @@ private:
                 previous = request = request_;
             }
             xbox::ReconnectBudget budget;
-            bool forceV1 = (request->desc.transportEngine == 1);
+            bool forceV1 = (request->desc.transportEngine != 2);
             for (;;) {
                 const bool useV2 = !forceV1;
                 std::shared_ptr<source::IXboxSource> session;

@@ -357,16 +357,248 @@ std::wstring monikerPath(IMoniker* moniker){
     }
     return {};
 }
-bool audioOutputPin(IPin* pin){
-    if(!pin)return false;PIN_DIRECTION direction{};if(FAILED(pin->QueryDirection(&direction))||direction!=PINDIR_OUTPUT)return false;
-    ComPtr<IAMStreamConfig> config;
-    if(SUCCEEDED(pin->QueryInterface(IID_PPV_ARGS(&config)))){
-        AM_MEDIA_TYPE* type=nullptr;const auto hr=config->GetFormat(&type);
-        const bool audio=SUCCEEDED(hr)&&type&&type->majortype==MEDIATYPE_Audio;
-        if(type)freeType(type);if(audio)return true;
+// Plain C-data SEH wrappers (no C++ objects with destructors in scope, avoiding
+// MSVC C2712) so broken third-party DirectShow filters (e.g. virtual cameras)
+// raising access violations during binding or pin probing cannot crash the app.
+HRESULT sehBindToObjectRaw(IMoniker* moniker, IBaseFilter** out, DWORD* sehCode) {
+    if (!moniker || !out) return E_POINTER;
+    *out = nullptr;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return moniker->BindToObject(nullptr, nullptr, IID_IBaseFilter, reinterpret_cast<void**>(out));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *out = nullptr;
+        return E_FAIL;
     }
-    ComPtr<IEnumMediaTypes> types;if(FAILED(pin->EnumMediaTypes(&types)))return false;
-    for(;;){AM_MEDIA_TYPE* type=nullptr;const HRESULT hr=types->Next(1,&type,nullptr);if(hr!=S_OK||!type)break;const bool audio=type->majortype==MEDIATYPE_Audio;freeType(type);if(audio)return true;}
+}
+HRESULT sehEnumPinsRaw(IBaseFilter* filter, IEnumPins** out, DWORD* sehCode) {
+    if (!filter || !out) return E_POINTER;
+    *out = nullptr;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return filter->EnumPins(out);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *out = nullptr;
+        return E_FAIL;
+    }
+}
+HRESULT sehNextPinRaw(IEnumPins* pins, IPin** out, DWORD* sehCode) {
+    if (!pins || !out) return E_POINTER;
+    *out = nullptr;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return pins->Next(1, out, nullptr);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *out = nullptr;
+        return E_FAIL;
+    }
+}
+HRESULT sehQueryPinDirectionRaw(IPin* pin, PIN_DIRECTION* direction, DWORD* sehCode) {
+    if (!pin || !direction) return E_POINTER;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return pin->QueryDirection(direction);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        return E_FAIL;
+    }
+}
+HRESULT sehPinQueryInterfaceRaw(IPin* pin, const GUID* iid, void** out, DWORD* sehCode) {
+    if (!pin || !iid || !out) return E_POINTER;
+    *out = nullptr;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return pin->QueryInterface(*iid, out);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *out = nullptr;
+        return E_FAIL;
+    }
+}
+HRESULT sehEnumMediaTypesRaw(IPin* pin, IEnumMediaTypes** out, DWORD* sehCode) {
+    if (!pin || !out) return E_POINTER;
+    *out = nullptr;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return pin->EnumMediaTypes(out);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *out = nullptr;
+        return E_FAIL;
+    }
+}
+HRESULT sehNextMediaTypeRaw(IEnumMediaTypes* types, AM_MEDIA_TYPE** out, DWORD* sehCode) {
+    if (!types || !out) return E_POINTER;
+    *out = nullptr;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return types->Next(1, out, nullptr);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *out = nullptr;
+        return E_FAIL;
+    }
+}
+HRESULT sehGetFormatRaw(IAMStreamConfig* config, AM_MEDIA_TYPE** out, DWORD* sehCode) {
+    if (!config || !out) return E_POINTER;
+    *out = nullptr;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return config->GetFormat(out);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *out = nullptr;
+        return E_FAIL;
+    }
+}
+HRESULT sehGetNumberOfCapabilitiesRaw(IAMStreamConfig* config, int* count, int* bytes, DWORD* sehCode) {
+    if (!config || !count || !bytes) return E_POINTER;
+    *count = 0;
+    *bytes = 0;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return config->GetNumberOfCapabilities(count, bytes);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *count = 0;
+        *bytes = 0;
+        return E_FAIL;
+    }
+}
+HRESULT sehGetStreamCapsRaw(IAMStreamConfig* config, int index, AM_MEDIA_TYPE** out, BYTE* capabilities, DWORD* sehCode) {
+    if (!config || !out || !capabilities) return E_POINTER;
+    *out = nullptr;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return config->GetStreamCaps(index, out, capabilities);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *out = nullptr;
+        return E_FAIL;
+    }
+}
+HRESULT sehKsPropertyGetRaw(IKsPropertySet* props, const GUID* set, DWORD id, void* out, DWORD outBytes, DWORD* returned, DWORD* sehCode) {
+    if (!props || !set || !out || !returned) return E_POINTER;
+    *returned = 0;
+    if (sehCode) *sehCode = 0;
+    __try {
+        return props->Get(*set, id, nullptr, 0, out, outBytes, returned);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        if (sehCode) *sehCode = GetExceptionCode();
+        *returned = 0;
+        return E_FAIL;
+    }
+}
+void logDshowSehFault(const char* op, DWORD code) {
+    static std::atomic<uint32_t> faults{0};
+    const uint32_t n = faults.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (n <= 8 || (n & (n - 1)) == 0)
+        log::warn("capture-dshow", std::format("DirectShow {} raised SEH 0x{:08X} (count={}; isolated)", op, code, n));
+}
+HRESULT safeBindToObject(IMoniker* moniker, ComPtr<IBaseFilter>& filter, const char* op) {
+    filter.Reset();
+    IBaseFilter* raw = nullptr;
+    DWORD sehCode = 0;
+    const HRESULT hr = sehBindToObjectRaw(moniker, &raw, &sehCode);
+    if (sehCode) { logDshowSehFault(op, sehCode); return E_FAIL; }
+    if (SUCCEEDED(hr) && raw) filter.Attach(raw);
+    else if (raw) raw->Release();
+    return hr;
+}
+HRESULT safeEnumPins(IBaseFilter* filter, ComPtr<IEnumPins>& pins) {
+    pins.Reset();
+    IEnumPins* raw = nullptr;
+    DWORD sehCode = 0;
+    const HRESULT hr = sehEnumPinsRaw(filter, &raw, &sehCode);
+    if (sehCode) { logDshowSehFault("EnumPins", sehCode); return E_FAIL; }
+    if (SUCCEEDED(hr) && raw) pins.Attach(raw);
+    else if (raw) raw->Release();
+    return hr;
+}
+HRESULT safeNextPin(IEnumPins* pins, ComPtr<IPin>& pin) {
+    pin.Reset();
+    IPin* raw = nullptr;
+    DWORD sehCode = 0;
+    const HRESULT hr = sehNextPinRaw(pins, &raw, &sehCode);
+    if (sehCode) { logDshowSehFault("IEnumPins::Next", sehCode); return E_FAIL; }
+    if (hr == S_OK && raw) pin.Attach(raw);
+    else if (raw) raw->Release();
+    return hr;
+}
+HRESULT safeQueryPinDirection(IPin* pin, PIN_DIRECTION* direction) {
+    DWORD sehCode = 0;
+    const HRESULT hr = sehQueryPinDirectionRaw(pin, direction, &sehCode);
+    if (sehCode) { logDshowSehFault("QueryDirection", sehCode); return E_FAIL; }
+    return hr;
+}
+template <typename T>
+HRESULT safePinQueryInterface(IPin* pin, ComPtr<T>& out) {
+    out.Reset();
+    void* raw = nullptr;
+    DWORD sehCode = 0;
+    const GUID iid = __uuidof(T);
+    const HRESULT hr = sehPinQueryInterfaceRaw(pin, &iid, &raw, &sehCode);
+    if (sehCode) { logDshowSehFault("IPin::QueryInterface", sehCode); return E_FAIL; }
+    if (SUCCEEDED(hr) && raw) out.Attach(static_cast<T*>(raw));
+    else if (raw) static_cast<IUnknown*>(raw)->Release();
+    return hr;
+}
+HRESULT safeEnumMediaTypes(IPin* pin, ComPtr<IEnumMediaTypes>& types) {
+    types.Reset();
+    IEnumMediaTypes* raw = nullptr;
+    DWORD sehCode = 0;
+    const HRESULT hr = sehEnumMediaTypesRaw(pin, &raw, &sehCode);
+    if (sehCode) { logDshowSehFault("EnumMediaTypes", sehCode); return E_FAIL; }
+    if (SUCCEEDED(hr) && raw) types.Attach(raw);
+    else if (raw) raw->Release();
+    return hr;
+}
+HRESULT safeNextMediaType(IEnumMediaTypes* types, AM_MEDIA_TYPE** out) {
+    DWORD sehCode = 0;
+    const HRESULT hr = sehNextMediaTypeRaw(types, out, &sehCode);
+    if (sehCode) { logDshowSehFault("IEnumMediaTypes::Next", sehCode); return E_FAIL; }
+    return hr;
+}
+HRESULT safeGetFormat(IAMStreamConfig* config, AM_MEDIA_TYPE** out) {
+    DWORD sehCode = 0;
+    const HRESULT hr = sehGetFormatRaw(config, out, &sehCode);
+    if (sehCode) { logDshowSehFault("GetFormat", sehCode); return E_FAIL; }
+    return hr;
+}
+HRESULT safeGetNumberOfCapabilities(IAMStreamConfig* config, int* count, int* bytes) {
+    DWORD sehCode = 0;
+    const HRESULT hr = sehGetNumberOfCapabilitiesRaw(config, count, bytes, &sehCode);
+    if (sehCode) { logDshowSehFault("GetNumberOfCapabilities", sehCode); return E_FAIL; }
+    return hr;
+}
+HRESULT safeGetStreamCaps(IAMStreamConfig* config, int index, AM_MEDIA_TYPE** out, BYTE* capabilities) {
+    DWORD sehCode = 0;
+    const HRESULT hr = sehGetStreamCapsRaw(config, index, out, capabilities, &sehCode);
+    if (sehCode) { logDshowSehFault("GetStreamCaps", sehCode); return E_FAIL; }
+    return hr;
+}
+HRESULT safeKsPropertyGet(IKsPropertySet* props, const GUID& set, DWORD id, void* out, DWORD outBytes, DWORD* returned) {
+    DWORD sehCode = 0;
+    const HRESULT hr = sehKsPropertyGetRaw(props, &set, id, out, outBytes, returned, &sehCode);
+    if (sehCode) { logDshowSehFault("IKsPropertySet::Get", sehCode); return E_FAIL; }
+    return hr;
+}
+bool audioOutputPin(IPin* pin){
+    if(!pin)return false;PIN_DIRECTION direction{};if(FAILED(safeQueryPinDirection(pin,&direction))||direction!=PINDIR_OUTPUT)return false;
+    ComPtr<IAMStreamConfig> config;
+    if(SUCCEEDED(safePinQueryInterface(pin,config))&&config){
+        AM_MEDIA_TYPE* type=nullptr;const auto hr=safeGetFormat(config.Get(),&type);
+        const bool audio=SUCCEEDED(hr)&&type&&type->majortype==MEDIATYPE_Audio;
+        const bool video=SUCCEEDED(hr)&&type&&type->majortype==MEDIATYPE_Video;
+        if(type)freeType(type);
+        if(audio)return true;
+        if(video)return false;
+    }
+    ComPtr<IEnumMediaTypes> types;if(FAILED(safeEnumMediaTypes(pin,types))||!types)return false;
+    for(;;){AM_MEDIA_TYPE* type=nullptr;const HRESULT hr=safeNextMediaType(types.Get(),&type);if(hr!=S_OK||!type)break;const bool audio=type->majortype==MEDIATYPE_Audio;freeType(type);if(audio)return true;}
     return false;
 }
 // Widest PCM layout an audio pin offers (current format and every enumerated
@@ -378,9 +610,9 @@ unsigned maxAudioChannels(IPin* pin){
             best=std::max(best,unsigned(reinterpret_cast<const WAVEFORMATEX*>(type->pbFormat)->nChannels));
     };
     ComPtr<IAMStreamConfig> config;
-    if(SUCCEEDED(pin->QueryInterface(IID_PPV_ARGS(&config)))){AM_MEDIA_TYPE* type=nullptr;if(SUCCEEDED(config->GetFormat(&type)))consider(type);if(type)freeType(type);}
-    ComPtr<IEnumMediaTypes> types;if(FAILED(pin->EnumMediaTypes(&types)))return best;
-    for(;;){AM_MEDIA_TYPE* type=nullptr;const HRESULT hr=types->Next(1,&type,nullptr);if(hr!=S_OK||!type)break;consider(type);freeType(type);}
+    if(SUCCEEDED(safePinQueryInterface(pin,config))&&config){AM_MEDIA_TYPE* type=nullptr;if(SUCCEEDED(safeGetFormat(config.Get(),&type)))consider(type);if(type)freeType(type);}
+    ComPtr<IEnumMediaTypes> types;if(FAILED(safeEnumMediaTypes(pin,types))||!types)return best;
+    for(;;){AM_MEDIA_TYPE* type=nullptr;const HRESULT hr=safeNextMediaType(types.Get(),&type);if(hr!=S_OK||!type)break;consider(type);freeType(type);}
     return best;
 }
 std::wstring pinName(IPin* pin){
@@ -394,27 +626,27 @@ void keepWidestAudioPin(ComPtr<IPin>& best,unsigned& bestChannels,const ComPtr<I
     if(!best||channels>bestChannels){best=candidate;bestChannels=channels;}
 }
 HRESULT findAudioOutputPin(IBaseFilter* filter,ComPtr<IPin>& result){
-    result.Reset();if(!filter)return E_POINTER;ComPtr<IEnumPins> pins;HRESULT hr=filter->EnumPins(&pins);if(FAILED(hr))return hr;
+    result.Reset();if(!filter)return E_POINTER;ComPtr<IEnumPins> pins;HRESULT hr=safeEnumPins(filter,pins);if(FAILED(hr)||!pins)return FAILED(hr)?hr:E_FAIL;
     ComPtr<IPin> fallback,capture;unsigned fallbackChannels=0,captureChannels=0;
-    for(;;){ComPtr<IPin> pin;hr=pins->Next(1,&pin,nullptr);if(hr!=S_OK)break;if(!audioOutputPin(pin.Get()))continue;
+    for(;;){ComPtr<IPin> pin;hr=safeNextPin(pins.Get(),pin);if(hr!=S_OK||!pin)break;if(!audioOutputPin(pin.Get()))continue;
         keepWidestAudioPin(fallback,fallbackChannels,pin);
         // Prefer a pin explicitly classified as capture, but accept a driver
         // that omits the category and exposes only an audio output pin.
-        ComPtr<IKsPropertySet> properties;if(SUCCEEDED(pin.As(&properties))){GUID category{};DWORD returned=0;
-            if(SUCCEEDED(properties->Get(AMPROPSETID_Pin,AMPROPERTY_PIN_CATEGORY,nullptr,0,&category,sizeof(category),&returned))&&category==PIN_CATEGORY_CAPTURE)
+        ComPtr<IKsPropertySet> properties;if(SUCCEEDED(safePinQueryInterface(pin.Get(),properties))&&properties){GUID category{};DWORD returned=0;
+            if(SUCCEEDED(safeKsPropertyGet(properties.Get(),AMPROPSETID_Pin,AMPROPERTY_PIN_CATEGORY,&category,sizeof(category),&returned))&&category==PIN_CATEGORY_CAPTURE)
                 keepWidestAudioPin(capture,captureChannels,pin);}
     }
     if(capture){result=capture;return S_OK;}
     if(fallback){result=fallback;return S_OK;}return VFW_E_NOT_FOUND;
 }
 std::vector<ComPtr<IMoniker>> monikers(bool audio){std::vector<ComPtr<IMoniker>> out;ComPtr<ICreateDevEnum> de;ComPtr<IEnumMoniker> en;if(FAILED(CoCreateInstance(CLSID_SystemDeviceEnum,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&de)))||de->CreateClassEnumerator(audio?CLSID_AudioInputDeviceCategory:CLSID_VideoInputDeviceCategory,&en,0)!=S_OK)return out;for(;;){ComPtr<IMoniker> m;if(en->Next(1,&m,nullptr)!=S_OK)break;out.push_back(m);}return out;}
-bool bind(unsigned index,bool audio,ComPtr<IBaseFilter>& filter){auto list=monikers(audio);return index<list.size()&&SUCCEEDED(list[index]->BindToObject(nullptr,nullptr,IID_PPV_ARGS(&filter)));}
+bool bind(unsigned index,bool audio,ComPtr<IBaseFilter>& filter){auto list=monikers(audio);return index<list.size()&&SUCCEEDED(safeBindToObject(list[index].Get(),filter,audio?"bind-audio":"bind-video"));}
 bool bindPath(std::wstring_view wanted,bool audio,ComPtr<IBaseFilter>& filter,HRESULT* status=nullptr){
     if(status)*status=HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
     if(wanted.empty())return false;
     for(auto& moniker:monikers(audio))
         if(monikerPath(moniker.Get())==wanted){
-            const HRESULT hr=moniker->BindToObject(nullptr,nullptr,IID_PPV_ARGS(&filter));
+            const HRESULT hr=safeBindToObject(moniker.Get(),filter,audio?"bindPath-audio":"bindPath-video");
             if(status)*status=hr;
             return SUCCEEDED(hr);
         }
@@ -442,14 +674,14 @@ bool videoConfiguration(ComPtr<IGraphBuilder>& g,ComPtr<ICaptureGraphBuilder2>& 
 bool configuration(unsigned device,ComPtr<IGraphBuilder>& g,ComPtr<ICaptureGraphBuilder2>& b,ComPtr<IBaseFilter>& f,ComPtr<IAMStreamConfig>& c,HRESULT* status=nullptr){
     if(!createConfiguration(g,b,status))return false;
     const auto list=monikers(false);
-    const HRESULT hr=device<list.size()?list[device]->BindToObject(nullptr,nullptr,IID_PPV_ARGS(&f)):VFW_E_NOT_FOUND;
+    const HRESULT hr=device<list.size()?safeBindToObject(list[device].Get(),f,"configuration-index"):VFW_E_NOT_FOUND;
     if(FAILED(hr)){if(status)*status=hr;return false;}
     return videoConfiguration(g,b,f,c,status);
 }
 bool configuration(std::wstring_view path,ComPtr<IGraphBuilder>& g,ComPtr<ICaptureGraphBuilder2>& b,ComPtr<IBaseFilter>& f,ComPtr<IAMStreamConfig>& c,HRESULT* status=nullptr){
     if(!createConfiguration(g,b,status))return false;
     HRESULT hr=VFW_E_NOT_FOUND;
-    for(auto& moniker:monikers(false))if(monikerPath(moniker.Get())==path){hr=moniker->BindToObject(nullptr,nullptr,IID_PPV_ARGS(&f));break;}
+    for(auto& moniker:monikers(false))if(monikerPath(moniker.Get())==path){hr=safeBindToObject(moniker.Get(),f,"configuration-path");break;}
     if(FAILED(hr)){if(status)*status=hr;return false;}
     return videoConfiguration(g,b,f,c,status);
 }
@@ -469,13 +701,13 @@ using AudioType = std::unique_ptr<AM_MEDIA_TYPE, decltype([](AM_MEDIA_TYPE* type
 
 std::vector<AudioType> audioStreamCaps(IAMStreamConfig* config) {
     int count = 0, bytes = 0;
-    if (!config || config->GetNumberOfCapabilities(&count, &bytes) != S_OK ||
+    if (!config || safeGetNumberOfCapabilities(config, &count, &bytes) != S_OK ||
         count <= 0 || count > 1024 || bytes <= 0 || bytes > 4096) return {};
     std::vector<AudioType> formats;
     std::vector<BYTE> capabilities(static_cast<size_t>(bytes));
     for (int i = 0; i < count; ++i) {
         AM_MEDIA_TYPE* raw = nullptr;
-        const auto hr = config->GetStreamCaps(i, &raw, capabilities.data());
+        const auto hr = safeGetStreamCaps(config, i, &raw, capabilities.data());
         AudioType type(raw);
         if (hr == S_OK && type) formats.push_back(std::move(type));
     }
@@ -503,15 +735,15 @@ std::vector<AudioType> audioPinFormats(IPin* pin, IAMStreamConfig* config) {
     std::vector<AudioType> formats;
     if (config) {
         AM_MEDIA_TYPE* raw = nullptr;
-        const auto hr = config->GetFormat(&raw);
+        const auto hr = safeGetFormat(config, &raw);
         AudioType current(raw);
         if (SUCCEEDED(hr) && current) formats.push_back(std::move(current));
     }
     ComPtr<IEnumMediaTypes> types;
-    if (SUCCEEDED(pin->EnumMediaTypes(&types))) {
+    if (SUCCEEDED(safeEnumMediaTypes(pin, types)) && types) {
         for (;;) {
             AM_MEDIA_TYPE* raw = nullptr;
-            const auto hr = types->Next(1, &raw, nullptr);
+            const auto hr = safeNextMediaType(types.Get(), &raw);
             AudioType type(raw);
             if (hr != S_OK || !type) break;
             formats.push_back(std::move(type));
@@ -524,10 +756,10 @@ std::vector<ComPtr<IPin>> audioOutputPins(IBaseFilter* filter, IPin* first = nul
     std::vector<ComPtr<IPin>> pins;
     if (first) pins.emplace_back(first);
     ComPtr<IEnumPins> enumerator;
-    if (FAILED(filter->EnumPins(&enumerator))) return pins;
+    if (FAILED(safeEnumPins(filter, enumerator)) || !enumerator) return pins;
     for (;;) {
         ComPtr<IPin> pin;
-        if (enumerator->Next(1, &pin, nullptr) != S_OK) break;
+        if (safeNextPin(enumerator.Get(), pin) != S_OK || !pin) break;
         if (pin.Get() != first && audioOutputPin(pin.Get())) pins.push_back(std::move(pin));
     }
     return pins;
@@ -535,7 +767,7 @@ std::vector<ComPtr<IPin>> audioOutputPins(IBaseFilter* filter, IPin* first = nul
 
 std::vector<AudioType> surroundAudioFormats(IPin* pin) {
     ComPtr<IAMStreamConfig> config;
-    pin->QueryInterface(IID_PPV_ARGS(&config));
+    safePinQueryInterface(pin, config);
     auto types = audioPinFormats(pin, config.Get());
     for (auto& type : audioStreamCaps(config.Get())) types.push_back(std::move(type));
     std::erase_if(types, [](const AudioType& type) { return !pcmSurroundChannels(*type); });
@@ -1262,7 +1494,7 @@ std::vector<CaptureDevice> CaptureCardSource::deviceDetails(bool audio,bool incl
         device.path=monikerPath(moniker.Get());
         if(!audio||includePcmLayouts){
             ComPtr<IBaseFilter> filter;
-            if(SUCCEEDED(moniker->BindToObject(nullptr,nullptr,IID_PPV_ARGS(&filter)))){
+            if(SUCCEEDED(safeBindToObject(moniker.Get(),filter,audio?"deviceDetails-audio":"deviceDetails-video"))){
                 if(includePcmLayouts){
                     const auto pins=audioOutputPins(filter.Get());
                     device.hasEmbeddedAudio=!audio&&!pins.empty();
@@ -1280,6 +1512,19 @@ std::vector<CaptureDevice> CaptureCardSource::deviceDetails(bool audio,bool incl
     if(!audio)for(auto& device:decklink::devices())result.push_back({std::move(device.name),std::move(device.path),true,false});
     if(audio)for(auto& endpoint:WasapiAudioInput::devices())result.push_back({std::move(endpoint.name),std::move(endpoint.id),false,true});
     return result;
+}
+std::vector<unsigned> CaptureCardSource::probeSurroundPcmLayouts(std::wstring_view devicePath,bool audio){
+    if(devicePath.empty()||(!audio&&decklink::isPath(devicePath)))return {};
+    ComPtr<IBaseFilter> filter;
+    if(!bindPath(devicePath,audio,filter))return {};
+    unsigned mask=0;
+    for(const auto& pin:audioOutputPins(filter.Get()))
+        for(const auto& type:surroundAudioFormats(pin.Get()))
+            if(const unsigned channels=pcmSurroundChannels(*type))mask|=1u<<channels;
+    std::vector<unsigned> layouts;
+    if(mask&(1u<<6))layouts.push_back(6u);
+    if(mask&(1u<<8))layouts.push_back(8u);
+    return layouts;
 }
 std::vector<std::wstring> CaptureCardSource::devices(bool audio){std::vector<std::wstring> result;for(auto& device:deviceDetails(audio))result.push_back(std::move(device.name));return result;}
 namespace {

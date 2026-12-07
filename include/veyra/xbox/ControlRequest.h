@@ -3,7 +3,7 @@
 // Shared builder for capture-card controller-only (controlOnly) Xbox connection
 // requests. Used by XboxModel::controlRequest() and tested directly offline so
 // controlOnly sessions keep the same STUN/Teredo/TURN network resilience and
-// configured transport engine (V2 by default) as full Xbox streaming.
+// configured transport engine (V1 by default) as full Xbox streaming.
 #include <memory>
 #include <string>
 #include <utility>
@@ -13,7 +13,7 @@
 namespace veyra::xbox {
 
 struct ControlRequestSettings {
-    int transportEngine = 2; // 1 = V1 native libdatachannel, 2 = V2 Chromium/WebView2
+    int transportEngine = 1; // 1 = V1 native libdatachannel, 2 = V2 Chromium/WebView2
     std::string turnUrl;
     std::string turnUser;
     std::string turnPass;
@@ -30,7 +30,7 @@ inline source::XboxConnectDesc makeControlConnectDesc(
     request.consoleName = std::move(consoleName);
     request.controlOnly = true;
     request.gamepad = true;
-    request.transportEngine = settings.transportEngine == 1 ? 1 : 2;
+    request.transportEngine = settings.transportEngine == 2 ? 2 : 1;
     request.profile.tier = QualityTier::P720;
     request.profile.useStun = true;
     request.profile.fullTeredo = true;
