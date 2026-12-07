@@ -3,6 +3,7 @@
 #include "veyra/ui/VersionCompare.h"
 
 #include "veyra/diagnostics/VersionCompareReport.h"
+#include "veyra/ui/ImageQualityCompare.h"
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -339,6 +340,14 @@ bool VersionCompare::measureThisBuild() {
 #else
     return begin(QStringLiteral("fork"), quint32(QCoreApplication::applicationPid()), thisExe());
 #endif
+}
+
+QString VersionCompare::prepareSession() {
+    const bool had = !session_.isEmpty();
+    const auto session = ensureSession();
+    if (session.isEmpty()) setMessage(tr("Could not create the results folder %1").arg(QDir::toNativeSeparators(workRoot_)), true);
+    else if (!had) emit changed();
+    return session;
 }
 
 QString VersionCompare::ensureSession() {
@@ -716,9 +725,10 @@ void VersionCompare::refresh() {
                            {QStringLiteral("fork"), QJsonObject::fromVariantMap(forkInfo_)},
                            {QStringLiteral("present_mode"), QJsonObject::fromVariantMap(presentModes_)},
                            {QStringLiteral("metrics"), jsonRows}};
+        ImageQualityCompare::addToReport(session_, report);
         QFile json(session.filePath(QStringLiteral("in-app-compare.json")));
         if (json.open(QIODevice::WriteOnly | QIODevice::Truncate)) json.write(QJsonDocument(report).toJson(QJsonDocument::Indented));
-        md << "\nFull report with definitions: " << copyHarnessCommandText() << "\n";
+        md << "\nFull report with definitions: " << copyHarnessCommandText() << "\n" << ImageQualityCompare::reportMarkdown(session_);
         md.flush();
         QFile file(session.filePath(QStringLiteral("in-app-compare.md")));
         if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) file.write(markdown.toUtf8());
@@ -785,7 +795,8 @@ void VersionCompare::loadLatestSession() {
     for (const auto& name : names) {
         const QDir dir(root.filePath(name));
         if (QFileInfo::exists(dir.filePath(QStringLiteral("original/collect-manifest.json")))
-            || QFileInfo::exists(dir.filePath(QStringLiteral("fork/collect-manifest.json")))) {
+            || QFileInfo::exists(dir.filePath(QStringLiteral("fork/collect-manifest.json")))
+            || ImageQualityCompare::hasCapture(dir.absolutePath())) {
             session_ = QDir::toNativeSeparators(dir.absolutePath());
             break;
         }

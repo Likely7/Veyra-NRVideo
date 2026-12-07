@@ -33,6 +33,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO_ROOT / "tools" / "frame_analyzer"))
 
 import host_compare  # noqa: E402
+import image_compare  # noqa: E402
 import latency  # noqa: E402
 import metrics  # noqa: E402
 import veyra_frame_analyzer as frames  # noqa: E402
@@ -410,9 +411,32 @@ def command_compare_hosts(args):
     fork = args.fork if args.fork is not None else work / "fork"
     report = host_compare.build_host_compare(
         original, fork, args.fork_latency, args.display_width, args.display_height, args.display_hz)
+    # Settings > Compare with original > Picture quality writes image-quality/ in
+    # the same session. Optional: older sessions have no such key.
+    quality = work / image_compare.FOLDER / image_compare.REPORT_FILE
+    if quality.is_file():
+        report["image_quality"] = json.loads(quality.read_text(encoding="utf-8"))
     json_path, markdown_path = host_compare.write_host_compare(work, report)
     print(json_path)
     print(markdown_path)
+    return 0
+
+
+def command_image_quality(args):
+    work = prepare_work_dir(args.work_dir)
+    folder = work / image_compare.FOLDER
+    original = args.original if args.original is not None else folder / "original.png"
+    fork = args.fork if args.fork is not None else folder / "fork.png"
+    result = image_compare.compare_pair(metrics.read_image(original), metrics.read_image(fork))
+    result["schema"] = image_compare.CHECK_SCHEMA
+    result["original_file"] = {"name": Path(original).name, "sha256": metrics.file_sha256(original)}
+    result["fork_file"] = {"name": Path(fork).name, "sha256": metrics.file_sha256(fork)}
+    app = folder / image_compare.REPORT_FILE
+    if args.original is None and args.fork is None and app.is_file():
+        result["app_agreement"] = image_compare.agreement(json.loads(app.read_text(encoding="utf-8")), result)
+    folder.mkdir(parents=True, exist_ok=True)
+    destination = latency.write_json(folder / image_compare.CHECK_FILE, result)
+    print(destination)
     return 0
 
 
@@ -491,6 +515,18 @@ def parser():
     hosts.add_argument("--display-hz", type=float, default=200,
                        help="Declared panel refresh. 1000/Hz is recorded as a refresh interval, not a measured frame time.")
     hosts.set_defaults(func=command_compare_hosts)
+
+    quality = sub.add_parser(
+        "image-quality",
+        help="Recompute image-quality/image-quality.json of a Compare with original session (Pillow reads PNG).",
+    )
+    quality.add_argument("--work-dir", type=Path, required=True,
+                         help="The session folder. image-quality-check.json is written in its image-quality/ folder.")
+    quality.add_argument("--original", type=Path, default=None,
+                         help="Original picture. Defaults to <work-dir>/image-quality/original.png. PPM needs no Pillow.")
+    quality.add_argument("--fork", type=Path, default=None,
+                         help="This build's picture. Defaults to <work-dir>/image-quality/fork.png.")
+    quality.set_defaults(func=command_image_quality)
     return tool
 
 

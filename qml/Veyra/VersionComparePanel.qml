@@ -441,4 +441,12 @@ ColumnLayout {
             onClicked: panel.compare.newComparison()
         }
     }
+
+    // --- picture quality (ImageQualityPanel.qml) -------------------------------
+    ImageQualityPanel {
+        Layout.fillWidth: true
+        Layout.topMargin: 12
+        compare: panel.compare
+        quality: typeof vyImageCompare !== "undefined" ? vyImageCompare : null
+    }
 }
