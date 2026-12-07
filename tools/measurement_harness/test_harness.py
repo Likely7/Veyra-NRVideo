@@ -536,6 +536,27 @@ class LatencyRunTests(unittest.TestCase):
 
 
 class HostCompareTests(unittest.TestCase):
+    def test_phone_camera_csv_from_the_in_app_slow_motion_test(self):
+        # Settings > Compare with original > Slow-motion delay test writes the
+        # harness columns first, then informational ones (SlowMoDelay.h
+        # photonCsv). Only accepted trials are written. The extra columns,
+        # a quoted file name and a manual row with blank frames must not change
+        # the numbers.
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "photon-camera.csv"
+            path.write_text(
+                "trial,camera_fps,frames_from_marker_to_panel,delay_ms,method,video,press_frame,response_frame\n"
+                "1,240,15,62.5,video-auto,IMG_0042.MOV,240,255\n"
+                "2,240,16,66.667,video-adjusted,\"clip, take 2.mp4\",600,616\n"
+                "3,120,9,75,manual,,,\n",
+                encoding="utf-8",
+            )
+            values = host_compare.parse_phone_camera(path)
+        self.assertEqual(len(values), 3)
+        self.assertAlmostEqual(values[0], 62.5)
+        self.assertAlmostEqual(values[1], 16 / 240 * 1000)
+        self.assertAlmostEqual(values[2], 75.0)
+
     def test_presentmon_aliases_drop_na_and_keep_modes(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "presentmon.csv"
