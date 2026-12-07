@@ -6,3 +6,4 @@ PyAudioWPatch>=0.2.12.9,<0.3; sys_platform == "win32"
 srt>=3.5,<4
 webvtt-py>=0.5,<1
 psutil>=6,<8
+numba>=0.60,<0.64
