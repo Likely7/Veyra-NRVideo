@@ -1,5 +1,10 @@
 # Xbox/NVIDIA fork changelog
 
+## 2.2.8
+
+- Merged upstream Veyra 2.2.5 (155 commits past the 2.2.7 merge base: Xbox V1/V2 transport engines behind one source interface, `fgSmooth` pacing with fixed-refresh and G-SYNC cadence fixes, D3D12 in-swapchain subtitles and GameSub HUD overlays, VFG border/drag fixes, portrait and audio fixes). The fork keeps its `[xbox-stats]` health line, computed gamepad physicality with the `VEYRA_XBOX_LEGACY_PHYSICALITY` fallback, fail-soft keepalive, asynchronous Xbox start, curated presets and portable installer. Upstream's native Xbox resolution selection, streaming-token renewal and 401/403 token refresh replace the fork's own versions of those.
+- The patch now sits on official Veyra 2.2.5, whose package uses the stable `app/` layout. The installer copies the fork player and the QML files that differ into that `app/` folder and rewrites `app/package-manifest.json` (version, patched entries' sizes and hashes) so the launcher's own checks still pass. The fork number stays above upstream (2.2.5) so the launcher and the in-app update check keep the fork player. Official 2.2.5 still ships DLSS Super Resolution 310.9.16.
+
 ## 2.2.7
 
 - Merged upstream Veyra 2.2.3 (the `v2.2.3` release source, 106 commits: NR Tuning Studio, native-size 1:1 AI Deblur, adjustable VFG render resolution, frame-generation budget and pacing work, border guard, source-specific presets) and upstream `main`. The fork keeps its Xbox resolution request, asynchronous start and reconnect budget, streaming-token renewal, `[xbox-stats]` health line, gamepad physicality switch and installer. Upstream's Xbox frame-ready event is adopted.
