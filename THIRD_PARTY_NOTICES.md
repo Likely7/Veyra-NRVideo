@@ -188,6 +188,19 @@ changed (renamed, wired into Veyra's settings, engine and interface):
   raised to 4 GiB for VFG kernels (9e9a4340); NVENC two-pass and adaptive
   quantization for recordings (e6d3e5c8).
 
+## Remote Play display-sink null guard (2026-12-07)
+
+`scripts/remoteplay/patches/0013-chiaki-display-sink-null-guard.patch` guards
+`ctrl->session->display_sink.cantdisplay_cb` against null callback invocation
+and validates display-message payload lengths in `lib/src/ctrl.c`
+(`ctrl_message_received_displaya`, `ctrl_message_received_displayb`, and
+`ctrl_connect` `RP-Prohibit` handling) onto the unchanged
+`0e16950165f06e5c3291537c2eeba6e852be7120` pin after patches 0001-0012.
+
+Source: https://github.com/chiaki-ng/chiaki-ng . License remains
+`LicenseRef-AGPL-3.0-only-OpenSSL`; see `licenses/remoteplay` and the upstream
+`COPYING`.
+
 ## Remote Play adaptive trigger request (2026-11-19)
 
 `scripts/remoteplay/patches/0004-chiaki-pad-proc-no.patch` backports chiaki-ng

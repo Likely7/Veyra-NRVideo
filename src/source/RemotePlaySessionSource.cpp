@@ -26,9 +26,43 @@ struct ConsoleMicrophone final : engine::MicrophoneSink {
     std::array<std::int16_t,960> block{};
     size_t fill=0;
 };
+const char* requestStageName(remoteplay::SessionRequestStage stage) noexcept {
+    using Stage=remoteplay::SessionRequestStage;
+    switch(stage) {
+    case Stage::ConnectTimeout: return "connect-timeout";
+    case Stage::SendFailed: return "send-failed";
+    case Stage::RecvFailed: return "recv-failed";
+    case Stage::HttpParseFailed: return "http-parse-failed";
+    case Stage::NonceInvalid: return "nonce-invalid";
+    case Stage::HttpStatusRejected: return "http-status-rejected";
+    case Stage::None: default: return "none";
+    }
+}
+const wchar_t* requestStageWideName(remoteplay::SessionRequestStage stage) noexcept {
+    using Stage=remoteplay::SessionRequestStage;
+    switch(stage) {
+    case Stage::ConnectTimeout: return L"connect-timeout";
+    case Stage::SendFailed: return L"send-failed";
+    case Stage::RecvFailed: return L"recv-failed";
+    case Stage::HttpParseFailed: return L"http-parse-failed";
+    case Stage::NonceInvalid: return L"nonce-invalid";
+    case Stage::HttpStatusRejected: return L"http-status-rejected";
+    case Stage::None: default: return L"";
+    }
+}
 std::wstring sessionFailureDetail(const remoteplay::NativeSnapshot& native, int errorCode) {
     using Advice=remoteplay::NativeSnapshot::SessionAdvice;
     std::wstring message=std::format(L"（终止码 {} / 错误 {}）",native.lastQuitReason,errorCode);
+    std::wstring tag;
+    const auto appendTag=[&](std::wstring part){
+        if(!tag.empty())tag+=L" / ";
+        tag+=std::move(part);
+    };
+    if(native.applicationReason!=0)appendTag(std::format(L"0x{:08X}",native.applicationReason));
+    if(native.httpStatusCode>0)appendTag(std::format(L"HTTP {}",native.httpStatusCode));
+    if(tag.empty()&&native.requestStage!=remoteplay::SessionRequestStage::None)
+        appendTag(requestStageWideName(native.requestStage));
+    if(!tag.empty())message+=std::format(L" [{}]",tag);
     if(native.sessionAdvice!=Advice::None)message+=L"\n";
     switch(native.sessionAdvice) {
     case Advice::Account:
@@ -42,6 +76,9 @@ std::wstring sessionFailureDetail(const remoteplay::NativeSnapshot& native, int 
         break;
     case Advice::Version:
         message+=L"主机报告远程游玩协议版本不匹配，请检查主机系统和 Veyra 版本。";
+        break;
+    case Advice::NetworkTimeout:
+        message+=L"连接主机会话超时或网络中断，请检查主机是否在线、与电脑处于同一网络且未被防火墙拦截后重试。";
         break;
     case Advice::Rejected:
         message+=L"主机未提供可识别的拒绝原因，请将本次连接的诊断日志提供给维护者。";
@@ -143,7 +180,7 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
                 const auto snapshot=source.sessionSnapshot();
                 noteLoginProgress(snapshot);
                 if(now>=nextLog){nextLog=now+std::chrono::seconds(1);
-                    log::info("remoteplay-transport",std::format("attempt={} connected={} videoCallbacks={} audioCallbacks={} packetWindowReceived={} packetWindowLost={} upstreamWarnings={} upstreamErrors={} transportErrors={} quitReason={} apiError={} (controller-only; media dropped on receipt)",recovery.reconnects(),native.connected,native.videoCallbacks,native.audioCallbacks,native.packetReceived,native.packetLost,native.warnings,native.errors,native.transportErrors,native.lastQuitReason,native.lastApiError));}
+                    log::info("remoteplay-transport",std::format("attempt={} connected={} videoCallbacks={} audioCallbacks={} packetWindowReceived={} packetWindowLost={} upstreamWarnings={} upstreamErrors={} transportErrors={} quitReason={} apiError={} applicationReason=0x{:08X} httpStatus={} requestStage={} (controller-only; media dropped on receipt)",recovery.reconnects(),native.connected,native.videoCallbacks,native.audioCallbacks,native.packetReceived,native.packetLost,native.warnings,native.errors,native.transportErrors,native.lastQuitReason,native.lastApiError,native.applicationReason,native.httpStatusCode,requestStageName(native.requestStage)));}
                 if(native.connected&&!connectedLogged){connectedLogged=true;log::info("remoteplay-control","console connected; controller channel open");}
                 auto feedback=source.takeFeedback();
                 if(feedback.triggers){
@@ -165,7 +202,7 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
                     const auto action=recovery.poll(milliseconds(),snapshot.state==remoteplay::SessionState::LoginPinRequired,snapshot.state==remoteplay::SessionState::Failed,native.automaticRetryAllowed,native.startupRetryAllowed);
                     if(action==remoteplay::StreamRecovery::Action::Reconnect){retryWasRpInUse=native.startupRetryAllowed;retryAfterLiveSession=false;retry=true;break;}
                     if(action==remoteplay::StreamRecovery::Action::Fail){
-                        log::error("remoteplay-recovery",std::format("controller-only recovery stopped attempts={} quitReason={} error={} applicationReason=0x{:08X}",recovery.reconnects(),native.lastQuitReason,snapshot.errorCode,native.applicationReason));
+                        log::error("remoteplay-recovery",std::format("controller-only recovery stopped attempts={} quitReason={} error={} applicationReason=0x{:08X} httpStatus={} requestStage={}",recovery.reconnects(),native.lastQuitReason,snapshot.errorCode,native.applicationReason,native.httpStatusCode,requestStageName(native.requestStage)));
                         std::lock_guard lock(mutex_);failed_=true;recovery_.active=false;
                         recovery_.message=snapshot.state==remoteplay::SessionState::LoginPinRequired?L"等待 PlayStation 登录 PIN 超时，请重新连接。":native.startupRetryAllowed?L"PlayStation 仍被串流会话占用，请结束其他串流或稍后重试；无需重新配对。":!native.automaticRetryAllowed?L"PlayStation 已结束或拒绝串流，请检查主机状态后重新连接。":L"PlayStation 手柄控制没有恢复，请检查主机及网络后重新打开；无需重新配对。";
                         recovery_.message+=sessionFailureDetail(native,snapshot.errorCode);break;
@@ -251,10 +288,12 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
                         "attempt={} connected={} videoCallbacks={} audioCallbacks={} callbackRejected={} "
                         "packetWindowReceived={} packetWindowLost={} upstreamWarnings={} upstreamErrors={} "
                         "transportErrors={} assemblyErrors={} quitReason={} apiError={} "
+                        "applicationReason=0x{:08X} httpStatus={} requestStage={} "
                         "queueRecoveries={} queueHighWater={} queueDropped={} waitingIdr={} (upstream resetting packet window; not cumulative UDP)",
                         recovery.reconnects(),native.connected,native.videoCallbacks,native.audioCallbacks,native.callbackRejected,
                         native.packetReceived,native.packetLost,native.warnings,native.errors,native.transportErrors,
                         native.assemblyErrors,native.lastQuitReason,native.lastApiError,
+                        native.applicationReason,native.httpStatusCode,requestStageName(native.requestStage),
                         snapshot.video.recoveries,snapshot.video.highWaterDepth,snapshot.video.dropped,snapshot.video.waitingForIdr));}
                 // native is refreshed once a second: soon enough to open the microphone.
                 if(desc.microphone&&!microphoneTried&&native.connected){
@@ -305,7 +344,8 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
                         std::lock_guard lock(mutex_);recovery_.active=true;recovery_.message=L"画面中断，正在请求关键帧恢复…";
                     }else if(action==remoteplay::StreamRecovery::Action::Reconnect){retryWasRpInUse=native.startupRetryAllowed;retryAfterLiveSession=true;retry=true;break;}
                     else if(action==remoteplay::StreamRecovery::Action::Fail){
-                        log::error("remoteplay-recovery",std::format("recovery stopped attempts={} quitReason={} error={} applicationReason=0x{:08X}",recovery.reconnects(),native.lastQuitReason,snapshot.errorCode,native.applicationReason));
+                        native=source.nativeSnapshot();
+                        log::error("remoteplay-recovery",std::format("recovery stopped attempts={} quitReason={} error={} applicationReason=0x{:08X} httpStatus={} requestStage={}",recovery.reconnects(),native.lastQuitReason,snapshot.errorCode,native.applicationReason,native.httpStatusCode,requestStageName(native.requestStage)));
                         std::lock_guard lock(mutex_);failed_=true;recovery_.active=false;
                         recovery_.message=snapshot.state==remoteplay::SessionState::LoginPinRequired?L"等待 PlayStation 登录 PIN 超时，请重新连接。":native.startupRetryAllowed?L"PlayStation 仍被串流会话占用，请结束其他串流或稍后重试；无需重新配对。":!native.automaticRetryAllowed?L"PlayStation 已结束或拒绝串流，请检查主机状态后重新连接。":L"PlayStation 串流未恢复，请检查主机及网络后点击连接；无需重新配对。";
                         recovery_.message+=sessionFailureDetail(native,snapshot.errorCode);break;
