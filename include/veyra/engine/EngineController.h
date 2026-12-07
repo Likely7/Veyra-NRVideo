@@ -12,6 +12,8 @@
 #include <memory>
 #include <optional>
 #include "veyra/engine/EnhancementSettings.h"
+// IptvHlgMode: the "HLG auto-detect" level carried in PlayerOptions.
+#include "veyra/source/FileColorOverride.h"
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/PresentationSettings.h"
 #include "veyra/diagnostics/FrameMetrics.h"
@@ -62,14 +64,15 @@ struct PlayerOptions { bool nr=false,sr=false,fg=false,realtime=true; uint32_t f
     // no audio track, so the audio pipeline opens this instead.
     std::wstring audioPath;
     // "HLG auto-detect" (issue #350). Off by default; on means a BT.2020 NCL stream
-    // above 8 bits with no declared transfer is read as HLG.
-    bool iptvHlgCompatibility = false;
+    // above 8 bits with no declared transfer is read as HLG. The 8-bit level also
+    // accepts 8-bit BT.2020 NCL streams (carrier IPTV transcodes).
+    source::IptvHlgMode iptvHlgMode = source::IptvHlgMode::Off;
     EnhancementSettings snapshot()const{auto s=settings;s.nr=nr;s.sr=sr;s.multiplier=fg?fgMultiplier:1;s.nrPolicy=realtime?(settings.nrPolicy==pipeline::NrSizePolicy::Native?pipeline::NrSizePolicy::Realtime:settings.nrPolicy):pipeline::NrSizePolicy::Native;return s;}
     static PlayerOptions from(EnhancementSettings s,std::optional<ChainRuntimeOrder> order=std::nullopt,const PlayerOptions* keep=nullptr){
         PlayerOptions o;o.nr=s.nr;o.sr=s.sr;o.fg=s.multiplier>1;o.fgMultiplier=std::max(2u,s.multiplier);o.realtime=s.nrPolicy!=pipeline::NrSizePolicy::Native;o.settings=s;o.nodeOrder=order;
         // Per-open state that EnhancementSettings does not carry: a rebuild would
         // otherwise drop the DASH audio address and the site's request headers.
-        if(keep){o.deinterlace=keep->deinterlace;o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;o.iptvHlgCompatibility=keep->iptvHlgCompatibility;}
+        if(keep){o.deinterlace=keep->deinterlace;o.audioPath=keep->audioPath;o.network.requestHeaders=keep->network.requestHeaders;o.network.userAgent=keep->network.userAgent;o.iptvHlgMode=keep->iptvHlgMode;}
         return o;}
 };
 enum class TransportState { Empty, Opening, Playing, Paused, Ended, Stopping, Failed };

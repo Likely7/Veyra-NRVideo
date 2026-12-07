@@ -343,8 +343,8 @@ VPage {
             spacing: 8
             clip: true
             readonly property real loadingSpace: sourceLoading.visible ? sourceLoading.implicitWidth + spacing : 0
-            // Reserve a readable floor for sourceBtn (68px chrome + 96px text), formatTag, loading, and trailing spacer before showing outputTag.
-            readonly property real minFormatSpace: formatTag.visible ? Math.min(formatTag.implicitWidth, 120) + spacing : 0
+            // Reserve a readable floor for sourceBtn (68px chrome + 96px text), full formatTag, loading, and trailing spacer before showing outputTag.
+            readonly property real minFormatSpace: formatTag.visible ? formatTag.implicitWidth + spacing : 0
             readonly property real outputNeededWidth: 164 + minFormatSpace + loadingSpace + spacing + outputTag.implicitWidth + spacing
             readonly property real reservedOtherFull:
                 (formatTag.visible ? formatTag.implicitWidth + spacing : 0)
@@ -381,7 +381,7 @@ VPage {
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: implicitWidth
                 Layout.maximumWidth: implicitWidth
-                ToolTip.visible: formatHover.hovered && width < implicitWidth
+                ToolTip.visible: formatHover.hovered && formatTag.truncated
                 ToolTip.text: text
                 HoverHandler { id: formatHover }
             }
@@ -448,7 +448,7 @@ VPage {
                 elideText: true
                 Layout.minimumWidth: 0
                 Layout.maximumWidth: implicitWidth
-                ToolTip.visible: outputHover.hovered && width < implicitWidth
+                ToolTip.visible: outputHover.hovered && outputTag.truncated
                 ToolTip.text: text
                 HoverHandler { id: outputHover }
             }

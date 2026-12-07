@@ -1034,22 +1034,33 @@ QString QmlPlayerBridge::fileColorSource() const {
     return QString::fromLatin1(pipeline::colorSourceName(impl_->snapshot.sourceColorSource));
 }
 
-// "HLG auto-detect". A global switch (not per address): it describes what the viewer's
-// IPTV feeds look like, not one channel.
-bool QmlPlayerBridge::iptvHlgCompatibility() const {
-    return impl_->prefBool("iptvHlgCompatibility", false);
+// "HLG auto-detect". A global setting (not per address): it describes what the
+// viewer's IPTV feeds look like, not one channel. 0 = off, 1 = on (10/16-bit only),
+// 2 = on with 8-bit compatibility (carrier transcodes).
+int QmlPlayerBridge::iptvHlgMode() const {
+    // Clamped: a hand-edited preferences file (or a value from a future build) must
+    // not leave the setting row blank, which is what an out-of-range current value
+    // does to the segmented control. An out-of-range value would also be treated as
+    // "on" by the inference, so the UI and the behaviour would disagree.
+    return std::clamp(impl_->prefInt("iptvHlgCompatibility", 0), 0, 2);
 }
 
-void QmlPlayerBridge::setIptvHlgCompatibility(bool on) {
-    if (impl_->prefBool("iptvHlgCompatibility", false) == on) return;
-    impl_->prefs[QStringLiteral("iptvHlgCompatibility")] = on;
+void QmlPlayerBridge::setIptvHlgMode(int mode) {
+    if (mode < 0 || mode > 2) return;
+    if (iptvHlgMode() == mode) return;
+    impl_->prefs[QStringLiteral("iptvHlgCompatibility")] = mode;
     if (!impl_->savePrefs()) {
         emit notice(tr("HLG 自动识别设置保存失败，请检查配置目录是否可写"), true);
         return;
     }
+    static const char* kEffect[] = {
+        "left on the SDR fallback",
+        "read as HLG (10/16-bit only)",
+        "read as HLG (10/16-bit, plus 8-bit compatibility)",
+    };
     veyra::log::info("ui-color", std::format(
-        "HLG auto-detect={} (broad-gamut 10-bit streams with no declared transfer: {}; "
-        "effective at the next open)", on, on ? "read as HLG" : "left on the SDR fallback"));
+        "HLG auto-detect mode={} (broad-gamut streams with no declared transfer: {}; "
+        "effective at the next open)", mode, kEffect[mode]));
     emit captureChanged();
 }
 

@@ -1154,7 +1154,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // "HLG auto-detect", playback only. Capture sources keep their own
                 // colour override and export goes through VideoExportJob, so an
                 // exported file is never re-interpreted.
-                if(!isCapture&&!isImage)od.iptvHlgCompatibility=options.iptvHlgCompatibility;
+                if(!isCapture&&!isImage)od.iptvHlgMode=options.iptvHlgMode;
                 od.nonBlocking=!isCapture;
                 od.tolerateCorruption=!isCapture;
                 // Files use the same shared D3D12 device as the graph-> Capture

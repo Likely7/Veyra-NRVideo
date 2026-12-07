@@ -6,7 +6,11 @@ Rectangle {
     property string text: ""
     property string kind: ""   // "" | "exp" | "acc" | "warn" | "ok"
     property bool elideText: false
-    implicitWidth: tagText.implicitWidth + 14
+    readonly property bool truncated: tagText.truncated
+    // Ceil the fractional font advance so RowLayout's integer rounding never
+    // allocates a width 0.01-0.49 px narrower than tagText.implicitWidth and
+    // triggers spurious Text.ElideRight truncation (e.g. "2160p25 · S...").
+    implicitWidth: Math.ceil(tagText.implicitWidth) + 14
     implicitHeight: Theme.tagHeight
     radius: 6
     color: kind === "exp" ? Theme.expSoft
@@ -18,7 +22,7 @@ Rectangle {
         id: tagText
         anchors.centerIn: parent
         text: tag.text
-        width: tag.elideText ? Math.max(0, Math.min(implicitWidth, tag.width - 14)) : implicitWidth
+        width: tag.elideText ? Math.max(0, Math.min(Math.ceil(implicitWidth), tag.width - 14)) : implicitWidth
         elide: tag.elideText ? Text.ElideRight : Text.ElideNone
         color: tag.kind === "exp" ? Theme.exp
              : tag.kind === "acc" ? Theme.accent
