@@ -11,14 +11,16 @@
 #include "Beauty.hlsli"
 
 Texture2DArray<float4> SwapSource : register(t1);
+StructuredBuffer<BeautyFace> Faces : register(t2);
+ByteAddressBuffer Roi : register(t3);
 RWTexture2D<float4> Output : register(u0);
 
 float3 BeautySrgbToWorking(float3 c) {
     const float3 s = abs(c);
     const float3 lo = s / 12.92;
     const float3 hi = pow(max(s - 0.055, 0.0) / 1.055, 2.4);
-    const float3 linear = c < 0.04045 ? lo : hi;
-    return linear / bWorkingToWhite;
+    const float3 lin = lerp(hi, lo, step(s, 0.04045));
+    return lin / bWorkingToWhite;
 }
 
 [numthreads(8, 8, 1)]
