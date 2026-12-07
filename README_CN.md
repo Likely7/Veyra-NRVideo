@@ -183,7 +183,7 @@ ANR 自写适配源码可追溯，公开包继续遵守上游 Beta 运行组件�
 
 [RX 7000 实验 NR 接入](docs/AMD_RDNA3_NR_PLAN_2026-10-29.md)支持 Small / Original 与内部百分比，保留 RX 9000 和 NVIDIA 路径。本地协议和界面回归已完成，RX 7000 实卡推理尚待验收。
 
-Veyra 原有代码 GPL-3.0；含 Chiaki 串流的组合程序同时适用 AGPL-3.0 与上游 OpenSSL 例外（见 licenses/remoteplay）。[第三方来源与许可](THIRD_PARTY_NOTICES.md)、[2.2.4 对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources)。源码与运行库/模型分离；Release manifest 用于发行审计，不用哈希锁阻止用户替换 DLL。
+Veyra 原有代码采用 [GPL-3.0](LICENSE) 并附 GPL-3.0 第 7 条 SDK 链接附加许可（见 [NOTICE.md](NOTICE.md)）；含 Chiaki 串流的组合程序同时适用 AGPL-3.0 与上游 OpenSSL 例外（见 licenses/remoteplay）。[第三方来源与许可](THIRD_PARTY_NOTICES.md)、[2.2.4 对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources)。源码与运行库/模型分离；Release manifest 用于发行审计，不用哈希锁阻止用户替换 DLL。
 
 ## 支持与反馈
 

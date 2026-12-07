@@ -430,7 +430,7 @@ foreach($f in $lock.files) {
                  key=lambda f: tuple(map(int, f.name.split('.'))))[-1] / 'x64/Microsoft.VC143.CRT'
     for name in ('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'):
         copy(crt / name, name)
-    for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
+    for name in ('LICENSE', 'NOTICE.md', 'THIRD_PARTY_NOTICES.md'):
         copy(ROOT / name, name)
     copy(ROOT / 'README.md', 'README.md')
     copy(ROOT / 'README_EN.md', 'README_EN.md')

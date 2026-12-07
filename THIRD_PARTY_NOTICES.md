@@ -1,5 +1,7 @@
 # Third-party dependencies
 
+> For Veyra's copyright notice and GNU GPL version 3 Section 7 additional SDK linking permissions, see [NOTICE.md](NOTICE.md) alongside [LICENSE](LICENSE).
+
 ## Audio fingerprints for radio/podcast subtitles
 
 The bundled GameSub worker uses the landmark analyzer and STFT adapted from
@@ -1507,3 +1509,20 @@ H.264/Opus frames via `RTCRtpScriptTransform` before decode.
 - The V1 native engine (libdatachannel) and its notices above are unchanged and
   remain selectable (and continue to power capture-side controller-only
   sessions); V2 adds no libdatachannel usage of its own.
+
+## AMD RDNA3 Native D3D12 NR Worker (`DLSSNR-AMD v0.0.9m11`, PR #366)
+
+Native D3D12 Direct ELF Passthrough AMD RDNA3 NR worker tooling under
+`tools/amd-nr-m11/` is integrated from `mochizuki0323/DLSSNR-AMD` (`v0.0.9m11`,
+https://github.com/mochizuki0323/DLSSNR-AMD ), Copyright (c) 2026 mochizuki0323,
+MIT License (see `licenses/DLSSNR-AMD-MIT-LICENSE.txt`). That upstream project
+builds upon `mauri870/DLSSNR-RDNA3` (MIT License) and Windows RDNA3 / D3D12
+contributions by `TheAutomatic`. Source integration here uses only the MIT-licensed
+`DLSSNR-AMD` codebase and excludes non-MIT / PolyForm / proprietary components.
+
+"NVIDIA" and "DLSS" are trademarks of NVIDIA Corporation. NVIDIA's `nvngx_dlssnr.dll`
+and extracted `CC_*.bin` weight files are NVIDIA proprietary property and are NOT
+redistributed in this repository; users extract them locally from their own copy
+of `nvngx_dlssnr.dll` via `tools/amd-nr-m11/setup-models.bat` / `setup-models.ps1`.
+This independent community integration is not affiliated with or endorsed by
+NVIDIA Corporation or AMD.
