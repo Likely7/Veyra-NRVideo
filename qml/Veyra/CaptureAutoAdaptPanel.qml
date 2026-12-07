@@ -94,7 +94,14 @@ ColumnLayout {
                             text: modelData.label
                             primary: String(modelData.id) === String(veyra.captureDeviceId)
                             maxTextWidth: 260
-                            onClicked: { veyra.captureDeviceId = modelData.id; panel.deviceChosen = true; panel.revision++ }
+                            onClicked: {
+                                // Capture outer panel before deviceChosen flips chooseDevice=false
+                                // and tears down this Repeater delegate's QML context.
+                                const targetPanel = panel
+                                veyra.captureDeviceId = modelData.id
+                                targetPanel.revision++
+                                targetPanel.deviceChosen = true
+                            }
                         }
                     }
                 }
