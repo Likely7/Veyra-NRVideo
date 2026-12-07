@@ -5,6 +5,11 @@
 //   - Scales each stage's flows to output-pixel units and SUMS flows + SUMS logits
 //   - 4-way softmax blends prevTex/currTex bilinearly (SDR RGBA8 & HDR10 RGB10A2)
 //   - On a detected scene cut (cutFlags[parity] != 0) or reset, passes currTex through.
+//   - Frame edges: the warp is held a few pixels inside the source edge (makeWarpUv) so the thin
+//     screen-locked dark rim is never dragged inward, and an off-frame tap is dropped only when its
+//     colour clearly disagrees with the on-frame taps (offFrameKeep: content entering the frame).
+//     Dropping every off-frame/rim tap (2.2.4) or a border clamp band measured worse against
+//     dropped-frame ground truth (bright bottom/side seam, 2026-12-07).
 
 cbuffer Params : register(b0)
 {
@@ -67,6 +72,27 @@ float samplePlane(ByteAddressBuffer buf, uint planeIdx, uint bw, uint bh,
     return lerp(lerp(v00, v10, wx), lerp(v01, v11, wx), wy);
 }
 
+// Real frames often carry a thin dark rim (capture scaler / overscan edge, about 2-3 px) that stays
+// put while the picture moves. A warp never samples closer to the source edge than its own output
+// pixel, nor inside the outer kRimInset px unless that pixel is itself there, so fast motion cannot
+// pull the rim into the picture; rim pixels still sample the rim, where the real frames have it too.
+// Same rule as VfgAmdFinalMerge.
+static const float kRimInset = 3.0f;
+
+float2 makeWarpUv(float ox, float oy, float dx, float dy)
+{
+    float maxX = float(srcW - 1u);
+    float maxY = float(srcH - 1u);
+    float loX = min(ox, kRimInset);
+    float hiX = max(ox, maxX - kRimInset);
+    float loY = min(oy, kRimInset);
+    float hiY = max(oy, maxY - kRimInset);
+    float sx = clamp(ox + dx, loX, hiX);
+    float sy = clamp(oy + dy, loY, hiY);
+    return float2((sx + 0.5f) / float(srcW), (sy + 0.5f) / float(srcH));
+}
+
+// How far (px) a warp target lies outside the source frame; 0 when it is inside.
 float oobDist(float sx, float sy)
 {
     float maxX = float(srcW - 1u);
@@ -75,16 +101,21 @@ float oobDist(float sx, float sy)
          + max(0.0f, -sy) + max(0.0f, sy - maxY);
 }
 
-float rimContam(float sx, float sy, float fOx, float fOy)
+// Off-frame tap weight factor. The Medium model often points a tap off-frame for content that is
+// entering the picture; its edge-clamped colour is then wrong and is dropped. It is dropped only
+// when that colour clearly disagrees with what the on-frame taps show (largest channel difference
+// fades in over 0.06-0.15), never when it only differs by edge shading such as a vignette, which
+// would brighten the edge band the way 2.2.4 did. Without this the 12-02 bottom edge measured worse
+// than 2.2.4 against dropped-frame ground truth (2026-12-07).
+static const float kOffFrameDiffLo = 0.06f;
+static const float kOffFrameDiffHi = 0.15f;
+
+float offFrameKeep(float oob, float3 c, float3 ref)
 {
-    float d = oobDist(sx, sy);
-    float maxX = float(srcW - 1u);
-    float maxY = float(srcH - 1u);
-    if (fOx >= 3.5f && sx < 3.0f) d += (3.0f - sx);
-    if (fOx <= maxX - 3.5f && sx > maxX - 3.0f) d += (sx - (maxX - 3.0f));
-    if (fOy >= 3.5f && sy < 3.0f) d += (3.0f - sy);
-    if (fOy <= maxY - 3.5f && sy > maxY - 3.0f) d += (sy - (maxY - 3.0f));
-    return d;
+    if (oob <= 0.5f) return 1.0f;
+    float3 d = abs(c - ref);
+    float g = smoothstep(kOffFrameDiffLo, kOffFrameDiffHi, max(d.r, max(d.g, d.b)));
+    return exp(-g * min((oob - 0.5f) * 0.75f, 16.0f));
 }
 
 [numthreads(16, 16, 1)]
@@ -173,111 +204,39 @@ void main(uint3 dtid : SV_DispatchThreadID)
 
     float fOx = float(ox);
     float fOy = float(oy);
-    float sx0A = fOx + dx0A, sy0A = fOy + dy0A;
-    float sx1A = fOx + dx1A, sy1A = fOy + dy1A;
-    float sx0B = fOx + dx0B, sy0B = fOy + dy0B;
-    float sx1B = fOx + dx1B, sy1B = fOy + dy1B;
-
-    // Out-of-bounds + dark-rim tap logit suppression across the ENTIRE frame.
-    float oob0A = oobDist(sx0A, sy0A);
-    float oob1A = oobDist(sx1A, sy1A);
-    float oob0B = oobDist(sx0B, sy0B);
-    float oob1B = oobDist(sx1B, sy1B);
-    float rim0A = rimContam(sx0A, sy0A, fOx, fOy);
-    float rim1A = rimContam(sx1A, sy1A, fOx, fOy);
-    float rim0B = rimContam(sx0B, sy0B, fOx, fOy);
-    float rim1B = rimContam(sx1B, sy1B, fOx, fOy);
-    l0A -= min(max(0.0f, oob0A - 0.5f) * 0.75f + max(0.0f, rim0A - oob0A) * 3.0f, 16.0f);
-    l1A -= min(max(0.0f, oob1A - 0.5f) * 0.75f + max(0.0f, rim1A - oob1A) * 3.0f, 16.0f);
-    l0B -= min(max(0.0f, oob0B - 0.5f) * 0.75f + max(0.0f, rim0B - oob0B) * 3.0f, 16.0f);
-    l1B -= min(max(0.0f, oob1B - 0.5f) * 0.75f + max(0.0f, rim1B - oob1B) * 3.0f, 16.0f);
 
     float lMax = max(max(l0A, l1A), max(l0B, l1B));
     float w0A = exp(l0A - lMax);
     float w1A = exp(l1A - lMax);
     float w0B = exp(l0B - lMax);
     float w1B = exp(l1B - lMax);
+
+    float3 c0A = prevTex.SampleLevel(linearClamp, makeWarpUv(fOx, fOy, dx0A, dy0A), 0.0f).rgb;
+    float3 c1A = currTex.SampleLevel(linearClamp, makeWarpUv(fOx, fOy, dx1A, dy1A), 0.0f).rgb;
+    float3 c0B = prevTex.SampleLevel(linearClamp, makeWarpUv(fOx, fOy, dx0B, dy0B), 0.0f).rgb;
+    float3 c1B = currTex.SampleLevel(linearClamp, makeWarpUv(fOx, fOy, dx1B, dy1B), 0.0f).rgb;
+
+    // Compare each off-frame tap with the weighted colour of the on-frame taps (skipped when all
+    // taps are on-frame, or none is).
+    float o0A = oobDist(fOx + dx0A, fOy + dy0A);
+    float o1A = oobDist(fOx + dx1A, fOy + dy1A);
+    float o0B = oobDist(fOx + dx0B, fOy + dy0B);
+    float o1B = oobDist(fOx + dx1B, fOy + dy1B);
+    float i0A = (o0A <= 0.5f) ? w0A : 0.0f;
+    float i1A = (o1A <= 0.5f) ? w1A : 0.0f;
+    float i0B = (o0B <= 0.5f) ? w0B : 0.0f;
+    float i1B = (o1B <= 0.5f) ? w1B : 0.0f;
+    float wIn = i0A + i1A + i0B + i1B;
+    if (wIn > 1e-6f && wIn < (w0A + w1A + w0B + w1B)) {
+        float3 ref = (i0A * c0A + i1A * c1A + i0B * c0B + i1B * c1B) / wIn;
+        w0A *= offFrameKeep(o0A, c0A, ref);
+        w1A *= offFrameKeep(o1A, c1A, ref);
+        w0B *= offFrameKeep(o0B, c0B, ref);
+        w1B *= offFrameKeep(o1B, c1B, ref);
+    }
     float invSum = 1.0f / (w0A + w1A + w0B + w1B);
 
-    float cx = fOx + 0.5f;
-    float cy = fOy + 0.5f;
-    float3 c0A = prevTex.SampleLevel(linearClamp, float2((cx + dx0A) * invSrcW, (cy + dy0A) * invSrcH), 0.0f).rgb;
-    float3 c1A = currTex.SampleLevel(linearClamp, float2((cx + dx1A) * invSrcW, (cy + dy1A) * invSrcH), 0.0f).rgb;
-    float3 c0B = prevTex.SampleLevel(linearClamp, float2((cx + dx0B) * invSrcW, (cy + dy0B) * invSrcH), 0.0f).rgb;
-    float3 c1B = currTex.SampleLevel(linearClamp, float2((cx + dx1B) * invSrcW, (cy + dy1B) * invSrcH), 0.0f).rgb;
-
     float3 rgb = (w0A * c0A + w1A * c1A + w0B * c0B + w1B * c1B) * invSum;
-
-    // Outer-border soft envelope guard (120x108 px at 4K) with bilateral motion preservation.
-    uint distX = min(ox, srcW - 1u - ox);
-    uint distY = min(oy, srcH - 1u - oy);
-    uint marginX = min(max(48u, srcW / 32u), srcW / 6u);
-    uint marginY = min(max(48u, srcH / 20u), srcH / 6u);
-    if (distX < marginX || distY < marginY) {
-        int r = clamp(int(min(srcW, srcH) / 360u), 2, 6);
-        int xL = (ox >= uint(r + 3)) ? (int(ox) - r) : int(ox);
-        int xR = (ox + uint(r + 3) < srcW) ? (int(ox) + r) : int(ox);
-        int yU = (oy >= uint(r + 3)) ? (int(oy) - r) : int(oy);
-        int yD = (oy + uint(r + 3) < srcH) ? (int(oy) + r) : int(oy);
-
-        float3 pC = prevTex.Load(int3(ox, oy, 0)).rgb;
-        float3 qC = currTex.Load(int3(ox, oy, 0)).rgb;
-        float3 pL = prevTex.Load(int3(xL, oy, 0)).rgb;
-        float3 pR = prevTex.Load(int3(xR, oy, 0)).rgb;
-        float3 pU = prevTex.Load(int3(ox, yU, 0)).rgb;
-        float3 pD = prevTex.Load(int3(ox, yD, 0)).rgb;
-        float3 qL = currTex.Load(int3(xL, oy, 0)).rgb;
-        float3 qR = currTex.Load(int3(xR, oy, 0)).rgb;
-        float3 qU = currTex.Load(int3(ox, yU, 0)).rgb;
-        float3 qD = currTex.Load(int3(ox, yD, 0)).rgb;
-
-        float3 envMin = min(min(min(pC, qC), min(pL, pR)), min(min(pU, pD), min(min(qL, qR), min(qU, qD))));
-        float3 envMax = max(max(max(pC, qC), max(pL, pR)), max(max(pU, pD), max(max(qL, qR), max(qU, qD))));
-
-        float rimWeight = (w0A * saturate(rim0A * 0.5f) + w1A * saturate(rim1A * 0.5f)
-                         + w0B * saturate(rim0B * 0.5f) + w1B * saturate(rim1B * 0.5f)) * invSum;
-
-        float wPrev = w0A + w0B;
-        float wCurr = w1A + w1B;
-        float minSide = min(wPrev, wCurr) * invSum;
-        float2 fPrev = (wPrev > 1e-5f) ? (float2(dx0A, dy0A) * w0A + float2(dx0B, dy0B) * w0B) / wPrev : float2(0.0f, 0.0f);
-        float2 fCurr = (wCurr > 1e-5f) ? (float2(dx1A, dy1A) * w1A + float2(dx1B, dy1B) * w1B) / wCurr : float2(0.0f, 0.0f);
-        float3 prevRgb = (wPrev > 1e-5f) ? (c0A * w0A + c0B * w0B) / wPrev : pC;
-        float3 currRgb = (wCurr > 1e-5f) ? (c1A * w1A + c1B * w1B) / wCurr : qC;
-
-        bool prevOob = (oob0A > 0.5f || oob0B > 0.5f);
-        bool currOob = (oob1A > 0.5f || oob1B > 0.5f);
-        bool legitDisocc = (prevOob != currOob);
-
-        float sameDir = saturate((dot(fPrev, fCurr) - 4.0f) * 0.125f) * saturate(minSide * 6.0f);
-        float3 diffW = abs(prevRgb - currRgb);
-        float warpDisagree = saturate((max(diffW.r, max(diffW.g, diffW.b)) - 0.025f) * 20.0f) * saturate(minSide * 10.0f);
-        float badOneSided = (!legitDisocc) ? saturate((0.15f - minSide) * 10.0f) : 0.0f;
-        float3 diffC = abs(pC - qC);
-        float localStatic = (!legitDisocc || rimWeight > 0.05f)
-            ? (1.0f - smoothstep(0.020f, 0.055f, max(diffC.r, max(diffC.g, diffC.b))))
-            : 0.0f;
-
-        float bilateralClean = (1.0f - saturate(rimWeight * 5.0f))
-                             * (1.0f - saturate(sameDir * 2.0f))
-                             * smoothstep(0.08f, 0.20f, minSide);
-        float3 hiPair = max(prevRgb, currRgb);
-        float3 loPair = min(prevRgb, currRgb);
-        float3 bothDarkW = smoothstep(0.012f, 0.040f, envMin - hiPair);
-        float3 bothBrightW = smoothstep(0.012f, 0.040f, loPair - envMax);
-        float3 safeMin = lerp(envMin, min(envMin, lerp(hiPair, loPair, bothDarkW)), bilateralClean);
-        float3 safeMax = lerp(envMax, max(envMax, lerp(loPair, hiPair, bothBrightW)), bilateralClean);
-
-        float artifactRisk = max(max(rimWeight, sameDir), max(max(warpDisagree, badOneSided), localStatic));
-        float edgeProx = max(
-            1.0f - smoothstep(float(marginX) * 0.65f, float(marginX), float(distX)),
-            1.0f - smoothstep(float(marginY) * 0.65f, float(marginY), float(distY)));
-        float borderWeight = edgeProx * artifactRisk;
-
-        float slack = (1.5f / 255.0f) * (1.0f - saturate(rimWeight * 2.0f));
-        float3 clamped = clamp(rgb, safeMin - slack, safeMax + slack);
-        rgb = lerp(rgb, clamped, borderWeight);
-    }
 
     outTex[uint2(ox, oy)] = float4(rgb, 1.0f);
 }
