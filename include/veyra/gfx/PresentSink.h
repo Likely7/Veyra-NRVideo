@@ -179,6 +179,8 @@ public:
         bool virtualGrid=false;
     };
     RefreshGrid refreshGrid()const;
+    // Physical vblank of the latest ordered Present, once the monitor confirms its exact ID.
+    int64_t confirmedOrderedPresentVblank() const;
     double displayRefreshHz()const{return displayRefreshHz_;}
     // The owner re-reads the monitor after a move or mode change.
     void setDisplayRefreshHz(double hz);
@@ -187,12 +189,17 @@ public:
     // object) while pacing; the next Present consumes it. Never blocks with
     // ms=0. True when not pacing.
     bool waitPresentationReady(unsigned ms);
-    // Re-arm one present after a live timeout only if DXGI confirms the queue retired.
-    void recoverPresentationCapacity();
+    // Recover one present when DXGI confirms the queue retired.
+    bool recoverPresentationCapacity();
     bool presentationReady(){return waitPresentationReady(0);}
     // Record that an external WaitForMultipleObjects/WaitForSingleObject on
     // latencyHandle() succeeded and consumed the DXGI waitable semaphore count.
-    void markPresentationReady(){if(pacing_&&latencyHandle_)capacityAcquired_=true;}
+    void markPresentationReady(){
+        if(!pacing_||!latencyHandle_)return;
+        if(verifyRecoveredSignal_&&!retiredPresentCount())return;
+        verifyRecoveredSignal_=false;
+        capacityAcquired_=true;
+    }
     bool pacingActive()const{return pacing_;}
 
     void resize(uint32_t width, uint32_t height);
@@ -239,6 +246,8 @@ private:
     uint32_t width_ = 0;
     uint32_t height_ = 0;
     uint64_t presentCount_ = 0;
+    UINT lastOrderedPresentId_ = 0;
+    int64_t lastOrderedPresentQpc_ = 0;
     uint64_t attemptedPresentCount_ = 0;
     bool presentContractDirty_=true;
     uint64_t failedPresentCount_ = 0;
@@ -266,6 +275,8 @@ private:
     bool shutdownCalled_ = false;
     HANDLE latencyHandle_=nullptr;
     bool pacing_=false,capacityAcquired_=false;
+    bool verifyRecoveredSignal_=false;
+    std::optional<UINT> retiredPresentCount()const;
     bool testCapacityHold_=false;
     uint64_t testCapacityHoldUntil_=0;
     PresentTiming presentTiming_{};

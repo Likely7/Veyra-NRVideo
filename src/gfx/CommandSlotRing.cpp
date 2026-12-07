@@ -6,10 +6,13 @@
 #include <chrono>
 #include <format>
 #include <thread>
+#include <utility>
 
 #include "veyra/Log.h"
 #include "veyra/NgxResult.h"
 #include "veyra/diagnostics/CpuStallTrace.h"
+#include "veyra/diagnostics/DiagnosticTrace.h"
+#include "veyra/diagnostics/FrameTrace.h"
 
 namespace veyra::gfx {
 namespace {
@@ -233,8 +236,13 @@ ID3D12GraphicsCommandList* CommandSlotRing::acquire(uint32_t slot, Status& statu
         return nullptr;
     }
     target.recording=true;
+    target.submissionTrace={};
     if(profileSlots||veyra::log::verboseFrameLogs())target.list->EndQuery(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2);
     return target.list.Get();
+}
+
+void CommandSlotRing::traceNextSubmission(uint32_t slot,pipeline::FrameIdentity identity,const char* stage,const char* frameKind) {
+    if(diagnostics::detailedTimingTraceActive())slots_[slot].submissionTrace={identity,stage,frameKind};
 }
 
 bool CommandSlotRing::submitAndSignal(uint32_t slot)
@@ -251,13 +259,17 @@ bool CommandSlotRing::submitAndSignal(uint32_t slot)
         target.list->ResolveQueryData(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2,2,timingReadback_.Get(),slot*2*sizeof(uint64_t));
         target.timed=true;
     }
+    const auto trace=std::exchange(target.submissionTrace,SubmissionTrace{});
+    const auto closeBegin=trace.stage?diagnostics::traceHostNow():0;
     const HRESULT closeResult = target.list->Close();target.recording=false;
     if (FAILED(closeResult)) {
         veyra::log::error("gfx", std::format("slot-ring: close slot={} failed hr={}", slot, veyra::hresultString(closeResult)));
         return false;
     }
     ID3D12CommandList* lists[] = { target.list.Get() };
+    const auto submitBegin=trace.stage?diagnostics::traceHostNow():0;
     queue_->ExecuteCommandLists(1, lists);
+    const auto submitEnd=trace.stage?diagnostics::traceHostNow():0;
 
     const uint64_t value = nextFenceValue_++;
     const HRESULT signalResult = queue_->Signal(fence_, value);
@@ -267,6 +279,18 @@ bool CommandSlotRing::submitAndSignal(uint32_t slot)
     }
     target.fenceValue = value;
     ++submitCount_;
+    if(trace.stage){
+        diagnostics::FrameTraceEvent event{};
+        event.kind=diagnostics::TraceKind::GpuSubmit;
+        event.identity=trace.identity;
+        event.stage=trace.stage;
+        event.frameKind=trace.frameKind;
+        event.fence=value;
+        event.arrivalHost=closeBegin;
+        event.host100ns=submitBegin;
+        event.processHost=submitEnd;
+        diagnostics::recordPrivateFrame(event);
+    }
     return true;
 }
 

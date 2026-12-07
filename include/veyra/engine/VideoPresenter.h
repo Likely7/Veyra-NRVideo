@@ -13,6 +13,7 @@
 #include "veyra/gfx/NvidiaVrr.h"
 #include "veyra/engine/PresentationSettings.h"
 #include "veyra/engine/PresentCapture.h"
+#include "veyra/engine/ConsoleAimReadback.h"
 #include "veyra/engine/DisplayStateService.h"
 #include "veyra/engine/FullscreenFrameStats.h"
 #include <chrono>
@@ -89,6 +90,7 @@ public:
     void markPresentationReady(){sink_.markPresentationReady();}
     HANDLE latencyHandle()const{return sink_.latencyHandle();}
     gfx::PresentSink::RefreshGrid refreshGrid()const{return sink_.refreshGrid();}
+    int64_t confirmedOrderedPresentVblank() const {return sink_.confirmedOrderedPresentVblank();}
     void setEarlyReleaseActive(bool active){sink_.setEarlyReleaseActive(active);}
     void resetScanoutPace(){sink_.resetScanoutPace();}
     gfx::ScanoutTelemetry scanoutTelemetry()const{return sink_.scanoutTelemetry();}
@@ -96,7 +98,7 @@ public:
     uint64_t lastScanoutDrops()const{return lastScanoutDrops_;}
     uint64_t lastScanoutRepeats()const{return lastScanoutRepeats_;}
     bool waitPresentationReady(unsigned ms){return sink_.waitPresentationReady(ms);}
-    void recoverPresentationCapacity(){sink_.recoverPresentationCapacity();}
+    bool recoverPresentationCapacity(){return sink_.recoverPresentationCapacity();}
     uint64_t beginReflex(){const auto id=reflexInputFrame_;reflexInputFrame_=0;reflex_.renderStart(id);return id;}
     void endReflex(uint64_t id){reflex_.renderEnd(id);}
     void cancelReflexInput(){if(reflexInputFrame_)reflex_.mark(reflexInputFrame_,1);reflexInputFrame_=0;}
@@ -203,6 +205,7 @@ private:
     uint64_t lastScanoutDrops_=0,lastScanoutRepeats_=0;
     bool providerOwnedPresentation_=false;
     PresentCapture* capture_=nullptr;
+    std::unique_ptr<ConsoleAimReadback> contentReadback_;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> presentationQueue_;
     Microsoft::WRL::ComPtr<ID3D12Fence> presentationFence_;
     HANDLE presentationEvent_=nullptr;
@@ -316,6 +319,7 @@ private:
         HMONITOR monitor=nullptr;
         RetainedFrame retained{};
         uint64_t blitFence=0;
+        bool observeContent=false;
     };
     PreparedFrame prepared_{};
     uint64_t lastPreblitFence_=0,orderedPreblitFence_=0;
@@ -329,7 +333,7 @@ private:
     bool finishPresent(gfx::D3D12DeviceContext&,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
                        bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
                        uint64_t reflexFrame,bool generated,pipeline::FrameIdentity identity,bool observePresent,const RetainedFrame& retained,
-                       unsigned backBufferIndex,bool prepared,bool retainDisplaySlot);
+                       unsigned backBufferIndex,bool prepared,bool retainDisplaySlot,bool observeContent);
     HWND window_=nullptr;
     HWND temporarySurface_=nullptr;
     ID3D12Device* presentationDevice_=nullptr;

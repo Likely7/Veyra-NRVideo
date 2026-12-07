@@ -21,6 +21,8 @@ from frame_pacing_percentiles import (
     sliding_10s_low1_fps,
 )
 
+LONG_60FPS_INTERVAL = .030
+
 
 @dataclass(frozen=True, slots=True)
 class Shown:
@@ -37,6 +39,8 @@ class Shown:
 class RefreshObservation:
     shown: Shown
     poll_qpc: int
+    previous_poll_qpc: int = 0
+    longest_poll_gap: int = 0
 
 
 @dataclass(slots=True)
@@ -44,6 +48,11 @@ class Swapchain:
     submits: dict = field(default_factory=dict)
     shown: list = field(default_factory=list)
     observations: dict = field(default_factory=dict)
+    id_polls: dict = field(default_factory=dict)
+
+    def vrr_observations(self):
+        # A refresh counter can cover multiple displayed IDs under VRR.
+        return self.id_polls.values() if self.id_polls else self.observations.values()
 
 
 @dataclass(slots=True)
@@ -78,6 +87,14 @@ class ScanoutLog:
             self.last_present_id = present_id
             if present_id and 0 < before <= after:
                 self.chains[-1].submits[present_id] = before, after
+        if values[0] == b"D" and len(values) == 7:
+            ident, refresh, sync_refresh, polled, previous, largest_gap = map(int, values[1:])
+            if ident and sync_refresh >= refresh and polled > previous >= 0 and largest_gap >= 0:
+                # D names the first successful polling instant for this ID.
+                # The DXGI SyncQPCTime is a different clock point and is absent here.
+                observation = RefreshObservation(Shown(ident, refresh, sync_refresh, 0),
+                                                 polled, previous, largest_gap)
+                self.chains[-1].id_polls.setdefault(ident, observation)
         if values[0] in (b"S", b"O") and len(values) >= 5:
             shown = Shown(*map(int, values[1:5]))
             if shown.present_id and shown.sync_qpc and shown.sync_refresh >= shown.refresh:
@@ -93,6 +110,7 @@ class ScanoutLog:
             chain.shown = [sample for sample in chain.shown if sample.sync_qpc >= cutoff]
             chain.observations = {key: obs for key, obs in chain.observations.items()
                                   if obs.shown.sync_qpc >= cutoff}
+            chain.id_polls = {key: obs for key, obs in chain.id_polls.items() if obs.poll_qpc >= cutoff}
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +132,30 @@ class Present:
         return (*self.scene, self.role, self.source, self.source_a, self.subframe, self.pts)
 
 
+@dataclass(slots=True)
+class CutEvidence:
+    verified_pts: frozenset = frozenset()
+    complete: bool = False
+    resets: dict = field(default_factory=dict)
+    ready_originals: set = field(default_factory=set)
+    generated_sources: set = field(default_factory=set)
+
+    def record(self, row, frequency):
+        event = row["event"]
+        if event == "Reset":
+            scene = tuple(int(row[name]) for name in ("session", "revision", "epoch"))
+            # ResetReason::SceneCut and ResetOutcome::Completed in the trace contract.
+            self.resets.setdefault((scene, int(row["source"])), []).append(
+                (int(row["detail"]), int(row["count"]), int(row["host"]) / frequency))
+        elif event in ("Present", "FrameReady", "Discarded"):
+            scene = tuple(int(row[name]) for name in ("session", "revision", "epoch"))
+            key = scene, int(row["source"])
+            if row["frameKind"] == "generated":
+                self.generated_sources.add(key)
+            elif event == "FrameReady" and row["frameKind"] == "real":
+                self.ready_originals.add((*key, int(row["batch"]), int(row["pts"])))
+
+
 def refresh_intervals(chains, frequency):
     periods = []
     for chain in chains:
@@ -127,7 +169,7 @@ def refresh_intervals(chains, frequency):
     return periods
 
 
-def read_trace(path):
+def read_trace(path, cut_evidence=None):
     header, presents, batches, capture_arrivals = {}, [], {}, {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         line = stream.readline()
@@ -139,7 +181,9 @@ def read_trace(path):
         start = int(header["started_host"]) / frequency
         parser = csv.DictReader(stream, fieldnames=line.rstrip().split(","))
         for row in parser:
-            if row["event"] not in ("Present", "Ready", "Source", "Gpu", "Drop"):
+            if cut_evidence is not None:
+                cut_evidence.record(row, frequency)
+            if row["event"] not in ("Present", "Ready", "Source", "Gpu", "Drop", "FrameReady", "Discarded"):
                 continue
             scene = int(row["session"]), int(row["revision"]), int(row["epoch"])
             batch = int(row["batch"])
@@ -166,6 +210,8 @@ def read_trace(path):
                                * 1000 / int(row["gpuFrequency"]))
                 else:
                     elapsed = float(row["ms"])
+                if row["event"] in ("FrameReady", "Discarded"):
+                    stage = (row["frameKind"] or "unknown", stage or "unknown")
                 buckets.append((host, scene, batch, stage, elapsed))
     presents.sort(key=lambda present: present.call)
     return header, start, presents, batches, capture_arrivals
@@ -278,11 +324,11 @@ def corroborate_gap(left, right, chain, frequency, refresh_hz):
     return hold, missing, intermediate, still_left, len(points)
 
 
-def terminal_hold(chain, frequency, refresh_hz, first, last):
+def terminal_hold(chain, frequency, refresh_hz, first, last, minimum_seconds=.25):
     if not chain.shown:
         return None
     final = chain.shown[-1]
-    target_refresh = final.refresh + math.ceil(.25 * refresh_hz)
+    target_refresh = final.refresh + math.ceil(minimum_seconds * refresh_hz)
     observations = [obs for obs in chain.observations.values()
                     if obs.shown.sync_refresh >= target_refresh
                     and first <= obs.shown.sync_qpc / frequency < last]
@@ -295,7 +341,7 @@ def terminal_hold(chain, frequency, refresh_hz, first, last):
     return {"atSec": round(earliest.shown.sync_qpc / frequency - first, 6),
             "presentId": final.present_id,
             "holdMs": round((earliest.shown.sync_refresh - final.refresh) * 1000 / refresh_hz, 3),
-            "rule": "per-refresh evidence confirmed no new frame for at least 250 ms"}
+            "rule": f"per-refresh evidence confirmed no new frame for at least {minimum_seconds * 1000:g} ms"}
 
 
 def measured_swapchain(chain, frequency, hz, first, last):
@@ -320,7 +366,7 @@ def measured_swapchain(chain, frequency, hz, first, last):
         seen.add(sample.present_id)
     if len(samples) > initial_count:
         samples.sort(key=lambda sample: sample.seconds(frequency, hz))
-    return Swapchain(chain.submits, samples, chain.observations), len(samples) - initial_count
+    return Swapchain(chain.submits, samples, chain.observations, chain.id_polls), len(samples) - initial_count
 
 
 def gap_timing(right_frame, expected):
@@ -356,8 +402,48 @@ def visible_p99_gate(timed_intervals, hz, fps, trustworthy):
             "stepSeconds": SLIDING_WINDOW_STEP_SECONDS, "verdict": verdict}
 
 
+def fixed_60_output(hz, fps):
+    return hz in (60, 120) and abs(fps - 60) <= .15
+
+
+def dense_display_polls(chain, left, right, left_time, right_time, frequency, hz):
+    before, after = (chain.id_polls.get(sample.present_id) for sample in (left, right))
+    if not before or not after or before.shown.refresh != left.refresh or after.shown.refresh != right.refresh:
+        return False
+    period = 1 / hz
+    # Each physical refresh had an opportunity to be observed. D reports the
+    # longest interval between *successful* DXGI queries since the last display ID.
+    return (0 <= before.poll_qpc / frequency - left_time < period
+            and 0 <= after.poll_qpc / frequency - right_time < period
+            and before.poll_qpc <= after.previous_poll_qpc < after.poll_qpc
+            and after.poll_qpc - after.previous_poll_qpc <= after.longest_poll_gap < frequency * period)
+
+
+def strict_gap_kind(left_frame, right_frame, cut_evidence, scanout_proved, adjacent_ids,
+                    display_gap, expected_gap, present_gap):
+    if not scanout_proved:
+        return "incomplete_scanout"
+    if not cut_evidence.complete or not left_frame or not right_frame:
+        return "incomplete_trace"
+    a, b = left_frame, right_frame
+    key = b.scene, b.source
+    resets = cut_evidence.resets.get(key, ())
+    # Only the first original of the next epoch can close a scene-cut gap.
+    if not (adjacent_ids and a.role == b.role == "real" and a.subframe == b.subframe == 0
+            and a.scene[:2] == b.scene[:2] and b.scene[2] == a.scene[2] + 1
+            and b.source > a.source > 0 and len(resets) == 1
+            and resets[0][:2] == (3, 1) and resets[0][2] <= b.call
+            and not ({(a.scene, b.source), key} & cut_evidence.generated_sources)
+            and abs((b.pts - a.pts) / 10_000_000 - expected_gap) <= .004
+            and abs(present_gap - display_gap) <= .004 and abs(display_gap - expected_gap) <= .0025):
+        return "ordinary"
+    if (*key, b.batch, b.pts) not in cut_evidence.ready_originals:
+        return "incomplete_trace"
+    return "proven_cut_omission" if b.pts in cut_evidence.verified_pts else "unverified_cut"
+
+
 def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_path=None,
-                    capture_arrivals=None, source_fps=None):
+                    capture_arrivals=None, source_fps=None, cut_evidence=None):
     # Restrict refresh estimation to the active measurement, so startup and
     # a last-minute mode change cannot stand in for the tested monitor.
     measured = [measured_swapchain(chain, frequency, hz, first, last) for chain in chains]
@@ -366,6 +452,7 @@ def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_pa
     if len(periods) < 10:
         raise ValueError("insufficient DXGI displayed-frame statistics in the window")
     refresh_hz = 1000 / median(periods)
+    strict_60 = cut_evidence is not None and fixed_60_output(hz, fps)
     target_ratio = refresh_hz / fps
     max_normal = max(1, math.ceil(target_ratio - 0.005))
     # On the checked 60 -> 30 capture recipe, 59.94 Hz input followed
@@ -380,7 +467,7 @@ def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_pa
     single_id_gap_stages, single_id_gap_roles = Counter(), Counter()
     shown_ids, submit_ids = set(), set()
     role_identities, submitted_identities = Counter(), Counter()
-    gaps, timed_intervals, age_ms, ready_to_call_ms = [], [], [], []
+    gaps, timed_intervals, cadence_intervals, age_ms, ready_to_call_ms = [], [], [], [], []
     capture_latency, real_latency_missing, real_arrival_disagreements = [], 0, 0
     capture_arrivals = capture_arrivals or {}
     trace_calls = [present.call for present in trace]
@@ -404,6 +491,13 @@ def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_pa
             observation_count += sum(first <= obs.shown.sync_qpc / frequency < last
                                      for obs in chain.observations.values())
             matched = align_submits(chain, trace, trace_calls, frequency, first, last)
+            ids_by_refresh = {}
+            if strict_60:
+                for sample in chain.shown:
+                    ids_by_refresh.setdefault(sample.refresh, set()).add(sample.present_id)
+                for ident, observation in chain.id_polls.items():
+                    if first <= observation.poll_qpc / frequency < last:
+                        ids_by_refresh.setdefault(observation.shown.refresh, set()).add(ident)
             role_age = {}
             for present_id, (before, _) in chain.submits.items():
                 if first <= before / frequency < last:
@@ -459,8 +553,14 @@ def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_pa
                     continue
                 pairs += 1
                 hist[delta_r] += 1
-                timed_intervals.append((timestamp, delta_r * 1000 / refresh_hz))
-                if delta_p == 1 and delta_r <= max_normal:
+                counter_interval = delta_r / refresh_hz
+                clock_interval = timestamp - timestamp_left
+                interval = (timestamp, counter_interval * 1000)
+                timed_intervals.append(interval)
+                long_60_gap = strict_60 and max(counter_interval, clock_interval) >= LONG_60FPS_INTERVAL
+                if not long_60_gap:
+                    cadence_intervals.append(interval)
+                if delta_p == 1 and delta_r <= max_normal and not long_60_gap:
                     continue
                 if delta_p > 4096 or delta_r > 4096:
                     breaks += 1
@@ -488,10 +588,30 @@ def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_pa
                 skips_min += slot_missing
                 refresh_skips_min += refresh_missing
                 left_match = matched.get(left.present_id)
-                transition = bool(left_match and frame and left_match[0].scene != frame.scene)
+                generation_changed = bool(left_match and frame and left_match[0].scene != frame.scene)
+                strict_kind = None
+                if long_60_gap:
+                    conflict = (ids_by_refresh.get(left.refresh) != {left.present_id}
+                                or ids_by_refresh.get(right.refresh) != {right.present_id}
+                                or any(r in ids_by_refresh for r in range(left.refresh + 1, right.refresh)))
+                    present_gap = ((chain.submits[right.present_id][0] - chain.submits[left.present_id][0])
+                                   / frequency if p_complete else 0)
+                    scanout_proved = (p_complete and not conflict
+                                      and min(counter_interval, clock_interval) >= LONG_60FPS_INTERVAL
+                                      and abs(counter_interval - clock_interval) <= .0025
+                                      and (delta_p == 1 or len(left_refreshes) == delta_r - 1
+                                           or dense_display_polls(chain, left, right, timestamp_left,
+                                                                  timestamp, frequency, refresh_hz)))
+                    strict_kind = strict_gap_kind(left_match[0] if left_match else None, frame,
+                                                  cut_evidence, scanout_proved, delta_p == 1,
+                                                  clock_interval, 2 * round(hz / 60) / refresh_hz,
+                                                  present_gap)
+                    if strict_kind != "proven_cut_omission":
+                        cadence_intervals.append(interval)
+                transition = strict_kind == "proven_cut_omission" if strict_60 else generation_changed
                 if not transition:
                     skipped_in_scene += missing_min
-                if delta_r <= max_normal and not missing_min:
+                if delta_r <= max_normal and not missing_min and not long_60_gap:
                     continue
                 hidden = [stamp(present_id, chain, frequency, matched, first)
                           for present_id in intermediate if present_id not in recovered] if p_complete else []
@@ -533,6 +653,11 @@ def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_pa
                     "singleIdGapTiming": timing,
                     "intermediateSubmitsUnobserved": hidden,
                 })
+                if strict_kind:
+                    gaps[-1]["strict60Kind"] = strict_kind
+                    gaps[-1]["displayClockGapMs"] = round(clock_interval * 1000, 3)
+                    gaps[-1]["refreshCounterGapMs"] = round(counter_interval * 1000, 3)
+                    gaps[-1]["generationChanged"] = generation_changed
             age_ms.extend(role_age.values())
     finally:
         if frame_writer:
@@ -546,7 +671,7 @@ def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_pa
     span = max(bounds) - min(bounds) if bounds else 0
     active_chains = sum(bool(chain.shown) for chain in measured_chains)
     physical_window = active_chains == 1 and breaks == 0 and abs(refresh_hz - hz) <= .5
-    p99_cadence = visible_p99_gate(timed_intervals, hz, fps, physical_window)
+    p99_cadence = visible_p99_gate(sorted(cadence_intervals), hz, fps, physical_window)
     confirmed_multi_holds = [gap for gap in gaps if gap["proved"] and not gap["transition"]
                              and gap["holdLowerBoundRefreshes"] >= 3]
     if abs(fps - hz) > .15:
@@ -557,8 +682,25 @@ def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_pa
         multi_hold_verdict = "fail" if confirmed_multi_holds else "pass"
     heavy_unresolved = sum(gap["refreshDelta"] >= max_normal + 2 and
                            not gap["transition"] and not gap["proved"] for gap in gaps)
-    tail_hold = terminal_hold(measured_chains[-1], frequency, refresh_hz, first, last)
-    return {
+    tail_hold = terminal_hold(measured_chains[-1], frequency, refresh_hz, first, last,
+                              LONG_60FPS_INTERVAL if strict_60 else .25)
+    failure = early_failure(gaps, natural_holds) or tail_hold
+    strict_gate = None
+    if strict_60:
+        counts = Counter(gap["strict60Kind"] for gap in gaps if "strict60Kind" in gap)
+        trusted = physical_window and cut_evidence.complete and last - first - span <= .25
+        unresolved = sum(counts[kind] for kind in ("incomplete_scanout", "incomplete_trace", "unverified_cut"))
+        ordinary = next((gap for gap in gaps if gap.get("strict60Kind") == "ordinary"), None)
+        if tail_hold:
+            counts["ordinary"] += 1
+        if ordinary and trusted:
+            failure = {"atSec": ordinary["endSec"], "rule": "confirmed ordinary display interval of at least 30 ms"}
+        elif not trusted or (unresolved and not tail_hold):
+            failure = None
+        strict_gate = {"thresholdMs": LONG_60FPS_INTERVAL * 1000, "counts": dict(counts),
+                       "verdict": ("inconclusive" if not trusted else "fail" if counts["ordinary"] else
+                                   "inconclusive" if unresolved else "pass")}
+    result = {
         "measurement": "IDXGISwapChain frame-presentation statistics with QPC and Present ledger",
         "refreshHz": round(refresh_hz, 5),
         "refreshPeriodMs": summarize(periods),
@@ -612,11 +754,14 @@ def analyze_scanout(chains, frequency, first, last, hz, fps, trace=(), frames_pa
         "confirmedCadenceOverruns": sum(gap["proved"] and not gap["transition"] for gap in gaps),
         "confirmedSingleIdGapTiming": dict(single_id_gap_stages),
         "confirmedSingleIdGapRoleTransitions": dict(single_id_gap_roles),
-        "earlyFailure": early_failure(gaps, natural_holds) or tail_hold,
+        "earlyFailure": failure,
         "preflightCaptureFps": source_fps,
         "naturalSingleRefreshHoldsPer30Seconds": natural_holds,
         "gaps": gaps,
     }
+    if strict_gate is not None:
+        result["strict60Cadence"] = strict_gate
+    return result
 
 
 def repeated_by_role(identities):
@@ -634,11 +779,27 @@ def utc_seconds(text):
     return value.timestamp()
 
 
-def read_capture_log(path, begin, end):
+def display_mode_sample(line):
+    if "[display-refresh] monitor refresh=" in line:
+        return "refresh", (float(line.split("monitor refresh=", 1)[1].split()[0]), True)
+    if "[display-vrr]" in line or "[display-latency]" in line:
+        fields = dict(re.findall(r"\b(\w+)=([\w.]+)", line))
+        hz = float(fields.get("refreshHz", "0"))
+        if "[display-vrr]" in line:
+            fixed = (fields.get("driver") in ("nvidia", "amd") and fields.get("known") == "true"
+                     and fields.get("active") == fields.get("simulated") == "false"
+                     and fields.get("displayInVrrMode", "false") == "false")
+            return "driver", (hz, fixed)
+        return "latency", (hz, fields.get("vrrActive") == "false")
+    return None
+
+
+def read_capture_log(path, begin, end, expected_refresh=None):
     capture_selection = ""
     input_color = ""
     refresh, vrr, callbacks, metrics, failures = [], [], [], {}, []
     first_counts = last_counts = None
+    mode_at_begin, mode_changes = {}, set()
     counters = ("received", "processed", "dropped", "displaySubmits", "expiredGenerated",
                 "generated", "historyResets", "presentationSkippedGenerated", "slotWaits")
     connection_changes = 0
@@ -655,12 +816,19 @@ def read_capture_log(path, begin, end):
             if not line.startswith("20"):
                 continue
             device_error = any(marker in line.lower() for marker in ("device lost", "device removed", "device reset"))
-            if not device_error and not any(marker in line for marker in ("[capture-timing]", "[capture-ui]")):
+            mode = display_mode_sample(line) if expected_refresh is not None else None
+            if not mode and not device_error and not any(marker in line for marker in ("[capture-timing]", "[capture-ui]")):
                 continue
             try:
                 at = utc_seconds(line.split(" ", 1)[0])
             except ValueError:
                 continue
+            if mode:
+                kind, state = mode
+                if at <= begin and (kind not in mode_at_begin or at >= mode_at_begin[kind][0]):
+                    mode_at_begin[kind] = at, state
+                elif begin < at < end:
+                    mode_changes.add(state)
             if not begin <= at <= end:
                 continue
             if "[capture-timing]" in line:
@@ -685,8 +853,13 @@ def read_capture_log(path, begin, end):
                   if key in first_counts[1] and key in last_counts[1]
                   and last_counts[1][key] >= first_counts[1][key]}
         deltas["coveredSeconds"] = round(last_counts[0] - first_counts[0], 3)
+    state_at_begin = [state for _, state in mode_at_begin.values()]
+    verified_fixed_mode = ("driver" in mode_at_begin
+                           and all(fixed and abs(hz - expected_refresh) <= .5
+                                   for hz, fixed in (*state_at_begin, *mode_changes)))
     return {"selection": capture_selection, "inputColor": input_color or None,
             "refreshModeHz": refresh, "vrrLast": vrr[-1] if vrr else None,
+            "fixedModeVerifiedForWindow": verified_fixed_mode,
             "callbackFps": summarize(callbacks), "connectionChanges": connection_changes,
             "captureTiming": {name: summarize(values) for name, values in metrics.items()},
             "captureCounterDeltas": deltas,
@@ -722,6 +895,8 @@ def gpu_samples(path, begin, end, target, band):
 
 def trace_profile(batches, first, last):
     groups = {}
+    ready_by_role = Counter()
+    discarded_by_role = {}
     source_count = ready_count = drop_count = 0
     for event, entries in batches.items():
         for at, _, _, stage, elapsed in entries:
@@ -734,9 +909,17 @@ def trace_profile(batches, first, last):
                 groups.setdefault("Ready", []).append(elapsed)
             elif event == "Drop":
                 drop_count += 1
+            elif event == "FrameReady":
+                role, _ = stage
+                ready_by_role[role] += 1
+            elif event == "Discarded":
+                role, reason = stage
+                discarded_by_role.setdefault(role, Counter())[reason] += 1
             elif event == "Gpu" and elapsed >= 0:
                 groups.setdefault(stage or "Unknown GPU stage", []).append(elapsed)
     return {"sourceRows": source_count, "readyRows": ready_count, "dropRows": drop_count,
+            "frameReadyByRole": dict(ready_by_role),
+            "discardedByRole": {role: dict(reasons) for role, reasons in discarded_by_role.items()},
             "stageMs": {stage: summarize(values) for stage, values in groups.items()}}
 
 
@@ -744,13 +927,18 @@ def verdict(result, args):
     evidence, faults = [], []
     display, capture, gpu = result["dxgi"], result["capture"], result["gpu"]
     target_refresh = args.hz
+    strict_verdict = display.get("strict60Cadence", {}).get("verdict")
     if abs(display["refreshHz"] - target_refresh) > .5:
         evidence.append("DXGI refresh disagrees with the named physical test mode")
-    if not capture or not any(abs(value - target_refresh) <= .5 for value in capture["refreshModeHz"]):
-        evidence.append("the window's monitor refresh was not verified by the application")
-    if not capture or not capture["vrrLast"] or not all(
-            term in capture["vrrLast"] for term in ("active=false", "simulated=false")):
-        evidence.append("the application did not verify fixed physical refresh without simulation")
+    if strict_verdict is not None:
+        if not capture or not capture["fixedModeVerifiedForWindow"]:
+            evidence.append("the application did not verify fixed physical refresh throughout the window")
+    else:
+        if not capture or not any(abs(value - target_refresh) <= .5 for value in capture["refreshModeHz"]):
+            evidence.append("the window's monitor refresh was not verified by the application")
+        if not capture or not capture["vrrLast"] or not all(
+                term in capture["vrrLast"] for term in ("active=false", "simulated=false")):
+            evidence.append("the application did not verify fixed physical refresh without simulation")
     if not capture or not all(term in capture["selection"] for term in ("3840", "2160", "P010", "60.000")):
         evidence.append("the application did not verify 4K60 P010 capture")
     if not capture or not capture["callbackFps"] or capture["callbackFps"]["p05"] < 55:
@@ -773,22 +961,25 @@ def verdict(result, args):
         evidence.append("the observed GPU samples did not reach the specified load tier")
     if not any(role == "generated" and count for role, count in display["shownMatchedRoles"].items()):
         evidence.append("the measured window did not verify displayed VFG frames")
-    if display["earlyFailure"]:
-        faults.append(display["earlyFailure"]["rule"])
-    p99_verdict = display["p99VisibleCadence"]["verdict"]
-    if p99_verdict == "fail":
-        faults.append("worst 10-second p99 display FPS did not meet the fixed-refresh threshold")
-    elif p99_verdict == "insufficient_evidence":
-        evidence.append("a complete physical 10-second p99 display window was unavailable")
-    multi_hold_verdict = display["sameFrequencyMultiRefreshHoldGate"]["verdict"]
-    if multi_hold_verdict == "fail":
-        faults.append("same-refresh output had a confirmed steady hold lasting at least three refreshes")
-    elif multi_hold_verdict == "insufficient_evidence":
-        evidence.append("the physical same-refresh hold window was unavailable")
-    if display["steadyMissingLowerBound"]:
-        faults.append("display slot capacity or per-refresh observations confirmed missing Present IDs")
-    if display["observedFps"] is None or display["observedFps"] < .97 * min(args.output_fps, display["refreshHz"]):
-        faults.append("observed display FPS is below 97% of the test target")
+    if strict_verdict == "inconclusive":
+        evidence.append("strict 60 fps cadence has incomplete scanout or cut evidence")
+    else:
+        if display["earlyFailure"]:
+            faults.append(display["earlyFailure"]["rule"])
+        p99_verdict = display["p99VisibleCadence"]["verdict"]
+        if p99_verdict == "fail":
+            faults.append("worst 10-second p99 display FPS did not meet the fixed-refresh threshold")
+        elif p99_verdict == "insufficient_evidence":
+            evidence.append("a complete physical 10-second p99 display window was unavailable")
+        multi_hold_verdict = display["sameFrequencyMultiRefreshHoldGate"]["verdict"]
+        if multi_hold_verdict == "fail":
+            faults.append("same-refresh output had a confirmed steady hold lasting at least three refreshes")
+        elif multi_hold_verdict == "insufficient_evidence":
+            evidence.append("the physical same-refresh hold window was unavailable")
+        if display["steadyMissingLowerBound"]:
+            faults.append("display slot capacity or per-refresh observations confirmed missing Present IDs")
+        if display["observedFps"] is None or display["observedFps"] < .97 * min(args.output_fps, display["refreshHz"]):
+            faults.append("observed display FPS is below 97% of the test target")
     if display["repeatedShownTraceIdentities"]:
         faults.append("the same frame trace identity was observed more than once")
     if display["continuedLongGapsWithoutProof"] >= 3:
@@ -806,8 +997,10 @@ def analyze(args):
     begin, end = (utc_seconds(receipt[key]) for key in ("start_utc", "end_utc"))
     if begin >= end:
         raise ValueError("measurement start must precede end")
-    header, trace_start, presents, batches, arrivals = read_trace(args.trace)
-    wall_start = int(header["started_utc_ms"]) / 1000
+    strict_60 = (getattr(args, "strict_60_cadence", None) is not False
+                 and fixed_60_output(args.hz, args.output_fps))
+    cut_evidence = CutEvidence(frozenset(getattr(args, "verified_cut_pts_100ns", ()))) if strict_60 else None
+    header, trace_start, presents, batches, arrivals = read_trace(args.trace, cut_evidence)
     scanout = ScanoutLog()
     scanout.poll(args.scanout)
     if {"start_qpc", "end_qpc", "qpc_frequency"} <= receipt.keys():
@@ -815,16 +1008,27 @@ def analyze(args):
             raise ValueError("receipt and DXGI log disagree on the QPC frequency")
         first, last = (receipt[key] / scanout.frequency for key in ("start_qpc", "end_qpc"))
     else:
+        wall_start = int(header["started_utc_ms"]) / 1000
         first, last = trace_start + begin - wall_start, trace_start + end - wall_start
     if args.frames:
         args.frames.parent.mkdir(parents=True, exist_ok=True)
     capture_log = args.capture_log or Path(receipt.get("log") or args.run.with_name("veyra-qml.log"))
+    capture = read_capture_log(capture_log, begin, end, args.hz if strict_60 else None) if capture_log.exists() else None
+    trace_finalized = header.get("finalized") == "1"
+    trace_dropped = int(header.get("dropped", "0"))
+    if cut_evidence is not None:
+        if "finalized" not in header and header.get("termination") == "shutdown":
+            # Older observers wrote the closing host timestamp at clean shutdown.
+            trace_frequency = int(header["host_ticks_per_second"])
+            trace_finalized = trace_start <= first < last <= int(header["ended_host"]) / trace_frequency
+        cut_evidence.complete = bool(trace_finalized and not trace_dropped and not scanout.dropped_rows
+                                     and capture and capture["fixedModeVerifiedForWindow"])
     nvml = args.nvml or args.run.with_name("nvml.csv")
     result = {
         "requested": {"refreshHz": args.hz, "outputFps": args.output_fps,
                       "minutes": args.seconds / 60, "gpuPercent": args.gpu_target},
-        "traceFinalized": header.get("finalized") == "1",
-        "traceDropped": int(header.get("dropped", "0")),
+        "traceFinalized": trace_finalized,
+        "traceDropped": trace_dropped,
         "scanoutRowsDropped": scanout.dropped_rows,
         "testProcess": {name: receipt[name] for name in ("state", "exit_code", "forced_close", "watch_exit_code")
                         if name in receipt},
@@ -832,8 +1036,8 @@ def analyze(args):
         "trace": trace_profile(batches, first, last),
         "dxgi": analyze_scanout(scanout.chains, scanout.frequency, first, last, args.hz,
                                 args.output_fps, presents, args.frames, arrivals,
-                                source_fps=receipt.get("preflight_source_fps")),
-        "capture": read_capture_log(capture_log, begin, end) if capture_log.exists() else None,
+                                source_fps=receipt.get("preflight_source_fps"), cut_evidence=cut_evidence),
+        "capture": capture,
         "gpu": gpu_samples(nvml, begin, end, args.gpu_target, args.gpu_band)
         if args.gpu_target is not None and nvml.exists() else None,
     }
@@ -906,6 +1110,10 @@ def main():
             command.add_argument("--gpu-target", type=int, choices=(30, 50, 80))
             command.add_argument("--gpu-band", type=float, default=7)
             command.add_argument("--frames", type=Path, help="optional per-observed-frame CSV")
+            command.add_argument("--strict-60-cadence", action=argparse.BooleanOptionalAction, default=None,
+                                 help="require zero ordinary 30 ms intervals (default for fixed 60/120 Hz outputting 60 fps)")
+            command.add_argument("--verified-cut-pts-100ns", type=int, action="append", default=[],
+                                 help="repeat for each independently verified source PTS of the first original after a cut")
         else:
             command.add_argument("--source-fps", type=float, help="measured 4K60 capture preflight rate")
             command.add_argument("--begin-qpc", type=int, help="actual test start QPC ticks after preflight")
@@ -915,6 +1123,9 @@ def main():
     args = parser.parse_args()
     if not 0 < args.output_fps <= args.hz or args.seconds <= 0:
         parser.error("require 0 < output-fps <= physical refresh and a positive duration")
+    if args.mode == "analyze" and (args.strict_60_cadence or args.verified_cut_pts_100ns):
+        if not fixed_60_output(args.hz, args.output_fps) or args.strict_60_cadence is False:
+            parser.error("strict 60 fps cut evidence requires the fixed-refresh 60 fps output gate")
     if args.mode == "watch" and (not 1 <= args.poll <= 30 or args.warmup < 0 or args.wait_for_log < 0):
         parser.error("require poll 1..30 s and nonnegative warmup and wait-for-log")
     try:

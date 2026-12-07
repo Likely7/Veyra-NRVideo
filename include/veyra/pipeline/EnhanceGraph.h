@@ -1242,7 +1242,7 @@ private:
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass firstSrRestorePass_;
-    ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
+    ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
     ComputePass flowSubpixelPass_;
     // 3x3 median of layer 0's motion for the AMD NR Fast History.

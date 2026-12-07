@@ -9,6 +9,8 @@
 // views are created last. Per-frame execution uses the shared command slot
 // ring (NR evaluates on a fresh list - snippet constraint).
 #include "veyra/pipeline/EnhanceGraph.h"
+#include "veyra/diagnostics/DiagnosticTrace.h"
+#include "veyra/diagnostics/FrameTrace.h"
 #include "veyra/pipeline/Lanczos2Reduce.h"
 #include "veyra/engine/ProtectionCodec.h"
 #include "BorderGuard.h"
@@ -23,6 +25,7 @@
 #include "veyra/diagnostics/CpuStallTrace.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -3292,6 +3295,18 @@ bool EnhanceGraph::createComputePasses()
             !downsampleEncode2xPass_.create(context_.device(),cs,3*downsampleLayers,1,2))){
             downsampleEncode2xPass_={};
         }
+        const bool mayReduceThreeToTwo=std::any_of(nrInstances_.begin(),nrInstances_.end(),[](const auto& layer){
+            return 2u*layer->fullWidth()==3u*layer->width()&&2u*layer->fullHeight()==3u*layer->height();
+        });
+        constexpr auto shaderThreeToTwo="NrDownsampleEncode3To2.dxil";
+        std::error_code shaderError;
+        if(downsampleEncodePass_.pso&&mayReduceThreeToTwo&&
+           std::filesystem::is_regular_file(runtime::shaderDirectory()/shaderThreeToTwo,shaderError)){
+            if(downsampleEncode3To2Pass_.loadShader(shaderThreeToTwo,cs)&&
+               downsampleEncode3To2Pass_.create(context_.device(),cs,3*downsampleLayers,1,2))
+                veyra::log::info("graph","enabled exact 3:2 NR input reducer");
+            else downsampleEncode3To2Pass_={};
+        }
     }
     // The residual composite runs once per layer: layer 0 uses the fixed slots
     // (base, NR input, decoded output), later layers get a three-slot group each.
@@ -3489,18 +3504,14 @@ bool EnhanceGraph::createViews()
             stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsamplePass_, 2 * k);
             if (!layer->inputIsBorrowed()) {
                 makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(downsamplePass_, 2 * layers + 2 * k));
-                if (downsampleEncodePass_.pso && layer->proxy()) {
-                    stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsampleEncodePass_, k);
-                    makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-                            cpu(downsampleEncodePass_, layers + 2 * k));
-                    makeUav(context_.device(), layer->proxy(), DXGI_FORMAT_R8G8B8A8_UNORM,
-                            cpu(downsampleEncodePass_, layers + 2 * k + 1));
-                    if (downsampleEncode2xPass_.pso) {
-                        stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsampleEncode2xPass_, k);
+                if (layer->proxy()) {
+                    for(auto* pass:{&downsampleEncodePass_,&downsampleEncode2xPass_,&downsampleEncode3To2Pass_}) {
+                        if(!pass->pso)continue;
+                        stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, *pass, k);
                         makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-                                cpu(downsampleEncode2xPass_, layers + 2 * k));
+                                cpu(*pass, layers + 2 * k));
                         makeUav(context_.device(), layer->proxy(), DXGI_FORMAT_R8G8B8A8_UNORM,
-                                cpu(downsampleEncode2xPass_, layers + 2 * k + 1));
+                                cpu(*pass, layers + 2 * k + 1));
                     }
                 }
             }
@@ -4351,9 +4362,24 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(!uploadComplete)return false;
     // Presentation returns the shared output to COMMON before this parity
     // can be written again. Direct graph callers also need the GPU dependency.
+    const bool traceDependency=presentationFences_[parity]&&diagnostics::detailedTimingTraceActive();
+    const auto completedPresent=traceDependency?presentationFences_[parity]->GetCompletedValue():0;
+    const auto waitBegin=traceDependency?diagnostics::traceHostNow():0;
     const HRESULT presentWait=presentationFences_[parity]?
         ring_->queue()->Wait(presentationFences_[parity].Get(),presentationValues_[parity]):S_OK;
     cpuTrace.mark("presentFenceEnqueue");
+    if(traceDependency){
+        diagnostics::FrameTraceEvent event{};
+        event.kind=diagnostics::TraceKind::GpuDependency;
+        event.identity={epoch_,desc_.settingsRevision,sourceFrameId};
+        event.stage="GraphWaitPresent";
+        event.fence=presentationValues_[parity];
+        event.sourceA=completedPresent;
+        event.host100ns=waitBegin;
+        event.processHost=diagnostics::traceHostNow();
+        event.detail=unsigned(presentWait);
+        diagnostics::recordPrivateFrame(event);
+    }
     if(FAILED(presentWait)){veyra::log::error("graph",std::format("presentation handoff wait hr=0x{:X}",unsigned(presentWait)));return false;}
     hardwareInputFrames_[parity].reset();
     // Set when this frame's own upload buffer feeds the GPU copy (see
@@ -4381,7 +4407,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(faceTracker_)faceTracker_->collect(slot);
     if(smartSrAuto_)collectSmartSrProbe();
     cpuTrace.mark("collectProbe");
-    if(!captureWarmup)gpuTimer_.frame({epoch_,desc_.settingsRevision,realFrameIndex_+1},ring_->fence());
+    if(!captureWarmup){
+        gpuTimer_.frame({epoch_,desc_.settingsRevision,realFrameIndex_+1},ring_->fence());
+        ring_->traceNextSubmission(slot,{epoch_,desc_.settingsRevision,sourceFrameId},"GraphColor","real");
+    }
     gpuTimer_.mark(list,GpuStage::Color);
 
     // Both CPU source layouts feed the same bounded scene/cadence history.
@@ -5083,7 +5112,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             tracker_.flushBarriers(list);
             const bool exact2x = (sourceW == 2u * nrW && sourceH == 2u * nrH && downsampleEncode2xPass_.pso != nullptr);
-            recordLanczos2Reduce(list, exact2x ? downsampleEncode2xPass_ : downsampleEncodePass_,
+            const bool exact3To2=2u*sourceW==3u*nrW&&2u*sourceH==3u*nrH&&downsampleEncode3To2Pass_.pso;
+            const auto& reduction=exact2x?downsampleEncode2xPass_:
+                                  exact3To2?downsampleEncode3To2Pass_:downsampleEncodePass_;
+            recordLanczos2Reduce(list, reduction,
                                  sourceW, sourceH, nrW, nrH,
                                  desc_.hdrWorking(), k, layers + 2 * k);
             tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -7252,7 +7284,8 @@ void EnhanceGraph::shutdown()
     amdHdrEncodePass_ = {};amdHdrRestorePass_ = {};
     rgbPass_={};rgbTex_.Reset();
     for(unsigned i=0;i<2;++i){if(upRgb_[i]&&mappedRgb_[i])upRgb_[i]->Unmap(0,nullptr);mappedRgb_[i]=nullptr;upRgb_[i].Reset();}
-    downsamplePass_={};downsampleEncodePass_={};downsampleEncode2xPass_={};residualPass_={};stackProtectionPass_={};flowAdaptPass_={};
+    downsamplePass_={};downsampleEncodePass_={};downsampleEncode2xPass_={};downsampleEncode3To2Pass_={};
+    residualPass_={};stackProtectionPass_={};flowAdaptPass_={};
     for(auto& layer:nrInstances_)layer->close();
     nrPreparing_=false;
     nrInstances_.clear();

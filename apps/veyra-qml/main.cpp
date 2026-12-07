@@ -1370,11 +1370,25 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     }
 #endif
 
-    // Focus changes are diagnostic only: they never pause playback, change the
-    // selected effects, or reduce submission cadence. Keep the actual throughput
-    // and Windows process throttle state alongside field reports of background lag.
-    QObject::connect(window, &QWindow::activeChanged, &app, [window, &controller] {
+    // NVIDIA can start variable refresh shortly after the window regains focus.
+    // Give the driver time to settle before refreshing the monitor's cached state.
+    auto* confirmForegroundVrr = new QTimer(window);
+    confirmForegroundVrr->setSingleShot(true);
+    confirmForegroundVrr->setInterval(250);
+    QObject::connect(confirmForegroundVrr, &QTimer::timeout, window, [window, &controller] {
+        if (!window->isActive() || !g_video || !IsWindowVisible(g_video)) return;
+        const auto s = controller.snapshot();
+        if (!s.running || !s.presentationVrrSync) return;
+        auto& displays = controller.displayStates();
+        const auto display = displays.state(displays.monitorOf(g_video));
+        if (!display || !display->vrr.amd)
+            displays.request(g_video, "foreground-vrr-confirm", true);
+    });
+    QObject::connect(window, &QWindow::activeChanged, &app, [window, &controller, confirmForegroundVrr] {
         const auto s=controller.snapshot();
+        if (window->isActive() && s.running && s.presentationVrrSync) confirmForegroundVrr->start();
+        else confirmForegroundVrr->stop();
+        // Capture throughput and Windows process throttling at each focus transition.
         PROCESS_POWER_THROTTLING_STATE throttle{};
         throttle.Version=PROCESS_POWER_THROTTLING_CURRENT_VERSION;
         const bool known=GetProcessInformation(GetCurrentProcess(),ProcessPowerThrottling,&throttle,sizeof(throttle));

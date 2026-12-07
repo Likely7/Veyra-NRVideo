@@ -65,6 +65,10 @@ int main(){
         check(gfx::vrrLevel(state)==1,"non-VRR display remains unsupported");
         state.possible=true;
         check(gfx::vrrLevel(state)==3,"driver VRR possibility remains sufficient without generic caps");
+        state.possible=false;
+        state.inVrrMode=true;
+        check(gfx::vrrLevel(state)==3&&gfx::vrrPresentationAvailable(state),
+            "Monitor VRR mode without active flips keeps the unconfirmed status");
         state.enabled=true;
         check(gfx::vrrLevel(state)==4,"only real activity flags report VRR active");
         state={};

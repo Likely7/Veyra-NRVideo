@@ -736,6 +736,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         description="Veyra 60 Hz fixed-refresh frame pacing & true scanout acceptance gate."
     )
     p.add_argument("--exe", type=Path, help="Path to veyra_presentation_pacing_tests.exe")
+    p.add_argument("--native-vfg", action="store_true", help="Use the native CUDA VFG backend for the replay")
     p.add_argument(
         "--clip",
         type=Path,
@@ -846,6 +847,8 @@ def main(argv: list[str] | None = None) -> int:
             VEYRA_TEST_PACING_CONTENT=args.content,
             VEYRA_TEST_SCANOUT_LOG=str(scanout_csv),
         )
+        if args.native_vfg:
+            env["VEYRA_TEST_PACING_VFG_PERF_OPT"] = "0"
         if args.mode == "virtual-60hz":
             env["VEYRA_TEST_VIRTUAL_REFRESH_HZ"] = "60"
             env["VEYRA_TEST_VIRTUAL_REFRESH_PHASE_MS"] = f"{args.virtual_phase_ms:.3f}"

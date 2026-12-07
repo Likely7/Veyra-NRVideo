@@ -81,6 +81,8 @@ public:
     static constexpr int64_t kHardMiss100ns=2000;
     // Present() to flip-ready: prepared (pre-blitted) flip vs unprepared inline blit.
     static constexpr int64_t kPreparedFlip100ns=3500,kUnpreparedFlip100ns=10000;
+    // Allow the existing 4 ms physical monitor poll time to report a predicted miss.
+    static constexpr int64_t kScanoutReviewDelay100ns=50000;
     static constexpr int64_t kMultiRefreshHoldBand100ns=5000;
     static constexpr double kIntegerRatioTolerance=0.08,kMaxIntegerRatioTolerance=0.16;
     static constexpr double kNominalSlotJitter=0.26;
@@ -128,12 +130,25 @@ public:
 
     void reset(){
         lastTarget_=0;lastDeadline_=0;postSlipBand_=0;lastReleaseLead_=0;
+        predictedMissTarget_=0;
         anchoredCount_=0;postSlipGrace_=0;
         driftAnchorDeadline_=0;driftRefreshes_=0;lastStepInt_=0;fasterThanPanel_=false;
     }
     bool locked()const{return lastTarget_!=0;}
     bool anchored()const{return anchoredCount_>=kAnchorFrames;}
     unsigned anchoredCount()const{return anchoredCount_;}
+    bool awaitingScanoutConfirmation() const {return predictedMissTarget_!=0;}
+    int64_t scanoutReviewTime() const {return predictedMissTarget_ ? predictedMissTarget_+kScanoutReviewDelay100ns : 0;}
+
+    // The caller has matched the exact previous Present ID on this swapchain.
+    // Correct an estimated one-refresh miss only when its intended slot was actually used.
+    bool confirmPreviousVblank(int64_t shown,const Grid& grid){
+        if(!predictedMissTarget_||shown<=0||grid.period<=0)return false;
+        const bool usedIntendedSlot=std::abs(double(shown-predictedMissTarget_))<=grid.period/8.0;
+        predictedMissTarget_=0;
+        if(usedIntendedSlot)lastTarget_=shown;
+        return usedIntendedSlot;
+    }
 
     // Pure decision (no state mutation); call presented() after a frame is actually presented.
     // Optional `nextDeadline` (next frame in the same batch, e.g. real frame B after generated G):
@@ -293,6 +308,7 @@ public:
     void presented(const Decision& d,int64_t deadline,int64_t presentTime,const Grid& grid){
         const int64_t latchTicks=int64_t(std::llround(grid.latch));
         const bool late=presentTime>d.target-latchTicks;
+        predictedMissTarget_=0;
         // Measure long-horizon cadence drift over >=1 s of continuous near-integer steps so we
         // distinguish slower/equal-to-panel beat slips (59.94@60, 59.94@120, 119.88@120) from
         // faster-than-panel streams (60.06@60, 60.06@120, 120.12@120) without jitter false trips.
@@ -321,7 +337,9 @@ public:
         if(late&&grid.period>0){
             const double actualIndex=std::ceil((double(presentTime-grid.vblank)+grid.latch)/grid.period);
             const int64_t actualVblank=grid.vblank+int64_t(std::llround(actualIndex*grid.period));
-            lastTarget_=std::max(d.target+int64_t(std::llround(grid.period)),actualVblank);
+            const int64_t nextVblank=d.target+int64_t(std::llround(grid.period));
+            lastTarget_=std::max(nextVblank,actualVblank);
+            if(lastTarget_==nextVblank)predictedMissTarget_=d.target;
         }else{
             lastTarget_=d.target;
         }
@@ -352,6 +370,7 @@ public:
 private:
     int64_t lastTarget_=0,lastDeadline_=0,postSlipBand_=0,driftAnchorDeadline_=0,driftRefreshes_=0,lastStepInt_=0;
     int64_t lastReleaseLead_=0;
+    int64_t predictedMissTarget_=0;
     unsigned anchoredCount_=0,postSlipGrace_=0;
     bool fasterThanPanel_=false;
 };

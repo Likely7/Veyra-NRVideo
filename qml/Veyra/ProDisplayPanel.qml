@@ -932,7 +932,9 @@ ColumnLayout {
         VRow {
             visible: veyra.scanoutStatsActive
             label: qsTr("上屏丢帧 / 重复")
-            value: qsTr("丢帧 %1 · 重复 %2").arg(Math.round(veyra.scanoutDrops)).arg(Math.round(veyra.scanoutRepeats))
+            value: veyra.scanoutDrops >= 0 && veyra.scanoutRepeats >= 0
+                ? qsTr("丢帧 %1 · 重复 %2").arg(Math.round(veyra.scanoutDrops)).arg(Math.round(veyra.scanoutRepeats))
+                : qsTr("未测量")
         }
         VRow {
             label: qsTr("晚点 P95")

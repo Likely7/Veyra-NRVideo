@@ -19,6 +19,7 @@ struct ScanoutSampleInput {
 
 struct ScanoutTelemetry {
     bool supported = false;
+    bool fixedRefreshSlotCounters = false; // drops and repeats are defined only for fixed refresh
     bool composed = false;
     int compositionMode = -1;
     double fps = 0.0;
@@ -67,11 +68,14 @@ public:
     }
 
     void observe(const ScanoutSampleInput& s) {
-        if (s.syncQpc <= 0 || qpcFreq_ <= 0.0) return;
-        if (epochQpc_ == 0) epochQpc_ = s.syncQpc;
+        if (qpcFreq_ <= 0.0) return;
+        if (s.vrrActive ? (s.presentCount == 0 || s.observedQpc <= 0) : s.syncQpc <= 0) return;
+        if (epochQpc_ == 0) epochQpc_ = s.vrrActive ? s.observedQpc : s.syncQpc;
 
-        if (hasLast_ && s.presentCount == lastPresentCount_) {
-            if (s.syncRefreshCount > lastSyncRefreshForPrev_)
+        const bool modeChanged = s.vrrActive != lastVrr_;
+        const bool samePresent = hasLast_ && s.presentCount == lastPresentCount_;
+        if (samePresent && !modeChanged) {
+            if (!s.vrrActive && s.syncRefreshCount > lastSyncRefreshForPrev_)
                 lastSyncRefreshForPrev_ = s.syncRefreshCount;
             return;
         }
@@ -79,23 +83,22 @@ public:
         // In VRR the driver sync timestamp can predate the present being
         // reported. Use the first observation of the displayed ID for rate
         // and 200 ms windows. It does not give a per-frame scanout timestamp.
-        const bool observedVrr = s.vrrActive && s.observedQpc > 0;
         const bool exactSync = !s.vrrActive && s.syncRefreshCount == s.presentRefreshCount;
         const bool canBackdate = !s.vrrActive && s.periodQpc > 0.0 &&
             s.syncRefreshCount > s.presentRefreshCount &&
             (s.syncRefreshCount - s.presentRefreshCount) <= 16u;
-        const bool dated = exactSync || canBackdate || observedVrr;
-        const int64_t scanoutQpc = observedVrr ? s.observedQpc : exactSync
+        const bool dated = exactSync || canBackdate || s.vrrActive;
+        const int64_t scanoutQpc = s.vrrActive ? s.observedQpc : exactSync
             ? s.syncQpc
             : (canBackdate
                 ? s.syncQpc - int64_t(std::llround(double(s.syncRefreshCount - s.presentRefreshCount) * s.periodQpc))
                 : s.syncQpc);
         const int64_t scanout100ns = qpcTo100ns(scanoutQpc);
 
-        if (!hasLast_ || s.vrrActive != lastVrr_ ||
-            s.presentCount < lastPresentCount_ || s.presentRefreshCount < lastPresentRefresh_) {
+        if (!hasLast_ || modeChanged || s.presentCount < lastPresentCount_ ||
+            (!s.vrrActive && s.presentRefreshCount < lastPresentRefresh_)) {
             hasLast_ = true;
-            if(s.vrrActive != lastVrr_)pace_.reset();
+            if (modeChanged) pace_.reset();
             lastVrr_ = s.vrrActive;
             lastPresentCount_ = s.presentCount;
             lastPresentRefresh_ = s.presentRefreshCount;
@@ -103,7 +106,8 @@ public:
             lastScanout100ns_ = scanout100ns;
             rate_.reset(scanout100ns);
             pace_.breakContinuity();
-            if (dated) pace_.complete(scanout100ns);
+            if (dated && !samePresent) pace_.complete(scanout100ns);
+            if (s.vrrActive && !samePresent) ++displayedTotal_;
             return;
         }
 
@@ -111,6 +115,7 @@ public:
             rate_.reset(scanout100ns);
             pace_.reset();
             if (dated) pace_.complete(scanout100ns);
+            if (s.vrrActive) ++displayedTotal_;
             lastPresentCount_ = s.presentCount;
             lastPresentRefresh_ = s.presentRefreshCount;
             lastSyncRefreshForPrev_ = (std::max)(s.presentRefreshCount, s.syncRefreshCount);
@@ -119,12 +124,14 @@ public:
         }
 
         const uint32_t dp = s.presentCount - lastPresentCount_;
-        const uint32_t dr = s.presentRefreshCount - lastPresentRefresh_;
+        // In VRR several displayed IDs can share a refresh counter. A jump in
+        // PresentCount proves only the latest observed ID was displayed.
+        const uint32_t dr = s.vrrActive ? 0u : s.presentRefreshCount - lastPresentRefresh_;
         const uint32_t confirmedRepeats = lastSyncRefreshForPrev_ > lastPresentRefresh_
             ? (std::min)(dr, lastSyncRefreshForPrev_ - lastPresentRefresh_) : 0u;
         const uint32_t availableRefreshes = dr - confirmedRepeats;
-        const uint32_t provenDrops = dp > availableRefreshes ? (dp - availableRefreshes) : 0u;
-        const uint32_t displayedNow = dp - provenDrops;
+        const uint32_t provenDrops = !s.vrrActive && dp > availableRefreshes ? (dp - availableRefreshes) : 0u;
+        const uint32_t displayedNow = s.vrrActive ? 1u : dp - provenDrops;
         const uint32_t repeatsNow = dr > displayedNow ? (dr - displayedNow) : 0u;
 
         displayedTotal_ += displayedNow;
@@ -135,6 +142,7 @@ public:
         }
 
         if (displayedNow > 0) rate_.complete(scanout100ns, displayedNow);
+        if (s.vrrActive && dp > 1u) pace_.breakContinuity();
         if (dated && displayedNow == 1 && scanout100ns > lastScanout100ns_) {
             pace_.complete(scanout100ns);
         } else if (!dated || displayedNow > 1) {
@@ -170,6 +178,7 @@ public:
         }
         const int64_t now100ns = nowQpc > 0 ? qpcTo100ns(nowQpc) : lastScanout100ns_;
         t.supported = true;
+        t.fixedRefreshSlotCounters = !lastVrr_;
         t.fps = rate_.rate(now100ns);
         if (!lastVrr_) t.low1Fps = pace_.lowFpsAvg(now100ns);
         t.displayLow1Fps = pace_.lowFpsTimeWindowAvg(now100ns);

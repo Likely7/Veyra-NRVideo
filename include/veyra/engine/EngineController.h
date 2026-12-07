@@ -190,6 +190,7 @@ struct PlayerSnapshot {
     std::optional<double> submissionLow1Fps; // 1% low of the presents, as an overlay reports it
     bool scanoutStatsSupported=false;
     bool scanoutComposed=false;
+    bool scanoutSlotCountsKnown=false;
     std::optional<double> scanoutFps;
     std::optional<double> scanoutLow1Fps;        // raw single-frame DXGI 1% low (diagnostics / reports)
     std::optional<double> scanoutDisplayLow1Fps; // 4-frame DXGI micro-window 1% low (live UI / OSD)

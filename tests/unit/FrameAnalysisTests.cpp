@@ -489,5 +489,36 @@ int wmain(int argc, wchar_t** argv) {
                             "display-latency & display-lock log fallback populates scanout and lock counters");
         } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
     }
+    // VRR slot counts are unavailable in new exports. Older exports could contain
+    // false drop counts based on fixed-refresh counters.
+    for (const bool legacy : {false, true}) {
+        std::ostringstream tel;
+        tel << scanoutHeader.substr(0, scanoutHeader.size() - 1) << ",display_vrr\n";
+        for (int s = 1; s <= 20; ++s) {
+            tel << (H0 + int64_t(s) * 10000000) << "," << (U0 + s * 1000) << ",20,3,50,45,2,60.00,59.95,144.000,";
+            tel << "60.00,,"; // Observed IDs establish a rate, not a physical refresh-slot ledger.
+            if (legacy) tel << (s * 23) << "," << (s * 18);
+            else tel << ",";
+            tel << ",1,0,0," << (s * 60) << "," << (legacy ? "0" : "") << ",4\n";
+        }
+        const auto folder = root / (legacy ? "scanout-vrr-legacy" : "scanout-vrr");
+        writeScanoutPackage(folder, 20, tel.str(),
+                            "{\"displaySync\":2,\"variableRefresh\":true,\"fgBackendName\":\"vfg\",\"fgEnabled\":true,\"fgMultiplier\":2}");
+        const bool analyzed = analysis::analyze(folder, folder, options, error) == 0;
+        passed &= check(analyzed, "analyze VRR scanout package");
+        if (!analyzed) continue;
+        try {
+            const auto rep = json::parse(read(folder / "report.json"));
+            const auto& sc = rep["display"]["scanout"];
+            const auto& summary = rep["summary"];
+            std::set<std::string> ids;
+            for (const auto& f : rep["findings"].array()) ids.insert(f["id"].string());
+            passed &= check(sc["supported"].boolean() && sc["fpsMean"].number() == 60 &&
+                            sc["dropsSteady"].isNull() && sc["repeatsSteady"].isNull() &&
+                            summary["scanoutDrops"].isNull() && summary["scanoutVerdict"].string() == "inconclusive" &&
+                            ids.count("R21") == 0 && ids.count("G0") == 0,
+                            "VRR displays measured FPS and leaves refresh-slot counts inconclusive");
+        } catch (const std::exception& ex) { std::cout << ex.what() << "\n"; passed = false; }
+    }
     return passed ? 0 : 1;
 }

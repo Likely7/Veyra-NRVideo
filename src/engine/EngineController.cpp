@@ -1,4 +1,5 @@
 #include "veyra/engine/EngineController.h"
+#include "veyra/diagnostics/PresentCallTrace.h"
 #include "veyra/pipeline/HdrToneMap.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/BufferingGate.h"
@@ -915,6 +916,7 @@ PlayerSnapshot EngineController::snapshot()const{
         flow.presentLow1Fps.reset();
         copy.scanoutStatsSupported=false;
         copy.scanoutComposed=false;
+        copy.scanoutSlotCountsKnown=false;
         copy.scanoutFps.reset();
         copy.scanoutLow1Fps.reset();
         copy.scanoutDisplayLow1Fps.reset();
@@ -2043,6 +2045,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             ProviderSubmissionCounter xessSubmissions;
             double playbackSpeedLastPts=0;Clock::time_point playbackSpeedLastWall{};
             CaptureHalfRate captureSampler;
+            uint64_t halfRateRetainedExactReferenceSource=0,halfRateRetainedExactPicture=0;
             CapturePreviewClock capturePreviewClock;
             // Auto removal follows picture changes and keeps content timestamps.
             // Both half-rate variants sample before the graph and align to
@@ -2587,6 +2590,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             bool liveDisplayCapacityStalled=false;
             bool liveDisplayHistoryResetPending=false;
             constexpr auto liveDisplayCapacityTimeout=std::chrono::milliseconds(250);
+            // A missed capacity notification should cost a frame, not a queue drain.
+            static constexpr auto liveDisplayCapacityRetry=std::chrono::milliseconds(20);
             static const bool legacyVsyncQueue=GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_VSYNC_QUEUE",nullptr,0)>0;
             // XeSS live presentation (latency-min B1): the presenter records on the
             // graph's own queue, so a real frame can be tagged and presented right
@@ -2725,6 +2730,23 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             bool processingGraph=false;
             auto waitLive=[&](bool waitingForSource = false){
                 const auto due=liveScheduler?liveScheduler->wakeAt():0;
+                DeadlineWait::WakeTiming timing{};
+                auto* wake=physicalCapture&&diagnostics::detailedTimingTraceActive()?&timing:nullptr;
+                const auto recordWake=[&]{
+                    if(!wake)return;
+                    diagnostics::FrameTraceEvent event{};
+                    event.presentEndHost=host100ns();
+                    event.host100ns=timing.resumed?timing.resumed:event.presentEndHost;
+                    event.session=runSessionId;
+                    event.kind=diagnostics::TraceKind::Wake;
+                    event.stage=timing.reason;
+                    event.detail=waitingForSource;
+                    event.arrivalHost=timing.armBegin;
+                    event.processHost=timing.armEnd;
+                    event.deadlineHost=timing.planned;
+                    event.sourceAHost=due;
+                    diagnostics::recordPrivateFrame(event);
+                };
                 HANDLE arrivalEvent=nullptr;
                 // Only wait on source arrival events when actively waiting to read
                 // the source. CaptureCardSource and ScreenCaptureSource use manual-reset
@@ -2748,7 +2770,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // Subscribe to idle-source wake when read() is waiting and older work has drained.
                 if (waitingForSource && arrivalEvent && due<=0 && pendingCompletions.empty() &&
                     (!liveScheduler || liveScheduler->occupancy()==0)) {
-                    if(!stop_)deadlineWait.waitForIdleSource(arrivalEvent);
+                    if(!stop_){
+                        deadlineWait.waitForIdleSource(arrivalEvent,wake);
+                        recordWake();
+                    }
                     return;
                 }
                 const auto readyEvent=(isCapture||(fileReadyEvent&&fileGpuHeadroom))?gpuReadyEvent.handle:nullptr;
@@ -2758,13 +2783,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // an already-overdue frame waiting on GPU/DXGI capacity must sleep on its
                 // handles instead of returning immediately in a 100% CPU busy loop.
                 if(preciseDeadlines&&liveScheduler&&liveScheduler->preciseWake()&&due>waitNow){
-                    deadlineWait.until(due,arrivalEvent,readyEvent,[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;},capacityEvent);
-                }else deadlineWait.slice(due>waitNow?std::min(1.0,double(due-waitNow)/10000):1.0,arrivalEvent,readyEvent,capacityEvent);
+                    deadlineWait.until(due,arrivalEvent,readyEvent,[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;},capacityEvent,wake);
+                }else deadlineWait.slice(due>waitNow?std::min(1.0,double(due-waitNow)/10000):1.0,arrivalEvent,readyEvent,capacityEvent,wake);
                 // Critical: DXGI's frame-latency waitable object is a semaphore whose
                 // count is decremented whenever WaitForMultipleObjects/WaitForSingleObject
                 // succeeds on it. Tell PresentSink immediately so capacityAcquired_ stays
                 // in sync; otherwise presentationReady() stays false forever (VFG hang).
                 if(capacityEvent&&deadlineWait.thirdEventWoke())presenter->markPresentationReady();
+                recordWake();
             };
             // No full advanceLive here: it collects the graph's timing queries
             // and can apply presentation settings. Only older leased outputs
@@ -3967,7 +3993,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         return false;
                     };
                     const auto leaseWaitStart=Clock::now();
-                    std::optional<Clock::time_point> nextDisplayCapacityProbe;
+                    std::optional<Clock::time_point> displayCapacityWaitStart;
+                    Clock::time_point nextDisplayCapacityProbe{};
                     while((liveScheduler->occupancy()>=2||!graph->nextFrameSlotAvailable()||enhancementPending())&&!stop_&&(!paused_||seekPreviewPending)&&!liveScheduler->failed()){
                         networkTick();
                         advanceLive();if(seekSeconds_>=0)break;
@@ -3977,20 +4004,29 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             // Only the display queue is outstanding: wake on its latency object
                             // (acquiring it) instead of a 1 ms poll.
                             if(isCapture&&presentationPaced&&liveScheduler->occupancy()==0&&pendingCompletions.empty()&&graph->nextFrameSlotAvailable()){
-                                if(!presenter->waitPresentationReady(1)&&cardCapacityRecovery&&!paused_){
+                                if(presenter->waitPresentationReady(1)){
+                                    displayCapacityWaitStart.reset();
+                                }else if(cardCapacityRecovery&&!paused_){
                                     const auto now=Clock::now();
-                                    if(!nextDisplayCapacityProbe)
-                                        nextDisplayCapacityProbe=liveDisplayCapacityStalled?now:now+liveDisplayCapacityTimeout;
-                                    if(now>=*nextDisplayCapacityProbe){
-                                        if(!liveDisplayCapacityStalled){
+                                    if(!displayCapacityWaitStart){
+                                        displayCapacityWaitStart=now;
+                                        nextDisplayCapacityProbe=liveDisplayCapacityStalled?now:now+liveDisplayCapacityRetry;
+                                    }
+                                    const bool timedOut=now-*displayCapacityWaitStart>=liveDisplayCapacityTimeout;
+                                    if(now>=nextDisplayCapacityProbe||(!liveDisplayCapacityStalled&&timedOut)){
+                                        if(presenter->recoverPresentationCapacity()){
+                                            displayCapacityWaitStart.reset();
+                                        }else if(!liveDisplayCapacityStalled&&timedOut){
                                             liveDisplayCapacityStalled=true;
                                             log::warn("pacing","live DXGI capacity timed out before reading a frame");
                                         }
-                                        presenter->recoverPresentationCapacity();
-                                        nextDisplayCapacityProbe=Clock::now()+liveDisplayCapacityTimeout;
+                                        nextDisplayCapacityProbe=now+(liveDisplayCapacityStalled?liveDisplayCapacityTimeout:liveDisplayCapacityRetry);
                                     }
                                 }
-                            }else waitLive();
+                            }else{
+                                displayCapacityWaitStart.reset();
+                                waitLive();
+                            }
                             loopTrace.excludeIdle(Clock::now()-idleStart);
                         }
                         std::lock_guard lock(mutex_);if(desired_.revision!=options.settings.revision)break;
@@ -4517,10 +4553,28 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!picture&&pipeline::captureFramePicture(frame,enginePictures,gd.packedInput==6||gd.packedInput==7,replayPicture))
                         picture=&replayPicture.id;
                     const auto shifts=captureSampler.shifts();
+                    static const bool traceRepeatSkips=GetEnvironmentVariableW(L"VEYRA_TEST_HALF_RATE_REPEAT_TRACE",nullptr,0)>0;
+                    const bool verbose=veyra::log::verboseFrameLogs();
+                    const auto skippedRepeats=captureSampler.repeatsSkipped();
                     const bool keep=pkt.pts.isUnknown()||captureSampler.accept(pkt.pts.to100ns(),interval,false,picture,pkt.sequence);
-                    if(veyra::log::verboseFrameLogs())
-                        veyra::log::info("capture-rate-sample",std::format("mode={} source={} pts100ns={} keep={} pictureValid={} picture={}",
-                            halfRateMode,pkt.sequence,pkt.pts.isUnknown()?0:pkt.pts.to100ns(),keep,picture!=nullptr,picture?*picture:0));
+                    const bool skippedRepeat=captureSampler.repeatsSkipped()!=skippedRepeats;
+                    const bool callbackPicture=upload&&upload->pictureValid;
+                    const auto maxDelta=callbackPicture?upload->pictureMaxDelta:replayPicture.maxDelta;
+                    if(traceRepeatSkips&&keep){
+                        // For driver samples, a new picture becomes the reference.
+                        // A retained repeat must match every compared component.
+                        const bool exact=!pkt.pts.isUnknown()&&callbackPicture&&(!upload->pictureRepeat||maxDelta==0);
+                        halfRateRetainedExactReferenceSource=exact?pkt.sequence:0;
+                        halfRateRetainedExactPicture=exact?upload->pictureId:0;
+                    }
+                    if(verbose||(traceRepeatSkips&&skippedRepeat)){
+                        const auto exactRetainedSource=skippedRepeat&&callbackPicture&&upload->pictureRepeat&&
+                            maxDelta==0&&upload->pictureId==halfRateRetainedExactPicture?halfRateRetainedExactReferenceSource:0;
+                        veyra::log::info("capture-rate-sample",std::format("mode={} source={} pts100ns={} keep={} pictureValid={} picture={} repeatSkip={} compareOver={} compareMax8={} compareMaxDelta={} exactRetainedSource={}",
+                            halfRateMode,pkt.sequence,pkt.pts.isUnknown()?0:pkt.pts.to100ns(),keep,picture!=nullptr,picture?*picture:0,
+                            skippedRepeat,callbackPicture?upload->pictureOver:replayPicture.over,
+                            callbackPicture?upload->pictureMax8:replayPicture.max8,maxDelta,exactRetainedSource));
+                    }
                     if(!keep){
                         traceSourceSkip(pkt,"CaptureHalfRate",options.settings.revision);
                         std::lock_guard lock(mutex_);++snapshot_.captureRateSkipped;continue;
@@ -5762,6 +5816,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // when the fence completes (the loop waits on it), not when we look.
                         std::array<bool,pipeline::FrameBatch::Capacity> seenUnfinished{};
                         Clock::time_point readyStart=Clock::now();std::optional<Clock::time_point> deadlineStart,capacityStart,realCapacityStart;
+                        Clock::time_point nextRealCapacityProbe{};
                         double capacityWaitMs=0;
                         double readyMs=0,waitMs=0,presentMs=0,ageMs=0;uint64_t count=0,dropped=0;
                         diagnostics::GpuSample blit;
@@ -5996,13 +6051,29 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     }
                                     const double nominalSlotStep=sourceIntervalMs*10000.0/
                                         (double(batch.batch.count)*lockGrid.period);
+                                    const bool confirmPhysical60=!lockVirtual&&
+                                        std::abs(grid.nominalPeriod100ns-1e7/60.0)<=1e7/60.0*.02&&
+                                        std::abs(nominalSlotStep-1.0)<DisplayLockedPacing::kIntegerRatioTolerance;
+                                    if(confirmPhysical60&&displayLock.awaitingScanoutConfirmation()){
+                                        const auto shown=presenter->confirmedOrderedPresentVblank();
+                                        if(displayLock.confirmPreviousVblank(shown,lockGrid)&&privateTrace)
+                                            log::info("display-lock-confirmed",std::format("nextSource={} shownVblank={}",
+                                                item.identity.sourceFrameId,shown));
+                                    }
                                     // On one-output-per-refresh DirectML capture, use more
                                     // of the assigned slot for the flip, so the next original's
                                     // blit can enter the queue before a new pair's NR and VFG.
                                     const bool denseDmlCapture=isCapture&&ctx.adapter().isNvidia&&
                                         graph->hdrOutput()&&graph->amdVfgActive()&&batch.batch.count>=3&&
                                         std::abs(nominalSlotStep-1.0)<DisplayLockedPacing::kIntegerRatioTolerance;
-                                    graphReserve=denseDmlCapture?DisplayLockedPacing::kGraphOverlapReserve100ns:0;
+                                    // Let DXGI submit its flip work earlier in the same guarded
+                                    // refresh slot, before the next native VFG batch takes the GPU.
+                                    const bool nativeVfgHdr120=physicalCapture&&ctx.adapter().isNvidia&&vfgQuality==2&&
+                                        graph->nrEnabled()&&graph->hdrOutput()&&!graph->amdVfgActive()&&
+                                        batch.batch.count==2&&!lockVirtual&&
+                                        std::abs(grid.nominalPeriod100ns-1e7/120.0)<=1e7/120.0*.02&&
+                                        std::abs(nominalSlotStep-2.0)<DisplayLockedPacing::kIntegerRatioTolerance;
+                                    graphReserve=(denseDmlCapture||nativeVfgHdr120)?DisplayLockedPacing::kGraphOverlapReserve100ns:0;
                                     bool alreadyPrepared=(s.prepared==s.next+1);
                                     auto d=displayLock.decide(lockGrid,deadline,lockNow,generated,
                                         alreadyPrepared?DisplayLockedPacing::kPreparedFlip100ns:DisplayLockedPacing::kUnpreparedFlip100ns,
@@ -6026,7 +6097,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     }
                                     if(lockNow<d.release){
                                         if(!alreadyPrepared)prepareAhead(item,generated);
-                                        return {State::Pending,d.release,true};
+                                        const auto review=confirmPhysical60?displayLock.scanoutReviewTime():0;
+                                        const auto wake=review>lockNow?std::min(review,d.release):d.release;
+                                        return {State::Pending,wake,true};
                                     }
                                     lockDecision=d;
                                 }
@@ -6094,22 +6167,31 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 if(optionalNow<due){prepareAhead(item,generated);return {State::Pending,due};}
                             }
                             const bool liveRealCapacity=!generated&&cardCapacityRecovery&&presentationPaced&&!paused_&&!rereadCached;
-                            if(liveRealCapacity&&s.realCapacityStart&&Clock::now()-*s.realCapacityStart>=liveDisplayCapacityTimeout){
-                                const auto waited=elapsedMs(*s.realCapacityStart);
-                                liveDisplayCapacityStalled=true;
-                                liveDisplayHistoryResetPending=true;
-                                ++presentationGeneration;
-                                log::warn("pacing",std::format("live DXGI capacity timed out source={} revision={} waitedMs={:.1f}; discarding queued frames",
-                                    item.identity.sourceFrameId,item.identity.settingsRevision,waited));
-                                if(privateTrace)traceSubframe(diagnostics::TraceKind::Discarded,batch.batch,item,optionalNow,0,waited,"DisplayCapacityTimeout",false);
-                                return {State::DiscardQueued};
+                            const bool enforceDisplayCapacity=!legacyVsyncQueue||presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom;
+                            bool displayReady=false;
+                            if(liveRealCapacity&&s.realCapacityStart){
+                                const auto now=Clock::now();
+                                if(now-*s.realCapacityStart>=liveDisplayCapacityTimeout){
+                                    const auto waited=elapsedMs(*s.realCapacityStart);
+                                    liveDisplayCapacityStalled=true;
+                                    liveDisplayHistoryResetPending=true;
+                                    ++presentationGeneration;
+                                    log::warn("pacing",std::format("live DXGI capacity timed out source={} revision={} waitedMs={:.1f}; discarding queued frames",
+                                        item.identity.sourceFrameId,item.identity.settingsRevision,waited));
+                                    if(privateTrace)traceSubframe(diagnostics::TraceKind::Discarded,batch.batch,item,optionalNow,0,waited,"DisplayCapacityTimeout",false);
+                                    return {State::DiscardQueued};
+                                }
+                                if(now>=s.nextRealCapacityProbe){
+                                    displayReady=presenter->recoverPresentationCapacity();
+                                    s.nextRealCapacityProbe=now+liveDisplayCapacityRetry;
+                                }
                             }
                             // Explicit VSync: one present of display capacity per present, so a
                             // frame never waits in DXGI's queue (true when not paced). A generated
                             // frame waits for a bounded interval chosen at the first miss.
                             // A 60->30 / 2X pair can use spare refresh slots if one
                             // full refresh remains for its real frame.
-                            if((!legacyVsyncQueue||presentationEffective.enabled||presentationEffective.outputRate==OutputRateMode::Custom)&&!presenter->presentationReady()){
+                            if(!displayReady&&enforceDisplayCapacity&&!presenter->presentationReady()){
                                 if(generated&&!legacyVsyncQueue){
                                     if(!s.capacityStart){
                                         s.capacityStart=Clock::now();
@@ -6136,6 +6218,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                     }
                                 }else if(liveRealCapacity&&!s.realCapacityStart){
                                     s.realCapacityStart=Clock::now();
+                                    s.nextRealCapacityProbe=*s.realCapacityStart+liveDisplayCapacityRetry;
                                 }
                                 return {State::Pending,optionalNow+2000};
                             }
@@ -6151,13 +6234,20 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             const bool sampleSlot=traceLockSlot&&lockDecision.has_value();
                             const bool preblitReady=sampleSlot&&presenter->preparedBlitComplete();
                             const auto presentBeginHost=host100ns();
+                            diagnostics::PresentCallTrace callTrace(presentBeginHost,item.identity.sourceFrameId,batch.batch.batchId,generated);
                             const std::optional<int64_t> lockPacingOffset100ns=lockDecision
                                 ?std::optional<int64_t>(std::max<int64_t>(0,lockDecision->target-presentBeginHost)):std::nullopt;
                             const auto begin=Clock::now();const auto before=presenter->submittedCount();
                             presenter->reflexFrame(watch->reflexFrame);
                             presenter->observeHdrCoverage(hdrCoverageObserved_.load());
-                            if(!presenter->present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,previewView(),item.pts100ns,false,lockPacingOffset100ns))return {State::Failed};
+                            diagnostics::PresentCallTrace::mark("Engine.preparePresenter");
+                            const auto displayView=previewView();
+                            diagnostics::PresentCallTrace::mark("Engine.previewView mutex");
+                            const bool presentOk=presenter->present(ctx,ring,*graph,item.lease->slot,generated,item.lease->referencesValid,comparisonMode_,comparisonBase_,comparisonSplit_,item.identity,displayView,item.pts100ns,false,lockPacingOffset100ns);
                             const auto presentEndHost=host100ns();
+                            diagnostics::PresentCallTrace::mark("Engine.presenter return");
+                            callTrace.finish(presenter->lastPresentCallHost100ns(),presentEndHost,presentOk);
+                            if(!presentOk)return {State::Failed};
                             const double returnDeviation=deviationValid?nowMs()-itemPtsMs:0;
                             item.lease->consumerFence=presenter->consumerFenceValue(ring.lastSignaledValue());const bool didPresent=presenter->submittedCount()>before;s.blit=presenter->blitTiming(ctx.fence());
                             const auto elapsed=elapsedMs(begin);s.presentMs+=elapsed;flow->cpu(diagnostics::CpuStage::Present,elapsed,host100ns());
@@ -6641,6 +6731,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 ++frames;{std::lock_guard lock(mutex_);snapshot_.metrics=measured;snapshot_.nrPreparing=graph->nrPreparing();
                     snapshot_.scanoutStatsSupported=scanoutTelemetry.supported;
                     snapshot_.scanoutComposed=scanoutTelemetry.composed;
+                    snapshot_.scanoutSlotCountsKnown=scanoutTelemetry.fixedRefreshSlotCounters;
                     snapshot_.scanoutFps=scanoutFpsOpt;
                     snapshot_.scanoutLow1Fps=scanoutTelemetry.supported?scanoutTelemetry.low1Fps:std::nullopt;
                     snapshot_.scanoutDisplayLow1Fps=scanoutTelemetry.supported?scanoutTelemetry.displayLow1Fps:std::nullopt;
