@@ -185,8 +185,7 @@ bool usesVfgMedium(const EnhancementSettings& s, bool isImage) {
 }
 bool vfgRoutedToDml(const EnhancementSettings& s, uint32_t vendorId, const std::wstring& runtimeRoot) {
     if (s.frameGenerationBackend != FrameGenerationBackend::Vfg || s.multiplier <= 1) return false;
-    const bool wantDml = (vendorId == 0x1002u) || (vendorId == 0x10DEu && s.vfgPerfOptimized);
-    if (!wantDml) return false;
+    if (vendorId != 0x1002u) return false;
     if (s.vfgQuality == 1u) return pipeline::VfgAmdDmlBackend::mediumRuntimeAvailable(runtimeRoot);
     if (s.vfgQuality == 2u) return pipeline::VfgAmdDmlBackend::runtimeAvailable(runtimeRoot);
     return false;

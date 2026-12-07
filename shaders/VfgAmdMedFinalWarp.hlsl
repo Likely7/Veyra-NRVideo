@@ -22,12 +22,33 @@ cbuffer Params : register(b0)
 
 Texture2D<float4> prevTex     : register(t0);
 Texture2D<float4> currTex     : register(t1);
+#ifdef VEYRA_VFG_PACKED_FIELDS
+Texture2D<float4> stage2Out   : register(t2);
+Texture2D<float4> stage1Out   : register(t3);
+#else
 ByteAddressBuffer stage2Out   : register(t2); // [1, 12, padH/2, padW/2] FP16
 ByteAddressBuffer stage1Out   : register(t3); // [1, 12, padH/4, padW/4] FP16
+#endif
 ByteAddressBuffer cutFlags    : register(t4);
 RWTexture2D<float4> outTex    : register(u0);
 SamplerState linearClamp      : register(s0);
 
+#ifdef VEYRA_VFG_PACKED_FIELDS
+// Each image holds three vertically stacked sets of four contiguous channels.
+float samplePlane(Texture2D<float4> tex, uint planeIdx, uint bw, uint bh,
+                  uint x0, uint x1, uint y0, uint y1, float wx, float wy)
+{
+    uint band = (planeIdx / 4u) * bh;
+#ifdef VEYRA_VFG_SAMPLED_FIELDS
+    float2 uv = float2((float(x0) + wx + 0.5f) / bw, (float(y0) + wy + 0.5f + band) / (3u * bh));
+    return tex.SampleLevel(linearClamp, uv, 0)[planeIdx % 4u];
+#else
+    float4 top = lerp(tex.Load(int3(x0, band + y0, 0)), tex.Load(int3(x1, band + y0, 0)), wx);
+    float4 bottom = lerp(tex.Load(int3(x0, band + y1, 0)), tex.Load(int3(x1, band + y1, 0)), wx);
+    return lerp(top, bottom, wy)[planeIdx % 4u];
+#endif
+}
+#else
 float loadF16(ByteAddressBuffer buf, uint elemIdx)
 {
     uint word = buf.Load((elemIdx >> 1u) << 2u);
@@ -66,6 +87,7 @@ float samplePlane(ByteAddressBuffer buf, uint planeIdx, uint bw, uint bh,
     }
     return lerp(lerp(v00, v10, wx), lerp(v01, v11, wx), wy);
 }
+#endif
 
 float oobDist(float sx, float sy)
 {

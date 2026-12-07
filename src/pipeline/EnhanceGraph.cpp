@@ -1725,7 +1725,7 @@ bool EnhanceGraph::needsExternalFlow() const
     // Keep the zero-motion, VFG, and sole-consumer fast-border-guard paths free of an unused optical-flow session.
     const bool inGraphFgFlow=fgEnabled_&&desc_.fgUsesFlow()&&
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||engine::fsrFrameGeneration(desc_.frameGenerationBackend));
-    // DirectML VFG (NVIDIA vfgPerfOptimized & AMD VFG) handles border disocclusion and dark-rim
+    // AMD DirectML VFG handles border disocclusion and dark-rim
     // suppression natively inside VfgAmdFinalMerge/VfgAmdMedFinalWarp using the model's own 4-tap
     // dense flow, avoiding redundant external NVOF passes and blocky forward-splat tearing.
     const bool dmlVfgNativeBorder=fgEnabled_&&(amdVfgEnabled()||(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&vfgShouldUseDml()));
@@ -2360,13 +2360,9 @@ void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned gener
 
 bool EnhanceGraph::vfgShouldUseDml() const
 {
-    if(!fgEnabled_||desc_.noFeatures||desc_.stillImage)return false;
+    if(!fgEnabled_||desc_.noFeatures||desc_.stillImage||context_.adapter().vendorId!=0x1002u)return false;
     if(desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg)return true;
-    if(desc_.frameGenerationBackend!=engine::FrameGenerationBackend::Vfg)return false;
-    if(context_.adapter().vendorId==0x1002u)return desc_.vfgQuality==1u||desc_.vfgQuality==2u;
-    // NVIDIA: when Perf Optimized ("性能优化版") is ON, route High (2) and Medium (1) to DirectML + HLSL.
-    // Low (0) and Mixed (3/4/5) remain on native CUDA VfgBackend.
-    return context_.adapter().vendorId==0x10DEu&&desc_.vfgPerfOptimized&&(desc_.vfgQuality==2u||desc_.vfgQuality==1u);
+    return desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(desc_.vfgQuality==1u||desc_.vfgQuality==2u);
 }
 
 bool EnhanceGraph::initVfg()
@@ -2377,14 +2373,14 @@ bool EnhanceGraph::initVfg()
         const uint32_t dmlQuality=(desc_.vfgQuality==1u)?1u:2u;
         const uint32_t dmlFlowRes=(dmlQuality==1u)?desc_.vfgFlowResolution:desc_.vfgHighFlowResolution;
         amdVfgBackend_=std::make_unique<VfgAmdDmlBackend>();
-        if(amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,dmlFlowRes,dmlQuality)){
+        if(amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),
+                                      desc_.fgMultiplier,dmlFlowRes,dmlQuality,{fgInput(0),fgInput(1)})){
             fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
             failedBackend_=engine::FailedBackend::None;
             return true;
         }
         amdVfgBackend_.reset();
-        if(context_.adapter().vendorId!=0x10DEu)return false;
-        veyra::log::warn("vfg","VFG DirectML+HLSL optimized engine unavailable or failed on NVIDIA; falling back to native CUDA VFG");
+        return false;
     }
     if(context_.adapter().vendorId!=0x10DEu){
         veyra::log::error("vfg",std::format("refused native CUDA VFG on non-NVIDIA adapter vendor={}",context_.adapter().vendorIdHex));
@@ -2407,7 +2403,8 @@ bool EnhanceGraph::initAmdVfg()
         return false;
     }
     amdVfgBackend_=std::make_unique<VfgAmdDmlBackend>();
-    if(!amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),desc_.fgMultiplier,desc_.vfgHighFlowResolution))return false;
+    if(!amdVfgBackend_->initialize(context_,ring_->queue(),desc_.runtimeAbsPath,workW_,workH_,outputFormat(),
+                                   desc_.fgMultiplier,desc_.vfgHighFlowResolution,2u,{fgInput(0),fgInput(1)}))return false;
     fgCapsAvailable_=true;fgMultiFrameMax_=int(FrameBatch::Capacity)-1;
     failedBackend_=engine::FailedBackend::None;
     return true;
@@ -6121,6 +6118,11 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         gpuTimer_.mark(list,GpuStage::Flow,true);
     }
     auto* fgFrame=fgInput(parity);
+    const bool sharedVfgHistory=amdVfgBackend_&&amdVfgBackend_->usesGraphInputHistory();
+    auto transitionVfgHistory=[&](ID3D12GraphicsCommandList* command,D3D12_RESOURCE_STATES state){
+        tracker_.transition(command,fgInput(0),state);
+        tracker_.transition(command,fgInput(1),state);
+    };
     if(presentSinkFg()){
         // Both the graph and present providers consume current->previous pixels.
         auto* input=reset?nrZeroMotion_.Get():fgMotion;
@@ -6212,12 +6214,14 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if((runFg||amdVfgRecordOnly)&&amdVfgBackend_){
         // AMD-only DirectML + HLSL VFG on this same D3D12 queue: zero CPU wait.
         if(runFg){gpuTimer_.mark(list,GpuStage::FgBatch);gpuTimer_.mark(list,GpuStage::Fg1);}
-        tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
+        if(sharedVfgHistory)transitionVfgHistory(list,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        else tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
         using CaptureMode=VfgAmdDmlBackend::CaptureMode;
         const auto mode=resetFg?CaptureMode::ResetPair:
             amdVfgRecordOnly?CaptureMode::HistoryOnly:CaptureMode::ComparePair;
         if(!amdVfgBackend_->capture(list,fgFrame,parity,mode)){failedBackend_=engine::FailedBackend::Fg;return false;}
-        tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COMMON);
+        if(sharedVfgHistory)transitionVfgHistory(list,D3D12_RESOURCE_STATE_COMMON);
+        else tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COMMON);
         if(runFg&&!amdVfgBackend_->hasPair()){gpuTimer_.mark(list,GpuStage::Fg1,true);gpuTimer_.mark(list,GpuStage::FgBatch,true);fgClosesTiming=false;}
     }
     if(runFg&&amfFrc_){
@@ -6389,7 +6393,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     veyra::log::info("border-flow","border-guard flow finish after the DML VFG Run (VEYRA_TEST_BORDER_NVOF_IN_RUN=1 restores the pre-Run wait)");
             }
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            if(sharedVfgHistory)transitionVfgHistory(flist,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             if(!amdVfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),parity,false)){failedBackend_=engine::FailedBackend::Fg;return false;}
+            if(sharedVfgHistory)transitionVfgHistory(flist,D3D12_RESOURCE_STATE_COMMON);
             {
                 auto* cutResults=amdVfgBackend_->shotChangeResults();
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);
@@ -6760,7 +6766,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     if((s.fsrSrVersion!=desc_.fsrSrVersion&&(srUsesFsr||nextUsesFsr))||
        (desc_.enableNr&&s.nrRuntime!=desc_.nrRuntime)||
        (desc_.enableFg&&(std::max(2u,s.multiplier)!=desc_.fgMultiplier||s.frameGenerationBackend!=desc_.frameGenerationBackend||
-        (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate||s.vfgPerfOptimized!=desc_.vfgPerfOptimized||s.vfgFlowResolution!=desc_.vfgFlowResolution||s.vfgHighFlowResolution!=desc_.vfgHighFlowResolution))||
+        (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate||s.vfgFlowResolution!=desc_.vfgFlowResolution||s.vfgHighFlowResolution!=desc_.vfgHighFlowResolution))||
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg&&s.amdVfgFlowResolution!=desc_.vfgHighFlowResolution)))||
        (desc_.enableSr&&(engine::currentVideoSrQuality(s.videoSrQuality)!=desc_.videoSrQuality||
          ((desc_.videoSrQuality==0||(desc_.dualSr&&desc_.dualSrQuality==0))&&s.dlssSrModel!=desc_.dlssSrModel)))||

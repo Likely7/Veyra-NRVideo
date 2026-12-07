@@ -25,8 +25,7 @@ constexpr bool hardwareSupports(HardwareEffect effect, EffectGpu gpu) {
     case HardwareEffect::AmdNr: return gpu.vendor == 0x1002 && (gpu.rx9000 || gpu.rx7000);
     case HardwareEffect::Fsr4: return gpu.vendor == 0x1002 && gpu.rx9000 && (gpu.win11 || gpu.fsr4Win10Unlocked);
     case HardwareEffect::AmdFrc: return gpu.vendor == 0x1002;
-    // DirectML + HLSL VFG optimized engine: supported on AMD (mandatory/locked) and NVIDIA RTX 30/40/50 (toggleable).
-    case HardwareEffect::AmdVfg: return gpu.vendor == 0x1002 || (gpu.vendor == 0x10DE && (gpu.ada || gpu.blackwell || gpu.ampere));
+    case HardwareEffect::AmdVfg: return gpu.vendor == 0x1002;
     case HardwareEffect::CrossVendor: return gpu.vendor == 0x10DE || gpu.vendor == 0x1002 || gpu.vendor == 0x8086;
     }
     return false;

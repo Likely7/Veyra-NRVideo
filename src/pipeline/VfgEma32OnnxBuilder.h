@@ -47,7 +47,25 @@ bool buildFgxEma32FlowB1Onnx(const std::unordered_map<std::string, FgxTensor>& w
 
 // Hybrid backbone split into 9 pure-FP16 DirectML segments separated at the
 // 8 7x7 window cross-attentions (executed by Flash-LDS HLSL VfgAmdWindowCrossAttn).
+struct FgxWindowLayout {
+    bool imageOrder = false;
+    int64_t outputTokens = 0;
+    int64_t qkvTokens = 0;
+    std::vector<int64_t> qkvShape;
+};
+
+enum class FgxHighBlockMode { WindowOrder, ImageOrder, FusedDepthwise };
+
+struct FgxDepthwisePlan {
+    std::vector<uint8_t> prefixOnnx;
+    // Nine spatial taps and the bias, contiguous in the channel dimension.
+    std::vector<uint16_t> coefficients;
+};
+
 struct FgxHybridBackbonePlan {
+    FgxWindowLayout b4Layout, b5Layout;
+    std::array<FgxDepthwisePlan, 8> depthwise;
+    std::vector<uint8_t> singleFrameStem;
     std::array<std::vector<uint8_t>, 9> segOnnx;
     uint32_t b4NW = 0, b5NW = 0;
     std::array<std::vector<uint32_t>, 2> b4MaskBits; // [0]=shift0, [1]=shift3; nW * 49 * 2 uint32
@@ -59,6 +77,8 @@ struct FgxHybridBackbonePlan {
 bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor>& weights,
                                  uint32_t padH, uint32_t padW,
                                  FgxHybridBackbonePlan& outPlan,
-                                 std::string& error);
+                                 std::string& error, bool cacheFrameStem = false,
+                                 FgxHighBlockMode blockMode = FgxHighBlockMode::WindowOrder,
+                                 bool bindMotionToStage = false);
 
 } // namespace veyra::pipeline::amd_vfg_detail

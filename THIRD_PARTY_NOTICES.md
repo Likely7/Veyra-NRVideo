@@ -1507,3 +1507,11 @@ H.264/Opus frames via `RTCRtpScriptTransform` before decode.
 - The V1 native engine (libdatachannel) and its notices above are unchanged and
   remain selectable (and continue to power capture-side controller-only
   sessions); V2 adds no libdatachannel usage of its own.
+
+## DirectMLX
+
+The AMD VFG backend uses Microsoft's MIT-licensed DirectMLX header to compile fixed-shape DirectML graphs. Copyright Microsoft Corporation. The pinned revision, file hashes and license are included in [third_party/directmlx](third_party/directmlx/UPSTREAM.json) and its [LICENSE](third_party/directmlx/LICENSE).
+
+## dxil-spirv WMMA shader interface
+
+The RX 9070 XT matrix attention shader adapts the FP16 multiply-accumulate protocol from the dxil-spirv shader tests. Copyright (c) 2019–2022 Hans-Kristian Arntzen for Valve Corporation. [Upstream revision and changes](third_party/dxil-spirv/UPSTREAM.json) · [MIT license](third_party/dxil-spirv/LICENSE.MIT)

@@ -123,6 +123,7 @@ struct Replay {
     ComPtr<ID3D12QueryHeap> queries;
     ComPtr<ID3D12Resource> timestamps;
     std::vector<ComPtr<ID3D12Resource>> frames, generated;
+    std::array<ComPtr<ID3D12Resource>, 2> history;
     std::array<ComPtr<ID3D12Resource>, 2> streamFrames;
     std::ifstream stream;
     ComPtr<ID3D12Resource> streamStaging;
@@ -169,8 +170,17 @@ struct Replay {
     }
 
     void initializeBackend(const std::wstring& runtime, unsigned quality, unsigned flow, unsigned multiplier) {
-        require(backend.initialize(device, ring.queue(), runtime, kWidth, kHeight, kFormat, multiplier, flow, quality),
+        wchar_t flag[4]{};
+        if (GetEnvironmentVariableW(L"VEYRA_BENCH_AMD_GRAPH_SLOTS", flag, 4) == 1 && flag[0] == L'1') {
+            for (auto& texture : history) {
+                texture = pipeline::makeTexture(device.device(), kWidth, kHeight, kFormat, true);
+                require(texture != nullptr, "allocating graph history");
+            }
+        }
+        require(backend.initialize(device, ring.queue(), runtime, kWidth, kHeight, kFormat, multiplier, flow, quality,
+                                   {history[0].Get(), history[1].Get()}),
                 "initializing Veyra AMD VFG");
+        if (history[0]) std::cerr << "shared_graph_history=" << backend.usesGraphInputHistory() << '\n';
         for (unsigned i = 1; i < multiplier; ++i) {
             auto target = pipeline::makeTexture(device.device(), kWidth, kHeight, kFormat, true);
             require(target != nullptr, "allocating generated texture");
@@ -229,7 +239,7 @@ struct Replay {
         streamStaging = pipeline::makeUploadBuffer(device.device(), kFrameBytes);
         require(streamStaging != nullptr, "allocating streaming upload buffer");
         for (unsigned i = 0; i < streamFrames.size(); ++i) {
-            streamFrames[i] = pipeline::makeTexture(device.device(), kWidth, kHeight, kFormat, false);
+            streamFrames[i] = history[i] ? history[i] : pipeline::makeTexture(device.device(), kWidth, kHeight, kFormat, false);
             require(streamFrames[i] != nullptr, "allocating streaming source texture");
         }
     }
@@ -511,11 +521,31 @@ struct Replay {
         const unsigned parity = i % 2;
         if (!source) source = stream.is_open() ? uploadStreamFrame(i) : frames.at(i).Get();
         auto* list = next();
+        if (history[parity] && source != history[parity].Get()) {
+            // Reproduce the two destinations that EnhanceGraph writes before FG.
+            // Both A/B paths use the same producer step outside the timing span.
+            auto* destination = history[parity].Get();
+            transition(list, source, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            transition(list, destination, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
+            list->CopyResource(destination, source);
+            transition(list, source, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
+            transition(list, destination, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
+            submit();
+            wait();
+            list = next();
+            source = destination;
+        }
+        auto historyState = [&](D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
+            for (const auto& texture : history) transition(list, texture.Get(), from, to);
+        };
         list->EndQuery(queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0);
-        transition(list, source, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        const bool shared = backend.usesGraphInputHistory();
+        if (shared) historyState(D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        else transition(list, source, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
         require(backend.capture(list, source, parity, i ? VfgAmdDmlBackend::CaptureMode::ComparePair :
                                                        VfgAmdDmlBackend::CaptureMode::ResetPair), "capturing source");
-        transition(list, source, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
+        if (shared) historyState(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
+        else transition(list, source, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
         submit();
         if (!i) return 0;
         for (unsigned j = 1; j < multiplier; ++j) {
@@ -523,7 +553,9 @@ struct Replay {
             list = next();
             auto* target = generated[j - 1].Get();
             transition(list, target, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            if (shared) historyState(D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             require(backend.copyOutput(list, target, parity, false), "writing intermediate frame");
+            if (shared) historyState(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
             if (j + 1 == multiplier) {
                 list->EndQuery(queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 1);
                 list->ResolveQueryData(queries.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, timestamps.Get(), 0);

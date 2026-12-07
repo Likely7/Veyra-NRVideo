@@ -643,9 +643,8 @@ struct EnhancementSettings {
     // chosen one would miss its refresh or the budget (LivePresentationTiming.h).
     // A global control kept in shell preferences.
     bool vfgAutoRegulate=false;
-    // UI "性能优化版": runs VFG on the DirectML + HLSL engine with 3X-8X backbone
-    // caching and native unpatched flow resolution scaling. Default ON; toggleable
-    // on NVIDIA (OFF reverts to native CUDA VFG), locked ON on AMD GPUs.
+    // Retained for saved profiles. The active adapter selects DirectML on AMD
+    // and native CUDA on NVIDIA.
     bool vfgPerfOptimized=true;
     // UI "自适应倍率" (engine/AdaptiveFgMultiplier.h, from PushFPS): the multiplier is a
     // ceiling and each source pair uses the one whose output lands closest to the target.

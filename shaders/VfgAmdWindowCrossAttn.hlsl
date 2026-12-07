@@ -10,6 +10,11 @@ cbuffer Params : register(b0)
     uint C;
     uint numHeads;
     uint md;
+#ifdef VEYRA_VFG_IMAGE_ORDER
+    uint imageH;
+    uint imageW;
+    uint shift;
+#endif
 };
 
 ByteAddressBuffer qkvBuf  : register(t0); // [2, nW, 49, 3*C] FP16 (Q pre-scaled by 1/sqrt(32))
@@ -42,8 +47,26 @@ void main(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID)
     uint hOff  = h * 32u;
     uint mdOff = h * 8u;
 
+#ifdef VEYRA_VFG_IMAGE_ORDER
+    uint windowsX = (imageW + 6u) / 7u;
+    uint paddedW = windowsX * 7u;
+    uint paddedH = ((imageH + 6u) / 7u) * 7u;
+    uint x = ((w % windowsX) * 7u + tok % 7u + shift) % paddedW - (paddedW - imageW) / 2u;
+    uint y = ((w / windowsX) * 7u + tok / 7u + shift) % paddedH - (paddedH - imageH) / 2u;
+    bool validQuery = x < imageW && y < imageH;
+    uint imageTokens = imageW * imageH;
+    // Padded keys share the projected bias token. Only real queries produce outputs.
+    uint token = validQuery ? y * imageW + x : imageTokens;
+    uint frameStride = imageTokens + uint(paddedW != imageW || paddedH != imageH);
+#else
+    bool validQuery = true;
+#endif
     if (tok < 49u) {
+#ifdef VEYRA_VFG_IMAGE_ORDER
+        uint kvBase = (fOther * frameStride + token) * strideQkv;
+#else
         uint kvBase = ((fOther * nW + w) * 49u + tok) * strideQkv;
+#endif
         uint kByte  = (kvBase + C + hOff) * 2u;
         uint vByte  = (kvBase + 2u * C + hOff) * 2u;
         [unroll] for (uint d = 0u; d < 8u; ++d) {
@@ -55,10 +78,14 @@ void main(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID)
         sCor[tok][1] = loadF16x4(corBuf, corByte + 8u);
     }
     GroupMemoryBarrierWithGroupSync();
-    if (tok >= 49u) return;
+    if (tok >= 49u || !validQuery) return;
 
     float4 q4[8];
+#ifdef VEYRA_VFG_IMAGE_ORDER
+    uint qByte = ((f * frameStride + token) * strideQkv + hOff) * 2u;
+#else
     uint qByte = (((f * nW + w) * 49u + tok) * strideQkv + hOff) * 2u;
+#endif
     [unroll] for (uint d = 0u; d < 8u; ++d) q4[d] = loadF16x4(qkvBuf, qByte + d * 8u);
 
     uint2 maskBits = maskBuf.Load2((w * 49u + tok) * 8u);
@@ -100,7 +127,11 @@ void main(uint3 gid : SV_GroupID, uint3 tid : SV_GroupThreadID)
     }
 
     float invL = 1.0f / lRun;
+#ifdef VEYRA_VFG_IMAGE_ORDER
+    uint tokIdx = f * imageTokens + token;
+#else
     uint tokIdx = (f * nW + w) * 49u + tok;
+#endif
     uint appBaseByte = tokIdx * C * 2u;
     uint motBaseByte = tokIdx * md * 2u;
     uint corRowByte  = (w * 49u + tok) * md * 2u;

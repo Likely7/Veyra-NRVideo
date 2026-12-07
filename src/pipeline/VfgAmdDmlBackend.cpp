@@ -13,6 +13,7 @@
 #include "../gfx/FenceEventWait.h"
 #include "VfgEma32OnnxBuilder.h"
 #include "VfgMediumOnnxBuilder.h"
+#include "VfgAmdMediumDmlGraphs.h"
 
 #include <windows.h>
 #include <wrl/client.h>
@@ -43,7 +44,6 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr uint32_t kAmdVendorId = 0x1002u;
-constexpr uint32_t kNvidiaVendorId = 0x10DEu;
 constexpr uint64_t kShotChangeBytes = 256u;
 constexpr uint32_t kShotChangeConstants = 10u;
 
@@ -107,6 +107,18 @@ bool checkHr(HRESULT hr, const char* op) {
     if (SUCCEEDED(hr)) return true;
     log::error("amd-vfg", std::format("{} HRESULT=0x{:08X}", op, unsigned(hr)));
     return false;
+}
+
+bool supportsWave32Fp16(ID3D12Device* device) {
+    D3D12_FEATURE_DATA_SHADER_MODEL shader{D3D_SHADER_MODEL_6_6};
+    D3D12_FEATURE_DATA_D3D12_OPTIONS1 wave{};
+    D3D12_FEATURE_DATA_D3D12_OPTIONS4 fp16{};
+    return device && SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &shader, sizeof(shader))) &&
+        shader.HighestShaderModel >= D3D_SHADER_MODEL_6_6 &&
+        SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS1, &wave, sizeof(wave))) &&
+        wave.WaveOps && wave.WaveLaneCountMin <= 32 && wave.WaveLaneCountMax >= 32 &&
+        SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS4, &fp16, sizeof(fp16))) &&
+        fp16.Native16BitShaderOpsSupported;
 }
 
 void transitionBarrier(D3D12_RESOURCE_BARRIER& b, ID3D12Resource* r,
@@ -378,12 +390,81 @@ struct VfgAmdDmlBackend::Impl {
     OrtRunOptions* runOpts = nullptr;
     std::array<OrtSession*, 9> bbSegSess{};
     std::array<OrtIoBinding*, 9> bbSegBind{};
+    bool imageOrder = false;
+    bool fusedDepthwise = false;
+    std::array<OrtSession*, 8> prefixSessions{};
+    std::array<OrtIoBinding*, 8> prefixBindings{};
+    std::array<StaticGpuBuf, 8> depthwiseFilters;
+    struct DepthwiseScratch {
+        DmlTensorBuf expanded, activated, residual, motion;
+    };
+    std::array<DepthwiseScratch, 2> depthwiseScratch;
+    ComPtr<ID3D12RootSignature> depthwiseRootSig;
+    ComPtr<ID3D12PipelineState> depthwisePso;
+    OrtSession* stemSession = nullptr;
+    std::array<OrtIoBinding*,2> stemBindings{};
+    OrtIoBinding* reverseStemTail = nullptr;
+    DmlTensorBuf stemInput;
+    std::array<DmlTensorBuf,2> stemFeatures;
+    std::array<bool,2> stemValid{};
     OrtSession* fb0Session = nullptr;
     OrtSession* fb1Session = nullptr;
     OrtIoBinding* fb0Binding = nullptr;
     OrtIoBinding* fb1Binding = nullptr;
 
     // FGX_Medium (quality == 1) sessions & bindings
+    struct MatrixPass {
+        ComPtr<IDMLCompiledOperator> op;
+        ComPtr<IDMLBindingTable> table;
+        ComPtr<ID3D12DescriptorHeap> heap;
+        StaticGpuBuf weights, bias;
+        ComPtr<ID3D12Resource> scratch, persistent;
+        ComPtr<IDMLOperatorInitializer> initializer;
+    };
+    std::array<std::array<MatrixPass, 4>, 8> matrixPass;
+    std::array<std::array<MatrixPass, 2>, 2> endpointPasses;
+    bool nativeEndpointStem = false;
+    std::array<std::array<StaticGpuBuf, 2>, 8> scales;
+    std::array<DmlTensorBuf, 2> normalized;
+    ComPtr<IDMLCommandRecorder> matrixRecorder;
+    ComPtr<ID3D12RootSignature> normSig;
+    ComPtr<ID3D12PipelineState> normPso;
+    bool nativeMediumBlocks = false;
+    bool nativeMediumGraphs = false;
+    bool mediumMatrixAttention = false;
+    bool mediumMatrixMlp = false;
+    bool shuffleMlp = false;
+    std::array<ComPtr<ID3D12RootSignature>, 2> shuffleMlpSig;
+    std::array<ComPtr<ID3D12PipelineState>, 2> shuffleMlpPso;
+    ComPtr<ID3D12RootSignature> matrixProbeSig;
+    ComPtr<ID3D12PipelineState> matrixProbePso;
+    ComPtr<ID3D12Resource> matrixProbeReadback;
+    std::array<StaticGpuBuf, 8> mlpParameters;
+    std::array<ComPtr<ID3D12RootSignature>, 2> mlpRootSig;
+    std::array<ComPtr<ID3D12PipelineState>, 2> mlpPso;
+    bool fusedProjection = false;
+    std::array<StaticGpuBuf, 8> projectionParameters;
+    std::array<ComPtr<ID3D12RootSignature>, 2> projectionSig;
+    std::array<ComPtr<ID3D12PipelineState>, 2> projectionPso;
+    bool fusedResidualQkv = false;
+    bool stageEntryQkv = false;
+    bool medium2xPreset = false;
+    bool bindMotionToStage = false;
+    bool singleThreadOrtSessions = false;
+    std::array<StaticGpuBuf, 8> qkvParameters;
+    std::array<ComPtr<ID3D12RootSignature>, 2> residualQkvSig;
+    std::array<ComPtr<ID3D12PipelineState>, 2> residualQkvPso;
+    std::array<ComPtr<ID3D12RootSignature>, 2> entryQkvSig;
+    std::array<ComPtr<ID3D12PipelineState>, 2> entryQkvPso;
+    ComPtr<ID3D12Resource> warpInputFrames;
+    ComPtr<ID3D12RootSignature> warpInputPackSig, sampledMidWarpSig;
+    ComPtr<ID3D12PipelineState> warpInputPackPso, sampledMidWarpPso;
+    MatrixPass medStem, medCoarseHead, medFineHead;
+    static constexpr std::array<float, 5> headPhases{0.5f, 1.0f / 3.0f, 2.0f / 3.0f, 0.25f, 0.75f};
+    StaticGpuBuf residentPhases;
+    std::array<MatrixPass, headPhases.size()> coarsePhasePasses, finePhasePasses;
+    std::array<MatrixPass, 2> medTransitions;
+    std::vector<StaticGpuBuf> medGraphParameters;
     bool medHlslGelu = false;
     std::vector<OrtSession*> medSegSess;
     std::vector<OrtIoBinding*> medSegBind;
@@ -394,6 +475,7 @@ struct VfgAmdDmlBackend::Impl {
 
     // Input pair textures & GPU shot-change predication buffer
     std::array<ComPtr<ID3D12Resource>, 2> inputs;
+    bool graphInputHistory = false;
     std::array<ComPtr<ID3D12Resource>, 2> captureSources;
     std::array<D3D12_RESOURCE_STATES, 2> inputStates{D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON};
     ComPtr<ID3D12Resource> cutResults;
@@ -428,6 +510,14 @@ struct VfgAmdDmlBackend::Impl {
     // Precompiled DXIL HLSL compute pipelines
     ComPtr<ID3D12RootSignature> preRootSig, attnRootSig, medGeluRootSig, midWarpRootSig, mergeRootSig, cutRootSig;
     ComPtr<ID3D12PipelineState> prePso, attnPso, medGeluPso, midWarpPso, mergePso, cutPso;
+    ComPtr<ID3D12RootSignature> cachedPreRootSig;
+    ComPtr<ID3D12PipelineState> cachedPrePso;
+    bool packMediumFields = false;
+    bool sampleHighFields = false;
+    std::array<ComPtr<ID3D12Resource>, 2> packedFields;
+    ComPtr<ID3D12RootSignature> packRootSig;
+    ComPtr<ID3D12PipelineState> packPso;
+    static constexpr DXGI_FORMAT kFieldFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
 
     // Fixed static shader-visible descriptor heap (ZERO per-frame overwrites!)
     // Layout (6 descriptors per slot):
@@ -448,8 +538,10 @@ struct VfgAmdDmlBackend::Impl {
     static constexpr uint32_t kMedGeluA2Slot = 16u;
     static constexpr uint32_t kMergeSlotBase = 17u;
     static constexpr uint32_t kMaxMergeSlots = 64u;
-    static constexpr uint32_t kTotalDescSlots = kMergeSlotBase + kMaxMergeSlots;
+    static constexpr uint32_t kDepthwiseSlotBase = kMergeSlotBase + kMaxMergeSlots;
+    static constexpr uint32_t kPackSlot = kDepthwiseSlotBase; // Medium and High use distinct graphs.
 
+    static constexpr uint32_t kMediumNormSlotBase = kPackSlot + 1u;
     ComPtr<ID3D12DescriptorHeap> descHeap;
     DescriptorStager stager;
     uint32_t descStride = 0;
@@ -566,7 +658,13 @@ struct VfgAmdDmlBackend::Impl {
 
     void releaseResources() {
         if (rt.ort) {
+            for (auto& binding : prefixBindings) {
+                if (binding) rt.ort->ReleaseIoBinding(binding);
+                binding = nullptr;
+            }
             for (auto& b : bbSegBind) { if (b) { rt.ort->ReleaseIoBinding(b); b = nullptr; } }
+            for (auto& b : stemBindings) { if (b) { rt.ort->ReleaseIoBinding(b); b=nullptr; } }
+            if (reverseStemTail) { rt.ort->ReleaseIoBinding(reverseStemTail); reverseStemTail=nullptr; }
             for (auto& b : medSegBind) { if (b) { rt.ort->ReleaseIoBinding(b); b = nullptr; } }
             medSegBind.clear();
             if (fb0Binding) { rt.ort->ReleaseIoBinding(fb0Binding); fb0Binding = nullptr; }
@@ -577,9 +675,24 @@ struct VfgAmdDmlBackend::Impl {
         }
 
         freeTensor(tImgsPad);
+        freeTensor(stemInput);
+        for (auto& scratch : depthwiseScratch) {
+            freeTensor(scratch.expanded);
+            freeTensor(scratch.activated);
+            freeTensor(scratch.residual);
+            freeTensor(scratch.motion);
+        }
+        for (auto& filter : depthwiseFilters) filter.res.Reset();
+        for (auto& t : stemFeatures) freeTensor(t);
         freeTensor(tB4Mot); freeTensor(tB4App); freeTensor(tB5Mot); freeTensor(tB5App);
         freeTensor(tTimestep); freeTensor(tB0Out); freeTensor(tB1Extra);
         freeTensor(tFlow); freeTensor(tMask);
+        for (auto& tensor : normalized) freeTensor(tensor);
+        matrixPass = {};
+        scales = {};
+        matrixRecorder.Reset();
+        normSig.Reset();
+        normPso.Reset();
         freeTensor(tMedImg1x); freeTensor(tMedImg2x); freeTensor(tMedImg4x);
         freeTensor(tMedAttn1Ps); freeTensor(tMedAttn2Ps);
         freeTensor(tMedStage1); freeTensor(tMedMidWarp); freeTensor(tMedStage2);
@@ -602,7 +715,12 @@ struct VfgAmdDmlBackend::Impl {
         for (auto& s : b5CorBuf) s.res.Reset();
 
         if (rt.ort) {
+            for (auto& session : prefixSessions) {
+                if (session) rt.ort->ReleaseSession(session);
+                session = nullptr;
+            }
             for (auto& s : bbSegSess) { if (s) { rt.ort->ReleaseSession(s); s = nullptr; } }
+            if (stemSession) { rt.ort->ReleaseSession(stemSession); stemSession=nullptr; }
             for (auto& s : medSegSess) { if (s) { rt.ort->ReleaseSession(s); s = nullptr; } }
             medSegSess.clear();
             if (fb0Session) { rt.ort->ReleaseSession(fb0Session); fb0Session = nullptr; }
@@ -620,8 +738,12 @@ struct VfgAmdDmlBackend::Impl {
         mergeSlots.clear();
         descHeap.Reset();
         prePso.Reset(); preRootSig.Reset();
+        cachedPrePso.Reset(); cachedPreRootSig.Reset();
         attnPso.Reset(); attnRootSig.Reset();
         medGeluPso.Reset(); medGeluRootSig.Reset();
+        depthwisePso.Reset(); depthwiseRootSig.Reset();
+        packPso.Reset(); packRootSig.Reset();
+        for (auto& field : packedFields) field.Reset();
         midWarpPso.Reset(); midWarpRootSig.Reset();
         mergePso.Reset(); mergeRootSig.Reset();
         cutPso.Reset(); cutRootSig.Reset();
@@ -643,9 +765,9 @@ struct VfgAmdDmlBackend::Impl {
         return {descHeap->GetGPUDescriptorHandleForHeapStart().ptr + UINT64(slot * kDescsPerSlot + offset) * descStride};
     }
 
-    void stageTexSrv(ID3D12Resource* tex, uint32_t slot, uint32_t offset) {
+    void stageTexSrv(ID3D12Resource* tex, uint32_t slot, uint32_t offset, DXGI_FORMAT viewFormat = DXGI_FORMAT_UNKNOWN) {
         D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
-        srv.Format = format;
+        srv.Format = viewFormat == DXGI_FORMAT_UNKNOWN ? format : viewFormat;
         srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         srv.Texture2D.MipLevels = 1;
@@ -708,6 +830,11 @@ struct VfgAmdDmlBackend::Impl {
                 !checkOrt(rt.ort->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL), "SetSessionGraphOptimizationLevel")) {
                 cleanup(); return false;
             }
+            if (singleThreadOrtSessions &&
+                (!checkOrt(rt.ort->SetIntraOpNumThreads(opts, 1), "SetIntraOpNumThreads") ||
+                 !checkOrt(rt.ort->SetInterOpNumThreads(opts, 1), "SetInterOpNumThreads"))) {
+                cleanup(); return false;
+            }
             if (enableGraphCapture) {
                 if (OrtStatus* st = rt.ort->AddSessionConfigEntry(opts, "ep.dml.enable_graph_capture", "1"))
                     rt.ort->ReleaseStatus(st);
@@ -731,11 +858,12 @@ struct VfgAmdDmlBackend::Impl {
     }
 
     bool createPipelineFromDxil(const char* dxilName, uint32_t numConsts, uint32_t numSrvs, uint32_t numUavs,
-                                bool linearSampler, ComPtr<ID3D12RootSignature>& outSig, ComPtr<ID3D12PipelineState>& outPso) {
+                                bool linearSampler, ComPtr<ID3D12RootSignature>& outSig, ComPtr<ID3D12PipelineState>& outPso,
+                                bool matrixInstructions = false) {
         std::vector<uint8_t> cs;
         if (!loadShaderBytes(dxilName, cs)) return false;
 
-        D3D12_DESCRIPTOR_RANGE1 ranges[2]{};
+        D3D12_DESCRIPTOR_RANGE1 ranges[3]{};
         UINT numRanges = 0;
         if (numSrvs > 0u) {
             ranges[numRanges].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
@@ -754,6 +882,14 @@ struct VfgAmdDmlBackend::Impl {
             ++numRanges;
         }
 
+        if (matrixInstructions) {
+            auto& range = ranges[numRanges++];
+            range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+            range.NumDescriptors = 1;
+            range.RegisterSpace = 0x7fff0adeu;
+            range.OffsetInDescriptorsFromTableStart = numSrvs + numUavs;
+            range.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE;
+        }
         D3D12_ROOT_PARAMETER1 params[2]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].Constants = {0, 0, numConsts};
@@ -789,13 +925,16 @@ struct VfgAmdDmlBackend::Impl {
         return checkHr(device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&outPso)), dxilName);
     }
 
-    bool uploadStaticBuffer(const void* data, uint64_t byteSize, StaticGpuBuf& out) {
+    bool uploadStaticBuffer(const void* data, uint64_t byteSize, StaticGpuBuf& out,
+                            D3D12_RESOURCE_STATES finalState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) {
         out.alignedBytes = alignUp(std::max<uint64_t>(byteSize, 4u), 256u);
         D3D12_HEAP_PROPERTIES defHp{D3D12_HEAP_TYPE_DEFAULT};
         D3D12_RESOURCE_DESC rd{};
         rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
         rd.Width = out.alignedBytes; rd.Height = 1; rd.DepthOrArraySize = 1; rd.MipLevels = 1;
         rd.SampleDesc.Count = 1; rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        if (finalState == D3D12_RESOURCE_STATE_UNORDERED_ACCESS)
+            rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
         if (!checkHr(device->CreateCommittedResource(&defHp, D3D12_HEAP_FLAG_NONE, &rd,
                 D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&out.res)), "CreateCommittedResource(static)"))
             return false;
@@ -813,7 +952,7 @@ struct VfgAmdDmlBackend::Impl {
             return false;
         miniList->CopyBufferRegion(out.res.Get(), 0, staticUpload.Get(), 0, byteSize);
         D3D12_RESOURCE_BARRIER b{};
-        transitionBarrier(b, out.res.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        transitionBarrier(b, out.res.Get(), D3D12_RESOURCE_STATE_COPY_DEST, finalState);
         miniList->ResourceBarrier(1, &b);
         if (!submitMiniSlot(0) || !waitForGpuFence(miniFences[0], "Static upload")) return false;
         staticUpload.Reset();
@@ -862,6 +1001,31 @@ struct VfgAmdDmlBackend::Impl {
         return true;
     }
 
+    // The convolutional stem is independent for A and B. Retain the new
+    // endpoint until its parity slot is replaced by capture().
+    bool computeStem(unsigned slotIndex, unsigned batchIndex) {
+        if (stemValid[slotIndex]) return true;
+        if (nativeEndpointStem) {
+            if (!runMediumGraph(endpointPasses[slotIndex][batchIndex])) return false;
+            stemValid[slotIndex] = true;
+            return true;
+        }
+        uint32_t cmdSlot;
+        if (!acquireMiniSlot(cmdSlot)) return false;
+        D3D12_RESOURCE_BARRIER barriers[2]{};
+        transitionBarrier(barriers[0],tImgsPad.res.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_SOURCE);
+        transitionBarrier(barriers[1],stemInput.res.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS,D3D12_RESOURCE_STATE_COPY_DEST);
+        miniList->ResourceBarrier(2,barriers);
+        miniList->CopyBufferRegion(stemInput.res.Get(),0,tImgsPad.res.Get(),
+            uint64_t(batchIndex)*stemInput.tensorBytes,stemInput.tensorBytes);
+        for (auto& b : barriers) std::swap(b.Transition.StateBefore,b.Transition.StateAfter);
+        miniList->ResourceBarrier(2,barriers);
+        if (!submitMiniSlot(cmdSlot) ||
+            !checkOrt(rt.ort->RunWithBinding(stemSession,runOpts,stemBindings[slotIndex]),"RunWithBinding(stem)")) return false;
+        stemValid[slotIndex]=true;
+        return true;
+    }
+
     bool dispatchWindowCrossAttn(bool isStage5, uint32_t blockIdx) {
         uint32_t slot = 0;
         if (!acquireMiniSlot(slot)) return false;
@@ -883,8 +1047,10 @@ struct VfgAmdDmlBackend::Impl {
         miniList->SetDescriptorHeaps(1, heaps);
         miniList->SetComputeRootSignature(attnRootSig.Get());
         miniList->SetPipelineState(attnPso.Get());
-        const uint32_t consts[4] = {nW, C, numHeads, md};
-        miniList->SetComputeRoot32BitConstants(0, 4, consts, 0);
+        const uint32_t scale = isStage5 ? 16u : 8u;
+        const uint32_t consts[] = {nW, C, numHeads, md, geo.padH / scale, geo.padW / scale,
+                                   (blockIdx % 2u) * 3u};
+        miniList->SetComputeRoot32BitConstants(0, imageOrder ? 7u : 4u, consts, 0);
         miniList->SetComputeRootDescriptorTable(1, slotGpu(descSlot));
         miniList->Dispatch(numHeads, nW, 2u);
 
@@ -924,10 +1090,7 @@ struct VfgAmdDmlBackend::Impl {
         return submitMiniSlot(slot);
     }
 
-    bool dispatchMedWindowAttn(bool isA2, uint32_t blockIdx) {
-        uint32_t slot = 0;
-        if (!acquireMiniSlot(slot)) return false;
-
+    void recordMedWindowAttn(bool isA2, uint32_t blockIdx) {
         const DmlTensorBuf& qkvBuf  = isA2 ? tMedA2Qkv  : tMedA1Qkv;
         const DmlTensorBuf& attnBuf = isA2 ? tMedA2Attn : tMedA1Attn;
         const uint32_t H = isA2 ? (geo.padH / 16u) : (geo.padH / 8u);
@@ -956,13 +1119,734 @@ struct VfgAmdDmlBackend::Impl {
         transitionBarrier(postB[0], qkvBuf.res.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         postB[1].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; postB[1].UAV.pResource = attnBuf.res.Get();
         miniList->ResourceBarrier(2, postB);
+    }
+    // The legacy AMD shader-intrinsic space has no D3D12 feature-level bit.
+    // Verify one 16x16 product before using the matrix PSO. Nothing is read
+    // back while processing video. Keep probe resources alive on fence failure.
+    bool enableMatrixAttention() {
+        const bool medium = quality == 1;
+        const auto constants = medium ? 6u : 7u;
+        const char* shader = medium ? "VfgAmdMedMatrixAttention.dxil" : "VfgAmdHighMatrixAttention.dxil";
+        const bool cachedValues = medium && medium2xPreset &&
+            createPipelineFromDxil("VfgAmdMedLdsAttention.dxil", constants, 2, 1, false, matrixProbeSig, matrixProbePso, true);
+        if (!cachedValues && !createPipelineFromDxil(shader, constants, medium ? 2u : 3u, medium ? 1u : 2u, false, matrixProbeSig, matrixProbePso, true)) {
+            log::warn("amd-vfg", "Matrix attention shader unavailable; retrying standard pipeline");
+            return false;
+        }
+        if (cachedValues) log::info("amd-vfg", "Medium attention uses shared transposed V fragments");
+        for (unsigned block = 0; block < 8; ++block)
+            createRawBufUav(nullptr, 4, kAttn4SlotBase + block, medium ? 3u : 5u);
+        constexpr size_t bytes = 16 * 16 * sizeof(float);
+        D3D12_HEAP_PROPERTIES heap{};
+        heap.Type = D3D12_HEAP_TYPE_READBACK;
+        auto* output = medium ? tMedA1Attn.res.Get() : tB4AppWin.res.Get();
+        auto* query = medium ? tMedA1Qkv.res.Get() : tB4Qkv.res.Get();
+        auto desc = output->GetDesc();
+        desc.Width = bytes;
+        desc.Flags = D3D12_RESOURCE_FLAG_NONE;
+        if (!checkHr(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST,
+                                                     nullptr, IID_PPV_ARGS(&matrixProbeReadback)), "matrix probe buffer"))
+            return false;
+
+        uint32_t slot;
+        if (!acquireMiniSlot(slot)) return false;
+        D3D12_RESOURCE_BARRIER queryState{}, copyState{};
+        transitionBarrier(queryState, query, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                          D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        miniList->ResourceBarrier(1, &queryState);
+        ID3D12DescriptorHeap* heaps[] = {descHeap.Get()};
+        miniList->SetDescriptorHeaps(1, heaps);
+        miniList->SetComputeRootSignature(matrixProbeSig.Get());
+        miniList->SetPipelineState(matrixProbePso.Get());
+        const uint32_t probeShape[7]{};
+        miniList->SetComputeRoot32BitConstants(0, constants, probeShape, 0);
+        miniList->SetComputeRootDescriptorTable(1, slotGpu(kAttn4SlotBase));
+        miniList->Dispatch(1, 1, 1);
+        transitionBarrier(copyState, output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        miniList->ResourceBarrier(1, &copyState);
+        miniList->CopyBufferRegion(matrixProbeReadback.Get(), 0, output, 0, bytes);
+        std::swap(copyState.Transition.StateBefore, copyState.Transition.StateAfter);
+        std::swap(queryState.Transition.StateBefore, queryState.Transition.StateAfter);
+        D3D12_RESOURCE_BARRIER restore[] = {copyState, queryState};
+        miniList->ResourceBarrier(2, restore);
+        if (!submitMiniSlot(slot) || !waitForGpuFence(miniFences[slot], "verify matrix attention")) return false;
+
+        void* mapped = nullptr;
+        D3D12_RANGE read{0, bytes};
+        if (!checkHr(matrixProbeReadback->Map(0, &read, &mapped), "map matrix verification")) return false;
+        const auto* product = static_cast<const float*>(mapped);
+        bool valid = true;
+        for (unsigned i = 0; i < 256; ++i)
+            valid &= product[i] == float((i / 16 + 1) * (i + 1));
+        D3D12_RANGE written{};
+        matrixProbeReadback->Unmap(0, &written);
+        matrixProbeReadback.Reset();
+        if (valid) {
+            attnRootSig = std::move(matrixProbeSig);
+            attnPso = std::move(matrixProbePso);
+            mediumMatrixAttention = medium;
+            log::info("amd-vfg", "RDNA4 matrix attention enabled (256/256 FP32 probe results exact)");
+        } else {
+            matrixProbePso.Reset();
+            matrixProbeSig.Reset();
+            log::warn("amd-vfg", "Matrix product or fragment layout differed; retrying standard pipeline");
+        }
+        return valid;
+    }
+
+    bool dispatchMedWindowAttn(bool isA2, uint32_t blockIdx) {
+        uint32_t slot;
+        if (!acquireMiniSlot(slot)) return false;
+        recordMedWindowAttn(isA2, blockIdx);
         return submitMiniSlot(slot);
+    }
+
+    bool dispatchDepthwise(unsigned block) {
+        const unsigned stage = block / 4;
+        const uint32_t scale = stage == 0 ? 8u : 16u;
+        const uint32_t shape[] = {geo.padW / scale, geo.padH / scale, stage == 0 ? 1024u : 2048u};
+        const auto& scratch = depthwiseScratch[stage];
+        uint32_t slot = 0;
+        if (!acquireMiniSlot(slot)) return false;
+
+        D3D12_RESOURCE_BARRIER before{};
+        transitionBarrier(before, scratch.expanded.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                          D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        miniList->ResourceBarrier(1, &before);
+        ID3D12DescriptorHeap* heaps[] = {descHeap.Get()};
+        miniList->SetDescriptorHeaps(1, heaps);
+        miniList->SetComputeRootSignature(depthwiseRootSig.Get());
+        miniList->SetPipelineState(depthwisePso.Get());
+        miniList->SetComputeRoot32BitConstants(0, 3, shape, 0);
+        miniList->SetComputeRootDescriptorTable(1, slotGpu(kDepthwiseSlotBase + block));
+        miniList->Dispatch(shape[2] / 512u, (shape[0] + 1u) / 2u, 2u * shape[1]);
+        D3D12_RESOURCE_BARRIER after[2]{};
+        transitionBarrier(after[0], scratch.expanded.res.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        after[1].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        after[1].UAV.pResource = scratch.activated.res.Get();
+        miniList->ResourceBarrier(2, after);
+        return submitMiniSlot(slot);
+    }
+
+    bool matrixBuffer(uint64_t bytes, ComPtr<ID3D12Resource>& res) {
+        D3D12_HEAP_PROPERTIES hp{};
+        hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+        D3D12_RESOURCE_DESC rd{};
+        rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+        rd.Width = alignUp(bytes, 256);
+        rd.Height = 1;
+        rd.MipLevels = 1;
+        rd.DepthOrArraySize = 1;
+        rd.SampleDesc.Count = 1;
+        rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        return checkHr(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd,
+                                                       D3D12_RESOURCE_STATE_UNORDERED_ACCESS, nullptr,
+                                                       IID_PPV_ARGS(&res)),
+                       "native matrix buffer");
+    }
+    bool prepareBindingTable(MatrixPass& p) {
+        auto& initializer = p.initializer;
+        IDMLCompiledOperator* compiled[] = {p.op.Get()};
+        if (!checkHr(dmlDevice->CreateOperatorInitializer(1, compiled, IID_PPV_ARGS(&initializer)),
+                     "matrix initializer"))
+            return false;
+        const auto prep = initializer->GetBindingProperties(), exec = p.op->GetBindingProperties();
+        const auto count = std::max(1u, std::max(prep.RequiredDescriptorCount, exec.RequiredDescriptorCount));
+        D3D12_DESCRIPTOR_HEAP_DESC dh{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, count,
+                                      D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0};
+        if (!checkHr(device->CreateDescriptorHeap(&dh, IID_PPV_ARGS(&p.heap)), "native descriptors"))
+            return false;
+        DML_BINDING_TABLE_DESC table{initializer.Get(), p.heap->GetCPUDescriptorHandleForHeapStart(),
+                                     p.heap->GetGPUDescriptorHandleForHeapStart(), count};
+        if (!checkHr(dmlDevice->CreateBindingTable(&table, IID_PPV_ARGS(&p.table)), "matrix binding table"))
+            return false;
+        const auto temporary = std::max(prep.TemporaryResourceSize, exec.TemporaryResourceSize);
+        if ((temporary && !matrixBuffer(temporary, p.scratch)) ||
+            (exec.PersistentResourceSize && !matrixBuffer(exec.PersistentResourceSize, p.persistent)))
+            return false;
+        DML_BUFFER_BINDING sb{p.scratch.Get(), 0, temporary}, pb{p.persistent.Get(), 0, exec.PersistentResourceSize};
+        DML_BINDING_DESC scratch{DML_BINDING_TYPE_BUFFER, &sb}, persist{DML_BINDING_TYPE_BUFFER, &pb};
+        if (prep.TemporaryResourceSize)
+            p.table->BindTemporaryResource(&scratch);
+        if (exec.PersistentResourceSize)
+            p.table->BindOutputs(1, &persist);
+        uint32_t slot;
+        if (!acquireMiniSlot(slot))
+            return false;
+        ID3D12DescriptorHeap* heaps[] = {p.heap.Get()};
+        miniList->SetDescriptorHeaps(1, heaps);
+        matrixRecorder->RecordDispatch(miniList.Get(), initializer.Get(), p.table.Get());
+        if (!submitMiniSlot(slot) || !waitForGpuFence(miniFences[slot], "initialize native matrix"))
+            return false;
+        table.Dispatchable = p.op.Get();
+        if (!checkHr(p.table->Reset(&table), "reset matrix binding table"))
+            return false;
+        if (exec.TemporaryResourceSize)
+            p.table->BindTemporaryResource(&scratch);
+        if (exec.PersistentResourceSize)
+            p.table->BindPersistentResource(&persist);
+        initializer.Reset();
+        return true;
+    }
+
+    bool initMatrix(MatrixPass& p, unsigned m, unsigned k, unsigned n, const std::vector<uint16_t>& weights,
+                    const std::vector<uint16_t>* biases, DmlTensorBuf& input, DmlTensorBuf& output) {
+        if (weights.size() != size_t(k) * n || (biases && biases->size() != n))
+            return false;
+        // The model stores one row per output channel. Arrange constant weights
+        // once at initialization so every frame can use a contiguous K x N GEMM.
+        std::vector<uint16_t> packedWeights;
+        if (nativeMediumGraphs) {
+            packedWeights.resize(weights.size());
+            for (unsigned inChannel = 0; inChannel < k; ++inChannel) {
+                for (unsigned outChannel = 0; outChannel < n; ++outChannel) {
+                    packedWeights[size_t(inChannel) * n + outChannel] = weights[size_t(outChannel) * k + inChannel];
+                }
+            }
+        }
+        const auto& gpuWeights = nativeMediumGraphs ? packedWeights : weights;
+        uint32_t sizes[4][4] = {{1, 1, m, k}, {1, 1, nativeMediumGraphs ? k : n, nativeMediumGraphs ? n : k},
+                                {1, 1, m, n}, {1, 1, m, n}};
+        uint32_t strides[4] = {0, 0, 0, 1};
+        uint64_t bytes[] = {uint64_t(m) * k * 2, uint64_t(n) * k * 2, uint64_t(n) * 2, uint64_t(m) * n * 2};
+        DML_BUFFER_TENSOR_DESC buffers[4]{};
+        DML_TENSOR_DESC tensors[4]{};
+        for (unsigned i = 0; i < 4; ++i) {
+            buffers[i] = {DML_TENSOR_DATA_TYPE_FLOAT16,
+                          DML_TENSOR_FLAG_NONE,
+                          4,
+                          sizes[i],
+                          i == 2 ? strides : nullptr,
+                          bytes[i],
+                          0};
+            tensors[i] = {DML_TENSOR_TYPE_BUFFER, &buffers[i]};
+        }
+        DML_GEMM_OPERATOR_DESC mat{tensors,
+                                   tensors + 1,
+                                   biases ? tensors + 2 : nullptr,
+                                   tensors + 3,
+                                   DML_MATRIX_TRANSFORM_NONE,
+                                   nativeMediumGraphs ? DML_MATRIX_TRANSFORM_NONE : DML_MATRIX_TRANSFORM_TRANSPOSE,
+                                   1.0f,
+                                   biases ? 1.0f : 0.0f,
+                                   nullptr};
+        DML_OPERATOR_DESC desc{DML_OPERATOR_GEMM, &mat};
+        ComPtr<IDMLOperator> op;
+
+        if (!checkHr(dmlDevice->CreateOperator(&desc, IID_PPV_ARGS(&op)), "native Gemm") ||
+            !checkHr(dmlDevice->CompileOperator(op.Get(), DML_EXECUTION_FLAG_ALLOW_HALF_PRECISION_COMPUTATION,
+                                                IID_PPV_ARGS(&p.op)),
+                     "compile native Gemm"))
+            return false;
+        if (!uploadStaticBuffer(gpuWeights.data(), gpuWeights.size() * 2, p.weights, D3D12_RESOURCE_STATE_UNORDERED_ACCESS) ||
+            (biases && !uploadStaticBuffer(biases->data(), biases->size() * 2, p.bias, D3D12_RESOURCE_STATE_UNORDERED_ACCESS)) ||
+            !prepareBindingTable(p))
+            return false;
+        DML_BUFFER_BINDING resources[] = {{input.res.Get(), 0, bytes[0]},
+                                          {p.weights.res.Get(), 0, bytes[1]},
+                                          {p.bias.res.Get(), 0, bytes[2]},
+                                          {output.res.Get(), 0, bytes[3]}};
+        DML_BINDING_DESC bind[] = {
+            {DML_BINDING_TYPE_BUFFER, resources},
+            {DML_BINDING_TYPE_BUFFER, resources + 1},
+            {biases ? DML_BINDING_TYPE_BUFFER : DML_BINDING_TYPE_NONE, biases ? resources + 2 : nullptr},
+            {DML_BINDING_TYPE_BUFFER, resources + 3}};
+        p.table->BindInputs(3, bind);
+        p.table->BindOutputs(1, bind + 3);
+        return true;
+    }
+    void matrixBarrier(ID3D12Resource* r = nullptr) {
+        D3D12_RESOURCE_BARRIER b{};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        b.UAV.pResource = r;
+        miniList->ResourceBarrier(1, &b);
+    }
+    void recordMatrix(MatrixPass& p) {
+        ID3D12DescriptorHeap* heaps[] = {p.heap.Get()};
+        miniList->SetDescriptorHeaps(1, heaps);
+        matrixRecorder->RecordDispatch(miniList.Get(), p.op.Get(), p.table.Get());
+        matrixBarrier();
+    }
+    void recordNorm(unsigned block, unsigned phase) {
+        const unsigned stage = block / 4, c = stage ? 256 : 128, s = stage ? 16 : 8;
+        unsigned rows = (geo.padH / s) * (geo.padW / s);
+        auto& x = stage ? tMedA2X : tMedA1X;
+        D3D12_RESOURCE_BARRIER b{};
+        transitionBarrier(b, x[phase].res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                          D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        miniList->ResourceBarrier(1, &b);
+        ID3D12DescriptorHeap* heaps[] = {descHeap.Get()};
+        miniList->SetDescriptorHeaps(1, heaps);
+        miniList->SetComputeRootSignature(normSig.Get());
+        miniList->SetPipelineState(normPso.Get());
+        unsigned params[] = {c, rows};
+        miniList->SetComputeRoot32BitConstants(0, 2, params, 0);
+        miniList->SetComputeRootDescriptorTable(1, slotGpu(kMediumNormSlotBase + block * 2 + phase));
+        miniList->Dispatch((rows + 3) / 4, 1, 1);
+        std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
+        miniList->ResourceBarrier(1, &b);
+        matrixBarrier();
+    }
+    static constexpr unsigned kMatrixMlpSlotBase = kMediumNormSlotBase + 16;
+    static constexpr unsigned kProjectionSlotBase = kMatrixMlpSlotBase + 8;
+    static constexpr unsigned kWarpInputSlot = kProjectionSlotBase + 8;
+    static constexpr unsigned kSampledMidSlot = kWarpInputSlot + 1;
+    static constexpr unsigned kResidualQkvSlotBase = kSampledMidSlot + 1;
+    static constexpr unsigned kShuffleMlpSlotBase = kResidualQkvSlotBase + 6;
+    static constexpr unsigned kEntryQkvSlotBase = kShuffleMlpSlotBase + 2;
+
+    static unsigned qkvSlot(unsigned block) {
+        const unsigned stage = block / 4, inner = block % 4;
+        return inner ? kResidualQkvSlotBase + stage * 3 + inner - 1 : kEntryQkvSlotBase + stage;
+    }
+
+    // Store each 16x16 panel in lane order for one vector load per lane.
+    static void appendMatrixWeights(std::vector<uint16_t>& packed, const std::vector<uint16_t>& w,
+                                    unsigned outputs, unsigned inputs) {
+        for (unsigned out = 0; out < outputs; out += 16) {
+            for (unsigned in = 0; in < inputs; in += 16) {
+                for (unsigned lane = 0; lane < 32; ++lane) {
+                    auto first = w.begin() + (out + lane % 16) * inputs + in + (lane / 16) * 8;
+                    packed.insert(packed.end(), first, first + 8);
+                }
+            }
+        }
+    }
+
+    bool initializeMatrixMlp(const std::unordered_map<std::string, amd_vfg_detail::FgxTensor>& weights) {
+        const char* shaders[] = {"VfgAmdMedMatrixMlp128.dxil", "VfgAmdMedMatrixMlp256.dxil"};
+        const char* wideShaders[] = {"VfgAmdMedWideMlp128.dxil", "VfgAmdMedWideMlp256.dxil"};
+        const bool wide = medium2xPreset;
+        for (unsigned stage = 0; stage < 2; ++stage) {
+            if (wide && createPipelineFromDxil(wideShaders[stage], 1, 2, 1, false, mlpRootSig[stage], mlpPso[stage], true)) {
+                log::info("amd-vfg", std::format("Wide matrix MLP enabled for stage {}", stage + 1));
+                continue;
+            }
+            if (!createPipelineFromDxil(shaders[stage], 1, 2, 1, false, mlpRootSig[stage], mlpPso[stage], true)) {
+                log::warn("amd-vfg", "Matrix MLP shader unavailable; using DirectML GEMMs");
+                return true;
+            }
+        }
+        for (unsigned block = 0; block < 8; ++block) {
+            const unsigned stage = block / 4, channels = stage ? 256 : 128, slot = kMatrixMlpSlotBase + block;
+            const auto prefix = std::format("attn{}.{}.mlp.", stage + 1, block % 4);
+            std::vector<uint16_t> packed;
+            packed.reserve(8 * channels * channels + 5 * channels);
+            // initializeMediumBlocks already checked the immutable tensor shapes.
+            appendMatrixWeights(packed, weights.at(prefix + "fc1.weight").fp16, 4 * channels, channels);
+            appendMatrixWeights(packed, weights.at(prefix + "fc2.weight").fp16, channels, 4 * channels);
+            for (auto key : {"fc1.bias", "fc2.bias"}) {
+                const auto& bias = weights.at(prefix + key).fp16;
+                packed.insert(packed.end(), bias.begin(), bias.end());
+            }
+            auto& params = mlpParameters[block];
+            if (!uploadStaticBuffer(packed.data(), packed.size() * sizeof(uint16_t), params)) return false;
+            auto& norm = normalized[stage];
+            auto& x = stage ? tMedA2X[0] : tMedA1X[0];
+            stageRawBufSrv(norm.res.Get(), norm.alignedBytes, slot, 0);
+            stageRawBufSrv(params.res.Get(), params.alignedBytes, slot, 1);
+            createRawBufUav(x.res.Get(), x.alignedBytes, slot, 2);
+            createRawBufUav(nullptr, 4, slot, 3);
+        }
+        mediumMatrixMlp = true;
+        log::info("amd-vfg", "RDNA4 fused matrix MLP enabled for eight blocks");
+        return true;
+    }
+
+    void initializeShuffleMlp() {
+        const bool wide = medium2xPreset;
+        for (unsigned stage = 0; stage < 2; ++stage) {
+            const auto shader = std::format("VfgAmdMed{}ShuffleMlp{}.dxil", wide ? "Wide" : "", stage ? 256 : 128);
+            if (!createPipelineFromDxil(shader.c_str(), 2, 3, 2, false, shuffleMlpSig[stage], shuffleMlpPso[stage], true)) {
+                log::warn("amd-vfg", "Shuffle MLP shader unavailable; using DirectML transitions");
+                return;
+            }
+            const unsigned slot = kShuffleMlpSlotBase + stage;
+            auto& x = stage ? tMedA2X : tMedA1X;
+            auto& fields = stage ? tMedAttn2Ps : tMedAttn1Ps;
+            auto& weights = mlpParameters[stage * 4 + 3];
+            auto& norm = normalized[stage];
+            stageRawBufSrv(norm.res.Get(), norm.alignedBytes, slot, 0);
+            stageRawBufSrv(weights.res.Get(), weights.alignedBytes, slot, 1);
+            stageRawBufSrv(x[1].res.Get(), x[1].alignedBytes, slot, 2);
+            createRawBufUav(x[0].res.Get(), x[0].alignedBytes, slot, 3);
+            createRawBufUav(fields.res.Get(), fields.alignedBytes, slot, 4);
+            createRawBufUav(nullptr, 4, slot, 5);
+        }
+        shuffleMlp = true;
+        log::info("amd-vfg", "MLP writes both pixel-shuffled stage outputs");
+    }
+
+    void recordMatrixMlp(unsigned block) {
+        const unsigned stage = block / 4, div = stage ? 16 : 8;
+        const unsigned tokenWidth = geo.padW / div, rows = tokenWidth * (geo.padH / div);
+        const bool shuffle = shuffleMlp && block % 4 == 3;
+        D3D12_RESOURCE_BARRIER barriers[2]{};
+        transitionBarrier(barriers[0], normalized[stage].res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                          D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        if (shuffle) {
+            auto& x = stage ? tMedA2X : tMedA1X;
+            transitionBarrier(barriers[1], x[1].res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                              D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        }
+        const unsigned count = shuffle ? 2 : 1;
+        miniList->ResourceBarrier(count, barriers);
+        ID3D12DescriptorHeap* heaps[] = {descHeap.Get()};
+        miniList->SetDescriptorHeaps(1, heaps);
+        miniList->SetComputeRootSignature(shuffle ? shuffleMlpSig[stage].Get() : mlpRootSig[stage].Get());
+        miniList->SetPipelineState(shuffle ? shuffleMlpPso[stage].Get() : mlpPso[stage].Get());
+        const unsigned shape[] = {rows, tokenWidth};
+        miniList->SetComputeRoot32BitConstants(0, count, shape, 0);
+        miniList->SetComputeRootDescriptorTable(1, slotGpu(shuffle ? kShuffleMlpSlotBase + stage : kMatrixMlpSlotBase + block));
+        miniList->Dispatch((rows + 15) / 16, 1, 1);
+        for (unsigned i = 0; i < count; ++i) std::swap(barriers[i].Transition.StateBefore, barriers[i].Transition.StateAfter);
+        miniList->ResourceBarrier(count, barriers);
+        matrixBarrier();
+    }
+    bool initializeFusedProjection(const std::unordered_map<std::string, amd_vfg_detail::FgxTensor>& weights) {
+        const char* shaders[] = {"VfgAmdMedProjectionNorm128.dxil", "VfgAmdMedProjectionNorm256.dxil"};
+        for (unsigned stage = 0; stage < 2; ++stage) {
+            if (!createPipelineFromDxil(shaders[stage], 1, 3, 2, false, projectionSig[stage], projectionPso[stage], true)) {
+                log::warn("amd-vfg", "Fused projection shader unavailable; using DirectML projection");
+                return true;
+            }
+        }
+        for (unsigned block = 0; block < 8; ++block) {
+            const unsigned stage = block / 4, channels = stage ? 256 : 128, slot = kProjectionSlotBase + block;
+            const auto prefix = std::format("attn{}.{}.", stage + 1, block % 4);
+            const auto& filter = weights.at(prefix + "attn.proj.weight").fp16;
+            const auto& bias = weights.at(prefix + "attn.proj.bias").fp16;
+            const auto& gain = weights.at(prefix + "norm2.weight").fp16;
+            if (filter.size() != size_t(channels) * channels || bias.size() != channels || gain.size() != channels)
+                return false;
+            std::vector<uint16_t> packed;
+            packed.reserve(filter.size() + bias.size() + gain.size());
+            appendMatrixWeights(packed, filter, channels, channels);
+            packed.insert(packed.end(), bias.begin(), bias.end());
+            packed.insert(packed.end(), gain.begin(), gain.end());
+            auto& params = projectionParameters[block];
+            if (!uploadStaticBuffer(packed.data(), packed.size() * sizeof(uint16_t), params)) return false;
+            auto& attn = stage ? tMedA2Attn : tMedA1Attn;
+            auto& x = stage ? tMedA2X : tMedA1X;
+            auto& norm = normalized[stage];
+            stageRawBufSrv(attn.res.Get(), attn.alignedBytes, slot, 0);
+            stageRawBufSrv(params.res.Get(), params.alignedBytes, slot, 1);
+            stageRawBufSrv(x[0].res.Get(), x[0].alignedBytes, slot, 2);
+            createRawBufUav(x[1].res.Get(), x[1].alignedBytes, slot, 3);
+            createRawBufUav(norm.res.Get(), norm.alignedBytes, slot, 4);
+            createRawBufUav(nullptr, 4, slot, 5);
+        }
+        fusedProjection = true;
+        log::info("amd-vfg", "RDNA4 fused attention projection, residual and RMSNorm enabled for eight blocks");
+        return true;
+    }
+
+    void recordFusedProjection(unsigned block) {
+        const unsigned stage = block / 4, divisor = stage ? 16 : 8;
+        const unsigned rows = (geo.padW / divisor) * (geo.padH / divisor);
+        auto& attention = stage ? tMedA2Attn : tMedA1Attn;
+        auto& residual = stage ? tMedA2X[0] : tMedA1X[0];
+        D3D12_RESOURCE_BARRIER barriers[2]{};
+        transitionBarrier(barriers[0], attention.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        transitionBarrier(barriers[1], residual.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        miniList->ResourceBarrier(2, barriers);
+        ID3D12DescriptorHeap* heaps[] = {descHeap.Get()};
+        miniList->SetDescriptorHeaps(1, heaps);
+        miniList->SetComputeRootSignature(projectionSig[stage].Get());
+        miniList->SetPipelineState(projectionPso[stage].Get());
+        miniList->SetComputeRoot32BitConstant(0, rows, 0);
+        miniList->SetComputeRootDescriptorTable(1, slotGpu(kProjectionSlotBase + block));
+        miniList->Dispatch((rows + 15) / 16, 1, 1);
+        for (auto& barrier : barriers) std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+        miniList->ResourceBarrier(2, barriers);
+        matrixBarrier();
+    }
+    bool initializeResidualQkv(const std::unordered_map<std::string, amd_vfg_detail::FgxTensor>& weights) {
+        for (unsigned stage = 0; stage < 2; ++stage) {
+            const unsigned channels = stage ? 256 : 128;
+            const auto shader = std::format("VfgAmdMedResidualQkv{}.dxil", channels);
+            if (!createPipelineFromDxil(shader.c_str(), 1, 2, 2, false, residualQkvSig[stage], residualQkvPso[stage], true)) {
+                log::warn("amd-vfg", "Fused residual QKV unavailable; keeping DirectML QKV");
+                return !stageEntryQkv;
+            }
+            if (stageEntryQkv) {
+                const auto entryShader = std::format("VfgAmdMedEntryQkv{}.dxil", channels);
+                if (!createPipelineFromDxil(entryShader.c_str(), 1, 2, 1, false, entryQkvSig[stage], entryQkvPso[stage], true))
+                    return false;
+            }
+            auto& x = stage ? tMedA2X : tMedA1X;
+            auto& projection = stage ? tMedA2Qkv : tMedA1Qkv;
+            for (unsigned inner = stageEntryQkv ? 0u : 1u; inner < 4; ++inner) {
+                const unsigned block = stage * 4 + inner, slot = qkvSlot(block);
+                const auto prefix = std::format("attn{}.{}.", stage + 1, inner);
+                const auto& filter = weights.at(prefix + "attn.qkv.weight").fp16;
+                const auto& gain = weights.at(prefix + "norm1.weight").fp16;
+                if (filter.size() != size_t(3) * channels * channels || gain.size() != channels) return false;
+                std::vector<uint16_t> packed;
+                packed.reserve(filter.size() + gain.size());
+                appendMatrixWeights(packed, filter, 3 * channels, channels);
+                packed.insert(packed.end(), gain.begin(), gain.end());
+                auto& params = qkvParameters[block];
+                if (!uploadStaticBuffer(packed.data(), packed.size() * sizeof(uint16_t), params)) return false;
+                const auto& input = x[inner ? 1 : 0];
+                stageRawBufSrv(input.res.Get(), input.alignedBytes, slot, 0);
+                stageRawBufSrv(params.res.Get(), params.alignedBytes, slot, 1);
+                if (inner) createRawBufUav(x[0].res.Get(), x[0].alignedBytes, slot, 2);
+                const unsigned outputSlot = inner ? 3u : 2u;
+                createRawBufUav(projection.res.Get(), projection.alignedBytes, slot, outputSlot);
+                createRawBufUav(nullptr, 4, slot, outputSlot + 1);
+            }
+        }
+        fusedResidualQkv = true;
+        log::info("amd-vfg", "Fused residual, RMSNorm and QKV enabled for six medium blocks");
+        if (stageEntryQkv) log::info("amd-vfg", "WMMA stage-entry RMSNorm and QKV enabled for both medium stages");
+        return true;
+    }
+
+    void recordQkv(unsigned block) {
+        const unsigned stage = block / 4, divisor = stage ? 16 : 8;
+        const unsigned rows = (geo.padW / divisor) * (geo.padH / divisor);
+        const bool entry = block % 4 == 0;
+        auto& input = (stage ? tMedA2X : tMedA1X)[entry ? 0 : 1];
+        D3D12_RESOURCE_BARRIER barrier{};
+        transitionBarrier(barrier, input.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        miniList->ResourceBarrier(1, &barrier);
+        ID3D12DescriptorHeap* heaps[] = {descHeap.Get()};
+        miniList->SetDescriptorHeaps(1, heaps);
+        miniList->SetComputeRootSignature((entry ? entryQkvSig : residualQkvSig)[stage].Get());
+        miniList->SetPipelineState((entry ? entryQkvPso : residualQkvPso)[stage].Get());
+        miniList->SetComputeRoot32BitConstant(0, rows, 0);
+        miniList->SetComputeRootDescriptorTable(1, slotGpu(qkvSlot(block)));
+        miniList->Dispatch((rows + 15) / 16, 1, 1);
+        std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
+        miniList->ResourceBarrier(1, &barrier);
+        matrixBarrier();
+    }
+
+    void recordNativeBlock(unsigned block) {
+        auto& passes = matrixPass[block];
+        // Attention projection, first residual/RMSNorm, MLP expansion, exact GELU,
+        // MLP contraction, second residual/RMSNorm and next block's packed QKV.
+        if (fusedProjection) {
+            recordFusedProjection(block);
+        } else {
+            recordMatrix(passes[0]);
+            recordNorm(block, 0);
+        }
+        if (mediumMatrixMlp) {
+            recordMatrixMlp(block);
+        } else {
+            recordMatrix(passes[1]);
+            recordMedExactGelu(block >= 4);
+            recordMatrix(passes[2]);
+        }
+        if (block % 4 == 3) {
+            if (block == 3 || !shuffleMlp) recordMatrix(medTransitions[block / 4]);
+            if (block == 3 && stageEntryQkv) recordQkv(4);
+        } else if (fusedResidualQkv) {
+            recordQkv(block + 1);
+        } else {
+            recordNorm(block, 1);
+            recordMatrix(passes[3]);
+        }
+    }
+    bool nativeBlock(unsigned block) {
+        uint32_t slot;
+        if (!acquireMiniSlot(slot)) return false;
+        recordNativeBlock(block);
+        return submitMiniSlot(slot);
+    }
+
+    bool runMediumGraph(MatrixPass& pass) {
+        uint32_t slot;
+        if (!acquireMiniSlot(slot)) return false;
+        recordMatrix(pass);
+        return submitMiniSlot(slot);
+    }
+
+    bool runNativeBackbone(const std::function<void()>& checkpoint) {
+        uint32_t slot;
+        if (!acquireMiniSlot(slot)) return false;
+        recordMatrix(medStem);
+        if (stageEntryQkv) recordQkv(0);
+        for (unsigned block = 0; block < 8; ++block) {
+            recordMedWindowAttn(block >= 4, block % 4);
+            recordNativeBlock(block);
+            // Preserve the existing realtime callback boundaries. An offline
+            // replay with no callback can record all eight blocks together.
+            if ((checkpoint && block % 2 == 1) || block == 7) {
+                if (!submitMiniSlot(slot)) return false;
+                if (checkpoint) checkpoint();
+                if (block < 7 && !acquireMiniSlot(slot)) return false;
+            }
+        }
+        return true;
+    }
+
+    bool makeExecutionTable(const MatrixPass& source, MatrixPass& pass) {
+        // All instances use the same queue. Only the bindings differ across phases.
+        pass.op = source.op;
+        pass.scratch = source.scratch;
+        pass.persistent = source.persistent;
+        const auto props = pass.op->GetBindingProperties();
+        D3D12_DESCRIPTOR_HEAP_DESC heap{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,
+            std::max(1u, props.RequiredDescriptorCount), D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0};
+        if (!checkHr(device->CreateDescriptorHeap(&heap, IID_PPV_ARGS(&pass.heap)), "execution descriptors"))
+            return false;
+        DML_BINDING_TABLE_DESC desc{pass.op.Get(), pass.heap->GetCPUDescriptorHandleForHeapStart(),
+            pass.heap->GetGPUDescriptorHandleForHeapStart(), heap.NumDescriptors};
+        if (!checkHr(dmlDevice->CreateBindingTable(&desc, IID_PPV_ARGS(&pass.table)), "execution bindings"))
+            return false;
+        DML_BUFFER_BINDING temporary{pass.scratch.Get(), 0, props.TemporaryResourceSize};
+        DML_BUFFER_BINDING persistent{pass.persistent.Get(), 0, props.PersistentResourceSize};
+        DML_BINDING_DESC scratch{DML_BINDING_TYPE_BUFFER, &temporary}, saved{DML_BINDING_TYPE_BUFFER, &persistent};
+        if (temporary.SizeInBytes) pass.table->BindTemporaryResource(&scratch);
+        if (persistent.SizeInBytes) pass.table->BindPersistentResource(&saved);
+        return true;
+    }
+
+    static void bindGraphBuffers(MatrixPass& pass, const std::vector<DML_BUFFER_BINDING>& sources,
+                                 const std::vector<DML_BUFFER_BINDING>& destinations) {
+        auto descriptors = [](const std::vector<DML_BUFFER_BINDING>& bindings) {
+            std::vector<DML_BINDING_DESC> result;
+            result.reserve(bindings.size());
+            for (const auto& binding : bindings) result.push_back({DML_BINDING_TYPE_BUFFER, &binding});
+            return result;
+        };
+        const auto src = descriptors(sources), dst = descriptors(destinations);
+        pass.table->BindInputs(static_cast<UINT>(src.size()), src.data());
+        pass.table->BindOutputs(static_cast<UINT>(dst.size()), dst.data());
+    }
+
+    bool initializeMediumGraph(MatrixPass& pass, amd_vfg_detail::MediumGraph kind,
+                               const std::unordered_map<std::string, amd_vfg_detail::FgxTensor>& weights,
+                               std::initializer_list<const DmlTensorBuf*> activations,
+                               std::initializer_list<const DmlTensorBuf*> outputs) {
+        using Graph = amd_vfg_detail::MediumGraph;
+        const bool externalQkv = stageEntryQkv && (kind == Graph::Stem || kind == Graph::FirstTransition ||
+                                                   kind == Graph::FirstTransitionFromResidual);
+        auto graph = amd_vfg_detail::compileMediumGraph(dmlDevice.Get(), kind, geo.padH, geo.padW, weights, !externalQkv);
+        pass.op = std::move(graph.op);
+        if (!prepareBindingTable(pass)) return false;
+        std::vector<DML_BUFFER_BINDING> sources, destinations;
+        for (const auto* tensor : activations) sources.push_back({tensor->res.Get(), 0, tensor->alignedBytes});
+        for (const auto* values : graph.parameters) {
+            auto& buffer = medGraphParameters.emplace_back();
+            if (!uploadStaticBuffer(values->data(), values->size() * sizeof(uint16_t), buffer,
+                                    D3D12_RESOURCE_STATE_UNORDERED_ACCESS)) return false;
+            sources.push_back({buffer.res.Get(), 0, buffer.alignedBytes});
+        }
+        for (const auto* tensor : outputs) destinations.push_back({tensor->res.Get(), 0, tensor->alignedBytes});
+        // The last graph output for a stage entry is QKV. Its shader binds that tensor directly.
+        if (externalQkv) destinations.pop_back();
+        if (kind == Graph::HighEndpointStem) {
+            const uint64_t frameBytes = tImgsPad.tensorBytes / 2u;
+            // Both parity slots can appear in either half of the pair after a
+            // reset. Each table binds the same immutable parameters and scratch.
+            for (unsigned slot = 0; slot < 2; ++slot) {
+                for (unsigned half = 0; half < 2; ++half) {
+                    auto& variant = endpointPasses[slot][half];
+                    if (&variant != &pass && !makeExecutionTable(pass, variant)) return false;
+                    sources.front() = {tImgsPad.res.Get(), half * frameBytes, frameBytes};
+                    destinations.front() = {stemFeatures[slot].res.Get(), 0, stemFeatures[slot].alignedBytes};
+                    bindGraphBuffers(variant, sources, destinations);
+                }
+            }
+            return true;
+        }
+        bindGraphBuffers(pass, sources, destinations);
+        if (residentPhases.res && (kind == Graph::CoarseHead || kind == Graph::FineHead)) {
+            auto& phasePasses = kind == Graph::CoarseHead ? coarsePhasePasses : finePhasePasses;
+            for (size_t phase = 0; phase < phasePasses.size(); ++phase) {
+                auto& variant = phasePasses[phase];
+                if (!makeExecutionTable(pass, variant)) return false;
+                sources[activations.size() - 1] = {residentPhases.res.Get(), phase * 256u, 4};
+                bindGraphBuffers(variant, sources, destinations);
+            }
+        }
+        return true;
+    }
+
+    bool initializeMediumBlocks(const std::unordered_map<std::string, amd_vfg_detail::FgxTensor>& weights,
+                                bool pinPhases, bool deferTransitions) {
+        if (nativeMediumGraphs && pinPhases) {
+            // DirectML buffer ranges are GPU-aligned. The FP16 scalar itself
+            // occupies two bytes inside a four-byte tensor binding.
+            std::array<uint16_t, headPhases.size() * 128> values{};
+            for (size_t i = 0; i < headPhases.size(); ++i) values[i * 128] = floatToHalf(headPhases[i]);
+            if (!uploadStaticBuffer(values.data(), sizeof(values), residentPhases, D3D12_RESOURCE_STATE_UNORDERED_ACCESS))
+                return false;
+        }
+        if (!checkHr(dmlDevice->CreateCommandRecorder(IID_PPV_ARGS(&matrixRecorder)), "native matrix recorder") ||
+            !createPipelineFromDxil("VfgAmdMedResidualNorm.dxil", 2, 2, 2, false, normSig, normPso))
+            return false;
+        for (unsigned stage = 0; stage < 2; ++stage) {
+            const unsigned c = stage ? 256 : 128, s = stage ? 16 : 8, rows = (geo.padH / s) * (geo.padW / s);
+            auto& x = stage ? tMedA2X : tMedA1X;
+            auto& attn = stage ? tMedA2Attn : tMedA1Attn;
+            auto& qkv = stage ? tMedA2Qkv : tMedA1Qkv;
+            auto& mlp = stage ? tMedA2Mlp : tMedA1Mlp;
+            auto& norm = normalized[stage];
+            if (!allocFp16Tensor(norm, {rows, c}))
+                return false;
+            for (unsigned i = 0; i < (nativeMediumGraphs ? 4u : 3u); ++i) {
+                const unsigned block = stage * 4 + i;
+                auto prefix = std::format("attn{}.{}.", stage + 1, i);
+                auto next = std::format("attn{}.{}.", stage + 1, i + 1);
+                auto& pass = matrixPass[block];
+                auto& projW = weights.at(prefix + "attn.proj.weight").fp16;
+                auto& projB = weights.at(prefix + "attn.proj.bias").fp16;
+                auto& oneW = weights.at(prefix + "mlp.fc1.weight").fp16;
+                auto& oneB = weights.at(prefix + "mlp.fc1.bias").fp16;
+                auto& twoW = weights.at(prefix + "mlp.fc2.weight").fp16;
+                auto& twoB = weights.at(prefix + "mlp.fc2.bias").fp16;
+                if (!initMatrix(pass[0], rows, c, c, projW, &projB, attn, x[1]) ||
+                    !initMatrix(pass[1], rows, c, 4 * c, oneW, &oneB, norm, mlp) ||
+                    !initMatrix(pass[2], rows, 4 * c, c, twoW, &twoB, mlp, x[0]) ||
+                    (i < 3 && !initMatrix(pass[3], rows, c, 3 * c, weights.at(next + "attn.qkv.weight").fp16, nullptr, norm, qkv)))
+                    return false;
+                for (unsigned phase = 0; phase < (i < 3 ? 2u : 1u); ++phase) {
+                    auto& coeff = weights.at(phase ? next + "norm1.weight" : prefix + "norm2.weight").fp16;
+                    auto& scale = scales[block][phase];
+                    if (!uploadStaticBuffer(coeff.data(), coeff.size() * 2, scale))
+                        return false;
+                    unsigned slot = kMediumNormSlotBase + block * 2 + phase;
+                    stageRawBufSrv(x[phase].res.Get(), x[phase].alignedBytes, slot, 0);
+                    stageRawBufSrv(scale.res.Get(), scale.alignedBytes, slot, 1);
+                    createRawBufUav(x[1 - phase].res.Get(), x[1 - phase].alignedBytes, slot, 2);
+                    createRawBufUav(norm.res.Get(), norm.alignedBytes, slot, 3);
+                }
+            }
+        }
+        if (!nativeMediumGraphs) return true;
+        using Graph = amd_vfg_detail::MediumGraph;
+        return initializeMediumGraph(medStem, Graph::Stem, weights, {&tMedImg1x}, {&tMedA1X[0], &tMedA1Qkv}) &&
+               (deferTransitions || initializeMediumTransitions(weights)) &&
+               initializeMediumGraph(medCoarseHead, Graph::CoarseHead, weights, {&tMedAttn2Ps, &tMedImg4x, &tTimestep}, {&tMedStage1}) &&
+               initializeMediumGraph(medFineHead, Graph::FineHead, weights, {&tMedAttn1Ps, &tMedImg2x, &tMedMidWarp, &tTimestep}, {&tMedStage2});
+    }
+
+    bool initializeMediumTransitions(const std::unordered_map<std::string, amd_vfg_detail::FgxTensor>& weights) {
+        using Graph = amd_vfg_detail::MediumGraph;
+        if (shuffleMlp)
+            return initializeMediumGraph(medTransitions[0], Graph::FirstTransitionFromResidual, weights,
+                                         {&tMedA1X[0]}, {&tMedA2X[0], &tMedA2Qkv});
+        return initializeMediumGraph(medTransitions[0], Graph::FirstTransition, weights, {&tMedA1X[0], &tMedA1X[1]},
+                                     {&tMedAttn1Ps, &tMedA2X[0], &tMedA2Qkv}) &&
+               initializeMediumGraph(medTransitions[1], Graph::LastTransition, weights, {&tMedA2X[0], &tMedA2X[1]}, {&tMedAttn2Ps});
     }
 
     bool dispatchMedExactGelu(bool isA2) {
         uint32_t slot = 0;
         if (!acquireMiniSlot(slot)) return false;
 
+        recordMedExactGelu(isA2);
+        return submitMiniSlot(slot);
+    }
+
+    void recordMedExactGelu(bool isA2) {
         const DmlTensorBuf& mlpBuf = isA2 ? tMedA2Mlp : tMedA1Mlp;
         const uint32_t H = isA2 ? (geo.padH / 16u) : (geo.padH / 8u);
         const uint32_t W = isA2 ? (geo.padW / 16u) : (geo.padW / 8u);
@@ -984,12 +1868,58 @@ struct VfgAmdDmlBackend::Impl {
         D3D12_RESOURCE_BARRIER postB{};
         postB.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; postB.UAV.pResource = mlpBuf.res.Get();
         miniList->ResourceBarrier(1, &postB);
-        return submitMiniSlot(slot);
     }
 
-    bool dispatchMedMidWarp() {
-        uint32_t slot = 0;
-        if (!acquireMiniSlot(slot)) return false;
+    bool initializeSampledWarp() {
+        ComPtr<ID3D12RootSignature> finalSig;
+        ComPtr<ID3D12PipelineState> finalPso;
+        if (!createPipelineFromDxil("VfgAmdMedPackWarpInputs.dxil", 3, 2, 2, false, warpInputPackSig, warpInputPackPso) ||
+            !createPipelineFromDxil("VfgAmdMedSampledMidWarp.dxil", 2, 2, 1, true, sampledMidWarpSig, sampledMidWarpPso) ||
+            !createPipelineFromDxil("VfgAmdMedSampledWarp.dxil", 10, 5, 1, true, finalSig, finalPso)) {
+            log::warn("amd-vfg", "Texture warp shaders unavailable; using buffer mid-warp and the original final filter");
+            return true;
+        }
+        warpInputFrames = makeTexture(device.Get(), geo.padW, 2 * geo.padH, kFieldFormat, true);
+        if (!warpInputFrames) return false;
+        stageRawBufSrv(tMedImg1x.res.Get(), tMedImg1x.alignedBytes, kWarpInputSlot, 0);
+        stageRawBufSrv(tMedStage1.res.Get(), tMedStage1.alignedBytes, kWarpInputSlot, 1);
+        makeUav(device.Get(), warpInputFrames.Get(), kFieldFormat, slotCpu(kWarpInputSlot, 2));
+        makeUav(device.Get(), packedFields[1].Get(), kFieldFormat, slotCpu(kWarpInputSlot, 3));
+        stageTexSrv(warpInputFrames.Get(), kSampledMidSlot, 0, kFieldFormat);
+        stageTexSrv(packedFields[1].Get(), kSampledMidSlot, 1, kFieldFormat);
+        createRawBufUav(tMedMidWarp.res.Get(), tMedMidWarp.alignedBytes, kSampledMidSlot, 2);
+        mergeRootSig = std::move(finalSig);
+        mergePso = std::move(finalPso);
+        log::info("amd-vfg", "RDNA4 texture sampling enabled for the intermediate and final warps");
+        return true;
+    }
+
+    void recordSampledMidWarp(bool firstForPair) {
+        auto transition = [&](D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
+            D3D12_RESOURCE_BARRIER barriers[2]{};
+            transitionBarrier(barriers[0], warpInputFrames.Get(), from, to);
+            transitionBarrier(barriers[1], packedFields[1].Get(), from, to);
+            miniList->ResourceBarrier(2, barriers);
+        };
+        transition(D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        const unsigned shape[] = {geo.padW, geo.padH, unsigned(firstForPair)};
+        miniList->SetComputeRootSignature(warpInputPackSig.Get());
+        miniList->SetPipelineState(warpInputPackPso.Get());
+        miniList->SetComputeRoot32BitConstants(0, 3, shape, 0);
+        miniList->SetComputeRootDescriptorTable(1, slotGpu(kWarpInputSlot));
+        const unsigned divisor = firstForPair ? 1 : 4;
+        miniList->Dispatch((geo.padW / divisor + 7) / 8, (geo.padH / divisor + 7) / 8, 3);
+
+        transition(D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        miniList->SetComputeRootSignature(sampledMidWarpSig.Get());
+        miniList->SetPipelineState(sampledMidWarpPso.Get());
+        miniList->SetComputeRoot32BitConstants(0, 2, shape, 0);
+        miniList->SetComputeRootDescriptorTable(1, slotGpu(kSampledMidSlot));
+        miniList->Dispatch((geo.padW / 2 + 31) / 32, (geo.padH / 2 + 3) / 4, 1);
+        transition(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
+    }
+
+    void recordMedMidWarp(bool firstForPair) {
 
         D3D12_RESOURCE_BARRIER preB[2]{};
         transitionBarrier(preB[0], tMedImg1x.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -998,20 +1928,30 @@ struct VfgAmdDmlBackend::Impl {
 
         ID3D12DescriptorHeap* heaps[] = {descHeap.Get()};
         miniList->SetDescriptorHeaps(1, heaps);
-        miniList->SetComputeRootSignature(midWarpRootSig.Get());
-        miniList->SetPipelineState(midWarpPso.Get());
-        const uint32_t consts[2] = {geo.padW, geo.padH};
-        miniList->SetComputeRoot32BitConstants(0, 2, consts, 0);
-        miniList->SetComputeRootDescriptorTable(1, slotGpu(kMidWarpSlot));
-        const uint32_t w2 = geo.padW / 2u;
-        const uint32_t h2 = geo.padH / 2u;
-        miniList->Dispatch(((w2 / 2u) + 15u) / 16u, (h2 + 15u) / 16u, 1u);
+        if (warpInputFrames) {
+            recordSampledMidWarp(firstForPair);
+        } else {
+            miniList->SetComputeRootSignature(midWarpRootSig.Get());
+            miniList->SetPipelineState(midWarpPso.Get());
+            const uint32_t consts[2] = {geo.padW, geo.padH};
+            miniList->SetComputeRoot32BitConstants(0, 2, consts, 0);
+            miniList->SetComputeRootDescriptorTable(1, slotGpu(kMidWarpSlot));
+            const uint32_t w2 = geo.padW / 2u;
+            const uint32_t h2 = geo.padH / 2u;
+            miniList->Dispatch(((w2 / 2u) + 15u) / 16u, (h2 + 15u) / 16u, 1u);
+        }
 
         D3D12_RESOURCE_BARRIER postB[3]{};
         transitionBarrier(postB[0], tMedImg1x.res.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         transitionBarrier(postB[1], tMedStage1.res.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         postB[2].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; postB[2].UAV.pResource = tMedMidWarp.res.Get();
         miniList->ResourceBarrier(3, postB);
+    }
+
+    bool dispatchMedMidWarp(bool firstForPair) {
+        uint32_t slot = 0;
+        if (!acquireMiniSlot(slot)) return false;
+        recordMedMidWarp(firstForPair);
         return submitMiniSlot(slot);
     }
 
@@ -1111,9 +2051,61 @@ struct VfgAmdDmlBackend::Impl {
             createRawBufUav(tB5MotDiff.res.Get(), tB5MotDiff.alignedBytes, s5, 4);
         }
         // FlowMidWarp [14]
+        if (fusedDepthwise) {
+            for (unsigned block = 0; block < depthwiseFilters.size(); ++block) {
+                const auto& scratch = depthwiseScratch[block / 4];
+                const auto& filter = depthwiseFilters[block];
+                const uint32_t slot = kDepthwiseSlotBase + block;
+                stageRawBufSrv(scratch.expanded.res.Get(), scratch.expanded.alignedBytes, slot, 0);
+                stageRawBufSrv(filter.res.Get(), filter.alignedBytes, slot, 1);
+                createRawBufUav(scratch.activated.res.Get(), scratch.activated.alignedBytes, slot, 2);
+            }
+        }
         stageRawBufSrv(tImgsPad.res.Get(), tImgsPad.alignedBytes, kMidWarpSlot, 0);
         stageRawBufSrv(tB0Out.res.Get(), tB0Out.alignedBytes, kMidWarpSlot, 1);
         createRawBufUav(tB1Extra.res.Get(), tB1Extra.alignedBytes, kMidWarpSlot, 2);
+    }
+
+    bool createPackedFields() {
+        if (sampleHighFields) {
+            packedFields[0] = makeTexture(device.Get(), geo.padW, 3u * geo.padH, kFieldFormat, true);
+            if (!packedFields[0]) return false;
+            const unsigned slot = kDepthwiseSlotBase + 8;
+            stageRawBufSrv(tFlow.res.Get(), tFlow.alignedBytes, slot, 0);
+            stageRawBufSrv(tMask.res.Get(), tMask.alignedBytes, slot, 1);
+            makeUav(device.Get(), packedFields[0].Get(), kFieldFormat, slotCpu(slot, 2));
+            return true;
+        }
+        for (unsigned i = 0; i < packedFields.size(); ++i) {
+            const auto& stage = (i == 0) ? tMedStage2 : tMedStage1;
+            const unsigned w = geo.padW >> (i + 1u);
+            const unsigned h = geo.padH >> (i + 1u);
+            packedFields[i] = makeTexture(device.Get(), w, 3u * h, kFieldFormat, true);
+            if (!packedFields[i]) return false;
+            stageRawBufSrv(stage.res.Get(), stage.alignedBytes, kPackSlot, i);
+            makeUav(device.Get(), packedFields[i].Get(), kFieldFormat, slotCpu(kPackSlot, i + 2u));
+        }
+        return true;
+    }
+
+    void transitionPackedFields(ID3D12GraphicsCommandList* list, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to) {
+        D3D12_RESOURCE_BARRIER transitions[2]{};
+        const unsigned count = sampleHighFields ? 1u : 2u;
+        for (unsigned i = 0; i < count; ++i)
+            transitionBarrier(transitions[i], packedFields[i].Get(), from, to);
+        list->ResourceBarrier(count, transitions);
+    }
+
+    void recordPackFields(ID3D12GraphicsCommandList* list) {
+        transitionPackedFields(list, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        list->SetComputeRootSignature(packRootSig.Get());
+        list->SetPipelineState(packPso.Get());
+        const unsigned divisor = sampleHighFields ? 1u : 2u;
+        const uint32_t dims[] = {geo.padW / divisor, geo.padH / divisor};
+        list->SetComputeRoot32BitConstants(0, 2, dims, 0);
+        list->SetComputeRootDescriptorTable(1, slotGpu(sampleHighFields ? kDepthwiseSlotBase + 8 : kPackSlot));
+        list->Dispatch((dims[0] + 7u) / 8u, (dims[1] + 7u) / 8u, 3);
+        transitionPackedFields(list, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     }
 
     uint32_t resolveMergeSlot(ID3D12Resource* outputTexture, unsigned parity, bool reset) {
@@ -1129,7 +2121,13 @@ struct VfgAmdDmlBackend::Impl {
         const unsigned currIdx = parity;
         stageTexSrv(inputs[prevIdx].Get(), slot, 0);
         stageTexSrv(inputs[currIdx].Get(), slot, 1);
-        if (quality == 1u) {
+        if (sampleHighFields) {
+            stageTexSrv(packedFields[0].Get(), slot, 2, kFieldFormat);
+            stageTexSrv(packedFields[0].Get(), slot, 3, kFieldFormat);
+        } else if (packMediumFields) {
+            for (unsigned i = 0; i < packedFields.size(); ++i)
+                stageTexSrv(packedFields[i].Get(), slot, i + 2u, kFieldFormat);
+        } else if (quality == 1u) {
             stageRawBufSrv(tMedStage2.res.Get(), tMedStage2.alignedBytes, slot, 2);
             stageRawBufSrv(tMedStage1.res.Get(), tMedStage1.alignedBytes, slot, 3);
         } else {
@@ -1155,12 +2153,34 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
                                   unsigned multiplier,
                                   unsigned flowResolution,
                                   unsigned quality) {
+    return initialize(context, queue, runtimeRoot, width, height, format, multiplier, flowResolution, quality, {});
+}
+
+bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context, ID3D12CommandQueue* queue,
+                                  const std::wstring& runtimeRoot, unsigned width, unsigned height,
+                                  DXGI_FORMAT format, unsigned multiplier, unsigned flowResolution, unsigned quality,
+                                  const std::array<ID3D12Resource*, 2>& history) {
+    const bool preset = context.adapter().vendorId == kAmdVendorId && context.adapter().deviceId == 0x7550u &&
+        context.adapter().description.find(L"9070 XT") != std::wstring::npos &&
+        width == 3840 && height == 2160 && format == DXGI_FORMAT_R10G10B10A2_UNORM &&
+        multiplier == 2 && (quality == 1 || quality == 2) &&
+        supportsWave32Fp16(context.device());
+    if (initializeImpl(context, queue, runtimeRoot, width, height, format, multiplier, flowResolution, quality, history, preset))
+        return true;
+    if (!preset || !context.device() || FAILED(context.device()->GetDeviceRemovedReason())) return false;
+    log::warn("amd-vfg", "Retrying initialization with the RX 9070 XT preset disabled");
+    return initializeImpl(context, queue, runtimeRoot, width, height, format, multiplier, flowResolution, quality, history, false);
+}
+
+bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12CommandQueue* queue,
+                                      const std::wstring& runtimeRoot, unsigned width, unsigned height,
+                                      DXGI_FORMAT format, unsigned multiplier, unsigned flowResolution, unsigned quality,
+                                      const std::array<ID3D12Resource*, 2>& history, bool useRx9070XtPreset) {
     shutdown();
 
-    // Supported on AMD (0x1002) and NVIDIA (0x10DE) D3D12 adapters.
-    if (context.adapter().vendorId != kAmdVendorId && context.adapter().vendorId != kNvidiaVendorId) {
+    if (context.adapter().vendorId != kAmdVendorId) {
         log::error("amd-vfg", std::format(
-            "refused unsupported adapter vendor={} ({}): VFG DirectML + HLSL requires AMD (0x1002) or NVIDIA (0x10DE)",
+            "refused adapter vendor={} ({}): AMD VFG requires vendor 0x1002",
             context.adapter().vendorIdHex,
             runtime::pathUtf8(fs::path(context.adapter().description))));
         return false;
@@ -1239,6 +2259,8 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
 
     std::string builderErr;
     amd_vfg_detail::FgxHybridBackbonePlan hybridPlan;
+    bool highMatrixAttention = false;
+    std::unordered_map<std::string, amd_vfg_detail::FgxTensor> mediumWeights;
     amd_vfg_detail::FgxMediumHybridBackbonePlan medHybridPlan;
     if (quality == 1u) {
         bool medGraphCapture = false;
@@ -1253,13 +2275,25 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
             }
         }
         p.medHlslGelu = medHlslGelu;
+        const bool fixed4kAmd = context.adapter().vendorId == kAmdVendorId && width == 3840u && height == 2160u;
+        const bool requestGraphs = useRx9070XtPreset;
+        p.nativeMediumBlocks = medHlslGelu && !medGraphCapture && fixed4kAmd &&
+            context.adapter().deviceId == 0x7550u && requestGraphs &&
+            supportsWave32Fp16(context.device());
+        p.nativeMediumGraphs = p.nativeMediumBlocks && requestGraphs && amd_vfg_detail::supportsMediumGraphOperators(p.dmlDevice.Get());
+        if (useRx9070XtPreset && !p.nativeMediumGraphs) return fail();
         std::vector<uint8_t> s1Bytes, s2Bytes;
         try {
-            std::unordered_map<std::string, amd_vfg_detail::FgxTensor> weights;
-            if (!amd_vfg_detail::loadFgxMediumWeights(modelPath.wstring(), weights, builderErr) ||
-                !amd_vfg_detail::buildFgxMediumHybridBackbone(weights, p.geo.padH, p.geo.padW, medHlslGelu, medHybridPlan, builderErr) ||
-                !amd_vfg_detail::buildFgxMediumStage1Onnx(weights, p.geo.padH, p.geo.padW, s1Bytes, builderErr) ||
-                !amd_vfg_detail::buildFgxMediumStage2Onnx(weights, p.geo.padH, p.geo.padW, s2Bytes, builderErr)) {
+            auto& weights = mediumWeights;
+            bool loaded = amd_vfg_detail::loadFgxMediumWeights(modelPath.wstring(), weights, builderErr);
+            if (loaded && p.nativeMediumGraphs) {
+                loaded = amd_vfg_detail::prepareFgxMediumAttentionBiases(weights, medHybridPlan, builderErr);
+            } else if (loaded) {
+                loaded = amd_vfg_detail::buildFgxMediumHybridBackbone(weights, p.geo.padH, p.geo.padW, medHlslGelu, medHybridPlan, builderErr) &&
+                         amd_vfg_detail::buildFgxMediumStage1Onnx(weights, p.geo.padH, p.geo.padW, s1Bytes, builderErr) &&
+                         amd_vfg_detail::buildFgxMediumStage2Onnx(weights, p.geo.padH, p.geo.padW, s2Bytes, builderErr);
+            }
+            if (!loaded) {
                 log::error("amd-vfg", std::format("FGX_Medium model setup failed: {}", builderErr));
                 return fail();
             }
@@ -1267,11 +2301,14 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
             log::error("amd-vfg", "Insufficient memory for FGX_Medium model setup");
             return fail();
         }
-        log::info("amd-vfg", std::format("loaded FGX_Medium weights & built {} hybrid ONNX graphs for {}x{} flow={}p (pad={}x{}, hlslGelu={}, graphCapture={})",
-            medHybridPlan.segOnnx.size() + 2u, width, height, targetFlowRes, p.geo.padW, p.geo.padH,
-            medHlslGelu ? 1 : 0, medGraphCapture ? 1 : 0));
+        if (!p.nativeMediumBlocks) mediumWeights.clear();
         p.medSegSess.assign(medHybridPlan.segOnnx.size(), nullptr);
         for (size_t i = 0; i < medHybridPlan.segOnnx.size(); ++i) {
+            // Native blocks replace both ORT segments of the first three blocks of each stage.
+            if (p.nativeMediumBlocks && i > 0 && ((i - 1) / 2) % 4 < 3) {
+                std::vector<uint8_t>().swap(medHybridPlan.segOnnx[i]);
+                continue;
+            }
             const std::string tag = std::format("med_seg{}", i);
             if (!p.createSessionFromBytes(tag.c_str(), medHybridPlan.segOnnx[i], p.medSegSess[i], medGraphCapture)) {
                 return fail();
@@ -1279,39 +2316,77 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
             medHybridPlan.segOnnx[i].clear();
             medHybridPlan.segOnnx[i].shrink_to_fit();
         }
-        if (!p.createSessionFromBytes("med_s1", s1Bytes, p.medS1Session, medGraphCapture) ||
-            !p.createSessionFromBytes("med_s2", s2Bytes, p.medS2Session, medGraphCapture)) {
+        if (!p.nativeMediumGraphs && (!p.createSessionFromBytes("med_s1", s1Bytes, p.medS1Session, medGraphCapture) ||
+            !p.createSessionFromBytes("med_s2", s2Bytes, p.medS2Session, medGraphCapture))) {
             return fail();
         }
+        const auto sessionCount = int(p.medS1Session != nullptr) + int(p.medS2Session != nullptr) + std::count_if(p.medSegSess.begin(), p.medSegSess.end(),
+                                                    [](auto* session) { return session != nullptr; });
+        log::info("amd-vfg", std::format("FGX_Medium {}x{} flow={}p pad={}x{} ortSessions={} nativeBlocks={} hlslGelu={} graphCapture={}",
+            width, height, targetFlowRes, p.geo.padW, p.geo.padH, sessionCount,
+            p.nativeMediumGraphs ? 8 : (p.nativeMediumBlocks ? 6 : 0), medHlslGelu, medGraphCapture));
         s1Bytes.clear(); s1Bytes.shrink_to_fit();
         s2Bytes.clear(); s2Bytes.shrink_to_fit();
+        const bool cachePyramids = p.nativeMediumBlocks;
+        p.packMediumFields = p.nativeMediumBlocks;
+        if (p.packMediumFields && !p.createPipelineFromDxil("VfgAmdMedPackFields.dxil", 2u, 2u, 2u, false,
+                                                          p.packRootSig, p.packPso)) return fail();
+        if (cachePyramids && !p.createPipelineFromDxil("VfgAmdMedPreprocessCached.dxil", 8u, 2u, 3u, true,
+                                                        p.cachedPreRootSig, p.cachedPrePso)) {
+            return fail();
+        }
+        const char* attentionShader = p.nativeMediumGraphs ? "VfgAmdMedGraphAttention.dxil" :
+                                      p.nativeMediumBlocks ? "VfgAmdMedWaveAttention.dxil" : "VfgAmdMedWindowAttn.dxil";
         if (!p.createPipelineFromDxil("VfgAmdMedPreprocess.dxil", 8u, 2u, 3u, true, p.preRootSig, p.prePso) ||
-            !p.createPipelineFromDxil("VfgAmdMedWindowAttn.dxil", 6u, 2u, 1u, false, p.attnRootSig, p.attnPso) ||
+            !p.createPipelineFromDxil(attentionShader, 6u, 2u, 1u, false, p.attnRootSig, p.attnPso) ||
             (medHlslGelu && !p.createPipelineFromDxil("VfgAmdMedExactGelu.dxil", 1u, 0u, 1u, false, p.medGeluRootSig, p.medGeluPso)) ||
             !p.createPipelineFromDxil("VfgAmdMedMidWarp.dxil", 2u, 2u, 1u, false, p.midWarpRootSig, p.midWarpPso) ||
-            !p.createPipelineFromDxil("VfgAmdMedFinalWarp.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
+            !p.createPipelineFromDxil(p.packMediumFields ? "VfgAmdMedPackedWarp.dxil" : "VfgAmdMedFinalWarp.dxil",
+                                      10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
             !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
             return fail();
         }
     } else {
         // Read FGXEMA32 FP16 weights in read-only mode directly from untouched DLL and build static FP16 ONNX models in RAM.
         std::vector<uint8_t> fb0Bytes, fb1Bytes;
+        const bool waveAttention = useRx9070XtPreset;
+        highMatrixAttention = waveAttention;
+        p.sampleHighFields = waveAttention;
+        if (p.sampleHighFields && !p.createPipelineFromDxil("VfgAmdHighPackFields.dxil", 2, 2, 1, false, p.packRootSig, p.packPso))
+            return fail();
+        p.nativeEndpointStem = waveAttention &&
+            amd_vfg_detail::supportsMediumGraphOperators(p.dmlDevice.Get());
+        const bool tiledMerge = waveAttention && p.geo.flowW <= width / 4 && p.geo.flowH <= height / 4;
+        p.fusedDepthwise = waveAttention;
+        const bool high2xPreset = useRx9070XtPreset && p.nativeEndpointStem && p.fusedDepthwise &&
+            multiplier == 2;
+        p.bindMotionToStage = high2xPreset && (targetFlowRes == 480 || targetFlowRes == 540);
+        p.singleThreadOrtSessions = high2xPreset && (targetFlowRes == 416 || targetFlowRes == 448 || targetFlowRes == 540);
+        p.imageOrder = p.fusedDepthwise;
+        using amd_vfg_detail::FgxHighBlockMode;
+        const auto blockMode = p.fusedDepthwise ? FgxHighBlockMode::FusedDepthwise :
+                               p.imageOrder ? FgxHighBlockMode::ImageOrder : FgxHighBlockMode::WindowOrder;
         try {
             std::unordered_map<std::string, amd_vfg_detail::FgxTensor> weights;
             if (!amd_vfg_detail::loadFgxEma32Weights(modelPath.wstring(), weights, builderErr) ||
-                !amd_vfg_detail::buildFgxEma32HybridBackbone(weights, p.geo.padH, p.geo.padW, hybridPlan, builderErr) ||
-                !amd_vfg_detail::buildFgxEma32FlowB0Onnx(weights, p.geo.padH, p.geo.padW, fb0Bytes, builderErr) ||
-                !amd_vfg_detail::buildFgxEma32FlowB1Onnx(weights, p.geo.padH, p.geo.padW, fb1Bytes, builderErr)) {
+                !amd_vfg_detail::buildFgxEma32HybridBackbone(weights, p.geo.padH, p.geo.padW, hybridPlan, builderErr,
+                    p.nativeEndpointStem,
+                    blockMode, p.bindMotionToStage) ||
+                (!amd_vfg_detail::buildFgxEma32FlowB0Onnx(weights, p.geo.padH, p.geo.padW, fb0Bytes, builderErr) ||
+                  !amd_vfg_detail::buildFgxEma32FlowB1Onnx(weights, p.geo.padH, p.geo.padW, fb1Bytes, builderErr))) {
                 log::error("amd-vfg", std::format("FGXEMA32 model setup failed: {}", builderErr));
                 return fail();
             }
+            if (p.nativeEndpointStem) mediumWeights = std::move(weights);
         } catch (const std::bad_alloc&) {
             log::error("amd-vfg", "Insufficient memory for FGXEMA32 model setup");
             return fail();
         }
 
-        log::info("amd-vfg", std::format("loaded weights & built 11 ONNX graphs for {}x{} flow={}p (pad={}x{})",
-            width, height, targetFlowRes, p.geo.padW, p.geo.padH));
+        const auto graphCount = 11u + (p.fusedDepthwise ? 8u : 0u) +
+                                (!hybridPlan.singleFrameStem.empty() ? 1u : 0u);
+        log::info("amd-vfg", std::format("loaded weights & built {} ONNX graphs for {}x{} flow={}p (pad={}x{}, imageOrder={}, fusedDepthwise={}, waveAttention={}, tiledMerge={})",
+            graphCount, width, height, targetFlowRes, p.geo.padW, p.geo.padH, p.imageOrder, p.fusedDepthwise, waveAttention, tiledMerge));
         for (int i = 0; i < 9; ++i) {
             const std::string tag = std::format("bb_s{}", i);
             if (!p.createSessionFromBytes(tag.c_str(), hybridPlan.segOnnx[i], p.bbSegSess[i])) {
@@ -1320,29 +2395,58 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
             hybridPlan.segOnnx[i].clear();
             hybridPlan.segOnnx[i].shrink_to_fit();
         }
+        if (p.fusedDepthwise) {
+            for (unsigned block = 0; block < hybridPlan.depthwise.size(); ++block) {
+                auto& prefix = hybridPlan.depthwise[block].prefixOnnx;
+                const auto tag = std::format("bb_mlp_prefix_{}", block);
+                if (!p.createSessionFromBytes(tag.c_str(), prefix, p.prefixSessions[block])) return fail();
+                std::vector<uint8_t>().swap(prefix);
+            }
+            if (!p.createPipelineFromDxil("VfgAmdDepthwiseGelu.dxil", 3u, 2u, 1u, false,
+                                         p.depthwiseRootSig, p.depthwisePso)) return fail();
+        }
+        if (!p.nativeEndpointStem && !hybridPlan.singleFrameStem.empty() &&
+            !p.createSessionFromBytes("bb_frame_stem", hybridPlan.singleFrameStem, p.stemSession)) return fail();
         if (!p.createSessionFromBytes("flow_b0", fb0Bytes, p.fb0Session) ||
-            !p.createSessionFromBytes("flow_b1", fb1Bytes, p.fb1Session)) {
+                                   !p.createSessionFromBytes("flow_b1", fb1Bytes, p.fb1Session)) {
             return fail();
         }
         fb0Bytes.clear(); fb0Bytes.shrink_to_fit();
         fb1Bytes.clear(); fb1Bytes.shrink_to_fit();
-        log::info("amd-vfg", "compiled 11 DirectML sessions; creating 5 HLSL compute pipelines");
+        log::info("amd-vfg", std::format("compiled {} DirectML sessions, using {} HLSL compute pipelines",
+                                        graphCount - unsigned(p.nativeEndpointStem), p.fusedDepthwise ? 6u : 5u));
 
         // Load precompiled DXIL HLSL compute pipelines
+        const char* attentionShader = waveAttention ? "VfgAmdHighWaveAttention.dxil" :
+            p.imageOrder ? "VfgAmdImageCrossAttn.dxil" : "VfgAmdWindowCrossAttn.dxil";
         if (!p.createPipelineFromDxil("VfgAmdPreprocess.dxil", 6u, 2u, 1u, true, p.preRootSig, p.prePso) ||
-            !p.createPipelineFromDxil("VfgAmdWindowCrossAttn.dxil", 4u, 3u, 2u, false, p.attnRootSig, p.attnPso) ||
+            !p.createPipelineFromDxil(attentionShader,
+                                      p.imageOrder ? 7u : 4u, 3u, 2u, false, p.attnRootSig, p.attnPso) ||
             !p.createPipelineFromDxil("VfgAmdFlowMidWarp.dxil", 2u, 2u, 1u, false, p.midWarpRootSig, p.midWarpPso) ||
-            !p.createPipelineFromDxil("VfgAmdFinalMerge.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
+            !p.createPipelineFromDxil(p.sampleHighFields ? "VfgAmdHighSampledMerge.dxil" : tiledMerge ? "VfgAmdTiledMerge.dxil" : "VfgAmdFinalMerge.dxil",
+                                      10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
             !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
             return fail();
         }
     }
 
     // Create shader-visible descriptor heap + non-visible SRV stager
+    const bool sampled = p.nativeMediumGraphs;
+    p.medium2xPreset = useRx9070XtPreset && p.nativeMediumGraphs && multiplier == 2;
+    const bool residualQkv = sampled && p.medium2xPreset;
+    const bool shuffleMlp = sampled && p.medium2xPreset;
+    // The 864p entry projection was faster inside the native graph in both paced trials.
+    p.stageEntryQkv = residualQkv && targetFlowRes != 864u;
+    const bool projection = sampled;
+    const bool matrixMlp = projection;
     {
         D3D12_DESCRIPTOR_HEAP_DESC hd{};
         hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-        hd.NumDescriptors = Impl::kTotalDescSlots * Impl::kDescsPerSlot;
+        const uint32_t extraSlots = p.nativeMediumBlocks ? 17u : p.sampleHighFields ? 9u : p.fusedDepthwise ? 8u : p.packMediumFields ? 1u : 0u;
+        const uint32_t slots = Impl::kDepthwiseSlotBase + extraSlots + (matrixMlp ? 8u : 0u) +
+                               (projection ? 8u : 0u) + (sampled ? 2u : 0u) + (residualQkv ? 6u : 0u);
+        const unsigned qkvSlots = p.stageEntryQkv ? Impl::kEntryQkvSlotBase + 2u : Impl::kEntryQkvSlotBase;
+        hd.NumDescriptors = (shuffleMlp ? qkvSlots : slots) * Impl::kDescsPerSlot;
         hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
         if (!checkHr(p.device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&p.descHeap)), "CreateDescriptorHeap")) {
             return fail();
@@ -1382,11 +2486,29 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
     }
 
     // Input pair textures & shot-change buffer
+    p.graphInputHistory = context.adapter().deviceId == 0x7550u && width == 3840 && height == 2160 &&
+        history[0] && history[1] && history[0] != history[1] &&
+        p.medium2xPreset;
+    if (p.graphInputHistory) {
+        for (auto* resource : history) {
+            const auto desc = resource->GetDesc();
+            ComPtr<ID3D12Device> owner;
+            if (FAILED(resource->GetDevice(IID_PPV_ARGS(&owner))) || owner.Get() != p.device.Get() ||
+                desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || desc.Width != width || desc.Height != height ||
+                desc.DepthOrArraySize != 1 || desc.MipLevels != 1 || desc.SampleDesc.Count != 1 || desc.Format != format ||
+                (desc.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE)) {
+                p.graphInputHistory = false;
+                break;
+            }
+        }
+    }
     for (unsigned i = 0; i < 2; ++i) {
-        p.inputs[i] = makeTexture(p.device.Get(), width, height, format, false);
+        if (p.graphInputHistory) p.inputs[i] = history[i];
+        else p.inputs[i] = makeTexture(p.device.Get(), width, height, format, false);
         p.inputStates[i] = D3D12_RESOURCE_STATE_COMMON;
         if (!p.inputs[i]) { return fail(); }
     }
+    if (p.graphInputHistory) log::info("amd-vfg", "using graph-owned input history");
     {
         D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
         D3D12_RESOURCE_DESC rd{};
@@ -1436,8 +2558,18 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
                 return fail();
             }
         }
+        if (p.nativeMediumBlocks) {
+            try {
+                if (!p.initializeMediumBlocks(mediumWeights, useRx9070XtPreset, shuffleMlp))
+                    return fail();
+            } catch (const std::exception& e) {
+                log::error("amd-vfg", std::format("fixed-shape Medium initialization: {}", e.what()));
+                return fail();
+            }
+        }
         p.medSegBind.assign(p.medSegSess.size(), nullptr);
         for (size_t i = 0; i < p.medSegSess.size(); ++i) {
+            if (!p.medSegSess[i]) continue;
             if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.medSegSess[i], &p.medSegBind[i]), "CreateIoBinding(med_seg)")) {
                 return fail();
             }
@@ -1448,80 +2580,84 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         auto bindOut = [&](size_t seg, const char* nm, const DmlTensorBuf& b) {
             return p.checkOrt(p.rt.ort->BindOutput(p.medSegBind[seg], nm, b.val), nm);
         };
-        if (!bindIn(0, "img_1x", p.tMedImg1x) || !bindOut(0, "x_out", p.tMedA1X[0]) || !bindOut(0, "qkv_out", p.tMedA1Qkv)) {
-            return fail();
-        }
-        if (!p.medHlslGelu) {
-            for (int k = 1; k <= 3; ++k) {
-                const int inSlot = (k - 1) & 1, outSlot = k & 1;
-                if (!bindIn(size_t(k), "x_in", p.tMedA1X[inSlot]) || !bindIn(size_t(k), "attn_in", p.tMedA1Attn) ||
-                    !bindOut(size_t(k), "x_out", p.tMedA1X[outSlot]) || !bindOut(size_t(k), "qkv_out", p.tMedA1Qkv)) {
-                    return fail();
-                }
-            }
-            if (!bindIn(4, "x_in", p.tMedA1X[1]) || !bindIn(4, "attn_in", p.tMedA1Attn) ||
-                !bindOut(4, "attn1_ps", p.tMedAttn1Ps) || !bindOut(4, "x_out", p.tMedA2X[0]) || !bindOut(4, "qkv_out", p.tMedA2Qkv)) {
+        if (!p.nativeMediumGraphs) {
+            if (!bindIn(0, "img_1x", p.tMedImg1x) || !bindOut(0, "x_out", p.tMedA1X[0]) || !bindOut(0, "qkv_out", p.tMedA1Qkv)) {
                 return fail();
             }
-            for (int k = 1; k <= 3; ++k) {
-                const size_t seg = size_t(4 + k);
-                const int inSlot = (k - 1) & 1, outSlot = k & 1;
-                if (!bindIn(seg, "x_in", p.tMedA2X[inSlot]) || !bindIn(seg, "attn_in", p.tMedA2Attn) ||
-                    !bindOut(seg, "x_out", p.tMedA2X[outSlot]) || !bindOut(seg, "qkv_out", p.tMedA2Qkv)) {
+            if (!p.medHlslGelu) {
+                for (int k = 1; k <= 3; ++k) {
+                    const int inSlot = (k - 1) & 1, outSlot = k & 1;
+                    if (!bindIn(size_t(k), "x_in", p.tMedA1X[inSlot]) || !bindIn(size_t(k), "attn_in", p.tMedA1Attn) ||
+                        !bindOut(size_t(k), "x_out", p.tMedA1X[outSlot]) || !bindOut(size_t(k), "qkv_out", p.tMedA1Qkv)) {
+                        return fail();
+                    }
+                }
+                if (!bindIn(4, "x_in", p.tMedA1X[1]) || !bindIn(4, "attn_in", p.tMedA1Attn) ||
+                    !bindOut(4, "attn1_ps", p.tMedAttn1Ps) || !bindOut(4, "x_out", p.tMedA2X[0]) || !bindOut(4, "qkv_out", p.tMedA2Qkv)) {
                     return fail();
                 }
+                for (int k = 1; k <= 3; ++k) {
+                    const size_t seg = size_t(4 + k);
+                    const int inSlot = (k - 1) & 1, outSlot = k & 1;
+                    if (!bindIn(seg, "x_in", p.tMedA2X[inSlot]) || !bindIn(seg, "attn_in", p.tMedA2Attn) ||
+                        !bindOut(seg, "x_out", p.tMedA2X[outSlot]) || !bindOut(seg, "qkv_out", p.tMedA2Qkv)) {
+                        return fail();
+                    }
+                }
+                if (!bindIn(8, "x_in", p.tMedA2X[1]) || !bindIn(8, "attn_in", p.tMedA2Attn) ||
+                    !bindOut(8, "attn2_ps", p.tMedAttn2Ps)) {
+                    return fail();
+                }
+            } else {
+                for (int b = 0; b < 8; ++b) {
+                    const bool isA2 = (b >= 4);
+                    const int bi = b & 3;
+                    const size_t segA = size_t(1 + b * 2);
+                    const size_t segB = segA + 1u;
+                    if (p.nativeMediumBlocks && bi < 3) continue;
+                    auto& xArr = isA2 ? p.tMedA2X : p.tMedA1X;
+                    const auto& attnBuf = isA2 ? p.tMedA2Attn : p.tMedA1Attn;
+                    const auto& mlpBuf  = isA2 ? p.tMedA2Mlp  : p.tMedA1Mlp;
+                    const auto& qkvBuf  = isA2 ? p.tMedA2Qkv  : p.tMedA1Qkv;
+                    if (!bindIn(segA, "x_in", xArr[0]) || !bindIn(segA, "attn_in", attnBuf) ||
+                        !bindOut(segA, "x1_out", xArr[1]) || !bindOut(segA, "mlp_out", mlpBuf)) {
+                        return fail();
+                    }
+                    if (!bindIn(segB, "x1_in", xArr[1]) || !bindIn(segB, "mlp_in", mlpBuf)) {
+                        return fail();
+                    }
+                    if (bi < 3) {
+                        if (!bindOut(segB, "x_out", xArr[0]) || !bindOut(segB, "qkv_out", qkvBuf)) return fail();
+                    } else if (!isA2) {
+                        if (!bindOut(segB, "attn1_ps", p.tMedAttn1Ps) || !bindOut(segB, "x_out", p.tMedA2X[0]) || !bindOut(segB, "qkv_out", p.tMedA2Qkv)) return fail();
+                    } else {
+                        if (!bindOut(segB, "attn2_ps", p.tMedAttn2Ps)) return fail();
+                    }
+                }
             }
-            if (!bindIn(8, "x_in", p.tMedA2X[1]) || !bindIn(8, "attn_in", p.tMedA2Attn) ||
-                !bindOut(8, "attn2_ps", p.tMedAttn2Ps)) {
+            if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.medS1Session, &p.medS1Binding), "CreateIoBinding(med_s1)") ||
+                !p.checkOrt(p.rt.ort->BindInput(p.medS1Binding, "attn2_ps", p.tMedAttn2Ps.val), "BindInput(med_s1.attn2_ps)") ||
+                !p.checkOrt(p.rt.ort->BindInput(p.medS1Binding, "img_4x", p.tMedImg4x.val), "BindInput(med_s1.img_4x)") ||
+                !p.checkOrt(p.rt.ort->BindInput(p.medS1Binding, "timestep", p.tTimestep.val), "BindInput(med_s1.timestep)") ||
+                !p.checkOrt(p.rt.ort->BindOutput(p.medS1Binding, "stage1_out", p.tMedStage1.val), "BindOutput(med_s1.stage1_out)")) {
                 return fail();
             }
-        } else {
-            for (int b = 0; b < 8; ++b) {
-                const bool isA2 = (b >= 4);
-                const int bi = b & 3;
-                const size_t segA = size_t(1 + b * 2);
-                const size_t segB = segA + 1u;
-                auto& xArr = isA2 ? p.tMedA2X : p.tMedA1X;
-                const auto& attnBuf = isA2 ? p.tMedA2Attn : p.tMedA1Attn;
-                const auto& mlpBuf  = isA2 ? p.tMedA2Mlp  : p.tMedA1Mlp;
-                const auto& qkvBuf  = isA2 ? p.tMedA2Qkv  : p.tMedA1Qkv;
-                if (!bindIn(segA, "x_in", xArr[0]) || !bindIn(segA, "attn_in", attnBuf) ||
-                    !bindOut(segA, "x1_out", xArr[1]) || !bindOut(segA, "mlp_out", mlpBuf)) {
-                    return fail();
-                }
-                if (!bindIn(segB, "x1_in", xArr[1]) || !bindIn(segB, "mlp_in", mlpBuf)) {
-                    return fail();
-                }
-                if (bi < 3) {
-                    if (!bindOut(segB, "x_out", xArr[0]) || !bindOut(segB, "qkv_out", qkvBuf)) return fail();
-                } else if (!isA2) {
-                    if (!bindOut(segB, "attn1_ps", p.tMedAttn1Ps) || !bindOut(segB, "x_out", p.tMedA2X[0]) || !bindOut(segB, "qkv_out", p.tMedA2Qkv)) return fail();
-                } else {
-                    if (!bindOut(segB, "attn2_ps", p.tMedAttn2Ps)) return fail();
-                }
+            if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.medS2Session, &p.medS2Binding), "CreateIoBinding(med_s2)") ||
+                !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "attn1_ps", p.tMedAttn1Ps.val), "BindInput(med_s2.attn1_ps)") ||
+                !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "img_2x", p.tMedImg2x.val), "BindInput(med_s2.img_2x)") ||
+                !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "mid_warp", p.tMedMidWarp.val), "BindInput(med_s2.mid_warp)") ||
+                !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "timestep", p.tTimestep.val), "BindInput(med_s2.timestep)") ||
+                !p.checkOrt(p.rt.ort->BindOutput(p.medS2Binding, "stage2_out", p.tMedStage2.val), "BindOutput(med_s2.stage2_out)")) {
+                return fail();
             }
-        }
-        if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.medS1Session, &p.medS1Binding), "CreateIoBinding(med_s1)") ||
-            !p.checkOrt(p.rt.ort->BindInput(p.medS1Binding, "attn2_ps", p.tMedAttn2Ps.val), "BindInput(med_s1.attn2_ps)") ||
-            !p.checkOrt(p.rt.ort->BindInput(p.medS1Binding, "img_4x", p.tMedImg4x.val), "BindInput(med_s1.img_4x)") ||
-            !p.checkOrt(p.rt.ort->BindInput(p.medS1Binding, "timestep", p.tTimestep.val), "BindInput(med_s1.timestep)") ||
-            !p.checkOrt(p.rt.ort->BindOutput(p.medS1Binding, "stage1_out", p.tMedStage1.val), "BindOutput(med_s1.stage1_out)")) {
-            return fail();
-        }
-        if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.medS2Session, &p.medS2Binding), "CreateIoBinding(med_s2)") ||
-            !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "attn1_ps", p.tMedAttn1Ps.val), "BindInput(med_s2.attn1_ps)") ||
-            !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "img_2x", p.tMedImg2x.val), "BindInput(med_s2.img_2x)") ||
-            !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "mid_warp", p.tMedMidWarp.val), "BindInput(med_s2.mid_warp)") ||
-            !p.checkOrt(p.rt.ort->BindInput(p.medS2Binding, "timestep", p.tTimestep.val), "BindInput(med_s2.timestep)") ||
-            !p.checkOrt(p.rt.ort->BindOutput(p.medS2Binding, "stage2_out", p.tMedStage2.val), "BindOutput(med_s2.stage2_out)")) {
-            return fail();
         }
     } else {
         const int64_t H4 = H / 8, W4 = W / 8;
         const int64_t H5 = H / 16, W5 = W / 16;
         p.b4NW = hybridPlan.b4NW;
         p.b5NW = hybridPlan.b5NW;
-        const int64_t nW4 = int64_t(p.b4NW), nW5 = int64_t(p.b5NW);
+        const auto& b4Layout = hybridPlan.b4Layout;
+        const auto& b5Layout = hybridPlan.b5Layout;
 
         if (!p.allocFp16Tensor(p.tImgsPad,      {2, 3,  H,  W}) ||
             !p.allocFp16Tensor(p.tB4Mot,        {2, 16, h2, w2}) ||
@@ -1535,17 +2671,17 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
             !p.allocFp16Tensor(p.tMask,         {1, 4,  H,  W}) ||
             !p.allocFp16Tensor(p.tB4Xn1[0],     {2, H4 * W4, 256}) ||
             !p.allocFp16Tensor(p.tB4Xn1[1],     {2, H4 * W4, 256}) ||
-            !p.allocFp16Tensor(p.tB4Qkv,        {2, nW4, 49, 768}) ||
-            !p.allocFp16Tensor(p.tB4AppWin,     {2, nW4 * 49, 256}) ||
-            !p.allocFp16Tensor(p.tB4MotDiff,    {2, nW4 * 49, 64}) ||
+            !p.allocFp16Tensor(p.tB4Qkv,        b4Layout.qkvShape) ||
+            !p.allocFp16Tensor(p.tB4AppWin,     {2, b4Layout.outputTokens, 256}) ||
+            !p.allocFp16Tensor(p.tB4MotDiff,    {2, b4Layout.outputTokens, 64}) ||
             !p.allocFp16Tensor(p.tB4MotAcc[0],  {2, H4 * W4, 64}) ||
             !p.allocFp16Tensor(p.tB4MotAcc[1],  {2, H4 * W4, 64}) ||
             !p.allocFp16Tensor(p.tB4MotAcc[2],  {2, H4 * W4, 64}) ||
             !p.allocFp16Tensor(p.tB5Xn1[0],     {2, H5 * W5, 512}) ||
             !p.allocFp16Tensor(p.tB5Xn1[1],     {2, H5 * W5, 512}) ||
-            !p.allocFp16Tensor(p.tB5Qkv,        {2, nW5, 49, 1536}) ||
-            !p.allocFp16Tensor(p.tB5AppWin,     {2, nW5 * 49, 512}) ||
-            !p.allocFp16Tensor(p.tB5MotDiff,    {2, nW5 * 49, 128}) ||
+            !p.allocFp16Tensor(p.tB5Qkv,        b5Layout.qkvShape) ||
+            !p.allocFp16Tensor(p.tB5AppWin,     {2, b5Layout.outputTokens, 512}) ||
+            !p.allocFp16Tensor(p.tB5MotDiff,    {2, b5Layout.outputTokens, 128}) ||
             !p.allocFp16Tensor(p.tB5MotAcc[0],  {2, H5 * W5, 128}) ||
             !p.allocFp16Tensor(p.tB5MotAcc[1],  {2, H5 * W5, 128}) ||
             !p.allocFp16Tensor(p.tB5MotAcc[2],  {2, H5 * W5, 128})) {
@@ -1577,18 +2713,71 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         auto bindOut = [&](int seg, const char* nm, const DmlTensorBuf& b) {
             return p.checkOrt(p.rt.ort->BindOutput(p.bbSegBind[seg], nm, b.val), nm);
         };
+        if (p.fusedDepthwise) {
+            for (unsigned stage = 0; stage < p.depthwiseScratch.size(); ++stage) {
+                const int64_t h = stage == 0 ? H4 : H5;
+                const int64_t w = stage == 0 ? W4 : W5;
+                const int64_t c = stage == 0 ? 256 : 512;
+                auto& scratch = p.depthwiseScratch[stage];
+                if (!p.allocFp16Tensor(scratch.expanded, {2, h, w, 4*c}) ||
+                    !p.allocFp16Tensor(scratch.activated, {2, h, w, 4*c}) ||
+                    !p.allocFp16Tensor(scratch.residual, {2, h*w, c}) ||
+                    !p.allocFp16Tensor(scratch.motion, {2, h*w, c/4})) return fail();
+            }
+            for (unsigned block = 0; block < hybridPlan.depthwise.size(); ++block) {
+                const auto& filter = hybridPlan.depthwise[block].coefficients;
+                const auto& scratch = p.depthwiseScratch[block / 4];
+                auto& binding = p.prefixBindings[block];
+                // The first three motions are only consumed by the last block in this stage.
+                const bool direct = p.bindMotionToStage && block % 4 != 3;
+                const auto& motion = direct ? (block < 4 ? p.tB4MotAcc : p.tB5MotAcc)[block % 4] : scratch.motion;
+                if (!p.uploadStaticBuffer(filter.data(), filter.size() * sizeof(uint16_t), p.depthwiseFilters[block]) ||
+                    !p.checkOrt(p.rt.ort->CreateIoBinding(p.prefixSessions[block], &binding), "CreateIoBinding(bb_prefix)") ||
+                    !p.checkOrt(p.rt.ort->BindOutput(binding, "residual", scratch.residual.val), "bb_prefix residual") ||
+                    !p.checkOrt(p.rt.ort->BindOutput(binding, "motion", motion.val), "bb_prefix motion") ||
+                    !p.checkOrt(p.rt.ort->BindOutput(binding, "expanded", scratch.expanded.val), "bb_prefix expanded") ||
+                    !bindIn(block + 1, "residual", scratch.residual) ||
+                    (!direct && !bindIn(block + 1, "motion", scratch.motion)) ||
+                    !bindIn(block + 1, "activated", scratch.activated)) return fail();
+            }
+        }
+        auto bindPostInputs = [&](int segment, const DmlTensorBuf& tokens, const DmlTensorBuf& appearance,
+                                  const DmlTensorBuf& motion) {
+            auto* binding = p.fusedDepthwise ? p.prefixBindings[segment - 1] : p.bbSegBind[segment];
+            return p.checkOrt(p.rt.ort->BindInput(binding, "xn1_in", tokens.val), "xn1_in") &&
+                   p.checkOrt(p.rt.ort->BindInput(binding, "app_win", appearance.val), "app_win") &&
+                   p.checkOrt(p.rt.ort->BindInput(binding, "mot_diff", motion.val), "mot_diff");
+        };
 
-        if (!bindIn(0, "imgs_pad", p.tImgsPad) || !bindOut(0, "xn1_out", p.tB4Xn1[0]) || !bindOut(0, "qkv_out", p.tB4Qkv)) {
+        if (p.stemSession || p.nativeEndpointStem) {
+            if (p.stemSession && !p.allocFp16Tensor(p.stemInput,{1,3,H,W})) return fail();
+            if (!p.checkOrt(p.rt.ort->CreateIoBinding(p.bbSegSess[0],&p.reverseStemTail),"CreateIoBinding(stem tail)")) return fail();
+            for (unsigned i=0;i<2;i++) {
+                if (!p.allocFp16Tensor(p.stemFeatures[i],{1,256,H4,W4})) return fail();
+                if (p.stemSession && (!p.checkOrt(p.rt.ort->CreateIoBinding(p.stemSession,&p.stemBindings[i]),"CreateIoBinding(stem)") ||
+                    !p.checkOrt(p.rt.ort->BindInput(p.stemBindings[i],"imgs_pad",p.stemInput.val),"BindInput(stem)") ||
+                    !p.checkOrt(p.rt.ort->BindOutput(p.stemBindings[i],"features",p.stemFeatures[i].val),"BindOutput(stem)"))) return fail();
+            }
+            for (unsigned i=0;i<2;i++) {
+                auto* tail=i?p.reverseStemTail:p.bbSegBind[0];
+                if (!p.checkOrt(p.rt.ort->BindInput(tail,"previous",p.stemFeatures[1-i].val),"BindInput(previous stem)") ||
+                    !p.checkOrt(p.rt.ort->BindInput(tail,"current",p.stemFeatures[i].val),"BindInput(current stem)")) return fail();
+            }
+            if (!p.checkOrt(p.rt.ort->BindOutput(p.reverseStemTail,"xn1_out",p.tB4Xn1[0].val),"BindOutput(stem xn1)") ||
+                !p.checkOrt(p.rt.ort->BindOutput(p.reverseStemTail,"qkv_out",p.tB4Qkv.val),"BindOutput(stem qkv)")) return fail();
+        } else if (!bindIn(0, "imgs_pad", p.tImgsPad)) return fail();
+        if (!bindOut(0, "xn1_out", p.tB4Xn1[0]) || !bindOut(0, "qkv_out", p.tB4Qkv)) {
             return fail();
         }
         for (int k = 1; k <= 3; ++k) {
             const int inSlot = (k - 1) & 1, outSlot = k & 1;
-            if (!bindIn(k, "xn1_in", p.tB4Xn1[inSlot]) || !bindIn(k, "app_win", p.tB4AppWin) || !bindIn(k, "mot_diff", p.tB4MotDiff) ||
-                !bindOut(k, "mot_out", p.tB4MotAcc[k - 1]) || !bindOut(k, "xn1_out", p.tB4Xn1[outSlot]) || !bindOut(k, "qkv_out", p.tB4Qkv)) {
+            if (!bindPostInputs(k, p.tB4Xn1[inSlot], p.tB4AppWin, p.tB4MotDiff) ||
+                (!p.bindMotionToStage && !bindOut(k, "mot_out", p.tB4MotAcc[k - 1])) ||
+                !bindOut(k, "xn1_out", p.tB4Xn1[outSlot]) || !bindOut(k, "qkv_out", p.tB4Qkv)) {
                 return fail();
             }
         }
-        if (!bindIn(4, "xn1_in", p.tB4Xn1[1]) || !bindIn(4, "app_win", p.tB4AppWin) || !bindIn(4, "mot_diff", p.tB4MotDiff) ||
+        if (!bindPostInputs(4, p.tB4Xn1[1], p.tB4AppWin, p.tB4MotDiff) ||
             !bindIn(4, "mot0", p.tB4MotAcc[0]) || !bindIn(4, "mot1", p.tB4MotAcc[1]) || !bindIn(4, "mot2", p.tB4MotAcc[2]) ||
             !bindOut(4, "b4_mot_ps", p.tB4Mot) || !bindOut(4, "b4_app_ps", p.tB4App) ||
             !bindOut(4, "xn1_out", p.tB5Xn1[0]) || !bindOut(4, "qkv_out", p.tB5Qkv)) {
@@ -1596,12 +2785,13 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         }
         for (int k = 1; k <= 3; ++k) {
             const int seg = 4 + k, inSlot = (k - 1) & 1, outSlot = k & 1;
-            if (!bindIn(seg, "xn1_in", p.tB5Xn1[inSlot]) || !bindIn(seg, "app_win", p.tB5AppWin) || !bindIn(seg, "mot_diff", p.tB5MotDiff) ||
-                !bindOut(seg, "mot_out", p.tB5MotAcc[k - 1]) || !bindOut(seg, "xn1_out", p.tB5Xn1[outSlot]) || !bindOut(seg, "qkv_out", p.tB5Qkv)) {
+            if (!bindPostInputs(seg, p.tB5Xn1[inSlot], p.tB5AppWin, p.tB5MotDiff) ||
+                (!p.bindMotionToStage && !bindOut(seg, "mot_out", p.tB5MotAcc[k - 1])) ||
+                !bindOut(seg, "xn1_out", p.tB5Xn1[outSlot]) || !bindOut(seg, "qkv_out", p.tB5Qkv)) {
                 return fail();
             }
         }
-        if (!bindIn(8, "xn1_in", p.tB5Xn1[1]) || !bindIn(8, "app_win", p.tB5AppWin) || !bindIn(8, "mot_diff", p.tB5MotDiff) ||
+        if (!bindPostInputs(8, p.tB5Xn1[1], p.tB5AppWin, p.tB5MotDiff) ||
             !bindIn(8, "mot0", p.tB5MotAcc[0]) || !bindIn(8, "mot1", p.tB5MotAcc[1]) || !bindIn(8, "mot2", p.tB5MotAcc[2]) ||
             !bindOut(8, "b5_mot_ps", p.tB5Mot) || !bindOut(8, "b5_app_ps", p.tB5App)) {
             return fail();
@@ -1627,9 +2817,47 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
         }
     }
 
+    if ((p.packMediumFields || p.sampleHighFields) && !p.createPackedFields()) return fail();
     p.populateStaticDescriptors();
+    if (p.nativeMediumGraphs) {
+        if (matrixMlp && !p.enableMatrixAttention())
+            return fail();
+        if (matrixMlp && p.mediumMatrixAttention && !p.initializeMatrixMlp(mediumWeights)) return fail();
+        if (projection && p.mediumMatrixMlp && !p.initializeFusedProjection(mediumWeights)) return fail();
+        if (sampled && p.fusedProjection && !p.initializeSampledWarp()) return fail();
+        if (residualQkv && p.fusedProjection && !p.initializeResidualQkv(mediumWeights)) return fail();
+        if (p.stageEntryQkv && !p.fusedResidualQkv) return fail();
+        if (shuffleMlp) {
+            if (p.mediumMatrixMlp) p.initializeShuffleMlp();
+            try {
+                if (!p.initializeMediumTransitions(mediumWeights)) return fail();
+            } catch (const std::exception& e) {
+                log::error("amd-vfg", std::format("fixed-shape Medium transition initialization: {}", e.what()));
+                return fail();
+            }
+        }
+    }
+    if (highMatrixAttention && !p.enableMatrixAttention()) return fail();
+    if (p.nativeEndpointStem) {
+        try {
+            using Graph = amd_vfg_detail::MediumGraph;
+            if (!checkHr(p.dmlDevice->CreateCommandRecorder(IID_PPV_ARGS(&p.matrixRecorder)), "high graph recorder")) return fail();
+            if (p.nativeEndpointStem) {
+                if (!p.initializeMediumGraph(p.endpointPasses[0][0], Graph::HighEndpointStem, mediumWeights,
+                                             {&p.tImgsPad}, {&p.stemFeatures[0]})) return fail();
+                log::info("amd-vfg", "High endpoint convolution cache initialized for adjacent pairs");
+            }
+        } catch (const std::exception& e) {
+            log::error("amd-vfg", std::format("fixed-shape high graph initialization: {}", e.what()));
+            return fail();
+        }
+    }
     p.ready = true;
     p.failed = false;
+    if (p.medium2xPreset) log::info("amd-vfg", "RX 9070 XT medium 2x fusion preset initialized");
+    if (p.bindMotionToStage) log::info("amd-vfg", "High 2x motion projections bound to stage inputs");
+    if (p.singleThreadOrtSessions) log::info("amd-vfg", "High 2x DirectML sessions use a single CPU thread per session");
+    if (useRx9070XtPreset) log::info("amd-vfg", "RX 9070 XT fixed-shape preset initialized");
 
     const double initMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - startTime).count();
     log::info("amd-vfg", std::format(
@@ -1644,6 +2872,7 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context,
 
 bool VfgAmdDmlBackend::created() const { return impl_ && impl_->ready; }
 bool VfgAmdDmlBackend::hasPair() const { return created() && impl_->havePair; }
+bool VfgAmdDmlBackend::usesGraphInputHistory() const { return created() && impl_->graphInputHistory; }
 bool VfgAmdDmlBackend::failed() const { return impl_ && impl_->failed; }
 
 bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
@@ -1653,21 +2882,22 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
     if (!created()) return false;
     auto& p = *impl_;
     if (p.failed || !list || !texture || parity > 1u) return false;
+    if (p.graphInputHistory && texture != p.inputs[parity].Get()) return false;
     const auto desc = texture->GetDesc();
     if (desc.Width != p.width || desc.Height != p.height || desc.Format != p.format) return false;
 
     p.hasGpuWork = true;
     p.captureSources[parity] = texture;
-    // Copy real frame into inputs[parity] and transition to SRV
-    if (p.inputStates[parity] != D3D12_RESOURCE_STATE_COPY_DEST) {
+    p.stemValid[parity] = false;
+    if (mode == CaptureMode::ResetPair) p.stemValid.fill(false);
+    // Graph-owned parity textures are already shader-readable on this queue.
+    if (!p.graphInputHistory) {
         D3D12_RESOURCE_BARRIER b{};
-        transitionBarrier(b, p.inputs[parity].Get(), p.inputStates[parity], D3D12_RESOURCE_STATE_COPY_DEST);
-        list->ResourceBarrier(1, &b);
-        p.inputStates[parity] = D3D12_RESOURCE_STATE_COPY_DEST;
-    }
-    list->CopyResource(p.inputs[parity].Get(), texture);
-    {
-        D3D12_RESOURCE_BARRIER b{};
+        if (p.inputStates[parity] != D3D12_RESOURCE_STATE_COPY_DEST) {
+            transitionBarrier(b, p.inputs[parity].Get(), p.inputStates[parity], D3D12_RESOURCE_STATE_COPY_DEST);
+            list->ResourceBarrier(1, &b);
+        }
+        list->CopyResource(p.inputs[parity].Get(), texture);
         transitionBarrier(b, p.inputs[parity].Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         list->ResourceBarrier(1, &b);
         p.inputStates[parity] = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -1683,7 +2913,7 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
     const bool canCompare = (mode == CaptureMode::ComparePair) && p.haveFrame;
     // Ensure previous texture is also in NON_PIXEL_SHADER_RESOURCE if comparing
     const unsigned prevIdx = 1u - parity;
-    if (canCompare && p.inputStates[prevIdx] != D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) {
+    if (!p.graphInputHistory && canCompare && p.inputStates[prevIdx] != D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) {
         D3D12_RESOURCE_BARRIER b{};
         transitionBarrier(b, p.inputs[prevIdx].Get(), p.inputStates[prevIdx], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         list->ResourceBarrier(1, &b);
@@ -1702,8 +2932,9 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
     // Record PreprocessCS directly onto caller's command list (zero extra submission)
     ID3D12DescriptorHeap* heaps[] = {p.descHeap.Get()};
     list->SetDescriptorHeaps(1, heaps);
-    list->SetComputeRootSignature(p.preRootSig.Get());
-    list->SetPipelineState(p.prePso.Get());
+    const bool cachedPyramids = p.cachedPrePso && p.havePair && p.lastPairParity == prevIdx;
+    list->SetComputeRootSignature(cachedPyramids ? p.cachedPreRootSig.Get() : p.preRootSig.Get());
+    list->SetPipelineState(cachedPyramids ? p.cachedPrePso.Get() : p.prePso.Get());
     if (p.quality == 1u) {
         const uint32_t consts[8] = {
             p.geo.srcW, p.geo.srcH, p.geo.flowW, p.geo.flowH,
@@ -1711,7 +2942,11 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
         };
         list->SetComputeRoot32BitConstants(0, 8, consts, 0);
         list->SetComputeRootDescriptorTable(1, p.slotGpu(Impl::kPreSlotBase + parity));
-        list->Dispatch(((p.geo.padW / 4u) + 7u) / 8u, ((p.geo.padH / 4u) + 7u) / 8u, 1u);
+        if (cachedPyramids) {
+            list->Dispatch(p.geo.padW / 16u, p.geo.padH / 8u, 1u);
+        } else {
+            list->Dispatch(((p.geo.padW / 4u) + 7u) / 8u, ((p.geo.padH / 4u) + 7u) / 8u, 1u);
+        }
 
         D3D12_RESOURCE_BARRIER uavB[3]{};
         uavB[0].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; uavB[0].UAV.pResource = p.tMedImg1x.res.Get();
@@ -1756,12 +2991,15 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
             return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         };
         double bbMs = 0.0, s1Ms = 0.0, midMs = 0.0, s2Ms = 0.0;
-        if (!p.backboneValid) {
+        const bool firstForPair = !p.backboneValid;
+        if (firstForPair) {
             const auto t0 = std::chrono::steady_clock::now();
             auto runMedSeg = [&](size_t idx) -> bool {
                 return p.checkOrt(p.rt.ort->RunWithBinding(p.medSegSess[idx], p.runOpts, p.medSegBind[idx]), "RunWithBinding(med_seg)");
             };
-            if (!p.medHlslGelu) {
+            if (p.nativeMediumGraphs) {
+                if (!p.runNativeBackbone(checkpoint)) { p.failed = true; return false; }
+            } else if (!p.medHlslGelu) {
                 for (int b = 0; b < 4; ++b) {
                     if (!runMedSeg(size_t(b)) || !p.dispatchMedWindowAttn(false, uint32_t(b))) { p.failed = true; return false; }
                 }
@@ -1778,10 +3016,10 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
                     const uint32_t bi = uint32_t(b & 3);
                     const size_t segA = size_t(1 + b * 2);
                     const size_t segB = segA + 1u;
-                    if (!p.dispatchMedWindowAttn(isA2, bi) ||
-                        !runMedSeg(segA) ||
-                        !p.dispatchMedExactGelu(isA2) ||
-                        !runMedSeg(segB)) {
+                    if (!p.dispatchMedWindowAttn(isA2, bi)) { p.failed = true; return false; }
+                    const bool blockOk = p.nativeMediumBlocks && bi < 3 ? p.nativeBlock(b) :
+                        (runMedSeg(segA) && p.dispatchMedExactGelu(isA2) && runMedSeg(segB));
+                    if (!blockOk) {
                         p.failed = true;
                         return false;
                     }
@@ -1792,10 +3030,27 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
             p.backboneValid = true;
         }
         if (checkpoint) checkpoint();
-        if (!p.uploadTimestepToGpu(timestep)) { p.failed = true; return false; }
+        auto* coarseHead = &p.medCoarseHead;
+        auto* fineHead = &p.medFineHead;
+        const auto phase = std::find(p.headPhases.begin(), p.headPhases.end(), timestep);
+        if (p.residentPhases.res && phase != p.headPhases.end()) {
+            const auto index = static_cast<size_t>(phase - p.headPhases.begin());
+            coarseHead = &p.coarsePhasePasses[index];
+            fineHead = &p.finePhasePasses[index];
+        } else if (!p.uploadTimestepToGpu(timestep)) { p.failed = true; return false; }
+
+        if (p.residentPhases.res && !checkpoint && !p.profileMedium) {
+            uint32_t slot = 0;
+            if (!p.acquireMiniSlot(slot)) { p.failed = true; return false; }
+            p.recordMatrix(*coarseHead);
+            p.recordMedMidWarp(firstForPair);
+            p.recordMatrix(*fineHead);
+            if (!p.submitMiniSlot(slot)) { p.failed = true; return false; }
+            return true;
+        }
 
         const auto t1 = std::chrono::steady_clock::now();
-        if (!p.checkOrt(p.rt.ort->RunWithBinding(p.medS1Session, p.runOpts, p.medS1Binding), "RunWithBinding(med_s1)")) {
+        if (!(p.nativeMediumGraphs ? p.runMediumGraph(*coarseHead) : p.checkOrt(p.rt.ort->RunWithBinding(p.medS1Session, p.runOpts, p.medS1Binding), "RunWithBinding(med_s1)"))) {
             p.failed = true;
             return false;
         }
@@ -1803,12 +3058,12 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
         if (checkpoint) checkpoint();
 
         const auto t2 = std::chrono::steady_clock::now();
-        if (!p.dispatchMedMidWarp()) { p.failed = true; return false; }
+        if (!p.dispatchMedMidWarp(firstForPair)) { p.failed = true; return false; }
         if (p.profileMedium) midMs = syncMs(t2);
         if (checkpoint) checkpoint();
 
         const auto t3 = std::chrono::steady_clock::now();
-        if (!p.checkOrt(p.rt.ort->RunWithBinding(p.medS2Session, p.runOpts, p.medS2Binding), "RunWithBinding(med_s2)")) {
+        if (!(p.nativeMediumGraphs ? p.runMediumGraph(*fineHead) : p.checkOrt(p.rt.ort->RunWithBinding(p.medS2Session, p.runOpts, p.medS2Binding), "RunWithBinding(med_s2)"))) {
             p.failed = true;
             return false;
         }
@@ -1822,8 +3077,17 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
 
     // Run 9-segment hybrid backbone ONCE per pair (subframe 1); reuse cached GPU features for subframes 2..M-1!
     if (!p.backboneValid) {
+        if ((p.stemSession || p.nativeEndpointStem) && (!p.computeStem(1u-parity,0) || !p.computeStem(parity,1))) {
+            p.failed=true; return false;
+        }
         auto runSeg = [&](int idx) -> bool {
-            return p.checkOrt(p.rt.ort->RunWithBinding(p.bbSegSess[idx], p.runOpts, p.bbSegBind[idx]), "RunWithBinding(bb_seg)");
+            if (p.fusedDepthwise && idx > 0) {
+                const auto block = unsigned(idx - 1);
+                if (!p.checkOrt(p.rt.ort->RunWithBinding(p.prefixSessions[block], p.runOpts, p.prefixBindings[block]),
+                                "RunWithBinding(bb_prefix)") || !p.dispatchDepthwise(block)) return false;
+            }
+            auto* binding = (idx==0 && p.reverseStemTail && parity==1) ? p.reverseStemTail : p.bbSegBind[idx];
+            return p.checkOrt(p.rt.ort->RunWithBinding(p.bbSegSess[idx], p.runOpts, binding), "RunWithBinding(bb_seg)");
         };
         for (int b = 0; b < 4; ++b) {
             if (!runSeg(b) || !p.dispatchWindowCrossAttn(false, uint32_t(b))) { p.failed = true; return false; }
@@ -1884,6 +3148,7 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
 
     ID3D12DescriptorHeap* heaps[] = {p.descHeap.Get()};
     list->SetDescriptorHeaps(1, heaps);
+    if (p.packMediumFields || p.sampleHighFields) p.recordPackFields(list);
     list->SetComputeRootSignature(p.mergeRootSig.Get());
     list->SetPipelineState(p.mergePso.Get());
     const uint32_t consts[10] = {
@@ -1903,6 +3168,8 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
     postB[2].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; postB[2].UAV.pResource = outputTexture;
     transitionBarrier(postB[3], p.cutResults.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_PREDICATION);
     list->ResourceBarrier(4, postB.data());
+    if (p.packMediumFields || p.sampleHighFields)
+        p.transitionPackedFields(list, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON);
     p.cutState = D3D12_RESOURCE_STATE_PREDICATION;
     return true;
 }
@@ -1913,6 +3180,7 @@ ID3D12Resource* VfgAmdDmlBackend::shotChangeResults() const {
 
 void VfgAmdDmlBackend::reset() {
     if (!impl_) return;
+    impl_->stemValid.fill(false);
     impl_->haveFrame = false;
     impl_->havePair = false;
     impl_->backboneValid = false;
@@ -1940,10 +3208,16 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext&, ID3D12CommandQueue*,
     return false;
 }
 bool VfgAmdDmlBackend::created() const { return false; }
+bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context, ID3D12CommandQueue* queue,
+                                  const std::wstring& root, unsigned width, unsigned height, DXGI_FORMAT format,
+                                  unsigned multiplier, unsigned flowResolution, unsigned quality, const std::array<ID3D12Resource*, 2>&) {
+    return initialize(context, queue, root, width, height, format, multiplier, flowResolution, quality);
+}
+bool VfgAmdDmlBackend::usesGraphInputHistory() const { return false; }
 bool VfgAmdDmlBackend::hasPair() const { return false; }
 bool VfgAmdDmlBackend::failed() const { return false; }
 bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, CaptureMode) { return false; }
-bool VfgAmdDmlBackend::generate(unsigned, unsigned, unsigned, bool) { return false; }
+bool VfgAmdDmlBackend::generate(unsigned, unsigned, unsigned, bool, const std::function<void()>&) { return false; }
 bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, bool) { return false; }
 ID3D12Resource* VfgAmdDmlBackend::shotChangeResults() const { return nullptr; }
 void VfgAmdDmlBackend::reset() {}
