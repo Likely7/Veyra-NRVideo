@@ -39,6 +39,7 @@
 #include "veyra/engine/ExportOptions.h"
 #include "veyra/engine/LiveRecorder.h"
 #include "veyra/engine/VirtualCamera.h"
+#include "veyra/engine/GpuOverlay.h"
 #include "veyra/engine/ScreenTextCapture.h"
 #include "veyra/engine/ConsoleAimReadback.h"
 #include "veyra/engine/DisplayStateService.h"
@@ -124,6 +125,7 @@ struct PlayerSnapshot {
     uint64_t nrReuseFrames=0;
     std::string nrReuseUnavailable;
     bool videoHdrActive=false; // TrueHDR actually running this graph (needs an HDR display path)
+    bool hdrOutput=false; // True while the active graph outputs an HDR swapchain (HDR10 or scRGB)
     std::wstring backendWarning;
     bool nrPreparing=false;
     std::wstring sourceNotice;
@@ -406,6 +408,7 @@ public:
     bool uninstallVirtualCamera(std::wstring& error);
     bool installVirtualCamera(std::wstring& error);
     VirtualCameraStatus virtualCameraSnapshot()const;
+    OverlayStack& displayOverlays() noexcept { return displayOverlays_; }
     // On-screen text for live translation (ScreenTextCapture.h): while enabled, a
     // region of the presented picture is read by Windows OCR a few times a second.
     // Any thread.
@@ -482,6 +485,7 @@ private:
     PresentCaptureFanout observedCaptures_{outputCaptures_,aimReadback_};
     PresentCaptureFanout captures_{recordingCaptures_,observedCaptures_};
     // Declared before worker_: it outlives the engine thread's presenters.
+    OverlayStack displayOverlays_;
     DisplayStateService displayStates_;
     std::thread worker_;
     std::unique_ptr<PreviewGpuSession> prewarmed_; // engine dispatcher only

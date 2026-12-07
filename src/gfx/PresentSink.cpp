@@ -673,6 +673,7 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
     scanoutMonitor_.reset();
     lastCompositionMode_.store(-1, std::memory_order_relaxed);
     vrrActive_ = false;
+    occluded_ = false;
     device_ = device;
     // These are borrowed until shutdown. Bind the current queue before any
     // fallible creation: a failed reopen must never signal the previous queue.
@@ -776,6 +777,7 @@ bool PresentSink::initialize(ID3D12Device* device, ID3D12CommandQueue* queue,
         if(xess_){
             // Re-initializing the same backend (a settings change): the old
             // wrapper owns the window's swapchain slot until it is destroyed.
+            waitForQueueIdle();
             for(auto& b:backBuffers_)b.Reset();
             swapChain_.Reset();swapChain4_.Reset();
             xess_.reset();
@@ -971,9 +973,19 @@ bool PresentSink::present(Status& status, bool retainDisplaySlot)
     diagnostics::PresentCallTrace::mark("PresentSink.before DXGI");
     const HRESULT hr = swapChain_->Present(syncInterval, flags);
     diagnostics::PresentCallTrace::mark("DXGI.Present");
+    const bool wasOccluded = occluded_;
+    occluded_ = (hr == DXGI_STATUS_OCCLUDED);
+    if (wasOccluded && hr == S_OK) {
+        if (scanoutMonitor_) {
+            LARGE_INTEGER nowQpc{};
+            QueryPerformanceCounter(&nowQpc);
+            scanoutMonitor_->observeDisjoint(nowQpc.QuadPart);
+        }
+        resetScanoutPace();
+    }
     presentTiming_.callMs=split();presentTiming_.result=hr;
     UINT presentId=0;
-    if(SUCCEEDED(hr)&&trackScanout){
+    if(SUCCEEDED(hr)&&trackScanout&&!occluded_){
         if(SUCCEEDED(swapChain_->GetLastPresentCount(&presentId))){
             pendingPresents_[pendingPresentNext_++%pendingPresents_.size()]={presentId,presentQpc.QuadPart,syncInterval==0};
             if(hr==S_OK&&keepSlot&&presentId){
@@ -1310,10 +1322,59 @@ std::optional<UINT> PresentSink::retiredPresentCount()const{
     return submitted;
 }
 
+bool PresentSink::probeOccluded(){
+    if(!occluded_||!swapChain_)return occluded_;
+    const HRESULT hr=swapChain_->Present(0,DXGI_PRESENT_TEST);
+    if(hr==S_OK){
+        occluded_=false;
+        if(scanoutMonitor_){
+            LARGE_INTEGER nowQpc{};
+            QueryPerformanceCounter(&nowQpc);
+            scanoutMonitor_->observeDisjoint(nowQpc.QuadPart);
+        }
+        resetScanoutPace();
+    }else if(hr==DXGI_STATUS_OCCLUDED){
+        occluded_=true;
+    }
+    return occluded_;
+}
+
 bool PresentSink::recoverPresentationCapacity(){
     if(waitPresentationReady(0))return true;
-    const auto retired=retiredPresentCount();
-    if(!retired)return false;
+    if(!swapChain_)return false;
+    UINT submitted=0;
+    DXGI_FRAME_STATISTICS stats{};
+    const HRESULT lastHr=swapChain_->GetLastPresentCount(&submitted);
+    const HRESULT statsHr=swapChain_->GetFrameStatistics(&stats);
+    const bool disjoint=(statsHr==DXGI_ERROR_FRAME_STATISTICS_DISJOINT);
+    const std::optional<UINT> retired=(lastHr==S_OK&&statsHr==S_OK&&submitted!=0&&submitted==stats.PresentCount)
+        ? std::optional<UINT>(submitted) : std::nullopt;
+    if(occluded_||disjoint||!retired){
+        const HRESULT testHr=swapChain_->Present(0,DXGI_PRESENT_TEST);
+        if(testHr==DXGI_STATUS_OCCLUDED){
+            if(!occluded_)log::info("pacing","swapchain occluded during DXGI capacity stall; holding recovery until visible");
+            occluded_=true;
+            return false;
+        }
+        if((occluded_||disjoint)&&testHr==S_OK){
+            const bool wasOccluded=occluded_;
+            occluded_=false;
+            const auto signal=WaitForSingleObject(latencyHandle_,0);
+            if(signal!=WAIT_OBJECT_0&&signal!=WAIT_TIMEOUT)return false;
+            verifyRecoveredSignal_=signal==WAIT_TIMEOUT;
+            capacityAcquired_=true;
+            if(scanoutMonitor_){
+                LARGE_INTEGER nowQpc{};
+                QueryPerformanceCounter(&nowQpc);
+                scanoutMonitor_->observeDisjoint(nowQpc.QuadPart);
+            }
+            resetScanoutPace();
+            log::info("pacing",std::format("recovered live DXGI capacity after {} (testHr=0x{:X} statsHr=0x{:X} submitted={})",
+                wasOccluded?"occlusion":"disjoint",unsigned(testHr),unsigned(statsHr),submitted));
+            return true;
+        }
+        if(!retired)return false;
+    }
     // A present retired without a usable notification. Consume any count that
     // arrived during the queries so this one allowance does not duplicate it.
     const auto signal=WaitForSingleObject(latencyHandle_,0);
@@ -1417,7 +1478,7 @@ void PresentSink::resize(uint32_t width, uint32_t height)
 void PresentSink::shutdown()
 {
     if(latencyHandle_){CloseHandle(latencyHandle_);latencyHandle_=nullptr;}
-    pacing_=false;capacityAcquired_=false;verifyRecoveredSignal_=false;
+    pacing_=false;capacityAcquired_=false;verifyRecoveredSignal_=false;occluded_=false;
     // Dependency order (s10, proven by the 0x87D matrix): backbuffers ->
     // swapchain -> window -> factory. The window must OUTLIVE the swapchain:
     // with the D3D12 debug layer active, releasing a flip swapchain whose

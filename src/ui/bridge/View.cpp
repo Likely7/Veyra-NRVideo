@@ -706,5 +706,9 @@ QVariantList QmlPlayerBridge::frameTimes() const {
     return out;
 }
 
+bool QmlPlayerBridge::hdrOutputActive() const {
+    return impl_->snapshot.running && (impl_->snapshot.hdrOutput || impl_->snapshot.videoHdrActive);
+}
+
 
 } // namespace veyra::ui

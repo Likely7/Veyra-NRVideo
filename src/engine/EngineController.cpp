@@ -264,7 +264,7 @@ EngineController::~EngineController(){
 void EngineController::dispatch(){
     for(;;){std::function<void()> task;{std::unique_lock lock(mutex_);wake_.wait(lock,[&]{return shutdown_||bool(pending_);});if(shutdown_)break;task=std::move(pending_);pending_={};busy_=true;stop_=false;}
         try{task();}catch(const std::exception&){status(L"任务异常，已停止；请查看诊断",true);}
-        {std::lock_guard lock(mutex_);busy_=false;snapshot_.running=false;if(snapshot_.transport==TransportState::Stopping)snapshot_.transport=TransportState::Empty;}
+        {std::lock_guard lock(mutex_);busy_=false;snapshot_.running=false;snapshot_.hdrOutput=false;if(snapshot_.transport==TransportState::Stopping)snapshot_.transport=TransportState::Empty;}
     }
     prewarmed_.reset();
     {std::lock_guard lock(mutex_);dispatchExited_=true;}dispatchDone_.notify_all();
@@ -1054,7 +1054,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
         }
     };
     auto presenter=std::make_unique<VideoPresenter>();
-    presenter->setCapture(&captures_);presenter->setDisplayStates(&displayStates_);
+    presenter->setCapture(&captures_);presenter->setDisplayStates(&displayStates_);presenter->setOverlays(&displayOverlays_);
     auto& coreCache=gpu->core;auto& recentGraphCache=gpu->recent;auto& graph=gpu->graph;
     CaptureGraphPreparation capturePreparation;
     auto& graphBytes=gpu->graphBytes;auto cacheBudgetPolledAt=Clock::now();
@@ -1469,9 +1469,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                            std::unique_ptr<VideoPresenter::PreparedOpening> prepared={}){
                 // NGX creation cannot be interrupted. Observe exit when it
                 // returns, before touching a UI-owned HWND or creating views.
-                return !stop_&&presenter->open(ctx,window,*graph,selected.settings.captureCompatible,!isCapture&&!isImage,
-                                              std::move(prepared),provisionalCaptureSurface)&&
+                const bool ok=!stop_&&presenter->open(ctx,window,*graph,selected.settings.captureCompatible,!isCapture&&!isImage,
+                                                      std::move(prepared),provisionalCaptureSurface)&&
                     !stop_&&(!createViews||graph->createViews());
+                if(ok){std::lock_guard lock(mutex_);snapshot_.hdrOutput=graph->hdrOutput()||graph->videoHdrActive();}
+                return ok;
             };
             std::shared_ptr<AmdObjectShaderJob> amdObjectJob;
             bool deferredAmdObject=false;
@@ -1659,6 +1661,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 else if(!clampedOverCapability&&!disableFailedBackend(reduced,failure))return false;
                     veyra::log::warn("backend-recovery",std::format("initialization failed component={} attempt={} revision={} -> nr={} sr={} multiplier={}; original SDK error above",unsigned(failure),attempt+1,reduced.revision,reduced.nr,reduced.sr,reduced.multiplier));
+                    if((selected.settings.frameGenerationBackend==FrameGenerationBackend::Vfg||
+                        selected.settings.frameGenerationBackend==FrameGenerationBackend::AmdVfg)&&
+                       failure==FailedBackend::Fg&&ctx.adapter().vendorId!=0x10DE&&ctx.adapter().vendorId!=0x1002){
+                        veyra::log::warn("backend-recovery",std::format(
+                            "VFG init failed on non-NVIDIA/AMD adapter vendorId={} (0x{:04X}) deviceId=0x{:04X}; "
+                            "on Optimus/hybrid laptops select the discrete NVIDIA or AMD GPU in Veyra Settings or Windows Graphics Settings",
+                            ctx.adapter().vendorIdHex,ctx.adapter().vendorId,ctx.adapter().deviceId));
+                    }
                     if(!backendRecoveryWarning.empty())backendRecoveryWarning+=L"；";
                     const uint32_t ngxResult=uint32_t(graph->failedNgxResult());
                     if(retryLow)backendRecoveryWarning+=vfgFaultWarningText(keptHigh,cudaPoisonedBeforeShutdown);
@@ -2680,8 +2690,35 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // poll: the poll collects GPU timings and FG budget samples, and a frame
             // due meanwhile waited for it (the P99 present interval is the 1% low).
             // The step checks its own fence; it does not need the poll.
+            auto windowVisibilityState=[&](bool probe){
+                struct Visibility{bool iconic=false;bool zeroClient=false;bool foreground=false;bool occluded=false;};
+                Visibility v;
+                const HWND root=window?GetAncestor(window,GA_ROOT):nullptr;
+                const HWND top=root?root:window;
+                v.iconic=top&&IsIconic(top)!=FALSE;
+                RECT rc{};
+                v.zeroClient=!window||!IsWindow(window)||!GetClientRect(window,&rc)||rc.right<1||rc.bottom<1;
+                const HWND fg=GetForegroundWindow();
+                v.foreground=top&&fg&&(fg==top||GetAncestor(fg,GA_ROOT)==top);
+                v.occluded=presenter&&(probe?presenter->probeOccluded():presenter->occluded());
+                return v;
+            };
+            bool gpuOcclusionHoldLogged=false;
+            bool gpuOcclusionResetPending=false;
             auto advanceLive=[&]{applyPresentation();if(liveScheduler){
                 const auto halted=[&]{return stop_||(paused_&&!seekPreviewPending)||seekSeconds_>=0;};
+                if(gpuOcclusionResetPending){
+                    const auto vis=windowVisibilityState(true);
+                    if(!vis.iconic&&!vis.zeroClient&&!vis.occluded){
+                        gpuOcclusionResetPending=false;
+                        gpuOcclusionHoldLogged=false;
+                        cadence.reset();
+                        resetDisplayLock();
+                        if(presenter)presenter->resetScanoutPace();
+                        liveDisplayHistoryResetPending=true;
+                        log::info("gpu-preview-safety","window visible again after occluded/minimized GPU hold; pacing and history reset");
+                    }
+                }
                 if(!halted()&&preciseDeadlines&&liveScheduler->preciseWake()){const auto now=host100ns(),due=liveScheduler->wakeAt();if(due>0&&due<=now)liveScheduler->advance(now);}
                 pollCompletions();
                 if(halted()){liveScheduler->cancel();cadence.reset();resetDisplayLock();return;}
@@ -2693,31 +2730,72 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const auto& output=oldest.output;
                         const auto completed=[](ID3D12Fence* fence){return fence?fence->GetCompletedValue():uint64_t{0};};
                         const auto describeFence=[&] {
-                            return std::format("source={} revision={} videoTarget={} videoCompleted={} generatedTarget={} generatedCompleted={} sr={} nr={} fg={}",
+                            const auto vis=windowVisibilityState(false);
+                            return std::format("source={} revision={} videoTarget={} videoCompleted={} generatedTarget={} generatedCompleted={} presentationTarget={} presentationCompleted={} iconic={} foreground={} occluded={} sr={} nr={} fg={}",
                                 output.batch.identity.sourceFrameId,output.batch.identity.settingsRevision,
                                 output.videoFenceValue,completed(output.videoFenceObject.Get()),
-                                output.genFenceValue,completed(output.genFenceObject.Get()),options.sr,options.nr,options.fg);
+                                output.genFenceValue,completed(output.genFenceObject.Get()),
+                                presenter?presenter->presentationFenceTarget():uint64_t{0},
+                                presenter?presenter->presentationFenceCompleted():uint64_t{0},
+                                vis.iconic?1:0,vis.foreground?1:0,vis.occluded?1:0,
+                                options.sr,options.nr,options.fg);
                         };
                         auto recovery=PreviewGpuCompletionResult::TimedOut;
                         if(cardCapacityRecovery){
-                            // Hold new submissions during this short check. A transient
-                            // capture hitch can clear the actual fence without a reset.
-                            constexpr auto recoveryWindow=std::chrono::seconds(1);
-                            log::warn("gpu-preview-safety","capture GPU completion late; checking pending fences "+describeFence());
-                            recovery=waitForPreviewGpuCompletion(Clock::now()+recoveryWindow,
-                                []{return Clock::now();},halted,[&]{uint32_t reason=0;return ctx.checkDeviceAlive(reason);},
-                                [&]{return output.gpuComplete();},[&](Clock::time_point until){
+                            uint32_t removedReason=0;
+                            if(!ctx.checkDeviceAlive(removedReason)){
+                                recovery=PreviewGpuCompletionResult::DeviceLost;
+                            }else{
+                                const auto vis=windowVisibilityState(true);
+                                if(vis.iconic||vis.zeroClient||vis.occluded){
+                                    if(!gpuOcclusionHoldLogged){
+                                        gpuOcclusionHoldLogged=true;
+                                        log::warn("gpu-preview-safety","holding live GPU completion wait while window minimized/occluded "+describeFence());
+                                    }
+                                    gpuOcclusionResetPending=true;
+                                    watchdog_->beat();
                                     std::unique_lock lock(mutex_);
-                                    wake_.wait_until(lock,until,halted);
-                                });
-                            if(recovery==PreviewGpuCompletionResult::Cancelled||halted()){
-                                liveScheduler->cancel();cadence.reset();return;
-                            }
-                            if(recovery==PreviewGpuCompletionResult::Ready){
-                                log::info("gpu-preview-safety","capture GPU completion recovered "+describeFence());
-                                pollCompletions();
-                                liveScheduler->advance(host100ns());
-                                return;
+                                    wake_.wait_for(lock,std::chrono::milliseconds(15),halted);
+                                    return;
+                                }
+                                // Hold new submissions during this bounded check (~10 s total including the
+                                // initial 3 s threshold). Focus-switch / DWM stalls clear without a reset,
+                                // while a real 2 s Windows TDR triggers DeviceLost immediately (#520 / #512).
+                                constexpr auto recoveryWindow=std::chrono::seconds(7);
+                                log::warn("gpu-preview-safety","capture GPU completion late; checking pending fences (up to 7s) "+describeFence());
+                                recovery=waitForPreviewGpuCompletion(Clock::now()+recoveryWindow,
+                                    []{return Clock::now();},halted,[&]{uint32_t reason=0;return ctx.checkDeviceAlive(reason);},
+                                    [&]{return output.gpuComplete();},[&](Clock::time_point until){
+                                        watchdog_->beat();
+                                        std::unique_lock lock(mutex_);
+                                        wake_.wait_until(lock,until,halted);
+                                    });
+                                if(recovery==PreviewGpuCompletionResult::Cancelled||halted()){
+                                    liveScheduler->cancel();cadence.reset();return;
+                                }
+                                if(recovery==PreviewGpuCompletionResult::Ready){
+                                    log::info("gpu-preview-safety","capture GPU completion recovered "+describeFence());
+                                    pollCompletions();
+                                    cadence.reset();
+                                    resetDisplayLock();
+                                    if(presenter)presenter->resetScanoutPace();
+                                    liveDisplayHistoryResetPending=true;
+                                    liveScheduler->advance(host100ns());
+                                    return;
+                                }
+                                if(recovery==PreviewGpuCompletionResult::TimedOut){
+                                    uint32_t postReason=0;
+                                    const auto postVis=windowVisibilityState(true);
+                                    if(ctx.checkDeviceAlive(postReason)&&(postVis.iconic||postVis.zeroClient||postVis.occluded)){
+                                        if(!gpuOcclusionHoldLogged){
+                                            gpuOcclusionHoldLogged=true;
+                                            log::warn("gpu-preview-safety","holding live GPU completion wait after window became minimized/occluded "+describeFence());
+                                        }
+                                        gpuOcclusionResetPending=true;
+                                        watchdog_->beat();
+                                        return;
+                                    }
+                                }
                             }
                         }
                         gpuCompletionStalled=true;
@@ -4286,12 +4364,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     {std::lock_guard lock(mutex_);target=desired_;order=desiredNodeOrder_;}
                     bool lostPresenter=false;
                     const auto promote=[&](CaptureGraphPreparation::Result& prepared){
-                        if(stop_||!prepared.graph->useRenderRing(ring))return false;
+                        if(stop_)return false;
                         drainLivePresentation();
-                        if(prepared.presenter&&!presenter->prepareGraphChange()){
-                            (void)prepared.graph->useRenderRing(prepared.ring);
-                            return false;
-                        }
+                        if(!ring.drainQueue())return false;
+                        if(!presenter->prepareGraphChange())return false;
+                        if(!prepared.graph->useRenderRing(ring))return false;
                         out={};hasOutput=false;
                         auto raw=std::move(graph);
                         graph=std::move(prepared.graph);
@@ -4299,8 +4376,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             std::swap(presenter,prepared.presenter);
                             presenter->setCapture(liveScreenshot.needsFrame() ? &capturesWithScreenshot : &captures_);
                             presenter->setDisplayStates(&displayStates_);
+                            presenter->setOverlays(&displayOverlays_);
                             presenterGeneration=0;
                             provisionalCaptureSurface=nullptr;
+                            {std::lock_guard lock(mutex_);snapshot_.hdrOutput=graph->hdrOutput()||graph->videoHdrActive();}
                         }else if(!openPreparedPresenter(startupRequest->selected,false,std::move(prepared.opening))||
                            (graph->xessEnabled()&&!presenter->xessActive())){
                             prepared.graph=std::move(graph);
@@ -6050,11 +6129,13 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 const double pendingMs=elapsedMs(s.readyStart);
                                 if(pendingMs>1200&&!s.readyWarned){
                                     s.readyWarned=true;
-                                    veyra::log::warn("capture-present",std::format("GPU frame ready slow wait={:.0f}ms source={} subframe={} (continuing until 3000ms threshold)",pendingMs,item.identity.sourceFrameId,item.subframe));
+                                    veyra::log::warn("capture-present",std::format("GPU frame ready slow wait={:.0f}ms source={} subframe={} (deferring timeout to preview completion recovery)",pendingMs,item.identity.sourceFrameId,item.subframe));
                                 }
-                                if(pendingMs>3000){
-                                    ctx.reportDeviceFailure("GPU-frame-ready-timeout",item.lease?item.lease->readyFence:0);
-                                    veyra::log::error("capture-present",std::format("GPU frame ready timeout nr={} nrRuntime={} source={} epoch={} revision={} subframe={} dimensions={}x{} nrDimensions={}x{} flowBackend={}",graph->nrEnabled(),nrRuntimeName(options.settings.nrRuntime),item.identity.sourceFrameId,item.identity.epoch,item.identity.settingsRevision,item.subframe,graph->workWidth(),graph->workHeight(),graph->nrWidth(),graph->nrHeight(),opticalFlowBackendName(options.settings.opticalFlowBackend)));
+                                uint32_t removedReason=0;
+                                if(!ctx.checkDeviceAlive(removedReason)){
+                                    ctx.reportDeviceFailure("GPU-frame-ready-device-lost",item.lease?item.lease->readyFence:0);
+                                    veyra::log::error("capture-present",std::format("GPU device removed while waiting for frame ready reason=0x{:X} nr={} nrRuntime={} source={} epoch={} revision={} subframe={} dimensions={}x{} nrDimensions={}x{} flowBackend={}",
+                                        removedReason,graph->nrEnabled(),nrRuntimeName(options.settings.nrRuntime),item.identity.sourceFrameId,item.identity.epoch,item.identity.settingsRevision,item.subframe,graph->workWidth(),graph->workHeight(),graph->nrWidth(),graph->nrHeight(),opticalFlowBackendName(options.settings.opticalFlowBackend)));
                                     return {State::Failed};
                                 }
                                 s.seenUnfinished[s.next]=true;
@@ -6873,6 +6954,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.sourceHdrLabel=sourceHdrLabel;
                     snapshot_.colorStatus=std::move(colorStatus);snapshot_.position=(isCapture||isImage?pts:lastFilePresentedMs)/1000;snapshot_.frames=sourceFrames;snapshot_.generated=graphStats.fgGeneratedFrames;snapshot_.lateMs=lateness;snapshot_.lateP95Ms=lateP95Ms;
                     snapshot_.videoHdrActive=graph->videoHdrActive();
+                    snapshot_.hdrOutput=graph->hdrOutput()||graph->videoHdrActive();
                     snapshot_.beautyActive=graph->beautyNodesActive();snapshot_.beautyFaces=graph->beautyFaceCount();
                     snapshot_.beautyNotice=graph->beautyNotice();
                     snapshot_.videoHdrStatus=graph->videoHdrActive()?L"预览：SDR 转 HDR 已运行":
@@ -7037,7 +7119,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
         else veyra::log::warn("gpu-failure","device still not removed at teardown; no DRED report available");
     }
     gpu->shutdown();
-    {std::lock_guard lock(mutex_);snapshot_.running=false;snapshot_.audioEndpointRecovering=false;snapshot_.audioRebuffering=false;
+    {std::lock_guard lock(mutex_);snapshot_.running=false;snapshot_.hdrOutput=false;snapshot_.audioEndpointRecovering=false;snapshot_.audioRebuffering=false;
         snapshot_.captureRecovering=false;snapshot_.captureReconnectAttempts=0;snapshot_.captureDriverWaitMs=0;}
     CoUninitialize();
 }

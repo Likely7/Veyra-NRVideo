@@ -706,6 +706,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString captureSessionSummary READ captureSessionSummary NOTIFY mediaStateChanged)
     Q_PROPERTY(QString colorStatus READ colorStatus NOTIFY mediaStateChanged)
     Q_PROPERTY(QString videoHdrStatus READ videoHdrStatus NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool hdrOutputActive READ hdrOutputActive NOTIFY mediaStateChanged)
 
     // --- export ------------------------------------------------------------
     // Backed by the real ExportJobManager: state, progress and encoded counts come
@@ -1566,6 +1567,7 @@ public:
     QString captureSessionSummary() const;
     QString colorStatus() const;
     QString videoHdrStatus() const;
+    bool hdrOutputActive() const;
 
     bool exportRunning() const;
     bool exportPaused() const;

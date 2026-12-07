@@ -17,6 +17,7 @@
 #include "veyra/engine/ConsoleAimReadback.h"
 #include "veyra/engine/DisplayStateService.h"
 #include "veyra/engine/FullscreenFrameStats.h"
+#include "veyra/engine/GpuOverlayPass.h"
 #include <chrono>
 #include <array>
 #include <optional>
@@ -30,6 +31,8 @@ public:
     void setCapture(PresentCapture* capture){capture_=capture;}
     // Shared refresh/VRR states (the engine's); must outlive the presenter.
     void setDisplayStates(DisplayStateService* states){displayStates_=states;}
+    // Shared display overlay mailboxes (subtitles); must outlive the presenter.
+    void setOverlays(OverlayStack* overlays){overlays_=overlays;}
     ~VideoPresenter(){close();}
     // mediaClockPaced: the owner already waits on a media clock before each
     // source (file playback). Retained for diagnostics; XeLL low latency must
@@ -89,6 +92,10 @@ public:
     PresentationSettings configurePresentation(gfx::D3D12DeviceContext&,PresentationSettings,bool fg,std::wstring& status);
     bool presentationReady(){return sink_.presentationReady();}
     void markPresentationReady(){sink_.markPresentationReady();}
+    bool occluded() const { return sink_.occluded(); }
+    bool probeOccluded() { return sink_.probeOccluded(); }
+    uint64_t presentationFenceTarget() const { return presentationQueue_ ? presentationRing_.lastSignaledValue() : 0; }
+    uint64_t presentationFenceCompleted() const { return presentationFence_ ? presentationFence_->GetCompletedValue() : 0; }
     HANDLE latencyHandle()const{return sink_.latencyHandle();}
     gfx::PresentSink::RefreshGrid refreshGrid()const{return sink_.refreshGrid();}
     int64_t confirmedOrderedPresentVblank() const {return sink_.confirmedOrderedPresentVblank();}
@@ -336,6 +343,7 @@ private:
         HMONITOR monitor=nullptr;
         HdrCurveSettings displayCurve{};
         int frameStatsCorner=-1;
+        uint64_t subtitleSerial=0,gameSubSerial=0;
         bool operator==(const RetainedFrame&)const=default;
     };
     std::optional<RetainedFrame> retainedFrame_;
@@ -404,6 +412,8 @@ private:
     size_t xessWorkPosition_=0;
     bool refresh(ID3D12Device*);
     bool ensureXessUiSurfaces(ID3D12Device*,D3D12_RESOURCE_DESC);
+    OverlayStack* overlays_=nullptr;
+    GpuOverlayCompositor overlayCompositor_;
     FullscreenFrameStats frameStats_;
     int frameStatsCorner_=-1;
     bool xessFrameStatsFailed_=false;

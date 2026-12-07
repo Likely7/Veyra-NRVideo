@@ -201,6 +201,9 @@ public:
         capacityAcquired_=true;
     }
     bool pacingActive()const{return pacing_;}
+    bool occluded() const { return occluded_; }
+    bool probeOccluded();
+    bool waitForQueueIdle();
 
     void resize(uint32_t width, uint32_t height);
 
@@ -237,7 +240,6 @@ private:
     bool scanoutMonitorEligible() const;
     bool shouldRunScanoutMonitor() const;
     void syncScanoutMonitorPeriod();
-    bool waitForQueueIdle();
     void recreateSwapChain(UINT flags);
 
     HWND hwnd_ = nullptr;
@@ -276,6 +278,7 @@ private:
     HANDLE latencyHandle_=nullptr;
     bool pacing_=false,capacityAcquired_=false;
     bool verifyRecoveredSignal_=false;
+    bool occluded_=false;
     std::optional<UINT> retiredPresentCount()const;
     bool testCapacityHold_=false;
     uint64_t testCapacityHoldUntil_=0;

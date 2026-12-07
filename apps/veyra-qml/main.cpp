@@ -382,7 +382,7 @@ HRGN createExactRoundedRectRgn(int left, int top, int right, int bottom, int rad
 // region instead, so the QML under them shows. Scene rects include transforms,
 // so the hole follows a popover's scale-in. The region only changes when a cover
 // moves or the cineIn inset changes; with neither the window gets its rectangle back.
-void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
+void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset, bool hdrOutputActive = false) {
     if (!window || !host || !g_video) return;
     if (g_videoProbe == VideoProbeMode::CoversOnly) inset = 0;
     QList<Cover> covers;
@@ -423,10 +423,15 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
     }
     // cineIn rides along as a marker entry so one cache covers both, and the last
     // entry keeps its steadiness on a scene that renders without moving either.
+    // #524: Keep nullptr (Independent Flip + G-SYNC + 60/120 Hz zero-drop pacing) by default
+    // for fullscreen HDR10 as well. Users seeing Win11/NVIDIA MPO washout can opt into a
+    // full-rect DWM-composed HDR region with VEYRA_HDR_FULLSCREEN_COMPOSED=1.
+    static const bool hdrFullscreenComposed = qEnvironmentVariable("VEYRA_HDR_FULLSCREEN_COMPOSED") == QLatin1String("1");
+    const bool hdrComposedRegion = hdrOutputActive && hdrFullscreenComposed;
     const int insetBand = int(std::round(inset * h));
     {
         QList<QRect> key = holes;
-        key << QRect(0, 0, insetBand, 0) << QRect(0, 0, w, h);
+        key << QRect(0, 0, insetBand, hdrComposedRegion ? 1 : 0) << QRect(0, 0, w, h);
         if (key == last) return;
         last = key;
     }
@@ -461,6 +466,20 @@ void syncVideoCovers(QQuickWindow* window, QQuickItem* host, qreal inset) {
         return;
     }
     if (holes.isEmpty()) {
+        // #524 (opt-in via VEYRA_HDR_FULLSCREEN_COMPOSED=1): full-rect region forces
+        // DWM-composed HDR10 for systems hitting Win11/NVIDIA MPO washout, while default
+        // keeps nullptr so fullscreen HDR10 retains Independent Flip & smooth FG pacing.
+        if (hdrComposedRegion) {
+            HRGN full = CreateRectRgn(0, 0, w, h);
+            SetLastError(0);
+            const int result = SetWindowRgn(g_video, full, TRUE);
+            const DWORD error = result ? 0 : GetLastError();
+            if (!result) DeleteObject(full);
+            veyra::log::info("qml-window", std::format(
+                "SetWindowRgn hdr-full={}x{} result={} error={}", w, h, result, error));
+            logVideoWindowState(window, host, "region");
+            return;
+        }
         SetLastError(0);
         const int result = SetWindowRgn(g_video, nullptr, TRUE);
         veyra::log::info("qml-window", std::format(
@@ -1449,13 +1468,14 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                                                 w, h, int(host->x()), int(host->y())));
         }
         if (syncVideoGeometry(window, host))
-            syncVideoCovers(window, host, sceneInsetFraction(window));
+            syncVideoCovers(window, host, sceneInsetFraction(window), bridge.hdrOutputActive());
     };
     // Hold-to-compare (V by default) is the bridge's application event filter:
     // the key is rebindable (设置 → 快捷键) and can be switched off (显示 →
     // 按住 V 查看原画). A second hard-wired V filter here used to override both.
     QObject::connect(window, &QQuickWindow::afterAnimating, &app, follow);
     QObject::connect(&bridge, &ui::QmlPlayerBridge::mediaStateChanged, &app, follow);
+    QObject::connect(&bridge, &ui::QmlPlayerBridge::snapshotChanged, &app, follow);
     // The first frame may come before the page layout settles; one pass after the
     // event loop starts covers a scene that then never animates.
     QTimer::singleShot(0, &app, follow);

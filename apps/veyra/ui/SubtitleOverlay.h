@@ -6,15 +6,20 @@
 // lines are stacked bottom-up by the caller.
 #include <windows.h>
 
+#include <array>
+#include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "veyra/engine/GpuOverlay.h"
 #include "veyra/engine/Subtitles.h"
 #include "veyra/engine/PreviewView.h"
 #include "veyra/ui/GameSubLayout.h"
 
 namespace veyra::ui {
+class AssSubtitleRenderer;
 struct SubtitleLine {
     std::wstring text;                 // '\n' separated
     engine::SubtitleStyle style;
@@ -48,6 +53,42 @@ struct SubtitleView {
     std::optional<GameSubAppearance> gameSub; // Only applies to liveCaption lines, never to authored subtitles.
     int controlsInset=0;                      // Logical pixels covered by Veyra's playback controls.
 };
+class SubtitleRasterizer {
+public:
+    SubtitleRasterizer();
+    ~SubtitleRasterizer();
+    SubtitleRasterizer(const SubtitleRasterizer&) = delete;
+    SubtitleRasterizer& operator=(const SubtitleRasterizer&) = delete;
+
+    // Rasterizes lines into a tight-cropped premultiplied BGRA8 GpuOverlayImage.
+    // Sets unchanged=true and leaves outImage untouched if signature is unchanged.
+    // Sets outImage=nullptr (unchanged=false) when lines become empty.
+    void rasterize(int width, int height, UINT dpi,
+                   const std::vector<SubtitleLine>& lines, const SubtitleView& view,
+                   std::shared_ptr<const engine::GpuOverlayImage>& outImage,
+                   bool& unchanged);
+    void clearCache();
+
+private:
+    friend void updateSubtitleOverlay(HWND,const std::vector<SubtitleLine>&,const SubtitleView&);
+    bool renderToDib(int width, int height, UINT dpi,
+                     const std::vector<SubtitleLine>& lines, const SubtitleView& view,
+                     bool& unchanged);
+    void resetSignature();
+
+    std::wstring lastSignature_;
+    std::vector<std::shared_ptr<const engine::SubtitleBitmapFrame>> lastBitmaps_;
+    std::array<std::unique_ptr<AssSubtitleRenderer>, 2> assRenderers_;
+    uint64_t assGeneration_ = 0;
+    HBITMAP cachedBitmap_ = nullptr;
+    void* cachedBits_ = nullptr;
+    int cachedW_ = 0;
+    int cachedH_ = 0;
+    int lastDirtyTop_ = 0;
+    int lastDirtyBottom_ = 0; // exclusive [lastDirtyTop_, lastDirtyBottom_)
+    bool hadContent_ = false;
+};
+
 HWND createSubtitleOverlay(HWND parent);
 void updateSubtitleOverlay(HWND,const std::vector<SubtitleLine>&,const SubtitleView&);
 } // namespace veyra::ui
