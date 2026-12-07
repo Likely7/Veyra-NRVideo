@@ -63,8 +63,9 @@ PRESENTMON_CLICK = (
     "This is not a phone slow-motion count and not a lab photodetector."
 )
 PHONE_CAMERA = (
-    "Manual count from a phone slow-motion video: frames_from_marker_to_panel / camera_fps * 1000. "
-    "The collector does not watch the video. "
+    "Phone slow-motion count: frames_from_marker_to_panel / camera_fps * 1000, from the press to the "
+    "first screen change. Counted by the in-app Slow-motion delay test (Settings > Compare with original, "
+    "only trials the user kept) or by hand. The collector does not watch the video. "
     "On a 2560x1440 200 Hz panel one refresh is 5 ms, which this count is not required to match. "
     "One camera frame of quantization applies. "
     "This is not PresentMon MsUntilDisplayed and not Veyra present_return."

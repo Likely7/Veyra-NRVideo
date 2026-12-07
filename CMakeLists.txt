@@ -255,6 +255,15 @@ target_include_directories(veyra_version_compare_tests PRIVATE ${CMAKE_CURRENT_S
 veyra_apply_warnings(veyra_version_compare_tests)
 add_test(NAME veyra_version_compare COMMAND veyra_version_compare_tests)
 
+# Settings -> Compare with original -> Slow-motion delay test: press and screen
+# response detection on synthetic camera frames, and the photon-camera.csv it
+# writes. Header only, no Qt or FFmpeg.
+add_executable(veyra_slowmo_delay_tests tests/unit/SlowMoDelayTests.cpp)
+target_compile_features(veyra_slowmo_delay_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_slowmo_delay_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+veyra_apply_warnings(veyra_slowmo_delay_tests)
+add_test(NAME veyra_slowmo_delay COMMAND veyra_slowmo_delay_tests)
+
 # Settings -> Compare with original -> Picture quality: SSIM, PSNR, alignment and
 # the no-reference numbers on synthetic pictures, checked against
 # tools/measurement_harness/image_compare.py. Header only, no Qt.
@@ -1617,6 +1626,12 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/VersionCompare.cpp
     include/veyra/ui/VersionCompare.h
     include/veyra/diagnostics/VersionCompareReport.h
+    # Slow-motion camera delay test on the same page: decode + press/response detection.
+    src/ui/SlowMoDelay.cpp
+    include/veyra/ui/SlowMoDelay.h
+    src/ui/SlowMoVideo.cpp
+    src/ui/SlowMoVideo.h
+    include/veyra/diagnostics/SlowMoDelay.h
     # Its picture-quality part: screen grab, alignment and picture metrics.
     src/ui/ImageQualityCompare.cpp
     include/veyra/ui/ImageQualityCompare.h
@@ -1760,7 +1775,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   add_dependencies(veyra_qml_ui veyra_frame_analyzer)
   # The compare page's arithmetic test is built with the player, so the CI
   # ctest step (which runs every registered test) always has its executable.
-  add_dependencies(veyra_qml_ui veyra_version_compare_tests veyra_image_quality_tests)
+  add_dependencies(veyra_qml_ui veyra_version_compare_tests veyra_slowmo_delay_tests veyra_image_quality_tests)
   if(VEYRA_UPDATE_PUBLIC_KEY)
     add_dependencies(veyra_qml_ui veyra_portable_launcher veyra_update_worker)
   endif()

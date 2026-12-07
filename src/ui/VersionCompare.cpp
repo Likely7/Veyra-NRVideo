@@ -4,6 +4,7 @@
 
 #include "veyra/diagnostics/VersionCompareReport.h"
 #include "veyra/ui/ImageQualityCompare.h"
+#include "veyra/ui/SlowMoDelay.h"
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -178,7 +179,20 @@ VersionCompare::VersionCompare(QObject* parent) : QObject(parent) {
         }
         emit tick();
     });
+    // Owns no thread, timer or decoder until a clip is imported.
+    slowMo_ = new SlowMoDelay(this);
+    slowMo_->setHooks(
+        [this] {
+            const auto session = ensureSession();
+            emit changed();
+            return session;
+        },
+        [this] { return state_ == QLatin1String("idle"); });
+    // The camera trials land in <side>/photon-camera.csv: recompute the table.
+    connect(slowMo_, &SlowMoDelay::saved, this, &VersionCompare::refresh);
 }
+
+QObject* VersionCompare::slowMo() const { return slowMo_; }
 
 VersionCompare::~VersionCompare() = default;
 
@@ -360,6 +374,11 @@ QString VersionCompare::ensureSession() {
 }
 
 bool VersionCompare::begin(const QString& side, quint32 pid, const QString& exe) {
+    if (slowMo_->busy()) {
+        // The analysis decodes video on this process's CPU: it would be counted.
+        setMessage(tr("The slow-motion analysis is still running. Let it finish or cancel it, then measure."), true);
+        return false;
+    }
     const auto session = ensureSession();
     if (session.isEmpty()) {
         setMessage(tr("Could not create the results folder %1").arg(QDir::toNativeSeparators(workRoot_)), true);
@@ -593,7 +612,7 @@ void VersionCompare::finalize() {
     if (!QFileInfo::exists(phone)) {
         QFile file(phone);
         if (file.open(QIODevice::WriteOnly)) file.write(QByteArray(kPhoneHeader) + "\n");
-        run.notes << QStringLiteral("photon-camera.csv has a header only. Fill trial, camera_fps, and frames_from_marker_to_panel from a phone slow-motion count.");
+        run.notes << QStringLiteral("photon-camera.csv has a header only. Use the slow-motion delay test on the compare page, or fill trial, camera_fps, and frames_from_marker_to_panel from a phone slow-motion count.");
     }
     writeManifest();
     const bool ok = run.cpuRows > 0;
@@ -657,6 +676,7 @@ QVariantMap VersionCompare::readInfo(const QString& folder) const {
 void VersionCompare::refresh() {
     results_.clear();
     presentModes_.clear();
+    slowMo_->setSession(session_);
     if (session_.isEmpty()) {
         originalInfo_ = {{QStringLiteral("measured"), false}};
         forkInfo_ = {{QStringLiteral("measured"), false}};
@@ -796,6 +816,8 @@ void VersionCompare::loadLatestSession() {
         const QDir dir(root.filePath(name));
         if (QFileInfo::exists(dir.filePath(QStringLiteral("original/collect-manifest.json")))
             || QFileInfo::exists(dir.filePath(QStringLiteral("fork/collect-manifest.json")))
+            || QFileInfo::exists(dir.filePath(QStringLiteral("original/slowmo/slowmo.json")))
+            || QFileInfo::exists(dir.filePath(QStringLiteral("fork/slowmo/slowmo.json")))
             || ImageQualityCompare::hasCapture(dir.absolutePath())) {
             session_ = QDir::toNativeSeparators(dir.absolutePath());
             break;

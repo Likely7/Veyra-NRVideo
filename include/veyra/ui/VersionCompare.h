@@ -30,6 +30,8 @@ class QProcess;
 
 namespace veyra::ui {
 
+class SlowMoDelay;
+
 class VersionCompare : public QObject {
     Q_OBJECT
     // idle | countdown | collecting | finishing
@@ -59,6 +61,8 @@ class VersionCompare : public QObject {
     Q_PROPERTY(QVariantMap presentModes READ presentModes NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(bool messageIsError READ messageIsError NOTIFY changed)
+    // The slow-motion camera test (SlowMoDelay.h) for the same session folder.
+    Q_PROPERTY(QObject* slowMo READ slowMo CONSTANT)
 public:
     explicit VersionCompare(QObject* parent = nullptr);
     ~VersionCompare() override;
@@ -88,6 +92,7 @@ public:
     QVariantMap presentModes() const { return presentModes_; }
     QString message() const { return message_; }
     bool messageIsError() const { return messageIsError_; }
+    QObject* slowMo() const;
 
     // First use of the page: settings, the newest session and the tool lookup.
     // Nothing runs at application start.
@@ -156,6 +161,7 @@ private:
     QVariantList results_;
     QTimer sampleTimer_, countdownTimer_;
     std::unique_ptr<Run> run_;
+    SlowMoDelay* slowMo_ = nullptr;
 };
 
 }  // namespace veyra::ui

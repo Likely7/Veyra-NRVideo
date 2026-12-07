@@ -16,6 +16,8 @@ O relatório sai em `report.json`, schema `veyra-measurement-harness/1`.
 
 **Original Veyra vs this fork, easiest route:** in the app, open Settings > Compare with original. Choose the original `veyra_qml_ui.exe`, press **Open original** and **Measure**, close it, then press **Measure this build**. The page shows both sides and the difference, and writes a session folder in `Documents\Veyra Compare\` in the layout below. The app samples per-process CPU and working set and a query-only `nvidia-smi` row once a second. When PresentMon is installed, it also records PresentMon.
 
+**End-to-end delay (controller to screen) for both apps:** at the bottom of the same page, the **Slow-motion delay test** reads a phone slow-motion clip per app, finds each press and the first screen change after it, and writes the trials you keep to `<side>/photon-camera.csv`. That fills `phone_camera_click_to_photon_ms` in the table and in `compare-hosts`. See [docs/SLOWMO_DELAY_TEST.md](../../docs/SLOWMO_DELAY_TEST.md).
+
 **Same thing from a terminal**, in one command (60 s per side by default):
 
 ```powershell
@@ -258,7 +260,7 @@ Cada pasta (`original/` e `fork/`) recebe:
 | `presentmon.csv` | CSV do PresentMon, quando o executável existe. |
 | `gpu.csv` | Uma linha por segundo: `unix_s,utilization_gpu_percent,utilization_memory_percent,clock_sm_mhz,clock_mem_mhz,memory_used_mib,memory_total_mib,power_w,temperature_c`. |
 | `cpu.csv` | `unix_s,pid,process_name,cpu_percent_of_one_core,working_set_mib`. 100 significa um núcleo lógico ocupado o passo inteiro. Pode passar de 100. Não é o `cpu_veyra` do `telemetry.csv`. |
-| `photon-camera.csv` | Cabeçalho `trial,camera_fps,frames_from_marker_to_panel`. O script não preenche contagem e não assiste ao vídeo. |
+| `photon-camera.csv` | Cabeçalho `trial,camera_fps,frames_from_marker_to_panel`. O script não preenche contagem e não assiste ao vídeo. O teste em câmera lenta do app (Configurações > Comparar com o original) preenche o arquivo com os testes aceitos e acrescenta colunas informativas depois dessas três (`delay_ms,method,video,press_frame,response_frame`); os leitores procuram as colunas pelo nome. Os testes rejeitados ficam só em `slowmo/slowmo.json`. |
 | `collect-manifest.json` | Schema `veyra-host-collect/1`. `changed_driver_settings` fica falso. |
 
 `compare-hosts` escreve `host-compare.json` (schema `veyra-host-compare/1`) e `host-compare.md` no `--work-dir`. O delta é o fork menos o original. Cada métrica tem `mean`, `p50`, `p95` e `p99` quando os dois lados têm amostra.
@@ -269,7 +271,7 @@ Cada pasta (`original/` e `fork/`) recebe:
 | `presentmon_present_api_ms` | Tempo dentro da chamada Present (`MsInPresentAPI`). | Scanout, latência de tela. |
 | `presentmon_until_displayed_ms` | `MsUntilDisplayed`, quando a célula é número. `NA` sai da conta. Estimativa do sistema de quando o quadro foi mostrado. | Fotodetector, contagem de celular, `present_return` do Veyra. |
 | `presentmon_click_to_photon_ms` | `MsClickToPhotonLatency`: do clique de mouse que o PresentMon associou ao quadro até o tempo de display dele. | Contagem de câmera lenta, fotodetector de laboratório. |
-| `phone_camera_click_to_photon_ms` | `frames_from_marker_to_panel / camera_fps * 1000`, contado à mão. | `MsUntilDisplayed`, `present_return`. O erro de um quadro da câmera fica dentro do número. |
+| `phone_camera_click_to_photon_ms` | `frames_from_marker_to_panel / camera_fps * 1000`, do aperto até a primeira mudança na tela, contado pelo teste em câmera lenta do app ou à mão. | `MsUntilDisplayed`, `present_return`. O erro de um quadro da câmera (4,2 ms a 240 fps) fica dentro do número. |
 | `gpu_utilization_percent`, clocks, `gpu_memory_used_mib`, potência e temperatura | Amostra do adaptador, consulta somente. | Tempo de estágio D3D12, VRAM só do processo. |
 | `process_cpu_percent_of_one_core` | Delta de tempo de CPU do processo sobre o passo de parede. | `cpu_veyra` do amostrador do produto. |
 | `present_mode` | Contagem do `PresentMode`. Diz como o quadro foi entregue ao desktop. | Milissegundos, e não diz se um fóton saiu do painel. |
