@@ -1182,10 +1182,12 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
 
     if(!gpuTimer_.initialize(context_.device(),ring_->queue()))veyra::log::warn("gpu-timestamp","GPU timing unavailable");
     if (!initHudProtect()) return false;
+    if (!initHudLock()) return false;
     if(desc_.subtitleHold&&(fgEnabled_||presentSinkFg()||desc_.hudAllEffects)){
         auto pass=std::make_unique<SubtitleHold>();
-        ID3D12Resource* shared[2]={hudProtect_?hudProtect_->input(0):nullptr,hudProtect_?hudProtect_->input(1):nullptr};
-        if(pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,hudProtect_?shared:nullptr))
+        ID3D12Resource* shared[2]={hudLock_&&hudLock_->input(0)?hudLock_->input(0):(hudProtect_?hudProtect_->input(0):nullptr),
+                                   hudLock_&&hudLock_->input(1)?hudLock_->input(1):(hudProtect_?hudProtect_->input(1):nullptr)};
+        if(pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,shared[0]?shared:nullptr))
             subtitleHold_=std::move(pass);
     }
     if(desc_.ngxCoreOnly){
@@ -1212,7 +1214,6 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     if (!initAmfFrc()) return false;
     if (!initRife()) return false;
     if (supersededAt("after-frame-generation")) return false;
-    if (!initHudLock()) return false;
     if(nrEnabled_&&GetEnvironmentVariableW(L"VEYRA_TEST_NR_INIT_FAILURE",nullptr,0)){
         failedBackend_=engine::FailedBackend::Nr;
         veyra::log::error("backend-recovery-test","test-only NR initialization rejection before SDK call; not a hardware failure");return false;
@@ -2244,6 +2245,7 @@ bool EnhanceGraph::initHudProtect() {
 
 ID3D12Resource* EnhanceGraph::fgInput(unsigned slot) const {
     if(subtitleHold_)return subtitleHold_->input(slot%2);
+    if(hudLock_&&hudLock_->input(slot%2))return hudLock_->input(slot%2);
     return hudProtect_?hudProtect_->input(slot%2):unmaskedVideo(slot);
 }
 
@@ -2348,16 +2350,19 @@ bool EnhanceGraph::initHudLock() {
     hudLock_.reset();
     if((!desc_.hudLock&&!desc_.dynamicHud)||(!desc_.hudAllEffects&&(!fgEnabled_||presentSinkFg())))return true;
     auto pass=std::make_unique<HudLock>();
+    ID3D12Resource* shared[2]={hudProtect_?hudProtect_->input(0):nullptr,hudProtect_?hudProtect_->input(1):nullptr};
+    const bool prepareFg=fgEnabled_&&!presentSinkFg();
     if(!pass->initialize(context_.device(),workW_,workH_,outputFormat(),
-                         hdr10Output()?2u:desc_.hdrOutput?1u:0u,desc_.hudLock,desc_.dynamicHud,!desc_.hudAllEffects)){
+                         hdr10Output()?2u:desc_.hdrOutput?1u:0u,desc_.hudLock,desc_.dynamicHud,!desc_.hudAllEffects,
+                         shared[0]?shared:nullptr,prepareFg)){
         veyra::log::error("hud-lock",std::format("Live HUD Lock unavailable at {}x{}; frame generation runs without it",workW_,workH_));
         return true;
     }
     hudLock_=std::move(pass);
     return true;
 }
-void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud){
-    if(!desc_.hudAllEffects&&hudLock_&&!hudLock_->compose(list,tracker_,generatedSlot,heldParity,useNewerHud))
+void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud,float t){
+    if(!desc_.hudAllEffects&&hudLock_&&!hudLock_->compose(list,tracker_,generatedSlot,heldParity,useNewerHud,t))
         veyra::log::warn("hud-lock",std::format("compose skipped slot={} held={}",generatedSlot,heldParity));
 }
 
@@ -3426,7 +3431,7 @@ bool EnhanceGraph::createViews()
         ID3D12Resource* const detection[2]={hudDetectionSource_[0]?hudDetectionSource_[0].Get():real[0],
                                              hudDetectionSource_[1]?hudDetectionSource_[1].Get():real[1]};
         if(subtitleHold_)subtitleHold_->createViews(context_.device(),stager_,real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u,detection);
-        if(hudLock_)hudLock_->createViews(context_.device(),stager_,desc_.hudAllEffects?detection:real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u);
+        if(hudLock_)hudLock_->createViews(context_.device(),stager_,real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u,desc_.hudAllEffects?detection:real);
         if(hudProtect_)hudProtect_->createViews(context_.device(),stager_,real,generated.data(),
             effectiveFgUsesFlow()?(amdPlaneMotionActive()?amdPyr_->motion():flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nullptr,
             desc_.hudAllEffects?detection:real);
@@ -3899,7 +3904,7 @@ bool EnhanceGraph::createViews()
                     stagedSrv(sourceReferences_[raw].Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,exclusionPass_,base+1);
                     stagedSrv(videoFrame_[output<2?1-raw:raw].Get(),outputFormat(),exclusionPass_,base+2);
                     stagedSrv(hudProtect_?hudProtect_->mask(raw):nullptr,DXGI_FORMAT_R8G8B8A8_UNORM,exclusionPass_,base+3);
-                    stagedSrv(hudLock_?hudLock_->stillState():nullptr,DXGI_FORMAT_R16G16_FLOAT,exclusionPass_,base+4);
+                    stagedSrv(hudLock_?hudLock_->stillState():nullptr,DXGI_FORMAT_R16G16B16A16_FLOAT,exclusionPass_,base+4);
                     stagedSrv(hudLock_?hudLock_->dynamicMask():nullptr,DXGI_FORMAT_R8_UNORM,exclusionPass_,base+5);
                     stagedSrv(sourceReferences_[1-raw].Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,exclusionPass_,base+6);
                     stagedSrv(hudProtect_?hudProtect_->mask(1-raw):nullptr,DXGI_FORMAT_R8G8B8A8_UNORM,exclusionPass_,base+7);
@@ -6153,6 +6158,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(!reset&&prevValid_&&useFgFlow)
             fgMotion=hudProtect_->fixMotion(list,tracker_,gpuTimer_,parity,fgMotion);
     }
+    if(hudLock_&&!hudLock_->update(list,tracker_,parity,reset||!prevValid_))veyra::log::warn("hud-lock","update skipped");
     if(subtitleHold_)subtitleHold_->update(list,tracker_,parity,reset||!prevValid_);
     if(borderGuard_ && borderGuard_->usesOwnFastFlow()){
         gpuTimer_.mark(list,GpuStage::Flow);
@@ -6292,7 +6298,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // queue wait + finish now head that list. VEYRA_TEST_BORDER_NVOF_IN_RUN=1 keeps
     // the old placement.
     static const bool borderNvofInRun=GetEnvironmentVariableW(L"VEYRA_TEST_BORDER_NVOF_IN_RUN",nullptr,0)!=0;
-    const bool otherPostOverlap=hudLock_||fgAntiFlicker_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr;
+    const bool otherPostOverlap=fgAntiFlicker_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr;
     const bool borderFlowAfterRun=deferVfgBorderFlow&&!borderNvofInRun&&pendingBorderGuardNvof&&!otherPostOverlap&&runFg&&vfgBackend_&&fgCalls>=1;
     const bool amdVfgBorderFlowAfterRun=deferVfgBorderFlow&&!borderNvofInRun&&pendingBorderGuardNvof&&runFg&&amdVfgBackend_&&amdVfgBackend_->hasPair()&&!resetFg&&fgCalls>=1;
     const bool vfgPostOverlap=(pendingBorderGuardNvof&&!borderFlowAfterRun)||otherPostOverlap;
@@ -6311,7 +6317,6 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             list=ring_->acquireNext(slot,st);if(!list)return false;
             if(pendingBorderGuardNvof){finishBorderGuardNvof(list);pendingBorderGuardNvof=false;}
             if(fgAntiFlicker_)fgAntiFlicker_->recordReal(list,tracker_,parity,!prevValid_||reset);
-            if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
             composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
             if(!submitGraph(slot))return false;
         }
@@ -6328,9 +6333,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             finishBorderGuardNvof(list);
             pendingBorderGuardNvof=false;
         }
-        // Live HUD Lock learns from this real frame against the previous one (enhanced colours).
         if(fgAntiFlicker_)fgAntiFlicker_->recordReal(list,tracker_,parity,!prevValid_||reset);
-        if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
         composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
         if(!fgClosesTiming)gpuTimer_.resolve(list);
         if (!submitGraph(slot)) return false;
@@ -6357,7 +6360,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier);
                 composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier);
             }
-            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
+            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud,float(sub)/float(outputMultiplier));
             if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
             composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6390,7 +6393,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier);
                 composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier);
             }
-            composeHudLock(flist,generatedSlot,1-parity,useNewerHud);
+            composeHudLock(flist,generatedSlot,1-parity,useNewerHud,float(sub)/float(outputMultiplier));
             if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
             composeExclusion(flist,generatedSlot+2,1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6434,7 +6437,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);
                 composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);
             }
-            composeHudLock(flist,generatedSlot,1-parity,useNewerHud);
+            composeHudLock(flist,generatedSlot,1-parity,useNewerHud,float(sub)/float(outputMultiplier));
             composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
             composeExclusion(flist,generatedSlot+2,1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6481,7 +6484,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);
                 composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);
             }
-            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
+            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud,float(sub)/float(outputMultiplier));
             if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
             composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6582,7 +6585,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier,nullptr,0,!fsrFgBackend_?fgDisable_[parity].Get():nullptr);
         }
         if(sub==fgCalls)gpuTimer_.mark(flist,GpuStage::FgBatch,true);
-        composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
+        composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud,float(sub)/float(outputMultiplier));
         if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
         composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
         tracker_.queueTransition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6641,7 +6644,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     out.videoSlot = parity;
     const bool preCopiedFgBackend=vfgBackend_||amdVfgBackend_||rife_||amfFrc_;
     const bool realOverlayTouchesVideo=desc_.writesProtectedOutput()||
-        (borderGuard_&&!resetFg&&!hudProtect_&&!subtitleHold_)||
+        (borderGuard_&&!resetFg&&!hudProtect_&&!subtitleHold_&&!(hudLock_&&hudLock_->input(0)))||
         (!desc_.hudAllEffects&&hudLock_)||
         (hudProtect_&&!resetFg)||
         subtitleHold_;

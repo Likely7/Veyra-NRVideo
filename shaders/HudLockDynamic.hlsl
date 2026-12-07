@@ -3,7 +3,7 @@
 // The full-resolution stillness pass supplies the temporal evidence. A rail
 // must be a thin, continuous line with a stable inset on the inside.
 Texture2D<float4> currentTex : register(t0);
-Texture2D<float2> stateTex : register(t1);
+Texture2D<float4> stateTex : register(t1);
 Texture2D<float4> previousTex : register(t2);
 RWTexture2D<float> maskTex : register(u0);
 cbuffer Constants : register(b0) {
@@ -34,7 +34,7 @@ Rail findRail(int2 p, int2 outward, int2 along, int radius, int probe, float edg
     [loop] for (int i = int(cellSize / 2) + 1; i <= radius; ++i) {
         const int2 q = p + outward * i;
         if (any(q - extent < 0) || any(q + extent >= limit)) break;
-        const float2 center = stateTex[q];
+        const float2 center = stateTex[q].xy;
         if (center.x < kStaticMin || center.y < edge * 0.70) continue;
 
         const float luminance = lumaAt(q);
@@ -55,17 +55,25 @@ Rail findRail(int2 p, int2 outward, int2 along, int radius, int probe, float edg
         if (!thinRail && !stepEdge) continue;
 
         const int2 span = along * int(cellSize);
-        const float2 left = stateTex[q - span];
-        const float2 right = stateTex[q + span];
+        const float2 left = stateTex[q - span].xy;
+        const float2 right = stateTex[q + span].xy;
         if (min(left.x, right.x) < kStaticMin || min(left.y, right.y) < edge * 0.65 ||
             max(abs(lumaAt(q - span) - luminance), abs(lumaAt(q + span) - luminance)) > edge * 1.10)
             continue;
 
-        result.distance = i;
-        result.luminance = luminance;
-        result.inset = insetLuma;
-        result.isStep = stepEdge;
-        return result;
+        if (thinRail) {
+            result.distance = i;
+            result.luminance = luminance;
+            result.inset = insetLuma;
+            result.isStep = false;
+            return result;
+        }
+        if (result.distance == 0) {
+            result.distance = i;
+            result.luminance = luminance;
+            result.inset = insetLuma;
+            result.isStep = true;
+        }
     }
     return result;
 }
@@ -125,7 +133,7 @@ bool hasStaticAnchor(int2 p, int2 dir, int2 perp, int radius, float edge) {
     [loop] for (int i = int(cellSize / 2) + 1; i <= radius; ++i) {
         const int2 q = p + dir * i;
         if (any(q < 1) || any(q >= limit - 1)) break;
-        const float2 s = stateTex[q];
+        const float2 s = stateTex[q].xy;
         if (s.x >= kStaticMin && s.y >= edge * 0.75) {
             if ((stateTex[q - perp].x >= kStaticMin || stateTex[q + perp].x >= kStaticMin) &&
                 hasLiveAnchorEdge(q, edge))
@@ -136,6 +144,8 @@ bool hasStaticAnchor(int2 p, int2 dir, int2 perp, int radius, float edge) {
 }
 
 bool shouldProtectAnchored(int2 p, int radius, float edge) {
+    // A static rail/border cell is not a dynamic changing HUD widget.
+    if (stateTex[p].x >= kStaticMin) return false;
     const int offsets[3] = {-int(cellSize / 2), 0, int((cellSize - 1) / 2)};
     const int2 maxPt = int2(width - 1, height - 1);
     float maxDiff = 0.0;

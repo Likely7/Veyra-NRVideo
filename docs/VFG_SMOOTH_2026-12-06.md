@@ -118,7 +118,21 @@
   - 首帧行级检测按分辨率尺度 `scale = max(1, blocksY/16)` 缩放，无字幕冷启动限定在下半 `60%` 区域且要求 `nearPrevMoving < 20·scale²` + 新出现笔画；Stage 2 对已确认/试探核心保持像素级静止（`≤0.035`）续命、对非静止或相对邻域背景异常变化的笔画置顶 `count=1.0` 阻止误攒 `stand=2`；Stage 3 收紧字幕记忆至 4 帧与 `≤1 px` 跟随，并增加 `7×5` 局部明暗笔画刚性一致拒判；Stage 5 新增对移动试探掩码的回溯撤销（`PushOverlayFill.hlsl` 同步恢复原帧像素）。
   - 复测：原生 4K HDR10 实录还原 30 fps 真帧（145 帧生成帧）相对 `SubtitleHold OFF` 差异 `>200 px` 帧数由 76 降至 10，`△ 喂德洛丽丝` 进入/停顿再拖/高速平移、冰箱贴纸与灰衣变暗提示均无撕裂；GTA 6 全部 5 组字幕切换保持 `0.0%–0.8%` 残影（`f26: 0.8% / 2.9`、`f89: 0.0% / 0.8`、`f51: 0.0% / 0.2`、`f62: 0.0% / 1.9`、`f6: 0.7% / 4.0`）；D3D12 调试层 `veyra_repair_fg_tests` 4 项（含 HDR10 3× VFG，`fgonly` 8/8 子帧误差 `0`）与 `ctest -R veyra_live_timing` 全过。
 
-## 6. 剩余未实测边界
+## 6. 实时 HUD 锁定（`HudLock`）补帧前擦除与半透明/按钮全覆盖修复（2026-12-07）
+
+针对用户 4K HDR10 实录（`e61c4a0ecf9b3743ca405509070e5d6d_raw.mp4`）右下角 HUD（`+ ♥ □`、`交谈 ×`、`拉手 R2`、半透明分割横线、`● 露西娅 L2`）在开启 HUD 锁定与动态 HUD 后仍明显抖动、分割线裂成双影波浪的问题，经逐帧测量定位 4 项根因并完成重构：
+1. **补帧前擦除（`HudLockMask.hlsl` + `HudLockInpaint.hlsl` + `EnhanceGraph.cpp`）**：此前 `HudLock` 仅在补帧后覆盖像素，VFG 光流在原图上仍看到完整 HUD 并向外拖出 10–25 px 残影。现将 `HudLock::update()` 移至 FG 采样之前并接入共享 `fgInput` 链（`HudProtect → HudLock → SubtitleHold → FG`），对两级掩码（`1.0` 核心 / `0.5` 外圈裙边）先执行 8 方向最近邻背景擦除再送入补帧；同时移除 `otherPostOverlap` 中的冗余后置调度。
+2. **四通道状态与运动见证门控（`HudLockUpdate.hlsl`，`R16G16B16A16_FLOAT`）**：`.x` 采用前 4 帧严格 `0.17` 耐心 + 邻域运动时 `0.30` 加速预热（~7 帧锁定，防背景噪点误锁）；`.y` 改用双帧实时边缘对比度并按 `0.55` 快速衰减，消除平移地图在平坦区域残留 50 帧的陈旧对比度拖尾；`.z` 采用双侧最小对比度有符号半透明条检测（零侧翼回声，已建立条带在石子遮挡时回退 `±7*scale` 并做短缺口桥接）；`.w` 仅在邻域背景真实运动时累积运动见证凭证，确保暂停地图在恢复平移首帧零误擦除。
+3. **按钮/粗笔画内部闭合与半透明回归合成（`HudLockMask.hlsl`、`HudLockCompose.hlsl`、`HudLockWeight.hlsli`）**：旧版 `3×3` 邻域使 4K 按钮 `×/R2/L2/●` 内部约 50% 像素权重为 0。新版通过四向射线闭合（`>=3` 侧命中静态边或对边距离 `<=12*scale`）100% 覆盖按钮/圆点/粗笔画，半透明条带锚定至 `±44*scale` 内已确认静态 HUD；`HudLockCompose.hlsl` 保持原地 UAV RMW（无 4K 拷贝），对稳态半透明条带与抗锯齿边缘执行 `lerp(A, B, t) + m · (G - lerp(fA, fB, t))` 回归，让泥土背景在笔直分割线后顺滑流动，外圈按残差羽化回 `G` 消除泥土光晕，HUD 消失或场景开始移动时当帧即时释放。
+4. **动态 HUD 回归缺陷顺带修复（`HudLockDynamic.hlsl`）**：`findRail` 改为优先返回真实 `thinRail`、无细轨时再回退 `stepEdge`，并在 `shouldProtectAnchored` 排除已静止边框单元，修复既有 `exclusion-hud-scope-dynamic` 失败与静态横线外沿误触。
+5. **四套实机视频与 GPU/单测联合验证（RTX 5070，原生 VFG 高 2×，三开关全开 `--hud-lock --dynamic-hud --subtitle-hold`）**：
+   - `e61c4a0ecf9b3743ca405509070e5d6d_raw.mp4`（4K HDR10，249 静态 HUD 帧）：`meanMAE 1.62 (OFF) / 1.00 (旧版) → 0.70`、`jit(>10) 3.36% / 1.58% → 0.41%`（单开 HUD 锁 `0.41%`，HUD+动态 `0.38%`）、半透明分割线 `sepJit(>14) 58.81% / 34.92% → 7.57%`；1:1 4K 目视横线笔直无双影、按钮/文字无形变拖影。
+   - `Veyra-2026-12-05-071532.mp4`（4K HDR10 全屏地图，446 生成帧）：地图内区相对 OFF `>200 px = 0`，最坏帧 `138 px`（优于旧版 `160 px`），最坏帧 `f=705` 全图无撕裂。
+   - `Veyra-2026-12-07-020256.mp4`（4K HDR10 移动世界 UI，146 生成帧）：字幕区 `>200 px = 10` 持平；全图差异热力图 100% 落在真正静止的右上角现金与左下角小地图边框，`△ 喂德洛丽丝` 与冰箱贴纸 0 撕裂。
+   - GTA 6 字幕片段（`0–5 s` / `13–17 s` / `19–24 s`）：三开关全开残影与单开字幕防拖影误差 ≤ `0.3%`（`f26 2.9%`、`f89 0.1%`、`f62 1.4%`、`f6 2.3%`）。
+   - GPU / 排除 / 节奏回归：`veyra_hud_lock_gpu_tests`（D3D12 调试层）0 失败 0 错误（`spill=0`，`--perf` 1080p `0.231 ms` / 4K `1.147 ms`）；`veyra_repair_fg_tests` 7 项 HUD/动态/字幕排除测试（含 VFG 与 HDR10）全部 `pass=1, debugErrors=0`；`ctest -R veyra_live_timing` 1/1 PASS。
+
+## 7. 剩余未实测边界
 
 1. **PS5 动态游戏掉帧段实卡长跑**：本轮 15 组实卡录测期间 PS5 输出稳定 30 fps 画面（0 次游戏自身 50 ms 掉帧，故 `fgSmooth=true` 实卡组 `promoted3x=0`）；50 ms 掉帧的 3× 动态升档已在 RTX 5070 真实 GPU 无损 4K60 掉帧片上以虚拟 60/119.995 Hz 实测通过（`promoted3x=30/30, fallback2x=0`，1% Low 30→60 fps）。
-2. **驱动内核层 ETW 与其他硬件**：未录管理员 UAC DxgKrnl ETW 队列包，未在 AMD/Intel 独显、HDR10 实卡、4× 补帧或 1080p/1440p 采集流上实测长跑；新版 `SubtitleHold` 已实测 4K HDR10 拖动 UI 片段与 1080p SDR GTA 6 字幕片段，未在无描边低对比半透明底框字幕、极高亮度白底户外镜头或 4K 实卡实时采集长跑上复测。
+2. **驱动内核层 ETW 与其他硬件**：未录管理员 UAC DxgKrnl ETW 队列包，未在 AMD/Intel 独显、HDR10 实卡、3×/4× 补帧实时采集长跑、DLSSG/FSR/RIFE/XeSS 后端或 `veyra_qml_ui.exe` 实机交互回放窗口下实测新版 `HudLock`（本轮实测均在 RTX 5070 原生 VFG 高 2× 导出管线与 D3D12 调试层 GPU/排除集成测试上完成）；此外 HUD 首次弹出仍需约 7 帧（30 fps 下约 230 ms）稳健预热以防止背景噪点误锁。
