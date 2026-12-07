@@ -216,5 +216,101 @@ int wmain(int argc,wchar_t** argv){
               std::filesystem::is_regular_file(fallback / L"ComputeCache" / L"zluda2.db"),
               "unwritable userDataDir falls back to packaged runtime/cache");
     }
+    // PR #366: ZLUDA-safe native D3D12 (DLSSNR-AMD v0.0.9m11) runtime detection contract.
+    {
+        auto writeFile = [](const std::filesystem::path& path, const char* content) {
+            std::filesystem::create_directories(path.parent_path());
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            if (content && *content) out << content;
+        };
+        auto populateNativeAssets = [&](const std::filesystem::path& dir, bool withNra, bool emptyNra,
+                                        bool withRecordsDir, bool withSmallBin, bool withSilverBin) {
+            const auto dlssnr = dir / L"mochi" / L"dlssnr-amd";
+            const auto rdna3 = dlssnr / L"aco" / L"rdna3";
+            if (withNra) writeFile(rdna3 / L"d3d12_outer.nra", emptyNra ? "" : "nra-payload");
+            if (withRecordsDir) std::filesystem::create_directories(rdna3 / L"records");
+            if (withSmallBin) writeFile(dlssnr / L"CC_SMALL_FP8.bin", "small-weights");
+            if (withSilverBin) writeFile(dlssnr / L"CC_SILVER_AARDWOLD.bin", "silver-weights");
+        };
+
+        // (1) ZLUDA-only dir (even with stray .nra + records/ + .bin, but NO m11 binary and NO marker)
+        // must never report native D3D12 ready.
+        const auto zludaOnly = root / L"native-d3d12-zluda-only";
+        writeFile(zludaOnly / L"veyra_amd_nr_worker.exe", "zluda-worker");
+        populateNativeAssets(zludaOnly, true, false, true, true, true);
+        check(!pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(zludaOnly) &&
+              !pipeline::Rdna3NrBackend::runtimeAvailable(zludaOnly),
+              "ZLUDA-only dir without m11 binary or marker never reports native D3D12 ready");
+        for (const auto* f : {L"nvngx_dlssnr.dll", L"zluda/nvcuda.dll", L"zluda/nvngx.dll",
+                              L"zluda/nvapi64.dll", L"zluda/zluda_real.dll", L"kernels/kernels.txt",
+                              L"cache/ComputeCache/coverage.txt", L"cache/ComputeCache/zluda2.db"}) {
+            writeFile(zludaOnly / f, "zluda-asset");
+        }
+        check(!pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(zludaOnly) &&
+              pipeline::Rdna3NrBackend::runtimeAvailable(zludaOnly),
+              "complete ZLUDA dir with stray native assets keeps ZLUDA ready without false native D3D12");
+
+        // (2) Dedicated m11 binary missing any required asset (or 0-byte .nra / 0-byte .bin) is rejected.
+        const auto missingNra = root / L"native-d3d12-missing-nra";
+        writeFile(missingNra / L"veyra_amd_nr_m11_worker.exe", "m11-worker");
+        populateNativeAssets(missingNra, false, false, true, true, false);
+        check(!pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(missingNra) &&
+              !pipeline::Rdna3NrBackend::runtimeAvailable(missingNra),
+              "dedicated m11 worker missing d3d12_outer.nra is rejected");
+
+        const auto zeroNra = root / L"native-d3d12-zero-nra";
+        writeFile(zeroNra / L"veyra_amd_nr_m11_worker.exe", "m11-worker");
+        populateNativeAssets(zeroNra, true, true, true, true, false);
+        check(!pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(zeroNra) &&
+              !pipeline::Rdna3NrBackend::runtimeAvailable(zeroNra),
+              "dedicated m11 worker with 0-byte d3d12_outer.nra is rejected");
+
+        const auto missingRecords = root / L"native-d3d12-missing-records";
+        writeFile(missingRecords / L"veyra_amd_nr_m11_worker.exe", "m11-worker");
+        populateNativeAssets(missingRecords, true, false, false, true, false);
+        check(!pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(missingRecords) &&
+              !pipeline::Rdna3NrBackend::runtimeAvailable(missingRecords),
+              "dedicated m11 worker missing records/ directory is rejected");
+        writeFile(missingRecords / L"mochi" / L"dlssnr-amd" / L"aco" / L"rdna3" / L"records", "not-a-dir");
+        check(!pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(missingRecords),
+              "dedicated m11 worker with regular file instead of records/ directory is rejected");
+
+        const auto missingWeights = root / L"native-d3d12-missing-weights";
+        writeFile(missingWeights / L"veyra_amd_nr_m11_worker.exe", "m11-worker");
+        populateNativeAssets(missingWeights, true, false, true, false, false);
+        check(!pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(missingWeights) &&
+              !pipeline::Rdna3NrBackend::runtimeAvailable(missingWeights),
+              "dedicated m11 worker missing both CC_*.bin weight files is rejected");
+        writeFile(missingWeights / L"mochi" / L"dlssnr-amd" / L"CC_SMALL_FP8.bin", "");
+        check(!pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(missingWeights),
+              "dedicated m11 worker with 0-byte CC_SMALL_FP8.bin is rejected");
+
+        // (3) Complete dedicated veyra_amd_nr_m11_worker.exe layout (Small or Silver weights).
+        const auto dedicatedSmall = root / L"native-d3d12-dedicated-small";
+        writeFile(dedicatedSmall / L"veyra_amd_nr_m11_worker.exe", "m11-worker");
+        populateNativeAssets(dedicatedSmall, true, false, true, true, false);
+        check(pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(dedicatedSmall) &&
+              pipeline::Rdna3NrBackend::runtimeAvailable(dedicatedSmall),
+              "complete dedicated m11 layout with CC_SMALL_FP8.bin is recognized as native D3D12 ready");
+
+        const auto dedicatedSilver = root / L"native-d3d12-dedicated-silver";
+        writeFile(dedicatedSilver / L"veyra_amd_nr_m11_worker.exe", "m11-worker");
+        populateNativeAssets(dedicatedSilver, true, false, true, false, true);
+        check(pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(dedicatedSilver) &&
+              pipeline::Rdna3NrBackend::runtimeAvailable(dedicatedSilver),
+              "complete dedicated m11 layout with CC_SILVER_AARDWOLD.bin is recognized as native D3D12 ready");
+
+        // (4) Complete drop-in veyra_amd_nr_worker.exe + native-d3d12-worker.marker layout.
+        const auto dropIn = root / L"native-d3d12-dropin";
+        writeFile(dropIn / L"veyra_amd_nr_worker.exe", "m11-dropin-worker");
+        populateNativeAssets(dropIn, true, false, true, true, false);
+        writeFile(dropIn / L"mochi" / L"dlssnr-amd" / L"native-d3d12-worker.marker", "mode=drop-in\n");
+        check(pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(dropIn) &&
+              pipeline::Rdna3NrBackend::runtimeAvailable(dropIn),
+              "complete drop-in worker + marker layout is recognized as native D3D12 ready");
+        std::filesystem::remove(dropIn / L"veyra_amd_nr_worker.exe");
+        check(!pipeline::Rdna3NrBackend::nativeD3d12RuntimeAvailable(dropIn),
+              "native marker without worker executable is rejected");
+    }
     printf("%d checks %d failures (GPU protocol/parity only; no NR inference)\n",checks,failures);return failures?1:0;
 }

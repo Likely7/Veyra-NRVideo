@@ -101,12 +101,35 @@ struct Rdna3NrBackend::Impl {
 };
 Rdna3NrBackend::Rdna3NrBackend():impl_(std::make_unique<Impl>()){}
 Rdna3NrBackend::~Rdna3NrBackend(){close();}
-bool Rdna3NrBackend::nativeD3d12RuntimeAvailable(const std::filesystem::path&){
-    // Reserved for future native D3D12 (.nra) worker support. Rdna3NrWorker still
-    // loads the packaged ZLUDA runtime, so never advertise NR as ready without it.
-    return false;
+bool Rdna3NrBackend::nativeD3d12RuntimeAvailable(const std::filesystem::path& p){
+    auto isRegularFile=[](const std::filesystem::path& path){
+        std::error_code ec;
+        return std::filesystem::is_regular_file(path,ec)&&!ec;
+    };
+    auto isNonEmptyFile=[](const std::filesystem::path& path){
+        std::error_code ec;
+        if(!std::filesystem::is_regular_file(path,ec)||ec)return false;
+        const auto sz=std::filesystem::file_size(path,ec);
+        return !ec&&sz>0;
+    };
+    auto isDir=[](const std::filesystem::path& path){
+        std::error_code ec;
+        return std::filesystem::is_directory(path,ec)&&!ec;
+    };
+    const auto dlssnrDir=p/L"mochi"/L"dlssnr-amd";
+    const bool hasDedicatedWorker=isRegularFile(p/L"veyra_amd_nr_m11_worker.exe");
+    const bool hasMarkedDropInWorker=isRegularFile(p/L"veyra_amd_nr_worker.exe")&&
+                                     isRegularFile(dlssnrDir/L"native-d3d12-worker.marker");
+    if(!hasDedicatedWorker&&!hasMarkedDropInWorker)return false;
+    const auto rdna3Dir=dlssnrDir/L"aco"/L"rdna3";
+    if(!isNonEmptyFile(rdna3Dir/L"d3d12_outer.nra"))return false;
+    if(!isDir(rdna3Dir/L"records"))return false;
+    if(!isNonEmptyFile(dlssnrDir/L"CC_SMALL_FP8.bin")&&
+       !isNonEmptyFile(dlssnrDir/L"CC_SILVER_AARDWOLD.bin"))return false;
+    return true;
 }
 bool Rdna3NrBackend::runtimeAvailable(const std::filesystem::path& p){
+    if(nativeD3d12RuntimeAvailable(p))return true;
     std::error_code ec;
     for(const auto* n:{L"veyra_amd_nr_worker.exe",L"nvngx_dlssnr.dll",L"zluda/nvcuda.dll",L"zluda/nvngx.dll",L"zluda/nvapi64.dll",L"zluda/zluda_real.dll",L"kernels/kernels.txt",L"cache/ComputeCache/coverage.txt",L"cache/ComputeCache/zluda2.db"})
         if(!std::filesystem::is_regular_file(p/n,ec))return false;
@@ -258,7 +281,12 @@ bool Rdna3NrBackend::start(const std::filesystem::path& directory,ID3D12Device* 
     if(!InitializeProcThreadAttributeList(startup.lpAttributeList,1,0,&bytes)||!UpdateProcThreadAttribute(startup.lpAttributeList,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,inherited,sizeof(inherited),nullptr,nullptr)){
         drop(readChild);drop(writeChild);return s.fail("RDNA3 inherited-handle allowlist failed");
     }
-    const auto executable=directory/(test?L"veyra_amd_nr_test_worker.exe":L"veyra_amd_nr_worker.exe");
+    std::error_code exeEc;
+    const bool useNativeM11=!test&&nativeD3d12RuntimeAvailable(directory)&&
+                            std::filesystem::is_regular_file(directory/L"veyra_amd_nr_m11_worker.exe",exeEc)&&!exeEc;
+    const auto executable=directory/(test?L"veyra_amd_nr_test_worker.exe":
+                                     useNativeM11?L"veyra_amd_nr_m11_worker.exe":
+                                                  L"veyra_amd_nr_worker.exe");
     auto command=std::format(L"\"{}\" {} {}",executable.wstring(),uintptr_t(readChild),uintptr_t(writeChild));
     PROCESS_INFORMATION process{};
     const bool created=CreateProcessW(executable.c_str(),command.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW|CREATE_SUSPENDED|EXTENDED_STARTUPINFO_PRESENT,nullptr,directory.c_str(),&startup.StartupInfo,&process)!=FALSE;
