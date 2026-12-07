@@ -287,6 +287,7 @@ bool activateStableSwap(const fs::path& root, InstalledVersions& state) {
         if (hadRollback) MoveFileExW(failedRollback.c_str(), rollbackDir.c_str(), MOVEFILE_WRITE_THROUGH);
         return false;
     }
+    restoreInheritedDacl(stableDir);
 
     const InstalledVersions nextState{newVersion, std::string(versionFromDirectory(state.current))};
     if (!setInstalledVersions(root, nextState)) {
@@ -409,6 +410,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         instance::clearOwnerStamp(currentProfile);
         const auto started = GetTickCount64();
         const auto activeDir = activeVersionDirectory(root, state);
+        if (!activeDir.empty()) repairProtectedDaclIfNeeded(activeDir);
         const auto program = activeDir / playerName;
         auto result = run(program, playerArgs);
         if (!result.failure && (result.exitCode == kInvalidImage || result.exitCode == kInvalidImageNotMz
