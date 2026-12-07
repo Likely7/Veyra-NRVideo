@@ -1269,6 +1269,10 @@ include_directories(${FFMPEG_INCLUDE_DIRS})
   target_compile_features(veyra_present_latency_tests PRIVATE cxx_std_20)
   target_include_directories(veyra_present_latency_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_compile_definitions(veyra_present_latency_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  # Placeholder: the VFG overlap it tested was reverted, but the Windows CI
+  # workflow still builds and runs this name (VfgOverlapRetiredTests.cpp).
+  add_executable(veyra_vfg_overlap_tests tests/unit/VfgOverlapRetiredTests.cpp)
+  target_compile_features(veyra_vfg_overlap_tests PRIVATE cxx_std_20)
   add_executable(veyra_direct_capture_handoff_tests tests/unit/DirectCaptureHandoffTests.cpp)
   target_compile_features(veyra_direct_capture_handoff_tests PRIVATE cxx_std_20)
   target_include_directories(veyra_direct_capture_handoff_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
