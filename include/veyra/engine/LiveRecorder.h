@@ -28,6 +28,7 @@
 #include <memory>
 #include <string>
 
+#include "veyra/engine/GpuOverlay.h"
 #include "veyra/engine/PresentCapture.h"
 #include "veyra/engine/RecordingHud.h"
 
@@ -50,7 +51,8 @@ struct RecordingSettings {
     // A GPU that refuses them records without them. Media Foundation encoders ignore both.
     uint32_t multipass=0;
     bool psychoAq=false;
-    std::shared_ptr<RecordingHud> gameSubHud; // manual recording only
+    std::shared_ptr<RecordingHud> gameSubHud; // legacy manual recording HUD
+    bool includeOverlays=false;  // composite post-enhancement captureOverlays (subtitles + GameSub HUD)
     // Instant replay recorder only.
     uint32_t replaySeconds=60;   // how much the buffer keeps
     uint64_t replayMemoryBytes=0;// memory cap; 0: an eighth of the installed memory, 512 MB to 4 GB
@@ -87,6 +89,8 @@ public:
     ~LiveRecorder() override;
     LiveRecorder(const LiveRecorder&)=delete;
     LiveRecorder& operator=(const LiveRecorder&)=delete;
+    // Non-owning pointer to EngineController's captureOverlays_ (outlives LiveRecorder).
+    void setOverlays(OverlayStack* overlays);
 
     // Any thread. Checks the folder; the file opens with the next presented frame.
     // Replay recorder: arms the buffer, or applies new settings to it.

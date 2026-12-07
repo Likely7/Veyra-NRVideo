@@ -50,6 +50,7 @@ engine::RecordingSettings QmlPlayerBridge::recordingOptions() const {
     // NVENC tuning (设置 → 录制): two-pass and psycho-visual AQ, both off by default.
     options.multipass = uint32_t(std::clamp(impl_->prefInt("recordMultipass", 0), 0, 2));
     options.psychoAq = impl_->prefBool("recordPsychoAq", false);
+    options.includeOverlays = impl_->prefBool("recordGameSubHud", true);
     options.replaySeconds = uint32_t(replaySeconds());
     // Tests only: a small memory cap shows what the cap does.
     if (const int mb = qEnvironmentVariableIntValue("VEYRA_TEST_REPLAY_MEMORY_MB"); mb > 0) options.replayMemoryBytes = uint64_t(mb) << 20;
@@ -82,24 +83,13 @@ bool QmlPlayerBridge::startRecording(const QString& source) {
     logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "requested");
     std::wstring error;
     auto options=recordingOptions();
-    std::shared_ptr<engine::RecordingHud> hudMailbox;
-    if (impl_->prefBool("recordGameSubHud",false)) {
-        hudMailbox=std::make_shared<engine::RecordingHud>();
-        options.gameSubHud=hudMailbox;
-    }
     if (!impl_->engine.requestRecording(options, error)) { emit notice(uiText(error), true); return false; }
-    impl_->activeRecordingHudMailbox=std::move(hudMailbox);
-    if (impl_->activeRecordingHudMailbox) {
-        if (!impl_->recordingHud) {
-            impl_->recordingHud=std::make_unique<RecordingHudRenderer>(
-                &impl_->engine.captureOverlays().gameSubHud, gameSubHudSource(), /*displayMode=*/false);
-        }
-        impl_->recordingHud->setRecordingMailbox(impl_->activeRecordingHudMailbox);
-    }
-    impl_->recordingState["includeGameSubHud"]=bool(impl_->activeRecordingHudMailbox);
+    impl_->activeRecordingHudMailbox.reset();
+    impl_->recordingState["includeGameSubHud"]=options.includeOverlays;
     // Shown at once; the poll fills in the file and the counters.
     impl_->recordingState["active"] = true;
     impl_->recordingState["failed"] = false;
+    drawSubtitleOverlay();
     emit recordingChanged();
     return true;
 }
@@ -109,13 +99,19 @@ bool QmlPlayerBridge::stopRecording(const QString& source) {
     logRecordingRequest("stop", source, binding, impl_->lastShortcutKey, "requested");
     impl_->engine.stopRecording();
     impl_->activeRecordingHudMailbox.reset();
-    const bool keepCaptureHud = virtualCameraEnabled() && impl_->prefBool("virtualCameraSubtitles", false);
+    const bool keepCaptureHud = (replayEnabled() && impl_->prefBool("recordGameSubHud", true))
+        || (virtualCameraEnabled() && impl_->prefBool("virtualCameraSubtitles", true));
     if (impl_->recordingHud) {
         impl_->recordingHud->setRecordingMailbox({});
         if (!keepCaptureHud) impl_->recordingHud.reset();
     }
-    if (!keepCaptureHud && impl_->engine.captureOverlays().gameSubHud.serial() != 0)
-        impl_->engine.captureOverlays().gameSubHud.publish({});
+    if (!keepCaptureHud) {
+        impl_->captureSubtitleRasterizer.clearCache();
+        if (impl_->engine.captureOverlays().subtitles.serial() != 0)
+            impl_->engine.captureOverlays().subtitles.publish({});
+        if (impl_->engine.captureOverlays().gameSubHud.serial() != 0)
+            impl_->engine.captureOverlays().gameSubHud.publish({});
+    }
     impl_->recordingState["includeGameSubHud"] = false;
     impl_->recordingState["active"] = false;
     updateGameSubGpuPriorityCap();
@@ -132,6 +128,7 @@ void QmlPlayerBridge::syncReplay() {
     if (!impl_->engine.setReplay(enabled, recordingOptions(), error)) emit notice(uiText(error), true);
     veyra::log::info("ui-replay", std::format("replay {} seconds={} microphone={}", enabled ? "on" : "off", replaySeconds(),
                                               recordingMicrophone() ? (recordingMicrophoneTrack() ? "track" : "mixed") : "off"));
+    drawSubtitleOverlay();
     pollReplay();
 }
 bool QmlPlayerBridge::saveReplay(const QString& source) {

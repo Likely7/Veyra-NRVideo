@@ -294,8 +294,9 @@ void QmlPlayerBridge::updateDisplayHud(const QVariantMap& state) {
 
 void QmlPlayerBridge::updateCaptureHud(const QVariantMap& state) {
     auto& i = *impl_;
-    const bool needRecording = bool(i.activeRecordingHudMailbox);
-    const bool needVirtualCam = virtualCameraEnabled() && i.prefBool("virtualCameraSubtitles", false);
+    const bool needRecording = (recording() || replayEnabled() || bool(i.activeRecordingHudMailbox))
+        && i.prefBool("recordGameSubHud", true);
+    const bool needVirtualCam = virtualCameraEnabled() && i.prefBool("virtualCameraSubtitles", true);
     if (!needRecording && !needVirtualCam) {
         if (i.recordingHud) {
             QVariantMap inactive = state;
@@ -485,8 +486,10 @@ void QmlPlayerBridge::drawSubtitleOverlay() {
     // Keep offscreen HUD renderers aligned with live swapchain / virtual-camera extents.
     if (i.displayHud) i.displayHud->syncOverlayExtent();
 
-    // Publish clean video-space classic subtitles for VirtualCamera when enabled.
-    if (virtualCameraEnabled() && i.prefBool("virtualCameraSubtitles", false)) {
+    // Publish clean video-space classic subtitles & live translation for Recording, Instant Replay, and VirtualCamera.
+    const bool captureOverlaysNeeded = ((recording() || replayEnabled()) && i.prefBool("recordGameSubHud", true))
+        || (virtualCameraEnabled() && i.prefBool("virtualCameraSubtitles", true));
+    if (captureOverlaysNeeded) {
         if (i.recordingHud) i.recordingHud->syncOverlayExtent();
         const uint64_t capExtent = i.engine.captureOverlays().subtitles.extent.load(std::memory_order_relaxed);
         if (capExtent != 0 && !draw.empty()) {

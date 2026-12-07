@@ -278,8 +278,13 @@ Window {
         && root.shownPage === root.page && veyra.hasSource === true
         && ["min","pro","node"].indexOf(root.page) >= 0
         && !root.onboardingActive && veyra.gameSubEnabled === true
-    readonly property bool gameSubCaptureActive: veyra.recordingState?.includeGameSubHud === true
-        || (veyra.virtualCameraEnabled === true && veyra.preferences?.virtualCameraSubtitles === true)
+    readonly property bool recordOverlaysEnabled: veyra.preferences?.recordGameSubHud !== false
+    readonly property bool virtualCamOverlaysEnabled: veyra.preferences?.virtualCameraSubtitles !== false
+    readonly property bool gameSubCaptureActive: veyra.gameSubEnabled === true
+        && (veyra.recordingState?.includeGameSubHud === true
+            || (veyra.recordingState?.active === true && recordOverlaysEnabled)
+            || (veyra.replayEnabled === true && recordOverlaysEnabled)
+            || (veyra.virtualCameraEnabled === true && virtualCamOverlaysEnabled))
 
     // In-swapchain GPU HUD state controller (zero external HWND, zero duplicate QML engine).
     QtObject {

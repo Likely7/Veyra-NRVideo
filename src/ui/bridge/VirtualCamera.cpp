@@ -24,7 +24,7 @@ void QmlPlayerBridge::setVirtualCameraEnabled(bool enabled){
         std::wstring error;
         const bool before=virtualCameraEnabled();
         const auto previousError=impl_->virtualCameraState.value("error").toString();
-        if(enabled)impl_->engine.setVirtualCameraIncludeOverlays(impl_->prefBool("virtualCameraSubtitles",false));
+        if(enabled)impl_->engine.setVirtualCameraIncludeOverlays(impl_->prefBool("virtualCameraSubtitles",true));
         if(impl_->engine.setVirtualCamera(enabled,uint32_t(virtualCameraFps()),error)){
             if(enabled&&!before)emit notice(tr("虚拟摄像机已启用，在直播软件中选择 Veyra Virtual Camera"),false);
             pollVirtualCamera();

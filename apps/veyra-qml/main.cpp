@@ -68,6 +68,7 @@
 #include "veyra/ui/InterfaceRenderer.h"
 #include "veyra/ui/QmlDataDirectory.h"
 #include "veyra/ui/QmlDiskCache.h"
+#include "veyra/ui/StartupCacheCleanup.h"
 #include "veyra/ui/LocalIpcServer.h"
 #include "veyra/ui/PlaylistModel.h"
 #include "veyra/ui/PlaybackServer.h"   // Custom: local HTTP endpoint for the browser extension
@@ -1017,8 +1018,19 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         if (!protocolUrl.isEmpty()) break;
     }
     logStartupStage(startupOrigin, "bridge-start");
-    if (!updateProbe) ui::GameSubUpdates::applyAtStartup(ui::gameSubRoot(
-        QDir(QCoreApplication::applicationDirPath()).filesystemPath()));
+    const auto appDirFs = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
+    const auto gameSubRootFs = ui::gameSubRoot(appDirFs);
+    if (!updateProbe) {
+        const auto cacheUserRoot = explicitDataDirectory ? dataDirectory : runtime::userDataDirectory();
+        const auto cleanup = ui::cleanPrivateCachesOnVersionChange(
+            cacheUserRoot, appDirFs, gameSubRootFs, VEYRA_GAMESUB_SELFTEST_VERSION);
+        if (cleanup.stampChanged) {
+            veyra::log::info("startup-cache", std::format(
+                "version-change stamp={} clearedNgx={} clearedPyCaches={}",
+                cleanup.stamp, cleanup.clearedNgxCache ? 1 : 0, cleanup.clearedPyCaches));
+        }
+        ui::GameSubUpdates::applyAtStartup(gameSubRootFs);
+    }
     ui::QmlPlayerBridge bridge(controller, dataDirectory);
     logStartupStage(startupOrigin, "bridge-ready");
     if (updateProbe && portable::releaseVersion(bridge.version()) != QString::fromLatin1(argv[2])) return 2;
@@ -1052,10 +1064,14 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     {
         const auto started = std::chrono::steady_clock::now();
         const QString testRoot = qEnvironmentVariable("VEYRA_TEST_QML_CACHE_ROOT");
+        QStringList extraQmlDirs;
+        const auto gsUiDir = gameSubRootFs / L"ui";
+        if (portable::plainPath(gsUiDir, true))
+            extraQmlDirs << QString::fromStdWString(gsUiDir.wstring());
         const auto cache = ui::chooseQmlDiskCache(
             QCoreApplication::applicationDirPath() + QStringLiteral("/qml/Veyra"),
             testRoot.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) : testRoot,
-            qgetenv("QML_DISK_CACHE_PATH"), qgetenv("QML_DISABLE_DISK_CACHE"));
+            qgetenv("QML_DISK_CACHE_PATH"), qgetenv("QML_DISABLE_DISK_CACHE"), extraQmlDirs);
         QString outcome = cache.note;
         if (!cache.directory.isEmpty()) {
             const auto tryAnsiPath = [](const QString& target) -> QByteArray {

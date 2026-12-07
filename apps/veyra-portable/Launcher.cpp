@@ -1,4 +1,5 @@
 #include "veyra/base/PortableFiles.h"
+#include "veyra/base/PortableCleanup.h"
 #include "veyra/base/LauncherDiagnostics.h"
 #include "veyra/base/InstanceWindow.h"
 
@@ -130,6 +131,7 @@ void prepareGameSub(const fs::path& root) {
     if (!token.empty() && plainPath(ready, false) && readSmallFile(ready) == token
         && plainPath(manifest, false)) return;
     if (!token.empty()) {
+        cleanGameSubPyCaches(gamesub);
         const auto runtime = gamesub / L"runtime" / L"python.exe";
         const auto setup = run(runtime, {L"-B", L"-u", L"-m", L"gamesub.prepare_resources", gamesub.native()});
         if (!setup.failure && setup.exitCode == 0 && plainPath(ready, false)
@@ -423,6 +425,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (manualRollback && !rollback())
         return showError(L"没有可恢复的版本。\nNo previous version is available.");
 
+    cleanOverwriteResidue(root, activeVersionDirectory(root, state), state);
     prepareGameSub(root);
 
     auto args = std::move(initialArgs);

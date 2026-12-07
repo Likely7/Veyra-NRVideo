@@ -37341,18 +37341,18 @@
    "tr": "Şifreli PSN kayıt dosyası silinemiyor. Lütfen klasör izinlerini kontrol edin."
   },
   {
-   "zh": "无法加载录制 GameSub HUD 的着色器",
+   "zh": "无法加载录制字幕/HUD 合成着色器",
    "src": "src/engine/LiveRecorder.cpp",
-   "zh-TW": "無法載入錄製 GameSub HUD 的著色器",
-   "en": "Could not load the shader for recording the GameSub HUD",
-   "ja": "GameSub HUD 録画用シェーダーを読み込めません",
-   "ko": "GameSub HUD 녹화용 셰이더를 로드할 수 없습니다",
-   "es": "No se pudo cargar el sombreador para grabar el HUD de GameSub",
-   "fr": "Impossible de charger le shader d’enregistrement du HUD GameSub",
-   "de": "Shader zum Aufnehmen des GameSub HUD konnte nicht geladen werden",
-   "pt-BR": "Não foi possível carregar o shader para gravar o HUD do GameSub",
-   "ru": "Не удалось загрузить шейдер для записи GameSub HUD",
-   "tr": "GameSub HUD kaydı için gölgelendirici yüklenemedi"
+   "zh-TW": "無法載入錄製字幕／HUD 合成著色器",
+   "en": "Could not load the shader for compositing recording subtitles and HUD",
+   "ja": "録画用の字幕／HUD 合成シェーダーを読み込めません",
+   "ko": "녹화 자막/HUD 합성 셰이더를 로드할 수 없습니다",
+   "es": "No se pudo cargar el sombreador para componer subtítulos y HUD en la grabación",
+   "fr": "Impossible de charger le shader de composition des sous-titres et du HUD pour l’enregistrement",
+   "de": "Shader zum Zusammensetzen von Untertiteln und HUD für die Aufnahme konnte nicht geladen werden",
+   "pt-BR": "Não foi possível carregar o shader para compor legendas e HUD na gravação",
+   "ru": "Не удалось загрузить шейдер композитинга субтитров и HUD для записи",
+   "tr": "Kayıt altyazısı/HUD birleştirme gölgelendiricisi yüklenemedi"
   },
   {
    "zh": "无法取得 PSN Account ID，请重新登录。",

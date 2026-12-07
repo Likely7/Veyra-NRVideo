@@ -1930,6 +1930,13 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_include_directories(veyra_qml_cache_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(veyra_qml_cache_tests PRIVATE Qt6::Core)
 
+  add_executable(veyra_portable_cleanup_tests tests/unit/PortableCleanupTests.cpp src/ui/QmlDiskCache.cpp)
+  target_compile_features(veyra_portable_cleanup_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_portable_cleanup_tests PRIVATE /utf-8)
+  target_compile_definitions(veyra_portable_cleanup_tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_include_directories(veyra_portable_cleanup_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(veyra_portable_cleanup_tests PRIVATE Qt6::Core)
+
   # G0.6: Theme easing curves read back through QML against the design's CSS curves.
   # Loads qml/ from the source tree; runs offscreen with the Qt bin directory on PATH.
   add_executable(veyra_qml_easing_tests tests/qml/QmlEasingTests.cpp)
@@ -2258,6 +2265,14 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_compile_options(veyra_virtualcam_gpu_tests PRIVATE /utf-8)
   target_compile_definitions(veyra_virtualcam_gpu_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(veyra_virtualcam_gpu_tests PRIVATE veyra_engine)
+
+  add_executable(veyra_record_overlay_gpu_tests tests/integration/RecordOverlayGpuTests.cpp)
+  target_compile_features(veyra_record_overlay_gpu_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_record_overlay_gpu_tests PRIVATE /utf-8)
+  target_compile_definitions(veyra_record_overlay_gpu_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+  target_include_directories(veyra_record_overlay_gpu_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(veyra_record_overlay_gpu_tests PRIVATE veyra_pipeline veyra_gfx)
+  add_dependencies(veyra_record_overlay_gpu_tests veyra_shader_record_hud)
   target_compile_features(veyra_replay_buffer_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_replay_buffer_tests PRIVATE /utf-8)
   target_compile_definitions(veyra_replay_buffer_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

@@ -203,7 +203,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     applyPreference(QStringLiteral("prewarmNgxCore"));
     impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));
     impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
-    impl_->engine.setVirtualCameraIncludeOverlays(impl_->prefBool("virtualCameraSubtitles",false));
+    impl_->engine.setVirtualCameraIncludeOverlays(impl_->prefBool("virtualCameraSubtitles",true));
     applyPreference(QStringLiteral("fullscreenFrameStats"));
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     impl_->engine.setRemotePlayTouchpadPressOnly(impl_->prefBool("ps5TouchpadPressOnly",false));
@@ -595,18 +595,24 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 QVariantMap state;
                 state["active"]=live.active;
                 state["failed"]=live.failed;
-                if (!live.active && impl_->activeRecordingHudMailbox) {
+                if (!live.active && impl_->recordingState.value("includeGameSubHud").toBool()) {
                     impl_->activeRecordingHudMailbox.reset();
-                    const bool keepCaptureHud = virtualCameraEnabled() && impl_->prefBool("virtualCameraSubtitles", false);
+                    const bool keepCaptureHud = (replayEnabled() && impl_->prefBool("recordGameSubHud", true))
+                        || (virtualCameraEnabled() && impl_->prefBool("virtualCameraSubtitles", true));
                     if (impl_->recordingHud) {
                         impl_->recordingHud->setRecordingMailbox({});
                         if (!keepCaptureHud) impl_->recordingHud.reset();
                     }
-                    if (!keepCaptureHud && impl_->engine.captureOverlays().gameSubHud.serial() != 0)
-                        impl_->engine.captureOverlays().gameSubHud.publish({});
+                    if (!keepCaptureHud) {
+                        impl_->captureSubtitleRasterizer.clearCache();
+                        if (impl_->engine.captureOverlays().subtitles.serial() != 0)
+                            impl_->engine.captureOverlays().subtitles.publish({});
+                        if (impl_->engine.captureOverlays().gameSubHud.serial() != 0)
+                            impl_->engine.captureOverlays().gameSubHud.publish({});
+                    }
                     updateGameSubGpuPriorityCap();
                 }
-                state["includeGameSubHud"]=bool(impl_->activeRecordingHudMailbox);
+                state["includeGameSubHud"] = live.active && impl_->prefBool("recordGameSubHud", true);
                 state["finishing"]=live.finishing;
                 state["path"]=QString::fromStdWString(live.path);
                 state["error"]=live.error.empty()?QString():uiText(live.error);

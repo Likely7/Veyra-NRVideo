@@ -9,7 +9,8 @@
 namespace veyra::ui {
 
 QmlDiskCacheChoice chooseQmlDiskCache(const QString& moduleDir, const QString& cacheRoot,
-                                      const QByteArray& explicitPath, const QByteArray& disableCache) {
+                                      const QByteArray& explicitPath, const QByteArray& disableCache,
+                                      const QStringList& extraDirs) {
     QmlDiskCacheChoice choice;
     if (!explicitPath.isEmpty()) {
         choice.note = QStringLiteral("QML_DISK_CACHE_PATH is set; kept");
@@ -29,26 +30,36 @@ QmlDiskCacheChoice chooseQmlDiskCache(const QString& moduleDir, const QString& c
         return choice;
     }
 
-    QStringList files;
-    QDirIterator it(moduleDir, QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
-    while (it.hasNext()) files << module.relativeFilePath(it.next());
-    files.sort();   // the same tree gives the same digest whatever the listing order
-
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    for (const QString& name : files) {
-        QFile file(module.filePath(name));
-        if (!file.open(QIODevice::ReadOnly)) {
-            choice.note = QStringLiteral("cannot read ") + name + QStringLiteral("; Qt default kept");
-            return choice;
+    auto hashDirectory = [&](const QDir& dir, const QString& prefix) -> bool {
+        QStringList files;
+        QDirIterator it(dir.absolutePath(), QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories);
+        while (it.hasNext()) files << dir.relativeFilePath(it.next());
+        files.sort();   // the same tree gives the same digest whatever the listing order
+        for (const QString& name : files) {
+            QFile file(dir.filePath(name));
+            if (!file.open(QIODevice::ReadOnly)) {
+                choice.note = QStringLiteral("cannot read ") + prefix + name + QStringLiteral("; Qt default kept");
+                return false;
+            }
+            const QByteArray header = (prefix + name).toUtf8() + '\0' + QByteArray::number(file.size()) + '\0';
+            hash.addData(header);
+            if (!hash.addData(&file)) {
+                choice.note = QStringLiteral("cannot read ") + prefix + name + QStringLiteral("; Qt default kept");
+                return false;
+            }
+            ++choice.files;
+            choice.bytes += file.size();
         }
-        const QByteArray header = name.toUtf8() + '\0' + QByteArray::number(file.size()) + '\0';
-        hash.addData(header);
-        if (!hash.addData(&file)) {
-            choice.note = QStringLiteral("cannot read ") + name + QStringLiteral("; Qt default kept");
-            return choice;
-        }
-        ++choice.files;
-        choice.bytes += file.size();
+        return true;
+    };
+
+    if (!hashDirectory(module, QString())) return choice;
+    for (int i = 0; i < extraDirs.size(); ++i) {
+        if (extraDirs[i].isEmpty()) continue;
+        const QDir extra(extraDirs[i]);
+        if (!extra.exists()) continue;
+        if (!hashDirectory(extra, QStringLiteral("extra%1/").arg(i))) return choice;
     }
     choice.digest = QString::fromLatin1(hash.result().toHex().left(16));
     choice.directory = QDir(cacheRoot).filePath(QStringLiteral("qmlcache-") + choice.digest);

@@ -1,6 +1,6 @@
 # Veyra 2.2.5
 
-> 测试版便携压缩包（仅 ZIP，不提供安装器 EXE），分为 **标准版（不含电台字幕文件，保留界面入口）** 与 **电台字幕完整版（预装 GameSub 运行时、原生识别组件、融合 HUD 与简繁电台库）** 各两套（NVIDIA / AMD），共 4 个压缩包。
+> 测试版便携压缩包（仅 ZIP，不提供安装器 EXE），分为 **标准版（不含电台字幕文件，保留界面入口，也是软件内置更新器默认下载通道）** 与 **电台字幕完整四库版（预装 GameSub 运行时、原生识别加速库、融合 HUD 与电台/播客、音乐歌词、NPC 对话、警频情报全四库）** 各两套（NVIDIA / AMD），共 4 个压缩包。
 
 ## 本版主要更新
 
@@ -13,9 +13,13 @@
 - **DLSS-G / VFG / NR 硬件与稳定性修复**：支持 RTX 40 2× DLSS-G 性能模式、RTX 3050 Ampere VFG 兼容、DLAA `hasBaseFlow_` 护卫、`NrTemporalReduce` 回退路径与忙 GPU 队列释放 UAF 防护（#169/#521/#557/#568）。
 
 ### D3D12 交换链内字幕管线与电台/游戏字幕增强
-- **D3D12 交换链内 GPU 字幕合成**：经典字幕（SRT/ASS/PGS）、实时翻译与电台/游戏字幕 HUD 统一经 D3D12 交换链内 `GpuOverlayCompositor` 直接合成（支持 SDR、scRGB 与 HDR10 PQ 线性混合，并支持虚拟摄像机叠加与手动录制叠加），彻底移除独立透明覆盖窗口，避免强制 DWM 合成与压低 GPU 优先级。
-- **同步上游 `Veyra-LocalizationPlus`（含 `dev-26.12.7`）字幕更新**：支持四通道多资源配置（电台/播客、音乐歌词、路人 NPC 对话、警频情报 HUD）、原生 C++ 识别加速库、优化歌词邻句单行/60% 缩比与长句续行排版、短音频空档保持识别与字幕连续性，并保持默认全屏独立翻转 / G-SYNC 节拍不受干扰。
+- **D3D12 交换链内 GPU 字幕合成与录制/即时回放/虚拟摄像机统一叠加**：经典字幕（SRT/ASS/PGS）、实时翻译与电台/音乐歌词/NPC/警频 HUD 统一在所有增强与补帧（NR/SR/光流/VFG）之后通过 D3D12 合成（支持 SDR、scRGB 与 HDR10 PQ 线性混合），彻底移除独立透明覆盖窗口且零干扰补帧计算；**手动录制 MP4、即时回放与虚拟摄像机默认开启双层叠加**（设置页仍可随时关闭），屏幕所见字幕与全部 HUD 同步进入录制与推流画面。
+- **同步上游 `Veyra-LocalizationPlus`（含 `dev-26.12.7` 与 `2026.12.7` 四库）**：完整四库便携包将 `GameSub/` 置于便携根目录（与 `app/` 隔离，后续通过内置更新器升级标准版时完整保留不被覆盖），首次启动 `Veyra.exe` 自动展开四通道数据库与索引（电台/播客、音乐歌词、路人 NPC v5、警频情报 HUD），并含原生 C++ 识别加速库与歌词/长句排版优化。
 - **内置字幕时间轴与偏移修正**：修复含非零 `start_time` 封包容器的内置字幕时间轴偏移、修正正负偏移方向及自动对齐幂等性。
+
+### 安装清洁度与私有缓存自动维护
+- **覆盖安装残留自动清理**：`Veyra.exe` 启动前依据 `app/package-manifest.json` 严格白名单清理 `app/` 中旧版覆盖遗留的过期 DLL/着色器/QML 及旧布局 `versions/*` 目录（保护 `runtime_local/`、`logs/`、`GameSub/` 与 `rollback/` 不受影响），并在首次启动时自动将 2.2.4 升级后可能遗留在 `rollback/GameSub/` 的用户字幕库迁回根目录 `GameSub/`。
+- **跨版本脏私有缓存自动清理**：版本或清单变化后首次启动自动清理私有 `cache/ngx/` 与 `GameSub` Python/Numba 字节码缓存（`__pycache__`），并将 `GameSub/ui/` 纳入 QML 磁盘缓存校验；绝不触碰系统或显卡驱动全局着色器缓存（`DXCache`/`ComputeCache`）。
 
 ### HDR / 色彩 / 界面与外设修复
 - **8-bit 运营商 IPTV HLG 自动识别（#570）**：HLG 自动识别升级为三档（`关闭 / 打开 / 扩展`），支持 8-bit `YUV420P`/`NV12` BT.2020 NCL 未声明码流，并修正首帧硬解回写识别。
@@ -24,5 +28,5 @@
 
 ## 安装说明
 
-- **标准版（`Veyra-2.2.5-{NVIDIA,AMD}-win64-portable.zip`）**：不携带电台字幕运行时与数据库文件，仅保留「设置 → 游戏字幕增强」目录入口；需要时可将 `GameSub/` 放入根目录即可启用。
-- **电台字幕完整版（`Veyra-2.2.5-{NVIDIA,AMD}-win64-portable-RadioSub.zip`）**：已内置新版 `GameSub/` 运行时、原生识别加速 DLL、融合 HUD 资源与简繁电台字幕库（`Radio_library_CHS.sqlite` / `Radio_library_CHT.sqlite`），解压运行根目录 `Veyra.exe` 即可按需开启；额外放入音乐/NPC/警频数据库即可支持完整四库。
+- **标准版（`Veyra-2.2.5-{NVIDIA,AMD}-win64-portable.zip`）**：不携带电台字幕运行时与数据库文件，仅保留「设置 → 游戏字幕增强」目录入口；也是软件内置在线更新器的默认更新包（海外及无需中文电台库的用户可直接正常更新；若已装有根目录 `GameSub/`，在线更新会自动完整保留）。
+- **电台字幕完整四库版（`Veyra-2.2.5-{NVIDIA,AMD}-win64-portable-RadioSub.zip`）**：根目录已完整内置新版 `GameSub/`（含 Python 嵌入式运行时、`zstandard`/`numba`/`llvmlite`/`pyaudiowpatch`、`gamesub_compat.dll`/`gs_stream_native.dll`、融合 HUD 与 **电台/播客 + 音乐歌词 + NPC + 警频情报全四库** `2026.12.7`）。解压后运行根目录 `Veyra.exe`，首次启动会自动完成数据库索引展开（建议所在分区预留至少 12 GB 可用空间）。

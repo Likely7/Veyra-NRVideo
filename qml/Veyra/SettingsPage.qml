@@ -736,7 +736,7 @@ VPage {
                             hint: qsTr("将增强字幕、歌词和 HUD 写入手动录制的 MP4，下次录制时生效")
                             VSwitch {
                                 objectName: "set-rec-gamesub-hud"
-                                checked: veyra.preferences.recordGameSubHud === true
+                                checked: veyra.preferences.recordGameSubHud !== false
                                 onToggled: v => veyra.setPreference("recordGameSubHud", v)
                             }
                         }
@@ -830,7 +830,7 @@ VPage {
                             hint: qsTr("开启后，将普通字幕、实时翻译与电台/警用游戏 HUD 直接合成进虚拟摄像头画面，便于推流或共享。")
                             VSwitch {
                                 objectName: "set-virtual-camera-subtitles-switch"
-                                checked: veyra.preferences.virtualCameraSubtitles === true
+                                checked: veyra.preferences.virtualCameraSubtitles !== false
                                 onToggled: v => veyra.setPreference("virtualCameraSubtitles", v)
                             }
                         }

@@ -216,6 +216,8 @@ void logFrameFlow(const diagnostics::FrameFlowMetrics& m,const char* state){
 EngineController::EngineController()
     : hdmiBitstream_(std::make_shared<sink::HdmiBitstreamOutput>(sink::setBitstreamRenderEndpoint)) {
     virtualCamera_->setOverlays(&captureOverlays_);
+    recorder_->setOverlays(&captureOverlays_);
+    replay_->setOverlays(&captureOverlays_);
     watchdog_=std::make_unique<EngineWatchdog>([this](uint64_t stalledMs,bool captureDriver){noteEngineHang(stalledMs,captureDriver);});
     worker_=std::thread(&EngineController::dispatch,this);
 }

@@ -601,9 +601,10 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     }
     if(key==QLatin1String("virtualCameraFps")&&virtualCameraEnabled())setVirtualCameraEnabled(true);
     if(key==QLatin1String("virtualCameraSubtitles")){
-        const bool include=impl_->prefBool("virtualCameraSubtitles",false);
+        const bool include=impl_->prefBool("virtualCameraSubtitles",true);
         impl_->engine.setVirtualCameraIncludeOverlays(include);
-        if(!include){
+        const bool stillNeeded=(recording()||replayEnabled())&&impl_->prefBool("recordGameSubHud",true);
+        if(!include&&!stillNeeded){
             impl_->captureSubtitleRasterizer.clearCache();
             if(impl_->engine.captureOverlays().subtitles.serial()!=0)
                 impl_->engine.captureOverlays().subtitles.publish({});
@@ -613,6 +614,21 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         }
         drawSubtitleOverlay();
         emit virtualCameraChanged();
+        return;
+    }
+    if(key==QLatin1String("recordGameSubHud")){
+        syncReplay();
+        const bool stillNeeded=(virtualCameraEnabled()&&impl_->prefBool("virtualCameraSubtitles",true))
+            ||((recording()||replayEnabled())&&impl_->prefBool("recordGameSubHud",true));
+        if(!stillNeeded){
+            impl_->captureSubtitleRasterizer.clearCache();
+            if(impl_->engine.captureOverlays().subtitles.serial()!=0)
+                impl_->engine.captureOverlays().subtitles.publish({});
+            if(impl_->recordingHud)impl_->recordingHud.reset();
+            if(impl_->engine.captureOverlays().gameSubHud.serial()!=0)
+                impl_->engine.captureOverlays().gameSubHud.publish({});
+        }
+        drawSubtitleOverlay();
         return;
     }
     if(key==QLatin1String("captureAudioMonitor"))
