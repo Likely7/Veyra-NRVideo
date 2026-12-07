@@ -573,6 +573,7 @@ void QmlPlayerBridge::togglePlayPause() {
     if (s.capture && s.running) {
         const bool pause = s.transport == T::Playing;
         impl_->engine.pause(pause);
+        if (pause) suspendGameSub();
         veyra::log::info("ui-transport", pause ? "live pause" : "live resume");
         emit notice(pause ? tr("已暂停：画面停在当前帧，不再处理新画面；点播放继续") : tr("已继续"), false);
         return;
@@ -586,6 +587,7 @@ void QmlPlayerBridge::togglePlayPause() {
     const bool pause = s.transport == T::Playing;
     if (!pause && !restoreNrLabPreview()) return;
     impl_->engine.pause(pause);
+    if (pause) suspendGameSub();
     veyra::log::info("ui-transport", pause ? "pause" : "resume");
 }
 void QmlPlayerBridge::setPaused(bool pause) {
@@ -595,6 +597,7 @@ void QmlPlayerBridge::setPaused(bool pause) {
     if (pause) {
         if (s.running && s.transport == T::Playing) {
             impl_->engine.pause(true);
+            suspendGameSub();
             veyra::log::info("ui-transport", "pause");
         }
         return;
@@ -637,6 +640,7 @@ QJsonObject QmlPlayerBridge::playbackStatus() const {
     };
 }
 void QmlPlayerBridge::stopPlayback() {
+    suspendGameSub();
     impl_->startupFullscreen.cancel();
     impl_->screenCropPreview = false;
     flushHdrMemory();
@@ -652,6 +656,7 @@ void QmlPlayerBridge::stopPlayback() {
 void QmlPlayerBridge::seekTo(double seconds) {
     if(!timelineSeekable())return;
     if(!restoreNrLabPreview())return;
+    suspendGameSub();
     liveTranslation_->setPlayback(impl_->snapshot.sessionId, false, true);
     impl_->engine.seek(seconds);
 }

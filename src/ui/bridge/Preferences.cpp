@@ -2,6 +2,8 @@
 #include "../QmlPlayerBridge_p.h"
 #include "veyra/ui/InterfaceRenderer.h"
 #include "../LoginStartup.h"
+#include "../GameSubController.h"
+#include "../GameSubSubtitlePolicy.h"
 #include <QColor>
 #include <QWindow>
 #include "veyra/ngx/AnrProvider.h"
@@ -375,6 +377,8 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     static const QHash<QString, std::pair<int, int>> ranges{
         {"subtitleSize", {16, 56}}, {"subtitleFont", {0, 5}}, {"subtitleOutline", {0, 3}},
         {"subtitleMargin", {0, 240}}, {"subtitleLines", {0, 8}},
+        {"gameSubOffsetMs", {-gameSubOffsetLimitMs, gameSubOffsetLimitMs}}, {"gameSubDisplayMode", {0, 2}},
+        {"gameSubSize", {0, 2}}, {"gameSubPosition", {0, 2}},
         {"liveSubtitlePosition", {0, 1}}, {"liveSubtitleX", {0, 100}}, {"liveSubtitleY", {0, 100}},
         {"liveSubtitleSize", {0, 56}}, {"liveSubtitleShadow", {-1, 8}}, {"liveSubtitleLines", {0, 3}},
         // 列表模式 parameter panel width (ProPage splitter); QML clamps it to the window.
@@ -546,6 +550,16 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     return true;
 }
 void QmlPlayerBridge::applyPreference(const QString& key) {
+    if (key == QLatin1String("gameSubOffsetMs")) {
+        gameSub_->setOffsetMs(gameSubOffsetMs());
+        return;
+    }
+    const bool gameSubAppearanceChanged = key == QLatin1String("gameSubSize") || key == QLatin1String("gameSubPosition");
+    if (gameSubAppearanceChanged || key == QLatin1String("gameSubDisplayMode")) {
+        if (gameSubAppearanceChanged) gameSub_->setAppearance(impl_->gameSubAppearance());
+        if (gameSubEnabled()) drawSubtitleOverlay();
+        return;
+    }
     if (key == "audioDevice") sink::setPreferredRenderEndpoint(impl_->prefString("audioDevice").toStdWString());
     if (key == "audioForceStereo" || key == "audioDevice" || key == "captureAudioMonitor" || key == "captureHdmiPassthrough") {
         const bool downmix = impl_->prefBool("audioForceStereo", false);
@@ -608,6 +622,9 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     else if (key == QLatin1String("language")) {
         const QString code = i18n::resolve(impl_->prefString("language"));
         if (!i18n::apply(code)) emit notice(tr("这个语言的翻译没有找到，界面保持简体中文"), true);
+        gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
+        gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
+        if (gameSubEnabled()) drawSubtitleOverlay();
         if (impl_->qmlEngine) {
             impl_->qmlEngine->setUiLanguage(i18n::current());
             impl_->qmlEngine->retranslate();
@@ -755,7 +772,7 @@ const QVariantMap& shortcutDefaults() {
     static const QVariantMap d{
         {"playPause", "Space"}, {"fullscreen", "F"}, {"lock", "Ctrl+L"},
         {"hold", "V"}, {"screenshot", "F7"}, {"record", "F8"}, {"replay", "F9"},
-        {"fullscreenStats", "F10"}, {"playlist", "Ctrl+P"}, {"toggleMode", "Tab"},
+        {"fullscreenStats", "F10"}, {"toggleGameSub", "Shift+F7"}, {"playlist", "Ctrl+P"}, {"toggleMode", "Tab"},
         {"seekBack", "Left"}, {"seekForward", "Right"},
         {"volumeUp", "Up"}, {"volumeDown", "Down"}, {"mute", "M"},
         {"prevTrack", "PgUp"}, {"nextTrack", "PgDown"},

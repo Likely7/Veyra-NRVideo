@@ -1,0 +1,7 @@
+numpy>=1.26,<3
+scipy>=1.12,<2
+soundfile>=0.13,<1
+sounddevice>=0.5,<1
+srt>=3.5,<4
+webvtt-py>=0.5,<1
+psutil>=6,<8

@@ -642,7 +642,7 @@ Rectangle {
                 BarIconBtn {
                     glyph: "cc"
                     tip: qsTr("字幕")
-                    active: veyra.subtitlePrimary >= 0
+                    active: veyra.subtitlePrimary >= 0 || veyra.gameSubEnabled === true
                     onTapped: ccMenu.openAt(this, "up")
                 }
 
@@ -716,15 +716,18 @@ Rectangle {
         id: ccMenu
         aboveLimit: bar.menuBottomLimit
         title: qsTr("字幕")
-        items: [{ label: qsTr("关闭", "off"), checked: veyra.subtitlePrimary < 0, track: -1 }]
+        items: (veyra.isCapture ? [] : [{ label: qsTr("关闭", "off"), checked: veyra.subtitlePrimary < 0, track: -1 }]
             .concat(veyra.subtitleTracks.map(t => ({ label: t.label, note: t.note, track: t.index,
                                                      disabled: !t.usable, checked: t.index === veyra.subtitlePrimary })))
             .concat([{ label: qsTr("加载外部字幕…"), icon: "import", act: "load" },
-                     { sep: true },
+                     { sep: true }]))
+            .concat([{ label: qsTr("电台/播客字幕"), note: veyra.gameSubStatus || veyra.gameSubDatabaseName,
+                         checked: veyra.gameSubEnabled === true, act: "gamesub" },
                      { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" },
                      { label: qsTr("实时翻译设置…"), note: qsTr("语音 / 画面文字实时翻译"), icon: "type", act: "translation" }])
         onPicked: (i, o) => {
             if (o.act === "load") veyra.loadSubtitleDialog()
+            else if (o.act === "gamesub") veyra.gameSubEnabled = !veyra.gameSubEnabled
             else if (o.act === "dlg") bar.requestDialog("subtitle")
             else if (o.act === "translation") bar.requestDialog("translation")
             else if (o.track !== undefined) veyra.subtitlePrimary = o.track
@@ -746,6 +749,7 @@ Rectangle {
             ]
             if ((veyra.liveTranslation || null) !== null)
                 list.push({ label: qsTr("实时翻译（画面文字 / 语音）"), icon: "type", checked: veyra.liveTranslation.enabled === true, act: "translation" })
+            list.push({ label: qsTr("电台/播客字幕"), note: veyra.gameSubDatabaseName, icon: "type", checked: veyra.gameSubEnabled === true, act: "gamesub" })
             list.push({ label: qsTr("设置"), icon: "settings", act: "set" })
             list.push({ sep: true })
             if (bar.fullscreen)
@@ -760,6 +764,7 @@ Rectangle {
             case "rotate": veyra.previewRotation = (veyra.previewRotation + 90) % 360; break
             case "pro": bar.requestPage("pro"); break
             case "translation": bar.requestDialog("translation"); break
+            case "gamesub": veyra.gameSubEnabled = !veyra.gameSubEnabled; break
             case "set": bar.requestPage("set"); break
             case "lock": bar.requestLock(); break
             case "hide": bar.requestHide(); break
