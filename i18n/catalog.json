@@ -4005,6 +4005,20 @@
       "tr": "Ekran kartı çıkarıldı ya da sürücü sıfırlandı; biraz sonra yeniden bağlanın ya da NR çalışma zamanını değiştirip tekrar deneyin"
     },
     {
+      "zh": "GPU 送显队列等待失败，已停止。详见日志",
+      "src": "src/engine/EngineController.cpp",
+      "zh-TW": "GPU 送顯佇列等待失敗，已停止。詳見日誌",
+      "en": "GPU present queue wait failed; playback stopped. See the log for details",
+      "ja": "GPU 表示キューの待機に失敗したため停止しました。詳細はログを参照してください",
+      "ko": "GPU 표시 대기열 대기에 실패하여 중지되었습니다. 자세한 내용은 로그를 확인하세요",
+      "es": "Error al esperar la cola de presentación de la GPU; se ha detenido. Consulta el registro",
+      "fr": "Échec de l'attente de la file de présentation GPU ; lecture arrêtée. Voir le journal",
+      "de": "Warten auf die GPU-Ausgabewarteschlange fehlgeschlagen; gestoppt. Siehe Protokoll",
+      "pt-BR": "Falha ao aguardar a fila de apresentação da GPU; interrompido. Veja o log",
+      "ru": "Сбой ожидания очереди вывода GPU; воспроизведение остановлено. Подробности в журнале",
+      "tr": "GPU sunum kuyruğu beklemesi başarısız oldu, durduruldu. Ayrıntılar için günlüğe bakın"
+    },
+    {
       "zh": "GPU 阶段耗时 · 最近一秒平均",
       "src": "qml/ProPage.qml",
       "zh-TW": "GPU 階段耗時 · 最近一秒平均",
@@ -4439,6 +4453,20 @@
       "tr": "HDR (10 bit) dışa aktarma NVIDIA NVENC gerektirir; bu ekran kartında yalnızca 8 bit sistem kodlayıcısı var. HDR'yi kapatın ya da NVIDIA ekran kartında dışa aktarın"
     },
     {
+      "zh": "HLG 自动识别",
+      "src": "qml/ProDisplayPanel.qml",
+      "zh-TW": "HLG 自動辨識",
+      "en": "HLG Auto-Detect",
+      "ja": "HLG 自動判別",
+      "ko": "HLG 자동 감지",
+      "es": "Detección automática de HLG",
+      "fr": "Détection automatique HLG",
+      "de": "Automatische HLG-Erkennung",
+      "pt-BR": "Detecção automática de HLG",
+      "ru": "Автоопределение HLG",
+      "tr": "HLG Otomatik Algılama"
+    },
+    {
       "zh": "HLG 自动识别设置保存失败，请检查配置目录是否可写",
       "src": "src/ui/bridge/Capture.cpp",
       "zh-TW": "HLG 自動辨識設定儲存失敗，請檢查設定目錄是否可寫入",
@@ -4451,20 +4479,6 @@
       "pt-BR": "Falha ao salvar a configuração de detecção automática de HLG; verifique se o diretório de configuração tem permissão de escrita",
       "ru": "Не удалось сохранить настройку автоопределения HLG; проверьте, доступен ли каталог конфигурации для записи",
       "tr": "HLG otomatik algılama ayarı kaydedilemedi; lütfen yapılandırma dizininin yazılabilir olduğunu kontrol edin"
-    },
-    {
-      "zh": "HLG 自动识别（无声明时）",
-      "src": "qml/ProDisplayPanel.qml",
-      "zh-TW": "HLG 自動辨識（無宣告時）",
-      "en": "HLG Auto-Detection (When Unspecified)",
-      "ja": "HLG 自動判別（未指定時）",
-      "ko": "HLG 자동 감지(미지정 시)",
-      "es": "Detección automática de HLG (sin señalización)",
-      "fr": "Détection automatique HLG (si non signalé)",
-      "de": "Automatische HLG-Erkennung (ohne Angabe)",
-      "pt-BR": "Detecção automática de HLG (quando não sinalizado)",
-      "ru": "Автоопределение HLG (если не указано)",
-      "tr": "HLG Otomatik Algılama (Belirtilmediğinde)"
     },
     {
       "zh": "HUD 自动锁定",
@@ -9157,20 +9171,6 @@
       "tr": ". Donanımsal çözme, özellikle 4K'da bellek ayıramamış olabilir. Oynatıcıyı yeniden başlatın; tekrarlarsa Ayarlar → Oynatma bölümünden Yazılımla çözme'yi seçin"
     },
     {
-      "zh": "。推荐「自动」：窗口用「高」，不抢 OBS、浏览器等程序；全屏用「实时」，最跟手（持续高负载或系统合成时平稳退回「高」）。手动选择「实时」将始终保持实时，不再自动降档。",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "。推薦「自動」：視窗用「高」，不搶 OBS、瀏覽器等程式；全螢幕用「即時」，最跟手（持續高負載或系統合成時平穩退回「高」）。手動選擇「即時」將始終保持即時，不再自動降檔。",
-      "en": ". Recommended: Auto uses High in windowed mode so OBS, browsers, and other apps stay responsive, and Realtime in fullscreen for lowest latency (smoothly stepping back to High under sustained overload or DWM composition). Manually selecting Realtime stays at Realtime without automatic fallback.",
-      "ja": "。「自動」を推奨：ウィンドウ時は「高」でOBSやブラウザ等を邪魔せず、フルスクリーン時は「リアルタイム」で最も応答性が高く動作します（高負荷が続く場合やシステム合成時は滑らかに「高」へ戻ります）。手動で「リアルタイム」を選んだ場合は自動降格せず常に維持します。",
-      "ko": ". '자동' 권장: 창 모드에서는 '높음'으로 OBS·브라우저 등의 간섭을 피하고, 전체 화면에서는 '실시간'으로 가장 빠르게 반응합니다(지속적인 과부하나 시스템 합성 시 부드럽게 '높음'으로 전환). 수동으로 '실시간'을 선택하면 자동 강등 없이 항상 유지됩니다.",
-      "es": ". Recomendado: Automático usa Alta en ventana para no interferir con OBS o el navegador y Tiempo real en pantalla completa para máxima respuesta (bajando suavemente a Alta ante sobrecarga sostenida o composición del sistema). Elegir Tiempo real manualmente lo mantiene fijo sin degradación automática.",
-      "fr": ". Recommandé : Automatique utilise Élevée en mode fenêtré pour ne pas gêner OBS ou le navigateur, et Temps réel en plein écran pour la meilleure réactivité (repassant en douceur à Élevée en cas de surcharge prolongée ou de composition système). Choisir Temps réel manuellement reste actif sans rétrogradation automatique.",
-      "de": ". Empfohlen: Automatisch nutzt Hoch im Fenstermodus, um OBS und Browser nicht auszubremsen, und Echtzeit im Vollbild für schnellste Reaktion (wechselt bei anhaltender Überlast oder System-Komposition sanft auf Hoch). Manuell gewähltes Echtzeit bleibt dauerhaft aktiv ohne automatisches Herabstufen.",
-      "pt-BR": ". Recomendado: Automático usa Alta em janela para não travar OBS e navegadores, e Tempo real em tela cheia para menor latência (recuando suavemente para Alta sob sobrecarga contínua ou composição do sistema). Selecionar Tempo real manualmente permanece fixo sem rebaixamento automático.",
-      "ru": ". Рекомендуется «Авто»: в окне используется «Высокий», не мешая OBS и браузеру, а в полноэкранном режиме — «Реального времени» (плавно снижаясь до «Высокого» при длительной перегрузке или композиции DWM). Ручной выбор «Реального времени» не снижается автоматически.",
-      "tr": ". Önerilen: Otomatik, pencere modunda OBS ve tarayıcıları yavaşlatmamak için Yüksek; tam ekranda en düşük gecikme için Gerçek Zamanlı kullanır (sürekli aşırı yük veya sistem bileşiminde yumuşakça Yükseğe döner). Manuel Gerçek Zamanlı seçimi otomatik düşürülmez."
-    },
-    {
       "zh": "。请检查 Windows 代理、Clash TUN 模式或加速器分流设置（建议暂时关闭 TUN 虚拟网卡或为 Xbox/本机直连放行）。",
       "src": "include/veyra/xbox/ErrorDiagnostics.h",
       "zh-TW": "。請檢查 Windows 代理、Clash TUN 模式或加速器分流設定（建議暫時關閉 TUN 虛擬網卡或為 Xbox/本機直連放行）。",
@@ -9197,6 +9197,20 @@
       "pt-BR": ". Verifique o proxy do Windows, o modo Clash TUN ou o roteamento do acelerador (desative temporariamente o adaptador TUN ou mude para o motor de transporte V2 aprimorado nas configurações do Xbox).",
       "ru": ". Проверьте прокси Windows, режим Clash TUN или маршрутизацию ускорителя (временно отключите адаптер TUN или переключитесь на улучшенный транспорт V2 в настройках Xbox).",
       "tr": ". Windows proxy, Clash TUN modu veya hızlandırıcı yönlendirme ayarlarını kontrol edin (TUN sanal bağdaştırıcısını geçici olarak kapatın veya Xbox ayarlarından V2 Gelişmiş aktarım motoruna geçin)."
+    },
+    {
+      "zh": "。默认使用「实时」。自动模式在窗口使用「高」，全屏确认直出后可切到「实时」。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "。預設使用「即時」。自動模式在視窗使用「高」，全螢幕確認直接呈現後可切換到「即時」。",
+      "en": ". Realtime is the default. Auto uses High in windowed mode and can switch to Realtime in fullscreen once direct presentation is confirmed.",
+      "ja": "。既定値は「リアルタイム」です。「自動」ではウィンドウ時は「高」を使用し、フルスクリーンで直接表示が確認されると「リアルタイム」に切り替えられます。",
+      "ko": ". 기본값은 '실시간'입니다. '자동'은 창 모드에서 '높음'을 사용하며, 전체 화면에서 직접 표시가 확인되면 '실시간'으로 전환할 수 있습니다.",
+      "es": ". Tiempo real es la opción predeterminada. Automático usa Alta en ventana y puede pasar a Tiempo real en pantalla completa cuando se confirma la presentación directa.",
+      "fr": ". Temps réel est le réglage par défaut. Automatique utilise Élevée en mode fenêtré et peut passer à Temps réel en plein écran une fois la présentation directe confirmée.",
+      "de": ". Echtzeit ist die Standardeinstellung. Automatisch verwendet im Fenstermodus Hoch und kann im Vollbild auf Echtzeit wechseln, sobald die direkte Anzeige bestätigt ist.",
+      "pt-BR": ". Tempo real é o padrão. Automático usa Alta no modo em janela e pode alternar para Tempo real em tela cheia após a confirmação da apresentação direta.",
+      "ru": ". По умолчанию выбран режим «Реального времени». В режиме «Авто» в окне используется «Высокий», а в полноэкранном режиме после подтверждения прямого вывода возможен переход на «Реального времени».",
+      "tr": ". Varsayılan ayar Gerçek Zamanlıdır. Otomatik mod pencerede Yüksek kullanır ve tam ekranda doğrudan sunum doğrulandığında Gerçek Zamanlıya geçebilir."
     },
     {
       "zh": "「像素格式」会列出当前分辨率和帧率下可以用的选项。这几种常见格式的区别如下。",
@@ -9869,20 +9883,6 @@
       "pt-BR": "Mover para cima",
       "ru": "Вверх",
       "tr": "Yukarı taşı"
-    },
-    {
-      "zh": "上部",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "上部",
-      "en": "Top",
-      "ja": "上部",
-      "ko": "상단",
-      "es": "Arriba",
-      "fr": "En haut",
-      "de": "Oben",
-      "pt-BR": "Superior",
-      "ru": "Вверху",
-      "tr": "Üst"
     },
     {
       "zh": "上限 %1 nit 未被触及（滚降区 %2% · 暗部提升区 %3%）",
@@ -10737,20 +10737,6 @@
       "pt-BR": "Preservar forma no centro",
       "ru": "Сохранение пропорций в центре",
       "tr": "Merkez şekil koruması"
-    },
-    {
-      "zh": "中文优先",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "中文優先",
-      "en": "Chinese first",
-      "ja": "中国語を優先",
-      "ko": "중국어 우선",
-      "es": "Priorizar chino",
-      "fr": "Chinois en priorité",
-      "de": "Chinesisch bevorzugen",
-      "pt-BR": "Priorizar chinês",
-      "ru": "Предпочитать китайский",
-      "tr": "Önce Çince"
     },
     {
       "zh": "中段神经块",
@@ -12433,20 +12419,6 @@
       "tr": "Yalnızca sıkıştırılmış"
     },
     {
-      "zh": "仅原文",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "僅原文",
-      "en": "Original only",
-      "ja": "原文のみ",
-      "ko": "원문만",
-      "es": "Solo original",
-      "fr": "Original uniquement",
-      "de": "Nur Original",
-      "pt-BR": "Somente original",
-      "ru": "Только оригинал",
-      "tr": "Yalnızca özgün metin"
-    },
-    {
       "zh": "仅在全屏播放 HDR 片源（或开启 RTX Video HDR）且未强制 SDR 预览时自动开启 Windows HDR，退出全屏或关闭后恢复",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "僅在全螢幕播放 HDR 片源（或開啟 RTX Video HDR）且未強制 SDR 預覽時自動開啟 Windows HDR，退出全螢幕或關閉後恢復",
@@ -13201,20 +13173,6 @@
       "pt-BR": "Usando os pesos originais",
       "ru": "Используются исходные веса",
       "tr": "Orijinal ağırlıklar kullanılıyor"
-    },
-    {
-      "zh": "使用本地音频索引匹配电台和播客",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "使用本機音訊索引比對電台和 Podcast",
-      "en": "Match radio and podcasts using a local audio index",
-      "ja": "ローカルの音声インデックスでラジオとポッドキャストを照合",
-      "ko": "로컬 오디오 인덱스로 라디오와 팟캐스트를 식별",
-      "es": "Identifica la radio y los pódcast con un índice de audio local",
-      "fr": "Identifie la radio et les podcasts à l’aide d’un index audio local",
-      "de": "Radio und Podcasts anhand eines lokalen Audioindex erkennen",
-      "pt-BR": "Identifica rádio e podcasts com um índice de áudio local",
-      "ru": "Распознавание радио и подкастов по локальному индексу аудио",
-      "tr": "Yerel ses diziniyle radyo ve podcast eşleştir"
     },
     {
       "zh": "使用此主机",
@@ -18496,20 +18454,6 @@
       "tr": "Çift satırlı metin otomatik küçülmez; daha fazla yazı tipi, dış çizgi ve konum seçeneği Altyazı Ayarları'ndadır"
     },
     {
-      "zh": "双语",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "雙語",
-      "en": "Bilingual",
-      "ja": "二言語",
-      "ko": "이중 언어",
-      "es": "Bilingüe",
-      "fr": "Bilingue",
-      "de": "Zweisprachig",
-      "pt-BR": "Bilíngue",
-      "ru": "Двуязычный",
-      "tr": "Çift dilli"
-    },
-    {
       "zh": "双通道画质编码",
       "src": "qml/SettingsPage.qml",
       "zh-TW": "雙通道畫質編碼",
@@ -22906,76 +22850,6 @@
       "tr": "Altyazı parçası {}"
     },
     {
-      "zh": "字幕进程未能及时处理音频，已停止匹配",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "字幕程序未能及時處理音訊，已停止比對",
-      "en": "The subtitle process could not keep up with the audio and stopped matching.",
-      "ja": "字幕プロセスが音声処理に間に合わず、照合を停止しました。",
-      "ko": "자막 프로세스가 오디오를 제때 처리하지 못해 매칭을 중지했습니다.",
-      "es": "El proceso de subtítulos no pudo seguir el ritmo del audio y detuvo la búsqueda.",
-      "fr": "Le processus de sous-titrage n’a pas pu traiter l’audio à temps et a arrêté la recherche.",
-      "de": "Der Untertitelprozess konnte das Audio nicht rechtzeitig verarbeiten und hat den Abgleich beendet.",
-      "pt-BR": "O processo de legendas não acompanhou o áudio e interrompeu a busca.",
-      "ru": "Процесс субтитров не успел обработать звук и остановил распознавание.",
-      "tr": "Altyazı işlemi sese yetişemedi ve eşleştirmeyi durdurdu."
-    },
-    {
-      "zh": "字幕进程返回了无效的音频确认",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "字幕程序傳回了無效的音訊確認",
-      "en": "The subtitle process returned an invalid audio acknowledgement.",
-      "ja": "字幕プロセスが無効な音声確認を返しました。",
-      "ko": "자막 프로세스가 잘못된 오디오 확인을 반환했습니다.",
-      "es": "El proceso de subtítulos devolvió una confirmación de audio no válida.",
-      "fr": "Le processus de sous-titrage a renvoyé une confirmation audio non valide.",
-      "de": "Der Untertitelprozess hat eine ungültige Audiobestätigung zurückgegeben.",
-      "pt-BR": "O processo de legendas retornou uma confirmação de áudio inválida.",
-      "ru": "Процесс субтитров вернул недействительное подтверждение аудиоданных.",
-      "tr": "Altyazı işlemi geçersiz bir ses onayı döndürdü."
-    },
-    {
-      "zh": "字幕进程返回的数据超过大小限制",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "字幕程序傳回的資料超過大小限制",
-      "en": "The subtitle process returned too much data.",
-      "ja": "字幕プロセスが返したデータがサイズ制限を超えています。",
-      "ko": "자막 프로세스가 반환한 데이터가 크기 제한을 초과했습니다.",
-      "es": "Los datos devueltos por el proceso de subtítulos superan el límite.",
-      "fr": "Les données renvoyées par le processus de sous-titrage dépassent la taille maximale.",
-      "de": "Die vom Untertitelprozess zurückgegebenen Daten sind zu groß.",
-      "pt-BR": "Os dados retornados pelo processo de legendas excedem o limite.",
-      "ru": "Данные, возвращённые процессом субтитров, превышают допустимый размер.",
-      "tr": "Altyazı işlemi boyut sınırını aşan veri döndürdü."
-    },
-    {
-      "zh": "字幕音频块超过大小限制",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "字幕音訊區塊超過大小限制",
-      "en": "The subtitle audio block exceeds the size limit.",
-      "ja": "字幕用の音声ブロックがサイズ制限を超えています。",
-      "ko": "자막용 오디오 블록이 크기 제한을 초과했습니다.",
-      "es": "El bloque de audio de subtítulos supera el límite de tamaño.",
-      "fr": "Le bloc audio des sous-titres dépasse la taille maximale.",
-      "de": "Der Audioblock für Untertitel überschreitet die maximale Größe.",
-      "pt-BR": "O bloco de áudio para legendas excede o limite de tamanho.",
-      "ru": "Размер звукового блока для субтитров превышает предел.",
-      "tr": "Altyazı ses bloğu boyut sınırını aşıyor."
-    },
-    {
-      "zh": "字幕音频重采样失败",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "字幕音訊重新取樣失敗",
-      "en": "Audio resampling for subtitles failed.",
-      "ja": "字幕用の音声リサンプリングに失敗しました。",
-      "ko": "자막용 오디오 리샘플링에 실패했습니다.",
-      "es": "Falló el remuestreo de audio para los subtítulos.",
-      "fr": "Le rééchantillonnage audio pour les sous-titres a échoué.",
-      "de": "Die Audio-Resampling-Verarbeitung für Untertitel ist fehlgeschlagen.",
-      "pt-BR": "Falha na reamostragem de áudio para legendas.",
-      "ru": "Не удалось изменить частоту дискретизации звука для субтитров.",
-      "tr": "Altyazı için ses yeniden örneklemesi başarısız oldu."
-    },
-    {
       "zh": "字幕预览",
       "src": "qml/LiveTranslationDialog.qml",
       "zh-TW": "字幕預覽",
@@ -23240,34 +23114,6 @@
       "pt-BR": "Cópia completa das configurações, colocadas de lado, não conectadas",
       "ru": "Полная копия настроек, размещенных в стороне, не подключенных",
       "tr": "Ayarların tam kopyası, kenara konmuş, bağlı değil"
-    },
-    {
-      "zh": "官方字幕上方",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "官方字幕上方",
-      "en": "Above game subtitles",
-      "ja": "ゲーム字幕の上",
-      "ko": "게임 자막 위",
-      "es": "Encima de los subtítulos del juego",
-      "fr": "Au-dessus des sous-titres du jeu",
-      "de": "Über den Spieluntertiteln",
-      "pt-BR": "Acima das legendas do jogo",
-      "ru": "Над субтитрами игры",
-      "tr": "Oyun altyazılarının üstünde"
-    },
-    {
-      "zh": "官方字幕下方",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "官方字幕下方",
-      "en": "Below game subtitles",
-      "ja": "ゲーム字幕の下",
-      "ko": "게임 자막 아래",
-      "es": "Debajo de los subtítulos del juego",
-      "fr": "Sous les sous-titres du jeu",
-      "de": "Unter den Spieluntertiteln",
-      "pt-BR": "Abaixo das legendas do jogo",
-      "ru": "Под субтитрами игры",
-      "tr": "Oyun altyazılarının altında"
     },
     {
       "zh": "定位正在播放的文件",
@@ -24908,20 +24754,6 @@
       "tr": "Ekran değişken yenilemede (sürücü tarafından etkinleştirildi)"
     },
     {
-      "zh": "屏幕跟着画面刷新，不撕裂",
-      "src": "src/engine/VideoPresenter.cpp",
-      "zh-TW": "螢幕跟著畫面更新，不撕裂",
-      "en": "the display refreshes with each frame, no tearing",
-      "ja": "画面がフレームに合わせて更新、ティアリングなし",
-      "ko": "프레임마다 디스플레이를 갱신하며 티어링이 생기지 않습니다.",
-      "es": "la pantalla refresca con cada marco, sin desgarrar",
-      "fr": "l'affichage se rafraîchit avec chaque image, sans déchirement",
-      "de": "Das Display aktualisiert sich mit jedem Frame, kein Reißen",
-      "pt-BR": "o visor atualiza com cada moldura, sem rasgar",
-      "ru": "Дисплей освежает с каждым кадром, не разрывая",
-      "tr": "ekran her karede yenilenir, yırtılma olmaz"
-    },
-    {
       "zh": "屏幕跟着画面刷新：不撕裂，也几乎不用等刷新",
       "src": "src/ui/bridge/FrameGeneration.cpp",
       "zh-TW": "螢幕跟著畫面更新：不撕裂，也幾乎不用等更新",
@@ -25413,7 +25245,7 @@
     },
     {
       "zh": "已关闭",
-      "src": "qml/Main.qml",
+      "src": "qml/PlayerAudioMenu.qml",
       "zh-TW": "已關閉",
       "en": "Off",
       "ja": "オフ",
@@ -26280,34 +26112,6 @@
       "tr": "Akıcı oynatma için kare oluşturma %1X değerine düşürüldü"
     },
     {
-      "zh": "已就绪 · %1",
-      "src": "qml/SubtitleSettingsDialog.qml",
-      "zh-TW": "已就緒 · %1",
-      "en": "Ready · %1",
-      "ja": "準備完了 · %1",
-      "ko": "준비됨 · %1",
-      "es": "Listo · %1",
-      "fr": "Prêt · %1",
-      "de": "Bereit · %1",
-      "pt-BR": "Pronto · %1",
-      "ru": "Готово · %1",
-      "tr": "Hazır · %1"
-    },
-    {
-      "zh": "已就绪 · %1（开启期间暂时接管实时翻译的字幕位置）",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "已就緒 · %1（開啟期間暫時接管即時翻譯的字幕位置）",
-      "en": "Ready · %1 (temporarily uses the live translation caption slot while enabled)",
-      "ja": "準備完了 · %1（有効時はリアルタイム翻訳の字幕表示位置を一時的に使用）",
-      "ko": "준비됨 · %1(활성화 중에는 실시간 번역 자막 위치를 일시적으로 사용)",
-      "es": "Listo · %1 (ocupa temporalmente el espacio de subtítulos de traducción en vivo mientras está activo)",
-      "fr": "Prêt · %1 (utilise temporairement l’emplacement de traduction en direct lorsqu’il est activé)",
-      "de": "Bereit · %1 (übernimmt im aktiven Zustand vorübergehend den Bereich für Live-Übersetzungen)",
-      "pt-BR": "Pronto · %1 (usa temporariamente o espaço de legendas da tradução ao vivo enquanto ativado)",
-      "ru": "Готово · %1 (временно занимает область субтитров перевода в реальном времени при включении)",
-      "tr": "Hazır · %1 (etkinken canlı çeviri altyazı alanını geçici olarak kullanır)"
-    },
-    {
       "zh": "已展开",
       "src": "qml/VSubGroup.qml",
       "zh-TW": "已展開",
@@ -26393,7 +26197,7 @@
     },
     {
       "zh": "已开启",
-      "src": "qml/Main.qml",
+      "src": "qml/ProDisplayPanel.qml",
       "zh-TW": "已開啟",
       "en": "On",
       "ja": "オン",
@@ -27216,20 +27020,6 @@
       "pt-BR": "Apresentação VRR solicitada; o driver não confirmou a ativação (drivers AMD não informam isso; verifique a taxa de atualização no menu do monitor). Verifique as configurações de G-SYNC ou FreeSync em janela/tela cheia. Isso não significa que a configuração do driver esteja desligada.",
       "ru": "Запрошен вывод с VRR; драйвер не подтвердил активацию (драйверы AMD об этом не сообщают; проверьте частоту обновления в меню монитора). Проверьте настройки G-SYNC или FreeSync для оконного/полноэкранного режима. Это не означает, что настройка драйвера выключена.",
       "tr": "VRR sunumu istendi; sürücü etkinleşmeyi onaylamadı (AMD sürücüleri bunu bildirmez; monitörün menüsünden yenileme hızını kontrol edin). Pencereli/tam ekran G-SYNC veya FreeSync ayarlarını kontrol edin. Bu, sürücü ayarının kapalı olduğu anlamına gelmez."
-    },
-    {
-      "zh": "已请求，等待驱动确认",
-      "src": "src/engine/VideoPresenter.cpp",
-      "zh-TW": "已請求，等待驅動確認",
-      "en": "requested, awaiting driver confirmation",
-      "ja": "要求済み、ドライバーの確認待ち",
-      "ko": "요청됨 · 드라이버 확인 대기",
-      "es": "solicitado, en espera de confirmación del controlador",
-      "fr": "en attente de confirmation du pilote",
-      "de": "angefordert, bis die Bestätigung des Treibers vorliegt",
-      "pt-BR": "solicitado, aguardando confirmação do driver",
-      "ru": "Запрошенный, ожидающий подтверждения драйвера",
-      "tr": "istendi, sürücü onayı bekleniyor"
     },
     {
       "zh": "已跳过",
@@ -28576,6 +28366,20 @@
       "tr": "Motor uyarlamalı çarpanı kabul etmedi; önceki ayar korundu"
     },
     {
+      "zh": "引擎未接受补帧丝滑设置，原设置保留",
+      "src": "src/ui/bridge/FrameGeneration.cpp",
+      "zh-TW": "引擎未接受補幀絲滑設定，原設定保留",
+      "en": "The engine did not accept the smooth frame generation setting; the previous setting is kept",
+      "ja": "エンジンがフレーム補間スムージング設定を受け付けませんでした。元の設定を維持します",
+      "ko": "엔진이 프레임 보간 부드럽게 설정을 받아들이지 않아 이전 설정을 유지합니다",
+      "es": "El motor no aceptó el ajuste de suavizado de generación de fotogramas; se mantiene el ajuste anterior",
+      "fr": "Le moteur n'a pas accepté le réglage de lissage de génération d'images ; le réglage précédent est maintenu",
+      "de": "Die Engine hat die Einstellung für glatte Frame-Generierung nicht akzeptiert; die vorherige Einstellung bleibt erhalten",
+      "pt-BR": "O motor não aceitou a configuração de suavização de geração de quadros; a configuração anterior foi mantida",
+      "ru": "Движок не принял настройку плавной генерации кадров; сохранена предыдущая настройка",
+      "tr": "Motor akıcı kare üretimi ayarını kabul etmedi; önceki ayar korundu"
+    },
+    {
       "zh": "引擎未接受补帧防闪烁，原设置保留",
       "src": "src/ui/bridge/FrameGeneration.cpp",
       "zh-TW": "引擎未接受補幀防閃爍，原設定保留",
@@ -29066,20 +28870,6 @@
       "tr": "Pencereli sistem birleştirme üretilen kareleri kolayca ezebilir; tam ekran oynatmaya geçin, eşitlemeyi Otomatik konumda tutun ve fazladan katmanları kapatın."
     },
     {
-      "zh": "当前字幕库：%1（替换或放入新版数据库可覆盖内置库）",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "目前字幕庫：%1（替換或放入新版資料庫可覆蓋內建庫）",
-      "en": "Active library: %1 (place an updated database in this folder to override the bundled copy)",
-      "ja": "使用中の字幕ライブラリ：%1（このフォルダーに新しいデータベースを置くと同梱版より優先されます）",
-      "ko": "현재 자막 라이브러리: %1(이 폴더에 새 데이터베이스를 넣으면 내장 라이브러리보다 우선 적용됨)",
-      "es": "Biblioteca activa: %1 (coloca una base de datos actualizada en esta carpeta para reemplazar la incluida)",
-      "fr": "Bibliothèque active : %1 (placez une base de données plus récente dans ce dossier pour remplacer celle intégrée)",
-      "de": "Aktive Bibliothek: %1 (eine neuere Datenbank in diesem Ordner überschreibt die mitgelieferte Version)",
-      "pt-BR": "Biblioteca ativa: %1 (coloque um banco de dados atualizado nesta pasta para substituir o incluído)",
-      "ru": "Текущая база: %1 (поместите обновлённую базу в эту папку, чтобы переопределить встроенную)",
-      "tr": "Etkin kitaplık: %1 (paketteki sürümü geçersiz kılmak için güncellenmiş veritabanını bu klasöre koyun)"
-    },
-    {
       "zh": "当前导出设备不能执行所选补帧后端，未替换后端或降低倍率",
       "src": "src/engine/VideoExportJob.cpp",
       "zh-TW": "目前匯出裝置無法執行所選補幀後端，未替換後端或降低倍率",
@@ -29484,20 +29274,6 @@
       "pt-BR": "esta fonte não é Dolby Vision; use o botão de recomendação sob a configuração da curva",
       "ru": "Этот источник не Dolby Vision; используйте кнопку рекомендации в настройках кривой.",
       "tr": "bu kaynak Dolby Vision değil; eğri ayarları altındaki öneri düğmesini kullanın"
-    },
-    {
-      "zh": "当前片源没有可匹配的 PCM 音频",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "目前來源沒有可比對的 PCM 音訊",
-      "en": "The current source has no PCM audio to match.",
-      "ja": "現在のソースには照合できる PCM 音声がありません",
-      "ko": "현재 소스에 일치 항목을 찾을 PCM 오디오가 없습니다",
-      "es": "La fuente actual no tiene audio PCM para la búsqueda",
-      "fr": "La source actuelle ne contient pas d’audio PCM pour la recherche",
-      "de": "Die aktuelle Quelle enthält kein PCM-Audio für die Suche",
-      "pt-BR": "A fonte atual não tem áudio PCM para a busca",
-      "ru": "В текущем источнике нет звука PCM для поиска",
-      "tr": "Geçerli kaynakta eşleştirilebilecek PCM sesi yok."
     },
     {
       "zh": "当前片源没有可识别的 PCM 音频",
@@ -31866,6 +31642,21 @@
       "tr": "Aç"
     },
     {
+      "zh": "打开",
+      "ctx": "on",
+      "src": "qml/ProDisplayPanel.qml",
+      "zh-TW": "開啟",
+      "en": "On",
+      "ja": "オン",
+      "ko": "켜기",
+      "es": "Activado",
+      "fr": "Activé",
+      "de": "Ein",
+      "pt-BR": "Ativado",
+      "ru": "Вкл.",
+      "tr": "Açık"
+    },
+    {
       "zh": "打开 %1，输入下面的登录码。",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "開啟 %1，輸入下方的登入代碼。",
@@ -32284,6 +32075,20 @@
       "pt-BR": "Tamanho inválido do plano de execução ou alvo de super resolução",
       "ru": "Недействительный размер плана выполнения или цель с супер разрешением",
       "tr": "Geçersiz yürütme planı boyutu ya da süper çözünürlük hedefi"
+    },
+    {
+      "zh": "扩展",
+      "src": "qml/ProDisplayPanel.qml",
+      "zh-TW": "擴充",
+      "en": "Extended",
+      "ja": "拡張",
+      "ko": "확장",
+      "es": "Extendido",
+      "fr": "Étendu",
+      "de": "Erweitert",
+      "pt-BR": "Estendido",
+      "ru": "Расширенный",
+      "tr": "Genişletilmiş"
     },
     {
       "zh": "批量处理图片…",
@@ -32942,20 +32747,6 @@
       "pt-BR": "Lembrar por tela",
       "ru": "Запоминать для каждого экрана",
       "tr": "Ekran başına hatırla"
-    },
-    {
-      "zh": "按游戏默认字幕区域定位。",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "按遊戲預設字幕範圍定位。",
-      "en": "Positions use the game's default subtitle area.",
-      "ja": "ゲームの既定の字幕位置を基準にします。",
-      "ko": "게임의 기본 자막 영역을 기준으로 배치합니다.",
-      "es": "Las posiciones se basan en el área de subtítulos predeterminada del juego.",
-      "fr": "Les positions sont basées sur la zone de sous-titres par défaut du jeu.",
-      "de": "Die Positionen beziehen sich auf den Standardbereich der Spieluntertitel.",
-      "pt-BR": "As posições usam a área padrão das legendas do jogo.",
-      "ru": "Позиции отсчитываются от стандартной области субтитров игры.",
-      "tr": "Konumlar oyunun varsayılan altyazı alanını temel alır."
     },
     {
       "zh": "按片源自动记住预设",
@@ -33938,20 +33729,6 @@
       "tr": "Bitince sonrakini oynat"
     },
     {
-      "zh": "播客:",
-      "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "播客:",
-      "en": "Podcast:",
-      "ja": "ポッドキャスト:",
-      "ko": "팟캐스트:",
-      "es": "Pódcast:",
-      "fr": "Podcast :",
-      "de": "Podcast:",
-      "pt-BR": "Podcast:",
-      "ru": "Подкаст:",
-      "tr": "Podcast:"
-    },
-    {
       "zh": "播放",
       "src": "src/engine/EngineController.cpp",
       "zh-TW": "播放",
@@ -34174,20 +33951,6 @@
       "pt-BR": "A reprodução terminou; gravação gravada",
       "ru": "Воспроизведение закончилось, запись сохранена",
       "tr": "Oynatma bitti; kayıt kaydedildi"
-    },
-    {
-      "zh": "播放或连接片源后开始匹配",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "播放或連接來源後開始比對",
-      "en": "Play or connect a source to start matching.",
-      "ja": "ソースを再生または接続すると照合を開始します",
-      "ko": "소스를 재생하거나 연결하면 일치 항목을 찾습니다",
-      "es": "Reproduce o conecta una fuente para buscar coincidencias",
-      "fr": "Lisez ou connectez une source pour lancer la recherche",
-      "de": "Spielen Sie eine Quelle ab oder verbinden Sie sie, um die Suche zu starten",
-      "pt-BR": "Reproduza ou conecte uma fonte para iniciar a busca",
-      "ru": "Воспроизведите или подключите источник, чтобы начать поиск",
-      "tr": "Eşleştirmeyi başlatmak için bir kaynak oynatın veya bağlayın."
     },
     {
       "zh": "播放或连接片源后开始翻译",
@@ -36080,20 +35843,6 @@
       "tr": "Yerel çevirmen başlatılamadı"
     },
     {
-      "zh": "无法启动电台/播客字幕：%1",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "無法啟動電台/Podcast 字幕：%1",
-      "en": "Could not start radio/podcast subtitles: %1",
-      "ja": "ラジオ・ポッドキャスト字幕を起動できません：%1",
-      "ko": "라디오/팟캐스트 자막을 시작할 수 없습니다: %1",
-      "es": "No se pudieron iniciar los subtítulos de radio y pódcast: %1",
-      "fr": "Impossible de démarrer les sous-titres radio/podcast : %1",
-      "de": "Radio-/Podcast-Untertitel konnten nicht gestartet werden: %1",
-      "pt-BR": "Não foi possível iniciar as legendas de rádio e podcast: %1",
-      "ru": "Не удалось запустить субтитры радио и подкастов: %1",
-      "tr": "Radyo/podcast altyazıları başlatılamadı: %1"
-    },
-    {
       "zh": "无法启动画面文字识别",
       "src": "src/engine/ScreenTextCapture.cpp",
       "zh-TW": "無法啟動畫面文字辨識",
@@ -36162,20 +35911,6 @@
       "pt-BR": "Não foi possível excluir todos os arquivos do modelo",
       "ru": "Не удалось удалить все файлы модели",
       "tr": "Model dosyalarının tamamı silinemedi"
-    },
-    {
-      "zh": "无法将音频送入电台/播客字幕进程",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "無法將音訊送入電台/Podcast 字幕程序",
-      "en": "Could not send audio to the radio/podcast subtitle process.",
-      "ja": "ラジオ・ポッドキャスト字幕のプロセスに音声を送信できません。",
-      "ko": "라디오/팟캐스트 자막 프로세스에 오디오를 보낼 수 없습니다.",
-      "es": "No se pudo enviar el audio al proceso de subtítulos de radio y pódcast.",
-      "fr": "Impossible d’envoyer l’audio au processus de sous-titrage radio/podcast.",
-      "de": "Audio konnte nicht an den Radio-/Podcast-Untertitelprozess gesendet werden.",
-      "pt-BR": "Não foi possível enviar o áudio ao processo de legendas de rádio e podcast.",
-      "ru": "Не удалось передать звук процессу субтитров радио и подкастов.",
-      "tr": "Ses, radyo/podcast altyazı işlemine gönderilemedi."
     },
     {
       "zh": "无法应用 HUD 全效果剔除",
@@ -36680,20 +36415,6 @@
       "pt-BR": "Não foi possível ler as informações de mídia; o endereço pode não ser um vídeo",
       "ru": "Не смог прочитать информацию СМИ; адрес может не быть видео",
       "tr": "Medya bilgileri okunamadı; adres bir video olmayabilir"
-    },
-    {
-      "zh": "无法读取字幕进程返回的数据",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "無法讀取字幕程序傳回的資料",
-      "en": "Could not read the data returned by the subtitle process.",
-      "ja": "字幕プロセスが返したデータを読み取れません。",
-      "ko": "자막 프로세스가 반환한 데이터를 읽을 수 없습니다.",
-      "es": "No se pudieron leer los datos devueltos por el proceso de subtítulos.",
-      "fr": "Impossible de lire les données renvoyées par le processus de sous-titrage.",
-      "de": "Die vom Untertitelprozess zurückgegebenen Daten konnten nicht gelesen werden.",
-      "pt-BR": "Não foi possível ler os dados retornados pelo processo de legendas.",
-      "ru": "Не удалось прочитать данные, возвращённые процессом субтитров.",
-      "tr": "Altyazı işleminin döndürdüğü veriler okunamadı."
     },
     {
       "zh": "无法读取导入文件",
@@ -38754,18 +38475,18 @@
       "tr": "En yüksek kare hızı"
     },
     {
-      "zh": "有些 IPTV 的 4K 频道是 HLG，但码流里没写。打开后，这类「BT.2020 广色域 + 10 位以上」且未声明传输函数的内容按 HLG 处理。同样的组合也可能是真正的 BT.2020-10 SDR，那种片源打开后会变暗，遇到就关掉。改动后需重新打开才生效",
+      "zh": "有些 IPTV 4K 频道是 HLG 却未在码流声明。「打开」按 HLG 处理 10 位以上的无声明流，SDR 片源会变暗，关掉即可；「扩展」再接受运营商转码的 8 位流（画面发白那种），暗部可能有色带。改后需重开片源。",
       "src": "qml/ProDisplayPanel.qml",
-      "zh-TW": "有些 IPTV 的 4K 頻道是 HLG，但串流裡沒寫。開啟後，這類「BT.2020 廣色域 + 10 位元以上」且未宣告轉換函數的內容會按 HLG 處理。同樣的組合也可能是真正的 BT.2020-10 SDR，那類片源開啟後會變暗，遇到就關掉。變更後需重新開啟才生效",
-      "en": "Some 4K IPTV channels are HLG without flagging it in the stream. When enabled, unflagged BT.2020 wide-gamut 10-bit+ streams are treated as HLG. The same combination can also be genuine BT.2020-10 SDR, which will look dark with this on — turn it off if that happens. Reopen the video for changes to take effect",
-      "ja": "一部の IPTV 4K チャンネルは HLG でありながらストリームに記載がありません。オンにすると、伝達関数が未記載の「BT.2020 広色域 + 10bit 以上」の映像を HLG として処理します。同じ組み合わせの正規 BT.2020-10 SDR 映像では画面が暗くなるため、その場合はオフにしてください。変更は動画を開き直すと反映されます",
-      "ko": "일부 IPTV 4K 채널은 HLG이지만 스트림에 표시되어 있지 않습니다. 켜면 전달 함수가 미표시된 'BT.2020 광색역 + 10비트 이상' 콘텐츠를 HLG로 처리합니다. 같은 조합의 실제 BT.2020-10 SDR 영상은 이 옵션을 켜면 어두워지므로 그럴 때는 꺼 주세요. 변경 사항은 영상을 다시 열어야 적용됩니다",
-      "es": "Algunos canales 4K de IPTV son HLG pero no lo indican en el flujo. Al activarlo, el contenido con gama amplia BT.2020 + 10 bits o más sin función de transferencia declarada se trata como HLG. La misma combinación también puede ser BT.2020-10 SDR real, que se verá oscura; si ocurre, desactívalo. Reabre el vídeo para aplicar el cambio",
-      "fr": "Certaines chaînes IPTV 4K sont en HLG sans l'indiquer dans le flux. Activée, cette option traite les contenus « BT.2020 large gamut + 10 bits ou plus » sans fonction de transfert déclarée comme du HLG. Cette combinaison peut aussi correspondre à du vrai BT.2020-10 SDR, qui paraîtra sombre ; désactivez-la alors. Rouvrez la vidéo pour appliquer le changement",
-      "de": "Einige 4K-IPTV-Kanäle sind HLG, ohne dies im Stream anzugeben. Wenn aktiviert, werden nicht signalisierte Inhalte mit BT.2020-Farbraum + mindestens 10 Bit als HLG behandelt. Dieselbe Kombination kann auch echtes BT.2020-10 SDR sein, das dann zu dunkel wirkt — schalten Sie die Option in diesem Fall aus. Änderungen gelten erst nach erneutem Öffnen",
-      "pt-BR": "Alguns canais 4K de IPTV são HLG, mas não sinalizam isso no fluxo. Ao ativar, conteúdos com ampla gama BT.2020 + 10 bits ou mais sem função de transferência declarada são tratados como HLG. A mesma combinação também pode ser BT.2020-10 SDR real, que ficará escuro; se ocorrer, desative. Reabra o vídeo para aplicar a alteração",
-      "ru": "Некоторые 4K-каналы IPTV используют HLG без указания в потоке. При включении контент с широким охватом BT.2020 + 10 бит и выше без объявленной передаточной функции обрабатывается как HLG. Такое же сочетание бывает у настоящего BT.2020-10 SDR — тогда картинка станет темнее, и опцию нужно выключить. Изменение вступит в силу после повторного открытия видео",
-      "tr": "Bazı 4K IPTV kanalları HLG'dir ancak akışta bunu belirtmez. Açıldığında, aktarım işlevi belirtilmemiş 'BT.2020 geniş renk gamı + 10 bit ve üzeri' içerikler HLG olarak işlenir. Aynı birleşim gerçek BT.2020-10 SDR de olabilir; bu durumda görüntü kararır, böyle bir kaynakta kapatın. Değişikliğin etkili olması için videoyu yeniden açın"
+      "zh-TW": "有些 IPTV 4K 頻道是 HLG，卻未在碼流宣告。「開啟」將 10 位元以上且未宣告的串流視為 HLG，SDR 片源會變暗，關掉即可；「擴充」再接受電信業者轉碼的 8 位元串流（畫面發白那種），暗部可能有色帶。變更後需重新開啟片源。",
+      "en": "Some 4K IPTV channels carry HLG without declaring it. \"On\" treats undeclared 10-bit+ streams as HLG (if an SDR source darkens, turn it off); \"Extended\" also accepts 8-bit carrier transcodes (the washed-out ones), though shadows may band slightly. Reopen the source after changing.",
+      "ja": "一部の IPTV 4K チャンネルは HLG でありながらストリームで宣言されていません。「オン」は未宣言の 10 ビット以上のストリームを HLG として処理します（SDR ソースが暗くなる場合はオフにしてください）。「拡張」は事業者がトランスコードした 8 ビット（白っぽくなる）ストリームも受け付けますが、暗部にバンディングが出る場合があります。変更後はソースを開き直してください。",
+      "ko": "일부 IPTV 4K 채널은 HLG를 전송하면서 스트림에 선언하지 않습니다. \"켜기\"는 선언되지 않은 10비트 이상 스트림을 HLG로 처리하며(SDR 소스가 어두워지면 끄세요), \"확장\"은 통신사가 트랜스코딩한 8비트(화면이 창백한) 스트림도 허용합니다(암부에 밴딩이 생길 수 있음). 변경 후 소스를 다시 열어야 적용됩니다.",
+      "es": "Algunos canales IPTV 4K transmiten HLG sin declararlo. «Activado» trata los flujos no declarados de 10 bits o más como HLG (si una fuente SDR se oscurece, desactívelo); «Extendido» también acepta transcodificaciones de 8 bits de operadores (las que se ven lavadas), aunque pueden aparecer bandas en las sombras. Reabra la fuente tras el cambio.",
+      "fr": "Certaines chaînes IPTV 4K diffusent du HLG sans le déclarer. « Activé » traite les flux non déclarés en 10 bits et plus comme du HLG (si une source SDR s'assombrit, désactivez-le) ; « Étendu » accepte aussi les transcodages 8 bits des opérateurs (ceux qui paraissent délavés), avec un léger risque de bandes dans les ombres. Rouvrez la source après modification.",
+      "de": "Einige IPTV-4K-Kanäle senden HLG, ohne es im Stream zu deklarieren. „Ein“ behandelt nicht deklarierte Streams ab 10 Bit als HLG (wenn eine SDR-Quelle zu dunkel wirkt, ausschalten); „Erweitert“ akzeptiert zusätzlich 8-Bit-Transcodierungen der Anbieter (die verwaschen aussehen), wobei in dunklen Bereichen leichtes Banding auftreten kann. Öffnen Sie die Quelle nach der Änderung erneut.",
+      "pt-BR": "Alguns canais IPTV 4K transmitem HLG sem declará-lo. \"Ativado\" trata fluxos não declarados de 10 bits ou mais como HLG (se uma fonte SDR escurecer, desative); \"Estendido\" também aceita transcodificações de 8 bits das operadoras (as que ficam esbranquiçadas), podendo haver leve banding nas sombras. Reabra a fonte após alterar.",
+      "ru": "Некоторые 4K IPTV-каналы передают HLG без указания в потоке. «Вкл.» обрабатывает необъявленные потоки от 10 бит как HLG (если SDR-источник потемнеет — отключите); «Расширенный» также принимает 8-битные перекодировки операторов (с белёсым изображением), но в тенях возможны полосы. После изменения откройте источник заново.",
+      "tr": "Bazı 4K IPTV kanalları akışta bildirmeden HLG taşır. \"Açık\", bildirilmemiş 10 bit ve üzeri akışları HLG olarak işler (SDR kaynak koyulaşırsa kapatın); \"Genişletilmiş\" ayrıca operatörlerin 8 bit kod çevrimlerini (soluk görünenler) kabul eder, ancak gölgelerde hafif bantlaşma olabilir. Değişiklikten sonra kaynağı yeniden açın."
     },
     {
       "zh": "有效目标 %1 fps",
@@ -39032,20 +38753,6 @@
       "pt-BR": "Nenhuma janela ou ecrã encontrado para capturar",
       "ru": "Не найдено ни окна, ни дисплея для захвата",
       "tr": "Yakalanacak pencere ya da ekran bulunamadı"
-    },
-    {
-      "zh": "未找到字幕库文件；请检查 GameSub 目录",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "找不到字幕庫檔案；請檢查 GameSub 目錄",
-      "en": "Subtitle library file not found; check the GameSub folder",
-      "ja": "字幕ライブラリファイルが見つかりません。GameSub フォルダーを確認してください",
-      "ko": "자막 라이브러리 파일을 찾을 수 없습니다. GameSub 폴더를 확인하세요",
-      "es": "No se encontró el archivo de biblioteca de subtítulos; revisa la carpeta GameSub",
-      "fr": "Fichier de bibliothèque de sous-titres introuvable ; vérifiez le dossier GameSub",
-      "de": "Untertitel-Bibliotheksdatei nicht gefunden; bitte den Ordner GameSub prüfen",
-      "pt-BR": "Arquivo da biblioteca de legendas não encontrado; verifique a pasta GameSub",
-      "ru": "Файл базы субтитров не найден; проверьте папку GameSub",
-      "tr": "Altyazı kitaplığı dosyası bulunamadı; GameSub klasörünü kontrol edin"
     },
     {
       "zh": "未找到采集设备。连接后点击刷新。",
@@ -41666,20 +41373,6 @@
       "tr": "Yerel konuşma tanıma modeli yükleniyor…"
     },
     {
-      "zh": "正在匹配 Veyra 音频…",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "正在比對 Veyra 音訊…",
-      "en": "Matching Veyra audio…",
-      "ja": "Veyra の音声を照合中…",
-      "ko": "Veyra 오디오의 일치 항목을 찾는 중…",
-      "es": "Buscando coincidencias para el audio de Veyra…",
-      "fr": "Recherche en cours dans l’audio de Veyra…",
-      "de": "Veyra-Audio wird abgeglichen…",
-      "pt-BR": "Buscando correspondências para o áudio do Veyra…",
-      "ru": "Поиск совпадений для звука Veyra…",
-      "tr": "Veyra sesi eşleştiriliyor…"
-    },
-    {
       "zh": "正在发送主机待机请求，请稍候…",
       "src": "src/ui/bridge/RemotePlay.cpp",
       "zh-TW": "正在傳送主機待命請求，請稍候…",
@@ -41748,20 +41441,6 @@
       "pt-BR": "Solicitando um código de entrada da Microsoft...",
       "ru": "Запрос кода входа от Microsoft...",
       "tr": "Microsoft'tan oturum açma kodu isteniyor…"
-    },
-    {
-      "zh": "正在启动电台/播客字幕…",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "正在啟動電台/Podcast 字幕…",
-      "en": "Starting radio/podcast subtitles…",
-      "ja": "ラジオ・ポッドキャスト字幕を起動中…",
-      "ko": "라디오/팟캐스트 자막을 시작하는 중…",
-      "es": "Iniciando los subtítulos de radio y pódcast…",
-      "fr": "Démarrage des sous-titres radio/podcast…",
-      "de": "Radio-/Podcast-Untertitel werden gestartet…",
-      "pt-BR": "Iniciando as legendas de rádio e podcast…",
-      "ru": "Запуск субтитров радио и подкастов…",
-      "tr": "Radyo/podcast altyazıları başlatılıyor…"
     },
     {
       "zh": "正在启动画面文字识别…",
@@ -42364,20 +42043,6 @@
       "pt-BR": "Aguardando o PS5 confirmar o PIN…",
       "ru": "Ожидание проверки PIN-кода на PS5…",
       "tr": "PS5'in PIN'i doğrulaması bekleniyor…"
-    },
-    {
-      "zh": "正在等待 Veyra 音频…",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "正在等待 Veyra 音訊…",
-      "en": "Waiting for Veyra audio…",
-      "ja": "Veyra の音声を待機中…",
-      "ko": "Veyra 오디오 대기 중…",
-      "es": "Esperando el audio de Veyra…",
-      "fr": "En attente de l’audio de Veyra…",
-      "de": "Warten auf Veyra-Audio…",
-      "pt-BR": "Aguardando o áudio do Veyra…",
-      "ru": "Ожидание звука Veyra…",
-      "tr": "Veyra sesi bekleniyor…"
     },
     {
       "zh": "正在等待 Windows 字幕响应…",
@@ -45696,160 +45361,6 @@
       "pt-BR": "Importado de uma predefinição antiga",
       "ru": "Импортируется из старого набора",
       "tr": "Eski bir ön ayardan içe aktarıldı"
-    },
-    {
-      "zh": "电台/播客字幕",
-      "src": "qml/CineBar.qml",
-      "zh-TW": "電台/Podcast 字幕",
-      "en": "Radio/podcast subtitles",
-      "ja": "ラジオ・ポッドキャスト字幕",
-      "ko": "라디오/팟캐스트 자막",
-      "es": "Subtítulos de radio y pódcast",
-      "fr": "Sous-titres radio/podcast",
-      "de": "Radio-/Podcast-Untertitel",
-      "pt-BR": "Legendas de rádio e podcast",
-      "ru": "Субтитры радио и подкастов",
-      "tr": "Radyo/podcast altyazıları"
-    },
-    {
-      "zh": "电台/播客字幕位置",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "電台/Podcast 字幕位置",
-      "en": "Radio/podcast subtitle position",
-      "ja": "ラジオ・ポッドキャスト字幕の位置",
-      "ko": "라디오/팟캐스트 자막 위치",
-      "es": "Posición de subtítulos de radio y pódcast",
-      "fr": "Position des sous-titres radio/podcast",
-      "de": "Position der Radio-/Podcast-Untertitel",
-      "pt-BR": "Posição das legendas de rádio e podcast",
-      "ru": "Положение субтитров радио и подкастов",
-      "tr": "Radyo/podcast altyazı konumu"
-    },
-    {
-      "zh": "电台/播客字幕大小",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "電台/Podcast 字幕大小",
-      "en": "Radio/podcast subtitle size",
-      "ja": "ラジオ・ポッドキャスト字幕のサイズ",
-      "ko": "라디오/팟캐스트 자막 크기",
-      "es": "Tamaño de subtítulos de radio y pódcast",
-      "fr": "Taille des sous-titres radio/podcast",
-      "de": "Größe der Radio-/Podcast-Untertitel",
-      "pt-BR": "Tamanho das legendas de rádio e podcast",
-      "ru": "Размер субтитров радио и подкастов",
-      "tr": "Radyo/podcast altyazı boyutu"
-    },
-    {
-      "zh": "电台/播客字幕库加载超时",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "電台/Podcast 字幕庫載入逾時",
-      "en": "Loading the radio/podcast subtitle library timed out.",
-      "ja": "ラジオ・ポッドキャスト字幕ライブラリの読み込みがタイムアウトしました。",
-      "ko": "라디오/팟캐스트 자막 라이브러리 로드 시간이 초과되었습니다.",
-      "es": "Se agotó el tiempo de carga de la biblioteca de subtítulos de radio y pódcast.",
-      "fr": "Le délai de chargement de la bibliothèque de sous-titres radio/podcast a expiré.",
-      "de": "Zeitüberschreitung beim Laden der Bibliothek für Radio-/Podcast-Untertitel.",
-      "pt-BR": "Tempo limite ao carregar a biblioteca de legendas de rádio e podcast.",
-      "ru": "Истекло время загрузки библиотеки субтитров радио и подкастов.",
-      "tr": "Radyo/podcast altyazı kitaplığı yüklenirken zaman aşımı oluştu."
-    },
-    {
-      "zh": "电台/播客字幕库目录",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "電台/播客字幕庫目錄",
-      "en": "Radio/podcast subtitle library folder",
-      "ja": "ラジオ／ポッドキャスト字幕ライブラリフォルダー",
-      "ko": "라디오/팟캐스트 자막 라이브러리 폴더",
-      "es": "Carpeta de biblioteca de subtítulos de radio/pódcast",
-      "fr": "Dossier de la bibliothèque de sous-titres radio/podcast",
-      "de": "Ordner für Radio-/Podcast-Untertitelbibliothek",
-      "pt-BR": "Pasta da biblioteca de legendas de rádio/podcast",
-      "ru": "Папка базы субтитров радио/подкастов",
-      "tr": "Radyo/podcast altyazı kitaplığı klasörü"
-    },
-    {
-      "zh": "电台/播客字幕时间",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "電台/Podcast 字幕時間",
-      "en": "Radio/podcast subtitle timing",
-      "ja": "ラジオ・ポッドキャスト字幕のタイミング",
-      "ko": "라디오/팟캐스트 자막 타이밍",
-      "es": "Sincronización de subtítulos de radio y pódcast",
-      "fr": "Synchronisation des sous-titres radio/podcast",
-      "de": "Timing der Radio-/Podcast-Untertitel",
-      "pt-BR": "Sincronização das legendas de rádio e podcast",
-      "ru": "Синхронизация субтитров радио и подкастов",
-      "tr": "Radyo/podcast altyazı zamanlaması"
-    },
-    {
-      "zh": "电台/播客字幕显示",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "電台/Podcast 字幕顯示",
-      "en": "Radio/podcast subtitle display",
-      "ja": "ラジオ・ポッドキャスト字幕の表示",
-      "ko": "라디오/팟캐스트 자막 표시",
-      "es": "Visualización de subtítulos de radio y pódcast",
-      "fr": "Affichage des sous-titres radio/podcast",
-      "de": "Anzeige der Radio-/Podcast-Untertitel",
-      "pt-BR": "Exibição das legendas de rádio e podcast",
-      "ru": "Показ субтитров радио и подкастов",
-      "tr": "Radyo/podcast altyazı görünümü"
-    },
-    {
-      "zh": "电台/播客字幕未就绪：请检查 GameSub 文件夹中的运行时、字幕库和 engine.json",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "電台/Podcast 字幕尚未就緒：請檢查 GameSub 資料夾中的執行環境、字幕庫和 engine.json",
-      "en": "Radio/podcast subtitles are not ready. Check the runtime, subtitle library, and engine.json in the GameSub folder.",
-      "ja": "ラジオ・ポッドキャスト字幕の準備ができていません。GameSub フォルダーのランタイム、字幕ライブラリ、engine.json を確認してください。",
-      "ko": "라디오/팟캐스트 자막이 준비되지 않았습니다. GameSub 폴더의 런타임, 자막 라이브러리 및 engine.json을 확인하세요.",
-      "es": "Los subtítulos de radio y pódcast no están listos. Comprueba el entorno de ejecución, la biblioteca de subtítulos y engine.json en la carpeta GameSub.",
-      "fr": "Les sous-titres radio/podcast ne sont pas prêts. Vérifiez l’environnement d’exécution, la bibliothèque de sous-titres et engine.json dans le dossier GameSub.",
-      "de": "Radio-/Podcast-Untertitel sind nicht bereit. Prüfen Sie Laufzeit, Untertitelbibliothek und engine.json im Ordner GameSub.",
-      "pt-BR": "As legendas de rádio e podcast não estão prontas. Confira o ambiente de execução, a biblioteca de legendas e o arquivo engine.json na pasta GameSub.",
-      "ru": "Субтитры радио и подкастов не готовы. Проверьте среду выполнения, библиотеку субтитров и engine.json в папке GameSub.",
-      "tr": "Radyo/podcast altyazıları hazır değil. GameSub klasöründeki çalışma zamanını, altyazı kitaplığını ve engine.json dosyasını kontrol edin."
-    },
-    {
-      "zh": "电台/播客字幕进程退出（%1）",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "電台/Podcast 字幕程序已結束（%1）",
-      "en": "Radio/podcast subtitle process exited (%1)",
-      "ja": "ラジオ・ポッドキャスト字幕のプロセスが終了しました（%1）",
-      "ko": "라디오/팟캐스트 자막 프로세스가 종료됐습니다(%1)",
-      "es": "El proceso de subtítulos de radio y pódcast se cerró (%1)",
-      "fr": "Le processus de sous-titrage radio/podcast s’est arrêté (%1)",
-      "de": "Der Prozess für Radio-/Podcast-Untertitel wurde beendet (%1)",
-      "pt-BR": "O processo de legendas de rádio e podcast foi encerrado (%1)",
-      "ru": "Процесс субтитров радио и подкастов завершился (%1)",
-      "tr": "Radyo/podcast altyazı işlemi sonlandı (%1)"
-    },
-    {
-      "zh": "电台/播客字幕：%1",
-      "src": "src/ui/GameSubController.cpp",
-      "zh-TW": "電台/Podcast 字幕：%1",
-      "en": "Radio/podcast subtitles: %1",
-      "ja": "ラジオ・ポッドキャスト字幕：%1",
-      "ko": "라디오/팟캐스트 자막: %1",
-      "es": "Subtítulos de radio y pódcast: %1",
-      "fr": "Sous-titres radio/podcast : %1",
-      "de": "Radio-/Podcast-Untertitel: %1",
-      "pt-BR": "Legendas de rádio e podcast: %1",
-      "ru": "Субтитры радио и подкастов: %1",
-      "tr": "Radyo/podcast altyazıları: %1"
-    },
-    {
-      "zh": "电台:",
-      "src": "src/ui/bridge/Preferences.cpp",
-      "zh-TW": "電台:",
-      "en": "Radio:",
-      "ja": "ラジオ:",
-      "ko": "라디오:",
-      "es": "Radio:",
-      "fr": "Radio :",
-      "de": "Radio:",
-      "pt-BR": "Rádio:",
-      "ru": "Радио:",
-      "tr": "Radyo:"
     },
     {
       "zh": "电影 / 番剧质感增强",
@@ -53174,6 +52685,20 @@
       "tr": "Kare Üretimi ve NR ortak kullanır · kare başına bir kez hesaplanır"
     },
     {
+      "zh": "补帧丝滑",
+      "src": "qml/NodePage.qml",
+      "zh-TW": "補幀絲滑",
+      "en": "Smooth Frame Generation",
+      "ja": "フレーム補間スムージング",
+      "ko": "프레임 보간 부드럽게",
+      "es": "Suavizado de generación de fotogramas",
+      "fr": "Lissage de génération d'images",
+      "de": "Glatte Frame-Generierung",
+      "pt-BR": "Suavização de geração de quadros",
+      "ru": "Плавная генерация кадров",
+      "tr": "Akıcı Kare Üretimi"
+    },
+    {
       "zh": "补帧保护",
       "src": "qml/HudProtectControl.qml",
       "zh-TW": "補幀保護",
@@ -57428,34 +56953,6 @@
       "pt-BR": "Seguir o nível do buffer",
       "ru": "По уровню буфера",
       "tr": "Arabellek seviyesini izle"
-    },
-    {
-      "zh": "跟随音频估算补偿（%1 ms）；正值提前，负值延后。",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "跟隨音訊估算補償（%1 ms）；正值提前，負值延後。",
-      "en": "Follows estimated audio compensation (%1 ms). Positive values advance subtitles; negative values delay them.",
-      "ja": "音声の推定補正（%1 ms）に追従します。正の値で字幕を早め、負の値で遅らせます。",
-      "ko": "예상 오디오 보정(%1 ms)을 따릅니다. 양수는 자막을 앞당기고 음수는 늦춥니다.",
-      "es": "Sigue la compensación de audio estimada (%1 ms). Los valores positivos adelantan los subtítulos y los negativos los retrasan.",
-      "fr": "Suit la compensation audio estimée (%1 ms). Une valeur positive avance les sous-titres, une valeur négative les retarde.",
-      "de": "Folgt dem geschätzten Audioausgleich (%1 ms). Positive Werte zeigen Untertitel früher, negative später an.",
-      "pt-BR": "Segue a compensação de áudio estimada (%1 ms). Valores positivos adiantam as legendas; negativos as atrasam.",
-      "ru": "Учитывается расчётная компенсация звука (%1 мс). Положительные значения сдвигают субтитры раньше, отрицательные — позже.",
-      "tr": "Tahmini ses telafisini izler (%1 ms). Pozitif değerler altyazıyı öne alır, negatif değerler geciktirir."
-    },
-    {
-      "zh": "跟随音频播放；正值提前，负值延后。",
-      "src": "qml/SettingsPage.qml",
-      "zh-TW": "跟隨音訊播放；正值提前，負值延後。",
-      "en": "Follows audio playback. Positive values advance subtitles; negative values delay them.",
-      "ja": "音声再生に追従します。正の値で字幕を早め、負の値で遅らせます。",
-      "ko": "오디오 재생을 따릅니다. 양수는 자막을 앞당기고 음수는 늦춥니다.",
-      "es": "Sigue la reproducción de audio. Los valores positivos adelantan los subtítulos y los negativos los retrasan.",
-      "fr": "Suit la lecture audio. Une valeur positive avance les sous-titres, une valeur négative les retarde.",
-      "de": "Folgt der Audiowiedergabe. Positive Werte zeigen Untertitel früher, negative später an.",
-      "pt-BR": "Segue a reprodução de áudio. Valores positivos adiantam as legendas; negativos as atrasam.",
-      "ru": "Субтитры следуют за воспроизведением звука. Положительные значения сдвигают их раньше, отрицательные — позже.",
-      "tr": "Ses oynatımını izler. Pozitif değerler altyazıyı öne alır, negatif değerler geciktirir."
     },
     {
       "zh": "跟随驱动输入",
@@ -66108,6 +65605,20 @@
       "pt-BR": "Desativado por padrão · Repara conteúdo entrando ou saindo das bordas em movimentos rápidos (fantasmas, blocos deslocados), usando um estimador leve de bordas no VFG puro sem ocupar o motor de fluxo óptico. Sem suporte para XeSS FG.",
       "ru": "Выкл. по умолчанию · Исправляет артефакты (шлейфы, смещённые блоки) у краёв экрана при быстром движении; в чистом VFG использует лёгкий краевой оценщик без загрузки движка оптического потока. Не поддерживается в XeSS FG.",
       "tr": "Varsayılan olarak kapalı · Hızlı harekette ekran kenarlarına giren veya çıkan içeriği (gölgelenme, kaymış bloklar) onarır; saf VFG'de optik akış motorunu kullanmadan hafif bir doğrudan kuyruk kenar tahmincisi çalıştırır. XeSS FG ile desteklenmez."
+    },
+    {
+      "zh": "默认关闭。与「60→30（智能兼容）」去重绑定，开启后自动切换；仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。",
+      "src": "qml/NodePage.qml",
+      "zh-TW": "預設關閉。與「60→30（智慧相容）」去重綁定，開啟後自動切換；僅擷取卡 2X 補幀生效：遊戲自身掉幀導致幀對拉長時臨時補 3X 讓畫面均勻，代價是約增加 16.7 ms 延遲，拉長幀對會多生成一幀。",
+      "en": "Off by default. Bound to \"60→30 (Smart compat)\" deduplication and switches automatically when enabled; only takes effect on capture card 2X frame generation: when game frame drops stretch a frame pair, temporarily interpolates at 3X for smoother pacing, at the cost of ~16.7 ms extra latency and one extra generated frame on stretched pairs.",
+      "ja": "既定ではオフ。「60→30（スマート互換）」重複除去と連動し、オンにすると自動で切り替わります。キャプチャーカードの 2X フレーム補間のみ有効：ゲーム側のフレーム落ちでフレーム間隔が伸びた際に一時的に 3X 補間して滑らかにします。代償として遅延が約 16.7 ms 増え、間隔が伸びたペアでは生成フレームが 1 枚増えます。",
+      "ko": "기본 꺼짐. '60→30 (스마트 호환)' 중복 제거와 연동되어 켜면 자동으로 전환됩니다. 캡처 카드 2X 프레임 보간에서만 적용되며, 게임 자체의 프레임 드롭으로 프레임 쌍 간격이 길어질 때 일시적으로 3X로 보간해 화면을 고르게 유지합니다. 대신 지연이 약 16.7 ms 늘어나고 길어진 프레임 쌍에서 한 프레임을 추가로 생성합니다.",
+      "es": "Desactivado por defecto. Vinculado a la deduplicación «60→30 (Compat. inteligente)», cambia automáticamente al activarlo; solo aplica a generación de fotogramas 2X con capturadora: cuando las caídas del juego alargan un par de fotogramas, interpola temporalmente a 3X para mantener un ritmo uniforme, a costa de ~16.7 ms más de latencia y un fotograma generado adicional en esos pares.",
+      "fr": "Désactivé par défaut. Lié à la déduplication « 60→30 (Compat. intelligente) », bascule automatiquement à l'activation ; actif uniquement pour la génération d'images 2X sur carte de capture : lorsqu'une chute du jeu allonge une paire d'images, interpole temporairement en 3X pour un rythme régulier, au prix d'environ 16,7 ms de latence supplémentaire et d'une image générée en plus sur les paires allongées.",
+      "de": "Standardmäßig aus. An die Duplikatentfernung „60→30 (Smart-Kompat.)“ gekoppelt und wechselt beim Aktivieren automatisch dorthin; gilt nur für 2X-Frame-Generation mit Capture-Card: Dehnen Framedrops des Spiels ein Bildpaar, wird vorübergehend auf 3X interpoliert, um die Bewegung gleichmäßig zu halten – zum Preis von ca. 16,7 ms zusätzlicher Latenz und einem zusätzlich erzeugten Frame bei gedehnten Paaren.",
+      "pt-BR": "Desativado por padrão. Vinculado à remoção de duplicados \"60→30 (Compat. inteligente)\", alterna automaticamente ao ativar; válido apenas para geração de quadros 2X em placa de captura: quando quedas do jogo alongam um par de quadros, interpola temporariamente em 3X para manter o ritmo uniforme, ao custo de ~16,7 ms a mais de latência e um quadro gerado extra nesses pares.",
+      "ru": "По умолчанию выкл. Связано с режимом удаления повторов «60→30 (Умная совм.)» и переключает на него автоматически при включении; действует только для 2X-генерации кадров с карты захвата: при просадках игры, растягивающих пару кадров, временно переключается на 3X для плавного ритма ценой ~16,7 мс дополнительной задержки и одного лишнего сгенерированного кадра на растянутых парах.",
+      "tr": "Varsayılan olarak kapalı. \"60→30 (Akıllı uyum)\" yineleme kaldırma moduna bağlıdır ve açıldığında otomatik olarak bu moda geçer; yalnızca yakalama kartı 2X kare üretiminde geçerlidir: oyundaki kare düşüşleri bir kare çiftini uzattığında akıcılığı korumak için geçici olarak 3X üretir; bunun bedeli yaklaşık 16,7 ms ek gecikme ve uzayan kare çiftlerinde fazladan bir üretilen karedir."
     },
     {
       "zh": "默认关闭。仅 NVIDIA HDR10 补帧时生效；4K 额外约 32 MiB 显存，可能增加 GPU 开销。切换时画面可能短暂停顿。",

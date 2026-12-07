@@ -599,7 +599,7 @@ static bool compareCaptureSample(const CaptureMediaLayout& layout,const uint8_t*
         :words?pipeline::PictureReference::bandFor(p016?16:10,p016?0:6)
         :pipeline::PictureReference::kBand8;
     const auto r=reference.observe(planes,count,kind,band,true);
-    info->pictureId=r.id;info->pictureRepeat=r.repeat;info->pictureOver=r.over;info->pictureMax8=r.max8;info->pictureValid=true;
+    info->pictureId=r.id;info->pictureRepeat=r.repeat;info->pictureOver=r.over;info->pictureMax8=r.max8;info->pictureMaxDelta=r.maxDelta;info->pictureValid=true;
     return r.commit;
 }
 static void commitCaptureSample(const CaptureMediaLayout& layout,const uint8_t* data,pipeline::PictureReference& reference){

@@ -44,7 +44,6 @@ namespace veyra::ui {
 class MoonlightModel;
 class XboxModel;
 class LiveTranslation;
-class GameSubController;
 class PlaybackServer;
 class PerfDiagnostics;
 enum class CaptureControlAction;
@@ -192,8 +191,8 @@ class QmlPlayerBridge : public QObject {
     // What the running source's transfer resolved to (vui / fallback / iptv-hlg /
     // manual), shown in the colour panel.
     Q_PROPERTY(QString fileColorSource READ fileColorSource NOTIFY snapshotChanged)
-    // "HLG auto-detect". Off by default; read at open.
-    Q_PROPERTY(bool iptvHlgCompatibility READ iptvHlgCompatibility WRITE setIptvHlgCompatibility NOTIFY captureChanged)
+    // "HLG auto-detect". 0 = off, 1 = on, 2 = on with 8-bit compatibility. Read at open.
+    Q_PROPERTY(int iptvHlgMode READ iptvHlgMode WRITE setIptvHlgMode NOTIFY captureChanged)
     Q_PROPERTY(double captureRequestedFps READ captureRequestedFps WRITE setCaptureRequestedFps NOTIFY captureChanged)
     Q_PROPERTY(int captureAudioIngress READ captureAudioIngress WRITE setCaptureAudioIngress NOTIFY settingsChanged)
     Q_PROPERTY(int captureBufferMode READ captureBufferMode WRITE setCaptureBufferMode NOTIFY settingsChanged)
@@ -228,12 +227,6 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QString subtitleText READ subtitleText NOTIFY subtitleTextChanged)
     // Extra space the shell keeps free at the bottom (fullscreen controls).
     Q_PROPERTY(int subtitleBottomInset READ subtitleBottomInset WRITE setSubtitleBottomInset NOTIFY subtitlesChanged)
-    Q_PROPERTY(bool gameSubEnabled READ gameSubEnabled WRITE setGameSubEnabled NOTIFY gameSubChanged)
-    Q_PROPERTY(QString gameSubStatus READ gameSubStatus NOTIFY gameSubChanged)
-    Q_PROPERTY(QString gameSubDatabaseName READ gameSubDatabaseName NOTIFY gameSubChanged)
-    Q_PROPERTY(QString gameSubDirectory READ gameSubDirectory NOTIFY gameSubChanged)
-    Q_PROPERTY(int gameSubOffsetMs READ gameSubOffsetMs WRITE setGameSubOffsetMs NOTIFY preferencesChanged)
-    Q_PROPERTY(int gameSubDisplayMode READ gameSubDisplayMode WRITE setGameSubDisplayMode NOTIFY preferencesChanged)
 
     // --- ps5 dialog --------------------------------------------------------
     Q_PROPERTY(QString remotePlayHost READ remotePlayHost WRITE setRemotePlayHost NOTIFY settingsChanged)
@@ -268,6 +261,7 @@ class QmlPlayerBridge : public QObject {
     // validated key by key in setPreference(); anything unknown is refused.
     Q_PROPERTY(QVariantMap preferences READ preferences NOTIFY preferencesChanged)
     Q_PROPERTY(bool launchAtLogin READ launchAtLogin NOTIFY launchAtLoginChanged)
+    Q_PROPERTY(QString gpuPriorityMode READ gpuPriorityMode NOTIFY preferencesChanged)
     Q_PROPERTY(QString gpuPriorityStatus READ gpuPriorityStatus NOTIFY preferencesChanged)
     Q_PROPERTY(bool enhancementPrewarmAvailable READ enhancementPrewarmAvailable CONSTANT)
     // The interface language in use after "auto" is resolved;
@@ -558,6 +552,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool dlssgLite READ dlssgLite WRITE setDlssgLite NOTIFY settingsChanged)
     // VFG 自动调控: EnhancementSettings::vfgAutoRegulate.
     Q_PROPERTY(bool vfgAutoRegulate READ vfgAutoRegulate WRITE setVfgAutoRegulate NOTIFY settingsChanged)
+    // 补帧丝滑: EnhancementSettings::fgSmooth.
+    Q_PROPERTY(bool fgSmooth READ fgSmooth WRITE setFgSmooth NOTIFY settingsChanged)
     // 自适应倍率 / 帧节奏修复 / HUD 自动锁定 (ported from PushFPS): EnhancementSettings::
     // fgAdaptive, pacingRepair and hudLock, global controls kept in shell preferences.
     Q_PROPERTY(bool fgAdaptive READ fgAdaptive WRITE setFgAdaptive NOTIFY settingsChanged)
@@ -908,8 +904,8 @@ public:
     int captureColorRange() const;
     // Resolved colour source of the running source, and the "HLG auto-detect" switch.
     QString fileColorSource() const;
-    bool iptvHlgCompatibility() const;
-    void setIptvHlgCompatibility(bool on);
+    int iptvHlgMode() const;
+    void setIptvHlgMode(int mode);
     void setCaptureColorRange(int value);
     double captureRequestedFps() const;
     void setCaptureRequestedFps(double value);
@@ -1020,6 +1016,7 @@ public:
     QVariantMap preferences() const;
     bool launchAtLogin() const;
     Q_INVOKABLE void setLaunchAtLogin(bool enabled);
+    QString gpuPriorityMode() const;
     QString gpuPriorityStatus() const;
     bool enhancementPrewarmAvailable() const;
     QString uiLanguage() const;
@@ -1377,6 +1374,8 @@ public:
     void setDlssgLite(bool value);
     bool vfgAutoRegulate() const;
     void setVfgAutoRegulate(bool value);
+    bool fgSmooth() const;
+    void setFgSmooth(bool value);
     bool fgAdaptive() const;
     void setFgAdaptive(bool value);
     bool pacingRepair() const;
@@ -1400,16 +1399,6 @@ public:
     bool variableRefresh() const;
     QObject* nvidiaVrrProfile() const { return nvidiaVrrProfile_; }
     QObject* liveTranslation() const;
-    bool gameSubEnabled() const;
-    void setGameSubEnabled(bool enabled);
-    QString gameSubStatus() const;
-    QString gameSubDatabaseName() const;
-    QString gameSubDirectory() const;
-    Q_INVOKABLE bool openGameSubDirectory() const;
-    int gameSubOffsetMs() const;
-    void setGameSubOffsetMs(int offsetMs);
-    int gameSubDisplayMode() const;
-    void setGameSubDisplayMode(int mode);
     void setVariableRefresh(bool value);
     int vrrState() const;
     QString vrrHint() const;
@@ -1793,7 +1782,6 @@ signals:
     void audioDevicesChanged();
     void subtitlesChanged();
     void subtitleTextChanged();
-    void gameSubChanged();
     void preferencesChanged();
     void launchAtLoginChanged();
     void recordingChanged();
@@ -1920,8 +1908,6 @@ private:
     void refreshSubtitles(const std::wstring& media, const std::wstring& sidecarHint = {});
     void requestSubtitleScan(const std::wstring& path, const std::wstring& sidecarHint = {});
     void tickSubtitles();
-    void drawSubtitleOverlay();
-    void suspendGameSub();
     void tickImageBatch();
     void tickCapture();
     void tickPs5();
@@ -1951,7 +1937,6 @@ private:
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;
     LiveTranslation* liveTranslation_ = nullptr;
-    GameSubController* gameSub_ = nullptr;
     QObject* updates_ = nullptr;
     PerfDiagnostics* perfDiagnostics_ = nullptr;
     void createPerfDiagnostics();

@@ -164,9 +164,12 @@ bool AudioPipeline::selectTrack(int si)
         avcodec_free_context(&candidate);return false;
     }
     avcodec_free_context(&codecCtx_);codecCtx_=candidate;streamIndex_=si;streamTimeBase_=timeBase;pcmFormat_=format;
-    startTimeUs_ = session_ ? session_->startTimeUs()
+    const int64_t rawStartUs = session_ ? session_->startTimeUs()
         : (fmt_ && fmt_->start_time != AV_NOPTS_VALUE
             ? av_rescale_q(fmt_->start_time, AV_TIME_BASE_Q, AVRational{1, 1000000}) : 0);
+    // Match MediaFileSource::framePts(): only normalize positive container start_time
+    // so negative priming offsets (AAC/Opus edit lists) stay aligned with video and subtitles.
+    startTimeUs_ = rawStartUs > 0 ? rawStartUs : 0;
     sessionDiscontinuity_=false;
     if(swr_)swr_free(&swr_);
     resetTempo();
@@ -1539,7 +1542,7 @@ void AudioPipeline::runOnAudioThread(AudioRenderer* renderer, bool ownEndpoint, 
         if (needAnchor && endpointReady) {
             // Shared session whose first PCM had not arrived at start-up: nothing may reach the
             // endpoint before it is anchored to the first sample's PTS.
-            if (bufferedMs() >= kAudioLowWatermarkMs && headPtsMs() >= 0.0) {
+            if (bufferedMs() >= kAudioLowWatermarkMs && std::isfinite(headPtsMs())) {
                 needAnchor = false;
                 pauseApplied = shouldPause();
                 if (!renderer->startAnchored(*this,pauseApplied)) recovering(renderer->lastError());

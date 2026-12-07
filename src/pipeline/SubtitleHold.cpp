@@ -9,11 +9,9 @@ namespace veyra::pipeline {
 namespace {
 constexpr DXGI_FORMAT kCountFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;   // four counts, or four memories, a pixel
 constexpr DXGI_FORMAT kFlagFormat = DXGI_FORMAT_R16_FLOAT;             // 0 or 1
-// The track shader (PushOverlay.hlsl) has five steps a real frame; each has its own set of views per parity:
-// { t0, t1, t2, u0, u1 }. A view a step does not read is given a texture that is in the right state anyway
-// (the mask of the frame before as a texture to read; the accepted bars or this frame's memory to write).
-// The count step reads three: the frame, whether the zone moves, and which blocks do.
-constexpr UINT kStages = 5, kTrackStride = 5;
+// The track shader (PushOverlay.hlsl) has six steps a real frame; each has its own set of views per parity:
+// { t0, t1, t2, t3, t4, u0, u1 }. Unused SRV slots bind a texture already in kRead.
+constexpr UINT kStages = 6, kTrackSrv = 5, kTrackStride = 7;
 // The fill shader: per parity { t0 real frame, t1 its mask, u0 the frame frame generation gets }.
 constexpr UINT kFillStride = 3;
 // The compose shader: per (slot, parity) { t0 zone copy, t1 older real, t2 newer real, t3 older input,
@@ -51,13 +49,14 @@ bool SubtitleHold::initialize(ID3D12Device* device, uint32_t width, uint32_t hei
     state_ = makeTexture(device, zone_.w, zone_.h, kCountFormat, true);
     for (auto& texture : memory_) texture = makeTexture(device, zone_.w, zone_.h, kCountFormat, true);
     accept_ = makeTexture(device, zone_.w, zone_.h, kFlagFormat, true);
+    crisp_ = makeTexture(device, zone_.w, zone_.h, kFlagFormat, true);
     for (auto& texture : mask_) texture = makeTexture(device, zone_.w, zone_.h, kFlagFormat, true);
-    blockMoves_ = makeTexture(device, blocks_, blocksY_, kFlagFormat, true);
-    moving_ = makeTexture(device, 1, 1, kFlagFormat, true);
+    blockMoves_ = makeTexture(device, blocks_, blocksY_, kCountFormat, true);
+    moving_ = makeTexture(device, 1, 1, kCountFormat, true);
     zoneCopy_ = makeTexture(device, zone_.w, zone_.h, format_, false);
-    if (!input_[0] || !input_[1] || !state_ || !memory_[0] || !memory_[1] || !accept_ || !mask_[0] || !mask_[1] || !blockMoves_ || !moving_ || !zoneCopy_) return false;
+    if (!input_[0] || !input_[1] || !state_ || !memory_[0] || !memory_[1] || !accept_ || !crisp_ || !mask_[0] || !mask_[1] || !blockMoves_ || !moving_ || !zoneCopy_) return false;
     std::vector<uint8_t> cs;
-    if (!track_.loadShader("PushOverlay.dxil", cs) || !track_.create(device, cs, 2 * kStages * kTrackStride, 3, 2, kConstants)) return false;
+    if (!track_.loadShader("PushOverlay.dxil", cs) || !track_.create(device, cs, 2 * kStages * kTrackStride, kTrackSrv, 2, kConstants)) return false;
     if (!fill_.loadShader("PushOverlayFill.dxil", cs) || !fill_.create(device, cs, 2 * kFillStride, 2, 1, kConstants)) return false;
     if (!compose_.loadShader("PushOverlayCompose.dxil", cs) || !compose_.create(device, cs, kMaxGenerated * 2 * kComposeStride, 7, 1, kConstants)) return false;
     veyra::log::info(name_, std::format("created {}", describe()));
@@ -71,22 +70,27 @@ void SubtitleHold::createViews(ID3D12Device* device, DescriptorStager& stager, I
     generatedCount_ = std::min<unsigned>(generatedCount, kMaxGenerated);
     for (unsigned i = 0; i < generatedCount_; ++i) generated_[i] = generated[i];
     for (unsigned parity = 0; parity < 2; ++parity) {
-        ID3D12Resource* const spareRead = mask_[1 - parity].Get();      // the mask of the frame before: no step of this parity writes it
-        // step:                             0 blocks           1 decide           2 count        3 judge                    4 mask
-        ID3D12Resource* const t0[kStages] = {detection_[parity], blockMoves_.Get(), detection_[parity], state_.Get(), accept_.Get()};
-        ID3D12Resource* const t1[kStages] = {detection_[1 - parity], spareRead, moving_.Get(), memory_[1 - parity].Get(), spareRead};
-        ID3D12Resource* const t2[kStages] = {spareRead, spareRead, blockMoves_.Get(), spareRead, spareRead};
-        ID3D12Resource* const u0[kStages] = {blockMoves_.Get(), moving_.Get(), state_.Get(), accept_.Get(), mask_[parity].Get()};
-        ID3D12Resource* const u1[kStages] = {accept_.Get(), accept_.Get(), accept_.Get(), memory_[parity].Get(), memory_[parity].Get()};
-        const DXGI_FORMAT f0[kStages] = {kFlagFormat, kFlagFormat, kCountFormat, kFlagFormat, kFlagFormat};
-        const DXGI_FORMAT f1[kStages] = {kFlagFormat, kFlagFormat, kFlagFormat, kCountFormat, kCountFormat};
+        ID3D12Resource* const prevMask = mask_[1 - parity].Get();
+        ID3D12Resource* const currMask = mask_[parity].Get();
+        // step:                              0 blocks           1 decide           2 count            3 judge                   4 mask          5 promotePrev
+        ID3D12Resource* const t0[kStages] = {detection_[parity], blockMoves_.Get(), detection_[parity], state_.Get(),             accept_.Get(),  detection_[parity]};
+        ID3D12Resource* const t1[kStages] = {detection_[1 - parity], prevMask,      moving_.Get(),      memory_[1 - parity].Get(), prevMask,      detection_[1 - parity]};
+        ID3D12Resource* const t2[kStages] = {prevMask,           prevMask,          blockMoves_.Get(),  blockMoves_.Get(),        prevMask,       currMask};
+        ID3D12Resource* const t3[kStages] = {prevMask,           prevMask,          prevMask,           crisp_.Get(),             prevMask,       accept_.Get()};
+        ID3D12Resource* const t4[kStages] = {prevMask,           prevMask,          detection_[1 - parity], moving_.Get(),      prevMask,       moving_.Get()};
+        ID3D12Resource* const u0[kStages] = {blockMoves_.Get(),  moving_.Get(),     state_.Get(),       accept_.Get(),            currMask,       prevMask};
+        ID3D12Resource* const u1[kStages] = {accept_.Get(),      accept_.Get(),     crisp_.Get(),       memory_[parity].Get(),    memory_[parity].Get(), memory_[parity].Get()};
+        const DXGI_FORMAT f0[kStages] = {kCountFormat, kCountFormat, kCountFormat, kFlagFormat, kFlagFormat, kFlagFormat};
+        const DXGI_FORMAT f1[kStages] = {kFlagFormat,  kFlagFormat,  kFlagFormat,  kCountFormat, kCountFormat, kCountFormat};
         for (UINT stage = 0; stage < kStages; ++stage) {
             const UINT base = (parity * kStages + stage) * kTrackStride;
             stager.stageSrv(t0[stage], nullptr, track_.heap.Get(), base);
             stager.stageSrv(t1[stage], nullptr, track_.heap.Get(), base + 1);
             stager.stageSrv(t2[stage], nullptr, track_.heap.Get(), base + 2);
-            makeUav(device, u0[stage], f0[stage], cpuHandleOf(track_, base + 3));
-            makeUav(device, u1[stage], f1[stage], cpuHandleOf(track_, base + 4));
+            stager.stageSrv(t3[stage], nullptr, track_.heap.Get(), base + 3);
+            stager.stageSrv(t4[stage], nullptr, track_.heap.Get(), base + 4);
+            makeUav(device, u0[stage], f0[stage], cpuHandleOf(track_, base + kTrackSrv));
+            makeUav(device, u1[stage], f1[stage], cpuHandleOf(track_, base + kTrackSrv + 1));
         }
         const UINT fillBase = parity * kFillStride;
         stager.stageSrv(real_[parity], nullptr, fill_.heap.Get(), fillBase);
@@ -132,7 +136,7 @@ bool SubtitleHold::update(ID3D12GraphicsCommandList* list, StateTracker& tracker
     const auto run = [&](unsigned stage, UINT groupsX, UINT groupsY) {
         constants(c, stage, reset);
         const UINT base = (parity * kStages + stage) * kTrackStride;
-        track_.bind(list, c, gpuHandleOf(track_, base).ptr, gpuHandleOf(track_, base + 3).ptr);
+        track_.bind(list, c, gpuHandleOf(track_, base).ptr, gpuHandleOf(track_, base + kTrackSrv).ptr);
         list->Dispatch(groupsX, groupsY, 1);
     };
     const UINT zoneGroupsX = (zone_.w + 7) / 8, zoneGroupsY = (zone_.h + 7) / 8;
@@ -152,41 +156,58 @@ bool SubtitleHold::update(ID3D12GraphicsCommandList* list, StateTracker& tracker
     tracker.queueTransition(list, maskBefore, kRead);
     tracker.queueTransition(list, memoryBefore, kRead);
     tracker.queueTransition(list, accept_.Get(), kWrite);
+    tracker.queueTransition(list, crisp_.Get(), kWrite);
     tracker.queueTransition(list, memoryNow, kWrite);
     tracker.queueTransition(list, blockMoves_.Get(), kWrite);
     tracker.flushBarriers(list);
-    // 0: which blocks move
+    // 0: which blocks move, plus crisp outlined text counts & previous-subtitle change counts
     run(0, blockGroupsX, blockGroupsY);
-    // 1: does the zone move (UAV -> SRV implies full UAV synchronization)
+    // 1: zone motion and subtitle transition summary
     tracker.queueTransition(list, blockMoves_.Get(), kRead);
     tracker.queueTransition(list, moving_.Get(), kWrite);
     tracker.flushBarriers(list);
     run(1, 1, 1);
-    // 2: the counts
+    // 2: per-pixel bar counts + crisp outlined stroke map
     tracker.queueTransition(list, moving_.Get(), kRead);
     tracker.queueTransition(list, state_.Get(), kWrite);
     tracker.flushBarriers(list);
     run(2, zoneGroupsX, zoneGroupsY);
-    // 3: found and followed bars; what is remembered
+    // 3: found, followed, and instant outlined-text bars; updated memory
     tracker.queueTransition(list, state_.Get(), kRead);
+    tracker.queueTransition(list, crisp_.Get(), kRead);
     tracker.flushBarriers(list);
     run(3, zoneGroupsX, zoneGroupsY);
-    // 4: the mask
+    // 4: 2-level mask (1.0 core, 0.5 fill skirt)
     tracker.queueTransition(list, accept_.Get(), kRead);
     tracker.queueUavBarrier(list, memoryNow);
     tracker.queueTransition(list, maskNow, kWrite);
     tracker.flushBarriers(list);
     run(4, zoneGroupsX, zoneGroupsY);
-    // the masked pixels of the frame frame generation gets, filled in
+    // 5: pair-consistent reconciliation of prevMask: promotes static pixels missed on frame B
+    //    (prevents warmup pop-out ghosts) and demotes unconfirmed tentative masks that moved.
     tracker.queueTransition(list, maskNow, kRead);
+    if (!reset) {
+        tracker.queueTransition(list, maskBefore, kWrite);
+        tracker.flushBarriers(list);
+        run(5, zoneGroupsX, zoneGroupsY);
+        tracker.queueTransition(list, maskBefore, kRead);
+    }
+    // Fill masked pixels of input_[parity], and refresh input_[1-parity] when stage 5 ran.
     tracker.queueUavAccess(list, input_[parity].Get());
+    if (!reset) tracker.queueUavAccess(list, input_[1 - parity].Get());
     tracker.flushBarriers(list);
     float f[kConstants]{};
     f[0] = std::bit_cast<float>(zone_.x); f[1] = std::bit_cast<float>(zone_.y); f[2] = std::bit_cast<float>(zone_.w); f[3] = std::bit_cast<float>(uint32_t(rule_.reach));
-    f[4] = std::bit_cast<float>(zone_.h);
+    f[4] = std::bit_cast<float>(zone_.h); f[5] = std::bit_cast<float>(0u);
     fill_.bind(list, f, gpuHandleOf(fill_, parity * kFillStride).ptr, gpuHandleOf(fill_, parity * kFillStride + 2).ptr);
     list->Dispatch(zoneGroupsX, zoneGroupsY, 1);
-    for (ID3D12Resource* r : {input_[parity].Get(), maskNow, maskBefore, memoryNow, memoryBefore, accept_.Get(), state_.Get(), moving_.Get(), blockMoves_.Get(), now, before, detection_[parity], detection_[1 - parity]})
+    if (!reset) {
+        const unsigned prevParity = 1u - parity;
+        f[5] = std::bit_cast<float>(sharesInput_ ? 0u : 1u);
+        fill_.bind(list, f, gpuHandleOf(fill_, prevParity * kFillStride).ptr, gpuHandleOf(fill_, prevParity * kFillStride + 2).ptr);
+        list->Dispatch(zoneGroupsX, zoneGroupsY, 1);
+    }
+    for (ID3D12Resource* r : {input_[parity].Get(), input_[1 - parity].Get(), maskNow, maskBefore, memoryNow, memoryBefore, accept_.Get(), crisp_.Get(), state_.Get(), moving_.Get(), blockMoves_.Get(), now, before, detection_[parity], detection_[1 - parity]})
         tracker.queueTransition(list, r, D3D12_RESOURCE_STATE_COMMON);
     tracker.flushBarriers(list);
     return true;

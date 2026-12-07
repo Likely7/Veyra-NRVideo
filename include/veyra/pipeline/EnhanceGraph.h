@@ -154,6 +154,7 @@ struct EnhanceGraphDesc {
     // The driver's bytes are uploaded 1:1 and unpacked by the upload shader.
     uint32_t packedInput = 0;
     bool stillImage = false;     // no temporal motion/FG history for a single image
+    bool liveSource = false;     // capture, screen and console live streams (not file/export)
     // Live preview only. The graph may take the lmxxf session the previous graph
     // parked and parks its own on shutdown; export and still-image graphs (other
     // rings, other lifetimes) never touch the slot.
@@ -186,6 +187,7 @@ struct EnhanceGraphDesc {
     bool vfgPerfOptimized=true;         // DirectML + HLSL optimized VFG engine (default ON; locked ON on AMD)
     bool vfgAsyncSubmission=false; // preview-only; export retains synchronous SDK verdicts
     bool vfgAutoRegulate=false;
+    bool fgSmooth=false;
     bool vfgFastFallback=false; // live 2X with vfgAutoRegulate: also load the next faster VFG model
     bool hudLock=false; // Live HUD Lock (HudLock.h, from PushFPS), optionally restore original pixels on every output
     engine::HudProtectMode hudProtect=engine::HudProtectMode::Off;
@@ -938,6 +940,9 @@ public:
     bool rifeActive() const;
     bool amdVfgEnabled() const { return desc_.enableFg && !desc_.noFeatures && !desc_.stillImage && desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg; }
     bool amdVfgActive() const;
+    // Native CUDA VFG: host time its current CUDA run segment could start, 0 when idle
+    // (VfgBackend::cudaRunStartHost100ns; HAGS slice guard, 2026-12-06).
+    int64_t vfgCudaRunStartHost100ns() const;
     bool vfgShouldUseDml() const;
     const char* fsrProviderVersion() const;
     const char* fsrSrProviderVersion() const;
@@ -1242,7 +1247,7 @@ private:
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass firstSrRestorePass_;
-    ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
+    ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;
     ComputePass flowSubpixelPass_;
     // 3x3 median of layer 0's motion for the AMD NR Fast History.
@@ -1452,7 +1457,7 @@ private:
     bool initFgAntiFlicker();
     void composeFgAntiFlicker(ID3D12GraphicsCommandList*,unsigned generatedSlot,unsigned parity,unsigned subframe,unsigned multiplier,
                               ID3D12Resource* predicationBuffer=nullptr,UINT64 predicationOffset=0,ID3D12Resource* disableFlag=nullptr);
-    void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud);
+    void composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud,float t);
     std::unique_ptr<gfx::FsrSrBackend> fsrSrBackend_;
     // Double SR first passes on DLSS SR / FSR (the final pass keeps the members above).
     std::unique_ptr<ngx::DlssSrBackend> firstDlssSrBackend_;

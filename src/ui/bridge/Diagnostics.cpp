@@ -23,6 +23,7 @@ void QmlPlayerBridge::createPerfDiagnostics() {
         s.low1Fps = p.submissionLow1Fps.value_or(-1.0);
         s.scanoutSupported = p.scanoutStatsSupported;
         s.scanoutComposed = p.scanoutComposed;
+        s.scanoutSlotCountsKnown = p.scanoutSlotCountsKnown;
         s.displayLockActive = p.displayLockActive;
         s.scanoutFps = p.scanoutStatsSupported && p.scanoutFps ? *p.scanoutFps : -1.0;
         s.scanoutLow1Fps = p.scanoutStatsSupported && p.scanoutLow1Fps ? *p.scanoutLow1Fps : -1.0;

@@ -463,6 +463,8 @@ veyra_add_compute_shader(veyra_shader_subtitle_hold PushOverlay)
 veyra_add_compute_shader(veyra_shader_subtitle_hold_fill PushOverlayFill)
 veyra_add_compute_shader(veyra_shader_subtitle_hold_compose PushOverlayCompose)
 veyra_add_compute_shader(veyra_shader_hud_lock_update HudLockUpdate)
+veyra_add_compute_shader(veyra_shader_hud_lock_mask HudLockMask)
+veyra_add_compute_shader(veyra_shader_hud_lock_inpaint HudLockInpaint)
 veyra_add_compute_shader(veyra_shader_hud_lock_dynamic HudLockDynamic)
 veyra_add_compute_shader(veyra_shader_hud_lock_fill HudLockFill)
 veyra_add_compute_shader(veyra_shader_hud_lock_compose HudLockCompose)
@@ -495,6 +497,7 @@ veyra_add_compute_shader(veyra_shader_nvof_densify NvofDensify)
 veyra_add_compute_shader(veyra_shader_nr_downsample NrDownsample)
 veyra_add_compute_shader(veyra_shader_nr_downsample_encode NrDownsampleEncode)
 veyra_add_compute_shader(veyra_shader_nr_downsample_encode_2x NrDownsampleEncode2x)
+veyra_add_compute_shader_variant(veyra_shader_nr_downsample_encode_3_to_2 NrDownsampleEncode NrDownsampleEncode3To2 VEYRA_REDUCE_3_TO_2)
 veyra_add_compute_shader(veyra_shader_nr_residual NrResidualComposite)
 veyra_add_compute_shader(veyra_shader_nr_temporal NrTemporal)
 # Stage-5 output stabiliser (anti-flicker, default off).
@@ -954,7 +957,8 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
 
   # veyra_sources: product input sources (Playbook R3/R7). MediaFileSource
   # composes veyra_media; no second decode implementation exists.
-  add_dependencies(veyra_pipeline veyra_shader_subtitle_hold veyra_shader_subtitle_hold_fill veyra_shader_subtitle_hold_compose veyra_shader_effect_exclusion veyra_shader_hud_lock_update veyra_shader_hud_lock_dynamic veyra_shader_hud_lock_fill veyra_shader_hud_lock_compose veyra_shader_hud_protect_motion veyra_shader_hud_protect_detect veyra_shader_hud_protect_repair veyra_shader_hud_protect_flow veyra_shader_hud_protect_compose veyra_shader_border_guard_history veyra_shader_border_guard_fast_luma veyra_shader_border_guard_fast_flow veyra_shader_border_guard_edge_vel veyra_shader_border_guard_splat veyra_shader_border_guard_resolve veyra_shader_fg_anti_flicker_reduce_real veyra_shader_fg_anti_flicker_usm_reduce veyra_shader_fg_anti_flicker_conserve veyra_shader_sr_resolve veyra_shader_sr_resolve_2x veyra_shader_nr_downsample veyra_shader_nr_downsample_encode veyra_shader_nr_downsample_encode_2x veyra_shader_nr_residual veyra_shader_nr_temporal veyra_shader_nr_hold veyra_shader_nr_reuse_compose veyra_shader_nr_reuse_warp veyra_shader_flow_adapt veyra_shader_flow_refine veyra_shader_flow_fill veyra_shader_flow_claim veyra_shader_flow_subpixel veyra_shader_nr_motion_median veyra_shader_vfg_shot_change veyra_shader_vfg_amd_preprocess veyra_shader_vfg_amd_window_cross_attn veyra_shader_vfg_amd_flow_mid_warp veyra_shader_vfg_amd_final_merge veyra_shader_vfg_amd_shot_change veyra_shader_vfg_amd_med_preprocess veyra_shader_vfg_amd_med_mid_warp veyra_shader_vfg_amd_med_final_warp veyra_shader_vfg_amd_med_window_attn veyra_shader_vfg_amd_med_exact_gelu veyra_shader_rife_pack veyra_shader_rife_unpack veyra_shader_rife_shot_change)
+  add_dependencies(veyra_pipeline veyra_shader_subtitle_hold veyra_shader_subtitle_hold_fill veyra_shader_subtitle_hold_compose veyra_shader_effect_exclusion veyra_shader_hud_lock_update veyra_shader_hud_lock_mask veyra_shader_hud_lock_inpaint veyra_shader_hud_lock_dynamic veyra_shader_hud_lock_fill veyra_shader_hud_lock_compose veyra_shader_hud_protect_motion veyra_shader_hud_protect_detect veyra_shader_hud_protect_repair veyra_shader_hud_protect_flow veyra_shader_hud_protect_compose veyra_shader_border_guard_history veyra_shader_border_guard_fast_luma veyra_shader_border_guard_fast_flow veyra_shader_border_guard_edge_vel veyra_shader_border_guard_splat veyra_shader_border_guard_resolve veyra_shader_fg_anti_flicker_reduce_real veyra_shader_fg_anti_flicker_usm_reduce veyra_shader_fg_anti_flicker_conserve veyra_shader_sr_resolve veyra_shader_sr_resolve_2x veyra_shader_nr_downsample veyra_shader_nr_downsample_encode veyra_shader_nr_downsample_encode_2x veyra_shader_nr_residual veyra_shader_nr_temporal veyra_shader_nr_hold veyra_shader_nr_reuse_compose veyra_shader_nr_reuse_warp veyra_shader_flow_adapt veyra_shader_flow_refine veyra_shader_flow_fill veyra_shader_flow_claim veyra_shader_flow_subpixel veyra_shader_nr_motion_median veyra_shader_vfg_shot_change veyra_shader_vfg_amd_preprocess veyra_shader_vfg_amd_window_cross_attn veyra_shader_vfg_amd_flow_mid_warp veyra_shader_vfg_amd_final_merge veyra_shader_vfg_amd_shot_change veyra_shader_vfg_amd_med_preprocess veyra_shader_vfg_amd_med_mid_warp veyra_shader_vfg_amd_med_final_warp veyra_shader_vfg_amd_med_window_attn veyra_shader_vfg_amd_med_exact_gelu veyra_shader_rife_pack veyra_shader_rife_unpack veyra_shader_rife_shot_change)
+  add_dependencies(veyra_pipeline veyra_shader_nr_downsample_encode_3_to_2)
   add_library(veyra_sources STATIC
     src/source/NativeCaptureSink.cpp
     src/source/MediaFileSource.cpp
@@ -1113,7 +1117,7 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_options(veyra_hud_lock_gpu_tests PRIVATE /utf-8)
   target_compile_definitions(veyra_hud_lock_gpu_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_libraries(veyra_hud_lock_gpu_tests PRIVATE veyra_pipeline d3d12 dxgi)
-  add_dependencies(veyra_hud_lock_gpu_tests veyra_shader_hud_lock_update veyra_shader_hud_lock_compose)
+  add_dependencies(veyra_hud_lock_gpu_tests veyra_shader_hud_lock_update veyra_shader_hud_lock_mask veyra_shader_hud_lock_inpaint veyra_shader_hud_lock_dynamic veyra_shader_hud_lock_fill veyra_shader_hud_lock_compose)
   # NVENC recording tuning (two-pass, psycho-visual AQ; options from PushFPS).
   add_executable(veyra_nvenc_tuning_tests tests/integration/NvencTuningTests.cpp)
   target_compile_features(veyra_nvenc_tuning_tests PRIVATE cxx_std_20)
@@ -1588,7 +1592,6 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/LiveSentences.cpp src/ui/LiveSentences.h
     src/ui/LiveAsr.cpp src/ui/LiveAsr.h
     src/ui/AsrAudioTap.cpp src/ui/AsrAudioTap.h
-    src/ui/GameSubController.cpp src/ui/GameSubController.h src/ui/GameSubSubtitlePolicy.h src/ui/GameSubDatabase.h
     src/ui/AsrModels.cpp src/ui/AsrModels.h
     src/ui/AsrWorker.cpp src/ui/AsrWorker.h
     src/ui/TranslationAssets.cpp src/ui/TranslationAssets.h
@@ -1697,10 +1700,6 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # piece of the old shell worth keeping, and its own dialog is what users
   # expect from a desktop app. No QWidget UI is created.
   target_link_libraries(veyra_qml_bridge PUBLIC veyra_engine Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Widgets Qt6::Network PRIVATE shell32 ole32 oleaut32 uiautomationcore iphlpapi ws2_32 ${FFMPEG_LIBRARIES})
-  add_executable(veyra_gamesub_host_tests tests/unit/GameSubSubtitlePolicyTests.cpp)
-  target_compile_features(veyra_gamesub_host_tests PRIVATE cxx_std_20)
-  target_compile_options(veyra_gamesub_host_tests PRIVATE /utf-8)
-  target_include_directories(veyra_gamesub_host_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_executable(veyra_playlist_tests tests/unit/PlaylistModelTests.cpp src/ui/PlaylistModel.cpp include/veyra/ui/PlaylistModel.h)
   set_target_properties(veyra_playlist_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_playlist_tests PRIVATE cxx_std_20)
@@ -1787,9 +1786,8 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # WIN32: a GUI subsystem binary. Without it a console window follows the app
   # around, which is not what a player should look like. Diagnostics still reach
   # the log file through the logger.
-  add_executable(veyra_qml_ui WIN32 apps/veyra-qml/main.cpp apps/veyra-qml/ProfileInstance.cpp apps/veyra-qml/GameSubSelfTest.cpp
+  add_executable(veyra_qml_ui WIN32 apps/veyra-qml/main.cpp apps/veyra-qml/ProfileInstance.cpp
     src/ui/QmlDataDirectory.cpp src/ui/QmlDiskCache.cpp)
-  target_compile_definitions(veyra_qml_ui PRIVATE VEYRA_GAMESUB_SELFTEST_VERSION="${VEYRA_DISPLAY_VERSION}")
   add_dependencies(veyra_qml_ui veyra_virtualcam_components)
   # The diagnostics dialog runs it from the program folder.
   add_dependencies(veyra_qml_ui veyra_frame_analyzer)

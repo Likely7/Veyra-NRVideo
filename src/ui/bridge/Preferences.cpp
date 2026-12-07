@@ -2,8 +2,6 @@
 #include "../QmlPlayerBridge_p.h"
 #include "veyra/ui/InterfaceRenderer.h"
 #include "../LoginStartup.h"
-#include "../GameSubController.h"
-#include "../GameSubSubtitlePolicy.h"
 #include <QColor>
 #include <QWindow>
 #include "veyra/ngx/AnrProvider.h"
@@ -181,19 +179,24 @@ void QmlPlayerBridge::setLaunchAtLogin(bool enabled) {
         emit notice(tr("没能更改 Windows 启动项（错误 %1）").arg(status), true);
     emit launchAtLoginChanged();
 }
-// GPU priority (2.2.3 stabilisation). "Auto" (and an unset profile): High in a window, Realtime
-// in fullscreen (user, 2026-11-29). Windowed Realtime under full load starved every other
-// program and froze one user's desktop, so a window never gets it automatically; in fullscreen
-// and for a manual "实时" the engine's GpuOverloadGuard holds it at High while the GPU is
-// overloaded, and this text only reports that state. D1 (2.2.3 plan, issue #437): the automatic
-// fullscreen Realtime stays at High until DXGI confirms an overlay or independent
-// flip for 2 s (AutoRealtimeGate).
-static gfx::GpuPriority automaticGpuPriority(bool fullscreen) {
+namespace {
+bool isGpuPriorityMode(const QString& mode) {
+    return mode == QLatin1String("auto") || mode == QLatin1String("normal") ||
+           mode == QLatin1String("high") || mode == QLatin1String("realtime");
+}
+// Auto uses High in a window. The engine gates its fullscreen Realtime request
+// on direct presentation and GPU headroom (issue #437).
+gfx::GpuPriority automaticGpuPriority(bool fullscreen) {
     return fullscreen ? gfx::GpuPriority::Realtime : gfx::GpuPriority::High;
 }
-void QmlPlayerBridge::applyAutomaticGpuPriority() {
+} // namespace
+
+QString QmlPlayerBridge::gpuPriorityMode() const {
     const auto mode = impl_->prefString("gpuPriority");
-    if (!mode.isEmpty() && mode != QLatin1String("auto")) return;
+    return isGpuPriorityMode(mode) ? mode : QStringLiteral("realtime");
+}
+void QmlPlayerBridge::applyAutomaticGpuPriority() {
+    if (gpuPriorityMode() != QLatin1String("auto")) return;
     const auto target = automaticGpuPriority(impl_->presentation.fullscreen);
     const auto current = gfx::gpuPriorityStatus();
     if (current.requested == target && current.automatic) return;
@@ -202,8 +205,7 @@ void QmlPlayerBridge::applyAutomaticGpuPriority() {
 }
 QString QmlPlayerBridge::gpuPriorityStatus() const {
     const auto status=gfx::gpuPriorityStatus();
-    const auto mode=impl_->prefString("gpuPriority");
-    const bool automatic=mode.isEmpty()||mode==QLatin1String("auto");
+    const bool automatic=gpuPriorityMode()==QLatin1String("auto");
     const auto name=[](int priority){return priority==5?tr("实时"):priority==4?tr("高"):tr("普通");};
     if(status.state==gfx::GpuPriorityState::Pending)return automatic?tr("自动（窗口高 · 全屏实时），创建显卡会话后生效"):tr("创建显卡会话后生效");
     if(status.state==gfx::GpuPriorityState::Unavailable)return tr("系统不支持调整 GPU 优先级");
@@ -373,8 +375,6 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     static const QHash<QString, std::pair<int, int>> ranges{
         {"subtitleSize", {16, 56}}, {"subtitleFont", {0, 5}}, {"subtitleOutline", {0, 3}},
         {"subtitleMargin", {0, 240}}, {"subtitleLines", {0, 8}},
-        {"gameSubOffsetMs", {-gameSubOffsetLimitMs, gameSubOffsetLimitMs}}, {"gameSubDisplayMode", {0, 2}},
-        {"gameSubSize", {0, 2}}, {"gameSubPosition", {0, 2}},
         {"liveSubtitlePosition", {0, 1}}, {"liveSubtitleX", {0, 100}}, {"liveSubtitleY", {0, 100}},
         {"liveSubtitleSize", {0, 56}}, {"liveSubtitleShadow", {-1, 8}}, {"liveSubtitleLines", {0, 3}},
         // 列表模式 parameter panel width (ProPage splitter); QML clamps it to the window.
@@ -483,9 +483,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         if (v != QLatin1String("software") && v != QLatin1String("gpu")) return false;
         stored = v;
     } else if (key == QLatin1String("gpuPriority")) {
-        const QString v=value.toString();
-        if(v!=QLatin1String("auto")&&v!=QLatin1String("normal")&&v!=QLatin1String("high")&&v!=QLatin1String("realtime"))return false;
-        stored=v;
+        const QString v = value.toString();
+        if (!isGpuPriorityMode(v)) return false;
+        stored = v;
     } else if (key == QLatin1String("presentScaling")) {
         const QString v = value.toString();
         if (v != QLatin1String("high") && v != QLatin1String("fast")) return false;
@@ -546,16 +546,6 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     return true;
 }
 void QmlPlayerBridge::applyPreference(const QString& key) {
-    if (key == QLatin1String("gameSubOffsetMs")) {
-        gameSub_->setOffsetMs(gameSubOffsetMs());
-        return;
-    }
-    const bool gameSubAppearanceChanged = key == QLatin1String("gameSubSize") || key == QLatin1String("gameSubPosition");
-    if (gameSubAppearanceChanged || key == QLatin1String("gameSubDisplayMode")) {
-        if (gameSubAppearanceChanged) gameSub_->setAppearance(impl_->gameSubAppearance());
-        if (gameSubEnabled()) drawSubtitleOverlay();
-        return;
-    }
     if (key == "audioDevice") sink::setPreferredRenderEndpoint(impl_->prefString("audioDevice").toStdWString());
     if (key == "audioForceStereo" || key == "audioDevice" || key == "captureAudioMonitor" || key == "captureHdmiPassthrough") {
         const bool downmix = impl_->prefBool("audioForceStereo", false);
@@ -595,13 +585,13 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         impl_->engine.setEnhancementPrewarmEnabled(impl_->prefBool("prewarmEnhancement",false));
         if(impl_->prefBool("prewarmEnhancement",false))scheduleEnhancementPrewarm();
     }
-    if(key==QLatin1String("gpuPriority")){
-        const auto value=impl_->prefString("gpuPriority");
-        // "auto" and unset: High in a window, Realtime in fullscreen; explicit choices are kept.
-        const bool explicitClass=value==QLatin1String("normal")||value==QLatin1String("realtime")||value==QLatin1String("high");
-        gfx::requestGpuPriority(value==QLatin1String("normal")?gfx::GpuPriority::Normal:
-                                value==QLatin1String("realtime")?gfx::GpuPriority::Realtime:
-                                value==QLatin1String("high")?gfx::GpuPriority::High:automaticGpuPriority(impl_->presentation.fullscreen),!explicitClass);
+    if (key == QLatin1String("gpuPriority")) {
+        const auto mode = gpuPriorityMode();
+        const bool automatic = mode == QLatin1String("auto");
+        const auto priority = automatic ? automaticGpuPriority(impl_->presentation.fullscreen)
+            : mode == QLatin1String("normal") ? gfx::GpuPriority::Normal
+            : mode == QLatin1String("high") ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime;
+        gfx::requestGpuPriority(priority, automatic);
     }
     if(key==QLatin1String("overlayCompat"))updateLiveCompanionCompat();
     if(key==QLatin1String("obsCompat"))applyCoRunningCap();
@@ -618,9 +608,6 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     else if (key == QLatin1String("language")) {
         const QString code = i18n::resolve(impl_->prefString("language"));
         if (!i18n::apply(code)) emit notice(tr("这个语言的翻译没有找到，界面保持简体中文"), true);
-        gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
-        gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
-        if (gameSubEnabled()) drawSubtitleOverlay();
         if (impl_->qmlEngine) {
             impl_->qmlEngine->setUiLanguage(i18n::current());
             impl_->qmlEngine->retranslate();
@@ -768,7 +755,7 @@ const QVariantMap& shortcutDefaults() {
     static const QVariantMap d{
         {"playPause", "Space"}, {"fullscreen", "F"}, {"lock", "Ctrl+L"},
         {"hold", "V"}, {"screenshot", "F7"}, {"record", "F8"}, {"replay", "F9"},
-        {"fullscreenStats", "F10"}, {"toggleGameSub", "Shift+F7"}, {"playlist", "Ctrl+P"}, {"toggleMode", "Tab"},
+        {"fullscreenStats", "F10"}, {"playlist", "Ctrl+P"}, {"toggleMode", "Tab"},
         {"seekBack", "Left"}, {"seekForward", "Right"},
         {"volumeUp", "Up"}, {"volumeDown", "Down"}, {"mute", "M"},
         {"prevTrack", "PgUp"}, {"nextTrack", "PgDown"},

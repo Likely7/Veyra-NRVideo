@@ -133,6 +133,7 @@ private:
     uint32_t requestedAmdVfgFlowResolution_=veyra::engine::kDefaultVfgFlowResolution;
     uint32_t requestedVfgQuality_=1;
     bool requestedVfgPerfOptimized_=true;
+    bool requestedFgSmooth_=false;
     uint64_t revision_ = 0;
     bool haveLast_ = false;
     std::vector<RecentEntry> recent_;

@@ -6,9 +6,13 @@
 #include <chrono>
 #include <format>
 #include <thread>
+#include <utility>
 
 #include "veyra/Log.h"
 #include "veyra/NgxResult.h"
+#include "veyra/diagnostics/CpuStallTrace.h"
+#include "veyra/diagnostics/DiagnosticTrace.h"
+#include "veyra/diagnostics/FrameTrace.h"
 
 namespace veyra::gfx {
 namespace {
@@ -166,6 +170,7 @@ ID3D12GraphicsCommandList* CommandSlotRing::acquire(uint32_t slot, Status& statu
         veyra::log::error("gfx", std::format("slot-ring: acquire slot={} out of range", slot));
         return nullptr;
     }
+    diagnostics::CpuStallTrace trace("slot-acquire-stall", slot, 30.0);
     Slot& target = slots_[slot];
     if(const uint32_t stallMs=testFenceStallMs();stallMs&&!testStallDone.load()&&
        testAcquires.fetch_add(1)+1>=testFenceStallAfter()&&!testStallDone.exchange(true)){
@@ -174,12 +179,15 @@ ID3D12GraphicsCommandList* CommandSlotRing::acquire(uint32_t slot, Status& statu
         // Same 25 ms slices as the real wait below, and like it nothing else runs here.
         while(std::chrono::steady_clock::now()<until)std::this_thread::sleep_for(std::chrono::milliseconds(25));
         veyra::log::warn("gfx",std::format("slot-ring: test injection released slot={}",slot));
+        trace.mark("injectedHold");
     }
     const uint64_t completed = fence_->GetCompletedValue();
+    trace.mark("fenceQuery");
     if(completed==UINT64_MAX){status=Status::DeviceFailure;veyra::log::error("gfx",std::format("slot-ring: removed-device fence sentinel slot={} removedReason=0x{:X}",slot,unsigned(device_->GetDeviceRemovedReason())));return nullptr;}
     if (target.fenceValue != 0) {
         if (completed < target.fenceValue) {
             const HRESULT waitResult = fence_->SetEventOnCompletion(target.fenceValue, fenceEvent_);
+            trace.mark("setFenceEvent");
             if (FAILED(waitResult)) {
                 status = Status::DeviceFailure;
                 veyra::log::error("gfx", std::format("slot-ring: SetEventOnCompletion slot={} failed hr={}", slot, veyra::hresultString(waitResult)));
@@ -193,6 +201,7 @@ ID3D12GraphicsCommandList* CommandSlotRing::acquire(uint32_t slot, Status& statu
             // graph (2.2.3 stabilisation P0-3/A3).
             const auto wait = detail::waitForFenceEvent(device_, fence_, fenceEvent_, target.fenceValue, 10000);
             cpuWaitMilliseconds_+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-waitStart).count();
+            trace.mark("fenceWait");
             if (wait != WAIT_OBJECT_0) {
                 status = Status::DeviceFailure;
                 veyra::log::error("gfx", std::format("slot-ring: fence wait slot={} waitResult={} fenceValue={} removedReason=0x{:X}", slot, wait, target.fenceValue, unsigned(device_->GetDeviceRemovedReason())));
@@ -211,21 +220,29 @@ ID3D12GraphicsCommandList* CommandSlotRing::acquire(uint32_t slot, Status& statu
         }target.timed=false;target.label.clear();
     }
     target.timed=false;
+    trace.mark("timingReadback");
     HRESULT result = target.allocator->Reset();
+    trace.mark("allocatorReset");
     if (FAILED(result)) {
         status = Status::DeviceFailure;
         veyra::log::error("gfx", std::format("slot-ring: allocator reset slot={} failed hr={}", slot, veyra::hresultString(result)));
         return nullptr;
     }
     result = target.list->Reset(target.allocator.Get(), nullptr);
+    trace.mark("listReset");
     if (FAILED(result)) {
         status = Status::DeviceFailure;
         veyra::log::error("gfx", std::format("slot-ring: list reset slot={} failed hr={}", slot, veyra::hresultString(result)));
         return nullptr;
     }
     target.recording=true;
+    target.submissionTrace={};
     if(profileSlots||veyra::log::verboseFrameLogs())target.list->EndQuery(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2);
     return target.list.Get();
+}
+
+void CommandSlotRing::traceNextSubmission(uint32_t slot,pipeline::FrameIdentity identity,const char* stage,const char* frameKind) {
+    if(diagnostics::detailedTimingTraceActive())slots_[slot].submissionTrace={identity,stage,frameKind};
 }
 
 bool CommandSlotRing::submitAndSignal(uint32_t slot)
@@ -242,13 +259,17 @@ bool CommandSlotRing::submitAndSignal(uint32_t slot)
         target.list->ResolveQueryData(timestampHeap_.Get(),D3D12_QUERY_TYPE_TIMESTAMP,slot*2,2,timingReadback_.Get(),slot*2*sizeof(uint64_t));
         target.timed=true;
     }
+    const auto trace=std::exchange(target.submissionTrace,SubmissionTrace{});
+    const auto closeBegin=trace.stage?diagnostics::traceHostNow():0;
     const HRESULT closeResult = target.list->Close();target.recording=false;
     if (FAILED(closeResult)) {
         veyra::log::error("gfx", std::format("slot-ring: close slot={} failed hr={}", slot, veyra::hresultString(closeResult)));
         return false;
     }
     ID3D12CommandList* lists[] = { target.list.Get() };
+    const auto submitBegin=trace.stage?diagnostics::traceHostNow():0;
     queue_->ExecuteCommandLists(1, lists);
+    const auto submitEnd=trace.stage?diagnostics::traceHostNow():0;
 
     const uint64_t value = nextFenceValue_++;
     const HRESULT signalResult = queue_->Signal(fence_, value);
@@ -258,6 +279,18 @@ bool CommandSlotRing::submitAndSignal(uint32_t slot)
     }
     target.fenceValue = value;
     ++submitCount_;
+    if(trace.stage){
+        diagnostics::FrameTraceEvent event{};
+        event.kind=diagnostics::TraceKind::GpuSubmit;
+        event.identity=trace.identity;
+        event.stage=trace.stage;
+        event.frameKind=trace.frameKind;
+        event.fence=value;
+        event.arrivalHost=closeBegin;
+        event.host100ns=submitBegin;
+        event.processHost=submitEnd;
+        diagnostics::recordPrivateFrame(event);
+    }
     return true;
 }
 

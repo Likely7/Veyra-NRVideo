@@ -343,8 +343,8 @@ VPage {
             spacing: 8
             clip: true
             readonly property real loadingSpace: sourceLoading.visible ? sourceLoading.implicitWidth + spacing : 0
-            // Reserve a readable floor for sourceBtn (68px chrome + 96px text), formatTag, loading, and trailing spacer before showing outputTag.
-            readonly property real minFormatSpace: formatTag.visible ? Math.min(formatTag.implicitWidth, 120) + spacing : 0
+            // Reserve a readable floor for sourceBtn (68px chrome + 96px text), full formatTag, loading, and trailing spacer before showing outputTag.
+            readonly property real minFormatSpace: formatTag.visible ? formatTag.implicitWidth + spacing : 0
             readonly property real outputNeededWidth: 164 + minFormatSpace + loadingSpace + spacing + outputTag.implicitWidth + spacing
             readonly property real reservedOtherFull:
                 (formatTag.visible ? formatTag.implicitWidth + spacing : 0)
@@ -381,7 +381,7 @@ VPage {
                 Layout.minimumWidth: 0
                 Layout.preferredWidth: implicitWidth
                 Layout.maximumWidth: implicitWidth
-                ToolTip.visible: formatHover.hovered && width < implicitWidth
+                ToolTip.visible: formatHover.hovered && formatTag.truncated
                 ToolTip.text: text
                 HoverHandler { id: formatHover }
             }
@@ -448,7 +448,7 @@ VPage {
                 elideText: true
                 Layout.minimumWidth: 0
                 Layout.maximumWidth: implicitWidth
-                ToolTip.visible: outputHover.hovered && width < implicitWidth
+                ToolTip.visible: outputHover.hovered && outputTag.truncated
                 ToolTip.text: text
                 HoverHandler { id: outputHover }
             }
@@ -2704,6 +2704,17 @@ VPage {
                                 }
                             }
                             VRow {
+                                objectName: "list-fg-smooth"
+                                visible: veyra.fgEnabled && veyra.fgBackendName === "vfg"
+                                label: qsTr("补帧丝滑")
+                                hint: qsTr("默认关闭。与「60→30（智能兼容）」去重绑定，开启后自动切换；仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。")
+                                VSwitch {
+                                    objectName: "list-fg-smooth-switch"
+                                    checked: veyra.fgSmooth === true
+                                    onToggled: v => { veyra.fgSmooth = v }
+                                }
+                            }
+                            VRow {
                                 visible: veyra.fgEnabled
                                 enabled: veyra.fgBackendName !== "xess"
                                 opacity: enabled ? 1 : 0.45
@@ -2891,6 +2902,7 @@ VPage {
                 + "|" + String(veyra.fgEnabled === true) + "|" + String(veyra.fgBackendName || "")
                 + "|" + String(veyra.fgMultiplier || 0) + "|" + String(veyra.vfgQuality || 0)
                 + "|" + String(veyra.vfgFlowResolution || 0) + "|" + String(veyra.vfgHighFlowResolution || 0)
+                + "|" + String(veyra.fgSmooth === true)
                 + "|" + String(veyra.srEnabled === true) + "|" + String(veyra.nrAnyEnabled === true)
                 + "|" + String((veyra.chain || []).length)
             onResetKeyChanged: dismissedLabel = ""
@@ -2946,27 +2958,22 @@ VPage {
     function openTestMenu(name) {
         if (name === "source") sourceMenu.openAt(sourceBtn, "down")
         else if (name === "preset") presetMenu.openAt(presetBtn, "down")
-        else if (name === "subtitle") proCcMenu.openAt(proCcButton, "up")
     }
     readonly property real testMenuScale: sourceMenu.motionScale
 
     // The pill's 字幕 / 音轨 menus, for the video bar's buttons.
     VMenu {
         id: proCcMenu
-        objectName: "pro-subtitle-menu"
         title: qsTr("字幕")
-        items: (veyra.isCapture ? [] : [{ label: qsTr("关闭", "off"), checked: veyra.subtitlePrimary < 0, track: -1 }]
+        items: [{ label: qsTr("关闭", "off"), checked: veyra.subtitlePrimary < 0, track: -1 }]
             .concat(veyra.subtitleTracks.map(t => ({ label: t.label, note: t.note, track: t.index,
                                                      disabled: !t.usable, checked: t.index === veyra.subtitlePrimary })))
             .concat([{ label: qsTr("加载外部字幕…"), icon: "import", act: "load" },
-                     { sep: true }]))
-            .concat([{ label: qsTr("电台/播客字幕"), note: veyra.gameSubStatus || veyra.gameSubDatabaseName,
-                         checked: veyra.gameSubEnabled, act: "gamesub" },
+                     { sep: true },
                      { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" },
                      { label: qsTr("实时翻译设置…"), icon: "type", act: "translation" }])
         onPicked: (i, o) => {
             if (o.act === "load") veyra.loadSubtitleDialog()
-            else if (o.act === "gamesub") veyra.gameSubEnabled = !veyra.gameSubEnabled
             else if (o.act === "dlg") root.requestDialog("subtitle")
             else if (o.act === "translation") root.requestDialog("translation")
             else if (o.track !== undefined) veyra.subtitlePrimary = o.track

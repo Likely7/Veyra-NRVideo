@@ -805,10 +805,6 @@ struct QmlPlayerBridge::Impl {
         return file.commit();
     }
     int prefInt(const char* key, int fallback) const { return prefs.contains(key) ? prefs.value(key).toInt() : fallback; }
-    GameSubAppearance gameSubAppearance() const {
-        return {std::clamp(prefInt("gameSubSize", 1), 0, 2),
-                static_cast<GameSubPosition>(std::clamp(prefInt("gameSubPosition", 0), 0, 2))};
-    }
     bool prefBool(const char* key, bool fallback) const { return prefs.contains(key) ? prefs.value(key).toBool() : fallback; }
     QString prefString(const char* key) const { return prefs.value(key).toString(); }
     void restoreCaptureForm() {
@@ -1004,10 +1000,28 @@ struct QmlPlayerBridge::Impl {
         }
         const auto restored=facade.pendingSettings();
         const bool fgRollback=before.frameGenerationBackend!=restored.frameGenerationBackend||before.multiplier!=restored.multiplier||before.vfgQuality!=restored.vfgQuality||before.vfgAutoRegulate!=restored.vfgAutoRegulate||
-            before.vfgPerfOptimized!=restored.vfgPerfOptimized||before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
+            before.fgSmooth!=restored.fgSmooth||before.vfgPerfOptimized!=restored.vfgPerfOptimized||before.amdVfgFlowResolution!=restored.amdVfgFlowResolution;
         const bool nrRollback=before.nrRuntime!=restored.nrRuntime;
         const bool nrLabRollback=before.nrModelLab!=restored.nrModelLab;
         const bool srRollback=before.videoSrQuality!=restored.videoSrQuality||before.dualSrQuality!=restored.dualSrQuality;
+        bool nrEnableRollback=before.nr!=restored.nr;
+        for(uint32_t i=0;i<restored.nrLayerCount&&i<restored.nrLayers.size();++i)
+            nrEnableRollback|=before.nrLayers[i].enabled!=restored.nrLayers[i].enabled;
+        const bool srEnableRollback=before.sr!=restored.sr;
+        if(nrEnableRollback||srEnableRollback){
+            for(auto* c:{&chain,&acceptedChain}){
+                uint32_t nrIndex=0;
+                for(uint32_t i=0;i<c->nodeCount;++i){
+                    auto& node=c->nodes[i];
+                    if(node.type==engine::EffectType::NrEnhance&&nrEnableRollback){
+                        if(restored.nrLayerCount==0&&nrIndex==0)node.enabled=restored.nr;
+                        else if(nrIndex<restored.nrLayerCount)node.enabled=restored.nrLayers[nrIndex].enabled;
+                        ++nrIndex;
+                    }
+                    if(node.type==engine::EffectType::SuperResolution&&srEnableRollback)node.enabled=restored.sr;
+                }
+            }
+        }
         if (nrLabRollback && draftGlobals.nrModelLab == before.nrModelLab)
             draftGlobals.nrModelLab=restored.nrModelLab;
         if(nrRollback) {
@@ -1030,6 +1044,10 @@ struct QmlPlayerBridge::Impl {
                 prefs[QStringLiteral("vfgAutoRegulate")]=restored.vfgAutoRegulate;
                 if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back VFG auto regulation not saved");
             }
+            if(before.fgSmooth!=restored.fgSmooth){
+                prefs[QStringLiteral("fgSmooth")]=restored.fgSmooth;
+                if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back FG smooth not saved");
+            }
             if(before.vfgPerfOptimized!=restored.vfgPerfOptimized){
                 prefs[QStringLiteral("vfgPerfOptimized")]=restored.vfgPerfOptimized;
                 if(!savePrefs())veyra::log::warn("ui-prefs","rolled-back VFG perf-optimized preference not saved");
@@ -1041,9 +1059,9 @@ struct QmlPlayerBridge::Impl {
             if (draftGlobals.dualSrQuality == before.dualSrQuality)
                 draftGlobals.dualSrQuality = restored.dualSrQuality;
         }
-        if (fgRollback || srRollback)
+        if (fgRollback || srRollback || nrEnableRollback || srEnableRollback)
             options=engine::PlayerOptions::from(restored,engine::runtimeOrder(acceptedChain));
-        const bool rolledBack = fgRollback || nrRollback || nrLabRollback || srRollback;
+        const bool rolledBack = fgRollback || nrRollback || nrLabRollback || srRollback || nrEnableRollback || srEnableRollback;
         if (!frame.changed && haveSnapshot) return rolledBack;
         snapshot = frame.snapshot;
         publishedRevision = frame.revision;

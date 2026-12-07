@@ -1007,15 +1007,19 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
     // Some IPTV 4K feeds carry HLG while declaring no transfer anywhere (the SPS
     // VUI omits the colour fields and SEI 147 writes 0). With the switch on such a
     // stream is read as HLG; with it off the SDR reading stands and the finding is
-    // recorded so the player can hint the viewer.
-    iptvHlg_ = desc.iptvHlgCompatibility;
-    if (source::applyIptvHlgInference(info_.color, desc.iptvHlgCompatibility)) {
+    // recorded so the player can hint the viewer. The 8-bit level also covers the
+    // carrier transcodes that re-encode 4K to 8 bits and look washed out.
+    iptvHlg_ = desc.iptvHlgMode;
+    if (source::applyIptvHlgInference(info_.color, desc.iptvHlgMode)) {
         veyra::log::info("source-file", std::format(
             "HLG auto-detect: BT2020 NCL + {} with no declared transfer -> HLG "
-            "(inferred, source=iptv-hlg; turn the switch off if the picture darkens)",
-            info_.videoPixelFormatName));
-    } else if (!desc.iptvHlgCompatibility && source::looksLikeUndeclaredIptvHlg(info_.color)) {
-        // Switch off: keep SDR, only record the finding for the hint.
+            "(inferred, source=iptv-hlg, mode={}; turn the switch off if the picture darkens)",
+            info_.videoPixelFormatName, static_cast<int>(desc.iptvHlgMode)));
+    } else if (desc.iptvHlgMode != source::IptvHlgMode::OnWith8Bit
+               && source::looksLikeUndeclaredIptvHlg(info_.color, true)) {
+        // Off (or 10-bit-only on an 8-bit feed): keep SDR, only record the finding
+        // for the hint so a viewer on an 8-bit feed is still told that the 8-bit
+        // compatible level exists.
         info_.looksLikeUndeclaredHlg = true;
         veyra::log::info("source-file", std::format(
             "looks like an undeclared IPTV HLG feed: BT2020 NCL + {} and no declared "
@@ -1654,12 +1658,27 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
             break;
         }
     }
+    // Re-apply the auto-detect inference on every decoded frame BEFORE updating
+    // info_.color so both the returned FramePacket (including frame 0 when live
+    // MPEG-TS/UDP streams or D3D12 hw frames only resolve BT.2020/NV12 after the
+    // first IDR) and info_.color stay in lockstep.
+    if (source::applyIptvHlgInference(out.colorInfo, iptvHlg_)) {
+        if (info_.color.colorSource != pipeline::ColorSource::IptvHlg) {
+            veyra::log::info("source-file", std::format(
+                "HLG auto-detect (frame): BT2020 NCL + {} with no declared transfer -> HLG "
+                "(inferred, source=iptv-hlg, mode={}; turn the switch off if the picture darkens)",
+                info_.videoPixelFormatName, static_cast<int>(iptvHlg_)));
+        }
+    } else if (!info_.looksLikeUndeclaredHlg
+               && iptvHlg_ != source::IptvHlgMode::OnWith8Bit
+               && source::looksLikeUndeclaredIptvHlg(out.colorInfo, true)) {
+        info_.looksLikeUndeclaredHlg = true;
+        veyra::log::info("source-file", std::format(
+            "looks like an undeclared IPTV HLG feed (frame): BT2020 NCL + {} and no declared "
+            "transfer; keeping SDR and suggesting the HLG auto-detect switch",
+            info_.videoPixelFormatName));
+    }
     info_.color = out.colorInfo;
-    // Re-apply the auto-detect inference on every write-back. parseColor() only
-    // reads the stream, so without this the SDR reading would overwrite the
-    // decision on the very first frame and the switch would look applied at open
-    // and then silently do nothing.
-    (void)source::applyIptvHlgInference(info_.color, iptvHlg_);
     // Custom (HDR Vivid): the HEVC parser attaches the CUVA 005.1 dynamic metadata
     // to the frame it belongs to. Report the stream as carrying it; the colour
     // chain deliberately stays on the static curve (no Vivid tone mapping yet),

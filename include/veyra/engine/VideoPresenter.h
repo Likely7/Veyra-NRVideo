@@ -13,6 +13,7 @@
 #include "veyra/gfx/NvidiaVrr.h"
 #include "veyra/engine/PresentationSettings.h"
 #include "veyra/engine/PresentCapture.h"
+#include "veyra/engine/ConsoleAimReadback.h"
 #include "veyra/engine/DisplayStateService.h"
 #include "veyra/engine/FullscreenFrameStats.h"
 #include <chrono>
@@ -45,7 +46,7 @@ public:
     static bool prepareOpening(gfx::D3D12DeviceContext&,pipeline::EnhanceGraph&,PreparedOpening&);
     bool open(gfx::D3D12DeviceContext&, HWND, pipeline::EnhanceGraph&, bool captureCompatible=false,
               bool mediaClockPaced=false,std::unique_ptr<PreparedOpening> prepared={},HWND temporarySurface=nullptr);
-    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false,int64_t pacingOffset100ns=0);
+    bool present(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid=true,int comparison=0,bool baseReference=false,float split=.5f,pipeline::FrameIdentity identity={},PreviewView view={},int64_t sourcePts100ns=-1,bool retainUnchanged=false,std::optional<int64_t> displaySlotOffset100ns=std::nullopt);
     // P1 (deep-perf 2026-11-30): record and submit a GPU-ready frame's present blit
     // into the current back buffer ahead of its deadline; the matching present() then
     // only flips. The blit used to start 1.7-2 ms after the deadline whenever a VFG
@@ -57,6 +58,8 @@ public:
     // Present happened). VEYRA_TEST_NO_PREBLIT=1 turns it off.
     bool prepareAhead(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns);
     void dropPrepared(){prepared_.valid=false;}
+    bool preparedBlitComplete() const;
+    bool orderGraphAfterPreblit(ID3D12CommandQueue* nextGraphQueue);
     uint64_t preblitPrepared()const{return preblitPrepared_;}
     uint64_t preblitFlips()const{return preblitFlips_;}
     uint64_t preblitDiscards()const{return preblitDiscards_;}
@@ -87,6 +90,7 @@ public:
     void markPresentationReady(){sink_.markPresentationReady();}
     HANDLE latencyHandle()const{return sink_.latencyHandle();}
     gfx::PresentSink::RefreshGrid refreshGrid()const{return sink_.refreshGrid();}
+    int64_t confirmedOrderedPresentVblank() const {return sink_.confirmedOrderedPresentVblank();}
     void setEarlyReleaseActive(bool active){sink_.setEarlyReleaseActive(active);}
     void resetScanoutPace(){sink_.resetScanoutPace();}
     gfx::ScanoutTelemetry scanoutTelemetry()const{return sink_.scanoutTelemetry();}
@@ -94,7 +98,7 @@ public:
     uint64_t lastScanoutDrops()const{return lastScanoutDrops_;}
     uint64_t lastScanoutRepeats()const{return lastScanoutRepeats_;}
     bool waitPresentationReady(unsigned ms){return sink_.waitPresentationReady(ms);}
-    void recoverPresentationCapacity(){sink_.recoverPresentationCapacity();}
+    bool recoverPresentationCapacity(){return sink_.recoverPresentationCapacity();}
     uint64_t beginReflex(){const auto id=reflexInputFrame_;reflexInputFrame_=0;reflex_.renderStart(id);return id;}
     void endReflex(uint64_t id){reflex_.renderEnd(id);}
     void cancelReflexInput(){if(reflexInputFrame_)reflex_.mark(reflexInputFrame_,1);reflexInputFrame_=0;}
@@ -146,11 +150,13 @@ public:
     double displayRefreshHz();
     // Variable refresh state of that monitor (NVIDIA only), read with it.
     gfx::VrrState displayVrr()const{return vrr_;}
-    // The 可变刷新 rule: the switch is on, Automatic is selected and VRR is
-    // possible on the monitor, so Automatic presents like explicit Vsync.
-    // vrrSync() is what the last configurePresentation applied.
-    static bool vrrSyncWanted(const PresentationSettings& requested,const gfx::VrrState& vrr){
-        return requested.variableRefresh&&requested.display==DisplaySync::Automatic&&gfx::vrrPresentationAvailable(vrr)&&gfx::vrrLevel(vrr)>=3;
+    // The driver can already be running G-SYNC without an in-app request.
+    // Preserve application-generated frames in the one-deep VRR flip queue.
+    static bool vrrSyncWanted(const PresentationSettings& requested,const gfx::VrrState& vrr,bool appFg){
+        if(requested.display!=DisplaySync::Automatic)return false;
+        const bool driverGsync=appFg&&!vrr.amd&&vrr.known&&(vrr.inVrrMode||vrr.enabled);
+        const bool requestedVrr=requested.variableRefresh&&gfx::vrrPresentationAvailable(vrr)&&gfx::vrrLevel(vrr)>=3;
+        return driverGsync||requestedVrr;
     }
     bool vrrSync()const{return vrrSync_;}
     TearingHint tearingHint()const { return tearingHint_; }
@@ -199,6 +205,7 @@ private:
     uint64_t lastScanoutDrops_=0,lastScanoutRepeats_=0;
     bool providerOwnedPresentation_=false;
     PresentCapture* capture_=nullptr;
+    std::unique_ptr<ConsoleAimReadback> contentReadback_;
     Microsoft::WRL::ComPtr<ID3D12CommandQueue> presentationQueue_;
     Microsoft::WRL::ComPtr<ID3D12Fence> presentationFence_;
     HANDLE presentationEvent_=nullptr;
@@ -311,18 +318,22 @@ private:
         uint64_t generation=0,reflexFrame=0;
         HMONITOR monitor=nullptr;
         RetainedFrame retained{};
+        uint64_t blitFence=0;
+        bool observeContent=false;
     };
     PreparedFrame prepared_{};
+    uint64_t lastPreblitFence_=0,orderedPreblitFence_=0;
+    ID3D12CommandQueue* orderedPreblitQueue_=nullptr;
     uint64_t preblitPrepared_=0,preblitFlips_=0,preblitDiscards_=0;
     bool windowInMotion()const;
     std::chrono::steady_clock::time_point regionCheckedAt_{};
     bool windowOccluded_=false;
-    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,int64_t pacingOffset100ns=0);
+    bool presentImpl(gfx::D3D12DeviceContext&,gfx::CommandSlotRing&,pipeline::EnhanceGraph&,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,std::optional<int64_t> displaySlotOffset100ns=std::nullopt);
     bool preparedStillCurrent();
     bool finishPresent(gfx::D3D12DeviceContext&,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
                        bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
                        uint64_t reflexFrame,bool generated,pipeline::FrameIdentity identity,bool observePresent,const RetainedFrame& retained,
-                       unsigned backBufferIndex,bool prepared);
+                       unsigned backBufferIndex,bool prepared,bool retainDisplaySlot,bool observeContent);
     HWND window_=nullptr;
     HWND temporarySurface_=nullptr;
     ID3D12Device* presentationDevice_=nullptr;
@@ -352,7 +363,7 @@ private:
     std::optional<std::chrono::steady_clock::time_point> vrrConfirmAt_;
     void startDisplayState();
     void applyDisplayState(const DisplayState&);
-    bool currentVrrActive()const{return (!vrr_.amd&&vrrSync_)||vrr_.enabled||vrr_.inVrrMode;}
+    bool currentVrrActive()const{return vrr_.enabled||vrr_.inVrrMode;}
     uint32_t xessInputId_=0;
     struct XessWork {pipeline::FrameIdentity identity{};uint32_t id=0;};
     std::array<XessWork,4> xessWork_{};

@@ -643,6 +643,10 @@ struct EnhancementSettings {
     // chosen one would miss its refresh or the budget (LivePresentationTiming.h).
     // A global control kept in shell preferences.
     bool vfgAutoRegulate=false;
+    // UI "流畅补帧": live 2X VFG automatically promotes stretched 3-slot source pairs
+    // (e.g. 50 ms game frame drops in a 30 fps stream) to 3X so the extra display refresh
+    // gets an interpolated frame instead of freezing. Global preference, default off.
+    bool fgSmooth=false;
     // UI "性能优化版": runs VFG on the DirectML + HLSL engine with 3X-8X backbone
     // caching and native unpatched flow resolution scaling. Default ON; toggleable
     // on NVIDIA (OFF reverts to native CUDA VFG), locked ON on AMD GPUs.
@@ -788,6 +792,8 @@ struct EnhancementSettings {
             active.vfgAutoRegulate=defaults.vfgAutoRegulate;
             active.vfgPerfOptimized=defaults.vfgPerfOptimized;
         }
+        if(!(multiplier==2&&frameGenerationBackend==FrameGenerationBackend::Vfg&&content==ContentRate::Capture60To30))
+            active.fgSmooth=defaults.fgSmooth;
         if(!(multiplier>2))active.fgAdaptive=defaults.fgAdaptive;
         if(!(multiplier>1))active.pacingRepair=defaults.pacingRepair;
         // With the default scope, XeSS generates the frames inside its own presenter.
@@ -1010,4 +1016,12 @@ struct EnhancementSettings {
         return {};
     }
 };
+inline unsigned effectiveFgGraphMultiplier(const EnhancementSettings& s, bool isImage, bool liveStream) noexcept {
+    if (s.multiplier <= 1u) return 1u;
+    if (!isImage && liveStream && s.frameGenerationBackend == FrameGenerationBackend::Vfg &&
+        s.multiplier == 2u && s.fgSmooth && s.content == ContentRate::Capture60To30) {
+        return 3u;
+    }
+    return s.multiplier;
+}
 }

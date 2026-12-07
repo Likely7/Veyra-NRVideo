@@ -51,10 +51,12 @@ struct SourceOpenDesc {
     // arrives as a video URL plus an audio URL. Empty means the container has its
     // own audio track and nothing changes.
     std::wstring audioPath;
-    // "HLG auto-detect" (issue #350). When on, a stream that declares no transfer
-    // at all but is BT.2020 NCL above 8 bits is read as HLG. Off by default because
-    // that combination can also be genuine BT.2020-10 SDR.
-    bool iptvHlgCompatibility = false;
+    // "HLG auto-detect" (issue #350). Off / on / on-with-8-bit. On means a stream
+    // that declares no transfer at all but is BT.2020 NCL above 8 bits is read as
+    // HLG. The 8-bit level additionally accepts 8-bit BT.2020 NCL streams, which
+    // carrier IPTV transcodes produce; off by default because that combination can
+    // also be genuine BT.2020-10 SDR.
+    IptvHlgMode iptvHlgMode = IptvHlgMode::Off;
 };
 
 // HDR Vivid (CUVA 005.1:2021) dynamic metadata, as the HEVC parser hands it over

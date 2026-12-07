@@ -18,11 +18,19 @@
 groupshared float4 linearTile[22][23];
 groupshared float4 horizontalTile[22][9];
 #else
-static const uint2 TileCapacity = uint2(48, 32);
-groupshared float4 linearTile[32][49];
-groupshared float4 horizontalTile[32][9];
-groupshared float horizontalWeights[8][48];
-groupshared float verticalWeights[8][32];
+#ifdef VEYRA_REDUCE_3_TO_2
+// Eight outputs at exactly 3:2 use at most 16 input samples per axis.
+static const uint TileWidth = 16;
+static const uint TileHeight = 16;
+#else
+static const uint TileWidth = 48;
+static const uint TileHeight = 32;
+#endif
+static const uint2 TileCapacity = uint2(TileWidth, TileHeight);
+groupshared float4 linearTile[TileHeight][TileWidth + 1];
+groupshared float4 horizontalTile[TileHeight][9];
+groupshared float horizontalWeights[8][TileWidth];
+groupshared float verticalWeights[8][TileHeight];
 
 struct FilterSpan {
     float center;
@@ -128,6 +136,7 @@ float4 Filter2x(float4 a, float4 b, float4 c, float4 d, float4 e, float4 f, floa
 #define VEYRA_WRITE_REDUCED(p, v) outputTex[p] = (v)
 #endif
 
+#ifndef VEYRA_REDUCE_3_TO_2
 void Reduce2x(uint2 origin, uint lane, uint2 thread, bool write, int2 sourceLast)
 {
     const int2 first = int2(origin)*2 - 3;
@@ -153,6 +162,7 @@ void Reduce2x(uint2 origin, uint lane, uint2 thread, bool write, int2 sourceLast
             horizontalTile[y+5][thread.x], horizontalTile[y+6][thread.x], horizontalTile[y+7][thread.x]));
     }
 }
+#endif
 
 [numthreads(8,8,1)]
 void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV_GroupThreadID)
@@ -171,10 +181,12 @@ void main(uint3 group : SV_GroupID, uint lane : SV_GroupIndex, uint3 thread : SV
         if (write) VEYRA_WRITE_REDUCED(pixel, ReadLinear(pixel));
         return;
     }
+#ifndef VEYRA_REDUCE_3_TO_2
     if (all(uint2(sourceW,sourceH) == 2*extent)) {
         Reduce2x(origin,lane,thread.xy,write,sourceLast);
         return;
     }
+#endif
 
     const int2 first = int2(Span(origin.x,factor.x).first, Span(origin.y,factor.y).first);
     const uint2 last = origin + count - 1;

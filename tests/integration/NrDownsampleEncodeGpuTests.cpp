@@ -1,6 +1,7 @@
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/pipeline/Lanczos2Reduce.h"
+#include <string_view>
 #include <DirectXPackedVector.h>
 #include <array>
 #include <bit>
@@ -97,7 +98,7 @@ size_t differentBytes(ID3D12Resource* expected, ID3D12Resource* actual, const Fo
 }
 
 bool runCase(gfx::D3D12DeviceContext& ctx, gfx::CommandSlotRing& ring,
-             uint32_t sw,uint32_t sh,uint32_t w,uint32_t h,bool hdr) {
+             uint32_t sw,uint32_t sh,uint32_t w,uint32_t h,bool hdr,bool exactThreeToTwo=false) {
     auto* device=ctx.device();
     auto source=makeTexture(device,sw,sh,LinearFormat,true);
     auto legacyLinear=makeTexture(device,w,h,LinearFormat,true);
@@ -118,16 +119,20 @@ bool runCase(gfx::D3D12DeviceContext& ctx, gfx::CommandSlotRing& ring,
 
     ComputePass downsample, encode, fused;
     std::vector<uint8_t> cs;
-    if(!downsample.loadShader("NrDownsample.dxil",cs)||!downsample.create(device,cs,2,1,1)||
-       !encode.loadShader("ParityEncode.dxil",cs)||!encode.create(device,cs,2,1,1)||
-       !fused.loadShader("NrDownsampleEncode.dxil",cs)||!fused.create(device,cs,3,1,2)) return false;
+    const char* fusedShader=exactThreeToTwo?"NrDownsampleEncode3To2.dxil":"NrDownsampleEncode.dxil";
+    const char* referenceShader=exactThreeToTwo?"NrDownsampleEncode.dxil":"NrDownsample.dxil";
+    if(!fused.loadShader(fusedShader,cs)||!fused.create(device,cs,3,1,2)||
+       !downsample.loadShader(referenceShader,cs)||
+       !downsample.create(device,cs,exactThreeToTwo?3u:2u,1,exactThreeToTwo?2u:1u)) return false;
+    if(!exactThreeToTwo&&(!encode.loadShader("ParityEncode.dxil",cs)||!encode.create(device,cs,2,1,1))) return false;
     DescriptorStager staging;
     if(!staging.initialize(device,3)) return false;
     staging.stageSrv(source.Get(),nullptr,downsample.heap.Get(),0);
-    staging.stageSrv(legacyLinear.Get(),nullptr,encode.heap.Get(),0);
+    if(!exactThreeToTwo)staging.stageSrv(legacyLinear.Get(),nullptr,encode.heap.Get(),0);
     staging.stageSrv(source.Get(),nullptr,fused.heap.Get(),0);
     makeUav(device,legacyLinear.Get(),LinearFormat,cpuHandleOf(downsample,1));
-    makeUav(device,legacyProxy.Get(),ProxyFormat,cpuHandleOf(encode,1));
+    makeUav(device,legacyProxy.Get(),ProxyFormat,
+            exactThreeToTwo?cpuHandleOf(downsample,2):cpuHandleOf(encode,1));
     makeUav(device,fusedLinear.Get(),LinearFormat,cpuHandleOf(fused,1));
     makeUav(device,fusedProxy.Get(),ProxyFormat,cpuHandleOf(fused,2));
 
@@ -148,12 +153,16 @@ bool runCase(gfx::D3D12DeviceContext& ctx, gfx::CommandSlotRing& ring,
     states.transition(list,source.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 
     states.transition(list,legacyLinear.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    if(exactThreeToTwo)
+        states.transition(list,legacyProxy.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     recordLanczos2Reduce(list,downsample,sw,sh,w,h,hdr,0,1);
-    states.transition(list,legacyLinear.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    states.transition(list,legacyProxy.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    const float constants[8]={1,1,1,hdr?1.f:0.f,std::bit_cast<float>(w),std::bit_cast<float>(h),0,0};
-    encode.bind(list,constants,gpuHandleOf(encode,0).ptr,gpuHandleOf(encode,1).ptr);
-    list->Dispatch((w+15)/16,(h+15)/16,1);
+    if(!exactThreeToTwo){
+        states.transition(list,legacyLinear.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        states.transition(list,legacyProxy.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        const float constants[8]={1,1,1,hdr?1.f:0.f,std::bit_cast<float>(w),std::bit_cast<float>(h),0,0};
+        encode.bind(list,constants,gpuHandleOf(encode,0).ptr,gpuHandleOf(encode,1).ptr);
+        list->Dispatch((w+15)/16,(h+15)/16,1);
+    }
 
     states.transition(list,fusedLinear.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     states.transition(list,fusedProxy.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -177,7 +186,7 @@ bool runCase(gfx::D3D12DeviceContext& ctx, gfx::CommandSlotRing& ring,
 }
 }
 
-int main() {
+int main(int argc,char** argv) {
     using namespace veyra;
     gfx::D3D12DeviceContext ctx;
     gfx::CommandSlotRing ring;
@@ -187,11 +196,20 @@ int main() {
     if(!ctx.initialize(desc,status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))
         return 2;
     bool ok=true;
+    const bool exactThreeToTwo=argc==2&&std::string_view(argv[1])=="--exact-three-to-two";
     for(bool hdr:{false,true}){
-        ok=runCase(ctx,ring,257,131,257,131,hdr)&&ok;
-        ok=runCase(ctx,ring,512,288,256,144,hdr)&&ok;
-        ok=runCase(ctx,ring,421,249,223,133,hdr)&&ok;
-        ok=runCase(ctx,ring,389,217,11,7,hdr)&&ok;
+        if(exactThreeToTwo){
+            ok=runCase(ctx,ring,3840,2160,2560,1440,hdr,true)&&ok;
+            ok=runCase(ctx,ring,1920,1080,1280,720,hdr,true)&&ok;
+            ok=runCase(ctx,ring,117,153,78,102,hdr,true)&&ok;
+            ok=runCase(ctx,ring,27,33,18,22,hdr,true)&&ok;
+            ok=runCase(ctx,ring,3,3,2,2,hdr,true)&&ok;
+        }else{
+            ok=runCase(ctx,ring,257,131,257,131,hdr)&&ok;
+            ok=runCase(ctx,ring,512,288,256,144,hdr)&&ok;
+            ok=runCase(ctx,ring,421,249,223,133,hdr)&&ok;
+            ok=runCase(ctx,ring,389,217,11,7,hdr)&&ok;
+        }
     }
     veyra::pipeline::ComPtr<ID3D12InfoQueue> info;
     if(FAILED(ctx.device()->QueryInterface(IID_PPV_ARGS(&info)))) return 2;

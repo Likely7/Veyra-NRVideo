@@ -46,6 +46,10 @@ public:
     // waitCompletion(token) queues the direct-queue completion wait.
     bool enqueueGenerate(unsigned parity,unsigned subframe,unsigned multiplier,bool reset,bool fast,uint64_t& token,bool mixedFallback=false);
     bool waitCompletion(uint64_t token);
+    // Host time (steady_clock, 100 ns) at which the CUDA run segment now on the GPU could
+    // start, or 0 while VFG's CUDA work is idle. Preview worker only. The presenter uses
+    // it to keep graphics packets out of the NVIDIA scheduler's slice-end window.
+    int64_t cudaRunStartHost100ns() const;
     // A second effect is loaded: a mixed tier's second model, or with fastFallback
     // the next faster model, for pairs the chosen one would finish too late for.
     bool fastReady() const;

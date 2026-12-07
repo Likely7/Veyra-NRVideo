@@ -729,12 +729,17 @@ void TelemetrySampler::run() {
             add(",%d,%u,%d,%d,%.3f,%.3f,%u,%u,%d", int(sample.fgBudgetLimited), sample.displayVrr, sample.compositionMode,
                 sample.contentFps, sample.nominalSourceFps, sample.displayRefreshHz, sample.sourceWidth, sample.sourceHeight, int(sample.applying));
             opt(sample.scanoutFps); opt(sample.scanoutLow1Fps);
-            add(",%llu,%llu", static_cast<unsigned long long>(sample.scanoutDrops),
-                static_cast<unsigned long long>(sample.scanoutRepeats));
-            add(",%d,%d,%d,%llu,%llu",
+            if (sample.scanoutSlotCountsKnown) {
+                add(",%llu,%llu", static_cast<unsigned long long>(sample.scanoutDrops),
+                    static_cast<unsigned long long>(sample.scanoutRepeats));
+            } else {
+                empty(); empty();
+            }
+            add(",%d,%d,%d,%llu",
                 int(sample.scanoutSupported), int(sample.scanoutComposed), int(sample.displayLockActive),
-                static_cast<unsigned long long>(sample.scanoutDisplayed),
-                static_cast<unsigned long long>(sample.scanoutMultiRepeats));
+                static_cast<unsigned long long>(sample.scanoutDisplayed));
+            if (sample.scanoutSlotCountsKnown) add(",%llu", static_cast<unsigned long long>(sample.scanoutMultiRepeats));
+            else empty();
         } else {
             for (int c = 0; c < 34; ++c) empty();
         }

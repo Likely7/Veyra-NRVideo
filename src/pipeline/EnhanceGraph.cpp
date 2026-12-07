@@ -9,6 +9,8 @@
 // views are created last. Per-frame execution uses the shared command slot
 // ring (NR evaluates on a fresh list - snippet constraint).
 #include "veyra/pipeline/EnhanceGraph.h"
+#include "veyra/diagnostics/DiagnosticTrace.h"
+#include "veyra/diagnostics/FrameTrace.h"
 #include "veyra/pipeline/Lanczos2Reduce.h"
 #include "veyra/engine/ProtectionCodec.h"
 #include "BorderGuard.h"
@@ -23,6 +25,7 @@
 #include "veyra/diagnostics/CpuStallTrace.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -1179,10 +1182,12 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
 
     if(!gpuTimer_.initialize(context_.device(),ring_->queue()))veyra::log::warn("gpu-timestamp","GPU timing unavailable");
     if (!initHudProtect()) return false;
+    if (!initHudLock()) return false;
     if(desc_.subtitleHold&&(fgEnabled_||presentSinkFg()||desc_.hudAllEffects)){
         auto pass=std::make_unique<SubtitleHold>();
-        ID3D12Resource* shared[2]={hudProtect_?hudProtect_->input(0):nullptr,hudProtect_?hudProtect_->input(1):nullptr};
-        if(pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,hudProtect_?shared:nullptr))
+        ID3D12Resource* shared[2]={hudLock_&&hudLock_->input(0)?hudLock_->input(0):(hudProtect_?hudProtect_->input(0):nullptr),
+                                   hudLock_&&hudLock_->input(1)?hudLock_->input(1):(hudProtect_?hudProtect_->input(1):nullptr)};
+        if(pass->initialize(context_.device(),workW_,workH_,outputFormat(),hdr10Output()?2u:desc_.hdrOutput?1u:0u,shared[0]?shared:nullptr))
             subtitleHold_=std::move(pass);
     }
     if(desc_.ngxCoreOnly){
@@ -1209,7 +1214,6 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     if (!initAmfFrc()) return false;
     if (!initRife()) return false;
     if (supersededAt("after-frame-generation")) return false;
-    if (!initHudLock()) return false;
     if(nrEnabled_&&GetEnvironmentVariableW(L"VEYRA_TEST_NR_INIT_FAILURE",nullptr,0)){
         failedBackend_=engine::FailedBackend::Nr;
         veyra::log::error("backend-recovery-test","test-only NR initialization rejection before SDK call; not a hardware failure");return false;
@@ -2241,6 +2245,7 @@ bool EnhanceGraph::initHudProtect() {
 
 ID3D12Resource* EnhanceGraph::fgInput(unsigned slot) const {
     if(subtitleHold_)return subtitleHold_->input(slot%2);
+    if(hudLock_&&hudLock_->input(slot%2))return hudLock_->input(slot%2);
     return hudProtect_?hudProtect_->input(slot%2):unmaskedVideo(slot);
 }
 
@@ -2345,16 +2350,19 @@ bool EnhanceGraph::initHudLock() {
     hudLock_.reset();
     if((!desc_.hudLock&&!desc_.dynamicHud)||(!desc_.hudAllEffects&&(!fgEnabled_||presentSinkFg())))return true;
     auto pass=std::make_unique<HudLock>();
+    ID3D12Resource* shared[2]={hudProtect_?hudProtect_->input(0):nullptr,hudProtect_?hudProtect_->input(1):nullptr};
+    const bool prepareFg=fgEnabled_&&!presentSinkFg();
     if(!pass->initialize(context_.device(),workW_,workH_,outputFormat(),
-                         hdr10Output()?2u:desc_.hdrOutput?1u:0u,desc_.hudLock,desc_.dynamicHud,!desc_.hudAllEffects)){
+                         hdr10Output()?2u:desc_.hdrOutput?1u:0u,desc_.hudLock,desc_.dynamicHud,!desc_.hudAllEffects,
+                         shared[0]?shared:nullptr,prepareFg)){
         veyra::log::error("hud-lock",std::format("Live HUD Lock unavailable at {}x{}; frame generation runs without it",workW_,workH_));
         return true;
     }
     hudLock_=std::move(pass);
     return true;
 }
-void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud){
-    if(!desc_.hudAllEffects&&hudLock_&&!hudLock_->compose(list,tracker_,generatedSlot,heldParity,useNewerHud))
+void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud,float t){
+    if(!desc_.hudAllEffects&&hudLock_&&!hudLock_->compose(list,tracker_,generatedSlot,heldParity,useNewerHud,t))
         veyra::log::warn("hud-lock",std::format("compose skipped slot={} held={}",generatedSlot,heldParity));
 }
 
@@ -2398,6 +2406,7 @@ bool EnhanceGraph::initVfg()
 }
 
 bool EnhanceGraph::amdVfgActive() const { return amdVfgBackend_&&amdVfgBackend_->created(); }
+int64_t EnhanceGraph::vfgCudaRunStartHost100ns() const { return vfgBackend_?vfgBackend_->cudaRunStartHost100ns():0; }
 bool EnhanceGraph::initAmdVfg()
 {
     if(!fgEnabled_||!amdVfgEnabled())return true;
@@ -2451,11 +2460,14 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     }
     Status st = Status::Ok;
     failedBackend_=engine::FailedBackend::NgxCore;
+    const bool dlssFg=fgEnabled_&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss;
+    const bool legacyFgCompatibility=dlssFg&&
+        ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId);
     // DLSS-G performance mode: its runtime directory is searched before the
     // default one, so the NGX core (and its cache key) depends on it.
     dlssgLiteState_=0;dlssgDirectory_.clear();
-    if(desc_.enableFg&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss&&desc_.dlssgLite){
-        if(ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId))dlssgLiteState_=3;
+    if(dlssFg&&desc_.dlssgLite){
+        if(legacyFgCompatibility)dlssgLiteState_=3;
         else if(!ngx::dlssgLiteRuntimePresent(desc_.runtimeAbsPath))dlssgLiteState_=2;
         else{dlssgLiteState_=1;dlssgDirectory_=std::filesystem::absolute(ngx::dlssgLiteDirectory(desc_.runtimeAbsPath)).lexically_normal().wstring();}
         veyra::log::info("dlssg-lite",std::format("requested=1 state={} ({}) directory={}",dlssgLiteState_,
@@ -2464,7 +2476,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     }
     if(coreCache_){
         ngx::NgxCoreCache::Key key;
-        key.device=context_.device();key.dlssgDirectory=dlssgDirectory_;
+        key.device=context_.device();key.dlssgDirectory=dlssgDirectory_;key.vsrDirectory=vsr183Directory_;
         key.runtimeDirectory=std::filesystem::absolute(desc_.runtimeAbsPath).lexically_normal().wstring();
         key.nrRuntime=int(engine::currentNrRuntime(desc_.nrRuntime));
         // Only DLSS frame generation lives in the NGX core. With any other FG
@@ -2472,12 +2484,12 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
         // every multiplier and for FG on/off, so a VFG 3X→4X switch or turning FG
         // on keeps the core (2026-11-30: −1.9…2.7 s per switch with NR/SR on).
         static const bool legacyKey=GetEnvironmentVariableW(L"VEYRA_TEST_NGX_CORE_KEY_LEGACY",nullptr,0)!=0;
-        const bool fgInCore=legacyKey||(desc_.enableFg&&desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss);
+        const bool fgInCore=legacyKey||dlssFg;
         key.frameGeneration=fgInCore&&desc_.enableFg;
         key.fgBackend=fgInCore?int(desc_.frameGenerationBackend):0;key.fgMultiplier=fgInCore?desc_.fgMultiplier:1;
-        // Patched driver/provider state currently belongs to the graph. Keep
-        // its complete init/shutdown contract even when FG is temporarily off.
-        const bool enabled=!ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId)&&
+        // Compatibility state belongs to the graph that opens it. On entry
+        // to a patched DLSS-G graph, prepare() closes any parked plain core.
+        const bool enabled=!legacyFgCompatibility&&
             !GetEnvironmentVariableW(L"VEYRA_TEST_DISABLE_NGX_CORE_REUSE",nullptr,0);
         if(!coreCache_->prepare(std::move(key),enabled))return false;
     }
@@ -2523,8 +2535,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
         log::error("graph","compatibility rollback was not verified; restart required before NGX initialization");
         return false;
     }
-    if (fgEnabled_ && desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss &&
-        ngx::FgCompatibilitySession::requested(context_.adapter().vendorId,context_.adapter().deviceId)) {
+    if (legacyFgCompatibility) {
         failedBackend_=engine::FailedBackend::Fg;
         fgCompatibility_=std::make_unique<ngx::FgCompatibilitySession>();
         if(!fgCompatibility_->open(context_.device(),context_.adapter().vendorId,context_.adapter().deviceId,desc_.runtimeAbsPath))return false;
@@ -3290,6 +3301,18 @@ bool EnhanceGraph::createComputePasses()
             !downsampleEncode2xPass_.create(context_.device(),cs,3*downsampleLayers,1,2))){
             downsampleEncode2xPass_={};
         }
+        const bool mayReduceThreeToTwo=std::any_of(nrInstances_.begin(),nrInstances_.end(),[](const auto& layer){
+            return 2u*layer->fullWidth()==3u*layer->width()&&2u*layer->fullHeight()==3u*layer->height();
+        });
+        constexpr auto shaderThreeToTwo="NrDownsampleEncode3To2.dxil";
+        std::error_code shaderError;
+        if(downsampleEncodePass_.pso&&mayReduceThreeToTwo&&
+           std::filesystem::is_regular_file(runtime::shaderDirectory()/shaderThreeToTwo,shaderError)){
+            if(downsampleEncode3To2Pass_.loadShader(shaderThreeToTwo,cs)&&
+               downsampleEncode3To2Pass_.create(context_.device(),cs,3*downsampleLayers,1,2))
+                veyra::log::info("graph","enabled exact 3:2 NR input reducer");
+            else downsampleEncode3To2Pass_={};
+        }
     }
     // The residual composite runs once per layer: layer 0 uses the fixed slots
     // (base, NR input, decoded output), later layers get a three-slot group each.
@@ -3408,7 +3431,7 @@ bool EnhanceGraph::createViews()
         ID3D12Resource* const detection[2]={hudDetectionSource_[0]?hudDetectionSource_[0].Get():real[0],
                                              hudDetectionSource_[1]?hudDetectionSource_[1].Get():real[1]};
         if(subtitleHold_)subtitleHold_->createViews(context_.device(),stager_,real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u,detection);
-        if(hudLock_)hudLock_->createViews(context_.device(),stager_,desc_.hudAllEffects?detection:real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u);
+        if(hudLock_)hudLock_->createViews(context_.device(),stager_,real,generated.data(),fgEnabled_&&!presentSinkFg()?unsigned(generated.size()):0u,desc_.hudAllEffects?detection:real);
         if(hudProtect_)hudProtect_->createViews(context_.device(),stager_,real,generated.data(),
             effectiveFgUsesFlow()?(amdPlaneMotionActive()?amdPyr_->motion():flowRefine_?fgBaseFlow_.Get():baseFlow_.Get()):nullptr,
             desc_.hudAllEffects?detection:real);
@@ -3487,18 +3510,14 @@ bool EnhanceGraph::createViews()
             stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsamplePass_, 2 * k);
             if (!layer->inputIsBorrowed()) {
                 makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT, cpu(downsamplePass_, 2 * layers + 2 * k));
-                if (downsampleEncodePass_.pso && layer->proxy()) {
-                    stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsampleEncodePass_, k);
-                    makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-                            cpu(downsampleEncodePass_, layers + 2 * k));
-                    makeUav(context_.device(), layer->proxy(), DXGI_FORMAT_R8G8B8A8_UNORM,
-                            cpu(downsampleEncodePass_, layers + 2 * k + 1));
-                    if (downsampleEncode2xPass_.pso) {
-                        stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, downsampleEncode2xPass_, k);
+                if (layer->proxy()) {
+                    for(auto* pass:{&downsampleEncodePass_,&downsampleEncode2xPass_,&downsampleEncode3To2Pass_}) {
+                        if(!pass->pso)continue;
+                        stagedSrv(source, DXGI_FORMAT_R16G16B16A16_FLOAT, *pass, k);
                         makeUav(context_.device(), layer->input(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-                                cpu(downsampleEncode2xPass_, layers + 2 * k));
+                                cpu(*pass, layers + 2 * k));
                         makeUav(context_.device(), layer->proxy(), DXGI_FORMAT_R8G8B8A8_UNORM,
-                                cpu(downsampleEncode2xPass_, layers + 2 * k + 1));
+                                cpu(*pass, layers + 2 * k + 1));
                     }
                 }
             }
@@ -3885,7 +3904,7 @@ bool EnhanceGraph::createViews()
                     stagedSrv(sourceReferences_[raw].Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,exclusionPass_,base+1);
                     stagedSrv(videoFrame_[output<2?1-raw:raw].Get(),outputFormat(),exclusionPass_,base+2);
                     stagedSrv(hudProtect_?hudProtect_->mask(raw):nullptr,DXGI_FORMAT_R8G8B8A8_UNORM,exclusionPass_,base+3);
-                    stagedSrv(hudLock_?hudLock_->stillState():nullptr,DXGI_FORMAT_R16G16_FLOAT,exclusionPass_,base+4);
+                    stagedSrv(hudLock_?hudLock_->stillState():nullptr,DXGI_FORMAT_R16G16B16A16_FLOAT,exclusionPass_,base+4);
                     stagedSrv(hudLock_?hudLock_->dynamicMask():nullptr,DXGI_FORMAT_R8_UNORM,exclusionPass_,base+5);
                     stagedSrv(sourceReferences_[1-raw].Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,exclusionPass_,base+6);
                     stagedSrv(hudProtect_?hudProtect_->mask(1-raw):nullptr,DXGI_FORMAT_R8G8B8A8_UNORM,exclusionPass_,base+7);
@@ -4344,13 +4363,30 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     }
     uint32_t slot = 0;
     cpuTrace.mark("validate");
-    if (uploadFences_[parity] && !context_.waitForFenceValue(uploadFences_[parity])) return false;
+    const bool uploadComplete=!uploadFences_[parity]||context_.waitForFenceValue(uploadFences_[parity]);
+    cpuTrace.mark("uploadFence");
+    if(!uploadComplete)return false;
     // Presentation returns the shared output to COMMON before this parity
     // can be written again. Direct graph callers also need the GPU dependency.
-    if(presentationFences_[parity]){
-        const HRESULT hr=ring_->queue()->Wait(presentationFences_[parity].Get(),presentationValues_[parity]);
-        if(FAILED(hr)){veyra::log::error("graph",std::format("presentation handoff wait hr=0x{:X}",unsigned(hr)));return false;}
+    const bool traceDependency=presentationFences_[parity]&&diagnostics::detailedTimingTraceActive();
+    const auto completedPresent=traceDependency?presentationFences_[parity]->GetCompletedValue():0;
+    const auto waitBegin=traceDependency?diagnostics::traceHostNow():0;
+    const HRESULT presentWait=presentationFences_[parity]?
+        ring_->queue()->Wait(presentationFences_[parity].Get(),presentationValues_[parity]):S_OK;
+    cpuTrace.mark("presentFenceEnqueue");
+    if(traceDependency){
+        diagnostics::FrameTraceEvent event{};
+        event.kind=diagnostics::TraceKind::GpuDependency;
+        event.identity={epoch_,desc_.settingsRevision,sourceFrameId};
+        event.stage="GraphWaitPresent";
+        event.fence=presentationValues_[parity];
+        event.sourceA=completedPresent;
+        event.host100ns=waitBegin;
+        event.processHost=diagnostics::traceHostNow();
+        event.detail=unsigned(presentWait);
+        diagnostics::recordPrivateFrame(event);
     }
+    if(FAILED(presentWait)){veyra::log::error("graph",std::format("presentation handoff wait hr=0x{:X}",unsigned(presentWait)));return false;}
     hardwareInputFrames_[parity].reset();
     // Set when this frame's own upload buffer feeds the GPU copy (see
     // CaptureUploadFrame.h); its read fence is recorded on the FIRST submit
@@ -4365,17 +4401,22 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(!retained)return false;
         hardwareInputFrames_[parity]=std::shared_ptr<AVFrame>(retained,[](AVFrame* value){av_frame_free(&value);});
     }
+    cpuTrace.mark("retainInput");
     Status st = Status::Ok;
 
     // 1. Source NV12: D3D12VA texture directly (GPU) or CPU upload.
     ID3D12Resource* nv12Texture = nullptr;
     ID3D12GraphicsCommandList* list = ring_->acquireNext(slot, st);
+    cpuTrace.mark("acquire");
     if (list == nullptr) { veyra::log::error("graph", "ring acquire"); return false; }
     // The ring handed this slot out after its fence: the face status it carried is ready.
     if(faceTracker_)faceTracker_->collect(slot);
     if(smartSrAuto_)collectSmartSrProbe();
-    cpuTrace.mark("acquire");
-    if(!captureWarmup)gpuTimer_.frame({epoch_,desc_.settingsRevision,realFrameIndex_+1},ring_->fence());
+    cpuTrace.mark("collectProbe");
+    if(!captureWarmup){
+        gpuTimer_.frame({epoch_,desc_.settingsRevision,realFrameIndex_+1},ring_->fence());
+        ring_->traceNextSubmission(slot,{epoch_,desc_.settingsRevision,sourceFrameId},"GraphColor","real");
+    }
     gpuTimer_.mark(list,GpuStage::Color);
 
     // Both CPU source layouts feed the same bounded scene/cadence history.
@@ -5077,7 +5118,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.queueTransition(list, layer->proxy(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             tracker_.flushBarriers(list);
             const bool exact2x = (sourceW == 2u * nrW && sourceH == 2u * nrH && downsampleEncode2xPass_.pso != nullptr);
-            recordLanczos2Reduce(list, exact2x ? downsampleEncode2xPass_ : downsampleEncodePass_,
+            const bool exact3To2=2u*sourceW==3u*nrW&&2u*sourceH==3u*nrH&&downsampleEncode3To2Pass_.pso;
+            const auto& reduction=exact2x?downsampleEncode2xPass_:
+                                  exact3To2?downsampleEncode3To2Pass_:downsampleEncodePass_;
+            recordLanczos2Reduce(list, reduction,
                                  sourceW, sourceH, nrW, nrH,
                                  desc_.hdrWorking(), k, layers + 2 * k);
             tracker_.queueTransition(list, layer->input(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -6114,6 +6158,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(!reset&&prevValid_&&useFgFlow)
             fgMotion=hudProtect_->fixMotion(list,tracker_,gpuTimer_,parity,fgMotion);
     }
+    if(hudLock_&&!hudLock_->update(list,tracker_,parity,reset||!prevValid_))veyra::log::warn("hud-lock","update skipped");
     if(subtitleHold_)subtitleHold_->update(list,tracker_,parity,reset||!prevValid_);
     if(borderGuard_ && borderGuard_->usesOwnFastFlow()){
         gpuTimer_.mark(list,GpuStage::Flow);
@@ -6253,7 +6298,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // queue wait + finish now head that list. VEYRA_TEST_BORDER_NVOF_IN_RUN=1 keeps
     // the old placement.
     static const bool borderNvofInRun=GetEnvironmentVariableW(L"VEYRA_TEST_BORDER_NVOF_IN_RUN",nullptr,0)!=0;
-    const bool otherPostOverlap=hudLock_||fgAntiFlicker_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr;
+    const bool otherPostOverlap=fgAntiFlicker_||desc_.writesProtectedOutput()||exclusionUi_[parity]!=nullptr;
     const bool borderFlowAfterRun=deferVfgBorderFlow&&!borderNvofInRun&&pendingBorderGuardNvof&&!otherPostOverlap&&runFg&&vfgBackend_&&fgCalls>=1;
     const bool amdVfgBorderFlowAfterRun=deferVfgBorderFlow&&!borderNvofInRun&&pendingBorderGuardNvof&&runFg&&amdVfgBackend_&&amdVfgBackend_->hasPair()&&!resetFg&&fgCalls>=1;
     const bool vfgPostOverlap=(pendingBorderGuardNvof&&!borderFlowAfterRun)||otherPostOverlap;
@@ -6272,7 +6317,6 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             list=ring_->acquireNext(slot,st);if(!list)return false;
             if(pendingBorderGuardNvof){finishBorderGuardNvof(list);pendingBorderGuardNvof=false;}
             if(fgAntiFlicker_)fgAntiFlicker_->recordReal(list,tracker_,parity,!prevValid_||reset);
-            if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
             composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
             if(!submitGraph(slot))return false;
         }
@@ -6289,9 +6333,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             finishBorderGuardNvof(list);
             pendingBorderGuardNvof=false;
         }
-        // Live HUD Lock learns from this real frame against the previous one (enhanced colours).
         if(fgAntiFlicker_)fgAntiFlicker_->recordReal(list,tracker_,parity,!prevValid_||reset);
-        if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
         composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
         if(!fgClosesTiming)gpuTimer_.resolve(list);
         if (!submitGraph(slot)) return false;
@@ -6318,7 +6360,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier);
                 composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier);
             }
-            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
+            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud,float(sub)/float(outputMultiplier));
             if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
             composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6351,7 +6393,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier);
                 composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier);
             }
-            composeHudLock(flist,generatedSlot,1-parity,useNewerHud);
+            composeHudLock(flist,generatedSlot,1-parity,useNewerHud,float(sub)/float(outputMultiplier));
             if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
             composeExclusion(flist,generatedSlot+2,1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6395,7 +6437,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);
                 composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);
             }
-            composeHudLock(flist,generatedSlot,1-parity,useNewerHud);
+            composeHudLock(flist,generatedSlot,1-parity,useNewerHud,float(sub)/float(outputMultiplier));
             composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
             composeExclusion(flist,generatedSlot+2,1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6442,7 +6484,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);
                 composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);
             }
-            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
+            composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud,float(sub)/float(outputMultiplier));
             if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
             composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6543,7 +6585,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             composeFgAntiFlicker(flist,generatedSlot,parity,sub,outputMultiplier,nullptr,0,!fsrFgBackend_?fgDisable_[parity].Get():nullptr);
         }
         if(sub==fgCalls)gpuTimer_.mark(flist,GpuStage::FgBatch,true);
-        composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud);
+        composeHudLock(flist,generatedSlot,resetFg?parity:1-parity,useNewerHud,float(sub)/float(outputMultiplier));
         if(!resetFg)composeHudProtect(flist,generatedSlot,parity,sub,outputMultiplier);
         composeExclusion(flist,generatedSlot+2,resetFg?parity:1-parity,false,true,useNewerHud);
         tracker_.queueTransition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -6602,7 +6644,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     out.videoSlot = parity;
     const bool preCopiedFgBackend=vfgBackend_||amdVfgBackend_||rife_||amfFrc_;
     const bool realOverlayTouchesVideo=desc_.writesProtectedOutput()||
-        (borderGuard_&&!resetFg&&!hudProtect_&&!subtitleHold_)||
+        (borderGuard_&&!resetFg&&!hudProtect_&&!subtitleHold_&&!(hudLock_&&hudLock_->input(0)))||
         (!desc_.hudAllEffects&&hudLock_)||
         (hudProtect_&&!resetFg)||
         subtitleHold_;
@@ -6757,10 +6799,12 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     // DLSS allocates multiplier-specific feature/output resources.
     // XeSS has a fixed 2X proxy swapchain contract. Settings callers must
     // rebuild instead of accepting a change that cannot take effect in place.
+    const bool nextFgSmooth=s.multiplier==2u&&s.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&s.fgSmooth&&s.content==engine::ContentRate::Capture60To30;
+    const unsigned nextFgMultiplier=std::max(2u,engine::effectiveFgGraphMultiplier(s,desc_.stillImage,desc_.liveSource));
     if((s.fsrSrVersion!=desc_.fsrSrVersion&&(srUsesFsr||nextUsesFsr))||
        (desc_.enableNr&&s.nrRuntime!=desc_.nrRuntime)||
-       (desc_.enableFg&&(std::max(2u,s.multiplier)!=desc_.fgMultiplier||s.frameGenerationBackend!=desc_.frameGenerationBackend||
-        (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate||s.vfgPerfOptimized!=desc_.vfgPerfOptimized||s.vfgFlowResolution!=desc_.vfgFlowResolution||s.vfgHighFlowResolution!=desc_.vfgHighFlowResolution))||
+       (desc_.enableFg&&(nextFgMultiplier!=desc_.fgMultiplier||s.frameGenerationBackend!=desc_.frameGenerationBackend||
+        (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&(s.vfgQuality!=desc_.vfgQuality||s.vfgAutoRegulate!=desc_.vfgAutoRegulate||nextFgSmooth!=desc_.fgSmooth||s.vfgPerfOptimized!=desc_.vfgPerfOptimized||s.vfgFlowResolution!=desc_.vfgFlowResolution||s.vfgHighFlowResolution!=desc_.vfgHighFlowResolution))||
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::AmdVfg&&s.amdVfgFlowResolution!=desc_.vfgHighFlowResolution)))||
        (desc_.enableSr&&(engine::currentVideoSrQuality(s.videoSrQuality)!=desc_.videoSrQuality||
          ((desc_.videoSrQuality==0||(desc_.dualSr&&desc_.dualSrQuality==0))&&s.dlssSrModel!=desc_.dlssSrModel)))||
@@ -6931,7 +6975,8 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
         }
         if(thisModelChanged||thisPostChanged)earlierLayerOutputChanged=true;
     }
-    desc_.fgMultiplier=std::max(2u,s.multiplier);
+    desc_.fgMultiplier=nextFgMultiplier;
+    desc_.fgSmooth=nextFgSmooth;
     const bool temporalMotion=s.usesNrTemporal();
     desc_.enableNvofStandalone=s.nr&&!desc_.stillImage&&(desc_.nrUsesFlow()||temporalMotion);nvofStandalone_=desc_.enableNvofStandalone;
     setFgEnabled(s.multiplier>1&&!engine::presentSinkFrameGeneration(s.frameGenerationBackend));
@@ -7246,7 +7291,8 @@ void EnhanceGraph::shutdown()
     amdHdrEncodePass_ = {};amdHdrRestorePass_ = {};
     rgbPass_={};rgbTex_.Reset();
     for(unsigned i=0;i<2;++i){if(upRgb_[i]&&mappedRgb_[i])upRgb_[i]->Unmap(0,nullptr);mappedRgb_[i]=nullptr;upRgb_[i].Reset();}
-    downsamplePass_={};downsampleEncodePass_={};downsampleEncode2xPass_={};residualPass_={};stackProtectionPass_={};flowAdaptPass_={};
+    downsamplePass_={};downsampleEncodePass_={};downsampleEncode2xPass_={};downsampleEncode3To2Pass_={};
+    residualPass_={};stackProtectionPass_={};flowAdaptPass_={};
     for(auto& layer:nrInstances_)layer->close();
     nrPreparing_=false;
     nrInstances_.clear();

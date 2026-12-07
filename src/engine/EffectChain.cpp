@@ -897,6 +897,7 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.fgAntiFlicker != next.fgAntiFlicker) return true;
     if (previous.dlssgLite != next.dlssgLite) return true;
     if (previous.vfgAutoRegulate != next.vfgAutoRegulate) return true;
+    if (previous.fgSmooth != next.fgSmooth) return true;
     if (previous.vfgPerfOptimized != next.vfgPerfOptimized) return true;
     if (previous.hudAllEffects != next.hudAllEffects || previous.subtitleHold != next.subtitleHold) return true;
     // Live HUD Lock owns its mask and compose passes (pipeline/HudLock.h).

@@ -1,5 +1,374 @@
 # 当前工作日志
 
+## 2026-12-07 Issue #570 修复：8-bit 运营商 IPTV HLG 自动识别扩展档 + 顶栏输入格式胶囊截断修复（`claude/vfg-smooth-20261206`，未合 main / 未打包）
+
+一次完成 GitHub Issue [#570](https://github.com/Likely7/Veyra-NRVideo/issues/570) 两项问题修复与验证：① **8-bit 运营商 IPTV HLG 自动识别扩展档（合入并加固 PR #578）**：全链路将 `iptvHlgCompatibility` 升级为三档枚举 `IptvHlgMode`（`0=关闭`、`1=打开` 仅 >8-bit BT.2020 NCL 无声明、`2=扩展` 额外接受 8-bit `YUV420P`/`NV12` BT.2020 NCL 无声明），旧布尔偏好自动映射 `0/1` 且在 `Playback.cpp` 统一复用 `0..2` 限幅；`MediaFileSource::read()` 帧回写前先对 `out.colorInfo` 重跑推断再同步 `info_.color`，修复容器开流缺 BT.2020 或硬解首帧才定型像素格式时首帧漏识别的问题，并在 `mode=1` 打开 8-bit 流时保留提示；`ProDisplayPanel.qml` 改为三段 `VSeg`（`关闭/打开/扩展`，`打开` 使用 `"on"` 上下文避免英文误译为 `Open`）并补全 10 语词表（`4745` 条全语种 0 缺译、修正原 PR 非中文翻译残留汉字）；② **顶栏输入格式胶囊误截断（`2160p25 · S...`）**：真实 Qt 6.8.3 Windows 跨 7 字体 × 5 DPI 复现确认为 `VTag.qml` 小数字宽进入 `ProPage.qml` `RowLayout` 时小数 `<0.5` 被向下取整触发 `Text.ElideRight` 误截断，将 `VTag.qml` `implicitWidth` 与内部 `Text.width` 改为 `Math.ceil` 并暴露 `truncated`，同时将 `ProPage.qml` `minFormatSpace` 改为保留完整 `formatTag.implicitWidth`（`outputTag` 不再挤截 `formatTag`），并新增 `tests/qml/quick/tst_format_tag_and_hlg_mode.qml`。验证：`veyra_hdr_color_tests` 全过（含 8-bit `NV12`/`YUV420P` 正反用例与已声明 8-bit 保护 + D3D12 GPU 路径）、`scripts/i18n/extract.py --check` & `veyra_ui_i18n_tests` 0 失败、`veyra_qml_quick_tests` 全量 **391/0/1**（新增用例另在真实 Windows 100%–200% 五档 DPI 全过）、`ctest -R veyra_live_timing` 1/1 PASS；真实 `veyra_qml_ui.exe` 端到端打开 FFmpeg 生成的 8-bit HEVC `yuv420p` BT.2020 NCL 未声明 MPEG-TS 片源实测 `mode=0/1` 与旧布尔 `true` 均保持 SDR 并提示、`mode=2` 硬件解码直入 HLG HDR 管线（`source=iptv-hlg`, `transfer=HLG`, `hdr=true`）。
+
+## 2026-12-07 实时 HUD 锁定（`HudLock`）补帧前擦除、实心按钮/半透明分割线保护与动态 HUD 回归修复（`claude/vfg-smooth-20261206`，未合 main / 未打包）
+
+针对用户实录 4K HDR10 片段（`e61c4a0ecf9b3743ca405509070e5d6d_raw.mp4`）右下角 HUD（`+ ♥ □`、`交谈 ×`、`拉手 R2`、半透明横线、`● 露西娅 L2`）在开启 HUD 锁定与动态 HUD 后仍明显抖动/双影波浪的问题，结合全屏缩放平移地图（`Veyra-2026-12-05-071532.mp4`）、移动世界 UI（`Veyra-2026-12-07-020256.mp4`）及 GTA 6 字幕四套素材完成全链路重构与交叉防回归验证：① **补帧前擦除管线（`HudLockInpaint.hlsl` + `HudLockMask.hlsl` + `EnhanceGraph.cpp`）**：将 `HudLock::update()` 提前至 FG 采样前并接入与 `HudProtect`/`SubtitleHold` 共享的 `fgInput` 链（`HudProtect → HudLock → SubtitleHold → FG`），生成两级掩码（`1.0` 核心 / `0.5` LDS `24×24` 外圈裙边），对确认 HUD 区域执行 8 方向最近邻预填充，消除 VFG 光流拖出的 10–25 px 幽灵残影与扭曲背景；② **四通道状态与零误锁门控（`HudLockUpdate.hlsl`，`R16G16B16A16_FLOAT`）**：`.x` 为两阶段稳健预热静止度（前 4 帧严格 `0.17`，邻域运动时加速至 `0.30` 约 7 帧锁定），`.y` 改用双帧实时对比度并快速衰减（`0.55`）消除地图平移后的陈旧对比度幽灵，`.z` 新增双侧最小对比度有符号半透明条检测（零侧翼回声 + `±7*scale` 石子遮挡回退与短缺口桥接），`.w` 仅在邻域背景运动时累积运动见证凭证，彻底阻止静止/暂停地图在恢复平移瞬间被误擦除撕裂；③ **按钮/粗笔画内部闭合与半透明回归合成（`HudLockMask.hlsl`、`HudLockCompose.hlsl`、`HudLockWeight.hlsli`）**：四向射线闭合覆盖 `×/R2/L2/●` 实心按钮与 4K 粗汉字笔画，半透明横线锚定至周边已确认静态 HUD，合成阶段保持原地 UAV RMW 无 4K 拷贝并执行 `lerp(A,B,t)+m·(G-lerp(fA,fB,t))` 半透明回归与外圈残差羽化；④ **附带修复既有 `HudLockDynamic.hlsl` 缺陷**：`findRail` 优先返回真实 `thinRail` 而非被内侧 `stepEdge` 截胡，且 `shouldProtectAnchored` 排除已静止边框像元，修复 `exclusion-hud-scope-dynamic` 失败。RTX 5070 原生 VFG 高 2× 四素材联合实测（三开关全开 `--hud-lock --dynamic-hud --subtitle-hold`）：① 右下角 HUD 抖动 `jit(>10)` 由 OFF `3.36%` / 旧版 `1.58%` 降至 **`0.38%–0.41%`**，半透明分割线异常 `sepJit(>14)` 由 `58.81%` / 旧版 `34.92%` 降至 **`7.55%–7.57%`**，1:1 4K 目视双影波浪完全消失；② 4K 缩放平移地图 446 帧生成帧内区差异 `>200 px = 0`（最坏 `138 px`，优于旧版 `160 px`），全图零撕裂；③ 4K 移动世界 UI 146 帧生成帧字幕区 `>200 px = 10` 持平，热力图差异 100% 仅落在真实静止现金与小地图 HUD，`△ 喂德洛丽丝` 与冰箱贴纸 0 撕裂；④ GTA 6 字幕三开关全开与单开防拖影误差差 ≤ `0.3%`；⑤ D3D12 调试层 `veyra_hud_lock_gpu_tests` 0 失败（`spill=0`；4K `update 0.917 ms / compose 0.230 ms`）、`veyra_repair_fg_tests` 7/7 全部 `pass=1, debugErrors=0`、`ctest -R veyra_live_timing` 1/1 PASS。详见 [VFG_SMOOTH_2026-12-06.md](VFG_SMOOTH_2026-12-06.md)。
+
+## 2026-12-07 游戏字幕防拖影拖动 UI / 场景贴纸防撕裂加固（`claude/vfg-smooth-20261206`，未合 main / 未打包）
+
+针对用户 4K HDR10 实录（`Veyra-2026-12-07-020256.mp4`）中 3D 世界交互提示（`△ 喂德洛丽丝`）与冰箱贴纸随镜头拖入字幕保护区时出现撕裂的问题完成消融排查与修复：① 掩码升级四级编码（`1.0/0.75` 已确认/首帧试探核心、`0.5/0.35` 外圈），Stage 0 统计区内外延 `3×scale` 块未确认运动轮廓 `prevMovingLoose` 并仅对已确认核心计 `lostConfirmedSub`，首帧行级检测按分辨率 `scale` 缩放且无字幕冷启动限定下半 `60%` + 低运动轮廓门控；② 消除原准星遗留的 `memory=60`/`fresh=24` 扩散记忆与水平平移自重叠误判——Stage 2 加入相对邻域背景的逐像素静止门控并仅在像素级静止时为已确认/试探核心续命，Stage 3 收紧字幕记忆至 4 帧/`≤1 px` 并新增 `7×5` 局部明暗笔画刚性一致拒判；③ Stage 5 同步支持移动试探掩码回溯撤销，并由 `PushOverlayFill.hlsl` 还原 `input_[prevParity]` 未掩码像素。实测：4K HDR10 实录还原 30 fps 真帧（145 帧生成帧）相对关闭防拖影差异 `>200 px` 帧数由 76 降至 10，进入区/停顿再拖/高速平移/冰箱贴纸/灰衣变暗提示全部清晰无撕裂；GTA 6 5 组字幕切换维持 `0.0%–0.8%` 残影（`f89: 0.0% / 0.8`、`f6: 0.7% / 4.0`、`f62: 0.0% / 1.9`）；D3D12 调试层 `veyra_repair_fg_tests` 4 项（含 HDR10 3× VFG）与 `ctest -R veyra_live_timing` 全过。
+
+## 2026-12-07 游戏字幕防拖影（`SubtitleHold`）弹出/滚动残影优化（`claude/vfg-smooth-20261206`，未合 main / 未打包）
+
+针对用户实机 GTA 6 多行堆叠字幕（1080p30，原生 VFG 高 2×）仍出现底部闪入、50/50 叠字乱码与次帧下拉重影完成排查与优化：① `SubtitleHoldRule.h` 扩展字幕保护区至宽 `70%` × 高 `544/2160`（1080p 下 `1344×272+288+764`），覆盖 4 行堆叠字幕与底部任务提示；② `SubtitleHold.h/.cpp` 与 `PushOverlay.hlsl` 升级每块统计（`moving/crisp/lostPrev/appeared`）与区域切换标记，Stage 3 增加暗描边行级首帧即时接收（不污染持久记忆）、Stage 4 输出两级掩码（`1.0` 核心 / `0.5` 外圈，同步更新 `PushOverlayFill.hlsl`）、新增 Stage 5（`promotePrev`）回溯补罩并刷新前一帧擦除输入，消除 2 帧预热滞后导致的次帧人造弹出重影；③ `PushOverlayCompose.hlsl` 通过 3×3 回归拟合残差区分稳态与过渡态，稳态保留半透明回归并羽化外圈，过渡态改按 `t > 0.5` 端点清晰切换（2× 保持清晰 A 帧、新增行在真帧 B 干脆弹出，3×/4× 单次干脆切换）。RTX 5070 实机 GTA 6 片段逐帧验证：1→2 行、2→3 行上顶、整行消失、空屏首次弹出、3 行密集滚动 5 组过渡残影占比由 `48.1%–98.6%` 降至 `0.0%–0.7%`（MAE `45.9–86.0 → 0.1–2.8`），4 行堆叠与 3× 补帧均清晰无拖影，120 帧管线耗时无回退（`3782 → 3716 ms`）；D3D12 调试层 `veyra_repair_fg_tests` 4 项（含 HDR10/PQ 3× VFG）全过 `debugErrors=0`、`ctest -R veyra_live_timing` 1/1 PASS。详见 [VFG_SMOOTH_2026-12-06.md](VFG_SMOOTH_2026-12-06.md)。
+
+## 2026-12-07 内置字幕时间轴对齐与偏移方向修复（`claude/vfg-smooth-20261206`，未合 main / 未打包）
+
+排查并修复用户反馈的内置字幕时间轴错位问题：① `loadDemuxedSubtitleTracks`（`src/engine/Subtitles.cpp`）对含音/视频主轨的内封容器减去正向 `input->start_time`（覆盖 SRT/ASS/`libass` 事件/PGS 与 `BlockDuration`，独立外挂 `.sup/.idx/.mpl` 及无主媒体轨文件保持不减），补齐 `packet->dts` 回退及零时长/`UINT32_MAX` 防护；② `src/ui/bridge/Subtitles.cpp` 修正 `tickSubtitles` 查询公式为 `s.position - track.offsetMs / 1000.0`（修复“正值=字幕推后”与自动对齐方向反转），`alignSubtitleToAudio` 按首帧音频相对 PTS 对齐包络并基于原始 cue 幂等输出总偏移；③ `WasapiAudioSink.cpp` 与 `NetworkInput.h` 统一 `startTimeUs > 0` 门控消除负 `start_time` 音画字幕相位差。回归全过：`veyra_subtitle_text_tests --timeline` 13/13、`veyra_subtitle_overlay_tests`、`veyra_audio_timeline_tests`（含 `--startup-seek`）、`veyra_record_multipass_pref_tests` 68/0、`ctest -R veyra_live_timing`；`veyra_qml_ui.exe` 实机播放 `+5 s` 容器偏移内封 SRT/ASS MKV 均于 `+0.53 s`/`+4.03 s` 准时显示（修复前滞后 `+5.0 s`）。
+
+## 2026-12-06 补帧丝滑（`fgSmooth`）实施、`CudaSliceGuard` 修复、60→30 智能兼容绑定与 RTX 5070 实测（`claude/vfg-smooth-20261206`，未合 main）
+
+接续 `ee3e183b`（固定 120 Hz 拍频 V6 修正 + `CudaSliceGuard` 初版），完成 opt-in「补帧丝滑（`fgSmooth`，默认关闭）」全链路实现（仅实时采集 2× VFG 生效，预分配 3× 输出槽、50 ms 拉长帧对动态升档 3×、独立 `+16.67 ms` 相位偏置与 `62.5 ms` 防 `#401` 上限、单对回落不污染 `fgBudget`/UI 降档、`DisplayLockedPacing` 零改动兼容 2→3→2、专业/节点模式双页开关与 10 语 4,743 条 0 缺译），并修复 `VfgBackend` 在 `GUARD=0 + PROBE_MS>0` 下未启动 `runWatcher` 的校准缺陷与 16 槽环形数组边界；随后按用户实机反馈将 `fgSmooth` 与 `ContentRate::Capture60To30`（「60→30（智能兼容）」/ 兼容自动去重）双向强绑定（开启自动切到 60→30 智能兼容，切离去重/预设自动关闭 `fgSmooth`，启动自动对齐，引擎与图契约同步门控）。构建与回归全过：`ctest -R veyra_live_timing` 1/1、`veyra_vfg_settings_tests` 711/0、`veyra_effect_chain_tests` 全过、`veyra_ui_i18n_tests` 0 失败、`veyra_record_multipass_pref_tests` 68/0、`veyra_qml_quick_tests` 385/0/2。RTX 5070 虚拟固定刷新网格 GPU 对照（原生 CUDA VFG 高 2× + NR 1440p 及纯 VFG 绑定复测）：无损 4K60 周期性 50 ms 掉帧片上 `fgSmooth=1` 全量升档 `promoted3x=30/fallback2x=0`，虚拟 60 Hz 与 119.995 Hz 真实上屏 1% Low 均由 30.0 拉满至 **60.0 / 59.998 fps**（`dR=4` 12→0、`missed=0`）。随后在主桌面完成全部 15 组实体 PS5 4K60 P010 + 真实物理显示器亮屏对照（`hr=0x0, occ=0`）：真屏 60 Hz 门禁 7/7 **PASS**（0 丢帧、0 多连帧、1% Low `59.998 fps`）；真屏 G-SYNC（`vrrLevel=4, active=true`）新版默认 60 s **3,597/3,597 显示、0 漏显、0 次 >30 ms、max 20.001 ms**，端到端 `Cap→Obs P50/P95 = 45.756/46.628 ms`（较基线 `+0.016/−0.368 ms`），HAGS `PROBE_MS=1.50/1.97/2.30` 扫频 0 次 >30 ms（`1.97/2.30 ms` max 26.2/27.0 ms 相对 `1.50 ms` 19.9 ms 轻度抬升）；真屏固定 120 Hz 新版默认 `dR={'2':3590,'3':6}`（0 `dR=1/4`、`[display-lock] repeat` 12→6 减半、`Cap→Shown P50/P95` 较基线 `+0.157/+0.266 ms`）；真屏固定 60 Hz 新版默认 `dR={'1':2695,'2':2}`、0 丢帧、10 s 1% Low `59.998 fps`、`Cap→Shown P50/P95` 较基线 `+0.867/+0.483 ms`（`phaseP50 +0.018 ms`），全部满足 ≤ 基线 +1.0 ms 门槛且零回退。详见 [VFG_SMOOTH_2026-12-06.md](VFG_SMOOTH_2026-12-06.md) 与 [FINAL.json](../../reports/claude-vfg-smooth-20261206/FINAL.json)。
+
+## 2026-12-06 CUDA 与 D3D12 协同调度实测
+
+RTX 5070、驱动 621.47、HAGS 开启。CUDA 设备确认支持 D3D12 协同调度。独立探针给 CUDA 绑定同适配器的专用 COMPUTE 队列，现有 DIRECT 队列的 D3D12 共享缓冲和两条独立围栏均可往返。普通和协同两组各核对 16,384 个 32 位字，均完全匹配。用实际 VFG 后端和随本机测试应用的 Maxine SDK 在 3840×2160 10 位高 2× 配置各测 180 组。已知运动样本的输出校验及质心相同，GPU 交接和首张输出的中位数由 15.624 增至 16.684 ms。两个测试应用正常结束。 [共享缓冲和围栏](<E:/项目/Veyra/logs/vfg-stability-20261206/cig-interop-candidate.log>) · [原生高档配对实测](<E:/项目/Veyra/logs/vfg-stability-20261206/cig-native-comparison.json>) · [NVIDIA 协同调度接口](https://docs.nvidia.com/deeplearning/tensorrt-rtx/latest/inference-library/compute-graphics.html)
+
+在独立测试目录用同一 EXE 启停协同队列各采集 60 秒。驱动确认 G-SYNC 激活，PCIe 4K60 P010 PQ、兼容 60→30、NR 1440p、原生高 2×、GPU 实时。普通路径观测 3,597 个显示 ID，协同为 3,596 个。各自逐帧配对，漏显身份与重复身份均为 0。显示间隔 P95 为 17.975 和 17.979 ms，最长观察由 26.718 变为 26.902 ms，两组的普通 30 ms 以上间隔均为 0。协同路径的 VFG 批 GPU P95 秒级中位数增加 1.205 ms，原帧采集回调到显示观察 P95 由 47.280 升至 49.171 ms。两组均正常退出，采集邮箱在记录窗口内无新增丢帧。协同构建留作实验，当前分支使用普通 CUDA。 [4K HDR 实卡对照](<E:/项目/Veyra/logs/vfg-stability-20261206/cig-real-capture-vrr-comparison.json>)
+
+
+## 2026-12-06 固定刷新长间隔判定与显示采集预检
+
+本轮 60 fps 以约 16.67 ms 的实显间隔为目标。普通画面一次可证实的约 33 ms 间隔即属于漏掉一个应有显示时点，59.94 和 60 Hz 差频也照计。只有独立核对的真实切镜位置、同一帧的成功 VFG 切镜保护和足以证明中间省去一张生成帧的显示序列同时成立，才豁免该次间隔。素材带两次已知切镜的回放中，显示 ID 记录分别抓到两次保护省帧，以及三次普通 34.47–35.04 ms 间隔。后三次原帧与前一张补帧的 API 调用间隔为 16.67–16.72 ms。 [受控切镜与普通长间隔逐帧记录](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-1/ordinary-30ms-audit.json>)
+
+用本机 NVIDIA FrameView 公开头文件和链接库构建按目标 PID 筛选的独立读取器。初始化、创建会话和启用 eFrame 均返回成功，启动返回 0x14（FV_SDK_SESSION_IN_PROGRESS）。随后仅销毁本工具创建的会话，既有 PresentMon 服务进程保持原样。独立 PresentMon 实时 ETW 仍需要本机权限。 [公开 SDK 预检](<E:/项目/Veyra/logs/vfg-stability-20261206/frameview-vrr-active-preflight/frameview-reader.txt>) · [已留存的 ETW 权限错误](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/baseline-vrr-physical/presentmon.txt>)
+
+用最终正常构建私有运行目录实卡预检。RTX 5070、4K P010 PQ、兼容 60→30、NR 1440p、原生 VFG 高 2×、GPU 实时。NVIDIA 激活 G-SYNC 后记录 35 秒。实际显示 ID 共 2,098 个，原帧和生成帧各 1,049，均能配对，零漏显身份和零重复身份。观察间隔 P95 17.945 ms、P99 18.663 ms、最大 22.404 ms，原帧采集回调到显示观察 P95 47.316 ms。正常退出。 [预检逐帧分析](<E:/项目/Veyra/logs/vfg-stability-20261206/frameview-vrr-active-preflight/display-analysis.json>)
+固定刷新验收脚本 `ps5-scanout-stress.py analyze` 在物理 60/120 Hz 输出 60 fps 时默认执行上述严格规则。证据不完整或切镜没有独立素材位置时该项为未定。通过该项仍需满足原有的实显节奏、漏显、重复身份与连续性检查。8 个测试通过。回放两组原生高 2× 固定 60 Hz 实卡日志，各有 5 次普通 33.335 ms。旧规则没有报提前失败，新规则逐次判失败。回放固定 120 Hz 对照，2.2.1 已提交的原帧 ID 3528 未显示，形成一次普通 33.335 ms。候选 600 秒长间隔项通过，仍因一簇约 25 ms 显示间隔未通过原有节奏门禁。 [测试](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/fixed60-strict-gate/unit-tests.txt>) · [四组实卡回放及命令](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/fixed60-strict-gate/physical-replay-comparison.json>)
+
+关闭 G-SYNC 后在实际 60 Hz 将已知两次切镜的 720p30 素材用原生 VFG 高 2× 回放 17 秒。显卡驱动和 DXGI 都确认固定刷新。实显共三次约 33.33 ms。提供独立切点 PTS 前，两次列为待核实。提供后两次都配到实际切镜、完成重置和原帧直接接原帧，按规则豁免。剩余一次位于第 13.453 秒，同一帧对的生成帧接原帧，两次 Present 只相隔 16.879 ms，原帧此前已完成。固定 60 Hz 严格项仍失败。恢复实际 144 Hz、G-SYNC 全屏及窗口模式和原指示器状态。 [原生切镜实显验证](<E:/项目/Veyra/logs/vfg-stability-20261206/strict60-verified-physical-known-cuts/gate-with-cut-verification.json>) · [省去切点输入的同一记录](<E:/项目/Veyra/logs/vfg-stability-20261206/strict60-verified-physical-known-cuts/gate-without-cut-verification.json>)
+独立测试 Windows Composition Swapchain 的定时送显。RTX 5070 上的 BGRA 和 HDR R10 显示缓冲均能注册。显式设置整幅显示区域并提交首张纹理后，HDR R10 定时与即时两组，以及 BGRA 定时组，分别实际独立翻转 720 张图，窗口均置前。三轮各 24 次 NVIDIA 驱动样本均显示实际 G-SYNC 未激活，实显间隔落在 144 Hz 的两刷约 13.889 ms 和三刷约 20.834 ms。HDR 同条件把 API 调用提前约 3.75 ms 时，调用以名义时间为目标或即时提交均出现这种规律。试验未证明新路径能在现有 G-SYNC 下把图形队列提交拆开同时保留 16.67 ms 的实际节拍，产品继续用已验证的 DXGI 路径。报告按完整显示时序分布判断，本轮不使用未单独校准的绝对名义时点差。 [HDR 定时](<E:/项目/Veyra/logs/vfg-stability-20261206/timed-composition-target-vrr-visible-hdr.log>) · [HDR 即时](<E:/项目/Veyra/logs/vfg-stability-20261206/timed-composition-immediate-vrr-visible-hdr.log>) · [BGRA](<E:/项目/Veyra/logs/vfg-stability-20261206/timed-composition-target-vrr-visible-bgra.log>) · [微软定时呈现接口](https://learn.microsoft.com/en-us/windows/win32/api/presentation/nf-presentation-ipresentationmanager-settargettime)
+在候选正常构建上复测 600 秒实卡 G-SYNC，使用 RTX 5070、PCIe 4K60 P010 PQ、兼容 60→30、NR 1440p、原生 VFG 高 2× 和 GPU 实时。全程 NVIDIA 确认激活。DXGI 记录 35,963 个连续显示 ID，17,981 张原帧、17,982 张生成帧，全部配对，无重复显示身份。显示观察间隔 P50/P95/P99 为 16.697/18.082/19.003 ms，原帧采集回调到显示观察 P95 为 46.932 ms。采集累计丢帧在第约 442 秒增加 1，前后显示 ID 仍连续。 [10 分钟实卡结果](<E:/项目/Veyra/logs/vfg-stability-20261206/strict-final-candidate-vrr-600/display-analysis.json>)
+
+第 272.090 秒出现一次普通长间隔。显示 ID 首次观察相差 30.713 ms，结合相邻成功轮询，可约束实际长间隔至 29.759–32.181 ms。两次 Present 间隔 17.120 ms。后一张原帧的 GPU 预合成在调用前 14.624 ms 已完成，紧随的 VFG 批在调用前 2.001 ms 开始、调用后 13.966 ms 结束。两秒内切镜和重置计数均为 0。现象与历史 ETW 捕获到的普通提交后等待一致。新一轮没有新的 DxgKrnl 队列包证据。这次仍按普通长间隔保留在失败项。 [该次时间线](<E:/项目/Veyra/logs/vfg-stability-20261206/strict-final-candidate-vrr-600/ordinary-272s-gpu-timeline.json>)
+
+该 600 秒有 9,097 对相邻已显示 ID 使用同一刷新编号。取 23:30:16.636 至 23:30:24.660 UTC 的八个秒级窗口，旧固定刷新公式复现了 37–48 FPS 和 12–23 个掉帧的误报。逐帧数据有 481 个连续已显示 ID，均有提交与显示记录，最长观察间隔 19.561 ms。最明显一秒实际观测 60 个显示 ID，旧算法报 37。G-SYNC 的上屏帧率改为按观察到的新显示 ID 统计。轮询跳号断开该段间隔，未观察的漏显和重复数显示为未测量。固定刷新继续各按其证据统计，实显验收仍使用逐帧数据。 [原始观察与旧计数](<E:/项目/Veyra/logs/vfg-stability-20261206/vrr-counted-observation-baseline.json>)
+上屏统计改动完成后，Release 构建、实时计时测试、诊断解析回归与 8 个固定刷新门禁测试通过。在最终构建上保持同一 RTX 5070、HDR 采集和 G-SYNC 设置，独立录 60 秒。已显示 3,597 个连续 ID，821 对相邻 ID 共用刷新编号。所有 59 条秒级显示日志都报 59 或 60 fps，漏显和重复字段均为未测量。60 行有可变刷新显示数据的遥测 CSV 都保留空的固定刷新计数字段。对应实录诊断报告的丢帧和重复为 null，整体诊断结论未定。该 60 秒真实观察最长 27.148 ms，零重复身份，原帧回调到显示观察 P95 46.951 ms。本次统计修正的短验收与此前 600 秒呈现验收分别记录。 [构建与实时计时测试](<E:/项目/Veyra/logs/vfg-stability-20261206/build-vrr-telemetry-final.log>) · [诊断解析测试](<E:/项目/Veyra/logs/vfg-stability-20261206/vrr-counters-frame-analysis-tests.log>) · [逐帧与计数对照](<E:/项目/Veyra/logs/vfg-stability-20261206/vrr-counted-observation-comparison.json>) · [实际导出诊断](<E:/项目/Veyra/reports/vfg-stability-20261206/vrr-observed-counter-final/report.json>)
+## 2026-12-06 同源 4K HDR G-SYNC 对照
+
+旧 4K 回放在上一对 VFG GPU 工作之后同步读取两张 10 位软解帧、判重，并把保留帧在图线程转成 P010 上传。较轻素材的 698 个正常源帧对，媒体 PTS 间隔为 33.333 ms，实际读到的间隔中位 38.681 ms。GPU 图耗时中位约 24.395 ms，图间还有约 14.408 ms。当中两次读取及判重约用 6.77 ms，读完到下一轮 Color 约 7.42 ms。上一轮实卡同效链读完到 Color 约 0.49 ms。以这份软解来比较上屏会把回放入口增加的时序波动混入。 [软解逐帧证据](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-three-halves-fixed-replay-light/generic/steady-player-trace.csv>)
+
+将同一素材无损转换成 4K60 HEVC Main10。规范化到 `yuv420p10le` 后，2,520 帧的软件解码像素校验逐帧相同。用 D3D11VA 解码头 120 帧再核对，含一个 50 ms 脉冲的 120 帧均相同。用码流复制扩展为 126 秒，7,560 张帧的 PTS 逐项为 `n/60`，每个片段的包尺寸序列一致。诊断构建仅在回放模拟采集时接入这些已核实的画面编号，并检查每次读取的帧序号和 PTS。图、半速取帧决策、NR、原生 VFG 与呈现仍由对应版本运行。旧观察树的试验改动和两树的临时编号接线均已撤回，留存试验 EXE 与可逆补丁。 [码流与帧校验](<E:/项目/Veyra/logs/vfg-stability-20261206/same-source-4k-lossless-encode.json>) · [D3D11VA 像素校验](<E:/项目/Veyra/logs/vfg-stability-20261206/same-source-4k-d3d11-pixel-check.json>) · [126 秒编号清单](<E:/项目/Veyra/logs/vfg-stability-20261206/same-source-4k-126s-ledger.json>)
+
+2.2.1 观察版和当前分支各录满 60 秒。两轮测量前后均从 NVIDIA 读回 G-SYNC 已激活，轮次采用同一源文件、D3D11VA 4K P010、NR 1440p、原生 VFG 高 2× 和实时 GPU 优先级。媒体速度为 0.9982× 和 0.9983×。共有的 1,798 张保留原画面逐帧选中同样的源序号。两轮零次重复显示同一个已知原画面，零张已显示的生成帧由两个内容相同的原画面生成。旧版实显观察的 P99 为 27.975 ms、最大 42.570 ms，候选为 21.198 ms、最大 33.974 ms。模拟入口时钟至原帧显示观察 P95 分别为 47.089 和 47.335 ms。 [真实显示 ID 与相同源序号对照](<E:/项目/Veyra/logs/vfg-stability-20261206/same-source-4k-ledger-active-vrr-comparison.json>)
+
+在控制素材的每 30 个可完整对齐的 50 ms 源帧对里，两版各有 29 个包含经轮询下界确认的普通 ≥30 ms 实显间隔。2.2.1 另外在同一个长源帧对内出现一次提交后长停顿。该对的生成帧到原帧调用间隔为 18.602 ms，实际显示相隔 42.570 ms，候选播放同一对时该段为 20.913 ms。候选的全部确认 ≥30 ms 间隔都落在已验证的 50 ms 源帧对内。晚到的原帧可用时，距下一张理想 60 fps 位置只剩 9.200–13.328 ms，生成帧观察到 GPU 就绪已晚 10.520–14.674 ms。此前同机原生高档的最短生成测量仍超过这个可用窗口。按当前严格规则，两版都没有通过这段动态输入的长间隔验收。 [对应源帧和显示边界](<E:/项目/Veyra/logs/vfg-stability-20261206/same-source-4k-ledger-active-vrr-comparison.json>)
+
+## 2026-12-06 固定 120 Hz 实卡 2.2.1 对照
+
+NVIDIA App 关闭 G-SYNC，MSI 显示器切到 2560×1440 固定 120 Hz。RTX 5070 使用同一 PCIe 4K60 P010 PQ 采集配置，NR 1440p、兼容 60→30、原生 VFG 高 2× 和 GPU 实时。2.2.1 从已核实标签的源码构建观察版，录满 360 秒。现有分支的 `nr-prep-final` 录满 600 秒。两轮是同一档位的不同实卡时段，均确认实际固定 120 Hz。 [配置与回执](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-card-fixed120-comparison.json>)
+
+用 DXGI 显示 QPC 复核，2.2.1 的 21,576 个相邻显示间隔中，18,668 个落在两刷、1,448 个在三刷。现有分支的 35,962 个间隔中，35,830 个落在两刷、100 个在三刷。两轮都各有一个约 33.34 ms 的四刷间隔。原帧采集回调到显示 P95 分别为 53.591 和 53.116 ms，两轮都没有重复显示身份。2.2.1 的统计刷新计数在 1,323 个间隔和实际 QPC 四舍五入的刷新档位不一致，现有分支有 8 个。报告用 QPC 的实际间隔判断长短。 [计数与真实显示时钟对照](<E:/项目/Veyra/logs/vfg-stability-20261206/fixed120-counter-clock-crosscheck.jsonl>)
+
+现有分支长间隔发生在录制第 144.685 秒。DXGI ID 9465 是原帧 9595，上一张是该批的生成帧，间隔 33.336 ms。两次 API 调用相隔 16.657 ms。原帧预合成提前 15.892 ms 完成，已在预期刷新前 3.823 ms 调用 Present，实际却晚两刷。下一批 VFG 的 GPU 区间始于本次 Present 前 1.933 ms，结束于调用后 13.971 ms。该区间包括 D3D12 与 CUDA 交接，具体驱动队列需新的 ETW 记录确认。前后两秒均无切镜或图重置，本次计为普通长间隔。按原物理目标，以现有安全窗口预留 3 ms 的试验设置可把这次调用提前约 3.26 ms，仍在同一个刷新槽内。 [原帧和后续 VFG 的实测时间轴](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-card-fixed120-candidate/after-present-33ms.json>)
+
+2.2.1 的 33.335 ms 间隔在第 44.804 秒。其间原帧 ID 3528 已提交，提交前已就绪 33.738 ms。相邻三次 Present 分别间隔 16.953 和 16.251 ms，后续 ID 的成功轮询最大间隔仅 1.350 ms，未观察到 3528 上屏。对只比较上屏两端会得到 33.205 ms 的提交差，需核对中间已提交的 ID 才能定位。 [三轮逐 ID 实显对照](<E:/项目/Veyra/logs/vfg-stability-20261206/fixed120-display-qpc-comparison.json>)
+
+在同一分支仅对实体采集、固定约 120 Hz、NVIDIA 原生 VFG 高 2× 和 HDR NR 的组合复用已有 3 ms 交叠余量。余量仍受上一个物理刷新后的保护窗口约束。试验版 600 秒实卡显示 35,963 个不同帧身份，原帧 17,982，生成帧 17,981，零确认漏显和零普通 30 ms 以上间隔。实际 QPC 仍有 96 个约 25 ms 间隔，最长 25.088 ms。原帧回调至上屏 P95 为 53.109 ms，修改前为 53.116 ms。采集掉帧累计在试验稳态未增加。原帧 Present 晚于下一批原生 VFG 图起点的比例从 13,311/17,967 降到 7,179/17,974，时间差的中位从晚 0.835 ms 变为早 0.983 ms。 [显示和采集数据](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-card-fixed120-comparison.json>) · [Present 与 VFG 的相对时序](<E:/项目/Veyra/logs/vfg-stability-20261206/fixed120-native-phase-comparison.json>)
+
+保留这个固定 120 Hz 范围内的修复。按实测相位新增目标刷新回归，最终构建和 `veyra_live_timing` 通过。试验与对照均为独立实卡时段，固定 60 Hz 的差频空档及实玩动态负载仍未达成完整验收。测试后 NVIDIA App 与 Windows 均确认显示器恢复 144 Hz，G-SYNC 恢复全屏及窗口模式，指示器关闭。 [最终构建](<E:/项目/Veyra/logs/vfg-stability-20261206/build-native-fixed120-reserve-final.log>) · [独立增量存档](<E:/项目/Veyra/archives/vfg-stability-20261206/native-vfg-fixed120-release.patch>)
+
+## 2026-12-06 固定刷新补位预算与采集入口实测
+
+使用产品原生 CUDA VFG、RTX 5070、3840×2160 R10 和相同的四张移动输入图，交替量普通高 2×、孤立 2→3 及 3→2。实测出 GPU 的两张 3× 帧像素不同，预留 2× 与预留 3× 时的普通 2× 输出像素校验相同。普通高 2× 首张生成的 GPU 中位为 15.652 ms。预留 3× 后，在同一组资源中普通 2× 首张为 15.715 ms，孤立 2→3 的第一张为 15.673 ms，第二张另用 15.676 ms。这些时间包括原生补帧 GPU 交接与输出拷贝。 [原生 GPU 实测](<E:/项目/Veyra/logs/vfg-stability-20261206/native-high-fixed-fill-benchmark.json>) · [测试入口](<E:/项目/Veyra/tmp/vfg-stability-20261206/native-high-fixed-fill/native_high_pairs.cpp>)
+
+十个实际固定 60 Hz 空档的第一张新补帧需要提前 0.145 至 0.968 ms 才能在保留 A、B、C 原刷位置的同时补位。代入同资源中位的第一张仅提前 0.042 ms，按包含原生 GPU 拷贝的乐观模型也有 0/10 赶上。用 3× 较快的第 10 百分位与 2× 较慢的第 90 百分位也只有 2/10 赶上。实际整图提交比 A 的显示早 7.06 至 8.61 ms，等读到 A 的显示确认再决定这次额外补帧会错过派发。自动补位试验未接入产品。 [逐帧物理截止预算](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/ntsc-fixed-cadence/sparse-3x-verifier/physical-deadlines.json>)
+
+以进程私有高精度计时器复测，孤立 2→3 的调度晚醒 P90 为 0.466 ms。同一资源下普通 2× 的第一张为 15.64538 ms，孤立 2→3 的第一张为 15.64554 ms，第二张另用 15.64912 ms。对照的像素哈希一致。本轮把较快的 3× 首张和较慢的 2× 首张代回十个物理位置，仍有 0/10 能补全。 [高精度复测](<E:/项目/Veyra/logs/vfg-stability-20261206/native-high-fixed-fill-benchmark-hires.json>)
+
+十个空档中，采集回调到 `read` 为 1.195 至 2.314 ms，`read` 到图入口为 0.012 至 0.019 ms。`FgBatch` 在 GPU 结束到 CPU 观察就绪之间仅 0.028 至 0.074 ms。用产品 `CaptureUploadFrame` 写入同一 RTX 5070 的映射上传缓冲，两种写入方式的 24,883,200 字节经 GPU 读回均匹配。当前拷贝与 AVX2 流式写入单独跑的中位约 1.48 和 1.49 ms。接上稀疏变化判重，整个写入前段约 2.13 和 2.15 ms。保留现有拷贝。采集邮箱折叠副本时已经用第二次回调的序号输出第一张的 PTS，实物固定 60 Hz 对照期间也未发生这种折叠。 [拷贝 A/B](<E:/项目/Veyra/logs/vfg-stability-20261206/capture-upload-copy-ab.log>) · [采集邮箱实现](<E:/项目/Veyra/worktrees/codex-vfg-test-no-radio-20261206/src/source/CaptureCardSource.cpp:1173>)
+
+## 2026-12-06 NR 3:2 准备阶段验收
+
+实卡原生 VFG 高 2× 的 4K HDR 路径中，4K→1440p 的 NR 线性缩小与代理编码约耗时 1.066 ms。测试只缩小精确 3:2 着色器的组共享内存，从 31.5 KiB 降到 7.5 KiB。输入采样、累加顺序、色阶、量化与抖动规则相同。RTX 5070 在开启 D3D12 调试层时通过 SDR、HDR 共 10 例，FP16 线性纹理与 RGBA8 代理纹理逐字节零差。三个 GPU 时间戳批次各取 84 组，4K HDR 的 P50 从约 1.065 ms 降到 0.372 ms，SDR 从约 1.056 ms 降到 0.369 ms。 [逐字节检查](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-three-halves-pixels.log>) · [交替 GPU 时间戳](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-three-halves-timing-3.log>)
+
+候选构建仅在实际 NR 两轴比例精确为 3:2 时选用专用着色器，没有该着色器就走通用核。构建与 `veyra_live_timing` 通过，构建产出的专用 DXIL 与通过微基准的字节一致。既有分离核对融合核测试中的两个 SDR 档位仍有像素差，使用开工前完全相同的三份 DXIL 重跑得到同样结果。独立的通用融合核对专用融合核测试均通过。 [构建日志](<E:/项目/Veyra/logs/vfg-stability-20261206/build-nr-prep-product-trial.log>) · [既有 SDR 测试的基线复现](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-baseline-fused-regression.log>)
+
+两份 4K HDR 软件回放素材在模拟采集、NR 和原生 VFG 同时运行时都无法维持 60 Hz 传输。第一份两组合计显示了 NR 准备 P50 约 1.029→0.343 ms、整组就绪 32.701→32.042 ms，媒体速度实际为 0.843× 和 0.861×。第二份独立解码为标定速度的 6.16 倍，串入实际回放管线仍只有 0.861×，触发源速率校验提前结束。节奏验收改用实卡。 [首轮回放](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-three-halves-fixed-replay/generic/stdout.txt>) · [简化素材独立解码](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-4k-hdr-simple-fixture-decode.log>) · [第二份回放](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-three-halves-fixed-replay-light/generic/stdout.txt>)
+
+PCIe 4K60 P010 HDR 实卡分别在物理固定 60 Hz 下跑满 90 秒，两组为同一 EXE 和运行件，只有专用组携带新 DXIL。原生 VFG 高 2×、NR 1440p、兼容 60→30 与 GPU 实时设置一致。NR 准备 P50 从 1.066 降至 0.363 ms。常规 30–36 ms 源帧对的回调至生成帧就绪 P95 从 27.018 降至 26.429 ms。普通长间隔两组各 5 次，提交后无确认漏显。原帧回调至显示的 P95 从 60.913 变为 61.450 ms。这段稳定源的两组都没有 45–55 ms 原帧对。 [固定 60 Hz 实卡逐阶段对照](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-card-fixed60-comparison.json>)
+
+两轮实物刷新均为 59.99772 Hz。兼容取帧后由真实源 PTS 算得的 2× 产出速率分别为 59.9377、59.9388 fps。每轮首末显示之间有 5,400 个物理刷新，显示了 5,395 个不同的显示 ID。按实际采集回调时钟推算，约每 16.72–16.84 秒会少一个新画面，实测连续空档相隔 16.35–17.25 秒，全部按普通停顿计。十次空档处已有的生成帧距离前一个空刷只有 0.55–1.43 ms 就绪，均未达到本轮按 1.85 ms 估计的提前翻转门槛。 [源帧和屏幕频率核对](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-fixed60-physical-rate-proof.json>) · [空刷时限预算](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-fixed60-native-fill-budget.json>)
+
+两轮各 5,395 个原始采集回调序号连续，PTS 和到达时钟拟合均约 59.938 Hz，兼容取帧每次跨两个采集时隙。按实测显示锁裕量、预合成和完整 VFG GPU 时间估算，十个空档若总共需要两张生成帧填充，保持前后原帧原先的物理刷新位置时，第一张生成帧的关键路径还差 0.145–0.968 ms。当前原生 2× 资源只允许每对请求一张生成帧。实际 3× 两次生成的耗时仍待验证，不能把全局倍率切换直接用于固定刷新补位。 [原始时钟](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/ntsc-fixed-cadence/cadence-source.json>) · [固定刷新的两张补帧预算](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/ntsc-fixed-cadence/actual-slot-variants.json>)
+
+恢复显示器 144 Hz 和原 G-SYNC 全屏及窗口配置，同样两份构建各测 90 秒。两轮均由 NVIDIA 驱动确认实际激活。通用组与专用组各有 5,394 和 5,395 个已对齐显示 ID，原帧分别为 2,697 和 2,698 张，生成帧各 2,697 张，均零重复身份、零确认漏显、零普通 30 ms 以上间隔。NR 准备 P50 为 1.066→0.363 ms，整组就绪 P95 为 25.371→24.740 ms，原帧采集回调至显示观察 P95 为 47.628→47.080 ms。实际帧间隔 P99 为 18.599→18.858 ms。 [通用核](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-card-vrr-generic/display-analysis.json>) · [专用核](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-card-vrr-optimized/display-analysis.json>)
+
+专用组继续真 G-SYNC 实卡连续 600 秒，整轮驱动状态持续激活。DXGI 对齐全部 35,963 个显示 ID，原帧 17,981、生成帧 17,982，零确认漏显、零重复帧身份、零普通 30 ms 以上显示间隔。P50/P95/P99 为 16.697/17.973/18.782 ms，最长观察间隔 27.672 ms。采集状态的 598 次稳态采样中掉帧累计值没有增加。原帧回调至显示观察 P95 为 47.084 ms。进程正常退出，667,705 条私有逐帧记录无丢失。本段源画面处在约 29.97 fps 的稳定采集时段。之前实玩里约 50 ms 才到新原帧的长间隔仍未通过。显示器的 DXGI 2560×1440 SDR/HDR 模式均未列出 59.94 Hz 固定刷新。 [600 秒实卡显示](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-card-vrr-optimized-600/display-analysis.json>) · [采集计数](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-card-vrr-optimized-600/stable-capture-counters.json>) · [固定刷新模式](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-dxgi-refresh-rationals.json>)
+
+保留经验证的精确 3:2 着色器到当前测试分支。收尾将初始化限制到实际具有该尺寸的 NR 层，并把十组逐字节核对纳入现有 GPU 测试的 `--exact-three-to-two`。最终 Release 构建、十组 GPU 像素等价和 `veyra_live_timing` 通过。正常入口的原有两项 SDR 分离核对照仍复现基线差异。保存与实测同一 DXIL 的最终私有构建与独立增量存档。 [最终 GPU 回归](<E:/项目/Veyra/logs/vfg-stability-20261206/nr-prep-exact-three-to-two-final.log>) · [私有运行目录](<E:/项目/Veyra/tests/vfg-stability-20261206/nr-prep-final/app>) · [独立增量存档](<E:/项目/Veyra/archives/vfg-stability-20261206/nr-input-3to2-shader.patch>)
+
+## 2026-12-06 同素材固定刷新对照与切镜豁免
+
+60 fps 以约 16.67 ms 的实际显示间隔为目标。普通播放出现约 33 ms，记为漏掉一个应有的显示时隙。仅在独立确认输入画面切换、对应的 VFG 重置事件和没有跨镜生成帧时豁免。用已知素材的两次切镜检查新规则。直接解码的两处相邻画面平均灰度差均大于 112，普通相邻帧小于 3。两次 34–35 ms 间隔可归入切镜保护，同一记录的另外 3 次普通长间隔仍判失败。去掉源画面证据后，两个仅有软件自报的切镜均转为待核实。RTX 5070 实卡 G-SYNC 候选的 71 次长间隔均无切镜豁免。 [源画面与显示证据](<E:/项目/Veyra/tmp/vfg-stability-20261206/strict-cut-acceptance-proof.json>)
+
+使用同一段无切镜 720p SDR 无损素材模拟 60 Hz 传输，插入已知的 `3+1` 重复节奏。两版观察程序各跑 90 秒，原生 VFG 高 2×、兼容 60→30、GPU 实时且 NR 关闭。显示器关 G-SYNC，临时设为物理固定 60 Hz，两轮均观察到实际固定刷新。先显式强制垂直同步隔离取帧差别。共同的 4,980 个传输时隙中两版选择完全一致，2,490 张不同原画面全部实际上屏，各有 117 张在第二次回调才选中同一画面的副本。两版均无重复显示的原画面内容，也未见从两张内容相同的原画面生成的已显示补帧。普通长间隔旧版 51 次、候选 41 次，最长分别为 33.334 和 33.335 ms。39 个约 50 ms 的同素材帧对中，至少一段显示间隔占两个刷新的帧对分别为 38 和 33 个。两版均未通过普通播放节奏验收。 [输入与实际显示帧逐项对照](<E:/项目/Veyra/logs/vfg-stability-20261206/matched-phase-pulse-physical-fixed60/matched-pictures.json>) · [运行命令](<E:/项目/Veyra/tmp/vfg-stability-20261206/run-cadence-matched-fixed.py>) · [2.2.1 观察程序构建](<E:/项目/Veyra/logs/vfg-stability-20261206/build-221-replay.log>)
+
+用日常的「显示同步：自动」重跑相同素材，每版 90 秒。普通长间隔旧版至少 74 次、候选 41 次，候选最长仍为 33.335 ms。旧版确认提交后漏显至少 26 张原帧、20 张生成帧，候选未确认提交后漏显。候选有 37 张生成帧已观察到 GPU 就绪，但在提交前由固定刷新锁丢弃，其中 20 张来自相隔一个采集周期的帧对，17 张来自相隔两个采集周期的帧对。37 次的两张原帧均占相邻物理刷新，中间均无可用空位。GPU 时钟独立核对 17 个常规源间隔样本，将已显示帧整体前移时第一张受阻的生成帧仍晚于对应物理刷新至少 6.653 ms。两个短源间隔样本在事后可形成前移序列，首次提前送显时未来帧尚未到达。使用相同在线证据的近邻样本会把卡顿移到下一帧。测试结束恢复 144 Hz，NVIDIA App 核实 G-SYNC 全屏及窗口模式恢复。 [自动同步显示帧](<E:/项目/Veyra/logs/vfg-stability-20261206/matched-phase-pulse-physical-auto60/matched-pictures.json>) · [37 个物理刷新位置](<E:/项目/Veyra/logs/vfg-stability-20261206/matched-phase-pulse-physical-auto60/generated-discard-physical-slots.json>) · [常规两槽的 GPU 时序](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed-spacing-review/matched-auto60-two-slot-generated-drop-evidence.json>) · [短帧对的在线信息验证](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed-spacing-review/matched-auto60-short-sequence-information-window.json>)
+
+实卡候选的 417 个约 50 ms 保留帧对中，219 个到期样本的有效 P010 数据与上一张保留原画面逐字相同。71 次长间隔中 26 次有这个直接证据。剩余差分的现有摘要无法区分低对比变化和采集噪声。用 7,192 个相同实卡回调重放旧版与当前选择器，均保留 3,555 张、到期判重跳过 82 次，逐条结果相同。本轮保留已有的首副本保护与判重条件。71 次事件中上一批 VFG 在新回调前已完成，图槽等待均为零。新回调到生成帧观察就绪中位 25.539 ms，从就绪到调用 Present 的中位为 0.274 ms。 [P010 与取帧对照](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/foreground-source-proof/field-proof.json>) · [生成帧就绪轨迹](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed-spacing-review/foreground-vrr-native-vfg-first-output.json>)
+
+## 2026-12-06 十分钟 2.2.1 对照与固定 60 Hz 剩余停顿
+
+校正显示模式标签。三个分别命名为 `observer221-long-vrr-motion`、`observer221-long-vrr-realtime`、`confirmed-scanout-vrr` 的窗口均开启全局 G-SYNC，NVIDIA 报告 `displayInVrrMode=true`、`requested=false`、`active=false`。相邻显示 ID 主要落在 144 Hz 的两刷和三刷。软件的 `vrrActive=true` 汇总监视器模式和驱动激活状态，单独使用会误把这些窗口计作实效 VRR。对照的 `candidate-vrr-id-polls-normal` 在入场取得驱动激活确认，15.5–17.8 ms 的间隔有 25,250/35,379，而上述实时优先级旧版/新候选分别为 0/35,759 和 1/35,896。以下三组十分钟数据按「G-SYNC 全局开，运行时未激活」使用。 [驱动、PresentMon 与显示 ID 对照](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed-spacing-review/driver-vrr-activation-evidence.json>)
+
+两次实机排查均先看到窗口恢复前台，约 57–73 ms 后相邻显示 ID 切入 16–17 ms 节奏，分别比退出全屏早约 2.8 秒和 19.9 秒。退出再进全屏触发已有的后台驱动重查，随后才写下 `requested=true active=true`。25 秒原版取帧短档在激活后观察到 762 个相邻显示 ID 间隔，625 个落在 15.5–17.8 ms。探针前两次启停高频 DXGI 记录都维持驱动未激活。十分钟脚本改用正常的首帧自动全屏路径，移除会在启动约 1.5 秒时切全屏的测试参数，并核对实际 NVIDIA 激活和整窗显示节奏。当前代码在 VRR 播放窗口恢复前台后约 250 ms 后台补查一次显示状态。驱动只确认屏幕模式时，界面显示等待确认，驱动报告激活后显示生效。 [前台切换核对](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed-spacing-review/vrr-foreground-transition-per-id.json>) · [短档驱动与显示 ID](<E:/项目/Veyra/logs/vfg-stability-20261206/driver-vrr-active-probe-focus/driver-activation-display-proof.json>)
+
+2.2.1 实际激活 G-SYNC 后以「实时」GPU 优先级独立录满 600 秒。35,864 个显示 ID 全与应用帧匹配，原帧和生成帧均为 17,932 张，零观测跳号和重复帧身份。整段 86.12% 的相邻间隔落在 15.5–17.8 ms，只有 0.884% 靠近固定 144 Hz 的两刷或三刷。普通 ≥30 ms 的观测为 35 次，且 31 次有至少 30 ms 的轮询下界。均对应兼容取帧后较长的原帧对。采集回调到显示观察 P95 为 52.257 ms，NR/VFG GPU P95 为 5.155/16.407 ms。 [实际 G-SYNC 逐帧](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-active-vrr-realtime/display-analysis.json>) · [全窗节奏](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-active-vrr-realtime/vrr-window-shape.json>)
+
+带前台复查的候选 Release 构建、`veyra_live_timing` 与 401 项合同检查通过。候选走正常自动全屏入口。焦点切换后记录到 `foreground-vrr-confirm` 的后台查询，驱动状态由等待确认更新为已激活。候选真 G-SYNC、GPU「实时」、同采集及 VFG 设置完成 600 秒。35,546 个显示 ID 全配对，原帧和生成帧各 17,773 张。两版均零观测跳号、重复帧身份和提交前丢弃。候选普通 ≥30 ms 观察到 71 次，54 次有至少 30 ms 的轮询下界，无超过 50 ms。显示间隔 P95/P99 为 18.734/25.668 ms，旧版为 18.024/19.308 ms。回调到显示 P95 为 54.741 ms，旧版为 52.257 ms。候选 NR/VFG GPU P95 为 5.555/16.145 ms，旧版为 5.155/16.407 ms。 [构建和回归](<E:/项目/Veyra/logs/vfg-stability-20261206/build-vrr-driver-status.log>) · [候选实际 G-SYNC](<E:/项目/Veyra/logs/vfg-stability-20261206/foreground-vrr-active-600/display-analysis.json>) · [显示间隔形态](<E:/项目/Veyra/logs/vfg-stability-20261206/foreground-vrr-active-600/vrr-window-shape.json>)
+
+真 G-SYNC 两段原始采集相邻回调均无 45–55 ms 时间差，兼容取帧后约 50 ms 的帧对为旧版 99、候选 417 对。35 和 71 次普通长间隔全部发生在这类帧对的原帧到补帧之间。独立按同类帧对统计，长间隔占比为旧版 35/99、候选 71/417，原帧间距约 33 ms 的组内，两版均无 ≥30 ms。两轮独立输入的长帧对频率相差约 4.2 倍，保留分层统计供同比。 [源回调和取帧统计](<E:/项目/Veyra/logs/vfg-stability-20261206/foreground-vrr-active-600/source-interval-comparison.json>) · [同类帧对分析](<E:/项目/Veyra/logs/vfg-stability-20261206/foreground-vrr-active-600/vrr-source-pair-spacing.json>)
+
+2.2.1 发布源码 `b111dec5` 的独立观察程序增加逐显示 ID 轮询与十分钟私有帧记录。RTX 5070、PCIe 4K60 P010 HDR、NR、原生 VFG 高 2×、兼容取帧、144 Hz G-SYNC 与旧版默认 GPU「高」优先级下，自然场景完成 600 秒。643,774 条私有事件零丢失，两种方法匹配全部 35,772 个显示 ID，原帧和生成帧各 17,886 张，重复帧身份为零。显示间隔 P95 为 21.427 ms，最长 35.520 ms。32 次普通间隔达到 30 ms，全部由轮询下界确认。31 次与兼容取帧拉长有关，另一次生成帧到同源原帧的实际提交间隔为 16.684 ms，旧显示 ID 保持至少 33.760 ms。采集回调到显示观察 P95 为 57.155 ms，NR、VFG GPU P95 分别为 5.752 和 16.977 ms。新旧本地包实际加载的 NR 与原生 VFG 核心 DLL 一致。 [2.2.1 十分钟](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-long-vrr-motion/display-analysis.json>) · [独立帧身份匹配](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-long-vrr-motion/independent-trace-crosscheck.json>) · [轮询下界](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-long-vrr-motion/poll-bounds-analysis.json>)
+
+相同「实时」GPU 优先级下再跑 2.2.1 G-SYNC 600 秒。旧版 35,760 个显示 ID 全配对，原帧和生成帧各 17,880。当前候选为 35,897 个显示 ID，原帧 17,948、生成帧 17,949。普通 ≥30 ms 为 13/10 次，各例均达到轮询下界。原帧采集回调到显示观察 P95 为 57.112/53.740 ms，NR GPU P95 为 5.169/5.303 ms，VFG GPU P95 为 16.471/16.233 ms。各段的原始采集相邻回调无 45–55 ms 间隔，兼容取帧后的约 50 ms 原帧对则为 203/66。独立采集的源画面及两个版本的兼容取帧实现会影响事件率，13/10 次用于描述当次实测。 [旧版同优先级](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-long-vrr-realtime/display-analysis.json>) · [源帧对复算](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-long-vrr-realtime/source-interval-comparison.json>)
+
+固定 60 Hz 候选的 694 次普通 33.335 ms 间隔逐帧复核。11 次同批生成帧到原帧的实际 Present 间隔为 18.502–20.395 ms，源帧跨三个 4K60 采集时隙，应用计划间隔为 24.236–25.496 ms。分类按源时序归到长兼容帧对，普通长间隔总数仍是 694。一张原帧在空刷新前 9.717 ms 已调用 Present，GPU blit 在调用前 15.906 ms 完成，下一批 VFG 的计时跨过空刷新。另一次被 DisplayLock 丢掉的生成帧，其 GPU 批次在空刷新后 1.174 ms 才结束，单独提前后面的原帧会让下一刷缺画面。 [固定刷新分类](<E:/项目/Veyra/logs/vfg-stability-20261206/confirmed-scanout-fixed60/ordinary-30ms-audit.json>) · [两次原始时间线](<E:/项目/Veyra/logs/vfg-stability-20261206/confirmed-scanout-fixed60/fixed60-independent-residual-events.json>)
+
+在 5 段可重放的固定 60 Hz 事件中，较慢的三槽输入抬高了学习延迟，紧邻两槽输入的计划增加 4.687–7.479 ms。源 PTS 和采集锚点基本如常，5 张首发补帧在空刷新前已经就绪。按就绪与实际显示 ID 前移，5 段各有 18–46 张随后画面可连续显示，原来因 DisplayLock 省掉的一张生成帧可补入末尾，最终原帧仍在原刷新。另有 8 段首发条件相似，虽然第一张可以提前，后缀的某张补帧在拟提前的目标刷新后 9.034–12.183 ms 才在 GPU 完成。通用前移规则需对照这些后缀。 [源时钟与延迟分解](<E:/项目/Veyra/logs/vfg-stability-20261206/confirmed-scanout-fixed60/fixed60-residual-schedule-split.json>) · [连续显示重放](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed-spacing-review/confirmed-fixed60-phase-jump-catchup-evidence.json>)
+
+按已确认原帧显示 ID 给下一张已就绪补帧抢回一刷。Release 和 `veyra_live_timing` 通过，随后用实际 C++ 决策逐 ID 回放。12 个去重后的连续窗口复现 341 个旧决策。试验把空刷新从 20 次减至 15 次，另外 8 个起点的空刷新在后续出现。撤回这组试验，保留已完成实卡验证的固定 60 Hz 显示反馈修复。 [已撤回的试验补丁](<E:/项目/Veyra/archives/vfg-stability-20261206/fixed60-steady-slot-trial.patch>) · [连续显示 ID 回放](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed-spacing-review/fixed60-steady-slot-trial-per-id.json>) · [构建回归](<E:/项目/Veyra/logs/vfg-stability-20261206/build-fixed60-steady-slot-trial.log>)
+
+对实卡 G-SYNC 样本中的 16 次拉长帧对做最有利的重排。前后帧时间固定时，只移动中间原帧，较长的一段仍至少有 23.742–24.891 ms。把后续补帧也理想地提前到观察就绪时刻，下界仍有 20.40–22.40 ms。个别原帧推迟 8 ms 的试算让 19 张原帧错过前一张生成帧之后的 17.67 ms 目标，保留为离线对照。 [600 秒重放](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/phase-slot-study/confirmed-scanout-vrr.json>) · [120 秒原始采集重放](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/phase-slot-study/candidate-vrr-raw-neighbor-proof.json>)
+
+补充区分 GPU 就绪、提交前丢弃和显示漏帧。固定 60 Hz 候选有 17,659 张原帧和 17,659 张生成帧记录就绪，其中 13 张生成帧因 DisplayLock 在提交前被丢弃。35,305 张已提交的显示帧中零确认提交后漏显。验收脚本按角色和原因记录 `FrameReady`、`Discarded`，用四轮实卡原始记录与独立的 CSV 核算对照一致。此前两次 45 秒门禁各有 2 次单刷新停留，原门禁允许这种停留，按本轮普通播放节奏标准计入失败。 [就绪与丢弃明细](<E:/项目/Veyra/logs/vfg-stability-20261206/frame-ready-and-prepresent-discard.json>)
+
+固定 60 Hz 候选首末显示之间共有 35,999 次物理刷新可用，当前兼容取帧与 2× 生成一共提供 35,318 张已就绪的帧身份。即使每张都可以理想地占一个刷新，仍至少有 681 次刷新缺少新画面。实测空刷新为 694 次。这个下界限定为该输入取帧和已生成的帧数量，另行考虑就绪时间会进一步减少可用时隙。 [固定 60 Hz 占位核算](<E:/项目/Veyra/logs/vfg-stability-20261206/fixed60-refresh-fill-upper-bound.json>)
+
+2.2.1 在实物固定 60 Hz、相同采集及 VFG 配置、GPU「实时」下独立录满 600 秒。完整提交记录确认至少 139 张提交后漏显，包括 92 张原帧和 47 张生成帧。旧版自动同步实际调用 `Present(0,0)`，候选走有序显示路径。旧版有 28 个刷新槽的 DXGI 显示 ID 冲突，排除后确认 16,873 张原帧和 17,725 张生成帧。至少 398 次旧显示 ID 持有两个刷新周期，最差无冲突完整 10 秒的 1% Low 即使按有利口径补齐也至多 29.999 fps。候选最差 10 秒同为 29.999 fps。原帧回调到显示 P95 旧版 63.217 ms，候选 66.140 ms。兼容取帧后约 50 ms 的原帧对旧版有 195 对，候选有 644 对。固定刷新对照确认候选提交后漏显减少，整体节奏和同等延迟标准仍未通过。 [2.2.1 固定 60 Hz 证据](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-long-fixed60-realtime/fixed60-stage-boundary-crosscheck.json>) · [旧版无争议区间复算](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-long-fixed60-realtime/ordinary-30ms-uncontested-audit.json>) · [源帧对时间线](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-long-fixed60-realtime/source-interval-comparison.json>)
+
+## 2026-12-06 固定 60 Hz 显示反馈与取帧回放
+
+用 7,193 次实卡 P010 回调重放当前选择器，所有取帧和跳过结果与实测一致。3,555 个被比较器识别的新画面均在首拷贝进入。82 个约 50 ms 的间隔里有 13 个两个中间输入均与上一张有效 P010 画面逐字相同，其余带少量原始码值差异。完整的 6 次 G-SYNC 长间隔中，B 从到达到生成帧观察就绪花 25.23–25.67 ms，现有下一 60 fps 时隙还差 10.66–14.36 ms。改取第一拷贝或只挪送显时机无法补足这些输入间隔。 [选择器回放](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/raw-sampler-study/result.json>) · [原始码值和生成就绪](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/raw-sampler-study/supplement.json>)
+
+无切镜的 720p 无损素材把 2,850 个已知不同的画面按 60 Hz 传输，分段将 `2+2` 个刷新改成 `3+1`，逐帧哈希核对输入。G-SYNC 原生 VFG 高 2× 的三个 85 秒回放中，兼容取帧有 23 次普通 ≥30 ms，采集模拟到显示观察 P95 44.147 ms。自动去重为 1 次、53.602 ms，自动去重开既有帧节奏修复为 23 次、45.113 ms。三个窗口中都没有在可核对区间内漏掉真实原画面、重复显示同一个输入原画面或从相同的端点画面生成补帧。输入夹具和帧哈希是模拟，显示 ID 来自物理屏幕。此对照没有得到同时满足长间隔和延迟门槛的替代取帧策略。 [输入帧校验](<E:/项目/Veyra/tmp/vfg-stability-20261206/cadence-fixture/input-receipt.json>) · [兼容取帧](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-51/known-picture-scanout.json>) · [自动去重](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-52/known-picture-scanout.json>) · [自动去重与帧节奏修复](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-53/known-picture-scanout.json>)
+
+固定 60 Hz 记录中两次已确定的应用侧时隙误判发生在源 6034 与 21190。前一张生成帧的 DXGI ID 5811 和 20711 实际在目标刷新显示，在约 0.734 和 0.709 ms 后分别取得确认。调度器用 Present 回调和估计拷贝时间算晚一格，使下一张已就绪原帧错过可用刷新，并挤掉随后已生成的画面。两个时间线用新的 `confirmPreviousVblank` 独立回放，确认后各恢复一张原帧与一张生成帧相邻显示，后一张原帧的目标原样，真实晚到和数据缺失维持旧判断。228 次长兼容帧对仅提早原帧会把空缺挪到下一张。本次保留物理时隙阈值和容量保护，只在已有合格的实物 60 Hz 一刷一帧路径消费上一张有序提交的精确显示 ID。利用原有后台探针的快照，锁竞争或统计不可用时保持原判断。 Release 构建、`veyra_live_timing` 和 45 秒原生 CUDA VFG 物理固定 60 Hz 门禁通过。 [两个时隙回放](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed-spacing-review/replay-false-latch.cpp>) · [固定 60 Hz 门禁](<E:/项目/Veyra/logs/vfg-stability-20261206/confirmed-scanout-native-fixed60-gate/gate-result.json>) · [DXGI 帧统计定义](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/ns-dxgi-dxgi_frame_statistics)
+
+新候选固定 60 Hz 实卡 600 秒完成，RTX 5070、4K60 P010 HDR、NR、原生 VFG 高 2×、兼容取帧。28 次反馈更正中 19 次在正确的下一刷新显示指定画面，其中 14 个连续四帧序列进一步核实补帧、原帧、下一补帧、下一原帧都依次上屏。实际显示 35,305 张，原帧 17,659，生成帧 17,646，零确认漏显或重复帧身份。非切镜 33.335 ms 间隔 694 次。按同一源时序口径，长兼容帧对从上一轮的 574 次到本轮 650 次，其余由 50 次到 44 次。两次实卡输入独立，采集回调到显示 P95 为 67.289/66.140 ms。全窗口未达到普通播放无长间隔的目标，反馈更正单独得到实证。 [逐帧校正确认](<E:/项目/Veyra/logs/vfg-stability-20261206/confirmed-scanout-fixed60/confirmed-slot-results.json>) · [实卡时间线](<E:/项目/Veyra/logs/vfg-stability-20261206/confirmed-scanout-fixed60/ordinary-30ms-audit.json>) · [最终自动回归](<E:/项目/Veyra/logs/vfg-stability-20261206/build-confirmed-scanout-final-unit.log>)
+
+上述恢复的 14 次里，下一张原帧在已确认显示后 12.488–12.847 ms 调用 Present，最短距 5 ms 复核点还有 7.488 ms。9 次未马上恢复下一刷的反馈都已逐帧配对，原帧走约 50 ms 兼容帧对的自然计划，单独提前会把空刷新移到后一张补帧，至少 3 张后一补帧在该刷新时限前仍未观察到就绪。保留原目标时隙。 [未恢复校正的提交和就绪证据](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed-spacing-review/fixed-60-unrecovered-scanout-confirmations.json>)
+
+恢复 NVIDIA 原 G-SYNC 设置后，同一候选在采集卡上完成 600 秒。599 个监测点均为 144 Hz，驱动激活位为 false，显示间隔主要落在固定 144 Hz 的两刷和三刷。原帧 17,948、生成帧 17,949，全部和显示 ID 配对，无未命名提交或重复帧身份。10 次间隔达到 30 ms，全部对应长兼容帧对，轮询下界也证实 10 次至少停留 30 ms。采集回调到显示观察 P95 53.740 ms。此前实际激活 G-SYNC 的候选为 55.011 ms，驱动状态和采集时段不同。该轮零次触发固定 60 Hz 校正。保留可单独核验的源码补丁和原回退点。 [完整逐帧](<E:/项目/Veyra/logs/vfg-stability-20261206/confirmed-scanout-vrr/ordinary-30ms-audit.json>) · [显示 ID 轮询下界](<E:/项目/Veyra/logs/vfg-stability-20261206/confirmed-scanout-vrr/poll-bounds-analysis.json>) · [候选源码补丁](<E:/项目/Veyra/archives/vfg-stability-20261206/confirmed-scanout-candidate.patch>)
+
+## 2026-12-06 原帧呈现的硬件调度与 P010 取证
+
+用本机 RTX 5070、PCIe 采集和 G-SYNC 的已有 PresentMon/DxgKrnl 记录核对三组同帧对生成帧→原帧。实际显示间隔 31.443、30.999、30.138 ms，均为正常播放。原帧 GPU blit 已完成。Present 排入的小图形包一直等到下一批 CUDA 结束，约 70 µs 后完成，再按同一提交序号关联 MPO 平面翻转。健康近邻则在 CUDA 运行约 2.06 ms 后借出约 55 µs 给原帧图形包，再继续 CUDA。Windows 呈现队列等待的是它自己的图形信号，具体硬件调度策略会选择何时切换。 [对应的翻转与硬件上下文](<E:/项目/Veyra/tmp/vfg-stability-20261206/archival-etw-real-flip-bridge.json>)
+
+同三例的下一张生成帧实际截止时间分别在原帧 Submit 后 16.177、16.340、16.250 ms。若每次都等到健康原帧翻转所需的图形工作完成才派发 CUDA，乐观估计只给下一帧留出 +0.034、−1.305、−0.257 ms，下游拷贝和送显尚未计入。归档的逐帧应用 GPU fence 在 Present 之前，Present 之后的退休信号属于 DXGI 内部队列。串行等待方案不足以维持下一帧时隙。
+
+受控 G-SYNC 回放使用同一 720p30 素材、原生 VFG 高 2× 和进程内 `VEYRA_TEST_VFG_DELAY_MS`。三轮各 17 秒的短测为原时序 2 次、延后 2 ms 零次普通 ≥30 ms，随后各 90 秒的同素材回放为 1 次和 3 次，明确 `DisplayCapacity` 丢生成帧也是 1 次和 3 次，输入收到到上屏观测 P95 43.393→45.378 ms。统一延后方案淘汰。 [短对照](<E:/项目/Veyra/logs/vfg-stability-20261206/native-cuda-dispatch-phase-ab/trials.json>) · [原时序长对照](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-21/trial-fg-coverage.json>) · [延后长对照](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-22/trial-fg-coverage.json>)
+
+同 90 秒回放单独用 `VEYRA_TEST_PRESENT_QUEUE_PRIORITY=high`，D3D12 独立呈现队列实际优先级 100。八次 ≥30 ms 均为已知切镜省帧，普通长间隔和呈现容量丢生成帧各零次，延迟 P95 43.361 ms。原时序样本只有一次普通长间隔，须看实卡样本再判断。 [高队列回放](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-31/trial-fg-coverage.json>)
+
+P010 在已有判重诊断中记录比较器已算出的未舍入最大分量差。到期采集样本严格匹配比较参考，且选择器最近保留的实卡样本也严格匹配同一画面 ID 时，日志标记对应保留帧。CPU 用例确认 Y/UV 最末字参与比较，一码差值不会被舍入成精确相等。Release 构建和 `veyra_live_timing` 通过。 [P010 字级用例](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/p010-word-exact/result.txt>) · [构建](<E:/项目/Veyra/logs/vfg-stability-20261206/build-p010-proof.log>)
+
+实卡首次 P010 诊断完成 600 秒。记录 527 次到期判重，其中 20 次可证明原始 P010 与上一张采样保留帧相同。36 个能配对的长源帧间隔中有 1 个取得同样的逐帧证据。另有差值的样本仍须独立图像证据才能判定噪声或新画面。 [原帧证据](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-p010-raw-equality/p010-repeat-proof.json>)
+
+验证旧按刷新计数取样方法时，普通队列内窗 35,422 次提交均有 `S` 或 `O` 显示 ID。9,210 个已命名的 ID 缺少对应 `O` 时间点，其中 9,209 个与有时间点的 ID 使用同一 SyncRefreshCount。旧 `O` 记录的 8,732 个跨过中间 ID 的长间隔不能判给播放器。停止独立进程的旧方法高队列录制，改用已有 `D` 日志按显示 ID 保留首次成功轮询时刻，固定刷新分析仍采用自己的刷新周期证据。合成回归覆盖同一刷新计数两个真实 ID，原有受控回放仍能识别三次普通长间隔和两次切镜。 [旧记录的覆盖分解](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-p010-raw-equality/refresh-poll-coverage.json>)
+
+约 33 ms 的豁免要求同一源帧有切镜重置记录，显示序列由原帧直接接原帧，该帧没有生成帧提交，且提交与显示间隔吻合。以 30 ms 为审计起点，出现普通长间隔时该项失败。按 `D` 重跑的普通队列 600 秒记录了 35,380 个显示 ID，原帧和生成帧各 17,690 个，没有缺失的提交 ID 或重复的帧身份。92 次观察间隔达到 30 ms，全部对应兼容模式判重造成的长帧对，且没有切镜豁免。相邻显示 ID 间的轮询记录证实其中 73 次旧帧确实停留至少 30 ms，最长可证停留 33.266 ms。92 对的到期采样中有 4 对与对应的保留原帧逐字相同。固定 144 Hz 的旧候选记录按物理刷新计数重审，44 次达到 30 ms，其中 41 次是长帧对，3 次在提交后发生，全部计为未通过。 [G-SYNC 逐帧](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-id-polls-normal/ordinary-30ms-audit.json>) · [轮询间隔下界](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-id-polls-normal/poll-bounds-analysis.json>)
+
+同配置单独使用高优先级呈现队列跑满 600 秒，读回实际优先级 100。记录了 35,464 个显示 ID，原帧和生成帧各 17,732 个。75 个非切镜长间隔中，72 个是兼容模式长帧对，另有 3 个同帧对的原帧及时提交，显示观察间隔为 32.317、31.257、30.830 ms，应用提交间隔为 16.797、16.582、16.741 ms。普通队列同样本口径下该类型零次。普通和高队列的采集回调到显示观察 P95 为 55.011 和 54.614 ms，采集丢帧计数增量为 0 和 1。高队列未通过，保留普通队列默认值。 [呈现优先级实卡对照](<E:/项目/Veyra/logs/vfg-stability-20261206/presentation-priority-physical-ab.json>) · [高队列轮询下界](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-id-polls-high/poll-bounds-analysis.json>)
+
+对同一批 P010 活动像素构造 56 次对照，2.2.1 的 SSE 和当前 AVX2 在画面 ID、重复判定、超限数、最大差和延迟提交上完全一致，覆盖 Y/UV 阈值、行尾、填充及孤立大差异。独立实卡时段的到期判重次数无法归因到这个 SIMD 改动。 [P010 比较器对照](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/p010-221-parity/parity-result.txt>)
+
+RTX 5070 和同一 PCIe 4K60 P010 HDR、NR、VFG 高 2×、60→30 兼容配置在物理固定 60 Hz 下测满 600 秒，598 个有效监测点均确认 VRR 关闭。正常退出且单交换链，35,374 个提交均有显示 ID，其中原帧 17,696，生成帧 17,678。显示帧率 58.957，P50 16.667 ms，P99 和最大值同为 33.335 ms，采集回调到显示 P95 67.289 ms。624 次两刷新间隔全数计为失败，无切镜豁免。567 次属于拉长的兼容帧对，其中 339 次在原帧→生成帧，228 次在生成帧→原帧。另有 31 次应用提交本身已经拉长，26 次提交间隔不足 21 ms 但错过一个屏幕刷新。339 个拉长的第一时隙中 296 个在下一 60 fps 时隙之后才观察到生成帧就绪。 [实际固定 60 Hz 显示](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-fixed60-id-polls/display-analysis.json>) · [逐帧归因](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-fixed60-id-polls/ordinary-30ms-audit.json>)
+
+固定 60 Hz 另跑 180 秒，只把 60→30 换成原有规则取样。实际显示 59.948 fps，P99 16.667 ms，仍有 9 次非切镜 33.335 ms。原帧 5,526、生成帧 5,264。稳态样本之间 `repeatsHeld` 增加 267，表示软件保留了判定为同画面的原始采样。它改善刷新节奏并保留了对照的取帧行为，仍未达到当前标准。恢复显示器 144 Hz 及 NVIDIA 原 G-SYNC 全屏和窗口设置。 [规则取样逐帧](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-fixed60-original-control/ordinary-30ms-audit.json>) · [显示统计](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-fixed60-original-control/display-analysis.json>)
+
+恢复 G-SYNC 后的 120 秒原始采样诊断记录了每个回调的 P010 比较字段。6 次长间隔全部对应长的兼容帧对。其中 2 次，A 和 B 之间两个实际回调的活动画面分量逐字等于保留的 A。测量窗内共有 13 条这样的到期判重链，4 个其他长间隔的样本仍待区分采集噪声和画面细微变化。 [P010 中间回调逐帧](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-raw-neighbor-proof/p010-raw-neighbor-proof.json>)
+
+2.2.1 的原生 VFG 使用 CUDA 主上下文，当前高档默认用隔离上下文保护已知的静帧冻结和 Ada 错误。在同一 G-SYNC 90 秒受控素材里用 `VEYRA_TEST_VFG_PRIVATE_CONTEXT=0` 测这一个变量，确认实际选中主上下文。7 次切镜可豁免，另有一次同帧对提交后长间隔和一次容量丢生成帧，原帧到显示观察 P95 43.510 ms。原时序隔离对照也各有一次，P95 43.393 ms。未采纳主上下文。 [主上下文回放](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-41/ordinary-30ms-audit.json>) · [生成帧核对](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-41/trial-fg-coverage.json>)
+
+原样 G-SYNC 实卡配置单独开启 VFG 性能优化版，实际加载 DirectML，在 5070 上记录 180 秒。VFG 整批 GPU 耗时 P95 14.129 ms，采集回调到显示观察 P95 57.010 ms。显示原帧和生成帧各 5,295 个，分别配对到唯一身份。仍有 6 次拉长兼容帧对造成的非切镜长间隔，最长观察值 35.358 ms。这次短对照未达标。修复留在原分支，以已存档基线为退路。 [性能优化版实卡](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-dml-capture-180/display-analysis.json>) · [逐帧分类](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-dml-capture-180/ordinary-30ms-audit.json>)
+
+## 2026-12-06 旧版对照与 DXGI 容量恢复
+
+在 `codex/vfg-test-no-radio-20261206` 为未提交的诊断改动和现有产品状态建立 `checkpoint/pre-vfg-stability-20261206`（`10286f1d`）。源差异、原诊断可执行文件、相对提交及运行目录记录归档至 E 盘。 [基线归档](<E:/项目/Veyra/archives/vfg-stability-20261206/baseline.json>)
+
+`logs(3).zip` 与此前「卡顿日志 (2)」的两个 ZIP 成员逐字节一致。日志包含 v2.2.1 时代的采集相位和 XeSS 能力字段。稳定段是 RTX 4080、固定 144 Hz、1440p60 P010 HDR 经 SR 到 4K、兼容 60→30、NR 关闭、原版 VFG 高 2×。两次 VFG GPU 长尾 110.78/102.27 ms，随后约两秒应用提交速率降低至约 30 fps。新给的本机目录身份为 2.1.1，另外下载发行页的 2.2.1 NVIDIA 便携包，通过发行 SHA-256 核验；EXE 对应源码 `b111dec5`。2.2.4 AMD 反馈包含固定 120 Hz 下 4× 降到 2×，两条降档附近日志的 Blit P95 都是 5.934 ms，整组预算跳到 51.536 ms。防闪烁的 0.51 ms 只包含第一个生成子帧。 [附件证据](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/feedback-evidence.json>)
+
+DXGI 等待通知异常时，直播原帧进入容量等待后，每隔 20 ms 有界核对一次已提交与已退役计数，确认交换链有容量才放行。恢复时未读到通知，下一次通知会再核对退役计数，避免迟到通知放行第二次。保留原有 250 ms 过期队列保护。当前 60→30 判重、VFG 预算和固定刷新锁帧策略采用存档基线的行为。
+
+通过 `build-candidate.cmd` 构建 Release，`ctest -R ^veyra_live_timing$` 通过。实卡 VFG 高 2×、同一 G-SYNC 输入注入一次容量通知缺失，第 480→481 个显示 ID 的观测间隔由 283.103 ms 降到 54.146 ms，候选版恢复未清空队列。720p60 运动源集成重放维持补帧并正常退出，最长原帧进展间隔 64.749 ms。 [实卡故障注入比较](<E:/项目/Veyra/logs/vfg-stability-20261206/capacity-fault-ab.json>) · [集成重放](<E:/项目/Veyra/logs/vfg-stability-20261206/capacity-fault-replay-console.txt>)
+
+RTX 5070 实卡 G-SYNC 开启，4K60 P010 HDR、NR、兼容 60→30、VFG 高 2×，各记录 600 秒。基线和候选最长显示 ID 观测间隔 35.641/33.991 ms，超过 30 ms 分别 37/39 次，50 ms 以上均为零。原帧采集回调到显示观测 P95 47.710/52.912 ms。原帧预定送显时间相对回调的 P95 45.462/51.163 ms，实际 Present 相对预定时间 P95 0.346/0.340 ms，呈现容量等待最大 1.714/2.187 ms。两次稳定窗口均未走早恢复。曾同步记录的同机 PresentMon 参考里 37,309 个显示帧都配对到 DXGI，DXGI 首次观察时刻比 ETW 显示事件晚 P50 0.497 ms、P95 1.021 ms。本轮普通账户启动 PresentMon 返回 ETW 权限不足。 [基线](<E:/项目/Veyra/logs/vfg-stability-20261206/baseline-vrr/display-analysis.json>) · [候选](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr/display-analysis.json>) · [延迟分解](<E:/项目/Veyra/logs/vfg-stability-20261206/latency-matched-candidate-vrr.json>) · [同机时间标定](<E:/项目/Veyra/logs/vfg-stability-20261206/dxgi-etw-calibration.json>)
+
+第一次 60 Hz 预检实际仍由 NVIDIA 驱动走 VRR。通过 NVIDIA App 临时关闭全局 G-SYNC 并核实 vrrActive=false 后复跑。物理 60 Hz 门禁 45 秒通过，真实上屏 1% Low 59.998 fps，零丢显、零多刷新停留。窗口使用完整物理显示测试并恢复 144 Hz 刷新率。 [物理 60 Hz 门禁](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-confirmed-60hz-gate/gate-result.json>)
+
+固定 144 Hz 实卡两轮各记录 600 秒。基线到候选的显示帧间隔 P99 从 27.779 降至 20.834 ms，最大均为 34.724 ms，原帧回调到显示 P95 从 57.557 降至 56.114 ms。基线 607 个超出正常三个刷新周期的间隔中有 596 个对应 523 对实际相隔约 50 ms 的原帧。中间的采集回调连续，兼容模式判重后形成长帧对。候选有一张原帧已经提交但没有取得显示时隙，触发附近记录到窗口合成状态变化，呈现容量早恢复未启用。 [固定 144 Hz 基线](<E:/项目/Veyra/logs/vfg-stability-20261206/baseline-fixed144-confirmed/display-analysis.json>) · [固定 144 Hz 候选](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-fixed144/display-analysis.json>) · [原帧跨度归因](<E:/项目/Veyra/tmp/vfg-stability-20261206/fixed144-source-gap-evidence.json>)
+
+发行版 2.2.1 原包在同一台 RTX 5070、固定 144 Hz 下实卡运行 6 分钟，正常退出。另用相同发行源码增加只读显示探针，复跑 6 分钟。探针记录 21,569 个显示 ID，平均 59.913 fps，P99 20.834 ms，超过正常三个刷新周期 11 次，其中 4 次达到 30 ms，零确认漏显。当前候选的 10 分钟分别为 280 次和 44 次。两版使用相同采集和 VFG 设置，GPU 调度实际分别为旧版默认「高」和候选「实时」，PS5 源分别采集。发行包没有当前探针，逐帧数字来自同源码复跑。 [2.2.1 探针对照](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-fixed144/display-analysis.json>) · [原包应用日志对照](<E:/项目/Veyra/logs/vfg-stability-20261206/fixed144-stock-log-comparison.json>)
+
+按逐帧验收标准，只有同源帧、同场景代际的 CPU 切镜重置记录与该批主动省略生成帧同时出现，才豁免由此产生的约 33 ms。两轮 G-SYNC 中，基线的 37 次由 4 次显示观测缺样、31 次兼容模式原帧间隔拉长与 2 次提交后异常构成，候选的 39 次分别为 3、34、2 次。稳态没有这种切镜重置。4 次提交后异常的应用提交间隔为 16.74–17.10 ms，原帧 GPU 拷贝提前约 13.7–14.8 ms。需要这一轮的 ETW 显示时点核实。 [逐事件分类](<E:/项目/Veyra/tmp/vfg-stability-20261206/vrr-long-gap-attribution.json>)
+
+全部 65 次长原帧对的中间采集回调存在。判重阈值在新旧版本的 2,892 次 P010 SSE/AVX2 对照中一致。基线 13 次与候选 12 次的补帧在上一原帧被观察到至少 30 ms 后才完成，完成到 Present 约 0.27–0.51 ms。约 50 ms 的真实原帧间隔在高 2× 下只有一个中间画面，平均间隔为 25 ms。需要独立源画面证据才能判断其间被跳过的帧是否误判。 [P010 代码对照](<E:/项目/Veyra/tmp/vfg-stability-20261206/feedback-agent/p010-diff/result.txt>)
+
+恢复 NVIDIA 驱动的 G-SYNC 全屏与窗口模式，确认 MAG 276QRM32 回到 2560×1440、144 Hz。用固定 30 帧无切镜的 4K 测试素材走软件解码、性能优化版 VFG 高 2×，物理 G-SYNC 显示观察 45.033 秒。2,698 个显示 ID 连续，最长 22.088 ms，应用提交 P99 17.973 ms，未见 30 ms 间隔。这组用于核对可控输入，实卡使用原生 CUDA VFG 和兼容 60→30。 [恒定输入实测](<E:/项目/Veyra/logs/vfg-stability-20261206/steady-30-to-60-vrr-verified/display-analysis.json>)
+
+候选交换顺序后的 G-SYNC 实卡转镜持续 360 秒，执行全套 48 条控制指令。该段 21,577 个显示 ID 都关联到应用帧，原帧 10,789，生成帧 10,788。显示观测间隔 P99 21.802 ms，最大 28.852 ms，30 ms 以上零次。亮度环连续在线读取覆盖实测第 172.408 秒至结束，可配对 4,541 组有运动的实际显示三帧，未见生成帧复制运动端点。 [候选转镜](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-reverse/display-analysis.json>) · [运动帧核对](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-reverse/visible-motion-audit.json>)
+
+向下检查 25 ms 门槛，候选该轮有三次普通播放事件。两张生成帧前的有效原帧跨度为 44.812 和 42.080 ms，采集回调入口已经间隔 44.964 和 41.922 ms，跨过的中间采集样本是正常奇偶取样。两次 VFG GPU 耗时 16.10 和 15.94 ms，计算后很快 Present。另一次帧间隔观测 28.852 ms，生成帧和同批原帧实际相隔 16.827 ms 提交，需 ETW 对齐显示时点。核实既有同机 ETW 的独立真实案例，原帧 GPU 拷贝提前 11.316 ms，CPU 提交相隔 16.678 ms，显示相隔 27.729 ms，延迟出现在提交之后的呈现链。这些事件不属于切镜保护。 [实时输入证据](<E:/项目/Veyra/tmp/vfg-stability-20261206/vrr-reverse-ordinary-25ms-timing.json>) · [实际上屏 ETW](<E:/项目/Veyra/logs/vfg-stability-20261206/verified-prior-after-submit-gap.json>)
+
+原基线用同一套 48 条转镜指令跑 360 秒，同样显示 21,577 帧。显示观测 P99 21.815 ms，最长 34.584 ms，发生在同一批生成帧和原帧之间。两帧应用提交相隔 16.825 ms，原帧可用状态提前 34.573 ms，未见切镜保护。基线和候选同场景 VFG GPU P95 都是 16.268 ms，回调到显示观测 P95 分别为 53.194 和 53.501 ms。基线画面诊断覆盖整轮，有运动的 8,765 组三帧未见端点复制。 [基线转镜](<E:/项目/Veyra/logs/vfg-stability-20261206/baseline-vrr-reverse/display-analysis.json>) · [基线亮度样本](<E:/项目/Veyra/logs/vfg-stability-20261206/baseline-vrr-reverse/visible-motion-audit.json>)
+
+原版 60→30 选项在相同转镜动作下单独跑 180 秒。显示 10,789 帧，最长观测间隔 22.075 ms，无 25 ms 间隔或漏显迹象。全程可核对的 4,356 个运动生成帧均与两个端点不同。兼容模式在这套动态路线也未触发重复跳过，因此此对照不用于判定兼容模式是否误判静态场景。 [原版模式对照](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-original-control/display-analysis.json>) · [画面对照](<E:/项目/Veyra/logs/vfg-stability-20261206/candidate-vrr-original-control/visible-motion-audit.json>)
+
+2.2.1 固定 144 Hz 对照中，两次 34.723 ms 事件可配对到约 49.649 和 50.071 ms 的保留原帧间隔。中间两张采集样本的回调都存在，生成帧晚于时限 5.612 和 5.011 ms。超过三个刷新周期的总量在 2.2.1 更少，长帧对本身已在旧版记录中出现。原帧归因只覆盖旧版私有帧追踪的前约 103 秒，360 秒显示 ID 由独立探针记录。
+
+2.2.1 探针版在 G-SYNC 同动作对照中跑满 180 秒，显示 10,788 帧。最大 34.222 ms，连接同一批第 1 张生成帧和原帧，两次 Present 相隔 16.762 ms。旧版也存在提交正常后出现观测长间隔的情况。原版 CUDA VFG 高 2× 的固定 30 帧 4K 回放另跑 45.014 秒，观察到 2,698 个显示 ID，最长 22.003 ms。 [2.2.1 转镜](<E:/项目/Veyra/logs/vfg-stability-20261206/observer221-vrr-motion/display-analysis.json>) · [原版 VFG 恒定输入](<E:/项目/Veyra/logs/vfg-stability-20261206/steady-30-to-60-vrr-native/display-analysis.json>)
+
+物理 G-SYNC 下回放带有两次已知切镜的 720p30 素材。初轮 17.042 秒中，切镜两次完成重置，下一批只显示原帧。应用提交间隔为 33.394/33.579 ms，显示观测间隔为 34.156/34.527 ms，这两次按计划省略补帧。另有三个 34.50–34.74 ms 间隔发生在普通播放，同帧对两次 Present 仍约 16.7 ms。 [两类逐帧记录](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr/ordinary-30ms-audit.json>)
+
+仅在 `VEYRA_TEST_SCANOUT_POLL_BOUNDS` 和私有文件追踪同时开启时，增加 DXGI 显示 ID 变化的轮询边界。Release 增量构建和 `veyra_live_timing` 通过。带切镜素材的重复测试再次得到两次切镜省帧和三次普通延迟。对于三次普通延迟，成功调用 DXGI 显示统计的最长间隔为 1.199–1.455 ms。系统继续报告旧显示 ID 至少 33.447–34.035 ms，原帧的应用提交分别只比前一张生成帧晚 16.671–16.717 ms。这组把异常缩小到应用提交之后的显示或统计更新链，两次切镜保留为独立类别。 [轮询边界](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-1/poll-bounds-analysis.json>)
+
+上述轮询版回放的三次普通长间隔中，应用原帧所用的 GPU blit 分别提前 14.955、15.086、14.202 ms 完成。接下来的原生 VFG GPU 批次在原帧 Present 前后 0.023 ms 内进入，约 15.5 ms 后结束，DXGI 在提交后 19.566–20.678 ms 才报告原帧 ID。505 个可配对观察里，107 个在相同的 ±0.05 ms 窗口，三次普通长间隔均在该窗口，也有 104 次未达到 30 ms。批次开始与卡顿发生存在时间关联，当前缺同轮 Windows 翻转和 GPU 队列事件，具体阻塞点未定。 [GPU 完成与上屏顺序](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-1/vfg-stage-vs-display-return.json>) · [全样本对应](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-poll-1/same-phase-vfg-overlap.json>)
+
+用同一 720p30 素材和同一 G-SYNC 呈现路径，把原生 VFG 切换为 DirectML 性能优化版，高 2× 两轮各跑 17 秒。四次 ≥30 ms 都逐帧对到已知切镜，没有普通 ≥30 ms。关闭增强后用 720p60 以 `Present(1, 0)`、交换链容量 1 和物理 G-SYNC 匹配送显条件，50.043 秒观察到 2,997 个显示 ID，最长 21.921 ms。这三组记录用于缩小提交后停顿的范围。 [性能优化版首轮](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-perf-poll-1/poll-bounds-analysis.json>) · [性能优化版第二轮](<E:/项目/Veyra/logs/vfg-stability-20261206/controlled-scene-cut-vrr-perf-poll-2/poll-bounds-analysis.json>) · [匹配呈现条件的无增强对照](<E:/项目/Veyra/logs/vfg-stability-20261206/steady-60-vsync-no-fg-vrr-poll/display-analysis.json>)
+
+## 2026-12-06 用户卡顿诊断与呈现容量长停顿
+
+复核四份 4080 五分钟诊断和两份补充日志。四份诊断的 144 Hz 运行共 1,190 个有效状态样本，均记录 VRR 未激活。RTX 4080 的 P010 60→30 兼容模式有连续采集约 16.66 ms、但保留的原帧间隔 50–66.65 ms 的实例，生成帧因此错过既定时限。启用优化版 VFG 后仍能复现这一取帧间隔。另一份 4080 稳态日志在 NR 关闭时记录两次 VFG GPU 区间 110.78/102.27 ms，CPU 提交和 Present 正常。3070 的 USB YUY2 日志缺少体感异常对应的上屏事件。 [逐帧复核](<E:/项目/Veyra/tmp/vfg-field-diagnostics-20261206/verified-diagnostic-traces.json>) · [保留帧与跳过帧](<E:/项目/Veyra/tmp/vfg-field-diagnostics-20261206/retained-frame-evidence.json>) · [两份补充日志](<E:/项目/Veyra/tmp/vfg-field-diagnostics-20261206/logs-native-logs.json>)
+
+先前本机 5070 G-SYNC 开启的后台跟踪在开 NR 组跟踪约 46 分钟时捕获到 319.41 ms 上屏间隔。当帧 NR/VFG 正常，恢复时 Present 调用 0.69 ms，呈现容量等待达 250.4 ms，随后报告提交/退役计数均为 165,966。GPU 跟踪与 CPU 线程记录支持将此例与之前的 GPU 超时分开处理。等待事件未及时给出容量的具体驱动原因仍待复现。 [应用日志](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/b-nr-vfg/veyra-qml.log:49144>) · [GPU 核对](<E:/项目/Veyra/tmp/vfg-field-diagnostics-20261206/local-319ms-hardware.json>) · [上屏和线程核对](<E:/项目/Veyra/tmp/vfg-field-diagnostics-20261206/local-319ms-present-and-thread.json>)
+
+在原分支保留基线，先分别验证实时呈现容量提前核对与 60→30 原帧时限，再验证 GPU 队列超时期间可用原帧的呈现路径。144 Hz 用实际应有的刷新节奏判断额外漏显，60/120 Hz 继续跑既有硬门槛。多配置动态实测每组稳定 15 分钟，另做至少 60 分钟 G-SYNC 长测。现阶段完成证据整理和方案，产品代码没有变更。
+
+## 2026-12-06 NR 开关下的实卡上屏与 GPU 队列 A/B
+
+沿用 `codex/vfg-test-no-radio-20261206` 的私有诊断构建。两份私有档案逐字段对照，只有 NR 节点启用位不同。RTX 5070、144 Hz G-SYNC Compatible、PCIe 4K60 P010 HDR、60→30、原生 VFG 高 2×、实时 GPU 优先级。开 NR 组使用原 1440p 设置。`study.py` 每组完整采集 600 秒。PresentMon 按 QPC 对上应用帧，DxgKrnl 保留硬件调度上下文、队列和跨 D3D12/CUDA 的共享 fence。VFG SDK 流的 CUDA 计时用于判断模型阶段何时完成。应用调度沿用原分支。
+
+| 稳态 10 分钟 | 实际呈现条数 | 上屏间隔 P99 | 最大上屏间隔 | ≥30 ms | ≥100 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 关 NR | 36,099 | 18.12 ms | 34.69 ms | 6 | 0 |
+| 开 NR 1440p | 35,999 | 18.48 ms | 35.54 ms | 11 | 0 |
+
+两组记录均逐帧绑定到应用，PresentMon 均未标记提交后丢显。关 NR 组 VFG GPU P95 19.40 ms、最大 20.15 ms。开 NR 组 NR GPU P95 5.18 ms、最大 6.30 ms，VFG GPU P95 16.18 ms、最大 16.56 ms。开关比较在各自约 60 FPS 采集下完成，VFG 耗时差额为实测观察，未控制 GPU 时钟，不归因给 NR 开关本身。 [关 NR 逐帧数据](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/a-vfg-only/static-joined-results.json>) · [开 NR 逐帧数据](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/b-nr-vfg/static-joined-results.json>)
+
+开 NR 后持续录制等待用户确认实玩窗口。通知后的快照覆盖 483.95 秒，最大真实上屏间隔 40.27 ms，NR/VFG 最大 6.34/16.87 ms。最慢一例为源 38381。采集端 38380→38381 的原始 PTS 相隔 34.35 ms，回调相隔 34.76 ms。60→30 取出的两张原帧 38379→38381 到达相隔 51.15 ms。38381 进入管线相对回调晚 6.72 ms，进入后 26.87 ms 生成就绪。插帧就绪比既定送显时间晚 12.33 ms，同一批原帧随后的提交与它只隔 13.09 ms。NR 5.11 ms，VFG 16.14 ms，实际提交的 DXGI 调用 0.34 ms。该次主要延迟起在采集回调和现有插帧时限之间。这段没有复现上轮百毫秒级 GPU 停顿。 [连续录制快照](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/b-nr-vfg/after-notice-joined-results.json>) · [采集回调与补帧时间](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/b-nr-vfg/late-source-correlation.json>)
+
+用户确认已进入人流密集区后连续取 122.682 秒，7,394 张实际呈现全部配对，原帧与生成帧各 3,697 张，PresentMon 丢显 0。上屏 P99 18.40 ms，最慢 39.82 ms，30 ms 以上 4 次，100 ms 以上 0 次。NR/VFG GPU 耗时最大 6.26/16.81 ms。最慢一例的源 78327，在采集入口前一张的 PTS 差为 30.46 ms，回调进来已相隔 30.82 ms。60→30 所保留的两张相隔 49.80 ms，这张进入增强图前又经过 11.99 ms，应用日志从回调入口到锁为 11.90 ms。GPU 数值为 NR 5.22 ms、VFG 15.82 ms，生成帧实际比截止晚 9.30 ms。没有观察到切场重置或该次 GPU 异常拉长。 [实玩上屏对照](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/b-nr-vfg/crowded-gameplay-joined-results.json>) · [最长实玩间隔的采集时间线](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/b-nr-vfg/crowded-peak-source-timeline.json>) · [硬件 GPU 队列对照](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/b-nr-vfg/incident-3111662375485-hardware.json>)
+
+自用户确认到密集区起扩展计入 324.894 秒，19,548 张实际呈现均配对，生成帧和原帧各 9,774 张，丢显 0。上屏间隔 P99 18.36 ms、最大 39.82 ms，至少 30 ms 的 6 次，至少 100 ms 的 0 次。NR/VFG GPU 最大 6.26/16.91 ms。应用和 GPU ETW 会话仍继续记录。 [扩展实玩记录](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/b-nr-vfg/crowded-extended-joined-results.json>)
+
+复核上轮最长间隙。CUDA 从拿到输入至通知输出的 209.57 ms 内有 155 次硬件队列进度更新，间隔最长 26.10 ms。同卡的图形处理和 DWM 上下文在这一段没有对应的队列完成事件。该段 CUDA 有间歇进展，增强链仍需等 CUDA 完成信号。上轮没有新的硬件调度上下文记录，无法定位触发一次该尖峰的首个调度或资源事件。本轮已经建立同一时钟上的硬件调度记录，出现同类尖峰会保留前后窗口。 [上轮 GPU 队列进度复核](<E:/项目/Veyra/logs/vfg-nr-queue-ab-20261206/historical-queue-progress.json>)
+
+## 2026-12-06 G-SYNC 长停顿的 GPU 队列归因
+
+在 `codex/vfg-test-no-radio-20261206` 的 `e49349ee` 诊断基线继续。RTX 5070、144 Hz G-SYNC Compatible、PCIe 4K60 P010，输入实际识别为 HDR。源开启 60→30、NR 1440p、原生 VFG 高 2×。`VEYRA_TEST_PRESENT_CALL_TRACE` 按调用记录窗口检查、互斥锁与交给 DXGI 前后的时间，默认关闭。管理员会话同时采 PresentMon、线程等待及就绪事件、调用栈和 DxgKrnl 队列包。Veyra 校准 D3D12 时钟以便和系统记录按 QPC 对齐。使用原实时 GPU 调度、原切场重置，本次停用亮度采样。
+
+稳态采样 617.684 秒，36,972 次呈现均为 MPO 独立翻转。记录到 9 个不少于 30 ms 的上屏间隔，集中在 4 次停顿中，较长的 4 个间隔为 193.31、194.28、215.28 和 173.39 ms。PresentMon 没有标记提交后丢显。每次有一张生成帧在 `Present` 前因错过截止时间被丢弃。这四次恢复出帧时 DXGI `Present` 耗时 0.40–0.62 ms，呈现入口到 DXGI 不超过 0.72 ms。呈现线程在缺口内累计主动等待 154.03–201.76 ms，单次已经就绪却还未调度的最长间隔不超过 0.42 ms。采集回调仍持续；GPU 未及时消化已收到的画面。
+
+最长一例中，源 21697 对应的 D3D12 生产队列正常交付输入，同一块显卡上的 CUDA 队列从输入 ready 到输出 signal 历时 209.57 ms。D3D12 队列包 139359 等待同一对象的 fence 10694，提交到释放共 217.10 ms，CUDA signal 完成 0.0024 ms 后释放。GPU 计时的 VFG 区间为 210.06 ms，平时约 16 ms。另一次源 24215 的 D3D12 输入 fence 本身在队列里经过 172.11 ms 才完成，其中 NR 计时区间 131.37 ms，CUDA 在拿到输入后再耗 49.88 ms。源 16364 的 NR 区间为 128.87 ms，源 19059 的 VFG 区间为 143.07 ms。期间可见 DWM 队列包也排长队。证据定位到增强 GPU 命令未及时完成以及 D3D12/CUDA 交接等待，计时区间包括队列等待。现有数据无法进一步归因到具体驱动调度触发。本轮四次也未复现上一轮那次原帧 ready 后、进入 DXGI 前的 15.56 ms 延迟。
+
+`verify-gpu-diagnosis.py` 复核同一时钟上的实际送显、应用帧、CPU CSwitch/ReadyThread、GPU 阶段与跨队列 fence。Release 构建、`ctest -R ^veyra_live_timing$` 和 `git diff --check` 通过。确认 GPU 路径后正常关闭私有播放器和管理员会话。应用逐帧日志 1,456,825 项，应用、内核和取证窗口的 ETW 均无报告丢失。`run.json` 保留仅按耗时 Present 调用自动触发的原包装器退出码，实际采集和取证由独立回执验证。私有构建与脚本分别在本任务名下的 `tests` 和 `tmp`。 [逐帧复核](<E:/项目/Veyra/logs/vfg-present-rootcause-20261206/gsync-high2/verified-diagnosis.json>) · [GPU 队列事件](<E:/项目/Veyra/logs/vfg-present-rootcause-20261206/gsync-high2/incident-gpu-packets.tsv>) · [CPU 线程状态](<E:/项目/Veyra/logs/vfg-present-rootcause-20261206/gsync-high2/scheduler-incident-check.json>)
+
+## 2026-12-06 G-SYNC 长测与生成帧画面比对
+
+在原 `e49349ee` 诊断基线上，以 `VEYRA_TEST_VFG_LUMA` 启用私有采样。复用 `ConsoleAimLuma` 在送显命令列表内采集送显所用视频纹理的 256×144 亮度样本。GPU 完成后通过有界内存映射发布样本，用实际 `Present` 调用时间配对，保留提前 blit 的路径。采样不等待 GPU，调度仍使用基线。`watch-capture.py --seconds 600` 监测 PresentMon 漏显、至少 30 ms 的已显示帧间隔，以及两张原帧有运动时生成帧样本重复端点。记录器保留触发后的约 3 秒。
+
+RTX 5070、144 Hz G-SYNC Compatible、PCIe 4K60 P010 HDR、软件 60→30、NR 1440p、原生 VFG 高 2×。在稳态窗口第 6.0511 秒触发，实际监测 9.990 秒后按条件关闭私有 Veyra。触发前的 361 条 PresentMon 记录均配对到了亮度样本，其中原帧 181、生成帧 180，显示路径为 MPO 独立翻转。178 组可配对的原帧、生成帧、原帧中，36 组过运动门槛，未检出生成帧重复端点。[触发回执](<E:/项目/Veyra/logs/vfg-long-watch-20261206/gsync-high2/run.json>)
+
+触发帧为源 1573、批 642 的原帧。PresentMon 显示间隔 34.6963 ms，前后两次 `Present` 调用相隔 31.9219 ms，该次 DXGI 调用耗时 0.4159 ms。呈现线程相对计划到期晚 0.0073 ms 进入呈现，原帧的 GPU blit 已提前约 13.9 ms 完成。由呈现入口到调用 DXGI 的间隙为 15.5566 ms。原始 ETW 核对 `Present(1,0)` 成功和硬件翻转。随后的源 1575、批 643 生成帧另在提交前以 `DisplayCapacity` 丢弃。现有记录将长间隔定位在调用 DXGI 之前，需要更细的调用时间或线程切换记录才能判断这一段的具体阻塞点。[接力时序](<E:/项目/Veyra/logs/vfg-long-watch-20261206/gsync-high2/suspect-timing.json>) · [原始显示事件核对](<E:/项目/Veyra/logs/vfg-long-watch-20261206/gsync-high2/incident-driver-crosscheck.json>)
+
+触发前的生成帧与两侧原帧的 256×144 亮度样本均不同。按相同裁剪区，生成帧到两端的平均亮度差为 0.254 和 0.203，原帧间差为 0.451（8 位样值）；该组三帧只有少量像素发生变化。[触发画面对照](<E:/项目/Veyra/logs/vfg-long-watch-20261206/gsync-high2/suspect-contact-sheet.png>)
+
+Release 构建、`ctest -R ^veyra_live_timing$` 和重复、插值、静态及内存环样本夹具通过。实机 361 条均完成绑定，逐帧诊断丢记录为零。Veyra 按触发条件退出后，PresentMon 未随目标退出。已用管理员权限结束本次专属 PresentMon 会话，循环原始 ETW 会话也正常关闭。监测脚本补了显式结束信号和超时回收，当前仅做语法检查。产物在 `E:/项目/Veyra/logs/vfg-long-watch-20261206/gsync-high2`，私有构建在同任务的 `tests/stage/app`。
+
+## 2026-12-06 PresentMon 复核补帧显示去向
+
+在 `codex/vfg-test-no-radio-20261206` 恢复 CPU 切场重置，移除上一轮的 `VEYRA_TEST_BYPASS_CPU_SCENE_CUT` 实验分支和附加日志字段。Release 增量构建及 `ctest -R ^veyra_live_timing$` 通过。实测启动上一轮诊断基线的私有构建，沿用原验证设置。 RTX 5070、144 Hz G-SYNC Compatible、PCIe 4K60 P010 HDR、60→30、NR 1440p、原生 VFG 高 2×。实际应用 DXGI 调用参数由 ETW 核对为 SyncInterval 1、Flags 0。
+
+用户在 Windows UAC 批准管理员后，`run-capture.py` 使用普通权限启动 Veyra，`record-admin.ps1` 使用独立会话运行 PresentMon 2.3.1 `--qpc_time --v1_metrics`，另存显示路径 ETL。PresentMon 完整录到 184 秒，分析取启动后第 2 至 182 秒的整 180 秒。启动包装器未读到退出码，回执曾标为失败。PresentMon 控制台确认正常开始和停止，CSV 覆盖整段，10,811 行全部和 Veyra 的提交记录按 QPC 对齐，最大误差 0.126 ms。应用正常退出，私有逐帧诊断无丢记录。[PresentMon 实机对照](<E:/项目/Veyra/logs/vfg-presentmon-path-20261206/gsync-vfg-high2/presentmon-correlation.json>)
+
+显示模式全程为 `Hardware Composed: Independent Flip`。5,406 张原帧和 5,405 张生成帧都取得独立显示记录，PresentMon 判定丢失 0 张。显示间隔 P50 16.663 ms、P95 17.858 ms、P99 18.383 ms、最大 26.092 ms。当前实测没有复现提交后丢补帧。ETW 数据说明 Veyra 使用 MPO 硬件平面直接翻转，结果覆盖当前运行窗口。
+
+按上一轮 DXGI 跳号规则，本轮会标出 457 张生成帧及 562 张原帧。PresentMon 均记录为已显示。457 张生成帧另逐张对上 `DxgKrnl::IndependentFlip` 的提交号与 `HSyncDPCMultiPlane` 中的显示号，和 PresentMon 显示时刻的最大差值为 4.2 µs。例如 DXGI 第 1719→1721 号观测间隔 37.909 ms，跳过观测的第 1720 号与翻转提交号 2602 相配，提交后 0.912 ms 已到硬件显示事件，真正的相邻翻转间隔为 18.09 和 19.15 ms。原始 ETL 到达 2 GiB 上限，最后约 5.378 秒缺少原始事件，记录器报告 17 个缓冲区丢失。457 个交叉样本均有明确内核事件，完整 180 秒统计来自实时 PresentMon。[硬件翻转逐帧复核](<E:/项目/Veyra/logs/vfg-presentmon-path-20261206/gsync-vfg-high2/direct-flip-crosscheck.json>)
+
+## 2026-12-06 CPU 切场重置开关对照
+
+在 `codex/vfg-test-no-radio-20261206` 的 `e49349ee` 诊断基线上，加进程级 `VEYRA_TEST_BYPASS_CPU_SCENE_CUT=1`。原生 NVIDIA VFG 启用时，CPU 仍记录切场候选与 `sceneReset`，仅跳过切场导致的共享历史重置。PTS 节奏断点仍可触发重置，CUDA VFG 继续用 GPU 对 A/B 判断切场。环境变量由测试脚本传给私有进程，未设置时采用原本的重置行为。
+
+沿用相同的私有启动设置和 `run-physical.py --profile cuda2-nr1440-540 --seconds 180 --warm 10 --vrr --fullscreen`，开关组附加 `--env VEYRA_TEST_BYPASS_CPU_SCENE_CUT=1`。RTX 5070、144 Hz G-SYNC Compatible、PCIe 4K60 P010 HDR、60→30、NR 1440p、原生 VFG 高 2×。两轮的 DXGI 相邻显示 ID 样本为 6,384 / 9,884，超过 30 ms 的观测间隔为 5 / 1，最大值为 37.463 / 30.775 ms，诊断均无丢记录。关闭组第 146.164 s 的 30.775 ms 在同组的生成帧和原帧之间，两次 `Present` 相隔 16.817 ms。关闭组无 CPU 切场候选，无法用这轮判定切场重置关闭后的实机收益。采集端邮箱覆盖计数在采样窗口内的增量分别为 21 / 124。[三分钟数据对照](<E:/项目/Veyra/logs/vfg-cpu-scene-reset-ab-20261206/before-after.json>) · [剩余长间隔对照](<E:/项目/Veyra/logs/vfg-cpu-scene-reset-ab-20261206/cpu-reset-off/correlated-timing.json>)
+
+用户实看仍多次感觉回到 30 帧。关闭组完整的提交记录中，相邻 `Present` 没有超过 24 ms。按 DXGI 两次观测间 ID 加 2、刷新计数加 1 的规则，曾标出 123 张生成帧和 136 张原帧。123 张生成帧在 `Present` 前均已就绪，其中 105 张的 GPU 呈现拷贝提前 1 ms 以上完成。例子中的 ID 940→942 观测间隔 34.703 ms，未观测到的 ID 941 是生成帧，两次提交间隔为 16.200 和 16.401 ms。该轮没有取得 PresentMon 权限。后续 G-SYNC 实卡中，PresentMon 和内核翻转记录已验证上述 DXGI 跳号规则会误计已显示的帧。此前基于该规则作出的漏显数量和环节结论已撤回。[此前的 DXGI 对照](<E:/项目/Veyra/logs/vfg-cpu-scene-reset-ab-20261206/display-cadence-detail.json>) · [生成帧就绪与拷贝记录](<E:/项目/Veyra/logs/vfg-cpu-scene-reset-ab-20261206/generated-skip-timing.json>)
+
+使用 `veyra_vfg_export_probe` 以原生 VFG 高 2× 对同一 720p 合成硬切片运行两次，输入各 72 帧、输出各 144 帧。CPU 两次均在 1200 ms 判定切场，关闭组明确记录 `sceneReset=false`。开关组的生成帧数分别为 70 / 71，边界帧由保留前一原帧变为保留后一原帧。解码后，关闭组边界帧与后一原帧的平均 RGB 差为 0.000，与前一帧的差为 123.408（8 位刻度，缩至 160×90 对照）。这是已知硬切素材的结果。[逐帧像素对照](<E:/项目/Veyra/logs/vfg-cpu-scene-reset-ab-20261206/control-pixels.json>)
+
+Release 构建、`ctest -R ^veyra_live_timing$` 及原生 VFG GPU 2,641 项检查通过。高档位的 8 位、10 位硬切测试均复现边界槽输出后一帧的逐字节结果。构建、实卡运行和对照日志保存在 `E:/项目/Veyra/logs/vfg-cpu-scene-reset-ab-20261206`，私有测试程序和硬切素材保存在同任务的 `tests` 目录。
+
+## 2026-12-06 G-SYNC 采集长间隔逐帧定位
+
+在 `codex/vfg-test-no-radio-20261206` 的 `e49349ee` 上加诊断。该提交与试验前存档 `9271c445` 的文件树一致。启用私有逐帧记录和 `VEYRA_TEST_TRACE_FRAME_TIMING=1` 时，`Wake` 记录定时器设定时刻、到期计划、实际返回及唤醒原因，`GpuSubmit` 记录颜色段和呈现拷贝的 `ExecuteCommandLists` 进入、返回及随后的 fence，`GpuDependency` 记录已有呈现 fence 依赖。GPU 开工用原有硬件时间戳及逐秒 CPU/GPU 时钟校准。等待、帧期限、队列优先级和发帧策略沿用基线。
+
+RTX 5070、144 Hz G-SYNC Compatible、PCIe 采集 4K60 P010 HDR、60→30、NR 1440p、原生 CUDA VFG 高 2×。固定场景设置实录 180 秒，软件自动同步实际走 Sync1。记录 458,397 项，丢记录 0。8,541 个有独立观察的 DXGI 显示 ID 均对到应用帧，形成 6,384 对相邻显示 ID。PresentMon ETW 权限被拒，显示间隔取 DXGI 显示 ID 的实际观察时间。 [实卡运行回执](<E:/项目/Veyra/logs/vfg-wake-submit-trace-20261206/physical-gsync-native-high2/run.json>)
+
+5 次超过 30 ms 的相邻显示间隔全部对到 `SceneCut`。VFG 重置历史后先输出原帧，中间没有有效生成帧送显。最长一次在开始记录后 79.352 s，显示 ID 5700→5701 间隔 37.463 ms，应用提交相隔 34.253 ms。后到的原帧源 ID 5828 在 79,304.089 ms 设有备用定时到期，79,304.464 ms 实际由采集事件唤醒，79,304.869–79,305.001 ms 提交颜色命令，79,305.094 ms GPU 开工。送显前最后一次定时等待计划 79,347.119 ms，79,347.448 ms 返回。图队列依赖的呈现 fence 已完成。这一轮定时返回最大超期 1.520 ms，颜色命令提交至 GPU 开工的最长返回后间隔 0.235 ms。 [四阶段与显示帧对照](<E:/项目/Veyra/logs/vfg-wake-submit-trace-20261206/physical-gsync-native-high2/correlated-timing.json>)
+
+另从用户原诊断包复核源 ID 3177、11672、12213、15947。CPU 从进入处理到整组 `Submitted` 标记用 0.402–0.744 ms，颜色命令在该标记之后才开工，间隔 15.106–23.695 ms，相邻正常对照为 0.017–0.199 ms。四张生成帧都因过期丢弃。这将这四次等待定位在 CPU 提交之后。旧包没有原生提交入口时间、队列依赖状态或本轮 DXGI 显示记录，具体 fence 和驱动调度需要受影响设备的新记录。旧包另一次 53.5 ms 的送显间隔另有送显阶段证据。 [原诊断包提交交叉核对](<E:/项目/Veyra/logs/vfg-wake-submit-trace-20261206/original-field-submit-crosscheck.json>)
+
+使用任务目录内的 `build.cmd`、`run-physical.py` 和 `analyze-timing.py`，Release 构建及 `ctest -R ^veyra_live_timing$` 通过，采集进程正常退出。构建、采集记录和分析保存在 `E:/项目/Veyra/logs/vfg-wake-submit-trace-20261206`，可运行的诊断构建位于同任务 `tests/stage/app`。日志保持本地。
+
+
+## 2026-12-06 NVIDIA 补帧稳定性测试包
+
+测试分支 `codex/vfg-test-no-radio-20261206`，构建源码 `7c8b2f13`，沿用 `4ffe3442` 的 VFG、逐帧呈现与着色器。独立撤销 #502 电台/播客字幕，保留常规字幕、游戏字幕防拖影及 HUD 保护。打包从已验证的上一个 NVIDIA 便携包复用运行组件，剔除 GameSub 程序、数据库与对应许可目录共 1332 项。从 ZIP 逐文件解压核验 1911 项。
+
+`build-no-radio.cmd` 全新 Release 构建完成 442 步。 `ctest -R ^veyra_live_timing$`、VFG 设置 706 项与常规字幕合成测试通过。VFG 单测需要一个尚未创建的绝对测试数据目录，补传参数后通过。多语言检查仅报原补帧分支已有的「GPU 送显队列等待失败，已停止。详见日志」缺译，两个分支均无占位符错误。
+
+从解压根目录的 `Veyra.exe` 用隔离配置启动 RTX 5070 的 4K30 SDR 文件，原生 CUDA 和 DirectML 性能优化版各运行 42 秒，均初始化高 2×、实际生成帧并正常退出。开播分别有一次约 0.13 秒和 1.24 秒的补帧降档，随后恢复，测试记录有效生成帧 883 和 1033 张。本轮为文件播放验证。 [ZIP 核验](<E:/项目/Veyra/logs/codex-vfg-test-no-radio-20261206/package-verification.json>) · [启动短测](<E:/项目/Veyra/logs/codex-vfg-test-no-radio-20261206/launcher-smoke.json>)
+
+[本地 NVIDIA 便携测试包](<E:/项目/Veyra/test-packages/codex-vfg-test-no-radio-20261206/Veyra-2.2.4-NVIDIA-VFG-Test-NoRadio.zip>)
+
+## 2026-12-05 G-SYNC 游戏动作实卡对照
+
+在 `codex/vfg-pacing-recovery-20261205` 验证 4ffe3442。RTX 5070、320 Hz G-SYNC Compatible、PS5 通过 PCIe 采集 4K60 P010 HDR，开启 60→30、社区版 SF NR 性能档和原版 VFG 高 2×。运行日志的 NR 内部分辨率为 2.1.9 的 1920×1080 和候选的 2560×1440。两个播放器走各自的隔离档案，控制会话只送手柄指令。2.1.9 从发行源代码加 DXGI 观察采样，运行组件逐文件保留 2.1.9。 [三版 NR 1080p 同档性能对照](<E:/项目/Veyra/reports/codex-219-223-224-deep-bench-20261205/Veyra-2.1.9-2.2.3-2.2.4-深度实测.html>)
+
+驱动开启 G-SYNC、软件自动显示同步的 180 秒街区对照中，旧版使用 Sync0，候选自动使用 Sync1。显示间隔超过 25 毫秒的次数为 23 和 0，最大值为 35.750 和 24.561 毫秒。旧版 12 次有两张原帧被 DXGI 标在同一次刷新，二者相隔 0.425–0.755 毫秒提交，第二张提前约 11–14 毫秒就绪。较开阔的路线会漂移，随后在同一建筑边用相同的短跑、双向镜头和空手动作再对照 95 秒。旧版显式开启软件 VRR 后两版都走 Sync1，各观测 5,694 张显示帧，两组均无超过 25 毫秒的间隔。
+
+校准后候选连续记录 904.975 秒，共观测 54,244 张，原帧和生成帧各 27,122 张，无缺独立观察或重复身份。P95 和 P99 为 19.791 和 20.294 毫秒。第 726.937 秒有一次 31.433 毫秒的 DXGI 观察间隔，两帧应用提交相隔 15.930 毫秒，异常落在提交后或观察环节。全程没有相邻不足 2 毫秒的提交，无超过 50 毫秒的显示间隔，也无生成帧丢弃记录。运行以转镜头为主，并穿插短跑和空手近战动作。离散画面核实了近战按键后的肢体动作和场景连续性，完整对手交战以及面板光学时序未测。
+
+`E:/项目/Veyra/tmp/vfg-gsync-gameplay-20261205` 保留实卡运行、控制、配对分析和打包脚本。原始记录及分析位于同任务 `logs`。旧版启动参数和动作末尾裁剪已在测试工具侧纠正，正式长跑从路线校准完成后起算。交付程序仍为本次实测的 4ffe3442，包逐文件验证 3,243 项。从解压目录由 Veyra.exe 启动 4K 片源，提交 231 张，实际 GPU 调度为实时，退出码为 0。 [实机报告](<E:/项目/Veyra/reports/vfg-gsync-gameplay-20261205/G-SYNC实机动态对照.html>) · [包核验](<E:/项目/Veyra/reports/vfg-gsync-gameplay-20261205/package-verification.json>) · [启动实测](<E:/项目/Veyra/reports/vfg-gsync-gameplay-20261205/launcher-smoke.json>)
+
+## 2026-12-05 G-SYNC 送显与实时切效果
+
+继续在 `codex/vfg-pacing-recovery-20261205` 的 `3a37b38d` 之后施工。NVIDIA 驱动确认可变刷新已开启时，显示同步「自动」下的应用内补帧使用单帧深度的有序翻转。实时采集以源时钟为基准，并限制相位调整后过短的送显间隔。VRR 的显示帧率使用 DXGI 实际显示 ID，200 ms 帧率窗口以这些 ID 的系统观察时刻计算。
+
+已旁路的同尺寸普通超分只更新设置。兼容同一呈现格式的采集热切换，复用原画预览和后台准备线程。旧增强图先排空再退役，新图预热后接回，保留采集及音频。仅实际启用的 DLSS-G 兼容会话禁用普通 NGX 核心复用。同运行库的 NR 与 VFG 可以沿用健康核心。首个真实输入执行失败时只尝试一次恢复上一套增强，界面同步恢复效果开关。
+
+RTX 5070、物理 320 Hz G-SYNC Compatible 与 PCIe 4K60 P010 HDR，60→30、1440p NR 和原版 VFG 高档 2×。连续 904.984 秒观测 54,300 个显示 ID，平均 60.000 FPS，原帧 27,152、生成帧 27,148，匹配的重复身份为 0。最长系统观察间隔 34.740 ms，P99 19.937 ms。九次真卡效果切换的同设置对照，最长间隔从 1,680.782 ms 降至 76.764 ms，后台加载期间持续送出原画。最终构建另测全屏性能版高档 3×、384p 处理分辨率，89.993 秒观察到 8,091 个显示 ID，89.896 FPS，有一个提交 ID 缺独立观察。 [稳态记录](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/candidate-gsync-60-long/display-results.json>) · [切换记录](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/candidate-effects/display-results.json>) · [高 3× 补测](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/candidate-gsync-90/display-results.json>)
+
+实卡人工拒绝第一次真实输入后，引擎与界面的 NR、VFG 均恢复原设置。加载中退出返回 0，停止请求至采集源解绑为 252 ms。长测后补齐界面开关回写，送显与增强图对象逐一确认字节一致。最终构建实际复测了回退、退出和全屏高 3×。旧日志的独立长停顿没有在此次实机上复现，新增上传栅栏、队列依赖、命令槽和 D3D12 reset 分段计时。 [恢复实测](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/effect-fault-final/result.json>) · [构建范围核对](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/ui-only-rebuild-verified.txt>)
+
+使用同一隔离构建的 MSVC、Ninja 与 Qt 6.8.3，复用 `build.cmd`、`run-vrr.py` 和 `verify-effect-rollback-stop.py`。实时计时、呈现工作器、VFG 设置 706 项、NGX 核心实机合同及虚拟固定 60 Hz 门禁通过。PresentMon 被当前 ETW 权限拒绝，用实际 DXGI 显示 ID 及其系统观察时刻做对照。 [构建日志](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/build-final.log>) · [固定 60 Hz 门禁](<E:/项目/Veyra/logs/vfg-vrr-effect-switch-20261205/virtual-fixed-60/gate-result.json>) · [实测对照](<E:/项目/Veyra/reports/vfg-vrr-effect-switch-20261205/G-SYNC与效果切换实测.md>)
+
+NVIDIA 便携测试包基于此前已核验的 NVIDIA 本地包，替换实测应用并核对 159 个构建着色器，包含此前漏带的 GPU DIS 着色器和已提供的对应许可。包和解压核验留在 `E:/项目/Veyra/test-packages/vfg-vrr-effect-switch-20261205` 与 `E:/项目/Veyra/verify/vfg-vrr-effect-switch-20261205`。 [包校验](<E:/项目/Veyra/reports/vfg-vrr-effect-switch-20261205/package-verification.json>)
+
+## 2026-12-05 VFG 固定刷新送显与动态 HUD 实机修复
+
+独立工作树分支 `codex/vfg-pacing-recovery-20261205` 基于 `165e2298`。用 `v2.1.9` 的 `d442b4e5` 源码和发布过的媒体输出作对照。固定刷新锁吸收入卡时间戳抖动，为原帧与生成帧保持同一释放相位，并为已分配刷新槽使用 DXGI 同步间隔 1。HDR 高倍率 DirectML 的送显预合成优先于后续图提交，整数同频路径使用槽内裕量。新配置的 GPU 调度默认为实时，应用已验证请求值与实际值均为 5。动态 HUD 要求相邻原帧在同位置都有真实局部锚点。
+
+物理 120 Hz 屏显示约 60 FPS 时，55 秒同设置对照中 2.1.9 有 272 次三刷保持，修复候选有 7 次，最差 10 秒 p99 从 39.998 升至 59.997 FPS。物理 60 Hz 相同原版 CUDA 高 2× 链路从 56.924 升至 59.939 FPS，入卡回调至 DXGI 中位延迟变化 +0.133 ms。原版 CUDA 高 2× 的地图片在全部 HUD 保护关闭时，2.1.9、2.2.0、2.2.3 和 2.2.4 的 444 张生成帧逐张一致。修复后的地图动态保护样区像素异常下降约 97%。
+
+80% 档的早期高 4× 配置复现下一组 GPU 工作推迟前一组 Blit，重配为原生 1:1 去糊、NR 1440p 与性能版高 2×。该多效果组早期曾出现 333 ms 上屏保持，Present 后尾段占 328 ms。原始扫描日志写入改为后台有界队列，移除尾段冗余后备缓冲索引查询。人为暂停后台写入 350.521 ms 时，仍持续显示 21 帧，最长间隔 16.668 ms。
+
+PS5 城市实卡、4K P010 HDR 60→30，最终构建的三档连续测量如下。确认的提交后漏显、重复身份和同频三刷保持均为 0。
+
+- 30% 档中位占用 32%，物理 60 Hz，连续 901.150 秒。实际显示 54,011 帧（原帧 27,006，生成帧 27,005），最差 10 秒 p99 为 59.998 FPS。 [逐帧验收](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-60hz-30pct-dml2/acceptance.json>)
+- 50% 档中位占用 51%，物理 120 Hz，连续 901.023 秒。实际显示 108,007 帧（原帧 27,002，生成帧 81,005），最差 10 秒 p99 为 119.996 FPS。 [逐帧验收](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-120hz-50pct-dml4/acceptance.json>)
+- 80% 档中位占用 81%，物理 60 Hz，连续 901.094 秒。实际显示 54,008 帧（原帧 27,016，生成帧 26,992），最差 10 秒 p99 为 59.998 FPS。 [逐帧验收](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-60hz-80pct-dml2-deblur12-540/acceptance.json>)
+
+本地构建使用 MSVC、Ninja 和 Qt 6.8.3。真实 60 Hz 重放门禁、实时计时、送显工作器、VFG 设置、GPU 偏好和 HUD 着色器回归通过。实卡数据由 `run-ps5-stress.py` 和 `scripts/acceptance/ps5-scanout-stress.py` 记录，原始运行日志与候选构建留在 E 盘。 [构建命令](<E:/项目/Veyra/tmp/codex-vfg-pacing-recovery-20261205/build-candidate.cmd>) · [物理 60 Hz 重放门禁](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-native-60hz-gate/gate-result.json>) · [候选构建](<E:/项目/Veyra/tests/codex-vfg-pacing-recovery-20261205/candidate-portable>) · [图文对照及详细报告](<E:/项目/Veyra/reports/codex-vfg-pacing-recovery-20261205/Veyra-60Hz-120Hz-补帧实测报告.html>)
+
+性能版高 3× 补测在物理 120 Hz 上以 90 FPS 为目标。65.096 秒内实际显示 89.908 FPS，确认漏显和重复身份均为 0。 [高 3× 补测](<E:/项目/Veyra/logs/codex-vfg-pacing-recovery-20261205/physical-g-120hz-90out-dml3-deblur12/acceptance.json>)
+
+
 ## 2026-12-05 Veyra 2.2.4 正式发布
 
 以用户实测验收的 NVIDIA 与 AMD 正式包直接发布（`E:/项目/Veyra/releases/Veyra-2.2.4-release-20261204`），标签 `v2.2.4` 与 `v2.2.4-sources` 对应产品提交 `d4f731fe9e5cd136c024aa57fcd74299b9b9804e`。包含 2.2.3 之后全部修复与新增功能：统一 NVIDIA/AMD 性能优先 VFG（DirectML + HLSL 含 Flash-LDS 融合 `FGX_Medium`）、60/120/144/180 Hz 全刷 `DisplayLockedPacing` 送显节奏修复、跨刷新率自适应 200 ms 真实 DXGI 上屏 1% Low、假性/粘性补帧调度降档修复、采集卡 WASAPI 与 GC573 5.1/7.1、Dolby Vision/HDR/EDID/HLG/BT.2390 截图、PS5 远程串流/PC 麦克风/自适应扳机自动上下车、Xbox WebView2 V2 与采集卡纯控制修复、GameSub 广播字幕、AMD NR（#417–#420/#491）、Intel Arc FSR4、OBS 虚拟摄像头、专业模式折叠遥测条、CLI/IPC 与 10 语词表。

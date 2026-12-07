@@ -12,7 +12,6 @@
 
 #include "veyra/engine/Subtitles.h"
 #include "veyra/engine/PreviewView.h"
-#include "veyra/ui/GameSubLayout.h"
 
 namespace veyra::ui {
 struct SubtitleLine {
@@ -27,8 +26,6 @@ struct SubtitleLine {
     std::shared_ptr<const engine::SubtitleAssData> ass;
     double assTimeMs=0;
     bool liveCaption=false;
-    GameSubSource gameSubSource = GameSubSource::Unknown;
-    std::wstring gameSubSourceLabelOverride;
     int maximumLines=0;                // Live captions may ellipsize to this many lines.
     std::optional<double> scaleOverride;
     std::optional<double> shadowOffset; // logical pixels. 0 explicitly disables the shadow.
@@ -45,8 +42,6 @@ struct SubtitleView {
     bool fitToLines=false;             // otherwise preserve authored/user font size
     engine::PreviewView preview;
     double videoWidth=0,videoHeight=0;
-    std::optional<GameSubAppearance> gameSub; // Only applies to liveCaption lines, never to authored subtitles.
-    int controlsInset=0;                      // Logical pixels covered by Veyra's playback controls.
 };
 HWND createSubtitleOverlay(HWND parent);
 void updateSubtitleOverlay(HWND,const std::vector<SubtitleLine>&,const SubtitleView&);

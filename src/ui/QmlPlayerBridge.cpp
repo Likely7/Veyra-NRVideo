@@ -1,7 +1,6 @@
 // QML bridge: Core responsibilities.
 #include "QmlPlayerBridge_p.h"
 #include "LiveTranslation.h"
-#include "GameSubController.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/MicrophoneCapture.h"
 #include "veyra/ui/NvidiaVrrProfileController.h"
@@ -67,13 +66,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         });
     }
     liveTranslation_ = new LiveTranslation(QString::fromStdWString(impl_->dataDir.wstring()), this);
-    gameSub_ = new GameSubController(this);
-    connect(gameSub_, &GameSubController::changed, this, [this] {
-        drawSubtitleOverlay();
-        emit gameSubChanged();
-    });
     connect(this,&QmlPlayerBridge::mediaOpenRequested,this,[this]{
-        suspendGameSub();
         flushHdrMemory();
         impl_->hdrTitleApplied.clear();
         impl_->gpuOverloadNoticed=false;
@@ -102,10 +95,6 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // The compute GPU decides which effects exist, so it is settled before
     // anything below samples the capabilities or restores the saved chain.
     impl_->loadPrefs();
-    gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
-    gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
-    gameSub_->setOffsetMs(gameSubOffsetMs());
-    gameSub_->setAppearance(impl_->gameSubAppearance());
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)
     impl_->streamInput = std::make_unique<ui::StreamInputCapture>(engine,
         QString::fromStdWString((impl_->dataDir / L"ps5-keyboard-map.v1.json").wstring()),
@@ -360,6 +349,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("vfgAutoRegulate")).toBool();
             if (s.vfgAutoRegulate != on) { s.vfgAutoRegulate = on; changed = true; }
         }
+        if (p.contains(QStringLiteral("fgSmooth"))) {
+            const bool on = p.value(QStringLiteral("fgSmooth")).toBool();
+            if (s.fgSmooth != on) { s.fgSmooth = on; changed = true; }
+        }
         if (primaryGpuVendor() == 0x1002u) {
             if (!s.vfgPerfOptimized) { s.vfgPerfOptimized = true; changed = true; }
         } else if (p.contains(QStringLiteral("vfgPerfOptimized"))) {
@@ -424,6 +417,17 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                     if(!impl_->savePrefs())veyra::log::warn("ui-prefs","duplicate-removal mode migration not saved");
                 }
             }
+        }
+        if (s.fgSmooth && s.content != engine::ContentRate::Capture60To30) {
+            if (defaultFlowApplied) {
+                s.fgSmooth = false;
+                impl_->prefs[QStringLiteral("fgSmooth")] = false;
+            } else {
+                s.content = engine::ContentRate::Capture60To30;
+                impl_->prefs[QStringLiteral("contentRate")] = int(s.content);
+            }
+            if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "fgSmooth content cadence binding not saved");
+            changed = true;
         }
         auto restoreHold = [&](const char* key, float& target) {
             if (!p.contains(QLatin1String(key))) return;
@@ -1005,9 +1009,6 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 QObject* QmlPlayerBridge::liveTranslation() const { return liveTranslation_; }
 
 QmlPlayerBridge::~QmlPlayerBridge() {
-    // The child owns the local matcher. Prevent a repaint during bridge teardown.
-    gameSub_->disconnect(this);
-    gameSub_->setEnabled(false);
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT)
     impl_->streamInput->releasePs5();
     impl_->streamInput->capture(false);

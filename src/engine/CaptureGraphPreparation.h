@@ -49,6 +49,7 @@ public:
     bool pending() const {return future_.valid();}
     void cancel(){cancelled_.store(true,std::memory_order_relaxed);}
     std::unique_ptr<Result> takeReady();
+    void retire(gfx::D3D12DeviceContext&,const gfx::CommandSlotRing&,std::unique_ptr<pipeline::EnhanceGraph>);
     void discard(std::unique_ptr<Result>);
     void finish(const CapturePreviewWindow&);
 

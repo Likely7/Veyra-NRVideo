@@ -440,6 +440,19 @@ void QmlPlayerBridge::setVfgAutoRegulate(bool value) {
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "VFG auto regulation not saved");
     emit settingsChanged();
 }
+bool QmlPlayerBridge::fgSmooth() const { return settings().fgSmooth; }
+void QmlPlayerBridge::setFgSmooth(bool value) {
+    auto s = settings();
+    const bool switchContent = value && s.content != engine::ContentRate::Capture60To30;
+    if (s.fgSmooth == value && !switchContent) return;
+    s.fgSmooth = value;
+    if (switchContent) s.content = engine::ContentRate::Capture60To30;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受补帧丝滑设置，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgSmooth")] = value;
+    if (switchContent) impl_->prefs[QStringLiteral("contentRate")] = int(engine::ContentRate::Capture60To30);
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "FG smooth not saved");
+    emit settingsChanged();
+}
 // Ported from PushFPS (GPL-3.0-or-later): adaptive multiplier, frame pacing repair and Live
 // HUD Lock. The first two only change what the engine loop reads per pair; HUD Lock
 // rebuilds the graph (EffectChain.cpp) because its passes exist only when it is on.
@@ -541,11 +554,15 @@ void QmlPlayerBridge::setContentRate(int value) {
     if (!engine::validContentRate(static_cast<engine::ContentRate>(value))) return;
     value=int(engine::currentContentRate(static_cast<engine::ContentRate>(value)));
     auto s = settings();
-    if (int(s.content) == value) return;
-    s.content = static_cast<engine::ContentRate>(value);
+    const auto nextContent = static_cast<engine::ContentRate>(value);
+    const bool clearSmooth = s.fgSmooth && nextContent != engine::ContentRate::Capture60To30;
+    if (s.content == nextContent && !clearSmooth) return;
+    s.content = nextContent;
+    if (clearSmooth) s.fgSmooth = false;
     if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受去除重复帧设置，原设置保留"), true); return; }
     // Shared cadence stays in shell preferences and can be included in presets.
     impl_->prefs[QStringLiteral("contentRate")] = value;
+    if (clearSmooth) impl_->prefs[QStringLiteral("fgSmooth")] = false;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "content cadence not saved");
     emit settingsChanged();
 }

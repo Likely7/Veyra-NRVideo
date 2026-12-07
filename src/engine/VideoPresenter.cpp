@@ -1,5 +1,6 @@
 #include "veyra/engine/VideoPresenter.h"
 #include "veyra/engine/DoviCurveAdapter.h" // custom: Dolby Vision level 1 -> curve
+#include "veyra/diagnostics/PresentCallTrace.h"
 #include "veyra/engine/PresentationGeometry.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
@@ -369,40 +370,81 @@ bool VideoPresenter::videoWindowOccluded()
 
 bool VideoPresenter::windowInMotion()const{
     const HWND root=GetAncestor(window_,GA_ROOT);
+    diagnostics::PresentCallTrace::mark("Win32.GetAncestor");
     const HWND marked=root&&root!=window_?root:nullptr;
-    return GetPropW(window_,L"Veyra.InteractiveMove")||GetPropW(window_,L"Veyra.DpiTransition")||
-        (marked&&GetPropW(marked,L"Veyra.InteractiveMove"));
+    const auto moving=GetPropW(window_,L"Veyra.InteractiveMove");
+    diagnostics::PresentCallTrace::mark("Win32.GetPropW InteractiveMove");
+    if(moving)return true;
+    const auto dpi=GetPropW(window_,L"Veyra.DpiTransition");
+    diagnostics::PresentCallTrace::mark("Win32.GetPropW DpiTransition");
+    if(dpi)return true;
+    if(!marked)return false;
+    const auto parentMoving=GetPropW(marked,L"Veyra.InteractiveMove");
+    diagnostics::PresentCallTrace::mark("Win32.GetPropW root InteractiveMove");
+    return parentMoving!=nullptr;
 }
+bool VideoPresenter::preparedBlitComplete() const{
+    return prepared_.valid&&pipeline::fenceComplete(presentationFence_.Get(),prepared_.blitFence);
+}
+bool VideoPresenter::orderGraphAfterPreblit(ID3D12CommandQueue* nextGraphQueue){
+    if(!lastPreblitFence_||!presentationFence_||nextGraphQueue==presentationQueue_.Get())return true;
+    if(!nextGraphQueue)return false;
+    const auto completed=presentationFence_->GetCompletedValue();
+    if(completed==UINT64_MAX)return false;
+    if(completed>=lastPreblitFence_||
+       (orderedPreblitQueue_==nextGraphQueue&&orderedPreblitFence_==lastPreblitFence_))return true;
+    const HRESULT hr=nextGraphQueue->Wait(presentationFence_.Get(),lastPreblitFence_);
+    if(FAILED(hr)){
+        log::error("present",std::format("preblit order wait fence={} hr=0x{:X}",lastPreblitFence_,unsigned(hr)));
+        return false;
+    }
+    orderedPreblitQueue_=nextGraphQueue;
+    orderedPreblitFence_=lastPreblitFence_;
+    static const bool traceOrder=GetEnvironmentVariableW(L"VEYRA_TEST_DISPLAY_LOCK_TRACE",nullptr,0)!=0;
+    if(traceOrder)log::info("present-blit-order",std::format("fence={}",lastPreblitFence_));
+    return true;
+}
+
 bool VideoPresenter::preparedStillCurrent(){
     // Nothing that decides what this back buffer must contain may have moved since
     // the blit: client size, buffers, the buffer DXGI hands out next, the chain
     // generation, the monitor, or an interactive move/DPI change.
     RECT rc{};GetClientRect(window_,&rc);
+    diagnostics::PresentCallTrace::mark("Prepared.GetClientRect");
     if(unsigned(rc.right)!=prepared_.width||unsigned(rc.bottom)!=prepared_.height)return false;
     if(sink_.width()!=prepared_.sinkWidth||sink_.height()!=prepared_.sinkHeight)return false;
-    if(generation_!=prepared_.generation||windowInMotion())return false;
-    if(MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST)!=prepared_.monitor)return false;
+    if(generation_!=prepared_.generation)return false;
+    diagnostics::PresentCallTrace::mark("Prepared.compare dimensions");
+    if(windowInMotion())return false;
+    const auto monitor=MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST);
+    diagnostics::PresentCallTrace::mark("Prepared.MonitorFromWindow");
+    if(monitor!=prepared_.monitor)return false;
     uint32_t index=0;
     if(!sink_.currentBackBuffer(&index)||index!=prepared_.backBuffer)return false;
-    return SUCCEEDED(presentationDevice_?presentationDevice_->GetDeviceRemovedReason():S_OK);
+    const auto reason=presentationDevice_?presentationDevice_->GetDeviceRemovedReason():S_OK;
+    diagnostics::PresentCallTrace::mark("Prepared.GetDeviceRemovedReason");
+    return SUCCEEDED(reason);
 }
-bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,int64_t pacingOffset100ns) {
+bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,std::optional<int64_t> displaySlotOffset100ns) {
+    diagnostics::PresentCallTrace::mark("VideoPresenter.present entry");
     if(prepared_.valid){
         const bool same=!retainUnchanged&&!(capture_&&capture_->blocksPrepareAhead())&&prepared_.slot==slot&&prepared_.generated==generated&&prepared_.referencesValid==referencesValid&&
             prepared_.comparison==comparison&&prepared_.baseReference==baseReference&&prepared_.split==split&&
             prepared_.identity==identity&&prepared_.view==view&&prepared_.pts==sourcePts100ns&&
             prepared_.retained.frameStatsCorner==frameStatsCorner_;
+        diagnostics::PresentCallTrace::mark("Prepared.match frame");
         if(same&&preparedStillCurrent()){
             // P1: the blit is already on the GPU; only the flip is left.
             const auto p=prepared_;prepared_.valid=false;++preblitFlips_;
             reflexFrame_=0;   // the prepared frame keeps the id it was blitted with
             const auto flipStart=std::chrono::steady_clock::now();
+            diagnostics::PresentCallTrace::mark("Prepared.dispatch flip");
             return finishPresent(ctx,presentationRing_,flipStart,presentationRing_.cpuWaitMilliseconds(),false,flipStart,flipStart,
-                                 p.reflexFrame,p.generated,p.identity,false,p.retained,p.backBuffer,true);
+                                 p.reflexFrame,p.generated,p.identity,false,p.retained,p.backBuffer,true,displaySlotOffset100ns.has_value(),p.observeContent);
         }
         prepared_.valid=false;++preblitDiscards_;
     }
-    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,retainUnchanged,false,pacingOffset100ns);
+    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,retainUnchanged,false,displaySlotOffset100ns);
 }
 bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns){
     static const bool disabled=GetEnvironmentVariableW(L"VEYRA_TEST_NO_PREBLIT",nullptr,0)!=0;
@@ -415,15 +457,18 @@ bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotR
     }
     if(!presentationQueue_||sink_.xess()||comparison||(capture_&&capture_->blocksPrepareAhead())||
        latestDovi_.valid||!hasPresented_)return false;
-    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,false,true,0);
+    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,false,true);
 }
-bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,int64_t pacingOffset100ns) {
+bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,std::optional<int64_t> displaySlotOffset100ns) {
+    diagnostics::PresentCallTrace::mark("VideoPresenter.inline entry");
     const PreviewView requestedView=view;
     const auto reflexFrame=reflexFrame_;reflexFrame_=0;
     auto& ring=presentationQueue_?presentationRing_:sharedRing;
     auto* fence=presentationFence_?presentationFence_.Get():ctx.fence();
     if(!prepareOnly)xessFailed_=false;
-    RECT rc{};GetClientRect(window_,&rc);if(rc.right<1||rc.bottom<1)return !prepareOnly;
+    RECT rc{};GetClientRect(window_,&rc);
+    diagnostics::PresentCallTrace::mark("Inline.GetClientRect");
+    if(rc.right<1||rc.bottom<1)return !prepareOnly;
     // A prepared blit needs DXGI capacity for its back buffer now (explicit VSync
     // pacing); without it the flip-model buffer may still be queued.
     if(prepareOnly&&!sink_.presentationReady())return false;
@@ -638,6 +683,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         metadataDirty_=true;
     }
     applyHdrMetadata(graph,hdrMetadata,effective,identity);
+    diagnostics::PresentCallTrace::mark("Inline.window and HDR setup");
     const auto resizeEnd=std::chrono::steady_clock::now();
     if(auto* xess=sink_.xess()){
         uint32_t preparedId=0;
@@ -649,9 +695,12 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         auto* producerFence=graph.presentationReadyFenceObject(slot,generated);
         if(!producerFence){veyra::log::error("present","missing producer fence");return false;}
         const HRESULT hr=presentationQueue_->Wait(producerFence,graph.presentationReadyFence(slot,generated));
+        diagnostics::PresentCallTrace::mark("Inline.queue Wait enqueue");
         if(FAILED(hr)){veyra::log::error("present",std::format("producer handoff wait hr=0x{:X}",unsigned(hr)));return false;}
     }
-    Status st=Status::Ok;uint32_t commandSlot=0;auto* list=ring.acquireNext(commandSlot,st);if(!list)return false;
+    Status st=Status::Ok;uint32_t commandSlot=0;auto* list=ring.acquireNext(commandSlot,st);
+    diagnostics::PresentCallTrace::mark("Inline.command slot acquire");
+    if(!list)return false;
     reflex_.blitStart(reflexFrame);
     gpuTimer_.frame(identity.sourceFrameId?identity:pipeline::FrameIdentity{0,0,submittedCount()+1},fence);gpuTimer_.mark(list,diagnostics::GpuStage::Blit);
     uint32_t backBufferIndex=0;
@@ -882,13 +931,23 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     // COMMON, and the consumer fence signalled after this list covers the read.
     bool captureRecorded=false;
     struct CaptureGuard{PresentCapture* capture;bool& recorded;~CaptureGuard(){if(recorded&&capture)capture->discarded();}} captureGuard{capture_,captureRecorded};
-    if(capture_){
+    static const bool traceLuma=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_LUMA",nullptr,0)!=0;
+    if(traceLuma&&!sink_.xess()&&!contentReadback_)contentReadback_=std::make_unique<ConsoleAimReadback>(true);
+    auto* contentTap=sink_.xess()?nullptr:contentReadback_.get();
+    bool contentRecorded=false;
+    CaptureGuard contentGuard{contentTap,contentRecorded};
+    if(capture_||contentTap){
         const uint32_t hdrMode=graph.hdrOutput()?(graph.hdr10Output()?2u:1u):0u;
         const uint32_t preferredWidth=graph.usesPreviewDisplayResolution()?graph.workWidth():graph.sourceWidth();
         const uint32_t preferredHeight=graph.usesPreviewDisplayResolution()?graph.workHeight():graph.sourceHeight();
         PresentCapture::Frame captureFrame{source,graph.outputFormat(),graph.workWidth(),graph.workHeight(),hdrMode,graph.outputDitherStep(),generated,preferredWidth,preferredHeight,graph.highQualityPresentation()};
-        captureFrame.pacingOffset100ns=pacingOffset100ns;
-        captureRecorded=capture_->record(list,captureFrame);
+        captureFrame.pacingOffset100ns=displaySlotOffset100ns.value_or(0);
+        if(capture_)captureRecorded=capture_->record(list,captureFrame);
+        if(contentTap){
+            // A new blit replaces any prepared frame that did not flip.
+            contentTap->discarded();
+            contentRecorded=contentTap->record(list,captureFrame);
+        }
     }
     // Interpolation region for the XeSS present-sink FG backend.
     // It must follow the PresentBlit view mapping (contain * zoom, view
@@ -1060,10 +1119,16 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     }
 
     gpuTimer_.mark(list,diagnostics::GpuStage::Blit,true);gpuTimer_.resolve(list);
-    if(!ring.submitAndSignal(commandSlot))return false;gpuTimer_.submitted(ring.lastSignaledValue());
+    if(identity.sourceFrameId)ring.traceNextSubmission(commandSlot,identity,"PresentBlit",generated?"generated":"real");
+    diagnostics::PresentCallTrace::mark("Inline.record blit commands");
+    const bool blitSubmitted=ring.submitAndSignal(commandSlot);
+    diagnostics::PresentCallTrace::mark("Inline.submit blit commands");
+    if(!blitSubmitted)return false;gpuTimer_.submitted(ring.lastSignaledValue());
     reflex_.blitEnd(reflexFrame);
     const bool observePresent=captureRecorded;
     if(captureRecorded){captureRecorded=false;capture_->submitted(fence,ring.lastSignaledValue());}
+    const bool observeContent=contentRecorded;
+    if(contentRecorded){contentRecorded=false;contentTap->submitted(fence,ring.lastSignaledValue());}
     if(probeIssued){probePending_=true;probeFenceValue_=ring.lastSignaledValue();}
     // Custom: collect the previous probe as soon as the GPU reports it complete.
     // GetCompletedValue is a plain read, so presentation never waits here.
@@ -1071,25 +1136,29 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         publishLiveCoverage(hdrCurve,identity);
     if(presentationQueue_)graph.presentationSubmitted(slot,fence,ring.lastSignaledValue());
     if(prepareOnly){
+        lastPreblitFence_=ring.lastSignaledValue();
         prepared_={true,slot,generated,referencesValid,baseReference,comparison,split,identity,requestedView,sourcePts100ns,
             unsigned(rc.right),unsigned(rc.bottom),sink_.width(),sink_.height(),backBufferIndex,generation_,reflexFrame,
-            MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),retained};
+            MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),retained,ring.lastSignaledValue(),observeContent};
         ++preblitPrepared_;
         return true;
     }
-    return finishPresent(ctx,ring,presentStart,slotWaitStart,resized,resizeEnd,beginEnd,reflexFrame,generated,identity,observePresent,retained,backBufferIndex,false);
+    return finishPresent(ctx,ring,presentStart,slotWaitStart,resized,resizeEnd,beginEnd,reflexFrame,generated,identity,observePresent,retained,backBufferIndex,false,displaySlotOffset100ns.has_value(),observeContent);
 }
 bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
                                    bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
                                    uint64_t reflexFrame,bool generated,pipeline::FrameIdentity identity,bool observePresent,const RetainedFrame& retained,
-                                   unsigned backBufferIndex,bool prepared){
+                                   unsigned backBufferIndex,bool prepared,bool retainDisplaySlot,bool observeContent){
     Status st=Status::Ok;
     lastBuffer_=backBufferIndex;hasPresented_=true;
     const auto dxgiStart=std::chrono::steady_clock::now();
+    diagnostics::PresentCallTrace::mark("VideoPresenter.finishPresent entry");
     lastPresentCallHost100ns_=std::chrono::duration_cast<std::chrono::nanoseconds>(dxgiStart.time_since_epoch()).count()/100;
     reflex_.presentStart(reflexFrame,generated);
-    const bool presented=sink_.present(st);
+    diagnostics::PresentCallTrace::mark("Reflex.presentStart");
+    const bool presented=sink_.present(st,retainDisplaySlot);
     if(observePresent)capture_->presented(presented?lastPresentCallHost100ns_:0);
+    if(observeContent)contentReadback_->presented(presented?lastPresentCallHost100ns_:0);
     reflex_.presentEnd(reflexFrame,generated);
     const auto presentEnd=std::chrono::steady_clock::now();
     const auto ms=[](auto d){return std::chrono::duration<double,std::milli>(d).count();};
@@ -1106,18 +1175,30 @@ bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlot
         displayCompositionMode_=scanout.compositionMode;
         displayScanoutP95Ms_=scanout.samples>=10?scanout.p95Ms:-1;
         const auto liveTelemetry=displayStats?sink_.scanoutTelemetry():gfx::ScanoutTelemetry{};
-        if(liveTelemetry.supported&&liveTelemetry.fps>0.0){
-            displayedFps_=liveTelemetry.fps;
-        }else{
-            displayedFps_=scanout.scanoutElapsedMs>=200.0?(double(scanout.scanoutDisplayed)*1000.0/scanout.scanoutElapsedMs):-1.0;
-        }
-        lastScanoutDrops_=scanout.scanoutDrops;
-        lastScanoutRepeats_=scanout.scanoutRepeats;
         const bool vrrCapable = gfx::vrrPresentationAvailable(vrr_);
         // ADL reports FreeSync availability in this mode, without a scanout-active flag.
         const bool vrrActive = currentVrrActive();
+        const bool fixedSlotCounts = !vrrActive && (!liveTelemetry.supported || liveTelemetry.fixedRefreshSlotCounters);
+        if(liveTelemetry.supported&&liveTelemetry.fps>0.0){
+            displayedFps_=liveTelemetry.fps;
+        }else{
+            displayedFps_=fixedSlotCounts&&scanout.scanoutElapsedMs>=200.0
+                ? double(scanout.scanoutDisplayed)*1000.0/scanout.scanoutElapsedMs : -1.0;
+        }
+        lastScanoutDrops_=fixedSlotCounts?scanout.scanoutDrops:0;
+        lastScanoutRepeats_=fixedSlotCounts?scanout.scanoutRepeats:0;
         sink_.setVrrActive(vrrActive);
-        if(scanout.samples||scanout.compositionMode>=0||scanout.scanoutDisplayed>0)veyra::log::info("display-latency",std::format("presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} displayedFps={:.2f} scanoutDrops={} scanoutRepeats={} (DXGI frame statistics: Present call to the vblank that showed it, VSync and Automatic DXGI presents; Automatic dates only frames named as shown; compositionMode 0 composed 1 overlay 2 none 3 failure -1 unknown; not a photon measurement)",scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,scanout.replacedAtLeast,scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive,displayedFps_,scanout.scanoutDrops,scanout.scanoutRepeats));
+        if(scanout.samples||scanout.compositionMode>=0||scanout.scanoutDisplayed>0||liveTelemetry.supported){
+            const auto slotCount=[fixedSlotCounts](uint64_t count){return fixedSlotCounts?int64_t(count):int64_t{-1};};
+            veyra::log::info("display-latency",std::format(
+                "presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} "
+                "replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} displayedFps={:.2f} "
+                "scanoutDrops={} scanoutRepeats={} (DXGI frame statistics; VRR FPS counts observed display IDs; "
+                "-1 means unavailable; compositionMode 0 composed 1 overlay 2 none 3 failure)",
+                scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,slotCount(scanout.replacedAtLeast),
+                scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive,displayedFps_,
+                slotCount(scanout.scanoutDrops),slotCount(scanout.scanoutRepeats)));
+        }
         const double sampleSeconds = scanoutSampleAt_.time_since_epoch().count() > 0
             ? std::chrono::duration<double>(presentEnd - scanoutSampleAt_).count() : 0;
         scanoutSampleAt_ = presentEnd;
@@ -1192,6 +1273,7 @@ void VideoPresenter::close(){
     xessInputId_=0;xessWork_={};xessWorkPosition_=0;
     reflex_.close();reflexFrame_=reflexInputFrame_=0;
     if(presentationRing_.initialized())presentationRing_.drainQueue();
+    if(contentReadback_){contentReadback_->discarded();contentReadback_->collectCompleted();}
     hasPresented_=false;gpuTimer_.close();compositeTarget_.Reset();exclusionUiTarget_.Reset();exclusionHudlessTarget_.Reset();exclusionUiEnabled_=false;copyBeforePresent_=copyEligible_=false;rtvs_.Reset();
     // The expansion table is an UPLOAD heap resource with a live mapping; unmap
     // before releasing it, or the next chain leaks both.
@@ -1203,6 +1285,7 @@ void VideoPresenter::close(){
     presentMotionPass_={};presentMotion_={};previousXessWidth_=previousXessHeight_=0;
     amdObjectDepthPass_={};amdObjectDepth_={};amdObjectDepthEnabled_=false;amdObjectDepthView_=-1;
     presentationRing_.shutdown();presentationFence_.Reset();presentationQueue_.Reset();
+    lastPreblitFence_=orderedPreblitFence_=0;orderedPreblitQueue_=nullptr;
     if(presentationEvent_){CloseHandle(presentationEvent_);presentationEvent_=nullptr;}
     presentationDevice_=nullptr;presentationFormat_=DXGI_FORMAT_UNKNOWN;window_=nullptr;temporarySurface_=nullptr;
 }
@@ -1316,15 +1399,12 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
         effective.outputRate=OutputRateMode::Off;
         capNotice=L"此补帧提供方暂不支持独立输出限帧，已保留设置";
     }
-    // 可变刷新: when the applied monitor mode can request VRR, Automatic presents like
-    // explicit Vsync - the G-SYNC/FreeSync + V-SYNC combination. Inside the
-    // VRR range the panel starts a refresh when the frame arrives, so the
-    // VSync wait is about zero and nothing tears; above the range the
-    // one-deep VSync queue below holds. Without VRR (switch off, another
-    // monitor, driver setting off) Automatic stays Present(0,0).
+    // A VRR request or a G-SYNC display already active with application FG
+    // uses an ordered one-deep flip queue. Present(0,0) can discard the frame
+    // ahead of it even when the GPU and media clock are keeping up.
     displayRefreshHz();
     const bool wasVrrSync=vrrSync_;
-    vrrSync_=vrrSyncWanted(requested,vrr_);
+    vrrSync_=vrrSyncWanted(requested,vrr_,fg&&!xessActive());
     sink_.setVrrActive(currentVrrActive());
     // VRR presentation just started: ask the driver once more whether it runs.
     if(vrrSync_&&!wasVrrSync)vrrConfirmAt_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
@@ -1342,7 +1422,8 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
         return line;
     };
     const std::wstring syncMode=vrrSync_?L"显示同步：自动 + 可变刷新":requested.display==DisplaySync::Automatic?L"显示同步：自动":vsync?L"显示同步：垂直同步":L"显示同步：允许撕裂";
-    const std::wstring syncDetail=vrrSync_?(gfx::vrrLevel(vrr_)>=4?L"屏幕跟着画面刷新，不撕裂":L"已请求，等待驱动确认"):requested.display==DisplaySync::Automatic?L"不撕裂，也不等待垂直同步（延迟最低）":L"";
+    const std::wstring syncDetail=!vrrSync_&&requested.display==DisplaySync::Automatic
+        ?L"不撕裂，也不等待垂直同步（延迟最低）":L"";
     if(!reflexDisabled){effective.enabled=false;effective.nvidiaLowLatency=NvidiaLowLatency::Off;sink_.configurePacing(false,vsync,tearing);status=join({L"英伟达低延迟撤销失败，请关闭视频后重试",syncMode,syncDetail});return effective;}
     if(xessActive()){
         // The provider owns Present for its generated frames, so neither the
