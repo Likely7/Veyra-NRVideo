@@ -125,6 +125,7 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         veyra::engine::NrModelLabSettings::sameValues(recoveredLab.values(), pending_.nrModelLab.values());
     if ((rejectedLabEdit || stockFallback) && recoveredLab != pending_.nrModelLab) {
         pending_.nrModelLab = recoveredLab;
+        lastAcceptedSettings_.reset();
         veyra::log::info("ui-nr-lab", std::format("rejectedRevision={} restoredModels={}",
             snapshot.rejectedRevision, unsigned(recoveredLab.enabledModels)));
     }
@@ -135,6 +136,7 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
                 pending_.nrLayers[i].enabled=snapshot.desired.nrLayers[i].enabled;
         }
         pending_.nrRuntime=snapshot.desired.nrRuntime;pendingNrRevision_=0;
+        lastAcceptedSettings_.reset();
         for(uint32_t i=0;i<pending_.nrLayerCount&&i<pending_.nrLayers.size();++i)
             pending_.nrLayers[i].runtime=pending_.nrRuntime;
         veyra::log::info("ui-nr-rollback",std::format("rejectedRevision={} restoredRuntime={}",snapshot.rejectedRevision,veyra::engine::nrRuntimeName(pending_.nrRuntime)));
@@ -164,6 +166,7 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         pending_.vfgPerfOptimized=snapshot.desired.vfgPerfOptimized;
         pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;pendingFgRevision_=0;
         lastHandledFgRejection_=snapshot.rejectedRevision;
+        lastAcceptedSettings_.reset();
         veyra::log::info("ui-fg-rollback",std::format("rejectedRevision={} restoredBackend={} restoredMultiplier={}",
             snapshot.rejectedRevision,int(pending_.frameGenerationBackend),pending_.multiplier));
     }else if(snapshot.rejectedRevision!=0&&snapshot.rejectedRevision!=lastHandledFgRejection_&&
@@ -187,6 +190,7 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
         pending_.amdVfgFlowResolution=snapshot.desired.amdVfgFlowResolution;
         pendingFgRevision_=0;
         lastHandledFgRejection_=snapshot.rejectedRevision;
+        lastAcceptedSettings_.reset();
         veyra::log::info("ui-fg-rollback",std::format(
             "vfg-downgrade rejectedRevision={} restoredQuality={} restoredAutoRegulate={} restoredFgSmooth={} restoredMultiplier={}",
             snapshot.rejectedRevision,pending_.vfgQuality,pending_.vfgAutoRegulate?1:0,pending_.fgSmooth?1:0,pending_.multiplier));
@@ -212,9 +216,13 @@ PlayerUiFacade::Frame PlayerUiFacade::poll() {
             restoreTier(pending_.dualSrQuality, snapshot.desired.dualSrQuality, snapshot.applied.dualSrQuality);
         if (primary || secondary) {
             pendingSrRevision_ = snapshot.applied.revision;
+            lastAcceptedSettings_.reset();
             veyra::log::info("ui-sr-rollback", std::format("rejectedRevision={} quality={} dualQuality={}",
                 snapshot.rejectedRevision, pending_.videoSrQuality, pending_.dualSrQuality));
         }
+    }
+    if (haveLast_ && snapshot.sessionId != last_.sessionId) {
+        lastAcceptedSettings_.reset();
     }
     Frame frame;
     frame.snapshot = snapshot;
@@ -251,7 +259,7 @@ bool PlayerUiFacade::applySettings(const veyra::engine::EnhancementSettings& sav
     // field the engine actually sees. Requests carrying an `order` (chain
     // layout) bypass the gate on purpose - a different runtime order is never a
     // no-op even when the settings struct happens to compare equal.
-    if (settings == lastAcceptedSettings_ && !order) {
+    if (lastAcceptedSettings_ && settings == *lastAcceptedSettings_ && !order) {
         return true;
     }
     uint64_t acceptedRevision=0;

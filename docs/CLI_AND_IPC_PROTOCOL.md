@@ -106,7 +106,7 @@ Populate or append entries to `PlaylistModel` (and optionally configure `autoAdv
     "clear": true
   }
   ```
-  - `paths` (string array, optional): media paths or URLs to add.
+  - `paths` (string array, optional): local media file paths to add (`PlaylistModel::addPaths` filters out network URLs and queues local files asynchronously).
   - `autoAdvance` (boolean, optional): sets `PlaylistModel::autoAdvance` (e.g., `false` when an external cast bridge owns queue progression).
   - `clear` (boolean, optional, `playlist_set` only, default `true`): clears existing playlist items before adding `paths`.
 - **Response**: `{"ok":true,"cmd":"playlist_set","queuedPaths":2,"autoAdvance":false}`

@@ -49,6 +49,7 @@ public:
     void setPending(veyra::engine::EnhancementSettings settings) {
         settings.content=veyra::engine::currentContentRate(settings.content);
         pending_ = std::move(settings);
+        lastAcceptedSettings_.reset();
     }
     // True while the engine has not yet applied what the UI asked for.
     bool applying() const;
@@ -124,8 +125,9 @@ private:
     veyra::engine::PlayerSnapshot last_{};
     veyra::engine::EnhancementSettings pending_{};
     // Same-value gate (see PlayerUiFacade::applySettings): the last settings the
-    // engine actually accepted. Defaulted so the first commit always goes through.
-    veyra::engine::EnhancementSettings lastAcceptedSettings_{};
+    // engine actually accepted. Empty until the first commit (and cleared on
+    // engine rollback, setPending(), or session change) so retries always go through.
+    std::optional<veyra::engine::EnhancementSettings> lastAcceptedSettings_;
     uint64_t pendingFgRevision_=0;
     uint64_t lastHandledFgRejection_=0;
     uint64_t pendingNrRevision_=0;
