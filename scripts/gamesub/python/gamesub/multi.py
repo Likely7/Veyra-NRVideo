@@ -672,10 +672,11 @@ class MultiEngine:
         for channel in self.channels:
             channel.set_npc_mode(mode, force=changed)
 
-    def submit(self, samples, rate, end, channel_mask=0, *, sample_end=None):
+    def submit(self, samples, rate, end, channel_mask=0, *, sample_end=None, pcm_segment=None):
         from .recognition_groups import group_channels
         window = self.frontend.window(samples, rate, end, channel_mask)
         window.sample_end = sample_end
+        window.pcm_segment = pcm_segment
         if self.broadcast is not None:
             window.broadcast_epoch=self.broadcast.epoch
         groups = group_channels(self.channels)

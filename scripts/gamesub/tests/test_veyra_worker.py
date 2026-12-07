@@ -293,7 +293,7 @@ class WorkerProtocolTest(unittest.TestCase):
         self.assertIsNone(stream.window(first_complete_us-1, 0))
         window = stream.window(first_complete_us, 0)
         self.assertIsNotNone(window, 'Veyra may timestamp capture PCM 1500 ms into the future')
-        _, end_us, received = window
+        _, end_us, received, _ = window
         self.assertEqual((end_us, received), (first_complete_us, 30*len(samples)))
 
         display = worker.Display()
@@ -343,6 +343,61 @@ class WorkerProtocolTest(unittest.TestCase):
             self.assertEqual(first['valid_until_us'], 5_500_000)
             self.assertEqual(publish(5.5)['source'], '')
             self.assertEqual(obs.snapshot()['source_text'], '')
+
+    def test_short_forward_gap_keeps_recognition_generation_and_never_splices_pcm(self):
+        stream = worker._Stream(Config(window=.6, interval=.1, warmup=.25))
+        original = np.ones(1600, dtype='<f4')
+        resumed = np.full(1600, 2, dtype='<f4')
+        start = 10_000_000
+        with patch.object(worker, '_clock_us', return_value=start), patch.object(worker, '_write') as emit:
+            for i in range(4):
+                stream._receive_audio(3, start + i*100_000, original)
+            before = stream.generation
+            for i in range(4):
+                stream._receive_audio(3, start + 620_000 + i*100_000, resumed)
+            self.assertEqual(stream.generation, before, '220 ms must not reset the confirmed timeline')
+            emit.assert_not_called()
+            old = stream.window(start + 400_000, 0)
+            self.assertTrue(all(np.all(x == 1) for x in old[0]), 'queued pre-gap PCM remains playable')
+            self.assertIsNone(stream.window(start + 820_000, old[2]))
+            parts, end, cursor, segment = stream.window(start + 920_000, old[2])
+            self.assertEqual(end, start + 920_000)
+            self.assertEqual((cursor, segment), (14720, 9920))
+            self.assertEqual(sum(map(len, parts)), 4800)
+            self.assertTrue(all(np.all(x == 2) for x in parts), 'the query must contain only real post-gap PCM')
+            stream._receive_audio(3, start + 1_520_000, resumed)
+            self.assertEqual(stream.generation, before + 1, '500 ms must still reset recognition')
+
+    def test_broadcast_uses_confirmed_position_to_verify_after_a_short_gap(self):
+        from types import SimpleNamespace
+        from gamesub.broadcast_stream import BroadcastStreamEngine
+        from gamesub.multi import AudioWindow
+
+        cfg = Config()
+        seen = []
+
+        def evidence(samples, end, expected, elapsed):
+            seen.append(expected)
+            return Evidence(continuation=Match('radio', 12.72, end, .9, 24, 0, .03))
+
+        lib = SimpleNamespace(cfg=cfg, evidence=evidence)
+        front = SimpleNamespace(epoch=0, bind=lambda *_: None, read=lambda _: None)
+        engine = BroadcastStreamEngine(lib, worker.Display(), front, 'radio')
+        engine.loaded = 'radio'
+        locked = Match('radio', 11, 17, .9, 24, 0, .03)
+        engine.tracker.accept_verified(locked, 17.)
+        revision = engine.tracker.revision
+        engine.clock_end = 17.
+        engine.clock_layout = (cfg.rate, (), 0)
+        engine.clock_epoch = engine.clock_segment = 0
+        window = AudioWindow(np.full(round(1.5*cfg.rate), .2, dtype='<f4'), cfg.rate, 18.72)
+        window.pcm_segment = 2048  # The window begins after a 220 ms hole.
+        engine.step_window(window)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][0], 'radio')
+        self.assertAlmostEqual(seen[0][1], 12.72)
+        self.assertEqual(engine.d.line.state, 'LOCKED')
+        self.assertEqual(engine.tracker.revision, revision)
 
     def test_confirmed_switch_uses_the_new_tracks_position_after_the_visible_cue(self):
         cfg = Config()

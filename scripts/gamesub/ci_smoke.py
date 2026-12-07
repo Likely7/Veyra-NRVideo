@@ -34,8 +34,10 @@ def make_fixture(work, db, cfg):
     library = Library(db, cfg)
     with closing(library.db), library.db:
         library.add(reference, AUDIO_ID, 'Generated CI signal')
-        library.db.execute("INSERT INTO cue VALUES(?,0,12,?,?,NULL)",
-                           (library.by_id[AUDIO_ID], 'Synthetic test caption.', '合成信号测试字幕。'))
+        library.db.executemany("INSERT INTO cue VALUES(?,?,?,?,?,NULL)", [
+            (library.by_id[AUDIO_ID], 0, 6.4, 'Synthetic test caption.', '合成信号测试字幕。'),
+            (library.by_id[AUDIO_ID], 6.4, 12, 'Caption after the gap.', '音频恢复后的字幕。'),
+        ])
     clip = samples[rate:8 * rate]
     # Render a cropped, quieter excerpt with background noise on a different
     # sample grid, just as the Veyra audio tap expects from a Windows sink.
@@ -70,11 +72,12 @@ def main():
         environ = dict(os.environ, GAMESUB_OBS_PORT='0')
         windows = Path(os.environ['SystemRoot'])
         environ['PATH'] = os.pathsep.join(map(str, (windows / 'System32', windows)))
-        process = subprocess.run(cmd, timeout=105, cwd=stage, env=environ)
+        process = subprocess.run([*cmd, '--pcm-gap'], timeout=105, cwd=stage, env=environ)
         report = json.loads(result.read_text('utf-8')) if result.is_file() else {}
         print(json.dumps(report, ensure_ascii=False, indent=2), flush=True)
         if (process.returncode != 0 or report.get('pass') is not True
                 or report.get('audio_id') != AUDIO_ID
+                or report.get('pcm_gap_survived_and_recognized_next_cue') is not True
                 or report.get('pause_clears_and_detaches') is not True
                 or not report.get('original_chars') or not report.get('translation_chars')):
             raise SystemExit(f'Windows host smoke test failed (exit {process.returncode})')

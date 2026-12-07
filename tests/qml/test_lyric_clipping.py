@@ -3,7 +3,7 @@
 import argparse
 import json
 from pathlib import Path
-from test_radio_lyrics import (QGuiApplication, QFontDatabase, QQmlApplicationEngine,
+from test_radio_lyrics import (capture_overlay, QGuiApplication, QFontDatabase, QQmlApplicationEngine,
     QObject, QUrl, QRectF, descendants, settle, song, value, qVersion)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,16 +50,18 @@ Window { width:1920; height:1080; visible:true; color:"#38424b"
                 rows = [next(x for x in items if x.objectName() == prefix+str(i)) for i in (2,3,4)]
                 bounds = QRectF(0,0,viewport.width(),viewport.height())
                 for row in rows:
+                    if row.opacity()==0:
+                        continue
                     for text in row.childItems():
                         if not text.isVisible() or not text.objectName():
                             continue
                         # Include outline and neighbor texture padding, not just the font box.
                         rect = text.mapRectToItem(viewport, QRectF(-3,-3,text.width()+6,text.height()+6))
                         assert bounds.adjusted(-.01,-.01,.01,.01).contains(rect), (position,size,mode,row.objectName(),rect,bounds)
-                clipped = window.grabWindow()
+                clipped = capture_overlay(window)
                 viewport.setClip(False)
                 settle()
-                unclipped = window.grabWindow()
+                unclipped = capture_overlay(window)
                 viewport.setClip(True)
                 settle()
                 if clipped != unclipped:
@@ -76,22 +78,31 @@ Window { width:1920; height:1080; visible:true; color:"#38424b"
         for cue in music['cues']:
             cue['original'] = 'The night keeps rolling over and I am driving down the coastline ' * 3
             cue['translation'] = '沿着这条海岸公路一直向前开，直到天边出现第一道晨光' * 3
-        host.setProperty('hudState', dict(active=True, reducedMotion=True, displayMode=2,
+        host.setProperty('hudState', dict(active=True, reducedMotion=False, displayMode=2,
             music=music, musicPosition=position, musicSize=2,
             layout=dict(videoRect=QRectF(0,0,1920,1080))))
-        settle(100)
+        settle(410)
+        overlay.setProperty('animateMoves', False)
         for progress in (0., .1, .3, .5, .7, .9):
             overlay.setProperty('scrollIndex',3+progress)
             items = list(descendants(window.contentItem()))
             viewport = next(x for x in items if x.objectName()=='lyricsViewport')
+            bands = []
             for row in items:
                 if not row.objectName().removeprefix('verticalLyric').isdigit() or not row.isVisible() or row.opacity()<.12:
                     continue
+                ink = []
                 for text in row.childItems():
                     if not text.isVisible() or not text.objectName():
                         continue
                     rect = text.mapRectToItem(viewport,QRectF(-3,-3,text.width()+6,text.height()+6))
                     assert -.05<=rect.top() and rect.bottom()<=viewport.height()+.05, (position,progress,row.objectName(),rect)
+                    ink.append(rect)
+                if ink:
+                    bands.append((min(r.top() for r in ink),max(r.bottom() for r in ink)))
+            if position in ('left','right'):
+                bands.sort()
+                assert all(a[1]<=b[0] for a,b in zip(bands,bands[1:])), (position,progress,bands)
             cases.append(dict(position=position,scroll_progress=progress,complete_glyphs=True))
     assert not warnings, warnings
     (args.out_dir/'validation.json').write_text(json.dumps(dict(qt=qVersion(),

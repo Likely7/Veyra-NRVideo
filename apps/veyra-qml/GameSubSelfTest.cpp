@@ -61,8 +61,9 @@ int runGameSubSelfTest(int argc, char** argv) {
     // Separate from QApplication, profiles, capture devices and the graphics engine.
     QCoreApplication app(argc, argv);
     const auto args = app.arguments();
-    if (args.size() != 4) {
-        std::fputs("Usage: veyra_qml_ui.exe --gamesub-self-test <48 kHz stereo PCM16 WAV> <result.json>\n", stderr);
+    const bool testGap = args.size() == 5 && args[4] == QStringLiteral("--pcm-gap");
+    if (args.size() != 4 && !testGap) {
+        std::fputs("Usage: veyra_qml_ui.exe --gamesub-self-test <48 kHz stereo PCM16 WAV> <result.json> [--pcm-gap]\n", stderr);
         return 2;
     }
     QJsonObject result{{"version", VEYRA_GAMESUB_SELFTEST_VERSION},
@@ -80,15 +81,17 @@ int runGameSubSelfTest(int argc, char** argv) {
     QElapsedTimer elapsed;
     elapsed.start();
     const auto frameCount = fixture.size() / frameBytes;
-    qsizetype sent = 0;
+    qsizetype sent = 0, dropped = 0;
     qint64 startUs = 0;
+    qint64 firstCaptionUs = 0, gapUs = 0;
+    QString firstCaption;
     int renderer = 0; // An identity token; no render endpoint is opened.
     int code = 1;
     auto finish = [&](bool pass, const QString& reason) {
         timer.stop();
         result.insert("pass", pass);
         result.insert("status", sub.statusText());
-        result.insert("sent_frames_48k", sent);
+        result.insert("sent_frames_48k", sent - dropped);
         result.insert("elapsed_ms", elapsed.elapsed());
         if (!reason.isEmpty()) {
             result.insert("error", reason);
@@ -100,16 +103,35 @@ int runGameSubSelfTest(int argc, char** argv) {
     };
 
     QObject::connect(&timer, &QTimer::timeout, &app, [&] {
+        const auto now = sink::recordingClockUs();
         const auto original = sub.sourceText();
         const auto translated = sub.translatedText();
         const auto music = sub.music();
         const bool hasLyric = music.value("visible").toBool() && music.value("currentIndex", -1).toInt() >= 0;
-        if (!original.isEmpty() || !translated.isEmpty() || hasLyric) {
+        if (testGap) {
+            if (!firstCaptionUs && !original.isEmpty()) {
+                firstCaptionUs = now;
+                firstCaption = original;
+                result.insert("first_caption_ms", (now - startUs) / 1000);
+            }
+            if (firstCaptionUs && (!gapUs || now < gapUs + 1200000) && original != firstCaption) {
+                result.insert("first_caption_visible_ms", (now - firstCaptionUs) / 1000);
+                finish(false, QStringLiteral("The first caption disappeared before its cue end"));
+                return;
+            }
+        }
+        const bool matched = !original.isEmpty() || !translated.isEmpty() || hasLyric;
+        const bool recovered = gapUs && !original.isEmpty() && original != firstCaption;
+        if (testGap ? recovered : matched) {
+            if (testGap) {
+                result.insert("pcm_gap_survived_and_recognized_next_cue", true);
+                result.insert("next_caption_ms", (now - startUs) / 1000);
+            }
             result.insert("audio_id", sub.audioId());
             result.insert("original_chars", original.size());
             result.insert("translation_chars", translated.size());
             if (hasLyric) result.insert("music", QJsonObject::fromVariantMap(music));
-            result.insert("pcm_before_caption_ms", qint64(sent) * 1000 / rate);
+            result.insert("pcm_before_caption_ms", qint64(sent - dropped) * 1000 / rate);
             sub.setPlaybackActive(false, 1);
             const bool cleared = sub.sourceText().isEmpty() && sub.translatedText().isEmpty()
                 && sub.music().isEmpty()
@@ -124,7 +146,6 @@ int runGameSubSelfTest(int argc, char** argv) {
                 finish(false, QStringLiteral("GameSub audio tap unavailable"));
             return;
         }
-        const auto now = sink::recordingClockUs();
         if (!startUs) {
             startUs = now;
             result.insert("tap_started", true);
@@ -132,13 +153,24 @@ int runGameSubSelfTest(int argc, char** argv) {
         }
         if (sent >= frameCount) {
             if (now >= startUs + qint64(frameCount) * 1000000 / rate + 1000000)
-                finish(false, QStringLiteral("No caption matched this fixture"));
+                finish(false, testGap ? QStringLiteral("No new caption after the gap")
+                                      : QStringLiteral("No caption matched this fixture"));
             return;
         }
         std::array<float, blockFrames * 2> pcm;
         for (int burst = 0; burst < 5 && sent < frameCount; ++burst) {
             const qint64 stamp = startUs + qint64(sent) * 1000000 / rate;
             if (stamp > now) break;
+            if (testGap && firstCaptionUs && !gapUs && stamp >= firstCaptionUs + 1200000) {
+                // Drop samples without rewriting timestamps. Both sides see a
+                // real gap, and the rest of the source can still be recognized.
+                constexpr int gapMs = 220;
+                dropped = std::min(frameCount - sent, qsizetype(rate * gapMs / 1000));
+                sent += dropped;
+                gapUs = stamp;
+                result.insert("pcm_gap_ms", gapMs);
+                break;
+            }
             const auto frames = std::min<qsizetype>(blockFrames, frameCount - sent);
             const auto* samples = fixture.constData() + sent * frameBytes;
             for (qsizetype i = 0; i < frames * 2; ++i)

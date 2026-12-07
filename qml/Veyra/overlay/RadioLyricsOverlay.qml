@@ -14,11 +14,17 @@ Item {
     property real bottomInset: 0
     property rect topObstacle: Qt.rect(0,0,0,0)
     property bool reducedMotion: false
+    // Existing display hosts pass this when loading the lyric overlay.
+    property real pixelRatio: 1
     readonly property real hudScale: Math.max(0,Math.min(videoRect.width/1920,videoRect.height/1080))
     readonly property real canvasLeft: videoRect.x+(videoRect.width-1920*hudScale)/2
     readonly property real canvasTop: videoRect.y+(videoRect.height-1080*hudScale)/2
     readonly property bool horizontal: position === "bottom"
     readonly property bool sideLyrics: position === "right" || position === "left"
+    readonly property real pastLyricScale: .60
+    readonly property real nextLyricScale: .66
+    readonly property real sidePanelWidth: 360
+    readonly property real sidePanelX: position === "left" ? 1920*.015 : 1920*(1-.015)-sidePanelWidth
     readonly property bool hasTrack: !!music && music.visible !== false && String(music.audioId || "").length > 0
     readonly property int currentCueIndex: hasTrack ? Number(music.currentIndex === undefined ? -1 : music.currentIndex) : -1
     readonly property var lyricCues: hasTrack && music.cues ? music.cues : []
@@ -69,6 +75,24 @@ Item {
     property real loadedScrollIndex: -1
     property bool animateMoves: false
     property real scrollIndex: -1
+    readonly property real displayedScrollIndex: reducedMotion ? targetScrollIndex : scrollIndex
+    readonly property real sideCueEnd: {
+        if (!currentCue) return 0
+        const next = lyricCues.find(c => Number(c.index) === currentCueIndex+1)
+        const start = Number(currentCue.startSeconds)
+        const end = Number(currentCue.endSeconds)
+        return next && Number(next.startSeconds) > start ? Math.min(end,Number(next.startSeconds)) : end
+    }
+    readonly property real sideCueSpan: currentCue ? sideCueEnd-Number(currentCue.startSeconds) : 0
+    readonly property real sideCueRemainingMs: {
+        if (!currentCue) return 0
+        const start=Number(currentCue.startSeconds), at=Number(music?.positionSeconds)
+        return Math.max(0,1000*(sideCueEnd-(Number.isFinite(at) ? Math.max(start,at) : start)))
+    }
+    readonly property int sideScrollDuration: {
+        const span=sideCueSpan
+        return span > 0 ? Math.round(Math.min(300,span*420)) : 300
+    }
     FontMetrics {
         id: lyricMetrics
         font.family: root.lyricFont(root.currentText || "字")
@@ -87,44 +111,80 @@ Item {
     // Fit only the bilingual pair when the selected fonts exceed that band.
     readonly property real bottomPairScale: horizontal
         ? Math.max(0,Math.min(1,(lyricsRect.height-6)/(lyricMetrics.height+sourceMetrics.height+4))) : 1
-    readonly property int currentLineLimit: position === "top" || horizontal
-        || lyricsRect.height < 2*(lyricMetrics.height+sourceMetrics.height)+lyricMetrics.height*1.64+28 ? 1 : 2
+    readonly property bool sideBilingual: displayMode===2 && !!currentCue
+        && sourceMetrics.source.trim().length>0 && String(currentCue.translation || "").trim().length>0
+        && sourceMetrics.source!==currentCue.translation
+    // Measure the wrapped pair at its real display fonts before reserving any
+    // space for the next lyric. This also works with ordinary cue timestamps.
+    Text {
+        id: sideMainMeasure
+        visible:false; width:root.sidePanelWidth-6
+        text:root.sideLyrics ? root.currentText : ""; textFormat:Text.PlainText; wrapMode:Text.Wrap
+        font:lyricMetrics.font
+    }
+    Text {
+        id: sideSourceMeasure
+        visible:false; width:sideMainMeasure.width
+        text:root.sideLyrics && root.sideBilingual ? sourceMetrics.source : ""
+        textFormat:Text.PlainText; wrapMode:Text.Wrap; font:sourceMetrics.font
+    }
+    readonly property real sideTextRoom: Math.max(0,lyricsRect.height-10-(sideBilingual ? 4 : 0))
+    readonly property bool sidePairFits: sideMainMeasure.implicitHeight
+        +(sideBilingual ? sideSourceMeasure.implicitHeight : 0) <= sideTextRoom
+    readonly property var sideLineLimits: {
+        const main = Math.max(1,sideMainMeasure.lineCount)
+        const sub = sideBilingual ? Math.max(1,sideSourceMeasure.lineCount) : 0
+        const mainHeight = sideMainMeasure.implicitHeight
+        const subHeight = sub ? sideSourceMeasure.implicitHeight : 0
+        const room = sideTextRoom
+        if (sidePairFits) return [main,Math.max(1,sub)]
+        // Exceptional cues still have a bounded layout. In bilingual mode
+        // reserve room for both languages, then give the main line priority.
+        const mainStep = Math.max(1,mainHeight/main)
+        const subStep = sub ? Math.max(1,subHeight/sub) : 0
+        const reserve = sub ? Math.min(subHeight,Math.max(subStep,room/3)) : 0
+        const a = Math.max(1,Math.min(main,Math.floor((room-reserve)/mainStep)))
+        const b = sub ? Math.max(1,Math.min(sub,Math.floor((room-a*mainStep)/subStep))) : 1
+        return [a,b]
+    }
+    readonly property Item sideCurrentRow: {
+        if (sideLyrics && currentCueIndex>=0) {
+            for (let i=0;i<verticalRows.count;++i) {
+                const row=verticalRows.itemAt(i)
+                if (row && row.cueNumber===currentCueIndex) return row
+            }
+        }
+        return null
+    }
     readonly property real currentLyricHeight: {
         for (let i=0;i<verticalRows.count;++i) {
             const line=verticalRows.itemAt(i)
-            if (line && line.current) return line.textHeight
+            if (line && line.current) return Math.max(line.textHeight,lyricMetrics.height)
         }
         return lyricMetrics.height
     }
-    readonly property int neighborLineLimit: position !== "top" && !horizontal
-        && lyricsRect.height >= currentLyricHeight+2*lyricMetrics.height*1.64+24 ? 2 : 1
     readonly property real neighborExtent: {
-        let height=lyricMetrics.height*.86
+        let height=lyricMetrics.height*nextLyricScale
         for (let i=0;i<verticalRows.count;++i) {
             const line=verticalRows.itemAt(i)
             if (line && (hasContext || Math.abs(line.cueNumber-currentCueIndex)===1))
-                height=Math.max(height,line.textHeight*(line.beforeCenter ? .78 : .86))
+                height=Math.max(height,line.textHeight*(line.beforeCenter ? pastLyricScale : nextLyricScale))
         }
         return height
     }
-    readonly property real tallestLyric: {
-        let height=0
-        for (let i=0;i<verticalRows.count;++i) {
-            const line=verticalRows.itemAt(i)
-            if (line && (hasContext || Math.abs(line.cueNumber-currentCueIndex)<=1)) height=Math.max(height,line.textHeight)
-        }
-        return height
-    }
-    property real rowHeight: horizontal ? lyricsRect.height
-        : Math.min(Math.max(tallestLyric,lyricMetrics.height)+16,
+    property real rowHeight: sideLyrics ? 0 : horizontal ? lyricsRect.height
+        : Math.min(currentLyricHeight/2+neighborExtent/2+16,
                    Math.max(0,(lyricsRect.height-neighborExtent-8)/2))
     Behavior on rowHeight {
-        enabled: root.animateMoves && !root.reducedMotion
+        enabled: !root.sideLyrics && root.animateMoves && !root.reducedMotion
         NumberAnimation { duration:380; easing.type:Easing.InOutCubic }
     }
     Behavior on scrollIndex {
         enabled: root.animateMoves && !root.reducedMotion
-        NumberAnimation { duration: 380; easing.type: Easing.InOutCubic }
+        NumberAnimation {
+            duration: root.sideLyrics ? root.sideScrollDuration : 380
+            easing.type: root.sideLyrics ? Easing.OutCubic : Easing.InOutCubic
+        }
     }
     enabled: false
     focus: false
@@ -137,7 +197,7 @@ Item {
     function geometry() {
         let r=position === "top" ? Qt.rect(1920*.34,1080*.06,1920*.32,1080*.16)
             : horizontal ? Qt.rect(1920*.22,1080*.872,1920*.56,1080*.078)
-            : Qt.rect(position === "left" ? 1920*.015 : 1920*.765,1080*.34,1920*.22,1080*.28)
+            : Qt.rect(sidePanelX,1080*.34,sidePanelWidth,1080*.28)
         if (hudScale <= 0) return Qt.rect(0,0,0,0)
         const o=Qt.rect((topObstacle.x-canvasLeft)/hudScale,(topObstacle.y-canvasTop)/hudScale,
                         topObstacle.width/hudScale,topObstacle.height/hudScale)
@@ -151,8 +211,7 @@ Item {
         }
         const bottom=horizontal ? Math.min(1080*.95,designBottom) : Math.min(1080*.748,designBottom)
         r.height=Math.max(0,Math.min(r.height,bottom-r.y))
-        if (!horizontal && r.height < 170) r.height=0
-        if (horizontal && r.height < 64) r.height=0
+        if (r.height < (position === "top" ? 170 : 64)) r.height=0
         return r
     }
     function contrastGeometry() {
@@ -161,6 +220,12 @@ Item {
         let top=hasLyrics ? lyricsRect.y : metadataY
         let right=hasLyrics ? lyricsRect.x+lyricsRect.width : metaColumn.x+metaColumn.width
         let bottom=hasLyrics ? lyricsRect.y+lyricsRect.height : metadataY+metaColumn.height
+        if (hasLyrics && sideCurrentRow) {
+            const radius=sideCurrentRow.textHeight/2+4
+            const focus=lyricsRect.y+lyricsRect.height/2
+            top=Math.max(top,focus-radius-20)
+            bottom=Math.min(bottom,focus+radius+8+lyricMetrics.height*.76+14)
+        }
         if (metadataVisible) {
             x=Math.min(x,metaColumn.x); top=Math.min(top,metadataY)
             right=Math.max(right,metaColumn.x+metaColumn.width)
@@ -205,6 +270,43 @@ Item {
     Component.onCompleted: Qt.callLater(syncCues)
     ListModel { id: cueModel; objectName:"lyricsCueModel" }
 
+    // The preview elides after two lines. The scroll uses the original wrapped
+    // text, so even the characters replaced by the ellipsis pass through.
+    component ReadingBand: Item {
+        id: band
+        property alias text: head.text
+        property alias font: head.font
+        property alias textColor: head.color
+        property real progress: 0
+        height: head.implicitHeight+6
+        Text {
+            id: head
+            objectName:"lyricContinuationPreview"
+            x:3; y:3; width:band.width-6
+            visible:band.progress===0
+            textFormat:Text.PlainText; wrapMode:Text.Wrap
+            horizontalAlignment: root.position==="right" ? Text.AlignRight : Text.AlignLeft
+            maximumLineCount:2; elide:Text.ElideRight
+            style:Text.Outline; styleColor:"#141418"
+        }
+        Item {
+            // Start at the line box, not in the padding above it, so the
+            // previous line's descenders don't peek out at the final stop.
+            y:3; width:band.width; height:band.height-6
+            visible:band.progress>0
+            clip:true
+            Text {
+                objectName:"lyricContinuationText"
+                x:head.x; width:head.width
+                y:-Math.max(0,implicitHeight-head.implicitHeight)*band.progress
+                text:head.text; font:head.font; color:head.color
+                textFormat:head.textFormat; wrapMode:head.wrapMode
+                horizontalAlignment:head.horizontalAlignment
+                style:head.style; styleColor:head.styleColor
+            }
+        }
+    }
+
     component LyricLine: Item {
         id: line
         required property int cueNumber
@@ -212,21 +314,22 @@ Item {
         required property string translatedText
         property bool rowHorizontal: false
         readonly property bool current: root.currentCueIndex===cueNumber
+        readonly property bool inSideColumn: !rowHorizontal && root.sideLyrics
         readonly property bool beforeCenter: root.hasContext ? cueNumber===root.pastContextIndex : cueNumber<root.currentCueIndex
         readonly property real wheelPhase: root.hasContext
-            ? root.targetScrollIndex-root.scrollIndex+(beforeCenter ? -.65 : .65)
-            : cueNumber-root.scrollIndex
+            ? root.targetScrollIndex-root.displayedScrollIndex+(beforeCenter ? -.65 : .65)
+            : cueNumber-root.displayedScrollIndex
         readonly property real wheelAngle: Math.max(-76,Math.min(76,wheelPhase*38))*Math.PI/180
         readonly property real wheelTravel: Math.sin(wheelAngle)/Math.sin(38*Math.PI/180)
-        readonly property real wheelCompression: root.reducedMotion ? 1 : Math.cos(wheelAngle)
+        readonly property real wheelCompression: inSideColumn || root.reducedMotion ? 1 : Math.cos(wheelAngle)
         readonly property real frontness: Math.max(0,1-Math.abs(wheelPhase))
-        readonly property bool softened: visible && rowHorizontal===root.horizontal && !current
-            && (root.hasContext || Math.abs(root.currentCueIndex-cueNumber)===1)
-        readonly property real softResolution: beforeCenter ? .58 : .72
+        readonly property real wheelScale: 1-(1-root.nextLyricScale)*(1-frontness)
+            -(root.nextLyricScale-root.pastLyricScale)*Math.min(1,Math.max(0,-wheelPhase))
         readonly property string primaryText: root.primary(sourceText,translatedText)
-        readonly property bool showOriginal: current && root.displayMode===2 && sourceText.trim().length>0
+        readonly property bool showOriginal: (current || inSideColumn) && root.displayMode===2 && sourceText.trim().length>0
             && translatedText.trim().length>0 && sourceText!==translatedText
         readonly property real fontFit: showOriginal ? root.bottomPairScale : 1
+        readonly property bool readingContinuation: !!reading.item && reading.item.availableMs>=2400
         // At the start of a scroll the promoted row may already use taller
         // bilingual lettering. Fit its actual transformed ink, not the old
         // row height, inside the viewport. Fade neighbors at the outer edge
@@ -236,13 +339,46 @@ Item {
         readonly property real fittedCenter: Math.max(inkRadius,Math.min(viewport.height-inkRadius,wheelCenter))
         readonly property real edgeOpacity: rowHorizontal || current ? 1
             : Math.max(0,1-Math.abs(wheelCenter-fittedCenter)/Math.max(1,inkRadius*.5))
+        readonly property real sideFitScale: Math.min(wheelScale,Math.max(0,viewport.height-2)/(textHeight+8))
+        readonly property real sideRadius: (textHeight/2+4)*sideFitScale
+        readonly property real sideFocus: viewport.height/2
+        readonly property real incomingSideCenter: Math.min(viewport.height-sideRadius,
+            sideFocus+56*Math.max(0,Math.min(1,wheelPhase)))
+        readonly property real sideCenter: {
+            if (!inSideColumn) return 0
+            if (current) return incomingSideCenter
+            const active=root.sideCurrentRow
+            // The radii already include the scaled text and outline. Measure
+            // from those edges so smaller neighbors can sit closer.
+            if (active) return active.incomingSideCenter+(beforeCenter ? -1 : 1)*(active.sideRadius+8+sideRadius)
+            return sideFocus+(beforeCenter ? -56*Math.min(1,Math.abs(wheelPhase)) : 28)
+        }
+        readonly property real sideVisibleOpacity: {
+            if (current) return .45+.55*frontness
+            // Fade a complete row into the edge rather than cutting glyphs.
+            const edge = beforeCenter ? sideCenter-sideRadius : viewport.height-sideCenter-sideRadius
+            const mask = Math.max(0,Math.min(1,edge/14))
+            if (root.hasContext)
+                return mask*(beforeCenter ? (root.contextCues.length===1 ? .25 : 0) : .45)
+            // In reading mode the visible bands have a fixed height. The edge
+            // mask above already checks whether the neighbor fits beside them.
+            const readingActive=root.sideCurrentRow?.readingContinuation
+            if (!root.sidePairFits && !readingActive) return 0
+            if (beforeCenter && cueNumber===root.currentCueIndex-1) {
+                const outgoing=frontness*(.25+.75*Math.max(0,1+2*wheelPhase))
+                return mask*Math.max(readingActive ? 0 : .26,outgoing)
+            }
+            if (!beforeCenter && cueNumber===root.currentCueIndex+1)
+                return mask*.45*Math.max(0,Math.min(1,2-wheelPhase))
+            return 0
+        }
         width: rowHorizontal ? viewport.width*.5 : viewport.width
-        height: root.rowHeight
+        height: inSideColumn ? textHeight : root.rowHeight
         x: rowHorizontal ? viewport.width/2+wheelTravel*viewport.width*.375-width/2 : 0
-        y: rowHorizontal ? 0 : fittedCenter-height/2
-        opacity: (1-Math.min(1,Math.abs(wheelPhase))*(wheelPhase<0 ? .74 : .44))
+        y: rowHorizontal ? 0 : (inSideColumn ? sideCenter : fittedCenter)-height/2
+        opacity: inSideColumn ? sideVisibleOpacity : (1-Math.min(1,Math.abs(wheelPhase))*(wheelPhase<0 ? .74 : .44))
             *Math.max(0,Math.min(1,2-Math.abs(wheelPhase)))*(root.hasContext ? .75 : 1)*edgeOpacity
-        scale: 1-.14*Math.min(1,Math.abs(wheelPhase))-.08*Math.min(1,Math.max(0,-wheelPhase))
+        scale: inSideColumn ? sideFitScale : wheelScale
         transformOrigin: root.position === "right" ? Item.Right : root.position === "left" ? Item.Left : Item.Center
         objectName: (rowHorizontal ? "horizontalLyric" : "verticalLyric")+cueNumber
         // Orthographic cylinder projection: sin moves each line along the arc,
@@ -253,13 +389,15 @@ Item {
             xScale:line.rowHorizontal ? line.wheelCompression : 1
             yScale:line.rowHorizontal ? 1 : line.wheelCompression
         }
-        readonly property real textHeight: primaryLine.implicitHeight+(showOriginal ? originalLine.implicitHeight+4 : 0)
+        readonly property real textHeight: readingContinuation ? reading.height
+            : primaryLine.implicitHeight+(showOriginal ? originalLine.implicitHeight+4 : 0)
         Text {
             id: primaryLine
             objectName: line.current ? (line.rowHorizontal ? "currentHorizontalLyric" : "currentVerticalLyric") : "neighborLyric"
             x: line.rowHorizontal ? (parent.width-width)/2 : 3
             y: (line.height-line.textHeight)/2
             width: line.rowHorizontal ? viewport.width*(.25+.25*line.frontness)-12 : parent.width-6
+            visible:!line.readingContinuation
             text: line.primaryText; textFormat:Text.PlainText
             font.family:root.lyricFont(text)
             font.pixelSize:Math.max(1,Math.floor(root.lyricSize(text)*line.fontFit))
@@ -268,28 +406,66 @@ Item {
             style:Text.Outline; styleColor:"#141418"
             horizontalAlignment:line.rowHorizontal || root.position === "top" ? Text.AlignHCenter
                 : root.position === "right" ? Text.AlignRight : Text.AlignLeft
-            wrapMode:Text.Wrap; maximumLineCount:line.current ? root.currentLineLimit : root.neighborLineLimit
+            wrapMode:Text.Wrap
+            maximumLineCount:line.inSideColumn && line.current ? root.sideLineLimits[0] : 1
             elide:Text.ElideRight
-            // A small, smoothly upsampled text layer softens neighbors on both
-            // the default software renderer and GPU, without shader effects.
-            // Only the two visible neighbors allocate a layer; current stays sharp.
-            layer.enabled:line.softened
-            layer.smooth:true
-            layer.sourceRect:Qt.rect(-3,-3,width+6,height+6)
-            layer.textureSize:Qt.size(Math.max(1,Math.ceil((width+6)*line.softResolution)),
-                                      Math.max(1,Math.ceil((height+6)*line.softResolution)))
         }
         Text {
             id: originalLine
             objectName:"lyricOriginal"+line.cueNumber
             x:primaryLine.x; y:primaryLine.y+primaryLine.implicitHeight+4; width:primaryLine.width
-            visible:line.showOriginal
+            visible:line.showOriginal && !line.readingContinuation
             text:line.sourceText; textFormat:Text.PlainText
             font.family:root.lyricFont(text); font.pixelSize:Math.max(1,Math.floor(root.secondarySize(text)*line.fontFit))
             font.italic:!root.hasHan(text)
             font.weight:Font.Normal; color:"#E5E5E5"; style:Text.Outline; styleColor:"#141418"
             horizontalAlignment:primaryLine.horizontalAlignment
-            wrapMode:Text.Wrap; maximumLineCount:root.currentLineLimit; elide:Text.ElideRight
+            wrapMode:Text.Wrap
+            maximumLineCount:line.inSideColumn && line.current ? root.sideLineLimits[1] : 1
+            elide:Text.ElideRight
+        }
+        Loader {
+            id: reading
+            active:line.inSideColumn && line.current && !root.reducedMotion && root.sideCueSpan>=2.4
+                && (sideMainMeasure.lineCount>2 || (line.showOriginal && sideSourceMeasure.lineCount>2))
+            visible:line.readingContinuation
+            width:line.width
+            sourceComponent:Item {
+                id: continuation
+                objectName:"lyricContinuation"
+                implicitHeight:mainBand.height+(line.showOriginal ? sourceBand.height : 0)
+                // Capture the time budget once per cue. A fresh recognition
+                // snapshot of the same cue must not restart the reading motion.
+                property real availableMs:0
+                property real progress:0
+                readonly property int extraLines: Math.max(0,sideMainMeasure.lineCount-4,
+                    line.showOriginal ? sideSourceMeasure.lineCount-4 : 0)
+                Component.onCompleted: availableMs=root.sideCueRemainingMs
+                SequentialAnimation {
+                    running:continuation.availableMs>=2400
+                    PauseAnimation {
+                        duration:Math.round(continuation.availableMs*(continuation.extraLines>0 ? .28 : .42))
+                    }
+                    NumberAnimation {
+                        target:continuation; property:"progress"; from:0; to:1
+                        duration:Math.round(Math.min(continuation.availableMs*.52,420+continuation.extraLines*420))
+                        easing.type:continuation.extraLines>0 ? Easing.Linear : Easing.InOutCubic
+                    }
+                }
+                ReadingBand {
+                    id:mainBand
+                    width:continuation.width
+                    text:primaryLine.text; font:primaryLine.font; textColor:primaryLine.color
+                    progress:continuation.progress
+                }
+                ReadingBand {
+                    id:sourceBand
+                    y:mainBand.height; width:continuation.width
+                    visible:line.showOriginal
+                    text:originalLine.text; font:originalLine.font; textColor:originalLine.color
+                    progress:continuation.progress
+                }
+            }
         }
     }
 
@@ -355,7 +531,7 @@ Item {
                 id: metaColumn
                 objectName:"songMetadata"
                 visible:root.metadataVisible
-                x:root.position === "left" ? 1920*.015 : 1920*.765; y:root.metadataY; width:1920*.22; spacing:3
+                x:root.sidePanelX; y:root.metadataY; width:root.sidePanelWidth; spacing:3
                 Item {
                     id: songHeader
                     width:parent.width; height:Math.max(equalizer.height,songTitle.implicitHeight)

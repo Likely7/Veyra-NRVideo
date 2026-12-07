@@ -934,8 +934,7 @@ void QmlPlayerBridge::updateGameSubGpuPriorityCap() {
     const auto& s = i.snapshot;
     const bool playing = gameSubPlaybackAllowed(s.running, s.image, s.failed, i.openingSource,
                                                 s.transport == engine::TransportState::Playing);
-    const auto mode = i.prefString("gpuPriority");
-    const bool automatic = mode.isEmpty() || mode == QLatin1String("auto");
+    const bool automatic = gpuPriorityMode() == QLatin1String("auto");
     const bool separateGpuOverlay =
         (i.displayHud && i.displayHud->usesSeparateGpuDevice()) ||
         (i.recordingHud && i.recordingHud->usesSeparateGpuDevice()) ||

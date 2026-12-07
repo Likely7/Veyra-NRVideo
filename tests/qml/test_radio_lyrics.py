@@ -26,6 +26,19 @@ def settle(ms=70):
     loop=QEventLoop();QTimer.singleShot(ms,loop.quit);loop.exec()
 
 
+def capture_overlay(window):
+    # Native-window grabs can flatten alpha on software/offscreen platforms.
+    # Read the actual rendered HUD item, as the player composites this layer.
+    result=window.contentItem().grabToImage()
+    if result is None: raise RuntimeError('Cannot capture the HUD item')
+    if result.image().isNull():
+        loop=QEventLoop();result.ready.connect(loop.quit)
+        QTimer.singleShot(3000,loop.quit);loop.exec()
+    image=result.image()
+    if image.isNull(): raise RuntimeError('HUD item capture timed out')
+    return image
+
+
 def descendants(item):
     for child in item.childItems():
         yield child
@@ -68,12 +81,14 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     def show(lyric_position='right',music=None,**extra):
         host.setProperty('hudState',state(lyric_position,music,**extra));settle()
     def shot(name):
-        image=window.grabWindow();check(name+' renders',not image.isNull())
+        image=capture_overlay(window);check(name+' renders',not image.isNull())
         check(name+' saves',image.save(str(args.out_dir/name)));frames.append(name)
         return image
     show();check('empty music releases the surface',not value(host,'hasContent'))
+    def visible_item(item_name):
+        return next(i for i in descendants(overlay) if i.objectName()==item_name and i.isVisible())
     def face(item_name):
-        return QFontInfo(value(next(i for i in descendants(overlay) if i.objectName()==item_name and i.isVisible()), 'font'))
+        return QFontInfo(value(visible_item(item_name), 'font'))
     show('right',song())
     zh, en = face('currentVerticalLyric'), face('lyricOriginal3')
     check('default bilingual lyrics use 30px Chinese Regular and 20px English Regular Italic',
@@ -96,7 +111,9 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         show(position,song())
         check(position+' draws actual current lyrics',value(overlay,'hasLyrics') and value(overlay,'currentText')=='第3句，沿着海岸向前开')
         check(position+' metadata rule',value(overlay,'metadataVisible')==(position in ('right','left')))
-        if position in ('right','left'):check(position+' short bilingual neighbors fit fully',value(overlay,'rowHeight')*3<=value(overlay,'lyricsRect').height())
+        if position in ('right','left'):
+            previous,following=(next(x for x in descendants(overlay) if x.objectName()==f'verticalLyric{i}') for i in (2,4))
+            check(position+' keeps both short-cue neighbors subdued',0<previous.opacity()<following.opacity()<1)
         check(position+' surface is visible',value(host,'hasContent'))
         rect=value(overlay,'lyricsBounds')
         check(position+' stays inside video',QRectF(0,0,1920,1080).contains(rect))
@@ -118,6 +135,20 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             check(f'{position} {w}x{h} keeps line count',value(item,'lineCount')==1)
             check(f'{position} {w}x{h} keeps the current lyric at regular weight',value(item,'font').weight()==QFont.Normal)
     window.resize(1920,1080)
+    wrap_song=song(title='沿着海岸线穿过夜色去看城市灯火')
+    current_cue=wrap_song['cues'][1]
+    current_cue['translation']='沿着海岸线穿过夜色去看城市灯火'
+    current_cue['original']='We follow the coastline through the night to see the city lights.'
+    for position in ('right','left'):
+        show(position,wrap_song)
+        lyric, metadata=(value(overlay,n) for n in ('lyricsBounds','metadataBounds'))
+        check(position+' lyrics and metadata share a 360px column',lyric.width()==metadata.width()==360 and lyric.x()==metadata.x())
+        margin=lyric.left() if position=='left' else 1920-lyric.right()
+        check(position+' retains its edge margin',abs(margin-28.8)<.01)
+        for name in ('currentVerticalLyric','lyricOriginal3','songTitle'):
+            item=visible_item(name)
+            check(position+' '+name+' wraps without truncation',value(item,'lineCount')==2 and not value(item,'truncated'))
+        shot(position+'-wrapped.png')
     show('right',song(-1));check('intro preserves side metadata',value(overlay,'metadataVisible') and not value(overlay,'hasLyrics'))
     show('top',song(-1));check('top intro releases surface',not value(host,'hasContent'))
     show('bottom',song(-1));check('bottom intro releases surface',not value(host,'hasContent'))
@@ -180,16 +211,105 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     for cue in long_song['cues']:
         cue['original']='The coastline keeps calling through the city lights. '*6
         cue['translation']='我们沿着海岸线一路向前开，城市的灯火仍在远处闪耀。'*6
+    def ink_band(row):
+        inset=(row.height()-value(row,'textHeight'))/2
+        return row.mapRectToScene(QRectF(0,inset-1,row.width(),value(row,'textHeight')+2))
     for preset in range(3):
         show('right',long_song,musicSize=preset)
         rows=[next(item for item in descendants(window.contentItem())
                    if item.objectName()==f'verticalLyric{i}') for i in (2,3,4)]
-        def ink_band(row):
-            inset=(row.height()-value(row,'textHeight'))/2
-            return row.mapRectToScene(QRectF(0,inset-1,row.width(),value(row,'textHeight')+2))
-        previous, current, following = (ink_band(row) for row in rows)
-        check(f'long bilingual lyric preset {preset} cannot overlap adjacent rows',
-              previous.bottom() <= current.top() and current.bottom() <= following.top())
+        check(f'oversized bilingual lyric preset {preset} yields the space to the current sentence',
+              rows[0].opacity()==rows[2].opacity()==0
+              and value(overlay,'lyricsBounds').adjusted(-.01,-.01,.01,.01).contains(ink_band(rows[1])))
+    # This 24-character cue previously elided at the default size in 360 px.
+    moderate=song()
+    moderate['cues'][1]['translation']='今晚沿着海岸公路一直开直到清晨我们再一起回到熟悉'
+    moderate['cues'][1]['original']='The sun will rise when the night is over'
+    long_pair=song()
+    long_pair['cues'][1]['translation']='我们沿着没有路灯的海岸一路往前开经过最后一座桥等第一道晨光慢慢照亮海面再把车窗摇下来'
+    long_pair['cues'][1]['original']='We drove along the unlit coast, passed the last bridge, and waited for the first light to reach the water before rolling down the windows.'
+    long_neighbor=song()
+    for language in ('translation','original'):
+        long_neighbor['cues'][2][language]=long_pair['cues'][1][language]
+    for position in ('right','left'):
+        show(position,long_neighbor)
+        next_row=visible_item('verticalLyric4')
+        next_texts=[x for x in next_row.childItems() if x.objectName() in ('neighborLyric','lyricOriginal4')]
+        check(position+' shows the long next lyric with one elided line per language',
+              next_row.opacity()>0 and len(next_texts)==2
+              and all(x.isVisible() and value(x,'lineCount')==1 and value(x,'truncated') for x in next_texts))
+        centers=[]
+        for name,fixture in (('short',song()),('medium',moderate),('long',long_pair)):
+            show(position,fixture)
+            main,original=(visible_item(n) for n in ('currentVerticalLyric','lyricOriginal3'))
+            centers.append(ink_band(main.parentItem()).center().y())
+            check(f'{position} {name} retains both languages',not value(main,'truncated') and not value(original,'truncated'))
+            if name=='medium':check(position+' former two-line regression wraps to three',value(main,'lineCount')==3)
+            if name=='long':
+                following=next(x for x in descendants(overlay) if x.objectName()=='verticalLyric4')
+                check(position+' long pair removes the next preview',following.opacity()==0)
+                shot(position+'-long-focus.png')
+        check(position+' steady reading center is independent of text height',max(centers)-min(centers)<.01)
+    # With a longer cue, the same text first elides and then scrolls to the
+    # remainder. This is a display transition, not a change of cue.
+    continuation_song=song()
+    continuation_song['cues'][1].update(
+        translation=long_pair['cues'][1]['translation'],
+        original=long_pair['cues'][1]['original'],
+        endSeconds=12.0)
+    continuation_song['positionSeconds']=9.1
+    show('right',continuation_song,reducedMotion=False)
+    continuation=visible_item('lyricContinuation')
+    preview=[x for x in descendants(continuation) if x.objectName()=='lyricContinuationPreview']
+    full=[x for x in descendants(continuation) if x.objectName()=='lyricContinuationText']
+    check('long bilingual cue starts with two elided previews',len(preview)==len(full)==2
+          and all(x.isVisible() and value(x,'lineCount')==2 and value(x,'truncated') for x in preview))
+    current,following=(visible_item('verticalLyric'+str(i)) for i in (3,4))
+    following_top=ink_band(following).top()
+    check('both languages of the next cue fit below the fixed reading area',
+          following.opacity()>0 and following_top>ink_band(current).bottom()
+          and visible_item('lyricOriginal4').parentItem()==following)
+    shot('right-continuation-start.png')
+    available=value(continuation,'availableMs')
+    refreshed=dict(continuation_song,positionSeconds=9.3)
+    show('right',refreshed,reducedMotion=False)
+    check('recognition refresh keeps the same reading budget',
+          visible_item('lyricContinuation')==continuation and value(continuation,'availableMs')==available)
+    intermediate=False
+    for _ in range(120):
+        if 0<value(continuation,'progress')<1:
+            intermediate=True
+            break
+        settle(20)
+    check('the remaining text scrolls upward from below the preview',
+          intermediate and all(x.isVisible() and x.y()<0 for x in full))
+    check('scrolling does not promote a different cue',
+          value(overlay,'currentCueIndex')==3 and value(overlay,'scrollIndex')==3)
+    settle(500)
+    check('both complete original texts remain in the scroll, with the endings visible',
+          value(continuation,'progress')==1 and
+          [value(x,'text') for x in full]==[continuation_song['cues'][1][k] for k in ('translation','original')]
+          and all(abs(x.y()+x.height()-x.parentItem().height())<.01 for x in full))
+    check('continuation leaves the next cue in the same position',
+          following.opacity()>0 and abs(ink_band(following).top()-following_top)<.01)
+    check('long-cue continuation gives priority to its next preview',
+          visible_item('verticalLyric2').opacity()==0)
+    shot('right-continuation-end.png')
+    show('right',continuation_song,reducedMotion=True)
+    check('reduced motion keeps the static current lyric',visible_item('currentVerticalLyric').isVisible()
+          and not any(x.isVisible() and x.objectName()=='lyricContinuation' for x in descendants(overlay)))
+    show('left',dict(continuation_song,positionSeconds=11.0),reducedMotion=False)
+    check('joining near the end does not start a rushed scroll',visible_item('currentVerticalLyric').isVisible())
+    overlong=dict(continuation_song,audioId='long-continuation',
+                  cues=[dict(cue) for cue in continuation_song['cues']])
+    for language in ('translation','original'):
+        overlong['cues'][1][language]*=2
+    show('left',overlong,reducedMotion=False)
+    current,following=(visible_item('verticalLyric'+str(i)) for i in (3,4))
+    check('next preview fits even when the complete lyric exceeds the column',
+          not value(overlay,'sidePairFits') and value(current,'readingContinuation') and following.opacity()>0
+          and ink_band(following).top()>ink_band(current).bottom()
+          and value(overlay,'lyricsBounds').adjusted(-.01,-.01,.01,.01).contains(ink_band(following)))
     # Inspect intermediate geometry; a final screenshot cannot prove scrolling.
     for position in ('right','left','top','bottom'):
         show(position,song(3),reducedMotion=False)
@@ -218,6 +338,13 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         check(position+' reduced motion jumps directly to the selected cue',value(overlay,'scrollIndex')==16)
         show(position,song(2),reducedMotion=False)
         check(position+' seek resets without scrolling through old lyrics',value(overlay,'scrollIndex')==2 and not value(overlay,'animateMoves'))
+    fast=song(4)
+    fast['cues'][1].update(startSeconds=12.0,endSeconds=12.24)
+    show('right',song(3),reducedMotion=False)
+    host.setProperty('hudState',state('right',fast,reducedMotion=False))
+    settle(160)
+    check('fast lyrics finish the roll within the short cue',
+          95<=value(overlay,'sideScrollDuration')<=105 and value(overlay,'scrollIndex')==4)
     show('right',None);check('lost match removes stale song information',not value(host,'hasContent'))
     check('no QML warnings',not warnings)
     receipt=dict(qt=qVersion(),checks=checks,passed=len(checks),warnings=warnings,frames=frames,

@@ -20,6 +20,7 @@
 #include <QProcessEnvironment>
 #include <QStringList>
 #include <QTimer>
+#include <algorithm>
 #include <cstdlib>
 #include <cmath>
 #include <utility>
@@ -30,7 +31,9 @@ constexpr int stopTimeoutMs = 1000;
 constexpr int audioIdleMs = 750;
 constexpr int idleNoticeMs = 1500;
 constexpr int creditTimeoutMs = 3000;
-constexpr qint64 discontinuityUs = 150000;
+// Match the worker's PCM segment boundary and forward gap tolerance.
+constexpr qint64 discontinuityUs = 120000;
+constexpr qint64 toleratedForwardGapUs = 300000;
 constexpr qsizetype maxOutputBytes = 256 * 1024;
 constexpr qsizetype maxStderrBytes = 2048;
 constexpr qint64 maxPipeBytes = 256 * 1024;
@@ -197,7 +200,6 @@ struct GameSubController::Impl {
         startupMs = -1;
         resetPending = true;
         configPending = true;
-        gapPending = waitingForGap = false;
         inFlightBytes = 0;
         startedAtMs = clock.elapsed();
         QStringList arguments{QStringLiteral("-X"), QStringLiteral("utf8"), QStringLiteral("-u"),
@@ -303,8 +305,10 @@ struct GameSubController::Impl {
     }
 
     void setCaption(QString original, QString translation, QString id, qint64 untilUs, GameSubSource kind = GameSubSource::Unknown,
-                    QVariantList channelText = {}) {
+                    QVariantList channelText = {}, QList<qint64> channelEnds = {}) {
+        keepCaptionAcrossGap = false;
         expiresUs = untilUs;
+        captionChannelEnds = std::move(channelEnds);
         if (source == original && translated == translation && audioId == id && captionKind == kind && captions == channelText) return;
         source = std::move(original);
         translated = std::move(translation);
@@ -314,13 +318,19 @@ struct GameSubController::Impl {
         emit q.changed();
     }
 
-    void resetHistory() {
-        resampler.reset();
-        renderer = nullptr;
-        lastAudioEndUs = 0;
-        setCaption({}, {}, {}, 0);
-        clearMusic();
-        clearPolice();
+    void expireCaption(qint64 nowUs) {
+        if (expiresUs && nowUs >= expiresUs) {
+            setCaption({}, {}, {}, 0);
+            return;
+        }
+        bool changed = false;
+        for (auto n = captionChannelEnds.size(); n > 0; --n) {
+            if (captionChannelEnds[n - 1] > nowUs) continue;
+            captionChannelEnds.removeAt(n - 1);
+            captions.removeAt(n - 1);
+            changed = true;
+        }
+        if (changed) emit q.changed();
     }
 
     void clearPolice() {
@@ -344,6 +354,7 @@ struct GameSubController::Impl {
     }
 
     void clearMusic() {
+        keepMusicAcrossGap = false;
         musicExpiresUs = 0;
         if (musicState.isEmpty()) return;
         musicState.clear();
@@ -377,29 +388,45 @@ struct GameSubController::Impl {
             {"artist",song.value("artist").toString()},{"instrumental",song.value("instrumental").toBool()},
             {"currentIndex",current},{"cues",cues},{"validUntilUs",until},
             {"positionSeconds",song.value("position_seconds").toDouble()}};
+        keepMusicAcrossGap = false;
         musicExpiresUs = until;
         if (musicState == next) return;
         musicState = next;
         emit q.changed();
     }
 
-    void resetStream() {
+    void resetRecognition() {
         ++epoch;
         resetPending = true;
         configPending = true;
-        gapPending = waitingForGap = false;
-        resetHistory();
+        resampler.reset();
+        lastAudioEndUs = 0;
     }
 
-    void invalidateGap() {
-        if (waitingForGap) {
-            // A second discontinuity before the first gap acknowledgement must
-            // not allow the old acknowledgement to unlock new results.
-            resetStream();
-            return;
+    void resetStream() {
+        resetRecognition();
+        renderer = nullptr;
+        setCaption({}, {}, {}, 0);
+        clearMusic();
+        clearPolice();
+    }
+
+    void keepConfirmedText() {
+        keepCaptionAcrossGap = expiresUs != 0;
+        keepMusicAcrossGap = musicExpiresUs != 0;
+    }
+
+    void invalidateGap(const char* reason) {
+        // PCM history is no longer continuous. Fence off old recognition
+        // results with a new epoch without discarding text already on screen.
+        resetRecognition();
+        keepConfirmedText();
+        clearPolice();
+        const auto now = clock.elapsed();
+        if (now - lastGapLogMs >= 1000) {
+            lastGapLogMs = now;
+            log::info("gamesub", std::string("audio gap: ") + reason);
         }
-        resetHistory();
-        if (!resetPending) gapPending = waitingForGap = true;
     }
 
     bool writeFrame(asr::FrameType type, qint64 playoutUs, QByteArrayView payload = {}) {
@@ -411,11 +438,10 @@ struct GameSubController::Impl {
     }
 
     bool sendMarker() {
-        if (resetPending || gapPending) {
+        if (resetPending) {
             if (process.bytesToWrite() > maxPipeBytes - qint64(sizeof(asr::FrameHeader))) return false;
-            const auto type = resetPending ? asr::FrameType::Reset : asr::FrameType::Gap;
-            if (!writeFrame(type, 0)) return false;
-            resetPending = gapPending = false;
+            if (!writeFrame(asr::FrameType::Reset, 0)) return false;
+            resetPending = false;
         }
         if (configPending || appearancePending) {
             QJsonObject config{{QStringLiteral("protocol"), nativePcm ? asr::nativePcmProtocolVersion : asr::protocolVersion},
@@ -473,8 +499,9 @@ struct GameSubController::Impl {
             fail(q.tr("字幕进程未能及时处理音频，已停止匹配"));
             return;
         }
-        if (expiresUs && sink::recordingClockUs() >= expiresUs) setCaption({}, {}, {}, 0);
-        if (musicExpiresUs && sink::recordingClockUs() >= musicExpiresUs) clearMusic();
+        const auto playoutNowUs = sink::recordingClockUs();
+        expireCaption(playoutNowUs);
+        if (musicExpiresUs && playoutNowUs >= musicExpiresUs) clearMusic();
         if (!active) {
             sendMarker();
             return;
@@ -485,7 +512,7 @@ struct GameSubController::Impl {
             // the renderer resumes writing into a fresh bounded queue.
             detachTap();
             attachTap();
-            invalidateGap();
+            invalidateGap("tap overflow");
         }
         if (!sendMarker()) return;
 
@@ -495,13 +522,23 @@ struct GameSubController::Impl {
              process.bytesToWrite() <= maxPipeBytes - pcmBlockBytes() - qint64(sizeof(asr::FrameHeader)) &&
              tap->pop(block); ++i) {
             if (sink::recordingClockUs() - block.playoutUs > asr::maxAudioAgeUs) {
-                if (!discardedOld) invalidateGap();
+                if (!discardedOld) invalidateGap("stale PCM");
                 discardedOld = true;
                 continue;
             }
             if ((renderer && renderer != block.renderer) ||
                 ((renderer || nativePcm) && format != block.format)) resetStream();
-            else if (lastAudioEndUs && std::abs(block.playoutUs - lastAudioEndUs) > discontinuityUs) invalidateGap();
+            else if (lastAudioEndUs) {
+                const auto gapUs = block.playoutUs - lastAudioEndUs;
+                if (gapUs < -discontinuityUs || gapUs > toleratedForwardGapUs) {
+                    invalidateGap("playout discontinuity");
+                } else if (gapUs > discontinuityUs) {
+                    // Forward the real timestamp in the same epoch. The worker
+                    // splits the PCM window without resetting the match clock.
+                    resampler.reset();
+                    keepConfirmedText();
+                }
+            }
             format = block.format;
             if (!sendMarker()) return;
             renderer = block.renderer;
@@ -529,7 +566,7 @@ struct GameSubController::Impl {
             // user's subtitle trim is sent separately, in Config.
             if (!writeFrame(asr::FrameType::Audio, block.playoutUs, payload)) return;
         }
-        if (renderer && now - lastPcmAtMs >= audioIdleMs) invalidateGap();
+        if (lastAudioEndUs && now - lastPcmAtMs >= audioIdleMs) invalidateGap("PCM idle");
         if (!reportsResourceStatus || firstResourceLoaded) {
             if (now - lastPcmAtMs >= idleNoticeMs)
                 setStatus(q.tr("当前片源没有可匹配的 PCM 音频"));
@@ -630,10 +667,6 @@ struct GameSubController::Impl {
             if ((type != QLatin1String("caption") && type != QLatin1String("music") &&
                  type != QLatin1String("police")) || !ready || !active ||
                 event.value("epoch").toInteger() != qint64(epoch)) continue;
-            if (waitingForGap) {
-                if (gapPending || event.value("reason").toString() != QLatin1String("gap")) continue;
-                waitingForGap = false;
-            }
             // All results, including queued cues for an older offset, share
             // this playback epoch. The worker echoes the offset it used.
             if (configPending || event.value("offset_ms").toInteger(gameSubOffsetLimitMs + 1) != offsetMs) continue;
@@ -645,24 +678,36 @@ struct GameSubController::Impl {
                 continue;
             }
             if (type == QLatin1String("music")) {
-                setMusic(event.value("music"));
+                const auto music = event.value("music");
+                if (!keepMusicAcrossGap || music.toObject().value("valid_until_us").toInteger() > sink::recordingClockUs())
+                    setMusic(music);
                 continue;
             }
+            // The worker may detect a gap itself, for example when a block
+            // arrives stale after writing it to the pipe.
+            const auto reason = event.value("reason").toString();
+            if (reason == QLatin1String("gap") || reason == QLatin1String("stale_pcm"))
+                keepConfirmedText();
             const auto original = event.value("source").toString();
             const auto translation = event.value("translation").toString();
-            const auto untilUs = event.value("valid_until_us").toInteger();
-            if ((original.isEmpty() && translation.isEmpty()) || untilUs <= sink::recordingClockUs())
-                setCaption({}, {}, {}, 0);
+            auto untilUs = event.value("valid_until_us").toInteger();
+            if (original.isEmpty() && translation.isEmpty()) {
+                if (!keepCaptionAcrossGap) setCaption({}, {}, {}, 0);
+            }
             else {
                 const auto kind = event.value("source_kind").toString();
                 QVariantList channels;
+                QList<qint64> channelEnds;
                 const auto nowUs = sink::recordingClockUs();
-                for (const auto& entry : event.value("channels").toArray()) {
+                const auto entries = event.value("channels").toArray();
+                for (const auto& entry : entries) {
                     const auto channel = entry.toObject();
-                    if (channel.value("valid_until_us").toInteger() <= nowUs) continue;
+                    const auto endUs = channel.value("valid_until_us").toInteger();
+                    if (endUs <= nowUs) continue;
                     const auto channelOriginal = channel.value("source_text").toString();
                     const auto channelTranslation = channel.value("translated_text").toString();
                     if (channelOriginal.isEmpty() && channelTranslation.isEmpty()) continue;
+                    channelEnds.append(endUs);
                     channels.append(QVariantMap{{"visible",true},
                         {"original",channelOriginal},{"translation",channelTranslation},
                         {"source",channel.value("source_kind").toString()},
@@ -671,6 +716,11 @@ struct GameSubController::Impl {
                         {"speakerRole",channel.value("speaker_role").toString(channel.value("speaker").toString())},
                         {"audioId",channel.value("audio_id").toString()}});
                 }
+                if (!entries.isEmpty()) {
+                    if (channels.isEmpty()) continue;
+                    untilUs = *std::max_element(channelEnds.cbegin(), channelEnds.cend());
+                }
+                if (untilUs <= nowUs) continue;
                 if (channels.isEmpty() && (kind == QLatin1String("police") || kind == QLatin1String("music"))) {
                     channels.append(QVariantMap{{"visible",true},{"source",kind},
                         {"original",original},{"translation",translation},
@@ -683,7 +733,7 @@ struct GameSubController::Impl {
                            kind == QLatin1String("podcast") ? GameSubSource::Podcast :
                            kind == QLatin1String("police") ? GameSubSource::Police :
                            kind == QLatin1String("npc") ? GameSubSource::Npc : GameSubSource::Unknown,
-                           std::move(channels));
+                           std::move(channels), std::move(channelEnds));
             }
         }
     }
@@ -707,13 +757,14 @@ struct GameSubController::Impl {
     QString radioLabel, podcastLabel;
     QStringList legacyResourceIssues;
     QVariantList captions;
+    QList<qint64> captionChannelEnds;
     QVariantMap musicState;
     QVariantMap policeState;
     qint64 policeClockMs = 0;
     GameSubSource captionKind = GameSubSource::Unknown;
     bool enabled = false, active = false, ready = false, stopping = false, failed = false;
     bool traditionalChinese = false;
-    bool resetPending = true, gapPending = false, waitingForGap = false;
+    bool resetPending = true, keepCaptionAcrossGap = false, keepMusicAcrossGap = false;
     bool configPending = true;
     bool nativePcm = false;
     bool reportsResourceStatus = false;
@@ -727,6 +778,7 @@ struct GameSubController::Impl {
     qint64 expiresUs = 0, startedAtMs = 0, startupMs = -1, stopAtMs = 0, lastCreditAtMs = 0;
     qint64 musicExpiresUs = 0;
     qint64 lastAudioEndUs = 0, lastPcmAtMs = 0;
+    qint64 lastGapLogMs = -1000;
     uint32_t inFlightBytes = 0;
     const void* renderer = nullptr;
     sink::AudioFormat format;

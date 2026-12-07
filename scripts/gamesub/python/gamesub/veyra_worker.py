@@ -37,6 +37,7 @@ MAX_AUDIO_AGE_US = 500_000
 # windows whose scheduled playback time has passed.
 MAX_FUTURE_US = 2_000_000
 GAP_US = 120_000
+TOLERATED_FORWARD_GAP_US = 300_000
 OBS_HOST = '127.0.0.1'
 OBS_PORT_ENV = 'GAMESUB_OBS_PORT'
 OBS_DEFAULT_PORT = 8765
@@ -226,6 +227,7 @@ class _Stream:
         self.error = None
         self.blocks = deque()
         self.frames = 0
+        self.pcm_segment = 0
         self.last_end_us = None
         self.previous_caption = None
         self.previous_music = None
@@ -320,6 +322,7 @@ class _Stream:
         self.generation += 1
         self.blocks.clear()
         self.frames = 0
+        self.pcm_segment = 0
         self.last_end_us = None
         self.presented_cue = None
         self.presented_police = None
@@ -338,15 +341,22 @@ class _Stream:
             if self.last_end_us is not None:
                 self._clear('stale_pcm')
             return
-        if self.last_end_us is not None and (playout_us < self.last_end_us-GAP_US
-                                              or playout_us > self.last_end_us+GAP_US):
-            self._clear('gap')
+        if self.last_end_us is not None:
+            gap = playout_us - self.last_end_us
+            if gap < -GAP_US or gap > TOLERATED_FORWARD_GAP_US:
+                self._clear('gap')
+            elif gap > GAP_US:
+                # Leave a hole in the sample cursor so incremental consumers
+                # restart their PCM window. Keep the clock and confirmed match.
+                # The old segment can still be queried until it plays out.
+                self.frames += round(gap*self.rate/1_000_000)
+                self.pcm_segment = self.frames
         end_us = playout_us + len(samples)*1_000_000//self.rate
         if self.last_end_us is not None and end_us <= self.last_end_us:
             self._clear('gap')
         self.last_end_us = end_us
         self.frames += len(samples)
-        self.blocks.append((end_us, self.frames, samples))
+        self.blocks.append((end_us, self.frames, self.pcm_segment, samples))
         while self.blocks and self.frames-self.blocks[0][1] >= self.retained:
             self.blocks.popleft()
 
@@ -464,9 +474,9 @@ class _Stream:
     def window(self, now_us, consumed):
         """Capture the newest complete window scheduled to have played."""
         parts = []
-        end_us = count = size = 0
+        end_us = count = size = segment = 0
         selected = False
-        for block_end, block_count, samples in reversed(self.blocks):
+        for block_end, block_count, block_segment, samples in reversed(self.blocks):
             if not selected:
                 # The Veyra timestamp already includes its audio-sync compensation.
                 # Do not lock/publish a window before its scheduled playout.
@@ -477,9 +487,12 @@ class _Stream:
                     # A slow query may skip a grid point, but must never move
                     # every later STFT window according to its completion time.
                     count -= count % self.interval
-                if count < self.warmup or count-consumed < self.interval:
+                if count-block_segment < self.warmup or count-consumed < self.interval:
                     return None
+                segment = block_segment
                 selected = True
+            elif block_segment != segment:
+                break
             trim = max(0, block_count-count)
             if trim >= len(samples):
                 continue
@@ -492,7 +505,7 @@ class _Stream:
             size += len(parts[-1])
             if size >= self.width:
                 break
-        return (parts, end_us, count) if size >= self.warmup else None
+        return (parts, end_us, count, segment) if size >= self.warmup else None
 
     def publish(self, display, now_us):
         if self.epoch is None:
@@ -612,7 +625,7 @@ def _serve_stream(lib, fd, obs):
                 stream.publish(display, now_us)
                 stream.cv.wait(timeout=.025)
                 continue
-        parts, end_us, consumed = window
+        parts, end_us, consumed, _ = window
         lib.audio_channel_mask = channel_mask
         y = resample_audio(np.concatenate(parts[::-1]), rate, cfg.rate)
         engine.step(y, end_us/1_000_000)
@@ -687,9 +700,9 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
                 now_us = _clock_us()
                 window = stream.window(now_us, consumed)
                 if window:
-                    parts, end_us, consumed = window
+                    parts, end_us, consumed, segment = window
                     engine.submit(np.concatenate(parts[::-1]), stream.rate, end_us/1e6, stream.channel_mask,
-                                  sample_end=consumed)
+                                  sample_end=consumed, pcm_segment=segment)
                 stream.publish(engine, now_us)
                 channel_issues = []
                 loaded = loading = 0
