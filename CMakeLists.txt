@@ -485,6 +485,7 @@ veyra_add_compute_shader(veyra_shader_nv12_upload Nv12Upload)
 # PresentBlit: fullscreen-triangle pixel blit onto flip-model back buffers.
 veyra_add_graphics_shader_pair(veyra_shader_present_blit PresentBlit)
 veyra_add_graphics_shader_pair(veyra_shader_fullscreen_frame_stats FullscreenFrameStats)
+veyra_add_graphics_shader_pair(veyra_shader_overlay_composite OverlayComposite)
 veyra_add_compute_shader(veyra_shader_present_motion PresentMotion)
 veyra_add_pixel_shader_variant(veyra_shader_adaptive_blit PresentBlit PresentAdaptive_ps VEYRA_ADAPTIVE_WIDTH)
 veyra_add_compute_shader_variant(veyra_shader_adaptive_motion PresentMotion PresentAdaptiveMotion VEYRA_ADAPTIVE_WIDTH)
@@ -1092,6 +1093,11 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_options(veyra_live_timing_tests PRIVATE /utf-8)
   target_include_directories(veyra_live_timing_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_test(NAME veyra_live_timing COMMAND veyra_live_timing_tests)
+  add_executable(veyra_gpu_overlay_tests tests/unit/GpuOverlayTests.cpp)
+  target_compile_features(veyra_gpu_overlay_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_gpu_overlay_tests PRIVATE /utf-8)
+  target_include_directories(veyra_gpu_overlay_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_gpu_overlay COMMAND veyra_gpu_overlay_tests)
 
   # Frame pacing repair and the adaptive multiplier (ported from PushFPS): header-only logic.
   add_executable(veyra_frame_pacing_repair_tests tests/unit/FramePacingRepairTests.cpp)
@@ -2068,6 +2074,7 @@ add_executable(veyra_sr_reconstruction_tests tests/integration/SrReconstructionT
   endif()
   target_compile_features(veyra_engine PUBLIC cxx_std_20)
   target_sources(veyra_engine PRIVATE src/engine/NrLabRecipe.cpp)
+  target_sources(veyra_engine PRIVATE src/engine/GpuOverlayPass.cpp)
   target_sources(veyra_engine PRIVATE src/engine/VirtualCamera.cpp src/virtualcam/CameraRegistration.cpp)
   target_link_libraries(veyra_engine PUBLIC veyra_virtualcam_transport advapi32)
   # On-screen text for live translation: OCR reading logic (portable, ported from
@@ -2223,7 +2230,7 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_compile_definitions(veyra_popup_selector_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
   target_link_libraries(veyra_popup_selector_tests PRIVATE veyra_base comctl32)
   add_dependencies(veyra_engine veyra_shader_adaptive_blit veyra_shader_adaptive_motion
-    veyra_shader_hdr_video_sr veyra_shader_present_motion veyra_shader_present_blit veyra_shader_hdr_coverage veyra_shader_fullscreen_frame_stats)
+    veyra_shader_hdr_video_sr veyra_shader_present_motion veyra_shader_present_blit veyra_shader_hdr_coverage veyra_shader_fullscreen_frame_stats veyra_shader_overlay_composite)
   add_dependencies(veyra_engine veyra_shader_console_aim_luma)
   add_executable(veyra_hdr_color_tests tests/integration/HdrColorTests.cpp)
   add_executable(veyra_hdr_output_tuning_gpu_tests tests/integration/HdrOutputTuningGpuTests.cpp)

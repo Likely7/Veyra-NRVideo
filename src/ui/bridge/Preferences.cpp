@@ -408,7 +408,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"vfgHighFlowResolution", {384, 540}},
         {"vsrStrength", {0, 100}},
         {"nisSharpness", {0, 100}}};
-    static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
+    static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
@@ -556,6 +556,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
 void QmlPlayerBridge::applyPreference(const QString& key) {
     if (key == QLatin1String("gameSubEnabled")) {
         const bool enabled = impl_->prefBool("gameSubEnabled", false);
+        if (enabled) impl_->gameSubHudSourceChecked = false;
         if (enabled == gameSubEnabled()) return;
         const auto s = impl_->engine.snapshot();
         if (enabled) liveTranslation_->setPlayback(s.sessionId, false, true);
@@ -593,6 +594,21 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         return;
     }
     if(key==QLatin1String("virtualCameraFps")&&virtualCameraEnabled())setVirtualCameraEnabled(true);
+    if(key==QLatin1String("virtualCameraSubtitles")){
+        const bool include=impl_->prefBool("virtualCameraSubtitles",false);
+        impl_->engine.setVirtualCameraIncludeOverlays(include);
+        if(!include){
+            impl_->captureSubtitleRasterizer.clearCache();
+            if(impl_->engine.captureOverlays().subtitles.serial()!=0)
+                impl_->engine.captureOverlays().subtitles.publish({});
+            if(!impl_->activeRecordingHudMailbox)impl_->recordingHud.reset();
+            if(impl_->engine.captureOverlays().gameSubHud.serial()!=0)
+                impl_->engine.captureOverlays().gameSubHud.publish({});
+        }
+        drawSubtitleOverlay();
+        emit virtualCameraChanged();
+        return;
+    }
     if(key==QLatin1String("captureAudioMonitor"))
         impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // The replay buffer re-arms with what a recording would use.
@@ -901,13 +917,19 @@ void QmlPlayerBridge::updateGameSubGpuPriorityCap() {
                                                 s.transport == engine::TransportState::Playing);
     const auto mode = i.prefString("gpuPriority");
     const bool automatic = mode.isEmpty() || mode == QLatin1String("auto");
+    const bool separateGpuOverlay =
+        (i.displayHud && i.displayHud->usesSeparateGpuDevice()) ||
+        (i.recordingHud && i.recordingHud->usesSeparateGpuDevice()) ||
+        (!softwareUiActive() && i.prefString("uiRenderer") == QLatin1String("gpu"));
     const bool protect = gameSubProtectGpuPriority(automatic, gameSubEnabled(), playing,
         i.prefInt("gameSubRadioEnabled",1)!=0, i.prefInt("gameSubNpcEnabled",1)!=0,
-        i.prefInt("gameSubLyricsEnabled",1)!=0, i.prefInt("gameSubPoliceEnabled",1)!=0);
+        i.prefInt("gameSubLyricsEnabled",1)!=0, i.prefInt("gameSubPoliceEnabled",1)!=0,
+        separateGpuOverlay);
     if (protect == i.gameSubGpuPriorityCap) return;
     i.gameSubGpuPriorityCap = protect;
     applyCoRunningCap();
-    veyra::log::info("gpu-priority",std::format("GameSub display automatic cap={}",protect?"High":"none"));
+    veyra::log::info("gpu-priority",std::format("GameSub display automatic cap={} separateGpuOverlay={}",
+        protect?"High":"none", separateGpuOverlay));
 }
 
 // The field hangs with 抖音直播伴侣 (2026-10-15) came with this process at Realtime GPU

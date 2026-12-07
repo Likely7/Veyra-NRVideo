@@ -274,61 +274,144 @@ Window {
         position: ["belowOfficial","top","aboveOfficial"][Number(veyra.preferences.gameSubPosition ?? 0)],
         reducedMotion: veyra.reducedMotion
     })
-    readonly property var gameSubRecordingState: veyra.recordingState?.includeGameSubHud === true ? gameSubHudState : null
-    onGameSubRecordingStateChanged: if (gameSubRecordingState) veyra.updateRecordingHud(gameSubRecordingState)
+    readonly property bool gameSubDisplayActive: root.visible && root.visibility !== Window.Minimized
+        && root.shownPage === root.page && veyra.hasSource === true
+        && ["min","pro","node"].indexOf(root.page) >= 0
+        && !root.onboardingActive && veyra.gameSubEnabled === true
+    readonly property bool gameSubCaptureActive: veyra.recordingState?.includeGameSubHud === true
+        || (veyra.virtualCameraEnabled === true && veyra.preferences?.virtualCameraSubtitles === true)
 
-    // One owned, transparent Qt Quick surface above the native D3D12 HWND.
-    // It adds no video texture, GPU readback, browser, taskbar entry or input grab.
-    Window {
-        id: videoOverlayWindow
-        objectName: "videoOverlayWindow"
-        transientParent: root
-        screen: root.screen
-        color: "transparent"
-        flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
-        x: root.x + videoHost.x
-        y: root.y + videoHost.y
-        width: Math.max(1,videoHost.width)
-        height: Math.max(1,videoHost.height)
-        property bool overlayHasClip: true // main.cpp clips it around QML menus/dialogs
-        readonly property real pixelRatio: Screen.devicePixelRatio
+    // In-swapchain GPU HUD state controller (zero external HWND, zero duplicate QML engine).
+    QtObject {
+        id: videoOverlayController
+        objectName: "videoOverlayController"
+        property bool ready: false
+        property bool displaySyncQueued: false
+        property bool captureSyncQueued: false
+        property bool lastDisplayActive: false
+        property bool lastCaptureActive: false
+        property string lastLayoutKey: ""
+        property int layoutRevision: 0
         property var layoutData: ({videoRect:Qt.rect(0,0,0,0),captionRect:Qt.rect(0,0,0,0),fontPx:0})
-        visible: root.visible && root.visibility !== Window.Minimized && overlayHasClip
-            && root.shownPage === root.page && veyra.hasSource
-            && ["min","pro","node"].indexOf(root.page) >= 0
-            && !root.onboardingActive && overlays.hasContent
-        function updateLayout() {
-            layoutData=veyra.videoOverlayLayout(width,height,pixelRatio)
-        }
-        onWidthChanged: Qt.callLater(updateLayout)
-        onHeightChanged: Qt.callLater(updateLayout)
-        onScreenChanged: Qt.callLater(updateLayout)
-        onPixelRatioChanged: Qt.callLater(updateLayout)
-        Component.onCompleted: Qt.callLater(updateLayout)
-        Connections {
-            target: veyra
-            function onSnapshotChanged() { videoOverlayWindow.updateLayout() }
-            function onPreferencesChanged() { videoOverlayWindow.updateLayout() }
-            function onSubtitlesChanged() { videoOverlayWindow.updateLayout() }
-            function onCompareChanged() { videoOverlayWindow.updateLayout() }
-        }
-        VideoHudHost {
-            id: overlays
-            // A hidden Window's contentItem has no size until its first show.
-            // Size the HUD from the viewport while it waits for its first caption.
-            width: videoOverlayWindow.width
-            height: videoOverlayWindow.height
-            active: veyra.gameSubEnabled
-            source: veyra.gameSubHudSource
-            hudState: Object.assign({},root.gameSubHudState,{
-                layout: videoOverlayWindow.layoutData,
-                bottomInset: veyra.subtitleBottomInset
+        readonly property real pixelRatio: root.Screen.devicePixelRatio || 1
+        readonly property real viewportWidth: Math.max(1, videoHost.width)
+        readonly property real viewportHeight: Math.max(1, videoHost.height)
+        readonly property int bottomInset: Number(veyra.subtitleBottomInset || 0)
+        readonly property var gameSubDisplayState: buildDisplayState(root.gameSubDisplayActive)
+
+        function buildDisplayState(active) {
+            return Object.assign({}, root.gameSubHudState, {
+                active: active,
+                layout: layoutData,
+                bottomInset: bottomInset,
+                pixelRatio: pixelRatio,
+                viewportWidth: viewportWidth,
+                viewportHeight: viewportHeight
             })
-            onLoadFailed: message => {
+        }
+        function layoutCacheKey() {
+            const outSummary = String(veyra.outputSummary || "")
+            const outDims = String(veyra.outputWidth || 0) + "x" + String(veyra.outputHeight || 0)
+            const srcDims = String(veyra.sourceWidth || 0) + "x" + String(veyra.sourceHeight || 0)
+            return viewportWidth + "|" + viewportHeight + "|" + pixelRatio + "|" + outSummary
+                + "|" + outDims + "|" + srcDims + "|" + bottomInset + "|" + layoutRevision
+        }
+        function updateLayout() {
+            if (!root.gameSubDisplayActive) return false
+            const key = layoutCacheKey()
+            if (key === lastLayoutKey) return false
+            lastLayoutKey = key
+            layoutData = veyra.videoOverlayLayout(viewportWidth, viewportHeight, pixelRatio)
+            return true
+        }
+        function scheduleDisplaySync() {
+            if (!ready || displaySyncQueued) return
+            if (!root.gameSubDisplayActive && !lastDisplayActive) return
+            displaySyncQueued = true
+            Qt.callLater(flushDisplayHud)
+        }
+        function flushDisplayHud() {
+            displaySyncQueued = false
+            if (!root.gameSubDisplayActive) {
+                if (lastDisplayActive) {
+                    lastDisplayActive = false
+                    if (typeof veyra.updateDisplayHud === "function")
+                        veyra.updateDisplayHud(buildDisplayState(false))
+                }
+                return
+            }
+            updateLayout()
+            lastDisplayActive = true
+            if (typeof veyra.updateDisplayHud === "function")
+                veyra.updateDisplayHud(buildDisplayState(true))
+        }
+        function scheduleCaptureSync() {
+            if (!ready || captureSyncQueued) return
+            if (!root.gameSubCaptureActive && !lastCaptureActive) return
+            captureSyncQueued = true
+            Qt.callLater(flushCaptureHud)
+        }
+        function flushCaptureHud() {
+            captureSyncQueued = false
+            if (root.gameSubCaptureActive) {
+                lastCaptureActive = true
+                if (typeof veyra.updateCaptureHud === "function")
+                    veyra.updateCaptureHud(root.gameSubHudState)
+                else if (typeof veyra.updateRecordingHud === "function")
+                    veyra.updateRecordingHud(root.gameSubHudState)
+            } else if (lastCaptureActive) {
+                lastCaptureActive = false
+                const inactive = ({ active: false })
+                if (typeof veyra.updateCaptureHud === "function")
+                    veyra.updateCaptureHud(inactive)
+                else if (typeof veyra.updateRecordingHud === "function")
+                    veyra.updateRecordingHud(inactive)
+            }
+        }
+
+        onPixelRatioChanged: scheduleDisplaySync()
+        onViewportWidthChanged: scheduleDisplaySync()
+        onViewportHeightChanged: scheduleDisplaySync()
+        onBottomInsetChanged: scheduleDisplaySync()
+
+        property Connections rootConnections: Connections {
+            target: root
+            function onGameSubDisplayActiveChanged() { videoOverlayController.scheduleDisplaySync() }
+            function onGameSubCaptureActiveChanged() { videoOverlayController.scheduleCaptureSync() }
+            function onGameSubHudStateChanged() {
+                videoOverlayController.scheduleDisplaySync()
+                videoOverlayController.scheduleCaptureSync()
+            }
+            function onScreenChanged() { videoOverlayController.scheduleDisplaySync() }
+        }
+        property Connections bridgeConnections: Connections {
+            target: veyra
+            function onSnapshotChanged() {
+                if (root.gameSubDisplayActive && videoOverlayController.layoutCacheKey() !== videoOverlayController.lastLayoutKey)
+                    videoOverlayController.scheduleDisplaySync()
+            }
+            function onPreferencesChanged() {
+                videoOverlayController.layoutRevision += 1
+                videoOverlayController.scheduleDisplaySync()
+            }
+            function onSubtitlesChanged() {
+                videoOverlayController.layoutRevision += 1
+                videoOverlayController.scheduleDisplaySync()
+            }
+            function onCompareChanged() {
+                videoOverlayController.layoutRevision += 1
+                videoOverlayController.scheduleDisplaySync()
+            }
+            function onGameSubHudLoadFailed(message) {
                 veyra.gameSubEnabled = false
                 veyra.logUi("gamesub-hud", message)
                 toast.show(message, false)
             }
+        }
+        Component.onCompleted: {
+            ready = true
+            scheduleDisplaySync()
+            scheduleCaptureSync()
         }
     }
 

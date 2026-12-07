@@ -213,6 +213,7 @@ void logFrameFlow(const diagnostics::FrameFlowMetrics& m,const char* state){
 }
 EngineController::EngineController()
     : hdmiBitstream_(std::make_shared<sink::HdmiBitstreamOutput>(sink::setBitstreamRenderEndpoint)) {
+    virtualCamera_->setOverlays(&captureOverlays_);
     watchdog_=std::make_unique<EngineWatchdog>([this](uint64_t stalledMs,bool captureDriver){noteEngineHang(stalledMs,captureDriver);});
     worker_=std::thread(&EngineController::dispatch,this);
 }
@@ -761,6 +762,7 @@ RecordingStatus EngineController::recordingSnapshot()const{return recorder_->sta
 bool EngineController::setVirtualCamera(bool enabled,uint32_t fps,std::wstring& error){
     if(!enabled){virtualCamera_->stop();return true;}return virtualCamera_->start(fps,error);
 }
+void EngineController::setVirtualCameraIncludeOverlays(bool enabled){virtualCamera_->setIncludeOverlays(enabled);}
 bool EngineController::uninstallVirtualCamera(std::wstring& error){return virtualCamera_->uninstall(error);}
 bool EngineController::installVirtualCamera(std::wstring& error){return virtualCamera_->installForAllUsers(error);}
 VirtualCameraStatus EngineController::virtualCameraSnapshot()const{return virtualCamera_->status();}
@@ -1041,7 +1043,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
         }
     };
     auto presenter=std::make_unique<VideoPresenter>();
-    presenter->setCapture(&captures_);presenter->setDisplayStates(&displayStates_);
+    presenter->setCapture(&captures_);presenter->setDisplayStates(&displayStates_);presenter->setOverlays(&displayOverlays_);
     auto& coreCache=gpu->core;auto& recentGraphCache=gpu->recent;auto& graph=gpu->graph;
     CaptureGraphPreparation capturePreparation;
     auto& graphBytes=gpu->graphBytes;auto cacheBudgetPolledAt=Clock::now();
@@ -4173,6 +4175,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             std::swap(presenter,prepared.presenter);
                             presenter->setCapture(liveScreenshot.needsFrame() ? &capturesWithScreenshot : &captures_);
                             presenter->setDisplayStates(&displayStates_);
+                            presenter->setOverlays(&displayOverlays_);
                             presenterGeneration=0;
                             provisionalCaptureSurface=nullptr;
                         }else if(!openPreparedPresenter(startupRequest->selected,false,std::move(prepared.opening))||

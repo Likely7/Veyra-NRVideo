@@ -825,6 +825,16 @@ VPage {
                             }
                         }
                         VRow {
+                            objectName: "set-virtual-camera-subtitles"
+                            label: qsTr("虚拟摄像头包含字幕与游戏 HUD")
+                            hint: qsTr("开启后，将普通字幕、实时翻译与电台/警用游戏 HUD 直接合成进虚拟摄像头画面，便于推流或共享。")
+                            VSwitch {
+                                objectName: "set-virtual-camera-subtitles-switch"
+                                checked: veyra.preferences.virtualCameraSubtitles === true
+                                onToggled: v => veyra.setPreference("virtualCameraSubtitles", v)
+                            }
+                        }
+                        VRow {
                             label: qsTr("摄像机状态")
                             hint: {
                                 const c = veyra.virtualCameraState || {}

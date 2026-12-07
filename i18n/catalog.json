@@ -28632,6 +28632,20 @@
       "tr": "Düzenlerken ayrı ayarlamak için mikrofonu 2. ses parçasına koyar; çoğu oynatıcı yalnızca 1. parçayı çalar"
     },
     {
+      "zh": "开启后，将普通字幕、实时翻译与电台/警用游戏 HUD 直接合成进虚拟摄像头画面，便于推流或共享。",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "開啟後，將一般字幕、即時翻譯與電台/警用遊戲 HUD 直接合成進虛擬攝影機畫面，便於推流或共享。",
+      "en": "When enabled, composites regular subtitles, live translation, and radio/police game HUD directly into the virtual camera feed for streaming or sharing.",
+      "ja": "有効にすると、通常字幕・リアルタイム翻訳・ラジオ／警察ゲーム HUD を仮想カメラ映像に直接合成し、配信や共有に利用できます。",
+      "ko": "활성화하면 일반 자막, 실시간 번역 및 라디오/경찰 게임 HUD를 가상 카메라 화면에 직접 합성하여 방송이나 공유에 활용할 수 있습니다.",
+      "es": "Al activarlo, integra subtítulos normales, traducción en vivo y el HUD de radio/policía del juego directamente en la imagen de la cámara virtual para transmitir o compartir.",
+      "fr": "Une fois activé, intègre directement les sous-titres standards, la traduction en direct et le HUD radio/police du jeu dans le flux de la caméra virtuelle pour le streaming ou le partage.",
+      "de": "Wenn aktiviert, werden normale Untertitel, Live-Übersetzung sowie Radio-/Polizei-Spiel-HUD direkt in das virtuelle Kamerabild für Streaming oder Bildschirmfreigabe eingebunden.",
+      "pt-BR": "Quando ativado, compõe legendas comuns, tradução ao vivo e o HUD de rádio/polícia do jogo diretamente na imagem da câmera virtual para transmissão ou compartilhamento.",
+      "ru": "Если включено, обычные субтитры, перевод в реальном времени и игровой HUD радио/полиции накладываются прямо на изображение виртуальной камеры для стриминга или демонстрации.",
+      "tr": "Etkinleştirildiğinde, normal altyazılar, canlı çeviri ve radyo/polis oyun HUD'si yayın veya paylaşım için doğrudan sanal kamera görüntüsüne birleştirilir."
+    },
+    {
       "zh": "开启后，操作经远程游玩发给主机，画面仍来自采集卡。",
       "src": "qml/ControllerConnectionPage.qml",
       "zh-TW": "開啟後，操作透過遙控遊玩傳給主機，畫面仍來自擷取卡。",
@@ -45362,6 +45376,20 @@
       "tr": "Oyun içi tepki eğrisi"
     },
     {
+      "zh": "游戏字幕 HUD 界面未能加载，已关闭游戏字幕。",
+      "src": "src/ui/RecordingHudRenderer.cpp",
+      "zh-TW": "遊戲字幕 HUD 介面未能載入，已關閉遊戲字幕。",
+      "en": "The GameSub HUD interface could not be loaded; GameSub has been turned off.",
+      "ja": "ゲーム字幕 HUD インターフェースを読み込めなかったため、ゲーム字幕をオフにしました。",
+      "ko": "게임 자막 HUD 인터페이스를 불러오지 못해 게임 자막을 껐습니다.",
+      "es": "No se pudo cargar la interfaz HUD de subtítulos del juego; se han desactivado los subtítulos del juego.",
+      "fr": "Impossible de charger l’interface HUD des sous-titres de jeu ; les sous-titres de jeu ont été désactivés.",
+      "de": "Die GameSub-HUD-Oberfläche konnte nicht geladen werden; GameSub wurde deaktiviert.",
+      "pt-BR": "Não foi possível carregar a interface HUD do GameSub; o GameSub foi desativado.",
+      "ru": "Не удалось загрузить интерфейс HUD игровых субтитров; игровые субтитры отключены.",
+      "tr": "Oyun altyazısı HUD arayüzü yüklenemedi; oyun altyazısı kapatıldı."
+    },
+    {
       "zh": "游戏字幕增强",
       "src": "qml/CineBar.qml",
       "zh-TW": "遊戲字幕增強",
@@ -53858,6 +53886,20 @@
       "pt-BR": "Não foi possível extrair o pacote de colunas virtual",
       "ru": "Не удалось извлечь пакет виртуальных динамиков",
       "tr": "Sanal hoparlör paketi çıkarılamadı"
+    },
+    {
+      "zh": "虚拟摄像头包含字幕与游戏 HUD",
+      "src": "qml/SettingsPage.qml",
+      "zh-TW": "虛擬攝影機包含字幕與遊戲 HUD",
+      "en": "Include subtitles and game HUD in virtual camera",
+      "ja": "仮想カメラに字幕とゲーム HUD を含める",
+      "ko": "가상 카메라에 자막 및 게임 HUD 포함",
+      "es": "Incluir subtítulos y HUD del juego en la cámara virtual",
+      "fr": "Inclure les sous-titres et le HUD du jeu dans la caméra virtuelle",
+      "de": "Untertitel und Spiel-HUD in virtueller Kamera einblenden",
+      "pt-BR": "Incluir legendas e HUD do jogo na câmera virtual",
+      "ru": "Включать субтитры и игровой HUD в виртуальную камеру",
+      "tr": "Sanal kameraya altyazıları ve oyun HUD'sini dahil et"
     },
     {
       "zh": "虚拟摄像机",

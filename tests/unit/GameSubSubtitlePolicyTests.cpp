@@ -109,17 +109,25 @@ static bool gameSubLayout() {
 }
 
 static bool gameSubPriorityProtection() {
-    // Any enabled display channel is enough, even before the first caption.
+    // Any enabled display channel caps Auto fullscreen Realtime to High when an
+    // external overlay HWND or separate QRhi GPU device is active.
     for (unsigned channel = 1; channel < 16; ++channel) {
-        const auto protectedFor = [&](bool automatic, bool enabled, bool playing) {
+        const auto protectedFor = [&](bool automatic, bool enabled, bool playing, bool separateGpu) {
             return gameSubProtectGpuPriority(automatic, enabled, playing,
-                                             channel & 1, channel & 2, channel & 4, channel & 8);
+                                             channel & 1, channel & 2, channel & 4, channel & 8,
+                                             separateGpu);
         };
-        if (!protectedFor(true, true, true) || protectedFor(false, true, true) ||
-            protectedFor(true, false, true) || protectedFor(true, true, false)) return false;
+        if (!protectedFor(true, true, true, true) || protectedFor(false, true, true, true) ||
+            protectedFor(true, false, true, true) || protectedFor(true, true, false, true)) return false;
+        // Default parameter preserves legacy external/separate-GPU protection.
+        if (!gameSubProtectGpuPriority(true, true, true,
+                                       channel & 1, channel & 2, channel & 4, channel & 8)) return false;
+        // In-swapchain D3D12 overlay with software offscreen rasterization never caps Auto Realtime.
+        if (protectedFor(true, true, true, false)) return false;
     }
     // Matching may stay on when all display channels are switched off.
-    return !gameSubProtectGpuPriority(true, true, true, false, false, false, false);
+    return !gameSubProtectGpuPriority(true, true, true, false, false, false, false, true) &&
+           !gameSubProtectGpuPriority(true, true, true, false, false, false, false, false);
 }
 
 int main() {

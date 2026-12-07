@@ -5,6 +5,7 @@
 #include "veyra/ui/QmlPlayerBridge.h"
 #include "StartupFullscreenRequest.h"
 #include "RecordingHudRenderer.h"
+#include "veyra/engine/RecordingHud.h"
 #include "veyra/gfx/PresentSink.h"
 #include "veyra/gfx/NvidiaVrr.h"
 #include "veyra/pipeline/AmdNrProvider.h"
@@ -409,6 +410,10 @@ struct QmlPlayerBridge::Impl {
     int subBottomInset = 0;
     HWND subOverlay = nullptr;
     bool subOverlayFailed = false;
+    SubtitleRasterizer displaySubtitleRasterizer;
+    SubtitleRasterizer captureSubtitleRasterizer;
+    QUrl cachedGameSubHudSource;
+    bool gameSubHudSourceChecked = false;
     // Live translation's on-screen text source: what the engine was last told.
     bool screenTextOn = false;
     engine::ScreenTextOptions screenTextOptions;
@@ -425,6 +430,8 @@ struct QmlPlayerBridge::Impl {
     QVariantMap prefs;
     // Live recording state published by the engine (see LiveRecorder.h).
     QVariantMap recordingState;
+    std::shared_ptr<engine::RecordingHud> activeRecordingHudMailbox;
+    std::unique_ptr<RecordingHudRenderer> displayHud;
     std::unique_ptr<RecordingHudRenderer> recordingHud;
     QVariantMap virtualCameraState;
     uint64_t recordingSaved = 0;   // LiveRecorder's finished-file counter already announced

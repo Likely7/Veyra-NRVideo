@@ -15,6 +15,7 @@
 #include "veyra/engine/PresentCapture.h"
 #include "veyra/engine/DisplayStateService.h"
 #include "veyra/engine/FullscreenFrameStats.h"
+#include "veyra/engine/GpuOverlayPass.h"
 #include <chrono>
 #include <array>
 #include <optional>
@@ -28,6 +29,8 @@ public:
     void setCapture(PresentCapture* capture){capture_=capture;}
     // Shared refresh/VRR states (the engine's); must outlive the presenter.
     void setDisplayStates(DisplayStateService* states){displayStates_=states;}
+    // Shared display overlay mailboxes (subtitles + GameSub HUD); must outlive the presenter.
+    void setOverlays(OverlayStack* overlays){overlays_=overlays;}
     ~VideoPresenter(){close();}
     // mediaClockPaced: the owner already waits on a media clock before each
     // source (file playback). Retained for diagnostics; XeLL low latency must
@@ -295,6 +298,7 @@ private:
         HMONITOR monitor=nullptr;
         HdrCurveSettings displayCurve{};
         int frameStatsCorner=-1;
+        uint64_t subtitleSerial=0,gameSubSerial=0;
         bool operator==(const RetainedFrame&)const=default;
     };
     std::optional<RetainedFrame> retainedFrame_;
@@ -359,6 +363,8 @@ private:
     size_t xessWorkPosition_=0;
     bool refresh(ID3D12Device*);
     bool ensureXessUiSurfaces(ID3D12Device*,D3D12_RESOURCE_DESC);
+    OverlayStack* overlays_=nullptr;
+    GpuOverlayCompositor overlayCompositor_;
     FullscreenFrameStats frameStats_;
     int frameStatsCorner_=-1;
     bool xessFrameStatsFailed_=false;

@@ -133,6 +133,7 @@ Item {
     // The input snapshot stays public and unchanged. Only the presentation
     // retains its previous facts while moving out of the picture.
     property var displayedStatus: null
+    property string displayedStatusSignature: ""
     property real retainedStatusTime: 0
     readonly property real displayTimeSec: statusPresence.exiting ? retainedStatusTime : currentTimeSec
     property bool presentationReady: false
@@ -199,10 +200,17 @@ Item {
         const incoming = inputStatusVisible(status), event = showStatus ? supportNotice : null
         if (incoming) {
             retainedStatusTime = currentTimeSec
-            retainedDeploymentItems = settledDeployments.filter(item => availableDeploymentItems.some(current => current.unit === item.unit))
-            displayedStatus = status
+            const nextRetained = settledDeployments.filter(item => availableDeploymentItems.some(current => current.unit === item.unit))
+            if (JSON.stringify(retainedDeploymentItems) !== JSON.stringify(nextRetained))
+                retainedDeploymentItems = nextRetained
+            const nextSig = status ? JSON.stringify(status) : ""
+            if (displayedStatus === null || nextSig !== displayedStatusSignature) {
+                displayedStatusSignature = nextSig
+                displayedStatus = status
+            }
         }
         else if (!status && !statusPresence.shown && displayedStatus !== null) {
+            displayedStatusSignature = ""
             displayedStatus = null; factRevisions = ({}); textColors = ({})
         }
         statusPresence.active = incoming
@@ -812,11 +820,25 @@ Item {
     readonly property color wantedTone: wantedDisplayState === "inactive" ? wantedInactive : wantedHeat ? wantedRed
         : ["pursuit","reported"].indexOf(wantedDisplayState) >= 0 ? wantedWhite : wantedGrey
     property real wantedPulse: 1
-    SequentialAnimation on wantedPulse {
-        running: root.wantedDisplayState === "visual_lost" && !root.reducedMotion && root.hasAnyStatus
-        loops: Animation.Infinite
-        NumberAnimation { to: 0; duration: 500 }
-        NumberAnimation { to: 1; duration: 500 }
+    property int wantedPulseStep: 0
+    readonly property var wantedPulseLevels: [1.0, 0.5, 0.0, 0.5]
+    readonly property bool wantedPulseActive: wantedDisplayState === "visual_lost" && !reducedMotion && hasAnyStatus
+    onWantedPulseActiveChanged: {
+        if (!wantedPulseActive) {
+            wantedPulseStep = 0
+            wantedPulse = 1
+        }
+    }
+    Timer {
+        id: wantedPulseTimer
+        objectName: "wantedPulseTimer"
+        interval: 250
+        repeat: true
+        running: root.wantedPulseActive
+        onTriggered: {
+            root.wantedPulseStep = (root.wantedPulseStep + 1) % root.wantedPulseLevels.length
+            root.wantedPulse = root.wantedPulseLevels[root.wantedPulseStep]
+        }
     }
     readonly property color wantedRailTone: wantedDisplayState === "visual_lost"
         ? Qt.rgba((153+102*wantedPulse)/255,(153+102*wantedPulse)/255,(153+102*wantedPulse)/255,1)
@@ -1582,9 +1604,13 @@ Item {
                         }
                         onRetired: {
                             if (!root.status) {
+                                root.displayedStatusSignature = ""
                                 root.displayedStatus = null
                                 root.factRevisions = ({}); root.textColors = ({})
-                            } else if (root.showStatus && !root.inputStatusVisible(root.status)) root.displayedStatus = null
+                            } else if (root.showStatus && !root.inputStatusVisible(root.status)) {
+                                root.displayedStatusSignature = ""
+                                root.displayedStatus = null
+                            }
                         }
                     }
 

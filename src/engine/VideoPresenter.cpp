@@ -234,7 +234,7 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     }
     if(!reuse&&!sink_.initialize(ctx.device(),queue,d,st,prepared?std::move(prepared->xess):nullptr))return false;
     if(reuse)veyra::log::info("present-reuse",std::format("retained native swapchain generation={} format={} fg={} output={}x{}; rebinding drained graph descriptors",generation_,unsigned(graph.outputFormat()),graph.fgEnabled(),graph.workWidth(),graph.workHeight()));
-    pass_={};frameStats_.resetPass();rtvs_.Reset();compositeTarget_.Reset();exclusionUiTarget_.Reset();exclusionHudlessTarget_.Reset();
+    pass_={};frameStats_.resetPass();overlayCompositor_.reset();rtvs_.Reset();compositeTarget_.Reset();exclusionUiTarget_.Reset();exclusionHudlessTarget_.Reset();
     exclusionUiEnabled_=graph.xessEnabled()&&graph.exclusionUi(0)!=nullptr;
     PreparedOpening direct;
     if(!prepared&&!createPresentationPasses(ctx,graph,direct,sink_.xess()!=nullptr))return false;
@@ -294,6 +294,7 @@ bool VideoPresenter::prepareGraphChange(){
 }
 bool VideoPresenter::refresh(ID3D12Device* device){
     prepared_.valid=false;
+    overlayCompositor_.reset();
     // ResizeBuffers keeps the swapchain object and may retain its metadata.
     // Request a resend without forgetting an active hint that must be cleared
     // if the user disables metadata immediately after a resize.
@@ -457,6 +458,12 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         targetWidth=std::max({targetWidth,sink_.width(),monitorWidth_});
         targetHeight=std::max({targetHeight,sink_.height(),monitorHeight_});
     }
+    if(overlays_){
+        const auto packed=GpuOverlayMailbox::pack(targetWidth,targetHeight);
+        overlays_->subtitles.extent.store(packed,std::memory_order_relaxed);
+        overlays_->gameSubHud.extent.store(packed,std::memory_order_relaxed);
+    }
+    const auto frameOverlays=GpuOverlayCompositor::capture(overlays_);
     // The UI keeps pumping messages during the native move loop. Retain and
     // stretch current buffers there instead of repeatedly draining the GPU
     // and rebuilding provider resources at monitor/DPI boundaries.
@@ -615,7 +622,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     const bool traceDovi=latestDovi_.valid&&envTraceDovi;
     const RetainedFrame retained{graph.presentationReadyFenceObject(slot,generated),graph.presentationReadyFence(slot,generated),
         slot,unsigned(rc.right),unsigned(rc.bottom),generated,referencesValid,baseReference,IsWindowVisible(window_)!=FALSE,
-        comparison,split,view,identity,MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),graph.hdrOutput()?effective:HdrCurveSettings{},frameStatsCorner_};
+        comparison,split,view,identity,MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),graph.hdrOutput()?effective:HdrCurveSettings{},frameStatsCorner_,
+        frameOverlays.subtitleSerial(),frameOverlays.gameSubSerial()};
     // Pausing keeps the last flip-model buffer visible. Re-submit only when
     // its producer fence, view, comparison, visibility, monitor or size changes.
     // Deferred resize must keep polling until the actual buffers match.
@@ -636,6 +644,11 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         if(!sink_.currentBackBuffer()||FAILED(ctx.device()->GetDeviceRemovedReason()))return false;
         if(!refresh(ctx.device()))return false;lastResize_=now;xessWasEnabled_=false;
         metadataDirty_=true;
+    }
+    if(overlays_&&sink_.bufferWidth()&&sink_.bufferHeight()){
+        const auto packed=GpuOverlayMailbox::pack(sink_.bufferWidth(),sink_.bufferHeight());
+        overlays_->subtitles.extent.store(packed,std::memory_order_relaxed);
+        overlays_->gameSubHud.extent.store(packed,std::memory_order_relaxed);
     }
     applyHdrMetadata(graph,hdrMetadata,effective,identity);
     const auto resizeEnd=std::chrono::steady_clock::now();
@@ -658,6 +671,20 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     auto* source=generated?graph.generatedFrameResource(slot):graph.videoFrameResource(slot);auto* bb=sink_.currentBackBuffer(&backBufferIndex);if(!bb)return false;
     auto* renderTarget=copyBeforePresent_?compositeTarget_.Get():bb;
     if(!source||!renderTarget)return false;
+    bool overlayPendingCommit=false;
+    struct OverlayUploadGuard{
+        GpuOverlayCompositor& compositor;
+        bool& pending;
+        ~OverlayUploadGuard(){if(pending)compositor.discardUploads();}
+    } overlayGuard{overlayCompositor_,overlayPendingCommit};
+    const bool overlayCompositorReady=overlayCompositor_.prepareAndUpload(ctx.device(),list,commandSlot,graph.outputFormat(),frameOverlays);
+    overlayPendingCommit=true;
+    if(overlays_&&!frameOverlays.empty()){
+        const bool failed=!overlayCompositorReady;
+        if(frameOverlays.subtitles)overlays_->subtitles.failed.store(failed,std::memory_order_relaxed);
+        if(frameOverlays.gameSubHud)overlays_->gameSubHud.failed.store(failed,std::memory_order_relaxed);
+    }
+    const bool hasGpuOverlays=!frameOverlays.empty()&&overlayCompositorReady;
     const auto [renderW,renderH]=view.renderedSize(float(rc.right),float(rc.bottom),float(graph.workWidth()),float(graph.workHeight()));
     const float curveFlag=(hdrCurve.enabled&&graph.hdrOutput())?16.0f:0.0f;
     const bool p7Frame=graph.doviP7Active();
@@ -684,8 +711,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         copyBarriers[1].Transition={bb,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_PRESENT,D3D12_RESOURCE_STATE_COPY_DEST};
         list->ResourceBarrier(2,copyBarriers);
         list->CopyResource(bb,source);
-        const bool overlayReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
-        if(overlayReady){
+        const bool frameStatsReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
+        if(hasGpuOverlays||frameStatsReady){
             copyBarriers[0].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_SOURCE;
             copyBarriers[0].Transition.StateAfter=D3D12_RESOURCE_STATE_COMMON;
             copyBarriers[1].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST;
@@ -694,7 +721,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             const D3D12_CPU_DESCRIPTOR_HANDLE rtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(backBufferIndex)*inc_};
             const D3D12_VIEWPORT viewport{0,0,float(bufferWidth),float(bufferHeight),0,1};
             list->RSSetViewports(1,&viewport);
-            frameStats_.draw(list,rtv,bufferWidth,bufferHeight,frameStatsCorner_);
+            if(hasGpuOverlays)overlayCompositor_.draw(list,bb,rtv,bufferWidth,bufferHeight,graph.outputFormat(),frameOverlays,false);
+            if(frameStatsReady)frameStats_.draw(list,rtv,bufferWidth,bufferHeight,frameStatsCorner_);
             D3D12_RESOURCE_BARRIER done{};
             done.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
             done.Transition={bb,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_PRESENT};
@@ -850,8 +878,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             if(veyra::log::verboseFrameLogs())veyra::log::info("comparison",std::format("real-frame source={} epoch={} revision={} reference={} mode={} split={} (same leased frame)",identity.sourceFrameId,identity.epoch,identity.settingsRevision,baseReference?"base":"input",comparison,split));
         }
     }
-    const bool overlayReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
-    if(overlayReady&&sink_.xess()&&!exclusionUiEnabled_&&!xessFrameStatsFailed_){
+    const bool frameStatsReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
+    if((frameStatsReady||hasGpuOverlays)&&sink_.xess()&&!exclusionUiEnabled_&&!xessFrameStatsFailed_){
         xessFrameStatsFailed_=!ensureXessUiSurfaces(ctx.device(),bb->GetDesc());
         if(!xessFrameStatsFailed_){
             pipeline::StateTracker clean;
@@ -863,7 +891,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             clean.transition(list,bb,D3D12_RESOURCE_STATE_RENDER_TARGET);
         }
     }
-    overlayCorner=overlayReady&&!xessFrameStatsFailed_?frameStatsCorner_:-1;
+    if(hasGpuOverlays)overlayCompositor_.draw(list,renderTarget,rtv,bufferWidth,bufferHeight,graph.outputFormat(),frameOverlays,false);
+    overlayCorner=frameStatsReady&&!xessFrameStatsFailed_?frameStatsCorner_:-1;
     frameStats_.draw(list,rtv,bufferWidth,bufferHeight,overlayCorner);
     for(auto& b:barriers)std::swap(b.Transition.StateBefore,b.Transition.StateAfter);
     if(copyBeforePresent_)barriers[1].Transition.StateAfter=D3D12_RESOURCE_STATE_COPY_SOURCE;
@@ -1013,6 +1042,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                     size_t(pipeline::kOutputPoolSlots+4+slot)*pass_.increment});
                 list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                 list->DrawInstanced(3,1,0,0);
+                if(hasGpuOverlays)overlayCompositor_.draw(list,nullptr,uiRtv,bufferWidth,bufferHeight,graph.outputFormat(),frameOverlays,true);
                 frameStats_.draw(list,uiRtv,bufferWidth,bufferHeight,overlayCorner);
                 uiState.transition(list,sourceUi,D3D12_RESOURCE_STATE_COMMON);
                 uiState.transition(list,ui,D3D12_RESOURCE_STATE_COMMON);
@@ -1033,13 +1063,14 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 list->DrawInstanced(3,1,0,0);
                 uiState.transition(list,sourceHudless,D3D12_RESOURCE_STATE_COMMON);
                 uiState.transition(list,hudless,D3D12_RESOURCE_STATE_COMMON);
-            }else if(overlayCorner>=0){
+            }else if((overlayCorner>=0||(hasGpuOverlays&&!xessFrameStatsFailed_))&&exclusionUiTarget_&&exclusionHudlessTarget_){
                 ui=exclusionUiTarget_.Get();hudless=exclusionHudlessTarget_.Get();
                 pipeline::StateTracker uiState;
                 uiState.transition(list,ui,D3D12_RESOURCE_STATE_RENDER_TARGET);
                 const D3D12_CPU_DESCRIPTOR_HANDLE uiRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(5)*inc_};
                 const float transparent[4]{};
                 list->ClearRenderTargetView(uiRtv,transparent,0,nullptr);
+                if(hasGpuOverlays)overlayCompositor_.draw(list,nullptr,uiRtv,bufferWidth,bufferHeight,graph.outputFormat(),frameOverlays,true);
                 frameStats_.draw(list,uiRtv,bufferWidth,bufferHeight,overlayCorner);
                 uiState.transition(list,ui,D3D12_RESOURCE_STATE_COMMON);
             }
@@ -1060,7 +1091,9 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     }
 
     gpuTimer_.mark(list,diagnostics::GpuStage::Blit,true);gpuTimer_.resolve(list);
-    if(!ring.submitAndSignal(commandSlot))return false;gpuTimer_.submitted(ring.lastSignaledValue());
+    if(!ring.submitAndSignal(commandSlot))return false;
+    overlayPendingCommit=false;overlayCompositor_.commitUploads();
+    gpuTimer_.submitted(ring.lastSignaledValue());
     reflex_.blitEnd(reflexFrame);
     const bool observePresent=captureRecorded;
     if(captureRecorded){captureRecorded=false;capture_->submitted(fence,ring.lastSignaledValue());}
@@ -1198,7 +1231,7 @@ void VideoPresenter::close(){
     if(doviTable_){doviTable_->Unmap(0,nullptr);doviTable_.Reset();}
     doviTableMapped_=nullptr;doviTableSlot_=doviTableBound_=0;doviExpansionLive_=false;
     doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;
-    probeStats_.Reset();probeReadback_.Reset();probeCpuViews_.Reset();probePass_={};probePending_=false;probeFailed_=false;probeNext_={};probeCurve_={};probeIdentity_={};liveCoverage_={};pass_={};boundComparisonRefs_={};sink_.shutdown();
+    probeStats_.Reset();probeReadback_.Reset();probeCpuViews_.Reset();probePass_={};probePending_=false;probeFailed_=false;probeNext_={};probeCurve_={};probeIdentity_={};liveCoverage_={};pass_={};frameStats_.resetPass();overlayCompositor_.reset();boundComparisonRefs_={};sink_.shutdown();
     adaptiveBlit_.Reset();adaptiveMotionPass_={};adaptivePassesAttempted_=false;
     presentMotionPass_={};presentMotion_={};previousXessWidth_=previousXessHeight_=0;
     amdObjectDepthPass_={};amdObjectDepth_={};amdObjectDepthEnabled_=false;amdObjectDepthView_=-1;

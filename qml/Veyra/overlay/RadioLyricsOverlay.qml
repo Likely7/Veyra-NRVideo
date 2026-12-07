@@ -371,7 +371,7 @@ Item {
                         readonly property var levels:[.25,.6,1,.7,.35,.8,.45,.95,.55,.3,.75,.5]
                         Timer {
                             objectName:"songEqualizerTimer"
-                            interval:140; repeat:true; running:equalizer.animating
+                            interval:180; repeat:true; running:equalizer.animating
                             onTriggered:equalizer.phase=(equalizer.phase+1)%equalizer.levels.length
                         }
                         Repeater {
@@ -383,10 +383,6 @@ Item {
                                 height:equalizer.height*equalizer.levels[(equalizer.phase+index*3)%equalizer.levels.length]
                                 color:"#C4C4C8"; opacity:.7
                                 border.width:.75; border.color:"#99141418"
-                                Behavior on height {
-                                    enabled:equalizer.animating
-                                    NumberAnimation { duration:140; easing.type:Easing.InOutSine }
-                                }
                             }
                         }
                     }

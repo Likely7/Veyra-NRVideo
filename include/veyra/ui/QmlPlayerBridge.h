@@ -1708,6 +1708,8 @@ public:
     Q_INVOKABLE void refreshMicrophones();
     bool recording() const;
     QVariantMap recordingState() const;
+    Q_INVOKABLE void updateDisplayHud(const QVariantMap& state);
+    Q_INVOKABLE void updateCaptureHud(const QVariantMap& state);
     Q_INVOKABLE void updateRecordingHud(const QVariantMap& state);
     QString recordingDirectory() const;
     int recordingBitrateMbps() const;
@@ -1810,6 +1812,7 @@ signals:
     void subtitlesChanged();
     void subtitleTextChanged();
     void gameSubChanged();
+    void gameSubHudLoadFailed(const QString& message);
     void preferencesChanged();
     void launchAtLoginChanged();
     void recordingChanged();

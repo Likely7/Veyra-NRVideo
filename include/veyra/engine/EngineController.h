@@ -34,6 +34,7 @@
 #include "veyra/engine/ExportOptions.h"
 #include "veyra/engine/LiveRecorder.h"
 #include "veyra/engine/VirtualCamera.h"
+#include "veyra/engine/GpuOverlay.h"
 #include "veyra/engine/ScreenTextCapture.h"
 #include "veyra/engine/ConsoleAimReadback.h"
 #include "veyra/engine/DisplayStateService.h"
@@ -394,9 +395,12 @@ public:
     void stopRecording();
     RecordingStatus recordingSnapshot()const;
     bool setVirtualCamera(bool enabled,uint32_t fps,std::wstring& error);
+    void setVirtualCameraIncludeOverlays(bool enabled);
     bool uninstallVirtualCamera(std::wstring& error);
     bool installVirtualCamera(std::wstring& error);
     VirtualCameraStatus virtualCameraSnapshot()const;
+    OverlayStack& displayOverlays() noexcept { return displayOverlays_; }
+    OverlayStack& captureOverlays() noexcept { return captureOverlays_; }
     // On-screen text for live translation (ScreenTextCapture.h): while enabled, a
     // region of the presented picture is read by Windows OCR a few times a second.
     // Any thread.
@@ -457,6 +461,10 @@ private:
     std::wstring savePath_;
     uint64_t saveRevision_=0;
     sink::HdrScreenshotMode saveHdrMode_=sink::HdrScreenshotMode::AutoSdr;
+    // Declared before virtualCamera_ and worker_: outlives both the virtual
+    // camera's destructor and the engine thread's presenters.
+    OverlayStack displayOverlays_;
+    OverlayStack captureOverlays_;
     // Live recorder: every session's presenter records into it; it owns its
     // encoder and writer threads. Created before the engine thread starts.
     std::unique_ptr<LiveRecorder> recorder_=std::make_unique<LiveRecorder>();
