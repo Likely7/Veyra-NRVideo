@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(gamesub_recognition LANGUAGES CXX)
+include(CTest)
+add_subdirectory(compat)
+add_subdirectory(stream)
+install(TARGETS gs_stream_native RUNTIME DESTINATION . LIBRARY DESTINATION .)

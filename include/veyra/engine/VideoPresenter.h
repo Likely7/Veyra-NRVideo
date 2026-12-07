@@ -31,7 +31,7 @@ public:
     void setCapture(PresentCapture* capture){capture_=capture;}
     // Shared refresh/VRR states (the engine's); must outlive the presenter.
     void setDisplayStates(DisplayStateService* states){displayStates_=states;}
-    // Shared display overlay mailboxes (subtitles); must outlive the presenter.
+    // Shared display overlay mailboxes (subtitles + GameSub HUD); must outlive the presenter.
     void setOverlays(OverlayStack* overlays){overlays_=overlays;}
     ~VideoPresenter(){close();}
     // mediaClockPaced: the owner already waits on a media clock before each

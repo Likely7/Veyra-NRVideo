@@ -534,7 +534,12 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     pipeline::DescriptorStager stager;
     pipeline::StateTracker states;
     ComPtr<ID3D12Resource> y,uv;
+    std::shared_ptr<RecordingHud> gameSubHud;
+    ComPtr<ID3D12Resource> hudTexture;
+    std::shared_ptr<const RecordingHudImage> uploadedHud,pendingHud;
+    UINT videoDescriptors=1;
     struct Slot {
+        ComPtr<ID3D12Resource> hudUpload;       // reused only after this slot's fence
         ComPtr<ID3D12Resource> nv12;            // NVENC input
         ComPtr<ID3D12Resource> yRead,uvRead;    // Media Foundation readback
         UINT yPitch=0,uvPitch=0;
@@ -658,14 +663,18 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     // ---- creation (engine thread) -------------------------------------------
     bool create(std::wstring& reason){
         std::vector<uint8_t> shader;
-        if(!convert.loadShader("RgbToNv12.dxil",shader)||!convert.create(device.Get(),shader,kSlots+2,1,2)){reason=L"录制转换着色器加载失败";return false;}
+        videoDescriptors=gameSubHud?2u:1u;
+        if(!convert.loadShader(gameSubHud?"RecordHudNv12.dxil":"RgbToNv12.dxil",shader)
+            ||!convert.create(device.Get(),shader,kSlots*videoDescriptors+2,videoDescriptors,2)){
+            reason=gameSubHud?L"无法加载录制 GameSub HUD 的着色器":L"录制转换着色器加载失败";return false;
+        }
         if(!stager.initialize(device.Get(),kSlots)){reason=L"录制描述符分配失败";return false;}
         const bool hdr=hdrMode!=0;
         y=pipeline::makeTexture(device.Get(),width,height,hdr?DXGI_FORMAT_R16_UNORM:DXGI_FORMAT_R8_UNORM,true);
         uv=pipeline::makeTexture(device.Get(),width/2,height/2,hdr?DXGI_FORMAT_R16G16_UNORM:DXGI_FORMAT_R8G8_UNORM,true);
         if(!y||!uv){reason=L"录制显存分配失败";return false;}
-        pipeline::makeUav(device.Get(),y.Get(),hdr?DXGI_FORMAT_R16_UNORM:DXGI_FORMAT_R8_UNORM,pipeline::cpuHandleOf(convert,kSlots));
-        pipeline::makeUav(device.Get(),uv.Get(),hdr?DXGI_FORMAT_R16G16_UNORM:DXGI_FORMAT_R8G8_UNORM,pipeline::cpuHandleOf(convert,kSlots+1));
+        pipeline::makeUav(device.Get(),y.Get(),hdr?DXGI_FORMAT_R16_UNORM:DXGI_FORMAT_R8_UNORM,pipeline::cpuHandleOf(convert,kSlots*videoDescriptors));
+        pipeline::makeUav(device.Get(),uv.Get(),hdr?DXGI_FORMAT_R16G16_UNORM:DXGI_FORMAT_R8G8_UNORM,pipeline::cpuHandleOf(convert,kSlots*videoDescriptors+1));
         for(auto& slot:slots){
             if(nvenc){
                 slot.nv12=pipeline::makeTexture(device.Get(),width,height,hdr?DXGI_FORMAT_P010:DXGI_FORMAT_NV12,false);
@@ -687,6 +696,53 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     }
 
     // ---- capture (engine thread) ---------------------------------------------
+    static void hudBarrier(ID3D12GraphicsCommandList* list, ID3D12Resource* texture,
+                           D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after) {
+        D3D12_RESOURCE_BARRIER b{};
+        b.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        b.Transition={texture,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,before,after};
+        list->ResourceBarrier(1,&b);
+    }
+
+    bool prepareHud(ID3D12GraphicsCommandList* list,Slot& slot,UINT descriptor,bool& draw) {
+        auto image=gameSubHud->snapshot();
+        draw=image&&image->extent==RecordingHud::pack(sourceWidth,sourceHeight);
+        if(draw){
+            constexpr auto format=DXGI_FORMAT_R8G8B8A8_UNORM;
+            if(!hudTexture)hudTexture=pipeline::makeTexture(device.Get(),sourceWidth,sourceHeight,format,false);
+            if(!hudTexture)return false;
+            if(image!=uploadedHud){
+                const size_t row=size_t(sourceWidth)*4;
+                const UINT pitch=(UINT(row)+D3D12_TEXTURE_DATA_PITCH_ALIGNMENT-1)&~(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT-1);
+                const size_t bytes=size_t(pitch)*sourceHeight;
+                if(!slot.hudUpload)slot.hudUpload=pipeline::makeUploadBuffer(device.Get(),bytes);
+                if(!slot.hudUpload)return false;
+                void* mapped=nullptr;
+                const D3D12_RANGE noRead{0,0};
+                if(FAILED(slot.hudUpload->Map(0,&noRead,&mapped)))return false;
+                for(UINT y=0;y<sourceHeight;++y)
+                    std::memcpy(static_cast<uint8_t*>(mapped)+size_t(pitch)*y,image->rgba.data()+row*y,row);
+                const D3D12_RANGE written{0,bytes};
+                slot.hudUpload->Unmap(0,&written);
+                D3D12_TEXTURE_COPY_LOCATION from{},to{};
+                from.pResource=slot.hudUpload.Get();from.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                from.PlacedFootprint.Footprint={format,sourceWidth,sourceHeight,1,pitch};
+                to.pResource=hudTexture.Get();to.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                hudBarrier(list,hudTexture.Get(),D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_DEST);
+                list->CopyTextureRegion(&to,0,0,0,&from,nullptr);
+                hudBarrier(list,hudTexture.Get(),D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                pendingHud=std::move(image);
+            }else{
+                hudBarrier(list,hudTexture.Get(),D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            }
+        }
+        D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+        view.Format=DXGI_FORMAT_R8G8B8A8_UNORM;view.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+        view.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;view.Texture2D.MipLevels=1;
+        stager.stageSrv(draw?hudTexture.Get():nullptr,&view,convert.heap.Get(),descriptor);
+        return true;
+    }
+
     bool capture(ID3D12GraphicsCommandList* list,const PresentCapture::Frame& frame,int64_t nowUs){
         if(closing.load()||!encoderReady.load())return false;
         const int64_t origin=t0Us.load();
@@ -706,6 +762,13 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         }
         if(index<0){++dropped;return false;}
         auto& slot=slots[size_t(index)];
+        const UINT videoSrv=UINT(index)*videoDescriptors;
+        bool drawHud=false;
+        if(gameSubHud&&(gameSubHud->failed.load()||!prepareHud(list,slot,videoSrv+1,drawHud))){
+            slot.state=0;
+            fail(L"增强 HUD 无法合成，已停止录制。关闭「录制时包含 GameSub HUD」可继续录制原画面。");
+            return false;
+        }
         if(cfr){
             // Establish the origin when this GPU work is submitted.
             slot.ptsUs=origin?RecordingGrid(fps).timeUs(cfrIndex):nowUs;
@@ -719,7 +782,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         // a direct SRV write into a shader-visible heap can corrupt Present).
         D3D12_SHADER_RESOURCE_VIEW_DESC view{};view.Format=frame.format;view.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
         view.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;view.Texture2D.MipLevels=1;
-        stager.stageSrv(frame.texture,&view,convert.heap.Get(),UINT(index));
+        stager.stageSrv(frame.texture,&view,convert.heap.Get(),videoSrv);
         D3D12_RESOURCE_BARRIER source{};source.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;source.Transition.pResource=frame.texture;
         source.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         source.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;source.Transition.StateAfter=D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -727,9 +790,10 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         states.transition(list,y.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         states.transition(list,uv.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         const float constants[8]={std::bit_cast<float>(width),std::bit_cast<float>(height),std::bit_cast<float>(hdrMode),frame.ditherStep,
-            std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),0,0};
-        convert.bind(list,constants,pipeline::gpuHandleOf(convert,UINT(index)).ptr,pipeline::gpuHandleOf(convert,kSlots).ptr);
+            std::bit_cast<float>(sourceWidth),std::bit_cast<float>(sourceHeight),std::bit_cast<float>(uint32_t(drawHud)),0};
+        convert.bind(list,constants,pipeline::gpuHandleOf(convert,videoSrv).ptr,pipeline::gpuHandleOf(convert,kSlots*videoDescriptors).ptr);
         list->Dispatch((width+15)/16,(height+15)/16,1);
+        if(drawHud)hudBarrier(list,hudTexture.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COMMON);
         states.uavBarrier(list,y.Get());states.uavBarrier(list,uv.Get());
         states.transition(list,y.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
         states.transition(list,uv.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -766,6 +830,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     void submittedPending(ID3D12Fence* fence,uint64_t value){
         if(pending<0)return;
         auto& slot=slots[size_t(pending)];pending=-1;
+        if(pendingHud)uploadedHud=std::move(pendingHud);
         if(cfr){
             if(!t0Us.load()){
                 t0Us=slot.ptsUs;
@@ -788,6 +853,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
             states.set(y.Get(),D3D12_RESOURCE_STATE_COMMON);
             states.set(uv.Get(),D3D12_RESOURCE_STATE_COMMON);
         }
+        pendingHud.reset();
         slots[size_t(pending)].state=0;pending=-1;
         if(closing.load())closeJobs();
     }
@@ -1568,6 +1634,8 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     if(s.pendingCapture){s.pendingCapture->discardPending();s.pendingCapture.reset();}
     if(s.current&&s.current->failed.load())s.reap();
     if(!s.armed)return false;
+    if(!s.replayMode&&s.settings.gameSubHud)
+        s.settings.gameSubHud->extent.store(RecordingHud::pack(frame.width,frame.height));
     const int64_t now=sink::recordingClockUs();
     if(s.replayMode&&!s.current&&now<s.retryAfterUs)return false;
     // VFR keeps its original pacing. CFR selects pictures on the encoder's grid.
@@ -1605,6 +1673,7 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
         if(frame.width<16||frame.height<16)
             return fail(std::format(L"当前画面尺寸 {}×{} 无法录制",frame.width,frame.height));
         segment->sourceWidth=frame.width;segment->sourceHeight=frame.height;segment->hdrMode=frame.hdrMode;
+        if(!s.replayMode)segment->gameSubHud=s.settings.gameSubHud;
         // NV12/P010 need even extents. The converter extends the last column or row.
         segment->width=(frame.width+1u)&~1u;
         segment->height=(frame.height+1u)&~1u;

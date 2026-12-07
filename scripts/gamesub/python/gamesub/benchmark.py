@@ -10,7 +10,7 @@ import numpy as np
 import psutil
 import soundfile as sf
 
-from .fingerprint import mono
+from .fingerprint import resample_audio
 from .live import Display, Engine, replay_windows
 
 OFFSET_TOLERANCE = .2
@@ -60,12 +60,12 @@ def evaluate(lib, audio, truth, trace=None):
         duration = f.frames/rate
         if regions[-1]['end'] > duration+.01:
             raise ValueError('真值超过录音长度')
-        for end, y in replay_windows(f, c):
+        for end, y in replay_windows(f, c, multichannel=True):
             m = None
             step_ms = None
             if y is not None:
                 started = time.perf_counter()
-                m = engine.step(mono(y, rate, c.rate), end)
+                m = engine.step(resample_audio(y, rate, c.rate), end)
                 step_ms = (time.perf_counter()-started)*1000
                 all_step_ms.append(step_ms)
             snap = display.snapshot(end)

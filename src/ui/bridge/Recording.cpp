@@ -21,6 +21,9 @@ bool QmlPlayerBridge::recordingHevc() const { return impl_->prefBool("recordHevc
 bool QmlPlayerBridge::recordingAudio() const { return impl_->prefBool("recordAudio", true); }
 bool QmlPlayerBridge::recording() const { return impl_->recordingState.value("active").toBool(); }
 QVariantMap QmlPlayerBridge::recordingState() const { return impl_->recordingState; }
+void QmlPlayerBridge::updateRecordingHud(const QVariantMap& state) {
+    updateCaptureHud(state);
+}
 
 bool QmlPlayerBridge::recordingMicrophone() const { return impl_->prefBool("recordMic", false); }
 QString QmlPlayerBridge::recordingMicrophoneId() const { return impl_->prefString("recordMicDevice"); }
@@ -78,7 +81,22 @@ bool QmlPlayerBridge::startRecording(const QString& source) {
     if (!hasSource()) { logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "refused=no-source"); emit notice(tr("没有正在播放的画面，无法录制"), true); return false; }
     logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "requested");
     std::wstring error;
-    if (!impl_->engine.requestRecording(recordingOptions(), error)) { emit notice(uiText(error), true); return false; }
+    auto options=recordingOptions();
+    std::shared_ptr<engine::RecordingHud> hudMailbox;
+    if (impl_->prefBool("recordGameSubHud",false)) {
+        hudMailbox=std::make_shared<engine::RecordingHud>();
+        options.gameSubHud=hudMailbox;
+    }
+    if (!impl_->engine.requestRecording(options, error)) { emit notice(uiText(error), true); return false; }
+    impl_->activeRecordingHudMailbox=std::move(hudMailbox);
+    if (impl_->activeRecordingHudMailbox) {
+        if (!impl_->recordingHud) {
+            impl_->recordingHud=std::make_unique<RecordingHudRenderer>(
+                &impl_->engine.captureOverlays().gameSubHud, gameSubHudSource(), /*displayMode=*/false);
+        }
+        impl_->recordingHud->setRecordingMailbox(impl_->activeRecordingHudMailbox);
+    }
+    impl_->recordingState["includeGameSubHud"]=bool(impl_->activeRecordingHudMailbox);
     // Shown at once; the poll fills in the file and the counters.
     impl_->recordingState["active"] = true;
     impl_->recordingState["failed"] = false;
@@ -90,7 +108,17 @@ bool QmlPlayerBridge::stopRecording(const QString& source) {
     if (!recording()) { logRecordingRequest("stop", source, binding, impl_->lastShortcutKey, "refused=not-recording"); return false; }
     logRecordingRequest("stop", source, binding, impl_->lastShortcutKey, "requested");
     impl_->engine.stopRecording();
+    impl_->activeRecordingHudMailbox.reset();
+    const bool keepCaptureHud = virtualCameraEnabled() && impl_->prefBool("virtualCameraSubtitles", false);
+    if (impl_->recordingHud) {
+        impl_->recordingHud->setRecordingMailbox({});
+        if (!keepCaptureHud) impl_->recordingHud.reset();
+    }
+    if (!keepCaptureHud && impl_->engine.captureOverlays().gameSubHud.serial() != 0)
+        impl_->engine.captureOverlays().gameSubHud.publish({});
+    impl_->recordingState["includeGameSubHud"] = false;
     impl_->recordingState["active"] = false;
+    updateGameSubGpuPriorityCap();
     emit recordingChanged();
     return true;
 }

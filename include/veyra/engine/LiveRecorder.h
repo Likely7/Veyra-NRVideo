@@ -29,6 +29,7 @@
 #include <string>
 
 #include "veyra/engine/PresentCapture.h"
+#include "veyra/engine/RecordingHud.h"
 
 namespace veyra::engine {
 
@@ -49,6 +50,7 @@ struct RecordingSettings {
     // A GPU that refuses them records without them. Media Foundation encoders ignore both.
     uint32_t multipass=0;
     bool psychoAq=false;
+    std::shared_ptr<RecordingHud> gameSubHud; // manual recording only
     // Instant replay recorder only.
     uint32_t replaySeconds=60;   // how much the buffer keeps
     uint64_t replayMemoryBytes=0;// memory cap; 0: an eighth of the installed memory, 512 MB to 4 GB

@@ -6,7 +6,7 @@
 namespace veyra::ui {
 
 enum class GameSubPosition { BelowOfficial = 0, Top = 1, AboveOfficial = 2 };
-enum class GameSubSource { Unknown, Radio, Podcast };
+enum class GameSubSource { Unknown, Radio, Podcast, Police, Npc };
 
 constexpr std::wstring_view gameSubSourceLabel(GameSubSource source) {
     switch(source) {

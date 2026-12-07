@@ -2,6 +2,7 @@
 #include "QmlPlayerBridge_p.h"
 #include "LiveTranslation.h"
 #include "GameSubController.h"
+#include "GameSubUpdates.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/MicrophoneCapture.h"
 #include "veyra/ui/NvidiaVrrProfileController.h"
@@ -67,6 +68,15 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         });
     }
     liveTranslation_ = new LiveTranslation(QString::fromStdWString(impl_->dataDir.wstring()), this);
+    auto* gameSubUpdates = new GameSubUpdates(this);
+    gameSubUpdates_ = gameSubUpdates;
+    connect(gameSubUpdates, &GameSubUpdates::notice, this, &QmlPlayerBridge::notice);
+    connect(gameSubUpdates, &GameSubUpdates::changed, this, [this, gameSubUpdates] {
+        if (!gameSubUpdates->busy()) {
+            impl_->gameSubHudSourceChecked = false;
+            emit gameSubChanged();
+        }
+    });
     gameSub_ = new GameSubController(this);
     connect(gameSub_, &GameSubController::changed, this, [this] {
         drawSubtitleOverlay();
@@ -106,7 +116,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
     gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
     gameSub_->setOffsetMs(gameSubOffsetMs());
+    gameSub_->setNpcMode(gameSubNpcMode());
     gameSub_->setAppearance(impl_->gameSubAppearance());
+    applyPreference(QStringLiteral("gameSubEnabled"));
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)
     impl_->streamInput = std::make_unique<ui::StreamInputCapture>(engine,
         QString::fromStdWString((impl_->dataDir / L"ps5-keyboard-map.v1.json").wstring()),
@@ -191,6 +203,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     applyPreference(QStringLiteral("prewarmNgxCore"));
     impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));
     impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
+    impl_->engine.setVirtualCameraIncludeOverlays(impl_->prefBool("virtualCameraSubtitles",false));
     applyPreference(QStringLiteral("fullscreenFrameStats"));
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     impl_->engine.setRemotePlayTouchpadPressOnly(impl_->prefBool("ps5TouchpadPressOnly",false));
@@ -582,6 +595,18 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 QVariantMap state;
                 state["active"]=live.active;
                 state["failed"]=live.failed;
+                if (!live.active && impl_->activeRecordingHudMailbox) {
+                    impl_->activeRecordingHudMailbox.reset();
+                    const bool keepCaptureHud = virtualCameraEnabled() && impl_->prefBool("virtualCameraSubtitles", false);
+                    if (impl_->recordingHud) {
+                        impl_->recordingHud->setRecordingMailbox({});
+                        if (!keepCaptureHud) impl_->recordingHud.reset();
+                    }
+                    if (!keepCaptureHud && impl_->engine.captureOverlays().gameSubHud.serial() != 0)
+                        impl_->engine.captureOverlays().gameSubHud.publish({});
+                    updateGameSubGpuPriorityCap();
+                }
+                state["includeGameSubHud"]=bool(impl_->activeRecordingHudMailbox);
                 state["finishing"]=live.finishing;
                 state["path"]=QString::fromStdWString(live.path);
                 state["error"]=live.error.empty()?QString():uiText(live.error);
@@ -1029,6 +1054,16 @@ QmlPlayerBridge::~QmlPlayerBridge() {
     // The child owns the local matcher. Prevent a repaint during bridge teardown.
     gameSub_->disconnect(this);
     gameSub_->setEnabled(false);
+    // Tear down offscreen HUD renderers and clear GPU overlay mailboxes before engine stops.
+    impl_->displayHud.reset();
+    impl_->recordingHud.reset();
+    impl_->activeRecordingHudMailbox.reset();
+    impl_->displaySubtitleRasterizer.clearCache();
+    impl_->captureSubtitleRasterizer.clearCache();
+    impl_->engine.displayOverlays().subtitles.publish({});
+    impl_->engine.displayOverlays().gameSubHud.publish({});
+    impl_->engine.captureOverlays().subtitles.publish({});
+    impl_->engine.captureOverlays().gameSubHud.publish({});
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT)
     impl_->streamInput->releasePs5();
     impl_->streamInput->capture(false);

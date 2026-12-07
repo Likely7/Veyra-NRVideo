@@ -2,12 +2,14 @@
 #include "../QmlPlayerBridge_p.h"
 #include "../LiveTranslation.h"
 #include "../GameSubController.h"
+#include "../GameSubPaths.h"
 #include "../GameSubSubtitlePolicy.h"
 #include <QColor>
-#include <QDesktopServices>
+#include <QCoreApplication>
 #include <QDir>
+#include "veyra/ui/VideoOverlayLayout.h"
+#include <QDesktopServices>
 #include <QUrl>
-#include <unordered_map>
 
 namespace veyra::ui {
 // --- subtitles (P4-c) --------------------------------------------------------
@@ -17,19 +19,6 @@ bool subtitleIsChinese(const engine::SubtitleTrack& t) {
     const auto has = [](const std::wstring& s, const wchar_t* k) { return s.find(k) != std::wstring::npos; };
     return has(t.language, L"chi") || has(t.language, L"zho") || has(t.language, L"zh") || has(t.name, L"中") ||
            has(t.name, L"简") || has(t.name, L"繁");
-}
-SubtitleRasterizer& displaySubtitleRasterizerFor(QmlPlayerBridge* bridge) {
-    // GUI-thread-only per-bridge rasterizer; cleaned automatically when bridge is destroyed.
-    static std::unordered_map<const QmlPlayerBridge*, std::unique_ptr<SubtitleRasterizer>> s_rasterizers;
-    auto it = s_rasterizers.find(bridge);
-    if (it == s_rasterizers.end()) {
-        auto [inserted, _] = s_rasterizers.emplace(bridge, std::make_unique<SubtitleRasterizer>());
-        QObject::connect(bridge, &QObject::destroyed, [bridge]() {
-            s_rasterizers.erase(bridge);
-        });
-        return *inserted->second;
-    }
-    return *it->second;
 }
 } // namespace
 void ensureGdiplus() {
@@ -164,6 +153,7 @@ void QmlPlayerBridge::tickSubtitles() {
     if (changed) emit subtitlesChanged();
 
     const auto& s = i.snapshot;
+    updateGameSubGpuPriorityCap();
     gameSub_->setPlaybackActive(gameSubEnabled() && gameSubPlaybackAllowed(s.running, s.image, s.failed,
         i.openingSource, s.transport == engine::TransportState::Playing), s.sessionId);
     liveTranslation_->setPlayback(s.sessionId, !gameSubEnabled() && s.running && !s.image &&
@@ -196,6 +186,59 @@ void QmlPlayerBridge::tickSubtitles() {
 
 bool QmlPlayerBridge::gameSubEnabled() const { return gameSub_->enabled(); }
 QString QmlPlayerBridge::gameSubStatus() const { return gameSub_->statusText(); }
+QVariantMap QmlPlayerBridge::gameSubCaption() const {
+    const auto& s=impl_->snapshot;
+    const bool active=gameSubEnabled() && gameSubPlaybackAllowed(s.running,s.image,s.failed,
+        impl_->openingSource,s.transport==engine::TransportState::Playing);
+    QString kind;
+    switch(gameSub_->captionSource()) {
+    case GameSubSource::Radio: kind=QStringLiteral("radio");break;
+    case GameSubSource::Podcast: kind=QStringLiteral("podcast");break;
+    case GameSubSource::Police: kind=QStringLiteral("police");break;
+    case GameSubSource::Npc: kind=QStringLiteral("npc");break;
+    default: break;
+    }
+    return {{"visible",active},{"original",active?gameSub_->sourceText():QString{}},
+            {"translation",active?gameSub_->translatedText():QString{}},{"source",kind},
+            {"audioId",active?gameSub_->audioId():QString{}},
+            {"channels",active?gameSub_->channelCaptions():QVariantList{}}};
+}
+QVariantMap QmlPlayerBridge::gameSubMusic() const {
+    const auto& s=impl_->snapshot;
+    const bool active=gameSubEnabled() && gameSubPlaybackAllowed(s.running,s.image,s.failed,
+        impl_->openingSource,s.transport==engine::TransportState::Playing);
+    return active ? gameSub_->music() : QVariantMap{};
+}
+QVariantMap QmlPlayerBridge::gameSubPolice() const {
+    const auto& s=impl_->snapshot;
+    const bool active=gameSubEnabled() && gameSubPlaybackAllowed(s.running,s.image,s.failed,
+        impl_->openingSource,s.transport==engine::TransportState::Playing);
+    return active ? gameSub_->police() : QVariantMap{};
+}
+QUrl QmlPlayerBridge::gameSubHudSource() const {
+    auto& i = *impl_;
+    if (!i.gameSubHudSourceChecked) {
+        const auto player = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
+        auto file = findGameSubHud(gameSubRoot(player));
+        if (file.empty()) file = findGameSubHud(player / L"GameSub");
+        i.cachedGameSubHudSource = file.empty() ? QUrl{} : QUrl::fromLocalFile(QString::fromStdWString(file.wstring()));
+        i.gameSubHudSourceChecked = true;
+    }
+    return i.cachedGameSubHudSource;
+}
+
+QVariantMap QmlPlayerBridge::videoOverlayLayout(double width,double height,double pixelRatio) const {
+    const auto& s=impl_->snapshot;
+    const auto projected=makeVideoOverlayLayout(impl_->engine.previewView(),float(width),float(height),
+        float(s.metrics.resolution.output.width),float(s.metrics.resolution.output.height),float(pixelRatio),
+        float(impl_->subBottomInset),impl_->gameSubAppearance());
+    const auto& v=projected.video;
+    const auto& b=projected.caption;
+    return {{"videoRect",QRectF(v[0],v[1],v[2],v[3])},
+            {"captionRect",QRectF(b.left,b.top,std::max(0.f,b.right-b.left),std::max(0.f,b.bottom-b.top))},
+            {"fontPx",b.fontPx}};
+}
+
 QString QmlPlayerBridge::gameSubDatabaseName() const { return gameSub_->databaseName(); }
 QString QmlPlayerBridge::gameSubDirectory() const { return gameSub_->directory(); }
 bool QmlPlayerBridge::openGameSubDirectory() const {
@@ -213,14 +256,77 @@ void QmlPlayerBridge::setGameSubDisplayMode(int mode) {
     setPreference(QStringLiteral("gameSubDisplayMode"), static_cast<int>(validatedGameSubDisplayMode(mode)));
 }
 
+int QmlPlayerBridge::gameSubNpcMode() const { return impl_->prefInt("gameSubNpcMode", 1) == 1 ? 1 : 0; }
+void QmlPlayerBridge::setGameSubNpcMode(int mode) {
+    setPreference(QStringLiteral("gameSubNpcMode"), mode == 1 ? 1 : 0);
+}
+
 void QmlPlayerBridge::setGameSubEnabled(bool enabled) {
-    if (enabled == gameSubEnabled()) return;
-    const auto s = impl_->engine.snapshot();
-    // Do not start a second audio consumer while the user is using GameSub.
-    if (enabled) liveTranslation_->setPlayback(s.sessionId, false, true);
-    gameSub_->setEnabled(enabled);
-    gameSub_->setPlaybackActive(enabled && gameSubPlaybackAllowed(s.running, s.image, s.failed,
-        impl_->openingSource, s.transport == engine::TransportState::Playing), s.sessionId);
+    if (enabled) impl_->gameSubHudSourceChecked = false;
+    if (!setPreference(QStringLiteral("gameSubEnabled"), enabled)) return;
+    // A worker failure can disable recognition while the saved choice stays on.
+    // Clicking on again must retry even when the preference itself is unchanged.
+    if (enabled != gameSubEnabled()) applyPreference(QStringLiteral("gameSubEnabled"));
+}
+
+void QmlPlayerBridge::updateDisplayHud(const QVariantMap& state) {
+    auto& i = *impl_;
+    const bool active = state.value(QStringLiteral("active")).toBool();
+    if (!active) {
+        if (i.displayHud) i.displayHud->setState(state);
+        else if (i.engine.displayOverlays().gameSubHud.serial() != 0)
+            i.engine.displayOverlays().gameSubHud.publish({});
+        updateGameSubGpuPriorityCap();
+        return;
+    }
+    const QUrl source = gameSubHudSource();
+    if (!i.displayHud) {
+        i.displayHud = std::make_unique<RecordingHudRenderer>(
+            &i.engine.displayOverlays().gameSubHud, source, /*displayMode=*/true);
+        connect(i.displayHud.get(), &RecordingHudRenderer::loadFailed,
+                this, &QmlPlayerBridge::gameSubHudLoadFailed);
+    } else {
+        i.displayHud->setSource(source);
+    }
+    i.displayHud->setState(state);
+    updateGameSubGpuPriorityCap();
+}
+
+void QmlPlayerBridge::updateCaptureHud(const QVariantMap& state) {
+    auto& i = *impl_;
+    const bool needRecording = bool(i.activeRecordingHudMailbox);
+    const bool needVirtualCam = virtualCameraEnabled() && i.prefBool("virtualCameraSubtitles", false);
+    if (!needRecording && !needVirtualCam) {
+        if (i.recordingHud) {
+            QVariantMap inactive = state;
+            inactive[QStringLiteral("active")] = false;
+            i.recordingHud->setState(inactive);
+            i.recordingHud->setRecordingMailbox({});
+            i.recordingHud.reset();
+        }
+        if (i.engine.captureOverlays().gameSubHud.serial() != 0)
+            i.engine.captureOverlays().gameSubHud.publish({});
+        updateGameSubGpuPriorityCap();
+        return;
+    }
+    const bool active = state.value(QStringLiteral("active")).toBool();
+    if (!active) {
+        if (i.recordingHud) i.recordingHud->setState(state);
+        else if (i.engine.captureOverlays().gameSubHud.serial() != 0)
+            i.engine.captureOverlays().gameSubHud.publish({});
+        updateGameSubGpuPriorityCap();
+        return;
+    }
+    const QUrl source = gameSubHudSource();
+    if (!i.recordingHud) {
+        i.recordingHud = std::make_unique<RecordingHudRenderer>(
+            &i.engine.captureOverlays().gameSubHud, source, /*displayMode=*/false);
+    } else {
+        i.recordingHud->setSource(source);
+    }
+    i.recordingHud->setRecordingMailbox(i.activeRecordingHudMailbox);
+    i.recordingHud->setState(state);
+    updateGameSubGpuPriorityCap();
 }
 
 void QmlPlayerBridge::suspendGameSub() {
@@ -230,14 +336,16 @@ void QmlPlayerBridge::suspendGameSub() {
 void QmlPlayerBridge::drawSubtitleOverlay() {
     auto& i = *impl_;
     const auto& s = i.snapshot;
-    // Subtitles (classic, LiveTranslation, and GameSub Radio/Podcast) are composited
-    // in-swapchain via D3D12 overlays; never create/show a WS_EX_LAYERED child HWND.
+    // Subtitles are composited in-swapchain via D3D12 overlays; never create/show legacy layered HWND.
     if (i.subOverlay && IsWindow(i.subOverlay)) ShowWindow(i.subOverlay, SW_HIDE);
-    auto& rasterizer = displaySubtitleRasterizerFor(this);
     if (!i.videoWindow || !IsWindow(i.videoWindow)) {
         if (i.engine.displayOverlays().subtitles.serial() != 0) {
-            rasterizer.clearCache();
+            i.displaySubtitleRasterizer.clearCache();
             i.engine.displayOverlays().subtitles.publish({});
+        }
+        if (i.engine.captureOverlays().subtitles.serial() != 0) {
+            i.captureSubtitleRasterizer.clearCache();
+            i.engine.captureOverlays().subtitles.publish({});
         }
         return;
     }
@@ -330,72 +438,75 @@ void QmlPlayerBridge::drawSubtitleOverlay() {
     case SupplementalCaption::None: break;
     }
     const auto& [original, translated, draft] = caption;
-    if (!original.isEmpty() || !translated.isEmpty() || !draft.isEmpty()) {
-        if (gameSub) {
-            view.gameSub = i.gameSubAppearance();
-            view.controlsInset = i.subBottomInset;
-            view.liveX = .5;
-            view.liveY = view.gameSub->position == GameSubPosition::Top ? 0. : 1.;
-            const auto appendGameSub = [&](const QString& text, bool secondary) {
-                SubtitleLine line;
-                line.liveCaption = true;
-                line.secondary = secondary;
-                if (!secondary) {
-                    line.gameSubSource = gameSub_->captionSource();
-                    if (line.gameSubSource == GameSubSource::Radio)
-                        line.gameSubSourceLabelOverride = (tr("电台:") + QChar(0x00a0)).toStdWString();
-                    else if (line.gameSubSource == GameSubSource::Podcast)
-                        line.gameSubSourceLabelOverride = (tr("播客:") + QChar(0x00a0)).toStdWString();
-                }
-                line.text = text.toStdWString();
-                line.style.font = L"Microsoft YaHei UI";
-                line.style.primary = secondary ? 0xffe5e5e5u : 0xfffafafau;
-                line.style.outline = 0xf5141414u;
-                draw.push_back(std::move(line));
-            };
-            // The primary line contains the source when no translation is available.
-            appendGameSub(translated, false);
-            if (!original.isEmpty() && original != translated) appendGameSub(original, true);
-        } else {
-            if (i.prefInt("liveSubtitlePosition", 0) == 1) {
-                view.liveX = std::clamp(i.prefInt("liveSubtitleX", 50), 0, 100) / 100.0;
-                view.liveY = std::clamp(i.prefInt("liveSubtitleY", 20), 0, 100) / 100.0;
-            }
-            const int alignment = draw.empty() ? 2 : 8;
-            const auto beginLive = draw.size();
-            const int liveSize = i.prefInt("liveSubtitleSize", 0);
-            const double liveScale = liveSize > 0 ? double(std::clamp(liveSize, 16, 56)) / 22.0 : view.scale;
-            const auto liveColor = QColor::fromString(i.prefString("liveSubtitleColor"));
-            const uint32_t liveRgb = liveColor.isValid() ? liveColor.rgb() & 0x00ffffffu : 0x00ffffffu;
-            const int liveShadow = i.prefInt("liveSubtitleShadow", -1);
-            const int liveLines = i.prefInt("liveSubtitleLines", 0);
-            const auto appendLive = [&](const QString& text, double scale, uint32_t alpha, int lines, bool italic = false) {
-                SubtitleLine line;
-                line.text = text.toStdWString();
-                line.liveCaption = true;
-                line.style.alignment = alignment;
-                line.style.italic = italic;
-                line.style.primary = (alpha << 24) | liveRgb;
-                line.scaleOverride = liveScale * scale;
-                if (liveShadow >= 0) line.shadowOffset = std::min(liveShadow, 8);
-                line.maximumLines = lines;
-                draw.push_back(std::move(line));
-            };
-            if (liveTranslation_->showOriginal() && !original.isEmpty() && original != translated)
-                appendLive(original, 0.8, 0xb3, 1);
-            if (!translated.isEmpty())
-                appendLive(translated, 1.0, 0xff, std::clamp(liveLines > 0 ? liveLines : view.targetLines, 1, 3));
-            if (view.liveX < 0 && alignment == 8 && draw.size() - beginLive == 2)
-                std::swap(draw[beginLive], draw[beginLive + 1]);
-            if (!draft.isEmpty()) appendLive(draft, 0.75, 0x99, 1, true);
+    // GameSub captions are drawn by the offscreen Qt Quick HUD renderer;
+    // keep embedded/ASS/bitmap tracks here, and append live translation only when GameSub is off.
+    if (!gameSub && (!original.isEmpty() || !translated.isEmpty() || !draft.isEmpty())) {
+        if (i.prefInt("liveSubtitlePosition", 0) == 1) {
+            view.liveX = std::clamp(i.prefInt("liveSubtitleX", 50), 0, 100) / 100.0;
+            view.liveY = std::clamp(i.prefInt("liveSubtitleY", 20), 0, 100) / 100.0;
         }
+        const int alignment = draw.empty() ? 2 : 8;
+        const auto beginLive = draw.size();
+        const int liveSize = i.prefInt("liveSubtitleSize", 0);
+        const double liveScale = liveSize > 0 ? double(std::clamp(liveSize, 16, 56)) / 22.0 : view.scale;
+        const auto liveColor = QColor::fromString(i.prefString("liveSubtitleColor"));
+        const uint32_t liveRgb = liveColor.isValid() ? liveColor.rgb() & 0x00ffffffu : 0x00ffffffu;
+        const int liveShadow = i.prefInt("liveSubtitleShadow", -1);
+        const int liveLines = i.prefInt("liveSubtitleLines", 0);
+        const auto appendLive = [&](const QString& text, double scale, uint32_t alpha, int lines, bool italic = false) {
+            SubtitleLine line;
+            line.text = text.toStdWString();
+            line.liveCaption = true;
+            line.style.alignment = alignment;
+            line.style.italic = italic;
+            line.style.primary = (alpha << 24) | liveRgb;
+            line.scaleOverride = liveScale * scale;
+            if (liveShadow >= 0) line.shadowOffset = std::min(liveShadow, 8);
+            line.maximumLines = lines;
+            draw.push_back(std::move(line));
+        };
+        if (liveTranslation_->showOriginal() && !original.isEmpty() && original != translated)
+            appendLive(original, 0.8, 0xb3, 1);
+        if (!translated.isEmpty())
+            appendLive(translated, 1.0, 0xff, std::clamp(liveLines > 0 ? liveLines : view.targetLines, 1, 3));
+        if (view.liveX < 0 && alignment == 8 && draw.size() - beginLive == 2)
+            std::swap(draw[beginLive], draw[beginLive + 1]);
+        if (!draft.isEmpty()) appendLive(draft, 0.75, 0x99, 1, true);
     }
 
-    // Publish display-space tight-cropped BGRA8 overlay to the in-swapchain D3D12 compositor.
-    std::shared_ptr<const engine::GpuOverlayImage> img;
-    bool unchanged = true;
-    rasterizer.rasterize(dispW, dispH, dpi, draw, view, img, unchanged);
-    if (!unchanged) i.engine.displayOverlays().subtitles.publish(std::move(img));
+    // Publish display-space tight-cropped BGRA8 overlay to the swapchain compositor.
+    {
+        std::shared_ptr<const engine::GpuOverlayImage> img;
+        bool unchanged = true;
+        i.displaySubtitleRasterizer.rasterize(dispW, dispH, dpi, draw, view, img, unchanged);
+        if (!unchanged) i.engine.displayOverlays().subtitles.publish(std::move(img));
+    }
+
+    // Keep offscreen HUD renderers aligned with live swapchain / virtual-camera extents.
+    if (i.displayHud) i.displayHud->syncOverlayExtent();
+
+    // Publish clean video-space classic subtitles for VirtualCamera when enabled.
+    if (virtualCameraEnabled() && i.prefBool("virtualCameraSubtitles", false)) {
+        if (i.recordingHud) i.recordingHud->syncOverlayExtent();
+        const uint64_t capExtent = i.engine.captureOverlays().subtitles.extent.load(std::memory_order_relaxed);
+        if (capExtent != 0 && !draw.empty()) {
+            const int capW = int(capExtent >> 32);
+            const int capH = int(uint32_t(capExtent));
+            SubtitleView capView = view;
+            capView.bottomMargin = i.prefInt("subtitleMargin", 0);
+            capView.preview = engine::PreviewView{};
+            std::shared_ptr<const engine::GpuOverlayImage> capImg;
+            bool capUnchanged = true;
+            i.captureSubtitleRasterizer.rasterize(capW, capH, 96u, draw, capView, capImg, capUnchanged);
+            if (!capUnchanged) i.engine.captureOverlays().subtitles.publish(std::move(capImg));
+        } else if (i.engine.captureOverlays().subtitles.serial() != 0) {
+            i.captureSubtitleRasterizer.clearCache();
+            i.engine.captureOverlays().subtitles.publish({});
+        }
+    } else if (i.engine.captureOverlays().subtitles.serial() != 0) {
+        i.captureSubtitleRasterizer.clearCache();
+        i.engine.captureOverlays().subtitles.publish({});
+    }
 }
 QVariantList QmlPlayerBridge::subtitleTracks() const {
     QVariantList out;

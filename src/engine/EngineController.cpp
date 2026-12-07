@@ -215,6 +215,7 @@ void logFrameFlow(const diagnostics::FrameFlowMetrics& m,const char* state){
 }
 EngineController::EngineController()
     : hdmiBitstream_(std::make_shared<sink::HdmiBitstreamOutput>(sink::setBitstreamRenderEndpoint)) {
+    virtualCamera_->setOverlays(&captureOverlays_);
     watchdog_=std::make_unique<EngineWatchdog>([this](uint64_t stalledMs,bool captureDriver){noteEngineHang(stalledMs,captureDriver);});
     worker_=std::thread(&EngineController::dispatch,this);
 }
@@ -773,6 +774,7 @@ RecordingStatus EngineController::recordingSnapshot()const{return recorder_->sta
 bool EngineController::setVirtualCamera(bool enabled,uint32_t fps,std::wstring& error){
     if(!enabled){virtualCamera_->stop();return true;}return virtualCamera_->start(fps,error);
 }
+void EngineController::setVirtualCameraIncludeOverlays(bool enabled){virtualCamera_->setIncludeOverlays(enabled);}
 bool EngineController::uninstallVirtualCamera(std::wstring& error){return virtualCamera_->uninstall(error);}
 bool EngineController::installVirtualCamera(std::wstring& error){return virtualCamera_->installForAllUsers(error);}
 VirtualCameraStatus EngineController::virtualCameraSnapshot()const{return virtualCamera_->status();}

@@ -2,15 +2,17 @@
 
 > For Veyra's copyright notice and GNU GPL version 3 Section 7 additional SDK linking permissions, see [NOTICE.md](NOTICE.md) alongside [LICENSE](LICENSE).
 
-## Audio fingerprints for radio/podcast subtitles
+## Audio fingerprints for optional radio/podcast subtitles
 
-The bundled GameSub worker uses the landmark analyzer and STFT adapted from
+The optional GameSub worker uses the landmark analyzer and STFT adapted from
 [Dan Ellis's audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362).
 The upstream notice is retained in
 [scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint](scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint).
-Release packages bundle the embedded CPython 3.12.10 runtime, pinned scientific Python wheels,
-and the [GTAVI-Radio-ZH](https://github.com/liusihang/GTAVI-Radio-ZH) Simplified/Traditional Chinese
-subtitle databases (`Radio_library_CHS.sqlite` and `Radio_library_CHT.sqlite`).
+The source tree excludes user recordings, fingerprints and subtitle databases.
+The optional `--include-gtavi-db` release stage bundles the pinned
+[GTAVI-Radio-ZH](https://github.com/liusihang/GTAVI-Radio-ZH) Simplified/Traditional
+Chinese libraries with embedded CPython 3.12.10 and the fixed Windows Python wheels.
+The full GameSub stage also retains the separate HUD and multi-resource deployment options.
 
 ## Magpie author’s private Veyra patches (2026-11-22)
 

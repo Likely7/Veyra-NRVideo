@@ -4,6 +4,7 @@
 #include "../LoginStartup.h"
 #include "../GameSubController.h"
 #include "../GameSubSubtitlePolicy.h"
+#include "../LiveTranslation.h"
 #include <QColor>
 #include <QWindow>
 #include "veyra/ngx/AnrProvider.h"
@@ -222,6 +223,7 @@ QString QmlPlayerBridge::gpuPriorityStatus() const {
         if(impl_->liveCompanionCap&&obsPriorityCapped)return tr("已生效：%1（OBS 兼容 · 抖音直播伴侣）").arg(actualText);
         if(obsPriorityCapped)return tr("已生效：%1（OBS 兼容）").arg(actualText);
         if(impl_->liveCompanionCap)return tr("已生效：%1（抖音直播伴侣）").arg(actualText);
+        if(automatic&&impl_->gameSubGpuPriorityCap)return tr("已生效：%1（游戏字幕显示保护）").arg(actualText);
         return tr("已生效：%1（外部程序兼容限制）").arg(actualText);
     }
     if(status.overloadCapped&&status.actual>=0&&status.actual<5){
@@ -379,6 +381,11 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"subtitleMargin", {0, 240}}, {"subtitleLines", {0, 8}},
         {"gameSubOffsetMs", {-gameSubOffsetLimitMs, gameSubOffsetLimitMs}}, {"gameSubDisplayMode", {0, 2}},
         {"gameSubSize", {0, 2}}, {"gameSubPosition", {0, 2}},
+        {"gameSubNpcMode", {0, 1}},
+        {"gameSubRadioEnabled", {0, 1}}, {"gameSubNpcEnabled", {0, 1}}, {"gameSubPoliceEnabled", {0, 1}},
+        {"gameSubPoliceDisplayMode", {0, 1}},
+        {"gameSubPolicePosition", {0, 1}},
+        {"gameSubLyricsSize", {0, 2}}, {"gameSubLyricsEnabled", {0, 1}}, {"gameSubLyricsPosition", {0, 3}},
         {"liveSubtitlePosition", {0, 1}}, {"liveSubtitleX", {0, 100}}, {"liveSubtitleY", {0, 100}},
         {"liveSubtitleSize", {0, 56}}, {"liveSubtitleShadow", {-1, 8}}, {"liveSubtitleLines", {0, 3}},
         // 列表模式 parameter panel width (ProPage splitter); QML clamps it to the window.
@@ -405,7 +412,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"vfgHighFlowResolution", {384, 540}},
         {"vsrStrength", {0, 100}},
         {"nisSharpness", {0, 100}}};
-    static const QStringList flags{"recordHevc", "recordCfr", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
+    static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
@@ -548,10 +555,26 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     }
     veyra::log::info("ui-prefs", std::format("{}={}", key.toStdString(), stored.toString().toStdString()));
     applyPreference(key);
+    updateGameSubGpuPriorityCap();
     emit preferencesChanged();
     return true;
 }
 void QmlPlayerBridge::applyPreference(const QString& key) {
+    if (key == QLatin1String("gameSubEnabled")) {
+        const bool enabled = impl_->prefBool("gameSubEnabled", false);
+        if (enabled) impl_->gameSubHudSourceChecked = false;
+        if (enabled == gameSubEnabled()) return;
+        const auto s = impl_->engine.snapshot();
+        if (enabled) liveTranslation_->setPlayback(s.sessionId, false, true);
+        gameSub_->setEnabled(enabled);
+        gameSub_->setPlaybackActive(enabled && gameSubPlaybackAllowed(s.running, s.image, s.failed,
+            impl_->openingSource, s.transport == engine::TransportState::Playing), s.sessionId);
+        return;
+    }
+    if (key == QLatin1String("gameSubNpcMode")) {
+        gameSub_->setNpcMode(gameSubNpcMode());
+        return;
+    }
     if (key == QLatin1String("gameSubOffsetMs")) {
         gameSub_->setOffsetMs(gameSubOffsetMs());
         return;
@@ -577,6 +600,21 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         return;
     }
     if(key==QLatin1String("virtualCameraFps")&&virtualCameraEnabled())setVirtualCameraEnabled(true);
+    if(key==QLatin1String("virtualCameraSubtitles")){
+        const bool include=impl_->prefBool("virtualCameraSubtitles",false);
+        impl_->engine.setVirtualCameraIncludeOverlays(include);
+        if(!include){
+            impl_->captureSubtitleRasterizer.clearCache();
+            if(impl_->engine.captureOverlays().subtitles.serial()!=0)
+                impl_->engine.captureOverlays().subtitles.publish({});
+            if(!impl_->activeRecordingHudMailbox)impl_->recordingHud.reset();
+            if(impl_->engine.captureOverlays().gameSubHud.serial()!=0)
+                impl_->engine.captureOverlays().gameSubHud.publish({});
+        }
+        drawSubtitleOverlay();
+        emit virtualCameraChanged();
+        return;
+    }
     if(key==QLatin1String("captureAudioMonitor"))
         impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // The replay buffer re-arms with what a recording would use.
@@ -626,7 +664,6 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         if (!i18n::apply(code)) emit notice(tr("这个语言的翻译没有找到，界面保持简体中文"), true);
         gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
         gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
-        if (gameSubEnabled()) drawSubtitleOverlay();
         if (impl_->qmlEngine) {
             impl_->qmlEngine->setUiLanguage(i18n::current());
             impl_->qmlEngine->retranslate();
@@ -774,7 +811,7 @@ const QVariantMap& shortcutDefaults() {
     static const QVariantMap d{
         {"playPause", "Space"}, {"fullscreen", "F"}, {"lock", "Ctrl+L"},
         {"hold", "V"}, {"screenshot", "F7"}, {"record", "F8"}, {"replay", "F9"},
-        {"fullscreenStats", "F10"}, {"toggleGameSub", "Shift+F7"}, {"playlist", "Ctrl+P"}, {"toggleMode", "Tab"},
+        {"fullscreenStats", "F10"}, {"toggleGameSub", "Shift+F7"}, {"toggleNpcMode", "Shift+F8"}, {"playlist", "Ctrl+P"}, {"toggleMode", "Tab"},
         {"seekBack", "Left"}, {"seekForward", "Right"},
         {"volumeUp", "Up"}, {"volumeDown", "Down"}, {"mute", "M"},
         {"prevTrack", "PgUp"}, {"nextTrack", "PgDown"},
@@ -874,7 +911,7 @@ void QmlPlayerBridge::applyCoRunningCap() {
     const bool autoObsCap = mode == ObsCompatibility::Automatic && obs;
     impl_->coRunningCapApplied = hardCap || autoObsCap;
     gfx::setGpuPriorityCap(hardCap ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
-    gfx::setGpuPriorityAutoCap(autoObsCap ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
+    gfx::setGpuPriorityAutoCap(autoObsCap || impl_->gameSubGpuPriorityCap ? gfx::GpuPriority::High : gfx::GpuPriority::Realtime);
     if(obs==impl_->obsCompatCap)return;
     impl_->obsCompatCap=obs;
     impl_->obsJudderSamples=0;
@@ -892,6 +929,28 @@ bool QmlPlayerBridge::rivaTunerRunning() const { return gfx::rivaTunerRunning();
 bool QmlPlayerBridge::presentationOverlayRunning() const {
     return gfx::rivaTunerRunning() || gfx::nvidiaOverlayRunning() || gfx::gamePPRunning() || gfx::douyinLiveCompanionRunning();
 }
+void QmlPlayerBridge::updateGameSubGpuPriorityCap() {
+    auto& i = *impl_;
+    const auto& s = i.snapshot;
+    const bool playing = gameSubPlaybackAllowed(s.running, s.image, s.failed, i.openingSource,
+                                                s.transport == engine::TransportState::Playing);
+    const auto mode = i.prefString("gpuPriority");
+    const bool automatic = mode.isEmpty() || mode == QLatin1String("auto");
+    const bool separateGpuOverlay =
+        (i.displayHud && i.displayHud->usesSeparateGpuDevice()) ||
+        (i.recordingHud && i.recordingHud->usesSeparateGpuDevice()) ||
+        (!softwareUiActive() && i.prefString("uiRenderer") == QLatin1String("gpu"));
+    const bool protect = gameSubProtectGpuPriority(automatic, gameSubEnabled(), playing,
+        i.prefInt("gameSubRadioEnabled",1)!=0, i.prefInt("gameSubNpcEnabled",1)!=0,
+        i.prefInt("gameSubLyricsEnabled",1)!=0, i.prefInt("gameSubPoliceEnabled",1)!=0,
+        separateGpuOverlay);
+    if (protect == i.gameSubGpuPriorityCap) return;
+    i.gameSubGpuPriorityCap = protect;
+    applyCoRunningCap();
+    veyra::log::info("gpu-priority",std::format("GameSub display automatic cap={} separateGpuOverlay={}",
+        protect?"High":"none", separateGpuOverlay));
+}
+
 // The field hangs with 抖音直播伴侣 (2026-10-15) came with this process at Realtime GPU
 // priority. OBS itself never asks for Realtime when hardware-accelerated GPU scheduling
 // is on (High instead, libobs-d3d11 set_priority); the same class is used here while

@@ -11,7 +11,7 @@ namespace veyra::engine {
 
 enum class OverlayPixelFormat : uint8_t {
     Rgba8Premultiplied = 0, // DXGI_FORMAT_R8G8B8A8_UNORM (Qt QImage / QRhi)
-    Bgra8Premultiplied = 1, // DXGI_FORMAT_B8G8B8A8_UNORM (GDI+ / libass DIB)
+    Bgra8Premultiplied = 1, // DXGI_FORMAT_B8G8R8A8_UNORM (GDI+ / libass DIB)
 };
 
 struct GpuOverlayImage {
@@ -181,7 +181,7 @@ private:
     std::atomic<uint64_t> serial_{0};
 };
 
-// Layer 0 = classic subtitles (SRT/ASS/PGS/LiveASR/GameSub), Layer 1 = reserved HUD overlay.
+// Layer 0 = classic subtitles (SRT/ASS/PGS/LiveASR), Layer 1 = GameSub HUD (Radio/NPC/Lyrics/Police).
 struct OverlayStack {
     GpuOverlayMailbox subtitles;
     GpuOverlayMailbox gameSubHud;
