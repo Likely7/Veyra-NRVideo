@@ -1729,9 +1729,9 @@ bool EnhanceGraph::needsExternalFlow() const
     // Keep the zero-motion, VFG, and sole-consumer fast-border-guard paths free of an unused optical-flow session.
     const bool inGraphFgFlow=fgEnabled_&&desc_.fgUsesFlow()&&
         (desc_.frameGenerationBackend==engine::FrameGenerationBackend::Dlss||desc_.frameGenerationBackend==engine::FrameGenerationBackend::Anr||engine::fsrFrameGeneration(desc_.frameGenerationBackend));
-    // DirectML VFG (NVIDIA vfgPerfOptimized & AMD VFG) handles border disocclusion and dark-rim
-    // suppression natively inside VfgAmdFinalMerge/VfgAmdMedFinalWarp using the model's own 4-tap
-    // dense flow, avoiding redundant external NVOF passes and blocky forward-splat tearing.
+    // DirectML VFG (NVIDIA vfgPerfOptimized & AMD VFG) keeps its warps off the source's dark rim
+    // inside VfgAmdFinalMerge/VfgAmdMedFinalWarp using the model's own 4-tap dense flow, so it
+    // needs no external NVOF pass for the border guard.
     const bool dmlVfgNativeBorder=fgEnabled_&&(amdVfgEnabled()||(desc_.frameGenerationBackend==engine::FrameGenerationBackend::Vfg&&vfgShouldUseDml()));
     const bool borderGuardFlow=fgEnabled_&&!presentSinkFg()&&desc_.fgBorderGuard&&!dmlVfgNativeBorder&&!desc_.stillImage&&!borderGuardUsesOwnFastFlow();
     // DLAA takes its motion from the same flow.
@@ -2276,7 +2276,7 @@ bool EnhanceGraph::initBorderGuard() {
     }
     if (!fgEnabled_ || !fgCreated()) return true;
     if (amdVfgBackend_) {
-        veyra::log::info("fg-border", "handled natively by DirectML VFG final merge (whole-frame dark-rim + bilateral border guard); skipping external NVOF splat");
+        veyra::log::info("fg-border", "handled natively by DirectML VFG final merge (rim-inset warp); skipping external NVOF splat");
         return true;
     }
     const char* backendName = vfgBackend_ ? "vfg" : amdVfgBackend_ ? "amd-vfg" : fsrFgBackend_ ? "fsr" : amfFrc_ ? "amf-frc" : rife_ ? "rife"
