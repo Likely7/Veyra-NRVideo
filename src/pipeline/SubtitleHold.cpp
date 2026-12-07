@@ -77,7 +77,7 @@ void SubtitleHold::createViews(ID3D12Device* device, DescriptorStager& stager, I
         ID3D12Resource* const t1[kStages] = {detection_[1 - parity], prevMask,      moving_.Get(),      memory_[1 - parity].Get(), prevMask,      detection_[1 - parity]};
         ID3D12Resource* const t2[kStages] = {prevMask,           prevMask,          blockMoves_.Get(),  blockMoves_.Get(),        prevMask,       currMask};
         ID3D12Resource* const t3[kStages] = {prevMask,           prevMask,          prevMask,           crisp_.Get(),             prevMask,       accept_.Get()};
-        ID3D12Resource* const t4[kStages] = {prevMask,           prevMask,          prevMask,           moving_.Get(),            prevMask,       moving_.Get()};
+        ID3D12Resource* const t4[kStages] = {prevMask,           prevMask,          detection_[1 - parity], moving_.Get(),      prevMask,       moving_.Get()};
         ID3D12Resource* const u0[kStages] = {blockMoves_.Get(),  moving_.Get(),     state_.Get(),       accept_.Get(),            currMask,       prevMask};
         ID3D12Resource* const u1[kStages] = {accept_.Get(),      accept_.Get(),     crisp_.Get(),       memory_[parity].Get(),    memory_[parity].Get(), memory_[parity].Get()};
         const DXGI_FORMAT f0[kStages] = {kCountFormat, kCountFormat, kCountFormat, kFlagFormat, kFlagFormat, kFlagFormat};
@@ -183,8 +183,8 @@ bool SubtitleHold::update(ID3D12GraphicsCommandList* list, StateTracker& tracker
     tracker.queueTransition(list, maskNow, kWrite);
     tracker.flushBarriers(list);
     run(4, zoneGroupsX, zoneGroupsY);
-    // 5: retroactive pair-consistent promotion for static subtitle pixels missed on frame B
-    //    (prevents feeding VFG an artificial (B_with_text, C_clean) pop-out on the warmup pair).
+    // 5: pair-consistent reconciliation of prevMask: promotes static pixels missed on frame B
+    //    (prevents warmup pop-out ghosts) and demotes unconfirmed tentative masks that moved.
     tracker.queueTransition(list, maskNow, kRead);
     if (!reset) {
         tracker.queueTransition(list, maskBefore, kWrite);
@@ -198,11 +198,12 @@ bool SubtitleHold::update(ID3D12GraphicsCommandList* list, StateTracker& tracker
     tracker.flushBarriers(list);
     float f[kConstants]{};
     f[0] = std::bit_cast<float>(zone_.x); f[1] = std::bit_cast<float>(zone_.y); f[2] = std::bit_cast<float>(zone_.w); f[3] = std::bit_cast<float>(uint32_t(rule_.reach));
-    f[4] = std::bit_cast<float>(zone_.h);
+    f[4] = std::bit_cast<float>(zone_.h); f[5] = std::bit_cast<float>(0u);
     fill_.bind(list, f, gpuHandleOf(fill_, parity * kFillStride).ptr, gpuHandleOf(fill_, parity * kFillStride + 2).ptr);
     list->Dispatch(zoneGroupsX, zoneGroupsY, 1);
     if (!reset) {
         const unsigned prevParity = 1u - parity;
+        f[5] = std::bit_cast<float>(sharesInput_ ? 0u : 1u);
         fill_.bind(list, f, gpuHandleOf(fill_, prevParity * kFillStride).ptr, gpuHandleOf(fill_, prevParity * kFillStride + 2).ptr);
         list->Dispatch(zoneGroupsX, zoneGroupsY, 1);
     }

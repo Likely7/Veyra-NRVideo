@@ -12,8 +12,8 @@ Texture2D<float4> realA : register(t1);      // the older real frame
 Texture2D<float4> realB : register(t2);      // the newer
 Texture2D<float4> fillA : register(t3);      // what frame generation was given of the older
 Texture2D<float4> fillB : register(t4);      // and of the newer
-Texture2D<float4> maskA : register(t5);      // 2-level mask (1.0 core, 0.5 fill skirt) for A
-Texture2D<float4> maskB : register(t6);      // 2-level mask (1.0 core, 0.5 fill skirt) for B
+Texture2D<float4> maskA : register(t5);      // 4-level mask (1.0/0.75 core, 0.5/0.35 fill skirt) for A
+Texture2D<float4> maskB : register(t6);      // 4-level mask (1.0/0.75 core, 0.5/0.35 fill skirt) for B
 RWTexture2D<float4> outTex : register(u0);   // the generated frame
 cbuffer Constants : register(b0) {
     uint zoneX, zoneY, zoneSize, zoneHeight;
@@ -41,7 +41,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     float m = 0.0;
     if (steady) {
         // Fast opaque-steady path: unchanged stroke in both masks.
-        if (mA > 0.75 && mB > 0.75 && all(abs(a - b) <= 0.015)) {
+        if (mA > 0.65 && mB > 0.65 && all(abs(a - b) <= 0.015)) {
             outTex[p + zone] = float4(lerp(a, b, t), g.a);
             return;
         }
@@ -77,7 +77,7 @@ void main(uint3 id : SV_DispatchThreadID) {
 
     if (steady) {
         const float3 steadyCol = a + (b - a) * t + m * (g.rgb - (fa + (fb - fa) * t));
-        if (mA <= 0.75 && mB <= 0.75) {
+        if (mA <= 0.65 && mB <= 0.65) {
             // Outer dilation skirt around steady glyphs: preserve clean G on pure background pixels.
             const float3 ra = abs(a - fa), rb = abs(b - fb);
             const float res = max(max(ra.r, max(ra.g, ra.b)), max(rb.r, max(rb.g, rb.b)));
@@ -98,7 +98,7 @@ void main(uint3 id : SV_DispatchThreadID) {
     }
     const float3 activeReal = useB ? b : a;
     const float3 activeFill = useB ? fb : fa;
-    if (activeMask > 0.75) {
+    if (activeMask > 0.65) {
         outTex[p + zone] = float4(activeReal, g.a);
         return;
     }
