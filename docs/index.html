@@ -31,6 +31,38 @@
 <span class="step">PS5 1080p60</span><span class="arrow" aria-hidden="true">→</span><span class="step">Capture card (DirectShow, YUY2)</span><span class="arrow" aria-hidden="true">→</span><span class="step">RTX Video SR</span><span class="arrow" aria-hidden="true">→</span><span class="step">NVIDIA VFG</span><span class="arrow" aria-hidden="true">→</span><span class="step">Present · 1440p 200 Hz VRR</span>
 </div>
 </div></section>
+
+<section class="compare-band" aria-labelledby="results">
+<div class="wrap">
+<span class="kicker">Measured results · 6–7 December 2026</span>
+<h2 id="results">This fork versus original Veyra 2.2.4</h2>
+<p class="lead lead-tight">One 60-second run each, same preset, on the documented PC: a PlayStation 5 playing GTA 6 through a Razer Ripsaw (2016) at 1080p60, Windows 10, i9-9900K, RTX 4060 Ti 8 GB, 2560×1440 200 Hz VRR. Values are medians (p50) from Settings → <strong>Compare with original</strong>, using PresentMon and nvidia-smi.</p>
+<div class="statgrid">
+<div class="statcard"><b>7×</b><span class="label">lower display delay</span><span class="detail">0.42 ms vs 3.04 ms (PresentMon estimate)</span></div>
+<div class="statcard"><b>−17%</b><span class="label">GPU load</span><span class="detail">24% vs 29% of the whole card</span></div>
+<div class="statcard"><b>−35%</b><span class="label">RAM</span><span class="detail">927 MiB vs 1428 MiB working set</span></div>
+<div class="statcard is-worse"><b>+919 MiB</b><span class="label">video memory, worse</span><span class="detail">3320 MiB vs 2401 MiB on the 8 GB card</span></div>
+</div>
+<div class="tablewrap"><table class="compare-table">
+<thead><tr><th>Metric</th><th>Original 2.2.4</th><th>This fork</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td>Frame interval</td><td>16.80 ms</td><td>16.80 ms</td><td class="same">Same 60 fps (worst frame 33.1 vs 18.6 ms)</td></tr>
+<tr><td>Present to displayed (PresentMon estimate)</td><td>3.04 ms</td><td>0.42 ms</td><td class="better">About 7× lower (p95 5.25 vs 0.51 ms)</td></tr>
+<tr><td>GPU load</td><td>29%</td><td>24%</td><td class="better">−5 points (−17%)</td></tr>
+<tr><td>GPU power</td><td>52.3 W</td><td>45.3 W</td><td class="better">−7.0 W (−13%)</td></tr>
+<tr><td>GPU temperature</td><td>44 °C</td><td>42 °C</td><td class="better">−2 °C</td></tr>
+<tr><td>Process CPU (of one core)</td><td>19.4%</td><td>14.8%</td><td class="better">−4.6 points (−24%)</td></tr>
+<tr><td>RAM (working set)</td><td>1428 MiB</td><td>927 MiB</td><td class="better">−501 MiB (−35%)</td></tr>
+<tr><td>Video memory</td><td>2401 MiB</td><td>3320 MiB</td><td class="worse">+919 MiB (worse)</td></tr>
+<tr><td>Present mode</td><td>Hardware Composed: Independent Flip</td><td>Hardware: Independent Flip</td><td class="better">Direct flip, no composition step</td></tr>
+</tbody>
+</table></div>
+<div class="compare-notes">
+<p>This is one machine and one run each. The display time is PresentMon's estimate, not a camera or photodetector reading. GPU figures cover the whole card.</p>
+<p>To run the same comparison yourself, open Settings → <strong>Compare with original</strong>. The steps are in <a href="docs.html#compare">Docs: Compare with original</a>.</p>
+</div>
+</div>
+</section>
 <section><div class="wrap"><div class="warnbox" role="note"><p style="margin:0"><strong>This is a custom fork. Not the official Veyra project. Do not download this version unless you know what you are doing.</strong> It is recklessly optimized and extremely experimental, <strong>can cause serious damage to your physical hardware</strong>, and is tailored to one specific PC. It may not work well on other setups.</p></div></div></section>
 <section aria-labelledby="what"><div class="wrap">
 <h2 id="what">What it is</h2>

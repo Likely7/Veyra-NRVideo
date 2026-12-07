@@ -21,6 +21,24 @@ This fork is tailored to my specific hardware, may not work well in other setups
 -----
 -----
 
+## Measured against original Veyra
+
+On the documented PC, a PlayStation 5 playing GTA 6 through a Razer Ripsaw (2016) at 1080p60, this fork was measured against original Veyra 2.2.4 with the same preset. Values are medians (p50) from one 60-second run each on 6–7 December 2026, using Settings → **Compare with original** (PresentMon and nvidia-smi).
+
+| Metric | Original 2.2.4 | This fork | Change |
+| --- | ---: | ---: | --- |
+| Frame interval | 16.80 ms | 16.80 ms | Same 60 fps (worst frame 33.1 vs 18.6 ms) |
+| Present to displayed (PresentMon estimate) | 3.04 ms | 0.42 ms | About 7× lower (p95 5.25 vs 0.51 ms) |
+| GPU load | 29% | 24% | −5 points (−17%) |
+| GPU power | 52.3 W | 45.3 W | −7.0 W (−13%) |
+| GPU temperature | 44 °C | 42 °C | −2 °C |
+| Process CPU (of one core) | 19.4% | 14.8% | −4.6 points (−24%) |
+| RAM (working set) | 1428 MiB | 927 MiB | −501 MiB (−35%) |
+| Video memory | 2401 MiB | 3320 MiB | +919 MiB (worse) |
+| Present mode | Hardware Composed: Independent Flip | Hardware: Independent Flip | Direct flip, no composition step |
+
+This is one machine and one run each. The display time is PresentMon's estimate, not a camera or photodetector reading, and GPU figures cover the whole card. To run the same comparison yourself, see [Compare with original Veyra](#compare-with-original-veyra).
+
 ## What it is
 
 This repository is a single-user fork of [Veyra](https://github.com/Likely7/Veyra-NRVideo), merged up through **Veyra 2.2.4**. It is a Windows x64 C++ / Qt Quick player that captures live video (for example a PlayStation 5 through a capture card) and enhances it in real time with Direct3D 12 — notably VFG frame generation, standard RTX Video Super Resolution (tiers 1–4), and color adjustments.
