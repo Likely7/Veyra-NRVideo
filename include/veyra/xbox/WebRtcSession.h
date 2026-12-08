@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,12 +30,20 @@ class Track;
 namespace veyra::xbox {
 
 class VideoReceivingSession;
+namespace rx { struct ReceiverEvent; class ReceiverTrack; }
 
 class Signaling {
 public:
     virtual ~Signaling() = default;
     virtual std::string exchangeSdp(const std::string& offerSdp) = 0;
     virtual std::vector<IceCandidate> exchangeIce(const std::vector<IceCandidate>& local) = 0;
+};
+
+// What a withheld picture means for the decoder in Repair mode.
+enum class VideoWithheld {
+    WaitingForKeyframe,
+    Loss,
+    SkippedToKeyframe, // a complete keyframe follows immediately
 };
 
 struct WebRtcCallbacks {
@@ -49,6 +58,8 @@ struct WebRtcCallbacks {
     std::function<void(uint32_t width, uint32_t height)> serverVideoSize;
     // The console ended the stream (serverInitiatedDisconnect) or the connection dropped.
     std::function<void(const std::string& reason)> ended;
+    // Repair recovery markers, ordered with access units delivered through video.
+    std::function<void(VideoWithheld kind)> videoWithheld;
 };
 
 struct WebRtcStats {
@@ -59,6 +70,7 @@ struct WebRtcStats {
     VideoRtpStats videoRtp;
     double rttMs = 0;
     bool handshakeDone = false;
+    bool repairActive = false;
 };
 
 class WebRtcSession {
@@ -80,8 +92,8 @@ public:
     void setBindAddress(std::string address) { bindAddress_ = std::move(address); }
 
     // Offer, signalling, ICE; returns once connected, false (with `error`) on failure or timeout.
-    // The profile selects the viewport report (unless overridden by preferVideoSize), b=AS hints
-    // and the ICE servers; the default reproduces the historical offer byte for byte.
+    // The profile selects the viewport report (unless overridden by preferVideoSize), b=AS hints,
+    // ICE servers and video loss recovery mode.
     bool start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout = std::chrono::seconds(20),
                const StreamProfile& profile = {});
     // True once the console acknowledged the message-channel handshake (input is accepted from then on).
@@ -104,8 +116,11 @@ public:
 
     // The SDP offer this session would send (built without connecting), for tests and diagnostics.
     static std::string describeCodecs(const std::string& sdp);
+    static bool videoNackAccepted(const std::string& answerSdp, const std::string& videoMid);
 
 private:
+    void setupLegacyVideo();
+    void onReceiverEvent(rx::ReceiverEvent&& event);
     void onMessageChannel(const std::string& text);
     void onInputChannel(const uint8_t* data, size_t size);
     bool sendMessageJson(const std::string& text);
@@ -128,6 +143,8 @@ private:
     std::shared_ptr<rtc::Track> audio_, video_;
     std::shared_ptr<VideoLossRecovery> lossRecovery_;
     std::shared_ptr<VideoReceivingSession> videoReceiver_;
+    std::shared_ptr<rx::ReceiverTrack> receiverTrack_;
+    std::optional<std::chrono::steady_clock::time_point> lastKeyframeRequest_; // guarded by gate_->mutex
     std::shared_ptr<rtc::DataChannel> chat_, control_, input_, message_;
     std::mutex mutex_;
     std::condition_variable changed_;

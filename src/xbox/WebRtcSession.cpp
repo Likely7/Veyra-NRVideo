@@ -9,17 +9,23 @@
 
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <bitset>
 #include <format>
+#include <map>
+#include <numeric>
 #include <random>
 #include <sstream>
 
 #include "veyra/Log.h"
+#include "veyra/xbox/rx/ReceiverTrack.h"
 
 namespace veyra::xbox {
 
 class VideoReceivingSession final : public rtc::RtcpReceivingSession {
 public:
     void incoming(rtc::message_vector& messages, const rtc::message_callback& send) override {
+        // The base class's sender SSRC is written here and read by PLI requests from other threads.
+        std::lock_guard lock(rtcpMutex_);
         rtc::RtcpReceivingSession::incoming(messages, send);
         // The base handler processed RTCP and validated these RTP headers.
         // This runs on the same ingress lane, before H.264 depacketization.
@@ -38,6 +44,11 @@ public:
         received_.store(current->received, std::memory_order_release);
     }
 
+    bool requestKeyframe(const rtc::message_callback& send) override {
+        std::lock_guard lock(rtcpMutex_);
+        return rtc::RtcpReceivingSession::requestKeyframe(send);
+    }
+
     VideoRtpStats stats() const {
         return {
             .received = received_.load(std::memory_order_acquire),
@@ -51,6 +62,7 @@ public:
     }
 
 private:
+    std::mutex rtcpMutex_;
     VideoRtpReceiveWindow window_;
     std::atomic<uint64_t> received_{}, reordered_{}, duplicates_{}, expired_{}, outside_{}, resets_{};
     std::atomic<unsigned> pending_{};
@@ -139,12 +151,36 @@ std::string WebRtcSession::describeCodecs(const std::string& sdp) {
     return out;
 }
 
+bool WebRtcSession::videoNackAccepted(const std::string& answerSdp, const std::string& videoMid) {
+    rtc::Description remote(answerSdp, rtc::Description::Type::Answer);
+    for (int i = 0; i < remote.mediaCount(); ++i) {
+        auto entry = remote.media(i);
+        const auto* media = std::get_if<rtc::Description::Media*>(&entry);
+        if (!media || (*media)->type() != "video" || (*media)->mid() != videoMid) continue;
+
+        bool foundH264 = false;
+        for (const int pt : (*media)->payloadTypes()) {
+            const auto* map = (*media)->rtpMap(pt);
+            if (!map || _stricmp(map->format.c_str(), "H264") != 0) continue;
+            foundH264 = true;
+            if (std::none_of(map->rtcpFbs.begin(), map->rtcpFbs.end(), [](const auto& fb) {
+                return _stricmp(fb.c_str(), "nack") == 0;
+            })) return false;
+        }
+        return foundH264;
+    }
+    return false;
+}
+
 bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono::milliseconds timeout, const StreamProfile& profile) {
     const auto fail = [&](const std::string& why) {
         if (error) *error = why;
         log::warn("xbox", "webrtc start failed: " + why);
         return false;
     };
+    const bool repair = profile.lossRecovery == LossRecovery::Repair && !callbacks_.videoKeepalive;
+    log::info("xbox", repair ? "video receiver: repair" :
+        callbacks_.videoKeepalive ? "video receiver: legacy (control-only)" : "video receiver: legacy");
     rtc::Configuration config;
     config.disableAutoNegotiation = true;
     config.maxMessageSize = 256 * 1024;
@@ -204,30 +240,34 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     video.addH264Codec(104, std::string("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f"));
     video.addH264Codec(106, std::string("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f"));
     if (profile.videoBitrateKbps > 0) video.setBitrate(profile.videoBitrateKbps);
+    static const std::map<uint8_t, uint8_t> rtxToMedia{{103, 102}, {105, 104}, {107, 106}};
+    if (repair)
+        for (const auto& [rtx, media] : rtxToMedia) video.addRtxCodec(rtx, media, 90000);
     video_ = pc_->addTrack(video);
 
-    // Receive chain order (last chained runs first): RTCP + raw RTP continuity window ->
-    // loss recovery (reorder + NACK) -> depacketizer. Without the recovery stage a single lost
-    // RTP packet tears an FU-A NAL and the decoder smears every following P frame.
-    auto depacketizer = std::make_shared<rtc::H264RtpDepacketizer>(rtc::NalUnit::Separator::LongStartSequence);
-    auto lossRecovery = std::make_shared<VideoLossRecovery>();
-    auto videoReceiver = std::make_shared<VideoReceivingSession>();
-    video_->setMediaHandler(depacketizer);
-    video_->chainMediaHandler(lossRecovery);
-    video_->chainMediaHandler(videoReceiver);
-    { std::lock_guard lock(gate_->mutex); lossRecovery_ = std::move(lossRecovery); videoReceiver_ = std::move(videoReceiver); }
-    video_->onFrame([this, gate=gate_](rtc::binary data, rtc::FrameInfo info) {
-        std::lock_guard callbackLock(gate->mutex);if(!gate->open)return;
-        ++videoUnits_;
-        videoBytes_ += data.size();
-        if (callbacks_.videoKeepalive) {
-            callbacks_.videoKeepalive(info.timestamp, host100ns());
-        } else if (callbacks_.video) {
-            std::vector<uint8_t> unit(data.size());
-            std::memcpy(unit.data(), data.data(), data.size());
-            callbacks_.video(std::move(unit), info.timestamp, host100ns());
-        }
-    });
+    if (repair) {
+        std::bitset<128> h264;
+        for (const auto& [rtx, media] : rtxToMedia) h264.set(media);
+        auto rtx = std::make_shared<rx::RtxNormalizer>(rtxToMedia);
+        auto track = std::make_shared<rx::ReceiverTrack>(rx::ReceiverConfig{}, [this, gate = gate_](rx::ReceiverEvent&& event) {
+            using Kind = rx::ReceiverEvent::Kind;
+            if (event.kind != Kind::Picture && event.kind != Kind::Loss &&
+                event.kind != Kind::Rejected && event.kind != Kind::Refresh) return;
+            std::lock_guard callbackLock(gate->mutex);
+            if (gate->open) onReceiverEvent(std::move(event));
+        }, h264, [normalizer = std::weak_ptr{rtx}](uint8_t pt, uint32_t ssrc) {
+            if (const auto handler = normalizer.lock()) handler->follow(pt, ssrc);
+        });
+        auto videoReceiver = std::make_shared<VideoReceivingSession>();
+        video_->setMediaHandler(track);
+        video_->chainMediaHandler(videoReceiver); // owns receiver reports and PLI
+        video_->chainMediaHandler(rtx); // runs first so the other handlers see primary RTP
+        std::lock_guard lock(gate_->mutex);
+        videoReceiver_ = std::move(videoReceiver);
+        receiverTrack_ = std::move(track);
+    } else {
+        setupLegacyVideo();
+    }
     audio_->setMediaHandler(std::make_shared<rtc::OpusRtpDepacketizer>());
     audio_->chainMediaHandler(std::make_shared<rtc::RtcpReceivingSession>());
     audio_->onFrame([this, gate=gate_](rtc::binary data, rtc::FrameInfo info) {
@@ -305,6 +345,12 @@ bool WebRtcSession::start(Signaling& signaling, std::string* error, std::chrono:
     log::info("xbox", "answer codecs:\n" + describeCodecs(answer));
     log::info("xbox", "answer sdp:\n" + answer);
     try {
+        if (receiverTrack_) {
+            const bool nackNegotiated = videoNackAccepted(answer, video_->mid());
+            receiverTrack_->setRepair(nackNegotiated);
+            log::info("xbox", nackNegotiated ? "video repair: the console accepted generic NACK"
+                                              : "video repair: the console did not accept NACK; passive reorder only");
+        }
         pc_->setRemoteDescription(rtc::Description(answer, rtc::Description::Type::Answer));
     } catch (const std::exception& e) {
         return fail(std::string("the console's answer was not accepted: ") + e.what());
@@ -519,9 +565,66 @@ void WebRtcSession::videoPresented(uint32_t rtp,int64_t arrival,int64_t submitte
     }
 }
 
+void WebRtcSession::setupLegacyVideo() {
+    // Receive chain order (last chained runs first): RTCP + raw RTP continuity window ->
+    // loss recovery (reorder + NACK) -> depacketizer. Without the recovery stage a single lost
+    // RTP packet tears an FU-A NAL and the decoder smears every following P frame.
+    auto depacketizer = std::make_shared<rtc::H264RtpDepacketizer>(rtc::NalUnit::Separator::LongStartSequence);
+    auto lossRecovery = std::make_shared<VideoLossRecovery>();
+    auto videoReceiver = std::make_shared<VideoReceivingSession>();
+    video_->setMediaHandler(depacketizer);
+    video_->chainMediaHandler(lossRecovery);
+    video_->chainMediaHandler(videoReceiver);
+    { std::lock_guard lock(gate_->mutex); lossRecovery_ = std::move(lossRecovery); videoReceiver_ = std::move(videoReceiver); }
+    video_->onFrame([this, gate=gate_](rtc::binary data, rtc::FrameInfo info) {
+        std::lock_guard callbackLock(gate->mutex);if(!gate->open)return;
+        ++videoUnits_;
+        videoBytes_ += data.size();
+        if (callbacks_.videoKeepalive) {
+            callbacks_.videoKeepalive(info.timestamp, host100ns());
+        } else if (callbacks_.video) {
+            std::vector<uint8_t> unit(data.size());
+            std::memcpy(unit.data(), data.data(), data.size());
+            callbacks_.video(std::move(unit), info.timestamp, host100ns());
+        }
+    });
+}
+
+void WebRtcSession::onReceiverEvent(rx::ReceiverEvent&& event) {
+    // Called with the callback gate held, on the receiver worker.
+    using Kind = rx::ReceiverEvent::Kind;
+    switch (event.kind) {
+    case Kind::Picture:
+        ++videoUnits_;
+        videoBytes_ += event.annexB.size();
+        if (callbacks_.video) callbacks_.video(std::move(event.annexB), event.rtpTimestamp, host100ns());
+        break;
+    case Kind::Loss:
+        if (callbacks_.videoWithheld) {
+            callbacks_.videoWithheld(event.reason == rx::ReceiverEvent::Reason::NewerKeyframe
+                ? VideoWithheld::SkippedToKeyframe : VideoWithheld::Loss);
+        }
+        break;
+    case Kind::Rejected:
+        if (callbacks_.videoWithheld) callbacks_.videoWithheld(VideoWithheld::WaitingForKeyframe);
+        break;
+    case Kind::Refresh:
+        requestKeyframe();
+        break;
+    default:
+        break;
+    }
+}
+
 void WebRtcSession::requestKeyframe() {
     std::lock_guard lock(gate_->mutex);
     if(!gate_->open||closed_)return;
+    if (receiverTrack_) {
+        // Receiver and decoder requests share the same 500 ms spacing.
+        const auto now = Clock::now();
+        if (lastKeyframeRequest_ && now - *lastKeyframeRequest_ < std::chrono::milliseconds(500)) return;
+        lastKeyframeRequest_ = now;
+    }
     ++keyframeRequests_;
     try{if(video_)video_->requestKeyframe();}catch(const std::exception& error){sendFailure(error);}
     if(handshakeDone_){
@@ -546,6 +649,8 @@ void WebRtcSession::close() {
         CloseThreadpoolTimer(timer);
         gamepadTimer_ = nullptr;
     }
+    // The worker can be waiting at the callback gate. Stop it outside the lock before closing the peer.
+    if (receiverTrack_) receiverTrack_->stop();
     // Wait for current callbacks via the gate, then detach callbacks before
     // releasing channels. Do not hold the gate while library callbacks reset.
     for(const auto& dc:{chat_,control_,input_,message_})if(dc)dc->resetCallbacks();
@@ -568,6 +673,13 @@ WebRtcStats WebRtcSession::stats() const {
     s.keyframeRequests = keyframeRequests_.load();
     s.videoBytes = videoBytes_.load();
     if (videoReceiver_) s.videoRtp = videoReceiver_->stats();
+    if (receiverTrack_) {
+        s.repairActive = true;
+        const auto track = receiverTrack_->stats();
+        s.nacksSent = track.nackSends - track.nackSendFailures;
+        s.packetsRecovered = track.receiver.filledAfterNack;
+        s.framesDroppedIncomplete = track.receiver.picturesLost;
+    }
     if (lossRecovery_) {
         const auto loss = lossRecovery_->stats();
         s.nacksSent = loss.nacksSent;

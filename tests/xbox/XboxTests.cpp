@@ -684,6 +684,28 @@ void videoRtpWindowTests() {
     check(window.observe(43, 501).sequenceResets == 2, "a new consecutive SSRC closes the old sequence epoch");
 }
 
+void videoNackAcceptedTests() {
+    const auto answer = [](const std::string& payloads, const std::string& attributes) {
+        return "v=0\r\n"
+               "o=- 0 0 IN IP4 127.0.0.1\r\n"
+               "s=-\r\n"
+               "t=0 0\r\n"
+               "m=video 9 UDP/TLS/RTP/SAVPF " + payloads + "\r\n"
+               "a=mid:1\r\n" + attributes;
+    };
+    const auto withNack = answer("102", "a=rtpmap:102 H264/90000\r\na=rtcp-fb:102 nack\r\n");
+    check(WebRtcSession::videoNackAccepted(withNack, "1"), "generic NACK is accepted for one H.264 payload");
+    check(!WebRtcSession::videoNackAccepted(answer("102 104", "a=rtpmap:102 H264/90000\r\n"
+                                                             "a=rtcp-fb:102 nack\r\n"
+                                                             "a=rtpmap:104 H264/90000\r\n"), "1"),
+          "generic NACK is required for every H.264 payload");
+    check(!WebRtcSession::videoNackAccepted(answer("102", "a=rtpmap:102 H264/90000\r\na=rtcp-fb:102 nack pli\r\n"), "1"),
+          "NACK PLI alone does not accept generic NACK");
+    check(!WebRtcSession::videoNackAccepted(answer("96", "a=rtpmap:96 VP8/90000\r\na=rtcp-fb:96 nack\r\n"), "1"),
+          "generic NACK requires an H.264 payload");
+    check(!WebRtcSession::videoNackAccepted(withNack, "2"), "generic NACK on a different mid is ignored");
+}
+
 void webrtcTests() {
     FakeConsole console;
     WebRtcSession session;
@@ -703,9 +725,14 @@ void webrtcTests() {
     session.setCallbacks(callbacks);
 
     std::string error;
-    const bool started = session.start(console, &error, std::chrono::seconds(15));
-    check(started, ("the client connects to a local peer playing the console: " + error).c_str());
+    // The synthetic NALs below exercise depacketization without valid H.264 slice headers.
+    const StreamProfile profile{.lossRecovery = LossRecovery::Legacy};
+    const bool started = session.start(console, &error, std::chrono::seconds(15), profile);
+    check(started, ("the Legacy client connects to a local peer playing the console: " + error).c_str());
     if (!started) return;
+    check(!session.stats().repairActive, "Legacy keeps the repair receiver inactive");
+    check(!console.offerSdp.empty() && console.offerSdp.find(" RTX/") == std::string::npos &&
+          console.offerSdp.find("apt=") == std::string::npos, "Legacy offer carries no RTX");
     check(console.offerSdp.find("profile-level-id=4d001f") != std::string::npos && console.offerSdp.find("profile-level-id=42e01f") != std::string::npos,
           "the offer lists H.264 Main and Constrained Baseline");
     check(console.offerSdp.find("a=candidate") == std::string::npos, "the offer carries no candidates (they go through the ICE exchange)");
@@ -1041,11 +1068,15 @@ void controlVideoFeedbackTests() {
         session.videoPresented(rtp, arrival, arrival, arrival, arrival);
     };
     session.setCallbacks(std::move(callbacks));
+    const StreamProfile profile{.lossRecovery = LossRecovery::Repair};
     std::string error;
-    const bool connected = session.start(console, &error, std::chrono::seconds(15)) &&
+    const bool connected = session.start(console, &error, std::chrono::seconds(15), profile) &&
                            session.waitReady(std::chrono::seconds(5));
-    check(connected, ("controller-only media feedback connects to a second local peer: " + error).c_str());
+    check(connected, ("controller-only media feedback connects with Repair selected: " + error).c_str());
     if (!connected) return;
+    check(!session.stats().repairActive, "controller-only session uses the stock receiver");
+    check(!console.offerSdp.empty() && console.offerSdp.find(" RTX/") == std::string::npos &&
+          console.offerSdp.find("apt=") == std::string::npos, "controller-only offer carries no RTX");
     const bool videoReady = console.waitFor([&] { return console.video && console.video->isOpen(); });
     check(videoReady, "controller-only session keeps a video track");
     if (!videoReady) return;
@@ -1074,6 +1105,50 @@ void controlVideoFeedbackTests() {
           "controller-only tracks maintain both RTP and depacketized frame and byte counts");
     session.close();
     check(payloadCallbacks.load() == 0, "controller-only timing bypasses the video payload callback");
+}
+
+std::vector<uint8_t> repairIdrAccessUnit() {
+    // The same sps(), pps(false) and slice(0) NALs as in rx/ReceiverTests.cpp.
+    return {0, 0, 0, 1, 0x67, 0x42, 0xc0, 0x1e, 0xda, 0x11, 0x44,
+            0, 0, 0, 1, 0x68, 0xce, 0x3c, 0x80,
+            0, 0, 0, 1, 0x65, 0x88, 0x84, 0x00, 0x00, 0x03, 0x01, 0x56, 0xaa};
+}
+
+void repairVideoDeliveryTests() {
+    FakeConsole console;
+    std::vector<std::pair<uint32_t, std::vector<uint8_t>>> pictures;
+    WebRtcSession session;
+    session.setBindAddress("127.0.0.1");
+    WebRtcCallbacks callbacks;
+    callbacks.video = [&](std::vector<uint8_t>&& unit, uint32_t timestamp, int64_t) {
+        std::lock_guard lock(console.mutex);
+        pictures.emplace_back(timestamp, std::move(unit));
+        console.cv.notify_all();
+    };
+    session.setCallbacks(std::move(callbacks));
+
+    std::string error;
+    const bool connected = session.start(console, &error, std::chrono::seconds(15), StreamProfile{});
+    check(connected, ("default Repair session connects for video delivery: " + error).c_str());
+    if (!connected) return;
+    check(console.offerSdp.find(" RTX/90000") != std::string::npos && console.offerSdp.find("apt=102") != std::string::npos,
+          "the repair offer carries RTX for the H.264 payloads");
+    const bool videoReady = console.waitFor([&] { return console.video && console.video->isOpen(); });
+    check(videoReady, "the Repair session's video track opens");
+    if (!videoReady) return;
+
+    const auto idr = repairIdrAccessUnit();
+    const uint32_t timestamp = 1500;
+    console.videoConfig->timestamp = timestamp;
+    console.video->sendFrame(reinterpret_cast<const std::byte*>(idr.data()), idr.size(), rtc::FrameInfo(timestamp));
+
+    console.waitFor([&] { return !pictures.empty(); });
+    check(session.stats().repairActive, "the repair receiver is active during video delivery");
+    session.close();
+    check(pictures.size() == 1 && pictures.front().first == timestamp,
+          "Repair delivers one picture with the sent RTP timestamp");
+    check(pictures.size() == 1 && pictures.front().second == idr,
+          "Repair delivers the SPS, PPS and IDR slice in order, byte for byte in Annex-B");
 }
 
 } // namespace
@@ -1149,6 +1224,7 @@ int main(int argc, char** argv) {
     resilienceTests();
     accountTests();
     videoRtpWindowTests();
+    videoNackAcceptedTests();
     webrtcTests();
     gamepadResyncTests();
     videoPreferenceTests(1920, 1080, false); // Auto
@@ -1156,6 +1232,7 @@ int main(int argc, char** argv) {
     videoPreferenceTests(2560, 1440, true);
     videoPreferenceTests(1280, 720, false);  // Controller-only
     controlVideoFeedbackTests();
+    repairVideoDeliveryTests();
     std::printf("xbox tests: %d checks, %d failures\n", g_checks, g_failures);
     rtc::Cleanup();
     return g_failures == 0 ? 0 : 1;

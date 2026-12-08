@@ -10879,6 +10879,20 @@
    "tr": "Kayıp %1"
   },
   {
+   "zh": "丢包恢复",
+   "src": "qml/XboxSourceDialog.qml",
+   "zh-TW": "封包遺失復原",
+   "en": "Packet-loss recovery",
+   "ja": "パケットロスからの復旧",
+   "ko": "패킷 손실 복구",
+   "es": "Recuperación ante pérdida de paquetes",
+   "fr": "Récupération après perte de paquets",
+   "de": "Wiederherstellung bei Paketverlust",
+   "pt-BR": "Recuperação de perda de pacotes",
+   "ru": "Восстановление при потере пакетов",
+   "tr": "Paket kaybı kurtarma"
+  },
+  {
    "zh": "丢帧 %1 · 重复 %2",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "掉幀 %1 · 重複 %2",
@@ -38307,6 +38321,20 @@
    "tr": "Gün batımı geçişi"
   },
   {
+   "zh": "旧版",
+   "src": "qml/XboxSourceDialog.qml",
+   "zh-TW": "舊版",
+   "en": "Legacy",
+   "ja": "従来方式",
+   "ko": "기존 방식",
+   "es": "Modo anterior",
+   "fr": "Ancien mode",
+   "de": "Bisheriger Modus",
+   "pt-BR": "Modo antigo",
+   "ru": "Прежний режим",
+   "tr": "Eski yöntem"
+  },
+  {
    "zh": "旧版格式列表",
    "src": "qml/CaptureLegacyPicker.qml",
    "zh-TW": "舊版格式清單",
@@ -63701,6 +63729,34 @@
    "pt-BR": "Atalho para liberar teclado e mouse",
    "ru": "Сочетание для освобождения клавиатуры и мыши",
    "tr": "Serbest bırakma kısayolu"
+  },
+  {
+   "zh": "重传修复",
+   "src": "qml/XboxSourceDialog.qml",
+   "zh-TW": "重傳修復",
+   "en": "Repair",
+   "ja": "再送修復",
+   "ko": "재전송 복구",
+   "es": "Reparación",
+   "fr": "Réparation",
+   "de": "Reparatur",
+   "pt-BR": "Reparo",
+   "ru": "Восстановление",
+   "tr": "Onarım"
+  },
+  {
+   "zh": "重传修复：持续请求重发丢失的数据包，只显示完整画面，避免花屏。旧版：之前的恢复方式，等待较短，丢包时可能花屏。断开后重新连接生效。",
+   "src": "qml/XboxSourceDialog.qml",
+   "zh-TW": "重傳修復會持續要求重傳遺失的封包，只顯示完整畫面，避免畫面破損。舊版採用先前的復原方式，等待時間較短，封包遺失時可能出現畫面破損。中斷連線後重新連線即可生效。",
+   "en": "Repair repeatedly requests retransmission of lost packets and displays only complete frames to avoid visual artifacts. Legacy uses the previous recovery method, which waits less and may show artifacts when packets are lost. Disconnect and reconnect to apply the change.",
+   "ja": "再送修復では、失われたパケットの再送を繰り返し要求し、完全なフレームだけを表示して映像の乱れを防ぎます。従来方式では待ち時間が短く、パケットロス時に映像が乱れることがあります。変更は切断後に再接続すると反映されます。",
+   "ko": "재전송 복구는 손실된 패킷의 재전송을 반복해서 요청하고 완전한 프레임만 표시하여 화면 깨짐을 방지합니다. 기존 방식은 대기 시간이 짧아 패킷 손실 시 화면이 깨질 수 있습니다. 연결을 끊고 다시 연결하면 적용됩니다.",
+   "es": "La reparación solicita repetidamente el reenvío de los paquetes perdidos y solo muestra fotogramas completos para evitar defectos de imagen. El modo anterior espera menos y puede mostrar defectos si se pierden paquetes. Desconecta y vuelve a conectar para aplicar el cambio.",
+   "fr": "La réparation demande à plusieurs reprises la retransmission des paquets perdus et affiche uniquement les images complètes pour éviter les défauts visuels. L’ancien mode attend moins longtemps et peut laisser apparaître des défauts en cas de perte de paquets. Relancez la session de streaming pour appliquer le changement.",
+   "de": "Die Reparatur fordert verlorene Pakete wiederholt an und zeigt nur vollständige Frames an, um Bildfehler zu vermeiden. Der bisherige Modus wartet kürzer und kann bei Paketverlust Bildfehler zeigen. Trennen Sie die Verbindung und stellen Sie sie erneut her, um die Änderung zu übernehmen.",
+   "pt-BR": "O reparo solicita repetidamente a retransmissão dos pacotes perdidos e exibe apenas quadros completos para evitar artefatos visuais. O modo antigo espera menos e pode exibir artefatos quando há perda de pacotes. Desconecte e reconecte para aplicar a alteração.",
+   "ru": "В режиме восстановления потерянные пакеты запрашиваются повторно, а на экран выводятся только полные кадры, чтобы избежать артефактов. В прежнем режиме время ожидания меньше, поэтому при потере пакетов возможны артефакты. Чтобы применить изменение, отключитесь и подключитесь снова.",
+   "tr": "Onarım, kayıp paketlerin yeniden gönderilmesini tekrar tekrar ister ve görüntü bozulmasını önlemek için yalnızca eksiksiz kareleri gösterir. Eski yöntem daha kısa süre bekler ve paket kaybında görüntü bozulabilir. Değişikliği uygulamak için bağlantıyı kesip yeniden bağlanın."
   },
   {
    "zh": "重做",
