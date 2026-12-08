@@ -2271,12 +2271,12 @@ int main() {
         request.amdAdapter = false;
         request.nvidiaAdapter = true;
         describeStages(request, nvidiaVfg, graph);
-        check(graph.enableFg && graph.vfgHighFlowResolution == 480 && graph.vfgPerfOptimized,
-            "unified VFG defaults to Perf Optimized ON and retains its flow resolution on NVIDIA");
+        check(graph.enableFg && graph.vfgHighFlowResolution == 480 && !graph.vfgPerfOptimized,
+            "NVIDIA selects native VFG and retains its saved flow resolution");
         nvidiaVfg.vfgPerfOptimized = false;
         describeStages(request, nvidiaVfg, graph);
         check(graph.enableFg && !graph.vfgPerfOptimized,
-            "turning Perf Optimized OFF on NVIDIA routes back to original CUDA VFG");
+            "both saved performance preference values select native VFG on NVIDIA");
         request.amdAdapter = true;
         request.nvidiaAdapter = false;
         nvidiaVfg.vfgQuality = 1;
