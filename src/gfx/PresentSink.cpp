@@ -1278,11 +1278,17 @@ bool PresentSink::configurePacing(bool enabled,bool vsync,bool tearing){
         // counts, then allow exactly one present before the first wait, so an
         // empty queue (paused, first frame) cannot stall on a count that never comes.
         const auto until=GetTickCount64()+100;
+        // Sleep(1) rounds to the system tick (~15.6 ms: the app does not raise
+        // the global timer resolution), so the queue could have retired a whole
+        // tick before this noticed. Poll every 0.5 ms on a high-resolution timer.
+        HANDLE retireTimer=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);
         for(;;){
             UINT last=0;DXGI_FRAME_STATISTICS stats{};
             if(FAILED(swapChain_->GetLastPresentCount(&last))||FAILED(swapChain_->GetFrameStatistics(&stats))||last==stats.PresentCount||GetTickCount64()>until)break;
-            Sleep(1);
+            LARGE_INTEGER due{};due.QuadPart=-5000; // 0.5 ms relative
+            if(!retireTimer||!SetWaitableTimer(retireTimer,&due,0,nullptr,nullptr,FALSE)||WaitForSingleObject(retireTimer,2)==WAIT_FAILED)Sleep(1);
         }
+        if(retireTimer)CloseHandle(retireTimer);
         while(stale<4096&&WaitForSingleObject(latencyHandle_,0)==WAIT_OBJECT_0)++stale;
         capacityAcquired_=true;
     }
