@@ -336,6 +336,7 @@ bool EngineController::setPlaybackRate(double rate){
     requestedPlaybackRate_=rate;snapshot_.playbackRate=rate;
     if(seekSeconds_<0){snapshot_.seekTarget=snapshot_.position;++snapshot_.seekRequested;seekSeconds_=snapshot_.position;}
     veyra::log::info("playback-rate",std::format("requested {:.2f}x at {:.3f}s",rate,snapshot_.position));
+    idleWake_.notify();
     return true;
 }
 void EngineController::setFullscreenMemoryProtection(bool enabled){
@@ -699,8 +700,9 @@ void EngineController::stop(){
      snapshot_.captureEnhancementLoading=false;
      if(!busy_)pending_=[this]{prewarmed_.reset();};}
     wake_.notify_one();
+    idleWake_.notify();
 }
-void EngineController::pause(bool p){paused_=p;std::lock_guard lock(mutex_);if(snapshot_.running)snapshot_.transport=p?TransportState::Paused:TransportState::Playing;}
+void EngineController::pause(bool p){paused_=p;idleWake_.notify();std::lock_guard lock(mutex_);if(snapshot_.running)snapshot_.transport=p?TransportState::Paused:TransportState::Playing;}
 void EngineController::setVolume(float gain,bool mute){if(!std::isfinite(gain))return;volume_=sink::clampAudioGain(gain);muted_=mute;}
 void EngineController::setCaptureAudioMonitoring(bool enabled){
     if(captureAudioMonitoring_.exchange(enabled)!=enabled)
@@ -710,7 +712,7 @@ bool EngineController::selectAudioTrack(uint64_t session,int streamIndex){
     std::lock_guard lock(mutex_);
     if(session!=snapshot_.sessionId||!snapshot_.running||snapshot_.failed||snapshot_.capture||snapshot_.image)return false;
     if(std::none_of(snapshot_.audioTracks.begin(),snapshot_.audioTracks.end(),[&](const auto& t){return t.streamIndex==streamIndex;}))return false;
-    pendingAudioSession_=session;pendingAudioTrack_=streamIndex;return true;
+    pendingAudioSession_=session;pendingAudioTrack_=streamIndex;idleWake_.notify();return true;
 }
 bool EngineController::requestSettings(EnhancementSettings s,std::optional<ChainRuntimeOrder> order,uint64_t* acceptedRevision){
     if(!s.validate().empty()){veyra::log::warn("settings","invalid whole settings transaction rejected");status(L"整套设置无效，未应用任何字段",false);return false;}
@@ -764,11 +766,13 @@ uint64_t EngineController::publishSettingsRequest(EnhancementSettings s, std::op
     if(s==desired_&&order==desiredNodeOrder_)return desired_.revision;
     if(!s.sameVideoConfiguration(desired_)||order!=desiredNodeOrder_)s.revision=++nextRevision_;
     desiredNodeOrder_=order;desired_=s;snapshot_.desired=s;snapshot_.applying=snapshot_.applied!=desired_;
+    idleWake_.notify();
     return s.revision;
 }
 void EngineController::saveFrame(const std::wstring& path,uint64_t requiredRevision,sink::HdrScreenshotMode hdrMode){
     std::lock_guard lock(mutex_);savePath_=path;saveRevision_=requiredRevision;saveHdrMode_=hdrMode;
     snapshot_.savedFramePath.clear();snapshot_.savedFrameSecondaryPath.clear();snapshot_.savedFrameConvertedToSdr=false;
+    idleWake_.notify();
 }
 bool EngineController::requestRecording(const RecordingSettings& options,std::wstring& error){return recorder_->start(options,error);}
 void EngineController::stopRecording(){recorder_->stop();}
@@ -819,6 +823,7 @@ void EngineController::requestPresentation(PresentationSettings settings){
     }
     if(presentation_==settings)return;
     presentation_=settings;++presentationRevision_;
+    idleWake_.notify();
 }
 bool EngineController::setConsoleRenderMode(ConsoleRenderMode mode) {
     std::lock_guard lock(mutex_);
@@ -4018,8 +4023,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(hasOutput&&graph->resolveGeneration(out))completeReset(out.batch.identity);
                     // Poll live view/size changes at 50 ms; unchanged flip
                     // buffers are retained without commands or another Present.
+                    // Control calls (resume, seek, settings, view, save, stop)
+                    // wake this wait at once instead of after the full poll.
                     const auto idleStarted=Clock::now();
-                    std::this_thread::sleep_for(std::chrono::milliseconds(refreshPausedFrame_?1:50));
+                    idleWake_.waitFor(std::chrono::milliseconds(refreshPausedFrame_?1:50));
                     loopTrace.excludeIdle(Clock::now()-idleStarted);
                     continue;
                 }
