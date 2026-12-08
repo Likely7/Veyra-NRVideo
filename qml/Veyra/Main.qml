@@ -455,6 +455,7 @@ Window {
         // passes the pointer through: a hidden page control must not take a click
         // meant for the picture.
         visible: !root.fullscreen || root.page === "home" || root.page === "set" || root.quickPanelShown
+        enabled: !dialogs.anyModalOpen || root.onboardingActive
         // Each page is shown while current or while sinking out; the sinking one
         // takes no input (.page.leave { pointer-events: none }).
         HomePage {
@@ -643,6 +644,7 @@ Window {
     // The dock floats above every page and retracts on its own.
     TopDock {
         id: dock
+        enabled: !dialogs.anyModalOpen && !root.onboardingActive
         width: root.videoAreaWidth
         controllerPanelAvailable: root.controllerEntryAvailable
         controllerPanelOpen: controllerPanel.opened
@@ -1476,7 +1478,7 @@ Window {
         id: updateBanner
         z: 35
         anchors.top: parent.top
-        anchors.topMargin: 12
+        anchors.topMargin: 14 + root.topChromeInset
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(500, root.width - 32)
         onOpenRequested: {
@@ -1501,7 +1503,7 @@ Window {
         property bool on: false
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 12
+        anchors.topMargin: 14 + root.topChromeInset
         // Over the picture: cut out of the video window.
         objectName: "videoCover"
         property real coverRadius: 9
