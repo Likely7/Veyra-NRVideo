@@ -1,4 +1,4 @@
-"""Measure the Veyra 2.2.4 AMD VFG presets on an RX 9070 XT with a 4K RGB10A2 source."""
+"""Measure the Veyra AMD VFG presets on an RX 9070 XT with a 4K RGB10A2 source."""
 import argparse
 import json
 import math
