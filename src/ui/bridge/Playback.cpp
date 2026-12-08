@@ -137,17 +137,25 @@ double QmlPlayerBridge::scanoutLowFps() const {
     return scanoutLowFpsKnown() ? *impl_->snapshot.scanoutDisplayLow1Fps : 0.0;
 }
 bool QmlPlayerBridge::scanoutComposed() const { return impl_->snapshot.scanoutComposed; }
-double QmlPlayerBridge::scanoutDrops() const { return double(impl_->snapshot.scanoutDrops); }
-double QmlPlayerBridge::scanoutRepeats() const { return double(impl_->snapshot.scanoutRepeats); }
+double QmlPlayerBridge::scanoutDrops() const {
+    const auto& s = impl_->snapshot;
+    return s.scanoutSlotCountsKnown ? double(s.scanoutDrops) : -1.0;
+}
+double QmlPlayerBridge::scanoutRepeats() const {
+    const auto& s = impl_->snapshot;
+    return s.scanoutSlotCountsKnown ? double(s.scanoutRepeats) : -1.0;
+}
 QString QmlPlayerBridge::scanoutFpsHint() const {
     const auto& s = impl_->snapshot;
     if (scanoutStatsActive()) {
+        const QString drops = s.scanoutSlotCountsKnown ? QString::number(qulonglong(s.scanoutDrops)) : QStringLiteral("—");
+        const QString repeats = s.scanoutSlotCountsKnown ? QString::number(qulonglong(s.scanoutRepeats)) : QStringLiteral("—");
         if (s.scanoutComposed) {
             return tr("真实上屏帧率（窗口合成，基于 DXGI 刷新统计）· 上屏丢帧 %1 · 重复 %2")
-                .arg(qulonglong(s.scanoutDrops)).arg(qulonglong(s.scanoutRepeats));
+                .arg(drops, repeats);
         }
         return tr("真实上屏帧率（独立翻转，基于 DXGI 刷新统计）· 上屏丢帧 %1 · 重复 %2")
-            .arg(qulonglong(s.scanoutDrops)).arg(qulonglong(s.scanoutRepeats));
+            .arg(drops, repeats);
     }
     return tr("允许撕裂或 XeSS 模式下 Windows 无法直接统计真实上屏");
 }
@@ -475,8 +483,9 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     options.network.autoReconnect=impl_->prefBool("networkAutoReconnect",true);
     options.network.timeshiftSeconds=impl_->prefInt("networkTimeshift",0);
     options.network.corrupt=media::corruptPolicyFromId(impl_->prefString("networkCorrupt").toStdString());
-    // "HLG auto-detect", read at open like the options above.
-    options.iptvHlgCompatibility = impl_->prefBool("iptvHlgCompatibility", false);
+    // "HLG auto-detect", read at open like the options above. Stored as an int
+    // preference; older builds wrote a bool, which prefInt maps to 0/1, clamped 0..2.
+    options.iptvHlgMode = static_cast<source::IptvHlgMode>(iptvHlgMode());
     impl_->engine.open(impl_->videoWindow, wide, options);
     bindOpeningSession(startupFullscreen);
     impl_->playlistSession = impl_->openingSessionId;
@@ -622,12 +631,20 @@ QJsonObject QmlPlayerBridge::playbackStatus() const {
     const QString currentPath = utf8Of(impl_->sourceLabel);
     const double pos = std::max(0.0, s.position);
     const double dur = std::max(0.0, s.duration);
+    const bool ended = (s.transport == T::Ended && !s.failed);
+    const int playlistIndex = impl_->playlist ? impl_->playlist->currentIndex() : -1;
+    const int playlistCount = impl_->playlist ? impl_->playlist->count() : 0;
+    const bool autoAdvance = impl_->playlist ? impl_->playlist->autoAdvance() : true;
     return QJsonObject{
         {QStringLiteral("state"), state},
         {QStringLiteral("path"), currentPath},
         {QStringLiteral("positionSec"), pos},
         {QStringLiteral("durationSec"), dur},
         {QStringLiteral("paused"), s.transport == T::Paused},
+        {QStringLiteral("ended"), ended},
+        {QStringLiteral("playlistIndex"), playlistIndex},
+        {QStringLiteral("playlistCount"), playlistCount},
+        {QStringLiteral("autoAdvance"), autoAdvance},
     };
 }
 void QmlPlayerBridge::stopPlayback() {

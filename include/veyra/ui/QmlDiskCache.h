@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 
 namespace veyra::ui {
 
@@ -31,6 +32,7 @@ struct QmlDiskCacheChoice {
 // disableCache: the current QML_DISK_CACHE_PATH and QML_DISABLE_DISK_CACHE,
 // which are respected.
 QmlDiskCacheChoice chooseQmlDiskCache(const QString& moduleDir, const QString& cacheRoot,
-                                      const QByteArray& explicitPath, const QByteArray& disableCache);
+                                      const QByteArray& explicitPath, const QByteArray& disableCache,
+                                      const QStringList& extraDirs = {});
 
 } // namespace veyra::ui

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(veyra VERSION 2.2.4 LANGUAGES C CXX)
+project(veyra VERSION 2.2.5 LANGUAGES C CXX)
 
 # The Windows runtime needs the resource compiler; Linux does not have one.
 if(WIN32)
@@ -155,6 +155,36 @@ target_compile_features(veyra_dovi_cm4_trim_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_dovi_cm4_trim_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(veyra_dovi_cm4_trim_tests PRIVATE /utf-8)
 
+# Dolby Vision Profile 7 enhancement-layer upsampling (ETSI GS CCM 001 Annex B).
+# Pure integer arithmetic, no GPU or FFmpeg needed. The expected values in the test
+# are worked out by hand from the spec (weight sums, edge replication, step-wise
+# clipping) rather than copied from the implementation.
+#
+# The test also reads shaders/YuvToLinearRgb.hlsl itself and compares the coefficients
+# written there against the spec text - a .dxil cannot run on the GPU offline, so what
+# can be verified is that "the .hlsl coefficients equal the spec". The path comes from
+# the build system (VEYRA_YUV_SHADER) instead of the test guessing a relative path.
+set(VEYRA_YUV_SHADER_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/YuvToLinearRgb.hlsl")
+add_executable(veyra_dovi_el_upsample_tests tests/unit/DoviElUpsampleTests.cpp)
+target_compile_features(veyra_dovi_el_upsample_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dovi_el_upsample_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_dovi_el_upsample_tests PRIVATE /utf-8)
+target_compile_definitions(veyra_dovi_el_upsample_tests PRIVATE
+  "VEYRA_YUV_SHADER=\"${VEYRA_YUV_SHADER_SOURCE}\"")
+# Recompile the test when the shader changes, otherwise it reads stale logic.
+set_property(SOURCE tests/unit/DoviElUpsampleTests.cpp APPEND PROPERTY
+  OBJECT_DEPENDS "${VEYRA_YUV_SHADER_SOURCE}")
+
+# Content peak detection (mpv's hdr-compute-peak). Header-only arithmetic: the
+# detector is fed luminance samples and returns a percentile, so the whole thing is
+# checkable offline without a GPU. Assertions are written against the libplacebo
+# semantics the implementation mirrors (percentile, smoothing period, black cutoff,
+# scene-change window), not against the implementation itself.
+add_executable(veyra_content_peak_tests tests/unit/ContentPeakDetectTests.cpp)
+target_compile_features(veyra_content_peak_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_content_peak_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(veyra_content_peak_tests PRIVATE /utf-8)
+
 add_executable(veyra_dovi_enhanced_curve_tests tests/unit/DoviEnhancedCurveTests.cpp)
 target_compile_features(veyra_dovi_enhanced_curve_tests PRIVATE cxx_std_20)
 target_include_directories(veyra_dovi_enhanced_curve_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -204,6 +234,11 @@ add_executable(veyra_export_timeline_tests tests/unit/ExportTimelineTests.cpp)
 target_compile_features(veyra_export_timeline_tests PRIVATE cxx_std_20)
 target_link_libraries(veyra_export_timeline_tests PRIVATE veyra_base)
 veyra_apply_warnings(veyra_export_timeline_tests)
+
+add_executable(veyra_dlssg_lite_policy_tests tests/unit/DlssgLitePolicyTests.cpp)
+target_compile_features(veyra_dlssg_lite_policy_tests PRIVATE cxx_std_20)
+target_include_directories(veyra_dlssg_lite_policy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+veyra_apply_warnings(veyra_dlssg_lite_policy_tests)
 
 add_library(veyra_gfx STATIC
   src/gfx/GpuSchedulingPriority.cpp
@@ -454,6 +489,7 @@ veyra_add_compute_shader(veyra_shader_smart_sr_probe_reduce SmartSrProbeReduce)
 veyra_add_compute_shader(veyra_shader_smart_sr_probe_residual SmartSrProbeResidual)
 veyra_add_nis_shaders(veyra_shader_nis)
 enable_testing()
+add_test(NAME veyra_dlssg_lite_policy_tests COMMAND veyra_dlssg_lite_policy_tests)
 
 add_subdirectory(tests/hdmi-bitstream)
 add_subdirectory(tests/screenshot-alpha)
@@ -463,6 +499,8 @@ veyra_add_compute_shader(veyra_shader_subtitle_hold PushOverlay)
 veyra_add_compute_shader(veyra_shader_subtitle_hold_fill PushOverlayFill)
 veyra_add_compute_shader(veyra_shader_subtitle_hold_compose PushOverlayCompose)
 veyra_add_compute_shader(veyra_shader_hud_lock_update HudLockUpdate)
+veyra_add_compute_shader(veyra_shader_hud_lock_mask HudLockMask)
+veyra_add_compute_shader(veyra_shader_hud_lock_inpaint HudLockInpaint)
 veyra_add_compute_shader(veyra_shader_hud_lock_dynamic HudLockDynamic)
 veyra_add_compute_shader(veyra_shader_hud_lock_fill HudLockFill)
 veyra_add_compute_shader(veyra_shader_hud_lock_compose HudLockCompose)
@@ -485,6 +523,7 @@ veyra_add_compute_shader(veyra_shader_nv12_upload Nv12Upload)
 # PresentBlit: fullscreen-triangle pixel blit onto flip-model back buffers.
 veyra_add_graphics_shader_pair(veyra_shader_present_blit PresentBlit)
 veyra_add_graphics_shader_pair(veyra_shader_fullscreen_frame_stats FullscreenFrameStats)
+veyra_add_graphics_shader_pair(veyra_shader_overlay_composite OverlayComposite)
 veyra_add_compute_shader(veyra_shader_present_motion PresentMotion)
 veyra_add_pixel_shader_variant(veyra_shader_adaptive_blit PresentBlit PresentAdaptive_ps VEYRA_ADAPTIVE_WIDTH)
 veyra_add_compute_shader_variant(veyra_shader_adaptive_motion PresentMotion PresentAdaptiveMotion VEYRA_ADAPTIVE_WIDTH)
@@ -495,8 +534,10 @@ veyra_add_compute_shader(veyra_shader_nvof_densify NvofDensify)
 veyra_add_compute_shader(veyra_shader_nr_downsample NrDownsample)
 veyra_add_compute_shader(veyra_shader_nr_downsample_encode NrDownsampleEncode)
 veyra_add_compute_shader(veyra_shader_nr_downsample_encode_2x NrDownsampleEncode2x)
+veyra_add_compute_shader_variant(veyra_shader_nr_downsample_encode_3_to_2 NrDownsampleEncode NrDownsampleEncode3To2 VEYRA_REDUCE_3_TO_2)
 veyra_add_compute_shader(veyra_shader_nr_residual NrResidualComposite)
 veyra_add_compute_shader(veyra_shader_nr_temporal NrTemporal)
+veyra_add_compute_shader(veyra_shader_nr_temporal_reduce NrTemporalReduce)
 # Stage-5 output stabiliser (anti-flicker, default off).
 veyra_add_compute_shader(veyra_shader_nr_hold NrHold)
 # NR inference reuse (realtime preview only, default off).
@@ -563,6 +604,7 @@ veyra_add_compute_shader(veyra_shader_rife_pack RifePack)
 veyra_add_compute_shader(veyra_shader_rife_unpack RifeUnpack)
 veyra_add_compute_shader(veyra_shader_rife_shot_change RifeShotChange)
 veyra_add_compute_shader(veyra_shader_rgb_nv12 RgbToNv12)
+veyra_add_compute_shader_variant(veyra_shader_record_hud RgbToNv12 RecordHudNv12 VEYRA_RECORD_HUD)
 veyra_add_compute_shader(veyra_shader_virtual_camera_nv12 VirtualCameraNv12)
 
 # ---------------------------------------------------------------------------
@@ -992,7 +1034,7 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   endif()
   target_include_directories(veyra_sinks PRIVATE "${VEYRA_NVENC_HEADERS_ROOT}/include")
   target_compile_definitions(veyra_sinks PRIVATE VEYRA_SHADER_DIR="${CMAKE_BINARY_DIR}/shaders")
-  add_dependencies(veyra_sinks veyra_shader_rgb_nv12)
+  add_dependencies(veyra_sinks veyra_shader_rgb_nv12 veyra_shader_record_hud)
   # veyra_media: AudioPipeline reads packets from the shared network demux session (#48).
   target_link_libraries(veyra_sinks PUBLIC veyra_base veyra_gfx veyra_media ole32 windowscodecs mmdevapi avrt mfplat mfuuid mf)
   add_subdirectory(third_party/soundtouch EXCLUDE_FROM_ALL)
@@ -1003,7 +1045,9 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
 
   # veyra_sources: product input sources (Playbook R3/R7). MediaFileSource
   # composes veyra_media; no second decode implementation exists.
-  add_dependencies(veyra_pipeline veyra_shader_subtitle_hold veyra_shader_subtitle_hold_fill veyra_shader_subtitle_hold_compose veyra_shader_effect_exclusion veyra_shader_hud_lock_update veyra_shader_hud_lock_dynamic veyra_shader_hud_lock_fill veyra_shader_hud_lock_compose veyra_shader_hud_protect_motion veyra_shader_hud_protect_detect veyra_shader_hud_protect_repair veyra_shader_hud_protect_flow veyra_shader_hud_protect_compose veyra_shader_border_guard_history veyra_shader_border_guard_fast_luma veyra_shader_border_guard_fast_flow veyra_shader_border_guard_edge_vel veyra_shader_border_guard_splat veyra_shader_border_guard_resolve veyra_shader_fg_anti_flicker_reduce_real veyra_shader_fg_anti_flicker_usm_reduce veyra_shader_fg_anti_flicker_conserve veyra_shader_sr_resolve veyra_shader_sr_resolve_2x veyra_shader_nr_downsample veyra_shader_nr_downsample_encode veyra_shader_nr_downsample_encode_2x veyra_shader_nr_residual veyra_shader_nr_temporal veyra_shader_nr_hold veyra_shader_nr_reuse_compose veyra_shader_nr_reuse_warp veyra_shader_flow_adapt veyra_shader_flow_refine veyra_shader_flow_fill veyra_shader_flow_claim veyra_shader_flow_subpixel veyra_shader_nr_motion_median veyra_shader_vfg_shot_change veyra_shader_vfg_amd_preprocess veyra_shader_vfg_amd_window_cross_attn veyra_shader_vfg_amd_image_cross_attn veyra_shader_vfg_amd_depthwise_gelu veyra_shader_vfg_amd_high_wave veyra_shader_vfg_amd_tiled_merge veyra_shader_vfg_amd_flow_mid_warp veyra_shader_vfg_amd_final_merge veyra_shader_vfg_amd_shot_change veyra_shader_vfg_amd_med_preprocess veyra_shader_vfg_amd_med_preprocess_cached veyra_shader_vfg_amd_med_mid_warp veyra_shader_vfg_amd_med_final_warp veyra_shader_vfg_amd_med_pack_fields veyra_shader_vfg_amd_med_wave veyra_shader_vfg_amd_med_residual_norm veyra_shader_vfg_amd_med_packed_warp veyra_shader_vfg_amd_med_window_attn veyra_shader_vfg_amd_med_exact_gelu veyra_shader_rife_pack veyra_shader_rife_unpack veyra_shader_rife_shot_change)
+  add_dependencies(veyra_pipeline veyra_shader_subtitle_hold veyra_shader_subtitle_hold_fill veyra_shader_subtitle_hold_compose veyra_shader_effect_exclusion veyra_shader_hud_lock_update veyra_shader_hud_lock_mask veyra_shader_hud_lock_inpaint veyra_shader_hud_lock_dynamic veyra_shader_hud_lock_fill veyra_shader_hud_lock_compose veyra_shader_hud_protect_motion veyra_shader_hud_protect_detect veyra_shader_hud_protect_repair veyra_shader_hud_protect_flow veyra_shader_hud_protect_compose veyra_shader_border_guard_history veyra_shader_border_guard_fast_luma veyra_shader_border_guard_fast_flow veyra_shader_border_guard_edge_vel veyra_shader_border_guard_splat veyra_shader_border_guard_resolve veyra_shader_fg_anti_flicker_reduce_real veyra_shader_fg_anti_flicker_usm_reduce veyra_shader_fg_anti_flicker_conserve veyra_shader_sr_resolve veyra_shader_sr_resolve_2x veyra_shader_nr_downsample veyra_shader_nr_downsample_encode veyra_shader_nr_downsample_encode_2x veyra_shader_nr_residual veyra_shader_nr_temporal veyra_shader_nr_temporal_reduce veyra_shader_nr_hold veyra_shader_nr_reuse_compose veyra_shader_nr_reuse_warp veyra_shader_flow_adapt veyra_shader_flow_refine veyra_shader_flow_fill veyra_shader_flow_claim veyra_shader_flow_subpixel veyra_shader_nr_motion_median veyra_shader_vfg_shot_change veyra_shader_vfg_amd_preprocess veyra_shader_vfg_amd_window_cross_attn veyra_shader_vfg_amd_flow_mid_warp veyra_shader_vfg_amd_final_merge veyra_shader_vfg_amd_shot_change veyra_shader_vfg_amd_med_preprocess veyra_shader_vfg_amd_med_mid_warp veyra_shader_vfg_amd_med_final_warp veyra_shader_vfg_amd_med_window_attn veyra_shader_vfg_amd_med_exact_gelu veyra_shader_rife_pack veyra_shader_rife_unpack veyra_shader_rife_shot_change)
+  add_dependencies(veyra_pipeline veyra_shader_nr_downsample_encode_3_to_2)
+  add_dependencies(veyra_pipeline veyra_shader_vfg_amd_image_cross_attn veyra_shader_vfg_amd_depthwise_gelu veyra_shader_vfg_amd_high_wave veyra_shader_vfg_amd_tiled_merge veyra_shader_vfg_amd_med_preprocess_cached veyra_shader_vfg_amd_med_pack_fields veyra_shader_vfg_amd_med_wave veyra_shader_vfg_amd_med_residual_norm veyra_shader_vfg_amd_med_packed_warp)
   add_library(veyra_sources STATIC
     src/source/NativeCaptureSink.cpp
     src/source/MediaFileSource.cpp
@@ -1140,6 +1184,11 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_options(veyra_live_timing_tests PRIVATE /utf-8)
   target_include_directories(veyra_live_timing_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_test(NAME veyra_live_timing COMMAND veyra_live_timing_tests)
+  add_executable(veyra_gpu_overlay_tests tests/unit/GpuOverlayTests.cpp)
+  target_compile_features(veyra_gpu_overlay_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_gpu_overlay_tests PRIVATE /utf-8)
+  target_include_directories(veyra_gpu_overlay_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_gpu_overlay COMMAND veyra_gpu_overlay_tests)
 
   # Frame pacing repair and the adaptive multiplier (ported from PushFPS): header-only logic.
   add_executable(veyra_frame_pacing_repair_tests tests/unit/FramePacingRepairTests.cpp)
@@ -1162,7 +1211,7 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_options(veyra_hud_lock_gpu_tests PRIVATE /utf-8)
   target_compile_definitions(veyra_hud_lock_gpu_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_libraries(veyra_hud_lock_gpu_tests PRIVATE veyra_pipeline d3d12 dxgi)
-  add_dependencies(veyra_hud_lock_gpu_tests veyra_shader_hud_lock_update veyra_shader_hud_lock_compose)
+  add_dependencies(veyra_hud_lock_gpu_tests veyra_shader_hud_lock_update veyra_shader_hud_lock_mask veyra_shader_hud_lock_inpaint veyra_shader_hud_lock_dynamic veyra_shader_hud_lock_fill veyra_shader_hud_lock_compose)
   # NVENC recording tuning (two-pass, psycho-visual AQ; options from PushFPS).
   add_executable(veyra_nvenc_tuning_tests tests/integration/NvencTuningTests.cpp)
   target_compile_features(veyra_nvenc_tuning_tests PRIVATE cxx_std_20)
@@ -1637,6 +1686,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/LiveSentences.cpp src/ui/LiveSentences.h
     src/ui/LiveAsr.cpp src/ui/LiveAsr.h
     src/ui/AsrAudioTap.cpp src/ui/AsrAudioTap.h
+    src/ui/GameSubUpdates.h
     src/ui/GameSubController.cpp src/ui/GameSubController.h src/ui/GameSubSubtitlePolicy.h src/ui/GameSubDatabase.h
     src/ui/AsrModels.cpp src/ui/AsrModels.h
     src/ui/AsrWorker.cpp src/ui/AsrWorker.h
@@ -1671,8 +1721,10 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/Enhancement.cpp
     src/ui/bridge/Chain.cpp
     src/ui/bridge/Recording.cpp
+    src/ui/RecordingHudRenderer.cpp
     src/ui/bridge/VirtualCamera.cpp
     src/ui/bridge/View.cpp
+    src/ui/bridge/Hotkeys.cpp
     # Custom (Chrome bridge): local HTTP endpoint the browser extension posts to.
     src/ui/bridge/PlaybackServer.cpp
     include/veyra/ui/PlaybackServer.h
@@ -1745,11 +1797,19 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   # Widgets is needed only for QFileDialog: the native file picker is the one
   # piece of the old shell worth keeping, and its own dialog is what users
   # expect from a desktop app. No QWidget UI is created.
-  target_link_libraries(veyra_qml_bridge PUBLIC veyra_engine Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Widgets Qt6::Network PRIVATE shell32 ole32 oleaut32 uiautomationcore iphlpapi ws2_32 ${FFMPEG_LIBRARIES})
+  target_link_libraries(veyra_qml_bridge PUBLIC veyra_engine Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Widgets Qt6::Network PRIVATE Qt6::GuiPrivate shell32 ole32 oleaut32 uiautomationcore iphlpapi ws2_32 ${FFMPEG_LIBRARIES})
   add_executable(veyra_gamesub_host_tests tests/unit/GameSubSubtitlePolicyTests.cpp)
   target_compile_features(veyra_gamesub_host_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_gamesub_host_tests PRIVATE /utf-8)
   target_include_directories(veyra_gamesub_host_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_executable(veyra_gamesub_paths_tests tests/unit/GameSubPathsTests.cpp)
+  target_compile_features(veyra_gamesub_paths_tests PRIVATE cxx_std_20)
+  target_include_directories(veyra_gamesub_paths_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_gamesub_paths COMMAND veyra_gamesub_paths_tests "${CMAKE_CURRENT_BINARY_DIR}/gamesub-path-test")
+  add_executable(veyra_video_overlay_layout_tests tests/unit/VideoOverlayLayoutTests.cpp)
+  target_compile_features(veyra_video_overlay_layout_tests PRIVATE cxx_std_20)
+  target_include_directories(veyra_video_overlay_layout_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_video_overlay_layout COMMAND veyra_video_overlay_layout_tests)
   add_executable(veyra_playlist_tests tests/unit/PlaylistModelTests.cpp src/ui/PlaylistModel.cpp include/veyra/ui/PlaylistModel.h)
   set_target_properties(veyra_playlist_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_playlist_tests PRIVATE cxx_std_20)
@@ -1807,7 +1867,19 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     target_include_directories(veyra_playlist_window_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_compile_definitions(veyra_playlist_window_tests PRIVATE VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
     target_link_libraries(veyra_playlist_window_tests PRIVATE veyra_qml_bridge Qt6::Test)
+    # Enhancement hotkeys: bridge actions, persistence and the production shell.
+    add_executable(veyra_enhancement_hotkey_tests tests/integration/EnhancementHotkeyTests.cpp)
+    target_compile_features(veyra_enhancement_hotkey_tests PRIVATE cxx_std_20)
+    target_compile_options(veyra_enhancement_hotkey_tests PRIVATE /utf-8)
+    target_link_options(veyra_enhancement_hotkey_tests PRIVATE /STACK:8388608)
+    target_include_directories(veyra_enhancement_hotkey_tests PRIVATE ${FFMPEG_INCLUDE_DIRS} apps/veyra/ui)
+    target_compile_definitions(veyra_enhancement_hotkey_tests PRIVATE VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    target_link_libraries(veyra_enhancement_hotkey_tests PRIVATE veyra_qml_bridge Qt6::Test)
   endif()
+  # Wrap rules of the enhancement hotkeys: header-only, no Qt.
+  add_executable(veyra_hotkey_cycle_tests tests/unit/HotkeyCycleTests.cpp)
+  target_compile_features(veyra_hotkey_cycle_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_hotkey_cycle_tests PRIVATE /utf-8)
   # VEYRA_DISPLAY_VERSION is the human-readable version the app reports; it is
   # the same value the resource file uses, so the UI cannot drift from it.
   target_compile_definitions(veyra_qml_bridge PRIVATE VEYRA_DISPLAY_VERSION="${VEYRA_DISPLAY_VERSION}")
@@ -1907,6 +1979,13 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_options(veyra_qml_cache_tests PRIVATE /utf-8)
   target_include_directories(veyra_qml_cache_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(veyra_qml_cache_tests PRIVATE Qt6::Core)
+
+  add_executable(veyra_portable_cleanup_tests tests/unit/PortableCleanupTests.cpp src/ui/QmlDiskCache.cpp)
+  target_compile_features(veyra_portable_cleanup_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_portable_cleanup_tests PRIVATE /utf-8)
+  target_compile_definitions(veyra_portable_cleanup_tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_include_directories(veyra_portable_cleanup_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(veyra_portable_cleanup_tests PRIVATE Qt6::Core)
 
   # G0.6: Theme easing curves read back through QML against the design's CSS curves.
   # Loads qml/ from the source tree; runs offscreen with the Qt bin directory on PATH.
@@ -2110,6 +2189,7 @@ add_executable(veyra_sr_reconstruction_tests tests/integration/SrReconstructionT
   endif()
   target_compile_features(veyra_engine PUBLIC cxx_std_20)
   target_sources(veyra_engine PRIVATE src/engine/NrLabRecipe.cpp)
+  target_sources(veyra_engine PRIVATE src/engine/GpuOverlayPass.cpp)
   target_sources(veyra_engine PRIVATE src/engine/VirtualCamera.cpp src/virtualcam/CameraRegistration.cpp)
   target_link_libraries(veyra_engine PUBLIC veyra_virtualcam_transport advapi32)
   # On-screen text for live translation: OCR reading logic (portable, ported from
@@ -2239,6 +2319,14 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_compile_options(veyra_virtualcam_gpu_tests PRIVATE /utf-8)
   target_compile_definitions(veyra_virtualcam_gpu_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(veyra_virtualcam_gpu_tests PRIVATE veyra_engine)
+
+  add_executable(veyra_record_overlay_gpu_tests tests/integration/RecordOverlayGpuTests.cpp)
+  target_compile_features(veyra_record_overlay_gpu_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_record_overlay_gpu_tests PRIVATE /utf-8)
+  target_compile_definitions(veyra_record_overlay_gpu_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+  target_include_directories(veyra_record_overlay_gpu_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(veyra_record_overlay_gpu_tests PRIVATE veyra_pipeline veyra_gfx)
+  add_dependencies(veyra_record_overlay_gpu_tests veyra_shader_record_hud)
   target_compile_features(veyra_replay_buffer_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_replay_buffer_tests PRIVATE /utf-8)
   target_compile_definitions(veyra_replay_buffer_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -2265,7 +2353,7 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_compile_definitions(veyra_popup_selector_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
   target_link_libraries(veyra_popup_selector_tests PRIVATE veyra_base comctl32)
   add_dependencies(veyra_engine veyra_shader_adaptive_blit veyra_shader_adaptive_motion
-    veyra_shader_hdr_video_sr veyra_shader_present_motion veyra_shader_present_blit veyra_shader_hdr_coverage veyra_shader_fullscreen_frame_stats)
+    veyra_shader_hdr_video_sr veyra_shader_present_motion veyra_shader_present_blit veyra_shader_hdr_coverage veyra_shader_fullscreen_frame_stats veyra_shader_overlay_composite)
   add_dependencies(veyra_engine veyra_shader_console_aim_luma)
   add_executable(veyra_hdr_color_tests tests/integration/HdrColorTests.cpp)
   add_executable(veyra_hdr_output_tuning_gpu_tests tests/integration/HdrOutputTuningGpuTests.cpp)
@@ -2332,6 +2420,14 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
     add_executable(veyra_remoteplay_trigger_filter_tests tests/remoteplay/TriggerFilterTests.cpp)
     target_compile_features(veyra_remoteplay_trigger_filter_tests PRIVATE cxx_std_20)
     target_include_directories(veyra_remoteplay_trigger_filter_tests PRIVATE include)
+    add_executable(veyra_gamepad_button_map_tests tests/remoteplay/GamepadButtonMapTests.cpp)
+    target_compile_features(veyra_gamepad_button_map_tests PRIVATE cxx_std_20)
+    target_include_directories(veyra_gamepad_button_map_tests PRIVATE include)
+    add_test(NAME veyra_gamepad_button_map_tests COMMAND veyra_gamepad_button_map_tests)
+    add_executable(veyra_gyro_to_stick_tests tests/remoteplay/GyroToStickTests.cpp)
+    target_compile_features(veyra_gyro_to_stick_tests PRIVATE cxx_std_20)
+    target_include_directories(veyra_gyro_to_stick_tests PRIVATE include)
+    add_test(NAME veyra_gyro_to_stick_tests COMMAND veyra_gyro_to_stick_tests)
     add_executable(veyra_remoteplay_profile_tests tests/remoteplay/ProfileStoreTests.cpp)
     target_compile_features(veyra_remoteplay_profile_tests PRIVATE cxx_std_20)
     target_compile_definitions(veyra_remoteplay_profile_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

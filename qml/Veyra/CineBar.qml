@@ -721,7 +721,7 @@ Rectangle {
                                                      disabled: !t.usable, checked: t.index === veyra.subtitlePrimary })))
             .concat([{ label: qsTr("加载外部字幕…"), icon: "import", act: "load" },
                      { sep: true }]))
-            .concat([{ label: qsTr("电台/播客字幕"), note: veyra.gameSubStatus || veyra.gameSubDatabaseName,
+            .concat([{ label: qsTr("游戏字幕增强"), note: veyra.gameSubStatus || veyra.gameSubDatabaseName,
                          checked: veyra.gameSubEnabled === true, act: "gamesub" },
                      { label: qsTr("字幕设置…"), note: qsTr("字体、字号、描边、位置、延时"), icon: "type", act: "dlg" },
                      { label: qsTr("实时翻译设置…"), note: qsTr("语音 / 画面文字实时翻译"), icon: "type", act: "translation" }])
@@ -749,7 +749,7 @@ Rectangle {
             ]
             if ((veyra.liveTranslation || null) !== null)
                 list.push({ label: qsTr("实时翻译（画面文字 / 语音）"), icon: "type", checked: veyra.liveTranslation.enabled === true, act: "translation" })
-            list.push({ label: qsTr("电台/播客字幕"), note: veyra.gameSubDatabaseName, icon: "type", checked: veyra.gameSubEnabled === true, act: "gamesub" })
+            list.push({ label: qsTr("游戏字幕增强"), note: veyra.gameSubDatabaseName, icon: "type", checked: veyra.gameSubEnabled === true, act: "gamesub" })
             list.push({ label: qsTr("设置"), icon: "settings", act: "set" })
             list.push({ sep: true })
             if (bar.fullscreen)

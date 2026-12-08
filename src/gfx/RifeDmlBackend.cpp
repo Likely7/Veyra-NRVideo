@@ -122,8 +122,9 @@ Runtime runtime() {
     }
     // DirectML first by absolute path: onnxruntime.dll then binds the already
     // loaded module, never the older System32 DirectML.dll.
-    HMODULE directMl = LoadLibraryExW(dmlPath.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-    HMODULE ort = directMl ? LoadLibraryExW(ortPath.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32) : nullptr;
+    constexpr DWORD kDmlFlags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
+    HMODULE directMl = LoadLibraryExW(dmlPath.c_str(), nullptr, kDmlFlags);
+    HMODULE ort = directMl ? LoadLibraryExW(ortPath.c_str(), nullptr, kDmlFlags) : nullptr;
     if (!directMl || !ort) { r.error = std::format("RIFE DLLs not loaded err={}", GetLastError()); return r; }
     r.createDevice = reinterpret_cast<decltype(&DMLCreateDevice)>(GetProcAddress(directMl, "DMLCreateDevice"));
     auto base = reinterpret_cast<const OrtApiBase*(ORT_API_CALL*)()>(GetProcAddress(ort, "OrtGetApiBase"));

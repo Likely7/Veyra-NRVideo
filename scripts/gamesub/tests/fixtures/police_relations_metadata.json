@@ -1,0 +1,1354 @@
+{
+  "audio_100417000_00b9d653": {
+    "category": "dispatch_central",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "83cb0576"
+      ],
+      "utterance_en": "All units be on the lookout, our suspect is now driving a red classic sports car.",
+      "parameters": [
+        {
+          "slot_name": "suspect is",
+          "value_en": "suspect is",
+          "value_zh": "嫌犯",
+          "value_basis": "verified_original_grammar_expansion"
+        },
+        {
+          "slot_name": "a color",
+          "value_en": "a red",
+          "value_zh": "红色",
+          "value_basis": "verified_original_grammar_expansion"
+        },
+        {
+          "slot_name": "road vehicle class",
+          "value_en": "classic sports car",
+          "value_zh": "经典跑车",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 390,
+          "native_rule_name": "commentary: update - found suspect in a new vehicle"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "commentary: update - found suspect in a new vehicle"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "各单位留意，嫌犯现正驾驶红色经典跑车。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:83cb0576:2"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [],
+      "contextual_effects": [
+        {
+          "target": "mobility",
+          "operation": "replace",
+          "values": {
+            "mode": "vehicle",
+            "colorKey": "red"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        },
+        {
+          "target": "mobility",
+          "operation": "set",
+          "values": {
+            "vehicleClass": "经典跑车",
+            "mode": "car",
+            "vehicleClassKey": "classic sports car"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "dispatcher",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_101f9000_1992a68c": {
+    "category": "dispatch_central",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "07f42b49"
+      ],
+      "utterance_en": "All units, we got a ping on a presumed stolen sports car and are tracking its location. Standby for details.",
+      "parameters": [
+        {
+          "slot_name": "automobile class",
+          "value_en": "sports car",
+          "value_zh": "跑车",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 409,
+          "native_rule_name": "dispatch: ping from super tracker"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "dispatch: ping from super tracker"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "各单位注意，收到一辆疑似被盗跑车的定位信号，正在追踪其位置。请等待详细信息。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:07f42b49:0"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [
+        {
+          "type": "presumed_stolen_vehicle_tracker",
+          "evidence": "literal_template",
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        }
+      ],
+      "contextual_effects": [
+        {
+          "target": "tracker",
+          "operation": "set",
+          "values": {
+            "active": true,
+            "state": "active",
+            "hasNewLocation": false,
+            "label": "收到追踪器通报"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "tracker",
+            "action_phase": "reported"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "dispatcher",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_20a43000_0cf713a3": {
+    "category": "dispatch_central",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "21ff50c9"
+      ],
+      "utterance_en": "They have short brown hair.",
+      "parameters": [
+        {
+          "slot_name": "hair color",
+          "value_en": "brown",
+          "value_zh": "棕色",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 125,
+          "native_rule_name": "dispatch: suspect hair description - short"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "dispatch: suspect hair description - short"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "嫌犯留棕色短发。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:21ff50c9:1"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [],
+      "contextual_effects": [
+        {
+          "target": "appearance",
+          "operation": "set",
+          "values": {
+            "subjectId": "unattributed",
+            "description": "短发",
+            "attribute": "hair"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        },
+        {
+          "target": "appearance",
+          "operation": "set",
+          "values": {
+            "subjectId": "unattributed",
+            "attribute": "hair_color",
+            "description": "棕色"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "dispatcher",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_3c686000_059cc3b7": {
+    "category": "dispatch_central",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "bf1c6c32"
+      ],
+      "utterance_en": "Suspect has been found covered in dye.",
+      "parameters": [],
+      "events": [
+        {
+          "event_id": 437,
+          "native_rule_name": "commentary: update found suspect in a new look dye pack"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "commentary: update found suspect in a new look dye pack"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "发现嫌犯身上沾满染料。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:bf1c6c32:0"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [],
+      "contextual_effects": [
+        {
+          "target": "appearance",
+          "operation": "set",
+          "values": {
+            "subjectId": "unattributed",
+            "marking": "染料包墨迹"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "dispatcher",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_100417000_179a897a": {
+    "category": "dispatch_central",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "9db45c2d"
+      ],
+      "utterance_en": "Update on suspect description, they're now wearing a baseball hat.",
+      "parameters": [
+        {
+          "slot_name": "suspect pronoun is",
+          "value_en": "they're",
+          "value_zh": "他们",
+          "value_basis": "verified_original_grammar_expansion"
+        },
+        {
+          "slot_name": "a headgear",
+          "value_en": "a baseball hat",
+          "value_zh": "一顶棒球帽",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 439,
+          "native_rule_name": "commentary: update found suspect in a new look headgear"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "commentary: update found suspect in a new look headgear"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "嫌犯外观更新，他们现在戴着一顶棒球帽。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:9db45c2d:1"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [],
+      "contextual_effects": [
+        {
+          "target": "clothing",
+          "operation": "set",
+          "values": {
+            "subjectId": "unattributed",
+            "parts": {
+              "headgear": {
+                "type": "棒球帽",
+                "typeKey": "baseball hat",
+                "description": "棒球帽",
+                "replacement": true
+              }
+            }
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "dispatcher",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_102126000_19e6bfcd": {
+    "category": "dispatch_heli",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "88e3ba11"
+      ],
+      "utterance_en": "They're using a grenade launcher, responding units use extreme caution.",
+      "parameters": [
+        {
+          "slot_name": "suspect pronoun is",
+          "value_en": "they're",
+          "value_zh": "他们",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 232,
+          "native_rule_name": "commentary: suspect armed with grenade launcher"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "commentary: suspect armed with grenade launcher"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "他们正在使用榴弹发射器，到场单位务必格外小心。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad85000:88e3ba11:3"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [],
+      "contextual_effects": [
+        {
+          "target": "threat",
+          "operation": "set",
+          "values": {
+            "certainty": "confirmed",
+            "label": "重武装嫌犯"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "observed"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "air_dispatch",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_101f81000_1658ab6d": {
+    "category": "dispatch_heli",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "afd4c30e"
+      ],
+      "utterance_en": "Suspect has an RPG.",
+      "parameters": [
+        {
+          "slot_name": "suspect has",
+          "value_en": "suspect has",
+          "value_zh": "嫌犯",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 231,
+          "native_rule_name": "commentary: suspect armed with rpg"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "commentary: suspect armed with rpg"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "嫌犯持有火箭推进榴弹发射器。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad85000:afd4c30e:0"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [],
+      "contextual_effects": [
+        {
+          "target": "threat",
+          "operation": "set",
+          "values": {
+            "certainty": "confirmed",
+            "label": "重武装嫌犯"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "observed"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "air_dispatch",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_100417000_18d199e8": {
+    "category": "dispatch_central",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "2ae830eb"
+      ],
+      "utterance_en": "Visual lost. Units in Crosstown, be on the lookout for our suspects.",
+      "parameters": [
+        {
+          "slot_name": "in area",
+          "value_en": "in Crosstown",
+          "value_zh": "在穿城区",
+          "value_basis": "verified_original_grammar_expansion"
+        },
+        {
+          "slot_name": "suspect",
+          "value_en": "suspects",
+          "value_zh": "多名嫌犯",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 114,
+          "native_rule_name": "dispatch: transition from wanted to heat 3 stars"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "dispatch: transition from wanted to heat 3 stars"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "失去目视。在穿城区的各单位，注意寻找多名嫌犯。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:2ae830eb:5"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [],
+      "contextual_effects": [
+        {
+          "target": "wantedPhase",
+          "operation": "set",
+          "values": {
+            "state": "heat"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        },
+        {
+          "target": "visual",
+          "operation": "set",
+          "values": {
+            "state": "lost"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "observed"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "dispatcher",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_3116ed000_0bd38fe8": {
+    "category": "police_radio",
+    "metadata_status": "verified_speech_context",
+    "event_system": "SpeechContext",
+    "audio_group": "speech.ped",
+    "confirmed": {
+      "speech_context_hash": "e51f98d4",
+      "speech_context_name": "dispatch_player_fleeing",
+      "utterance_en": "Five, six, nine. Subjects running. I'm on their tail.",
+      "parameters": [],
+      "events": [],
+      "grammar_expansions": []
+    },
+    "semantic_annotation": {
+      "message_intent": "radio_context",
+      "action_phase": "not_independently_classified",
+      "meaning_zh": "玩家逃离相关汇报语境"
+    },
+    "source_interpretation": {},
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_officer_b",
+        "speech_b_native3_independent_20261206"
+      ],
+      "review_refs": [
+        "speech:035162"
+      ],
+      "effects": [
+        {
+          "target": "mobility",
+          "operation": "replace",
+          "values": {
+            "mode": "foot"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "officer",
+            "subject_scope": "unassigned"
+          }
+        },
+        {
+          "target": "wantedPhase",
+          "operation": "set",
+          "values": {
+            "state": "pursuit"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "officer",
+            "subject_scope": "unassigned",
+            "action_phase": "in_progress"
+          }
+        }
+      ],
+      "issues": [],
+      "retained_facts": [],
+      "speaker_role": "officer",
+      "association_basis": "original_native_speech_context",
+      "native_association_verified": true
+    }
+  },
+  "audio_638bcc000_0fdeff06": {
+    "category": "police_radio",
+    "metadata_status": "unlinked_resource_subtitle",
+    "confirmed": {
+      "utterance_en": "Chasing mover. Closing distance.",
+      "parameters": [],
+      "events": [],
+      "grammar_expansions": []
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {},
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "caption_only",
+      "reviewers": [
+        "annotate_officer_a",
+        "speech_a1_independent_20261206_6_1_sol_high"
+      ],
+      "review_refs": [
+        "speech:002158"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [
+        {
+          "kind": "target_pursuit",
+          "description": "正在追赶目标并缩短距离",
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "officer"
+          }
+        }
+      ],
+      "speaker_role": "officer",
+      "association_basis": "resource_subtitle_agent_semantics",
+      "native_association_verified": false
+    }
+  },
+  "audio_6306f0000_02074f84": {
+    "category": "police_radio",
+    "metadata_status": "unlinked_resource_subtitle",
+    "confirmed": {
+      "utterance_en": "Taking fire! Can't see the shooter. Repeat: No eyes on the shooter.",
+      "parameters": [],
+      "events": [],
+      "grammar_expansions": []
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {},
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "Agent:speech_b2_independent_B1",
+        "thread_speech_b1"
+      ],
+      "review_refs": [
+        "speech:021844"
+      ],
+      "effects": [
+        {
+          "target": "visual",
+          "operation": "set",
+          "values": {
+            "state": "lost"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "officer",
+            "subject_scope": "unassigned"
+          }
+        },
+        {
+          "target": "threat",
+          "operation": "set",
+          "values": {
+            "certainty": "confirmed",
+            "label": "武装嫌犯"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "officer",
+            "subject_scope": "unassigned"
+          }
+        }
+      ],
+      "issues": [],
+      "retained_facts": [
+        {
+          "kind": "taking_fire",
+          "subject": "police",
+          "time_scope": "current",
+          "certainty": "asserted",
+          "evidence_source": "officer",
+          "evidence": "Taking fire! Can't see the shooter. Repeat: No eyes on the shooter."
+        },
+        {
+          "kind": "shooter_not_located",
+          "subject": "unassigned",
+          "time_scope": "current",
+          "certainty": "asserted",
+          "evidence_source": "officer",
+          "evidence": "Taking fire! Can't see the shooter. Repeat: No eyes on the shooter."
+        }
+      ],
+      "speaker_role": "officer",
+      "association_basis": "resource_subtitle_agent_semantics",
+      "native_association_verified": false
+    }
+  },
+  "audio_405135000_00f37025": {
+    "category": "police_radio",
+    "metadata_status": "verified_speech_context",
+    "event_system": "SpeechContext",
+    "audio_group": "speech.ped",
+    "confirmed": {
+      "speech_context_hash": "0fd4c574",
+      "speech_context_name": "dispatch_unable_to_pursue_wanted_suspect_high",
+      "utterance_en": "I got a positive ID, but I can't give chase.",
+      "parameters": [],
+      "events": [],
+      "grammar_expansions": []
+    },
+    "semantic_annotation": {
+      "message_intent": "radio_context",
+      "action_phase": "not_independently_classified",
+      "meaning_zh": "汇报无法继续追逐通缉嫌疑人（原始变体：high）"
+    },
+    "source_interpretation": {},
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "Agent:speech_b_native_independent",
+        "annotate_officer_b"
+      ],
+      "review_refs": [
+        "speech:029215"
+      ],
+      "effects": [
+        {
+          "target": "appearance",
+          "operation": "set",
+          "values": {
+            "subjectId": "unassigned",
+            "identityConfirmed": true
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "officer",
+            "subject_scope": "unassigned"
+          }
+        },
+        {
+          "target": "deployment",
+          "operation": "set",
+          "values": {
+            "unit": "警力",
+            "stage": "unavailable"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "officer",
+            "subject_scope": "speaker_unit",
+            "action_phase": "unable_to_pursue"
+          }
+        }
+      ],
+      "issues": [],
+      "retained_facts": [],
+      "speaker_role": "officer",
+      "association_basis": "original_native_speech_context",
+      "native_association_verified": true
+    }
+  },
+  "audio_681a17000_0f2203c3": {
+    "category": "police_radio",
+    "metadata_status": "unlinked_resource_subtitle",
+    "confirmed": {
+      "utterance_en": "Air one has lost visual on suspect.",
+      "parameters": [],
+      "events": [],
+      "grammar_expansions": []
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {},
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_officer_a",
+        "speech_a1_independent_20261206_6_1_sol_high"
+      ],
+      "review_refs": [
+        "speech:000525"
+      ],
+      "effects": [
+        {
+          "target": "visual",
+          "operation": "set",
+          "values": {
+            "state": "lost"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "officer"
+          }
+        }
+      ],
+      "issues": [],
+      "retained_facts": [],
+      "speaker_role": "officer",
+      "association_basis": "resource_subtitle_agent_semantics",
+      "native_association_verified": false
+    }
+  },
+  "audio_3dd50000_1e76bc93": {
+    "category": "dispatch_central",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "f9868186"
+      ],
+      "utterance_en": "10-19, air one.",
+      "parameters": [
+        {
+          "slot_name": "air unit name",
+          "value_en": "air one",
+          "value_zh": "空中一号",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 81,
+          "native_rule_name": "dispatch: air unit return to base"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "dispatch: air unit return to base"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "空中一号，10-19，返回基地。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:f9868186:0"
+      ],
+      "effects": [
+        {
+          "target": "deployment",
+          "operation": "set",
+          "values": {
+            "unit": "空中一号",
+            "stage": "ordered",
+            "label": "空中单位奉命返航",
+            "instanceScope": "named_unit"
+          },
+          "qualifiers": {
+            "time_scope": "future",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "ordered"
+          }
+        }
+      ],
+      "issues": [],
+      "retained_facts": [],
+      "speaker_role": "dispatcher",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_47427000_0e087fa7": {
+    "category": "dispatch_central",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "f9868186"
+      ],
+      "utterance_en": "Stand down air two.",
+      "parameters": [
+        {
+          "slot_name": "air unit name",
+          "value_en": "air two",
+          "value_zh": "空中二号",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 81,
+          "native_rule_name": "dispatch: air unit return to base"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "dispatch: air unit return to base"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "空中二号，撤回。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:f9868186:2"
+      ],
+      "effects": [
+        {
+          "target": "deployment",
+          "operation": "set",
+          "values": {
+            "unit": "空中二号",
+            "stage": "ordered",
+            "label": "空中单位奉命停止行动",
+            "instanceScope": "named_unit"
+          },
+          "qualifiers": {
+            "time_scope": "future",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "ordered"
+          }
+        }
+      ],
+      "issues": [],
+      "retained_facts": [],
+      "speaker_role": "dispatcher",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_101f9000_0efccaf3": {
+    "category": "dispatch_central",
+    "metadata_status": "verified_event",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [
+        "0c365c72"
+      ],
+      "utterance_en": "2-9-1 you are clear to disengage from pursuit.",
+      "parameters": [
+        {
+          "slot_name": "unit name",
+          "value_en": "2-9-1",
+          "value_zh": "2-9-1",
+          "value_basis": "verified_original_grammar_expansion"
+        }
+      ],
+      "events": [
+        {
+          "event_id": 393,
+          "native_rule_name": "dispatch: cop disengage"
+        }
+      ],
+      "grammar_expansions": [
+        {
+          "native_rule_name": "dispatch: cop disengage"
+        }
+      ]
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "2-9-1，可以脱离追捕。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:0c365c72:2"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [
+        {
+          "type": "unit_disengage_authorized",
+          "evidence": "literal_template",
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        }
+      ],
+      "contextual_effects": [
+        {
+          "target": "deployment",
+          "operation": "set",
+          "values": {
+            "unit": "2-9-1",
+            "stage": "authorized",
+            "label": "准许脱离追捕"
+          },
+          "qualifiers": {
+            "time_scope": "future",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "authorized"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "dispatcher",
+      "association_basis": "original_native_audio_association",
+      "native_association_verified": true
+    }
+  },
+  "audio_3733d000_16c95ed9": {
+    "category": "dispatch_central",
+    "metadata_status": "source_candidate",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [],
+      "utterance_en": "DUI suspect spotted at Manifest Reservoir.",
+      "parameters": [],
+      "events": [],
+      "grammar_expansions": []
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "在显化水库发现酒驾嫌犯。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:20aa4f5a:3",
+        "native:data.rpf@1ad43000:531b5dd5:3"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [],
+      "contextual_effects": [
+        {
+          "target": "visual",
+          "operation": "set",
+          "values": {
+            "state": "reported"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        },
+        {
+          "target": "wantedPhase",
+          "operation": "set",
+          "values": {
+            "state": "pursuit"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        },
+        {
+          "target": "location",
+          "operation": "set",
+          "values": {
+            "place": "在显化水库",
+            "role": "reported",
+            "source": "unknown",
+            "placeKey": "manifest reservoir",
+            "placeLabelEn": "Manifest Reservoir"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        },
+        {
+          "target": "visual",
+          "operation": "set",
+          "values": {
+            "state": "reported"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        },
+        {
+          "target": "wantedPhase",
+          "operation": "set",
+          "values": {
+            "state": "pursuit"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        },
+        {
+          "target": "location",
+          "operation": "set",
+          "values": {
+            "place": "在显化水库",
+            "role": "reported",
+            "source": "unknown",
+            "placeKey": "manifest reservoir",
+            "placeLabelEn": "Manifest Reservoir"
+          },
+          "qualifiers": {
+            "time_scope": "current",
+            "certainty": "asserted",
+            "evidence_source": "unknown",
+            "action_phase": "reported"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "dispatcher",
+      "association_basis": "exact_resource_text_native_grammar_match",
+      "native_association_verified": false
+    }
+  },
+  "audio_f2ee000_00f1b870": {
+    "category": "dispatch_central",
+    "metadata_status": "source_candidate",
+    "event_system": "DispatchEvent",
+    "confirmed": {
+      "native_rule_hashes": [],
+      "utterance_en": "suspect spotted on CCTV at the restaurant in Bonanza. Standby for description.",
+      "parameters": [],
+      "events": [],
+      "grammar_expansions": []
+    },
+    "semantic_annotation": {},
+    "source_interpretation": {
+      "meaning_zh": "闭路电视在波南萨的餐厅处发现嫌犯，外观描述稍后通报。"
+    },
+    "ui_annotation": {
+      "schema_version": 1,
+      "review_status": "accepted",
+      "review_policy": "independent",
+      "ui_relevance": "update",
+      "reviewers": [
+        "annotate_native_rules",
+        "independent_native_review_20261206"
+      ],
+      "review_refs": [
+        "native:data.rpf@1ad43000:5e6df800:4"
+      ],
+      "effects": [],
+      "issues": [],
+      "retained_facts": [],
+      "contextual_effects": [
+        {
+          "target": "visual",
+          "operation": "set",
+          "values": {
+            "state": "reported"
+          },
+          "qualifiers": {
+            "time_scope": "event_time",
+            "certainty": "asserted",
+            "evidence_source": "cctv",
+            "action_phase": "reported"
+          }
+        },
+        {
+          "target": "location",
+          "operation": "set",
+          "values": {
+            "place": "at the restaurantin Bonanza",
+            "role": "recorded_sighting",
+            "source": "cctv",
+            "placeKey": "restaurantin bonanza",
+            "placeLabelEn": "restaurantin Bonanza"
+          },
+          "qualifiers": {
+            "time_scope": "event_time",
+            "certainty": "asserted",
+            "evidence_source": "cctv",
+            "action_phase": "reported"
+          }
+        }
+      ],
+      "application_scope": "composed_only",
+      "speaker_role": "dispatcher",
+      "association_basis": "exact_resource_text_native_grammar_match",
+      "native_association_verified": false
+    }
+  }
+}

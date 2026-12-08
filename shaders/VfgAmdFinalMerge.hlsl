@@ -3,6 +3,11 @@
 // (AMD-only 0x1002; never used on NVIDIA).
 // Supports both 8-bit SDR (R8G8B8A8_UNORM) and 10-bit HDR10 (R10G10B10A2_UNORM).
 // On a detected scene cut (cutFlags[parity] != 0) or reset, passes currTex through.
+// Frame edges: the model's own 4-tap softmax is kept as is. Only the warp is held a few pixels
+// inside the source edge (makeWarpUv), so the thin screen-locked dark rim of real frames is never
+// dragged inward. Suppressing off-frame/rim taps (2.2.4), clamping a border band toward the
+// co-located pixels, or dropping only colour-mismatched off-frame taps (kept for the Medium pass)
+// all measured worse here against dropped-frame ground truth (bright bottom/side seam, 2026-12-07).
 
 cbuffer Params : register(b0)
 {
@@ -83,31 +88,23 @@ float samplePlane(ByteAddressBuffer buf, uint tileOffset, uint planeIdx, uint px
 
 #endif
 
+// Real frames often carry a thin dark rim (capture scaler / overscan edge, about 2-3 px) that stays
+// put while the picture moves. A warp never samples closer to the source edge than its own output
+// pixel, nor inside the outer kRimInset px unless that pixel is itself there, so fast motion cannot
+// pull the rim into the picture; rim pixels still sample the rim, where the real frames have it too.
+static const float kRimInset = 3.0f;
+
 float2 makeWarpUv(float ox, float oy, float dx, float dy)
 {
-    float sx = clamp(ox + dx, 0.0f, float(srcW - 1u));
-    float sy = clamp(oy + dy, 0.0f, float(srcH - 1u));
+    float maxX = float(srcW - 1u);
+    float maxY = float(srcH - 1u);
+    float loX = min(ox, kRimInset);
+    float hiX = max(ox, maxX - kRimInset);
+    float loY = min(oy, kRimInset);
+    float hiY = max(oy, maxY - kRimInset);
+    float sx = clamp(ox + dx, loX, hiX);
+    float sy = clamp(oy + dy, loY, hiY);
     return float2((sx + 0.5f) / float(srcW), (sy + 0.5f) / float(srcH));
-}
-
-float oobDist(float sx, float sy)
-{
-    float maxX = float(srcW - 1u);
-    float maxY = float(srcH - 1u);
-    return max(0.0f, -sx) + max(0.0f, sx - maxX)
-         + max(0.0f, -sy) + max(0.0f, sy - maxY);
-}
-
-float rimContam(float sx, float sy, float fOx, float fOy)
-{
-    float d = oobDist(sx, sy);
-    float maxX = float(srcW - 1u);
-    float maxY = float(srcH - 1u);
-    if (fOx >= 3.5f && sx < 3.0f) d += (3.0f - sx);
-    if (fOx <= maxX - 3.5f && sx > maxX - 3.0f) d += (sx - (maxX - 3.0f));
-    if (fOy >= 3.5f && sy < 3.0f) d += (3.0f - sy);
-    if (fOy <= maxY - 3.5f && sy > maxY - 3.0f) d += (sy - (maxY - 3.0f));
-    return d;
 }
 
 [numthreads(16, 16, 1)]
@@ -168,11 +165,6 @@ void main(uint3 dtid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lane 
 
     float fOx = float(ox);
     float fOy = float(oy);
-    float sx0 = fOx + dx0, sy0 = fOy + dy0;
-    float sx1 = fOx + dx1, sy1 = fOy + dy1;
-    float sx2 = fOx + dx2, sy2 = fOy + dy2;
-    float sx3 = fOx + dx3, sy3 = fOy + dy3;
-
     float3 c0 = prevTex.SampleLevel(linearClamp, makeWarpUv(fOx, fOy, dx0, dy0), 0.0f).rgb;
     float3 c1 = currTex.SampleLevel(linearClamp, makeWarpUv(fOx, fOy, dx1, dy1), 0.0f).rgb;
     float3 c2 = prevTex.SampleLevel(linearClamp, makeWarpUv(fOx, fOy, dx2, dy2), 0.0f).rgb;
@@ -183,22 +175,6 @@ void main(uint3 dtid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lane 
     float m2 = samplePlane(maskBuf, 8u, 2u, px0, px1, py0, py1, wx, wy);
     float m3 = samplePlane(maskBuf, 8u, 3u, px0, px1, py0, py1, wx, wy);
 
-    // Out-of-bounds + dark-rim tap logit suppression across the ENTIRE frame:
-    // shift softmax weight away from clamped OOB and dark 2.5px overscan/vignette rim taps
-    // onto clean in-bounds taps so fast panning never drags dark edge shadows inward.
-    float oob0 = oobDist(sx0, sy0);
-    float oob1 = oobDist(sx1, sy1);
-    float oob2 = oobDist(sx2, sy2);
-    float oob3 = oobDist(sx3, sy3);
-    float rim0 = rimContam(sx0, sy0, fOx, fOy);
-    float rim1 = rimContam(sx1, sy1, fOx, fOy);
-    float rim2 = rimContam(sx2, sy2, fOx, fOy);
-    float rim3 = rimContam(sx3, sy3, fOx, fOy);
-    m0 -= min(max(0.0f, oob0 - 0.5f) * 0.75f + max(0.0f, rim0 - oob0) * 3.0f, 16.0f);
-    m1 -= min(max(0.0f, oob1 - 0.5f) * 0.75f + max(0.0f, rim1 - oob1) * 3.0f, 16.0f);
-    m2 -= min(max(0.0f, oob2 - 0.5f) * 0.75f + max(0.0f, rim2 - oob2) * 3.0f, 16.0f);
-    m3 -= min(max(0.0f, oob3 - 0.5f) * 0.75f + max(0.0f, rim3 - oob3) * 3.0f, 16.0f);
-
     float mMax = max(max(m0, m1), max(m2, m3));
     float e0 = exp(m0 - mMax);
     float e1 = exp(m1 - mMax);
@@ -207,84 +183,6 @@ void main(uint3 dtid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lane 
     float invSum = 1.0f / (e0 + e1 + e2 + e3);
 
     float3 rgb = (c0 * e0 + c1 * e1 + c2 * e2 + c3 * e3) * invSum;
-
-    // Outer-border soft envelope guard: covers neural receptive-field shadow bleed (120x108 px at 4K)
-    // while whole-frame rimContam logit suppression above handles deep fast-pan dark-rim seams.
-    // Uses bilateral warped support (both prev & curr agreeing on the same dark/bright side) so
-    // fast-moving towers, poles, and thin wires near the border stay 100% crisp and unclipped.
-    uint distX = min(ox, srcW - 1u - ox);
-    uint distY = min(oy, srcH - 1u - oy);
-    uint marginX = min(max(48u, srcW / 32u), srcW / 6u);
-    uint marginY = min(max(48u, srcH / 20u), srcH / 6u);
-    if (distX < marginX || distY < marginY) {
-        int r = clamp(int(min(srcW, srcH) / 360u), 2, 6);
-        int xL = (ox >= uint(r + 3)) ? (int(ox) - r) : int(ox);
-        int xR = (ox + uint(r + 3) < srcW) ? (int(ox) + r) : int(ox);
-        int yU = (oy >= uint(r + 3)) ? (int(oy) - r) : int(oy);
-        int yD = (oy + uint(r + 3) < srcH) ? (int(oy) + r) : int(oy);
-
-        float3 pC = prevTex.Load(int3(ox, oy, 0)).rgb;
-        float3 qC = currTex.Load(int3(ox, oy, 0)).rgb;
-        float3 pL = prevTex.Load(int3(xL, oy, 0)).rgb;
-        float3 pR = prevTex.Load(int3(xR, oy, 0)).rgb;
-        float3 pU = prevTex.Load(int3(ox, yU, 0)).rgb;
-        float3 pD = prevTex.Load(int3(ox, yD, 0)).rgb;
-        float3 qL = currTex.Load(int3(xL, oy, 0)).rgb;
-        float3 qR = currTex.Load(int3(xR, oy, 0)).rgb;
-        float3 qU = currTex.Load(int3(ox, yU, 0)).rgb;
-        float3 qD = currTex.Load(int3(ox, yD, 0)).rgb;
-
-        float3 envMin = min(min(min(pC, qC), min(pL, pR)), min(min(pU, pD), min(min(qL, qR), min(qU, qD))));
-        float3 envMax = max(max(max(pC, qC), max(pL, pR)), max(max(pU, pD), max(max(qL, qR), max(qU, qD))));
-
-        float rimWeight = (e0 * saturate(rim0 * 0.5f) + e1 * saturate(rim1 * 0.5f)
-                         + e2 * saturate(rim2 * 0.5f) + e3 * saturate(rim3 * 0.5f)) * invSum;
-
-        float wPrev = e0 + e2;
-        float wCurr = e1 + e3;
-        float minSide = min(wPrev, wCurr) * invSum;
-        float2 fPrev = (wPrev > 1e-5f) ? (float2(dx0, dy0) * e0 + float2(dx2, dy2) * e2) / wPrev : float2(0.0f, 0.0f);
-        float2 fCurr = (wCurr > 1e-5f) ? (float2(dx1, dy1) * e1 + float2(dx3, dy3) * e3) / wCurr : float2(0.0f, 0.0f);
-        float3 prevRgb = (wPrev > 1e-5f) ? (c0 * e0 + c2 * e2) / wPrev : pC;
-        float3 currRgb = (wCurr > 1e-5f) ? (c1 * e1 + c3 * e3) / wCurr : qC;
-
-        bool prevOob = (oob0 > 0.5f || oob2 > 0.5f);
-        bool currOob = (oob1 > 0.5f || oob3 > 0.5f);
-        bool legitDisocc = (prevOob != currOob);
-
-        float sameDir = saturate((dot(fPrev, fCurr) - 4.0f) * 0.125f) * saturate(minSide * 6.0f);
-        float3 diffW = abs(prevRgb - currRgb);
-        float warpDisagree = saturate((max(diffW.r, max(diffW.g, diffW.b)) - 0.025f) * 20.0f) * saturate(minSide * 10.0f);
-        float badOneSided = (!legitDisocc) ? saturate((0.15f - minSide) * 10.0f) : 0.0f;
-        float3 diffC = abs(pC - qC);
-        float localStatic = (!legitDisocc || rimWeight > 0.05f)
-            ? (1.0f - smoothstep(0.020f, 0.055f, max(diffC.r, max(diffC.g, diffC.b))))
-            : 0.0f;
-
-        // Bilateral clean motion support: when both prev and curr warp cleanly in-bounds
-        // (opposite flow, zero rim contamination), expand the safe clamp envelope to include
-        // colors jointly supported by BOTH prevRgb and currRgb (preserves moving towers/wires/poles
-        // while still clamping one-sided dark shadow hallucinations back to envMin).
-        float bilateralClean = (1.0f - saturate(rimWeight * 5.0f))
-                             * (1.0f - saturate(sameDir * 2.0f))
-                             * smoothstep(0.08f, 0.20f, minSide);
-        float3 hiPair = max(prevRgb, currRgb);
-        float3 loPair = min(prevRgb, currRgb);
-        float3 bothDarkW = smoothstep(0.012f, 0.040f, envMin - hiPair);
-        float3 bothBrightW = smoothstep(0.012f, 0.040f, loPair - envMax);
-        float3 safeMin = lerp(envMin, min(envMin, lerp(hiPair, loPair, bothDarkW)), bilateralClean);
-        float3 safeMax = lerp(envMax, max(envMax, lerp(loPair, hiPair, bothBrightW)), bilateralClean);
-
-        float artifactRisk = max(max(rimWeight, sameDir), max(max(warpDisagree, badOneSided), localStatic));
-        float edgeProx = max(
-            1.0f - smoothstep(float(marginX) * 0.65f, float(marginX), float(distX)),
-            1.0f - smoothstep(float(marginY) * 0.65f, float(marginY), float(distY)));
-        float borderWeight = edgeProx * artifactRisk;
-
-        float slack = (1.5f / 255.0f) * (1.0f - saturate(rimWeight * 2.0f));
-        float3 clamped = clamp(rgb, safeMin - slack, safeMax + slack);
-        rgb = lerp(rgb, clamped, borderWeight);
-    }
 
     outTex[uint2(ox, oy)] = float4(rgb, 1.0f);
 }

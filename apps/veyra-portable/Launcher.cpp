@@ -1,4 +1,5 @@
 #include "veyra/base/PortableFiles.h"
+#include "veyra/base/PortableCleanup.h"
 #include "veyra/base/LauncherDiagnostics.h"
 #include "veyra/base/InstanceWindow.h"
 
@@ -117,6 +118,29 @@ RunResult run(const fs::path& program, const std::vector<std::wstring>& args, bo
 int showError(const wchar_t* message) {
     MessageBoxW(nullptr, message, L"Veyra", MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
     return 1;
+}
+
+void prepareGameSub(const fs::path& root) {
+    const auto gamesub = root / L"GameSub";
+    const auto request = gamesub / L"prepare-needed.txt";
+    const auto missing = checkPath(request, false);
+    if (missing && missing->kind == FailureKind::Missing) return;
+    const auto token = !missing && plainPath(gamesub, true) ? readSmallFile(request) : std::string{};
+    const auto ready = gamesub / L"prepare-ready.txt";
+    const auto manifest = gamesub / L"resources.json";
+    if (!token.empty() && plainPath(ready, false) && readSmallFile(ready) == token
+        && plainPath(manifest, false)) return;
+    if (!token.empty()) {
+        cleanGameSubPyCaches(gamesub);
+        const auto runtime = gamesub / L"runtime" / L"python.exe";
+        const auto setup = run(runtime, {L"-B", L"-u", L"-m", L"gamesub.prepare_resources", gamesub.native()});
+        if (!setup.failure && setup.exitCode == 0 && plainPath(ready, false)
+            && readSmallFile(ready) == token && plainPath(manifest, false)) return;
+    }
+    // Subtitle data is optional. A damaged download should not block playback.
+    MessageBoxW(nullptr, L"游戏字幕资源还原失败。请检查磁盘空间或重新解压完整的便携包。Veyra 将继续打开。\n"
+                L"GameSub resources could not be prepared. Check free space or extract the complete portable ZIP again. Veyra will continue opening.",
+                L"Veyra", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
 }
 
 constexpr DWORD kInvalidImage = 0xC000007B;
@@ -400,6 +424,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     };
     if (manualRollback && !rollback())
         return showError(L"没有可恢复的版本。\nNo previous version is available.");
+
+    cleanOverwriteResidue(root, activeVersionDirectory(root, state), state);
+    prepareGameSub(root);
 
     auto args = std::move(initialArgs);
     for (;;) {

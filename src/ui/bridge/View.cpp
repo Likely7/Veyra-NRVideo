@@ -316,6 +316,7 @@ int QmlPlayerBridge::compareMode() const { return impl_->compareMode; }
 void QmlPlayerBridge::setCompareMode(int value) {
     if (value < 0 || value > 2 || impl_->compareMode == value) return;
     impl_->compareMode = value;
+    if (value != 0) impl_->lastCompareMode = value;
     if (!impl_->holdKeyDown) impl_->engine.comparison(value, impl_->compareBase, float(impl_->compareSplit));
     veyra::log::info("ui-compare", std::format("mode={} base={} split={:.3f}", value, impl_->compareBase, impl_->compareSplit));
     // Comparison shows real frames only (a generated frame has no original to set beside
@@ -703,6 +704,10 @@ QVariantList QmlPlayerBridge::frameTimes() const {
     QVariantList out;
     for (const double v : impl_->frameTimes) out << v;
     return out;
+}
+
+bool QmlPlayerBridge::hdrOutputActive() const {
+    return impl_->snapshot.running && (impl_->snapshot.hdrOutput || impl_->snapshot.videoHdrActive);
 }
 
 

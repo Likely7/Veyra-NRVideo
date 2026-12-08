@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(gamesub_compat LANGUAGES CXX)
+
+add_library(gamesub_compat SHARED compat.cpp peak_loops.cpp npc_sqlite.cpp)
+target_link_libraries(gamesub_compat PRIVATE ${CMAKE_DL_LIBS})
+target_compile_features(gamesub_compat PRIVATE cxx_std_20)
+set_target_properties(gamesub_compat PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+if(MSVC)
+    target_compile_options(gamesub_compat PRIVATE /O2 /W4 /EHsc)
+else()
+    target_compile_options(gamesub_compat PRIVATE -O3 -Wall -Wextra -Wpedantic)
+endif()
+install(TARGETS gamesub_compat RUNTIME DESTINATION . LIBRARY DESTINATION .)

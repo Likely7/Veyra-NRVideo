@@ -153,7 +153,8 @@ QVariantMap buildScanoutSummary(const QJsonObject& scanout, bool noFrames) {
     if (!supported) {
         verdict = QStringLiteral("unsupported");
     } else if (verdict != QLatin1String("pass") && verdict != QLatin1String("warn") &&
-               verdict != QLatin1String("fail") && verdict != QLatin1String("unsupported")) {
+               verdict != QLatin1String("fail") && verdict != QLatin1String("inconclusive") &&
+               verdict != QLatin1String("unsupported")) {
         verdict = QStringLiteral("pass");
     }
 
@@ -176,8 +177,8 @@ QVariantMap buildScanoutSummary(const QJsonObject& scanout, bool noFrames) {
         metricsText = P::tr("上屏 %1 fps · 1% low %2 · 丢帧 %3 · 重复 %4")
                           .arg(fpsText)
                           .arg(low1Text)
-                          .arg(drops)
-                          .arg(repeats);
+                          .arg(scanout.value(QStringLiteral("dropsSteady")).isNull() ? QStringLiteral("—") : QString::number(drops))
+                          .arg(scanout.value(QStringLiteral("repeatsSteady")).isNull() ? QStringLiteral("—") : QString::number(repeats));
         if (composed && drops > 0) {
             detail = P::tr("检测到系统合成，全屏可避免被顶掉");
         } else if (displayLockActive && refreshHz > 0.0) {

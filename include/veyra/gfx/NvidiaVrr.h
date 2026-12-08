@@ -55,7 +55,8 @@ constexpr bool vrrPresentationAvailable(const VrrState& s){
 // 4 driver reports active.
 constexpr unsigned vrrLevel(const VrrState& s){
     if(!s.known&&!s.capsKnown)return 0;
-    if(s.enabled||s.inVrrMode)return 4;
+    // The monitor can enter its VRR-capable mode before the driver activates VRR.
+    if(s.enabled)return 4;
     if(vrrPresentationAvailable(s))return 3;
     if(s.supportsVrr||s.currentlyCapable)return 2;
     return 1;

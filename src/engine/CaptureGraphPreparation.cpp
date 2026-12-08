@@ -130,6 +130,23 @@ std::unique_ptr<CaptureGraphPreparation::Result> CaptureGraphPreparation::takeRe
     return r;
 }
 
+void CaptureGraphPreparation::retire(gfx::D3D12DeviceContext& ctx,const gfx::CommandSlotRing& render,
+                                     std::unique_ptr<pipeline::EnhanceGraph> graph){
+    // The owner has already drained the producer and presenter. Teardown
+    // needs a private ring while the producer continues submitting raw frames.
+    auto retired=std::make_unique<Result>();
+    const auto hr=ctx.device()->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&retired->fence));
+    if(SUCCEEDED(hr))retired->event=CreateEventW(nullptr,FALSE,FALSE,nullptr);
+    Status status=Status::Ok;
+    if(!retired->event||!retired->ring.initialize(ctx.device(),render.queue(),retired->fence.Get(),retired->event,1,status)){
+        log::warn("capture-startup",std::format("retirement ring failed hr=0x{:X} status={}",unsigned(hr),unsigned(status)));
+        return;
+    }
+    retired->retiringPreview=true;
+    retired->graph=std::move(graph);
+    discard(std::move(retired));
+}
+
 void CaptureGraphPreparation::discard(std::unique_ptr<Result> r){
     // Release feature handles and provisional textures off the render thread.
     try{

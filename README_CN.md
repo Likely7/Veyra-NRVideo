@@ -92,6 +92,7 @@ Windows 视频、图片、采集卡与串流增强工具。在同一处理链组
 - **极简**以画面为主，悬浮条控制片源、进度、音量和全屏，可在设置中隐藏。
 - **专业列表**右侧为画质、补帧、色彩、声音、显示；顶部处理顺序可定位设置，底部显示输入/输出、GPU 耗时和负载。
 - 文件画面点击暂停/继续，左右键跳转 5 秒；双击或点按钮切全屏。全屏移到顶沿可切换极简/专业，列表全屏按 **Home** 打开快速调节，**Ctrl+L** 锁定控制条。快捷键可在设置修改。
+- 增强快捷键：**Ctrl+Alt+PgDown / PgUp** 下一个 / 上一个预设，**Ctrl+Alt+G** 切换补帧倍率（只在当前后端支持的倍率间切换），**Ctrl+Alt+F** 补帧开关，**Ctrl+Alt+S** 超分开关，**Ctrl+Alt+N** 全部 NR 层开关，**Ctrl+Alt+C** 画面对比开关。每次切换都有画面提示（不进入录制、即时回放和虚拟摄像机）。可在「设置 → 快捷键」重新绑定，但不能清空；如果旧的自定义绑定已占用其中某个按键，原操作保留该键，新操作暂不绑定，需在设置中指定。文本框输入时不生效。键鼠交给 PS5 / Xbox 串流时只有绑定到 F7–F10 的才生效，交给 PC 串流时不生效（请先释放键鼠）；使用 AltGr 输入字母的键盘布局或其他占用 Ctrl+Alt 热键的软件时，请改绑。
 - 顶部 **截图** 保存处理画面；预设菜单保存、管理、导入自己的配置，不强加内置画质预设。
 
 ### 列表模式
@@ -182,7 +183,7 @@ ANR 自写适配源码可追溯，公开包继续遵守上游 Beta 运行组件�
 
 [RX 7000 实验 NR 接入](docs/AMD_RDNA3_NR_PLAN_2026-10-29.md)支持 Small / Original 与内部百分比，保留 RX 9000 和 NVIDIA 路径。本地协议和界面回归已完成，RX 7000 实卡推理尚待验收。
 
-Veyra 原有代码 GPL-3.0；含 Chiaki 串流的组合程序同时适用 AGPL-3.0 与上游 OpenSSL 例外（见 licenses/remoteplay）。[第三方来源与许可](THIRD_PARTY_NOTICES.md)、[2.2.4 对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources)。源码与运行库/模型分离；Release manifest 用于发行审计，不用哈希锁阻止用户替换 DLL。
+Veyra 原有代码采用 [GPL-3.0](LICENSE) 并附 GPL-3.0 第 7 条 SDK 链接附加许可（见 [NOTICE.md](NOTICE.md)）；含 Chiaki 串流的组合程序同时适用 AGPL-3.0 与上游 OpenSSL 例外（见 licenses/remoteplay）。[第三方来源与许可](THIRD_PARTY_NOTICES.md)、[2.2.4 对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources)。源码与运行库/模型分离；Release manifest 用于发行审计，不用哈希锁阻止用户替换 DLL。
 
 ## 支持与反馈
 

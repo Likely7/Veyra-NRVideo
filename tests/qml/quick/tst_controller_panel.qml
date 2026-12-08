@@ -158,6 +158,47 @@ Item {
                     next[key] = value
                     ps5 = next
                 }
+                readonly property var defaultGamepadButtonMap: [
+                    1, 2, 4, 8,
+                    8192, 32768, 4096,
+                    1024, 2048, 256, 512,
+                    64, 128, 16, 32,
+                    0, 0, 0, 0, 0,
+                    16384,
+                    0, 0, 0, 0, 0
+                ]
+                property var gamepadButtonMap: defaultGamepadButtonMap.slice()
+                function setGamepadButton(source, target) {
+                    const next = gamepadButtonMap.slice()
+                    if (source < 0 || source >= next.length) return false
+                    next[source] = target
+                    gamepadButtonMap = next
+                    return true
+                }
+                function resetGamepadButtonMap() {
+                    gamepadButtonMap = defaultGamepadButtonMap.slice()
+                    return true
+                }
+                property var ps5GyroAim: ({
+                    mode: 0, sensX: 1.5, sensY: 1.8, deadzone: 0.12,
+                    curve: 1.0, tightening: 0.0, invertY: false, playerSpace: true, calStatus: ""
+                })
+                property int ps5CalibrateCalls: 0
+                property int ps5L2AutoCalCalls: 0
+                function ps5GyroAimSet(key, value) {
+                    const next = Object.assign({}, ps5GyroAim)
+                    next[key] = value
+                    ps5GyroAim = next
+                }
+                function ps5Calibrate() {
+                    ps5CalibrateCalls++
+                }
+                function ps5L2AutoCalibrate() {
+                    ps5L2AutoCalCalls++
+                    ps5GyroAim = Object.assign({}, ps5GyroAim, {
+                        calStatus: "请按住 L2 举枪并稳住手柄 1.5 秒（松开 L2 可随时取消）…"
+                    })
+                }
                 function ps5Pair(code) {
                     pairedCode = code
                     ps5 = Object.assign({}, ps5, {busy: true})
@@ -371,6 +412,65 @@ Item {
             click(panel, "controller-panel-method-physical")
             compare(input.ps5KeyboardEnabled, false)
             verify(!find(panel, "controller-panel-step-feel").enabled)
+        }
+
+        function test_physicalTouchpadMapping() {
+            const owner = createPlayer()
+            const panel = open(owner, {page: "method"})
+            const bridge = owner.mockBridge
+            verify(find(panel, "controller-panel-pad-map").visible)
+            compare(bridge.gamepadButtonMap[15], 0)
+            compare(bridge.gamepadButtonMap[20], 16384)
+            verify(find(panel, "controller-panel-touchpad-sources").text.indexOf("触摸板") >= 0)
+            click(panel, "controller-panel-touchpad-from-extra")
+            compare(bridge.gamepadButtonMap[15], 16384)
+            tryCompare(find(panel, "controller-panel-touchpad-from-extra"), "text", "取消额外键的触摸板映射")
+            click(panel, "controller-panel-touchpad-from-extra")
+            compare(bridge.gamepadButtonMap[15], 0)
+            verify(bridge.setGamepadButton(16, 16384))
+            compare(bridge.gamepadButtonMap[16], 16384)
+            click(panel, "controller-panel-pad-map-reset")
+            compare(bridge.gamepadButtonMap[15], 0)
+            compare(bridge.gamepadButtonMap[16], 0)
+            compare(bridge.gamepadButtonMap[20], 16384)
+            click(panel, "controller-panel-method-keyboard")
+            verify(!find(panel, "controller-panel-pad-map").visible)
+        }
+
+        function test_ps5GyroAimControls() {
+            const owner = createPlayer()
+            const panel = open(owner, {platform: "ps5", page: "method"})
+            const bridge = owner.mockBridge
+            const gyroCard = find(panel, "controller-panel-gyro-aim")
+            verify(gyroCard.visible)
+            verify(find(panel, "controller-panel-pad-map").visible)
+            compare(find(panel, "controller-panel-gyro-cal").enabled, false)
+            compare(find(panel, "controller-panel-gyro-l2-cal").enabled, false)
+            compare(find(panel, "controller-panel-gyro-sens-x").visible, false)
+
+            bridge.ps5Control = {available: true, enabled: true, state: "connected", pad: "DualSense", gyro: true}
+            tryCompare(find(panel, "controller-panel-gyro-cal"), "enabled", true)
+            click(panel, "controller-panel-gyro-cal")
+            compare(bridge.ps5CalibrateCalls, 1)
+            click(panel, "controller-panel-gyro-l2-cal")
+            compare(bridge.ps5L2AutoCalCalls, 1)
+            verify(find(panel, "controller-panel-gyro-cal-status").visible)
+
+            bridge.ps5GyroAimSet("mode", 1)
+            tryCompare(find(panel, "controller-panel-gyro-sens-x"), "visible", true)
+            find(panel, "controller-panel-gyro-sens-x").commitValue(2.5)
+            fuzzyCompare(bridge.ps5GyroAim.sensX, 2.5, 0.001)
+
+            panel.open({platform: "xbox", page: "method"})
+            tryCompare(panel, "xbox", true)
+            verify(!find(panel, "controller-panel-gyro-aim").visible)
+            verify(find(panel, "controller-panel-pad-map").visible)
+
+            panel.open({platform: "ps5", page: "method"})
+            tryCompare(panel, "xbox", false)
+            click(panel, "controller-panel-method-keyboard")
+            verify(!find(panel, "controller-panel-gyro-aim").visible)
+            verify(!find(panel, "controller-panel-pad-map").visible)
         }
 
         function test_diagramTargets_data() {

@@ -8,7 +8,7 @@ Texture2D<float4> enhancedTex : register(t0);
 Texture2D<float4> originalTex : register(t1);
 Texture2D<float4> heldTex : register(t2);
 Texture2D<float4> hudMask : register(t3);
-Texture2D<float2> stillState : register(t4);
+Texture2D<float4> stillState : register(t4);
 Texture2D<float> dynamicMask : register(t5);
 Texture2D<float4> newerOriginal : register(t6);
 Texture2D<float4> newerMask : register(t7);

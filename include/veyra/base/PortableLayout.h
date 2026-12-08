@@ -110,14 +110,20 @@ inline std::filesystem::path rootFromVersionDirectory(const std::filesystem::pat
 inline std::filesystem::path activeVersionDirectory(const std::filesystem::path& root,
                                                     const InstalledVersions& state) {
     std::error_code ec;
+    const auto stable = root / activeFolder;
+    const bool stableReady = std::filesystem::is_directory(stable, ec) && !ec
+        && std::filesystem::is_regular_file(stable / playerName, ec) && !ec;
+    // A plain X.Y.Z current-version with app\package-manifest.json is a Layout v2
+    // installation (or overwrite extract) and must not be shadowed by an old versions\X.Y.Z.
+    if (stableReady && !state.current.empty() && state.current.find('-') == std::string::npos
+        && std::filesystem::is_regular_file(stable / L"package-manifest.json", ec) && !ec) {
+        return stable;
+    }
     if (!state.current.empty()) {
         const auto versioned = root / versionsFolder / state.current;
         if (std::filesystem::is_regular_file(versioned / playerName, ec) && !ec) return versioned;
     }
-    const auto stable = root / activeFolder;
-    if (std::filesystem::is_directory(stable, ec) && !ec
-        && std::filesystem::is_regular_file(stable / playerName, ec) && !ec)
-        return stable;
+    if (stableReady) return stable;
     if (state.current.empty()) return {};
     return root / versionsFolder / state.current;
 }

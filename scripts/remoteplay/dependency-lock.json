@@ -53,5 +53,7 @@
   "psn_websocket_deadline_patch": "patches/0011-chiaki-psn-websocket-deadline.patch",
   "psn_websocket_deadline_origin": "Veyra correction: clear the handshake-only total timeout after WebSocket upgrade, matching upstream long-lived channel behavior; bounded numeric operation/CURL diagnostics",
   "standby_send_result_patch": "patches/0012-chiaki-standby-send-result.patch",
-  "standby_send_result_origin": "Veyra adds fixed sent/failed markers after the control transport send for explicitly requested standby; queue insertion is not treated as send completion"
+  "standby_send_result_origin": "Veyra adds fixed sent/failed markers after the control transport send for explicitly requested standby; queue insertion is not treated as send completion",
+  "display_sink_null_guard_patch": "patches/0013-chiaki-display-sink-null-guard.patch",
+  "display_sink_null_guard_origin": "Veyra guards ctrl->session->display_sink.cantdisplay_cb against null invocation and validates display message payload lengths in ctrl_message_received_displaya, ctrl_message_received_displayb, and ctrl_connect RP-Prohibit handling"
 }

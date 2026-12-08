@@ -30,6 +30,21 @@ struct AimCurve {
         return std::lerp(deadzone, 1., std::lerp(lowPoint, points[i], std::clamp(position, 0., 1.)));
     }
 
+    double rate(double deflection) const {
+        if (deflection <= deadzone) return 0.;
+        if (deflection >= 1.) return 1.;
+        const double p = std::clamp((deflection - deadzone) / std::max(1e-9, 1. - deadzone), 0., 1.);
+        const auto next = std::lower_bound(points.begin(), points.end(), p);
+        if (next == points.end()) return 1.;
+        const size_t i = size_t(next - points.begin());
+        const double lowPoint = i ? points[i - 1] : 0.;
+        const double t = std::clamp((p - lowPoint) / std::max(1e-9, *next - lowPoint), 0., 1.);
+        const double inverse = 1. / exponent;
+        const double lowU = i ? std::pow(rates[i - 1], inverse) : 0.;
+        const double highU = std::pow(rates[i], inverse);
+        return std::clamp(std::pow(std::lerp(lowU, highU, t), exponent), 0., 1.);
+    }
+
     // Fit only the deadzone and exponent. The inverse mapping uses the measured
     // velocities so games can have curves other than a single power law.
     struct Fit { double deadzone = 0., exponent = 2., error = 1.; };

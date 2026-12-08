@@ -113,13 +113,13 @@ int wmain(int argc,wchar_t** argv){
   plain.colorSource=ColorSource::Fallback;
 
   auto detected=plain;
-  const bool inferred=source::applyIptvHlgInference(detected,true);
+  const bool inferred=source::applyIptvHlgInference(detected,source::IptvHlgMode::On);
   const bool inferOk=inferred&&detected.transfer==TransferFunction::HLG
       &&detected.colorSource==ColorSource::IptvHlg&&detected.transferAssumed;
   std::cout<<(inferOk?"PASS":"FAIL")<<" switch on infers HLG for an undeclared BT2020 10-bit stream\n";failures+=!inferOk;
 
   auto off=plain;
-  const bool offApplied=source::applyIptvHlgInference(off,false);
+  const bool offApplied=source::applyIptvHlgInference(off,source::IptvHlgMode::Off);
   const bool offOk=!offApplied&&off.transfer==TransferFunction::BT709&&off.colorSource==ColorSource::Fallback;
   std::cout<<(offOk?"PASS":"FAIL")<<" switch off leaves the SDR reading untouched\n";failures+=!offOk;
 
@@ -127,18 +127,57 @@ int wmain(int argc,wchar_t** argv){
   declared.transfer=TransferFunction::BT2020_10;
   declared.transferAssumed=false;
   declared.colorSource=ColorSource::Vui;
-  const bool declaredOk=!source::applyIptvHlgInference(declared,true)&&declared.transfer==TransferFunction::BT2020_10;
+  const bool declaredOk=!source::applyIptvHlgInference(declared,source::IptvHlgMode::On)
+      &&!source::applyIptvHlgInference(declared,source::IptvHlgMode::OnWith8Bit)
+      &&declared.transfer==TransferFunction::BT2020_10;
   std::cout<<(declaredOk?"PASS":"FAIL")<<" a declared transfer is never overridden by the inference\n";failures+=!declaredOk;
 
-  auto eightBit=plain;
-  eightBit.pixelFormat=pipeline::SourcePixelFormat::NV12;
-  const bool eightOk=!source::applyIptvHlgInference(eightBit,true)&&!source::looksLikeUndeclaredIptvHlg(eightBit);
-  std::cout<<(eightOk?"PASS":"FAIL")<<" 8-bit broad-gamut is not treated as HLG\n";failures+=!eightOk;
+  auto declaredEight=declared;
+  declaredEight.pixelFormat=pipeline::SourcePixelFormat::NV12;
+  declaredEight.transfer=TransferFunction::BT709;
+  const bool declaredEightOk=!source::applyIptvHlgInference(declaredEight,source::IptvHlgMode::OnWith8Bit)
+      &&!source::looksLikeUndeclaredIptvHlg(declaredEight,true)
+      &&declaredEight.transfer==TransferFunction::BT709;
+  std::cout<<(declaredEightOk?"PASS":"FAIL")<<" a declared 8-bit transfer is never overridden by the 8-bit level\n";failures+=!declaredEightOk;
+
+  // The 8-bit level is the whole point of the third setting: it must accept 8-bit
+  // broad-gamut streams, while the plain "on" level must keep refusing them.
+  for(const auto fmt:{pipeline::SourcePixelFormat::NV12,pipeline::SourcePixelFormat::Yuv420P}){
+   const char* name=fmt==pipeline::SourcePixelFormat::NV12?"NV12":"yuv420p";
+   auto eightBit=plain;
+   eightBit.pixelFormat=fmt;
+   const bool plainRefuses=!source::applyIptvHlgInference(eightBit,source::IptvHlgMode::On)
+       &&!source::looksLikeUndeclaredIptvHlg(eightBit);
+   std::cout<<(plainRefuses?"PASS":"FAIL")<<" 8-bit "<<name<<" broad-gamut is not treated as HLG at the plain \"on\" level\n";failures+=!plainRefuses;
+
+   auto eightCompat=plain;
+   eightCompat.pixelFormat=fmt;
+   const bool compatAccepts=source::applyIptvHlgInference(eightCompat,source::IptvHlgMode::OnWith8Bit)
+       &&eightCompat.transfer==TransferFunction::HLG
+       &&eightCompat.colorSource==ColorSource::IptvHlg&&eightCompat.transferAssumed;
+   std::cout<<(compatAccepts?"PASS":"FAIL")<<" 8-bit "<<name<<" broad-gamut is inferred as HLG at the 8-bit level\n";failures+=!compatAccepts;
+
+   const bool hintAgrees=!source::looksLikeUndeclaredIptvHlg(eightBit)
+       &&source::looksLikeUndeclaredIptvHlg(eightBit,true);
+   std::cout<<(hintAgrees?"PASS":"FAIL")<<" the hint predicate honours the 8-bit level for "<<name<<"\n";failures+=!hintAgrees;
+  }
 
   auto b709=plain;
   b709.primaries=pipeline::ColorPrimaries::BT709;
   const bool b709Ok=!source::looksLikeUndeclaredIptvHlg(b709);
   std::cout<<(b709Ok?"PASS":"FAIL")<<" BT.709 primaries are not treated as HLG\n";failures+=!b709Ok;
+
+  // The 8-bit level relaxes bit depth only: primaries and matrix still gate it.
+  auto b709Eight=b709;
+  b709Eight.pixelFormat=pipeline::SourcePixelFormat::NV12;
+  const bool b709EightOk=!source::applyIptvHlgInference(b709Eight,source::IptvHlgMode::OnWith8Bit);
+  std::cout<<(b709EightOk?"PASS":"FAIL")<<" the 8-bit level still refuses BT.709 primaries\n";failures+=!b709EightOk;
+
+  auto b709Matrix=plain;
+  b709Matrix.pixelFormat=pipeline::SourcePixelFormat::NV12;
+  b709Matrix.matrix=pipeline::YuvMatrix::BT709;
+  const bool b709MatrixOk=!source::applyIptvHlgInference(b709Matrix,source::IptvHlgMode::OnWith8Bit);
+  std::cout<<(b709MatrixOk?"PASS":"FAIL")<<" the 8-bit level still refuses a BT.709 matrix\n";failures+=!b709MatrixOk;
 
   const bool hintOk=source::looksLikeUndeclaredIptvHlg(plain)&&!source::looksLikeUndeclaredIptvHlg(declared);
   std::cout<<(hintOk?"PASS":"FAIL")<<" the hint predicate matches the inference conditions\n";failures+=!hintOk;

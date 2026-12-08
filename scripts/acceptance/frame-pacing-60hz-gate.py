@@ -45,6 +45,8 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import Any
 
+from frame_pacing_percentiles import percentile_p99, sliding_10s_low1_fps
+
 
 # ---------------------------------------------------------------------------
 # Hard gate thresholds (mirrored in AGENTS.md permanent rule)
@@ -56,8 +58,6 @@ MIN_SCANOUT_LOW1_FPS = 55.0
 REAL_60HZ_MIN = 58.0
 REAL_60HZ_MAX = 62.0
 TAIL_TRIM_SECONDS = 0.5
-SLIDING_WINDOW_SECONDS = 10.0
-MIN_SLIDING_INTERVALS = 60
 
 KV_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=([^\s()]+)")
 VIRTUAL_GRID_RE = re.compile(
@@ -190,16 +190,6 @@ def generate_4k30_clip(out_dir: Path, seconds: int, exe_path: Path | None) -> Pa
 # ---------------------------------------------------------------------------
 # Statistical helpers (matching Veyra FramePaceWindow semantics)
 # ---------------------------------------------------------------------------
-def percentile_p99(values: list[float]) -> float | None:
-    """99th percentile matching FramePaceWindow: ceil(0.99 * N) - 1."""
-    n = len(values)
-    if n == 0:
-        return None
-    s = sorted(values)
-    idx = max(0, min(n - 1, math.ceil(0.99 * n) - 1))
-    return s[idx]
-
-
 def percentile_q(values: list[float], q: float) -> float | None:
     n = len(values)
     if n == 0:
@@ -207,53 +197,6 @@ def percentile_q(values: list[float], q: float) -> float | None:
     s = sorted(values)
     idx = max(0, min(n - 1, int(q * (n - 1) + 0.5)))
     return s[idx]
-
-
-def sliding_10s_low1_fps(
-    timed_intervals: list[tuple[float, float]],
-    window_sec: float = SLIDING_WINDOW_SECONDS,
-) -> tuple[float | None, float | None]:
-    """Compute (min_10s_window_low1_fps, full_window_low1_fps).
-
-    `timed_intervals` is a list of `(timestamp_sec, interval_ms)`.
-    If total span >= window_sec, slides a 10 s window in 0.5 s steps and takes
-    the worst (lowest) 1% low FPS so transient mid-run stutter cannot hide in
-    a longer run average.
-    """
-    if not timed_intervals:
-        return None, None
-    all_ms = [dt for _, dt in timed_intervals if dt > 0.0]
-    p99_all = percentile_p99(all_ms)
-    full_low1 = (1000.0 / p99_all) if (p99_all and p99_all > 0.0) else None
-
-    t_start = timed_intervals[0][0]
-    t_end = timed_intervals[-1][0]
-    if t_end - t_start < window_sec:
-        return full_low1, full_low1
-
-    worst_low1: float | None = None
-    t_cursor = t_start + window_sec
-    lo = 0
-    hi = 0
-    n = len(timed_intervals)
-    while t_cursor <= t_end + 1e-6:
-        win_start = t_cursor - window_sec
-        while hi < n and timed_intervals[hi][0] <= t_cursor:
-            hi += 1
-        while lo < hi and timed_intervals[lo][0] < win_start:
-            lo += 1
-        if hi - lo >= MIN_SLIDING_INTERVALS:
-            chunk = [timed_intervals[k][1] for k in range(lo, hi) if timed_intervals[k][1] > 0.0]
-            p99 = percentile_p99(chunk)
-            if p99 and p99 > 0.0:
-                fps = 1000.0 / p99
-                if worst_low1 is None or fps < worst_low1:
-                    worst_low1 = fps
-        t_cursor += 0.5
-
-    if worst_low1 is None:
-        worst_low1 = full_low1
-    return worst_low1, full_low1
 
 
 # ---------------------------------------------------------------------------
@@ -793,6 +736,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         description="Veyra 60 Hz fixed-refresh frame pacing & true scanout acceptance gate."
     )
     p.add_argument("--exe", type=Path, help="Path to veyra_presentation_pacing_tests.exe")
+    p.add_argument("--native-vfg", action="store_true", help="Use the native CUDA VFG backend for the replay")
     p.add_argument(
         "--clip",
         type=Path,
@@ -903,9 +847,14 @@ def main(argv: list[str] | None = None) -> int:
             VEYRA_TEST_PACING_CONTENT=args.content,
             VEYRA_TEST_SCANOUT_LOG=str(scanout_csv),
         )
+        if args.native_vfg:
+            env["VEYRA_TEST_PACING_VFG_PERF_OPT"] = "0"
         if args.mode == "virtual-60hz":
             env["VEYRA_TEST_VIRTUAL_REFRESH_HZ"] = "60"
             env["VEYRA_TEST_VIRTUAL_REFRESH_PHASE_MS"] = f"{args.virtual_phase_ms:.3f}"
+            # Keep the synthetic fixed-refresh panel independent of the host's
+            # driver-enabled G-SYNC mode.
+            env["VEYRA_TEST_VRR_LEVEL"] = "1"
 
         # Args: media, evidence_dir, mode(-1=off), display(2=Automatic), multiplier(2), seconds, scenario
         cmd = [

@@ -292,7 +292,7 @@ SharedDmlRuntime acquireSharedRuntime() {
         return rt;
     }
 
-    constexpr DWORD kFlags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
+    constexpr DWORD kFlags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32;
     HMODULE hDml = LoadLibraryExW(dmlPath.c_str(), nullptr, kFlags);
     HMODULE hOrt = hDml ? LoadLibraryExW(ortPath.c_str(), nullptr, kFlags) : nullptr;
     if (!hDml || !hOrt) {

@@ -35,6 +35,17 @@ VPage {
     }
     property real panX: 220
     property real panY: 0
+    // Saved so a trackpad or keyboard without a middle button keeps the alternative.
+    readonly property bool handMode: veyra.preferences.nodeHandPan === true
+    readonly property bool textEntryFocused: {
+        let item = Window.activeFocusItem
+        while (item) {
+            if (item instanceof TextInput || item instanceof TextEdit) return true
+            item = item.parent
+        }
+        return false
+    }
+    function panBy(dx, dy) { panX += dx; panY += dy }
     property real zoom: 1.0
     property int selectedNode: -1
     property int selectedId: -1
@@ -146,6 +157,11 @@ VPage {
         enabled: root.visible && (root.marked.length > 0 || root.selectedId > 1)
         onActivated: root.deleteSelected()
     }
+    // Plain arrows seek and change volume. Alt+arrows pan this canvas instead.
+    Shortcut { sequence: "Alt+Left"; enabled: root.visible && !root.textEntryFocused; onActivated: root.panBy(-72, 0) }
+    Shortcut { sequence: "Alt+Right"; enabled: root.visible && !root.textEntryFocused; onActivated: root.panBy(72, 0) }
+    Shortcut { sequence: "Alt+Up"; enabled: root.visible && !root.textEntryFocused; onActivated: root.panBy(0, -72) }
+    Shortcut { sequence: "Alt+Down"; enabled: root.visible && !root.textEntryFocused; onActivated: root.panBy(0, 72) }
     // One local Escape action: the old overlapping wire/selection shortcuts
     // became ambiguous. In fullscreen the shell arbitrates visible operations.
     Shortcut {
@@ -691,7 +707,7 @@ VPage {
                 anchors.topMargin: 10
                 z: 4
                 text: root.wireFrom >= 0 ? qsTr("请选择输入端口完成连接 · Esc 取消") :
-                      (veyra.chainValid ? qsTr("右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键平移 · 滚轮缩放") : veyra.chainError)
+                      (veyra.chainValid ? qsTr("右键空白添加 · 拖到连线上插入 · 拖远（上下超过一截）或按住 Alt 松手即断开 · 端口拖拽/点击连线 · 中键或 Ctrl+左键平移 · 无中键可开平移后左键拖动，或按 Alt 加方向键 · 滚轮缩放") : veyra.chainError)
                 color: Theme.t3
                 font.family: Theme.fontUi
                 font.pixelSize: 11
@@ -972,12 +988,29 @@ VPage {
                 }
             }
 
-            // Middle-button drag pans (user decision 2026-09-28): the left button
-            // only selects. The wheel zooms (clamped so a layout cannot vanish).
+            // Middle-button drag pans (user decision 2026-09-28): a plain left drag
+            // selects, while Ctrl+left drag or handMode left drag pans for trackpads.
+            // The wheel zooms (clamped so a layout cannot vanish).
             DragHandler {
                 objectName: "node-canvas-pan"
                 target: null
                 acceptedButtons: Qt.MiddleButton
+                property real originX: 0
+                property real originY: 0
+                onActiveChanged: if (active) { originX = root.panX; originY = root.panY }
+                onActiveTranslationChanged: {
+                    root.panX = originX + activeTranslation.x
+                    root.panY = originY + activeTranslation.y
+                }
+            }
+            // Issue #505: a trackpad with no middle button pans with the left button
+            // after 平移 is turned on. Cards and ports keep their own drag handlers.
+            DragHandler {
+                objectName: "node-canvas-hand-pan"
+                target: null
+                acceptedButtons: Qt.LeftButton
+                enabled: root.handMode
+                grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
                 property real originX: 0
                 property real originY: 0
                 onActiveChanged: if (active) { originX = root.panX; originY = root.panY }
@@ -1012,25 +1045,33 @@ VPage {
             }
 
             // Rubber band: a left drag that starts on empty canvas marks every
-            // card it touches; Delete then removes them.
+            // card it touches; Delete then removes them. With Ctrl held at the start
+            // the same drag pans instead, so no middle button is needed.
             DragHandler {
                 id: marquee
                 objectName: "node-canvas-marquee"
                 target: null
                 acceptedButtons: Qt.LeftButton
+                enabled: !root.handMode
                 // Never take a drag from a card, a port or a fixed box: those
                 // handlers sit deeper and must win; the band only gets drags
                 // nobody else wants (it was stealing the input box's drag).
                 grabPermissions: PointerHandler.CanTakeOverFromItems | PointerHandler.ApprovesTakeOverByAnything
                 property bool live: false
+                property bool panning: false
+                property point panOrigin: Qt.point(0, 0)
                 property point from: Qt.point(0, 0)
                 property point to: Qt.point(0, 0)
                 onActiveChanged: {
                     if (active) {
-                        live = root.wireFrom < 0 && !root.hitWorld(centroid.pressPosition)
+                        const empty = !root.hitWorld(centroid.pressPosition)
+                        panning = empty && (centroid.modifiers & Qt.ControlModifier) !== 0
+                        panOrigin = Qt.point(root.panX, root.panY)
+                        live = !panning && empty && root.wireFrom < 0
                         from = centroid.pressPosition; to = from
                         return
                     }
+                    panning = false
                     if (!live) return
                     live = false
                     const a = world.mapFromItem(canvasCard, Math.min(from.x, to.x), Math.min(from.y, to.y))
@@ -1046,6 +1087,11 @@ VPage {
                     veyra.logUi("ui-node", "marquee marked=" + picked.length)
                 }
                 onCentroidChanged: if (active && live) to = centroid.position
+                onActiveTranslationChanged: {
+                    if (!active || !panning) return
+                    root.panX = panOrigin.x + activeTranslation.x
+                    root.panY = panOrigin.y + activeTranslation.y
+                }
             }
             Rectangle {
                 objectName: "node-canvas-band"
@@ -1123,6 +1169,14 @@ VPage {
                     anchors.centerIn: parent
                     spacing: 2
                     VButton { objectName: "node-fit"; icon: true; ghost: true; iconName: "fit"; onClicked: root.fitView() }
+                    VButton {
+                        objectName: "node-hand-pan"
+                        ghost: !root.handMode
+                        primary: root.handMode
+                        text: qsTr("平移")
+                        tip: qsTr("没有中键时打开。左键拖动空白处平移，Ctrl+左键拖动或 Alt 加方向键也可以。")
+                        onClicked: veyra.setPreference("nodeHandPan", !root.handMode)
+                    }
                     VButton { objectName: "node-auto"; icon: true; ghost: true; iconName: "magnet"; onClicked: root.autoArrange() }
                     Rectangle { implicitWidth: 1; implicitHeight: 16; color: Theme.stroke2 }
                     VButton {
@@ -1985,6 +2039,17 @@ VPage {
                             return hit ? hit.label : options[0].label
                         }
                         onPicked: id => veyra.vfgHighFlowResolution = Number(id)
+                    }
+                }
+                VRow {
+                    objectName: "node-fg-smooth"
+                    visible: veyra.fgBackendName === "vfg"
+                    label: qsTr("补帧丝滑")
+                    hint: qsTr("默认关闭。与「60→30（智能兼容）」去重绑定，开启后自动切换；仅采集卡 2X 补帧生效：游戏自身掉帧导致帧对拉长时临时补 3X 让画面均匀，代价是约增加 16.7 ms 延迟，拉长帧对会多生成一帧。")
+                    VSwitch {
+                        objectName: "node-fg-smooth-switch"
+                        checked: veyra.fgSmooth === true
+                        onToggled: v => { veyra.fgSmooth = v }
                     }
                 }
                 VRow {

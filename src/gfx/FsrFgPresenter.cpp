@@ -296,6 +296,7 @@ bool FsrFgPresenter::initializeIndependent(ID3D12Device* device, uint32_t width,
     if (result != FFX_API_RETURN_OK || actual.versionId != selected ||
         p.providerVersion.find(family) == std::string::npos) {
         log::error("fsr-fg", std::format("actual provider rejected query={} requested=0x{:X} actual=0x{:X} name={}", returnName(result), selected, actual.versionId, p.providerVersion));
+        if (p.fgContext) { p.functions.DestroyContext(&p.fgContext, nullptr); p.fgContext = nullptr; }
         p.failed = true; return false;
     }
     p.width = width; p.height = height; p.backBufferFormat = desc.backBufferFormat;

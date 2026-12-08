@@ -7,6 +7,12 @@
 
 namespace veyra::ui {
 
+inline std::filesystem::path findGameSubResources(const std::filesystem::path& root) {
+    const auto candidate = root / L"resources.json";
+    std::error_code error;
+    return std::filesystem::is_regular_file(candidate, error) ? candidate : std::filesystem::path{};
+}
+
 // Prefer the interface's Chinese script, preserve the legacy filename as a
 // fallback, and accept the other script when it is the only installed library.
 inline std::filesystem::path findGameSubDatabase(const std::filesystem::path& root,
@@ -30,6 +36,7 @@ struct GameSubPaths {
     std::filesystem::path runtimeRoot;
     std::filesystem::path database;
     std::filesystem::path userRoot;
+    std::filesystem::path resources;
 };
 
 // Resolve GameSub runtime and database paths across both portable/installed
@@ -48,7 +55,7 @@ inline GameSubPaths resolveGameSubPaths(const std::filesystem::path& playerDir,
     };
     if (portableRoot.empty()) {
         const auto db = findGameSubDatabase(bundled, traditionalChinese);
-        return {bundled, db, bundled};
+        return {bundled, db, bundled, findGameSubResources(bundled)};
     }
     const auto persistent = portableRoot / L"GameSub";
     const auto runtimeRoot = hasRuntime(persistent) ? persistent
@@ -56,12 +63,15 @@ inline GameSubPaths resolveGameSubPaths(const std::filesystem::path& playerDir,
                                                     : persistent;
     auto db = findGameSubDatabase(persistent, traditionalChinese);
     if (db.empty()) db = findGameSubDatabase(bundled, traditionalChinese);
+    auto resources = findGameSubResources(persistent);
+    if (resources.empty()) resources = findGameSubResources(bundled);
     std::error_code ecP, ecB;
-    const auto userRoot = !db.empty()                                ? db.parent_path()
+    const auto userRoot = !resources.empty() ? resources.parent_path()
+                        : !db.empty()                                ? db.parent_path()
                         : std::filesystem::is_directory(persistent, ecP) && !ecP ? persistent
                         : std::filesystem::is_directory(bundled, ecB) && !ecB    ? bundled
                                                                                  : persistent;
-    return {runtimeRoot, db, userRoot};
+    return {runtimeRoot, db, userRoot, resources};
 }
 
 } // namespace veyra::ui

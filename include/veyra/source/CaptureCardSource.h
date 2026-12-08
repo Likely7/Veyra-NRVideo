@@ -59,6 +59,8 @@ class CaptureCardSource final:public IFrameSource {
 public:
     CaptureCardSource();~CaptureCardSource()override;
     static std::vector<CaptureDevice> deviceDetails(bool audio=false, bool includePcmLayouts=false);
+    // Lazily probes 5.1/7.1 surround PCM channel layouts for one selected DirectShow device.
+    static std::vector<unsigned> probeSurroundPcmLayouts(std::wstring_view devicePath, bool audio);
     static std::vector<std::wstring> devices(bool audio=false);
     // Uses the existing enumeration. The result is an audio input index or
     // kCaptureAudioFromVideoDevice, and may be absent if the match is ambiguous.

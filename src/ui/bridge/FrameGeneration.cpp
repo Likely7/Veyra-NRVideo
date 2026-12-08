@@ -428,6 +428,19 @@ void QmlPlayerBridge::setVfgAutoRegulate(bool value) {
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "VFG auto regulation not saved");
     emit settingsChanged();
 }
+bool QmlPlayerBridge::fgSmooth() const { return settings().fgSmooth; }
+void QmlPlayerBridge::setFgSmooth(bool value) {
+    auto s = settings();
+    const bool switchContent = value && s.content != engine::ContentRate::Capture60To30;
+    if (s.fgSmooth == value && !switchContent) return;
+    s.fgSmooth = value;
+    if (switchContent) s.content = engine::ContentRate::Capture60To30;
+    if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受补帧丝滑设置，原设置保留"), true); return; }
+    impl_->prefs[QStringLiteral("fgSmooth")] = value;
+    if (switchContent) impl_->prefs[QStringLiteral("contentRate")] = int(engine::ContentRate::Capture60To30);
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "FG smooth not saved");
+    emit settingsChanged();
+}
 // Ported from PushFPS (GPL-3.0-or-later): adaptive multiplier, frame pacing repair and Live
 // HUD Lock. The first two only change what the engine loop reads per pair; HUD Lock
 // rebuilds the graph (EffectChain.cpp) because its passes exist only when it is on.
@@ -520,20 +533,25 @@ bool QmlPlayerBridge::dlssgLiteAvailable() const {
 QString QmlPlayerBridge::dlssgLiteHint() const {
     if (!dlssgLiteAvailable()) return tr("此软件包没有附带性能模式所需的 DLSS 帧生成 310.9.16 运行库");
     const auto& s = impl_->snapshot;
-    if (s.running && s.dlssgLiteState == 3) return tr("目前只支持 RTX 50 系列：40/30 系的多帧解锁只适用于原版运行库");
+    if (s.running && s.dlssgLiteState == 3) return tr("RTX 40 的 3 倍及以上、以及 RTX 30，继续使用原版运行库：多帧解锁只适用于它。RTX 40 的 2 倍可以打开性能模式");
+    if (s.running && s.dlssgLiteState == 4) return tr("性能模式运行库未能在这张显卡上启动，已改回原版 DLSS 补帧");
     if (s.running && s.dlssgLiteState == 1) return tr("生效中：NVIDIA DLSS 帧生成性能模式（测试版）");
-    return tr("NVIDIA 新增的性能模式（测试版）：补帧更省 GPU，高倍率更稳，画质可能略降；导出仍用标准模式");
+    return tr("NVIDIA 的 DLSS 补帧性能模式（测试版）：补帧更省 GPU，画质可能略降。RTX 40 仅在 2 倍时使用这份运行库，3 倍及以上仍用原版；导出仍用标准模式");
 }
 int QmlPlayerBridge::contentRate() const { return int(engine::currentContentRate(settings().content)); }
 void QmlPlayerBridge::setContentRate(int value) {
     if (!engine::validContentRate(static_cast<engine::ContentRate>(value))) return;
     value=int(engine::currentContentRate(static_cast<engine::ContentRate>(value)));
     auto s = settings();
-    if (int(s.content) == value) return;
-    s.content = static_cast<engine::ContentRate>(value);
+    const auto nextContent = static_cast<engine::ContentRate>(value);
+    const bool clearSmooth = s.fgSmooth && nextContent != engine::ContentRate::Capture60To30;
+    if (s.content == nextContent && !clearSmooth) return;
+    s.content = nextContent;
+    if (clearSmooth) s.fgSmooth = false;
     if (!impl_->commit(std::move(s))) { emit notice(tr("引擎未接受去除重复帧设置，原设置保留"), true); return; }
     // Shared cadence stays in shell preferences and can be included in presets.
     impl_->prefs[QStringLiteral("contentRate")] = value;
+    if (clearSmooth) impl_->prefs[QStringLiteral("fgSmooth")] = false;
     if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "content cadence not saved");
     emit settingsChanged();
 }

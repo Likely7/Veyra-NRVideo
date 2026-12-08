@@ -51,6 +51,16 @@ class VeyraObsTest(unittest.TestCase):
                     self.assertEqual((styled['source_text'], styled['translated_text'],
                                       styled['caption_size'], styled['caption_position']),
                                      ('original <b>', '中文', 2, position))
+                labels = {'radio_label': '電台:\u00a0', 'podcast_label': 'Podcast:\u00a0'}
+                stream._accept(worker.FrameType.CONFIG, 1, 0, json.dumps(labels).encode())
+                localized = state(self.port)
+                self.assertEqual((localized['radio_label'], localized['podcast_label']),
+                                 (labels['radio_label'], labels['podcast_label']))
+                self.assertEqual(localized['source_text'], 'original <b>')
+                for invalid in [None, 1, False, []]:
+                    with self.assertRaises(worker.ProtocolError):
+                        stream._accept(worker.FrameType.CONFIG, 1, 0,
+                                       json.dumps({'radio_label': invalid}).encode())
             # The browser must not retain an expired caption if fingerprinting stalls.
             with patch.object(worker, '_clock_us', return_value=2_000_000):
                 got = state(self.port)

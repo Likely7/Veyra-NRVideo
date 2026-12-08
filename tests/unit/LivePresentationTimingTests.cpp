@@ -4,6 +4,7 @@
 #include "veyra/engine/LiveContentLagReserve.h"
 #include "veyra/engine/LivePresentationResetPolicy.h"
 #include "veyra/engine/DisplayLockedPacing.h"
+#include "veyra/engine/CudaSliceGuard.h"
 #include "veyra/gfx/ScanoutTelemetry.h"
 #include "veyra/engine/FgRecoveryBudget.h"
 #include "veyra/source/CaptureTiming.h"
@@ -27,6 +28,7 @@
 #include <limits>
 #include <random>
 #include <cstdio>
+#include <cstdlib>
 int main(){
     using veyra::engine::livePairHoldMs;
     int failed=0;
@@ -1217,6 +1219,97 @@ int main(){
     {// 2026-12-03/04 full-pipeline review regressions (Bucket A + B):
         // 1. DisplayLockedPacing: Behind vs Held, integer vs non-integer 144 Hz pulldown, startup anchor grace.
         using veyra::engine::DisplayLockedPacing;
+        // Real 60 Hz capture repro: the game delivers a 37.2/28.0 ms pair.
+        // The original is ready early enough for its vblank. A 1.12-step
+        // media deadline jitter must not defer B and discard the next G.
+        {
+            DisplayLockedPacing lock;
+            const double period=1e7/60.0;
+            const DisplayLockedPacing::Grid grid{0,period,15000.0};
+            const auto vblank=[&](unsigned i){return int64_t(std::llround(i*period));};
+            for(unsigned i=1;i<=4;++i){
+                const auto media=vblank(i)-33400;
+                const auto d=lock.decide(grid,media,media-30000,i%2!=0,
+                    DisplayLockedPacing::kPreparedFlip100ns,0,0,1.0);
+                lock.presented(d,media,d.release+5000,grid);
+            }
+            const auto mediaReal=vblank(5)-14100;
+            const auto real=lock.decide(grid,mediaReal,mediaReal-140000,false,
+                DisplayLockedPacing::kPreparedFlip100ns,0,0,1.0);
+            check(real.target==vblank(5)&&!real.drop&&real.release<=vblank(5)-50000,
+                  "DisplayLockedPacing: steady 60 Hz uses the reachable original slot across timestamp jitter");
+            lock.presented(real,mediaReal,real.release+6000,grid);
+            const auto mediaGenerated=mediaReal+140000;
+            const auto generated=lock.decide(grid,mediaGenerated,real.release+6000,true,
+                DisplayLockedPacing::kPreparedFlip100ns,0,mediaGenerated+140000,1.0);
+            check(generated.target==vblank(6)&&!generated.drop,
+                  "DisplayLockedPacing: the generated frame keeps its slot after the jittered original");
+        }
+        // A heavy 120 Hz graph can use more time inside the assigned slot
+        // while still leaving the previous slot's vblank guard intact.
+        {
+            DisplayLockedPacing lock;
+            const double period=1e7/120.0;
+            const DisplayLockedPacing::Grid grid{0,period,10000.0};
+            const int64_t previous=int64_t(std::llround(9*period));
+            const int64_t target=int64_t(std::llround(10*period));
+            const int64_t deadline=target-15000;
+            const auto regular=lock.decide(grid,deadline,previous,false,
+                DisplayLockedPacing::kUnpreparedFlip100ns,0,0,1.0);
+            const auto heavy=lock.decide(grid,deadline,previous,false,
+                DisplayLockedPacing::kUnpreparedFlip100ns,0,0,1.0,
+                DisplayLockedPacing::kGraphOverlapReserve100ns);
+            check(heavy.target==regular.target&&heavy.latest==regular.latest&&
+                  heavy.release==regular.release-DisplayLockedPacing::kGraphOverlapReserve100ns&&
+                  heavy.release>=previous+DisplayLockedPacing::kGuard100ns&&!heavy.drop,
+                  "DisplayLockedPacing: heavy graph reserve advances the flip within the same guarded slot");
+        }
+        // A 60 fps original at 120 Hz was submitted after the next VFG batch
+        // started. The guarded reserve reaches the same refresh earlier.
+        {
+            DisplayLockedPacing lock;
+            const double period=1e7/120.0;
+            const DisplayLockedPacing::Grid grid{0,period,5860.0};
+            const auto previous=int64_t(std::llround(9*period));
+            const auto target=int64_t(std::llround(10*period));
+            const auto deadline=target-34000;
+            const auto nextVfgBegin=target-57550;
+            const auto regular=lock.decide(grid,deadline,previous,false,
+                DisplayLockedPacing::kPreparedFlip100ns,0,0,2.0);
+            const auto reserved=lock.decide(grid,deadline,previous,false,
+                DisplayLockedPacing::kPreparedFlip100ns,0,0,2.0,
+                DisplayLockedPacing::kGraphOverlapReserve100ns);
+            check(regular.release>nextVfgBegin&&reserved.release<nextVfgBegin&&
+                  regular.target==target&&reserved.target==target&&!reserved.drop&&
+                  reserved.release>=previous+DisplayLockedPacing::kGuard100ns,
+                  "DisplayLockedPacing: native VFG reserve preserves the 60 fps original's physical 120 Hz target");
+        }
+        // The release keeps a common phase when the same cadence alternates
+        // between an early original and a generated frame prepared near its deadline.
+        for(const double refreshHz : {60.0,120.0}){
+            const double period=1e7/refreshHz;
+            const unsigned stride=refreshHz==120.0?2u:1u;
+            const DisplayLockedPacing::Grid grid{0,period,10000.0};
+            DisplayLockedPacing lock;
+            int64_t lastLead=0;
+            for(unsigned i=0;i<12;++i){
+                const auto target=int64_t(std::llround((4+i*stride)*period));
+                const auto deadline=target-(i%2?47000:57000);
+                const bool generated=i%2==1;
+                const auto planned=lock.decide(grid,deadline,deadline-30000,generated,
+                    DisplayLockedPacing::kUnpreparedFlip100ns);
+                const auto prepared=lock.decide(grid,deadline,deadline-20000,generated,
+                    DisplayLockedPacing::kPreparedFlip100ns);
+                check(!planned.drop&&planned.target==target&&prepared.target==target&&prepared.release==planned.release,
+                      "DisplayLockedPacing: preblit keeps the planned release and physical refresh");
+                const auto lead=target-planned.release;
+                if(i>=4)
+                    check(std::abs(lead-lastLead)<=DisplayLockedPacing::kReleasePhaseStep100ns,
+                          "DisplayLockedPacing: source/generated phase changes at most 0.2 ms per steady slot");
+                lastLead=lead;
+                lock.presented(prepared,deadline,prepared.release+DisplayLockedPacing::kPreparedFlip100ns,grid);
+            }
+        }
         {
             DisplayLockedPacing lock;
             const DisplayLockedPacing::Grid g60{0, 166666.667, 15000.0};
@@ -1446,6 +1539,130 @@ int main(){
                 }
                 check(behinds == 0 && drops == 0 && repeats >= 1 && repeats <= 2,
                       "DisplayLockedPacing: 59.94@60 Hz beat crossing with phase jitter & unprepared flip has 0 Behind drops and no double crossing");
+            }
+            // 2026-12-06 (claude/vfg-smooth-20261206): 59.94 Hz 60->30 + 2X on a ~120 Hz panel with the
+            // capture-arrival jitter measured on the PS5 PCIe card (deadline residuals p5..p95 -0.8..+1.1 ms,
+            // p99 +2.1, max +4.3 ms; the model's tail is ~2.5x heavier). The old forward hold at 120 Hz
+            // covered ~0.1 ms past the latch and one jittered step cleared the cadence, so a late original
+            // near the beat crossing moved the grid a refresh later and the next frames snapped back:
+            // 26 one-refresh frames and 25 extra 25 ms holds in a 600 s field run.
+            {
+                struct BeatStats { int singles = 0, triples = 0, other = 0, drops = 0, held = 0; double mean = 0, p50 = 0, p95 = 0, drift = 0; };
+                const auto runBeat = [](double panelHz, uint32_t seed, int64_t phase100ns) {
+                    BeatStats st;
+                    const double p120 = 1e7 / panelHz;
+                    const DisplayLockedPacing::Grid g120{0, p120, 9950.0};
+                    const double step = 1e7 / 59.938;   // one output frame of a 29.97 Hz pair rate at 2X
+                    uint32_t rng = seed;
+                    const auto next01 = [&] { rng = rng * 1664525u + 1013904223u; return double(rng >> 8) / double(1u << 24); };
+                    std::vector<int64_t> realJitter(4002);
+                    for (auto& j : realJitter) {
+                        const double u = next01();
+                        j = u < 0.98 ? int64_t(std::llround((-0.9 + 2.0 * next01()) * 10000.0))
+                                     : int64_t(std::llround((1.5 + 2.8 * next01()) * 10000.0));
+                    }
+                    DisplayLockedPacing lock;
+                    int64_t lastPresent = 0, lastTarget = 0;
+                    std::vector<double> latencyMs;
+                    const int frames = 2 * 3600;
+                    const bool dbg = std::getenv("VEYRA_TEST_BEAT_DUMP") != nullptr;
+                    struct DbgRec { int i; bool gen; int64_t jit, dl, rel, tgt; int kind; };
+                    DbgRec ring[6]{}; int ringN = 0;
+                    for (int i = 0; i < frames; ++i) {
+                        const bool generated = (i % 2 == 1);
+                        const int pair = i / 2;
+                        const int64_t jitter = generated ? (realJitter[pair] + realJitter[pair + 1]) / 2 : realJitter[pair];
+                        const int64_t dl = phase100ns + int64_t(std::llround(i * step)) + jitter;
+                        const int64_t nextDl = phase100ns + int64_t(std::llround((i + 1) * step)) +
+                            (generated ? realJitter[pair + 1] : (realJitter[pair] + realJitter[pair + 1]) / 2);
+                        // A generated frame can only start after its pair's second original arrives, so its
+                        // readiness follows that arrival while its deadline is the pair midpoint (~0.6 ms slack
+                        // at the learned phase). Originals are ready ~40 ms early. Field config (HDR+NR+VFG
+                        // High 2X at 120 Hz) passes the 3 ms graph-overlap reserve.
+                        const int64_t readyAt = generated ? dl - 6000 + (realJitter[pair + 1] - realJitter[pair]) / 2
+                                                          : dl - 400000;
+                        const int64_t reserve = DisplayLockedPacing::kGraphOverlapReserve100ns;
+                        int64_t now = std::max(lastPresent, readyAt);
+                        auto d = lock.decide(g120, dl, now, generated, DisplayLockedPacing::kPreparedFlip100ns, 0,
+                                             generated ? nextDl : 0, 2.0, reserve);
+                        if (!d.drop && now < d.release) {
+                            now = d.release;
+                            d = lock.decide(g120, dl, now, generated, DisplayLockedPacing::kPreparedFlip100ns, 0,
+                                            generated ? nextDl : 0, 2.0, reserve);
+                        }
+                        if (d.drop) { if (i > 40) ++st.drops; continue; }
+                        const int64_t presentAt = std::max(now, d.release);
+                        const int64_t flipDone = presentAt + DisplayLockedPacing::kPreparedFlip100ns;
+                        lock.presented(d, dl, flipDone, g120);
+                        // What the panel shows: a flip that lands after the target's latch scans out on a
+                        // later refresh (same rule as presented()).
+                        int64_t shown = d.target;
+                        if (flipDone > d.target - int64_t(std::llround(g120.latch)))
+                            shown = std::max(d.target + int64_t(std::llround(p120)),
+                                             int64_t(std::llround(std::ceil((double(flipDone) + g120.latch) / p120) * p120)));
+                        ring[ringN % 6] = {i, generated, jitter, dl, d.release, shown, int(d.kind)}; ++ringN;
+                        if (lastTarget && i > 40) {
+                            const auto refreshes = std::llround(double(shown - lastTarget) / p120);
+                            if (refreshes == 1) {
+                                ++st.singles;
+                                if (dbg) {
+                                    for (int k = std::max(0, ringN - 6); k < ringN; ++k) {
+                                        const auto& r = ring[k % 6];
+                                        std::printf("  i=%d gen=%d jit=%.2fms dlIdx=%.3f tgtIdx=%.1f kind=%d\n", r.i, int(r.gen), r.jit / 1e4,
+                                                    (double(r.dl) + 9950.0 + DisplayLockedPacing::kPreparedFlip100ns) / p120,
+                                                    double(r.tgt) / p120, r.kind);
+                                    }
+                                    std::printf("  ---\n");
+                                }
+                            } else if (refreshes == 3) ++st.triples;
+                            else if (refreshes != 2) ++st.other;
+                        }
+                        if (i > 40) {
+                            latencyMs.push_back(double(shown - dl) / 1e4);
+                            if (d.kind == DisplayLockedPacing::Kind::Held) ++st.held;
+                        }
+                        lastTarget = shown;
+                        lastPresent = presentAt;
+                    }
+                    std::sort(latencyMs.begin(), latencyMs.end());
+                    double sum = 0.0;
+                    for (const double v : latencyMs) sum += v;
+                    st.mean = sum / double(latencyMs.size());
+                    st.p50 = latencyMs[latencyMs.size() / 2];
+                    st.p95 = latencyMs[latencyMs.size() * 95 / 100];
+                    // 3600 pairs drift (step*2 - 4*period) * 3600 = ~127 ms = ~15 refreshes -> ~15 beat holds.
+                    st.drift = (2.0 * step - 4.0 * p120) * 3600.0 / p120;
+                    return st;
+                };
+                for (const uint32_t seed : {0x9e3779b9u, 0x2545f491u, 0x6a09e667u}) {
+                    const auto st = runBeat(119.995, seed, 2000000);
+                    std::printf("120 Hz jitter beat seed=%08x: singles=%d triples=%d other=%d drops=%d held=%d beatCrossings=%.1f "
+                                "latency mean=%.3f p50=%.3f p95=%.3f ms\n", seed, st.singles, st.triples, st.other, st.drops,
+                                st.held, st.drift, st.mean, st.p50, st.p95);
+                    // Old code on these seeds: 16/19/11 one-refresh frames and 30/33/25 triples against ~14.3
+                    // beats, mean target-deadline 5.94/5.95/5.87 ms. The few left are forced: a generated frame
+                    // whose original arrived >3 ms late cannot reach its slot ~3 ms before the crossing, and a
+                    // later -0.9 ms frame exceeds the bounded post-slip hold. Latency budget: old mean + 1.0 ms.
+                    check(st.singles <= 2 && st.drops == 0 && st.other == 0 && st.triples <= int(std::ceil(st.drift)) + 3 &&
+                              st.mean <= 6.9,
+                          "DisplayLockedPacing: 59.94@120 Hz with measured capture jitter crosses each beat ~once (no 1-refresh ping-pong)");
+                }
+                // Equal rate (59.94 fps pairs on 119.88 Hz): no beat to repay a hold, so nothing may stick a
+                // refresh late; report only, the old behaviour is the reference.
+                {
+                    int singles = 0, triples = 0, other = 0, drops = 0;
+                    double meanSum = 0.0, worstMean = 0.0;
+                    for (int eighth = 0; eighth < 8; ++eighth) {
+                        const auto st = runBeat(119.876, 0x9e3779b9u, 2000000 + int64_t(std::llround(eighth * (1e7 / 119.876) / 8.0)));
+                        singles += st.singles; triples += st.triples; other += st.other; drops += st.drops;
+                        meanSum += st.mean; worstMean = std::max(worstMean, st.mean);
+                    }
+                    std::printf("119.88 Hz jitter equal-rate 8 phases: singles=%d triples=%d other=%d drops=%d latency mean=%.3f worstPhaseMean=%.3f ms\n",
+                                singles, triples, other, drops, meanSum / 8.0, worstMean);
+                    // Old code: 217 singles over the 8 phases, mean 5.85 ms, worst phase 9.13 ms. No regression.
+                    check(singles <= 217 && other == 0 && drops == 0 && meanSum / 8.0 <= 6.85 && worstMean <= 9.2,
+                          "DisplayLockedPacing: 59.94@119.88 Hz equal rate is no worse than before (no stuck late hold)");
+                }
             }
             // Case 2: Soft-late presented() bumps lastTarget_ +1 refresh; next steady frame 0.8 ms
             // before latchOf(lastVblank) is Held (not Behind/dropped), while shortPair & >1-refresh still drop.
@@ -2032,6 +2249,43 @@ int main(){
         check(allow.value() == 0, "LockEarlyAllowance drops cleanly to 0 when generated slack vanishes");
     }
     {
+        using veyra::engine::DisplayLockedPacing;
+        // Replay observed fixed-60 timings where an on-time flip was predicted one refresh late.
+        constexpr int64_t vblank=10'000'000, period=166'673;
+        constexpr int64_t firstOriginalDue=vblank+135'197, nextGeneratedDue=vblank+303'376;
+        constexpr int64_t nextOriginalDue=vblank+469'632;
+        const DisplayLockedPacing::Grid grid{vblank,double(period),15'000.0};
+        DisplayLockedPacing lock;
+        for(int i=-6;i<0;++i){
+            const auto due=vblank+i*period-47'786;
+            const auto preceding=lock.decide(grid,due,due-10'000,false,3'500,0,0,1.0);
+            lock.presented(preceding,due,preceding.release+3'500,grid);
+        }
+        const auto generated=lock.decide(grid,vblank-47'786,vblank-20'748,true,10'000,0,firstOriginalDue,1.0);
+        lock.presented(generated,vblank-47'786,vblank-9'868,grid);
+        const auto decideOriginal=[&](const auto& state){
+            return state.decide(grid,firstOriginalDue,vblank+50'000,false,3'500,0,0,1.0);
+        };
+        check(generated.target==vblank&&!generated.drop&&decideOriginal(lock).target==vblank+2*period,
+              "Conservative flip estimate reproduces the unused refresh before a ready original");
+        check(!lock.confirmPreviousVblank(0,grid)&&lock.scanoutReviewTime()==vblank+50'000,
+              "Unavailable scanout leaves a bounded review and the original prediction");
+        auto genuineMiss=lock;
+        check(!genuineMiss.confirmPreviousVblank(vblank+period,grid)&&
+            decideOriginal(genuineMiss).target==vblank+2*period&&!genuineMiss.awaitingScanoutConfirmation(),
+            "An observed late flip keeps the occupied slot reserved");
+        check(lock.confirmPreviousVblank(vblank,grid)&&!lock.awaitingScanoutConfirmation(),
+              "An observed on-time flip resolves the predicted miss");
+        const auto original=decideOriginal(lock);
+        lock.presented(original,firstOriginalDue,original.release+12'000,grid);
+        const auto nextGenerated=lock.decide(grid,nextGeneratedDue,vblank+294'607,true,10'000,0,nextOriginalDue,1.0);
+        const auto nextGeneratedCall=std::max(nextGenerated.release,vblank+294'607);
+        lock.presented(nextGenerated,nextGeneratedDue,nextGeneratedCall+10'000,grid);
+        const auto nextOriginal=lock.decide(grid,nextOriginalDue,vblank+294'607,false,3'500,0,0,1.0);
+        check(original.target==vblank+period&&nextGenerated.target==vblank+2*period&&!nextGenerated.drop&&
+            nextOriginal.target==vblank+3*period,"Confirmed flip restores the original and following generated slots without moving the next original");
+    }
+    {
         // C. DisplayLockedPacing::eligible(...) boundary matrix tests.
         using veyra::engine::DisplayLockedPacing;
         auto makeValid = [](double refreshHz, double sourceFps, unsigned batchCount) {
@@ -2137,7 +2391,8 @@ int main(){
         using veyra::gfx::ScanoutTelemetryTracker;
         constexpr double kQpcFreq = 10000000.0;
         constexpr double kPeriod60 = kQpcFreq / 60.0;
-        const auto makeSample = [](uint32_t p, uint32_t pr, uint32_t sr, int64_t qpc, double periodQpc, bool vrr) {
+        const auto makeSample = [](uint32_t p, uint32_t pr, uint32_t sr, int64_t qpc, double periodQpc, bool vrr,
+                                   int64_t observedQpc = 0) {
             ScanoutSampleInput s;
             s.presentCount = p;
             s.presentRefreshCount = pr;
@@ -2145,6 +2400,7 @@ int main(){
             s.syncQpc = qpc;
             s.periodQpc = periodQpc;
             s.vrrActive = vrr;
+            s.observedQpc = observedQpc;
             return s;
         };
 
@@ -2161,7 +2417,7 @@ int main(){
                 lastQpc = vblankQpc;
             }
             const auto snap = tracker.snapshot(lastQpc, true, 2);
-            check(snap.supported && !snap.composed && snap.compositionMode == 2,
+            check(snap.supported && snap.fixedRefreshSlotCounters && !snap.composed && snap.compositionMode == 2,
                   "ScanoutTelemetryTracker clean 60 Hz reports supported independent scanout");
             check(std::abs(snap.fps - 60.0) < 0.5 && snap.low1Fps && std::abs(*snap.low1Fps - 60.0) < 0.5,
                   "ScanoutTelemetryTracker clean 60 Hz reports ~60.0 fps and ~60.0 fps 1% low");
@@ -2170,7 +2426,7 @@ int main(){
 
             // Inactive (Tearing / XeSS) & composed mode checks.
             const auto inactive = tracker.snapshot(lastQpc, false, 2);
-            check(!inactive.supported && !inactive.low1Fps.has_value(),
+            check(!inactive.supported && !inactive.fixedRefreshSlotCounters && !inactive.low1Fps.has_value(),
                   "ScanoutTelemetryTracker inactive (Tearing/XeSS) reports supported=false and empty low1Fps");
             const auto composed = tracker.snapshot(lastQpc, true, 0);
             check(composed.supported && composed.composed && composed.compositionMode == 0,
@@ -2252,38 +2508,70 @@ int main(){
                   "ScanoutTelemetryTracker DF 12-02 repeat+drop oscillation pulls true scanout 1% low down to 30.0 fps");
         }
 
-        // 4. VRR mode: exact SyncRefresh==PresentRefresh feeds low1Fps; delayed poll breaks
-        //    continuity without fabricating bogus intervals or wiping history.
+        // 4. VRR sync timestamps can be earlier than the submitted flips.
+        //    Displayed IDs still provide a 200 ms low from their observations.
         {
             ScanoutTelemetryTracker tracker(kQpcFreq);
             constexpr double kPeriod75 = kQpcFreq / 75.0;
             int64_t qpc = 40000000;
             uint32_t p = 1, r = 1;
             for (int i = 0; i < 200; ++i) {
-                tracker.observe(makeSample(p, r, r, qpc, kPeriod75, true));
+                tracker.observe(makeSample(p, r, r, qpc-(i%2?90000:1000), kPeriod75, true, qpc));
                 ++p; ++r;
                 qpc += int64_t(std::llround(kPeriod75));
             }
             const auto beforeDelayed = tracker.snapshot(qpc, true, 2);
-            check(beforeDelayed.supported && beforeDelayed.low1Fps && std::abs(*beforeDelayed.low1Fps - 75.0) < 1.0,
-                  "ScanoutTelemetryTracker VRR exact sync polls report accurate 75 fps 1% low");
+            check(beforeDelayed.supported && !beforeDelayed.fixedRefreshSlotCounters && !beforeDelayed.low1Fps &&
+                       beforeDelayed.displayedTotal == 200 && std::abs(beforeDelayed.fps - 75.0) < 1.0 &&
+                      beforeDelayed.displayLow1Fps && std::abs(*beforeDelayed.displayLow1Fps - 75.0) < 1.0,
+                  "VRR reports the displayed-ID rate without dating a flip from the driver sync clock");
 
-            // Inject delayed polls (syncRefresh > presentRefresh) across a 40 ms gap: must NOT fabricate a 25 fps spike.
+            // A missed observation names only the newest ID. Retain the earlier timing history.
             for (int i = 0; i < 4; ++i) {
-                ++p; r += 3;
+                p += 3; r += 3;
                 qpc += 400000; // 40 ms
-                tracker.observe(makeSample(p, r, r + 2, qpc, kPeriod75, true));
+                tracker.observe(makeSample(p, r, r + 2, qpc, kPeriod75, true, qpc));
             }
             // Next exact VRR sync advances past the previously observed syncRefresh (r + 2).
             r += 2;
             for (int i = 0; i < 50; ++i) {
                 ++p; ++r;
                 qpc += int64_t(std::llround(kPeriod75));
-                tracker.observe(makeSample(p, r, r, qpc, kPeriod75, true));
+                tracker.observe(makeSample(p, r, r, qpc, kPeriod75, true, qpc));
             }
             const auto afterDelayed = tracker.snapshot(qpc, true, 2);
-            check(afterDelayed.supported && afterDelayed.low1Fps && std::abs(*afterDelayed.low1Fps - 75.0) < 1.0,
-                  "ScanoutTelemetryTracker VRR delayed polls break continuity without fabricating 25 fps spikes or wiping history");
+            check(afterDelayed.supported && !afterDelayed.fixedRefreshSlotCounters &&
+                       afterDelayed.displayedTotal == 254 && !afterDelayed.dropsTotal && !afterDelayed.repeatsTotal &&
+                       !afterDelayed.low1Fps && afterDelayed.displayLow1Fps &&
+                      std::abs(*afterDelayed.displayLow1Fps - 75.0) < 1.0,
+                  "VRR delayed polls break continuity without fabricating 25 fps spikes or wiping history");
+        }
+
+        // Real DXGI observations from G-SYNC: three consecutive IDs share both refresh counters and SyncQpc.
+        {
+            ScanoutTelemetryTracker tracker(kQpcFreq);
+            constexpr uint32_t refresh = 5990278;
+            constexpr int64_t syncQpc = 3401009846579;
+            tracker.observe(makeSample(3626, refresh, refresh, syncQpc, kPeriod60, true, 3401009949502));
+            tracker.observe(makeSample(3627, refresh, refresh, syncQpc, kPeriod60, true, 3401010115891));
+            tracker.observe(makeSample(3627, refresh, refresh, syncQpc, kPeriod60, true, 3401010264819));
+            constexpr int64_t lastVrrPoll = 3401010275112;
+            tracker.observe(makeSample(3628, refresh, refresh, syncQpc, kPeriod60, true, lastVrrPoll));
+            const auto vrr = tracker.snapshot(lastVrrPoll, true, 2);
+            check(vrr.supported && !vrr.fixedRefreshSlotCounters && vrr.displayedTotal == 3 &&
+                       !vrr.dropsTotal && !vrr.repeatsTotal,
+                  "VRR counts each observed ID once when the driver reports the same refresh and sync time");
+
+            tracker.observe(makeSample(3628, refresh + 2, refresh + 2, lastVrrPoll + 2000, kPeriod60, false));
+            tracker.observe(makeSample(3629, refresh + 3, refresh + 3, lastVrrPoll + 168673, kPeriod60, false));
+            const auto fixed = tracker.snapshot(lastVrrPoll + 168673, true, 2);
+            check(fixed.fixedRefreshSlotCounters && fixed.displayedTotal == 4 && !fixed.dropsTotal && !fixed.repeatsTotal,
+                  "The same ID through a VRR-to-fixed transition starts a fresh refresh baseline");
+            tracker.observe(makeSample(3629, refresh + 3, refresh + 3, lastVrrPoll + 168673, kPeriod60, true,
+                                       lastVrrPoll + 169673));
+            const auto returnedToVrr = tracker.snapshot(lastVrrPoll + 169673, true, 2);
+            check(!returnedToVrr.fixedRefreshSlotCounters && returnedToVrr.displayedTotal == 4,
+                  "Switching to VRR on the same ID does not count it twice");
         }
 
         // 5. observeDisjoint() and > 2 s idle gap avoid fabricating bogus intervals.
@@ -2354,12 +2642,13 @@ int main(){
             ScanoutTelemetryTracker vrrTracker(kQpcFreq);
             int64_t vqpc = 70000000;
             uint32_t vp = 1, vr = 1;
-            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true));
+            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true, vqpc));
             ++vp; vr += 3; vqpc += int64_t(std::llround(3.0 * kPeriod60));
-            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true));
+            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true, vqpc));
             ++vp; vr += 5; vqpc += int64_t(std::llround(5.0 * kPeriod60));
-            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true));
-            check(vrrTracker.snapshot(vqpc, true, 2).multiRepeatsTotal == 0,
+            vrrTracker.observe(makeSample(vp, vr, vr, vqpc, kPeriod60, true, vqpc));
+            const auto vrr = vrrTracker.snapshot(vqpc, true, 2);
+            check(vrr.supported && !vrr.fixedRefreshSlotCounters && vrr.multiRepeatsTotal == 0,
                   "ScanoutTelemetryTracker multiRepeatsTotal stays 0 when VRR is active");
         }
 
@@ -2464,6 +2753,179 @@ int main(){
                       "ScanoutTelemetryTracker 60@60 Hz 200 ms freeze drops displayLow1Fps below 15 fps");
             }
         }
+    }
+    // =========================================================================
+    // fgSmooth 3X Stretched-Pair DisplayLockedPacing + CudaSliceGuard Tests
+    // =========================================================================
+    {
+        using veyra::engine::DisplayLockedPacing;
+        using veyra::engine::LockEarlyAllowance;
+        struct SmoothCase {
+            double panelHz;
+            int expectedRefreshesPerFrame;
+            const char* label;
+        };
+        const std::vector<SmoothCase> smoothCases{
+            {59.998, 1, "60 Hz (59.998 Hz, ratio=1.0)"},
+            {119.995, 2, "120 Hz (119.995 Hz, ratio=2.0)"},
+        };
+        for (const auto& sc : smoothCases) {
+            DisplayLockedPacing lock;
+            LockEarlyAllowance allowance;
+            const double period = 1e7 / sc.panelHz;
+            const double latch = 15000.0; // 1.5 ms
+            const int64_t v0 = 10000000;
+            const int64_t transport = 166667; // 60 Hz capture slot
+            const int64_t nominalPair = transport * 2; // 33.333 ms (30 fps)
+            const int64_t smoothPhaseDelay = 591667; // ~59.17 ms (42.5 ms 2X + 16.67 ms offset)
+            unsigned lockedBatchCount = 0;
+            int resets = 0, ineligible = 0, drops = 0, unseen = 0, multiStalls = 0;
+            int64_t lastPresent = 0;
+            int64_t bPts = v0 + 100000;
+            struct SentFrame { int64_t deadline = 0, flip = 0; bool dropped = false; };
+            std::vector<SentFrame> sent;
+            sent.reserve(300);
+
+            for (int pair = 0; pair < 100; ++pair) {
+                // Every 10th pair after startup is a 3-slot (50 ms) stretched drop promoted to 3X.
+                const bool stretched3x = (pair >= 10) && (pair % 10 == 0);
+                const int64_t rawPairSpan = stretched3x ? (transport * 3) : nominalPair;
+                const int64_t aPts = bPts;
+                bPts = aPts + rawPairSpan;
+                const int64_t anchor = bPts;
+                const unsigned batchCount = stretched3x ? 3u : 2u;
+                const double lockSourceIntervalMs = stretched3x
+                    ? (double(rawPairSpan) / 10000.0)
+                    : (double(nominalPair) / 10000.0);
+                const unsigned lockCadenceBatchCount = stretched3x ? 2u : batchCount;
+                const int64_t bDeadline = anchor + smoothPhaseDelay;
+
+                for (unsigned idx = 0; idx < batchCount; ++idx) {
+                    const bool generated = (idx + 1u < batchCount);
+                    const int64_t itemPts = generated
+                        ? veyra::pipeline::FrameBatch::interpolate(aPts, bPts, idx + 1u, batchCount)
+                        : bPts;
+                    const int64_t deadline = bDeadline - (bPts - itemPts);
+                    int64_t nextDeadline = 0;
+                    if (generated) {
+                        const int64_t nextPts = (idx + 2u < batchCount)
+                            ? veyra::pipeline::FrameBatch::interpolate(aPts, bPts, idx + 2u, batchCount)
+                            : bPts;
+                        nextDeadline = bDeadline - (bPts - nextPts);
+                    }
+                    // Realistic RTX 5070 readiness: real B ready ~3 ms after anchor,
+                    // G1 ready ~19.5 ms after anchor, G2 ready ~35.5 ms after anchor.
+                    const int64_t readyOffset = generated ? (idx == 0 ? 195000 : 355000) : 30000;
+                    const int64_t ready = anchor + readyOffset;
+                    const int64_t lockNow = std::max(ready, lastPresent);
+
+                    DisplayLockedPacing::EligibilityInput in;
+                    in.appFg = true;
+                    in.liveStream = true;
+                    in.timelinePaced = true;
+                    in.pairFgHeld = false;
+                    in.disabled = false;
+                    in.hasLease = true;
+                    in.batchCount = batchCount;
+                    in.automaticSync = true;
+                    in.customOutputRate = false;
+                    in.providerOwnedPresentation = false;
+                    in.vrrSync = false;
+                    in.driverVrr = false;
+                    in.virtualGrid = false;
+                    in.gridMeasured = true;
+                    in.now100ns = lockNow;
+                    in.lastVblank100ns = v0 + int64_t(std::llround(std::floor(double(lockNow - v0) / period) * period));
+                    in.period100ns = period;
+                    in.nominalPeriod100ns = period;
+                    in.latch100ns = latch;
+                    in.sourceIntervalMs = lockSourceIntervalMs;
+
+                    if (!DisplayLockedPacing::eligible(in)) {
+                        ++ineligible;
+                        continue;
+                    }
+                    if (lockedBatchCount != 0 && lockedBatchCount != lockCadenceBatchCount) {
+                        lock.reset();
+                        allowance.reset();
+                        ++resets;
+                    }
+                    lockedBatchCount = lockCadenceBatchCount;
+
+                    const double nominalSlotStep = lockSourceIntervalMs * 10000.0 / (double(batchCount) * period);
+                    const DisplayLockedPacing::Grid curGrid{in.lastVblank100ns, period, latch};
+                    auto d = lock.decide(curGrid, deadline, lockNow, generated,
+                        DisplayLockedPacing::kPreparedFlip100ns, allowance.value(), nextDeadline, nominalSlotStep);
+                    if (d.drop) {
+                        ++drops;
+                        sent.push_back({deadline, 0, true});
+                        continue;
+                    }
+                    const int64_t presentBegin = std::max(lockNow, d.release);
+                    const int64_t presentEnd = presentBegin + 2500;
+                    const int64_t flipComplete = presentEnd + DisplayLockedPacing::kPreparedFlip100ns;
+                    lock.presented(d, deadline, flipComplete, curGrid);
+                    if (generated) allowance.observe(deadline - flipComplete);
+                    lastPresent = presentEnd;
+                    sent.push_back({deadline, flipComplete, false});
+                }
+            }
+
+            int lastIdx = -1;
+            double prevShownV = -1.0;
+            std::vector<bool> seen(sent.size(), false);
+            for (double v = double(v0) + period; v < double(sent.back().deadline) + 2.0 * period; v += period) {
+                int newest = lastIdx;
+                for (size_t k = size_t(std::max(0, lastIdx + 1)); k < sent.size(); ++k) {
+                    if (sent[k].dropped) continue;
+                    if (double(sent[k].flip) <= v - latch) newest = int(k);
+                    else break;
+                }
+                if (newest > lastIdx) {
+                    seen[size_t(newest)] = true;
+                    if (prevShownV >= 0.0) {
+                        const int rStep = int(std::llround((v - prevShownV) / period));
+                        if (rStep > sc.expectedRefreshesPerFrame + 1) ++multiStalls;
+                    }
+                    prevShownV = v;
+                }
+                lastIdx = newest;
+            }
+            for (size_t k = 0; k + 2 < sent.size(); ++k) {
+                if (!sent[k].dropped && !seen[k]) ++unseen;
+            }
+            check(ineligible == 0 && resets == 0 && drops == 0 && unseen == 0 && multiStalls == 0,
+                  (std::string("fgSmooth 3X stretched 50 ms pairs inside steady 2X stream on ") + sc.label +
+                   ": 0 ineligible, 0 lock resets, 0 drops, 0 unseen, 0 multi-refresh stalls").c_str());
+        }
+    }
+    {
+        using veyra::engine::CudaSliceGuard;
+        CudaSliceGuard g;
+        check(g.enabled && g.lo100ns == 11000 && g.hi100ns == 23000 && g.probe100ns == 0,
+              "CudaSliceGuard defaults to enabled with [1.1, 2.3] ms window and probe=0");
+        const int64_t runStart = 10000000;
+        check(g.holdUntil(0, runStart + 15000) == 0 && g.holdUntil(runStart, runStart - 1) == 0,
+              "CudaSliceGuard::holdUntil returns 0 when idle or before runStart");
+        check(g.holdUntil(runStart, runStart + 10999) == 0,
+              "CudaSliceGuard::holdUntil returns 0 just below 1.1 ms");
+        check(g.holdUntil(runStart, runStart + 11000) == runStart + 23000 &&
+              g.holdUntil(runStart, runStart + 19700) == runStart + 23000 &&
+              g.holdUntil(runStart, runStart + 22999) == runStart + 23000,
+              "CudaSliceGuard::holdUntil holds packets inside [1.1, 2.3) ms until 2.3 ms");
+        check(g.holdUntil(runStart, runStart + 23000) == 0,
+              "CudaSliceGuard::holdUntil returns 0 at and past 2.3 ms");
+
+        g.enabled = false;
+        check(g.holdUntil(runStart, runStart + 11000) == 0 &&
+              g.holdUntil(runStart, runStart + 19700) == 0,
+              "CudaSliceGuard::holdUntil returns 0 when enabled=false and probe=0");
+
+        g.probe100ns = 19700;
+        check(g.holdUntil(runStart, runStart + 5000) == runStart + 19700 &&
+              g.holdUntil(runStart, runStart + 19699) == runStart + 19700 &&
+              g.holdUntil(runStart, runStart + 19700) == 0,
+              "CudaSliceGuard::holdUntil honors probe100ns > 0 even when enabled=false");
     }
     return failed?1:0;
 }

@@ -319,12 +319,12 @@ void main(uint3 id : SV_DispatchThreadID, uint3 gid : SV_GroupID, uint3 gtid : S
     const float3 envMin = min(min(min(pC, qC), min(pL, pR)), min(min(pU, pD), min(min(qL, qR), min(qU, qD))));
     const float3 envMax = max(max(max(pC, qC), max(pL, pR)), max(max(pU, pD), max(max(qL, qR), max(qU, qD))));
 
-    // PQ-calibrated thresholds: in HDR10 PQ, even a 1.5-3/255 code dip is a 8-14% luminance drop
-    // in nits (clearly visible as a dark sky ribbon), whereas real moving objects verified via
-    // 3x3 (+/-3px) flow-box matching have err <= 0.75/255.
-    float eps = (outputMode == 2u) ? (0.5 / 255.0) : (1.5 / 255.0);
-    float supportLo = (outputMode == 2u) ? (0.75 / 255.0) : (2.5 / 255.0);
-    float supportHi = (outputMode == 2u) ? (2.25 / 255.0) : (7.0 / 255.0);
+    // Keep PQ HDR10 margins relaxed enough (matching SDR code-space slack) so normal moving
+    // foliage / textured edges in HDR are not clamped when fgBorderGuard is enabled, while
+    // genuine dark border shadow dips are still repaired.
+    float eps = 1.5 / 255.0;
+    float supportLo = 2.5 / 255.0;
+    float supportHi = 7.0 / 255.0;
     if (outputMode == 1u) {
         const float peak = max(1.0, max(envMax.r, max(envMax.g, envMax.b)));
         eps = 0.005 * peak;

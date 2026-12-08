@@ -1,5 +1,6 @@
 #include "veyra/engine/VideoPresenter.h"
 #include "veyra/engine/DoviCurveAdapter.h" // custom: Dolby Vision level 1 -> curve
+#include "veyra/diagnostics/PresentCallTrace.h"
 #include "veyra/engine/PresentationGeometry.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
@@ -234,7 +235,7 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     }
     if(!reuse&&!sink_.initialize(ctx.device(),queue,d,st,prepared?std::move(prepared->xess):nullptr))return false;
     if(reuse)veyra::log::info("present-reuse",std::format("retained native swapchain generation={} format={} fg={} output={}x{}; rebinding drained graph descriptors",generation_,unsigned(graph.outputFormat()),graph.fgEnabled(),graph.workWidth(),graph.workHeight()));
-    pass_={};frameStats_.resetPass();rtvs_.Reset();compositeTarget_.Reset();exclusionUiTarget_.Reset();exclusionHudlessTarget_.Reset();
+    pass_={};frameStats_.resetPass();overlayCompositor_.reset();rtvs_.Reset();compositeTarget_.Reset();exclusionUiTarget_.Reset();exclusionHudlessTarget_.Reset();
     exclusionUiEnabled_=graph.xessEnabled()&&graph.exclusionUi(0)!=nullptr;
     PreparedOpening direct;
     if(!prepared&&!createPresentationPasses(ctx,graph,direct,sink_.xess()!=nullptr))return false;
@@ -294,6 +295,7 @@ bool VideoPresenter::prepareGraphChange(){
 }
 bool VideoPresenter::refresh(ID3D12Device* device){
     prepared_.valid=false;
+    overlayCompositor_.reset();
     // ResizeBuffers keeps the swapchain object and may retain its metadata.
     // Request a resend without forgetting an active hint that must be cleared
     // if the user disables metadata immediately after a resize.
@@ -333,6 +335,7 @@ bool VideoPresenter::ensureXessUiSurfaces(ID3D12Device* device,D3D12_RESOURCE_DE
         const bool matches=*surface&&(*surface)->GetDesc().Width==desc.Width&&
             (*surface)->GetDesc().Height==desc.Height&&(*surface)->GetDesc().Format==desc.Format;
         if(!matches){
+            if(*surface&&!sink_.waitForQueueIdle())return false;
             D3D12_HEAP_PROPERTIES heap{};heap.Type=D3D12_HEAP_TYPE_DEFAULT;
             desc.Flags=D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
             D3D12_CLEAR_VALUE clear{};clear.Format=desc.Format;
@@ -369,61 +372,113 @@ bool VideoPresenter::videoWindowOccluded()
 
 bool VideoPresenter::windowInMotion()const{
     const HWND root=GetAncestor(window_,GA_ROOT);
+    diagnostics::PresentCallTrace::mark("Win32.GetAncestor");
     const HWND marked=root&&root!=window_?root:nullptr;
-    return GetPropW(window_,L"Veyra.InteractiveMove")||GetPropW(window_,L"Veyra.DpiTransition")||
-        (marked&&GetPropW(marked,L"Veyra.InteractiveMove"));
+    const auto moving=GetPropW(window_,L"Veyra.InteractiveMove");
+    diagnostics::PresentCallTrace::mark("Win32.GetPropW InteractiveMove");
+    if(moving)return true;
+    const auto dpi=GetPropW(window_,L"Veyra.DpiTransition");
+    diagnostics::PresentCallTrace::mark("Win32.GetPropW DpiTransition");
+    if(dpi)return true;
+    if(!marked)return false;
+    const auto parentMoving=GetPropW(marked,L"Veyra.InteractiveMove");
+    diagnostics::PresentCallTrace::mark("Win32.GetPropW root InteractiveMove");
+    return parentMoving!=nullptr;
 }
+bool VideoPresenter::preparedBlitComplete() const{
+    return prepared_.valid&&pipeline::fenceComplete(presentationFence_.Get(),prepared_.blitFence);
+}
+bool VideoPresenter::orderGraphAfterPreblit(ID3D12CommandQueue* nextGraphQueue){
+    if(!lastPreblitFence_||!presentationFence_||nextGraphQueue==presentationQueue_.Get())return true;
+    if(!nextGraphQueue)return false;
+    const auto completed=presentationFence_->GetCompletedValue();
+    if(completed==UINT64_MAX)return false;
+    if(completed>=lastPreblitFence_||
+       (orderedPreblitQueue_==nextGraphQueue&&orderedPreblitFence_==lastPreblitFence_))return true;
+    const HRESULT hr=nextGraphQueue->Wait(presentationFence_.Get(),lastPreblitFence_);
+    if(FAILED(hr)){
+        log::error("present",std::format("preblit order wait fence={} hr=0x{:X}",lastPreblitFence_,unsigned(hr)));
+        return false;
+    }
+    orderedPreblitQueue_=nextGraphQueue;
+    orderedPreblitFence_=lastPreblitFence_;
+    static const bool traceOrder=GetEnvironmentVariableW(L"VEYRA_TEST_DISPLAY_LOCK_TRACE",nullptr,0)!=0;
+    if(traceOrder)log::info("present-blit-order",std::format("fence={}",lastPreblitFence_));
+    return true;
+}
+
 bool VideoPresenter::preparedStillCurrent(){
     // Nothing that decides what this back buffer must contain may have moved since
     // the blit: client size, buffers, the buffer DXGI hands out next, the chain
     // generation, the monitor, or an interactive move/DPI change.
     RECT rc{};GetClientRect(window_,&rc);
+    diagnostics::PresentCallTrace::mark("Prepared.GetClientRect");
     if(unsigned(rc.right)!=prepared_.width||unsigned(rc.bottom)!=prepared_.height)return false;
     if(sink_.width()!=prepared_.sinkWidth||sink_.height()!=prepared_.sinkHeight)return false;
-    if(generation_!=prepared_.generation||windowInMotion())return false;
-    if(MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST)!=prepared_.monitor)return false;
+    if(generation_!=prepared_.generation)return false;
+    diagnostics::PresentCallTrace::mark("Prepared.compare dimensions");
+    if(windowInMotion())return false;
+    const auto monitor=MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST);
+    diagnostics::PresentCallTrace::mark("Prepared.MonitorFromWindow");
+    if(monitor!=prepared_.monitor)return false;
     uint32_t index=0;
     if(!sink_.currentBackBuffer(&index)||index!=prepared_.backBuffer)return false;
-    return SUCCEEDED(presentationDevice_?presentationDevice_->GetDeviceRemovedReason():S_OK);
+    const auto reason=presentationDevice_?presentationDevice_->GetDeviceRemovedReason():S_OK;
+    diagnostics::PresentCallTrace::mark("Prepared.GetDeviceRemovedReason");
+    return SUCCEEDED(reason);
 }
-bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,int64_t pacingOffset100ns) {
+bool VideoPresenter::present(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,std::optional<int64_t> displaySlotOffset100ns) {
+    diagnostics::PresentCallTrace::mark("VideoPresenter.present entry");
     if(prepared_.valid){
+        const uint64_t curSubSerial=overlays_?overlays_->subtitles.serial():0;
+        const uint64_t curHudSerial=overlays_?overlays_->gameSubHud.serial():0;
         const bool same=!retainUnchanged&&!(capture_&&capture_->blocksPrepareAhead())&&prepared_.slot==slot&&prepared_.generated==generated&&prepared_.referencesValid==referencesValid&&
             prepared_.comparison==comparison&&prepared_.baseReference==baseReference&&prepared_.split==split&&
             prepared_.identity==identity&&prepared_.view==view&&prepared_.pts==sourcePts100ns&&
-            prepared_.retained.frameStatsCorner==frameStatsCorner_;
+            prepared_.retained.frameStatsCorner==frameStatsCorner_&&
+            prepared_.retained.subtitleSerial==curSubSerial&&
+            prepared_.retained.gameSubSerial==curHudSerial;
+        diagnostics::PresentCallTrace::mark("Prepared.match frame");
         if(same&&preparedStillCurrent()){
             // P1: the blit is already on the GPU; only the flip is left.
             const auto p=prepared_;prepared_.valid=false;++preblitFlips_;
             reflexFrame_=0;   // the prepared frame keeps the id it was blitted with
             const auto flipStart=std::chrono::steady_clock::now();
+            diagnostics::PresentCallTrace::mark("Prepared.dispatch flip");
             return finishPresent(ctx,presentationRing_,flipStart,presentationRing_.cpuWaitMilliseconds(),false,flipStart,flipStart,
-                                 p.reflexFrame,p.generated,p.identity,false,p.retained,p.backBuffer,true);
+                                 p.reflexFrame,p.generated,p.identity,false,p.retained,p.backBuffer,true,displaySlotOffset100ns.has_value(),p.observeContent);
         }
         prepared_.valid=false;++preblitDiscards_;
     }
-    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,retainUnchanged,false,pacingOffset100ns);
+    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,retainUnchanged,false,displaySlotOffset100ns);
 }
 bool VideoPresenter::prepareAhead(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns){
     static const bool disabled=GetEnvironmentVariableW(L"VEYRA_TEST_NO_PREBLIT",nullptr,0)!=0;
     if(disabled)return false;
     if(prepared_.valid){
+        const uint64_t curSubSerial=overlays_?overlays_->subtitles.serial():0;
+        const uint64_t curHudSerial=overlays_?overlays_->gameSubHud.serial():0;
         if(prepared_.slot==slot&&prepared_.generated==generated&&prepared_.identity==identity&&prepared_.view==view&&
            prepared_.comparison==comparison&&prepared_.referencesValid==referencesValid&&prepared_.pts==sourcePts100ns&&
-           prepared_.retained.frameStatsCorner==frameStatsCorner_)return true;
+           prepared_.retained.frameStatsCorner==frameStatsCorner_&&
+           prepared_.retained.subtitleSerial==curSubSerial&&
+           prepared_.retained.gameSubSerial==curHudSerial)return true;
         prepared_.valid=false;++preblitDiscards_;
     }
     if(!presentationQueue_||sink_.xess()||comparison||(capture_&&capture_->blocksPrepareAhead())||
        latestDovi_.valid||!hasPresented_)return false;
-    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,false,true,0);
+    return presentImpl(ctx,sharedRing,graph,slot,generated,referencesValid,comparison,baseReference,split,identity,view,sourcePts100ns,false,true);
 }
-bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,int64_t pacingOffset100ns) {
+bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& sharedRing,pipeline::EnhanceGraph& graph,unsigned slot,bool generated,bool referencesValid,int comparison,bool baseReference,float split,pipeline::FrameIdentity identity,PreviewView view,int64_t sourcePts100ns,bool retainUnchanged,bool prepareOnly,std::optional<int64_t> displaySlotOffset100ns) {
+    diagnostics::PresentCallTrace::mark("VideoPresenter.inline entry");
     const PreviewView requestedView=view;
     const auto reflexFrame=reflexFrame_;reflexFrame_=0;
     auto& ring=presentationQueue_?presentationRing_:sharedRing;
     auto* fence=presentationFence_?presentationFence_.Get():ctx.fence();
     if(!prepareOnly)xessFailed_=false;
-    RECT rc{};GetClientRect(window_,&rc);if(rc.right<1||rc.bottom<1)return !prepareOnly;
+    RECT rc{};GetClientRect(window_,&rc);
+    diagnostics::PresentCallTrace::mark("Inline.GetClientRect");
+    if(rc.right<1||rc.bottom<1)return !prepareOnly;
     // A prepared blit needs DXGI capacity for its back buffer now (explicit VSync
     // pacing); without it the flip-model buffer may still be queued.
     if(prepareOnly&&!sink_.presentationReady())return false;
@@ -457,6 +512,12 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         targetWidth=std::max({targetWidth,sink_.width(),monitorWidth_});
         targetHeight=std::max({targetHeight,sink_.height(),monitorHeight_});
     }
+    if(overlays_){
+        const auto packed=GpuOverlayMailbox::pack(targetWidth,targetHeight);
+        overlays_->subtitles.extent.store(packed,std::memory_order_relaxed);
+        overlays_->gameSubHud.extent.store(packed,std::memory_order_relaxed);
+    }
+    const auto frameOverlays=GpuOverlayCompositor::capture(overlays_);
     // The UI keeps pumping messages during the native move loop. Retain and
     // stretch current buffers there instead of repeatedly draining the GPU
     // and rebuilding provider resources at monitor/DPI boundaries.
@@ -542,6 +603,55 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         }
     }
     HdrCurveSettings effective=followDovi?engine::doviCurveFromLevel1(latestDovi_,hdrCurve,graph.doviFollowAverage(),smoothedAvgPq,smoothedPeakPq):hdrCurve;
+    // Custom (2026-12-01): content peak detection, following mpv's semantics.
+    //
+    // The display peak answers "how bright can this panel go"; the content peak
+    // answers "how bright is this scene". libplacebo and mpv keep them apart for a
+    // reason: tone-mapping a 100-nit scene against a 446-nit ceiling does nothing,
+    // because the shoulder is never reached. Pulling the curve's reference down to
+    // the measured scene peak lets the same highlight actually be compressed.
+    //
+    // mpv's option is `--hdr-compute-peak=<auto|yes|no>` and its DEFAULT IS `auto`,
+    // not `yes`:
+    //
+    //   "The special value auto (default) will enable HDR peak computation ...
+    //    if the video is static HDR10 ... without [dynamic] metadata"
+    //
+    // i.e. measure only when the stream has nothing better to offer, which on this
+    // machine means:
+    //   * static HDR10 (no RPU, no ST 2094-40 SEI) -> measure;
+    //   * Dolby Vision (any profile)               -> skip, the RPU's L1 says it;
+    //   * HDR10+ (ST 2094-40 scene metadata)       -> skip, scene-max says it.
+    // Both dynamic formats arrive in DoviFrameInfo (HDR10+ is tagged with
+    // kHdr10PlusProfile, see FramePacket.h), so `latestDovi_.valid` covers both.
+    // layering a second estimate on top of either would fight the metadata.
+    //
+    // Only the curve's own reference moves. The display peak (and therefore the
+    // physical ceiling) is untouched, so this can never brighten beyond the panel;
+    // it only stops the curve from sitting idle on dim content.
+    const bool hasDynamicMetadata=latestDovi_.valid;
+    if(contentPeakKnown_&&contentPeakNits_>10.0&&!hasDynamicMetadata&&effective.enabled){
+        // Never raise the reference above the display's stated peak - the measurement
+        // is a floor on what content needs, not a licence to exceed the panel.
+        const double displayPeak=effective.displayPeakNits>0?double(effective.displayPeakNits):0.0;
+        const double reference=displayPeak>0.0
+            ?std::min(contentPeakNits_,displayPeak)
+            :contentPeakNits_;
+        // Reuse the roll-off fields: the content peak re-anchors the highlight knee
+        // the same way the display peak does, just per scene instead of per session.
+        if(effective.highlightStartNits==0||double(effective.highlightStartNits)>reference)
+            effective.highlightStartNits=unsigned(std::lround(std::max(100.0,reference*0.9)));
+    } else if(veyra::log::verboseFrameLogs()&&contentPeakKnown_&&hasDynamicMetadata){
+        // mpv's auto verdict: dynamic metadata wins, the measurement is ignored.
+        // Logged once per source so "why is content peak not doing anything" is
+        // answerable without reading the code.
+        if(!contentPeakSkippedLogged_){
+            contentPeakSkippedLogged_=true;
+            veyra::log::info("content-peak",std::format(
+                "scene peak={:.1f} nit ignored: stream carries {} metadata, which states the scene brightness itself (mpv's hdr-compute-peak=auto skips measurement in this case)",
+                contentPeakNits_,latestDovi_.profile==pipeline::kHdr10PlusProfile?"HDR10+":"Dolby Vision"));
+        }
+    }
     // Custom: smooth the value that actually reaches the blit. Smoothing the peak is
     // not enough: the knee goes through clamp() and min(user), both of which flatten
     // or step, so the output can jump while the input is already smooth. This is what
@@ -615,7 +725,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     const bool traceDovi=latestDovi_.valid&&envTraceDovi;
     const RetainedFrame retained{graph.presentationReadyFenceObject(slot,generated),graph.presentationReadyFence(slot,generated),
         slot,unsigned(rc.right),unsigned(rc.bottom),generated,referencesValid,baseReference,IsWindowVisible(window_)!=FALSE,
-        comparison,split,view,identity,MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),graph.hdrOutput()?effective:HdrCurveSettings{},frameStatsCorner_};
+        comparison,split,view,identity,MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),graph.hdrOutput()?effective:HdrCurveSettings{},frameStatsCorner_,
+        frameOverlays.subtitleSerial(),frameOverlays.gameSubSerial()};
     // Pausing keeps the last flip-model buffer visible. Re-submit only when
     // its producer fence, view, comparison, visibility, monitor or size changes.
     // Deferred resize must keep polling until the actual buffers match.
@@ -637,7 +748,13 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         if(!refresh(ctx.device()))return false;lastResize_=now;xessWasEnabled_=false;
         metadataDirty_=true;
     }
+    if(overlays_&&sink_.bufferWidth()&&sink_.bufferHeight()){
+        const auto packed=GpuOverlayMailbox::pack(sink_.bufferWidth(),sink_.bufferHeight());
+        overlays_->subtitles.extent.store(packed,std::memory_order_relaxed);
+        overlays_->gameSubHud.extent.store(packed,std::memory_order_relaxed);
+    }
     applyHdrMetadata(graph,hdrMetadata,effective,identity);
+    diagnostics::PresentCallTrace::mark("Inline.window and HDR setup");
     const auto resizeEnd=std::chrono::steady_clock::now();
     if(auto* xess=sink_.xess()){
         uint32_t preparedId=0;
@@ -649,15 +766,32 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         auto* producerFence=graph.presentationReadyFenceObject(slot,generated);
         if(!producerFence){veyra::log::error("present","missing producer fence");return false;}
         const HRESULT hr=presentationQueue_->Wait(producerFence,graph.presentationReadyFence(slot,generated));
+        diagnostics::PresentCallTrace::mark("Inline.queue Wait enqueue");
         if(FAILED(hr)){veyra::log::error("present",std::format("producer handoff wait hr=0x{:X}",unsigned(hr)));return false;}
     }
-    Status st=Status::Ok;uint32_t commandSlot=0;auto* list=ring.acquireNext(commandSlot,st);if(!list)return false;
+    Status st=Status::Ok;uint32_t commandSlot=0;auto* list=ring.acquireNext(commandSlot,st);
+    diagnostics::PresentCallTrace::mark("Inline.command slot acquire");
+    if(!list)return false;
     reflex_.blitStart(reflexFrame);
     gpuTimer_.frame(identity.sourceFrameId?identity:pipeline::FrameIdentity{0,0,submittedCount()+1},fence);gpuTimer_.mark(list,diagnostics::GpuStage::Blit);
     uint32_t backBufferIndex=0;
     auto* source=generated?graph.generatedFrameResource(slot):graph.videoFrameResource(slot);auto* bb=sink_.currentBackBuffer(&backBufferIndex);if(!bb)return false;
     auto* renderTarget=copyBeforePresent_?compositeTarget_.Get():bb;
     if(!source||!renderTarget)return false;
+    bool overlayPendingCommit=false;
+    struct OverlayUploadGuard{
+        GpuOverlayCompositor& compositor;
+        bool& pending;
+        ~OverlayUploadGuard(){if(pending)compositor.discardUploads();}
+    } overlayGuard{overlayCompositor_,overlayPendingCommit};
+    const bool overlayCompositorReady=overlayCompositor_.prepareAndUpload(ctx.device(),list,commandSlot,graph.outputFormat(),frameOverlays);
+    overlayPendingCommit=true;
+    if(overlays_&&!frameOverlays.empty()){
+        const bool failed=!overlayCompositorReady;
+        if(frameOverlays.subtitles)overlays_->subtitles.failed.store(failed,std::memory_order_relaxed);
+        if(frameOverlays.gameSubHud)overlays_->gameSubHud.failed.store(failed,std::memory_order_relaxed);
+    }
+    const bool hasGpuOverlays=!frameOverlays.empty()&&overlayCompositorReady;
     const auto [renderW,renderH]=view.renderedSize(float(rc.right),float(rc.bottom),float(graph.workWidth()),float(graph.workHeight()));
     const float curveFlag=(hdrCurve.enabled&&graph.hdrOutput())?16.0f:0.0f;
     const bool p7Frame=graph.doviP7Active();
@@ -684,8 +818,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         copyBarriers[1].Transition={bb,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_PRESENT,D3D12_RESOURCE_STATE_COPY_DEST};
         list->ResourceBarrier(2,copyBarriers);
         list->CopyResource(bb,source);
-        const bool overlayReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
-        if(overlayReady){
+        const bool frameStatsReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
+        if(hasGpuOverlays||frameStatsReady){
             copyBarriers[0].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_SOURCE;
             copyBarriers[0].Transition.StateAfter=D3D12_RESOURCE_STATE_COMMON;
             copyBarriers[1].Transition.StateBefore=D3D12_RESOURCE_STATE_COPY_DEST;
@@ -694,7 +828,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             const D3D12_CPU_DESCRIPTOR_HANDLE rtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(backBufferIndex)*inc_};
             const D3D12_VIEWPORT viewport{0,0,float(bufferWidth),float(bufferHeight),0,1};
             list->RSSetViewports(1,&viewport);
-            frameStats_.draw(list,rtv,bufferWidth,bufferHeight,frameStatsCorner_);
+            if(hasGpuOverlays)overlayCompositor_.draw(list,bb,rtv,bufferWidth,bufferHeight,graph.outputFormat(),frameOverlays,false);
+            if(frameStatsReady)frameStats_.draw(list,rtv,bufferWidth,bufferHeight,frameStatsCorner_);
             D3D12_RESOURCE_BARRIER done{};
             done.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
             done.Transition={bb,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_RENDER_TARGET,D3D12_RESOURCE_STATE_PRESENT};
@@ -774,12 +909,23 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         dims[12]=std::max(1.0f,peak-start)*float(effective.rollOffPercent)/100.0f;
         dims[13]=float(effective.peakCapNits);
     }
-    dims[14]=widthRatio;dims[15]=0.0f;
+    dims[14]=widthRatio;
+    // curve1.w is the guard's envelope: the coverage probe counts samples whose
+    // luminance or any channel exceeds it. max(M,T) is the brightest the picture
+    // can legitimately reach (M = the RPU's own peak, T = the display's), so a
+    // sample above it means the frame is not what its metadata claims. Zero keeps
+    // the check off, which is what happens while the expansion is not running.
+    dims[15]=doviExpansionActive?float(std::max(doviMasterNits,doviCeilingNits)):0.0f;
     // The expansion's two nits values and its whole-picture verdict in extras.z.
     // Both nits stay 0 while the expansion is off, which disables it in the shader.
     dims[16]=doviExpansionActive?float(doviMasterNits):0.0f;
     dims[17]=doviExpansionActive?float(doviCeilingNits):0.0f;
-    dims[18]=doviExpansionActive?1.0f:0.0f;
+    // extras.z is CB1's whole-picture verdict. The shader expands only when it is
+    // 1, so the entire frame either gets the lift or none of it does - "there is no
+    // per-pixel mixture of expanded and unexpanded content". When the probe is not
+    // producing samples (not yet issued, failed, or a different curve scope) the
+    // guard cannot have tripped, so allow.
+    dims[18]=(doviExpansionActive&&doviGuardOverflow_==0)?1.0f:0.0f;
     dims[19]=0.0f;
     if(traceDovi){
         // Gated trace: proves the per-frame curve reached the blit constants.
@@ -806,7 +952,22 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     if(doviTable_)list->SetGraphicsRootConstantBufferView(2,doviTable_->GetGPUVirtualAddress()+UINT64(doviTableBound_)*kDoviTableSlotBytes);
     list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);list->DrawInstanced(3,1,0,0);
-    const bool observe=probeObserved_&&curveFlag!=0.0f;
+    // The probe must run whenever something consumes it, not only while the
+    // statistics panel is open.
+    //
+    // Before this, `observe` was `probeObserved_ && curveFlag`, and probeObserved_
+    // is driven purely by the UI (panel visible AND both accordions open). Two
+    // things silently depended on it that have nothing to do with the panel:
+    //   * content-peak detection - no probe means no measurement, so
+    //     hdr-compute-peak style detection was off during normal playback;
+    //   * the CB1 whole-picture guard - the lines below forced
+    //     doviGuardOverflow_=0 whenever the panel was closed, so dims[18] became 1
+    //     for EVERY frame and the "expand all or none" verdict was bypassed.
+    //
+    // Now the probe runs when the curve is on OR the DV expansion is live OR the
+    // panel asked for it. probeObserved_ only decides whether the counters are
+    // published for display, never whether they exist.
+    const bool observe=(probeObserved_||curveFlag!=0.0f||doviExpansionActive);
     const bool sameScope=probeCurve_==hdrCurve&&probeIdentity_.epoch==identity.epoch&&probeIdentity_.settingsRevision==identity.settingsRevision;
     if(!observe||!sameScope)liveCoverage_={};
     if(probePending_&&pipeline::fenceComplete(fence,probeFenceValue_))publishLiveCoverage(hdrCurve,identity);
@@ -823,10 +984,25 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         const auto cpu=probeCpuViews_->GetCPUDescriptorHandleForHeapStart();
         probePass_.bind(list,dims,gpu.ptr,gpu.ptr+probePass_.increment);
         const UINT zero[4]{};list->ClearUnorderedAccessViewUint({gpu.ptr+probePass_.increment},cpu,probeStats_.Get(),zero,0,nullptr);
+        // Clear the content-peak histogram before the same dispatch that fills both
+        // buffers. One dispatch writes stats[] and the histogram together (see
+        // HdrCurveCoverage.hlsl); dispatching twice would count every sample twice.
+        const bool hasHistogram=peakHistogram_&&peakHistogramReadback_;
+        if(hasHistogram){
+            const auto hgpu=probePass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+probePass_.increment*2;
+            const auto hcpu=probeCpuViews_->GetCPUDescriptorHandleForHeapStart().ptr+probePass_.increment*2;
+            list->ClearUnorderedAccessViewUint({hgpu},{hcpu},peakHistogram_.Get(),zero,0,nullptr);
+            state.uavBarrier(list,peakHistogram_.Get());
+        }
         state.uavBarrier(list,probeStats_.Get());list->Dispatch(8,5,1);
         state.transition(list,probeStats_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
         list->CopyBufferRegion(probeReadback_.Get(),0,probeStats_.Get(),0,kProbeStatsBytes);
         state.transition(list,probeStats_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        if(hasHistogram){
+            state.transition(list,peakHistogram_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
+            list->CopyBufferRegion(peakHistogramReadback_.Get(),0,peakHistogram_.Get(),0,kPeakHistogramBytes);
+            state.transition(list,peakHistogram_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        }
         state.transition(list,source,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         // Restore the present state for comparisons, subtitles and provider work.
         list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
@@ -850,8 +1026,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             if(veyra::log::verboseFrameLogs())veyra::log::info("comparison",std::format("real-frame source={} epoch={} revision={} reference={} mode={} split={} (same leased frame)",identity.sourceFrameId,identity.epoch,identity.settingsRevision,baseReference?"base":"input",comparison,split));
         }
     }
-    const bool overlayReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
-    if(overlayReady&&sink_.xess()&&!exclusionUiEnabled_&&!xessFrameStatsFailed_){
+    const bool frameStatsReady=frameStatsCorner_>=0&&frameStats_.prepare(ctx.device(),graph.outputFormat());
+    if((frameStatsReady||hasGpuOverlays)&&sink_.xess()&&!exclusionUiEnabled_&&!xessFrameStatsFailed_){
         xessFrameStatsFailed_=!ensureXessUiSurfaces(ctx.device(),bb->GetDesc());
         if(!xessFrameStatsFailed_){
             pipeline::StateTracker clean;
@@ -863,7 +1039,8 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
             clean.transition(list,bb,D3D12_RESOURCE_STATE_RENDER_TARGET);
         }
     }
-    overlayCorner=overlayReady&&!xessFrameStatsFailed_?frameStatsCorner_:-1;
+    if(hasGpuOverlays)overlayCompositor_.draw(list,renderTarget,rtv,bufferWidth,bufferHeight,graph.outputFormat(),frameOverlays,false);
+    overlayCorner=frameStatsReady&&!xessFrameStatsFailed_?frameStatsCorner_:-1;
     frameStats_.draw(list,rtv,bufferWidth,bufferHeight,overlayCorner);
     for(auto& b:barriers)std::swap(b.Transition.StateBefore,b.Transition.StateAfter);
     if(copyBeforePresent_)barriers[1].Transition.StateAfter=D3D12_RESOURCE_STATE_COPY_SOURCE;
@@ -882,13 +1059,23 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     // COMMON, and the consumer fence signalled after this list covers the read.
     bool captureRecorded=false;
     struct CaptureGuard{PresentCapture* capture;bool& recorded;~CaptureGuard(){if(recorded&&capture)capture->discarded();}} captureGuard{capture_,captureRecorded};
-    if(capture_){
+    static const bool traceLuma=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_LUMA",nullptr,0)!=0;
+    if(traceLuma&&!sink_.xess()&&!contentReadback_)contentReadback_=std::make_unique<ConsoleAimReadback>(true);
+    auto* contentTap=sink_.xess()?nullptr:contentReadback_.get();
+    bool contentRecorded=false;
+    CaptureGuard contentGuard{contentTap,contentRecorded};
+    if(capture_||contentTap){
         const uint32_t hdrMode=graph.hdrOutput()?(graph.hdr10Output()?2u:1u):0u;
         const uint32_t preferredWidth=graph.usesPreviewDisplayResolution()?graph.workWidth():graph.sourceWidth();
         const uint32_t preferredHeight=graph.usesPreviewDisplayResolution()?graph.workHeight():graph.sourceHeight();
         PresentCapture::Frame captureFrame{source,graph.outputFormat(),graph.workWidth(),graph.workHeight(),hdrMode,graph.outputDitherStep(),generated,preferredWidth,preferredHeight,graph.highQualityPresentation()};
-        captureFrame.pacingOffset100ns=pacingOffset100ns;
-        captureRecorded=capture_->record(list,captureFrame);
+        captureFrame.pacingOffset100ns=displaySlotOffset100ns.value_or(0);
+        if(capture_)captureRecorded=capture_->record(list,captureFrame);
+        if(contentTap){
+            // A new blit replaces any prepared frame that did not flip.
+            contentTap->discarded();
+            contentRecorded=contentTap->record(list,captureFrame);
+        }
     }
     // Interpolation region for the XeSS present-sink FG backend.
     // It must follow the PresentBlit view mapping (contain * zoom, view
@@ -1013,6 +1200,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                     size_t(pipeline::kOutputPoolSlots+4+slot)*pass_.increment});
                 list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                 list->DrawInstanced(3,1,0,0);
+                if(hasGpuOverlays)overlayCompositor_.draw(list,nullptr,uiRtv,bufferWidth,bufferHeight,graph.outputFormat(),frameOverlays,true);
                 frameStats_.draw(list,uiRtv,bufferWidth,bufferHeight,overlayCorner);
                 uiState.transition(list,sourceUi,D3D12_RESOURCE_STATE_COMMON);
                 uiState.transition(list,ui,D3D12_RESOURCE_STATE_COMMON);
@@ -1033,13 +1221,14 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 list->DrawInstanced(3,1,0,0);
                 uiState.transition(list,sourceHudless,D3D12_RESOURCE_STATE_COMMON);
                 uiState.transition(list,hudless,D3D12_RESOURCE_STATE_COMMON);
-            }else if(overlayCorner>=0){
+            }else if((overlayCorner>=0||(hasGpuOverlays&&!xessFrameStatsFailed_))&&exclusionUiTarget_&&exclusionHudlessTarget_){
                 ui=exclusionUiTarget_.Get();hudless=exclusionHudlessTarget_.Get();
                 pipeline::StateTracker uiState;
                 uiState.transition(list,ui,D3D12_RESOURCE_STATE_RENDER_TARGET);
                 const D3D12_CPU_DESCRIPTOR_HANDLE uiRtv{rtvs_->GetCPUDescriptorHandleForHeapStart().ptr+size_t(5)*inc_};
                 const float transparent[4]{};
                 list->ClearRenderTargetView(uiRtv,transparent,0,nullptr);
+                if(hasGpuOverlays)overlayCompositor_.draw(list,nullptr,uiRtv,bufferWidth,bufferHeight,graph.outputFormat(),frameOverlays,true);
                 frameStats_.draw(list,uiRtv,bufferWidth,bufferHeight,overlayCorner);
                 uiState.transition(list,ui,D3D12_RESOURCE_STATE_COMMON);
             }
@@ -1060,10 +1249,18 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     }
 
     gpuTimer_.mark(list,diagnostics::GpuStage::Blit,true);gpuTimer_.resolve(list);
-    if(!ring.submitAndSignal(commandSlot))return false;gpuTimer_.submitted(ring.lastSignaledValue());
+    if(identity.sourceFrameId)ring.traceNextSubmission(commandSlot,identity,"PresentBlit",generated?"generated":"real");
+    diagnostics::PresentCallTrace::mark("Inline.record blit commands");
+    const bool blitSubmitted=ring.submitAndSignal(commandSlot);
+    diagnostics::PresentCallTrace::mark("Inline.submit blit commands");
+    if(!blitSubmitted)return false;
+    overlayPendingCommit=false;overlayCompositor_.commitUploads();
+    gpuTimer_.submitted(ring.lastSignaledValue());
     reflex_.blitEnd(reflexFrame);
     const bool observePresent=captureRecorded;
     if(captureRecorded){captureRecorded=false;capture_->submitted(fence,ring.lastSignaledValue());}
+    const bool observeContent=contentRecorded;
+    if(contentRecorded){contentRecorded=false;contentTap->submitted(fence,ring.lastSignaledValue());}
     if(probeIssued){probePending_=true;probeFenceValue_=ring.lastSignaledValue();}
     // Custom: collect the previous probe as soon as the GPU reports it complete.
     // GetCompletedValue is a plain read, so presentation never waits here.
@@ -1071,25 +1268,29 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         publishLiveCoverage(hdrCurve,identity);
     if(presentationQueue_)graph.presentationSubmitted(slot,fence,ring.lastSignaledValue());
     if(prepareOnly){
+        lastPreblitFence_=ring.lastSignaledValue();
         prepared_={true,slot,generated,referencesValid,baseReference,comparison,split,identity,requestedView,sourcePts100ns,
             unsigned(rc.right),unsigned(rc.bottom),sink_.width(),sink_.height(),backBufferIndex,generation_,reflexFrame,
-            MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),retained};
+            MonitorFromWindow(window_,MONITOR_DEFAULTTONEAREST),retained,ring.lastSignaledValue(),observeContent};
         ++preblitPrepared_;
         return true;
     }
-    return finishPresent(ctx,ring,presentStart,slotWaitStart,resized,resizeEnd,beginEnd,reflexFrame,generated,identity,observePresent,retained,backBufferIndex,false);
+    return finishPresent(ctx,ring,presentStart,slotWaitStart,resized,resizeEnd,beginEnd,reflexFrame,generated,identity,observePresent,retained,backBufferIndex,false,displaySlotOffset100ns.has_value(),observeContent);
 }
 bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRing& ring,std::chrono::steady_clock::time_point presentStart,double slotWaitStart,
                                    bool resized,std::chrono::steady_clock::time_point resizeEnd,std::chrono::steady_clock::time_point beginEnd,
                                    uint64_t reflexFrame,bool generated,pipeline::FrameIdentity identity,bool observePresent,const RetainedFrame& retained,
-                                   unsigned backBufferIndex,bool prepared){
+                                   unsigned backBufferIndex,bool prepared,bool retainDisplaySlot,bool observeContent){
     Status st=Status::Ok;
     lastBuffer_=backBufferIndex;hasPresented_=true;
     const auto dxgiStart=std::chrono::steady_clock::now();
+    diagnostics::PresentCallTrace::mark("VideoPresenter.finishPresent entry");
     lastPresentCallHost100ns_=std::chrono::duration_cast<std::chrono::nanoseconds>(dxgiStart.time_since_epoch()).count()/100;
     reflex_.presentStart(reflexFrame,generated);
-    const bool presented=sink_.present(st);
+    diagnostics::PresentCallTrace::mark("Reflex.presentStart");
+    const bool presented=sink_.present(st,retainDisplaySlot);
     if(observePresent)capture_->presented(presented?lastPresentCallHost100ns_:0);
+    if(observeContent)contentReadback_->presented(presented?lastPresentCallHost100ns_:0);
     reflex_.presentEnd(reflexFrame,generated);
     const auto presentEnd=std::chrono::steady_clock::now();
     const auto ms=[](auto d){return std::chrono::duration<double,std::milli>(d).count();};
@@ -1106,18 +1307,30 @@ bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlot
         displayCompositionMode_=scanout.compositionMode;
         displayScanoutP95Ms_=scanout.samples>=10?scanout.p95Ms:-1;
         const auto liveTelemetry=displayStats?sink_.scanoutTelemetry():gfx::ScanoutTelemetry{};
-        if(liveTelemetry.supported&&liveTelemetry.fps>0.0){
-            displayedFps_=liveTelemetry.fps;
-        }else{
-            displayedFps_=scanout.scanoutElapsedMs>=200.0?(double(scanout.scanoutDisplayed)*1000.0/scanout.scanoutElapsedMs):-1.0;
-        }
-        lastScanoutDrops_=scanout.scanoutDrops;
-        lastScanoutRepeats_=scanout.scanoutRepeats;
         const bool vrrCapable = gfx::vrrPresentationAvailable(vrr_);
         // ADL reports FreeSync availability in this mode, without a scanout-active flag.
         const bool vrrActive = currentVrrActive();
+        const bool fixedSlotCounts = !vrrActive && (!liveTelemetry.supported || liveTelemetry.fixedRefreshSlotCounters);
+        if(liveTelemetry.supported&&liveTelemetry.fps>0.0){
+            displayedFps_=liveTelemetry.fps;
+        }else{
+            displayedFps_=fixedSlotCounts&&scanout.scanoutElapsedMs>=200.0
+                ? double(scanout.scanoutDisplayed)*1000.0/scanout.scanoutElapsedMs : -1.0;
+        }
+        lastScanoutDrops_=fixedSlotCounts?scanout.scanoutDrops:0;
+        lastScanoutRepeats_=fixedSlotCounts?scanout.scanoutRepeats:0;
         sink_.setVrrActive(vrrActive);
-        if(scanout.samples||scanout.compositionMode>=0||scanout.scanoutDisplayed>0)veyra::log::info("display-latency",std::format("presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} displayedFps={:.2f} scanoutDrops={} scanoutRepeats={} (DXGI frame statistics: Present call to the vblank that showed it, VSync and Automatic DXGI presents; Automatic dates only frames named as shown; compositionMode 0 composed 1 overlay 2 none 3 failure -1 unknown; not a photon measurement)",scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,scanout.replacedAtLeast,scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive,displayedFps_,scanout.scanoutDrops,scanout.scanoutRepeats));
+        if(scanout.samples||scanout.compositionMode>=0||scanout.scanoutDisplayed>0||liveTelemetry.supported){
+            const auto slotCount=[fixedSlotCounts](uint64_t count){return fixedSlotCounts?int64_t(count):int64_t{-1};};
+            veyra::log::info("display-latency",std::format(
+                "presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} "
+                "replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} displayedFps={:.2f} "
+                "scanoutDrops={} scanoutRepeats={} (DXGI frame statistics; VRR FPS counts observed display IDs; "
+                "-1 means unavailable; compositionMode 0 composed 1 overlay 2 none 3 failure)",
+                scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,slotCount(scanout.replacedAtLeast),
+                scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive,displayedFps_,
+                slotCount(scanout.scanoutDrops),slotCount(scanout.scanoutRepeats)));
+        }
         const double sampleSeconds = scanoutSampleAt_.time_since_epoch().count() > 0
             ? std::chrono::duration<double>(presentEnd - scanoutSampleAt_).count() : 0;
         scanoutSampleAt_ = presentEnd;
@@ -1159,23 +1372,97 @@ bool VideoPresenter::ensureCoverageProbe(ID3D12Device* device){
     HRESULT hr=device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,D3D12_RESOURCE_STATE_COMMON,nullptr,IID_PPV_ARGS(&probeStats_));
     if(SUCCEEDED(hr)){heap.Type=D3D12_HEAP_TYPE_READBACK;desc.Flags=D3D12_RESOURCE_FLAG_NONE;hr=device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&probeReadback_));}
     if(FAILED(hr)){log::warn("present-probe",std::format("statistics unavailable hr=0x{:X}",unsigned(hr)));probeStats_.Reset();probeReadback_.Reset();probeFailed_=true;return false;}
-    D3D12_DESCRIPTOR_HEAP_DESC views{};views.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;views.NumDescriptors=1;
+    // The content-peak histogram, beside the counters. Same traffic shape as the
+    // statistics: one small UAV buffer, copied to a readback buffer as a whole,
+    // never mapped while a probe is in flight.
+    {
+        D3D12_RESOURCE_DESC hd{};hd.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;hd.Width=kPeakHistogramBytes;
+        hd.Height=1;hd.DepthOrArraySize=hd.MipLevels=1;hd.SampleDesc.Count=1;hd.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+        hd.Flags=D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        D3D12_HEAP_PROPERTIES hh{};hh.Type=D3D12_HEAP_TYPE_DEFAULT;
+        hr=device->CreateCommittedResource(&hh,D3D12_HEAP_FLAG_NONE,&hd,D3D12_RESOURCE_STATE_COMMON,nullptr,IID_PPV_ARGS(&peakHistogram_));
+        if(SUCCEEDED(hr)){hh.Type=D3D12_HEAP_TYPE_READBACK;hd.Flags=D3D12_RESOURCE_FLAG_NONE;hr=device->CreateCommittedResource(&hh,D3D12_HEAP_FLAG_NONE,&hd,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&peakHistogramReadback_));}
+        if(FAILED(hr)){log::warn("present-probe",std::format("content-peak histogram unavailable hr=0x{:X}",unsigned(hr)));peakHistogram_.Reset();peakHistogramReadback_.Reset();}
+    }
+    D3D12_DESCRIPTOR_HEAP_DESC views{};views.Type=D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;views.NumDescriptors=3;
     hr=device->CreateDescriptorHeap(&views,IID_PPV_ARGS(&probeCpuViews_));
     if(FAILED(hr)){log::warn("present-probe",std::format("statistics CPU descriptor failed hr=0x{:X}",unsigned(hr)));probeStats_.Reset();probeReadback_.Reset();probeFailed_=true;return false;}
-    D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};uav.Format=DXGI_FORMAT_R32_UINT;uav.ViewDimension=D3D12_UAV_DIMENSION_BUFFER;uav.Buffer.NumElements=5;
+    D3D12_UNORDERED_ACCESS_VIEW_DESC uav{};uav.Format=DXGI_FORMAT_R32_UINT;uav.ViewDimension=D3D12_UAV_DIMENSION_BUFFER;uav.Buffer.NumElements=kProbeStatsBytes/sizeof(uint32_t);
     device->CreateUnorderedAccessView(probeStats_.Get(),nullptr,&uav,{probePass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+probePass_.increment});
     device->CreateUnorderedAccessView(probeStats_.Get(),nullptr,&uav,probeCpuViews_->GetCPUDescriptorHandleForHeapStart());
-    log::info("present-probe","GPU statistics 64x36; readback=20 bytes, interval>=250ms, pixelReadbacks=0, additionalSubmits=0");
+    if(peakHistogram_){
+        D3D12_UNORDERED_ACCESS_VIEW_DESC hu{};hu.Format=DXGI_FORMAT_R32_UINT;hu.ViewDimension=D3D12_UAV_DIMENSION_BUFFER;hu.Buffer.NumElements=kPeakHistogramBins;
+        device->CreateUnorderedAccessView(peakHistogram_.Get(),nullptr,&hu,{probePass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+probePass_.increment*2});
+        device->CreateUnorderedAccessView(peakHistogram_.Get(),nullptr,&hu,{probeCpuViews_->GetCPUDescriptorHandleForHeapStart().ptr+probePass_.increment*2});
+    }
+    log::info("present-probe",std::format("GPU statistics 64x36; readback={} bytes ({} counters + {} histogram bins), interval>=250ms, pixelReadbacks=0, additionalSubmits=0",
+        kProbeStatsBytes+(peakHistogram_?kPeakHistogramBytes:0u),kProbeStatsBytes/sizeof(uint32_t),peakHistogram_?kPeakHistogramBins:0u));
     return true;
 }
 void VideoPresenter::publishLiveCoverage(const HdrCurveSettings& curve,pipeline::FrameIdentity identity){
     probePending_=false;
-    if(!probeObserved_||!probeReadback_||probeCurve_!=curve||probeIdentity_.epoch!=identity.epoch||probeIdentity_.settingsRevision!=identity.settingsRevision){liveCoverage_={};return;}
+    // 2026-12-05 (merge 2.2.4): probeObserved_ must NOT gate the readback. It only
+    // says whether the statistics panel is open; the samples themselves are consumed
+    // by content-peak detection and the DV whole-picture guard whether or not anyone
+    // is looking at the panel. Gating here threw every probe result away during
+    // normal playback (panel closed), so content-peak never ran and
+    // doviGuardOverflow_ stayed 0 forever - the CB1 "expand the whole frame or none
+    // of it" rule was silently bypassed. Matches the comment at the call site: the
+    // flag decides what is published, never whether the data exists.
+    if(!probeReadback_||probeCurve_!=curve||probeIdentity_.epoch!=identity.epoch||probeIdentity_.settingsRevision!=identity.settingsRevision){liveCoverage_={};doviGuardOverflow_=0;doviGuardSamples_=0;return;}
     void* mapped=nullptr;const D3D12_RANGE read{0,kProbeStatsBytes};
     const HRESULT hr=probeReadback_->Map(0,&read,&mapped);
-    if(FAILED(hr)||!mapped){log::warn("present-probe",std::format("statistics Map failed hr=0x{:X}",unsigned(hr)));liveCoverage_={};return;}
-    uint32_t counts[5]{};std::memcpy(counts,mapped,sizeof(counts));const D3D12_RANGE written{};probeReadback_->Unmap(0,&written);
+    if(FAILED(hr)||!mapped){log::warn("present-probe",std::format("statistics Map failed hr=0x{:X}",unsigned(hr)));liveCoverage_={};doviGuardOverflow_=0;doviGuardSamples_=0;return;}
+    uint32_t counts[7]{};std::memcpy(counts,mapped,sizeof(counts));const D3D12_RANGE written{};probeReadback_->Unmap(0,&written);
     liveCoverage_={counts[0],counts[1],counts[2],counts[3],counts[0]==kProbeWidth*kProbeHeight};
+    // Custom (2026-11-30): CB1's whole-picture guard verdict for this frame.
+    // The expansion applies to all of the frame or none of it; a frame that
+    // trips either bound must not be partly lifted.
+    doviGuardOverflow_=counts[5];
+    doviGuardSamples_=counts[0];
+    // Custom (2026-12-01): fold the histogram into the content-peak detector.
+    //
+    // The detector wants per-sample luminances, but the GPU already binned them
+    // (2304 samples would be a wasteful readback). Re-expand the bins into a
+    // compacted sample list: each bin contributes its centre luminance repeated
+    // `count` times, which is exactly what the detector's own histogram does.
+    if(peakHistogramReadback_&&counts[6]>0){
+        void* hmapped=nullptr;const D3D12_RANGE hread{0,kPeakHistogramBytes};
+        if(SUCCEEDED(peakHistogramReadback_->Map(0,&hread,&hmapped))&&hmapped){
+            const auto* bins=static_cast<const uint32_t*>(hmapped);
+            static thread_local std::vector<double> expanded;
+            expanded.clear();
+            expanded.reserve(pipeline::kPeakDetectSamples);
+            for(unsigned b=0;b<kPeakHistogramBins&&expanded.size()<size_t(pipeline::kPeakDetectSamples);++b){
+                if(!bins[b])continue;
+                const double pq=double(b)/double(kPeakHistogramBins-1);
+                const double nits=pipeline::pqToNits(pq);
+                const unsigned n=std::min<unsigned>(bins[b],unsigned(pipeline::kPeakDetectSamples-expanded.size()));
+                expanded.insert(expanded.end(),n,nits);
+            }
+            const D3D12_RANGE hwritten{};peakHistogramReadback_->Unmap(0,&hwritten);
+            if(!expanded.empty()){
+                const auto result=contentPeak_.frame(expanded.data(),int(expanded.size()));
+                if(result.valid){
+                    contentPeakNits_=result.smoothedPeakNits;
+                    contentPeakKnown_=result.smoothedPeakNits>0.0;
+                    // One line per probe is too noisy for a 250 ms probe; report on
+                    // the first measurement after a reset and whenever it moves by
+                    // more than 20%, which is what a scene change looks like.
+                    const bool moved=contentPeakLoggedNits_<=0.0
+                        ||result.smoothedPeakNits>contentPeakLoggedNits_*1.2
+                        ||result.smoothedPeakNits<contentPeakLoggedNits_/1.2;
+                    if(moved&&veyra::log::verboseFrameLogs()){
+                        veyra::log::info("content-peak",std::format(
+                            "scene peak={:.1f} nit raw={:.1f} samples={} (percentile={} smoothing={} frames; display peak is unchanged, only the curve's reference moves)",
+                            result.smoothedPeakNits,result.framePeakNits,result.samples,
+                            contentPeak_.settings().percentile,contentPeak_.settings().smoothingFrames));
+                        contentPeakLoggedNits_=result.smoothedPeakNits;
+                    }
+                }
+            }
+        }
+    }
     // A real black frame has samples with zero events and is valid.
 }
 
@@ -1192,17 +1479,23 @@ void VideoPresenter::close(){
     xessInputId_=0;xessWork_={};xessWorkPosition_=0;
     reflex_.close();reflexFrame_=reflexInputFrame_=0;
     if(presentationRing_.initialized())presentationRing_.drainQueue();
+    if(contentReadback_){contentReadback_->discarded();contentReadback_->collectCompleted();}
+    // Drain the presenting queue (including shared-queue XeSS work) and release
+    // the swapchain BEFORE releasing any D3D12 resources referenced by command lists (#169).
+    sink_.shutdown();
     hasPresented_=false;gpuTimer_.close();compositeTarget_.Reset();exclusionUiTarget_.Reset();exclusionHudlessTarget_.Reset();exclusionUiEnabled_=false;copyBeforePresent_=copyEligible_=false;rtvs_.Reset();
     // The expansion table is an UPLOAD heap resource with a live mapping; unmap
     // before releasing it, or the next chain leaks both.
     if(doviTable_){doviTable_->Unmap(0,nullptr);doviTable_.Reset();}
     doviTableMapped_=nullptr;doviTableSlot_=doviTableBound_=0;doviExpansionLive_=false;
     doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;
-    probeStats_.Reset();probeReadback_.Reset();probeCpuViews_.Reset();probePass_={};probePending_=false;probeFailed_=false;probeNext_={};probeCurve_={};probeIdentity_={};liveCoverage_={};pass_={};boundComparisonRefs_={};sink_.shutdown();
+    peakHistogram_.Reset();peakHistogramReadback_.Reset();contentPeak_.reset();contentPeakNits_=0.0;contentPeakKnown_=false;contentPeakLoggedNits_=0.0;contentPeakSkippedLogged_=false;doviGuardOverflow_=0;doviGuardSamples_=0;
+    probeStats_.Reset();probeReadback_.Reset();probeCpuViews_.Reset();probePass_={};probePending_=false;probeFailed_=false;probeNext_={};probeCurve_={};probeIdentity_={};liveCoverage_={};pass_={};frameStats_.resetPass();overlayCompositor_.reset();boundComparisonRefs_={};
     adaptiveBlit_.Reset();adaptiveMotionPass_={};adaptivePassesAttempted_=false;
     presentMotionPass_={};presentMotion_={};previousXessWidth_=previousXessHeight_=0;
     amdObjectDepthPass_={};amdObjectDepth_={};amdObjectDepthEnabled_=false;amdObjectDepthView_=-1;
     presentationRing_.shutdown();presentationFence_.Reset();presentationQueue_.Reset();
+    lastPreblitFence_=orderedPreblitFence_=0;orderedPreblitQueue_=nullptr;
     if(presentationEvent_){CloseHandle(presentationEvent_);presentationEvent_=nullptr;}
     presentationDevice_=nullptr;presentationFormat_=DXGI_FORMAT_UNKNOWN;window_=nullptr;temporarySurface_=nullptr;
 }
@@ -1316,15 +1609,12 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
         effective.outputRate=OutputRateMode::Off;
         capNotice=L"此补帧提供方暂不支持独立输出限帧，已保留设置";
     }
-    // 可变刷新: when the applied monitor mode can request VRR, Automatic presents like
-    // explicit Vsync - the G-SYNC/FreeSync + V-SYNC combination. Inside the
-    // VRR range the panel starts a refresh when the frame arrives, so the
-    // VSync wait is about zero and nothing tears; above the range the
-    // one-deep VSync queue below holds. Without VRR (switch off, another
-    // monitor, driver setting off) Automatic stays Present(0,0).
+    // A VRR request or a G-SYNC display already active with application FG
+    // uses an ordered one-deep flip queue. Present(0,0) can discard the frame
+    // ahead of it even when the GPU and media clock are keeping up.
     displayRefreshHz();
     const bool wasVrrSync=vrrSync_;
-    vrrSync_=vrrSyncWanted(requested,vrr_);
+    vrrSync_=vrrSyncWanted(requested,vrr_,fg&&!xessActive());
     sink_.setVrrActive(currentVrrActive());
     // VRR presentation just started: ask the driver once more whether it runs.
     if(vrrSync_&&!wasVrrSync)vrrConfirmAt_=std::chrono::steady_clock::now()+std::chrono::seconds(3);
@@ -1342,7 +1632,8 @@ PresentationSettings VideoPresenter::configurePresentation(gfx::D3D12DeviceConte
         return line;
     };
     const std::wstring syncMode=vrrSync_?L"显示同步：自动 + 可变刷新":requested.display==DisplaySync::Automatic?L"显示同步：自动":vsync?L"显示同步：垂直同步":L"显示同步：允许撕裂";
-    const std::wstring syncDetail=vrrSync_?(gfx::vrrLevel(vrr_)>=4?L"屏幕跟着画面刷新，不撕裂":L"已请求，等待驱动确认"):requested.display==DisplaySync::Automatic?L"不撕裂，也不等待垂直同步（延迟最低）":L"";
+    const std::wstring syncDetail=!vrrSync_&&requested.display==DisplaySync::Automatic
+        ?L"不撕裂，也不等待垂直同步（延迟最低）":L"";
     if(!reflexDisabled){effective.enabled=false;effective.nvidiaLowLatency=NvidiaLowLatency::Off;sink_.configurePacing(false,vsync,tearing);status=join({L"英伟达低延迟撤销失败，请关闭视频后重试",syncMode,syncDetail});return effective;}
     if(xessActive()){
         // The provider owns Present for its generated frames, so neither the

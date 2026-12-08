@@ -348,7 +348,17 @@ ColumnLayout {
     VSubGroup {
         objectName: "nr-residual-group"
         Layout.fillWidth: true
-        label: qsTr("AI 细节力度微调"); count: editor.residualSpecs.length
+        label: qsTr("AI 细节力度微调"); count: editor.residualSpecs.length + (!editor.amdNr && !editor.residualStack ? 1 : 0)
+        VRow {
+            visible: !editor.amdNr && !editor.residualStack
+            label: qsTr("HDR 高光保护")
+            hint: qsTr("开启后，越亮的区域越接近原始亮度和颜色。仅影响 NVIDIA NR 的 HDR 画面。")
+            VSwitch {
+                objectName: "nr-hdr-highlight-protection"
+                checked: editor.layerData.hdrHighlightProtection ?? false
+                onToggled: checked => editor.edited(editor.layerData.index, "hdrHighlightProtection", checked ? 1 : 0)
+            }
+        }
         VRow {
             label: qsTr("调节方式")
             VSeg {

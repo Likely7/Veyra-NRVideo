@@ -49,7 +49,9 @@ inline int seekMediaInput(AVFormatContext& input, int64_t targetUs, int64_t star
         return avformat_flush(&input);
     }
     // With stream index -1 the target is in AV_TIME_BASE units.
-    return av_seek_frame(&input, -1, targetUs + startTimeUs, AVSEEK_FLAG_BACKWARD);
+    // Match MediaFileSource::framePts() / AudioPipeline: only add positive container start_time.
+    const int64_t startOffsetUs = startTimeUs > 0 ? startTimeUs : 0;
+    return av_seek_frame(&input, -1, targetUs + startOffsetUs, AVSEEK_FLAG_BACKWARD);
 }
 
 // Per-operation deadlines only on networks; immediate owner cancellation on all inputs.

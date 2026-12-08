@@ -70,7 +70,7 @@ private:
     QString selected_, status_, code_, verificationUri_, lastId_, lastName_;
     bool busy_ = false, gamepad_ = true, softwareDecode_ = false, loaded_ = false, streamActive_ = false, signingIn_ = false;
     bool d3d11Decode_ = false;
-    int videoBitrateKbps_ = 0, transportEngine_ = 2; // 1 = V1 原版, 2 = V2 增强版
+    int videoBitrateKbps_ = 0, transportEngine_ = 1; // 1 = V1 原版, 2 = V2 增强版
     QString turnUrl_, turnUser_, turnPass_;
     xbox::StreamResolution resolution_ = xbox::StreamResolution::Auto;
     QVariantMap stream_;

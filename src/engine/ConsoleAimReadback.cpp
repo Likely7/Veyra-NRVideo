@@ -11,6 +11,47 @@ using Microsoft::WRL::ComPtr;
 using remoteplay::AimImage;
 constexpr uint64_t kBytes = AimImage::width * AimImage::height;
 
+// Opt-in local probe. Publish into a bounded shared mapping; never wait for
+// the monitor or write a file from the playback thread.
+class LumaTraceRing {
+public:
+    static constexpr uint32_t slotCount=512;
+    struct Header { volatile LONG64 sequence; uint32_t width,height,slots,stride; };
+    struct Slot { volatile LONG64 sequence; int64_t host; uint32_t generated,reserved; uint8_t pixels[kBytes]; };
+    static_assert(sizeof(Header)==24&&sizeof(Slot)==kBytes+24);
+
+    LumaTraceRing() {
+        wchar_t path[1024]{};
+        const auto length=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_LUMA",path,DWORD(std::size(path)));
+        if(!length||length>=std::size(path))return;
+        const HANDLE file=CreateFileW(path,GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
+                                      nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(file==INVALID_HANDLE_VALUE){log::warn("vfg-luma-trace","sample file could not be created");return;}
+        const DWORD bytes=sizeof(Header)+slotCount*sizeof(Slot);
+        const HANDLE mapping=CreateFileMappingW(file,nullptr,PAGE_READWRITE,0,bytes,nullptr);
+        if(mapping){header_=static_cast<Header*>(MapViewOfFile(mapping,FILE_MAP_WRITE,0,0,bytes));CloseHandle(mapping);}
+        CloseHandle(file);
+        if(!header_){log::warn("vfg-luma-trace","sample file could not be mapped");return;}
+        header_->width=AimImage::width;header_->height=AimImage::height;header_->slots=slotCount;header_->stride=sizeof(Slot);
+        log::info("vfg-luma-trace","256x144 samples keyed to successful Present; bounded ring, no readback wait");
+    }
+    ~LumaTraceRing(){if(header_)UnmapViewOfFile(header_);}
+    explicit operator bool()const{return header_!=nullptr;}
+    void publish(int64_t host,bool generated,const void* pixels){
+        auto* slots=reinterpret_cast<Slot*>(header_+1);
+        const auto sequence=++sequence_;
+        auto& slot=slots[(sequence-1)%slotCount];
+        InterlockedExchange64(&slot.sequence,0);
+        slot.host=host;slot.generated=generated;
+        std::memcpy(slot.pixels,pixels,kBytes);
+        InterlockedExchange64(&slot.sequence,sequence);
+        InterlockedExchange64(&header_->sequence,sequence);
+    }
+private:
+    Header* header_=nullptr;
+    LONG64 sequence_=0;
+};
+
 bool allocate(ID3D12Device* device, D3D12_HEAP_TYPE heap, ComPtr<ID3D12Resource>& output) {
     D3D12_RESOURCE_DESC desc{};
     desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
@@ -34,7 +75,8 @@ struct ConsoleAimReadback::State {
         ComPtr<ID3D12Fence> fence;
         std::weak_ptr<remoteplay::AimTest> destination;
         uint64_t fenceValue = 0;
-        int64_t presentUs = 0;
+        int64_t presentHost = 0;
+        bool generated = false;
     };
     std::atomic<std::shared_ptr<remoteplay::AimTest>> probe;
     std::atomic<bool> wantsFrames{false};
@@ -42,6 +84,7 @@ struct ConsoleAimReadback::State {
     pipeline::ComputePass pass;
     pipeline::DescriptorStager stager;
     std::array<Slot, 3> slots;
+    LumaTraceRing* samples = nullptr;
     int recording = -1;
     int pending = 0;
     int64_t nextCapture = 0;
@@ -79,43 +122,45 @@ struct ConsoleAimReadback::State {
     void collect() {
         // Preserve presentation order even when more than one fence completes.
         std::array<Slot*, 3> readable{&slots[0], &slots[1], &slots[2]};
-        std::sort(readable.begin(), readable.end(), [](const auto* a, const auto* b) { return a->presentUs < b->presentUs; });
+        std::sort(readable.begin(), readable.end(), [](const auto* a, const auto* b) { return a->presentHost < b->presentHost; });
         for (auto* slot : readable) {
             if (!slot->fence) continue;
             const auto completed = slot->fence->GetCompletedValue();
             if (completed < slot->fenceValue) continue;
-            if (const auto destination = slot->destination.lock(); destination && slot->presentUs) {
-                if (completed == UINT64_MAX) {
-                    destination->cancel();
-                    slot->presentUs = 0;
-                }
-            }
-            if (const auto destination = slot->destination.lock(); destination && slot->presentUs) {
+            const auto destination = slot->destination.lock();
+            if (completed==UINT64_MAX && destination) destination->cancel();
+            if (completed!=UINT64_MAX && slot->presentHost && (samples||destination)) {
                 void* pixels = nullptr;
                 const D3D12_RANGE range{0, kBytes};
                 const auto hr = slot->readback->Map(0, &range, &pixels);
                 if (SUCCEEDED(hr) && pixels) {
+                    if(samples) samples->publish(slot->presentHost,slot->generated,pixels);
                     AimImage image;
-                    image.presentUs = slot->presentUs;
-                    std::memcpy(image.luma.data(), pixels, kBytes);
+                    if(destination){
+                        image.presentUs = slot->presentHost / 10;
+                        std::memcpy(image.luma.data(), pixels, kBytes);
+                    }
                     const D3D12_RANGE written{};
                     slot->readback->Unmap(0, &written);
-                    destination->frame(std::move(image));
+                    if(destination) destination->frame(std::move(image));
                 } else {
                     log::warn("console-aim", std::format("Map failed hr=0x{:X}", unsigned(hr)));
-                    destination->cancel();
+                    if(destination) destination->cancel();
                 }
             }
             slot->fence.Reset();
-            slot->presentUs = 0;
+            slot->presentHost = 0;
             slot->destination.reset();
             --pending;
         }
     }
 };
 
-ConsoleAimReadback::ConsoleAimReadback() : p_(std::make_unique<State>()) {}
+ConsoleAimReadback::ConsoleAimReadback(bool traceLuma) : p_(std::make_unique<State>()) {
+    if(traceLuma){static LumaTraceRing ring;if(ring)p_->samples=&ring;}
+}
 ConsoleAimReadback::~ConsoleAimReadback() = default;
+void ConsoleAimReadback::collectCompleted(){if(p_->pending)p_->collect();}
 void ConsoleAimReadback::setProbe(std::shared_ptr<remoteplay::AimTest> probe) {
     const bool wants = probe && probe->needsFrames();
     if (wants) p_->wantsFrames.store(true, std::memory_order_release);
@@ -130,19 +175,17 @@ bool ConsoleAimReadback::record(ID3D12GraphicsCommandList* list, const Frame& fr
     auto& p = *p_;
     const auto probe = p.probe.load();
     if (p.pending) p.collect();
-    if (!probe || !probe->needsFrames() || !frame.texture || frame.width < AimImage::width) return false;
-    if (frame.generated && probe->mode() != remoteplay::AimTest::Mode::Latency) return false;
-    const auto at = std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
-    if (p.previous.lock() != probe) {
-        p.previous = probe;
-        p.nextCapture = 0;
+    if (!frame.texture || frame.width < AimImage::width) return false;
+    if (!p.samples) {
+        if (!probe || !probe->needsFrames() || (frame.generated && probe->mode()!=remoteplay::AimTest::Mode::Latency))return false;
+        const auto at=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        if(p.previous.lock()!=probe){p.previous=probe;p.nextCapture=0;}
+        if(at<p.nextCapture)return false;
+        p.nextCapture=at+12500; // Cap the aiming probe at 80 images/s.
     }
-    if (at < p.nextCapture) return false;
-    p.nextCapture = at + 12500; // Cap the probe at 80 images/s even when FG submits faster.
     ComPtr<ID3D12Device> device;
     if (FAILED(frame.texture->GetDevice(IID_PPV_ARGS(&device))) || !p.open(device.Get())) {
-        if (p.failed) probe->cancel();
+        if (p.failed && probe) probe->cancel();
         return false;
     }
     const auto found = std::find_if(p.slots.begin(), p.slots.end(), [](const auto& slot) { return !slot.fence; });
@@ -170,6 +213,7 @@ bool ConsoleAimReadback::record(ID3D12GraphicsCommandList* list, const Frame& fr
     states.transition(list, frame.texture, D3D12_RESOURCE_STATE_COMMON);
     p.recording = int(i);
     s.destination = probe;
+    s.generated = frame.generated;
     return true;
 }
 void ConsoleAimReadback::submitted(ID3D12Fence* fence, uint64_t value) {
@@ -181,12 +225,13 @@ void ConsoleAimReadback::submitted(ID3D12Fence* fence, uint64_t value) {
 }
 void ConsoleAimReadback::presented(int64_t host100ns) {
     if (p_->recording < 0) return;
-    p_->slots[p_->recording].presentUs = host100ns / 10;
+    p_->slots[p_->recording].presentHost = host100ns;
     p_->recording = -1;
 }
 void ConsoleAimReadback::discarded() {
     if (p_->recording < 0) return;
     p_->slots[p_->recording].destination.reset();
+    p_->slots[p_->recording].presentHost = 0;
     p_->recording = -1;
 }
 } // namespace veyra::engine

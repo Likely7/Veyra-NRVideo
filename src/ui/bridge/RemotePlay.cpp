@@ -1,7 +1,29 @@
 // QML bridge: RemotePlay responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/remoteplay/GamepadButtonMap.h"
+
+#include <array>
 
 namespace veyra::ui {
+namespace {
+QVariantList identityGamepadTargets() {
+    QVariantList list;
+    for (const auto bit : remoteplay::GamepadButtonMap::identity().targets()) list.push_back(int(bit));
+    return list;
+}
+remoteplay::GamepadButtonMap gamepadMapFromList(const QVariantList& list) {
+    using Map = remoteplay::GamepadButtonMap;
+    if (list.size() != Map::Count) return Map::identity();
+    std::array<uint32_t, Map::Count> targets{};
+    for (int i = 0; i < list.size(); ++i) {
+        bool ok = false;
+        const int n = list.at(i).toInt(&ok);
+        if (!ok || n < 0) return Map::identity();
+        targets[size_t(i)] = uint32_t(n);
+    }
+    return Map::fromTargets(targets).value_or(Map::identity());
+}
+}
 // --- PS5 Remote Play (P4-e) ---------------------------------------------------
 namespace {
 constexpr uint32_t kPs5Bitrates[] = {5000, 10000, 15000, 20000, 30000, 50000, 80000, 100000};
@@ -163,7 +185,7 @@ bool QmlPlayerBridge::xboxControlV2() const {
     const auto control = i.engine.xboxControlStatus();
     if (control.requested && (control.stream.transportEngine == 1 || control.stream.transportEngine == 2))
         return control.stream.transportEngine == 2;
-    if (i.xbox) return i.xbox->state().value("transportEngine", 2).toInt() == 2;
+    if (i.xbox) return i.xbox->state().value("transportEngine", 1).toInt() == 2;
 #endif
     return false;
 }
@@ -237,8 +259,8 @@ void QmlPlayerBridge::setupXbox() {
     auto& i = *impl_;
     i.xbox = std::make_unique<ui::XboxModel>();
     connect(i.xbox.get(), &ui::XboxModel::notice, this, &QmlPlayerBridge::notice);
-    connect(i.xbox.get(), &ui::XboxModel::changed, this, [this, lastEngine = 2]() mutable {
-        const int engine = impl_->xbox ? impl_->xbox->state().value("transportEngine", 2).toInt() : 2;
+    connect(i.xbox.get(), &ui::XboxModel::changed, this, [this, lastEngine = 1]() mutable {
+        const int engine = impl_->xbox ? impl_->xbox->state().value("transportEngine", 1).toInt() : 1;
         if (engine != lastEngine) {
             lastEngine = engine;
             emit xboxControlChanged();
@@ -353,7 +375,7 @@ void QmlPlayerBridge::tickXbox() {
     const auto c = i.controller.capabilities();
     const int transportEngine = (control.requested && (control.stream.transportEngine == 1 || control.stream.transportEngine == 2))
         ? control.stream.transportEngine
-        : i.xbox->state().value("transportEngine", 2).toInt();
+        : i.xbox->state().value("transportEngine", 1).toInt();
     const QVariantMap next{{"state", state}, {"keepaliveFps", control.stream.receivedFps},
         {"message", i18n::text(control.stream.message)},
         {"transportEngine", transportEngine}, {"v2", transportEngine == 2},
@@ -638,6 +660,58 @@ bool QmlPlayerBridge::ps5Set(const QString& key, const QVariant& value) {
     emit ps5Changed();
     return true;
 }
+QVariantList QmlPlayerBridge::gamepadButtonMap() const {
+    const auto stored = impl_->prefs.value(QStringLiteral("gamepadButtonMap")).toList();
+    if (stored.size() != remoteplay::GamepadButtonMap::Count) return identityGamepadTargets();
+    QVariantList list;
+    for (const auto bit : gamepadMapFromList(stored).targets()) list.push_back(int(bit));
+    return list;
+}
+void QmlPlayerBridge::applySavedGamepadButtonMap() {
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    impl_->controller.setButtonMap(gamepadMapFromList(impl_->prefs.value(QStringLiteral("gamepadButtonMap")).toList()));
+#else
+    (void)impl_;
+#endif
+}
+bool QmlPlayerBridge::commitGamepadButtonMap(const QVariantList& targets) {
+    using Map = remoteplay::GamepadButtonMap;
+    if (targets.size() != Map::Count) return false;
+    std::array<uint32_t, Map::Count> raw{};
+    for (int i = 0; i < targets.size(); ++i) {
+        bool ok = false;
+        const int n = targets.at(i).toInt(&ok);
+        if (!ok || n < 0) return false;
+        raw[size_t(i)] = uint32_t(n);
+    }
+    const auto parsed = Map::fromTargets(raw);
+    if (!parsed) return false;
+    QVariantList stored;
+    for (const auto bit : parsed->targets()) stored.push_back(int(bit));
+    const auto before = impl_->prefs;
+    impl_->prefs[QStringLiteral("gamepadButtonMap")] = stored;
+    if (!impl_->savePrefs()) {
+        impl_->prefs = before;
+        emit notice(tr("设置保存失败，请查看日志"), true);
+        return false;
+    }
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    impl_->controller.setButtonMap(*parsed);
+#endif
+    emit gamepadButtonMapChanged();
+    return true;
+}
+bool QmlPlayerBridge::setGamepadButton(int source, int target) {
+    if (target < 0) return false;
+    auto map = gamepadMapFromList(impl_->prefs.value(QStringLiteral("gamepadButtonMap")).toList());
+    if (!map.set(source, uint32_t(target))) return false;
+    QVariantList stored;
+    for (const auto bit : map.targets()) stored.push_back(int(bit));
+    return commitGamepadButtonMap(stored);
+}
+bool QmlPlayerBridge::resetGamepadButtonMap() {
+    return commitGamepadButtonMap(identityGamepadTargets());
+}
 void QmlPlayerBridge::ps5SelectProfile(const QString& id) {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     if (impl_->ps5Busy) return;
@@ -668,12 +742,9 @@ std::string asciiOnly(const QString& s) {
 #endif
 // One worker at a time, as the 1.4.4 panel; results are picked up in tickPs5().
 #define VEYRA_PS5_LAUNCH(body) \
-    do { if (impl_->ps5Busy) return; if (impl_->ps5Worker.joinable()) impl_->ps5Worker.join(); \
-         impl_->ps5Busy = true; impl_->ps5Done = false; impl_->ps5Status = tr("正在处理…可随时取消"); emit ps5Changed(); \
-         impl_->ps5Worker = std::jthread([this, fn = std::move(body)](std::stop_token stop) mutable { \
-             Impl::Ps5Outcome result; \
-             try { result = fn(stop); } catch (...) { result.message = L"操作失败；请检查网络、输入和可用磁盘空间。"; } \
-             { std::lock_guard lock(impl_->ps5Mutex); impl_->ps5Outcome = std::move(result); } impl_->ps5Done = true; }); } while (0)
+    do { if (impl_->ps5Busy) return; \
+         impl_->ps5Status = tr("正在处理…可随时取消"); \
+         impl_->startPs5Worker(std::move(body)); emit ps5Changed(); } while (0)
 void QmlPlayerBridge::ps5Scan() {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     if (impl_->ps5Busy) return;
@@ -734,10 +805,10 @@ void QmlPlayerBridge::ps5Pair(const QString& pinText) {
 bool QmlPlayerBridge::ps5Connect() { return ps5Connect(false); }
 
 bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
+    if (impl_->ps5Busy) return false;
     if (!acceptSourceRequest(startupFullscreen)) return false;
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     auto& i = *impl_;
-    if (i.ps5Busy) return false;
     const bool psnMode = i.ps5Form.value("connection").toString() == QLatin1String("psn");
     std::optional<remoteplay::NativeConnectRequest> saved;
     QString consoleLabel;
@@ -804,8 +875,7 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
     emit mediaOpenRequested();
     i.openingSource = true; i.openingSessionId = 0; i.sourceLabel = L"PlayStation · " + consoleLabel.toStdWString(); i.resumeSession = 0; i.screenFillActive = false;
     auto request = std::make_shared<source::RemotePlayConnectDesc>(std::move(desc));
-    i.ps5OpenGen = i.liveOpenGen + 1;
-    openAfterLivePage(tr("正在连接 PlayStation · %1").arg(consoleLabel), [this, request, viewOnly, startupFullscreen] {
+    auto open = [this, request, viewOnly, startupFullscreen] {
         auto& i = *impl_;
         if (i.preOpen) i.preOpen();
         i.engine.previewView({});
@@ -827,6 +897,7 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
                     if (j.engine.remotePlayInputActive()) {
                         const bool focused = QGuiApplication::focusWindow() != nullptr;
                         const auto physical = j.controller.poll(focused);
+                        if (j.pollGyroCalibration(physical)) emit ps5GyroAimChanged();
                         j.engine.remotePlayController(physical);
                         j.controller.feedback(j.engine.remotePlayFeedback(), focused);
                     } else {
@@ -839,12 +910,53 @@ bool QmlPlayerBridge::ps5Connect(bool startupFullscreen) {
             if (i.controllerTimer) i.controllerTimer->stop();
             i.releasePad(Impl::PadPs5);
         }
-    }, QStringLiteral("min"), startupFullscreen);
-    i.ps5MicMuted = false; // a new session starts unmuted
-    i.ps5Watching = true;
-    i.ps5Status = tr("连接已开始。主机要求登录 PIN 时会自动弹出输入窗口。关闭此设置面板不停止串流。");
+    };
+    auto startStream = [this, open = std::move(open), consoleLabel, startupFullscreen] {
+        auto& i = *impl_;
+        i.ps5OpenGen = i.liveOpenGen + 1;
+        openAfterLivePage(tr("正在连接 PlayStation · %1").arg(consoleLabel), open, QStringLiteral("min"), startupFullscreen);
+        i.ps5MicMuted = false; // a new session starts unmuted
+        i.ps5Watching = true;
+        i.ps5Status = tr("连接已开始。主机要求登录 PIN 时会自动弹出输入窗口。关闭此设置面板不停止串流。");
+    };
     veyra::log::info("remoteplay-ui", std::format("connect mode={} quality={} codec={} bitrate={} decode={} viewOnly={} mic={}",
-        psnMode ? "psn" : "local", i.ps5Form.value("quality").toInt(), i.ps5Form.value("codec").toInt(), i.ps5Form.value("bitrate").toInt(), decode, viewOnly, desc.microphone));
+        psnMode ? "psn" : "local", i.ps5Form.value("quality").toInt(), i.ps5Form.value("codec").toInt(), i.ps5Form.value("bitrate").toInt(), decode, viewOnly, request->microphone));
+    if (psnMode) {
+        startStream();
+    } else {
+        i.ps5OpenGen = ++i.liveOpenGen;
+        i.ps5OpenAfterDiscovery = std::move(startStream);
+        i.ps5WakePending = false;
+        i.ps5Watching = false;
+        i.pendingLiveText = i.ps5Status = tr("正在建立 PlayStation 连接…");
+        i.startPs5Worker([&i, request](std::stop_token stop) {
+            Impl::Ps5Outcome out;
+            using Result = remoteplay::LocalPs5Preparation;
+            switch (remoteplay::prepareLocalPs5(request->request, stop, [&i] {
+                veyra::log::info("remoteplay-wake", "standby confirmed, waking PS5");
+                i.ps5WakePending = true;
+            })) {
+            case Result::Ready:
+                veyra::log::info("remoteplay-wake", "PS5 reported ready");
+                out.readyToConnect = true;
+                break;
+            case Result::Undiscovered:
+                veyra::log::info("remoteplay-wake", "PS5 discovery unavailable, connecting directly");
+                out.readyToConnect = true;
+                break;
+            case Result::WakeFailed:
+                out.message = L"无法向 PS5 发送唤醒请求，请检查网络后重试。";
+                break;
+            case Result::WakeTimedOut:
+                out.message = L"等待 PS5 唤醒超时，请检查主机或手动开机后重试。";
+                break;
+            case Result::Canceled:
+                break;
+            }
+            return out;
+        });
+        emit snapshotChanged();
+    }
     emit ps5Changed();
     return true;
 #else
@@ -977,6 +1089,19 @@ void QmlPlayerBridge::ps5Cancel() {
     const auto& s = impl_->snapshot;
     const bool pending = impl_->openingSource && impl_->ps5OpenGen == impl_->liveOpenGen;
     const bool active = s.remotePlay && (s.running || s.transport == engine::TransportState::Opening || s.transport == engine::TransportState::Stopping);
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    if (impl_->ps5OpenAfterDiscovery) {
+        impl_->ps5Worker.request_stop();
+        if (pending) {
+            ++impl_->liveOpenGen;
+            impl_->pendingLiveText.clear();
+            impl_->openingSource = false;
+            impl_->startupFullscreen.cancel();
+            emit snapshotChanged();
+        }
+        return;
+    }
+#endif
     // Also invalidate a deferred open waiting for the Home-page animation.
     if (pending || active) { stopPlayback(); return; }
 #ifdef VEYRA_ENABLE_REMOTEPLAY
@@ -988,8 +1113,11 @@ void QmlPlayerBridge::ps5Cancel() {
 }
 void QmlPlayerBridge::ps5Calibrate() {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
-    impl_->ps5Status = impl_->controller.calibrate() ? tr("将手柄平放并保持静止：采集 120 个稳定样本完成校准；10 秒内不稳定则保留原校准。")
-                                                     : tr("请先连接串流及带陀螺仪的电脑手柄。仅观看模式不使用电脑手柄。");
+    const bool ok = impl_->controller.calibrate();
+    impl_->ps5Status = ok ? tr("将手柄平放并保持静止：采集 120 个稳定样本完成校准；10 秒内不稳定则保留原校准。")
+                          : tr("请先连接串流及带陀螺仪的电脑手柄。仅观看模式不使用电脑手柄。");
+    emit notice(ok ? tr("已开始陀螺仪静止校准，请将手柄平放桌面 1 秒保持不动。")
+                   : tr("未检测到带陀螺仪的手柄，无法校准。"), !ok);
     emit ps5Changed();
 #endif
 }
@@ -997,12 +1125,41 @@ void QmlPlayerBridge::tickPs5() {
     auto& i = *impl_;
     bool changed = false;
     bool pairSaved = false;
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    if (i.ps5OpenAfterDiscovery) {
+        if (i.ps5OpenGen != i.liveOpenGen) i.ps5Worker.request_stop();
+        else if (i.ps5WakePending.exchange(false)) {
+            i.pendingLiveText = i.ps5Status = tr("PS5 处于待机模式，正在唤醒…");
+            if (i.currentPage == QLatin1String("home") || i.currentPage.isEmpty())
+                emit notice(i.ps5Status, false);
+            emit snapshotChanged();
+            changed = true;
+        }
+    }
+#endif
     if (i.ps5Busy && i.ps5Done.load()) {
         if (i.ps5Worker.joinable()) i.ps5Worker.join();
         i.ps5Busy = false;
         Impl::Ps5Outcome r; { std::lock_guard lock(i.ps5Mutex); r = std::move(i.ps5Outcome); }
         i.ps5Status = veyra::ui::i18n::text(r.message);
 #ifdef VEYRA_ENABLE_REMOTEPLAY
+        if (i.ps5OpenAfterDiscovery) {
+            auto open = std::move(i.ps5OpenAfterDiscovery);
+            i.ps5OpenAfterDiscovery = {};
+            if (i.ps5OpenGen == i.liveOpenGen) {
+                i.pendingLiveText.clear();
+                if (r.readyToConnect) {
+                    open();
+                } else {
+                    i.openingSource = false;
+                    i.startupFullscreen.cancel();
+                    if (!i.ps5Status.isEmpty()) emit notice(i.ps5Status, true);
+                }
+                emit snapshotChanged();
+            } else {
+                i.ps5Status = tr("已取消连接。");
+            }
+        }
         if (!r.savedPath.empty()) {
             i.ps5Profile = r.savedPath;
             WritePrivateProfileStringW(L"RemotePlay", L"LastProfile", i.ps5Profile.c_str(), ps5Settings().c_str());
@@ -1110,6 +1267,72 @@ QVariantMap QmlPlayerBridge::ps5Control() const {
     out[QStringLiteral("background")] = impl_->prefBool("ps5ControlBackground", false);
     return out;
 }
+QVariantMap QmlPlayerBridge::ps5GyroAim() const {
+    QVariantMap out;
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    if (!impl_->gyroToStickSynced) const_cast<Impl*>(impl_.get())->syncGyroToStick();
+    const auto& c = impl_->gyroToStick.config();
+    out[QStringLiteral("mode")] = c.mode;
+    out[QStringLiteral("sensX")] = c.sensitivityX;
+    out[QStringLiteral("sensY")] = c.sensitivityY;
+    out[QStringLiteral("deadzone")] = c.gameDeadzone;
+    out[QStringLiteral("curve")] = c.gameCurve;
+    out[QStringLiteral("tightening")] = c.tightening;
+    out[QStringLiteral("invertY")] = c.invertY;
+    out[QStringLiteral("playerSpace")] = c.playerSpace;
+    out[QStringLiteral("calStatus")] = impl_->l2AutoCalStatus;
+#endif
+    return out;
+}
+void QmlPlayerBridge::ps5L2AutoCalibrate() {
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    impl_->l2AutoCalStage = 1;
+    impl_->l2AutoCalSamples = 0;
+    impl_->l2AutoCalPeakNoise = 0.0;
+    impl_->l2AutoCalStatus = tr("请按住 L2 举枪并稳住手柄 1.5 秒（松开 L2 可随时取消）…");
+    emit ps5GyroAimChanged();
+#endif
+}
+void QmlPlayerBridge::ps5GyroAimSet(const QString& key, const QVariant& value) {
+#if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_XBOX)
+    static const QHash<QString, QString> prefMap{
+        {QStringLiteral("mode"), QStringLiteral("ps5GyroAimMode")},
+        {QStringLiteral("sensX"), QStringLiteral("ps5GyroAimSensX")},
+        {QStringLiteral("sensY"), QStringLiteral("ps5GyroAimSensY")},
+        {QStringLiteral("deadzone"), QStringLiteral("ps5GyroAimDeadzone")},
+        {QStringLiteral("curve"), QStringLiteral("ps5GyroAimCurve")},
+        {QStringLiteral("tightening"), QStringLiteral("ps5GyroAimTightening")},
+        {QStringLiteral("invertY"), QStringLiteral("ps5GyroAimInvertY")},
+        {QStringLiteral("playerSpace"), QStringLiteral("ps5GyroAimPlayerSpace")},
+    };
+    const QString prefKey = prefMap.value(key);
+    if (prefKey.isEmpty()) return;
+    const auto previous = impl_->prefs;
+    if (key == QLatin1String("mode")) {
+        bool ok = false;
+        const int mode = value.toInt(&ok);
+        if (!ok) return;
+        impl_->prefs[prefKey] = mode;
+    } else if (key == QLatin1String("invertY") || key == QLatin1String("playerSpace")) {
+        impl_->prefs[prefKey] = value.toBool();
+    } else {
+        bool ok = false;
+        const double num = value.toDouble(&ok);
+        if (!ok || !std::isfinite(num)) return;
+        impl_->prefs[prefKey] = num;
+    }
+    if (!impl_->savePrefs()) {
+        impl_->prefs = previous;
+        emit notice(tr("设置保存失败，请查看日志"), true);
+        emit ps5GyroAimChanged();
+        return;
+    }
+    impl_->syncGyroToStick();
+    emit ps5GyroAimChanged();
+#else
+    (void)key; (void)value;
+#endif
+}
 // liveKind is "ps5", "screen", "moonlight" or "xbox" for those sources; a file
 // leaves it alone but does not set snapshot.capture.
 bool QmlPlayerBridge::captureCardLive() const {
@@ -1211,6 +1434,7 @@ void QmlPlayerBridge::startPs5Control(bool restart) {
             }
             const bool focused = QGuiApplication::focusWindow() != nullptr || j.prefBool("ps5ControlBackground", false);
             const auto physical = j.controller.poll(focused);
+            if (j.pollGyroCalibration(physical)) emit ps5GyroAimChanged();
             j.engine.remotePlayController(physical);
             j.controller.feedback(j.engine.remotePlayFeedback(), focused);
         });

@@ -24,11 +24,32 @@ void QmlPlayerBridge::setVirtualCameraEnabled(bool enabled){
         std::wstring error;
         const bool before=virtualCameraEnabled();
         const auto previousError=impl_->virtualCameraState.value("error").toString();
+        if(enabled)impl_->engine.setVirtualCameraIncludeOverlays(impl_->prefBool("virtualCameraSubtitles",true));
         if(impl_->engine.setVirtualCamera(enabled,uint32_t(virtualCameraFps()),error)){
             if(enabled&&!before)emit notice(tr("虚拟摄像机已启用，在直播软件中选择 Veyra Virtual Camera"),false);
             pollVirtualCamera();
+            if(!enabled||!virtualCameraEnabled()){
+                impl_->captureSubtitleRasterizer.clearCache();
+                if(impl_->engine.captureOverlays().subtitles.serial()!=0)
+                    impl_->engine.captureOverlays().subtitles.publish({});
+                if(!impl_->activeRecordingHudMailbox)impl_->recordingHud.reset();
+                if(impl_->engine.captureOverlays().gameSubHud.serial()!=0)
+                    impl_->engine.captureOverlays().gameSubHud.publish({});
+                updateGameSubGpuPriorityCap();
+            }else{
+                drawSubtitleOverlay();
+            }
         }else{
             pollVirtualCamera();
+            if(!virtualCameraEnabled()){
+                impl_->captureSubtitleRasterizer.clearCache();
+                if(impl_->engine.captureOverlays().subtitles.serial()!=0)
+                    impl_->engine.captureOverlays().subtitles.publish({});
+                if(!impl_->activeRecordingHudMailbox)impl_->recordingHud.reset();
+                if(impl_->engine.captureOverlays().gameSubHud.serial()!=0)
+                    impl_->engine.captureOverlays().gameSubHud.publish({});
+                updateGameSubGpuPriorityCap();
+            }
             if(!error.empty()){
                 const auto translated=i18n::text(error);
                 if(previousError==translated||!impl_->virtualCameraState.value("failed").toBool()||
@@ -97,7 +118,17 @@ void QmlPlayerBridge::pollVirtualCamera(){
             {"error",s.error.empty()?QString():i18n::text(s.error)},
             {"setupError",s.setupError.empty()?QString():i18n::text(s.setupError)}};
         if(state==impl_->virtualCameraState)return;
-        const auto old=impl_->virtualCameraState;impl_->virtualCameraState=state;emit virtualCameraChanged();
+        const auto old=impl_->virtualCameraState;impl_->virtualCameraState=state;
+        if(old.value("active").toBool()&&!s.active){
+            impl_->captureSubtitleRasterizer.clearCache();
+            if(impl_->engine.captureOverlays().subtitles.serial()!=0)
+                impl_->engine.captureOverlays().subtitles.publish({});
+            if(!impl_->activeRecordingHudMailbox)impl_->recordingHud.reset();
+            if(impl_->engine.captureOverlays().gameSubHud.serial()!=0)
+                impl_->engine.captureOverlays().gameSubHud.publish({});
+            updateGameSubGpuPriorityCap();
+        }
+        emit virtualCameraChanged();
         if(s.failed&&!s.error.empty()&&old.value("error")!=state.value("error"))emit notice(state.value("error").toString(),true);
         if(!s.setupError.empty()&&old.value("setupError")!=state.value("setupError"))emit notice(state.value("setupError").toString(),true);
         if(old.value("installing").toBool()&&!s.installing&&s.setupError.empty())
