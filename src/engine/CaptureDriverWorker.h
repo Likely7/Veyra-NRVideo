@@ -31,6 +31,8 @@ public:
     bool configure(source::SourceOpenDesc desc);
     bool submit(Operation operation);
     std::optional<bool> takeResult(std::chrono::milliseconds wait = {});
+    // Blocks until a result is ready (it is not taken), for at most wait. Lets the owner sleep without missing a finished call.
+    bool waitForResult(std::chrono::milliseconds wait) const;
     uint64_t stalledMs() const;
     void close();
     bool waitClosed(std::chrono::milliseconds wait = {}) const;
