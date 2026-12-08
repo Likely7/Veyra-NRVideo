@@ -153,7 +153,7 @@ int wmain(int argc, wchar_t** argv) {
         EffectGpu intel{}; intel.vendor = 0x8086;
 
         check(hardwareSupports(HardwareEffect::Vfg, nv50), "NVIDIA supports unified Vfg");
-        check(hardwareSupports(HardwareEffect::AmdVfg, nv50), "NVIDIA RTX 50 supports DirectML+HLSL VFG");
+        check(!hardwareSupports(HardwareEffect::AmdVfg, nv50), "NVIDIA RTX 50 rejects AMD DirectML VFG");
         check(hardwareSupports(HardwareEffect::Vfg, amd7000), "AMD RX 7000 supported on unified HardwareEffect::Vfg");
         check(hardwareSupports(HardwareEffect::Vfg, amdIgpu), "AMD generic DX12 GPU supported on unified HardwareEffect::Vfg");
         check(hardwareSupports(HardwareEffect::AmdVfg, amd7000), "AMD RX 7000 supported on HardwareEffect::AmdVfg");
@@ -175,7 +175,7 @@ int wmain(int argc, wchar_t** argv) {
         check(exportFrameGenerationSupported(FrameGenerationBackend::Vfg, false, true), "Export allows unified Vfg on AMD");
         check(!exportFrameGenerationSupported(FrameGenerationBackend::Vfg, false, false), "Export refuses unified Vfg on Intel");
 
-        // Unified Vfg GraphDescription: default Perf Optimized ON on NVIDIA, toggleable OFF; locked ON + High on AMD
+        // Vendor routing also applies to saved profiles with either value of the old toggle.
         {
             EnhancementSettings nvS;
             nvS.frameGenerationBackend = FrameGenerationBackend::Vfg;
@@ -187,8 +187,8 @@ int wmain(int argc, wchar_t** argv) {
             req.nvidiaAdapter = true; req.amdAdapter = false;
             pipeline::EnhanceGraphDesc gd{};
             describeStages(req, nvS, gd);
-            check(gd.enableFg && gd.vfgPerfOptimized && gd.vfgHighFlowResolution == 480u,
-                  "GraphDescription routes NVIDIA VFG with Perf Optimized ON by default");
+            check(gd.enableFg && !gd.vfgPerfOptimized && gd.vfgHighFlowResolution == 480u,
+                  "GraphDescription keeps native NVIDIA VFG with legacy Perf Optimized ON");
             nvS.vfgPerfOptimized = false;
             describeStages(req, nvS, gd);
             check(gd.enableFg && !gd.vfgPerfOptimized,
@@ -383,43 +383,51 @@ int wmain(int argc, wchar_t** argv) {
     const char* qualityTag = (quality == 1u) ? "Medium" : "High";
 
     // -------------------------------------------------------------------------
-    // 2. Real NVIDIA adapter (0x10DE): DirectML+HLSL VFG High vs Native CUDA High
-    //    (PSNR parity + 3X cached backbone speedup benchmark + cut check)
+    // 2. A real NVIDIA adapter must refuse the AMD backend. On a dual-GPU system,
+    // compare AMD and CUDA synthetic outputs using resources local to each device.
     // -------------------------------------------------------------------------
-    {
-        gfx::D3D12DeviceContext nvCtx;
+    gfx::D3D12DeviceContext nvCtx;
+    gfx::DeviceContextDesc nvDesc{};
+    nvDesc.requiredVendorId = 0x10DE;
+    Status nvStatus = Status::Ok;
+    const bool haveNvidia = nvCtx.initialize(nvDesc, nvStatus);
+    if (haveNvidia) {
+        pipeline::VfgAmdDmlBackend rejected;
+        check(!rejected.initialize(nvCtx, nvCtx.directQueue(), runtimeRoot, w, h, DXGI_FORMAT_R8G8B8A8_UNORM, mult, flowRes, quality) &&
+              !rejected.created(), "AMD VFG rejects a real NVIDIA adapter");
+    }
+    if (!GetEnvironmentVariableW(L"VEYRA_TEST_NV_ONLY", nullptr, 0)) {
+        gfx::D3D12DeviceContext dmlCtx;
         Status st = Status::Ok;
         gfx::DeviceContextDesc d{};
-        d.requiredVendorId = 0x10DE;
+        d.requiredVendorId = 0x1002;
         d.commandSlotCount = 6;
-        if (nvCtx.initialize(d, st)) {
-            std::printf("Opened real NVIDIA adapter: %ls (vendor=%s)\n",
-                        nvCtx.adapter().description.c_str(), nvCtx.adapter().vendorIdHex.c_str());
-            gfx::CommandSlotRing nvRing;
-            check(nvRing.initialize(nvCtx.device(), nvCtx.directQueue(), nvCtx.fence(), nvCtx.fenceEvent(), 6, st),
-                  "CommandSlotRing init on NVIDIA");
+        if (dmlCtx.initialize(d, st)) {
+            std::printf("Opened real AMD adapter: %ls (vendor=%s)\n",
+                        dmlCtx.adapter().description.c_str(), dmlCtx.adapter().vendorIdHex.c_str());
+            gfx::CommandSlotRing dmlRing;
+            check(dmlRing.initialize(dmlCtx.device(), dmlCtx.directQueue(), dmlCtx.fence(), dmlCtx.fenceEvent(), 6, st),
+                  "CommandSlotRing init on AMD");
 
             for (auto format : {DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R10G10B10A2_UNORM}) {
-                const char* fmtName = (format == DXGI_FORMAT_R8G8B8A8_UNORM) ? "NV-RGBA8" : "NV-RGB10A2";
+                const char* fmtName = (format == DXGI_FORMAT_R8G8B8A8_UNORM) ? "AMD-RGBA8" : "AMD-RGB10A2";
                 std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, 2> inputs;
-                for (auto& t : inputs) t = pipeline::makeTexture(nvCtx.device(), w, h, format, false);
-                auto cutTex = pipeline::makeTexture(nvCtx.device(), w, h, format, false);
-                std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> dmlOuts(genFrames), cudaOuts(genFrames);
-                for (auto& t : dmlOuts) t = pipeline::makeTexture(nvCtx.device(), w, h, format, true);
-                for (auto& t : cudaOuts) t = pipeline::makeTexture(nvCtx.device(), w, h, format, false);
+                for (auto& t : inputs) t = pipeline::makeTexture(dmlCtx.device(), w, h, format, false);
+                auto cutTex = pipeline::makeTexture(dmlCtx.device(), w, h, format, false);
+                std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> dmlOuts(genFrames);
+                for (auto& t : dmlOuts) t = pipeline::makeTexture(dmlCtx.device(), w, h, format, true);
                 if (!inputs[0] || !inputs[1] || !cutTex) return 2;
-                for (unsigned i = 0; i < genFrames; ++i) if (!dmlOuts[i] || !cudaOuts[i]) return 2;
+                for (unsigned i = 0; i < genFrames; ++i) if (!dmlOuts[i]) return 2;
 
                 const auto desc = inputs[0]->GetDesc();
                 D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
                 UINT rows = 0; uint64_t rowBytes = 0, total = 0;
-                nvCtx.device()->GetCopyableFootprints(&desc, 0, 1, 0, &fp, &rows, &rowBytes, &total);
+                dmlCtx.device()->GetCopyableFootprints(&desc, 0, 1, 0, &fp, &rows, &rowBytes, &total);
                 const uint64_t bytes = uint64_t(fp.Footprint.RowPitch) * h;
 
-                auto upload = pipeline::makeUploadBuffer(nvCtx.device(), bytes * 3u);
-                auto rbDml = makeReadback(nvCtx.device(), bytes * (genFrames + 1u));
-                auto rbCuda = makeReadback(nvCtx.device(), bytes * genFrames);
-                if (!upload || !rbDml || !rbCuda) return 2;
+                auto upload = pipeline::makeUploadBuffer(dmlCtx.device(), bytes * 3u);
+                auto rbDml = makeReadback(dmlCtx.device(), bytes * (genFrames + 1u));
+                if (!upload || !rbDml) return 2;
                 uint8_t* upMapped = nullptr;
                 if (FAILED(upload->Map(0, nullptr, reinterpret_cast<void**>(&upMapped)))) return 2;
 
@@ -467,47 +475,51 @@ int wmain(int argc, wchar_t** argv) {
                         }
                     }
                 }
-                {
-                    uint32_t slot = 0; auto* l = nvRing.acquireNext(slot, st); if (!l) return 2;
+                auto uploadInputs = [&](gfx::CommandSlotRing& ring, ID3D12Resource* buffer,
+                                        const auto& endpoints, ID3D12Resource* cut) {
+                    uint32_t slot = 0; auto* l = ring.acquireNext(slot, st); if (!l) return false;
                     auto uploadTex = [&](ID3D12Resource* tex, uint64_t off) {
                         transition(l, tex, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST);
-                        D3D12_TEXTURE_COPY_LOCATION src{}; src.pResource = upload.Get(); src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; src.PlacedFootprint = fp; src.PlacedFootprint.Offset = off;
+                        D3D12_TEXTURE_COPY_LOCATION src{}; src.pResource = buffer; src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; src.PlacedFootprint = fp; src.PlacedFootprint.Offset = off;
                         D3D12_TEXTURE_COPY_LOCATION dst{}; dst.pResource = tex; dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
                         l->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
                         transition(l, tex, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
                     };
-                    uploadTex(inputs[0].Get(), 0); uploadTex(inputs[1].Get(), bytes); uploadTex(cutTex.Get(), 2 * bytes);
-                    if (!nvRing.submitAndSignal(slot)) return 2;
-                }
+                    uploadTex(endpoints[0].Get(), 0);
+                    uploadTex(endpoints[1].Get(), bytes);
+                    if (cut) uploadTex(cut, 2 * bytes);
+                    return ring.submitAndSignal(slot);
+                };
+                if (!uploadInputs(dmlRing, upload.Get(), inputs, cutTex.Get())) return 2;
 
                 pipeline::VfgAmdDmlBackend dmlVfg;
                 const auto tInit0 = std::chrono::steady_clock::now();
-                const bool dmlOk = dmlVfg.initialize(nvCtx, nvRing.queue(), runtimeRoot, w, h, format, mult, flowRes, quality);
+                const bool dmlOk = dmlVfg.initialize(dmlCtx, dmlRing.queue(), runtimeRoot, w, h, format, mult, flowRes, quality);
                 const double dmlInitMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tInit0).count();
-                check(dmlOk && dmlVfg.created(), "NVIDIA VfgAmdDmlBackend::initialize succeeds");
+                check(dmlOk && dmlVfg.created(), "AMD VfgAmdDmlBackend::initialize succeeds");
                 if (!dmlOk) continue;
 
                 using CM = pipeline::VfgAmdDmlBackend::CaptureMode;
                 auto runDmlPair = [&](bool readbackIt) -> double {
                     {
-                        uint32_t slot = 0; auto* l = nvRing.acquireNext(slot, st); if (!l) return -1.0;
+                        uint32_t slot = 0; auto* l = dmlRing.acquireNext(slot, st); if (!l) return -1.0;
                         transition(l, inputs[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
                         if (!dmlVfg.capture(l, inputs[0].Get(), 0u, CM::ResetPair)) return -1.0;
                         transition(l, inputs[0].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
-                        if (!nvRing.submitAndSignal(slot)) return -1.0;
+                        if (!dmlRing.submitAndSignal(slot)) return -1.0;
                     }
                     {
-                        uint32_t slot = 0; auto* l = nvRing.acquireNext(slot, st); if (!l) return -1.0;
+                        uint32_t slot = 0; auto* l = dmlRing.acquireNext(slot, st); if (!l) return -1.0;
                         transition(l, inputs[1].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
                         if (!dmlVfg.capture(l, inputs[1].Get(), 1u, CM::ComparePair)) return -1.0;
                         transition(l, inputs[1].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
-                        if (!nvRing.submitAndSignal(slot)) return -1.0;
+                        if (!dmlRing.submitAndSignal(slot)) return -1.0;
                     }
-                    if (!nvRing.drainQueue()) return -1.0;
+                    if (!dmlRing.drainQueue()) return -1.0;
                     const auto t0 = std::chrono::steady_clock::now();
                     for (unsigned sub = 1; sub <= genFrames; ++sub) {
                         if (!dmlVfg.generate(1u, sub, mult, false)) return -1.0;
-                        uint32_t slot = 0; auto* l = nvRing.acquireNext(slot, st); if (!l) return -1.0;
+                        uint32_t slot = 0; auto* l = dmlRing.acquireNext(slot, st); if (!l) return -1.0;
                         transition(l, dmlOuts[sub - 1].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
                         if (!dmlVfg.copyOutput(l, dmlOuts[sub - 1].Get(), 1u, false)) return -1.0;
                         if (readbackIt) {
@@ -519,9 +531,9 @@ int wmain(int argc, wchar_t** argv) {
                         } else {
                             transition(l, dmlOuts[sub - 1].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COMMON);
                         }
-                        if (!nvRing.submitAndSignal(slot)) return -1.0;
+                        if (!dmlRing.submitAndSignal(slot)) return -1.0;
                     }
-                    if (!nvRing.drainQueue()) return -1.0;
+                    if (!dmlRing.drainQueue()) return -1.0;
                     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
                 };
                 // Warmup (lock GPU boost clocks) + timed pair + readback
@@ -533,48 +545,64 @@ int wmain(int argc, wchar_t** argv) {
 
                 // Cut check
                 {
-                    uint32_t slot = 0; auto* l = nvRing.acquireNext(slot, st); if (!l) return 2;
+                    uint32_t slot = 0; auto* l = dmlRing.acquireNext(slot, st); if (!l) return 2;
                     transition(l, cutTex.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                    check(dmlVfg.capture(l, cutTex.Get(), 0u, CM::ComparePair), "NVIDIA DML VFG capture cut");
+                    check(dmlVfg.capture(l, cutTex.Get(), 0u, CM::ComparePair), "AMD DML VFG capture cut");
                     transition(l, cutTex.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
-                    if (!nvRing.submitAndSignal(slot)) return 2;
+                    if (!dmlRing.submitAndSignal(slot)) return 2;
                 }
-                check(dmlVfg.generate(0u, 1u, 2u, false), "NVIDIA DML VFG generate cut");
+                check(dmlVfg.generate(0u, 1u, 2u, false), "AMD DML VFG generate cut");
                 {
-                    uint32_t slot = 0; auto* l = nvRing.acquireNext(slot, st); if (!l) return 2;
+                    uint32_t slot = 0; auto* l = dmlRing.acquireNext(slot, st); if (!l) return 2;
                     transition(l, dmlOuts[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-                    check(dmlVfg.copyOutput(l, dmlOuts[0].Get(), 0u, false), "NVIDIA DML VFG copyOutput cut");
+                    check(dmlVfg.copyOutput(l, dmlOuts[0].Get(), 0u, false), "AMD DML VFG copyOutput cut");
                     transition(l, dmlOuts[0].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
                     D3D12_TEXTURE_COPY_LOCATION src{}; src.pResource = dmlOuts[0].Get(); src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
                     D3D12_TEXTURE_COPY_LOCATION dst{}; dst.pResource = rbDml.Get(); dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; dst.PlacedFootprint = fp; dst.PlacedFootprint.Offset = uint64_t(genFrames) * bytes;
                     l->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
                     transition(l, dmlOuts[0].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
-                    if (!nvRing.submitAndSignal(slot)) return 2;
+                    if (!dmlRing.submitAndSignal(slot)) return 2;
                 }
-                check(nvRing.drainQueue(), "NVIDIA DML VFG queue drained cleanly");
+                check(dmlRing.drainQueue(), "AMD DML VFG queue drained cleanly");
                 dmlVfg.shutdown();
 
                 // Side-by-side comparison vs native CUDA VfgBackend (High@540p or Medium@540/720/864/1080p)
                 double cudaPairMs = -1.0, psnrMin = -1.0, psnrLast = -1.0;
-                const bool canCompareCuda = pipeline::VfgBackend::runtimeAvailable(runtimeRoot) &&
+                Microsoft::WRL::ComPtr<ID3D12Resource> rbCuda;
+                const bool canCompareCuda = haveNvidia && pipeline::VfgBackend::runtimeAvailable(runtimeRoot) &&
                     ((quality == 1u) || (flowRes == 540u));
                 if (canCompareCuda) {
+                    gfx::CommandSlotRing nvRing;
+                    if (!nvRing.initialize(nvCtx.device(), nvCtx.directQueue(), nvCtx.fence(), nvCtx.fenceEvent(), 6, st)) return 2;
+                    std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, 2> cudaInputs;
+                    for (auto& t : cudaInputs) t = pipeline::makeTexture(nvCtx.device(), w, h, format, false);
+                    std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>> cudaOuts(genFrames);
+                    for (auto& t : cudaOuts) t = pipeline::makeTexture(nvCtx.device(), w, h, format, false);
+                    rbCuda = makeReadback(nvCtx.device(), bytes * genFrames);
+                    auto cudaUpload = pipeline::makeUploadBuffer(nvCtx.device(), 2 * bytes);
+                    if (!cudaInputs[0] || !cudaInputs[1] || !rbCuda || !cudaUpload ||
+                        std::any_of(cudaOuts.begin(), cudaOuts.end(), [](const auto& tex){ return !tex; })) return 2;
+                    void* mapped = nullptr;
+                    if (FAILED(cudaUpload->Map(0, nullptr, &mapped))) return 2;
+                    std::memcpy(mapped, upMapped, 2 * bytes);
+                    cudaUpload->Unmap(0, nullptr);
+                    if (!uploadInputs(nvRing, cudaUpload.Get(), cudaInputs, nullptr) || !nvRing.drainQueue()) return 2;
                     pipeline::VfgBackend cudaVfg;
                     if (cudaVfg.initialize(nvCtx, runtimeRoot, w, h, format, mult, quality, false, false, flowRes, 540u)) {
                         using NCM = pipeline::VfgBackend::CaptureMode;
                         auto runCudaPair = [&](bool readbackIt) -> double {
                             {
                                 uint32_t slot = 0; auto* l = nvRing.acquireNext(slot, st); if (!l) return -1.0;
-                                transition(l, inputs[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                                if (!cudaVfg.capture(l, inputs[0].Get(), 0u, NCM::ResetPair)) return -1.0;
-                                transition(l, inputs[0].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
+                                transition(l, cudaInputs[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                                if (!cudaVfg.capture(l, cudaInputs[0].Get(), 0u, NCM::ResetPair)) return -1.0;
+                                transition(l, cudaInputs[0].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
                                 if (!nvRing.submitAndSignal(slot)) return -1.0;
                             }
                             {
                                 uint32_t slot = 0; auto* l = nvRing.acquireNext(slot, st); if (!l) return -1.0;
-                                transition(l, inputs[1].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                                if (!cudaVfg.capture(l, inputs[1].Get(), 1u, NCM::ComparePair)) return -1.0;
-                                transition(l, inputs[1].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
+                                transition(l, cudaInputs[1].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                                if (!cudaVfg.capture(l, cudaInputs[1].Get(), 1u, NCM::ComparePair)) return -1.0;
+                                transition(l, cudaInputs[1].Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
                                 if (!nvRing.submitAndSignal(slot)) return -1.0;
                             }
                             if (!nvRing.drainQueue()) return -1.0;
@@ -671,30 +699,26 @@ int wmain(int argc, wchar_t** argv) {
                                 psnrMin, psnrLast, madMax, inCentroid[0], c1, cLast, inCentroid[1], cutMad);
                     if (genFrames >= 2u) {
                         check(c1 > inCentroid[0] + 4.0 && c1 < cLast - 4.0 && cLast < inCentroid[1] - 4.0,
-                              "NVIDIA DML VFG monotonic centroids");
+                              "AMD DML VFG monotonic centroids");
                     } else {
                         check(c1 > inCentroid[0] + 4.0 && c1 < inCentroid[1] - 4.0,
-                              "NVIDIA DML VFG 2X midpoint centroid");
+                              "AMD DML VFG 2X midpoint centroid");
                     }
-                    check(cutMad < 1.0, "NVIDIA DML VFG shot-change cut clean");
+                    check(cutMad < 1.0, "AMD DML VFG shot-change cut clean");
                     if (psnrMin > 0.0) {
                         const double minPsnrGate = (quality == 2u) ? 55.0 : 40.0;
                         check(psnrMin >= minPsnrGate,
                               quality == 2u
-                                  ? "NVIDIA DML VFG High matches native CUDA VFG High (PSNR >= 55 dB)"
-                                  : "NVIDIA DML VFG Medium matches native CUDA VFG Medium (PSNR >= 40 dB on striped stress)");
-                        if (quality == 2u && mult >= 3u) {
-                            check(dmlPairMs < cudaPairMs,
-                                  "NVIDIA DML VFG High 3X cached backbone is faster than native CUDA VFG High 3X");
-                        }
+                                  ? "AMD DML VFG High matches native CUDA VFG High (PSNR >= 55 dB)"
+                                  : "AMD DML VFG Medium matches native CUDA VFG Medium (PSNR >= 40 dB on striped stress)");
                     }
                     D3D12_RANGE wr{0, 0}; rbDml->Unmap(0, &wr);
                 } else {
-                    check(false, "NVIDIA DML readback Map succeeded");
+                    check(false, "AMD DML readback Map succeeded");
                 }
             }
         } else {
-            std::puts("No NVIDIA adapter found; skipped live NVIDIA DML VFG check");
+            std::puts("No AMD adapter found; skipped live AMD DML VFG check");
         }
     }
 

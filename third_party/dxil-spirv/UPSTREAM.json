@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/HansKristian-Work/dxil-spirv",
+  "revision": "7ce4a2d2aae92fd4a078c10a59178bafa0668af0",
+  "license": "MIT",
+  "files": [
+    {
+      "upstream": "shaders/ags/wmma_ags.h",
+      "local": "shaders/VfgAmdWaveMatrix.hlsli",
+      "changes": "Only the D3D12 FP16 to FP32 16x16x16 multiply-accumulate protocol is used. The wrapper takes two packed four-register inputs and an eight-float accumulator."
+    },
+    {
+      "upstream": "LICENSE.MIT",
+      "local": "third_party/dxil-spirv/LICENSE.MIT",
+      "changes": "None."
+    }
+  ]
+}

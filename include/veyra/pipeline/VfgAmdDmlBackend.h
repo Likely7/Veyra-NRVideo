@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // DirectML + HLSL VFG frame generation backend ("性能优化版").
 //
-// Supported adapters:
-//   - AMD GPUs (0x1002): mandatory / locked ON under unified VFG.
-//   - NVIDIA GPUs (0x10DE): default ON under unified VFG ("性能优化版" toggle);
-//     when toggled OFF, EnhanceGraph routes to original native CUDA VfgBackend.
+// AMD adapters (0x1002) use this implementation under unified VFG.
+// NVIDIA adapters (0x10DE) use the native CUDA VfgBackend.
 //   - Reads FGXEMA32 FP16 weights in read-only mode directly from an untouched
 //     nvVFXVideoFrameGeneration.dll (never modifies the DLL on disk or memory),
 //     executes a 9-segment hybrid DirectML backbone + Tile-7 Flash-LDS HLSL
@@ -13,6 +11,7 @@
 #pragma once
 
 #include <d3d12.h>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -47,7 +46,7 @@ public:
 
     static uint64_t estimatedVramBytes(uint32_t width, uint32_t height, uint32_t flowResolution = 540u, uint32_t quality = 2u);
 
-    // Supported on AMD (0x1002) and NVIDIA (0x10DE) D3D12 adapters.
+    // Requires an AMD (0x1002) D3D12 adapter.
     // Supports R8G8B8A8_UNORM (8-bit SDR) and R10G10B10A2_UNORM (10-bit HDR10),
     // multipliers 2..8, quality 2 = High (FGXEMA32, 540/480/448/416/384p) and
     // quality 1 = Medium (FGX_Medium, 540/720/864/1080p).
@@ -61,11 +60,20 @@ public:
                     unsigned flowResolution = 540u,
                     unsigned quality = 2u);
 
+    // Two graph-owned parity slots on the same queue may supply stable history.
+    // Their pixels must remain intact until the producer reuses the same slot.
+    bool initialize(gfx::D3D12DeviceContext& context, ID3D12CommandQueue* queue,
+                    const std::wstring& runtimeRoot, unsigned width, unsigned height,
+                    DXGI_FORMAT format, unsigned multiplier, unsigned flowResolution, unsigned quality,
+                    const std::array<ID3D12Resource*, 2>& history);
+    bool usesGraphInputHistory() const;
+
     bool created() const;
     bool hasPair() const;
     bool failed() const;
 
-    // Caller transitions `texture` to COPY_SOURCE before and back to COMMON after.
+    // With shared history the caller supplies both slots as NON_PIXEL_SHADER_RESOURCE
+    // during capture and copyOutput. Otherwise capture reads texture in COPY_SOURCE.
     // Runs on the same D3D12 queue passed to initialize(). Zero CPU waits.
     bool capture(ID3D12GraphicsCommandList* list,
                  ID3D12Resource* texture,
@@ -95,6 +103,10 @@ public:
     void shutdown();
 
 private:
+    bool initializeImpl(gfx::D3D12DeviceContext& context, ID3D12CommandQueue* queue,
+                        const std::wstring& runtimeRoot, unsigned width, unsigned height,
+                        DXGI_FORMAT format, unsigned multiplier, unsigned flowResolution, unsigned quality,
+                        const std::array<ID3D12Resource*, 2>& history, bool useRx9070XtPreset);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

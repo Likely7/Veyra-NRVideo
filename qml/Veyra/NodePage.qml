@@ -1840,21 +1840,12 @@ VPage {
                 }
                 VRow {
                     label: qsTr("性能优化版")
-                    visible: veyra.fgBackendName === "vfg"
-                    enabled: !veyra.vfgPerfOptimizedLocked && veyra.vfgPerfOptimizedAvailable
-                    opacity: enabled ? 1 : 0.72
-                    hint: veyra.vfgPerfOptimizedLocked
-                        ? qsTr("AMD 显卡固定使用性能优化版（DirectML + HLSL 缓存引擎），不支持关闭")
-                        : !veyra.vfgPerfOptimizedAvailable
-                            ? qsTr("未检测到 DirectML / ONNX Runtime 运行组件，当前自动回退原版 CUDA VFG")
-                            : veyra.vfgPerfOptimized
-                                ? qsTr("默认开启 · 高/中档使用 DirectML + HLSL 缓存引擎（3X 及以上大幅提速、免补丁调节光流分辨率）；关闭可回到原版 CUDA VFG")
-                                : qsTr("已关闭 · 当前使用原版 NVIDIA CUDA VFG；开启后高/中档将改用 DirectML + HLSL 缓存引擎提速")
+                    visible: veyra.fgBackendName === "vfg" && veyra.vfgPerfOptimizedLocked
+                    hint: qsTr("AMD 显卡使用 DirectML + HLSL 补帧引擎")
                     VSwitch {
                         objectName: "node-vfg-perf-optimized"
                         checked: veyra.vfgPerfOptimized
-                        enabled: !veyra.vfgPerfOptimizedLocked && veyra.vfgPerfOptimizedAvailable
-                        onToggled: checked => veyra.vfgPerfOptimized = checked
+                        enabled: false
                     }
                 }
                 VRow {

@@ -33,6 +33,10 @@ endfunction()
 # Single-config Ninja: branch on CMAKE_BUILD_TYPE instead of generator
 # expressions, whose empty expansion would quote-separate dxc arguments.
 function(veyra_add_compute_shader target_name shader_name)
+  cmake_parse_arguments(shader "NATIVE_FP16" "PROFILE" "" ${ARGN})
+  if(NOT shader_PROFILE)
+    set(shader_PROFILE cs_6_0)
+  endif()
   veyra_find_dxc(DXC_EXE)
   veyra_shader_includes(SHADER_INCLUDES)
   set(source "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader_name}.hlsl")
@@ -41,9 +45,12 @@ function(veyra_add_compute_shader target_name shader_name)
   if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(config_flags -Od -Zi -Qembed_debug)
   endif()
+  if(shader_NATIVE_FP16)
+    list(APPEND config_flags -enable-16bit-types)
+  endif()
   add_custom_command(
     OUTPUT "${output}"
-    COMMAND "${DXC_EXE}" -T cs_6_0 -E main ${config_flags}
+    COMMAND "${DXC_EXE}" -T ${shader_PROFILE} -E main ${config_flags}
             -Fo "${output}" "${source}"
     DEPENDS "${source}" ${SHADER_INCLUDES}
     COMMENT "dxc ${shader_name}.hlsl (${CMAKE_BUILD_TYPE})"
@@ -56,6 +63,10 @@ endfunction()
 # <binary-dir>/shaders/<output_name>.dxil: several presets of one source (the
 # anti-aliasing quality tiers). Extra arguments are NAME or NAME=VALUE defines.
 function(veyra_add_compute_shader_variant target_name shader_name output_name)
+  cmake_parse_arguments(shader "NATIVE_FP16" "PROFILE" "" ${ARGN})
+  if(NOT shader_PROFILE)
+    set(shader_PROFILE cs_6_0)
+  endif()
   veyra_find_dxc(DXC_EXE)
   veyra_shader_includes(SHADER_INCLUDES)
   set(source "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader_name}.hlsl")
@@ -65,12 +76,15 @@ function(veyra_add_compute_shader_variant target_name shader_name output_name)
     set(config_flags -Od -Zi -Qembed_debug)
   endif()
   set(defines "")
-  foreach(define IN LISTS ARGN)
+  if(shader_NATIVE_FP16)
+    list(APPEND config_flags -enable-16bit-types)
+  endif()
+  foreach(define IN LISTS shader_UNPARSED_ARGUMENTS)
     list(APPEND defines "-D${define}")
   endforeach()
   add_custom_command(
     OUTPUT "${output}"
-    COMMAND "${DXC_EXE}" -T cs_6_0 -E main ${config_flags} ${defines}
+    COMMAND "${DXC_EXE}" -T ${shader_PROFILE} -E main ${config_flags} ${defines}
             -Fo "${output}" "${source}"
     DEPENDS "${source}" ${SHADER_INCLUDES}
     COMMENT "dxc ${shader_name}.hlsl -> ${output_name}.dxil (${CMAKE_BUILD_TYPE})"

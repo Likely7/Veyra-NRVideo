@@ -223,23 +223,11 @@ QVariantList QmlPlayerBridge::vfgQualityChoices() const {
     };
 }
 bool QmlPlayerBridge::vfgPerfOptimized() const {
-    if (primaryGpuVendor() == 0x1002u) return true;
-    return settings().vfgPerfOptimized;
+    return primaryGpuVendor() == 0x1002u;
 }
 void QmlPlayerBridge::setVfgPerfOptimized(bool value) {
-    if (primaryGpuVendor() == 0x1002u) {
-        emit settingsChanged();
-        return;
-    }
-    auto s = settings();
-    if (s.vfgPerfOptimized == value) return;
-    s.vfgPerfOptimized = value;
-    if (!impl_->commit(s)) { emit notice(tr("VFG 性能优化版切换未被接受，原设置保留"), true); return; }
-    impl_->prefs[QStringLiteral("vfgPerfOptimized")] = value;
-    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", "VFG perf-optimized preference not saved");
-    emit settingsChanged();
-    emit fgChoicesChanged();
-    emitChainChanged();
+    // Legacy QML can write this property. Its effective value follows the adapter.
+    if (value != vfgPerfOptimized()) emit settingsChanged();
 }
 bool QmlPlayerBridge::vfgPerfOptimizedLocked() const {
     return primaryGpuVendor() == 0x1002u;

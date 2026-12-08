@@ -1276,7 +1276,18 @@ std::vector<uint32_t> makeSwinMaskBitset(int64_t H, int64_t W,
     return bits;
 }
 
-bool emitHybridPreAttn(OnnxBuilder& gb, const std::string& xFlat,
+FgxWindowLayout makeWindowLayout(int64_t h, int64_t w, int64_t windows, int64_t channels, bool imageOrder) {
+    FgxWindowLayout layout;
+    layout.imageOrder = imageOrder;
+    layout.outputTokens = imageOrder ? h * w : windows * 49;
+    // All padded keys use the same projected zero token after normalization.
+    layout.qkvTokens = layout.outputTokens + int64_t(imageOrder && (h % 7 != 0 || w % 7 != 0));
+    layout.qkvShape = imageOrder ? std::vector<int64_t>{2, layout.qkvTokens, 3 * channels}
+                                 : std::vector<int64_t>{2, windows, 49, 3 * channels};
+    return layout;
+}
+
+bool emitHybridPreAttn(OnnxBuilder& gb, const FgxWindowLayout& layout, const std::string& xFlat,
                        int64_t H, int64_t W,
                        int64_t padL, int64_t padR, int64_t padT, int64_t padB,
                        int64_t shift, const std::string& bp,
@@ -1284,9 +1295,6 @@ bool emitHybridPreAttn(OnnxBuilder& gb, const std::string& xFlat,
                        const std::unordered_map<std::string, FgxTensor>& weights,
                        const std::string& outXn1Name, const std::string& outQkvName,
                        std::string& err) {
-    const int64_t ws = 7;
-    const int64_t Hp = H + padT + padB, Wp = W + padL + padR;
-    const int64_t nW = (Hp / ws) * (Wp / ws);
     const int64_t hd = C / numHeads;
     const float qScale = 1.0f / std::sqrt(float(hd));
     const bool needsPad = (padT != 0 || padB != 0 || padL != 0 || padR != 0);
@@ -1298,9 +1306,12 @@ bool emitHybridPreAttn(OnnxBuilder& gb, const std::string& xFlat,
     const auto* kvw = gb.reqShape(weights, bp + ".attn.kv.weight", err, {C, 2 * C}); if (!kvw) return false;
     const auto* kvb = gb.reqShape(weights, bp + ".attn.kv.bias", err, {2 * C});   if (!kvb) return false;
 
-    std::vector<int32_t> fwdIdx, revIdx;
-    makeWindowGatherIndices(H, W, padL, padR, padT, padB, shift, fwdIdx, revIdx, ws);
-    const std::string fwdC = gb.constI32(fwdIdx, bp + "_fwd");
+    std::string fwdC;
+    if (!layout.imageOrder) {
+        std::vector<int32_t> fwdIdx, revIdx;
+        makeWindowGatherIndices(H, W, padL, padR, padT, padB, shift, fwdIdx, revIdx, 7);
+        fwdC = gb.constI32(fwdIdx, bp + "_fwd");
+    }
 
     std::string xn1 = gb.layerNorm(xFlat, *n1w, *n1b, bp + "_ln1");
     gb.addNode("Identity", { xn1 }, outXn1Name);
@@ -1313,7 +1324,8 @@ bool emitHybridPreAttn(OnnxBuilder& gb, const std::string& xFlat,
         gatherSrc = gb.addNode("Concat", { xn1, gb.constFp16(padTok, { 2, 1, C }, bp + "_padtok") },
                                "", "", { makeAttrInt("axis", 1) });
     }
-    std::string n1Win = gb.addNode("Gather", { gatherSrc, fwdC }, "", bp + "_wfwd", { makeAttrInt("axis", 1) });
+    std::string n1Win = layout.imageOrder ? gatherSrc :
+        gb.addNode("Gather", { gatherSrc, fwdC }, "", bp + "_wfwd", { makeAttrInt("axis", 1) });
 
     std::vector<uint16_t> qkvW(static_cast<size_t>(C * 3 * C));
     for (int64_t r = 0; r < C; ++r) {
@@ -1331,12 +1343,41 @@ bool emitHybridPreAttn(OnnxBuilder& gb, const std::string& xFlat,
     }
     std::memcpy(&qkvB[static_cast<size_t>(C)], kvb->fp16.data(), static_cast<size_t>(2 * C) * sizeof(uint16_t));
 
-    std::string qkv = gb.linear2DRaw(n1Win, 2 * nW * 49, C, 3 * C, qkvW, qkvB, { 2, nW, 49, 3 * C }, bp + "_qkv");
+    std::string qkv = gb.linear2DRaw(n1Win, 2 * layout.qkvTokens, C, 3 * C, qkvW, qkvB, layout.qkvShape, bp + "_qkv");
     gb.addNode("Identity", { qkv }, outQkvName);
     return true;
 }
 
-bool emitHybridPostAttn(OnnxBuilder& gb,
+std::vector<PbWriter> blockInputs(const FgxWindowLayout& layout, int64_t h, int64_t w, int64_t c,
+                                  bool fused, bool includePreviousMotion, bool bindMotionToStage = false) {
+    std::vector<PbWriter> inputs;
+    if (fused) {
+        inputs = {makeValueInfo("residual", ONNX_FLOAT16, {2, h * w, c}),
+                  makeValueInfo("activated", ONNX_FLOAT16, {2, h, w, 4 * c})};
+        if (!bindMotionToStage) inputs.push_back(makeValueInfo("motion", ONNX_FLOAT16, {2, h * w, c / 4}));
+    } else {
+        inputs = {makeValueInfo("xn1_in", ONNX_FLOAT16, {2, h * w, c}),
+                  makeValueInfo("app_win", ONNX_FLOAT16, {2, layout.outputTokens, c}),
+                  makeValueInfo("mot_diff", ONNX_FLOAT16, {2, layout.outputTokens, c / 4})};
+    }
+    if (includePreviousMotion) {
+        for (int i = 0; i < 3; ++i) {
+            inputs.push_back(makeValueInfo("mot" + std::to_string(i), ONNX_FLOAT16, {2, h * w, c / 4}));
+        }
+    }
+    return inputs;
+}
+
+std::vector<PbWriter> interiorBlockOutputs(const FgxWindowLayout& layout, int64_t h, int64_t w, int64_t channels,
+                                           bool bindMotionToStage) {
+    std::vector<PbWriter> outputs;
+    if (!bindMotionToStage) outputs.push_back(makeValueInfo("mot_out", ONNX_FLOAT16, {2, h * w, channels / 4}));
+    outputs.push_back(makeValueInfo("xn1_out", ONNX_FLOAT16, {2, h * w, channels}));
+    outputs.push_back(makeValueInfo("qkv_out", ONNX_FLOAT16, layout.qkvShape));
+    return outputs;
+}
+
+bool emitHybridPostAttn(OnnxBuilder& gb, const FgxWindowLayout& layout, FgxDepthwisePlan* depthwise,
                         const std::string& xn1In, const std::string& appWinIn, const std::string& motDiffIn,
                         int64_t H, int64_t W,
                         int64_t padL, int64_t padR, int64_t padT, int64_t padB,
@@ -1345,10 +1386,6 @@ bool emitHybridPostAttn(OnnxBuilder& gb,
                         const std::unordered_map<std::string, FgxTensor>& weights,
                         std::string& outXFlat, std::string& outMotFlat,
                         std::string& err) {
-    const int64_t ws = 7;
-    const int64_t Hp = H + padT + padB, Wp = W + padL + padR;
-    const int64_t nW = (Hp / ws) * (Wp / ws);
-    const int64_t winTokens = 2 * nW * 49;
     const int64_t hwTokens  = 2 * H * W;
 
     const auto* mpw  = gb.req(weights, bp + ".attn.motion_proj.weight", err); if (!mpw) return false;
@@ -1364,21 +1401,54 @@ bool emitHybridPostAttn(OnnxBuilder& gb,
     const auto* fc2w = gb.req(weights, bp + ".mlp.fc2.weight", err); if (!fc2w) return false;
     const auto* fc2b = gb.req(weights, bp + ".mlp.fc2.bias", err);   if (!fc2b) return false;
 
-    std::vector<int32_t> fwdIdx, revIdx;
-    makeWindowGatherIndices(H, W, padL, padR, padT, padB, shift, fwdIdx, revIdx, ws);
-    const std::string revC = gb.constI32(revIdx, bp + "_rev");
-
-    std::string motProj = gb.linear2D(motDiffIn, winTokens, md, md, *mpw, *mpb, { 2, nW * 49, md }, bp + "_mproj");
-    outMotFlat = gb.addNode("Gather", { motProj, revC }, "", bp + "_mrev", { makeAttrInt("axis", 1) });
-
-    std::string appProj = gb.linear2D(appWinIn, winTokens, C, C, *pw, *pb, { 2, nW * 49, C }, bp + "_aproj");
-    std::string appRev  = gb.addNode("Gather", { appProj, revC }, "", bp + "_arev", { makeAttrInt("axis", 1) });
+    std::string revC;
+    if (!layout.imageOrder) {
+        std::vector<int32_t> fwdIdx, revIdx;
+        makeWindowGatherIndices(H, W, padL, padR, padT, padB, shift, fwdIdx, revIdx, 7);
+        revC = gb.constI32(revIdx, bp + "_rev");
+    }
+    const auto tokens = layout.outputTokens;
+    std::string motProj = gb.linear2D(motDiffIn, 2 * tokens, md, md, *mpw, *mpb, {2, tokens, md}, bp + "_mproj");
+    outMotFlat = layout.imageOrder ? motProj :
+        gb.addNode("Gather", { motProj, revC }, "", bp + "_mrev", { makeAttrInt("axis", 1) });
+    std::string appProj = gb.linear2D(appWinIn, 2 * tokens, C, C, *pw, *pb, {2, tokens, C}, bp + "_aproj");
+    std::string appRev = layout.imageOrder ? appProj :
+        gb.addNode("Gather", { appProj, revC }, "", bp + "_arev", { makeAttrInt("axis", 1) });
     std::string xMid    = gb.addNode("Add", { xn1In, appRev }, "", bp + "_attno");
 
     std::string xn2 = gb.layerNorm(xMid, *n2w, *n2b, bp + "_ln2");
     std::string fc1 = gb.linear2D(xn2, hwTokens, C, 4 * C, *fc1w, *fc1b, { 2, H, W, 4 * C }, bp + "_fc1");
-    std::string dw  = gb.conv2d(gb.transpose(fc1, { 0, 3, 1, 2 }), *dww, dwb, 1, 1, 1, C * 4, bp + "_dw");
-    std::string ge  = gb.transpose(gb.fastGelu(dw, bp + "_gelu"), { 0, 2, 3, 1 });
+    std::string ge;
+    if (depthwise) {
+        const int64_t channels = 4 * C;
+        if (dww->dims != std::vector<int64_t>{channels, 1, 3, 3} ||
+            dww->fp16.size() != size_t(channels * 9) || dwb->fp16.size() != size_t(channels)) {
+            err = "Unexpected depthwise filter shape: " + bp;
+            return false;
+        }
+        auto& packed = depthwise->coefficients;
+        packed.resize(size_t(channels * 10));
+        for (int64_t channel = 0; channel < channels; ++channel) {
+            for (int tap = 0; tap < 9; ++tap) {
+                packed[size_t(tap * channels + channel)] = dww->fp16[size_t(channel * 9 + tap)];
+            }
+            packed[size_t(9 * channels + channel)] = dwb->fp16[size_t(channel)];
+        }
+        gb.addNode("Identity", {xMid}, "residual");
+        gb.addNode("Identity", {outMotFlat}, "motion");
+        gb.addNode("Identity", {fc1}, "expanded");
+        depthwise->prefixOnnx = gb.serializeModel("vfg_mlp_prefix", blockInputs(layout, H, W, C, false, false), {
+            makeValueInfo("residual", ONNX_FLOAT16, {2, H * W, C}),
+            makeValueInfo("motion", ONNX_FLOAT16, {2, H * W, md}),
+            makeValueInfo("expanded", ONNX_FLOAT16, {2, H, W, channels})}, 17, true);
+        gb = OnnxBuilder("mlp_tail_");
+        xMid = "residual";
+        outMotFlat = "motion";
+        ge = "activated";
+    } else {
+        std::string dw = gb.conv2d(gb.transpose(fc1, {0, 3, 1, 2}), *dww, dwb, 1, 1, 1, C * 4, bp + "_dw");
+        ge = gb.transpose(gb.fastGelu(dw, bp + "_gelu"), {0, 2, 3, 1});
+    }
     std::string fc2 = gb.linear2D(ge, hwTokens, 4 * C, C, *fc2w, *fc2b, { 2, H * W, C }, bp + "_fc2");
     outXFlat = gb.addNode("Add", { xMid, fc2 }, "", bp + "_out");
     return true;
@@ -1389,7 +1459,16 @@ bool emitHybridPostAttn(OnnxBuilder& gb,
 bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor>& weights,
                                  uint32_t padH, uint32_t padW,
                                  FgxHybridBackbonePlan& outPlan,
-                                 std::string& error) {
+                                 std::string& error, bool cacheFrameStem, FgxHighBlockMode blockMode,
+                                 bool bindMotionToStage) {
+    outPlan.singleFrameStem.clear();
+    outPlan.depthwise = {};
+    const bool imageOrder = blockMode != FgxHighBlockMode::WindowOrder;
+    const bool fused = blockMode == FgxHighBlockMode::FusedDepthwise;
+    if (bindMotionToStage && !fused) {
+        error = "Direct motion binding requires separate projection and MLP tail graphs";
+        return false;
+    }
     const int64_t H = int64_t(padH), W = int64_t(padW);
     const int64_t h2 = H / 2, w2 = W / 2;
     const int64_t h4 = H / 4, w4 = W / 4;
@@ -1406,6 +1485,8 @@ bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor
     const int64_t pT5 = (Hp5 - H5) / 2, pB5 = Hp5 - H5 - pT5;
     const int64_t pL5 = (Wp5 - W5) / 2, pR5 = Wp5 - W5 - pL5;
     const int64_t nW5 = (Hp5 / ws) * (Wp5 / ws);
+    outPlan.b4Layout = makeWindowLayout(H4, W4, nW4, 256, imageOrder);
+    outPlan.b5Layout = makeWindowLayout(H5, W5, nW5, 512, imageOrder);
 
     outPlan.b4NW = static_cast<uint32_t>(nW4);
     outPlan.b5NW = static_cast<uint32_t>(nW5);
@@ -1467,16 +1548,27 @@ bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor
         const auto* p4nw = gb.req(weights, "feature_bone.patch_embed4.norm.weight", error); if (!p4nw) return false;
         const auto* p4nb = gb.req(weights, "feature_bone.patch_embed4.norm.bias", error);   if (!p4nb) return false;
         std::string p4Proj = gb.conv2d(p4Cat, *p4pw, p4pb, 1, 0, 1, 1, "pe4_proj");
+        std::vector<PbWriter> inputs{makeValueInfo("imgs_pad", ONNX_FLOAT16, {2, 3, H, W})};
+        if (cacheFrameStem) {
+            gb.addNode("Identity", {p4Proj}, "features");
+            outPlan.singleFrameStem = gb.serializeModel("vfg_single_frame_stem",
+                {makeValueInfo("imgs_pad", ONNX_FLOAT16, {1,3,H,W})},
+                {makeValueInfo("features", ONNX_FLOAT16, {1,256,H4,W4})}, 17, true);
+            gb = OnnxBuilder("s0_tail_");
+            inputs = {makeValueInfo("previous", ONNX_FLOAT16, {1,256,H4,W4}),
+                      makeValueInfo("current", ONNX_FLOAT16, {1,256,H4,W4})};
+            p4Proj = gb.addNode("Concat", {"previous","current"}, "", "", {makeAttrInt("axis",0)});
+        }
         std::string p4Norm = gb.layerNorm(gb.reshape(gb.transpose(p4Proj, { 0, 2, 3, 1 }), { 2, H4 * W4, 256 }), *p4nw, *p4nb, "pe4_ln");
 
-        if (!emitHybridPreAttn(gb, p4Norm, H4, W4, pL4, pR4, pT4, pB4, 0, "feature_bone.block4.0", 256, 8,
+        if (!emitHybridPreAttn(gb, outPlan.b4Layout, p4Norm, H4, W4, pL4, pR4, pT4, pB4, 0, "feature_bone.block4.0", 256, 8,
                                weights, "xn1_out", "qkv_out", error)) return false;
 
         outPlan.segOnnx[0] = gb.serializeModel("vfg_bb_s0",
-            { makeValueInfo("imgs_pad", ONNX_FLOAT16, { 2, 3, H, W }) },
+            inputs,
             {
                 makeValueInfo("xn1_out", ONNX_FLOAT16, { 2, H4 * W4, 256 }),
-                makeValueInfo("qkv_out", ONNX_FLOAT16, { 2, nW4, 49, 768 }),
+                makeValueInfo("qkv_out", ONNX_FLOAT16, outPlan.b4Layout.qkvShape),
             }, 17, true);
     }
 
@@ -1484,33 +1576,25 @@ bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor
     for (int k = 1; k <= 3; ++k) {
         OnnxBuilder gb("s" + std::to_string(k) + "_");
         std::string xNext, motFlat;
-        if (!emitHybridPostAttn(gb, "xn1_in", "app_win", "mot_diff",
+        if (!emitHybridPostAttn(gb, outPlan.b4Layout, fused ? &outPlan.depthwise[k - 1] : nullptr, "xn1_in", "app_win", "mot_diff",
                                 H4, W4, pL4, pR4, pT4, pB4, ((k - 1) % 2 == 1) ? 3 : 0,
                                 "feature_bone.block4." + std::to_string(k - 1), 256, 64,
                                 weights, xNext, motFlat, error)) return false;
-        gb.addNode("Identity", { motFlat }, "mot_out");
-        if (!emitHybridPreAttn(gb, xNext, H4, W4, pL4, pR4, pT4, pB4, (k % 2 == 1) ? 3 : 0,
+        if (!bindMotionToStage) gb.addNode("Identity", { motFlat }, "mot_out");
+        if (!emitHybridPreAttn(gb, outPlan.b4Layout, xNext, H4, W4, pL4, pR4, pT4, pB4, (k % 2 == 1) ? 3 : 0,
                                "feature_bone.block4." + std::to_string(k), 256, 8,
                                weights, "xn1_out", "qkv_out", error)) return false;
 
         outPlan.segOnnx[k] = gb.serializeModel("vfg_bb_s" + std::to_string(k),
-            {
-                makeValueInfo("xn1_in",   ONNX_FLOAT16, { 2, H4 * W4, 256 }),
-                makeValueInfo("app_win",  ONNX_FLOAT16, { 2, nW4 * 49, 256 }),
-                makeValueInfo("mot_diff", ONNX_FLOAT16, { 2, nW4 * 49, 64 }),
-            },
-            {
-                makeValueInfo("mot_out", ONNX_FLOAT16, { 2, H4 * W4, 64 }),
-                makeValueInfo("xn1_out", ONNX_FLOAT16, { 2, H4 * W4, 256 }),
-                makeValueInfo("qkv_out", ONNX_FLOAT16, { 2, nW4, 49, 768 }),
-            }, 17, true);
+            blockInputs(outPlan.b4Layout, H4, W4, 256, fused, false, bindMotionToStage),
+            interiorBlockOutputs(outPlan.b4Layout, H4, W4, 256, bindMotionToStage), 17, true);
     }
 
     // Segment 4: block4.3 post-attn + norm4 + PS2x2(b4_mot/app) + patch_embed5 + block5.0 pre-attn
     {
         OnnxBuilder gb("s4_");
         std::string x4End, mot3;
-        if (!emitHybridPostAttn(gb, "xn1_in", "app_win", "mot_diff",
+        if (!emitHybridPostAttn(gb, outPlan.b4Layout, fused ? &outPlan.depthwise[3] : nullptr, "xn1_in", "app_win", "mot_diff",
                                 H4, W4, pL4, pR4, pT4, pB4, 3, "feature_bone.block4.3", 256, 64,
                                 weights, x4End, mot3, error)) return false;
 
@@ -1530,23 +1614,16 @@ bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor
         std::string p5Conv = gb.conv2d(b4AppNchw, *p5pw, p5pb, 2, 1, 1, 1, "pe5_proj");
         std::string p5Norm = gb.layerNorm(gb.reshape(gb.transpose(p5Conv, { 0, 2, 3, 1 }), { 2, H5 * W5, 512 }), *p5nw, *p5nb, "pe5_ln");
 
-        if (!emitHybridPreAttn(gb, p5Norm, H5, W5, pL5, pR5, pT5, pB5, 0, "feature_bone.block5.0", 512, 16,
+        if (!emitHybridPreAttn(gb, outPlan.b5Layout, p5Norm, H5, W5, pL5, pR5, pT5, pB5, 0, "feature_bone.block5.0", 512, 16,
                                weights, "xn1_out", "qkv_out", error)) return false;
 
         outPlan.segOnnx[4] = gb.serializeModel("vfg_bb_s4",
-            {
-                makeValueInfo("xn1_in",   ONNX_FLOAT16, { 2, H4 * W4, 256 }),
-                makeValueInfo("app_win",  ONNX_FLOAT16, { 2, nW4 * 49, 256 }),
-                makeValueInfo("mot_diff", ONNX_FLOAT16, { 2, nW4 * 49, 64 }),
-                makeValueInfo("mot0",     ONNX_FLOAT16, { 2, H4 * W4, 64 }),
-                makeValueInfo("mot1",     ONNX_FLOAT16, { 2, H4 * W4, 64 }),
-                makeValueInfo("mot2",     ONNX_FLOAT16, { 2, H4 * W4, 64 }),
-            },
+            blockInputs(outPlan.b4Layout, H4, W4, 256, fused, true),
             {
                 makeValueInfo("b4_mot_ps", ONNX_FLOAT16, { 2, 16, h2, w2 }),
                 makeValueInfo("b4_app_ps", ONNX_FLOAT16, { 2, 16, h2, w2 }),
                 makeValueInfo("xn1_out",   ONNX_FLOAT16, { 2, H5 * W5, 512 }),
-                makeValueInfo("qkv_out",   ONNX_FLOAT16, { 2, nW5, 49, 1536 }),
+                makeValueInfo("qkv_out",   ONNX_FLOAT16, outPlan.b5Layout.qkvShape),
             }, 17, true);
     }
 
@@ -1555,33 +1632,25 @@ bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor
         const int segIdx = 4 + k;
         OnnxBuilder gb("s" + std::to_string(segIdx) + "_");
         std::string xNext, motFlat;
-        if (!emitHybridPostAttn(gb, "xn1_in", "app_win", "mot_diff",
+        if (!emitHybridPostAttn(gb, outPlan.b5Layout, fused ? &outPlan.depthwise[segIdx - 1] : nullptr, "xn1_in", "app_win", "mot_diff",
                                 H5, W5, pL5, pR5, pT5, pB5, ((k - 1) % 2 == 1) ? 3 : 0,
                                 "feature_bone.block5." + std::to_string(k - 1), 512, 128,
                                 weights, xNext, motFlat, error)) return false;
-        gb.addNode("Identity", { motFlat }, "mot_out");
-        if (!emitHybridPreAttn(gb, xNext, H5, W5, pL5, pR5, pT5, pB5, (k % 2 == 1) ? 3 : 0,
+        if (!bindMotionToStage) gb.addNode("Identity", { motFlat }, "mot_out");
+        if (!emitHybridPreAttn(gb, outPlan.b5Layout, xNext, H5, W5, pL5, pR5, pT5, pB5, (k % 2 == 1) ? 3 : 0,
                                "feature_bone.block5." + std::to_string(k), 512, 16,
                                weights, "xn1_out", "qkv_out", error)) return false;
 
         outPlan.segOnnx[segIdx] = gb.serializeModel("vfg_bb_s" + std::to_string(segIdx),
-            {
-                makeValueInfo("xn1_in",   ONNX_FLOAT16, { 2, H5 * W5, 512 }),
-                makeValueInfo("app_win",  ONNX_FLOAT16, { 2, nW5 * 49, 512 }),
-                makeValueInfo("mot_diff", ONNX_FLOAT16, { 2, nW5 * 49, 128 }),
-            },
-            {
-                makeValueInfo("mot_out", ONNX_FLOAT16, { 2, H5 * W5, 128 }),
-                makeValueInfo("xn1_out", ONNX_FLOAT16, { 2, H5 * W5, 512 }),
-                makeValueInfo("qkv_out", ONNX_FLOAT16, { 2, nW5, 49, 1536 }),
-            }, 17, true);
+            blockInputs(outPlan.b5Layout, H5, W5, 512, fused, false, bindMotionToStage),
+            interiorBlockOutputs(outPlan.b5Layout, H5, W5, 512, bindMotionToStage), 17, true);
     }
 
     // Segment 8: block5.3 post-attn + norm5 + PS2x2(b5_mot/app)
     {
         OnnxBuilder gb("s8_");
         std::string x5End, mot3;
-        if (!emitHybridPostAttn(gb, "xn1_in", "app_win", "mot_diff",
+        if (!emitHybridPostAttn(gb, outPlan.b5Layout, fused ? &outPlan.depthwise[7] : nullptr, "xn1_in", "app_win", "mot_diff",
                                 H5, W5, pL5, pR5, pT5, pB5, 3, "feature_bone.block5.3", 512, 128,
                                 weights, x5End, mot3, error)) return false;
 
@@ -1595,14 +1664,7 @@ bool buildFgxEma32HybridBackbone(const std::unordered_map<std::string, FgxTensor
         gb.addNode("Identity", { gb.ps2Ps2(b5AppNchw) }, "b5_app_ps");
 
         outPlan.segOnnx[8] = gb.serializeModel("vfg_bb_s8",
-            {
-                makeValueInfo("xn1_in",   ONNX_FLOAT16, { 2, H5 * W5, 512 }),
-                makeValueInfo("app_win",  ONNX_FLOAT16, { 2, nW5 * 49, 512 }),
-                makeValueInfo("mot_diff", ONNX_FLOAT16, { 2, nW5 * 49, 128 }),
-                makeValueInfo("mot0",     ONNX_FLOAT16, { 2, H5 * W5, 128 }),
-                makeValueInfo("mot1",     ONNX_FLOAT16, { 2, H5 * W5, 128 }),
-                makeValueInfo("mot2",     ONNX_FLOAT16, { 2, H5 * W5, 128 }),
-            },
+            blockInputs(outPlan.b5Layout, H5, W5, 512, fused, true),
             {
                 makeValueInfo("b5_mot_ps", ONNX_FLOAT16, { 2, 32, h4, w4 }),
                 makeValueInfo("b5_app_ps", ONNX_FLOAT16, { 2, 32, h4, w4 }),

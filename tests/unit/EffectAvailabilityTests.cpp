@@ -81,13 +81,13 @@ int main() {
     EffectGpu ampereGpu{};ampereGpu.vendor=0x10DE;ampereGpu.rtx=true;ampereGpu.ampere=true;
     verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(!hardwareSupports(HardwareEffect::NvidiaNr50,ampereGpu));
-    verify(hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
     ampereGpu.vendor=0x1002;verify(hardwareSupports(HardwareEffect::Vfg,ampereGpu));
     verify(hardwareSupports(HardwareEffect::AmdVfg,ampereGpu));
-    // Unified VFG DirectML+HLSL ("性能优化版"): supported on AMD (0x1002) and NVIDIA RTX 30/40/50 (0x10DE), never Intel (0x8086) or pre-Ampere.
+    // Only AMD exposes the DirectML backend.
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[0]));
-    verify(hardwareSupports(HardwareEffect::AmdVfg,devices[1]));
-    verify(hardwareSupports(HardwareEffect::AmdVfg,devices[2]));
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[1]));
+    verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[2]));
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[3]));
     verify(!hardwareSupports(HardwareEffect::AmdVfg,devices[4]));
     verify(hardwareSupports(HardwareEffect::AmdVfg,devices[5]));

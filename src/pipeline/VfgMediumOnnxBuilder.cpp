@@ -910,6 +910,28 @@ bool buildFgxMediumBackboneOnnx(const std::unordered_map<std::string, FgxTensor>
     return true;
 }
 
+bool prepareFgxMediumAttentionBiases(const std::unordered_map<std::string, FgxTensor>& weights,
+                                    FgxMediumHybridBackbonePlan& plan, std::string& error) {
+    const float hostScale = 0.5f * std::sqrt(32.0f);
+    auto scale = [&](const std::string& key, unsigned heads, std::vector<uint16_t>& output) {
+        const auto it = weights.find(key);
+        if (it == weights.end() || it->second.fp16.size() != size_t(heads) * 64 * 64) {
+            error = "Missing or malformed RPB tensor: " + key;
+            return false;
+        }
+        output.resize(it->second.fp16.size());
+        for (size_t j = 0; j < output.size(); ++j)
+            output[j] = f32ToF16(f16ToF32(it->second.fp16[j]) * hostScale);
+        return true;
+    };
+    for (int i = 0; i < 4; ++i) {
+        const auto tail = std::to_string(i) + ".attn.rel_pos_bias";
+        if (!scale("attn1." + tail, 4, plan.a1RpbScaled[i]) || !scale("attn2." + tail, 8, plan.a2RpbScaled[i]))
+            return false;
+    }
+    return true;
+}
+
 bool buildFgxMediumHybridBackbone(const std::unordered_map<std::string, FgxTensor>& weights,
                                   uint32_t padH, uint32_t padW,
                                   bool hlslGelu,
@@ -933,26 +955,7 @@ bool buildFgxMediumHybridBackbone(const std::unordered_map<std::string, FgxTenso
     const int64_t n1 = h8 * w8;
     const int64_t n2 = h16 * w16;
 
-    // Pre-scale relative position biases by 0.5 * sqrt(32) = 2.82842712f matching NVIDIA's host packer.
-    const float rpbHostScale = 0.5f * std::sqrt(32.0f);
-    for (int bi = 0; bi < 4; ++bi) {
-        auto scaleRpb = [&](const std::string& key, int64_t numHeads, std::vector<uint16_t>& dst) -> bool {
-            auto it = weights.find(key);
-            if (it == weights.end() || it->second.fp16.size() != size_t(numHeads * 64 * 64)) {
-                error = "Missing or malformed RPB tensor: " + key;
-                return false;
-            }
-            dst.resize(it->second.fp16.size());
-            for (size_t i = 0; i < dst.size(); ++i) {
-                dst[i] = f32ToF16(f16ToF32(it->second.fp16[i]) * rpbHostScale);
-            }
-            return true;
-        };
-        if (!scaleRpb("attn1." + std::to_string(bi) + ".attn.rel_pos_bias", 4, outPlan.a1RpbScaled[bi]) ||
-            !scaleRpb("attn2." + std::to_string(bi) + ".attn.rel_pos_bias", 8, outPlan.a2RpbScaled[bi])) {
-            return false;
-        }
-    }
+    if (!prepareFgxMediumAttentionBiases(weights, outPlan, error)) return false;
 
     auto emitQkvTail = [&](MedOnnxBuilder& gb, const std::string& xIn, const std::string& bp,
                            int64_t C, const std::string& tag, std::string& qkvOut) -> bool {

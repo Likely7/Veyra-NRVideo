@@ -25,12 +25,24 @@ cbuffer Params : register(b0)
 
 Texture2D<float4> prevTex  : register(t0);
 Texture2D<float4> currTex  : register(t1);
+#ifdef VEYRA_VFG_HIGH_SAMPLED_FIELDS
+Texture2D<float4> flowBuf  : register(t2);
+Texture2D<float4> maskBuf  : register(t3);
+#else
 ByteAddressBuffer flowBuf  : register(t2);
 ByteAddressBuffer maskBuf  : register(t3);
+#endif
 ByteAddressBuffer cutFlags : register(t4);
 RWTexture2D<float4> outTex : register(u0);
 SamplerState linearClamp   : register(s0);
 
+#ifdef VEYRA_VFG_HIGH_SAMPLED_FIELDS
+float samplePlane(Texture2D<float4> texture, uint first, uint channel, uint x, uint x1, uint y, uint y1, float wx, float wy) {
+    uint band = (first + channel) / 4u;
+    float2 uv = (float2(x, y + band * padH) + float2(wx, wy) + 0.5) / float2(padW, 3 * padH);
+    return texture.SampleLevel(linearClamp, uv, 0)[channel % 4u];
+}
+#else
 float loadF16(ByteAddressBuffer buf, uint elemIdx)
 {
     uint word = buf.Load((elemIdx >> 1u) << 2u);
@@ -38,8 +50,31 @@ float loadF16(ByteAddressBuffer buf, uint elemIdx)
     return f16tof32(h);
 }
 
-float samplePlane(ByteAddressBuffer buf, uint planeIdx, uint px0, uint px1, uint py0, uint py1, float wx, float wy)
+#ifdef VEYRA_VFG_TILE_FIELDS
+// At up to quarter resolution each 16x16 workgroup touches at most 6x6
+// flow pixels, including the bilinear halo at non-integral scale factors.
+groupshared float fieldTile[12][36];
+void loadFieldTile(uint2 origin, uint lane)
 {
+    for (uint i = lane; i < 12u * 36u; i += 256u) {
+        uint plane = i / 36u, pos = i % 36u;
+        uint2 pixel = min(origin + uint2(pos % 6u, pos / 6u), uint2(flowW - 1, flowH - 1)) + uint2(padL, padT);
+        uint index = pixel.y * padW + pixel.x;
+        fieldTile[plane][pos] = plane < 8
+            ? loadF16(flowBuf, plane * padH * padW + index)
+            : loadF16(maskBuf, (plane - 8) * padH * padW + index);
+    }
+    GroupMemoryBarrierWithGroupSync();
+}
+#endif
+
+float samplePlane(ByteAddressBuffer buf, uint tileOffset, uint planeIdx, uint px0, uint px1, uint py0, uint py1, float wx, float wy)
+{
+#ifdef VEYRA_VFG_TILE_FIELDS
+    uint p = tileOffset + planeIdx;
+    return lerp(lerp(fieldTile[p][py0 * 6 + px0], fieldTile[p][py0 * 6 + px1], wx),
+                lerp(fieldTile[p][py1 * 6 + px0], fieldTile[p][py1 * 6 + px1], wx), wy);
+#else
     uint base = planeIdx * padH * padW;
     uint r0 = base + py0 * padW;
     uint r1 = base + py1 * padW;
@@ -48,7 +83,10 @@ float samplePlane(ByteAddressBuffer buf, uint planeIdx, uint px0, uint px1, uint
     float v01 = loadF16(buf, r1 + px0);
     float v11 = loadF16(buf, r1 + px1);
     return lerp(lerp(v00, v10, wx), lerp(v01, v11, wx), wy);
+#endif
 }
+
+#endif
 
 // Real frames often carry a thin dark rim (capture scaler / overscan edge, about 2-3 px) that stays
 // put while the picture moves. A warp never samples closer to the source edge than its own output
@@ -70,16 +108,23 @@ float2 makeWarpUv(float ox, float oy, float dx, float dy)
 }
 
 [numthreads(16, 16, 1)]
-void main(uint3 dtid : SV_DispatchThreadID)
+void main(uint3 dtid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lane : SV_GroupIndex)
 {
     uint ox = dtid.x;
     uint oy = dtid.y;
+#ifndef VEYRA_VFG_TILE_FIELDS
     if (ox >= srcW || oy >= srcH) return;
-
+#endif
     if (resetFlag != 0u || cutFlags.Load(parity * 8u) != 0u) {
         outTex[uint2(ox, oy)] = float4(currTex.Load(int3(ox, oy, 0)).rgb, 1.0f);
         return;
     }
+#ifdef VEYRA_VFG_TILE_FIELDS
+    float2 ratio = float2(float(flowW) / float(srcW), float(flowH) / float(srcH));
+    uint2 origin = uint2(max(0.0, floor((float2(group.xy * 16) + 0.5) * ratio - 0.5)));
+    loadFieldTile(origin, lane);
+    if (ox >= srcW || oy >= srcH) return;
+#endif
 
     // Bilinear upsample coordinates matching PyTorch align_corners=False (half_pixel)
     float fx = (float(ox) + 0.5f) * (float(flowW) / float(srcW)) - 0.5f;
@@ -94,22 +139,29 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float wx = fxC - float(ix0);
     float wy = fyC - float(iy0);
 
+#ifdef VEYRA_VFG_TILE_FIELDS
+    uint px0 = uint(ix0) - origin.x;
+    uint px1 = uint(ix1) - origin.x;
+    uint py0 = uint(iy0) - origin.y;
+    uint py1 = uint(iy1) - origin.y;
+#else
     uint px0 = uint(ix0) + padL;
     uint px1 = uint(ix1) + padL;
     uint py0 = uint(iy0) + padT;
     uint py1 = uint(iy1) + padT;
+#endif
 
     float scaleX = float(srcW) / float(flowW);
     float scaleY = float(srcH) / float(flowH);
 
-    float dx0 = samplePlane(flowBuf, 0u, px0, px1, py0, py1, wx, wy) * scaleX;
-    float dy0 = samplePlane(flowBuf, 1u, px0, px1, py0, py1, wx, wy) * scaleY;
-    float dx1 = samplePlane(flowBuf, 2u, px0, px1, py0, py1, wx, wy) * scaleX;
-    float dy1 = samplePlane(flowBuf, 3u, px0, px1, py0, py1, wx, wy) * scaleY;
-    float dx2 = samplePlane(flowBuf, 4u, px0, px1, py0, py1, wx, wy) * scaleX;
-    float dy2 = samplePlane(flowBuf, 5u, px0, px1, py0, py1, wx, wy) * scaleY;
-    float dx3 = samplePlane(flowBuf, 6u, px0, px1, py0, py1, wx, wy) * scaleX;
-    float dy3 = samplePlane(flowBuf, 7u, px0, px1, py0, py1, wx, wy) * scaleY;
+    float dx0 = samplePlane(flowBuf, 0u, 0u, px0, px1, py0, py1, wx, wy) * scaleX;
+    float dy0 = samplePlane(flowBuf, 0u, 1u, px0, px1, py0, py1, wx, wy) * scaleY;
+    float dx1 = samplePlane(flowBuf, 0u, 2u, px0, px1, py0, py1, wx, wy) * scaleX;
+    float dy1 = samplePlane(flowBuf, 0u, 3u, px0, px1, py0, py1, wx, wy) * scaleY;
+    float dx2 = samplePlane(flowBuf, 0u, 4u, px0, px1, py0, py1, wx, wy) * scaleX;
+    float dy2 = samplePlane(flowBuf, 0u, 5u, px0, px1, py0, py1, wx, wy) * scaleY;
+    float dx3 = samplePlane(flowBuf, 0u, 6u, px0, px1, py0, py1, wx, wy) * scaleX;
+    float dy3 = samplePlane(flowBuf, 0u, 7u, px0, px1, py0, py1, wx, wy) * scaleY;
 
     float fOx = float(ox);
     float fOy = float(oy);
@@ -118,10 +170,10 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float3 c2 = prevTex.SampleLevel(linearClamp, makeWarpUv(fOx, fOy, dx2, dy2), 0.0f).rgb;
     float3 c3 = currTex.SampleLevel(linearClamp, makeWarpUv(fOx, fOy, dx3, dy3), 0.0f).rgb;
 
-    float m0 = samplePlane(maskBuf, 0u, px0, px1, py0, py1, wx, wy);
-    float m1 = samplePlane(maskBuf, 1u, px0, px1, py0, py1, wx, wy);
-    float m2 = samplePlane(maskBuf, 2u, px0, px1, py0, py1, wx, wy);
-    float m3 = samplePlane(maskBuf, 3u, px0, px1, py0, py1, wx, wy);
+    float m0 = samplePlane(maskBuf, 8u, 0u, px0, px1, py0, py1, wx, wy);
+    float m1 = samplePlane(maskBuf, 8u, 1u, px0, px1, py0, py1, wx, wy);
+    float m2 = samplePlane(maskBuf, 8u, 2u, px0, px1, py0, py1, wx, wy);
+    float m3 = samplePlane(maskBuf, 8u, 3u, px0, px1, py0, py1, wx, wy);
 
     float mMax = max(max(m0, m1), max(m2, m3));
     float e0 = exp(m0 - mMax);

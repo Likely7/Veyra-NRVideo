@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/microsoft/DirectML",
+  "commit": "8700779fe7a09ea7a007cf3d7ab4293c78e41017",
+  "license": "MIT",
+  "files": [
+    {"path": "DirectMLX.h", "upstream": "Libraries/DirectMLX.h", "sha256": "21eb6af105498026ed91a6ea6deb6850c19cbf5302ec3001aee64f6ff5ec4ccd", "modified": false},
+    {"path": "LICENSE", "upstream": "LICENSE", "sha256": "27ebda9d51f0a56b7e281ccd8230a27236dcb51c05f64b07869ecf6e965d68b0", "modified": false}
+  ]
+}

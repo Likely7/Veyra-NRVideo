@@ -648,9 +648,8 @@ struct EnhancementSettings {
     // (e.g. 50 ms game frame drops in a 30 fps stream) to 3X so the extra display refresh
     // gets an interpolated frame instead of freezing. Global preference, default off.
     bool fgSmooth=false;
-    // UI "性能优化版": runs VFG on the DirectML + HLSL engine with 3X-8X backbone
-    // caching and native unpatched flow resolution scaling. Default ON; toggleable
-    // on NVIDIA (OFF reverts to native CUDA VFG), locked ON on AMD GPUs.
+    // Retained for saved profiles. The active adapter selects DirectML on AMD
+    // and native CUDA on NVIDIA.
     bool vfgPerfOptimized=true;
     // UI "自适应倍率" (engine/AdaptiveFgMultiplier.h, from PushFPS): the multiplier is a
     // ceiling and each source pair uses the one whose output lands closest to the target.

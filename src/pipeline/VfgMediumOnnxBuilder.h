@@ -39,6 +39,10 @@ struct FgxMediumHybridBackbonePlan {
     std::array<std::vector<uint16_t>, 4> a2RpbScaled; // [8, 64, 64] FP16 each
 };
 
+// Prepare the same window biases for the native DirectML and hybrid ORT graphs.
+bool prepareFgxMediumAttentionBiases(const std::unordered_map<std::string, FgxTensor>& weights,
+                                    FgxMediumHybridBackbonePlan& plan, std::string& error);
+
 // Builds the hybrid DirectML + HLSL Flash-LDS backbone segments for FGX_Medium.
 bool buildFgxMediumHybridBackbone(const std::unordered_map<std::string, FgxTensor>& weights,
                                   uint32_t padH, uint32_t padW,

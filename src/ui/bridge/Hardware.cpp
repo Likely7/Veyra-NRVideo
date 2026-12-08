@@ -168,18 +168,17 @@ static QVariantMap scanEffectCapabilities() {
     out["anr"] = anr;
     add("dlss", H::Nvidia, exists(nr / "nvngx_dlssg.dll"), QObject::tr("需要 NVIDIA RTX 显卡"));
     {
-        // Unified VFG: NVIDIA RTX 30/40/50 (DirectML+HLSL "性能优化版" default ON, toggleable to native CUDA)
-        // and AMD DX12 GPUs (DirectML+HLSL "性能优化版" locked ON).
+        // The shared VFG control reports the runtime of the selected vendor.
         const bool vfgHw = ui::hardwareSupports(H::Vfg, gpu);
         const bool isAmd = gpu.vendor == 0x1002;
         const bool dmlCompiled = pipeline::VfgAmdDmlBackend::compiledIn();
-        const bool dmlRt = pipeline::VfgAmdDmlBackend::dmlRuntimeAvailable();
-        const bool dmlModel = pipeline::VfgAmdDmlBackend::modelDllAvailable(nr.wstring());
-        const bool dmlShaders = pipeline::VfgAmdDmlBackend::shadersAvailable()
+        const bool dmlRt = isAmd && pipeline::VfgAmdDmlBackend::dmlRuntimeAvailable();
+        const bool dmlModel = isAmd && pipeline::VfgAmdDmlBackend::modelDllAvailable(nr.wstring());
+        const bool dmlShaders = isAmd && pipeline::VfgAmdDmlBackend::shadersAvailable()
             && pipeline::VfgAmdDmlBackend::mediumShadersAvailable();
         const bool dmlReady = vfgHw && dmlCompiled && dmlRt && dmlModel && dmlShaders;
         const bool cudaReady = gpu.vendor == 0x10DE && vfgHw && pipeline::VfgBackend::runtimeAvailable(nr.wstring());
-        const bool vfgReady = isAmd ? dmlReady : (cudaReady || dmlReady);
+        const bool vfgReady = isAmd ? dmlReady : cudaReady;
         QString reason;
         if (!vfgHw) {
             reason = QObject::tr("需要 NVIDIA RTX 30 / 40 / 50 或 AMD 显卡");
@@ -192,7 +191,7 @@ static QVariantMap scanEffectCapabilities() {
             reason = QObject::tr("当前包缺少此功能的运行组件");
         }
         QString perfReason;
-        if (vfgHw && !dmlReady) {
+        if (isAmd && !dmlReady) {
             if (!dmlCompiled) perfReason = QObject::tr("当前构建未启用 ONNX Runtime DirectML 支持");
             else if (!dmlRt) perfReason = QObject::tr("缺少 DirectML / ONNX Runtime 组件（可先下载 RIFE 组件或放入 runtime/vfg-dml 或 runtime/amd-vfg）");
             else if (!dmlModel) perfReason = QObject::tr("缺少 nvVFXVideoFrameGeneration.dll（请放入 runtime/vfg-dml、runtime/amd-vfg 或 runtime/nvidia-vfg）");

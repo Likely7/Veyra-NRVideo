@@ -184,7 +184,7 @@ struct EnhanceGraphDesc {
     uint32_t vfgQuality=1;
     uint32_t vfgFlowResolution=540;     // Medium/mixed internal flow short edge (540/720/864/1080)
     uint32_t vfgHighFlowResolution=540; // High flow short edge (540 default; DML supports 540/480/448/416/384 natively)
-    bool vfgPerfOptimized=true;         // DirectML + HLSL optimized VFG engine (default ON; locked ON on AMD)
+    bool vfgPerfOptimized=true;         // Set from the active adapter when constructing the graph.
     bool vfgAsyncSubmission=false; // preview-only; export retains synchronous SDK verdicts
     bool vfgAutoRegulate=false;
     bool fgSmooth=false;
