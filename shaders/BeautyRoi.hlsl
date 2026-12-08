@@ -14,6 +14,7 @@ void main() {
     const float2 size = float2(bWidth, bHeight);
     const bool smooth = (bFlags & kBeautySmooth) != 0;
     const bool restore = (bFlags & kBeautyRestore) != 0 && (bFlags & kBeautyOriginal) != 0;
+    const bool swap = (bFlags & kBeautySwap) != 0;
     // The statistics grid around a pixel reaches 3 sigma (capped at 12 cells) plus the bilinear neighbour.
     const float filter = smooth ? (min(ceil(3.0 * bSigma), 12.0) * 2.0 + 2.0) * float(bScale) : 0.0;
     float2 lo = size, hi = 0.0;
@@ -26,6 +27,7 @@ void main() {
             if (f.shape.z < bMinConfidence || f.shape.w <= 0.0) continue;
             float reach = 0.0;
             if (restore) reach = max(reach, (1.0 + bRegionExpand) * (1.0 + bFeather * 2.0));
+            if (swap) reach = max(reach, (1.0 + bRegionExpand) * (1.0 + bFeather * 2.0));
             if (smooth || (bFlags & kBeautyShowMask)) reach = max(reach, (1.0 + kSmoothExpand + bRegionExpand) * (1.0 + kSmoothFeather * 2.0));
             if (reach <= 0.0) continue;
             if (Shapes[i * kShapeEntries].x >= 0.5) {
@@ -33,6 +35,7 @@ void main() {
                 const float width = max(2.0 * f.box.z * bWidth, 1.0);
                 float grow = 0.0;
                 if (restore) grow = max(grow, max(bRegionExpand, 0.0) + bFeather);
+                if (swap) grow = max(grow, max(bRegionExpand, 0.0) + bFeather);
                 if (smooth || (bFlags & kBeautyShowMask)) grow = max(grow, max(kSmoothExpand + bRegionExpand, 0.0) + kSmoothFeather);
                 const float margin = grow * width + 2.0 + filter;
                 lo = min(lo, Shapes[i * kShapeEntries + 2] * size - margin);

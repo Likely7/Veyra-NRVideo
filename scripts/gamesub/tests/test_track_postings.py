@@ -1,4 +1,5 @@
 from pathlib import Path
+import gc
 import hashlib
 import json
 import sqlite3
@@ -19,6 +20,7 @@ class ExactTrackPostingsTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        self.addCleanup(gc.collect)  # break ref cycles holding mmap/sqlite handles before temp cleanup
         self.root = Path(temp.name).resolve()
         cfg = self.cfg = Config(max_postings=2)
         self.db = self.root/'tracks.sqlite'

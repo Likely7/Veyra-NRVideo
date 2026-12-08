@@ -10,6 +10,10 @@
 #include "veyra/pipeline/HudLock.h"
 #include "veyra/pipeline/SubtitleHold.h"
 #include "veyra/beauty/FaceTracker.h"
+#include "veyra/beauty/FaceSwapGate.h"
+#include "veyra/beauty/FaceSwapPack.h"
+#include "veyra/beauty/FaceSwapScorer.h"
+#include "veyra/beauty/FaceSwapper.h"
 #include "veyra/pipeline/NrInstance.h"
 #include "veyra/pipeline/ResolutionPlan.h"
 #include "veyra/pipeline/SmartSr.h"
@@ -37,6 +41,7 @@
 #include "veyra/pipeline/ResetCoordinator.h"
 #include "veyra/diagnostics/DiagnosticEvent.h"
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -1024,6 +1029,9 @@ public:
     // uses this frame's GPU result).
     const std::wstring& beautyNotice() const { return beautyNotice_; }
     bool beautyNodesActive() const { return beautyNodesActive_; }
+    bool beautySwapLocked() const { return swapLockedSlot_ >= 0; }
+    float beautySwapScore() const { return swapLockedIdentity_; }
+    bool beautySwapReady() const { return swapArray_ != nullptr; }
     bool beautyDetectorReady() const { return faceTracker_&&faceTracker_->ready(); }
     uint32_t beautyFaceCount() const { return faceTracker_?faceTracker_->faceCount():0; }
     uint64_t beautyDetections() const { return faceTracker_?faceTracker_->detections():0; }
@@ -1380,6 +1388,69 @@ private:
     void bindSlotPassInput(const SlotPass& pass,ID3D12Resource* input);
     std::unique_ptr<beauty::FaceTracker> faceTracker_;
     ComPtr<ID3D12Resource> beautyOriginal_,beautyFacesFallback_,beautyShapesFallback_;
+    // Targeted face swap (opt-in): the enrolled pack, its gate, the identity
+    // scorer and the small readbacks the gate scores faces from. The pack
+    // texture is uploaded on the first frame that needs it (swapNeedsUpload_).
+    beauty::FaceSwapPack swapPack_{};
+    beauty::FaceSwapGate swapGate_{};
+    beauty::FaceSwapScorer swapScorer_{};
+    ComPtr<ID3D12Resource> swapArray_, swapUpload_, swapTrisBuf_, swapPtsBuf_;
+    std::vector<std::array<uint32_t, 3>> swapEntryBases_;   // per entry: point base, triangle base, triangle count
+    uint32_t swapMipCount_ = 1;
+    std::string swapPackLoaded_;
+    bool swapNeedsUpload_ = false;
+    double swapLastEvalPtsMs_ = -1e9;
+    int swapLockedSlot_ = -1;
+    uint32_t swapLockedId_ = 0;
+    int swapLockedEntry_ = -1;
+    float swapLockedFade_ = 0.0f;
+    float swapLockedIdentity_ = -1.0f;
+    std::map<uint32_t, float> swapIdentityCache_;
+    std::map<uint32_t, std::array<float, 3>> swapLiveMeanCache_;
+    struct SwapLiveStats { std::array<float, 3> mean{}; std::array<float, 3> stddev{}; };
+    std::map<uint32_t, SwapLiveStats> swapLiveStatsCache_;   // sRGB crop stats for GAN colour matching
+    struct SwapRoiPending {
+        ComPtr<ID3D12Resource> readback;
+        uint32_t left = 0, top = 0, width = 0, height = 0, rowPitch = 0, bytesPerPixel = 8;
+        uint32_t trackId = 0;
+        std::array<float, 6> invM{};   // crop112 px -> frame px (inverse template fit)
+        bool hdr = false, pending = false;
+    };
+    std::array<SwapRoiPending, 2> swapRois_{};
+    int swapRoiNext_ = 0;
+    // GAN swap (inswapper): per-frame template crops from ring-slot readbacks
+    // (fence-safe by the ring argument, ~4 frames latency), inference on the
+    // FaceSwapper worker, result uploaded into swapGanTex_ for the swap stage.
+    beauty::FaceSwapper swapper_;
+    bool swapperTried_ = false;
+    ComPtr<ID3D12Resource> swapGanTex_;
+    std::array<ComPtr<ID3D12Resource>, 3> swapGanUploads_;
+    int swapGanUploadNext_ = 0;
+    int swapGanUploadDirty_ = -1;
+    struct SwapGanRoiPending {
+        SwapRoiPending roi;
+        std::array<float, 512> sourceEmbedding{};
+        bool hasEmbedding = false;
+        std::array<uint8_t, beauty::FaceSwapper::kMaxCrop * beauty::FaceSwapper::kMaxCrop * 3> sourceFrame{};
+        bool hasSourceFrame = false;
+        std::array<float, 3> liveMean{};
+        std::array<float, 3> liveStd{};
+        bool hasLiveStats = false;
+    };
+    std::array<SwapGanRoiPending, 4> swapGanRois_{};
+    uint64_t swapGanSeqSubmitted_ = 0, swapGanSeqApplied_ = 0;
+    bool swapGanActive_ = false;
+    bool swapAnyActive() const {
+        for (const auto& b : desc_.beauty) if (b.swapActive()) return true;
+        return false;
+    }
+    const engine::BeautySettings* swapSettings() const {
+        for (const auto& b : desc_.beauty) if (b.swapActive()) return &b;
+        return nullptr;
+    }
+    bool ensureSwapPack();
+    void updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resource* source, uint32_t srcW, uint32_t srcH, double ptsMs, int frameSlot);
+    void applySwapTarget(BeautyPass& pass);
     ID3D12Resource* beautyOriginalSource_=nullptr;
     bool beautyNodesActive_=false,beautyOriginalValid_=false,beautyDetectFailureLogged_=false;
     std::wstring beautyNotice_;

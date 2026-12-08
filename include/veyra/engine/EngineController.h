@@ -140,6 +140,8 @@ struct PlayerSnapshot {
     bool beautyActive=false;
     uint32_t beautyFaces=0;
     std::wstring beautyNotice;
+    bool beautySwapLocked=false;    // targeted swap: the enrolled target face is locked
+    float beautySwapScore=-1.0f;    // its last identity cosine (-1 when not scored)
     sink::CaptureAudioState captureAudio;
     unsigned audioInputChannels=0,audioOutputChannels=0;
     std::vector<media::AudioTrack> audioTracks;

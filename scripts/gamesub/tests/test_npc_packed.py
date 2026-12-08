@@ -53,7 +53,11 @@ class NpcPackedTests(unittest.TestCase):
 
     def open(self,index=None):
         self.native=open_npc_library(self.meta,self.cfg,index=index or self.index)
-        if self.native is None:self.skipTest('Build the native NPC backend')
+        if self.native is None or type(self.native).__name__!='NativeNpcLibrary':
+            # Without the native backend, opening falls back to the Python
+            # compact matcher, which cannot observe packed-storage faults.
+            if self.native is not None:self.native.close();self.native=None
+            self.skipTest('Build the native NPC backend')
         return self.native
 
     def test_metadata_without_fp_uses_cpp_packed_lookup_and_identical_votes(self):
@@ -109,6 +113,8 @@ class NpcPackedTests(unittest.TestCase):
         (self.root/'npc.postings.index.json').write_text(json.dumps(meta))
 
     def test_existing_manifest_auto_detects_metadata_and_preserves_cpp_backend(self):
+        from gamesub import npc_native
+        if npc_native._backend() is None:self.skipTest('Build the native NPC backend')
         from gamesub.resources import Resource,load_resources
         self.write_disk_index()
         path=self.root/'resources.json';path.write_text(json.dumps(dict(version=1,resources=[dict(

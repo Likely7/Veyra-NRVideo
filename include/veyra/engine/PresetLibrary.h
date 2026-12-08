@@ -149,7 +149,7 @@ public:
     const std::wstring& error() const { return error_; }
 private:
     friend class PresetLibrary;
-    static std::string encode(const ChainSession&, bool forceNrEditing = false, bool forceHdrProtection = false);
+    static std::string encode(const ChainSession&, bool forceNrEditing = false, bool forceHdrProtection = false, bool forceFaceSwap = false);
     static bool decode(const std::string&, ChainSession&, bool* migrated = nullptr);
     std::filesystem::path path_,base_,xessSrPath_,fsrRcasPath_,smartSrPath_,nrEditingPath_,legacyNrStackPath_,amdVfgPath_;
     std::wstring error_;

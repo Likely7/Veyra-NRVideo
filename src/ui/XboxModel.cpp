@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <algorithm>
 #include <chrono>
+#include <optional>
 
 #include "veyra/Log.h"
 #include "veyra/xbox/ControlRequest.h"

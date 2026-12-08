@@ -695,6 +695,801 @@ bool EnhanceGraph::createBeauty(uint32_t parameter,uint32_t width,uint32_t heigh
     return created;
 }
 
+
+namespace {
+// Pose proxies for the swap gate from one slot's mesh outlines (the same
+// definition enroll.py uses with detector landmarks): yaw from the eye-line
+// midpoint against the contour box, pitch from the lips against the eye line,
+// both normalized by the contour size. (0, 0) without a usable mesh.
+std::pair<float, float> swapPoseFromShapes(const std::vector<std::array<float, 2>>& shapes, size_t slot) {
+    constexpr uint32_t kEntries = 128, kContourMin = 2, kContourMax = 3, kLips = 44, kLipsCount = 20,
+                       kLeftEye = 64, kRightEye = 80, kEyeCount = 16;
+    if (shapes.size() < (slot + 1) * kEntries) return {};
+    const auto* s = &shapes[slot * kEntries];
+    if (s[0][0] < 0.5f) return {};
+    const float minX = s[kContourMin][0], minY = s[kContourMin][1], maxX = s[kContourMax][0], maxY = s[kContourMax][1];
+    const float width = maxX - minX, height = maxY - minY;
+    if (!(width > 1e-4f && height > 1e-4f)) return {};
+    const auto centre = [&](uint32_t base, uint32_t count) {
+        float x = 0, y = 0;
+        for (uint32_t i = 0; i < count; ++i) { x += s[base + i][0]; y += s[base + i][1]; }
+        return std::pair{x / float(count), y / float(count)};
+    };
+    const auto left = centre(kLeftEye, kEyeCount), right = centre(kRightEye, kEyeCount), lips = centre(kLips, kLipsCount);
+    const float eyeX = (left.first + right.first) * 0.5f, eyeY = (left.second + right.second) * 0.5f;
+    return {(eyeX - (minX + maxX) * 0.5f) / width, (lips.second - eyeY) / height};
+}
+
+float swapHalfToFloat(uint16_t h) {
+    const uint32_t sign = uint32_t(h & 0x8000u) << 16;
+    const uint32_t exp = (h >> 10) & 0x1fu;
+    const uint32_t frac = h & 0x3ffu;
+    uint32_t bits = sign;
+    if (exp == 0) {
+        if (frac == 0) return std::bit_cast<float>(bits);
+        float value = float(frac) / 1024.0f * 6.103515625e-5f;   // 2^-24 subnormal step
+        return sign ? -value : value;
+    }
+    if (exp == 31) {
+        bits |= 0x7f800000u | (frac << 13);
+        return std::bit_cast<float>(bits);
+    }
+    bits |= (exp + 112u) << 23 | (frac << 13);
+    return std::bit_cast<float>(bits);
+}
+
+uint32_t swapAlignUp(uint32_t value, uint32_t alignment) { return (value + alignment - 1) / alignment * alignment; }
+} // namespace
+
+bool EnhanceGraph::ensureSwapPack()
+{
+    if (!swapAnyActive()) return false;
+    const std::string name = desc_.beautyDetection.swapPackName();
+    if (name.empty()) {
+        if (swapPackLoaded_ != "__none__") {
+            log::warn("beauty-swap", "a beauty node enables the face swap but no pack is selected (BeautyDetection.swapPack)");
+            swapPackLoaded_ = "__none__";
+        }
+        return false;
+    }
+    if (swapPackLoaded_ == name) return swapArray_ != nullptr;
+    swapPackLoaded_ = name;
+    const auto directory = runtime::userDataDirectory() / "face-swap" / std::filesystem::path(name);
+    beauty::FaceSwapPack pack;
+    std::string error;
+    if (!beauty::loadFaceSwapPack(directory, pack, error)) {
+        log::error("beauty-swap", "pack '" + name + "' failed to load: " + error);
+        if (beautyNotice_.empty()) beautyNotice_ = L"定点换脸：资源包加载失败，换脸未启用";
+        return false;
+    }
+    const bool identityMode = pack.hasEmbeddings() && swapScorer_.ensure();
+    if (pack.hasEmbeddings() && !identityMode) {
+        log::warn("beauty-swap", "identity scoring unavailable (" + swapScorer_.error() + "); the swap falls back to the largest face");
+    }
+    // GAN swapper (optional): any entry with the conditioning the located
+    // model needs (source embedding for inswapper, FFHQ source frame for
+    // UniFace) can drive it; without the model the warp swap stays active.
+    if (!swapperTried_) {
+        swapperTried_ = true;
+        const bool anySource = std::any_of(pack.entries.begin(), pack.entries.end(), [](const beauty::FaceSwapEntry& e) { return e.hasSourceEmbedding || e.hasSourceFfhq; });
+        if (anySource && swapper_.ensure(context_.device())) {
+            auto* device = context_.device();
+            const uint32_t ganCrop = swapper_.cropSize();
+            D3D12_RESOURCE_DESC gd{};
+            gd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+            gd.Width = gd.Height = ganCrop; gd.DepthOrArraySize = 1; gd.MipLevels = 1;
+            gd.Format = DXGI_FORMAT_R8G8B8A8_UNORM; gd.SampleDesc.Count = 1;
+            gd.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+            D3D12_HEAP_PROPERTIES defaultHeap{};
+            defaultHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+            bool ok = SUCCEEDED(device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &gd, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&swapGanTex_)));
+            if (ok) {
+                D3D12_HEAP_PROPERTIES uploadHeap{};
+                uploadHeap.Type = D3D12_HEAP_TYPE_UPLOAD;
+                D3D12_RESOURCE_DESC bd{};
+                bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+                bd.Width = UINT64(ganCrop * 4) * ganCrop; bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;
+                bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+                for (auto& up : swapGanUploads_)
+                    ok = ok && SUCCEEDED(device->CreateCommittedResource(&uploadHeap, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&up)));
+            }
+            if (!ok) {
+                log::warn("beauty-swap", "GAN swap texture allocation failed; using the warp swap");
+                swapGanTex_.Reset();
+                for (auto& up : swapGanUploads_) up.Reset();
+                swapper_.shutdown();
+            }
+        } else if (anySource) {
+            log::warn("beauty-swap", "GAN swap unavailable (" + swapper_.error() + "); using the warp swap");
+        }
+    }
+    auto* device = context_.device();
+    // Full mip chain: the warp minifies the crop on distant faces and LOD-0
+    // sampling aliases badly there (jagged edges).
+    uint32_t mipCount = 1;
+    for (uint32_t s = pack.size; s > 1; s >>= 1) ++mipCount;
+    swapMipCount_ = mipCount;
+    D3D12_RESOURCE_DESC td{};
+    td.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    td.Width = td.Height = pack.size;
+    td.DepthOrArraySize = UINT(pack.entries.size());
+    td.MipLevels = UINT16(mipCount);
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.SampleDesc.Count = 1;
+    td.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    ComPtr<ID3D12Resource> array;
+    D3D12_HEAP_PROPERTIES defaultHeap{};
+    defaultHeap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    if (FAILED(device->CreateCommittedResource(&defaultHeap, D3D12_HEAP_FLAG_NONE, &td, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&array)))) {
+        log::error("beauty-swap", "pack texture allocation failed");
+        return false;
+    }
+    const auto mipPitch = [](uint32_t mipW) { return swapAlignUp(mipW * 4, 256); };
+    uint64_t uploadBytes = 0;
+    for (uint32_t mip = 0, mw = pack.size; mip < mipCount; ++mip, mw = std::max(1u, mw >> 1))
+        uploadBytes += uint64_t(mipPitch(mw)) * mw;
+    uploadBytes *= pack.entries.size();
+    D3D12_HEAP_PROPERTIES uploadHeap{};
+    uploadHeap.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC bd{};
+    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    bd.Width = uploadBytes;
+    bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;
+    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ComPtr<ID3D12Resource> upload;
+    if (FAILED(device->CreateCommittedResource(&uploadHeap, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload)))) {
+        log::error("beauty-swap", "pack upload buffer allocation failed");
+        return false;
+    }
+    void* mapped = nullptr;
+    D3D12_RANGE all{0, SIZE_T(bd.Width)};
+    if (FAILED(upload->Map(0, &all, &mapped)) || !mapped) {
+        log::error("beauty-swap", "pack upload buffer map failed");
+        return false;
+    }
+    auto* dst = static_cast<uint8_t*>(mapped);
+    for (size_t e = 0; e < pack.entries.size(); ++e) {
+        std::vector<uint8_t> cur = pack.entries[e].sourceRgba;
+        uint32_t cw = pack.size, ch = pack.size;
+        uint8_t* at = dst + e * size_t(uploadBytes / pack.entries.size());
+        for (uint32_t mip = 0; mip < mipCount; ++mip) {
+            const uint32_t pitch = mipPitch(cw);
+            for (uint32_t y = 0; y < ch; ++y)
+                std::memcpy(at + y * pitch, cur.data() + y * size_t(cw) * 4, size_t(cw) * 4);
+            at += size_t(pitch) * ch;
+            if (mip + 1 >= mipCount) break;
+            std::vector<uint8_t> next(size_t(cw / 2 ? cw / 2 : 1) * (ch / 2 ? ch / 2 : 1) * 4, 0);
+            const uint32_t nw = std::max(1u, cw / 2), nh = std::max(1u, ch / 2);
+            for (uint32_t y = 0; y < nh; ++y) {
+                for (uint32_t x = 0; x < nw; ++x) {
+                    uint32_t sum[4] = {};
+                    for (uint32_t dy = 0; dy < 2; ++dy)
+                        for (uint32_t dx = 0; dx < 2; ++dx) {
+                            const uint32_t sx = std::min(2 * x + dx, cw - 1), sy = std::min(2 * y + dy, ch - 1);
+                            const uint8_t* px = cur.data() + (size_t(sy) * cw + sx) * 4;
+                            for (int c = 0; c < 4; ++c) sum[c] += px[c];
+                        }
+                    uint8_t* outPx = next.data() + (size_t(y) * nw + x) * 4;
+                    for (int c = 0; c < 4; ++c) outPx[c] = uint8_t((sum[c] + 2) / 4);
+                }
+            }
+            cur = std::move(next);
+            cw = nw; ch = nh;
+        }
+    }
+    D3D12_RANGE none{0, 0};
+    upload->Unmap(0, &none);
+    swapPack_ = std::move(pack);
+    swapArray_ = array;
+    swapUpload_ = upload;
+    // Delaunay buffers (all entries concatenated; bases recorded per entry).
+    swapTrisBuf_.Reset();
+    swapPtsBuf_.Reset();
+    swapEntryBases_.clear();
+    {
+        std::vector<std::array<float, 2>> points;
+        std::vector<std::array<uint32_t, 4>> tris;
+        for (const auto& entry : swapPack_.entries) {
+            const uint32_t pointBase = uint32_t(points.size());
+            const uint32_t triBase = uint32_t(tris.size());
+            points.insert(points.end(), entry.points.begin(), entry.points.end());
+            for (const auto& tri : entry.triangles) tris.push_back({tri[0], tri[1], tri[2], 0});
+            swapEntryBases_.push_back({pointBase, triBase, uint32_t(entry.triangles.size())});
+        }
+        const auto makeStructured = [&](const void* data, size_t bytes, uint32_t stride, ComPtr<ID3D12Resource>& out) {
+            if (!bytes) return true;
+            D3D12_HEAP_PROPERTIES hp{};
+            hp.Type = D3D12_HEAP_TYPE_UPLOAD;
+            D3D12_RESOURCE_DESC bd{};
+            bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            bd.Width = bytes;
+            bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;
+            bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            if (FAILED(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&out)))) return false;
+            void* mapped = nullptr;
+            D3D12_RANGE all{0, SIZE_T(bytes)};
+            if (FAILED(out->Map(0, &all, &mapped)) || !mapped) { out.Reset(); return false; }
+            std::memcpy(mapped, data, bytes);
+            D3D12_RANGE none{0, 0};
+            out->Unmap(0, &none);
+            (void)stride;
+            return true;
+        };
+        const bool buffersOk = makeStructured(points.data(), points.size() * sizeof(points[0]), 8, swapPtsBuf_) &&
+                               makeStructured(tris.data(), tris.size() * sizeof(tris[0]), 16, swapTrisBuf_);
+        if (!buffersOk) {
+            log::warn("beauty-swap", "triangle buffer allocation failed; falling back to the affine warp");
+            swapTrisBuf_.Reset();
+            swapPtsBuf_.Reset();
+            swapEntryBases_.clear();
+        }
+    }
+    swapNeedsUpload_ = true;
+    swapGate_.reset();
+    swapIdentityCache_.clear();
+    swapLiveMeanCache_.clear();swapLiveStatsCache_.clear();
+    swapLockedSlot_ = -1; swapLockedId_ = 0; swapLockedEntry_ = -1; swapLockedFade_ = 0; swapLockedIdentity_ = -1;
+    swapLastEvalPtsMs_ = -1e9;
+    const char* identityModeName = identityMode ? "arcface" : "largest-face fallback";
+    log::info("beauty-swap", "pack '" + name + "' ready: " + std::to_string(swapPack_.entries.size()) + " poses, " +
+                              std::to_string(swapPack_.size) + "x" + std::to_string(swapPack_.size) +
+                              ", identity=" + identityModeName);
+    return true;
+}
+
+void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resource* source, uint32_t srcW, uint32_t srcH, double ptsMs, int frameSlot)
+{
+    if (!swapArray_ || !faceTracker_ || !source) return;
+    const auto* settings = swapSettings();
+    if (!settings) { swapLockedSlot_ = -1; return; }
+    if (swapNeedsUpload_) {
+        tracker_.transition(list, swapArray_.Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+        uint64_t offset = 0;
+        const uint32_t mipCount = std::max(1u, swapMipCount_);
+        for (uint32_t e = 0; e < swapPack_.entries.size(); ++e) {
+            for (uint32_t mip = 0, mw = swapPack_.size; mip < mipCount; ++mip, mw = std::max(1u, mw >> 1)) {
+                const uint32_t pitch = swapAlignUp(mw * 4, 256);
+                D3D12_TEXTURE_COPY_LOCATION dst{};
+                dst.pResource = swapArray_.Get();
+                dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                dst.SubresourceIndex = e * mipCount + mip;
+                D3D12_TEXTURE_COPY_LOCATION src{};
+                src.pResource = swapUpload_.Get();
+                src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                src.PlacedFootprint.Offset = offset;
+                src.PlacedFootprint.Footprint = {DXGI_FORMAT_R8G8B8A8_UNORM, mw, mw, 1, pitch};
+                list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+                offset += uint64_t(pitch) * mw;
+            }
+        }
+        tracker_.transition(list, swapArray_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        swapNeedsUpload_ = false;
+        log::info("beauty-swap", "pack texture uploaded");
+    }
+    const bool evalDue = ptsMs - swapLastEvalPtsMs_ >= 500.0;
+    std::vector<beauty::FaceSwapTrack> tracks;
+    if (evalDue) {
+        swapLastEvalPtsMs_ = ptsMs;
+        // Score the identity ROIs queued at the previous evaluation (copied at
+        // least 500 ms of media time ago; a stale score only delays a lock).
+        for (auto& roi : swapRois_) {
+            if (!roi.pending || !roi.readback) continue;
+            roi.pending = false;
+            void* mapped = nullptr;
+            D3D12_RANGE range{0, SIZE_T(roi.rowPitch) * roi.height};
+            if (FAILED(roi.readback->Map(0, &range, &mapped)) || !mapped) continue;
+            const auto* base = static_cast<const uint8_t*>(mapped);
+            const auto sample = [&](float x, float y, float rgb[3]) {
+                const float fx = std::clamp(x, 0.0f, float(roi.width - 1)), fy = std::clamp(y, 0.0f, float(roi.height - 1));
+                const int x0 = int(fx), y0 = int(fy);
+                const int x1 = std::min(x0 + 1, int(roi.width - 1)), y1 = std::min(y0 + 1, int(roi.height - 1));
+                const float tx = fx - float(x0), ty = fy - float(y0);
+                const auto px = [&](int xx, int yy, int channel) {
+                    const uint8_t* at = base + yy * roi.rowPitch + xx * roi.bytesPerPixel + channel * (roi.bytesPerPixel / 4);
+                    if (roi.bytesPerPixel == 16) {
+                        float v;
+                        std::memcpy(&v, at, 4);
+                        return v;
+                    }
+                    uint16_t hv;
+                    std::memcpy(&hv, at, 2);
+                    return swapHalfToFloat(hv);
+                };
+                for (int c = 0; c < 3; ++c) {
+                    const float top = px(x0, y0, c) * (1 - tx) + px(x1, y0, c) * tx;
+                    const float bottom = px(x0, y1, c) * (1 - tx) + px(x1, y1, c) * tx;
+                    rgb[c] = top * (1 - ty) + bottom * ty;
+                }
+            };
+            const float white = roi.hdr ? 80.0f / 203.0f : 1.0f;
+            std::array<uint8_t, 112 * 112 * 3> rgb{};
+            double liveSum[3] = {};
+            double liveSrgbSum[3] = {}, liveSrgbSq[3] = {};
+            uint32_t liveCount = 0;
+            for (uint32_t vy = 0; vy < 112; ++vy) {
+                for (uint32_t vx = 0; vx < 112; ++vx) {
+                    const float px = roi.invM[0] * (float(vx) + 0.5f) + roi.invM[1] * (float(vy) + 0.5f) + roi.invM[4];
+                    const float py = roi.invM[2] * (float(vx) + 0.5f) + roi.invM[3] * (float(vy) + 0.5f) + roi.invM[5];
+                    float lin[3];
+                    sample(px - float(roi.left), py - float(roi.top), lin);
+                    {
+                        const float ex = (float(vx) + 0.5f - 56.0f) / (0.36f * 112.0f);
+                        const float ey = (float(vy) + 0.5f - 56.0f) / (0.38f * 112.0f);
+                        if (ex * ex + ey * ey <= 1.0f) {
+                            for (int c = 0; c < 3; ++c) liveSum[c] += double(lin[c] * white);
+                            ++liveCount;
+                        }
+                    }
+                    for (int c = 0; c < 3; ++c) {
+                        const float disp = std::clamp(lin[c] * white, 0.0f, 1.0f);
+                        const float srgb = disp <= 0.0031308f ? disp * 12.92f : 1.055f * std::pow(disp, 1.0f / 2.4f) - 0.055f;
+                        rgb[(vy * 112 + vx) * 3 + c] = uint8_t(std::lround(std::clamp(srgb, 0.0f, 1.0f) * 255.0f));
+                        const float ex = (float(vx) + 0.5f - 56.0f) / (0.36f * 112.0f);
+                        const float ey = (float(vy) + 0.5f - 56.0f) / (0.38f * 112.0f);
+                        if (ex * ex + ey * ey <= 1.0f) {
+                            liveSrgbSum[c] += double(srgb);
+                            liveSrgbSq[c] += double(srgb) * double(srgb);
+                        }
+                    }
+                }
+            }
+            D3D12_RANGE none{0, 0};
+            roi.readback->Unmap(0, &none);
+            if (liveCount > 0) {
+                swapLiveMeanCache_[roi.trackId] = {float(liveSum[0] / liveCount), float(liveSum[1] / liveCount), float(liveSum[2] / liveCount)};
+                SwapLiveStats stats;
+                for (int c = 0; c < 3; ++c) {
+                    const double mean = liveSrgbSum[c] / liveCount;
+                    const double var = std::max(0.0, liveSrgbSq[c] / liveCount - mean * mean);
+                    stats.mean[size_t(c)] = float(mean);
+                    stats.stddev[size_t(c)] = float(std::sqrt(var));
+                }
+                swapLiveStatsCache_[roi.trackId] = stats;
+            }
+            std::array<float, 512> embedding{};
+            if (swapScorer_.embed(rgb.data(), embedding)) {
+                float best = -1.0f;
+                for (const auto& entry : swapPack_.entries)
+                    if (entry.hasEmbedding) best = std::max(best, beauty::faceSwapCosine(embedding, entry.embedding));
+                if (best >= 0.0f) {
+                    swapIdentityCache_[roi.trackId] = best;
+                    log::info("beauty-swap", "identity scored: track=" + std::to_string(roi.trackId) +
+                        " cosine=" + std::to_string(best));
+                }
+            } else {
+                static bool embedFailureLogged = false;
+                if (!embedFailureLogged) {
+                    embedFailureLogged = true;
+                    log::warn("beauty-swap", "identity embedding failed: " + swapScorer_.error());
+                }
+            }
+        }
+        const auto& snaps = faceTracker_->tracks();
+        tracks.reserve(snaps.size());
+        for (size_t i = 0; i < snaps.size(); ++i) {
+            const auto& s = snaps[i];
+            beauty::FaceSwapTrack track;
+            track.id = s.id; track.cx = s.cx; track.cy = s.cy; track.hw = s.hw; track.hh = s.hh;
+            track.score = s.score; track.presence = s.presence;
+            const auto pose = swapPoseFromShapes(faceTracker_->shapesSnapshot(), i);
+            track.yaw = pose.first; track.pitch = pose.second;
+            if (const auto it = swapIdentityCache_.find(s.id); it != swapIdentityCache_.end()) {
+                track.identityKnown = true;
+                track.identity = it->second;
+            }
+            tracks.push_back(track);
+        }
+        const bool identityMode = swapPack_.hasEmbeddings() && swapScorer_.ready();
+        swapGate_.configure(settings->swapMatch, identityMode);
+        const uint32_t lockedBefore = swapLockedId_;
+        const auto decision = swapGate_.update(tracks, beautyMinConfidence());
+        if (decision.slot >= 0 && lockedBefore == 0) {
+            log::info("beauty-swap", "target locked: id=" + std::to_string(decision.id) +
+                " identity=" + std::to_string(decision.identity));
+        }
+        if (decision.slot >= 0) {
+            swapLockedId_ = decision.id;
+            swapLockedIdentity_ = decision.identity;
+        } else if (!swapGate_.locked()) {
+            swapLockedId_ = 0;
+            swapLockedIdentity_ = -1.0f;
+        }
+        if (identityMode) {
+            // Queue identity crops for eligible tracks without a score yet
+            // (at most two in flight, largest first).
+            std::vector<int> order;
+            for (int i = 0; i < int(tracks.size()); ++i) {
+                const auto& t = tracks[size_t(i)];
+                if (t.identityKnown || t.presence < 0.8f || std::fabs(t.yaw) > 0.45f || std::fabs(t.pitch) > 0.45f) continue;
+                bool pending = false;
+                for (const auto& roi : swapRois_) if (roi.pending && roi.trackId == t.id) pending = true;
+                if (!pending) order.push_back(i);
+            }
+            std::sort(order.begin(), order.end(), [&](int a, int b) {
+                return tracks[size_t(a)].hw * tracks[size_t(a)].hh > tracks[size_t(b)].hw * tracks[size_t(b)].hh;
+            });
+            const uint32_t bpp = source->GetDesc().Format == DXGI_FORMAT_R32G32B32A32_FLOAT ? 16 : 8;
+            int queued = 0;
+            for (const int index : order) {
+                if (queued >= 2) break;
+                auto& roi = swapRois_[size_t(swapRoiNext_)];
+                swapRoiNext_ ^= 1;
+                if (roi.pending) continue;
+                const auto& s = snaps[size_t(index)];
+                // Template alignment: similarity fit live5 -> ArcFace 112 template,
+                // inverted for sampling (crop px -> frame px).
+                const auto& lmAll = faceTracker_->landmarksSnapshot();
+                if (lmAll.size() < (size_t(index) + 1) * 468) continue;
+                const std::vector<std::array<float, 2>> lmFace(lmAll.begin() + size_t(index) * 468,
+                                                               lmAll.begin() + (size_t(index) + 1) * 468);
+                std::array<std::array<float, 2>, 5> live5{};
+                if (!beauty::faceSwapLiveFive(lmFace, float(srcW), float(srcH), live5)) continue;
+                const auto tpl = beauty::faceSwapTemplate(112.0f);
+                const std::vector<std::array<float, 2>> dst5(tpl.begin(), tpl.end());
+                const std::vector<std::array<float, 2>> live5v(live5.begin(), live5.end());
+                std::array<float, 6> fwd{};
+                if (!beauty::faceSwapFitSimilarity(live5v, dst5, fwd)) continue;
+                const float det = fwd[0] * fwd[3] - fwd[1] * fwd[2];
+                if (std::fabs(det) < 1e-12f) continue;
+                const float i00 = fwd[3] / det, i01 = -fwd[1] / det, i10 = -fwd[2] / det, i11 = fwd[0] / det;
+                float sidePx = std::max(2.0f * s.hw * float(srcW), 2.0f * s.hh * float(srcH)) * beauty::kFaceSwapCropScale;
+                sidePx = std::min(sidePx * 1.25f, 640.0f);
+                const float centreX = s.cx * float(srcW), centreY = s.cy * float(srcH);
+                const int32_t left = std::clamp(int32_t(std::lround(centreX - sidePx * 0.5f)), 0, int32_t(srcW) - 1);
+                const int32_t top = std::clamp(int32_t(std::lround(centreY - sidePx * 0.5f)), 0, int32_t(srcH) - 1);
+                const uint32_t width = std::min(uint32_t(sidePx), srcW - uint32_t(left));
+                const uint32_t height = std::min(uint32_t(sidePx), srcH - uint32_t(top));
+                if (!width || !height) continue;
+                const uint32_t rowPitch = swapAlignUp(width * bpp, 256);
+                if (!roi.readback) {
+                    D3D12_HEAP_PROPERTIES hp{};
+                    hp.Type = D3D12_HEAP_TYPE_READBACK;
+                    D3D12_RESOURCE_DESC bd{};
+                    bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+                    bd.Width = UINT64(640) * swapAlignUp(640 * 16, 256);
+                    bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;
+                    bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+                    if (FAILED(context_.device()->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&roi.readback)))) continue;
+                }
+                D3D12_TEXTURE_COPY_LOCATION dst{};
+                dst.pResource = roi.readback.Get();
+                dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                dst.PlacedFootprint.Offset = 0;
+                dst.PlacedFootprint.Footprint = {source->GetDesc().Format, width, height, 1, rowPitch};
+                D3D12_TEXTURE_COPY_LOCATION src{};
+                src.pResource = source;
+                src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                src.SubresourceIndex = 0;
+                D3D12_BOX box{uint32_t(left), uint32_t(top), 0, uint32_t(left) + width, uint32_t(top) + height, 1};
+                tracker_.transition(list, source, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                list->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
+                tracker_.transition(list, source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                roi.left = uint32_t(left); roi.top = uint32_t(top); roi.width = width; roi.height = height;
+                roi.rowPitch = rowPitch; roi.bytesPerPixel = bpp; roi.trackId = s.id;
+                roi.invM = {i00, i01, i10, i11, -(i00 * fwd[4] + i01 * fwd[5]), -(i10 * fwd[4] + i11 * fwd[5])};
+                roi.hdr = desc_.hdrWorking();
+                roi.pending = true;
+                ++queued;
+            }
+        }
+    }
+    // Per-frame target refresh from the latest collected snapshot (slot order
+    // is the buffer order the passes read).
+    swapLockedSlot_ = -1;
+    if (swapLockedId_ && faceTracker_) {
+        const auto& snaps = faceTracker_->tracks();
+        for (size_t i = 0; i < snaps.size(); ++i) {
+            if (snaps[i].id != swapLockedId_) continue;
+            swapLockedSlot_ = int(i);
+            const auto pose = swapPoseFromShapes(faceTracker_->shapesSnapshot(), i);
+            float distance = 0;
+            swapLockedEntry_ = beauty::pickFaceSwapEntry(swapPack_, pose.first, pose.second, distance);
+            swapLockedFade_ = beauty::faceSwapPoseFade(distance, settings->swapMaxPose);
+            break;
+        }
+    }
+    // ---- GAN swap (inswapper): consume the ring-slot crop from a full ring
+    // cycle ago (fence-safe by the ring argument), queue this frame's crop,
+    // upload the newest worker result. Inference runs on the FaceSwapper
+    // worker thread, never on the engine thread.
+    if (swapper_.ready() && swapGanTex_) {
+        const uint32_t ganCrop = swapper_.cropSize();
+        std::array<uint8_t, beauty::FaceSwapper::kMaxCrop * beauty::FaceSwapper::kMaxCrop * 4> rgba;
+        uint64_t seq = 0;
+        bool haveOut = false;
+        while (swapper_.poll(rgba, seq)) haveOut = true;
+        if (haveOut && seq > swapGanSeqApplied_) {
+            swapGanSeqApplied_ = seq;
+            auto& up = swapGanUploads_[size_t(swapGanUploadNext_)];
+            void* mapped = nullptr;
+            D3D12_RANGE none{0, 0};
+            if (SUCCEEDED(up->Map(0, &none, &mapped)) && mapped) {
+                std::memcpy(mapped, rgba.data(), size_t(ganCrop) * ganCrop * 4);
+                up->Unmap(0, &none);
+                swapGanUploadDirty_ = swapGanUploadNext_;
+            }
+            swapGanUploadNext_ = (swapGanUploadNext_ + 1) % 3;
+            swapGanActive_ = true;
+        }
+        auto& gr = swapGanRois_[size_t(frameSlot < 0 ? 0 : frameSlot % 4)];
+        if (gr.roi.pending) {
+            gr.roi.pending = false;
+            if ((gr.hasEmbedding || gr.hasSourceFrame) && gr.roi.readback) {
+                void* mapped = nullptr;
+                D3D12_RANGE range{0, SIZE_T(gr.roi.rowPitch) * gr.roi.height};
+                if (SUCCEEDED(gr.roi.readback->Map(0, &range, &mapped)) && mapped) {
+                    const auto* base = static_cast<const uint8_t*>(mapped);
+                    const auto& roi = gr.roi;
+                    const float white = roi.hdr ? 80.0f / 203.0f : 1.0f;
+                    std::array<uint8_t, beauty::FaceSwapper::kMaxCrop * beauty::FaceSwapper::kMaxCrop * 3> rgb{};
+                    for (uint32_t vy = 0; vy < ganCrop; ++vy) {
+                        for (uint32_t vx = 0; vx < ganCrop; ++vx) {
+                            const float px = roi.invM[0] * (float(vx) + 0.5f) + roi.invM[1] * (float(vy) + 0.5f) + roi.invM[4];
+                            const float py = roi.invM[2] * (float(vx) + 0.5f) + roi.invM[3] * (float(vy) + 0.5f) + roi.invM[5];
+                            float lin[3];
+                            {
+                                const float fx = std::clamp(px - float(roi.left), 0.0f, float(roi.width - 1));
+                                const float fy = std::clamp(py - float(roi.top), 0.0f, float(roi.height - 1));
+                                const int x0 = int(fx), y0 = int(fy);
+                                const int x1 = std::min(x0 + 1, int(roi.width - 1)), y1 = std::min(y0 + 1, int(roi.height - 1));
+                                const float tx = fx - float(x0), ty = fy - float(y0);
+                                const auto pxAt = [&](int xx, int yy, int channel) {
+                                    const uint8_t* at = base + yy * roi.rowPitch + xx * roi.bytesPerPixel + channel * (roi.bytesPerPixel / 4);
+                                    if (roi.bytesPerPixel == 16) {
+                                        float v;
+                                        std::memcpy(&v, at, 4);
+                                        return v;
+                                    }
+                                    uint16_t hv;
+                                    std::memcpy(&hv, at, 2);
+                                    return swapHalfToFloat(hv);
+                                };
+                                for (int c = 0; c < 3; ++c) {
+                                    const float top = pxAt(x0, y0, c) * (1 - tx) + pxAt(x1, y0, c) * tx;
+                                    const float bottom = pxAt(x0, y1, c) * (1 - tx) + pxAt(x1, y1, c) * tx;
+                                    lin[c] = top * (1 - ty) + bottom * ty;
+                                }
+                            }
+                            for (int c = 0; c < 3; ++c) {
+                                const float disp = std::clamp(lin[c] * white, 0.0f, 1.0f);
+                                const float srgb = disp <= 0.0031308f ? disp * 12.92f : 1.055f * std::pow(disp, 1.0f / 2.4f) - 0.055f;
+                                rgb[(vy * ganCrop + vx) * 3 + c] = uint8_t(std::lround(std::clamp(srgb, 0.0f, 1.0f) * 255.0f));
+                            }
+                        }
+                    }
+                    D3D12_RANGE none{0, 0};
+                    gr.roi.readback->Unmap(0, &none);
+                    swapper_.submit(rgb, gr.sourceEmbedding, gr.sourceFrame, gr.hasSourceFrame, gr.liveMean, gr.liveStd, gr.hasLiveStats, ++swapGanSeqSubmitted_);
+                }
+            }
+        }
+        // Queue this frame's template crop for the locked face into the same
+        // ring slot (consumed a full cycle later, before the next overwrite).
+        if (swapLockedSlot_ >= 0 && swapLockedEntry_ >= 0 && size_t(swapLockedEntry_) < swapPack_.entries.size()) {
+            const auto& entry = swapPack_.entries[size_t(swapLockedEntry_)];
+            const auto& snaps = faceTracker_->tracks();
+            const bool uniface = swapper_.kind() == beauty::FaceSwapperKind::Uniface;
+            const bool entryOk = uniface ? entry.hasSourceFfhq : entry.hasSourceEmbedding;
+            if (entryOk && size_t(swapLockedSlot_) < snaps.size()) {
+                const auto& s = snaps[size_t(swapLockedSlot_)];
+                const auto& lmAll = faceTracker_->landmarksSnapshot();
+                if (lmAll.size() >= (size_t(swapLockedSlot_) + 1) * 468) {
+                    const std::vector<std::array<float, 2>> lmFace(lmAll.begin() + size_t(swapLockedSlot_) * 468,
+                                                                   lmAll.begin() + (size_t(swapLockedSlot_) + 1) * 468);
+                    std::array<std::array<float, 2>, 5> live5{};
+                    if (beauty::faceSwapLiveFive(lmFace, float(srcW), float(srcH), live5)) {
+                        const auto tpl = uniface ? beauty::faceSwapFfhqTemplate(float(ganCrop)) : beauty::faceSwapTemplate(128.0f);
+                        const std::vector<std::array<float, 2>> dst5(tpl.begin(), tpl.end());
+                        const std::vector<std::array<float, 2>> live5v(live5.begin(), live5.end());
+                        std::array<float, 6> fwd{};
+                        if (beauty::faceSwapFitSimilarity(live5v, dst5, fwd)) {
+                            const float det = fwd[0] * fwd[3] - fwd[1] * fwd[2];
+                            if (std::fabs(det) >= 1e-12f) {
+                                const float i00 = fwd[3] / det, i01 = -fwd[1] / det, i10 = -fwd[2] / det, i11 = fwd[0] / det;
+                                float sidePx = std::max(2.0f * s.hw * float(srcW), 2.0f * s.hh * float(srcH)) * beauty::kFaceSwapCropScale;
+                                sidePx = std::min(sidePx * 1.25f, 640.0f);
+                                const float centreX = s.cx * float(srcW), centreY = s.cy * float(srcH);
+                                const int32_t left = std::clamp(int32_t(std::lround(centreX - sidePx * 0.5f)), 0, int32_t(srcW) - 1);
+                                const int32_t top = std::clamp(int32_t(std::lround(centreY - sidePx * 0.5f)), 0, int32_t(srcH) - 1);
+                                const uint32_t width = std::min(uint32_t(sidePx), srcW - uint32_t(left));
+                                const uint32_t height = std::min(uint32_t(sidePx), srcH - uint32_t(top));
+                                if (width && height) {
+                                    const uint32_t bpp = source->GetDesc().Format == DXGI_FORMAT_R32G32B32A32_FLOAT ? 16 : 8;
+                                    const uint32_t rowPitch = swapAlignUp(width * bpp, 256);
+                                    auto& roi = gr.roi;
+                                    bool allocOk = roi.readback != nullptr;
+                                    if (!allocOk) {
+                                        D3D12_HEAP_PROPERTIES hp{};
+                                        hp.Type = D3D12_HEAP_TYPE_READBACK;
+                                        D3D12_RESOURCE_DESC bd{};
+                                        bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+                                        bd.Width = UINT64(640) * swapAlignUp(640 * 16, 256);
+                                        bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;
+                                        bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+                                        allocOk = SUCCEEDED(context_.device()->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&roi.readback)));
+                                    }
+                                    if (allocOk) {
+                                        D3D12_TEXTURE_COPY_LOCATION dst{};
+                                        dst.pResource = roi.readback.Get();
+                                        dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                                        dst.PlacedFootprint.Offset = 0;
+                                        dst.PlacedFootprint.Footprint = {source->GetDesc().Format, width, height, 1, rowPitch};
+                                        D3D12_TEXTURE_COPY_LOCATION src{};
+                                        src.pResource = source;
+                                        src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                                        src.SubresourceIndex = 0;
+                                        D3D12_BOX box{uint32_t(left), uint32_t(top), 0, uint32_t(left) + width, uint32_t(top) + height, 1};
+                                        tracker_.transition(list, source, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                                        list->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
+                                        tracker_.transition(list, source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+                                        roi.left = uint32_t(left); roi.top = uint32_t(top); roi.width = width; roi.height = height;
+                                        roi.rowPitch = rowPitch; roi.bytesPerPixel = bpp; roi.trackId = s.id;
+                                        roi.invM = {i00, i01, i10, i11, -(i00 * fwd[4] + i01 * fwd[5]), -(i10 * fwd[4] + i11 * fwd[5])};
+                                        roi.hdr = desc_.hdrWorking();
+                                        roi.pending = true;
+                                        gr.sourceEmbedding = entry.sourceEmbedding;
+                                        gr.hasEmbedding = entry.hasSourceEmbedding;
+                                        gr.hasSourceFrame = false;
+                                        gr.hasLiveStats = false;
+                                        if (const auto it = swapLiveStatsCache_.find(s.id); it != swapLiveStatsCache_.end()) {
+                                            gr.liveMean = it->second.mean;
+                                            gr.liveStd = it->second.stddev;
+                                            gr.hasLiveStats = true;
+                                        }
+                                        if (uniface && entry.hasSourceFfhq) {
+                                            for (size_t i = 0; i < size_t(256) * 256; ++i) {
+                                                gr.sourceFrame[i * 3 + 0] = entry.sourceFfhqRgba[i * 4 + 0];
+                                                gr.sourceFrame[i * 3 + 1] = entry.sourceFfhqRgba[i * 4 + 1];
+                                                gr.sourceFrame[i * 3 + 2] = entry.sourceFfhqRgba[i * 4 + 2];
+                                            }
+                                            gr.hasSourceFrame = true;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (swapGanUploadDirty_ >= 0) {
+            tracker_.transition(list, swapGanTex_.Get(), D3D12_RESOURCE_STATE_COPY_DEST);
+            D3D12_TEXTURE_COPY_LOCATION dst{};
+            dst.pResource = swapGanTex_.Get();
+            dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            dst.SubresourceIndex = 0;
+            D3D12_TEXTURE_COPY_LOCATION src{};
+            src.pResource = swapGanUploads_[size_t(swapGanUploadDirty_)].Get();
+            src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            src.PlacedFootprint.Offset = 0;
+            src.PlacedFootprint.Footprint = {DXGI_FORMAT_R8G8B8A8_UNORM, ganCrop, ganCrop, 1, ganCrop * 4};
+            list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+            tracker_.transition(list, swapGanTex_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            swapGanUploadDirty_ = -1;
+        }
+    }
+}
+
+void EnhanceGraph::applySwapTarget(BeautyPass& pass)
+{
+    if (swapLockedSlot_ < 0 || swapLockedEntry_ < 0 || !swapArray_ || !faceTracker_) {
+        pass.setSwapTarget(-1, 0, {}, 0.0f);
+        pass.setSwapGan(false);
+        return;
+    }
+    const auto& snaps = faceTracker_->tracks();
+    if (size_t(swapLockedSlot_) >= snaps.size()) {
+        pass.setSwapTarget(-1, 0, {}, 0.0f);
+        pass.setSwapGan(false);
+        return;
+    }
+    const auto& t = snaps[size_t(swapLockedSlot_)];
+    // Landmark-fitted warp when the mesh outlines are available (eyes + mouth
+    // aligned exactly); the box affine otherwise. The mesh outline blocks are
+    // named by subject side (64 = subject-left = image-right eye, 80 =
+    // subject-right = image-left eye), matching the enrollment landmarks
+    // (image-left eye first).
+    std::array<float, 6> affine = beauty::faceSwapAffine(t.cx, t.cy, t.hw, t.hh, t.cosRoll, t.sinRoll,
+                                                          float(pass.width()), float(pass.height()));
+    const beauty::FaceSwapEntry* entry = swapLockedEntry_ >= 0 && size_t(swapLockedEntry_) < swapPack_.entries.size()
+        ? &swapPack_.entries[size_t(swapLockedEntry_)] : nullptr;
+    // GAN swap: when a fresh GAN result is in the texture, the affine
+    // maps node pixels into the crop's UV space (template fit / crop size) and
+    // the shader samples the GAN texture instead of the enrolled crop.
+    bool ganMode = false;
+    const bool uniface = swapper_.kind() == beauty::FaceSwapperKind::Uniface;
+    if (swapper_.ready() && swapGanActive_ && entry && (uniface ? entry->hasSourceFfhq : entry->hasSourceEmbedding)) {
+        const auto& lmAll = faceTracker_->landmarksSnapshot();
+        if (lmAll.size() >= (size_t(swapLockedSlot_) + 1) * 468) {
+            const std::vector<std::array<float, 2>> lmFace(lmAll.begin() + size_t(swapLockedSlot_) * 468,
+                                                           lmAll.begin() + (size_t(swapLockedSlot_) + 1) * 468);
+            std::array<std::array<float, 2>, 5> live5{};
+            const float w = float(pass.width()), h = float(pass.height());
+            if (beauty::faceSwapLiveFive(lmFace, w, h, live5)) {
+                const float ganCrop = float(swapper_.cropSize());
+                const auto tpl = uniface ? beauty::faceSwapFfhqTemplate(ganCrop) : beauty::faceSwapTemplate(128.0f);
+                const std::vector<std::array<float, 2>> dst5(tpl.begin(), tpl.end());
+                const std::vector<std::array<float, 2>> live5v(live5.begin(), live5.end());
+                std::array<float, 6> fwd{};
+                if (beauty::faceSwapFitSimilarity(live5v, dst5, fwd)) {
+                    affine = fwd;
+                    for (float& v : affine) v /= ganCrop;
+                    ganMode = true;
+                }
+            }
+        }
+    }
+    if (!ganMode && entry && entry->hasLandmarks && entry->points.size() == 468) {
+        const auto& outlines = faceTracker_->shapesSnapshot();
+        const size_t base = size_t(swapLockedSlot_) * 128;
+        if (outlines.size() >= base + 128 && outlines[base][0] >= 0.5f) {
+            const float w = float(pass.width()), h = float(pass.height());
+            // Least-squares fit over the feature points only (lips/eyes/brows,
+            // outline entries 36..107): robust to per-point detector noise and
+            // centroid bias, unlike an exact 3-point fit, and not pulled by the
+            // contour, where the two detectors disagree systematically.
+            std::vector<std::array<float, 2>> livePx, srcUv;
+            livePx.reserve(72);
+            srcUv.reserve(72);
+            for (uint32_t i = 36; i < 108; ++i) {
+                const auto& lp = outlines[base + 8 + i];
+                livePx.push_back({lp[0] * w, lp[1] * h});
+                srcUv.push_back(entry->points[beauty::kFaceSwapOutline[i]]);
+            }
+            std::array<float, 6> fitted{};
+            if (beauty::faceSwapFitAffine(livePx, srcUv, fitted)) {
+                affine = fitted;
+            } else {
+                const auto centre = [&](uint32_t offset, uint32_t count) {
+                    double x = 0, y = 0;
+                    for (uint32_t i = 0; i < count; ++i) { x += outlines[base + offset + i][0]; y += outlines[base + offset + i][1]; }
+                    return std::pair{x / count, y / count};
+                };
+                const auto liveLeft = centre(80, 16), liveRight = centre(64, 16), liveMouth = centre(44, 20);
+                const auto& lm = entry->sourceLandmarks;
+                const std::array<std::array<float, 2>, 3> live3{{
+                    {float(liveLeft.first * w), float(liveLeft.second * h)},
+                    {float(liveRight.first * w), float(liveRight.second * h)},
+                    {float(liveMouth.first * w), float(liveMouth.second * h)},
+                }};
+                const std::array<std::array<float, 2>, 3> src3{{
+                    {lm[0], lm[1]},
+                    {lm[2], lm[3]},
+                    {(lm[6] + lm[8]) * 0.5f, (lm[7] + lm[9]) * 0.5f},
+                }};
+                if (beauty::faceSwapLandmarkAffine(live3, src3, fitted)) {
+                    affine = fitted;
+                } else if (beauty::faceSwapSimilarityAffine(live3[0], live3[1], src3[0], src3[1], fitted)) {
+                    affine = fitted;
+                }
+            }
+        }
+    }
+    // Per-channel gain: live face mean (from the identity ROI) over the enrolled
+    // source crop mean, so the swapped face sits in the scene's light.
+    std::array<float, 3> gain{1.0f, 1.0f, 1.0f};
+    if (!ganMode && swapLockedEntry_ >= 0 && size_t(swapLockedEntry_) < swapPack_.entries.size()) {
+        if (const auto it = swapLiveMeanCache_.find(swapLockedId_); it != swapLiveMeanCache_.end()) {
+            const auto& sourceMean = swapPack_.entries[size_t(swapLockedEntry_)].sourceMeanLinear;
+            for (int c = 0; c < 3; ++c) {
+                if (sourceMean[size_t(c)] > 1e-4f) {
+                    gain[size_t(c)] = std::clamp(it->second[size_t(c)] / sourceMean[size_t(c)], 0.3f, 4.0f);
+                }
+            }
+        }
+    }
+    pass.setSwapTarget(swapLockedSlot_, swapLockedEntry_, affine, swapLockedFade_, gain,
+                       entry && entry->hasLandmarks ? beauty::faceSwapEllipse(entry->sourceLandmarks)
+                                                    : std::array<float, 4>{0.5f, 0.5f, 10.0f, 10.0f});
+    pass.setSwapGan(ganMode);
+    // The triangle warp stays off: live points come from the mesh network while
+    // enrollment used the MediaPipe tasks landmarker, and the per-point
+    // differences between the two smear dense triangulations (measured on the
+    // GPU swap case). The centroid-fitted affine below is robust to that.
+    // Revisit if the live points ever come from the same detector family.
+    pass.setSwapTriangles(0, 0, 0);
+}
+
 // Shared by every beauty node: the tracker (the detector loads once per graph and
 // costs a few milliseconds), the faces buffer and the original's texture.
 bool EnhanceGraph::createBeautyShared(){
@@ -717,6 +1512,10 @@ bool EnhanceGraph::createBeautyShared(){
     }else{
         faceTracker_->configure(desc_.beautyDetection,beautyMinConfidence());
         if(!faceTracker_->meshReady())beautyNotice_=L"美颜：人脸网格模型缺失，人脸区域按椭圆近似，五官不单独排除";
+        if(swapAnyActive()){
+            faceTracker_->setSwapReadback(true);
+            if(!ensureSwapPack())faceTracker_->setSwapReadback(false);
+        }
     }
     if(!faceTracker_){
         // Zeroed stand-ins: no faces, no outlines.
@@ -745,7 +1544,7 @@ void EnhanceGraph::bindSlotPassInput(const SlotPass& pass,ID3D12Resource* input)
         else antiAliasPasses_[pass.parameter]->createViews(context_.device(),stager_,input,pass.output);
     }
     else if(pass.type==engine::EffectType::Beauty)
-        beautyPasses_[pass.parameter]->createViews(context_.device(),stager_,input,pass.output,beautyOriginalSource_,beautyFaces(),beautyShapes());
+        beautyPasses_[pass.parameter]->createViews(context_.device(),stager_,input,pass.output,beautyOriginalSource_,beautyFaces(),beautyShapes(),swapArray_.Get(),swapTrisBuf_.Get(),swapPtsBuf_.Get(),faceTracker_?faceTracker_->landmarks():nullptr,swapGanTex_.Get());
     else if(pass.type==engine::EffectType::VideoDenoise){
         videoDenoiseInput_=input;
         stager_.stageSrv(input,nullptr,videoDenoisePass_.heap.Get(),0);
@@ -777,6 +1576,7 @@ bool EnhanceGraph::dispatchSlotPasses(ID3D12GraphicsCommandList* list,const std:
             gpuTimer_.mark(list,diagnostics::aaNodeStage(pass.parameter),true);
         }else if(pass.type==engine::EffectType::Beauty){
             gpuTimer_.mark(list,diagnostics::beautyNodeStage(pass.parameter));
+            if(swapArray_)applySwapTarget(*beautyPasses_[pass.parameter]);
             if(!beautyPasses_[pass.parameter]->dispatch(list,tracker_,desc_.hdrWorking(),beautyOriginalValid_))return false;
             gpuTimer_.mark(list,diagnostics::beautyNodeStage(pass.parameter),true);
         }else if(pass.type==engine::EffectType::VideoDenoise){
@@ -4695,9 +5495,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             sample.push_back(sampleLuma[ptrdiff_t(y*srcH_/36)*samplePitch+(x*srcW_/64)*sampleBytes+(sampleBytes-1)]);
         analyzeLuma(sample);
         if(!directUpload){for (uint32_t y = 0; y < srcH_; ++y)
-            std::memcpy(mappedLuma_[parity] + y * lumaPitch_, planes[0] + y * lumaPitch_, srcW_*(desc_.wideYuvInput()?2:1));
+            std::memcpy(mappedLuma_[parity] + size_t(y) * lumaPitch_, planes[0] + size_t(y) * lumaPitch_, size_t(srcW_)*(desc_.wideYuvInput()?2:1));
         for (uint32_t y = 0; y < chromaRows; ++y)
-            std::memcpy(mappedChroma_[parity] + y * chromaPitch_, planes[1] + y * chromaPitch_, ((srcW_+1)/2)*(desc_.wideYuvInput()?4:2));}
+            std::memcpy(mappedChroma_[parity] + size_t(y) * chromaPitch_, planes[1] + size_t(y) * chromaPitch_, size_t((srcW_+1)/2)*(desc_.wideYuvInput()?4:2));}
         auto copyPlane = [&](ID3D12Resource* texture, ID3D12Resource* upload,
                              DXGI_FORMAT format, UINT width, UINT height, UINT pitch, UINT64 offset = 0) {
             tracker_.transition(list, texture, D3D12_RESOURCE_STATE_COPY_DEST);
@@ -4886,6 +5686,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                 if(!beautyDetectFailureLogged_)veyra::log::error("beauty-detect","face tracking could not be recorded; beauty nodes keep the last faces");
                 beautyDetectFailureLogged_=true;
             }
+            if(swapArray_&&swapAnyActive())updateSwapGate(list,faces,srcW_,srcH_,ptsMs,frameFaces.slot);
             gpuTimer_.mark(list,GpuStage::BeautyDetect,true);
             if (desc_.stageMark) desc_.stageMark("beauty-faces");
         }
@@ -7415,6 +8216,14 @@ void EnhanceGraph::shutdown()
     beautyOutputs_={};
     if(faceTracker_)faceTracker_->shutdown();
     faceTracker_.reset();beautyOriginal_.Reset();beautyFacesFallback_.Reset();beautyShapesFallback_.Reset();beautyOriginalSource_=nullptr;
+    swapPack_={};swapScorer_.shutdown();swapper_.shutdown();swapperTried_=false;swapGanTex_.Reset();swapGanActive_=false;swapGanSeqSubmitted_=0;swapGanSeqApplied_=0;swapGanUploadDirty_=-1;swapGanUploadNext_=0;
+    for(auto& up:swapGanUploads_)up.Reset();
+    for(auto& gr:swapGanRois_){gr.roi.readback.Reset();gr.roi.pending=false;gr.hasEmbedding=false;}
+    swapArray_.Reset();swapUpload_.Reset();swapTrisBuf_.Reset();swapPtsBuf_.Reset();swapEntryBases_.clear();swapPackLoaded_.clear();swapNeedsUpload_=false;
+    swapLastEvalPtsMs_=-1e9;swapLockedSlot_=-1;swapLockedId_=0;swapLockedEntry_=-1;swapLockedFade_=0;swapLockedIdentity_=-1;
+    swapIdentityCache_.clear();
+    swapLiveMeanCache_.clear();swapLiveStatsCache_.clear();swapGate_.reset();
+    for(auto& roi:swapRois_){roi.readback.Reset();roi.pending=false;}swapRoiNext_=0;
     beautyNodesActive_=beautyOriginalValid_=beautyDetectFailureLogged_=false;beautyNotice_.clear();
     sourcePostOutput_=nullptr;
     preSrColorOutput_=nullptr;preSrColorExecutionLogged_=false;

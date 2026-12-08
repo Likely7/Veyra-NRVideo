@@ -7,6 +7,7 @@
 #include "veyra/xbox/StreamProfile.h"
 #include "veyra/xbox/StreamResolution.h"
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -76,6 +77,8 @@ public:
         std::lock_guard lock(tokenMutex_);
         tokenRefresh_ = std::move(refresh);
     }
+
+    std::string token() const;
 
 private:
     HttpsResponse call(const std::string& method, const std::string& path, const std::string& body,

@@ -148,6 +148,10 @@ def placeholders(s):
 
 
 def main():
+    try:  # CI runners may use a cp1252 console; catalog messages contain Chinese text.
+        sys.stdout.reconfigure(encoding='utf-8')
+    except Exception:
+        pass
     old = {}
     if CATALOG.exists():
         for e in json.loads(CATALOG.read_text(encoding='utf-8')).get('entries', []):

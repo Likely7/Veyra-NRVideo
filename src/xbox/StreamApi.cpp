@@ -55,6 +55,11 @@ std::string serviceError(const json& response) {
 StreamApi::StreamApi(std::shared_ptr<HttpsTransport> transport, std::string host, std::string gsToken)
     : http_(std::move(transport)), host_(std::move(host)), token_(std::move(gsToken)) {}
 
+std::string StreamApi::token() const {
+    std::lock_guard lock(tokenMutex_);
+    return token_;
+}
+
 HttpsResponse StreamApi::call(const std::string& method, const std::string& path, const std::string& body,
                               const std::map<std::string, std::string>& extraHeaders) {
     HttpsRequest r;

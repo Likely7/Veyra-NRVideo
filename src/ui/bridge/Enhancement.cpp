@@ -987,6 +987,7 @@ QString beautySummary(const engine::BeautySettings& b, bool enabled) {
     QStringList parts;
     if (b.restore) parts << QmlPlayerBridge::tr("原画保护 %1%").arg(std::lround(b.restoreStrength * 100.0f));
     if (b.smooth) parts << QmlPlayerBridge::tr("磨皮 %1%").arg(std::lround(b.smoothAmount * 100.0f));
+    if (b.swap) parts << QmlPlayerBridge::tr("换脸 %1%").arg(std::lround(b.swapStrength * 100.0f));
     return parts.isEmpty() ? QmlPlayerBridge::tr("未启用子功能") : parts.join(QStringLiteral(" · "));
 }
 QVariantMap beautyMap(const engine::ChainNode* node, int index, int layer) {
@@ -1000,6 +1001,8 @@ QVariantMap beautyMap(const engine::ChainNode* node, int index, int layer) {
             {"hueCenter", double(b.hueCenter)}, {"hueRange", double(b.hueRange)}, {"satMin", double(b.satMin)},
             {"satMax", double(b.satMax)}, {"lumaMin", double(b.lumaMin)}, {"lumaMax", double(b.lumaMax)},
             {"softness", double(b.softness)}, {"minConfidence", double(b.minConfidence)}, {"showMask", b.showMask},
+            {"swap", b.swap}, {"swapStrength", double(b.swapStrength)}, {"swapMatch", double(b.swapMatch)},
+            {"swapMaxPose", double(b.swapMaxPose)}, {"onlyTarget", b.onlyTarget},
             {"summary", beautySummary(b, node && node->enabled)}};
 }
 bool applyBeautyKey(engine::BeautySettings& b, bool& enabled, const QString& key, double value) {
@@ -1008,6 +1011,8 @@ bool applyBeautyKey(engine::BeautySettings& b, bool& enabled, const QString& key
     if (key == "enabled") { enabled = value != 0; return true; }
     if (key == "restore") { b.restore = value != 0; return true; }
     if (key == "smooth") { b.smooth = value != 0; return true; }
+    if (key == "swap") { b.swap = value != 0; return true; }
+    if (key == "onlyTarget") { b.onlyTarget = value != 0; return true; }
     if (key == "showMask") { b.showMask = value != 0; return true; }
     if (key == "restoreScope") { if (whole < 0 || whole > 1) return false; b.restoreScope = engine::BeautyRestoreScope(whole); return true; }
     if (key == "scope") { if (whole < 0 || whole > 1) return false; b.scope = engine::BeautyScope(whole); return true; }
@@ -1020,7 +1025,9 @@ bool applyBeautyKey(engine::BeautySettings& b, bool& enabled, const QString& key
         {"hueRange", &engine::BeautySettings::hueRange}, {"satMin", &engine::BeautySettings::satMin},
         {"satMax", &engine::BeautySettings::satMax}, {"lumaMin", &engine::BeautySettings::lumaMin},
         {"lumaMax", &engine::BeautySettings::lumaMax}, {"softness", &engine::BeautySettings::softness},
-        {"minConfidence", &engine::BeautySettings::minConfidence}};
+        {"minConfidence", &engine::BeautySettings::minConfidence},
+        {"swapStrength", &engine::BeautySettings::swapStrength}, {"swapMatch", &engine::BeautySettings::swapMatch},
+        {"swapMaxPose", &engine::BeautySettings::swapMaxPose}};
     for (const auto& [name, field] : floats)
         if (key == QLatin1String(name)) { b.*field = float(value); return true; }
     return false;
@@ -1048,13 +1055,49 @@ QVariantList QmlPlayerBridge::beautyLayers() const {
 }
 QVariantMap QmlPlayerBridge::beautyDetection() const {
     const auto& d = impl_->chain.beautyDetection;
-    return {{"quality", int(d.quality)}, {"maxFaces", int(d.maxFaces)}, {"stability", double(d.stability)}};
+    return {{"quality", int(d.quality)}, {"maxFaces", int(d.maxFaces)}, {"stability", double(d.stability)},
+            {"swapPack", QString::fromStdString(d.swapPackName())}};
 }
 QString QmlPlayerBridge::beautyStatus() const {
     const auto& s = impl_->snapshot;
     if (!s.beautyActive) return {};
     if (!s.beautyNotice.empty()) return uiText(s.beautyNotice);
-    return s.beautyFaces ? tr("检测到 %1 张人脸").arg(s.beautyFaces) : tr("未检测到人脸");
+    QString text = s.beautyFaces ? tr("检测到 %1 张人脸").arg(s.beautyFaces) : tr("未检测到人脸");
+    if (s.beautySwapLocked)
+        text += tr(" · 换脸已锁定目标脸（相似度 %1%）").arg(std::lround(std::max(0.0f, s.beautySwapScore) * 100.0f));
+    return text;
+}
+QVariantList QmlPlayerBridge::faceSwapPacks() const {
+    QVariantList out;
+    out << QVariantMap{{"id", QString{}}, {"label", tr("无")}};
+    std::error_code ec;
+    const auto root = runtime::userDataDirectory() / "face-swap";
+    for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
+        if (ec || !entry.is_directory(ec)) continue;
+        const std::string name = entry.path().filename().string();
+        engine::BeautyDetection probe;
+        probe.setSwapPackName(name);
+        if (probe.swapPackName() != name || !probe.validate().empty()) continue;
+        if (!std::filesystem::is_regular_file(entry.path() / "pack.txt", ec)) continue;
+        const QString id = QString::fromStdString(name);
+        out << QVariantMap{{"id", id}, {"label", id}};
+    }
+    return out;
+}
+bool QmlPlayerBridge::setFaceSwapPack(const QString& name) {
+    auto& c = impl_->chain;
+    auto next = c.beautyDetection;
+    next.setSwapPackName(name.toStdString());
+    if (!next.validate().empty()) return false;
+    if (next == c.beautyDetection) return true;
+    const auto before = c.beautyDetection; const bool wasValid = chainValid();
+    c.beautyDetection = next;
+    if (!impl_->revalidate(true)) {
+        const auto error = impl_->validation.message; c.beautyDetection = before; impl_->revalidate(); emit notice(uiText(error), true); return false;
+    }
+    emit settingsChanged();
+    emitParameterChanged(&QmlPlayerBridge::beautyChanged, wasValid);
+    return true;
 }
 QVariantMap QmlPlayerBridge::beautyParamsAt(int index) const {
     const auto& c = impl_->chain;

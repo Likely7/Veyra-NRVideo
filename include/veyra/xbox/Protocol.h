@@ -32,11 +32,15 @@ enum GamepadButton : uint16_t {
 enum GamepadPhysicality : uint32_t {
     PhysDPadUp = 0x1, PhysDPadDown = 0x2, PhysDPadLeft = 0x4, PhysDPadRight = 0x8,
     PhysMenu = 0x10, PhysView = 0x20, PhysLeftThumb = 0x40, PhysRightThumb = 0x80,
-    PhysLeftShoulder = 0x100, PhysRightShoulder = 0x200, PhysNexus = 0x400,
+    PhysLeftShoulder = 0x100, PhysRightShoulder = 0x200, PhysNexus = 0x400, PhysMisc = 0x800,
     PhysA = 0x1000, PhysB = 0x2000, PhysX = 0x4000, PhysY = 0x8000,
     PhysLeftTrigger = 0x10000, PhysRightTrigger = 0x20000,
     PhysLeftThumbX = 0x40000, PhysLeftThumbY = 0x80000, PhysRightThumbX = 0x100000, PhysRightThumbY = 0x200000,
 };
+
+// Computed: physicality from the inputs in use, virtual physicality 0 (XStreaming abc02ff).
+// Legacy: the constants of unknownskl's player (physicality LE 1, virtual physicality big-endian 1).
+enum class PhysicalityMode : uint8_t { Computed, Legacy };
 
 struct GamepadFrame {
     uint8_t index = 0;
@@ -140,7 +144,8 @@ inline uint32_t gamepadPhysicality(const GamepadFrame& p) {
 
 // One report with up to a few gamepads: count (u8), then per pad 23 bytes: index, buttons, 4 axes,
 // 2 triggers, physicality (u32 LE, the inputs in use) and virtual physicality (u32 LE 0).
-inline std::vector<uint8_t> gamepadReport(uint32_t sequence, double timeMs, const std::vector<GamepadFrame>& pads) {
+inline std::vector<uint8_t> gamepadReport(uint32_t sequence, double timeMs, const std::vector<GamepadFrame>& pads,
+                                          PhysicalityMode mode = PhysicalityMode::Computed) {
     std::vector<uint8_t> b(14 + 1 + 23 * pads.size(), 0);
     detail::put16(b, 0, ReportGamepad);
     detail::put32(b, 2, sequence);
@@ -156,8 +161,13 @@ inline std::vector<uint8_t> gamepadReport(uint32_t sequence, double timeMs, cons
         detail::put16(b, at + 8, uint16_t(p.rightY));
         detail::put16(b, at + 10, p.leftTrigger);
         detail::put16(b, at + 12, p.rightTrigger);
-        detail::put32(b, at + 14, gamepadPhysicality(p));
-        detail::put32(b, at + 18, 0);
+        if (mode == PhysicalityMode::Legacy) {
+            detail::put32(b, at + 14, 1);
+            b[at + 18] = 0; b[at + 19] = 0; b[at + 20] = 0; b[at + 21] = 1;   // big-endian 1
+        } else {
+            detail::put32(b, at + 14, gamepadPhysicality(p));
+            detail::put32(b, at + 18, 0);
+        }
         at += 22;
     }
     return b;

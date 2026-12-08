@@ -16,6 +16,7 @@
 
 RWStructuredBuffer<float2> Shapes : register(u1);
 RWStructuredBuffer<float4> State : register(u2);
+RWStructuredBuffer<float2> Landmarks : register(u3);
 
 static const uint kPoints = 468u, kLandmarkQuads = 351u;
 static const uint kStateFace = 1u + kPoints, kStateHalf = kBeautyMaxFaces * kStateFace;
@@ -89,6 +90,7 @@ void main(uint3 group : SV_GroupID, uint t : SV_GroupIndex) {
     }
     GroupMemoryBarrierWithGroupSync();
     if (t < kShapeOutlinePoints) Shapes[shape + kShapeContour + t] = gPoint[kOutline[t]];
+    if (t < kPoints) Landmarks[face * kPoints + t] = gPoint[t];
     if (t == 0u) {
         float2 lo = 1e9, hi = -1e9, featureLo = 1e9, featureHi = -1e9;
         for (uint i = 0; i < kShapeContourCount; ++i) { lo = min(lo, gPoint[kOutline[i]]); hi = max(hi, gPoint[kOutline[i]]); }

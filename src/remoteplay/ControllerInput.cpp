@@ -230,7 +230,9 @@ void ControllerInput::feedback(ControllerFeedback f,bool focused){
     if(f.playerIndex){player_=f.player;havePlayer_=true;lightsDirty_=true;}
     if(!focused||!gamepad_){releaseEffects();return;}
     if(lightsDirty_)applyLights();
-    const auto now = (f.rumble || !f.haptics.empty()) ? monotonic100ns() : 0;
+    const auto now = (f.rumble || !f.haptics.empty())
+        ? std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()/100
+        : 0;
     if (f.rumble) {
         hapticsFallback_.noteLegacyRumble(f.left != 0 || f.right != 0, now);
         effectsActive_ = true;

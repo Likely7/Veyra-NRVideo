@@ -43,6 +43,7 @@ public:
     // Starts the console session and connects. Blocks until the stream is up or failed (up to about a
     // minute while the console wakes); false means see stats().message. cancel() aborts it from another thread.
     bool connect(XboxConnectDesc desc) override;
+    void start(XboxConnectDesc desc) override;   // async: launch the session and return (the UI does not block)
     void cancel() override { cancel_ = true; }
 
     bool open(const SourceOpenDesc&) override { return false; }

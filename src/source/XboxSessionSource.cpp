@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Session flow after Greenlight's streammanager.ts / stream page (unknownskl/greenlight, MIT).
 #include "veyra/source/XboxSessionSource.h"
+#include "veyra/xbox/ArrivalGapTracker.h"
 #include "veyra/xbox/DisconnectPolicy.h"
 #include "veyra/xbox/ErrorDiagnostics.h"
 #include "veyra/xbox/VideoDecodeRecovery.h"
@@ -190,6 +191,7 @@ struct XboxSessionSource::Impl {
     std::atomic<uint64_t> interopSkipped{0};
     std::atomic<unsigned> queueDepth{0}, queueHighWater{0};
     std::atomic<uint64_t> audioDiscarded{0};
+    xbox::ArrivalGapTracker arrivalGaps;        // video access unit spacing for the minute line
     std::mutex statsMutex;
     double decodeMs = 0, decodeQueueMs = 0;
     mutable Clock::time_point rateStart = Clock::now();
@@ -253,6 +255,26 @@ bool XboxSessionSource::connect(XboxConnectDesc desc) {
     }
     info_ = publishedInfo_;
     return true;
+}
+
+void XboxSessionSource::start(XboxConnectDesc desc) {
+    close();
+    auto next = std::make_shared<Impl>();
+    {
+        std::lock_guard lock(mutex_);
+        latest_.reset();
+        view_.reset();
+        sequence_ = skipped_ = 0;
+        openFlagPending_ = true;
+        stats_ = {};
+        stats_.state = XboxStats::State::Starting;
+        stats_.controlOnly = desc.controlOnly;
+        info_ = {};
+        next = p_.exchange(std::move(next));
+    }
+    next.reset();   // Retire the old decoder after releasing the snapshot lock.
+    cancel_ = false;
+    owner_ = std::jthread([this, request = std::move(desc)]() mutable { run(std::move(request)); });
 }
 
 void XboxSessionSource::run(XboxConnectDesc desc) {
@@ -343,6 +365,7 @@ void XboxSessionSource::run(XboxConnectDesc desc) {
         } else {
             callbacks.video = [&p](std::vector<uint8_t>&& unit, uint32_t rtp, int64_t arrival) {
                 p.units.fetch_add(1, std::memory_order_relaxed);
+                p.arrivalGaps.observe(Clock::now());
                 std::lock_guard lock(p.queueMutex);
                 // Latency first: keep only a short backlog; a decoder that falls behind drops the oldest.
                 const auto lost = xbox::trimVideoInputs(p.queue, 8);
@@ -484,9 +507,35 @@ void XboxSessionSource::run(XboxConnectDesc desc) {
                     return {};
                 }
             };
+            // One line a minute so a long session leaves a record of what the console delivered.
+            // Own counters: the UI's one-second window in stats() is left alone.
+            auto healthAt = Clock::now();
+            uint64_t healthUnits = q.units.load(), healthDecoded = q.decoded.load(), healthDropped = q.ingressEvicted.load(),
+                     healthErrors = q.errors.load();
+            xbox::WebRtcStats healthRtc = q.rtc.stats();
             while (!cancelled() && !q.ended.load()) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(200));
                 if (cancelled() || q.ended.load()) break;
+                if (const auto now = Clock::now(); now - healthAt >= std::chrono::seconds(60)) {
+                    const double seconds = std::chrono::duration<double>(now - healthAt).count();
+                    const uint64_t units = q.units.load(), decoded = q.decoded.load(), dropped = q.ingressEvicted.load(),
+                                   errors = q.errors.load();
+                    const xbox::WebRtcStats rtc = q.rtc.stats();
+                    double decodeMs = 0;
+                    { std::lock_guard lock(q.statsMutex); decodeMs = q.decodeMs; }
+                    uint32_t width = 0, height = 0;
+                    { std::lock_guard lock(mutex_); width = stats_.width; height = stats_.height; }
+                    const xbox::ArrivalGapTracker::Window gaps = q.arrivalGaps.takeWindow();
+                    log::info("xbox-stats", std::format(
+                        "received={:.1f}fps decoded={:.1f}fps video={:.1f}Mbps dropped={} decodeErrors={} keyframeRequests={} "
+                        "rttMs={:.1f} decodeMs={:.2f} size={}x{} hardware={} maxGapMs={:.1f} lateUnits={}",
+                        double(units - healthUnits) / seconds, double(decoded - healthDecoded) / seconds,
+                        double(rtc.videoBytes - healthRtc.videoBytes) * 8.0 / seconds / 1e6, dropped - healthDropped,
+                        errors - healthErrors, rtc.keyframeRequests - healthRtc.keyframeRequests, rtc.rttMs, decodeMs,
+                        width, height, q.hardwareDecodeStatus.load(std::memory_order_relaxed), gaps.maxGapMs, gaps.lateUnits));
+                    healthAt = now; healthUnits = units; healthDecoded = decoded; healthDropped = dropped;
+                    healthErrors = errors; healthRtc = rtc;
+                }
                 if (Clock::now() < next) continue;
                 next = Clock::now() + std::chrono::seconds(q.keepaliveSeconds);
                 try {
@@ -835,7 +884,9 @@ SourceReadStatus XboxSessionSource::read(pipeline::FramePacket& packet, const AV
     if (frame) *frame = nullptr;
     std::lock_guard lock(mutex_);
     if (stats_.state == XboxStats::State::Failed || stats_.state == XboxStats::State::Ended) return SourceReadStatus::Error;
-    if (!latest_) return started_ ? SourceReadStatus::Waiting : SourceReadStatus::Error;
+    if (stats_.state != XboxStats::State::Streaming || !latest_) {
+        return stats_.state == XboxStats::State::Idle ? SourceReadStatus::Error : SourceReadStatus::Waiting;
+    }
     packet = latest_->packet;
     info_ = latest_->info;
     view_ = std::move(latest_->frame);
@@ -1060,7 +1111,10 @@ void XboxSessionSource::close() noexcept {
     if (const auto session = p_.load()) {
         auto& p = *session;
         if (p.inputThread.joinable()) p.inputThread.join();
-        p.streaming = false;
+        {
+            std::lock_guard lock(p.inputMutex);
+            if (p.streaming.exchange(false) && p.padSent) p.rtc.sendGamepad(xbox::GamepadFrame{});   // release everything on the console
+        }
         {
             std::lock_guard lock(p.queueMutex);
             p.stopDecode = true;
