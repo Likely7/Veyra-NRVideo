@@ -51,10 +51,36 @@ bool isTentativeAny(float m)  { return (m > 0.65 && m < 0.85) || (m > 0.28 && m 
 int resolutionScale()         { return max(1, int(blocksY) / 16); } // 1 at <=1440p, 2 at 4K
 
 float perceptual1(float v) { return outputMode == 1 ? sqrt(max(v, 0) / 2.5) : v; }
+float3 perceptual3(float3 c) { return outputMode == 1 ? sqrt(max(c, 0.0) / 2.5) : c; }
 float lumaOf(float3 c) { return 0.2126 * perceptual1(c.r) + 0.7152 * perceptual1(c.g) + 0.0722 * perceptual1(c.b); }
 bool inZone(int2 p) { return p.x >= 0 && p.y >= 0 && p.x < int(zoneSize) && p.y < int(zoneHeight); }
 float lumaA(int2 p) { return lumaOf(texA[p + int2(zoneX, zoneY)].rgb); }   // the frame in t0, at a pixel of the zone
 float lumaB(int2 p) { return lumaOf(texB[p + int2(zoneX, zoneY)].rgb); }   // the frame in t1
+float lumaE(int2 p) { return lumaOf(texE[p + int2(zoneX, zoneY)].rgb); }   // the prev frame in t4 (stage 2)
+
+// Detects when a newly-appeared white outlined stroke sits on a bright white background:
+// the white stroke center itself may barely change (|curr - prev| <= 0.035), while its
+// dark outline flank dropped sharply (>= 0.08) from bright background to dark outline.
+bool outlineAppearedInPrev(int2 p, int kind) {
+    const int2 d = (kind & 1) != 0 ? int2(0, 1) : int2(1, 0);
+    float minL = 1e30, minR = 1e30;
+    int2 posL = p, posR = p;
+    bool hasL = false, hasR = false;
+    [loop] for (int i = 1; i <= int(flank) && i <= kMaxFlank; ++i) {
+        const int2 q = p - i * d, r = p + i * d;
+        if (inZone(q)) {
+            const float lq = lumaA(q);
+            if (lq < minL) { minL = lq; posL = q; hasL = true; }
+        }
+        if (inZone(r)) {
+            const float lr = lumaA(r);
+            if (lr < minR) { minR = lr; posR = r; hasR = true; }
+        }
+    }
+    const bool appL = hasL && (lumaE(posL) - minL >= kContrast);
+    const bool appR = hasR && (lumaE(posR) - minR >= kContrast);
+    return appL || appR;
+}
 
 bool barAt(int2 p, int kind, out float outerFlank, out float centerLuma) {
     const float sign = kind < 2 ? 1.0 : -1.0;
@@ -113,7 +139,9 @@ bool inOutlinedTextRow(int2 p, bool zoneSubTransition) {
     const int s = resolutionScale();
     const float s2 = float(s * s);
     const int stripH = 2 * s;
-    const int radX = 2 * s;
+    // Widen horizontal scan window to 3*s so line-end blocks still overlap 3*s+1 text columns
+    // (fixes 4K cold-start line-end blind spot where radX=2*s=4 gave at most 5 < 6 columns).
+    const int radX = 3 * s;
     const int2 b = min(p / kBlock, int2(int(blocks) - 1, int(blocksY) - 1));
     const int x0 = max(b.x - radX, 0), x1 = min(b.x + radX, int(blocks) - 1);
 
@@ -140,8 +168,9 @@ bool inOutlinedTextRow(int2 p, bool zoneSubTransition) {
     }
 
     // Sum unconfirmed moving loose-outlined pixels in prev frame across the local neighborhood.
+    // Limit downward scan to 2*s blocks so a fading bottom objective prompt cannot veto dialogue rows above.
     const int nx0 = max(b.x - 6 * s, 0), nx1 = min(b.x + 6 * s, int(blocks) - 1);
-    const int ny0 = max(bestY0 - 3 * s, 0), ny1 = min(bestY0 + stripH - 1 + 3 * s, int(blocksY) - 1);
+    const int ny0 = max(bestY0 - 3 * s, 0), ny1 = min(bestY0 + stripH - 1 + 2 * s, int(blocksY) - 1);
     float nearPrevMoving = 0;
     [loop] for (int ny = ny0; ny <= ny1; ++ny)
         [loop] for (int nx = nx0; nx <= nx1; ++nx)
@@ -153,10 +182,13 @@ bool inOutlinedTextRow(int2 p, bool zoneSubTransition) {
         return bestActive >= 2 * s && bestRowCrisp >= 24.0 * s2 &&
                nearPrevMoving < max(24.0 * s2, bestRowCrisp * 0.65);
     }
-    // Cold-start pop-in from empty subtitle zone: restrict to lower 60% of zone (lines 1-3),
-    // require a strong horizontal text run, and require near-zero moving outlined features in prev.
-    if (b.y < (int(blocksY) * 2) / 5) return false;
-    return bestActive >= 3 * s && bestRowCrisp >= 48.0 * s2 && nearPrevMoving < 20.0 * s2;
+    // Cold-start pop-in from empty subtitle zone: protect lower 75% of zone (lines 1-3+),
+    // require a strong horizontal text run, and keep world-UI rejection strict (prevMoving << currCrisp)
+    // without letting minor HDR foliage/noise veto a 2000-px subtitle line.
+    if (b.y < int(blocksY) / 4) return false;
+    const int minColdActive = (s > 1) ? 5 : 3;
+    return bestActive >= minColdActive && bestRowCrisp >= 44.0 * s2 &&
+           nearPrevMoving < max(24.0 * s2, bestRowCrisp * 0.12);
 }
 
 // x: accept level (0 none, 0.5 tentative frame-1, 1.0 confirmed static), y: write memory (1/0)
@@ -168,8 +200,11 @@ float2 judge(int2 p, int kind, bool allowInstant, bool zoneSubTransition) {
     int length = 1;
     int known = (reset == 0 && pick(texB[p], kind) > 0) ? 1 : 0;
     const float ownCrisp = texD[p].x;
-    int crispLen = (allowInstant && ownCrisp > 0.5) ? 1 : 0;
-    int appearedLen = (allowInstant && ownCrisp > 1.25 && ownCrisp < 1.75) ? 1 : 0;
+    const bool isDarkKind = (kind >= 2);
+    const bool ownInstantCrisp = isDarkKind ? (ownCrisp > 1.55 && ownCrisp < 1.65) : (ownCrisp > 0.5);
+    const bool ownAppearedCrisp = isDarkKind ? (ownCrisp > 1.55 && ownCrisp < 1.65) : (ownCrisp > 1.25 && ownCrisp < 1.75);
+    int crispLen = (allowInstant && ownInstantCrisp) ? 1 : 0;
+    int appearedLen = (allowInstant && ownAppearedCrisp) ? 1 : 0;
     int stayedTentLen = (kind < 2 && ownCrisp > 1.75) ? 1 : 0;
     float beyond0 = 0, beyond1 = 0;
     [loop] for (int side = 0; side < 2; ++side) {
@@ -185,8 +220,8 @@ float2 judge(int2 p, int kind, bool allowInstant, bool zoneSubTransition) {
             stood = stood && hasStood(c);
             known += (reset == 0 && pick(texB[q], kind) > 0) ? 1 : 0;
             const float qc = texD[q].x;
-            if (allowInstant && qc > 0.5) ++crispLen;
-            if (allowInstant && qc > 1.25 && qc < 1.75) ++appearedLen;
+            if (allowInstant && (isDarkKind ? (qc > 1.55 && qc < 1.65) : (qc > 0.5))) ++crispLen;
+            if (allowInstant && (isDarkKind ? (qc > 1.55 && qc < 1.65) : (qc > 1.25 && qc < 1.75))) ++appearedLen;
             if (kind < 2 && qc > 1.75) ++stayedTentLen;
         }
         if (!ended) return float2(0, 0);
@@ -231,7 +266,9 @@ void main(uint3 id : SV_DispatchThreadID) {
                     if (abs(dd) > 0.008 || g < 0.04) detail += g * 0.5;
                     const float pm = texC[q].x;
                     if (isConfirmedCore(pm) && abs(dd) >= 0.08) lostConfCount += 1.0;
-                    if (!isConfirmedAny(pm) && abs(dd) >= 0.035 && before >= kLooseLumaMin) {
+                    // Moving world-UI leaves its previous bright stroke behind (before - now >= 0.035);
+                    // a fading-in static bottom objective prompt brightens in place (now > before) and must not veto dialogue.
+                    if (!isConfirmedAny(pm) && (before - now) >= 0.035 && before >= kLooseLumaMin) {
                         if (looseOutlinedInPrev(q + zone, fw, fh)) prevMovingCount += 1.0;
                     }
                 }
@@ -244,16 +281,16 @@ void main(uint3 id : SV_DispatchThreadID) {
                     }
                 }
             }
-        // On zone-border blocks, also inspect a 3*scale-block apron outside the zone in prev frame
+        // On top/left/right zone-border blocks, inspect a 3*scale-block apron outside the zone in prev frame
         // so moving world-UI crossing into the subtitle zone from above/left/right is rejected on frame 1.
-        if (reset == 0 && (p.x == 0 || p.x == int(blocks) - 1 || p.y == 0 || p.y == int(blocksY) - 1)) {
+        // Skip bottom border so bottom-edge objective prompts never self-veto dialogue lines above them.
+        if (reset == 0 && (p.x == 0 || p.x == int(blocks) - 1 || p.y == 0)) {
             const int apron = 3 * resolutionScale() * kBlock;
             int ax0 = p.x * kBlock, ax1 = ax0 + kBlock;
             int ay0 = p.y * kBlock, ay1 = ay0 + kBlock;
             if (p.x == 0) ax0 -= apron;
             if (p.x == int(blocks) - 1) ax1 += apron;
             if (p.y == 0) ay0 -= apron;
-            if (p.y == int(blocksY) - 1) ay1 += apron;
             [loop] for (int ay = ay0; ay < ay1; ay += 2)
                 [loop] for (int ax = ax0; ax < ax1; ax += 2) {
                     if (ax >= 0 && ax < int(zoneSize) && ay >= 0 && ay < int(zoneHeight)) continue;
@@ -262,7 +299,7 @@ void main(uint3 id : SV_DispatchThreadID) {
                     const float before = lumaOf(texB[fp].rgb);
                     if (before < kLooseLumaMin) continue;
                     const float now = lumaOf(texA[fp].rgb);
-                    if (abs(now - before) >= 0.035 && looseOutlinedInPrev(fp, fw, fh)) {
+                    if ((before - now) >= 0.035 && looseOutlinedInPrev(fp, fw, fh)) {
                         prevMovingCount += 4.0;
                     }
                 }
@@ -308,7 +345,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         const bool crisp0 = isCrispOutlined(b0, l0, f0);
         const bool crisp1 = isCrispOutlined(b1, l1, f1);
         const int2 zp = p + int2(zoneX, zoneY);
-        const float3 diffRgb = (reset == 0) ? abs(texA[zp].rgb - texE[zp].rgb) : float3(0, 0, 0);
+        const float3 diffRgb = (reset == 0) ? abs(perceptual3(texA[zp].rgb) - perceptual3(texE[zp].rgb)) : float3(0, 0, 0);
         const float maxDiff = max(diffRgb.r, max(diffRgb.g, diffRgb.b));
         const bool staticMatch = (reset == 0) && maxDiff <= 0.035;
         // A stationary overlay pixel either stays fixed (opaque, maxDiff <= 0.035) or changes
@@ -341,8 +378,23 @@ void main(uint3 id : SV_DispatchThreadID) {
             } else {
                 const float prevM = texD[p].x;
                 const bool wasCore = isConfirmedCore(prevM) || isTentativeCore(prevM);
-                crispState = (wasCore && staticMatch) ? 2.0 : (staticMatch ? 1.0 : 1.5);
+                if (wasCore && staticMatch) {
+                    crispState = 2.0;
+                } else if (!staticMatch) {
+                    crispState = 1.5;
+                } else {
+                    const bool outlineApp = (crisp0 && outlineAppearedInPrev(p, 0)) ||
+                                            (crisp1 && outlineAppearedInPrev(p, 1));
+                    crispState = outlineApp ? 1.5 : 1.0;
+                }
             }
+        } else if (reset == 0 &&
+                   ((b2 && l2 <= 0.14 && -f2 >= 0.52) || (b3 && l3 <= 0.14 && -f3 >= 0.52)) &&
+                   (lumaE(p) - lumaA(p)) >= 0.25) {
+            // Newly appeared pitch-black subtitle outline flanked on both sides by bright white
+            // (e.g. white glyph over bright white strut/shirt): mark 1.6 for frame-1 capture while
+            // rejecting midtone moving shadows over tarmac/foliage.
+            crispState = 1.6;
         } else if (reset == 0 && ((b0 && !stableX) || (b1 && !stableY) || (b2 && !stableX) || (b3 && !stableY))) {
             // Non-crisp (e.g. dimmed/translucent or dark-icon) bar that moved on this frame.
             crispState = -1.0;
@@ -358,8 +410,10 @@ void main(uint3 id : SV_DispatchThreadID) {
         float4 after;
         float acceptLevel = 0.0;
         float4 foundFlags = float4(0, 0, 0, 0);
+        const bool ownDarkOutlineApp = (texD[p].x > 1.55 && texD[p].x < 1.65);
         [unroll] for (int kind = 0; kind < 4; ++kind) {
-            const float2 j = judge(p, kind, rowInstant && kind < 2, zoneSubTransition);
+            const bool instantOk = rowInstant && (kind < 2 || ownDarkOutlineApp);
+            const float2 j = judge(p, kind, instantOk, zoneSubTransition);
             acceptLevel = max(acceptLevel, j.x);
             if (kind == 0) foundFlags.x = j.y; else if (kind == 1) foundFlags.y = j.y;
             else if (kind == 2) foundFlags.z = j.y; else foundFlags.w = j.y;
@@ -367,8 +421,10 @@ void main(uint3 id : SV_DispatchThreadID) {
         // Coherent-text rigidity check for temporal confirmed accept:
         // when a world-space UI (e.g. dimmed interact prompt) slides over itself, ~20-30% of
         // uniform-color strokes accidentally overlap while 50-80% of strokes in the same neighborhood
-        // move violently. Reject temporal acceptance whenever nearby moving bars dominate.
+        // move violently. Protect confirmed static crisp-outlined subtitles (ownCrisp > 1.75) from
+        // moving textured background (qc == -1.0) or a newly popping second subtitle line on another row.
         if (reset == 0 && acceptLevel > 0.75) {
+            const bool ownStaticCrisp = (texD[p].x > 1.75);
             const int s = resolutionScale();
             const int step = 6 * s;
             int localMoving = 0, localStatic = 0;
@@ -377,14 +433,17 @@ void main(uint3 id : SV_DispatchThreadID) {
                     const int2 q = p + int2(dx * step, dy * step);
                     if (!inZone(q)) continue;
                     const float qc = texD[q].x;
-                    if (qc < -0.5 || (qc > 1.25 && qc < 1.75)) {
+                    if (ownStaticCrisp) {
+                        if (abs(dy) <= 1 && qc > 1.25 && qc < 1.75) ++localMoving;
+                        else if (qc > 1.75) ++localStatic;
+                    } else if (qc < -0.5 || (qc > 1.25 && qc < 1.75)) {
                         ++localMoving;
                     } else {
                         const float4 qs = texA[q];
                         if (hasStood(qs.x) || hasStood(qs.y) || hasStood(qs.z) || hasStood(qs.w) || qc > 1.75) ++localStatic;
                     }
                 }
-            if (localMoving >= 3 && localMoving * 4 >= (localMoving + localStatic)) {
+            if (localMoving >= 4 && localMoving * 2 >= (localMoving + localStatic)) {
                 acceptLevel = 0.0;
                 foundFlags = float4(0, 0, 0, 0);
             }
@@ -449,7 +508,7 @@ void main(uint3 id : SV_DispatchThreadID) {
         const float mNow = texC[p].x;
         const float mPrev = outA[p].x;
         const int2 zp = p + int2(zoneX, zoneY);
-        const bool staticMatch = all(abs(texA[zp].rgb - texB[zp].rgb) <= 0.035);
+        const bool staticMatch = all(abs(perceptual3(texA[zp].rgb) - perceptual3(texB[zp].rgb)) <= 0.035);
         // 1) Promote newly confirmed static subtitle pixels into prevMask (fixes warmup B->C pop-out ghosts).
         if (isConfirmedCore(mNow) && !isConfirmedCore(mPrev) && staticMatch) {
             outA[p] = float4(1.0, 0, 0, 0);
@@ -459,10 +518,22 @@ void main(uint3 id : SV_DispatchThreadID) {
             outA[p] = float4(0.5, 0, 0, 0);
             return;
         }
-        // 2) Demote unconfirmed tentative prevMask pixels that moved away on the very next frame
-        //    (safety net: ensures a suddenly appearing moving world UI never tears on B->C).
+        // 2) Demote unconfirmed tentative prevMask pixels ONLY when outlined text actually moved
+        //    nearby in curr (moving world UI safety net), NOT when a 1-frame-shifted subtitle simply
+        //    disappeared cleanly (prevents shattering pop-out frames like 多字幕 f886->887).
         if (isTentativeAny(mPrev) && mNow <= 0.25 && !staticMatch) {
-            outA[p] = float4(0.0, 0, 0, 0);
+            const bool zoneSubTransition = (texE[int2(0, 0)].y > 0.5);
+            if (!zoneSubTransition) {
+                const int s = resolutionScale();
+                const int2 b = min(p / kBlock, int2(int(blocks) - 1, int(blocksY) - 1));
+                float nearCurrCrisp = 0.0;
+                [loop] for (int ny = max(b.y - s, 0); ny <= min(b.y + s, int(blocksY) - 1); ++ny)
+                    [loop] for (int nx = max(b.x - s, 0); nx <= min(b.x + s, int(blocks) - 1); ++nx)
+                        nearCurrCrisp += texD[int2(nx, ny)].y;
+                if (nearCurrCrisp >= 16.0 * float(s * s)) {
+                    outA[p] = float4(0.0, 0, 0, 0);
+                }
+            }
         }
         return;
     }

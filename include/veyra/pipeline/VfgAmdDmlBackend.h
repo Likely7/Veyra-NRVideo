@@ -72,6 +72,12 @@ public:
                  unsigned parity,
                  CaptureMode mode = CaptureMode::ComparePair);
 
+    // Copies an updated sub-region (e.g., SubtitleHold Stage 5 reconciled prev frame) into inputs[parity].
+    bool refreshInputRegion(ID3D12GraphicsCommandList* list,
+                            ID3D12Resource* texture,
+                            unsigned parity,
+                            const D3D12_BOX& box);
+
     // Submits backbone (subframe == 1 only; cached for subframes 2..multiplier-1)
     // and t-dependent flow_head on the same D3D12 command queue. Zero CPU waits.
     // Optional checkpoint runs between stage groups so the owner thread can fire

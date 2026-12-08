@@ -6292,6 +6292,17 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // the matching end follows the consumer copy. The direct-queue span
         // therefore includes actual cross-queue work, not CPU wall time.
         if(runFg){gpuTimer_.mark(list,GpuStage::FgBatch);gpuTimer_.mark(list,GpuStage::Fg1);}
+        if(subtitleHold_&&!resetFg&&prevValid_){
+            const auto z=subtitleHold_->zone();
+            if(z.w&&z.h){
+                const unsigned prevParity=1u-parity;
+                auto* prevFgFrame=fgInput(prevParity);
+                const D3D12_BOX box{z.x,z.y,0,z.x+z.w,z.y+z.h,1};
+                tracker_.transition(list,prevFgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
+                (void)vfgBackend_->refreshInputRegion(list,prevFgFrame,prevParity,box);
+                tracker_.transition(list,prevFgFrame,D3D12_RESOURCE_STATE_COMMON);
+            }
+        }
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
         using CaptureMode=VfgBackend::CaptureMode;
         const auto mode=resetFg?CaptureMode::ResetPair:
@@ -6302,6 +6313,17 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if((runFg||amdVfgRecordOnly)&&amdVfgBackend_){
         // AMD-only DirectML + HLSL VFG on this same D3D12 queue: zero CPU wait.
         if(runFg){gpuTimer_.mark(list,GpuStage::FgBatch);gpuTimer_.mark(list,GpuStage::Fg1);}
+        if(subtitleHold_&&!resetFg&&prevValid_){
+            const auto z=subtitleHold_->zone();
+            if(z.w&&z.h){
+                const unsigned prevParity=1u-parity;
+                auto* prevFgFrame=fgInput(prevParity);
+                const D3D12_BOX box{z.x,z.y,0,z.x+z.w,z.y+z.h,1};
+                tracker_.transition(list,prevFgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
+                (void)amdVfgBackend_->refreshInputRegion(list,prevFgFrame,prevParity,box);
+                tracker_.transition(list,prevFgFrame,D3D12_RESOURCE_STATE_COMMON);
+            }
+        }
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
         using CaptureMode=VfgAmdDmlBackend::CaptureMode;
         const auto mode=resetFg?CaptureMode::ResetPair:

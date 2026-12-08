@@ -1646,6 +1646,38 @@ bool VfgAmdDmlBackend::created() const { return impl_ && impl_->ready; }
 bool VfgAmdDmlBackend::hasPair() const { return created() && impl_->havePair; }
 bool VfgAmdDmlBackend::failed() const { return impl_ && impl_->failed; }
 
+bool VfgAmdDmlBackend::refreshInputRegion(ID3D12GraphicsCommandList* list,
+                                          ID3D12Resource* texture,
+                                          unsigned parity,
+                                          const D3D12_BOX& box) {
+    if (!created()) return false;
+    auto& p = *impl_;
+    if (p.failed || !list || !texture || parity > 1u || !p.haveFrame) return false;
+    if (box.left >= box.right || box.top >= box.bottom || box.right > p.width || box.bottom > p.height) return false;
+    const auto desc = texture->GetDesc();
+    if (desc.Width != p.width || desc.Height != p.height || desc.Format != p.format) return false;
+    if (p.inputStates[parity] != D3D12_RESOURCE_STATE_COPY_DEST) {
+        D3D12_RESOURCE_BARRIER b{};
+        transitionBarrier(b, p.inputs[parity].Get(), p.inputStates[parity], D3D12_RESOURCE_STATE_COPY_DEST);
+        list->ResourceBarrier(1, &b);
+        p.inputStates[parity] = D3D12_RESOURCE_STATE_COPY_DEST;
+    }
+    D3D12_TEXTURE_COPY_LOCATION src{};
+    src.pResource = texture;
+    src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    D3D12_TEXTURE_COPY_LOCATION dst{};
+    dst.pResource = p.inputs[parity].Get();
+    dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    list->CopyTextureRegion(&dst, box.left, box.top, 0, &src, &box);
+    {
+        D3D12_RESOURCE_BARRIER b{};
+        transitionBarrier(b, p.inputs[parity].Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        list->ResourceBarrier(1, &b);
+        p.inputStates[parity] = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+    }
+    return true;
+}
+
 bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
                                ID3D12Resource* texture,
                                unsigned parity,
@@ -1943,6 +1975,7 @@ bool VfgAmdDmlBackend::created() const { return false; }
 bool VfgAmdDmlBackend::hasPair() const { return false; }
 bool VfgAmdDmlBackend::failed() const { return false; }
 bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, CaptureMode) { return false; }
+bool VfgAmdDmlBackend::refreshInputRegion(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, const D3D12_BOX&) { return false; }
 bool VfgAmdDmlBackend::generate(unsigned, unsigned, unsigned, bool, const std::function<void()>&) { return false; }
 bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, bool) { return false; }
 ID3D12Resource* VfgAmdDmlBackend::shotChangeResults() const { return nullptr; }

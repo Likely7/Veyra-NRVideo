@@ -24,8 +24,10 @@ void main(uint3 id : SV_DispatchThreadID) {
         return;
     }
     static const int2 dirs[8] = {int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1), int2(1, 1), int2(1, -1), int2(-1, 1), int2(-1, -1)};
-    float weight = 0;
-    float3 sum = float3(0, 0, 0);
+    float3 cols[8];
+    float lumas[8];
+    float weights[8];
+    int count = 0;
     const int farthest = min(int(reach), kMaxReach);
     [loop] for (int n = 0; n < 8; ++n) {
         const float unit = (dirs[n].x != 0 && dirs[n].y != 0) ? 1.41421356 : 1.0;
@@ -33,9 +35,55 @@ void main(uint3 id : SV_DispatchThreadID) {
             const int2 q = p + dirs[n] * k;
             if (!inZone(q)) break;
             if (maskTex[q].x > 0.25) continue;
-            const float w = 1.0 / (float(k) * unit);
-            sum += frameTex[q + zone].rgb * w; weight += w;
+            // Step 1 px past the mask rim when unmasked to avoid dark outline anti-alias fringes.
+            int2 pick = q;
+            const int2 q2 = q + dirs[n];
+            if (k < farthest && inZone(q2) && maskTex[q2].x <= 0.25) pick = q2;
+            const float3 c = frameTex[pick + zone].rgb;
+            cols[count] = c;
+            lumas[count] = dot(c, float3(0.2126, 0.7152, 0.0722));
+            weights[count] = 1.0 / (float(k) * unit);
+            ++count;
             break;
+        }
+    }
+    float weight = 0;
+    float3 sum = float3(0, 0, 0);
+    if (count > 0) {
+        // Compute median sample luminance and drop isolated pitch-black outline outlier rays
+        // (luma < 0.15) ONLY when a bright background majority (medLuma >= 0.45, >= 5 inliers)
+        // surrounds the glyph — eliminates black spider-leg streaks on white struts/shirts without
+        // ever discarding nearby dark shadow samples over midtone tarmac/roadway.
+        float medLuma = lumas[0];
+        bool useBlackOutlineFilter = false;
+        if (count >= 6) {
+            float sorted[8];
+            [loop] for (int i = 0; i < count; ++i) sorted[i] = lumas[i];
+            [loop] for (int i = 1; i < count; ++i) {
+                const float v = sorted[i];
+                int j = i - 1;
+                [loop] while (j >= 0 && sorted[j] > v) { sorted[j + 1] = sorted[j]; --j; }
+                sorted[j + 1] = v;
+            }
+            medLuma = 0.5 * (sorted[(count - 1) / 2] + sorted[count / 2]);
+            if (medLuma >= 0.45) {
+                int inliers = 0;
+                [loop] for (int i = 0; i < count; ++i) {
+                    if (abs(lumas[i] - medLuma) <= 0.18) ++inliers;
+                }
+                useBlackOutlineFilter = (inliers >= 5);
+            }
+        }
+        [loop] for (int i = 0; i < count; ++i) {
+            if (useBlackOutlineFilter && lumas[i] < 0.15) continue;
+            sum += cols[i] * weights[i];
+            weight += weights[i];
+        }
+        if (!(weight > 0)) {
+            [loop] for (int i = 0; i < count; ++i) {
+                sum += cols[i] * weights[i];
+                weight += weights[i];
+            }
         }
     }
     // Dense, outlined glyphs can cover every near sample. Search farther only for these interiors.

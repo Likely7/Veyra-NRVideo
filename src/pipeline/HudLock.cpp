@@ -182,6 +182,7 @@ bool HudLock::update(ID3D12GraphicsCommandList* list, StateTracker& tracker, uns
     float c[kConstants]{};
     c[0] = std::bit_cast<float>(width_); c[1] = std::bit_cast<float>(height_);
     c[2] = std::bit_cast<float>(uint32_t(reset ? 1 : 0)); c[3] = std::bit_cast<float>(uint32_t(outputMode_));
+    c[4] = std::bit_cast<float>(uint32_t(dynamicActive() ? 1 : 0));
     tracker.queueTransition(list, detection_[parity], kRead);
     tracker.queueTransition(list, detection_[1 - parity], kRead);
     tracker.queueUavAccess(list, state_.Get());
