@@ -2018,6 +2018,10 @@ add_executable(veyra_sr_reconstruction_tests tests/integration/SrReconstructionT
   add_executable(veyra_nr_video_quality_probe tests/integration/NrVideoQualityProbe.cpp)
   target_compile_features(veyra_nr_video_quality_probe PRIVATE cxx_std_20)
   target_link_libraries(veyra_nr_video_quality_probe PRIVATE veyra_engine)
+  add_executable(veyra_amd_vfg_replay_bench EXCLUDE_FROM_ALL tests/integration/AmdVfgReplayBench.cpp)
+  target_compile_features(veyra_amd_vfg_replay_bench PRIVATE cxx_std_20)
+  target_compile_definitions(veyra_amd_vfg_replay_bench PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+  target_link_libraries(veyra_amd_vfg_replay_bench PRIVATE veyra_engine)
   # NR inference reuse against full inference on a real video (offline readbacks).
   add_executable(veyra_nr_reuse_quality_probe tests/integration/NrReuseQualityProbe.cpp)
   target_compile_features(veyra_nr_reuse_quality_probe PRIVATE cxx_std_20)
