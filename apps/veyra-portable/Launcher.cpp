@@ -2,6 +2,7 @@
 #include "veyra/base/PortableCleanup.h"
 #include "veyra/base/LauncherDiagnostics.h"
 #include "veyra/base/InstanceWindow.h"
+#include "veyra/base/NvidiaPowerProfile.h"
 
 #include <shellapi.h>
 #include <algorithm>
@@ -437,6 +438,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         const auto started = GetTickCount64();
         const auto activeDir = activeVersionDirectory(root, state);
         const auto program = activeDir / playerName;
+        const bool updateProbe = std::find(playerArgs.begin(), playerArgs.end(), L"--portable-update-probe") != playerArgs.end();
+        if (!updateProbe) {
+            // Configure NVIDIA per-app PREFERRED_PSTATE=PREFER_MAX before launching
+            // veyra_qml_ui.exe so D3D12/CUDA pick it up immediately on launch #1.
+            (void)veyra::base::ensureNvidiaPreferMaxPowerProfile(program.native());
+        }
         auto result = run(program, playerArgs);
         if (!result.failure && (result.exitCode == kInvalidImage || result.exitCode == kInvalidImageNotMz
                                 || result.exitCode == kDllNotFound)) {
@@ -451,7 +458,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (result.exitCode != 0 && result.exitCode != 42 && result.exitCode != applyExitCode
             && result.exitCode != overlayRestartExitCode && GetTickCount64() - started < 15000) {
             if (rollback()) continue;
-            const bool updateProbe = std::find(playerArgs.begin(), playerArgs.end(), L"--portable-update-probe") != playerArgs.end();
             if (result.exitCode >= 0x80000000u && !updateProbe) {
                 const Failure crash{FailureKind::Crash, result.exitCode, program};
                 const auto logPath = recordFailure(root, program, crash);
