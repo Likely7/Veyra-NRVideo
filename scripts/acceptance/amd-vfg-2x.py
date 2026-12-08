@@ -28,9 +28,10 @@ WORK = {
 }
 
 
-def pair_flops(quality, short_edge, optimized):
+def pair_flops(quality, short_edge, optimized, multiplier=2):
     original, head, image_order, endpoint = WORK[quality, short_edge]
-    return (image_order - endpoint if optimized else original) + head
+    backbone = image_order - endpoint if optimized and multiplier == 2 else original
+    return backbone + (multiplier - 1) * head
 
 
 def heldout_quality(path, multiplier, reference_hashes=None):
@@ -114,11 +115,15 @@ def measure(args, folder, quality, short_edge, multiplier, optimized, *, referen
     init = (folder / 'initialization.log').read_text(encoding='utf-8-sig')
     if 'adapter=AMD Radeon RX 9070 XT size=3840x2160' not in init:
         raise ValueError('Expected 4K input on RX 9070 XT')
-    if ('RX 9070 XT fixed-shape preset initialized' in init) != optimized:
+    fixed_graph = optimized and (quality == 1 or multiplier == 2)
+    if ('RX 9070 XT fixed-shape preset initialized' in init) != fixed_graph:
         raise ValueError('Unexpected preset or fallback')
+    queued_flow = optimized and multiplier > 2 and (quality == 2 or short_edge == 1080)
+    if ('next-phase coarse flow on compute queue' in init) != queued_flow:
+        raise ValueError('Unexpected coarse-flow queue selection')
     if heldout:
         if optimized and quality == 1 and 'using graph-owned input history' not in init:
-            raise ValueError('Expected shared graph input history for Medium 2x')
+            raise ValueError('Expected shared graph input history for Medium')
         return dict(quality=quality, short_edge=short_edge, multiplier=multiplier, optimized=optimized,
                     mode=args.mode, **heldout_quality(log_path, multiplier, reference_hashes))
     start = warm
@@ -133,7 +138,7 @@ def measure(args, folder, quality, short_edge, multiplier, optimized, *, referen
             raise ValueError(f'GPU ticks disagree with duration at frame {i}')
     times = sorted(row[2] for row in rows)
     median = statistics.median(times)
-    work = pair_flops(quality, short_edge, optimized)
+    work = pair_flops(quality, short_edge, optimized, multiplier)
     result = dict(quality=quality, short_edge=short_edge, multiplier=multiplier, optimized=optimized,
                   mode=args.mode, pairs=len(rows), generated=int(sum(row[1] for row in rows)), model_flops=work,
                   p50_ms=median, p95_ms=times[math.ceil(.95 * len(times)) - 1], mfu_percent=work / (median * 1.95e9))
@@ -162,6 +167,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('baseline', 'candidate', 'runtime', 'video', 'raw', 'out'):
         parser.add_argument('--' + key, required=True, type=lambda path: Path(path).resolve())
+    parser.add_argument('--multiplier', type=int, choices=(2, 3, 4), default=2)
     options = parser.parse_args()
     options.out.mkdir(parents=True, exist_ok=False)
     shapes = sorted(WORK)
@@ -169,7 +175,7 @@ def main():
     for idx, (quality, edge) in enumerate(shapes):
         case = options.out / f'{quality}-{edge}'
         case.mkdir()
-        record = dict(quality=quality, short_edge=edge, timings=[])
+        record = dict(quality=quality, short_edge=edge, multiplier=options.multiplier, timings=[])
         for lap in range(2):
             order = (False, True) if (idx + lap) % 2 == 0 else (True, False)
             for optimized in order:
@@ -177,7 +183,7 @@ def main():
                 options.mode, options.input = 'graph', options.video
                 folder = case / f'graph-{lap}-{int(optimized)}'
                 folder.mkdir()
-                r = measure(options, folder, quality, edge, 2, optimized)
+                r = measure(options, folder, quality, edge, options.multiplier, optimized)
                 if not 29.85 < r['delivered_fps'] < 30.15:
                     raise ValueError(f'Off-cadence run in {folder}')
                 record['timings'].append(r)
@@ -189,7 +195,7 @@ def main():
                 options.mode, options.input = 'quality', options.raw
                 folder = case / f'quality-{int(optimized)}'
                 folder.mkdir()
-                r = measure(options, folder, quality, edge, 2, optimized,
+                r = measure(options, folder, quality, edge, options.multiplier, optimized,
                             reference=reference, reference_hashes=hashes)
                 if optimized and r['against_baseline']['single_output_for_varying_baseline']:
                     raise ValueError(f'Candidate produced a constant image in {folder}')
