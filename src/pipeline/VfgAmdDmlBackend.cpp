@@ -31,6 +31,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <utility>
 
 #ifdef VEYRA_HAS_VFG_AMD_DML
 #include <DirectML.h>
@@ -409,6 +410,18 @@ struct VfgAmdDmlBackend::Impl {
     std::array<bool,2> stemValid{};
     OrtSession* fb0Session = nullptr;
     OrtSession* fb1Session = nullptr;
+    struct HighCoarsePrediction {
+        ComPtr<ID3D12CommandQueue> queue;
+        ComPtr<ID3D12Fence> fence;
+        uint64_t value = 0;
+        unsigned parity = 0, subframe = 0, multiplier = 0;
+        bool needsSignal = false;
+        OrtSession* session = nullptr;
+        OrtRunOptions* options = nullptr;
+        std::array<OrtIoBinding*, FrameBatch::Capacity> bindings{};
+        std::array<DmlTensorBuf, FrameBatch::Capacity> times{};
+        DmlTensorBuf field;
+    } nextHighCoarse;
     OrtIoBinding* fb0Binding = nullptr;
     OrtIoBinding* fb1Binding = nullptr;
 
@@ -626,13 +639,13 @@ struct VfgAmdDmlBackend::Impl {
         if (!hasGpuWork) return true;
         const auto completed = fence->GetCompletedValue();
         if (completed == UINT64_MAX || FAILED(device->GetDeviceRemovedReason())) return true;
-        if (prediction && (prediction->needsSignal || prediction->subframe != 0)) return false;
+        if ((prediction && prediction->subframe) || nextHighCoarse.subframe) return false;
         return drainFence != 0 && completed >= drainFence;
     }
 
     bool drainGpu() {
         if (canReleaseGpuResources()) return true;
-        if (!joinMediumPrediction()) return false;
+        if (!joinMediumPrediction() || !joinCoarsePrediction()) return false;
         if (!drainFence && !signalFence(drainFence, "Signal AMD VFG drain fence")) return false;
         return waitForGpuFence(drainFence, "AMD VFG drain") || canReleaseGpuResources();
     }
@@ -650,7 +663,7 @@ struct VfgAmdDmlBackend::Impl {
         }
         for (auto** link = &head; *link;) {
             auto* item = *link;
-            if (!item->canReleaseGpuResources() && !item->drainFence && item->joinMediumPrediction())
+            if (!item->canReleaseGpuResources() && !item->drainFence && item->joinMediumPrediction() && item->joinCoarsePrediction())
                 (void)item->signalFence(item->drainFence, "Signal deferred AMD VFG drain fence");
             if (item->canReleaseGpuResources()) {
                 *link = item->deferredNext;
@@ -676,6 +689,7 @@ struct VfgAmdDmlBackend::Impl {
 
     void releaseResources() {
         prediction.reset();
+        releaseHighPrediction();
         if (rt.ort) {
             for (auto& binding : prefixBindings) {
                 if (binding) rt.ort->ReleaseIoBinding(binding);
@@ -839,7 +853,8 @@ struct VfgAmdDmlBackend::Impl {
             ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16, &out.val), "CreateTensorWithDataAsOrtValue");
     }
 
-    bool createSessionFromBytes(const char* tag, const std::vector<uint8_t>& bytes, OrtSession*& outSession, bool enableGraphCapture = false) {
+    bool createSessionFromBytes(const char* tag, const std::vector<uint8_t>& bytes, OrtSession*& outSession, bool enableGraphCapture = false,
+                                ID3D12CommandQueue* executionQueue = nullptr) {
         auto tryCreate = [&](bool noFusion) -> bool {
             OrtSessionOptions* opts = nullptr;
             if (!checkOrt(rt.ort->CreateSessionOptions(&opts), "CreateSessionOptions")) return false;
@@ -847,6 +862,10 @@ struct VfgAmdDmlBackend::Impl {
             if (!checkOrt(rt.ort->DisableMemPattern(opts), "DisableMemPattern") ||
                 !checkOrt(rt.ort->SetSessionExecutionMode(opts, ORT_SEQUENTIAL), "SetSessionExecutionMode") ||
                 !checkOrt(rt.ort->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL), "SetSessionGraphOptimizationLevel")) {
+                cleanup(); return false;
+            }
+            if (executionQueue && !checkOrt(rt.ort->AddSessionConfigEntry(opts, "session.disable_cpu_ep_fallback", "1"),
+                                            "require DirectML for queued session")) {
                 cleanup(); return false;
             }
             if (singleThreadOrtSessions &&
@@ -862,7 +881,7 @@ struct VfgAmdDmlBackend::Impl {
                 if (OrtStatus* st = rt.ort->AddSessionConfigEntry(opts, "ep.dml.disable_graph_fusion", "1"))
                     rt.ort->ReleaseStatus(st);
             }
-            if (!checkOrt(rt.dml->SessionOptionsAppendExecutionProvider_DML1(opts, dmlDevice.Get(), queue.Get()),
+            if (!checkOrt(rt.dml->SessionOptionsAppendExecutionProvider_DML1(opts, dmlDevice.Get(), executionQueue ? executionQueue : queue.Get()),
                           "SessionOptionsAppendExecutionProvider_DML1")) {
                 cleanup(); return false;
             }
@@ -1079,6 +1098,104 @@ struct VfgAmdDmlBackend::Impl {
         postB[2].Type = D3D12_RESOURCE_BARRIER_TYPE_UAV; postB[2].UAV.pResource = motBuf.res.Get();
         miniList->ResourceBarrier(3, postB);
         return submitMiniSlot(slot);
+    }
+
+    bool createHighPredictionSession(const std::vector<uint8_t>& coarseGraph) {
+        auto& state = nextHighCoarse;
+        D3D12_COMMAND_QUEUE_DESC desc{};
+        desc.Type = D3D12_COMMAND_LIST_TYPE_COMPUTE;
+        if (!checkHr(device->CreateCommandQueue(&desc, IID_PPV_ARGS(&state.queue)), "create high coarse queue") ||
+            !checkHr(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&state.fence)), "create high coarse fence") ||
+            !createSessionFromBytes("next_flow_b0", coarseGraph, state.session, false, state.queue.Get()) ||
+            !checkOrt(rt.ort->CreateRunOptions(&state.options), "create high coarse run options") ||
+            !checkOrt(rt.ort->AddRunConfigEntry(state.options, "disable_synchronize_execution_providers", "1"),
+                      "configure high coarse queue submission")) return false;
+        return true;
+    }
+
+    bool bindHighPredictionPhases() {
+        auto& next = nextHighCoarse;
+        if (!allocFp16Tensor(next.field, {1, 12, geo.padH / 4, geo.padW / 4})) return false;
+        // A future phase must keep its timestep even as the current fine head reads tTimestep.
+        const std::array<int64_t, 4> scalarShape{1, 1, 1, 1};
+        for (unsigned sub = 2; sub < maxMultiplier; ++sub) {
+            const std::array<uint16_t, 2> data{floatToHalf(float(sub) / float(maxMultiplier)), 0};
+            StaticGpuBuf uploaded;
+            const bool complete = uploadStaticBuffer(data.data(), sizeof(data), uploaded, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            auto& scalar = next.times[sub];
+            // Even a failed wait may leave a submitted copy using its destination.
+            scalar.res = std::move(uploaded.res);
+            if (!complete) return false;
+            scalar.alignedBytes = uploaded.alignedBytes;
+            scalar.tensorBytes = sizeof(uint16_t);
+            auto& bind = next.bindings[sub];
+            if (!checkOrt(rt.dml->CreateGPUAllocationFromD3DResource(scalar.res.Get(), &scalar.dmlAlloc), "wrap next high timestep") ||
+                !checkOrt(rt.ort->CreateTensorWithDataAsOrtValue(dmlMemInfo, scalar.dmlAlloc, size_t(scalar.tensorBytes),
+                          scalarShape.data(), scalarShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16, &scalar.val), "create next high timestep") ||
+                !checkOrt(rt.ort->CreateIoBinding(next.session, &bind), "create next high coarse binding") ||
+                !checkOrt(rt.ort->BindInput(bind, "imgs_pad", tImgsPad.val), "bind next high images") ||
+                !checkOrt(rt.ort->BindInput(bind, "b5_app_ps", tB5App.val), "bind next high appearance") ||
+                !checkOrt(rt.ort->BindInput(bind, "b5_mot_ps", tB5Mot.val), "bind next high motion") ||
+                !checkOrt(rt.ort->BindInput(bind, "timestep", scalar.val), "bind next high timestep") ||
+                !checkOrt(rt.ort->BindOutput(bind, "b0_out", next.field.val), "bind next high coarse field")) return false;
+        }
+        return true;
+    }
+
+    bool predictHighCoarse(unsigned parity, unsigned subframe, unsigned multiplier) {
+        if (!nextHighCoarse.session || multiplier != maxMultiplier || subframe + 1 >= multiplier) return true;
+        auto& p = nextHighCoarse;
+        // The mid-warp fence covers B5 inputs and the primary queue's last copy from field.
+        if (!checkHr(p.queue->Wait(fence.Get(), fenceVal), "wait for high coarse inputs")) return false;
+        p.parity = parity;
+        p.subframe = subframe + 1;
+        p.multiplier = multiplier;
+        ++p.value;
+        p.needsSignal = true;
+        if (!checkOrt(rt.ort->RunWithBinding(p.session, p.options, p.bindings[p.subframe]),
+                      "evaluate next high coarse field") ||
+            !checkHr(p.queue->Signal(p.fence.Get(), p.value), "signal high coarse output")) return false;
+        p.needsSignal = false;
+        return true;
+    }
+
+    void releaseHighPrediction() {
+        auto& next = nextHighCoarse;
+        if (rt.ort) {
+            for (auto*& bind : next.bindings) {
+                if (bind) rt.ort->ReleaseIoBinding(std::exchange(bind, nullptr));
+            }
+            if (next.options) rt.ort->ReleaseRunOptions(std::exchange(next.options, nullptr));
+            if (next.session) rt.ort->ReleaseSession(std::exchange(next.session, nullptr));
+        }
+        for (auto& scalar : next.times) freeTensor(scalar);
+        freeTensor(next.field);
+        next.queue.Reset();
+        next.fence.Reset();
+    }
+
+    bool joinCoarsePrediction() {
+        if (!nextHighCoarse.subframe) return true;
+        auto& p = nextHighCoarse;
+        // A failed signal after ExecuteCommandLists may leave live work. Retry
+        // it during drain before allowing the auxiliary resources to be freed.
+        if (p.needsSignal) {
+            if (!checkHr(p.queue->Signal(p.fence.Get(), p.value), "signal coarse prediction")) return false;
+            p.needsSignal = false;
+        }
+        if (!checkHr(queue->Wait(p.fence.Get(), p.value), "join coarse prediction")) return false;
+        p.subframe = 0;
+        return true;
+    }
+
+    void recordPredictedCoarse() {
+        D3D12_RESOURCE_BARRIER barriers[2];
+        transitionBarrier(barriers[0], nextHighCoarse.field.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        transitionBarrier(barriers[1], tB0Out.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
+        miniList->ResourceBarrier(2, barriers);
+        miniList->CopyBufferRegion(tB0Out.res.Get(), 0, nextHighCoarse.field.res.Get(), 0, tB0Out.tensorBytes);
+        for (auto& b : barriers) std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
+        miniList->ResourceBarrier(2, barriers);
     }
 
     bool dispatchFlowMidWarp() {
@@ -2516,6 +2633,14 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
                                    !p.createSessionFromBytes("flow_b1", fb1Bytes, p.fb1Session)) {
             return fail();
         }
+        const bool overlapCoarse = context.adapter().vendorId == kAmdVendorId && context.adapter().deviceId == 0x7550u &&
+            context.adapter().description.find(L"9070 XT") != std::wstring::npos && width == 3840 && height == 2160 &&
+            format == DXGI_FORMAT_R10G10B10A2_UNORM && (multiplier == 3 || multiplier == 4);
+        if (overlapCoarse && !p.createHighPredictionSession(fb0Bytes)) {
+            if (FAILED(p.device->GetDeviceRemovedReason())) return fail();
+            p.releaseHighPrediction();
+            log::warn("amd-vfg", "High coarse queue unavailable, using primary queue");
+        }
         fb0Bytes.clear(); fb0Bytes.shrink_to_fit();
         fb1Bytes.clear(); fb1Bytes.shrink_to_fit();
         log::info("amd-vfg", std::format("compiled {} DirectML sessions, using {} HLSL compute pipelines",
@@ -2957,6 +3082,16 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
             return fail();
         }
     }
+    if (p.nextHighCoarse.session) {
+        if (p.bindHighPredictionPhases()) {
+            log::info("amd-vfg", std::format("High {}p {}x next-phase coarse flow on compute queue", targetFlowRes, multiplier));
+        } else {
+            if (FAILED(p.device->GetDeviceRemovedReason()) || !p.drainGpu()) return fail();
+            p.releaseHighPrediction();
+            p.drainFence = 0;
+            log::warn("amd-vfg", "High coarse bindings unavailable, using primary queue");
+        }
+    }
     p.ready = true;
     p.failed = false;
     if (p.mediumFusionPreset) log::info("amd-vfg", std::format("RX 9070 XT medium {}x fusion preset initialized", multiplier));
@@ -2992,7 +3127,7 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
     if (desc.Width != p.width || desc.Height != p.height || desc.Format != p.format) return false;
 
     p.hasGpuWork = true;
-    if (!p.joinMediumPrediction()) { p.failed = true; return false; }
+    if (!p.joinMediumPrediction() || !p.joinCoarsePrediction()) { p.failed = true; return false; }
     p.captureSources[parity] = texture;
     p.stemValid[parity] = false;
     if (mode == CaptureMode::ResetPair) p.stemValid.fill(false);
@@ -3220,13 +3355,20 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
     }
 
     if (checkpoint) checkpoint();
-    if (!p.uploadTimestepToGpu(timestep) ||
-        !p.checkOrt(p.rt.ort->RunWithBinding(p.fb0Session, p.runOpts, p.fb0Binding), "RunWithBinding(flow_b0)")) {
+    const auto& pending = p.nextHighCoarse;
+    const bool usePrediction = pending.subframe == subframe && pending.multiplier == multiplier && pending.parity == parity;
+    if (!p.joinCoarsePrediction() || !p.uploadTimestepToGpu(timestep)) { p.failed = true; return false; }
+    if (usePrediction) {
+        uint32_t slot = 0;
+        if (!p.acquireMiniSlot(slot)) { p.failed = true; return false; }
+        p.recordPredictedCoarse();
+        if (!p.submitMiniSlot(slot)) { p.failed = true; return false; }
+    } else if (!p.checkOrt(p.rt.ort->RunWithBinding(p.fb0Session, p.runOpts, p.fb0Binding), "RunWithBinding(flow_b0)")) {
         p.failed = true;
         return false;
     }
     if (checkpoint) checkpoint();
-    if (!p.dispatchFlowMidWarp() ||
+    if (!p.dispatchFlowMidWarp() || !p.predictHighCoarse(parity, subframe, multiplier) ||
         !p.checkOrt(p.rt.ort->RunWithBinding(p.fb1Session, p.runOpts, p.fb1Binding), "RunWithBinding(flow_b1)")) {
         p.failed = true;
         return false;
