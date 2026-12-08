@@ -91,10 +91,16 @@ bool FaceTracker::initialize(ID3D12Device* device, const std::filesystem::path& 
         raw.Buffer.NumElements = UINT(detector_.candidateBufferBytes() / 4);
         raw.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
         device->CreateUnorderedAccessView(detector_.candidateBuffer(s), nullptr, &raw, at(s * kDescriptorsPerSlot + 2));
-        readbacks_.push_back(makeBuffer(device, kFaceBytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST));
+        readbacks_.push_back(makeBuffer(device, kFaceEntries * kFaceBytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST));
         if (!readbacks_.back()) { error = "face status readback allocation failed"; shutdown(); return false; }
+        shapeReadbacks_.push_back(makeBuffer(device, FaceMeshGpu::kShapeBytes, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST));
+        if (!shapeReadbacks_.back()) { error = "face outline readback allocation failed"; shutdown(); return false; }
+        lmReadbacks_.push_back(makeBuffer(device, FaceMeshGpu::kMaxFaces * FaceMeshGpu::kLandmarks * 8, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_DEST));
+        if (!lmReadbacks_.back()) { error = "face landmark readback allocation failed"; shutdown(); return false; }
     }
     pending_.assign(ringSlots, false);
+    shapePending_.assign(ringSlots, false);
+    lmPending_.assign(ringSlots, false);
     slots_ = ringSlots;
     ready_ = true;
     // The face mesh is optional: without it every face keeps the oval from its box.
@@ -119,7 +125,15 @@ void FaceTracker::shutdown()
     staging_.Reset();
     faces_.Reset();
     readbacks_.clear();
+    shapeReadbacks_.clear();
+    lmReadbacks_.clear();
     pending_.clear();
+    shapePending_.clear();
+    lmPending_.clear();
+    tracks_.clear();
+    shapesSnapshot_.clear();
+    landmarksSnapshot_.clear();
+    swapReadback_ = false;
     slots_ = 0;
     ready_ = haveFrame_ = detectedNow_ = false;
     lastFrameId_ = detections_ = 0;
@@ -181,7 +195,7 @@ bool FaceTracker::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     list->Dispatch(1, 1, 1);
     tracker.uavBarrier(list, faces_.Get());
     tracker.transition(list, faces_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
-    list->CopyBufferRegion(readbacks_[f.slot].Get(), 0, faces_.Get(), 0, kFaceBytes);
+    list->CopyBufferRegion(readbacks_[f.slot].Get(), 0, faces_.Get(), 0, swapReadback_ ? kFaceEntries * kFaceBytes : kFaceBytes);
     tracker.transition(list, faces_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     pending_[f.slot] = true;
     // The outlines of this frame's tracks, smoothed like the tracks themselves. While the
@@ -207,6 +221,22 @@ bool FaceTracker::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
         m.speedCutoff = 4.0f;
         if (!mesh_.record(list, tracker, m)) log::warn("beauty-mesh", "face mesh could not be recorded for this frame");
     }
+    if (swapReadback_ && detect) {
+        // Outlines for the swap gate's pose estimate; the mesh pass left them in
+        // the shader-resource state, hand them back afterwards.
+        tracker.transition(list, shapes_.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE);
+        list->CopyBufferRegion(shapeReadbacks_[f.slot].Get(), 0, shapes_.Get(), 0, FaceMeshGpu::kShapeBytes);
+        tracker.transition(list, shapes_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        shapePending_[f.slot] = true;
+        // All 468 mesh points for template alignment (identity scoring / GAN).
+        if (ID3D12Resource* lm = mesh_.landmarks()) {
+            constexpr UINT64 lmBytes = UINT64(FaceMeshGpu::kMaxFaces) * FaceMeshGpu::kLandmarks * 8;
+            tracker.transition(list, lm, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            list->CopyBufferRegion(lmReadbacks_[f.slot].Get(), 0, lm, 0, lmBytes);
+            tracker.transition(list, lm, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            lmPending_[f.slot] = true;
+        }
+    }
     if (!sameFrame) { lastPts_ = f.ptsMs; lastFrameId_ = f.frameId; }
     haveFrame_ = true;
     return true;
@@ -214,17 +244,60 @@ bool FaceTracker::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
 
 void FaceTracker::collect(uint32_t slot)
 {
-    if (!ready_ || slot >= slots_ || !pending_[slot]) return;
-    void* mapped = nullptr;
-    D3D12_RANGE range{0, SIZE_T(kFaceBytes)};
-    if (SUCCEEDED(readbacks_[slot]->Map(0, &range, &mapped)) && mapped) {
-        uint32_t meta[4];
-        std::memcpy(meta, static_cast<const uint8_t*>(mapped) + 48, sizeof(meta));
-        faceCount_ = std::min(meta[0], 8u);
-        candidates_ = meta[3];
-        D3D12_RANGE none{0, 0};
-        readbacks_[slot]->Unmap(0, &none);
+    if (!ready_ || slot >= slots_) return;
+    if (pending_[slot]) {
+        void* mapped = nullptr;
+        D3D12_RANGE range{0, SIZE_T(swapReadback_ ? kFaceEntries * kFaceBytes : kFaceBytes)};
+        if (SUCCEEDED(readbacks_[slot]->Map(0, &range, &mapped)) && mapped) {
+            const auto* bytes = static_cast<const uint8_t*>(mapped);
+            uint32_t meta[4];
+            std::memcpy(meta, bytes + 48, sizeof(meta));
+            faceCount_ = std::min(meta[0], 8u);
+            candidates_ = meta[3];
+            if (swapReadback_) {
+                tracks_.clear();
+                for (uint32_t i = 0; i < faceCount_; ++i) {
+                    const auto* entry = bytes + (i + 1) * kFaceBytes;
+                    float box[4], shape[4];
+                    uint32_t faceMeta[4];
+                    std::memcpy(box, entry, sizeof(box));
+                    std::memcpy(shape, entry + 16, sizeof(shape));
+                    std::memcpy(faceMeta, entry + 48, sizeof(faceMeta));
+                    TrackSnapshot track;
+                    track.id = faceMeta[0];
+                    track.cx = box[0]; track.cy = box[1]; track.hw = box[2]; track.hh = box[3];
+                    track.cosRoll = shape[0]; track.sinRoll = shape[1];
+                    track.score = shape[2]; track.presence = shape[3];
+                    tracks_.push_back(track);
+                }
+            }
+            D3D12_RANGE none{0, 0};
+            readbacks_[slot]->Unmap(0, &none);
+        }
+        pending_[slot] = false;
     }
-    pending_[slot] = false;
+    if (swapReadback_ && slot < shapePending_.size() && shapePending_[slot]) {
+        void* mapped = nullptr;
+        D3D12_RANGE range{0, SIZE_T(FaceMeshGpu::kShapeBytes)};
+        if (SUCCEEDED(shapeReadbacks_[slot]->Map(0, &range, &mapped)) && mapped) {
+            shapesSnapshot_.assign(FaceMeshGpu::kMaxFaces * FaceMeshGpu::kShapeEntries, {});
+            std::memcpy(shapesSnapshot_.data(), mapped, FaceMeshGpu::kShapeBytes);
+            D3D12_RANGE none{0, 0};
+            shapeReadbacks_[slot]->Unmap(0, &none);
+        }
+        shapePending_[slot] = false;
+    }
+    if (swapReadback_ && slot < lmPending_.size() && lmPending_[slot]) {
+        constexpr SIZE_T lmBytes = SIZE_T(FaceMeshGpu::kMaxFaces) * FaceMeshGpu::kLandmarks * 8;
+        void* mapped = nullptr;
+        D3D12_RANGE range{0, lmBytes};
+        if (SUCCEEDED(lmReadbacks_[slot]->Map(0, &range, &mapped)) && mapped) {
+            landmarksSnapshot_.assign(FaceMeshGpu::kMaxFaces * FaceMeshGpu::kLandmarks, {});
+            std::memcpy(landmarksSnapshot_.data(), mapped, lmBytes);
+            D3D12_RANGE none{0, 0};
+            lmReadbacks_[slot]->Unmap(0, &none);
+        }
+        lmPending_[slot] = false;
+    }
 }
 } // namespace veyra::beauty

@@ -15,6 +15,8 @@ target_sources(veyra_pipeline PRIVATE
   src/beauty/FaceTracker.cpp
   src/beauty/FaceSwapPack.cpp
   src/beauty/FaceSwapGate.cpp
+  src/beauty/FaceSwapScorer.cpp
+  src/beauty/FaceSwapper.cpp
   src/pipeline/BeautyPass.cpp)
 foreach(kernel Prep Stem Pointwise Depthwise Pool UpAdd Decode)
   string(TOLOWER "${kernel}" lower)

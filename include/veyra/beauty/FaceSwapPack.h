@@ -17,8 +17,21 @@ struct FaceSwapEntry {
     float pitch = 0.0f;
     std::vector<uint8_t> targetRgba;
     std::vector<uint8_t> sourceRgba;
+    std::array<float, 3> sourceMeanLinear{};   // mean of the centre face ellipse, sRGB-decoded (gain matching)
+    // Source face landmarks in crop UV (right eye, left eye, nose, right mouth
+    // corner, left mouth corner - image-left first), the runtime's landmark
+    // affine targets. Zero when the pack predates them (box affine fallback).
+    std::array<float, 10> sourceLandmarks{};
+    bool hasLandmarks = false;
+    // Delaunay warp: the 468 mesh points in crop UV and the enrolled triangulation
+    // over them (corresponding runtime points come from the mesh landmarks buffer).
+    std::vector<std::array<float, 2>> points;
+    std::vector<std::array<uint32_t, 3>> triangles;
+    bool hasTriangles() const { return !triangles.empty(); }
     std::array<float, 512> embedding{};     // target identity embedding (ArcFace w600k_mbf), L2-normalized
     bool hasEmbedding = false;
+    std::array<float, 512> sourceEmbedding{};   // replacement-face embedding for the GAN swapper
+    bool hasSourceEmbedding = false;
 };
 
 // A pack directory as written by enroll.py:

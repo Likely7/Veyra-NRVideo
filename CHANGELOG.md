@@ -1,5 +1,12 @@
 # Xbox/NVIDIA fork changelog
 
+
+## 2.2.9
+
+- Targeted face swap (opt-in, off by default): a beauty node can replace one enrolled target face with an enrolled source face, and nothing else. The chain selects the pack (`BeautyDetection.swapPack`, a folder under the app-data `face-swap/` directory); packs are built with `scripts/face-swap/enroll.py` from target and source photos (several angles help). An ArcFace identity gate locks only the enrolled target face — other people are never swapped — and the swap fades out past the pose limit.
+- Two swap paths share the gate and the blend mask: a landmark warp of the enrolled source crop (always available), and the InsightFace inswapper GAN when `inswapper_128.onnx` (fp32 preferred) is present in `runtime/models` or `runtime_local/models`. The swapper's embeddings are enrolled per pack entry alongside the gate embeddings. Without the model the warp path runs unchanged.
+- Settings: per-node `swap`, `swapStrength`, `swapMatch`, `swapMaxPose` and `onlyTarget` (preset library v35 / chain session v30), with editor rows under the beauty node and a pack picker in the shared face-detection group.
+
 ## 2.2.8
 
 - Merged upstream Veyra 2.2.5 (155 commits past the 2.2.7 merge base: Xbox V1/V2 transport engines behind one source interface, `fgSmooth` pacing with fixed-refresh and G-SYNC cadence fixes, D3D12 in-swapchain subtitles and GameSub HUD overlays, VFG border/drag fixes, portrait and audio fixes). The fork keeps its `[xbox-stats]` health line, computed gamepad physicality with the `VEYRA_XBOX_LEGACY_PHYSICALITY` fallback, fail-soft keepalive, asynchronous Xbox start, curated presets and portable installer. Upstream's native Xbox resolution selection, streaming-token renewal and 401/403 token refresh replace the fork's own versions of those.

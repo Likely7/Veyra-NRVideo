@@ -25,6 +25,7 @@ ColumnLayout {
     spacing: 6
     readonly property bool restoreOn: params.restore === true
     readonly property bool smoothOn: params.smooth === true
+    readonly property bool swapOn: params.swap === true
     readonly property var presets: [
         {id: "natural", label: qsTr("自然磨皮")}, {id: "light", label: qsTr("轻度磨皮")},
         {id: "restore", label: qsTr("人脸原画保护")}, {id: "restoreNatural", label: qsTr("原画保护 + 自然磨皮")}
@@ -154,6 +155,35 @@ ColumnLayout {
                 onPicked: id => editor.edited("scope", Number(id))
             }
         }
+        // --- 定点换脸 ------------------------------------------------------
+        VRow {
+            label: qsTr("目标换脸")
+            hint: qsTr("仅替换资源包里登记的目标脸（按身份识别锁定），其他人不换；有 GAN 模型时用生成换脸，否则用形变换脸")
+            VSwitch {
+                objectName: editor.namePrefix + "-swap"
+                checked: editor.swapOn
+                onToggled: checked => editor.edited("swap", checked ? 1 : 0)
+            }
+        }
+        PercentRow { key: "swapStrength"; label: qsTr("换脸强度"); defaultValue: 1; visible: editor.swapOn }
+        PercentRow {
+            key: "swapMatch"; label: qsTr("身份匹配"); from: 0.05; to: 0.95; defaultValue: 0.45; visible: editor.swapOn
+            hint: qsTr("与登记目标脸的相似度低于它不换脸；误锁时调高")
+        }
+        PercentRow {
+            key: "swapMaxPose"; label: qsTr("姿态容忍"); from: 0.05; to: 1.5; defaultValue: 0.6; visible: editor.swapOn
+            hint: qsTr("脸转到多大角度开始淡出换脸")
+        }
+        VRow {
+            label: qsTr("仅处理目标脸")
+            hint: qsTr("原画保护和磨皮只作用于锁定的目标脸")
+            visible: editor.swapOn
+            VSwitch {
+                objectName: editor.namePrefix + "-onlyTarget"
+                checked: editor.params.onlyTarget === true
+                onToggled: checked => editor.edited("onlyTarget", checked ? 1 : 0)
+            }
+        }
         VSubGroup {
             objectName: editor.namePrefix + "-skin-group"
             Layout.fillWidth: true
@@ -190,7 +220,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: editor.showDetection
         expanded: editor.detectionOnly
-        label: qsTr("人脸识别 · 全部美颜节点共用"); count: 3
+        label: qsTr("人脸识别 · 全部美颜节点共用"); count: 4
         VRow {
             label: qsTr("识别档位")
             hint: editor.detection.quality === 0 ? qsTr("每帧识别 · 320 像素，最省；远处的小脸可能识别不到")
@@ -201,6 +231,16 @@ ColumnLayout {
                 options: [{id: "0", label: qsTr("性能")}, {id: "1", label: qsTr("均衡")}, {id: "2", label: qsTr("精细")}]
                 current: String(editor.detection.quality ?? 1)
                 onPicked: id => editor.detectionEdited("quality", Number(id))
+            }
+        }
+        VRow {
+            label: qsTr("换脸资源包")
+            hint: qsTr("放在应用数据目录 face-swap 文件夹下的资源包（用 scripts/face-swap/enroll.py 生成）")
+            VSelect {
+                objectName: editor.namePrefix + "-swapPack"
+                options: (veyra.faceSwapPacks ?? [])
+                value: (editor.detection.swapPack && editor.detection.swapPack.length > 0) ? editor.detection.swapPack : qsTr("无")
+                onPicked: id => veyra.setFaceSwapPack(id)
             }
         }
         VRow {

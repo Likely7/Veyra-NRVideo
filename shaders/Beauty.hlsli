@@ -32,6 +32,9 @@ cbuffer BeautyParams : register(b0) {
     uint bSwapEntry; int bSwapSlot; float bSwapStrength; float bSwapFade;
     float bSwapM00; float bSwapM01; float bSwapM10; float bSwapM11;
     float bSwapTx; float bSwapTy; uint bSwapFlags; uint bSwapOnlyTarget;
+    float bSwapGainR; float bSwapGainG; float bSwapGainB; float bSwapExpand;
+    float2 bSwapEllipseC; float2 bSwapEllipseR;
+    uint bSwapPointBase; uint bSwapTriBase; uint bSwapTriCount; uint bSwapPad2;
 };
 static const uint kBeautyRestore = 1u;     // face restore active
 static const uint kBeautySmooth = 2u;      // skin smoothing active
