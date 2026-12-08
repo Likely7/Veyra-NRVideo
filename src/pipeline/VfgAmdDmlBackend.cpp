@@ -448,7 +448,7 @@ struct VfgAmdDmlBackend::Impl {
     std::array<ComPtr<ID3D12PipelineState>, 2> projectionPso;
     bool fusedResidualQkv = false;
     bool stageEntryQkv = false;
-    bool medium2xPreset = false;
+    bool mediumFusionPreset = false;
     bool bindMotionToStage = false;
     bool singleThreadOrtSessions = false;
     std::array<StaticGpuBuf, 8> qkvParameters;
@@ -463,6 +463,22 @@ struct VfgAmdDmlBackend::Impl {
     static constexpr std::array<float, 5> headPhases{0.5f, 1.0f / 3.0f, 2.0f / 3.0f, 0.25f, 0.75f};
     StaticGpuBuf residentPhases;
     std::array<MatrixPass, headPhases.size()> coarsePhasePasses, finePhasePasses;
+    struct CoarsePrediction {
+        struct Phase {
+            MatrixPass pass;
+            ComPtr<ID3D12CommandAllocator> allocator;
+            ComPtr<ID3D12GraphicsCommandList> list;
+            uint64_t lastUse = 0;
+        };
+        ComPtr<ID3D12CommandQueue> queue;
+        ComPtr<ID3D12Fence> fence;
+        ComPtr<ID3D12Resource> output;
+        std::array<Phase, headPhases.size()> phases;
+        uint64_t value = 0;
+        unsigned parity = 0, subframe = 0, multiplier = 0;
+        bool needsSignal = false;
+    };
+    std::unique_ptr<CoarsePrediction> prediction;
     std::array<MatrixPass, 2> medTransitions;
     std::vector<StaticGpuBuf> medGraphParameters;
     bool medHlslGelu = false;
@@ -609,12 +625,14 @@ struct VfgAmdDmlBackend::Impl {
     bool canReleaseGpuResources() const {
         if (!hasGpuWork) return true;
         const auto completed = fence->GetCompletedValue();
-        return completed == UINT64_MAX || FAILED(device->GetDeviceRemovedReason()) ||
-            (drainFence != 0 && completed >= drainFence);
+        if (completed == UINT64_MAX || FAILED(device->GetDeviceRemovedReason())) return true;
+        if (prediction && (prediction->needsSignal || prediction->subframe != 0)) return false;
+        return drainFence != 0 && completed >= drainFence;
     }
 
     bool drainGpu() {
         if (canReleaseGpuResources()) return true;
+        if (!joinMediumPrediction()) return false;
         if (!drainFence && !signalFence(drainFence, "Signal AMD VFG drain fence")) return false;
         return waitForGpuFence(drainFence, "AMD VFG drain") || canReleaseGpuResources();
     }
@@ -632,7 +650,7 @@ struct VfgAmdDmlBackend::Impl {
         }
         for (auto** link = &head; *link;) {
             auto* item = *link;
-            if (!item->canReleaseGpuResources() && !item->drainFence)
+            if (!item->canReleaseGpuResources() && !item->drainFence && item->joinMediumPrediction())
                 (void)item->signalFence(item->drainFence, "Signal deferred AMD VFG drain fence");
             if (item->canReleaseGpuResources()) {
                 *link = item->deferredNext;
@@ -657,6 +675,7 @@ struct VfgAmdDmlBackend::Impl {
     }
 
     void releaseResources() {
+        prediction.reset();
         if (rt.ort) {
             for (auto& binding : prefixBindings) {
                 if (binding) rt.ort->ReleaseIoBinding(binding);
@@ -1127,7 +1146,7 @@ struct VfgAmdDmlBackend::Impl {
         const bool medium = quality == 1;
         const auto constants = medium ? 6u : 7u;
         const char* shader = medium ? "VfgAmdMedMatrixAttention.dxil" : "VfgAmdHighMatrixAttention.dxil";
-        const bool cachedValues = medium && medium2xPreset &&
+        const bool cachedValues = medium && mediumFusionPreset &&
             createPipelineFromDxil("VfgAmdMedLdsAttention.dxil", constants, 2, 1, false, matrixProbeSig, matrixProbePso, true);
         if (!cachedValues && !createPipelineFromDxil(shader, constants, medium ? 2u : 3u, medium ? 1u : 2u, false, matrixProbeSig, matrixProbePso, true)) {
             log::warn("amd-vfg", "Matrix attention shader unavailable; retrying standard pipeline");
@@ -1418,7 +1437,7 @@ struct VfgAmdDmlBackend::Impl {
     bool initializeMatrixMlp(const std::unordered_map<std::string, amd_vfg_detail::FgxTensor>& weights) {
         const char* shaders[] = {"VfgAmdMedMatrixMlp128.dxil", "VfgAmdMedMatrixMlp256.dxil"};
         const char* wideShaders[] = {"VfgAmdMedWideMlp128.dxil", "VfgAmdMedWideMlp256.dxil"};
-        const bool wide = medium2xPreset;
+        const bool wide = mediumFusionPreset;
         for (unsigned stage = 0; stage < 2; ++stage) {
             if (wide && createPipelineFromDxil(wideShaders[stage], 1, 2, 1, false, mlpRootSig[stage], mlpPso[stage], true)) {
                 log::info("amd-vfg", std::format("Wide matrix MLP enabled for stage {}", stage + 1));
@@ -1456,7 +1475,7 @@ struct VfgAmdDmlBackend::Impl {
     }
 
     void initializeShuffleMlp() {
-        const bool wide = medium2xPreset;
+        const bool wide = mediumFusionPreset;
         for (unsigned stage = 0; stage < 2; ++stage) {
             const auto shader = std::format("VfgAmdMed{}ShuffleMlp{}.dxil", wide ? "Wide" : "", stage ? 256 : 128);
             if (!createPipelineFromDxil(shader.c_str(), 2, 3, 2, false, shuffleMlpSig[stage], shuffleMlpPso[stage], true)) {
@@ -1765,8 +1784,94 @@ struct VfgAmdDmlBackend::Impl {
                 sources[activations.size() - 1] = {residentPhases.res.Get(), phase * 256u, 4};
                 bindGraphBuffers(variant, sources, destinations);
             }
+            if (kind == Graph::CoarseHead && mediumFusionPreset && flowResolution == 1080 &&
+                (maxMultiplier == 3 || maxMultiplier == 4)) {
+                // Bindings currently contain the last timestep. Each recorded
+                // list substitutes its own resident scalar before it is closed.
+                if (prepareCoarsePrediction(pass, sources, activations.size() - 1))
+                    log::info("amd-vfg", "Medium 1080p next-phase coarse flow on compute queue");
+                else
+                    log::warn("amd-vfg", "Coarse prediction unavailable; using the primary DirectML queue");
+            }
         }
         return true;
+    }
+
+    bool prepareCoarsePrediction(MatrixPass& original, std::vector<DML_BUFFER_BINDING> sources, size_t timestepInput) {
+        auto candidate = std::make_unique<CoarsePrediction>();
+        D3D12_COMMAND_QUEUE_DESC desc{};
+        desc.Type = D3D12_COMMAND_LIST_TYPE_COMPUTE;
+        if (!checkHr(device->CreateCommandQueue(&desc, IID_PPV_ARGS(&candidate->queue)), "coarse prediction queue") ||
+            !checkHr(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&candidate->fence)), "coarse prediction fence") ||
+            !matrixBuffer(tMedStage1.alignedBytes, candidate->output)) return false;
+
+        for (unsigned sub = 2; sub < maxMultiplier; ++sub) {
+            const auto phase = std::find(headPhases.begin(), headPhases.end(), float(sub) / float(maxMultiplier));
+            if (phase == headPhases.end()) return false;
+            const size_t index = size_t(phase - headPhases.begin());
+            auto& job = candidate->phases[index];
+            if (!makeExecutionTable(original, job.pass)) return false;
+            sources[timestepInput] = {residentPhases.res.Get(), index * 256u, 4};
+            bindGraphBuffers(job.pass, sources, {{candidate->output.Get(), 0, tMedStage1.alignedBytes}});
+            if (!checkHr(device->CreateCommandAllocator(desc.Type, IID_PPV_ARGS(&job.allocator)), "coarse prediction allocator") ||
+                !checkHr(device->CreateCommandList(0, desc.Type, job.allocator.Get(), nullptr, IID_PPV_ARGS(&job.list)),
+                         "coarse prediction list")) return false;
+            ID3D12DescriptorHeap* heaps[] = {job.pass.heap.Get()};
+            job.list->SetDescriptorHeaps(1, heaps);
+            matrixRecorder->RecordDispatch(job.list.Get(), job.pass.op.Get(), job.pass.table.Get());
+            D3D12_RESOURCE_BARRIER barrier{};
+            barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+            job.list->ResourceBarrier(1, &barrier);
+            if (!checkHr(job.list->Close(), "close coarse prediction list")) return false;
+        }
+        prediction = std::move(candidate);
+        return true;
+    }
+
+    bool joinMediumPrediction() {
+        if (!prediction || !prediction->subframe) return true;
+        auto& p = *prediction;
+        // A failed signal after ExecuteCommandLists may leave live work. Retry
+        // it during drain before allowing the auxiliary resources to be freed.
+        if (p.needsSignal) {
+            if (!checkHr(p.queue->Signal(p.fence.Get(), p.value), "signal coarse prediction")) return false;
+            p.needsSignal = false;
+        }
+        if (!checkHr(queue->Wait(p.fence.Get(), p.value), "join coarse prediction")) return false;
+        p.subframe = 0;
+        return true;
+    }
+
+    bool predictNextCoarse(unsigned parity, unsigned sub, unsigned multiplier) {
+        if (!prediction || profileMedium || multiplier != maxMultiplier || sub + 1 >= multiplier) return true;
+        auto& p = *prediction;
+        const auto phase = std::find(headPhases.begin(), headPhases.end(), float(sub + 1) / float(multiplier));
+        if (phase == headPhases.end()) return true;
+        auto& job = p.phases[size_t(phase - headPhases.begin())];
+        if (p.fence->GetCompletedValue() < job.lastUse) return true;
+        // The current fine head has signaled fenceVal. Its coarse scratch can
+        // now be reused while the primary queue packs and displays this phase.
+        if (!checkHr(p.queue->Wait(fence.Get(), fenceVal), "wait for coarse prediction inputs")) return false;
+        ID3D12CommandList* lists[] = {job.list.Get()};
+        p.queue->ExecuteCommandLists(1, lists);
+        p.parity = parity;
+        p.subframe = sub + 1;
+        p.multiplier = multiplier;
+        job.lastUse = ++p.value;
+        p.needsSignal = true;
+        if (!checkHr(p.queue->Signal(p.fence.Get(), p.value), "signal next coarse field")) return false;
+        p.needsSignal = false;
+        return true;
+    }
+
+    void recordMediumPrediction(DmlTensorBuf& destination) {
+        D3D12_RESOURCE_BARRIER barriers[2];
+        transitionBarrier(barriers[0], prediction->output.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        transitionBarrier(barriers[1], destination.res.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_DEST);
+        miniList->ResourceBarrier(2, barriers);
+        miniList->CopyBufferRegion(destination.res.Get(), 0, prediction->output.Get(), 0, destination.tensorBytes);
+        for (auto& b : barriers) std::swap(b.Transition.StateBefore, b.Transition.StateAfter);
+        miniList->ResourceBarrier(2, barriers);
     }
 
     bool initializeMediumBlocks(const std::unordered_map<std::string, amd_vfg_detail::FgxTensor>& weights,
@@ -2163,7 +2268,7 @@ bool VfgAmdDmlBackend::initialize(gfx::D3D12DeviceContext& context, ID3D12Comman
     const bool preset = context.adapter().vendorId == kAmdVendorId && context.adapter().deviceId == 0x7550u &&
         context.adapter().description.find(L"9070 XT") != std::wstring::npos &&
         width == 3840 && height == 2160 && format == DXGI_FORMAT_R10G10B10A2_UNORM &&
-        multiplier == 2 && (quality == 1 || quality == 2) &&
+        ((quality == 1 && multiplier >= 2 && multiplier <= 4) || (quality == 2 && multiplier == 2)) &&
         supportsWave32Fp16(context.device());
     if (initializeImpl(context, queue, runtimeRoot, width, height, format, multiplier, flowResolution, quality, history, preset))
         return true;
@@ -2432,9 +2537,9 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
 
     // Create shader-visible descriptor heap + non-visible SRV stager
     const bool sampled = p.nativeMediumGraphs;
-    p.medium2xPreset = useRx9070XtPreset && p.nativeMediumGraphs && multiplier == 2;
-    const bool residualQkv = sampled && p.medium2xPreset;
-    const bool shuffleMlp = sampled && p.medium2xPreset;
+    p.mediumFusionPreset = useRx9070XtPreset && p.nativeMediumGraphs;
+    const bool residualQkv = sampled && p.mediumFusionPreset;
+    const bool shuffleMlp = sampled && p.mediumFusionPreset;
     // The 864p entry projection was faster inside the native graph in both paced trials.
     p.stageEntryQkv = residualQkv && targetFlowRes != 864u;
     const bool projection = sampled;
@@ -2488,7 +2593,7 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
     // Input pair textures & shot-change buffer
     p.graphInputHistory = context.adapter().deviceId == 0x7550u && width == 3840 && height == 2160 &&
         history[0] && history[1] && history[0] != history[1] &&
-        p.medium2xPreset;
+        p.mediumFusionPreset;
     if (p.graphInputHistory) {
         for (auto* resource : history) {
             const auto desc = resource->GetDesc();
@@ -2854,7 +2959,7 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
     }
     p.ready = true;
     p.failed = false;
-    if (p.medium2xPreset) log::info("amd-vfg", "RX 9070 XT medium 2x fusion preset initialized");
+    if (p.mediumFusionPreset) log::info("amd-vfg", std::format("RX 9070 XT medium {}x fusion preset initialized", multiplier));
     if (p.bindMotionToStage) log::info("amd-vfg", "High 2x motion projections bound to stage inputs");
     if (p.singleThreadOrtSessions) log::info("amd-vfg", "High 2x DirectML sessions use a single CPU thread per session");
     if (useRx9070XtPreset) log::info("amd-vfg", "RX 9070 XT fixed-shape preset initialized");
@@ -2887,6 +2992,7 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
     if (desc.Width != p.width || desc.Height != p.height || desc.Format != p.format) return false;
 
     p.hasGpuWork = true;
+    if (!p.joinMediumPrediction()) { p.failed = true; return false; }
     p.captureSources[parity] = texture;
     p.stemValid[parity] = false;
     if (mode == CaptureMode::ResetPair) p.stemValid.fill(false);
@@ -2984,6 +3090,9 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
     const float timestep = float(subframe) / float(multiplier);
 
     if (p.quality == 1u) {
+        const bool predicted = p.prediction && p.backboneValid && p.prediction->parity == parity &&
+            p.prediction->subframe == subframe && p.prediction->multiplier == multiplier;
+        if (!p.joinMediumPrediction()) { p.failed = true; return false; }
         auto syncMs = [&](const auto& t0) -> double {
             uint64_t f = 0;
             (void)p.signalFence(f, "med-prof");
@@ -3042,15 +3151,21 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
         if (p.residentPhases.res && !checkpoint && !p.profileMedium) {
             uint32_t slot = 0;
             if (!p.acquireMiniSlot(slot)) { p.failed = true; return false; }
-            p.recordMatrix(*coarseHead);
+            if (predicted) p.recordMediumPrediction(p.tMedStage1);
+            else p.recordMatrix(*coarseHead);
             p.recordMedMidWarp(firstForPair);
             p.recordMatrix(*fineHead);
-            if (!p.submitMiniSlot(slot)) { p.failed = true; return false; }
+            if (!p.submitMiniSlot(slot) || !p.predictNextCoarse(parity, subframe, multiplier)) { p.failed = true; return false; }
             return true;
         }
 
         const auto t1 = std::chrono::steady_clock::now();
-        if (!(p.nativeMediumGraphs ? p.runMediumGraph(*coarseHead) : p.checkOrt(p.rt.ort->RunWithBinding(p.medS1Session, p.runOpts, p.medS1Binding), "RunWithBinding(med_s1)"))) {
+        if (predicted) {
+            uint32_t slot = 0;
+            if (!p.acquireMiniSlot(slot)) { p.failed = true; return false; }
+            p.recordMediumPrediction(p.tMedStage1);
+            if (!p.submitMiniSlot(slot)) { p.failed = true; return false; }
+        } else if (!(p.nativeMediumGraphs ? p.runMediumGraph(*coarseHead) : p.checkOrt(p.rt.ort->RunWithBinding(p.medS1Session, p.runOpts, p.medS1Binding), "RunWithBinding(med_s1)"))) {
             p.failed = true;
             return false;
         }
@@ -3072,6 +3187,7 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
             log::info("amd-vfg", std::format("MED_PROFILE sub={}/{} bb={:.2f}ms s1={:.2f}ms mid={:.2f}ms s2={:.2f}ms",
                 subframe, multiplier, bbMs, s1Ms, midMs, s2Ms));
         }
+        if (!p.predictNextCoarse(parity, subframe, multiplier)) { p.failed = true; return false; }
         return true;
     }
 
