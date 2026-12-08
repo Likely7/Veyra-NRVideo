@@ -27,7 +27,7 @@
 namespace veyra::beauty {
 using Microsoft::WRL::ComPtr;
 namespace {
-constexpr const wchar_t* kModelNames[] = {L"inswapper_128.onnx", L"inswapper_128_fp16.onnx"};
+constexpr const wchar_t* kModelNames[] = {L"uniface_256.onnx", L"inswapper_128.onnx", L"inswapper_128_fp16.onnx"};
 
 // Reads the swapper's embedding-map matrix (the model's last graph
 // initializer, "buff2fs" 512x512): the official INSwapper projects the
@@ -246,18 +246,25 @@ struct FaceSwapper::Impl {
     void* env_ = nullptr;
     void* session_ = nullptr;
     std::string targetName_ = "target", sourceName_ = "source", outputName_ = "output";
-    std::vector<float> emap_;   // 512x512 embedding-projection matrix from the model file
+    std::vector<float> emap_;   // 512x512 embedding-projection matrix from the model file (inswapper only)
+    FaceSwapperKind kind_ = FaceSwapperKind::Inswapper;
+    uint32_t cropSize_ = 128;
     std::string error_;
     bool dml_ = false;
 
     struct Job {
-        std::array<uint8_t, 128 * 128 * 3> rgb{};
+        std::array<uint8_t, FaceSwapper::kMaxCrop * FaceSwapper::kMaxCrop * 3> rgb{};
+        std::array<uint8_t, FaceSwapper::kMaxCrop * FaceSwapper::kMaxCrop * 3> sourceFrame{};
         std::array<float, 512> embedding{};
         uint64_t seq = 0;
+        bool hasSourceFrame = false;
+        std::array<float, 3> liveMean{};
+        std::array<float, 3> liveStd{};
+        bool hasLiveStats = false;
         bool valid = false;
     };
     struct Out {
-        std::array<uint8_t, 128 * 128 * 4> rgba{};
+        std::array<uint8_t, FaceSwapper::kMaxCrop * FaceSwapper::kMaxCrop * 4> rgba{};
         uint64_t seq = 0;
         bool valid = false;
     };
@@ -276,13 +283,17 @@ struct FaceSwapper::Impl {
 
     bool runSwap(const Job& job, Out& result) {
         const auto* api = this->api();
-        std::vector<float> input(3 * 128 * 128);
-        for (size_t i = 0; i < 128u * 128u; ++i) {
-            input[i] = job.rgb[i * 3 + 0] / 255.0f;
-            input[128u * 128u + i] = job.rgb[i * 3 + 1] / 255.0f;
-            input[2 * 128u * 128u + i] = job.rgb[i * 3 + 2] / 255.0f;
+        const uint32_t size = cropSize_;
+        const size_t pixels = size_t(size) * size;
+        const bool uniface = kind_ == FaceSwapperKind::Uniface;
+        std::vector<float> input(3 * pixels);
+        for (size_t i = 0; i < pixels; ++i) {
+            for (int c = 0; c < 3; ++c) {
+                const float v = job.rgb[i * 3 + c] / 255.0f;
+                input[c * pixels + i] = uniface ? (v - 0.5f) * 2.0f : v;
+            }
         }
-        const int64_t shape[] = {1, 3, 128, 128};
+        const int64_t shape[] = {1, 3, int64_t(size), int64_t(size)};
         OrtAllocator* allocator = nullptr;
         OrtValue* tensor = nullptr;
         OrtValue* latentValue = nullptr;
@@ -305,22 +316,40 @@ struct FaceSwapper::Impl {
         if (OrtStatusPtr status = api->CreateTensorWithDataAsOrtValue(memory, input.data(), input.size() * sizeof(float), shape, 4, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &tensor); status || !tensor)
             return fail(status, "creating the swapper input tensor failed");
         const int64_t embShape[] = {1, 512};
-        // The swapper conditions on the embedding projected through the
-        // model's embedding map and renormalized (official INSwapper.get()).
         std::array<float, 512> latent{};
-        if (emap_.size() != 512 * 512) return fail(nullptr, "swapper embedding map unavailable");
-        double norm = 0.0;
-        for (size_t i = 0; i < 512; ++i) {
-            double sum = 0.0;
-            for (size_t j = 0; j < 512; ++j) sum += double(job.embedding[j]) * double(emap_[j * 512 + i]);
-            latent[i] = float(sum);
-            norm += sum * sum;
+        std::vector<float> sourceFrame;
+        const float* sourceData = nullptr;
+        size_t sourceCount = 0;
+        const int64_t* sourceShape = embShape;
+        int64_t frameShape[4] = {1, 3, int64_t(size), int64_t(size)};
+        if (uniface) {
+            // UniFace conditions on the aligned source image ([0,1] RGB).
+            if (!job.hasSourceFrame) return fail(nullptr, "UniFace job has no source frame");
+            sourceFrame.resize(3 * pixels);
+            for (size_t i = 0; i < pixels; ++i)
+                for (int c = 0; c < 3; ++c) sourceFrame[c * pixels + i] = job.sourceFrame[i * 3 + c] / 255.0f;
+            sourceData = sourceFrame.data();
+            sourceCount = sourceFrame.size();
+            sourceShape = frameShape;
+        } else {
+            // The swapper conditions on the embedding projected through the
+            // model's embedding map and renormalized (official INSwapper.get()).
+            if (emap_.size() != 512 * 512) return fail(nullptr, "swapper embedding map unavailable");
+            double norm = 0.0;
+            for (size_t i = 0; i < 512; ++i) {
+                double sum = 0.0;
+                for (size_t j = 0; j < 512; ++j) sum += double(job.embedding[j]) * double(emap_[j * 512 + i]);
+                latent[i] = float(sum);
+                norm += sum * sum;
+            }
+            if (!(norm > 1e-24)) return fail(nullptr, "swapper latent is degenerate");
+            const float invNorm = float(1.0 / std::sqrt(norm));
+            for (float& v : latent) v *= invNorm;
+            sourceData = latent.data();
+            sourceCount = latent.size();
         }
-        if (!(norm > 1e-24)) return fail(nullptr, "swapper latent is degenerate");
-        const float invNorm = float(1.0 / std::sqrt(norm));
-        for (float& v : latent) v *= invNorm;
-        if (OrtStatusPtr status = api->CreateTensorWithDataAsOrtValue(memory, latent.data(), latent.size() * sizeof(float), embShape, 2, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &latentValue); status || !latentValue)
-            return fail(status, "creating the swapper latent tensor failed");
+        if (OrtStatusPtr status = api->CreateTensorWithDataAsOrtValue(memory, const_cast<float*>(sourceData), sourceCount * sizeof(float), sourceShape, uniface ? 4 : 2, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &latentValue); status || !latentValue)
+            return fail(status, "creating the swapper source tensor failed");
         const char* inputs[] = {targetName_.c_str(), sourceName_.c_str()};
         OrtValue* values[] = {tensor, latentValue};
         const char* outputs[] = {outputName_.c_str()};
@@ -329,12 +358,106 @@ struct FaceSwapper::Impl {
         float* data = nullptr;
         if (OrtStatusPtr status = api->GetTensorMutableData(output, reinterpret_cast<void**>(&data)); status || !data)
             return fail(status, "reading the swapper output failed");
-        for (size_t i = 0; i < 128u * 128u; ++i) {
+        for (size_t i = 0; i < pixels; ++i) {
             for (int c = 0; c < 3; ++c) {
-                const float v = std::clamp(data[size_t(c) * 128 * 128 + i], 0.0f, 1.0f);
+                float v = data[size_t(c) * pixels + i];
+                if (uniface) v = v * 0.5f + 0.5f;
+                v = std::clamp(v, 0.0f, 1.0f);
                 result.rgba[i * 4 + c] = uint8_t(std::lround(v * 255.0f));
             }
             result.rgba[i * 4 + 3] = 255;
+        }
+        // Colour-match the generated crop to the live face's tone: the models
+        // drift dark/red at glancing angles. Global per-channel mean/std match
+        // (stats measured on the target crop we were fed, over the same centre
+        // ellipse on both sides), then a local shading transfer (blurred
+        // target/generated ratio) so the directional light/shadow direction
+        // follows the live face.
+        if (uniface) {
+            double genSum[3] = {}, genSq[3] = {}, tgtSum[3] = {}, tgtSq[3] = {};
+            uint32_t genCount = 0;
+            const double half = double(size) * 0.5;
+            for (uint32_t y = 0; y < size; ++y) {
+                for (uint32_t x = 0; x < size; ++x) {
+                    const double ex = (double(x) + 0.5 - half) / (0.36 * double(size));
+                    const double ey = (double(y) + 0.5 - half) / (0.38 * double(size));
+                    if (ex * ex + ey * ey > 1.0) continue;
+                    const size_t px = size_t(y) * size + x;
+                    for (int c = 0; c < 3; ++c) {
+                        const double gv = result.rgba[px * 4 + c] / 255.0;
+                        const double tv = job.rgb[px * 3 + c] / 255.0;
+                        genSum[c] += gv;
+                        genSq[c] += gv * gv;
+                        tgtSum[c] += tv;
+                        tgtSq[c] += tv * tv;
+                    }
+                    ++genCount;
+                }
+            }
+            if (genCount > 0) {
+                double gain[3], shift[3];
+                for (int c = 0; c < 3; ++c) {
+                    const double gm = genSum[c] / genCount;
+                    const double gs = std::sqrt(std::max(0.0, genSq[c] / genCount - gm * gm));
+                    const double tm = tgtSum[c] / genCount;
+                    const double ts = std::sqrt(std::max(0.0, tgtSq[c] / genCount - tm * tm));
+                    gain[c] = gs > 1e-4 ? std::clamp(ts / gs, 0.4, 2.5) : 1.0;
+                    shift[c] = tm - gm;
+                }
+                for (size_t i = 0; i < pixels; ++i)
+                    for (int c = 0; c < 3; ++c) {
+                        const double v = result.rgba[i * 4 + c] / 255.0;
+                        result.rgba[i * 4 + c] = uint8_t(std::lround(std::clamp((v * gain[c] + shift[c]) * 255.0, 0.0, 255.0)));
+                    }
+            }
+        }
+        if (uniface) {
+            // Local shading transfer against the target crop we were fed:
+            // multiply by blur(target)/blur(generated) per channel so the
+            // directional light/shadow pattern follows the live face.
+            const int r = std::max(2, int(size) / 24);
+            const int w = int(size), h = int(size);
+            std::vector<float> tgt(3 * pixels), gen(3 * pixels);
+            for (size_t i = 0; i < pixels; ++i)
+                for (int c = 0; c < 3; ++c) {
+                    tgt[c * pixels + i] = job.rgb[i * 3 + c] / 255.0f;
+                    gen[c * pixels + i] = result.rgba[i * 4 + c] / 255.0f;
+                }
+            const auto boxBlur = [&](const std::vector<float>& src) {
+                std::vector<float> tmp(src.size()), dst(src.size());
+                for (int c = 0; c < 3; ++c) {
+                    const float* s = src.data() + size_t(c) * pixels;
+                    float* t = tmp.data() + size_t(c) * pixels;
+                    float* d = dst.data() + size_t(c) * pixels;
+                    for (int y = 0; y < h; ++y) {
+                        double acc = 0.0;
+                        for (int x = -r; x <= r; ++x) acc += s[size_t(y) * w + std::clamp(x, 0, w - 1)];
+                        for (int x = 0; x < w; ++x) {
+                            t[size_t(y) * w + x] = float(acc / (2 * r + 1));
+                            acc -= s[size_t(y) * w + std::clamp(x - r, 0, w - 1)];
+                            acc += s[size_t(y) * w + std::clamp(x + r + 1, 0, w - 1)];
+                        }
+                    }
+                    for (int x = 0; x < w; ++x) {
+                        double acc = 0.0;
+                        for (int y = -r; y <= r; ++y) acc += t[size_t(std::clamp(y, 0, h - 1)) * w + x];
+                        for (int y = 0; y < h; ++y) {
+                            d[size_t(y) * w + x] = float(acc / (2 * r + 1));
+                            acc -= t[size_t(std::clamp(y - r, 0, h - 1)) * w + x];
+                            acc += t[size_t(std::clamp(y + r + 1, 0, h - 1)) * w + x];
+                        }
+                    }
+                }
+                return dst;
+            };
+            const std::vector<float> blurTgt = boxBlur(boxBlur(tgt));
+            const std::vector<float> blurGen = boxBlur(boxBlur(gen));
+            for (size_t i = 0; i < pixels; ++i)
+                for (int c = 0; c < 3; ++c) {
+                    const double ratioRaw = double(blurTgt[c * pixels + i]) / std::max(1e-3, double(blurGen[c * pixels + i]));
+                    const double ratio = std::clamp(std::pow(ratioRaw, 1.5), 0.4, 3.0);
+                    result.rgba[i * 4 + c] = uint8_t(std::lround(std::clamp(result.rgba[i * 4 + c] / 255.0 * ratio * 255.0, 0.0, 255.0)));
+                }
         }
         api->ReleaseValue(output);
         api->ReleaseValue(latentValue);
@@ -372,6 +495,8 @@ FaceSwapper::~FaceSwapper() { shutdown(); }
 
 bool FaceSwapper::ready() const { return impl_ && impl_->session_ != nullptr; }
 bool FaceSwapper::usingDml() const { return impl_ && impl_->dml_; }
+FaceSwapperKind FaceSwapper::kind() const { return impl_ ? impl_->kind_ : FaceSwapperKind::Inswapper; }
+uint32_t FaceSwapper::cropSize() const { return impl_ ? impl_->cropSize_ : 128; }
 const std::string& FaceSwapper::error() const { return impl_->error_; }
 
 bool FaceSwapper::ensure(ID3D12Device* device)
@@ -385,7 +510,7 @@ bool FaceSwapper::ensure(ID3D12Device* device)
     impl_->error_.clear();
     const auto model = locateFaceSwapperModel();
     if (model.empty()) {
-        impl_->error_ = "inswapper model not found (inswapper_128_fp16.onnx)";
+        impl_->error_ = "swapper model not found (uniface_256.onnx / inswapper_128.onnx)";
         return false;
     }
     const auto dll = findOrtDll();
@@ -487,7 +612,11 @@ bool FaceSwapper::ensure(ID3D12Device* device)
         impl_->sourceName_ = second;
     }
     if (!nameAt(false, 0, impl_->outputName_)) return false;
-    if (!loadEmap(model, impl_->emap_)) {
+    // Model kind by filename: UniFace conditions on the source image at
+    // 256px (no embedding map); inswapper on the emap-projected embedding.
+    impl_->kind_ = model.filename().wstring().find(L"uniface") != std::wstring::npos ? FaceSwapperKind::Uniface : FaceSwapperKind::Inswapper;
+    impl_->cropSize_ = impl_->kind_ == FaceSwapperKind::Uniface ? 256 : 128;
+    if (impl_->kind_ == FaceSwapperKind::Inswapper && !loadEmap(model, impl_->emap_)) {
         impl_->error_ = "could not read the swapper embedding map from the model file";
         shutdown();
         return false;
@@ -507,7 +636,9 @@ bool FaceSwapper::ensure(ID3D12Device* device)
 #endif
 }
 
-bool FaceSwapper::submit(const std::array<uint8_t, 128 * 128 * 3>& rgb, const std::array<float, 512>& embedding, uint64_t seq)
+bool FaceSwapper::submit(const std::array<uint8_t, kMaxCrop * kMaxCrop * 3>& rgb, const std::array<float, 512>& embedding,
+                         const std::array<uint8_t, kMaxCrop * kMaxCrop * 3>& sourceFrame, bool hasSourceFrame,
+                         const std::array<float, 3>& liveMean, const std::array<float, 3>& liveStd, bool hasLiveStats, uint64_t seq)
 {
 #if VEYRA_FACE_SWAPPER_HAS_ORT
     if (!ready()) return false;
@@ -515,7 +646,7 @@ bool FaceSwapper::submit(const std::array<uint8_t, 128 * 128 * 3>& rgb, const st
     {
         std::lock_guard lock(impl_->mutex_);
         if (!impl_->busy_) {
-            impl_->job_ = {rgb, embedding, seq, true};
+            impl_->job_ = {rgb, sourceFrame, embedding, seq, hasSourceFrame, liveMean, liveStd, hasLiveStats, true};
             impl_->busy_ = true;
             accepted = true;
         }
@@ -523,12 +654,12 @@ bool FaceSwapper::submit(const std::array<uint8_t, 128 * 128 * 3>& rgb, const st
     if (accepted) impl_->cv_.notify_all();
     return accepted;
 #else
-    (void)rgb; (void)embedding; (void)seq;
+    (void)rgb; (void)embedding; (void)sourceFrame; (void)hasSourceFrame; (void)liveMean; (void)liveStd; (void)hasLiveStats; (void)seq;
     return false;
 #endif
 }
 
-bool FaceSwapper::poll(std::array<uint8_t, 128 * 128 * 4>& rgba, uint64_t& seq)
+bool FaceSwapper::poll(std::array<uint8_t, kMaxCrop * kMaxCrop * 4>& rgba, uint64_t& seq)
 {
 #if VEYRA_FACE_SWAPPER_HAS_ORT
     std::lock_guard lock(impl_->mutex_);

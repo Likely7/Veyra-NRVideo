@@ -157,11 +157,13 @@ bool faceSwapSimilarityAffine(const std::array<float, 2>& liveLeft, const std::a
 std::array<float, 4> faceSwapEllipse(const std::array<float, 10>& lm) {
     const float ex = (lm[0] + lm[2]) * 0.5f, ey = (lm[1] + lm[3]) * 0.5f;
     const float my = (lm[7] + lm[9]) * 0.5f;
-    // Radii wide enough that eyes/mouth sit well inside (mask 1 there); the
-    // falloff then lands on the cheeks, between the source sides and the
-    // target contour, where both faces are skin.
-    const float rx = std::max(std::fabs(lm[2] - lm[0]) * 0.85f, 0.05f);
-    const float ry = std::max((my - ey) * 1.35f, rx * 0.55f);
+    // Radii wide enough that brows and eye corners sit well inside (mask 1
+    // there); the falloff then lands on the temples/cheeks, between the
+    // source sides and the target contour, where both faces are skin.
+    // (Measured: the old 0.85/1.35 radii put the falloff right through the
+    // brow tails, so the target's brows showed through the blend.)
+    const float rx = std::max(std::fabs(lm[2] - lm[0]) * 1.06f, 0.05f);
+    const float ry = std::max((my - ey) * 1.82f, rx * 0.55f);
     return {ex, ey + (my - ey) * 0.42f, rx, ry};
 }
 
@@ -208,6 +210,16 @@ std::array<std::array<float, 2>, 5> faceSwapTemplate(float size) {
     }
     std::array<std::array<float, 2>, 5> out;
     for (size_t i = 0; i < 5; ++i) out[i] = {kTpl112[i][0] * ratio + diffX, kTpl112[i][1] * ratio};
+    return out;
+}
+
+std::array<std::array<float, 2>, 5> faceSwapFfhqTemplate(float size) {
+    // FaceFusion ffhq_512 template points (normalized fractions).
+    constexpr std::array<std::array<float, 2>, 5> kFfhq{{
+        {0.37691676f, 0.46864664f}, {0.62285697f, 0.46912813f}, {0.50123859f, 0.61331904f},
+        {0.39308822f, 0.72541100f}, {0.61150205f, 0.72490465f}}};
+    std::array<std::array<float, 2>, 5> out;
+    for (size_t i = 0; i < 5; ++i) out[i] = {kFfhq[i][0] * size, kFfhq[i][1] * size};
     return out;
 }
 

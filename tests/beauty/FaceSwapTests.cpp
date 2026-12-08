@@ -53,8 +53,8 @@ static void testPackLoad() {
     std::string pts;
     for (int i = 0; i < 936; ++i) pts += (i ? " 0.25" : "0.25");
     const std::string tris = " 1 0 1 2";
-    const std::string good = "VEYRA_FACE_SWAP_PACK 5 128 0.5 1\nfront 0.01 -0.02 1 0 e0_target.rgba e0_source.rgba " + lm + " " + pts + tris + " " +
-                             embeddingText(1.0f) + "\n";
+    const std::string good = "VEYRA_FACE_SWAP_PACK 6 128 0.5 1\nfront 0.01 -0.02 1 0 e0_target.rgba e0_source.rgba " + lm + " " + pts + tris + " " +
+                             embeddingText(1.0f) + " -\n";
     CHECK(loadFaceSwapPack(makePack(root / "good", good), pack, error));
     CHECK(pack.size == 128 && pack.entries.size() == 1 && pack.hasEmbeddings());
     CHECK(pack.entries[0].hasLandmarks && near(pack.entries[0].sourceLandmarks[4], 0.50f));
@@ -66,12 +66,12 @@ static void testPackLoad() {
     FaceSwapPack bad;
     CHECK(!loadFaceSwapPack(makePack(root / "badmagic", "NOPE 3 128 0.5 1\n"), bad, error));
     CHECK(!loadFaceSwapPack(makePack(root / "short", good, 128, true), bad, error));
-    const std::string escape = "VEYRA_FACE_SWAP_PACK 5 128 0.5 1\nfront 0 0 0 0 ../e0_target.rgba e0_source.rgba 0 0 0 0 0 0 0 0 0 0 " + pts + tris + "\n";
+    const std::string escape = "VEYRA_FACE_SWAP_PACK 6 128 0.5 1\nfront 0 0 0 0 ../e0_target.rgba e0_source.rgba 0 0 0 0 0 0 0 0 0 0 " + pts + tris + " -\n";
     CHECK(!loadFaceSwapPack(makePack(root / "escape", escape), bad, error));
-    const std::string zeroEmb = "VEYRA_FACE_SWAP_PACK 5 128 0.5 1\nfront 0 0 1 0 e0_target.rgba e0_source.rgba 0 0 0 0 0 0 0 0 0 0 " + pts + tris + " " +
-                                embeddingText(0.0f) + "\n";
+    const std::string zeroEmb = "VEYRA_FACE_SWAP_PACK 6 128 0.5 1\nfront 0 0 1 0 e0_target.rgba e0_source.rgba 0 0 0 0 0 0 0 0 0 0 " + pts + tris + " " +
+                                embeddingText(0.0f) + " -\n";
     CHECK(!loadFaceSwapPack(makePack(root / "zeroemb", zeroEmb), bad, error));
-    const std::string noEmb = "VEYRA_FACE_SWAP_PACK 5 128 0.5 1\nfront 0.1 0.2 0 0 e0_target.rgba e0_source.rgba 0 0 0 0 0 0 0 0 0 0 " + pts + tris + "\n";
+    const std::string noEmb = "VEYRA_FACE_SWAP_PACK 6 128 0.5 1\nfront 0.1 0.2 0 0 e0_target.rgba e0_source.rgba 0 0 0 0 0 0 0 0 0 0 " + pts + tris + " -\n";
     CHECK(loadFaceSwapPack(makePack(root / "noemb", noEmb), pack, error));
     CHECK(!pack.hasEmbeddings());
     std::error_code ec;

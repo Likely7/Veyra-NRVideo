@@ -39,7 +39,7 @@ bool loadFaceSwapPack(const std::filesystem::path& directory, FaceSwapPack& out,
     uint32_t size = 0;
     float defaultMatch = 0.0f;
     uint32_t count = 0;
-    if (!(in >> magic >> version >> size >> defaultMatch >> count) || magic != "VEYRA_FACE_SWAP_PACK" || version != 5) {
+    if (!(in >> magic >> version >> size >> defaultMatch >> count) || magic != "VEYRA_FACE_SWAP_PACK" || (version != 5 && version != 6)) {
         error = "face-swap pack manifest invalid: " + manifestPath.string();
         return false;
     }
@@ -109,11 +109,17 @@ bool loadFaceSwapPack(const std::filesystem::path& directory, FaceSwapPack& out,
             error = "face-swap pack source embedding invalid";
             return false;
         }
+        // v6 appends the FFHQ-aligned source frame file (or "-" when absent).
+        std::string ffhqFile;
+        if (version == 6 && !(in >> ffhqFile)) {
+            error = "face-swap pack ffhq entry invalid";
+            return false;
+        }
         // Entry files must stay inside the pack directory.
         const auto inside = [&](const std::string& name) {
             return name.find('/') == std::string::npos && name.find('\\') == std::string::npos && name != "." && name != "..";
         };
-        if (!inside(targetFile) || !inside(sourceFile)) {
+        if (!inside(targetFile) || !inside(sourceFile) || (version == 6 && ffhqFile != "-" && !inside(ffhqFile))) {
             error = "face-swap pack entry file escapes the pack";
             return false;
         }
@@ -121,6 +127,13 @@ bool loadFaceSwapPack(const std::filesystem::path& directory, FaceSwapPack& out,
             !readFileBytes(directory / sourceFile, entry.sourceRgba) || entry.sourceRgba.size() != cropBytes) {
             error = "face-swap pack crop missing or wrong size: " + targetFile;
             return false;
+        }
+        if (version == 6 && ffhqFile != "-") {
+            if (!readFileBytes(directory / ffhqFile, entry.sourceFfhqRgba) || entry.sourceFfhqRgba.size() != size_t(256) * 256 * 4) {
+                error = "face-swap pack ffhq crop missing or wrong size: " + ffhqFile;
+                return false;
+            }
+            entry.hasSourceFfhq = true;
         }
         // Centre-ellipse mean of the (already colour-matched) source crop in
         // linear light; the runtime divides the live face mean by this.

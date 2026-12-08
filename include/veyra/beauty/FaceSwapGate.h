@@ -120,6 +120,10 @@ bool faceSwapFitAffine(const std::vector<std::array<float, 2>>& livePx,
 // 128 template adds the 8px-ratioshift of estimate_norm).
 std::array<std::array<float, 2>, 5> faceSwapTemplate(float size);
 
+// FaceFusion FFHQ template (normalized fractions) scaled to `size` - the
+// alignment UniFace was trained with.
+std::array<std::array<float, 2>, 5> faceSwapFfhqTemplate(float size);
+
 // Least-squares similarity (rotation + uniform scale + translation, no shear)
 // mapping live pixels to destination pixels, Procrustes fit. Same output
 // convention. False for degenerate point sets.

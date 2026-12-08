@@ -32,6 +32,8 @@ struct FaceSwapEntry {
     bool hasEmbedding = false;
     std::array<float, 512> sourceEmbedding{};   // replacement-face embedding for the GAN swapper
     bool hasSourceEmbedding = false;
+    std::vector<uint8_t> sourceFfhqRgba;        // 256x256 FFHQ-aligned source frame (UniFace conditioning)
+    bool hasSourceFfhq = false;
 };
 
 // A pack directory as written by enroll.py:

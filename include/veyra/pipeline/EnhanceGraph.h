@@ -1407,6 +1407,8 @@ private:
     float swapLockedIdentity_ = -1.0f;
     std::map<uint32_t, float> swapIdentityCache_;
     std::map<uint32_t, std::array<float, 3>> swapLiveMeanCache_;
+    struct SwapLiveStats { std::array<float, 3> mean{}; std::array<float, 3> stddev{}; };
+    std::map<uint32_t, SwapLiveStats> swapLiveStatsCache_;   // sRGB crop stats for GAN colour matching
     struct SwapRoiPending {
         ComPtr<ID3D12Resource> readback;
         uint32_t left = 0, top = 0, width = 0, height = 0, rowPitch = 0, bytesPerPixel = 8;
@@ -1429,6 +1431,11 @@ private:
         SwapRoiPending roi;
         std::array<float, 512> sourceEmbedding{};
         bool hasEmbedding = false;
+        std::array<uint8_t, beauty::FaceSwapper::kMaxCrop * beauty::FaceSwapper::kMaxCrop * 3> sourceFrame{};
+        bool hasSourceFrame = false;
+        std::array<float, 3> liveMean{};
+        std::array<float, 3> liveStd{};
+        bool hasLiveStats = false;
     };
     std::array<SwapGanRoiPending, 4> swapGanRois_{};
     uint64_t swapGanSeqSubmitted_ = 0, swapGanSeqApplied_ = 0;

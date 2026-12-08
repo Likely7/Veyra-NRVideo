@@ -766,16 +766,18 @@ bool EnhanceGraph::ensureSwapPack()
     if (pack.hasEmbeddings() && !identityMode) {
         log::warn("beauty-swap", "identity scoring unavailable (" + swapScorer_.error() + "); the swap falls back to the largest face");
     }
-    // GAN swapper (optional): any entry with a source embedding can drive the
-    // inswapper path; without the model the warp swap stays active.
+    // GAN swapper (optional): any entry with the conditioning the located
+    // model needs (source embedding for inswapper, FFHQ source frame for
+    // UniFace) can drive it; without the model the warp swap stays active.
     if (!swapperTried_) {
         swapperTried_ = true;
-        const bool anySource = std::any_of(pack.entries.begin(), pack.entries.end(), [](const beauty::FaceSwapEntry& e) { return e.hasSourceEmbedding; });
+        const bool anySource = std::any_of(pack.entries.begin(), pack.entries.end(), [](const beauty::FaceSwapEntry& e) { return e.hasSourceEmbedding || e.hasSourceFfhq; });
         if (anySource && swapper_.ensure(context_.device())) {
             auto* device = context_.device();
+            const uint32_t ganCrop = swapper_.cropSize();
             D3D12_RESOURCE_DESC gd{};
             gd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-            gd.Width = gd.Height = 128; gd.DepthOrArraySize = 1; gd.MipLevels = 1;
+            gd.Width = gd.Height = ganCrop; gd.DepthOrArraySize = 1; gd.MipLevels = 1;
             gd.Format = DXGI_FORMAT_R8G8B8A8_UNORM; gd.SampleDesc.Count = 1;
             gd.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
             D3D12_HEAP_PROPERTIES defaultHeap{};
@@ -786,7 +788,7 @@ bool EnhanceGraph::ensureSwapPack()
                 uploadHeap.Type = D3D12_HEAP_TYPE_UPLOAD;
                 D3D12_RESOURCE_DESC bd{};
                 bd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-                bd.Width = UINT64(512) * 128; bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;
+                bd.Width = UINT64(ganCrop * 4) * ganCrop; bd.Height = 1; bd.DepthOrArraySize = 1; bd.MipLevels = 1; bd.SampleDesc.Count = 1;
                 bd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
                 for (auto& up : swapGanUploads_)
                     ok = ok && SUCCEEDED(device->CreateCommittedResource(&uploadHeap, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&up)));
@@ -925,7 +927,7 @@ bool EnhanceGraph::ensureSwapPack()
     swapNeedsUpload_ = true;
     swapGate_.reset();
     swapIdentityCache_.clear();
-    swapLiveMeanCache_.clear();
+    swapLiveMeanCache_.clear();swapLiveStatsCache_.clear();
     swapLockedSlot_ = -1; swapLockedId_ = 0; swapLockedEntry_ = -1; swapLockedFade_ = 0; swapLockedIdentity_ = -1;
     swapLastEvalPtsMs_ = -1e9;
     const char* identityModeName = identityMode ? "arcface" : "largest-face fallback";
@@ -1002,6 +1004,7 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
             const float white = roi.hdr ? 80.0f / 203.0f : 1.0f;
             std::array<uint8_t, 112 * 112 * 3> rgb{};
             double liveSum[3] = {};
+            double liveSrgbSum[3] = {}, liveSrgbSq[3] = {};
             uint32_t liveCount = 0;
             for (uint32_t vy = 0; vy < 112; ++vy) {
                 for (uint32_t vx = 0; vx < 112; ++vx) {
@@ -1021,6 +1024,12 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
                         const float disp = std::clamp(lin[c] * white, 0.0f, 1.0f);
                         const float srgb = disp <= 0.0031308f ? disp * 12.92f : 1.055f * std::pow(disp, 1.0f / 2.4f) - 0.055f;
                         rgb[(vy * 112 + vx) * 3 + c] = uint8_t(std::lround(std::clamp(srgb, 0.0f, 1.0f) * 255.0f));
+                        const float ex = (float(vx) + 0.5f - 56.0f) / (0.36f * 112.0f);
+                        const float ey = (float(vy) + 0.5f - 56.0f) / (0.38f * 112.0f);
+                        if (ex * ex + ey * ey <= 1.0f) {
+                            liveSrgbSum[c] += double(srgb);
+                            liveSrgbSq[c] += double(srgb) * double(srgb);
+                        }
                     }
                 }
             }
@@ -1028,6 +1037,14 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
             roi.readback->Unmap(0, &none);
             if (liveCount > 0) {
                 swapLiveMeanCache_[roi.trackId] = {float(liveSum[0] / liveCount), float(liveSum[1] / liveCount), float(liveSum[2] / liveCount)};
+                SwapLiveStats stats;
+                for (int c = 0; c < 3; ++c) {
+                    const double mean = liveSrgbSum[c] / liveCount;
+                    const double var = std::max(0.0, liveSrgbSq[c] / liveCount - mean * mean);
+                    stats.mean[size_t(c)] = float(mean);
+                    stats.stddev[size_t(c)] = float(std::sqrt(var));
+                }
+                swapLiveStatsCache_[roi.trackId] = stats;
             }
             std::array<float, 512> embedding{};
             if (swapScorer_.embed(rgb.data(), embedding)) {
@@ -1176,7 +1193,8 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
     // upload the newest worker result. Inference runs on the FaceSwapper
     // worker thread, never on the engine thread.
     if (swapper_.ready() && swapGanTex_) {
-        std::array<uint8_t, 128 * 128 * 4> rgba;
+        const uint32_t ganCrop = swapper_.cropSize();
+        std::array<uint8_t, beauty::FaceSwapper::kMaxCrop * beauty::FaceSwapper::kMaxCrop * 4> rgba;
         uint64_t seq = 0;
         bool haveOut = false;
         while (swapper_.poll(rgba, seq)) haveOut = true;
@@ -1186,7 +1204,7 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
             void* mapped = nullptr;
             D3D12_RANGE none{0, 0};
             if (SUCCEEDED(up->Map(0, &none, &mapped)) && mapped) {
-                std::memcpy(mapped, rgba.data(), rgba.size());
+                std::memcpy(mapped, rgba.data(), size_t(ganCrop) * ganCrop * 4);
                 up->Unmap(0, &none);
                 swapGanUploadDirty_ = swapGanUploadNext_;
             }
@@ -1196,16 +1214,16 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
         auto& gr = swapGanRois_[size_t(frameSlot < 0 ? 0 : frameSlot % 4)];
         if (gr.roi.pending) {
             gr.roi.pending = false;
-            if (gr.hasEmbedding && gr.roi.readback) {
+            if ((gr.hasEmbedding || gr.hasSourceFrame) && gr.roi.readback) {
                 void* mapped = nullptr;
                 D3D12_RANGE range{0, SIZE_T(gr.roi.rowPitch) * gr.roi.height};
                 if (SUCCEEDED(gr.roi.readback->Map(0, &range, &mapped)) && mapped) {
                     const auto* base = static_cast<const uint8_t*>(mapped);
                     const auto& roi = gr.roi;
                     const float white = roi.hdr ? 80.0f / 203.0f : 1.0f;
-                    std::array<uint8_t, 128 * 128 * 3> rgb{};
-                    for (uint32_t vy = 0; vy < 128; ++vy) {
-                        for (uint32_t vx = 0; vx < 128; ++vx) {
+                    std::array<uint8_t, beauty::FaceSwapper::kMaxCrop * beauty::FaceSwapper::kMaxCrop * 3> rgb{};
+                    for (uint32_t vy = 0; vy < ganCrop; ++vy) {
+                        for (uint32_t vx = 0; vx < ganCrop; ++vx) {
                             const float px = roi.invM[0] * (float(vx) + 0.5f) + roi.invM[1] * (float(vy) + 0.5f) + roi.invM[4];
                             const float py = roi.invM[2] * (float(vx) + 0.5f) + roi.invM[3] * (float(vy) + 0.5f) + roi.invM[5];
                             float lin[3];
@@ -1235,13 +1253,13 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
                             for (int c = 0; c < 3; ++c) {
                                 const float disp = std::clamp(lin[c] * white, 0.0f, 1.0f);
                                 const float srgb = disp <= 0.0031308f ? disp * 12.92f : 1.055f * std::pow(disp, 1.0f / 2.4f) - 0.055f;
-                                rgb[(vy * 128 + vx) * 3 + c] = uint8_t(std::lround(std::clamp(srgb, 0.0f, 1.0f) * 255.0f));
+                                rgb[(vy * ganCrop + vx) * 3 + c] = uint8_t(std::lround(std::clamp(srgb, 0.0f, 1.0f) * 255.0f));
                             }
                         }
                     }
                     D3D12_RANGE none{0, 0};
                     gr.roi.readback->Unmap(0, &none);
-                    swapper_.submit(rgb, gr.sourceEmbedding, ++swapGanSeqSubmitted_);
+                    swapper_.submit(rgb, gr.sourceEmbedding, gr.sourceFrame, gr.hasSourceFrame, gr.liveMean, gr.liveStd, gr.hasLiveStats, ++swapGanSeqSubmitted_);
                 }
             }
         }
@@ -1250,7 +1268,9 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
         if (swapLockedSlot_ >= 0 && swapLockedEntry_ >= 0 && size_t(swapLockedEntry_) < swapPack_.entries.size()) {
             const auto& entry = swapPack_.entries[size_t(swapLockedEntry_)];
             const auto& snaps = faceTracker_->tracks();
-            if (entry.hasSourceEmbedding && size_t(swapLockedSlot_) < snaps.size()) {
+            const bool uniface = swapper_.kind() == beauty::FaceSwapperKind::Uniface;
+            const bool entryOk = uniface ? entry.hasSourceFfhq : entry.hasSourceEmbedding;
+            if (entryOk && size_t(swapLockedSlot_) < snaps.size()) {
                 const auto& s = snaps[size_t(swapLockedSlot_)];
                 const auto& lmAll = faceTracker_->landmarksSnapshot();
                 if (lmAll.size() >= (size_t(swapLockedSlot_) + 1) * 468) {
@@ -1258,7 +1278,7 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
                                                                    lmAll.begin() + (size_t(swapLockedSlot_) + 1) * 468);
                     std::array<std::array<float, 2>, 5> live5{};
                     if (beauty::faceSwapLiveFive(lmFace, float(srcW), float(srcH), live5)) {
-                        const auto tpl = beauty::faceSwapTemplate(128.0f);
+                        const auto tpl = uniface ? beauty::faceSwapFfhqTemplate(float(ganCrop)) : beauty::faceSwapTemplate(128.0f);
                         const std::vector<std::array<float, 2>> dst5(tpl.begin(), tpl.end());
                         const std::vector<std::array<float, 2>> live5v(live5.begin(), live5.end());
                         std::array<float, 6> fwd{};
@@ -1308,7 +1328,22 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
                                         roi.hdr = desc_.hdrWorking();
                                         roi.pending = true;
                                         gr.sourceEmbedding = entry.sourceEmbedding;
-                                        gr.hasEmbedding = true;
+                                        gr.hasEmbedding = entry.hasSourceEmbedding;
+                                        gr.hasSourceFrame = false;
+                                        gr.hasLiveStats = false;
+                                        if (const auto it = swapLiveStatsCache_.find(s.id); it != swapLiveStatsCache_.end()) {
+                                            gr.liveMean = it->second.mean;
+                                            gr.liveStd = it->second.stddev;
+                                            gr.hasLiveStats = true;
+                                        }
+                                        if (uniface && entry.hasSourceFfhq) {
+                                            for (size_t i = 0; i < size_t(256) * 256; ++i) {
+                                                gr.sourceFrame[i * 3 + 0] = entry.sourceFfhqRgba[i * 4 + 0];
+                                                gr.sourceFrame[i * 3 + 1] = entry.sourceFfhqRgba[i * 4 + 1];
+                                                gr.sourceFrame[i * 3 + 2] = entry.sourceFfhqRgba[i * 4 + 2];
+                                            }
+                                            gr.hasSourceFrame = true;
+                                        }
                                     }
                                 }
                             }
@@ -1327,7 +1362,7 @@ void EnhanceGraph::updateSwapGate(ID3D12GraphicsCommandList* list, ID3D12Resourc
             src.pResource = swapGanUploads_[size_t(swapGanUploadDirty_)].Get();
             src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
             src.PlacedFootprint.Offset = 0;
-            src.PlacedFootprint.Footprint = {DXGI_FORMAT_R8G8B8A8_UNORM, 128, 128, 1, 512};
+            src.PlacedFootprint.Footprint = {DXGI_FORMAT_R8G8B8A8_UNORM, ganCrop, ganCrop, 1, ganCrop * 4};
             list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
             tracker_.transition(list, swapGanTex_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             swapGanUploadDirty_ = -1;
@@ -1358,11 +1393,12 @@ void EnhanceGraph::applySwapTarget(BeautyPass& pass)
                                                           float(pass.width()), float(pass.height()));
     const beauty::FaceSwapEntry* entry = swapLockedEntry_ >= 0 && size_t(swapLockedEntry_) < swapPack_.entries.size()
         ? &swapPack_.entries[size_t(swapLockedEntry_)] : nullptr;
-    // GAN swap: when a fresh inswapper result is in the texture, the affine
-    // maps node pixels into the 128 crop's UV space (template fit / 128) and
+    // GAN swap: when a fresh GAN result is in the texture, the affine
+    // maps node pixels into the crop's UV space (template fit / crop size) and
     // the shader samples the GAN texture instead of the enrolled crop.
     bool ganMode = false;
-    if (swapper_.ready() && swapGanActive_ && entry && entry->hasSourceEmbedding) {
+    const bool uniface = swapper_.kind() == beauty::FaceSwapperKind::Uniface;
+    if (swapper_.ready() && swapGanActive_ && entry && (uniface ? entry->hasSourceFfhq : entry->hasSourceEmbedding)) {
         const auto& lmAll = faceTracker_->landmarksSnapshot();
         if (lmAll.size() >= (size_t(swapLockedSlot_) + 1) * 468) {
             const std::vector<std::array<float, 2>> lmFace(lmAll.begin() + size_t(swapLockedSlot_) * 468,
@@ -1370,13 +1406,14 @@ void EnhanceGraph::applySwapTarget(BeautyPass& pass)
             std::array<std::array<float, 2>, 5> live5{};
             const float w = float(pass.width()), h = float(pass.height());
             if (beauty::faceSwapLiveFive(lmFace, w, h, live5)) {
-                const auto tpl = beauty::faceSwapTemplate(128.0f);
+                const float ganCrop = float(swapper_.cropSize());
+                const auto tpl = uniface ? beauty::faceSwapFfhqTemplate(ganCrop) : beauty::faceSwapTemplate(128.0f);
                 const std::vector<std::array<float, 2>> dst5(tpl.begin(), tpl.end());
                 const std::vector<std::array<float, 2>> live5v(live5.begin(), live5.end());
                 std::array<float, 6> fwd{};
                 if (beauty::faceSwapFitSimilarity(live5v, dst5, fwd)) {
                     affine = fwd;
-                    for (float& v : affine) v /= 128.0f;
+                    for (float& v : affine) v /= ganCrop;
                     ganMode = true;
                 }
             }
@@ -8185,7 +8222,7 @@ void EnhanceGraph::shutdown()
     swapArray_.Reset();swapUpload_.Reset();swapTrisBuf_.Reset();swapPtsBuf_.Reset();swapEntryBases_.clear();swapPackLoaded_.clear();swapNeedsUpload_=false;
     swapLastEvalPtsMs_=-1e9;swapLockedSlot_=-1;swapLockedId_=0;swapLockedEntry_=-1;swapLockedFade_=0;swapLockedIdentity_=-1;
     swapIdentityCache_.clear();
-    swapLiveMeanCache_.clear();swapGate_.reset();
+    swapLiveMeanCache_.clear();swapLiveStatsCache_.clear();swapGate_.reset();
     for(auto& roi:swapRois_){roi.readback.Reset();roi.pending=false;}swapRoiNext_=0;
     beautyNodesActive_=beautyOriginalValid_=beautyDetectFailureLogged_=false;beautyNotice_.clear();
     sourcePostOutput_=nullptr;

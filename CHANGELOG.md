@@ -1,5 +1,11 @@
 # Xbox/NVIDIA fork changelog
 
+## 2.2.10
+
+- UniFace (`uniface_256.onnx`) as an alternative GAN backend: conditioned on the enrolled FFHQ-aligned source frame (pack v6) instead of an embedding, with a 256px pipeline. Model preference: UniFace, then inswapper fp32, then inswapper fp16.
+- Fixed the sRGB decode in the swap shader (`s + 0.055`; was `s - 0.055`), which had crushed every swapped pixel's tone (worst at glancing angles). Warp gain matching had been masking it.
+- Wider swap ellipse and gentler contour erosion (-0.03 in GAN mode) so generated brows/eye corners fully replace the target's instead of showing through at the ends.
+- UniFace colour matching in the swapper worker: per-channel global mean/std match to the live target crop plus a local shading transfer (blurred target/generated ratio), so generated tone follows the scene light.
 
 ## 2.2.9
 

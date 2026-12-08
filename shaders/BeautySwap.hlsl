@@ -27,7 +27,7 @@ RWTexture2D<float4> Output : register(u0);
 float3 BeautySrgbToWorking(float3 c) {
     const float3 s = abs(c);
     const float3 lo = s / 12.92;
-    const float3 hi = pow(max(s - 0.055, 0.0) / 1.055, 2.4);
+    const float3 hi = pow(max(s + 0.055, 0.0) / 1.055, 2.4);
     const float3 lin = lerp(hi, lo, step(s, 0.04045));
     return lin / bWorkingToWhite;
 }
@@ -41,8 +41,13 @@ void main(uint3 id : SV_DispatchThreadID) {
     const BeautyFace f = Faces[1 + uint(bSwapSlot)];
     if (f.shape.z < bMinConfidence || f.shape.w <= 0.0) return;
     const float2 pixel = float2(p) + 0.5;
+    const bool gan = (bSwapFlags & 1u) != 0;
+    // GAN mode keeps the full contour (no erosion) so the generated
+    // brows/eye corners fully replace the target's at the edges (the warp
+    // path keeps the erosion, with the enrolled source alpha doing the
+    // edge cutting there).
     float mask = f.shape.w * bSwapStrength * bSwapFade * BeautyFaceRegion(uint(bSwapSlot), f, pixel,
-                                                                           bRegionExpand - 0.04, bFeather * 1.6);
+                                                                           gan ? bRegionExpand - 0.03 : bRegionExpand - 0.04, bFeather * 1.6);
     if (mask <= 0.0) return;
     // Host convention: uv.x = M00*x + M01*y + Tx, uv.y = M10*x + M11*y + Ty.
     // HLSL matrix constructors fill row by row, so (M00, M01, M10, M11) is correct.
@@ -87,14 +92,13 @@ void main(uint3 id : SV_DispatchThreadID) {
         const float2 ed = (uv - bSwapEllipseC) / max(bSwapEllipseR, 1e-4);
         const float r2 = dot(ed, ed);
         uv = bSwapEllipseC + (uv - bSwapEllipseC) * (1.0 - bSwapExpand * r2);
-        mask *= 1.0 - smoothstep(0.95, 1.25, length(ed));
+        mask *= 1.0 - (gan ? smoothstep(1.05, 1.60, length(ed)) : smoothstep(0.95, 1.25, length(ed)));
         if (mask <= 0.0) return;
     }
     // Mip LOD from the affine scale (texels per pixel), so minified faces do
     // not alias at the blend edges. The GAN output is a single 128 texture
     // sampled at LOD 0 (bSwapFlags bit 0); its lighting already follows the
     // target, so the per-channel gain matching is skipped there.
-    const bool gan = (bSwapFlags & 1u) != 0;
     const float texelsPerPixel = max(length(float2(bSwapM00, bSwapM10)), length(float2(bSwapM01, bSwapM11))) * 256.0;
     const float lod = gan ? 0.0 : clamp(log2(max(texelsPerPixel, 1.0)), 0.0, 8.0);
     const float4 srcTex = gan ? SwapGan.SampleLevel(bLinearSampler, uv, 0.0)

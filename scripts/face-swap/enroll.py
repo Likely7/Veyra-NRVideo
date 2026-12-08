@@ -273,6 +273,11 @@ ARC_FACE_TPL112 = np.array(
     [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
      [41.5493, 92.3655], [70.7299, 92.2041]], dtype=np.float64)
 
+# FaceFusion FFHQ template (normalized fractions) for the UniFace source frame.
+FFHQ_TPL = np.array(
+    [[0.37691676, 0.46864664], [0.62285697, 0.46912813], [0.50123859, 0.61331904],
+     [0.39308822, 0.72541100], [0.61150205, 0.72490465]], dtype=np.float64)
+
 
 def similarity_matrix(src_pts, dst_pts):
     """Least-squares similarity (rotation+uniform scale+translation), src -> dst."""
@@ -297,6 +302,13 @@ def template_crop(img, face_row, size):
     dst = ARC_FACE_TPL112 * ratio
     dst[:, 0] += diff_x
     M = similarity_matrix(lmk, dst)
+    return cv2.warpAffine(img, M, (size, size), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def ffhq_crop(img, face_row, size=256):
+    """FFHQ-template-aligned source frame for UniFace conditioning."""
+    lmk = np.array(face_row[4:14], dtype=np.float64).reshape(5, 2)
+    M = similarity_matrix(lmk, FFHQ_TPL * size)
     return cv2.warpAffine(img, M, (size, size), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
@@ -382,10 +394,13 @@ def main():
         yaw, pitch = pose_proxies(tface)
         name = "".join(c if c.isalnum() or c in "-_" else "_" for c in os.path.splitext(os.path.basename(tpath))[0]) or f"e{i}"
         tfile, sfile = f"e{i}_target.rgba", f"e{i}_source.rgba"
+        ffile = f"e{i}_sourceffhq.rgba"
         with open(os.path.join(args.out, tfile), "wb") as f:
             f.write(to_rgba_bytes(tcrop))
         with open(os.path.join(args.out, sfile), "wb") as f:
             f.write(to_rgba_bytes(scrop, source_alpha_mask(pts108, args.size)))
+        with open(os.path.join(args.out, ffile), "wb") as f:
+            f.write(to_rgba_bytes(ffhq_crop(simg, sface, 256)))
         cv2.imwrite(os.path.join(args.out, f"e{i}_target.png"), tcrop)
         cv2.imwrite(os.path.join(args.out, f"e{i}_source.png"), scrop)
         # Embeddings from template-aligned crops (the alignment both the
@@ -395,7 +410,7 @@ def main():
         if spath not in src_emb_cache:
             src_emb_cache[spath] = embed(net, template_crop(simg, sface, 112)) if net is not None else None
         semb = src_emb_cache[spath]
-        entries.append((name, yaw, pitch, emb, semb, tfile, sfile, slm, pts108, tris))
+        entries.append((name, yaw, pitch, emb, semb, tfile, sfile, slm, pts108, tris, ffile))
         embeddings.append(emb)
         print(f"entry {i} {name}: yaw={yaw:+.3f} pitch={pitch:+.3f} files={tfile},{sfile}")
 
@@ -417,8 +432,8 @@ def main():
             print(f"calibration: weakest same-face score {hi:.3f}, strongest other-face score {lo:.3f} -> default match {default_match:.3f}")
 
     with open(os.path.join(args.out, "pack.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(f"VEYRA_FACE_SWAP_PACK 5 {args.size} {default_match:.4f} {len(entries)}\n")
-        for name, yaw, pitch, emb, semb, tfile, sfile, slm, pts108, tris in entries:
+        f.write(f"VEYRA_FACE_SWAP_PACK 6 {args.size} {default_match:.4f} {len(entries)}\n")
+        for name, yaw, pitch, emb, semb, tfile, sfile, slm, pts108, tris, ffile in entries:
             line = f"{name} {yaw:.5f} {pitch:.5f} {1 if emb is not None else 0} {1 if semb is not None else 0} {tfile} {sfile}"
             line += " " + " ".join(f"{v:.5f}" for v in slm)
             pts = list(pts108) + [0.0] * (936 - len(pts108))
@@ -430,6 +445,7 @@ def main():
                 line += " " + " ".join(f"{v:.6f}" for v in emb)
             if semb is not None:
                 line += " " + " ".join(f"{v:.6f}" for v in semb)
+            line += f" {ffile}"
             f.write(line + "\n")
     print(f"pack written: {args.out} ({len(entries)} entries, default match {default_match:.3f})")
     return 0
