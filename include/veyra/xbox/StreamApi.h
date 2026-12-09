@@ -7,6 +7,7 @@
 #include "veyra/xbox/StreamProfile.h"
 #include "veyra/xbox/StreamResolution.h"
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -89,6 +90,10 @@ private:
     StreamProfile profile_;
     std::function<std::string()> tokenRefresh_;
     int retryDelayMs_ = 750;
+    std::mutex localIceMutex_;
+    std::string localIceSession_;
+    std::vector<std::string> localIceMids_;
+    std::map<std::string, std::string> localIceUfrags_;
 };
 
 } // namespace veyra::xbox
