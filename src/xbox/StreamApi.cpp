@@ -32,6 +32,45 @@ std::string text(const json& object, const char* key) {
     return it != object.end() && it->is_string() ? it->get<std::string>() : std::string();
 }
 
+
+struct LocalIceOffer {
+    std::vector<std::string> mids;
+    std::map<std::string, std::string> ufrags;
+};
+
+LocalIceOffer localIceOffer(const std::string& sdp) {
+    struct Media { std::string mid, ufrag; };
+    std::vector<Media> media;
+    std::string globalUfrag;
+    std::istringstream input(sdp);
+    for (std::string line; std::getline(input, line);) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("m=", 0) == 0)
+            media.push_back({std::to_string(media.size()), globalUfrag});
+        if (line.rfind("a=mid:", 0) == 0 && !media.empty()) media.back().mid = line.substr(6);
+        if (line.rfind("a=ice-ufrag:", 0) == 0) {
+            if (media.empty()) globalUfrag = line.substr(12);
+            else media.back().ufrag = line.substr(12);
+        }
+    }
+    LocalIceOffer offer;
+    for (const auto& section : media) {
+        offer.mids.push_back(section.mid);
+        if (!section.ufrag.empty()) offer.ufrags[section.mid] = section.ufrag;
+    }
+    return offer;
+}
+
+std::string candidateUfrag(const std::string& candidate) {
+    std::istringstream input(candidate);
+    for (std::string word; input >> word;) if (word == "ufrag") {
+        std::string value;
+        if (!(input >> value)) throw std::runtime_error("invalid local ICE candidate");
+        return value;
+    }
+    return {};
+}
+
 // Greenlight's SDPResponse defines code as number | null and message as
 // string | null. State errors also use string codes. Null is common on success;
 // it is not evidence that the console refused the offer.
@@ -216,6 +255,14 @@ std::string StreamApi::getExchange(const std::string& path) {
 }
 
 std::string StreamApi::exchangeSdp(const std::string& sessionId, const std::string& offerSdp) {
+    const LocalIceOffer local = localIceOffer(offerSdp);
+    // A failed renegotiation must not leave the previous offer's credentials usable.
+    {
+        std::lock_guard lock(localIceMutex_);
+        localIceSession_.clear();
+        localIceMids_.clear();
+        localIceUfrags_.clear();
+    }
     const json body = {
         {"messageType", "offer"}, {"sdp", offerSdp},
         {"configuration", {
@@ -245,6 +292,12 @@ std::string StreamApi::exchangeSdp(const std::string& sessionId, const std::stri
         log::warn("xbox", "invalid console SDP answer: " + summary.dump());
         const std::string why = error.empty() ? text(answer, "status") : error;
         throw std::runtime_error("the console returned no usable SDP (" + (why.empty() ? std::string("no reason given") : why) + ")");
+    }
+    {
+        std::lock_guard lock(localIceMutex_);
+        localIceSession_ = sessionId;
+        localIceMids_ = local.mids;
+        localIceUfrags_ = local.ufrags;
     }
     return sdp;
 }
@@ -315,10 +368,40 @@ std::vector<IceCandidate> StreamApi::parseIce(const std::string& exchangeRespons
 }
 
 std::vector<IceCandidate> StreamApi::exchangeIce(const std::string& sessionId, const std::vector<IceCandidate>& local) {
+    std::vector<std::string> mids;
+    std::map<std::string, std::string> ufrags;
+    {
+        std::lock_guard lock(localIceMutex_);
+        if (localIceSession_ != sessionId)
+            throw std::runtime_error("ICE exchange has no accepted local offer for this session");
+        mids = localIceMids_;
+        ufrags = localIceUfrags_;
+    }
+    // The current xHome batch endpoint expects serialized RTCIceCandidate objects,
+    // followed by the literal completion marker. A legacy singular candidate array
+    // can return HTTP 202 while the subsequent ICE connection still times out.
     json candidates = json::array();
-    for (const auto& c : local) candidates.push_back({{"candidate", c.candidate}, {"sdpMid", c.sdpMid}, {"sdpMLineIndex", c.sdpMLineIndex}});
+    for (const auto& c : local) {
+        if (c.candidate.empty() || c.candidate == "a=end-of-candidates" || c.candidate == "end-of-candidates") continue;
+        if (c.sdpMLineIndex < 0 || size_t(c.sdpMLineIndex) >= mids.size())
+            throw std::runtime_error("local ICE candidate does not match its offer");
+        const std::string mid = c.sdpMid.empty() ? mids[size_t(c.sdpMLineIndex)] : c.sdpMid;
+        const auto fragment = ufrags.find(mid);
+        if (mid != mids[size_t(c.sdpMLineIndex)] || fragment == ufrags.end())
+            throw std::runtime_error("local ICE candidate has no matching offer credentials");
+        std::string line = c.candidate;
+        if (line.rfind("a=candidate:", 0) == 0) line.erase(0, 2);
+        if (line.rfind("candidate:", 0) != 0)
+            throw std::runtime_error("invalid local ICE candidate");
+        const std::string extension = candidateUfrag(line);
+        if (!extension.empty() && extension != fragment->second)
+            throw std::runtime_error("local ICE candidate credentials do not match its offer");
+        candidates.push_back(json{{"candidate", line}, {"sdpMid", mid},
+            {"sdpMLineIndex", c.sdpMLineIndex}, {"usernameFragment", fragment->second}}.dump());
+    }
+    candidates.push_back("a=end-of-candidates");
     const std::string path = "/v5/sessions/home/" + sessionId + "/ice";
-    call("POST", path, json{{"messageType", "iceCandidate"}, {"candidate", candidates}}.dump());
+    call("POST", path, json{{"candidates", std::move(candidates)}}.dump());
     try {
         return parseIce(getExchange(path), profile_.fullTeredo);
     } catch (const json::exception&) {
@@ -357,6 +440,14 @@ void StreamApi::keepalive(const std::string& sessionId, const RenewToken& renew)
 }
 
 void StreamApi::stop(const std::string& sessionId) {
+    {
+        std::lock_guard lock(localIceMutex_);
+        if (localIceSession_ == sessionId) {
+            localIceSession_.clear();
+            localIceMids_.clear();
+            localIceUfrags_.clear();
+        }
+    }
     call("DELETE", "/v5/sessions/home/" + sessionId, "");
 }
 

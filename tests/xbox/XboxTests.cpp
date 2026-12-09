@@ -206,7 +206,7 @@ void apiTests() {
     http->add(host, "/v5/sessions/home/ABC-123/sdp", 204, "");
     http->add(host, "/v5/sessions/home/ABC-123/sdp", 204, "");
     http->add(host, "/v5/sessions/home/ABC-123/sdp", 200, json{{"exchangeResponse", json{{"sdp", "v=0\r\n"}, {"sdpType", "answer"}, {"status", "success"}}.dump()}}.dump());
-    check(api.exchangeSdp("ABC-123", "v=0 offer") == "v=0\r\n", "SDP exchange waits through 204 replies for the answer");
+    check(api.exchangeSdp("ABC-123", "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=ice-ufrag:API1\r\n") == "v=0\r\n", "SDP exchange waits through 204 replies for the answer");
     {
         const json body = json::parse(http->seen[http->seen.size() - 4].body);
         check(body["messageType"] == "offer" && body["configuration"]["input"]["maxVersion"] == 8, "the offer carries the channel versions");
@@ -390,6 +390,69 @@ void profileTests() {
               describeServiceBodyFailure(R"({"code":"Other"})").empty(),
               "service body diagnostics match WaitingForServerToRegister and InUse without masking unrelated errors");
     }
+}
+
+
+void iceEnvelopeTests() {
+    const std::string host = "test.example";
+    auto http = std::make_shared<FakeTransport>();
+    StreamApi api(http, host, "TEST");
+    api.setRetryDelayMs(0);
+    const auto offer = [&](const std::string& session, const std::string& sdp) {
+        const std::string path = "/v5/sessions/home/" + session + "/sdp";
+        http->add(host, path, 202, "");
+        http->add(host, path, 200, json{{"exchangeResponse", json{{"sdp", "v=0 answer"}}.dump()}}.dump());
+        (void)api.exchangeSdp(session, sdp);
+    };
+    const auto exchange = [&](const std::string& session, const std::vector<IceCandidate>& local) {
+        const std::string path = "/v5/sessions/home/" + session + "/ice";
+        http->add(host, path, 202, "");
+        http->add(host, path, 200, json{{"exchangeResponse", R"([{"candidate":"candidate:9 1 udp 1 192.0.2.20 9002 typ host","sdpMid":"0","sdpMLineIndex":0},{"candidate":"a=end-of-candidates"}])"}}.dump());
+        const auto remote = api.exchangeIce(session, local);
+        check(remote.size() == 1 && remote[0].candidate.find("192.0.2.20 9002") != std::string::npos,
+              "new local ICE envelope preserves legacy-compatible remote parsing and drops completion marker");
+        return json::parse(http->seen[http->seen.size() - 2].body);
+    };
+    const std::string initial = "v=0\r\na=ice-ufrag:GLOB\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\nm=video 9 UDP/TLS/RTP/SAVPF 102\r\na=mid:1\r\na=ice-ufrag:VID1\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=mid:2\r\n";
+    offer("one", initial);
+    const std::string first = "candidate:1 1 udp 1 192.0.2.1 50000 typ host";
+    const std::string video = "candidate:2 1 udp 1 192.0.2.2 50001 typ host ufrag VID1";
+    const auto batch = exchange("one", {{"a=" + first, "0", 0}, {video, "1", 1}, {"candidate:3 1 udp 1 192.0.2.3 50002 typ host", "", 2}, {"a=end-of-candidates", "0", 0}});
+    check(batch.is_object() && batch.size() == 1 && batch.contains("candidates") && batch["candidates"].is_array() && batch["candidates"].size() == 4,
+          "ICE wire request uses only plural candidates with one string per real candidate and one completion marker");
+    check(batch["candidates"][0].is_string() && batch["candidates"][1].is_string() && batch["candidates"][3] == "a=end-of-candidates",
+          "ICE batch contains JSON strings followed by the literal end-of-candidates string");
+    const auto a = json::parse(batch["candidates"][0].get<std::string>());
+    const auto b = json::parse(batch["candidates"][1].get<std::string>());
+    const auto c = json::parse(batch["candidates"][2].get<std::string>());
+    check(a.size() == 4 && a["candidate"] == first && a["sdpMid"] == "0" && a["sdpMLineIndex"].is_number_integer() && a["sdpMLineIndex"] == 0 && a["usernameFragment"] == "GLOB",
+          "serialized candidate strips only leading a= and carries matching fresh offer ufrag with integer index");
+    check(b["candidate"] == video && b["usernameFragment"] == "VID1" && c["sdpMid"] == "2" && c["usernameFragment"] == "GLOB",
+          "media-level ICE ufrag overrides session fallback while missing candidate mid resolves from its m-line index");
+    const auto rejectsWithoutHttp = [&](const std::string& session, const std::vector<IceCandidate>& candidates, const char* description) {
+        const size_t before = http->seen.size();
+        bool rejected = false;
+        try { (void)api.exchangeIce(session, candidates); } catch (const std::runtime_error&) { rejected = true; }
+        check(rejected && http->seen.size() == before, description);
+    };
+    rejectsWithoutHttp("other", {{first, "0", 0}}, "ICE credentials cannot leak across streaming sessions");
+    rejectsWithoutHttp("one", {{first, "1", 0}}, "mismatched candidate mid/index is rejected before a network request");
+    rejectsWithoutHttp("one", {{"candidate:1 1 udp 1 192.0.2.1 50000 typ host ufrag OLD1", "0", 0}}, "stale candidate ufrag extension is rejected before a network request");
+    offer("one", "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=ice-ufrag:NEW1\r\n");
+    const auto refreshed = exchange("one", {{first, "0", 0}});
+    check(json::parse(refreshed["candidates"][0].get<std::string>())["usernameFragment"] == "NEW1",
+          "renegotiation replaces the old offer's ufrag rather than reusing stale credentials");
+    http->add(host, "/v5/sessions/home/one/sdp", 500, "{}");
+    bool sdpFailed = false;
+    try { (void)api.exchangeSdp("one", initial); } catch (const ServiceError&) { sdpFailed = true; }
+    check(sdpFailed, "failed SDP renegotiation is reported");
+    rejectsWithoutHttp("one", {{first, "0", 0}}, "failed renegotiation invalidates the previous local ICE credentials");
+    offer("empty", "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\n");
+    rejectsWithoutHttp("empty", {{first, "0", 0}}, "missing offer ufrag cannot silently produce an unauthenticated ICE batch");
+    offer("one", initial);
+    http->add(host, "/v5/sessions/home/one", 202, "");
+    api.stop("one");
+    rejectsWithoutHttp("one", {{first, "0", 0}}, "stopping a session clears its cached local ICE credentials");
 }
 
 // ---------------------------------------------------------------- token refresh / pulse
@@ -1145,6 +1208,7 @@ int main(int argc, char** argv) {
     }
     protocolTests();
     apiTests();
+    iceEnvelopeTests();
     profileTests();
     resilienceTests();
     accountTests();
