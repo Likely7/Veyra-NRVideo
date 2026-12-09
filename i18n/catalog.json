@@ -4873,6 +4873,76 @@
    "tr": "Sınırlı = 16–235, Tam = 0–255. Görüntü soluk görünüyorsa Sınırlı'yı seçin; gölgeler siyaha gömülüp parlak alanlar patlıyorsa Tam'ı seçin"
   },
   {
+   "zh": "M3U / M3U8 播放列表",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "M3U / M3U8 播放列表",
+   "en": "M3U / M3U8 Playlists",
+   "ja": "M3U / M3U8 プレイリスト",
+   "ko": "M3U / M3U8 재생 목록",
+   "es": "Listas M3U / M3U8",
+   "fr": "Listes M3U / M3U8",
+   "de": "M3U / M3U8-Wiedergabelisten",
+   "pt-BR": "Listas M3U / M3U8",
+   "ru": "Плейлисты M3U / M3U8",
+   "tr": "M3U / M3U8 Çalma Listeleri"
+  },
+  {
+   "zh": "M3U 播放列表 (*.m3u *.m3u8);;所有文件 (*)",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "M3U 播放列表 (*.m3u *.m3u8);;所有檔案 (*)",
+   "en": "M3U Playlists (*.m3u *.m3u8);;All Files (*)",
+   "ja": "M3U プレイリスト (*.m3u *.m3u8);;すべてのファイル (*)",
+   "ko": "M3U 재생 목록 (*.m3u *.m3u8);;모든 파일 (*)",
+   "es": "Listas M3U (*.m3u *.m3u8);;Todos los archivos (*)",
+   "fr": "Listes M3U (*.m3u *.m3u8);;Tous les fichiers (*)",
+   "de": "M3U-Wiedergabelisten (*.m3u *.m3u8);;Alle Dateien (*)",
+   "pt-BR": "Listas M3U (*.m3u *.m3u8);;Todos os arquivos (*)",
+   "ru": "Плейлисты M3U (*.m3u *.m3u8);;Все файлы (*)",
+   "tr": "M3U Çalma Listeleri (*.m3u *.m3u8);;Tüm Dosyalar (*)"
+  },
+  {
+   "zh": "M3U 播放列表中未找到可播放的有效频道",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "M3U 播放列表中未找到可播放的有效頻道",
+   "en": "No playable channels found in this M3U playlist",
+   "ja": "この M3U プレイリストに再生可能なチャンネルが見つかりませんでした",
+   "ko": "이 M3U 재생 목록에서 재생 가능한 채널을 찾을 수 없습니다",
+   "es": "No se encontraron canales reproducibles en esta lista M3U",
+   "fr": "Aucune chaîne lisible trouvée dans cette liste M3U",
+   "de": "Keine abspielbaren Kanäle in dieser M3U-Wiedergabeliste gefunden",
+   "pt-BR": "Nenhum canal reproduzível encontrado nesta lista M3U",
+   "ru": "В этом плейлисте M3U не найдено воспроизводимых каналов",
+   "tr": "Bu M3U çalma listesinde oynatılabilir kanal bulunamadı"
+  },
+  {
+   "zh": "M3U 播放列表体积超过 16 MiB 上限",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "M3U 播放列表體積超過 16 MiB 上限",
+   "en": "M3U playlist exceeds the 16 MiB size limit",
+   "ja": "M3U プレイリストのサイズが上限（16 MiB）を超えています",
+   "ko": "M3U 재생 목록 크기가 16 MiB 제한을 초과했습니다",
+   "es": "La lista M3U supera el límite de 16 MiB",
+   "fr": "La liste M3U dépasse la limite de 16 MiB",
+   "de": "Die M3U-Wiedergabeliste überschreitet das Limit von 16 MiB",
+   "pt-BR": "A lista M3U excede o limite de 16 MiB",
+   "ru": "Размер плейлиста M3U превышает лимит 16 MiB",
+   "tr": "M3U çalma listesi 16 MiB boyut sınırını aşıyor"
+  },
+  {
+   "zh": "M3U 播放列表加载失败：%1",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "M3U 播放列表載入失敗：%1",
+   "en": "Failed to load M3U playlist: %1",
+   "ja": "M3U プレイリストの読み込みに失敗しました：%1",
+   "ko": "M3U 재생 목록을 불러오지 못했습니다: %1",
+   "es": "Error al cargar la lista M3U: %1",
+   "fr": "Échec du chargement de la liste M3U : %1",
+   "de": "M3U-Wiedergabeliste konnte nicht geladen werden: %1",
+   "pt-BR": "Falha ao carregar a lista M3U: %1",
+   "ru": "Не удалось загрузить плейлист M3U: %1",
+   "tr": "M3U çalma listesi yüklenemedi: %1"
+  },
+  {
    "zh": "MJPEG 采集的输入色彩跟随码流，可在下方单独调整色彩范围。",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "MJPEG 擷取的輸入色彩依照位元流，可在下方單獨調整色彩範圍。",
@@ -9787,6 +9857,20 @@
    "tr": "Önceki öğe"
   },
   {
+   "zh": "上一频道",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "上一頻道",
+   "en": "Previous channel",
+   "ja": "前のチャンネル",
+   "ko": "이전 채널",
+   "es": "Canal anterior",
+   "fr": "Chaîne précédente",
+   "de": "Vorheriger Kanal",
+   "pt-BR": "Canal anterior",
+   "ru": "Предыдущий канал",
+   "tr": "Önceki kanal"
+  },
+  {
    "zh": "上屏",
    "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "顯示",
@@ -10219,6 +10303,20 @@
    "pt-BR": "Próximo item",
    "ru": "Следующий элемент",
    "tr": "Sonraki öğe"
+  },
+  {
+   "zh": "下一频道",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "下一頻道",
+   "en": "Next channel",
+   "ja": "次のチャンネル",
+   "ko": "다음 채널",
+   "es": "Canal siguiente",
+   "fr": "Chaîne suivante",
+   "de": "Nächster Kanal",
+   "pt-BR": "Próximo canal",
+   "ru": "Следующий канал",
+   "tr": "Sonraki kanal"
   },
   {
    "zh": "下方键",
@@ -13007,6 +13105,20 @@
    "tr": "Oynatma listesinden kaldır; dosya kalsın"
   },
   {
+   "zh": "从网址导入 M3U / M3U8",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "從網址匯入 M3U / M3U8",
+   "en": "Import M3U / M3U8 from URL",
+   "ja": "URL から M3U / M3U8 をインポート",
+   "ko": "URL에서 M3U / M3U8 가져오기",
+   "es": "Importar M3U / M3U8 desde URL",
+   "fr": "Importer M3U / M3U8 depuis une URL",
+   "de": "M3U / M3U8 per URL importieren",
+   "pt-BR": "Importar M3U / M3U8 por URL",
+   "ru": "Импорт M3U / M3U8 по URL",
+   "tr": "URL'den M3U / M3U8 İçe Aktar"
+  },
+  {
    "zh": "从这张采集卡列出的分辨率里选你要用的那一档。帧率列表会随这项选择更新。",
    "src": "qml/OnboardingGuide.qml",
    "zh-TW": "從擷取卡支援的解析度中選擇要使用的項目。幀率清單會跟著更新。",
@@ -15035,6 +15147,20 @@
    "pt-BR": "Foco global de iluminação",
    "ru": "Глобальный фокус света кадра",
    "tr": "Genel Kare Işık Odağı"
+  },
+  {
+   "zh": "全部分组 (%1)",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "全部分組 (%1)",
+   "en": "All groups (%1)",
+   "ja": "すべてのグループ (%1)",
+   "ko": "전체 그룹 (%1)",
+   "es": "Todos los grupos (%1)",
+   "fr": "Tous les groupes (%1)",
+   "de": "Alle Gruppen (%1)",
+   "pt-BR": "Todos os grupos (%1)",
+   "ru": "Все группы (%1)",
+   "tr": "Tüm gruplar (%1)"
   },
   {
    "zh": "全部归零",
@@ -17192,6 +17318,20 @@
    "pt-BR": "Atualizar",
    "ru": "Обновить",
    "tr": "Yenile"
+  },
+  {
+   "zh": "刷新 · %1",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "刷新 · %1",
+   "en": "Refresh · %1",
+   "ja": "更新 · %1",
+   "ko": "새로고침 · %1",
+   "es": "Actualizar · %1",
+   "fr": "Actualiser · %1",
+   "de": "Aktualisieren · %1",
+   "pt-BR": "Atualizar · %1",
+   "ru": "Обновить · %1",
+   "tr": "Yenile · %1"
   },
   {
    "zh": "刷新并关闭输出文件",
@@ -23186,32 +23326,32 @@
    "tr": "Her zaman etkin: GPU önceliği en fazla Yüksek, arayüz yazılımla çizilir"
   },
   {
-   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
+   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有文件 (*)",
    "src": "src/ui/bridge/Playback.cpp",
-   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
-   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;All Files (*)",
-   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;すべてのファイル (*)",
-   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;모든 파일 (*)",
-   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos los archivos (*)",
-   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tous les fichiers (*)",
-   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Alle Dateien (*)",
-   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos os arquivos (*)",
-   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Все файлы (*)",
-   "tr": "Medya Dosyaları (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tüm Dosyalar (*)"
+   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有檔案 (*)",
+   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U Playlists (*.m3u *.m3u8);;All Files (*)",
+   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U プレイリスト (*.m3u *.m3u8);;すべてのファイル (*)",
+   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 재생 목록 (*.m3u *.m3u8);;모든 파일 (*)",
+   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listas M3U (*.m3u *.m3u8);;Todos los archivos (*)",
+   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listes M3U (*.m3u *.m3u8);;Tous les fichiers (*)",
+   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U-Wiedergabelisten (*.m3u *.m3u8);;Alle Dateien (*)",
+   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listas M3U (*.m3u *.m3u8);;Todos os arquivos (*)",
+   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Плейлисты M3U (*.m3u *.m3u8);;Все файлы (*)",
+   "tr": "Medya Dosyaları (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U Çalma Listeleri (*.m3u *.m3u8);;Tüm Dosyalar (*)"
   },
   {
-   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
+   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有文件 (*)",
    "src": "src/ui/bridge/Playback.cpp",
-   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
-   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;All Files (*)",
-   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;すべてのファイル (*)",
-   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;모든 파일 (*)",
-   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos los archivos (*)",
-   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tous les fichiers (*)",
-   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Alle Dateien (*)",
-   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos os arquivos (*)",
-   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Все файлы (*)",
-   "tr": "Medya Dosyaları (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tüm Dosyalar (*)"
+   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有檔案 (*)",
+   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U Playlists (*.m3u *.m3u8);;All Files (*)",
+   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U プレイリスト (*.m3u *.m3u8);;すべてのファイル (*)",
+   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 재생 목록 (*.m3u *.m3u8);;모든 파일 (*)",
+   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listas M3U (*.m3u *.m3u8);;Todos los archivos (*)",
+   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listes M3U (*.m3u *.m3u8);;Tous les fichiers (*)",
+   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U-Wiedergabelisten (*.m3u *.m3u8);;Alle Dateien (*)",
+   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listas M3U (*.m3u *.m3u8);;Todos os arquivos (*)",
+   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Плейлисты M3U (*.m3u *.m3u8);;Все файлы (*)",
+   "tr": "Medya Dosyaları (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U Çalma Listeleri (*.m3u *.m3u8);;Tüm Dosyalar (*)"
   },
   {
    "zh": "字体",
@@ -24712,6 +24852,20 @@
    "tr": ".vpcolor içe aktar…"
   },
   {
+   "zh": "导入 M3U / M3U8 播放列表",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "匯入 M3U / M3U8 播放列表",
+   "en": "Import M3U / M3U8 Playlist",
+   "ja": "M3U / M3U8 プレイリストをインポート",
+   "ko": "M3U / M3U8 재생 목록 가져오기",
+   "es": "Importar lista M3U / M3U8",
+   "fr": "Importer une liste M3U / M3U8",
+   "de": "M3U / M3U8-Wiedergabeliste importieren",
+   "pt-BR": "Importar lista M3U / M3U8",
+   "ru": "Импорт плейлиста M3U / M3U8",
+   "tr": "M3U / M3U8 Çalma Listesi İçe Aktar"
+  },
+  {
    "zh": "导入 Veyra 权重配方请选择当前槽位",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "匯入 Veyra 權重配方請選擇目前槽位",
@@ -24724,6 +24878,20 @@
    "pt-BR": "Selecione o slot atual para importar uma receita Veyra",
    "ru": "Выберите текущий слот для импорта рецепта Veyra",
    "tr": "Veyra ağırlık reçetesi içe aktarmak için geçerli yuvayı seçin"
+  },
+  {
+   "zh": "导入中…",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "匯入中…",
+   "en": "Importing…",
+   "ja": "インポート中…",
+   "ko": "가져오는 중…",
+   "es": "Importando…",
+   "fr": "Importation…",
+   "de": "Wird importiert…",
+   "pt-BR": "Importando…",
+   "ru": "Импорт…",
+   "tr": "İçe aktarılıyor…"
   },
   {
    "zh": "导入失败：%1",
@@ -24754,6 +24922,20 @@
    "tr": "Klasör içe aktar"
   },
   {
+   "zh": "导入文件夹 / M3U 播放列表，或将文件拖到这里\n支持子文件夹与 IPTV M3U/M3U8 · 双击播放 · 拖动左侧手柄调整顺序",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "匯入資料夾 / M3U 播放列表，或將檔案拖到這裡\n支援子資料夾與 IPTV M3U/M3U8 · 雙擊播放 · 拖曳左側手把調整順序",
+   "en": "Import a folder or M3U playlist, or drag files here\nSupports subfolders & IPTV M3U/M3U8 · Double-click to play · Drag left handle to reorder",
+   "ja": "フォルダや M3U プレイリストをインポートするか、ここにドロップしてください\nサブフォルダと IPTV M3U/M3U8 対応 · ダブルクリックで再生 · 左のハンドルで並び替え",
+   "ko": "폴더 또는 M3U 재생 목록을 가져오거나 파일을 여기로 끌어다 놓으세요\n하위 폴더 및 IPTV M3U/M3U8 지원 · 더블 클릭으로 재생 · 왼쪽 핸들로 순서 변경",
+   "es": "Importa una carpeta o lista M3U, o arrastra archivos aquí\nAdmite subcarpetas e IPTV M3U/M3U8 · Doble clic para reproducir · Arrastra el asa izquierda para reordenar",
+   "fr": "Importez un dossier ou une liste M3U, ou glissez des fichiers ici\nSous-dossiers et IPTV M3U/M3U8 pris en charge · Double-clic pour lire · Glissez la poignée gauche pour réordonner",
+   "de": "Ordner oder M3U-Liste importieren oder Dateien hierher ziehen\nUnterstützt Unterordner & IPTV M3U/M3U8 · Doppelklick zum Abspielen · Links ziehen zum Sortieren",
+   "pt-BR": "Importe uma pasta ou lista M3U, ou arraste arquivos para cá\nSuporta subpastas e IPTV M3U/M3U8 · Clique duplo para reproduzir · Arraste a alça esquerda para reordenar",
+   "ru": "Импортируйте папку или плейлист M3U либо перетащите файлы сюда\nПоддержка подпапок и IPTV M3U/M3U8 · Двойной клик для воспроизведения · Перетащите слева для сортировки",
+   "tr": "Bir klasör veya M3U listesi içe aktarın ya da dosyaları buraya sürükleyin\nAlt klasörler ve IPTV M3U/M3U8 destekli · Oynatmak için çift tıklayın · Sıralamak için sol tutamacı sürükleyin"
+  },
+  {
    "zh": "导入文件夹到播放列表",
    "src": "src/ui/bridge/Playback.cpp",
    "zh-TW": "匯入資料夾至播放清單",
@@ -24766,20 +24948,6 @@
    "pt-BR": "Importar pasta para a playlist",
    "ru": "Импорт папки в плейлист",
    "tr": "Klasörü oynatma listesine aktar"
-  },
-  {
-   "zh": "导入文件夹，或将文件 / 文件夹拖到这里\n支持子文件夹 · 双击播放 · 拖动左侧手柄调整顺序",
-   "src": "qml/PlaylistWindow.qml",
-   "zh-TW": "匯入資料夾，或將檔案 / 資料夾拖到這裡\n支援子資料夾 · 按兩下播放 · 拖曳左側把手調整順序",
-   "en": "Import a folder, or drop files / folders here\nIncludes subfolders · Double-click to play · Drag the left handle to reorder",
-   "ja": "フォルダーを追加するか、ファイル / フォルダーをドロップ\nサブフォルダー対応 · ダブルクリックで再生 · 左のハンドルで並べ替え",
-   "ko": "폴더를 불러오거나 파일·폴더를 여기에 놓으세요.\n하위 폴더도 포함합니다. 더블클릭으로 재생하고 왼쪽 손잡이를 드래그해 순서를 바꿀 수 있습니다.",
-   "es": "Importar una carpeta, o soltar archivos / carpetas aquí\nIncluye subcarpetas · Haga doble clic para jugar · Arrastre el mango izquierdo para reordenar",
-   "fr": "Importer un dossier, ou déposer des fichiers / dossiers ici\nComprend des sous-dossiers · Double-cliquez pour jouer · Faites glisser la poignée gauche pour réorganiser",
-   "de": "Einen Ordner importieren oder Dateien / Ordner hier ablegen\nEnthält Unterordner · Doppelklick zum Abspielen · Ziehen Sie den linken Handgriff zum Nachbestellen",
-   "pt-BR": "Importar uma pasta, ou soltar arquivos / pastas aqui\nInclui subpastas · Clique duas vezes para jogar · Arraste o punho esquerdo para reordenar",
-   "ru": "Импорт папки, или скачать файлы / папки здесь\nВключает подпапки · Двойной щелчок для игры · Перетащите левую ручку для переупорядочения",
-   "tr": "Bir klasörü içe aktarın ya da dosyaları / klasörleri buraya bırakın\nAlt klasörler dahil · Oynatmak için çift tıklayın · Sıralamak için sol tutamacı sürükleyin"
   },
   {
    "zh": "导入文件尾部有残余内容",
@@ -24836,6 +25004,48 @@
    "pt-BR": "O nome LUT no ficheiro importado é inválido",
    "ru": "Имя LUT в импортируемом файле является недействительным.",
    "tr": "İçe aktarılan dosyadaki LUT adı geçersiz"
+  },
+  {
+   "zh": "导入本地 M3U",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "匯入本地 M3U",
+   "en": "Import Local M3U",
+   "ja": "ローカル M3U をインポート",
+   "ko": "로컬 M3U 가져오기",
+   "es": "Importar M3U local",
+   "fr": "Importer un M3U local",
+   "de": "Lokale M3U importieren",
+   "pt-BR": "Importar M3U local",
+   "ru": "Импорт локального M3U",
+   "tr": "Yerel M3U İçe Aktar"
+  },
+  {
+   "zh": "导入本地 M3U / M3U8 文件",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "匯入本地 M3U / M3U8 檔案",
+   "en": "Import local M3U / M3U8 file",
+   "ja": "ローカルの M3U / M3U8 ファイルをインポート",
+   "ko": "로컬 M3U / M3U8 파일 가져오기",
+   "es": "Importar archivo M3U / M3U8 local",
+   "fr": "Importer un fichier M3U / M3U8 local",
+   "de": "Lokale M3U / M3U8-Datei importieren",
+   "pt-BR": "Importar arquivo M3U / M3U8 local",
+   "ru": "Импорт локального файла M3U / M3U8",
+   "tr": "Yerel M3U / M3U8 dosyası içe aktar"
+  },
+  {
+   "zh": "导入本地或网络 M3U / M3U8 频道列表",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "匯入本地或網路 M3U / M3U8 頻道列表",
+   "en": "Import local or remote M3U / M3U8 channel playlists",
+   "ja": "ローカルまたはネット上の M3U / M3U8 チャンネルリストをインポート",
+   "ko": "로컬 또는 온라인 M3U / M3U8 채널 목록 가져오기",
+   "es": "Importar listas de canales M3U / M3U8 locales o en línea",
+   "fr": "Importer des listes de chaînes M3U / M3U8 locales ou distantes",
+   "de": "Lokale oder Online-M3U / M3U8-Kanallisten importieren",
+   "pt-BR": "Importar listas de canais M3U / M3U8 locais ou remotas",
+   "ru": "Импорт локальных или сетевых списков каналов M3U / M3U8",
+   "tr": "Yerel veya çevrimiçi M3U / M3U8 kanal listelerini içe aktar"
   },
   {
    "zh": "导入的 .cube 保存在程序目录 runtime_local/luts，导出也使用同一份。",
@@ -27148,6 +27358,34 @@
    "tr": "Tamamlandı"
   },
   {
+   "zh": "已导入 %1 个频道",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "已匯入 %1 個頻道",
+   "en": "Imported %1 channels",
+   "ja": "%1 件のチャンネルをインポートしました",
+   "ko": "%1개 채널을 가져왔습니다",
+   "es": "%1 canales importados",
+   "fr": "%1 chaînes importées",
+   "de": "%1 Kanäle importiert",
+   "pt-BR": "%1 canais importados",
+   "ru": "Импортировано каналов: %1",
+   "tr": "%1 kanal içe aktarıldı"
+  },
+  {
+   "zh": "已导入 %1 个频道 · 列表共 %2 项",
+   "src": "src/ui/PlaylistModel.cpp",
+   "zh-TW": "已匯入 %1 個頻道 · 列表共 %2 項",
+   "en": "Imported %1 channels · %2 items total",
+   "ja": "%1 チャンネルをインポート · 合計 %2 件",
+   "ko": "%1개 채널 가져옴 · 전체 %2개 항목",
+   "es": "%1 canales importados · %2 elementos en total",
+   "fr": "%1 chaînes importées · %2 éléments au total",
+   "de": "%1 Kanäle importiert · %2 Einträge gesamt",
+   "pt-BR": "%1 canais importados · %2 itens no total",
+   "ru": "Импортировано каналов: %1 · всего %2",
+   "tr": "%1 kanal içe aktarıldı · toplam %2 öğe"
+  },
+  {
    "zh": "已导入并使用 LUT：%1",
    "src": "src/ui/bridge/Colour.cpp",
    "zh-TW": "已匯入並使用 LUT：%1",
@@ -27174,6 +27412,20 @@
    "pt-BR": "Pré- definido importado: %1",
    "ru": "Предварительный импорт: %1",
    "tr": "Ön ayar içe aktarıldı: %1"
+  },
+  {
+   "zh": "已导入频道源",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "已匯入頻道源",
+   "en": "Imported channel sources",
+   "ja": "インポート済みのチャンネルソース",
+   "ko": "가져온 채널 소스",
+   "es": "Fuentes de canales importadas",
+   "fr": "Sources de chaînes importées",
+   "de": "Importierte Kanalquellen",
+   "pt-BR": "Fontes de canais importadas",
+   "ru": "Импортированные источники каналов",
+   "tr": "İçe aktarılan kanal kaynakları"
   },
   {
    "zh": "已导入颜色预设：%1",
@@ -28058,6 +28310,20 @@
    "tr": "Oturum açıldı ama bu hesapta konsol bulunamadı. Konsolda aynı hesapla oturum açın ve Ayarlar → Cihazlar ve bağlantılar → Uzak özellikler altında uzak özellikleri etkinleştirin."
   },
   {
+   "zh": "已移除该 M3U 频道源",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "已移除該 M3U 頻道源",
+   "en": "Removed M3U channel source",
+   "ja": "M3U チャンネルソースを削除しました",
+   "ko": "M3U 채널 소스를 제거했습니다",
+   "es": "Fuente de canales M3U eliminada",
+   "fr": "Source de chaînes M3U supprimée",
+   "de": "M3U-Kanalquelle entfernt",
+   "pt-BR": "Fonte de canais M3U removida",
+   "ru": "Источник каналов M3U удалён",
+   "tr": "M3U kanal kaynağı kaldırıldı"
+  },
+  {
    "zh": "已结束 PS5 手柄控制：PS5 同一时间只允许一个远程游玩连接",
    "src": "src/ui/bridge/RemotePlay.cpp",
    "zh-TW": "已結束 PS5 手把控制：PS5 同一時間只允許一個遠程遊玩連線",
@@ -28322,6 +28588,20 @@
    "pt-BR": "Limite de importação alcançado (10,000 itens). Os restantes ficheiros não foram adicionados.",
    "ru": "Лимит импорта достиг 10 000 единиц. Остальные файлы не были добавлены.",
    "tr": "İçe aktarma sınırına ulaşıldı (10.000 öğe). Kalan dosyalar eklenmedi."
+  },
+  {
+   "zh": "已达到导入上限（最多10000项），其余频道未添加",
+   "src": "src/ui/PlaylistModel.cpp",
+   "zh-TW": "已達到匯入上限（最多10000項），其餘頻道未添加",
+   "en": "Playlist limit reached (max 10,000 items); remaining channels were skipped",
+   "ja": "プレイリストの上限（最大 10,000 件）に達したため、残りのチャンネルは追加されませんでした",
+   "ko": "재생 목록 최대치(10,000개)에 도달하여 나머지 채널은 추가되지 않았습니다",
+   "es": "Se alcanzó el límite de la lista (máx. 10 000 elementos); los demás canales se omitieron",
+   "fr": "Limite de la liste atteinte (10 000 éléments max.) ; les chaînes restantes ont été ignorées",
+   "de": "Listenlimit erreicht (max. 10.000 Einträge); übrige Kanäle wurden übersprungen",
+   "pt-BR": "Limite da lista atingido (máx. 10.000 itens); os canais restantes não foram adicionados",
+   "ru": "Достигнут лимит списка (макс. 10 000 элементов); остальные каналы не добавлены",
+   "tr": "Liste sınırına ulaşıldı (en fazla 10.000 öğe); kalan kanallar eklenmedi"
   },
   {
    "zh": "已连接",
@@ -35101,18 +35381,18 @@
    "tr": "Geçersiz ekleme noktası"
   },
   {
-   "zh": "搜索列表中的文件名…",
+   "zh": "搜索列表中的文件名或频道…",
    "src": "qml/PlaylistWindow.qml",
-   "zh-TW": "搜尋清單中的檔案名稱…",
-   "en": "Search files in playlist…",
-   "ja": "リスト内のファイル名を検索…",
-   "ko": "재생목록 파일 이름 검색…",
-   "es": "Buscar archivos en la lista…",
-   "fr": "Rechercher dans la liste…",
-   "de": "Dateien in der Liste suchen…",
-   "pt-BR": "Pesquisar arquivos na lista…",
-   "ru": "Поиск файлов в плейлисте…",
-   "tr": "Oynatma listesindeki dosyalarda ara…"
+   "zh-TW": "搜索列表中的檔名或頻道…",
+   "en": "Search files or channels…",
+   "ja": "ファイル名またはチャンネルを検索…",
+   "ko": "파일 이름 또는 채널 검색…",
+   "es": "Buscar archivos o canales…",
+   "fr": "Rechercher un fichier ou une chaîne…",
+   "de": "Dateien oder Kanäle suchen…",
+   "pt-BR": "Pesquisar arquivos ou canais…",
+   "ru": "Поиск файлов или каналов…",
+   "tr": "Dosya veya kanal ara…"
   },
   {
    "zh": "搜索完成，未发现 PS5；确认同一局域网，或手动填写 IP。",
@@ -35701,6 +35981,20 @@
    "pt-BR": "Traduz vídeos locais e telas de consoles na placa de captura ao vivo sem trocar de janela",
    "ru": "Живой перевод локального видео и экрана консоли с карты захвата без переключения окон",
    "tr": "Pencere değiştirmeden yerel videoları ve yakalama kartı konsol ekranlarını canlı çevirir"
+  },
+  {
+   "zh": "支持直接媒体流与 M3U / M3U8 频道列表（自动区分 HLS 直播流与 IPTV 频道表）。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "支援直接媒體流與 M3U / M3U8 頻道列表（自動區分 HLS 直播流與 IPTV 頻道表）。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。",
+   "en": "Supports direct media streams and M3U / M3U8 playlists (auto-detects HLS streams vs. IPTV channel lists). RTP and UDP MPEG-TS URLs require a port.",
+   "ja": "直接メディアストリームおよび M3U / M3U8 チャンネルリストに対応（HLS ストリームと IPTV リストを自動判別）。RTP / UDP の MPEG-TS アドレスにはポート指定が必要です。",
+   "ko": "직접 미디어 스트림 및 M3U / M3U8 채널 목록을 지원합니다(HLS 스트림과 IPTV 목록 자동 구분). RTP 및 UDP MPEG-TS 주소에는 포트가 필요합니다.",
+   "es": "Admite flujos directos y listas M3U / M3U8 (distingue automáticamente HLS de listas IPTV). Las direcciones RTP y UDP MPEG-TS requieren puerto.",
+   "fr": "Prend en charge les flux directs et les listes M3U / M3U8 (distingue automatiquement HLS et listes IPTV). Les adresses MPEG-TS RTP et UDP nécessitent un port.",
+   "de": "Unterstützt direkte Medienstreams sowie M3U / M3U8-Listen (unterscheidet automatisch HLS-Streams und IPTV-Kanallisten). RTP- und UDP-MPEG-TS-Adressen erfordern einen Port.",
+   "pt-BR": "Suporta fluxos diretos e listas M3U / M3U8 (diferencia automaticamente HLS e listas IPTV). Endereços MPEG-TS RTP e UDP precisam incluir a porta.",
+   "ru": "Поддерживаются прямые потоки и плейлисты M3U / M3U8 (автоопределение HLS и списков каналов IPTV). Для RTP и UDP MPEG-TS необходимо указать порт.",
+   "tr": "Doğrudan medya akışlarını ve M3U / M3U8 kanal listelerini destekler (HLS akışı ile IPTV listesini otomatik ayırt eder). RTP ve UDP MPEG-TS adresleri port içermelidir."
   },
   {
    "zh": "收 ",
@@ -37985,6 +38279,34 @@
    "tr": "PSN kayıt dosyası çözülemedi; orijinal Windows hesabını kullanın veya tekrar oturum açın."
   },
   {
+   "zh": "无法解析 M3U 播放列表，或未包含有效播放地址",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "無法解析 M3U 播放列表，或未包含有效播放地址",
+   "en": "Unable to parse M3U playlist or no valid stream URLs found",
+   "ja": "M3U プレイリストを解析できないか、有効な再生 URL が含まれていません",
+   "ko": "M3U 재생 목록을 분석할 수 없거나 유효한 재생 주소가 없습니다",
+   "es": "No se pudo analizar la lista M3U o no contiene direcciones válidas",
+   "fr": "Impossible d'analyser la liste M3U ou aucune adresse valide trouvée",
+   "de": "M3U-Wiedergabeliste konnte nicht gelesen werden oder enthält keine gültigen Adressen",
+   "pt-BR": "Não foi possível analisar a lista M3U ou nenhum endereço válido foi encontrado",
+   "ru": "Не удалось разобрать плейлист M3U или в нём нет корректных адресов",
+   "tr": "M3U çalma listesi ayrıştırılamadı veya geçerli yayın adresi içermiyor"
+  },
+  {
+   "zh": "无法解析 M3U 播放列表，或未包含有效频道地址",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "無法解析 M3U 播放列表，或未包含有效頻道地址",
+   "en": "Unable to parse M3U playlist or no valid channel URLs found",
+   "ja": "M3U プレイリストを解析できないか、有効なチャンネル URL が含まれていません",
+   "ko": "M3U 재생 목록을 분석할 수 없거나 유효한 채널 주소가 없습니다",
+   "es": "No se pudo analizar la lista M3U o no contiene direcciones de canal válidas",
+   "fr": "Impossible d'analyser la liste M3U ou aucune adresse de chaîne valide trouvée",
+   "de": "M3U-Wiedergabeliste konnte nicht gelesen werden oder enthält keine gültigen Kanaladressen",
+   "pt-BR": "Não foi possível analisar a lista M3U ou nenhum endereço de canal válido foi encontrado",
+   "ru": "Не удалось разобрать плейлист M3U или в нём нет корректных адресов каналов",
+   "tr": "M3U çalma listesi ayrıştırılamadı veya geçerli kanal adresi içermiyor"
+  },
+  {
    "zh": "无法解码PNG/JPEG",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "無法解碼PNG/JPEG",
@@ -37997,6 +38319,20 @@
    "pt-BR": "Não foi possível decodificar o PNG/JPEG",
    "ru": "Не удалось расшифровать PNG/JPEG",
    "tr": "PNG/JPEG çözülemedi"
+  },
+  {
+   "zh": "无法读取 M3U 文件：%1",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "無法讀取 M3U 檔案：%1",
+   "en": "Unable to read M3U file: %1",
+   "ja": "M3U ファイルを読み込めません：%1",
+   "ko": "M3U 파일을 읽을 수 없습니다: %1",
+   "es": "No se puede leer el archivo M3U: %1",
+   "fr": "Impossible de lire le fichier M3U : %1",
+   "de": "M3U-Datei kann nicht gelesen werden: %1",
+   "pt-BR": "Não foi possível ler o arquivo M3U: %1",
+   "ru": "Не удалось прочитать файл M3U: %1",
+   "tr": "M3U dosyası okunamadı: %1"
   },
   {
    "zh": "无法读取 NVIDIA 驱动配置；请检查显卡和驱动是否支持此功能。",
@@ -38823,6 +39159,20 @@
    "pt-BR": "Mostrar ou ocultar FPS em tela cheia",
    "ru": "Показать или скрыть частоту кадров в полноэкранном режиме",
    "tr": "Tam ekran kare hızını aç/kapat"
+  },
+  {
+   "zh": "显示全部分组",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "顯示全部分組",
+   "en": "Show all groups",
+   "ja": "すべてのグループを表示",
+   "ko": "모든 그룹 표시",
+   "es": "Mostrar todos los grupos",
+   "fr": "Afficher tous les groupes",
+   "de": "Alle Gruppen anzeigen",
+   "pt-BR": "Mostrar todos os grupos",
+   "ru": "Показать все группы",
+   "tr": "Tüm grupları göster"
   },
   {
    "zh": "显示全部可用帧率",
@@ -40489,6 +40839,20 @@
    "pt-BR": "Arquivo da biblioteca de legendas não encontrado; verifique a pasta GameSub",
    "ru": "Файл базы субтитров не найден; проверьте папку GameSub",
    "tr": "Altyazı kitaplığı dosyası bulunamadı; GameSub klasörünü kontrol edin"
+  },
+  {
+   "zh": "未找到对应的 M3U 频道源",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "未找到對應的 M3U 頻道源",
+   "en": "M3U channel source not found",
+   "ja": "該当する M3U チャンネルソースが見つかりません",
+   "ko": "해당 M3U 채널 소스를 찾을 수 없습니다",
+   "es": "No se encontró la fuente de canales M3U",
+   "fr": "Source de chaînes M3U introuvable",
+   "de": "M3U-Kanalquelle nicht gefunden",
+   "pt-BR": "Fonte de canais M3U não encontrada",
+   "ru": "Источник каналов M3U не найден",
+   "tr": "İlgili M3U kanal kaynağı bulunamadı"
   },
   {
    "zh": "未找到采集设备。连接后点击刷新。",
@@ -43193,6 +43557,34 @@
    "tr": "PSN oturumu yenileniyor…"
   },
   {
+   "zh": "正在加载 M3U / M3U8 播放列表…",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "正在載入 M3U / M3U8 播放列表…",
+   "en": "Loading M3U / M3U8 playlist…",
+   "ja": "M3U / M3U8 プレイリストを読み込んでいます…",
+   "ko": "M3U / M3U8 재생 목록 불러오는 중…",
+   "es": "Cargando lista M3U / M3U8…",
+   "fr": "Chargement de la liste M3U / M3U8…",
+   "de": "M3U / M3U8-Wiedergabeliste wird geladen…",
+   "pt-BR": "Carregando lista M3U / M3U8…",
+   "ru": "Загрузка плейлиста M3U / M3U8…",
+   "tr": "M3U / M3U8 çalma listesi yükleniyor…"
+  },
+  {
+   "zh": "正在加载列表…",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "正在載入列表…",
+   "en": "Loading playlist…",
+   "ja": "リストを読み込んでいます…",
+   "ko": "목록 불러오는 중…",
+   "es": "Cargando lista…",
+   "fr": "Chargement de la liste…",
+   "de": "Liste wird geladen…",
+   "pt-BR": "Carregando lista…",
+   "ru": "Загрузка списка…",
+   "tr": "Liste yükleniyor…"
+  },
+  {
    "zh": "正在加载外部字幕：%1",
    "src": "src/ui/bridge/Subtitles.cpp",
    "zh-TW": "正在載入外部字幕：%1",
@@ -43684,7 +44076,7 @@
   },
   {
    "zh": "正在扫描文件夹…",
-   "src": "qml/PlaylistWindow.qml",
+   "src": "src/ui/PlaylistModel.cpp",
    "zh-TW": "正在掃描資料夾…",
    "en": "Scanning folders…",
    "ja": "フォルダーをスキャン中…",
@@ -48807,18 +49199,18 @@
    "tr": "Yayın uygulamalarının oluşturduğu sanal kumandalar dahil bu PC'deki bir kumandayı kullanın."
   },
   {
-   "zh": "直接打开 HTTP、HTTPS、RTSP、RTP 或 UDP 视频流",
+   "zh": "直接打开 HTTP、HTTPS、RTSP、RTP、UDP 视频流或 IPTV M3U/M3U8 播放列表",
    "src": "qml/NetworkSourceDialog.qml",
-   "zh-TW": "直接開啟 HTTP、HTTPS、RTSP、RTP 或 UDP 影片串流",
-   "en": "Open a video stream over HTTP, HTTPS, RTSP, RTP, or UDP.",
-   "ja": "HTTP、HTTPS、RTSP、RTP、UDP の動画ストリームを開きます。",
-   "ko": "HTTP, HTTPS, RTSP, RTP 또는 UDP 영상 스트림을 엽니다.",
-   "es": "Abrir un flujo de vídeo por HTTP, HTTPS, RTSP, RTP o UDP",
-   "fr": "Ouvrir un flux vidéo via HTTP, HTTPS, RTSP, RTP ou UDP",
-   "de": "Videostream über HTTP, HTTPS, RTSP, RTP oder UDP öffnen",
-   "pt-BR": "Abrir um fluxo de vídeo via HTTP, HTTPS, RTSP, RTP ou UDP",
-   "ru": "Открыть видеопоток по HTTP, HTTPS, RTSP, RTP или UDP",
-   "tr": "HTTP, HTTPS, RTSP, RTP veya UDP üzerinden bir video akışı açın."
+   "zh-TW": "直接開啟 HTTP、HTTPS、RTSP、RTP、UDP 影片流或 IPTV M3U/M3U8 播放列表",
+   "en": "Open an HTTP, HTTPS, RTSP, RTP, or UDP stream, or an IPTV M3U/M3U8 playlist",
+   "ja": "HTTP、HTTPS、RTSP、RTP、UDP ストリームまたは IPTV M3U/M3U8 プレイリストを直接開く",
+   "ko": "HTTP, HTTPS, RTSP, RTP, UDP 스트림 또는 IPTV M3U/M3U8 재생 목록 직접 열기",
+   "es": "Abrir un flujo HTTP, HTTPS, RTSP, RTP o UDP, o una lista IPTV M3U/M3U8",
+   "fr": "Ouvrir un flux HTTP, HTTPS, RTSP, RTP ou UDP, ou une liste IPTV M3U/M3U8",
+   "de": "HTTP-, HTTPS-, RTSP-, RTP- oder UDP-Stream oder IPTV-M3U/M3U8-Liste direkt öffnen",
+   "pt-BR": "Abrir um fluxo HTTP, HTTPS, RTSP, RTP ou UDP, ou uma lista IPTV M3U/M3U8",
+   "ru": "Открыть поток HTTP, HTTPS, RTSP, RTP, UDP или плейлист IPTV M3U/M3U8",
+   "tr": "HTTP, HTTPS, RTSP, RTP, UDP video akışı veya IPTV M3U/M3U8 çalma listesi aç"
   },
   {
    "zh": "直接查看完整格式列表，包含被常用帧率筛选隐藏的模式",
@@ -49785,6 +50177,20 @@
    "pt-BR": "Movimento",
    "ru": "Движение",
    "tr": "Hareket"
+  },
+  {
+   "zh": "移除 · %1",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "移除 · %1",
+   "en": "Remove · %1",
+   "ja": "削除 · %1",
+   "ko": "제거 · %1",
+   "es": "Eliminar · %1",
+   "fr": "Supprimer · %1",
+   "de": "Entfernen · %1",
+   "pt-BR": "Remover · %1",
+   "ru": "Удалить · %1",
+   "tr": "Kaldır · %1"
   },
   {
    "zh": "程序启动时的页面、窗口和恢复行为。",
@@ -57137,6 +57543,20 @@
    "tr": "Deneyin"
   },
   {
+   "zh": "该地址为 HLS 直播流，已直接打开播放",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "該地址為 HLS 直播流，已直接開啟播放",
+   "en": "Detected an HLS live stream; opened directly for playback",
+   "ja": "HLS ライブストリームとして認識したため、直接再生を開始しました",
+   "ko": "HLS 라이브 스트림으로 감지되어 바로 재생합니다",
+   "es": "Se detectó un flujo HLS en vivo; se abrió directamente para reproducir",
+   "fr": "Flux HLS en direct détecté ; ouvert directement en lecture",
+   "de": "Als HLS-Livestream erkannt; direkt zur Wiedergabe geöffnet",
+   "pt-BR": "Fluxo HLS ao vivo detectado; aberto diretamente para reprodução",
+   "ru": "Обнаружен прямой поток HLS; открыт напрямую для воспроизведения",
+   "tr": "HLS canlı akışı algılandı; doğrudan oynatılmak üzere açıldı"
+  },
+  {
    "zh": "该地址没有视频流",
    "src": "src/media/DemuxSession.cpp",
    "zh-TW": "該位址沒有影片串流",
@@ -57191,6 +57611,20 @@
    "pt-BR": "Demasiados deste efeito",
    "ru": "Слишком много этого эффекта",
    "tr": "Bu efektten çok fazla var"
+  },
+  {
+   "zh": "该文件为 HLS 媒体流，已直接打开播放",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "該檔案為 HLS 媒體流，已直接開啟播放",
+   "en": "Detected an HLS media stream; opened directly for playback",
+   "ja": "HLS メディアストリームとして認識したため、直接再生を開始しました",
+   "ko": "HLS 미디어 스트림으로 감지되어 바로 재생합니다",
+   "es": "Se detectó un flujo multimedia HLS; se abrió directamente para reproducir",
+   "fr": "Flux multimédia HLS détecté ; ouvert directement en lecture",
+   "de": "Als HLS-Medienstream erkannt; direkt zur Wiedergabe geöffnet",
+   "pt-BR": "Fluxo de mídia HLS detectado; aberto diretamente para reprodução",
+   "ru": "Обнаружен медиапоток HLS; открыт напрямую для воспроизведения",
+   "tr": "HLS medya akışı algılandı; doğrudan oynatılmak üzere açıldı"
   },
   {
    "zh": "该文件没有可选轨道",
@@ -57345,20 +57779,6 @@
    "pt-BR": "Pague um café ao autor",
    "ru": "Угостить автора кофе",
    "tr": "Geliştiriciye bir kahve ısmarla"
-  },
-  {
-   "zh": "请使用直接媒体地址。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。",
-   "src": "qml/NetworkSourceDialog.qml",
-   "zh-TW": "請使用直接媒體網址。RTP 和 UDP 的 MPEG-TS 網址需要包含連接埠。",
-   "en": "Use a direct media URL. Include a port in RTP and UDP MPEG-TS URLs.",
-   "ja": "メディアの直接 URL を入力してください。RTP と UDP の MPEG-TS URL にはポートが必要です。",
-   "ko": "직접 미디어 URL을 입력하세요. RTP 및 UDP MPEG-TS URL에는 포트가 필요합니다.",
-   "es": "Usa la URL directa del medio. Las direcciones MPEG-TS por RTP y UDP deben incluir un puerto.",
-   "fr": "Utilisez l’URL directe du média. Les adresses MPEG-TS sur RTP et UDP doivent inclure un port.",
-   "de": "Verwende eine direkte Medien-URL. MPEG-TS-Adressen über RTP oder UDP müssen einen Port enthalten.",
-   "pt-BR": "Use a URL direta da mídia. Endereços MPEG-TS via RTP ou UDP precisam incluir uma porta.",
-   "ru": "Используйте прямой URL медиа. В адресах MPEG-TS по RTP и UDP укажите порт.",
-   "tr": "Doğrudan bir medya URL'si kullanın. RTP ve UDP MPEG-TS URL'lerine bağlantı noktası ekleyin."
   },
   {
    "zh": "请保持游戏画面在动。“跳过这一套”只跳过当前方案；“停止测试”会恢复原设置。",
@@ -58073,6 +58493,20 @@
    "pt-BR": "Digite o PIN de login de 4 dígitos do console.",
    "ru": "Введите 4-значный PIN-код входа консоли.",
    "tr": "Lütfen konsolun 4 haneli giriş PIN'ini girin."
+  },
+  {
+   "zh": "请输入有效的 HTTP 或 HTTPS M3U / M3U8 地址",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "請輸入有效的 HTTP 或 HTTPS M3U / M3U8 地址",
+   "en": "Please enter a valid HTTP or HTTPS M3U / M3U8 URL",
+   "ja": "有効な HTTP または HTTPS の M3U / M3U8 URL を入力してください",
+   "ko": "유효한 HTTP 또는 HTTPS M3U / M3U8 주소를 입력하세요",
+   "es": "Introduce una dirección HTTP o HTTPS M3U / M3U8 válida",
+   "fr": "Veuillez saisir une URL M3U / M3U8 HTTP ou HTTPS valide",
+   "de": "Bitte eine gültige HTTP- oder HTTPS-M3U / M3U8-Adresse eingeben",
+   "pt-BR": "Insira um endereço HTTP ou HTTPS M3U / M3U8 válido",
+   "ru": "Введите корректный HTTP или HTTPS адрес M3U / M3U8",
+   "tr": "Lütfen geçerli bir HTTP veya HTTPS M3U / M3U8 adresi girin"
   },
   {
    "zh": "请输入有效的 HTTP、HTTPS、RTSP、RTP 或 UDP 视频地址",
@@ -59977,6 +60411,20 @@
    "pt-BR": "Entrada",
    "ru": "Вход",
    "tr": "Giriş"
+  },
+  {
+   "zh": "输入 M3U / M3U8 订阅链接（https://…）",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "輸入 M3U / M3U8 訂閱連結（https://…）",
+   "en": "Enter M3U / M3U8 playlist URL (https://…)",
+   "ja": "M3U / M3U8 購読 URL を入力（https://…）",
+   "ko": "M3U / M3U8 구독 링크 입력 (https://…)",
+   "es": "Introduce la URL de la lista M3U / M3U8 (https://…)",
+   "fr": "Saisissez le lien M3U / M3U8 (https://…)",
+   "de": "M3U / M3U8-Abo-Link eingeben (https://…)",
+   "pt-BR": "Insira o link da lista M3U / M3U8 (https://…)",
+   "ru": "Введите ссылку на плейлист M3U / M3U8 (https://…)",
+   "tr": "M3U / M3U8 abonelik bağlantısını girin (https://…)"
   },
   {
    "zh": "输入 {}×{} / 底图 {}×{} / NR {}×{} / 光流 {}×{} / FG与输出 {}×{} | {}",
@@ -67117,6 +67565,20 @@
    "pt-BR": "Predefinição: %1",
    "ru": "Пресет: %1",
    "tr": "Ön ayar: %1"
+  },
+  {
+   "zh": "频道分组",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "頻道分組",
+   "en": "Channel group",
+   "ja": "チャンネルグループ",
+   "ko": "채널 그룹",
+   "es": "Grupo de canales",
+   "fr": "Groupe de chaînes",
+   "de": "Kanalgruppe",
+   "pt-BR": "Grupo de canais",
+   "ru": "Группа каналов",
+   "tr": "Kanal grubu"
   },
   {
    "zh": "颗粒质感倾向",

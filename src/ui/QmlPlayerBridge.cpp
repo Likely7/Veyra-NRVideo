@@ -1057,6 +1057,13 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 QObject* QmlPlayerBridge::liveTranslation() const { return liveTranslation_; }
 
 QmlPlayerBridge::~QmlPlayerBridge() {
+    ++impl_->m3uFetchGen;
+    if (impl_->m3uReply) {
+        impl_->m3uReply->disconnect(this);
+        impl_->m3uReply->abort();
+        impl_->m3uReply->deleteLater();
+        impl_->m3uReply = nullptr;
+    }
     // The child owns the local matcher. Prevent a repaint during bridge teardown.
     gameSub_->disconnect(this);
     gameSub_->setEnabled(false);

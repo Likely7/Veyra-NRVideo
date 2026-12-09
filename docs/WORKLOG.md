@@ -1,5 +1,28 @@
 # 当前工作日志
 
+## 2026-12-09 新增 IPTV M3U / M3U8 播放列表完整导入与频道播放支持（本地 `main`，未推送 / 未发版）
+
+针对 IPTV 社区用户对 M3U / M3U8 播放列表导入、分组选台与快捷切台的需求，在 `main` 上完成从解析层、模型持久化、桥接层到 QML 界面与 10 语词库的全链路实现与端到端实流验证：
+1. **高兼容 M3U / M3U8 解析器与 HLS 自动分流（`include/veyra/media/M3uPlaylist.h`、`src/media/M3uPlaylist.cpp`）**：
+   - 自动区分 **HLS 媒体流 / 主播放列表**（`#EXT-X-TARGETDURATION` / `#EXT-X-STREAM-INF` / `#EXT-X-MEDIA-SEQUENCE` 等 → 交由 FFmpeg 直接拉流播放）与 **IPTV 频道表**（`#EXTINF:` / `#EXTGRP:` → 批量导入播放列表），同时识别非 `.m3u` 后缀的常见 IPTV 订阅链接（如 `get.php?type=m3u_plus`）。
+   - 支持 UTF-8 / BOM 与 Windows GB18030/GBK 编码回退、`#EXTINF` 带引号逗号属性（`tvg-id` / `tvg-name` / `tvg-logo` / `group-title`）、`#EXTGRP`、`#EXTVLCOPT:http-user-agent`/`http-referrer`、`#KODIPROP:inputstream.adaptive.stream_headers`、Kodi 管道语法（`url|User-Agent=...&Referer=...`）、`http`/`https`/`rtsp`/`rtp`/`udp` 与相对地址解析；远程清单严格禁止引用 `file://` 或本地磁盘路径，并对 HTTP 头做 CRLF 注入清洗。
+2. **播放列表模型与隐私加密持久化（`include/veyra/ui/PlaylistModel.h`、`src/ui/PlaylistModel.cpp`、`include/veyra/ui/NetworkHistory.h`、`src/base/NetworkHistory.cpp`）**：
+   - 扩展 `PlaylistModel` 支持 `entryGroup` / `entrySubtitle`、`groups` / `activeGroup` 分组筛选、`m3uSources` 订阅源管理（按源一键刷新替换与移除）、以及本地 `.m3u`/`.m3u8` 文件后台线程解析（目录递归扫描保持原媒体过滤不变）。
+   - 手动切台（`next()` / `previous()`、`PgUp`/`PgDown` 与播放栏按钮）支持网络频道并在激活分组内循环/顺序切台；`advanceAfterEnd()` 保持原有本地自动续播约束，避免 IPTV 直播流断流误跳台。
+   - 抽取共用 Windows DPAPI 加解密工具 `protectSecretText` / `restoreSecretText`，所有落盘的网络频道地址、每频道自定义 `User-Agent`/`Referer`/请求头以及远程 M3U 订阅链接均经 DPAPI 加密写入 `playlist.v1.json`，磁盘零明文泄露。
+3. **桥接层异步拉取与每频道请求头透传（`src/ui/bridge/M3uImport.cpp`、`src/ui/bridge/Playback.cpp`、`src/ui/QmlPlayerBridge.cpp`）**：
+   - 统一接入打开文件对话框、添加文件对话框、拖放、`openPath` 与 `openNetworkAddress`（含 16 MiB 体积上限、超时中止、非文本/二进制流无缝回退直连播放、以及析构时安全中止在途网络请求）。
+   - `openDirectPath` 自动读取当前频道标题（`sourceName` / `sourceTitle` 显示频道名）并将每频道 `userAgent` 与 `requestHeaders` 注入 `OpenOptions::network`，非网络源或无头频道严格清零防止跨频道头泄露。
+4. **QML 界面与 10 语本地化（`qml/Veyra/PlaylistWindow.qml`、`NetworkSourceDialog.qml`、`Main.qml`、`ProPage.qml`、`CineBar.qml`、`DialogTextField.qml`、`i18n/catalog.json`）**：
+   - `PlaylistWindow` 新增 `M3U` 菜单（导入本地文件、内嵌网址导入条、已导入频道源一键刷新/移除）、自动显示的频道分组筛选器（`全部分组` + 各分组计数）、按频道名/分组搜索及网络频道副标题显示；`NetworkSourceDialog` 增加「导入本地 M3U」入口与自动识别提示；`ProPage` / `CineBar` 在多频道 IPTV 播放时显示「上一频道 / 下一频道」切台按钮；同步 10 语词表（`4,980` 条 0 缺译）。
+5. **实测验证（RTX 5070）**：
+   - `veyra_m3u_playlist_tests`：35/35 PASS（HLS 分流、GBK、引号逗号属性、`#EXTVLCOPT`、`#KODIPROP`、Kodi 管道头、相对路径、远程 `file://` 拦截、CRLF 清洗）。
+   - `veyra_playlist_tests`：1,680 断言 0 失败（含本地 M3U 导入、分组过滤、DPAPI 密文落盘核查、分组切台、源刷新与移除及既有历史兼容断言）。
+   - `veyra_playlist_window_tests`：72 断言 0 失败 / 0 QML 警告（含真实窗口拖入 `.m3u8` 显示分组栏与完整 `Main.qml` 壳层验证）。
+   - `veyra_qml_quick_tests`：**398 passed, 0 failed, 1 skipped**（含新增 `tst_m3u_playlist_ui.qml`）。
+   - `scripts/i18n/extract.py --check` & `veyra_ui_i18n_tests`：10 语 4,980 条 0 失败；`ctest -R veyra_live_timing`：1/1 PASS。
+   - **真实 HTTP 端到端实流验收（`veyra_playlist_window_tests --m3u-e2e` + 本地多线程 HTTP 服务 + FFmpeg MPEG-TS + D3D12 上屏）**：16/16 PASS——远程 `/iptv.m3u8` 自动识别导入 2 频道并携带强制校验的 `User-Agent: VeyraIPTV/2.0` + `Referer: https://iptv.local/ref` 成功拉流上屏 ≥10 帧（`ch1_200=1 / ch1_403=0`）、`playAdjacentTrack(1)` 切至频道 2 上屏 ≥10 帧且零头泄露（`header_leaks=0`）、打开 `/hls/index.m3u8` 自动识别为 HLS 直连 FFmpeg 拉取 `seg0.ts` 上屏 ≥10 帧且不污染频道列表。
+
 ## 2026-12-08 修复固定 HUD 保护（`HudLock`）站立误锁撕裂/地图干扰并优化字幕防拖影（`SubtitleHold`）闪现（本地 `main`，未推送 / 未发版）
 
 针对用户实测反馈（固定 HUD 保护全屏检测在站立不动时误将树木/建筑/角色锁为 HUD 导致起步撕裂闪烁、需收窄至画面四角并保地图不受影响，以及部分字幕过渡仍有闪现），核对 `C:\Users\123\Videos\Veyra` 全部 23 个文件帧率（剔除 12 个已补至 40–120 fps 的成片，仅取 11 个真实 24–30 fps 原始视频并构造静止→移动树林压测片）在 RTX 5070 上完成根因排查、修复与逐帧实拍验收：

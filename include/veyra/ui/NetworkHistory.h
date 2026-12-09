@@ -21,4 +21,9 @@ private:
     std::string storage_;
 };
 
+// Protects arbitrary sensitive network metadata (such as per-channel HTTP headers /
+// User-Agent / cookies) using the same Windows DPAPI user-scope blob encoding.
+std::optional<std::string> protectSecretText(std::wstring_view text);
+std::optional<std::wstring> restoreSecretText(std::string_view storage);
+
 }

@@ -1263,6 +1263,7 @@ Window {
         owner: root
         playlist: veyra.playlist
         hasRecentFiles: veyra.recentFiles.length > 0
+        m3uBusy: veyra.m3uBusy
         toggleShortcut: veyra.shortcuts.playlist || "Ctrl+P"
         pinned: veyra.preferences.playlistPinned === true
         savedWidth: Number(veyra.preferences.playlistWidth || 500)
@@ -1275,6 +1276,10 @@ Window {
         onAddFiles: veyra.addPlaylistFilesDialog()
         onAddFolder: veyra.addPlaylistFolderDialog()
         onClearRecentFiles: veyra.clearRecentFiles()
+        onImportM3uFile: veyra.importM3uFileDialog()
+        onImportM3uUrl: url => veyra.importM3uUrl(url)
+        onRefreshM3uSource: id => veyra.refreshM3uSource(id)
+        onRemoveM3uSource: id => veyra.removeM3uSource(id)
     }
     NrTuningWindow {
         id: nrTuningWindow

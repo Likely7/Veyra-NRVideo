@@ -812,17 +812,21 @@ VPage {
             anchors.leftMargin: 10
             anchors.rightMargin: 10
             RowLayout {
+                id: transportRow
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.rightMargin: transport.compact ? 0 : playbackActions.width + 10
                 height: 34
                 spacing: 10
+                readonly property bool canZapChannel: typeof veyra !== "undefined" && veyra
+                    && veyra.sourceKind === "url"
+                    && veyra.playlist && veyra.playlist.count > 1 && veyra.playlist.currentIndex >= 0
                 Item {
-                    visible: veyra.timelineSeekable && !veyra.liveTimeshift.available
+                    visible: (veyra.timelineSeekable && !veyra.liveTimeshift.available) || transportRow.canZapChannel
                     implicitWidth: 22; implicitHeight: 28
                     VIcon { anchors.centerIn: parent; name: "skipback"; size: 13; color: prevHover.hovered ? Theme.t1 : Theme.t2 }
                     HoverHandler { id: prevHover; cursorShape: Qt.PointingHandCursor }
-                    ToolTip.visible: prevHover.hovered; ToolTip.text: qsTr("上一集"); ToolTip.delay: 350
+                    ToolTip.visible: prevHover.hovered; ToolTip.text: transportRow.canZapChannel ? qsTr("上一频道") : qsTr("上一集"); ToolTip.delay: 350
                     TapHandler { onTapped: veyra.playAdjacentTrack(-1) }
                 }
                 Item {
@@ -841,11 +845,11 @@ VPage {
                     onRequestStop: root.requestDialog("ps5-stop")
                 }
                 Item {
-                    visible: veyra.timelineSeekable && !veyra.liveTimeshift.available
+                    visible: (veyra.timelineSeekable && !veyra.liveTimeshift.available) || transportRow.canZapChannel
                     implicitWidth: 22; implicitHeight: 28
                     VIcon { anchors.centerIn: parent; name: "skipfwd"; size: 13; color: nextHover.hovered ? Theme.t1 : Theme.t2 }
                     HoverHandler { id: nextHover; cursorShape: Qt.PointingHandCursor }
-                    ToolTip.visible: nextHover.hovered; ToolTip.text: qsTr("下一集"); ToolTip.delay: 350
+                    ToolTip.visible: nextHover.hovered; ToolTip.text: transportRow.canZapChannel ? qsTr("下一频道") : qsTr("下一集"); ToolTip.delay: 350
                     TapHandler { onTapped: veyra.playAdjacentTrack(1) }
                 }
                 Text {

@@ -39,6 +39,9 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
 #include <QFileInfo>
 #include <QDesktopServices>
 #include <QStandardPaths>
@@ -397,6 +400,10 @@ struct QmlPlayerBridge::Impl {
     PlaylistModel* playlist = nullptr;
     QString playlistPath;
     uint64_t playlistSession = 0, playlistCompletedSession = 0, networkHistorySession = 0;
+    QNetworkAccessManager* m3uNam = nullptr;
+    QPointer<QNetworkReply> m3uReply;
+    uint64_t m3uFetchGen = 0;
+    bool m3uBusy = false;
     // --- subtitles (ported from the Win32 shell, same semantics) ---
     std::unique_ptr<engine::SubtitleLoader> subLoader;
     // Embedded-subtitle scan of a file on a server (#48): reads only while playback has its own

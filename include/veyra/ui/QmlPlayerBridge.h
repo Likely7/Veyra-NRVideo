@@ -700,6 +700,7 @@ class QmlPlayerBridge : public QObject {
     // --- dialogs the UI opens ----------------------------------------------
     Q_PROPERTY(QVariantList recentFiles READ recentFiles NOTIFY recentFilesChanged)
     Q_PROPERTY(QObject* playlist READ playlist CONSTANT)
+    Q_PROPERTY(bool m3uBusy READ m3uBusy NOTIFY m3uStateChanged)
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     // The name of the preset currently in effect, or "自定义" when the
     // settings no longer match any stored preset. Derived, never guessed.
@@ -778,10 +779,16 @@ class QmlPlayerBridge : public QObject {
 
 public:
     QObject* playlist() const;
+    bool m3uBusy() const;
     Q_INVOKABLE void showPlaylist();
     Q_INVOKABLE bool playAdjacentTrack(int delta);
     Q_INVOKABLE void addPlaylistFilesDialog();
     Q_INVOKABLE void addPlaylistFolderDialog();
+    Q_INVOKABLE void importM3uFileDialog();
+    Q_INVOKABLE bool importM3uFile(const QString& path, bool autoPlayFirst = false);
+    Q_INVOKABLE bool importM3uUrl(const QString& address, bool autoPlayFirst = false);
+    Q_INVOKABLE bool refreshM3uSource(const QString& sourceId);
+    Q_INVOKABLE bool removeM3uSource(const QString& sourceId);
     Q_INVOKABLE void openDroppedUrls(const QList<QUrl>& urls);
     bool amdNrGpu() const;
     QVariantMap effectCapabilities() const;
@@ -1828,6 +1835,7 @@ signals:
     void startupFullscreenRequested();
 
     void playlistRequested();
+    void m3uStateChanged();
     void nodeAnchorsChanged();
     void ps5Changed();
     void gamepadButtonMapChanged();
@@ -1942,6 +1950,9 @@ private:
     void applyAspect(bool force);
     void resumeSource(const QVariantMap& last, bool startupFullscreen);
     void openPath(const QString& path, bool startupFullscreen);
+    void openDirectPath(const QString& path, bool startupFullscreen);
+    bool importM3uFileInternal(const QString& path, bool autoPlayFirst, bool startupFullscreen);
+    bool importM3uUrlInternal(const QString& address, bool autoPlayFirst, bool fallbackDirectStream, bool startupFullscreen);
     void resumeCaptureSession(bool startupFullscreen);
     bool startCaptureSession(bool startupFullscreen);
     bool ps5Connect(bool startupFullscreen);

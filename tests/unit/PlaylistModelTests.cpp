@@ -196,6 +196,94 @@ int main(int argc, char** argv) {
     { PlaylistModel closing; closing.addPaths({folder}); } // joins without use-after-free callbacks
     QCoreApplication::processEvents();
     check(!model.move(-1, 1) && !model.remove(9000) && !model.play(-1), "invalid selections safely rejected");
+
+    // --- M3U / M3U8 IPTV playlist import, groups, DPAPI headers, zapping, refresh & removal ---
+    {
+        const QString m3uStore = root + "/iptv_playlist.json";
+        const QString localM3uFile = root + "/china_iptv.m3u8";
+        {
+            QFile f(localM3uFile);
+            check(f.open(QIODevice::WriteOnly), "create local m3u8 fixture");
+            f.write(
+                "#EXTM3U\r\n"
+                "#EXTINF:-1 group-title=\"4K 超高清\",CCTV-4K\r\n"
+                "#EXTVLCOPT:http-user-agent=VeyraTestUA/1.0\r\n"
+                "#EXTVLCOPT:http-referrer=https://secret-ref.example/tv\r\n"
+                "http://192.168.10.2:4022/rtp/239.1.1.1:5000\r\n"
+                "#EXTINF:-1 group-title=\"4K 超高清\",CCTV-16 4K\r\n"
+                "http://192.168.10.2:4022/rtp/239.1.1.2:5000\r\n"
+                "#EXTINF:-1 group-title=\"卫视\",湖南卫视\r\n"
+                "https://cdn.example/hunan.m3u8|User-Agent=Kodi%20Test&Cookie=tok%3D999\r\n");
+            f.close();
+        }
+        PlaylistModel iptvModel(m3uStore);
+        QString zapped;
+        QObject::connect(&iptvModel, &PlaylistModel::playRequested, [&](const QString& p) { zapped = p; });
+        iptvModel.addPaths({localM3uFile});
+        check(wait([&] { return !iptvModel.busy(); }) && iptvModel.count() == 3, "local .m3u8 dropped via addPaths parses 3 IPTV channels off-thread");
+        check(iptvModel.groups().size() == 2 && iptvModel.groups().at(0) == QString::fromUtf8("4K 超高清") &&
+              iptvModel.groups().at(1) == QString::fromUtf8("卫视"), "M3U groups preserved in order");
+        check(iptvModel.m3uSourceCount() == 1, "M3U source tracked for refresh");
+        check(name(iptvModel, 0) == "CCTV-4K" && iptvModel.data(iptvModel.index(0), PlaylistModel::GroupRole).toString() == QString::fromUtf8("4K 超高清"),
+              "channel title and group exposed via roles");
+        const auto pinfo = iptvModel.playbackInfoFor(iptvModel.pathAt(0));
+        check(pinfo.hasCustomTitle && pinfo.title == "CCTV-4K" &&
+              pinfo.userAgent == "VeyraTestUA/1.0" &&
+              pinfo.requestHeaders == "Referer: https://secret-ref.example/tv\r\n",
+              "per-channel User-Agent and Referer recovered for playback");
+
+        // Manual zapping respects activeGroup and allows network channels.
+        iptvModel.setActiveGroup(QString::fromUtf8("4K 超高清"));
+        iptvModel.setPlayback(iptvModel.pathAt(0), "playing");
+        check(iptvModel.next() && zapped == iptvModel.pathAt(1), "manual next zaps to next channel in active group");
+        iptvModel.setPlayback(iptvModel.pathAt(1), "playing");
+        zapped.clear();
+        check(!iptvModel.next() && zapped.isEmpty(), "manual next stops at end of active group");
+        iptvModel.setActiveGroup({});
+        check(iptvModel.next() && zapped == iptvModel.pathAt(2), "clearing group filter zaps across all channels");
+
+        // Remote subscription M3U import encrypts source URL + channel headers on disk.
+        const QString remoteUrl = QStringLiteral("https://user:pass@iptv-sub.example/list.m3u8?token=SecretSubTok");
+        const auto remoteParsed = veyra::media::parseM3u(
+            "#EXTM3U\n#EXTINF:-1 group-title=\"体育\",CCTV-5+\nhttps://sport.example/c5.m3u8|Referer=https://secret-sport.example/\n",
+            remoteUrl.toStdWString(), true);
+        const QString remoteSrcId = PlaylistModel::m3uSourceIdFor(remoteUrl, true);
+        QString firstPath;
+        check(iptvModel.importM3u(remoteParsed, remoteSrcId, "iptv-sub.example", remoteUrl, true, true, &firstPath) == 1 &&
+              firstPath == "https://sport.example/c5.m3u8", "remote M3U import succeeds");
+        check(iptvModel.count() == 4 && iptvModel.m3uSourceCount() == 2, "both local and remote M3U sources coexist");
+        check(iptvModel.save(), "IPTV playlist saves cleanly");
+        {
+            QFile sf(m3uStore);
+            check(sf.open(QIODevice::ReadOnly), "read saved IPTV playlist JSON");
+            const QByteArray bytes = sf.readAll();
+            check(!bytes.contains("SecretSubTok") && !bytes.contains("secret-ref.example") &&
+                  !bytes.contains("secret-sport.example") && !bytes.contains("VeyraTestUA"),
+                  "saved playlist encrypts remote subscription URL and per-channel HTTP headers with DPAPI");
+        }
+        {
+            PlaylistModel reloaded(m3uStore);
+            check(reloaded.count() == 4 && reloaded.m3uSourceCount() == 2 && reloaded.groups().size() == 3,
+                  "reloaded IPTV playlist preserves channels, groups, and M3U sources");
+            const auto restoredInfo = reloaded.playbackInfoFor("http://192.168.10.2:4022/rtp/239.1.1.1:5000");
+            check(restoredInfo.userAgent == "VeyraTestUA/1.0" &&
+                  restoredInfo.requestHeaders == "Referer: https://secret-ref.example/tv\r\n",
+                  "reloaded channel restores DPAPI-encrypted headers");
+            const auto restoredSrc = reloaded.m3uSourceById(remoteSrcId);
+            check(restoredSrc.has_value() && restoredSrc->isRemote && restoredSrc->location == remoteUrl,
+                  "reloaded remote M3U source restores exact subscription URL for 1-click refresh");
+            // Replace/refresh remote source with updated channel list
+            const auto refreshed = veyra::media::parseM3u(
+                "#EXTM3U\n#EXTINF:-1 group-title=\"体育\",CCTV-5 4K\nhttps://sport.example/c5-4k.m3u8\n",
+                remoteUrl.toStdWString(), true);
+            check(reloaded.importM3u(refreshed, remoteSrcId, "iptv-sub.example", remoteUrl, true, true) == 1 &&
+                  reloaded.count() == 4 && reloaded.indexOfPath("https://sport.example/c5.m3u8") == -1 &&
+                  reloaded.indexOfPath("https://sport.example/c5-4k.m3u8") >= 0,
+                  "refreshing M3U source replaces old channels in place without touching other sources");
+            check(reloaded.removeM3uSource(remoteSrcId) && reloaded.count() == 3 && reloaded.m3uSourceCount() == 1,
+                  "removing M3U source removes only its channels");
+        }
+    }
     std::printf("%s playlist assertions=%d importReturnMs=%lld scan321Ms=%lld uiHeartbeats=%d\n",
                 failures ? "FAIL" : "PASS", assertions, submitted, scanned, heartbeats);
     return failures ? 1 : 0;
