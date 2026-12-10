@@ -1,14 +1,14 @@
 // Local control API at the bridge: what each command does to a
-// real bridge (no source open), the extended /control/state, the presets list
-// and that control stays off at launch. HTTP framing and schema are covered by
-// veyra_local_control_server_tests.
+// real bridge (no source open), the extended /control/state, the presets list,
+// control.json (owner-only, written on enable, removed on disable, on teardown
+// and when stale) and the start-up preference. HTTP framing and schema are
+// covered by veyra_local_control_server_tests.
 // usage: veyra_local_control_bridge_tests <absolute scratch dir that does not exist>
 #include "../../src/ui/QmlPlayerBridge_p.h"
 #include "veyra/ui/PlaybackServer.h"
 
 #include <QApplication>
 #include <QDir>
-#include <QDirIterator>
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
@@ -21,6 +21,10 @@
 #include <filesystem>
 #include <memory>
 
+#include <windows.h>
+#include <aclapi.h>
+#include <sddl.h>
+
 namespace {
 int assertions = 0, failures = 0;
 void check(bool ok, const char* label) {
@@ -30,6 +34,52 @@ void check(bool ok, const char* label) {
 }
 QString lastNotice(QSignalSpy& spy) { return spy.isEmpty() ? QString() : spy.last().at(0).toString(); }
 void pump(int ms) { QEventLoop loop; QTimer::singleShot(ms, &loop, &QEventLoop::quit); loop.exec(); }
+
+QJsonObject readJson(const QString& path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+}
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(bytes) == bytes.size();
+}
+
+// Owner is this user; the DACL is protected and allows only this user and SYSTEM.
+bool ownerOnlyFile(const QString& path) {
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    const auto wide = QDir::toNativeSeparators(path).toStdWString();
+    if (GetNamedSecurityInfoW(wide.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner,
+                              nullptr, &dacl, nullptr, &sd) != ERROR_SUCCESS)
+        return false;
+    HANDLE token = nullptr;
+    OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token);
+    DWORD size = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+    std::vector<unsigned char> user(size);
+    GetTokenInformation(token, TokenUser, user.data(), size, &size);
+    CloseHandle(token);
+    const PSID me = reinterpret_cast<TOKEN_USER*>(user.data())->User.Sid;
+    PSID system = nullptr;
+    SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
+    AllocateAndInitializeSid(&nt, 1, SECURITY_LOCAL_SYSTEM_RID, 0, 0, 0, 0, 0, 0, 0, &system);
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    bool ok = owner && EqualSid(owner, me) && dacl && dacl->AceCount == 2 &&
+              GetSecurityDescriptorControl(sd, &control, &revision) && (control & SE_DACL_PROTECTED);
+    for (DWORD i = 0; ok && i < dacl->AceCount; ++i) {
+        void* ace = nullptr;
+        ok = GetAce(dacl, i, &ace) && static_cast<ACE_HEADER*>(ace)->AceType == ACCESS_ALLOWED_ACE_TYPE;
+        if (ok) {
+            const PSID sid = &static_cast<ACCESS_ALLOWED_ACE*>(ace)->SidStart;
+            ok = EqualSid(sid, me) || EqualSid(sid, system);
+        }
+    }
+    FreeSid(system);
+    LocalFree(sd);
+    return ok;
+}
 
 QByteArray http(veyra::ui::PlaybackServer& server, const QByteArray& method, const QByteArray& path, const QByteArray& body = {}) {
     pump(330);  // past the read and write limiters
@@ -217,6 +267,35 @@ struct LocalControlBridgeTest {
               "a capture route still answers with its original literal");
         server.setControlEnabled(false);
     }
+
+    static void controlFile(QmlPlayerBridge& bridge, PlaybackServer& server, const QString& profile) {
+        const QString path = profile + "/control.json";
+        check(!QFile::exists(path), "no control.json while control is off");
+        check(server.setControlEnabled(true), "enable");
+        const auto first = readJson(path);
+        check(first.value("token").toString().toLatin1() == server.controlToken() &&
+                  first.value("endpoint").toString() == QStringLiteral("http://127.0.0.1:%1/control/").arg(server.serverPort()) &&
+                  first.value("pid").toInteger() == qint64(GetCurrentProcessId()) && !first.value("started").toString().isEmpty() &&
+                  first.value("version").toInt() == 1,
+              "enable writes control.json {endpoint, token, pid, started, version}");
+        check(ownerOnlyFile(path), "control.json is owned by this user with a protected user+SYSTEM DACL");
+        const bool noTemp = QDir(profile).entryList({"control.*.tmp"}, QDir::Files).isEmpty();
+        check(noTemp, "no temporary file is left behind");
+        check(server.setControlEnabled(false) && !QFile::exists(path), "disable removes control.json");
+        server.setControlEnabled(true);
+        const auto second = readJson(path);
+        check(second.value("token").toString() != first.value("token").toString() &&
+                  second.value("token").toString().toLatin1() == server.controlToken(),
+              "re-enable writes the new token");
+        // Someone else's file in its place is never removed by our disable.
+        const QByteArray foreign = R"({"endpoint":"http://127.0.0.1:1/control/","token":"x","pid":4,"started":"1","version":1})";
+        QFile::remove(path);
+        writeFile(path, foreign);
+        server.setControlEnabled(false);
+        check(QFile::exists(path), "disable leaves a control.json this run did not write");
+        QFile::remove(path);
+        (void)bridge;
+    }
 };
 }  // namespace veyra::ui
 
@@ -246,18 +325,43 @@ int main(int argc, char** argv) {
         T::frameGeneration(bridge);
         T::toggles(bridge);
         T::overHttp(bridge, server);
-        // The credential lives in memory only: no file of the profile contains it.
-        check(server.setControlEnabled(true) && !server.controlToken().isEmpty(), "control enabled with a token");
-        int files = 0;
-        bool leaked = false;
-        QDirIterator it(profile, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            QFile f(it.next());
-            if (!f.open(QIODevice::ReadOnly)) continue;
-            ++files;
-            leaked |= f.readAll().contains(server.controlToken());
-        }
-        check(files > 0 && !leaked, "the credential is in no file of the data directory");
+        T::controlFile(bridge, server, profile);
+        // Teardown removes the file (here the bridge goes first; the next block reverses it).
+        server.setControlEnabled(true);
+        check(QFile::exists(profile + "/control.json"), "file present before teardown");
+        check(bridge.setPreference("localControlAtStartup", true), "the start-up preference is accepted by setPreference");
+    }
+    check(!QFile::exists(profile + "/control.json"), "control.json is removed when the bridge goes away");
+    {
+        // A file left by a crashed run (dead pid) is removed at attach; the preference turns control on.
+        writeFile(profile + "/control.json", R"({"endpoint":"http://127.0.0.1:1/control/","token":"dead","pid":4294967290,"started":"1","version":1})");
+        auto server = std::make_unique<veyra::ui::PlaybackServer>([](const QString&) {});
+        QmlPlayerBridge bridge(*engine, dataDir);
+        check(bridge.preferences().value("localControlAtStartup").toBool(), "the start-up preference survives a restart");
+        server->listen(0);
+        bridge.attachLocalCaptureControl(*server);
+        check(!QFile::exists(profile + "/control.json") && !server->controlEnabled(),
+              "a stale control.json is removed at attach, before control turns on");
+        pump(20);
+        check(server->controlEnabled() && readJson(profile + "/control.json").value("token").toString().toLatin1() == server->controlToken(),
+              "with the preference on, control turns on after start-up with a new token and control.json");
+        server.reset();  // server first, as in main.cpp
+    }
+    check(!QFile::exists(profile + "/control.json"), "teardown after the server is gone still removes control.json");
+    {
+        // A file from a live run (this process, same start time) is not stale.
+        auto server = std::make_unique<veyra::ui::PlaybackServer>([](const QString&) {});
+        FILETIME created{}, a{}, b{}, c{};
+        GetProcessTimes(GetCurrentProcess(), &created, &a, &b, &c);
+        const auto started = (quint64(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+        const auto live = QStringLiteral(R"({"endpoint":"http://127.0.0.1:1/control/","token":"live","pid":%1,"started":"%2","version":1})")
+                              .arg(GetCurrentProcessId()).arg(started).toUtf8();
+        writeFile(profile + "/control.json", live);
+        QmlPlayerBridge bridge(*engine, dataDir);
+        bridge.setPreference("localControlAtStartup", false);
+        bridge.attachLocalCaptureControl(*server);
+        check(QFile::exists(profile + "/control.json"), "a control.json whose writer is still running is kept");
+        QFile::remove(profile + "/control.json");
     }
     std::printf("%s local control bridge assertions=%d failures=%d\n", failures ? "FAIL" : "PASS", assertions, failures);
     return failures ? 1 : 0;

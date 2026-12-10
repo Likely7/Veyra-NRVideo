@@ -420,7 +420,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    "sourcePresetMemory", "playlistPinned", "fgBorderGuard", "fgAntiFlicker", "amdFlowPyramid", "amdFlowObject",
                                    "vfgPerfOptimized", "fsr4Win10Unlock", "autoWindowsHdr", "proMetersCollapsed",
                                    // Node canvas: left-drag pan for a keyboard or trackpad with no middle button.
-                                   "nodeHandPan"};
+                                   "nodeHandPan",
+                                   // 设置 → 录制与摄像机 → 启动时开启本机控制 (LocalControl.cpp)
+                                   "localControlAtStartup"};
     QVariant stored;
     if (ranges.contains(key)) {
         bool ok = false; const int n = value.toInt(&ok);

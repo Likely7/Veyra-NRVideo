@@ -622,11 +622,21 @@ VPage {
                         VRow {
                             visible: !!veyra.localCaptureControlAvailable
                             label: qsTr("允许本机工具控制 Veyra")
-                            hint: qsTr("仅本次运行有效。将连接信息提供给信任的本机工具。")
+                            hint: qsTr("录制、截图、预设、补帧、超分、NR 与对比。每次开启都会生成新凭据，并在开启期间写入数据文件夹的 control.json，本账户下运行的程序都能读取；只把连接信息交给信任的本机工具。")
                             VSwitch {
                                 objectName: "set-local-capture-control"
                                 checked: !!veyra.localCaptureControlEnabled
                                 onToggled: v => veyra.setLocalCaptureControlEnabled(v)
+                            }
+                        }
+                        VRow {
+                            visible: !!veyra.localCaptureControlAvailable
+                            label: qsTr("启动时开启本机控制")
+                            hint: qsTr("默认关闭。开启后每次启动都会自动开启上一项（凭据仍每次更新），连接文件只有你的账户可读。")
+                            VSwitch {
+                                objectName: "set-local-control-at-startup"
+                                checked: veyra.preferences.localControlAtStartup === true
+                                onToggled: v => veyra.setPreference("localControlAtStartup", v)
                             }
                         }
                         VRow {

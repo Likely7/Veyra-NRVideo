@@ -1057,6 +1057,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
 QObject* QmlPlayerBridge::liveTranslation() const { return liveTranslation_; }
 
 QmlPlayerBridge::~QmlPlayerBridge() {
+    // The local control token dies with this run: so does the file that names it.
+    // The server may already be gone (main.cpp destroys it first): this needs only impl_.
+    if (!impl_->localControlFileBytes.isEmpty()) removeLocalControlFile();
     // The child owns the local matcher. Prevent a repaint during bridge teardown.
     gameSub_->disconnect(this);
     gameSub_->setEnabled(false);

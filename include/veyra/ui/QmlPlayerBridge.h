@@ -1922,6 +1922,12 @@ private:
     QJsonObject localControlPresets() const;
     // The preset the live chain matches, or empty (currentPresetName() then says 自定义).
     QString matchedPresetName() const;
+    // control.json ({endpoint, token, pid, started}) in the data directory while
+    // local control is on: owner-only, replaced atomically, removed when control
+    // goes off or the bridge is destroyed. Stale files are removed at attach.
+    void syncLocalControlFile();
+    void removeLocalControlFile();
+    void removeStaleLocalControlFile();
     void syncReplay();
     void pollReplay();
     // DLAA anti-aliasing needs the DLSS SR runtime and adapter; false (with a notice) otherwise.

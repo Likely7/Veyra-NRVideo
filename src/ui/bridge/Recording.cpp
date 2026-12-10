@@ -157,7 +157,23 @@ void QmlPlayerBridge::attachLocalCaptureControl(PlaybackServer& server) {
     }, [bridge] { return bridge ? bridge->localCaptureControlState() : QJsonObject{}; },
        [bridge] { return bridge ? bridge->localControlPresets() : QJsonObject{}; });
     connect(&server, &PlaybackServer::controlChanged, this, &QmlPlayerBridge::localCaptureControlChanged);
+    connect(&server, &PlaybackServer::controlChanged, this, &QmlPlayerBridge::syncLocalControlFile);
+    // A control.json left by a run that crashed holds a dead token: remove it.
+    removeStaleLocalControlFile();
     emit localCaptureControlChanged();
+    // Off at launch unless the user opted in (Settings → 启动时开启本机控制); the
+    // token is new either way, never stored. Deferred to the event loop so the
+    // interface exists to show a notice if control.json cannot be written.
+    if (!impl_->prefBool("localControlAtStartup", false)) return;
+    QTimer::singleShot(0, this, [this] {
+        auto* server = impl_->localCaptureServer.data();
+        if (!server) return;
+        if (!server->serverPort()) {
+            veyra::log::warn("local-control", "start-up enable skipped: the local server is not listening");
+            return;
+        }
+        if (server->setControlEnabled(true)) veyra::log::info("local-control", "enabled at start-up (preference)");
+    });
 }
 
 bool QmlPlayerBridge::localCaptureControlAvailable() const {
