@@ -1789,6 +1789,9 @@ public:
     // validation, and confirms the result with a notice.
     Q_INVOKABLE bool cyclePreset(int step);      // +1 next, -1 previous, same edit mode, wraps
     Q_INVOKABLE bool cycleFgMultiplier();        // next of fgMultiplierChoices(), wraps
+    // The fullscreen bar's multiplier segments: sets an offered multiplier while
+    // frame generation is on, never switches it on (unlike the fgMultiplier setter).
+    Q_INVOKABLE bool pickFgMultiplier(int multiplier);
     Q_INVOKABLE bool toggleFgHotkey();
     Q_INVOKABLE bool toggleSrHotkey();
     Q_INVOKABLE bool toggleNrHotkey();           // every NR layer, like the NR master switch

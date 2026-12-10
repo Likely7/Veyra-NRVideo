@@ -33,6 +33,18 @@ Rectangle {
     readonly property bool hovered: barHover.hovered
     readonly property bool compact: width < 680
     readonly property bool narrowWorkspace: width < 520
+    // Live capture (capture card, PS5 / PC / Xbox streams, screen): frame generation
+    // and SR at hand next to the preset pill. They need room: hidden on narrow bars
+    // (the hotkeys still work), and the multiplier folds into one chip (tap = next
+    // multiplier) until the segments fit or when the backend offers more than four.
+    // The controller and end-stream buttons and a fourth segment each ask for their own
+    // width, so the source title keeps some room.
+    readonly property bool liveSource: veyra.hasSource === true && veyra.isCapture === true
+    readonly property var fgChoices: veyra.fgMultiplierChoices || []
+    readonly property int liveExtraRoom: (controllerPanelAvailable ? 36 : 0) + (stopStream.visible ? 32 : 0)
+    readonly property bool liveEnhanceShown: liveSource && width >= 560 + liveExtraRoom
+    readonly property bool fgSegmentsShown: liveEnhanceShown && width >= 660 + liveExtraRoom + (fgChoices.length > 3 ? 28 : 0)
+                                            && fgChoices.length > 0 && fgChoices.length <= 4
     readonly property bool seekPreviewOpen: hasTimeline && seekMouse.enabled && (seekMouse.containsMouse || seekArea.scrubbing)
     readonly property bool editing: volumeSlider.editing || volumeValue.editing
     readonly property bool interacting: seekArea.scrubbing || volumeSlider.pressed || editing
@@ -117,6 +129,45 @@ Rectangle {
         ToolTip.text: cbtn.tip
         ToolTip.delay: 350
         TapHandler { id: cTap; gesturePolicy: TapHandler.WithinBounds; onTapped: cbtn.tapped() }
+    }
+
+    // Compact text capsule (FG / SR / multiplier). Mouse only, like BarIconBtn: a
+    // TapHandler takes no keyboard focus, so the enhancement hotkeys keep working.
+    component BarChip: Item {
+        id: chip
+        property string text: ""
+        property bool on: false
+        property bool dim: false
+        property string tip: ""
+        signal tapped()
+        implicitWidth: chipText.implicitWidth + 16
+        implicitHeight: 26
+        Rectangle {
+            anchors.fill: parent
+            radius: 13
+            color: chip.on ? Theme.accentSoft
+                 : chipHover.hovered ? Theme.tint(Theme.light ? 0.10 : 0.11) : Theme.tint(Theme.light ? 0.05 : 0.06)
+            border.width: 1
+            border.color: chip.on ? Theme.accent : Theme.stroke2
+            Behavior on color { ColorAnimation { duration: Theme.d(140) } }
+        }
+        Text {
+            id: chipText
+            anchors.centerIn: parent
+            text: chip.text
+            opacity: chip.dim ? 0.45 : 1
+            color: chip.on ? Theme.accent : Theme.t1
+            font.family: Theme.fontUi
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+        }
+        scale: chipTap.pressed ? 0.94 : 1.0
+        Behavior on scale { NumberAnimation { duration: Theme.d(360); easing.bezierCurve: Theme.spring } }
+        HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+        ToolTip.visible: chipHover.hovered && chip.tip.length > 0 && !bar.menuOpen
+        ToolTip.text: chip.tip
+        ToolTip.delay: 350
+        TapHandler { id: chipTap; gesturePolicy: TapHandler.WithinBounds; onTapped: chip.tapped() }
     }
 
     ColumnLayout {
@@ -571,8 +622,11 @@ Rectangle {
                     spacing: 6
                     Text {
                         id: titleText
-                        Layout.fillWidth: false
-                        Layout.maximumWidth: Math.max(80, parent.width - (specText.visible ? Math.min(specText.implicitWidth, 160) + 12 : 0))
+                        objectName: "cine-title"
+                        // Takes what is left and elides; never runs under the right zone.
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.maximumWidth: Math.ceil(implicitWidth)
                         text: veyra.sourceName.length > 0 ? veyra.sourceName : qsTr("未打开")
                         color: Theme.t1
                         font.family: Theme.fontUi
@@ -600,6 +654,93 @@ Rectangle {
                 Layout.fillWidth: false
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                 spacing: 3
+
+                // Live capture: FG on/off, multiplier, SR on/off. The actions are the
+                // hotkeys' (availability checks, notices); a multiplier pick never
+                // switches frame generation on (pickFgMultiplier).
+                RowLayout {
+                    id: liveEnhance
+                    objectName: "cine-live-enhance"
+                    visible: bar.liveEnhanceShown
+                    spacing: 3
+                    BarChip {
+                        objectName: "cine-fg"
+                        text: "FG"
+                        on: veyra.fgEnabled === true
+                        tip: qsTr("补帧") + " · " + (on ? qsTr("已开启") : qsTr("已关闭"))
+                        onTapped: veyra.toggleFgHotkey()
+                    }
+                    Rectangle {
+                        id: fgSegments
+                        objectName: "cine-fg-segments"
+                        visible: bar.fgSegmentsShown
+                        implicitWidth: segRow.implicitWidth + 4
+                        implicitHeight: 26
+                        radius: 13
+                        color: Theme.tint(Theme.light ? 0.05 : 0.06)
+                        border.width: 1
+                        border.color: Theme.stroke2
+                        Row {
+                            id: segRow
+                            anchors.centerIn: parent
+                            spacing: 0
+                            Repeater {
+                                model: bar.fgSegmentsShown ? bar.fgChoices : []
+                                delegate: Item {
+                                    id: seg
+                                    required property var modelData
+                                    readonly property int rate: parseInt(modelData.id)
+                                    readonly property bool current: veyra.fgEnabled === true && rate === Number(veyra.fgMultiplier)
+                                    objectName: "cine-fg-x" + modelData.id
+                                    width: segText.implicitWidth + 12
+                                    height: 22
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 11
+                                        color: seg.current ? Theme.accentSoft : segHover.hovered ? Theme.tint(Theme.light ? 0.08 : 0.10) : "transparent"
+                                    }
+                                    Text {
+                                        id: segText
+                                        anchors.centerIn: parent
+                                        text: seg.modelData.label
+                                        opacity: veyra.fgEnabled === true ? 1 : 0.45
+                                        color: seg.current ? Theme.accent : Theme.t1
+                                        font.family: Theme.fontMono
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
+                                    }
+                                    HoverHandler { id: segHover; cursorShape: Qt.PointingHandCursor }
+                                    ToolTip.visible: segHover.hovered && !bar.menuOpen
+                                    ToolTip.text: veyra.fgEnabled === true ? qsTr("补帧 %1X").arg(seg.rate) : qsTr("补帧未开启")
+                                    ToolTip.delay: 350
+                                    TapHandler { gesturePolicy: TapHandler.WithinBounds; onTapped: veyra.pickFgMultiplier(seg.rate) }
+                                }
+                            }
+                        }
+                    }
+                    BarChip {
+                        objectName: "cine-fg-multiplier"
+                        visible: !bar.fgSegmentsShown && bar.fgChoices.length > 0
+                        text: (veyra.fgEnabled === true ? Number(veyra.fgMultiplier) : "–") + "X"
+                        dim: veyra.fgEnabled !== true
+                        tip: veyra.fgEnabled === true ? qsTr("补帧 %1X").arg(Number(veyra.fgMultiplier)) : qsTr("补帧未开启")
+                        onTapped: veyra.cycleFgMultiplier()
+                    }
+                    BarChip {
+                        objectName: "cine-sr"
+                        text: "SR"
+                        on: veyra.srEnabled === true
+                        tip: qsTr("超分") + " · " + (on ? qsTr("已开启") : qsTr("已关闭"))
+                        onTapped: veyra.toggleSrHotkey()
+                    }
+                    Rectangle {
+                        implicitWidth: 1
+                        implicitHeight: 14
+                        Layout.leftMargin: 2
+                        Layout.rightMargin: 2
+                        color: Theme.tint(0.12)
+                    }
+                }
 
                 // Slim 26px preset capsule with live engine state dot
                 Rectangle {

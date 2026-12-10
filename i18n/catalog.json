@@ -26421,7 +26421,7 @@
   },
   {
    "zh": "已关闭",
-   "src": "qml/Main.qml",
+   "src": "qml/CineBar.qml",
    "zh-TW": "已關閉",
    "en": "Off",
    "ja": "オフ",
@@ -27415,7 +27415,7 @@
   },
   {
    "zh": "已开启",
-   "src": "qml/Main.qml",
+   "src": "qml/CineBar.qml",
    "zh-TW": "已開啟",
    "en": "On",
    "ja": "オン",
@@ -54926,7 +54926,7 @@
   },
   {
    "zh": "补帧",
-   "src": "qml/ProPage.qml",
+   "src": "qml/CineBar.qml",
    "zh-TW": "補幀",
    "en": "Frame Gen",
    "ja": "フレーム生成",
@@ -54940,7 +54940,7 @@
   },
   {
    "zh": "补帧 %1X",
-   "src": "src/ui/bridge/Hotkeys.cpp",
+   "src": "qml/CineBar.qml",
    "zh-TW": "補幀 %1X",
    "en": "Frame Gen %1X",
    "ja": "フレーム生成 %1X",
@@ -55234,7 +55234,7 @@
   },
   {
    "zh": "补帧未开启",
-   "src": "src/ui/bridge/Hotkeys.cpp",
+   "src": "qml/CineBar.qml",
    "zh-TW": "補幀未開啟",
    "en": "Frame gen is off",
    "ja": "フレーム生成はオフです",
@@ -58930,7 +58930,7 @@
   },
   {
    "zh": "超分",
-   "src": "include/veyra/engine/BackendRecovery.h",
+   "src": "qml/CineBar.qml",
    "zh-TW": "超解析",
    "en": "SR",
    "ja": "超解像",
