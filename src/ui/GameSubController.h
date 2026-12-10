@@ -24,6 +24,7 @@ public:
     void setSourceLabels(QString radioLabel, QString podcastLabel);
     void setOffsetMs(int offsetMs);
     void setNpcMode(int mode);
+    void setMediaStereoFilter(bool enabled);
     void setAppearance(GameSubAppearance appearance);
     // Call on the UI thread. Pauses and source changes invalidate text immediately.
     void setPlaybackActive(bool active, quint64 sessionId = 0);

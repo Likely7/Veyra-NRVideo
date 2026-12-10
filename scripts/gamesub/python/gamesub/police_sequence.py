@@ -32,10 +32,19 @@ class Sequence:
     def __init__(self,lib,mode=2):
         self.lib,self.mode=lib,mode
         self.sr=lib.cfg.rate;self.B=round(.12*self.sr);self.radius=round(.075*self.sr)
-        self.states=[];self.emitted=[];self.decisions=deque(maxlen=128);self.last_origin=-1e9
         self.features=lru_cache(maxsize=64)(self._features)
         self.weight=lru_cache(maxsize=8192)(self._weight)
+        self.reset()
+
+    def reset(self):
+        self.states=[];self.emitted=[];self.decisions=deque(maxlen=128);self.last_origin=-1e9
         self.followers=[];self.frames=0;self.counters=dict(nominations=0,states=0,blocks=0,reused=0,masked=0,contrary=0,positive=0,late=0)
+
+    def close(self):
+        self.reset()
+        self.features.cache_clear()
+        self.weight.cache_clear()
+        self.features=self.weight=None
 
     @property
     def follow(self):
@@ -213,8 +222,8 @@ class Sequence:
         for stamp,length,props in arrivals:
             if end-stamp>self.lib.cfg.window or stamp>end+.0001:continue
             for p in props:self._nominate(stamp,p,length)
-        self.states=[s for s in self.states if end-s.last<=1.0 and end-s.origin<=self.lib.tracks[s.n][2]+.75]
-        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.tracks[h.n][2]+self.lib.cfg.fresh]
+        self.states=[s for s in self.states if end-s.last<=1.0 and end-s.origin<=self.lib.track_duration(s.n)+.75]
+        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.track_duration(h.n)+self.lib.cfg.fresh]
         if not self.states and not self.followers:return []
         views=dict(audio_views(pcm,getattr(self.lib,'audio_channel_mask',0)));cache={}
         rows=[r for s in self.states+self.followers if (r:=self._process(s,views,end,cache)) is not None]
@@ -282,7 +291,7 @@ class Sequence:
             winner=self._hypothesis(row)
             self.emitted.append((public,o));self.states=[s for s in self.states if not(s.public==public and abs(s.origin-o)<.16)]
             while len(self.emitted)>64:self.emitted.pop(0)
-            duration=self.lib.tracks[self.lib.by_id[rid]][2]
+            duration=self.lib.track_duration(self.lib.by_id[rid])
             visible=wall-o-duration<=.35 and (o>=self.last_origin-.18 or bool(row.get('joint')))
             self.decisions.append(dict(row,stamp=end,wall=wall,visible=visible))
             if not visible:self.counters['late']+=1;continue
@@ -301,7 +310,7 @@ class Sequence:
         # Refresh a confirmed long recording only when *new* aligned acoustic
         # evidence arrives, so its following cues can be published without a
         # second occurrence or extending playback through silence.
-        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.tracks[h.n][2]+self.lib.cfg.fresh]
+        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.track_duration(h.n)+self.lib.cfg.fresh]
         matches=[];views=dict(audio_views(pcm,getattr(self.lib,'audio_channel_mask',0)));cache={}
         for h in self.followers:
             r=self._process(h,views,end,cache)
@@ -332,6 +341,13 @@ class SequenceChannel(PriorityVerifyChannel):
         with self.cv:
             if self.closed or generation!=self.generation or self.error:return
             if proposals:
+                # Apply the same age rule as step_many while queued, so a slow
+                # verifier cannot retain PCM windows it would only discard.
+                if self.latest_window is not None:
+                    end=self.latest_window.end
+                    width=self.resource.config.window
+                    self.arrivals=[(w,p) for w,p in self.arrivals if end-w.end<=width]
+                    if end-window.end>width:return
                 # Keep all timely lanes, track their acoustic timestamps independently.
                 self.arrivals.append((window,tuple(proposals)))
                 self.cv.notify()
@@ -382,9 +398,11 @@ class SequenceChannel(PriorityVerifyChannel):
 
     def _run(self):
         from time import perf_counter
-        lib=None
+        lib=seq=None
         try:
-            lib=self.resource.open();lanes=[];gen=-1;self.ready.set()
+            lib=self.resource.open()
+            seq=Sequence(lib,self.mode)
+            lanes=[];gen=-1;self.ready.set()
             while True:
                 with self.cv:
                     self.cv.wait_for(lambda:self.closed or self.new_pcm or bool(self.arrivals and self.latest_window))
@@ -392,7 +410,7 @@ class SequenceChannel(PriorityVerifyChannel):
                     cur=self.generation;w=self.latest_window;packets,self.arrivals=self.arrivals,[]
                     self.new_pcm=False
                 if cur!=gen:
-                    lanes=[];seq=Sequence(lib,self.mode);self.sequence=seq;gen=cur
+                    lanes=[];seq.reset();gen=cur
                 if w is None:continue
                 t=perf_counter()
                 # No need to resample empty searches; presentation retains its own clock.
@@ -415,7 +433,7 @@ class SequenceChannel(PriorityVerifyChannel):
                         display=Display();engine=Engine(lib,display)
                         lane.update(id=match.audio_id,origin=origin,display=display,engine=engine,
                                     token=(cur,lane['slot'],round(origin*lib.cfg.rate)),
-                                    end=origin+lib.tracks[lib.by_id[match.reference_id or match.audio_id]][2])
+                                    end=origin+lib.track_duration(lib.by_id[match.reference_id or match.audio_id]))
                     ev=Evidence(match,can_switch=True,can_lock=True,split_pcm_confirmed=True,query_view=view)
                     lane['engine']._apply_evidence(ev,w.end,0.,False,t)
                 with self.cv:
@@ -435,9 +453,11 @@ class SequenceChannel(PriorityVerifyChannel):
             self.error=f'{type(exc).__name__}: {exc}'
         finally:
             self.ready.set()
+            if seq is not None:seq.close()
             if lib is not None:lib.close()
 
     def close(self,wait=True):
         super().close(wait)
         with self.cv:
+            self.arrivals=[]
             self.published_lanes=[];self.lane_presentations={}

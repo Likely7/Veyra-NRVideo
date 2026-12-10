@@ -125,6 +125,9 @@ class _Selections:
 
 
 class _UnifiedCandidateLibrary(UnifiedTargetLibrary):
+    def track_duration(self, n):
+        return self.tracks[n][2]
+
     def _votes(self, query):
         votes, scores = TargetLibrary._votes(self, query)
         if not votes:

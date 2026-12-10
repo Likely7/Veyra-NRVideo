@@ -5,6 +5,7 @@
 #include "../GameSubController.h"
 #include "../GameSubSubtitlePolicy.h"
 #include "../LiveTranslation.h"
+#include "veyra/engine/GpuOverlay.h"
 #include <QColor>
 #include <QWindow>
 #include "veyra/ngx/AnrProvider.h"
@@ -380,6 +381,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"subtitleSize", {16, 56}}, {"subtitleFont", {0, 5}}, {"subtitleOutline", {0, 3}},
         {"subtitleMargin", {0, 240}}, {"subtitleLines", {0, 8}},
         {"gameSubOffsetMs", {-gameSubOffsetLimitMs, gameSubOffsetLimitMs}}, {"gameSubDisplayMode", {0, 2}},
+        {"gameSubHdrSubtitleNits", {engine::kMinOverlayHdrWhiteNits, engine::kMaxOverlayHdrWhiteNits}},
         {"gameSubRadioDisplayMode", {-1, 2}}, {"gameSubNpcDisplayMode", {-1, 2}},
         {"gameSubLyricsDisplayMode", {-1, 2}}, {"gameSubPoliceLanguageMode", {-1, 2}},
         {"gameSubSize", {0, 2}}, {"gameSubPosition", {0, 2}}, {"gameSubCustomHudEnabled", {0, 1}},
@@ -414,7 +416,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"vfgHighFlowResolution", {384, 540}},
         {"vsrStrength", {0, 100}},
         {"nisSharpness", {0, 100}}};
-    static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
+    static const QStringList flags{"gameSubEnabled", "gameSubMediaStereoFilter", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
@@ -432,10 +434,6 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         stored = n;
     } else if (flags.contains(key)) {
         stored = value.toBool();
-    } else if (key == QLatin1String("gameSubHdrSubtitleNits")) {
-        bool ok = false; const int n = value.toInt(&ok);
-        if (!ok || (n != 100 && n != 203)) return false;
-        stored = n;
     } else if (key == QLatin1String("liveSubtitleColor")) {
         const auto valueText = value.toString().trimmed();
         const auto color = QColor::fromString(valueText);
@@ -579,6 +577,10 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     }
     if (key == QLatin1String("gameSubNpcMode")) {
         gameSub_->setNpcMode(gameSubNpcMode());
+        return;
+    }
+    if (key == QLatin1String("gameSubMediaStereoFilter")) {
+        gameSub_->setMediaStereoFilter(impl_->prefBool("gameSubMediaStereoFilter", true));
         return;
     }
     if (key == QLatin1String("gameSubOffsetMs")) {

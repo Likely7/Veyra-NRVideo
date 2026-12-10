@@ -6,6 +6,7 @@ from .fingerprint import Evidence,Library,audio_view,audio_views,resample_audio
 from .tracker import Timeline,Tracker,BroadcastSpeechTracker
 from .music import MusicTracker, lyric_text, song_metadata, song_snapshot
 from .police_metadata import PoliceState
+from .media_balance import MEDIA_CHANNELS, MediaStereoGate, media_stereo_suppressed
 
 from .audio import AudioInput, devices
 
@@ -70,12 +71,20 @@ class Display:
         self.work_ms=0.
         self.running=False
         self.bilingual=True
+        self.media_stereo_blocked=None
 
-    def snapshot(self,now=None):
+    @property
+    def media_stereo_suppressed(self):
+        return (media_stereo_suppressed(self.line.match) if self.media_stereo_blocked is None
+                else self.media_stereo_blocked)
+
+    def snapshot(self, now=None, *, filter_stereo=True):
         now=time.monotonic() if now is None else now
         with self.lock:
             l=self.line
-            active=l.state=='LOCKED' and now<l.expires
+            media_blocked = (filter_stereo and (self.source_kind in MEDIA_CHANNELS or self.music is not None)
+                             and self.media_stereo_suppressed)
+            active=l.state=='LOCKED' and now<l.expires and not media_blocked
             pos=l.pos+now-l.stamp if active else 0.
             active=active and 0<=pos<=self.duration
             t=pos+self.offset
@@ -91,7 +100,7 @@ class Display:
                 matched_hash_count=l.match.matched_hash_count if active else 0,source_text=src if self.bilingual else '',
                 translated_text=zh,speaker=sp,cue_start_seconds=cue_start,cue_end_seconds=cue_end,
                 source_kind=self.source_kind if cue else '',
-                music=song_snapshot(self.music,self.cues,l,self.duration,self.offset,now),
+                music=None if media_blocked else song_snapshot(self.music,self.cues,l,self.duration,self.offset,now),
                 police_status=self.police_status,
                 level_db=round(self.level,1),dropped_blocks=self.drops,
                 match_ms=round(self.work_ms,1),diagnostic=self.error,running=self.running)
@@ -115,11 +124,13 @@ class Engine:
         self.priority_had_proposals=False
         self.priority_committed=False
         self.priority_over_budget=0
+        self.media_stereo=MediaStereoGate(lib.cfg)
     def _new_tracker(self):
         return (self.tracker_type(self.lib.cfg) if self.song_channel else
                 self.tracker_type(self.lib.cfg,pending_ttl=getattr(self.lib,'candidate_ttl',0.)))
     def reset(self):
         self.tracker=self._new_tracker()
+        self.media_stereo.reset()
         self.last_step=None
         self.last_evidence=Evidence()
         self.query_pcm=None
@@ -131,6 +142,7 @@ class Engine:
         self.police_origin=None
         with self.d.lock:
             self.d.line=Timeline()
+            self.d.media_stereo_blocked=None
             self.d.police_status=self.d.police_report=None
     def step(self,y,end):
         c=self.lib.cfg
@@ -277,6 +289,9 @@ class Engine:
                     if hasattr(self.d,'source_kind'):
                         self.d.source_kind='police'
             self.d.line=line
+            if getattr(self.lib, 'media_stereo', False):
+                current = line.match if line.state == 'LOCKED' else None
+                self.d.media_stereo_blocked = self.media_stereo.update(current, end)
             self.d.work_ms=(time.perf_counter()-start)*1000
         return True
 

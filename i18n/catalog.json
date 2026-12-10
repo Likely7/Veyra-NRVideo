@@ -1177,6 +1177,20 @@
    "tr": "%1 kanal"
   },
   {
+   "zh": "%1 尼特",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "%1 尼特",
+   "en": "%1 nits",
+   "ja": "%1 ニト",
+   "ko": "%1니트",
+   "es": "%1 nits",
+   "fr": "%1 nits",
+   "de": "%1 Nits",
+   "pt-BR": "%1 nits",
+   "ru": "%1 кд/м²",
+   "tr": "%1 nit"
+  },
+  {
    "zh": "%1 已用于 %2。",
    "src": "qml/ControllerBindingsPage.qml",
    "zh-TW": "%1 已用於 %2。",
@@ -1819,6 +1833,20 @@
    "pt-BR": "203 = neutro; maior ilumina a imagem com o pico inalterado",
    "ru": "203 = нейтральный; чем выше яркость картины с неизмененным пиком",
    "tr": "203 = nötr; yüksek değer tepeyi değiştirmeden görüntüyü aydınlatır"
+  },
+  {
+   "zh": "203 尼特（默认）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "203 尼特（預設）",
+   "en": "203 nits (default)",
+   "ja": "203 ニト（既定）",
+   "ko": "203니트(기본값)",
+   "es": "203 nits (predeterminado)",
+   "fr": "203 nits (par défaut)",
+   "de": "203 Nits (Standard)",
+   "pt-BR": "203 nits (padrão)",
+   "ru": "203 кд/м² (по умолчанию)",
+   "tr": "203 nit (varsayılan)"
   },
   {
    "zh": "21:9 铺满",
@@ -4187,20 +4215,6 @@
    "tr": "HDR işlemede kullanılmaz"
   },
   {
-   "zh": "HDR 字幕（203 尼特）",
-   "src": "qml/Veyra/SettingsPage.qml",
-   "zh-TW": "HDR 字幕（203 尼特）",
-   "en": "HDR subtitles (203 nits)",
-   "ja": "HDR 字幕（203 ニト）",
-   "ko": "HDR 자막(203니트)",
-   "es": "Subtítulos HDR (203 nits)",
-   "fr": "Sous-titres HDR (203 nits)",
-   "de": "HDR-Untertitel (203 Nits)",
-   "pt-BR": "Legendas HDR (203 nits)",
-   "ru": "HDR-субтитры (203 нита)",
-   "tr": "HDR altyazıları (203 nit)"
-  },
-  {
    "zh": "HDR 截图已自动转为 SDR：%1",
    "src": "src/ui/bridge/Export.cpp",
    "zh-TW": "HDR 截圖已自動轉為 SDR：%1",
@@ -4384,7 +4398,7 @@
   },
   {
    "zh": "HDR 输出字幕亮度",
-   "src": "qml/Veyra/SettingsPage.qml",
+   "src": "qml/SettingsPage.qml",
    "zh-TW": "HDR 輸出字幕亮度",
    "en": "Subtitle brightness in HDR",
    "ja": "HDR 出力時の字幕の明るさ",
@@ -12798,7 +12812,7 @@
   },
   {
    "zh": "仅在 HDR 输出时调整 GameSub 字幕和 HUD 的亮度。",
-   "src": "qml/Veyra/SettingsPage.qml",
+   "src": "qml/SettingsPage.qml",
    "zh-TW": "僅在 HDR 輸出時調整 GameSub 字幕和 HUD 的亮度。",
    "en": "Adjusts GameSub subtitles and HUD brightness only during HDR output.",
    "ja": "HDR 出力時のみ、GameSub の字幕と HUD の明るさを調整します。",
@@ -17992,6 +18006,48 @@
    "tr": "Tek yinele"
   },
   {
+   "zh": "单独设置电台主持人、广告和播客的字幕语言。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "單獨設定電台主持人、廣告和 Podcast 的字幕語言。",
+   "en": "Set the subtitle language for radio hosts, ads, and podcasts.",
+   "ja": "ラジオの司会、広告、ポッドキャストの字幕言語を個別に設定します。",
+   "ko": "라디오 진행자, 광고, 팟캐스트의 자막 언어를 따로 설정합니다.",
+   "es": "Configura el idioma de los subtítulos de locutores, anuncios y pódcast.",
+   "fr": "Choisissez la langue des sous-titres des animateurs radio, des publicités et des podcasts.",
+   "de": "Lege die Untertitelsprache für Radiomoderation, Werbung und Podcasts fest.",
+   "pt-BR": "Defina o idioma das legendas de locutores, anúncios e podcasts.",
+   "ru": "Выберите язык субтитров для радиоведущих, рекламы и подкастов.",
+   "tr": "Radyo sunucuları, reklamlar ve podcast’ler için altyazı dilini seçin."
+  },
+  {
+   "zh": "单独设置路人字幕语言。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "單獨設定路人字幕語言。",
+   "en": "Set the subtitle language for pedestrians.",
+   "ja": "通行人の字幕言語を個別に設定します。",
+   "ko": "행인 자막 언어를 따로 설정합니다.",
+   "es": "Configura el idioma de los subtítulos de peatones.",
+   "fr": "Choisissez la langue des sous-titres des passants.",
+   "de": "Lege die Untertitelsprache für Passanten fest.",
+   "pt-BR": "Defina o idioma das legendas dos pedestres.",
+   "ru": "Выберите язык субтитров для прохожих.",
+   "tr": "Yayaların altyazı dilini seçin."
+  },
+  {
+   "zh": "单独设置音乐歌词的语言。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "單獨設定音樂歌詞的語言。",
+   "en": "Set the language for song lyrics.",
+   "ja": "歌詞の言語を個別に設定します。",
+   "ko": "노래 가사 언어를 따로 설정합니다.",
+   "es": "Configura el idioma de las letras de las canciones.",
+   "fr": "Choisissez la langue des paroles de chansons.",
+   "de": "Lege die Sprache der Liedtexte fest.",
+   "pt-BR": "Defina o idioma das letras das músicas.",
+   "ru": "Выберите язык текстов песен.",
+   "tr": "Şarkı sözlerinin dilini seçin."
+  },
+  {
    "zh": "单独调整滚动歌词的文字大小，不影响电台播客、路人或警用电台字幕。",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "單獨調整捲動歌詞的文字大小，不影響電台 Podcast、路人或警用電台字幕。",
@@ -19742,6 +19798,20 @@
    "tr": "Görüntünün yalnızca bu kısmı okunur ve yalnızca ortadaki altyazı tutulur; kenarlardaki arayüz yazıları yok sayılır."
   },
   {
+   "zh": "只调整无线电逐句播报的语言。警情面板和说话人标签仍用中文。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "只調整無線電逐句播報的語言。警情面板和說話人標籤仍用中文。",
+   "en": "Changes the language of radio transcripts only. The incident panel and speaker labels stay in Chinese.",
+   "ja": "無線の書き起こし言語だけを変更します。事件パネルと話者ラベルは中国語のままです。",
+   "ko": "무전 내용의 자막 언어만 변경합니다. 사건 패널과 화자 이름표는 중국어로 유지됩니다.",
+   "es": "Solo cambia el idioma de las transcripciones de radio. El panel de incidentes y las etiquetas de hablantes siguen en chino.",
+   "fr": "Modifie uniquement la langue des transcriptions radio. Le panneau des incidents et les noms des intervenants restent en chinois.",
+   "de": "Ändert nur die Sprache der Funktranskripte. Die Einsatzübersicht und die Sprecherbezeichnungen bleiben auf Chinesisch.",
+   "pt-BR": "Altera apenas o idioma das transcrições de rádio. O painel de ocorrências e os rótulos de falantes continuam em chinês.",
+   "ru": "Меняет только язык расшифровок радиообмена. Панель происшествий и подписи говорящих остаются на китайском.",
+   "tr": "Yalnızca telsiz konuşmalarının yazı dilini değiştirir. Olay paneli ve konuşmacı etiketleri Çince kalır."
+  },
+  {
    "zh": "可以保存",
    "src": "qml/SavePresetDialog.qml",
    "zh-TW": "可以儲存",
@@ -19992,20 +20062,6 @@
    "pt-BR": "Inferior direito",
    "ru": "Справа внизу",
    "tr": "Sağ alt"
-  },
-  {
-   "zh": "右下角布局将无线电字幕放在情报面板上方。",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "右下角佈局會將無線電字幕放在情報面板上方。",
-   "en": "Bottom-right layout places radio subtitles above the intelligence panel.",
-   "ja": "右下レイアウトでは、無線字幕を警察情報パネルの上に表示します。",
-   "ko": "오른쪽 아래 배치에서는 무전 자막이 정보 패널 위에 표시됩니다.",
-   "es": "El diseño inferior derecho coloca los subtítulos de radio encima del panel de información.",
-   "fr": "La disposition en bas à droite place les sous-titres radio au-dessus du panneau de renseignements.",
-   "de": "Im Layout unten rechts stehen die Funk-Untertitel über dem Lage-Panel.",
-   "pt-BR": "No layout inferior direito, as legendas do rádio ficam acima do painel de informações.",
-   "ru": "В расположении справа внизу субтитры рации отображаются над панелью сводки.",
-   "tr": "Sağ alt yerleşim telsiz altyazılarını bilgi panelinin üstüne yerleştirir."
   },
   {
    "zh": "右拨片 1",
@@ -24544,6 +24600,20 @@
    "tr": "Deneysel"
   },
   {
+   "zh": "实验性功能。尝试过滤来自玩家所乘车辆以外的电台字幕，以及不通过玩家耳机播放的播客和音乐译文。节目声源的左右声道相差超过 8 dB 时，暂时隐藏对应字幕或歌词。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "實驗性功能。嘗試過濾來自玩家所乘車輛以外的電台字幕，以及不透過玩家耳機播放的 Podcast 和音樂譯文。節目聲源的左右聲道相差超過 8 dB 時，暫時隱藏對應字幕或歌詞。",
+   "en": "Experimental. Tries to filter radio captions from outside the player's vehicle and translations of podcasts or music not playing through the player's headphones. Temporarily hides captions or lyrics when the source differs by more than 8 dB between left and right.",
+   "ja": "実験的な機能です。プレイヤーの車外から聞こえるラジオの字幕や、プレイヤーのヘッドホンで再生されていないポッドキャストや音楽の翻訳を除外します。音源の左右チャンネルの差が 8 dB を超えると、該当する字幕や歌詞を一時的に非表示にします。",
+   "ko": "실험적 기능입니다. 플레이어가 탄 차량 밖에서 들리는 라디오 자막과 플레이어의 헤드폰으로 재생되지 않는 팟캐스트나 음악 번역을 걸러냅니다. 음원의 좌우 채널 차이가 8dB를 넘으면 해당 자막이나 가사를 잠시 숨깁니다.",
+   "es": "Función experimental. Intenta filtrar subtítulos de radio procedentes de fuera del vehículo del jugador y traducciones de pódcast o música que no suenen en sus auriculares. Oculta temporalmente los subtítulos o letras si la diferencia entre los canales izquierdo y derecho de la fuente supera los 8 dB.",
+   "fr": "Fonction expérimentale. Tente de filtrer les sous-titres des radios audibles hors du véhicule du joueur et les traductions des podcasts ou de la musique qui ne passent pas par son casque. Masque temporairement les sous-titres ou paroles si l’écart entre les canaux gauche et droit de la source dépasse 8 dB.",
+   "de": "Experimentelle Funktion. Versucht, Radiountertitel aus Quellen außerhalb des eigenen Fahrzeugs sowie Übersetzungen von Podcasts oder Musik außerhalb der eigenen Kopfhörer zu filtern. Bei mehr als 8 dB Unterschied zwischen dem linken und rechten Kanal der Quelle werden Untertitel oder Liedtexte vorübergehend ausgeblendet.",
+   "pt-BR": "Recurso experimental. Tenta filtrar legendas de rádios ouvidas fora do veículo do jogador e traduções de podcasts ou músicas que não tocam nos fones do jogador. Oculta temporariamente as legendas ou letras se a diferença entre os canais esquerdo e direito da fonte passar de 8 dB.",
+   "ru": "Экспериментальная функция. Пытается фильтровать субтитры радио за пределами машины игрока и перевод подкастов и музыки, которые звучат не в его наушниках. Если разница между левым и правым каналами источника превышает 8 дБ, субтитры или тексты песен временно скрываются.",
+   "tr": "Deneysel özellik. Oyuncunun aracı dışındaki radyoların altyazılarını ve oyuncunun kulaklığından çalmayan podcast veya müzik çevirilerini filtrelemeye çalışır. Kaynağın sol ve sağ kanalları arasındaki fark 8 dB’yi aştığında altyazıları veya şarkı sözlerini geçici olarak gizler."
+  },
+  {
    "zh": "实验性本地补帧（2X～6X），鬼影较多，仅作备选",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "實驗性本機補幀（2X～6X），殘影較多，僅作備選",
@@ -25609,7 +25679,7 @@
   },
   {
    "zh": "小地图上方",
-   "src": "qml/Veyra/SettingsPage.qml",
+   "src": "qml/SettingsPage.qml",
    "zh-TW": "小地圖上方",
    "en": "Above the minimap",
    "ja": "ミニマップの上",
@@ -26561,7 +26631,7 @@
   },
   {
    "zh": "已关闭当前硬件或包不支持的效果，参数仍保留：",
-   "src": "src/ui/bridge/Preferences.cpp",
+   "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "已關閉目前硬體或套件不支援的效果，參數仍保留：",
    "en": "Unavailable effects have been disabled; their parameters are preserved: ",
    "ja": "非対応の効果を無効にしました。設定値は保持されています：",
@@ -29176,20 +29246,6 @@
    "pt-BR": "Exibe letras rolantes linha por linha ao reconhecer uma música do rádio; ao desativar, não exibe letras, título nem artista.",
    "ru": "Показывает построчный бегущий текст при распознавании песни по радио; при выключении скрываются тексты песен, названия и исполнители.",
    "tr": "Bir radyo şarkısı tanındığında satır satır kayan şarkı sözlerini gösterir; kapatıldığında hiçbir şarkı sözü, şarkı adı veya sanatçı bilgisi gösterilmez."
-  },
-  {
-   "zh": "开启后显示街头行人、商店等环境路人的闲聊字幕。字号与位置跟随上方“对白字幕”设置，播放电台或歌曲时会自动让位。",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "開啟後顯示街頭行人、商店等環境路人的閒聊字幕。字號與位置跟隨上方「對白字幕」設定，播放電台或歌曲時會自動讓位。",
-   "en": "Shows ambient chatter subtitles from street pedestrians, shops, and bystanders. Size and position follow the Dialogue Subtitle settings above, and automatically yield when radio or music plays.",
-   "ja": "通行人や店舗など周囲の NPC の雑談字幕を表示します。文字サイズと位置は上の「会話字幕」設定に従い、ラジオや音楽の再生中は自動で譲ります。",
-   "ko": "거리 보행자나 상점 등 주변 NPC의 잡담 자막을 표시합니다. 글자 크기와 위치는 위 '대화 자막' 설정을 따르며 라디오나 음악이 재생되면 자동으로 자리를 양보합니다.",
-   "es": "Muestra subtítulos de charlas ambientales de peatones, tiendas y transeúntes. El tamaño y la posición siguen los ajustes de «Subtítulos de diálogo» de arriba y ceden el paso automáticamente al sonar la radio o música.",
-   "fr": "Affiche les sous-titres des discussions ambiantes des passants, boutiques et NPC environnants. La taille et la position suivent les réglages « Sous-titres de dialogue » ci-dessus et s’effacent automatiquement lors de la radio ou de la musique.",
-   "de": "Zeigt Untertitel für Alltagsgespräche von Passanten, Geschäften und Umgebungs-NPCs an. Größe und Position folgen den obigen „Dialog-Untertitel“-Einstellungen und weichen bei Radio oder Musik automatisch aus.",
-   "pt-BR": "Exibe legendas de conversas ambientais de pedestres, lojas e NPCs ao redor. O tamanho e a posição seguem as configurações de \"Legendas de diálogo\" acima e cedem espaço automaticamente quando toca rádio ou música.",
-   "ru": "Показывает субтитры фоновых разговоров прохожих, продавцов и окружающих NPC. Размер и положение соответствуют настройкам «Субтитры диалогов» выше и автоматически уступают место при воспроизведении радио или музыки.",
-   "tr": "Sokaktaki yayalar, dükkânlar ve çevredeki NPC'lerin sohbet altyazılarını gösterir. Boyut ve konum yukarıdaki \"Diyalog altyazı\" ayarlarını izler; radyo veya müzik çalarken otomatik olarak yer açar."
   },
   {
    "zh": "开启后显示街头行人、商店等环境路人的闲聊字幕。播放电台或歌曲时会自动让位。",
@@ -35424,7 +35480,7 @@
   },
   {
    "zh": "播客:",
-   "src": "src/ui/bridge/Preferences.cpp",
+   "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "播客:",
    "en": "Podcast:",
    "ja": "ポッドキャスト:",
@@ -35435,6 +35491,20 @@
    "pt-BR": "Podcast:",
    "ru": "Подкаст:",
    "tr": "Podcast:"
+  },
+  {
+   "zh": "播报字幕语言",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "播報字幕語言",
+   "en": "Dispatch subtitle language",
+   "ja": "無線字幕の言語",
+   "ko": "무전 자막 언어",
+   "es": "Idioma de subtítulos de radio policial",
+   "fr": "Langue des sous-titres radio de la police",
+   "de": "Untertitelsprache für Polizeifunk",
+   "pt-BR": "Idioma das legendas do rádio policial",
+   "ru": "Язык субтитров полицейского радио",
+   "tr": "Polis telsizi altyazı dili"
   },
   {
    "zh": "播放",
@@ -37552,7 +37622,7 @@
   },
   {
    "zh": "无法启动 Windows 解压工具",
-   "src": "src/ui/bridge/VirtualCaptureAudioSetup.cpp",
+   "src": "src/ui/TranslationAssets.cpp",
    "zh-TW": "無法啟動 Windows 解壓工具",
    "en": "Could not start the Windows archive tool",
    "ja": "Windows の展開ツールを起動できません",
@@ -44621,20 +44691,6 @@
    "tr": "Normal"
   },
   {
-   "zh": "正常字幕（100 尼特）",
-   "src": "qml/Veyra/SettingsPage.qml",
-   "zh-TW": "正常字幕（100 尼特）",
-   "en": "Normal subtitles (100 nits)",
-   "ja": "標準の字幕（100 ニト）",
-   "ko": "일반 자막(100니트)",
-   "es": "Subtítulos normales (100 nits)",
-   "fr": "Sous-titres normaux (100 nits)",
-   "de": "Normale Untertitel (100 Nits)",
-   "pt-BR": "Legendas normais (100 nits)",
-   "ru": "Обычные субтитры (100 нит)",
-   "tr": "Normal altyazılar (100 nit)"
-  },
-  {
    "zh": "此前检测到当前显卡和驱动运行 VFG 中档时触发 CUDA 显存访问错误，已自动避开中档（保留高档或改用低档）。更新驱动或重启显卡设备后可清除记录重试。",
    "src": "qml/NodePage.qml",
    "zh-TW": "先前偵測到目前顯示卡與驅動程式執行 VFG 中檔時觸發 CUDA 視訊記憶體存取錯誤，已自動避開中檔（保留高檔或改用低檔）。更新驅動程式或重新啟動顯示卡裝置後可清除記錄重試。",
@@ -47590,7 +47646,7 @@
   },
   {
    "zh": "电台:",
-   "src": "src/ui/bridge/Preferences.cpp",
+   "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "電台:",
    "en": "Radio:",
    "ja": "ラジオ:",
@@ -47601,6 +47657,20 @@
    "pt-BR": "Rádio:",
    "ru": "Радио:",
    "tr": "Radyo:"
+  },
+  {
+   "zh": "电台、播客和歌词过滤",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "電台、播客和歌詞過濾",
+   "en": "Filter radio, podcast, and lyrics captions",
+   "ja": "ラジオ・ポッドキャスト・歌詞のフィルター",
+   "ko": "라디오·팟캐스트·가사 필터링",
+   "es": "Filtrar subtítulos de radio, pódcast y letras",
+   "fr": "Filtrer les sous-titres radio, podcasts et paroles",
+   "de": "Radio-, Podcast- und Liedtextfilter",
+   "pt-BR": "Filtrar legendas de rádio, podcasts e letras",
+   "ru": "Фильтр субтитров радио, подкастов и текстов песен",
+   "tr": "Radyo, podcast ve şarkı sözü filtresi"
   },
   {
    "zh": "电台与播客",
@@ -56242,7 +56312,7 @@
   },
   {
    "zh": "警用无线电位置",
-   "src": "qml/Veyra/SettingsPage.qml",
+   "src": "qml/SettingsPage.qml",
    "zh-TW": "警用無線電位置",
    "en": "Police radio position",
    "ja": "警察無線の位置",
@@ -56267,20 +56337,6 @@
    "pt-BR": "Rádio policial",
    "ru": "Полицейская рация",
    "tr": "Polis telsizi"
-  },
-  {
-   "zh": "警用电台位置",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "警用電台位置",
-   "en": "Police radio position",
-   "ja": "警察無線の位置",
-   "ko": "경찰 무전 위치",
-   "es": "Posición de radio policial",
-   "fr": "Position de la radio de police",
-   "de": "Polizeifunk-Position",
-   "pt-BR": "Posição do rádio policial",
-   "ru": "Положение полицейской рации",
-   "tr": "Polis telsizi konumu"
   },
   {
    "zh": "警用电台字幕",
@@ -57432,7 +57488,7 @@
   },
   {
    "zh": "详细情报位置",
-   "src": "qml/Veyra/SettingsPage.qml",
+   "src": "qml/SettingsPage.qml",
    "zh-TW": "詳細情報位置",
    "en": "Police details position",
    "ja": "警察情報の位置",
@@ -59669,6 +59725,20 @@
    "pt-BR": "Entrada do driver",
    "ru": "Вход драйвера",
    "tr": "Sürücü girişi"
+  },
+  {
+   "zh": "跟随默认",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "跟隨預設",
+   "en": "Use default",
+   "ja": "既定値に従う",
+   "ko": "기본값 따름",
+   "es": "Usar valor predeterminado",
+   "fr": "Utiliser le réglage par défaut",
+   "de": "Standardeinstellung verwenden",
+   "pt-BR": "Usar o padrão",
+   "ru": "Использовать настройку по умолчанию",
+   "tr": "Varsayılanı kullan"
   },
   {
    "zh": "路人 NPC",
@@ -62612,7 +62682,7 @@
   },
   {
    "zh": "通缉状态下方",
-   "src": "qml/Veyra/SettingsPage.qml",
+   "src": "qml/SettingsPage.qml",
    "zh-TW": "通緝狀態下方",
    "en": "Below the wanted level",
    "ja": "手配度の下",

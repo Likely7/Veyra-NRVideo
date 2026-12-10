@@ -1,5 +1,6 @@
 """NPC native calculation must preserve the existing library's evidence."""
 from collections import defaultdict
+import ctypes
 from dataclasses import asdict
 from pathlib import Path
 import tempfile
@@ -11,6 +12,24 @@ import numpy as np
 from gamesub.config import Config
 from gamesub.fingerprint import Library
 from gamesub.resources import Resource
+
+
+class NpcNativeBufferTests(unittest.TestCase):
+    def test_variable_native_result_lengths_do_not_grow_the_ctypes_type_cache(self):
+        from gamesub.npc_native import _array
+
+        values = np.arange(8192, dtype=np.int64)
+        pointer = values.ctypes.data_as(ctypes.POINTER(ctypes.c_int64))
+        def array_pointer_types():
+            return {key for key in ctypes._pointer_type_cache
+                    if isinstance(key, type) and issubclass(key, ctypes.Array)}
+        before = array_pointer_types()
+        for rows in range(301, 601):
+            view = _array(pointer, rows, 2)
+            self.assertEqual(view.shape, (rows, 2))
+            self.assertEqual(int(view[-1, -1]), rows*2-1)
+            self.assertTrue(np.shares_memory(view, values))
+        self.assertEqual(len(array_pointer_types() - before), 0)
 
 
 class NpcNativeTests(unittest.TestCase):

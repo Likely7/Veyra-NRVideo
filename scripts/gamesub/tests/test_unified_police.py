@@ -103,6 +103,24 @@ class UnifiedPoliceTest(unittest.TestCase):
         result=self.lib._limit_candidates([row(1,20),row(2,19),row(3,18),row(4,17)])
         self.assertEqual([r['n'] for r in result],[1,2,3])
 
+    def test_catalog_preserves_sparse_track_numbers_and_public_representatives(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("UPDATE tracks SET n=20002,title='语音',duration=3.125 WHERE n=2")
+            db.execute("UPDATE reference_sources SET n=20002 WHERE n=2")
+        lib=UnifiedTargetLibrary(self.path,self.lib.cfg)
+        try:
+            self.assertEqual(list(lib.tracks),[1,3,4,20002])
+            self.assertEqual(lib.by_id['A'],1)
+            self.assertEqual(lib.by_id['generic:C'],20002)
+            self.assertEqual(lib.tracks[20002],('generic:C','语音',3.125))
+            self.assertEqual(lib.track_duration(20002),3.125)
+            self.assertEqual(lib.catalog.representative(20002),1)
+            self.assertEqual(lib.identities[20002],('A','generic'))
+            with self.assertRaises(KeyError):
+                lib.track_duration(2)
+        finally:
+            lib.close()
+
     def test_compact_global_votes_select_one_variant_and_keep_real_runner(self):
         query={((k+1)<<6)|1:{20+7*k} for k in range(12)}
         def lookup(h):
@@ -160,6 +178,19 @@ class UnifiedPoliceTest(unittest.TestCase):
         catalog=PoliceCatalog.__new__(PoliceCatalog);catalog.resolve=Mock(return_value={'confirmed':True})
         catalog.for_track(self.lib,'generic:C')
         catalog.resolve.assert_called_once_with(('A','B','C'))
+
+    def test_conflicting_subtitles_do_not_keep_an_entire_session_of_ids(self):
+        self.lib.subtitle_db=sqlite3.connect(':memory:')
+        self.lib.subtitle_db.execute('CREATE TABLE subtitle_cue(audio_id,a,b,src,zh,speaker)')
+        self.lib.subtitle_db.executemany('INSERT INTO subtitle_cue VALUES(?,?,?,?,?,?)',
+            [('B',0.,4.,'One.','',''),('C',0.,4.,'Two.','','')])
+        # Focus the stress on retaining new conflicts rather than the fixture DB size.
+        self.lib.source_aliases_for=lambda aid:(aid,'B','C')
+        for i in range(1024):
+            self.assertEqual(self.lib.cues(f'police:{i}'),[])
+        self.assertLessEqual(len(self.lib.subtitle_conflicts),128)
+        self.assertIn('police:1023',self.lib.subtitle_conflicts)
+        self.assertNotIn('police:0',self.lib.subtitle_conflicts)
 
     def test_explicit_subtitle_source_keeps_one_complete_conflicting_alias_set(self):
         self.lib.subtitle_db=sqlite3.connect(':memory:')

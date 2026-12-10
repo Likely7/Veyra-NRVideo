@@ -16,6 +16,7 @@ def run(refs,pcm,mode,batches,mask=None):
  lib=Lib();lib.cfg=cfg;lib.verifier=WaveformVerifier(sr,TargetOptions());lib.options=TargetOptions()
  lib.by_id={a:i+1 for i,a in enumerate(refs)};lib.identities={n:(r.split(':')[-1],'test')for r,n in lib.by_id.items()}
  lib.references=refs.get;lib.tracks={n:(r,r,len(refs[r])/sr)for r,n in lib.by_id.items()}
+ lib.track_duration=lambda n:lib.tracks[n][2]
  pairs=np.array([(t,(t*17+9)<<6|4)for t in range(200)],np.int32)
  lib.track_postings=NS(reference_rows=lambda *args:pairs);lib.posting_index=NS(cap=1000,counts=np.full(1<<20,51,np.int32))
  seq=Sequence(lib,mode);events=[];records=[]
@@ -43,6 +44,20 @@ class SequenceMetadataTests(unittest.TestCase):
         self.channel.resource=NS(id='police_unified')
         self.channel.published_lanes=[]
         self.state=PoliceState()
+
+    def test_slow_verifier_only_queues_candidates_inside_the_pcm_window(self):
+        channel=self.channel
+        channel.resource.config=cfg
+        channel.closed=False
+        channel.error=''
+        channel.generation=2
+        channel.arrivals=[]
+        proposals=[CandidateProposal('mid',())]
+        for second in range(200):
+            channel.latest_window=NS(end=float(second))
+            channel.submit_proposals(channel.latest_window,proposals,2)
+        channel.submit_proposals(NS(end=190.),proposals,2)
+        self.assertEqual([w.end for w,_ in channel.arrivals],[197.,198.,199.])
 
     def lane(self,slot,origin,stamp,updates,*,asset='voice',occurrence=1):
         # SequenceChannel creates a fresh Engine for each new utterance; its

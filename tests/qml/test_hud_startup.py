@@ -54,10 +54,11 @@ assert initial.get('customLayout') == bridge.hud_config
 assert [initial.get(k) for k in ('radioDisplayMode', 'npcDisplayMode', 'musicDisplayMode', 'policeLanguageMode')] == [0, 1, 2, 1]
 assert bridge.calls == 1, f'Expected 1 layout call on startup, got {bridge.calls}'
 assert initial.get('hdrWhiteNits') == 203
-bridge.prefs['gameSubHdrSubtitleNits'] = 100
-bridge.preferencesChanged.emit()
-wait()
-assert bridge.display_states[-1].get('hdrWhiteNits') == 100
+for nits in (100, 350, 500):
+    bridge.prefs['gameSubHdrSubtitleNits'] = nits
+    bridge.preferencesChanged.emit()
+    wait()
+    assert bridge.display_states[-1].get('hdrWhiteNits') == nits
 bridge.include_hud = True
 bridge.recordingChanged.emit()
 wait()

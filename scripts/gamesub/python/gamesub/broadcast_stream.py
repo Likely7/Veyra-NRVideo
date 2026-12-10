@@ -1,5 +1,6 @@
 """One incremental full-length lookup for radio speech and songs; independent timeline validation."""
 from copy import copy
+from dataclasses import replace
 import hashlib
 import json
 import math
@@ -290,6 +291,9 @@ class BroadcastStreamEngine(Engine):
                             before=None
                         else:
                             before.revision=self.tracker.revision
+                            match = replace(match, media_stereo_difference_db=witness.media_stereo_difference_db,
+                                            media_stereo_points=witness.media_stereo_points)
+                            evidence = Evidence(discovery=match, query_view=view)
                         self.early=self.tracker_type(cfg)
                     else:
                         before=None

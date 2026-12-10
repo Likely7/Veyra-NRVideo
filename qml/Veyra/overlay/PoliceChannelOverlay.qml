@@ -1525,7 +1525,12 @@ Item {
         const role = value ? String(value.speakerRole || "").trim().toLowerCase() : ""
         if (["dispatcher","dispatch","central_dispatch","中央调度"].indexOf(role) >= 0) return "dispatcher"
         if (["officer","警员"].indexOf(role) >= 0) return "officer"
-        return role === "air_dispatch" ? role : ""
+        return ["air_dispatch", "military", "air_unit"].indexOf(role) >= 0 ? role : ""
+    }
+    function captionLabel(role) {
+        return role === "dispatcher" ? "调度中心" : role === "officer" ? "警员"
+            : role === "air_dispatch" ? "空中支援" : role === "military" ? "军方"
+            : role === "air_unit" ? "空中单位" : "警频"
     }
     function captionTime(value) {
         if (!value) return -1
@@ -1536,6 +1541,7 @@ Item {
     }
     function captionIsVisible(value) {
         if (!showCaption || !hasVideoArea || !value || value.visible === false || !captionPlain(value).trim()) return false
+        if (captionRole(value) === "military") return true
         const plain = captionPlain(value), visual = visualOnlyMessage(plain)
         if (hasAnyStatus && value.provisional !== true && visualObj !== null && visual !== "") {
             if (!visualStale && (visual === "lost" ? visualState === "lost"
@@ -1555,8 +1561,7 @@ Item {
                                                   ? (captionStable + captionDraft) : captionFallback
     readonly property string captionSourceText: (caption && caption.sourceText) ? String(caption.sourceText) : ""
     readonly property string captionSpeakerRole: captionRole(caption)
-    readonly property string captionSpeakerLabel: captionSpeakerRole === "dispatcher" ? "调度中心"
-        : captionSpeakerRole === "officer" ? "警员" : captionSpeakerRole === "air_dispatch" ? "空中支援" : "警频"
+    readonly property string captionSpeakerLabel: captionLabel(captionSpeakerRole)
     readonly property bool captionShowEnglish: (showSourceText || caption && caption.showEnglish === true) && captionSourceText.length > 0
     readonly property string captionIdentity: caption ? String(caption.identity || "") + "|" + captionDisplayPlain : ""
 
@@ -2878,13 +2883,15 @@ Item {
         readonly property int horizontalPadding: 12
         readonly property real badgeReserve: Math.ceil(Math.max(speakerMetrics.advanceWidth("调度中心"),speakerMetrics.advanceWidth("空中支援")))+24
         readonly property color channelInk: presented.role === "dispatcher" ? "#E9E0C6"
-            : presented.role === "officer" ? "#91B6DF" : presented.role === "air_dispatch" ? "#7FC7D0" : "#BEC4CA"
+            : presented.role === "officer" ? "#91B6DF" : presented.role === "air_dispatch" ? "#7FC7D0"
+            : presented.role === "military" ? "#AFC49B"
+            : presented.role === "air_unit" ? "#96CEDB" : "#BEC4CA"
         FontMetrics { id: speakerMetrics; font.family: root.uiFont; font.pixelSize: Math.max(11,root.pxMeta-1); font.weight: Font.Medium }
         ToneTransition { id: channelTone; targetColor: plate.channelInk; durationMs: 140 }
 
         function snapshot() {
             const c = inputCaption || {}, text = root.captionPlain(c), role = root.captionRole(c)
-            const label = role === "dispatcher" ? "调度中心" : role === "officer" ? "警员" : role === "air_dispatch" ? "空中支援" : "警频"
+            const label = root.captionLabel(role)
             const provisional = c.provisional === true
             let richHtml = root.escapeHtml(text)
             if (provisional) richHtml = c.stableText || c.provisionalText
@@ -3144,6 +3151,20 @@ Item {
                                     } else if (speakerRole === "air_dispatch") {
                                         ctx.beginPath(); ctx.moveTo(1.5,3); ctx.lineTo(10.5,3); ctx.moveTo(6,1.5); ctx.lineTo(6,9); ctx.stroke()
                                         ctx.beginPath(); ctx.moveTo(2,10.5); ctx.lineTo(6,8.5); ctx.lineTo(10,10.5); ctx.stroke()
+                                    } else if (speakerRole === "air_unit") {
+                                        ctx.beginPath()
+                                        ctx.moveTo(6,1); ctx.lineTo(7.1,4.2); ctx.lineTo(10.9,7.4)
+                                        ctx.lineTo(10.9,8.6); ctx.lineTo(7,7.1); ctx.lineTo(7,9.3)
+                                        ctx.lineTo(8.4,10.6); ctx.lineTo(8.4,11.1); ctx.lineTo(6,10.5)
+                                        ctx.lineTo(3.6,11.1); ctx.lineTo(3.6,10.6); ctx.lineTo(5,9.3)
+                                        ctx.lineTo(5,7.1); ctx.lineTo(1.1,8.6); ctx.lineTo(1.1,7.4)
+                                        ctx.lineTo(4.9,4.2); ctx.closePath(); ctx.fill()
+                                    } else if (speakerRole === "military") {
+                                        ctx.beginPath()
+                                        ctx.moveTo(1.8,2.4); ctx.lineTo(10.2,2.4); ctx.lineTo(10.2,6.3)
+                                        ctx.lineTo(6,10.6); ctx.lineTo(1.8,6.3); ctx.closePath(); ctx.stroke()
+                                        ctx.beginPath()
+                                        ctx.moveTo(3.8,6.6); ctx.lineTo(6,4.5); ctx.lineTo(8.2,6.6); ctx.stroke()
                                     } else {
                                         ctx.fillRect(2,6,1.5,5); ctx.fillRect(5,1,1.5,10); ctx.fillRect(8,4,1.5,7)
                                     }

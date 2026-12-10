@@ -10,7 +10,7 @@ from contextlib import closing
 import numpy as np
 
 from .fingerprint import HOP, Library
-from .native_compat import NativeCompatError, _load_library, _index_array
+from .native_compat import NativeCompatError, _load_library, _index_array, _native_array
 
 
 class _View(ct.Structure):
@@ -73,8 +73,7 @@ def _query(query):
 def _array(ptr,size,width=1):
     if not size:return np.empty((0,width),np.int64) if width>1 else np.empty(0,np.int64)
     if not ptr:raise NativeCompatError('Invalid NPC result pointer')
-    a=np.ctypeslib.as_array(ptr,shape=(size*width,))
-    return a.reshape(size,width) if width>1 else a
+    return _native_array(ptr,(size,width) if width>1 else (size,))
 
 
 class _Result:

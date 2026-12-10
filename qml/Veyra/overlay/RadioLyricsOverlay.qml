@@ -285,7 +285,7 @@ Item {
         property alias textColor: head.color
         property real progress: 0
         height: head.implicitHeight+6
-        Text {
+        GameSubCaption.CaptionText {
             id: head
             objectName:"lyricContinuationPreview"
             x:3; y:3; width:band.width-6
@@ -293,7 +293,6 @@ Item {
             textFormat:Text.PlainText; wrapMode:Text.Wrap
             horizontalAlignment: root.position==="right" ? Text.AlignRight : Text.AlignLeft
             maximumLineCount:2; elide:Text.ElideRight
-            style:Text.Outline; styleColor:"#141418"
         }
         Item {
             // Start at the line box, not in the padding above it, so the
@@ -301,14 +300,13 @@ Item {
             y:3; width:band.width; height:band.height-6
             visible:band.progress>0
             clip:true
-            Text {
+            GameSubCaption.CaptionText {
                 objectName:"lyricContinuationText"
                 x:head.x; width:head.width
                 y:-Math.max(0,implicitHeight-head.implicitHeight)*band.progress
                 text:head.text; font:head.font; color:head.color
                 textFormat:head.textFormat; wrapMode:head.wrapMode
                 horizontalAlignment:head.horizontalAlignment
-                style:head.style; styleColor:head.styleColor
             }
         }
     }
@@ -397,7 +395,7 @@ Item {
         }
         readonly property real textHeight: readingContinuation ? reading.height
             : primaryLine.implicitHeight+(showOriginal ? originalLine.implicitHeight+4 : 0)
-        Text {
+        GameSubCaption.CaptionText {
             id: primaryLine
             objectName: line.current ? (line.rowHorizontal ? "currentHorizontalLyric" : "currentVerticalLyric") : "neighborLyric"
             x: line.rowHorizontal ? (parent.width-width)/2 : 3
@@ -409,14 +407,14 @@ Item {
             font.pixelSize:Math.max(1,Math.floor(root.lyricSize(text)*line.fontFit))
             font.weight:Font.Normal
             color:line.current ? "#FAFAFA" : "#E5E5E5"
-            style:Text.Outline; styleColor:"#141418"
+            strongOutline:line.current
             horizontalAlignment:line.rowHorizontal || root.position === "top" ? Text.AlignHCenter
                 : root.position === "right" ? Text.AlignRight : Text.AlignLeft
             wrapMode:Text.Wrap
             maximumLineCount:line.inSideColumn && line.current ? root.sideLineLimits[0] : 1
             elide:Text.ElideRight
         }
-        Text {
+        GameSubCaption.CaptionText {
             id: originalLine
             objectName:"lyricOriginal"+line.cueNumber
             x:primaryLine.x; y:primaryLine.y+primaryLine.implicitHeight+4; width:primaryLine.width
@@ -424,7 +422,7 @@ Item {
             text:line.sourceText; textFormat:Text.PlainText
             font.family:root.lyricFont(text); font.pixelSize:Math.max(1,Math.floor(root.secondarySize(text)*line.fontFit))
             font.italic:!root.hasHan(text)
-            font.weight:Font.Normal; color:"#E5E5E5"; style:Text.Outline; styleColor:"#141418"
+            font.weight:Font.Normal; color:"#E5E5E5"; strongOutline:line.current
             horizontalAlignment:primaryLine.horizontalAlignment
             wrapMode:Text.Wrap
             maximumLineCount:line.inSideColumn && line.current ? root.sideLineLimits[1] : 1

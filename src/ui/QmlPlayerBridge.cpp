@@ -117,6 +117,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
     gameSub_->setOffsetMs(gameSubOffsetMs());
     gameSub_->setNpcMode(gameSubNpcMode());
+    applyPreference(QStringLiteral("gameSubMediaStereoFilter"));
     gameSub_->setAppearance(impl_->gameSubAppearance());
     applyPreference(QStringLiteral("gameSubEnabled"));
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)

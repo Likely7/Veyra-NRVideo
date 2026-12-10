@@ -157,10 +157,10 @@ class MusicRadioCoexistenceTest(unittest.TestCase):
         music.published.music=dict(title='Song A',artist='Artist',instrumental=False)
         music.published.duration=180
         music.published.cues=Library().cues('song-a')
-        music.caption=lambda *args:None
-        music.music=lambda now,offset:music.published.snapshot(now)['music']
-        radio.music=lambda *args:None
-        def caption(now,offset):
+        music.caption=lambda *args,**kwargs:None
+        music.music=lambda now,offset,**kwargs:music.published.snapshot(now,**kwargs)['music']
+        radio.music=lambda *args,**kwargs:None
+        def caption(now,offset,**kwargs):
             return dict(audio_id='programme',source_kind='radio',channel='radio',priority=10,
                         source_text='Host speaking over music.',translated_text='主持人在背景音乐上说话。',
                         capture_timestamp=3.,valid_until_us=4_000_000) if now<4 else None
@@ -181,8 +181,8 @@ class MusicRadioCoexistenceTest(unittest.TestCase):
     def test_dialogue_channel_cannot_publish_song_state(self):
         from gamesub.multi import MultiEngine
         radio=SimpleNamespace(resource=SimpleNamespace(id='radio',priority=10),cv=threading.Condition(),
-                              published=Display(),caption=lambda *_:None,
-                              music=lambda *_:{'audio_id':'programme'},error='',
+                              published=Display(),caption=lambda *_,**kwargs:None,
+                              music=lambda *_,**kwargs:{'audio_id':'programme'},error='',
                               processed_windows=0,replaced_windows=0)
         engine=MultiEngine([]);engine.channels=[radio]
         self.assertIsNone(engine.snapshot(10.)['music'])

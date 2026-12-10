@@ -357,13 +357,25 @@ Window {
 
     hdr_brightness = sec.findChild(QQuickItem, 'set-gamesub-hdr-brightness')
     check('GameSub HDR brightness defaults to the existing 203-nit setting',
-          val(hdr_brightness, 'value') == 'HDR 字幕（203 尼特）')
-    for choice, label in (('100', '正常字幕（100 尼特）'), ('203', 'HDR 字幕（203 尼特）')):
-        hdr_brightness.picked.emit(choice)
-        settle()
+          val(hdr_brightness, 'value') == '203 尼特（默认）')
+    check('GameSub HDR brightness offers nine choices from 100 to 500 nits',
+          [entry['id'] for entry in val(hdr_brightness, 'options')] ==
+          ['100', '150', '203', '250', '300', '350', '400', '450', '500'])
+    for choice in (100, 350, 500, 203):
+        hdr_brightness.picked.emit(str(choice))
+        settle(30)
         check(f'{choice}-nit GameSub brightness selection writes its preference and updates the label',
-              bridge.preferences.get('gameSubHdrSubtitleNits') == int(choice)
-              and val(hdr_brightness, 'value') == label)
+              bridge.preferences.get('gameSubHdrSubtitleNits') == choice
+              and val(hdr_brightness, 'value') == f"{choice} 尼特" + ('（默认）' if choice == 203 else ''))
+
+    stereo_filter = sec.findChild(QQuickItem, 'set-gamesub-media-stereo-filter')
+    check('GameSub media stereo filtering defaults to enabled', val(stereo_filter, 'checked'))
+    click_item(stereo_filter)
+    check('turning off stereo filtering saves the off preference',
+          bridge.preferences.get('gameSubMediaStereoFilter') is False and not val(stereo_filter, 'checked'))
+    click_item(stereo_filter)
+    check('stereo filtering can be switched back on',
+          bridge.preferences.get('gameSubMediaStereoFilter') is True and val(stereo_filter, 'checked'))
 
     custom_hud = sec.findChild(QQuickItem, 'set-gamesub-custom-hud')
     layout_row = sec.findChild(QQuickItem, 'gamesub-hud-layout-row')
@@ -405,6 +417,7 @@ Window {
     # Every row inside sec-gamesub must have a clear explanation hint.
     row_names = [
         'gamesub-status-row', 'gamesub-display-mode-row', 'gamesub-hdr-brightness-row', 'gamesub-hud-layout-row', 'gamesub-offset-row',
+        'gamesub-media-stereo-filter-row',
         'gamesub-radio-enabled-row', 'gamesub-size-row', 'gamesub-position-row',
         'gamesub-npc-enabled-row', 'npc-subtitle-mode-row',
         'gamesub-lyrics-enabled-row', 'gamesub-lyrics-size-row', 'gamesub-lyrics-position-row',
@@ -469,6 +482,11 @@ Window {
     click_item(radio_sw)
     check('radio toggle writes gameSubRadioEnabled=0', bridge.preferences.get('gameSubRadioEnabled') == 0 and not val(radio_sw, 'checked'))
     check('dialogue size stays enabled while NPC is still on', size_row.isEnabled())
+    # Scroll the NPC switch into view when the settings above it wrap.
+    npc_y = npc_sw.mapToItem(val(body_scroll, 'contentItem'), QPointF(0, 0)).y()
+    bottom = val(body_scroll, 'contentHeight') - body_scroll.height()
+    body_scroll.setProperty('contentY', max(0, min(npc_y - body_scroll.height()/2, bottom)))
+    settle(80)
     click_item(npc_sw)
     check('npc toggle writes gameSubNpcEnabled=0', bridge.preferences.get('gameSubNpcEnabled') == 0 and not val(npc_sw, 'checked'))
     check('dialogue size dims when both radio and NPC are off', not size_row.isEnabled())

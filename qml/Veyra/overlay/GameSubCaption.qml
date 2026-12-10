@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // A data-driven Qt Quick subtitle block. No recognition, polling or video reads.
-pragma ComponentBehavior: Bound
+// Keep the inline CaptionText unbound so RadioLyricsOverlay can instantiate it.
 import QtQuick
 
 Item {
@@ -23,6 +23,40 @@ Item {
     focus: false
     activeFocusOnTab: false
     enabled: false
+
+    // Text.Outline alone has no width setting. Extend it in four directions
+    // under the foreground, using the same glyphs, wrap and elision.
+    component CaptionText: Text {
+        id: face
+        property bool strongOutline: true
+        property string outlineText: text
+        readonly property real outlineOffset: Math.min(1.25, font.pixelSize / 40)
+        style: Text.Outline
+        styleColor: "black"
+        Repeater {
+            model: face.strongOutline && face.visible && face.text.length ? 4 : 0
+            delegate: Text {
+                required property int index
+                z: -1
+                opacity: 0.6
+                x: (index === 0 ? -1 : index === 1 ? 1 : 0) * face.outlineOffset
+                y: (index === 2 ? -1 : index === 3 ? 1 : 0) * face.outlineOffset
+                width: face.width
+                height: face.height
+                text: face.outlineText
+                textFormat: face.textFormat
+                font: face.font
+                color: face.styleColor
+                style: Text.Outline
+                styleColor: face.styleColor
+                horizontalAlignment: face.horizontalAlignment
+                verticalAlignment: face.verticalAlignment
+                wrapMode: face.wrapMode
+                maximumLineCount: face.maximumLineCount
+                elide: face.elide
+            }
+        }
+    }
 
     readonly property string original: caption ? String(caption.original || "") : ""
     readonly property string translation: caption ? String(caption.translation || "") : ""
@@ -90,19 +124,20 @@ Item {
             y: root.placement ? 4*root.customScale
                 : root.position === "top" ? 2 : Math.max(0,parent.height-height-2)
             spacing: 3*root.customScale
-            Text {
+            CaptionText {
                 objectName: "gameSubPrimaryLine"
                 width: parent.width
                 textFormat: Text.StyledText
                 text: (root.prefix ? '<font color="'+(root.caption.source === "npc" ? '#F7E6A5' : '#F38DBD')+'">'+root.escaped(root.prefix)+'</font>' : '') + root.escaped(root.primary)
+                // Keep the colored source label on the foreground only.
+                outlineText: root.escaped(root.prefix + root.primary)
                 color: "#FAFAFA"
                 font.family: root.uiFont; font.pixelSize: root.fontPx
                 font.weight: Font.Normal
-                style: Text.Outline; styleColor: "#141418"
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap; maximumLineCount: root.primaryLines; elide: Text.ElideRight
             }
-            Text {
+            CaptionText {
                 objectName: "gameSubOriginalLine"
                 width: parent.width
                 visible: root.showSecondary
@@ -111,7 +146,6 @@ Item {
                 color: "#E5E5E5"
                 font.family: root.uiFont; font.pixelSize: root.fontPx*.80
                 font.weight: Font.Normal
-                style: Text.Outline; styleColor: "#141418"
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap; maximumLineCount: 1; elide: Text.ElideRight
             }

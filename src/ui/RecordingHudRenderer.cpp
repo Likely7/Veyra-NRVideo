@@ -214,7 +214,8 @@ struct RecordingHudRenderer::Impl {
                 auto cropped = engine::GpuOverlayMailbox::cropPremultiplied(
                     rgba, width, height, stride,
                     engine::OverlayPixelFormat::Rgba8Premultiplied, flip,
-                    displayMode && state.value(QStringLiteral("hdrWhiteNits")).toInt() == 100 ? 100.0f : 203.0f);
+                    displayMode ? state.value(QStringLiteral("hdrWhiteNits")).toFloat()
+                                : engine::kDefaultOverlayHdrWhiteNits);
                 lastOverlaySerial = (cropped && cropped->valid()) ? cropped->serial : 0;
                 overlayMailbox->publish(std::move(cropped));
                 publishedToOverlay = true;

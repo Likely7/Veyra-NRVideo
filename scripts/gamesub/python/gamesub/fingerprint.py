@@ -60,6 +60,8 @@ class Match:
     evidence_age: float
     reference_id: str | None = None  # optional internal reference for a public source identity
     variant: str | None = None
+    media_stereo_difference_db: float | None = None
+    media_stereo_points: int = 0
 
 @dataclass(frozen=True)
 class Evidence:
@@ -103,8 +105,18 @@ class Library:
         self.an.target_sr=cfg.rate
         self.overlap_an=Analyzer(cfg.overlap_density) if cfg.overlap_density>cfg.density else None
         if self.overlap_an is not None: self.overlap_an.target_sr=cfg.rate
+        try:
+            self._load_tracks()
+        except BaseException:
+            self.db.close()
+            raise
+
+    def _load_tracks(self):
         self.tracks={n:(i,title,d) for n,i,title,d in self.db.execute('SELECT n,id,title,duration FROM tracks')}
         self.by_id={i:n for n,(i,_,_) in self.tracks.items()}
+
+    def track_duration(self, n):
+        return self.tracks[n][2]
 
     def hashes(self,y):
         return self._hashes(y,self.an)
@@ -246,7 +258,7 @@ class Library:
                 origin,count,last=verified
                 age=max(0.,dur-last*frame)
                 observed=origin*frame+dur
-                if age<=min(.30,self.cfg.fresh) and 0<=observed<=self.tracks[n][2]:
+                if age<=min(.30,self.cfg.fresh) and 0<=observed<=self.track_duration(n):
                     return Evidence(continuation=Match(id,observed,end,
                                           round(min(1.,count/(2*self.cfg.min_votes)),4),count,0,age))
             # No independently supported current position. The standard pass
@@ -283,7 +295,7 @@ class Library:
 
         def candidate(n,d,hits,span):
             pos=d*frame+dur
-            if not 0<=pos<=self.tracks[n][2]+.12: return None
+            if not 0<=pos<=self.track_duration(n)+.12: return None
             if not hits or (max(t for _,t in hits)-min(t for _,t in hits))*frame<span: return None
             # Use the target peak, including its distance from the first peak.
             ends={t+(h&63) for h,t in hits if t+(h&63)>=fresh_frame}
@@ -292,10 +304,16 @@ class Library:
             return count,n,d,max(0.,dur-max(ends)*frame),pos
 
         def match(row,second=0):
-            count,n,_,age,pos=row
+            count,n,origin,age,pos=row
             id,_,length=self.tracks[n]
             conf=min(1.,count/(2*c.min_votes))*(1-second/max(count,1))
-            return Match(id,min(pos,length),end,round(conf,4),count,second,age)
+            difference, points = None, 0
+            if getattr(self, 'media_stereo', False):
+                from .media_balance import matched_stereo_difference
+                difference, points = matched_stereo_difference(getattr(self, 'query_cache', None),
+                                                              c, len(y), pairs(n, origin))
+            return Match(id,min(pos,length),end,round(conf,4),count,second,age,
+                         media_stereo_difference_db=difference, media_stereo_points=points)
 
         for (n,d),upper in scores.most_common():
             if upper<c.min_votes//2 or (len(ranked)>=2 and upper<=ranked[1][0]): break

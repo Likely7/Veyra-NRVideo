@@ -1023,10 +1023,24 @@ VPage {
                             VSelect {
                                 objectName: "set-gamesub-hdr-brightness"
                                 implicitWidth: 190
-                                options: [{ id: "100", label: qsTr("正常字幕（100 尼特）") },
-                                          { id: "203", label: qsTr("HDR 字幕（203 尼特）") }]
-                                value: options[Number(veyra.preferences.gameSubHdrSubtitleNits) === 100 ? 0 : 1].label
+                                readonly property int nits: Number(veyra.preferences.gameSubHdrSubtitleNits ?? 203)
+                                function brightnessLabel(n) {
+                                    return n === 203 ? qsTr("203 尼特（默认）") : qsTr("%1 尼特").arg(n)
+                                }
+                                options: [100, 150, 203, 250, 300, 350, 400, 450, 500].map(n =>
+                                    ({ id: String(n), label: brightnessLabel(n) }))
+                                value: brightnessLabel(nits >= 100 && nits <= 500 ? nits : 203)
                                 onPicked: id => veyra.setPreference("gameSubHdrSubtitleNits", Number(id))
+                            }
+                        }
+                        VRow {
+                            objectName: "gamesub-media-stereo-filter-row"
+                            label: qsTr("电台、播客和歌词过滤")
+                            hint: qsTr("实验性功能。尝试过滤来自玩家所乘车辆以外的电台字幕，以及不通过玩家耳机播放的播客和音乐译文。节目声源的左右声道相差超过 8 dB 时，暂时隐藏对应字幕或歌词。")
+                            VSwitch {
+                                objectName: "set-gamesub-media-stereo-filter"
+                                checked: veyra.preferences.gameSubMediaStereoFilter ?? true
+                                onToggled: checked => veyra.setPreference("gameSubMediaStereoFilter", checked)
                             }
                         }
                         VRow {
