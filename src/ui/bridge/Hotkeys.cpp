@@ -108,6 +108,29 @@ bool QmlPlayerBridge::cycleFgMultiplier() {
     return true;
 }
 
+bool QmlPlayerBridge::pickFgMultiplier(int multiplier) {
+    auto& chain = impl_->chain;
+    const auto* node = chain.firstOf(engine::EffectType::FrameGeneration);
+    if (!node) { emit notice(tr("请先添加补帧节点"), true); return false; }
+    // setFgMultiplier would also switch FG on; a multiplier pick only changes the rate.
+    if (!node->enabled) { emit notice(tr("补帧未开启"), false); return false; }
+    bool offered = false;
+    for (const auto& choice : fgMultiplierChoices()) offered = offered || choice.toMap().value("id").toInt() == multiplier;
+    if (!offered) { emit notice(tr("补帧倍率超出当前后端范围"), true); return false; }
+    const int current = int(chain.fgMultiplier);
+    if (multiplier == current) return true;
+    setFgMultiplier(multiplier);
+    if (int(chain.fgMultiplier) != multiplier) {
+        // The setter (or the engine through revalidate) refused and said why.
+        veyra::log::info("ui-fullscreen", std::format("bar fg multiplier {}->{} refused", current, multiplier));
+        return false;
+    }
+    impl_->hotkeyFailedMultiplier = 0;  // an explicit pick starts the key's cycle afresh
+    veyra::log::info("ui-fullscreen", std::format("bar fg multiplier {}->{}", current, multiplier));
+    emit notice(fgRateNotice(multiplier), false);
+    return true;
+}
+
 // What frame generation will actually do at multiplier m, for the confirmation.
 QString QmlPlayerBridge::fgRateNotice(int multiplier) const {
     // Compare shows real frames only, so frame generation is paused while it is on.

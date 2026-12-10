@@ -110,6 +110,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool fgLowQueue READ fgLowQueue WRITE setFgLowQueue NOTIFY settingsChanged)
     Q_PROPERTY(int nvidiaLowLatency READ nvidiaLowLatency WRITE setNvidiaLowLatency NOTIFY presentationChanged)
     Q_PROPERTY(bool nvidiaLowLatencyAvailable READ nvidiaLowLatencyAvailable NOTIFY effectCapabilitiesChanged)
+    // In effect on the running presenter; nvidiaLowLatency is the saved request.
+    Q_PROPERTY(bool nvidiaLowLatencyActive READ nvidiaLowLatencyActive NOTIFY perfChanged)
     Q_PROPERTY(int latencyProfile READ latencyProfile WRITE setLatencyProfile NOTIFY presentationChanged)
 
     // --- colour settings ---------------------------------------------------
@@ -857,6 +859,7 @@ public:
     int nvidiaLowLatency() const;
     void setNvidiaLowLatency(int value);
     bool nvidiaLowLatencyAvailable() const;
+    bool nvidiaLowLatencyActive() const;
     int latencyProfile() const;
     void setLatencyProfile(int value);
     void setFgLowQueue(bool value);
@@ -1789,6 +1792,9 @@ public:
     // validation, and confirms the result with a notice.
     Q_INVOKABLE bool cyclePreset(int step);      // +1 next, -1 previous, same edit mode, wraps
     Q_INVOKABLE bool cycleFgMultiplier();        // next of fgMultiplierChoices(), wraps
+    // The fullscreen bar's multiplier segments: sets an offered multiplier while
+    // frame generation is on, never switches it on (unlike the fgMultiplier setter).
+    Q_INVOKABLE bool pickFgMultiplier(int multiplier);
     Q_INVOKABLE bool toggleFgHotkey();
     Q_INVOKABLE bool toggleSrHotkey();
     Q_INVOKABLE bool toggleNrHotkey();           // every NR layer, like the NR master switch

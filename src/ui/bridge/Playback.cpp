@@ -123,7 +123,9 @@ bool QmlPlayerBridge::submitFpsKnown() const { return xessPresenting(impl_->snap
 // intervals between them are not observed here, so there is no 1% low.
 double QmlPlayerBridge::submitLowFps() const { return submitLowFpsKnown() ? *impl_->snapshot.submissionLow1Fps : 0.0; }
 bool QmlPlayerBridge::submitLowFpsKnown() const { return !xessPresenting(impl_->snapshot) && impl_->snapshot.submissionLow1Fps.has_value(); }
-QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交") : tr("提交"); }
+// "fps": the frame rate we submitted, not the verb 提交 of a form (the catalog
+// lookup ignores context unless an entry has one).
+QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交", "fps") : tr("提交", "fps"); }
 bool QmlPlayerBridge::scanoutStatsActive() const {
     const auto& s = impl_->snapshot;
     return !xessPresenting(s) && s.scanoutStatsSupported && s.scanoutFps.has_value();

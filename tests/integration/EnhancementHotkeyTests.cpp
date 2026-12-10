@@ -186,6 +186,19 @@ struct EnhancementHotkeyBridgeTest {
         arm(bridge, engine::EffectType::FrameGeneration, false);
         check(!bridge.cycleFgMultiplier() && !bridge.fgEnabled() && lastNotice(notices) == QmlPlayerBridge::tr("补帧未开启"),
               "multiplier key with FG off leaves FG off and says so");
+        // The fullscreen bar's multiplier segments: a pick never switches FG on.
+        {
+            const auto before = s.chain.fgMultiplier;
+            notices.clear();
+            check(!bridge.pickFgMultiplier(3) && !bridge.fgEnabled() && s.chain.fgMultiplier == before &&
+                  lastNotice(notices) == QmlPlayerBridge::tr("补帧未开启"),
+                  "a bar multiplier pick with FG off leaves FG and the multiplier alone and says so");
+            const auto withNode = s.chain;
+            s.chain.nodeCount = 0;
+            check(!bridge.pickFgMultiplier(3) && lastNotice(notices) == QmlPlayerBridge::tr("请先添加补帧节点"),
+                  "a bar multiplier pick without an FG node asks for one");
+            s.chain = withNode;
+        }
         // A ceiling-limited backend (XeSS, deterministic through the native-cap path).
         auto pending = bridge.settings();
         pending.frameGenerationBackend = engine::FrameGenerationBackend::XeSS;
@@ -199,15 +212,27 @@ struct EnhancementHotkeyBridgeTest {
         s.chain.fgMultiplier = 4;
         arm(bridge, engine::EffectType::FrameGeneration);
         const auto backend = bridge.settings().frameGenerationBackend;
+        check(!bridge.pickFgMultiplier(6) && s.chain.fgMultiplier == 4 && bridge.fgEnabled() &&
+              lastNotice(notices) == QmlPlayerBridge::tr("补帧倍率超出当前后端范围"),
+              "a bar pick the backend does not offer (6X on XeSS) is refused and changes nothing");
+        check(bridge.pickFgMultiplier(4) && s.chain.fgMultiplier == 4, "picking the live multiplier is a no-op success");
         if (bridge.cycleFgMultiplier()) {
             check(s.chain.fgMultiplier == 2 && lastNotice(notices) == QmlPlayerBridge::tr("补帧 %1X").arg(2), "XeSS 4X wraps to 2X with a notice");
             check(bridge.cycleFgMultiplier() && s.chain.fgMultiplier == 3, "2X steps to 3X");
+            check(bridge.pickFgMultiplier(4) && s.chain.fgMultiplier == 4 && bridge.fgEnabled() &&
+                  lastNotice(notices) == QmlPlayerBridge::tr("补帧 %1X").arg(4),
+                  "a bar pick sets an offered multiplier, keeps FG on and confirms it");
+            s.chain.fgMultiplier = 4;
             skip("multiplier refusal path not exercised: the engine accepted XeSS here");
         } else {
-            skip("multiplier success path (wrap 4X->2X, 2X->3X) not exercised: the engine refused XeSS here");
+            skip("multiplier success path (wrap 4X->2X, 2X->3X, bar pick) not exercised: the engine refused XeSS here");
             // This machine cannot run XeSS: every step is refused and remembered.
             check(s.chain.fgMultiplier == 4 && s.hotkeyFailedMultiplier == 2 && lastWasError(notices),
                   "a refused multiplier keeps the old one, is remembered and the setter's error is shown");
+            notices.clear();
+            check(!bridge.pickFgMultiplier(3) && s.chain.fgMultiplier == 4 && bridge.fgEnabled() && s.hotkeyFailedMultiplier == 2 &&
+                  lastWasError(notices),
+                  "a bar pick the engine refuses keeps the old multiplier, shows the setter's error and leaves the key's cycle alone");
             check(!bridge.cycleFgMultiplier() && s.chain.fgMultiplier == 4 && s.hotkeyFailedMultiplier == 3,
                   "the next press steps past the refused multiplier (3X)");
             check(!bridge.cycleFgMultiplier() && s.chain.fgMultiplier == 4 && s.hotkeyFailedMultiplier == 0 &&

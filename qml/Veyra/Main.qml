@@ -761,7 +761,9 @@ Window {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 16
-        width: Math.min(330, Math.max(180, parent.width - 424))
+        // Clear of a docked controller panel (its own window over the right edge).
+        anchors.rightMargin: 16 + root.controllerInset
+        width: Math.min(330, Math.max(180, root.videoAreaWidth - 424))
         maximumHeight: Math.max(120, root.height - (root.page === "node" ? Math.min(root.height * 0.6, 460) : 90))
         visible: root.quickPanelShown && veyra.hasSource
         onCloseRequested: root.closeQuickPanel()
