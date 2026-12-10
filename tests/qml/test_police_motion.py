@@ -103,7 +103,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         deployments=[dict(unit='空中单位',stage='on_scene',updatedAt=98),dict(unit='战术单位',stage='en_route',updatedAt=98)])
     wide = copy.deepcopy(full)
     wide['location']['place'] = '繁缕街上的鲍威尔建材仓库以北、沿滨海道路前往高速公路出口附近'
-    wide['deployments'].append(dict(unit='急救单位',stage='en_route',updatedAt=98))
+    wide['deployments'].append(dict(unit='特警',stage='en_route',updatedAt=98))
     caption = dict(visible=True,identity='motion-fixed',speakerRole='officer',text='注意前方路口。',updatedAt=99)
     hud.setProperty('currentTimeSec', 100.)
     hud.setProperty('caption', caption)
@@ -167,14 +167,14 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     air, tactical = unit('空中单位'),unit('战术单位')
     apply(wide)
     packing = sample('three_units_wide')
-    check('two units stay on the first row and a third wraps inside the minimap width',len(items('policeDeploymentChip')) == 3 and air.y() == tactical.y() and unit('急救单位').y() > air.y())
+    check('two units stay on the first row and a third wraps inside the minimap width',len(items('policeDeploymentChip')) == 3 and air.y() == tactical.y() and unit('特警').y() > air.y())
     check('retained support delegates survive layout change',unit('空中单位') == air and unit('战术单位') == tactical)
     check('arrival never scales text',all(u[-1] == 1 for x in packing for u in x['units']))
     narrow_three = copy.deepcopy(full)
     narrow_three['deployments'] = wide['deployments']
     apply(narrow_three)
     wrapping = sample('three_units_narrow')
-    third_y = [next(u[2] for u in x['units'] if u[0] == '急救单位') for x in wrapping]
+    third_y = [next(u[2] for u in x['units'] if u[0] == '特警') for x in wrapping]
     check('third unit keeps one stable wrapped slot during width changes',third_y[-1] > 0 and len(set(third_y)) == 1)
     x,y = tactical.x(),tactical.y()
     no_tactical = copy.deepcopy(narrow_three)

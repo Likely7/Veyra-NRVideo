@@ -516,6 +516,8 @@ class _Stream:
         display.offset = self.offset_ms/1000
         snapshot = display.snapshot(now)
         self._music(snapshot.get('music'))
+        if (reason := snapshot.get('police_reset')):
+            self._police(None, reason=reason)
         self._police(snapshot.get('police_status'))
         if 'captions' in snapshot:
             captions = snapshot['captions']

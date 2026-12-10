@@ -23,6 +23,7 @@ struct GpuOverlayImage {
     uint32_t rectW = 0;
     uint32_t rectH = 0;
     OverlayPixelFormat format = OverlayPixelFormat::Rgba8Premultiplied;
+    float hdrWhiteNits = 203.0f; // default matches upstream; GameSub preview may use 100 nits
     std::vector<uint8_t> pixels; // tightly packed rectW * rectH * 4 bytes
 
     bool valid() const noexcept {
@@ -64,7 +65,7 @@ public:
     // since alpha is always byte 3 / 0xFF000000u). Returns nullptr if fully transparent.
     static std::shared_ptr<const GpuOverlayImage> cropPremultiplied(
         const void* data, int width, int height, size_t strideBytes,
-        OverlayPixelFormat format, bool flipY = false)
+        OverlayPixelFormat format, bool flipY = false, float hdrWhiteNits = 203.0f)
     {
         if (!data || width <= 0 || height <= 0) return nullptr;
         const uint32_t w = uint32_t(width);
@@ -164,6 +165,7 @@ public:
         image->rectW = rightBound - minX;
         image->rectH = maxY - minY + 1u;
         image->format = format;
+        image->hdrWhiteNits = hdrWhiteNits == 100.0f ? 100.0f : 203.0f;
 
         const size_t copyRowBytes = size_t(image->rectW) * 4u;
         image->pixels.resize(copyRowBytes * size_t(image->rectH));

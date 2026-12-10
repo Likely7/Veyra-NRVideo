@@ -385,7 +385,7 @@ def _applies_to_suspect(effect):
     q = effect.get("qualifiers", {})
     scope = str(q.get("subject_scope", effect.get("subject", ""))).lower()
     return not (scope in ("police", "officer", "police_unit", "support_unit",
-                          "shooter", "unidentified_driver", "bystander", "victim", "civilian",
+                          "unidentified_driver", "bystander", "victim", "civilian",
                           "speaker_officer", "speaker_unit", "addressed_units", "addressed_police_units",
                           "all_police_units", "responding_police_units", "pursuit_units", "canine", "canine_unit",
                           "swat_officers", "rappel_officers", "ems", "fire_department", "emergency_response")
@@ -408,6 +408,63 @@ def _appearance_description(person):
     items = [person.get("baseDescription", "")]
     items.extend(fact.get("description", "") for fact in person.get("attributes", {}).values())
     return " · ".join(dict.fromkeys(x for x in items if x))
+
+
+def merge_single_person(status, incoming=(), multiple=False):
+    """Bind anonymous person facts only while exactly one explicit person exists."""
+    if multiple or status.get('suspects',{}).get('state') in ('multiple','split'):
+        status['_multiplePeople'] = True
+    if status.get('_multiplePeople'):
+        return None
+    people = (status.get('appearances',[]) + status.get('clothing',[]) + [status.get('appearance',{})]
+              + list(status.get('_appearanceKnowledge',{}).values()))
+    subjects = {_subject(p.get('subjectId')) for p in people if p}
+    subjects.update(_subject(s) for s in incoming)
+    subjects -= {'unattributed','inherit_composed_subject'}
+    if len(subjects) > 1:
+        status['_multiplePeople'] = True
+    if len(subjects) != 1:
+        return None
+    subject = next(iter(subjects))
+    appearances = status.get('appearances',[])
+    anonymous = status.get('appearance',{})
+    if anonymous and _subject(anonymous.get('subjectId')) == 'unattributed':
+        matches = [p for p in appearances if _subject(p.get('subjectId')) == subject]
+        combined = {}
+        for person in sorted([anonymous]+matches,key=lambda p:p.get('updatedAt',-1)):
+            for key,value in person.items():
+                if key == 'attributes':
+                    attributes = combined.setdefault(key,{})
+                    for name,fact in value.items():
+                        if name not in attributes or fact.get('updatedAt',-1) >= attributes[name].get('updatedAt',-1):
+                            attributes[name] = deepcopy(fact)
+                elif value is not None and value != '':
+                    combined[key] = deepcopy(value)
+            if person.get('description') and not person.get('baseDescription') and not person.get('attributes'):
+                combined['baseDescription'] = person['description']
+        combined.update(subjectId=subject,description=_appearance_description(combined))
+        status['appearances'] = [p for p in appearances if _subject(p.get('subjectId')) != subject]+[combined]
+        status.pop('appearance',None)
+    clothing = status.get('clothing',[])
+    bound = [p for p in clothing if _subject(p.get('subjectId')) in (subject,'unattributed')]
+    if any(_subject(p.get('subjectId')) == 'unattributed' for p in bound):
+        parts = {}
+        for person in bound:
+            for key,part in person.get('parts',{}).items():
+                if key not in parts or part.get('updatedAt',-1) >= parts[key].get('updatedAt',-1):
+                    parts[key] = deepcopy(part)
+        status['clothing'] = [p for p in clothing if p not in bound]+[dict(subjectId=subject,parts=parts)]
+    knowledge = status.get('_appearanceKnowledge',{})
+    if 'unattributed' in knowledge:
+        anonymous = knowledge.pop('unattributed')
+        if anonymous.get('updatedAt',-1) >= knowledge.get(subject,{}).get('updatedAt',-1):
+            knowledge[subject] = dict(anonymous,subjectId=subject)
+    meta = status.get('_uiFactMeta',{})
+    for target in ('appearance','clothing'):
+        old = meta.pop(target+':unattributed',None)
+        if old and old.get('reportedAt',-1) >= meta.get(target+':'+subject,{}).get('reportedAt',-1):
+            meta[target+':'+subject] = old
+    return subject
 
 
 def _same_values(old, new):
@@ -442,7 +499,7 @@ def _contact(state, values, stamp, q, report):
     subject = _subject(values.get('subjectId') or report.get('subject_id'))
     observer = _observer(values.get('observerId') or q.get('observer_id'))
     contacts = state.status.setdefault('_visualContacts', {})
-    if visual == 'lost' and q.get('observer_scope') == 'all':
+    if visual == 'lost' and (q.get('observer_scope') == 'all' or observer == 'unknown'):
         contacts = {key:fact for key,fact in contacts.items()
                     if subject != 'unattributed' and fact.get('subjectId') != subject}
     elif visual == 'lost' and observer != 'unknown':
@@ -603,6 +660,12 @@ def _clear(state, effect, report):
 
 def apply_reviewed_effects(state, effects, stamp, report):
     """Apply a sentence's ordered facts through the existing state object."""
+    from .police_semantics import normalize_player_effects, sanitize_player_effects
+    effects = sanitize_player_effects(effects) if report.get('schema_version', 1) >= 2 else normalize_player_effects({}, effects)
+    single = merge_single_person(state.status,
+        [e.get('values',{}).get('subjectId') for e in effects if e.get('target') in ('appearance','clothing')
+         and e.get('operation') != 'clear' and _applies_to_suspect(e)],
+        any(e.get('target') == 'suspects' and e.get('values',{}).get('state') in ('multiple','split') for e in effects))
     for original in effects:
         effect = deepcopy(original)
         target = effect.get("target")
@@ -612,8 +675,10 @@ def apply_reviewed_effects(state, effects, stamp, report):
         if not isinstance(values, dict):
             continue
         q = effect.get("qualifiers", {})
+        if single and target in ('appearance','clothing') and _subject(values.get('subjectId')) == 'unattributed':
+            values['subjectId'] = single
         time_scope = q.get("time_scope", "unspecified")
-        if q.get('subject_scope') in ('shooter','unidentified_driver'):
+        if q.get('subject_scope') == 'unidentified_driver' or (q.get('subject_scope') == 'shooter' and target != 'threat'):
             continue
         if target == 'location' and values.get('role') in DEPLOYMENT_LOCATIONS and effect.get('operation') != 'clear':
             old_display = state.status.get('displayLocation',{})
@@ -625,7 +690,7 @@ def apply_reviewed_effects(state, effects, stamp, report):
         if target in ("mobility", "appearance", "clothing", "visual", "location",
                       "threat", "suspects", "tracker") and not _applies_to_suspect(effect):
             continue
-        if target in ("mobility", "visual", "location", "threat", "tracker") and _unbound_against_known_person(state, effect, report):
+        if target == "tracker" and _unbound_against_known_person(state, effect, report):
             continue
         if target == 'location' and time_scope == 'future' and values.get('role') in (
                 'suspect_destination','destination','intended_destination') and values.get('place'):
@@ -795,8 +860,7 @@ def apply_reviewed_effects(state, effects, stamp, report):
                     certainty=q.get('certainty','unknown'),reportId=report_id)
                 meta[meta_key] = dict(q,reportedAt=stamp)
                 continue
-            previous = next((p for p in people if p.get("subjectId") == subject), {}) if subject != "unattributed" else (
-                state.status.get("appearance", {}) if state.status.get("appearance", {}).get("reportId") == report_id else {})
+            previous = next((p for p in people if p.get("subjectId") == subject), {}) if subject != "unattributed" else state.status.get("appearance", {})
             value = deepcopy(previous)
             value.update({k:v for k,v in values.items() if k not in ("description", "attribute", "attributes")})
             for attribute, fact in values.get('attributes',{}).items():
@@ -806,6 +870,10 @@ def apply_reviewed_effects(state, effects, stamp, report):
                     description=values.get("description", ""), updatedAt=stamp, certainty=q.get("certainty"))
             elif "description" in values:
                 value["baseDescription"] = values["description"]
+            if value.get('identityConfirmed'):
+                value['known'] = True
+            if values.get('dyeMarked'):
+                value['markingUpdatedAt'] = stamp
             value.update(description=_appearance_description(value), updatedAt=stamp)
             value.update(timeScope=time_scope, certainty=q.get("certainty", "unknown"),
                          reportId=report_id)

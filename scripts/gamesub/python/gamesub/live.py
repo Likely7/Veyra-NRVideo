@@ -255,7 +255,7 @@ class Engine:
             if occurrence:
                 report=catalog.for_track(self.lib,line.audio_id)
                 if report:
-                    report=dict(report,updatedAt=end,occurrence=self.police_occurrence+1)
+                    report=dict(report,updatedAt=end,startedAt=origin,occurrence=self.police_occurrence+1)
                     police=deepcopy(self.police)
                     police.apply(report)
                     police_status=police.snapshot()

@@ -181,11 +181,11 @@ class ReviewedStateTests(unittest.TestCase):
         result=self.apply(effect('mobility',{'mode':'foot'},subject_scope='speaker_unit'))
         self.assertEqual(result['mobility']['mode'],'car')
 
-    def test_unattributed_person_cannot_overwrite_bound_suspects_vehicle(self):
+    def test_unattributed_player_updates_known_suspects_vehicle(self):
         self.apply(effect("appearance", {"subjectId":"suspect_a","description":"嫌犯A外观"}),
                    effect("mobility", {"mode":"vehicle","vehicleClass":"汽车"}))
         result = self.apply(effect("mobility", {"mode":"on_foot"}, operation="replace", subject_scope="unassigned_male"))
-        self.assertEqual(result["mobility"]["mode"], "vehicle")
+        self.assertEqual(result["mobility"]["mode"], "foot")
 
     def test_partial_vehicle_description_preserves_known_mode_and_model(self):
         self.apply(effect("mobility", {"mode":"vehicle","model":"已通报车型"}))
@@ -201,6 +201,12 @@ class ReviewedStateTests(unittest.TestCase):
         self.assertEqual(self.state.status['mobility']['mode'],'swimming')
         result = self.apply(effect("mobility", {"mode":"airborne"}, operation="replace"))
         self.assertEqual(result["mobility"]["description"], "空中移动")
+        self.assertEqual((result["mobility"]["mode"], result["mobility"]["reportedMode"]), ("foot", "airborne"))
+        self.assertEqual(self.state.status["mobility"]["mode"], "airborne")
+        result = self.apply(effect("mobility", {"mode":"aircraft", "model":"直升机"}, operation="replace"))
+        self.assertEqual(result["mobility"]["mode"], "aircraft")
+        self.assertNotIn("reportedMode", result["mobility"])
+        self.assertIn("直升机", result["mobility"]["description"])
 
     def test_appearance_attributes_merge_and_clear_locally_for_explicit_person(self):
         self.apply(effect("appearance", {"subjectId":"suspect_a","description":"健壮"}),
@@ -211,14 +217,14 @@ class ReviewedStateTests(unittest.TestCase):
         self.assertEqual(person["description"], "健壮 · 秃头")
         self.assertNotIn("eyewear", person["attributes"])
 
-    def test_unattributed_appearance_does_not_combine_different_reports(self):
+    def test_unattributed_appearance_combines_single_player_reports(self):
         self.apply(effect("appearance", {"subjectId":"unattributed","description":"秃头","attribute":"hair"}))
         result = self.apply(effect("appearance", {"subjectId":"unattributed","description":"太阳镜","attribute":"eyewear"}))
-        self.assertEqual(result["appearance"]["description"], "太阳镜")
+        self.assertEqual(result["appearance"]["description"], "秃头 · 太阳镜")
 
     def test_confirmed_named_people_keep_separate_appearance_updates(self):
-        self.apply(effect("appearance", {"subjectId":"jason_duval", "identityConfirmed":True, "name":"杰森·杜瓦尔"}))
-        self.apply(effect("appearance", {"subjectId":"lucia_caminos", "identityConfirmed":True, "name":"露西娅·卡米诺斯"}))
+        self.apply(effect("appearance", {"subjectId":"jason_duval", "identityConfirmed":True, "name":"杰森"}))
+        self.apply(effect("appearance", {"subjectId":"lucia_caminos", "identityConfirmed":True, "name":"露西娅"}))
         result = self.apply(effect("appearance", {"subjectId":"jason_duval", "attribute":"eyewear", "description":"太阳镜"}))
         people = {p["subjectId"]:p for p in result.get("appearances", [])}
         self.assertEqual(set(people), {"jason_duval", "lucia_caminos"})
@@ -460,7 +466,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(report["updates"], {"_ui_effects":[]})
 
     def test_complete_native_identity_reports_apply_the_reviewed_identity(self):
-        for subject, name in (("jason_duval", "杰森·杜瓦尔"), ("lucia_caminos", "露西娅·卡米诺斯")):
+        for subject, name in (("jason_duval", "杰森"), ("lucia_caminos", "露西娅")):
             for with_priors in (False, True):
                 rule = "dispatch: suspect known" + (" with priors" if with_priors else "") + " - " + subject.replace("_", " ")
                 with self.subTest(rule=rule):
@@ -478,7 +484,7 @@ class CatalogTests(unittest.TestCase):
                     self.assertTrue(any(p.get("name") == name and p.get("identityConfirmed") for p in people))
 
     def test_contextual_identity_fragment_without_the_native_identity_rule_stays_inert(self):
-        item = effect("appearance", {"subjectId":"jason_duval", "identityConfirmed":True, "name":"杰森·杜瓦尔"})
+        item = effect("appearance", {"subjectId":"jason_duval", "identityConfirmed":True, "name":"杰森"})
         for rule in (None, "dispatch: suspect spotted in location"):
             doc = document([])
             doc["metadata_status"] = "verified_event"

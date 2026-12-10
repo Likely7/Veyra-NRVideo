@@ -14,7 +14,7 @@ import sqlite3
 from .police_clothing import clothing_update, merge_clothing
 from .police_support import support_update
 from .police_semantics import normalize_reviewed_effects
-from .police_ui_metadata import annotation_is_accepted, common_effects, apply_reviewed_effects, project_display_location
+from .police_ui_metadata import annotation_is_accepted, common_effects, apply_reviewed_effects, project_display_location, merge_single_person
 
 
 VERIFIED = {'verified_event', 'verified_speech_context', 'verified_grammar_no_event_id'}
@@ -242,10 +242,10 @@ def _project_rule(document):
         result['threat'] = dict(label='重武装嫌犯' if 'dispatch: suspect confirmed heavily armed' in rules else '武装嫌犯', certainty='confirmed')
     if 'dispatch: suspects have split up' in rules:
         result['suspects'] = dict(state='split', label='多名嫌犯已分开')
-    known = {'dispatch: suspect known - jason duval': ('jason', '杰森·杜瓦尔'),
-             'dispatch: suspect known with priors - jason duval': ('jason', '杰森·杜瓦尔'),
-             'dispatch: suspect known - lucia caminos': ('lucia', '露西娅·卡米诺斯'),
-             'dispatch: suspect known with priors - lucia caminos': ('lucia', '露西娅·卡米诺斯')}
+    known = {'dispatch: suspect known - jason duval': ('jason', '杰森'),
+             'dispatch: suspect known with priors - jason duval': ('jason', '杰森'),
+             'dispatch: suspect known - lucia caminos': ('lucia', '露西娅'),
+             'dispatch: suspect known with priors - lucia caminos': ('lucia', '露西娅')}
     for rule in rules & known.keys():
         _, name = known[rule]
         result['suspects'] = dict(state='identified', label=name, identified=True)
@@ -264,6 +264,32 @@ def _project_rule(document):
     return result
 
 
+_SUSPECT_DOWN_NATIVE_HASHES = frozenset(('42f6722a', '6ff3ab17'))
+_SUSPECT_DOWN_NATIVE_NAMES = frozenset(('dispatch: one suspect down', 'dispatch: final suspect down'))
+
+
+def _native_suspect_down(document):
+    if document.get('category') != 'dispatch_central':
+        return False
+    known = document.get('confirmed', {})
+    expansions = known.get('grammar_expansions', [])
+    raw_hashes = list(known.get('native_rule_hashes', []))
+    raw_hashes.extend(h for e in expansions if (h := e.get('native_rule_hash')))
+    names = {name for g in expansions if (name := g.get('native_rule_name'))}
+    annotation = document.get('ui_annotation', {})
+    if document.get('metadata_status') not in VERIFIED:
+        if annotation.get('association_basis') != 'exact_resource_text_native_grammar_match' or not annotation_is_accepted(document):
+            return False
+        refs = [str(ref).split(':') for ref in annotation.get('review_refs', [])]
+        if not refs or any(len(ref) != 4 or ref[0] != 'native' for ref in refs):
+            return False
+        raw_hashes.extend(ref[2] for ref in refs)
+    hashes = {str(h).lower().removeprefix('0x') for h in raw_hashes}
+    # A document can have multiple native associations. Require agreement
+    # rather than treating one possible association as a terminal report.
+    return bool(hashes or names) and hashes <= _SUSPECT_DOWN_NATIVE_HASHES and names <= _SUSPECT_DOWN_NATIVE_NAMES
+
+
 class PoliceCatalog:
     def __init__(self, path):
         self.db = sqlite3.connect(Path(path).resolve().as_uri() + '?mode=ro', uri=True)
@@ -271,6 +297,10 @@ class PoliceCatalog:
             self.db.close()
             raise ValueError('Police metadata requires database schema 3')
         self.translations = {}
+        self.suspect_down_audio = frozenset()
+        if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pursuit_reset_audio'").fetchone():
+            self.suspect_down_audio = frozenset(asset_id for asset_id, in self.db.execute(
+                "SELECT asset_id FROM pursuit_reset_audio WHERE event='suspect_down'"))
         if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='official_parameter_translations'").fetchone():
             for slot, en, zh, originals, evidence, method in self.db.execute(
                     'SELECT slot_name,value_en,value_zh,original_zh_variants_json,evidence_json,method FROM official_parameter_translations'):
@@ -301,6 +331,10 @@ class PoliceCatalog:
         common = {k: v for k, v in projections[0].items() if all(p.get(k) == v for p in projections[1:])}
         if semantic_verified:
             common = {"_ui_effects": common_effects([p.get("_ui_effects", []) for p in projections])}
+        suspect_down = verified and all(aid in self.suspect_down_audio or _native_suspect_down(doc)
+                                       for aid,doc in zip(asset_ids,documents))
+        if suspect_down:
+            common = {}
         first = documents[0]
         c = first.get('confirmed', {})
         a = first.get('semantic_annotation', {})
@@ -323,8 +357,10 @@ class PoliceCatalog:
                     message_intent=a.get('message_intent'), action_phase=a.get('action_phase'),
                     meaning_zh=next(iter(meanings)) if len(meanings) == 1 else '',
                     normalized_effects=deepcopy(common.get('_ui_effects', [])),
+                    schema_version=min((d.get('ui_annotation', {}).get('schema_version', 1) for d in documents), default=1),
                     semantic_review_refs=[d.get('ui_annotation', {}).get('review_refs', []) for d in documents],
-                    updates=common if verified else {}, alias_metadata_agrees=all(p == projections[0] for p in projections))
+                    updates=common if verified else {}, alias_metadata_agrees=all(p == projections[0] for p in projections),
+                    **({'pursuit_reset':'suspect_down'} if suspect_down else {}))
 
     def _translate(self, document):
         substitutions = {}
@@ -369,9 +405,10 @@ class PoliceCatalog:
 
 
 class PoliceState:
-    def __init__(self):
+    def __init__(self, *, after=-1):
         self.status = {}
         self.tokens = {}
+        self._pursuit_boundary = after
         # Recognition lanes can finish in different polls. Retain a bounded
         # recent window so a late independent fact is reduced in event order,
         # while newer changes and explicit clears still take precedence.
@@ -380,6 +417,15 @@ class PoliceState:
         self._checkpoint = {}
         self._cutoff = -1
         self._serial = 0
+
+    def end_pursuit(self, stamp):
+        if not isfinite(stamp) or stamp <= self._pursuit_boundary:
+            return False
+        later = [report for _,_,_,report in self._history if report.get('startedAt', report['updatedAt']) > stamp]
+        self.__init__(after=stamp)
+        for report in later:
+            self.apply(report)
+        return True
 
     def apply(self, report):
         if not report or not report.get('confirmed'):
@@ -390,6 +436,12 @@ class PoliceState:
         stamp = report['updatedAt']
         if key in self._seen or stamp <= self._cutoff or not isfinite(stamp):
             return
+        # Recognition can finish after a WASTED cue for a radio call that
+        # started before it. The audio onset identifies the old pursuit.
+        if self._pursuit_boundary >= 0 and report.get('startedAt', stamp) <= self._pursuit_boundary:
+            return
+        if report.get('pursuit_reset') == 'suspect_down' and self.end_pursuit(stamp):
+            return 'suspect_down'
         self.tokens[channel] = token
         self._seen.add(key)
         self._serial += 1
@@ -433,6 +485,7 @@ class PoliceState:
                 if item.get('stage') != 'reported':
                     self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
         self._refresh_wanted_style(stamp)
+        self._refresh_action(stamp)
         # Keep the complete recognized information, even where no HUD fact is defined.
         self.status['lastReport'] = {k: deepcopy(v) for k, v in report.items() if k != 'updates'}
 
@@ -461,10 +514,40 @@ class PoliceState:
                      or (reliable(vehicle) and vehicle.get('mode') != 'foot' and any(vehicle.get(k) for k in
                              ('model', 'vehicleClass', 'colorKey'))))
             style = ('heat_known' if known else 'heat_unknown') if phase == 'heat' else (
-                'responding' if phase == 'reported' and known else phase)
+                'responding' if phase == 'pursuit' and visual.get('state') not in ('visual','regained') else phase)
             previous = self.status.get('wantedStyle', {})
             self.status['wantedStyle'] = dict(state=style, traitsKnown=bool(known),
                 updatedAt=stamp if previous.get('state') != style else previous['updatedAt'])
+
+    def _refresh_action(self, stamp):
+        visual=self.status.get('visual',{})
+        search=self.status.get('search',{})
+        style=self.status.get('wantedStyle',{})
+        state=style.get('state','responding')
+        if not style and visual.get('state') in ('reported','suspected'):
+            state='reported'
+        if search.get('state') == 'standdown' and search.get('updatedAt',-1) >= max(
+                visual.get('updatedAt',-1),style.get('updatedAt',-1)):
+            state='inactive'
+        if state == 'inactive':
+            for key in ('mobility','location','displayLocation','knownLocation','deploymentLocation',
+                        'appearance','appearances','clothing','deployments','deploymentPlans',
+                        'deploymentNotice','threat','_threats','_appearanceKnowledge','tracker',
+                        '_directVisual','_visualContacts','_multiplePeople'):
+                self.status.pop(key,None)
+        labels={'heat_known':'区域警戒 · 特征已知','heat_unknown':'区域警戒 · 特征未知',
+                'inactive':'各单位撤回','responding':'正在响应','reported':'接到报案',
+                'visual_lost':'失去目视','pursuit':'重新目视' if visual.get('state') == 'regained' else '目视追捕'}
+        if state == 'pursuit' or state != 'inactive' and search.get('state') == 'standdown':
+            self.status.pop('search',None)
+        if state == 'visual_lost' and search.get('state') in ('active','ordered'):
+            labels[state]='失去目视 · 搜寻中'
+        if state == 'reported' and visual.get('state') == 'suspected': labels[state]='疑似发现'
+        if not (style or visual or search): return
+        clock=max(style.get('updatedAt',-1),visual.get('updatedAt',-1),
+                  search.get('updatedAt',-1) if state in ('inactive','visual_lost') else -1)
+        self.status['action'] = dict(state=state,label=labels.get(state,'正在响应'),updatedAt=clock)
+        self.status['wantedStyle']=dict(style,state=state,updatedAt=clock)
 
     def _mobility(self, update, stamp, *, replace_conflicts=True):
         old = self.status.get('mobility', {})
@@ -495,6 +578,7 @@ class PoliceState:
         if not self.status:
             return None
         result = deepcopy(self.status)
+        merge_single_person(result)
         # Generic observed appearance is a knowledge fact, never a fabricated
         # description. Prefer actual descriptions/garments in the same space.
         for subject,knowledge in result.get('_appearanceKnowledge',{}).items():
@@ -514,6 +598,7 @@ class PoliceState:
                     match.update(known=True,knownUpdatedAt=knowledge['updatedAt'])
                 elif not any(p.get('subjectId') == subject and p.get('parts') for p in result.get('clothing',[])):
                     people.append(deepcopy(knowledge))
+        merge_single_person(result)
         # Native data also contains unused third-suspect sentences. Preserve
         # their canonical facts, while the approved HUD only has two people.
         for key in ('appearances','clothing'):

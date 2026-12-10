@@ -53,6 +53,7 @@ class Bridge(QObject):
         self.enabled = True
         self.has_source = True
         self.hud_source = QUrl.fromLocalFile(str(ROOT/'qml/Veyra/overlay/Hud.qml'))
+        self.hud_config = {}
         self.calls = 0
         self.include_hud = False
         self.vcam_enabled = False
@@ -97,6 +98,8 @@ class Bridge(QObject):
         self.captionChanged.emit()
     @Property(QUrl, notify=captionChanged)
     def gameSubHudSource(self): return self.hud_source
+    @Property('QVariantMap', constant=True)
+    def gameSubHudConfig(self): return dict(self.hud_config)
     @Property(int, constant=True)
     def gameSubDisplayMode(self): return 0
     @Property('QVariantMap', notify=preferencesChanged)
@@ -427,7 +430,7 @@ Window { width:960; height:640; visible:true
     check('future HUD slot maps to video origin',hud.parentItem().y()==50 and hud.parentItem().height()==540)
     # Load the exact production Main.qml HUD controller block with a minimal bridge, not a copy.
     source=(ROOT/'qml/Veyra/Main.qml').read_text(encoding='utf-8')
-    start=source.index('    readonly property var gameSubHudState:')
+    start=source.index('    readonly property var gameSubHudConfig:')
     end=source.index('    // Where the picture sits',start)
     bridge=Bridge();engine.rootContext().setContextProperty('veyra',bridge)
     harness='''import QtQuick

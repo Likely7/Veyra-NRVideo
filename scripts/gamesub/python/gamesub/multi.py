@@ -544,7 +544,23 @@ class MultiEngine:
         self.discovery = self._new_discovery()
         self.rescue_discovery = self._new_rescue_discovery()
         self.police = PoliceState()
+        self.police_reset_audio = self._load_police_reset_audio(resources)
+        self.police_reset_pending = None
         self.offset = 0.
+
+    @staticmethod
+    def _load_police_reset_audio(resources):
+        banks = {path for r in resources if (path := getattr(r, 'police_reset_audio', None)) is not None}
+        if not banks:
+            return None
+        try:
+            if len(banks) != 1:
+                raise ValueError('only one police reset audio bank may be enabled')
+            from .police_reset_audio import PoliceResetAudio
+            return PoliceResetAudio.load(banks.pop())
+        except (OSError, ValueError) as exc:
+            print(f'GameSub police reset audio detection unavailable: {exc}', file=sys.stderr, flush=True)
+            return None
 
     def _make_provider(self, resources):
         if not self._priority_enabled:
@@ -663,6 +679,8 @@ class MultiEngine:
                           if getattr(c.resource, 'police_metadata', None) is not None}
         if previous_police != revised_police:
             self.police = PoliceState()
+            self.police_reset_audio = self._load_police_reset_audio(resources)
+            self.police_reset_pending = None
 
     def set_npc_mode(self, mode, revision=None):
         self.npc_mode = validate_npc_mode(mode)
@@ -674,6 +692,12 @@ class MultiEngine:
 
     def submit(self, samples, rate, end, channel_mask=0, *, sample_end=None, pcm_segment=None):
         from .recognition_groups import group_channels
+        if self.police_reset_audio is not None:
+            hit = self.police_reset_audio.observe(samples, rate, end, channel_mask)
+            if hit is not None:
+                stamp, reason = hit
+                if self.police.end_pursuit(stamp):
+                    self.police_reset_pending = reason
         window = self.frontend.window(samples, rate, end, channel_mask)
         window.sample_end = sample_end
         window.pcm_segment = pcm_segment
@@ -705,6 +729,9 @@ class MultiEngine:
 
     def reset(self):
         self.police = PoliceState()
+        self.police_reset_pending = None
+        if self.police_reset_audio is not None:
+            self.police_reset_audio.reset()
         self.frontend.reset()
         if self.broadcast is not None:
             self.broadcast.epoch+=1
@@ -729,7 +756,8 @@ class MultiEngine:
                 if report:
                     reports.append(dict(report,channel=channel.resource.id))
         for report in sorted(reports,key=lambda r:r['updatedAt']):
-            self.police.apply(report)
+            if (reason := self.police.apply(report)):
+                self.police_reset_pending = reason
         captions=[]
         for channel in self.channels:
             if hasattr(channel,'captions'):
@@ -749,8 +777,10 @@ class MultiEngine:
         # metadata on a broadcast/dialogue track cannot replace it.
         song = next((channel.music(now, self.offset) for channel in self.channels
                      if channel.resource.id == 'music'), None)
+        police_reset = getattr(self, 'police_reset_pending', None)
+        self.police_reset_pending = None
         return dict(state='LOCKED' if selected else 'SEARCHING', captions=selected,
-                    music=song, police_status=self.police.snapshot(),
+                    music=song, police_status=self.police.snapshot(), police_reset=police_reset,
                     source_text='\n'.join(c['source_text'] for c in selected),
                     translated_text='\n'.join(c['translated_text'] or c['source_text'] for c in selected),
                     audio_id=json_identity(selected),

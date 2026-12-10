@@ -12,11 +12,18 @@ app = QGuiApplication([])
 engine = QQmlApplicationEngine()
 bridge = Bridge()
 bridge.caption = {}
+bridge.hud_config = dict(version=1, modules={
+    name: dict(x=.1, y=.1, scale=1)
+    for name in ('dialogue', 'npc', 'lyrics', 'policeStatus', 'policeRadio')
+})
+bridge.prefs['gameSubCustomHudEnabled'] = 1
+bridge.prefs.update(gameSubRadioDisplayMode=0, gameSubNpcDisplayMode=1,
+                    gameSubLyricsDisplayMode=2, gameSubPoliceLanguageMode=1)
 engine.rootContext().setContextProperty('veyra', bridge)
 warnings = []
 engine.warnings.connect(lambda rows: warnings.extend(str(row) for row in rows))
 source = (ROOT / 'qml/Veyra/Main.qml').read_text(encoding='utf-8')
-start = source.index('    readonly property var gameSubHudState:')
+start = source.index('    readonly property var gameSubHudConfig:')
 end = source.index('    // Where the picture sits', start)
 harness = '''import QtQuick
 Window {
@@ -43,19 +50,48 @@ assert initial.get('active') is True
 assert initial.get('viewportWidth') == 920 and initial.get('viewportHeight') == 540
 assert initial.get('layout', {}).get('videoRect') == QRectF(0, 0, 920, 540)
 assert initial.get('bottomInset') == 0 and initial.get('pixelRatio', 0) > 0
+assert initial.get('customLayout') == bridge.hud_config
+assert [initial.get(k) for k in ('radioDisplayMode', 'npcDisplayMode', 'musicDisplayMode', 'policeLanguageMode')] == [0, 1, 2, 1]
 assert bridge.calls == 1, f'Expected 1 layout call on startup, got {bridge.calls}'
+assert initial.get('hdrWhiteNits') == 203
+bridge.prefs['gameSubHdrSubtitleNits'] = 100
+bridge.preferencesChanged.emit()
+wait()
+assert bridge.display_states[-1].get('hdrWhiteNits') == 100
+bridge.include_hud = True
+bridge.recordingChanged.emit()
+wait()
+captured = bridge.capture_states[-1]
+assert captured.get('active') is True and captured.get('customLayout') == bridge.hud_config
+assert all(k not in captured for k in ('layout', 'viewportWidth', 'hdrWhiteNits'))
+bridge.include_hud = False
+bridge.recordingChanged.emit()
+wait()
+assert bridge.capture_states[-1] == dict(active=False)
+bridge.vcam_enabled = True
+bridge.prefs['virtualCameraSubtitles'] = True
+bridge.virtualCameraChanged.emit()
+bridge.preferencesChanged.emit()
+wait()
+assert bridge.capture_states[-1].get('active') is True
+assert 'hdrWhiteNits' not in bridge.capture_states[-1]
+bridge.vcam_enabled = False
+bridge.virtualCameraChanged.emit()
+wait()
+assert bridge.capture_states[-1] == dict(active=False)
+stable_calls = bridge.calls
 
 for _ in range(10):
     bridge.snapshotChanged.emit()
 wait()
-assert bridge.calls == 1, 'Repeated snapshotChanged with unchanged geometry must not call videoOverlayLayout'
+assert bridge.calls == stable_calls, 'Repeated snapshotChanged with unchanged geometry must not call videoOverlayLayout'
 
 bridge.caption = dict(visible=True, source='radio', original='First startup caption', translation='首次启动字幕')
 bridge.captionChanged.emit()
 wait(100)
 assert bridge.display_states[-1].get('active') is True
 assert bridge.display_states[-1].get('caption', {}).get('translation') == '首次启动字幕'
-assert bridge.calls == 1, 'Caption update alone must not recompute layout'
+assert bridge.calls == stable_calls, 'Caption update alone must not recompute layout'
 
 bridge.gameSubEnabled = False
 wait()
@@ -68,7 +104,7 @@ assert bridge.display_states[-1].get('caption', {}).get('translation') == '首�
 video_host.setProperty('width', 1280)
 video_host.setProperty('height', 720)
 wait()
-assert bridge.calls == 2
+assert bridge.calls == stable_calls + 1
 assert bridge.display_states[-1].get('viewportWidth') == 1280 and bridge.display_states[-1].get('viewportHeight') == 720
 assert bridge.display_states[-1].get('layout', {}).get('videoRect') == QRectF(0, 0, 1280, 720)
 

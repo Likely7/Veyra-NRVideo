@@ -80,6 +80,17 @@ void testSingleCornerPixels() {
     }
 }
 
+void testHdrWhiteLevel() {
+    const uint8_t pixel[]{255, 255, 255, 255};
+    const auto standard = GpuOverlayMailbox::cropPremultiplied(
+        pixel, 1, 1, 4, OverlayPixelFormat::Rgba8Premultiplied);
+    const auto dimmed = GpuOverlayMailbox::cropPremultiplied(
+        pixel, 1, 1, 4, OverlayPixelFormat::Rgba8Premultiplied, false, 100.0f);
+    check(standard && standard->hdrWhiteNits == 203.0f, "upstream default HDR white stays 203 nits");
+    check(dimmed && dimmed->hdrWhiteNits == 100.0f, "GameSub preview retains 100 nit selection");
+    check(standard->pixels == dimmed->pixels, "HDR brightness metadata does not change SDR pixels");
+}
+
 void testMultiRowTightCropAndFormats() {
     const int w = 31;
     const int h = 19;
@@ -211,6 +222,7 @@ int main() {
     try {
         testInvalidAndEmpty();
         testSingleCornerPixels();
+        testHdrWhiteLevel();
         testMultiRowTightCropAndFormats();
         testFlipYAndPaddedStride();
         test4kScanSpeed();

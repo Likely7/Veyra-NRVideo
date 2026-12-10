@@ -4187,6 +4187,20 @@
    "tr": "HDR işlemede kullanılmaz"
   },
   {
+   "zh": "HDR 字幕（203 尼特）",
+   "src": "qml/Veyra/SettingsPage.qml",
+   "zh-TW": "HDR 字幕（203 尼特）",
+   "en": "HDR subtitles (203 nits)",
+   "ja": "HDR 字幕（203 ニト）",
+   "ko": "HDR 자막(203니트)",
+   "es": "Subtítulos HDR (203 nits)",
+   "fr": "Sous-titres HDR (203 nits)",
+   "de": "HDR-Untertitel (203 Nits)",
+   "pt-BR": "Legendas HDR (203 nits)",
+   "ru": "HDR-субтитры (203 нита)",
+   "tr": "HDR altyazıları (203 nit)"
+  },
+  {
    "zh": "HDR 截图已自动转为 SDR：%1",
    "src": "src/ui/bridge/Export.cpp",
    "zh-TW": "HDR 截圖已自動轉為 SDR：%1",
@@ -4367,6 +4381,20 @@
    "pt-BR": "HDR o vídeo usa automaticamente HEVC Principal10",
    "ru": "HDR Видео используется автоматически HEVC Main10",
    "tr": "HDR video otomatik olarak HEVC Main10 kullanır"
+  },
+  {
+   "zh": "HDR 输出字幕亮度",
+   "src": "qml/Veyra/SettingsPage.qml",
+   "zh-TW": "HDR 輸出字幕亮度",
+   "en": "Subtitle brightness in HDR",
+   "ja": "HDR 出力時の字幕の明るさ",
+   "ko": "HDR 출력 시 자막 밝기",
+   "es": "Brillo de subtítulos en HDR",
+   "fr": "Luminosité des sous-titres en HDR",
+   "de": "Untertitelhelligkeit bei HDR-Ausgabe",
+   "pt-BR": "Brilho das legendas em HDR",
+   "ru": "Яркость субтитров в HDR",
+   "tr": "HDR çıkışında altyazı parlaklığı"
   },
   {
    "zh": "HDR 输出格式",
@@ -10935,6 +10963,20 @@
    "tr": "İki mod ayarlarını ve ön ayarlarını tamamen ayrı tutar; listeye geri dönmek listenin kendi ayarlarını geri yükler."
   },
   {
+   "zh": "两者都在右下时，无线电叠在情报卡上方。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "兩者都在右下時，無線電堆疊在情報卡上方。",
+   "en": "When both are at the bottom right, radio entries stack above the details card.",
+   "ja": "両方を右下に置くと、無線は情報カードの上に並びます。",
+   "ko": "둘 다 오른쪽 아래에 있으면 무전이 정보 카드 위에 쌓입니다.",
+   "es": "Si ambos están abajo a la derecha, la radio se apila encima de la tarjeta.",
+   "fr": "Si les deux sont en bas à droite, la radio s’empile au-dessus de la fiche.",
+   "de": "Wenn beide unten rechts sind, stapeln sich Funkeinträge über der Infokarte.",
+   "pt-BR": "Se ambos estiverem no canto inferior direito, o rádio se acumula acima do cartão.",
+   "ru": "Если оба блока находятся справа внизу, рация располагается над карточкой сведений.",
+   "tr": "İkisi de sağ alttaysa telsiz kayıtları bilgi kartının üstüne dizilir."
+  },
+  {
    "zh": "中",
    "src": "qml/AntiAliasEditor.qml",
    "zh-TW": "中",
@@ -12755,6 +12797,20 @@
    "tr": "Yalnızca özgün metin"
   },
   {
+   "zh": "仅在 HDR 输出时调整 GameSub 字幕和 HUD 的亮度。",
+   "src": "qml/Veyra/SettingsPage.qml",
+   "zh-TW": "僅在 HDR 輸出時調整 GameSub 字幕和 HUD 的亮度。",
+   "en": "Adjusts GameSub subtitles and HUD brightness only during HDR output.",
+   "ja": "HDR 出力時のみ、GameSub の字幕と HUD の明るさを調整します。",
+   "ko": "HDR 출력 시에만 GameSub 자막과 HUD의 밝기를 조절합니다.",
+   "es": "Ajusta el brillo de los subtítulos y del HUD de GameSub solo con salida HDR.",
+   "fr": "Règle la luminosité des sous-titres et du HUD de GameSub uniquement en sortie HDR.",
+   "de": "Passt die Helligkeit der GameSub-Untertitel und des HUD nur bei HDR-Ausgabe an.",
+   "pt-BR": "Ajusta o brilho das legendas e do HUD do GameSub somente na saída HDR.",
+   "ru": "Регулирует яркость субтитров и HUD GameSub только при выводе HDR.",
+   "tr": "GameSub altyazılarının ve HUD’un parlaklığını yalnızca HDR çıkışında ayarlar."
+  },
+  {
    "zh": "仅在全屏播放 HDR 片源（或开启 RTX Video HDR）且未强制 SDR 预览时自动开启 Windows HDR，退出全屏或关闭后恢复",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "僅在全螢幕播放 HDR 片源（或開啟 RTX Video HDR）且未強制 SDR 預覽時自動開啟 Windows HDR，退出全螢幕或關閉後恢復",
@@ -13579,6 +13635,20 @@
    "pt-BR": "Usar este console",
    "ru": "Использовать эту консоль",
    "tr": "Bu konsolu kullan"
+  },
+  {
+   "zh": "使用自定义 HUD 布局",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "使用自訂 HUD 版面",
+   "en": "Use custom HUD layout",
+   "ja": "カスタム HUD レイアウトを使う",
+   "ko": "사용자 지정 HUD 레이아웃 사용",
+   "es": "Usar la disposición personalizada del HUD",
+   "fr": "Utiliser la disposition personnalisée du HUD",
+   "de": "Eigenes HUD-Layout verwenden",
+   "pt-BR": "Usar layout personalizado do HUD",
+   "ru": "Использовать свою раскладку HUD",
+   "tr": "Özel HUD düzenini kullan"
   },
   {
    "zh": "使用要配对的 PS5 用户对应的 PSN 账号查询，在这里填入数字 ID 或 8 字节 Base64。",
@@ -25538,6 +25608,34 @@
    "tr": "Küçük"
   },
   {
+   "zh": "小地图上方",
+   "src": "qml/Veyra/SettingsPage.qml",
+   "zh-TW": "小地圖上方",
+   "en": "Above the minimap",
+   "ja": "ミニマップの上",
+   "ko": "미니맵 위",
+   "es": "Encima del minimapa",
+   "fr": "Au-dessus de la mini-carte",
+   "de": "Über der Minikarte",
+   "pt-BR": "Acima do minimapa",
+   "ru": "Над мини-картой",
+   "tr": "Mini haritanın üstü"
+  },
+  {
+   "zh": "小地图上方往上叠放；通缉状态下方向下叠放。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "小地圖上方往上堆疊；通緝狀態下方往下堆疊。",
+   "en": "Entries stack upward above the minimap and downward below the wanted level.",
+   "ja": "ミニマップの上では上向き、手配度の下では下向きに並びます。",
+   "ko": "미니맵 위에서는 위쪽으로, 수배 단계 아래에서는 아래쪽으로 쌓입니다.",
+   "es": "Las entradas se apilan hacia arriba sobre el minimapa y hacia abajo bajo el nivel de búsqueda.",
+   "fr": "Les entrées s’empilent vers le haut au-dessus de la mini-carte et vers le bas sous le niveau de recherche.",
+   "de": "Über der Minikarte stapeln sich die Einträge nach oben, unter dem Fahndungslevel nach unten.",
+   "pt-BR": "As entradas se acumulam para cima acima do minimapa e para baixo abaixo do nível de procurado.",
+   "ru": "Над мини-картой сообщения добавляются вверх, под уровнем розыска — вниз.",
+   "tr": "Kayıtlar mini haritanın üstünde yukarı, aranma seviyesinin altında aşağı doğru dizilir."
+  },
+  {
    "zh": "尚无导出任务",
    "src": "src/engine/ExportJobManager.cpp",
    "zh-TW": "尚無匯出任務",
@@ -29094,6 +29192,20 @@
    "tr": "Sokaktaki yayalar, dükkânlar ve çevredeki NPC'lerin sohbet altyazılarını gösterir. Boyut ve konum yukarıdaki \"Diyalog altyazı\" ayarlarını izler; radyo veya müzik çalarken otomatik olarak yer açar."
   },
   {
+   "zh": "开启后显示街头行人、商店等环境路人的闲聊字幕。播放电台或歌曲时会自动让位。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "開啟後顯示街頭行人、商店等場景的閒聊字幕。播放電台或歌曲時會自動讓位。",
+   "en": "Show ambient dialogue from pedestrians and shops. These subtitles give way to radio and songs.",
+   "ja": "街を歩く人や店内の会話に字幕を表示します。ラジオや曲の再生中はそちらが優先されます。",
+   "ko": "행인과 상점의 주변 대화에 자막을 표시합니다. 라디오나 노래가 재생되면 해당 자막이 우선합니다.",
+   "es": "Muestra subtítulos de conversaciones de peatones y tiendas. La radio y las canciones tienen prioridad.",
+   "fr": "Affiche les sous-titres des conversations de passants et dans les magasins. La radio et les chansons restent prioritaires.",
+   "de": "Zeigt Untertitel für Gespräche von Passanten und in Geschäften an. Radio und Musik haben Vorrang.",
+   "pt-BR": "Exibe legendas de conversas de pedestres e em lojas. O rádio e as músicas têm prioridade.",
+   "ru": "Показывает субтитры разговоров прохожих и в магазинах. Радио и песни имеют приоритет.",
+   "tr": "Yayaların ve dükkânlardaki konuşmaların altyazılarını gösterir. Radyo ve şarkılar önceliklidir."
+  },
+  {
    "zh": "开启后显示车内电台主持人发言、电台广告以及播客节目字幕；播放电台或音乐时会自动优先显示，不与路人对话混在一起。",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "開啟後顯示車內電台主持人發言、電台廣告以及 Podcast 節目字幕；播放電台或音樂時會自動優先顯示，不與路人對話混在一起。",
@@ -29176,6 +29288,20 @@
    "pt-BR": "Quando ativado, áreas mais brilhantes permanecem mais próximas do brilho e da cor originais. Afeta apenas o HDR do NVIDIA NR.",
    "ru": "При включении наиболее яркие участки ближе к исходной яркости и цвету. Влияет только на HDR в NVIDIA NR.",
    "tr": "Etkinleştirildiğinde daha parlak alanlar özgün parlaklık ve renge daha yakın kalır. Yalnızca NVIDIA NR HDR görüntüsünü etkiler."
+  },
+  {
+   "zh": "开启时使用自定义布局，暂时锁定下方的预设位置与字号。关闭后恢复之前保存的预设。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "開啟時使用自訂版面，暫時鎖定下方的預設位置與字級。關閉後會恢復先前儲存的預設。",
+   "en": "When on, the custom layout locks the preset positions and font sizes below. Turn it off to restore your saved presets.",
+   "ja": "オンにするとカスタムレイアウトが適用され、下のプリセットの位置と文字サイズは変更できません。オフにすると保存済みの設定に戻ります。",
+   "ko": "켜면 사용자 지정 레이아웃을 적용하고 아래의 프리셋 위치와 글자 크기를 잠급니다. 끄면 저장된 프리셋이 복원됩니다.",
+   "es": "Al activar el ajuste, la disposición personalizada bloquea las posiciones y los tamaños de letra predefinidos de abajo. Desactívalo para restaurar tus ajustes guardados.",
+   "fr": "L’activation applique la disposition personnalisée et verrouille les positions et tailles de texte prédéfinies ci-dessous. Désactivez-la pour retrouver vos réglages enregistrés.",
+   "de": "Aktiviert das eigene Layout und sperrt die unten stehenden Positions- und Schriftgrößenvorgaben. Ausschalten stellt die gespeicherten Vorgaben wieder her.",
+   "pt-BR": "Ao ativar, o layout personalizado bloqueia as posições e os tamanhos de fonte predefinidos abaixo. Desative para restaurar suas predefinições salvas.",
+   "ru": "При включении применяется своя раскладка и блокируются параметры положения и размера шрифта ниже. Выключите переключатель, чтобы вернуть сохранённые настройки.",
+   "tr": "Açıldığında özel düzen kullanılır; aşağıdaki ön ayarlı konumlar ve yazı boyutları kilitlenir. Kapatınca kayıtlı ön ayarlar geri yüklenir."
   },
   {
    "zh": "开启此层微调",
@@ -30170,6 +30296,20 @@
    "pt-BR": "Nenhum dado de exibição real foi capturado nesta sessão",
    "ru": "В этом сеансе данные реального вывода на экран не собраны",
    "tr": "Bu oturumda gerçek ekran çıkışı verisi toplanamadı"
+  },
+  {
+   "zh": "当前使用内置预设。请将编辑器导出的 hud-layout.json 放入 GameSub/ui，再重启播放器。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "目前使用內建預設。請將編輯器匯出的 hud-layout.json 放入 GameSub/ui，再重新啟動播放器。",
+   "en": "The built-in presets are in use. Put the exported hud-layout.json in GameSub/ui and restart the player.",
+   "ja": "現在は内蔵プリセットを使用しています。エディターから書き出した hud-layout.json を GameSub/ui に置き、プレーヤーを再起動してください。",
+   "ko": "현재 기본 프리셋을 사용 중입니다. 편집기에서 내보낸 hud-layout.json을 GameSub/ui에 넣고 플레이어를 다시 시작하세요.",
+   "es": "Se están usando los ajustes integrados. Coloca el archivo hud-layout.json exportado en GameSub/ui y reinicia el reproductor.",
+   "fr": "Les réglages intégrés sont utilisés. Placez le fichier hud-layout.json exporté dans GameSub/ui, puis redémarrez le lecteur.",
+   "de": "Die integrierten Vorgaben sind aktiv. Lege die exportierte Datei hud-layout.json in GameSub/ui ab und starte den Player neu.",
+   "pt-BR": "As predefinições integradas estão em uso. Coloque o hud-layout.json exportado em GameSub/ui e reinicie o player.",
+   "ru": "Используются встроенные настройки. Поместите экспортированный файл hud-layout.json в GameSub/ui и перезапустите проигрыватель.",
+   "tr": "Yerleşik ön ayarlar kullanılıyor. Dışa aktarılan hud-layout.json dosyasını GameSub/ui klasörüne koyup oynatıcıyı yeniden başlatın."
   },
   {
    "zh": "当前修改尚未保存：",
@@ -44481,6 +44621,20 @@
    "tr": "Normal"
   },
   {
+   "zh": "正常字幕（100 尼特）",
+   "src": "qml/Veyra/SettingsPage.qml",
+   "zh-TW": "正常字幕（100 尼特）",
+   "en": "Normal subtitles (100 nits)",
+   "ja": "標準の字幕（100 ニト）",
+   "ko": "일반 자막(100니트)",
+   "es": "Subtítulos normales (100 nits)",
+   "fr": "Sous-titres normaux (100 nits)",
+   "de": "Normale Untertitel (100 Nits)",
+   "pt-BR": "Legendas normais (100 nits)",
+   "ru": "Обычные субтитры (100 нит)",
+   "tr": "Normal altyazılar (100 nit)"
+  },
+  {
    "zh": "此前检测到当前显卡和驱动运行 VFG 中档时触发 CUDA 显存访问错误，已自动避开中档（保留高档或改用低档）。更新驱动或重启显卡设备后可清除记录重试。",
    "src": "qml/NodePage.qml",
    "zh-TW": "先前偵測到目前顯示卡與驅動程式執行 VFG 中檔時觸發 CUDA 視訊記憶體存取錯誤，已自動避開中檔（保留高檔或改用低檔）。更新驅動程式或重新啟動顯示卡裝置後可清除記錄重試。",
@@ -56087,6 +56241,20 @@
    "tr": "polis bilgi veritabanı"
   },
   {
+   "zh": "警用无线电位置",
+   "src": "qml/Veyra/SettingsPage.qml",
+   "zh-TW": "警用無線電位置",
+   "en": "Police radio position",
+   "ja": "警察無線の位置",
+   "ko": "경찰 무전 위치",
+   "es": "Posición de la radio policial",
+   "fr": "Position de la radio de police",
+   "de": "Position des Polizeifunks",
+   "pt-BR": "Posição do rádio policial",
+   "ru": "Положение полицейской рации",
+   "tr": "Polis telsizi konumu"
+  },
+  {
    "zh": "警用电台",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "警用電台",
@@ -57261,6 +57429,20 @@
    "pt-BR": "Detalhes",
    "ru": "Подробно",
    "tr": "Ayrıntılı"
+  },
+  {
+   "zh": "详细情报位置",
+   "src": "qml/Veyra/SettingsPage.qml",
+   "zh-TW": "詳細情報位置",
+   "en": "Police details position",
+   "ja": "警察情報の位置",
+   "ko": "경찰 상세 정보 위치",
+   "es": "Posición de los detalles policiales",
+   "fr": "Position des détails de police",
+   "de": "Position der Polizeidetails",
+   "pt-BR": "Posição dos detalhes policiais",
+   "ru": "Положение сведений полиции",
+   "tr": "Polis ayrıntılarının konumu"
   },
   {
    "zh": "语音 / 画面文字实时翻译",
@@ -62427,6 +62609,20 @@
    "pt-BR": "Geração de quadros IA universal (2X / 3X) para qualquer GPU DX12; imagem limpa, mas carga e latência maiores",
    "ru": "Универсальная ИИ-интерполяция (2X / 3X) на любом DX12 GPU; чистая картинка, но выше нагрузка и задержка",
    "tr": "Herhangi bir DX12 GPU için evrensel AI video kare üretimi (2X / 3X); temiz görüntü sunar ancak GPU yükü ve gecikmesi daha yüksektir"
+  },
+  {
+   "zh": "通缉状态下方",
+   "src": "qml/Veyra/SettingsPage.qml",
+   "zh-TW": "通緝狀態下方",
+   "en": "Below the wanted level",
+   "ja": "手配度の下",
+   "ko": "수배 단계 아래",
+   "es": "Debajo del nivel de búsqueda",
+   "fr": "Sous le niveau de recherche",
+   "de": "Unter dem Fahndungslevel",
+   "pt-BR": "Abaixo do nível de procurado",
+   "ru": "Под уровнем розыска",
+   "tr": "Aranma seviyesinin altı"
   },
   {
    "zh": "通过 · 无丢帧",

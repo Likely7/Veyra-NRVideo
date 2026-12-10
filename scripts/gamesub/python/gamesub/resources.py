@@ -25,6 +25,7 @@ class Resource:
     templates: Path | None = None
     spectral_templates: Path | None = None
     track_index: Path | None = None
+    police_reset_audio: Path | None = None
 
     def __post_init__(self):
         if self.id == 'music':
@@ -170,6 +171,10 @@ def load_resources(path, language='zh-Hans', *, issues=None):
                     spectral_templates = location(row['spectral_templates'], 'spectral_templates', group=TEMPLATE_FILES)
             conversations = location(row['conversations'], 'conversations') if row.get('conversations') else None
             police_metadata = location(row['police_metadata'], 'police_metadata') if row.get('police_metadata') else None
+            # An optional effect bank is loaded independently. A missing or
+            # invalid bank must not prevent radio recognition from starting.
+            reset_audio = row.get('police_reset_audio')
+            police_reset_audio = (path.parent/reset_audio).resolve() if isinstance(reset_audio, str) and reset_audio and police_metadata else None
             config = row.get('config', {})
             config_path = location(config, 'config') if isinstance(config, str) else None
             if missing:
@@ -181,7 +186,7 @@ def load_resources(path, language='zh-Hans', *, issues=None):
             cfg = Config.load(config_path) if config_path is not None else Config(**config)
             output.append(Resource(rid, database, cfg, backend, subtitles, index, references,
                                    int(row.get('priority', 0)), str(row.get('revision', '')),
-                                   conversations, police_metadata, templates, spectral_templates, track_index))
+                                   conversations, police_metadata, templates, spectral_templates, track_index, police_reset_audio))
         except (OSError, ValueError, KeyError, TypeError) as exc:
             if issues is None:
                 raise
