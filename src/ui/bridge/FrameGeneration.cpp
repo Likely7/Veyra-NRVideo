@@ -306,6 +306,10 @@ void QmlPlayerBridge::setFgLowQueue(bool value) {
 }
 int QmlPlayerBridge::nvidiaLowLatency()const{return int(impl_->presentation.nvidiaLowLatency);}
 bool QmlPlayerBridge::nvidiaLowLatencyAvailable()const{return primaryGpuVendor()==0x10de;}
+bool QmlPlayerBridge::nvidiaLowLatencyActive()const{
+    const auto& s=impl_->snapshot;
+    return s.running&&s.presentationEffective.nvidiaLowLatency!=engine::NvidiaLowLatency::Off;
+}
 void QmlPlayerBridge::setNvidiaLowLatency(int value){
     const bool nvidia=nvidiaLowLatencyAvailable();
     if(value<0||value>2||(!nvidia&&value!=0))return;

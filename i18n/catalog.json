@@ -7057,6 +7057,21 @@
    "tr": "SDK gönderimi"
   },
   {
+   "zh": "SDK 提交",
+   "ctx": "fps",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "SDK 提交",
+   "en": "SDK submitted",
+   "ja": "SDK 送出",
+   "ko": "SDK 제출됨",
+   "es": "Enviados por SDK",
+   "fr": "Soumis par le SDK",
+   "de": "SDK-übermittelt",
+   "pt-BR": "Enviados pelo SDK",
+   "ru": "Отправлено SDK",
+   "tr": "SDK gönderilen"
+  },
+  {
    "zh": "SDK内部",
    "src": "qml/NodePage.qml",
    "zh-TW": "SDK內部",
@@ -10485,6 +10500,20 @@
    "pt-BR": "Não encaminhar a entrada do controle do PC para o console",
    "ru": "Не передавать ввод с контроллера ПК на консоль",
    "tr": "PC kontrolcü girişini konsola iletme"
+  },
+  {
+   "zh": "不含 XeSS SDK 内部的补帧耗时",
+   "src": "qml/FullscreenTimingPanel.qml",
+   "zh-TW": "不含 XeSS SDK 內部的補幀耗時",
+   "en": "Excludes frame generation time inside the XeSS SDK",
+   "ja": "XeSS SDK 内部のフレーム生成時間は含みません",
+   "ko": "XeSS SDK 내부의 프레임 생성 시간은 포함되지 않습니다",
+   "es": "No incluye el tiempo de generación de fotogramas dentro del SDK de XeSS",
+   "fr": "N’inclut pas le temps de génération d’images dans le SDK XeSS",
+   "de": "Ohne die Zeit der Zwischenbildberechnung im XeSS SDK",
+   "pt-BR": "Não inclui o tempo de geração de quadros dentro do SDK XeSS",
+   "ru": "Без учёта времени генерации кадров внутри XeSS SDK",
+   "tr": "XeSS SDK içindeki kare oluşturma süresi dahil değildir"
   },
   {
    "zh": "不撕裂，也不等待垂直同步（延迟最低）",
@@ -15164,7 +15193,7 @@
   },
   {
    "zh": "关",
-   "src": "qml/NvidiaLowLatencyEditor.qml",
+   "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "關",
    "en": "Off",
    "ja": "オフ",
@@ -18594,6 +18623,21 @@
    "tr": "Bulanıklık Giderme"
   },
   {
+   "zh": "去重",
+   "ctx": "hud",
+   "src": "qml/FullscreenTimingPanel.qml",
+   "zh-TW": "去重",
+   "en": "Deduplication",
+   "ja": "重複除去",
+   "ko": "중복 제거",
+   "es": "Deduplicación",
+   "fr": "Dédoublonnage",
+   "de": "Deduplizierung",
+   "pt-BR": "Deduplicação",
+   "ru": "Дедупликация",
+   "tr": "Tekilleştirme"
+  },
+  {
    "zh": "去重关闭",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "去重關閉",
@@ -20961,7 +21005,7 @@
   },
   {
    "zh": "固定",
-   "src": "qml/SettingsPage.qml",
+   "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "固定",
    "en": "Fixed",
    "ja": "固定",
@@ -22403,7 +22447,7 @@
   },
   {
    "zh": "处理耗时",
-   "src": "qml/ProPerfOrbs.qml",
+   "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "處理耗時",
    "en": "Processing time",
    "ja": "処理時間",
@@ -24559,7 +24603,7 @@
   },
   {
    "zh": "对比时补帧暂停，关闭对比后恢复",
-   "src": "qml/ProDisplayPanel.qml",
+   "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "對比時補幀暫停，關閉對比後恢復",
    "en": "Frame generation pauses while comparing and resumes when comparison is off",
    "ja": "比較中はフレーム生成を一時停止し、比較をオフにすると再開します",
@@ -28955,7 +28999,7 @@
   },
   {
    "zh": "开",
-   "src": "qml/NrTuningWindow.qml",
+   "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "開",
    "en": "On",
    "ja": "オン",
@@ -31822,20 +31866,6 @@
    "pt-BR": "Desempenho insuficiente",
    "ru": "Недостаточно производительности",
    "tr": "Performans yetersiz"
-  },
-  {
-   "zh": "性能与耗时",
-   "src": "qml/FullscreenTimingPanel.qml",
-   "zh-TW": "效能與耗時",
-   "en": "Performance and timing",
-   "ja": "パフォーマンスと処理時間",
-   "ko": "성능 및 처리 시간",
-   "es": "Rendimiento y tiempos",
-   "fr": "Performances et temps de traitement",
-   "de": "Leistung und Verarbeitungszeiten",
-   "pt-BR": "Desempenho e tempos",
-   "ru": "Производительность и время обработки",
-   "tr": "Performans ve zamanlama"
   },
   {
    "zh": "性能与诊断",
@@ -34847,6 +34877,21 @@
    "pt-BR": "Enviar",
    "ru": "Отправить",
    "tr": "Gönder"
+  },
+  {
+   "zh": "提交",
+   "ctx": "fps",
+   "src": "src/ui/bridge/Playback.cpp",
+   "zh-TW": "提交",
+   "en": "Submitted",
+   "ja": "送出",
+   "ko": "제출됨",
+   "es": "Enviados",
+   "fr": "Soumis",
+   "de": "Übermittelt",
+   "pt-BR": "Enviados",
+   "ru": "Отправлено",
+   "tr": "Gönderilen"
   },
   {
    "zh": "提交 %1",
@@ -40744,7 +40789,7 @@
   },
   {
    "zh": "未生效",
-   "src": "qml/ProPage.qml",
+   "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "未生效",
    "en": "Inactive",
    "ja": "未適用",
@@ -54408,7 +54453,7 @@
   },
   {
    "zh": "英伟达低延迟",
-   "src": "qml/NvidiaLowLatencyEditor.qml",
+   "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "NVIDIA 低延遲",
    "en": "NVIDIA Low Latency",
    "ja": "NVIDIA 低遅延",
@@ -62892,7 +62937,7 @@
   },
   {
    "zh": "采集",
-   "src": "qml/ScreenSourceDialog.qml",
+   "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "擷取",
    "en": "Capture",
    "ja": "キャプチャー",

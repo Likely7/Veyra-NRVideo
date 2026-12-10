@@ -1954,6 +1954,10 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
       VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
       QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml/quick")
     target_link_libraries(veyra_qml_quick_tests PRIVATE Qt6::Qml Qt6::Quick Qt6::QuickTest)
+    # testLanguage (QuickSmokeTests.cpp): real translations for text-fit checks.
+    target_compile_options(veyra_qml_quick_tests PRIVATE /utf-8)
+    target_link_libraries(veyra_qml_quick_tests PRIVATE veyra_ui_i18n)
+    qt_add_resources(veyra_qml_quick_tests "veyra_i18n_quick_tests" PREFIX "/i18n" BASE "${CMAKE_CURRENT_SOURCE_DIR}/i18n" FILES i18n/catalog.json)
   endif()
 endif()
 
