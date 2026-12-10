@@ -80,6 +80,24 @@ void testSingleCornerPixels() {
     }
 }
 
+void testHdrWhiteLevel() {
+    const uint8_t pixel[]{255, 255, 255, 255};
+    const auto standard = GpuOverlayMailbox::cropPremultiplied(
+        pixel, 1, 1, 4, OverlayPixelFormat::Rgba8Premultiplied);
+    check(standard && standard->hdrWhiteNits == 203.0f, "upstream default HDR white stays 203 nits");
+    for (const float nits : {100.0f, 150.0f, 203.0f, 250.0f, 300.0f, 350.0f, 400.0f, 450.0f, 500.0f}) {
+        const auto image = GpuOverlayMailbox::cropPremultiplied(
+            pixel, 1, 1, 4, OverlayPixelFormat::Rgba8Premultiplied, false, nits);
+        check(image && image->hdrWhiteNits == nits, "GameSub preview retains selected HDR white");
+        check(standard->pixels == image->pixels, "HDR brightness metadata does not change SDR pixels");
+    }
+    for (const float nits : {99.0f, 501.0f}) {
+        const auto image = GpuOverlayMailbox::cropPremultiplied(
+            pixel, 1, 1, 4, OverlayPixelFormat::Rgba8Premultiplied, false, nits);
+        check(image && image->hdrWhiteNits == 203.0f, "invalid HDR white uses the default");
+    }
+}
+
 void testMultiRowTightCropAndFormats() {
     const int w = 31;
     const int h = 19;
@@ -211,6 +229,7 @@ int main() {
     try {
         testInvalidAndEmpty();
         testSingleCornerPixels();
+        testHdrWhiteLevel();
         testMultiRowTightCropAndFormats();
         testFlipYAndPaddedStride();
         test4kScanSpeed();

@@ -79,12 +79,13 @@ Display.Hud { id:hud; objectName:"hud"; width:1920; height:1080 }
         check(corner+' draws a vertical line before widening',any(x['frame'][2]<=2.1 and x['frame'][3]>x['card'][3]*.8 for x in samples))
         check(corner+' widens the panel after the line',widths[2]<widths[-1]-20 and len(set(widths))>5)
         check(corner+' radio unfolds with the same sequence',radio_widths[2]<radio_widths[-1]-20)
-        check(corner+' retains the detail card side margin and reveals radio from its left edge',
+        check(corner+' anchors the card and radio reveal to the selected side',
               all((abs(x['frame'][0]-32)<.02 if corner=='topLeft' else abs(x['frame'][0]+x['frame'][2]-1888)<.02)
-                  and abs(x['radio_frame'][0]-x['radio'][0])<.02 for x in samples))
+                  and (abs(x['radio_frame'][0]-x['radio'][0])<.02 if corner=='topLeft'
+                       else abs(x['radio_frame'][0]+x['radio_frame'][2]-1888)<.02) for x in samples))
         check(corner+' keeps layout allocation stable while the frame unfolds',len({x['card'][3] for x in samples})==1)
         check(corner+' entry takes longer than the previous 150ms fade',widths[6]<widths[-1]-10)
-        check(corner+' settles at the existing safe edges',abs(rect(surface).left()-32)<.02 if corner=='topLeft' else abs(rect(surface).right()-1888)<.02 and abs(rect(surface).bottom()-948)<.02)
+        check(corner+' settles at the existing safe edges',abs(rect(surface).left()-32)<.02 if corner=='topLeft' else abs(rect(surface).right()-1888)<.02 and abs(rect(surface).bottom()-972)<.02)
         old_card=rect(card);old_radio=rect(plate());old_text=val(plate(),'presented')['text'];old_wanted=val(police,'wantedDisplayState')
         apply(policeStatus=None,caption=None);samples=[]
         for _ in range(4):
@@ -137,6 +138,32 @@ Display.Hud { id:hud; objectName:"hud"; width:1920; height:1080 }
     alert=w.findChild(QQuickItem,'policeMajorEvent')
     check('expired alert retains the host during side exit',alert.isVisible() and val(h,'hasContent'))
     QTest.qWait(340);check('expired last alert releases the host',not val(h,'hasContent'))
+    for preset, edge, vertical in [('aboveMinimap', 32, 868), ('belowWanted', 1888, 204)]:
+        apply(policeStatus=None,caption=None,policeRadioPosition=preset,reducedMotion=True)
+        QTest.qWait(30)
+        apply(reducedMotion=False,caption=caption)
+        during=[]
+        for _ in range(16):
+            QTest.qWait(16)
+            r=rect(radio_surface)
+            if radio_surface.isVisible() and r.width()>0:
+                during.append(r)
+        check(preset+' reveals several intermediate frame sizes',len({r.width() for r in during})>=4)
+        if preset=='aboveMinimap':
+            check(preset+' reveal fixes the left and bottom edges',all(abs(r.left()-edge)<.02
+                and abs(r.bottom()-vertical)<.02 for r in during))
+        else:
+            check(preset+' reveal fixes the right and top edges',all(abs(r.right()-edge)<.02
+                and abs(r.top()-vertical)<.02 for r in during))
+        QTest.qWait(170)
+        apply(caption=None)
+        QTest.qWait(120)
+        frame=rect(radio_surface)
+        check(preset+' exit contracts to the same edges',radio_surface.isVisible()
+              and (abs(frame.left()-edge)<.02 and abs(frame.bottom()-vertical)<.02 if preset=='aboveMinimap'
+                   else abs(frame.right()-edge)<.02 and abs(frame.top()-vertical)<.02))
+        QTest.qWait(220)
+        check(preset+' clears the host after exit',not val(h,'hasContent'))
     check('no QML warnings',not warnings)
     result=dict(success=True,checks=checks,warnings=warnings,traces=traces)
     (a.out_dir/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(dict(success=True,checks=len(checks),warnings=warnings)))

@@ -180,21 +180,20 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     separate = copy.deepcopy(anonymous)
     separate['clothing'][0]['reportId'] = 'another-report'
     apply(separate, short)
-    check('unbound reports keep distinct stable presentation keys',
-          len(val(hud,'appearanceColumns')) == 2
-          and len({p['columnKey'] for p in val(hud,'appearanceColumns')}) == 2)
-    named = dict(appearance=dict(subjectId='jason_duval', name='杰森·杜瓦尔',
+    check('single player anonymous reports share one appearance column',
+          len(val(hud,'appearanceColumns')) == 1)
+    named = dict(appearance=dict(subjectId='jason_duval', name='杰森',
                                  identityConfirmed=True, updatedAt=99))
     apply(named, short)
     check('confirmed name alone opens the existing appearance section',
           val(hud,'hasAnyStatus') and len(visible('policeAppearanceRow')) == 1
-          and any(val(item,'text') == '杰森·杜瓦尔' for item in visible('policeAppearanceSubject')))
-    check('normalized named identity uses the existing confirmation badge',
-          any(val(item,'text') == '身份已确认' for item in visible('policeIdentityLabel')))
-    apply(dict(appearances=[named['appearance'],dict(subjectId='lucia_caminos', name='露西娅·卡米诺斯',
+          and any(val(item,'text') == '杰森' for item in visible('policeAppearanceSubject')))
+    check('normalized named identity omits redundant confirmation badge',
+          not visible('policeIdentityLabel'))
+    apply(dict(appearances=[named['appearance'],dict(subjectId='lucia_caminos', name='露西娅',
                                                    identityConfirmed=True, updatedAt=99)]), short)
     check('two confirmed names keep two separate centered person columns',
-          {val(item,'text') for item in visible('policeAppearanceSubject')} == {'杰森·杜瓦尔','露西娅·卡米诺斯'}
+          {val(item,'text') for item in visible('policeAppearanceSubject')} == {'杰森','露西娅'}
           and len(val(hud,'appearanceColumns')) == 2)
     apply(dict(appearance=dict(named['appearance'], identityConfirmed=False)), short)
     check('an unconfirmed name alone does not imply identified appearance', not val(hud,'hasAnyStatus'))
@@ -314,7 +313,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     win.setWidth(1920); win.setHeight(1080); QTest.qWait(30)
     hud.setProperty('videoRect',QRectF(0,0,1920,1080))
     more = copy.deepcopy(base)
-    more['deployments'].append(dict(unit='急救单位',stage='en_route',updatedAt=98))
+    more['deployments'].append(dict(unit='特警',stage='en_route',updatedAt=98))
     apply(more,short)
     check('a third support unit wraps and increases card height',
           len(visible('policeDeploymentChip')) == 3 and card.height() > short_height)
@@ -389,7 +388,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     groups = {
         '空中单位在途': ('requested','ordered','authorized','dispatched','expected','en_route','arriving','deploying'),
         '空中单位已到场': ('on_scene',),
-        '空中单位撤离中': ('withdrawing','returning'),
+        '空中单位返航中': ('withdrawing','returning'),
         '空中单位已撤离': ('withdrawn',),
         '空中单位不可用': ('unavailable','refueling'),
     }

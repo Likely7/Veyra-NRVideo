@@ -40,8 +40,21 @@ Item {
     // --- 3. Display preferences --------------------------------------------
     property bool showStatus: true
     property bool showCaption: true
-    property string position: "topLeft"     // "topLeft" | "bottomRight"
-    readonly property bool bottomRight: position === "bottomRight"
+    property string position: "topLeft" // Legacy common position
+    property string statusPosition: position
+    property string radioPosition: position
+    property var statusPlacement: null
+    property var radioPlacement: null
+    readonly property bool bottomRight: !statusPlacement && statusPosition === "bottomRight"
+    readonly property bool statusAlignRight: statusPlacement
+        ? statusPlacement.rightSide : bottomRight
+    readonly property bool statusMirrored: statusPlacement
+        ? statusAlignRight && statusPlacement.lowerHalf : bottomRight
+    readonly property bool radioAlignRight: radioPlacement ? radioPlacement.rightSide
+        : radioPosition === "bottomRight" || radioPosition === "belowWanted"
+    readonly property bool radioAnchoredBelow: radioPlacement ? radioPlacement.lowerHalf
+        : radioPosition === "bottomRight" || radioPosition === "aboveMinimap" || relocateCaptionAboveNative
+    readonly property bool radioMirrored: radioAlignRight && radioAnchoredBelow
     property bool showSourceText: false     // Optional English original, OFF by default
     property real factExpireSec: 45         // Brightness threshold; backend facts remain intact
     property real statusIdleTimeoutSec: 30 // Entire detail card exits after no fact updates
@@ -69,8 +82,10 @@ Item {
     onStatusChanged: {
         updateDeploymentHolds()
         syncCaptionClock()
-        refreshStatusPresentation()
-        Qt.callLater(synchronizeSupport)
+        if (status && Object.keys(status).length) {
+            refreshStatusPresentation()
+            Qt.callLater(synchronizeSupport)
+        } else synchronizeSupport()
     }
     onCaptionChanged: { updateDeploymentHolds(); syncCaptionClock() }
     onCaptionsChanged: updateDeploymentHolds()
@@ -152,6 +167,13 @@ Item {
         return value && value.updatedAt !== undefined && value.updatedAt !== null
             && !isNaN(value.updatedAt) && currentTimeSec >= Number(value.updatedAt)
     }
+    function inputPeople(value) {
+        if (!value) return []
+        const people = (value.appearances || []).slice()
+        if (people.length < 2 && value.appearance
+            && !people.some(p => p.subjectId === value.appearance.subjectId)) people.push(value.appearance)
+        return people
+    }
     function latestStatusUpdate(value) {
         if (!value) return -1
         let latest = -1
@@ -166,16 +188,16 @@ Item {
             }
         }
         for (const key of ["visual","search","wantedStyle","threat","mobility","displayLocation","location",
-                           "knownLocation","deploymentLocation","suspects","intelligenceUpdate"])
+                           "knownLocation","deploymentLocation","action","intelligenceUpdate"])
             include(value[key])
-        const people = value.appearances != null ? value.appearances : value.appearance ? [value.appearance] : []
+        const people = inputPeople(value)
         for (const person of people) if (person.subjectId !== "suspect_c") include(person)
         for (const person of value.clothing || []) {
             if (person.subjectId === "suspect_c") continue
             for (const key of ["headgear","top","bottom","fullBody"]) include((person.parts || {})[key])
         }
-        for (const item of value.deployments || []) if (item.stage !== "reported") include(item)
-        for (const item of value.deploymentPlans || []) if (item.stage !== "reported") include(item)
+        for (const item of value.deployments || []) if (visibleSupportUnit(item) && item.stage !== "reported") include(item)
+        for (const item of value.deploymentPlans || []) if (visibleSupportUnit(item) && item.stage !== "reported") include(item)
         return latest
     }
     function inputStatusVisible(value) {
@@ -185,9 +207,8 @@ Item {
         if (inputFact(value.visual) && value.visual.state || inputFact(value.search) && value.search.state
             || inputFact(value.wantedStyle) || inputFact(value.threat) && value.threat.label
             || inputFact(value.mobility) && (value.mobility.description || value.mobility.mode)
-            || locationForDisplay(value) !== null
-            || inputFact(value.suspects) && ["identified","multiple","split"].indexOf(value.suspects.state)>=0) return true
-        const people = value.appearances != null ? value.appearances : value.appearance ? [value.appearance] : []
+            || locationForDisplay(value) !== null) return true
+        const people = inputPeople(value)
         if (people.some(p => inputFact(p) && (p.description || p.marking || p.known === true
             || p.identityConfirmed === true))) return true
         if ((value.clothing || []).some(p => p.subjectId !== "suspect_c"
@@ -196,6 +217,19 @@ Item {
     }
     function refreshStatusPresentation() {
         if (!presentationReady) return
+        if (!status || !Object.keys(status).length) {
+            // An explicit state reset retires both panels immediately. A
+            // nonempty snapshot that idles out still uses the normal exit.
+            if (displayedStatus === null && !statusPresence.active && !statusPresence.shown
+                && !majorPresence.active && !majorPresence.shown) return
+            statusPresence.active = false
+            majorPresence.active = false
+            if (statusPresence.shown) statusPresence.dismiss()
+            if (majorPresence.shown) majorPresence.dismiss()
+            displayedStatus = null; retainedDeploymentItems = []
+            factRevisions = ({}); textColors = ({})
+            return
+        }
         // Input handlers may run before dependent bindings have refreshed.
         const incoming = inputStatusVisible(status), event = showStatus ? supportNotice : null
         if (incoming) {
@@ -344,10 +378,17 @@ Item {
     // Reserve the native health/stamina/focus stack even when its bars are hidden.
     readonly property real hudTopMargin: 140
     // Leave the lower-right native interaction prompts a clear bottom band.
-    readonly property real hudBottomMargin: 132
+    readonly property real hudBottomMargin: 108
+    readonly property real detachedCardBottomMargin: 76
+    // The native minimap begins about 196 design pixels above the bottom.
+    readonly property real aboveMinimapMargin: 212
+    // Leaves room for the stars, indicators and optional ammunition readout.
+    readonly property real belowWantedOffset: 204
     readonly property real statusWidthLimit: Math.max(0, Math.min(nativeMinimapWidth,statusMaxWidth, designWidth-2*hudLeftMargin))
     readonly property real captionWidthLimit: Math.max(0, Math.min(captionMaxWidth, designWidth-2*hudLeftMargin))
-    readonly property real statusHeightLimit: Math.max(0, Math.min(statusMaxHeight,
+    readonly property real statusHeightLimit: statusPlacement
+        ? Math.min(statusMaxHeight, 1080/statusPlacement.scale-48)
+        : Math.max(0, Math.min(statusMaxHeight,
         designHeight*0.74-hudTopMargin-(hudScale > 0 ? topInset/hudScale : 0)))
     FontMetrics { id: headlineMetrics; font.family: root.uiFont; font.pixelSize: root.pxHeadline; font.weight: Font.Medium }
     function chipMeasure(label) { return metaMetrics.advanceWidth(label) + chipAgeColumnWidth + 38 }
@@ -468,18 +509,25 @@ Item {
             function onReducedMotionChanged() { scalar.wake() }
         }
     }
+    // Reverse row positions, not glyphs. Positioners retain their normal size
+    // calculations and each moving fact keeps its own existing animator.
+    component MirrorStatusRow: Translate {
+        required property Item item
+        y: root.statusMirrored && item.parent ? item.parent.height - 2*item.y - item.height : 0
+    }
     component LayoutShift: Translate {
         id: layoutShift
         required property Item item
         property real lift: 0
         property bool frozen: false
+        property bool mirrorVertical: false
         property DampedScalar position: DampedScalar {
             target: layoutShift.item.y; frozen: layoutShift.frozen
             settleHidden: !layoutShift.frozen && layoutShift.item.opacity < 0.01
         }
         property DampedScalar horizontal: DampedScalar { target: layoutShift.item.x; frozen: layoutShift.frozen }
         x: horizontal.value-item.x
-        y: position.value-item.y+lift
+        y: (mirrorVertical ? -1 : 1)*(position.value-item.y+lift)
     }
     component SidePresence: QtObject {
         id: side
@@ -613,16 +661,20 @@ Item {
         height: implicitHeight
         visible: presence.shown
         opacity: presence.level
-        transform: LayoutShift { item: block; frozen: !block.active; lift: presence.lift }
+        transform: [
+            MirrorStatusRow { item: block },
+            LayoutShift { item: block; frozen: !block.active; lift: presence.lift; mirrorVertical: root.statusMirrored }
+        ]
         FactPresence {
             id: presence
-            // 35ms is the minimum lead. A newly inserted lower section waits
-            // for its whole text area, so the moving plate never cuts a glyph.
-            revealReady: statusCard.height+0.5 >= block.bottomInCard
+            // Wait until the row fits in the visible card before showing it.
+            revealReady: (!root.statusMirrored || block.topInCard >= -.5)
+                && statusCard.height+.5 >= block.topInCard+block.naturalHeight
         }
-        readonly property real bottomInCard: {
-            const geometryDependency = statusCard.height + y + naturalHeight
-            return mapToItem(statusCard,0,0).y+naturalHeight
+        readonly property real topInCard: {
+            const geometryDependency = statusCard.height+statusContent.height+statusBody.height+factsCol.height+y+naturalHeight
+                + (root.statusMirrored ? 1 : 0)
+            return mapToItem(statusCard,0,0).y
         }
         Item { id: plane; width: block.width; height: childrenRect.height }
     }
@@ -735,6 +787,7 @@ Item {
         property int endPauseMs: 1800
         property real offset: 0
         property bool centerShortText: true
+        property bool alignShortRight: false
         property int pageIndex: 0
         property bool ready: false
         readonly property string singleLine: text.replace(/[\r\n]+/g, " ")
@@ -790,7 +843,9 @@ Item {
             id: tickerText
             objectName: ticker.textObjectName
             readonly property rect inkBounds: metrics.tightBoundingRect(ticker.singleLine || "国")
-            x: ticker.overflow > 0 ? -ticker.offset : ticker.centerShortText ? Math.max(0,(ticker.width-width)/2) : 0
+            x: ticker.overflow > 0 ? -ticker.offset
+                : ticker.alignShortRight ? Math.max(0,ticker.width-width)
+                : ticker.centerShortText ? Math.max(0,(ticker.width-width)/2) : 0
             y: (ticker.height-inkBounds.height)/2-baselineOffset-inkBounds.y
             text: ticker.motionAllowed
                 ? (ticker.richText.replace(/<br\s*\/?>/gi," ") || root.escapeHtml(ticker.singleLine))
@@ -812,7 +867,7 @@ Item {
     readonly property var wantedStyleObj: displayedStatus && displayedStatus.wantedStyle
         && reportedFact(displayedStatus.wantedStyle) !== null
         ? displayedStatus.wantedStyle : null
-    readonly property string wantedDisplayState: wantedStyleObj ? String(wantedStyleObj.state || "")
+    readonly property string wantedDisplayState: displayedStatus && displayedStatus.action ? String(displayedStatus.action.state) : wantedStyleObj ? String(wantedStyleObj.state || "")
         : isVisualConfirmed ? "pursuit" : visualState === "lost" ? "visual_lost"
         : visualState === "reported" || visualState === "suspected" ? "reported" : "responding"
     readonly property bool wantedHeat: ["heat_known","heat_unknown"].indexOf(wantedDisplayState) >= 0
@@ -949,13 +1004,16 @@ Item {
     readonly property bool visualStale: visualObj !== null && !isFreshEnough(visualObj.updatedAt)
     readonly property bool isVisualConfirmed: !visualStale && (visualState === "visual" || visualState === "regained")
     readonly property bool isVisualLost: visualState === "lost"
-    readonly property bool isStandDown: searchObj !== null && searchObj.state === "standdown"
+    readonly property bool isStandDown: displayedStatus && displayedStatus.action
+        ? displayedStatus.action.state === "inactive" : searchObj !== null && searchObj.state === "standdown"
     readonly property color visualAccent: wantedRailTone
-    readonly property string visualIconState: wantedHeat ? "reported" : visualState
+    readonly property string visualIconState: wantedDisplayState === "inactive" ? ""
+        : wantedHeat ? "reported" : wantedDisplayState === "reported" && !visualObj
+        ? (visualState === "suspected" ? "suspected" : "reported") : visualState
     readonly property string visualStateLabel: {
         switch (visualState) {
-        case "visual": return "报告目视"
-        case "regained": return "恢复目视"
+        case "visual": return "目视追捕"
+        case "regained": return "重新目视"
         case "lost": return "失去目视"
         case "reported": return "接到报案"
         case "suspected": return "疑似发现"
@@ -963,11 +1021,11 @@ Item {
                        : searchObj ? (isStandDown ? "各单位撤回" : "搜索通报") : ""
         }
     }
-    readonly property string visualHeadline: visualStale ? "末次：" + visualStateLabel : visualStateLabel
+    readonly property string visualHeadline: visualStateLabel
     readonly property string searchLabel: {
         if (!searchObj) return ""
         switch (searchObj.state) {
-        case "active": return "继续搜索"
+        case "active": return "搜寻中"
         case "ordered": return "已下达搜索指令"
         case "standdown": return "已下达撤回指令"
         default: return searchObj.label || ""
@@ -978,9 +1036,9 @@ Item {
     readonly property bool mergeSearch: visualObj !== null && searchObj !== null
         && searchObj.state === "active" && visualState === "lost"
     readonly property bool searchSharesClock: mergeSearch && visualObj.updatedAt === searchObj.updatedAt
-    readonly property real primaryStatusUpdatedAt: wantedStyleObj && (wantedHeat || !visualObj)
+    readonly property real primaryStatusUpdatedAt: displayedStatus && displayedStatus.action ? displayedStatus.action.updatedAt : wantedStyleObj && (wantedHeat || !visualObj)
         ? wantedStyleObj.updatedAt : visualObj ? visualObj.updatedAt : -1
-    readonly property string headerLabel: wantedHeat
+    readonly property string headerLabel: displayedStatus && displayedStatus.action ? String(displayedStatus.action.label) : wantedHeat
         ? (wantedDisplayState === "heat_known" ? "区域警戒 · 特征已知" : "区域警戒 · 特征未知")
         : visualHeadline + (mergeSearch ? " · " + searchLabel : "") || (wantedStyleObj
             ? wantedDisplayState === "reported" ? "接到报案" : wantedDisplayState === "inactive" ? "未激活" : "正在响应" : "")
@@ -1028,15 +1086,15 @@ Item {
                                         ? reportedFact(displayedStatus.mobility) : null
     function mobilityText(fact) {
         return fact ? String(fact.description || fact.model || fact.vehicleClass
-            || (fact.mode === "foot" ? "徒步" : "未知车辆")) : "未知车辆"
+            || (isAirborne(fact) ? "空中移动" : fact.mode === "foot" ? "徒步" : "未知车辆")) : "未知车辆"
+    }
+    function isAirborne(fact) {
+        return !!fact && (fact.mode === "airborne" || fact.reportedMode === "airborne")
     }
     readonly property string mobilityLabel: mobilityText(mobilityObj)
     readonly property var appearanceItems: {
         if (!displayedStatus) return []
-        // An explicit list, including [], is authoritative. Never resurrect an
-        // old aggregate description after the caller has cleared the people.
-        const candidates = displayedStatus.appearances != null ? displayedStatus.appearances
-            : displayedStatus.appearance ? [displayedStatus.appearance] : []
+        const candidates = inputPeople(displayedStatus)
         return candidates.filter(item => item && (item.description || item.marking || item.known === true
             || item.identityConfirmed === true) && reportedFact(item) !== null)
     }
@@ -1072,7 +1130,7 @@ Item {
             const rows = clothingRows.filter(r => r.subjectId === person.subjectId)
             if (!rows.length) continue
             const found = columns.find(p => p.subjectId === person.subjectId
-                && (person.subjectId !== "unattributed" || person.reportId && p.reportId === person.reportId))
+                && (person.subjectId !== "unattributed" || appearanceItems.filter(x => x.subjectId !== "unattributed").length < 2 || person.reportId && p.reportId === person.reportId))
             if (found) found.rows = rows
             else columns.push(Object.assign({}, person, {rows: rows, columnKey: appearanceColumnKey(person,"clothing"),
                 updatedAt: Math.min(...rows.map(r => r.updatedAt))}))
@@ -1095,7 +1153,8 @@ Item {
         return Qt.rgba(color.r*level,color.g*level,color.b*level,1)
     }
     function appearanceSubjectLabel(item) {
-        if (item.identityConfirmed === true && String(item.name || "").trim()) return String(item.name)
+        if (item.identityConfirmed === true && String(item.name || "").trim())
+            return ({"杰森·杜瓦尔":"杰森","露西娅·卡米诺斯":"露西娅"})[String(item.name)] || String(item.name)
         switch (item.subjectId) {
         case "suspect_a": return "嫌犯 A"
         case "suspect_b": return "嫌犯 B"
@@ -1103,10 +1162,15 @@ Item {
         default: return "嫌疑人"
         }
     }
+    function dyeTitleInk(item) {
+        const age = ageSec(item.markingUpdatedAt ?? item.updatedAt)
+        const level = 0.88 + 0.12*Math.exp(-Math.max(0,age)/45)
+        return Qt.rgba(level,79/255*level,216/255*level,1)
+    }
     function appearanceText(item) {
-        const parts = [String(item.description || ""),String(item.marking || "")]
+        const parts = [String(item.description || item.marking || "")]
             .filter((text,index,array) => text && array.indexOf(text) === index)
-        return parts.join(" · ") || (item.known === true ? "已知外貌" : "")
+        return parts.join(" · ") || (item.known === true || item.identityConfirmed === true ? "已知外貌" : "")
     }
     readonly property var threatObj: displayedStatus && displayedStatus.threat && displayedStatus.threat.label
                                       ? reportedFact(displayedStatus.threat) : null
@@ -1146,7 +1210,7 @@ Item {
     // Keep native stages in the snapshot, but use one vocabulary for the
     // displayed label, glyph, emphasis and ordering.
     function supportPhase(stage, unit, direction) {
-        if (direction === "outbound" && ["requested","ordered","authorized"].indexOf(stage)>=0)
+        if (direction === "outbound" && ["withdrawn","unavailable"].indexOf(stage)<0)
             return "outbound_order"
         if (unit === "路障" && (stage === "deploying" || stage === "on_scene")) return "on_scene"
         switch (stage) {
@@ -1164,7 +1228,8 @@ Item {
         case "pending": return "◷"
         case "incoming": return "→"
         case "on_scene": return "▲"
-        case "leaving": case "withdrawn": case "outbound_order": return "↶"
+        case "leaving": case "outbound_order": return "↶"
+        case "withdrawn": return "⊘"
         case "unavailable": return "⊘"
         case "deploying": return "»"
         default: return "·"
@@ -1172,6 +1237,7 @@ Item {
     }
     function stageLabel(item) {
         const unit = item.unit || "支援"
+        if (item.additional === true && item.noticeOnly === true) return "请求追加" + unit
         const phase = supportPhase(item.stage,unit,item.direction)
         // Roadblocks are set rather than arriving as a responding unit.
         if (unit === "路障") {
@@ -1179,13 +1245,11 @@ Item {
             if (phase === "on_scene") return "路障已设置"
         }
         switch (phase) {
-        case "outbound_order": return unit
-            + (item.stage === "authorized" ? "获准" : item.stage === "requested" ? "申请" : "奉命")
-            + (item.action === "stand_down" ? "撤回" : "返航")
+        case "outbound_order": return unit + (unit === "空中单位" ? "返航中" : "撤离中")
         case "pending": return "等待" + unit
         case "incoming": return unit + "在途"
         case "on_scene": return unit + "已到场"
-        case "leaving": return unit + "撤离中"
+        case "leaving": return unit + (unit === "空中单位" ? "返航中" : "撤离中")
         case "withdrawn": return unit + "已撤离"
         case "unavailable": return unit + "不可用"
         case "deploying": return unit + "部署中"
@@ -1193,12 +1257,15 @@ Item {
         default: return String(item.label || unit)
         }
     }
+    function visibleSupportUnit(item) {
+        return item && ["空中单位","特警","战术单位","国安局","军方","坦克","路障","警犬","水上单位","海岸警卫队"].indexOf(item.unit) >= 0
+    }
     readonly property var availableDeploymentItems: {
         if (!status || !status.deployments) return []
         const ranks = {on_scene:0, incoming:1, deploying:1, pending:2,
                        reported:3, unavailable:4, outbound_order:5, leaving:5, withdrawn:6}
         return status.deployments.filter(function(item) {
-            if (!item || !item.stage || item.stage === "reported" || !inputFact(item)) return false
+            if (!visibleSupportUnit(item) || !item.stage || item.stage === "reported" || !inputFact(item)) return false
             const until = Math.max(Number(item.updatedAt) + root.deploymentDurationSec,
                                   Number(root.deploymentHoldUntil[item.unit + ":" + item.updatedAt] || 0))
             if (root.currentTimeSec > until) return false
@@ -1209,9 +1276,12 @@ Item {
         })
     }
     readonly property var availableSupportItems: availableDeploymentItems.concat(
-        (status && status.deploymentPlans || []).filter(item => item && inputFact(item)
+        (status && status.deploymentPlans || []).filter(item => visibleSupportUnit(item) && inputFact(item)
             && ageSec(item.updatedAt) <= root.deploymentDurationSec && item.stage !== "reported")
-            .map(item => Object.assign({},item,{noticeOnly:true})))
+            .map(item => Object.assign({},item,{noticeOnly:true}))).concat(
+            status && visibleSupportUnit(status.deploymentNotice) && status.deploymentNotice.stage !== "reported" && inputFact(status.deploymentNotice)
+            && ageSec(status.deploymentNotice.updatedAt) <= deploymentDurationSec
+            ? [Object.assign({},status.deploymentNotice,{noticeOnly:true})] : [])
     property var settledDeployments: []
     property var retainedDeploymentItems: []
     property var supportQueue: []
@@ -1235,7 +1305,7 @@ Item {
     }
     function synchronizeSupport() {
         if (!presentationReady) return
-        if (!showStatus || !status) {
+        if (!showStatus || !status || !Object.keys(status).length) {
             supportHold.stop(); supportTransition.stop(); supportTransitionActive = false
             supportNotice = null; supportQueue = []; supportSeen = ({}); settledDeployments = []
             refreshStatusPresentation(); return
@@ -1399,11 +1469,9 @@ Item {
     readonly property bool showDeploymentChip: deploymentItems.length > 0
     readonly property bool supportArrived: deploymentItems.some(item => item.stage === "on_scene")
     // A general identity report may refer to someone else. Keep its own age in
-    // a quiet header badge; never drop it merely because one named row exists.
-    readonly property bool identityInAppearanceHeader: appearanceItems.length > 0
-        && (suspectsObj !== null && suspectsObj.state === "identified"
-            || appearanceItems.some(person => person.identityConfirmed === true))
-    readonly property bool showSuspectsChip: suspectsObj !== null && !identityInAppearanceHeader
+    // a quiet header badge only where the confirmed target has no spoken name.
+    readonly property bool identityInAppearanceHeader: appearanceItems.some(person => person.identityConfirmed === true && !String(person.name || "").trim())
+    readonly property bool showSuspectsChip: false
     readonly property bool threatConfirmed: threatObj !== null && threatObj.certainty === "confirmed"
     function inputMajorEvent() {
         return null // This presentation slot now belongs exclusively to support.
@@ -1457,7 +1525,12 @@ Item {
         const role = value ? String(value.speakerRole || "").trim().toLowerCase() : ""
         if (["dispatcher","dispatch","central_dispatch","中央调度"].indexOf(role) >= 0) return "dispatcher"
         if (["officer","警员"].indexOf(role) >= 0) return "officer"
-        return role === "air_dispatch" ? role : ""
+        return ["air_dispatch", "military", "air_unit"].indexOf(role) >= 0 ? role : ""
+    }
+    function captionLabel(role) {
+        return role === "dispatcher" ? "调度中心" : role === "officer" ? "警员"
+            : role === "air_dispatch" ? "空中支援" : role === "military" ? "军方"
+            : role === "air_unit" ? "空中单位" : "警频"
     }
     function captionTime(value) {
         if (!value) return -1
@@ -1468,6 +1541,7 @@ Item {
     }
     function captionIsVisible(value) {
         if (!showCaption || !hasVideoArea || !value || value.visible === false || !captionPlain(value).trim()) return false
+        if (captionRole(value) === "military") return true
         const plain = captionPlain(value), visual = visualOnlyMessage(plain)
         if (hasAnyStatus && value.provisional !== true && visualObj !== null && visual !== "") {
             if (!visualStale && (visual === "lost" ? visualState === "lost"
@@ -1487,8 +1561,7 @@ Item {
                                                   ? (captionStable + captionDraft) : captionFallback
     readonly property string captionSourceText: (caption && caption.sourceText) ? String(caption.sourceText) : ""
     readonly property string captionSpeakerRole: captionRole(caption)
-    readonly property string captionSpeakerLabel: captionSpeakerRole === "dispatcher" ? "调度中心"
-        : captionSpeakerRole === "officer" ? "警员" : captionSpeakerRole === "air_dispatch" ? "空中支援" : "警频"
+    readonly property string captionSpeakerLabel: captionLabel(captionSpeakerRole)
     readonly property bool captionShowEnglish: (showSourceText || caption && caption.showEnglish === true) && captionSourceText.length > 0
     readonly property string captionIdentity: caption ? String(caption.identity || "") + "|" + captionDisplayPlain : ""
 
@@ -1514,12 +1587,14 @@ Item {
     // When GameSub is configured at "top" AND actively displaying, relocate the
     // police caption strip just above GTA's native subtitle band (76% H) so it
     // never collides with top-centered GameSub text.
-    readonly property bool relocateCaptionAboveNative: !bottomRight && gameSubActive && gameSubPosition === "top"
-    readonly property bool captionOutsideStack: relocateCaptionAboveNative
+    readonly property bool relocateCaptionAboveNative: !radioPlacement && radioPosition === "topLeft"
+        && gameSubActive && gameSubPosition === "top"
+    readonly property bool captionOutsideStack: radioPlacement !== null || statusPlacement !== null
+        || radioPosition !== statusPosition || relocateCaptionAboveNative
     readonly property rect statusBounds: statusPresence.shown
-        ? Qt.rect(videoRect.x + (policeStack.x+statusWrapper.x+statusCard.x)*hudScale,
-                  videoRect.y + (policeStack.y+statusWrapper.y+statusCard.y)*hudScale,
-                  statusCard.width*hudScale, statusCard.height*hudScale)
+        ? Qt.rect(videoRect.x + (policeStack.x+(statusWrapper.x+statusCard.x)*policeStack.scale)*hudScale,
+                  videoRect.y + (policeStack.y+(statusWrapper.y+statusCard.y)*policeStack.scale)*hudScale,
+                  statusCard.width*hudScale*policeStack.scale, statusCard.height*hudScale*policeStack.scale)
         : Qt.rect(0, 0, 0, 0)
 
     // =======================================================================
@@ -1542,16 +1617,25 @@ Item {
             readonly property real marginX: root.hudLeftMargin
             readonly property real marginY: root.hudTopMargin + (root.hudScale > 0 ? root.topInset/root.hudScale : 0)
             readonly property real captionMaxWidth: root.captionWidthLimit
-            readonly property real bottomEdge: Math.min(height-root.hudBottomMargin, root.hudScale > 0
-                ? (root.height-root.videoRect.y-root.bottomInset)/root.hudScale-marginX : height-root.hudBottomMargin)
+            function bottomEdge(margin) {
+                return Math.min(height-margin, root.hudScale > 0
+                    ? (root.height-root.videoRect.y-root.bottomInset)/root.hudScale-marginX : height-margin)
+            }
+            readonly property real statusBottomEdge: bottomEdge(root.radioAlignRight && root.radioAnchoredBelow
+                ? root.hudBottomMargin : root.detachedCardBottomMargin)
 
             // -------------------------------------------------------------------
             // Corner stack: top-left grows down; bottom-right grows up.
             // -------------------------------------------------------------------
             Item {
                 id: policeStack
-                x: root.bottomRight ? videoStage.width-videoStage.marginX-width : videoStage.marginX
-                y: root.bottomRight ? videoStage.bottomEdge-height : videoStage.marginY
+                objectName: "policeStatusPlacement"
+                x: root.statusPlacement ? root.statusPlacement.x*videoStage.width
+                    : root.bottomRight ? videoStage.width-videoStage.marginX-width : videoStage.marginX
+                y: root.statusPlacement ? root.statusPlacement.y*videoStage.height
+                    : root.bottomRight ? videoStage.statusBottomEdge-height : videoStage.marginY
+                scale: root.statusPlacement ? root.statusPlacement.scale : 1
+                transformOrigin: Item.TopLeft
                 width: Math.max(statusWrapper.width,majorEventWrapper.width,topCaptionHost.width)
                 height: statusSlot.height+majorEventWrapper.height+topCaptionHost.height
 
@@ -1629,7 +1713,7 @@ Item {
                             ? Math.min(root.statusHeightLimit, Math.ceil(statusContent.implicitHeight+18)) : 0
                         readonly property real shownWidth: cardW.value
                         readonly property bool widthAnimating: cardW.animating
-                        x: root.bottomRight ? statusWrapper.width-width : 0
+                        x: root.statusAlignRight ? statusWrapper.width-width : 0
                         y: (statusWrapper.height-height)/2
                         width: root.revealWidth(statusWrapper.width,statusPresence.progress)
                         height: root.revealHeight(statusWrapper.height,statusPresence.progress)
@@ -1644,8 +1728,8 @@ Item {
                             id: statusContent
                             objectName: "policeStatusContent"
                             opacity: root.statusRestingOpacity
-                            x: statusCard.leftPadding
-                            y: 9
+                            x: statusCard.leftPadding-statusCard.x
+                            y: root.statusMirrored ? statusCard.height-height-9 : 9
                             readonly property real targetInnerWidth: Math.max(0,statusCard.targetWidth-statusCard.leftPadding-statusCard.rightPadding)
                             width: targetInnerWidth
                             spacing: 0
@@ -1654,18 +1738,23 @@ Item {
                             Column {
                                 id: statusBody
                                 objectName: "policeStatusBody"
+                                transform: MirrorStatusRow { item: statusBody }
                                 width: parent.width
                                 spacing: 7
 
                                 // --- ROW A: Primary Visual Status (First-Glance #1) ---
                                 RowLayout {
                                     id: headerRow
+                                    layoutDirection: root.statusMirrored ? Qt.RightToLeft : Qt.LeftToRight
                                     readonly property real edgeWidth: Math.max(18,visualAge.visible ? visualAge.contentWidth : 0)
                                     width: parent.width
                                     spacing: 7
                                     visible: root.visualObj !== null || root.searchObj !== null || root.wantedStyleObj !== null
                                     opacity: visualMotion.level
-                                    transform: Translate { y: visualMotion.lift }
+                                    transform: [
+                                        MirrorStatusRow { item: headerRow },
+                                        Translate { y: (root.statusMirrored ? -1 : 1)*visualMotion.lift }
+                                    ]
                                     FactMotion {
                                         id: visualMotion
                                         factKey: "visual"
@@ -1797,17 +1886,22 @@ Item {
                                         Layout.preferredWidth: headerRow.edgeWidth
                                         Layout.minimumWidth: headerRow.edgeWidth
                                         Layout.maximumWidth: headerRow.edgeWidth
-                                        horizontalAlignment: Text.AlignRight
+                                        horizontalAlignment: root.statusMirrored ? Text.AlignLeft : Text.AlignRight
                                     }
                                 }
 
                                 RowLayout {
+                                    id: searchDetail
                                     objectName: "policeSearchDetail"
+                                    layoutDirection: root.statusMirrored ? Qt.RightToLeft : Qt.LeftToRight
                                     width: parent.width
-                                    visible: root.searchObj !== null && root.visualObj !== null && !root.mergeSearch
+                                    visible: false
                                     spacing: 7
                                     opacity: searchMotion.level
-                                    transform: Translate { y: searchMotion.lift }
+                                    transform: [
+                                        MirrorStatusRow { item: searchDetail },
+                                        Translate { y: (root.statusMirrored ? -1 : 1)*searchMotion.lift }
+                                    ]
                                     FactMotion {
                                         id: searchMotion
                                         factKey: "search"
@@ -1836,7 +1930,9 @@ Item {
 
                                 // Subtle divider between status/sensor layer and last-known facts
                                 Rectangle {
+                                    id: statusDivider
                                     objectName: "policeStatusDivider"
+                                    transform: MirrorStatusRow { item: statusDivider }
                                     width: parent.width
                                     height: 1
                                     color: root.cDivider
@@ -1852,7 +1948,10 @@ Item {
                                 // and dims naturally by age so stale facts never look freshly updated.
                                 Column {
                                     id: factsCol
-                                    transform: LayoutShift { item: factsCol }
+                                    transform: [
+                                        MirrorStatusRow { item: factsCol },
+                                        LayoutShift { item: factsCol; mirrorVertical: root.statusMirrored }
+                                    ]
                                     width: parent.width
                                     spacing: 5
                                     visible: !root.isStandDown
@@ -1864,6 +1963,7 @@ Item {
                                     // Structured Vehicle/Mode row
                                     RowLayout {
                                         id: mobilityRow
+                                        layoutDirection: root.statusMirrored ? Qt.RightToLeft : Qt.LeftToRight
                                         width: parent.width
                                         spacing: 7
                                         opacity: mobilityMotion.level
@@ -1879,7 +1979,8 @@ Item {
                                         HudText {
                                             objectName: "policeMobilityLabel"
                                             Layout.alignment: Qt.AlignVCenter
-                                            text: (mobilityBlock.presented && mobilityBlock.presented.mode === "foot") ? "移动" : "载具"
+                                            text: (mobilityBlock.presented && (mobilityBlock.presented.mode === "foot"
+                                                || root.isAirborne(mobilityBlock.presented))) ? "移动" : "载具"
                                             horizontalAlignment: Text.AlignHCenter
                                             color: root.cInkMuted
                                             font.pixelSize: root.pxMeta
@@ -1888,7 +1989,7 @@ Item {
                                             Layout.maximumWidth: root.labelColumnWidth
                                         }
 
-                                        // Mode micro-glyph (car / foot / boat)
+                                        // Mode micro-glyph (car / foot / boat / aircraft)
                                         HudCanvas {
                                             objectName: "policeMobilityGlyph"
                                             Layout.preferredWidth: root.glyphColumnWidth
@@ -1896,7 +1997,8 @@ Item {
                                             Layout.maximumWidth: root.glyphColumnWidth
                                             Layout.preferredHeight: 14
                                             Layout.alignment: Qt.AlignVCenter
-                                            property string modeKey: mobilityBlock.presented ? (mobilityBlock.presented.mode || "car") : "car"
+                                            property string modeKey: root.isAirborne(mobilityBlock.presented) ? "aircraft"
+                                                : mobilityBlock.presented ? (mobilityBlock.presented.mode || "car") : "car"
                                             onModeKeyChanged: requestPaint()
                                             onPaint: ctx => {
                                                 ctx.strokeStyle = root.cInkSecondary
@@ -1912,6 +2014,15 @@ Item {
                                                 } else if (modeKey === "boat") {
                                                     ctx.beginPath(); ctx.moveTo(2, 9.5); ctx.lineTo(12, 9.5); ctx.lineTo(10.4, 12); ctx.lineTo(3.6, 12); ctx.closePath(); ctx.stroke()
                                                     ctx.beginPath(); ctx.moveTo(5, 9.5); ctx.lineTo(6.5, 5.5); ctx.lineTo(9.5, 9.5); ctx.stroke()
+                                                } else if (modeKey === "aircraft") {
+                                                    ctx.beginPath()
+                                                    ctx.moveTo(7, 1.3)
+                                                    ctx.lineTo(8.1, 5.1); ctx.lineTo(12.3, 8.5)
+                                                    ctx.lineTo(8.1, 7.5); ctx.lineTo(7.9, 10.4); ctx.lineTo(9.2, 12)
+                                                    ctx.lineTo(7, 11.4); ctx.lineTo(4.8, 12)
+                                                    ctx.lineTo(6.1, 10.4); ctx.lineTo(5.9, 7.5)
+                                                    ctx.lineTo(1.7, 8.5); ctx.lineTo(5.9, 5.1)
+                                                    ctx.closePath(); ctx.stroke()
                                                 } else {
                                                     // Crisp sedan silhouette
                                                     ctx.beginPath()
@@ -1970,6 +2081,7 @@ Item {
                                     // Structured Location + Direction + Source row
                                     RowLayout {
                                         width: parent.width
+                                        layoutDirection: root.statusMirrored ? Qt.RightToLeft : Qt.LeftToRight
                                         spacing: 7
                                         opacity: locationMotion.level
                                         transform: Translate { y: locationMotion.lift }
@@ -2205,7 +2317,8 @@ Item {
                                                             Layout.fillWidth: true; Layout.minimumWidth: 0
                                                             text: root.appearanceSubjectLabel(personAppearance.fact)
                                                             horizontalAlignment: Text.AlignHCenter
-                                                            color: root.cInkSecondary
+                                                            color: personAppearance.fact.dyeMarked === true || String(personAppearance.fact.marking || "").indexOf("染料") >= 0 ? root.dyeTitleInk(personAppearance.fact) : root.cInkSecondary
+                                                            Accessible.description: text + (personAppearance.fact.dyeMarked === true ? "，染料包墨迹" : "")
                                                             font.pixelSize: root.pxMeta
                                                         }
                                                         HudText { objectName: "policeAppearanceAge"; visible: false; text: root.formatAge(personAppearance.updatedAt,false) }
@@ -2538,7 +2651,7 @@ Item {
                             : 0
 
                         readonly property real nominalHeight: Math.ceil(majorRow.implicitHeight + 12)
-                        x: root.bottomRight ? majorEventWrapper.width-width : 0
+                        x: root.statusAlignRight ? majorEventWrapper.width-width : 0
                         y: (root.bottomRight ? 0 : 8)+(nominalHeight-height)/2
                         visible: majorPresence.shown
                         width: root.revealWidth(majorEventWrapper.width,majorEventCard.revealProgress)
@@ -2551,6 +2664,7 @@ Item {
 
                         RowLayout {
                             id: majorRow
+                            layoutDirection: root.statusMirrored ? Qt.RightToLeft : Qt.LeftToRight
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.leftMargin: 10
@@ -2603,7 +2717,7 @@ Item {
                     y: root.bottomRight ? 0 : statusSlot.height+majorEventWrapper.height
                     visible: !root.captionOutsideStack
                     DampedScalar { id: captionGap; target: statusPresence.shown || majorPresence.shown ? 8 : 0 }
-                    width: captionBoxTop.width
+                    width: root.captionOutsideStack ? 0 : captionBoxTop.width
                     height: !root.captionOutsideStack && captionBoxTop.shown ? captionBoxTop.height+captionGap.value : 0
                 }
             }
@@ -2612,12 +2726,27 @@ Item {
             // move the police stack above the native dialogue band.
             PoliceCaptionStack {
                 id: captionBoxTop
-                objectName: root.captionOutsideStack ? "policeFallbackCaption" : "policeCaptionStack"
+                objectName: root.radioPlacement ? "customPoliceRadio"
+                    : root.relocateCaptionAboveNative ? "policeFallbackCaption" : "policeCaptionStack"
                 active: root.captionVisible
-                x: root.captionOutsideStack ? videoStage.marginX : policeStack.x+topCaptionHost.x
-                y: root.captionOutsideStack ? videoStage.height - Math.round(Math.max(videoStage.height * 0.255,
-                    (root.hudScale > 0 ? root.bottomInset/root.hudScale : 0) + 20)) - height
-                    : policeStack.y+topCaptionHost.y+(root.bottomRight ? 0 : captionGap.value)
+                x: root.radioPlacement ? root.radioPlacement.x*videoStage.width
+                    : !root.captionOutsideStack ? policeStack.x+topCaptionHost.x
+                    : root.radioAlignRight ? videoStage.width-videoStage.marginX-width : videoStage.marginX
+                y: {
+                    if (root.radioPlacement) return root.radioPlacement.y*videoStage.height
+                        + (root.radioAnchoredBelow ? (fullHeight-height)*scale : 0)
+                    if (!root.captionOutsideStack)
+                        return policeStack.y+topCaptionHost.y+(root.bottomRight ? 0 : captionGap.value)
+                    if (root.relocateCaptionAboveNative)
+                        return videoStage.height-Math.round(Math.max(videoStage.height * 0.255,
+                            (root.hudScale > 0 ? root.bottomInset/root.hudScale : 0) + 20))-height
+                    if (root.radioPosition === "aboveMinimap") return videoStage.bottomEdge(root.aboveMinimapMargin)-height
+                    if (root.radioPosition === "bottomRight") return videoStage.bottomEdge(root.hudBottomMargin)-height
+                    if (root.radioPosition === "belowWanted") return Math.max(videoStage.marginY,root.belowWantedOffset)
+                    return videoStage.marginY
+                }
+                scale: root.radioPlacement ? root.radioPlacement.scale : 1
+                transformOrigin: Item.TopLeft
                 minWidth: root.captionMinWidth
                 maxWidth: videoStage.captionMaxWidth
             }
@@ -2643,6 +2772,10 @@ Item {
             return shownSlots.reduce((height, slot, i) =>
                 height + slot.rowSpace + (i < shownSlots.length-1 ? slot.rowGap : 0), 0)
         }
+        readonly property real fullHeight: {
+            const shownSlots = ordered.filter(slot => slot.shown)
+            return shownSlots.reduce((height, slot, i) => height+slot.height+(i < shownSlots.length-1 ? 8 : 0), 0)
+        }
         visible: shown
         function rowY(slot) {
             let y = 0
@@ -2650,7 +2783,8 @@ Item {
                 if (previous === slot) break
                 y += previous.rowSpace + previous.rowGap
             }
-            return y
+            // The newest row stays closest to the screen anchor in both corners.
+            return root.radioMirrored ? height-y-slot.rowSpace : y
         }
         function sync() {
             if (!ready) return
@@ -2696,8 +2830,8 @@ Item {
     component StackPlate: PoliceCaptionPlate {
         id: row
         required property PoliceCaptionStack stack
-        x: root.bottomRight ? stack.width-width : 0
-        y: stack.rowY(row) + (root.bottomRight ? rowSpace-height : 0)
+        x: root.radioAlignRight ? stack.width-width : 0
+        y: stack.rowY(row) + (root.radioAnchoredBelow ? rowSpace-height : 0)
         active: inputCaption !== null
         minWidth: stack.minWidth
         maxWidth: stack.maxWidth
@@ -2749,13 +2883,15 @@ Item {
         readonly property int horizontalPadding: 12
         readonly property real badgeReserve: Math.ceil(Math.max(speakerMetrics.advanceWidth("调度中心"),speakerMetrics.advanceWidth("空中支援")))+24
         readonly property color channelInk: presented.role === "dispatcher" ? "#E9E0C6"
-            : presented.role === "officer" ? "#91B6DF" : presented.role === "air_dispatch" ? "#7FC7D0" : "#BEC4CA"
+            : presented.role === "officer" ? "#91B6DF" : presented.role === "air_dispatch" ? "#7FC7D0"
+            : presented.role === "military" ? "#AFC49B"
+            : presented.role === "air_unit" ? "#96CEDB" : "#BEC4CA"
         FontMetrics { id: speakerMetrics; font.family: root.uiFont; font.pixelSize: Math.max(11,root.pxMeta-1); font.weight: Font.Medium }
         ToneTransition { id: channelTone; targetColor: plate.channelInk; durationMs: 140 }
 
         function snapshot() {
             const c = inputCaption || {}, text = root.captionPlain(c), role = root.captionRole(c)
-            const label = role === "dispatcher" ? "调度中心" : role === "officer" ? "警员" : role === "air_dispatch" ? "空中支援" : "警频"
+            const label = root.captionLabel(role)
             const provisional = c.provisional === true
             let richHtml = root.escapeHtml(text)
             if (provisional) richHtml = c.stableText || c.provisionalText
@@ -2824,9 +2960,12 @@ Item {
             instantSize = !animate && (!value.provisional || first)
             switchPhase = animate ? "in" : "idle"
             if (animate) {
-                bodyLevel = 0; bodyShiftX = changedRole ? -6 : -4
+                bodyLevel = 0; bodyShiftX = (root.radioAlignRight ? 1 : -1)*(changedRole ? 6 : 4)
                 bodyIn.restart()
-                if (changedRole) { badgeIn.stop(); badgeLevel = 0; badgeShiftY = 5; badgeIn.restart(); channelFlash.restart() }
+                if (changedRole) {
+                    badgeIn.stop(); badgeLevel = 0; badgeShiftY = root.radioMirrored ? -5 : 5
+                    badgeIn.restart(); channelFlash.restart()
+                }
                 iconFlash.restart()
             } else {
                 stopContentMotion()
@@ -2921,8 +3060,8 @@ Item {
             readonly property bool passiveVideoCover: true
             readonly property real coverRadius: radius
 
-            x: 0
-            y: root.bottomRight ? plate.height-height : 0
+            x: root.radioAlignRight ? plate.width-width : 0
+            y: root.radioAnchoredBelow ? plate.height-height : 0
             width: root.revealWidth(plate.width,platePresence.progress)
             height: plate.rowSpace
             radius: root.captionCornerRadius
@@ -2930,9 +3069,9 @@ Item {
             border.width: 0
             clip: true
 
-            // Left police-channel rail (cool steel-blue: distinct from GameSub pink & story white)
+            // Keep the channel rail on the same edge as the expanding frame.
             Rectangle {
-                anchors.left: parent.left
+                x: root.radioAlignRight ? parent.width-width : 0
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 width: 3
@@ -2945,11 +3084,12 @@ Item {
 
             RowLayout {
                 id: captionRow
+                layoutDirection: root.radioMirrored ? Qt.RightToLeft : Qt.LeftToRight
                 anchors.left: parent.left
                 width: Math.max(0,plate.layoutWidth-2*plate.horizontalPadding)
                 height: implicitHeight
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: plate.horizontalPadding
+                anchors.leftMargin: plate.horizontalPadding-bgRect.x
                 onImplicitHeightChanged: Qt.callLater(plate.resizeFrame)
                 spacing: 9
 
@@ -3011,6 +3151,20 @@ Item {
                                     } else if (speakerRole === "air_dispatch") {
                                         ctx.beginPath(); ctx.moveTo(1.5,3); ctx.lineTo(10.5,3); ctx.moveTo(6,1.5); ctx.lineTo(6,9); ctx.stroke()
                                         ctx.beginPath(); ctx.moveTo(2,10.5); ctx.lineTo(6,8.5); ctx.lineTo(10,10.5); ctx.stroke()
+                                    } else if (speakerRole === "air_unit") {
+                                        ctx.beginPath()
+                                        ctx.moveTo(6,1); ctx.lineTo(7.1,4.2); ctx.lineTo(10.9,7.4)
+                                        ctx.lineTo(10.9,8.6); ctx.lineTo(7,7.1); ctx.lineTo(7,9.3)
+                                        ctx.lineTo(8.4,10.6); ctx.lineTo(8.4,11.1); ctx.lineTo(6,10.5)
+                                        ctx.lineTo(3.6,11.1); ctx.lineTo(3.6,10.6); ctx.lineTo(5,9.3)
+                                        ctx.lineTo(5,7.1); ctx.lineTo(1.1,8.6); ctx.lineTo(1.1,7.4)
+                                        ctx.lineTo(4.9,4.2); ctx.closePath(); ctx.fill()
+                                    } else if (speakerRole === "military") {
+                                        ctx.beginPath()
+                                        ctx.moveTo(1.8,2.4); ctx.lineTo(10.2,2.4); ctx.lineTo(10.2,6.3)
+                                        ctx.lineTo(6,10.6); ctx.lineTo(1.8,6.3); ctx.closePath(); ctx.stroke()
+                                        ctx.beginPath()
+                                        ctx.moveTo(3.8,6.6); ctx.lineTo(6,4.5); ctx.lineTo(8.2,6.6); ctx.stroke()
                                     } else {
                                         ctx.fillRect(2,6,1.5,5); ctx.fillRect(5,1,1.5,10); ctx.fillRect(8,4,1.5,7)
                                     }
@@ -3058,6 +3212,7 @@ Item {
 
                     DispatchTicker {
                         objectName: "policeCaptionPrimaryTicker"
+                        alignShortRight: root.radioMirrored
                         layoutSettled: !widthMorph.running && !heightMorph.running
                         width: parent.width
                         text: plate.singleLine(plate.presented.text)
@@ -3076,6 +3231,7 @@ Item {
                     }
                     DispatchTicker {
                         objectName: "policeCaptionSourceTicker"
+                        alignShortRight: root.radioMirrored
                         visible: plate.presented.showEnglish && text.length > 0
                         layoutSettled: !widthMorph.running && !heightMorph.running
                         width: parent.width

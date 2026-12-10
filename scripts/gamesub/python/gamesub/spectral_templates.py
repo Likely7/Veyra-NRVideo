@@ -111,7 +111,9 @@ class SpectralReferences:
                 or any(not observed.get(key) or meta.get(key)!=observed[key] for key in BINDING_KEYS)):
             raise ValueError('Spectral templates differ from the library/configuration')
         self.entries=np.load(paths[FILES[1]],allow_pickle=False)
-        short_ids=np.asarray(sorted(n for n,(_,_,secs) in tracks.items() if 0<secs<SHORT_SECONDS),dtype='<u4')
+        duration_items=getattr(tracks, 'duration_items', None)
+        rows=duration_items() if duration_items else ((n, row[2]) for n,row in tracks.items())
+        short_ids=np.asarray(sorted(n for n,secs in rows if 0<secs<SHORT_SECONDS),dtype='<u4')
         expected=paths[FILES[2]].stat().st_size
         if (self.entries.dtype!=ENTRY or self.entries.shape!=(len(short_ids),)
                 or meta.get('tracks')!=len(short_ids) or meta.get('packet_bytes')!=expected

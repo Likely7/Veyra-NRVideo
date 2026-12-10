@@ -1,10 +1,11 @@
 """One police index with independent reference variants and stable public IDs."""
-from collections import Counter
+from collections import Counter, OrderedDict
 from dataclasses import replace
 from functools import lru_cache
 
 from .fingerprint import Evidence, Match
 from .target_fingerprint import TargetLibrary
+from .unified_catalog import UnifiedCatalog
 
 IDENTITY = 'police-unified-source-variants-v1'
 
@@ -22,38 +23,26 @@ class _ReferenceVotes:
 
 
 class UnifiedTargetLibrary(TargetLibrary):
-    def __init__(self, path, cfg, references=None, options=None, posting_index=None):
-        super().__init__(path, cfg, references, options, posting_index)
-        try:
-            marker = self.db.execute("SELECT value FROM meta WHERE key='reference_identity'").fetchone()
-            if marker != (IDENTITY,):
-                raise ValueError('Unified reference identity marker is missing or unsupported')
-            self.identities = {}
-            for n, source, public, variant in self.db.execute(
-                    'SELECT n,source_asset_id,canonical_source_id,variant FROM reference_sources ORDER BY n'):
-                if n not in self.tracks or not source or not public or not variant:
-                    raise ValueError('Invalid unified reference identity')
-                if self.tracks[n][0] != variant+':'+source:
-                    raise ValueError('Internal reference ID differs from its source/variant')
-                self.identities[n] = (public, variant)
-                existing = self.by_id.get(public)
-                if existing is not None and self.tracks[existing][0] == public:
-                    raise ValueError('Public identity collides with an internal reference ID')
-                self.by_id.setdefault(public, n)
-            if self.identities.keys() != self.tracks.keys():
-                raise ValueError('Unified reference identity coverage differs from tracks')
-            self.db.execute('SELECT source_asset_id,canonical_source_id FROM source_aliases LIMIT 0')
-            self.db.execute('SELECT variant,source_asset_id,n,canonical_source_id FROM reference_aliases LIMIT 0')
-            self._baseline_selected = {}
-            self.subtitle_conflicts = {}
-        except BaseException:
-            self.close()
-            raise
+    def _load_tracks(self):
+        marker = self.db.execute("SELECT value FROM meta WHERE key='reference_identity'").fetchone()
+        if marker != (IDENTITY,):
+            raise ValueError('Unified reference identity marker is missing or unsupported')
+        self.db.execute('SELECT source_asset_id,canonical_source_id FROM source_aliases LIMIT 0')
+        self.db.execute('SELECT variant,source_asset_id,n,canonical_source_id FROM reference_aliases LIMIT 0')
+        self.catalog = UnifiedCatalog(self.db)
+        self.tracks, self.by_id, self.identities = self.catalog.views()
+        self._baseline_selected = {}
+        self.subtitle_conflicts = OrderedDict()
+
+    def track_duration(self, n):
+        return self.catalog.duration(n)
 
     def close(self):
         try:
             super().close()
         finally:
+            self.catalog.close()
+            self.subtitle_conflicts.clear()
             # Cached bound calls must not retain a closed million-track library.
             UnifiedTargetLibrary.canonical_source.cache_clear()
             UnifiedTargetLibrary.source_aliases_for.cache_clear()
@@ -170,17 +159,16 @@ class UnifiedTargetLibrary(TargetLibrary):
         # adjacent offsets/hits always come from that same variant.
         votes, scores = super()._votes(query)
         selected = {}
+        representative = self.catalog.representative
         ranked = list(scores.most_common())
-        for (n, _), count in ranked:
-            public = self.identities[n][0]
-            selected.setdefault(public, n)
-        representatives = {public: self.by_id[public] for public in selected}
-        self._baseline_selected = {representatives[public]: n for public, n in selected.items()}
+        for (n, _), _count in ranked:
+            selected.setdefault(representative(n), n)
+        self._baseline_selected = selected
         filtered_scores = Counter()
         for (n, offset), count in ranked:
-            public = self.identities[n][0]
-            if selected.get(public) == n:
-                filtered_scores[representatives[public], offset] = count
+            rep = representative(n)
+            if selected[rep] == n:
+                filtered_scores[rep, offset] = count
         return _ReferenceVotes(votes, self._baseline_selected), filtered_scores
 
     def _probe(self, *args, **kwargs):
@@ -239,5 +227,8 @@ class UnifiedTargetLibrary(TargetLibrary):
             return []
         if any(rows != alternatives[0] for rows in alternatives[1:]):
             self.subtitle_conflicts[aliases[0]] = aliases
+            self.subtitle_conflicts.move_to_end(aliases[0])
+            if len(self.subtitle_conflicts) > 128:
+                self.subtitle_conflicts.popitem(last=False)
             return []
         return alternatives[0]

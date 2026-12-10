@@ -137,7 +137,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     check('NPC returns from the current snapshot after radio clears', value(caption, 'primary') == npc['translation'])
     for w, h in [(1920, 1080), (960, 540), (480, 270), (3840, 2160)]:
         window.resize(w, h)
-        show([npc])
+        show([npc], mode=0)
         check(f'{w} NPC dialogue fits or hides the whole band', not value(caption, 'captionVisible')
               or block.height()+4 <= value(caption, 'band').height()+.5)
         check(f'{w} NPC dialogue stays below native band', value(caption, 'band').top() >= h*.872-.1)
@@ -169,7 +169,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             check(side+' missing song snapshot keeps only the dialogue',
                   value(caption, 'primary') == radio['translation'] and value(caption, 'prefix') == '电台：'
                   and not value(lyrics, 'hasTrack'))
-        show([legacy_lyric, radio], music=music, musicPosition=side)
+        show([legacy_lyric, radio], mode=0, music=music, musicPosition=side)
         check(side+' lyrics and bottom dialogue are both visible in separate bands',
               value(caption, 'captionVisible') and value(caption, 'primary') == radio['translation']
               and value(lyrics, 'hasLyrics') and value(lyrics, 'currentText') == music['cues'][1]['translation']

@@ -153,7 +153,7 @@ struct GameSubController::Impl {
         if (radioLabel == radio && podcastLabel == podcast) return;
         radioLabel = std::move(radio);
         podcastLabel = std::move(podcast);
-        appearancePending = true;
+        presentationConfigPending = true;
     }
 
     GameSubPaths currentPaths() const {
@@ -443,11 +443,12 @@ struct GameSubController::Impl {
             if (!writeFrame(asr::FrameType::Reset, 0)) return false;
             resetPending = false;
         }
-        if (configPending || appearancePending) {
+        if (configPending || presentationConfigPending) {
             QJsonObject config{{QStringLiteral("protocol"), nativePcm ? asr::nativePcmProtocolVersion : asr::protocolVersion},
                 {QStringLiteral("offset_ms"), offsetMs},
                 {QStringLiteral("npc_mode"), npcMode == 1 ? QStringLiteral("completion") : QStringLiteral("precision")},
                 {QStringLiteral("npc_mode_revision"), qint64(npcModeRevision)},
+                {QStringLiteral("media_stereo_filter"), mediaStereoFilter},
                 {QStringLiteral("caption_size"), appearance.size},
                 {QStringLiteral("caption_position"), static_cast<int>(appearance.position)}};
             if (nativePcm) {
@@ -461,7 +462,7 @@ struct GameSubController::Impl {
             const auto body = QJsonDocument(config).toJson(QJsonDocument::Compact);
             if (process.bytesToWrite() > maxPipeBytes - qint64(sizeof(asr::FrameHeader)) - body.size()) return false;
             if (!writeFrame(asr::FrameType::Config, 0, body)) return false;
-            configPending = appearancePending = false;
+            configPending = presentationConfigPending = false;
         }
         return true;
     }
@@ -769,7 +770,8 @@ struct GameSubController::Impl {
     bool nativePcm = false;
     bool reportsResourceStatus = false;
     bool firstResourceLoaded = false;
-    bool appearancePending = false;  // Browser presentation changes do not invalidate pending matches.
+    bool presentationConfigPending = false;  // Presentation changes keep pending matches.
+    bool mediaStereoFilter = true;
     GameSubAppearance appearance;
     int offsetMs = 0;
     int npcMode = 1;
@@ -796,10 +798,15 @@ void GameSubController::setSourceLabels(QString radio, QString podcast) {
 }
 void GameSubController::setOffsetMs(int offsetMs) { impl_->setOffsetMs(offsetMs); }
 void GameSubController::setNpcMode(int mode) { impl_->setNpcMode(mode); }
+void GameSubController::setMediaStereoFilter(bool enabled) {
+    if (impl_->mediaStereoFilter == enabled) return;
+    impl_->mediaStereoFilter = enabled;
+    impl_->presentationConfigPending = true;
+}
 void GameSubController::setAppearance(GameSubAppearance appearance) {
     if (impl_->appearance == appearance) return;
     impl_->appearance = appearance;
-    impl_->appearancePending = true;
+    impl_->presentationConfigPending = true;
 }
 void GameSubController::setPlaybackActive(bool active, quint64 sessionId) { impl_->setPlaybackActive(active, sessionId); }
 bool GameSubController::enabled() const { return impl_->enabled; }

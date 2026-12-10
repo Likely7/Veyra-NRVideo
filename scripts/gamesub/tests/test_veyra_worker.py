@@ -588,7 +588,7 @@ class WorkerProtocolTest(unittest.TestCase):
         stream = worker._Stream(Config()); stream.epoch = 3
         captions = [dict(channel='radio',capture_timestamp=17.,valid_until_us=20_000_000),
                     dict(channel='police',capture_timestamp=17.,valid_until_us=25_000_000,presentation_id='first')]
-        display = SimpleNamespace(snapshot=lambda now:dict(captions=captions,source_text='same source',
+        display = SimpleNamespace(snapshot=lambda now, **kwargs:dict(captions=captions,source_text='same source',
             translated_text='同一译文',audio_id='same recording',state='LOCKED',valid_until_us=20_000_000))
         with patch.object(worker, '_write') as emit:
             stream.publish(display,17_100_000)

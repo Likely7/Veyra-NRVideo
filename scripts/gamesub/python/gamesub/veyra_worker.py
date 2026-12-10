@@ -14,6 +14,7 @@ import numpy as np
 from .config import Config
 from .fingerprint import Library, resample_audio
 from .live import Display, Engine
+from .media_balance import MEDIA_CHANNELS
 from .web import Server
 
 
@@ -221,6 +222,7 @@ class _Stream:
         self.epoch = None
         self.generation = 0
         self.offset_ms = 0
+        self.media_stereo_filter = True
         self.npc_mode = 'precision'
         self.npc_mode_revision = 0
         self.closed = False
@@ -269,6 +271,15 @@ class _Stream:
                npc_mode_revision=self.npc_mode_revision,status=status,reason=reason)
 
     def _caption(self, *, reason, source='', translation='', audio_id='', **fields):
+        # The subtitle supplies affiliation for military lines without police
+        # dispatch metadata. Keep it separate from police state aggregation.
+        roles = ('military', 'air_unit')
+        if fields.get('source_kind') == 'police' and fields.get('speaker') in roles:
+            fields['speaker_role'] = fields['speaker']
+        if 'channels' in fields:
+            fields['channels'] = [dict(c, speaker_role=c['speaker'])
+                if c.get('source_kind') == 'police' and c.get('speaker') in roles else c
+                for c in fields['channels']]
         valid_until = fields.get('valid_until_us')
         if not (source or translation):
             audio_id = ''
@@ -388,6 +399,9 @@ class _Stream:
             offset = settings.get('offset_ms', self.offset_ms)
             if type(offset) is not int or not -5000 <= offset <= 5000:
                 raise ProtocolError('Config offset_ms must be an integer from -5000 to 5000')
+            filter_stereo = settings.get('media_stereo_filter', self.media_stereo_filter)
+            if type(filter_stereo) is not bool:
+                raise ProtocolError('Config media_stereo_filter must be a boolean')
             mode = settings.get('npc_mode', self.npc_mode)
             if mode not in ('precision', 'completion'):
                 raise ProtocolError('Config npc_mode must be precision or completion')
@@ -426,6 +440,7 @@ class _Stream:
                 self.configure_window(self.cfg)
             self.audio_protocol = protocol
             self.offset_ms = offset
+            self.media_stereo_filter = filter_stereo
             self.epoch = epoch
         elif kind == FrameType.RESET:
             if self.epoch is None or epoch >= self.epoch:
@@ -514,8 +529,10 @@ class _Stream:
         # The receiver updates this value under cv. Apply it on the publisher
         # thread so cue selection and expiry always use the same setting.
         display.offset = self.offset_ms/1000
-        snapshot = display.snapshot(now)
+        snapshot = display.snapshot(now, filter_stereo=self.media_stereo_filter)
         self._music(snapshot.get('music'))
+        if (reason := snapshot.get('police_reset')):
+            self._police(None, reason=reason)
         self._police(snapshot.get('police_status'))
         if 'captions' in snapshot:
             captions = snapshot['captions']
@@ -527,6 +544,16 @@ class _Stream:
                           channels=captions)
             return
         line = display.line
+        if (self.media_stereo_filter and display.media_stereo_suppressed
+                and (getattr(display, 'source_kind', '') in MEDIA_CHANNELS
+                     or getattr(display, 'music', None) is not None)
+                and self.presented_police is None):
+            # A legacy caption's reading hold cannot bypass a current media
+            # rejection. Preserve its recognizer clock for balanced playback.
+            self.presented_cue = None
+            self._publish_caption(now_us, reason='media_stereo', state='SEARCHING',
+                                  valid_until_us=None, playout_us=None)
+            return
         if (not (snapshot['source_text'] or snapshot['translated_text'])
                 and getattr(display, 'source_kind', '') == 'police'
                 and line.state == 'LOCKED' and line.match is not None
@@ -601,7 +628,9 @@ def _serve(lib, fd):
 
 
 def _serve_stream(lib, fd, obs):
+    from .multi import AudioWindow
     cfg = lib.cfg
+    lib.media_stereo = True
     display = Display()
     engine = Engine(lib, display)
     stream = _Stream(cfg, obs, stack_police=True)
@@ -627,8 +656,13 @@ def _serve_stream(lib, fd, obs):
                 continue
         parts, end_us, consumed, _ = window
         lib.audio_channel_mask = channel_mask
-        y = resample_audio(np.concatenate(parts[::-1]), rate, cfg.rate)
-        engine.step(y, end_us/1_000_000)
+        samples = np.concatenate(parts[::-1])
+        y = resample_audio(samples, rate, cfg.rate)
+        lib.query_cache = AudioWindow(samples, rate, end_us/1_000_000, channel_mask)
+        try:
+            engine.step(y, end_us/1_000_000)
+        finally:
+            lib.query_cache = None
         with stream.cv:
             if not stream.closed and generation == stream.generation:
                 stream.publish(display, _clock_us())

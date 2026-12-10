@@ -9,6 +9,10 @@
 
 namespace veyra::engine {
 
+inline constexpr int kDefaultOverlayHdrWhiteNits = 203;
+inline constexpr int kMinOverlayHdrWhiteNits = 100;
+inline constexpr int kMaxOverlayHdrWhiteNits = 500;
+
 enum class OverlayPixelFormat : uint8_t {
     Rgba8Premultiplied = 0, // DXGI_FORMAT_R8G8B8A8_UNORM (Qt QImage / QRhi)
     Bgra8Premultiplied = 1, // DXGI_FORMAT_B8G8R8A8_UNORM (GDI+ / libass DIB)
@@ -23,6 +27,7 @@ struct GpuOverlayImage {
     uint32_t rectW = 0;
     uint32_t rectH = 0;
     OverlayPixelFormat format = OverlayPixelFormat::Rgba8Premultiplied;
+    float hdrWhiteNits = kDefaultOverlayHdrWhiteNits;
     std::vector<uint8_t> pixels; // tightly packed rectW * rectH * 4 bytes
 
     bool valid() const noexcept {
@@ -64,7 +69,7 @@ public:
     // since alpha is always byte 3 / 0xFF000000u). Returns nullptr if fully transparent.
     static std::shared_ptr<const GpuOverlayImage> cropPremultiplied(
         const void* data, int width, int height, size_t strideBytes,
-        OverlayPixelFormat format, bool flipY = false)
+        OverlayPixelFormat format, bool flipY = false, float hdrWhiteNits = kDefaultOverlayHdrWhiteNits)
     {
         if (!data || width <= 0 || height <= 0) return nullptr;
         const uint32_t w = uint32_t(width);
@@ -164,6 +169,8 @@ public:
         image->rectW = rightBound - minX;
         image->rectH = maxY - minY + 1u;
         image->format = format;
+        if (hdrWhiteNits >= kMinOverlayHdrWhiteNits && hdrWhiteNits <= kMaxOverlayHdrWhiteNits)
+            image->hdrWhiteNits = hdrWhiteNits;
 
         const size_t copyRowBytes = size_t(image->rectW) * 4u;
         image->pixels.resize(copyRowBytes * size_t(image->rectH));

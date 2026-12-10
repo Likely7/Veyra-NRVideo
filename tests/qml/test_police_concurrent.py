@@ -60,7 +60,7 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
             if mode:
                 check(prefix+'radio stack grows outward from status card',bounds[0].top()>=rect(card).bottom()+7.5 if corner=='topLeft' else bounds[-1].bottom()<=rect(card).top()-7.5)
             else:
-                check(prefix+'simple mode retains its original vertical safety boundary',abs(bounds[0].top()-140)<.1 if corner=='topLeft' else abs(bounds[-1].bottom()-948)<.1)
+                check(prefix+'simple mode retains its original vertical safety boundary',abs(bounds[0].top()-140)<.1 if corner=='topLeft' else abs(bounds[-1].bottom()-972)<.1)
             for x in live():
                 zh,en=ticks[id(x)],english[id(x)]
                 check(prefix+val(x,'presented')['role']+' has Chinese above smaller English without wrapping',
@@ -107,7 +107,8 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
     def order():
         return [json.loads(val(x,'presented')['identity'])[0] for x in sorted(live(),key=lambda x:rect(x).y())]
     apply([dict(one,updatedAt=100),dict(third,updatedAt=102),dict(two,updatedAt=101)],policeStatus=None)
-    check('three valid records are shown newest to oldest',order()==['third','dispatcher-two','officer-one'])
+    check('bottom-right mirrors the chronological order toward the lower screen edge',
+          order()==['officer-one','dispatcher-two','third'])
     apply([third,two,one])
     survivors={key:plate(key) for key in ['third','dispatcher-two']}
     apply(reducedMotion=False,wait=80)
@@ -116,7 +117,10 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
           all(plate(key)==item for key,item in survivors.items()) and
           all(json.loads(val(x,'presented')['identity'])[0]!='officer-one' for x in shown()))
     apply(wait=420)
-    check('newest ends above both survivors',order()==['fourth','third','dispatcher-two'])
+    check('bottom-right newest remains nearest the lower anchor',order()==['dispatcher-two','third','fourth'])
+    bottom_badge=plate('fourth').findChild(QQuickItem,'policeCaptionIdentityLayer')
+    bottom_text=plate('fourth').findChild(QQuickItem,'policeCaptionBodyLayer')
+    check('bottom-right identity and text columns are mirrored',rect(bottom_badge).left()>rect(bottom_text).right())
     apply(reducedMotion=True)
     apply([one,two,dict(visible=True,source='radio',translation='电台节目。',original='Radio programme.')],position='top',policePosition='topLeft')
     check('top entertainment relocation retains both police captions',val(police,'captionOutsideStack') and len(live())==2)

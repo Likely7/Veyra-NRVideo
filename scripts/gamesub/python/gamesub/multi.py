@@ -14,6 +14,7 @@ from scipy.signal import resample_poly
 
 from .fingerprint import mono
 from .live import Display, Engine
+from .media_balance import MEDIA_CHANNELS
 from .police_metadata import PoliceState
 from .vendor.landmark import landmarks2hashes
 
@@ -185,6 +186,7 @@ class Channel:
         lib = engine = None
         try:
             lib = self.resource.open()
+            lib.media_stereo = self.resource.id in MEDIA_CHANNELS
             display = Display()
             conversation = getattr(lib, 'conversations', None) is not None
             def create_engine(mode):
@@ -277,7 +279,8 @@ class Channel:
                     if current == self.generation and not self.closed and publish:
                         # Publish an immutable-in-practice copy; in-flight reset can't resurrect it.
                         published = Display()
-                        for name in ('line', 'title', 'duration', 'cues', 'level', 'work_ms', 'music'):
+                        for name in ('line', 'title', 'duration', 'cues', 'level', 'work_ms', 'music',
+                                     'media_stereo_blocked'):
                             setattr(published, name, getattr(display, name))
                         if hasattr(display, 'source_kind'):
                             published.source_kind = display.source_kind
@@ -305,8 +308,11 @@ class Channel:
             if lib is not None:
                 lib.close()
 
-    def caption(self, now, offset):
+    def caption(self, now, offset, *, filter_stereo=True):
         with self.cv:
+            if (filter_stereo and self.resource.id in MEDIA_CHANNELS
+                    and self.published.media_stereo_suppressed):
+                return None
             offset_ms = round(offset*1000)
             held = getattr(self, 'npc_caption', None)
             conversation = getattr(self.published, 'conversation', None)
@@ -356,6 +362,7 @@ class Channel:
             if presenter.offset_ms != offset_ms:
                 presenter = self.presentation = channel_presentation(self.resource.config)
             presenter.offset_ms = offset_ms
+            presenter.media_stereo_filter = filter_stereo
             presenter.publish(display, round(now*1e6))
             s = presenter.caption
             if not s or not s.get('valid_until_us') or s['valid_until_us'] <= round(now*1e6):
@@ -372,10 +379,10 @@ class Channel:
                 self.npc_caption = offset_ms, caption
             return caption
 
-    def music(self, now, offset):
+    def music(self, now, offset, *, filter_stereo=True):
         with self.cv:
             self.published.offset = offset
-            return self.published.snapshot(now).get('music')
+            return self.published.snapshot(now, filter_stereo=filter_stereo).get('music')
 
     def close(self, wait=True):
         with self.cv:
@@ -544,7 +551,23 @@ class MultiEngine:
         self.discovery = self._new_discovery()
         self.rescue_discovery = self._new_rescue_discovery()
         self.police = PoliceState()
+        self.police_reset_audio = self._load_police_reset_audio(resources)
+        self.police_reset_pending = None
         self.offset = 0.
+
+    @staticmethod
+    def _load_police_reset_audio(resources):
+        banks = {path for r in resources if (path := getattr(r, 'police_reset_audio', None)) is not None}
+        if not banks:
+            return None
+        try:
+            if len(banks) != 1:
+                raise ValueError('only one police reset audio bank may be enabled')
+            from .police_reset_audio import PoliceResetAudio
+            return PoliceResetAudio.load(banks.pop())
+        except (OSError, ValueError) as exc:
+            print(f'GameSub police reset audio detection unavailable: {exc}', file=sys.stderr, flush=True)
+            return None
 
     def _make_provider(self, resources):
         if not self._priority_enabled:
@@ -663,6 +686,8 @@ class MultiEngine:
                           if getattr(c.resource, 'police_metadata', None) is not None}
         if previous_police != revised_police:
             self.police = PoliceState()
+            self.police_reset_audio = self._load_police_reset_audio(resources)
+            self.police_reset_pending = None
 
     def set_npc_mode(self, mode, revision=None):
         self.npc_mode = validate_npc_mode(mode)
@@ -674,6 +699,12 @@ class MultiEngine:
 
     def submit(self, samples, rate, end, channel_mask=0, *, sample_end=None, pcm_segment=None):
         from .recognition_groups import group_channels
+        if self.police_reset_audio is not None:
+            hit = self.police_reset_audio.observe(samples, rate, end, channel_mask)
+            if hit is not None:
+                stamp, reason = hit
+                if self.police.end_pursuit(stamp):
+                    self.police_reset_pending = reason
         window = self.frontend.window(samples, rate, end, channel_mask)
         window.sample_end = sample_end
         window.pcm_segment = pcm_segment
@@ -705,6 +736,9 @@ class MultiEngine:
 
     def reset(self):
         self.police = PoliceState()
+        self.police_reset_pending = None
+        if self.police_reset_audio is not None:
+            self.police_reset_audio.reset()
         self.frontend.reset()
         if self.broadcast is not None:
             self.broadcast.epoch+=1
@@ -715,7 +749,7 @@ class MultiEngine:
         for channel in self.channels:
             channel.reset()
 
-    def snapshot(self, now=None):
+    def snapshot(self, now=None, *, filter_stereo=True):
         now = time.monotonic() if now is None else now
         discovery = getattr(self, 'discovery', None)
         rescue = getattr(self, 'rescue_discovery', None)
@@ -729,12 +763,13 @@ class MultiEngine:
                 if report:
                     reports.append(dict(report,channel=channel.resource.id))
         for report in sorted(reports,key=lambda r:r['updatedAt']):
-            self.police.apply(report)
+            if (reason := self.police.apply(report)):
+                self.police_reset_pending = reason
         captions=[]
         for channel in self.channels:
             if hasattr(channel,'captions'):
                 captions.extend(channel.captions(now,self.offset))
-            elif (value:=channel.caption(now,self.offset)):
+            elif (value:=channel.caption(now,self.offset,filter_stereo=filter_stereo)):
                 captions.append(value)
         captions.sort(key=lambda c: (-c['priority'], c['channel']))
         # audio_id identifies the same stored source across packs, including
@@ -747,10 +782,12 @@ class MultiEngine:
                 seen.add(key)
         # Only the song resource owns the lyric timeline. In particular,
         # metadata on a broadcast/dialogue track cannot replace it.
-        song = next((channel.music(now, self.offset) for channel in self.channels
+        song = next((channel.music(now, self.offset, filter_stereo=filter_stereo) for channel in self.channels
                      if channel.resource.id == 'music'), None)
+        police_reset = getattr(self, 'police_reset_pending', None)
+        self.police_reset_pending = None
         return dict(state='LOCKED' if selected else 'SEARCHING', captions=selected,
-                    music=song, police_status=self.police.snapshot(),
+                    music=song, police_status=self.police.snapshot(), police_reset=police_reset,
                     source_text='\n'.join(c['source_text'] for c in selected),
                     translated_text='\n'.join(c['translated_text'] or c['source_text'] for c in selected),
                     audio_id=json_identity(selected),

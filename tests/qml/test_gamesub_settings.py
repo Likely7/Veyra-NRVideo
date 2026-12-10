@@ -47,6 +47,7 @@ class MockUpdates(QObject):
 
 class SettingsBridge(QObject):
     preferencesChanged = Signal()
+    hudConfigChanged = Signal()
     gameSubChanged = Signal()
     settingsChanged = Signal()
     audioChanged = Signal()
@@ -56,6 +57,7 @@ class SettingsBridge(QObject):
         super().__init__()
         self._prefs = {}
         self._enabled = True
+        self.hud_config = {}
         self._status = '字幕加载完毕，监听中'
         self._offset = 0
         self._display_mode = 0
@@ -65,6 +67,17 @@ class SettingsBridge(QObject):
 
     @Property('QVariantMap', notify=preferencesChanged)
     def preferences(self): return self._prefs
+
+    @Property('QVariantMap', notify=hudConfigChanged)
+    def gameSubHudConfig(self): return self.hud_config
+
+    @Property('QVariantMap', constant=True)
+    def gameSubUpdates(self):
+        return dict(available=False, pending=False, busy=False, plugin=0,
+                    database=dict(version='', notes='', url=''))
+
+    @Property(str, constant=True)
+    def gpuPriorityMode(self): return 'auto'
 
     @Slot(str, 'QVariant', result=bool)
     def setPreference(self, key, value):
@@ -311,11 +324,12 @@ Window {
 
     # 2. Verify all 4 independent switches + master switch + all separated styles are present inside sec-gamesub.
     expected_controls = [
-        'set-gamesub-subtitles', 'set-gamesub-display-mode', 'set-gamesub-offset', 'set-gamesub-open-dir',
+        'set-gamesub-subtitles', 'set-gamesub-display-mode', 'set-gamesub-custom-hud', 'set-gamesub-offset', 'set-gamesub-open-dir',
         'set-gamesub-radio', 'set-gamesub-size', 'set-gamesub-position',
         'set-gamesub-npc', 'set-gamesub-npc-mode',
         'set-gamesub-lyrics', 'set-gamesub-lyrics-size', 'set-gamesub-lyrics-position',
         'set-gamesub-police', 'set-gamesub-police-display-mode',
+        'set-gamesub-police-radio-position', 'set-gamesub-police-status-position',
     ]
     sec_names = {item.objectName() for item in descendants(sec) if item.objectName()}
     for name in expected_controls:
@@ -323,16 +337,92 @@ Window {
 
     check('upstream and custom settings do not duplicate the master switch',
           sum(item.objectName() == 'set-gamesub-subtitles' for item in descendants(page)) == 1)
+    for source, key, choice, label in (
+        ('radio', 'gameSubRadioDisplayMode', '0', '中文优先'),
+        ('npc', 'gameSubNpcDisplayMode', '1', '仅原文'),
+        ('lyrics', 'gameSubLyricsDisplayMode', '2', '双语'),
+        ('police', 'gameSubPoliceLanguageMode', '1', '仅原文'),
+    ):
+        control = sec.findChild(QQuickItem, 'set-gamesub-'+source+'-language')
+        check(source+' language follows the shared setting by default', val(control, 'value') == '跟随默认')
+        control.picked.emit(choice)
+        settle(30)
+        check(source+' language persists independently', bridge.preferences.get(key) == int(choice) and val(control, 'value') == label)
+    check('four channel language overrides coexist',
+          [bridge.preferences.get('gameSub'+source+'DisplayMode') for source in ('Radio','Npc','Lyrics')] == [0,1,2]
+          and bridge.preferences.get('gameSubPoliceLanguageMode') == 1
+          and bridge.preferences.get('gameSubPoliceDisplayMode') is None)
     click_item(sec.findChild(QQuickItem, 'set-gamesub-open-dir'))
     check('directory button calls the host entry point', bridge.opened_directories == 1)
 
+    hdr_brightness = sec.findChild(QQuickItem, 'set-gamesub-hdr-brightness')
+    check('GameSub HDR brightness defaults to the existing 203-nit setting',
+          val(hdr_brightness, 'value') == '203 尼特（默认）')
+    check('GameSub HDR brightness offers nine choices from 100 to 500 nits',
+          [entry['id'] for entry in val(hdr_brightness, 'options')] ==
+          ['100', '150', '203', '250', '300', '350', '400', '450', '500'])
+    for choice in (100, 350, 500, 203):
+        hdr_brightness.picked.emit(str(choice))
+        settle(30)
+        check(f'{choice}-nit GameSub brightness selection writes its preference and updates the label',
+              bridge.preferences.get('gameSubHdrSubtitleNits') == choice
+              and val(hdr_brightness, 'value') == f"{choice} 尼特" + ('（默认）' if choice == 203 else ''))
+
+    stereo_filter = sec.findChild(QQuickItem, 'set-gamesub-media-stereo-filter')
+    check('GameSub media stereo filtering defaults to enabled', val(stereo_filter, 'checked'))
+    click_item(stereo_filter)
+    check('turning off stereo filtering saves the off preference',
+          bridge.preferences.get('gameSubMediaStereoFilter') is False and not val(stereo_filter, 'checked'))
+    click_item(stereo_filter)
+    check('stereo filtering can be switched back on',
+          bridge.preferences.get('gameSubMediaStereoFilter') is True and val(stereo_filter, 'checked'))
+
+    custom_hud = sec.findChild(QQuickItem, 'set-gamesub-custom-hud')
+    layout_row = sec.findChild(QQuickItem, 'gamesub-hud-layout-row')
+    preset_widgets = [sec.findChild(QQuickItem, 'set-gamesub-' + name) for name in (
+        'size', 'position', 'lyrics-size', 'lyrics-position', 'police-radio-position', 'police-status-position')]
+    check('without a valid layout, the switch is off and presets stay available',
+          not custom_hud.isEnabled() and not val(custom_hud, 'checked')
+          and all(widget.isEnabled() for widget in preset_widgets)
+          and 'GameSub/ui' in val(layout_row, 'hint'))
+    bridge.hud_config = dict(version=1, modules={name: dict(x=.1, y=.2, scale=1) for name in (
+        'dialogue', 'npc', 'lyrics', 'policeStatus', 'policeRadio')})
+    bridge.hudConfigChanged.emit()
+    bridge.setPreference('gameSubLyricsSize', 2)
+    saved_presets = dict(bridge.preferences)
+    settle()
+    check('an available file waits for the user to enable it',
+          custom_hud.isEnabled() and not val(custom_hud, 'checked') and all(widget.isEnabled() for widget in preset_widgets))
+    click_item(custom_hud)
+    check('custom mode locks every competing preset but keeps language, channels and HDR controls editable',
+          val(custom_hud, 'checked') and bridge.preferences.get('gameSubCustomHudEnabled') == 1
+          and not any(widget.isEnabled() for widget in preset_widgets)
+          and hdr_brightness.isEnabled() and sec.findChild(QQuickItem, 'set-gamesub-display-mode').isEnabled()
+          and sec.findChild(QQuickItem, 'set-gamesub-radio').isEnabled())
+    click_item(custom_hud)
+    check('turning off custom mode preserves the previously saved presets',
+          not val(custom_hud, 'checked') and all(widget.isEnabled() for widget in preset_widgets)
+          and bridge.preferences == {**saved_presets, 'gameSubCustomHudEnabled': 0}
+          and val(preset_widgets[2], 'current') == '2')
+    click_item(custom_hud)
+    bridge.hud_config = {}
+    bridge.hudConfigChanged.emit()
+    settle()
+    check('when a saved custom mode has no valid file, presets work and the mode can be turned off',
+          val(custom_hud, 'checked') and custom_hud.isEnabled()
+          and all(widget.isEnabled() for widget in preset_widgets) and 'GameSub/ui' in val(layout_row, 'hint'))
+    click_item(custom_hud)
+    check('a missing file cannot activate the switch again', not custom_hud.isEnabled() and not val(custom_hud, 'checked'))
+
     # Every row inside sec-gamesub must have a clear explanation hint.
     row_names = [
-        'gamesub-status-row', 'gamesub-display-mode-row', 'gamesub-offset-row',
+        'gamesub-status-row', 'gamesub-display-mode-row', 'gamesub-hdr-brightness-row', 'gamesub-hud-layout-row', 'gamesub-offset-row',
+        'gamesub-media-stereo-filter-row',
         'gamesub-radio-enabled-row', 'gamesub-size-row', 'gamesub-position-row',
         'gamesub-npc-enabled-row', 'npc-subtitle-mode-row',
         'gamesub-lyrics-enabled-row', 'gamesub-lyrics-size-row', 'gamesub-lyrics-position-row',
         'gamesub-police-enabled-row', 'gamesub-police-display-row',
+        'gamesub-police-radio-position-row', 'gamesub-police-status-position-row',
     ]
     for row_name in row_names:
         row = sec.findChild(QObject, row_name)
@@ -346,6 +436,36 @@ Window {
     win.grabWindow().save(str(args.out_dir/'gamesub-settings-bottom.png'))
     body_scroll.setProperty('contentY', 0)
     settle(80)
+
+    def lower_position_button():
+        return next(item for item in descendants(position)
+                    if isinstance(val(item, 'modelData'), dict) and val(item, 'modelData').get('id') == '0')
+
+    position = sec.findChild(QQuickItem, 'set-gamesub-position')
+    bridge.gameSubDisplayMode = 2
+    settle()
+    check('bilingual dialogue greys out the saved lower preset and highlights the effective upper preset',
+          not lower_position_button().isEnabled() and val(position, 'current') == '2')
+    click_item(lower_position_button())
+    check('clicking the disabled lower preset leaves the saved preference untouched',
+          'gameSubPosition' not in bridge.preferences)
+    caption = hud.findChild(QObject, 'gameSubCaption')
+    below = QRectF(192, 1080*.872, 1536, 1080*.078)
+    state = dict(active=True, position='belowOfficial', displayMode=2,
+                 caption=dict(visible=True, source='radio', original='Traffic report', translation='路况播报'),
+                 layout=dict(videoRect=QRectF(0, 0, 1920, 1080), captionRect=below, fontPx=27))
+    hud.setProperty('hudState', state)
+    settle()
+    check('the visible bilingual HUD uses the upper band even with old lower geometry',
+          val(caption, 'position') == 'aboveOfficial' and val(caption, 'showSecondary')
+          and val(caption, 'band').bottom() <= 1080*.748+.1)
+    bridge.gameSubDisplayMode = 0
+    hud.setProperty('hudState', {**state, 'displayMode': 0})
+    settle()
+    check('single language restores the lower preset and the projected lower band',
+          lower_position_button().isEnabled() and val(position, 'current') == '0'
+          and val(caption, 'position') == 'belowOfficial' and val(caption, 'band') == below)
+    hud.setProperty('hudState', {})
 
     # 3. Verify clicking each of the 4 independent channel switches persists its own preference and updates style enablement.
     radio_sw = sec.findChild(QQuickItem, 'set-gamesub-radio')
@@ -362,6 +482,11 @@ Window {
     click_item(radio_sw)
     check('radio toggle writes gameSubRadioEnabled=0', bridge.preferences.get('gameSubRadioEnabled') == 0 and not val(radio_sw, 'checked'))
     check('dialogue size stays enabled while NPC is still on', size_row.isEnabled())
+    # Scroll the NPC switch into view when the settings above it wrap.
+    npc_y = npc_sw.mapToItem(val(body_scroll, 'contentItem'), QPointF(0, 0)).y()
+    bottom = val(body_scroll, 'contentHeight') - body_scroll.height()
+    body_scroll.setProperty('contentY', max(0, min(npc_y - body_scroll.height()/2, bottom)))
+    settle(80)
     click_item(npc_sw)
     check('npc toggle writes gameSubNpcEnabled=0', bridge.preferences.get('gameSubNpcEnabled') == 0 and not val(npc_sw, 'checked'))
     check('dialogue size dims when both radio and NPC are off', not size_row.isEnabled())
@@ -375,6 +500,33 @@ Window {
     click_item(police_sw)
     check('police toggle writes gameSubPoliceEnabled=0', bridge.preferences.get('gameSubPoliceEnabled') == 0 and not val(police_sw, 'checked'))
     check('police display dims when police is off', not police_display_row.isEnabled())
+
+    radio_preset = sec.findChild(QQuickItem, 'set-gamesub-police-radio-position')
+    card_preset = sec.findChild(QQuickItem, 'set-gamesub-police-status-position')
+    card_row = sec.findChild(QQuickItem, 'gamesub-police-status-position-row')
+    bridge.setPreference("gameSubPoliceEnabled",1)
+    bridge.setPreference("gameSubPolicePosition",1)
+    settle()
+    check('legacy right corner is retained independently for both position controls',
+          val(radio_preset,'value')=='右下角' and val(card_preset,'current')=='1')
+    check('radio positions include above minimap and below the wanted display',
+          [o['label'] for o in val(radio_preset,'options')]==['左上角','右下角','小地图上方','通缉状态下方'])
+    engine.newQObject(radio_preset).property('picked').call([QJSValue('2')])
+    settle()
+    check('selecting a radio location leaves the detail card in its legacy position',
+          bridge.preferences.get('gameSubPoliceRadioPosition')==2
+          and val(radio_preset,'value')=='小地图上方' and val(card_preset,'current')=='1')
+    engine.newQObject(card_preset).property('picked').call([QJSValue('0')])
+    settle()
+    check('selecting a card position leaves the wireless preset alone',
+          bridge.preferences.get('gameSubPoliceStatusPosition')==0 and val(card_preset,'current')=='0'
+          and val(radio_preset,'value')=='小地图上方')
+    bridge.setPreference("gameSubPoliceDisplayMode",0)
+    settle()
+    check('simple mode disables only the detailed status position',radio_preset.isEnabled() and not card_row.isEnabled())
+    bridge.setPreference("gameSubPoliceDisplayMode",1)
+    bridge.setPreference("gameSubPoliceEnabled",0)
+    settle()
 
     # 4. Verify Hud.qml + VideoOverlayLayer.qml honor all 4 independent switches.
     radio_item = hud.findChild(QObject, 'gameSubCaption')
@@ -390,7 +542,7 @@ Window {
                      cues=[dict(index=0, startSeconds=0, endSeconds=3, original='Neon lights', translation='霓虹灯光')])
     police_status = dict(visual=dict(state='lost', updatedAt=10),
                          location=dict(place='海景大道', source='officer', updatedAt=10),
-                         majorEvent=dict(kind='officer_down', label='警员倒地', updatedAt=15))
+                         deployments=[dict(unit='路障',stage='deploying',updatedAt=15)])
 
     def set_hud(**kwargs):
         state = dict(active=True, reducedMotion=True, displayMode=0, size=1, position='belowOfficial',
@@ -422,15 +574,15 @@ Window {
     check('musicEnabled=False blocks standalone music caption too',
           not val(radio_item, 'captionVisible') and not val(hud, 'hasContent'))
 
-    # Police switch off hides caption, status card, and major event alert; re-enabling restores timestamps.
+    # Police switch off hides caption, status card, and support notice; re-enabling restores timestamps.
     set_hud(caption=dict(visible=True, channels=[police_ch]), policeStatus=police_status, policeEnabled=False)
     check('policeEnabled=False hides police caption, status, and alert',
           not val(police_item, 'captionVisible') and not val(police_item, 'hasAnyStatus')
-          and val(police_item, 'majorEventObj') is None and not val(hud, 'hasContent'))
+          and val(police_item, 'supportNotice') is None and not val(hud, 'hasContent'))
     set_hud(caption=dict(visible=True, channels=[police_ch]), policeStatus=police_status, policeEnabled=True)
     check('policeEnabled=True restores police caption and original timestamps',
           val(police_item, 'captionVisible') and val(police_item, 'hasAnyStatus')
-          and val(police_item, 'majorEventObj')['updatedAt'] == 15)
+          and val(police_item, 'supportNotice')['updatedAt'] == 15)
 
     check('no QML warnings', not warnings)
     result = dict(success=True, qt=qVersion(), checks=checks, passed=len(checks), warnings=warnings)

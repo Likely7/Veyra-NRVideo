@@ -1,0 +1,399 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GameSub · HUD 布局编辑器</title>
+<style>
+:root { color-scheme:dark; --bg:#15161d; --panel:#20212c; --line:#383947; --text:#f2f2f5; --dim:#b8b9c6; --select:#f7dafa; --accent:#f38dbd }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,sans-serif }
+.shell { max-width:1510px; margin:auto; padding:28px clamp(16px,3vw,44px) }
+header { display:flex; justify-content:space-between; align-items:end; gap:16px; flex-wrap:wrap; padding-bottom:22px; border-bottom:1px solid var(--line) }
+.brand { color:var(--accent); font-size:12px; font-weight:750; letter-spacing:.12em }
+h1 { font-size:clamp(24px,3vw,37px); line-height:1.16; margin:6px 0 0 }
+h2 { font-size:16px; margin:0 0 12px }
+p { color:var(--dim); margin:0 }
+.actions { display:flex; flex-wrap:wrap; gap:8px }
+button,select,input { font:inherit }
+button,select { color:var(--text); background:#282936; border:1px solid #4a4b5b; border-radius:2px; min-height:36px; padding:6px 12px }
+button { cursor:pointer }
+button:hover,select:hover { background:#363744 }
+button:focus-visible,select:focus-visible,input:focus-visible,.module:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.primary { background:#f2d8ec; color:#251725; border-color:#f2d8ec; font-weight:750 }
+.primary:hover { background:#fff0fb }
+main { display:grid; grid-template-columns:minmax(220px,262px) minmax(0,1fr); gap:16px; margin:18px 0 }
+aside { background:var(--panel); border:1px solid var(--line); padding:15px }
+.module-list { display:grid; gap:4px; margin-bottom:18px }
+.module-list button { text-align:left; background:transparent; border:0; border-left:2px solid transparent }
+.module-list button[aria-pressed=true] { background:linear-gradient(90deg,#414053,transparent); border-left-color:var(--select); color:white; font-weight:650 }
+.tune { padding-top:14px; border-top:1px solid var(--line) }
+.tune label { color:var(--dim) }
+.fields { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px }
+.fields input { width:100%; padding:5px; background:#191a23; border:1px solid #4a4b5b; color:var(--text) }
+.slider-label { display:flex; justify-content:space-between }
+output { color:#fff; font-variant-numeric:tabular-nums }
+[type=range] { width:100%; accent-color:var(--accent) }
+#width-control { margin-top:8px }
+@media(max-width:760px) { #width-control { margin-top:0 } }
+.toolbar { display:flex; gap:10px; justify-content:space-between; align-items:center; flex-wrap:wrap; margin-bottom:8px }
+.toolbar strong { font-size:13px; letter-spacing:.04em }
+.viewport { width:100%; aspect-ratio:16/9; position:relative; background:#060609; border:1px solid #444653; overflow:hidden }
+.game { position:absolute; overflow:hidden; user-select:none; touch-action:none; background:#35333e }
+.game video,.game .gameplay-still { width:100%; height:100%; position:absolute; inset:0; object-fit:contain; pointer-events:none }
+.background-message { position:absolute; inset:0; display:grid; place-items:center; padding:25px; text-align:center; color:#dedee6; pointer-events:none }
+.background-message[hidden] { display:none }
+.video-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+button:disabled { opacity:.55; cursor:default }
+.module { position:absolute; z-index:1; cursor:grab; outline:1px dashed #edecf38c; outline-offset:-1px; min-width:1px; min-height:1px; color:#fafafa; touch-action:none }
+.module.dragging { cursor:grabbing }
+.module[aria-selected=true] { z-index:2; outline:1px solid var(--select); box-shadow:0 0 0 1px #24232f }
+.hud-sample { display:block; width:100%; height:auto; pointer-events:none; user-select:none }
+.hud-sample[hidden] { display:none }
+.sample-options { display:grid; gap:4px; margin-top:10px; color:#d6d5e0; font-size:12px }
+.reserved { position:absolute; outline:1px dotted #edecf3a8; outline-offset:-1px; pointer-events:none }
+.handle { display:none; position:absolute; bottom:0; right:0; width:14px; height:14px; z-index:1; cursor:nwse-resize; background:linear-gradient(135deg,transparent 45%,var(--select) 46%); touch-action:none }
+.handle-width { bottom:auto; top:50%; transform:translateY(-50%); cursor:ew-resize;
+  background:var(--select); width:7px; height:18px; border:1px solid #333141 }
+.module[aria-selected=true] .handle { display:block }
+.note,.hint { font-size:12px; margin-top:9px }
+.status { color:var(--text); min-height:1.5em; padding-top:8px }
+code { color:#f0caed; overflow-wrap:anywhere }
+@media(max-width:760px) {
+  main { grid-template-columns:1fr }
+  .module-list { grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); margin-bottom:8px }
+  .tune { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+  .fields { margin:0 }
+}
+</style>
+<div class="shell">
+<header>
+  <div><div class="brand">GAMESUB / VEYRA</div><h1>HUD 布局编辑器</h1></div>
+  <div class="actions">
+    <button id="reset" type="button">重置布局</button>
+    <button id="load" type="button">打开配置</button>
+    <button id="save" class="primary" type="button">保存配置</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+<main>
+  <aside>
+    <h2>显示模块</h2>
+    <div class="module-list" id="module-list"></div>
+    <div class="tune">
+      <div>
+        <label class="slider-label" for="size">大小 <output id="size-label"></output></label>
+        <input id="size" type="range" min="50" max="200" step="1" value="100">
+      </div>
+      <div id="width-control" hidden>
+        <label class="slider-label" for="subtitle-width">换行宽度 <output id="width-label"></output></label>
+        <input id="subtitle-width" type="range" min="50" max="150" step="5" value="100">
+      </div>
+      <div class="fields">
+        <label>X · 画面宽度 %<input id="pos-x" type="number" min="0" max="100" step=".1"></label>
+        <label>Y · 画面高度 %<input id="pos-y" type="number" min="0" max="100" step=".1"></label>
+      </div>
+    </div>
+    <p class="hint">拖动模块改变位置；拖动字幕右侧的小条改变换行宽度。模块允许重叠。</p>
+    <div class="sample-options">
+      <label><input type="checkbox" id="show-reserve"> 显示最大预留范围</label>
+      <label><input type="checkbox" id="interruption"> 模拟电台插播</label>
+      <span id="lyrics-mode" role="status" aria-live="polite"></span>
+    </div>
+  </aside>
+  <section aria-label="布局预览">
+    <div class="toolbar">
+      <strong>Veyra HUD 实际样式预览</strong>
+      <div class="video-tools">
+        <button id="play-pause" type="button" hidden disabled>播放画面</button>
+        <button id="use-default-image" type="button" hidden>恢复默认截图</button>
+        <button id="load-video" type="button">换本地视频</button>
+        <input id="video-file" type="file" accept="video/*" hidden>
+        <label>预览窗口 <select id="aspect">
+          <option value="normal">16:9 · 标准</option>
+          <option value="tall">16:10</option>
+          <option value="wide">21:9</option>
+        </select></label>
+      </div>
+    </div>
+    <div class="viewport" id="viewport">
+      <div class="game" id="game" aria-label="实际视频画面">
+        <img class="gameplay-still" id="gameplay-still" alt="实机游玩截图" draggable="false">
+        <video id="gameplay" muted loop playsinline preload="none" hidden aria-hidden="true"></video>
+        <p class="background-message" id="background-message" hidden></p>
+      </div>
+    </div>
+    <p class="note">背景是实机截图。可拖动的样例由 Veyra HUD 渲染，黑边不计入坐标。</p>
+  </section>
+</main>
+<p>保存为 <code>hud-layout.json</code>，放到本网页所在的 <code>GameSub/ui</code> 目录。重启 Veyra，再到「设置 → 游戏字幕增强」打开「使用自定义 HUD 布局」。</p>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</div>
+<script src="hud-preview/bounds.js"></script>
+<script>
+"use strict";
+const models = {
+    dialogue: { name:"电台 / 播客对白", size:[840,128], start:[.28,.60], reflow:true },
+    npc: { name:"路人 NPC 字幕", size:[840,128], start:[.25,.755], reflow:true },
+    lyrics: { name:"歌曲 / 歌词", size:[396,420], start:[.77,.23] },
+    policeStatus: { name:"警情信息卡", size:[300,568], start:[.025,.415] },
+    policeRadio: { name:"警频字幕", size:[500,324], start:[.38,.10] }
+};
+const $ = id => document.getElementById(id);
+const keys=Object.keys(models), game=$("game"), viewport=$("viewport");
+const video=$("gameplay"), still=$("gameplay-still"), mediaMessage=$("background-message"), playPause=$("play-pause");
+let localVideoUrl=null;
+const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
+const status=message=>{ $("status").textContent=message; };
+function widthLimit(key,s) { return Math.min(150,5*Math.floor(192000/(models[key].size[0]*s*5))); }
+const bottomLyricsSize=[840,96];
+function lyricsPosition(x,y,scale) {
+    if (y>=.60 && x>=.10 && x<=.65) return "bottom";
+    return x+models.lyrics.size[0]*scale/3840>=.5 ? "right" : "left";
+}
+function footprint(key,x,y,scale) {
+    return key==="lyrics" && lyricsPosition(x,y,scale)==="bottom" ? bottomLyricsSize : models[key].size;
+}
+function normalized(key,x,y,s,inputWidth=1) {
+    const model=models[key], scale=clamp(s,.5,2), [w,h]=footprint(key,x,y,scale);
+    const width=model.reflow ? clamp(5*Math.round((Number.isFinite(inputWidth)?inputWidth:1)*20),50,widthLimit(key,scale))/100 : 1;
+    const result={x:clamp(x,0,Math.max(0,1-w*width*scale/1920)),y:clamp(y,0,Math.max(0,1-h*scale/1080)),scale};
+    if (model.reflow) result.width=width;
+    return result;
+}
+function initial() {
+    return Object.fromEntries(keys.map(key=>[key,normalized(key,...models[key].start,1)]));
+}
+let layout=initial(), active="dialogue", drag=null;
+const boxes={}, picks={}, samples={}, reserves={};
+for (const key of keys) {
+    const model=models[key];
+    const pick=document.createElement("button");
+    pick.type="button"; pick.textContent=model.name; pick.dataset.module=key;
+    pick.onclick=()=>select(key);
+    $("module-list").append(pick); picks[key]=pick;
+    const reserve=document.createElement("div");
+    reserve.className="reserved"; reserve.hidden=true; reserve.dataset.module=key;
+    reserve.setAttribute("aria-hidden","true"); game.append(reserve); reserves[key]=reserve;
+    const box=document.createElement("div");
+    box.className="module"; box.tabIndex=0; box.dataset.module=key;
+    box.setAttribute("role","option"); box.setAttribute("aria-label",model.name);
+    const sample=document.createElement("img");
+    sample.className="hud-sample"; sample.alt=""; sample.draggable=false;
+    samples[key]=sample;
+    const handle=document.createElement("span");
+    handle.className="handle"; handle.dataset.drag="scale"; handle.title="等比缩放";
+    handle.setAttribute("aria-hidden","true");
+    box.append(sample,handle);
+    if (model.reflow) {
+        const edge=document.createElement("span");
+        edge.className="handle handle-width"; edge.dataset.drag="width"; edge.title="调整换行宽度";
+        edge.setAttribute("aria-hidden","true"); box.append(edge);
+    }
+    game.append(box); boxes[key]=box;
+    box.addEventListener("pointerdown",event=>{
+        if (event.button!==0) return;
+        select(key); box.focus({preventScroll:true}); event.preventDefault();
+        const mode=event.target.dataset.drag || "move", p=layout[key];
+        const ink=sampleFor(key,p);
+        drag={key,pointer:event.pointerId,mode,x:event.clientX,y:event.clientY,base:{...p},extent:[ink.w,ink.h]};
+        box.setPointerCapture(event.pointerId); box.classList.add("dragging");
+    });
+    box.addEventListener("pointermove",event=>{
+        if (!drag || drag.pointer!==event.pointerId || drag.key!==key) return;
+        const r=game.getBoundingClientRect(), m=scaleFor(r), dx=event.clientX-drag.x, dy=event.clientY-drag.y;
+        if (!(m>0)) return;
+        const {x,y,scale,width=1}=drag.base;
+        if (drag.mode==="width") {
+            set(key,x,y,scale,width+dx/(m*model.size[0]*scale));
+        } else if (drag.mode==="scale") {
+            const [w,h]=drag.extent;
+            set(key,x,y,scale+(dx*w+dy*h)/(m*(w*w+h*h)),width);
+        } else set(key,x+dx/r.width,y+dy/r.height,scale,width);
+    });
+    function end(event) {
+        if (drag?.pointer===event.pointerId && drag.key===key) { drag=null; box.classList.remove("dragging"); }
+    }
+    box.addEventListener("lostpointercapture",end);
+    box.addEventListener("pointerup",end);
+    box.addEventListener("pointercancel",end);
+    box.addEventListener("keydown",event=>{
+        const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+        if (!delta) return;
+        event.preventDefault(); select(key);
+        const p=layout[key], step=event.shiftKey?.01:.001;
+        set(key,p.x+delta[0]*step,p.y+delta[1]*step,p.scale);
+    });
+}
+function scaleFor(r) { return Math.min(r.width/1920,r.height/1080); }
+function sampleFor(key,p) {
+    let variant=Math.round((p.width??1)*100);
+    if (key==="lyrics") variant=lyricsPosition(p.x,p.y,p.scale);
+    if (key==="policeRadio" || key==="policeStatus") {
+        const [w,h]=models[key].size;
+        const right=p.x+w*p.scale/3840>=.5, lower=p.y+h*p.scale/2160>=.5;
+        variant=right && lower ? "rightBottom" : key==="policeRadio" && right ? "right" : "left";
+    }
+    return window.HUD_PREVIEW[key][variant];
+}
+function boxFor(key,r,m) {
+    const p=layout[key], [w,h]=footprint(key,p.x,p.y,p.scale);
+    return {x:p.x*r.width,y:p.y*r.height,w:w*(p.width??1)*m*p.scale,h:h*m*p.scale};
+}
+function sharedLyrics(r,m,mode) {
+    if (mode!=="bottom") return false;
+    const a=boxFor("dialogue",r,m), b=boxFor("lyrics",r,m);
+    return a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h;
+}
+function render() {
+    const r=game.getBoundingClientRect(), m=scaleFor(r);
+    const music=layout.lyrics, mode=lyricsPosition(music.x,music.y,music.scale);
+    const intersects=sharedLyrics(r,m,mode), interrupted=$("interruption").checked && intersects;
+    for (const key of keys) {
+        const p=layout[key], el=boxes[key], s=m*p.scale;
+        const ink=sampleFor(key,p), sample=samples[key], reserve=reserves[key], box=boxFor(key,r,m);
+        const src="hud-preview/"+ink.src;
+        if (sample.getAttribute("src")!==src) sample.src=src;
+        sample.hidden=key==="lyrics" && interrupted;
+        Object.assign(el.style,{left:(box.x+ink.x*s)+"px",top:(box.y+ink.y*s)+"px",
+            width:(ink.w*s)+"px",height:(ink.h*s)+"px"});
+        reserve.hidden=!$("show-reserve").checked;
+        Object.assign(reserve.style,{left:(p.x*100)+"%",top:(p.y*100)+"%",
+            width:box.w+"px",height:Math.min(r.height,box.h)+"px"});
+        el.setAttribute("aria-selected",key===active);
+        picks[key].setAttribute("aria-pressed",key===active);
+    }
+    const label=mode==="bottom" ? "歌词：底部横排" : mode==="left" ? "歌词：左对齐" : "歌词：右对齐";
+    $("lyrics-mode").textContent=interrupted ? label+" · 电台插播，歌词暂隐"
+        : intersects ? label+" · 与电台对白共用显示区" : label;
+    const p=layout[active], v=Math.round(100*p.scale);
+    $("size").value=v; $("size-label").textContent=v+"%";
+    $("width-control").hidden=!models[active].reflow;
+    if (models[active].reflow) {
+        const width=Math.round(100*p.width);
+        $("subtitle-width").max=widthLimit(active,p.scale);
+        $("subtitle-width").value=width; $("width-label").textContent=width+"%";
+    }
+    $("pos-x").value=(100*p.x).toFixed(2); $("pos-y").value=(100*p.y).toFixed(2);
+}
+function fit() {
+    const windowRatio={normal:16/9,tall:16/10,wide:21/9}[$("aspect").value];
+    const ratio=localVideoUrl && !video.hidden && video.videoHeight ? video.videoWidth/video.videoHeight
+        : still.naturalHeight ? still.naturalWidth/still.naturalHeight : 16/9;
+    viewport.style.aspectRatio=windowRatio;
+    const w=viewport.clientWidth, h=viewport.clientHeight, vw=Math.min(w,h*ratio), vh=vw/ratio;
+    Object.assign(game.style,{left:(w-vw)/2+"px",top:(h-vh)/2+"px",width:vw+"px",height:vh+"px"});
+    render();
+}
+function set(key,x,y,s,width=layout[key].width) { layout[key]=normalized(key,x,y,s,width); render(); }
+function select(key) { active=key; render(); }
+$("aspect").addEventListener("change",fit);
+new ResizeObserver(fit).observe(viewport);
+$("show-reserve").addEventListener("change",render);
+$("interruption").addEventListener("change",render);
+$("subtitle-width").addEventListener("input",()=>{
+    const p=layout[active]; set(active,p.x,p.y,p.scale,Number($("subtitle-width").value)/100);
+});
+function syncVideoButton() {
+    playPause.hidden=!localVideoUrl;
+    playPause.disabled=video.hidden || video.readyState<1 || !!video.error;
+    playPause.textContent=video.paused ? "播放画面" : "暂停画面";
+    $("use-default-image").hidden=!localVideoUrl;
+}
+function useDefaultImage() {
+    const previousUrl=localVideoUrl;
+    localVideoUrl=null;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if (previousUrl) URL.revokeObjectURL(previousUrl);
+    video.hidden=true;
+    still.hidden=false;
+    mediaMessage.hidden=!!still.naturalWidth;
+    mediaMessage.textContent="默认截图未载入，可选择本地视频。";
+    syncVideoButton();
+    fit();
+}
+function tryPlayVideo() { video.play().catch(syncVideoButton); }
+still.addEventListener("load",()=>{ if (still.hidden) return; mediaMessage.hidden=true; fit(); });
+still.addEventListener("error",()=>{
+    if (still.hidden || localVideoUrl) return;
+    mediaMessage.hidden=false;
+    mediaMessage.textContent="默认截图未载入，可选择本地视频。";
+});
+video.addEventListener("loadeddata",()=>{
+    if (!localVideoUrl) return;
+    still.hidden=true; video.hidden=false; mediaMessage.hidden=true;
+    fit(); syncVideoButton(); tryPlayVideo();
+});
+video.addEventListener("play",syncVideoButton);
+video.addEventListener("pause",syncVideoButton);
+video.addEventListener("error",()=>{
+    if (!localVideoUrl) return;
+    useDefaultImage();
+    status("未能播放此录像，已恢复默认截图。");
+});
+playPause.onclick=()=>{ if(video.paused) tryPlayVideo(); else video.pause(); };
+$("use-default-image").onclick=useDefaultImage;
+$("load-video").onclick=()=>$("video-file").click();
+$("video-file").addEventListener("change",event=>{
+    const file=event.target.files[0];
+    event.target.value="";
+    if (!file) return;
+    const previousUrl=localVideoUrl;
+    localVideoUrl=URL.createObjectURL(file);
+    video.hidden=true;
+    still.hidden=false;
+    video.preload="auto";
+    video.src=localVideoUrl;
+    if (previousUrl) URL.revokeObjectURL(previousUrl);
+    mediaMessage.hidden=false;
+    mediaMessage.textContent="正在加载实机游玩视频…";
+    syncVideoButton();
+});
+$("size").addEventListener("input",()=>{const p=layout[active]; set(active,p.x,p.y,Number($("size").value)/100);});
+$("pos-x").addEventListener("change",()=>{const p=layout[active]; set(active,$("pos-x").valueAsNumber/100||0,p.y,p.scale);});
+$("pos-y").addEventListener("change",()=>{const p=layout[active]; set(active,p.x,$("pos-y").valueAsNumber/100||0,p.scale);});
+$("reset").onclick=()=>{ layout=initial(); render(); status("已恢复编辑器初始布局。"); };
+$("load").onclick=()=>$("file").click();
+$("file").addEventListener("change",async event=>{
+    const file=event.target.files[0];
+    event.target.value="";
+    if (!file) return;
+    try {
+        if (file.size>16384) throw Error();
+        const config=JSON.parse(await file.text());
+        if (config?.version!==1 || !config.modules) throw Error();
+        const next=initial();
+        let count=0;
+        for (const key of keys) {
+            const p=config.modules[key];
+            if (!p || ![p.x,p.y,p.scale].every(Number.isFinite)) continue;
+            next[key]=normalized(key,p.x,p.y,p.scale,p.width); count++;
+        }
+        if (!count) throw Error();
+        layout=next; render(); status("已读取 "+count+" 个模块的布局。");
+    } catch { status("无法读取布局。请打开此编辑器保存的 JSON 配置。"); }
+});
+$("save").onclick=async()=>{
+    const modules=Object.fromEntries(keys.map(key=>[key,Object.fromEntries(
+        Object.entries(layout[key]).map(([k,v])=>[k,Number(v.toFixed(6))]))]));
+    const json=JSON.stringify({version:1,modules},null,2)+"\n", name="hud-layout.json";
+    if (typeof window.showSaveFilePicker==="function") {
+        try {
+            const file=await window.showSaveFilePicker({id:"gamesub-hud-layout",suggestedName:name,
+                types:[{description:"GameSub HUD 布局",accept:{"application/json":[".json"]}}]});
+            const stream=await file.createWritable(); await stream.write(json); await stream.close();
+            status("已保存。将 hud-layout.json 放入 GameSub/ui，重启后到设置开启自定义布局。"); return;
+        } catch (error) { if (error.name==="AbortError") return; }
+    }
+    const url=URL.createObjectURL(new Blob([json],{type:"application/json"}));
+    const a=document.createElement("a"); a.href=url; a.download=name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    status("已下载。将 hud-layout.json 放入 GameSub/ui，重启后到设置开启自定义布局。");
+};
+still.src="hud-preview-gameplay.jpg";
+fit();
+</script>
+</html>

@@ -16,15 +16,18 @@ Item {
     property bool reducedMotion: false
     // Existing display hosts pass this when loading the lyric overlay.
     property real pixelRatio: 1
-    readonly property real hudScale: Math.max(0,Math.min(videoRect.width/1920,videoRect.height/1080))
-    readonly property real canvasLeft: videoRect.x+(videoRect.width-1920*hudScale)/2
-    readonly property real canvasTop: videoRect.y+(videoRect.height-1080*hudScale)/2
+    property var placement: null
+    readonly property real footWidth: placement?.width ?? 1920
+    readonly property real footHeight: placement?.height ?? 1080
+    readonly property real hudScale: Math.max(0,Math.min(videoRect.width/1920,videoRect.height/1080))*(placement?.scale ?? 1)
+    readonly property real canvasLeft: videoRect.x+(placement ? placement.x*videoRect.width : (videoRect.width-1920*hudScale)/2)
+    readonly property real canvasTop: videoRect.y+(placement ? placement.y*videoRect.height : (videoRect.height-1080*hudScale)/2)
     readonly property bool horizontal: position === "bottom"
     readonly property bool sideLyrics: position === "right" || position === "left"
     readonly property real pastLyricScale: .60
     readonly property real nextLyricScale: .66
     readonly property real sidePanelWidth: 360
-    readonly property real sidePanelX: position === "left" ? 1920*.015 : 1920*(1-.015)-sidePanelWidth
+    readonly property real sidePanelX: placement ? 18 : position === "left" ? 1920*.015 : 1920*(1-.015)-sidePanelWidth
     readonly property bool hasTrack: !!music && music.visible !== false && String(music.audioId || "").length > 0
     readonly property int currentCueIndex: hasTrack ? Number(music.currentIndex === undefined ? -1 : music.currentIndex) : -1
     readonly property var lyricCues: hasTrack && music.cues ? music.cues : []
@@ -62,9 +65,9 @@ Item {
     readonly property bool hasLyrics: hasTrack && (currentText.trim().length > 0 || hasContext)
         && lyricsRect.width > 0 && lyricsRect.height >= 64
     readonly property real metadataGap: 10
-    readonly property real metadataY: lyricsRect.y-metaColumn.height-metadataGap
+    readonly property real metadataY: placement ? 12 : lyricsRect.y-metaColumn.height-metadataGap
     readonly property bool metadataVisible: hasTrack && sideLyrics
-        && metadataY+metaColumn.height <= Math.min(1080*.748,designBottom)
+        && (placement || metadataY+metaColumn.height <= Math.min(1080*.748,designBottom))
     readonly property bool hasContent: hudScale > 0 && (hasLyrics || metadataVisible)
     readonly property rect lyricsBounds: Qt.rect(canvasLeft+lyricsRect.x*hudScale,canvasTop+lyricsRect.y*hudScale,
                                                lyricsRect.width*hudScale,lyricsRect.height*hudScale)
@@ -195,6 +198,8 @@ Item {
         return displayMode === 1 ? source : zh.trim() ? zh : source
     }
     function geometry() {
+        if (placement) return horizontal ? Qt.rect(0, 0, footWidth, footHeight)
+            : Qt.rect(sidePanelX, 96, sidePanelWidth, footHeight-114)
         let r=position === "top" ? Qt.rect(1920*.34,1080*.06,1920*.32,1080*.16)
             : horizontal ? Qt.rect(1920*.22,1080*.872,1920*.56,1080*.078)
             : Qt.rect(sidePanelX,1080*.34,sidePanelWidth,1080*.28)
@@ -232,9 +237,10 @@ Item {
             bottom=Math.max(bottom,metadataY+metaColumn.height)
         }
         const leftEdge=position === "left" ? 0 : Math.max(0,x-18)
-        const rightEdge=position === "right" ? 1920 : Math.min(1920,right+18)
+        const stageWidth=placement ? footWidth : 1920
+        const rightEdge=position === "right" ? stageWidth : Math.min(stageWidth,right+18)
         return Qt.rect(leftEdge,Math.max(0,top-18),rightEdge-leftEdge,
-            Math.min(1080,bottom+18)-Math.max(0,top-18))
+            Math.min(placement ? footHeight : 1080,bottom+18)-Math.max(0,top-18))
     }
     function findCue(number) {
         for (let i=0;i<cueModel.count;++i) if (cueModel.get(i).cueNumber === number) return i
@@ -279,7 +285,7 @@ Item {
         property alias textColor: head.color
         property real progress: 0
         height: head.implicitHeight+6
-        Text {
+        GameSubCaption.CaptionText {
             id: head
             objectName:"lyricContinuationPreview"
             x:3; y:3; width:band.width-6
@@ -287,7 +293,6 @@ Item {
             textFormat:Text.PlainText; wrapMode:Text.Wrap
             horizontalAlignment: root.position==="right" ? Text.AlignRight : Text.AlignLeft
             maximumLineCount:2; elide:Text.ElideRight
-            style:Text.Outline; styleColor:"#141418"
         }
         Item {
             // Start at the line box, not in the padding above it, so the
@@ -295,14 +300,13 @@ Item {
             y:3; width:band.width; height:band.height-6
             visible:band.progress>0
             clip:true
-            Text {
+            GameSubCaption.CaptionText {
                 objectName:"lyricContinuationText"
                 x:head.x; width:head.width
                 y:-Math.max(0,implicitHeight-head.implicitHeight)*band.progress
                 text:head.text; font:head.font; color:head.color
                 textFormat:head.textFormat; wrapMode:head.wrapMode
                 horizontalAlignment:head.horizontalAlignment
-                style:head.style; styleColor:head.styleColor
             }
         }
     }
@@ -391,7 +395,7 @@ Item {
         }
         readonly property real textHeight: readingContinuation ? reading.height
             : primaryLine.implicitHeight+(showOriginal ? originalLine.implicitHeight+4 : 0)
-        Text {
+        GameSubCaption.CaptionText {
             id: primaryLine
             objectName: line.current ? (line.rowHorizontal ? "currentHorizontalLyric" : "currentVerticalLyric") : "neighborLyric"
             x: line.rowHorizontal ? (parent.width-width)/2 : 3
@@ -403,14 +407,14 @@ Item {
             font.pixelSize:Math.max(1,Math.floor(root.lyricSize(text)*line.fontFit))
             font.weight:Font.Normal
             color:line.current ? "#FAFAFA" : "#E5E5E5"
-            style:Text.Outline; styleColor:"#141418"
+            strongOutline:line.current
             horizontalAlignment:line.rowHorizontal || root.position === "top" ? Text.AlignHCenter
                 : root.position === "right" ? Text.AlignRight : Text.AlignLeft
             wrapMode:Text.Wrap
             maximumLineCount:line.inSideColumn && line.current ? root.sideLineLimits[0] : 1
             elide:Text.ElideRight
         }
-        Text {
+        GameSubCaption.CaptionText {
             id: originalLine
             objectName:"lyricOriginal"+line.cueNumber
             x:primaryLine.x; y:primaryLine.y+primaryLine.implicitHeight+4; width:primaryLine.width
@@ -418,7 +422,7 @@ Item {
             text:line.sourceText; textFormat:Text.PlainText
             font.family:root.lyricFont(text); font.pixelSize:Math.max(1,Math.floor(root.secondarySize(text)*line.fontFit))
             font.italic:!root.hasHan(text)
-            font.weight:Font.Normal; color:"#E5E5E5"; style:Text.Outline; styleColor:"#141418"
+            font.weight:Font.Normal; color:"#E5E5E5"; strongOutline:line.current
             horizontalAlignment:primaryLine.horizontalAlignment
             wrapMode:Text.Wrap
             maximumLineCount:line.inSideColumn && line.current ? root.sideLineLimits[1] : 1
@@ -475,7 +479,7 @@ Item {
         Item {
             id: canvas
             width:1920; height:1080; scale:root.hudScale; transformOrigin:Item.TopLeft
-            x:(videoClip.width-width*scale)/2; y:(videoClip.height-height*scale)/2
+            x:root.canvasLeft-root.videoRect.x; y:root.canvasTop-root.videoRect.y
             Canvas {
                 objectName:"lyricsContrastVeil"
                 x:root.contrastBounds.x; y:root.contrastBounds.y

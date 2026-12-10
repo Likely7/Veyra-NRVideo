@@ -7,6 +7,10 @@
 #include <QColor>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "veyra/ui/VideoOverlayLayout.h"
 #include <QDesktopServices>
 #include <QUrl>
@@ -225,6 +229,30 @@ QUrl QmlPlayerBridge::gameSubHudSource() const {
         i.gameSubHudSourceChecked = true;
     }
     return i.cachedGameSubHudSource;
+}
+
+QVariantMap QmlPlayerBridge::gameSubHudConfig() const {
+    const QUrl source = gameSubHudSource();
+    if (source.isEmpty()) return {};
+    QFile file(QFileInfo(source.toLocalFile()).dir().filePath(QStringLiteral("hud-layout.json")));
+    constexpr qint64 maxConfigBytes = 16 * 1024;
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    const QByteArray bytes = file.read(maxConfigBytes + 1);
+    if (bytes.size() > maxConfigBytes) return {};
+    const QJsonObject layout = QJsonDocument::fromJson(bytes).object();
+    if (layout.value(QStringLiteral("version")).toDouble() != 1.0) return {};
+    const auto modules = layout.value(QStringLiteral("modules")).toObject();
+    // The editor exports all five modules. Reject incomplete files so the
+    // player never applies a mix of saved presets and a custom layout.
+    for (const auto* name : {"dialogue", "npc", "lyrics", "policeStatus", "policeRadio"}) {
+        const auto placement = modules.value(QLatin1String(name)).toObject();
+        for (const auto* field : {"x", "y", "scale"}) {
+            if (!placement.value(QLatin1String(field)).isDouble()) return {};
+        }
+        const auto width = placement.value(QStringLiteral("width"));
+        if (!width.isUndefined() && !width.isDouble()) return {};
+    }
+    return layout.toVariantMap();
 }
 
 QVariantMap QmlPlayerBridge::videoOverlayLayout(double width,double height,double pixelRatio) const {

@@ -352,7 +352,7 @@ class TargetLibrary(Library):
         sr = self.cfg.rate
         position = candidate.offset_seconds+age
         track = self.by_id[candidate.audio_id]
-        length = self.tracks[track][2]
+        length = self.track_duration(track)
         if not 0 <= position <= length+min(.35, self.cfg.fresh):
             return Evidence()
         self.last_diagnostics = dict(stage='candidate_pcm', sqlite_reads=0, cache_hits=0,
@@ -526,7 +526,7 @@ class TargetLibrary(Library):
             ts = [t for _, t in hits]
             pos = d*frame+duration
             if (len(ends) < 2 or (max(ts)-min(ts))*frame < .5
-                    or not 0 <= pos <= self.tracks[n][2]+.12):
+                    or not 0 <= pos <= self.track_duration(n)+.12):
                 continue
             ranked.append(dict(n=n, d=d, hits=hits, count=len(unique),
                 score=sum(weights[h] for h in unique), position=pos,

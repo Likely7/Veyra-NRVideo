@@ -177,7 +177,8 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             for lyric_position in ('right','left','top','bottom'):
                 show(lyric_position,song(3),caption=dict(visible=True,channels=[music_caption,speech,npc]),
                      displayMode=mode,position=caption_position,layout=None)
-                conflict=(caption_position,lyric_position) in (('belowOfficial','bottom'),('top','top'))
+                conflict=((caption_position,lyric_position)==('top','top')
+                          or (mode != 2 and (caption_position,lyric_position)==('belowOfficial','bottom')))
                 label=f'mode {mode} radio {caption_position} lyrics {lyric_position}'
                 check(label+' preserves radio speech',value(radio,'captionVisible') and value(radio,'prefix')=='电台：')
                 check(label+' displays lyrics exactly when positions differ',overlay.isVisible()!=conflict)
@@ -196,7 +197,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     check('unrenderable original-only radio does not hide lyrics',overlay.isVisible())
     show('right',song(),caption=dict(visible=True,channels=[speech]),layout=None)
     shot('radio-bottom-lyrics-right.png')
-    show('bottom',song(),caption=dict(visible=True,channels=[speech]),position='belowOfficial',layout=None)
+    show('bottom',song(),caption=dict(visible=True,channels=[speech]),displayMode=0,position='belowOfficial',layout=None)
     shot('radio-bottom-priority.png')
     # Independent lyric presets must leave dialogue settings unchanged.
     for preset,(px,english_px,secondary_px) in enumerate(((26,22,17),(30,25,20),(34,28,23))):
