@@ -1675,6 +1675,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/VirtualCamera.cpp
     src/ui/bridge/View.cpp
     src/ui/bridge/Hotkeys.cpp
+    src/ui/bridge/LocalControl.cpp
     # Custom (Chrome bridge): local HTTP endpoint the browser extension posts to.
     src/ui/bridge/PlaybackServer.cpp
     include/veyra/ui/PlaybackServer.h
@@ -1702,6 +1703,12 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   set_target_properties(veyra_playback_server_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_playback_server_tests PRIVATE cxx_std_20)
   target_link_libraries(veyra_playback_server_tests PRIVATE veyra_base Qt6::Core Qt6::Network)
+  # Local control routes beyond capture (presets, FG, SR, NR, compare): HTTP layer only.
+  add_executable(veyra_local_control_server_tests tests/unit/LocalControlServerTests.cpp src/ui/bridge/PlaybackServer.cpp include/veyra/ui/PlaybackServer.h)
+  set_target_properties(veyra_local_control_server_tests PROPERTIES AUTOMOC ON)
+  target_compile_features(veyra_local_control_server_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_local_control_server_tests PRIVATE /utf-8)
+  target_link_libraries(veyra_local_control_server_tests PRIVATE veyra_base Qt6::Core Qt6::Network)
   add_executable(veyra_local_ipc_tests tests/unit/LocalIpcServerTests.cpp src/ui/bridge/LocalIpcServer.cpp include/veyra/ui/LocalIpcServer.h)
   set_target_properties(veyra_local_ipc_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_local_ipc_tests PRIVATE cxx_std_20)
@@ -1825,6 +1832,13 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     target_include_directories(veyra_enhancement_hotkey_tests PRIVATE ${FFMPEG_INCLUDE_DIRS} apps/veyra/ui)
     target_compile_definitions(veyra_enhancement_hotkey_tests PRIVATE VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
     target_link_libraries(veyra_enhancement_hotkey_tests PRIVATE veyra_qml_bridge Qt6::Test)
+    # Local control API: bridge dispatch, state and presets.
+    add_executable(veyra_local_control_bridge_tests tests/integration/LocalControlBridgeTests.cpp)
+    target_compile_features(veyra_local_control_bridge_tests PRIVATE cxx_std_20)
+    target_compile_options(veyra_local_control_bridge_tests PRIVATE /utf-8)
+    target_link_options(veyra_local_control_bridge_tests PRIVATE /STACK:8388608)
+    target_include_directories(veyra_local_control_bridge_tests PRIVATE ${FFMPEG_INCLUDE_DIRS} apps/veyra/ui)
+    target_link_libraries(veyra_local_control_bridge_tests PRIVATE veyra_qml_bridge Qt6::Test)
   endif()
   # Wrap rules of the enhancement hotkeys: header-only, no Qt.
   add_executable(veyra_hotkey_cycle_tests tests/unit/HotkeyCycleTests.cpp)

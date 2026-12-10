@@ -49,6 +49,8 @@ class PlaybackServer;
 class PerfDiagnostics;
 enum class CaptureControlAction;
 enum class CaptureControlResult;
+struct ControlCommand;
+struct ControlReply;
 
 class QmlPlayerBridge : public QObject {
     Q_OBJECT
@@ -1914,6 +1916,12 @@ private:
     bool screenshotBusy() const;
     CaptureControlResult dispatchLocalCaptureControl(CaptureControlAction action);
     QJsonObject localCaptureControlState() const;
+    // Local control API (src/ui/bridge/LocalControl.cpp): every write goes through
+    // the same bridge action a hotkey or the interface uses.
+    ControlReply dispatchControlCommand(const ControlCommand& command);
+    QJsonObject localControlPresets() const;
+    // The preset the live chain matches, or empty (currentPresetName() then says 自定义).
+    QString matchedPresetName() const;
     void syncReplay();
     void pollReplay();
     // DLAA anti-aliasing needs the DLSS SR runtime and adapter; false (with a notice) otherwise.
@@ -2003,6 +2011,7 @@ private:
     friend struct Ps5FormBridgeTest;
     friend struct RifeAvailabilityBridgeTest;
     friend struct EnhancementHotkeyBridgeTest;
+    friend struct LocalControlBridgeTest;
     struct Impl;
     std::unique_ptr<Impl> impl_;
     QObject* nvidiaVrrProfile_ = nullptr;

@@ -621,7 +621,7 @@ VPage {
                         objectName: "set-recording"
                         VRow {
                             visible: !!veyra.localCaptureControlAvailable
-                            label: qsTr("允许本机控制录制和截图")
+                            label: qsTr("允许本机工具控制 Veyra")
                             hint: qsTr("仅本次运行有效。将连接信息提供给信任的本机工具。")
                             VSwitch {
                                 objectName: "set-local-capture-control"

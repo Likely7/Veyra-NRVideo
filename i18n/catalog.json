@@ -14407,18 +14407,18 @@
    "tr": "Yırtılmaya izin ver modunda gerçek ekran çıkışı ölçülemez"
   },
   {
-   "zh": "允许本机控制录制和截图",
+   "zh": "允许本机工具控制 Veyra",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "允許本機控制錄製和擷圖",
-   "en": "Allow local recording and screenshot control",
-   "ja": "ローカルツールによる録画とスクリーンショットの操作を許可",
-   "ko": "로컬 도구에서 녹화 및 스크린샷 제어 허용",
-   "es": "Permitir el control local de grabaciones y capturas",
-   "fr": "Autoriser le contrôle local de l’enregistrement et des captures",
-   "de": "Lokale Steuerung von Aufnahmen und Screenshots erlauben",
-   "pt-BR": "Permitir controle local de gravações e capturas de tela",
-   "ru": "Разрешить локальное управление записью и снимками экрана",
-   "tr": "Yerel kayıt ve ekran görüntüsü kontrolüne izin ver"
+   "zh-TW": "允許本機工具控制 Veyra",
+   "en": "Allow local tools to control Veyra",
+   "ja": "ローカルツールによる Veyra の操作を許可",
+   "ko": "로컬 도구에서 Veyra 제어 허용",
+   "es": "Permitir que herramientas locales controlen Veyra",
+   "fr": "Autoriser les outils locaux à contrôler Veyra",
+   "de": "Lokalen Tools die Steuerung von Veyra erlauben",
+   "pt-BR": "Permitir que ferramentas locais controlem o Veyra",
+   "ru": "Разрешить локальным инструментам управлять Veyra",
+   "tr": "Yerel araçların Veyra'yı kontrol etmesine izin ver"
   },
   {
    "zh": "先在 Windows 中关闭采集卡的“侦听此设备”，或把目标改回原设备。确认后打开 VB-Audio 安装器，选择 Remove Driver 并按提示重启。其他使用 VB-CABLE 的软件也会失去这条音频通路。",
@@ -30606,6 +30606,20 @@
    "tr": "Bu derlemede ONNX Runtime DirectML desteği bulunmuyor"
   },
   {
+   "zh": "当前模式下没有这个预设",
+   "src": "src/ui/bridge/LocalControl.cpp",
+   "zh-TW": "目前模式下沒有這個預設",
+   "en": "No such preset in the current mode",
+   "ja": "現在のモードにこのプリセットはありません",
+   "ko": "현재 모드에 해당 프리셋이 없습니다",
+   "es": "Ese preajuste no existe en el modo actual",
+   "fr": "Ce préréglage n'existe pas dans le mode actuel",
+   "de": "Dieses Preset gibt es im aktuellen Modus nicht",
+   "pt-BR": "Essa predefinição não existe no modo atual",
+   "ru": "В текущем режиме нет такого пресета",
+   "tr": "Geçerli modda böyle bir ön ayar yok"
+  },
+  {
    "zh": "当前每秒送显 %1 帧、显卡占用 %2%。高质量送显缩放每送显一帧都要算一次，可在 显示 → 送显画面缩放 改为「省性能」。",
    "src": "src/ui/bridge/Status.cpp",
    "zh-TW": "目前每秒送顯 %1 幀、顯示卡佔用 %2%。高品質送顯縮放每送顯一幀都要算一次，可在 顯示 → 送顯畫面縮放 改為「省效能」。",
@@ -30800,6 +30814,20 @@
    "pt-BR": "Combinação atual: conteúdo %1 · ambiente %2",
    "ru": "Текущая комбинация: контент %1 Окружающая среда %2",
    "tr": "Mevcut birleşim: içerik %1 · ortam %2"
+  },
+  {
+   "zh": "当前补帧后端不提供 %1X",
+   "src": "src/ui/bridge/LocalControl.cpp",
+   "zh-TW": "目前補幀後端不提供 %1X",
+   "en": "The current Frame Gen backend does not offer %1X",
+   "ja": "現在のフレーム生成バックエンドは %1X に対応していません",
+   "ko": "현재 프레임 생성 백엔드는 %1X를 제공하지 않습니다",
+   "es": "El motor de interpolación actual no ofrece %1X",
+   "fr": "Le moteur d'interpolation actuel ne propose pas %1X",
+   "de": "Das aktuelle Zwischenbild-Backend bietet %1X nicht an",
+   "pt-BR": "O back-end de interpolação atual não oferece %1X",
+   "ru": "Текущий движок интерполяции не поддерживает %1X",
+   "tr": "Geçerli Kare Üretimi arka ucu %1X sunmuyor"
   },
   {
    "zh": "当前补帧方式（XeSS）不支持，切换其他补帧方式可用。",

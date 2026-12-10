@@ -152,9 +152,10 @@ bool QmlPlayerBridge::saveReplay(const QString& source) {
 void QmlPlayerBridge::attachLocalCaptureControl(PlaybackServer& server) {
     impl_->localCaptureServer = &server;
     const QPointer<QmlPlayerBridge> bridge(this);
-    server.setControlHandlers([bridge](CaptureControlAction action) {
-        return bridge ? bridge->dispatchLocalCaptureControl(action) : CaptureControlResult::Unavailable;
-    }, [bridge] { return bridge ? bridge->localCaptureControlState() : QJsonObject{}; });
+    server.setCommandHandlers([bridge](const ControlCommand& command) {
+        return bridge ? bridge->dispatchControlCommand(command) : ControlReply{CaptureControlResult::Unavailable, {}};
+    }, [bridge] { return bridge ? bridge->localCaptureControlState() : QJsonObject{}; },
+       [bridge] { return bridge ? bridge->localControlPresets() : QJsonObject{}; });
     connect(&server, &PlaybackServer::controlChanged, this, &QmlPlayerBridge::localCaptureControlChanged);
     emit localCaptureControlChanged();
 }
@@ -203,9 +204,33 @@ CaptureControlResult QmlPlayerBridge::dispatchLocalCaptureControl(CaptureControl
 }
 
 QJsonObject QmlPlayerBridge::localCaptureControlState() const {
-    return {{"recording", recording()}, {"recordingFailed", impl_->recordingState.value("failed").toBool()},
+    QJsonObject state{{"recording", recording()}, {"recordingFailed", impl_->recordingState.value("failed").toBool()},
             {"replayEnabled", replayEnabled()}, {"replaySaving", impl_->replayState.value("saving").toBool()},
             {"screenshotBusy", screenshotBusy()}, {"screenshotSaved", !impl_->lastScreenshot.isEmpty()}};
+    // Enhancement state for the control API (LocalControl.cpp). submitFps is the
+    // rate frames were submitted for presentation, not the display refresh or
+    // latency; null while it is not measured.
+    const auto preset = matchedPresetName();
+    QJsonArray choices;
+    for (const auto& choice : fgMultiplierChoices()) choices.append(choice.toMap().value("id").toInt());
+    state.insert("preset", preset.isEmpty() ? QJsonValue() : QJsonValue(preset));
+    state.insert("fgEnabled", fgEnabled());
+    state.insert("fgMultiplier", fgMultiplier());
+    state.insert("fgMultiplierChoices", choices);
+    state.insert("srEnabled", srEnabled());
+    state.insert("nrEnabled", nrAnyEnabled());
+    state.insert("compareMode", compareMode());
+    // captureFps: the measured capture callback rate, only for a running capture
+    // source past its first second (as the live status history gates it).
+    const auto& s = impl_->snapshot;
+    const bool captureKnown = s.running && s.capture && s.captureReceived > 30 && s.captureFps > 0;
+    state.insert("captureFps", captureKnown ? QJsonValue(s.captureFps) : QJsonValue());
+    state.insert("submitFps", submitFpsKnown() ? QJsonValue(submitFps()) : QJsonValue());
+    // Under XeSS the SDK presents generated frames itself: its submit count, not ours.
+    const bool xessSdk = s.fgActive && s.applied.frameGenerationBackend == engine::FrameGenerationBackend::XeSS &&
+                         s.metrics.flow.xessSdkSubmitFps > 0;  // as submitFps() decides (Playback.cpp)
+    state.insert("submitFpsSource", !submitFpsKnown() ? QJsonValue() : QJsonValue(xessSdk ? "xess-sdk" : "engine"));
+    return state;
 }
 // Whole seconds and 10 MB steps: the state changes about once a second, not
 // at the poll rate.
