@@ -17,12 +17,13 @@
 - 文件所有者为当前 Windows 账户，访问权限只有当前账户和 SYSTEM（不继承上级文件夹的权限）。先以随机文件名完整写入并校验权限，再原子替换，读取方不会读到一半的内容。
 - 关闭本机控制、凭据更换或 Veyra 退出时删除（只删除本次运行写入的那一份）；崩溃留下的旧文件会在下次启动时清理。`pid` 和 `started`（进程启动时间）用来识别旧文件。
 - 无法写入时会提示，**复制连接信息** 仍然可用。
+- 配套工具 `veyra-ctl.exe`（原生程序，源码为 `tools/veyra-control/veyra-ctl.cpp`；需自行构建 CMake 目标 `veyra_ctl` 和无窗口版 `veyra_ctlw`，发布包中不含）读取此文件，只信任当前账户拥有的文件。Stream Deck 用法见 `tools/veyra-control/STREAM-DECK.md`。
 
 ### 安全说明
 
 - 只监听 `127.0.0.1`，所有 `/control/` 请求都需要凭据，浏览器来源的请求一律拒绝，这些都与以前相同。
 - 与以前不同的是：开启期间凭据会写入磁盘上的 `control.json`（仅当前账户可读）；开启“启动时开启本机控制”后，Veyra 每次启动都会自动开启控制，而不再是“每次启动都关闭”。同一账户下运行的任何程序都可以读取该文件并控制 Veyra。
-- 便携版或开发目录若放在其他账户也能写入的文件夹（例如 `C:\` 下新建的文件夹），其他账户可以修改偏好设置或替换程序。请把 Veyra 放在只有自己能写入的位置。
+- 便携版或开发目录若放在其他账户也能写入的文件夹（例如 `C:\` 下新建的文件夹），其他账户可以修改偏好设置或替换程序。请把 Veyra 和 `veyra-ctl.exe` 放在只有自己能写入的位置。
 - 复制的连接信息会进入剪贴板历史；Stream Deck HTTP 插件会把凭据存进配置文件和导出包。不要分享这类配置。关闭再开启本机控制即可作废旧凭据。
 - 本机控制不受界面状态限制：打开的对话框、裁剪编辑或 Ctrl+L 锁定都不会阻止它（录制和截图接口一直如此）。
 
@@ -112,12 +113,13 @@ While local control is on, Veyra writes `control.json` to its data directory (`r
 - The file is owned by your Windows account, and only your account and SYSTEM can open it; nothing is inherited from the parent folder. It is written in full under a random temporary name, its permissions are checked, and only then does it atomically replace `control.json`. A reader never sees half a file.
 - It is deleted when control is turned off, when the credential changes, and when Veyra exits. Only the copy this run wrote is deleted. A file left behind by a crash is cleaned up at the next start: `pid` and `started` (the process start time) tell a live writer from a dead one.
 - If the file cannot be written, Veyra says so; **Copy connection details** still works.
+- The companion helper `veyra-ctl.exe` (native, source `tools/veyra-control/veyra-ctl.cpp`; build the CMake targets `veyra_ctl` and the windowless `veyra_ctlw`, they are not in the release package) reads this file and trusts only a file owned by your account. For Stream Deck, see `tools/veyra-control/STREAM-DECK.md`.
 
 ### Security notes
 
 - Unchanged: Veyra listens on `127.0.0.1` only, every `/control/` request needs the credential, and browser-origin requests are refused.
 - Changed: while control is on, the credential is on disk in `control.json`, readable only by your account. With "Turn on local control at startup", control comes on at every start instead of being off at every start. Any program running as your account can read the file and control Veyra.
-- A portable or development folder that other accounts can write to (for example a new folder directly under `C:\`) lets those accounts change your preferences or replace the programs. Keep Veyra in a folder only you can write to.
+- A portable or development folder that other accounts can write to (for example a new folder directly under `C:\`) lets those accounts change your preferences or replace the programs. Keep Veyra and `veyra-ctl.exe` in folders only you can write to.
 - Copied connection details go into clipboard history. A Stream Deck HTTP plugin stores the credential in its profile and in profile exports, so don't share those. Turning local control off and on again revokes the old credential.
 - Local control ignores interface state: an open dialog, crop editing or the Ctrl+L lock does not block it. The capture routes have always behaved this way.
 
