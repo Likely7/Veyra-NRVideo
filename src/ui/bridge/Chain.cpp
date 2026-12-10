@@ -705,6 +705,11 @@ QVariantList QmlPlayerBridge::presets() const {
 }
 
 QString QmlPlayerBridge::currentPresetName() const {
+    const auto name = matchedPresetName();
+    return name.isEmpty() ? tr("自定义") : name;
+}
+
+QString QmlPlayerBridge::matchedPresetName() const {
     const auto& entries = impl_->facade.presets().entries();
     const auto match=[&](const engine::PresetEntry& entry){
         if(entry.kind!=impl_->chain.mode)return false;
@@ -725,7 +730,7 @@ QString QmlPlayerBridge::currentPresetName() const {
     });
     if(exact!=entries.end())return utf8Of(exact->name);
     for(const auto& e:entries)if(match(e))return utf8Of(e.name);
-    return tr("自定义");
+    return {};
 }
 
 QVariantList QmlPlayerBridge::audioTracks() const {
