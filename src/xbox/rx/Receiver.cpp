@@ -372,7 +372,7 @@ struct Receiver::Impl {
     };
     struct Hole {
         int64_t seen;
-        int64_t ownerStart;   // earliest packet still waiting when the hole appeared: the oldest picture's start
+        int64_t ownerStart;   // oldest waiting picture's start, refreshed when a gap reaches the head
         int64_t firstNack = 0, secondNack = 0, lastNack = 0;
         int nacks = 0;
         bool retired = false, probe = false;
@@ -413,7 +413,11 @@ struct Receiver::Impl {
         return fillEstimateUs > cap / budgetPerReturn ? cap : std::max(config.repairBudgetUs, budgetPerReturn * fillEstimateUs);
     }
     int64_t openLimit() const { return config.requestRepair ? effectiveBudget() : passiveOpenUs; }
-    int64_t gapWindow() const { return config.requestRepair ? effectiveBudget() : reorderGraceUs; }
+    int64_t gapDeadline() const {
+        if (config.requestRepair) return due(*gapSince, effectiveBudget());
+        const auto head = holes.find(*expected);
+        return due(head == holes.end() ? *gapSince : head->second.seen, reorderGraceUs);
+    }
     int64_t retryDelay() const {
         if (config.retryAfterUs) return config.retryAfterUs;
         if (fillEstimateUs) {
@@ -761,6 +765,12 @@ struct Receiver::Impl {
                     auto first = unit ? unit->arrival : it->second.arrival;
                     for (const auto& entry : pending) first = std::min(first, entry.second.arrival);
                     gapSince = first;
+                    // A picture being discarded keeps its repair cutoff. Refresh later holes
+                    // when a gap reaches the head after the discard ends.
+                    if (!discardToMarker) {
+                        for (auto& [position, hole] : holes)
+                            if (hole.ownerStart < first) { hole.ownerStart = first; hole.retired = false; }
+                    }
                 }
                 // A newer complete keyframe ends a stalled chain at once (no refresh needed).
                 if (config.requestRepair) {
@@ -775,7 +785,7 @@ struct Receiver::Impl {
                 }
                 // With repair, a gap waits even while discarding: it can hide the start of a fresh IDR.
                 const bool wait = config.requestRepair || !discardToMarker;
-                if (wait && now < due(*gapSince, gapWindow())) break;
+                if (wait && now < gapDeadline()) break;
                 if (!discardToMarker) {
                     // Leading setup can restart the stream after the gap. Only attribute loss to
                     // an open picture or to queued media that we are about to discard.
@@ -865,7 +875,7 @@ struct Receiver::Impl {
         std::optional<int64_t> result;
         const auto earlier = [&](int64_t at) { if (!result || at < *result) result = at; };
         if (unit) earlier(due(unit->arrival, openLimit()));
-        if (gapSince) earlier(due(*gapSince, gapWindow()));
+        if (gapSince) earlier(gapDeadline());
         if (config.requestRepair) {
             std::optional<int64_t> nack;
             for (const auto& [seq, hole] : holes)

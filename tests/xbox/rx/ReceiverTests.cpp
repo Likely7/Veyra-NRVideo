@@ -390,6 +390,50 @@ void retryExhaustion() {
     }
 }
 
+void overlappingRepair() {
+    ReceiverConfig config;
+    config.retryAfterUs = 10000;
+    config.maxRequests = 2;
+    Drive drive(config);
+    Stream stream;
+    drive.start(stream);
+    // Seed a 1 ms return estimate so A's late, retried fill leaves the budget at 100 ms.
+    const auto seed = stream.picture(n, {slice(1), slice(1, 2)});
+    drive.send(seed[1], 2000);
+    drive.send(seed[0], 6000);
+
+    const auto p = stream.fragmentedP(next, 2);
+    const auto q = stream.fragmentedP(following, 3);
+    drive.send(p[0], 10000);
+    drive.send(p[2], 10000);
+    drive.send(q[0], 99000);
+    drive.send(q[2], 100000);
+    drive.advance(103000);
+    const auto first = drive.events(Kind::Nack);
+    check(first.size() == 4 && positions(*first.back(), {q[1].seq}), "B is requested before A clears");
+    drive.send(p[1], 104000);
+    drive.advance(113000);
+    const auto nacks = drive.events(Kind::Nack);
+    check(drive.pictures({initial, n, next}) && nacks.size() == first.size() + 1 &&
+          positions(*nacks.back(), {q[1].seq}), "B retries after A clears and past A's cutoff");
+    drive.send(q[1], 115000);
+    const auto* picture = drive.find(Kind::Picture, following);
+    check(picture && picture->annexB == annexB({slice(3)}) &&
+          drive.events(Kind::Loss).empty(), "B's retry delivers the intact picture without loss");
+}
+
+void noRetryAfterOpenTimeout() {
+    Drive drive;
+    Stream stream;
+    drive.start(stream);
+    const auto p = stream.fragmentedP(n);
+    drive.send(p[0], 10000);
+    drive.send(p[2], 28000);
+    drive.advance(112000);
+    check(drive.events(Kind::Nack).size() == 2, "an expired open picture gets no third NACK");
+    check(drive.find(Kind::Loss, n, Reason::OpenTimeout), "the open picture is reported lost at timeout");
+}
+
 void expiry() {
     for (bool wholePicture : {false, true}) {
         Drive drive;
@@ -875,6 +919,22 @@ void passive() {
           "passive reorder expires with no feedback");
 }
 
+void passiveReorderGrace() {
+    ReceiverConfig config;
+    config.requestRepair = false;
+    Drive drive(config);
+    Stream stream;
+    drive.start(stream);
+    const auto p = stream.fragmentedP(n);
+    drive.send(p[0], 10000);
+    drive.send(p[2], 16000);
+    check(drive.deadline() == 19000, "passive grace starts when the gap is discovered");
+    drive.send(p[1], 18000);
+    const auto* picture = drive.find(Kind::Picture, n);
+    check(picture && picture->annexB == annexB({slice(1)}) && drive.events(Kind::Loss).empty() &&
+          drive.events(Kind::Nack).empty(), "passive reorder delivers the intact picture without loss or NACK");
+}
+
 void repairCountersAcrossSourceChange() {
     using namespace std::chrono_literals;
     ReceiverConfig config;
@@ -1008,6 +1068,8 @@ int main() {
     timelyRepair();
     multiHole();
     retryExhaustion();
+    overlappingRepair();
+    noRetryAfterOpenTimeout();
     expiry();
     idrPair();
     keyframeCandidate();
@@ -1022,6 +1084,7 @@ int main() {
     duplicates();
     stalledWorker();
     passive();
+    passiveReorderGrace();
     rtxSourceChange();
     repairCountersAcrossSourceChange();
     std::printf("Xbox receiver tests: %d checks, %d failures\n", checks, failures);
