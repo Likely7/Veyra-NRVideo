@@ -1361,7 +1361,7 @@ VPage {
                             hint: qsTr("专业页「GPU 占用」只统计这一块显卡") + (veyra.gpuMonitorName ? qsTr("；当前：") + veyra.gpuMonitorName : "")
                             VSelect {
                                 objectName: "set-monitor-gpu"
-                                implicitWidth: 230
+                                implicitWidth: 320
                                 options: veyra.gpuMonitorChoices
                                 value: (options.find(o => o.id === (veyra.preferences.monitorGpu || "")) || options[0] || { label: "—" }).label
                                 onPicked: id => veyra.setPreference("monitorGpu", id)
@@ -1369,11 +1369,22 @@ VPage {
                         }
                         VRow {
                             label: qsTr("同时用这块显卡运算")
-                            hint: veyra.computeGpuHint
+                            hint: veyra.preferences.dualGpuCapture === true
+                                  ? qsTr("双卡模式下建议打开此项，并在上方选择连接显示器的显卡负责补帧。")
+                                  : veyra.computeGpuHint
                             VSwitch {
                                 objectName: "set-compute-gpu"
                                 checked: veyra.preferences.computeOnMonitorGpu === true
                                 onToggled: v => veyra.setPreference("computeOnMonitorGpu", v)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("双卡流水线 · 独立计时（实验）")
+                            hint: qsTr("当前运算卡负责 VFG，另一张卡可提前一帧做超分或 NR。根据两卡各自的耗时选择补帧倍率。需两张同型号 NVIDIA 显卡，列表模式，SDR 采集卡输入 YUY2 或 NV12。不兼容时回退单卡，重连采集卡生效。")
+                            VSwitch {
+                                objectName: "set-dual-gpu-capture"
+                                checked: veyra.preferences.dualGpuCapture === true
+                                onToggled: v => veyra.setPreference("dualGpuCapture", v)
                             }
                         }
                         VRow {

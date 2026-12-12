@@ -13,6 +13,11 @@ class FgRecoveryBudget {
     struct Sample {int64_t time;double ms;};
     static constexpr size_t kMaxSamples=64;
     std::deque<Sample> base_,fg_,warmup_;
+    // A dual pipeline has two service times but only one end-to-end deadline.
+    // Keep raw per-device samples. max(P,C)-FG is not an enhancement cost:
+    // it grows as soon as a 4x group steps down to 2x on the consumer.
+    struct PipelineSamples { std::deque<Sample> producer, consumerBase; };
+    std::optional<PipelineSamples> pipeline_;
     std::optional<std::deque<Sample>> first_,midpoint_;
     bool limited_=false;
     unsigned recoveryPairs_=0;
@@ -52,7 +57,7 @@ class FgRecoveryBudget {
         return current[index];
     }
 public:
-    void reset(){base_.clear();fg_.clear();warmup_.clear();first_.reset();midpoint_.reset();limited_=false;recoveryPairs_=0;baseEwma_=0.0;overloadBaseSnapshot_=0.0;hasBaseEwma_=false;lastFullEvalAt_=0;lastFullMs_=0;lastFullAt_=0;snapshotPending_=false;pendingGroups_=0;pendingSum_=0.0;}
+    void reset(){pipeline_.reset();base_.clear();fg_.clear();warmup_.clear();first_.reset();midpoint_.reset();limited_=false;recoveryPairs_=0;baseEwma_=0.0;overloadBaseSnapshot_=0.0;hasBaseEwma_=false;lastFullEvalAt_=0;lastFullMs_=0;lastFullAt_=0;snapshotPending_=false;pendingGroups_=0;pendingSum_=0.0;}
     void fgCost(double ms,int64_t now){add(fg_,now,ms);}
     void observeSingleInterpolation(double ms,int64_t now,bool midpoint){
         auto& samples=midpoint?midpoint_:first_;
@@ -76,6 +81,43 @@ public:
     // more groups were rejected, and more reductions followed (measured
     // 2026-09-22: full admissions halved, 550 -> 348, net -10% presented).
     void complete(std::optional<double> measuredMs,bool evaluated,bool warmup,int64_t now,std::optional<double> measuredFg={},bool fgCostComparable=true){
+        if(pipeline_)reset();
+        observeGroup(measuredMs,evaluated,warmup,now,measuredFg,fgCostComparable);
+    }
+    void completeDual(std::optional<double> producerMs,std::optional<double> consumerMs,bool evaluated,
+                      bool warmup,int64_t now,std::optional<double> measuredFg={},bool fgCostComparable=true){
+        const auto valid=[](std::optional<double> ms){return ms&&std::isfinite(*ms)&&*ms>=0;};
+        if(!valid(producerMs)||!valid(consumerMs)||(evaluated&&!valid(measuredFg)))return;
+        if(!pipeline_){reset();pipeline_.emplace();}
+        const double generation=evaluated?*measuredFg:0.0;
+        const double base=std::max(0.0,*consumerMs-generation);
+        if(!warmup){
+            add(pipeline_->producer,now,*producerMs);
+            add(pipeline_->consumerBase,now,base);
+        }
+        // Frame B must finish both stages in order before its last subframe
+        // can be shown. Only adjacent pairs overlap, never a frame with itself.
+        observeGroup(*producerMs+base+generation,evaluated,warmup,now,measuredFg,fgCostComparable);
+        if(evaluated&&!warmup&&fgCostComparable)
+            lastFullMs_=std::max(*producerMs,base+generation);
+    }
+    std::optional<double> producerCost(int64_t now)const{
+        return pipeline_?p95(pipeline_->producer,now,10000000):std::nullopt;
+    }
+    std::optional<double> consumerBaseCost(int64_t now)const{
+        return pipeline_?p95(pipeline_->consumerBase,now,10000000):std::nullopt;
+    }
+    double throughputMs(int64_t now,double estimatedFg,double blit)const{
+        const double downstream=std::max(0.0,estimatedFg)+std::max(0.0,blit);
+        if(pipeline_){
+            const auto p=producerCost(now),c=consumerBaseCost(now);
+            if(p&&c)return std::max(*p,*c+downstream);
+        }
+        return baseCost(now).value_or(0)+downstream;
+    }
+private:
+    void observeGroup(std::optional<double> measuredMs,bool evaluated,bool warmup,int64_t now,
+                      std::optional<double> measuredFg,bool fgCostComparable){
         // Missing GPU timestamps are unknown, not CPU polling delay. Let old
         // samples expire; admission still checks each batch's real deadline.
         if(warmup){if(evaluated&&measuredMs)add(warmup_,now,*measuredMs);return;}
@@ -99,6 +141,7 @@ public:
     // even when FG is stepped down or skipped. A >=1.5 ms drop in base EWMA proves
     // a transient scene/thermal spike ended so FG can resume within ~160 ms instead
     // of waiting through a 2..32 s backoff.
+public:
     void noteStepDown(int64_t now){
         if(overloadBaseSnapshot_<=0.0&&!snapshotPending_){snapshotPending_=true;pendingGroups_=0;pendingSum_=0.0;}
         if(!lastFullEvalAt_)lastFullEvalAt_=now;
@@ -125,6 +168,7 @@ public:
         if(!pred||nominalInterval<=0)return true;
         const double budgetMs=double(nominalInterval)/10000.0;
         const double limit=queuedMs>budgetMs*0.60?budgetMs*0.98:budgetMs*1.005;
+        if(pipeline_)return throughputMs(now,p95(fg_,now,20000000).value_or(0),presentMs)<=limit;
         return (*pred+std::max(0.0,presentMs))<=limit;
     }
     std::optional<double> predicted(int64_t now,bool warmingHistory=false)const{
@@ -136,13 +180,13 @@ public:
         return *base+p95(fg_,now,20000000).value_or(0);
     }
     std::optional<double> baseCost(int64_t now)const{return p95(base_,now,10000000);}
-    // Whole full-tier group cost for logs, the interface and probe decisions: the live
-    // estimate while full groups keep running, else the last measured full group.
+    // Period for a full group at steady state. predicted(), in contrast,
+    // always returns per-input latency for the deadline and phase estimators.
     std::optional<double> lastFullCost()const{return lastFullAt_?std::optional<double>(lastFullMs_):std::nullopt;}
     int64_t lastFullCostAt()const{return lastFullAt_;}
     std::optional<double> predictedFull(int64_t now)const{
         const auto fg=p95(fg_,now,20000000);const auto base=baseCost(now);
-        if(fg&&base)return *base+*fg;
+        if(fg&&base)return pipeline_?throughputMs(now,*fg,0.0):*base+*fg;
         return lastFullCost();
     }
     // A/B interpolation needs B first; enhancement of B is additional work.
@@ -158,20 +202,30 @@ public:
     // their generated frames late (2026-11-13). Only while base + FG fit in one
     // source interval: a group the GPU cannot sustain must not earn later
     // deadlines, and with them more admissions.
-    int64_t phaseAllowance(int64_t now,int64_t interval)const{
-        const auto base=baseCost(now);const auto fg=p95(fg_,now,20000000);
+    int64_t phaseAllowance(int64_t now,int64_t interval,bool overlap=false)const{
         // A group whose base + FG cost no longer fits one source interval earns no
         // later deadline at all. The 2.2.3 overhaul tapered this over 1.00-1.10x,
         // which let a capture pair run up to 10% over budget indefinitely (capture has
         // no file-style sustainability cooldown); restored to 2.2.2 (P0-5, A2).
-        if(!base||!fg||interval<=0||(*base+*fg)*10000>double(interval))return 0;
-        return int64_t(*fg*10000);
+        const auto load=fullLoadRatio(now,interval,overlap);
+        return load&&*load<=1.0?fgCost100ns(now):0;
     }
     // (base + FG) / interval for PhaseAllowanceHysteresis; empty without both costs.
-    std::optional<double> fullLoadRatio(int64_t now,int64_t interval)const{
+    std::optional<double> fullLoadRatio(int64_t now,int64_t interval,bool overlap=false)const{
         const auto base=baseCost(now);const auto fg=p95(fg_,now,20000000);
         if(!base||!fg||interval<=0)return {};
+        // This tests only whether adjacent groups fit. Admission still needs
+        // the full serial prediction for the current source frame.
+        if(overlap&&pipeline_)return throughputMs(now,*fg,0.0)*10000/double(interval);
         return (*base+*fg)*10000/double(interval);
+    }
+    // LivePairLatency learns actual subframe readiness. Limit its extra
+    // sampling range to one output slot and leave half a slot free before the
+    // two-group queue fills. No fixed delay is added to a ready frame.
+    static int64_t dualPhaseLimit(int64_t interval,unsigned multiplier,int64_t legacy,int64_t extra){
+        if(interval<=0||multiplier<3||interval>10000000)return 0;
+        const auto slot=interval/multiplier;
+        return std::clamp<int64_t>(2*interval-slot/2-legacy-extra,0,slot);
     }
     int64_t fgCost100ns(int64_t now)const{return int64_t(p95(fg_,now,20000000).value_or(0)*10000);}
     // The minimal signed deadline lead, in host-clock ticks, with the

@@ -813,7 +813,11 @@ struct QmlPlayerBridge::Impl {
         std::vector<GpuAdapter> next;
         for (const auto& l : listed) {
             const auto& c = all[l.index];
-            next.push_back({QString::fromStdString(l.id), names[l.index], uint32_t(c.luid >> 32), uint32_t(c.luid)});
+            const auto id = QString::fromStdString(l.id);
+            auto label = names[l.index];
+            if (std::count(names.begin(), names.end(), label) > 1)
+                label += QStringLiteral(" [") + id.section(QLatin1Char(':'), 2) + QStringLiteral("]");
+            next.push_back({id, label, uint32_t(c.luid >> 32), uint32_t(c.luid)});
         }
         for (size_t i = 0; i < all.size(); ++i)
             if (std::none_of(listed.begin(), listed.end(), [i](const auto& l) { return l.index == i; }))

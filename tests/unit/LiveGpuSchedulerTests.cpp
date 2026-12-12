@@ -86,6 +86,70 @@ int main(){
               "GPU completion failure cancels presentation leases even when the presentation step did not fail");
     }
     veyra::engine::TimingWindow timing;for(unsigned i=0;i<100;++i)timing.add(i);check(timing.p95()==94,"percentile order statistic");timing.clear();timing.add(6);check(timing.p95()==6,"reset removes old timing window");
+    {
+        // Adjacent pairs can overlap across adapters, but the current pair
+        // still needs its own enhanced input before VFG can run.
+        using veyra::engine::FgRecoveryBudget;
+        constexpr int64_t now=10000000,interval=166667;
+        FgRecoveryBudget dual;
+        dual.completeDual(10,12,true,false,now,12);
+        check(dual.baseCost(now)==10&&dual.predicted(now)==22&&dual.predictedFull(now)==12,
+              "dual GPU preserves the producer cost and distinguishes latency from throughput");
+        check(dual.throughputMs(now,12,0.25)==12.25&&dual.sustainableForInterval(now,interval,0.25,0),
+              "consumer and blit fit the 60 Hz interval with overlapping producer work");
+        check(!dual.canAdmit(now,now+110000,0,0.25)&&dual.canAdmit(now,now+130000,0,0.25),
+              "overlap cannot bypass the same-pair deadline including the 10 ms grace");
+        check(!dual.canAdmit(now,now+130000,0,0.25,false,2),
+              "pending work still consumes deadline headroom on dual GPU");
+        dual.reset();
+        dual.completeDual(18,12,true,false,now,12);
+        check(!dual.sustainableForInterval(now,interval,0.2,0),"a slow producer still limits throughput");
+        dual.reset();
+        dual.completeDual(10,18,true,false,now,18);
+        check(!dual.sustainableForInterval(now,interval,0.2,0),"a slow consumer still limits throughput");
+        dual.reset();
+        dual.completeDual(10,16.35,true,false,now,16.35);
+        check(dual.sustainableForInterval(now,interval,0.2,0)&&!dual.sustainableForInterval(now,interval,0.2,11),
+              "dual GPU retains the tighter sustainability limit with a deep queue");
+        dual.reset();
+        dual.complete(22,true,false,now,12);
+        check(dual.predictedFull(now)==22&&!dual.sustainableForInterval(now,interval,0.2,0),
+              "returning to serial scheduling restores the full sequential cost");
+    }
+    {
+        // 4K 4X at 30 Hz: the 24 ms producer and 28 ms VFG batch each
+        // fit one interval. A 2X fallback only updates the base estimate.
+        veyra::engine::FgRecoveryBudget dual;
+        constexpr int64_t fullAt=10000000,interval=333333;
+        int64_t t=fullAt;
+        dual.completeDual(24,28,true,false,t,28);
+        check(dual.predicted(t)==52&&dual.predictedFull(t)==28&&dual.sustainableForInterval(t,interval,0.3,0),
+              "4K full tier has 52 ms latency and a 28 ms pipeline interval");
+        check(dual.fullLoadRatio(t,interval,true).value_or(2)<1&&dual.fullLoadRatio(t,interval).value_or(0)>1&&
+              dual.phaseAllowance(t,interval,true)==280000&&dual.phaseAllowance(t,interval)==0,
+              "overlapped timing can learn subframe readiness without relaxing serial admission");
+        check(dual.dualPhaseLimit(interval,4,556666,10000)==58334&&
+              dual.dualPhaseLimit(interval,4,400000,10000)==83333&&
+              !dual.dualPhaseLimit(interval,4,620000,10000)&&!dual.dualPhaseLimit(interval,2,400000,0),
+              "dual adaptive phase respects queue capacity, deadline margin and slot spacing");
+        check(!dual.phaseAllowance(t,250000,true)&&!dual.phaseAllowance(t+21000000,interval,true),
+              "slow or stale dual frames cannot buy later deadlines");
+        t+=interval;
+        dual.completeDual(24,10,true,false,t,10,false);
+        check(dual.predicted(t)==52&&dual.predictedFull(t)==28&&dual.lastFullCostAt()==fullAt,
+              "a reduced 2X group cannot replace the 4X throughput sample");
+        t+=interval;
+        dual.completeDual(std::nullopt,45,true,false,t,45);
+        t+=interval;
+        dual.completeDual(48,std::nullopt,true,false,t,28);
+        check(dual.predictedFull(t)==28&&dual.lastFullCostAt()==fullAt,
+              "one-sided timestamps cannot overwrite a complete 4X measurement");
+        for(int i=0;i<90;++i){t+=interval;dual.completeDual(24,10,true,false,t,10,false);}
+        check(dual.predictedFull(t)==28&&dual.lastFullCostAt()==fullAt,
+              "the last full pipeline interval survives three seconds at the reduced tier");
+        dual.reset();
+        check(!dual.predictedFull(t)&&!dual.predicted(t),"settings changes clear dual GPU samples");
+    }
     veyra::engine::FgRecoveryBudget budget;
     {
         veyra::engine::FgRecoveryBudget prefix;

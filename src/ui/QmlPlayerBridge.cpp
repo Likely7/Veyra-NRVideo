@@ -203,6 +203,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     applyPreference(QStringLiteral("prewarmNgxCore"));
     impl_->engine.setFullscreenMemoryProtection(impl_->prefBool("fullscreenMemoryProtection",false));
     impl_->engine.setDisplayProcessing(impl_->prefBool("processAtDisplaySize",false));
+    impl_->engine.setDualGpuCapture(impl_->prefBool("dualGpuCapture",false));
     impl_->engine.setVirtualCameraIncludeOverlays(impl_->prefBool("virtualCameraSubtitles",true));
     applyPreference(QStringLiteral("fullscreenFrameStats"));
 #ifdef VEYRA_ENABLE_REMOTEPLAY

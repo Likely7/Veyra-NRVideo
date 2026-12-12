@@ -155,6 +155,8 @@ struct EnhanceGraphDesc {
     uint32_t packedInput = 0;
     bool stillImage = false;     // no temporal motion/FG history for a single image
     bool liveSource = false;     // capture, screen and console live streams (not file/export)
+    bool dualGpuCapture = false; // Opt-in only for physical capture. Never inherited by the producer.
+    bool dualGpuTestReplay = false; // Explicit capture-replay harness only. Never set by player preferences.
     // Live preview only. The graph may take the lmxxf session the previous graph
     // parked and parks its own on shutdown; export and still-image graphs (other
     // rings, other lifetimes) never touch the slot.
@@ -695,6 +697,10 @@ public:
     // created between the two phases - static descriptor views are only
     // safe after every allocation in the process has happened.
     bool initialize(const EnhanceGraphDesc& desc, const std::atomic<bool>* rdna3StartupCancel=nullptr);
+    static std::unique_ptr<gfx::D3D12DeviceContext> prepareDualGpuProducer();
+    bool dualGpuActive() const { return bool(dual_); }
+    bool producerDeviceLost() const;
+    ID3D12CommandQueue* producerQueue() const;
     // R2 (deep-perf 2026-11-30): a settings rebuild asks between its expensive stages
     // (optical flow, frame generation, NGX core, each NR/SR feature) whether a newer
     // request replaced it. Then initialize() returns false with supersededAbort() set,
@@ -763,7 +769,8 @@ public:
     // timing collection, or structural/settings mutation. Resolving an old
     // lease's status and recording its consumer fence are allowed. Never retained.
     bool process(const AVFrame* frame, double ptsMs, bool reset, FrameOutputs& out, uint64_t sourceFrameId = 0, const ColorDescription* color = nullptr, const HardwareSurfaceInput* hardwareSurface = nullptr, bool retainReferences = true, const FgAdmission& admitFg = {}, unsigned previewMultiplier = 0, bool pausedResidualRefresh = false, const std::function<void()>& previewCheckpoint = {}, const AVFrame* doviEl = nullptr, const DoviP7Constants* doviP7 = nullptr,
-                 bool deferVfgBorderFlow = true);
+                 bool deferVfgBorderFlow = true,
+                 const std::function<bool()>& beforeDualConsumer = {});
     bool nextFrameSlotAvailable()const {
         const unsigned slot=unsigned(realFrameIndex_%2);
         if(presentationFences_[slot]&&presentationFences_[slot]->GetCompletedValue()<presentationValues_[slot])return false;
@@ -816,6 +823,11 @@ public:
     void shutdown();
 
 private:
+    struct DualCapture;
+    std::unique_ptr<DualCapture> dual_;
+    const EnhanceGraph* producer() const;
+    bool initializeLocal(const EnhanceGraphDesc& desc, const std::atomic<bool>* cancel);
+    bool initializeSplit(const EnhanceGraphDesc& desc, const std::atomic<bool>* cancel, bool& retryable);
     std::function<bool()> supersededCheck_;
     bool supersededAbort_=false;
     bool supersededAt(const char* stage);
@@ -840,23 +852,24 @@ public:
     };
     const Metrics& metrics() const { return metrics_; }
     const std::string& mvecSource() const { return mvecSource_; }
-    bool nrCreated() const { return !nrInstances_.empty() && (nrInstances_.front()->handle() != nullptr || (nrInstances_.front()->amd && nrInstances_.front()->amd->ready())); }
+    bool nrCreated() const { return dual_?producer()->nrCreated():!nrInstances_.empty() && (nrInstances_.front()->handle() != nullptr || (nrInstances_.front()->amd && nrInstances_.front()->amd->ready())); }
     bool initialized() const { return initialized_; }
     uint32_t sourceWidth() const { return srcW_; }
     uint32_t sourceHeight() const { return srcH_; }
     uint32_t workWidth() const { return workW_; }
     uint32_t workHeight() const { return workH_; }
     bool usesPreviewDisplayResolution() const { return desc_.previewDisplayReduced; }
-    uint32_t nrWidth() const {return nrW_;}
-    uint32_t nrLayerCount() const {return uint32_t(nrInstances_.size());}
-    uint32_t nrHeight() const {return nrH_;}
-    uint32_t activeNvidiaFlowGrid() const {return nvof_?nvofGrid_:0;}
-    uint32_t flowWidth() const {return nvofW_;}
-    uint32_t flowHeight() const {return nvofH_;}
+    uint32_t nrWidth() const {return dual_?producer()->nrWidth():nrW_;}
+    uint32_t nrLayerCount() const {return dual_?producer()->nrLayerCount():uint32_t(nrInstances_.size());}
+    uint32_t nrHeight() const {return dual_?producer()->nrHeight():nrH_;}
+    uint32_t activeNvidiaFlowGrid() const {return dual_?producer()->activeNvidiaFlowGrid():nvof_?nvofGrid_:0;}
+    uint32_t flowWidth() const {return dual_?producer()->flowWidth():nvofW_;}
+    uint32_t flowHeight() const {return dual_?producer()->flowHeight():nvofH_;}
     uint32_t actualFlowPerf() const;
-    diagnostics::FrameMetrics gpuMetrics(){gpuTimer_.collect(contextFence());return gpuTimer_.last();}
+    diagnostics::FrameMetrics gpuMetrics();
     std::vector<diagnostics::GpuFrameTiming> takeGpuTimings(){gpuTimer_.collect(contextFence());return gpuTimer_.takeCompleted();}
-    void recordGpuTimings(){gpuTimer_.recordCompleted();}
+    std::vector<diagnostics::GpuFrameTiming> takeProducerGpuTimings();
+    void recordGpuTimings();
     ID3D12Fence* contextFence() const;
     ID3D12Resource* baseReference(unsigned slot=0)const{return baseReferences_[slot%2].Get();}
     ID3D12Resource* sourceReference(unsigned slot=0)const{return sourceReferences_[slot%2].Get();}
@@ -866,7 +879,7 @@ public:
     // Diagnostic SRV: xy current-to-previous pixels, z trusted, w cut.
     ID3D12Resource* hudBackgroundMotion(unsigned slot) const;
     ID3D12Resource* hudProtectionCounters(unsigned slot) const;
-    bool srEnabled() const { return srEnabled_; }
+    bool srEnabled() const { return dual_?producer()->srEnabled():srEnabled_; }
     // Smart SR (SmartSr.h): detection on, whether a verdict has settled, the render
     // extent SR enlarges (empty: ordinary SR path) and the last probe's verdict.
     bool smartSrDetecting() const { return smartSrAuto_; }
@@ -874,8 +887,8 @@ public:
     bool smartSrBlocked() const { return desc_.smartSrBlocked; }
     Extent smartSrExtent() const { return {smartSrW_,smartSrH_}; }
     const SmartSrVerdict& smartSrVerdict() const { return smartSrVerdict_; }
-    bool nrEnabled() const { return nrEnabled_ && !nrPreparing_; }
-    bool nrPreparing() const { return nrPreparing_; }
+    bool nrEnabled() const { return dual_?producer()->nrEnabled():nrEnabled_ && !nrPreparing_; }
+    bool nrPreparing() const { return dual_?producer()->nrPreparing():nrPreparing_; }
     bool fgEnabled() const { return fgEnabled_; }
     bool hdrOutput() const { return desc_.hdrOutput; }
     // Whether the *source* is HDR (PQ/HLG ingress). The brightness curve is restricted
@@ -1013,10 +1026,10 @@ public:
     // Non-empty when the colour stage refused the referenced LUT (input space
     // does not match the content domain). The engine surfaces this in the
     // status panel so the refusal is visible, not only logged.
-    const std::wstring& colorLutNotice() const { return colorLutNotice_; }
+    const std::wstring& colorLutNotice() const { return dual_?producer()->colorLutNotice():colorLutNotice_; }
     // DLAA instances that pass the picture through instead (shown with the
     // colour status, like a refused LUT), and how many DLAA evaluations ran.
-    const std::wstring& antiAliasNotice() const { return antiAliasNotice_; }
+    const std::wstring& antiAliasNotice() const { return dual_?producer()->antiAliasNotice():antiAliasNotice_; }
     uint64_t dlaaEvaluateCount() const;
     uint64_t dlaaMotionEvaluateCount() const;
     // Beauty nodes: a problem that disables them (shown, never only logged), and the
