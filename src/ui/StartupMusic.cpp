@@ -82,6 +82,12 @@ void StartupMusic::setMuted(bool muted) {
     emit mutedChanged();
 }
 
+void StartupMusic::setVolume(double volume) {
+    if (!p_->engine) return;
+    const HRESULT hr = p_->engine->SetVolume(std::clamp(volume, 0.0, 1.0));
+    if (FAILED(hr)) log::warn("startup-music", std::format("volume hr=0x{:08X}", static_cast<unsigned>(hr)));
+}
+
 void StartupMusic::setState(const QString& state) {
     if (p_->state == state) return;
     p_->state = state;

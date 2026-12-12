@@ -20596,6 +20596,20 @@
    "tr": "Açılış müziği"
   },
   {
+   "zh": "启动音乐音量",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "啟動音樂音量",
+   "en": "Startup music volume",
+   "ja": "起動時の音楽の音量",
+   "ko": "시작 음악 음량",
+   "es": "Volumen de la música de inicio",
+   "fr": "Volume de la musique de démarrage",
+   "de": "Lautstärke der Startmusik",
+   "pt-BR": "Volume da música de abertura",
+   "ru": "Громкость музыки запуска",
+   "tr": "Açılış müziği ses düzeyi"
+  },
+  {
    "zh": "启动默认",
    "src": "qml/ManagePresetsDialog.qml",
    "zh-TW": "啟動預設",
@@ -47027,6 +47041,20 @@
    "pt-BR": "Independentemente da base SR; qualquer algoritmo SR funciona. Ambos DLSS SR passa utilizar o modelo DLSS acima.",
    "ru": "Независимо от базы SR; работает любой SR алгоритм. DLSS SR использует модель DLSS выше.",
    "tr": "Temel SR'den bağımsızdır; her SR algoritması çalışır. İki DLSS SR geçişi de yukarıdaki DLSS modelini kullanır."
+  },
+  {
+   "zh": "独立于播放器音量；播放器静音时启动音乐也静音",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "獨立於播放器音量；播放器靜音時啟動音樂也會靜音",
+   "en": "Separate from the player volume. Muting the player also mutes the startup music.",
+   "ja": "プレーヤーの音量とは別に設定します。プレーヤーをミュートすると起動時の音楽もミュートされます。",
+   "ko": "플레이어 음량과 별도로 설정됩니다. 플레이어를 음소거하면 시작 음악도 음소거됩니다.",
+   "es": "Independiente del volumen del reproductor. Al silenciar el reproductor, también se silencia la música de inicio.",
+   "fr": "Indépendant du volume du lecteur. Couper le son du lecteur coupe aussi la musique de démarrage.",
+   "de": "Unabhängig von der Player-Lautstärke. Ist der Player stummgeschaltet, ist auch die Startmusik stumm.",
+   "pt-BR": "Independente do volume do player. Silenciar o player também silencia a música de abertura.",
+   "ru": "Не зависит от громкости плеера. Если звук плеера выключен, музыка запуска тоже без звука.",
+   "tr": "Oynatıcı ses düzeyinden bağımsızdır. Oynatıcının sesi kapatılınca açılış müziği de sessiz olur."
   },
   {
    "zh": "独立控制暗/中/高三区响应、三频段质感与安全上限",
