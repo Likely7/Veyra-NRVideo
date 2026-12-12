@@ -411,7 +411,9 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"vfgFlowResolution", {540, 1080}},
         {"vfgHighFlowResolution", {384, 540}},
         {"vsrStrength", {0, 100}},
-        {"nisSharpness", {0, 100}}};
+        {"nisSharpness", {0, 100}},
+        // 设置 → 外观 → 启动音乐音量, percent; unset plays at 50.
+        {"introMusicVolume", {0, 100}}};
     static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",

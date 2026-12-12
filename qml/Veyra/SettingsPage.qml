@@ -241,6 +241,22 @@ VPage {
                                 }
                             }
                         }
+                        // Saved on release only: every setPreference writes the preferences file.
+                        VRow {
+                            label: qsTr("启动音乐音量")
+                            hint: qsTr("独立于播放器音量；播放器静音时启动音乐也静音")
+                            value: (veyra.preferences.introMusicVolume ?? 50) + "%"
+                            VSlider {
+                                objectName: "set-intro-music-volume"
+                                implicitWidth: 150
+                                from: 0; to: 1; inputScale: 100
+                                value: (veyra.preferences.introMusicVolume ?? 50) / 100
+                                valueFromModel: true; defaultValue: 0.5
+                                live: false
+                                enabledControl: veyra.preferences.introMusic === true
+                                onMoved: v => veyra.setPreference("introMusicVolume", Math.round(v * 100))
+                            }
+                        }
                         VRow {
                             label: qsTr("页面切换栏")
                             hint: qsTr("平时隐藏；鼠标碰到窗口顶部时弹下来")

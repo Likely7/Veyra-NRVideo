@@ -16,7 +16,7 @@ int main(int argc,char** argv){
     if(mode=="before"){
         music.pause();music.prepare(1);music.play();check(music.state()=="paused","media intent before prepare consumes startup");
     }else if(mode=="missing"){
-        check(!music.available(),"absent asset is optional");music.prepare(1);music.play();check(music.state()=="idle","missing asset does not play");
+        check(!music.available(),"absent asset is optional");music.setVolume(.25);music.prepare(1);music.play();check(music.state()=="idle","missing asset does not play");
     }else{
         QElapsedTimer elapsed;elapsed.start();
         QObject::connect(&music,&veyra::ui::StartupMusic::stateChanged,&app,[&]{
@@ -30,7 +30,7 @@ int main(int argc,char** argv){
         music.play();
         QTimer watch;watch.setInterval(100);
         QObject::connect(&watch,&QTimer::timeout,&app,[&]{
-            if(music.position()>4)advanced=true;
+            if(music.position()>4){if(!advanced)music.setVolume(.25);advanced=true;} // live volume change mid-playback
             if(mode=="stop"&&music.position()>4){music.pause();music.prepare(1);music.play();check(music.state()=="paused","playing stop releases and never restarts");app.quit();}
         });watch.start();
         QTimer::singleShot(mode=="loading"?2000:145000,&app,&QCoreApplication::quit);

@@ -26,6 +26,9 @@ public:
     void setMuted(bool muted);
     // Opens the file ahead of play(), so the first sound is not late. volume: 0..1.
     Q_INVOKABLE void prepare(double volume);
+    // 0..1. Applies to music already loading or playing (设置 → 启动音乐音量); before
+    // prepare() it does nothing, since prepare() takes the volume itself.
+    Q_INVOKABLE void setVolume(double volume);
     Q_INVOKABLE void play();
     // For good: the music does not resume (a source opened).
     Q_INVOKABLE void pause();

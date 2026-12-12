@@ -1911,7 +1911,8 @@ Window {
         videoHost.syncRect()
         // Independent of animation, palette, reduced motion and initial page. Never restart.
         if (root.musicOn && vyMusic.available && !veyra.hasSource && !veyra.openingSource) {
-            vyMusic.prepare(veyra.volume)
+            vyMusic.muted = veyra.muted
+            vyMusic.prepare(root.musicVolume)
             vyMusic.play()
         }
         if (root.test.menu !== undefined) testMenuTimer.start()
@@ -1929,6 +1930,14 @@ Window {
     // Startup music plays once, continuing after the intro or without it. Media-open
     // intent or the shared setting/button permanently stops it for this launch.
     readonly property bool musicOn: typeof vyMusic !== "undefined" && veyra.preferences.introMusic === true
+    // Its own level (设置 → 启动音乐音量), not the player's: a player kept loud, or above
+    // 100%, no longer makes the startup music loud. The player's mute still silences it.
+    readonly property real musicVolume: (veyra.preferences.introMusicVolume ?? 50) / 100
+    onMusicVolumeChanged: if (typeof vyMusic !== "undefined") vyMusic.setVolume(musicVolume)
+    Connections {
+        target: veyra
+        function onMediaStateChanged() { if (typeof vyMusic !== "undefined") vyMusic.muted = veyra.muted }
+    }
     readonly property bool musicSounding: typeof vyMusic !== "undefined" && (vyMusic.state === "loading" || vyMusic.state === "playing")
     function stopStartupMusicForSession() {
         if (typeof vyMusic === "undefined") return
