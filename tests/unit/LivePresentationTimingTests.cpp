@@ -345,7 +345,7 @@ int main(){
         CapturePreviewClock normal, vrr, broken;
         CaptureHalfRate rawSampler, fixedSampler;
         bool original=true, variable=true, stable=true;
-        unsigned transitions=0, rawKept=0, fixedKept=0;
+        unsigned transitions=0, hardBreaks=0, rawKept=0, fixedKept=0;
         int64_t lastFixed=0, vrrPts=0;
         for(uint64_t i=1;i<=1200;++i){
             const auto frame=static_cast<int64_t>(i);
@@ -359,7 +359,8 @@ int main(){
             const auto variableFrame=vrr.observe(i,vrrPts,hostStart+vrrPts,period,false);
             variable&=!variableFrame.corrected&&!variableFrame.discontinuity&&variableFrame.pts==vrrPts;
             const auto fixed=broken.observe(i,raw,arrival,period,false);
-            if(fixed.discontinuity){++transitions;fixedSampler.reset();}
+            if(fixed.discontinuity)++hardBreaks;
+            if(fixed.discontinuity||fixed.retimed){++transitions;fixedSampler.reset();}
             if(i>120){
                 stable&=fixed.corrected&&std::llabs(fixed.pts-lastFixed-period)<=period/64;
                 rawKept+=rawSampler.accept(raw,period,false);
@@ -371,6 +372,7 @@ int main(){
         check(variable,"capture preview clock preserves genuine varying arrival and PTS intervals");
         check(stable&&transitions==1&&fixedKept==540&&rawKept>=670,
               "capture preview clock restores 59.94 and 29.97 sampling with 20.83 ms driver PTS");
+        check(hardBreaks==0,"entering preview clock correction on a continuous timeline keeps NR/FG history");
         const auto stalled=broken.observe(1201,1200*wrongPeriod+10000,hostStart+1200*period+5310000,period,false);
         check(!stalled.corrected&&stalled.discontinuity,"capture preview clock preserves a real 531 ms stall even when PTS hides it");
 
@@ -391,6 +393,31 @@ int main(){
             corrected=skipped.observe(i,int64_t(i)*wrongPeriod,hostStart+int64_t(i)*period,period,false).corrected;
         }
         check(corrected,"capture preview clock accounts for skipped mailbox sequence numbers");
+
+        // Elgato 4K Pro log pattern: a driver PTS jump inside the 16-frame
+        // window starts correction, and the next late callback ends it. Both
+        // edges continue the emitted timeline, so neither may reset history.
+        CapturePreviewClock flap;
+        unsigned flapBreaks=0, flapRetimes=0;
+        int64_t flapLast=0;
+        bool flapMonotonic=true;
+        for(uint64_t i=1;i<=40;++i){
+            const int64_t raw=int64_t(i)*period+(i>=10?5*period/2:0);
+            const int64_t arrival=hostStart+int64_t(i)*period+(i==18?80000:0);
+            const auto f=flap.observe(i,raw,arrival,period,false);
+            flapBreaks+=f.discontinuity;flapRetimes+=f.retimed;
+            flapMonotonic&=f.pts>flapLast;flapLast=f.pts;
+        }
+        check(flapBreaks==0&&flapRetimes==2&&flapMonotonic&&!flap.correcting(),
+              "preview clock correction flapping on delivery jitter retimes without history resets");
+
+        // Leaving correction onto a raw timeline that runs backwards must
+        // still be a hard break.
+        CapturePreviewClock behind;
+        for(uint64_t i=1;i<=17;++i)behind.observe(i,int64_t(i)*period+(i>=10?5*period/2:0),hostStart+int64_t(i)*period,period,false);
+        const auto back=behind.observe(18,17*period,hostStart+18*period+80000,period,false);
+        check(behind.correcting()==false&&back.discontinuity&&!back.retimed,
+              "leaving correction onto an earlier raw PTS still resets history");
     }
     veyra::source::CaptureDriverDiscontinuity driverFlag;
     auto flag=[&](bool flagged=true,bool native=true,bool timed=true,double pts=1.0/60,double arrival=1.0/60){
