@@ -57,6 +57,9 @@ struct SourceOpenDesc {
     // carrier IPTV transcodes produce; off by default because that combination can
     // also be genuine BT.2020-10 SDR.
     IptvHlgMode iptvHlgMode = IptvHlgMode::Off;
+    // A split capture graph may upload on another adapter. Do not read
+    // complete frames back from a write-combined presentation upload heap.
+    bool cpuCaptureMailbox = false;
 };
 
 // HDR Vivid (CUVA 005.1:2021) dynamic metadata, as the HEVC parser hands it over

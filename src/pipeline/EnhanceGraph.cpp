@@ -9,6 +9,8 @@
 // views are created last. Per-frame execution uses the shared command slot
 // ring (NR evaluates on a fresh list - snippet constraint).
 #include "veyra/pipeline/EnhanceGraph.h"
+#include "veyra/pipeline/DualGpuPlan.h"
+#include "veyra/gfx/DualGpuTransfer.h"
 #include "veyra/diagnostics/DiagnosticTrace.h"
 #include "veyra/diagnostics/FrameTrace.h"
 #include "veyra/pipeline/Lanczos2Reduce.h"
@@ -25,6 +27,7 @@
 #include "veyra/diagnostics/CpuStallTrace.h"
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <bit>
 #include <chrono>
@@ -185,6 +188,23 @@ uint8_t packedIngressLuma(const uint8_t* data,ptrdiff_t linesize,uint32_t code,u
 
 } // namespace
 
+// Lifetime order matters: retire both transfer legs before releasing either
+// texture pool. The enhancement-only graph owns its own NGX session and ring.
+struct EnhanceGraph::DualCapture {
+    gfx::D3D12DeviceContext device;
+    gfx::CommandSlotRing ring;
+    std::unique_ptr<EnhanceGraph> graph;
+    gfx::DualGpuTransfer bridge;
+    uint64_t completedInputs=0;
+    bool testLoseProducer=false, testFailHandoff=false, simulatedLoss=false, testLateCopy=false;
+};
+
+const EnhanceGraph* EnhanceGraph::producer() const {return dual_->graph.get();}
+ID3D12CommandQueue* EnhanceGraph::producerQueue() const {return dual_?dual_->ring.queue():nullptr;}
+bool EnhanceGraph::producerDeviceLost() const {
+    return dual_&&(dual_->simulatedLoss||FAILED(dual_->device.device()->GetDeviceRemovedReason()));
+}
+
 EnhanceGraph::EnhanceGraph(gfx::D3D12DeviceContext& context, gfx::CommandSlotRing& ring,
                            ngx::NgxCoreCache* coreCache)
     : context_(context)
@@ -209,6 +229,9 @@ bool EnhanceGraph::useRenderRing(gfx::CommandSlotRing& ring)
 bool EnhanceGraph::warmCapture()
 {
     if(!initialized_||realFrameIndex_||ring_->fence()==context_.fence())return false;
+    // The warmup texture is on the presentation device. Do not pass it to
+    // the producer, or advance only one side of the temporal pair.
+    if(dual_)return true;
     if(!srEnabled_&&!nrEnabled_&&!desc_.enableFg&&!desc_.convertVideoHdr()&&!dlaaRequested())return true;
     const D3D12_DESCRIPTOR_HEAP_DESC desc{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV,1};
     ComPtr<ID3D12DescriptorHeap> heap;
@@ -605,9 +628,11 @@ bool EnhanceGraph::sourcePostAfterFlow() const {
         return p.type==engine::EffectType::AntiAliasing&&dlaa_[p.parameter].width&&!dlaa_[p.parameter].copy;});
 }
 uint64_t EnhanceGraph::dlaaEvaluateCount() const {
+    if(dual_)return producer()->dlaaEvaluateCount();
     uint64_t n=0;for(const auto& d:dlaa_)n+=d.evaluations;return n;
 }
 uint64_t EnhanceGraph::dlaaMotionEvaluateCount() const {
+    if(dual_)return producer()->dlaaMotionEvaluateCount();
     uint64_t n=0;
     for(const auto& d:dlaa_)n+=d.evaluations-std::min(d.evaluations,d.motionless);
     return n;
@@ -807,7 +832,153 @@ bool EnhanceGraph::supersededAt(const char* stage)
     return true;
 }
 
-bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bool>* rdna3StartupCancel)
+namespace {
+// Match D3D12DeviceContext's high-performance order and the selected output.
+uint64_t secondMatchingAdapter(uint64_t outputLuid)
+{
+    ComPtr<IDXGIFactory6> factory;
+    if(FAILED(CreateDXGIFactory2(0,IID_PPV_ARGS(&factory))))return 0;
+    struct Adapter {uint64_t luid; UINT vendor,device;};
+    std::vector<Adapter> cards;
+    for(UINT index=0;;++index){
+        ComPtr<IDXGIAdapter1> adapter;
+        const auto hr=factory->EnumAdapterByGpuPreference(index,DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,IID_PPV_ARGS(&adapter));
+        if(hr==DXGI_ERROR_NOT_FOUND)break;
+        if(FAILED(hr))return 0;
+        DXGI_ADAPTER_DESC1 d{};
+        if(FAILED(adapter->GetDesc1(&d))||(d.Flags&DXGI_ADAPTER_FLAG_SOFTWARE)||!d.DedicatedVideoMemory)continue;
+        const auto id=(uint64_t(uint32_t(d.AdapterLuid.HighPart))<<32)|d.AdapterLuid.LowPart;
+        cards.push_back({id,d.VendorId,d.DeviceId});
+    }
+    if(cards.empty())return 0;
+    if(!outputLuid)outputLuid=cards.front().luid;
+    const auto selected=std::find_if(cards.begin(),cards.end(),[&](const Adapter& a){return a.luid==outputLuid;});
+    if(selected==cards.end()||selected->vendor!=0x10de)return 0;
+    uint64_t secondary=0;
+    for(const auto& card:cards){
+        if(!card.luid||card.luid==outputLuid||card.vendor!=selected->vendor||card.device!=selected->device)continue;
+        if(secondary)return 0;
+        secondary=card.luid;
+    }
+    return secondary;
+}
+// Explicit synthetic capture replays only. Keep the one-shot latches outside
+// the graph: a rebuild after an injected fault must exercise the normal path.
+bool dualReplayFlag(const wchar_t* name) {
+    wchar_t value[2]{};
+    return GetEnvironmentVariableW(name,value,2)==1&&value[0]==L'1';
+}
+std::atomic_bool injectedDualInit{false}, injectedDualProducer{false}, injectedDualHandoff{false};
+} // namespace
+
+std::unique_ptr<gfx::D3D12DeviceContext> EnhanceGraph::prepareDualGpuProducer()
+{
+    // On paired Blackwell cards NR returned NGX PlatformError if the presentation
+    // device was created first. Keep the enhancement device alive for this session.
+    // Each graph still gets independent queues and fences on that same adapter.
+    const auto secondary=secondMatchingAdapter(gfx::preferredAdapterLuid());
+    if(!secondary)return {};
+    auto early=std::make_unique<gfx::D3D12DeviceContext>();
+    gfx::DeviceContextDesc request{};
+    request.requiredLuid=secondary;
+    request.requiredVendorId=0x10de;
+    Status status=Status::Ok;
+    if(!early->initialize(request,status)||early->adapter().luid!=secondary)return {};
+    log::info("dual-gpu",std::format("producer device ready before presentation LUID={:016X}",secondary));
+    return early;
+}
+
+bool EnhanceGraph::initializeSplit(const EnhanceGraphDesc& original, const std::atomic<bool>* cancel, bool& retryable)
+{
+    retryable=false;
+    auto split=std::make_unique<DualCapture>();
+    const auto& output=context_.adapter();
+    if(!output.isNvidia)return false;
+    const auto secondary=secondMatchingAdapter(output.luid);
+    if(!secondary)return false;
+    auto& source=split->device;
+    gfx::DeviceContextDesc request{};
+    request.requiredLuid=secondary;
+    request.requiredVendorId=0x10de;
+    request.commandSlotCount=ring_->slotCount();
+    Status status=Status::Ok;
+    if(!source.initialize(request,status)||source.adapter().luid!=secondary||
+       !split->ring.initialize(source.device(),source.directQueue(),source.fence(),source.fenceEvent(),request.commandSlotCount,status))
+        return false;
+    if((cancel&&cancel->load())||supersededAt("before-dual-producer"))return false;
+    split->graph=std::make_unique<EnhanceGraph>(source,split->ring);
+    split->graph->epoch_=epoch_; // Also align when rebuilding an existing graph.
+    const auto producerDesc=dual_gpu::producerPlan(original);
+    split->graph->setSupersededCheck(supersededCheck_);
+    const bool built=split->graph->initialize(producerDesc,cancel);
+    split->graph->setSupersededCheck({});
+    if(split->graph->supersededAbort()){
+        supersededAbort_=true;
+        failedBackend_=engine::FailedBackend::None;
+        return false;
+    }
+    if(!built||!split->graph->createViews()||
+       (original.enableSr&&!split->graph->srEnabled())||(original.enableNr&&!split->graph->nrEnabled())||
+       (split->graph->fsrSrRequested()&&!split->graph->fsrSrEnabled())||
+       (split->graph->fsr4SrRequested()&&!split->graph->fsr4SrEnabled())||
+       split->graph->outputFormat()!=DXGI_FORMAT_R8G8B8A8_UNORM){
+        const auto backend=split->graph->failedBackend();
+        const auto code=uint32_t(split->graph->failedNgxResult());
+        // One fresh session on the same live adapter for transient NGX errors.
+        // A removed device or unsupported plan cannot be fixed by rebuilding.
+        retryable=!built&&backend==engine::FailedBackend::Nr&&code==0xBAD00002u&&
+            SUCCEEDED(source.device()->GetDeviceRemovedReason());
+        log::warn("dual-gpu",std::format("producer init failed LUID={:016X} backend={} result=0x{:08X} retryable={}",
+            secondary,unsigned(backend),code,retryable));
+        return false;
+    }
+    if((cancel&&cancel->load())||supersededAt("before-dual-consumer"))return false;
+    if(original.dualGpuTestReplay){
+        if(dualReplayFlag(L"VEYRA_TEST_DUAL_FAIL_INIT_ONCE")&&!injectedDualInit.exchange(true)){
+            log::warn("dual-gpu","injected fail-init-once");
+            retryable=true;
+            return false;
+        }
+        split->testLoseProducer=dualReplayFlag(L"VEYRA_TEST_DUAL_LOSE_PRODUCER_ONCE");
+        split->testFailHandoff=dualReplayFlag(L"VEYRA_TEST_DUAL_FAIL_HANDOFF_ONCE");
+        split->testLateCopy=dualReplayFlag(L"VEYRA_TEST_DUAL_LATE_COPY");
+    }
+    if(!initializeLocal(dual_gpu::consumerPlan(original),cancel))return false;
+    if(!fgEnabled_||(!vfgBackend_&&!amdVfgBackend_)||outputFormat()!=DXGI_FORMAT_R8G8B8A8_UNORM)return false;
+    if(!split->bridge.initialize(source.device(),context_.device(),original.workWidth,original.workHeight,DXGI_FORMAT_R8G8B8A8_UNORM)){
+        log::warn("dual-gpu",std::format("shared heap unavailable hr=0x{:08X}",unsigned(split->bridge.error())));
+        return false;
+    }
+    dual_=std::move(split);
+    log::info("dual-gpu",std::format("active producer={:016X} SR={} NR={} consumer={:016X} VFG={}x {}x{} RGBA8 slots=3 earlyCopy={}",
+        secondary,original.enableSr,original.enableNr,output.luid,original.fgMultiplier,workW_,workH_,!dual_->testLateCopy));
+    return true;
+}
+
+bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc,const std::atomic<bool>* cancel)
+{
+    supersededAbort_=false;
+    if(desc.dualGpuCapture&&desc.enableFg&&(desc.enableSr||desc.enableNr)){
+        if(const auto why=dual_gpu::ineligible(desc);!why.empty()){
+            log::info("dual-gpu",std::format("single GPU: {}",why));
+        }else{
+            for(unsigned attempt=0;attempt<2;++attempt){
+                if((cancel&&cancel->load())||supersededAt("dual-start"))return false;
+                bool retryable=false;
+                if(initializeSplit(desc,cancel,retryable))return true;
+                shutdown();
+                if((cancel&&cancel->load())||supersededAbort_||supersededAt("dual-failed")||
+                   FAILED(context_.device()->GetDeviceRemovedReason()))return false;
+                if(!retryable||attempt)break;
+                log::warn("dual-gpu","retrying producer initialization once on the same adapter");
+            }
+            log::warn("dual-gpu","split initialization failed or no unique matching adapter; retrying original single GPU graph");
+        }
+    }
+    return initializeLocal(desc,cancel);
+}
+
+bool EnhanceGraph::initializeLocal(const EnhanceGraphDesc& desc, const std::atomic<bool>* rdna3StartupCancel)
 {
     supersededAbort_=false;
     fgInitResult_=0;
@@ -2206,6 +2377,7 @@ bool EnhanceGraph::initFsr4Sr()
 bool EnhanceGraph::fsrActive() const { return fsrFgBackend_&&fsrFgBackend_->available(); }
 const char* EnhanceGraph::fsrProviderVersion() const { return fsrFgBackend_?fsrFgBackend_->providerVersion():""; }
 const char* EnhanceGraph::fsrSrProviderVersion() const {
+    if (dual_) return producer()->fsrSrProviderVersion();
     if (fsrSrBackend_ && fsrSrBackend_->created()) return fsrSrBackend_->providerVersion();
     if (firstFsrSrBackend_ && firstFsrSrBackend_->created()) return firstFsrSrBackend_->providerVersion();
     if (fsr4SrBackend_ && fsr4SrBackend_->created()) return fsr4SrBackend_->providerVersion();
@@ -2514,7 +2686,7 @@ bool EnhanceGraph::initNgxFeatures(const std::atomic<bool>* rdna3StartupCancel)
     }
     if(needNgxCore){
     // Read the local NGX identity (same loader contract as the probes).
-    std::ifstream ids(std::wstring(desc_.runtimeAbsPath) + L"\\..\\config\\ngx-local.json",
+    std::ifstream ids(std::filesystem::path(desc_.runtimeAbsPath) / L".." / L"config" / L"ngx-local.json",
         std::ios::binary);
     std::string idText((std::istreambuf_iterator<char>(ids)), std::istreambuf_iterator<char>());
     std::string projectId, engineVersion;
@@ -4284,7 +4456,7 @@ void EnhanceGraph::composeExclusion(ID3D12GraphicsCommandList* list,unsigned out
 }
 
 bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, FrameOutputs& out, uint64_t sourceFrameId, const ColorDescription* color, const HardwareSurfaceInput* hardwareSurface, bool retainReferences, const FgAdmission& admitFg, unsigned previewMultiplier, bool pausedResidualRefresh, const std::function<void()>& previewCheckpoint, const AVFrame* doviEl, const DoviP7Constants* doviP7,
-                           bool deferVfgBorderFlow)
+                           bool deferVfgBorderFlow, const std::function<bool()>& beforeDualConsumer)
 {
     doviElFrame_ = doviEl;   // Custom (P5): borrowed for this frame only
     p7Ready_ = doviP7 != nullptr && doviP7->ready;
@@ -4410,6 +4582,66 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     }
     uint32_t slot = 0;
     cpuTrace.mark("validate");
+    // Enqueue work on the producer before waiting for any local output slot.
+    // The two devices may execute different real-frame groups concurrently.
+    FrameOutputs enhanced;
+    struct StagedCopy {
+        gfx::DualGpuTransfer* bridge=nullptr;
+        ~StagedCopy(){if(bridge)bridge->cancelSource();}
+    } staged;
+    if(dual_){
+        if(dual_->testLoseProducer&&dual_->completedInputs>=45&&!injectedDualProducer.exchange(true)){
+            log::warn("dual-gpu","injected lose-producer-once");
+            dual_->simulatedLoss=true;
+        }
+        if(producerDeviceLost()){
+            failedBackend_=engine::FailedBackend::Infrastructure;
+            log::error("dual-gpu","producer device unavailable before submission");
+            return false;
+        }
+        if(!frame||retainReferences||(hardwareSurface&&hardwareSurface->present())||
+           frame->format!=(desc_.yuy2Input?AV_PIX_FMT_YUYV422:AV_PIX_FMT_NV12)||doviEl||p7Ready_){
+            log::warn("dual-gpu","comparison or non-CPU input requested; rebuild a local graph");
+            return false;
+        }
+        if(!dual_->graph->process(frame,ptsMs,reset,enhanced,sourceFrameId,color,nullptr,false,{},0,false,previewCheckpoint)||
+           enhanced.passthrough||enhanced.batch.count!=1||enhanced.videoSlot>1||
+           enhanced.batch.identity.sourceFrameId!=sourceFrameId||
+           enhanced.batch.identity.settingsRevision!=desc_.settingsRevision||
+           !enhanced.videoFenceValue||enhanced.videoFenceObject.Get()!=dual_->ring.fence()){
+            log::error("dual-gpu","enhancement failed or real frame identity invalid");
+            return false;
+        }
+        // The producer queue orders the export after enhancement. Start that
+        // leg before waiting on the previous CUDA batch, using a free slot.
+        if(beforeDualConsumer&&!dual_->testLateCopy){
+            if(!dual_->bridge.stageSource(dual_->ring.queue(),dual_->graph->unmaskedVideo(enhanced.videoSlot))){
+                log::error("dual-gpu",std::format("source transfer failed hr=0x{:08X}",unsigned(dual_->bridge.error())));
+                return false;
+            }
+            staged.bridge=&dual_->bridge;
+        }
+        // Only the producer has queued work for this input. Do not touch the
+        // consumer's two VFG input textures or submit the next NvVFX batch
+        // until its prior batch has retired. The source queue can run meanwhile.
+        if(beforeDualConsumer&&!beforeDualConsumer())return false;
+        if(dual_->testFailHandoff&&dual_->completedInputs>=45&&!injectedDualHandoff.exchange(true)){
+            log::warn("dual-gpu","injected fail-handoff-once");
+            failedBackend_=engine::FailedBackend::Infrastructure;
+            return false;
+        }
+        reset=reset||enhanced.historyReset;
+        if(reset)prevValid_=false;
+        if(enhanced.detectedReset!=ResetReason::None)out.detectedReset=enhanced.detectedReset;
+        out.measuredContentRate=enhanced.measuredContentRate;
+        const auto& m=producer()->metrics();
+        metrics_.nrEvaluateCount=m.nrEvaluateCount;
+        metrics_.srEvaluateCount=m.srEvaluateCount;
+        metrics_.nvofExecuteCount=m.nvofExecuteCount;
+        metrics_.nvofFrameFailures=m.nvofFrameFailures;
+        metrics_.nrMotionFrames=m.nrMotionFrames;
+        metrics_.sceneCutCount=m.sceneCutCount;
+    }
     const bool uploadComplete=!uploadFences_[parity]||context_.waitForFenceValue(uploadFences_[parity]);
     cpuTrace.mark("uploadFence");
     if(!uploadComplete)return false;
@@ -4434,6 +4666,23 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         diagnostics::recordPrivateFrame(event);
     }
     if(FAILED(presentWait)){veyra::log::error("graph",std::format("presentation handoff wait hr=0x{:X}",unsigned(presentWait)));return false;}
+    if(dual_){
+        // Both legs use their graph's queue. Presentation has just handed the
+        // local slot back. Producer writes precede its read on the source queue;
+        // the cross-adapter fence orders the destination copy before VFG.
+        const bool copied=staged.bridge?
+            staged.bridge->finishDestination(ring_->queue(),videoFrame_[parity].Get()):
+            dual_->bridge.transfer(dual_->ring.queue(),dual_->graph->unmaskedVideo(enhanced.videoSlot),
+                                   ring_->queue(),videoFrame_[parity].Get());
+        if(!copied){
+            log::error("dual-gpu",std::format("transfer failed hr=0x{:08X}",unsigned(dual_->bridge.error())));
+            return false;
+        }
+        staged.bridge=nullptr;
+        if(realFrameIndex_==0||realFrameIndex_%600==0)
+            log::info("dual-gpu",std::format("submitted frame={} ptsMs={:.3f} rev={} producerSlot={} consumerSlot={} resets={}",
+                sourceFrameId,ptsMs,desc_.settingsRevision,enhanced.videoSlot,parity,reset));
+    }
     hardwareInputFrames_[parity].reset();
     // Set when this frame's own upload buffer feeds the GPU copy (see
     // CaptureUploadFrame.h); its read fence is recorded on the FIRST submit
@@ -4464,6 +4713,47 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         gpuTimer_.frame({epoch_,desc_.settingsRevision,realFrameIndex_+1},ring_->fence());
         ring_->traceNextSubmission(slot,{epoch_,desc_.settingsRevision,sourceFrameId},"GraphColor","real");
     }
+    bool haveFlow = false;
+    bool pendingBorderGuardNvof = false;
+    uint64_t pendingBorderGuardNvofValue = 0;
+    const bool flowSwap = nvofSwap_;
+    auto finishBorderGuardNvof=[&](ID3D12GraphicsCommandList* targetList){
+        gpuTimer_.mark(targetList,GpuStage::Flow);
+        tracker_.queueTransition(targetList,nvofRawTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(targetList,nvofCostTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(targetList,flowTex_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker_.queueTransition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker_.queueTransition(targetList,nvofInA_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(targetList,nvofInB_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.flushBarriers(targetList);
+        const UINT dBase = flowSwap ? 7u : 0u;
+        const float dc[8]={uintBits(rawW_),uintBits(rawH_),uintBits(nvofW_),uintBits(nvofH_),
+            uintBits(selectedGrid_),uintBits(0),uintBits(32),uintBits(desc_.validateMotion?3u:0u)};
+        densifyPass_.bind(targetList,dc,gpuHandleOf(densifyPass_,dBase).ptr,gpuHandleOf(densifyPass_,dBase+5).ptr);
+        targetList->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
+        tracker_.queueTransition(targetList,nvofInA_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(targetList,nvofInB_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(targetList,nvofRawTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(targetList,nvofCostTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        tracker_.queueTransition(targetList,flowTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.flushBarriers(targetList);
+        borderGuard_->recordFlow(targetList,tracker_,parity,true,reset);
+        tracker_.transition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
+        gpuTimer_.mark(targetList,GpuStage::Flow,true);
+    };
+    if(dual_){
+        // A cancelled handoff can advance the producer's history alone.
+        // Use its actual epoch to join the two timing samples on the next frame.
+        if(reset)++metrics_.resetCount;
+        epoch_=enhanced.batch.identity.epoch;
+        out.historyReset=reset;
+        out.batch.batchId=realFrameIndex_+1;
+        out.batch.identity={epoch_,desc_.settingsRevision,sourceFrameId};
+        out.batch.a100ns=static_cast<int64_t>(std::llround(prevPtsMs_*10000));
+        out.batch.b100ns=enhanced.batch.b100ns;
+        gpuTimer_.identity(out.batch.identity);
+    }else{
     gpuTimer_.mark(list,GpuStage::Color);
 
     // Both CPU source layouts feed the same bounded scene/cadence history.
@@ -5103,10 +5393,6 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         return true;
     };
     // Guidance from original source-space color before SR/NR. Queue waits are GPU-side.
-    bool haveFlow = false;
-    bool pendingBorderGuardNvof = false;
-    uint64_t pendingBorderGuardNvofValue = 0;
-    const bool flowSwap = nvofSwap_;
     const bool borderGuardFlow = borderGuard_ != nullptr && !borderGuard_->usesOwnFastFlow();
     const bool borderGuardFlowOnly = borderGuard_ != nullptr && borderGuardFlow && nvof_ && nvof_->initialized() &&
         !gpuDis_ && !amdOf_ && !nvofStandalone_ && !desc_.fgUsesFlow() &&
@@ -5125,31 +5411,6 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     const bool needDenseFlow = (!flowRefine_ && !amdPlaneMotionActive()) || nvofStandalone_ || borderGuard_ != nullptr ||
         needNrFlowForMotion || needBaseFlowForMotion || (srEnabled_ && desc_.srUsesFlow() && temporalSrPass(desc_)) ||
         firstSrFlow_ != nullptr || secondSrFlow_ != nullptr || dlaaRequested();
-    auto finishBorderGuardNvof=[&](ID3D12GraphicsCommandList* targetList){
-        gpuTimer_.mark(targetList,GpuStage::Flow);
-        tracker_.queueTransition(targetList,nvofRawTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker_.queueTransition(targetList,nvofCostTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker_.queueTransition(targetList,flowTex_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        tracker_.queueTransition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        tracker_.queueTransition(targetList,nvofInA_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker_.queueTransition(targetList,nvofInB_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker_.flushBarriers(targetList);
-        const UINT dBase = flowSwap ? 7u : 0u;
-        const float dc[8]={uintBits(rawW_),uintBits(rawH_),uintBits(nvofW_),uintBits(nvofH_),
-            uintBits(selectedGrid_),uintBits(0),uintBits(32),uintBits(desc_.validateMotion?3u:0u)};
-        densifyPass_.bind(targetList,dc,gpuHandleOf(densifyPass_,dBase).ptr,gpuHandleOf(densifyPass_,dBase+5).ptr);
-        targetList->Dispatch((nvofW_+15)/16,(nvofH_+15)/16,1);
-        tracker_.queueTransition(targetList,nvofInA_.Get(),D3D12_RESOURCE_STATE_COMMON);
-        tracker_.queueTransition(targetList,nvofInB_.Get(),D3D12_RESOURCE_STATE_COMMON);
-        tracker_.queueTransition(targetList,nvofRawTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
-        tracker_.queueTransition(targetList,nvofCostTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
-        tracker_.queueTransition(targetList,flowTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker_.queueTransition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-        tracker_.flushBarriers(targetList);
-        borderGuard_->recordFlow(targetList,tracker_,parity,true,reset);
-        tracker_.transition(targetList,confTex_.Get(),D3D12_RESOURCE_STATE_COMMON);
-        gpuTimer_.mark(targetList,GpuStage::Flow,true);
-    };
     // 4a. One NR layer's linear input and, for NGX, its proxy: one fused dispatch when
     // the encode pass exists (Wave 9D-F1), else two. Used by the NR loop below and,
     // for layer 0, by G1 during the NVOF wait.
@@ -6177,6 +6438,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.transition(list, videoFrame_[parity].Get(), D3D12_RESOURCE_STATE_COMMON);
 
     }
+    } // End of local enhancement. Both routes feed the same VFG recorder.
     // Detect on the original picture. Neural rendering can change a stationary glyph from one frame to the next.
     if(hudDetectionSource_[parity]){
         tracker_.queueTransition(list,sourceReferences_[parity].Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -6701,6 +6963,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         pausedNrCacheValid_=true;pausedNrFrame_=frame;pausedNrSourceId_=sourceFrameId;pausedNrPts_=ptsMs;
         pausedNrSettings_=lastAppliedSettings_;
     }
+    if(dual_)++dual_->completedInputs;
     return true;
 }
 
@@ -6772,6 +7035,15 @@ uint64_t EnhanceGraph::failedNgxResult() const {
 }
 
 bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const EnhanceGraphDesc* planned){
+    if(dual_){
+        // The controller rebuilds both devices on revision changes. Unchanged
+        // revisions include live NR/color sliders which belong to the producer.
+        if(s.revision!=desc_.settingsRevision)return false;
+        auto local=s;
+        local.multiplier=1;
+        local.fgSmooth=false;
+        return dual_->graph->applySettings(local,planned);
+    }
     if(!s.validate().empty()||s.videoDenoiseEnabled!=desc_.videoDenoiseEnabled)return false;
     const bool amdAdapter=context_.adapter().vendorId==0x1002;
     const bool nextAmdObject=desc_.enableFg&&desc_.fgMultiplier>1&&s.usesAmdObjectFlow(amdAdapter);
@@ -7061,7 +7333,30 @@ bool EnhanceGraph::setNrEnabled(bool on)
 }
 
 ID3D12Fence* EnhanceGraph::contextFence()const{return context_.fence();}
-uint32_t EnhanceGraph::actualFlowPerf()const{return nvof_?nvof_->caps().actualPerfLevel:0;}
+uint32_t EnhanceGraph::actualFlowPerf()const{return dual_?producer()->actualFlowPerf():nvof_?nvof_->caps().actualPerfLevel:0;}
+void EnhanceGraph::recordGpuTimings(){
+    gpuTimer_.recordCompleted();
+    if(dual_)dual_->graph->recordGpuTimings();
+}
+std::vector<diagnostics::GpuFrameTiming> EnhanceGraph::takeProducerGpuTimings(){
+    if(dual_)return dual_->graph->takeGpuTimings();
+    return {};
+}
+diagnostics::FrameMetrics EnhanceGraph::gpuMetrics(){
+    gpuTimer_.collect(contextFence());
+    auto result=gpuTimer_.last();
+    if(dual_){
+        const auto upstream=dual_->graph->gpuMetrics();
+        // The queues have independent clock domains. Preserve measured stage
+        // durations; never subtract an adapter's timestamp from the other's.
+        for(const auto stage:{GpuStage::Color,GpuStage::Sr,GpuStage::Nr,GpuStage::Residual,
+                              GpuStage::Flow,GpuStage::VideoDenoise,GpuStage::NrLayer0,GpuStage::NrLayer1,
+                              GpuStage::NrLayer2,GpuStage::NrLayer3}){
+            result.gpu[size_t(stage)]=upstream.gpu[size_t(stage)];
+        }
+    }
+    return result;
+}
 bool EnhanceGraph::vfgFastReady() const { return vfgBackend_&&vfgBackend_->fastReady(); }
 bool EnhanceGraph::fgCreated() const
 {
@@ -7182,6 +7477,7 @@ void EnhanceGraph::collectSmartSrProbe(){
 
 void EnhanceGraph::shutdown()
 {
+    dual_.reset();
     pausedNrCacheValid_=pausedNrResidualOnly_=false;pausedNrFrame_=nullptr;
     lastAppliedSettings_.reset();pausedNrSettings_.reset();
     if (!hasGraphState_ && !initialized_ && !coreHost_ && !nrAdapter_ && !nvof_) return;
