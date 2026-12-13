@@ -147,6 +147,7 @@ class QmlPlayerBridge : public QObject {
     // --- capture dialog ----------------------------------------------------
     // Device and format lists come from the source's own enumeration, so the UI
     // can only offer what the machine actually reports.
+    Q_PROPERTY(QVariantList captureProfiles READ captureProfiles NOTIFY preferencesChanged)
     Q_PROPERTY(QVariantList captureDevices READ captureDevices NOTIFY captureChanged)
     Q_PROPERTY(QString captureDeviceId READ captureDeviceId WRITE setCaptureDeviceId NOTIFY captureChanged)
     Q_PROPERTY(QString captureDeviceLabel READ captureDeviceLabel NOTIFY captureChanged)
@@ -940,6 +941,10 @@ public:
     // Declared here, in the public section: a Q_INVOKABLE above `public:` is
     // private to QML ("is not a function").
     Q_INVOKABLE void refreshCaptureTargets();
+    QVariantList captureProfiles() const;
+    Q_INVOKABLE bool saveCaptureProfile(const QString& name);
+    Q_INVOKABLE bool removeCaptureProfile(const QString& name);
+    Q_INVOKABLE bool loadCaptureProfile(const QString& name);
     Q_INVOKABLE void refreshCaptureDevices();
     bool captureVirtualAudioInstalled() const;
     bool captureVirtualAudioRemovalBlocked() const;

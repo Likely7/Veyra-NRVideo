@@ -53,6 +53,13 @@ int main() {
         writeFile(app / L"logs" / L"keep.log", "keep-log");
         writeFile(app / L"GameSub" / L"keep.txt", "keep-bundled-gs");
 
+        writeFile(app / L"my-preset.ini", "user-preset");
+        writeFile(app / L"user-notes.txt", "notes");
+        writeFile(app / L"reshade-shaders/Shaders/probe.fx", "shader");
+        writeFile(app / L"dxgi.dll", "plugin");
+        writeFile(app / L"media/startup-music.mp3", std::string(1847011, 'x'));
+        writeFile(root / L"versions/2.2.3/profile.cfg", "user-owned");
+        fs::create_directories(app / L"empty-user-dir");
         const std::string playerBytes = "new-225-player-binary";
         std::string manifest = "{\n"
                                "  \"schema\": 1,\n"
@@ -72,14 +79,27 @@ int main() {
 
         const auto report = veyra::portable::cleanOverwriteResidue(root, active, state, /*minManifestFiles=*/2);
         check(report.ran, "cleanOverwriteResidue ran on valid manifest");
-        check(report.removedAppFiles == 3, "removed exactly 3 stale files inside app/");
-        check(report.removedAppDirs >= 1, "pruned empty cross-vendor runtime/amd-vfg dir");
-        check(report.removedStaleVersions == 2, "pruned stale versions/2.2.3 and versions/2.2.5");
-        check(report.removedRootD3dCompiler, "removed stale root d3dcompiler_47.dll");
-        check(!fs::exists(app / L"d3dcompiler_47.dll"), "app/d3dcompiler_47.dll deleted");
-        check(!fs::exists(app / L"shaders" / L"StaleOld.dxil"), "stale shader deleted");
-        check(!fs::exists(app / L"runtime" / L"amd-vfg"), "empty cross-vendor dir removed");
-        check(!fs::exists(root / L"versions"), "empty versions dir removed");
+        check(report.removedAppFiles == 0 && report.removedAppDirs == 0, "unknown files and directories retained");
+        check(!report.removedRootD3dCompiler, "a reserved name alone is not ownership");
+        check(fs::exists(app / L"d3dcompiler_47.dll"), "unrecognized local compiler preserved");
+        check(fs::exists(app / L"shaders/StaleOld.dxil"), "untracked shader preserved");
+        check(fs::exists(app / L"runtime/amd-vfg/DirectML.dll"), "user runtime preserved");
+        check(fs::exists(root / L"versions/2.2.3/profile.cfg"), "old version may contain user files");
+        writeFile(root / L".veyra-update/stage-123456/part.bin", "incomplete");
+        writeFile(root / L".veyra-update/probe-123456/test.log", "probe");
+        veyra::portable::pruneStaleUpdateDirs(root);
+        check(!fs::exists(root / L".veyra-update/stage-123456") &&
+              !fs::exists(root / L".veyra-update/probe-123456"), "update scratch folders removed");
+        check(veyra::portable::readSmallFile(root / L"versions/2.2.3/profile.cfg") == "user-owned",
+              "preparing another update preserves user files in old installations");
+        const auto again = veyra::portable::cleanOverwriteResidue(root, active, state, 2);
+        check(again.ran && !again.removedAppFiles, "repeat launch preserves user files");
+        check(fs::is_directory(app / L"empty-user-dir"), "empty user directory preserved");
+        check(veyra::portable::readSmallFile(app / L"my-preset.ini") == "user-preset", "user preset preserved");
+        check(veyra::portable::readSmallFile(app / L"user-notes.txt") == "notes", "user notes preserved");
+        check(veyra::portable::readSmallFile(app / L"reshade-shaders/Shaders/probe.fx") == "shader", "ReShade assets preserved");
+        check(veyra::portable::readSmallFile(app / L"dxgi.dll") == "plugin", "local plugin preserved");
+        check(fs::exists(app / L"media/startup-music.mp3"), "replacement audio with identical size preserved");
         check(fs::exists(app / L"veyra_qml_ui.exe"), "player exe preserved");
         check(fs::exists(app / L"veyra_update_worker.exe"), "update worker preserved");
         check(fs::exists(app / L"shaders" / L"Keep.dxil"), "manifest shader preserved");

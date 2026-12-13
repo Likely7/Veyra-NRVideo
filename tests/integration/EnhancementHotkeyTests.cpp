@@ -336,7 +336,6 @@ int shell(QmlPlayerBridge& bridge) {
     engine.addImportPath(QString::fromUtf8(VEYRA_QML_DIR));
     bridge.setInitialPage("pro");
     engine.rootContext()->setContextProperty("veyra", &bridge);
-    engine.rootContext()->setContextProperty("vyMusic", QVariantMap{{"available", false}, {"muted", false}, {"state", "idle"}});
     warnings.clear();
     QQmlComponent component(&engine, QUrl::fromLocalFile(QString::fromUtf8(VEYRA_QML_DIR) + "/Veyra/Main.qml"));
     std::unique_ptr<QObject> object(component.create());

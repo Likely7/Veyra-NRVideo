@@ -60,7 +60,7 @@ Item {
             classicRevealSpy.clear()
             classicDoneSpy.clear()
             compare(classicIntro.total, 1520)
-            compare(classicIntro.followMusic, false)
+            compare(classicIntro.followMusic, undefined)
             classicIntro.visible = true
             classicIntro.ms = 0
             classicIntro.dismissing = false
@@ -75,7 +75,7 @@ Item {
             lightRevealSpy.clear()
             lightDoneSpy.clear()
             compare(lightIntro.total, 1480)
-            compare(lightIntro.followMusic, false)
+            compare(lightIntro.followMusic, undefined)
             lightIntro.visible = true
             lightIntro.ms = 0
             lightIntro.dismissing = false

@@ -36,9 +36,9 @@ inline bool removeDirectoryTree(const std::filesystem::path& dir) {
     return !ec;
 }
 
-inline void pruneStaleUpdateDirs(const std::filesystem::path& root,
-                                 std::string_view keepCurrent,
-                                 std::string_view keepPrevious) {
+// Only the two kinds of scratch directory in the private update area
+// belong to the worker. Published versions may contain user-installed files.
+inline void pruneStaleUpdateDirs(const std::filesystem::path& root) {
     std::error_code ec;
     const auto updates = root / updateFolder;
     if (plainPath(updates, true)) {
@@ -50,18 +50,7 @@ inline void pruneStaleUpdateDirs(const std::filesystem::path& root,
                 removeDirectoryTree(entry.path());
         }
     }
-    const auto versions = root / versionsFolder;
-    if (plainPath(versions, true)) {
-        ec.clear();
-        for (const auto& entry : std::filesystem::directory_iterator(versions, ec)) {
-            if (ec) break;
-            if (!plainPath(entry.path(), true)) continue;
-            const auto name = entry.path().filename().string();
-            if ((!keepCurrent.empty() && name == keepCurrent) || (!keepPrevious.empty() && name == keepPrevious))
-                continue;
-            removeDirectoryTree(entry.path());
-        }
-    }
+
 }
 
 inline void replaceLauncherIfStaged(const std::filesystem::path& root) {

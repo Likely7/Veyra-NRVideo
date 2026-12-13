@@ -32,12 +32,21 @@ def numeric_version(value):
     return canonical_version(value.split("-", 1)[0])
 
 
+def reject_startup_music(paths):
+    for name in paths:
+        if PureWindowsPath(name).name.casefold() in {
+                "startup-music.mp3", "startup-music-notice.txt", "startup-music-manifest.json"}:
+            raise ValueError(f"Retired startup music asset in package: {name}")
+
+
 def check_vendor_vfg_paths(flavor, version, paths):
     ver = tuple(map(int, numeric_version(version).split(".")))
     if ver < (2, 2, 3):
         return
 
     names = {name.casefold() for name in paths}
+    if ver >= (2, 2, 6):
+        reject_startup_music(names)
     amd_runtime = {name for name in names if name.startswith("runtime/amd-vfg/")}
     dml_runtime = {name for name in names if name.startswith("runtime/vfg-dml/")}
     amd_manifest = "runtime/amd-vfg-runtime-manifest.json"
@@ -117,6 +126,7 @@ def wrap(args):
     destination = args.output / f"{prefix}.zip"
     rows = manifest["files"]
     names = {row["path"].casefold() for row in rows}
+    reject_startup_music(names)
     needed = {PLAYER, "qt6core.dll", "platforms/qwindows.dll", "qml/veyra/main.qml"}
     if len(names) != len(rows) or not needed <= names or WORKER in names:
         raise ValueError("duplicate, missing or reserved paths in audited stage")
@@ -128,7 +138,10 @@ def wrap(args):
         bundle.writestr(f"{prefix}/current-version.txt", f"{args.version}\n\n")
         bundle.writestr(f"{prefix}/portable-update-trust.json", trust)
         bundle.write(args.build / "veyra_portable_launcher.exe", f"{prefix}/Veyra.exe")
-        version_path = f"{prefix}/app"
+        # 2.2.2 cannot even start the new worker in an app/ archive. Bridge
+        # that installed base once. 2.2.3+ accepts this layout and its existing
+        # launcher still activates into app/. Do not ship two payloads.
+        version_path = f"{prefix}/versions/{args.version}" if args.version == "2.2.6" else f"{prefix}/app"
         bundle.write(args.build / WORKER, f"{version_path}/{WORKER}")
         bundle.write(metadata, f"{version_path}/package-manifest.json")
         for row in rows:
@@ -142,10 +155,10 @@ def wrap(args):
                 raise ValueError(f"stage file does not match publisher audit: {name}")
             bundle.write(source, f"{version_path}/{name}")
         bundle.writestr(f"{prefix}/START-HERE.txt",
-                        "运行 Veyra.exe。2.1.9 用户先退出旧版，再按需复制旧目录中的\n"
+                        "请解压到新目录并运行 Veyra.exe。2.1.9 用户先退出旧版，再按需复制旧目录中的\n"
                         "runtime_local/user-data-2.0.0 与 runtime_local/luts 到新版根目录的 runtime_local。\n"
                         "设置 → 关于 → 检查更新 → 立即更新。安装就绪后点立即重启。\n\n"
-                        "Start Veyra.exe. To migrate from 2.1.9, close it, then copy\n"
+                        "Extract to a new folder, then start Veyra.exe. To migrate from 2.1.9, close it, then copy\n"
                         "runtime_local/user-data-2.0.0 and runtime_local/luts to this folder's runtime_local.\n"
                         "Settings → About → Check for updates → Update now. Click Restart now when ready.\n")
     print(destination)
@@ -166,6 +179,10 @@ def inspect_bundle(path, version, flavor, test_build, public_key):
         name_set = set(names)
         app_path = f"{prefix}/app/"
         legacy_path = f"{prefix}/versions/{version}/"
+        if tuple(map(int, version.split("."))) >= (2, 2, 6):
+            reject_startup_music(name_set)
+        if version == "2.2.6" and legacy_path + "package-manifest.json" not in name_set:
+            raise ValueError("2.2.6 update ZIP must also install with the 2.2.2 worker")
         if app_path + "package-manifest.json" in name_set:
             version_path = app_path
         elif legacy_path + "package-manifest.json" in name_set:

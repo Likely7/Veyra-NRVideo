@@ -6,6 +6,7 @@ import QtQuick.Layouts
 Rectangle {
     property string placeholder: ""
     property alias text: field.text
+    property alias maximumLength: field.maximumLength
     property alias validator: field.validator
     property alias echoMode: field.echoMode
     function focusEditor() {

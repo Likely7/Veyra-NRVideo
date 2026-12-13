@@ -13694,7 +13694,7 @@
   },
   {
    "zh": "保存",
-   "src": "qml/ColourPanel.qml",
+   "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "儲存",
    "en": "Save",
    "ja": "保存",
@@ -13831,6 +13831,20 @@
    "pt-BR": "Gravar o erro; a reprodução é mantida e pode ser salva novamente",
    "ru": "Сохранить ошибку; воспроизведение сохранено и может быть сохранено снова",
    "tr": "Kaydetme hatası; oynatma sürüyor ve yeniden kaydedilebilir"
+  },
+  {
+   "zh": "保存当前配置",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "儲存目前設定",
+   "en": "Save current settings",
+   "ja": "現在の設定を保存",
+   "ko": "현재 설정 저장",
+   "es": "Guardar ajustes actuales",
+   "fr": "Enregistrer les réglages actuels",
+   "de": "Aktuelle Einstellungen speichern",
+   "pt-BR": "Salvar ajustes atuais",
+   "ru": "Сохранить настройки",
+   "tr": "Geçerli ayarları kaydet"
   },
   {
    "zh": "保存最近的画面和声音（%1）",
@@ -14321,20 +14335,6 @@
    "pt-BR": "Parar %1",
    "ru": "Стоп %1",
    "tr": "%1 durdur"
-  },
-  {
-   "zh": "停止本次启动音乐",
-   "src": "qml/Main.qml",
-   "zh-TW": "停止本次啟動音樂",
-   "en": "Stop music for this launch",
-   "ja": "今回の起動音楽を停止",
-   "ko": "이번 시작 음악 중지",
-   "es": "Detener la música en este inicio",
-   "fr": "Arrêter la musique pour ce lancement",
-   "de": "Musik für diesen Start stoppen",
-   "pt-BR": "Parar a música nesta execução",
-   "ru": "Остановить музыку в этот запуск",
-   "tr": "Bu açılış için müziği durdur"
   },
   {
    "zh": "停止测试",
@@ -16774,6 +16774,20 @@
    "tr": "Çevre NPC altyazı eşleştirme modunu değiştir"
   },
   {
+   "zh": "切换配置",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "切換設定檔",
+   "en": "Switch profile",
+   "ja": "プロファイルの切り替え",
+   "ko": "프로필 전환",
+   "es": "Cambiar perfil",
+   "fr": "Changer de profil",
+   "de": "Profil wechseln",
+   "pt-BR": "Trocar perfil",
+   "ru": "Сменить профиль",
+   "tr": "Profili değiştir"
+  },
+  {
    "zh": "列出离散帧率及驱动范围内的候选；设备帧率填 0 时沿用此选择，连接时验证实际值",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "列出離散影格率及驅動範圍內的候選；裝置影格率填 0 時沿用此選擇，連線時驗證實際值",
@@ -16971,7 +16985,7 @@
   },
   {
    "zh": "删除",
-   "src": "qml/ManagePresetsDialog.qml",
+   "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "刪除",
    "en": "Delete",
    "ja": "削除",
@@ -20580,20 +20594,6 @@
    "pt-BR": "Tamanho da janela ao iniciar",
    "ru": "Размер окна при запуске",
    "tr": "Açılışta pencere boyutu"
-  },
-  {
-   "zh": "启动音乐",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "啟動音樂",
-   "en": "Startup music",
-   "ja": "起動時の音楽",
-   "ko": "시작 음악",
-   "es": "Música de inicio",
-   "fr": "Musique de démarrage",
-   "de": "Startmusik",
-   "pt-BR": "Música de abertura",
-   "ru": "Музыка запуска",
-   "tr": "Açılış müziği"
   },
   {
    "zh": "启动默认",
@@ -26348,6 +26348,20 @@
    "pt-BR": "Dispositivo salvo (não conectado)",
    "ru": "Сохранённое устройство (не подключено)",
    "tr": "Kayıtlı cihaz (bağlı değil)"
+  },
+  {
+   "zh": "已保存采集配置「%1」",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "已儲存擷取設定檔「%1」",
+   "en": "Saved capture profile “%1”",
+   "ja": "キャプチャープロファイル「%1」を保存しました",
+   "ko": "캡처 프로필 ‘%1’ 저장됨",
+   "es": "Se ha guardado el perfil de captura «%1»",
+   "fr": "Profil de capture « %1 » enregistré",
+   "de": "Aufnahmeprofil „%1“ gespeichert",
+   "pt-BR": "Perfil de captura “%1” salvo",
+   "ru": "Профиль захвата «%1» сохранён",
+   "tr": "“%1” yakalama profili kaydedildi"
   },
   {
    "zh": "已保存颜色预设：%1",
@@ -32200,6 +32214,20 @@
    "pt-BR": "O backup não corresponde ao perfil atual",
    "ru": "Резервная копия не совпадает с текущим профилем",
    "tr": "Yedek mevcut profille eşleşmiyor"
+  },
+  {
+   "zh": "恢复设备、格式、色彩和音频。连接中请重新连接以切换输入。",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "還原裝置、格式、色彩及音訊。若已連線，請重新連線以切換輸入。",
+   "en": "Restores the device, format, color and audio. Reconnect to switch an active input.",
+   "ja": "デバイス、形式、色、音声を復元します。接続中は再接続して入力を切り替えてください。",
+   "ko": "장치, 형식, 색상, 오디오를 복원합니다. 연결 중에는 다시 연결해 입력을 변경하세요.",
+   "es": "Restaura dispositivo, formato, color y audio. Vuelve a conectar para cambiar una entrada activa.",
+   "fr": "Restaure le périphérique, le format, les couleurs et le son. Reconnectez-vous pour changer d’entrée active.",
+   "de": "Stellt Gerät, Format, Farbe und Ton wieder her. Für einen aktiven Eingang erneut verbinden.",
+   "pt-BR": "Restaura dispositivo, formato, cor e áudio. Reconecte para mudar a entrada ativa.",
+   "ru": "Восстанавливает устройство, формат, цвет и звук. Чтобы сменить активный вход, подключитесь заново.",
+   "tr": "Cihaz, biçim, renk ve sesi geri yükler. Etkin girişi değiştirmek için yeniden bağlanın."
   },
   {
    "zh": "恢复默认",
@@ -40505,20 +40533,6 @@
    "tr": "Yakalama cihazı bulunamadı. Birini bağlayıp Yenile'ye tıklayın."
   },
   {
-   "zh": "未找到音乐文件：程序目录下的 media/startup-music.mp3",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "找不到音樂檔：程式目錄下的 media/startup-music.mp3",
-   "en": "Music file not found: media/startup-music.mp3 in the program folder",
-   "ja": "音楽ファイルが見つかりません：プログラムフォルダーの media/startup-music.mp3",
-   "ko": "음악 파일을 찾을 수 없습니다: 프로그램 폴더의 media/startup-music.mp3",
-   "es": "Archivo de música no encontrado: media/startup-music.mp3 en la carpeta del programa",
-   "fr": "Fichier musical introuvable: media/startup-music.mp3 dans le dossier du programme",
-   "de": "Musikdatei nicht gefunden: media/startup-music.mp3 im Programmordner",
-   "pt-BR": "Arquivo de música não encontrado: mídia/startup-music.mp3 na pasta do programa",
-   "ru": "Музыкальный файл не найден: media/startup-music.mp3 в папке программы",
-   "tr": "Müzik dosyası bulunamadı: program klasöründe media/startup-music.mp3"
-  },
-  {
    "zh": "未提供",
    "src": "src/base/Log.cpp",
    "zh-TW": "未提供",
@@ -44927,20 +44941,6 @@
    "pt-BR": "Cada quadro · 640 px, encontra rostos pequenos também",
    "ru": "Каждый кадр · 640 px находит маленькие лица",
    "tr": "Her kare · 640 px, küçük yüzleri de bulur"
-  },
-  {
-   "zh": "每次启动播放一次，动画结束后继续；此开关会保存，角落按钮仅停止本次",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "每次啟動播放一次，動畫結束後繼續；此開關會儲存，角落按鈕僅停止本次",
-   "en": "Plays once per launch, continuing after the intro. This setting is saved; the corner button stops only this launch.",
-   "ja": "起動ごとに一度再生し、アニメ終了後も継続。この設定は保存され、隅のボタンは今回のみ停止します。",
-   "ko": "시작할 때마다 한 번 재생하며 애니메이션이 끝난 뒤에도 이어집니다. 이 설정은 저장되며, 모서리 버튼은 이번 재생만 멈춥니다.",
-   "es": "Juega una vez por lanzamiento, continuando después de la introducción. Este ajuste se guarda; el botón de la esquina sólo para este lanzamiento.",
-   "fr": "Joue une fois par lancement, continuant après l'intro. Ce réglage est sauvegardé; le bouton d'angle arrête seulement ce lancement.",
-   "de": "Spielt einmal pro start und geht nach dem intro weiter. Diese Einstellung wird gespeichert; der Eckknopf stoppt nur diesen Start.",
-   "pt-BR": "Joga uma vez por lançamento, continuando após a introdução. Esta configuração é salva; o botão de canto para apenas este lançamento.",
-   "ru": "Играет один раз за запуск, продолжаясь после ввода. Эта настройка сохраняется; кнопка угла останавливает только этот запуск.",
-   "tr": "Her açılışta bir kez, giriş animasyonundan sonra devam ederek çalar. Bu ayar kaydedilir; köşedeki düğme yalnızca bu açılışı durdurur."
   },
   {
    "zh": "比较源画面与上一帧：没有明显变化的像素沿用上一帧输出，明显变化的位置直接用新结果。",
@@ -49438,7 +49438,7 @@
   },
   {
    "zh": "确认删除",
-   "src": "qml/ControllerConnectionPage.qml",
+   "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "確認刪除",
    "en": "Confirm removal",
    "ja": "削除を確定",
@@ -55427,6 +55427,20 @@
    "pt-BR": "Substituir",
    "ru": "Заменить",
    "tr": "Üzerine Yaz"
+  },
+  {
+   "zh": "覆盖保存",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "覆寫",
+   "en": "Overwrite",
+   "ja": "上書き保存",
+   "ko": "덮어쓰기",
+   "es": "Sobrescribir",
+   "fr": "Écraser",
+   "de": "Überschreiben",
+   "pt-BR": "Substituir",
+   "ru": "Заменить",
+   "tr": "Üzerine yaz"
   },
   {
    "zh": "覆盖画面中",
@@ -62317,6 +62331,20 @@
    "tr": "Parçaları seç"
   },
   {
+   "zh": "选择配置",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "選擇設定檔",
+   "en": "Choose profile",
+   "ja": "プロファイルを選択",
+   "ko": "프로필 선택",
+   "es": "Elegir perfil",
+   "fr": "Choisir un profil",
+   "de": "Profil auswählen",
+   "pt-BR": "Selecionar perfil",
+   "ru": "Выбрать профиль",
+   "tr": "Profil seç"
+  },
+  {
    "zh": "选择采集分辨率",
    "src": "qml/OnboardingGuide.qml",
    "zh-TW": "選擇擷取解析度",
@@ -62791,6 +62819,20 @@
    "pt-BR": "Modelo da receita incompatível ou declarado em duplicidade",
    "ru": "Несовпадение или повторное объявление модели в рецепте",
    "tr": "Reçete model varyantı uyuşmazlığı veya yinelenen bildirim"
+  },
+  {
+   "zh": "配置名称",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "設定檔名稱",
+   "en": "Profile name",
+   "ja": "プロファイル名",
+   "ko": "프로필 이름",
+   "es": "Nombre del perfil",
+   "fr": "Nom du profil",
+   "de": "Profilname",
+   "pt-BR": "Nome do perfil",
+   "ru": "Имя профиля",
+   "tr": "Profil adı"
   },
   {
    "zh": "配置或恢复记录发生变化，已停止本次操作。请重新检查，必要时使用 Profile Inspector 手动处理。",
@@ -63603,6 +63645,34 @@
    "pt-BR": "Capturar a seleção de entrada",
    "ru": "Выбор входного захвата",
    "tr": "Yakalama girişi seçimi"
+  },
+  {
+   "zh": "采集配置",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "擷取設定檔",
+   "en": "Capture profiles",
+   "ja": "キャプチャープロファイル",
+   "ko": "캡처 프로필",
+   "es": "Perfiles de captura",
+   "fr": "Profils de capture",
+   "de": "Aufnahmeprofile",
+   "pt-BR": "Perfis de captura",
+   "ru": "Профили захвата",
+   "tr": "Yakalama profilleri"
+  },
+  {
+   "zh": "采集配置「%1」的设备、格式或音频输入不可用，已保留当前选择",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "擷取設定檔「%1」的裝置、格式或音訊輸入無法使用，已保留目前選擇",
+   "en": "The device, format or audio input in “%1” is unavailable. Your current selection was kept.",
+   "ja": "「%1」のデバイス、形式または音声入力を使用できないため、現在の選択を維持しました。",
+   "ko": "‘%1’의 장치, 형식 또는 오디오 입력을 사용할 수 없어 현재 선택을 유지합니다.",
+   "es": "El dispositivo, formato o audio de «%1» no está disponible. Se mantiene la selección actual.",
+   "fr": "Périphérique, format ou entrée audio indisponible pour « %1 ». Sélection actuelle conservée.",
+   "de": "Gerät, Format oder Audioeingang für „%1“ nicht verfügbar. Aktuelle Auswahl beibehalten.",
+   "pt-BR": "Dispositivo, formato ou entrada de áudio de “%1” indisponível. Seleção atual mantida.",
+   "ru": "Для «%1» недоступно устройство, формат или аудиовход. Текущий выбор сохранён.",
+   "tr": "“%1” için cihaz, biçim veya ses girişi kullanılamıyor. Geçerli seçim korundu."
   },
   {
    "zh": "采集音频暂不可用，正在重试原音频设备",

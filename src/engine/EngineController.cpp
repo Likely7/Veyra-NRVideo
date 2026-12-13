@@ -336,6 +336,7 @@ bool EngineController::setPlaybackRate(double rate){
     requestedPlaybackRate_=rate;snapshot_.playbackRate=rate;
     if(seekSeconds_<0){snapshot_.seekTarget=snapshot_.position;++snapshot_.seekRequested;seekSeconds_=snapshot_.position;}
     veyra::log::info("playback-rate",std::format("requested {:.2f}x at {:.3f}s",rate,snapshot_.position));
+    idleWake_.notify();
     return true;
 }
 void EngineController::setFullscreenMemoryProtection(bool enabled){
@@ -699,8 +700,9 @@ void EngineController::stop(){
      snapshot_.captureEnhancementLoading=false;
      if(!busy_)pending_=[this]{prewarmed_.reset();};}
     wake_.notify_one();
+    idleWake_.notify();
 }
-void EngineController::pause(bool p){paused_=p;std::lock_guard lock(mutex_);if(snapshot_.running)snapshot_.transport=p?TransportState::Paused:TransportState::Playing;}
+void EngineController::pause(bool p){paused_=p;idleWake_.notify();std::lock_guard lock(mutex_);if(snapshot_.running)snapshot_.transport=p?TransportState::Paused:TransportState::Playing;}
 void EngineController::setVolume(float gain,bool mute){if(!std::isfinite(gain))return;volume_=sink::clampAudioGain(gain);muted_=mute;}
 void EngineController::setCaptureAudioMonitoring(bool enabled){
     if(captureAudioMonitoring_.exchange(enabled)!=enabled)
@@ -710,7 +712,7 @@ bool EngineController::selectAudioTrack(uint64_t session,int streamIndex){
     std::lock_guard lock(mutex_);
     if(session!=snapshot_.sessionId||!snapshot_.running||snapshot_.failed||snapshot_.capture||snapshot_.image)return false;
     if(std::none_of(snapshot_.audioTracks.begin(),snapshot_.audioTracks.end(),[&](const auto& t){return t.streamIndex==streamIndex;}))return false;
-    pendingAudioSession_=session;pendingAudioTrack_=streamIndex;return true;
+    pendingAudioSession_=session;pendingAudioTrack_=streamIndex;idleWake_.notify();return true;
 }
 bool EngineController::requestSettings(EnhancementSettings s,std::optional<ChainRuntimeOrder> order,uint64_t* acceptedRevision){
     if(!s.validate().empty()){veyra::log::warn("settings","invalid whole settings transaction rejected");status(L"整套设置无效，未应用任何字段",false);return false;}
@@ -764,11 +766,13 @@ uint64_t EngineController::publishSettingsRequest(EnhancementSettings s, std::op
     if(s==desired_&&order==desiredNodeOrder_)return desired_.revision;
     if(!s.sameVideoConfiguration(desired_)||order!=desiredNodeOrder_)s.revision=++nextRevision_;
     desiredNodeOrder_=order;desired_=s;snapshot_.desired=s;snapshot_.applying=snapshot_.applied!=desired_;
+    idleWake_.notify();
     return s.revision;
 }
 void EngineController::saveFrame(const std::wstring& path,uint64_t requiredRevision,sink::HdrScreenshotMode hdrMode){
     std::lock_guard lock(mutex_);savePath_=path;saveRevision_=requiredRevision;saveHdrMode_=hdrMode;
     snapshot_.savedFramePath.clear();snapshot_.savedFrameSecondaryPath.clear();snapshot_.savedFrameConvertedToSdr=false;
+    idleWake_.notify();
 }
 bool EngineController::requestRecording(const RecordingSettings& options,std::wstring& error){return recorder_->start(options,error);}
 void EngineController::stopRecording(){recorder_->stop();}
@@ -819,6 +823,7 @@ void EngineController::requestPresentation(PresentationSettings settings){
     }
     if(presentation_==settings)return;
     presentation_=settings;++presentationRevision_;
+    idleWake_.notify();
 }
 bool EngineController::setConsoleRenderMode(ConsoleRenderMode mode) {
     std::lock_guard lock(mutex_);
@@ -3345,7 +3350,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(!result){
                         capturePreviewWindow.dispatchMessages();
                         const auto idleStart=Clock::now();
-                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                        // Same 10 ms bound as the old sleep, but the driver thread's
+                        // result ends the wait at once (sleep_for(10) was ~15.6 ms
+                        // at the default system tick and always ran to the end).
+                        captureDriver->waitForResult(std::chrono::milliseconds(10));
                         loopTrace.excludeIdle(Clock::now()-idleStart);
                         continue;
                     }
@@ -3367,7 +3375,14 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     }
                 }
                 if(captureRetryAt){
-                    if(Clock::now()<*captureRetryAt){const auto idleStart=Clock::now();std::this_thread::sleep_for(std::chrono::milliseconds(20));loopTrace.excludeIdle(Clock::now()-idleStart);continue;}
+                    if(const auto now=Clock::now();now<*captureRetryAt){
+                        // Wait out the reconnect backoff in slices of at most 20 ms, but
+                        // never past the retry time, and let stop()/control calls end
+                        // the wait at once (sleep_for(20) could overshoot by a tick).
+                        const auto idleStart=now;
+                        idleWake_.waitFor(std::min<Clock::duration>(*captureRetryAt-now,std::chrono::milliseconds(20)));
+                        loopTrace.excludeIdle(Clock::now()-idleStart);continue;
+                    }
                     captureRetryAt.reset();
                     captureRetries.attemptStarted();
                     {std::lock_guard lock(mutex_);snapshot_.captureReconnectAttempts=captureRetries.attempts();}
@@ -4018,8 +4033,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     if(hasOutput&&graph->resolveGeneration(out))completeReset(out.batch.identity);
                     // Poll live view/size changes at 50 ms; unchanged flip
                     // buffers are retained without commands or another Present.
+                    // Control calls (resume, seek, settings, view, save, stop)
+                    // wake this wait at once instead of after the full poll.
                     const auto idleStarted=Clock::now();
-                    std::this_thread::sleep_for(std::chrono::milliseconds(refreshPausedFrame_?1:50));
+                    idleWake_.waitFor(std::chrono::milliseconds(refreshPausedFrame_?1:50));
                     loopTrace.excludeIdle(Clock::now()-idleStarted);
                     continue;
                 }
@@ -4578,6 +4595,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const int64_t driverPts100ns=hasDriverPts?pkt.pts.to100ns():0;
                 const auto capturePeriod=liveSourceInterval100ns(pipeline::Rational::unknown(),activeSource->info().averageFps);
                 bool captureClockCorrected=false;
+                // Preview clock correction began/ended on a continuous
+                // timeline: re-lock cadence without an NR/FG history reset.
+                bool captureClockRetimed=false;
                 bool halfRatePhaseMoved=false;
                 bool dedupBlind=false;
                 int64_t dedupHoldInterval100ns=0,dedupLateSampleLag=0;
@@ -4588,9 +4608,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     const auto clock=capturePreviewClock.observe(pkt.sequence,driverPts100ns,pkt.arrivalHost100ns,capturePeriod,
                         pipeline::breaksHistory(flagsWithoutDrop)||pipeline::hasFrameFlag(pkt.flags,pipeline::FrameFlagBits::Open));
                     captureClockCorrected=clock.corrected;
+                    captureClockRetimed=clock.retimed;
                     if(clock.discontinuity)pkt.flags|=static_cast<pipeline::FrameFlags>(pipeline::FrameFlagBits::Discontinuity);
                     if(wasCorrecting!=clock.corrected)
-                        veyra::log::info("capture-preview-clock",std::format("source={} corrected={} driverPts100ns={} previewPts100ns={} nominalPeriod100ns={} (video scheduling only)",pkt.sequence,clock.corrected,driverPts100ns,clock.pts,capturePeriod));
+                        veyra::log::info("capture-preview-clock",std::format("source={} corrected={} historyReset={} driverPts100ns={} previewPts100ns={} nominalPeriod100ns={} (video scheduling only)",pkt.sequence,clock.corrected,clock.discontinuity,driverPts100ns,clock.pts,capturePeriod));
                     if(clock.corrected){
                         pkt.pts={clock.pts,10000000};
                         pkt.duration={capturePeriod,10000000};
@@ -4600,7 +4621,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // boundary. Resetting the half-rate sampler here accepted each
                 // dropped packet as a new first frame, defeating 60->30 under load.
                 const bool cadenceBoundary=(!rereadCached&&liveDisplayHistoryResetPending)||
-                    presentationGenerationResetRequired(reset,pkt.flags);
+                    presentationGenerationResetRequired(reset,pkt.flags)||captureClockRetimed;
                 if(cadenceBoundary){captureSampler.reset();resetDisplayLock();}
                 const int64_t samplePts100ns=captureClockCorrected?pkt.pts.to100ns():driverPts100ns;
                 if(dedupActive&&!rereadCached&&!pkt.pts.isUnknown()){

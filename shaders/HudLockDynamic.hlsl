@@ -2,6 +2,8 @@
 // A small screen-space mask for changing HUD contents inside stable rails.
 // The full-resolution stillness pass supplies the temporal evidence. A rail
 // must be a thin, continuous line with a stable inset on the inside.
+#include "HudLockWeight.hlsli"
+
 Texture2D<float4> currentTex : register(t0);
 Texture2D<float4> stateTex : register(t1);
 Texture2D<float4> previousTex : register(t2);
@@ -178,6 +180,10 @@ void main(uint3 id : SV_DispatchThreadID) {
         return;
     }
     const int2 center = min(int2(id.xy * cellSize + cellSize / 2), int2(width, height) - 1);
+    if (!inDynamicHudPerimeter(uint2(center), width, height)) {
+        maskTex[id.xy] = 0;
+        return;
+    }
     const int radius = int(cellSize) * 6;
     const int probe = max(1, int(cellSize) / 2);
     const float edge = outputMode == 0 ? 0.12 : 0.08;

@@ -4,6 +4,7 @@
 #include "veyra/media/FFmpegDeinterlacer.h"
 #include "veyra/remoteplay/GyroToStick.h"
 #include "veyra/ui/QmlPlayerBridge.h"
+#include "veyra/ui/CaptureProbe.h"
 #include "StartupFullscreenRequest.h"
 #include "RecordingHudRenderer.h"
 #include "veyra/engine/RecordingHud.h"
@@ -478,12 +479,8 @@ struct QmlPlayerBridge::Impl {
     std::vector<sink::RenderEndpoint> audioEndpoints;
     // --- capture connection (P4-e) ---
     struct CaptureQueryRequest { int kind = 0; std::wstring device; bool startupFullscreen = false; };
-    struct CaptureQuery : CaptureQueryRequest {
+    struct CaptureQuery : CaptureQueryRequest, CaptureProbeResult {
         std::wstring requestedResolution;
-        std::vector<source::CaptureDevice> video, audio;
-        std::vector<source::CaptureFormat> formats;
-        source::CaptureFormatQueryInfo info;
-        bool virtualAudioInstalled = false;
     };
     std::future<CaptureQuery> captureQuery;
     std::optional<CaptureQueryRequest> captureNextQuery;
@@ -549,6 +546,14 @@ struct QmlPlayerBridge::Impl {
     double captureFps = 0;
     QString captureStatus;
     ui::CapturePreferences capturePrefs;
+    QString loadingCaptureProfile;
+    bool writeCaptureProfiles(const QVariantMap& profiles) {
+        const auto previous = prefs;
+        prefs.insert(QStringLiteral("captureProfiles"), profiles);
+        if (savePrefs()) return true;
+        prefs = previous;
+        return false;
+    }
     // --- PS5 Remote Play ---
     QVariantMap ps5Form;
     // The pairing ps5Form was loaded from. ps5Load() runs on every dialog and

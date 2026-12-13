@@ -312,8 +312,6 @@ Window {
     historyBridge.setInitialPage("pro");
     warnings.clear();
     engine.rootContext()->setContextProperty("veyra", &historyBridge);
-    engine.rootContext()->setContextProperty("vyMusic", QVariantMap{
-        {"available", false}, {"muted", false}, {"state", "idle"}});
     QQmlComponent shellComponent(&engine, QUrl::fromLocalFile(QString::fromUtf8(VEYRA_QML_DIR) + "/Veyra/Main.qml"));
     std::unique_ptr<QObject> shellObject(shellComponent.create());
     if (!shellObject) {
