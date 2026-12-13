@@ -6,6 +6,7 @@
 #pragma once
 #include <cstdint>
 #include <memory>
+#include <utility>
 
 #include "veyra/remoteplay/Types.h"
 #include "veyra/sink/CaptureAudioSession.h"
@@ -20,6 +21,9 @@ namespace veyra::source {
 class IXboxSource : public IFrameSource {
 public:
     virtual bool connect(XboxConnectDesc desc) = 0;
+    // Async start for engines that can launch without blocking (V1); the default
+    // keeps the blocking connect() contract (V2 waits for its player to initialise).
+    virtual void start(XboxConnectDesc desc) { (void)connect(std::move(desc)); }
     virtual void cancel() = 0;
     virtual XboxStats stats() const = 0;
     virtual void* frameEvent() const = 0;

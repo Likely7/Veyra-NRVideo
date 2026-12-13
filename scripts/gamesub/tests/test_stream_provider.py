@@ -1,3 +1,4 @@
+import gc
 import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,7 +30,7 @@ class Index:
 
 class StreamProviderTest(unittest.TestCase):
     def setUp(self):
-        self.temp=TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.temp=TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.addCleanup(gc.collect)
         path=Path(self.temp.name)/'corpus.sqlite'
         with sqlite3.connect(path) as c:
             c.executescript("""CREATE TABLE tracks(id TEXT UNIQUE); INSERT INTO tracks VALUES ('a'),('b');

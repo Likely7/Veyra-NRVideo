@@ -52,6 +52,10 @@ public:
     // Crop, network and outlines for this frame's tracks; the faces buffer must be in the
     // non-pixel SRV state. Leaves the outlines in the non-pixel SRV state.
     bool record(ID3D12GraphicsCommandList* list, pipeline::StateTracker& tracker, const Frame& frame);
+    // The smoothed 468 landmark points per face slot (source fractions), left in
+    // the non-pixel SRV state by record(); the targeted-swap triangle warp reads
+    // these. Null until initialize succeeds.
+    ID3D12Resource* landmarks() const;
     // Test hook, synchronous on `queue`: the network alone on `count` crops (192 x 192 x 3
     // RGB 0..1, NHWC, one after the other); `output` gets count x (1404 landmark values,
     // then the face flag logit).

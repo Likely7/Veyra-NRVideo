@@ -4,6 +4,7 @@
 #include "veyra/engine/BeautySettings.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 
+#include <array>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -41,12 +42,32 @@ public:
     // Detection when due, then tracking. Leaves the faces buffer in the non-pixel SRV state.
     bool record(ID3D12GraphicsCommandList* list, pipeline::StateTracker& tracker, const Frame& frame);
     ID3D12Resource* faces() const { return faces_.Get(); }
+    // The mesh's smoothed 468 points per slot (swap triangle warp); null without a mesh.
+    ID3D12Resource* landmarks() const { return mesh_.landmarks(); }
     // Face outlines (FaceMeshGpu layout); all "no mesh" when the mesh model is missing.
     ID3D12Resource* shapes() const { return shapes_.Get(); }
     bool meshReady() const { return meshReady_; }
     const std::string& meshDescription() const { return mesh_.description(); }
     // Reads the status this slot carried last time (its fence has completed when the ring hands the slot out).
     void collect(uint32_t slot);
+    // Targeted face swap: with readback on, record() also copies the full faces
+    // buffer and the mesh outlines (9×64 B + 8 KB per frame, collected a few
+    // frames late like the header). Off by default: the beauty node alone only
+    // ever reads the 64-byte header.
+    struct TrackSnapshot {
+        uint32_t id = 0;
+        float cx = 0, cy = 0, hw = 0, hh = 0;   // BeautyFace.box (centre, half extents; source fractions)
+        float cosRoll = 1, sinRoll = 0;          // BeautyFace.shape.xy (eye line)
+        float score = 0;                         // BeautyFace.shape.z (recent peak YuNet score)
+        float presence = 0;                      // BeautyFace.shape.w
+    };
+    void setSwapReadback(bool on) { swapReadback_ = on; if (!on) { tracks_.clear(); shapesSnapshot_.clear(); landmarksSnapshot_.clear(); } }
+    bool swapReadback() const { return swapReadback_; }
+    const std::vector<TrackSnapshot>& tracks() const { return tracks_; }
+    // Mesh outlines (FaceMeshGpu layout: 128 float2 per face slot); empty until collected.
+    const std::vector<std::array<float, 2>>& shapesSnapshot() const { return shapesSnapshot_; }
+    // All 468 mesh points per face slot (8 slots), fractions; empty until collected.
+    const std::vector<std::array<float, 2>>& landmarksSnapshot() const { return landmarksSnapshot_; }
     uint32_t faceCount() const { return faceCount_; }
     uint32_t rawCandidates() const { return candidates_; }
     uint64_t detections() const { return detections_; }
@@ -62,8 +83,11 @@ private:
     pipeline::ComputePass track_;
     pipeline::ComPtr<ID3D12DescriptorHeap> staging_;
     pipeline::ComPtr<ID3D12Resource> faces_;
-    std::vector<pipeline::ComPtr<ID3D12Resource>> readbacks_;
-    std::vector<bool> pending_;
+    std::vector<pipeline::ComPtr<ID3D12Resource>> readbacks_, shapeReadbacks_, lmReadbacks_;
+    std::vector<bool> pending_, shapePending_, lmPending_;
+    std::vector<TrackSnapshot> tracks_;
+    std::vector<std::array<float, 2>> shapesSnapshot_, landmarksSnapshot_;
+    bool swapReadback_ = false;
     engine::BeautyDetection detection_{};
     float threshold_ = 0.6f;      // a new face needs this score
     float keepThreshold_ = 0.45f; // a tracked face continues down to this one (the detector's own threshold)

@@ -13,6 +13,10 @@ target_sources(veyra_pipeline PRIVATE
   src/beauty/YuNetGpu.cpp
   src/beauty/FaceMeshGpu.cpp
   src/beauty/FaceTracker.cpp
+  src/beauty/FaceSwapPack.cpp
+  src/beauty/FaceSwapGate.cpp
+  src/beauty/FaceSwapScorer.cpp
+  src/beauty/FaceSwapper.cpp
   src/pipeline/BeautyPass.cpp)
 foreach(kernel Prep Stem Pointwise Depthwise Pool UpAdd Decode)
   string(TOLOWER "${kernel}" lower)
@@ -25,8 +29,8 @@ foreach(kernel Crop Conv Depthwise Pointwise Decode)
   veyra_add_compute_shader(veyra_shader_beauty_mesh_${lower} BeautyMesh${kernel})
   add_dependencies(veyra_pipeline veyra_shader_beauty_mesh_${lower})
 endforeach()
-# Face tracking and the node passes (region, statistics, blur, apply).
-foreach(stage Track Roi Stats Blur Apply)
+# Face tracking and the node passes (region, statistics, blur, apply, swap).
+foreach(stage Track Roi Stats Blur Apply Swap)
   string(TOLOWER "${stage}" lower)
   veyra_add_compute_shader(veyra_shader_beauty_${lower} Beauty${stage})
   add_dependencies(veyra_pipeline veyra_shader_beauty_${lower})
@@ -45,3 +49,12 @@ target_compile_features(veyra_beauty_gpu_tests PRIVATE cxx_std_20)
 target_compile_options(veyra_beauty_gpu_tests PRIVATE /utf-8)
 target_compile_definitions(veyra_beauty_gpu_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(veyra_beauty_gpu_tests PRIVATE veyra_engine)
+
+# Targeted face swap: pack loading, the identity gate, pose picking, the crop
+# affine and the v35 settings round-trip (pure CPU, no GPU needed).
+add_executable(veyra_face_swap_tests tests/beauty/FaceSwapTests.cpp)
+target_compile_features(veyra_face_swap_tests PRIVATE cxx_std_20)
+target_compile_options(veyra_face_swap_tests PRIVATE /utf-8)
+target_compile_definitions(veyra_face_swap_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(veyra_face_swap_tests PRIVATE veyra_pipeline)
+veyra_apply_warnings(veyra_face_swap_tests)

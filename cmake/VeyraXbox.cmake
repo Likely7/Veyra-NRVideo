@@ -32,6 +32,9 @@ target_compile_features(veyra_xbox_tests PRIVATE cxx_std_20)
 target_compile_definitions(veyra_xbox_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(veyra_xbox_tests PRIVATE veyra_xbox_protocol)
 veyra_apply_warnings(veyra_xbox_tests)
+enable_testing()
+add_test(NAME veyra_xbox_tests COMMAND veyra_xbox_tests)
+set_tests_properties(veyra_xbox_tests PROPERTIES TIMEOUT 120)
 
 # v2 gamepad bridge mapping (pure C++, no WebView2): pins the ControllerState ->
 # JS InputFrame conversion as the exact inverse of gamepadFromController. Built

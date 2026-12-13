@@ -19,6 +19,8 @@
 //                     patch outside the faces bit-identical, the face changed
 //   tracking          a moving face (video timing): faces follow it, detections at the rate
 //   no-model          a missing model: preview runs (notice, no faces), export refuses
+//   swap              targeted face swap: the enrolled Lucia locks and is replaced,
+//                     a different woman never locks (env images, see swapCase)
 //   timing-*          GPU milliseconds of the node and of the shared detection
 // VEYRA_BEAUTY_GPU_DEBUG=1 enables the D3D12 debug layer and fails on its errors.
 #include "veyra/pipeline/EnhanceGraph.h"
@@ -756,7 +758,7 @@ int meshLandmarksCase() {
         const double width = outlineWidth(outline(reference, 0));
         double sum = 0, worst = 0;
         for (int k = 0; k < 108; ++k) {
-            const double x = shapes[size_t(8 + k) * 2] * p.image.width, y = shapes[size_t(8 + k) * 2 + 1] * p.image.height;
+            const double x = double(shapes[size_t(8 + k) * 2]) * p.image.width, y = double(shapes[size_t(8 + k) * 2 + 1]) * p.image.height;
             const auto& r = reference[size_t(kOutline[k])];
             const double e = std::hypot(x - r[0], y - r[1]) / width;
             sum += e; worst = std::max(worst, e);
@@ -973,6 +975,124 @@ int tuneCase() {
     return failures ? 1 : 0;
 }
 
+// Targeted face swap against the enrolled Lucia pack (runtime_local/face-swap/
+// lucia-default, built by scripts/face-swap/enroll.py from the in-game images):
+// the in-game Lucia close-up locks and is replaced in the face core, the Tea
+// source face (a different woman) never locks and passes through untouched.
+// Image paths come from VEYRA_SWAP_TEST_IMAGE / VEYRA_SWAP_TEST_NEGATIVE.
+int swapCase() {
+    // saveImage never overwrites; clear outputs from earlier runs first.
+    for (const char* name : {"swap-lucia-off.png", "swap-lucia-on.png", "swap-other-off.png", "swap-other-on.png"}) {
+        std::error_code ec;
+        fs::remove(gOut / name, ec);
+    }
+    const auto loadAny = [](const char* env, const char* fallback) {
+        const char* path = std::getenv(env);
+        sink::RgbaImage image;
+        sink::loadImage(fs::path(path ? path : fallback).wstring(), image);
+        return image;
+    };
+    sink::RgbaImage lucia = loadAny("VEYRA_SWAP_TEST_IMAGE",
+        "S:/Apps/Veyra/Source/out/verify/face-swap-inputs/target-ingame/01-ingame-closeup.jpg");
+    check(lucia.width > 0, "swap: Lucia in-game picture loads");
+    if (!lucia.width) return finish(*std::make_unique<Gpu>(), "swap");
+    BeautySettings swapNode;
+    swapNode.enabled = true;
+    swapNode.swap = true;
+    swapNode.swapStrength = 1.0f;
+    swapNode.swapMatch = 0.30f;
+    engine::EnhancementSettings swapSettings = withBeauty(swapNode);
+    swapSettings.beautyDetection.setSwapPackName("lucia-default");
+    auto gpu = std::make_unique<Gpu>();
+    AVFrame* frame = rgbaFrame(lucia);
+    sink::RgbaImage plain, swapped;
+    bool ok = frame && gpu->start(engine::EnhancementSettings{}, lucia.width, lucia.height, false, false) &&
+              gpu->render(frame, true, plain);
+    check(ok, "swap: plain graph runs the Lucia picture");
+    ok = ok && gpu->start(swapSettings, lucia.width, lucia.height, false, false);
+    check(ok && gpu->graph->beautySwapReady(), "swap: the enrolled pack loaded");
+    std::vector<float> faces;
+    const int swapFrames = std::getenv("VEYRA_SWAP_FRAMES") ? std::atoi(std::getenv("VEYRA_SWAP_FRAMES")) : 150;
+    for (int i = 0; ok && i < swapFrames; ++i) {
+        ok = gpu->render(frame, i == 0, swapped);
+        if (i == std::max(0, swapFrames - 30)) ok = ok && gpu->readFaces(faces);
+    }
+    check(ok, "swap: the swap graph runs 150 frames");
+    // The beauty output can come back FP16 (8 bytes/pixel); normalise to 8-bit
+    // so the compares and saves below measure the same thing.
+    const auto to8bit = [](sink::RgbaImage& image) {
+        if (image.pixels.size() != size_t(image.width) * image.height * 8) return;
+        const auto* half = reinterpret_cast<const uint16_t*>(image.pixels.data());
+        sink::RgbaImage out;
+        out.width = image.width; out.height = image.height;
+        out.pixels.resize(size_t(image.width) * image.height * 4);
+        for (size_t i = 0; i < size_t(image.width) * image.height; ++i) {
+            for (int c = 0; c < 3; ++c) {
+                const double lin = DirectX::PackedVector::XMConvertHalfToFloat(half[i * 4 + c]);
+                out.pixels[i * 4 + c] = uint8_t(std::clamp(std::lround(linearToSrgb(lin) * 255.0), 0l, 255l));
+            }
+            out.pixels[i * 4 + 3] = 255;
+        }
+        image = std::move(out);
+    };
+    to8bit(plain);
+    to8bit(swapped);
+    std::printf("METRIC case=swap plainBytes=%zu swappedBytes=%zu\n", plain.pixels.size(), swapped.pixels.size());
+    const bool locked = gpu->graph->beautySwapLocked();
+    const float score = gpu->graph->beautySwapScore();
+    std::printf("METRIC case=swap locked=%d score=%.3f tracked=%u\n", locked ? 1 : 0, score,
+                faces.size() > 12 ? trackedCount(faces) : 0u);
+    check(locked && score >= 0.30f, "swap: the in-game Lucia face locks by identity");
+    if (ok && faces.size() > 19 && trackedCount(faces) >= 1) {
+        const double cx = double(faces[16]) * lucia.width, cy = double(faces[17]) * lucia.height;
+        const double hw = double(faces[18]) * lucia.width, hh = double(faces[19]) * lucia.height;
+        const auto dist = [&](unsigned x, unsigned y) { return std::hypot((x + 0.5 - cx) / std::max(hw, 1.0), (y + 0.5 - cy) / std::max(hh, 1.0)); };
+        const auto core = compare(swapped, plain, [&](unsigned x, unsigned y) { return dist(x, y) < 0.55; });
+        const auto outside = compare(swapped, plain, [&](unsigned x, unsigned y) { return dist(x, y) > 1.3; });
+        double meanDiff = 0;
+        for (unsigned y = 0; y < lucia.height; ++y)
+            for (unsigned x = 0; x < lucia.width; ++x) {
+                if (dist(x, y) >= 0.55) continue;
+                const size_t at = (size_t(y) * lucia.width + x) * 4;
+                meanDiff += std::abs(int(swapped.pixels[at]) - int(plain.pixels[at]));
+            }
+        if (core.pixels) meanDiff /= double(core.pixels);
+        std::printf("METRIC case=swap corePixels=%zu coreChanged=%zu coreMeanRedDiff=%.1f outsideDiffering=%zu\n",
+                    core.pixels, core.differing, meanDiff, outside.differing);
+        check(core.pixels > 1000 && core.differing * 2 > core.pixels, "swap: the face core is replaced");
+        check(outside.pixels > 1000 && outside.differing == 0, "swap: outside the face nothing changes");
+    } else {
+        check(false, "swap: tracker faces available for the pixel checks");
+    }
+    save("swap-lucia-off", plain);
+    save("swap-lucia-on", swapped);
+    // Negative: a different woman (the pack's own source face) must never lock.
+    sink::RgbaImage other = loadAny("VEYRA_SWAP_TEST_NEGATIVE",
+        "S:/Apps/Veyra/Source/out/verify/face-swap-inputs/source/source-front.jpg");
+    check(other.width > 0, "swap: negative picture loads");
+    if (other.width) {
+        if (other.height > 900) other = resized(other, unsigned(other.width * 900 / other.height), 900);
+        AVFrame* otherFrame = rgbaFrame(other);
+        sink::RgbaImage otherPlain, otherOut;
+        bool okOther = otherFrame && gpu->start(engine::EnhancementSettings{}, other.width, other.height, false, false) &&
+                       gpu->render(otherFrame, true, otherPlain) &&
+                       gpu->start(swapSettings, other.width, other.height, false, false);
+        for (int i = 0; okOther && i < 150; ++i) okOther = gpu->render(otherFrame, i == 0, otherOut);
+        to8bit(otherPlain);
+        to8bit(otherOut);
+        const bool otherLocked = gpu->graph->beautySwapLocked();
+        std::printf("METRIC case=swap-negative locked=%d score=%.3f\n", otherLocked ? 1 : 0, gpu->graph->beautySwapScore());
+        check(okOther && !otherLocked, "swap: a different face never locks");
+        const auto unchanged = otherOut.width ? compare(otherOut, otherPlain, [](unsigned, unsigned) { return true; }) : Diff{};
+        check(okOther && unchanged.differing == 0, "swap: the other face's picture is bit-identical");
+        save("swap-other-off", otherPlain);
+        save("swap-other-on", otherOut);
+        av_frame_free(&otherFrame);
+    }
+    av_frame_free(&frame);
+    return finish(*gpu, "swap");
+}
+
 struct Case { std::string name; std::function<int()> run; };
 std::vector<Case> cases() {
     std::vector<Case> c;
@@ -991,6 +1111,7 @@ std::vector<Case> cases() {
     c.push_back({"mesh-contour", [] { return meshContourCase(); }});
     c.push_back({"mesh-features", [] { return meshFeaturesCase(); }});
     c.push_back({"no-model", [] { return noModelCase(); }});
+    c.push_back({"swap", [] { return swapCase(); }});
     c.push_back({"tune", [] { return tuneCase(); }});
     c.push_back({"timing-1080p", [] { return timingCase("timing-1080p", 1920, 1080); }});
     c.push_back({"timing-2160p", [] { return timingCase("timing-2160p", 3840, 2160); }});

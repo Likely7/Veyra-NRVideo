@@ -18,7 +18,7 @@ template <typename T> using ComPtr = Microsoft::WRL::ComPtr<T>;
 
 constexpr const wchar_t* kModelName = L"face_landmark.tflite";
 constexpr uint32_t kConstantDwords = 16;
-constexpr uint32_t kSrvs = 3, kUavs = 3, kPerSlot = kSrvs + kUavs;   // t0 weights, t1 faces, t2 source | u0 scratch, u1 shapes, u2 state
+constexpr uint32_t kSrvs = 3, kUavs = 4, kPerSlot = kSrvs + kUavs;   // t0 weights, t1 faces, t2 source | u0 scratch, u1 shapes, u2 state, u3 landmarks
 constexpr uint32_t kNone = 0xffffffffu;
 constexpr uint32_t kSide = FaceMeshGpu::kInputSize;
 constexpr uint32_t kLandmarkValues = FaceMeshGpu::kLandmarks * 3, kLandmarkQuads = kLandmarkValues / 4;
@@ -125,7 +125,7 @@ struct FaceMeshGpu::Impl {
     std::vector<float> weights;                    // float4 aligned
     int inputTensor = -1, landmarkTensor = -1, flagTensor = -1;
     uint64_t scratchFloat4s = 0;
-    ComPtr<ID3D12Resource> weightBuffer, scratch, state;
+    ComPtr<ID3D12Resource> weightBuffer, scratch, state, landmarks;
     ID3D12Resource* faces = nullptr;
     ID3D12Resource* shapes = nullptr;
     ComPtr<ID3D12RootSignature> root;
@@ -479,6 +479,7 @@ struct FaceMeshGpu::Impl {
             structuredUav(scratch.Get(), UINT(scratchFloat4s), 16, base + 3);
             structuredUav(shapes, kMaxFaces * kShapeEntries, 8, base + 4);
             structuredUav(state.Get(), UINT(kStateFloat4s), 16, base + 5);
+            structuredUav(landmarks.Get(), kMaxFaces * kLandmarks, 8, base + 6);
         }
         return true;
     }
@@ -516,6 +517,7 @@ struct FaceMeshGpu::Impl {
 FaceMeshGpu::FaceMeshGpu() : impl_(std::make_unique<Impl>()) {}
 FaceMeshGpu::~FaceMeshGpu() = default;
 bool FaceMeshGpu::ready() const { return impl_ && impl_->ready; }
+ID3D12Resource* FaceMeshGpu::landmarks() const { return impl_ ? impl_->landmarks.Get() : nullptr; }
 const std::string& FaceMeshGpu::description() const { return impl_->description; }
 
 bool FaceMeshGpu::initialize(ID3D12Device* device, const std::filesystem::path& model, ID3D12Resource* faces, ID3D12Resource* shapes,
@@ -537,7 +539,9 @@ bool FaceMeshGpu::initialize(ID3D12Device* device, const std::filesystem::path& 
                            D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     d.state = makeBuffer(device, kStateFloat4s * 16, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
                          D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    if (!d.scratch || !d.state) { error = "face mesh buffer allocation failed"; shutdown(); return false; }
+    d.landmarks = makeBuffer(device, kMaxFaces * kLandmarks * 8, D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+                             D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    if (!d.scratch || !d.state || !d.landmarks) { error = "face mesh buffer allocation failed"; shutdown(); return false; }
     ComPtr<ID3D12CommandQueue> queue;
     D3D12_COMMAND_QUEUE_DESC qd{};
     qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
@@ -580,6 +584,7 @@ bool FaceMeshGpu::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     tracker.transition(list, d.faces, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     tracker.transition(list, f.source, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     tracker.transition(list, d.shapes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    tracker.transition(list, d.landmarks.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
     const uint32_t capacity = std::clamp(f.maxFaces, 1u, kMaxFaces);
     uint32_t c[kConstantDwords]{};
     c[0] = f.width; c[1] = f.height; c[2] = f.hdr ? 1u : 0u;
@@ -604,6 +609,8 @@ bool FaceMeshGpu::record(ID3D12GraphicsCommandList* list, pipeline::StateTracker
     uavBarrier(list, d.state.Get());
     tracker.uavBarrier(list, d.shapes);
     tracker.transition(list, d.shapes, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    tracker.uavBarrier(list, d.landmarks.Get());
+    tracker.transition(list, d.landmarks.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     d.parity ^= 1u;
     return true;
 }

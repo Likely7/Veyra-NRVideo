@@ -505,6 +505,20 @@
    "tr": " · geri yükle"
   },
   {
+   "zh": " · 换脸已锁定目标脸（相似度 %1%）",
+   "src": "src/ui/bridge/Enhancement.cpp",
+   "zh-TW": " · 換臉已鎖定目標臉（相似度 %1%）",
+   "en": " · Face swap locked onto the target face (similarity %1%)",
+   "ja": " · 顔スワップが対象の顔にロックしました（類似度 %1%）",
+   "ko": " · 얼굴 스왑이 대상 얼굴을 잠갔습니다 (유사도 %1%)",
+   "es": " · El cambio de cara se fijó en el rostro objetivo (similitud %1%)",
+   "fr": " · L'échange de visage s'est verrouillé sur le visage cible (similarité %1%)",
+   "de": " · Gesichtstausch auf das Zielgesicht gesperrt (Ähnlichkeit %1%)",
+   "pt-BR": " · A troca de rosto travou no rosto-alvo (similaridade %1%)",
+   "ru": " · Замена лица зафиксировалась на целевом лице (сходство %1%)",
+   "tr": " · Yüz takası hedef yüze kilitlendi (benzerlik %1%)"
+  },
+  {
    "zh": " · 旁路",
    "src": "qml/ColourPanel.qml",
    "zh-TW": " · 旁路",
@@ -8597,18 +8611,18 @@
    "tr": "Xbox yayını…"
   },
   {
-   "zh": "Xbox 串流中断（{}），正在重连 {}/3…",
+   "zh": "Xbox 串流中断，正在重连 {}/3…",
    "src": "src/engine/EngineController.cpp",
-   "zh-TW": "Xbox 串流中斷（{}），正在重連 {}/3…",
-   "en": "Xbox stream interrupted ({}); reconnecting {}/3…",
-   "ja": "Xbox ストリームが中断されました（{}）。再接続中 {}/3…",
-   "ko": "Xbox 스트리밍 중단 ({}) · 재연결 {}/3…",
-   "es": "Xbox flujo interrumpido ({}); reconexión {} /3...",
-   "fr": "Xbox flux interrompu ({}); reconnexion {} /3...",
-   "de": "Xbox Strom unterbrochen ({}); Wiederzuschaltung {} /3...",
-   "pt-BR": "Xbox fluxo interrompido ({}); reconectar {} /3...",
-   "ru": "Xbox Прерванный поток {}; повторное соединение {}/3...",
-   "tr": "Xbox yayını kesildi ({}); yeniden bağlanılıyor {}/3…"
+   "zh-TW": "Xbox 串流中斷，正在重連 {}/3…",
+   "en": "Xbox stream interrupted, reconnecting {}/3…",
+   "ja": "Xbox ストリームが中断されました。再接続中 {}/3…",
+   "ko": "Xbox 스트림이 중단되어 다시 연결 중입니다 {}/3…",
+   "es": "Transmisión de Xbox interrumpida, reconectando {}/3…",
+   "fr": "Flux Xbox interrompu, reconnexion {}/3…",
+   "de": "Xbox-Stream unterbrochen, Verbindung wird wiederhergestellt {}/3…",
+   "pt-BR": "Transmissão do Xbox interrompida, reconectando {}/3…",
+   "ru": "Поток Xbox прерван, переподключение {}/3…",
+   "tr": "Xbox akışı kesildi, yeniden bağlanılıyor {}/3…"
   },
   {
    "zh": "Xbox 串流中断，请重新连接。",
@@ -8665,20 +8679,6 @@
    "pt-BR": "O Jogo remoto do Xbox está ativo",
    "ru": "Дистанционная игра Xbox активна",
    "tr": "Xbox Remote Play etkin"
-  },
-  {
-   "zh": "Xbox 串流连接失败，请查看诊断",
-   "src": "src/engine/EngineController.cpp",
-   "zh-TW": "Xbox 串流連接失敗，請查看診斷",
-   "en": "Xbox streaming connection failed; see diagnostics",
-   "ja": "Xbox ストリーミングの接続に失敗しました。診断を確認してください",
-   "ko": "Xbox 스트리밍 연결에 실패했습니다. 진단 보기",
-   "es": "Xbox conexión de transmisión falló; ver diagnóstico",
-   "fr": "Xbox La connexion en streaming a échoué; voir diagnostics",
-   "de": "Xbox Streaming-Verbindung fehlgeschlagen; siehe Diagnose",
-   "pt-BR": "Xbox a ligação de transmissão falhou; veja os diagnósticos",
-   "ru": "Xbox потоковое соединение не удалось; см. Диагностика",
-   "tr": "Xbox yayın bağlantısı başarısız; tanılamaya bakın"
   },
   {
    "zh": "Xbox 主机",
@@ -8903,6 +8903,20 @@
    "pt-BR": "Falha na conexão com o Xbox: erro na troca SDP (",
    "ru": "Не удалось подключиться к Xbox: ошибка обмена SDP (",
    "tr": "Xbox bağlantısı başarısız: SDP değişim hatası ("
+  },
+  {
+   "zh": "Xbox 重连后无法保存首帧。",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "Xbox 重連後無法儲存首幀。",
+   "en": "Could not capture the first frame after Xbox reconnection.",
+   "ja": "Xbox 再接続後に最初のフレームを保存できませんでした。",
+   "ko": "Xbox 재연결 후 첫 프레임을 저장할 수 없습니다.",
+   "es": "No se pudo capturar el primer fotograma tras reconectar con Xbox.",
+   "fr": "Impossible de capturer la première image après la reconnexion Xbox.",
+   "de": "Das erste Bild konnte nach der Xbox-Wiederverbindung nicht gespeichert werden.",
+   "pt-BR": "Não foi possível capturar o primeiro quadro após a reconexão do Xbox.",
+   "ru": "Не удалось сохранить первый кадр после переподключения Xbox.",
+   "tr": "Xbox yeniden bağlandıktan sonra ilk kare kaydedilemedi."
   },
   {
    "zh": "Xbox 重连失败：",
@@ -10781,6 +10795,20 @@
    "tr": "Sunucuyla bağlantı kesildi."
   },
   {
+   "zh": "与登记目标脸的相似度低于它不换脸；误锁时调高",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "與登記目標臉的相似度低於它不換臉；誤鎖時調高",
+   "en": "Similarity to the enrolled target face below this will not swap; raise it if the wrong face locks",
+   "ja": "登録済みの対象顔との類似度がこれを下回るとスワップしません。誤ってロックした場合は上げてください",
+   "ko": "등록된 대상 얼굴과의 유사도가 이보다 낮으면 스왑하지 않습니다. 잘못 잠기면 올리세요",
+   "es": "La similitud con el rostro objetivo registrado por debajo de este valor no intercambiará; súbelo si se fija el rostro equivocado",
+   "fr": "En dessous de cette similarité avec le visage cible enregistré, pas d'échange ; augmentez en cas de verrouillage erroné",
+   "de": "Unterhalb dieser Ähnlichkeit zum eingetragenen Zielgesicht wird nicht getauscht; bei falscher Sperrung erhöhen",
+   "pt-BR": "Abaixo desta similaridade com o rosto-alvo registrado, não há troca; aumente se travar no rosto errado",
+   "ru": "При сходстве с зарегистрированным целевым лицом ниже этого значения замена не выполняется; повысьте при ошибочной фиксации",
+   "tr": "Kayıtlı hedef yüze benzerlik bunun altındaysa takas yapılmaz; yanlış kilitleme olursa artırın"
+  },
+  {
    "zh": "与鼠标驱动的档位填同一个值。想调快慢，请调灵敏度。",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "填寫與滑鼠驅動程式相同的 DPI。要調整快慢，請調整靈敏度。",
@@ -11971,6 +11999,20 @@
    "tr": "Sunucu aramasında hata oluştu ({}); ayrıntılar günlükte. IP'yi elle girebilirsiniz."
   },
   {
+   "zh": "主机未及时返回可解码的画面。",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "主機未及時返回可解碼的畫面。",
+   "en": "The host did not return a decodable frame in time.",
+   "ja": "ホストがデコード可能なフレームを時間内に返しませんでした。",
+   "ko": "호스트가 제때 디코딩 가능한 프레임을 반환하지 않았습니다.",
+   "es": "El anfitrión no devolvió un fotograma decodificable a tiempo.",
+   "fr": "L'hôte n'a pas renvoyé d'image décodable à temps.",
+   "de": "Der Host hat rechtzeitig kein dekodierbares Bild zurückgegeben.",
+   "pt-BR": "O host não retornou um quadro decodificável a tempo.",
+   "ru": "Хост вовремя не вернул декодируемый кадр.",
+   "tr": "Ana makine zamanında çözülebilir bir kare döndürmedi."
+  },
+  {
    "zh": "主机未向 Xbox 服务注册。请在 Xbox 上打开「设置 → 设备和连接 → 远程功能」启用远程功能，并将电源模式设为「睡眠」后重试。",
    "src": "include/veyra/xbox/ErrorDiagnostics.h",
    "zh-TW": "主機未向 Xbox 服務註冊。請在 Xbox 上開啟「設定 → 裝置和連線 → 遠端功能」啟用遠端功能，並將電源模式設為「睡眠」後重試。",
@@ -12769,6 +12811,20 @@
    "tr": "Yalnızca zorunlu SDR önizleme kapalıyken tam ekranda HDR kaynak oynatırken (veya RTX Video HDR açıkken) Windows HDR'ı otomatik etkinleştirir, tam ekrandan çıkıldığında veya kapatıldığında eski hâline döndürür"
   },
   {
+   "zh": "仅处理目标脸",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "僅處理目標臉",
+   "en": "Target face only",
+   "ja": "対象の顔のみ",
+   "ko": "대상 얼굴만",
+   "es": "Solo el rostro objetivo",
+   "fr": "Visage cible uniquement",
+   "de": "Nur Zielgesicht",
+   "pt-BR": "Somente o rosto-alvo",
+   "ru": "Только целевое лицо",
+   "tr": "Yalnızca hedef yüz"
+  },
+  {
    "zh": "仅开镜",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "僅開鏡",
@@ -12837,6 +12893,20 @@
    "pt-BR": "Apenas desconectar (manter console ligado)",
    "ru": "Только отключиться (оставить консоль включённой)",
    "tr": "Yalnızca bağlantıyı kes (konsol açık kalsın)"
+  },
+  {
+   "zh": "仅替换资源包里登记的目标脸（按身份识别锁定），其他人不换；有 GAN 模型时用生成换脸，否则用形变换脸",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "僅替換資源包裡登記的目標臉（按身份識別鎖定），其他人不換；有 GAN 模型時用生成換臉，否則用形變換臉",
+   "en": "Only replaces the target face enrolled in the pack (locked by identity recognition); other people are never swapped. Uses a GAN model when present, otherwise landmark warp.",
+   "ja": "パックに登録された対象の顔だけを置換します（本人確認でロック）。他の人はスワップしません。GAN モデルがある場合は生成スワップ、ない場合はランドマークワープを使います。",
+   "ko": "팩에 등록된 대상 얼굴만 교체합니다(신원 인식으로 잠금). 다른 사람은 교체하지 않습니다. GAN 모델이 있으면 생성 스왑을, 없으면 랜드마크 워프를 사용합니다.",
+   "es": "Solo reemplaza el rostro objetivo registrado en el paquete (fijado por reconocimiento de identidad); nunca intercambia a otras personas. Usa un modelo GAN si está presente; si no, deformación por puntos de referencia.",
+   "fr": "Ne remplace que le visage cible enregistré dans le pack (verrouillé par reconnaissance d'identité) ; les autres personnes ne sont jamais échangées. Utilise un modèle GAN s'il est présent, sinon une déformation par points de repère.",
+   "de": "Ersetzt nur das im Paket eingetragene Zielgesicht (per Identitätserkennung gesperrt); andere Personen werden nie getauscht. Mit GAN-Modell generativer Tausch, sonst Landmarken-Verzerrung.",
+   "pt-BR": "Substitui apenas o rosto-alvo registrado no pacote (travado por reconhecimento de identidade); outras pessoas nunca são trocadas. Usa um modelo GAN quando presente; caso contrário, deformação por pontos de referência.",
+   "ru": "Заменяется только целевое лицо из пакета (фиксация по распознаванию идентичности); другие люди никогда не меняются. При наличии GAN-модели — генеративная замена, иначе деформация по точкам.",
+   "tr": "Yalnızca pakette kayıtlı hedef yüz değiştirilir (kimlik tanımayla kilitlenir); başka kişiler asla değiştirilmez. GAN modeli varsa üretici takas, yoksa işaret noktası deforme etme kullanılır."
   },
   {
    "zh": "仅本次运行有效",
@@ -14883,6 +14953,20 @@
    "tr": "Tam ekran yaklaşık bir karelik ekran gecikmesi kazandırır ve birleştiricinin üretilen kareleri düşürmesini önler."
   },
   {
+   "zh": "全屏显存保护已切换到窗口播放，串流和增强设置保持不变。",
+   "src": "src/ui/QmlPlayerBridge.cpp",
+   "zh-TW": "全螢幕顯示記憶體保護已切換到視窗播放，串流和增強設定保持不變。",
+   "en": "Fullscreen VRAM guard switched to windowed playback; stream and enhancement settings are unchanged.",
+   "ja": "全画面 VRAM 保護によりウィンドウ再生に切り替えました。ストリームとエンハンス設定はそのままです。",
+   "ko": "전체화면 VRAM 보호로 창 재생으로 전환했습니다. 스트림과 향상 설정은 그대로 유지됩니다.",
+   "es": "La protección de VRAM en pantalla completa cambió a reproducción en ventana; la transmisión y los ajustes de mejora siguen igual.",
+   "fr": "La protection VRAM en plein écran est passée en lecture fenêtrée ; le flux et les réglages d'amélioration restent inchangés.",
+   "de": "Der VRAM-Schutz im Vollbildmodus hat auf Fensterwiedergabe umgeschaltet; Stream- und Verbesserungseinstellungen bleiben unverändert.",
+   "pt-BR": "A proteção de VRAM em tela cheia mudou para reprodução em janela; a transmissão e as configurações de aprimoramento ficam inalteradas.",
+   "ru": "Защита видеопамяти в полноэкранном режиме переключила воспроизведение в окно; настройки потока и улучшения сохранены.",
+   "tr": "Tam ekran VRAM koruması pencereli oynatmaya geçti; akış ve iyileştirme ayarları aynı kalır."
+  },
+  {
    "zh": "全屏显存增长保护",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "全螢幕顯存增長保護",
@@ -14923,20 +15007,6 @@
    "pt-BR": "A tela de tela cheia foi desconectada. A janela foi restaurada.",
    "ru": "Полноэкранный дисплей отключён. Окно восстановлено.",
    "tr": "Tam ekran ekranının bağlantısı kesildi. Pencere geri yüklendi."
-  },
-  {
-   "zh": "全屏期间显存持续增长了 %1 GB，已退出全屏保护播放；当前会话使用窗口播放。增强设置保留。原因尚未确认，可开启设置中的 OBS 游戏采集兼容、重启后测试全屏。",
-   "src": "src/ui/QmlPlayerBridge.cpp",
-   "zh-TW": "全螢幕期間顯示記憶體持續增加了 %1 GB，已退出全螢幕保護播放；目前工作階段使用視窗播放。增強設定保留。原因尚未確認，可開啟設定中的 OBS 遊戲擷取相容、重新啟動後測試全螢幕。",
-   "en": "VRAM kept growing by %1 GB in fullscreen. Playback has returned to a window for this session, keeping enhancement settings. The cause is unconfirmed. You can enable OBS game capture compatibility in Settings, restart, and test fullscreen again.",
-   "ja": "全画面中に VRAM が %1 GB 増え続けたため、この再生はウィンドウ表示に戻りました。映像処理の設定は維持します。原因は未確認です。設定で OBS ゲームキャプチャ互換を有効にし、再起動して全画面を再テストできます。",
-   "ko": "전체 화면에서 VRAM이 %1GB 이상 계속 늘어 창 모드로 전환했습니다. 보정 설정은 유지되며 원인은 아직 확인되지 않았습니다. 설정에서 OBS 게임 캡처 호환성을 켜고 다시 시작한 뒤 확인할 수 있습니다.",
-   "es": "VRAM siguió creciendo %1 GB en pantalla completa. Playback ha regresado a una ventana para esta sesión, manteniendo la configuración de mejora. La causa no está confirmada. Puede activar OBS compatibilidad de captura de juego en Ajustes, reiniciar y probar pantalla completa de nuevo.",
-   "fr": "VRAM continue de croître par %1 GB en plein écran. Playback est retourné à une fenêtre pour cette session, conservant les paramètres d'amélioration. La cause n'est pas confirmée. Vous pouvez activer la compatibilité de capture de jeu OBS dans Paramètres, redémarrer et tester à nouveau plein écran.",
-   "de": "VRAM wuchs im Vollbild um %1 GB. Die Wiedergabe ist für diese Sitzung in ein Fenster zurückgekehrt, wobei die Erweiterungseinstellungen beibehalten wurden. Die Ursache ist nicht bestätigt. Sie können die OBS-Spielerfassungskompatibilität in den Einstellungen aktivieren, neu starten und den Vollbildmodus erneut testen.",
-   "pt-BR": "VRAM continuou a crescer em %1 GB em tela cheia. A reprodução retornou a uma janela para esta sessão, mantendo as configurações de realce. A causa não está confirmada. Você pode ativar OBS a compatibilidade de captura de jogo em Configurações, reiniciar e testar tela cheia novamente.",
-   "ru": "VRAM продолжает расти %1 GB в полноэкранном режиме. Воспроизведение возвратилось к окну для этой сессии, сохраняя настройки улучшения. Причина неподтверждена. Вы можете включить совместимость захвата игры OBS в настройках, перезагрузить и снова протестировать полный экран.",
-   "tr": "Tam ekranda VRAM %1 GB büyümeye devam etti. Bu oturum için oynatma pencereye döndü, iyileştirme ayarları korundu. Nedeni doğrulanmadı. Ayarlar'dan OBS oyun yakalama uyumluluğunu açıp yeniden başlatarak tam ekranı tekrar test edebilirsiniz."
   },
   {
    "zh": "全屏画面仍由 Windows 合成。若出现卡顿，可试用显示器支持的其他刷新率。",
@@ -18480,6 +18550,20 @@
    "pt-BR": "Restauração original + suavização natural",
    "ru": "Оригинальное восстановление + естественное сглаживание",
    "tr": "Özgün geri yükleme + doğal yumuşatma"
+  },
+  {
+   "zh": "原画保护和磨皮只作用于锁定的目标脸",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "原畫保護和磨皮只作用於鎖定的目標臉",
+   "en": "Original-quality guard and skin smoothing apply only to the locked target face",
+   "ja": "画質保護と美肌はロックした対象顔にのみ作用します",
+   "ko": "원본 화질 보호와 피부 보정은 잠긴 대상 얼굴에만 적용됩니다",
+   "es": "La protección de calidad original y el suavizado de piel se aplican solo al rostro objetivo fijado",
+   "fr": "La protection de la qualité d'origine et le lissage de peau ne s'appliquent qu'au visage cible verrouillé",
+   "de": "Originalqualitätsschutz und Hautglättung wirken nur auf das gesperrte Zielgesicht",
+   "pt-BR": "A proteção de qualidade original e a suavização de pele se aplicam somente ao rosto-alvo travado",
+   "ru": "Защита исходного качества и сглаживание кожи действуют только на зафиксированном целевом лице",
+   "tr": "Orijinal kalite koruması ve cilt yumuşatma yalnızca kilitli hedef yüze uygulanır"
   },
   {
    "zh": "原画信号输入权重",
@@ -23186,6 +23270,20 @@
    "tr": "Her zaman etkin: GPU önceliği en fazla Yüksek, arayüz yazılımla çizilir"
   },
   {
+   "zh": "姿态容忍",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "姿態容忍",
+   "en": "Pose tolerance",
+   "ja": "ポーズ許容度",
+   "ko": "자세 허용치",
+   "es": "Tolerancia de pose",
+   "fr": "Tolérance de pose",
+   "de": "Posentoleranz",
+   "pt-BR": "Tolerância de pose",
+   "ru": "Допуск позы",
+   "tr": "Poz toleransı"
+  },
+  {
    "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
    "src": "src/ui/bridge/Playback.cpp",
    "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
@@ -24150,6 +24248,20 @@
    "pt-BR": "Mostrar arquivo atual",
    "ru": "Показать текущий файл",
    "tr": "Mevcut dosyayı göster"
+  },
+  {
+   "zh": "定点换脸：资源包加载失败，换脸未启用",
+   "src": "src/pipeline/EnhanceGraph.cpp",
+   "zh-TW": "定點換臉：資源包載入失敗，換臉未啟用",
+   "en": "Targeted face swap: pack failed to load, swap disabled",
+   "ja": "対象顔スワップ：パックの読み込みに失敗しました。スワップは無効です",
+   "ko": "대상 얼굴 스왑: 팩 로드 실패, 스왑이 비활성화되었습니다",
+   "es": "Cambio de cara dirigido: el paquete no se pudo cargar; cambio desactivado",
+   "fr": "Échange de visage ciblé : échec du chargement du pack, échange désactivé",
+   "de": "Gezielter Gesichtstausch: Paket konnte nicht geladen werden, Tausch deaktiviert",
+   "pt-BR": "Troca de rosto direcionada: falha ao carregar o pacote, troca desativada",
+   "ru": "Точечная замена лица: не удалось загрузить пакет, замена отключена",
+   "tr": "Hedefli yüz takası: paket yüklenemedi, takas devre dışı"
   },
   {
    "zh": "实体手柄",
@@ -28364,20 +28476,6 @@
    "pt-BR": "Conectado a %1 · Teclado e mouse",
    "ru": "Подключено к %1 · Клавиатура и мышь",
    "tr": "%1 cihazına bağlandı · Klavye ve fare"
-  },
-  {
-   "zh": "已连接 Xbox，但 20 秒内没有收到画面。请重新连接。",
-   "src": "src/engine/EngineController.cpp",
-   "zh-TW": "已連接 Xbox，但 20 秒內沒有收到畫面。請重新連接。",
-   "en": "Connected to the Xbox, but no picture arrived within 20 seconds. Reconnect.",
-   "ja": "Xbox に接続しましたが、20 秒以内に映像が届きませんでした。再接続してください。",
-   "ko": "Xbox에 연결했지만 20초 이내에 화면이 도착하지 않았습니다. 다시 연결하세요.",
-   "es": "Conectado al Xbox, pero ninguna imagen llegó dentro de 20 segundos. Reconectar.",
-   "fr": "Connecté au Xbox, mais aucune image n'est arrivée en 20 secondes. Reconnectez-vous.",
-   "de": "Mit Xbox verbunden, aber kein Bild kam innerhalb von 20 Sekunden an. Wiederverbindung.",
-   "pt-BR": "Ligado ao Xbox, mas nenhuma imagem chegou dentro de 20 segundos. Reconectar.",
-   "ru": "Подключен к Xbox, но картинка не появилась в течение 20 секунд. Воссоединитесь.",
-   "tr": "Xbox'a bağlanıldı ama 20 saniye içinde görüntü gelmedi. Yeniden bağlanın."
   },
   {
    "zh": "已连接，但 20 秒内没有收到画面。请检查主机画面输出和编码设置。",
@@ -34499,6 +34597,48 @@
    "tr": "Başka kart"
   },
   {
+   "zh": "换脸 %1%",
+   "src": "src/ui/bridge/Enhancement.cpp",
+   "zh-TW": "換臉 %1%",
+   "en": "Face swap %1%",
+   "ja": "顔スワップ %1%",
+   "ko": "얼굴 스왑 %1%",
+   "es": "Cambio de cara %1%",
+   "fr": "Échange de visage %1%",
+   "de": "Gesichtstausch %1%",
+   "pt-BR": "Troca de rosto %1%",
+   "ru": "Замена лица %1%",
+   "tr": "Yüz takası %1%"
+  },
+  {
+   "zh": "换脸强度",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "換臉強度",
+   "en": "Swap strength",
+   "ja": "スワップ強度",
+   "ko": "스왑 강도",
+   "es": "Intensidad del cambio",
+   "fr": "Intensité de l'échange",
+   "de": "Tauschstärke",
+   "pt-BR": "Força da troca",
+   "ru": "Сила замены",
+   "tr": "Takas şiddeti"
+  },
+  {
+   "zh": "换脸资源包",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "換臉資源包",
+   "en": "Face-swap pack",
+   "ja": "顔スワップパック",
+   "ko": "얼굴 스왑 팩",
+   "es": "Paquete de cambio de cara",
+   "fr": "Pack d'échange de visage",
+   "de": "Gesichtstausch-Paket",
+   "pt-BR": "Pacote de troca de rosto",
+   "ru": "Пакет замены лица",
+   "tr": "Yüz takas paketi"
+  },
+  {
    "zh": "排序",
    "src": "qml/PlaylistWindow.qml",
    "zh-TW": "排序",
@@ -35885,6 +36025,20 @@
    "tr": "Buraya taşı"
   },
   {
+   "zh": "放在应用数据目录 face-swap 文件夹下的资源包（用 scripts/face-swap/enroll.py 生成）",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "放在應用資料目錄 face-swap 資料夾下的資源包（用 scripts/face-swap/enroll.py 生成）",
+   "en": "Pack placed in the face-swap folder under the app data directory (generated with scripts/face-swap/enroll.py)",
+   "ja": "アプリデータの face-swap フォルダに置くパック（scripts/face-swap/enroll.py で生成）",
+   "ko": "앱 데이터의 face-swap 폴더에 넣는 팩(scripts/face-swap/enroll.py로 생성)",
+   "es": "Paquete colocado en la carpeta face-swap de los datos de la aplicación (generado con scripts/face-swap/enroll.py)",
+   "fr": "Pack placé dans le dossier face-swap des données d'application (généré avec scripts/face-swap/enroll.py)",
+   "de": "Paket im face-swap-Ordner unter dem App-Datenverzeichnis (erzeugt mit scripts/face-swap/enroll.py)",
+   "pt-BR": "Pacote colocado na pasta face-swap nos dados do aplicativo (gerado com scripts/face-swap/enroll.py)",
+   "ru": "Пакет в папке face-swap в каталоге данных приложения (создаётся scripts/face-swap/enroll.py)",
+   "tr": "Uygulama veri dizinindeki face-swap klasörüne konan paket (scripts/face-swap/enroll.py ile üretilir)"
+  },
+  {
    "zh": "效果",
    "src": "qml/ColourPanel.qml",
    "zh-TW": "效果",
@@ -36670,7 +36824,7 @@
   },
   {
    "zh": "无",
-   "src": "qml/SettingsPage.qml",
+   "src": "qml/BeautyEditor.qml",
    "zh-TW": "無",
    "en": "None",
    "ja": "なし",
@@ -38781,6 +38935,20 @@
    "pt-BR": "VRAM cresceu em %1 GB sem uma mudança de configuração. A recuperação está sendo tentada; veja o registro diagnóstico do resultado. A causa não está confirmada.",
    "ru": "При этом он не изменился %1GB. Восстановление пытаются; см. диагностический журнал для результата. Причина не подтверждена.",
    "tr": "VRAM ayar değişikliği olmadan %1 GB büyüdü. Kurtarma deneniyor; sonuç için tanılama günlüğüne bakın. Nedeni doğrulanmadı."
+  },
+  {
+   "zh": "显存异常增长或持续接近当前预算时切换到窗口播放，保留串流和增强效果。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "顯示記憶體異常增長或持續接近當前預算時切換到視窗播放，保留串流和增強效果。",
+   "en": "Switches to windowed playback when VRAM grows abnormally or stays near its budget; stream and enhancement effects are kept.",
+   "ja": "VRAM が異常に増加するか予算近くが続く場合にウィンドウ再生へ切り替えます。ストリームとエンハンス効果は保持されます。",
+   "ko": "VRAM이 비정상적으로 증가하거나 예산에 가까이 계속 있으면 창 재생으로 전환합니다. 스트림과 향상 효과는 유지됩니다.",
+   "es": "Cambia a reproducción en ventana cuando la VRAM crece de forma anormal o se mantiene cerca de su presupuesto; se conservan la transmisión y los efectos de mejora.",
+   "fr": "Passe en lecture fenêtrée quand la VRAM augmente anormalement ou reste proche de son budget ; le flux et les effets d'amélioration sont conservés.",
+   "de": "Schaltet auf Fensterwiedergabe um, wenn der VRAM anormal wächst oder nahe seinem Budget bleibt; Stream und Verbesserungseffekte bleiben erhalten.",
+   "pt-BR": "Muda para reprodução em janela quando a VRAM cresce anormalmente ou permanece perto do orçamento; transmissão e efeitos de aprimoramento são mantidos.",
+   "ru": "Переключает воспроизведение в окно, когда видеопамять растёт аномально или долго держится у бюджета; поток и эффекты улучшения сохраняются.",
+   "tr": "VRAM anormal büyürse veya bütçesine yakın kalmaya devam ederse pencereli oynatmaya geçer; akış ve iyileştirme efektleri korunur."
   },
   {
    "zh": "显存紧张",
@@ -42477,20 +42645,6 @@
    "pt-BR": "Perda de pacote de rede detectada; %1 ponto(s) pulou automaticamente",
    "ru": "Обнаружена потеря сетевого пакета; %1 точка(ы) пропущена автоматически",
    "tr": "Ağ paket kaybı algılandı; %1 nokta otomatik atlandı"
-  },
-  {
-   "zh": "检测异常增长时自动退出全屏；默认关闭",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "偵測異常增長時自動退出全螢幕；預設關閉",
-   "en": "Exit fullscreen if abnormal growth is detected; off by default",
-   "ja": "異常な増加を検出すると全画面を解除（初期設定はオフ）",
-   "ko": "VRAM 사용량이 비정상적으로 늘면 전체 화면을 해제합니다. 기본은 꺼짐입니다.",
-   "es": "Exit fullscreen si se detecta un crecimiento anormal; apagado por defecto",
-   "fr": "Sortie en plein écran si une croissance anormale est détectée; désactivée par défaut",
-   "de": "Vollbild verlassen, wenn abnormales Wachstum erkannt wird; standardmäßig ausgeschaltet",
-   "pt-BR": "Sair do ecrã completo se for detectado um crescimento anormal; desligado por omissão",
-   "ru": "Выход полный экран, если обнаружен аномальный рост; выключен по умолчанию",
-   "tr": "Anormal büyüme algılanırsa tam ekrandan çık; varsayılan olarak kapalı"
   },
   {
    "zh": "模型 %1 · %2",
@@ -48737,6 +48891,20 @@
    "tr": "Hedef artık geçerli değil"
   },
   {
+   "zh": "目标换脸",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "目標換臉",
+   "en": "Targeted face swap",
+   "ja": "対象顔スワップ",
+   "ko": "대상 얼굴 스왑",
+   "es": "Cambio de cara dirigido",
+   "fr": "Échange de visage ciblé",
+   "de": "Gezielter Gesichtstausch",
+   "pt-BR": "Troca de rosto direcionada",
+   "ru": "Точечная замена лица",
+   "tr": "Hedefli yüz takası"
+  },
+  {
    "zh": "目标文件已存在，请使用其他名称",
    "src": "src/engine/VideoExportJob.cpp",
    "zh-TW": "目標檔案已存在，請使用其他名稱",
@@ -50345,6 +50513,20 @@
    "pt-BR": "Tempo esgotado ao aguardar o PIN de login do PlayStation. Reconecte.",
    "ru": "Истекло время ожидания PIN-кода входа PlayStation. Пожалуйста, переподключитесь.",
    "tr": "PlayStation giriş PIN'i beklenirken zaman aşımına uğradı. Lütfen yeniden bağlanın."
+  },
+  {
+   "zh": "等待 Xbox 启动串流或返回画面超时，请重新连接。",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "等待 Xbox 啟動串流或返回畫面超時，請重新連接。",
+   "en": "Timed out waiting for Xbox to start streaming or return a frame. Please reconnect.",
+   "ja": "Xbox のストリーム開始またはフレーム返却を待ってタイムアウトしました。再接続してください。",
+   "ko": "Xbox가 스트림을 시작하거나 프레임을 반환하기를 기다리다 시간 초과되었습니다. 다시 연결하세요.",
+   "es": "Tiempo agotado esperando a que Xbox inicie la transmisión o devuelva un fotograma. Vuelve a conectar.",
+   "fr": "Délai dépassé en attendant que la Xbox démarre le flux ou renvoie une image. Veuillez vous reconnecter.",
+   "de": "Zeitüberschreitung beim Warten auf Xbox-Streamstart oder ein Bild. Bitte erneut verbinden.",
+   "pt-BR": "Tempo esgotado aguardando o Xbox iniciar a transmissão ou retornar um quadro. Reconecte.",
+   "ru": "Истекло время ожидания запуска потока Xbox или возврата кадра. Подключитесь снова.",
+   "tr": "Xbox'ın akışı başlatması veya kare döndürmesi beklenirken zaman aşımı oldu. Yeniden bağlanın."
   },
   {
    "zh": "等待信号",
@@ -52473,6 +52655,20 @@
    "pt-BR": "Intensidade do degradê de fundo",
    "ru": "Сила фонового градиента",
    "tr": "Arka plan geçiş gücü"
+  },
+  {
+   "zh": "脸转到多大角度开始淡出换脸",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "臉轉到多大角度開始淡出換臉",
+   "en": "Face angle at which the swap starts to fade out",
+   "ja": "顔スワップがフェードアウトし始める顔の角度",
+   "ko": "얼굴 스왑이 사라지기 시작하는 얼굴 각도",
+   "es": "Ángulo del rostro a partir del cual el cambio empieza a desvanecerse",
+   "fr": "Angle du visage à partir duquel l'échange commence à s'estomper",
+   "de": "Gesichtswinkel, ab dem der Tausch ausblendet",
+   "pt-BR": "Ângulo do rosto a partir do qual a troca começa a desaparecer",
+   "ru": "Угол лица, начиная с которого замена начинает угасать",
+   "tr": "Takasın solmaya başladığı yüz açısı"
   },
   {
    "zh": "自动",
@@ -59585,6 +59781,20 @@
    "pt-BR": "Pular esta",
    "ru": "Пропустить этот",
    "tr": "Bunu atla"
+  },
+  {
+   "zh": "身份匹配",
+   "src": "qml/BeautyEditor.qml",
+   "zh-TW": "身份匹配",
+   "en": "Identity match",
+   "ja": "本人確認の一致度",
+   "ko": "신원 일치",
+   "es": "Coincidencia de identidad",
+   "fr": "Correspondance d'identité",
+   "de": "Identitätsübereinstimmung",
+   "pt-BR": "Correspondência de identidade",
+   "ru": "Совпадение идентичности",
+   "tr": "Kimlik eşleşmesi"
   },
   {
    "zh": "轨道 {} 所需字幕编解码器不可用",

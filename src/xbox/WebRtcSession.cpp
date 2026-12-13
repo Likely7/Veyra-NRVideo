@@ -119,6 +119,17 @@ VOID CALLBACK gamepadTimerCallback(PTP_CALLBACK_INSTANCE, PVOID context, PTP_TIM
 
 } // namespace
 
+PhysicalityMode physicalityMode() {
+    static const PhysicalityMode mode = [] {
+        char v[8]{};
+        const DWORD n = GetEnvironmentVariableA("VEYRA_XBOX_LEGACY_PHYSICALITY", v, sizeof(v));
+        const bool legacy = n > 0 && n < sizeof(v) && std::strcmp(v, "1") == 0;
+        if (legacy) log::info("xbox", "legacy gamepad physicality and one touch point (VEYRA_XBOX_LEGACY_PHYSICALITY=1)");
+        return legacy ? PhysicalityMode::Legacy : PhysicalityMode::Computed;
+    }();
+    return mode;
+}
+
 WebRtcSession::WebRtcSession() { logOnce(); }
 
 WebRtcSession::~WebRtcSession() { close(); }
@@ -392,7 +403,7 @@ void WebRtcSession::onMessageChannel(const std::string& text) {
             if (!sentPreference || !sentAlias) log::warn("xbox", "could not send the requested stream resolution");
         }
         if (input_ && input_->isOpen()) {
-            const auto report = clientMetadataReport(0, nowMs(), 0);
+            const auto report = clientMetadataReport(0, nowMs(), physicalityMode() == PhysicalityMode::Legacy ? 1 : 0);
             initialized &= sendBinary(input_,report.data(),report.size());
         }
         initialized &= sendClientConfig();
@@ -404,7 +415,7 @@ void WebRtcSession::onMessageChannel(const std::string& text) {
         const std::string target = j.value("target", "");
         const std::string id = j.value("id", "");
         log::info("xbox-message", target + " " + j.value("content", std::string()).substr(0, 300));
-        if (target.rfind("/streaming/touchcontrols", 0) == 0) {
+        if (target.rfind("/streaming/touchcontrols", 0) == 0 && physicalityMode() == PhysicalityMode::Computed) {
             // No touch input here: decline touch layouts so the title keeps reading the gamepad.
             if (type == "TransactionStart")
                 sendMessageJson(json{{"type", "ReceiverCancel"}, {"id", id}, {"cv", ""}}.dump());
@@ -489,7 +500,7 @@ void WebRtcSession::sendGamepad(const GamepadFrame& frame) {
     std::lock_guard lock(gate_->mutex);
     if(!gate_->open||!handshakeDone_)return;
     flushPendingGamepadAddLocked(false);
-    const auto report=gamepadReport(++inputSequence_,nowMs(),{frame});
+    const auto report=gamepadReport(++inputSequence_,nowMs(),{frame},physicalityMode());
     sendBinary(input_,report.data(),report.size());
 }
 void WebRtcSession::sendMouse(const MouseFrame& frame) {
