@@ -2,6 +2,7 @@
 
 #include "veyra/base/PortableLayout.h"
 #include <windows.h>
+#include <aclapi.h>
 
 namespace veyra::portable {
 
@@ -113,6 +114,77 @@ inline bool writeSmallFile(const std::filesystem::path& path, std::string_view d
 
 inline bool setInstalledVersions(const std::filesystem::path& root, const InstalledVersions& state) {
     return writeSmallFile(root / versionState, state.current + "\n" + state.previous + "\n");
+}
+
+inline bool daclGrantsSystemRead(PACL dacl) {
+    if (!dacl) return true; // NULL DACL grants full access.
+    BYTE systemSid[SECURITY_MAX_SID_SIZE]{};
+    DWORD sidSize = sizeof(systemSid);
+    if (!CreateWellKnownSid(WinLocalSystemSid, nullptr, systemSid, &sidSize)) return true;
+
+    ACL_SIZE_INFORMATION info{};
+    if (!GetAclInformation(dacl, &info, sizeof(info), AclSizeInformation)) return true;
+
+    constexpr DWORD kReadBits = FILE_READ_DATA | GENERIC_READ | GENERIC_ALL;
+    for (DWORD i = 0; i < info.AceCount; ++i) {
+        LPVOID rawAce = nullptr;
+        if (!GetAce(dacl, i, &rawAce) || !rawAce) continue;
+        const auto* header = static_cast<const ACE_HEADER*>(rawAce);
+        if (header->AceFlags & INHERIT_ONLY_ACE) continue;
+        if (header->AceType == ACCESS_DENIED_ACE_TYPE) {
+            const auto* denied = static_cast<const ACCESS_DENIED_ACE*>(rawAce);
+            if (EqualSid(const_cast<DWORD*>(&denied->SidStart), systemSid) && (denied->Mask & kReadBits))
+                return false;
+        } else if (header->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+            const auto* allowed = static_cast<const ACCESS_ALLOWED_ACE*>(rawAce);
+            if (EqualSid(const_cast<DWORD*>(&allowed->SidStart), systemSid) && (allowed->Mask & kReadBits))
+                return true;
+        }
+    }
+    return false;
+}
+
+// Clear an explicit/protected DACL on a staged or installed directory tree so
+// Windows re-propagates the installation root's inheritable ACEs (e.g. SYSTEM,
+// Administrators, Users) to the directory and its children. Uses an initialized
+// empty ACL (never a NULL DACL).
+inline bool restoreInheritedDacl(const std::filesystem::path& dir) {
+    if (!plainPath(dir, true)) return false;
+    ACL emptyDacl{};
+    if (!InitializeAcl(&emptyDacl, sizeof(emptyDacl), ACL_REVISION)) return false;
+    std::wstring target = dir.native();
+    return SetNamedSecurityInfoW(target.data(), SE_FILE_OBJECT,
+                                 DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION,
+                                 nullptr, nullptr, &emptyDacl, nullptr) == ERROR_SUCCESS;
+}
+
+// Self-heal an active directory whose DACL was locked by an earlier QTemporaryDir
+// portable update (SE_DACL_PROTECTED without SYSTEM read access) when its parent
+// directory itself grants SYSTEM read access.
+inline bool repairProtectedDaclIfNeeded(const std::filesystem::path& dir) {
+    const auto parent = dir.parent_path();
+    if (parent.empty() || !plainPath(dir, true) || !plainPath(parent, true)) return false;
+    PACL dirDacl = nullptr;
+    PSECURITY_DESCRIPTOR dirSd = nullptr;
+    if (GetNamedSecurityInfoW(dir.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                              nullptr, nullptr, &dirDacl, nullptr, &dirSd) != ERROR_SUCCESS)
+        return false;
+    struct SdGuard { PSECURITY_DESCRIPTOR sd; ~SdGuard() { if (sd) LocalFree(sd); } } dirGuard{dirSd};
+
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    if (!GetSecurityDescriptorControl(dirSd, &control, &revision)) return false;
+    if (!(control & SE_DACL_PROTECTED) || daclGrantsSystemRead(dirDacl)) return false;
+
+    PACL parentDacl = nullptr;
+    PSECURITY_DESCRIPTOR parentSd = nullptr;
+    if (GetNamedSecurityInfoW(parent.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                              nullptr, nullptr, &parentDacl, nullptr, &parentSd) != ERROR_SUCCESS)
+        return false;
+    SdGuard parentGuard{parentSd};
+    if (!daclGrantsSystemRead(parentDacl)) return false;
+
+    return restoreInheritedDacl(dir);
 }
 
 } // namespace veyra::portable
