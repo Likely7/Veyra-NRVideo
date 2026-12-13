@@ -4,7 +4,7 @@
 #include "ColorGrade.hlsli"
 cbuffer Params : register(b0) {
     uint width; uint height; uint transfer; uint reserved;
-    float limited; float matrix709; float primaries2020; float padding;
+    float limited; float matrix709; float primaries2020; uint chromaLocation;
     float4 colorRow0; float4 colorRow1; float4 colorRow2; float4 colorControls; float4 colorFlags;
 };
 Texture2D<float4> packedYuy2 : register(t0);
@@ -32,8 +32,21 @@ void main(uint3 p : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 gi
     const uint pairX = gtid.x >> 1u;
     const float4 pair=sYuy2[gtid.y][pairX];
     float y=(p.x&1)?pair.z:pair.x;
+    // 4:2:2 chroma siting (same rule as PackedCaptureToLinear.hlsl).
+    // Untagged (0) and left/co-sited (odd) locations: the odd pixel averages
+    // its pair's chroma with the next pair's, as before. Centered locations
+    // (even, non-zero) sit between the pair: each pixel pulls a quarter step
+    // toward its neighbour. The left neighbour of a tile's first pair is not
+    // in groupshared memory, so that one pixel reads the texture.
+    const bool odd=(p.x&1u)!=0u;
+    const bool centered=chromaLocation!=0u&&(chromaLocation&1u)==0u;
     float2 cbcr=pair.yw;
-    if(p.x&1)cbcr=0.5*(cbcr+sYuy2[gtid.y][pairX+1u].yw);
+    if(odd)cbcr=lerp(cbcr,sYuy2[gtid.y][pairX+1u].yw,centered?0.25:0.5);
+    else if(centered){
+        const uint sourcePair=p.x>>1u;
+        const float2 previous=pairX>0u?sYuy2[gtid.y][pairX-1u].yw:packedYuy2[uint2(sourcePair>0u?sourcePair-1u:0u,p.y)].yw;
+        cbcr=lerp(cbcr,previous,0.25);
+    }
     float2 uv=cbcr-128.0/255.0;
     if(limited>0.5){y=(y-16.0/255.0)*(255.0/219.0);uv*=255.0/224.0;}
     // Preserve head/footroom until the final RGB gamut clamp. Clipping Y
