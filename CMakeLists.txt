@@ -1675,6 +1675,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/bridge/VirtualCamera.cpp
     src/ui/bridge/View.cpp
     src/ui/bridge/Hotkeys.cpp
+    src/ui/bridge/LocalControl.cpp
     # Custom (Chrome bridge): local HTTP endpoint the browser extension posts to.
     src/ui/bridge/PlaybackServer.cpp
     include/veyra/ui/PlaybackServer.h
@@ -1702,6 +1703,33 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   set_target_properties(veyra_playback_server_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_playback_server_tests PRIVATE cxx_std_20)
   target_link_libraries(veyra_playback_server_tests PRIVATE veyra_base Qt6::Core Qt6::Network)
+  # Local control routes beyond capture (presets, FG, SR, NR, compare): HTTP layer only.
+  add_executable(veyra_local_control_server_tests tests/unit/LocalControlServerTests.cpp src/ui/bridge/PlaybackServer.cpp include/veyra/ui/PlaybackServer.h)
+  set_target_properties(veyra_local_control_server_tests PROPERTIES AUTOMOC ON)
+  target_compile_features(veyra_local_control_server_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_local_control_server_tests PRIVATE /utf-8)
+  target_link_libraries(veyra_local_control_server_tests PRIVATE veyra_base Qt6::Core Qt6::Network)
+  # Native local-control companion (tools/veyra-control/STREAM-DECK.md): one source, a console
+  # build for terminals and a windowless build for Stream Deck. Not part of the package.
+  foreach(_veyra_ctl veyra_ctl veyra_ctlw)
+    if(_veyra_ctl STREQUAL "veyra_ctlw")
+      add_executable(${_veyra_ctl} WIN32 tools/veyra-control/veyra-ctl.cpp)
+      target_compile_definitions(${_veyra_ctl} PRIVATE VEYRA_CTL_WINDOWLESS=1)
+      set_target_properties(${_veyra_ctl} PROPERTIES OUTPUT_NAME veyra-ctlw)
+    else()
+      add_executable(${_veyra_ctl} tools/veyra-control/veyra-ctl.cpp)
+      set_target_properties(${_veyra_ctl} PROPERTIES OUTPUT_NAME veyra-ctl)
+    endif()
+    target_compile_features(${_veyra_ctl} PRIVATE cxx_std_20)
+    target_compile_options(${_veyra_ctl} PRIVATE /utf-8 /W4)
+    target_link_libraries(${_veyra_ctl} PRIVATE winhttp advapi32 shell32)
+  endforeach()
+  add_executable(veyra_ctl_tests tests/unit/VeyraCtlTests.cpp src/ui/bridge/PlaybackServer.cpp include/veyra/ui/PlaybackServer.h)
+  set_target_properties(veyra_ctl_tests PROPERTIES AUTOMOC ON)
+  target_compile_features(veyra_ctl_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_ctl_tests PRIVATE /utf-8)
+  target_link_libraries(veyra_ctl_tests PRIVATE veyra_base Qt6::Core Qt6::Network advapi32)
+  add_dependencies(veyra_ctl_tests veyra_ctl veyra_ctlw)
   add_executable(veyra_local_ipc_tests tests/unit/LocalIpcServerTests.cpp src/ui/bridge/LocalIpcServer.cpp include/veyra/ui/LocalIpcServer.h)
   set_target_properties(veyra_local_ipc_tests PROPERTIES AUTOMOC ON)
   target_compile_features(veyra_local_ipc_tests PRIVATE cxx_std_20)
@@ -1825,6 +1853,13 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     target_include_directories(veyra_enhancement_hotkey_tests PRIVATE ${FFMPEG_INCLUDE_DIRS} apps/veyra/ui)
     target_compile_definitions(veyra_enhancement_hotkey_tests PRIVATE VEYRA_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
     target_link_libraries(veyra_enhancement_hotkey_tests PRIVATE veyra_qml_bridge Qt6::Test)
+    # Local control API: bridge dispatch, state, presets, control.json and the start-up preference.
+    add_executable(veyra_local_control_bridge_tests tests/integration/LocalControlBridgeTests.cpp)
+    target_compile_features(veyra_local_control_bridge_tests PRIVATE cxx_std_20)
+    target_compile_options(veyra_local_control_bridge_tests PRIVATE /utf-8)
+    target_link_options(veyra_local_control_bridge_tests PRIVATE /STACK:8388608)
+    target_include_directories(veyra_local_control_bridge_tests PRIVATE ${FFMPEG_INCLUDE_DIRS} apps/veyra/ui)
+    target_link_libraries(veyra_local_control_bridge_tests PRIVATE veyra_qml_bridge Qt6::Test)
   endif()
   # Wrap rules of the enhancement hotkeys: header-only, no Qt.
   add_executable(veyra_hotkey_cycle_tests tests/unit/HotkeyCycleTests.cpp)

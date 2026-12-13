@@ -13,7 +13,9 @@
 #include <QUrl>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <utility>
@@ -45,6 +47,94 @@ bool validHeaderName(const QByteArray& name) {
         return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || punctuation.contains(c);
     });
 }
+
+// Each control write route and the only body it accepts. The capture routes keep
+// their original 128-byte limit and replies; the other routes allow 512 bytes
+// (a preset name of up to 256 characters, as long as the UTF-8 body fits).
+enum class Schema { Empty, Preset, Enabled, Multiplier, Mode };
+struct ControlRoute {
+    const char* path;
+    ControlAction action;
+    Schema schema;
+    bool capture;
+};
+constexpr qsizetype captureControlBody = 128, controlBody = 512, presetNameLimit = 256;
+constexpr ControlRoute controlRoutes[] = {
+    {"/control/screenshot", ControlAction::Screenshot, Schema::Empty, true},
+    {"/control/record/start", ControlAction::RecordStart, Schema::Empty, true},
+    {"/control/record/stop", ControlAction::RecordStop, Schema::Empty, true},
+    {"/control/replay/save", ControlAction::ReplaySave, Schema::Empty, true},
+    {"/control/preset", ControlAction::PresetSelect, Schema::Preset, false},
+    {"/control/preset/next", ControlAction::PresetNext, Schema::Empty, false},
+    {"/control/preset/prev", ControlAction::PresetPrev, Schema::Empty, false},
+    {"/control/fg", ControlAction::FgSet, Schema::Enabled, false},
+    {"/control/fg/multiplier", ControlAction::FgMultiplierSet, Schema::Multiplier, false},
+    {"/control/fg/multiplier/next", ControlAction::FgMultiplierNext, Schema::Empty, false},
+    {"/control/sr", ControlAction::SrSet, Schema::Enabled, false},
+    {"/control/nr", ControlAction::NrSet, Schema::Enabled, false},
+    {"/control/compare", ControlAction::CompareSet, Schema::Mode, false},
+    {"/control/compare/toggle", ControlAction::CompareToggle, Schema::Empty, false},
+};
+
+// A JSON number that is a whole number in [low, high]; true, "1" and 1.5 are not.
+bool wholeNumber(const QJsonValue& value, int low, int high, int& out) {
+    if (!value.isDouble()) return false;
+    const double number = value.toDouble();
+    if (!std::isfinite(number) || std::trunc(number) != number || number < low || number > high) return false;
+    out = int(number);
+    return true;
+}
+
+// The object has exactly these keys: unknown fields are refused, not ignored.
+bool onlyKeys(const QJsonObject& object, std::initializer_list<QLatin1String> keys) {
+    if (object.size() != qsizetype(keys.size())) return false;
+    return std::all_of(keys.begin(), keys.end(), [&](QLatin1String key) { return object.contains(key); });
+}
+
+// Fills the command from the body; returns why the body does not fit the route, or nullptr.
+const char* parseParameters(Schema schema, const QJsonObject& body, ControlCommand& command) {
+    switch (schema) {
+    case Schema::Empty:
+        return body.isEmpty() ? nullptr : "control does not take parameters";
+    case Schema::Preset:
+        if (onlyKeys(body, {QLatin1String("index")}))
+            return wholeNumber(body.value(QLatin1String("index")), 0, 100000, command.index) ? nullptr : "index must be a whole number";
+        if (onlyKeys(body, {QLatin1String("name")})) {
+            const auto value = body.value(QLatin1String("name"));
+            if (!value.isString()) return "name must be a string";
+            const auto name = value.toString();  // as saved: not trimmed
+            const bool control = std::any_of(name.begin(), name.end(), [](QChar c) { return c.unicode() < 0x20 || c.unicode() == 0x7f; });
+            if (name.isEmpty() || name.size() > presetNameLimit || control) return "invalid preset name";
+            command.index = -1;
+            command.name = name;
+            return nullptr;
+        }
+        return "expected exactly one of index or name";
+    case Schema::Enabled:
+        if (!onlyKeys(body, {QLatin1String("enabled")}) || !body.value(QLatin1String("enabled")).isBool())
+            return "expected {\"enabled\":true|false}";
+        command.enabled = body.value(QLatin1String("enabled")).toBool();
+        return nullptr;
+    case Schema::Multiplier:
+        if (!onlyKeys(body, {QLatin1String("value")}) || !wholeNumber(body.value(QLatin1String("value")), 1, 16, command.value))
+            return "expected {\"value\":<whole number>}";
+        return nullptr;
+    case Schema::Mode:
+        if (!onlyKeys(body, {QLatin1String("mode")}) || !wholeNumber(body.value(QLatin1String("mode")), 0, 2, command.value))
+            return "expected {\"mode\":0|1|2}";
+        return nullptr;
+    }
+    return "invalid parameters";
+}
+
+// Replies of the routes added after the capture routes: `error` is one of a closed
+// set of codes (docs/LOCAL_CAPTURE_CONTROL.md); `message` is for people only.
+constexpr qsizetype messageLimit = 512;
+QByteArray errorBody(const char* error, const QString& message = {}) {
+    QJsonObject body{{"ok", false}, {"error", QString::fromLatin1(error)}};
+    if (!message.isEmpty()) body.insert("message", message.left(messageLimit));
+    return QJsonDocument(body).toJson(QJsonDocument::Compact);
+}
 }
 PlaybackServer::PlaybackServer(PlayHandler handler,QObject* parent)
     :QObject(parent),handler_(std::move(handler)){
@@ -55,8 +145,28 @@ PlaybackServer::~PlaybackServer(){server_.close();}
 
 void PlaybackServer::setControlHandlers(ControlHandler control, StateHandler state) {
     setControlEnabled(false);
-    control_ = std::move(control);
+    command_ = nullptr;
+    if (control) command_ = [control = std::move(control)](const ControlCommand& command) -> ControlReply {
+        switch (command.action) {
+        case ControlAction::Screenshot: return {control(CaptureControlAction::Screenshot), {}};
+        case ControlAction::RecordStart: return {control(CaptureControlAction::RecordStart), {}};
+        case ControlAction::RecordStop: return {control(CaptureControlAction::RecordStop), {}};
+        case ControlAction::ReplaySave: return {control(CaptureControlAction::ReplaySave), {}};
+        default: return {CaptureControlResult::Unavailable, {}};
+        }
+    };
     state_ = std::move(state);
+    presets_ = nullptr;
+    captureOnly_ = true;
+    emit controlChanged();
+}
+
+void PlaybackServer::setCommandHandlers(CommandHandler command, StateHandler state, ListHandler presets) {
+    setControlEnabled(false);
+    command_ = std::move(command);
+    state_ = std::move(state);
+    presets_ = std::move(presets);
+    captureOnly_ = false;
     emit controlChanged();
 }
 
@@ -164,48 +274,65 @@ void PlaybackServer::handleControl(QTcpSocket* socket, const QByteArray& method,
         return;
     }
 
-    if (method == "GET" && path == "/control/state") {
+    // Reads: the state, and the presets of the current mode. One limiter for both.
+    const bool presetsRead = path == "/control/presets" && !captureOnly_ && presets_;
+    if (method == "GET" && (path == "/control/state" || presetsRead)) {
         if (!body.isEmpty()) { respond(socket, 400, R"({"ok":false,"error":"unexpected body"})"); return; }
         if (lastControlRead_.isValid() && lastControlRead_.elapsed() < 250) {
             respond(socket, 429, R"({"ok":false,"error":"state rate limit"})");
             return;
         }
         lastControlRead_.start();
-        auto state = state_();
+        auto state = presetsRead ? presets_() : state_();
         state.insert("ok", true);
         respond(socket, 200, QJsonDocument(state).toJson(QJsonDocument::Compact));
         return;
     }
 
-    static constexpr std::pair<const char*, CaptureControlAction> routes[] = {
-        {"/control/screenshot", CaptureControlAction::Screenshot},
-        {"/control/record/start", CaptureControlAction::RecordStart},
-        {"/control/record/stop", CaptureControlAction::RecordStop},
-        {"/control/replay/save", CaptureControlAction::ReplaySave}
-    };
-    const auto route = std::find_if(std::begin(routes), std::end(routes), [&](const auto& entry) { return path == entry.first; });
-    if (method != "POST" || route == std::end(routes)) { respond(socket, 404, R"({"ok":false,"error":"not found"})"); return; }
-    if (body.size() > 128) { respond(socket, 413, R"({"ok":false,"error":"control body too large"})"); return; }
+    const auto route = std::find_if(std::begin(controlRoutes), std::end(controlRoutes), [&](const ControlRoute& entry) {
+        return path == entry.path && (entry.capture || !captureOnly_);
+    });
+    if (method != "POST" || route == std::end(controlRoutes)) { respond(socket, 404, R"({"ok":false,"error":"not found"})"); return; }
+    // The capture routes run the same checks as before, with their original replies.
+    const bool capture = route->capture;
+    if (body.size() > (capture ? captureControlBody : controlBody)) {
+        respond(socket, 413, capture ? QByteArray(R"({"ok":false,"error":"control body too large"})") : errorBody("too_large"));
+        return;
+    }
+    ControlCommand command;
+    command.action = route->action;
     if (!body.isEmpty()) {
         if (contentType.split(';').first().trimmed().toLower() != "application/json") {
-            respond(socket, 415, R"({"ok":false,"error":"expected application/json"})");
+            respond(socket, 415, capture ? QByteArray(R"({"ok":false,"error":"expected application/json"})")
+                                         : errorBody("unsupported_media_type", QStringLiteral("expected application/json")));
             return;
         }
-        const auto doc = QJsonDocument::fromJson(body);
-        if (!doc.isObject() || !doc.object().isEmpty()) {
-            respond(socket, 400, R"({"ok":false,"error":"control does not take parameters"})");
+        QJsonParseError parse;
+        const auto doc = QJsonDocument::fromJson(body, &parse);
+        if (parse.error != QJsonParseError::NoError || !doc.isObject()) {
+            respond(socket, 400, capture ? QByteArray(R"({"ok":false,"error":"control does not take parameters"})")
+                                         : errorBody("bad_json", QStringLiteral("expected a JSON object")));
             return;
         }
+        if (const char* error = parseParameters(route->schema, doc.object(), command)) {
+            respond(socket, 400, capture ? QByteArray(R"({"ok":false,"error":"control does not take parameters"})")
+                                         : errorBody("invalid_parameters", QString::fromLatin1(error)));
+            return;
+        }
+    } else if (route->schema != Schema::Empty) {
+        respond(socket, 400, errorBody("missing_parameters"));
+        return;
     }
     if (controlPending_ || (lastControlWrite_.isValid() && lastControlWrite_.elapsed() < 300)) {
-        respond(socket, 429, R"({"ok":false,"error":"control rate limit"})");
+        respond(socket, 429, capture ? QByteArray(R"({"ok":false,"error":"control rate limit"})") : errorBody("rate_limited"));
         return;
     }
 
     lastControlWrite_.start();
     controlPending_ = true;
     const auto generation = controlGeneration_;
-    QMetaObject::invokeMethod(this, [this, reply = QPointer<QTcpSocket>(socket), action = route->second, generation] {
+    QMetaObject::invokeMethod(this, [this, reply = QPointer<QTcpSocket>(socket), command, capture,
+                                     routePath = QByteArray(route->path), generation] {
         if (generation != controlGeneration_) {
             if (reply) respond(reply, 403, R"({"ok":false,"error":"control authorization revoked"})");
             return;
@@ -214,19 +341,39 @@ void PlaybackServer::handleControl(QTcpSocket* socket, const QByteArray& method,
             controlPending_ = false;
             return;
         }
-        const auto result = control_(action);
+        const auto outcome = command_(command);
         if (generation == controlGeneration_) controlPending_ = false;
-        if (!reply) return;
-        switch (result) {
-        case CaptureControlResult::Accepted:
-            respond(reply, 202, R"({"ok":true,"result":"accepted"})"); break;
-        case CaptureControlResult::Unchanged:
-            respond(reply, 200, R"({"ok":true,"result":"unchanged"})"); break;
-        case CaptureControlResult::Busy:
-            respond(reply, 409, R"({"ok":false,"error":"capture busy"})"); break;
-        case CaptureControlResult::Unavailable:
-            respond(reply, 409, R"({"ok":false,"error":"capture unavailable"})"); break;
+        int status = 409;
+        QByteArray answer;
+        if (capture) {
+            // The original routes answer exactly as before.
+            switch (outcome.result) {
+            case CaptureControlResult::Accepted: status = 202; answer = R"({"ok":true,"result":"accepted"})"; break;
+            case CaptureControlResult::Unchanged: status = 200; answer = R"({"ok":true,"result":"unchanged"})"; break;
+            case CaptureControlResult::Busy: answer = R"({"ok":false,"error":"capture busy"})"; break;
+            case CaptureControlResult::Unavailable:
+            case CaptureControlResult::Refused: answer = R"({"ok":false,"error":"capture unavailable"})"; break;
+            case CaptureControlResult::Invalid: status = 400; answer = R"({"ok":false,"error":"invalid parameters"})"; break;
+            }
+        } else {
+            switch (outcome.result) {
+            case CaptureControlResult::Accepted:
+            case CaptureControlResult::Unchanged: {
+                const bool accepted = outcome.result == CaptureControlResult::Accepted;
+                status = accepted ? 202 : 200;
+                QJsonObject object{{"ok", true}, {"result", accepted ? "accepted" : "unchanged"}};
+                if (!outcome.message.isEmpty()) object.insert("message", outcome.message.left(messageLimit));
+                answer = QJsonDocument(object).toJson(QJsonDocument::Compact);
+                break;
+            }
+            case CaptureControlResult::Busy: answer = errorBody("busy", outcome.message); break;
+            case CaptureControlResult::Unavailable: answer = errorBody("unavailable", outcome.message); break;
+            case CaptureControlResult::Refused: answer = errorBody("refused", outcome.message); break;
+            case CaptureControlResult::Invalid: status = 400; answer = errorBody("invalid", outcome.message); break;
+            }
         }
+        log::info("local-control", std::format("{} -> {}", routePath.toStdString(), status));
+        if (reply) respond(reply, status, answer);
     }, Qt::QueuedConnection);
 }
 

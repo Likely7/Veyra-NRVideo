@@ -12853,20 +12853,6 @@
    "tr": "Bu oturum için"
   },
   {
-   "zh": "仅本次运行有效。将连接信息提供给信任的本机工具。",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "僅本次執行有效。請將連線資訊提供給信任的本機工具。",
-   "en": "Applies to this session only. Share the connection details with trusted tools on this computer.",
-   "ja": "今回の起動中のみ有効です。接続情報は信頼できるローカルツールに渡してください。",
-   "ko": "이번 실행에서만 유효합니다. 연결 정보는 신뢰할 수 있는 로컬 도구에 제공하세요.",
-   "es": "Solo se aplica a esta sesión. Comparte los datos de conexión con herramientas locales de confianza.",
-   "fr": "Valable seulement pour cette session. Communiquez les informations de connexion à des outils locaux de confiance.",
-   "de": "Gilt nur für diese Sitzung. Geben Sie die Verbindungsdaten an vertrauenswürdige lokale Tools weiter.",
-   "pt-BR": "Válido apenas nesta sessão. Compartilhe os dados de conexão com ferramentas locais confiáveis.",
-   "ru": "Действует только в этом сеансе. Передавайте данные подключения доверенным локальным инструментам.",
-   "tr": "Yalnızca bu oturuma uygulanır. Bağlantı bilgilerini bu bilgisayardaki güvenilir araçlarla paylaşın."
-  },
-  {
    "zh": "仅清空列表，不删除硬盘文件",
    "src": "qml/PlaylistWindow.qml",
    "zh-TW": "僅清空清單，不刪除硬碟檔案",
@@ -14407,18 +14393,18 @@
    "tr": "Yırtılmaya izin ver modunda gerçek ekran çıkışı ölçülemez"
   },
   {
-   "zh": "允许本机控制录制和截图",
+   "zh": "允许本机工具控制 Veyra",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "允許本機控制錄製和擷圖",
-   "en": "Allow local recording and screenshot control",
-   "ja": "ローカルツールによる録画とスクリーンショットの操作を許可",
-   "ko": "로컬 도구에서 녹화 및 스크린샷 제어 허용",
-   "es": "Permitir el control local de grabaciones y capturas",
-   "fr": "Autoriser le contrôle local de l’enregistrement et des captures",
-   "de": "Lokale Steuerung von Aufnahmen und Screenshots erlauben",
-   "pt-BR": "Permitir controle local de gravações e capturas de tela",
-   "ru": "Разрешить локальное управление записью и снимками экрана",
-   "tr": "Yerel kayıt ve ekran görüntüsü kontrolüne izin ver"
+   "zh-TW": "允許本機工具控制 Veyra",
+   "en": "Allow local tools to control Veyra",
+   "ja": "ローカルツールによる Veyra の操作を許可",
+   "ko": "로컬 도구에서 Veyra 제어 허용",
+   "es": "Permitir que herramientas locales controlen Veyra",
+   "fr": "Autoriser les outils locaux à contrôler Veyra",
+   "de": "Lokalen Tools die Steuerung von Veyra erlauben",
+   "pt-BR": "Permitir que ferramentas locais controlem o Veyra",
+   "ru": "Разрешить локальным инструментам управлять Veyra",
+   "tr": "Yerel araçların Veyra'yı kontrol etmesine izin ver"
   },
   {
    "zh": "先在 Windows 中关闭采集卡的“侦听此设备”，或把目标改回原设备。确认后打开 VB-Audio 安装器，选择 Remove Driver 并按提示重启。其他使用 VB-CABLE 的软件也会失去这条音频通路。",
@@ -20524,6 +20510,20 @@
    "pt-BR": "Pré-aquecer só o núcleo da NVIDIA ao iniciar",
    "ru": "При запуске заранее готовить только ядро NVIDIA",
    "tr": "Başlangıçta yalnızca NVIDIA çekirdeğini ön ısıt"
+  },
+  {
+   "zh": "启动时开启本机控制",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "啟動時開啟本機控制",
+   "en": "Turn on local control at startup",
+   "ja": "起動時にローカル操作をオンにする",
+   "ko": "시작 시 로컬 제어 켜기",
+   "es": "Activar el control local al iniciar",
+   "fr": "Activer le contrôle local au démarrage",
+   "de": "Lokale Steuerung beim Start einschalten",
+   "pt-BR": "Ativar o controle local ao iniciar",
+   "ru": "Включать локальное управление при запуске",
+   "tr": "Başlangıçta yerel kontrolü aç"
   },
   {
    "zh": "启动时检测到小飞机（RTSS）、NVIDIA 信息浮窗或游戏加加就改用软件绘制界面，它们只显示在视频上",
@@ -30606,6 +30606,20 @@
    "tr": "Bu derlemede ONNX Runtime DirectML desteği bulunmuyor"
   },
   {
+   "zh": "当前模式下没有这个预设",
+   "src": "src/ui/bridge/LocalControl.cpp",
+   "zh-TW": "目前模式下沒有這個預設",
+   "en": "No such preset in the current mode",
+   "ja": "現在のモードにこのプリセットはありません",
+   "ko": "현재 모드에 해당 프리셋이 없습니다",
+   "es": "Ese preajuste no existe en el modo actual",
+   "fr": "Ce préréglage n'existe pas dans le mode actuel",
+   "de": "Dieses Preset gibt es im aktuellen Modus nicht",
+   "pt-BR": "Essa predefinição não existe no modo atual",
+   "ru": "В текущем режиме нет такого пресета",
+   "tr": "Geçerli modda böyle bir ön ayar yok"
+  },
+  {
    "zh": "当前每秒送显 %1 帧、显卡占用 %2%。高质量送显缩放每送显一帧都要算一次，可在 显示 → 送显画面缩放 改为「省性能」。",
    "src": "src/ui/bridge/Status.cpp",
    "zh-TW": "目前每秒送顯 %1 幀、顯示卡佔用 %2%。高品質送顯縮放每送顯一幀都要算一次，可在 顯示 → 送顯畫面縮放 改為「省效能」。",
@@ -30800,6 +30814,20 @@
    "pt-BR": "Combinação atual: conteúdo %1 · ambiente %2",
    "ru": "Текущая комбинация: контент %1 Окружающая среда %2",
    "tr": "Mevcut birleşim: içerik %1 · ortam %2"
+  },
+  {
+   "zh": "当前补帧后端不提供 %1X",
+   "src": "src/ui/bridge/LocalControl.cpp",
+   "zh-TW": "目前補幀後端不提供 %1X",
+   "en": "The current Frame Gen backend does not offer %1X",
+   "ja": "現在のフレーム生成バックエンドは %1X に対応していません",
+   "ko": "현재 프레임 생성 백엔드는 %1X를 제공하지 않습니다",
+   "es": "El motor de interpolación actual no ofrece %1X",
+   "fr": "Le moteur d'interpolation actuel ne propose pas %1X",
+   "de": "Das aktuelle Zwischenbild-Backend bietet %1X nicht an",
+   "pt-BR": "O back-end de interpolação atual não oferece %1X",
+   "ru": "Текущий движок интерполяции не поддерживает %1X",
+   "tr": "Geçerli Kare Üretimi arka ucu %1X sunmuyor"
   },
   {
    "zh": "当前补帧方式（XeSS）不支持，切换其他补帧方式可用。",
@@ -31122,6 +31150,20 @@
    "pt-BR": "Configurações de gravação, replay e câmera virtual",
    "ru": "Настройки записи, повтора и виртуальной камеры",
    "tr": "Kayıt, Tekrar ve Sanal Kamera Ayarları"
+  },
+  {
+   "zh": "录制、截图、预设、补帧、超分、NR 与对比。每次开启都会生成新凭据，并在开启期间写入数据文件夹的 control.json，本账户下运行的程序都能读取；只把连接信息交给信任的本机工具。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "錄製、擷圖、預設、補幀、超解析、NR 與對比。每次開啟都會產生新憑證，並在開啟期間寫入資料目錄中的 control.json，本帳戶下執行的程式都能讀取；只把連線資訊交給信任的本機工具。",
+   "en": "Recording, screenshots, presets, Frame Gen, SR, NR and Compare. Each time it is turned on a new credential is created and, while on, saved to control.json in the data folder, where any program running under this account can read it; share the connection details only with trusted tools on this computer.",
+   "ja": "録画、スクリーンショット、プリセット、フレーム生成、超解像、NR、比較。オンにするたびに新しい資格情報が作られ、オンの間はデータフォルダーの control.json に保存されます（このアカウントで動くプログラムは読み取れます）。接続情報は信頼できるローカルツールにだけ渡してください。",
+   "ko": "녹화, 스크린샷, 프리셋, 프레임 생성, SR, NR, 비교. 켤 때마다 새 자격 증명이 만들어지고, 켜져 있는 동안 데이터 폴더의 control.json에 저장됩니다(이 계정으로 실행되는 프로그램은 읽을 수 있음). 연결 정보는 신뢰할 수 있는 로컬 도구에만 제공하세요.",
+   "es": "Grabación, capturas, preajustes, interpolación, SR, NR y comparación. Cada vez que se activa se crea una credencial nueva que, mientras está activo, se guarda en control.json en la carpeta de datos, donde cualquier programa de esta cuenta puede leerla; comparte los datos de conexión solo con herramientas de confianza de este equipo.",
+   "fr": "Enregistrement, captures, préréglages, interpolation, SR, NR et comparaison. Chaque activation crée un nouvel identifiant qui, tant que l'option est active, est enregistré dans control.json dans le dossier de données, lisible par tout programme exécuté sous ce compte ; ne donnez les informations de connexion qu'à des outils de confiance de cet ordinateur.",
+   "de": "Aufnahme, Screenshots, Presets, Zwischenbilder, SR, NR und Vergleich. Bei jedem Einschalten wird ein neuer Zugangsschlüssel erzeugt und, solange die Option aktiv ist, in control.json im Datenordner gespeichert, wo jedes unter diesem Konto laufende Programm ihn lesen kann; geben Sie die Verbindungsdaten nur an vertrauenswürdige Tools auf diesem Computer weiter.",
+   "pt-BR": "Gravação, capturas, predefinições, interpolação, SR, NR e comparação. Cada vez que é ativado, uma nova credencial é criada e, enquanto ativo, salva em control.json na pasta de dados, onde qualquer programa desta conta pode lê-la; compartilhe os dados da conexão só com ferramentas confiáveis deste computador.",
+   "ru": "Запись, скриншоты, пресеты, интерполяция, SR, NR и сравнение. При каждом включении создаются новые учётные данные; пока функция включена, они хранятся в control.json в папке данных, и их может прочитать любая программа этой учётной записи; передавайте данные подключения только доверенным локальным инструментам.",
+   "tr": "Kayıt, ekran görüntüsü, ön ayarlar, Kare Üretimi, SR, NR ve karşılaştırma. Her açılışta yeni bir kimlik bilgisi oluşturulur ve açık kaldığı sürece veri klasöründeki control.json dosyasına kaydedilir; bu hesapla çalışan her program onu okuyabilir. Bağlantı bilgilerini yalnızca bu bilgisayardaki güvenilir araçlarla paylaşın."
   },
   {
    "zh": "录制与摄像机",
@@ -36975,6 +37017,20 @@
    "pt-BR": "Não foi possível gravar na pasta de atualização",
    "ru": "Не удалось записать данные в папку обновления",
    "tr": "Güncelleme klasörüne yazılamıyor"
+  },
+  {
+   "zh": "无法写入本机控制连接文件，仍可用“复制连接信息”",
+   "src": "src/ui/bridge/LocalControl.cpp",
+   "zh-TW": "無法寫入本機控制連線檔案，仍可用「複製連線資訊」",
+   "en": "Could not write the local control connection file; “Copy connection details” still works",
+   "ja": "ローカル操作の接続ファイルを書き込めませんでした。「接続情報をコピー」は引き続き使えます",
+   "ko": "로컬 제어 연결 파일을 쓸 수 없습니다. ‘연결 정보 복사’는 계속 사용할 수 있습니다",
+   "es": "No se pudo escribir el archivo de conexión del control local; «Copiar datos de conexión» sigue funcionando",
+   "fr": "Impossible d'écrire le fichier de connexion du contrôle local ; « Copier les informations de connexion » fonctionne toujours",
+   "de": "Die Verbindungsdatei für die lokale Steuerung konnte nicht geschrieben werden; „Verbindungsdaten kopieren“ funktioniert weiterhin",
+   "pt-BR": "Não foi possível gravar o arquivo de conexão do controle local; “Copiar dados da conexão” continua funcionando",
+   "ru": "Не удалось записать файл подключения локального управления; «Копировать данные подключения» по-прежнему работает",
+   "tr": "Yerel kontrol bağlantı dosyası yazılamadı; “Bağlantı bilgilerini kopyala” hâlâ çalışıyor"
   },
   {
    "zh": "无法分配媒体上下文",
@@ -68475,6 +68531,20 @@
    "pt-BR": "Desligado por omissão. Em usos DeckLink; off usa DirectShow. Requer Vídeo de Desktop. Reselecionar o dispositivo e formato, em seguida, reconectar. As preferências do driver não são alteradas.",
    "ru": "По умолчанию. При использовании DeckLink; при выключении используется DirectShow. Требуется настольное видео. Выберите устройство и формат, затем подключитесь. Предпочтения водителей не меняются.",
    "tr": "Varsayılan olarak kapalı. Açık DeckLink, kapalı DirectShow kullanır. Desktop Video gerektirir. Cihazı ve formatı yeniden seçip yeniden bağlanın. Sürücü tercihleri değiştirilmez."
+  },
+  {
+   "zh": "默认关闭。开启后每次启动都会自动开启上一项（凭据仍每次更新），连接文件只有你的账户可读。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "預設關閉。開啟後每次啟動都會自動開啟上一項（憑證仍每次更新），連線檔案只有你的帳戶可讀。",
+   "en": "Off by default. When on, the option above is turned on at every startup (with a new credential each time); only your account can read the connection file.",
+   "ja": "既定ではオフです。オンにすると起動のたびに上の項目が自動でオンになります（資格情報は毎回新しくなります）。接続ファイルはあなたのアカウントだけが読めます。",
+   "ko": "기본값은 꺼짐입니다. 켜면 시작할 때마다 위 항목이 자동으로 켜집니다(자격 증명은 매번 새로 만들어짐). 연결 파일은 내 계정만 읽을 수 있습니다.",
+   "es": "Desactivado de forma predeterminada. Si se activa, la opción anterior se activa en cada inicio (con una credencial nueva cada vez); solo tu cuenta puede leer el archivo de conexión.",
+   "fr": "Désactivé par défaut. Une fois activé, l'option ci-dessus s'active à chaque démarrage (avec un nouvel identifiant à chaque fois) ; seul votre compte peut lire le fichier de connexion.",
+   "de": "Standardmäßig aus. Wenn aktiviert, wird die Option darüber bei jedem Start eingeschaltet (jedes Mal mit neuem Zugangsschlüssel); nur Ihr Konto kann die Verbindungsdatei lesen.",
+   "pt-BR": "Desativado por padrão. Quando ativado, a opção acima é ligada a cada inicialização (com uma nova credencial a cada vez); só a sua conta pode ler o arquivo de conexão.",
+   "ru": "По умолчанию выключено. Если включить, параметр выше будет включаться при каждом запуске (каждый раз с новыми учётными данными); файл подключения может читать только ваша учётная запись.",
+   "tr": "Varsayılan olarak kapalı. Açıkken yukarıdaki seçenek her başlangıçta açılır (her seferinde yeni kimlik bilgisiyle); bağlantı dosyasını yalnızca hesabınız okuyabilir."
   },
   {
    "zh": "默认关闭。开启后首页空闲时预先准备已启用的单层 NR 或超分，首次打开约快 2 秒；准备好后会一直占用约 0.8–1.8 GB 显存，直到打开视频",

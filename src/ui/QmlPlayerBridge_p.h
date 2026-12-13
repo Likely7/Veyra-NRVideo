@@ -243,6 +243,9 @@ struct QmlPlayerBridge::Impl {
     engine::EngineController& engine;
     PlayerUiFacade facade;
     QPointer<PlaybackServer> localCaptureServer;
+    // The control.json this run wrote (LocalControl.cpp): its token and exact
+    // bytes, so only that file is ever removed. Empty when none.
+    QByteArray localControlFileToken, localControlFileBytes;
 
     // Announce the effective format on the first picture and on format changes.
     std::unique_ptr<media::FormatBadgeWindow> formatBadge;
