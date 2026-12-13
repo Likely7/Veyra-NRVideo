@@ -1548,3 +1548,11 @@ redistributed in this repository; users extract them locally from their own copy
 of `nvngx_dlssnr.dll` via `tools/amd-nr-m11/setup-models.bat` / `setup-models.ps1`.
 This independent community integration is not affiliated with or endorsed by
 NVIDIA Corporation or AMD.
+
+## Microsoft DirectMLX (`third_party/directmlx`)
+
+`src/pipeline/VfgDmlGraphBuilder.cpp` uses the header-only C++ DirectML graph
+helper `DirectMLX.h` from [microsoft/DirectML](https://github.com/microsoft/DirectML)
+at commit `8700779fe7a09ea7a007cf3d7ab4293c78e41017`, MIT License. The upstream
+header and license are copied unmodified into `third_party/directmlx/` with
+provenance metadata in `third_party/directmlx/UPSTREAM.json`.

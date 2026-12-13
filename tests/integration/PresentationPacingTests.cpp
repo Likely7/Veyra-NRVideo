@@ -129,10 +129,12 @@ int wmain(int argc,wchar_t** argv){
         if(scenario==L"effects"||scenario==L"native-effects"){effects.nr=true;effects.sr=true;effects.srTarget=veyra::pipeline::SrTarget::Qhd;}
         if(scenario==L"latency-screen-sr"||overBudgetVfg){effects.sr=true;effects.srTarget=veyra::pipeline::SrTarget::Uhd4K;}
         if(overBudgetVfg)effects.vfgQuality=2;
-        // replay-vfg-low|medium|high: a clip through the live scheduler (with VEYRA_TEST_REPLAY_AS_CARD, paced like a capture card).
+        // replay-vfg-low|medium|high / replay-amdvfg-medium|high: a clip through the live scheduler (with VEYRA_TEST_REPLAY_AS_CARD, paced like a capture card).
         const bool replayVfg=scenario.starts_with(L"replay-vfg-");
+        const bool replayAmdVfg=scenario.starts_with(L"replay-amdvfg-");
         const bool replayRife=scenario==L"replay-rife";
         if(replayVfg){effects.frameGenerationBackend=FrameGenerationBackend::Vfg;effects.vfgQuality=scenario==L"replay-vfg-high"||scenario==L"replay-vfg-toggle"?2:scenario==L"replay-vfg-medium"?1:0;}
+        if(replayAmdVfg){effects.frameGenerationBackend=FrameGenerationBackend::AmdVfg;effects.vfgQuality=scenario==L"replay-amdvfg-medium"?1:2;}
         if(replayRife)effects.frameGenerationBackend=FrameGenerationBackend::Rife;
         if(GetEnvironmentVariableW(L"VEYRA_TEST_VFG_NO_AUTO_REGULATE",nullptr,0)>0)effects.vfgAutoRegulate=false;
         const bool replayNr1440=replayVfg&&envText(L"VEYRA_TEST_PACING_NR1440")==L"1";
@@ -147,7 +149,7 @@ int wmain(int argc,wchar_t** argv){
         effects.pacingRepair=envText(L"VEYRA_TEST_PACING_REPAIR")==L"1";
         if(const auto tier=envText(L"VEYRA_TEST_PACING_VFG_QUALITY");!tier.empty())effects.vfgQuality=unsigned(std::clamp(_wtoi(tier.c_str()),0,2));
         if(const auto perfOpt=envText(L"VEYRA_TEST_PACING_VFG_PERF_OPT");!perfOpt.empty())effects.vfgPerfOptimized=(perfOpt!=L"0");
-        auto options=PlayerOptions::from(effects);options.captureReplayForTest=scenario==L"replay"||replayVfg||replayRife;
+        auto options=PlayerOptions::from(effects);options.captureReplayForTest=scenario==L"replay"||replayVfg||replayAmdVfg||replayRife;
         options.softwareDecode=envText(L"VEYRA_TEST_PACING_SOFTWARE_DECODE")==L"1";
         std::cout<<"content="<<unsigned(effects.content)<<" softwareDecode="<<options.softwareDecode<<" fullscreen="<<pacingFullscreen<<" vfgQuality="<<effects.vfgQuality<<" vfgPerfOpt="<<effects.vfgPerfOptimized<<" autoRegulate="<<effects.vfgAutoRegulate<<" fgSmooth="<<effects.fgSmooth<<" pacingRepair="<<effects.pacingRepair<<std::endl;
         // EngineController reads once per process whether VEYRA_TEST_VIDEO_WORK_MS exists
