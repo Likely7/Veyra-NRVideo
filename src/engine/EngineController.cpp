@@ -775,6 +775,7 @@ void EngineController::saveFrame(const std::wstring& path,uint64_t requiredRevis
     idleWake_.notify();
 }
 bool EngineController::requestRecording(const RecordingSettings& options,std::wstring& error){return recorder_->start(options,error);}
+bool EngineController::setRecordingPaused(bool paused){return recorder_->setPaused(paused);}
 void EngineController::stopRecording(){recorder_->stop();}
 RecordingStatus EngineController::recordingSnapshot()const{return recorder_->status();}
 bool EngineController::setVirtualCamera(bool enabled,uint32_t fps,std::wstring& error){

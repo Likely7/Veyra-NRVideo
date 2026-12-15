@@ -39399,6 +39399,20 @@
    "tr": "Dışa aktarmayı duraklat"
   },
   {
+   "zh": "暂停录制",
+   "src": "qml/RecordingIndicator.qml",
+   "zh-TW": "暫停錄製",
+   "en": "Pause recording",
+   "ja": "録画を一時停止",
+   "ko": "녹화 일시 중지",
+   "es": "Pausar grabación",
+   "fr": "Mettre l’enregistrement en pause",
+   "de": "Aufnahme pausieren",
+   "pt-BR": "Pausar gravação",
+   "ru": "Приостановить запись",
+   "tr": "Kaydı duraklat"
+  },
+  {
    "zh": "暂无本节点计时",
    "src": "qml/NodePage.qml",
    "zh-TW": "暫無本節點計時",
@@ -51479,6 +51493,20 @@
    "pt-BR": "Continuar exportação",
    "ru": "Продолжить экспорт",
    "tr": "Dışa aktarmaya devam et"
+  },
+  {
+   "zh": "继续录制",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "繼續錄製",
+   "en": "Resume recording",
+   "ja": "録画を再開",
+   "ko": "녹화 재개",
+   "es": "Reanudar grabación",
+   "fr": "Reprendre l’enregistrement",
+   "de": "Aufnahme fortsetzen",
+   "pt-BR": "Retomar gravação",
+   "ru": "Возобновить запись",
+   "tr": "Kayda devam et"
   },
   {
    "zh": "继续普通采集",
@@ -66487,6 +66515,20 @@
    "pt-BR": "Biblioteca predefinida NR os parâmetros de correcção são inválidos",
    "ru": "Предварительная библиотека NR Поправочные параметры являются недействительными",
    "tr": "Ön ayar kitaplığındaki NR düzeltme parametreleri geçersiz"
+  },
+  {
+   "zh": "预设库 NR 防闪烁策略无效",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設庫 NR 防閃爍策略無效",
+   "en": "Invalid NR anti-flicker setting in the preset library",
+   "ja": "プリセットの NR ちらつき防止設定が無効です",
+   "ko": "프리셋 라이브러리의 NR 깜박임 방지 설정이 잘못되었습니다.",
+   "es": "El ajuste antiparpadeo de NR de la biblioteca de preajustes no es válido",
+   "fr": "Réglage anti-scintillement NR invalide dans la bibliothèque de préréglages",
+   "de": "Ungültige NR-Flimmerschutzeinstellung in der Voreinstellungsbibliothek",
+   "pt-BR": "Configuração antitremulação de NR inválida na biblioteca de predefinições",
+   "ru": "Неверный параметр подавления мерцания NR в библиотеке пресетов",
+   "tr": "Ön ayar kitaplığındaki NR titreme önleme ayarı geçersiz"
   },
   {
    "zh": "预设库 VFG 质量字段损坏",

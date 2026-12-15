@@ -403,6 +403,7 @@ public:
     // (LiveRecorder.h). Any thread; the file opens with the next presented
     // frame and is finished in the background.
     bool requestRecording(const RecordingSettings& options,std::wstring& error);
+    bool setRecordingPaused(bool paused);
     void stopRecording();
     RecordingStatus recordingSnapshot()const;
     bool setVirtualCamera(bool enabled,uint32_t fps,std::wstring& error);

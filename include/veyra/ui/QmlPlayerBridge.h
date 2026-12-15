@@ -1718,6 +1718,8 @@ public:
     QVariantMap virtualCameraState()const;
     int virtualCameraFps()const;
     void pollVirtualCamera();
+    Q_INVOKABLE bool setRecordingPaused(bool paused);
+    Q_INVOKABLE void excludeRecordingIndicator(QObject* window) const;
     Q_INVOKABLE bool stopRecording(const QString& source = QString());
     Q_INVOKABLE void toggleRecording(const QString& source = QString());
     Q_INVOKABLE void chooseRecordingDirectory();

@@ -501,6 +501,17 @@ VPage {
                 Accessible.name: screenshotButton.tip
                 onClicked: veyra.takeScreenshot()
             }
+            // A paused fullscreen recording can be resumed after leaving fullscreen.
+            VButton {
+                objectName: "pro-record-resume"
+                Layout.alignment: Qt.AlignVCenter
+                visible: recordControl.paused
+                icon: true
+                iconName: "play"
+                tip: qsTr("继续录制")
+                Accessible.name: tip
+                onClicked: veyra.setRecordingPaused(false)
+            }
             // Recording: the red dot pulses while the file is open, and a
             // three second countdown runs before the engine is asked to open
             // it. The countdown is an interface animation; the file itself is
@@ -519,6 +530,7 @@ VPage {
                 border.width: 1
                 border.color: (veyra.recording || recordControl.countdown > 0) ? Theme.err : Theme.stroke2
                 property int countdown: 0
+                readonly property bool paused: !!(veyra.recording && veyra.recordingState && veyra.recordingState.paused)
                 // Elapsed recording time, m:ss (h:mm:ss after an hour).
                 readonly property string elapsed: {
                     const total = Math.max(0, Math.floor((veyra.recordingState && veyra.recordingState.seconds) || 0))
@@ -538,9 +550,9 @@ VPage {
                         id: recordDot
                         width: 9; height: 9; radius: 4.5
                         anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.err
+                        color: recordControl.paused ? "#e6a43c" : Theme.err
                         SequentialAnimation on opacity {
-                            running: recordDot.visible && !Theme.reduced && (veyra.recording || recordControl.countdown > 0)
+                            running: recordDot.visible && !Theme.reduced && !recordControl.paused && (veyra.recording || recordControl.countdown > 0)
                             loops: Animation.Infinite
                             NumberAnimation { to: 0.25; duration: veyra.recording ? 700 : 380; easing.type: Easing.InOutQuad }
                             NumberAnimation { to: 1.0; duration: veyra.recording ? 700 : 380; easing.type: Easing.InOutQuad }
@@ -566,7 +578,7 @@ VPage {
                     id: recordMouse
                     objectName: "pro-record-mouse"
                     anchors.fill: parent
-                    enabled: veyra.hasSource && !recordControl.saving
+                    enabled: !!veyra.hasSource && !recordControl.saving
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {

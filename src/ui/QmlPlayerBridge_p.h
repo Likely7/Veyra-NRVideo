@@ -729,7 +729,7 @@ struct QmlPlayerBridge::Impl {
     mutable QVariantList cachedStageTimings, cachedCpuTimings;
     mutable QVariantMap cachedNodeTimings;
     bool hasLastRecording = false;
-    bool lastRecActive = false, lastRecFailed = false, lastRecFinishing = false, lastRecAudio = false, lastRecMic = false;
+    bool lastRecActive = false, lastRecPaused = false, lastRecFailed = false, lastRecFinishing = false, lastRecAudio = false, lastRecMic = false;
     uint64_t lastRecFrames = 0, lastRecDropped = 0, lastRecSaved = 0;
     int lastRecFiles = 0, lastRecQuarterSec = -1;
     std::wstring lastRecPath, lastRecError, lastRecNote, lastRecEncoder;

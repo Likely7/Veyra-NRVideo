@@ -576,7 +576,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const auto live=impl_->engine.recordingSnapshot();
             const int qSec = int(std::floor(live.seconds * 4.0));
             const bool recSame = impl_->hasLastRecording &&
-                live.active == impl_->lastRecActive && live.failed == impl_->lastRecFailed &&
+                live.active == impl_->lastRecActive && live.paused == impl_->lastRecPaused && live.failed == impl_->lastRecFailed &&
                 live.finishing == impl_->lastRecFinishing && live.audio == impl_->lastRecAudio &&
                 live.microphone == impl_->lastRecMic && live.frames == impl_->lastRecFrames &&
                 live.dropped == impl_->lastRecDropped && live.saved == impl_->lastRecSaved &&
@@ -585,7 +585,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 live.note == impl_->lastRecNote && live.encoder == impl_->lastRecEncoder;
             if (!recSame) {
                 impl_->hasLastRecording = true;
-                impl_->lastRecActive = live.active; impl_->lastRecFailed = live.failed;
+                impl_->lastRecActive = live.active; impl_->lastRecPaused = live.paused; impl_->lastRecFailed = live.failed;
                 impl_->lastRecFinishing = live.finishing; impl_->lastRecAudio = live.audio;
                 impl_->lastRecMic = live.microphone; impl_->lastRecFrames = live.frames;
                 impl_->lastRecDropped = live.dropped; impl_->lastRecSaved = live.saved;
@@ -594,6 +594,7 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 impl_->lastRecNote = live.note; impl_->lastRecEncoder = live.encoder;
                 QVariantMap state;
                 state["active"]=live.active;
+                state["paused"]=live.paused;
                 state["failed"]=live.failed;
                 if (!live.active && impl_->recordingState.value("includeGameSubHud").toBool()) {
                     impl_->activeRecordingHudMailbox.reset();

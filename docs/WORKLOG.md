@@ -1,5 +1,17 @@
 # 当前工作日志
 
+## 2026-12-15　2.2.6 本地候选 · 全屏录制浮窗
+
+基于 `codex/stability-next-20261213` 的 `32a01620`。默认 F8 开始和停止，录制时进入全屏也会显示。独立的 Qt 工具窗居中显示实际录制时间，点击暂停或继续，拖动不触发暂停。退出全屏后专业页可继续。全屏锁定、串流占用输入或弹窗期间禁止点击。浮窗不进入 D3D12 录制纹理、字幕或 GameSub HUD，显示前还设置 Windows 窗口采集排除。没有改变原有分段条件。暂停仅冻结手动录制时间，音频、视频、恒定帧率重复帧和文件结束时间使用同一时间轴，播放和即时回放继续。另补上一批 #521 错误提示的十种翻译。
+
+本轮使用 `E:/项目/Veyra/build/stability-next-20261213` 和 `E:/项目/Veyra/{tmp,tests,logs,reports,test-packages}/fullscreen-rec-20261215`。以下脚本在该任务的 tmp 目录，从隔离源码树执行。[查看实测页面、浮窗截图、MP4 和逐帧数据](file:///E:/项目/Veyra/reports/fullscreen-rec-20261215/index.html)。
+
+- `build.cmd veyra_qml_ui veyra_qml_quick_tests veyra_replay_buffer_tests`、`build.cmd veyra_record_multipass_pref_tests veyra_record_overlay_gpu_tests` 使用 Release、并发 2。初次增量链接时 LiveRecorder 对象文件早于新接口实现，重建后通过。录制时间和回放单测 51 项、偏好 68 项、SDR/HDR 字幕与 HUD 合成 43 项通过，D3D12 调试层 0 错误。日志为 `recording-grid.log`、`rec-pref.txt`、`gpu-hud.txt`。
+- `python fixture.py` 生成 1280×720、30 fps 编号片源和连续扫频音。用 `python live.py <场景>` 在独立测试包副本加载 QtTest，通过 F8 和鼠标事件驱动全屏窗口，保持录入 HUD 选项开启。用 `python analyze.py <场景>` 解码音画，`CHECK=1` 检查音轨、编号跨越暂停段、帧时间、计时与单文件。初次测试路径缺少录制子目录，已在测试启动前创建。首版 cfr02 恢复处有约 35 ms 静音，原因为 WASAPI 已提前送出恢复后才播放的样本。现按实际播放时间保留尚未播出的有界音频，恢复时剪掉暂停区间。复测恢复处未检出连续 10 ms 静音。
+- 通过的八组为 `cfr03`、`vfr03`、`cfr-end`、`vfr-end`、`vfr-leave-final`、`cfr-twice-mic-replay`、`mf-vfr`、`cfr-vfg`。每组一个 MP4。两次暂停时即时回放从 4 到 8 秒、11 到 15 秒，手动录制计时及编码帧数保持，麦克风独立轨使用内置 2 kHz 测试音。VFG 2× 保持启用，按 60 fps 编码 318 帧。日志 `live-*-events.json`、`live-*-decode.json`，原始应用日志和截图在各测试目录。`python page.py` 对 1,345 帧逐帧比较中央 400×160 区域和同帧左侧背景，Y、U、V 最大差值均为 0。`node checkreport.cjs <报告目录>` 检查八组切换和文件引用。
+- Qt 窗口测试改用与应用一致的 Window 宿主并等到完成绘制后发事件。`python quick.py` 401 项通过，0 失败，按条件跳过 2 项。`python menutest.py` 在软件渲染与专用截图目录下覆盖两项，15 项通过。为缺少录制状态的专业页测试替身补齐空值保护后，`python pro.py` 复测相关 19 项通过，并重新实测退出全屏继续录制。见 `quick.out`、`quick-software-menu.out`、`pro.out`。`python scripts/i18n/extract.py --check` 检查 4,955 条，新增缺失和占位错误均为 0。
+- `python stage.py` 和 `python boot.py` 验证 NVIDIA、AMD 两个本地便携包各 171 个着色器、运行库清单和独立启动。Windows 11、RTX 5070 实测 NVENC 和 Media Foundation 的 NVIDIA H.264 编码器。未测 AMD 独显、实体麦克风或第三方录屏工具。测试驱动仅在副本，交付包不含测试驱动。未合并、推送或发布。
+
 ## 2026-12-14　2.2.6 本地候选第二批
 
 在 `codex/stability-next-20261213` 的第一批本地候选 `079b7f62` 上继续，保留 2.2.5 基线。未合并、推送或发布。原帖及三个 PR 仍开放。输出根目录 `E:/项目/Veyra`，复用 `build/stability-next-20261213`。本轮脚本、日志、测试、[网页报告](file:///E:/项目/Veyra/reports/stability-second-20261214/index.html) 和两个本地便携目录分别在 `tmp`、`logs`、`tests`、`reports`、`test-packages` 下的 `stability-second-20261214` 子目录。

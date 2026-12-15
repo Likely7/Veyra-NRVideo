@@ -1288,6 +1288,23 @@ Window {
             veyra.setPreference("nrStudioHeight", h)
         }
     }
+    // Independent of the auto-hiding controls. Keep this out of both the
+    // D3D12 picture and the optional subtitle / GameSub recording overlays.
+    Loader {
+        id: recordingIndicator
+        active: root.visible && root.fullscreen && veyra.recording
+        sourceComponent: RecordingIndicator {
+            owner: root
+            paused: veyra.recordingState.paused === true
+            elapsed: veyra.formatTime(Math.floor(veyra.recordingState.seconds || 0)).padStart(5, "0")
+            interactive: !root.fullLocked && !root.ps5InputLocked && !veyra.moonlightCaptured && dialogs.dialog === ""
+            onPauseRequested: pause => veyra.setRecordingPaused(pause)
+            Component.onCompleted: {
+                veyra.excludeRecordingIndicator(this)
+                show()
+            }
+        }
+    }
     FullscreenBar {
         id: fullBar
         owner: root
