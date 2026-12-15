@@ -53,6 +53,26 @@ int main(){
     vi.bmiHeader.biHeight=-2;check(source::captureMediaLayout(type,layout)&&!layout.bottomUp,"negative YUY2 also top down");vi.bmiHeader.biHeight=2;
     DXVA2_ExtendedFormat ext{};ext.NominalRange=DXVA2_NominalRange_0_255;ext.VideoTransferMatrix=DXVA2_VideoTransferMatrix_BT709;vi.dwControlFlags=ext.value|AMCONTROL_COLORINFO_PRESENT;
     check(source::captureMediaLayout(type,layout)&&layout.color.range==pipeline::ColorRange::Full&&!layout.color.rangeAssumed&&layout.color.matrix==pipeline::YuvMatrix::BT709&&!layout.color.matrixAssumed,"honor explicit matrix and range");
+    for(const char* fourcc:{"YUY2","UYVY","YVYU"}){
+        auto tagged=vi;
+        auto media=type;
+        media.pbFormat=reinterpret_cast<BYTE*>(&tagged);
+        media.subtype.Data1=source::captureFourcc(fourcc[0],fourcc[1],fourcc[2],fourcc[3]);
+        const auto site=[&](unsigned code,bool present,pipeline::ChromaLocation expected){
+            auto info=ext;
+            info.VideoChromaSubsampling=code;
+            tagged.dwControlFlags=info.value|(present?AMCONTROL_COLORINFO_PRESENT:0);
+            source::CaptureMediaLayout parsed;
+            return source::captureMediaLayout(media,parsed)&&parsed.color.chromaLocation==expected;
+        };
+        using Site=pipeline::ChromaLocation;
+        check(site(0,true,Site::Unknown)&&site(DXVA2_VideoChromaSubsampling_MPEG1,false,Site::Unknown),
+              "untagged or unadvertised 4:2:2 chroma retains the default");
+        check(site(DXVA2_VideoChromaSubsampling_MPEG1|DXVA2_VideoChromaSubsampling_ProgressiveChroma,true,Site::Center),
+              "8-bit 4:2:2 keeps the centered site with progressive chroma");
+        check(site(DXVA2_VideoChromaSubsampling_MPEG2,true,Site::Left)&&site(DXVA2_VideoChromaSubsampling_Cosited,true,Site::TopLeft),
+              "8-bit 4:2:2 keeps left and co-sited tags");
+    }
     auto resolved=pipeline::resolveFrameColor(*frame,layout.color);check(resolved.transfer==pipeline::TransferFunction::SRGB&&resolved.transferAssumed&&resolved.range==pipeline::ColorRange::Full,"source contract survives graph resolution");
     ext.VideoTransferFunction=DXVA2_VideoTransFunc_709;vi.dwControlFlags=ext.value|AMCONTROL_COLORINFO_PRESENT;
     check(source::captureMediaLayout(type,layout)&&layout.color.preserveSdrCodeValues&&!layout.color.transferAssumed&&pipeline::workingTransferCode(layout.color)==1,"explicit BT709 metadata retained; working decode reverses the SDR sink encode");

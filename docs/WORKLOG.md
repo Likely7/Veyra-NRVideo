@@ -1,5 +1,19 @@
 # 当前工作日志
 
+## 2026-12-14　2.2.6 本地候选第二批
+
+在 `codex/stability-next-20261213` 的第一批本地候选 `079b7f62` 上继续，保留 2.2.5 基线。未合并、推送或发布。原帖及三个 PR 仍开放。输出根目录 `E:/项目/Veyra`，复用 `build/stability-next-20261213`。本轮脚本、日志、测试、[网页报告](file:///E:/项目/Veyra/reports/stability-second-20261214/index.html) 和两个本地便携目录分别在 `tmp`、`logs`、`tests`、`reports`、`test-packages` 下的 `stability-second-20261214` 子目录。
+
+- [#521](https://github.com/Likely7/Veyra-NRVideo/issues/521) 和[补充讨论](https://github.com/Likely7/Veyra-NRVideo/issues/521#issuecomment-7516843207)。播放器实际复现界面仍显示第 4 档、引擎拒绝 revision 15 并恢复原参数。活动防闪烁档位参与重建判断，校正接管和未启用的档位不单独触发重建。多层设置按层送入 GPU。预设 v35、会话 v30 保存每层策略和节点编辑稿，按需升级到 `.nr-af`，保留旧文件及长路径 `.compact`。只加载处理链时保留当前 VFG 分辨率，实测消除了 864p 回落到 540p 的连带变化。
+- `python live521.py t4`、`python restored4.py` 和 `python ui521.py ship` 在本地包副本用测试计时器驱动 QML 接口。用 1440p30 SDR 文件模拟原帖画面，视频降噪、RTX 50 原版 NR 0.70、2×2 光流、RTX Video SR 去模糊、色彩与 VFG 中档 2× 同时启用。初次运行第 2 档切到 4，重开播放器验证 4 → 2 → 4，三次重建耗时 809.561、815.571、810.203 ms，VFG 始终为 864p。另用四次启动验证列表及节点预设。未复现原帖圆刚采集卡的 60 转 30 环境。
+- `python nrroute.py old size pkgNVIDIA pkgAMD` 对比原着色器、只修正尺寸类型和两套包的最终着色器。“保留纹理”半尺寸贴图按无符号整数读取，降采样和全尺寸使用同一种感知亮度。亮度跳变平滑通过数从 0/4、1/4 到两台适配器各 4/4。交替纹理、重置、旧高光排除及 D3D12 调试层均通过。RTX 5070 默认 Flow 的 168 帧全图指纹与改前相同。详见报告目录 `nr.json`。
+- [#594](https://github.com/Likely7/Veyra-NRVideo/pull/594) 采用 NanChen042 的 `19d000f48050c3ece1996e26124a9e7187c893e7`。Qt 鼠标点击复现选卡按钮销毁后的 ReferenceError。修复后两张模拟卡反序重开、单实体卡与虚拟设备混排通过。未接入两张实体卡。
+- [#629](https://github.com/Likely7/Veyra-NRVideo/pull/629) 采用 CodyKoInABox 的 `687a0806716d9f2c4ff0ded5c76d59acded68d6a`。两模块只散列 QML、JS、MJS、qmldir，验证同大小代码变更失效。运行 `python finalchecks.py ui startup`，NVIDIA 两版各首次独立配置 1 次、交替热启动 5 次。缓存检查中位数 204.2 → 19.8 ms，窗口就绪 1171.4 → 1002.7 ms。AMD 包也完成启动检查。见 `startup.json`。
+- [#630](https://github.com/Likely7/Veyra-NRVideo/pull/630) 适配 CodyKoInABox 的 `12bfcd7709b12dd65efa29b7303bf9b8e9e8d17a`，保留无标记及左对齐原有计算。YUY2、UYVY、YVYU 的 6 组居中输入最大误差从 22 降至 1 个 8 位色阶。RTX 5070 和 AMD Radeon 核显各 20 组 GPU 对照通过，NVIDIA 14 组控制样本与旧版逐字节相同。`python ab.py` 交替测 7 轮，每轮预热 30 帧、统计 150 帧，1080p 色度转换中位耗时增量最大 5.92 微秒。见 `gpu.json`。HDR、原帧及 VFG 近黑阶另测通过。
+- `python hw.py` 调用 `veyra_capture_tests.exe --rate-test capture:0:0:-1 60`。UHD Video 1 协商 1080p60 YUY2，驱动未标记色度位置。重连前后回调为 1.496 / 1.493 fps，实卡满帧检查失败，见 `hw-1080p60-yuy2.txt`。缺少稳定有效信号及居中标记实卡，无法报告实卡画面或端到端延迟收益。
+- 在隔离环境运行 `build.cmd` 调用 Release CMake/Ninja、`python finalchecks.py pkg verify`、`python verify.py candidate presets chain`、`python quick.py` 和 `python menutest.py`。19 组针对性检查通过，预设 758 项通过，Qt Quick 397 项通过、0 失败、2 项按条件跳过，用软件渲染和专用截图目录补跑菜单套件 15 项均通过。重建最终包后再次执行 `python finalchecks.py pkg`，两包各核对 171 个着色器及运行库清单。使用 AMD 核显做 GPU 功能检查，未测 AMD 独显。
+- `python display.py`、`python analyze.py` 在 144 Hz 固定刷新下用 4K30 文件模拟采集，关闭丝滑，VFG 高档 2×，NR 关闭。第一轮旧测试副本缺少 VFG 运行目录，检测到回退并剔除。补齐相同的运行库后做正序、反序和最终构建复测，每轮 34 秒，均约 59.95–59.96 fps。模拟原帧到达至 DXGI 显示事件的 P95 变化为 +0.168、+0.141、−0.784 ms，未见一致降低。独立的 DLSS 与 VFG 节奏检查各两组，每组 224 原帧、223 生成帧。诊断数据与逐轮统计见 `pacing.json`，汇总及本地链接检查使用 `python finalreport.py`。
+
 ## 2026-12-13　2.2.6 本地候选与 2.2.5 对照
 
 分支 `codex/stability-next-20261213` 从 `nrvideo/main` 的 `a9d5e0ba` 分出。与 v2.2.5 的产品代码相同。未合并、推送或发布。工作树为 `C:/Users/123/.codex/worktrees/veyra-next-20261213/Veyra`。本轮输出在 `E:/项目/Veyra`，分别为 `build/stability-next-20261213`、`tmp/stability-next-20261213`、`tests/stability-next-20261213`、`logs/stability-next-20261213`、`reports/stability-next-20261213/index.html` 和 `test-packages/stability-next-20261213`。

@@ -1137,6 +1137,12 @@ void testNrCorrectionDescription(){
 }
 void testPerLayerAntiFlickerSnapshot(){
     using namespace veyra::engine;
+    EnhancementSettings flat;flat.nr=true;flat.nrTemporal=true;
+    auto texture=flat;texture.nrAntiFlicker=NrAntiFlicker::LowFrequency;
+    check(requiresGraphRebuild(flat,texture)&&requiresGraphRebuild(texture,flat),
+          "switching an active flat NR tier in either direction rebuilds the temporal pass");
+    flat.nrTemporal=texture.nrTemporal=false;
+    check(!requiresGraphRebuild(flat,texture),"remembering an inactive tier leaves the live graph alone");
     for(uint32_t count:{1u,2u}){
         EnhancementSettings settings;settings.nr=true;settings.nrLayerCount=count;
         settings.nrTemporal=false;settings.nrAntiFlicker=NrAntiFlicker::Flow;
@@ -1147,6 +1153,26 @@ void testPerLayerAntiFlickerSnapshot(){
               "single and stacked snapshots retain first layer anti-flicker tier");
         if(count==2)check(restored.nrLayer(1).antiFlicker==NrAntiFlicker::Static,
                          "stacked snapshot retains independent second layer anti-flicker tier");
+        veyra::pipeline::EnhanceGraphDesc desc;
+        describeNrLayers(restored,desc);
+        auto effective=[&](size_t i){return i<desc.nrLayersAntiFlicker.size()?desc.nrLayersAntiFlicker[i]:desc.nrAntiFlicker;};
+        check(effective(0)==NrAntiFlicker::FlowPlus&&(count==1||effective(1)==NrAntiFlicker::Static),
+              "the GPU description uses each active NR layer's selected tier");
+        auto changed=restored;
+        changed.nrLayers[count-1].antiFlicker=NrAntiFlicker::LowFrequency;
+        if(count==1)changed.nrAntiFlicker=NrAntiFlicker::LowFrequency;
+        check(requiresGraphRebuild(restored,changed)&&requiresGraphRebuild(changed,restored),
+              "live tier switch rebuilds even when only the second NR pass changes");
+        changed.residual.correction.enabled=restored.residual.correction.enabled=true;
+        changed.nrLayers[count-1].residual.correction.enabled=restored.nrLayers[count-1].residual.correction.enabled=true;
+        check(!requiresGraphRebuild(restored,changed),"a tier hidden by correction does not rebuild the graph");
+        if(count==2){
+            restored.nrLayers[1].residual.correction.enabled=false;
+            restored.nrLayers[0].residual.correction.enabled=true;
+            describeNrLayers(restored,desc);
+            check(effective(0)==NrAntiFlicker::Flow&&effective(1)==NrAntiFlicker::Static,
+                  "correction overrides the tier of its own layer only");
+        }
     }
 }
 __declspec(noinline) void testInactiveEffectEdits(){

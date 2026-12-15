@@ -68,6 +68,26 @@ int main(int argc, char** argv) {
     const auto added = choose(a, cacheRoot);
     ok &= check(added.files == 4 && added.directory != renamed.directory, "an added file gets a new folder");
 
+    // Images are not compiled QML: they neither count nor move the folder.
+    ok &= check(write(a + "/backdrop.png", QByteArray(4096, 'x'), stamp), "add an image");
+    const auto withImage = choose(a, cacheRoot);
+    ok &= check(withImage.files == 4 && withImage.directory == added.directory, "an image does not change the folder");
+    ok &= check(write(a + "/backdrop.png", QByteArray(4096, 'y'), stamp), "rewrite the image");
+    ok &= check(choose(a, cacheRoot).directory == added.directory, "a changed image does not change the folder");
+    ok &= check(write(a + "/sub/Lib.mjs", "export const v = 1\n", stamp), "add a JS module");
+    const auto withModule = choose(a, cacheRoot);
+    ok &= check(withModule.files == 5 && withModule.directory != added.directory, "a JS module still changes the folder");
+    const QString extra = root + "/GameSub/ui";
+    const auto withExtra = [&] { return veyra::ui::chooseQmlDiskCache(a, cacheRoot, {}, {}, {extra}); };
+    ok &= check(write(extra + "/fonts/test.ttf", QByteArray(1024, 'f'), stamp), "add a font under GameSub");
+    ok &= check(withExtra().directory == withModule.directory && withExtra().bytes == withModule.bytes,
+                "extra UI assets do not contribute to the QML digest");
+    ok &= check(write(extra + "/Hud.qml", "Item { x: 1 }", stamp), "add extra QML");
+    const auto withHud = withExtra();
+    ok &= check(withHud.files == 6 && withHud.directory != withModule.directory, "GameSub QML affects the cache");
+    ok &= check(write(extra + "/Hud.qml", "Item { x: 2 }", stamp) && withExtra().directory != withHud.directory,
+                "same-size edits to extra QML invalidate the cache even under a fixed timestamp");
+
     const auto kept = choose(a, cacheRoot, "D:/elsewhere");
     ok &= check(kept.directory.isEmpty() && kept.note.contains("QML_DISK_CACHE_PATH"), "an explicit QML_DISK_CACHE_PATH is kept");
     ok &= check(choose(a, cacheRoot, {}, "1").directory.isEmpty(), "a disabled disk cache stays disabled");

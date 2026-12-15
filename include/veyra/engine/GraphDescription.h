@@ -35,8 +35,10 @@ inline void describeNrLayers(const EnhancementSettings& settings,pipeline::Enhan
     desc.nrLayersTemporal.clear();desc.nrLayersAntiFlicker.clear();desc.nrLayersProtection.clear();
     desc.nrLayersSizePolicy={settings.nrPolicy};
     if(!settings.nrLayerCount||!settings.nr)return;
-    const bool corrected=std::any_of(settings.nrLayers.begin(),settings.nrLayers.begin()+settings.nrLayerCount,
-        [](const auto& n){return n.enabled&&!n.residualStack&&n.residual.correction.enabled;});
+    // A shared tier is sufficient only when every active pass uses it.
+    const bool perLayerTier=std::any_of(settings.nrLayers.begin(),settings.nrLayers.begin()+settings.nrLayerCount,
+        [&](const auto& n){return n.enabled&&!n.residualStack&&
+            (n.residual.correction.enabled||(n.temporal&&n.antiFlicker!=desc.nrAntiFlicker));});
     desc.nrLayersSizePolicy.clear();
     for(uint32_t i=0;i<settings.nrLayerCount&&i<kMaxNrInstances;++i){
         const auto& n=settings.nrLayers[i];
@@ -46,9 +48,7 @@ inline void describeNrLayers(const EnhancementSettings& settings,pipeline::Enhan
             pipeline::EnhanceGraphDesc::NrResidualStackControls{n.stackStrength,n.stackLimit,n.stackDetail});
         else desc.nrResidualStacks.emplace_back(std::nullopt);
         desc.nrLayersTemporal.push_back(n.usesTemporal());
-        // Untouched stacks retain the previous global-tier contract exactly.
-        // Controlled layers use Flow independently of the saved legacy tier.
-        if(corrected)desc.nrLayersAntiFlicker.push_back(n.residual.correction.enabled?NrAntiFlicker::Flow:n.antiFlicker);
+        if(perLayerTier)desc.nrLayersAntiFlicker.push_back(n.residual.correction.enabled?NrAntiFlicker::Flow:n.antiFlicker);
         desc.nrLayersSizePolicy.push_back(n.residualStack?pipeline::NrSizePolicy::Native:n.sizePolicy);
         desc.nrLayersProtection.push_back(ProtectionSettings{});
     }

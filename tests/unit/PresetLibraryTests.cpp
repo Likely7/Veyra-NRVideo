@@ -1861,7 +1861,9 @@ __declspec(noinline) void testCompactSidecar() {
     constexpr size_t kMaxPath=260; // Windows MAX_PATH
     const auto probe=scratch(L"compact-probe");
     const auto dirLength=probe.parent_path().native().size();
-    if(dirLength+187+1+8+5>=kMaxPath){std::printf("SKIP compact sidecar: scratch folder too deep (%zu)\n",dirLength);return;}
+    // Reserve one separator, at least "p.v1", ".compact" and the temporary suffix.
+    // A longer directory just needs a shorter basename to reach the same limit.
+    if(dirLength+1+4+8+5>=kMaxPath){std::printf("SKIP compact sidecar: scratch folder too deep (%zu)\n",dirLength);return;}
     const auto nameLength=std::min<size_t>(195,kMaxPath-1-8-5-1-dirLength);
     const auto path=scratch((std::wstring(nameLength-3,L'p')+L".v1").c_str());
     PresetLibrary library(path);
@@ -1881,6 +1883,17 @@ __declspec(noinline) void testCompactSidecar() {
           "compact sidecar: reopening prefers the compact file");
     auto renamed=filtered;renamed.name=L"Video Denoise 2";
     check(reopened.put(renamed)&&std::filesystem::exists(compact),"compact sidecar: later saves stay in it");
+    const auto previous=readBytes(compact);
+    auto tiered=base;tiered.name=L"NR texture";
+    auto* layer=tiered.chain.firstOf(EffectType::NrEnhance);
+    check(layer!=nullptr,"compact sidecar: NR layer exists");
+    if(!layer)return;
+    layer->nr.temporal=true;
+    layer->nr.antiFlicker=NrAntiFlicker::LowFrequency;
+    PresetLibrary reader(path);reader.setIncludeBuiltins(false);
+    check(reopened.put(tiered)&&readBytes(compact)==previous&&
+          reader.load()&&reader.entries().size()==4&&reader.entries().back()==tiered,
+          "compact sidecar: a tier upgrade reopens without overwriting the previous file");
 }
 
 // Explicit FSR SR provider generation (fsrSrVersion) + Intel Arc FSR4 SR
@@ -2023,6 +2036,95 @@ __declspec(noinline) void testHdrHighlightProtectionStorage() {
           "HDR NR protection can be turned off again and stays off after reopening");
 }
 
+__declspec(noinline) void testNrTierStorage() {
+    const auto path=scratch(L"nr-tiers-session.v1");
+    const auto libraryPath=scratch(L"nr-tiers-library.v1");
+    EnhancementSettings settings;
+    settings.nr=true;
+    settings.nrLayerCount=2;
+    for(unsigned i=0;i<2;++i)settings.nrLayers[i].enabled=settings.nrLayers[i].temporal=true;
+    auto original=std::make_unique<ChainSession>(ChainSession::initial(settings));
+    auto restored=std::make_unique<ChainSession>();
+    ChainSessionStore writer(path);
+    PresetLibrary library(libraryPath);
+    library.setIncludeBuiltins(false);
+    PresetEntry entry;
+    entry.name=L"NR tiers";
+    entry.contents=presetContentMask(PresetContent::Chain);
+    entry.chain=original->configurations[0].chain;
+    check(writer.save(*original)&&ChainSessionStore(path).load(*restored)&&*restored==*original&&
+          library.put(entry),"NR tiers: old chains default to Flow");
+    const auto oldSession=readBytes(path),oldLibrary=readBytes(libraryPath);
+    check(!oldSession.empty()&&!oldLibrary.empty(),"NR tiers: Flow alone uses the existing formats");
+    entry.globals=ChainGlobalSettings::capture(settings);
+    for(auto tier:{NrAntiFlicker::LowFrequency,NrAntiFlicker::Static,NrAntiFlicker::FlowPlus,
+                   NrAntiFlicker::Off,NrAntiFlicker::Flow}){
+        settings.nrLayers[0].antiFlicker=tier;
+        settings.nrLayers[0].temporal=tier!=NrAntiFlicker::Off;
+        settings.nrLayers[1].antiFlicker=tier==NrAntiFlicker::Flow?NrAntiFlicker::Flow:NrAntiFlicker::FlowPlus;
+        settings.nrLayers[1].temporal=tier!=NrAntiFlicker::Static;
+        *original=ChainSession::initial(settings);
+        check(writer.save(*original)&&ChainSessionStore(path).load(*restored)&&*restored==*original,
+              "NR tiers: two layers and bypassed choices survive session reopen");
+        entry.chain=original->configurations[0].chain;
+        PresetLibrary reopened(libraryPath);
+        reopened.setIncludeBuiltins(false);
+        check(library.put(entry,true)&&reopened.load()&&reopened.entries().size()==1&&reopened.entries()[0].chain==entry.chain,
+              "NR tiers: replacing a preset preserves both layers, including return to default");
+        if(reopened.entries().empty())return;
+        auto live=settings;live.vfgFlowResolution=864;live.vfgHighFlowResolution=448;
+        PresetLibrary::apply(reopened.entries()[0],live);
+        check(live.vfgFlowResolution==864&&live.vfgHighFlowResolution==448,
+              "NR tiers: applying just the list chain leaves both VFG resolutions alone");
+    }
+    check(readBytes(path)==oldSession&&readBytes(libraryPath)==oldLibrary,"NR tiers: rollback files remain unchanged");
+    check(original->select(ChainMode::Node),"NR tiers: initialize node session");
+    auto& config=original->configurations[1];
+    auto document=std::make_shared<NodeEditorDocument>();
+    document->nodes=config.chain;
+    check(document->layout.initialize(document->nodes).accepted,"NR tiers: initialize node layout");
+    auto* node=document->nodes.firstOf(EffectType::NrEnhance);
+    check(node!=nullptr,"NR tiers: editor contains NR");
+    if(!node)return;
+    node->nr.antiFlicker=NrAntiFlicker::LowFrequency;
+    node->nr.model.hdrHighlightProtection=true;
+    document->globals=ChainGlobalSettings::capture(settings);
+    config.editor=document;
+    check(writer.save(*original)&&ChainSessionStore(path).load(*restored)&&*restored==*original,
+          "NR tiers: editor-only changes survive independently of the runtime graph");
+    entry.kind=ChainMode::Node;
+    entry.chain=config.chain;
+    entry.nodeConfiguration=config;
+    entry.name=L"Editor NR";
+    const auto file=scratch(L"nr-tiers-export.vpreset");
+    PresetLibrary imported(scratch(L"nr-tiers-import.v1"));
+    imported.setIncludeBuiltins(false);
+    std::wstring name;
+    check(library.put(entry)&&library.exportEntry(1,file)&&imported.importFile(file,name)&&
+          imported.entries().size()==1&&imported.entries()[0].nodeConfiguration==entry.nodeConfiguration,
+          "NR tiers: node preset export and import retain the editor's tier and HDR setting");
+    if(imported.entries().empty())return;
+    auto live=settings;live.vfgFlowResolution=864;live.vfgHighFlowResolution=448;
+    auto editor=std::make_unique<NodeEditorDocument>(*document);
+    editor->globals=ChainGlobalSettings::capture(live);
+    const auto applied=PresetLibrary::applyToEditor(imported.entries()[0],*editor,live);
+    check(applied.accepted,"NR tiers: imported node chain applies to the live document");
+    if(!applied.accepted)std::printf("NR tier editor rejected: %s\n",applied.message);
+    check(live.vfgFlowResolution==864&&live.vfgHighFlowResolution==448,
+          "NR tiers: applying just the node chain leaves both VFG resolutions alone");
+    const auto effective=editor->globals.value_or(ChainGlobalSettings::capture(live));
+    check(effective.vfgFlowResolution==864&&effective.vfgHighFlowResolution==448,
+          "NR tiers: the editor and runtime keep the same VFG resolutions");
+    const auto invalid=scratch(L"nr-tiers-invalid.v1");
+    PresetLibrary bad(invalid);
+    bad.setIncludeBuiltins(false);
+    entry.kind=ChainMode::List;
+    entry.nodeConfiguration.reset();
+    entry.chain=original->configurations[0].chain;
+    entry.chain.firstOf(EffectType::NrEnhance)->nr.antiFlicker=static_cast<NrAntiFlicker>(5);
+    check(!bad.put(entry),"NR tiers: invalid enum cannot be saved");
+}
+
 int main(int argc,char** argv) {
     if(argc==3&&std::string_view(argv[1])=="--nr-stack-legacy"){
         testLegacyNrResidualStackStorage(argv[2]);
@@ -2031,6 +2133,7 @@ int main(int argc,char** argv) {
     testNrResidualStackStorage();
     testFsrSrProviderStorage();
     testHdrHighlightProtectionStorage();
+    testNrTierStorage();
     testNvidiaFlowGridStorage();
     testVideoDenoiseStorage();
     testCompactSidecar();

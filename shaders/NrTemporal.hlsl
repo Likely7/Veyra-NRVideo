@@ -18,6 +18,7 @@
 #include "NrProtection.hlsli"
 #include "NrCorrection.hlsli"
 #include "NrFineTuneLimits.hlsli"
+#include "NrTemporalGuide.hlsli"
 Texture2D<float4> Base:register(t0);
 Texture2D<float4> Raw:register(t1);
 Texture2D<float4> History:register(t2);
@@ -30,21 +31,12 @@ RWTexture2D<float4> NextHistory:register(u1);
 RWTexture2D<float4> NextGuide:register(u2);
 cbuffer Settings:register(b0){
     uint2 Size;float HistoryWeight;float Total;float ProtectionEnabled;float Feather;float2 reserved;float4 Regions[4];
-    uint Route;float2 LowSize;float RoutePad;
+    uint Route;uint2 LowSize;float RoutePad;
     float CorrectionEnabled;float HueProtection;float ChromaProtection;float HighlightProtection;
     float LocalCompression;float TemporalStability;float CorrectionAutomatic;float CorrectionHdr;
     float NeutralProtection;float ColorRetention;float LuminanceRetention;float ShadowProtection;
     float LookEnabled;float LookMaxBrighten;float LookMaxDarken;float LookMaxChroma;
 }
-float GuideChannel(float c){
-    // The matching tolerance must distinguish visible changes in shadows,
-    // not treat a several-fold linear-light change as the same observation.
-    // Retain the bounded signed HDR mapping, then use the sRGB transfer for
-    // guide distance only. Residuals and the output remain signed linear.
-    float mapped=abs(c)/(1+abs(c));
-    return sign(c)*(mapped<=.0031308?12.92*mapped:1.055*pow(mapped,1.0/2.4)-.055);
-}
-float3 Guide(float3 c){return float3(GuideChannel(c.r),GuideChannel(c.g),GuideChannel(c.b));}
 float RebaseResidual(float base,float raw,float correction){
     // A valid old residual can exceed a darker current base. As in
     // NrResidualComposite::shadowSafe, compress extra darkening smoothly
@@ -141,7 +133,7 @@ groupshared float4 TileLow[100];
                 float4 inputN=Base[n],old=Bilinear(PreviousGuide,oldPosition);
                 float3 residualN=Raw[n].rgb-inputN.rgb;
                 bool valid=all(isfinite(inputN))&&all(isfinite(old))&&old.a>=.999&&all(isfinite(residualN));
-                float3 gN=Guide(inputN.rgb);
+                float3 gN=NrTemporalGuide(inputN.rgb);
                 float3 delta=abs(gN-old.rgb);
                 error=max(delta.r,max(delta.g,delta.b));
                 residual=float4(residualN,valid?1:0);
@@ -159,7 +151,7 @@ groupshared float4 TileLow[100];
     int2 p=id.xy;if(any(id.xy>=Size))return;
     float4 base=Base[p],raw=Raw[p];
     const bool baseFinite=all(isfinite(base));
-    const float3 baseGuide=baseFinite?Guide(base.rgb):0;
+    const float3 baseGuide=baseFinite?NrTemporalGuide(base.rgb):0;
     const bool finite=baseFinite&&all(isfinite(raw));
     NextGuide[p]=baseFinite?float4(baseGuide,1):0;
     if(!finite){NextHistory[p]=0;Output[p]=baseFinite?base:float4(0,0,0,1);return;}
@@ -194,7 +186,7 @@ groupshared float4 TileLow[100];
     // (saves 3x pow() per pixel on Routes 1, 2, 4).
     float support=0;
     if(Route==3){
-        float3 rawDelta=abs(Guide(raw.rgb)-baseGuide);
+        float3 rawDelta=abs(NrTemporalGuide(raw.rgb)-baseGuide);
         support=saturate(smoothstep(.005,.02,max(rawDelta.r,max(rawDelta.g,rawDelta.b))));
     }
     uint center=(local.y+1)*10+local.x+1;
