@@ -63,6 +63,8 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool doviP7Compose READ doviP7Compose WRITE setDoviP7Compose NOTIFY settingsChanged)
     Q_PROPERTY(bool doviFollowAverage READ doviFollowAverage WRITE setDoviFollowAverage NOTIFY settingsChanged)
     Q_PROPERTY(QString outputSummary READ outputSummary NOTIFY mediaStateChanged)
+    Q_PROPERTY(QVariantMap inputSignal READ inputSignal NOTIFY inputSignalChanged)
+    Q_PROPERTY(QString previewSummary READ previewSummary NOTIFY telemetryChanged)
     Q_PROPERTY(QString srStageSummary READ srStageSummary NOTIFY mediaStateChanged)
     Q_PROPERTY(QString srStageNote READ srStageNote NOTIFY mediaStateChanged)
     // True when SR is enabled on a >=4K video source without enlargement, Smart SR, or 1:1 Deblur.
@@ -802,6 +804,8 @@ public:
     ~QmlPlayerBridge() override;
 
     QString outputSummary() const;
+    QVariantMap inputSignal() const;
+    QString previewSummary() const;
     QString srStageSummary() const;
     QString srStageNote() const;
     bool srUnscaled4kNotice() const;
@@ -1861,6 +1865,7 @@ signals:
     void colourLibraryChanged();
     // Emitted only when structural/media state changes (never 60 Hz frame ticks).
     void mediaStateChanged();
+    void inputSignalChanged();
     // Emitted at ~4 Hz (or on seek/pause) for timeline position/progress/speed.
     void playbackTickChanged();
     // Emitted at ~4 Hz (or on state/revision change) for FPS, stage timings and counters.

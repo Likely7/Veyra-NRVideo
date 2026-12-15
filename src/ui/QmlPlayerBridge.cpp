@@ -846,6 +846,12 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                 prevSnap.metrics.resolution.output.height != s.metrics.resolution.output.height ||
                 prevSnap.xessGenerationSuppressed != s.xessGenerationSuppressed;
 
+            if (structuralChanged || prevSnap.inputVideoBps != s.inputVideoBps ||
+                prevSnap.inputAudioBps != s.inputAudioBps || prevSnap.sourceVideoCodec != s.sourceVideoCodec ||
+                prevSnap.sourceDeinterlaced != s.sourceDeinterlaced ||
+                prevSnap.captureAudio.inputChannels != s.captureAudio.inputChannels ||
+                prevSnap.captureAudio.inputChannelMask != s.captureAudio.inputChannelMask ||
+                prevSnap.captureAudio.inputBitstream != s.captureAudio.inputBitstream) emit inputSignalChanged();
             if (structuralChanged) {
                 ++impl_->telemetryGeneration;
                 impl_->playbackTickCounter = 0;

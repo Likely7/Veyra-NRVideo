@@ -32062,6 +32062,20 @@
    "tr": "Ana anahtar ve genel"
   },
   {
+   "zh": "总码率",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "總位元率",
+   "en": "Total bitrate",
+   "ja": "総ビットレート",
+   "ko": "총 비트레이트",
+   "es": "Tasa total",
+   "fr": "Débit total",
+   "de": "Gesamtbitrate",
+   "pt-BR": "Taxa total",
+   "ru": "Общий битрейт",
+   "tr": "Toplam bit hızı"
+  },
+  {
    "zh": "恒定帧率供剪辑软件使用。缺帧时重复上一画面；下次录制生效。",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "恆定幀率供剪輯軟體使用。缺幀時重複上一畫面；下次錄製生效。",
@@ -40447,20 +40461,6 @@
    "pt-BR": "Nenhuma fonte aberta",
    "ru": "Источник не открыт",
    "tr": "Açık kaynak yok"
-  },
-  {
-   "zh": "未执行",
-   "src": "qml/ProPage.qml",
-   "zh-TW": "未執行",
-   "en": "Not run",
-   "ja": "未実行",
-   "ko": "실행되지 않음",
-   "es": "No ejecutado",
-   "fr": "Non exécuté",
-   "de": "Nicht ausgeführt",
-   "pt-BR": "Não executado",
-   "ru": "Не запущено",
-   "tr": "Çalıştırılmadı"
   },
   {
    "zh": "未找到分析器 veyra_frame_analyzer.exe，原始数据已保存",

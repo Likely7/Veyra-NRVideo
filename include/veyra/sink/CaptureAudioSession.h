@@ -24,6 +24,7 @@ struct CaptureAudioState {
     double inputBlockMs=0,inputIntervalMs=0;
     double inputPeak=0; // Historical API name: peak AFTER sample conversion.
     uint64_t inputBlocks=0;
+    uint64_t inputBytes=0;
     std::optional<double> skewMs;
     uint64_t resets=0,overflows=0,underruns=0,underrunFrames=0,silenceFrames=0,
         invalidPaddingSamples=0,nonFiniteSamples=0,clippedSamples=0,peakProtectedSamples=0,endpointRetries=0,

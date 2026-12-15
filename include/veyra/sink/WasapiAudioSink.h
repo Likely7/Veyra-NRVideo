@@ -29,6 +29,7 @@
 #include "veyra/sink/AudioFrameTimeline.h"
 #include "veyra/sink/CaptureAudioDsp.h"
 #include "veyra/media/AudioTrack.h"
+#include "veyra/media/PacketBitrate.h"
 
 struct AVFormatContext;
 struct AVCodecContext;
@@ -95,6 +96,7 @@ public:
     bool sharedSession() const { return session_ != nullptr; }
     const std::vector<media::AudioTrack>& tracks() const { return tracks_; }
     int selectedTrack() const { return streamIndex_; }
+    uint64_t audioBits(int64_t second) const { return bitrate_.bits(second); }
     // Owner thread only, after stopThread(). Failure preserves the old decoder.
     bool selectTrack(int streamIndex);
     AudioFormat pcmFormat()const override{return pcmFormat_;}
@@ -245,6 +247,7 @@ private:
     // Container start time in microseconds: audio PTS is absolute, while the
     // engine speaks media-relative time (0..duration).
     int64_t startTimeUs_ = 0;
+    media::PacketBitrate bitrate_;
     AVPacket* packet_ = nullptr;
     int swrInputRate_=0,swrInputFormat_=-1;
     SwrContext* swr_ = nullptr;

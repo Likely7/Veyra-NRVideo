@@ -957,6 +957,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     double pendingTime=0,lastPts=0,readAgeMs=0;bool pendingDiscontinuity=false,forceDiscontinuity=false;
     int64_t nominalDuration100ns=0;pipeline::Rational pendingDuration=pipeline::Rational::unknown();
     uint64_t received=0,dropped=0,lastDrop=0,sequence=0;
+    uint64_t inputBytes=0;
     uint64_t pendingSequence=0,retainedRepeats=0;
     bool pendingRetained=false;
     uint64_t discontinuitySamples=0;
@@ -1147,6 +1148,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             pendingSequence=received+1;lastCallbackTime=time;
             pendingDuration=captureDuration(0,duration100ns,duration100ns>0,nominalDuration100ns);
             if(!received)firstArrival=arrival;
+            inputBytes+=bytes;
             ++received;latestArrival=arrival;
             recentArrivals.push_back(arrival);
             while(recentArrivals.size()>1&&(recentArrivals.size()>1024||arrival-recentArrivals.front()>std::chrono::seconds(2)))recentArrivals.pop_front();
@@ -1323,8 +1325,9 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
         const bool hasStartTime=SUCCEEDED(timeHr);
         const bool hasStopTime=timeHr==S_OK;
         if(!hasStopTime)sampleEnd=0;
+        const LONG sampleBytes=sample?sample->GetActualDataLength():0;
         const bool valid=sample&&std::isfinite(time)&&SUCCEEDED(sample->GetPointer(&data))&&data&&
-            (compressedPath?sample->GetActualDataLength()>0:sample->GetActualDataLength()>=LONG(layout.sampleBytes));
+            (compressedPath?sampleBytes>0:sampleBytes>=LONG(layout.sampleBytes));
         bool enqueued=false,publishedNewPending=false;uint64_t timingSequence=0,repeatCount=0;int64_t copied100ns=0;double lockWaitMs=0,arrivalDeltaMs=0,ptsDeltaMs=0;
         // Native path: claim the staging frame, copy outside the lock.
         AVFrame* staged=nullptr;bool stagedOk=false,probeNow=false,commitPicture=false,skippedRepeatCopy=false;CaptureSignalSample signalSample;
@@ -1338,8 +1341,8 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                     if(unread&&unread->pictureValid&&!unread->pictureRepeat){canSkipRepeatCopy=true;unreadPictureId=unread->pictureId;}
                 }
                 if(signalProbeEnabled&&arrival>=nextSignalProbe){nextSignalProbe=arrival+std::chrono::seconds(1);probeNow=true;}}
-            if(probeNow)signalSample=sampleCaptureSignal(layout,data,size_t(sample->GetActualDataLength()));
-            if(staged)stagedOk=writeCaptureFrame(layout,data,size_t(sample->GetActualDataLength()),*staged,verticalFlip.load(),pictureCompare.load(std::memory_order_relaxed)?&pictureReference:nullptr,&commitPicture,canSkipRepeatCopy?&skippedRepeatCopy:nullptr,unreadPictureId);
+            if(probeNow)signalSample=sampleCaptureSignal(layout,data,size_t(sampleBytes));
+            if(staged)stagedOk=writeCaptureFrame(layout,data,size_t(sampleBytes),*staged,verticalFlip.load(),pictureCompare.load(std::memory_order_relaxed)?&pictureReference:nullptr,&commitPicture,canSkipRepeatCopy?&skippedRepeatCopy:nullptr,unreadPictureId);
         }
         {
             std::lock_guard lock(mutex);
@@ -1465,6 +1468,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 }
                 lastCallbackTime=time;
                 if(!received)firstArrival=arrival;
+                inputBytes+=sampleBytes;
                 ++received;latestArrival=arrival;
                 recentArrivals.push_back(arrival);
                 while(recentArrivals.size()>1&&(recentArrivals.size()>1024||arrival-recentArrivals.front()>std::chrono::seconds(2)))recentArrivals.pop_front();
@@ -2086,6 +2090,7 @@ bool CaptureCardSource::configureDeckLink(const SourceOpenDesc& desc){
     }
     if(layout.color.isHdrPath()&&input.pixel!=decklink::Pixel::V210&&input.pixel!=decklink::Pixel::Rgb10xLE){error_=L"BMD HDR 需要 10 位原生输入格式";p.decklink.reset();return false;}
     p.info={};p.info.kind=pipeline::SourceKind::CaptureCard;p.info.width=input.width;p.info.height=input.height;
+    p.info.videoCodecName="rawvideo";
     p.info.displayAspect=double(input.width)/input.height;p.info.duration=pipeline::Rational::unknown();p.info.color=layout.color;
     p.info.averageFps=double(mode.scale)/mode.duration;p.info.nominalRateNum=int(mode.scale);p.info.nominalRateDen=int(mode.duration);
     p.info.timestampQuantum=1e-7;p.info.videoDecodePath="decklink";
@@ -2411,6 +2416,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
     // left siting. Packed 4:2:2 formats interpolate in their ingress shaders.
     p.layout.color.reconstructChroma=true;
     p.info={};p.info.kind=pipeline::SourceKind::CaptureCard;p.info.width=p.layout.width;p.info.height=p.layout.height;p.info.displayAspect=p.layout.height>0?double(p.layout.width)/p.layout.height:0.0;p.info.averageFps=p.layout.duration>0?1e7/p.layout.duration:0;p.info.duration=pipeline::Rational::unknown();p.info.color=p.layout.color;
+    p.info.videoCodecName=compressedPath?captureCodecKey(codec):"rawvideo";
     if(expectedFps>0){
         const bool accepted=captureFrameRateMatches(expectedFps,p.layout.duration);
         log::info("capture-rate",std::format("requestedFps={:.6f} connectedFps={:.6f} accepted={} softwareLimiter=0",expectedFps,p.info.averageFps,accepted));
@@ -3380,6 +3386,7 @@ CaptureMetrics CaptureCardSource::metrics()const{
     auto& p=*p_;std::lock_guard lock(p.mutex);CaptureMetrics m;
     m.received=receivedOffset_+p.received;m.delivered=deliveredOffset_+p.sequence;m.dropped=droppedOffset_+p.dropped;m.readAgeMs=p.readAgeMs;
     m.sampledBlack=p.signalProbe.persistentBlack();
+    m.inputBytes=p.inputBytes;
     if(p.recentArrivals.size()>1&&Impl::Clock::now()-p.latestArrival<std::chrono::seconds(1)){const double elapsed=std::chrono::duration<double>(p.recentArrivals.back()-p.recentArrivals.front()).count();if(elapsed>0)m.callbackFps=(p.recentArrivals.size()-1)/elapsed;}
     if(p.sequence)m.frameAgeMs=std::chrono::duration<double,std::milli>(Impl::Clock::now()-p.readArrival).count();return m;
 }
@@ -3561,6 +3568,7 @@ void CaptureCardSource::closeGraph(bool stopped)noexcept{
     if(p.decodeDevice){p.decodeDevice->Release();p.decodeDevice=nullptr;}if(p.decodeQueue){p.decodeQueue->Release();p.decodeQueue=nullptr;}
     p.pendingIsHardware=false;p.compressedPath=false;p.codec=CaptureCodec::None;p.compressedDecoded=p.compressedErrors=0;
     p.info={};
+    p.inputBytes=0;
     p.sequence=p.received=p.dropped=p.lastDrop=p.pendingSequence=p.retainedRepeats=0;p.pending=p.pendingRetained=p.callbackError=p.configured=p.forceDiscontinuity=false;p.lastPts=p.readAgeMs=0;
     p.recentArrivals.clear();
     p.signalProbeEnabled=false;p.signalProbe={};p.nextSignalProbe={};

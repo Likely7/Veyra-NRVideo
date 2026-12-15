@@ -1,5 +1,17 @@
 # 当前工作日志
 
+## 2026-12-15　2.2.6 本地候选 · #426 输入信号与隔行播放
+
+基于 `codex/stability-next-20261213` 的 `e8018588`。沿用 `E:/项目/Veyra/build/stability-next-20261213`。下列脚本位于 `E:/项目/Veyra/tmp/issue426-interlace-20261215`，同名任务的 `downloads`、`tests`、`logs`、`reports`、`test-packages` 分别保存样片、读回与播放器记录、检查结果、可视化对照和双包。入口为 `reports/issue426-interlace-20261215/index.html`。本机 Windows 11、RTX 5070、621.47 驱动，未推送或发布。
+
+- [#426](https://github.com/Likely7/Veyra-NRVideo/issues/426) 的专业页信号卡展示输入编码、尺寸、帧率、原音轨格式与声道、音视频各自及合计码率。显示预览实际可见尺寸，右侧保留光流。文件和网络流按播放时间统计上一完整秒的包字节，仅选中音轨参与求和。切轨、跳转、续播和重连丢弃失效区间。采集卡统计回调字节增量，不能用解码后的 PCM 推算 HDMI 压缩流码率。网络信息预留固定行高，避免换行裁切和反复缩放预览。
+- 先在独立探针旁补齐原包的 `avfilter-12.dll`，再用旧包播放器复核。两段 576i MPEG-2 的硬解都在第 8 个输出后用尽固定表面，原包播放器退回软解。仅给开启反交错的隔行 MPEG-2 D3D11VA 解码增加 8 个表面。仅本地隔行 MPEG-2 PS 启用 FFmpeg 时间戳恢复，修复测试图片尾缺失 PTS。演唱会跳转至 9.852 秒会读到截断的 1,347 字节 AC3 首包，原先整条音轨停止。仅在本地 MPEG-PS 跳转时允许跳过这一个解码器拒绝的首包。`python seekprobe.py seek-end` 实测首个 PCM 时间戳 9,852 ms，缓冲至 10,880 ms。见 `red-*-hardware-on.txt`、`fixed-fields.txt`、`seek-red.txt`、`seek-end.txt` 和 `tests/.../ui-baseline/player.log`。
+- 解码恢复后发现 NVIDIA NV12 自适应处理器首场重复、画面内容落后一场。保留驱动自适应算法，丢弃预热输出，沿用一份末帧引用排出最后一场。正常播放不读回 GPU 像素。隔离试验的 FFmpeg 滤镜均未打入包，正式测试和双包加载与原包清单一致的 FFmpeg 9.0.2 组件。
+- 从 [FFmpeg MPEG-2 样片](https://samples.ffmpeg.org/MPEG2/interlaced/) 和 [Sony AVCHD 样片](https://samples.ffmpeg.org/V-codecs/h264/sony-hdr-cx6-avchd-interlaced-decoding-problem/) 选取 `koncercik.mpg`、`burosch1.mpg`、`sony-hdr-cx-6-avchd-1080i-3-seconds.mts`。使用 ffprobe 和 ffmpeg idet 核对。测试图按码流下场优先标记检查，idet 判为上场优先，未改自动场序策略。
+- `build.cmd veyra_network_interlace_tests veyra_capture_tests veyra_audio_timeline_tests veyra_qml_ui veyra_qml_quick_tests veyra_ui_i18n_tests` 和后续增量构建通过。`python longrun.py align` 三片各跑硬解开、硬解关、软解开，并在 EOF 后跳至开头完整重播。单轮 2,002→4,004、750→1,500、91→182，开启时均为 50p，时间戳步进 20 ms。`--field-signatures` 逐行每 11 像素采样亮度，运行 `python scripts/acceptance/check-deinterlace-fields.py <off/fields.csv> <on/fields.csv>`。仅修复解码表面的对照组每次只有首场吻合，校正后 11,372/11,372 匹配。额外的 1080i 上场优先、480i 下场优先和单帧 TS 共 576/576 匹配。单帧关闭反交错时 FFprobe 的平均帧率为 0/0，移除对该样本假定 25 fps 的断言，仍验两场及时间戳。见 `native-fields.txt`、`align-fields.txt`、`edges-verified.txt`。
+- `python end.py` 通过音频时间线、起播定位、场时长、国际化、双包启动、7 组实播和实卡输入。私有测试副本使用 QML 定时调用真实播放器接口，候选包无测试注入。`python audit.py` 对照 FFprobe 的包大小和时间戳，49 组完整秒逐项相等，8 组起播或定位时等待完整数据，包含切轨、暂停、窗口缩放、4K HEVC 50p、无音轨和本机 HTTP。`python full.py` 正常速度播放完整 80 秒演唱会，引擎记录接受并呈现 4,004 帧，未退回软解，79 个完整秒码率吻合。另跑 `python engine.py`，NR 与 XeSS 2× 路径短测呈现 100 原帧、99 生成帧。极简栏的 CPU 封面转换仍无法处理 D3D12 表面，未为缩略图增加 GPU 回读。见 `verified-signal.json`、`theatre.log`、`engine-nr-xess.txt`。
+- `python quick.py` 403 通过，2 个条件跳过由 `python menutest.py` 的 15 项全通过覆盖。`python -B scripts/i18n/extract.py --check` 4,955 项，10 种译文无缺项。NVIDIA 与 AMD 本地包分别核对 52 和 686 个清单文件并启动。AMD 硬件未验。实卡 UHD Video 1 协商 1080p60 YUY2，旧包和新包末次回调均 1.46 fps，仅验实际低速输入的字节统计及 PCM 2.0 显示，未验持续 60 fps。见 `quick.out`、`quick-software-menu.out`、`end-stage.log`、`end-boot.log` 和 `tests/.../ui-final-capture/player.log`。
+
 ## 2026-12-15　2.2.6 本地候选 · 全屏录制浮窗
 
 基于 `codex/stability-next-20261213` 的 `32a01620`。默认 F8 开始和停止，录制时进入全屏也会显示。独立的 Qt 工具窗居中显示实际录制时间，点击暂停或继续，拖动不触发暂停。退出全屏后专业页可继续。全屏锁定、串流占用输入或弹窗期间禁止点击。浮窗不进入 D3D12 录制纹理、字幕或 GameSub HUD，显示前还设置 Windows 窗口采集排除。没有改变原有分段条件。暂停仅冻结手动录制时间，音频、视频、恒定帧率重复帧和文件结束时间使用同一时间轴，播放和即时回放继续。另补上一批 #521 错误提示的十种翻译。

@@ -157,6 +157,9 @@ struct PlayerSnapshot {
     // Source geometry for the UI: coded size and the container's display aspect
     // ratio (0 = use coded size). Known at open time, before the first frame.
     uint32_t sourceWidth=0,sourceHeight=0;
+    std::string sourceVideoCodec;
+    bool sourceDeinterlaced=false,captureCardInput=false;
+    uint64_t inputVideoBps=0,inputAudioBps=0;
     bool sourceHdr=false;
     // Where the source's transfer came from (vui / fallback / iptv-hlg / manual), so
     // the colour panel can say why a stream reads as SDR.

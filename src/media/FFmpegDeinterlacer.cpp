@@ -149,6 +149,8 @@ struct FFmpegDeinterlacer::Impl {
     int64_t previousPicturePts=AV_NOPTS_VALUE;
     int64_t observedPictureTicks=0;
     int visibleHeight=0, extendedHeight=0;
+    AVFrame* lastInput=nullptr;
+    bool discardWarmup=false, draining=false;
     AVFrame* input(const AVFrame* frame,const HardwareSurfaceView* surface){
         if(!frame)return nullptr;
         auto* copy=av_frame_clone(frame);
@@ -208,6 +210,9 @@ bool FFmpegDeinterlacer::open(const AVFrame* frame,const HardwareSurfaceView* su
     if (frame->format==AV_PIX_FMT_D3D11 && surface && supportsEdgeExtension(*frame,*surface,fpsNum,fpsDen)) {
         i.visibleHeight=frame->height;
         i.extendedHeight=int(surface->edgeExtendedHeight);
+        // The NVIDIA NV12 custom processor returns A0,A0,A1,B0,B1,...
+        // Keep the input clocks intact and remove its one-field warmup.
+        i.discardWarmup=true;
     }
     auto* input=i.input(frame,surface);if(!input)return false;
     i.graph=a.avfilter_graph_alloc();
@@ -265,8 +270,23 @@ int FFmpegDeinterlacer::push(const AVFrame* frame,const HardwareSurfaceView* sur
         if(clock.duration<=0&&i.inputRate.num>0&&i.inputRate.den>0)
             clock.duration=av_rescale_q(1,av_inv_q(i.inputRate),i.inputTimeBase);
     }
+    if(!input && i.lastInput){
+        // Push the final surface once more to release the delayed second
+        // field. The extra input has no clock and never reaches the player.
+        const int flush=api().av_buffersrc_add_frame_flags(i.source,i.lastInput,AV_BUFFERSRC_FLAG_KEEP_REF);
+        av_frame_free(&i.lastInput);
+        if(flush<0)return flush;
+        i.draining=true;
+    }
     const int result=api().av_buffersrc_add_frame_flags(i.source,input,AV_BUFFERSRC_FLAG_KEEP_REF);
-    if(result>=0&&input)i.clocks.push_back(clock);
+    if(result>=0&&input){
+        i.clocks.push_back(clock);
+        if(i.extendedHeight){
+            av_frame_free(&i.lastInput);
+            i.lastInput=input;
+            input=nullptr;
+        }
+    }
     av_frame_free(&input);return result;
 #else
     return AVERROR(ENOSYS);
@@ -276,7 +296,14 @@ int FFmpegDeinterlacer::receive(const AVFrame** frame){
     *frame=nullptr;
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& i=*impl_;if(!i.output)return AVERROR(EINVAL);
-    av_frame_unref(i.output);const int result=api().av_buffersink_get_frame(i.sink,i.output);
+    av_frame_unref(i.output);
+    if(i.draining&&i.clocks.empty())return AVERROR_EOF;
+    int result=api().av_buffersink_get_frame(i.sink,i.output);
+    if(result>=0&&i.discardWarmup){
+        i.discardWarmup=false;
+        av_frame_unref(i.output);
+        result=api().av_buffersink_get_frame(i.sink,i.output);
+    }
     if(result>=0){
         if(i.clocks.empty())return AVERROR_INVALIDDATA;
         // Preserve the original display extent for both filtered and pass-through pictures.
@@ -342,6 +369,7 @@ const std::string& FFmpegDeinterlacer::path()const{return impl_->path;}
 void FFmpegDeinterlacer::close(){
 #ifdef VEYRA_HAS_AVFILTER_HEADERS
     auto& i=*impl_;av_frame_free(&i.output);
+    av_frame_free(&i.lastInput);i.discardWarmup=i.draining=false;
     if(i.graph)api().avfilter_graph_free(&i.graph);
     av_buffer_unref(&i.bridgeFrames);i.source=i.sink=nullptr;
     i.clocks.clear();i.inputTimeBase={};i.inputRate={};

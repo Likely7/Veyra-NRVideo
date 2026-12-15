@@ -717,7 +717,10 @@ VPage {
     // These are available before the first layout pass when a source is opened.
     readonly property bool metersCollapsed: !root.onboardingActive && !!veyra.preferences.proMetersCollapsed
     readonly property real videoColumnWidth: Math.max(1, root.width - root.inspectorWidth - 14 * 2 - 10)
-    readonly property real expandedMetersHeight: Math.max(176, stageGrid.implicitHeight + 66)
+    // Reserve the network row's three lines up front. A changing download
+    // speed must not resize the native preview when the text wraps.
+    readonly property real expandedMetersHeight: Math.max(
+        veyra.networkActive && videoColumnWidth >= 850 ? 230 : 176, stageGrid.implicitHeight + 66)
     readonly property real compactMetersHeight: 56
     readonly property real metersGap: 12
     readonly property real metersHeight: metersCollapsed ? compactMetersHeight : expandedMetersHeight
@@ -1047,24 +1050,33 @@ VPage {
         // first, so the stage timings beside it keep room to read.
         Rectangle {
             id: meter1
+            objectName: "pro-signal-card"
+            readonly property var inputInfo: veyra.inputSignal || ({})
             visible: meters.width >= 850
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumWidth: 192
+            Layout.minimumWidth: 246
             // Use pixel widths in the same range as the minimum. A ratio
             // below the minimum is clamped and would squeeze the other cards.
-            Layout.preferredWidth: 210
+            Layout.preferredWidth: 270
             radius: Theme.rCard
             color: Theme.card
             border.width: 1
             border.color: Theme.stroke
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 14
-                spacing: 6
+                anchors.margins: 8
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 3
                 RowLayout {
                     Layout.fillWidth: true
                     VEyebrow { Layout.fillWidth: true; text: qsTr("信号") }
+                    Text {
+                        objectName: "pro-total-rate"
+                        text: qsTr("总码率") + "  " + (meter1.inputInfo.totalRate || "—")
+                        color: Theme.t2; font.family: Theme.fontUi; font.pixelSize: 12
+                    }
                     // 刷新显示器状态: Windows HDR, refresh rate and variable refresh are
                     // read on events only (startup, a display or monitor change, the
                     // 可变刷新 switch turned on); this asks the driver again.
@@ -1083,28 +1095,52 @@ VPage {
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
-                    columnSpacing: 14
-                    rowSpacing: 4
-                    Text { text: qsTr("输入"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
-                    Text {
+                    columnSpacing: 8
+                    rowSpacing: 2
+                    RowLayout {
+                        Layout.columnSpan: 2
                         Layout.fillWidth: true
-                        text: veyra.sourceSummary.length > 0
-                              ? veyra.sourceSummary + " · " + veyra.sourceFps.toFixed(2)
-                              : "—"
+                        Text { text: qsTr("输入"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                        Text {
+                            objectName: "pro-input-format"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            text: {
+                                if (!veyra.sourceSummary) return "—"
+                                const parts = []
+                                if (meter1.inputInfo.videoCodec) parts.push(meter1.inputInfo.videoCodec)
+                                parts.push(veyra.sourceSummary.replace("x", "×"))
+                                if (veyra.sourceFps > 0) parts.push(veyra.sourceFps.toFixed(2) + (meter1.inputInfo.deinterlaced ? "i" : ""))
+                                return parts.join(" · ")
+                            }
+                            color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
+                            horizontalAlignment: Text.AlignRight
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10; elide: Text.ElideRight
+                        }
+                    }
+                    Text { text: qsTr("视频"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                    Text {
+                        objectName: "pro-video-rate"
+                        Layout.fillWidth: true
+                        text: meter1.inputInfo.videoRate || "—"
                         color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
                         horizontalAlignment: Text.AlignRight
                     }
-                    Text { text: qsTr("输出"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                    Text { text: qsTr("音频"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
                     Text {
+                        objectName: "pro-audio-format"
                         Layout.fillWidth: true
-                        text: veyra.outputSummary.length > 0 ? veyra.outputSummary : "—"
+                        Layout.minimumWidth: 0
+                        text: [meter1.inputInfo.audioFormat, meter1.inputInfo.audioRate].filter(Boolean).join(" · ") || "—"
                         color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
                         horizontalAlignment: Text.AlignRight
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10; elide: Text.ElideRight
                     }
-                    Text { text: qsTr("光流"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
+                    Text { text: qsTr("预览"); color: Theme.t3; font.family: Theme.fontUi; font.pixelSize: 12 }
                     Text {
+                        objectName: "pro-preview-size"
                         Layout.fillWidth: true
-                        text: veyra.flowBackend.length > 0 ? veyra.flowBackend : qsTr("未执行")
+                        text: veyra.previewSummary ? veyra.previewSummary.replace("x", "×") : "—"
                         color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12
                         horizontalAlignment: Text.AlignRight
                     }
