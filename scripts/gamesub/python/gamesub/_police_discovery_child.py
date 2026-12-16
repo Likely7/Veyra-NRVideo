@@ -22,7 +22,7 @@ if sys.platform == 'win32':
     msvcrt.setmode(output.fileno(), os.O_BINARY)
 sys.stdout = sys.stderr
 from gamesub.police_discovery_process import (
-    _INIT, _PROPOSE, _RESET, _CLOSE, _MAX_ERROR, _read_packet, _write_packet, _encode_proposals)
+    _INIT, _PROPOSE, _RESIDUAL, _RESET, _CLOSE, _MAX_ERROR, _read_packet, _write_packet, _encode_proposals)
 
 provider = None
 resources = {}
@@ -48,17 +48,20 @@ try:
                     spec['database'], spec['index'] = Path(spec['database']), Path(spec['index'])
                     if spec.get('track_index') is not None:
                         spec['track_index'] = Path(spec['track_index'])
+                    if spec.get("templates") is not None:
+                        spec["templates"] = Path(spec["templates"])
                     resource = Resource(**spec)
                     resources[resource.id] = resource
-                provider = LegacyPoliceProvider(tuple(resources.values()), phase='fast')
-                provider.rescue_provider.close()
+                provider = LegacyPoliceProvider(tuple(resources.values()), phase=metadata['phase'])
+                if provider.rescue_provider is not None:
+                    provider.rescue_provider.close()
                 provider.rescue_provider = None
                 provider._open()
                 reply = dict(ok=True, pid=os.getpid(), loaded=sorted(provider.complete_resources),
                              isolated=sys.flags.isolated, no_site=sys.flags.no_site)
             elif provider is None:
                 raise ValueError('police discovery is not initialized')
-            elif opcode == _PROPOSE:
+            elif opcode in (_PROPOSE, _RESIDUAL):
                 shape = tuple(metadata['shape'])
                 if (not 1 <= len(shape) <= 2 or type(shape[0]) is not int or shape[0] <= 0
                         or (len(shape) == 2 and (type(shape[1]) is not int or not 1 <= shape[1] <= 8))):
@@ -69,8 +72,12 @@ try:
                 window = AudioWindow(audio, int(metadata['rate']), float(metadata['end']),
                                      int(metadata['channel_mask']))
                 window.expected = metadata.get('expected', {})
-                values = provider.propose('police', window,
-                    tuple(resources[name] for name in metadata['resources']))
+                active = tuple(resources[name] for name in metadata['resources'])
+                if opcode == _RESIDUAL:
+                    window.police_sources = metadata['sources']
+                    values = provider.residual(window, active)
+                else:
+                    values = provider.propose('police', window, active)
                 reply = dict(ok=True, proposals=_encode_proposals(values),
                     diagnostics=provider.last_diagnostics, work_ms=(time.perf_counter()-started)*1000)
             elif opcode == _RESET:

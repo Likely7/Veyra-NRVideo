@@ -2,6 +2,20 @@
 import re
 
 
+# Keep legacy unit labels for existing HUDs; use stable IDs to merge reports.
+UNIT_IDS = {
+    '警力':'police', '特警':'swat', '战术单位':'tactical', '国安局':'noose', '空中单位':'air_unit',
+    '军方':'military', '军方增援':'military', '路障':'roadblock', '警犬':'k9', '警犬单位':'k9',
+    '水上单位':'maritime', '海岸警卫队':'coast_guard', '坦克':'tank', '坦克支援':'tank',
+    '增援':'support', '急救':'emt', '消防':'fire', '绳降单位':'rappel',
+}
+
+
+def unit_identity(fact):
+    unit = fact.get('unit', '')
+    return fact.get('unitId') or UNIT_IDS.get(unit, unit)
+
+
 DISPATCH_UNITS = {
     'any available units to location': '警力',
     'any available units to location - major incident': '警力',

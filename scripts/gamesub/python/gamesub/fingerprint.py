@@ -29,7 +29,9 @@ def resample_audio(y,rate,target):
     y=np.asarray(y,dtype='float32')
     if rate != target:
         g=gcd(rate,target)
-        y=resample_poly(y,target//g,rate//g,axis=0)
+        from .police_fingerprint import _resampling_filter
+        up, down = target//g, rate//g
+        y=resample_poly(y,up,down,axis=0,window=_resampling_filter(up,down))
     return y
 
 def audio_view(y,name='mid',channel_mask=0):
@@ -131,10 +133,14 @@ class Library:
     def cues(self, audio_id):
         subtitles = getattr(self, 'subtitle_db', None)
         if subtitles is not None:
-            return subtitles.execute('SELECT a,b,src,zh,speaker FROM subtitle_cue WHERE audio_id=? ORDER BY a',
+            rows = subtitles.execute('SELECT a,b,src,zh,speaker FROM subtitle_cue WHERE audio_id=? ORDER BY a',
                                      (audio_id,)).fetchall()
-        return self.db.execute('SELECT a,b,src,zh,speaker FROM cue WHERE n=? ORDER BY a',
-                               (self.by_id[audio_id],)).fetchall()
+        else:
+            rows = self.db.execute('SELECT a,b,src,zh,speaker FROM cue WHERE n=? ORDER BY a',
+                                   (self.by_id[audio_id],)).fetchall()
+        if getattr(self, 'subtitle_source_only', False):
+            return [(a, b, src, '', speaker) for a, b, src, _zh, speaker in rows]
+        return rows
 
     def close(self):
         if getattr(self, 'police_metadata', None) is not None:
@@ -279,11 +285,20 @@ class Library:
         # Two phases approximate an unknown capture/window frame alignment.
         query=defaultdict(set)
         for shift in (0,HOP//2):
-            for t,h in hashes(y[shift:]):
+            marks = hashes(y[shift:])
+            if isinstance(marks, np.ndarray):
+                marks = marks.tolist()
+            for t,h in marks:
                 query[int(h)].add(int(t))  # phase difference <= half a frame
         if not query: return Evidence()
         # Bound popular-hash fanout deterministically, with the B-tree's prefix lookup.
-        votes,scores=self._votes(query)
+        index = getattr(self, 'probe_index', None)
+        pruned = None
+        if index is not None:
+            from .npc_native import packed_probe
+            anchor = self.by_id[expected[0]] if expected is not None else -1
+            pruned = packed_probe(index, query, c.min_votes//2, anchor)
+        votes, scores = pruned if pruned is not None else self._votes(query)
         if not votes: return Evidence()
         # Combine ±1 frame, then compare independent positions INCLUDING positions within a track.
         ranked=[]

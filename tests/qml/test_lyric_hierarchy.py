@@ -2,6 +2,7 @@
 """Exercise lyric sizing, spacing and motion on Qt Quick."""
 import argparse
 import json
+from PySide6.QtCore import QPointF
 from pathlib import Path
 from test_radio_lyrics import (capture_overlay, QGuiApplication, QFontDatabase, QQmlApplicationEngine,
     QObject, QUrl, QRectF, QFont, descendants, settle, song, value, qVersion)
@@ -75,8 +76,29 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
                 check(label + ' scaled lyric groups have a compact, nonoverlapping gap',
                       all(6 <= b.top()-a.bottom() <= 18 for a,b in zip(bands,bands[1:])))
             name = 'currentHorizontalLyric' if position == 'bottom' else 'currentVerticalLyric'
-            check(label + ' current lyric uses Regular while focus comes from its visual treatment',
-                  value(item(name), 'font').weight() == QFont.Normal)
+            expected_weight = QFont.Normal if mode == 1 else QFont.Medium
+            check(label + ' uses Medium for Chinese and Regular for English on all rows',
+                  all(value(next(t for t in row.childItems() if t.objectName() in (name, 'neighborLyric')),
+                            'font').weight() == expected_weight for row in rows))
+            # The gap carries exactly the same three cue IDs as the next verse.
+            preview = dict(song(4), currentIndex=-1, positionSeconds=11.2)
+            show(position, displayMode=mode, music=preview)
+            gap_rows = [item(prefix + str(i)) for i in (3, 4, 5)]
+            center = gap_rows[1]
+            check(label + ' interlude keeps three dim lines with no sung cue',
+                  value(overlay, 'currentText') == '' and all(
+                      row.isVisible() and 0 < row.opacity() < .75 and not value(row, 'current')
+                      for row in gap_rows))
+            check(label + ' next line occupies the reading position before vocals',
+                  value(overlay, 'scrollIndex') == 4 and abs(value(center, 'wheelPhase')) < .001
+                  and abs(center.scale()-1) < .001 and value(center, 'showOriginal') == (mode == 2))
+            point = center.mapToScene(QPointF(center.width()/2, center.height()/2))
+            show(position, displayMode=mode, index=4)
+            check(label + ' singing emphasizes the same row without a second scroll',
+                  item(prefix+'4') == center and value(center, 'current') and center.opacity() == 1
+                  and (point-center.mapToScene(QPointF(center.width()/2, center.height()/2))).manhattanLength()<.5)
+        show(position)
+        rows = [item(prefix + str(i)) for i in (2, 3, 4)]
         eq = item('songEqualizer')
         timer = window.findChild(QObject, 'songEqualizerTimer')
         check(position + ' equalizer only occupies side metadata', eq.isVisible() == (position in ('left', 'right')))
@@ -93,15 +115,26 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
               value(timer, 'running') == (position in ('left', 'right')))
         check(position + ' drum keeps front glyphs uncompressed',
               abs(value(rows[1], 'wheelCompression')-1) < 1e-6)
-        check(position + ' expected neighbor projection', all(
-              (value(row, 'wheelCompression')==1 if side else 0 < value(row, 'wheelCompression') < .85)
-              for row in (rows[0], rows[2])))
+        for row in (rows[0], rows[2]):
+            neighbor = next(x for x in row.childItems() if x.objectName() == 'neighborLyric')
+            check(position + ' Chinese neighbors stay white and keep natural glyph proportions',
+                  value(neighbor, 'color').name() == '#fafafa' and value(row, 'wheelCompression') == 1)
+        if not side:
+            show(position, displayMode=1, reducedMotion=False)
+            check(position + ' non-Chinese neighbors keep their existing projection',
+                  all(0 < value(row, 'wheelCompression') < .85 for row in (rows[0], rows[2])))
+            show(position, reducedMotion=False)
         show(position, index=4, reducedMotion=False)
         incoming = item(prefix+'4')
         check(position + ' incoming type moves continuously toward the front',
               0 < value(incoming, 'wheelPhase') < 1 and
-              ((.66 < incoming.scale() < 1 and .45 < incoming.opacity() < 1 and value(incoming,'wheelCompression')==1)
-               if side else 0 < value(incoming, 'wheelCompression') < 1))
+              value(incoming, 'wheelCompression') == 1
+              and (.66 < incoming.scale() < 1 and .45 < incoming.opacity() < 1 if side
+                   else .66 < incoming.scale() < 1))
+        x = incoming.mapToScene(QPointF(100, 0)) - incoming.mapToScene(QPointF())
+        y = incoming.mapToScene(QPointF(0, 100)) - incoming.mapToScene(QPointF())
+        check(position + ' moving Chinese lyric keeps original glyph aspect ratio',
+              abs(x.x() - y.y()) < .1)
         if side:
             outgoing=item(prefix+'3')
             original=next(x for x in outgoing.childItems() if x.objectName()=='lyricOriginal3')
@@ -111,6 +144,20 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         check(position + ' completed rotation restores normal glyph proportions',
               abs(value(incoming, 'wheelPhase')) < 1e-6
               and abs(value(incoming, 'wheelCompression')-1) < 1e-6)
+        # Hold the pending line across refreshes and only light it on cue.
+        interlude = dict(song(5), currentIndex=-1, positionSeconds=14.1)
+        show(position, reducedMotion=False, music=interlude)
+        pending = item(prefix+'5')
+        check(position + ' interlude moves to the next line while it is still dim',
+              0 < value(pending, 'wheelPhase') < 1 and pending.opacity() < .75)
+        settle(420)
+        show(position, reducedMotion=False, music=dict(interlude, positionSeconds=14.7))
+        check(position + ' a refresh holds the dim center in place',
+              abs(value(pending, 'wheelPhase')) < .001 and .25 < pending.opacity() < .75)
+        show(position, index=5, reducedMotion=False)
+        check(position + ' vocal onset changes emphasis in place',
+              pending == item(prefix+'5') and abs(value(pending, 'wheelPhase')) < .001
+              and value(pending, 'current') and pending.opacity() == 1)
         show(position, index=5, reducedMotion=True)
         check(position + ' reduced motion changes directly to flat glyphs',
               value(overlay, 'scrollIndex') == 5 and value(item(prefix+'5'), 'wheelCompression') == 1)

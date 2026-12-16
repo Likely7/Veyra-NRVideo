@@ -15,7 +15,7 @@ import time
 
 import numpy as np
 from scipy import signal
-from scipy.ndimage import gaussian_filter1d, median_filter
+from scipy.ndimage import gaussian_filter1d
 
 from .fingerprint import Evidence, HOP, Library, Match, mono
 from .police_fingerprint import fast_analyzer, preparation_mono
@@ -72,7 +72,8 @@ class TargetExtractor:
             if self.mode in ('whitened', 'combined'):
                 # Suppress a local stationary floor and broad spectral humps.
                 # This changes only the additional query lane.
-                s -= .65*median_filter(s, size=(1, 21), mode='nearest')
+                from .native_compat import time_median21
+                s -= .65*time_median21(s)
                 s -= .35*gaussian_filter1d(s, 5, axis=0)
             s = signal.lfilter([1, -1], [1, -.98], s, axis=1)[:-1]
             if self.mode in ('weighted', 'combined'):
@@ -459,10 +460,12 @@ class TargetLibrary(Library):
                 rows = cache.once(key, lambda: extractor(samples))
             else:
                 rows = extractor(samples)
+            if isinstance(rows, np.ndarray):
+                rows = rows.tolist()
             for t, h in rows:
                 query[int(h)].add(int(t))
 
-    def _candidates(self, query, duration, *, short_rescue=False):
+    def _candidates(self, query, duration, *, short_rescue=False, early=False):
         from .native_compat import target_candidates
         minimum_votes = 4 if short_rescue else self.options.candidate_votes
         retrieved = (target_candidates(query, self.posting_index,
@@ -525,7 +528,7 @@ class TargetLibrary(Library):
             ends = {t+(h & 63) for h, t in hits if (t+(h & 63))*frame >= duration-self.cfg.fresh}
             ts = [t for _, t in hits]
             pos = d*frame+duration
-            if (len(ends) < 2 or (max(ts)-min(ts))*frame < .5
+            if (len(ends) < 2 or (max(ts)-min(ts))*frame < (.16 if early else .5)
                     or not 0 <= pos <= self.track_duration(n)+.12):
                 continue
             ranked.append(dict(n=n, d=d, hits=hits, count=len(unique),
@@ -533,7 +536,7 @@ class TargetLibrary(Library):
                 age=max(0., duration-max(ends)*frame)))
         if short_rescue:
             from .police_candidates import recover_short_candidates
-            recovered = recover_short_candidates(self, query, duration, chosen, hits_by_center)
+            recovered = recover_short_candidates(self, query, duration, chosen, hits_by_center, early=early)
             ranked += [row for row in recovered if not any(
                 old['n'] == row['n'] and abs(old['d']-row['d']) <= 4 for old in ranked)]
         ranked.sort(key=lambda r: (r['score'], r['count']), reverse=True)

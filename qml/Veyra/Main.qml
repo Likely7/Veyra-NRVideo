@@ -257,6 +257,7 @@ Window {
 
     readonly property var gameSubHudConfig: veyra.gameSubHudConfig ?? null
     readonly property var gameSubHudState: ({
+        uiLocale: veyra.uiLanguage || "zh-CN",
         customLayout: Number(veyra.preferences.gameSubCustomHudEnabled ?? 0) === 1 && root.gameSubHudConfig?.version === 1
             ? root.gameSubHudConfig : null,
         active: veyra.gameSubEnabled,
@@ -266,6 +267,7 @@ Window {
         policeEnabled: Number(veyra.preferences.gameSubPoliceEnabled ?? 1) !== 0,
         policeDisplayMode: Number(veyra.preferences.gameSubPoliceDisplayMode ?? 1),
         policeLanguageMode: Number(veyra.preferences.gameSubPoliceLanguageMode ?? -1),
+        policeRadioSize: Number(veyra.preferences.gameSubPoliceRadioSize ?? 1),
         policePosition: Number(veyra.preferences.gameSubPolicePosition ?? 0) === 1 ? "bottomRight" : "topLeft",
         policeRadioPosition: ["topLeft","bottomRight","aboveMinimap","belowWanted"][Number(
             veyra.preferences.gameSubPoliceRadioPosition ?? veyra.preferences.gameSubPolicePosition ?? 0)] || "topLeft",

@@ -1,4 +1,5 @@
 """Packed NPC storage must preserve SQLite order, hot hashes, ranges and evidence."""
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 import gc
@@ -100,7 +101,7 @@ class NpcPackedTests(unittest.TestCase):
         from gamesub.compact_postings import build
         folder=self.root/'building'
         meta=build(self.path,folder,self.cfg,hashlib.sha256(self.path.read_bytes()).hexdigest(),full_postings=True)
-        with sqlite3.connect(self.meta)as db:
+        with closing(sqlite3.connect(self.meta)) as db, db:
             db.execute("INSERT INTO meta VALUES('npc_postings','npc.postings.index.json')")
         meta.update(binding='metadata_sha256',metadata_bytes=self.meta.stat().st_size,
                     metadata_sha256=hashlib.sha256(self.meta.read_bytes()).hexdigest())

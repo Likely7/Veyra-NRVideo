@@ -11,14 +11,22 @@ including its 4-channel localization database release
 [localizationplus-db-2026.12.7](https://github.com/liusihang/Veyra-LocalizationPlus/releases/tag/localizationplus-db-2026.12.7)
 (Radio/Podcasts, Music Lyrics, NPC Dialogue, and Unified Police Dispatch HUD) and
 [GTAVI-Radio-ZH](https://github.com/liusihang/GTAVI-Radio-ZH).
+The HUD source and artwork were first adapted from the Korean v1.1 patch:
+UI design and icons by **jeonlegend97**, Korean patch assembled by **SongGrylls**.
+The revised police status card, icons and suspect display fixes from
+[HUD PR #4](https://github.com/liusihang/Veyra-LocalizationPlus/pull/4)
+retain the original contribution history. The integration also retains the
+LocalizationPlus radio subtitle layout and independent interface/subtitle language settings.
+
 The optional GameSub worker uses the landmark analyzer and STFT adapted from
 [Dan Ellis's audfprint](https://github.com/dpwe/audfprint/tree/cb03ba99feafd41b8874307f0f4e808a6ce34362) (MIT).
 The upstream notice is retained in
 [scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint](scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint).
 The optional RadioSub portable packages bundle embedded CPython 3.12.10, fixed Windows Python wheels,
 native C++ recognition DLLs (`gamesub_compat.dll`, `gs_stream_native.dll`), and the HUD fonts
-**Source Han Sans** (Adobe, SIL OFL 1.1) and **Roboto Condensed** (Google Fonts, SIL OFL 1.1)
-whose license texts are retained under `GameSub/ui/fonts/`.
+**Source Han Sans**, **Roboto Condensed**, **Spoqa Han Sans Neo**,
+**Noto Sans**, **Noto Sans Arabic** and **SUIT** 2.0.5 (Korean text). Their SIL OFL 1.1
+license texts are retained under `GameSub/ui/fonts/`.
 The source tree excludes user recordings, fingerprints and subtitle databases.
 
 ## Magpie author’s private Veyra patches (2026-11-22)

@@ -205,6 +205,15 @@ class CompactLibrary(Library):
             self.an = fast_analyzer(cfg.density)
             self.overlap_an = fast_analyzer(cfg.overlap_density) if self.overlap_an else None
 
+    def enable_live_media(self):
+        # Leave the declared offline reader and optional broadcast index alone.
+        from .native_compat import _load_library
+        if self.index.meta.get('full_postings') and hasattr(_load_library(), 'gs_packed_probe'):
+            self.probe_index = self.index
+            self.an = fast_analyzer(self.cfg.density)
+            if self.overlap_an is not None:
+                self.overlap_an = fast_analyzer(self.cfg.overlap_density)
+
     def _postings(self, h):
         return self.index.lookup(h).tolist()
 

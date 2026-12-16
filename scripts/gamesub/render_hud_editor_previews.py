@@ -46,10 +46,14 @@ def samples():
                        for i, (en, zh) in enumerate(verses)])
     status = dict(visual=dict(state="lost", updatedAt=99),
                   search=dict(state="active", updatedAt=99),
-                  wantedStyle=dict(state="pursuit", updatedAt=99),
+                  action=dict(state="visual_lost", label="失去目视 · 搜寻中", updatedAt=99),
+                  wantedStyle=dict(state="visual_lost", updatedAt=99),
                   mobility=dict(mode="car", description="青绿色四门轿车", colorKey="green", updatedAt=98),
                   location=dict(place="滨海大道北段，沿海公路入口附近", updatedAt=98),
                   threat=dict(label="确认持械", certainty="confirmed", updatedAt=98),
+                  suspects=dict(state="multiple", label="多名嫌犯", updatedAt=98),
+                  appearances=[dict(subjectId="suspect_a", description="年轻男性", updatedAt=98),
+                               dict(subjectId="suspect_b", description="30多岁女性", updatedAt=98)],
                   deployments=[dict(unit="空中单位", stage="on_scene", updatedAt=98),
                                dict(unit="战术单位", stage="en_route", updatedAt=98),
                                dict(unit="路障", stage="deploying", updatedAt=100)],
@@ -57,17 +61,18 @@ def samples():
                       part: dict(type=value, description=value, colorKey=color, updatedAt=98)
                       for part, value, color in [("headgear", "棒球帽", "black"), ("top", "夹克", "blue"),
                                                  ("bottom", "工装裤", "black"), ("shoes", "运动鞋", "white")]
-                  })])
+                  }), dict(subjectId="suspect_b", parts=dict(
+                      top=dict(type="衬衫", description="黄色衬衫", colorKey="yellow", updatedAt=98)))])
     calls = [
         line("radio-1", "police", "各单位注意，最后一次报告在滨海大道北段。",
              "All units, last report was on Coast Drive.",
              speakerRole="dispatcher", updatedAt=99.9),
-        line("radio-2", "police", "地面单位向东移动，前方路口需要支援。",
-             "Ground unit heading east. Send support to the junction.",
-             speakerRole="officer", updatedAt=99.7),
-        line("radio-3", "police", "空中单位从北侧接近，请继续报告车辆去向。",
-             "Air unit coming from the north. Report vehicle heading.",
-             speakerRole="officer", updatedAt=99.6),
+        line("radio-2", "police", "基地各单位注意，暂停通行。",
+             "All base units, hold traffic.",
+             speakerRole="military", updatedAt=99.7),
+        line("radio-3", "police", "已从北侧接近，正在监视前方车辆。",
+             "Approaching from the north. We have the vehicle in sight.",
+             speakerRole="air_unit", updatedAt=99.6),
     ]
     return {
         "dialogue": dict(caption=dialogue),
@@ -107,7 +112,8 @@ Window {
         if key == "lyrics":
             cases = [("left", 100, X, Y), ("right", 100, 1344, Y), ("bottom", 100, 480, 720)]
         elif key == "policeRadio":
-            cases = [("left", 100, X, Y), ("right", 100, 1344, Y), ("rightBottom", 100, 1344, 532)]
+            right = WIDTH - sizes[key][0] - 32
+            cases = [("left", 100, X, Y), ("right", 100, right, Y), ("rightBottom", 100, right, 532)]
         elif key == "policeStatus":
             cases = [("left", 100, X, Y), ("rightBottom", 100, 1344, 400)]
         else:
@@ -131,8 +137,15 @@ Window {
                 QTimer.singleShot(3000, loop.quit)
                 loop.exec()
             image = result.image()
-            if image.isNull() or not image.hasAlphaChannel() or image.pixelColor(0, 0).alpha() != 0:
-                raise RuntimeError("Qt preview did not render on a transparent canvas")
+            def transparent(frame):
+                return not frame.isNull() and frame.hasAlphaChannel() and frame.pixelColor(0, 0).alpha() == 0
+
+            # Some software renderers return an opaque item grab when the HUD
+            # contains a Canvas, while the transparent window keeps its alpha.
+            if not transparent(image):
+                image = win.grabWindow()
+            if not transparent(image):
+                raise RuntimeError(f"Qt preview did not render on a transparent canvas: {key} ({variant})")
             dpr = image.width()/WIDTH
             w, h = layer.property("bottomLyricsFootprint").toVariant() if variant == "bottom" else sizes[key]
             sprite = image.copy(*(round(n*dpr) for n in (x, y, w*pct/100, h)))

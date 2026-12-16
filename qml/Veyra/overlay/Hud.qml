@@ -23,6 +23,7 @@ Item {
         customLayout: root.state.customLayout || null
         pixelRatio: root.state.pixelRatio || root.Screen.devicePixelRatio
         currentTimeSec: Number(root.state.timeSeconds || 0)
+        uiLocale: root.state.uiLocale || ""
         gameSubCaption: root.state.active === false ? null : root.state.caption || null
         gameSubMusic: root.state.active === false ? null : root.state.music || null
         radioEnabled: root.state.radioEnabled !== false
@@ -33,6 +34,7 @@ Item {
         musicSize: Number(root.state.musicSize === undefined ? 1 : root.state.musicSize)
         gameSubDisplayMode: root.languageMode()
         policeLanguageMode: root.languageMode(root.state.policeLanguageMode)
+        policeRadioSize: Number(root.state.policeRadioSize ?? 1)
         radioDisplayMode: root.languageMode(root.state.radioDisplayMode)
         npcDisplayMode: root.languageMode(root.state.npcDisplayMode)
         musicDisplayMode: root.languageMode(root.state.musicDisplayMode)

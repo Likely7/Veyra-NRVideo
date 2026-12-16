@@ -81,7 +81,6 @@ class WorkerProtocolTest(unittest.TestCase):
                     missing = next_matching(lambda e: e['event']=='resource_status' and e['loaded']==1)
                     self.assertEqual(missing['issues'], [
                         dict(channel='npc', part='database', path='npc.sqlite'),
-                        dict(channel='npc', part='subtitles', path='npc-subs.sqlite'),
                     ])
                     # The files arrive without changing the running manifest.
                     (root/'npc.sqlite').write_bytes((root/'radio.sqlite').read_bytes())
@@ -103,7 +102,7 @@ class WorkerProtocolTest(unittest.TestCase):
                         p.kill()
                         p.wait(timeout=8)
 
-    def test_multi_status_does_not_report_success_for_unusable_subtitle_db(self):
+    def test_unusable_subtitle_db_does_not_disable_recognition(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             lib = Library(root/'tracks.sqlite', Config())
@@ -124,23 +123,31 @@ class WorkerProtocolTest(unittest.TestCase):
             # Keep stdin open: closing it would ask the worker to exit before the
             # background resource has reported its actual open result.
             args = [sys.executable, '-m', 'gamesub', '--resources', str(manifest), 'veyra-worker']
-            with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-                with subprocess.Popen(args, cwd=ROOT, env=dict(os.environ, GAMESUB_OBS_PORT='0'),
-                                      stdin=subprocess.PIPE, stdout=stdout, stderr=stderr) as p:
-                    try:
-                        self.assertEqual(p.wait(timeout=8), 1)
-                    finally:
-                        if p.poll() is None:
-                            p.kill()
-                            p.wait(timeout=8)
-                stdout.seek(0)
-                events = [json.loads(line) for line in stdout]
-            self.assertFalse(any(e.get('loaded', 0) > 0 for e in events))
-            self.assertEqual(events[-1]['event'], 'error')
-            issue, = events[-1]['issues']
-            self.assertEqual(issue['channel'], 'radio')
-            self.assertIn('subs.sqlite', issue['message'])
-            self.assertIn('subtitle_cue', issue['message'])
+            with subprocess.Popen(args, cwd=ROOT, env=dict(os.environ, GAMESUB_OBS_PORT='0'),
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as p:
+                events = queue.Queue()
+                def read_events():
+                    for line in p.stdout:
+                        events.put(json.loads(line))
+                threading.Thread(target=read_events, daemon=True).start()
+                try:
+                    deadline = time.monotonic() + 8
+                    while True:
+                        loaded = events.get(timeout=max(.001, deadline-time.monotonic()))
+                        if loaded.get('loaded') == 1:
+                            break
+                    issue, = loaded['issues']
+                    self.assertEqual(issue['channel'], 'radio')
+                    self.assertEqual(issue['path'], 'subs.sqlite')
+                    self.assertIn('subtitle_cue', issue['message'])
+                    p.stdin.write(frame(QUIT))
+                    p.stdin.flush()
+                    self.assertEqual(p.wait(timeout=8), 0)
+                finally:
+                    if p.poll() is None:
+                        p.kill()
+                        p.wait(timeout=8)
 
     def test_independent_backend_versions_and_legacy_config(self):
         stream = worker._Stream(Config())

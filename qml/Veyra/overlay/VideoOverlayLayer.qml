@@ -9,6 +9,10 @@ Item {
     property rect videoRect: Qt.rect(0,0,width,height)
     property real currentTimeSec: 0
     property var gameSubCaption: null
+    property string uiLocale: ""
+    property string subtitleLocale: gameSubCaption?.locale || "zh-Hans"
+    // The host translates its own chrome; standalone displays can use the subtitle locale.
+    readonly property string labelLocale: uiLocale ? "" : (gameSubCaption?.locale || "")
     property var gameSubMusic: null
     property bool radioEnabled: true
     property bool npcEnabled: true
@@ -19,6 +23,7 @@ Item {
     property real pixelRatio: Screen.devicePixelRatio
     property int gameSubDisplayMode: 0
     property int policeLanguageMode: gameSubDisplayMode
+    property int policeRadioSize: 1
     property int radioDisplayMode: gameSubDisplayMode
     property int npcDisplayMode: gameSubDisplayMode
     property int musicDisplayMode: gameSubDisplayMode
@@ -35,7 +40,7 @@ Item {
     // Maximum occupied areas, including padding, at the 1920×1080 reference size.
     readonly property var hudFootprints: ({
         dialogue: [840, 128], npc: [840, 128], lyrics: [396, 420],
-        policeStatus: [300, 568], policeRadio: [500, 324]
+        policeStatus: [300, 568], policeRadio: [620, 324]
     })
     readonly property var bottomLyricsFootprint: [840, 96]
     readonly property var placements: normalizedPlacements(customLayout)
@@ -119,8 +124,9 @@ Item {
     readonly property var policeInputs: !policeEnabled ? [] : policeCaptions !== null ? policeCaptions
         : policeCaption !== null ? [policeCaption] : policeChannels.map(c => policeInput(c))
     readonly property bool radioSharesLyricsPosition: {
-        if (!radio.captionVisible || radio.caption?.source === "npc" || !music.hasLyrics
-            || (music.position !== "top" && music.position !== "bottom")) return false
+        if (!radio.captionVisible || !music.hasLyrics) return false
+        if (!music.cinematic && (radio.caption?.source === "npc"
+            || (music.position !== "top" && music.position !== "bottom"))) return false
         const speech = radio.band, lyrics = music.lyricsBounds
         return speech.x < lyrics.x+lyrics.width && lyrics.x < speech.x+speech.width
             && speech.y < lyrics.y+lyrics.height && lyrics.y < speech.y+speech.height
@@ -131,6 +137,8 @@ Item {
     enabled: false
 
     GameSubCaption {
+        locale: root.subtitleLocale
+        labelLocale: root.labelLocale
         id: radio
         anchors.fill: parent
         videoRect: root.videoRect
@@ -147,12 +155,14 @@ Item {
         topObstacle: police.statusBounds
     }
     RadioLyricsOverlay {
+        locale: root.subtitleLocale
         id: music
         anchors.fill: parent
         videoRect: root.videoRect
         visible: !root.radioSharesLyricsPosition
         music: root.musicEnabled ? root.gameSubMusic : null
-        placement: root.placements.lyrics || null
+        placement: cinematic ? null : root.placements.lyrics || null
+        dialogueObstacle: cinematic && radio.captionVisible ? radio.band : Qt.rect(0,0,0,0)
         position: placement ? placement.position : root.musicPosition
         displayMode: root.musicDisplayMode
         sizePreset: placement ? 1 : root.musicSize
@@ -161,6 +171,9 @@ Item {
         reducedMotion: root.reducedMotion
     }
     PoliceChannelOverlay {
+        locale: root.subtitleLocale
+        uiLocale: root.uiLocale
+        labelLocale: root.labelLocale
         id: police
         objectName: "policeOverlay"
         anchors.fill: parent
@@ -177,6 +190,7 @@ Item {
         radioPosition: root.policeRadioPosition
         statusPlacement: root.placements.policeStatus || null
         radioPlacement: root.placements.policeRadio || null
+        radioSizePreset: root.policeRadioSize
         showSourceText: root.showSourceText
         gameSubActive: radio.captionVisible && !radio.placement
         gameSubPosition: root.dialoguePosition

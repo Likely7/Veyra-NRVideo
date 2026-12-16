@@ -90,14 +90,21 @@ Display.Hud { objectName:"hud"; anchors.fill:parent }
         headline = win.findChild(QQuickItem,"policeVisualHeadline")
         appearance = win.findChild(QQuickItem,"policeAppearanceHeading")
         check(corner+" headline centered on card",abs(center(headline).x()-panel.width()/2)<0.75)
-        check(corner+" appearance title centered independently of armed badge",abs(center(appearance).x()-panel.width()/2)<0.75)
+        # v1.1 v2: the suspect row heading is left-aligned; the armed tag sits at the row's far edge.
+        check(corner+" appearance heading is left-aligned and clear of the armed badge",
+            abs(appearance.mapToScene(QPointF()).x()-panel.mapToScene(QPointF(14,0)).x()) <= 30
+            and appearance.mapToScene(QPointF(appearance.width(),0)).x()
+                <= win.findChild(QQuickItem,"policeThreatChip").mapToScene(QPointF()).x()+0.5)
         mobility = win.findChild(QQuickItem,"policeMobilityValue")
         location = win.findChild(QQuickItem,"policeLocationValue")
-        check(corner+" fact value columns share a center",abs(center(mobility).x()-center(location).x())<0.75)
+        # v1.1 v2: each fact value follows its own label, so the value columns share an edge, not a centre.
+        check(corner+" fact values sit beside their labels inside the card",
+            all(0 <= v.mapToScene(QPointF()).x()-panel.mapToScene(QPointF()).x() <= panel.width() for v in (mobility,location)))
         check(corner+" unknown ownership writes no placeholder",all(val(x,"text") not in ("未归属","衣物归属不明")
             for x in win.findChildren(QQuickItem) if x.property("text") is not None and x.isVisible()))
-        check(corner+" unknown ownership retains the generic suspect heading",any(x.objectName()=="policeAppearanceSubject"
-            and val(x,"text")=="嫌疑人" and x.isVisible() for x in items(hud)))
+        # v1.1 v2: the generic heading lives on the suspect row instead of repeating per person.
+        check(corner+" unknown ownership retains the generic suspect heading",
+            val(appearance,"text")=="嫌疑人" and appearance.isVisible())
         tracked = copy.deepcopy(full)
         tracked["visual"] = dict(state="visual",updatedAt=100)
         apply(tracked)

@@ -1,4 +1,4 @@
-"""Build a compact download from a planned flat, runnable GameSub resource set."""
+"""Build a compact download from a planned Veyra-LocalizationPlus resource set."""
 import json
 from pathlib import Path
 import shutil
@@ -18,7 +18,7 @@ def write_distribution(document, sources, stage):
     prefixes = [row['track_index'].removesuffix(TRACK[0])
                 for row in document['resources'] if row.get('track_index')]
     if not prefixes or len(set(prefixes)) != len(prefixes) or set(prefixes) - set(PREFIXES):
-        raise ValueError('Compact distribution requires the flat police/NPC track indexes')
+        raise ValueError('Compact distribution requires the packaged police/NPC track indexes')
     payload = stage/DISTRIBUTION
     payload.mkdir()
     recipe = dict(version=1, block_tracks=BLOCK_TRACKS, postings={}, sqlite={})
@@ -27,7 +27,7 @@ def write_distribution(document, sources, stage):
         paths = {name: sources[Path(prefix+name)] for name in POSTING_FILES}
         removed.update(Path(prefix+name) for name in POSTING_FILES)
         blob = payload/(prefix+DELTA)
-        blob.parent.mkdir(exist_ok=True)
+        blob.parent.mkdir(parents=True, exist_ok=True)
         for name in COPIED:
             shutil.copyfile(paths[name], payload/(prefix+name))
         track = np.load(paths[TRACK[2]], mmap_mode='r', allow_pickle=False)
@@ -54,7 +54,7 @@ def write_distribution(document, sources, stage):
             continue
         import zstandard
         blob = payload/(name+'.zst')
-        blob.parent.mkdir(exist_ok=True)
+        blob.parent.mkdir(parents=True, exist_ok=True)
         with sources[key].open('rb') as source, blob.open('xb') as out:
             zstandard.ZstdCompressor(level=19).copy_stream(source, out, size=sources[key].stat().st_size)
         removed.add(key)

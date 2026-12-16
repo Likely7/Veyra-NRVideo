@@ -200,6 +200,7 @@ class LegacyPoliceProvider:
         if not police or len({r.id for r in police}) != len(police):
             raise ValueError('Grouped legacy discovery requires distinct police resources')
         self.phase = phase
+        self.early_sequence = os.environ.get('GAMESUB_POLICE_SEQUENCE', '2') in ('1', '2')
         self.fast_scan = phase == 'fast' and os.environ.get('GAMESUB_POLICE_FAST_SCAN', '1') == '1'
         # A short voice masked by another speaker can have only one useful
         # retrieval window. Sample rescue at the configured police cadence.
@@ -300,8 +301,16 @@ class LegacyPoliceProvider:
         return Library._probe(lib, samples, window.end, (audio_id, projected), elapsed, raw_hashes)
 
     def propose(self, group, window, resources):
+        # Callers outside the live scheduler still consume a single result.
+        result = {}
+        for batch in self.propose_batches(group, window, resources):
+            for name, rows in batch.items():
+                result[name] = result.get(name, ()) + rows
+        return result
+
+    def propose_batches(self, group, window, resources):
         if group != 'police':
-            return {}
+            return
         with self.lock:
             if self.closed:
                 raise RuntimeError('Grouped legacy discovery is closed')
@@ -309,12 +318,12 @@ class LegacyPoliceProvider:
             if any(resource != self.by_id[name] for name, resource in wanted.items()):
                 raise ValueError('Grouped legacy resources changed without reconfiguration')
             if not wanted:
-                return {}
+                return
             # Do not pay cold index loading for a window none of these resources can query.
             active = {name: resource for name, resource in wanted.items()
                       if len(window.samples)/window.rate >= resource.config.warmup}
             if not active:
-                return {}
+                return
             started = time.perf_counter()
             self._open()
             groups = {}
@@ -342,7 +351,9 @@ class LegacyPoliceProvider:
                         extractor._add(query, samples, extractor.raw, shifts)
                         if self.phase in ('fast', 'all'):
                             for name, lib in members:
-                                rows = lib._candidates(query, duration)
+                                rows = (lib._candidates(query, duration, early=self.early_sequence,
+                                                        short_rescue=self.early_sequence and self.fast_scan)
+                                        if isinstance(lib, _UnifiedCandidateLibrary) else lib._candidates(query, duration))
                                 candidate_calls += 1
                                 if rows:
                                     if (name, view) not in guards:
@@ -361,7 +372,7 @@ class LegacyPoliceProvider:
                                 extractor._add(query, samples,
                                     lambda y: extractor._hashes(y, extractor.overlap_an), (0, HOP//2))
                             for name, lib in members:
-                                rows = (lib._candidates(query, duration, short_rescue=True)
+                                rows = (lib._candidates(query, duration, short_rescue=True, early=self.early_sequence)
                                         if getattr(lib, 'track_postings', None) is not None
                                         else lib._candidates(query, duration))
                                 candidate_calls += 1
@@ -375,24 +386,49 @@ class LegacyPoliceProvider:
                     # the slower rescue owner opens a bounded template reader;
                     # residual hashes nominate, while original PCM confirms.
                     if self.phase in ('rescue','all'):
-                        for name,lib in members:
-                            sources=getattr(window,'police_sources',{}).get(name,())
-                            resource=self.by_id[name]
-                            if len(sources)!=1 or resource.templates is None:continue
-                            if not hasattr(lib,'references'):
-                                from .waveform_templates import TemplateReferences
-                                from .target_fingerprint import WaveformVerifier
-                                lib.references=TemplateReferences(lib.tracks.db,resource.templates,cfg.rate)
-                                lib.verifier=WaveformVerifier(cfg.rate,lib.options)
-                            lib.raw,lib.target=extractor.raw,extractor.target
-                            from .police_residual import proposals
-                            output[name].extend(proposals(lib,pcm,window.end,sources,window.channel_mask))
+                        # Deliver ordinary candidates before suppression. The worker
+                        # checks the generation again before resuming this generator.
+                        ready = {name: tuple(output[name]) for name, _ in members if output[name]}
+                        if ready:
+                            yield ready
+                            for name in ready:
+                                output[name].clear()
+                        for name, lib in members:
+                            output[name].extend(self._residual(name, lib, window, extractor, pcm))
                 finally:
                     extractor.query_cache = None
             self.last_diagnostics = dict(phase=self.phase, feature_views=feature_views,
                 candidate_calls=candidate_calls, switch_guard_calls=len(guards), work_ms=(time.perf_counter()-started)*1000,
                 loaded_track_rows={name: len(lib.tracks.cache) for name, lib in self.libraries.items()})
-            return {name: tuple(proposals) for name, proposals in output.items()}
+            yield {name: tuple(proposals) for name, proposals in output.items()}
+
+    def residual(self, window, resources):
+        """The rescue child runs this only after delivering its ordinary proposals."""
+        output = {}
+        with self.lock:
+            for r in resources:
+                lib = self.libraries[r.id]
+                pcm = window.pcm(lib.cfg, multichannel=True)
+                extractor = self._extractor(lib.cfg, lib.options)
+                rows = self._residual(r.id, lib, window, extractor, pcm)
+                if rows:
+                    output[r.id] = tuple(rows)
+        return output
+
+    def _residual(self, name, lib, window, extractor, pcm):
+        sources = getattr(window, 'police_sources', {}).get(name, ())
+        resource = self.by_id[name]
+        if len(sources) != 1 or resource.templates is None:
+            return ()
+        if not hasattr(lib, 'references'):
+            from .waveform_templates import TemplateReferences
+            from .target_fingerprint import WaveformVerifier
+            lib.references = TemplateReferences(lib.tracks.db, resource.templates, lib.cfg.rate)
+            lib.verifier = WaveformVerifier(lib.cfg.rate, lib.options)
+        lib.raw, lib.target = extractor.raw, extractor.target
+        lib.early_sequence = self.early_sequence and isinstance(lib, _UnifiedCandidateLibrary)
+        from .police_residual import proposals
+        return proposals(lib, pcm, window.end, sources, window.channel_mask)
 
     def reset(self):
         with self.lock:

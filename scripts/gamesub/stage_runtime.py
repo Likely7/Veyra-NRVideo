@@ -10,6 +10,7 @@ import tempfile
 import urllib.request
 import zipfile
 from package_hud import stage_hud
+from python.gamesub.update_manager import BASE_REVISION, HOST_VERSION
 
 SOURCE = Path(__file__).resolve().parent
 
@@ -127,8 +128,10 @@ def copy_databases(db_cache, dest):
                 shutil.copyfileobj(src, dst, length=1024 * 1024)
 
 
-def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None, resources=None, compact=False, db_cache=None, in_dir=False, native_dir=None, unified_police=None):
+def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None, resources=None, compact=False, db_cache=None, in_dir=False, native_dir=None, unified_police=None, update_host=None):
     player_dir = player_dir.resolve(strict=True)
+    if update_host is not None and not HOST_VERSION.fullmatch(update_host):
+        raise ValueError('Component update host must use the numeric release version')
     if (opus_dll is None) != (opus_license is None):
         raise ValueError('Supply both --opus-dll and --opus-license for police audio decoding')
     for path in (opus_dll, opus_license):
@@ -184,6 +187,9 @@ def stage(player_dir, runtime, libs, *, opus_dll=None, opus_license=None, resour
         for path in native_files:
             shutil.copy2(path, layout / 'app' / 'gamesub' / path.name)
         stage_hud(layout / 'ui')
+        if update_host is not None:
+            (layout / 'update-version.json').write_text(
+                json.dumps({'plugin': BASE_REVISION, 'host': update_host}) + '\n', encoding='utf-8')
         if resources is not None:
             from stage_gamesub_resources import stage_resources
             stage_resources(resources, layout, compact=compact, unified_police=unified_police)
@@ -205,7 +211,7 @@ def main():
     p.add_argument('--opus-license', type=Path,
                    help='License from the exact Opus source used for --opus-dll')
     p.add_argument('--resources', type=Path,
-                   help='Stage the source manifest as flat police/music/npc/radio resource directories')
+                   help='Stage recognition data and any bundled subtitles from a source manifest')
     p.add_argument('--compact-resources', action='store_true',
                    help='Distribute one index and prepare byte-exact resources on first launch')
     p.add_argument('--unified-police', type=Path, help='Replace legacy police with the restored unified resource manifest')
@@ -214,6 +220,7 @@ def main():
                    help='Bundle the verified GTAVI-Radio-ZH CHS and CHT libraries')
     p.add_argument('--in-dir', action='store_true',
                    help='Stage directly under --player-dir for release packaging')
+    p.add_argument('--update-host', help='Exact numeric release version used in the component feed')
     args = p.parse_args()
     runtime = args.cache / 'python.zip'
     libs = args.cache / 'libs'
@@ -223,7 +230,8 @@ def main():
             prepare(runtime, libs, compact=args.compact_resources, db_cache=db_cache)
         dest = stage(args.player_dir, runtime, libs,
                      opus_dll=args.opus_dll, opus_license=args.opus_license, resources=args.resources, compact=args.compact_resources,
-                     db_cache=db_cache, in_dir=args.in_dir, native_dir=args.native_dir, unified_police=args.unified_police)
+                     db_cache=db_cache, in_dir=args.in_dir, native_dir=args.native_dir,
+                     unified_police=args.unified_police, update_host=args.update_host)
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as exc:
         p.exit(1, f'{exc}\n')
     if args.include_gtavi_db:

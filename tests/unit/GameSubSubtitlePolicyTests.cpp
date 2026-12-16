@@ -91,8 +91,8 @@ static bool gameSubLayout() {
     };
     auto near = [](float a, float b) { return std::abs(a-b)<.01f; };
     const auto s=band(1920,1080,0), m=band(1920,1080,1), l=band(1920,1080,2);
-    if (!(s.fontPx==24 && m.fontPx==27 && l.fontPx==32 && near(l.bottom,1026)
-          && near(s.bottom,l.bottom) && near(band(3840,2160,1).fontPx,54))) return false;
+    if (!(s.fontPx==20 && m.fontPx==24 && l.fontPx==32 && near(l.bottom,1026)
+          && near(s.bottom,l.bottom) && near(band(3840,2160,1).fontPx,48))) return false;
     const auto top=band(1920,1080,2,P::Top), above=band(1920,1080,2,P::AboveOfficial);
     if (!near(top.top,86.4f) || top.bottom>=above.top || !near(above.bottom,807.84f)
         || !near(l.top,941.76f) || band(1920,1080,1,P::BelowOfficial,400).visible()) return false;

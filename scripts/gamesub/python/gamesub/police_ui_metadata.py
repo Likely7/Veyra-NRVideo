@@ -85,6 +85,31 @@ def _place_key(value):
     return ' '.join(value.casefold().split())
 
 
+# Optional original-language labels are presentation data, not independent
+# evidence about the suspect or vehicle. Keep them only when aliases agree.
+ORIGINAL_LABELS = frozenset(('typeEn', 'colorEn', 'modelEn', 'vehicleClassEn', 'descriptionEn',
+    'modifierEn', 'eraEn', 'colorLabelEn', 'markingEn', 'nameEn', 'labelEn', 'movementDetailEn'))
+
+
+def report_fields(value):
+    if isinstance(value, dict):
+        return {k: report_fields(v) for k, v in value.items() if k not in ORIGINAL_LABELS}
+    if isinstance(value, list):
+        return [report_fields(v) for v in value]
+    return value
+
+
+def shared_labels(value, others):
+    if isinstance(value, dict):
+        return {k: shared_labels(v, [x[k] for x in others if isinstance(x, dict) and k in x])
+                for k, v in value.items() if k not in ORIGINAL_LABELS or
+                all(isinstance(x, dict) and x.get(k) == v for x in others)}
+    if isinstance(value, list):
+        return [shared_labels(v, [x[i] for x in others if isinstance(x, list) and len(x) > i])
+                for i, v in enumerate(value)]
+    return value
+
+
 def common_effects(projections):
     """Keep only facts that every alias independently supports, including counts."""
     if not projections:
@@ -92,7 +117,7 @@ def common_effects(projections):
     if len(projections)==1:
         return deepcopy(projections[0])
     def signature(effect):
-        value=deepcopy(effect)
+        value=report_fields(effect)
         value.setdefault('operation','set')
         label=value.get('values',{}).get('placeLabelEn')
         if value.get('target')=='location' and isinstance(label,str):
@@ -111,9 +136,9 @@ def common_effects(projections):
     for effect in projections[0]:
         key = signature(effect)
         if counts[key]:
-            shared=deepcopy(effect)
-            phases={e.get('qualifiers',{}).get('action_phase') for effects in projections
-                    for e in effects if signature(e)==key}
+            matching = [e for effects in projections for e in effects if signature(e) == key]
+            shared = shared_labels(effect, matching)
+            phases={e.get('qualifiers',{}).get('action_phase') for e in matching}
             if len(phases)>1 and phases <= {'reported','observed'}:
                 shared.setdefault('qualifiers',{})['action_phase']='reported'
             result.append(shared)
@@ -177,9 +202,9 @@ def _clean(value, transform):
     return value
 
 
-def bind_value(spec, parameters):
+def bind_value(spec, parameters, *, original=False):
     if isinstance(spec, list):
-        return [bind_value(x, parameters) for x in spec]
+        return [bind_value(x, parameters, original=original) for x in spec]
     if not isinstance(spec, dict):
         return spec
     if "literal" in spec:
@@ -191,7 +216,7 @@ def bind_value(spec, parameters):
                     and x.get("value_basis") in PARAMETER_BASES]
             if spec.get("transform") == "vehicle_name":
                 rows = [_vehicle_leaf(row) for row in rows]
-            english = spec.get("language") == "en" or spec.get("transform") == "color_key"
+            english = original or spec.get("language") == "en" or spec.get("transform") == "color_key"
             values = {x.get("value_en", "") if english else x.get("value_zh") or x.get("value_en", "")
                       for x in rows}
             values.discard("")
@@ -206,7 +231,7 @@ def bind_value(spec, parameters):
         values = []
         for name in spec["join_slots"]:
             try:
-                value = bind_value({"slot": [name]}, parameters)
+                value = bind_value({"slot": [name], "language": spec.get("language")}, parameters, original=original)
             except AnnotationError as exc:
                 if str(exc).startswith("Missing verified slot:"):
                     continue
@@ -216,7 +241,18 @@ def bind_value(spec, parameters):
         if not values:
             raise AnnotationError("No verified values for joined slots")
         return spec.get("separator", " · ").join(values)
-    return {key: bind_value(value, parameters) for key, value in spec.items()}
+    return {key: bind_value(value, parameters, original=original) for key, value in spec.items()}
+
+
+def original_slot(spec, parameters):
+    # Display metadata is optional. An untranslated or ambiguous English value
+    # must not invalidate a fact that was already accepted in the source pack.
+    if isinstance(spec, dict) and ('slot' in spec or 'join_slots' in spec):
+        try:
+            return bind_value(spec, parameters, original=True)
+        except AnnotationError:
+            pass
+    return ''
 
 
 def _vehicle_leaf(parameter):
@@ -300,10 +336,20 @@ def materialize_effects(record, document):
                 values['mode'] = MODE_ALIASES.get(values['mode'],values['mode'])
             if target == 'majorEvent' and 'kind' not in values and values.get('state') in VALUE_ENUMS[target,'kind']:
                 values['kind'] = values.pop('state')
+            display_fields = {
+                'mobility': ('model', 'vehicleClass', 'description', 'modifier', 'era', 'colorLabel'),
+                'appearance': ('description', 'marking', 'name'),
+                'suspects': ('label',),
+                'threat': ('label',),
+            }
+            specs = item.get('values', {})
+            for field in display_fields.get(target, ()):
+                label = original_slot(specs.get(field), parameters) if values.get(field) else ''
+                if label:
+                    values[field+'En'] = label
             if target=='location' and values.get('place'):
-                spec=item.get('values',{}).get('place')
-                if isinstance(spec,dict) and ('slot' in spec or 'join_slots' in spec):
-                    label=bind_value(dict(spec,language='en'),parameters)
+                label=original_slot(specs.get('place'),parameters)
+                if label:
                     values['placeKey']=_place_key(label)
                     values['placeLabelEn']=re.sub(r'^(?:(?:in|on|at|near)\s+)?(?:the\s+)?','',str(label),flags=re.I)
             if target == "appearance" and not values.get('attribute'):
@@ -320,9 +366,11 @@ def materialize_effects(record, document):
                                 if str(exc).startswith('Missing verified slot:'):
                                     continue
                                 raise
-                            attributes[APPEARANCE_SLOTS[name]] = {'description':description}
+                            attributes[APPEARANCE_SLOTS[name]] = {
+                                'description':description, 'descriptionEn':original_slot({'slot':[name]},parameters)}
                         if attributes:
                             values.pop('description',None)
+                            values.pop('descriptionEn',None)
                             values['attributes'] = attributes
             if target == 'clothing' and values.get('removedItem'):
                 spec = item.get('values',{}).get('removedItem')
@@ -354,7 +402,7 @@ def materialize_effects(record, document):
                     if field in values and field+'Key' not in values:
                         spec = item.get("values", {}).get(field)
                         if isinstance(spec, dict) and "slot" in spec:
-                            values[field+'Key'] = str(bind_value(dict(spec,language="en"),parameters)).casefold()
+                            values[field+'Key'] = str(values.get(field+'En') or values[field]).casefold()
                         else:
                             values[field+'Key'] = str(values[field]).casefold()
             qualifiers = effect.setdefault("qualifiers", {})
@@ -404,9 +452,10 @@ def _unbound_against_known_person(state, effect, report):
             or state.status.get("suspects", {}).get("state") == "identified")
 
 
-def _appearance_description(person):
-    items = [person.get("baseDescription", "")]
-    items.extend(fact.get("description", "") for fact in person.get("attributes", {}).values())
+def _appearance_description(person, *, original=False):
+    suffix = 'En' if original else ''
+    items = [person.get("baseDescription"+suffix, "")]
+    items.extend(fact.get("description"+suffix, "") for fact in person.get("attributes", {}).values())
     return " · ".join(dict.fromkeys(x for x in items if x))
 
 
@@ -442,7 +491,9 @@ def merge_single_person(status, incoming=(), multiple=False):
                     combined[key] = deepcopy(value)
             if person.get('description') and not person.get('baseDescription') and not person.get('attributes'):
                 combined['baseDescription'] = person['description']
-        combined.update(subjectId=subject,description=_appearance_description(combined))
+                combined['baseDescriptionEn'] = person.get('descriptionEn', '')
+        combined.update(subjectId=subject, description=_appearance_description(combined),
+                        descriptionEn=_appearance_description(combined, original=True))
         status['appearances'] = [p for p in appearances if _subject(p.get('subjectId')) != subject]+[combined]
         status.pop('appearance',None)
     clothing = status.get('clothing',[])
@@ -470,8 +521,8 @@ def merge_single_person(status, incoming=(), multiple=False):
 def _same_values(old, new):
     if not isinstance(old, dict):
         return False
-    return all(old.get(key) == value for key, value in new.items()
-               if key not in ("updatedAt", "description", "newVehicle"))
+    return all(report_fields(old.get(key)) == report_fields(value) for key, value in new.items()
+               if key not in ORIGINAL_LABELS and key not in ("updatedAt", "description", "newVehicle"))
 
 
 def _person_fact(state, target, values):
@@ -584,6 +635,7 @@ def _clear(state, effect, report):
             if _subject(person.get("subjectId")) == subject:
                 person.get("attributes", {}).pop(values["attribute"], None)
                 person["description"] = _appearance_description(person)
+                person["descriptionEn"] = _appearance_description(person, original=True)
         return
     if effect.get("target") == "clothing" and values.get("parts"):
         subject = _subject(values.get("subjectId") or report.get("subject_id"))
@@ -814,6 +866,7 @@ def apply_reviewed_effects(state, effects, stamp, report):
                     state.status.pop('tracker',None)
             if values.get("description"):
                 values["movementDetail"] = values["description"]
+                values["movementDetailEn"] = values.get("descriptionEn", "")
             values['reportId'] = str(report.get('asset_id',''))+':'+str(stamp)
             value = state._mobility(values, stamp, replace_conflicts=False)
         elif target == "clothing":
@@ -862,19 +915,22 @@ def apply_reviewed_effects(state, effects, stamp, report):
                 continue
             previous = next((p for p in people if p.get("subjectId") == subject), {}) if subject != "unattributed" else state.status.get("appearance", {})
             value = deepcopy(previous)
-            value.update({k:v for k,v in values.items() if k not in ("description", "attribute", "attributes")})
+            value.update({k:v for k,v in values.items() if k not in ("description", "descriptionEn", "attribute", "attributes")})
             for attribute, fact in values.get('attributes',{}).items():
                 value.setdefault('attributes',{})[attribute] = dict(fact,updatedAt=stamp,certainty=q.get('certainty'))
             if values.get("attribute"):
                 value.setdefault("attributes", {})[values["attribute"]] = dict(
-                    description=values.get("description", ""), updatedAt=stamp, certainty=q.get("certainty"))
+                    description=values.get("description", ""), descriptionEn=values.get("descriptionEn", ""),
+                    updatedAt=stamp, certainty=q.get("certainty"))
             elif "description" in values:
                 value["baseDescription"] = values["description"]
+                value["baseDescriptionEn"] = values.get("descriptionEn", "")
             if value.get('identityConfirmed'):
                 value['known'] = True
             if values.get('dyeMarked'):
                 value['markingUpdatedAt'] = stamp
-            value.update(description=_appearance_description(value), updatedAt=stamp)
+            value.update(description=_appearance_description(value),
+                         descriptionEn=_appearance_description(value, original=True), updatedAt=stamp)
             value.update(timeScope=time_scope, certainty=q.get("certainty", "unknown"),
                          reportId=report_id)
             if subject != "unattributed":

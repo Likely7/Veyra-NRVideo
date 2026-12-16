@@ -1,4 +1,4 @@
-"""Copy a GameSub manifest into four flat, portable resource directories."""
+"""Stage Veyra-LocalizationPlus recognition data and optional subtitle libraries."""
 import argparse
 from contextlib import closing
 import json
@@ -14,8 +14,8 @@ PYTHON = ROOT/'python'
 # This packaging step uses only the standard library, even on a build host
 # which has not installed the embedded GameSub runtime's wheels.
 sys.path.insert(0, str(PYTHON if (PYTHON/'gamesub').is_dir() else ROOT.parent))
-from gamesub.prepare_resources import DISTRIBUTION, REQUEST, READY
-from gamesub.resource_files import POSTING_FILES, TEMPLATE_FILES, TRACK_POSTING_FILES, bundle_paths
+from gamesub.prepare_resources import DISTRIBUTION, RECOGNITION, REQUEST, READY
+from gamesub.resource_files import RESOURCE_BUNDLES, RESOURCE_SIDECARS, bundle_paths
 
 
 _LAYOUT = {
@@ -31,7 +31,7 @@ _RESOURCE_DIRS = ('police', 'music', 'npc', 'radio')
 _LOCALE = re.compile(r'[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*\Z')
 
 
-def plan_resources(source, *, unified_police=None):
+def plan_resources(source, *, unified_police=None, recognition_only=False):
     source = Path(source).resolve(strict=True)
     document = json.loads(source.read_text('utf-8-sig'))
     if not isinstance(document, dict) or document.get('version') != 1 or not isinstance(document.get('resources'), list):
@@ -102,24 +102,29 @@ def plan_resources(source, *, unified_police=None):
             if backend == 'landmark':
                 raise ValueError(f'{rid}: exact track postings require compact candidate postings')
             db_name = 'tracks.sqlite'
-        folder = Path(category)
+        folder = Path(RECOGNITION)/category
         dest = dict(row)
         dest['database'] = add(resolve(row.get('database')), folder/(prefix+db_name))
-        for key, name in (('config', prefix+'engine.json'),
-                          ('conversations', prefix+'conversations.json'),
-                          ('police_metadata', 'police-metadata.sqlite')):
+        if row.get('mission_lyrics') is not None:
+            bank = json.loads(resolve(row['mission_lyrics']).read_text('utf-8'))
+            if (rid != 'music' or bank.get('version') != 2
+                    or any('cues' in item for kind in ('edits', 'scenes') for item in bank.get(kind, []))):
+                raise ValueError('Expected a music recognition bank without embedded lyrics')
+        for key, basename in RESOURCE_SIDECARS.items():
+            name = basename if key == 'police_metadata' else prefix+basename
             value = row.get(key)
             if value is not None and not (key == 'config' and isinstance(value, dict)):
                 dest[key] = add(resolve(value), folder/name)
-        for field, stem, names in (('index', 'postings', POSTING_FILES),
-                                  ('track_index', 'track-postings', TRACK_POSTING_FILES),
-                                  ('templates', 'dct', TEMPLATE_FILES),
-                                  ('spectral_templates', 'spectral', TEMPLATE_FILES)):
+        for field, (stem, names) in RESOURCE_BUNDLES.items():
             if row.get(field) is not None:
                 original = bundle_paths(resolve(row[field]), names)
                 staged = {name:add(path, folder/f'{prefix}{stem}.{name}') for name,path in original.items()}
                 dest[field] = staged[names[0]]
-        subtitles = row.get('subtitles')
+        subtitles = dest.pop('subtitles', None)
+        if recognition_only:
+            subtitles = None
+        languages = Path('languages')
+        legacy = languages/'_legacy'/f'{rid}.sqlite'
         if isinstance(subtitles, dict):
             files, translated = {}, {}
             for language, value in subtitles.items():
@@ -128,14 +133,16 @@ def plan_resources(source, *, unified_police=None):
                 if not _LOCALE.fullmatch(language):
                     raise ValueError(f'{rid}: invalid subtitle language {language!r}')
                 path = resolve(value)
-                translated[language] = add(path, folder/f'{prefix}subtitles.{language}.sqlite')
+                # A bundled legacy DB may have no language metadata. Keep it
+                # available through the manifest without treating it as a drop-in.
+                translated[language] = add(path, languages/language/f'{rid}.bundled.sqlite')
                 files.setdefault(path, translated[language])
             if 'default' in subtitles:
                 path = resolve(subtitles['default'])
-                translated['default'] = files.get(path) or add(path, folder/f'{prefix}subtitles.sqlite')
+                translated['default'] = files.get(path) or add(path, legacy)
             dest['subtitles'] = translated
         elif subtitles is not None:
-            dest['subtitles'] = add(resolve(subtitles), folder/f'{prefix}subtitles.sqlite')
+            dest['subtitles'] = add(resolve(subtitles), legacy)
         rows.append(dest)
     if 'police_unified' in seen and any(r != 'police_unified' and _LAYOUT[r][0] == 'police' for r in seen):
         raise ValueError('Choose unified or legacy police resources, not both')
@@ -144,20 +151,20 @@ def plan_resources(source, *, unified_police=None):
     return dict(document, resources=rows), copies
 
 
-def stage_resources(source, output, *, compact=False, unified_police=None):
+def stage_resources(source, output, *, compact=False, unified_police=None, recognition_only=False):
     """Add resource files to a fresh stage without modifying the input libraries."""
-    document, copies = plan_resources(source, unified_police=unified_police)
+    document, copies = plan_resources(source, unified_police=unified_police, recognition_only=recognition_only)
     output = Path(output).resolve()
-    names = [name for name in _RESOURCE_DIRS if any(path.parts[0] == name for path in copies)]
-    for name in (*_RESOURCE_DIRS, 'resources.json', DISTRIBUTION, REQUEST, READY):
+    names = sorted({path.parts[0] for path in copies})
+    for name in (*names, *_RESOURCE_DIRS, 'resources.json', DISTRIBUTION, REQUEST, READY):
         if (output/name).exists() or (output/name).is_symlink():
             raise FileExistsError(output/name)
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='.gamesub-resources-', dir=output.parent) as tmp:
         stage = Path(tmp)/'GameSub'
         stage.mkdir()
-        for name in names:
-            (stage/name).mkdir()
+        for folder in {path.parent for path in copies}:
+            (stage/folder).mkdir(parents=True, exist_ok=True)
         if compact:
             from stage_distribution import write_distribution
             removed = write_distribution(document, copies, stage)
@@ -184,8 +191,10 @@ def main():
     parser.add_argument('--output', type=Path, required=True, help='Fresh GameSub resource stage')
     parser.add_argument('--unified-police', type=Path, help='Replace the police rows with this restored unified resource manifest')
     parser.add_argument('--compact-resources', action='store_true', help='Prepare byte-exact resources on first launch')
+    parser.add_argument('--recognition-only', action='store_true', help='Omit separate subtitle libraries and their manifest entries')
     args = parser.parse_args()
-    path, count = stage_resources(args.resources, args.output, compact=args.compact_resources, unified_police=args.unified_police)
+    path, count = stage_resources(args.resources, args.output, compact=args.compact_resources,
+                                  unified_police=args.unified_police, recognition_only=args.recognition_only)
     print(f'Staged {count} asset files: {path}')
 
 

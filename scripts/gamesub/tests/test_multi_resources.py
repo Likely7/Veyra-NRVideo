@@ -49,7 +49,8 @@ class ResourceTests(unittest.TestCase):
             split(db,root/'pack','npc','v1')
             spec=load_resources(root/'pack/resources.json')[0]
             original=Library(db,Config(),True);separate=spec.open()
-            self.assertEqual(original.match(y[:30000],30000/11025),separate.match(y[:30000],30000/11025))
+            expected = original.match(y[:30000],30000/11025)
+            self.assertEqual(expected,separate.match(y[:30000],30000/11025))
             self.assertEqual(original.cues('clip'),separate.cues('clip'))
             original.close();separate.close()
             fingerprints=(root/'pack/fingerprints.sqlite').read_bytes()
@@ -57,7 +58,9 @@ class ResourceTests(unittest.TestCase):
             separate=spec.open();self.assertEqual(separate.cues('clip')[0][3],'更新后的字幕');separate.close()
             self.assertEqual(fingerprints,(root/'pack/fingerprints.sqlite').read_bytes())
             with closing(sqlite3.connect(root/'pack/subtitles.zh-Hans.sqlite')) as s, s:s.execute("UPDATE meta SET value='wrong' WHERE key='audio_revision'")
-            with self.assertRaisesRegex(ValueError,'revision'):spec.open()
+            with self.assertLogs('gamesub.resources', 'WARNING'), closing(spec.open()) as separate:
+                self.assertIsNone(separate.subtitle_db)
+                self.assertEqual(expected, separate.match(y[:30000],30000/11025))
 
     def test_configuration_rejects_duplicate_ids_and_disabled_paths_are_optional(self):
         with TemporaryDirectory() as tmp:

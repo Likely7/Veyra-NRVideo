@@ -43,6 +43,10 @@ def _backend():
         for name,(restype,args) in signatures.items():
             f=getattr(lib,name);f.restype=restype;f.argtypes=args
     except AttributeError as exc:raise NativeCompatError('Incomplete NPC native API') from exc
+    if hasattr(lib, 'gs_packed_probe'):
+        lib.gs_packed_probe.restype = ct.c_int
+        lib.gs_packed_probe.argtypes = [ptr,u32,u64,ptr,u32,ptr,u64,u32,u32,
+                                        ptr,ptr,u64,ptr,u64,u32,i64,ct.POINTER(ptr)]
     if hasattr(lib,'gs_npc_open_index'):
         lib.gs_npc_open_index.restype=ct.c_int
         lib.gs_npc_open_index.argtypes=[ptr,u32,u64,ptr,u32,u64,ptr,u64,u32,u32,ct.POINTER(ptr)]
@@ -118,12 +122,34 @@ class _Scores:
             yield tuple(map(int,key)),int(count)
 
 
+def packed_probe(index, query, minimum, expected):
+    """Preserve the original evidence floor, score ties and switch evidence."""
+    backend = _backend()
+    if not hasattr(backend, 'gs_packed_probe'):
+        return None
+    counts = _index_array(index.counts, 'counts', (2,4))
+    offsets = _index_array(index.offsets, 'offsets', (4,8))
+    packed = _index_array(index.packed, 'packed', (4,))
+    if len(offsets) != len(counts)+1:
+        raise NativeCompatError('Invalid packed probe directory')
+    h, o, t = _query(query)
+    handle = ct.c_void_p()
+    status = backend.gs_packed_probe(
+        counts.ctypes.data, counts.itemsize, len(counts), offsets.ctypes.data, offsets.itemsize,
+        packed.ctypes.data, len(packed), index.frame_bits, index.cap,
+        h.ctypes.data, o.ctypes.data, len(h), t.ctypes.data, len(t),
+        minimum, expected, ct.byref(handle))
+    result = _Result(backend, status, handle)
+    return _Votes(result), _Scores(result)
+
+
 class NativeNpcLibrary(Library):
     """Original evidence algorithm with native peak loops, lookup and voting."""
     def __init__(self,path,cfg,backend,index=None):
         super().__init__(path,cfg,readonly=True)
         self.native_backend=backend;self.native_handle=ct.c_void_p()
         self.index=index
+        self.probe_index=index
         self.track_postings=getattr(index,'track_postings',None)
         try:
             if index is None:

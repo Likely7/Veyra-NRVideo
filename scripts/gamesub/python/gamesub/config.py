@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 NPC_STARTUP_INTERVAL = .125
+MISSION_SEARCH_INTERVAL = .125
 
 @dataclass(frozen=True)
 class Config:

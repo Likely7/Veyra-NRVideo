@@ -32,6 +32,28 @@ std::uint64_t unsigned_at(const void* data, std::uint32_t width, std::uint64_t i
     if (width == 8) return static_cast<const std::uint64_t*>(data)[index];
     throw std::invalid_argument("integer width");
 }
+// Every vote supporting an eligible center lies within two frames of
+// every other supporting vote. Count an upper bound per 8-frame bucket,
+// including the two adjacent frames on both sides. Collisions can only
+// retain extra work. The exact sort and vote test below still own ranking.
+void prune_sparse(std::vector<std::uint64_t>& keys, std::uint32_t minimum) {
+    if (keys.size() < 8192 || minimum > 255) return;
+    constexpr std::size_t size = 1 << 19;
+    auto bin = [](std::uint64_t key) {
+        return ((key>>3) ^ ((key>>32)*2654435761u)) & (size-1);
+    };
+    std::vector<unsigned char> counts(size);
+    for (auto key : keys) {
+        auto left = bin(key-2), right = bin(key+2);
+        if (counts[left] < minimum) ++counts[left];
+        if (left != right && counts[right] < minimum) ++counts[right];
+    }
+    std::size_t kept = 0;
+    for (auto key : keys)
+        if (counts[bin(key)] >= minimum) keys[kept++] = key;
+    keys.resize(kept);
+}
+
 void sort_keys(std::vector<std::uint64_t>& keys) {
     if (keys.size() < 2048) { std::sort(keys.begin(), keys.end()); return; }
     // Stable integer radix passes retain exactly the ascending packed-key order.
@@ -139,6 +161,8 @@ GS_EXPORT int gamesub_compat_target_candidates(
                     keys.push_back(static_cast<std::uint64_t>(base - query_times[t]));
             }
         }
+        prune_sparse(keys, minimum_votes);
+        if (keys.empty()) { *output = result.release(); return 0; }
         sort_keys(keys);
         // Merge keys-1, keys, keys+1, retaining exactly the baseline ascending centers.
         std::vector<std::pair<std::uint64_t, std::uint64_t>> centers;
@@ -163,10 +187,11 @@ GS_EXPORT int gamesub_compat_target_candidates(
             });
         centers.resize(retained);
         std::unordered_map<std::uint64_t, std::size_t> selected;
-        std::unordered_set<std::uint64_t> tracks;
+        // This is a prefilter only. selected.find still checks the full key.
+        std::array<unsigned char, 65536> tracks{};
         for (const auto& center : centers) {
             selected.emplace(center.first, result->centers.size());
-            tracks.insert(center.first >> 32);
+            tracks[(center.first >> 32) & 65535] = 1;
             result->centers.push_back(center.first);
         }
         std::vector<std::vector<Hit>> hits(centers.size());
@@ -176,7 +201,7 @@ GS_EXPORT int gamesub_compat_target_candidates(
             for (auto row = query.posting_begin; row < query.posting_end; ++row) {
                 const std::uint64_t value = packed[row];
                 const auto track = value >> frame_bits;
-                if (!tracks.contains(track)) continue;
+                if (!tracks[track & 65535]) continue;
                 const auto frame = value & mask;
                 const auto base = static_cast<std::int64_t>((track << 32) + frame + (std::uint64_t{1} << 31));
                 for (auto t = query.time_begin; t < query.time_end; ++t) {

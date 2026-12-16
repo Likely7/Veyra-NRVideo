@@ -531,6 +531,13 @@ void RecordingHudRenderer::tick() {
         d.changed = true;
     }
 
+    // Each preview/recording scene owns a separate QML engine.
+    const auto uiLocale = d.state.value(QStringLiteral("uiLocale")).toString();
+    if (!uiLocale.isEmpty() && d.engine->uiLanguage() != uiLocale) {
+        d.engine->setUiLanguage(uiLocale);
+        d.engine->retranslate();
+        d.changed = true;
+    }
     const auto adjustedState = d.effectiveStateForScene();
     if (d.appliedState != adjustedState) {
         d.item->setProperty("hudState", adjustedState);

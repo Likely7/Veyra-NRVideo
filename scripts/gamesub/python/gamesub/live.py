@@ -60,6 +60,7 @@ class Display:
         self.level=-100.
         self.title=''
         self.music=None
+        self.mission_music=None
         self.police_status=None
         self.police_report=None
         self.source_kind=''
@@ -92,6 +93,12 @@ class Display:
             cue_start,cue_end,src,zh,sp=cue if cue else (None,None,'','','')
             if self.music or self.source_kind == 'music':
                 src,zh=lyric_text(src),lyric_text(zh)
+            music = None
+            if self.mission_music is not None:
+                m, cues, line, duration = self.mission_music
+                music = song_snapshot(m, cues, line, duration, self.offset, now)
+            if music is None and not media_blocked:
+                music = song_snapshot(self.music, self.cues, l, self.duration, self.offset, now)
             return dict(state='LOST' if l.state=='LOCKED' and not active else l.state,
                 audio_id=l.audio_id if active else None,title=self.title if active else '',offset_seconds=round(pos,3) if active else None,
                 capture_timestamp=l.match.capture_timestamp if active else None,
@@ -100,7 +107,7 @@ class Display:
                 matched_hash_count=l.match.matched_hash_count if active else 0,source_text=src if self.bilingual else '',
                 translated_text=zh,speaker=sp,cue_start_seconds=cue_start,cue_end_seconds=cue_end,
                 source_kind=self.source_kind if cue else '',
-                music=None if media_blocked else song_snapshot(self.music,self.cues,l,self.duration,self.offset,now),
+                music=music,
                 police_status=self.police_status,
                 level_db=round(self.level,1),dropped_blocks=self.drops,
                 match_ms=round(self.work_ms,1),diagnostic=self.error,running=self.running)
@@ -180,6 +187,34 @@ class Engine:
         self.last_evidence=evidence
         self._apply_evidence(evidence,end,level,silent,start)
         return evidence.discovery
+
+    def confirm_media(self, pcm, end):
+        """One early recheck between ordinary scans. Never create a new candidate."""
+        previous = self.tracker.candidate
+        if previous is None:
+            return False
+        elapsed = end - previous.capture_timestamp
+        if not .24 <= elapsed < self.lib.cfg.interval:
+            return False
+        start = time.perf_counter()
+        tail = pcm[-round(.24*self.lib.cfg.rate):]
+        level = 20*math.log10(max(1e-5,float(np.sqrt(np.mean(tail**2)))))
+        if level < self.lib.cfg.silence_db:
+            return False
+        count = round(1.5*self.lib.cfg.rate) if self.song_channel else len(pcm)
+        evidence = self.lib.evidence(pcm[-count:], end, self.tracker.expected(end), elapsed)
+        match = evidence.discovery
+        if (not match or evidence.ambiguous or not evidence.can_lock or
+                match.audio_id != previous.audio_id or match.evidence_age >= elapsed or
+                abs(match.offset_seconds-previous.offset_seconds-elapsed) > .10 or
+                match.matched_hash_count < max(12, 2*match.runner_up)):
+            return False
+        trial = copy(self.tracker)
+        if not self._apply_evidence(evidence, end, level, False, start, tracker=trial,
+                commit_guard=lambda: trial.anchor is not None and trial.anchor.match is match):
+            return False
+        self.last_step, self.last_evidence = end, evidence
+        return True
 
     def step_priority(self,y,end,proposals,*,budget_ms=200.):
         """Verify proposals without entering full-library discovery.

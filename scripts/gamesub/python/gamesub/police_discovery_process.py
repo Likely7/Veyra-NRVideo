@@ -1,8 +1,4 @@
-"""Persistent CPU process for fast legacy police proposals; acceptance stays in parent.
-
-The parent retains its original rescue provider, DCT owners and Trackers. Only
-bounded, framed parent/child stdio carries the same PCM, timestamps and proposals.
-"""
+"""Persistent police discovery workers. Only the parent can confirm a caption."""
 from concurrent.futures import Future, TimeoutError as FutureTimeout
 import dataclasses
 import json
@@ -18,7 +14,7 @@ import time
 
 _HEADER = struct.Struct('<4sB3xII')
 _MAGIC = b'GSDP'
-_INIT, _PROPOSE, _RESET, _CLOSE = 1, 2, 3, 4
+_INIT, _PROPOSE, _RESET, _CLOSE, _RESIDUAL = 1, 2, 3, 4, 5
 _MAX_REQUEST_JSON = 64 * 1024
 _MAX_RESPONSE_JSON = 2 * 1024 * 1024
 _MAX_PCM = 8 * 1024 * 1024
@@ -112,6 +108,7 @@ def _resource_spec(resource):
         database=str(resource.database.resolve()), index=str(resource.index.resolve()),
         config=dataclasses.asdict(resource.config), priority=resource.priority,
         revision=resource.revision,
+        templates=str(resource.templates.resolve()) if resource.templates is not None else None,
         track_index=str(resource.track_index.resolve()) if resource.track_index is not None else None)
 
 
@@ -126,17 +123,17 @@ def _dependency_roots(app):
     return list(dict.fromkeys(str(path.resolve()) for path in candidates if path.is_dir()))
 
 
-class _FastDiscoveryProcess:
+class _DiscoveryProcess:
     def __init__(self, provider):
-        if getattr(provider, 'phase', None) != 'fast' or getattr(provider, 'closed', False):
-            raise ValueError('Only an open legacy fast provider can be isolated')
+        if getattr(provider, 'phase', None) not in ('fast', 'rescue') or getattr(provider, 'closed', False):
+            raise ValueError('Only an open legacy provider can be isolated')
         self.by_id = dict(provider.by_id)
         self.resources = self.complete_resources = frozenset(provider.complete_resources)
         self.cfg = next(iter(self.by_id.values())).config
         if any((r.config.rate, r.config.window) != (self.cfg.rate, self.cfg.window)
                for r in self.by_id.values()):
             raise ValueError('Police discovery process requires a shared PCM rate/window')
-        self.phase = 'fast'
+        self.phase = provider.phase
         self.fast_scan = provider.fast_scan
         self.minimum_interval = getattr(provider, 'minimum_interval', 0.)
         self.rescue_provider = provider.rescue_provider
@@ -183,7 +180,7 @@ class _FastDiscoveryProcess:
     def _io(self):
         pending = None
         try:
-            info = self._exchange(_INIT, dict(resources=self._specs))
+            info = self._exchange(_INIT, dict(resources=self._specs, phase=self.phase))
             self.startup_ms = (time.perf_counter()-self._started)*1000
             self.child_info = info
             self._ready.set_result(info)
@@ -235,6 +232,14 @@ class _FastDiscoveryProcess:
                 self._busy.clear()
 
     def propose(self, group, window, resources):
+        return self._search(group, window, resources, _PROPOSE)
+
+    def propose_batches(self, group, window, resources):
+        yield self.propose(group, window, resources)
+        if self.phase == 'rescue' and any(len(v) == 1 for v in getattr(window, 'police_sources', {}).values()):
+            yield self._search(group, window, resources, _RESIDUAL)
+
+    def _search(self, group, window, resources, opcode):
         if group != 'police':
             return {}
         if self.closed:
@@ -250,13 +255,14 @@ class _FastDiscoveryProcess:
         import numpy as np
         pcm = np.ascontiguousarray(window.pcm(self.cfg, multichannel=True), dtype='<f4')
         prepared = time.perf_counter()
-        reply = self._rpc(_PROPOSE, dict(rate=self.cfg.rate, shape=list(pcm.shape),
+        reply = self._rpc(opcode, dict(sources=getattr(window, 'police_sources', {}) if opcode == _RESIDUAL else {},
+            rate=self.cfg.rate, shape=list(pcm.shape),
             end=window.end, channel_mask=window.channel_mask,
             expected=getattr(window, 'expected', {}), resources=active), pcm.tobytes())
         result = _decode_proposals(reply['proposals'])
         if not set(result).issubset(active):
             raise DiscoveryProcessError('Police child returned an unrelated resource')
-        self.last_diagnostics = dict(reply.get('diagnostics', {}), isolated_fast=True,
+        self.last_diagnostics = dict(reply.get('diagnostics', {}), isolated_fast=self.phase == 'fast',
             child_pid=self.child_pid, child_work_ms=reply['work_ms'],
             parent_pcm_ms=(prepared-started)*1000,
             parent_roundtrip_ms=(time.perf_counter()-prepared)*1000, startup_ms=self.startup_ms)
@@ -288,12 +294,17 @@ class _FastDiscoveryProcess:
 
 
 def make_isolated_fast(provider):
-    """Move only a constructed LegacyPoliceProvider fast lane into a CPU child.
-
-    No configuration is changed here. The caller selects this factory, retains
-    the independent rescue lane, and owns provider reset/close as before.
-    """
+    """Keep legacy groups unchanged. Isolate expensive unified enhancement too."""
     from .compat_group import LegacyPoliceProvider
-    if not isinstance(provider, LegacyPoliceProvider):
-        raise TypeError('Expected LegacyPoliceProvider')
-    return _FastDiscoveryProcess(provider)
+    if not isinstance(provider, LegacyPoliceProvider) or provider.phase != 'fast':
+        raise TypeError('Expected fast LegacyPoliceProvider')
+    split = provider.early_sequence and all(r.backend == 'police_unified' for r in provider.by_id.values())
+    fast = _DiscoveryProcess(provider)
+    if split:
+        try:
+            fast.rescue_provider = _DiscoveryProcess(fast.rescue_provider)
+        except BaseException:
+            fast.close()
+            fast.rescue_provider.close()
+            raise
+    return fast

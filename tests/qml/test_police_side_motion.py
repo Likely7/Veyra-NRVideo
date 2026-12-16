@@ -85,9 +85,11 @@ Display.Hud { id:hud; objectName:"hud"; width:1920; height:1080 }
                        else abs(x['radio_frame'][0]+x['radio_frame'][2]-1888)<.02) for x in samples))
         check(corner+' keeps layout allocation stable while the frame unfolds',len({x['card'][3] for x in samples})==1)
         check(corner+' entry takes longer than the previous 150ms fade',widths[6]<widths[-1]-10)
-        check(corner+' settles at the existing safe edges',abs(rect(surface).left()-32)<.02 if corner=='topLeft' else abs(rect(surface).right()-1888)<.02 and abs(rect(surface).bottom()-972)<.02)
+        check(corner+' settles at the existing safe edges',abs(rect(surface).left()-32)<.02 if corner=='topLeft' else abs(rect(surface).right()-1888)<.02 and abs(rect(surface).bottom()-948)<.02)
         old_card=rect(card);old_radio=rect(plate());old_text=val(plate(),'presented')['text'];old_wanted=val(police,'wantedDisplayState')
-        apply(policeStatus=None,caption=None);samples=[]
+        # Advancing the clock exercises natural expiry. A null status is
+        # an explicit reset and must clear the panel without a side exit.
+        apply(timeSeconds=135,caption=None);samples=[]
         for _ in range(4):
             QTest.qWait(55);samples.append(dict(card=list(rect(card).getRect()),radio=list(rect(plate()).getRect()),frame=list(rect(surface).getRect())))
             check(corner+' retains host during exit '+str(len(samples)),val(h,'hasContent') and w.isVisible())
@@ -99,7 +101,7 @@ Display.Hud { id:hud; objectName:"hud"; width:1920; height:1080 }
               and (abs(samples[-1]['frame'][0]-32)<.02 if corner=='topLeft' else abs(samples[-1]['frame'][0]+samples[-1]['frame'][2]-1888)<.02))
         QTest.qWait(140);check(corner+' clears content only after collapse completes',not val(h,'hasContent') and not val(plate(),'presented')['text'] and not card.isVisible())
         # Disabling details must animate the full retained card, leaving radio alive.
-        apply(reducedMotion=True,policeStatus=full,caption=caption);QTest.qWait(40)
+        apply(reducedMotion=True,timeSeconds=100,policeStatus=full,caption=caption);QTest.qWait(40)
         apply(reducedMotion=False,policeDisplayMode=0);QTest.qWait(100)
         check(corner+' compact switch retains the exiting details',card.isVisible() and val(plate(),'presented')['text']==old_text)
         QTest.qWait(270);check(corner+' compact switch leaves only the radio',not card.isVisible() and val(h,'hasContent'))
@@ -107,8 +109,8 @@ Display.Hud { id:hud; objectName:"hud"; width:1920; height:1080 }
         mobility_motion=next(x for x in police.findChildren(QObject,'policeFactMotion') if val(x,'factKey')=='mobility')
         check(corner+' restoring details does not mark unchanged facts as newly updated',val(mobility_motion,'highlight')==0)
         # Mid-exit reactivation must continue from its current position.
-        apply(policeStatus=None);QTest.qWait(100);before=surface.width()
-        apply(policeStatus=full);after=surface.width()
+        apply(timeSeconds=135);QTest.qWait(100);before=surface.width()
+        apply(timeSeconds=100);after=surface.width()
         check(corner+' reactivation preserves the current unfolded width',abs(before-after)<1)
         # Offscreen frame callbacks can be delivered after a long qWait. Keep
         # processing short frame steps until the resumed animation settles.
@@ -133,8 +135,8 @@ Display.Hud { id:hud; objectName:"hud"; width:1920; height:1080 }
     check('expired support retains the last visible card until exit completes',card.isVisible() and len(val(police,'deploymentItems'))==1 and val(h,'hasContent'))
     QTest.qWait(340);check('expired support releases its host afterwards',not val(h,'hasContent'))
     # Temporary alert can be the only content, and must retain its own text.
-    apply(reducedMotion=True,timeSeconds=100,policeStatus=dict(deployments=[dict(unit='路障',stage='deploying',updatedAt=100)]))
-    QTest.qWait(40);apply(reducedMotion=False,policeStatus=None);QTest.qWait(70)
+    apply(reducedMotion=True,timeSeconds=100,policeStatus=dict(deploymentPlans=[dict(unit='路障',stage='requested',updatedAt=100)]))
+    QTest.qWait(40);apply(reducedMotion=False,timeSeconds=121);QTest.qWait(70)
     alert=w.findChild(QQuickItem,'policeMajorEvent')
     check('expired alert retains the host during side exit',alert.isVisible() and val(h,'hasContent'))
     QTest.qWait(340);check('expired last alert releases the host',not val(h,'hasContent'))

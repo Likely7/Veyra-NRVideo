@@ -11,7 +11,7 @@ import time
 
 import numpy as np
 
-from .config import Config
+from .config import Config, MISSION_SEARCH_INTERVAL
 from .fingerprint import Library, resample_audio
 from .live import Display, Engine
 from .media_balance import MEDIA_CHANNELS
@@ -229,6 +229,7 @@ class _Stream:
         self.error = None
         self.blocks = deque()
         self.frames = 0
+        self.focus_consumed = 0
         self.pcm_segment = 0
         self.last_end_us = None
         self.previous_caption = None
@@ -245,6 +246,7 @@ class _Stream:
         self.cfg = cfg
         self.warmup = round(cfg.warmup*self.rate)
         self.interval = max(1, round(cfg.interval*self.rate))
+        self.focus_interval = max(1, round(MISSION_SEARCH_INTERVAL*self.rate))
         self.width = round(cfg.window*self.rate)
         self.retained = self.width + MAX_FUTURE_US*self.rate//1_000_000
 
@@ -333,6 +335,7 @@ class _Stream:
         self.generation += 1
         self.blocks.clear()
         self.frames = 0
+        self.focus_consumed = 0
         self.pcm_segment = 0
         self.last_end_us = None
         self.presented_cue = None
@@ -486,8 +489,10 @@ class _Stream:
                 finally:
                     self.cv.notify()
 
-    def window(self, now_us, consumed):
+    def window(self, now_us, consumed, *, interval=None):
         """Capture the newest complete window scheduled to have played."""
+        if interval is None:
+            interval = self.interval
         parts = []
         end_us = count = size = segment = 0
         selected = False
@@ -501,8 +506,8 @@ class _Stream:
                 if self.audio_protocol == AUDIO_PROTOCOL_VERSION:
                     # A slow query may skip a grid point, but must never move
                     # every later STFT window according to its completion time.
-                    count -= count % self.interval
-                if count-block_segment < self.warmup or count-consumed < self.interval:
+                    count -= count % interval
+                if count-block_segment < self.warmup or count-consumed < interval:
                     return None
                 segment = block_segment
                 selected = True
@@ -521,6 +526,23 @@ class _Stream:
             if size >= self.width:
                 break
         return (parts, end_us, count, segment) if size >= self.warmup else None
+
+    def submit_focus(self, channels, now_us, consumed):
+        # Faster shared capture already supplies intermediate windows through
+        # Channel.submit. Otherwise borrow played PCM without advancing the
+        # normal cursor or submitting extra work to any other channel.
+        if self.interval <= self.focus_interval:
+            return
+        for channel in channels:
+            if not getattr(channel, 'mission_waiting', False):
+                continue
+            extra = self.window(now_us, max(consumed, self.focus_consumed), interval=self.focus_interval)
+            if extra:
+                from .multi import AudioWindow
+                parts, end_us, self.focus_consumed, _ = extra
+                channel.submit_focus(AudioWindow(np.concatenate(parts[::-1]), self.rate,
+                                                 end_us/1e6, self.channel_mask))
+            return
 
     def publish(self, display, now_us):
         if self.epoch is None:
@@ -634,7 +656,9 @@ def _serve_stream(lib, fd, obs):
     display = Display()
     engine = Engine(lib, display)
     stream = _Stream(cfg, obs, stack_police=True)
-    _write('ready', protocol=PROTOCOL_VERSION, audio_protocols=[PROTOCOL_VERSION, AUDIO_PROTOCOL_VERSION])
+    language = getattr(lib, 'subtitle_language', 'zh-Hans')
+    _write('ready', protocol=PROTOCOL_VERSION, audio_protocols=[PROTOCOL_VERSION, AUDIO_PROTOCOL_VERSION],
+           **({'language': language} if language != 'zh-Hans' else {}))
     threading.Thread(target=stream.read, args=(fd,), daemon=True).start()
     generation = consumed = 0
     while True:
@@ -668,7 +692,7 @@ def _serve_stream(lib, fd, obs):
                 stream.publish(display, _clock_us())
 
 
-def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issues=None):
+def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issues=None, language_roots=()):
     from .multi import MultiEngine
     from .resources import capture_config, load_resources
     obs = _ObsView()
@@ -690,7 +714,7 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
     try:
         _write('ready', protocol=PROTOCOL_VERSION, audio_protocols=[PROTOCOL_VERSION, AUDIO_PROTOCOL_VERSION],
                channels=[r.id for r in resources], npc_modes=['precision', 'completion'],
-               reports_resource_status=True)
+               reports_resource_status=True, language=language)
         threading.Thread(target=stream.read, args=(fd,), daemon=True).start()
         generation = consumed = 0
         errors = {}
@@ -705,7 +729,7 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
                     stamp = manifest.stat().st_mtime_ns
                     if stamp != manifest_stamp or path_issues:
                         revised_issues = []
-                        revised = load_resources(manifest, language, issues=revised_issues)
+                        revised = load_resources(manifest, language, issues=revised_issues, language_roots=language_roots)
                         changed = bool(revised) and revised != [c.resource for c in engine.channels]
                         if changed:
                             engine.reconfigure(revised)
@@ -737,6 +761,8 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
                     parts, end_us, consumed, segment = window
                     engine.submit(np.concatenate(parts[::-1]), stream.rate, end_us/1e6, stream.channel_mask,
                                   sample_end=consumed, pcm_segment=segment)
+                else:
+                    stream.submit_focus(engine.channels, now_us, consumed)
                 stream.publish(engine, now_us)
                 channel_issues = []
                 loaded = loading = 0
@@ -752,7 +778,7 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
                         loaded += 1
                     else:
                         loading += 1
-                status = dict(loaded=loaded, loading=loading, issues=path_issues + channel_issues)
+                status = dict(loaded=loaded, loading=loading, issues=path_issues + channel_issues, language=language)
                 if not (loaded or loading):
                     _write('error', message='All recognition resources failed to load or query', issues=status['issues'])
                     return 1
@@ -767,7 +793,7 @@ def _serve_resources(resources, fd, manifest=None, language='zh-Hans', path_issu
             server.close()
 
 
-def run(db, config_path, resources_path=None, language='zh-Hans'):
+def run(db, config_path, resources_path=None, language='zh-Hans', *, language_roots=()):
     fd = sys.stdin.fileno()
     if sys.platform == 'win32':
         import msvcrt
@@ -779,16 +805,19 @@ def run(db, config_path, resources_path=None, language='zh-Hans'):
             from pathlib import Path
             issues = []
             try:
-                resources = load_resources(resources_path, language, issues=issues)
+                resources = load_resources(resources_path, language, issues=issues, language_roots=language_roots)
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 _write('error', message=str(exc), issues=[dict(channel='manifest', message=str(exc))])
                 return 1
             if not resources:
                 _write('error', message='No recognition resources available', issues=issues)
                 return 1
-            return _serve_resources(resources, fd, Path(resources_path), language, issues) or 0
+            return _serve_resources(resources, fd, Path(resources_path), language, issues, language_roots) or 0
         else:
+            from .resources import _source_only
             lib = Library(db, Config.load(config_path), readonly=True)
+            lib.subtitle_language = language
+            lib.subtitle_source_only = _source_only(lib.db, language)
             if not lib.tracks:
                 raise ValueError('empty GameSub library')
             lib.db.execute('SELECT n,a,b,src,zh,speaker FROM cue LIMIT 0')

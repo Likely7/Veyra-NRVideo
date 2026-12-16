@@ -236,7 +236,7 @@ class ConversationEngine(CompletionEngine):
         # Mixed-audio coverage counts the masking source too. Before the first
         # anchor, a full-library winner may instead prove its current reference
         # spectrum, including the existing deliberately misaligned controls.
-        if quality.get('strong') or self.state.anchor is not None:
+        if quality.get('strong') or not self.startup_searching():
             return quality
         if (evidence is None or evidence.discovery != match or evidence.ambiguous
                 or not evidence.can_lock or evidence.query_view is None
@@ -279,8 +279,17 @@ class ConversationEngine(CompletionEngine):
         return False
 
     def startup_searching(self):
-        # Once any real utterance anchors a scene, keep the ordinary tracker.
-        return self.state.anchor is None
+        # Keep the scene and prediction history. A finished or interrupted
+        # clip must not disable strong startup probes for all later dialogue.
+        state = self.state
+        if state.anchor is None:
+            return True
+        now = self.base.last_step
+        if now is None or state.prediction is not None:
+            return False
+        last = state.anchor
+        duration = self.lib.tracks[self.lib.by_id[last.audio_id]][2]
+        return state.suspended or now >= last.capture_timestamp-last.offset_seconds+duration
 
     def step_probe(self, y, end):
         """An extra full-library observation can only use existing strong admission.
@@ -292,6 +301,15 @@ class ConversationEngine(CompletionEngine):
             return False
         started=time.perf_counter()
         evidence=self.lib.evidence(y,end)
+        hint = getattr(getattr(self.lib, 'query_cache', None), 'media_hint', None)
+        if hint is not None and not evidence.ambiguous and evidence.discovery is None:
+            # A filtered proposal is never accepted without checking the
+            # original PCM in accept_probe and again on the tracker owner.
+            from .npc_startup import suppress_media
+            raw = audio_view(y, channel_mask=getattr(self.lib, 'audio_channel_mask', 0))
+            reduced = suppress_media(raw, end, self.lib.cfg.rate, hint)
+            if reduced is not None:
+                evidence = self.lib.evidence(reduced, end)
         return self.accept_probe(y,end,evidence,started)
 
     def accept_probe(self,y,end,evidence,started=None):

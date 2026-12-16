@@ -16,10 +16,18 @@ class GameSubController final : public QObject {
     Q_OBJECT
 public:
     static constexpr int workerStartupTimeoutMs = 60000;
-    explicit GameSubController(QObject* parent = nullptr);
+    explicit GameSubController(QObject* parent = nullptr, const QString& startupError = {});
+    bool startupBlocked() const;
     ~GameSubController() override;
 
     void setEnabled(bool enabled);
+    void setLanguage(QString language);
+    QString language() const;
+    QString resourceManifest() const;
+    QString runtimeDirectory() const;
+    void pauseForSubtitleUpdate(bool pause);
+    bool subtitleWorkerStopped() const;
+    QVariantList availableLanguages() const;
     void setTraditionalChinese(bool traditionalChinese);
     void setSourceLabels(QString radioLabel, QString podcastLabel);
     void setOffsetMs(int offsetMs);

@@ -82,6 +82,9 @@ def _load_library():
         lib.gs_peak_prune.restype=ctypes.c_int
         lib.gs_peak_pair.argtypes=[ptr,u64,u32,u32,u32,u32,ptr,u64]
         lib.gs_peak_pair.restype=ctypes.c_int64
+        if hasattr(lib, 'gs_time_median21'):
+            lib.gs_time_median21.argtypes = [u32, u32, ptr, ptr]
+            lib.gs_time_median21.restype = ctypes.c_int
         return lib
     except (OSError, AttributeError) as exc:
         raise NativeCompatError(f'Could not load GameSub compatibility library: {exc}') from exc
@@ -147,14 +150,16 @@ def target_candidates(query, index, minimum_votes, offset_limit):
             raise NativeCompatError('Invalid GameSub compatibility hit ranges')
         pairs = (_native_array(view.hit_pairs, (view.hit_count, 2))
                  if view.hit_count else np.empty((0, 2), np.int64))
-        hits = {}
-        for i, center in enumerate(chosen):
-            group = set()
-            for h, qt in pairs[int(starts[i]):int(starts[i + 1])]:
-                group.add((int(h), int(qt)))
-            hits[center] = group
-        row_counts = {int(h): (int(counts[h]) if 0 <= h < len(counts)
-                              and counts[h] <= index.cap else 0) for h in hashes.tolist()}
+        # Copy the bounded native output in bulk before releasing the handle.
+        # Iterating over an ndarray row by row boxes both scalars per hit.
+        offsets_list = starts.tolist()
+        pairs_list = pairs.tolist()
+        hits = {center: set(map(tuple, pairs_list[offsets_list[i]:offsets_list[i+1]]))
+                for i, center in enumerate(chosen)}
+        row_counts = {}
+        for h in hashes.tolist():
+            count = int(counts[h]) if 0 <= h < len(counts) else 0
+            row_counts[h] = count if count <= index.cap else 0
         return chosen, hits, row_counts
     finally:
         lib.gamesub_compat_result_free(handle)
@@ -185,3 +190,16 @@ def analyzer_loops():
         return out[:n]
     return (lambda s,t,g,d,k:prune(s,t,g,d,k,None),
             lambda s,p,t,g,d:prune(s,t,g,d,0,p),pair)
+
+def time_median21(spectrum):
+    """Nearest-edge median along time, with the same result on earlier runtimes."""
+    lib = _load_library()
+    if not hasattr(lib, 'gs_time_median21') or spectrum.dtype != np.float64:
+        from scipy.ndimage import median_filter
+        return median_filter(spectrum, size=(1, 21), mode='nearest')
+    s = np.ascontiguousarray(spectrum)
+    out = np.empty_like(s)
+    rows, cols = s.shape
+    if lib.gs_time_median21(rows, cols, s.ctypes.data, out.ctypes.data):
+        raise NativeCompatError('Time median filter failed')
+    return out

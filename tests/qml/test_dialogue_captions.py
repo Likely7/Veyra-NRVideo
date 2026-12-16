@@ -7,7 +7,7 @@ from pathlib import Path
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND', 'software')
-from PySide6.QtCore import QObject, QUrl, QRectF, QEventLoop, QTimer, qVersion
+from PySide6.QtCore import QObject, QUrl, QPointF, QRectF, QEventLoop, QTimer, qVersion
 from PySide6.QtGui import QGuiApplication, QFontDatabase, QFont, QFontInfo
 from PySide6.QtQml import QQmlApplicationEngine, QJSValue
 from PySide6.QtQuick import QQuickItem
@@ -90,15 +90,26 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         check(name+' saved', image.save(str(args.out_dir/name)))
         frames.append(name)
 
+    # The 1440p dialogue reference advances by 32 px per Han character.
+    # Include a legacy host projection and bilingual relocation above the native band.
+    for source in ('npc', 'radio', 'podcast'):
+        for mode, rect, expected in ((0, None, 24), (0, QRectF(0, 0, 2560, 1440), 32),
+                                     (2, QRectF(0, 0, 2560, 1440), 32)):
+            show([dict(radio, source=source)], mode=mode, rect=rect)
+            check(f'{source} medium mode {mode} uses {expected}px',
+                  value(lines('gameSubPrimaryLine')[0], 'font').pixelSize() == expected)
     show([npc])
-    check('caption uses the previous subtitle-edition family', value(caption, 'uiFont') == 'Microsoft YaHei UI')
-    if args.font_file:
-        check('actual QA font resolves to Microsoft YaHei UI', QFontInfo(QFont(value(caption, 'uiFont'))).family() == 'Microsoft YaHei UI')
-    for line in lines('gameSubPrimaryLine')+lines('gameSubOriginalLine'):
-        check('caption keeps regular weight', value(line, 'font').weight() == QFont.Normal)
+    check('NPC uses the bundled Chinese Medium face with regular English',
+          value(caption, 'uiFont') == 'Source Han Sans SC'
+          and value(caption, 'stretch') == 1 and value(caption, 'tracking') == 0
+          and QFontInfo(value(lines('gameSubPrimaryLine')[0], 'font')).weight() == QFont.Medium
+          and value(lines('gameSubOriginalLine')[0], 'font').weight() == QFont.Normal)
     check('NPC uses pale yellow only for its source prefix', value(caption, 'prefix') == '路人：'
-          and value(lines('gameSubPrimaryLine')[0], 'text') == '<font color="#F7E6A5">路人：</font>'+npc['translation']
+          and value(lines('gameSubPrimaryLine')[0], 'text') == '<font color="#f7e6a5">路人：</font>'+npc['translation']
           and value(lines('gameSubPrimaryLine')[0], 'color').name() == '#fafafa')
+    check('both dialogue lines draw the stronger black outline',
+          all(value(line, 'strongOutline') is True and value(line, 'styleColor').name() == '#000000'
+              for name in ('gameSubPrimaryLine', 'gameSubOriginalLine') for line in lines(name)))
     check('NPC bilingual pair is retained', value(caption, 'primary') == npc['translation']
           and value(caption, 'secondary') == npc['original'] and len(lines('gameSubOriginalLine')) == 1)
     check('NPC never infers a speaker identity', '杰森' not in value(lines('gameSubPrimaryLine')[0], 'text'))
@@ -106,8 +117,26 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     shot('01_npc_bilingual.png')
     show([radio])
     check('radio keeps its existing source label', value(caption, 'prefix') == '电台：')
-    check('radio English appears below Chinese', lines('gameSubOriginalLine')[0].y() > lines('gameSubPrimaryLine')[0].y())
+    check('radio English appears below Chinese', lines('gameSubOriginalLine')[0].mapToScene(QPointF()).y() > lines('gameSubPrimaryLine')[0].mapToScene(QPointF()).y())
     shot('02_radio_bilingual.png')
+    def drawn_width(item):
+        return item.mapToScene(QPointF(100, 0)).x() - item.mapToScene(QPointF()).x()
+
+    for source in ('radio', 'podcast'):
+        show([dict(radio, source=source)])
+        primary, original = [lines(name)[0] for name in ('gameSubPrimaryLine', 'gameSubOriginalLine')]
+        check(source + ' draws Chinese Medium white at natural width in a bilingual pair',
+              value(primary, 'color').name() == '#fafafa'
+              and QFontInfo(value(primary, 'font')).weight() == QFont.Medium
+              and abs(drawn_width(primary) - 100) < .1
+              and value(primary, 'font').letterSpacing() == 0
+              and abs(drawn_width(original) - 93) < .1)
+        show([dict(radio, source=source, translation='The coast road.', original='沿海公路。')])
+        original = lines('gameSubOriginalLine')[0]
+        check(source + ' applies the same rule to a Chinese original line',
+              abs(drawn_width(original) - 100) < .1
+              and QFontInfo(value(original, 'font')).weight() == QFont.Medium
+              and value(original, 'color').name() == '#fafafa')
     show([npc], mode=1)
     check('original mode has no translation line', value(caption, 'primary') == npc['original']
           and not lines('gameSubOriginalLine'))

@@ -36,7 +36,7 @@ inline GameSubBand gameSubBand(const engine::PreviewView& preview, float cw, flo
     const float x = std::max(0.f, std::min(x0,x1)), y = std::max(0.f, std::min(y0,y1));
     const float w = std::min(cw, std::max(x0,x1)) - x, h = std::min(ch, std::max(y0,y1)) - y;
     if (!(w > 0 && h > 0)) return {};
-    constexpr float sizes[] = {24.f,27.f,32.f};
+    constexpr float sizes[] = {20.f,24.f,32.f};
     const float fontPx = sizes[std::clamp(style.size,0,2)] * std::min(h/1080.f,w/1920.f);
     const float left=x+.10f*w, right=x+.90f*w, first=y+.08f*h;
     const float limit=std::min(y+h,ch-controlsPx);

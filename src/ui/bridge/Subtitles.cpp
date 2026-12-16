@@ -2,7 +2,9 @@
 #include "../QmlPlayerBridge_p.h"
 #include "../LiveTranslation.h"
 #include "../GameSubController.h"
+#include "../GameSubDatabase.h"
 #include "../GameSubPaths.h"
+#include "../GameSubUpdates.h"
 #include "../GameSubSubtitlePolicy.h"
 #include <QColor>
 #include <QCoreApplication>
@@ -202,7 +204,7 @@ QVariantMap QmlPlayerBridge::gameSubCaption() const {
     case GameSubSource::Npc: kind=QStringLiteral("npc");break;
     default: break;
     }
-    return {{"visible",active},{"original",active?gameSub_->sourceText():QString{}},
+    return {{"visible",active},{"locale",gameSub_->language()},{"original",active?gameSub_->sourceText():QString{}},
             {"translation",active?gameSub_->translatedText():QString{}},{"source",kind},
             {"audioId",active?gameSub_->audioId():QString{}},
             {"channels",active?gameSub_->channelCaptions():QVariantList{}}};
@@ -220,6 +222,7 @@ QVariantMap QmlPlayerBridge::gameSubPolice() const {
     return active ? gameSub_->police() : QVariantMap{};
 }
 QUrl QmlPlayerBridge::gameSubHudSource() const {
+    if (gameSub_->startupBlocked()) return {};
     auto& i = *impl_;
     if (!i.gameSubHudSourceChecked) {
         const auto player = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
@@ -273,6 +276,7 @@ bool QmlPlayerBridge::openGameSubDirectory() const {
     const QString path = gameSub_->directory();
     if (path.isEmpty()) return false;
     QDir().mkpath(path);
+    QDir(path).mkpath(QStringLiteral("languages"));
     return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 int QmlPlayerBridge::gameSubOffsetMs() const { return clampGameSubOffsetMs(impl_->prefInt("gameSubOffsetMs", 0)); }
@@ -282,6 +286,52 @@ int QmlPlayerBridge::gameSubDisplayMode() const {
 }
 void QmlPlayerBridge::setGameSubDisplayMode(int mode) {
     setPreference(QStringLiteral("gameSubDisplayMode"), static_cast<int>(validatedGameSubDisplayMode(mode)));
+}
+
+QString QmlPlayerBridge::gameSubLanguage() const {
+    const auto saved = impl_->prefString("gameSubLanguage");
+    return isValidGameSubLocale(saved.toStdString()) ? saved : QStringLiteral("auto");
+}
+
+void QmlPlayerBridge::setGameSubLanguage(const QString& language) {
+    setPreference(QStringLiteral("gameSubLanguage"), language);
+}
+
+QVariantList QmlPlayerBridge::gameSubAvailableLanguages() const { return gameSubLanguages_; }
+
+void QmlPlayerBridge::refreshGameSubLanguages() { updateGameSubLanguages(false); }
+
+void QmlPlayerBridge::reloadGameSubLanguage() { updateGameSubLanguages(true); }
+
+void QmlPlayerBridge::updateGameSubLanguages(bool forceRestart) {
+    const auto languages = gameSub_->availableLanguages();
+    if (gameSubLanguages_ != languages) {
+        gameSubLanguages_ = languages;
+        emit gameSubAvailableLanguagesChanged();
+    }
+    auto effective = gameSubLanguage();
+    if (effective == QLatin1String("auto")) {
+        auto uiLocale = i18n::current();
+        effective = uiLocale == QLatin1String("zh-TW") ? QStringLiteral("zh-Hant")
+            : uiLocale == QLatin1String("zh-CN") ? QStringLiteral("zh-Hans")
+            : isValidGameSubLocale(uiLocale.toStdString()) ? uiLocale : QStringLiteral("en");
+        if (uiLocale != QLatin1String("zh-CN") && uiLocale != QLatin1String("zh-TW")) {
+            while (!uiLocale.isEmpty()) {
+                const auto match = std::find_if(languages.begin(), languages.end(), [&](const QVariant& option) {
+                    return option.toMap().value(QStringLiteral("id")).toString().compare(uiLocale, Qt::CaseInsensitive) == 0;
+                });
+                if (match != languages.end()) {
+                    effective = match->toMap().value(QStringLiteral("id")).toString();
+                    break;
+                }
+                const auto separator = uiLocale.lastIndexOf(u'-');
+                if (separator < 0) break;
+                uiLocale.truncate(separator);
+            }
+        }
+    }
+    if (forceRestart || effective != gameSub_->language()) gameSub_->setLanguage(effective);
+    static_cast<GameSubUpdates*>(gameSubUpdates_)->setSubtitleLanguage(effective);
 }
 
 int QmlPlayerBridge::gameSubNpcMode() const { return impl_->prefInt("gameSubNpcMode", 1) == 1 ? 1 : 0; }

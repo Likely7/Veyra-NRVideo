@@ -22,7 +22,8 @@ def clothing_update(confirmed, rules, *, parameter_bases=('verified_original_gra
             continue
         p = candidates[0]
         kind = bare(p.get('value_zh') or p['value_en'])
-        item = dict(type=kind, typeKey=bare(p['value_en']).lower())
+        original = bare(p['value_en'])
+        item = dict(type=kind, typeKey=original.lower(), typeEn=original)
         colors = [v for v in parameters if v['slot_name'] ==
                   ('a clothing full body colors' if part == 'fullBody' else 'a clothing colors')]
         # A shared color slot can occur before several different garments. Bind
@@ -32,7 +33,7 @@ def clothing_update(confirmed, rules, *, parameter_bases=('verified_original_gra
             + re.escape(item['typeKey']) + r'(?!\w)', sentence)]
         if len({v['value_en'] for v in matches}) == 1:
             item.update(colorLabel=bare(matches[0].get('value_zh') or matches[0]['value_en']),
-                        colorKey=bare(matches[0]['value_en']).lower())
+                        colorKey=bare(matches[0]['value_en']).lower(), colorEn=bare(matches[0]['value_en']))
         item['description'] = ' · '.join(v for v in (item.get('colorLabel'), kind) if v)
         suffix = {'top': 'top', 'bottom': 'bottom', 'fullBody': 'full body', 'headgear': 'headgear'}[part]
         if any(r == 'commentary: update found suspect in a new look ' + suffix for r in rules):

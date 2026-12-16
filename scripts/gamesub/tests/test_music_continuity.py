@@ -49,7 +49,24 @@ class MusicContinuityTest(unittest.TestCase):
         self.lock()
         song=self.display.snapshot(2.9)['music']
         self.assertEqual(song['current_index'],-1)
-        self.assertEqual([c['index'] for c in song['cues']],[10,11])
+        self.assertEqual([c['index'] for c in song['cues']],[10,11,12])
+        # A pre-positioned row must keep its identity when singing resumes.
+        resumed=self.display.snapshot(3.0)['music']
+        self.assertEqual(resumed['current_index'],11)
+        self.assertEqual(song['cues'],resumed['cues'])
+
+    def test_interlude_skips_blank_rows_without_changing_cue_ids(self):
+        self.lock()
+        self.display.cues=[(10.,10.5,'First','第一句',''),(10.5,10.9,'',' ',''),
+                           (12.,12.3,'Next','下一句',''),(12.4,12.5,'','',''),
+                           (14.,14.5,'Later','再下一句','')]
+        for now,index in ((2.4,0),(2.5,-1),(3.95,-1),(4.,2),(4.3,-1)):
+            with self.subTest(now=now):
+                song=self.display.snapshot(now)['music']
+                self.assertEqual(song['current_index'],index)
+                expected=[0,2] if now<2.5 else [2,4] if now>=4.3 else [0,2,4]
+                self.assertEqual([r['index'] for r in song['cues']],expected)
+
     def test_lyrics_have_dim_context_during_intro_break_and_outro(self):
         self.lock()
         self.display.cues = [(10.75,10.85,'Before the host','主持人开口前',''),

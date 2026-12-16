@@ -336,3 +336,60 @@ GS_EXPORT int gs_npc_support(void* handle,const std::int64_t* hashes,const std::
         result->offsets.push_back(0);*output=result.release();return 0;
     }catch(...){return 2;}
 }
+// Fast decision path for full packed indexes. A winning center needs 'floor'
+// votes in [center-1,center+1]. Keep every contributing hit in input order,
+// including all the expected track's weak hits used by the switch guard.
+// Ordinary vote enumeration and scoped dialogue searches remain unfiltered.
+GS_EXPORT int gs_packed_probe(
+    const void* counts, std::uint32_t cw, std::uint64_t length,
+    const void* offsets, std::uint32_t ow, const std::uint32_t* packed,
+    std::uint64_t rows, std::uint32_t bits, std::uint32_t cap,
+    const std::int64_t* hashes, const std::uint64_t* starts, std::uint64_t count,
+    const std::int64_t* times, std::uint64_t size,
+    std::uint32_t floor, std::int64_t expected, void** output) noexcept {
+    if (!output) return 1;
+    *output = nullptr;
+    try {
+        if (!counts || !offsets || (rows && !packed) || !bits || bits >= 32 ||
+            !floor || !cap || (cw!=2 && cw!=4) || (ow!=4 && ow!=8) ||
+            !valid_query(hashes,starts,count,times,size)) return 1;
+        struct Hit { Key position, pair; };
+        std::vector<Hit> hits;
+        // Collisions only overestimate the support. Expand each vote by two
+        // frames, covering both extreme positions of every possible center.
+        constexpr std::size_t bins = 1 << 18;
+        std::vector<std::uint8_t> totals(bins);
+        auto bucket = [](std::int64_t n, std::int64_t d) {
+            return (std::uint64_t(n)*2654435761u ^ (std::uint64_t(d)>>2)) & (bins-1);
+        };
+        const auto mask=(std::uint32_t{1}<<bits)-1;
+        for (std::uint64_t i=0; i<count; ++i) {
+            const auto h=hashes[i];
+            if (h<0 || std::uint64_t(h)>=length) continue;
+            const auto amount=unsigned_at(counts,cw,h);
+            if (!amount || amount>cap) continue;
+            const auto a=unsigned_at(offsets,ow,h), b=unsigned_at(offsets,ow,h+1);
+            if (b>rows || a>b || b-a!=amount) return 1;
+            for (auto row=a; row<b; ++row) {
+                const auto n=packed[row]>>bits;
+                for (auto k=starts[i]; k<starts[i+1]; ++k) {
+                    const auto d=std::int64_t(packed[row]&mask)-times[k];
+                    hits.push_back({{n,d},{h,times[k]}});
+                    auto& left=totals[bucket(n,d-2)];
+                    auto& right=totals[bucket(n,d+2)];
+                    if (left<255) ++left;
+                    if (right<255) ++right;
+                }
+            }
+        }
+        auto result=std::make_unique<Votes>();
+        for (const auto& hit:hits) {
+            const auto [n,d]=hit.position;
+            if (n==expected || totals[bucket(n,d)]>=std::min(floor,255u))
+                result->add(hit.position,hit.pair);
+        }
+        result->finish();
+        *output=result.release();
+        return 0;
+    } catch (...) {return 2;}
+}

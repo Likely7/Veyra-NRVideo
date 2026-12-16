@@ -199,14 +199,17 @@ class UnifiedTargetLibrary(TargetLibrary):
         subtitles = getattr(self, 'subtitle_db', None)
         def read(aid):
             if subtitles is not None:
-                return subtitles.execute('SELECT a,b,src,zh,speaker FROM subtitle_cue WHERE audio_id=? ORDER BY a',
+                rows = subtitles.execute('SELECT a,b,src,zh,speaker FROM subtitle_cue WHERE audio_id=? ORDER BY a',
                                          (aid,)).fetchall()
-            rows = []
-            for n, in self.db.execute('SELECT n FROM reference_sources WHERE canonical_source_id=? ORDER BY n',
-                                      (aliases[0],)):
-                rows = self.db.execute('SELECT a,b,src,zh,speaker FROM cue WHERE n=? ORDER BY a', (n,)).fetchall()
-                if rows:
-                    break
+            else:
+                rows = []
+                for n, in self.db.execute('SELECT n FROM reference_sources WHERE canonical_source_id=? ORDER BY n',
+                                          (aliases[0],)):
+                    rows = self.db.execute('SELECT a,b,src,zh,speaker FROM cue WHERE n=? ORDER BY a', (n,)).fetchall()
+                    if rows:
+                        break
+            if getattr(self, 'subtitle_source_only', False):
+                return [(a, b, src, '', speaker) for a, b, src, _zh, speaker in rows]
             return rows
         if subtitles is not None and subtitles.execute(
                 "SELECT 1 FROM sqlite_master WHERE name='subtitle_sources' AND type='table'").fetchone():

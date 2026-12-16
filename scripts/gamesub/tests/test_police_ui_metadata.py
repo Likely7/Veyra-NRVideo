@@ -402,6 +402,14 @@ class BindingTests(unittest.TestCase):
         values, _ = materialize_effects(record,{})
         self.assertEqual(values[0]["values"]["subjectId"],"unattributed")
 
+    def test_localized_display_metadata_does_not_make_aliases_disagree(self):
+        a = effect('appearance', {'description':'短发', 'descriptionEn':'Short hair'})
+        b = effect('appearance', {'description':'短发', 'descriptionEn':'Short haircut'})
+        common, = common_effects([[a], [b]])
+        self.assertEqual(common['values'], {'description':'短发'})
+        same, = common_effects([[a], [a]])
+        self.assertEqual(same['values']['descriptionEn'], 'Short hair')
+
     def test_composite_road_vehicle_uses_actual_bicycle_leaf(self):
         params=[dict(slot_name="a road vehicle class",value_en="on a bicycle",value_basis="verified_original_grammar_expansion",children=[
             dict(slot_name="a bicycle class",value_en="a bicycle",value_zh="一辆自行车")])]
@@ -411,6 +419,7 @@ class BindingTests(unittest.TestCase):
         self.assertEqual(values[0]["values"]["mode"],"bicycle")
         self.assertEqual(values[0]["values"]["vehicleClass"],"自行车")
         self.assertEqual(values[0]["values"]["vehicleClassKey"],"bicycle")
+        self.assertEqual(values[0]["values"]["vehicleClassEn"],"bicycle")
 
 
 class CatalogTests(unittest.TestCase):

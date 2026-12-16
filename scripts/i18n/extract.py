@@ -116,13 +116,14 @@ def collect():
         if s and HAN.search(s):
             found.setdefault((s, ctx), where)
 
-    for f in sorted((ROOT / 'qml/Veyra').glob('*.qml')):
+    qml = ROOT / 'qml/Veyra'
+    for f in [*sorted(qml.glob('*.qml')), *sorted((qml / 'overlay').glob('*.qml'))]:
         for s, ctx in qml_strings(f.read_text(encoding='utf-8')):
-            add(s, 'qml/' + f.name, ctx)
+            add(s, 'qml/' + f.relative_to(qml).as_posix(), ctx)
     cpp = list((ROOT / 'src/ui').rglob('*.cpp')) + list((ROOT / 'apps/veyra-qml').glob('*.cpp'))
     # The bridge's private state/default strings moved out of its translation
     # unit. Keep collecting exactly that source alongside its domain modules.
-    cpp += [ROOT / 'src/ui/QmlPlayerBridge_p.h']
+    cpp += [ROOT / 'src/ui/QmlPlayerBridge_p.h', ROOT / 'src/ui/GameSubUpdates.h']
     # The live status words (正常 / 输出未达标 / ...) come from this header and
     # are shown through uiText() in the status bar.
     cpp += [ROOT / 'apps/veyra/ui/LiveStatusHistory.h']

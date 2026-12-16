@@ -12,9 +12,10 @@ from pathlib import Path
 import sqlite3
 
 from .police_clothing import clothing_update, merge_clothing
-from .police_support import support_update
+from .police_support import support_update, unit_identity
 from .police_semantics import normalize_reviewed_effects
-from .police_ui_metadata import annotation_is_accepted, common_effects, apply_reviewed_effects, project_display_location, merge_single_person
+from .police_ui_metadata import (annotation_is_accepted, common_effects, apply_reviewed_effects,
+                                project_display_location, merge_single_person, report_fields, shared_labels)
 
 
 VERIFIED = {'verified_event', 'verified_speech_context', 'verified_grammar_no_event_id'}
@@ -98,7 +99,9 @@ def project(document):
         for key in ('events', 'grammar_expansions'):
             selected[key] = [e for e in c.get(key, []) if e.get('native_rule_name') == name]
         alternatives.append(_project_rule(dict(document, confirmed=selected)))
-    return {k: v for k, v in alternatives[0].items() if all(a.get(k) == v for a in alternatives[1:])}
+    return {k: shared_labels(v, [a[k] for a in alternatives[1:]])
+            for k, v in alternatives[0].items()
+            if all(k in a and report_fields(a[k]) == report_fields(v) for a in alternatives[1:])}
 
 
 def _project_rule(document):
@@ -120,6 +123,9 @@ def _project_rule(document):
 
     def value(*names):
         return next((p[n].get('value_zh') or p[n].get('value_en', '') for n in names if n in p), '')
+
+    def original(*names):
+        return next((p[n].get('value_en', '') for n in names if n in p), '')
 
     result = {}
     alert = _important_alert(dict(rule_names=rules, speech_context_name=context,
@@ -169,9 +175,10 @@ def _project_rule(document):
         result['wantedPhase'] = dict(state='responding')
 
     # A deployment address describes the deployment, not the suspect's position.
-    place = value('in area', 'at location', 'specific building with address - enterable only',
+    place_slots = ('in area', 'at location', 'specific building with address - enterable only',
                   'specific building - enterable only', 'specific building', 'building name on street',
                   'building name', 'street crossing', 'street', 'area')
+    place = value(*place_slots)
     direction = value('direction bound', 'direction')
     suspect_location = lost or regained or visual or any(r.startswith((
         'commentary: suspect ', 'commentary: tracking location', 'dispatch: suspect spotted',
@@ -184,7 +191,8 @@ def _project_rule(document):
         role = 'incident' if incident_location else 'destination' if any('heading to location' in r for r in rules) else 'reported'
         if 'parking structure' in p:
             place = value('parking structure') + ' · ' + place
-        result['location'] = dict(place=place, source=source, role=role)
+        place_en = ' · '.join(filter(None, (original('parking structure'), original(*place_slots))))
+        result['location'] = dict(place=place, placeLabelEn=place_en, source=source, role=role)
         if direction:
             result['location']['direction'] = direction
     vehicle_rules = any(r.startswith(('dispatch: suspect automobile description',
@@ -212,16 +220,20 @@ def _project_rule(document):
                 entry = next((p[n] for n in slots if n in p), None)
                 if entry:
                     mobility[field] = _vehicle_name(entry.get('value_zh') or entry.get('value_en', ''))
-                    mobility[field + 'Key'] = _vehicle_name(entry.get('value_en', '')).lower()
+                    mobility[field + 'En'] = _vehicle_name(entry.get('value_en', ''))
+                    mobility[field + 'Key'] = mobility[field + 'En'].lower()
             for slot in ('a color', 'color'):
                 if slot in p:
                     mobility['colorKey'] = re.sub(r'^an? ', '', p[slot].get('value_en', '').lower())
                     mobility['colorLabel'] = value(slot)
+                    mobility['colorLabelEn'] = original(slot)
                     break
             if value('a vehicle adjective'):
                 mobility['modifier'] = _vehicle_name(value('a vehicle adjective'))
+                mobility['modifierEn'] = _vehicle_name(original('a vehicle adjective'))
             if value('vehicle era'):
                 mobility['era'] = value('vehicle era')
+                mobility['eraEn'] = original('vehicle era')
             if 'commentary: update - found suspect in a new vehicle' in rules:
                 mobility['newVehicle'] = True
         mobility['description'] = _mobility_description(mobility)
@@ -249,14 +261,17 @@ def _project_rule(document):
     for rule in rules & known.keys():
         _, name = known[rule]
         result['suspects'] = dict(state='identified', label=name, identified=True)
-    clothing = [value(n) for n in ('a ethnicity presenting gender', 'presenting gender', 'ethnicity presenting gender',
-                                  'suspect age', 'suspect build', 'suspect height', 'hair color')]
+    appearance_slots = ('a ethnicity presenting gender', 'presenting gender', 'ethnicity presenting gender',
+                        'suspect age', 'suspect build', 'suspect height', 'hair color')
+    clothing = [value(n) for n in appearance_slots]
     garments = clothing_update(c, rules)
     if garments:
         result['clothing'] = garments
     if any('suspect description' in r or 'new look' in r for r in rules) and any(clothing):
         # No implicit A/B or named-character assignment from voice or pronouns.
-        result['appearance'] = dict(description=' · '.join(v for v in clothing if v), subjectId='unattributed')
+        result['appearance'] = dict(description=' · '.join(v for v in clothing if v),
+                                    descriptionEn=' · '.join(filter(None, map(original, appearance_slots))),
+                                    subjectId='unattributed')
 
     deployment = support_update(c, rules, context)
     if deployment:
@@ -483,7 +498,7 @@ class PoliceState:
                 item = dict(delta['deployment'], updatedAt=stamp, assetId=report.get('asset_id',''))
                 old = self.status.get('deployments', [])
                 if item.get('stage') != 'reported':
-                    self.status['deployments'] = [i for i in old if i['unit'] != item['unit']] + [item]
+                    self.status['deployments'] = [i for i in old if unit_identity(i) != unit_identity(item)] + [item]
         self._refresh_wanted_style(stamp)
         self._refresh_action(stamp)
         # Keep the complete recognized information, even where no HUD fact is defined.
@@ -560,7 +575,10 @@ class PoliceState:
                    or (replace_conflicts and any(old.get(k) and update.get(k) and old[k] != update[k]
                           for k in ('modelKey', 'vehicleClassKey', 'colorKey'))))
         fact = {} if replace else dict(old)
-        fact.update({k: v for k, v in update.items() if k not in ('description', 'newVehicle')})
+        for field in ('model', 'vehicleClass', 'colorLabel', 'movementDetail', 'modifier', 'era'):
+            if field in update and field+'En' not in update:
+                fact.pop(field+'En', None)
+        fact.update({k: v for k, v in update.items() if k not in ('description', 'descriptionEn', 'newVehicle')})
         for key in ('model', 'vehicleClass', 'colorKey', 'modifier', 'era'):
             if key in update:
                 fact[key + 'UpdatedAt'] = stamp
@@ -606,6 +624,9 @@ class PoliceState:
                 result[key] = [person for person in result[key] if person.get('subjectId') != 'suspect_c']
         if result.get('appearance',{}).get('subjectId') == 'suspect_c':
             result.pop('appearance')
+        for group in ('deployments', 'deploymentPlans'):
+            for report in result.get(group, []):
+                report['unitId'] = unit_identity(report)
         movement = result.get('mobility',{})
         if movement.get('mode') in ('swimming','parachute','airborne'):
             # The approved HUD has a movement bucket and vehicle buckets.
