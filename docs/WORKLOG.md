@@ -1,5 +1,16 @@
 # 当前工作日志
 
+## 2026-12-15　2.2.6 本地候选 · 累积包与 HWS 实卡对照
+
+从正式标签 `v2.2.5`（`4be50a12`）到 `6cb66bdb` 的同一条本地候选分支，含两批社区修复、全屏录制、#426 与反交错、VFG 及本轮配置修复。[交互报告与原始记录](file:///E:/项目/Veyra/reports/config-live-20261215/index.html)。使用下节所列同名任务目录，均为洛杉矶当地时间。
+
+- 在 `tmp/config-live-20261215` 执行 `python stage.py`、`python boot.py` 和 `python pack.py`。两份便携包核对 52 / 686 个运行文件、各 171 个着色器并独立启动。ZIP 的 CRC 均通过。NVIDIA 实际解压 1,937 个文件并逐一核对 SHA-256，AMD 包共 2,573 个文件，未做 AMD 独显实测。产物见 `test-packages/config-live-20261215` 下两份 ZIP 和 `SHA256SUMS.txt`，清单和构建信息见报告目录的 `NVIDIA-package.json`、`AMD-package.json`。
+- 官方 2.2.5 NVIDIA 便携包和新 ZIP 的解压版各用独立配置，以相同设备和设置自动进入全屏。使用 HWS UHD Video 1 和 UHD Audio 1，YUY2 1080p60，播放器监听静音，RTX 5070，144 Hz 固定刷新，VFG 高档 2×、960×540、性能优化开、丝滑关。命令为 `python bench.py baseline ref 1825` 和 `python bench.py candidate next 1825`。按用户要求每版各连续运行半小时，分别使用 `python measure.py baseline` 和 `python measure.py candidate` 从首条提交后 15 秒起取 1,800 秒。两轮先后播放同一实时游戏，场景未逐帧同步。系统拒绝 PresentMon 跟踪，使用程序的 DXGI 提交与刷新 ID，未测物理屏幕延迟。原始记录位于 `tests/config-live-20261215/{baseline,candidate}` 下的 `scan.csv`、`memory.csv`、`player.log`、`meta.json` 和 `pm.log`。
+- 20:23:01–20:53:01 与 21:03:33–21:33:33 均正常退出，无掉线、重连、崩溃或错误日志。两版输入均为 59.938 FPS，各出现两次补帧降级后恢复。提交均值 110.71 → 111.58 FPS，DXGI 显示观测均值 110.67 → 111.44 FPS，逐秒标准差 12.08 → 11.63 FPS，低于 100 FPS 为 274 → 237 秒，最低一秒 63 → 47 FPS。生成后过期 12,722 → 11,161 帧，增强前跳过均为 0，采集缓冲覆盖 0 → 1 帧。提交到刷新 P95 为 6.673 → 6.667 ms，软件本地视频估算中位数 21.57 → 22.42 ms。私有内存增加 321.24 → 283.23 MiB，工作集峰值 1,085.83 → 1,151.30 MiB。两版私有内存均未表现出持续平台期。
+- 提交间隔超过 25 ms 均为 0，显示观测间隔超过 25 ms 为 1 → 42 次，最长 27.78 → 83.34 ms。候选统计最初 4 秒内集中 40 次，余下两次在第 501、1,257 秒。候选有两个递增 ID 对应同一刷新时间戳，已单列，不作为计数器倒退。
+- 追加四次 `python bench.py launch-<轮次> <next 或 ref> 85`，顺序为候选、基线、基线、候选。运行 `python launch_analyze.py`、`python startup.py` 和 `python windows.py`，对照主测和重启共六次的前 75 秒。六次启动均在首条提交后前 21 秒出现长间隔，第 21–75 秒均未出现。主测基线有 44 次落在预热期，候选只有 3 次落在预热期。两轮改为从首条提交起算同样的 1,800 秒，超过 25 ms 均为 45 次，最长 173.62 → 83.34 ms。事后单列第 21–1,815 秒，超过 25 ms 为 1 → 2 次。这两项补充对照均保留原定主测统计。现有证据无法确定启动波动的原因，不据此认定为候选独有回退。继续跟踪启动与内存。
+- 执行 `python evidence.py`、`python make.py`、`python render.py`，检查所有链接。用 `node check.cjs <报告路径>` 验证六个指标、两种时间粒度、键盘与指针，`python look.py` 和 `python dom.py` 检查桌面及窄屏排版。六份测试副本已用 `archive.ps1` 移至 `archives/config-live-20261215`，保留包、配置快照、原始日志及逐秒数据。自分支起点 `a9d5e0ba` 的 `git diff --check` 通过。该起点与 v2.2.5 之间的历史图表含一行尾部空格，本轮未改。未合并、推送或发布。
+
 ## 2026-12-15　2.2.6 本地候选 · 配置保存与恢复
 
 在 `codex/stability-next-20261213` 的 `4e1deedf` 上继续，正式基线为 `v2.2.5`。本轮统一使用 `E:/项目/Veyra` 下的 `tmp/config-live-20261215`（脚本和临时目录）、`logs/config-live-20261215`（构建、断言和配置快照）、`tests/config-live-20261215`（隔离启动、导出样片与实卡原始记录）、`reports/config-live-20261215`（清单和对照表）、`test-packages/config-live-20261215`（本地便携包）和 `archives/config-live-20261215`（临时副本存档）。沿用 `build/stability-next-20261213` 的 Release 构建。测试时只给子进程指定临时目录和独立配置。
