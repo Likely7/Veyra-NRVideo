@@ -2152,6 +2152,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // minute, and the FG phase allowance switches with hysteresis.
             RecentShortestInterval recentNominal;
             PhaseAllowanceHysteresis phaseHysteresis;
+            CapturePairBudgetClock pairBudgetClock;
             // A beat faster than 3/4 of the current one (a minute of 60 fps menu in a 30 fps
             // game) is not this content's rate: ignore it (review P0, round 2).
             const auto fullTierInterval=[&](int64_t nominal){
@@ -4890,6 +4891,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const uint64_t fgCostExtent=graph?(uint64_t(graph->workWidth())<<32)|graph->workHeight():0;
                 const bool fgCostReset=fgBudgetRevision!=options.settings.revision||(hardFrameReset&&(fgCostExtent!=fgBudgetExtent||legacyRejectionHold));
                 if(fgCostReset||hardFrameReset){
+                    pairBudgetClock.reset();
                     if(fgCostReset){fgBudget.reset();recentNominal.reset();phaseHysteresis.reset();vfgOverload.reset();vfgCostSettling.reset();vfgChosenFgMs=vfgFastFgMs=vfgMixedFgMs=0;vfgChosenAt=0;clearFullTierBackoff();clearFgStepState();++fgCostResets;}
                     else ++fgAnchorResets;
                     liveArrival.reset();pairLatency.reset();contentLagReserve.reset();lastContentLagReserve100ns=0;vblankNudge100ns=0;deadlineMargin.reset();fgRejectionHold.reset();resetDisplayLock();fgBudgetRevision=options.settings.revision;fgBudgetExtent=fgCostExtent;fileFgWarmGroups=0;displayFgGate.reset();
@@ -4957,6 +4959,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 }
                 if(previewFgMultiplier!=lastPreviewFgMultiplier){
                     lastPreviewFgMultiplier=previewFgMultiplier;
+                    pairBudgetClock.reset();
                     fgBudget.reset();recentNominal.reset();phaseHysteresis.reset();vfgOverload.reset();vfgCostSettling.reset();
                     vfgChosenFgMs=vfgFastFgMs=vfgMixedFgMs=0;vfgChosenAt=0;
                     clearFullTierBackoff();clearFgStepState();resetDisplayLock();
@@ -5071,8 +5074,16 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // latency without a measurement; restored in the stabilisation, U3.)
                 // B5: VEYRA_TEST_PHASE_NO_HYSTERESIS=1 restores the 2.2.2 cliff (A/B).
                 static const bool phaseNoHysteresis=GetEnvironmentVariableW(L"VEYRA_TEST_PHASE_NO_HYSTERESIS",nullptr,0)>0;
-                const int64_t fgPhaseAllowance=!marginPair||smoothContentAnchor?0:phaseNoHysteresis?fgBudget.phaseAllowance(host100ns(),nominalPhaseInterval):
-                    phaseHysteresis.apply(host100ns(),fgBudget.fullLoadRatio(host100ns(),nominalPhaseInterval),fgBudget.fgCost100ns(host100ns()));
+                const bool boundedVfgPair = marginPair && cardTiming && smoothTransportAnchor && !halfRate && !phaseNoHysteresis &&
+                    !rereadCached && !historyReset && !gapCandidate && previewFgMultiplier == 2 && options.fgMultiplier == 2 &&
+                    !presentationEffective.variableRefresh && !presenter->vrrSync() &&
+                    presentationEffective.outputRate != OutputRateMode::Custom &&
+                    graph && graph->amdVfgActive() && presentationEffective.latencyProfile != LatencyProfile::Smooth;
+                if (!boundedVfgPair) pairBudgetClock.reset();
+                const auto budgetInterval = boundedVfgPair ? pairBudgetClock.observe(liveInterval, capturePeriod) : nominalPhaseInterval;
+                const int64_t learnedAllowance=!marginPair||smoothContentAnchor?0:phaseNoHysteresis?fgBudget.phaseAllowance(host100ns(),nominalPhaseInterval):
+                    phaseHysteresis.apply(host100ns(),fgBudget.fullLoadRatio(host100ns(),budgetInterval),fgBudget.fgCost100ns(host100ns()));
+                const int64_t fgPhaseAllowance=pairBudgetClock.limit2x(learnedAllowance,processingAllowance,pairExtra);
                 const bool ultraLowLatency=presentationEffective.latencyProfile==LatencyProfile::UltraLow;
                 // C1-C3 (2.2.3 plan): latency that buys smoothness only for the Smooth profile.
                 const bool smoothLatency=presentationEffective.latencyProfile==LatencyProfile::Smooth;

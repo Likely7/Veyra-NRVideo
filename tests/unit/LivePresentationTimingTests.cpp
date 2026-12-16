@@ -488,6 +488,25 @@ int main(){
     // not the source cadence (60 Hz capture, 100 ms gap -> keep 16.7 ms phase).
     check(veyra::engine::capturePairInterval100ns({166667,10000000},60,1000,1100,true)==166667,"skip gap does not stretch the presentation phase");
     {
+        veyra::engine::CapturePairBudgetClock budget;
+        for(int i=0;i<8;++i)budget.observe(166666,166666);
+        // HWS capture, DirectML 2x: a short pair triggered the two-second hold
+        // even though its 16.249 ms GPU estimate fit the running source rate.
+        check(budget.observe(161535,166666)>162490,"one early callback keeps the sustainable pair budget");
+        check(budget.observe(171797,166666)==166666,"compensating span cannot grow the negotiated budget");
+        check(budget.limit2x(143500,17000,10000)==56333,"2x cap includes base work and deadline margin only once");
+        check(budget.limit2x(0,17000,10000)==0,"no extra phase during overload");
+        check(budget.limit2x(27000,17000,10000)==27000,"short work does not gain artificial delay");
+        for(int i=0;i<8;++i)budget.observe(158000,166666);
+        check(budget.observe(158000,166666)==158000,"sustained faster input tightens the budget");
+        check(budget.observe(83333,166666)==83333,"a cadence change passes through immediately");
+        check(budget.limit2x(143500,17000,10000)==143500,"out-of-band and variable spans retain the original allowance");
+        check(budget.observe(162000,166666)==162000,"no stale spans after a cadence change");
+        check(budget.observe(333333,333333)==333333,"negotiated rate change starts a new window");
+        budget.reset();
+        check(budget.observe(320000,333333)==320000,"no prior pair budget across history resets");
+    }
+    {
         using veyra::engine::fixedHalfRateRephaseDeadline;
         constexpr int64_t previous=1000000,slot=166667;
         // T900 source 1933 -> 1934: the rejected short pair put B 1.60 ms
