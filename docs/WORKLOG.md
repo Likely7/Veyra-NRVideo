@@ -1,5 +1,16 @@
 # 当前工作日志
 
+## 2026-12-16　7e5565b6 本地包验收
+
+从正式 2.2.5 经 6cb66bdb、11b2ffd4 累积到 7e5565b6，仅本地交付。[交互报告](file:///E:/项目/Veyra/reports/capture-root-20261216/index.html)与[复测命令和索引](file:///E:/项目/Veyra/reports/capture-root-20261216/REPRODUCE.md)。脚本、日志、验收文件和构建目录沿用下文同名任务。源码历史取自本地 `git blame` 与标签可达性，详见 `reports/capture-root-20261216/history.txt`。两秒保护及普通采集的单对间隔预算已在 2.2.3，2.2.5 与 6cb66bdb 都能复现临界波动。
+
+- `build.cmd veyra_qml_ui veyra_live_timing_tests veyra_presentation_worker_tests veyra_presentation_pacing_tests` 和 `python gate.py timing worker bounded60` 全通过。虚拟网格 59.961 FPS，10 秒 1% low 为 60，零丢帧、零多刷重复。实际硬件对照均为 144 Hz 固定刷新。
+- 在干净提交运行 `python stage.py`、`python boot.py`、`python pack.py`。NVIDIA、AMD 各核对 171 个着色器，分别核对 52 和 686 个运行文件。都能独立启动，ZIP 的 CRC 和逐文件解压核对通过，共 1,937 和 2,573 个文件。交付在 `E:/项目/Veyra/test-packages/capture-root-20261216`。压测使用实际解压的 NVIDIA 版。未推送发布。
+- HWS 1080p60 叠加 4K RTX 超分 1 档和 VFG 高档 2×，`python compare.py crit 59 40 crit-ref crit-fix crit-next crit-fix2`。按 2.2.5、最终包、6cb66bdb、最终包排序，观测 FPS 104.59 / 119.25 / 110.29 / 119.81，过期 902 / 35 / 566 / 4，计算前跳过 0 / 1 / 0 / 0，超 25 ms 为 1 / 1 / 0 / 2。最终包三次长间隔标识连续，发生在提交之后，前后日志无过期、跳过或采集覆盖增量。两轮匹配原帧的采集到达至 DXGI 观测平均值相对上一候选约 +0.74 ms，相对正式版约 +1.20 ms。不是按键或 HDMI 到屏幕的测量。超分 4 档明显过载，上一候选与最终包约 99.81 / 99.64 FPS，提前跳过 1,182 / 1,185，过期 3 / 11，未见提升。
+- `python accept.py heavy sat steady`。常规不叠加超分，每次启动 279 秒，主窗口都未获得前台焦点。共同的 250 秒 DXGI 观测均为 119.876 FPS，过期、提前跳过和超 25 ms 为零。CPU 处理逐秒 P95 的中位值 1.147 → 0.761 ms，GPU 补帧批次 13.555 → 13.625 ms。匹配的各 125 个原始帧平均到达至显示观测 27.108 → 27.072 ms。第 120 秒后各 52 个进程样本的私有内存趋势 +9.618 → −0.123 MiB/min，最终包在这一窗口内未再复现线性增长。之前两次各 30 分钟的结果与本次时长分别列出。
+- 独立前台短测 `python compare.py front 50 21 focus-next front-fix`。首次尝试 `front-next` 未获得焦点，改用同一隔离配置的单实例激活入口后重测。有效两组逐次采样均在前台，均为 119.88 FPS、过期和提前跳过 0、超 25 ms 为 0。用 `linked.py` 匹配原始帧，`incident.py` 定位长间隔。临界场景匹配原始帧的两轮 P95 均值相对上一候选下降 0.71 ms。
+- `review.py`、`checkpage.py` 和 `look.py large small` 渲染交付网页并复核桌面与窄屏显示，修正画质日志链接。按 `logs/capture-root-20261216/cleaned-local-intermediates.txt` 清理本轮中间副本和测试原始媒体，保留交付包、对应源码、原始采集记录、诊断结果和复测脚本。清理后网页本地文件链接复核通过。
+
 ## 2026-12-16　修正实卡 2× 补帧负载判断
 
 沿用下节路径。只处理启用 DirectML 的实卡 2×、正常传输节奏、固定刷新、非自定义上限、非丝滑模式。源帧时间戳、逐对准入、过期丢弃、两秒恢复保护、画质和插帧倍率均保留。
