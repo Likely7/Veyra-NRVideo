@@ -123,8 +123,8 @@ struct BenchContext {
 
     void init() {
         gfx::DeviceContextDesc desc;
-        desc.requiredVendorId = 0x1002u;
-        require(device.initialize(desc, status), "D3D12 AMD device init failed");
+        desc.requiredVendorId = GetEnvironmentVariableW(L"VEYRA_TEST_BENCH_NVIDIA", nullptr, 0) ? 0x10deu : 0x1002u;
+        require(device.initialize(desc, status), "D3D12 benchmark device init failed");
         require(ring.initialize(device.device(), device.directQueue(), device.fence(), device.fenceEvent(), 8, status),
                 "CommandSlotRing init failed");
         D3D12_QUERY_HEAP_DESC qd{D3D12_QUERY_HEAP_TYPE_TIMESTAMP, 2, 0};

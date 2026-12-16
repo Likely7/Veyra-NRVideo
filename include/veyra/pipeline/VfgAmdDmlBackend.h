@@ -98,7 +98,7 @@ private:
     bool initializeImpl(gfx::D3D12DeviceContext& context, ID3D12CommandQueue* queue,
                         const std::wstring& runtimeRoot, unsigned width, unsigned height,
                         DXGI_FORMAT format, unsigned multiplier, unsigned flowResolution,
-                        unsigned quality, bool allowNative, bool& attemptedNative);
+                        unsigned quality, bool allowOptimized, bool& retryPlainOrt);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

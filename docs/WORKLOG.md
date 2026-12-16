@@ -1,5 +1,13 @@
 # 当前工作日志
 
+## 2026-12-16　复核 2.2.5 至 6cb66bdb 的长间隔，修复 VFG 持续增长
+
+同一隔离分支，保留全部前序修复。以下相对路径均从 `E:/项目/Veyra` 起算，脚本在 `tmp/capture-root-20261216`，构建目录为 `build/stability-next-20261213`，运行证据分存于同名任务的 `logs`、`tests`、`reports`。脚本在源码目录运行，测试使用独立数据目录。
+
+- `python past.py`、`python startup.py` 重算 `config-live-20261215` 的两轮 30 分钟及四次启动。从首次 Present 算前 1,800 秒，两版均 45 次 DXGI 观测间隔超过 25 ms。跳过 15 秒再取 1,800 秒得到 1 / 42。前 21 秒分别有 44 / 43 次。第 3 至 21 秒的集中异常中，查询持续成功但刷新统计停更。无法将这批样本归因于某项修复，也无法还原物理屏幕停留时间。`python compare.py stages 25 21 st-ref st-first st-second st-floating st-fields st-profile st-next` 对七个累积包用相同 HWS 配置复测，稳定窗口均 119.88 FPS，过期和超过 25 ms 均为零。中间四份是当时的本地构建，不能用于逐提交定责。
+- 关闭采集统计导出仍增长。临时堆观测首次 108 秒采样达到记录上限，扩大后重跑。`python refs.py hnofg hstack split0 split2 split3 graphall primeheap` 对比同进程 21、60、108 秒。固定绑定的 ORT 1.24.4 DirectML 融合执行反复持有队列引用。39 秒 2,339 对共新增 149,696 条，分段切换为图重放后每对分别剩 8 或 56 条，全切后长序列为零。只在已有 ORT 路径启用重放。第一轮首次补帧延后约 315 ms，改为初始化阶段用固定张量预热，复测首组就绪偏差约 7 ms。初始化失败且设备正常时允许退回普通 ORT，旧路径仍可能增长。未更改设备路由、原生 AMD、CUDA、画质、过期判定或刷新节奏。
+- 移除临时堆观测后 `build.cmd veyra_qml_ui veyra_vfg_dml_bench veyra_vfg_amd_dml_tests veyra_live_timing_tests veyra_presentation_pacing_tests` 通过。`python gate.py timing contract virtual60 nv-high nv-med amd-high` 通过，含实时节奏、虚拟 60 Hz、RTX 5070 与 AMD Radeon 核显，虚拟测试不计为物理 60 Hz。`python parity.py 2.540.2 2.416.3 2.448.4 1.540.2 1.720.3 1.864.4` 对四段本地素材转换的 4K RGB10 输入，核对两种实际路径，192 张生成帧哈希全部相同，最大像素差 0。
+
 ## 2026-12-15　2.2.6 本地候选 · 累积包与 HWS 实卡对照
 
 从正式标签 `v2.2.5`（`4be50a12`）到 `6cb66bdb` 的同一条本地候选分支，含两批社区修复、全屏录制、#426 与反交错、VFG 及本轮配置修复。[交互报告与原始记录](file:///E:/项目/Veyra/reports/config-live-20261215/index.html)。使用下节所列同名任务目录，均为洛杉矶当地时间。
