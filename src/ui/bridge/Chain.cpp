@@ -710,6 +710,19 @@ QString QmlPlayerBridge::currentPresetName() const {
     const auto current = settings();
     const auto match=[&](const engine::PresetEntry& entry){
         if(entry.kind!=impl_->chain.mode)return false;
+        const auto includes = [&](engine::PresetContent part) { return entry.contents & engine::presetContentMask(part); };
+        if (includes(engine::PresetContent::Audio) &&
+            (current.audioSync != entry.audioSync || current.audioOffsetMs != entry.audioOffsetMs)) return false;
+        if (includes(engine::PresetContent::Flow) && entry.flow &&
+            engine::PresetFlowSettings::capture(current) != *entry.flow) return false;
+        if (entry.tuning) {
+            if (includes(engine::PresetContent::Chain) && entry.globals &&
+                (current.vsrStrength != entry.globals->vsrStrength || current.nisSharpness != entry.globals->nisSharpness))
+                return false;
+            auto applied = current;
+            entry.tuning->apply(applied, entry.contents);
+            if (engine::PresetTuning::capture(current) != engine::PresetTuning::capture(applied)) return false;
+        }
         // Two VFG presets can have identical nodes and multipliers.
         if ((entry.contents & engine::presetContentMask(engine::PresetContent::FrameGeneration)) &&
             entry.fg.backend == engine::FrameGenerationBackend::Vfg && entry.fg.multiplier > 1) {
@@ -1430,16 +1443,7 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
     impl_->selectedNr = selectedNr;
     impl_->selectedColour = selectedColour;
     impl_->lastAppliedPresetName=entry.name;
-    bool prefsDirty = false;
-    if (entry.flow && (entry.contents & engine::presetContentMask(engine::PresetContent::Flow))) {
-        impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
-        prefsDirty = true;
-    }
-    if (clearSmooth) {
-        impl_->prefs[QStringLiteral("fgSmooth")] = false;
-        prefsDirty = true;
-    }
-    if (prefsDirty && !impl_->savePrefs()) veyra::log::warn("ui-prefs", "preset content cadence not saved");
+    impl_->rememberPresetPreferences(entry, this->settings(), clearSmooth);
     if (!impl_->restoringSourcePreset && impl_->prefBool("sourcePresetMemory", false)) {
         const QString kind = sourceKind();
         if (!kind.isEmpty()) {
@@ -1576,6 +1580,8 @@ bool QmlPlayerBridge::applyScenarioPreset(const QString& id) {
     impl_->selectedColour = -1;
     impl_->lastAppliedPresetName = wideOf(title);
     impl_->prefs[QStringLiteral("contentRate")] = int(this->settings().content);
+    impl_->prefs[QStringLiteral("nrHoldStrength")] = double(this->settings().nrHoldStrength);
+    impl_->prefs[QStringLiteral("nrReuse")] = int(this->settings().nrReuse);
     if (clearSmooth) impl_->prefs[QStringLiteral("fgSmooth")] = false;
     impl_->prefs[QStringLiteral("hudProtect")] = int(this->settings().hudProtect);
     if (wantLowQueue) setFgLowQueue(true);
@@ -1652,6 +1658,10 @@ bool QmlPlayerBridge::savePresetAs(const QString& name, int contentsMask, bool n
         entry.globals=impl_->draftGlobals;
     }
     entry.flow = engine::PresetFlowSettings::capture(settings());
+    if (entry.contents & (engine::presetContentMask(engine::PresetContent::Chain) |
+                          engine::presetContentMask(engine::PresetContent::FrameGeneration) |
+                          engine::presetContentMask(engine::PresetContent::Flow)))
+        entry.tuning = engine::PresetTuning::capture(settings());
     const bool ok = impl_->facade.savePreset(entry, false);
     if (ok) emit presetsChanged();
     else emit notice(tr("保存预设失败: %1").arg(uiText(impl_->facade.error())), true);
@@ -1699,16 +1709,24 @@ QVariantList QmlPlayerBridge::presetSaveParts() const {
     QStringList chainParts;
     for (uint32_t i = 0; i < impl_->chain.nodeCount; ++i)
         chainParts << uiText(engine::effectInfo(impl_->chain.nodes[i].type).label);
+    const bool tunedChain = s.vsrStrength != 100 || s.nisSharpness != 25 || s.nrReuse != engine::NrReuseMode::Off;
     add("chain", tr("效果链"),
-        chainParts.isEmpty() ? tr("空") : chainParts.join(QStringLiteral(" → ")),
-        impl_->chain.nodeCount > 0);
+        chainParts.isEmpty() ? (tunedChain ? tr("自定义") : tr("空")) : chainParts.join(QStringLiteral(" → ")),
+        impl_->chain.nodeCount > 0 || tunedChain);
     add("color", tr("色彩"), s.color.enabled ? tr("已启用") : tr("未启用"), s.color.enabled);
+    auto fg = engine::PresetTuning::capture(s);
+    fg.nrReuse = engine::NrReuseMode::Off;
+    fg.amdFlowObject = fg.amdFlowPyramid = false;
     add("fg", tr("补帧"),
         s.multiplier > 1 ? QStringLiteral("%1X").arg(s.multiplier) : tr("关闭", "off"),
-        s.multiplier > 1);
+        s.multiplier > 1 || s.fgStrictAdmission || fg != engine::PresetTuning{} ||
+            s.vfgFlowResolution != engine::kDefaultVfgFlowResolution ||
+            s.vfgHighFlowResolution != engine::kDefaultVfgFlowResolution || !s.vfgPerfOptimized);
     add("audio", tr("声音"),
-        s.audioOffsetMs != 0 ? tr("偏移 %1 ms").arg(s.audioOffsetMs) : tr("默认"),
-        s.audioOffsetMs != 0);
+        s.audioSync == engine::AudioSyncMode::Off ? tr("关闭", "off") :
+        s.audioSync == engine::AudioSyncMode::Manual || s.audioOffsetMs != 0 ?
+            tr("偏移 %1 ms").arg(s.audioOffsetMs) : tr("默认"),
+        s.audioOffsetMs != 0 || s.audioSync != engine::AudioSyncMode::Automatic);
     const QStringList flowNames{QStringLiteral("NVIDIA NVOF"), tr("AMD 光流"), QStringLiteral("GPU DIS")};
     const QStringList qualityNames{tr("性能"), tr("平衡"), tr("质量")};
     const auto content=engine::currentContentRate(s.content);
@@ -1720,7 +1738,7 @@ QVariantList QmlPlayerBridge::presetSaveParts() const {
     if (s.opticalFlowBackend == engine::OpticalFlowBackend::AmdFidelityFx && s.amdFlowHalfResolution)
         flowSummary += QStringLiteral(" · ") + tr("半分辨率");
     add("flow", tr("光流与去除重复帧"), flowSummary,
-        engine::PresetFlowSettings::capture(s) != engine::PresetFlowSettings{});
+        engine::PresetFlowSettings::capture(s) != engine::PresetFlowSettings{} || s.amdFlowPyramid || s.amdFlowObject);
     return out;
 }
 

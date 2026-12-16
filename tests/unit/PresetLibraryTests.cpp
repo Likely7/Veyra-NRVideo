@@ -1726,6 +1726,13 @@ __declspec(noinline) void testDisabledFrameGenerationMatch() {
     node->enabled=false;
     running.mode=ChainMode::Node;
     check(!PresetLibrary::matchesChain(saved,running),"matching stays in the selected editor mode");
+    saved.mode=ChainMode::Node; saved.nodeCount=1;
+    saved.nodes[0].type=EffectType::FrameGeneration;
+    saved.nodes[0].enabled=true; running=saved;
+    running.nodes[0].viewX+=88;
+    check(PresetLibrary::matchesChain(saved,running),"automatic node spacing does not clear the current preset name");
+    running.fgStrictAdmission=!saved.fgStrictAdmission;
+    check(!PresetLibrary::matchesChain(saved,running),"node spacing comparison still detects FG admission changes");
 }
 __declspec(noinline) void testVideoDenoiseStorage() {
     const auto path=scratch(L"video-denoise-library.v1");
@@ -2128,6 +2135,78 @@ __declspec(noinline) void testVfgProfileStorage() {
     check(sameOptions(current,a),"VFG: new presets retain their own choices alongside old ones");
 }
 
+__declspec(noinline) void testPresetTuningStorage() {
+    EnhancementSettings a;
+    a.vsrStrength=61; a.nisSharpness=0; a.nrReuse=NrReuseMode::Third;
+    a.fgStrictAdmission=true; a.fgMotionRefine=false; a.fgBorderGuard=true; a.fgAntiFlicker=true;
+    a.hudLock=true; a.hudProtect=HudProtectMode::Center; a.dynamicHud=true; a.subtitleHold=true;
+    a.hudAllEffects=true; a.dlssgLite=true; a.vfgAutoRegulate=true; a.fgAdaptive=true; a.pacingRepair=true;
+    a.content=ContentRate::Capture60To30; a.fgSmooth=true; a.amdFlowPyramid=true; a.amdFlowObject=true;
+    const auto path=scratch(L"render-tuning");
+    PresetLibrary writer(path); writer.setIncludeBuiltins(false);
+    auto entry=std::make_unique<PresetEntry>();
+    entry->name=L"Legacy"; entry->globals.emplace();
+    check(writer.load()&&writer.put(*entry),"save library without SR or FG tuning");
+    entry->name=L"Custom"; entry->contents=kPresetAllContent; entry->chain=toChain(a);
+    entry->globals=ChainGlobalSettings::capture(a); entry->flow=PresetFlowSettings::capture(a);
+    entry->tuning=PresetTuning::capture(a);
+    check(writer.put(*entry),"upgrade a legacy library with tuning");
+    entry->name=L"Default"; entry->globals.emplace(); entry->tuning.emplace();
+    check(writer.put(*entry),"store explicit defaults separately from missing fields");
+    PresetLibrary reader(path); reader.setIncludeBuiltins(false);
+    check(reader.load()&&reader.entries().size()==3,"load legacy, custom and explicit default presets together");
+    if (reader.entries().size()!=3) return;
+    auto current=a;
+    PresetLibrary::apply(reader.entries()[0],current);
+    check(current.vsrStrength==61 && current.nisSharpness==0 && current.fgBorderGuard,
+          "legacy entry inherits missing values after a mixed library upgrade");
+    PresetLibrary::apply(reader.entries()[2],current);
+    check(current.vsrStrength==100 && current.nisSharpness==25 && !current.fgBorderGuard,
+          "explicit SR and FG defaults overwrite earlier custom values");
+    const auto file=scratch(L"tuning.vpreset");
+    PresetLibrary imported(scratch(L"tuning-import")); imported.setIncludeBuiltins(false);
+    std::wstring name;
+    check(reader.exportEntry(1,file)&&imported.load()&&imported.importFile(file,name)&&imported.entries().size()==1,
+          "single preset file carries the tuning snapshot");
+    if(imported.entries().size()!=1)return;
+    *entry=imported.entries()[0];
+    current={}; auto chain=std::make_unique<EffectChain>(toChain(current));
+    check(PresetLibrary::applyToChain(*entry,*chain,current).accepted && chain->fgStrictAdmission &&
+          current.vsrStrength==61 && current.nisSharpness==0 && PresetTuning::capture(current)==PresetTuning::capture(a),
+          "import restores all checked options including zero sharpness");
+    entry->contents=presetContentMask(PresetContent::Chain);
+    current={}; *chain=toChain(current);
+    check(PresetLibrary::applyToChain(*entry,*chain,current).accepted && !chain->fgStrictAdmission &&
+          current.nrReuse==a.nrReuse && !current.amdFlowPyramid && !current.hudLock && !current.fgSmooth,
+          "chain-only preset excludes FG admission, HUD and shared flow");
+    entry->contents=presetContentMask(PresetContent::FrameGeneration);
+    entry->kind=entry->chain.mode=ChainMode::Node;
+    current={};
+    auto draft=std::make_unique<NodeEditorDocument>(); draft->nodes.mode=ChainMode::Node;
+    check(draft->layout.initialize(draft->nodes).accepted && PresetLibrary::applyToEditor(*entry,*draft,current).accepted &&
+          draft->nodes.fgStrictAdmission && current.fgBorderGuard && !current.fgSmooth && current.vsrStrength==100 &&
+          !current.amdFlowPyramid && current.content==ContentRate::Transport,
+          "FG-only node preset honors admission and leaves unchecked cadence and SR intact");
+    entry->globals->vsrStrength=101;
+    check(!imported.put(*entry,true),"invalid SR tuning cannot be persisted");
+
+    const auto sessionPath=scratch(L"sr-session");
+    auto session=std::make_unique<ChainSession>(ChainSession::initial(a));
+    check(session->select(ChainMode::Node),"initialize independent SR mode");
+    auto& node=session->configurations[1]; node.vsrStrength=0; node.nisSharpness=100;
+    auto doc=std::make_shared<NodeEditorDocument>(); doc->nodes=node.chain; doc->globals.emplace();
+    doc->globals->vsrStrength=38; doc->globals->nisSharpness=94;
+    check(doc->layout.initialize(doc->nodes).accepted,"initialize independent SR draft");
+    node.editor=doc;
+    auto reopened=std::make_unique<ChainSession>(); ChainSessionStore::StoredOptions loaded;
+    check(ChainSessionStore(sessionPath).save(*session)&&ChainSessionStore(sessionPath).load(*reopened,&loaded)&&
+          loaded.sr && *session==*reopened,"list, accepted nodes and detached SR controls survive a restart");
+    *session=ChainSession::initial(EnhancementSettings{});
+    ChainSessionStore saving(sessionPath);
+    check(saving.load(*reopened)&&saving.save(*session)&&ChainSessionStore(sessionPath).load(*reopened,&loaded)&&
+          loaded.sr && *session==*reopened,"resetting SR to defaults cannot resurrect older manual values");
+}
+
 __declspec(noinline) void testNrTierStorage() {
     const auto path=scratch(L"nr-tiers-session.v1");
     const auto libraryPath=scratch(L"nr-tiers-library.v1");
@@ -2227,6 +2306,7 @@ int main(int argc,char** argv) {
     testHdrHighlightProtectionStorage();
     testNrTierStorage();
     testVfgProfileStorage();
+    testPresetTuningStorage();
     testNvidiaFlowGridStorage();
     testVideoDenoiseStorage();
     testCompactSidecar();

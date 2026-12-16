@@ -1,5 +1,16 @@
 # 当前工作日志
 
+## 2026-12-15　2.2.6 本地候选 · 配置保存与恢复
+
+在 `codex/stability-next-20261213` 的 `4e1deedf` 上继续，正式基线为 `v2.2.5`。本轮统一使用 `E:/项目/Veyra` 下的 `tmp/config-live-20261215`（脚本和临时目录）、`logs/config-live-20261215`（构建、断言和配置快照）、`tests/config-live-20261215`（隔离启动、导出样片与实卡原始记录）、`reports/config-live-20261215`（清单和对照表）、`test-packages/config-live-20261215`（本地便携包）和 `archives/config-live-20261215`（临时副本存档）。沿用 `build/stability-next-20261213` 的 Release 构建。测试时只给子进程指定临时目录和独立配置。
+
+- 在上述临时目录运行 `python inventory.py`，核对主界面及四个子模块的 164 个可写属性、104 个 QML 直接写入的偏好键。旧候选执行 `python audit.py old1 base`、`python options.py opts opts-old1 base` 和 `python extra.py extras-old1 base`。复现普通重启丢失 5 项导出参数，完整预设缺少超分、补帧、光流等设置，重启后音频同步和偏移被手调值覆盖，以及录制 AQ、NR 调参窗口置顶和宽高的写入遭拒。
+- 新预设 v37 和编辑会话 v32 增加独立的 `.cfg` 文件，保留旧文件。列表、节点运行值和草稿分别保存 VSR 强度及 NIS 锐度。老预设缺失的字段沿用当前值。预设只更新勾选组，先恢复手调值再加载启动预设。保留 FG 与去重的联动约束，修正补帧准入、稳定器开关、预选项和当前预设名称判断。导出偏好同步到实际队列，剪辑范围与轨道仍属于单个文件。
+- 使用 `build.cmd` 调用 `cmake --build ... --parallel 2` 构建 QML 播放器、便携启动器、更新工具、分析器、AMD worker 与 6 个测试目标。首次重启回归发现恢复全局音频会覆盖未接入的节点参数，NR 调参窗口在同一事件内调大小并隐藏会错过延时保存。改用已接受的运行配置恢复全局项，隐藏时按实际尺寸补存。节点自动排版改变坐标时保留正确的预设名称。最终构建见 `build-prefs3.log`。执行 `python checks.py unit3 preset_library vfg_settings video_ai_settings effect_chain enhancement_hotkey record_multipass_pref`，794、711、439、685、106、72 项通过，失败 0。快捷键另有 4 条条件分支未触发，分别为 XeSS 倍率切换成功和 NR、SR、FG 的拒绝路径。
+- 真实播放器进程在单独副本的 QML 定时器中操作正式桥接接口。`python options.py opts opts2 new` 检查 107 项写入及重启读数，`python card.py card2 new` 在 HWS UHD Video 1 上检查 15 项配置加载与重启，均与期望一致。一次编码测试准备阶段与重新链接重叠，旧临时副本未启动，构建完成后使用新目录执行 `python options.py media media2 new`。重启后 NVENC 日志显示 `psychoAq=true applied=true`，导出使用 HEVC、CBR、29 Mbps。FFprobe 确认 960×540、30 FPS 的 8 秒 MKV 和 2.8 秒 MP4 均为 HEVC，FFmpeg 完整解码均成功。播放器实卡长测不使用 QML 定时器。
+
+- 最终构建运行 `python audit.py node3 new yes`、`python audit.py list3 new`、`python extra.py extra3 new` 和 `python profile.py vfg3 new`。列表、节点、普通重启、启动默认预设、只选补帧或效果链或音频或光流、关闭稳定器、同链不同参数名称、跨配置导入、播放列表、全屏背景、实时翻译偏好、VFG 两档分辨率和性能优化均通过。对应快照在 `logs/config-live-20261215`，详见 `node3-diff.json`、`list3-diff.json`、`extra3-extra.json` 和 `test-vfg3.txt`。
+
 ## 2026-12-15　2.2.6 本地候选 · VFG 预设和重启恢复
 
 基于 `codex/stability-next-20261213` 的 `40b0d735`。构建目录为 `E:/项目/Veyra/build/stability-next-20261213`。本轮脚本放在 `E:/项目/Veyra/tmp/vfg-profile-20261215`，同名任务的 `tests` 保存隔离配置及播放器日志，`logs` 保存构建记录、断言和每次启动的参数快照，`test-packages` 保存可运行的 NVIDIA、AMD 候选包，`archives` 收存临时启动副本。未改用户配置、补帧算法或调度。
