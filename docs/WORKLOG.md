@@ -1,5 +1,16 @@
 # 当前工作日志
 
+## 2026-12-15　2.2.6 本地候选 · VFG 预设和重启恢复
+
+基于 `codex/stability-next-20261213` 的 `40b0d735`。构建目录为 `E:/项目/Veyra/build/stability-next-20261213`。本轮脚本放在 `E:/项目/Veyra/tmp/vfg-profile-20261215`，同名任务的 `tests` 保存隔离配置及播放器日志，`logs` 保存构建记录、断言和每次启动的参数快照，`test-packages` 保存可运行的 NVIDIA、AMD 候选包，`archives` 收存临时启动副本。未改用户配置、补帧算法或调度。
+
+- 在旧包副本执行 `python profile.py before base` 和 `python modes.py oldmodes base`。普通重启可找回上次手调值，但完整预设、仅补帧预设、默认预设及另一编辑模式会丢失 VFG 中高档分辨率和性能优化开关。预设与模式会话没有写出这三项，启动时的全局偏好又覆盖了默认预设。修复前 `python checks.py red preset_library` 新增检查有 5 项失败。
+- 预设库 v36 和模式会话 v31 使用独立的 `.vfg2` 文件，保留旧文件。区分旧预设缺字段和新预设明确选择 540p、启用优化。升级时先读取旧偏好，再应用硬件约束和默认预设。列表、节点运行配置和草稿分别保存。只在包含 VFG 补帧的预设中应用这三项。保留 AMD 优化版锁定，匹配预设名称时区分 VFG 参数。
+- `build.cmd veyra_preset_library_tests veyra_vfg_settings_tests veyra_video_ai_settings_tests veyra_effect_chain_tests` 和 `build.cmd veyra_qml_ui veyra_enhancement_hotkey_tests` 均通过。用 `checks.py` 跑预设库 777、VFG 711、Video AI 439、效果链 685 项通过。Qt 离屏测试首次因缺少字体目录报错，子进程指定系统 Fonts 后，快捷键与启动恢复 96 项断言通过，XeSS 切换成功及 NR、SR、FG 拒绝分支共 4 项条件跳过。记录见 `unit1-*`、`unit2-preset_library.txt`、`unit4-enhancement_hotkey.txt`。
+- `python profile.py after new`、`python modes.py modes new`、`python upgrade.py migration new`、`python finish.py` 均通过。旧版配置直接升级，旧文件内容不变。验证手动和默认载入、仅补帧、未勾选补帧、导入导出、新旧预设混存、模式切换及重启。界面测试仅在私有副本中通过 QML 调用实际桥接接口。两套节点布局、倍率和质量相同的预设，切换及重启均匹配正确。
+- `python playback.py active after new`、`python hardware.py nvhigh stage`、`python hardware.py amdhigh amd`、`python live.py live` 使用 `tests/issue426-interlace-20261215/dual.mkv`。RTX 5070 下，CUDA 高档 448p、DirectML 中档 720p 和高档 384p 的 `generatedPresented` 分别为 152、188、225，`fgInvalid` 均为 0。播放中从 DirectML 切到 CUDA 后手动改为 480p，重启保留 480p 与优化关闭。AMD Radeon(TM) Graphics 核显从 NVIDIA 预设恢复分辨率并保持优化开启，原生 DirectML 日志确认 384p。该核显高档 2× 触发过载保护，111 个候选中 103 个在计算前跳过，仅 1 个生成帧提交显示。取消默认预设再重启仍为 384p、2×。以上计数来自应用，限本机短测。
+- `python stage.py` 核对 NVIDIA、AMD 包分别 52、686 个运行项，每包 171 个着色器。`python boot.py` 两包无注入启动通过。仅本地交付，未推送或发布。
+
 ## 2026-12-15　2.2.6 本地候选 · #426 输入信号与隔行播放
 
 基于 `codex/stability-next-20261213` 的 `e8018588`。沿用 `E:/项目/Veyra/build/stability-next-20261213`。下列脚本位于 `E:/项目/Veyra/tmp/issue426-interlace-20261215`，同名任务的 `downloads`、`tests`、`logs`、`reports`、`test-packages` 分别保存样片、读回与播放器记录、检查结果、可视化对照和双包。入口为 `reports/issue426-interlace-20261215/index.html`。本机 Windows 11、RTX 5070、621.47 驱动，未推送或发布。

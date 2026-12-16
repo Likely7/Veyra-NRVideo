@@ -706,8 +706,21 @@ QVariantList QmlPlayerBridge::presets() const {
 
 QString QmlPlayerBridge::currentPresetName() const {
     const auto& entries = impl_->facade.presets().entries();
+    if (entries.empty()) return tr("自定义");
+    const auto current = settings();
     const auto match=[&](const engine::PresetEntry& entry){
         if(entry.kind!=impl_->chain.mode)return false;
+        // Two VFG presets can have identical nodes and multipliers.
+        if ((entry.contents & engine::presetContentMask(engine::PresetContent::FrameGeneration)) &&
+            entry.fg.backend == engine::FrameGenerationBackend::Vfg && entry.fg.multiplier > 1) {
+            if (current.frameGenerationBackend != entry.fg.backend || current.vfgQuality != entry.fg.vfgQuality)
+                return false;
+            if (entry.globals && !entry.inheritVfgOptions &&
+                (current.vfgFlowResolution != entry.globals->vfgFlowResolution ||
+                 current.vfgHighFlowResolution != entry.globals->vfgHighFlowResolution ||
+                 (!vfgPerfOptimizedLocked() && current.vfgPerfOptimized != entry.globals->vfgPerfOptimized)))
+                return false;
+        }
         if(entry.nodeConfiguration&&entry.nodeConfiguration->editor){
             const auto& document=*entry.nodeConfiguration->editor;
             if(document.layout!=impl_->layout)return false;
@@ -720,6 +733,8 @@ QString QmlPlayerBridge::currentPresetName() const {
     });
     if(preferred!=entries.end())return utf8Of(preferred->name);
     const auto exact=std::find_if(entries.begin(),entries.end(),[&](const auto& e){
+        // A legacy preset accepts any resolution. Prefer an explicit match.
+        if (e.inheritVfgOptions) return false;
         const auto& chain=e.nodeConfiguration&&e.nodeConfiguration->editor?e.nodeConfiguration->editor->nodes:e.chain;
         return chain==impl_->chain&&match(e);
     });
@@ -1372,6 +1387,10 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
             engine::fromChain(candidate, settings);
     }
     if (!validation.accepted) { emit notice(uiText(validation.message), true); return false; }
+    if (vfgPerfOptimizedLocked()) {
+        settings.vfgPerfOptimized = true;
+        nextGlobals.vfgPerfOptimized = true;
+    }
     if (const auto error = settings.validate(); !error.empty()) {
         veyra::log::error("qml-preset", error);
         emit notice(tr("预设参数无效，已保留原状态"), true); return false;

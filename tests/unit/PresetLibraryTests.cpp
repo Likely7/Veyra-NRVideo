@@ -1014,7 +1014,7 @@ __declspec(noinline) void testFlowStorage() {
         const auto upgraded=std::filesystem::path(legacyPath).concat(L".flow");
         std::filesystem::remove(legacyPath);std::filesystem::remove(upgraded);
         auto legacy=std::make_unique<PresetEntry>(old);legacy->globals=ChainGlobalSettings{};
-        if(variant){legacy->fg={2,FrameGenerationBackend::Vfg,1};legacy->globals->fgBackend=FrameGenerationBackend::Vfg;}
+        if(variant){legacy->fg={2,FrameGenerationBackend::Vfg,1};legacy->globals->fgBackend=FrameGenerationBackend::Vfg;legacy->inheritVfgOptions=true;}
         PresetLibrary prior(base);prior.setIncludeBuiltins(false);
         check(prior.load()&&prior.put(*legacy),"flow migration: create actual v6/v7 sidecar library");
         const auto originalBytes=readBytes(legacyPath);
@@ -2036,6 +2036,98 @@ __declspec(noinline) void testHdrHighlightProtectionStorage() {
           "HDR NR protection can be turned off again and stays off after reopening");
 }
 
+__declspec(noinline) void testVfgProfileStorage() {
+    EnhancementSettings a;
+    a.frameGenerationBackend=FrameGenerationBackend::Vfg;
+    a.multiplier=2; a.vfgQuality=2;
+    a.vfgFlowResolution=864; a.vfgHighFlowResolution=448; a.vfgPerfOptimized=false;
+    auto b=a;
+    b.vfgQuality=1; b.vfgFlowResolution=720; b.vfgHighFlowResolution=416; b.vfgPerfOptimized=true;
+    const auto sameOptions=[](const auto& actual, const auto& expected) {
+        return actual.vfgFlowResolution==expected.vfgFlowResolution &&
+               actual.vfgHighFlowResolution==expected.vfgHighFlowResolution &&
+               actual.vfgPerfOptimized==expected.vfgPerfOptimized;
+    };
+    const auto path=scratch(L"vfg-presets");
+    PresetLibrary writer(path); writer.setIncludeBuiltins(false);
+    PresetEntry entry;
+    entry.name=L"High"; entry.chain=toChain(a);
+    entry.fg={a.multiplier,a.frameGenerationBackend,a.vfgQuality};
+    entry.globals=ChainGlobalSettings::capture(a);
+    check(writer.load()&&writer.put(entry),"VFG: save full preset");
+    entry.name=L"Medium"; entry.contents=presetContentMask(PresetContent::FrameGeneration);
+    entry.fg.vfgQuality=b.vfgQuality; entry.globals=ChainGlobalSettings::capture(b);
+    check(writer.put(entry),"VFG: save FG-only preset");
+    entry.name=L"Defaults"; entry.globals=ChainGlobalSettings::capture(EnhancementSettings{});
+    entry.globals->fgBackend=FrameGenerationBackend::Vfg;
+    check(writer.put(entry),"VFG: save explicit defaults");
+    PresetLibrary reader(path); reader.setIncludeBuiltins(false);
+    check(reader.load()&&reader.entries().size()==3,"VFG: reload all presets");
+    if(reader.entries().size()!=3)return;
+    auto current=b;
+    auto chain=toChain(current);
+    check(PresetLibrary::applyToChain(reader.entries()[0],chain,current).accepted&&sameOptions(current,a),
+          "VFG: full preset restores both resolutions and the disabled optimization");
+    PresetLibrary::apply(reader.entries()[1],current);
+    check(sameOptions(current,b),"VFG: FG-only preset restores its settings without replacing the chain");
+    PresetLibrary::apply(reader.entries()[2],current);
+    check(sameOptions(current,EnhancementSettings{}),"VFG: explicit 540p and enabled optimization override custom values");
+    auto partial=reader.entries()[0];
+    partial.contents=presetContentMask(PresetContent::Chain);
+    current=b;
+    PresetLibrary::apply(partial,current);
+    check(sameOptions(current,b),"VFG: a chain without FG leaves the live settings alone");
+    const auto file=scratch(L"vfg-export");
+    PresetLibrary imported(scratch(L"vfg-import")); imported.setIncludeBuiltins(false);
+    std::wstring name;
+    check(reader.exportEntry(0,file)&&imported.load()&&imported.importFile(file,name)&&
+          imported.entries().size()==1&&imported.entries()[0].globals&&sameOptions(*imported.entries()[0].globals,a),
+          "VFG: standalone export and import retain the full preset");
+
+    auto session=std::make_unique<ChainSession>(ChainSession::initial(a));
+    check(session->select(ChainMode::Node),"VFG: initialize node mode");
+    auto& node=session->configurations[1];
+    static_cast<ChainGlobalSettings&>(node)=ChainGlobalSettings::capture(b);
+    auto editor=std::make_shared<NodeEditorDocument>();
+    editor->nodes=node.chain; editor->globals=ChainGlobalSettings::capture(a);
+    editor->globals->vfgHighFlowResolution=480;
+    check(editor->layout.initialize(editor->nodes).accepted,"VFG: initialize draft");
+    node.editor=editor;
+    const auto sessionPath=scratch(L"vfg-session");
+    auto restored=std::make_unique<ChainSession>();
+    check(ChainSessionStore(sessionPath).save(*session)&&ChainSessionStore(sessionPath).load(*restored)&&*session==*restored,
+          "VFG: list, accepted node settings and draft survive restart independently");
+    partial.kind=ChainMode::Node; partial.nodeConfiguration=node;
+    partial.chain=node.chain;
+    auto target=std::make_unique<NodeEditorDocument>(*editor);
+    target->globals=ChainGlobalSettings::capture(b); current=b;
+    check(PresetLibrary::applyToEditor(partial,*target,current).accepted&&sameOptions(current,b)&&
+          target->globals&&sameOptions(*target->globals,b),"VFG: partial node preset preserves the live optimization and resolutions");
+    auto invalid=reader.entries()[0];
+    invalid.globals->vfgHighFlowResolution=400;
+    check(!reader.put(invalid,true),"VFG: invalid resolution cannot overwrite a saved preset");
+
+    // Write a v7 preset, then upgrade the library by adding a current preset.
+    const auto oldPath=scratch(L"vfg-legacy");
+    PresetLibrary mixed(oldPath); mixed.setIncludeBuiltins(false);
+    auto legacy=reader.entries()[2];
+    legacy.name=L"Old"; legacy.inheritVfgOptions=true;
+    check(mixed.load()&&mixed.put(legacy),"VFG: create a preset without resolution choices");
+    const auto oldFile=std::filesystem::path(oldPath).concat(L".vfg");
+    const auto oldBytes=readBytes(oldFile);
+    PresetLibrary upgrade(oldPath); upgrade.setIncludeBuiltins(false);
+    check(oldBytes.starts_with("VEYRA_PRESET_LIBRARY 7\n")&&upgrade.load()&&upgrade.put(reader.entries()[0])&&
+          readBytes(oldFile)==oldBytes,"VFG: adding a new preset preserves the v7 file");
+    PresetLibrary reload(oldPath); reload.setIncludeBuiltins(false);
+    check(reload.load()&&reload.entries().size()==2,"VFG: reopen a library with mixed preset generations");
+    if(reload.entries().size()!=2)return;
+    current=b;
+    PresetLibrary::apply(reload.entries()[0],current);
+    check(sameOptions(current,b),"VFG: old presets inherit live choices after library upgrade");
+    PresetLibrary::apply(reload.entries()[1],current);
+    check(sameOptions(current,a),"VFG: new presets retain their own choices alongside old ones");
+}
+
 __declspec(noinline) void testNrTierStorage() {
     const auto path=scratch(L"nr-tiers-session.v1");
     const auto libraryPath=scratch(L"nr-tiers-library.v1");
@@ -2134,6 +2226,7 @@ int main(int argc,char** argv) {
     testFsrSrProviderStorage();
     testHdrHighlightProtectionStorage();
     testNrTierStorage();
+    testVfgProfileStorage();
     testNvidiaFlowGridStorage();
     testVideoDenoiseStorage();
     testCompactSidecar();

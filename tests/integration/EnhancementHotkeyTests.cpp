@@ -47,6 +47,40 @@ namespace veyra::ui {
 struct EnhancementHotkeyBridgeTest {
     static auto& state(QmlPlayerBridge& b) { return *b.impl_; }
 
+    static void vfgPresetRestart(engine::EngineController& controller, const QString& folder) {
+        // Keep FG off so this exercises preference precedence even without the GPU pack.
+        const std::filesystem::path dir(folder.toStdWString());
+        QDir().mkpath(folder);
+        check(writeFile(folder + "/qml-preferences.v1.json",
+                        R"({"vfgFlowResolution":1080,"vfgHighFlowResolution":480,"vfgPerfOptimized":true})"),
+              "seed the legacy manual VFG choices");
+        engine::PresetLibrary library(dir / L"presets.v1");
+        library.setIncludeBuiltins(false);
+        engine::PresetEntry entry;
+        entry.name = L"VFG A";
+        entry.contents = engine::presetContentMask(engine::PresetContent::FrameGeneration);
+        entry.fg.backend = engine::FrameGenerationBackend::Vfg;
+        auto& g = entry.globals.emplace();
+        g.fgBackend = entry.fg.backend;
+        g.vfgFlowResolution = 864; g.vfgHighFlowResolution = 448; g.vfgPerfOptimized = false;
+        check(library.load() && library.put(entry) && library.setDefault(0), "save VFG startup preset");
+        entry.name = L"VFG B";
+        g.vfgFlowResolution = 720; g.vfgHighFlowResolution = 416; g.vfgPerfOptimized = true;
+        check(library.put(entry), "save a second VFG preset");
+        {
+            QmlPlayerBridge bridge(controller, dir);
+            check(bridge.vfgFlowResolution() == 864 && bridge.vfgHighFlowResolution() == 448 &&
+                  bridge.vfgPerfOptimized() == bridge.vfgPerfOptimizedLocked(),
+                  "startup preset wins over legacy VFG preferences");
+            check(bridge.setDefaultPreset(-1) && bridge.applyPresetIndex(0) && bridge.cyclePreset(1) &&
+                  bridge.vfgFlowResolution() == 720 && bridge.vfgHighFlowResolution() == 416 && bridge.vfgPerfOptimized(),
+                  "cycling to a frame-generation preset applies both resolutions and the switch");
+        }
+        QmlPlayerBridge restarted(controller, dir);
+        check(restarted.vfgFlowResolution() == 720 && restarted.vfgHighFlowResolution() == 416 &&
+              restarted.vfgPerfOptimized(), "the cycled VFG settings survive a restart without a default preset");
+    }
+
     static void defaults(QmlPlayerBridge& bridge) {
         const auto keys = bridge.shortcuts();
         check(keys.size() == 35, "35 rebindable actions (28 upstream + 7 enhancement)");
@@ -528,6 +562,7 @@ int main(int argc, char** argv) {
               bridge.shortcuts().value("srToggle").toString() == "Ctrl+Alt+S",
               "with unreadable preferences a rebind fails, says so and keeps the old key");
     }
+    T::vfgPresetRestart(*engine, root + "/vfg");
     std::printf("%s enhancement hotkey assertions=%d failures=%d skips=%d\n", failures ? "FAIL" : "PASS", assertions, failures, skips);
     return failures ? 1 : 0;
 }

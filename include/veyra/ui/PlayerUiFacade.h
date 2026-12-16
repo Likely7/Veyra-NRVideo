@@ -112,7 +112,7 @@ public:
     // --- persistence -------------------------------------------------------
     bool loadPreferences();
     bool savePreferences();
-    bool loadChainSession(veyra::engine::ChainSession&);
+    bool loadChainSession(veyra::engine::ChainSession&, bool& hasVfgOptions);
     bool saveChainSession(const veyra::engine::ChainSession&);
     const std::wstring& error() const { return error_; }
 

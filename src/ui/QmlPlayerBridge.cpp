@@ -237,13 +237,33 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         veyra::log::error("ui", "preferences not loaded: " + utf8Of(impl_->facade.error()).toStdString());
     auto restored = impl_->session;
     QString restoreError;
-    if (!impl_->facade.loadChainSession(restored)) {
+    bool hasVfgOptions = false;
+    if (!impl_->facade.loadChainSession(restored, hasVfgOptions)) {
         restoreError = uiText(impl_->facade.error());
     } else {
         const auto migrationNotice = uiText(impl_->facade.error());
         if (!migrationNotice.isEmpty())
             QTimer::singleShot(0, this, [this, migrationNotice] { emit notice(migrationNotice, false); });
         const auto savedConfiguration = restored;
+        // Older builds only wrote the last manual VFG choices to preferences.
+        // Seed both modes before applying hardware limits and the default preset.
+        if (!hasVfgOptions) {
+            const auto medium = uint32_t(impl_->prefInt("vfgFlowResolution", 0));
+            const auto high = uint32_t(impl_->prefInt("vfgHighFlowResolution", 0));
+            const auto seed = [&](engine::ChainGlobalSettings& g) {
+                if (engine::validVfgMediumFlowResolution(medium)) g.vfgFlowResolution = medium;
+                if (engine::validVfgHighFlowResolution(high)) g.vfgHighFlowResolution = high;
+                g.vfgPerfOptimized = impl_->prefBool("vfgPerfOptimized", g.vfgPerfOptimized);
+            };
+            for (auto& c : restored.configurations) {
+                seed(c);
+                if (c.editor && c.editor->globals) {
+                    auto editor = std::make_shared<engine::NodeEditorDocument>(*c.editor);
+                    seed(*editor->globals);
+                    c.editor = std::move(editor);
+                }
+            }
+        }
         QStringList disabled;
         for (auto& configuration : restored.configurations) {
             const auto reason = disableUnavailableEffects(configuration);
@@ -382,20 +402,6 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         if (p.contains(QStringLiteral("fgSmooth"))) {
             const bool on = p.value(QStringLiteral("fgSmooth")).toBool();
             if (s.fgSmooth != on) { s.fgSmooth = on; changed = true; }
-        }
-        if (primaryGpuVendor() == 0x1002u) {
-            if (!s.vfgPerfOptimized) { s.vfgPerfOptimized = true; changed = true; }
-        } else if (p.contains(QStringLiteral("vfgPerfOptimized"))) {
-            const bool on = p.value(QStringLiteral("vfgPerfOptimized")).toBool();
-            if (s.vfgPerfOptimized != on) { s.vfgPerfOptimized = on; changed = true; }
-        }
-        if (p.contains(QStringLiteral("vfgFlowResolution"))) {
-            const uint32_t r = uint32_t(std::max(0, p.value(QStringLiteral("vfgFlowResolution")).toInt()));
-            if (engine::validVfgMediumFlowResolution(r) && s.vfgFlowResolution != r) { s.vfgFlowResolution = r; changed = true; }
-        }
-        if (p.contains(QStringLiteral("vfgHighFlowResolution"))) {
-            const uint32_t r = uint32_t(std::max(0, p.value(QStringLiteral("vfgHighFlowResolution")).toInt()));
-            if (engine::validVfgHighFlowResolution(r) && s.vfgHighFlowResolution != r) { s.vfgHighFlowResolution = r; changed = true; }
         }
         if (p.contains(QStringLiteral("vsrStrength"))) {
             const int v = std::clamp(p.value(QStringLiteral("vsrStrength")).toInt(), 0, 100);
