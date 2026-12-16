@@ -6,6 +6,7 @@ from .fingerprint import Evidence,Library,audio_view,audio_views,resample_audio
 from .tracker import Timeline,Tracker,BroadcastSpeechTracker
 from .music import MusicTracker, lyric_text, song_metadata, song_snapshot
 from .police_metadata import PoliceState
+from .media_balance import MEDIA_CHANNELS, MediaStereoGate, media_stereo_suppressed
 
 from .audio import AudioInput, devices
 
@@ -59,6 +60,7 @@ class Display:
         self.level=-100.
         self.title=''
         self.music=None
+        self.mission_music=None
         self.police_status=None
         self.police_report=None
         self.source_kind=''
@@ -70,12 +72,20 @@ class Display:
         self.work_ms=0.
         self.running=False
         self.bilingual=True
+        self.media_stereo_blocked=None
 
-    def snapshot(self,now=None):
+    @property
+    def media_stereo_suppressed(self):
+        return (media_stereo_suppressed(self.line.match) if self.media_stereo_blocked is None
+                else self.media_stereo_blocked)
+
+    def snapshot(self, now=None, *, filter_stereo=True):
         now=time.monotonic() if now is None else now
         with self.lock:
             l=self.line
-            active=l.state=='LOCKED' and now<l.expires
+            media_blocked = (filter_stereo and (self.source_kind in MEDIA_CHANNELS or self.music is not None)
+                             and self.media_stereo_suppressed)
+            active=l.state=='LOCKED' and now<l.expires and not media_blocked
             pos=l.pos+now-l.stamp if active else 0.
             active=active and 0<=pos<=self.duration
             t=pos+self.offset
@@ -83,6 +93,12 @@ class Display:
             cue_start,cue_end,src,zh,sp=cue if cue else (None,None,'','','')
             if self.music or self.source_kind == 'music':
                 src,zh=lyric_text(src),lyric_text(zh)
+            music = None
+            if self.mission_music is not None:
+                m, cues, line, duration = self.mission_music
+                music = song_snapshot(m, cues, line, duration, self.offset, now)
+            if music is None and not media_blocked:
+                music = song_snapshot(self.music, self.cues, l, self.duration, self.offset, now)
             return dict(state='LOST' if l.state=='LOCKED' and not active else l.state,
                 audio_id=l.audio_id if active else None,title=self.title if active else '',offset_seconds=round(pos,3) if active else None,
                 capture_timestamp=l.match.capture_timestamp if active else None,
@@ -91,7 +107,7 @@ class Display:
                 matched_hash_count=l.match.matched_hash_count if active else 0,source_text=src if self.bilingual else '',
                 translated_text=zh,speaker=sp,cue_start_seconds=cue_start,cue_end_seconds=cue_end,
                 source_kind=self.source_kind if cue else '',
-                music=song_snapshot(self.music,self.cues,l,self.duration,self.offset,now),
+                music=music,
                 police_status=self.police_status,
                 level_db=round(self.level,1),dropped_blocks=self.drops,
                 match_ms=round(self.work_ms,1),diagnostic=self.error,running=self.running)
@@ -115,11 +131,13 @@ class Engine:
         self.priority_had_proposals=False
         self.priority_committed=False
         self.priority_over_budget=0
+        self.media_stereo=MediaStereoGate(lib.cfg)
     def _new_tracker(self):
         return (self.tracker_type(self.lib.cfg) if self.song_channel else
                 self.tracker_type(self.lib.cfg,pending_ttl=getattr(self.lib,'candidate_ttl',0.)))
     def reset(self):
         self.tracker=self._new_tracker()
+        self.media_stereo.reset()
         self.last_step=None
         self.last_evidence=Evidence()
         self.query_pcm=None
@@ -131,6 +149,7 @@ class Engine:
         self.police_origin=None
         with self.d.lock:
             self.d.line=Timeline()
+            self.d.media_stereo_blocked=None
             self.d.police_status=self.d.police_report=None
     def step(self,y,end):
         c=self.lib.cfg
@@ -168,6 +187,34 @@ class Engine:
         self.last_evidence=evidence
         self._apply_evidence(evidence,end,level,silent,start)
         return evidence.discovery
+
+    def confirm_media(self, pcm, end):
+        """One early recheck between ordinary scans. Never create a new candidate."""
+        previous = self.tracker.candidate
+        if previous is None:
+            return False
+        elapsed = end - previous.capture_timestamp
+        if not .24 <= elapsed < self.lib.cfg.interval:
+            return False
+        start = time.perf_counter()
+        tail = pcm[-round(.24*self.lib.cfg.rate):]
+        level = 20*math.log10(max(1e-5,float(np.sqrt(np.mean(tail**2)))))
+        if level < self.lib.cfg.silence_db:
+            return False
+        count = round(1.5*self.lib.cfg.rate) if self.song_channel else len(pcm)
+        evidence = self.lib.evidence(pcm[-count:], end, self.tracker.expected(end), elapsed)
+        match = evidence.discovery
+        if (not match or evidence.ambiguous or not evidence.can_lock or
+                match.audio_id != previous.audio_id or match.evidence_age >= elapsed or
+                abs(match.offset_seconds-previous.offset_seconds-elapsed) > .10 or
+                match.matched_hash_count < max(12, 2*match.runner_up)):
+            return False
+        trial = copy(self.tracker)
+        if not self._apply_evidence(evidence, end, level, False, start, tracker=trial,
+                commit_guard=lambda: trial.anchor is not None and trial.anchor.match is match):
+            return False
+        self.last_step, self.last_evidence = end, evidence
+        return True
 
     def step_priority(self,y,end,proposals,*,budget_ms=200.):
         """Verify proposals without entering full-library discovery.
@@ -255,7 +302,7 @@ class Engine:
             if occurrence:
                 report=catalog.for_track(self.lib,line.audio_id)
                 if report:
-                    report=dict(report,updatedAt=end,occurrence=self.police_occurrence+1)
+                    report=dict(report,updatedAt=end,startedAt=origin,occurrence=self.police_occurrence+1)
                     police=deepcopy(self.police)
                     police.apply(report)
                     police_status=police.snapshot()
@@ -277,6 +324,9 @@ class Engine:
                     if hasattr(self.d,'source_kind'):
                         self.d.source_kind='police'
             self.d.line=line
+            if getattr(self.lib, 'media_stereo', False):
+                current = line.match if line.state == 'LOCKED' else None
+                self.d.media_stereo_blocked = self.media_stereo.update(current, end)
             self.d.work_ms=(time.perf_counter()-start)*1000
         return True
 

@@ -235,8 +235,11 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(QVariantMap gameSubMusic READ gameSubMusic NOTIFY gameSubChanged)
     Q_PROPERTY(QVariantMap gameSubPolice READ gameSubPolice NOTIFY gameSubChanged)
     Q_PROPERTY(QUrl gameSubHudSource READ gameSubHudSource NOTIFY gameSubChanged)
+    Q_PROPERTY(QVariantMap gameSubHudConfig READ gameSubHudConfig CONSTANT)
     Q_PROPERTY(int gameSubOffsetMs READ gameSubOffsetMs WRITE setGameSubOffsetMs NOTIFY preferencesChanged)
     Q_PROPERTY(int gameSubDisplayMode READ gameSubDisplayMode WRITE setGameSubDisplayMode NOTIFY preferencesChanged)
+    Q_PROPERTY(QString gameSubLanguage READ gameSubLanguage WRITE setGameSubLanguage NOTIFY preferencesChanged)
+    Q_PROPERTY(QVariantList gameSubAvailableLanguages READ gameSubAvailableLanguages NOTIFY gameSubAvailableLanguagesChanged)
     Q_PROPERTY(int gameSubNpcMode READ gameSubNpcMode WRITE setGameSubNpcMode NOTIFY preferencesChanged)
     Q_PROPERTY(QString gameSubDatabaseName READ gameSubDatabaseName NOTIFY gameSubChanged)
     Q_PROPERTY(QString gameSubDirectory READ gameSubDirectory NOTIFY gameSubChanged)
@@ -797,7 +800,7 @@ public:
     // `engine` must outlive the bridge. `dataDirectory` holds ui-session.v1 and
     // the preset library; empty means the default user data directory.
     QmlPlayerBridge(engine::EngineController& engine, std::filesystem::path dataDirectory = {},
-                    QObject* parent = nullptr);
+                    QObject* parent = nullptr, const QString& gameSubStartupError = {});
     ~QmlPlayerBridge() override;
 
     QString outputSummary() const;
@@ -1433,6 +1436,7 @@ public:
     QVariantMap gameSubMusic() const;
     QVariantMap gameSubPolice() const;
     QUrl gameSubHudSource() const;
+    QVariantMap gameSubHudConfig() const;
     Q_INVOKABLE QVariantMap videoOverlayLayout(double width, double height, double pixelRatio) const;
     QString gameSubDatabaseName() const;
     QString gameSubDirectory() const;
@@ -1440,6 +1444,11 @@ public:
     int gameSubOffsetMs() const;
     void setGameSubOffsetMs(int offsetMs);
     int gameSubDisplayMode() const;
+    QString gameSubLanguage() const;
+    void setGameSubLanguage(const QString& language);
+    QVariantList gameSubAvailableLanguages() const;
+    Q_INVOKABLE void refreshGameSubLanguages();
+    Q_INVOKABLE void reloadGameSubLanguage();
     void setGameSubDisplayMode(int mode);
     int gameSubNpcMode() const;
     void setGameSubNpcMode(int mode);
@@ -1843,6 +1852,7 @@ signals:
     void subtitlesChanged();
     void subtitleTextChanged();
     void gameSubChanged();
+    void gameSubAvailableLanguagesChanged();
     void gameSubHudLoadFailed(const QString& message);
     void preferencesChanged();
     void launchAtLoginChanged();
@@ -2008,6 +2018,8 @@ private:
     QObject* nvidiaVrrProfile_ = nullptr;
     LiveTranslation* liveTranslation_ = nullptr;
     GameSubController* gameSub_ = nullptr;
+    QVariantList gameSubLanguages_;
+    void updateGameSubLanguages(bool forceRestart);
     QObject* updates_ = nullptr;
     QObject* gameSubUpdates_ = nullptr;
     PerfDiagnostics* perfDiagnostics_ = nullptr;

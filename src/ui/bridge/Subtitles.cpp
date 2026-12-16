@@ -2,11 +2,17 @@
 #include "../QmlPlayerBridge_p.h"
 #include "../LiveTranslation.h"
 #include "../GameSubController.h"
+#include "../GameSubDatabase.h"
 #include "../GameSubPaths.h"
+#include "../GameSubUpdates.h"
 #include "../GameSubSubtitlePolicy.h"
 #include <QColor>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "veyra/ui/VideoOverlayLayout.h"
 #include <QDesktopServices>
 #include <QUrl>
@@ -198,7 +204,7 @@ QVariantMap QmlPlayerBridge::gameSubCaption() const {
     case GameSubSource::Npc: kind=QStringLiteral("npc");break;
     default: break;
     }
-    return {{"visible",active},{"original",active?gameSub_->sourceText():QString{}},
+    return {{"visible",active},{"locale",gameSub_->language()},{"original",active?gameSub_->sourceText():QString{}},
             {"translation",active?gameSub_->translatedText():QString{}},{"source",kind},
             {"audioId",active?gameSub_->audioId():QString{}},
             {"channels",active?gameSub_->channelCaptions():QVariantList{}}};
@@ -216,6 +222,7 @@ QVariantMap QmlPlayerBridge::gameSubPolice() const {
     return active ? gameSub_->police() : QVariantMap{};
 }
 QUrl QmlPlayerBridge::gameSubHudSource() const {
+    if (gameSub_->startupBlocked()) return {};
     auto& i = *impl_;
     if (!i.gameSubHudSourceChecked) {
         const auto player = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
@@ -225,6 +232,30 @@ QUrl QmlPlayerBridge::gameSubHudSource() const {
         i.gameSubHudSourceChecked = true;
     }
     return i.cachedGameSubHudSource;
+}
+
+QVariantMap QmlPlayerBridge::gameSubHudConfig() const {
+    const QUrl source = gameSubHudSource();
+    if (source.isEmpty()) return {};
+    QFile file(QFileInfo(source.toLocalFile()).dir().filePath(QStringLiteral("hud-layout.json")));
+    constexpr qint64 maxConfigBytes = 16 * 1024;
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    const QByteArray bytes = file.read(maxConfigBytes + 1);
+    if (bytes.size() > maxConfigBytes) return {};
+    const QJsonObject layout = QJsonDocument::fromJson(bytes).object();
+    if (layout.value(QStringLiteral("version")).toDouble() != 1.0) return {};
+    const auto modules = layout.value(QStringLiteral("modules")).toObject();
+    // The editor exports all five modules. Reject incomplete files so the
+    // player never applies a mix of saved presets and a custom layout.
+    for (const auto* name : {"dialogue", "npc", "lyrics", "policeStatus", "policeRadio"}) {
+        const auto placement = modules.value(QLatin1String(name)).toObject();
+        for (const auto* field : {"x", "y", "scale"}) {
+            if (!placement.value(QLatin1String(field)).isDouble()) return {};
+        }
+        const auto width = placement.value(QStringLiteral("width"));
+        if (!width.isUndefined() && !width.isDouble()) return {};
+    }
+    return layout.toVariantMap();
 }
 
 QVariantMap QmlPlayerBridge::videoOverlayLayout(double width,double height,double pixelRatio) const {
@@ -245,6 +276,7 @@ bool QmlPlayerBridge::openGameSubDirectory() const {
     const QString path = gameSub_->directory();
     if (path.isEmpty()) return false;
     QDir().mkpath(path);
+    QDir(path).mkpath(QStringLiteral("languages"));
     return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 int QmlPlayerBridge::gameSubOffsetMs() const { return clampGameSubOffsetMs(impl_->prefInt("gameSubOffsetMs", 0)); }
@@ -254,6 +286,52 @@ int QmlPlayerBridge::gameSubDisplayMode() const {
 }
 void QmlPlayerBridge::setGameSubDisplayMode(int mode) {
     setPreference(QStringLiteral("gameSubDisplayMode"), static_cast<int>(validatedGameSubDisplayMode(mode)));
+}
+
+QString QmlPlayerBridge::gameSubLanguage() const {
+    const auto saved = impl_->prefString("gameSubLanguage");
+    return isValidGameSubLocale(saved.toStdString()) ? saved : QStringLiteral("auto");
+}
+
+void QmlPlayerBridge::setGameSubLanguage(const QString& language) {
+    setPreference(QStringLiteral("gameSubLanguage"), language);
+}
+
+QVariantList QmlPlayerBridge::gameSubAvailableLanguages() const { return gameSubLanguages_; }
+
+void QmlPlayerBridge::refreshGameSubLanguages() { updateGameSubLanguages(false); }
+
+void QmlPlayerBridge::reloadGameSubLanguage() { updateGameSubLanguages(true); }
+
+void QmlPlayerBridge::updateGameSubLanguages(bool forceRestart) {
+    const auto languages = gameSub_->availableLanguages();
+    if (gameSubLanguages_ != languages) {
+        gameSubLanguages_ = languages;
+        emit gameSubAvailableLanguagesChanged();
+    }
+    auto effective = gameSubLanguage();
+    if (effective == QLatin1String("auto")) {
+        auto uiLocale = i18n::current();
+        effective = uiLocale == QLatin1String("zh-TW") ? QStringLiteral("zh-Hant")
+            : uiLocale == QLatin1String("zh-CN") ? QStringLiteral("zh-Hans")
+            : isValidGameSubLocale(uiLocale.toStdString()) ? uiLocale : QStringLiteral("en");
+        if (uiLocale != QLatin1String("zh-CN") && uiLocale != QLatin1String("zh-TW")) {
+            while (!uiLocale.isEmpty()) {
+                const auto match = std::find_if(languages.begin(), languages.end(), [&](const QVariant& option) {
+                    return option.toMap().value(QStringLiteral("id")).toString().compare(uiLocale, Qt::CaseInsensitive) == 0;
+                });
+                if (match != languages.end()) {
+                    effective = match->toMap().value(QStringLiteral("id")).toString();
+                    break;
+                }
+                const auto separator = uiLocale.lastIndexOf(u'-');
+                if (separator < 0) break;
+                uiLocale.truncate(separator);
+            }
+        }
+    }
+    if (forceRestart || effective != gameSub_->language()) gameSub_->setLanguage(effective);
+    static_cast<GameSubUpdates*>(gameSubUpdates_)->setSubtitleLanguage(effective);
 }
 
 int QmlPlayerBridge::gameSubNpcMode() const { return impl_->prefInt("gameSubNpcMode", 1) == 1 ? 1 : 0; }

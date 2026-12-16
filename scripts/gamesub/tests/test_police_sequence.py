@@ -11,14 +11,15 @@ from gamesub.fingerprint import HOP
 cfg=Config(window=2.35);sr=cfg.rate
 def sig(seed,sec):
  rng=np.random.default_rng(seed);return rng.normal(0,.11,round(sec*sr)).astype(np.float32)
-def run(refs,pcm,mode,batches,mask=None):
+def run(refs,pcm,mode,batches,mask=None,*,delay_ticks=0,wall_lag=0.):
  class Lib:pass
  lib=Lib();lib.cfg=cfg;lib.verifier=WaveformVerifier(sr,TargetOptions());lib.options=TargetOptions()
  lib.by_id={a:i+1 for i,a in enumerate(refs)};lib.identities={n:(r.split(':')[-1],'test')for r,n in lib.by_id.items()}
  lib.references=refs.get;lib.tracks={n:(r,r,len(refs[r])/sr)for r,n in lib.by_id.items()}
+ lib.track_duration=lambda n:lib.tracks[n][2]
  pairs=np.array([(t,(t*17+9)<<6|4)for t in range(200)],np.int32)
  lib.track_postings=NS(reference_rows=lambda *args:pairs);lib.posting_index=NS(cap=1000,counts=np.full(1<<20,51,np.int32))
- seq=Sequence(lib,mode);events=[];records=[]
+ seq=Sequence(lib,mode);events=[];records=[];pending={}
  for k in range(1,round(len(pcm)/sr/.125)+1):
   end=k*.125;piece=pcm[max(0,round((end-2.35)*sr)):round(end*sr)]
   if mask is not None and k in mask:piece=piece.copy();piece[-min(len(piece),round(.125*sr)):]=0
@@ -28,9 +29,11 @@ def run(refs,pcm,mode,batches,mask=None):
    hits=[(int(h),int(t)-d) for t,h in pairs if 0<=t-d<=len(piece)/HOP-5 and t<round(len(refs[name])/HOP)]
    row=dict(audio_id=name,hits=hits,count=len(hits),position=end-origin,score=len(hits),age=.01)
    arrivals.append((end,len(piece),(CandidateProposal('mid',(row,)),)))
+  pending[k+delay_ticks]=arrivals
+  arrivals=pending.pop(k,[])
   # Duplicate every delivery and every display tick: no new PCM or evidence.
-  for m in seq.step_many(piece,end,arrivals+arrivals,end):events.append((m[0].audio_id,end))
-  for m in seq.step_many(piece,end,arrivals,end):events.append((m[0].audio_id,end))
+  for m in seq.step_many(piece,end,arrivals+arrivals,end+wall_lag):events.append((m[0].audio_id,end))
+  for m in seq.step_many(piece,end,arrivals,end+wall_lag):events.append((m[0].audio_id,end))
   records.append((end,list(events)))
  return events,seq
 
@@ -43,6 +46,20 @@ class SequenceMetadataTests(unittest.TestCase):
         self.channel.resource=NS(id='police_unified')
         self.channel.published_lanes=[]
         self.state=PoliceState()
+
+    def test_slow_verifier_only_queues_candidates_inside_the_pcm_window(self):
+        channel=self.channel
+        channel.resource.config=cfg
+        channel.closed=False
+        channel.error=''
+        channel.generation=2
+        channel.arrivals=[]
+        proposals=[CandidateProposal('mid',())]
+        for second in range(200):
+            channel.latest_window=NS(end=float(second))
+            channel.submit_proposals(channel.latest_window,proposals,2)
+        channel.submit_proposals(NS(end=190.),proposals,2)
+        self.assertEqual([w.end for w,_ in channel.arrivals],[197.,198.,199.])
 
     def lane(self,slot,origin,stamp,updates,*,asset='voice',occurrence=1):
         # SequenceChannel creates a fresh Engine for each new utterance; its
@@ -119,6 +136,33 @@ class SequenceTests(unittest.TestCase):
                       {k:[('raw:A',0.),('raw:B',.5)] for k in (5,7,9,11)})
         self.assertEqual(sorted(aid for aid,_ in events),['A','B'])
         self.assertTrue(any(r.get('joint') for r in seq.decisions))
+
+    def test_delayed_rescue_of_short_voice_does_not_replay_stale_audio(self):
+        a=sig(31,1.125)
+        pcm=np.pad(a,(0,sr))
+        for mode in (1,2):
+            events,_=run({'A':a},pcm,mode,{8:[('A',0.)]},delay_ticks=4,wall_lag=.1)
+            self.assertEqual(events,[('A',1.5)])
+            stale,_=run({'A':a},pcm,mode,{8:[('A',0.)]},delay_ticks=4,wall_lag=.4)
+            self.assertEqual(stale,[])
+            # The same age without an in-time candidate is not a late retrieval.
+            late,_=run({'A':a},pcm,mode,{12:[('A',0.)]},wall_lag=.1)
+            self.assertEqual(late,[])
+
+    def test_longer_voice_confirmed_after_short_interruption(self):
+        # The short reply locks first. A delayed proposal for the surrounding
+        # report still contains independent audio before AND after the reply.
+        a=sig(31,2.25);b=sig(97,1.)
+        shift=round(.5*sr)
+        pcm=a.copy();pcm[shift:shift+len(b)]+=1.5*b
+        for mode in (1,2):
+            events,seq=run({'A':a,'B':b},pcm,mode,{10:[('B',.5)],17:[('A',0.)]})
+            self.assertEqual([name for name,_ in events],['B','A'])
+            self.assertAlmostEqual(seq.last_origin,.5,places=3)
+            # A prefix ending under the reply cannot reappear on its own.
+            masked=pcm.copy();masked[shift+len(b):]=sig(11,len(masked[shift+len(b):])/sr)
+            events,_=run({'A':a,'B':b},masked,mode,{10:[('B',.5)],17:[('A',0.)]})
+            self.assertEqual([name for name,_ in events],['B'])
 
     def test_absent_second_voice_is_not_inferred_from_nomination(self):
         a=sig(31,3);b=sig(97,3)

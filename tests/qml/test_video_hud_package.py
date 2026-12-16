@@ -55,7 +55,17 @@ def main():
         with ZipFile(archive) as package:
             names = package.namelist()
             check('display ZIP contains only the independently installed ui directory',
-                  len(names) == 7 and 'GameSub/ui/RadioLyricsOverlay.qml' in names
+                  {'GameSub/ui/Hud.qml', 'GameSub/ui/RadioLyricsOverlay.qml', 'GameSub/ui/MissionLyric.qml',
+                   'GameSub/ui/fonts/NotoSerifCJKsc-Medium.otf', 'GameSub/ui/fonts/NotoSansCJKsc-Bold.otf',
+                   'GameSub/ui/fonts/Garamond-Italic.ttf', 'GameSub/ui/fonts/Garamond-Roman.ttf',
+                   'GameSub/ui/fonts/BarlowCondensed-SemiBold.ttf',
+                   'GameSub/ui/fonts/SourceHanSansSC-Medium.otf', 'GameSub/ui/fonts/SpoqaHanSansNeo-Medium.ttf',
+                   'GameSub/ui/fonts/OFL-SpoqaHanSansNeo.txt', 'GameSub/ui/fonts/SUIT-Regular.ttf',
+                   'GameSub/ui/fonts/SUIT-Medium.ttf', 'GameSub/ui/fonts/SUIT-Bold.ttf',
+                   'GameSub/ui/fonts/OFL-SUIT.txt', 'GameSub/ui/fonts/SourceHanSans-VF.ttf.ttc',
+                   'GameSub/ui/fonts/NotoSans-VF.ttf', 'GameSub/ui/fonts/OFL-NotoSans.txt',
+                   'GameSub/ui/icons/clue-identity.svg',
+                   'GameSub/ui/icons/speaker-military.svg'} <= set(names)
                   and all(n.startswith('GameSub/ui/') for n in names))
             package.extractall(work)
         modules = work / 'modules.zip'
@@ -66,7 +76,9 @@ def main():
             check('combined code update touches only display and backend sources',
                   all(n.startswith(('GameSub/ui/', 'GameSub/app/gamesub/')) for n in module_names)
                   and 'GameSub/app/gamesub/veyra_worker.py' in module_names
-                  and 'GameSub/app/gamesub/music.py' in module_names)
+                  and 'GameSub/app/gamesub/music.py' in module_names
+                  and 'GameSub/app/gamesub/mission_lyrics.py' in module_names
+                  and 'GameSub/app/gamesub/mission_song_probe.py' in module_names)
             check('combined code update contains the tested versioned worker',
                   package.read('GameSub/app/gamesub/veyra_worker.py') ==
                   (ROOT/'scripts/gamesub/python/gamesub/veyra_worker.py').read_bytes())
@@ -115,6 +127,16 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
               and value(lyrics, 'metadataVisible') and value(host, 'hasContent'))
         check('packaged song HUD replaces the ordinary music caption',
               not value(window.findChild(QObject, 'gameSubCaption'), 'captionVisible'))
+        song = state['music']
+        state['music'] = dict(song, audioId='mission:01', lyricsSource='mission')
+        host.setProperty('hudState', state.copy())
+        settle()
+        story = window.findChild(QObject, 'missionLyricPrimary')
+        check('packaged story mode loads the separate component and its font',
+              story is not None and story.isVisible() and value(story, 'text')=='第1句。'
+              and value(story, 'font').family().startswith('Noto Serif CJK')
+              and not value(lyrics, 'metadataVisible'))
+        state['music'] = song
         state['musicPosition'] = 'top'
         host.setProperty('hudState', state.copy())
         settle()

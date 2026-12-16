@@ -15,7 +15,8 @@ struct OverlayRootConstants {
     float rtSize[2];
     float bgOrigin[2];
     uint32_t mode;
-    uint32_t reserved[3];
+    float hdrWhiteNits;
+    uint32_t reserved[2];
 };
 static_assert(sizeof(OverlayRootConstants) == 12 * sizeof(uint32_t));
 
@@ -509,6 +510,7 @@ void GpuOverlayCompositor::draw(ID3D12GraphicsCommandList* list, ID3D12Resource*
         constants.bgOrigin[0] = float(d.scLeft);
         constants.bgOrigin[1] = float(d.scTop);
         constants.mode = mode;
+        constants.hdrWhiteNits = inputs[i]->hdrWhiteNits;
         list->SetGraphicsRoot32BitConstants(0, 12, &constants, 0);
 
         const UINT tableSlot = slotBase + (uiTarget ? 4u : 0u) + i * 2u;

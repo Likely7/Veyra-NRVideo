@@ -22,7 +22,7 @@ def verify_index_position(index,n,y,center):
     frames=1+len(y)//256
     return verify_rows(index.reference_rows(n,center+1,center+frames-3),y,center)
 
-def verify_rows(rows,y,center):
+def verify_rows(rows,y,center,*,cache=None,view=None):
     """Use the same spectral check with SQL or exact compact reference rows."""
     if len(y)<512 or not np.any(y): return None
     frames=1+len(y)//256
@@ -37,12 +37,18 @@ def verify_rows(rows,y,center):
     t,u,f,g,h=(a[keep] for a in (t,u,f,g,h))
     recent=u>frames-21
     if len(t)<9 or np.count_nonzero(recent)<4: return None
-    spec=np.abs(stft.stft(y,n_fft=512,hop_length=256,window=_WINDOW)).T[:,:256]
-    spec=np.log(np.maximum(spec.max()*1e-6,spec)+1e-10)
-    contrast=spec-uniform_filter1d(spec,13,axis=1)
-    contrast-=.75*uniform_filter1d(contrast,21,axis=0)
-    peaks=(spec>=maximum_filter1d(spec,5,axis=1)) & (contrast>.40)
-    peaks=maximum_filter1d(peaks,3,axis=0)
+    # One spectrum per original PCM view and tick, even when several
+    # references and alternative alignments compete for the same samples.
+    key=('overlap',view)
+    peaks=cache.get(key) if cache is not None else None
+    if peaks is None:
+        spec=np.abs(stft.stft(y,n_fft=512,hop_length=256,window=_WINDOW)).T[:,:256]
+        spec=np.log(np.maximum(spec.max()*1e-6,spec)+1e-10)
+        contrast=spec-uniform_filter1d(spec,13,axis=1)
+        contrast-=.75*uniform_filter1d(contrast,21,axis=0)
+        peaks=(spec>=maximum_filter1d(spec,5,axis=1)) & (contrast>.40)
+        peaks=maximum_filter1d(peaks,3,axis=0)
+        if cache is not None:cache[key]=peaks
     # Each vote needs both original frequency bins at their original separation.
     # Only decoys wrap; exclude wrapped pairs from the actual candidate.
     hits=(peaks[(t[:,None]+_SHIFTS)%frames,f[:,None]]

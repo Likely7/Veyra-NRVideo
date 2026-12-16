@@ -82,18 +82,38 @@ class DiscoveryWorker:
                     continue
                 current, window, groups = job
                 for group, targets in groups.items():
-                    values = self.provider.propose(group, window, tuple(c.resource for c, _ in targets))
-                    if not isinstance(values, dict) or not set(values).issubset({c.resource.id for c, _ in targets}):
-                        raise ValueError('candidate provider returned resources outside its recognition group')
-                    with self.cv:
-                        stale = self.closed or current != self.generation
-                    if stale:
-                        self.stale += 1
-                        break
-                    for channel, generation in targets:
-                        submit = getattr(channel, 'submit_proposals', None)
-                        if submit is not None and channel.resource.id in values:
-                            submit(window, values[channel.resource.id], generation, source=self.source)
+                    resources = tuple(c.resource for c, _ in targets)
+                    stream = getattr(self.provider, 'propose_batches', None) if self.source == 'rescue' else None
+                    batches = (stream(group, window, resources) if stream else
+                               (self.provider.propose(group, window, resources),))
+                    try:
+                        for values in batches:
+                            if not isinstance(values, dict) or not set(values).issubset({r.id for r in resources}):
+                                raise ValueError('candidate provider returned resources outside its recognition group')
+                            with self.cv:
+                                if self.closed or current != self.generation:
+                                    self.stale += 1
+                                    break
+                            for channel, generation in targets:
+                                submit = getattr(channel, 'submit_proposals', None)
+                                if submit is None or channel.resource.id not in values:
+                                    continue
+                                rows = values[channel.resource.id]
+                                if rows or not stream:
+                                    submit(window, rows, generation, source=self.source)
+                            with self.cv:
+                                if self.closed or current != self.generation:
+                                    break
+                            # Fast verification can confirm the first speaker during
+                            # enhancement. Use that alignment now, before residual work.
+                            if stream and group == 'police' and hasattr(window, 'police_sources'):
+                                for channel, generation in targets:
+                                    if channel.generation == generation and hasattr(channel, 'source_snapshots'):
+                                        sources = channel.source_snapshots(window.end)
+                                        window.police_sources[channel.resource.id] = sources
+                    finally:
+                        if stream:
+                            batches.close()
                 self.processed += 1
         except BaseException as exc:
             with self.cv:

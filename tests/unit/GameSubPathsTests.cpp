@@ -30,6 +30,20 @@ int main(int argc, char** argv) {
         std::ofstream(ui / "Hud.qml") << "import QtQuick\nItem {}\n";
         if (!check(veyra::ui::findGameSubHud(veyra::ui::gameSubRoot(oldPlayer)) == ui / "Hud.qml")) return false;
         if (!check(veyra::ui::findGameSubHud(veyra::ui::gameSubRoot(newPlayer)) == ui / "Hud.qml")) return false;
+        const auto journal = ui.parent_path() / ".updates" / "transaction.json";
+        fs::create_directories(journal.parent_path());
+        std::ofstream(journal) << "{}";
+        if (!check(veyra::ui::gameSubTransactionUnresolved(ui.parent_path())
+                && veyra::ui::findGameSubHud(ui.parent_path()).empty())) return false;
+        fs::remove(journal);
+        if (!check(!veyra::ui::gameSubTransactionUnresolved(ui.parent_path())
+                && veyra::ui::findGameSubHud(ui.parent_path()) == ui / "Hud.qml")) return false;
+        const auto resourceWork = journal.parent_path() / "recognition-work";
+        if (!check(!veyra::ui::gameSubRecognitionUnresolved(ui.parent_path()))) return false;
+        fs::create_directory(resourceWork);
+        if (!check(veyra::ui::gameSubRecognitionUnresolved(ui.parent_path())
+                && veyra::ui::findGameSubHud(ui.parent_path()) == ui / "Hud.qml")) return false;
+        fs::remove(resourceWork);
         std::ofstream(portable / "portable-package.txt", std::ios::trunc) << "invalid marker\n";
         if (!check(veyra::ui::gameSubRoot(oldPlayer) == oldPlayer / "GameSub")) return false;
         fs::create_directories(flat / "GameSub" / "ui" / "Hud.qml");

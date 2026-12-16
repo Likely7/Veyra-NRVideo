@@ -49,7 +49,8 @@ class ResourceTests(unittest.TestCase):
             split(db,root/'pack','npc','v1')
             spec=load_resources(root/'pack/resources.json')[0]
             original=Library(db,Config(),True);separate=spec.open()
-            self.assertEqual(original.match(y[:30000],30000/11025),separate.match(y[:30000],30000/11025))
+            expected = original.match(y[:30000],30000/11025)
+            self.assertEqual(expected,separate.match(y[:30000],30000/11025))
             self.assertEqual(original.cues('clip'),separate.cues('clip'))
             original.close();separate.close()
             fingerprints=(root/'pack/fingerprints.sqlite').read_bytes()
@@ -57,7 +58,9 @@ class ResourceTests(unittest.TestCase):
             separate=spec.open();self.assertEqual(separate.cues('clip')[0][3],'更新后的字幕');separate.close()
             self.assertEqual(fingerprints,(root/'pack/fingerprints.sqlite').read_bytes())
             with closing(sqlite3.connect(root/'pack/subtitles.zh-Hans.sqlite')) as s, s:s.execute("UPDATE meta SET value='wrong' WHERE key='audio_revision'")
-            with self.assertRaisesRegex(ValueError,'revision'):spec.open()
+            with self.assertLogs('gamesub.resources', 'WARNING'), closing(spec.open()) as separate:
+                self.assertIsNone(separate.subtitle_db)
+                self.assertEqual(expected, separate.match(y[:30000],30000/11025))
 
     def test_configuration_rejects_duplicate_ids_and_disabled_paths_are_optional(self):
         with TemporaryDirectory() as tmp:
@@ -141,8 +144,8 @@ class ResourceTests(unittest.TestCase):
         def channel(rid,priority,aid,source,translation):
             caption=dict(channel=rid,priority=priority,audio_id=aid,source_text=source,
                          translated_text=translation,valid_until_us=101000000)
-            return SimpleNamespace(resource=SimpleNamespace(id=rid,priority=priority),caption=lambda now,offset:caption,
-                                   music=lambda now,offset:None,
+            return SimpleNamespace(resource=SimpleNamespace(id=rid,priority=priority),caption=lambda now,offset,**kwargs:caption,
+                                   music=lambda now,offset,**kwargs:None,
                                    cv=threading.Condition(),published=SimpleNamespace(police_report=None),
                                    error='',processed_windows=1,replaced_windows=0)
         engine.channels=[channel('npc',20,'audio_same','Yeah.','是的。'),
@@ -184,7 +187,7 @@ class ResourceTests(unittest.TestCase):
     def test_combined_protocol_expiry_and_channels(self):
         cfg=Config();stream=worker._Stream(cfg);stream.epoch=1
         captions=[dict(channel='npc',capture_timestamp=1.,valid_until_us=1500000)]
-        display=SimpleNamespace(snapshot=lambda now:dict(captions=captions,source_text='source',translated_text='中文',audio_id='npc:1',state='LOCKED',valid_until_us=1500000))
+        display=SimpleNamespace(snapshot=lambda now,**kwargs:dict(captions=captions,source_text='source',translated_text='中文',audio_id='npc:1',state='LOCKED',valid_until_us=1500000))
         with patch.object(worker,'_write') as output:
             stream.publish(display,1200000)
             self.assertEqual(output.call_args.kwargs['channels'],captions)

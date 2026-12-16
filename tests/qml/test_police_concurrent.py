@@ -3,8 +3,8 @@ import argparse,copy,json,os
 from pathlib import Path
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND','software')
-from PySide6.QtCore import QObject,QRectF,QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QObject,QPointF,QRectF,QUrl
+from PySide6.QtGui import QGuiApplication,QFontMetricsF
 from PySide6.QtQml import QQmlApplicationEngine,QJSValue
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -41,6 +41,11 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
     def shown():return [x for x in plates if val(x,'shown')]
     def plate(key):return next(x for x in live() if json.loads(val(x,'presented')['identity'])[0]==key)
     def rect(x):return x.mapRectToScene(QRectF(0,0,x.width(),x.height()))
+    def baseline(item):
+        return item.mapToScene(QPointF(0,item.baselineOffset())).y()
+    def ink_center(item):
+        bounds=QFontMetricsF(val(item,'font')).tightBoundingRect(val(item,'text'))
+        return item.mapToScene(QPointF(0,item.baselineOffset()+bounds.center().y())).y()
     def check(name,ok):
         if not ok:(a.out_dir/'failure.json').write_text(json.dumps(dict(check=name,warnings=warnings,plates=[dict(active=val(x,'active'),shown=val(x,'shown'),presented=val(x,'presented'),rect=list(rect(x).getRect())) for x in plates]),ensure_ascii=False,indent=2))
         assert ok,name
@@ -52,21 +57,34 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
             apply([one,two])
             check(prefix+'dispatcher and officer both reach separate production plates',len(live())==2 and {val(x,'presented')['role'] for x in live()}=={'officer','dispatcher'})
             a1,a2=plate('officer-one'),plate('dispatcher-two')
-            check(prefix+'two records have independent frames within 300-500px',all(300<=x.width()<=500 for x in live()) and frames[id(a1)]!=frames[id(a2)])
+            check(prefix+'two independent frames hug their own text',min(a1.width(),a2.width())<300
+                  and 0<min(a1.width(),a2.width())<max(a1.width(),a2.width())<=620 and frames[id(a1)]!=frames[id(a2)])
             bounds=sorted([rect(x) for x in live()],key=lambda r:r.y())
             check(prefix+'radio frames do not overlap and have an 8px gap',abs(bounds[1].top()-bounds[0].bottom()-8)<.1)
+            check(prefix+'the newest line is fully lit below older speech',
+                  rect(a1).top()>rect(a2).top() and abs(a1.opacity()-1)<.01 and abs(a2.opacity()-.5)<.01)
             check(prefix+'both maintain the 32px side margin',all(abs((r.left() if corner=='topLeft' else 1920-r.right())-32)<.1 for r in bounds))
             card=w.findChild(QQuickItem,'policeStatusCard')
             if mode:
                 check(prefix+'radio stack grows outward from status card',bounds[0].top()>=rect(card).bottom()+7.5 if corner=='topLeft' else bounds[-1].bottom()<=rect(card).top()-7.5)
             else:
-                check(prefix+'simple mode retains its original vertical safety boundary',abs(bounds[0].top()-140)<.1 if corner=='topLeft' else abs(bounds[-1].bottom()-948)<.1)
+                check(prefix+'simple mode retains the Korean vertical safety boundary',abs(bounds[0].top()-140)<.1 if corner=='topLeft' else abs(bounds[-1].bottom()-948)<.1)
             for x in live():
                 zh,en=ticks[id(x)],english[id(x)]
+                primary_row=x.findChild(QQuickItem,'policeCaptionMainRow')
+                speaker=x.findChild(QQuickItem,'policeCaptionBadgeLabel')
+                dialogue=x.findChild(QQuickItem,'policeCaptionBodyLayer')
+                translation=zh.findChild(QQuickItem,'policeCaptionPrimaryLine')
+                original=en.findChild(QQuickItem,'policeCaptionSourceLine')
                 check(prefix+val(x,'presented')['role']+' has Chinese above smaller English without wrapping',
-                    en.isVisible() and zh.y()+zh.height()<en.y() and val(en,'font').pixelSize()<val(zh,'font').pixelSize()
-                    and val(zh.findChild(QObject,'policeCaptionPrimaryLine'),'lineCount')==1
-                    and val(en.findChild(QObject,'policeCaptionSourceLine'),'lineCount')==1)
+                    en.isVisible() and rect(zh).bottom()+2.9<=rect(en).top() and val(en,'font').pixelSize()<val(zh,'font').pixelSize()
+                    and val(translation,'lineCount')==1
+                    and val(original,'lineCount')==1)
+                check(prefix+'bilingual lines share the text column left edge and the speaker is centered between them',
+                      abs(rect(primary_row).left()-rect(x).left()-14)<.51
+                      and abs(rect(translation).left()-rect(dialogue).left())<.51
+                      and abs(rect(original).left()-rect(dialogue).left())<.51
+                      and abs(ink_center(speaker)-rect(dialogue).center().y())<.75)
             two_officer=cue('officer-two','officer','我正在后方跟进。','I am following behind.')
             apply([one,two_officer])
             check(prefix+'two officers are never merged by their shared role or resource channel',len(live())==2 and all(val(x,'presented')['role']=='officer' for x in live()))
@@ -82,7 +100,7 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
         apply([],policePosition=corner,policeDisplayMode=1,policeStatus=report,reducedMotion=True)
         apply([long1,long2]);apply(reducedMotion=False,wait=1800)
         p1,p2=plate('long-one'),plate('long-two');t1,t2=ticks[id(p1)],ticks[id(p2)];old=(val(t1,'offset'),val(t2,'offset'))
-        check(corner+' both long captions scroll independently',old[0]>0 and old[1]>0 and p1.width()==p2.width()==500)
+        check(corner+' both long captions scroll independently',old[0]>0 and old[1]>0 and p1.width()==p2.width()==620)
         apply([long2,long1],wait=160)
         check(corner+' reordered records preserve instances and both scroll positions',plate('long-one')==p1 and plate('long-two')==p2 and val(t1,'offset')>old[0] and val(t2,'offset')>old[1])
         before=val(t2,'offset');apply([dict(long1,translation='请保持车距。'),long2],wait=260)
@@ -100,14 +118,20 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
     # Filtering and support holds apply to each input rather than just input 0.
     apply([cue('duplicate-visual',text='恢复目视'),two],reducedMotion=True,policeStatus=report)
     check('only redundant visual caption is filtered; concurrent tactical speech remains',len(live())==1 and val(live()[0],'presented')['text']==two['translation'])
+    apply([cue('translated-visual',text='هدف دوباره دیده شد',en='Visual regained'),two])
+    check('known original visual phrase is filtered across subtitle locales',
+          len(live())==1 and val(live()[0],'presented')['text']==two['translation'])
     support=dict(deployments=[dict(unit='空中单位',stage='on_scene',assetId='dispatcher-two',updatedAt=99)])
     apply([one,two],policeStatus=support,timeSeconds=118)
-    check('matching second caption extends its own support fact',val(police,'deploymentHoldUntil').get('空中单位:99',0)>=123)
+    check('matching second caption extends its own support fact',val(police,'deploymentHoldUntil').get('air_unit:99',0)>=123)
+    check('only the matching confirmed support line is replaced by the authored board row',
+          len(live())==1 and plate('officer-one') in live())
     third=cue('third','officer');fourth=cue('fourth','dispatcher')
     def order():
         return [json.loads(val(x,'presented')['identity'])[0] for x in sorted(live(),key=lambda x:rect(x).y())]
     apply([dict(one,updatedAt=100),dict(third,updatedAt=102),dict(two,updatedAt=101)],policeStatus=None)
-    check('three valid records are shown newest to oldest',order()==['third','dispatcher-two','officer-one'])
+    check('bottom-right mirrors the chronological order toward the lower screen edge',
+          order()==['officer-one','dispatcher-two','third'])
     apply([third,two,one])
     survivors={key:plate(key) for key in ['third','dispatcher-two']}
     apply(reducedMotion=False,wait=80)
@@ -116,7 +140,10 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
           all(plate(key)==item for key,item in survivors.items()) and
           all(json.loads(val(x,'presented')['identity'])[0]!='officer-one' for x in shown()))
     apply(wait=420)
-    check('newest ends above both survivors',order()==['fourth','third','dispatcher-two'])
+    check('bottom-right newest remains nearest the lower anchor',order()==['dispatcher-two','third','fourth'])
+    bottom_badge=plate('fourth').findChild(QQuickItem,'policeCaptionIdentityLayer')
+    bottom_text=plate('fourth').findChild(QQuickItem,'policeCaptionBodyLayer')
+    check('bottom-right keeps the speaker before the caption',rect(bottom_badge).right()<rect(bottom_text).left())
     apply(reducedMotion=True)
     apply([one,two,dict(visible=True,source='radio',translation='电台节目。',original='Radio programme.')],position='top',policePosition='topLeft')
     check('top entertainment relocation retains both police captions',val(police,'captionOutsideStack') and len(live())==2)
@@ -131,8 +158,9 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
     check('new arrival starts from a narrow frame on the left',frames[id(newcomer)].width()<newcomer.width()
           and abs(rect(frames[id(newcomer)]).left()-rect(newcomer).left())<.1)
     apply(wait=145)
-    check('existing caption moves downward as the new top row expands',rect(existing).y()>old_rect.y()+8
-          and rect(existing).top()>=rect(frames[id(newcomer)]).bottom())
+    check('the new bottom row expands without displacing or overlapping the older row',
+          abs(rect(existing).y()-old_rect.y())<.1
+          and rect(frames[id(newcomer)]).top()>=rect(existing).bottom())
     apply(wait=275)
     width=frames[id(newcomer)].width()
     apply([one],wait=140)
@@ -159,10 +187,79 @@ Display.Hud { id:hud; objectName:"hud"; anchors.fill:parent }
         check('version source switch hides both records and status together',not live() and not val(h,'hasContent'))
         apply(policeEnabled=True)
         check('version source switch restores both records without merging officer roles',len(live())==2)
+    card=w.findChild(QQuickItem,'policeStatusCard')
+    headline=card.findChild(QQuickItem,'policeVisualHeadline')
+    for corner in ('topLeft','bottomRight'):
+        apply([one,two,dict(third,updatedAt=99)],timeSeconds=100,policeStatus=report,policeDisplayMode=1,
+              policeLanguageMode=2,policePosition=corner,position='belowOfficial',policeRadioSize=0,uiLocale='zh-CN')
+        line=plate('officer-one')
+        badge=line.findChild(QQuickItem,'policeCaptionBadgeLabel')
+        sizes=[]
+        for preset,main,source in ((0,18,14),(1,24,19),(2,28,22),(1,24,19)):
+            apply(policeRadioSize=preset)
+            check(f'{corner} preset {preset} scales both languages and the speaker label',
+                  plate('officer-one')==line and len(live())==3
+                  and val(ticks[id(line)],'font').pixelSize()==main
+                  and english[id(line)].isVisible() and val(english[id(line)],'font').pixelSize()==source
+                  and val(badge,'font').pixelSize()==main)
+            # Effective em sizes include the fractional correction before video scaling.
+            for name, px in [('policeCaptionPrimaryLine', main), ('policeCaptionSourceLine', source),
+                             ('policeCaptionBadgeLabel', main)]:
+                item = line.findChild(QQuickItem, name)
+                check(f'{corner} preset {preset} {name} is 2 px smaller at 1440p',
+                      abs(val(item,'font').pixelSize()*item.scale()*4/3 - (px*4/3-2)) < .01)
+            for language in (0,1,2):
+                apply(policeLanguageMode=language)
+                def language_ready():
+                    return len(live()) == 3 and all(
+                        english[id(row)].isVisible() == (language == 2)
+                        and (val(row,'presented')['text'] == val(row,'presented')['sourceText']) == (language == 1)
+                        and abs(row.height()-val(row,'frameHeightTarget')) < .01 for row in live())
+                for _ in range(20):
+                    if language_ready():
+                        break
+                    QTest.qWait(10)
+                check(f'{corner} size {main} switches to language mode {language}', language_ready())
+                for row in live():
+                    label=row.findChild(QQuickItem,'policeCaptionBadgeLabel')
+                    glyph=row.findChild(QQuickItem,'policeCaptionSpeakerIcon')
+                    primary=row.findChild(QQuickItem,'policeCaptionPrimaryLine')
+                    body=row.findChild(QQuickItem,'policeCaptionBodyLayer')
+                    label_error = (ink_center(label)-rect(body).center().y() if language == 2
+                                   else baseline(label)-baseline(primary))
+                    check(f'{corner} size {main} mode {language} aligns the name and icon to the displayed lines',
+                          abs(label_error) < (.75 if language == 2 else .01)
+                          and abs(rect(glyph).center().y()-rect(body).center().y()) < .51)
+            boxes=sorted([rect(p) for p in live()],key=lambda r:r.top())
+            check(f'{corner} preset {preset} keeps all three radio lines clear of each other and the board',
+                  all(a.bottom()+7.9<=b.top() for a,b in zip(boxes,boxes[1:]))
+                  and all(not box.intersects(rect(card)) for box in boxes)
+                  and val(headline,'font').pixelSize()==20)
+            sizes.append((line.width(),line.height()))
+            if corner=='topLeft':
+                w.grabWindow().save(str(a.out_dir/f'police-radio-size-{preset}.png'))
+        check(corner+' the fitted bilingual plate grows in both dimensions and returns to medium',
+              all(a<b<c and b==d for a,b,c,d in zip(*sizes)))
+    # A missing or identical source leaves one actual line even in bilingual mode.
+    for source_text in ('',one['translation']):
+        apply([dict(one,original=source_text)],policeLanguageMode=2,wait=140)
+        row=plate('officer-one')
+        label=row.findChild(QQuickItem,'policeCaptionBadgeLabel')
+        primary=row.findChild(QQuickItem,'policeCaptionPrimaryLine')
+        check('bilingual fallback shares the single visible baseline',
+              not english[id(row)].isVisible() and abs(baseline(label)-baseline(primary)) < .01)
+    apply([one,two,dict(third,updatedAt=99)])
+    custom=dict(version=1,modules=dict(policeRadio=dict(x=.2,y=.2,scale=1.5)))
+    apply(customLayout=custom,policeRadioSize=2)
+    check('custom placement still scales the original 18/14 px baseline',
+          val(police,'pxCaption')==18 and val(police,'pxSource')==14
+          and abs(rect(plate('officer-one')).height()/plate('officer-one').height()-1.5)<.01)
+    apply(customLayout=None)
+    check('returning to presets restores the saved large font',val(police,'pxCaption')==28 and val(police,'pxSource')==22)
     apply([],position='belowOfficial',policeStatus=None)
     check('reduced motion clears both captions immediately',not shown() and not val(h,'hasContent'))
-    check('status and radio backgrounds have exactly forty percent transparency',
-          abs(val(police,'cPlateBg').alphaF()-.60)<.001 and abs(val(police,'cCaptionBg').alphaF()-.60)<.001)
+    check('card uses the PR plate while radio retains the i18UI scrim',
+          abs(val(police,'cPlateBg').alphaF()-.60)<.003 and abs(val(police,'cCaptionBg').alphaF()-.55)<.003)
     check('no QML warnings',not warnings)
     result=dict(success=True,checks=checks,warnings=warnings)
     (a.out_dir/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')

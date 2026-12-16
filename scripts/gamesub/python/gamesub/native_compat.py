@@ -19,6 +19,28 @@ class NativeCompatError(RuntimeError):
     pass
 
 
+class _NativeBuffer:
+    __slots__ = ('__array_interface__',)
+
+    def __init__(self, pointer, shape):
+        address = ctypes.cast(pointer, ctypes.c_void_p).value
+        if not address:
+            raise NativeCompatError('Invalid native result pointer')
+        self.__array_interface__ = {
+            'version': 3,
+            'shape': shape,
+            'typestr': np.dtype(pointer._type_).str,
+            'data': (address, True),
+        }
+
+
+def _native_array(pointer, shape):
+    # Borrow the native result while its handle is held by the caller.
+    # ctypeslib.as_array(pointer, shape) creates a length-specific pointer type,
+    # which ctypes keeps in its process-wide pointer cache.
+    return np.asarray(_NativeBuffer(pointer, shape))
+
+
 class _ResultView(ctypes.Structure):
     _fields_ = [('abi_version', ctypes.c_uint32), ('reserved', ctypes.c_uint32),
                 ('center_count', ctypes.c_uint64), ('hit_count', ctypes.c_uint64),
@@ -60,6 +82,9 @@ def _load_library():
         lib.gs_peak_prune.restype=ctypes.c_int
         lib.gs_peak_pair.argtypes=[ptr,u64,u32,u32,u32,u32,ptr,u64]
         lib.gs_peak_pair.restype=ctypes.c_int64
+        if hasattr(lib, 'gs_time_median21'):
+            lib.gs_time_median21.argtypes = [u32, u32, ptr, ptr]
+            lib.gs_time_median21.restype = ctypes.c_int
         return lib
     except (OSError, AttributeError) as exc:
         raise NativeCompatError(f'Could not load GameSub compatibility library: {exc}') from exc
@@ -119,20 +144,22 @@ def target_candidates(query, index, minimum_votes, offset_limit):
                 or view.center_count > offset_limit or not view.hit_offsets
                 or (view.center_count and not view.centers) or (view.hit_count and not view.hit_pairs)):
             raise NativeCompatError('Invalid GameSub compatibility result header')
-        chosen = np.ctypeslib.as_array(view.centers, shape=(view.center_count,)).copy().tolist() if view.center_count else []
-        starts = np.ctypeslib.as_array(view.hit_offsets, shape=(view.center_count + 1,)).copy()
+        chosen = _native_array(view.centers, (view.center_count,)).tolist() if view.center_count else []
+        starts = _native_array(view.hit_offsets, (view.center_count + 1,)).copy()
         if starts[0] != 0 or starts[-1] != view.hit_count or np.any(starts[1:] < starts[:-1]):
             raise NativeCompatError('Invalid GameSub compatibility hit ranges')
-        pairs = (np.ctypeslib.as_array(view.hit_pairs, shape=(view.hit_count * 2,)).reshape(-1, 2)
+        pairs = (_native_array(view.hit_pairs, (view.hit_count, 2))
                  if view.hit_count else np.empty((0, 2), np.int64))
-        hits = {}
-        for i, center in enumerate(chosen):
-            group = set()
-            for h, qt in pairs[int(starts[i]):int(starts[i + 1])]:
-                group.add((int(h), int(qt)))
-            hits[center] = group
-        row_counts = {int(h): (int(counts[h]) if 0 <= h < len(counts)
-                              and counts[h] <= index.cap else 0) for h in hashes.tolist()}
+        # Copy the bounded native output in bulk before releasing the handle.
+        # Iterating over an ndarray row by row boxes both scalars per hit.
+        offsets_list = starts.tolist()
+        pairs_list = pairs.tolist()
+        hits = {center: set(map(tuple, pairs_list[offsets_list[i]:offsets_list[i+1]]))
+                for i, center in enumerate(chosen)}
+        row_counts = {}
+        for h in hashes.tolist():
+            count = int(counts[h]) if 0 <= h < len(counts) else 0
+            row_counts[h] = count if count <= index.cap else 0
         return chosen, hits, row_counts
     finally:
         lib.gamesub_compat_result_free(handle)
@@ -163,3 +190,16 @@ def analyzer_loops():
         return out[:n]
     return (lambda s,t,g,d,k:prune(s,t,g,d,k,None),
             lambda s,p,t,g,d:prune(s,t,g,d,0,p),pair)
+
+def time_median21(spectrum):
+    """Nearest-edge median along time, with the same result on earlier runtimes."""
+    lib = _load_library()
+    if not hasattr(lib, 'gs_time_median21') or spectrum.dtype != np.float64:
+        from scipy.ndimage import median_filter
+        return median_filter(spectrum, size=(1, 21), mode='nearest')
+    s = np.ascontiguousarray(spectrum)
+    out = np.empty_like(s)
+    rows, cols = s.shape
+    if lib.gs_time_median21(rows, cols, s.ctypes.data, out.ctypes.data):
+        raise NativeCompatError('Time median filter failed')
+    return out

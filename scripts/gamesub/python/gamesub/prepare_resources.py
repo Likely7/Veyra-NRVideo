@@ -11,7 +11,10 @@ import struct
 from tempfile import TemporaryDirectory
 import zlib
 
+from .resource_files import mapped
+
 DISTRIBUTION = '.distribution'
+RECOGNITION = 'recognition'
 REQUEST = 'prepare-needed.txt'
 READY = 'prepare-ready.txt'
 RECIPE = 'recipe.json'
@@ -20,10 +23,11 @@ BLOCK_TRACKS = 256
 HASH_BITS = 20
 HASHES = 1 << HASH_BITS
 RECORD = struct.Struct('<I')
-PREFIXES = ('police/unified.', 'police/dispatch.', 'police/officers.', 'police/supplement.', 'npc/')
-SQLITE_FILES = ('police/unified.tracks.sqlite', 'police/unified.subtitles.zh-Hans.sqlite',
-                'police/dispatch.tracks.sqlite', 'police/dispatch.subtitles.zh-Hans.sqlite',
-                'police/police-metadata.sqlite')
+_FLAT_PREFIXES = ('police/unified.', 'police/dispatch.', 'police/officers.', 'police/supplement.', 'npc/')
+PREFIXES = (*_FLAT_PREFIXES, *(f'{RECOGNITION}/{prefix}' for prefix in _FLAT_PREFIXES))
+_POLICE_SQLITE = ('police/unified.tracks.sqlite', 'police/dispatch.tracks.sqlite', 'police/police-metadata.sqlite')
+SQLITE_FILES = (*_POLICE_SQLITE, 'police/unified.subtitles.zh-Hans.sqlite', 'police/dispatch.subtitles.zh-Hans.sqlite',
+                *(f'{RECOGNITION}/{name}' for name in _POLICE_SQLITE))
 TRACK = ('track-postings.index.json', 'track-postings.offsets.npy', 'track-postings.packed.npy')
 CANDIDATE = ('postings.index.json', 'postings.counts.npy', 'postings.offsets.npy', 'postings.packed.npy')
 POSTING_FILES = TRACK + CANDIDATE
@@ -38,6 +42,12 @@ def plain(path, *, directory=False):
             or not (stat.S_ISDIR(mode.st_mode) if directory else stat.S_ISREG(mode.st_mode))):
         raise ValueError(f'Unexpected resource path: {path}')
     return path
+
+
+def plain_parent(root, relative):
+    """Validate all parents of an asset, including the shared resource directory."""
+    for part in Path(relative).parent.parts:
+        root = plain(root/part, directory=True)
 
 
 def file_spec(path):
@@ -127,43 +137,43 @@ def rebuild_candidate(packed, by_track, meta, output, prefix):
     np.save(output/(prefix+CANDIDATE[1]), counts.astype('<u2' if full and counts.max() <= 65535 else '<u4'))
     np.save(output/(prefix+CANDIDATE[2]),
             offsets.astype('<u4' if full and offsets[-1] <= np.iinfo(np.uint32).max else '<u8'))
-    data = np.lib.format.open_memmap(output/(prefix+CANDIDATE[3]), mode='w+', dtype='<u4',
-                                    shape=(int(offsets[-1]),))
-    positions = offsets[:-1].copy()
-    invert(packed, by_track, hot, positions, data, bits, 1 << bits)
-    if not np.array_equal(positions, offsets[1:]):
-        raise ValueError('Incomplete candidate index')
-    data.flush()
+    with mapped(np.lib.format.open_memmap(output/(prefix+CANDIDATE[3]), mode='w+', dtype='<u4',
+                                          shape=(int(offsets[-1]),))) as data:
+        positions = offsets[:-1].copy()
+        invert(packed, by_track, hot, positions, data, bits, 1 << bits)
+        if not np.array_equal(positions, offsets[1:]):
+            raise ValueError('Incomplete candidate index')
+        data.flush()
 
 
 def restore_postings(payload, scratch, prefix, spec):
     import numpy as np
-    parent = Path(prefix).parent if prefix != 'npc/' else Path('npc')
-    plain(payload/parent, directory=True)
-    (scratch/parent).mkdir(exist_ok=True)
+    parent = Path(prefix+DELTA).parent
+    plain_parent(payload, prefix+DELTA)
+    (scratch/parent).mkdir(parents=True, exist_ok=True)
     blob = payload/(prefix+DELTA)
     verify(blob, spec['blob'])
     for name in COPIED:
         source = payload/(prefix+name)
         verify(source, spec['files'][name])
         shutil.copyfile(source, scratch/(prefix+name))
-    offsets = np.load(scratch/(prefix+TRACK[1]), mmap_mode='r', allow_pickle=False)
     meta = json.loads((scratch/(prefix+CANDIDATE[0])).read_text('utf-8'))
-    if (offsets.dtype != np.dtype('<u4') or offsets.ndim != 1 or len(offsets) < 2
-            or offsets[0] != 0 or offsets[-1] != meta['source_rows'] or np.any(offsets[1:] < offsets[:-1])
-            or not 1 <= meta['frame_bits'] <= 12):
-        raise ValueError('Invalid complete track index offsets')
-    packed = np.lib.format.open_memmap(scratch/(prefix+TRACK[2]), mode='w+', dtype='<u4',
-                                      shape=(int(offsets[-1]),))
-    decode_track(blob, packed, offsets)
-    packed.flush()
-    rebuild_candidate(packed, offsets, meta, scratch, prefix)
+    with mapped(np.load(scratch/(prefix+TRACK[1]), mmap_mode='r', allow_pickle=False)) as offsets:
+        if (offsets.dtype != np.dtype('<u4') or offsets.ndim != 1 or len(offsets) < 2
+                or offsets[0] != 0 or offsets[-1] != meta['source_rows'] or np.any(offsets[1:] < offsets[:-1])
+                or not 1 <= meta['frame_bits'] <= 12):
+            raise ValueError('Invalid complete track index offsets')
+        with mapped(np.lib.format.open_memmap(scratch/(prefix+TRACK[2]), mode='w+', dtype='<u4',
+                                              shape=(int(offsets[-1]),))) as packed:
+            decode_track(blob, packed, offsets)
+            packed.flush()
+            rebuild_candidate(packed, offsets, meta, scratch, prefix)
 
 
 def restore_sqlite(payload, scratch, name, spec):
     import zstandard
-    plain(payload/'police', directory=True)
-    (scratch/'police').mkdir(exist_ok=True)
+    plain_parent(payload, name)
+    (scratch/Path(name).parent).mkdir(parents=True, exist_ok=True)
     source = payload/(name+'.zst')
     verify(source, spec['blob'])
     remaining = spec['file']['bytes']
@@ -206,7 +216,7 @@ def prepare(root):
     existing = set()
     for name,spec in outputs.items():
         dst = root/name
-        plain(dst.parent, directory=True)
+        plain_parent(root, name)
         try:
             verify(dst, spec)
         except FileNotFoundError:
@@ -219,7 +229,11 @@ def prepare(root):
         scratch = Path(directory)
         all_verified = len(existing) == len(outputs)
         if not all_verified:
-            print('首次准备游戏字幕资源，请稍候。Preparing offline GameSub resources...', flush=True)
+            progress = 'Preparing offline GameSub resources...'
+            try:
+                print(f'首次准备游戏字幕资源，请稍候。{progress}', flush=True)
+            except UnicodeEncodeError:
+                print(progress, flush=True)
             for prefix,spec in recipe['postings'].items():
                 if not all(prefix+name in existing for name in POSTING_FILES):
                     restore_postings(payload, scratch, prefix, spec)

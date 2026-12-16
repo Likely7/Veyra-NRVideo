@@ -453,7 +453,7 @@ foreach($f in $lock.files) {
             raise ValueError(f'Missing GameSub cache at {gamesub_cache}; pass --gamesub-cache or prepare it via scripts/gamesub/stage_runtime.py --prepare --include-gtavi-db')
         subprocess.run([sys.executable, str(ROOT / 'scripts' / 'gamesub' / 'stage_runtime.py'),
                         '--player-dir', str(stage), '--cache', str(gamesub_cache),
-                        '--include-gtavi-db', '--in-dir'], check=True, timeout=300)
+                        '--include-gtavi-db', '--in-dir', '--update-host', version], check=True, timeout=300)
         copy(ROOT / 'scripts/gamesub/python/gamesub/vendor/LICENSE-audfprint', 'licenses/gamesub/LICENSE-audfprint.txt')
     stage_audit_env = {k: v for k, v in env.items() if k.upper() != 'PSMODULEPATH'}
     stage_audit_env['VEYRA_STAGE_ROOT'] = str(stage)

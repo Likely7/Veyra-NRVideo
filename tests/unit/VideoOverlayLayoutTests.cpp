@@ -20,7 +20,7 @@ int main() {
     auto full=layout(1920,1080);
     check(near(full.video[0],0)&&near(full.video[1],0)&&near(full.video[2],1920)&&near(full.video[3],1080),"full picture");
     check(near(full.caption.top,941.76f)&&near(full.caption.bottom,1026),"below native caption reserve");
-    check(near(full.caption.fontPx,27),"medium font");
+    check(near(full.caption.fontPx,24),"medium font");
     auto letterbox=layout(960,640);
     check(near(letterbox.video[1],50)&&near(letterbox.video[3],540),"letterbox excluded");
     check(letterbox.caption.top>=50+540*.872f-.02f&&letterbox.caption.bottom<=590,"letterbox caption inside picture");

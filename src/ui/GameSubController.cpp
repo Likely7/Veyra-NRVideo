@@ -19,6 +19,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <algorithm>
 #include <cstdlib>
@@ -90,7 +91,7 @@ struct GameSubController::Impl {
     }
 
     void setEnabled(bool value) {
-        if (enabled == value) return;
+        if (q.startupBlocked() || enabled == value) return;
         enabled = value;
         failed = false;
         if (enabled) {
@@ -125,9 +126,9 @@ struct GameSubController::Impl {
         clearMusic();
     }
 
-    void setTraditionalChinese(bool value) {
-        if (traditionalChinese == value) return;
-        traditionalChinese = value;
+    void setLanguage(QString value) {
+        if (!isValidGameSubLocale(value.toStdString())) return;
+        language = std::move(value);
         if (!enabled) {
             emit q.changed();
             return;
@@ -137,6 +138,18 @@ struct GameSubController::Impl {
         resetStream();
         stopWorker();
         setStatus(q.tr("正在加载字幕资源…"));
+    }
+
+    void pauseForSubtitleUpdate(bool value) {
+        if (subtitleUpdatePaused == value) return;
+        subtitleUpdatePaused = value;
+        if (value) {
+            detachTap();
+            resetStream();
+            stopWorker();
+        }
+        if (stopping || enabled) timer.start();
+        if (!value && enabled) setStatus(q.tr("正在加载字幕资源…"));
     }
 
     void setNpcMode(int value) {
@@ -153,16 +166,22 @@ struct GameSubController::Impl {
         if (radioLabel == radio && podcastLabel == podcast) return;
         radioLabel = std::move(radio);
         podcastLabel = std::move(podcast);
-        appearancePending = true;
+        presentationConfigPending = true;
+    }
+
+    static std::filesystem::path playerDir() {
+        return QDir(QCoreApplication::applicationDirPath()).filesystemPath();
     }
 
     GameSubPaths currentPaths() const {
-        const auto player = QDir(QCoreApplication::applicationDirPath()).filesystemPath();
-        const auto portableRoot = portable::rootFromVersionDirectory(player);
-        return resolveGameSubPaths(player, portableRoot, traditionalChinese);
+        if (q.startupBlocked()) return {};
+        const auto player = playerDir();
+        return resolveGameSubPaths(player, portable::rootFromVersionDirectory(player),
+            language.compare(QLatin1String("zh-Hant"), Qt::CaseInsensitive) == 0);
     }
 
     void startWorker() {
+        if (q.startupBlocked()) return;
         const auto paths = currentPaths();
         const QDir root(paths.runtimeRoot);
         const auto python = root.absoluteFilePath(QStringLiteral("runtime/python.exe"));
@@ -171,8 +190,9 @@ struct GameSubController::Impl {
         const bool multiResource = !resources.isEmpty();
         const auto config = root.absoluteFilePath(QStringLiteral("engine.json"));
         QStringList missing;
-        if (QFileInfo::exists(root.filePath(QStringLiteral(".updates/transaction.json"))))
-            missing << q.tr("GameSub 更新尚未恢复，请重启 Veyra");
+        if (gameSubTransactionUnresolved(root.filesystemPath())
+                || (multiResource && gameSubRecognitionUnresolved(paths.resources.parent_path())))
+            missing << q.tr("LocalizationPlus 更新尚未恢复，请重启 Veyra");
         if (!QFileInfo(python).isFile())
             missing << q.tr("缺少字幕运行时（GameSub/runtime/python.exe）");
         if (!multiResource && database.isEmpty())
@@ -187,9 +207,14 @@ struct GameSubController::Impl {
         // Keep the recognition process from oversubscribing cores needed by playback.
         environment.insert(QStringLiteral("OPENBLAS_NUM_THREADS"), QStringLiteral("1"));
         environment.insert(QStringLiteral("OMP_NUM_THREADS"), QStringLiteral("1"));
+        if (multiResource && missionSession.isValid()) {
+            environment.insert(QStringLiteral("GAMESUB_MISSION_SESSION"),
+                               missionSession.filePath(QStringLiteral("mission.json")));
+        }
         process.setProcessEnvironment(environment);
         process.setWorkingDirectory(root.absolutePath());
-        log::info("gamesub", "caption resources=" + QFileInfo(multiResource ? resources : database).fileName().toStdString());
+        log::info("gamesub", "caption resources=" + QFileInfo(multiResource ? resources : database).fileName().toStdString()
+            + " language=" + language.toStdString());
         stdoutLines.clear();
         stderrTail.clear();
         ready = false;
@@ -205,12 +230,24 @@ struct GameSubController::Impl {
         QStringList arguments{QStringLiteral("-X"), QStringLiteral("utf8"), QStringLiteral("-u"),
             QStringLiteral("-m"), QStringLiteral("gamesub")};
         if (multiResource) {
-            arguments << QStringLiteral("--resources") << resources << QStringLiteral("--language")
-                      << (traditionalChinese ? QStringLiteral("zh-Hant") : QStringLiteral("zh-Hans"));
+            arguments << QStringLiteral("--resources") << resources;
+            const auto player = playerDir();
+            const auto portableRoot = portable::rootFromVersionDirectory(player);
+            if (!portableRoot.empty() && portableRoot != player) {
+                const auto user = portableRoot / L"GameSub";
+                const auto bundled = player / L"GameSub";
+                const auto other = paths.resources.parent_path() == user ? bundled : user;
+                std::error_code ec;
+                if (std::filesystem::is_directory(other / L"languages", ec) ||
+                    std::filesystem::is_regular_file(other / L"recognition" / L"music" / L"mission-lyrics.json", ec)) {
+                    arguments << QStringLiteral("--language-root") << QString::fromStdWString(user.wstring())
+                              << QStringLiteral("--language-root") << QString::fromStdWString(bundled.wstring());
+                }
+            }
         } else {
             arguments << QStringLiteral("--db") << database << QStringLiteral("--config") << config;
         }
-        arguments << QStringLiteral("veyra-worker");
+        arguments << QStringLiteral("--language") << language << QStringLiteral("veyra-worker");
         process.start(python, arguments);
     }
 
@@ -387,7 +424,8 @@ struct GameSubController::Impl {
         const QVariantMap next{{"visible",true},{"audioId",id},{"title",title},
             {"artist",song.value("artist").toString()},{"instrumental",song.value("instrumental").toBool()},
             {"currentIndex",current},{"cues",cues},{"validUntilUs",until},
-            {"positionSeconds",song.value("position_seconds").toDouble()}};
+            {"positionSeconds",song.value("position_seconds").toDouble()},
+            {"lyricsSource",song.value("lyrics_source").toString()}};
         keepMusicAcrossGap = false;
         musicExpiresUs = until;
         if (musicState == next) return;
@@ -443,11 +481,12 @@ struct GameSubController::Impl {
             if (!writeFrame(asr::FrameType::Reset, 0)) return false;
             resetPending = false;
         }
-        if (configPending || appearancePending) {
+        if (configPending || presentationConfigPending) {
             QJsonObject config{{QStringLiteral("protocol"), nativePcm ? asr::nativePcmProtocolVersion : asr::protocolVersion},
                 {QStringLiteral("offset_ms"), offsetMs},
                 {QStringLiteral("npc_mode"), npcMode == 1 ? QStringLiteral("completion") : QStringLiteral("precision")},
                 {QStringLiteral("npc_mode_revision"), qint64(npcModeRevision)},
+                {QStringLiteral("media_stereo_filter"), mediaStereoFilter},
                 {QStringLiteral("caption_size"), appearance.size},
                 {QStringLiteral("caption_position"), static_cast<int>(appearance.position)}};
             if (nativePcm) {
@@ -461,7 +500,7 @@ struct GameSubController::Impl {
             const auto body = QJsonDocument(config).toJson(QJsonDocument::Compact);
             if (process.bytesToWrite() > maxPipeBytes - qint64(sizeof(asr::FrameHeader)) - body.size()) return false;
             if (!writeFrame(asr::FrameType::Config, 0, body)) return false;
-            configPending = appearancePending = false;
+            configPending = presentationConfigPending = false;
         }
         return true;
     }
@@ -479,7 +518,7 @@ struct GameSubController::Impl {
                 return;
             }
         }
-        if (!enabled || failed) {
+        if (!enabled || failed || subtitleUpdatePaused) {
             timer.stop();
             return;
         }
@@ -750,10 +789,11 @@ struct GameSubController::Impl {
 
     GameSubController& q;
     QProcess process;
+    QTemporaryDir missionSession;
     QTimer timer;
     QElapsedTimer clock;
     QByteArray stdoutLines, stderrTail;
-    QString source, translated, audioId, status;
+    QString source, translated, audioId, status, startupError;
     QString radioLabel, podcastLabel;
     QStringList legacyResourceIssues;
     QVariantList captions;
@@ -763,13 +803,15 @@ struct GameSubController::Impl {
     qint64 policeClockMs = 0;
     GameSubSource captionKind = GameSubSource::Unknown;
     bool enabled = false, active = false, ready = false, stopping = false, failed = false;
-    bool traditionalChinese = false;
+    bool subtitleUpdatePaused = false;
+    QString language = QStringLiteral("zh-Hans");
     bool resetPending = true, keepCaptionAcrossGap = false, keepMusicAcrossGap = false;
     bool configPending = true;
     bool nativePcm = false;
     bool reportsResourceStatus = false;
     bool firstResourceLoaded = false;
-    bool appearancePending = false;  // Browser presentation changes do not invalidate pending matches.
+    bool presentationConfigPending = false;  // Presentation changes keep pending matches.
+    bool mediaStereoFilter = true;
     GameSubAppearance appearance;
     int offsetMs = 0;
     int npcMode = 1;
@@ -787,19 +829,52 @@ struct GameSubController::Impl {
     std::vector<float> samples;
 };
 
-GameSubController::GameSubController(QObject* parent) : QObject(parent), impl_(std::make_unique<Impl>(*this)) {}
+GameSubController::GameSubController(QObject* parent, const QString& startupError)
+    : QObject(parent), impl_(std::make_unique<Impl>(*this)) {
+    impl_->startupError = startupError;
+}
+bool GameSubController::startupBlocked() const { return !impl_->startupError.isEmpty(); }
 GameSubController::~GameSubController() = default;
 void GameSubController::setEnabled(bool enabled) { impl_->setEnabled(enabled); }
-void GameSubController::setTraditionalChinese(bool value) { impl_->setTraditionalChinese(value); }
+void GameSubController::setLanguage(QString language) { impl_->setLanguage(std::move(language)); }
+QString GameSubController::language() const { return impl_->language; }
+QString GameSubController::resourceManifest() const {
+    return QString::fromStdWString(impl_->currentPaths().resources.wstring());
+}
+QString GameSubController::runtimeDirectory() const {
+    return QString::fromStdWString(impl_->currentPaths().runtimeRoot.wstring());
+}
+void GameSubController::pauseForSubtitleUpdate(bool pause) { impl_->pauseForSubtitleUpdate(pause); }
+bool GameSubController::subtitleWorkerStopped() const { return impl_->process.state() == QProcess::NotRunning; }
+QVariantList GameSubController::availableLanguages() const {
+    if (startupBlocked()) return {};
+    const auto player = Impl::playerDir();
+    const auto portableRoot = portable::rootFromVersionDirectory(player);
+    QVariantList result;
+    for (const auto& entry : scanGameSubLanguages(portableRoot.empty() ? std::filesystem::path{} : portableRoot / L"GameSub",
+                                                  player / L"GameSub")) {
+        result.append(QVariantMap{{"id", QString::fromStdString(entry.id)}, {"label", QString::fromStdString(entry.label)}});
+    }
+    return result;
+}
+void GameSubController::setTraditionalChinese(bool value) {
+    const auto locale = value ? QStringLiteral("zh-Hant") : QStringLiteral("zh-Hans");
+    if (locale != language()) setLanguage(locale);
+}
 void GameSubController::setSourceLabels(QString radio, QString podcast) {
     impl_->setSourceLabels(std::move(radio), std::move(podcast));
 }
 void GameSubController::setOffsetMs(int offsetMs) { impl_->setOffsetMs(offsetMs); }
 void GameSubController::setNpcMode(int mode) { impl_->setNpcMode(mode); }
+void GameSubController::setMediaStereoFilter(bool enabled) {
+    if (impl_->mediaStereoFilter == enabled) return;
+    impl_->mediaStereoFilter = enabled;
+    impl_->presentationConfigPending = true;
+}
 void GameSubController::setAppearance(GameSubAppearance appearance) {
     if (impl_->appearance == appearance) return;
     impl_->appearance = appearance;
-    impl_->appearancePending = true;
+    impl_->presentationConfigPending = true;
 }
 void GameSubController::setPlaybackActive(bool active, quint64 sessionId) { impl_->setPlaybackActive(active, sessionId); }
 bool GameSubController::enabled() const { return impl_->enabled; }
@@ -812,9 +887,12 @@ QVariantMap GameSubController::music() const { return impl_->musicState; }
 QVariantMap GameSubController::police() const {
     return {{"status",impl_->policeState},{"timeSeconds",double(sink::recordingClockUs())/1000000.0}};
 }
-QString GameSubController::statusText() const { return impl_->status; }
+QString GameSubController::statusText() const {
+    return startupBlocked()
+        ? tr("字幕组件更新恢复失败，本次启动暂停加载字幕组件：%1").arg(impl_->startupError) : impl_->status;
+}
 QString GameSubController::directory() const {
-    return QDir::toNativeSeparators(QString::fromStdWString(impl_->currentPaths().userRoot.wstring()));
+    return QDir::toNativeSeparators(QString::fromStdWString(gameSubRoot(Impl::playerDir()).wstring()));
 }
 QString GameSubController::databaseName() const {
     const auto paths = impl_->currentPaths();

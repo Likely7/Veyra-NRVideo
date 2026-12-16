@@ -10,6 +10,25 @@ from .fingerprint import HOP,audio_views
 from .priority_verify import CandidateProposal
 
 
+def _subtract(present, ref, gain, sr):
+    """Track changing gain only where the local template has sufficient energy."""
+    block = round(.09*sr)
+    size = len(ref)//block
+    if size < 3:
+        return present-gain*ref
+    x = ref[:size*block].reshape(size,block)
+    y = present[:size*block].reshape(size,block)
+    energy = np.einsum('ij,ij->i', x, x)
+    # Shrink noisy estimates towards the global fit, especially over pauses.
+    prior = max(1e-10, .08*energy.mean())
+    local = (np.einsum('ij,ij->i', x, y)+prior*gain)/(energy+prior)
+    local = np.clip(local/gain, .25, 2.)*gain
+    if np.ptp(local) < .25*abs(gain):
+        return present-gain*ref
+    smooth = np.interp(np.arange(len(ref)), (np.arange(size)+.5)*block, local)
+    return present-smooth*ref
+
+
 def proposals(lib,pcm,end,sources,channel_mask=0):
     if len(sources)!=1:return ()  # The display and verifier admit at most two sources.
     rid,position=sources[0]
@@ -29,13 +48,21 @@ def proposals(lib,pcm,end,sources,channel_mask=0):
         present=query[qfirst:qfirst+length]
         dot=float(present@ref);mixed_power=float(present@present)
         if abs(dot)/math.sqrt(max(1e-20,power*mixed_power))<.3:continue
-        residual=query.copy();residual[qfirst:qfirst+length]-=(dot/power)*ref
+        residual=query.copy()
+        early = getattr(lib, 'early_sequence', False)
+        if early:
+            residual[qfirst:qfirst+length] = _subtract(present, ref, dot/power, sr)
+        else:
+            residual[qfirst:qfirst+length] -= (dot/power)*ref
         if float(residual@residual)<.03*float(query@query):continue
         hashes=defaultdict(set)
         lib._add(hashes,residual,lib.raw,(0,HOP//2))
         lib._add(hashes,residual,lib.target,(0,HOP//2))
         lib.last_diagnostics.update(cache_hits=0,sqlite_reads=0)
-        rows=lib._candidates(hashes,duration)
+        if early:
+            rows=lib._candidates(hashes,duration,early=True,short_rescue=True)
+        else:
+            rows=lib._candidates(hashes,duration)
         values=[]
         for row in rows:
             aid=lib.tracks[row['n']][0]

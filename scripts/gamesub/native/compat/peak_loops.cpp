@@ -60,3 +60,31 @@ GS_EXPORT int64_t gs_peak_pair(const int64_t* peaks,uint64_t n,uint32_t mindt,ui
     }
     return int64_t(kept);
 }
+
+// Sliding, nearest-padded time median for the 21-frame whitening filter.
+// Keep the sorted window across adjacent frames; only one value changes.
+GS_EXPORT int gs_time_median21(uint32_t rows, uint32_t cols, const double* input,
+                               double* output) noexcept {
+    if (!rows || !cols || !input || !output) return -1;
+    for (size_t r=0; r<rows; ++r) {
+        const double* x=input+r*cols;
+        double values[21];
+        for (int i=0; i<21; ++i)
+            values[i]=x[std::clamp<int64_t>(i-10,0,int64_t(cols)-1)];
+        std::sort(values,values+21);
+        output[r*cols]=values[10];
+        for (size_t t=1; t<cols; ++t) {
+            const double old=x[t>11 ? t-11 : 0], next=x[std::min<size_t>(cols-1,t+10)];
+            if (old!=next) {
+                int j=0;
+                while (j<21 && values[j]!=old) ++j;
+                if (j==21) return -1;
+                while (j<20 && values[j+1]<next) {values[j]=values[j+1]; ++j;}
+                while (j>0 && values[j-1]>next) {values[j]=values[j-1]; --j;}
+                values[j]=next;
+            }
+            output[r*cols+t]=values[10];
+        }
+    }
+    return 0;
+}

@@ -60,7 +60,7 @@ namespace {bool prepareStartupPreset(const engine::PresetEntry& entry, engine::C
 }
 } // namespace
 QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesystem::path dataDirectory,
-                                QObject* parent)
+                                QObject* parent, const QString& gameSubStartupError)
     : QObject(parent), impl_(std::make_unique<Impl>(engine, std::move(dataDirectory))) {
     if (auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
         connect(app, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
@@ -68,7 +68,11 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         });
     }
     liveTranslation_ = new LiveTranslation(QString::fromStdWString(impl_->dataDir.wstring()), this);
-    auto* gameSubUpdates = new GameSubUpdates(this);
+    gameSub_ = new GameSubController(this, gameSubStartupError);
+    if (gameSub_->startupBlocked()) {
+        QTimer::singleShot(0, this, [this] { emit notice(gameSub_->statusText(), true); });
+    }
+    auto* gameSubUpdates = new GameSubUpdates(*gameSub_, this);
     gameSubUpdates_ = gameSubUpdates;
     connect(gameSubUpdates, &GameSubUpdates::notice, this, &QmlPlayerBridge::notice);
     connect(gameSubUpdates, &GameSubUpdates::changed, this, [this, gameSubUpdates] {
@@ -77,7 +81,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             emit gameSubChanged();
         }
     });
-    gameSub_ = new GameSubController(this);
+    connect(gameSubUpdates, &GameSubUpdates::subtitlesInstalled,
+            this, &QmlPlayerBridge::refreshGameSubLanguages);
     connect(gameSub_, &GameSubController::changed, this, [this] {
         drawSubtitleOverlay();
         emit gameSubChanged();
@@ -113,10 +118,11 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // anything below samples the capabilities or restores the saved chain.
     impl_->loadPrefs();
     applySavedGamepadButtonMap();
-    gameSub_->setTraditionalChinese(i18n::current() == QLatin1String("zh-TW"));
+    refreshGameSubLanguages();
     gameSub_->setSourceLabels(tr("电台:") + QChar(0x00a0), tr("播客:") + QChar(0x00a0));
     gameSub_->setOffsetMs(gameSubOffsetMs());
     gameSub_->setNpcMode(gameSubNpcMode());
+    applyPreference(QStringLiteral("gameSubMediaStereoFilter"));
     gameSub_->setAppearance(impl_->gameSubAppearance());
     applyPreference(QStringLiteral("gameSubEnabled"));
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)

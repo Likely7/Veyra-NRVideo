@@ -1,4 +1,5 @@
 """Packed NPC storage must preserve SQLite order, hot hashes, ranges and evidence."""
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 import gc
@@ -100,7 +101,7 @@ class NpcPackedTests(unittest.TestCase):
         from gamesub.compact_postings import build
         folder=self.root/'building'
         meta=build(self.path,folder,self.cfg,hashlib.sha256(self.path.read_bytes()).hexdigest(),full_postings=True)
-        with sqlite3.connect(self.meta)as db:
+        with closing(sqlite3.connect(self.meta)) as db, db:
             db.execute("INSERT INTO meta VALUES('npc_postings','npc.postings.index.json')")
         meta.update(binding='metadata_sha256',metadata_bytes=self.meta.stat().st_size,
                     metadata_sha256=hashlib.sha256(self.meta.read_bytes()).hexdigest())
@@ -114,8 +115,10 @@ class NpcPackedTests(unittest.TestCase):
         path=self.root/'resources.json';path.write_text(json.dumps(dict(version=1,resources=[dict(
             id='npc',backend='landmark',database=str(self.meta),config=asdict(self.cfg))])))
         resource,=load_resources(path)
-        self.assertEqual(resource.backend,'compact')
-        self.assertEqual(resource.index,(self.root/'npc.postings.index.json').resolve())
+        # Official 2.2.5 keeps the manifest declaration and discovers the
+        # packed sidecar when the NPC library is opened.
+        self.assertEqual(resource.backend,'landmark')
+        self.assertIsNone(resource.index)
         self.native=resource.open()
         self.assertEqual(type(self.native).__name__,'NativeNpcLibrary')
         self.assertIsNotNone(self.native.index)

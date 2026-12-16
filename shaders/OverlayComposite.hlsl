@@ -13,7 +13,8 @@ cbuffer OverlayConstants : register(b0)
     float2 rtSize;    // width, height of destination RT
     float2 bgOrigin;  // pixel offset of bgTex origin = floor(dstRect.xy) for mode == 2
     uint mode;        // 0=SDR, 1=scRGB, 2=HDR10 PQ linear blend over bgTex, 3=HDR10 PQ standalone UI
-    uint3 reserved;
+    float hdrWhiteNits;
+    uint2 reserved;
 };
 
 struct VSOut
@@ -52,7 +53,7 @@ float4 psMain(VSOut input) : SV_Target
     }
 
     const float3 srgb = saturate(over.rgb / over.a);
-    const float3 hudLin = srgbToLinear(srgb) * (203.0 / 80.0);
+    const float3 hudLin = srgbToLinear(srgb) * (hdrWhiteNits / 80.0);
 
     if (mode == 1u) {
         return float4(hudLin * over.a, over.a);

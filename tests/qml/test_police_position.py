@@ -97,18 +97,18 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     native_prompts = QRectF(1320,980,600,100)
     check('detailed card and radio leave the native lower-right prompt band clear',
           not rect(card).intersects(native_prompts) and not rect(plate()).intersects(native_prompts))
-    check('short radio keeps its independent 300px minimum', plate().width() == 300)
+    check('short radio fits its own contents independently', 0 < plate().width() < 620)
     win.grabWindow().save(str(args.out_dir/'detailed.png'))
     apply(caption=long)
     edges('long bilingual')
-    check('long radio reaches 500px without widening the status card', plate().width() == 500 and card.width() == initial_card_width)
+    check('long radio reaches 620px without widening the status card', plate().width() == 620 and card.width() == initial_card_width)
     win.grabWindow().save(str(args.out_dir/'long-bilingual.png'))
     tick = next(x for x in descendants(plate()) if x.objectName() == 'policeCaptionPrimaryTicker')
     phase = val(tick, 'resetKey')
     apply(policeStatus=minimal)
     edges('collapsed card')
     check('card contraction leaves the existing radio presentation intact',
-          card.width() == 260 and plate().width() == 500 and bool(phase) and val(tick,'resetKey') == phase)
+          card.width() == 260 and plate().width() == 620 and bool(phase) and val(tick,'resetKey') == phase)
 
     event_state = dict(full, deployments=full['deployments']+[dict(unit='路障',stage='deploying',updatedAt=100)])
     apply(policeStatus=event_state)
@@ -166,7 +166,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     check('live card expansion stays attached to the right and bottom safe edges',
           all(abs(r-1888)<.02 and abs(b-948)<.02 and abs(cr-1888)<.02 for r,b,cr,cb,ct in samples))
     check('radio tracks the animated card without overlap or changing its width',
-          all(abs(ct-cb-8)<.02 for r,b,cr,cb,ct in samples) and plate().width()==500)
+          all(abs(ct-cb-8)<.02 for r,b,cr,cb,ct in samples) and plate().width()==620)
     QTest.qWait(900)
     before = val(tick, 'offset')
     apply(policePosition='topLeft')
@@ -182,6 +182,63 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     apply(policeStatus=full, caption=dict(visible=True,channels=[short,entertainment]), position='top')
     check('top-center subtitles retain the selected lower-right police stack',
           not val(police,'captionOutsideStack') and rect(plate()).bottom() < rect(card).top())
+    # The status card follows only its own setting; radio reuses the same
+    # plates as its own position changes, and a detached card keeps control clearance.
+    win.resize(1920,1080)
+    radio_stack = win.findChild(QQuickItem, 'policeCaptionStack')
+    more = dict(long,audioId='long-second',speakerRole='officer',updatedAt=99)
+    latest = dict(short,audioId='short-newest',speakerRole='officer',updatedAt=100)
+    inputs = dict(visible=True, channels=[long,more,latest])
+    apply(caption=inputs,position='belowOfficial',bottomInset=0,policeStatus=full,
+          layout=dict(videoRect=QRectF(0,0,1920,1080)),policeStatusPosition='bottomRight')
+    for preset,edge,direction,anchor in (
+            ('topLeft','left','down',140), ('belowWanted','right','down',204),
+            ('aboveMinimap','left','up',868), ('bottomRight','right','up',None)):
+        apply(policeRadioPosition=preset)
+        r = rect(radio_stack)
+        check(preset+' anchors the three captions to its own side',abs((r.left() if edge=='left' else r.right())
+              -(32 if edge=='left' else 1888))<.02)
+        check(preset+' expands vertically away from its selected edge',
+              val(police,'radioAnchoredBelow')==(direction=='up'))
+        if anchor is not None:
+            check(preset+' uses the native-UI clearance',abs((r.top() if direction=='down' else r.bottom())-anchor)<.02)
+        check(preset+' keeps the card at the configured right edge',abs(rect(card).right()-1888)<.02)
+        check(preset+' gives an independent right-bottom card the lower safe edge',
+              abs(rect(card).bottom()-(948 if preset=='bottomRight' else 1004))<.02)
+        if preset=='bottomRight':
+            check('only the two matching lower-right presets form a stack',abs(rect(card).top()-r.bottom()-8)<.02)
+        win.grabWindow().save(str(args.out_dir/f'presets-{preset}.png'))
+    apply(policeRadioPosition='belowWanted', bottomInset=160)
+    check('player controls still constrain the lowered card',abs(rect(card).bottom()-(1080-160-32))<.02)
+    apply(policeRadioPosition='bottomRight', policeStatusPosition='topLeft', bottomInset=0)
+    check('changing just the card leaves bottom-right radio at its own baseline',
+          rect(card).topLeft()==QPointF(32,140) and abs(rect(radio_stack).bottom()-948)<.02)
+    # The PR card mirrors its sections toward the lower-right corner.
+    headline = win.findChild(QQuickItem, 'policeVisualHeadline')
+    age = win.findChild(QQuickItem, 'policeVisualAge')
+    support_rows = win.findChild(QQuickItem, 'policeSupportSection')
+    apply(policeRadioPosition='topLeft',policeStatusPosition='topLeft')
+    check('left-top places the headline before support and its age on the right',
+          headline.isVisible() and support_rows.isVisible() and rect(headline).bottom()<rect(support_rows).top()
+          and rect(age).left()>rect(headline).center().x())
+    left_card = rect(card)
+    left_blocks = [rect(headline),rect(support_rows)]
+    win.grabWindow().save(str(args.out_dir/'mirror-topLeft.png'))
+    apply(policeRadioPosition='bottomRight',policeStatusPosition='bottomRight')
+    check('right-bottom puts the headline nearest the bottom edge and moves its age to the left',
+          rect(support_rows).bottom()<rect(headline).top() and rect(age).right()<rect(headline).center().x())
+    right_card = rect(card)
+    for left, right in zip(left_blocks,[rect(headline),rect(support_rows)]):
+        check('right-bottom mirrors the vertical distance to the card edge',
+              abs(right_card.bottom()-right.bottom()-(left.top()-left_card.top()))<=1)
+    win.grabWindow().save(str(args.out_dir/'mirror-bottomRight.png'))
+
+    apply(policeRadioPosition='aboveMinimap', policeStatusPosition='bottomRight')
+    win.resize(960,540)
+    apply(layout=dict(videoRect=QRectF(0,0,960,540)))
+    check('split presets retain half-size native safe margins',
+          abs(rect(radio_stack).left()-16)<.02 and abs(rect(radio_stack).bottom()-434)<.02
+          and abs(rect(card).right()-944)<.02 and abs(rect(card).bottom()-502)<.02)
     apply(active=False)
     check('disabled HUD releases all corner content', not val(hud,'hasContent'))
     check('no QML warnings', not warnings)

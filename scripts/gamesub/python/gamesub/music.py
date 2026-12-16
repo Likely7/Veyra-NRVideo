@@ -68,14 +68,17 @@ def song_snapshot(metadata, cues, line, duration, offset, now):
 
     current = next((i for i in range(following-1, -1, -1)
                     if at < cues[i][1] and has_text(i)), -1)
-    if current >= 0:
-        indices = range(max(0, current-1), min(len(cues), current+2))
-    else:
-        # Keep neighboring lines available during instrumentals; neither is
-        # the current lyric. At the ends of a song only one neighbor exists.
-        before = next((i for i in range(following-1, -1, -1) if has_text(i)), None)
-        after = next((i for i in range(following, len(cues)) if has_text(i)), None)
-        indices = [i for i in (before, after) if i is not None]
+    # Align a break with the next verse, but leave current_index at -1 until
+    # its actual start. Preserve the original IDs when skipping empty cues.
+    center = current if current >= 0 else next(
+        (i for i in range(following, len(cues)) if has_text(i)), None)
+    stop = center if center is not None else following
+    before = next((i for i in range(stop-1, -1, -1) if has_text(i)), None)
+    # An intro or outro still has just one dim neighbor.
+    after = None
+    if center is not None and (current >= 0 or before is not None):
+        after = next((i for i in range(center+1, len(cues)) if has_text(i)), None)
+    indices = [i for i in (before, center, after) if i is not None]
     window = []
     for i in indices:
         a, b, original, translation, _ = cues[i]

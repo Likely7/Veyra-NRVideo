@@ -1029,9 +1029,11 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                 "version-change stamp={} clearedNgx={} clearedPyCaches={}",
                 cleanup.stamp, cleanup.clearedNgxCache ? 1 : 0, cleanup.clearedPyCaches));
         }
-        ui::GameSubUpdates::applyAtStartup(gameSubRootFs);
     }
-    ui::QmlPlayerBridge bridge(controller, dataDirectory);
+    const auto gameSubStartupError = ui::GameSubUpdates::applyAtStartup(gameSubRootFs, !updateProbe);
+    if (!gameSubStartupError.isEmpty())
+        veyra::log::warn("gamesub", "GameSub startup disabled: " + gameSubStartupError.toStdString());
+    ui::QmlPlayerBridge bridge(controller, dataDirectory, nullptr, gameSubStartupError);
     logStartupStage(startupOrigin, "bridge-ready");
     if (updateProbe && portable::releaseVersion(bridge.version()) != QString::fromLatin1(argv[2])) return 2;
     bridge.attachVideoWindow(reinterpret_cast<qulonglong>(g_video));
@@ -1066,7 +1068,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
         const QString testRoot = qEnvironmentVariable("VEYRA_TEST_QML_CACHE_ROOT");
         QStringList extraQmlDirs;
         const auto gsUiDir = gameSubRootFs / L"ui";
-        if (portable::plainPath(gsUiDir, true))
+        if (gameSubStartupError.isEmpty() && portable::plainPath(gsUiDir, true))
             extraQmlDirs << QString::fromStdWString(gsUiDir.wstring());
         const auto cache = ui::chooseQmlDiskCache(
             QCoreApplication::applicationDirPath() + QStringLiteral("/qml/Veyra"),

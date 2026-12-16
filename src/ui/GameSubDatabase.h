@@ -3,9 +3,33 @@
 
 #include <array>
 #include <filesystem>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace veyra::ui {
+
+inline bool isValidGameSubLocale(std::string_view locale) {
+    const auto letter = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
+    for (int subtag = 0; subtag != 4; ++subtag) {
+        const auto end = locale.find('-');
+        const auto token = locale.substr(0, end);
+        if (token.size() < 2 || token.size() > (subtag == 0 ? 3u : 8u)) return false;
+        for (const char c : token)
+            if (!letter(c) && !(subtag != 0 && c >= '0' && c <= '9')) return false;
+        if (end == std::string_view::npos) return true;
+        locale.remove_prefix(end + 1);
+    }
+    return false;
+}
+
+struct GameSubLanguageInfo {
+    std::string id;
+    std::string label;
+};
+
+std::vector<GameSubLanguageInfo> scanGameSubLanguages(const std::filesystem::path& userRoot,
+                                                     const std::filesystem::path& bundledRoot);
 
 inline std::filesystem::path findGameSubResources(const std::filesystem::path& root) {
     const auto candidate = root / L"resources.json";

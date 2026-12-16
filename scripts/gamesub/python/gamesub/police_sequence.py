@@ -1,6 +1,6 @@
 """Causal, candidate-directed police confirmation. No discovery, labels or partial subtitles."""
 from collections import deque
-from dataclasses import dataclass,field
+from dataclasses import dataclass,field,replace
 from functools import lru_cache
 import math
 import numpy as np
@@ -27,15 +27,25 @@ class Hyp:
     last_check:float=-1e9
     spectrum_offsets:set=field(default_factory=set)
     published_until:float=-1e9
+    retrieval_lag:float=0.
 
 class Sequence:
     def __init__(self,lib,mode=2):
         self.lib,self.mode=lib,mode
         self.sr=lib.cfg.rate;self.B=round(.12*self.sr);self.radius=round(.075*self.sr)
-        self.states=[];self.emitted=[];self.decisions=deque(maxlen=128);self.last_origin=-1e9
         self.features=lru_cache(maxsize=64)(self._features)
         self.weight=lru_cache(maxsize=8192)(self._weight)
+        self.reset()
+
+    def reset(self):
+        self.states=[];self.emitted=[];self.decisions=deque(maxlen=128);self.last_origin=-1e9
         self.followers=[];self.frames=0;self.counters=dict(nominations=0,states=0,blocks=0,reused=0,masked=0,contrary=0,positive=0,late=0)
+
+    def close(self):
+        self.reset()
+        self.features.cache_clear()
+        self.weight.cache_clear()
+        self.features=self.weight=None
 
     @property
     def follow(self):
@@ -48,9 +58,9 @@ class Sequence:
     def _joint(self,left,right,pcm,end,cache):
         """Two references must add independent present-time sound on held-out blocks.
 
-        Alignment is fixed by the earlier source-specific fit. Fit only two
-        gains on one disjoint block; verify them on two separated later blocks.
-        Similar references and an absent second voice cannot satisfy this test.
+        With both alignments fixed, first check a constant mix on held-out
+        blocks. For alternating voices require independent contributions on
+        separated blocks after projecting out the competing reference.
         """
         a,b=self._hypothesis(left),self._hypothesis(right)
         if a.public==b.public and abs(a.aligned-b.aligned)<.16:return None
@@ -93,7 +103,78 @@ class Sequence:
                 last=te
                 if len(held)>=2 and end-te<=self.lib.cfg.fresh:
                     return dict(view=view,gains=list(fit),holdouts=held)
+        if a.public == b.public:return None
+        # The cache also holds spectral masks, which are not waveform views.
+        return self._alternating(a, b, r1, r2, end, {v: cache[v] for v in pcm})
+
+    def _alternating(self, a, b, r1, r2, end, cache):
+        sr, B = self.sr, self.B
+        # Project the competing reference out of each short block. Count
+        # separated contributions on one view, even if only one speaker
+        # dominates at a time. Neither alignment window may count.
+        size = B//2
+        for view,q in cache.items():
+            start=end-len(q)/sr
+            lo=max(start+.075,a.aligned,b.aligned)
+            hi=min(end,a.aligned+len(r1)/sr,b.aligned+len(r2)/sr)
+            hits=[[],[]]
+            for k in range(int((hi-lo)*sr/size)):
+                ts=lo+k*size/sr; te=ts+size/sr
+                if any(ts<h.fit[1]-1e-6 and te>h.fit[0]+1e-6 for h in (a,b)):continue
+                i,j,l=(round((ts-t)*sr) for t in (a.aligned,b.aligned,start))
+                x,y,z=r1[i:i+size],r2[j:j+size],q[l:l+size]
+                if min(len(x),len(y),len(z))<size:continue
+                xx,yy,xy,zz,zx,zy=map(float,(x@x,y@y,x@y,z@z,z@x,z@y))
+                if min(xx,yy,zz)<1e-8 or xy*xy>.64*xx*yy:continue
+                for lane,(polarity,power,other,dot,cross) in enumerate((
+                        (a.polarity,xx,yy,zx,zy),(b.polarity,yy,xx,zy,zx))):
+                    unique=polarity*(dot-cross*xy/other)
+                    ref_energy=power-xy*xy/other
+                    if (unique>0 and unique**2>=.26**2*ref_energy*zz and
+                            unique**2>=.36**2*ref_energy*(zz-cross*cross/other)):
+                        hits[lane].append((k,te))
+            # A clean lead-in or tail may provide the second holdout.
+            # Require actual shared-interval evidence for BOTH voices first.
+            if not all(hits):
+                continue
+            for lane, (source, other, ref) in enumerate(((a,b,r2),(b,a,r1))):
+                if source.view != view:
+                    continue
+                other_end = other.aligned + len(ref)/sr
+                for index, (kind, corr, decoy) in source.blocks.items():
+                    if kind != 'positive' or corr < .38 or corr-decoy < .20:
+                        continue
+                    t = source.aligned + index*B/sr
+                    if t+B/sr <= other.aligned or t >= other_end:
+                        hits[lane].append((round((t-lo)*sr/size), t+B/sr))
+                hits[lane].sort()
+            if all(h[-1][0]-h[0][0]>=3 and end-h[-1][1]<=self.lib.cfg.fresh for h in hits):
+                return dict(view=view,independent=hits)
         return None
+    def _has_distinct_audio(self, candidate, winner, end):
+        """Keep a weak, alternating voice alive only with a recent disjoint block.
+
+        This only preserves a hypothesis. It cannot authorize a subtitle.
+        Shared prefixes correlate with the winner and remain subject to reset.
+        """
+        if candidate.aligned is None or winner.aligned is None:
+            return False
+        sr, B = self.sr, self.B
+        ref = self.features(candidate.rid)[0]
+        other = self.features(winner.rid)[0]
+        for i, (kind, corr, decoy) in candidate.blocks.items():
+            if kind != 'positive' or corr < .38 or corr-decoy < .2:
+                continue
+            t = candidate.aligned + i*B/sr
+            j = round((t-winner.aligned)*sr)
+            if end-(t+B/sr) > self.lib.cfg.fresh or j < 0 or j+B > len(other):
+                continue
+            x, y = ref[i*B:(i+1)*B], other[j:j+B]
+            norm = math.sqrt(max(1e-20, float(x@x)*float(y@y)))
+            if abs(float(x@y)) < .25*norm:
+                return True
+        return False
+
     def _features(self,rid):
         ref=self.lib.references(rid)
         n=self.lib.by_id[rid]
@@ -105,7 +186,7 @@ class Sequence:
         ix=self.lib.posting_index
         # Monotonic rarity proxy from installed posting counts, not a calibrated LR.
         return 1.+max(0.,math.log((ix.cap+1)/(1+int(ix.counts[h]))))/math.log1p(ix.cap)
-    def _nominate(self,stamp,p,winlen):
+    def _nominate(self,stamp,p,winlen,lag=0.):
         sr=self.sr;dur=winlen/sr
         for row in p.rows:
             if row['count']<self.lib.options.candidate_votes:continue
@@ -114,7 +195,7 @@ class Sequence:
             self.counters['nominations']+=1
             h=next((s for s in self.states if s.rid==rid and s.view==p.view and abs(s.origin-origin)<=.075),None)
             if h is None:
-                h=Hyp(rid,public,variant,n,p.view,origin,stamp,last=stamp);self.states.append(h);self.counters['states']+=1
+                h=Hyp(rid,public,variant,n,p.view,origin,stamp,last=stamp,retrieval_lag=lag);self.states.append(h);self.counters['states']+=1
             # Count each reference event only once even across phases, delayed lanes and ticks.
             ref,pairs,by=self.features(rid)
             d=round((row['position']-dur)*sr/HOP)
@@ -124,6 +205,23 @@ class Sequence:
                 if (rt is not None and abs(rt-pos)<=1 and
                         h.origin+(rt+(key&63))*HOP/sr>h.consumed_until):h.hashes.add((rt,key))
     def _process(self,h,pcm,end,cache):
+        row = self._evaluate(h,pcm,end,cache)
+        if (row is None or h.published_until >= 0 or
+                (not row['contrary'] and (row['ok'] or row['blocks'] >= 2))):
+            return row
+        # A short early seed can line up with a peak a few samples off.
+        # Keep the existing fit unless a different one verifies independently.
+        trial = replace(h, aligned=None, fit=None, tried=set(h.tried), blocks={},
+                        intervals=[], spectrum_offsets=set(), spectral=0, spectrum_stamp=-1e9,
+                        last=h.first)
+        other = self._evaluate(trial,pcm,end,cache)
+        if (other is not None and other['ok'] and abs(trial.aligned-h.aligned) > 1/self.sr
+                and (not row['ok'] or other['score'] > row['score']+.10)):
+            vars(h).update(vars(trial))  # Keep the same object in the active list.
+            return other
+        return row
+
+    def _evaluate(self,h,pcm,end,cache):
         sr,B,R=self.sr,self.B,self.radius;ref,pairs,_=self.features(h.rid)
         if h.view not in pcm:return None
         raw=pcm[h.view];L=len(raw);start=end-L/sr
@@ -180,7 +278,7 @@ class Sequence:
             if key not in h.spectrum_offsets:
                 h.spectrum_offsets.add(key)
                 rr=pairs[(pairs[:,0]>=center+1)&(pairs[:,0]<=center+L//HOP-2)]
-                hit=verify_rows(rr,raw,center)
+                hit=verify_rows(rr,raw,center,cache=cache,view=h.view)
                 if hit and abs(hit[0]-center)<=2 and hit[1]>=12:
                     acoustic_stamp=start+hit[2]*HOP/sr
                     if end-acoustic_stamp<=.30:
@@ -209,14 +307,29 @@ class Sequence:
         return dict(ok=bool(ok),score=score,id=h.public,rid=h.rid,origin=h.aligned,view=h.view,
                     fit=h.fit_corr,blocks=len(best),contrary=negative,hashes=nh,reference_recall=recall,
                     spectrum=spec,age=age)
-    def step_many(self,pcm,end,arrivals,wall):
+    def _surrounds_last(self, winner):
+        # A shorter interruption can lock first. Require a fit before it
+        # began and a disjoint positive block after it ended. Neither a
+        # shared prefix nor audio confined to the interruption is enough.
+        if winner.fit[1] > self.last_origin:
+            return False
+        previous = next((r for r in reversed(self.decisions) if r['visible']), None)
+        if (not previous or previous['origin'] != self.last_origin
+                or previous['id'] == winner.public or previous.get('joint')):
+            return False
+        stopped = previous['origin'] + self.lib.track_duration(self.lib.by_id[previous['rid']])
+        return any(kind == 'positive' and winner.aligned + i*self.B/self.sr >= stopped
+                   for i, (kind, _, _) in winner.blocks.items())
+
+    def step_many(self,pcm,end,arrivals,wall,*,cache=None):
         for stamp,length,props in arrivals:
             if end-stamp>self.lib.cfg.window or stamp>end+.0001:continue
-            for p in props:self._nominate(stamp,p,length)
-        self.states=[s for s in self.states if end-s.last<=1.0 and end-s.origin<=self.lib.tracks[s.n][2]+.75]
-        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.tracks[h.n][2]+self.lib.cfg.fresh]
+            for p in props:self._nominate(stamp,p,length,end-stamp)
+        self.states=[s for s in self.states if end-s.last<=1.0 and end-s.origin<=self.lib.track_duration(s.n)+.75]
+        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.track_duration(h.n)+self.lib.cfg.fresh]
         if not self.states and not self.followers:return []
-        views=dict(audio_views(pcm,getattr(self.lib,'audio_channel_mask',0)));cache={}
+        views=dict(audio_views(pcm,getattr(self.lib,'audio_channel_mask',0)))
+        if cache is None:cache={}
         rows=[r for s in self.states+self.followers if (r:=self._process(s,views,end,cache)) is not None]
         for row in rows:row['independent_ok']=row['ok']
         # Do not infer a contradiction merely from loud background. A competing
@@ -272,18 +385,27 @@ class Sequence:
             # The winner may no longer be in the live list on the next tick.
             # A defeated hypothesis cannot subsequently acquire the display
             # using the shared prefix that just lost this comparison.
+            winner=self._hypothesis(row)
             for alt in rows:
                 if not alt.get('competitive_contradictions') or alt['id']==public:continue
                 if any(alt['rid']==r['rid'] and alt['origin']==r['origin'] for r in selected):continue
                 for h in self.states:
                     if h.rid==alt['rid'] and abs(h.origin-alt['origin'])<=.08:
+                        if self._has_distinct_audio(h, winner, end):
+                            continue
                         h.consumed_until=end;h.blocks.clear();h.hashes.clear();h.intervals.clear()
                         h.fit=None;h.aligned=None;h.spectral=0;h.spectrum_stamp=-1e9
-            winner=self._hypothesis(row)
             self.emitted.append((public,o));self.states=[s for s in self.states if not(s.public==public and abs(s.origin-o)<.16)]
             while len(self.emitted)>64:self.emitted.pop(0)
-            duration=self.lib.tracks[self.lib.by_id[rid]][2]
-            visible=wall-o-duration<=.35 and (o>=self.last_origin-.18 or bool(row.get('joint')))
+            duration=self.lib.track_duration(self.lib.by_id[rid])
+            # A late rescue result may have been nominated while the voice
+            # was still playing. Account only for measured retrieval delay,
+            # bounded by the same 750 ms horizon as the acoustic evidence.
+            grace = .35
+            if winner.first <= o+duration and row['blocks'] >= 2:
+                grace = min(.75, grace+winner.retrieval_lag)
+            visible=wall-o-duration<=grace and (o>=self.last_origin-.18 or bool(row.get('joint'))
+                                              or self._surrounds_last(winner))
             self.decisions.append(dict(row,stamp=end,wall=wall,visible=visible))
             if not visible:self.counters['late']+=1;continue
             if not row.get('joint'):self.followers=[]
@@ -297,12 +419,13 @@ class Sequence:
         matches=self.step_many(pcm,end,arrivals,wall)
         return matches[0] if matches else None
 
-    def continuations(self,pcm,end):
+    def continuations(self,pcm,end,*,cache=None):
         # Refresh a confirmed long recording only when *new* aligned acoustic
         # evidence arrives, so its following cues can be published without a
         # second occurrence or extending playback through silence.
-        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.tracks[h.n][2]+self.lib.cfg.fresh]
-        matches=[];views=dict(audio_views(pcm,getattr(self.lib,'audio_channel_mask',0)));cache={}
+        self.followers=[h for h in self.followers if end-h.aligned<=self.lib.track_duration(h.n)+self.lib.cfg.fresh]
+        matches=[];views=dict(audio_views(pcm,getattr(self.lib,'audio_channel_mask',0)))
+        if cache is None:cache={}
         for h in self.followers:
             r=self._process(h,views,end,cache)
             if r and h.last>h.published_until+1e-6 and end-h.last<=.35:
@@ -324,6 +447,12 @@ class SequenceChannel(PriorityVerifyChannel):
         self.mode=mode;self.arrivals=[];self.new_pcm=False;self.sequence_stats={}
         self.published_lanes=[];self.lane_presentations={}
         super().__init__(resource,npc_mode,budget_ms)
+
+    def expected_snapshot(self, end):
+        # Sequence scores both speakers on original PCM. It never consumes
+        # the legacy single-anchor switch guard or its full-index probe.
+        return None
+
     def submit(self,window,proposals=()):
         with self.cv:
             if self.closed or self.error:return
@@ -332,6 +461,13 @@ class SequenceChannel(PriorityVerifyChannel):
         with self.cv:
             if self.closed or generation!=self.generation or self.error:return
             if proposals:
+                # Apply the same age rule as step_many while queued, so a slow
+                # verifier cannot retain PCM windows it would only discard.
+                if self.latest_window is not None:
+                    end=self.latest_window.end
+                    width=self.resource.config.window
+                    self.arrivals=[(w,p) for w,p in self.arrivals if end-w.end<=width]
+                    if end-window.end>width:return
                 # Keep all timely lanes, track their acoustic timestamps independently.
                 self.arrivals.append((window,tuple(proposals)))
                 self.cv.notify()
@@ -382,9 +518,11 @@ class SequenceChannel(PriorityVerifyChannel):
 
     def _run(self):
         from time import perf_counter
-        lib=None
+        lib=seq=None
         try:
-            lib=self.resource.open();lanes=[];gen=-1;self.ready.set()
+            lib=self.resource.open()
+            seq=Sequence(lib,self.mode)
+            lanes=[];gen=-1;self.ready.set()
             while True:
                 with self.cv:
                     self.cv.wait_for(lambda:self.closed or self.new_pcm or bool(self.arrivals and self.latest_window))
@@ -392,7 +530,7 @@ class SequenceChannel(PriorityVerifyChannel):
                     cur=self.generation;w=self.latest_window;packets,self.arrivals=self.arrivals,[]
                     self.new_pcm=False
                 if cur!=gen:
-                    lanes=[];seq=Sequence(lib,self.mode);self.sequence=seq;gen=cur
+                    lanes=[];seq.reset();gen=cur
                 if w is None:continue
                 t=perf_counter()
                 # No need to resample empty searches; presentation retains its own clock.
@@ -401,8 +539,9 @@ class SequenceChannel(PriorityVerifyChannel):
                     lib.audio_channel_mask=w.channel_mask
                     y=w.pcm(lib.cfg,multichannel=True)
                     arrivals=[(ww.end,len(ww.pcm(lib.cfg,multichannel=True)),pp) for ww,pp in packets]
-                    matches=seq.step_many(y,w.end,arrivals,_clock_us()/1e6)
-                    matches+=seq.continuations(y,w.end)
+                    cache={}
+                    matches=seq.step_many(y,w.end,arrivals,_clock_us()/1e6,cache=cache)
+                    matches+=seq.continuations(y,w.end,cache=cache)
                 for match,view in matches:
                     origin=match.capture_timestamp-match.offset_seconds
                     lane=next((v for v in lanes if v['id']==match.audio_id and abs(v['origin']-origin)<.16),None)
@@ -415,7 +554,7 @@ class SequenceChannel(PriorityVerifyChannel):
                         display=Display();engine=Engine(lib,display)
                         lane.update(id=match.audio_id,origin=origin,display=display,engine=engine,
                                     token=(cur,lane['slot'],round(origin*lib.cfg.rate)),
-                                    end=origin+lib.tracks[lib.by_id[match.reference_id or match.audio_id]][2])
+                                    end=origin+lib.track_duration(lib.by_id[match.reference_id or match.audio_id]))
                     ev=Evidence(match,can_switch=True,can_lock=True,split_pcm_confirmed=True,query_view=view)
                     lane['engine']._apply_evidence(ev,w.end,0.,False,t)
                 with self.cv:
@@ -435,9 +574,11 @@ class SequenceChannel(PriorityVerifyChannel):
             self.error=f'{type(exc).__name__}: {exc}'
         finally:
             self.ready.set()
+            if seq is not None:seq.close()
             if lib is not None:lib.close()
 
     def close(self,wait=True):
         super().close(wait)
         with self.cv:
+            self.arrivals=[]
             self.published_lanes=[];self.lane_presentations={}

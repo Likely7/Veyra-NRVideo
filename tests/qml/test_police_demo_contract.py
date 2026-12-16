@@ -48,15 +48,15 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         hud.setProperty("status", state)
         QTest.qWait(35)
 
-    visual_labels = dict(visual="报告目视", regained="恢复目视", lost="失去目视", reported="接到报案", suspected="疑似发现")
+    visual_labels = dict(visual="目视追捕", regained="重新目视", lost="失去目视", reported="接到报案", suspected="疑似发现")
     palette = dict(reported=("#ffffff", True), responding=("#999999", False),
                    pursuit=("#ffffff", False), visual_lost=("#999999", False),
                    heat_known=("#ed2939", False), heat_unknown=("#ed2939", True),
                    inactive=("#3b3b3b", False))
     support = dict(requested="空中单位在途", ordered="空中单位在途", authorized="空中单位在途",
                    dispatched="空中单位在途", expected="空中单位在途", en_route="空中单位在途",
-                   arriving="空中单位在途", on_scene="空中单位已到场", withdrawing="空中单位撤离中",
-                   returning="空中单位撤离中", withdrawn="空中单位已撤离", refueling="空中单位不可用",
+                   arriving="空中单位在途", on_scene="空中单位已到场", withdrawing="空中单位返航中",
+                   returning="空中单位返航中", withdrawn="空中单位已撤离", refueling="空中单位不可用",
                    unavailable="空中单位不可用", reported="")
     for corner in ("topLeft", "bottomRight"):
         hud.setProperty("position", corner)
@@ -66,7 +66,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             divider = win.findChild(QQuickItem,"policeStatusDivider")
             check(corner+" "+state+" single-row has no divider", not divider.isVisible())
         apply(dict(visual=dict(state="lost",updatedAt=99),search=dict(state="active",updatedAt=99)))
-        check(corner+" lost and search share approved headline", value(hud,"headerLabel")=="失去目视 · 继续搜索")
+        check(corner+" lost and search share approved headline", value(hud,"headerLabel")=="失去目视 · 搜寻中")
         for state, label in dict(ordered="已下达搜索指令", standdown="已下达撤回指令").items():
             apply(dict(search=dict(state=state,updatedAt=99)))
             check(corner+" search "+state+" remains visible", value(hud,"hasAnyStatus") and value(hud,"searchLabel")==label)

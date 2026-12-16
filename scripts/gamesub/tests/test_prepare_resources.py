@@ -1,4 +1,5 @@
-from contextlib import closing
+from contextlib import closing, redirect_stdout
+import io
 import importlib.util
 import json
 from pathlib import Path
@@ -12,6 +13,7 @@ import numpy as np
 from gamesub.prepare_resources import (
     CANDIDATE, DELTA, DISTRIBUTION, HASHES, READY, REQUEST, TRACK, prepare,
 )
+from stage_distribution import write_distribution
 from stage_gamesub_resources import stage_resources
 
 
@@ -66,14 +68,18 @@ class PrepareResourcesTests(unittest.TestCase):
     def test_first_launch_restores_identical_runtime_files(self):
         self.assertTrue((self.small/REQUEST).is_file())
         self.assertFalse((self.small/'resources.json').exists())
-        self.assertFalse((self.small/'police/dispatch.postings.packed.npy').exists())
-        self.assertFalse((self.small/'police/police-metadata.sqlite').exists())
-        prepare(self.small)
+        self.assertFalse((self.small/'recognition/police/dispatch.postings.packed.npy').exists())
+        self.assertFalse((self.small/'recognition/police/police-metadata.sqlite').exists())
+        self.assertTrue((self.small/'languages/zh-Hans/police_dispatch.bundled.sqlite').exists())
+        output = io.BytesIO()
+        with io.TextIOWrapper(output, encoding='cp1252') as stdout, redirect_stdout(stdout):
+            prepare(self.small)
+            self.assertIn(b'Preparing offline GameSub resources...', output.getvalue())
         self.assertEqual((self.small/READY).read_bytes(),(self.small/REQUEST).read_bytes())
         for f in self.full.rglob('*'):
             if f.is_file():
                 self.assertEqual(f.read_bytes(),(self.small/f.relative_to(self.full)).read_bytes(),f)
-        existing=self.small/'police/dispatch.tracks.sqlite'
+        existing=self.small/'recognition/police/dispatch.tracks.sqlite'
         stamp=existing.stat().st_mtime_ns
         prepare(self.small)
         self.assertEqual(existing.stat().st_mtime_ns,stamp)
@@ -94,36 +100,57 @@ class PrepareResourcesTests(unittest.TestCase):
         stage_resources(base, compact, compact=True, unified_police=source/'unified.json')
         doc=json.loads((full/'resources.json').read_text())
         self.assertEqual([r['id'] for r in doc['resources']], ['radio','police_unified'])
-        self.assertEqual(doc['resources'][1]['database'], 'police/unified.tracks.sqlite')
+        self.assertEqual(doc['resources'][1]['database'], 'recognition/police/unified.tracks.sqlite')
         recipe=json.loads((compact/DISTRIBUTION/'recipe.json').read_text())
-        self.assertEqual(set(recipe['postings']), {'police/unified.'})
-        self.assertEqual(set(recipe['sqlite']), {'police/unified.tracks.sqlite',
-            'police/unified.subtitles.zh-Hans.sqlite','police/police-metadata.sqlite'})
+        self.assertEqual(set(recipe['postings']), {'recognition/police/unified.'})
+        self.assertEqual(set(recipe['sqlite']), {'recognition/police/unified.tracks.sqlite',
+            'recognition/police/police-metadata.sqlite'})
         prepare(compact)
         for file in full.rglob('*'):
             if file.is_file():self.assertEqual(file.read_bytes(), (compact/file.relative_to(full)).read_bytes())
 
     def test_bad_download_never_activates_and_retries_with_good_data(self):
-        blob=self.small/DISTRIBUTION/('police/dispatch.'+DELTA)
+        blob=self.small/DISTRIBUTION/('recognition/police/dispatch.'+DELTA)
         original=blob.read_bytes()
         blob.write_bytes(original[:-1]+bytes([original[-1]^1]))
         with self.assertRaisesRegex(ValueError,'checksum'):
             prepare(self.small)
         self.assertFalse((self.small/READY).exists())
         self.assertFalse((self.small/'resources.json').exists())
-        self.assertFalse((self.small/'police/dispatch.track-postings.packed.npy').exists())
+        self.assertFalse((self.small/'recognition/police/dispatch.track-postings.packed.npy').exists())
         blob.write_bytes(original)
-        shutil.copyfile(self.full/'police/police-metadata.sqlite',self.small/'police/police-metadata.sqlite')
+        shutil.copyfile(self.full/'recognition/police/police-metadata.sqlite',self.small/'recognition/police/police-metadata.sqlite')
         prepare(self.small)
         self.assertTrue((self.small/READY).is_file())
 
     def test_refuses_an_unrelated_existing_file(self):
-        target=self.small/'police/dispatch.tracks.sqlite'
+        target=self.small/'recognition/police/dispatch.tracks.sqlite'
         target.write_bytes(b'other pack')
         with self.assertRaisesRegex(ValueError,'checksum'):
             prepare(self.small)
         self.assertFalse((self.small/'resources.json').exists())
         self.assertEqual(target.read_bytes(),b'other pack')
+
+
+    def test_old_flat_compact_download_still_restores_at_its_original_paths(self):
+        legacy = self.root/'legacy'
+        (legacy/'police').mkdir(parents=True)
+        old_subtitles = 'police/dispatch.subtitles.zh-Hans.sqlite'
+        manifest = json.loads((self.full/'resources.json').read_text())
+        row, = manifest['resources']
+        for field in ('database', 'index', 'track_index', 'templates', 'police_metadata'):
+            row[field] = row[field].removeprefix('recognition/')
+        row['subtitles']['zh-Hans'] = old_subtitles
+        sources = {Path('police')/file.name: file for file in (self.full/'recognition/police').iterdir()}
+        sources[Path(old_subtitles)] = self.full/'languages/zh-Hans/police_dispatch.bundled.sqlite'
+        removed = write_distribution(manifest, sources, legacy)
+        for name, file in sources.items():
+            if name not in removed:
+                shutil.copyfile(file, legacy/name)
+        prepare(legacy)
+        self.assertEqual(json.loads((legacy/'resources.json').read_text()), manifest)
+        for name, file in sources.items():
+            self.assertEqual((legacy/name).read_bytes(), file.read_bytes(), name)
 
 
 if __name__ == '__main__':

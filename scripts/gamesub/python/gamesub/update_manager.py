@@ -25,15 +25,16 @@ SOURCES = (
     'https://gh-proxy.com/https://raw.githubusercontent.com/liusihang/Veyra-LocalizationPlus/gamesub-updates/',
 )
 HUD_FILES = {'Hud.qml', 'VideoOverlayLayer.qml', 'GameSubCaption.qml', 'PoliceChannelOverlay.qml',
-             'RadioLyricsOverlay.qml', 'LICENSE', 'README.md'}
+             'RadioLyricsOverlay.qml', 'MissionLyric.qml', 'HudLanguage.js', 'LICENSE', 'README.md'}
 MAX_MANIFEST = 65536
-MAX_ZIP = 32 * 1024 * 1024
-MAX_EXPANDED = 64 * 1024 * 1024
+MAX_ZIP = 96 * 1024 * 1024
+MAX_EXPANDED = 128 * 1024 * 1024
+MAX_FILES = 300
 BASE_REVISION = 1
 LICENSE_FILES = {'LICENSE-audfprint'}
 HEX = re.compile(r'[0-9a-f]{64}\Z')
 SAFE_NAME = re.compile(r'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\Z')
-HOSTS = frozenset(('2.2.2', '2.2.4', '2.2.5'))
+HOST_VERSION = re.compile(r'[0-9]{1,4}(?:\.[0-9]{1,4}){2,3}\Z')
 DEVICES = {'con','prn','aux','nul',*(f'{prefix}{n}' for prefix in ('com','lpt') for n in range(10))}
 RECOVERABLE = (OSError, ValueError, BadZipFile, URLError, RuntimeError)
 
@@ -87,7 +88,7 @@ def host(root):
         state = path_in(root.parent, 'current-version.txt')
         with state.open('rb') as stream:
             target = stream.readline(64).decode('ascii').strip()
-    if target not in HOSTS:
+    if not isinstance(target, str) or not HOST_VERSION.fullmatch(target):
         raise ValueError('Unsupported Veyra host')
     return target
 
@@ -180,15 +181,26 @@ def local_revisions(root):
     return {}
 
 def database_notice(root, data):
-    if not data or not version(data.get('generation')):
+    if not isinstance(data, dict) or not version(data.get('generation')):
         return {}
     current = local_revisions(root)
     if not current or current == data.get('revisions'):
         return {}
-    # Revisions include non-orderable content hashes; only notify known older resource sets.
-    if current not in data.get('supersedes', []):
+    # Existing full-library notices use the complete release snapshot. A
+    # signed delta additionally identifies an independently upgradable bank.
+    available = []
+    if data.get('resource_deltas'):
+        try:
+            from gamesub.recognition_offers import recognition_entries
+            _, deltas = recognition_entries(data)
+            available = sorted({a['resource'] for a in deltas if current.get(a['resource']) == a['base']})
+        except (ImportError, ValueError, TypeError):
+            pass  # Older runtimes/announcement schemas still get legacy notices.
+    if not available and current not in (data.get('supersedes') or []):
         return {}
     message = {'version': str(data['generation']), 'notes': str(data.get('notes', ''))[:400]}
+    if available:
+        message['resources'] = available
     if data.get('url'):
         message['url'] = safe_url(data['url'])
     return message
@@ -223,6 +235,13 @@ def allowed(path):
     parts = path.split('/')
     if any(not SAFE_NAME.fullmatch(x) or x.split('.')[0].lower() in DEVICES for x in parts):
         return False
+    if len(parts) == 3 and parts[0] == 'ui':
+        _, directory, name = parts
+        if directory == 'fonts':
+            return (name.endswith(('.ttf', '.otf', '.ttc')) or name == 'README.md'
+                    or (name.startswith('OFL-') and name.endswith('.txt')))
+        if directory == 'icons':
+            return name.endswith('.svg') or name == 'README.md'
     return (len(parts) == 2 and parts[0] == 'ui' and parts[1] in HUD_FILES
             or len(parts) >= 3 and parts[:2] == ['app', 'gamesub']
             and parts[-1] != 'update_manager.py'
@@ -236,7 +255,7 @@ def extract(archive, dest):
             total += info.file_size
             if (not info.filename.startswith('GameSub/') or not allowed(name)
                     or name.casefold() in seen or stat.S_ISLNK(info.external_attr >> 16)
-                    or total > MAX_EXPANDED or len(rows) >= 300):
+                    or total > MAX_EXPANDED or len(rows) >= MAX_FILES):
                 raise ValueError('Unexpected file in GameSub update')
             seen.add(name.casefold())
             target = path_in(dest, *name.split('/'))
@@ -305,8 +324,21 @@ def recover(root, cache):
     shutil.rmtree(path_in(cache, 'backup'), ignore_errors=True)
     return True
 
+def recover_interrupted(root, cache):
+    if not path_in(cache, 'transaction.json').exists():
+        return {'status': 'none'}
+    # Discard this attempt before clearing the journal. A crash during recovery
+    # must never cause the same partially applied package to be retried.
+    for name in ('pending.json', 'package.zip'):
+        path_in(cache, name).unlink(missing_ok=True)
+    recover(root, cache)
+    return {'status': 'recovered'}
+
+
 def apply(root, cache):
-    recovered = recover(root, cache)
+    recovery = recover_interrupted(root, cache)
+    if recovery['status'] == 'recovered':
+        return recovery
     pending = path_in(cache, 'pending.json')
     if not pending.exists():
         return {'status': 'none'}
@@ -318,8 +350,6 @@ def apply(root, cache):
         archive = path_in(cache, 'package.zip')
         if archive.stat().st_size != plugin['bytes'] or digest(archive) != plugin['sha256']:
             raise ValueError('Invalid staged GameSub archive')
-        if recovered:
-            raise ValueError('Interrupted GameSub update was rolled back')
         backup = path_in(cache, 'backup')
         if backup.exists():
             shutil.rmtree(backup)
@@ -355,7 +385,7 @@ def apply(root, cache):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command', choices=('check','stage','apply','config'))
+    p.add_argument('command', choices=('check','stage','apply','recover','config'))
     p.add_argument('root', type=Path)
     p.add_argument('revision', type=int, nargs='?')
     a = p.parse_args()
@@ -370,7 +400,7 @@ def main():
             cache = path_in(root, '.updates')
             cache.mkdir(exist_ok=True)
             answer = (stage(root, cache, a.revision) if a.command == 'stage'
-                      else {'check': check, 'apply': apply}[a.command](root, cache))
+                      else {'check': check, 'apply': apply, 'recover': recover_interrupted}[a.command](root, cache))
         print(json.dumps(answer, ensure_ascii=True), flush=True)
     except (*RECOVERABLE, KeyError, TypeError, AttributeError) as exc:
         print(json.dumps({'status': 'error', 'detail': str(exc)[:350]}, ensure_ascii=True), flush=True)

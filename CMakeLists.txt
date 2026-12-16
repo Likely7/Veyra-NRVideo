@@ -1637,7 +1637,7 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
     src/ui/LiveAsr.cpp src/ui/LiveAsr.h
     src/ui/AsrAudioTap.cpp src/ui/AsrAudioTap.h
     src/ui/GameSubUpdates.h
-    src/ui/GameSubController.cpp src/ui/GameSubController.h src/ui/GameSubSubtitlePolicy.h src/ui/GameSubDatabase.h
+    src/ui/GameSubController.cpp src/ui/GameSubController.h src/ui/GameSubSubtitlePolicy.h src/ui/GameSubDatabase.cpp src/ui/GameSubDatabase.h
     src/ui/AsrModels.cpp src/ui/AsrModels.h
     src/ui/AsrWorker.cpp src/ui/AsrWorker.h
     src/ui/TranslationAssets.cpp src/ui/TranslationAssets.h
@@ -1756,6 +1756,11 @@ if(VEYRA_BUILD_QML_UI AND Qt6_FOUND)
   target_compile_features(veyra_gamesub_paths_tests PRIVATE cxx_std_20)
   target_include_directories(veyra_gamesub_paths_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_test(NAME veyra_gamesub_paths COMMAND veyra_gamesub_paths_tests "${CMAKE_CURRENT_BINARY_DIR}/gamesub-path-test")
+  add_executable(veyra_gamesub_language_tests tests/unit/GameSubLanguageTests.cpp src/ui/GameSubDatabase.cpp)
+  target_compile_features(veyra_gamesub_language_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_gamesub_language_tests PRIVATE /utf-8 /Zc:__cplusplus)
+  target_link_libraries(veyra_gamesub_language_tests PRIVATE Qt6::Core)
+  add_test(NAME veyra_gamesub_language COMMAND veyra_gamesub_language_tests "${CMAKE_CURRENT_BINARY_DIR}/gamesub-language-test")
   add_executable(veyra_video_overlay_layout_tests tests/unit/VideoOverlayLayoutTests.cpp)
   target_compile_features(veyra_video_overlay_layout_tests PRIVATE cxx_std_20)
   target_include_directories(veyra_video_overlay_layout_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)

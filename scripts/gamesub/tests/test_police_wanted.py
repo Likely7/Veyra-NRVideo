@@ -33,7 +33,7 @@ class WantedMetadataTests(unittest.TestCase):
         self.apply(state, project(RECORDS[PURSUIT]))
         self.assertEqual(project(RECORDS[STAND_DOWN]), dict(clear=True, search=dict(state='standdown')))
         snapshot = self.apply(state, project(RECORDS[STAND_DOWN]), 101)
-        self.assertEqual(set(snapshot), {'search','lastReport'})
+        self.assertEqual(set(snapshot), {'search','lastReport','action','wantedStyle'})
         self.assertEqual(snapshot['search'], dict(state='standdown',updatedAt=101))
         self.assertNotIn('clear', project(RECORDS[ALARM]))
 

@@ -1149,6 +1149,20 @@
    "tr": "%1 × %2 · %3 kare yayımlandı · %4 atlandı"
   },
   {
+   "zh": "%1 个指纹库可更新，需下载 %2 MiB。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "%1 個指紋庫可更新，需下載 %2 MiB。",
+   "en": "%1 fingerprint libraries can be updated. Download: %2 MiB.",
+   "ja": "%1 個の音声指紋ライブラリを更新できます。ダウンロード量: %2 MiB。",
+   "ko": "음원 지문 라이브러리 %1개를 업데이트할 수 있습니다. 다운로드: %2 MiB.",
+   "es": "Hay %1 bibliotecas de huellas de audio para actualizar. Descarga: %2 MiB.",
+   "fr": "%1 bibliothèques d’empreintes audio peuvent être mises à jour. Téléchargement : %2 Mio.",
+   "de": "%1 Audiofingerabdruck-Bibliotheken können aktualisiert werden. Download: %2 MiB.",
+   "pt-BR": "%1 bibliotecas de impressões digitais de áudio podem ser atualizadas. Download: %2 MiB.",
+   "ru": "Доступны обновления для библиотек аудиоотпечатков: %1. Объём загрузки: %2 МиБ.",
+   "tr": "%1 ses parmak izi kitaplığı güncellenebilir. İndirme: %2 MiB."
+  },
+  {
    "zh": "%1 关闭",
    "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "%1 關閉",
@@ -1175,6 +1189,20 @@
    "pt-BR": "%1 canais",
    "ru": "Каналов: %1",
    "tr": "%1 kanal"
+  },
+  {
+   "zh": "%1 尼特",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "%1 尼特",
+   "en": "%1 nits",
+   "ja": "%1 ニト",
+   "ko": "%1니트",
+   "es": "%1 nits",
+   "fr": "%1 nits",
+   "de": "%1 Nits",
+   "pt-BR": "%1 nits",
+   "ru": "%1 кд/м²",
+   "tr": "%1 nit"
   },
   {
    "zh": "%1 已用于 %2。",
@@ -1315,6 +1343,146 @@
    "pt-BR": "%1 itens",
    "ru": "%1 Пункты",
    "tr": "%1 öğe"
+  },
+  {
+   "zh": "%1 项字幕资源可更新。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "%1 項字幕資源可更新。",
+   "en": "Subtitle resources with an update: %1.",
+   "ja": "更新できる字幕リソース：%1 件。",
+   "ko": "업데이트할 수 있는 자막 리소스: %1개.",
+   "es": "Recursos de subtítulos con actualizaciones: %1.",
+   "fr": "Ressources de sous-titres à mettre à jour : %1.",
+   "de": "Untertitelressourcen mit Updates: %1.",
+   "pt-BR": "Recursos de legendas com atualização: %1.",
+   "ru": "Ресурсов субтитров с обновлениями: %1.",
+   "tr": "Güncellenebilir altyazı kaynağı: %1."
+  },
+  {
+   "zh": "%1不可用",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "%1無法支援",
+   "en": "%1 unavailable",
+   "ja": "%1は対応不可",
+   "ko": "%1 지원 불가",
+   "es": "%1 no disponible",
+   "fr": "%1 indisponible",
+   "de": "%1 nicht verfügbar",
+   "pt-BR": "%1 indisponível",
+   "ru": "%1 недоступен",
+   "tr": "%1 müsait değil"
+  },
+  {
+   "zh": "%1分钟前",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "%1分鐘前",
+   "en": "%1 min ago",
+   "ja": "%1分前",
+   "ko": "%1분 전",
+   "es": "Hace %1 min",
+   "fr": "Il y a %1 min",
+   "de": "Vor %1 Min.",
+   "pt-BR": "Há %1 min",
+   "ru": "%1 мин. назад",
+   "tr": "%1 dk önce"
+  },
+  {
+   "zh": "%1在途",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "%1在途中",
+   "en": "%1 en route",
+   "ja": "%1が移動中",
+   "ko": "%1 이동 중",
+   "es": "%1 en camino",
+   "fr": "%1 en route",
+   "de": "%1 unterwegs",
+   "pt-BR": "%1 a caminho",
+   "ru": "%1 в пути",
+   "tr": "%1 yolda"
+  },
+  {
+   "zh": "%1已到场",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "%1已到場",
+   "en": "%1 on scene",
+   "ja": "%1が現場に到着",
+   "ko": "%1 현장 도착",
+   "es": "%1 en el lugar",
+   "fr": "%1 sur place",
+   "de": "%1 vor Ort",
+   "pt-BR": "%1 no local",
+   "ru": "%1 на месте",
+   "tr": "%1 olay yerinde"
+  },
+  {
+   "zh": "%1已撤离",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "%1已撤離",
+   "en": "%1 withdrawn",
+   "ja": "%1は撤収済み",
+   "ko": "%1 철수 완료",
+   "es": "%1 se ha retirado",
+   "fr": "%1 s’est retiré",
+   "de": "%1 abgezogen",
+   "pt-BR": "%1 se retirou",
+   "ru": "%1 покинул место",
+   "tr": "%1 çekildi"
+  },
+  {
+   "zh": "%1撤离中",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "%1撤離中",
+   "en": "%1 withdrawing",
+   "ja": "%1が撤収中",
+   "ko": "%1 철수 중",
+   "es": "%1 se está retirando",
+   "fr": "Retrait de : %1",
+   "de": "%1 zieht sich zurück",
+   "pt-BR": "%1 em retirada",
+   "ru": "%1 покидает место",
+   "tr": "%1 çekiliyor"
+  },
+  {
+   "zh": "%1秒前",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "%1秒前",
+   "en": "%1 s ago",
+   "ja": "%1秒前",
+   "ko": "%1초 전",
+   "es": "Hace %1 s",
+   "fr": "Il y a %1 s",
+   "de": "Vor %1 Sek.",
+   "pt-BR": "Há %1 s",
+   "ru": "%1 сек. назад",
+   "tr": "%1 sn önce"
+  },
+  {
+   "zh": "%1返航中",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "%1返航中",
+   "en": "%1 returning to base",
+   "ja": "%1が帰投中",
+   "ko": "%1 복귀 중",
+   "es": "%1 vuelve a la base",
+   "fr": "%1 revient à la base",
+   "de": "%1 kehrt zur Basis zurück",
+   "pt-BR": "%1 voltando à base",
+   "ru": "%1 возвращается на базу",
+   "tr": "%1 üsse dönüyor"
+  },
+  {
+   "zh": "%1部署中",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "%1部署中",
+   "en": "%1 deploying",
+   "ja": "%1を配置中",
+   "ko": "%1 배치 중",
+   "es": "%1 desplegándose",
+   "fr": "Déploiement de : %1",
+   "de": "%1 wird eingesetzt",
+   "pt-BR": "%1 em mobilização",
+   "ru": "%1 разворачивается",
+   "tr": "%1 konuşlanıyor"
   },
   {
    "zh": "%1，主键 %2，备用键 %3",
@@ -1819,6 +1987,20 @@
    "pt-BR": "203 = neutro; maior ilumina a imagem com o pico inalterado",
    "ru": "203 = нейтральный; чем выше яркость картины с неизмененным пиком",
    "tr": "203 = nötr; yüksek değer tepeyi değiştirmeden görüntüyü aydınlatır"
+  },
+  {
+   "zh": "203 尼特（默认）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "203 尼特（預設）",
+   "en": "203 nits (default)",
+   "ja": "203 ニト（既定）",
+   "ko": "203니트(기본값)",
+   "es": "203 nits (predeterminado)",
+   "fr": "203 nits (par défaut)",
+   "de": "203 Nits (Standard)",
+   "pt-BR": "203 nits (padrão)",
+   "ru": "203 кд/м² (по умолчанию)",
+   "tr": "203 nit (varsayılan)"
   },
   {
    "zh": "21:9 铺满",
@@ -4075,20 +4257,6 @@
    "tr": "GPU aşamaları · 1 sn ortalama"
   },
   {
-   "zh": "GameSub 更新尚未恢复，请重启 Veyra",
-   "src": "src/ui/GameSubController.cpp",
-   "zh-TW": "GameSub 更新尚未復原，請重新啟動 Veyra",
-   "en": "A GameSub update has not finished recovering; please restart Veyra",
-   "ja": "GameSub の更新の復旧が完了していません。Veyra を再起動してください",
-   "ko": "GameSub 업데이트 복구가 완료되지 않았습니다. Veyra를 다시 시작하세요",
-   "es": "La actualización de GameSub aún no se ha recuperado; reinicia Veyra",
-   "fr": "La mise à jour de GameSub n’a pas encore été restaurée ; veuillez redémarrer Veyra",
-   "de": "Die Wiederherstellung des GameSub-Updates ist noch nicht abgeschlossen; bitte Veyra neu starten",
-   "pt-BR": "A atualização do GameSub ainda não foi recuperada; reinicie o Veyra",
-   "ru": "Восстановление обновления GameSub ещё не завершено; перезапустите Veyra",
-   "tr": "GameSub güncellemesi henüz kurtarılmadı; lütfen Veyra'yı yeniden başlatın"
-  },
-  {
    "zh": "GitHub 直连",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "GitHub 直連",
@@ -4367,6 +4535,20 @@
    "pt-BR": "HDR o vídeo usa automaticamente HEVC Principal10",
    "ru": "HDR Видео используется автоматически HEVC Main10",
    "tr": "HDR video otomatik olarak HEVC Main10 kullanır"
+  },
+  {
+   "zh": "HDR 输出字幕亮度",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "HDR 輸出字幕亮度",
+   "en": "Subtitle brightness in HDR",
+   "ja": "HDR 出力時の字幕の明るさ",
+   "ko": "HDR 출력 시 자막 밝기",
+   "es": "Brillo de subtítulos en HDR",
+   "fr": "Luminosité des sous-titres en HDR",
+   "de": "Untertitelhelligkeit bei HDR-Ausgabe",
+   "pt-BR": "Brilho das legendas em HDR",
+   "ru": "Яркость субтитров в HDR",
+   "tr": "HDR çıkışında altyazı parlaklığı"
   },
   {
    "zh": "HDR 输出格式",
@@ -4871,6 +5053,62 @@
    "pt-BR": "Limitado = 16–235, Total = 0–255. Se a imagem parece lavada escolha limitada; se as sombras esmagam para preto e destaques sopram para fora escolha Full",
    "ru": "Ограниченный = 16-235, полный = 0-255. Если изображение выглядит вымытым, выберите Limited; если тени раздавливаются до черного цвета, а выделения выдуваются, выберите Full",
    "tr": "Sınırlı = 16–235, Tam = 0–255. Görüntü soluk görünüyorsa Sınırlı'yı seçin; gölgeler siyaha gömülüp parlak alanlar patlıyorsa Tam'ı seçin"
+  },
+  {
+   "zh": "LocalizationPlus 字幕组件有更新",
+   "src": "qml/DialogHost.qml",
+   "zh-TW": "LocalizationPlus 字幕元件有更新",
+   "en": "LocalizationPlus subtitle component update available",
+   "ja": "LocalizationPlus の字幕コンポーネントを更新できます",
+   "ko": "LocalizationPlus 자막 구성 요소 업데이트 가능",
+   "es": "Hay una actualización del componente de subtítulos de LocalizationPlus",
+   "fr": "Mise à jour du composant de sous-titres LocalizationPlus disponible",
+   "de": "Update für die Untertitelkomponente von LocalizationPlus verfügbar",
+   "pt-BR": "Atualização do componente de legendas do LocalizationPlus disponível",
+   "ru": "Доступно обновление компонента субтитров LocalizationPlus",
+   "tr": "LocalizationPlus altyazı bileşeni güncellemesi var"
+  },
+  {
+   "zh": "LocalizationPlus 更新",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "LocalizationPlus 更新",
+   "en": "LocalizationPlus updates",
+   "ja": "LocalizationPlus の更新",
+   "ko": "LocalizationPlus 업데이트",
+   "es": "Actualizaciones de LocalizationPlus",
+   "fr": "Mises à jour de LocalizationPlus",
+   "de": "LocalizationPlus-Updates",
+   "pt-BR": "Atualizações do LocalizationPlus",
+   "ru": "Обновления LocalizationPlus",
+   "tr": "LocalizationPlus güncellemeleri"
+  },
+  {
+   "zh": "LocalizationPlus 更新尚未恢复，请重启 Veyra",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "LocalizationPlus 更新尚未復原，請重新啟動 Veyra",
+   "en": "A LocalizationPlus update has not finished recovering; please restart Veyra",
+   "ja": "LocalizationPlus の更新の復旧が完了していません。Veyra を再起動してください",
+   "ko": "LocalizationPlus 업데이트 복구가 완료되지 않았습니다. Veyra를 다시 시작하세요",
+   "es": "La actualización de LocalizationPlus aún no se ha recuperado; reinicia Veyra",
+   "fr": "La mise à jour de LocalizationPlus n’a pas encore été restaurée ; veuillez redémarrer Veyra",
+   "de": "Die Wiederherstellung des LocalizationPlus-Updates ist noch nicht abgeschlossen; bitte Veyra neu starten",
+   "pt-BR": "A atualização do LocalizationPlus ainda não foi recuperada; reinicie o Veyra",
+   "ru": "Восстановление обновления LocalizationPlus ещё не завершено; перезапустите Veyra",
+   "tr": "LocalizationPlus güncellemesi henüz kurtarılmadı; lütfen Veyra'yı yeniden başlatın"
+  },
+  {
+   "zh": "LocalizationPlus 更新未完成，现有文件未替换",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "LocalizationPlus 更新未完成，現有檔案未取代",
+   "en": "LocalizationPlus update failed. Existing files were kept.",
+   "ja": "LocalizationPlus を更新できませんでした。既存のファイルは保持されています。",
+   "ko": "LocalizationPlus를 업데이트하지 못했습니다. 기존 파일은 유지됩니다.",
+   "es": "No se pudo actualizar LocalizationPlus. Se conservaron los archivos existentes.",
+   "fr": "Échec de la mise à jour de LocalizationPlus. Les fichiers existants sont conservés.",
+   "de": "Das LocalizationPlus-Update ist fehlgeschlagen. Vorhandene Dateien wurden beibehalten.",
+   "pt-BR": "Não foi possível atualizar o LocalizationPlus. Os arquivos existentes foram mantidos.",
+   "ru": "Не удалось обновить LocalizationPlus. Существующие файлы сохранены.",
+   "tr": "LocalizationPlus güncellenemedi. Mevcut dosyalar korundu."
   },
   {
    "zh": "MJPEG 采集的输入色彩跟随码流，可在下方单独调整色彩范围。",
@@ -9381,6 +9619,20 @@
    "tr": "Piksel formatı, seçilen çözünürlük ve kare hızında kullanılabilen seçenekleri listeler. Yaygın formatların taşıdıkları şunlardır."
   },
   {
+   "zh": "一起调整警频译文、原文和说话人标签的字号，不影响警情卡。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "一起調整警頻譯文、原文和說話者標籤的字級，不影響警情卡。",
+   "en": "Changes the size of the translation, original text, and speaker labels together. The police status panel is unaffected.",
+   "ja": "警察無線の翻訳、原文、話者ラベルのサイズをまとめて変更します。警察状況パネルには影響しません。",
+   "ko": "경찰 무전의 번역문, 원문, 화자 표시의 크기를 함께 조절합니다. 경찰 상황 패널에는 영향을 주지 않습니다.",
+   "es": "Cambia a la vez el tamaño de la traducción, el texto original y las etiquetas de los hablantes. El panel policial no cambia.",
+   "fr": "Modifie ensemble la taille de la traduction, du texte original et des noms des intervenants. Le panneau de police ne change pas.",
+   "de": "Ändert die Schriftgröße von Übersetzung, Originaltext und Sprecherlabels gemeinsam. Die Polizeistatusanzeige bleibt unverändert.",
+   "pt-BR": "Ajusta de uma vez o tamanho da tradução, do texto original e dos rótulos dos falantes. O painel policial não muda.",
+   "ru": "Меняет размер перевода, оригинала и подписей говорящих. Панель полицейской обстановки не меняется.",
+   "tr": "Çevirinin, özgün metnin ve konuşan etiketlerinin boyutunu birlikte değiştirir. Polis durum paneli etkilenmez."
+  },
+  {
    "zh": "一键保流畅：关闭补帧",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "一鍵保流暢：關閉補幀",
@@ -10081,6 +10333,20 @@
    "tr": "Yukarı taşı"
   },
   {
+   "zh": "上装",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "上衣",
+   "en": "Top",
+   "ja": "上着",
+   "ko": "상의",
+   "es": "Prenda superior",
+   "fr": "Haut",
+   "de": "Oberteil",
+   "pt-BR": "Parte de cima",
+   "ru": "Верх",
+   "tr": "Üst"
+  },
+  {
    "zh": "上部",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "上部",
@@ -10291,6 +10557,20 @@
    "tr": "Aşağı taşı"
   },
   {
+   "zh": "下装",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "下身衣物",
+   "en": "Bottoms",
+   "ja": "下衣",
+   "ko": "하의",
+   "es": "Prenda inferior",
+   "fr": "Bas",
+   "de": "Beinbekleidung",
+   "pt-BR": "Parte de baixo",
+   "ru": "Низ",
+   "tr": "Alt"
+  },
+  {
    "zh": "下载 %1 MB/s",
    "src": "src/ui/bridge/Playback.cpp",
    "zh-TW": "下載 %1 MB/s",
@@ -10345,6 +10625,20 @@
    "pt-BR": "Baixar e ativar",
    "ru": "Скачать и включить",
    "tr": "İndir ve etkinleştir"
+  },
+  {
+   "zh": "下载并安装",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "下載並安裝",
+   "en": "Download and install",
+   "ja": "ダウンロードしてインストール",
+   "ko": "다운로드 및 설치",
+   "es": "Descargar e instalar",
+   "fr": "Télécharger et installer",
+   "de": "Herunterladen und installieren",
+   "pt-BR": "Baixar e instalar",
+   "ru": "Скачать и установить",
+   "tr": "İndir ve yükle"
   },
   {
    "zh": "下载文件校验失败，请重新下载",
@@ -10933,6 +11227,20 @@
    "pt-BR": "Os dois modos mantêm suas configurações e predefinições completamente separadas; voltar para a lista restaura as próprias configurações da lista.",
    "ru": "Оба режима сохраняют свои настройки и предустановки полностью отдельными; переключение обратно в список восстанавливает собственные настройки списка.",
    "tr": "İki mod ayarlarını ve ön ayarlarını tamamen ayrı tutar; listeye geri dönmek listenin kendi ayarlarını geri yükler."
+  },
+  {
+   "zh": "两者都在右下时，无线电叠在情报卡上方。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "兩者都在右下時，無線電堆疊在情報卡上方。",
+   "en": "When both are at the bottom right, radio entries stack above the details card.",
+   "ja": "両方を右下に置くと、無線は情報カードの上に並びます。",
+   "ko": "둘 다 오른쪽 아래에 있으면 무전이 정보 카드 위에 쌓입니다.",
+   "es": "Si ambos están abajo a la derecha, la radio se apila encima de la tarjeta.",
+   "fr": "Si les deux sont en bas à droite, la radio s’empile au-dessus de la fiche.",
+   "de": "Wenn beide unten rechts sind, stapeln sich Funkeinträge über der Infokarte.",
+   "pt-BR": "Se ambos estiverem no canto inferior direito, o rádio se acumula acima do cartão.",
+   "ru": "Если оба блока находятся справа внизу, рация располагается над карточкой сведений.",
+   "tr": "İkisi de sağ alttaysa telsiz kayıtları bilgi kartının üstüne dizilir."
   },
   {
    "zh": "中",
@@ -12349,6 +12657,20 @@
    "tr": "Görüntüye de tıklayabilirsiniz"
   },
   {
+   "zh": "也可手动把语言包 ZIP 解压到资源目录的 languages 文件夹，再点刷新。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "也可手動將語言套件 ZIP 解壓縮到資源目錄的 languages 資料夾，再按重新整理。",
+   "en": "You can also extract the language pack ZIP into the languages folder in the resource directory, then select Refresh.",
+   "ja": "言語パックの ZIP をリソースディレクトリの languages フォルダーに展開してから、更新することもできます。",
+   "ko": "언어 팩 ZIP을 리소스 디렉터리의 languages 폴더에 풀고 새로 고침을 누를 수도 있습니다.",
+   "es": "También puedes extraer el ZIP del paquete de idioma en la carpeta languages del directorio de recursos y pulsar Actualizar.",
+   "fr": "Vous pouvez aussi extraire le ZIP du pack dans le dossier languages du répertoire des ressources, puis cliquer sur Actualiser.",
+   "de": "Sie können die ZIP-Datei des Sprachpakets auch in den Ordner languages im Ressourcenverzeichnis entpacken und dann auf Aktualisieren klicken.",
+   "pt-BR": "Você também pode extrair o ZIP do pacote na pasta languages do diretório de recursos e clicar em Atualizar.",
+   "ru": "Можно распаковать ZIP с языковым пакетом в папку languages каталога ресурсов и нажать «Обновить».",
+   "tr": "Dil paketi ZIP dosyasını kaynak dizinindeki languages klasörüne çıkarıp Yenile'ye de tıklayabilirsiniz."
+  },
+  {
    "zh": "二次处理比例",
    "src": "qml/SrStageEditor.qml",
    "zh-TW": "二次處理比例",
@@ -12753,6 +13075,20 @@
    "pt-BR": "Somente original",
    "ru": "Только оригинал",
    "tr": "Yalnızca özgün metin"
+  },
+  {
+   "zh": "仅在 HDR 输出时调整 LocalizationPlus 字幕和 HUD 的亮度。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "僅在 HDR 輸出時調整 LocalizationPlus 字幕和 HUD 的亮度。",
+   "en": "Adjusts the brightness of LocalizationPlus subtitles and HUD during HDR output.",
+   "ja": "HDR 出力時に LocalizationPlus の字幕と HUD の明るさを調整します。",
+   "ko": "HDR 출력 시 LocalizationPlus 자막과 HUD의 밝기를 조절합니다.",
+   "es": "Ajusta el brillo de los subtítulos y del HUD de LocalizationPlus durante la salida HDR.",
+   "fr": "Règle la luminosité des sous-titres et du HUD de LocalizationPlus en sortie HDR.",
+   "de": "Passt bei HDR-Ausgabe die Helligkeit der LocalizationPlus-Untertitel und des HUD an.",
+   "pt-BR": "Ajusta o brilho das legendas e do HUD do LocalizationPlus na saída HDR.",
+   "ru": "Регулирует яркость субтитров и HUD LocalizationPlus при выводе HDR.",
+   "tr": "HDR çıkışı sırasında LocalizationPlus altyazılarının ve HUD'un parlaklığını ayarlar."
   },
   {
    "zh": "仅在全屏播放 HDR 片源（或开启 RTX Video HDR）且未强制 SDR 预览时自动开启 Windows HDR，退出全屏或关闭后恢复",
@@ -13581,6 +13917,20 @@
    "tr": "Bu konsolu kullan"
   },
   {
+   "zh": "使用自定义 HUD 布局",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "使用自訂 HUD 版面",
+   "en": "Use custom HUD layout",
+   "ja": "カスタム HUD レイアウトを使う",
+   "ko": "사용자 지정 HUD 레이아웃 사용",
+   "es": "Usar la disposición personalizada del HUD",
+   "fr": "Utiliser la disposition personnalisée du HUD",
+   "de": "Eigenes HUD-Layout verwenden",
+   "pt-BR": "Usar layout personalizado do HUD",
+   "ru": "Использовать свою раскладку HUD",
+   "tr": "Özel HUD düzenini kullan"
+  },
+  {
    "zh": "使用要配对的 PS5 用户对应的 PSN 账号查询，在这里填入数字 ID 或 8 字节 Base64。",
    "src": "qml/ControllerConnectionPage.qml",
    "zh-TW": "使用要配對的 PS5 使用者所對應的 PSN 帳號查詢，再填入數字 ID 或 8 位元組 Base64。",
@@ -14153,6 +14503,34 @@
    "pt-BR": "Sinal",
    "ru": "Сигнал",
    "tr": "Sinyal"
+  },
+  {
+   "zh": "信号丢失（旧通报）",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "訊號遺失（舊通報）",
+   "en": "Signal lost (old report)",
+   "ja": "信号途絶（以前の報告）",
+   "ko": "신호 끊김 (이전 보고)",
+   "es": "Señal perdida (aviso anterior)",
+   "fr": "Signal perdu (ancien signalement)",
+   "de": "Signal verloren (ältere Meldung)",
+   "pt-BR": "Sinal perdido (aviso anterior)",
+   "ru": "Сигнал потерян (предыдущее сообщение)",
+   "tr": "Sinyal kayıp (eski bildirim)"
+  },
+  {
+   "zh": "信号恢复（旧通报）",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "訊號恢復（舊通報）",
+   "en": "Signal restored (old report)",
+   "ja": "信号復旧（以前の報告）",
+   "ko": "신호 복구 (이전 보고)",
+   "es": "Señal recuperada (aviso anterior)",
+   "fr": "Signal rétabli (ancien signalement)",
+   "de": "Signal wieder da (ältere Meldung)",
+   "pt-BR": "Sinal restabelecido (aviso anterior)",
+   "ru": "Сигнал восстановлен (предыдущее сообщение)",
+   "tr": "Sinyal geri geldi (eski bildirim)"
   },
   {
    "zh": "修复",
@@ -15035,6 +15413,20 @@
    "pt-BR": "Foco global de iluminação",
    "ru": "Глобальный фокус света кадра",
    "tr": "Genel Kare Işık Odağı"
+  },
+  {
+   "zh": "全身",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "全身",
+   "en": "Full outfit",
+   "ja": "全身",
+   "ko": "전신",
+   "es": "Conjunto completo",
+   "fr": "Tenue complète",
+   "de": "Gesamte Kleidung",
+   "pt-BR": "Traje completo",
+   "ru": "Весь комплект",
+   "tr": "Tüm kıyafet"
   },
   {
    "zh": "全部归零",
@@ -15976,6 +16368,20 @@
    "tr": "Ek parçayı yaz"
   },
   {
+   "zh": "军方",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "軍方",
+   "en": "Military",
+   "ja": "軍",
+   "ko": "군",
+   "es": "Fuerzas armadas",
+   "fr": "Armée",
+   "de": "Militär",
+   "pt-BR": "Forças armadas",
+   "ru": "Военные",
+   "tr": "Ordu"
+  },
+  {
    "zh": "决定去除重复帧的方式：稳定 30 帧用固定 60→30，会掉帧用智能兼容，60 帧关闭，不确定用自动识别",
    "src": "qml/AutoTuneDialog.qml",
    "zh-TW": "決定去除重複幀的方式：穩定 30 幀用固定 60→30，會掉幀用智能相容，60 幀關閉，不確定用自動識別",
@@ -16858,6 +17264,20 @@
    "tr": "Ön ayarları listele"
   },
   {
+   "zh": "刚刚",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "剛剛",
+   "en": "Just now",
+   "ja": "たった今",
+   "ko": "방금",
+   "es": "Ahora mismo",
+   "fr": "À l’instant",
+   "de": "Gerade eben",
+   "pt-BR": "Agora mesmo",
+   "ru": "Только что",
+   "tr": "Az önce"
+  },
+  {
    "zh": "创建字体附件",
    "src": "src/engine/ExportStreams.cpp",
    "zh-TW": "建立字型附件",
@@ -17698,6 +18118,48 @@
    "tr": "Alan genişletme"
   },
   {
+   "zh": "区域警戒",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "區域警戒",
+   "en": "Area alert",
+   "ja": "エリア警戒",
+   "ko": "지역 경계",
+   "es": "Alerta de zona",
+   "fr": "Alerte de zone",
+   "de": "Gebietsalarm",
+   "pt-BR": "Alerta na área",
+   "ru": "Тревога в районе",
+   "tr": "Bölge alarmı"
+  },
+  {
+   "zh": "区域警戒 · 特征已知",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "區域警戒 · 特徵已知",
+   "en": "Area alert · Description known",
+   "ja": "エリア警戒・特徴判明",
+   "ko": "지역 경계 · 인상착의 확보",
+   "es": "Alerta de zona · Descripción conocida",
+   "fr": "Alerte de zone · Signalement connu",
+   "de": "Gebietsalarm · Merkmale bekannt",
+   "pt-BR": "Alerta na área · Descrição conhecida",
+   "ru": "Тревога в районе · Приметы известны",
+   "tr": "Bölge alarmı · Eşkal biliniyor"
+  },
+  {
+   "zh": "区域警戒 · 特征未知",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "區域警戒 · 特徵未知",
+   "en": "Area alert · Description unknown",
+   "ja": "エリア警戒・特徴不明",
+   "ko": "지역 경계 · 인상착의 미확인",
+   "es": "Alerta de zona · Descripción desconocida",
+   "fr": "Alerte de zone · Signalement inconnu",
+   "de": "Gebietsalarm · Merkmale unbekannt",
+   "pt-BR": "Alerta na área · Descrição desconhecida",
+   "ru": "Тревога в районе · Приметы неизвестны",
+   "tr": "Bölge alarmı · Eşkal bilinmiyor"
+  },
+  {
    "zh": "区域高度",
    "src": "qml/LiveTranslationDialog.qml",
    "zh-TW": "區域高度",
@@ -17920,6 +18382,48 @@
    "pt-BR": "Repetir um",
    "ru": "Повтор одного",
    "tr": "Tek yinele"
+  },
+  {
+   "zh": "单独设置电台主持人、广告和播客的字幕语言。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "單獨設定電台主持人、廣告和 Podcast 的字幕語言。",
+   "en": "Set the subtitle language for radio hosts, ads, and podcasts.",
+   "ja": "ラジオの司会、広告、ポッドキャストの字幕言語を個別に設定します。",
+   "ko": "라디오 진행자, 광고, 팟캐스트의 자막 언어를 따로 설정합니다.",
+   "es": "Configura el idioma de los subtítulos de locutores, anuncios y pódcast.",
+   "fr": "Choisissez la langue des sous-titres des animateurs radio, des publicités et des podcasts.",
+   "de": "Lege die Untertitelsprache für Radiomoderation, Werbung und Podcasts fest.",
+   "pt-BR": "Defina o idioma das legendas de locutores, anúncios e podcasts.",
+   "ru": "Выберите язык субтитров для радиоведущих, рекламы и подкастов.",
+   "tr": "Radyo sunucuları, reklamlar ve podcast’ler için altyazı dilini seçin."
+  },
+  {
+   "zh": "单独设置路人字幕语言。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "單獨設定路人字幕語言。",
+   "en": "Set the subtitle language for pedestrians.",
+   "ja": "通行人の字幕言語を個別に設定します。",
+   "ko": "행인 자막 언어를 따로 설정합니다.",
+   "es": "Configura el idioma de los subtítulos de peatones.",
+   "fr": "Choisissez la langue des sous-titres des passants.",
+   "de": "Lege die Untertitelsprache für Passanten fest.",
+   "pt-BR": "Defina o idioma das legendas dos pedestres.",
+   "ru": "Выберите язык субтитров для прохожих.",
+   "tr": "Yayaların altyazı dilini seçin."
+  },
+  {
+   "zh": "单独设置音乐歌词的语言。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "單獨設定音樂歌詞的語言。",
+   "en": "Set the language for song lyrics.",
+   "ja": "歌詞の言語を個別に設定します。",
+   "ko": "노래 가사 언어를 따로 설정합니다.",
+   "es": "Configura el idioma de las letras de las canciones.",
+   "fr": "Choisissez la langue des paroles de chansons.",
+   "de": "Lege die Sprache der Liedtexte fest.",
+   "pt-BR": "Defina o idioma das letras das músicas.",
+   "ru": "Выберите язык текстов песен.",
+   "tr": "Şarkı sözlerinin dilini seçin."
   },
   {
    "zh": "单独调整滚动歌词的文字大小，不影响电台播客、路人或警用电台字幕。",
@@ -19672,6 +20176,20 @@
    "tr": "Görüntünün yalnızca bu kısmı okunur ve yalnızca ortadaki altyazı tutulur; kenarlardaki arayüz yazıları yok sayılır."
   },
   {
+   "zh": "只调整无线电逐句播报的语言。警情面板和说话人标签仍用中文。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "只調整無線電逐句播報的語言。警情面板和說話人標籤仍用中文。",
+   "en": "Changes the language of radio transcripts only. The incident panel and speaker labels stay in Chinese.",
+   "ja": "無線の書き起こし言語だけを変更します。事件パネルと話者ラベルは中国語のままです。",
+   "ko": "무전 내용의 자막 언어만 변경합니다. 사건 패널과 화자 이름표는 중국어로 유지됩니다.",
+   "es": "Solo cambia el idioma de las transcripciones de radio. El panel de incidentes y las etiquetas de hablantes siguen en chino.",
+   "fr": "Modifie uniquement la langue des transcriptions radio. Le panneau des incidents et les noms des intervenants restent en chinois.",
+   "de": "Ändert nur die Sprache der Funktranskripte. Die Einsatzübersicht und die Sprecherbezeichnungen bleiben auf Chinesisch.",
+   "pt-BR": "Altera apenas o idioma das transcrições de rádio. O painel de ocorrências e os rótulos de falantes continuam em chinês.",
+   "ru": "Меняет только язык расшифровок радиообмена. Панель происшествий и подписи говорящих остаются на китайском.",
+   "tr": "Yalnızca telsiz konuşmalarının yazı dilini değiştirir. Olay paneli ve konuşmacı etiketleri Çince kalır."
+  },
+  {
    "zh": "可以保存",
    "src": "qml/SavePresetDialog.qml",
    "zh-TW": "可以儲存",
@@ -19826,6 +20344,20 @@
    "tr": "Kullanılabilir"
   },
   {
+   "zh": "可能持械",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "可能持械",
+   "en": "Possibly armed",
+   "ja": "武装の可能性",
+   "ko": "무장 의심",
+   "es": "Posiblemente armado",
+   "fr": "Peut-être armé",
+   "de": "Vermutlich bewaffnet",
+   "pt-BR": "Possivelmente armado",
+   "ru": "Возможно, вооружён",
+   "tr": "Silahlı olabilir"
+  },
+  {
    "zh": "可自动识别中心准星，也可在指定区域内识别。",
    "src": "qml/HudProtectControl.qml",
    "zh-TW": "可自動辨識中央準星，也可在指定區域內辨識。",
@@ -19922,20 +20454,6 @@
    "pt-BR": "Inferior direito",
    "ru": "Справа внизу",
    "tr": "Sağ alt"
-  },
-  {
-   "zh": "右下角布局将无线电字幕放在情报面板上方。",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "右下角佈局會將無線電字幕放在情報面板上方。",
-   "en": "Bottom-right layout places radio subtitles above the intelligence panel.",
-   "ja": "右下レイアウトでは、無線字幕を警察情報パネルの上に表示します。",
-   "ko": "오른쪽 아래 배치에서는 무전 자막이 정보 패널 위에 표시됩니다.",
-   "es": "El diseño inferior derecho coloca los subtítulos de radio encima del panel de información.",
-   "fr": "La disposition en bas à droite place les sous-titres radio au-dessus du panneau de renseignements.",
-   "de": "Im Layout unten rechts stehen die Funk-Untertitel über dem Lage-Panel.",
-   "pt-BR": "No layout inferior direito, as legendas do rádio ficam acima do painel de informações.",
-   "ru": "В расположении справа внизу субтитры рации отображаются над панелью сводки.",
-   "tr": "Sağ alt yerleşim telsiz altyazılarını bilgi panelinin üstüne yerleştirir."
   },
   {
    "zh": "右拨片 1",
@@ -20104,6 +20622,20 @@
    "pt-BR": "Clique direito para adicionar · Arraste na linha para inserir · Afaste ou solte com Alt para desconectar · Arraste/clique nos pontos · Botão do meio ou Ctrl+esq. para mover · Ou ative Mover / Alt+setas · Roda para zoom",
    "ru": "ПКМ для добавления · Перетащить на линию для вставки · Отвести или отпустить с Alt для разрыва · Порты — перетащить/клик · СКМ или Ctrl+ЛКМ для панорамирования · Или режим «Панорамирование» / Alt+стрелки · Колесо — масштаб",
    "tr": "Boş alana sağ tıklayarak ekleyin · Çizgiye sürükleyip ekleyin · Uzaklaştırarak veya Alt ile bırakarak ayırın · Bağlantı noktalarını sürükleyin/tıklayın · Orta tuş veya Ctrl+sol sürükleme ile kaydırın · Veya Kaydır modu / Alt+ok tuşları · Tekerlek ile yakınlaştırın"
+  },
+  {
+   "zh": "各单位撤回",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "各單位撤回",
+   "en": "All units stand down",
+   "ja": "全隊撤収",
+   "ko": "전 병력 철수",
+   "es": "Retirada de todas las unidades",
+   "fr": "Retrait de toutes les unités",
+   "de": "Rückzug aller Einheiten",
+   "pt-BR": "Retirada de todas as unidades",
+   "ru": "Всем подразделениям отойти",
+   "tr": "Tüm birimler çekilsin"
   },
   {
    "zh": "合并后无法添加补帧节点",
@@ -20624,6 +21156,20 @@
    "tr": "Başlangıç varsayılan ön ayarı kaydedilemedi"
   },
   {
+   "zh": "启用 LocalizationPlus",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "啟用 LocalizationPlus",
+   "en": "Enable LocalizationPlus",
+   "ja": "LocalizationPlus を有効にする",
+   "ko": "LocalizationPlus 활성화",
+   "es": "Activar LocalizationPlus",
+   "fr": "Activer LocalizationPlus",
+   "de": "LocalizationPlus aktivieren",
+   "pt-BR": "Ativar LocalizationPlus",
+   "ru": "Включить LocalizationPlus",
+   "tr": "LocalizationPlus'ı etkinleştir"
+  },
+  {
    "zh": "启用分区与分频微调",
    "src": "qml/NrTuningWindow.qml",
    "zh-TW": "啟用分區與分頻微調",
@@ -20678,20 +21224,6 @@
    "pt-BR": "Modo de ativação",
    "ru": "Режим активации",
    "tr": "Etkinleştirme modu"
-  },
-  {
-   "zh": "启用游戏字幕增强",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "啟用遊戲字幕增強",
-   "en": "Enable Game Subtitle Enhancement",
-   "ja": "ゲーム字幕強化を有効にする",
-   "ko": "게임 자막 강화 활성화",
-   "es": "Activar mejora de subtítulos del juego",
-   "fr": "Activer l’amélioration des sous-titres de jeu",
-   "de": "Spieluntertitel-Erweiterung aktivieren",
-   "pt-BR": "Ativar aprimoramento de legendas de jogo",
-   "ru": "Включить улучшение игровых субтитров",
-   "tr": "Oyun Altyazı Geliştirmeyi Etkinleştir"
   },
   {
    "zh": "启用的 NR 层必须使用同一运行时和 NR/SR 顺序",
@@ -21070,6 +21602,20 @@
    "pt-BR": "Ordem fixa: super resolução → NR → proteção → HDR → geração de quadros",
    "ru": "Фиксированный порядок: супер разрешение → NR → защита → HDR → генерация кадров",
    "tr": "Sabit sıra: süper çözünürlük → NR → koruma → HDR → kare üretimi"
+  },
+  {
+   "zh": "国安局",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "國安局",
+   "en": "NOOSE",
+   "ja": "NOOSE",
+   "ko": "NOOSE",
+   "es": "NOOSE",
+   "fr": "NOOSE",
+   "de": "NOOSE",
+   "pt-BR": "NOOSE",
+   "ru": "NOOSE",
+   "tr": "NOOSE"
   },
   {
    "zh": "图像尺寸超出单张GPU纹理能力，需要分块处理",
@@ -21870,6 +22416,20 @@
    "tr": "Blok Tepki Gücü"
   },
   {
+   "zh": "坦克",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "坦克",
+   "en": "Tank",
+   "ja": "戦車",
+   "ko": "전차",
+   "es": "Tanque",
+   "fr": "Char",
+   "de": "Panzer",
+   "pt-BR": "Tanque",
+   "ru": "Танк",
+   "tr": "Tank"
+  },
+  {
    "zh": "垂直位置",
    "src": "qml/LiveTranslationDialog.qml",
    "zh-TW": "垂直位置",
@@ -22363,7 +22923,7 @@
    "zh": "处理中…",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "處理中…",
-   "en": "Processing…",
+   "en": "Working…",
    "ja": "処理中…",
    "ko": "처리 중…",
    "es": "Procesando…",
@@ -22808,6 +23368,20 @@
    "tr": "Harici altyazı yüklenemedi: %1 · %2"
   },
   {
+   "zh": "多名嫌犯",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "多名嫌犯",
+   "en": "Multiple suspects",
+   "ja": "容疑者複数",
+   "ko": "다수 용의자",
+   "es": "Varios sospechosos",
+   "fr": "Plusieurs suspects",
+   "de": "Mehrere Verdächtige",
+   "pt-BR": "Vários suspeitos",
+   "ru": "Несколько подозреваемых",
+   "tr": "Birden fazla şüpheli"
+  },
+  {
    "zh": "多尺度纹理贯通",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "多尺度紋理貫通",
@@ -23074,6 +23648,34 @@
    "tr": "Geniş ton yeniden inşası"
   },
   {
+   "zh": "失去目视",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "失去目視",
+   "en": "Visual lost",
+   "ja": "目視喪失",
+   "ko": "시야 상실",
+   "es": "Contacto visual perdido",
+   "fr": "Contact visuel perdu",
+   "de": "Sichtkontakt verloren",
+   "pt-BR": "Contato visual perdido",
+   "ru": "Визуальный контакт потерян",
+   "tr": "Görsel temas kaybedildi"
+  },
+  {
+   "zh": "失去目视 · 搜寻中",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "失去目視 · 搜尋中",
+   "en": "Visual lost · Searching",
+   "ja": "目視喪失 · 捜索中",
+   "ko": "시야 상실 · 수색 중",
+   "es": "Sin contacto visual · Búsqueda",
+   "fr": "Contact visuel perdu · Recherche",
+   "de": "Sicht verloren · Suche läuft",
+   "pt-BR": "Contato visual perdido · Busca",
+   "ru": "Цель потеряна · Поиск",
+   "tr": "Görsel temas yok · Aranıyor"
+  },
+  {
    "zh": "失败 · 点击重试",
    "src": "qml/ExportPage.qml",
    "zh-TW": "失敗 · 點擊重試",
@@ -23086,6 +23688,20 @@
    "pt-BR": "Falhou · clique para tentar de novo",
    "ru": "Ошибка · щёлкните, чтобы повторить",
    "tr": "Başarısız · yeniden denemek için tıklayın"
+  },
+  {
+   "zh": "头部",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "頭部",
+   "en": "Headwear",
+   "ja": "頭部",
+   "ko": "머리",
+   "es": "Accesorio de cabeza",
+   "fr": "Couvre-chef",
+   "de": "Kopfbedeckung",
+   "pt-BR": "Acessório de cabeça",
+   "ru": "Головной убор",
+   "tr": "Başlık"
   },
   {
    "zh": "如何选择采集格式？",
@@ -23212,6 +23828,76 @@
    "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos os arquivos (*)",
    "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Все файлы (*)",
    "tr": "Medya Dosyaları (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tüm Dosyalar (*)"
+  },
+  {
+   "zh": "嫌犯",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "嫌犯",
+   "en": "Suspect",
+   "ja": "容疑者",
+   "ko": "용의자",
+   "es": "Sospechoso",
+   "fr": "Suspect",
+   "de": "Verdächtiger",
+   "pt-BR": "Suspeito",
+   "ru": "Подозреваемый",
+   "tr": "Şüpheli"
+  },
+  {
+   "zh": "嫌犯 A",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "嫌犯 A",
+   "en": "Suspect A",
+   "ja": "容疑者 A",
+   "ko": "용의자 A",
+   "es": "Sospechoso A",
+   "fr": "Suspect A",
+   "de": "Verdächtiger A",
+   "pt-BR": "Suspeito A",
+   "ru": "Подозреваемый A",
+   "tr": "Şüpheli A"
+  },
+  {
+   "zh": "嫌犯 B",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "嫌犯 B",
+   "en": "Suspect B",
+   "ja": "容疑者 B",
+   "ko": "용의자 B",
+   "es": "Sospechoso B",
+   "fr": "Suspect B",
+   "de": "Verdächtiger B",
+   "pt-BR": "Suspeito B",
+   "ru": "Подозреваемый B",
+   "tr": "Şüpheli B"
+  },
+  {
+   "zh": "嫌犯分头行动",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "嫌犯分頭行動",
+   "en": "Suspects split up",
+   "ja": "容疑者が分散",
+   "ko": "용의자 분산 이동",
+   "es": "Sospechosos separados",
+   "fr": "Suspects dispersés",
+   "de": "Verdächtige getrennt",
+   "pt-BR": "Suspeitos se separaram",
+   "ru": "Подозреваемые разделились",
+   "tr": "Şüpheliler ayrıldı"
+  },
+  {
+   "zh": "嫌疑人",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "嫌疑人",
+   "en": "Suspect",
+   "ja": "容疑者",
+   "ko": "용의자",
+   "es": "Sospechoso",
+   "fr": "Suspect",
+   "de": "Verdächtiger",
+   "pt-BR": "Suspeito",
+   "ru": "Подозреваемый",
+   "tr": "Şüpheli"
   },
   {
    "zh": "字体",
@@ -23480,20 +24166,6 @@
    "tr": "Altyazıyı İleri Al -50 ms"
   },
   {
-   "zh": "字幕数据库有更新",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "字幕資料庫有更新",
-   "en": "Subtitle database update available",
-   "ja": "字幕データベースの更新があります",
-   "ko": "자막 데이터베이스 업데이트 있음",
-   "es": "Hay una actualización de la base de datos de subtítulos",
-   "fr": "Mise à jour de la base de sous-titres disponible",
-   "de": "Update für Untertiteldatenbank verfügbar",
-   "pt-BR": "Atualização do banco de legendas disponível",
-   "ru": "Доступно обновление базы субтитров",
-   "tr": "Altyazı veritabanı güncellemesi var"
-  },
-  {
    "zh": "字幕数据解码失败（请查看日志）",
    "src": "src/engine/Subtitles.cpp",
    "zh-TW": "字幕資料解碼失敗（請查看日誌）",
@@ -23550,6 +24222,34 @@
    "tr": "Altyazı zamanlama ince ayarı"
   },
   {
+   "zh": "字幕更新",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "字幕更新",
+   "en": "Subtitle updates",
+   "ja": "字幕の更新",
+   "ko": "자막 업데이트",
+   "es": "Actualizaciones de subtítulos",
+   "fr": "Mises à jour des sous-titres",
+   "de": "Untertitel-Updates",
+   "pt-BR": "Atualizações de legendas",
+   "ru": "Обновления субтитров",
+   "tr": "Altyazı güncellemeleri"
+  },
+  {
+   "zh": "字幕更新未完成，请重试。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "字幕更新未完成，請再試一次。",
+   "en": "Subtitle update failed. Try again.",
+   "ja": "字幕を更新できませんでした。もう一度お試しください。",
+   "ko": "자막을 업데이트하지 못했습니다. 다시 시도하세요.",
+   "es": "No se pudieron actualizar los subtítulos. Inténtalo de nuevo.",
+   "fr": "Échec de la mise à jour des sous-titres. Réessayez.",
+   "de": "Die Untertitel konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
+   "pt-BR": "Não foi possível atualizar as legendas. Tente novamente.",
+   "ru": "Не удалось обновить субтитры. Попробуйте ещё раз.",
+   "tr": "Altyazılar güncellenemedi. Tekrar deneyin."
+  },
+  {
    "zh": "字幕有效时长太短，无法可靠对齐",
    "src": "src/engine/Subtitles.cpp",
    "zh-TW": "字幕有效時長太短，無法可靠對齊",
@@ -23604,6 +24304,104 @@
    "pt-BR": "Estilo das legendas",
    "ru": "Стиль субтитров",
    "tr": "Altyazı stili"
+  },
+  {
+   "zh": "字幕组件",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "字幕元件",
+   "en": "Subtitle components",
+   "ja": "字幕コンポーネント",
+   "ko": "자막 구성 요소",
+   "es": "Componentes de subtítulos",
+   "fr": "Composants de sous-titres",
+   "de": "Untertitelkomponenten",
+   "pt-BR": "Componentes de legendas",
+   "ru": "Компоненты субтитров",
+   "tr": "Altyazı bileşenleri"
+  },
+  {
+   "zh": "字幕组件已是最新",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "字幕元件已是最新",
+   "en": "Subtitle components are up to date",
+   "ja": "字幕コンポーネントは最新です",
+   "ko": "자막 구성 요소가 최신 상태입니다",
+   "es": "Los componentes de subtítulos están al día",
+   "fr": "Les composants de sous-titres sont à jour",
+   "de": "Die Untertitelkomponenten sind aktuell",
+   "pt-BR": "Os componentes de legendas estão atualizados",
+   "ru": "Компоненты субтитров обновлены",
+   "tr": "Altyazı bileşenleri güncel"
+  },
+  {
+   "zh": "字幕组件更新事务仍未完成",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "字幕元件更新仍未完成",
+   "en": "The subtitle component update is still incomplete.",
+   "ja": "字幕コンポーネントの更新が完了していません。",
+   "ko": "자막 구성 요소 업데이트가 아직 완료되지 않았습니다.",
+   "es": "La actualización del componente de subtítulos sigue pendiente.",
+   "fr": "La mise à jour du composant de sous-titres reste inachevée.",
+   "de": "Die Aktualisierung der Untertitelkomponente ist noch nicht abgeschlossen.",
+   "pt-BR": "A atualização do componente de legendas ainda está incompleta.",
+   "ru": "Обновление компонента субтитров ещё не завершено.",
+   "tr": "Altyazı bileşeninin güncellemesi henüz tamamlanmadı."
+  },
+  {
+   "zh": "字幕组件更新已下载，下次启动生效",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "字幕元件更新已下載，下次啟動生效",
+   "en": "Subtitle component update downloaded. Restart to apply it.",
+   "ja": "字幕コンポーネントの更新をダウンロードしました。再起動すると適用されます。",
+   "ko": "자막 구성 요소 업데이트를 다운로드했습니다. 다시 시작하면 적용됩니다.",
+   "es": "Actualización del componente descargada. Reinicia para aplicarla.",
+   "fr": "Mise à jour du composant téléchargée. Redémarrez pour l’appliquer.",
+   "de": "Update für die Untertitelkomponente heruntergeladen. Zum Anwenden neu starten.",
+   "pt-BR": "Atualização do componente baixada. Reinicie para aplicá-la.",
+   "ru": "Обновление компонента скачано. Перезапустите приложение, чтобы применить его.",
+   "tr": "Bileşen güncellemesi indirildi. Uygulamak için yeniden başlatın."
+  },
+  {
+   "zh": "字幕组件更新恢复失败，本次启动暂停加载字幕组件：%1",
+   "src": "src/ui/GameSubController.cpp",
+   "zh-TW": "字幕元件更新復原失敗，本次啟動暫停載入字幕元件：%1",
+   "en": "The subtitle component update could not be recovered. Subtitles are disabled for this session: %1",
+   "ja": "字幕コンポーネントの更新を復旧できませんでした。この起動では字幕コンポーネントを無効にします：%1",
+   "ko": "자막 구성 요소 업데이트를 복구하지 못했습니다. 이번 실행에서는 자막 구성 요소를 끕니다: %1",
+   "es": "No se pudo recuperar la actualización del componente de subtítulos. El componente se ha desactivado para esta sesión: %1",
+   "fr": "Impossible de récupérer la mise à jour du composant de sous-titres. Il est désactivé pour cette session : %1",
+   "de": "Das Update der Untertitelkomponente konnte nicht wiederhergestellt werden. Die Komponente ist für diese Sitzung deaktiviert: %1",
+   "pt-BR": "Não foi possível recuperar a atualização do componente de legendas. O componente está desativado nesta sessão: %1",
+   "ru": "Не удалось восстановить обновление компонента субтитров. Компонент отключён до следующего запуска: %1",
+   "tr": "Altyazı bileşeni güncellemesi kurtarılamadı. Bileşen bu oturumda devre dışı: %1"
+  },
+  {
+   "zh": "字幕组件更新检查已停用",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "字幕元件更新檢查已停用",
+   "en": "Subtitle component update checks are disabled",
+   "ja": "字幕コンポーネントの更新確認は無効です",
+   "ko": "자막 구성 요소 업데이트 확인이 꺼져 있습니다",
+   "es": "La búsqueda de actualizaciones de componentes está desactivada",
+   "fr": "La recherche de mises à jour des composants est désactivée",
+   "de": "Die Suche nach Updates für Untertitelkomponenten ist deaktiviert",
+   "pt-BR": "A verificação de atualizações dos componentes está desativada",
+   "ru": "Проверка обновлений компонентов субтитров отключена",
+   "tr": "Altyazı bileşeni güncelleme denetimi kapalı"
+  },
+  {
+   "zh": "字幕组件更新进程退出（%1）",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "字幕元件更新程序已結束（%1）",
+   "en": "The subtitle component updater exited (%1).",
+   "ja": "字幕コンポーネントの更新プロセスが終了しました（%1）。",
+   "ko": "자막 구성 요소 업데이트 프로세스가 종료되었습니다(%1).",
+   "es": "El actualizador del componente de subtítulos terminó (%1).",
+   "fr": "Le processus de mise à jour des sous-titres s’est arrêté (%1).",
+   "de": "Die Aktualisierung der Untertitelkomponente wurde beendet (%1).",
+   "pt-BR": "O atualizador do componente de legendas foi encerrado (%1).",
+   "ru": "Процесс обновления компонента субтитров завершился (%1).",
+   "tr": "Altyazı bileşeninin güncelleme işlemi sona erdi (%1)."
   },
   {
    "zh": "字幕缓存已达上限，后续字幕未加载",
@@ -23674,6 +24472,20 @@
    "pt-BR": "Idioma das legendas",
    "ru": "Язык субтитров",
    "tr": "Altyazı dili"
+  },
+  {
+   "zh": "字幕语言包",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "字幕語言套件",
+   "en": "Subtitle language pack",
+   "ja": "字幕言語パック",
+   "ko": "자막 언어 팩",
+   "es": "Paquete de idioma de subtítulos",
+   "fr": "Pack de langue des sous-titres",
+   "de": "Sprachpaket für Untertitel",
+   "pt-BR": "Pacote de idioma das legendas",
+   "ru": "Языковой пакет субтитров",
+   "tr": "Altyazı dil paketi"
   },
   {
    "zh": "字幕读取已停止，请重新启用",
@@ -23940,6 +24752,20 @@
    "pt-BR": "Dentro da faixa",
    "ru": "В пределах диапазона",
    "tr": "Aralık içinde"
+  },
+  {
+   "zh": "安排指纹库更新",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "安排指紋庫更新",
+   "en": "Queue fingerprint updates",
+   "ja": "音声指紋の更新を予約",
+   "ko": "음원 지문 업데이트 예약",
+   "es": "Programar actualizaciones de huellas",
+   "fr": "Planifier la mise à jour des empreintes",
+   "de": "Fingerabdruck-Updates vormerken",
+   "pt-BR": "Agendar atualização das impressões",
+   "ru": "Запланировать обновление отпечатков",
+   "tr": "Parmak izi güncellemelerini sıraya al"
   },
   {
    "zh": "安装 Veyra 虚拟扬声器",
@@ -24472,6 +25298,20 @@
    "pt-BR": "Experimental",
    "ru": "Экспериментально",
    "tr": "Deneysel"
+  },
+  {
+   "zh": "实验性功能。尝试过滤来自玩家所乘车辆以外的电台字幕，以及不通过玩家耳机播放的播客和音乐译文。节目声源的左右声道相差超过 8 dB 时，暂时隐藏对应字幕或歌词。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "實驗性功能。嘗試過濾來自玩家所乘車輛以外的電台字幕，以及不透過玩家耳機播放的 Podcast 和音樂譯文。節目聲源的左右聲道相差超過 8 dB 時，暫時隱藏對應字幕或歌詞。",
+   "en": "Experimental. Tries to filter radio captions from outside the player's vehicle and translations of podcasts or music not playing through the player's headphones. Temporarily hides captions or lyrics when the source differs by more than 8 dB between left and right.",
+   "ja": "実験的な機能です。プレイヤーの車外から聞こえるラジオの字幕や、プレイヤーのヘッドホンで再生されていないポッドキャストや音楽の翻訳を除外します。音源の左右チャンネルの差が 8 dB を超えると、該当する字幕や歌詞を一時的に非表示にします。",
+   "ko": "실험적 기능입니다. 플레이어가 탄 차량 밖에서 들리는 라디오 자막과 플레이어의 헤드폰으로 재생되지 않는 팟캐스트나 음악 번역을 걸러냅니다. 음원의 좌우 채널 차이가 8dB를 넘으면 해당 자막이나 가사를 잠시 숨깁니다.",
+   "es": "Función experimental. Intenta filtrar subtítulos de radio procedentes de fuera del vehículo del jugador y traducciones de pódcast o música que no suenen en sus auriculares. Oculta temporalmente los subtítulos o letras si la diferencia entre los canales izquierdo y derecho de la fuente supera los 8 dB.",
+   "fr": "Fonction expérimentale. Tente de filtrer les sous-titres des radios audibles hors du véhicule du joueur et les traductions des podcasts ou de la musique qui ne passent pas par son casque. Masque temporairement les sous-titres ou paroles si l’écart entre les canaux gauche et droit de la source dépasse 8 dB.",
+   "de": "Experimentelle Funktion. Versucht, Radiountertitel aus Quellen außerhalb des eigenen Fahrzeugs sowie Übersetzungen von Podcasts oder Musik außerhalb der eigenen Kopfhörer zu filtern. Bei mehr als 8 dB Unterschied zwischen dem linken und rechten Kanal der Quelle werden Untertitel oder Liedtexte vorübergehend ausgeblendet.",
+   "pt-BR": "Recurso experimental. Tenta filtrar legendas de rádios ouvidas fora do veículo do jogador e traduções de podcasts ou músicas que não tocam nos fones do jogador. Oculta temporariamente as legendas ou letras se a diferença entre os canais esquerdo e direito da fonte passar de 8 dB.",
+   "ru": "Экспериментальная функция. Пытается фильтровать субтитры радио за пределами машины игрока и перевод подкастов и музыки, которые звучат не в его наушниках. Если разница между левым и правым каналами источника превышает 8 дБ, субтитры или тексты песен временно скрываются.",
+   "tr": "Deneysel özellik. Oyuncunun aracı dışındaki radyoların altyazılarını ve oyuncunun kulaklığından çalmayan podcast veya müzik çevirilerini filtrelemeye çalışır. Kaynağın sol ve sağ kanalları arasındaki fark 8 dB’yi aştığında altyazıları veya şarkı sözlerini geçici olarak gizler."
   },
   {
    "zh": "实验性本地补帧（2X～6X），鬼影较多，仅作备选",
@@ -25440,6 +26280,20 @@
    "tr": "Tüm NR katmanları, güzelleştirme katmanları, süper çözünürlük, kare oluşturma, HDR, renk, kenar yumuşatma, maske ve sabitleme ayarları kapatılıp temizlenecektir. Bu işlem geri alınamaz. Ses ve ekran ayarları etkilenmez."
   },
   {
+   "zh": "将在下次启动时下载并安装指纹库更新。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "將在下次啟動時下載並安裝指紋庫更新。",
+   "en": "Fingerprint updates will download and install the next time you start Veyra.",
+   "ja": "次回の起動時に音声指紋の更新をダウンロードしてインストールします。",
+   "ko": "다음 실행 시 음원 지문 업데이트를 다운로드하고 설치합니다.",
+   "es": "Las actualizaciones de huellas se descargarán e instalarán en el próximo inicio.",
+   "fr": "Les mises à jour des empreintes seront téléchargées et installées au prochain démarrage.",
+   "de": "Die Fingerabdruck-Updates werden beim nächsten Start heruntergeladen und installiert.",
+   "pt-BR": "As atualizações das impressões serão baixadas e instaladas na próxima inicialização.",
+   "ru": "Обновления аудиоотпечатков будут загружены и установлены при следующем запуске.",
+   "tr": "Parmak izi güncellemeleri bir sonraki başlatmada indirilip kurulacak."
+  },
+  {
    "zh": "将增强字幕、歌词和 HUD 写入手动录制的 MP4，下次录制时生效",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "將增強字幕、歌詞和 HUD 寫入手動錄製的 MP4，下次錄製時生效",
@@ -25536,6 +26390,34 @@
    "pt-BR": "Pequeno",
    "ru": "Мелкий",
    "tr": "Küçük"
+  },
+  {
+   "zh": "小地图上方",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "小地圖上方",
+   "en": "Above the minimap",
+   "ja": "ミニマップの上",
+   "ko": "미니맵 위",
+   "es": "Encima del minimapa",
+   "fr": "Au-dessus de la mini-carte",
+   "de": "Über der Minikarte",
+   "pt-BR": "Acima do minimapa",
+   "ru": "Над мини-картой",
+   "tr": "Mini haritanın üstü"
+  },
+  {
+   "zh": "小地图上方往上叠放；通缉状态下方向下叠放。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "小地圖上方往上堆疊；通緝狀態下方往下堆疊。",
+   "en": "Entries stack upward above the minimap and downward below the wanted level.",
+   "ja": "ミニマップの上では上向き、手配度の下では下向きに並びます。",
+   "ko": "미니맵 위에서는 위쪽으로, 수배 단계 아래에서는 아래쪽으로 쌓입니다.",
+   "es": "Las entradas se apilan hacia arriba sobre el minimapa y hacia abajo bajo el nivel de búsqueda.",
+   "fr": "Les entrées s’empilent vers le haut au-dessus de la mini-carte et vers le bas sous le niveau de recherche.",
+   "de": "Über der Minikarte stapeln sich die Einträge nach oben, unter dem Fahndungslevel nach unten.",
+   "pt-BR": "As entradas se acumulam para cima acima do minimapa e para baixo abaixo do nível de procurado.",
+   "ru": "Над мини-картой сообщения добавляются вверх, под уровнем розыска — вниз.",
+   "tr": "Kayıtlar mini haritanın üstünde yukarı, aranma seviyesinin altında aşağı doğru dizilir."
   },
   {
    "zh": "尚无导出任务",
@@ -26224,6 +27106,34 @@
    "tr": "Sol omuz düğmesi"
   },
   {
+   "zh": "已下达搜索指令",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "已下達搜索指令",
+   "en": "Search ordered",
+   "ja": "捜索指示済み",
+   "ko": "수색 지시",
+   "es": "Búsqueda ordenada",
+   "fr": "Recherche ordonnée",
+   "de": "Suche angeordnet",
+   "pt-BR": "Busca ordenada",
+   "ru": "Приказано начать поиск",
+   "tr": "Arama emri verildi"
+  },
+  {
+   "zh": "已下达撤回指令",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "已下達撤回指令",
+   "en": "Stand down ordered",
+   "ja": "撤収指示済み",
+   "ko": "철수 지시",
+   "es": "Retirada ordenada",
+   "fr": "Retrait ordonné",
+   "de": "Rückzug angeordnet",
+   "pt-BR": "Retirada ordenada",
+   "ru": "Приказано отойти",
+   "tr": "Geri çekilme emri verildi"
+  },
+  {
    "zh": "已从上次位置 %1 继续",
    "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "已從上次位置 %1 繼續",
@@ -26463,7 +27373,7 @@
   },
   {
    "zh": "已关闭当前硬件或包不支持的效果，参数仍保留：",
-   "src": "src/ui/bridge/Preferences.cpp",
+   "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "已關閉目前硬體或套件不支援的效果，參數仍保留：",
    "en": "Unavailable effects have been disabled; their parameters are preserved: ",
    "ja": "非対応の効果を無効にしました。設定値は保持されています：",
@@ -27118,6 +28028,34 @@
    "pt-BR": "Instalado",
    "ru": "Установлено",
    "tr": "Kuruldu"
+  },
+  {
+   "zh": "已安装可用的字幕更新。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "已安裝可用的字幕更新。",
+   "en": "Available subtitle updates installed.",
+   "ja": "利用できる字幕の更新をインストールしました。",
+   "ko": "사용 가능한 자막 업데이트를 설치했습니다.",
+   "es": "Se instalaron las actualizaciones de subtítulos disponibles.",
+   "fr": "Les mises à jour disponibles des sous-titres ont été installées.",
+   "de": "Verfügbare Untertitel-Updates wurden installiert.",
+   "pt-BR": "As atualizações de legendas disponíveis foram instaladas.",
+   "ru": "Доступные обновления субтитров установлены.",
+   "tr": "Kullanılabilir altyazı güncellemeleri yüklendi."
+  },
+  {
+   "zh": "已安装社区版字幕，请手动更换。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "已安裝社群版字幕，請手動更換。",
+   "en": "Community subtitles are installed. Replace them manually.",
+   "ja": "コミュニティ版の字幕がインストールされています。手動で入れ替えてください。",
+   "ko": "커뮤니티 자막이 설치되어 있습니다. 직접 교체하세요.",
+   "es": "Hay subtítulos de la comunidad instalados. Cámbialos manualmente.",
+   "fr": "Les sous-titres communautaires sont installés. Remplacez-les manuellement.",
+   "de": "Community-Untertitel sind installiert. Tauschen Sie sie manuell aus.",
+   "pt-BR": "As legendas da comunidade estão instaladas. Substitua-as manualmente.",
+   "ru": "Установлены субтитры сообщества. Замените их вручную.",
+   "tr": "Topluluk altyazıları yüklü. Bunları elle değiştirin."
   },
   {
    "zh": "已安装系统级组件，支持管理员运行的直播软件",
@@ -28056,6 +28994,34 @@
    "pt-BR": "Assinado, mas nenhuma consola foi encontrada sob esta conta. Entre no console com a mesma conta e habilite recursos remotos em Configurações → Dispositivos e conexões → Recursos remotos.",
    "ru": "Зарегистрировано, но консоли под этим аккаунтом не нашлось. Войдите в консоль с той же учетной записью и включите удаленные функции в разделе Настройки → Устройства и соединения → Удаленные функции.",
    "tr": "Oturum açıldı ama bu hesapta konsol bulunamadı. Konsolda aynı hesapla oturum açın ve Ayarlar → Cihazlar ve bağlantılar → Uzak özellikler altında uzak özellikleri etkinleştirin."
+  },
+  {
+   "zh": "已知位置",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "已知位置",
+   "en": "Known location",
+   "ja": "判明地点",
+   "ko": "확인 위치",
+   "es": "Ubicación conocida",
+   "fr": "Position connue",
+   "de": "Bekannter Ort",
+   "pt-BR": "Local conhecido",
+   "ru": "Известное место",
+   "tr": "Bilinen konum"
+  },
+  {
+   "zh": "已知外貌",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "已知外貌",
+   "en": "Description known",
+   "ja": "特徴判明",
+   "ko": "인상착의 확인",
+   "es": "Descripción conocida",
+   "fr": "Signalement connu",
+   "de": "Beschreibung bekannt",
+   "pt-BR": "Descrição conhecida",
+   "ru": "Приметы известны",
+   "tr": "Eşkal biliniyor"
   },
   {
    "zh": "已结束 PS5 手柄控制：PS5 同一时间只允许一个远程游玩连接",
@@ -29080,18 +30046,18 @@
    "tr": "Bir radyo şarkısı tanındığında satır satır kayan şarkı sözlerini gösterir; kapatıldığında hiçbir şarkı sözü, şarkı adı veya sanatçı bilgisi gösterilmez."
   },
   {
-   "zh": "开启后显示街头行人、商店等环境路人的闲聊字幕。字号与位置跟随上方“对白字幕”设置，播放电台或歌曲时会自动让位。",
+   "zh": "开启后显示街头行人、商店等环境路人的闲聊字幕。播放电台或歌曲时会自动让位。",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "開啟後顯示街頭行人、商店等環境路人的閒聊字幕。字號與位置跟隨上方「對白字幕」設定，播放電台或歌曲時會自動讓位。",
-   "en": "Shows ambient chatter subtitles from street pedestrians, shops, and bystanders. Size and position follow the Dialogue Subtitle settings above, and automatically yield when radio or music plays.",
-   "ja": "通行人や店舗など周囲の NPC の雑談字幕を表示します。文字サイズと位置は上の「会話字幕」設定に従い、ラジオや音楽の再生中は自動で譲ります。",
-   "ko": "거리 보행자나 상점 등 주변 NPC의 잡담 자막을 표시합니다. 글자 크기와 위치는 위 '대화 자막' 설정을 따르며 라디오나 음악이 재생되면 자동으로 자리를 양보합니다.",
-   "es": "Muestra subtítulos de charlas ambientales de peatones, tiendas y transeúntes. El tamaño y la posición siguen los ajustes de «Subtítulos de diálogo» de arriba y ceden el paso automáticamente al sonar la radio o música.",
-   "fr": "Affiche les sous-titres des discussions ambiantes des passants, boutiques et NPC environnants. La taille et la position suivent les réglages « Sous-titres de dialogue » ci-dessus et s’effacent automatiquement lors de la radio ou de la musique.",
-   "de": "Zeigt Untertitel für Alltagsgespräche von Passanten, Geschäften und Umgebungs-NPCs an. Größe und Position folgen den obigen „Dialog-Untertitel“-Einstellungen und weichen bei Radio oder Musik automatisch aus.",
-   "pt-BR": "Exibe legendas de conversas ambientais de pedestres, lojas e NPCs ao redor. O tamanho e a posição seguem as configurações de \"Legendas de diálogo\" acima e cedem espaço automaticamente quando toca rádio ou música.",
-   "ru": "Показывает субтитры фоновых разговоров прохожих, продавцов и окружающих NPC. Размер и положение соответствуют настройкам «Субтитры диалогов» выше и автоматически уступают место при воспроизведении радио или музыки.",
-   "tr": "Sokaktaki yayalar, dükkânlar ve çevredeki NPC'lerin sohbet altyazılarını gösterir. Boyut ve konum yukarıdaki \"Diyalog altyazı\" ayarlarını izler; radyo veya müzik çalarken otomatik olarak yer açar."
+   "zh-TW": "開啟後顯示街頭行人、商店等場景的閒聊字幕。播放電台或歌曲時會自動讓位。",
+   "en": "Show ambient dialogue from pedestrians and shops. These subtitles give way to radio and songs.",
+   "ja": "街を歩く人や店内の会話に字幕を表示します。ラジオや曲の再生中はそちらが優先されます。",
+   "ko": "행인과 상점의 주변 대화에 자막을 표시합니다. 라디오나 노래가 재생되면 해당 자막이 우선합니다.",
+   "es": "Muestra subtítulos de conversaciones de peatones y tiendas. La radio y las canciones tienen prioridad.",
+   "fr": "Affiche les sous-titres des conversations de passants et dans les magasins. La radio et les chansons restent prioritaires.",
+   "de": "Zeigt Untertitel für Gespräche von Passanten und in Geschäften an. Radio und Musik haben Vorrang.",
+   "pt-BR": "Exibe legendas de conversas de pedestres e em lojas. O rádio e as músicas têm prioridade.",
+   "ru": "Показывает субтитры разговоров прохожих и в магазинах. Радио и песни имеют приоритет.",
+   "tr": "Yayaların ve dükkânlardaki konuşmaların altyazılarını gösterir. Radyo ve şarkılar önceliklidir."
   },
   {
    "zh": "开启后显示车内电台主持人发言、电台广告以及播客节目字幕；播放电台或音乐时会自动优先显示，不与路人对话混在一起。",
@@ -29176,6 +30142,20 @@
    "pt-BR": "Quando ativado, áreas mais brilhantes permanecem mais próximas do brilho e da cor originais. Afeta apenas o HDR do NVIDIA NR.",
    "ru": "При включении наиболее яркие участки ближе к исходной яркости и цвету. Влияет только на HDR в NVIDIA NR.",
    "tr": "Etkinleştirildiğinde daha parlak alanlar özgün parlaklık ve renge daha yakın kalır. Yalnızca NVIDIA NR HDR görüntüsünü etkiler."
+  },
+  {
+   "zh": "开启时使用自定义布局，暂时锁定下方的预设位置与字号。关闭后恢复之前保存的预设。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "開啟時使用自訂版面，暫時鎖定下方的預設位置與字級。關閉後會恢復先前儲存的預設。",
+   "en": "When on, the custom layout locks the preset positions and font sizes below. Turn it off to restore your saved presets.",
+   "ja": "オンにするとカスタムレイアウトが適用され、下のプリセットの位置と文字サイズは変更できません。オフにすると保存済みの設定に戻ります。",
+   "ko": "켜면 사용자 지정 레이아웃을 적용하고 아래의 프리셋 위치와 글자 크기를 잠급니다. 끄면 저장된 프리셋이 복원됩니다.",
+   "es": "Al activar el ajuste, la disposición personalizada bloquea las posiciones y los tamaños de letra predefinidos de abajo. Desactívalo para restaurar tus ajustes guardados.",
+   "fr": "L’activation applique la disposition personnalisée et verrouille les positions et tailles de texte prédéfinies ci-dessous. Désactivez-la pour retrouver vos réglages enregistrés.",
+   "de": "Aktiviert das eigene Layout und sperrt die unten stehenden Positions- und Schriftgrößenvorgaben. Ausschalten stellt die gespeicherten Vorgaben wieder her.",
+   "pt-BR": "Ao ativar, o layout personalizado bloqueia as posições e os tamanhos de fonte predefinidos abaixo. Desative para restaurar suas predefinições salvas.",
+   "ru": "При включении применяется своя раскладка и блокируются параметры положения и размера шрифта ниже. Выключите переключатель, чтобы вернуть сохранённые настройки.",
+   "tr": "Açıldığında özel düzen kullanılır; aşağıdaki ön ayarlı konumlar ve yazı boyutları kilitlenir. Kapatınca kayıtlı ön ayarlar geri yüklenir."
   },
   {
    "zh": "开启此层微调",
@@ -30172,6 +31152,20 @@
    "tr": "Bu oturumda gerçek ekran çıkışı verisi toplanamadı"
   },
   {
+   "zh": "当前使用内置预设。请将编辑器导出的 hud-layout.json 放入 GameSub/ui，再重启播放器。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "目前使用內建預設。請將編輯器匯出的 hud-layout.json 放入 GameSub/ui，再重新啟動播放器。",
+   "en": "The built-in presets are in use. Put the exported hud-layout.json in GameSub/ui and restart the player.",
+   "ja": "現在は内蔵プリセットを使用しています。エディターから書き出した hud-layout.json を GameSub/ui に置き、プレーヤーを再起動してください。",
+   "ko": "현재 기본 프리셋을 사용 중입니다. 편집기에서 내보낸 hud-layout.json을 GameSub/ui에 넣고 플레이어를 다시 시작하세요.",
+   "es": "Se están usando los ajustes integrados. Coloca el archivo hud-layout.json exportado en GameSub/ui y reinicia el reproductor.",
+   "fr": "Les réglages intégrés sont utilisés. Placez le fichier hud-layout.json exporté dans GameSub/ui, puis redémarrez le lecteur.",
+   "de": "Die integrierten Vorgaben sind aktiv. Lege die exportierte Datei hud-layout.json in GameSub/ui ab und starte den Player neu.",
+   "pt-BR": "As predefinições integradas estão em uso. Coloque o hud-layout.json exportado em GameSub/ui e reinicie o player.",
+   "ru": "Используются встроенные настройки. Поместите экспортированный файл hud-layout.json в GameSub/ui и перезапустите проигрыватель.",
+   "tr": "Yerleşik ön ayarlar kullanılıyor. Dışa aktarılan hud-layout.json dosyasını GameSub/ui klasörüne koyup oynatıcıyı yeniden başlatın."
+  },
+  {
    "zh": "当前修改尚未保存：",
    "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "當前修改尚未儲存：",
@@ -30242,6 +31236,20 @@
    "tr": "Bu pakette bu özelliğin çalışma zamanı bileşenleri yok"
   },
   {
+   "zh": "当前发布版尚不支持在线字幕更新。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "目前的發行版本尚不支援線上字幕更新。",
+   "en": "The published subtitle release does not yet support online updates.",
+   "ja": "公開されている字幕はまだオンライン更新に対応していません。",
+   "ko": "현재 공개된 자막은 아직 온라인 업데이트를 지원하지 않습니다.",
+   "es": "La versión publicada de los subtítulos aún no admite actualizaciones en línea.",
+   "fr": "La version publiée des sous-titres ne prend pas encore en charge les mises à jour en ligne.",
+   "de": "Die veröffentlichte Untertitelversion unterstützt noch keine Online-Updates.",
+   "pt-BR": "A versão publicada das legendas ainda não oferece atualizações online.",
+   "ru": "Опубликованная версия субтитров пока не поддерживает обновление через интернет.",
+   "tr": "Yayımlanan altyazı sürümü henüz çevrimiçi güncellemeyi desteklemiyor."
+  },
+  {
    "zh": "当前处于窗口系统合成，容易顶掉补帧画面；建议切换全屏播放，或在同步设置中开启自动同步并避免额外叠加层。",
    "src": "src/ui/PerfDiagnostics.cpp",
    "zh-TW": "目前處於視窗系統合成，容易頂掉補幀畫面；建議切換全螢幕播放，或在同步設定中開啟自動同步並避免額外疊加層。",
@@ -30268,6 +31276,20 @@
    "pt-BR": "Biblioteca ativa: %1 (coloque um banco de dados atualizado nesta pasta para substituir o incluído)",
    "ru": "Текущая база: %1 (поместите обновлённую базу в эту папку, чтобы переопределить встроенную)",
    "tr": "Etkin kitaplık: %1 (paketteki sürümü geçersiz kılmak için güncellenmiş veritabanını bu klasöre koyun)"
+  },
+  {
+   "zh": "当前字幕语言：%1",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "目前字幕語言：%1",
+   "en": "Current subtitle language: %1",
+   "ja": "現在の字幕言語：%1",
+   "ko": "현재 자막 언어: %1",
+   "es": "Idioma actual de los subtítulos: %1",
+   "fr": "Langue actuelle des sous-titres : %1",
+   "de": "Aktuelle Untertitelsprache: %1",
+   "pt-BR": "Idioma atual das legendas: %1",
+   "ru": "Текущий язык субтитров: %1",
+   "tr": "Geçerli altyazı dili: %1"
   },
   {
    "zh": "当前导出设备不能执行所选补帧后端，未替换后端或降低倍率",
@@ -30858,6 +31880,20 @@
    "tr": "Bu cihaz seçilen NR'yi çalıştıramıyor. Bu ekran kartının desteklediği bir NR çalışma zamanı seçin."
   },
   {
+   "zh": "当前语言的字幕已是最新。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "目前語言的字幕已是最新。",
+   "en": "Subtitles for this language are up to date.",
+   "ja": "この言語の字幕は最新です。",
+   "ko": "이 언어의 자막이 최신 상태입니다.",
+   "es": "Los subtítulos de este idioma están al día.",
+   "fr": "Les sous-titres de cette langue sont à jour.",
+   "de": "Die Untertitel für diese Sprache sind aktuell.",
+   "pt-BR": "As legendas deste idioma estão atualizadas.",
+   "ru": "Субтитры для этого языка обновлены.",
+   "tr": "Bu dilin altyazıları güncel."
+  },
+  {
    "zh": "当前调整会被覆盖，无法撤销。",
    "src": "qml/VConfirm.qml",
    "zh-TW": "目前的調整會被覆蓋，無法復原。",
@@ -31306,18 +32342,18 @@
    "tr": "Kayıt sonlandırılamadı"
   },
   {
-   "zh": "录制时包含 GameSub HUD",
+   "zh": "录制时包含 LocalizationPlus HUD",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "錄製時包含 GameSub HUD",
-   "en": "Include GameSub HUD in recordings",
-   "ja": "録画に GameSub HUD を含める",
-   "ko": "녹화에 GameSub HUD 포함",
-   "es": "Incluir HUD de GameSub al grabar",
-   "fr": "Inclure le HUD GameSub dans l’enregistrement",
-   "de": "GameSub HUD in Aufnahme einschließen",
-   "pt-BR": "Incluir HUD do GameSub na gravação",
-   "ru": "Включать GameSub HUD в запись",
-   "tr": "Kayıtta GameSub HUD'yi dahil et"
+   "zh-TW": "錄製時包含 LocalizationPlus HUD",
+   "en": "Include LocalizationPlus HUD in recordings",
+   "ja": "録画に LocalizationPlus HUD を含める",
+   "ko": "녹화에 LocalizationPlus HUD 포함",
+   "es": "Incluir HUD de LocalizationPlus al grabar",
+   "fr": "Inclure le HUD LocalizationPlus dans l’enregistrement",
+   "de": "LocalizationPlus HUD in Aufnahme einschließen",
+   "pt-BR": "Incluir HUD do LocalizationPlus na gravação",
+   "ru": "Включать LocalizationPlus HUD в запись",
+   "tr": "Kayıtta LocalizationPlus HUD'yi dahil et"
   },
   {
    "zh": "录制显存分配失败",
@@ -31654,6 +32690,20 @@
    "pt-BR": "Se a prioridade é a resposta aos comandos, eu escolho **1440p60 NV12 com super-resolução depois**. Para um visual HDR gastando menos, tente **RTX Video HDR** após a captura em SDR. Para capturar 4K60 HDR nativo, eu olharia as placas PCIe.",
    "ru": "Если важнее всего отзывчивость, я выбираю **захват в 1440p60 NV12 с последующим масштабированием**. Для эффекта HDR при меньших затратах попробуйте **RTX Video HDR** после захвата SDR. Для исходного 4K60 HDR я бы смотрел на карты PCIe.",
    "tr": "En çok tepkiselliği önemsiyorsanız ben **1440p60 NV12 yakalayıp büyütürdüm**. Düşük bütçeyle HDR görünümü için SDR yakalamadan sonra **RTX Video HDR** deneyin. Yerel 4K60 HDR yakalama için PCIe kartlara bakardım."
+  },
+  {
+   "zh": "徒步",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "徒步",
+   "en": "On foot",
+   "ja": "徒歩",
+   "ko": "도보",
+   "es": "A pie",
+   "fr": "À pied",
+   "de": "Zu Fuß",
+   "pt-BR": "A pé",
+   "ru": "Пешком",
+   "tr": "Yaya"
   },
   {
    "zh": "微信扫码",
@@ -32424,6 +33474,20 @@
    "pt-BR": "Combate",
    "ru": "Бой",
    "tr": "Çatışma"
+  },
+  {
+   "zh": "战术单位",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "戰術單位",
+   "en": "Tactical unit",
+   "ja": "戦術部隊",
+   "ko": "전술 병력",
+   "es": "Unidad táctica",
+   "fr": "Unité tactique",
+   "de": "Taktische Einheit",
+   "pt-BR": "Unidade tática",
+   "ru": "Тактическая группа",
+   "tr": "Taktik birim"
   },
   {
    "zh": "截图",
@@ -34107,6 +35171,34 @@
    "tr": "parmak izi veritabanı"
   },
   {
+   "zh": "指纹库更新",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "指紋庫更新",
+   "en": "Fingerprint library updates",
+   "ja": "音声指紋ライブラリの更新",
+   "ko": "음원 지문 라이브러리 업데이트",
+   "es": "Actualizaciones de huellas de audio",
+   "fr": "Mises à jour des empreintes audio",
+   "de": "Updates für Audiofingerabdrücke",
+   "pt-BR": "Atualizações de impressões digitais de áudio",
+   "ru": "Обновления аудиоотпечатков",
+   "tr": "Ses parmak izi güncellemeleri"
+  },
+  {
+   "zh": "指纹库更新检查或安排失败，请重试。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "指紋庫更新檢查或安排失敗，請重試。",
+   "en": "Could not check or queue fingerprint updates. Try again.",
+   "ja": "音声指紋の更新の確認または予約に失敗しました。もう一度お試しください。",
+   "ko": "음원 지문 업데이트를 확인하거나 예약하지 못했습니다. 다시 시도하세요.",
+   "es": "No se pudieron comprobar o programar las actualizaciones de huellas. Inténtalo de nuevo.",
+   "fr": "Impossible de vérifier ou de planifier les mises à jour des empreintes. Réessayez.",
+   "de": "Fingerabdruck-Updates konnten nicht geprüft oder vorgemerkt werden. Bitte erneut versuchen.",
+   "pt-BR": "Não foi possível verificar ou agendar as atualizações das impressões. Tente novamente.",
+   "ru": "Не удалось проверить или запланировать обновление аудиоотпечатков. Повторите попытку.",
+   "tr": "Parmak izi güncellemeleri denetlenemedi veya sıraya alınamadı. Tekrar deneyin."
+  },
+  {
    "zh": "指纹索引",
    "src": "src/ui/GameSubController.cpp",
    "zh-TW": "指紋索引",
@@ -34511,6 +35603,20 @@
    "pt-BR": "Ordenar",
    "ru": "Сортировка",
    "tr": "Sırala"
+  },
+  {
+   "zh": "接到报案",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "接獲報案",
+   "en": "Report received",
+   "ja": "通報受理",
+   "ko": "신고 접수",
+   "es": "Aviso recibido",
+   "fr": "Signalement reçu",
+   "de": "Meldung erhalten",
+   "pt-BR": "Ocorrência recebida",
+   "ru": "Сообщение получено",
+   "tr": "İhbar alındı"
   },
   {
    "zh": "接口地址",
@@ -35101,6 +36207,20 @@
    "tr": "Geçersiz ekleme noktası"
   },
   {
+   "zh": "搜寻中",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "搜尋中",
+   "en": "Searching",
+   "ja": "捜索中",
+   "ko": "수색 중",
+   "es": "En búsqueda",
+   "fr": "Recherche en cours",
+   "de": "Suche läuft",
+   "pt-BR": "Busca em andamento",
+   "ru": "Идёт поиск",
+   "tr": "Aranıyor"
+  },
+  {
    "zh": "搜索列表中的文件名…",
    "src": "qml/PlaylistWindow.qml",
    "zh-TW": "搜尋清單中的檔案名稱…",
@@ -35127,6 +36247,20 @@
    "pt-BR": "A pesquisa terminou; não foi encontrado PS5. Certifique-se de que está na mesma LAN ou digite o IP à mão.",
    "ru": "Поиск завершен; PS5 не найден. Убедитесь, что он находится в той же локальной сети или введите IP вручную.",
    "tr": "Arama tamamlandı; PS5 bulunamadı. Aynı yerel ağda olduğundan emin olun ya da IP'yi elle girin."
+  },
+  {
+   "zh": "搜索通报",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "搜索通報",
+   "en": "Search update",
+   "ja": "捜索状況",
+   "ko": "수색 상황",
+   "es": "Estado de búsqueda",
+   "fr": "Point sur la recherche",
+   "de": "Suchstatus",
+   "pt-BR": "Estado da busca",
+   "ru": "Ход поиска",
+   "tr": "Arama durumu"
   },
   {
    "zh": "搜索，例如：1920 60 NV12",
@@ -35284,7 +36418,7 @@
   },
   {
    "zh": "播客:",
-   "src": "src/ui/bridge/Preferences.cpp",
+   "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "播客:",
    "en": "Podcast:",
    "ja": "ポッドキャスト:",
@@ -35295,6 +36429,34 @@
    "pt-BR": "Podcast:",
    "ru": "Подкаст:",
    "tr": "Podcast:"
+  },
+  {
+   "zh": "播客：",
+   "src": "qml/overlay/GameSubCaption.qml",
+   "zh-TW": "Podcast：",
+   "en": "Podcast: ",
+   "ja": "ポッドキャスト：",
+   "ko": "팟캐스트: ",
+   "es": "Pódcast: ",
+   "fr": "Podcast : ",
+   "de": "Podcast: ",
+   "pt-BR": "Podcast: ",
+   "ru": "Подкаст: ",
+   "tr": "Podcast: "
+  },
+  {
+   "zh": "播报字幕语言",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "播報字幕語言",
+   "en": "Dispatch subtitle language",
+   "ja": "無線字幕の言語",
+   "ko": "무전 자막 언어",
+   "es": "Idioma de subtítulos de radio policial",
+   "fr": "Langue des sous-titres radio de la police",
+   "de": "Untertitelsprache für Polizeifunk",
+   "pt-BR": "Idioma das legendas do rádio policial",
+   "ru": "Язык субтитров полицейского радио",
+   "tr": "Polis telsizi altyazı dili"
   },
   {
    "zh": "播放",
@@ -35701,6 +36863,20 @@
    "pt-BR": "Traduz vídeos locais e telas de consoles na placa de captura ao vivo sem trocar de janela",
    "ru": "Живой перевод локального видео и экрана консоли с карты захвата без переключения окон",
    "tr": "Pencere değiştirmeden yerel videoları ve yakalama kartı konsol ekranlarını canlı çevirir"
+  },
+  {
+   "zh": "支援",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "支援",
+   "en": "Backup",
+   "ja": "応援",
+   "ko": "지원",
+   "es": "Refuerzos",
+   "fr": "Renforts",
+   "de": "Verstärkung",
+   "pt-BR": "Reforço",
+   "ru": "Подкрепление",
+   "tr": "Destek"
   },
   {
    "zh": "收 ",
@@ -37412,7 +38588,7 @@
   },
   {
    "zh": "无法启动 Windows 解压工具",
-   "src": "src/ui/bridge/VirtualCaptureAudioSetup.cpp",
+   "src": "src/ui/TranslationAssets.cpp",
    "zh-TW": "無法啟動 Windows 解壓工具",
    "en": "Could not start the Windows archive tool",
    "ja": "Windows の展開ツールを起動できません",
@@ -37941,6 +39117,20 @@
    "pt-BR": "Não foi possível compilar os parâmetros da conexão de captura",
    "ru": "Не удалось построить параметры захвата соединения",
    "tr": "Yakalama bağlantı parametreleri oluşturulamadı"
+  },
+  {
+   "zh": "无法确认字幕组件更新已经恢复",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "無法確認字幕元件更新已復原",
+   "en": "Could not confirm that the subtitle component update was recovered.",
+   "ja": "字幕コンポーネントの更新が復旧したことを確認できません。",
+   "ko": "자막 구성 요소 업데이트가 복구되었는지 확인할 수 없습니다.",
+   "es": "No se pudo comprobar que se recuperara la actualización del componente de subtítulos.",
+   "fr": "Impossible de confirmer la récupération de la mise à jour des sous-titres.",
+   "de": "Die Wiederherstellung des Updates der Untertitelkomponente konnte nicht bestätigt werden.",
+   "pt-BR": "Não foi possível confirmar a recuperação da atualização do componente de legendas.",
+   "ru": "Не удалось подтвердить восстановление обновления компонента субтитров.",
+   "tr": "Altyazı bileşeni güncellemesinin kurtarıldığı doğrulanamadı."
   },
   {
    "zh": "无法获取当前显卡",
@@ -39371,6 +40561,20 @@
    "tr": "Dışa aktarmayı duraklat"
   },
   {
+   "zh": "暂定",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "暫定",
+   "en": "Tentative",
+   "ja": "暫定",
+   "ko": "미확정",
+   "es": "Provisional",
+   "fr": "Provisoire",
+   "de": "Vorläufig",
+   "pt-BR": "Provisório",
+   "ru": "Предварительно",
+   "tr": "Geçici"
+  },
+  {
    "zh": "暂无本节点计时",
    "src": "qml/NodePage.qml",
    "zh-TW": "暫無本節點計時",
@@ -39887,20 +41091,6 @@
    "pt-BR": "A atualização não foi concluída. Uma versão funcional foi aberta.",
    "ru": "Обновление не завершилось. Запущена рабочая версия.",
    "tr": "Güncelleme tamamlanmadı. Çalışan bir sürüm açıldı."
-  },
-  {
-   "zh": "更新源",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "更新來源",
-   "en": "Update sources",
-   "ja": "更新元",
-   "ko": "업데이트 소스",
-   "es": "Fuentes de actualización",
-   "fr": "Sources de mise à jour",
-   "de": "Update-Quellen",
-   "pt-BR": "Fontes de atualização",
-   "ru": "Источники обновлений",
-   "tr": "Güncelleme kaynakları"
   },
   {
    "zh": "更新组件",
@@ -40477,18 +41667,18 @@
    "tr": "Yakalanacak pencere ya da ekran bulunamadı"
   },
   {
-   "zh": "未找到字幕库文件；请检查 GameSub 目录",
+   "zh": "未找到字幕库文件；请检查资源目录",
    "src": "qml/SettingsPage.qml",
-   "zh-TW": "找不到字幕庫檔案；請檢查 GameSub 目錄",
-   "en": "Subtitle library file not found; check the GameSub folder",
-   "ja": "字幕ライブラリファイルが見つかりません。GameSub フォルダーを確認してください",
-   "ko": "자막 라이브러리 파일을 찾을 수 없습니다. GameSub 폴더를 확인하세요",
-   "es": "No se encontró el archivo de biblioteca de subtítulos; revisa la carpeta GameSub",
-   "fr": "Fichier de bibliothèque de sous-titres introuvable ; vérifiez le dossier GameSub",
-   "de": "Untertitel-Bibliotheksdatei nicht gefunden; bitte den Ordner GameSub prüfen",
-   "pt-BR": "Arquivo da biblioteca de legendas não encontrado; verifique a pasta GameSub",
-   "ru": "Файл базы субтитров не найден; проверьте папку GameSub",
-   "tr": "Altyazı kitaplığı dosyası bulunamadı; GameSub klasörünü kontrol edin"
+   "zh-TW": "找不到字幕庫檔案，請檢查資源目錄",
+   "en": "Subtitle database not found. Check the resource directory.",
+   "ja": "字幕データベースが見つかりません。リソースディレクトリを確認してください。",
+   "ko": "자막 데이터베이스를 찾을 수 없습니다. 리소스 디렉터리를 확인하세요.",
+   "es": "No se encontró la base de subtítulos. Comprueba el directorio de recursos.",
+   "fr": "Base de sous-titres introuvable. Vérifiez le répertoire des ressources.",
+   "de": "Untertiteldatenbank nicht gefunden. Prüfen Sie das Ressourcenverzeichnis.",
+   "pt-BR": "Banco de legendas não encontrado. Verifique o diretório de recursos.",
+   "ru": "База субтитров не найдена. Проверьте каталог ресурсов.",
+   "tr": "Altyazı veritabanı bulunamadı. Kaynak dizinini kontrol edin."
   },
   {
    "zh": "未找到采集设备。连接后点击刷新。",
@@ -40743,6 +41933,20 @@
    "tr": "Güzelleştirme katmanı yok · özgün yüz geri yükleme ve cilt yumuşatma"
   },
   {
+   "zh": "未激活",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "未啟動",
+   "en": "Inactive",
+   "ja": "非アクティブ",
+   "ko": "미활성",
+   "es": "Inactivo",
+   "fr": "Inactif",
+   "de": "Inaktiv",
+   "pt-BR": "Inativo",
+   "ru": "Неактивно",
+   "tr": "Etkin değil"
+  },
+  {
    "zh": "未生效",
    "src": "qml/ProPage.qml",
    "zh-TW": "未生效",
@@ -40881,6 +42085,20 @@
    "pt-BR": "Backend de geração de quadros desconhecido",
    "ru": "Неизвестный механизм генерации кадров",
    "tr": "Bilinmeyen kare üretimi altyapısı"
+  },
+  {
+   "zh": "未知车辆",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "未知車輛",
+   "en": "Unknown vehicle",
+   "ja": "車両不明",
+   "ko": "차량 미확인",
+   "es": "Vehículo desconocido",
+   "fr": "Véhicule inconnu",
+   "de": "Unbekanntes Fahrzeug",
+   "pt-BR": "Veículo desconhecido",
+   "ru": "Машина не опознана",
+   "tr": "Araç bilinmiyor"
   },
   {
    "zh": "未知配置",
@@ -41133,34 +42351,6 @@
    "pt-BR": "Nitidez final",
    "ru": "Финальная чёткость",
    "tr": "Son Katman Netliği"
-  },
-  {
-   "zh": "本地化增强插件",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "本地化增強外掛",
-   "en": "Localization Enhancement Plugin",
-   "ja": "ローカライズ強化プラグイン",
-   "ko": "현지화 강화 플러그인",
-   "es": "Complemento de mejora de localización",
-   "fr": "Module d’amélioration de la localisation",
-   "de": "Lokalisierungs-Erweiterungs-Plugin",
-   "pt-BR": "Plugin de aprimoramento de localização",
-   "ru": "Плагин расширенной локализации",
-   "tr": "Yerelleştirme Geliştirme Eklentisi"
-  },
-  {
-   "zh": "本地化增强插件有更新",
-   "src": "qml/DialogHost.qml",
-   "zh-TW": "本地化增強外掛有更新",
-   "en": "Localization Enhancement Plugin update available",
-   "ja": "ローカライズ強化プラグインの更新があります",
-   "ko": "현지화 강화 플러그인 업데이트 있음",
-   "es": "Hay una actualización para el complemento de localización",
-   "fr": "Mise à jour disponible pour le module de localisation",
-   "de": "Update für Lokalisierungs-Erweiterungs-Plugin verfügbar",
-   "pt-BR": "Atualização disponível para o plugin de localização",
-   "ru": "Доступно обновление плагина расширенной локализации",
-   "tr": "Yerelleştirme Geliştirme Eklentisi için güncelleme var"
   },
   {
    "zh": "本地模型",
@@ -41471,6 +42661,34 @@
    "tr": "Dolby Vision L1 ve HDR10+ sahne meta verileri bu yolu kullanır: parlak alanlar her karenin parlaklığını izler; gölgeler ve orta tonlar ayarlarınızı korur"
   },
   {
+   "zh": "来电",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "來電",
+   "en": "Caller",
+   "ja": "通報者",
+   "ko": "신고자",
+   "es": "Denunciante",
+   "fr": "Appelant",
+   "de": "Anrufer",
+   "pt-BR": "Comunicante",
+   "ru": "Заявитель",
+   "tr": "İhbarcı"
+  },
+  {
+   "zh": "杰森",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "傑森",
+   "en": "Jason",
+   "ja": "ジェイソン",
+   "ko": "제이슨",
+   "es": "Jason",
+   "fr": "Jason",
+   "de": "Jason",
+   "pt-BR": "Jason",
+   "ru": "Джейсон",
+   "tr": "Jason"
+  },
+  {
    "zh": "松开以追加到播放列表",
    "src": "qml/PlaylistWindow.qml",
    "zh-TW": "放開以追加至播放清單",
@@ -41693,6 +42911,20 @@
    "pt-BR": "Ver download",
    "ru": "Открыть загрузку",
    "tr": "İndirmeyi görüntüle"
+  },
+  {
+   "zh": "查看完整库",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "查看完整庫",
+   "en": "View full libraries",
+   "ja": "完全版ライブラリを表示",
+   "ko": "전체 라이브러리 보기",
+   "es": "Ver bibliotecas completas",
+   "fr": "Voir les bibliothèques complètes",
+   "de": "Vollständige Bibliotheken anzeigen",
+   "pt-BR": "Ver bibliotecas completas",
+   "ru": "Открыть полные библиотеки",
+   "tr": "Tam kitaplıkları görüntüle"
   },
   {
    "zh": "查看新手引导",
@@ -42141,6 +43373,62 @@
    "pt-BR": "Verificando…",
    "ru": "Проверка…",
    "tr": "Kontrol ediliyor…"
+  },
+  {
+   "zh": "检查字幕更新",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "檢查字幕更新",
+   "en": "Check subtitle updates",
+   "ja": "字幕の更新を確認",
+   "ko": "자막 업데이트 확인",
+   "es": "Buscar actualizaciones de subtítulos",
+   "fr": "Rechercher les mises à jour des sous-titres",
+   "de": "Nach Untertitel-Updates suchen",
+   "pt-BR": "Verificar atualizações de legendas",
+   "ru": "Проверить обновления субтитров",
+   "tr": "Altyazı güncellemelerini denetle"
+  },
+  {
+   "zh": "检查字幕更新时一并检查指纹库。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "檢查字幕更新時一併檢查指紋庫。",
+   "en": "Checking subtitle updates also checks the fingerprint libraries.",
+   "ja": "字幕の更新を確認すると、音声指紋ライブラリも確認します。",
+   "ko": "자막 업데이트를 확인할 때 음원 지문 라이브러리도 함께 확인합니다.",
+   "es": "Al buscar actualizaciones de subtítulos también se comprueban las bibliotecas de huellas.",
+   "fr": "La recherche de mises à jour des sous-titres vérifie aussi les bibliothèques d’empreintes.",
+   "de": "Beim Prüfen der Untertitel-Updates werden auch die Fingerabdruck-Bibliotheken geprüft.",
+   "pt-BR": "A busca de atualizações de legendas também verifica as bibliotecas de impressões.",
+   "ru": "При проверке обновлений субтитров также проверяются библиотеки аудиоотпечатков.",
+   "tr": "Altyazı güncellemeleri denetlenirken parmak izi kitaplıkları da denetlenir."
+  },
+  {
+   "zh": "检查字幕组件更新",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "檢查字幕元件更新",
+   "en": "Check subtitle component updates",
+   "ja": "字幕コンポーネントの更新を確認",
+   "ko": "자막 구성 요소 업데이트 확인",
+   "es": "Buscar actualizaciones de componentes",
+   "fr": "Rechercher les mises à jour des composants",
+   "de": "Nach Komponenten-Updates suchen",
+   "pt-BR": "Verificar atualizações dos componentes",
+   "ru": "Проверить обновления компонентов",
+   "tr": "Altyazı bileşeni güncellemelerini denetle"
+  },
+  {
+   "zh": "检查字幕组件更新失败，请检查更新源或网络",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "無法檢查字幕元件更新，請檢查更新來源或網路",
+   "en": "Could not check for subtitle component updates. Check the update source or your connection.",
+   "ja": "字幕コンポーネントの更新を確認できませんでした。更新元またはネットワークを確認してください。",
+   "ko": "자막 구성 요소 업데이트 확인에 실패했습니다. 업데이트 소스나 연결을 확인하세요.",
+   "es": "No se pudieron buscar actualizaciones de componentes. Comprueba la fuente de actualizaciones o la conexión.",
+   "fr": "Impossible de rechercher les mises à jour des composants. Vérifiez la source ou votre connexion.",
+   "de": "Die Suche nach Komponenten-Updates ist fehlgeschlagen. Prüfen Sie die Updatequelle oder die Verbindung.",
+   "pt-BR": "Não foi possível verificar atualizações dos componentes. Verifique a origem da atualização ou sua conexão.",
+   "ru": "Не удалось проверить обновления компонентов. Проверьте источник обновлений или подключение.",
+   "tr": "Bileşen güncellemeleri denetlenemedi. Güncelleme kaynağını veya bağlantınızı kontrol edin."
   },
   {
    "zh": "检查安装文件",
@@ -43347,6 +44635,20 @@
    "tr": "Ekran metni tanıma başlatılıyor…"
   },
   {
+   "zh": "正在响应",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "正在應變",
+   "en": "Responding",
+   "ja": "出動中",
+   "ko": "출동 중",
+   "es": "En respuesta",
+   "fr": "Intervention en cours",
+   "de": "Einsatz läuft",
+   "pt-BR": "Em atendimento",
+   "ru": "Реагирование",
+   "tr": "Müdahale sürüyor"
+  },
+  {
    "zh": "正在唤醒主机并准备串流…",
    "src": "src/source/XboxSessionSource.cpp",
    "zh-TW": "正在喚醒主機並準備串流…",
@@ -43429,6 +44731,20 @@
    "pt-BR": "Processando o perfil do driver…",
    "ru": "Обработка профиля драйвера…",
    "tr": "Sürücü profili işleniyor…"
+  },
+  {
+   "zh": "正在安装字幕，完成后将恢复显示。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "正在安裝字幕，完成後會恢復顯示。",
+   "en": "Installing subtitles. They will reappear when installation finishes.",
+   "ja": "字幕をインストールしています。完了後に表示を再開します。",
+   "ko": "자막을 설치하는 중입니다. 완료되면 자막이 다시 표시됩니다.",
+   "es": "Instalando subtítulos. Volverán a mostrarse al finalizar.",
+   "fr": "Installation des sous-titres. Ils s’afficheront de nouveau une fois l’installation terminée.",
+   "de": "Untertitel werden installiert und danach wieder angezeigt.",
+   "pt-BR": "Instalando legendas. Elas voltarão a aparecer após a instalação.",
+   "ru": "Устанавливаются субтитры. Их показ возобновится после установки.",
+   "tr": "Altyazılar yükleniyor. Yükleme bitince yeniden gösterilecek."
   },
   {
    "zh": "正在安装或卸载，请完成 Windows 管理员确认",
@@ -44957,6 +46273,20 @@
    "tr": "Kaynağı önceki kareyle karşılaştırır: belirgin değişikliği olmayan pikseller önceki çıkışı yeniden kullanır; belirgin değişen alanlar yeni sonucu doğrudan alır."
   },
   {
+   "zh": "水上单位",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "水上單位",
+   "en": "Marine unit",
+   "ja": "水上部隊",
+   "ko": "수상 병력",
+   "es": "Unidad marítima",
+   "fr": "Unité nautique",
+   "de": "Wassereinheit",
+   "pt-BR": "Unidade aquática",
+   "ru": "Водное подразделение",
+   "tr": "Deniz birimi"
+  },
+  {
    "zh": "水平 / 垂直偏移",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "水平 / 垂直偏移",
@@ -45095,6 +46425,20 @@
    "pt-BR": "Sem conteúdo de legendas disponível",
    "ru": "Содержание субтитров отсутствует",
    "tr": "Kullanılabilir altyazı içeriği yok"
+  },
+  {
+   "zh": "没有可用的指纹库更新。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "沒有可用的指紋庫更新。",
+   "en": "No fingerprint library updates are available.",
+   "ja": "利用できる音声指紋ライブラリの更新はありません。",
+   "ko": "사용 가능한 음원 지문 라이브러리 업데이트가 없습니다.",
+   "es": "No hay actualizaciones de las bibliotecas de huellas disponibles.",
+   "fr": "Aucune mise à jour des bibliothèques d’empreintes n’est disponible.",
+   "de": "Keine Updates für die Fingerabdruck-Bibliotheken verfügbar.",
+   "pt-BR": "Nenhuma atualização das bibliotecas de impressões está disponível.",
+   "ru": "Нет доступных обновлений библиотек аудиоотпечатков.",
+   "tr": "Kullanılabilir parmak izi kitaplığı güncellemesi yok."
   },
   {
    "zh": "没有可用的美乐威运行库（",
@@ -45585,6 +46929,20 @@
    "pt-BR": "Cor rica / Relevo 3D",
    "ru": "Сочный цвет / Объём",
    "tr": "Zengin Renk / 3B Derinlik"
+  },
+  {
+   "zh": "海岸警卫队",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "海岸警衛隊",
+   "en": "Coast Guard",
+   "ja": "沿岸警備隊",
+   "ko": "해안경비대",
+   "es": "Guardacostas",
+   "fr": "Garde côtière",
+   "de": "Küstenwache",
+   "pt-BR": "Guarda Costeira",
+   "ru": "Береговая охрана",
+   "tr": "Sahil Güvenlik"
   },
   {
    "zh": "深层 512 通道直通",
@@ -47001,6 +48359,20 @@
    "tr": "Özellik Gerilimi"
   },
   {
+   "zh": "特警",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "特警",
+   "en": "SWAT",
+   "ja": "SWAT",
+   "ko": "SWAT",
+   "es": "SWAT",
+   "fr": "SWAT",
+   "de": "SWAT",
+   "pt-BR": "SWAT",
+   "ru": "Спецназ",
+   "tr": "Özel harekât"
+  },
+  {
    "zh": "状态: %1",
    "src": "src/ui/bridge/Export.cpp",
    "zh-TW": "狀態: %1",
@@ -47041,20 +48413,6 @@
    "pt-BR": "Ajuste separadamente sombras/médios/luzes, 3 bandas e limites de segurança",
    "ru": "Раздельная настройка теней/полутонов/светов, 3 частотных полос и пределов",
    "tr": "Gölge/orta ton/parlak alan tepkilerini, 3 frekans bandını ve güvenlik sınırlarını bağımsız ayarlayın"
-  },
-  {
-   "zh": "独立更新",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "獨立更新",
-   "en": "Independent updates",
-   "ja": "独立アップデート",
-   "ko": "독립 업데이트",
-   "es": "Actualizaciones independientes",
-   "fr": "Mises à jour indépendantes",
-   "de": "Unabhängige Updates",
-   "pt-BR": "Atualizações independentes",
-   "ru": "Независимые обновления",
-   "tr": "Bağımsız güncellemeler"
   },
   {
    "zh": "独立采集音频配置失败；BMD 原生视频继续运行",
@@ -47436,7 +48794,7 @@
   },
   {
    "zh": "电台:",
-   "src": "src/ui/bridge/Preferences.cpp",
+   "src": "src/ui/QmlPlayerBridge.cpp",
    "zh-TW": "電台:",
    "en": "Radio:",
    "ja": "ラジオ:",
@@ -47447,6 +48805,20 @@
    "pt-BR": "Rádio:",
    "ru": "Радио:",
    "tr": "Radyo:"
+  },
+  {
+   "zh": "电台、播客和歌词过滤",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "電台、播客和歌詞過濾",
+   "en": "Filter radio, podcast, and lyrics captions",
+   "ja": "ラジオ・ポッドキャスト・歌詞のフィルター",
+   "ko": "라디오·팟캐스트·가사 필터링",
+   "es": "Filtrar subtítulos de radio, pódcast y letras",
+   "fr": "Filtrer les sous-titres radio, podcasts et paroles",
+   "de": "Radio-, Podcast- und Liedtextfilter",
+   "pt-BR": "Filtrar legendas de rádio, podcasts e letras",
+   "ru": "Фильтр субтитров радио, подкастов и текстов песен",
+   "tr": "Radyo, podcast ve şarkı sözü filtresi"
   },
   {
    "zh": "电台与播客",
@@ -47489,6 +48861,20 @@
    "pt-BR": "Música do rádio",
    "ru": "Музыка на радио",
    "tr": "Radyo müziği"
+  },
+  {
+   "zh": "电台：",
+   "src": "qml/overlay/GameSubCaption.qml",
+   "zh-TW": "電台：",
+   "en": "Radio: ",
+   "ja": "ラジオ：",
+   "ko": "라디오: ",
+   "es": "Radio: ",
+   "fr": "Radio : ",
+   "de": "Radio: ",
+   "pt-BR": "Rádio: ",
+   "ru": "Радио: ",
+   "tr": "Radyo: "
   },
   {
    "zh": "电影 / 番剧质感增强",
@@ -48401,6 +49787,20 @@
    "tr": "Arayüz, oynatma veya iyileştirme ayarlarını etkilemeden istediğiniz zaman ayarlanabilir."
   },
   {
+   "zh": "疑似发现",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "疑似發現",
+   "en": "Possible sighting",
+   "ja": "目撃の可能性",
+   "ko": "용의자 추정 발견",
+   "es": "Posible avistamiento",
+   "fr": "Repérage possible",
+   "de": "Mögliche Sichtung",
+   "pt-BR": "Possível avistamento",
+   "ru": "Возможное обнаружение",
+   "tr": "Olası tespit"
+  },
+  {
    "zh": "登录",
    "src": "qml/ControllerConnectionPage.qml",
    "zh-TW": "登入",
@@ -48667,6 +50067,20 @@
    "tr": "Beyaz parıltı"
   },
   {
+   "zh": "监控",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "監控",
+   "en": "CCTV",
+   "ja": "監視カメラ",
+   "ko": "CCTV",
+   "es": "CCTV",
+   "fr": "Vidéosurv.",
+   "de": "Kamera",
+   "pt-BR": "CFTV",
+   "ru": "Камеры",
+   "tr": "Kamera"
+  },
+  {
    "zh": "监控兼容绘制已启用：OSD 只显示在视频上；部分阴影与模糊简化",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "監控相容繪製已啟用：OSD 只顯示在影片上；部分陰影與模糊簡化",
@@ -48681,6 +50095,20 @@
    "tr": "İzleme uyumlu çizim etkin: OSD yalnızca videoda görünür; bazı gölge ve bulanıklıklar basitleştirildi"
   },
   {
+   "zh": "监控录像",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "監控錄影",
+   "en": "CCTV footage",
+   "ja": "監視カメラ映像",
+   "ko": "CCTV 영상",
+   "es": "Grabación de CCTV",
+   "fr": "Images de vidéosurveillance",
+   "de": "Kameraaufnahmen",
+   "pt-BR": "Imagens de CFTV",
+   "ru": "Запись с камер",
+   "tr": "Kamera kaydı"
+  },
+  {
    "zh": "监控软件兼容",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "監控軟體相容",
@@ -48693,6 +50121,20 @@
    "pt-BR": "Compatibilidade com overlays de monitoramento",
    "ru": "Совместимость с оверлеями мониторинга",
    "tr": "İzleme katmanı uyumluluğu"
+  },
+  {
+   "zh": "目击来电",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "目擊來電",
+   "en": "Witness call",
+   "ja": "目撃通報",
+   "ko": "목격 신고",
+   "es": "Llamada de un testigo",
+   "fr": "Appel d’un témoin",
+   "de": "Anruf eines Zeugen",
+   "pt-BR": "Ligação de testemunha",
+   "ru": "Звонок очевидца",
+   "tr": "Görgü tanığı ihbarı"
   },
   {
    "zh": "目标",
@@ -48791,6 +50233,20 @@
    "pt-BR": "Linhas alvo",
    "ru": "Целевые строки",
    "tr": "Hedef satır sayısı"
+  },
+  {
+   "zh": "目视追捕",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "目視追捕",
+   "en": "Visual pursuit",
+   "ja": "目視で追跡中",
+   "ko": "시야 확보 · 추격",
+   "es": "Persecución a la vista",
+   "fr": "Poursuite à vue",
+   "de": "Verfolgung mit Sichtkontakt",
+   "pt-BR": "Perseguição visual",
+   "ru": "Преследование с визуальным контактом",
+   "tr": "Görsel takip"
   },
   {
    "zh": "直接使用这台电脑上的手柄，串流软件创建的虚拟手柄也可用。",
@@ -49479,6 +50935,20 @@
    "tr": "Kurulumu onayla"
   },
   {
+   "zh": "确认持械",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "確認持械",
+   "en": "Armed",
+   "ja": "武装確認",
+   "ko": "무장 확인",
+   "es": "Armado confirmado",
+   "fr": "Armé (confirmé)",
+   "de": "Bewaffnet bestätigt",
+   "pt-BR": "Armado (confirmado)",
+   "ru": "Вооружён (подтверждено)",
+   "tr": "Silahlı olduğu doğrulandı"
+  },
+  {
    "zh": "磁盘写入跟不上录制，已停止录制（请换更快的磁盘或降低码率）",
    "src": "src/engine/LiveRecorder.cpp",
    "zh-TW": "磁碟寫入跟不上錄製，已停止錄製（請換更快的磁碟或降低位元率）",
@@ -49883,6 +51353,48 @@
    "pt-BR": "Vazio",
    "ru": "Пусто",
    "tr": "Boş"
+  },
+  {
+   "zh": "空中单位",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "空中單位",
+   "en": "Air unit",
+   "ja": "航空部隊",
+   "ko": "공중 부대",
+   "es": "Unidad aérea",
+   "fr": "Unité aérienne",
+   "de": "Lufteinheit",
+   "pt-BR": "Unidade aérea",
+   "ru": "Воздушное подразделение",
+   "tr": "Hava birimi"
+  },
+  {
+   "zh": "空中支援",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "空中支援",
+   "en": "Air support",
+   "ja": "航空支援",
+   "ko": "공중 지원",
+   "es": "Apoyo aéreo",
+   "fr": "Soutien aérien",
+   "de": "Luftunterstützung",
+   "pt-BR": "Apoio aéreo",
+   "ru": "Поддержка с воздуха",
+   "tr": "Hava desteği"
+  },
+  {
+   "zh": "空中移动",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "空中移動",
+   "en": "Airborne",
+   "ja": "飛行中",
+   "ko": "공중 이동",
+   "es": "En el aire",
+   "fr": "En vol",
+   "de": "In der Luft",
+   "pt-BR": "No ar",
+   "ru": "В воздухе",
+   "tr": "Havada"
   },
   {
    "zh": "空格",
@@ -50345,6 +51857,20 @@
    "pt-BR": "Tempo esgotado ao aguardar o PIN de login do PlayStation. Reconecte.",
    "ru": "Истекло время ожидания PIN-кода входа PlayStation. Пожалуйста, переподключитесь.",
    "tr": "PlayStation giriş PIN'i beklenirken zaman aşımına uğradı. Lütfen yeniden bağlanın."
+  },
+  {
+   "zh": "等待%1",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "等待%1",
+   "en": "Awaiting %1",
+   "ja": "%1を待機中",
+   "ko": "%1 대기",
+   "es": "A la espera de %1",
+   "fr": "En attente de : %1",
+   "de": "Warten auf %1",
+   "pt-BR": "Aguardando %1",
+   "ru": "Ожидание: %1",
+   "tr": "%1 bekleniyor"
   },
   {
    "zh": "等待信号",
@@ -51255,6 +52781,20 @@
    "pt-BR": "Componentes e licenças",
    "ru": "Компоненты и лицензии",
    "tr": "Bileşenler ve lisanslar"
+  },
+  {
+   "zh": "组件更新源",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "元件更新來源",
+   "en": "Component update source",
+   "ja": "コンポーネントの更新元",
+   "ko": "구성 요소 업데이트 소스",
+   "es": "Fuente de actualizaciones de componentes",
+   "fr": "Source des mises à jour des composants",
+   "de": "Updatequelle für Komponenten",
+   "pt-BR": "Origem das atualizações dos componentes",
+   "ru": "Источник обновлений компонентов",
+   "tr": "Bileşen güncelleme kaynağı"
   },
   {
    "zh": "细",
@@ -53257,6 +54797,20 @@
    "pt-BR": "Automático (alta em janela · tempo real em tela cheia); vale depois que a sessão da GPU for criada",
    "ru": "Авто (в окне — высокий, во весь экран — реального времени); вступит в силу после создания сеанса видеокарты",
    "tr": "Otomatik (Pencerede Yüksek · Tam Ekranda Gerçek Zamanlı); GPU oturumu oluşturulduğunda uygulanır"
+  },
+  {
+   "zh": "自动（跟随界面）",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "自動（跟隨介面）",
+   "en": "Auto (match interface)",
+   "ja": "自動（画面表示に合わせる）",
+   "ko": "자동 (인터페이스 언어 따름)",
+   "es": "Automático (según la interfaz)",
+   "fr": "Auto (langue de l’interface)",
+   "de": "Automatisch (Oberflächensprache)",
+   "pt-BR": "Automático (idioma da interface)",
+   "ru": "Авто (язык интерфейса)",
+   "tr": "Otomatik (arayüz dili)"
   },
   {
    "zh": "自动：1080p 及以下 2 帧，更高 3 帧；最小 1 帧延迟最低但可能丢帧",
@@ -56073,6 +57627,48 @@
    "tr": "Dokunmatik yüzey tıklaması"
   },
   {
+   "zh": "警力部署点",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "警力部署點",
+   "en": "Deployment site",
+   "ja": "警備配置地点",
+   "ko": "배치 지점",
+   "es": "Punto de despliegue",
+   "fr": "Point de déploiement",
+   "de": "Einsatzort",
+   "pt-BR": "Ponto de mobilização",
+   "ru": "Место развёртывания",
+   "tr": "Konuşlanma noktası"
+  },
+  {
+   "zh": "警员",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "警員",
+   "en": "Officer",
+   "ja": "警察官",
+   "ko": "경찰관",
+   "es": "Agente",
+   "fr": "Agent",
+   "de": "Streife",
+   "pt-BR": "Policial",
+   "ru": "Полицейский",
+   "tr": "Polis"
+  },
+  {
+   "zh": "警员目视",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "警員目視",
+   "en": "Officer sighting",
+   "ja": "警察官が目視",
+   "ko": "경찰관 목격",
+   "es": "Avistamiento por un agente",
+   "fr": "Repérage par un agent",
+   "de": "Sichtung durch Streife",
+   "pt-BR": "Avistado por policial",
+   "ru": "Обнаружен полицейским",
+   "tr": "Polis tarafından görüldü"
+  },
+  {
    "zh": "警情资料库",
    "src": "src/ui/GameSubController.cpp",
    "zh-TW": "警情資料庫",
@@ -56087,6 +57683,48 @@
    "tr": "polis bilgi veritabanı"
   },
   {
+   "zh": "警方已确认身份",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "警方已確認身分",
+   "en": "Police confirmed the identity",
+   "ja": "警察が身元を確認",
+   "ko": "경찰이 신원을 확인함",
+   "es": "La policía confirmó la identidad",
+   "fr": "La police a confirmé l’identité",
+   "de": "Polizei hat die Identität bestätigt",
+   "pt-BR": "A polícia confirmou a identidade",
+   "ru": "Полиция установила личность",
+   "tr": "Polis kimliği doğruladı"
+  },
+  {
+   "zh": "警犬",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "警犬",
+   "en": "K-9 unit",
+   "ja": "警察犬",
+   "ko": "경찰견",
+   "es": "Unidad canina",
+   "fr": "Unité cynophile",
+   "de": "Diensthund",
+   "pt-BR": "Unidade canina",
+   "ru": "Служебная собака",
+   "tr": "Polis köpeği"
+  },
+  {
+   "zh": "警用无线电位置",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "警用無線電位置",
+   "en": "Police radio position",
+   "ja": "警察無線の位置",
+   "ko": "경찰 무전 위치",
+   "es": "Posición de la radio policial",
+   "fr": "Position de la radio de police",
+   "de": "Position des Polizeifunks",
+   "pt-BR": "Posição do rádio policial",
+   "ru": "Положение полицейской рации",
+   "tr": "Polis telsizi konumu"
+  },
+  {
    "zh": "警用电台",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "警用電台",
@@ -56099,20 +57737,6 @@
    "pt-BR": "Rádio policial",
    "ru": "Полицейская рация",
    "tr": "Polis telsizi"
-  },
-  {
-   "zh": "警用电台位置",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "警用電台位置",
-   "en": "Police radio position",
-   "ja": "警察無線の位置",
-   "ko": "경찰 무전 위치",
-   "es": "Posición de radio policial",
-   "fr": "Position de la radio de police",
-   "de": "Polizeifunk-Position",
-   "pt-BR": "Posição do rádio policial",
-   "ru": "Положение полицейской рации",
-   "tr": "Polis telsizi konumu"
   },
   {
    "zh": "警用电台字幕",
@@ -56141,6 +57765,34 @@
    "pt-BR": "Exibição do rádio policial",
    "ru": "Отображение полицейской рации",
    "tr": "Polis telsizi görünümü"
+  },
+  {
+   "zh": "警频",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "警頻",
+   "en": "Police radio",
+   "ja": "警察無線",
+   "ko": "경찰 무전",
+   "es": "Radio policial",
+   "fr": "Radio police",
+   "de": "Polizeifunk",
+   "pt-BR": "Rádio policial",
+   "ru": "Полицейское радио",
+   "tr": "Polis telsizi"
+  },
+  {
+   "zh": "警频字幕字号",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "警頻字幕字級",
+   "en": "Police radio subtitle size",
+   "ja": "警察無線の字幕サイズ",
+   "ko": "경찰 무전 자막 크기",
+   "es": "Tamaño de subtítulos de radio policial",
+   "fr": "Taille des sous-titres de la radio de police",
+   "de": "Schriftgröße für Polizeifunk-Untertitel",
+   "pt-BR": "Tamanho das legendas do rádio policial",
+   "ru": "Размер субтитров полицейской рации",
+   "tr": "Polis telsizi altyazı boyutu"
   },
   {
    "zh": "让主机切换到串流分辨率",
@@ -57249,6 +58901,20 @@
    "tr": "Bu düğüm türü sınırına ulaştı (devre dışı ve bağlı olmayan düğümler dahil)"
   },
   {
+   "zh": "该语言尚未发布字幕包。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "此語言尚未發行字幕套件。",
+   "en": "No subtitle pack has been released for this language.",
+   "ja": "この言語の字幕パックはまだ公開されていません。",
+   "ko": "이 언어의 자막 팩은 아직 공개되지 않았습니다.",
+   "es": "Aún no se publicó un paquete de subtítulos para este idioma.",
+   "fr": "Aucun pack de sous-titres n’a encore été publié pour cette langue.",
+   "de": "Für diese Sprache wurde noch kein Untertitelpaket veröffentlicht.",
+   "pt-BR": "Ainda não foi publicado um pacote de legendas para este idioma.",
+   "ru": "Пакет субтитров для этого языка пока не опубликован.",
+   "tr": "Bu dil için henüz altyazı paketi yayımlanmadı."
+  },
+  {
    "zh": "详细信息",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "詳細資訊",
@@ -57261,6 +58927,20 @@
    "pt-BR": "Detalhes",
    "ru": "Подробно",
    "tr": "Ayrıntılı"
+  },
+  {
+   "zh": "详细情报位置",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "詳細情報位置",
+   "en": "Police details position",
+   "ja": "警察情報の位置",
+   "ko": "경찰 상세 정보 위치",
+   "es": "Posición de los detalles policiales",
+   "fr": "Position des détails de police",
+   "de": "Position der Polizeidetails",
+   "pt-BR": "Posição dos detalhes policiais",
+   "ru": "Положение сведений полиции",
+   "tr": "Polis ayrıntılarının konumu"
   },
   {
    "zh": "语音 / 画面文字实时翻译",
@@ -57289,6 +58969,34 @@
    "pt-BR": "Reconhecimento de fala",
    "ru": "Распознавание речи",
    "tr": "Konuşma tanıma"
+  },
+  {
+   "zh": "语音识别库有更新",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "語音辨識庫有更新",
+   "en": "Speech recognition database update available",
+   "ja": "音声認識データベースを更新できます",
+   "ko": "음성 인식 데이터베이스 업데이트 가능",
+   "es": "Hay una actualización de la base de reconocimiento de voz",
+   "fr": "Mise à jour de la base de reconnaissance vocale disponible",
+   "de": "Update für die Spracherkennungsdatenbank verfügbar",
+   "pt-BR": "Atualização do banco de reconhecimento de voz disponível",
+   "ru": "Доступно обновление базы распознавания речи",
+   "tr": "Konuşma tanıma veritabanı güncellemesi var"
+  },
+  {
+   "zh": "语音识别库有更新，请在「游戏字幕增强」设置查看",
+   "src": "src/ui/GameSubUpdates.h",
+   "zh-TW": "語音辨識庫有更新，請在 「遊戲字幕增強」 設定查看",
+   "en": "A speech recognition database update is available in “Game Subtitle Enhancement” settings",
+   "ja": "「ゲーム字幕強化」 の設定に音声認識データベースの更新があります",
+   "ko": "“게임 자막 강화” 설정에서 음성 인식 데이터베이스 업데이트를 확인하세요",
+   "es": "Hay una actualización de la base de reconocimiento de voz en los ajustes de “Mejora de subtítulos del juego”",
+   "fr": "La mise à jour de la base de reconnaissance vocale est disponible dans les paramètres de « Amélioration des sous-titres de jeu »",
+   "de": "Ein Update für die Spracherkennungsdatenbank ist unter „Spieluntertitel-Erweiterung“ verfügbar.",
+   "pt-BR": "Há uma atualização do banco de reconhecimento de voz nas configurações do “Aprimoramento de legendas de jogo”",
+   "ru": "В настройках «Улучшение игровых субтитров» доступно обновление базы распознавания речи",
+   "tr": "“Oyun Altyazı Geliştirme” ayarlarında konuşma tanıma veritabanı güncellemesi var"
   },
   {
    "zh": "语音识别文件校验失败，请重新下载",
@@ -57977,6 +59685,20 @@
    "tr": "İstenen bit hızı"
   },
   {
+   "zh": "请求追加%1",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "請求追加%1",
+   "en": "Requesting additional %1",
+   "ja": "%1の増援を要請",
+   "ko": "%1 추가 요청",
+   "es": "Se solicita apoyo adicional de %1",
+   "fr": "Renfort demandé : %1",
+   "de": "Weitere Kräfte angefordert: %1",
+   "pt-BR": "Reforço solicitado: %1",
+   "ru": "Запрос дополнительных сил: %1",
+   "tr": "Ek destek talebi: %1"
+  },
+  {
    "zh": "请等待 PSN 操作完成后再连接。",
    "src": "src/ui/PsnService.cpp",
    "zh-TW": "請等待 PSN 操作完成後再連線。",
@@ -58437,6 +60159,20 @@
    "pt-BR": "Ler faixas extras",
    "ru": "Читать дополнительные треки",
    "tr": "Ek parçaları oku"
+  },
+  {
+   "zh": "调度中心",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "調度中心",
+   "en": "Dispatch",
+   "ja": "指令室",
+   "ko": "상황실",
+   "es": "Central",
+   "fr": "Centrale",
+   "de": "Leitstelle",
+   "pt-BR": "Central",
+   "ru": "Диспетчер",
+   "tr": "Komuta merkezi"
   },
   {
    "zh": "调度等待",
@@ -59489,6 +61225,20 @@
    "tr": "Sürücü girişi"
   },
   {
+   "zh": "跟随默认",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "跟隨預設",
+   "en": "Use default",
+   "ja": "既定値に従う",
+   "ko": "기본값 따름",
+   "es": "Usar valor predeterminado",
+   "fr": "Utiliser le réglage par défaut",
+   "de": "Standardeinstellung verwenden",
+   "pt-BR": "Usar o padrão",
+   "ru": "Использовать настройку по умолчанию",
+   "tr": "Varsayılanı kullan"
+  },
+  {
    "zh": "路人 NPC",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "路人 NPC",
@@ -59531,6 +61281,20 @@
    "tr": "NPC altyazı eşleştirme"
   },
   {
+   "zh": "路人：",
+   "src": "qml/overlay/GameSubCaption.qml",
+   "zh-TW": "路人：",
+   "en": "NPC: ",
+   "ja": "通行人：",
+   "ko": "NPC: ",
+   "es": "PNJ: ",
+   "fr": "PNJ : ",
+   "de": "NPC: ",
+   "pt-BR": "NPC: ",
+   "ru": "НИП: ",
+   "tr": "NPC: "
+  },
+  {
    "zh": "路径已复制",
    "src": "src/ui/PerfDiagnostics.cpp",
    "zh-TW": "路徑已複製",
@@ -59543,6 +61307,48 @@
    "pt-BR": "Caminho copiado",
    "ru": "Путь скопирован",
    "tr": "Yol kopyalandı"
+  },
+  {
+   "zh": "路障",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "路障",
+   "en": "Roadblock",
+   "ja": "検問",
+   "ko": "도로 차단",
+   "es": "Bloqueo vial",
+   "fr": "Barrage routier",
+   "de": "Straßensperre",
+   "pt-BR": "Bloqueio viário",
+   "ru": "Блокпост",
+   "tr": "Yol barikatı"
+  },
+  {
+   "zh": "路障已设置",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "路障已設置",
+   "en": "Roadblock set",
+   "ja": "検問設置済み",
+   "ko": "도로 차단 완료",
+   "es": "Bloqueo vial establecido",
+   "fr": "Barrage routier en place",
+   "de": "Straßensperre eingerichtet",
+   "pt-BR": "Bloqueio viário montado",
+   "ru": "Блокпост установлен",
+   "tr": "Yol barikatı kuruldu"
+  },
+  {
+   "zh": "路障待部署",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "路障待部署",
+   "en": "Roadblock pending",
+   "ja": "検問設置待ち",
+   "ko": "도로 차단 대기",
+   "es": "Bloqueo vial pendiente",
+   "fr": "Barrage routier en attente",
+   "de": "Straßensperre ausstehend",
+   "pt-BR": "Bloqueio viário pendente",
+   "ru": "Блокпост ожидается",
+   "tr": "Yol barikatı bekleniyor"
   },
   {
    "zh": "跳转失败",
@@ -59585,6 +61391,20 @@
    "pt-BR": "Pular esta",
    "ru": "Пропустить этот",
    "tr": "Bunu atla"
+  },
+  {
+   "zh": "身份已确认",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "身分已確認",
+   "en": "Identity confirmed",
+   "ja": "身元確認済み",
+   "ko": "신원 확인",
+   "es": "Identidad confirmada",
+   "fr": "Identité confirmée",
+   "de": "Identität bestätigt",
+   "pt-BR": "Identidade confirmada",
+   "ru": "Личность подтверждена",
+   "tr": "Kimlik doğrulandı"
   },
   {
    "zh": "轨道 {} 所需字幕编解码器不可用",
@@ -59963,6 +61783,20 @@
    "pt-BR": "Carregar fonte…",
    "ru": "Открыть источник…",
    "tr": "Kaynak yükle..."
+  },
+  {
+   "zh": "载具",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "載具",
+   "en": "Vehicle",
+   "ja": "車両",
+   "ko": "차량",
+   "es": "Vehículo",
+   "fr": "Véhicule",
+   "de": "Fahrzeug",
+   "pt-BR": "Veículo",
+   "ru": "Транспорт",
+   "tr": "Araç"
   },
   {
    "zh": "输入",
@@ -61855,6 +63689,105 @@
    "tr": "≥3 yenileme üst üste tekrar: %1"
   },
   {
+   "zh": "追捕",
+   "ctx": "韩版警情短标签",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "追捕",
+   "en": "Pursuit",
+   "ja": "追跡",
+   "ko": "추격",
+   "es": "Persecución",
+   "fr": "Poursuite",
+   "de": "Verfolgung",
+   "pt-BR": "Perseguição",
+   "ru": "Погоня",
+   "tr": "Takip"
+  },
+  {
+   "zh": "追踪",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "追蹤",
+   "en": "Tracking",
+   "ja": "追跡",
+   "ko": "추적",
+   "es": "Seguimiento",
+   "fr": "Suivi",
+   "de": "Ortung",
+   "pt-BR": "Rastreamento",
+   "ru": "Слежение",
+   "tr": "Takip"
+  },
+  {
+   "zh": "追踪信号已丢失",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "追蹤訊號已遺失",
+   "en": "Tracking signal lost",
+   "ja": "追跡信号途絶",
+   "ko": "추적 신호 끊김",
+   "es": "Señal de rastreo perdida",
+   "fr": "Signal de suivi perdu",
+   "de": "Ortungssignal verloren",
+   "pt-BR": "Sinal de rastreamento perdido",
+   "ru": "Сигнал слежения потерян",
+   "tr": "Takip sinyali kayıp"
+  },
+  {
+   "zh": "追踪信号已恢复",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "追蹤訊號已恢復",
+   "en": "Tracking signal restored",
+   "ja": "追跡信号復旧",
+   "ko": "추적 신호 복구",
+   "es": "Señal de rastreo recuperada",
+   "fr": "Signal de suivi rétabli",
+   "de": "Ortungssignal wieder da",
+   "pt-BR": "Sinal de rastreamento restabelecido",
+   "ru": "Сигнал слежения восстановлен",
+   "tr": "Takip sinyali geri geldi"
+  },
+  {
+   "zh": "追踪信号正常",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "追蹤訊號正常",
+   "en": "Tracking signal active",
+   "ja": "追跡信号正常",
+   "ko": "추적 신호 정상",
+   "es": "Señal de rastreo activa",
+   "fr": "Signal de suivi actif",
+   "de": "Ortungssignal aktiv",
+   "pt-BR": "Sinal de rastreamento ativo",
+   "ru": "Сигнал слежения активен",
+   "tr": "Takip sinyali etkin"
+  },
+  {
+   "zh": "追踪信号（旧通报）",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "追蹤訊號（舊通報）",
+   "en": "Tracking signal (old report)",
+   "ja": "追跡信号（以前の報告）",
+   "ko": "추적 신호 (이전 보고)",
+   "es": "Señal de rastreo (aviso anterior)",
+   "fr": "Signal de suivi (ancien signalement)",
+   "de": "Ortungssignal (ältere Meldung)",
+   "pt-BR": "Sinal de rastreamento (aviso anterior)",
+   "ru": "Сигнал слежения (предыдущее сообщение)",
+   "tr": "Takip sinyali (eski bildirim)"
+  },
+  {
+   "zh": "追踪器",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "追蹤器",
+   "en": "Tracker",
+   "ja": "追跡装置",
+   "ko": "추적기",
+   "es": "Rastreador",
+   "fr": "Traceur",
+   "de": "Peilsender",
+   "pt-BR": "Rastreador",
+   "ru": "Маячок",
+   "tr": "Takip cihazı"
+  },
+  {
    "zh": "退出 Xbox 账号？",
    "src": "qml/XboxSourceDialog.qml",
    "zh-TW": "登出 Xbox 帳號？",
@@ -62429,6 +64362,20 @@
    "tr": "Herhangi bir DX12 GPU için evrensel AI video kare üretimi (2X / 3X); temiz görüntü sunar ancak GPU yükü ve gecikmesi daha yüksektir"
   },
   {
+   "zh": "通缉状态下方",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "通緝狀態下方",
+   "en": "Below the wanted level",
+   "ja": "手配度の下",
+   "ko": "수배 단계 아래",
+   "es": "Debajo del nivel de búsqueda",
+   "fr": "Sous le niveau de recherche",
+   "de": "Unter dem Fahndungslevel",
+   "pt-BR": "Abaixo do nível de procurado",
+   "ru": "Под уровнем розыска",
+   "tr": "Aranma seviyesinin altı"
+  },
+  {
    "zh": "通过 · 无丢帧",
    "src": "src/ui/PerfDiagnostics.cpp",
    "zh-TW": "通過 · 無掉幀",
@@ -62485,6 +64432,34 @@
    "tr": "Intel tümleşik ekran kartında video bozuluyorsa bunu deneyin. Uygulamak için yazılımla çözmeyi kapatıp yeniden bağlanın."
   },
   {
+   "zh": "部分字幕更新未完成，请重试。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "部分字幕更新未完成，請再試一次。",
+   "en": "Some subtitles could not be updated. Try again.",
+   "ja": "一部の字幕を更新できませんでした。もう一度お試しください。",
+   "ko": "일부 자막을 업데이트하지 못했습니다. 다시 시도하세요.",
+   "es": "No se pudieron actualizar algunos subtítulos. Inténtalo de nuevo.",
+   "fr": "Certains sous-titres n’ont pas pu être mis à jour. Réessayez.",
+   "de": "Einige Untertitel konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
+   "pt-BR": "Não foi possível atualizar algumas legendas. Tente novamente.",
+   "ru": "Не удалось обновить часть субтитров. Попробуйте ещё раз.",
+   "tr": "Bazı altyazılar güncellenemedi. Tekrar deneyin."
+  },
+  {
+   "zh": "部分字幕需要先更新指纹库。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "部分字幕需要先更新指紋庫。",
+   "en": "Update the fingerprint libraries first to install some subtitles.",
+   "ja": "一部の字幕をインストールするには、先に音声指紋ライブラリを更新してください。",
+   "ko": "일부 자막을 설치하려면 먼저 음원 지문 라이브러리를 업데이트하세요.",
+   "es": "Para instalar algunos subtítulos, primero actualiza las bibliotecas de huellas.",
+   "fr": "Pour installer certains sous-titres, mettez d’abord à jour les bibliothèques d’empreintes.",
+   "de": "Für einige Untertitel müssen zuerst die Fingerabdruck-Bibliotheken aktualisiert werden.",
+   "pt-BR": "Para instalar algumas legendas, primeiro atualize as bibliotecas de impressões.",
+   "ru": "Для установки некоторых субтитров сначала обновите библиотеки аудиоотпечатков.",
+   "tr": "Bazı altyazıları kurmak için önce parmak izi kitaplıklarını güncelleyin."
+  },
+  {
    "zh": "部分帧提交偏晚被下一帧顶掉或屏幕重复显示上一帧；检查是否开启了同步模式“自动”、全屏独占并降低 GPU 负载。",
    "src": "src/ui/PerfDiagnostics.cpp",
    "zh-TW": "部分幀提交偏晚被下一幀頂掉或螢幕重複顯示上一幀；檢查是否開啟了同步模式「自動」、全螢幕獨佔並降低 GPU 負載。",
@@ -62497,6 +64472,20 @@
    "pt-BR": "Alguns quadros foram enviados tarde e substituídos pelo próximo ou repetiram o anterior; verifique a sincronização em “Automático”, use tela cheia e reduza a carga da GPU.",
    "ru": "Часть кадров подавалась с опозданием и вытеснялась следующим кадром либо вызывала повтор предыдущего; проверьте синхронизацию «Авто», полноэкранный режим и снизьте нагрузку на GPU.",
    "tr": "Bazı kareler geç gönderildiği için sonraki kareyle ezildi veya önceki kare tekrarlandı; eşitleme modunun “Otomatik” olduğunu doğrulayın, tam ekran kullanın ve GPU yükünü azaltın."
+  },
+  {
+   "zh": "部分指纹库没有适用的增量包，请使用完整库。",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "部分指紋庫沒有適用的增量包，請使用完整庫。",
+   "en": "Some installed fingerprint libraries have no matching patch. Use the full libraries.",
+   "ja": "一部の音声指紋ライブラリには適合する差分がありません。完全版をご利用ください。",
+   "ko": "일부 음원 지문 라이브러리에 맞는 패치가 없습니다. 전체 라이브러리를 사용하세요.",
+   "es": "Algunas bibliotecas instaladas no tienen un parche compatible. Usa las bibliotecas completas.",
+   "fr": "Certaines bibliothèques installées n’ont pas de correctif compatible. Utilisez les bibliothèques complètes.",
+   "de": "Für einige installierte Bibliotheken gibt es kein passendes Delta. Verwenden Sie die vollständigen Bibliotheken.",
+   "pt-BR": "Algumas bibliotecas instaladas não têm um pacote incremental compatível. Use as bibliotecas completas.",
+   "ru": "Для некоторых установленных библиотек нет подходящего патча. Используйте полные библиотеки.",
+   "tr": "Bazı kurulu kitaplıklar için uygun yama yok. Tam kitaplıkları kullanın."
   },
   {
    "zh": "部分轨道当前封装装不下，未保留（详见队列说明）",
@@ -63855,6 +65844,20 @@
    "pt-BR": "Remontar controle",
    "ru": "Переподключить геймпад",
    "tr": "Kumandayı yeniden bağla"
+  },
+  {
+   "zh": "重新目视",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "重新目視",
+   "en": "Visual regained",
+   "ja": "目視回復",
+   "ko": "용의자 재발견",
+   "es": "De nuevo a la vista",
+   "fr": "De nouveau en vue",
+   "de": "Wieder in Sicht",
+   "pt-BR": "Novamente à vista",
+   "ru": "Снова виден",
+   "tr": "Görsel temas yeniden kuruldu"
   },
   {
    "zh": "重新连接后生效。1440p 需要 Xbox Series X|S、支持的系统版本，以及 1440p 或 4K 主机显示设置。实际分辨率请查看串流统计。",
@@ -65297,6 +67300,20 @@
    "pt-BR": "Usa fluxo óptico · Estabiliza folhagem, grades e texto fino",
    "ru": "Через оптический поток · Стабилизирует листву, решётки и мелкий текст",
    "tr": "Optik akış kullanır · Yaprakları, çitleri ve ince metinleri dengeler"
+  },
+  {
+   "zh": "露西娅",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "露西亞",
+   "en": "Lucia",
+   "ja": "ルシア",
+   "ko": "루시아",
+   "es": "Lucia",
+   "fr": "Lucia",
+   "de": "Lucia",
+   "pt-BR": "Lucia",
+   "ru": "Лусия",
+   "tr": "Lucia"
   },
   {
    "zh": "静止优先（文字更稳）",
@@ -69091,6 +71108,20 @@
    "pt-BR": "), medido por segundo; mude a GPU em Configurações → Desempenho · Clique para abrir diagnóstico",
    "ru": "), замер каждую секунду; сменить GPU можно в «Настройки → Производительность» · Нажмите для диагностики",
    "tr": "), saniyede bir örneklenir; izlenen GPU'yu Ayarlar → Performans'tan değiştirebilirsiniz · Tanılamayı açmak için tıklayın"
+  },
+  {
+   "zh": "，染料包墨迹",
+   "src": "qml/overlay/PoliceChannelOverlay.qml",
+   "zh-TW": "，染料包墨跡",
+   "en": ", dye pack ink",
+   "ja": "、染料パックのインク",
+   "ko": ", 염료 팩 잉크",
+   "es": ", tinta de paquete antirrobo",
+   "fr": ", encre de la liasse piégée",
+   "de": ", Farbe aus der Geldscheinpatrone",
+   "pt-BR": ", tinta do pacote antifurto",
+   "ru": ", краска из защитного пакета",
+   "tr": ", boya paketinin izi"
   },
   {
    "zh": "，输入下面的登录码：",

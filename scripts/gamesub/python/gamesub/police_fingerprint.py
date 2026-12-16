@@ -87,6 +87,12 @@ class OpusDecoder:
         return pcm
 
 
+@lru_cache(maxsize=12)
+def _spread_basis(size, width):
+    indices = np.arange(size)
+    return np.exp(-.5*((indices[None,:]-indices[:,None])/width)**2)
+
+
 def fast_analyzer(density):
     """Optional preparation acceleration. Tests require identical stock hashes.
 
@@ -94,13 +100,23 @@ def fast_analyzer(density):
     implementation. Only its Python peak-pruning/pairing loops are compiled.
     The saved library uses the unmodified runtime fingerprint signature.
     """
-    from .vendor.landmark import Analyzer
+    from .vendor.landmark import Analyzer, locmax
     from .vendor import stft
     from scipy.signal import lfilter
     from .native_compat import analyzer_loops
     forward, backward, pair = analyzer_loops()
 
     class FastAnalyzer(Analyzer):
+        def spreadpeaksinvector(self, vector, width=4.0):
+            # The forward and backward initial envelopes use the same fixed
+            # Gaussian basis. Gather all peak columns in one NumPy operation.
+            size = len(vector)
+            peaks = locmax(vector, indices=True)
+            if not len(peaks):
+                return np.zeros(size)
+            basis = _spread_basis(size, width)
+            return np.maximum(0., (basis[peaks]*vector[peaks,None]).max(axis=0))
+
         def find_peaks(self, d, sr):
             if not len(d):
                 return []

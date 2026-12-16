@@ -2,6 +2,8 @@
 """Render the shipped HUD with real song events, four positions and playback clears."""
 import argparse
 import json
+import sqlite3
+from contextlib import closing
 import os
 from pathlib import Path
 import sys
@@ -54,6 +56,7 @@ def song(index=3,title='Coastline Drive',artist='Demo Artist'):
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--out-dir',type=Path,required=True)
+    parser.add_argument('--mission-db',type=Path,help='Check every story cue from a built music.sqlite language pack')
     parser.add_argument('--font-file',type=Path);args=parser.parse_args()
     args.out_dir.mkdir(parents=True,exist_ok=True)
     app=QGuiApplication([])
@@ -91,9 +94,9 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
         return QFontInfo(value(visible_item(item_name), 'font'))
     show('right',song())
     zh, en = face('currentVerticalLyric'), face('lyricOriginal3')
-    check('default bilingual lyrics use 30px Chinese Regular and 20px English Regular Italic',
+    check('default bilingual lyrics use 30px Chinese Medium and 20px English Regular Italic',
           zh.family().startswith('Source Han Sans SC') and en.family().startswith('Roboto Condensed')
-          and zh.weight() == en.weight() == QFont.Normal
+          and zh.weight() == QFont.Medium and en.weight() == QFont.Normal
           and (zh.pixelSize(),en.pixelSize()) == (30,20) and not zh.italic() and en.italic())
     title, artist = face('songTitle'), face('songArtist')
     check('English song titles use Medium and artists use Regular',
@@ -103,9 +106,14 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     en, title, artist = (face(n) for n in ('currentVerticalLyric','songTitle','songArtist'))
     check('original-only English uses the same 25px Regular face',
           en.family().startswith('Roboto Condensed') and en.weight()==QFont.Normal and en.pixelSize()==25 and not en.italic())
-    check('Chinese song titles use Medium and artists use Regular',
+    check('Chinese song titles and artists use Medium',
           title.family().startswith('Source Han Sans SC') and artist.family().startswith('Source Han Sans SC')
-          and title.weight()==QFont.Medium and artist.weight()==QFont.Normal)
+          and title.weight()==artist.weight()==QFont.Medium)
+    reverse = song()
+    reverse['cues'][1].update(translation='Along the coast', original='沿着海岸向前开')
+    show('right', reverse)
+    check('Chinese original uses Medium below a Regular English translation',
+          face('currentVerticalLyric').weight() == QFont.Normal and face('lyricOriginal3').weight() == QFont.Medium)
     check('passive overlay does not take input',not overlay.isEnabled() and not overlay.hasActiveFocus())
     for position in ('right','left','top','bottom'):
         show(position,song())
@@ -133,7 +141,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             item=next(x for x in descendants(window.contentItem()) if x.objectName()==name)
             check(f'{position} {w}x{h} has a current text item',item is not None)
             check(f'{position} {w}x{h} keeps line count',value(item,'lineCount')==1)
-            check(f'{position} {w}x{h} keeps the current lyric at regular weight',value(item,'font').weight()==QFont.Normal)
+            check(f'{position} {w}x{h} keeps the current Chinese lyric at medium weight',value(item,'font').weight()==QFont.Medium)
     window.resize(1920,1080)
     wrap_song=song(title='沿着海岸线穿过夜色去看城市灯火')
     current_cue=wrap_song['cues'][1]
@@ -149,6 +157,70 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             item=visible_item(name)
             check(position+' '+name+' wraps without truncation',value(item,'lineCount')==2 and not value(item,'truncated'))
         shot(position+'-wrapped.png')
+    scene_song=dict(song(3), audioId='mission:game-song-01', lyricsSource='mission')
+    scene_song['cues'][1]['translation']='走过这段长路\n也记得那片海'
+    show('right',scene_song)
+    check('scene shows only the current lyric in the central band',
+          value(visible_item('missionLyricPrimary'),'lineCount')==2
+          and visible_item('missionLyricOriginal') and not value(overlay,'metadataVisible')
+          and not any(i.isVisible() for i in descendants(overlay) if i.objectName()=='neighborLyric'))
+    check('scene band leaves original game dialogue clear',value(overlay,'lyricsBounds').bottom()<=1080*.748+.1)
+    viewport = visible_item('lyricsViewport')
+    for name in ('missionLyricPrimary', 'missionLyricOriginal'):
+        label = visible_item(name)
+        bounds = label.mapRectToItem(viewport, label.boundingRect())
+        check(name+' fits without clipping',bounds.top() >= 2 and bounds.bottom() <= viewport.height()-2
+              and bounds.left() >= 2 and bounds.right() <= viewport.width()-2 and not value(label,'truncated'))
+    shot('mission-lyrics.png')
+    if args.mission_db:
+        takes = {}
+        with closing(sqlite3.connect(args.mission_db.resolve().as_uri()+'?mode=ro',uri=True)) as db:
+            for key, *row in db.execute(
+                    "SELECT audio_id,a,b,src,zh,speaker FROM subtitle_cue "
+                    "WHERE audio_id GLOB 'mission_edit_*' OR audio_id GLOB 'mission_scene_*' "
+                    "ORDER BY audio_id,a"):
+                takes.setdefault(key.split('_',2)[2], []).append(row)
+        check('music language pack contains story cues', bool(takes))
+        for take, rows in takes.items():
+            data = dict(song(), audioId='mission:'+take, lyricsSource='mission')
+            for i, (a, b, src, zh, _) in enumerate(rows):
+                data.update(currentIndex=i, positionSeconds=a, cues=[
+                    dict(index=i,startSeconds=a,endSeconds=b,original=src,translation=zh)])
+                host.setProperty('hudState', state('left',data))
+                settle(40 if i == 0 else 1)
+                viewport = visible_item('lyricsViewport')
+                bounds = value(overlay, 'lyricsBounds')
+                check(f'{take}/{i} avoids native dialogue and video edges',
+                      bounds.left()>=0 and bounds.right()<=1920 and bounds.top()>=0 and bounds.bottom()<=1080
+                      and (bounds.bottom()<=808 or bounds.top()>=928))
+                for label_name in (['missionLyricPrimary','missionLyricOriginal'] if zh and src and zh!=src
+                                   else ['missionLyricPrimary']):
+                    label=visible_item(label_name)
+                    rect=label.mapRectToItem(viewport,label.boundingRect())
+                    check(f'{take}/{i} {label_name} is complete',
+                          rect.top()>=1 and rect.bottom()<=viewport.height()-1
+                          and rect.left()>=1 and rect.right()<=viewport.width()-1 and not value(label,'truncated'))
+                if i == 0:
+                    shot('mission-'+take+'.png')
+    show('left',dict(song(),audioId='mission:03',lyricsSource='mission'),displayMode=1)
+    check('original-only mode uses horizontal source even for a vertical Chinese layout',
+          value(visible_item('missionLyricPrimary'),'text')=='Original lyric 3'
+          and not any(i.isVisible() for i in descendants(overlay) if i.objectName()=='missionLyricOriginal'))
+    for w,h in ((1920,1080),(960,540),(480,270),(3840,2160)):
+        window.resize(w,h)
+        show('left',dict(song(),audioId='mission:01b',lyricsSource='mission'),size=(w,h))
+        bounds = value(overlay,'lyricsBounds')
+        check(f'story layout follows the video at {w}x{h}: {bounds}',
+              abs(bounds.right()*1920/w - 1786)<1 and bounds.top()/h>=.86 and bounds.bottom()/h<=.95)
+    window.resize(1920,1080)
+    show('right',dict(song(),audioId='mission:01',lyricsSource='mission'),musicEnabled=False)
+    check('music switch also hides story lyrics',not value(host,'hasContent'))
+    show('right',dict(song(-1),lyricsSource='mission'))
+    check('scene instrumentals do not show surrounding lines or metadata',not value(host,'hasContent'))
+    show('right',song(3))
+    check('the same track returns to ordinary side lyrics without scene proof',
+          not value(overlay,'cinematic') and value(overlay,'metadataVisible')
+          and visible_item('currentVerticalLyric'))
     show('right',song(-1));check('intro preserves side metadata',value(overlay,'metadataVisible') and not value(overlay,'hasLyrics'))
     show('top',song(-1));check('top intro releases surface',not value(host,'hasContent'))
     show('bottom',song(-1));check('bottom intro releases surface',not value(host,'hasContent'))
@@ -177,7 +249,8 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
             for lyric_position in ('right','left','top','bottom'):
                 show(lyric_position,song(3),caption=dict(visible=True,channels=[music_caption,speech,npc]),
                      displayMode=mode,position=caption_position,layout=None)
-                conflict=(caption_position,lyric_position) in (('belowOfficial','bottom'),('top','top'))
+                conflict=((caption_position,lyric_position)==('top','top')
+                          or (mode != 2 and (caption_position,lyric_position)==('belowOfficial','bottom')))
                 label=f'mode {mode} radio {caption_position} lyrics {lyric_position}'
                 check(label+' preserves radio speech',value(radio,'captionVisible') and value(radio,'prefix')=='电台：')
                 check(label+' displays lyrics exactly when positions differ',overlay.isVisible()!=conflict)
@@ -196,7 +269,7 @@ Window { width:1920; height:1080; visible:true; color:"transparent"
     check('unrenderable original-only radio does not hide lyrics',overlay.isVisible())
     show('right',song(),caption=dict(visible=True,channels=[speech]),layout=None)
     shot('radio-bottom-lyrics-right.png')
-    show('bottom',song(),caption=dict(visible=True,channels=[speech]),position='belowOfficial',layout=None)
+    show('bottom',song(),caption=dict(visible=True,channels=[speech]),displayMode=0,position='belowOfficial',layout=None)
     shot('radio-bottom-priority.png')
     # Independent lyric presets must leave dialogue settings unchanged.
     for preset,(px,english_px,secondary_px) in enumerate(((26,22,17),(30,25,20),(34,28,23))):
