@@ -42,6 +42,8 @@ public:
     ~HdmiBitstreamOutput();
     void configure(HdmiBitstreamSettings);
     bool enabled() const;
+    void setMuted(bool muted);
+    bool muted() const;
     HdmiBitstreamState state() const;
     void submit(uint16_t pc, uint16_t pd, unsigned rate, std::span<const uint8_t> payload);
     void reset();

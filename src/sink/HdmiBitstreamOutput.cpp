@@ -269,6 +269,7 @@ struct Stream {
 struct HdmiBitstreamOutput::Impl {
     mutable std::mutex mutex;
     std::atomic<bool> enabled = false;
+    std::atomic<bool> muted = false;
     Event wake;
     std::thread worker;
     bool stop = false;
@@ -528,13 +529,20 @@ void HdmiBitstreamOutput::configure(HdmiBitstreamSettings settings) {
 
 bool HdmiBitstreamOutput::enabled() const { return p_->enabled.load(); }
 
+void HdmiBitstreamOutput::setMuted(bool muted) {
+    const bool previous = p_->muted.exchange(muted, std::memory_order_acq_rel);
+    if (muted && !previous) reset();
+}
+
+bool HdmiBitstreamOutput::muted() const { return p_->muted.load(std::memory_order_acquire); }
+
 HdmiBitstreamState HdmiBitstreamOutput::state() const {
     std::lock_guard lock(p_->mutex);
     return p_->state;
 }
 
 void HdmiBitstreamOutput::submit(uint16_t pc, uint16_t pd, unsigned rate, std::span<const uint8_t> payload) {
-    if (!enabled()) return;
+    if (!enabled() || p_->muted.load(std::memory_order_acquire)) return;
     const unsigned type = pc & 0x1f;
     const auto codec = type == 1 ? BitstreamKind::Ac3 :
         (type >= 0x0b && type <= 0x0d) ? BitstreamKind::Dts :
@@ -544,7 +552,7 @@ void HdmiBitstreamOutput::submit(uint16_t pc, uint16_t pd, unsigned rate, std::s
     auto burst = supported ? makeIecBurst(pc, pd, payload) : std::vector<uint8_t>{};
     const bool invalidAc3 = !burst.empty() && codec == BitstreamKind::Ac3 && !validAc3CarrierPayload(pd, payload);
     std::unique_lock lock(p_->mutex);
-    if (!p_->settings.enabled || !p_->worker.joinable()) return;
+    if (!p_->settings.enabled || !p_->worker.joinable() || p_->muted.load(std::memory_order_acquire)) return;
     if (p_->state.codec != codec || p_->state.rate != rate) {
         p_->invalidate();
         p_->state.codec = codec;

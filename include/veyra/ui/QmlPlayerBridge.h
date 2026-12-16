@@ -360,6 +360,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool nrPreparing READ nrPreparing NOTIFY mediaStateChanged)
     Q_PROPERTY(bool running READ running NOTIFY mediaStateChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY mediaStateChanged)
+    Q_PROPERTY(bool blackScreenPaused READ blackScreenPaused NOTIFY mediaStateChanged)
     Q_PROPERTY(bool failed READ failed NOTIFY mediaStateChanged)
     Q_PROPERTY(bool isImage READ isImage NOTIFY mediaStateChanged)
     Q_PROPERTY(bool isCapture READ isCapture NOTIFY mediaStateChanged)
@@ -1115,6 +1116,7 @@ public:
     Q_INVOKABLE void returnToLive();
     bool running() const;
     bool paused() const;
+    bool blackScreenPaused() const;
     bool failed() const;
     bool isImage() const;
     bool isCapture() const;

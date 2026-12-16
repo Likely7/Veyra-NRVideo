@@ -411,7 +411,8 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"vfgFlowResolution", {540, 1080}},
         {"vfgHighFlowResolution", {384, 540}},
         {"vsrStrength", {0, 100}},
-        {"nisSharpness", {0, 100}}};
+        {"nisSharpness", {0, 100}},
+        {"blackScreenPauseDelay", {5, 60}}};
     static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
@@ -419,6 +420,7 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
                                    "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats",
                                    "sourcePresetMemory", "playlistPinned", "fgBorderGuard", "fgAntiFlicker", "amdFlowPyramid", "amdFlowObject",
                                    "vfgPerfOptimized", "fsr4Win10Unlock", "autoWindowsHdr", "proMetersCollapsed",
+                                   "blackScreenAutoPause", "blackScreenMuteAudio",
                                    // Node canvas: left-drag pan for a keyboard or trackpad with no middle button.
                                    "nodeHandPan"};
     QVariant stored;
@@ -568,7 +570,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         if (enabled) liveTranslation_->setPlayback(s.sessionId, false, true);
         gameSub_->setEnabled(enabled);
         gameSub_->setPlaybackActive(enabled && gameSubPlaybackAllowed(s.running, s.image, s.failed,
-            impl_->openingSource, s.transport == engine::TransportState::Playing), s.sessionId);
+            impl_->openingSource, s.transport == engine::TransportState::Playing && !s.blackScreenPaused), s.sessionId);
         return;
     }
     if (key == QLatin1String("gameSubNpcMode")) {
@@ -633,6 +635,14 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
     }
     if(key==QLatin1String("captureAudioMonitor"))
         impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
+    if(key==QLatin1String("blackScreenAutoPause")||key==QLatin1String("blackScreenPauseDelay")||key==QLatin1String("blackScreenMuteAudio")){
+        engine::BlackScreenStandbyConfig cfg;
+        cfg.enabled=impl_->prefBool("blackScreenAutoPause",false);
+        cfg.delaySeconds=uint32_t(std::clamp(impl_->prefs.value(QStringLiteral("blackScreenPauseDelay"),10).toInt(),5,60));
+        cfg.muteAudio=impl_->prefBool("blackScreenMuteAudio",true);
+        impl_->engine.setBlackScreenStandby(cfg);
+        return;
+    }
     // The replay buffer re-arms with what a recording would use.
     static const QStringList replayKeys{"replayEnabled", "replaySeconds", "recordBitrateMbps", "recordFps", "recordHevc", "recordCfr",
                                         "recordAudio", "recordMic", "recordMicDevice", "recordMicTrack", "recordMultipass"};
@@ -949,7 +959,7 @@ void QmlPlayerBridge::updateGameSubGpuPriorityCap() {
     auto& i = *impl_;
     const auto& s = i.snapshot;
     const bool playing = gameSubPlaybackAllowed(s.running, s.image, s.failed, i.openingSource,
-                                                s.transport == engine::TransportState::Playing);
+                                                s.transport == engine::TransportState::Playing && !s.blackScreenPaused);
     const bool automatic = gpuPriorityMode() == QLatin1String("auto");
     const bool separateGpuOverlay =
         (i.displayHud && i.displayHud->usesSeparateGpuDevice()) ||
@@ -1336,6 +1346,7 @@ QString QmlPlayerBridge::captureSignalLevel() const {
     if (s.captureDriverWaitMs) return QStringLiteral("warn");
     if (!s.running || !s.capture) return QStringLiteral("idle");
     if (s.captureRecovering) return QStringLiteral("warn");
+    if (s.blackScreenPaused) return QStringLiteral("warn");
     if (s.captureSampledBlack) return QStringLiteral("warn");
     return s.captureFps > 0.5 ? QStringLiteral("ok") : QStringLiteral("warn");
 }
@@ -1344,6 +1355,7 @@ QString QmlPlayerBridge::captureSignalText() const {
     if (s.captureDriverWaitMs) return tr("等待采集卡驱动");
     if (captureSignalLevel() == QLatin1String("idle")) return tr("未连接");
     if (s.captureRecovering) return tr("正在恢复");
+    if (s.blackScreenPaused) return tr("黑屏待机 · 等待画面恢复");
     if (s.captureFps > 0.5 && s.captureSampledBlack) return tr("收到黑帧 · 检查输入制式");
     return s.captureFps > 0.5 ? tr("正在收帧") : tr("等待信号");
 }

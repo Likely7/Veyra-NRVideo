@@ -600,6 +600,44 @@ VPage {
                             }
                         }
                     }
+                    VGroup {
+                        VRow {
+                            label: qsTr("持续黑屏自动暂停处理")
+                            hint: qsTr("默认关闭。主机关机或休眠导致采集、串流或屏幕捕获持续黑屏时，自动暂停 GPU 增强处理；检测到非黑画面后自动恢复")
+                            VSwitch {
+                                objectName: "set-black-screen-auto-pause"
+                                checked: veyra.preferences.blackScreenAutoPause === true
+                                onToggled: v => veyra.setPreference("blackScreenAutoPause", v)
+                            }
+                        }
+                        VRow {
+                            label: qsTr("黑屏暂停延迟")
+                            hint: qsTr("画面连续黑屏达到此时长后自动暂停处理")
+                            VSeg {
+                                objectName: "set-black-screen-pause-delay"
+                                enabled: veyra.preferences.blackScreenAutoPause === true
+                                options: [
+                                    { id: "5", label: qsTr("%1 秒").arg(5) },
+                                    { id: "10", label: qsTr("%1 秒").arg(10) },
+                                    { id: "15", label: qsTr("%1 秒").arg(15) },
+                                    { id: "30", label: qsTr("%1 秒").arg(30) },
+                                    { id: "60", label: qsTr("%1 秒").arg(60) }
+                                ]
+                                current: String(veyra.preferences.blackScreenPauseDelay !== undefined ? veyra.preferences.blackScreenPauseDelay : 10)
+                                onPicked: id => veyra.setPreference("blackScreenPauseDelay", Number(id))
+                            }
+                        }
+                        VRow {
+                            label: qsTr("黑屏暂停时静音采集音频")
+                            hint: qsTr("开启后在黑屏自动暂停期间静音实时音频监听，恢复画面后还原原音量")
+                            VSwitch {
+                                objectName: "set-black-screen-mute-audio"
+                                enabled: veyra.preferences.blackScreenAutoPause === true
+                                checked: veyra.preferences.blackScreenMuteAudio !== false
+                                onToggled: v => veyra.setPreference("blackScreenMuteAudio", v)
+                            }
+                        }
+                    }
                 }
 
                 // --- 录制与摄像机 ---

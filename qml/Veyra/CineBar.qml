@@ -411,7 +411,7 @@ Rectangle {
                     }
                     VIcon {
                         anchors.centerIn: parent
-                        name: (veyra.running && !veyra.paused) ? "pausefill" : "playfill"
+                        name: (veyra.running && !veyra.paused && !veyra.blackScreenPaused) ? "pausefill" : "playfill"
                         size: 14
                         filled: true
                         color: Theme.barPlayFg

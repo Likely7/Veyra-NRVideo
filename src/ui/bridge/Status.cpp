@@ -509,13 +509,13 @@ void QmlPlayerBridge::updateRunStatus() {
     i.history.sample(s,{refresh,i.compareMode!=0});
     const auto& rate=i.history.output;
     const auto& f = s.metrics.flow;
-    const bool active = s.running && !s.image && s.transport == engine::TransportState::Playing;
+    const bool active = s.running && !s.image && s.transport == engine::TransportState::Playing && !s.blackScreenPaused;
     QString status = tr("待机"), level = QStringLiteral("idle");
     QString action, hint;
     bool secondaryFgWarning = false;
     // Explain a sustained scheduling downgrade and show what reached Present.
     QString fgStepText, fgStepAdvice, fgEffBadge, fgEffDetail;
-    if (active && !s.applying && !s.failed && !s.remoteRecovering &&
+    if (active && !s.applying && !s.failed && !s.remoteRecovering && !s.blackScreenPaused &&
         s.fgStepDownActive && s.applied.multiplier > 1 && i.compareMode == 0) {
         static const char* const vfgNames[] = {"低", "中", "高", "高+中", "高+低", "中+低"};
         auto vfgTierName = [&](int q) {
@@ -574,6 +574,11 @@ void QmlPlayerBridge::updateRunStatus() {
     else if (s.running && s.network.active && (s.network.holding() || s.network.state == media::NetworkStats::State::Reconnecting)) {
         status = tr("缓冲中"); level = QStringLiteral("warn");
     }
+    else if (s.running && s.blackScreenPaused) {
+        status = tr("黑屏待机"); level = QStringLiteral("idle");
+        hint = s.blackScreenAudioMuted ? tr("检测到持续黑屏，已自动暂停处理并静音，画面恢复后自动继续")
+                                       : tr("检测到持续黑屏，已自动暂停处理，画面恢复后自动继续");
+    }
     else if (active && !s.applying && f.rateWindowReady) {
         // Judged on the engine's own words, shown in the interface language.
         const std::wstring rateStatus = i.history.rateStatus(s);
@@ -594,7 +599,7 @@ void QmlPlayerBridge::updateRunStatus() {
     // P0-2: a step-down the user did not choose is named with its numbers. Applied after
     // the regular judgement, never over an error, recovery or settings change, and not for
     // refresh-alignment-only VFG auto-regulate when GPU is within budget.
-    if (!fgStepText.isEmpty() && !s.fgStepDownAutoRegulate && active && !s.applying && !s.failed && !s.remoteRecovering) {
+    if (!fgStepText.isEmpty() && !s.fgStepDownAutoRegulate && active && !s.applying && !s.failed && !s.remoteRecovering && !s.blackScreenPaused) {
         status = uiText(L"补帧调度降档"); level = QStringLiteral("warn");
         action = tr("性能不足"); hint = fgStepText + tr("。") + fgStepAdvice;
         secondaryFgWarning = false;
@@ -602,7 +607,7 @@ void QmlPlayerBridge::updateRunStatus() {
     // E3 (2.2.3 plan): high-quality present scaling costs 0.1-1.2 ms per present
     // (field logs, 2026-11-22) and runs once per presented frame, so at 180 fps and
     // more it adds up while the GPU is nearly full. Only a hint; nothing is changed.
-    if (action.isEmpty() && active && !s.applying && !s.failed && i.presentation.highQualityScaling &&
+    if (action.isEmpty() && active && !s.applying && !s.failed && !s.blackScreenPaused && i.presentation.highQualityScaling &&
         f.presentSubmitFps >= 180.0 && gpuUtilizationKnown() && gpuUtilization() >= 90.0) {
         action = tr("显卡吃紧");
         hint = tr("当前每秒送显 %1 帧、显卡占用 %2%。高质量送显缩放每送显一帧都要算一次，可在 显示 → 送显画面缩放 改为「省性能」。")

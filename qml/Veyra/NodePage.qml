@@ -481,7 +481,7 @@ VPage {
                     VButton {
                         Layout.row: 0; Layout.column: 1
                         icon: true
-                        iconName: (veyra.running && !veyra.paused) ? "pause" : "play"
+                        iconName: (veyra.running && !veyra.paused && !veyra.blackScreenPaused) ? "pause" : "play"
                         onClicked: veyra.togglePlayPause()
                     }
                     Ps5StreamStopButton {

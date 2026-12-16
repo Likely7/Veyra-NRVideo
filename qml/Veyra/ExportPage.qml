@@ -573,7 +573,7 @@ VPage {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                VButton { icon: true; ghost: true; iconName: (veyra.running && !veyra.paused) ? "pause" : "play"; onClicked: veyra.togglePlayPause() }
+                VButton { icon: true; ghost: true; iconName: (veyra.running && !veyra.paused && !veyra.blackScreenPaused) ? "pause" : "play"; onClicked: veyra.togglePlayPause() }
                 Text {
                     text: veyra.positionText
                     color: Theme.t2; font.family: Theme.fontMono; font.pixelSize: Theme.fsSmall
