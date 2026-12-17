@@ -195,6 +195,12 @@ Item {
                     // Trigger URL bar via menu signal
                     m3uMenu.picked(1, m3uMenu.items[1])
                     tryCompare(root.playlistWindow, "m3uUrlBarOpen", true)
+                    // The menu focuses the editor on the next event loop turn. Send
+                    // Escape only when the playlist will actually receive the key.
+                    const urlInput = findObject(root.playlistWindow, "playlist-m3u-url-input")
+                    verify(urlInput)
+                    tryCompare(urlInput, "editorFocused", true)
+                    verify(testWindowKeys.focused(root.playlistWindow))
 
                     // Escape closes the URL bar without hiding the playlist window
                     verify(testWindowKeys.press(Qt.Key_Escape))

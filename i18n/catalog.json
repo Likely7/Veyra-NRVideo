@@ -66559,6 +66559,20 @@
    "tr": "Ön ayarlar"
   },
   {
+   "zh": "预设 VFG 分辨率或性能优化设置无效",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設的 VFG 解析度或效能最佳化設定無效",
+   "en": "The preset contains an invalid VFG resolution or performance optimization setting.",
+   "ja": "プリセットの VFG 解像度またはパフォーマンス最適化の設定が無効です。",
+   "ko": "프리셋의 VFG 해상도 또는 성능 최적화 설정이 잘못되었습니다.",
+   "es": "La resolución de VFG o el ajuste de optimización del rendimiento del preajuste no son válidos.",
+   "fr": "La résolution VFG ou le paramètre d’optimisation des performances du préréglage est incorrect.",
+   "de": "Die VFG-Auflösung oder die Einstellung zur Leistungsoptimierung in der Voreinstellung ist ungültig.",
+   "pt-BR": "A resolução do VFG ou a configuração de otimização de desempenho da predefinição é inválida.",
+   "ru": "В предустановке указано неверное разрешение VFG или значение настройки оптимизации производительности.",
+   "tr": "Ön ayardaki VFG çözünürlüğü veya performans iyileştirme ayarı geçersiz."
+  },
+  {
    "zh": "预设「%1」",
    "src": "qml/ManagePresetsDialog.qml",
    "zh-TW": "預設「%1」",
@@ -66795,6 +66809,20 @@
    "pt-BR": "Predefinições e",
    "ru": "Пресеты и",
    "tr": "Ön ayarlar ve"
+  },
+  {
+   "zh": "预设增强参数无效",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設的增強參數無效",
+   "en": "The preset contains invalid enhancement settings.",
+   "ja": "プリセットの映像補正パラメーターが無効です。",
+   "ko": "프리셋의 화질 개선 설정이 잘못되었습니다.",
+   "es": "Los parámetros de mejora del preajuste no son válidos.",
+   "fr": "Les paramètres d’amélioration du préréglage sont incorrects.",
+   "de": "Die Voreinstellung enthält ungültige Werte für die Bildverbesserung.",
+   "pt-BR": "Os parâmetros de aprimoramento da predefinição são inválidos.",
+   "ru": "В предустановке указаны неверные параметры улучшения изображения.",
+   "tr": "Ön ayardaki görüntü iyileştirme parametreleri geçersiz."
   },
   {
    "zh": "预设已删除",
