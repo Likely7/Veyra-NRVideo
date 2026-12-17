@@ -9,6 +9,7 @@
 // 2x2 block of the exact post-chain difference into one signed observation plus
 // one guide value, so the temporal filter can work on a signal that is already
 // narrow-band; the carrier keeps this frame's high frequency untouched.
+#include "NrTemporalGuide.hlsli"
 Texture2D<float4> Input : register(t0);   // NR base (the image NR consumed)
 Texture2D<float4> Base : register(t1);    // alias of Input in this graph
 Texture2D<float4> Raw : register(t2);     // NR result
@@ -17,7 +18,7 @@ RWTexture2D<float4> Guide : register(u1);
 cbuffer Settings : register(b0) {
     uint2 Size;        // full extent
     uint2 LowSize;     // half extent (ceil)
-    uint Hdr;
+    uint Reserved;
     uint Protected;
 };
 [numthreads(8, 8, 1)]
@@ -37,9 +38,7 @@ void main(uint3 id : SV_DispatchThreadID) {
             const float4 o = Raw.Load(int3(p, 0));
             if (!all(isfinite(i)) || !all(isfinite(b)) || !all(isfinite(o))) { valid = false; continue; }
             residual += o.rgb - b.rgb;
-            // The guide is the bounded signed mapping, so a low-frequency guide
-            // comparison means the same thing in shadows as in highlights.
-            guide += Hdr ? i.rgb / (1 + abs(i.rgb)) : i.rgb;
+            guide += NrTemporalGuide(i.rgb);
             count += 1;
         }
     }

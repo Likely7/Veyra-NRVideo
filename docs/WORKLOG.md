@@ -1,5 +1,127 @@
 # 当前工作日志
 
+## 2026-12-17　7e5565b6 实卡连续 30 分钟复测
+
+[更新后的 HTML](file:///E:/项目/Veyra/reports/capture-root-20261216/index.html) · [三版对照](file:///E:/项目/Veyra/reports/capture-root-20261216/soak-overview.csv) · [内存](file:///E:/项目/Veyra/reports/capture-root-20261216/soak-memory.csv) · [复测方法](file:///E:/项目/Veyra/reports/capture-root-20261216/REPRODUCE.md)
+
+- 在 `E:/项目/Veyra` 下沿用 `capture-root-20261216`。脚本在 `tmp`，结果在 `reports`，播放器日志、逐帧 DXGI 和三秒一次的进程采样在 `tests/capture-root-20261216/soak-restart-20261217`。更新前的报告保存在 `archives/capture-root-20261216/prior-to-soak-20261217`。首次 `soak-20261217` 于 177.5 秒时退出，按要求重新开始，未拼接前次数据。
+- 解压的 NVIDIA 最终包程序与制包记录一致。复用 12 月 15 日 2.2.5 的隔离配置并核对采集、链路、VFG、界面和扫描记录选项。HWS UHD Video 1、UHD Audio 1、1080p YUY2、固定 144 Hz、全屏、静音监听、无额外超分，丝滑和 60 转 30 关闭，VFG 高档 2×、性能优化开启、960×540、ORT DirectML 图重放。运行 `python bench.py soak-restart-20261217 fix 1840` 后正常退出，退出码 0。
+- `python compare.py soak 1800 15 soak-restart-20261217` 与 `python soak_analysis.py`。正式窗口为本地时间 07:25:38.590 至 07:55:38.590，首次提交后第 15 秒起算。全屏及补帧在计时前已就绪。独立重算三版逐秒观测，最新 1,800 个点也与运行时增量记录一致。600 次进程采样全在前台，一个会话、一个配置修订和一个时间线编号，计时内无告警或错误。启动 15 秒内的 2 次超 25 ms 与 2 条输入时间线告警单列。末次运行时序日志仍为 dropped=0，退出汇总为 6，已在正式计时后。
+- 正式窗口观测 215,778 帧，平均 119.8767 FPS，逐秒标准差 0.3288，119 FPS 共 222 秒，120 FPS 共 1,578 秒。计数日志中有效生成 107,881 帧，过期、计算前跳过、无效和采集覆盖均为 0。超过 25 ms 为 0 次，最长 13.9484 ms。12 月 15 日同配置 2.2.5 存档为 110.6694 FPS、标准差 12.0807、过期 12,722、超 25 ms 一次。跨日实测未锁定游戏画面及后台负载。
+- 私有内存首尾 2,615.36 → 2,614.81 MiB，全程变化 −0.55 MiB，后 28 分钟趋势 +0.0173 MiB/min，末 10 分钟净增 1.01 MiB。2.2.5 同口径为 +321.24 MiB、+9.8366 MiB/min、末 10 分钟净增 95.02 MiB。本轮未复现原有持续增长。报告生成与校验使用 `python review.py`、`python checkpage.py`、`python soak_verify.py`、`python look.py large small soakram soakperiods`，检查曲线、数据链接和宽窄屏显示。
+
+## 2026-12-16　7e5565b6 本地包验收
+
+从正式 2.2.5 经 6cb66bdb、11b2ffd4 累积到 7e5565b6，仅本地交付。[交互报告](file:///E:/项目/Veyra/reports/capture-root-20261216/index.html)与[复测命令和索引](file:///E:/项目/Veyra/reports/capture-root-20261216/REPRODUCE.md)。脚本、日志、验收文件和构建目录沿用下文同名任务。源码历史取自本地 `git blame` 与标签可达性，详见 `reports/capture-root-20261216/history.txt`。两秒保护及普通采集的单对间隔预算已在 2.2.3，2.2.5 与 6cb66bdb 都能复现临界波动。
+
+- `build.cmd veyra_qml_ui veyra_live_timing_tests veyra_presentation_worker_tests veyra_presentation_pacing_tests` 和 `python gate.py timing worker bounded60` 全通过。虚拟网格 59.961 FPS，10 秒 1% low 为 60，零丢帧、零多刷重复。实际硬件对照均为 144 Hz 固定刷新。
+- 在干净提交运行 `python stage.py`、`python boot.py`、`python pack.py`。NVIDIA、AMD 各核对 171 个着色器，分别核对 52 和 686 个运行文件。都能独立启动，ZIP 的 CRC 和逐文件解压核对通过，共 1,937 和 2,573 个文件。交付在 `E:/项目/Veyra/test-packages/capture-root-20261216`。压测使用实际解压的 NVIDIA 版。未推送发布。
+- HWS 1080p60 叠加 4K RTX 超分 1 档和 VFG 高档 2×，`python compare.py crit 59 40 crit-ref crit-fix crit-next crit-fix2`。按 2.2.5、最终包、6cb66bdb、最终包排序，观测 FPS 104.59 / 119.25 / 110.29 / 119.81，过期 902 / 35 / 566 / 4，计算前跳过 0 / 1 / 0 / 0，超 25 ms 为 1 / 1 / 0 / 2。最终包三次长间隔标识连续，发生在提交之后，前后日志无过期、跳过或采集覆盖增量。两轮匹配原帧的采集到达至 DXGI 观测平均值相对上一候选约 +0.74 ms，相对正式版约 +1.20 ms。不是按键或 HDMI 到屏幕的测量。超分 4 档明显过载，上一候选与最终包约 99.81 / 99.64 FPS，提前跳过 1,182 / 1,185，过期 3 / 11，未见提升。
+- `python accept.py heavy sat steady`。常规不叠加超分，每次启动 279 秒，主窗口都未获得前台焦点。共同的 250 秒 DXGI 观测均为 119.876 FPS，过期、提前跳过和超 25 ms 为零。CPU 处理逐秒 P95 的中位值 1.147 → 0.761 ms，GPU 补帧批次 13.555 → 13.625 ms。匹配的各 125 个原始帧平均到达至显示观测 27.108 → 27.072 ms。第 120 秒后各 52 个进程样本的私有内存趋势 +9.618 → −0.123 MiB/min，最终包在这一窗口内未再复现线性增长。之前两次各 30 分钟的结果与本次时长分别列出。
+- 独立前台短测 `python compare.py front 50 21 focus-next front-fix`。首次尝试 `front-next` 未获得焦点，改用同一隔离配置的单实例激活入口后重测。有效两组逐次采样均在前台，均为 119.88 FPS、过期和提前跳过 0、超 25 ms 为 0。用 `linked.py` 匹配原始帧，`incident.py` 定位长间隔。临界场景匹配原始帧的两轮 P95 均值相对上一候选下降 0.71 ms。
+- `review.py`、`checkpage.py` 和 `look.py large small` 渲染交付网页并复核桌面与窄屏显示，修正画质日志链接。按 `logs/capture-root-20261216/cleaned-local-intermediates.txt` 清理本轮中间副本和测试原始媒体，保留交付包、对应源码、原始采集记录、诊断结果和复测脚本。清理后网页本地文件链接复核通过。
+
+## 2026-12-16　修正实卡 2× 补帧负载判断
+
+沿用下节路径。只处理启用 DirectML 的实卡 2×、正常传输节奏、固定刷新、非自定义上限、非丝滑模式。源帧时间戳、逐对准入、过期丢弃、两秒恢复保护、画质和插帧倍率均保留。
+
+- `11b2ffd4` 只处理内存，普通 1080p60 下 CPU 用时下降。压测新增 RTX Video SR 1 档升 4K，`python compare.py sr1 59 40 sr1-zip sr1-next` 暴露退步。旧候选 106.92 FPS、已算过期 763，内存版 100.88 FPS、过期 1,130。只压等待上限仍有 1,006 次，未采用。临时记录保护切换，`python switch.py` 在 `cliff-a` 发现 23 次均因单对 PTS 间隔小于 GPU 预测耗时触发，实际预测均可放进标称周期。诊断记录已移除。
+- 用最近最多 8 个接近标称的间隔判断持续负载，预算不超过协商周期。遇到间断、换档、复位、速率突变等清窗。把 2× 的额外相位限制在半个周期扣除基础处理和已有余量之内，防止反复累计排队。首轮未扣余量，本地视频估计增加 1.33 ms。扣除后 `python compare.py pb 59 40 pair-b` 得到 119.68 FPS、过期 12、提前跳过 0、超过 25 ms 为 0，估计 24.59 ms。以上为研发样本，最终包对照另列。
+
+## 2026-12-16　复核 2.2.5 至 6cb66bdb 的长间隔，修复 VFG 持续增长
+
+同一隔离分支，保留全部前序修复。以下相对路径均从 `E:/项目/Veyra` 起算，脚本在 `tmp/capture-root-20261216`，构建目录为 `build/stability-next-20261213`，运行证据分存于同名任务的 `logs`、`tests`、`reports`。脚本在源码目录运行，测试使用独立数据目录。
+
+- `python past.py`、`python startup.py` 重算 `config-live-20261215` 的两轮 30 分钟及四次启动。从首次 Present 算前 1,800 秒，两版均 45 次 DXGI 观测间隔超过 25 ms。跳过 15 秒再取 1,800 秒得到 1 / 42。前 21 秒分别有 44 / 43 次。第 3 至 21 秒的集中异常中，查询持续成功但刷新统计停更。无法将这批样本归因于某项修复，也无法还原物理屏幕停留时间。`python compare.py stages 25 21 st-ref st-first st-second st-floating st-fields st-profile st-next` 对七个累积包用相同 HWS 配置复测，稳定窗口均 119.88 FPS，过期和超过 25 ms 均为零。中间四份是当时的本地构建，不能用于逐提交定责。
+- 关闭采集统计导出仍增长。临时堆观测首次 108 秒采样达到记录上限，扩大后重跑。`python refs.py hnofg hstack split0 split2 split3 graphall primeheap` 对比同进程 21、60、108 秒。固定绑定的 ORT 1.24.4 DirectML 融合执行反复持有队列引用。39 秒 2,339 对共新增 149,696 条，分段切换为图重放后每对分别剩 8 或 56 条，全切后长序列为零。只在已有 ORT 路径启用重放。第一轮首次补帧延后约 315 ms，改为初始化阶段用固定张量预热，复测首组就绪偏差约 7 ms。初始化失败且设备正常时允许退回普通 ORT，旧路径仍可能增长。未更改设备路由、原生 AMD、CUDA、画质、过期判定或刷新节奏。
+- 移除临时堆观测后 `build.cmd veyra_qml_ui veyra_vfg_dml_bench veyra_vfg_amd_dml_tests veyra_live_timing_tests veyra_presentation_pacing_tests` 通过。`python gate.py timing contract virtual60 nv-high nv-med amd-high` 通过，含实时节奏、虚拟 60 Hz、RTX 5070 与 AMD Radeon 核显，虚拟测试不计为物理 60 Hz。`python parity.py 2.540.2 2.416.3 2.448.4 1.540.2 1.720.3 1.864.4` 对四段本地素材转换的 4K RGB10 输入，核对两种实际路径，192 张生成帧哈希全部相同，最大像素差 0。
+
+## 2026-12-15　2.2.6 本地候选 · 累积包与 HWS 实卡对照
+
+从正式标签 `v2.2.5`（`4be50a12`）到 `6cb66bdb` 的同一条本地候选分支，含两批社区修复、全屏录制、#426 与反交错、VFG 及本轮配置修复。[交互报告与原始记录](file:///E:/项目/Veyra/reports/config-live-20261215/index.html)。使用下节所列同名任务目录，均为洛杉矶当地时间。
+
+- 在 `tmp/config-live-20261215` 执行 `python stage.py`、`python boot.py` 和 `python pack.py`。两份便携包核对 52 / 686 个运行文件、各 171 个着色器并独立启动。ZIP 的 CRC 均通过。NVIDIA 实际解压 1,937 个文件并逐一核对 SHA-256，AMD 包共 2,573 个文件，未做 AMD 独显实测。产物见 `test-packages/config-live-20261215` 下两份 ZIP 和 `SHA256SUMS.txt`，清单和构建信息见报告目录的 `NVIDIA-package.json`、`AMD-package.json`。
+- 官方 2.2.5 NVIDIA 便携包和新 ZIP 的解压版各用独立配置，以相同设备和设置自动进入全屏。使用 HWS UHD Video 1 和 UHD Audio 1，YUY2 1080p60，播放器监听静音，RTX 5070，144 Hz 固定刷新，VFG 高档 2×、960×540、性能优化开、丝滑关。命令为 `python bench.py baseline ref 1825` 和 `python bench.py candidate next 1825`。按用户要求每版各连续运行半小时，分别使用 `python measure.py baseline` 和 `python measure.py candidate` 从首条提交后 15 秒起取 1,800 秒。两轮先后播放同一实时游戏，场景未逐帧同步。系统拒绝 PresentMon 跟踪，使用程序的 DXGI 提交与刷新 ID，未测物理屏幕延迟。原始记录位于 `tests/config-live-20261215/{baseline,candidate}` 下的 `scan.csv`、`memory.csv`、`player.log`、`meta.json` 和 `pm.log`。
+- 20:23:01–20:53:01 与 21:03:33–21:33:33 均正常退出，无掉线、重连、崩溃或错误日志。两版输入均为 59.938 FPS，各出现两次补帧降级后恢复。提交均值 110.71 → 111.58 FPS，DXGI 显示观测均值 110.67 → 111.44 FPS，逐秒标准差 12.08 → 11.63 FPS，低于 100 FPS 为 274 → 237 秒，最低一秒 63 → 47 FPS。生成后过期 12,722 → 11,161 帧，增强前跳过均为 0，采集缓冲覆盖 0 → 1 帧。提交到刷新 P95 为 6.673 → 6.667 ms，软件本地视频估算中位数 21.57 → 22.42 ms。私有内存增加 321.24 → 283.23 MiB，工作集峰值 1,085.83 → 1,151.30 MiB。两版私有内存均未表现出持续平台期。
+- 提交间隔超过 25 ms 均为 0，显示观测间隔超过 25 ms 为 1 → 42 次，最长 27.78 → 83.34 ms。候选统计最初 4 秒内集中 40 次，余下两次在第 501、1,257 秒。候选有两个递增 ID 对应同一刷新时间戳，已单列，不作为计数器倒退。
+- 追加四次 `python bench.py launch-<轮次> <next 或 ref> 85`，顺序为候选、基线、基线、候选。运行 `python launch_analyze.py`、`python startup.py` 和 `python windows.py`，对照主测和重启共六次的前 75 秒。六次启动均在首条提交后前 21 秒出现长间隔，第 21–75 秒均未出现。主测基线有 44 次落在预热期，候选只有 3 次落在预热期。两轮改为从首条提交起算同样的 1,800 秒，超过 25 ms 均为 45 次，最长 173.62 → 83.34 ms。事后单列第 21–1,815 秒，超过 25 ms 为 1 → 2 次。这两项补充对照均保留原定主测统计。现有证据无法确定启动波动的原因，不据此认定为候选独有回退。继续跟踪启动与内存。
+- 执行 `python evidence.py`、`python make.py`、`python render.py`，检查所有链接。用 `node check.cjs <报告路径>` 验证六个指标、两种时间粒度、键盘与指针，`python look.py` 和 `python dom.py` 检查桌面及窄屏排版。六份测试副本已用 `archive.ps1` 移至 `archives/config-live-20261215`，保留包、配置快照、原始日志及逐秒数据。自分支起点 `a9d5e0ba` 的 `git diff --check` 通过。该起点与 v2.2.5 之间的历史图表含一行尾部空格，本轮未改。未合并、推送或发布。
+
+## 2026-12-15　2.2.6 本地候选 · 配置保存与恢复
+
+在 `codex/stability-next-20261213` 的 `4e1deedf` 上继续，正式基线为 `v2.2.5`。本轮统一使用 `E:/项目/Veyra` 下的 `tmp/config-live-20261215`（脚本和临时目录）、`logs/config-live-20261215`（构建、断言和配置快照）、`tests/config-live-20261215`（隔离启动、导出样片与实卡原始记录）、`reports/config-live-20261215`（清单和对照表）、`test-packages/config-live-20261215`（本地便携包）和 `archives/config-live-20261215`（临时副本存档）。沿用 `build/stability-next-20261213` 的 Release 构建。测试时只给子进程指定临时目录和独立配置。
+
+- 在上述临时目录运行 `python inventory.py`，核对主界面及四个子模块的 164 个可写属性、104 个 QML 直接写入的偏好键。旧候选执行 `python audit.py old1 base`、`python options.py opts opts-old1 base` 和 `python extra.py extras-old1 base`。复现普通重启丢失 5 项导出参数，完整预设缺少超分、补帧、光流等设置，重启后音频同步和偏移被手调值覆盖，以及录制 AQ、NR 调参窗口置顶和宽高的写入遭拒。
+- 新预设 v37 和编辑会话 v32 增加独立的 `.cfg` 文件，保留旧文件。列表、节点运行值和草稿分别保存 VSR 强度及 NIS 锐度。老预设缺失的字段沿用当前值。预设只更新勾选组，先恢复手调值再加载启动预设。保留 FG 与去重的联动约束，修正补帧准入、稳定器开关、预选项和当前预设名称判断。导出偏好同步到实际队列，剪辑范围与轨道仍属于单个文件。
+- 使用 `build.cmd` 调用 `cmake --build ... --parallel 2` 构建 QML 播放器、便携启动器、更新工具、分析器、AMD worker 与 6 个测试目标。首次重启回归发现恢复全局音频会覆盖未接入的节点参数，NR 调参窗口在同一事件内调大小并隐藏会错过延时保存。改用已接受的运行配置恢复全局项，隐藏时按实际尺寸补存。节点自动排版改变坐标时保留正确的预设名称。最终构建见 `build-prefs3.log`。执行 `python checks.py unit3 preset_library vfg_settings video_ai_settings effect_chain enhancement_hotkey record_multipass_pref`，794、711、439、685、106、72 项通过，失败 0。快捷键另有 4 条条件分支未触发，分别为 XeSS 倍率切换成功和 NR、SR、FG 的拒绝路径。
+- 真实播放器进程在单独副本的 QML 定时器中操作正式桥接接口。`python options.py opts opts2 new` 检查 107 项写入及重启读数，`python card.py card2 new` 在 HWS UHD Video 1 上检查 15 项配置加载与重启，均与期望一致。一次编码测试准备阶段与重新链接重叠，旧临时副本未启动，构建完成后使用新目录执行 `python options.py media media2 new`。重启后 NVENC 日志显示 `psychoAq=true applied=true`，导出使用 HEVC、CBR、29 Mbps。FFprobe 确认 960×540、30 FPS 的 8 秒 MKV 和 2.8 秒 MP4 均为 HEVC，FFmpeg 完整解码均成功。播放器实卡长测不使用 QML 定时器。
+
+- 最终构建运行 `python audit.py node3 new yes`、`python audit.py list3 new`、`python extra.py extra3 new` 和 `python profile.py vfg3 new`。列表、节点、普通重启、启动默认预设、只选补帧或效果链或音频或光流、关闭稳定器、同链不同参数名称、跨配置导入、播放列表、全屏背景、实时翻译偏好、VFG 两档分辨率和性能优化均通过。对应快照在 `logs/config-live-20261215`，详见 `node3-diff.json`、`list3-diff.json`、`extra3-extra.json` 和 `test-vfg3.txt`。
+
+## 2026-12-15　2.2.6 本地候选 · VFG 预设和重启恢复
+
+基于 `codex/stability-next-20261213` 的 `40b0d735`。构建目录为 `E:/项目/Veyra/build/stability-next-20261213`。本轮脚本放在 `E:/项目/Veyra/tmp/vfg-profile-20261215`，同名任务的 `tests` 保存隔离配置及播放器日志，`logs` 保存构建记录、断言和每次启动的参数快照，`test-packages` 保存可运行的 NVIDIA、AMD 候选包，`archives` 收存临时启动副本。未改用户配置、补帧算法或调度。
+
+- 在旧包副本执行 `python profile.py before base` 和 `python modes.py oldmodes base`。普通重启可找回上次手调值，但完整预设、仅补帧预设、默认预设及另一编辑模式会丢失 VFG 中高档分辨率和性能优化开关。预设与模式会话没有写出这三项，启动时的全局偏好又覆盖了默认预设。修复前 `python checks.py red preset_library` 新增检查有 5 项失败。
+- 预设库 v36 和模式会话 v31 使用独立的 `.vfg2` 文件，保留旧文件。区分旧预设缺字段和新预设明确选择 540p、启用优化。升级时先读取旧偏好，再应用硬件约束和默认预设。列表、节点运行配置和草稿分别保存。只在包含 VFG 补帧的预设中应用这三项。保留 AMD 优化版锁定，匹配预设名称时区分 VFG 参数。
+- `build.cmd veyra_preset_library_tests veyra_vfg_settings_tests veyra_video_ai_settings_tests veyra_effect_chain_tests` 和 `build.cmd veyra_qml_ui veyra_enhancement_hotkey_tests` 均通过。用 `checks.py` 跑预设库 777、VFG 711、Video AI 439、效果链 685 项通过。Qt 离屏测试首次因缺少字体目录报错，子进程指定系统 Fonts 后，快捷键与启动恢复 96 项断言通过，XeSS 切换成功及 NR、SR、FG 拒绝分支共 4 项条件跳过。记录见 `unit1-*`、`unit2-preset_library.txt`、`unit4-enhancement_hotkey.txt`。
+- `python profile.py after new`、`python modes.py modes new`、`python upgrade.py migration new`、`python finish.py` 均通过。旧版配置直接升级，旧文件内容不变。验证手动和默认载入、仅补帧、未勾选补帧、导入导出、新旧预设混存、模式切换及重启。界面测试仅在私有副本中通过 QML 调用实际桥接接口。两套节点布局、倍率和质量相同的预设，切换及重启均匹配正确。
+- `python playback.py active after new`、`python hardware.py nvhigh stage`、`python hardware.py amdhigh amd`、`python live.py live` 使用 `tests/issue426-interlace-20261215/dual.mkv`。RTX 5070 下，CUDA 高档 448p、DirectML 中档 720p 和高档 384p 的 `generatedPresented` 分别为 152、188、225，`fgInvalid` 均为 0。播放中从 DirectML 切到 CUDA 后手动改为 480p，重启保留 480p 与优化关闭。AMD Radeon(TM) Graphics 核显从 NVIDIA 预设恢复分辨率并保持优化开启，原生 DirectML 日志确认 384p。该核显高档 2× 触发过载保护，111 个候选中 103 个在计算前跳过，仅 1 个生成帧提交显示。取消默认预设再重启仍为 384p、2×。以上计数来自应用，限本机短测。
+- `python stage.py` 核对 NVIDIA、AMD 包分别 52、686 个运行项，每包 171 个着色器。`python boot.py` 两包无注入启动通过。仅本地交付，未推送或发布。
+
+## 2026-12-15　2.2.6 本地候选 · #426 输入信号与隔行播放
+
+基于 `codex/stability-next-20261213` 的 `e8018588`。沿用 `E:/项目/Veyra/build/stability-next-20261213`。下列脚本位于 `E:/项目/Veyra/tmp/issue426-interlace-20261215`，同名任务的 `downloads`、`tests`、`logs`、`reports`、`test-packages` 分别保存样片、读回与播放器记录、检查结果、可视化对照和双包。入口为 `reports/issue426-interlace-20261215/index.html`。本机 Windows 11、RTX 5070、621.47 驱动，未推送或发布。
+
+- [#426](https://github.com/Likely7/Veyra-NRVideo/issues/426) 的专业页信号卡展示输入编码、尺寸、帧率、原音轨格式与声道、音视频各自及合计码率。显示预览实际可见尺寸，右侧保留光流。文件和网络流按播放时间统计上一完整秒的包字节，仅选中音轨参与求和。切轨、跳转、续播和重连丢弃失效区间。采集卡统计回调字节增量，不能用解码后的 PCM 推算 HDMI 压缩流码率。网络信息预留固定行高，避免换行裁切和反复缩放预览。
+- 先在独立探针旁补齐原包的 `avfilter-12.dll`，再用旧包播放器复核。两段 576i MPEG-2 的硬解都在第 8 个输出后用尽固定表面，原包播放器退回软解。仅给开启反交错的隔行 MPEG-2 D3D11VA 解码增加 8 个表面。仅本地隔行 MPEG-2 PS 启用 FFmpeg 时间戳恢复，修复测试图片尾缺失 PTS。演唱会跳转至 9.852 秒会读到截断的 1,347 字节 AC3 首包，原先整条音轨停止。仅在本地 MPEG-PS 跳转时允许跳过这一个解码器拒绝的首包。`python seekprobe.py seek-end` 实测首个 PCM 时间戳 9,852 ms，缓冲至 10,880 ms。见 `red-*-hardware-on.txt`、`fixed-fields.txt`、`seek-red.txt`、`seek-end.txt` 和 `tests/.../ui-baseline/player.log`。
+- 解码恢复后发现 NVIDIA NV12 自适应处理器首场重复、画面内容落后一场。保留驱动自适应算法，丢弃预热输出，沿用一份末帧引用排出最后一场。正常播放不读回 GPU 像素。隔离试验的 FFmpeg 滤镜均未打入包，正式测试和双包加载与原包清单一致的 FFmpeg 9.0.2 组件。
+- 从 [FFmpeg MPEG-2 样片](https://samples.ffmpeg.org/MPEG2/interlaced/) 和 [Sony AVCHD 样片](https://samples.ffmpeg.org/V-codecs/h264/sony-hdr-cx6-avchd-interlaced-decoding-problem/) 选取 `koncercik.mpg`、`burosch1.mpg`、`sony-hdr-cx-6-avchd-1080i-3-seconds.mts`。使用 ffprobe 和 ffmpeg idet 核对。测试图按码流下场优先标记检查，idet 判为上场优先，未改自动场序策略。
+- `build.cmd veyra_network_interlace_tests veyra_capture_tests veyra_audio_timeline_tests veyra_qml_ui veyra_qml_quick_tests veyra_ui_i18n_tests` 和后续增量构建通过。`python longrun.py align` 三片各跑硬解开、硬解关、软解开，并在 EOF 后跳至开头完整重播。单轮 2,002→4,004、750→1,500、91→182，开启时均为 50p，时间戳步进 20 ms。`--field-signatures` 逐行每 11 像素采样亮度，运行 `python scripts/acceptance/check-deinterlace-fields.py <off/fields.csv> <on/fields.csv>`。仅修复解码表面的对照组每次只有首场吻合，校正后 11,372/11,372 匹配。额外的 1080i 上场优先、480i 下场优先和单帧 TS 共 576/576 匹配。单帧关闭反交错时 FFprobe 的平均帧率为 0/0，移除对该样本假定 25 fps 的断言，仍验两场及时间戳。见 `native-fields.txt`、`align-fields.txt`、`edges-verified.txt`。
+- `python end.py` 通过音频时间线、起播定位、场时长、国际化、双包启动、7 组实播和实卡输入。私有测试副本使用 QML 定时调用真实播放器接口，候选包无测试注入。`python audit.py` 对照 FFprobe 的包大小和时间戳，49 组完整秒逐项相等，8 组起播或定位时等待完整数据，包含切轨、暂停、窗口缩放、4K HEVC 50p、无音轨和本机 HTTP。`python full.py` 正常速度播放完整 80 秒演唱会，引擎记录接受并呈现 4,004 帧，未退回软解，79 个完整秒码率吻合。另跑 `python engine.py`，NR 与 XeSS 2× 路径短测呈现 100 原帧、99 生成帧。极简栏的 CPU 封面转换仍无法处理 D3D12 表面，未为缩略图增加 GPU 回读。见 `verified-signal.json`、`theatre.log`、`engine-nr-xess.txt`。
+- `python quick.py` 403 通过，2 个条件跳过由 `python menutest.py` 的 15 项全通过覆盖。`python -B scripts/i18n/extract.py --check` 4,955 项，10 种译文无缺项。NVIDIA 与 AMD 本地包分别核对 52 和 686 个清单文件并启动。AMD 硬件未验。实卡 UHD Video 1 协商 1080p60 YUY2，旧包和新包末次回调均 1.46 fps，仅验实际低速输入的字节统计及 PCM 2.0 显示，未验持续 60 fps。见 `quick.out`、`quick-software-menu.out`、`end-stage.log`、`end-boot.log` 和 `tests/.../ui-final-capture/player.log`。
+
+## 2026-12-15　2.2.6 本地候选 · 全屏录制浮窗
+
+基于 `codex/stability-next-20261213` 的 `32a01620`。默认 F8 开始和停止，录制时进入全屏也会显示。独立的 Qt 工具窗居中显示实际录制时间，点击暂停或继续，拖动不触发暂停。退出全屏后专业页可继续。全屏锁定、串流占用输入或弹窗期间禁止点击。浮窗不进入 D3D12 录制纹理、字幕或 GameSub HUD，显示前还设置 Windows 窗口采集排除。没有改变原有分段条件。暂停仅冻结手动录制时间，音频、视频、恒定帧率重复帧和文件结束时间使用同一时间轴，播放和即时回放继续。另补上一批 #521 错误提示的十种翻译。
+
+本轮使用 `E:/项目/Veyra/build/stability-next-20261213` 和 `E:/项目/Veyra/{tmp,tests,logs,reports,test-packages}/fullscreen-rec-20261215`。以下脚本在该任务的 tmp 目录，从隔离源码树执行。[查看实测页面、浮窗截图、MP4 和逐帧数据](file:///E:/项目/Veyra/reports/fullscreen-rec-20261215/index.html)。
+
+- `build.cmd veyra_qml_ui veyra_qml_quick_tests veyra_replay_buffer_tests`、`build.cmd veyra_record_multipass_pref_tests veyra_record_overlay_gpu_tests` 使用 Release、并发 2。初次增量链接时 LiveRecorder 对象文件早于新接口实现，重建后通过。录制时间和回放单测 51 项、偏好 68 项、SDR/HDR 字幕与 HUD 合成 43 项通过，D3D12 调试层 0 错误。日志为 `recording-grid.log`、`rec-pref.txt`、`gpu-hud.txt`。
+- `python fixture.py` 生成 1280×720、30 fps 编号片源和连续扫频音。用 `python live.py <场景>` 在独立测试包副本加载 QtTest，通过 F8 和鼠标事件驱动全屏窗口，保持录入 HUD 选项开启。用 `python analyze.py <场景>` 解码音画，`CHECK=1` 检查音轨、编号跨越暂停段、帧时间、计时与单文件。初次测试路径缺少录制子目录，已在测试启动前创建。首版 cfr02 恢复处有约 35 ms 静音，原因为 WASAPI 已提前送出恢复后才播放的样本。现按实际播放时间保留尚未播出的有界音频，恢复时剪掉暂停区间。复测恢复处未检出连续 10 ms 静音。
+- 通过的八组为 `cfr03`、`vfr03`、`cfr-end`、`vfr-end`、`vfr-leave-final`、`cfr-twice-mic-replay`、`mf-vfr`、`cfr-vfg`。每组一个 MP4。两次暂停时即时回放从 4 到 8 秒、11 到 15 秒，手动录制计时及编码帧数保持，麦克风独立轨使用内置 2 kHz 测试音。VFG 2× 保持启用，按 60 fps 编码 318 帧。日志 `live-*-events.json`、`live-*-decode.json`，原始应用日志和截图在各测试目录。`python page.py` 对 1,345 帧逐帧比较中央 400×160 区域和同帧左侧背景，Y、U、V 最大差值均为 0。`node checkreport.cjs <报告目录>` 检查八组切换和文件引用。
+- Qt 窗口测试改用与应用一致的 Window 宿主并等到完成绘制后发事件。`python quick.py` 401 项通过，0 失败，按条件跳过 2 项。`python menutest.py` 在软件渲染与专用截图目录下覆盖两项，15 项通过。为缺少录制状态的专业页测试替身补齐空值保护后，`python pro.py` 复测相关 19 项通过，并重新实测退出全屏继续录制。见 `quick.out`、`quick-software-menu.out`、`pro.out`。`python scripts/i18n/extract.py --check` 检查 4,955 条，新增缺失和占位错误均为 0。
+- `python stage.py` 和 `python boot.py` 验证 NVIDIA、AMD 两个本地便携包各 171 个着色器、运行库清单和独立启动。Windows 11、RTX 5070 实测 NVENC 和 Media Foundation 的 NVIDIA H.264 编码器。未测 AMD 独显、实体麦克风或第三方录屏工具。测试驱动仅在副本，交付包不含测试驱动。未合并、推送或发布。
+
+## 2026-12-14　2.2.6 本地候选第二批
+
+在 `codex/stability-next-20261213` 的第一批本地候选 `079b7f62` 上继续，保留 2.2.5 基线。未合并、推送或发布。原帖及三个 PR 仍开放。输出根目录 `E:/项目/Veyra`，复用 `build/stability-next-20261213`。本轮脚本、日志、测试、[网页报告](file:///E:/项目/Veyra/reports/stability-second-20261214/index.html) 和两个本地便携目录分别在 `tmp`、`logs`、`tests`、`reports`、`test-packages` 下的 `stability-second-20261214` 子目录。
+
+- [#521](https://github.com/Likely7/Veyra-NRVideo/issues/521) 和[补充讨论](https://github.com/Likely7/Veyra-NRVideo/issues/521#issuecomment-7516843207)。播放器实际复现界面仍显示第 4 档、引擎拒绝 revision 15 并恢复原参数。活动防闪烁档位参与重建判断，校正接管和未启用的档位不单独触发重建。多层设置按层送入 GPU。预设 v35、会话 v30 保存每层策略和节点编辑稿，按需升级到 `.nr-af`，保留旧文件及长路径 `.compact`。只加载处理链时保留当前 VFG 分辨率，实测消除了 864p 回落到 540p 的连带变化。
+- `python live521.py t4`、`python restored4.py` 和 `python ui521.py ship` 在本地包副本用测试计时器驱动 QML 接口。用 1440p30 SDR 文件模拟原帖画面，视频降噪、RTX 50 原版 NR 0.70、2×2 光流、RTX Video SR 去模糊、色彩与 VFG 中档 2× 同时启用。初次运行第 2 档切到 4，重开播放器验证 4 → 2 → 4，三次重建耗时 809.561、815.571、810.203 ms，VFG 始终为 864p。另用四次启动验证列表及节点预设。未复现原帖圆刚采集卡的 60 转 30 环境。
+- `python nrroute.py old size pkgNVIDIA pkgAMD` 对比原着色器、只修正尺寸类型和两套包的最终着色器。“保留纹理”半尺寸贴图按无符号整数读取，降采样和全尺寸使用同一种感知亮度。亮度跳变平滑通过数从 0/4、1/4 到两台适配器各 4/4。交替纹理、重置、旧高光排除及 D3D12 调试层均通过。RTX 5070 默认 Flow 的 168 帧全图指纹与改前相同。详见报告目录 `nr.json`。
+- [#594](https://github.com/Likely7/Veyra-NRVideo/pull/594) 采用 NanChen042 的 `19d000f48050c3ece1996e26124a9e7187c893e7`。Qt 鼠标点击复现选卡按钮销毁后的 ReferenceError。修复后两张模拟卡反序重开、单实体卡与虚拟设备混排通过。未接入两张实体卡。
+- [#629](https://github.com/Likely7/Veyra-NRVideo/pull/629) 采用 CodyKoInABox 的 `687a0806716d9f2c4ff0ded5c76d59acded68d6a`。两模块只散列 QML、JS、MJS、qmldir，验证同大小代码变更失效。运行 `python finalchecks.py ui startup`，NVIDIA 两版各首次独立配置 1 次、交替热启动 5 次。缓存检查中位数 204.2 → 19.8 ms，窗口就绪 1171.4 → 1002.7 ms。AMD 包也完成启动检查。见 `startup.json`。
+- [#630](https://github.com/Likely7/Veyra-NRVideo/pull/630) 适配 CodyKoInABox 的 `12bfcd7709b12dd65efa29b7303bf9b8e9e8d17a`，保留无标记及左对齐原有计算。YUY2、UYVY、YVYU 的 6 组居中输入最大误差从 22 降至 1 个 8 位色阶。RTX 5070 和 AMD Radeon 核显各 20 组 GPU 对照通过，NVIDIA 14 组控制样本与旧版逐字节相同。`python ab.py` 交替测 7 轮，每轮预热 30 帧、统计 150 帧，1080p 色度转换中位耗时增量最大 5.92 微秒。见 `gpu.json`。HDR、原帧及 VFG 近黑阶另测通过。
+- `python hw.py` 调用 `veyra_capture_tests.exe --rate-test capture:0:0:-1 60`。UHD Video 1 协商 1080p60 YUY2，驱动未标记色度位置。重连前后回调为 1.496 / 1.493 fps，实卡满帧检查失败，见 `hw-1080p60-yuy2.txt`。缺少稳定有效信号及居中标记实卡，无法报告实卡画面或端到端延迟收益。
+- 在隔离环境运行 `build.cmd` 调用 Release CMake/Ninja、`python finalchecks.py pkg verify`、`python verify.py candidate presets chain`、`python quick.py` 和 `python menutest.py`。19 组针对性检查通过，预设 758 项通过，Qt Quick 397 项通过、0 失败、2 项按条件跳过，用软件渲染和专用截图目录补跑菜单套件 15 项均通过。重建最终包后再次执行 `python finalchecks.py pkg`，两包各核对 171 个着色器及运行库清单。使用 AMD 核显做 GPU 功能检查，未测 AMD 独显。
+- `python display.py`、`python analyze.py` 在 144 Hz 固定刷新下用 4K30 文件模拟采集，关闭丝滑，VFG 高档 2×，NR 关闭。第一轮旧测试副本缺少 VFG 运行目录，检测到回退并剔除。补齐相同的运行库后做正序、反序和最终构建复测，每轮 34 秒，均约 59.95–59.96 fps。模拟原帧到达至 DXGI 显示事件的 P95 变化为 +0.168、+0.141、−0.784 ms，未见一致降低。独立的 DLSS 与 VFG 节奏检查各两组，每组 224 原帧、223 生成帧。诊断数据与逐轮统计见 `pacing.json`，汇总及本地链接检查使用 `python finalreport.py`。
+
+## 2026-12-13　2.2.6 本地候选与 2.2.5 对照
+
+分支 `codex/stability-next-20261213` 从 `nrvideo/main` 的 `a9d5e0ba` 分出。与 v2.2.5 的产品代码相同。未合并、推送或发布。工作树为 `C:/Users/123/.codex/worktrees/veyra-next-20261213/Veyra`。本轮输出在 `E:/项目/Veyra`，分别为 `build/stability-next-20261213`、`tmp/stability-next-20261213`、`tests/stability-next-20261213`、`logs/stability-next-20261213`、`reports/stability-next-20261213/index.html` 和 `test-packages/stability-next-20261213`。
+
+- #671 删除开场音乐、设置及包内资产，三套动画独立计时。#607 停止按新包清单删除未知文件，旧文件仅在归属、大小、SHA-256和路径安全检查匹配时清理。40 项回归及实包中的 ReShade 和同名替换文件保留检查通过。
+- #508 用 v2.2.2 更新器与正式 2.2.5 ZIP 复现 `invalid-package-layout`。更新包使用单份 `versions/版本号`，启动器处理全新解压，缩短 Qt 插件路径。运行 `python finalpkg.py f2`，2.2.2 和 2.2.5 两代更新器 × 两种 GPU 的离线升级四组、两个长目录、首次解压、2.2.5 切换与回滚通过。测试以临时公钥重编标签更新器，旧 UI 发出更新退出码由夹具模拟，候选使用正常构建的更新器。详见本轮日志 `package-f2.txt`。
+- #670 采集配置按名保存、恢复、覆盖和删除，按设备和格式身份重验。模拟双卡重排和 SDR/HDR 切换通过。#660 将枚举、格式和多声道查询置于短时子进程。模拟查询进程访问冲突后主界面可用。HWS UHD Video 1 实机 1,408 种格式，重复查询 10 次成功。实包副本经测试触发器执行恢复、连接和停止。1080p、1440p、4K 仍是无信号提示，速率检查约 1.5–2 fps、PCM 为零，实卡 60 fps、音画和恢复未通过验收。厂商实际驱动打开路径及双卡环境需复测。
+- #634 模拟窗口移动结束标记残留，修复后全屏缓冲由 1280×720 恢复为 2560×1440。#604 选取本地 `b61e188c` 中与自动 HUD 范围有关的改动，RTX 5070 停止运动后误锁 3,780 → 0，四角保护 1,920 / 1,920。中央固定 HUD 的自动保护范围相应缩小。实际游戏录像与测试图分开评估。
+- 适配 #664（cachememoney，`4b73cba7`）与 #627（CodyKoInABox，`a9a97840`）。连续调时不清空图像历史，真正断流仍重置。四组 VFG / DLSS 节奏用例各 224 原帧、223 生成帧。空闲与驱动等待可唤醒，模拟驱动无限阻塞时停止耗时 77 ms，之后文件播放正常。
+- 适配 #675（BoldWinds，`49799f58`），DirectMLX 头及 MIT 许可见 `third_party/directmlx`。AMD Radeon 核显 4K 3× 高档每对原帧 GPU 中位数 703.16 → 604.57 ms，中档约 350 ms，均达不到实时。2× / 3× 画质对照通过，缺文件及初始化失败回退 ORT 通过。还缺 AMD 独显实测。
+- 临时目录的 `configure.cmd`、`fixrsp.py`、`build.cmd` 使用 Release、MSVC、Ninja 并发 2，修正中文路径链接响应文件编码。两种标准便携目录分别核对 52 / 686 项运行文件和 171 个着色器，独立副本实际启动通过。运行 `python qa2.py unit qt` 和 `python realhud.py` 等专项测试。修正遥测数值在阈值附近快速交替时停止刷新，专项 8 轮通过。完整 QML 393 通过、0 失败、2 跳过，菜单截图专项 15 通过。虚拟 60 Hz 36 秒通过，真丢帧和连续多重重复计数均为零。
+- 播放器以异步日志运行，原节奏测试程序却在播放线程同步写逐帧日志。最早 15 轮短测中，4K 回放反序候选一轮 P95 为 67.23 ms，另两轮复测为 41.71 / 41.68 ms。补做正反两组各 120 秒，两版都出现长间隔，最差为 750.03 / 805.59 ms。部分停顿落在相邻的两条逐帧日志之间。测试程序改用与播放器一致的异步写入，2.2.5 基线测试也作等同改动。前 19 轮同步写日志结果完整保留。
+- 运行 `python asyncpair.py`、`python evidence.py`、`python checkreport.py`。RTX 5070、144 Hz、丝滑及帧修复关闭，按原帧抵达到 DXGI 显示事件计时，窗口采集 60 不补帧 P95 为 6.407 → 6.419 ms，窗口 30 高档 2× 为 41.092 → 41.085 ms，4K30 软件解码模拟采集高档 2× 各 120 秒为 41.721 → 41.448 ms。候选 4K 稳态 6,986 次提交全部对应到显示记录，最长间隔 20.835 ms。六轮均无超 30 ms 间隔及生成后过期。未重现同步日志时的长停顿，尚未锁定全部原因。PresentMon 跟踪权限不足，未测 HDMI 到屏幕的物理延迟，未完成 G-SYNC 和定刷各十分钟。仅供内测。
+- 报告校验覆盖 25 组对照、10 条修复和本地链接。可从同目录 `evidence.json` 追溯到 `tests/stability-next-20261213/play-*/aligned.csv`。临时签名密钥、离线签名包、解压副本和中间像素文件清单见本轮日志 `scratch-cleanup.json`。后续若需重跑，先从正式 2.2.5 包恢复测试基线目录并重建节奏对照程序。
+
 ## 2026-12-09 新增 IPTV M3U / M3U8 播放列表完整导入与频道播放支持（本地 `main`，未推送 / 未发版）
 
 针对 IPTV 社区用户对 M3U / M3U8 播放列表导入、分组选台与快捷切台的需求，在 `main` 上完成从解析层、模型持久化、桥接层到 QML 界面与 10 语词库的全链路实现与端到端实流验证：

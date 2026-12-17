@@ -57,6 +57,22 @@ struct PresetFrameGeneration {
     bool operator==(const PresetFrameGeneration&) const = default;
 };
 
+// Controls formerly stored only as the last manual UI choices. Omitted by
+// legacy presets, which must leave the user's current choices intact.
+struct PresetTuning {
+    NrReuseMode nrReuse = NrReuseMode::Off;
+    bool amdFlowPyramid = false, amdFlowObject = false;
+    bool fgMotionRefine = true, fgBorderGuard = false, fgAntiFlicker = false;
+    bool dlssgLite = false, vfgAutoRegulate = false, fgSmooth = false;
+    bool fgAdaptive = false, pacingRepair = false;
+    HudProtectMode hudProtect = HudProtectMode::Off;
+    bool hudAllEffects = false, hudLock = false, subtitleHold = false, dynamicHud = false;
+
+    static PresetTuning capture(const EnhancementSettings&);
+    void apply(EnhancementSettings&, uint32_t contents) const;
+    bool operator==(const PresetTuning&) const = default;
+};
+
 struct PresetEntry {
     std::wstring name;
     std::wstring note;
@@ -77,6 +93,10 @@ struct PresetEntry {
     // v10 explicitly scopes shared flow, including when its checkbox is off.
     // Absent on v1-v9 entries, which retain their existing chain semantics.
     std::optional<PresetFlowSettings> flow;
+    // A pre-v36 VFG preset never specified the resolutions or provider switch.
+    // Preserve that distinction when a library also contains newer presets.
+    bool inheritVfgOptions = false;
+    std::optional<PresetTuning> tuning;
     bool operator==(const PresetEntry&) const = default;
 };
 
@@ -144,13 +164,15 @@ private:
 class ChainSessionStore {
 public:
     explicit ChainSessionStore(std::filesystem::path path);
-    bool load(ChainSession& session); // missing: keep the caller's initial state
+    struct StoredOptions { bool vfg = false, sr = false; };
+    bool load(ChainSession& session, StoredOptions* stored = nullptr); // missing: keep the caller's initial state
     bool save(const ChainSession& session);
     const std::wstring& error() const { return error_; }
 private:
     friend class PresetLibrary;
-    static std::string encode(const ChainSession&, bool forceNrEditing = false, bool forceHdrProtection = false);
-    static bool decode(const std::string&, ChainSession&, bool* migrated = nullptr);
+    static std::string encode(const ChainSession&, bool forceNrEditing = false, bool forceHdrProtection = false,
+                              StoredOptions force = {false, false});
+    static bool decode(const std::string&, ChainSession&, StoredOptions* stored = nullptr);
     std::filesystem::path path_,base_,xessSrPath_,fsrRcasPath_,smartSrPath_,nrEditingPath_,legacyNrStackPath_,amdVfgPath_;
     std::wstring error_;
     bool corrupt_ = false;

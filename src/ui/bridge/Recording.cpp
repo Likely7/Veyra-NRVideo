@@ -88,8 +88,27 @@ bool QmlPlayerBridge::startRecording(const QString& source) {
     impl_->recordingState["includeGameSubHud"]=options.includeOverlays;
     // Shown at once; the poll fills in the file and the counters.
     impl_->recordingState["active"] = true;
+    impl_->recordingState["paused"] = false;
+    impl_->recordingState["seconds"] = 0.0;
     impl_->recordingState["failed"] = false;
     drawSubtitleOverlay();
+    emit recordingChanged();
+    return true;
+}
+void QmlPlayerBridge::excludeRecordingIndicator(QObject* window) const {
+    // The indicator is outside the recorded texture. Also exclude its native
+    // window from Windows display capture, before it first becomes visible.
+    if (auto* indicator = qobject_cast<QWindow*>(window)) {
+        const HWND hwnd = reinterpret_cast<HWND>(indicator->winId());
+        if (!SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE))
+            veyra::log::warn("ui-record", std::format("indicator exclusion failed error={}", GetLastError()));
+    }
+}
+bool QmlPlayerBridge::setRecordingPaused(bool paused) {
+    if (!recording() || !impl_->engine.setRecordingPaused(paused)) return false;
+    const auto live = impl_->engine.recordingSnapshot();
+    impl_->recordingState["paused"] = live.paused;
+    impl_->recordingState["seconds"] = live.seconds;
     emit recordingChanged();
     return true;
 }
@@ -114,6 +133,7 @@ bool QmlPlayerBridge::stopRecording(const QString& source) {
     }
     impl_->recordingState["includeGameSubHud"] = false;
     impl_->recordingState["active"] = false;
+    impl_->recordingState["paused"] = false;
     updateGameSubGpuPriorityCap();
     emit recordingChanged();
     return true;

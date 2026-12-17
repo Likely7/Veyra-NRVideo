@@ -155,7 +155,10 @@ inline bool captureMediaLayout(const AM_MEDIA_TYPE& type,CaptureMediaLayout& out
             if(ext.VideoTransferMatrix==DXVA2_VideoTransferMatrix_Unknown)out.color.matrix=pipeline::YuvMatrix::BT2020NCL;
             if(ext.VideoPrimaries==DXVA2_VideoPrimaries_Unknown)out.color.primaries=pipeline::ColorPrimaries::BT2020;
         }
-        if(out.planes>1||out.packing==CapturePacking::Y210){
+        // 8-bit 4:2:2 (YUY2/UYVY/YVYU) carries the same DXVA siting bits as
+        // Y210. Dropping them reconstructed every tagged card as co-sited.
+        if(out.planes>1||out.packing==CapturePacking::Y210||out.packing==CapturePacking::Yuy2||
+           out.packing==CapturePacking::Uyvy||out.packing==CapturePacking::Yvyu){
             const unsigned chroma=ext.VideoChromaSubsampling&~DXVA2_VideoChromaSubsampling_ProgressiveChroma;
             if(chroma==DXVA2_VideoChromaSubsampling_MPEG2)out.color.chromaLocation=pipeline::ChromaLocation::Left;
             else if(chroma==DXVA2_VideoChromaSubsampling_MPEG1)out.color.chromaLocation=pipeline::ChromaLocation::Center;

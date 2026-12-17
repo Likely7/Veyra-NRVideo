@@ -2,6 +2,7 @@
 #include <bit>
 #include <cmath>
 #include <algorithm>
+#include <format>
 namespace veyra::pipeline {
 namespace {
 // Route numbers must match shaders/NrTemporal.hlsl.
@@ -70,6 +71,8 @@ bool NrTemporalPass::initialize(ID3D12Device* device,ID3D12Resource* base,ID3D12
         makeUav(device,history_[i].Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpuHandleOf(pass_,i*10+8));
         makeUav(device,guide_[i].Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpuHandleOf(pass_,i*10+9));
     }
+    veyra::log::info("nr-temporal",std::format("initialized requested={} active={} extent={}x{} reduced={}",
+        routeOf(tier),routeOf(tier_),width_,height_,lowFrequency));
     return true;
 }
 void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,bool reset,bool haveMotion,double frameMs,
@@ -92,15 +95,14 @@ void NrTemporalPass::run(ID3D12GraphicsCommandList* list,StateTracker& tracker,b
     const bool useLowFrequency=(requestedRoute==4u)&&reducePass_.pso&&lowResidual_&&lowGuide_;
     const unsigned route=useLowFrequency?4u:(requestedRoute==4u?routeOf(engine::NrAntiFlicker::Flow):requestedRoute);
     if(useLowFrequency){
-        // The reduce pass writes the *other* phase's half-resolution pair, which
-        // the main pass then reads as its current observation.
+        // Both passes use the same guide encoding for SDR and HDR.
         tracker.queueTransition(list,base_,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker.queueTransition(list,raw_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         for(auto* r:{lowResidual_.Get(),lowGuide_.Get()})tracker.queueTransition(list,r,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         tracker.flushBarriers(list);
         const float rc[8]={std::bit_cast<float>(width_),std::bit_cast<float>(height_),
                            std::bit_cast<float>(lowWidth_),std::bit_cast<float>(lowHeight_),
-                           std::bit_cast<float>(hdr?1u:0u),protection.enabled?1.f:0.f,0.f,0.f};
+                           0.f,std::bit_cast<float>(protection.enabled?1u:0u),0.f,0.f};
         reducePass_.bind(list,rc,gpuHandleOf(reducePass_,0).ptr,gpuHandleOf(reducePass_,3).ptr);
         list->Dispatch((lowWidth_+7)/8,(lowHeight_+7)/8,1);
         for(auto* r:{lowResidual_.Get(),lowGuide_.Get()})tracker.queueTransition(list,r,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);

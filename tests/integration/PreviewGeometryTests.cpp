@@ -123,5 +123,52 @@ int wmain(int argc,wchar_t** argv){
         std::cout<<"PREVIEW_GEOMETRY display-reduction-without-sr pass="<<ok<<std::endl;
         ring.drainQueue();out={};graph.shutdown();
     }
+    // A borderless fullscreen transition can cancel a native move loop without
+    // delivering WM_EXITSIZEMOVE to the original HWND. Prove the backbuffer and
+    // the one-pixel source detail both recover, not just the client rectangle.
+    if (ok) {
+        MONITORINFO mi{sizeof(mi)};
+        ok = !!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mi);
+        const auto r = mi.rcMonitor;
+        const int w = r.right - r.left, h = r.bottom - r.top;
+        SetWindowPos(window, nullptr, r.left, r.top, w / 2, h / 2, SWP_NOZORDER | SWP_NOACTIVATE);
+        av_frame_unref(f);
+        f->format = AV_PIX_FMT_RGBA; f->width = w; f->height = h; f->color_trc = AVCOL_TRC_IEC61966_2_1;
+        desc = {};
+        desc.sourceWidth = desc.workWidth = w; desc.sourceHeight = desc.workHeight = h;
+        desc.rgbInput = desc.noFeatures = true; desc.highQualityPresentation = argc == 3;
+        desc.enableNr = desc.enableFg = false;
+        ok = ok && av_frame_get_buffer(f, 32) >= 0 && graph.initialize(desc) &&
+             presenter.open(ctx, window, graph) && graph.createViews();
+        if (ok) {
+            for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+                auto* p = f->data[0] + y * f->linesize[0] + x * 4;
+                p[0] = p[1] = p[2] = x % 2 ? 255 : 0;
+                p[3] = 255;
+            }
+            ok = graph.process(f, 0, true, out, 4);
+        }
+        sink::RgbaImage image;
+        auto present = [&] {
+            return presenter.present(ctx, ring, graph, out.videoSlot, false, false, 0, false, .5f, {}, {}) &&
+                   presenter.readPresentedFrameForTest(ctx, ring, image);
+        };
+        ok = ok && present() && image.width == w / 2 && image.height == h / 2;
+        SetPropW(window, L"Veyra.InteractiveMove", reinterpret_cast<HANDLE>(1));
+        SetWindowPos(window, nullptr, r.left, r.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        Sleep(180);
+        ok = ok && present() && image.width == w && image.height == h;
+        RemovePropW(window, L"Veyra.InteractiveMove");
+        int contrast = 255;
+        if (ok) for (int x = 16; x + 16 < w; x += 2) {
+            auto* p = image.pixels.data() + ((h / 2) * w + x) * 4;
+            contrast = std::min(contrast, int(p[4]) - int(p[0]));
+        }
+        ok = ok && contrast > 220;
+        std::cout << "PREVIEW_GEOMETRY fullscreen target=" << w << "x" << h << " buffer="
+                  << image.width << "x" << image.height << " stripeContrast=" << (ok ? contrast : -1)
+                  << " pass=" << ok << std::endl;
+        ring.drainQueue(); out = {}; presenter.close(); graph.shutdown();
+    }
     av_frame_free(&f);ring.shutdown();ctx.shutdown();DestroyWindow(window);CoUninitialize();return ok?0:1;
 }

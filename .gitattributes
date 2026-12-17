@@ -5,3 +5,6 @@ scripts/remoteplay/patches/*.patch text eol=lf whitespace=-blank-at-eol,-space-b
 # A single space is a required empty context line in unified diff syntax.
 scripts/ffmpeg/*.patch text eol=lf whitespace=-blank-at-eol
 third_party/lmxxf/*.patch text eol=lf whitespace=-blank-at-eol
+# Keep DirectMLX byte-identical to upstream, including trailing spaces in the MIT header.
+third_party/directmlx/DirectMLX.h text eol=lf whitespace=-blank-at-eol
+third_party/directmlx/LICENSE text eol=lf

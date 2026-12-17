@@ -114,6 +114,7 @@ bool FFmpegDemuxer::openShared(std::shared_ptr<DemuxSession> session)
     session_ = std::move(session);
     videoStreamIndex_ = session_->videoStream();
     stats_ = DemuxerStats{};
+    bitrate_.reset(startTimeUs());
     const auto* stream = session_->stream(videoStreamIndex_);
     log::info("media", std::format("demuxer: opened shared session codecId={} streams={} videoStream={} durationUs={} timeBase={}/{} format={}",
         stream && stream->parameters ? static_cast<int>(stream->parameters->codec_id) : -1, session_->streams().size(), videoStreamIndex_,
@@ -176,7 +177,17 @@ bool FFmpegDemuxer::open(const std::wstring& path,const std::atomic<bool>* cance
     context_ = raw;
     videoStreamIndex_ = streamIndex;
     stats_ = DemuxerStats{};
+    bitrate_.reset(startTimeUs());
     const AVStream* stream = raw->streams[streamIndex];
+    // Some interlaced MPEG-PS files omit PTS on the last reordered picture.
+    // Let the demuxer recover it from decode timestamps before splitting fields.
+    // Keep packet lookahead out of the shared network and live paths.
+    const auto order = stream->codecpar->field_order;
+    if (!network && raw->iformat == av_find_input_format("mpeg") &&
+        stream->codecpar->codec_id == AV_CODEC_ID_MPEG2VIDEO &&
+        order != AV_FIELD_UNKNOWN && order != AV_FIELD_PROGRESSIVE) {
+        raw->flags |= AVFMT_FLAG_GENPTS;
+    }
     log::info("media", std::format("demuxer: opened codecId={} streams={} videoStream={} durationUs={} timeBase={}/{}",
         static_cast<int>(stream->codecpar->codec_id), raw->nb_streams, streamIndex,
         stream->duration >= 0 ? stream->duration : raw->duration,
@@ -368,6 +379,8 @@ void FFmpegDemuxer::notePacket()
         base = context_->streams[videoStreamIndex_]->time_base;
     }
     const int64_t ptsUs = av_rescale_q(packet_->pts != AV_NOPTS_VALUE ? packet_->pts : packet_->dts, base, { 1, 1000000 });
+    if (packetDiscontinuity_) bitrate_.reset(startTimeUs());
+    bitrate_.add(ptsUs, packet_->size);
     if (stats_.packetsRead == 1) {
         stats_.firstPts = ptsUs;
     }
@@ -517,6 +530,7 @@ bool FFmpegDemuxer::seekToUs(int64_t targetUs)
             return false;
         }
         packetDiscontinuity_ = false;
+        bitrate_.reset(startTimeUs(), targetUs);
         return true;
     }
     if (context_ == nullptr) {
@@ -539,6 +553,7 @@ bool FFmpegDemuxer::seekToUs(int64_t targetUs)
         log::error("media", std::format("demuxer: seek failed targetUs={} code={} text={}", targetUs, result, errorText));
         return false;
     }
+    bitrate_.reset(startTimeUs(), targetUs);
     return true;
 }
 

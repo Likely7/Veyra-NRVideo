@@ -60,6 +60,7 @@ struct RecordingSettings {
 
 struct RecordingStatus {
     bool active=false;           // recording, or waiting for the first frame
+    bool paused=false;           // still active, but recording time is frozen
     bool failed=false;           // the last recording stopped on an error
     bool finishing=false;        // a file is still being finished in the background
     std::wstring path;           // the file being written, or the last one finished
@@ -95,6 +96,8 @@ public:
     // Any thread. Checks the folder; the file opens with the next presented frame.
     // Replay recorder: arms the buffer, or applies new settings to it.
     bool start(const RecordingSettings& settings,std::wstring& error);
+    // Manual recording only. Keep the file open without recording the interval.
+    bool setPaused(bool paused);
     // Any thread. The file is finished in the background; a replay buffer is let go.
     void stop(const std::wstring& note={});
     // Replay recorder, any thread: writes what the buffer holds now to a new

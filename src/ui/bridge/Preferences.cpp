@@ -393,6 +393,8 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         {"controllerPanelWidth", {380, 520}},
         {"playlistWidth", {420, 1600}},
         {"playlistHeight", {320, 1400}},
+        {"nrStudioWidth", {760, 1800}},
+        {"nrStudioHeight", {540, 1400}},
         // Network sources (#48): seconds to collect before the first picture; -1 follows the buffer level.
         {"networkPrebuffer", {-1, 60}},
         {"networkTimeshift", {0, 600}},
@@ -415,12 +417,12 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
     static const QStringList flags{"gameSubEnabled", "recordHevc", "recordCfr", "recordAudio", "recordGameSubHud", "virtualCameraSubtitles", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
-                                   // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）
-                                   "introAnimation", "introMusic", "exclusionOverlay", "fullscreenFrameStats",
+                                   // 设置 → 外观 → 启动动画 / 剔除遮罩（2.1.9）
+                                   "introAnimation", "exclusionOverlay", "fullscreenFrameStats",
                                    "sourcePresetMemory", "playlistPinned", "fgBorderGuard", "fgAntiFlicker", "amdFlowPyramid", "amdFlowObject",
                                    "vfgPerfOptimized", "fsr4Win10Unlock", "autoWindowsHdr", "proMetersCollapsed",
                                    // Node canvas: left-drag pan for a keyboard or trackpad with no middle button.
-                                   "nodeHandPan"};
+                                   "nodeHandPan", "nrStudioPinned", "recordPsychoAq"};
     QVariant stored;
     if (ranges.contains(key)) {
         bool ok = false; const int n = value.toInt(&ok);
@@ -635,7 +637,7 @@ void QmlPlayerBridge::applyPreference(const QString& key) {
         impl_->engine.setCaptureAudioMonitoring(impl_->prefBool("captureAudioMonitor",true));
     // The replay buffer re-arms with what a recording would use.
     static const QStringList replayKeys{"replayEnabled", "replaySeconds", "recordBitrateMbps", "recordFps", "recordHevc", "recordCfr",
-                                        "recordAudio", "recordMic", "recordMicDevice", "recordMicTrack", "recordMultipass"};
+                                        "recordAudio", "recordMic", "recordMicDevice", "recordMicTrack", "recordMultipass", "recordPsychoAq"};
     if (replayKeys.contains(key)) syncReplay();
     if(key==QLatin1String("hdrFgCompatibility")){
         impl_->presentation.hdrFgCompatibility=impl_->prefBool("hdrFgCompatibility",false);
@@ -1241,6 +1243,7 @@ int QmlPlayerBridge::exportContainer()const{return impl_->exportContainer;}
 void QmlPlayerBridge::setExportContainer(int value){
     if(value<0||value>1||value==impl_->exportContainer)return;
     impl_->exportContainer=value;impl_->exportQueue.queue().setContainer(static_cast<engine::ExportContainer>(value));
+    impl_->rememberExportPreferences();
     impl_->exportQueue.refresh();
 }
 int QmlPlayerBridge::exportReadyCount()const{return int(impl_->exportQueue.queue().readyCount());}

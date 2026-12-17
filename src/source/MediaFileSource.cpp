@@ -935,6 +935,11 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
                 demuxer_.videoTimeBaseDen(), desc.d3d12AdapterLuid,
                 static_cast<ID3D12Device*>(desc.d3d12Device));
             if (decoderOpen) {
+                // D3D11VA gives MPEG-2 only six decode surfaces. Our asynchronous
+                // D3D12 deinterlacer retains its inputs across eight field jobs,
+                // so reserve references before the first packet creates the pool.
+                if (deinterlaceEnabled_ && interlaced && params->codec_id == AV_CODEC_ID_MPEG2VIDEO)
+                    decoder_.setExtraHardwareFrames(8);
                 veyra::log::info("source-file", "D3D11VA decode active (HEVC/interlaced compatibility; NT-handle surfaces shared to D3D12)");
             } else {
                 veyra::log::warn("source-file", "D3D11VA open failed; falling back to software decode (explicit)");
@@ -1146,6 +1151,7 @@ bool MediaFileSource::open(const SourceOpenDesc& desc)
 
     sequence_ = 0;
     framesRead_ = 0;
+    firstRateSecond_ = 0;
     seekCount_ = 0;
     draining_ = false;
     eofSignalled_ = false;
@@ -1782,8 +1788,12 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
     out.sourceEpoch = epoch_;
 
     uint32_t flags = 0;
+    const int64_t ptsUs = rationalToUs(out.pts);
     if (framesRead_ == 0) { flags |= static_cast<uint32_t>(pipeline::FrameFlagBits::Open); }
     if (pendingSeekFlag_) {
+        // A program-stream seek can land inside a picture. The first usable
+        // picture may be in a later second than the requested seek point.
+        firstRateSecond_ = out.pts.isUnknown() ? 0 : ptsUs / 1000000 + (ptsUs % 1000000 > 0);
         flags |= static_cast<uint32_t>(pipeline::FrameFlagBits::Seek);
         pendingSeekFlag_ = false;
     }
@@ -1793,7 +1803,6 @@ readAgain:   // a damaged picture was dropped (corrupt policy WaitKeyframe): fet
         flags |= static_cast<uint32_t>(pipeline::FrameFlagBits::Discontinuity);
         pendingDiscontinuity_ = false;
     }
-    const int64_t ptsUs = rationalToUs(out.pts);
     if (lastPtsUs_ != INT64_MIN && !out.pts.isUnknown() && ptsUs < lastPtsUs_) {
         flags |= static_cast<uint32_t>(pipeline::FrameFlagBits::Discontinuity);
     }

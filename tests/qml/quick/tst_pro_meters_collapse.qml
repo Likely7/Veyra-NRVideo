@@ -36,6 +36,8 @@ Item {
         property string sourceSummary: "3840x2160"
         property double sourceFps: 60.0
         property string outputSummary: "3840x2160"
+        property string previewSummary: "960x540"
+        property var inputSignal: ({})
         property string flowBackend: ""
         property string colorStatus: "HDR10 → HDR10 / PQ"
         property int displayHdr: 1
@@ -151,6 +153,47 @@ Item {
             page.onboardingActive = false
             diagSpy.clear()
             wait(30)
+        }
+
+        function test_signal_tracks_current_input_and_preview() {
+            const format = findChild(page, "pro-input-format")
+            const audio = findChild(page, "pro-audio-format")
+            const total = findChild(page, "pro-total-rate")
+            const preview = findChild(page, "pro-preview-size")
+            const video = findChild(page, "pro-video-rate")
+            verify(format && audio && total && preview && video)
+            compare(video.text, "—")
+            compare(audio.text, "—")
+            backend.inputSignal = {videoCodec:"HEVC", videoRate:"7.20 Mb/s", audioFormat:"AC3 5.1",
+                                   audioRate:"448 kb/s", totalRate:"7.65 Mb/s"}
+            compare(format.text, "HEVC · 3840×2160 · 60.00")
+            compare(video.text, "7.20 Mb/s")
+            compare(audio.text, "AC3 5.1 · 448 kb/s")
+            verify(total.text.endsWith("7.65 Mb/s"))
+            compare(preview.text, "960×540")
+            backend.previewSummary = "800x450"
+            compare(preview.text, "800×450")
+            backend.inputSignal = {videoCodec:"H.264", deinterlaced:true, audioFormat:"AAC 2.0"}
+            compare(format.text, "H.264 · 3840×2160 · 60.00i")
+            compare(audio.text, "AAC 2.0")
+            verify(total.text.endsWith("—"))
+            backend.inputSignal = {}
+            backend.previewSummary = "960x540"
+        }
+
+        function test_network_signal_fits_without_resizing_preview_on_refresh() {
+            const card = findChild(page, "pro-signal-card")
+            const network = findChild(page, "pro-network-summary")
+            backend.networkActive = true
+            backend.networkSummary = "Buffer 18.8 s · Download 123.4 MB/s · Reconnects 10"
+            tryVerify(() => card.visible && network.height > 0)
+            wait(30)
+            verify(network.mapToItem(card, 0, network.height).y <= card.height - 4)
+            const height = page.videoViewport.height
+            backend.networkSummary = "Buffer 2 s"
+            wait(30)
+            compare(page.videoViewport.height, height)
+            backend.networkActive = false
         }
 
         function test_toggle_collapse_preserves_orbs_and_expands_video() {

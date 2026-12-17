@@ -60,7 +60,6 @@ public:
         if(!ok)DeleteFileW(tmp.c_str());
         return ok;
     }
-private:
     static bool validAudioChannels(int mode,unsigned channels) {
         return !channels || (source::validCaptureAudioChannels(channels) && (mode==0 || mode==source::kCaptureAudioFromVideoDevice));
     }

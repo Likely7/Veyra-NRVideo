@@ -27,19 +27,22 @@ int main() {
     auto upload=makeUploadBuffer(ctx.device(),pitch*height);
     NrTemporalPass pass;
     if(!upload||!pass.initialize(ctx.device(),base.Get(),motion.Get(),output.Get()))return 2;
+    NrTemporalPass* active=&pass;
     D3D12_HEAP_PROPERTIES hp{};hp.Type=D3D12_HEAP_TYPE_READBACK;
     D3D12_RESOURCE_DESC bd{};bd.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;bd.Width=pitch*height;bd.Height=1;bd.DepthOrArraySize=1;bd.MipLevels=1;bd.SampleDesc.Count=1;bd.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     ComPtr<ID3D12Resource> readback;
     if(FAILED(ctx.device()->CreateCommittedResource(&hp,D3D12_HEAP_FLAG_NONE,&bd,D3D12_RESOURCE_STATE_COPY_DEST,nullptr,IID_PPV_ARGS(&readback))))return 2;
     StateTracker states;
     bool patterned=false;
+    float checker=0.f;
     std::array<float,3> rawOffset{};
     auto fill=[&](ID3D12Resource* texture,float value,bool flow=false){
         void* data=nullptr;if(FAILED(upload->Map(0,nullptr,&data)))return false;
         auto* pixels=static_cast<HALF*>(data);
         for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x)for(unsigned c=0;c<(flow?2u:4u);++c)
             pixels[y*pitch/2+x*(flow?2:4)+c]=XMConvertFloatToHalf(c==3?1.f:value+
-                (texture==pass.raw()?rawOffset[c]:0.f)+(patterned&&!flow?float((x*13+y*7+c*3)%19)*.013f:0.f));
+                (texture==active->raw()?rawOffset[c]+(((x+y)&1)?-checker:checker):0.f)+
+                (patterned&&!flow?float((x*13+y*7+c*3)%19)*.013f:0.f));
         upload->Unmap(0,nullptr);
         unsigned slot;auto* list=ring.acquireNext(slot,status);if(!list)return false;
         states.transition(list,texture,D3D12_RESOURCE_STATE_COPY_DEST);
@@ -56,9 +59,9 @@ int main() {
     float outputChroma=0.f;
     std::array<float,3> outputRgb{};
     auto run=[&](float raw,bool reset,double ms=16.6667,bool haveMotion=true,float total=1.f){
-        if(!fill(pass.raw(),raw))return std::numeric_limits<float>::quiet_NaN();
+        if(!fill(active->raw(),raw))return std::numeric_limits<float>::quiet_NaN();
         unsigned slot;auto* list=ring.acquireNext(slot,status);
-        pass.run(list,states,reset,haveMotion,ms,total,protection,correction,hdrWorking,fineTune);
+        active->run(list,states,reset,haveMotion,ms,total,protection,correction,hdrWorking,fineTune);
         states.transition(list,output.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
         D3D12_TEXTURE_COPY_LOCATION dst{},src{};src.pResource=output.Get();src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;dst.pResource=readback.Get();dst.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;dst.PlacedFootprint.Footprint={DXGI_FORMAT_R16G16B16A16_FLOAT,width,height,1,pitch};
         list->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
@@ -285,6 +288,43 @@ int main() {
     fineTune.maxBrighten=0.1f;
     check("temporal HDR bright bound retains reference-white scale",
           std::abs(run(2.03125f,false)-2.f*std::exp2(0.1f))<0.003f);
+
+    // #521: flip the texture polarity while keeping each 2x2 mean constant.
+    // The central pixel should carry this frame's exact detail only in the
+    // low-frequency tier. This also detects a missing reduce shader fallback.
+    fineTune={};correction={};protection={};hdrWorking=false;
+    if(!fill(base.Get(),.5f)||!fill(motion.Get(),0,true))return 2;
+    auto flipDetail=[&]{
+        checker=.0625f;
+        const float first=run(.5f,true);
+        checker=-checker;
+        const float second=run(.5f,false);
+        checker=0;
+        check("checkerboard reset identity",first==.5625f);
+        return second;
+    };
+    const float flowDetail=flipDetail();
+    check("Flow accumulates alternating detail",flowDetail>.4375f&&flowDetail<.5625f);
+    NrTemporalPass preserve;
+    if(!preserve.initialize(ctx.device(),base.Get(),motion.Get(),output.Get(),engine::NrAntiFlicker::LowFrequency))return 2;
+    active=&preserve;
+    check("LowFrequency preserves current texture",flipDetail()==.4375f);
+    // A zero guide tests the size and sampling of the half-resolution maps.
+    // Grey and HDR additionally require matching perceptual guide encodings.
+    for(float level:{0.f,.5f,1.f,2.f}){
+        hdrWorking=level>=1.f;
+        if(!fill(base.Get(),level))return 2;
+        const float first=run(level+.25f,true);
+        const float next=run(level,false);
+        std::cout<<"LowFrequency base="<<level<<" first="<<first<<" next="<<next<<std::endl;
+        check("LowFrequency still smooths uniform changes",first==level+.25f&&next>level&&next<first);
+    }
+    check("LowFrequency reset clears history",run(2.f,true)==2.f);
+
+    // A discontinuity without a caller reset must still fail the guide gate.
+    run(2.25f,true);
+    if(!fill(base.Get(),.25f))return 2;
+    check("LowFrequency rejects stale highlights",run(.25f,false)==.25f);
 
     ring.drainQueue();
     ComPtr<ID3D12InfoQueue> info;

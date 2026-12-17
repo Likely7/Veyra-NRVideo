@@ -29,11 +29,12 @@ void fixture(const std::filesystem::path& file, uint32_t rate, unsigned duration
     out.write("data",4); word(frames*2,4);
     for (uint32_t i=0;i<frames;++i) word(uint16_t(int16_t(12000*std::sin(i*0.031))),2);
 }
-void decode(const std::filesystem::path& file) {
+void decode(const std::filesystem::path& file, uint32_t rate) {
     AudioPipeline pipe;
     check(pipe.open(file.wstring()), "open PCM fixture");
     pipe.startThread(nullptr);
     check(until([&] { return pipe.decodingComplete(); }), "decoder and resampler fully drained");
+    check(pipe.audioBits(0)==rate*750/1000*16 && !pipe.audioBits(1), "count selected input packets before PCM resampling");
     check(std::abs(pipe.headPtsMs()) < 0.05, "first PCM timestamp is block start at zero");
     check(std::abs(pipe.tailPtsMs()-750) < 0.05, "resampled tail preserves 750ms duration");
     size_t total=0; double pts=0, maxError=0; std::vector<float> block(pipe.pcmFormat().channels*137);
@@ -43,6 +44,7 @@ void decode(const std::filesystem::path& file) {
     std::cout << "samples=" << total << " maxPtsErrorMs=" << maxError << '\n';
     check(total==36000 && maxError<0.05, "no samples lost and PTS contiguous across packet boundaries");
     const double seek=pipe.requestSeek(123.25);
+    check(!pipe.audioBits(0), "seeking clears stale and partial seconds");
     check(seek>=123.25-0.001 && seek<123.25+1000.0/kAudioRate+0.001, "seek trims within a block at sample precision");
     check(until([&]{return pipe.decodingComplete();}), "seek drains through end");
     check(std::abs(pipe.tailPtsMs()-750)<0.05, "seek resets resampler history and preserves end PTS");
@@ -177,6 +179,18 @@ int readStall(const std::filesystem::path& dir,bool direct) {
 }
 }
 int wmain(int argc, wchar_t** argv) {
+    if(argc==4 && wcscmp(argv[1],L"--seek-media")==0){
+        AudioPipeline pipe;
+        if(!pipe.open(argv[2]))return 1;
+        const double target=std::wcstod(argv[3],nullptr);
+        pipe.startThread(nullptr);
+        const auto first=pipe.requestSeek(target);
+        check(until([&]{return pipe.bufferedMs()>250;}),"seek decodes sustained PCM past an incomplete leading packet");
+        std::cout<<"targetMs="<<target<<" firstMs="<<first<<" headMs="<<pipe.headPtsMs()<<" tailMs="<<pipe.tailPtsMs()<<'\n';
+        check(std::abs(pipe.headPtsMs()-target)<40,"decoded audio remains anchored to the requested position");
+        pipe.stopThread();
+        return failures?1:0;
+    }
     if (argc!=2&&!(argc==3&&(wcscmp(argv[2],L"--jitter")==0||wcscmp(argv[2],L"--underrate")==0||wcscmp(argv[2],L"--startup-seek")==0||
         wcscmp(argv[2],L"--read-stall")==0||wcscmp(argv[2],L"--read-stall-direct")==0))) return 2;
     const std::filesystem::path dir=argv[1]; std::filesystem::create_directories(dir);
@@ -185,7 +199,7 @@ int wmain(int argc, wchar_t** argv) {
     if(argc==3&&wcscmp(argv[2],L"--startup-seek")==0)return startupSeek(dir);
     if(argc==3&&wcscmp(argv[2],L"--underrate")==0)return underrate(dir);
     if(argc==3)return jitter(dir);
-    for(uint32_t rate:{48000u,44100u}) { const auto file=dir/(std::to_string(rate)+".wav"); fixture(file,rate); decode(file); }
+    for(uint32_t rate:{48000u,44100u}) { const auto file=dir/(std::to_string(rate)+".wav"); fixture(file,rate); decode(file,rate); }
     AudioRenderer renderer;
     check(!std::isfinite(renderer.mediaTimeMs()), "unstarted clock is invalid");
     AudioPipeline pipe; check(pipe.open((dir/"48000.wav").wstring()),"open renderer fixture");

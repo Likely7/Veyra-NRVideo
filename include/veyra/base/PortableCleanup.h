@@ -3,6 +3,7 @@
 #include "veyra/base/PortableFiles.h"
 
 #include <algorithm>
+#include <bcrypt.h>
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
@@ -235,10 +236,34 @@ struct JsonCursor {
     }
 };
 
-inline bool isProtectedAppSubtree(std::wstring_view relLower) {
-    return relLower == L"runtime_local" || relLower.starts_with(L"runtime_local/")
-        || relLower == L"logs" || relLower.starts_with(L"logs/")
-        || relLower == L"gamesub" || relLower.starts_with(L"gamesub/");
+// Delete only an exact, retired distribution artifact. Keep a single handle from
+// validation through deletion, so a replacement at the same path is never removed.
+inline bool retireArtifact(const std::filesystem::path& path, DWORD bytes,
+                           std::string_view expectedSha, ResidueCleanupReport& report) {
+    if (!plainPath(path.parent_path(), true) || !plainPath(path, false)) return false;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ | DELETE, FILE_SHARE_READ, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    struct Close { HANDLE handle; ~Close() { CloseHandle(handle); } } close{h};
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(h, &info) || info.nNumberOfLinks != 1 ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) ||
+        info.nFileSizeHigh || info.nFileSizeLow != bytes) return false;
+    std::vector<BYTE> data(bytes);
+    DWORD got = 0;
+    std::array<BYTE, 32> hash{};
+    if (!ReadFile(h, data.data(), bytes, &got, nullptr) || got != bytes ||
+        !BCRYPT_SUCCESS(BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, data.data(), bytes,
+                                   hash.data(), static_cast<ULONG>(hash.size())))) return false;
+    std::string hex;
+    for (const auto value : hash) hex += std::format("{:02x}", value);
+    if (hex != expectedSha) return false;
+    FILE_DISPOSITION_INFO disposition{TRUE};
+    if (!SetFileInformationByHandle(h, FileDispositionInfo, &disposition, sizeof(disposition))) {
+        ++report.failedRemovals;
+        return false;
+    }
+    return true;
 }
 
 inline void appendCleanupLog(const std::filesystem::path& root, const ResidueCleanupReport& r) {
@@ -396,9 +421,8 @@ inline size_t cleanGameSubPyCaches(const std::filesystem::path& gameSubRoot) {
     return removed;
 }
 
-// Safely removes overwrite-install residue inside <root>\app\ using app\package-manifest.json
-// as an exact allowlist, plus stale Layout v1 versions\ directories and root d3dcompiler_47.dll.
-// Never touches runtime_local\, logs\, GameSub\, rollback\, or non-manifest dev folders.
+// A new manifest cannot identify the owner of unlisted files. Do not walk app/
+// or remove old versions: either may contain a user's own files or plug-ins.
 inline ResidueCleanupReport cleanOverwriteResidue(const std::filesystem::path& root,
                                                   const std::filesystem::path& activeDir,
                                                   const InstalledVersions& state,
@@ -443,101 +467,21 @@ inline ResidueCleanupReport cleanOverwriteResidue(const std::filesystem::path& r
 
     report.ran = true;
 
-    // Walk <root>\app\ without following reparse points; collect extraneous regular files and subdirs.
-    std::vector<std::filesystem::path> extraFiles;
-    std::vector<std::filesystem::path> allDirs;
-    ec.clear();
-    for (auto it = std::filesystem::recursive_directory_iterator(
-             stableDir, std::filesystem::directory_options::skip_permission_denied, ec);
-         !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-        const auto full = it->path();
-        const DWORD attrs = GetFileAttributesW(full.c_str());
-        if (attrs == INVALID_FILE_ATTRIBUTES) continue;
-        if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) {
-            if (attrs & FILE_ATTRIBUTE_DIRECTORY) it.disable_recursion_pending();
-            continue;
-        }
-        std::error_code relEc;
-        const auto rel = std::filesystem::relative(full, stableDir, relEc);
-        if (relEc) continue;
-        const std::wstring relLower = detail::toLowerForwardWide(rel.wstring());
-        if (detail::isProtectedAppSubtree(relLower)) {
-            if (attrs & FILE_ATTRIBUTE_DIRECTORY) it.disable_recursion_pending();
-            continue;
-        }
-        if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
-            allDirs.push_back(full);
-            continue;
-        }
-        if (relLower == L"package-manifest.json" || relLower == L"veyra_update_worker.exe") continue;
-        if (manifest->allowedRelPaths.contains(relLower)) continue;
-        extraFiles.push_back(full);
-    }
-
-    for (const auto& file : extraFiles) {
-        const auto ext = extendedPath(file);
-        SetFileAttributesW(ext.c_str(), FILE_ATTRIBUTE_NORMAL);
-        if (DeleteFileW(ext.c_str())) {
+    // Qt 6.8.3's obsolete 6.3.9600 compiler shadows the system DLL on AMD.
+    constexpr auto oldCompiler = "e994847e01a6f1e4cbdc5a864616ac262f67ee4f14db194984661a8d927ab7f4";
+    const auto retire = [&](const wchar_t* name, DWORD bytes, const char* sha) {
+        if (!manifest->allowedRelPaths.contains(name) &&
+            detail::retireArtifact(stableDir / name, bytes, sha, report)) {
             ++report.removedAppFiles;
-            if (report.sampleRemoved.size() < 12) {
-                std::error_code relEc;
-                const auto rel = std::filesystem::relative(file, stableDir, relEc);
-                report.sampleRemoved.push_back(detail::wideToUtf8(relEc ? file.filename().wstring() : rel.wstring()));
-            }
-        } else {
-            ++report.failedRemovals;
+            report.sampleRemoved.push_back(detail::wideToUtf8(name));
         }
-    }
-
-    // Prune now-empty leftover subdirectories bottom-up (deepest paths first).
-    std::sort(allDirs.begin(), allDirs.end(), [](const auto& a, const auto& b) {
-        return a.native().size() > b.native().size();
-    });
-    for (const auto& dir : allDirs) {
-        std::error_code emptyEc;
-        if (std::filesystem::is_empty(extendedPath(dir), emptyEc) && !emptyEc) {
-            if (RemoveDirectoryW(extendedPath(dir).c_str())) {
-                ++report.removedAppDirs;
-            }
-        }
-    }
-
-    // Remove stale Layout v1 versions\* dirs when app\ is active and no prepared update is staged.
-    const bool hasPreparedUpdate = plainPath(root / updateFolder / preparedState, false);
-    const auto versionsDir = root / versionsFolder;
-    if (!hasPreparedUpdate && plainPath(versionsDir, true)) {
-        const bool hasRollback = plainPath(root / rollbackFolder, true);
-        std::error_code verEc;
-        for (const auto& entry : std::filesystem::directory_iterator(versionsDir, verEc)) {
-            if (verEc) break;
-            if (!plainPath(entry.path(), true)) continue;
-            const std::string name = entry.path().filename().string();
-            // Keep state.previous in versions\ only if rollback\ doesn't exist yet (2.2.3 -> 2.2.5 edge).
-            if (!hasRollback && !state.previous.empty() && name == state.previous) continue;
-            if (removeDirectoryTree(entry.path())) {
-                ++report.removedStaleVersions;
-                if (report.sampleRemoved.size() < 12) report.sampleRemoved.push_back("versions/" + name);
-            } else {
-                ++report.failedRemovals;
-            }
-        }
-        std::error_code emptyEc;
-        if (std::filesystem::is_empty(extendedPath(versionsDir), emptyEc) && !emptyEc) {
-            RemoveDirectoryW(extendedPath(versionsDir).c_str());
-        }
-    }
-
-    // Remove known toxic leftover root d3dcompiler_47.dll (2.1.9 overwrite onto 2.2.5).
-    const auto rootD3d = root / L"d3dcompiler_47.dll";
-    if (plainPath(rootD3d, false)) {
-        SetFileAttributesW(rootD3d.c_str(), FILE_ATTRIBUTE_NORMAL);
-        if (DeleteFileW(rootD3d.c_str())) {
-            report.removedRootD3dCompiler = true;
-            if (report.sampleRemoved.size() < 12) report.sampleRemoved.push_back("d3dcompiler_47.dll");
-        } else {
-            ++report.failedRemovals;
-        }
-    }
+    };
+    retire(L"d3dcompiler_47.dll", 4173928, oldCompiler);
+    report.removedRootD3dCompiler =
+        detail::retireArtifact(root / L"d3dcompiler_47.dll", 4173928, oldCompiler, report);
+    retire(L"media/startup-music.mp3", 1847011, "3005aa601f06a97d3968fd9fa171e870fceb4ec47586f1e950c9ed3c7875fb6a");
+    retire(L"media/startup-music-notice.txt", 317, "c961be50b667ed691f687aacf57e09f0d02f2d02620683ea1291292e9ba11ef3");
+    retire(L"media/startup-music-manifest.json", 308, "408fbe3527c58fcee2e600b748d4165c405e4b80dbf6af15a8914494f8dffc89");
 
     detail::appendCleanupLog(root, report);
     return report;
