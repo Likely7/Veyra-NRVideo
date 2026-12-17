@@ -607,6 +607,7 @@ const char* CaptureCompressedDecoder::backendName() const
 #ifdef VEYRA_CUDA_MJPEG
     if (p_->cudaState) return "CUDA-MJPEG-resident";
 #endif
+    if (p_->bands && p_->bandsReported) return "MJPEG-bands";
     if (p_->hardware) return p_->decoder.decodePathName();
     if (p_->hardwareRequested) return p_->preferredD3D11 ? "software(after d3d11va)" : "software(after d3d12va)";
     return p_->decoder.opened() ? "software" : "none";
