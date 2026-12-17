@@ -72,7 +72,7 @@ struct CaptureCompressedDecoder::Impl {
     unsigned width = 0, height = 0;
     media::FFmpegVideoDecoder decoder;
     std::unique_ptr<CaptureMjpegBands> bands;
-    bool bandsReported=false;
+    bool bandsReported = false, bandFallbackReported = false, lastBands = false;
 
     AVCodecParameters* parameters = nullptr;
     SwsContext* sws = nullptr;
@@ -203,7 +203,7 @@ struct CaptureCompressedDecoder::Impl {
     void close()
     {
         bands.reset();
-        bandsReported=false;
+        bandsReported = bandFallbackReported = lastBands = false;
 
         if (sws) { sws_freeContext(sws); sws = nullptr; }
         if (parameters) { avcodec_parameters_free(&parameters); parameters = nullptr; }
@@ -427,6 +427,7 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
         value = value > 0 ? value * 0.95 + ms * 0.05 : ms;
     };
     if (p.bands && !receiveOnly) {
+        p.lastBands = false;
         const bool fused = softwareTarget->format == AV_PIX_FMT_YUYV422;
         if (auto* frame = p.bands->decode(data, bytes, pts100ns, fused ? softwareTarget : nullptr,
                                           fused ? &Impl::packYuy2Rows : nullptr)) {
@@ -440,6 +441,7 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
                 return false;
             average(p.decodeMs, started, decoded);
             average(p.convertMs, decoded, std::chrono::steady_clock::now());
+            p.lastBands = true;
             if (!p.bandsReported) {
                 if (fused)
                     log::info("capture-decode",
@@ -454,10 +456,12 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
             p.error.clear();
             return true;
         }
-        // Unknown layout or damaged packet. Use the original decoder on this
-        // very packet and for the rest of the session on this worker.
-        p.bands.reset();
-        log::warn("capture-decode", "MJPEG bands unavailable, using standard decoder");
+        // During HDMI resync the card may briefly send a different JPEG layout.
+        // Retry this packet whole and let the next one qualify independently.
+        if (!p.bandFallbackReported) {
+            log::warn("capture-decode", "MJPEG packet unsuitable for bands, using standard decoder for this frame");
+            p.bandFallbackReported = true;
+        }
     }
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (!receiveOnly) {
@@ -556,7 +560,7 @@ bool CaptureCompressedDecoder::surfaceBusy() const { return p_->decoder.receiveS
 void CaptureCompressedDecoder::recoverAtKeyframe() { p_->decoder.recoverAtKeyframe(); }
 const char* CaptureCompressedDecoder::backendName() const
 {
-    if (p_->bands && p_->bandsReported) return "MJPEG-bands";
+    if (p_->lastBands) return "MJPEG-bands";
     if (p_->hardware) return p_->decoder.decodePathName();
     if (p_->hardwareRequested) return p_->preferredD3D11 ? "software(after d3d11va)" : "software(after d3d12va)";
     return p_->decoder.opened() ? "software" : "none";

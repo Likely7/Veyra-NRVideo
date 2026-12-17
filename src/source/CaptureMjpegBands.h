@@ -279,8 +279,12 @@ class CaptureMjpegBands {
         src = nullptr;
         packed = nullptr;
         writeRows = nullptr;
-        if (!ok || failed)
+        if (!ok || failed) {
+            // All workers are idle here. Discard any pending slice after a decode error.
+            for (int i = 0; i < N; ++i)
+                avcodec_flush_buffers(slices[i].ctx);
             return nullptr;
+        }
         const auto& f = *slices[0].frame;
         auto* result = target ? target : merged;
         result->pts = result->best_effort_timestamp = pts;

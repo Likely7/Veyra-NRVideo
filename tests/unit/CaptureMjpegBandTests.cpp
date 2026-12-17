@@ -71,7 +71,8 @@ void testExtent(int width, int height, AVPixelFormat format) {
         bool hw = false;
         check(stock.decode(packet.data(), packet.size(), i, expected, &out, hw) && out == expected && !hw);
         check(fast.decode(packet.data(), packet.size(), i, actual, &out, hw) && out == actual && !hw);
-        const bool accelerated = i == 0 && CaptureMjpegBands::bandCount(std::thread::hardware_concurrency(), width, height) > 0;
+        // A temporary unsupported frame during HDMI resync must not retire the worker.
+        const bool accelerated = i != 1 && CaptureMjpegBands::bandCount(std::thread::hardware_concurrency(), width, height) > 0;
         check(std::strcmp(fast.backendName(), accelerated ? "MJPEG-bands" : "software") == 0);
         const bool packed = format == AV_PIX_FMT_YUYV422;
         for (int plane = 0; plane < (packed ? 1 : 2); ++plane)
