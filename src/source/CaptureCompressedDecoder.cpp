@@ -595,6 +595,13 @@ bool CaptureCompressedDecoder::hardwareActive() const { return p_->hardware; }
 bool CaptureCompressedDecoder::waitingForInput() const { return p_->waiting; }
 bool CaptureCompressedDecoder::surfaceBusy() const { return p_->decoder.receiveStatus() == media::DecodeReceiveStatus::SurfaceBusy; }
 void CaptureCompressedDecoder::recoverAtKeyframe() { p_->decoder.recoverAtKeyframe(); }
+MjpegDecoderMode CaptureCompressedDecoder::mjpegBackend() const
+{
+#ifdef VEYRA_CUDA_MJPEG
+    if (p_->cudaState) return MjpegDecoderMode::Gpu;
+#endif
+    return p_->bands ? MjpegDecoderMode::CpuFast : MjpegDecoderMode::Stock;
+}
 const char* CaptureCompressedDecoder::backendName() const
 {
 #ifdef VEYRA_CUDA_MJPEG

@@ -153,6 +153,24 @@ Item {
             wait(30)
         }
 
+        function test_decoder_time() {
+            const original = backend.stageTimings
+            try {
+                const sample = { label: "Decoder", decoder: "GPU (CUDA)", ms: 1.14, p95: 1.56,
+                                 fraction: 0.034, measured: true, color: "#70CEFF" }
+                backend.stageTimings = [sample].concat(original)
+                tryVerify(() => !!findChild(page, "pro-decoder-ms"))
+                const value = findChild(page, "pro-decoder-ms")
+                compare(value.text, "1.14 ms")
+                verify(value.visible)
+                backend.stageTimings = [Object.assign({}, sample, { ms: 2.61, decoder: "CPU Fast" })].concat(original)
+                tryCompare(value, "text", "2.61 ms")
+            } finally {
+                backend.stageTimings = original
+            }
+            tryVerify(() => !findChild(page, "pro-decoder-ms"))
+        }
+
         function test_toggle_collapse_preserves_orbs_and_expands_video() {
             const expanded = findChild(page, "pro-meters-expanded")
             const compact = findChild(page, "pro-meters-compact")

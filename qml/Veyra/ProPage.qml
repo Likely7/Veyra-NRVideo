@@ -1164,7 +1164,11 @@ VPage {
                 spacing: 5
                 RowLayout {
                     Layout.fillWidth: true
-                    VEyebrow { text: qsTr("GPU 阶段耗时 · 最近一秒平均"); Layout.fillWidth: true }
+                    VEyebrow {
+                        text: meter2.stageRows.length && meter2.stageRows[0].decoder
+                              ? qsTr("阶段耗时 · 最近一秒平均") : qsTr("GPU 阶段耗时 · 最近一秒平均")
+                        Layout.fillWidth: true
+                    }
                     Text {
                         visible: !meter2.narrow
                         text: qsTr("预算 ") + veyra.stageBudgetMs.toFixed(1) + qsTr(" ms / 源帧")
@@ -1264,14 +1268,15 @@ VPage {
                             Layout.preferredWidth: stageRow.parent ? stageRow.parent.stageValueWidth : 48
                             Layout.minimumWidth: Math.min(stageGrid.stageValueWidth, stageRow.width * 0.54)
                             elide: Text.ElideRight
-                            text: modelData.measured ? modelData.ms.toFixed(1) + " ms" : modelData.sdk ? qsTr("SDK 内部") : qsTr("未测量")
+                            objectName: modelData.decoder ? "pro-decoder-ms" : ""
+                            text: modelData.measured ? modelData.ms.toFixed(modelData.decoder ? 2 : 1) + " ms" : modelData.sdk ? qsTr("SDK 内部") : qsTr("未测量")
                             HoverHandler { id: stageValueHover }
                             ToolTip.visible: stageValueHover.hovered && (modelData.measured || modelData.sdk === true)
                             // Built only while hovered: modelData is a new map every snapshot.
                             ToolTip.text: !stageValueHover.hovered ? ""
                                 : modelData.sdk && !modelData.measured
                                 ? qsTr("XeSS 在 SDK 内部生成帧，Veyra 无法单独计时这一步")
-                                : modelData.label + " · " + qsTr("平均 ") + modelData.ms.toFixed(2) + " ms · P95 " + (modelData.p95 || 0).toFixed(2) + qsTr(" ms（最近一秒）")
+                                : (modelData.decoder || modelData.label) + " · " + qsTr("平均 ") + modelData.ms.toFixed(2) + " ms · P95 " + (modelData.p95 || 0).toFixed(2) + qsTr(" ms（最近一秒）")
                             color: modelData.measured ? Theme.t1 : Theme.t3
                             font.family: Theme.fontMono
                             font.pixelSize: 11

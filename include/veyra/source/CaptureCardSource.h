@@ -1,4 +1,5 @@
 #pragma once
+#include "veyra/source/CaptureDecodeTiming.h"
 #include "veyra/source/IFrameSource.h"
 #include "veyra/source/CaptureColorOverride.h"
 #include "veyra/source/CaptureFormatSelection.h"
@@ -45,6 +46,7 @@ struct CaptureMetrics {
     uint64_t received=0, delivered=0, dropped=0;
     double callbackFps=0, readAgeMs=0, frameAgeMs=0;
     bool sampledBlack=false; // Sparse source pixels, not input signal detection.
+    CaptureDecodeTiming mjpegTiming;
 };
 struct CaptureFormatQueryInfo {
     long code=0;

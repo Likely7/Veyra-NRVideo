@@ -3203,6 +3203,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.captureRecovering=!exhausted;
                     snapshot_.captureReconnectAttempts=captureRetries.attempts();
                     snapshot_.captureFps=0;
+                    snapshot_.captureMjpegTiming = {};
                 }
                 if(exhausted){
                     const auto& reason=captureDisconnectReason.empty()?detail:captureDisconnectReason;
@@ -7011,6 +7012,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     snapshot_.nrEvaluated=graphStats.nrEvaluateCount;snapshot_.nvofExecuted=graphStats.nvofExecuteCount;
                     snapshot_.captureReceived=captureStats.received;snapshot_.captureDropped=captureStats.dropped;snapshot_.captureFps=captureStats.callbackFps;snapshot_.captureReadAgeMs=captureStats.readAgeMs;snapshot_.captureAgeMs=liveScheduler?completed.ageMs:captureStats.frameAgeMs;snapshot_.captureAgeP95Ms=ageP95;
                     snapshot_.captureSampledBlack=captureStats.sampledBlack;
+                    snapshot_.captureMjpegTiming = captureStats.mjpegTiming;
                     snapshot_.schedulingWaitP95Ms=waitP95;snapshot_.processCpuP95Ms=processCpuP95Ms;snapshot_.presentCpuP95Ms=presentP95;
                 }
                 loopTrace.mark("publishSnapshot");

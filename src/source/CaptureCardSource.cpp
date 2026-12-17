@@ -1027,6 +1027,7 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
     unsigned compressedRangeOverride=0;
     CaptureCompressedDecoder compressedDecoder;
     ID3D12Device* decodeDevice=nullptr;ID3D12CommandQueue* decodeQueue=nullptr;
+    CaptureDecodeWindow mjpegWindow;
     uint64_t compressedDecoded=0,compressedErrors=0;
     // D3D12VA frames are decoder-owned surfaces, so they travel through their
     // own mailbox slot instead of the preallocated NV12 buffer.
@@ -1206,11 +1207,16 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             pipeline::selectCaptureUploadTarget(*target);
             if(auto* upload=pipeline::captureUploadFrame(target))upload->contentPictureId=0;
             AVFrame* decodedFrame=nullptr;bool hardware=false;
+            // Wall time through final conversion or CUDA completion, excluding
+            // queue residence, target selection and the publication lock.
+            const auto decodeStart = Clock::now();
             const bool produced=decoder.decode(sample.payload.data(),sample.payload.size(),int64_t(sample.time*1e7),target,&decodedFrame,hardware)&&!hardware;
+            const auto elapsed = Clock::now() - decodeStart;
             {
                 std::lock_guard lock(mutex);
                 if(sample.payload.capacity())returnPayload(std::move(sample.payload));
                 if(!produced){++compressedErrors;compressedFree.push_back(target);continue;}
+                mjpegWindow.add(elapsed, decoder.mjpegBackend(), Clock::now());
                 if(sample.order<=lastPublishedOrder){
                     // A newer picture is already in the mailbox.
                     ++reorderDrops;++compressedDropped;++dropped;compressedFree.push_back(target);continue;
@@ -1256,8 +1262,10 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             // direct=false with data[] pointing at write-combined upload memory.
             pipeline::selectCaptureUploadTarget(*target);
             if(auto* upload=pipeline::captureUploadFrame(target))upload->contentPictureId=0;
+            const auto decodeStart = Clock::now();
             const bool produced=compressedDecoder.decode(draining?nullptr:sample.payload.data(),draining?0:sample.payload.size(),
                 int64_t(sample.time*1e7),target,&decodedFrame,hardware);
+            const auto elapsed = Clock::now() - decodeStart;
             if(!draining&&sample.payload.capacity()){std::lock_guard lock(mutex);returnPayload(std::move(sample.payload));}
             if(!produced){
                 draining=false;
@@ -1284,6 +1292,8 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             }
             {
                 std::lock_guard lock(mutex);
+                if (codec == CaptureCodec::Mjpeg)
+                    mjpegWindow.add(elapsed, compressedDecoder.mjpegBackend(), Clock::now());
                 if(hardware){
                     AVFrame* cloned=av_frame_clone(decodedFrame);
                     if(!cloned){++compressedErrors;workerFrame=target;continue;}
@@ -3413,6 +3423,7 @@ CaptureMetrics CaptureCardSource::metrics()const{
     auto& p=*p_;std::lock_guard lock(p.mutex);CaptureMetrics m;
     m.received=receivedOffset_+p.received;m.delivered=deliveredOffset_+p.sequence;m.dropped=droppedOffset_+p.dropped;m.readAgeMs=p.readAgeMs;
     m.sampledBlack=p.signalProbe.persistentBlack();
+    m.mjpegTiming = p.mjpegWindow.read(Impl::Clock::now());
     if(p.recentArrivals.size()>1&&Impl::Clock::now()-p.latestArrival<std::chrono::seconds(1)){const double elapsed=std::chrono::duration<double>(p.recentArrivals.back()-p.recentArrivals.front()).count();if(elapsed>0)m.callbackFps=(p.recentArrivals.size()-1)/elapsed;}
     if(p.sequence)m.frameAgeMs=std::chrono::duration<double,std::milli>(Impl::Clock::now()-p.readArrival).count();return m;
 }
@@ -3592,6 +3603,7 @@ void CaptureCardSource::closeGraph(bool stopped)noexcept{
     if(p.pendingHardware)av_frame_free(&p.pendingHardware);if(p.hardwareRead)av_frame_free(&p.hardwareRead);
     p.compressedDecoder.close();
     if(p.decodeDevice){p.decodeDevice->Release();p.decodeDevice=nullptr;}if(p.decodeQueue){p.decodeQueue->Release();p.decodeQueue=nullptr;}
+    p.mjpegWindow = {};
     p.pendingIsHardware=false;p.compressedPath=false;p.codec=CaptureCodec::None;p.compressedDecoded=p.compressedErrors=0;
     p.info={};
     p.sequence=p.received=p.dropped=p.lastDrop=p.pendingSequence=p.retainedRepeats=0;p.pending=p.pendingRetained=p.callbackError=p.configured=p.forceDiscontinuity=false;p.lastPts=p.readAgeMs=0;

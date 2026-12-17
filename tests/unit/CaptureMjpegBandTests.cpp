@@ -3,8 +3,10 @@
 #include "../../src/source/CaptureMjpegBands.h"
 #include "veyra/source/CaptureCompressedDecoder.h"
 #include "MjpegFixture.h"
+#include "veyra/source/CaptureDecodeTiming.h"
 #include <windows.h>
 #include <cstdio>
+#include <cmath>
 #include <vector>
 #include <stdexcept>
 
@@ -16,6 +18,23 @@ void check(bool ok) {
         throw std::runtime_error("MJPEG band test failed");
 }
 void run() {
+    using namespace std::chrono;
+    CaptureDecodeWindow window;
+    const steady_clock::time_point start{};
+    check(window.read(start).samples == 0);
+    for (int i = 1; i <= 20; ++i)
+        window.add(microseconds(i * 100), MjpegDecoderMode::Gpu, start + milliseconds(i));
+    auto stats = window.read(start + milliseconds(25));
+    check(stats.samples == 20 && std::abs(stats.meanMs - 1.05) < 1e-6 && stats.p95Ms == 1.9);
+    check(stats.backend == MjpegDecoderMode::Gpu);
+    window.add(milliseconds(2), MjpegDecoderMode::CpuFast, start + milliseconds(30));
+    check(window.read(start + milliseconds(31)).backend == MjpegDecoderMode::CpuFast);
+    check(window.read(start + milliseconds(1020)).samples == 1);
+    check(window.read(start + milliseconds(1200)).samples == 0);
+    for (int i = 0; i < 300; ++i)
+        window.add(milliseconds(3), MjpegDecoderMode::Stock, start + milliseconds(1500 + i * 4));
+    stats = window.read(start + milliseconds(2700));
+    check(stats.samples == 249 && stats.p95Ms == 3 && stats.backend == MjpegDecoderMode::Stock);
     auto jpeg = frame();
     check(CaptureMjpegBands::bandCount(2) == 0 && CaptureMjpegBands::bandCount(32) == 15);
     check(!CaptureMjpegBands::create(0) && !CaptureMjpegBands::create(4));

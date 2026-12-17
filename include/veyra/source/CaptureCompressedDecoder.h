@@ -90,6 +90,7 @@ public:
     uint64_t decodeFailures() const;
     uint64_t hardwareFallbacks() const;
     // Running averages of the two halves of a software decode() call.
+    MjpegDecoderMode mjpegBackend() const;
     double decodeMsAverage() const;
     double convertMsAverage() const;
     void close();

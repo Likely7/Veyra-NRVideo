@@ -11,6 +11,12 @@ This path targets 3840×2160 baseline 8-bit MJPEG with 4:2:2 sampling, one MCU p
 
 Older capture URLs without a decoder choice still honor `VEYRA_MJPEG_CUDA=1` and the [CPU flags](MJPEG_CPU_BANDS.md). An explicit selection in the dialog takes priority over all three legacy flags.
 
+## Reading decoder time
+
+During MJPEG capture the Pro stage panel shows **Decoder** in milliseconds. Hover over its value for the latest successful backend and the mean and P95 over the last second. The expanded fullscreen timing panel also shows both readings. All decoder workers contribute, including successful pictures later superseded in the mailbox.
+
+The timer covers the decoder call, including output conversion, CUDA completion and any same-packet fallback. It excludes capture hardware, USB transfer, queue residence, graph input, frame generation and display. Workers can overlap other stages, so adding the numbers does not give end-to-end latency. The separate CPU **Frame read** reading tracks time spent retrieving a frame.
+
 ## Ownership and fallback
 
 The CPU checks the header and indexes restart markers. CUDA decodes independent MCUs, performs the inverse transform, writes a shared D3D12 DEFAULT buffer and compares against the last distinct picture. Only the 64×36 proxy, comparison counters and error flag return to the host. One ordered worker synchronizes its CUDA stream before publication. The existing D3D12 read fence protects reuse. The graph copies the packed buffer into its input texture on the GPU.
