@@ -1,5 +1,6 @@
 #include "veyra/source/CaptureFormatSelection.h"
 #include "veyra/source/CaptureFrameIntervals.h"
+#include "MjpegDetail.h"
 #include <array>
 #include <iostream>
 #include <vector>
@@ -36,6 +37,20 @@ int main(){
     check(selectCaptureFormat(scan,4,L"1080-30:scan=3")==&scan[1],"interlace identity overrides stale index");
     check(selectCaptureFormat(std::span<const CaptureFormat>(scan.data(),1),9,L"1080-30")==&scan[0],"unique legacy scan key migrates safely");
     double fps=0;std::wstring key;unsigned audioChannels=0;
+    for (auto [width, height] : mjpeg_fixture::testSizes) {
+        CaptureFormat format{};
+        format.width = width;
+        format.height = height;
+        format.pixel = L"MJPG";
+        check(captureMjpegDecoderAvailable(format), "show decoder for supported MJPG");
+        format.pixel = L"MJPEG";
+        check(captureMjpegDecoderAvailable(format), "show decoder for supported MJPEG");
+        format.supported = false;
+        check(!captureMjpegDecoderAvailable(format), "hide decoder for unsupported sizes");
+        format.supported = true;
+        format.pixel = L"NV12";
+        check(!captureMjpegDecoderAvailable(format), "hide decoder for raw capture");
+    }
     MjpegDecoderMode decoder{};
     for (auto mode : {MjpegDecoderMode::Stock, MjpegDecoderMode::CpuFast, MjpegDecoderMode::Gpu, MjpegDecoderMode::Legacy}) {
         const auto query = capturePathOptions(59.94, L"0034004B", 6, mode);

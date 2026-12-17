@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Narrow, opt-in decoder for baseline 3840x2160 4:2:2 with DRI=1.
+// Narrow, opt-in decoder for baseline 4:2:2 with DRI=1.
 // Input packets are CPU-owned. The output is a shared D3D12 default-heap
 // buffer. Only picture counters, status and the 64x36 proxy reach the host.
 #include <cuda_runtime.h>
 #include "veyra/pipeline/CaptureUploadFrame.h"
 #include "CaptureMjpegCuda.h"
+#include "veyra/source/MjpegExtent.h"
 #include <algorithm>
 #include <bit>
 #include <memory>
@@ -14,8 +15,14 @@ namespace {
 using pipeline::CaptureUploadFrame;
 using pipeline::PictureReference;
 using byte_t = unsigned char;
-constexpr int W = 3840, H = 2160, pixels = W * H, groups = pixels / 128;
-constexpr size_t length = pixels * 2;
+constexpr unsigned maxGroups = (mjpegMaxWidth / 16) * (mjpegMaxHeight / 8);
+struct Geometry {
+    unsigned width, height, columns, groups, pitchPairs;
+    __device__ unsigned offset(unsigned i) const {
+        const unsigned row = width / 2;
+        return pitchPairs == row ? i : i + (i / row) * (pitchPairs - row);
+    }
+};
 constexpr unsigned maximum = 12 * 1024 * 1024;
 #define C(x)                                                                                                      \
     do {                                                                                                          \
@@ -23,7 +30,7 @@ constexpr unsigned maximum = 12 * 1024 * 1024;
             return false;                                                                                         \
     } while (0)
 struct Input {
-    unsigned offsets[groups + 1];
+    unsigned offsets[maxGroups + 1];
     unsigned char quant[128];
     int invalid;
     unsigned char data[maximum];
@@ -91,7 +98,7 @@ struct Bits {
         return true;
     }
 };
-__global__ void entropy(Input* in, const Tables* __restrict__ tables, short* coeff) {
+__global__ void entropy(Input* in, const Tables* __restrict__ tables, short* coeff, unsigned groups) {
     int group = blockIdx.x * blockDim.x + threadIdx.x;
     if (group >= groups)
         return;
@@ -144,7 +151,7 @@ __global__ void entropy(Input* in, const Tables* __restrict__ tables, short* coe
 }
 // Each CUDA block processes eight independent groups, 32 component blocks.
 // Separable IDCT, then pack Y0 Cb Y1 Cr directly into an output surface.
-__global__ void inverse(const short* __restrict__ coeff, uchar4* out) {
+__global__ void inverse(const short* __restrict__ coeff, uchar4* out, Geometry shape) {
     __shared__ float tmp[32][8][9];
     __shared__ unsigned char samples[32][8][8];
     int t = threadIdx.x, b = t >> 3, j = t & 7;
@@ -181,12 +188,21 @@ __global__ void inverse(const short* __restrict__ coeff, uchar4* out) {
         lines[y][g * 8 + j] = make_uchar4(samples[l][y][(2 * j) & 7], samples[4 * g + 2][y][j],
                                           samples[l][y][(2 * j + 1) & 7], samples[4 * g + 3][y][j]);
     __syncthreads();
-    int col = t % 64, line = t / 64, base = (blockIdx.x / 30) * 8 * (W / 2) + (blockIdx.x % 30) * 64;
-    out[base + line * (W / 2) + col] = lines[line][col];
-    out[base + (line + 4) * (W / 2) + col] = lines[line + 4][col];
+    const unsigned col = t % 64, group = blockIdx.x * 8 + col / 8;
+    if (group >= shape.groups)
+        return;
+    const unsigned x = (group % shape.columns) * 8 + col % 8;
+    const unsigned row = (group / shape.columns) * 8 + t / 64;
+    if (x >= shape.width / 2)
+        return;
+    if (row < shape.height)
+        out[row * shape.pitchPairs + x] = lines[t / 64][col];
+    if (row + 4 < shape.height)
+        out[(row + 4) * shape.pitchPairs + x] = lines[t / 64 + 4][col];
 }
 // Check the exact SOF/SOS/DQT/DHT layout and validate all restart markers.
-bool inspect(const byte_t* a, size_t bytes, Input& input, std::vector<byte_t>& saved, Tables* tables) {
+bool inspect(const byte_t* a, size_t bytes, Input& input, std::vector<byte_t>& saved, Tables* tables, Geometry shape) {
+    const unsigned groups = shape.groups;
     if (bytes < 186 || bytes > maximum || a[0] != 255 || a[1] != 216 || a[bytes - 2] != 255 || a[bytes - 1] != 217)
         return false;
     int p = 2;
@@ -200,7 +216,8 @@ bool inspect(const byte_t* a, size_t bytes, Input& input, std::vector<byte_t>& s
         }
         p += 69;
     }
-    const byte_t sof[] = {255, 192, 0, 17, 8, 8, 112, 15, 0, 3, 1, 33, 0, 2, 17, 1, 3, 17, 1};
+    const byte_t sof[] = {255, 192, 0, 17, 8, byte_t(shape.height >> 8), byte_t(shape.height),
+                          byte_t(shape.width >> 8), byte_t(shape.width), 3, 1, 33, 0, 2, 17, 1, 3, 17, 1};
     if (memcmp(a + p, sof, sizeof sof))
         return false;
     p += sizeof sof;
@@ -280,18 +297,18 @@ struct Stats {
 };
 static_assert(PictureReference::kBand8 == 3);
 // Compare the whole frame to the last accepted NEW picture, not to the previous sample.
-__global__ void comparePicture(const uchar4* image, const uchar4* ref, Stats* stats, bool haveRef) {
+__global__ void comparePicture(const uchar4* image, const uchar4* ref, Stats* stats, bool haveRef, Geometry shape) {
     unsigned idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx < 64 * 36) {
-        unsigned col = idx % 64 * W / 64;
-        uchar4 v = image[(idx / 64 * H / 36) * W / 2 + col / 2];
-        stats->proxy[2 * idx] = v.x;
-        stats->proxy[2 * idx + 1] = v.y;
+        unsigned col = idx % 64 * shape.width / 64;
+        uchar4 v = image[(idx / 64 * shape.height / 36) * shape.pitchPairs + col / 2];
+        stats->proxy[2 * idx] = (col & 1) ? v.z : v.x;
+        stats->proxy[2 * idx + 1] = (col & 1) ? v.w : v.y;
     }
     unsigned count = 0, peak = 0;
     if (haveRef) {
-        for (unsigned i = idx; i < pixels / 2; i += gridDim.x * blockDim.x) {
-            auto a = image[i], b = ref[i];
+        for (unsigned i = idx; i < shape.width * shape.height / 2; i += gridDim.x * blockDim.x) {
+            auto a = image[shape.offset(i)], b = ref[i];
             unsigned dx = abs(int(a.x) - b.x), dy = abs(int(a.y) - b.y), dz = abs(int(a.z) - b.z),
                      dw = abs(int(a.w) - b.w);
             count += (dx > 3) + (dy > 3) + (dz > 3) + (dw > 3);
@@ -309,12 +326,12 @@ __global__ void comparePicture(const uchar4* image, const uchar4* ref, Stats* st
             atomicMax(&stats->peak, peak);
     }
 }
-constexpr unsigned tolerance = unsigned(PictureReference::toleranceFor(length));
-__global__ void remember(const uchar4* image, uchar4* ref, const Stats* stats, bool first) {
+__global__ void remember(const uchar4* image, uchar4* ref, const Stats* stats, bool first,
+                         Geometry shape, unsigned tolerance) {
     if (!first && stats->over <= tolerance)
         return;
-    for (unsigned i = blockIdx.x * blockDim.x + threadIdx.x; i < pixels / 2; i += gridDim.x * blockDim.x)
-        ref[i] = image[i];
+    for (unsigned i = blockIdx.x * blockDim.x + threadIdx.x; i < shape.width * shape.height / 2; i += gridDim.x * blockDim.x)
+        ref[i] = image[shape.offset(i)];
 }
 struct Surface {
     Microsoft::WRL::ComPtr<ID3D12Resource> resource;
@@ -326,7 +343,7 @@ struct Surface {
         if (memory)
             cudaDestroyExternalMemory(memory);
     }
-    bool create(ID3D12Device* device) {
+    bool create(ID3D12Device* device, size_t length) {
         D3D12_HEAP_PROPERTIES heap{};
         heap.Type = D3D12_HEAP_TYPE_DEFAULT;
         D3D12_RESOURCE_DESC desc{};
@@ -370,6 +387,9 @@ struct DeviceScope {
     }
 };
 struct State {
+    Geometry shape{};
+    size_t length = 0, coeffBytes = 0;
+    unsigned tolerance = 0;
     int gpu = -1;
     Input *device = nullptr, *host = nullptr;
     Tables* lut = nullptr;
@@ -406,7 +426,17 @@ struct State {
         if (s)
             cudaStreamDestroy(s);
     }
-    bool setup(ID3D12Device* d) {
+    bool setup(const CaptureUploadFrame& frame) {
+        auto* d = frame.device.Get();
+        if (!d || !mjpegExtent(frame.width, frame.height) || frame.pitch != ((frame.width * 2 + 255) & ~255u) ||
+            frame.bytes != frame.pitch * frame.height)
+            return false;
+        const unsigned columns = (frame.width + 15) / 16;
+        shape = {frame.width, frame.height, columns, columns * ((frame.height + 7) / 8), frame.pitch / 4};
+        length = frame.bytes;
+        // The inverse transform reads eight MCUs per block, including a partial last block.
+        coeffBytes = ((shape.groups + 7) & ~7u) * 256 * sizeof(short);
+        tolerance = unsigned(PictureReference::toleranceFor(frame.width * frame.height * 2));
         auto id = d->GetAdapterLuid();
         int n = 0;
         C(cudaGetDeviceCount(&n));
@@ -426,7 +456,7 @@ struct State {
         C(cudaMallocHost(&host, sizeof(Input)));
         C(cudaMalloc(&device, sizeof(Input)));
         C(cudaMalloc(&lut, sizeof(Tables)));
-        C(cudaMalloc(&coeff, length * sizeof(short)));
+        C(cudaMalloc(&coeff, coeffBytes));
         C(cudaMalloc(&stats, sizeof(Stats)));
         C(cudaMallocHost(&summary, sizeof(Stats)));
         C(cudaMalloc(&reference, length));
@@ -439,36 +469,37 @@ struct State {
         if (pool.size() >= 4)
             return nullptr;
         auto item = std::make_unique<Surface>();
-        if (!item->create(owner.Get()))
+        if (!item->create(owner.Get(), length))
             return nullptr;
         frame.resident = item->resource;
         pool.push_back(std::move(item));
         return pool.back().get();
     }
     bool decode(CaptureUploadFrame& frame, const byte_t* data, size_t size, bool consecutive) {
-        if (owner.Get() != frame.device.Get() || !frame.direct || frame.gpuBusy() || frame.width != W ||
-            frame.height != H || frame.pitch != 2 * W || frame.bytes != length)
+        if (owner.Get() != frame.device.Get() || !frame.direct || frame.gpuBusy() || frame.width != shape.width ||
+            frame.height != shape.height || frame.pitch != 4 * shape.pitchPairs || frame.bytes != length)
             return false;
         C(cudaSetDevice(gpu));
         if (saved.empty()) {
             auto tables = std::make_unique<Tables>();
-            if (!inspect(data, size, *host, saved, tables.get()))
+            if (!inspect(data, size, *host, saved, tables.get(), shape))
                 return false;
             C(cudaMemcpy(lut, tables.get(), sizeof(Tables), cudaMemcpyHostToDevice));
-        } else if (!inspect(data, size, *host, saved, nullptr))
+        } else if (!inspect(data, size, *host, saved, nullptr, shape))
             return false;
         auto* surface = surfaceFor(frame);
         if (!surface)
             return false;
         C(cudaMemcpyAsync(device, host, offsetof(Input, data) + size, cudaMemcpyHostToDevice, s));
-        C(cudaMemsetAsync(coeff, 0, length * sizeof(short), s));
+        C(cudaMemsetAsync(coeff, 0, coeffBytes, s));
         C(cudaMemsetAsync(stats, 0, sizeof(Stats), s));
-        entropy<<<(groups + 127) / 128, 128, 0, s>>>(device, lut, coeff);
-        inverse<<<groups / 8, 256, 0, s>>>(coeff, surface->ptr);
+        const unsigned groups = shape.groups;
+        entropy<<<(groups + 127) / 128, 128, 0, s>>>(device, lut, coeff, groups);
+        inverse<<<(groups + 7) / 8, 256, 0, s>>>(coeff, surface->ptr, shape);
         // A CPU frame breaks the GPU comparison chain. Keep IDs monotonic.
         const bool haveReference = picture != 0 && consecutive;
-        comparePicture<<<256, 256, 0, s>>>(surface->ptr, reference, stats, haveReference);
-        remember<<<256, 256, 0, s>>>(surface->ptr, reference, stats, !haveReference);
+        comparePicture<<<256, 256, 0, s>>>(surface->ptr, reference, stats, haveReference, shape);
+        remember<<<256, 256, 0, s>>>(surface->ptr, reference, stats, !haveReference, shape, tolerance);
         C(cudaGetLastError());
         C(cudaMemcpyAsync(summary, stats, sizeof(Stats), cudaMemcpyDeviceToHost, s));
         C(cudaMemcpyAsync(&host->invalid, &device->invalid, sizeof(int), cudaMemcpyDeviceToHost, s));
@@ -502,7 +533,7 @@ bool decodeMjpegCuda(void*& opaque, pipeline::CaptureUploadFrame& frame, const u
         if (!state) {
             state = new State;
             opaque = state;
-            if (!state->setup(frame.device.Get()))
+            if (!state->setup(frame))
                 return false;
         }
         return state->decode(frame, data, size, consecutive);

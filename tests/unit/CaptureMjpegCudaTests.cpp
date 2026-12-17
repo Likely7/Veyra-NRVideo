@@ -24,10 +24,10 @@ void hr(HRESULT status) {
         throw std::runtime_error("D3D12 failure");
 }
 void verify(ID3D12Device* d, pipeline::CaptureUploadFrame& frame, unsigned char* expected) {
-    constexpr unsigned pitch = 7680, height = 2160;
+    const unsigned pitch = frame.pitch, height = frame.height, width = frame.width;
     D3D12_RESOURCE_DESC desc{};
     desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    desc.Width = 1920;
+    desc.Width = width / 2;
     desc.Height = height;
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.MipLevels = 1;
@@ -56,7 +56,7 @@ void verify(ID3D12Device* d, pipeline::CaptureUploadFrame& frame, unsigned char*
     D3D12_TEXTURE_COPY_LOCATION src{}, dst{};
     src.pResource = frame.resident.Get();
     src.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-    src.PlacedFootprint.Footprint = {DXGI_FORMAT_R8G8B8A8_UNORM, 1920, height, 1, pitch};
+    src.PlacedFootprint.Footprint = {DXGI_FORMAT_R8G8B8A8_UNORM, width / 2, height, 1, pitch};
     dst.pResource = tex.Get();
     dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
     list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
@@ -79,40 +79,41 @@ void verify(ID3D12Device* d, pipeline::CaptureUploadFrame& frame, unsigned char*
     hr(read->Map(0, nullptr, &data));
     const auto* bytes = static_cast<const unsigned char*>(data);
     for (unsigned i = 0; i < pitch * height; ++i)
-        if (abs(int(bytes[i]) - expected[i]) > 1) {
+        if (i % pitch < width * 2 && abs(int(bytes[i]) - expected[i]) > 1) {
             printf("Picture %llu byte %u CUDA=%u expected=%u\n", (unsigned long long)frame.pictureId, i, bytes[i], expected[i]);
             check(false);
         }
     for (unsigned j = 0; j < 36; ++j)
         for (unsigned x = 0; x < 64; ++x)
-            check(!memcmp(frame.proxy + (64 * j + x) * 2, bytes + pitch * (j * height / 36) + 2 * (x * 3840 / 64),
+            check(!memcmp(frame.proxy + (64 * j + x) * 2, bytes + pitch * (j * height / 36) + 2 * (x * width / 64),
                           2));
     read->Unmap(0, nullptr);
 }
-void run(ID3D12Device* device) {
+void run(ID3D12Device* device, int width, int height) {
+    const int pitch = (width * 2 + 255) & ~255;
     source::CaptureCompressedDecoder cpu, gpu;
     using Hardware = source::CaptureCompressedDecoder::HardwareMode;
     SetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA", L"1");
     SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", L"1");
-    check(cpu.open(source::CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr,
+    check(cpu.open(source::CaptureCodec::Mjpeg, width, height, nullptr, 0, nullptr, nullptr,
                    Hardware::Default, source::MjpegDecoderMode::Stock));
     SetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA", nullptr);
     SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", nullptr);
-    check(gpu.open(source::CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, device, nullptr,
+    check(gpu.open(source::CaptureCodec::Mjpeg, width, height, nullptr, 0, device, nullptr,
                    Hardware::Default, source::MjpegDecoderMode::Gpu));
-    auto* target = pipeline::allocCaptureUploadFrame(device, AV_PIX_FMT_YUYV422, 3840, 2160);
+    auto* target = pipeline::allocCaptureUploadFrame(device, AV_PIX_FMT_YUYV422, width, height);
     auto* ref = av_frame_alloc();
     check(target && ref);
     ref->format = AV_PIX_FMT_YUYV422;
-    ref->width = 3840;
-    ref->height = 2160;
-    check(av_frame_get_buffer(ref, 256) == 0 && ref->linesize[0] == 7680);
+    ref->width = width;
+    ref->height = height;
+    check(av_frame_get_buffer(ref, 256) == 0 && ref->linesize[0] == pitch);
     auto* info = pipeline::captureUploadFrame(target);
     check(info != nullptr);
     using Mode = source::MjpegDecoderMode;
-    auto packet = mjpeg_fixture::detail();
-    auto different = mjpeg_fixture::detail(12);
-    auto comment = mjpeg_fixture::detail(16);
+    auto packet = mjpeg_fixture::detail(width, height);
+    auto different = mjpeg_fixture::detail(width, height, 12);
+    auto comment = mjpeg_fixture::detail(width, height, 16);
     comment.insert(comment.begin() + 2, {255, 254, 0, 5, 'a', 'b', 'c'});
     int index = 0;
     auto decode = [&](AVFrame* dst, const auto& bytes, Mode expected) {
@@ -128,20 +129,22 @@ void run(ID3D12Device* device) {
             verify(device, *upload, ref->data[0]);
         } else {
             check(!upload->residentReady && !upload->pictureValid);
-            check(dst->linesize[0] == 7680 && !memcmp(dst->data[0], ref->data[0], 7680 * 2160));
+            check(dst->linesize[0] == pitch);
+            for (int row = 0; row < height; ++row)
+                check(!memcmp(dst->data[0] + row * pitch, ref->data[0] + row * pitch, width * 2));
         }
         ++index;
     };
 
     // A kept picture is cloned for pause. A skipped duplicate returns its
     // predecessor to the free list, but it must stay pinned across regrade.
-    auto* spare = pipeline::allocCaptureUploadFrame(device, AV_PIX_FMT_YUYV422, 3840, 2160);
+    auto* spare = pipeline::allocCaptureUploadFrame(device, AV_PIX_FMT_YUYV422, width, height);
     check(spare != nullptr);
     decode(target, packet, Mode::Gpu);
     const auto firstId = info->pictureId;
     auto* cached = av_frame_clone(target);
-    auto* firstPixels = av_frame_clone(ref);
-    check(cached && firstPixels && av_frame_make_writable(ref) == 0);
+    check(cached != nullptr);
+    std::vector<uint8_t> firstPixels(ref->data[0], ref->data[0] + pitch * height);
     decode(spare, packet, Mode::Gpu);
     check(pipeline::captureUploadFrame(spare)->pictureRepeat);
     std::vector<AVFrame*> pool{spare, target};
@@ -149,8 +152,7 @@ void run(ID3D12Device* device) {
     decode(spare, different, Mode::Gpu);
     check(!pipeline::captureUploadFrame(spare)->pictureRepeat);
     check(cached->pts == 0 && pipeline::captureUploadFrame(cached)->pictureId == firstId);
-    verify(device, *pipeline::captureUploadFrame(cached), firstPixels->data[0]);
-    av_frame_free(&firstPixels);
+    verify(device, *pipeline::captureUploadFrame(cached), firstPixels.data());
     av_frame_free(&cached);
     check(source::takeMjpegTarget(pool) == target && pool.empty());
 
@@ -175,7 +177,7 @@ void run(ID3D12Device* device) {
     // Exaggerating the stuffed AC coefficient exceeds the 8-bit transform
     // range. A resident result would disagree with the software IDCT.
     gpu.close();
-    check(gpu.open(source::CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, device, nullptr,
+    check(gpu.open(source::CaptureCodec::Mjpeg, width, height, nullptr, 0, device, nullptr,
                    Hardware::Default, Mode::Gpu));
     decode(target, packet, Mode::Gpu);
     auto extreme = different;
@@ -220,7 +222,10 @@ int main() {
             if (FAILED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&d))))
                 continue;
             printf("Testing %ls\n", desc.Description);
-            run(d.Get());
+            for (auto [width, height] : mjpeg_fixture::testSizes) {
+                printf("CUDA %dx%d\n", width, height);
+                run(d.Get(), width, height);
+            }
             ++count;
         }
         printf("%u adapters passed\n", count);

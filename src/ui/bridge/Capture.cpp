@@ -320,7 +320,7 @@ bool QmlPlayerBridge::captureMjpegEligible() const {
     const auto& i = *impl_;
     const auto* f = source::selectCapturePixelFormat(i.captureFormatList, i.captureResolutionChoice,
                                                      i.captureRateChoice, i.captureFormatKey);
-    return f && f->width == 3840 && f->height == 2160 && source::captureMjpegFormat(*f);
+    return f && source::captureMjpegDecoderAvailable(*f);
 }
 bool QmlPlayerBridge::captureMjpegCudaBuilt() const {
     return source::CaptureCardSource::cudaMjpegBuilt();

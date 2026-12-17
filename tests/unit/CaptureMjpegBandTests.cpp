@@ -19,6 +19,45 @@ void check(bool ok) {
     if (!ok)
         throw std::runtime_error("MJPEG band test failed");
 }
+void testExtent(int width, int height, AVPixelFormat format) {
+    // Compare both accelerated output and same-packet fallback to a separate
+    // whole-frame decoder. The fallback image differs from its predecessor.
+    SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", nullptr);
+    SetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA", nullptr);
+    CaptureCompressedDecoder stock, fast;
+    check(stock.open(CaptureCodec::Mjpeg, width, height, nullptr, 0, nullptr, nullptr));
+    SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", L"1");
+    check(fast.open(CaptureCodec::Mjpeg, width, height, nullptr, 0, nullptr, nullptr));
+    auto* expected = av_frame_alloc();
+    auto* actual = av_frame_alloc();
+    for (auto* dst : {expected, actual}) {
+        check(dst != nullptr);
+        dst->format = format;
+        dst->width = width;
+        dst->height = height;
+        check(av_frame_get_buffer(dst, 64) == 0);
+    }
+    for (int i = 0; i < 3; ++i) {
+        auto packet = mjpeg_fixture::detail(width, height, i == 1 ? 12 : 8);
+        if (i == 1)
+            packet.insert(packet.begin() + 2, {255, 254, 0, 5, 'c', 'o', 'm'});
+        AVFrame* out = nullptr;
+        bool hw = false;
+        check(stock.decode(packet.data(), packet.size(), i, expected, &out, hw) && out == expected && !hw);
+        check(fast.decode(packet.data(), packet.size(), i, actual, &out, hw) && out == actual && !hw);
+        const bool accelerated = i == 0 && CaptureMjpegBands::bandCount(std::thread::hardware_concurrency(), width, height) > 0;
+        check(std::strcmp(fast.backendName(), accelerated ? "MJPEG-bands" : "software") == 0);
+        const bool packed = format == AV_PIX_FMT_YUYV422;
+        for (int plane = 0; plane < (packed ? 1 : 2); ++plane)
+            for (int y = 0; y < (plane ? height / 2 : height); ++y)
+                check(std::memcmp(expected->data[plane] + y * expected->linesize[plane],
+                                  actual->data[plane] + y * actual->linesize[plane], packed ? width * 2 : width) == 0);
+        if (i == 0)
+            printf("%dx%d %s %s\n", width, height, packed ? "YUY2" : "NV12", fast.backendName());
+    }
+    av_frame_free(&expected);
+    av_frame_free(&actual);
+}
 void run() {
     using namespace std::chrono;
     CaptureDecodeWindow window;
@@ -42,44 +81,15 @@ void run() {
         window.add(milliseconds(3), MjpegDecoderMode::Stock, start + milliseconds(1500 + i * 4));
     stats = window.read(start + milliseconds(2700));
     check(stats.samples == 249 && stats.p95Ms == 3 && stats.backend == MjpegDecoderMode::Stock);
-    // Compare both accelerated output and same-packet fallback to a separate
-    // whole-frame decoder. The fallback image differs from its predecessor.
-    SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", nullptr);
-    SetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA", nullptr);
-    CaptureCompressedDecoder stock, fast;
-    check(stock.open(CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr));
-    SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", L"1");
-    check(fast.open(CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr));
-    auto* expected = av_frame_alloc();
-    auto* actual = av_frame_alloc();
-    for (auto* dst : {expected, actual}) {
-        check(dst != nullptr);
-        dst->format = AV_PIX_FMT_YUYV422;
-        dst->width = 3840;
-        dst->height = 2160;
-        check(av_frame_get_buffer(dst, 64) == 0);
-    }
-    for (int i = 0; i < 3; ++i) {
-        auto packet = mjpeg_fixture::detail(i == 1 ? 12 : 8);
-        if (i == 1)
-            packet.insert(packet.begin() + 2, {255, 254, 0, 5, 'c', 'o', 'm'});
-        AVFrame* out = nullptr;
-        bool hw = false;
-        check(stock.decode(packet.data(), packet.size(), i, expected, &out, hw) && out == expected && !hw);
-        check(fast.decode(packet.data(), packet.size(), i, actual, &out, hw) && out == actual && !hw);
-        const bool accelerated = i == 0 && CaptureMjpegBands::bandCount(std::thread::hardware_concurrency()) > 0;
-        check(std::strcmp(fast.backendName(), accelerated ? "MJPEG-bands" : "software") == 0);
-        for (int y = 0; y < 2160; ++y)
-            check(std::memcmp(expected->data[0] + y * expected->linesize[0], actual->data[0] + y * actual->linesize[0],
-                              7680) == 0);
-    }
-    av_frame_free(&expected);
-    av_frame_free(&actual);
+    for (auto [width, height] : mjpeg_fixture::testSizes)
+        for (auto format : {AV_PIX_FMT_NV12, AV_PIX_FMT_YUYV422})
+            testExtent(width, height, format);
+    check(!mjpegExtent(0, 720) && !mjpegExtent(1279, 720) && !mjpegExtent(3840, 2162));
     auto jpeg = frame();
-    check(CaptureMjpegBands::bandCount(2) == 0 && CaptureMjpegBands::bandCount(32) == 15);
-    check(!CaptureMjpegBands::create(0) && !CaptureMjpegBands::create(4));
+    check(CaptureMjpegBands::bandCount(2, 3840, 2160) == 0 && CaptureMjpegBands::bandCount(32, 3840, 2160) == 15);
+    check(!CaptureMjpegBands::create(0, 3840, 2160) && !CaptureMjpegBands::create(16, 3840, 2160));
     for (unsigned n : {2, 3, 5, 6, 9, 10, 15}) {
-        auto bands = CaptureMjpegBands::create(n);
+        auto bands = CaptureMjpegBands::create(n, 3840, 2160);
         check(bool(bands));
         auto* f = bands->decode(jpeg.data(), jpeg.size(), 93);
         check(f && f->pts == 93 && f->format == AV_PIX_FMT_YUVJ422P);

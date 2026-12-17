@@ -69,7 +69,7 @@ public:
     // caller must not extend past the next decode():
     //  - hardware=true: decoder-owned D3D12 or D3D11 surface;
     //  - hardware=false: converted into the caller-owned target. NV12 is the default.
-    //    Opt-in 3840x2160 MJPEG capture can supply packed YUY2 instead.
+    //    Opt-in MJPEG capture can supply packed YUY2 instead.
     //    For residentReady upload frames only the shared resource holds
     //    current pixels. Keep an AVFrame reference until finished reading.
     // Returns false when the payload produced no frame (pending input) or the

@@ -20,6 +20,7 @@
 #include "veyra/source/DirectShowFormatDiscovery.h"
 #include "veyra/source/CaptureCodec.h"
 #include "veyra/source/CaptureCompressedDecoder.h"
+#include "veyra/source/MjpegExtent.h"
 #include "veyra/source/AverMediaAudioSwitch.h"
 #include "veyra/source/AverMediaVendorAudio.h"
 #include "veyra/source/CaptureAudioDeliveryPolicy.h"
@@ -2381,7 +2382,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         p.layout.chromaOffset=size_t(p.layout.stride)*p.layout.height;
         p.layout.sampleBytes=p.layout.chromaOffset+size_t(p.layout.chromaStride)*(p.layout.height/2);
         p.layout.duration=compressedDuration;
-        if(codec==CaptureCodec::Mjpeg && compressedWidth==3840 && compressedHeight==2160 && preserve422){
+        if(codec==CaptureCodec::Mjpeg && mjpegExtent(compressedWidth,compressedHeight) && preserve422){
             // Same compressed input, preserve vertical chroma in the existing packed GPU path.
             p.layout.format=AV_PIX_FMT_YUYV422;
             p.layout.packing=CapturePacking::Yuy2;
@@ -2390,7 +2391,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
             p.layout.chromaStride=p.layout.chromaRowBytes=0;
             p.layout.chromaOffset=0;
             p.layout.sampleBytes=size_t(p.layout.stride)*compressedHeight;
-            log::info("capture-decode","UHD MJPEG to YUY2 4:2:2 enabled");
+            log::info("capture-decode","MJPEG to YUY2 4:2:2 enabled");
         }
         AVFrame probe{};probe.format=p.layout.format;probe.width=int(p.layout.width);probe.height=int(p.layout.height);
         p.layout.color=pipeline::resolveFrameColor(probe);
@@ -2544,7 +2545,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         p.compressedOrder=p.lastPublishedOrder=p.reorderDrops=0;
         if(p.mjpegParallel){
             // Keep two frames in flight with the opt-in intra-frame workers.
-            const bool bandMode=p.layout.width==3840 && p.layout.height==2160 && useBands;
+            const bool bandMode=mjpegExtent(p.layout.width,p.layout.height) && useBands;
             // A single ordered worker owns the GPU last-new-picture reference.
             const bool resident = p.layout.format == AV_PIX_FMT_YUYV422 && useCuda;
             const bool single = resident || cores < 4 || GetEnvironmentVariableW(L"VEYRA_TEST_MJPEG_SINGLE",nullptr,0);

@@ -5,6 +5,8 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 }
+#include "veyra/source/MjpegExtent.h"
+#include <numeric>
 #include <array>
 #include <bit>
 #include <emmintrin.h>
@@ -21,19 +23,29 @@ class CaptureMjpegBands {
     using WriteRows = bool (*)(const AVFrame&, AVFrame*, int);
     // Two capture workers split the logical processor budget. Each worker
     // participates in its own pool. Only whole MCU rows can be partitioned.
-    static int bandCount(unsigned cores) {
+    static int bandCount(unsigned cores, unsigned width, unsigned height) {
+        if (!mjpegExtent(width, height))
+            return 0;
         for (unsigned n : {15u, 10u, 9u, 6u, 5u, 3u, 2u})
-            if (n <= cores / 2)
+            if (n <= cores / 2 && n <= units(width, height))
                 return int(n);
         return 0;
     }
     int count() const { return N; }
 
   private:
-    static constexpr int W = 3840, H = 2160, Cols = W / 16, Rows = H / 8;
+    // Split only where the restart sequence wraps to RST0. This keeps
+    // every slice independently decodable without editing entropy data.
+    static unsigned rowStep(unsigned width) {
+        return 8 / std::gcd((width + 15) / 16, 8u);
+    }
+    static unsigned units(unsigned width, unsigned height) {
+        const unsigned step = rowStep(width) * 8;
+        return (height + step - 1) / step;
+    }
     static constexpr int MaxBands = 15;
-    static_assert(Cols % 8 == 0);
-    int N = 0, Lines = 0;
+    int N = 0, W = 0, H = 0, Cols = 0, Rows = 0;
+    std::array<int, MaxBands + 1> top{};
     AVFrame* packed = nullptr;
     WriteRows writeRows = nullptr;
     struct Slice {
@@ -59,7 +71,7 @@ class CaptureMjpegBands {
 
     static int be(const uint8_t* p) { return p[0] * 256 + p[1]; }
     bool split(const uint8_t* p, size_t bytes) {
-        if (!p || bytes < 600 || bytes > 24u * 1024 * 1024 || be(p) != 0xffd8 || be(p + bytes - 2) != 0xffd9)
+        if (!p || bytes < 6 || bytes > 24u * 1024 * 1024 || be(p) != 0xffd8 || be(p + bytes - 2) != 0xffd9)
             return false;
         size_t pos = 2;
         bool sof = false, dri = false, huff = false, quant = false;
@@ -96,24 +108,19 @@ class CaptureMjpegBands {
         }
         if (!header)
             return false;
-        // The first marker after every group of whole rows is RST0 because
-        // 240 MCUs per row is divisible by eight. Validate all restart IDs.
         cuts[0] = header;
         const uint8_t *ptr = p + header, *end = p + bytes - 2;
         unsigned count = 0;
-        const unsigned per = unsigned(Rows * Cols / N);
-        unsigned next = per, band = 1;
+        int band = 1;
         auto marker = [&](const uint8_t* q) {
             if (q + 1 >= end)
                 return false;
             if (q[1] == 0)
                 return true;
-            if (q[1] != (0xd0 + (count % 8)) || ++count >= Rows * Cols)
+            if (q[1] != (0xd0 + (count % 8)) || ++count >= unsigned(Rows * Cols))
                 return false;
-            if (count == next) {
+            if (band < N && count == unsigned(top[band] / 8 * Cols))
                 cuts[band++] = size_t(q + 2 - p);
-                next += per;
-            }
             return true;
         };
         // One pass, including stuffed bytes and restart IDs crossing a vector boundary.
@@ -130,10 +137,11 @@ class CaptureMjpegBands {
             if (*ptr == 255 && !marker(ptr))
                 return false;
         cuts[N] = bytes;
-        return count == Rows * Cols - 1;
+        return band == N && count == unsigned(Rows * Cols - 1);
     }
     bool decodeSlice(int i) {
         auto& b = slices[i];
+        const int Lines = top[i + 1] - top[i];
         const size_t size = cuts[i + 1] - cuts[i];
         if (size <= 2)
             return false;
@@ -155,12 +163,12 @@ class CaptureMjpegBands {
             (f.flags & AV_FRAME_FLAG_CORRUPT))
             return false;
         if (writeRows)
-            return writeRows(f, packed, i * Lines);
+            return writeRows(f, packed, top[i]);
         for (int k = 0; k < 3; k++) {
             const int width = k ? W / 2 : W;
             if (!f.data[k] || f.linesize[k] < width)
                 return false;
-            auto dst = merged->data[k] + i * Lines * merged->linesize[k];
+            auto dst = merged->data[k] + top[i] * merged->linesize[k];
             if (f.linesize[k] == width && merged->linesize[k] == width)
                 std::memcpy(dst, f.data[k], size_t(width) * Lines);
             else
@@ -198,13 +206,19 @@ class CaptureMjpegBands {
                 worker.join();
         av_frame_free(&merged);
     }
-    static std::unique_ptr<CaptureMjpegBands> create(int count) noexcept {
-        if (count < 2 || count > MaxBands || Rows % count)
+    static std::unique_ptr<CaptureMjpegBands> create(int count, unsigned width, unsigned height) noexcept {
+        if (count < 2 || count > MaxBands || !mjpegExtent(width, height) || unsigned(count) > units(width, height))
             return {};
         try {
             auto self = std::make_unique<CaptureMjpegBands>();
             self->N = count;
-            self->Lines = H / count;
+            self->W = int(width);
+            self->H = int(height);
+            self->Cols = int((width + 15) / 16);
+            self->Rows = int((height + 7) / 8);
+            for (int i = 0; i < count; ++i)
+                self->top[i] = int(units(width, height) * i / count * rowStep(width) * 8);
+            self->top[count] = int(height);
             const auto codec = avcodec_find_decoder(AV_CODEC_ID_MJPEG);
             if (!codec)
                 return {};
@@ -217,7 +231,8 @@ class CaptureMjpegBands {
                     return {};
                 b.ctx->thread_count = 1;
                 b.ctx->thread_type = 0;
-                b.ctx->max_pixels = W * ((self->Lines + 31) & ~31);
+                const int lines = self->top[i + 1] - self->top[i];
+                b.ctx->max_pixels = ((self->W + 63) & ~63) * ((lines + 63) & ~63);
                 b.ctx->err_recognition = AV_EF_EXPLODE;
                 if (avcodec_open2(b.ctx, codec, nullptr) < 0)
                     return {};
@@ -232,7 +247,7 @@ class CaptureMjpegBands {
     // Per-decoder state, called serially. The result is valid until the next call.
     AVFrame* decode(const uint8_t* data, size_t bytes, int64_t pts, AVFrame* target = nullptr,
                     WriteRows writer = nullptr) {
-        if ((writer == nullptr) != (target == nullptr))
+        if ((writer == nullptr) != (target == nullptr) || (target && (target->width != W || target->height != H)))
             return nullptr;
         if (!split(data, bytes))
             return nullptr;

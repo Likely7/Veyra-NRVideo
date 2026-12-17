@@ -6,7 +6,12 @@
 namespace mjpeg_fixture {
 // Synthetic 4:2:2, one MCU per restart. Distinct Cb and Cr, both horizontal
 // and vertical AC, and a long coefficient that forces byte stuffing.
-inline std::vector<uint8_t> detail(uint8_t yQuantizer = 8) {
+struct Extent { int width, height; };
+inline constexpr Extent testSizes[] = {
+    {640, 480}, {720, 480}, {854, 480}, {1024, 768}, {1280, 720}, {1366, 768},
+    {1448, 1086}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3440, 1440}, {3840, 2160}
+};
+inline std::vector<uint8_t> detail(int width, int height, uint8_t yQuantizer = 8) {
     std::vector<uint8_t> b{255, 216};
     for (int c = 0; c < 2; ++c) {
         b.insert(b.end(), {255, 219, 0, 67, uint8_t(c)});
@@ -16,7 +21,8 @@ inline std::vector<uint8_t> detail(uint8_t yQuantizer = 8) {
         if (!c)
             b[b.size() - 63] = 1;
     }
-    b.insert(b.end(), {255, 192, 0, 17, 8, 8, 112, 15, 0, 3, 1, 33, 0, 2, 17, 1, 3, 17, 1});
+    b.insert(b.end(), {255, 192, 0, 17, 8, uint8_t(height >> 8), uint8_t(height),
+                       uint8_t(width >> 8), uint8_t(width), 3, 1, 33, 0, 2, 17, 1, 3, 17, 1});
     for (int c = 0; c < 2; ++c) {
         // DC 10 = four bits. AC 0 = EOB, 10 = eight bits, 110 = four bits.
         b.insert(b.end(), {255, 196, 0, 21, uint8_t(c), 1, 1});
@@ -27,7 +33,8 @@ inline std::vector<uint8_t> detail(uint8_t yQuantizer = 8) {
         b.insert(b.end(), {0, 8, 4});
     }
     b.insert(b.end(), {255, 221, 0, 4, 0, 1, 255, 218, 0, 12, 3, 1, 0, 2, 17, 3, 17, 0, 63, 0});
-    for (unsigned m = 0; m < 64800; ++m) {
+    const unsigned mcus = ((width + 15) / 16) * ((height + 7) / 8);
+    for (unsigned m = 0; m < mcus; ++m) {
         if (m)
             b.insert(b.end(), {255, uint8_t(208 + (m - 1) % 8)});
         uint8_t byte = 0;

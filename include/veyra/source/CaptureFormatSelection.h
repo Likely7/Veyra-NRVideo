@@ -1,6 +1,7 @@
 #pragma once
 #include "veyra/source/CaptureFrameRate.h"
 #include "veyra/source/MjpegDecoderMode.h"
+#include "veyra/source/MjpegExtent.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -84,6 +85,9 @@ inline bool captureMjpegFormat(const CaptureFormat& format){
     std::wstring pixel=format.pixel;
     for(auto& c:pixel)if(c>=L'a'&&c<=L'z')c-=L'a'-L'A';
     return pixel==L"MJPEG"||pixel==L"MJPG";
+}
+inline bool captureMjpegDecoderAvailable(const CaptureFormat& format) {
+    return format.supported && mjpegExtent(format.width, format.height) && captureMjpegFormat(format);
 }
 inline std::wstring captureResolutionLabel(const CaptureFormat& format){
     if(format.automatic)return L"自动检测实际信号";
