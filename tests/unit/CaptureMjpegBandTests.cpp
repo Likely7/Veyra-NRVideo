@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// A synthetic baseline frame, no capture card, private fixtures or encoders.
+#include "../../src/source/CaptureMjpegBands.h"
+#include "veyra/source/CaptureCompressedDecoder.h"
+#include <windows.h>
+#include <cstdio>
+#include <vector>
+#include <stdexcept>
+
+using namespace veyra::source;
+namespace {
+using Bytes = std::vector<uint8_t>;
+void check(bool ok) {
+    if (!ok)
+        throw std::runtime_error("MJPEG band test failed");
+}
+Bytes frame() {
+    Bytes b{255, 216};
+    for (int i = 0; i < 2; ++i) {
+        b.insert(b.end(), {255, 219, 0, 67, uint8_t(i)});
+        b.insert(b.end(), 64, 8);
+    }
+    b.insert(b.end(), {255, 192, 0, 17, 8, 8, 112, 15, 0, 3, 1, 33, 0, 2, 17, 1, 3, 17, 1});
+    for (int c = 0; c < 2; ++c) {
+        // DC codes 0 = zero, 10 = four magnitude bits. AC code 0 = EOB.
+        b.insert(b.end(), {255, 196, 0, 21, uint8_t(c), 1, 1});
+        b.insert(b.end(), 14, 0);
+        b.insert(b.end(), {0, 4});
+        b.insert(b.end(), {255, 196, 0, 20, uint8_t(16 + c), 1});
+        b.insert(b.end(), 15, 0);
+        b.push_back(0);
+    }
+    b.insert(b.end(), {255, 221, 0, 4, 0, 1, 255, 218, 0, 12, 3, 1, 0, 2, 17, 3, 17, 0, 63, 0});
+    for (unsigned m = 0; m < 64800; ++m) {
+        if (m)
+            b.insert(b.end(), {255, uint8_t(208 + (m - 1) % 8)});
+        // Alternating luma per MCU row checks row ordering and DC prediction.
+        if ((m / 240) % 2)
+            b.insert(b.end(), {0xa0, 7});
+        else
+            b.push_back(0);
+    }
+    b.insert(b.end(), {255, 217});
+    return b;
+}
+void run() {
+    auto jpeg = frame();
+    check(CaptureMjpegBands::bandCount(2) == 0 && CaptureMjpegBands::bandCount(32) == 15);
+    check(!CaptureMjpegBands::create(0) && !CaptureMjpegBands::create(4));
+    for (unsigned n : {2, 3, 5, 6, 9, 10, 15}) {
+        auto bands = CaptureMjpegBands::create(n);
+        check(bool(bands));
+        auto* f = bands->decode(jpeg.data(), jpeg.size(), 93);
+        check(f && f->pts == 93 && f->format == AV_PIX_FMT_YUVJ422P);
+        for (int y = 0; y < 2160; ++y) {
+            auto row = f->data[0] + y * f->linesize[0];
+            check(row[0] == 128 + 8 * ((y / 8) % 2) && row[3839] == row[0]);
+        }
+        auto broken = jpeg;
+        broken[broken.size() - 5] ^= 1;
+        check(!bands->decode(broken.data(), broken.size(), 94));
+        check(!bands->decode(jpeg.data(), jpeg.size() - 2, 95));
+    }
+    for (auto format : {AV_PIX_FMT_NV12, AV_PIX_FMT_YUYV422}) {
+        SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", L"1");
+        CaptureCompressedDecoder d;
+        check(d.open(CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr));
+        AVFrame* dst = av_frame_alloc();
+        check(dst != nullptr);
+        dst->format = format;
+        dst->width = 3840;
+        dst->height = 2160;
+        check(av_frame_get_buffer(dst, 64) == 0);
+        auto comment = jpeg;
+        comment.insert(comment.begin() + 2, {255, 254, 0, 5, 'c', 'o', 'm'});
+        int64_t time = 123;
+        for (auto p : {&jpeg, &comment, &jpeg}) {
+            AVFrame* out = nullptr;
+            bool hw = true;
+            check(d.decode(p->data(), p->size(), time, dst, &out, hw));
+            check(!hw && out == dst && out->pts == time && out->color_range == AVCOL_RANGE_JPEG);
+            for (int y = 0; y < 2160; y++) {
+                auto row = out->data[0] + y * out->linesize[0];
+                for (int x = 0; x < 3840; x++) {
+                    const auto expected = 128 + 8 * ((y / 8) % 2);
+                    if (format == AV_PIX_FMT_YUYV422)
+                        check(row[2 * x] == expected && row[2 * x + 1] == 128);
+                    else
+                        check(row[x] == expected && out->data[1][(y / 2) * out->linesize[1] + x] == 128);
+                }
+            }
+            time += 166667;
+        }
+        av_frame_free(&dst);
+    }
+}
+} // namespace
+int main() {
+    try {
+        run();
+        puts("MJPEG bands OK");
+        return 0;
+    } catch (const std::exception& e) {
+        puts(e.what());
+        return 1;
+    }
+}
