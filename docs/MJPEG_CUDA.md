@@ -4,7 +4,7 @@ Build on Windows x64 with `-DVEYRA_CUDA_MJPEG=ON` and a CUDA toolkit supporting 
 
 In **Capture card**, select MJPEG under **Pixel format**, choose **GPU (CUDA)** under **MJPEG decoder**, then reconnect. **Stock decoder** remains the default.
 
-The GPU path handles baseline 8-bit 4:2:2 frames with the header layout in `tests/unit/MjpegDetail.h` and one MCU per restart interval. It supports even dimensions up to 3840×2160. Unsupported frames fall back to [CPU Fast](MJPEG_CPU_BANDS.md) or whole-frame decoding.
+The GPU path handles baseline 8-bit 4:2:2 frames with the header layout in `tests/unit/MjpegDetail.h` and one MCU per restart interval. It supports even dimensions up to 3840×2160. Unsupported frames fall back to [CPU Fast](MJPEG_CPU_BANDS.md) or whole-frame decoding. The next compatible frame resumes CUDA with a fresh comparison after signal loss. A CUDA device or resource failure keeps capture on the CPU until reconnect.
 
 **Decoder** shows the mean decode time over the last second. Hover for the active backend and 95th percentile. Timing includes format conversion and fallback, and excludes USB transfer, frame generation and display.
 

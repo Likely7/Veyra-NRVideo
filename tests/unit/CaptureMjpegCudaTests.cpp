@@ -172,8 +172,28 @@ void run(ID3D12Device* device, int width, int height) {
 
     // No caller-side reset between packets. A real format failure must
     // publish the changed software pixels and clear all resident metadata.
+    const auto beforeResync = info->pictureId;
     decode(target, comment, Mode::Stock);
-    decode(target, packet, Mode::Stock);
+    decode(target, comment, Mode::Stock);
+    decode(target, different, Mode::Gpu);
+    check(!info->pictureRepeat && info->pictureId > beforeResync);
+    decode(target, different, Mode::Gpu);
+    check(info->pictureRepeat);
+    // A restarted encoder can supply a different valid set of Huffman tables.
+    if (width == 1280) {
+        auto swapped = mjpeg_fixture::detail(width, height, 8, true);
+        auto truncated = swapped;
+        truncated.resize(truncated.size() / 2);
+        truncated.insert(truncated.end(), {255, 217});
+        AVFrame* out = nullptr;
+        bool hw = false;
+        gpu.decode(truncated.data(), truncated.size(), index, target, &out, hw);
+        check(!info->residentReady);
+        decode(target, swapped, Mode::Gpu);
+        check(!info->pictureRepeat);
+        decode(target, packet, Mode::Gpu);
+        check(info->pictureRepeat);
+    }
     // Exaggerating the stuffed AC coefficient exceeds the 8-bit transform
     // range. A resident result would disagree with the software IDCT.
     gpu.close();
@@ -183,6 +203,8 @@ void run(ID3D12Device* device, int width, int height) {
     auto extreme = different;
     extreme[8] = 12;
     decode(target, extreme, std::thread::hardware_concurrency() >= 4 ? Mode::CpuFast : Mode::Stock);
+    decode(target, packet, Mode::Gpu);
+    check(!info->pictureRepeat);
     av_frame_free(&spare);
     gpu.close();
     cpu.close();

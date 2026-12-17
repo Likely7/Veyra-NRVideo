@@ -201,7 +201,8 @@ __global__ void inverse(const short* __restrict__ coeff, uchar4* out, Geometry s
         out[(row + 4) * shape.pitchPairs + x] = lines[t / 64 + 4][col];
 }
 // Check the exact SOF/SOS/DQT/DHT layout and validate all restart markers.
-bool inspect(const byte_t* a, size_t bytes, Input& input, std::vector<byte_t>& saved, Tables* tables, Geometry shape) {
+bool inspect(const byte_t* a, size_t bytes, Input& input, std::vector<byte_t>& saved,
+             std::unique_ptr<Tables>& tables, Geometry shape) {
     const unsigned groups = shape.groups;
     if (bytes < 186 || bytes > maximum || a[0] != 255 || a[1] != 216 || a[bytes - 2] != 255 || a[bytes - 1] != 217)
         return false;
@@ -221,10 +222,13 @@ bool inspect(const byte_t* a, size_t bytes, Input& input, std::vector<byte_t>& s
     if (memcmp(a + p, sof, sizeof sof))
         return false;
     p += sizeof sof;
-    if (!tables && (saved.size() + p + 20 >= bytes || memcmp(saved.data(), a + p, saved.size())))
-        return false;
-    if (tables) {
-        const int start = p;
+    // A reconnect can change the Huffman tables. Publish a new cache key
+    // only after the complete packet passes validation.
+    const int start = p;
+    if (saved.empty() || saved.size() + p + 20 >= bytes || memcmp(saved.data(), a + p, saved.size())) {
+        if (a[p] != 255 || a[p + 1] != 196)
+            return false;
+        tables = std::make_unique<Tables>();
         for (int i = 0; i < 4; i++) {
             if (size_t(p + 21) >= bytes)
                 return false;
@@ -253,9 +257,9 @@ bool inspect(const byte_t* a, size_t bytes, Input& input, std::vector<byte_t>& s
                 return false;
             p += len + 2;
         }
-        saved.assign(a + start, a + p);
     } else
         p += int(saved.size());
+    const int tableEnd = p;
     const byte_t endheader[] = {255, 221, 0, 4, 0, 1, 255, 218, 0, 12, 3, 1, 0, 2, 17, 3, 17, 0, 63, 0};
     if (p + sizeof endheader >= bytes - 2 || memcmp(a + p, endheader, sizeof endheader))
         return false;
@@ -285,6 +289,8 @@ bool inspect(const byte_t* a, size_t bytes, Input& input, std::vector<byte_t>& s
             return false;
     if (count != groups - 1 || input.offsets[count] >= bytes - 2)
         return false;
+    if (tables)
+        saved.assign(a + start, a + tableEnd);
     input.offsets[groups] = unsigned(bytes);
     input.invalid = 0;
     memcpy(input.data, a, bytes);
@@ -475,18 +481,18 @@ struct State {
         pool.push_back(std::move(item));
         return pool.back().get();
     }
-    bool decode(CaptureUploadFrame& frame, const byte_t* data, size_t size, bool consecutive) {
+    bool decode(CaptureUploadFrame& frame, const byte_t* data, size_t size, bool consecutive, bool& packetRejected) {
         if (owner.Get() != frame.device.Get() || !frame.direct || frame.gpuBusy() || frame.width != shape.width ||
             frame.height != shape.height || frame.pitch != 4 * shape.pitchPairs || frame.bytes != length)
             return false;
         C(cudaSetDevice(gpu));
-        if (saved.empty()) {
-            auto tables = std::make_unique<Tables>();
-            if (!inspect(data, size, *host, saved, tables.get(), shape))
-                return false;
-            C(cudaMemcpy(lut, tables.get(), sizeof(Tables), cudaMemcpyHostToDevice));
-        } else if (!inspect(data, size, *host, saved, nullptr, shape))
+        std::unique_ptr<Tables> tables;
+        if (!inspect(data, size, *host, saved, tables, shape)) {
+            packetRejected = true;
             return false;
+        }
+        if (tables)
+            C(cudaMemcpy(lut, tables.get(), sizeof(Tables), cudaMemcpyHostToDevice));
         auto* surface = surfaceFor(frame);
         if (!surface)
             return false;
@@ -506,8 +512,10 @@ struct State {
         // One completion point on the decode worker before publication. The
         // reverse handoff uses the existing per-frame D3D12 read fence above.
         C(cudaStreamSynchronize(s));
-        if (host->invalid)
+        if (host->invalid) {
+            packetRejected = true;
             return false;
+        }
         memcpy(frame.proxy, summary->proxy, sizeof(summary->proxy));
         frame.proxyValid = true;
         frame.pictureRepeat = haveReference && summary->over <= tolerance;
@@ -524,7 +532,8 @@ struct State {
 } // namespace
 void releaseMjpegCuda(void* state) noexcept { delete static_cast<State*>(state); }
 bool decodeMjpegCuda(void*& opaque, pipeline::CaptureUploadFrame& frame, const uint8_t* data,
-                     size_t size, bool consecutive) noexcept {
+                     size_t size, bool consecutive, bool& packetRejected) noexcept {
+    packetRejected = false;
     DeviceScope scope;
     if (scope.old < 0 || !frame.device || !data)
         return false;
@@ -536,7 +545,7 @@ bool decodeMjpegCuda(void*& opaque, pipeline::CaptureUploadFrame& frame, const u
             if (!state->setup(frame))
                 return false;
         }
-        return state->decode(frame, data, size, consecutive);
+        return state->decode(frame, data, size, consecutive, packetRejected);
     } catch (...) {
         return false;
     }

@@ -11,7 +11,7 @@ inline constexpr Extent testSizes[] = {
     {640, 480}, {720, 480}, {854, 480}, {1024, 768}, {1280, 720}, {1366, 768},
     {1448, 1086}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3440, 1440}, {3840, 2160}
 };
-inline std::vector<uint8_t> detail(int width, int height, uint8_t yQuantizer = 8) {
+inline std::vector<uint8_t> detail(int width, int height, uint8_t yQuantizer = 8, bool swapDcCodes = false) {
     std::vector<uint8_t> b{255, 216};
     for (int c = 0; c < 2; ++c) {
         b.insert(b.end(), {255, 219, 0, 67, uint8_t(c)});
@@ -27,7 +27,10 @@ inline std::vector<uint8_t> detail(int width, int height, uint8_t yQuantizer = 8
         // DC 10 = four bits. AC 0 = EOB, 10 = eight bits, 110 = four bits.
         b.insert(b.end(), {255, 196, 0, 21, uint8_t(c), 1, 1});
         b.insert(b.end(), 14, 0);
-        b.insert(b.end(), {0, 4});
+        if (swapDcCodes)
+            b.insert(b.end(), {4, 0});
+        else
+            b.insert(b.end(), {0, 4});
         b.insert(b.end(), {255, 196, 0, 22, uint8_t(16 + c), 1, 1, 1});
         b.insert(b.end(), 13, 0);
         b.insert(b.end(), {0, 8, 4});
@@ -51,7 +54,10 @@ inline std::vector<uint8_t> detail(int width, int height, uint8_t yQuantizer = 8
             }
         };
         for (unsigned i = 0; i < 4; ++i) {
-            put(2, 2);
+            if (swapDcCodes)
+                put(1, 0);
+            else
+                put(2, 2);
             put(4, (m + i * 5) % 16);
             if (!i && m % 37 == 0) {
                 put(2, 2);

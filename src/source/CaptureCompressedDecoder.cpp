@@ -75,10 +75,10 @@ struct CaptureCompressedDecoder::Impl {
     unsigned width = 0, height = 0;
     media::FFmpegVideoDecoder decoder;
     std::unique_ptr<CaptureMjpegBands> bands;
-    bool bandsReported=false;
+    bool bandsReported = false, bandFallbackReported = false, lastBands = false;
 #ifdef VEYRA_CUDA_MJPEG
     void* cudaState = nullptr;
-    bool tryCuda = false, lastCuda = false;
+    bool tryCuda = false, lastCuda = false, cudaReported = false, cudaFallbackReported = false;
 #endif
 
     AVCodecParameters* parameters = nullptr;
@@ -212,10 +212,10 @@ struct CaptureCompressedDecoder::Impl {
 #ifdef VEYRA_CUDA_MJPEG
         releaseMjpegCuda(cudaState);
         cudaState = nullptr;
-        tryCuda = lastCuda = false;
+        tryCuda = lastCuda = cudaReported = cudaFallbackReported = false;
 #endif
         bands.reset();
-        bandsReported=false;
+        bandsReported = bandFallbackReported = lastBands = false;
 
         if (sws) { sws_freeContext(sws); sws = nullptr; }
         if (parameters) { avcodec_parameters_free(&parameters); parameters = nullptr; }
@@ -475,8 +475,8 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
     // No upload or a pending read fence is transient. Decode only this packet
     // on CPU and keep the CUDA stream and its shared surfaces for the next.
     if (p.tryCuda && targetUpload && targetUpload->direct && softwareTarget->format == AV_PIX_FMT_YUYV422) {
-        const bool first = !p.cudaState;
-        if (decodeMjpegCuda(p.cudaState, *targetUpload, data, bytes, consecutive)) {
+        bool packetRejected = false;
+        if (decodeMjpegCuda(p.cudaState, *targetUpload, data, bytes, consecutive, packetRejected)) {
             p.lastCuda = true;
             auto* f = softwareTarget;
             f->pts = f->best_effort_timestamp = pts100ns;
@@ -489,19 +489,29 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
             f->color_trc = AVCOL_TRC_UNSPECIFIED;
             f->flags = AV_FRAME_FLAG_KEY;
             average(p.decodeMs, started, std::chrono::steady_clock::now());
-            if (first) log::info("capture-decode","Resident CUDA MJPEG active on the rendering adapter");
+            if (!p.cudaReported) {
+                log::info("capture-decode","Resident CUDA MJPEG active on the rendering adapter");
+                p.cudaReported = true;
+            }
             *out = f;
             ++p.frames;
             p.error.clear();
             return true;
         }
-        releaseMjpegCuda(p.cudaState);
-        p.cudaState = nullptr;
-        p.tryCuda = false;
-        log::warn("capture-decode","CUDA MJPEG unavailable, retrying this packet on CPU");
+        if (!packetRejected) {
+            // Device and interop failures must not trigger a costly setup loop.
+            releaseMjpegCuda(p.cudaState);
+            p.cudaState = nullptr;
+            p.tryCuda = false;
+            log::warn("capture-decode","CUDA MJPEG device unavailable, switching to CPU");
+        } else if (!p.cudaFallbackReported) {
+            log::warn("capture-decode","CUDA MJPEG rejected a packet, using CPU for this frame");
+            p.cudaFallbackReported = true;
+        }
     }
 #endif
     if (p.bands && !receiveOnly) {
+        p.lastBands = false;
         const bool fused = softwareTarget->format == AV_PIX_FMT_YUYV422;
         if (auto* frame = p.bands->decode(data, bytes, pts100ns, fused ? softwareTarget : nullptr,
                                           fused ? &Impl::packYuy2Rows : nullptr)) {
@@ -515,6 +525,7 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
                 return false;
             average(p.decodeMs, started, decoded);
             average(p.convertMs, decoded, std::chrono::steady_clock::now());
+            p.lastBands = true;
             if (!p.bandsReported) {
                 if (fused)
                     log::info("capture-decode",
@@ -529,10 +540,12 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
             p.error.clear();
             return true;
         }
-        // Unknown layout or damaged packet. Use the original decoder on this
-        // very packet and for the rest of the session on this worker.
-        p.bands.reset();
-        log::warn("capture-decode", "MJPEG bands unavailable, using standard decoder");
+        // During HDMI resync the card may briefly send a different JPEG layout.
+        // Retry this packet whole and let the next one qualify independently.
+        if (!p.bandFallbackReported) {
+            log::warn("capture-decode", "MJPEG packet unsuitable for bands, using standard decoder for this frame");
+            p.bandFallbackReported = true;
+        }
     }
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (!receiveOnly) {
@@ -634,14 +647,14 @@ MjpegDecoderMode CaptureCompressedDecoder::mjpegBackend() const
 #ifdef VEYRA_CUDA_MJPEG
     if (p_->lastCuda) return MjpegDecoderMode::Gpu;
 #endif
-    return p_->bands ? MjpegDecoderMode::CpuFast : MjpegDecoderMode::Stock;
+    return p_->lastBands ? MjpegDecoderMode::CpuFast : MjpegDecoderMode::Stock;
 }
 const char* CaptureCompressedDecoder::backendName() const
 {
 #ifdef VEYRA_CUDA_MJPEG
     if (p_->lastCuda) return "CUDA-MJPEG-resident";
 #endif
-    if (p_->bands && p_->bandsReported) return "MJPEG-bands";
+    if (p_->lastBands) return "MJPEG-bands";
     if (p_->hardware) return p_->decoder.decodePathName();
     if (p_->hardwareRequested) return p_->preferredD3D11 ? "software(after d3d11va)" : "software(after d3d12va)";
     return p_->decoder.opened() ? "software" : "none";
