@@ -1,5 +1,8 @@
 #include "veyra/source/CaptureCompressedDecoder.h"
 #include "CaptureMjpegBands.h"
+#ifdef VEYRA_CUDA_MJPEG
+#include "CaptureMjpegCuda.h"
+#endif
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -73,6 +76,10 @@ struct CaptureCompressedDecoder::Impl {
     media::FFmpegVideoDecoder decoder;
     std::unique_ptr<CaptureMjpegBands> bands;
     bool bandsReported=false;
+#ifdef VEYRA_CUDA_MJPEG
+    void* cudaState = nullptr;
+    bool tryCuda = false;
+#endif
 
     AVCodecParameters* parameters = nullptr;
     SwsContext* sws = nullptr;
@@ -194,6 +201,11 @@ struct CaptureCompressedDecoder::Impl {
 
     void close()
     {
+#ifdef VEYRA_CUDA_MJPEG
+        releaseMjpegCuda(cudaState);
+        cudaState = nullptr;
+        tryCuda = false;
+#endif
         bands.reset();
         bandsReported=false;
 
@@ -334,6 +346,11 @@ bool CaptureCompressedDecoder::open(CaptureCodec codec, unsigned width, unsigned
     p.codec = codec;
     p.width = width;
     p.height = height;
+#ifdef VEYRA_CUDA_MJPEG
+    wchar_t gpu[2]{};
+    p.tryCuda = !p.stream && codec == CaptureCodec::Mjpeg && width == 3840 && height == 2160 &&
+        !extradataBytes && GetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA",gpu,2)==1 && gpu[0]==L'1';
+#endif
     wchar_t enableBands[2]{};
     if (!p.stream && codec == CaptureCodec::Mjpeg && width == 3840 && height == 2160 && !extradataBytes &&
         GetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", enableBands, 2) == 1 && enableBands[0] == L'1') {
@@ -418,6 +435,35 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
         const double ms = std::chrono::duration<double, std::milli>(to - from).count();
         value = value > 0 ? value * 0.95 + ms * 0.05 : ms;
     };
+#ifdef VEYRA_CUDA_MJPEG
+    if (p.tryCuda && !receiveOnly && softwareTarget->format == AV_PIX_FMT_YUYV422) {
+        auto* upload = pipeline::captureUploadFrame(softwareTarget);
+        const bool first = !p.cudaState;
+        if (upload && softwareTarget->data[0] == upload->mapped &&
+            decodeMjpegCuda(p.cudaState,*upload,data,bytes)) {
+            auto* f = softwareTarget;
+            f->pts = f->best_effort_timestamp = pts100ns;
+            f->pkt_dts = AV_NOPTS_VALUE;
+            f->duration = 0;
+            f->time_base = {0,1};
+            f->color_range = AVCOL_RANGE_JPEG;
+            f->colorspace = AVCOL_SPC_BT470BG;
+            f->color_primaries = AVCOL_PRI_UNSPECIFIED;
+            f->color_trc = AVCOL_TRC_UNSPECIFIED;
+            f->flags = AV_FRAME_FLAG_KEY;
+            average(p.decodeMs, started, std::chrono::steady_clock::now());
+            if (first) log::info("capture-decode","Resident CUDA MJPEG active on the rendering adapter");
+            *out = f;
+            ++p.frames;
+            p.error.clear();
+            return true;
+        }
+        releaseMjpegCuda(p.cudaState);
+        p.cudaState = nullptr;
+        p.tryCuda = false;
+        log::warn("capture-decode","CUDA MJPEG unavailable, retrying this packet on CPU");
+    }
+#endif
     if (p.bands && !receiveOnly) {
         const bool fused = softwareTarget->format == AV_PIX_FMT_YUYV422;
         if (auto* frame = p.bands->decode(data, bytes, pts100ns, fused ? softwareTarget : nullptr,
@@ -548,6 +594,9 @@ bool CaptureCompressedDecoder::surfaceBusy() const { return p_->decoder.receiveS
 void CaptureCompressedDecoder::recoverAtKeyframe() { p_->decoder.recoverAtKeyframe(); }
 const char* CaptureCompressedDecoder::backendName() const
 {
+#ifdef VEYRA_CUDA_MJPEG
+    if (p_->cudaState) return "CUDA-MJPEG-resident";
+#endif
     if (p_->hardware) return p_->decoder.decodePathName();
     if (p_->hardwareRequested) return p_->preferredD3D11 ? "software(after d3d11va)" : "software(after d3d12va)";
     return p_->decoder.opened() ? "software" : "none";

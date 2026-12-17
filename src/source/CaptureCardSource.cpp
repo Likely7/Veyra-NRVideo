@@ -2360,9 +2360,14 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         p.layout.chromaOffset=size_t(p.layout.stride)*p.layout.height;
         p.layout.sampleBytes=p.layout.chromaOffset+size_t(p.layout.chromaStride)*(p.layout.height/2);
         p.layout.duration=compressedDuration;
+        bool useCuda = false;
+#ifdef VEYRA_CUDA_MJPEG
+        wchar_t gpu[2]{};
+        useCuda = GetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA",gpu,2)==1 && gpu[0]==L'1';
+#endif
         wchar_t preserve422[2]{};
         if(codec==CaptureCodec::Mjpeg && compressedWidth==3840 && compressedHeight==2160 &&
-            GetEnvironmentVariableW(L"VEYRA_MJPEG_422",preserve422,2)==1 && preserve422[0]==L'1'){
+            (useCuda || (GetEnvironmentVariableW(L"VEYRA_MJPEG_422",preserve422,2)==1 && preserve422[0]==L'1'))){
             // Same compressed input, preserve vertical chroma in the existing packed GPU path.
             p.layout.format=AV_PIX_FMT_YUYV422;
             p.layout.packing=CapturePacking::Yuy2;
@@ -2527,7 +2532,14 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
             wchar_t bandFlag[2]{};
             const bool bandMode=p.layout.width==3840 && p.layout.height==2160 &&
                 GetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS",bandFlag,2)==1 && bandFlag[0]==L'1';
-            const unsigned wanted=bandMode?2u:std::clamp(cores/4,2u,4u);
+            // A single ordered worker owns the GPU last-new-picture reference.
+            bool resident = false;
+#ifdef VEYRA_CUDA_MJPEG
+            wchar_t gpu[2]{};
+            resident = p.layout.format == AV_PIX_FMT_YUYV422 &&
+                GetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA",gpu,2)==1 && gpu[0]==L'1';
+#endif
+            const unsigned wanted = resident ? 1u : bandMode ? 2u : std::clamp(cores/4,2u,4u);
             for(unsigned i=1;i<wanted;++i){
                 auto decoder=std::make_unique<CaptureCompressedDecoder>();
                 if(!decoder->open(p.codec,p.layout.width,p.layout.height,nullptr,0,nullptr,nullptr))break;
