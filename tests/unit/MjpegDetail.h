@@ -11,6 +11,10 @@ inline std::vector<uint8_t> detail(uint8_t yQuantizer = 8) {
     for (int c = 0; c < 2; ++c) {
         b.insert(b.end(), {255, 219, 0, 67, uint8_t(c)});
         b.insert(b.end(), 64, c ? 8 : yQuantizer);
+        // Keep the stuffed 0xff AC magnitude within an 8-bit image's
+        // transform range, even when the DC quantizer changes.
+        if (!c)
+            b[b.size() - 63] = 1;
     }
     b.insert(b.end(), {255, 192, 0, 17, 8, 8, 112, 15, 0, 3, 1, 33, 0, 2, 17, 1, 3, 17, 1});
     for (int c = 0; c < 2; ++c) {
