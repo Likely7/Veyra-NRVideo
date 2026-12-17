@@ -5,9 +5,11 @@ This path targets 3840×2160 baseline 8-bit MJPEG with 4:2:2 sampling, one MCU p
 ## Build and run
 
 1. Use the normal Windows x64 FFmpeg build with a CUDA toolkit supporting C++20. Add `-DVEYRA_CUDA_MJPEG=ON` at CMake configure time. The default build has no CUDA requirement for this feature.
-2. In the PowerShell session used to launch that build, set `$env:VEYRA_MJPEG_CUDA = '1'`. Select 3840×2160 MJPEG. The decoder selects packed 4:2:2 automatically. The rendering adapter must match a CUDA device by LUID and support compute capability 8.0 or higher.
-3. Check the capture log for `CUDA-MJPEG-resident`. For an optional CPU fallback with parallel bands, also enable `VEYRA_MJPEG_BANDS=1` as described in [the CPU guide](MJPEG_CPU_BANDS.md).
-4. To disable the feature, clear the flag with `Remove-Item Env:VEYRA_MJPEG_CUDA` and restart the application.
+2. Open **Capture card**, select 3840 × 2160 and choose MJPEG under **Pixel format**. Use **MJPEG decoder** directly below it, then **Connect and start**. The setting takes effect when the connection opens. The choice is saved across sessions and carried through automatic reconnects.
+3. **Stock decoder** is the default. **CPU Fast** enables parallel band decoding and packed YUY2. **GPU (CUDA)** selects the resident decoder with CPU Fast and then whole-frame software decoding as fallbacks. The GPU choice is disabled in builds without CUDA. Both accelerated choices preserve the input's vertical 4:2:2 chroma when available.
+4. The rendering adapter must match a CUDA device by LUID and support compute capability 8.0 or higher. Check the capture log for `CUDA-MJPEG-resident` to confirm which backend actually ran. Select Stock and reconnect to return to the standard path.
+
+Older capture URLs without a decoder choice still honor `VEYRA_MJPEG_CUDA=1` and the [CPU flags](MJPEG_CPU_BANDS.md). An explicit selection in the dialog takes priority over all three legacy flags.
 
 ## Ownership and fallback
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "veyra/source/CaptureFrameRate.h"
+#include "veyra/source/MjpegDecoderMode.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -219,15 +220,22 @@ inline const CaptureFormat* retargetCaptureFormat(std::span<const CaptureFormat>
 
 constexpr bool validCaptureAudioChannels(unsigned channels) { return channels == 0 || channels == 6 || channels == 8; }
 
-inline std::wstring capturePathOptions(double fps,std::wstring_view encodedKey,unsigned audioChannels=0){
+inline std::wstring capturePathOptions(double fps,std::wstring_view encodedKey,unsigned audioChannels=0,
+                                       MjpegDecoderMode decoder=MjpegDecoderMode::Legacy){
     std::wstring result;
     if(fps>0)result=std::format(L"?fps={:.6f}",fps);
     if(!encodedKey.empty())result+=std::format(L"{}format={}",result.empty()?L"?":L"&",encodedKey);
     if(audioChannels)result+=std::format(L"{}audioChannels={}",result.empty()?L"?":L"&",audioChannels);
+    if (decoder != MjpegDecoderMode::Legacy) {
+        const auto name = decoder == MjpegDecoderMode::Gpu ? L"gpu" : decoder == MjpegDecoderMode::CpuFast ? L"cpu" : L"stock";
+        result += std::format(L"{}mjpegDecoder={}", result.empty() ? L"?" : L"&", name);
+    }
     return result;
 }
 
-inline bool parseCapturePathOptions(std::wstring_view query,double& fps,std::wstring& encodedKey,unsigned& audioChannels){
+inline bool parseCapturePathOptions(std::wstring_view query,double& fps,std::wstring& encodedKey,unsigned& audioChannels,
+                                    MjpegDecoderMode* decoder=nullptr){
+    if (decoder) *decoder = MjpegDecoderMode::Legacy;
     fps=0;encodedKey.clear();audioChannels=0;bool haveFps=false,haveKey=false;
     if(query.empty())return false;
     while(!query.empty()){
@@ -239,6 +247,12 @@ inline bool parseCapturePathOptions(std::wstring_view query,double& fps,std::wst
             const auto key=option.substr(7);
             if(haveKey||key.empty()||key.size()>4096||key.size()%4||key.find_first_not_of(L"0123456789abcdefABCDEF")!=std::wstring_view::npos)return false;
             haveKey=true;encodedKey=key;
+        }else if(option.starts_with(L"mjpegDecoder=")){
+            if (!decoder || *decoder != MjpegDecoderMode::Legacy) return false;
+            if (option == L"mjpegDecoder=stock") *decoder = MjpegDecoderMode::Stock;
+            else if (option == L"mjpegDecoder=cpu") *decoder = MjpegDecoderMode::CpuFast;
+            else if (option == L"mjpegDecoder=gpu") *decoder = MjpegDecoderMode::Gpu;
+            else return false;
         }else if(option==L"audioChannels=6"||option==L"audioChannels=8"){
             if(audioChannels)return false;
             audioChannels=option.back()==L'6'?6:8;

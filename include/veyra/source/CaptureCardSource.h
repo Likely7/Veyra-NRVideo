@@ -71,7 +71,9 @@ public:
     static std::optional<int> recommendCaptureAudio(std::wstring_view videoPath,
         std::span<const CaptureDevice> videoDevices, std::span<const CaptureDevice> audioDevices);
     static std::wstring makeCapturePath(unsigned videoIndex,const CaptureDevice& video,
-        int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride=0,double requestedFps=0,std::wstring_view formatKey={},unsigned audioChannels=0);
+        int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride=0,double requestedFps=0,std::wstring_view formatKey={},unsigned audioChannels=0,
+        MjpegDecoderMode decoder=MjpegDecoderMode::Legacy);
+    static bool cudaMjpegBuilt();
     static std::vector<CaptureFormat> formats(unsigned device);
     static std::vector<CaptureFormat> formatsByPath(std::wstring_view devicePath,CaptureFormatQueryInfo* query=nullptr,
         std::wstring_view preferredKey={},std::wstring_view requestedResolution={});

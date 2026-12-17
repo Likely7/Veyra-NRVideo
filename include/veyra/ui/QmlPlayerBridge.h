@@ -179,6 +179,9 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int captureHiddenFrameRates READ captureHiddenFrameRates NOTIFY captureChanged)
     Q_PROPERTY(QString captureFrameRateId READ captureFrameRateId WRITE setCaptureFrameRateId NOTIFY captureChanged)
     Q_PROPERTY(QVariantList capturePixelOptions READ capturePixelOptions NOTIFY captureChanged)
+    Q_PROPERTY(bool captureMjpegEligible READ captureMjpegEligible NOTIFY captureChanged)
+    Q_PROPERTY(bool captureMjpegCudaBuilt READ captureMjpegCudaBuilt CONSTANT)
+    Q_PROPERTY(int captureMjpegDecoder READ captureMjpegDecoder WRITE setCaptureMjpegDecoder NOTIFY captureChanged)
     Q_PROPERTY(QString capturePixelId READ capturePixelId WRITE setCapturePixelId NOTIFY captureChanged)
     Q_PROPERTY(QVariantList captureAudioInputs READ captureAudioInputs NOTIFY captureChanged)
     Q_PROPERTY(QString captureAudioInputStatus READ captureAudioInputStatus NOTIFY snapshotChanged)
@@ -910,6 +913,10 @@ public:
     QString captureFrameRateId() const;
     void setCaptureFrameRateId(const QString& id);
     QVariantList capturePixelOptions() const;
+    bool captureMjpegEligible() const;
+    bool captureMjpegCudaBuilt() const;
+    int captureMjpegDecoder() const;
+    void setCaptureMjpegDecoder(int mode);
     QString capturePixelId() const;
     void setCapturePixelId(const QString& id);
     QVariantList captureAudioInputs() const;

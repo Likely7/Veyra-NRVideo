@@ -802,12 +802,12 @@ bool parseInt(std::wstring_view text,int& value){
     if(text.empty())return false;const std::wstring copy(text);size_t consumed=0;try{value=std::stoi(copy,&consumed);}catch(...){return false;}return consumed==copy.size();
 }
 bool parseUnsigned(std::wstring_view text,unsigned& value){int parsed=0;if(!parseInt(text,parsed)||parsed<0)return false;value=static_cast<unsigned>(parsed);return true;}
-struct CaptureSelection {unsigned videoIndex=0;int format=0;int audio=kCaptureAudioDisabled;unsigned colorOverride=0,audioChannels=0;double requestedFps=0;bool stable=false;std::wstring videoPath,audioPath,formatKey;};
+struct CaptureSelection {MjpegDecoderMode decoder=MjpegDecoderMode::Legacy;unsigned videoIndex=0;int format=0;int audio=kCaptureAudioDisabled;unsigned colorOverride=0,audioChannels=0;double requestedFps=0;bool stable=false;std::wstring videoPath,audioPath,formatKey;};
 bool parseCapturePath(std::wstring_view path,CaptureSelection& selection){
     selection={};
     if(const auto query=path.find(L'?');query!=std::wstring_view::npos){
         std::wstring encodedKey;
-        if(!parseCapturePathOptions(path.substr(query+1),selection.requestedFps,encodedKey,selection.audioChannels)||!decodePath(encodedKey,selection.formatKey))return false;
+        if(!parseCapturePathOptions(path.substr(query+1),selection.requestedFps,encodedKey,selection.audioChannels,&selection.decoder)||!decodePath(encodedKey,selection.formatKey))return false;
         path=path.substr(0,query);
     }
     constexpr std::wstring_view prefix=L"capture2:";
@@ -1857,12 +1857,19 @@ std::optional<int> CaptureCardSource::recommendCaptureAudio(std::wstring_view vi
     return {};
 }
 
-std::wstring CaptureCardSource::makeCapturePath(unsigned videoIndex,const CaptureDevice& video,int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride,double requestedFps,std::wstring_view formatKey,unsigned audioChannels){
+bool CaptureCardSource::cudaMjpegBuilt() {
+#ifdef VEYRA_CUDA_MJPEG
+    return true;
+#else
+    return false;
+#endif
+}
+std::wstring CaptureCardSource::makeCapturePath(unsigned videoIndex,const CaptureDevice& video,int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride,double requestedFps,std::wstring_view formatKey,unsigned audioChannels,MjpegDecoderMode decoder){
     if(!validCaptureFrameRate(requestedFps)||!validCaptureColorOverride(colorOverride)||!validCaptureAudioChannels(audioChannels))return {};
     if(audioMode==kCaptureAudioGc573Lpcm&&(audio||!isGc573CaptureDevice(video.path)))return {};
     if(audioChannels&&(video.path.empty()||(audioMode==kCaptureAudioFromVideoDevice
        ? audio||decklink::isPath(video.path) : audioMode<0||!audio||audio->wasapi||audio->path.empty())))return {};
-    const auto suffix=capturePathOptions(requestedFps,encodePath(formatKey),audioChannels);
+    const auto suffix=capturePathOptions(requestedFps,encodePath(formatKey),audioChannels,decoder);
     if(audio&&audio->wasapi){
         if(video.path.empty()||audio->path.empty())return {};
         return std::format(L"capture2:{}:{}:{}:{}:{}{}",encodePath(video.path),format,audio->audioMode(),encodePath(audio->path),colorOverride,suffix);
@@ -2260,6 +2267,15 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
     // silently open another format or an intelligent-connect RGB converter.
     const bool compressedPath=!direct&&!nativeSupported&&codec!=CaptureCodec::None&&!desc.legacyCaptureRgbForDiagnostic;
     if(compressedPath){p.compressedPath=true;p.codec=codec;}
+    const auto mjpeg = selection.decoder;
+    const bool legacyMjpeg = mjpeg == MjpegDecoderMode::Legacy;
+    wchar_t gpuFlag[2]{}, bandFlag[2]{}, packedFlag[2]{};
+    const bool useCuda = cudaMjpegBuilt() && (mjpeg == MjpegDecoderMode::Gpu ||
+        (legacyMjpeg && GetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA",gpuFlag,2)==1 && gpuFlag[0]==L'1'));
+    const bool useBands = mjpeg == MjpegDecoderMode::CpuFast || mjpeg == MjpegDecoderMode::Gpu ||
+        (legacyMjpeg && GetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS",bandFlag,2)==1 && bandFlag[0]==L'1');
+    const bool preserve422 = useCuda || (!legacyMjpeg && useBands) ||
+        (legacyMjpeg && GetEnvironmentVariableW(L"VEYRA_MJPEG_422",packedFlag,2)==1 && packedFlag[0]==L'1');
     AM_MEDIA_TYPE connected{};
     if(compressedPath){
         ComPtr<IPin> input,output;
@@ -2279,7 +2295,8 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         if(SUCCEEDED(hr)){
             const auto extradata=captureCompressedExtradata(*native,codec);
             if(!p.compressedDecoder.open(codec,compressedWidth,compressedHeight,extradata.data(),extradata.size(),
-                static_cast<ID3D12Device*>(desc.d3d12Device),static_cast<ID3D12CommandQueue*>(desc.d3d12Queue))){
+                static_cast<ID3D12Device*>(desc.d3d12Device),static_cast<ID3D12CommandQueue*>(desc.d3d12Queue),
+                CaptureCompressedDecoder::HardwareMode::Default, mjpeg)){
                 log::error("capture-decode",std::format("no usable decoder for codec={}; refusing implicit RGB conversion",captureCodecKey(codec)));
                 error_=L"所选采集格式的解码器初始化失败，请选择其他格式。";
                 hr=VFW_E_INVALIDMEDIATYPE;
@@ -2360,14 +2377,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         p.layout.chromaOffset=size_t(p.layout.stride)*p.layout.height;
         p.layout.sampleBytes=p.layout.chromaOffset+size_t(p.layout.chromaStride)*(p.layout.height/2);
         p.layout.duration=compressedDuration;
-        bool useCuda = false;
-#ifdef VEYRA_CUDA_MJPEG
-        wchar_t gpu[2]{};
-        useCuda = GetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA",gpu,2)==1 && gpu[0]==L'1';
-#endif
-        wchar_t preserve422[2]{};
-        if(codec==CaptureCodec::Mjpeg && compressedWidth==3840 && compressedHeight==2160 &&
-            (useCuda || (GetEnvironmentVariableW(L"VEYRA_MJPEG_422",preserve422,2)==1 && preserve422[0]==L'1'))){
+        if(codec==CaptureCodec::Mjpeg && compressedWidth==3840 && compressedHeight==2160 && preserve422){
             // Same compressed input, preserve vertical chroma in the existing packed GPU path.
             p.layout.format=AV_PIX_FMT_YUYV422;
             p.layout.packing=CapturePacking::Yuy2;
@@ -2529,20 +2539,14 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         p.compressedOrder=p.lastPublishedOrder=p.reorderDrops=0;
         if(p.mjpegParallel){
             // Keep two frames in flight with the opt-in intra-frame workers.
-            wchar_t bandFlag[2]{};
-            const bool bandMode=p.layout.width==3840 && p.layout.height==2160 &&
-                GetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS",bandFlag,2)==1 && bandFlag[0]==L'1';
+            const bool bandMode=p.layout.width==3840 && p.layout.height==2160 && useBands;
             // A single ordered worker owns the GPU last-new-picture reference.
-            bool resident = false;
-#ifdef VEYRA_CUDA_MJPEG
-            wchar_t gpu[2]{};
-            resident = p.layout.format == AV_PIX_FMT_YUYV422 &&
-                GetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA",gpu,2)==1 && gpu[0]==L'1';
-#endif
+            const bool resident = p.layout.format == AV_PIX_FMT_YUYV422 && useCuda;
             const unsigned wanted = resident ? 1u : bandMode ? 2u : std::clamp(cores/4,2u,4u);
             for(unsigned i=1;i<wanted;++i){
                 auto decoder=std::make_unique<CaptureCompressedDecoder>();
-                if(!decoder->open(p.codec,p.layout.width,p.layout.height,nullptr,0,nullptr,nullptr))break;
+                if(!decoder->open(p.codec,p.layout.width,p.layout.height,nullptr,0,nullptr,nullptr,
+                    CaptureCompressedDecoder::HardwareMode::Default, mjpeg))break;
                 p.extraDecoders.push_back(std::move(decoder));
             }
             p.compressedQueueLimit=std::max<size_t>(3u,1u+p.extraDecoders.size());
@@ -3389,7 +3393,7 @@ bool CaptureCardSource::reconnect(float gain,unsigned syncMode,int offsetMs){
         return false;
     }
     auto reopen=desc;reopen.path=std::format(L"capture2:{}:{}:{}:{}:{}",encodePath(selection.videoPath),format,selection.audio,encodePath(selection.audioPath),selection.colorOverride);
-    reopen.path+=capturePathOptions(selection.requestedFps,encodePath(key),selection.audioChannels);
+    reopen.path+=capturePathOptions(selection.requestedFps,encodePath(key),selection.audioChannels,selection.decoder);
     bool ok=configure(reopen);
     if(ok&&!decklink::isPath(selection.videoPath)){const auto& current=p_->info;
         ok=current.width==expected.width&&current.height==expected.height&&captureFrameRateMatches(expected.averageFps,p_->layout.duration)&&current.color.pixelFormat==expected.color.pixelFormat&&

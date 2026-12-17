@@ -34,9 +34,12 @@ void run() {
         check(!bands->decode(jpeg.data(), jpeg.size() - 2, 95));
     }
     for (auto format : {AV_PIX_FMT_NV12, AV_PIX_FMT_YUYV422}) {
-        SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", L"1");
+        const bool packed = format == AV_PIX_FMT_YUYV422;
+        SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", packed ? nullptr : L"1");
         CaptureCompressedDecoder d;
-        check(d.open(CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr));
+        check(d.open(CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr,
+                     CaptureCompressedDecoder::HardwareMode::Default,
+                     packed ? MjpegDecoderMode::CpuFast : MjpegDecoderMode::Legacy));
         AVFrame* dst = av_frame_alloc();
         check(dst != nullptr);
         dst->format = format;

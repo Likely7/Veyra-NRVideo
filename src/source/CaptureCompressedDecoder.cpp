@@ -338,7 +338,8 @@ CaptureCompressedDecoder::CaptureCompressedDecoder() : p_(std::make_unique<Impl>
 CaptureCompressedDecoder::~CaptureCompressedDecoder() = default;
 
 bool CaptureCompressedDecoder::open(CaptureCodec codec, unsigned width, unsigned height,
-    const uint8_t* extradata, size_t extradataBytes, ID3D12Device* device, ID3D12CommandQueue* queue, HardwareMode mode)
+    const uint8_t* extradata, size_t extradataBytes, ID3D12Device* device, ID3D12CommandQueue* queue, HardwareMode mode,
+    MjpegDecoderMode mjpeg)
 {
     auto& p = *p_;
     p.close();
@@ -349,11 +350,13 @@ bool CaptureCompressedDecoder::open(CaptureCodec codec, unsigned width, unsigned
 #ifdef VEYRA_CUDA_MJPEG
     wchar_t gpu[2]{};
     p.tryCuda = !p.stream && codec == CaptureCodec::Mjpeg && width == 3840 && height == 2160 &&
-        !extradataBytes && GetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA",gpu,2)==1 && gpu[0]==L'1';
+        !extradataBytes && (mjpeg == MjpegDecoderMode::Gpu ||
+            (mjpeg == MjpegDecoderMode::Legacy && GetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA",gpu,2)==1 && gpu[0]==L'1'));
 #endif
     wchar_t enableBands[2]{};
     if (!p.stream && codec == CaptureCodec::Mjpeg && width == 3840 && height == 2160 && !extradataBytes &&
-        GetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", enableBands, 2) == 1 && enableBands[0] == L'1') {
+        (mjpeg == MjpegDecoderMode::CpuFast || mjpeg == MjpegDecoderMode::Gpu ||
+         (mjpeg == MjpegDecoderMode::Legacy && GetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", enableBands, 2) == 1 && enableBands[0] == L'1'))) {
         const int workers = CaptureMjpegBands::bandCount(std::thread::hardware_concurrency());
         if (workers > 0)
             p.bands = CaptureMjpegBands::create(workers);

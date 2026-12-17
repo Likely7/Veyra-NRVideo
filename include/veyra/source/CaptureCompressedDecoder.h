@@ -11,6 +11,7 @@
 #include <string>
 
 #include "veyra/source/CaptureCodec.h"
+#include "veyra/source/MjpegDecoderMode.h"
 
 struct AVFrame;
 struct ID3D12Device;
@@ -59,7 +60,8 @@ public:
 
     bool open(CaptureCodec codec, unsigned width, unsigned height,
         const uint8_t* extradata, size_t extradataBytes,
-        ID3D12Device* device, ID3D12CommandQueue* queue, HardwareMode mode = HardwareMode::Default);
+        ID3D12Device* device, ID3D12CommandQueue* queue, HardwareMode mode = HardwareMode::Default,
+        MjpegDecoderMode mjpeg = MjpegDecoderMode::Legacy);
 
     // Decodes one payload; data=nullptr, bytes=0 receives remaining output
     // without submitting input or EOS. Drain this way before the next payload.

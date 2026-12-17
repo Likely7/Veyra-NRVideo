@@ -84,10 +84,15 @@ void verify(ID3D12Device* d, pipeline::CaptureUploadFrame& frame, unsigned char*
 }
 void run(ID3D12Device* device) {
     source::CaptureCompressedDecoder cpu, gpu;
-    SetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA", nullptr);
-    check(cpu.open(source::CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr));
+    using Hardware = source::CaptureCompressedDecoder::HardwareMode;
     SetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA", L"1");
-    check(gpu.open(source::CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, device, nullptr));
+    SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", L"1");
+    check(cpu.open(source::CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr,
+                   Hardware::Default, source::MjpegDecoderMode::Stock));
+    SetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA", nullptr);
+    SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", nullptr);
+    check(gpu.open(source::CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, device, nullptr,
+                   Hardware::Default, source::MjpegDecoderMode::Gpu));
     auto* target = pipeline::allocCaptureUploadFrame(device, AV_PIX_FMT_YUYV422, 3840, 2160);
     auto* ref = av_frame_alloc();
     check(target && ref);

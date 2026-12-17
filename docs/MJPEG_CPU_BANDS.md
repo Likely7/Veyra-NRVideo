@@ -1,6 +1,8 @@
 # Low-latency 4K MJPEG capture on CPU
 
-This opt-in path processes a single JPEG in horizontal strips using persistent FFmpeg workers. Standard capture remains the default. The two switches are process environment variables. Set them before launching Veyra and reopen the capture connection after changing the launch environment.
+This opt-in path processes a single JPEG in horizontal strips using persistent FFmpeg workers. Standard capture remains the default. In **Capture card**, pick 3840 × 2160 and MJPEG, then choose **CPU Fast** under **MJPEG decoder**. Connect again to apply the setting. CPU Fast enables both options below. Select **Stock decoder** to disable them. See [the CUDA guide](MJPEG_CUDA.md) for GPU fallback behavior.
+
+These environment variables still apply to older capture URLs without an explicit decoder setting.
 
 | Variable | Value | Effect |
 | --- | --- | --- |
