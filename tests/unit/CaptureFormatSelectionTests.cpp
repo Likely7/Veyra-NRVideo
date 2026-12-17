@@ -1,5 +1,6 @@
 #include "veyra/source/CaptureFormatSelection.h"
 #include "veyra/source/CaptureFrameIntervals.h"
+#include "MjpegDetail.h"
 #include <array>
 #include <iostream>
 #include <vector>
@@ -36,6 +37,28 @@ int main(){
     check(selectCaptureFormat(scan,4,L"1080-30:scan=3")==&scan[1],"interlace identity overrides stale index");
     check(selectCaptureFormat(std::span<const CaptureFormat>(scan.data(),1),9,L"1080-30")==&scan[0],"unique legacy scan key migrates safely");
     double fps=0;std::wstring key;unsigned audioChannels=0;
+    for (auto [width, height] : mjpeg_fixture::testSizes) {
+        CaptureFormat format{};
+        format.width = width;
+        format.height = height;
+        format.pixel = L"MJPG";
+        check(captureMjpegDecoderAvailable(format), "show decoder for supported MJPG");
+        format.pixel = L"MJPEG";
+        check(captureMjpegDecoderAvailable(format), "show decoder for supported MJPEG");
+        format.supported = false;
+        check(!captureMjpegDecoderAvailable(format), "hide decoder for unsupported sizes");
+        format.supported = true;
+        format.pixel = L"NV12";
+        check(!captureMjpegDecoderAvailable(format), "hide decoder for raw capture");
+    }
+    MjpegDecoderMode decoder{};
+    for (auto mode : {MjpegDecoderMode::Stock, MjpegDecoderMode::CpuFast, MjpegDecoderMode::Gpu, MjpegDecoderMode::Legacy}) {
+        const auto query = capturePathOptions(59.94, L"0034004B", 6, mode);
+        check(parseCapturePathOptions(std::wstring_view(query).substr(1), fps, key, audioChannels, &decoder) &&
+              decoder == mode && fps == 59.94 && key == L"0034004B" && audioChannels == 6, "MJPEG mode roundtrip");
+    }
+    for (auto bad : {L"mjpegDecoder=", L"mjpegDecoder=other", L"mjpegDecoder=gpu&mjpegDecoder=cpu"})
+        check(!parseCapturePathOptions(bad, fps, key, audioChannels, &decoder), "invalid decoder rejected");
     for(double requested:{0.,29.97,40.,60.}){
         for(unsigned requestedChannels:{0u,6u,8u}){
             const auto query=capturePathOptions(requested,L"0034004B",requestedChannels);

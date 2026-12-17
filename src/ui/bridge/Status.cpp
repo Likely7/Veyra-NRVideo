@@ -195,6 +195,19 @@ QVariantList QmlPlayerBridge::stageTimings() const {
         {"呈现", Stage::Blit, "#58CAD4"},
     };
     const double budget = stageBudgetMs();
+    const auto& decode = s.captureMjpegTiming;
+    if (s.running && s.capture && decode.fresh(std::chrono::steady_clock::now())) {
+        // Host elapsed time includes completed GPU work and output packing.
+        // Keep it out of the GPU timestamp aggregates and enhancement totals.
+        const auto backend = decode.backend == source::MjpegDecoderMode::Gpu ? QStringLiteral("GPU (CUDA)") :
+            decode.backend == source::MjpegDecoderMode::CpuFast ? tr("快速 CPU") : tr("原版解码器");
+        out << QVariantMap{{"label", tr("解码器")}, {"decoder", backend},
+                           {"ms", decode.meanMs}, {"p95", decode.p95Ms}, {"measured", true},
+                           {"samples", QVariant::fromValue<qulonglong>(decode.samples)},
+                           {"domain", QStringLiteral("MJPEG worker wall time")},
+                           {"color", QStringLiteral("#70CEFF")},
+                           {"fraction", budget > 0.01 ? decode.meanMs / budget : 0.0}};
+    }
     const auto& chain = impl_->chain;
     const auto path = timingPath(chain, impl_->layout, impl_->acceptedChain);
     std::array<unsigned, engine::kMaxChainNodes> ordinals{};
@@ -263,7 +276,8 @@ QVariantList QmlPlayerBridge::cpuTimings() const {
         const bool measured=queuedFramesKnown()&&sample.samples&&sample.p95.has_value();
         return QVariantMap{{"label",label},{"measured",measured},{"p95",measured?*sample.p95:0.0}};
     };
-    QVariantList out{row(tr("解码"),Stage::Decode),row(tr("提交"),Stage::Submit),
+    const auto readLabel = impl_->snapshot.captureMjpegTiming.samples ? tr("读取视频帧") : tr("解码");
+    QVariantList out{row(readLabel,Stage::Decode),row(tr("提交"),Stage::Submit),
         row(tr("命令槽等待"),Stage::SlotWait),row(tr("GPU 就绪等待"),Stage::ReadyWait),
         row(tr("调度等待"),Stage::DeadlineWait),row(tr("呈现"),Stage::Present)};
     impl_->cpuTimingsGen = impl_->telemetryGeneration;

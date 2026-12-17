@@ -1,4 +1,5 @@
 #pragma once
+#include "veyra/source/CaptureDecodeTiming.h"
 #include "veyra/source/IFrameSource.h"
 #include "veyra/source/CaptureColorOverride.h"
 #include "veyra/source/CaptureFormatSelection.h"
@@ -45,6 +46,7 @@ struct CaptureMetrics {
     uint64_t received=0, delivered=0, dropped=0;
     double callbackFps=0, readAgeMs=0, frameAgeMs=0;
     bool sampledBlack=false; // Sparse source pixels, not input signal detection.
+    CaptureDecodeTiming mjpegTiming;
 };
 struct CaptureFormatQueryInfo {
     long code=0;
@@ -71,7 +73,9 @@ public:
     static std::optional<int> recommendCaptureAudio(std::wstring_view videoPath,
         std::span<const CaptureDevice> videoDevices, std::span<const CaptureDevice> audioDevices);
     static std::wstring makeCapturePath(unsigned videoIndex,const CaptureDevice& video,
-        int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride=0,double requestedFps=0,std::wstring_view formatKey={},unsigned audioChannels=0);
+        int format,int audioMode,const CaptureDevice* audio,unsigned colorOverride=0,double requestedFps=0,std::wstring_view formatKey={},unsigned audioChannels=0,
+        MjpegDecoderMode decoder=MjpegDecoderMode::Legacy);
+    static bool cudaMjpegBuilt();
     static std::vector<CaptureFormat> formats(unsigned device);
     static std::vector<CaptureFormat> formatsByPath(std::wstring_view devicePath,CaptureFormatQueryInfo* query=nullptr,
         std::wstring_view preferredKey={},std::wstring_view requestedResolution={});

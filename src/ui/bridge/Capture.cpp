@@ -316,6 +316,27 @@ QVariantList QmlPlayerBridge::capturePixelOptions() const {
         return captureChoiceList(source::capturePixelOptions(impl_->captureFormatList, source::captureRateSample(impl_->captureFormatList,impl_->captureResolutionChoice,impl_->captureRateChoice)));
     });
 }
+bool QmlPlayerBridge::captureMjpegEligible() const {
+    const auto& i = *impl_;
+    const auto* f = source::selectCapturePixelFormat(i.captureFormatList, i.captureResolutionChoice,
+                                                     i.captureRateChoice, i.captureFormatKey);
+    return f && source::captureMjpegDecoderAvailable(*f);
+}
+bool QmlPlayerBridge::captureMjpegCudaBuilt() const {
+    return source::CaptureCardSource::cudaMjpegBuilt();
+}
+int QmlPlayerBridge::captureMjpegDecoder() const {
+    const int mode = impl_->prefInt("captureMjpegDecoder", 0);
+    if (mode == 2 && !captureMjpegCudaBuilt()) return 1;
+    return mode >= 0 && mode <= 2 ? mode : 0;
+}
+void QmlPlayerBridge::setCaptureMjpegDecoder(int mode) {
+    if (mode < 0 || mode > 2 || (mode == 2 && !captureMjpegCudaBuilt())) return;
+    impl_->prefs["captureMjpegDecoder"] = mode;
+    if (!impl_->savePrefs()) emit notice(tr("采集设置保存失败，请检查配置目录是否可写"), true);
+    emit preferencesChanged();
+    emit captureChanged();
+}
 QString QmlPlayerBridge::capturePixelId() const {
     const auto* format = source::selectCapturePixelFormat(impl_->captureFormatList,impl_->captureResolutionChoice,impl_->captureRateChoice,impl_->captureFormatKey);
     return format ? utf8Of(format->key) : QString();
@@ -747,7 +768,9 @@ bool QmlPlayerBridge::startCaptureSession(bool startupFullscreen) {
         }
     }
     const auto path = source::CaptureCardSource::makeCapturePath(unsigned(device), i.captureVideo[size_t(device)], format->index, audio,
-                                                                 audioDevice, i.captureColor, i.captureFps, format->key, i.captureAudioChannels);
+                                                                 audioDevice, i.captureColor, i.captureFps, format->key, i.captureAudioChannels,
+                                                                 captureMjpegEligible() ? static_cast<source::MjpegDecoderMode>(captureMjpegDecoder())
+                                                                                        : source::MjpegDecoderMode::Legacy);
     if (path.empty()) { emit notice(tr("无法生成采集连接参数"), true); return false; }
     if(!i.persistCaptureSelection())emit notice(tr("采集设置保存失败，请检查配置目录是否可写"),true);
     i.facade.noteCaptureSession({i.captureDevice, format->key, i.facade.presets().entries().empty() ? std::wstring{} : wideOf(currentPresetName()),
