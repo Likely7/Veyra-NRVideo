@@ -30,9 +30,14 @@ void run() {
     check(stats.samples == 20 && std::abs(stats.meanMs - 1.05) < 1e-6 && stats.p95Ms == 1.9);
     check(stats.backend == MjpegDecoderMode::Gpu);
     window.add(milliseconds(2), MjpegDecoderMode::CpuFast, start + milliseconds(30));
-    check(window.read(start + milliseconds(31)).backend == MjpegDecoderMode::CpuFast);
+    stats = window.read(start + milliseconds(31));
+    check(stats.backend == MjpegDecoderMode::CpuFast && stats.samples == 1 && stats.meanMs == 2 && stats.p95Ms == 2);
+    check(stats.fresh(start + milliseconds(1029)) && !stats.fresh(start + milliseconds(1030)));
+    window.add(milliseconds(1), MjpegDecoderMode::Gpu, start + milliseconds(32));
+    stats = window.read(start + milliseconds(33));
+    check(stats.backend == MjpegDecoderMode::Gpu && stats.samples == 21 && stats.p95Ms == 1.9);
     check(window.read(start + milliseconds(1020)).samples == 1);
-    check(window.read(start + milliseconds(1200)).samples == 0);
+    check(window.read(start + milliseconds(1032)).samples == 0);
     for (int i = 0; i < 300; ++i)
         window.add(milliseconds(3), MjpegDecoderMode::Stock, start + milliseconds(1500 + i * 4));
     stats = window.read(start + milliseconds(2700));

@@ -196,7 +196,7 @@ QVariantList QmlPlayerBridge::stageTimings() const {
     };
     const double budget = stageBudgetMs();
     const auto& decode = s.captureMjpegTiming;
-    if (s.running && s.capture && decode.samples) {
+    if (s.running && s.capture && decode.fresh(std::chrono::steady_clock::now())) {
         // Host elapsed time includes completed GPU work and output packing.
         // Keep it out of the GPU timestamp aggregates and enhancement totals.
         const auto backend = decode.backend == source::MjpegDecoderMode::Gpu ? QStringLiteral("GPU (CUDA)") :

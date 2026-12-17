@@ -1,5 +1,6 @@
 #include "veyra/source/CaptureCardSource.h"
 #include "veyra/source/CaptureStartFallback.h"
+#include "CaptureMjpegTargets.h"
 #include "veyra/sink/AudioGain.h"
 #include "veyra/source/DeckLinkCapture.h"
 #include "veyra/source/CaptureFrameRate.h"
@@ -1200,12 +1201,14 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
                 std::unique_lock lock(mutex);
                 decodeWake.wait(lock,[&]{return decodeStop||(!compressedQueue.empty()&&!compressedFree.empty());});
                 if(decodeStop)return;
+                target=takeMjpegTarget(compressedFree);
+                if(!target){
+                    // Releasing a clone outside the source does not signal decodeWake.
+                    decodeWake.wait_for(lock,std::chrono::milliseconds(2));
+                    continue;
+                }
                 sample=std::move(compressedQueue.front());compressedQueue.pop_front();
-                target=compressedFree.back();compressedFree.pop_back();
             }
-            // Upload-backed target: written once, straight into GPU upload memory.
-            pipeline::selectCaptureUploadTarget(*target);
-            if(auto* upload=pipeline::captureUploadFrame(target))upload->contentPictureId=0;
             AVFrame* decodedFrame=nullptr;bool hardware=false;
             // Wall time through final conversion or CUDA completion, excluding
             // queue residence, target selection and the publication lock.
@@ -1257,15 +1260,8 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             stamp.time=sample.time;stamp.arrival=sample.arrival;stamp.start=sample.start;stamp.end=sample.end;
             stamp.completeTime=sample.completeTime;stamp.bad=sample.bad;stamp.order=sample.order;
             if(!draining){metadata.push_back(stamp);if(metadata.size()>64)metadata.pop_front();}
-            // Upload-backed target (single-thread MJPEG): choose upload memory or CPU fallback
-            // before decoding so the decoder never overwrites a GPU-busy buffer or leaves
-            // direct=false with data[] pointing at write-combined upload memory.
-            pipeline::selectCaptureUploadTarget(*target);
-            if(auto* upload=pipeline::captureUploadFrame(target))upload->contentPictureId=0;
-            const auto decodeStart = Clock::now();
             const bool produced=compressedDecoder.decode(draining?nullptr:sample.payload.data(),draining?0:sample.payload.size(),
                 int64_t(sample.time*1e7),target,&decodedFrame,hardware);
-            const auto elapsed = Clock::now() - decodeStart;
             if(!draining&&sample.payload.capacity()){std::lock_guard lock(mutex);returnPayload(std::move(sample.payload));}
             if(!produced){
                 draining=false;
@@ -1292,8 +1288,6 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
             }
             {
                 std::lock_guard lock(mutex);
-                if (codec == CaptureCodec::Mjpeg)
-                    mjpegWindow.add(elapsed, compressedDecoder.mjpegBackend(), Clock::now());
                 if(hardware){
                     AVFrame* cloned=av_frame_clone(decodedFrame);
                     if(!cloned){++compressedErrors;workerFrame=target;continue;}
@@ -2545,14 +2539,16 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         // Keep a bounded 3-packet queue (matching 2.2.2) so USB bursts and
         // parallel MJPEG workers do not drop queue-head frames (#529).
         p.compressedQueueLimit=3u;
-        p.mjpegParallel=p.codec==CaptureCodec::Mjpeg&&cores>=4&&GetEnvironmentVariableW(L"VEYRA_TEST_MJPEG_SINGLE",nullptr,0)==0;
+        // Single-worker MJPEG needs the same clone-aware upload pool as parallel MJPEG.
+        p.mjpegParallel=p.codec==CaptureCodec::Mjpeg;
         p.compressedOrder=p.lastPublishedOrder=p.reorderDrops=0;
         if(p.mjpegParallel){
             // Keep two frames in flight with the opt-in intra-frame workers.
             const bool bandMode=p.layout.width==3840 && p.layout.height==2160 && useBands;
             // A single ordered worker owns the GPU last-new-picture reference.
             const bool resident = p.layout.format == AV_PIX_FMT_YUYV422 && useCuda;
-            const unsigned wanted = resident ? 1u : bandMode ? 2u : std::clamp(cores/4,2u,4u);
+            const bool single = resident || cores < 4 || GetEnvironmentVariableW(L"VEYRA_TEST_MJPEG_SINGLE",nullptr,0);
+            const unsigned wanted = single ? 1u : bandMode ? 2u : std::clamp(cores/4,2u,4u);
             for(unsigned i=1;i<wanted;++i){
                 auto decoder=std::make_unique<CaptureCompressedDecoder>();
                 if(!decoder->open(p.codec,p.layout.width,p.layout.height,nullptr,0,nullptr,nullptr,
@@ -2560,12 +2556,11 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
                 p.extraDecoders.push_back(std::move(decoder));
             }
             p.compressedQueueLimit=std::max<size_t>(3u,1u+p.extraDecoders.size());
-            // Every worker holds one target while it decodes; two more cover the
-            // mailbox and the frame the reader owns. The ordinary mailbox frames
-            // are not part of this pool.
+            // One per worker plus mailbox, reader and a cached picture held
+            // across a skipped duplicate. No CPU placeholders enter this pool.
             av_frame_free(&p.frame);av_frame_free(&p.pendingFrame);
             unsigned uploadTargets=0;
-            for(size_t i=0;i<p.extraDecoders.size()+3;++i){
+            for(size_t i=0;i<p.extraDecoders.size()+4;++i){
                 AVFrame* frame=GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_CPU_FRAMES",nullptr,0)==0?
                     pipeline::allocCaptureUploadFrame(static_cast<ID3D12Device*>(desc.d3d12Device),p.layout.format,p.layout.width,p.layout.height):nullptr;
                 if(frame)++uploadTargets;
@@ -2581,13 +2576,9 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
             log::info("capture-decode",std::format("parallel MJPEG decode workers={} targets={} uploadBacked={} queue={}",1+p.extraDecoders.size(),p.compressedFree.size(),uploadTargets,p.compressedQueueLimit));
         }else{
         for(int i=0;i<2;++i){
-            AVFrame* frame=(p.codec==CaptureCodec::Mjpeg&&GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_CPU_FRAMES",nullptr,0)==0)?
-                pipeline::allocCaptureUploadFrame(static_cast<ID3D12Device*>(desc.d3d12Device),p.layout.format,p.layout.width,p.layout.height):nullptr;
-            if(!frame){
-                frame=av_frame_alloc();if(!frame)return false;
-                frame->format=p.layout.format;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
-                if(av_frame_get_buffer(frame,32)<0){av_frame_free(&frame);return false;}
-            }
+            AVFrame* frame=av_frame_alloc();if(!frame)return false;
+            frame->format=p.layout.format;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
+            if(av_frame_get_buffer(frame,32)<0){av_frame_free(&frame);return false;}
             if(i==0)p.workerFrame=frame;else p.compressedFree.push_back(frame);
         }
         p.decodeStop=false;p.decodeThread=std::thread([&p]{p.decodeLoop();});

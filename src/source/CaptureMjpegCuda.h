@@ -7,5 +7,5 @@ struct CaptureUploadFrame;
 }
 namespace veyra::source {
 void releaseMjpegCuda(void* state) noexcept;
-bool decodeMjpegCuda(void*& state, pipeline::CaptureUploadFrame& frame, const uint8_t* data, size_t size) noexcept;
+bool decodeMjpegCuda(void*& state, pipeline::CaptureUploadFrame& frame, const uint8_t* data, size_t size, bool consecutive) noexcept;
 } // namespace veyra::source

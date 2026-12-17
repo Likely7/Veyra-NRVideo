@@ -2,18 +2,22 @@
 // Test-only GPU readback. Exercise the same packed texture copy used by EnhanceGraph.
 #include "veyra/source/CaptureCompressedDecoder.h"
 #include "veyra/pipeline/CaptureUploadFrame.h"
-#include "MjpegFixture.h"
+#include "MjpegDetail.h"
+#include "../../src/source/CaptureMjpegTargets.h"
+#include <thread>
 #include <dxgi1_6.h>
 #include <cstdio>
 #include <cuda_runtime_api.h>
 #include <stdexcept>
+#include <source_location>
+#include <string>
 
 using Microsoft::WRL::ComPtr;
 using namespace veyra;
 namespace {
-void check(bool ok) {
+void check(bool ok, std::source_location here = std::source_location::current()) {
     if (!ok)
-        throw std::runtime_error("resident decode assertion failed");
+        throw std::runtime_error("resident decode assertion failed at line " + std::to_string(here.line()));
 }
 void hr(HRESULT status) {
     if (FAILED(status))
@@ -75,7 +79,10 @@ void verify(ID3D12Device* d, pipeline::CaptureUploadFrame& frame, unsigned char*
     hr(read->Map(0, nullptr, &data));
     const auto* bytes = static_cast<const unsigned char*>(data);
     for (unsigned i = 0; i < pitch * height; ++i)
-        check(abs(int(bytes[i]) - expected[i]) <= 1);
+        if (abs(int(bytes[i]) - expected[i]) > 1) {
+            printf("Picture %llu byte %u CUDA=%u expected=%u\n", (unsigned long long)frame.pictureId, i, bytes[i], expected[i]);
+            check(false);
+        }
     for (unsigned j = 0; j < 36; ++j)
         for (unsigned x = 0; x < 64; ++x)
             check(!memcmp(frame.proxy + (64 * j + x) * 2, bytes + pitch * (j * height / 36) + 2 * (x * 3840 / 64),
@@ -102,28 +109,79 @@ void run(ID3D12Device* device) {
     check(av_frame_get_buffer(ref, 256) == 0 && ref->linesize[0] == 7680);
     auto* info = pipeline::captureUploadFrame(target);
     check(info != nullptr);
-    auto packet = mjpeg_fixture::frame();
-    auto different = packet;
-    different[7] = 16; // double the Y DC quantizer on alternate MCU rows
-    auto comment = packet;
+    using Mode = source::MjpegDecoderMode;
+    auto packet = mjpeg_fixture::detail();
+    auto different = mjpeg_fixture::detail(12);
+    auto comment = mjpeg_fixture::detail(16);
     comment.insert(comment.begin() + 2, {255, 254, 0, 5, 'a', 'b', 'c'});
     int index = 0;
-    for (auto* bytes : {&packet, &packet, &different, &comment, &packet}) {
-        pipeline::selectCaptureUploadTarget(*target);
+    auto decode = [&](AVFrame* dst, const auto& bytes, Mode expected) {
         AVFrame* out = nullptr;
         bool hw = false;
-        check(cpu.decode(bytes->data(), bytes->size(), index, ref, &out, hw) && out == ref && !hw);
-        check(gpu.decode(bytes->data(), bytes->size(), index, target, &out, hw) && out == target && !hw);
+        check(cpu.decode(bytes.data(), bytes.size(), index, ref, &out, hw) && out == ref && !hw);
+        check(gpu.decode(bytes.data(), bytes.size(), index, dst, &out, hw) && out == dst && !hw);
         check(out->pts == index && ref->colorspace == out->colorspace && ref->color_range == out->color_range);
-        check(info->proxyValid && info->direct);
-        if (index < 3) {
-            check(info->residentReady && info->resident && info->pictureValid);
-            check(info->pictureRepeat == (index == 1));
-            verify(device, *info, ref->data[0]);
-        } else
-            check(!info->residentReady && !info->pictureValid);
+        check(gpu.mjpegBackend() == expected);
+        auto* upload = pipeline::captureUploadFrame(dst);
+        if (expected == Mode::Gpu) {
+            check(upload->residentReady && upload->resident && upload->pictureValid && upload->proxyValid);
+            verify(device, *upload, ref->data[0]);
+        } else {
+            check(!upload->residentReady && !upload->pictureValid);
+            check(dst->linesize[0] == 7680 && !memcmp(dst->data[0], ref->data[0], 7680 * 2160));
+        }
         ++index;
-    }
+    };
+
+    // A kept picture is cloned for pause. A skipped duplicate returns its
+    // predecessor to the free list, but it must stay pinned across regrade.
+    auto* spare = pipeline::allocCaptureUploadFrame(device, AV_PIX_FMT_YUYV422, 3840, 2160);
+    check(spare != nullptr);
+    decode(target, packet, Mode::Gpu);
+    const auto firstId = info->pictureId;
+    auto* cached = av_frame_clone(target);
+    auto* firstPixels = av_frame_clone(ref);
+    check(cached && firstPixels && av_frame_make_writable(ref) == 0);
+    decode(spare, packet, Mode::Gpu);
+    check(pipeline::captureUploadFrame(spare)->pictureRepeat);
+    std::vector<AVFrame*> pool{spare, target};
+    check(source::takeMjpegTarget(pool) == spare && !source::takeMjpegTarget(pool));
+    decode(spare, different, Mode::Gpu);
+    check(!pipeline::captureUploadFrame(spare)->pictureRepeat);
+    check(cached->pts == 0 && pipeline::captureUploadFrame(cached)->pictureId == firstId);
+    verify(device, *pipeline::captureUploadFrame(cached), firstPixels->data[0]);
+    av_frame_free(&firstPixels);
+    av_frame_free(&cached);
+    check(source::takeMjpegTarget(pool) == target && pool.empty());
+
+    // One blocked fence must not retire CUDA or compare against stale history.
+    ComPtr<ID3D12Fence> hold;
+    hr(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&hold)));
+    info->gpuRead(hold.Get(), 1);
+    pool = {spare, target};
+    check(source::takeMjpegTarget(pool) == spare && source::takeMjpegTarget(pool) == target);
+    decode(target, packet, std::thread::hardware_concurrency() >= 4 ? Mode::CpuFast : Mode::Stock);
+    check(!info->direct && info->gpuBusy());
+    hr(hold->Signal(1));
+    decode(target, different, Mode::Gpu);
+    check(!info->pictureRepeat && info->pictureId > pipeline::captureUploadFrame(spare)->pictureId);
+    decode(target, different, Mode::Gpu);
+    check(info->pictureRepeat);
+
+    // No caller-side reset between packets. A real format failure must
+    // publish the changed software pixels and clear all resident metadata.
+    decode(target, comment, Mode::Stock);
+    decode(target, packet, Mode::Stock);
+    // Exaggerating the stuffed AC coefficient exceeds the 8-bit transform
+    // range. A resident result would disagree with the software IDCT.
+    gpu.close();
+    check(gpu.open(source::CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, device, nullptr,
+                   Hardware::Default, Mode::Gpu));
+    decode(target, packet, Mode::Gpu);
+    auto extreme = different;
+    extreme[8] = 12;
+    decode(target, extreme, std::thread::hardware_concurrency() >= 4 ? Mode::CpuFast : Mode::Stock);
+    av_frame_free(&spare);
     gpu.close();
     cpu.close();
     av_frame_free(&target);

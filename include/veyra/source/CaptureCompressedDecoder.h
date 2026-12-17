@@ -34,8 +34,8 @@ public:
     CaptureCompressedDecoder(const CaptureCompressedDecoder&) = delete;
     CaptureCompressedDecoder& operator=(const CaptureCompressedDecoder&) = delete;
 
-    // Backend order: MJPEG always decodes in software (drivers disagree on
-    // 4:2:0 vs 4:2:2 and there is no 4:2:2 hardware path); everything else
+    // MJPEG uses software by default, with optional CUDA decoding into
+    // shared D3D12 buffers for eligible 4:2:2 capture. Other compressed video
     // tries D3D12VA on the shared Veyra device first. A hardware decoder whose
     // first frame cannot be imported by the graph is closed and replaced by
     // the software decoder, which converts into `softwareTarget` instead.
@@ -70,6 +70,8 @@ public:
     //  - hardware=true: decoder-owned D3D12 or D3D11 surface;
     //  - hardware=false: converted into the caller-owned target. NV12 is the default.
     //    Opt-in 3840x2160 MJPEG capture can supply packed YUY2 instead.
+    //    For residentReady upload frames only the shared resource holds
+    //    current pixels. Keep an AVFrame reference until finished reading.
     // Returns false when the payload produced no frame (pending input) or the
     // decoder reported an error; see lastError()/waitingForInput().
     bool decode(const uint8_t* data, size_t bytes, int64_t pts100ns,

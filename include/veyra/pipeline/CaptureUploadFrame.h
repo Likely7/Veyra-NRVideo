@@ -15,9 +15,9 @@
 // callback (interleaveCaptureI420), which replaces the graph's swscale pass.
 //
 // Rules:
-//  - The frame keeps normal AVFrame semantics (data/linesize, ref-counted), so
-//    any consumer that does not know this header still works; it just reads
-//    write-combined memory, which is slow.
+//  - Ordinary upload frames have valid data/linesize. For residentReady
+//    MJPEG, the image lives only in resident. CPU planes are reserved for
+//    fallback. A clone pins the MJPEG target until its last reader releases it.
 //  - The graph stores the fence of the list that reads the buffer. While that
 //    fence is pending the callback must not write the buffer, so it fills the
 //    frame's CPU planes instead (direct=false) and the graph copies as before.

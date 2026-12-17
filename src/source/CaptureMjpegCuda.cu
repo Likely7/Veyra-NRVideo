@@ -112,7 +112,12 @@ __global__ void entropy(Input* in, const Tables* __restrict__ tables, short* coe
             ydc = v;
         if (block == 1)
             v += ydc;
-        if (abs(v * q[0]) > 32767) {
+        // An orthonormal 8x8 transform of centered 8-bit samples has
+        // norm <= 1024. Allow another half quantization step (<= 127.5).
+        // Extreme coefficients can overflow the software IDCT and produce
+        // opposite clipping, so route those packets through software.
+        constexpr int maxCoefficient = 1152;
+        if (abs(v * q[0]) > maxCoefficient) {
             atomicExch(&in->invalid, 1);
             return;
         }
@@ -126,7 +131,7 @@ __global__ void entropy(Input* in, const Tables* __restrict__ tables, short* coe
             if (!v && !r)
                 break;
             k += r;
-            if (k >= 64 || (!v && r != 15) || abs(v * q[k]) > 32767) {
+            if (k >= 64 || (!v && r != 15) || abs(v * q[k]) > maxCoefficient) {
                 atomicExch(&in->invalid, 1);
                 return;
             }
@@ -440,7 +445,7 @@ struct State {
         pool.push_back(std::move(item));
         return pool.back().get();
     }
-    bool decode(CaptureUploadFrame& frame, const byte_t* data, size_t size) {
+    bool decode(CaptureUploadFrame& frame, const byte_t* data, size_t size, bool consecutive) {
         if (owner.Get() != frame.device.Get() || !frame.direct || frame.gpuBusy() || frame.width != W ||
             frame.height != H || frame.pitch != 2 * W || frame.bytes != length)
             return false;
@@ -460,8 +465,10 @@ struct State {
         C(cudaMemsetAsync(stats, 0, sizeof(Stats), s));
         entropy<<<(groups + 127) / 128, 128, 0, s>>>(device, lut, coeff);
         inverse<<<groups / 8, 256, 0, s>>>(coeff, surface->ptr);
-        comparePicture<<<256, 256, 0, s>>>(surface->ptr, reference, stats, picture != 0);
-        remember<<<256, 256, 0, s>>>(surface->ptr, reference, stats, picture == 0);
+        // A CPU frame breaks the GPU comparison chain. Keep IDs monotonic.
+        const bool haveReference = picture != 0 && consecutive;
+        comparePicture<<<256, 256, 0, s>>>(surface->ptr, reference, stats, haveReference);
+        remember<<<256, 256, 0, s>>>(surface->ptr, reference, stats, !haveReference);
         C(cudaGetLastError());
         C(cudaMemcpyAsync(summary, stats, sizeof(Stats), cudaMemcpyDeviceToHost, s));
         C(cudaMemcpyAsync(&host->invalid, &device->invalid, sizeof(int), cudaMemcpyDeviceToHost, s));
@@ -472,7 +479,7 @@ struct State {
             return false;
         memcpy(frame.proxy, summary->proxy, sizeof(summary->proxy));
         frame.proxyValid = true;
-        frame.pictureRepeat = picture != 0 && summary->over <= tolerance;
+        frame.pictureRepeat = haveReference && summary->over <= tolerance;
         if (!frame.pictureRepeat)
             ++picture;
         frame.pictureId = (uint64_t(0xCD) << 56) | picture;
@@ -486,7 +493,7 @@ struct State {
 } // namespace
 void releaseMjpegCuda(void* state) noexcept { delete static_cast<State*>(state); }
 bool decodeMjpegCuda(void*& opaque, pipeline::CaptureUploadFrame& frame, const uint8_t* data,
-                     size_t size) noexcept {
+                     size_t size, bool consecutive) noexcept {
     DeviceScope scope;
     if (scope.old < 0 || !frame.device || !data)
         return false;
@@ -498,7 +505,7 @@ bool decodeMjpegCuda(void*& opaque, pipeline::CaptureUploadFrame& frame, const u
             if (!state->setup(frame.device.Get()))
                 return false;
         }
-        return state->decode(frame, data, size);
+        return state->decode(frame, data, size, consecutive);
     } catch (...) {
         return false;
     }

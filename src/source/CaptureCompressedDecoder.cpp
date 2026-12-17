@@ -78,7 +78,7 @@ struct CaptureCompressedDecoder::Impl {
     bool bandsReported=false;
 #ifdef VEYRA_CUDA_MJPEG
     void* cudaState = nullptr;
-    bool tryCuda = false;
+    bool tryCuda = false, lastCuda = false;
 #endif
 
     AVCodecParameters* parameters = nullptr;
@@ -204,7 +204,7 @@ struct CaptureCompressedDecoder::Impl {
 #ifdef VEYRA_CUDA_MJPEG
         releaseMjpegCuda(cudaState);
         cudaState = nullptr;
-        tryCuda = false;
+        tryCuda = lastCuda = false;
 #endif
         bands.reset();
         bandsReported=false;
@@ -438,12 +438,32 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
         const double ms = std::chrono::duration<double, std::milli>(to - from).count();
         value = value > 0 ? value * 0.95 + ms * 0.05 : ms;
     };
+    auto* targetUpload = p.codec == CaptureCodec::Mjpeg && !receiveOnly
+        ? pipeline::captureUploadFrame(softwareTarget) : nullptr;
+    if (targetUpload) {
+        if (!av_frame_is_writable(softwareTarget)) {
+            p.error = "MJPEG target is still retained";
+            ++p.failures;
+            return false;
+        }
+        // Reset resident/proxy/picture publication even on direct API reuse.
+        pipeline::selectCaptureUploadTarget(*softwareTarget);
+        targetUpload->contentPictureId = 0;
+        if (targetUpload->direct && targetUpload->gpuBusy()) {
+            p.error = "No safe MJPEG fallback buffer";
+            ++p.failures;
+            return false;
+        }
+    }
 #ifdef VEYRA_CUDA_MJPEG
-    if (p.tryCuda && !receiveOnly && softwareTarget->format == AV_PIX_FMT_YUYV422) {
-        auto* upload = pipeline::captureUploadFrame(softwareTarget);
+    const bool consecutive = p.lastCuda;
+    if (!receiveOnly) p.lastCuda = false;
+    // No upload or a pending read fence is transient. Decode only this packet
+    // on CPU and keep the CUDA stream and its shared surfaces for the next.
+    if (p.tryCuda && targetUpload && targetUpload->direct && softwareTarget->format == AV_PIX_FMT_YUYV422) {
         const bool first = !p.cudaState;
-        if (upload && softwareTarget->data[0] == upload->mapped &&
-            decodeMjpegCuda(p.cudaState,*upload,data,bytes)) {
+        if (decodeMjpegCuda(p.cudaState, *targetUpload, data, bytes, consecutive)) {
+            p.lastCuda = true;
             auto* f = softwareTarget;
             f->pts = f->best_effort_timestamp = pts100ns;
             f->pkt_dts = AV_NOPTS_VALUE;
@@ -598,14 +618,14 @@ void CaptureCompressedDecoder::recoverAtKeyframe() { p_->decoder.recoverAtKeyfra
 MjpegDecoderMode CaptureCompressedDecoder::mjpegBackend() const
 {
 #ifdef VEYRA_CUDA_MJPEG
-    if (p_->cudaState) return MjpegDecoderMode::Gpu;
+    if (p_->lastCuda) return MjpegDecoderMode::Gpu;
 #endif
     return p_->bands ? MjpegDecoderMode::CpuFast : MjpegDecoderMode::Stock;
 }
 const char* CaptureCompressedDecoder::backendName() const
 {
 #ifdef VEYRA_CUDA_MJPEG
-    if (p_->cudaState) return "CUDA-MJPEG-resident";
+    if (p_->lastCuda) return "CUDA-MJPEG-resident";
 #endif
     if (p_->bands && p_->bandsReported) return "MJPEG-bands";
     if (p_->hardware) return p_->decoder.decodePathName();
