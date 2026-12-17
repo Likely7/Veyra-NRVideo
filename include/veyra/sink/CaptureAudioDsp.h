@@ -21,9 +21,11 @@ struct CaptureSampleStats {float peak=0;uint64_t nonFinite=0,overRange=0;};
 // chasing an unachievable earlier PTS otherwise causes periodic endpoint gaps.
 inline double captureSafeCorrectionPpm(double requested,double current,double queuedMs,double reserveMs){
     const double slewed=current+std::clamp(requested-current,-250.0,250.0);
-    const double reservoirLimit=std::clamp((reserveMs-queuedMs)*500.0,-5000.0,5000.0);
+    // Recover up to a quarter of the deficit per 250 ms tick.
+    const double deficit=reserveMs-queuedMs;
+    const double reservoirLimit=deficit*(deficit>0?1000.0:500.0);
     // Safety overrides the downward slew immediately; keep the FIR history.
-    return std::clamp(std::max(slewed,reservoirLimit),-5000.0,5000.0);
+    return std::clamp(std::max(slewed,reservoirLimit),-5000.0,8000.0);
 }
 // One callback's worth of reserve covers the phase difference between the
 // capture and render devices, including 44.1 -> 48 kHz resampling blocks.
