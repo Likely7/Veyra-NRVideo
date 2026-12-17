@@ -1,5 +1,15 @@
 # 当前工作日志
 
+## 2026-12-17　7e5565b6 实卡连续 30 分钟复测
+
+[更新后的 HTML](file:///E:/项目/Veyra/reports/capture-root-20261216/index.html) · [三版对照](file:///E:/项目/Veyra/reports/capture-root-20261216/soak-overview.csv) · [内存](file:///E:/项目/Veyra/reports/capture-root-20261216/soak-memory.csv) · [复测方法](file:///E:/项目/Veyra/reports/capture-root-20261216/REPRODUCE.md)
+
+- 在 `E:/项目/Veyra` 下沿用 `capture-root-20261216`。脚本在 `tmp`，结果在 `reports`，播放器日志、逐帧 DXGI 和三秒一次的进程采样在 `tests/capture-root-20261216/soak-restart-20261217`。更新前的报告保存在 `archives/capture-root-20261216/prior-to-soak-20261217`。首次 `soak-20261217` 于 177.5 秒时退出，按要求重新开始，未拼接前次数据。
+- 解压的 NVIDIA 最终包程序与制包记录一致。复用 12 月 15 日 2.2.5 的隔离配置并核对采集、链路、VFG、界面和扫描记录选项。HWS UHD Video 1、UHD Audio 1、1080p YUY2、固定 144 Hz、全屏、静音监听、无额外超分，丝滑和 60 转 30 关闭，VFG 高档 2×、性能优化开启、960×540、ORT DirectML 图重放。运行 `python bench.py soak-restart-20261217 fix 1840` 后正常退出，退出码 0。
+- `python compare.py soak 1800 15 soak-restart-20261217` 与 `python soak_analysis.py`。正式窗口为本地时间 07:25:38.590 至 07:55:38.590，首次提交后第 15 秒起算。全屏及补帧在计时前已就绪。独立重算三版逐秒观测，最新 1,800 个点也与运行时增量记录一致。600 次进程采样全在前台，一个会话、一个配置修订和一个时间线编号，计时内无告警或错误。启动 15 秒内的 2 次超 25 ms 与 2 条输入时间线告警单列。末次运行时序日志仍为 dropped=0，退出汇总为 6，已在正式计时后。
+- 正式窗口观测 215,778 帧，平均 119.8767 FPS，逐秒标准差 0.3288，119 FPS 共 222 秒，120 FPS 共 1,578 秒。计数日志中有效生成 107,881 帧，过期、计算前跳过、无效和采集覆盖均为 0。超过 25 ms 为 0 次，最长 13.9484 ms。12 月 15 日同配置 2.2.5 存档为 110.6694 FPS、标准差 12.0807、过期 12,722、超 25 ms 一次。跨日实测未锁定游戏画面及后台负载。
+- 私有内存首尾 2,615.36 → 2,614.81 MiB，全程变化 −0.55 MiB，后 28 分钟趋势 +0.0173 MiB/min，末 10 分钟净增 1.01 MiB。2.2.5 同口径为 +321.24 MiB、+9.8366 MiB/min、末 10 分钟净增 95.02 MiB。本轮未复现原有持续增长。报告生成与校验使用 `python review.py`、`python checkpage.py`、`python soak_verify.py`、`python look.py large small soakram soakperiods`，检查曲线、数据链接和宽窄屏显示。
+
 ## 2026-12-16　7e5565b6 本地包验收
 
 从正式 2.2.5 经 6cb66bdb、11b2ffd4 累积到 7e5565b6，仅本地交付。[交互报告](file:///E:/项目/Veyra/reports/capture-root-20261216/index.html)与[复测命令和索引](file:///E:/项目/Veyra/reports/capture-root-20261216/REPRODUCE.md)。脚本、日志、验收文件和构建目录沿用下文同名任务。源码历史取自本地 `git blame` 与标签可达性，详见 `reports/capture-root-20261216/history.txt`。两秒保护及普通采集的单对间隔预算已在 2.2.3，2.2.5 与 6cb66bdb 都能复现临界波动。
