@@ -548,6 +548,7 @@ bool CaptureCompressedDecoder::surfaceBusy() const { return p_->decoder.receiveS
 void CaptureCompressedDecoder::recoverAtKeyframe() { p_->decoder.recoverAtKeyframe(); }
 const char* CaptureCompressedDecoder::backendName() const
 {
+    if (p_->bands && p_->bandsReported) return "MJPEG-bands";
     if (p_->hardware) return p_->decoder.decodePathName();
     if (p_->hardwareRequested) return p_->preferredD3D11 ? "software(after d3d11va)" : "software(after d3d12va)";
     return p_->decoder.opened() ? "software" : "none";

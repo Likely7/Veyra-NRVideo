@@ -2,6 +2,8 @@
 // A synthetic baseline frame, no capture card, private fixtures or encoders.
 #include "../../src/source/CaptureMjpegBands.h"
 #include "veyra/source/CaptureCompressedDecoder.h"
+#include "MjpegDetail.h"
+#include <cstring>
 #include <windows.h>
 #include <cstdio>
 #include <vector>
@@ -44,6 +46,39 @@ Bytes frame() {
     return b;
 }
 void run() {
+    // Compare both accelerated output and same-packet fallback to a separate
+    // whole-frame decoder. The fallback image differs from its predecessor.
+    SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", nullptr);
+    SetEnvironmentVariableW(L"VEYRA_MJPEG_CUDA", nullptr);
+    CaptureCompressedDecoder stock, fast;
+    check(stock.open(CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr));
+    SetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", L"1");
+    check(fast.open(CaptureCodec::Mjpeg, 3840, 2160, nullptr, 0, nullptr, nullptr));
+    auto* expected = av_frame_alloc();
+    auto* actual = av_frame_alloc();
+    for (auto* dst : {expected, actual}) {
+        check(dst != nullptr);
+        dst->format = AV_PIX_FMT_YUYV422;
+        dst->width = 3840;
+        dst->height = 2160;
+        check(av_frame_get_buffer(dst, 64) == 0);
+    }
+    for (int i = 0; i < 3; ++i) {
+        auto packet = mjpeg_fixture::detail(i == 1 ? 12 : 8);
+        if (i == 1)
+            packet.insert(packet.begin() + 2, {255, 254, 0, 5, 'c', 'o', 'm'});
+        AVFrame* out = nullptr;
+        bool hw = false;
+        check(stock.decode(packet.data(), packet.size(), i, expected, &out, hw) && out == expected && !hw);
+        check(fast.decode(packet.data(), packet.size(), i, actual, &out, hw) && out == actual && !hw);
+        const bool accelerated = i == 0 && CaptureMjpegBands::bandCount(std::thread::hardware_concurrency()) > 0;
+        check(std::strcmp(fast.backendName(), accelerated ? "MJPEG-bands" : "software") == 0);
+        for (int y = 0; y < 2160; ++y)
+            check(std::memcmp(expected->data[0] + y * expected->linesize[0], actual->data[0] + y * actual->linesize[0],
+                              7680) == 0);
+    }
+    av_frame_free(&expected);
+    av_frame_free(&actual);
     auto jpeg = frame();
     check(CaptureMjpegBands::bandCount(2) == 0 && CaptureMjpegBands::bandCount(32) == 15);
     check(!CaptureMjpegBands::create(0) && !CaptureMjpegBands::create(4));
