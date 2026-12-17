@@ -1,5 +1,18 @@
 # 当前工作日志
 
+## 2026-12-17　2.2.6 正式构建与本机交付
+
+[从 2.2.5 到 2.2.6 的修复清单](RELEASE_NOTES_2.2.6.md) · [成品和测试索引](file:///E:/项目/Veyra/reports/release-226-20261217/index.html)
+
+- 以 v2.2.5（4be50a12）为基线。从本地 main（7a2919b6）创建 codex/release-2.2.6，执行 `git merge --no-ff --no-commit codex/stability-next-20261213`。仅工作日志有冲突，按时间保留双方记录。合并提交 ad635fba 保留 Antigravity 的 NVIDIA 程序电源配置、角落 HUD 锁定与字幕防闪、IPTV，以及截至 df74d478 的稳定性修复。2d264285 补齐字幕更新器的 2.2.6 宿主支持、两条提醒的十种译文及 M3U 键盘测试。用 `git merge --ff-only codex/release-2.2.6` 合到本地 main。制包提交固定为 2d264285，后续只追加本记录。未推送、打标签或发布。
+- 路径均在 `E:/项目/Veyra/`。Release 构建在 `build/stability-next-20261213`。本轮目录标识为 `release-226-20261217`，分别在 tmp、logs、tests、reports、test-packages 下存放制包脚本、命令日志、隔离进程数据、验收报告和本机试用副本。下述 Python 脚本在本轮 tmp 中，由代码树作为工作目录调用。
+- `build.cmd` 调用 CMake 构建播放器、启动器、更新进程、分析器、AMD 工作进程和测试，最多两个并行作业。首轮链接时 MSVC 响应文件中 opus.lib 的中文路径编码错误，沿用 `tmp/stability-next-20261213/fixrsp.py` 修复后通过。见 build-utf8-link.log、build-runtime.log、build.log。字幕更新器先复现拒绝 2.2.6，再执行 `python -m unittest discover -s scripts/gamesub/tests -p test_update_manager.py`，4 项通过。`python scripts/i18n/extract.py --check` 通过。
+- `python checks226.py` 和针对性重跑覆盖 29 组。首次 QML 测试中 IPTV 地址栏 Esc 失败，单独运行 3 次都复现。probe226.py 确认窗口 active 时实际按键目标仍可能是其他窗口。等待编辑框获得焦点并核对窗口后，独立 3 轮通过，完整 QML 408 项通过，2 项改在软件绘制专项覆盖（15 项通过）。更新器 29 项通过。其余包括采集节奏、VFG、预设、录制、播放列表、HUD、NVIDIA 策略和便携清理等，见 checks.jsonl、qml_quick-first.out、qml_quick.out、menu.out 和 delivery.json。
+- `python seed226.py NVIDIA AMD sub` 从校验过的 2.2.5 成品复用已核准的依赖及四库，替换字幕更新模块。`python stage226.py` 同步合并后的程序、QML、翻译、摄像头、着色器和清单，补齐 DirectML 许可记录及 AMD 工作进程的文件信息。每套核验 171 个着色器，保留 FFmpeg 9.0.2 的 PS5 slice 补丁。用 `scripts/package-windows-installer.py` 与 Inno Setup 7.1.1 生成两份标准版安装程序。`python pack226.py` 调用项目便携打包与校验逻辑，2.2.6 使用 versions/2.2.6 布局兼容旧更新器。每个字幕 ZIP 按 1,800 MiB 分为两卷，不生成字幕安装器。
+- `python smoke226.py std:NVIDIA std:AMD radio:NVIDIA radio:AMD` 分批运行。用 7-Zip 从最终 ZIP 或 .001 解出，NVIDIA / AMD 各核验 1,932 / 2,563 项程序文件，字幕版每套另核对 1,865 项。四份均由 Veyra.exe 首次启动，激活 app，打开主窗口并正常退出。两套字幕版四路资源就绪，随包 Python 识别宿主 2.2.6。静音负例均启动工作进程，返回 1 且无匹配。`python fixture226.py` 通过项目的 gamesub/ci_smoke.py 在隔离测试库验证合成音频命中、断音后下一条字幕、暂停清屏和缺库回退。未验证实际游戏语音命中率。
+- `python setupcheck226.py` 启动两个安装器，对测试便携目录均明确拒绝覆盖，安装登记不变。未执行实际安装，未做 Authenticode 签名。测试进程跳过 NVIDIA 持久化设置写入，未在 AMD 实卡上跑性能测试。下节 30 分钟实卡对比对应 7e5565b6，本轮合并后的成品未重复该长测。
+- `python ready226.py` 另解压并校验 NVIDIA 两份全新试用副本。`python finish226.py` 和 `python report226.py` 核对提交祖先、测试、8 个文件的 SHA-256 和大小，生成说明及本地 HTML。成品在 `E:/项目/Veyra/releases/2.2.6/`。保留本次制包清单、日志、测试结果和首次启动前的两份本机试用目录，清理 verify 中本轮中间 ZIP、暂存目录及独立验收解压副本。
+
 ## 2026-12-17　7e5565b6 实卡连续 30 分钟复测
 
 [更新后的 HTML](file:///E:/项目/Veyra/reports/capture-root-20261216/index.html) · [三版对照](file:///E:/项目/Veyra/reports/capture-root-20261216/soak-overview.csv) · [内存](file:///E:/项目/Veyra/reports/capture-root-20261216/soak-memory.csv) · [复测方法](file:///E:/项目/Veyra/reports/capture-root-20261216/REPRODUCE.md)
