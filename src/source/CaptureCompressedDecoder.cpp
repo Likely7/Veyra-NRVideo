@@ -132,10 +132,11 @@ struct CaptureCompressedDecoder::Impl {
     // No chroma resampling. Write each 4:2:2 row directly into Y0 U Y1 V.
     // Sample the analysis proxy from system memory, never from the upload heap.
     static bool packYuy2Rows(const AVFrame& f, AVFrame* target, int first) {
-        if ((f.format != AV_PIX_FMT_YUVJ422P && f.format != AV_PIX_FMT_YUV422P) || f.width != 3840 ||
-            f.height <= 0 || first < 0 || first > 2160 || f.height > 2160 - first || !target ||
-            target->format != AV_PIX_FMT_YUYV422 || !target->data[0] || target->width != 3840 ||
-            target->height != 2160 || target->linesize[0] < 2 * f.width || !f.data[0] || !f.data[1] ||
+        if ((f.format != AV_PIX_FMT_YUVJ422P && f.format != AV_PIX_FMT_YUV422P) || !target ||
+            !mjpegExtent(target->width, target->height) || f.width != target->width ||
+            f.height <= 0 || first < 0 || first > target->height || f.height > target->height - first ||
+            target->format != AV_PIX_FMT_YUYV422 || !target->data[0] ||
+            target->linesize[0] < 2 * f.width || !f.data[0] || !f.data[1] ||
             !f.data[2] || f.linesize[0] < f.width || f.linesize[1] < f.width / 2 || f.linesize[2] < f.width / 2)
             return false;
         for (int y = 0; y < f.height; ++y) {
@@ -143,7 +144,8 @@ struct CaptureCompressedDecoder::Impl {
             const auto* u = f.data[1] + ptrdiff_t(y) * f.linesize[1];
             const auto* v = f.data[2] + ptrdiff_t(y) * f.linesize[2];
             auto* dst = target->data[0] + ptrdiff_t(first + y) * target->linesize[0];
-            for (int x = 0; x < f.width; x += 16) {
+            int x = 0;
+            for (; x + 16 <= f.width; x += 16) {
                 const auto yy = _mm_loadu_si128(reinterpret_cast<const __m128i*>(luma + x));
                 const auto uu = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(u + x / 2));
                 const auto vv = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(v + x / 2));
@@ -151,16 +153,22 @@ struct CaptureCompressedDecoder::Impl {
                 _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 2 * x), _mm_unpacklo_epi8(yy, uv));
                 _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 2 * x + 16), _mm_unpackhi_epi8(yy, uv));
             }
+            for (; x < f.width; x += 2) {
+                dst[2 * x] = luma[x];
+                dst[2 * x + 1] = u[x / 2];
+                dst[2 * x + 2] = luma[x + 1];
+                dst[2 * x + 3] = v[x / 2];
+            }
         }
         if (auto* upload = pipeline::captureUploadFrame(target)) {
             using Upload = pipeline::CaptureUploadFrame;
             for (unsigned j = 0; j < Upload::kProxyHeight; ++j) {
-                const auto y = ptrdiff_t(j * 2160u / Upload::kProxyHeight) - first;
+                const auto y = ptrdiff_t(j * target->height / Upload::kProxyHeight) - first;
                 if (y < 0 || y >= f.height)
                     continue;
                 auto* dst = upload->proxy + j * Upload::kProxyWidth * 2;
                 for (unsigned i = 0; i < Upload::kProxyWidth; ++i) {
-                    const unsigned x = i * 3840u / Upload::kProxyWidth;
+                    const unsigned x = i * target->width / Upload::kProxyWidth;
                     *dst++ = f.data[0][y * f.linesize[0] + x];
                     const unsigned plane = 1 + (x & 1u);
                     *dst++ = f.data[plane][y * f.linesize[plane] + x / 2];
@@ -171,7 +179,7 @@ struct CaptureCompressedDecoder::Impl {
     }
 
     static bool planarToYuy2(const AVFrame& f, AVFrame* target) {
-        if (f.height != 2160 || !packYuy2Rows(f, target, 0))
+        if (!target || f.height != target->height || !packYuy2Rows(f, target, 0))
             return false;
         if (auto* upload = pipeline::captureUploadFrame(target))
             upload->proxyValid = true;
@@ -260,7 +268,7 @@ struct CaptureCompressedDecoder::Impl {
            outputHeight>D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION){
             error="invalid decoded video extent";++failures;return false;
         }
-        const bool packed422 = codec == CaptureCodec::Mjpeg && !stream && width == 3840 && height == 2160 &&
+        const bool packed422 = codec == CaptureCodec::Mjpeg && !stream && mjpegExtent(width, height) &&
                                target->format == AV_PIX_FMT_YUYV422;
         if (packed422) {
             if (target->width != outputWidth || target->height != outputHeight || !target->data[0] ||
@@ -335,11 +343,11 @@ bool CaptureCompressedDecoder::open(CaptureCodec codec, unsigned width, unsigned
     p.width = width;
     p.height = height;
     wchar_t enableBands[2]{};
-    if (!p.stream && codec == CaptureCodec::Mjpeg && width == 3840 && height == 2160 && !extradataBytes &&
+    if (!p.stream && codec == CaptureCodec::Mjpeg && mjpegExtent(width, height) && !extradataBytes &&
         GetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS", enableBands, 2) == 1 && enableBands[0] == L'1') {
-        const int workers = CaptureMjpegBands::bandCount(std::thread::hardware_concurrency());
+        const int workers = CaptureMjpegBands::bandCount(std::thread::hardware_concurrency(), width, height);
         if (workers > 0)
-            p.bands = CaptureMjpegBands::create(workers);
+            p.bands = CaptureMjpegBands::create(workers, width, height);
     }
     p.parameters = avcodec_parameters_alloc();
     if (p.parameters == nullptr) {
@@ -435,10 +443,10 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
             if (!p.bandsReported) {
                 if (fused)
                     log::info("capture-decode",
-                              std::format("UHD MJPEG direct packed 4:2:2 active bands={}", p.bands->count()));
+                              std::format("MJPEG direct packed 4:2:2 active bands={}", p.bands->count()));
                 else
                     log::info("capture-decode",
-                              std::format("UHD MJPEG decoder active bands={}", p.bands->count()));
+                              std::format("MJPEG decoder active bands={}", p.bands->count()));
                 p.bandsReported = true;
             }
             *out = softwareTarget;
@@ -449,7 +457,7 @@ bool CaptureCompressedDecoder::decode(const uint8_t* data, size_t bytes, int64_t
         // Unknown layout or damaged packet. Use the original decoder on this
         // very packet and for the rest of the session on this worker.
         p.bands.reset();
-        log::warn("capture-decode", "UHD MJPEG bands unavailable, using standard decoder");
+        log::warn("capture-decode", "MJPEG bands unavailable, using standard decoder");
     }
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (!receiveOnly) {

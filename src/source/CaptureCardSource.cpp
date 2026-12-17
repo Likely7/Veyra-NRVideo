@@ -19,6 +19,7 @@
 #include "veyra/source/DirectShowFormatDiscovery.h"
 #include "veyra/source/CaptureCodec.h"
 #include "veyra/source/CaptureCompressedDecoder.h"
+#include "veyra/source/MjpegExtent.h"
 #include "veyra/source/AverMediaAudioSwitch.h"
 #include "veyra/source/AverMediaVendorAudio.h"
 #include "veyra/source/CaptureAudioDeliveryPolicy.h"
@@ -2361,7 +2362,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         p.layout.sampleBytes=p.layout.chromaOffset+size_t(p.layout.chromaStride)*(p.layout.height/2);
         p.layout.duration=compressedDuration;
         wchar_t preserve422[2]{};
-        if(codec==CaptureCodec::Mjpeg && compressedWidth==3840 && compressedHeight==2160 &&
+        if(codec==CaptureCodec::Mjpeg && mjpegExtent(compressedWidth,compressedHeight) &&
             GetEnvironmentVariableW(L"VEYRA_MJPEG_422",preserve422,2)==1 && preserve422[0]==L'1'){
             // Same compressed input, preserve vertical chroma in the existing packed GPU path.
             p.layout.format=AV_PIX_FMT_YUYV422;
@@ -2371,7 +2372,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
             p.layout.chromaStride=p.layout.chromaRowBytes=0;
             p.layout.chromaOffset=0;
             p.layout.sampleBytes=size_t(p.layout.stride)*compressedHeight;
-            log::info("capture-decode","UHD MJPEG to YUY2 4:2:2 enabled");
+            log::info("capture-decode","MJPEG to YUY2 4:2:2 enabled");
         }
         AVFrame probe{};probe.format=p.layout.format;probe.width=int(p.layout.width);probe.height=int(p.layout.height);
         p.layout.color=pipeline::resolveFrameColor(probe);
@@ -2525,7 +2526,7 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         if(p.mjpegParallel){
             // Keep two frames in flight with the opt-in intra-frame workers.
             wchar_t bandFlag[2]{};
-            const bool bandMode=p.layout.width==3840 && p.layout.height==2160 &&
+            const bool bandMode=mjpegExtent(p.layout.width,p.layout.height) &&
                 GetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS",bandFlag,2)==1 && bandFlag[0]==L'1';
             const unsigned wanted=bandMode?2u:std::clamp(cores/4,2u,4u);
             for(unsigned i=1;i<wanted;++i){
