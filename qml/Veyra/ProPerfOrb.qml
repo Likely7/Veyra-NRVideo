@@ -26,7 +26,7 @@ Item {
     VTelemetryValue {
         id: telemetry
         targetValue: orb.known ? Math.min(1, Math.max(0, orb.fraction)) : 0
-        animate: orb.visible && !Theme.reduced && (!veyra.paused || (typeof vyTest !== "undefined" && vyTest.disablePausedUiIdle === true))
+        animate: orb.visible && !Theme.reduced && ((!veyra.paused && !veyra.blackScreenPaused) || (typeof vyTest !== "undefined" && vyTest.disablePausedUiIdle === true))
         duration: 600
     }
     onShownChanged: if (orb.visible) ring.requestPaint()

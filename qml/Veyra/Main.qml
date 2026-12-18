@@ -1634,6 +1634,48 @@ Window {
         }
     }
 
+    Rectangle {
+        id: blackScreenStandbyPill
+        objectName: "black-screen-standby-pill"
+        readonly property bool videoCover: true
+        property real coverRadius: 16
+        readonly property real maxTextWidth: Math.max(120, videoHost.width - 48 - 32 - 16 - 10)
+        z: 32
+        visible: veyra.blackScreenPaused === true && videoHost.width > 0 && videoHost.height > 0 && (root.page === "min" || root.page === "pro" || root.page === "node" || root.page === "exp") && dialogs.dialog === "" && !veyra.networkHolding
+        readonly property real defaultBottomMargin: Math.min(96, Math.max(20, Math.round(videoHost.height * 0.12)))
+        readonly property real barClearance: fullBar.shown ? (fullBar.barHeight + (root.fullscreen ? 28 : 24)) : 0
+        anchors.horizontalCenter: videoHost.horizontalCenter
+        anchors.bottom: videoHost.bottom
+        anchors.bottomMargin: Math.min(Math.max(12, videoHost.height - height - 12), Math.max(defaultBottomMargin, barClearance))
+        width: standbyRow.implicitWidth + 32
+        height: Math.max(40, standbyText.height + 20)
+        radius: coverRadius
+        color: Theme.shade(22, 22, 26, 0.92)
+        border.width: 1
+        border.color: Theme.stroke2
+        Row {
+            id: standbyRow
+            anchors.centerIn: parent
+            spacing: 10
+            VIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "pause"
+                size: 14
+                color: Theme.t2
+            }
+            Text {
+                id: standbyText
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, blackScreenStandbyPill.maxTextWidth)
+                wrapMode: Text.WordWrap
+                text: qsTr("黑屏待机 · 已暂停处理，画面恢复后自动继续")
+                color: Theme.t1
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fsBody
+            }
+        }
+    }
+
     // 性能诊断 (设置 → 性能 / 关于): the dialog, a timer pill while it records, and
     // Ctrl+Alt+M to mark a stutter. The pill is a video cover: over a fullscreen
     // picture its hole forces system composition, so the recording would measure

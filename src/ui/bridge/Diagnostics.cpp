@@ -71,6 +71,9 @@ void QmlPlayerBridge::createPerfDiagnostics() {
     auto* session = new PerfDiagnostics(std::move(hooks), this);
     perfDiagnostics_ = session;
     connect(session, &PerfDiagnostics::notice, this, &QmlPlayerBridge::notice);
+    connect(session, &PerfDiagnostics::changed, this, [this, session] {
+        impl_->engine.setBlackScreenStandbyInhibited(session->state() == QLatin1String("recording"));
+    });
 }
 
 QObject* QmlPlayerBridge::perfDiagnostics() const { return perfDiagnostics_; }

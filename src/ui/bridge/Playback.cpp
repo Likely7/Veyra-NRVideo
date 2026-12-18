@@ -17,10 +17,14 @@ QString QmlPlayerBridge::statusText() const {
         return tr("采集卡驱动响应缓慢（已等待 %1 秒）。可以停止采集或退出 Veyra。")
             .arg(snapshot.captureDriverWaitMs / 1000);
     }
+    if (snapshot.running && snapshot.blackScreenPaused && !snapshot.failed) {
+        return tr("检测到持续黑屏，已自动暂停处理，画面恢复后自动继续");
+    }
     return uiText(snapshot.status);
 }
 bool QmlPlayerBridge::running() const { return impl_->snapshot.running; }
 bool QmlPlayerBridge::paused() const { return impl_->snapshot.transport == engine::TransportState::Paused; }
+bool QmlPlayerBridge::blackScreenPaused() const { return impl_->snapshot.running && impl_->snapshot.blackScreenPaused && !impl_->snapshot.failed; }
 bool QmlPlayerBridge::failed() const { return impl_->snapshot.failed; }
 bool QmlPlayerBridge::isImage() const { return impl_->snapshot.image; }
 bool QmlPlayerBridge::isCapture() const { return impl_->snapshot.capture; }
@@ -119,15 +123,23 @@ double QmlPlayerBridge::submitFps() const {
     const auto& s = impl_->snapshot;
     return xessPresenting(s) ? s.metrics.flow.xessSdkSubmitFps : s.submissionFps.value_or(0.0);
 }
-bool QmlPlayerBridge::submitFpsKnown() const { return xessPresenting(impl_->snapshot) || impl_->snapshot.submissionFps.has_value(); }
+bool QmlPlayerBridge::submitFpsKnown() const {
+    const auto& s = impl_->snapshot;
+    if (s.blackScreenPaused) return false;
+    return xessPresenting(s) || s.submissionFps.has_value();
+}
 // Our own presents only: while the XeSS SDK presents its frames itself the
 // intervals between them are not observed here, so there is no 1% low.
 double QmlPlayerBridge::submitLowFps() const { return submitLowFpsKnown() ? *impl_->snapshot.submissionLow1Fps : 0.0; }
-bool QmlPlayerBridge::submitLowFpsKnown() const { return !xessPresenting(impl_->snapshot) && impl_->snapshot.submissionLow1Fps.has_value(); }
+bool QmlPlayerBridge::submitLowFpsKnown() const {
+    const auto& s = impl_->snapshot;
+    if (s.blackScreenPaused) return false;
+    return !xessPresenting(s) && s.submissionLow1Fps.has_value();
+}
 QString QmlPlayerBridge::submitFpsLabel() const { return xessPresenting(impl_->snapshot) ? tr("SDK 提交") : tr("提交"); }
 bool QmlPlayerBridge::scanoutStatsActive() const {
     const auto& s = impl_->snapshot;
-    return !xessPresenting(s) && s.scanoutStatsSupported && s.scanoutFps.has_value();
+    return !s.blackScreenPaused && !xessPresenting(s) && s.scanoutStatsSupported && s.scanoutFps.has_value();
 }
 bool QmlPlayerBridge::scanoutFpsKnown() const { return scanoutStatsActive(); }
 double QmlPlayerBridge::scanoutFps() const { return scanoutStatsActive() ? *impl_->snapshot.scanoutFps : 0.0; }
@@ -595,6 +607,12 @@ void QmlPlayerBridge::togglePlayPause() {
     // reading and enhancing, keeps the last picture and resets the source's queue, so
     // play resumes with the newest frame rather than a backlog. The connection stays up.
     if (s.capture && s.running) {
+        if (s.blackScreenPaused) {
+            impl_->engine.wakeFromBlackScreenStandby();
+            veyra::log::info("ui-transport", "live wake from black-screen standby");
+            emit notice(tr("已继续"), false);
+            return;
+        }
         const bool pause = s.transport == T::Playing;
         impl_->engine.pause(pause);
         if (pause) suspendGameSub();
@@ -624,6 +642,11 @@ void QmlPlayerBridge::setPaused(bool pause) {
             suspendGameSub();
             veyra::log::info("ui-transport", "pause");
         }
+        return;
+    }
+    if (s.running && s.blackScreenPaused) {
+        impl_->engine.wakeFromBlackScreenStandby();
+        veyra::log::info("ui-transport", "wake from black-screen standby");
         return;
     }
     if (s.running && s.transport == T::Paused) {
@@ -664,7 +687,8 @@ QJsonObject QmlPlayerBridge::playbackStatus() const {
         {QStringLiteral("path"), currentPath},
         {QStringLiteral("positionSec"), pos},
         {QStringLiteral("durationSec"), dur},
-        {QStringLiteral("paused"), s.transport == T::Paused},
+        {QStringLiteral("paused"), s.transport == T::Paused || s.blackScreenPaused},
+        {QStringLiteral("blackScreenPaused"), s.blackScreenPaused},
         {QStringLiteral("ended"), ended},
         {QStringLiteral("playlistIndex"), playlistIndex},
         {QStringLiteral("playlistCount"), playlistCount},

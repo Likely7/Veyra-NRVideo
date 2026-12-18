@@ -848,7 +848,7 @@ VPage {
                     implicitWidth: 28; implicitHeight: 28
                     VIcon {
                         anchors.centerIn: parent
-                        name: (veyra.running && !veyra.paused) ? "pause" : "play"
+                        name: (veyra.running && !veyra.paused && !veyra.blackScreenPaused) ? "pause" : "play"
                         color: Theme.t2
                     }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
