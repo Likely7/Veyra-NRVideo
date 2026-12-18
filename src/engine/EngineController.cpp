@@ -709,10 +709,11 @@ void EngineController::setCaptureAudioMonitoring(bool enabled){
 }
 void EngineController::setBlackScreenStandby(BlackScreenStandbyConfig config){
     const auto c=config.sanitized();
-    const bool changed=blackStandbyEnabled_.exchange(c.enabled,std::memory_order_relaxed)!=c.enabled
-        ||blackStandbyDelaySec_.exchange(c.delaySeconds,std::memory_order_relaxed)!=c.delaySeconds
-        ||blackStandbyMuteAudio_.exchange(c.muteAudio,std::memory_order_relaxed)!=c.muteAudio;
-    if(changed)log::info("black-standby",std::format("config enabled={} delaySec={} muteAudio={}",c.enabled,c.delaySeconds,c.muteAudio));
+    const bool delayChanged=blackStandbyDelaySec_.exchange(c.delaySeconds,std::memory_order_relaxed)!=c.delaySeconds;
+    const bool muteChanged=blackStandbyMuteAudio_.exchange(c.muteAudio,std::memory_order_relaxed)!=c.muteAudio;
+    const bool enabledChanged=blackStandbyEnabled_.exchange(c.enabled,std::memory_order_release)!=c.enabled;
+    if(enabledChanged||delayChanged||muteChanged)
+        log::info("black-standby",std::format("config enabled={} delaySec={} muteAudio={}",c.enabled,c.delaySeconds,c.muteAudio));
 }
 void EngineController::wakeFromBlackScreenStandby(){
     blackStandbyWakeRequested_.store(true,std::memory_order_release);
@@ -3327,10 +3328,10 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             bool standbyJustResumed=false;
             blackStandbyWakeRequested_.store(false,std::memory_order_relaxed);
             const auto currentBlackStandbyConfig=[&]{
-                return BlackScreenStandbyConfig{
-                    blackStandbyEnabled_.load(std::memory_order_relaxed),
-                    blackStandbyDelaySec_.load(std::memory_order_relaxed),
-                    blackStandbyMuteAudio_.load(std::memory_order_relaxed)}.sanitized();
+                const bool enabled=blackStandbyEnabled_.load(std::memory_order_acquire);
+                const uint32_t delaySec=blackStandbyDelaySec_.load(std::memory_order_relaxed);
+                const bool muteAudio=blackStandbyMuteAudio_.load(std::memory_order_relaxed);
+                return BlackScreenStandbyConfig{enabled,delaySec,muteAudio}.sanitized();
             };
             const auto publishBlackStandby=[&](bool active,bool muted,bool clearRates=false){
                 std::lock_guard lock(mutex_);
