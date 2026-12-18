@@ -1,5 +1,11 @@
 # 当前工作日志
 
+## 2026-12-18　2.2.6 标准版自动兼容旧字幕库
+
+- 修改前通过 `gh api` 将 2.2.6 应用和对应源码转回草稿，公开最新版设为 2.2.5。保留两个原标签和原发布目录。原始发布记录在 `E:/项目/Veyra/reports/gamesub-auto-226-20261218`，本轮临时脚本、日志、测试、解压验证分别在同名 `tmp`、`logs`、`tests`、`verify` 子目录。
+- 普通启动在 GameSub 检查前，仅对 2.2.5 原版 CRLF 或 LF 脚本做精确匹配和原子替换。跳过更新探测、无字幕环境、独立插件版本、自改脚本和重解析点。发布物输出到 `releases/Veyra-2.2.6-standard-r2` 和 `releases/Veyra-2.2.6-sources-r2`。
+- `build.cmd` 增量构建 2.2.6 Release，`checks226.py portable_cleanup gamesub_paths gamesub_host update_checker ui_i18n` 全部通过，覆盖 54 项启动与文件保护、8 项字幕路径、29 项更新检查和字幕策略、语言测试。详见本轮 `build.log`、`regression.out`、`update_checker.out`。
+
 ## 2026-12-18　2.2.5 字幕版升级补丁
 
 - 在 `E:/项目/Veyra` 的 `tmp`、`tests`、`verify`、`logs`、`reports`、`test-packages` 下使用 `gamesub-225-to-226-20261218` 子目录。执行 `migrate.py`、`check.py` 和 `patch226.py`，核对两种显卡各 1,865 项字幕文件。只有 `GameSub/app/gamesub/update_manager.py` 有变化。2.2.5 NVIDIA 版四库迁移到新版标准便携目录后可以加载，旧更新器报 `Unsupported Veyra host`。覆盖单文件补丁后重启正常，更新器 `check` 返回 `ok`。见 `migrate.out`、`check.out`、`patch.out`、`real-update-check.log`。临时解压副本清理被环境策略拒绝，保留在该轮 `verify` 目录。

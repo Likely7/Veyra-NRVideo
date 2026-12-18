@@ -1,4 +1,5 @@
 #include "veyra/base/PortableCleanup.h"
+#include "veyra/ui/GameSubUpdaterMigration.h"
 #include "veyra/ui/QmlDiskCache.h"
 #include "veyra/ui/StartupCacheCleanup.h"
 
@@ -187,6 +188,44 @@ int main() {
               "QmlDiskCache digest changes when GameSub/ui QML changes");
     }
 
+    // 6. The exact shipped 2.2.5 updater is the only writable migration target.
+    {
+        using enum veyra::ui::GameSubMigration;
+        const auto root = base / L"migrate" / L"GameSub";
+        const auto script = root / L"app/gamesub/update_manager.py";
+        const auto migrate = [&] { return veyra::ui::upgradeGameSubUpdater(root, "2.2.6"); };
+        check(migrate() == Skipped && !fs::exists(root), "standard launch creates no GameSub");
+        const auto repo = fs::path(QString::fromUtf8(__FILE__).toStdWString()).parent_path().parent_path().parent_path();
+        auto current = QByteArray::fromStdString(veyra::portable::readSmallFile(
+            repo / L"scripts/gamesub/python/gamesub/update_manager.py", 32768));
+        current.replace("\r\n", "\n");
+        check(current.contains("'2.2.5', '2.2.6'"), "2.2.6 release updater fixture available");
+        for (const auto& eol : {"\n", "\r\n"}) {
+            auto expected = current;
+            expected.replace("\n", eol);
+            auto old = expected;
+            old.replace("'2.2.5', '2.2.6'", "'2.2.5'");
+            writeFile(script, old.toStdString());
+            writeFile(root / L"engine.json", "{}");
+            writeFile(root / L"runtime/python.exe", "dummy");
+            check(veyra::ui::upgradeGameSubUpdater(root, "2.2.5") == Skipped, "older host unchanged");
+            check(migrate() == Updated && veyra::portable::readSmallFile(script, 32768) == expected.toStdString(),
+                  "exact old script upgrades to release bytes with original line endings");
+            check(migrate() == Skipped, "second launch does not apply the fix again");
+            auto edited = old;
+            edited.replace("bootstrap", "Bootstrap");
+            writeFile(script, edited.toStdString());
+            check(migrate() == Skipped && veyra::portable::readSmallFile(script, 32768) == edited.toStdString(),
+                  "same-sized custom updater preserved");
+            writeFile(script, old.toStdString());
+            writeFile(root / L"update-version.json", R"({"plugin":2,"host":"2.2.5"})");
+            check(migrate() == Skipped && veyra::portable::readSmallFile(script, 32768) == old.toStdString(),
+                  "updater with independent version record preserved");
+            fs::remove(root / L"update-version.json");
+            fs::remove(root / L"runtime/python.exe");
+            check(migrate() == Skipped, "incomplete installation left alone");
+        }
+    }
     fs::remove_all(base, ec);
     std::printf("PortableCleanupTests: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

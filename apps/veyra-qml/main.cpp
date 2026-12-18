@@ -68,6 +68,7 @@
 #include "veyra/ui/InterfaceRenderer.h"
 #include "veyra/ui/QmlDataDirectory.h"
 #include "veyra/ui/QmlDiskCache.h"
+#include "veyra/ui/GameSubUpdaterMigration.h"
 #include "veyra/ui/StartupCacheCleanup.h"
 #include "veyra/ui/LocalIpcServer.h"
 #include "veyra/ui/PlaylistModel.h"
@@ -1038,6 +1039,11 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
                 "version-change stamp={} clearedNgx={} clearedPyCaches={}",
                 cleanup.stamp, cleanup.clearedNgxCache ? 1 : 0, cleanup.clearedPyCaches));
         }
+        const auto migrationResult = ui::upgradeGameSubUpdater(gameSubRootFs, VEYRA_GAMESUB_SELFTEST_VERSION);
+        if (migrationResult == ui::GameSubMigration::Updated)
+            veyra::log::info("gamesub", "Updated the 2.2.5 subtitle updater for 2.2.6");
+        else if (migrationResult == ui::GameSubMigration::WriteFailed)
+            veyra::log::warn("gamesub", "Could not save the subtitle updater, will retry on next launch");
         ui::GameSubUpdates::applyAtStartup(gameSubRootFs);
     }
     ui::QmlPlayerBridge bridge(controller, dataDirectory);

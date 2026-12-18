@@ -1,5 +1,9 @@
 # Veyra 2.2.6
 
+**已有 2.2.5 字幕版的用户无需重新下载字幕库。** 推荐在原版「设置 → 关于」检查更新，按提示更新并重启。新版标准包会在启动时自动修复原版字幕更新脚本。保留根目录的 `GameSub`，不要另装补丁。没有字幕库的标准版用户无需操作。
+
+手动升级时，请将同显卡的标准便携 ZIP 解压到新目录，退出旧版后将整个 `GameSub` 文件夹复制到新 `Veyra.exe` 旁边，再启动。不要直接覆盖旧目录。已安装完整 2.2.6 字幕版、已打过补丁或使用自定义更新脚本的用户，现有脚本会保留。
+
 本版汇总从 2.2.5 开始的修复与功能。重点是采集预览的补帧稳定性、长时间运行的内存占用，以及切换预设和重启后的设置恢复。
 
 ## 采集与补帧
@@ -42,6 +46,8 @@
 - 按显卡选择 NVIDIA 或 AMD。标准版可使用安装向导或免安装 ZIP。字幕版只提供免安装分卷。将同一显卡版本的所有分卷放在一起，从 `.zip.001` 开始解压，推荐使用 7-Zip。解压到新目录后运行根目录的 `Veyra.exe`，首次准备字幕库需要额外时间和磁盘空间。
 
 ## English summary
+
+Upgrading from 2.2.5 RadioSub? Use Settings → About to update and restart. The refreshed standard build fixes the stock updater on launch and keeps your libraries. For a manual upgrade, extract the matching standard ZIP into a new folder, close Veyra, then copy the entire old `GameSub` folder next to the new `Veyra.exe`. Existing fixes and customized scripts are preserved. Standard users without GameSub need no extra steps.
 
 Veyra 2.2.6 improves frame pacing for 2× capture, bounds retained DirectML queue references on the optimized path, and restores more settings across presets and restarts. It adds a fullscreen recording timer with pause and resume, IPTV playlist import and channel switching, capture profiles, and more detailed input information. It also fixes interlaced playback, NR anti-flicker controls, HUD locking, subtitle transitions, and portable updates. Startup music has been removed.
 
