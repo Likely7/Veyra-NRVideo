@@ -1,5 +1,20 @@
 # 当前工作日志
 
+## 2026-12-18　2.2.6 固定 HUD 保护 · VFG 高档 2× 本机试用
+
+[逐帧对照、慢放与原色成片](file:///E:/项目/Veyra/reports/hud-vfg2-20261218/index.html) · [NVIDIA 标准便携包](file:///E:/项目/Veyra/test-packages/hud-vfg2-20261218/Veyra-2.2.6-NVIDIA-HUD.zip)
+
+- 本地分支 `codex/hud-vfg2-20261218`，基线为 2.2.6 的 `a903428b`，代码提交 `5c81d54f`。没有合并、推送或发布。以下路径均在 `E:/项目/Veyra` 下，构建目录为 `build/stability-next-20261213`，本轮脚本、日志、测量输出、报告和便携包分别在 `tmp`、`logs`、`tests`、`reports`、`test-packages` 的 `hud-vfg2-20261218` 子目录。
+- 2.2.6 补帧前按每张原帧的遮罩填掉 HUD，补帧后只按当前遮罩贴回。先单独停用填补，两个右下文字区域的固定边缘亮度误差从 8.24 和 9.01 降到 2.18 和 3.04。改为向 VFG 提供完整帧，在生成帧上根据两帧的稳定笔画和局部历史恢复。独立的「剔除所有效果」和非 VFG 路径保持原样。无新增等待未来帧、CPU 像素回读或额外的全分辨率贴图。
+- 初版合成测试发现人物局部动画和面板同时变化会误判镜头运动。改为在四角和角色中心之外跨方向取证。小地图要求两帧均有四条可复核边框，转向短停时只复核原位置，最多延续 11 个原帧间隔。跨边图标一并采用同一时间的原帧。2× 取较新帧，地图更新仍为源帧率。快速遮挡时文字背后的游戏轮廓仍可能有少量残影。
+- Release 构建执行 `build.cmd veyra_hud_lock_gpu_tests veyra_vfg_export_probe veyra_vfg_amd_dml_tests veyra_vfg_settings_tests veyra_qml_ui veyra_frame_analyzer`。首次链接遇到 LNK1181，复用 `tmp/stability-next-20261213/fixrsp.py` 把 MSVC 响应文件转为 UTF-16，重新构建通过，见 `full-utf16.log`。D3D12 调试层运行 `veyra_hud_lock_gpu_tests.exe` 通过 81 项，VFG 设置和 `veyra_vfg_amd_dml_tests.exe --contract-only` 通过 711 和 50 项，见 `gpu-fine.log`、`settings.log`、`contracts.log`。RTX 5070 合成画面 `--perf` 4K HUD 更新和合成 GPU 时间中位数从 3.245 降至 0.568 ms，见 `perf-fine.log`，仅计 HUD。
+- 以 000050、000139、000202 三段原片运行 `veyra_vfg_export_probe.exe <in> <out> 2 2 --vfg-high-flow 540 --bitrate-mbps 160`，分别关保护、加 `--hud-lock`，再叠加 `--hud-protect --subtitle-hold`。4K PQ、960×540 光流、性能优化版。每组 1061 原帧、1058 生成帧、3 尾帧保持。执行 `scan.py`、`results.py`、`media.py 2 1 3`、`report.py` 和 `verifyhtml.py`。日志前缀 `off/base/fine` 和 `prevplus/withfine`，最终着色器与成片日志一致。
+- 视频一、二的右下文字误差分别为 8.24 → 1.03、9.01 → 1.33，视频二地图直边 8.41 → 1.54。北向标记连通形状异常由 109/454 降为 0/454。视频三两种配置分别开关固定保护后 MP4 逐字节相同。中央取样无命中，视频二柜台与地面抽样范围平均命中 0.000203%。方法、峰值及限制见 `checks.json`、`pairs.csv`、`north.csv` 和对照页。
+- `package.py stage pack` 使用已核验的 2.2.6 标准包，只替换播放器并增加两个着色器，173 个着色器与构建逐一一致，解压核对清单 1934 项。用独立设置从验证副本的原样 `Veyra.exe` 打开三段视频，核对 High 2×、540p、自动中心准心和游戏字幕防拖影。首次视频二在自动退出前收到 414 帧，评估前跳过 62 帧，生成后过期 2 帧。延长退出时间后三段完整播放提交 384、454、220 张生成帧，跳过、无效和过期均为 0。见 `preview1/2/3.engine.log`、`replay2.engine.log`，为播放器计数。
+
+- 补充对照执行 `starts.py`，以新目录、相同配置和 23.5 秒退出计时播放视频二。原版与修复版都读到 455 帧，均有一次短暂调度降档，评估前跳过 59、60 帧，过期均为 2 帧。各自再次播放均提交 454 张生成帧、无跳过或过期，见 `donor2.engine.log`、`trial2.engine.log`、`donorRepeat2.engine.log` 和 `replay2.engine.log`。单轮结果不能判定调度性能差异。
+- 交付目录只保留试用包和直接运行的便携版。临时逐帧数组及废弃实验视频已清理。验证副本的递归删除被执行策略拦截，改为仅清理逐项核对一致的副本，保留验证清单和日志。需要重新统计时先对原片和保留的导出执行 `scan.py` 生成数组。
+
 ## 2026-12-17　2.2.6 正式构建与本机交付
 
 [从 2.2.5 到 2.2.6 的修复清单](RELEASE_NOTES_2.2.6.md) · [成品和测试索引](file:///E:/项目/Veyra/reports/release-226-20261217/index.html)
