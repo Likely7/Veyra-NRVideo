@@ -28,6 +28,14 @@
 <!-- veyra-main-pr-integration -->
 **Veyra 2.2.6** · [Download and release notes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6)
 
+**Upgrading from 2.2.5 RadioSub?** Keep your `GameSub` folder. The refreshed NVIDIA and AMD standard builds repair the original subtitle updater on launch. No separate patch or library download is needed.
+
+- **Recommended.** In 2.2.5, open **Settings → About → Check for updates**, select **Update now**, then **Restart to finish updating**.
+- **Manual.** Close Veyra, extract the standard portable ZIP for your GPU into a **new folder**, then copy the entire old `GameSub` folder next to the new `Veyra.exe` before starting it.
+
+**Already on 2.2.6?** If you have the full RadioSub build, already applied the patch or can check for subtitle updates, you're done. The first 2.2.6 build won't offer another update for the same version. If it still uses the original 2.2.5 updater, follow the [manual upgrade or fallback patch instructions](README.md#radiosub-upgrade). Keep any customized scripts or independently updated plug-ins.
+
+**Need the libraries for the first time?** Download both RadioSub parts for your GPU from the [2.2.6 release](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6), put them in the same folder and extract `.zip.001` with 7-Zip. Standard users without `GameSub` can update as usual.
 
 The English README is now the [repository homepage](README.md).
 

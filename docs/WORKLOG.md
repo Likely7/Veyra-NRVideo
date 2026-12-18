@@ -1,5 +1,10 @@
 # 当前工作日志
 
+## 2026-12-18　同步 2.2.6 中英文 README
+
+- 从 `nrvideo/main` 的 `c1f37dad` 单独提交 `README.md`、`README_CN.md`、`README_EN.md`，补充 2.2.5 字幕库沿用、自动修复、软件内与手动升级、首批 2.2.6 用户的备用补丁和首次下载分卷说明。执行 `git diff --check`、检查 2.2.5 中英文按钮名、公开下载地址、补丁 SHA-256、原安全提示、教程与两张二维码。
+- 经用户授权执行 `git -c push.followTags=false push nrvideo HEAD:refs/heads/main`，公开提交为 [d067f23f](https://github.com/Likely7/Veyra-NRVideo/commit/d067f23f807371b27a68a2bff0fe96a706853135)。`git ls-remote`、三份文件的 GitHub blob ID 和渲染后章节链接均核对通过。验收记录位于 `E:/项目/Veyra/reports/readme-gamesub-226-20261218` 下的 `checks.json` 和 `remote-rendered.json`。公开文档同步回本地 main，原有 4 个本地提交及本记录未推送。
+
 ## 2026-12-18　2.2.6 标准版自动兼容旧字幕库
 
 - 修改前通过 `gh api` 将 2.2.6 应用和对应源码转回草稿，公开最新版设为 2.2.5。保留两个原标签和原发布目录。原始发布记录在 `E:/项目/Veyra/reports/gamesub-auto-226-20261218`，本轮临时脚本、日志、测试、解压验证分别在同名 `tmp`、`logs`、`tests`、`verify` 子目录。
