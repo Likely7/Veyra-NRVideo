@@ -5,6 +5,12 @@
 - 修改前通过 `gh api` 将 2.2.6 应用和对应源码转回草稿，公开最新版设为 2.2.5。保留两个原标签和原发布目录。原始发布记录在 `E:/项目/Veyra/reports/gamesub-auto-226-20261218`，本轮临时脚本、日志、测试、解压验证分别在同名 `tmp`、`logs`、`tests`、`verify` 子目录。
 - 普通启动在 GameSub 检查前，仅对 2.2.5 原版 CRLF 或 LF 脚本做精确匹配和原子替换。跳过更新探测、无字幕环境、独立插件版本、自改脚本和重解析点。发布物输出到 `releases/Veyra-2.2.6-standard-r2` 和 `releases/Veyra-2.2.6-sources-r2`。
 - `build.cmd` 增量构建 2.2.6 Release，`checks226.py portable_cleanup gamesub_paths gamesub_host update_checker ui_i18n` 全部通过，覆盖 54 项启动与文件保护、8 项字幕路径、29 项更新检查和字幕策略、语言测试。详见本轮 `build.log`、`regression.out`、`update_checker.out`。
+- `stage_r2.py` 从已发布的两个标准 ZIP 核对并复用运行组件，构建提交 `9b43cf1c`。除包清单外，仅改动主程序和内附更新说明。两套各 173 项着色器不变。执行 `pack226.py std`、`installer226.py`、`sign226.py` 和 `smoke226.py std:NVIDIA std:AMD`，两套安装器和便携版构建成功。安装器以临时便携目录为目标，均在预检阶段拒绝覆盖，未改变原机安装记录，未进行完整覆盖安装。见 `stage.out`、`pack.out` 与 `installer.out`。
+- `upgrade_real.py`、`activate_real.py` 从两种显卡的 2.2.5 标准和字幕正式包开始，用原更新器准备、签名验证和启动探测，由隔离程序直接调用 2.2.5 启动器的 `activateStableSwap`，再从新版根目录启动。四组均保留回退版本及 LUT。两套字幕目录各 1,879 个文件中仅更新脚本发生变化，排除更新与 Python 缓存。二次启动没有重写，两次真实在线检查均返回 ok。普通版升级未创建字幕目录。见 `switch.out` 和本轮 `reports/upgrade-*.json`。
+- `manual.py` 复现旧更新器不识别宿主，验证新目录后复制 GameSub、文件锁定后重试、插件版本记录和自改脚本保留。用 `smoke226.py worker:NVIDIA worker:AMD`、`npc226.py` 及 `fixture226.py` 核实四库加载、每套 128 个 NPC 索引匹配、音频识别、断音恢复及暂停清屏。静音用例按预期没有匹配。见 `manual.out`、`subtests.out`。
+- `ordinary_full.py` 在 RTX 5070 上用同一段 10 秒 1080p60 H.264 文件对比两种显卡的首批和新版标准包。四次播放器日志均记录提交与呈现各 600 张原帧，增强前跳过 0，正常退出。未进行 AMD 实卡测试或屏幕延迟测量。详见 `comparison.out`。
+- 按要求用 `stage_upload.py` 临时文件名上传，核验后用 `r2_release.py` 替换两套 ZIP、两套 EXE、更新清单及校验表，另发标准版源码归档。两页保留二维码和原发行标签。修改源码草稿正文时 GitHub 将未显式传入的标签名称改成临时名称，发布前已显式恢复并核对两个标签仍指向 `c1f37dad`。原字幕分卷和备用补丁的附件 ID 不变。2.2.6 现已重新公开并设为 Latest。
+- `public_r2.py` 在未登录状态访问 18 个附件，核对 GitHub SHA-256、文件大小、大文件的前 128 字节、小文件全文、两份正文及两个 220 宽二维码。2.2.5 公钥验证线上 Ed25519 更新清单成功。见 [本地验收报告](<E:/项目/Veyra/reports/gamesub-auto-226-20261218/index.html>)、[群公告](<E:/项目/Veyra/reports/gamesub-auto-226-20261218/Veyra-2.2.6-群公告.txt>)、`publish.out`、`downloads.out` 和 `public-downloads.json`。
 
 ## 2026-12-18　2.2.5 字幕版升级补丁
 
