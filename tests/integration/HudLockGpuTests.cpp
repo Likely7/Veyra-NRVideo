@@ -547,6 +547,67 @@ void testVfgPair(Gpu& gpu, DXGI_FORMAT format, unsigned outputMode) {
     check(!gpu.debugErrors(), "VFG HUD: clean debug layer");
 }
 
+// A moving textured layer, a screen-fixed rim and an independently translating
+// marker. Generate the missing phase directly so that holding either endpoint
+// or blending two copies cannot pass the test.
+std::vector<uint8_t> panelPicture(const DynamicHudFixture& f, unsigned shift, bool visible) {
+    const auto& p = f.real[0];
+    auto pixels = f.placeholder;
+    const unsigned x0=p.w*3/100, x1=p.w*22/100, y0=p.h*75/100, y1=p.h*95/100;
+    const int radius = int(p.h/150);
+    for (unsigned y=0; y<p.h; ++y) {
+        for (unsigned x=0; x<p.w; ++x) {
+            float c = shift ? .58f : .19f;
+            if (visible && x>=x0 && x<=x1 && y>=y0 && y<=y1) {
+                const unsigned h = (x-shift)*374761393u + y*668265263u;
+                c = .24f + float(((h ^ (h>>13))*1274126177u) >> 24)/800.f;
+                if (x==x0 || x==x1 || y==y0 || y==y1) c = .95f;
+            }
+            const int dx = int(x)-int(x0+(x1-x0)/3+shift*3), dy = int(y)-int(y1);
+            if (visible && dx*dx+dy*dy <= radius*radius) c = .004f;
+            setPixel(pixels.data()+(size_t(y)*p.w+x)*p.bpp,p.format,c,c,c,1.f);
+        }
+    }
+    return pixels;
+}
+
+void testPanelMotion(Gpu& gpu, DXGI_FORMAT format, unsigned mode) {
+    DynamicHudFixture f{gpu};
+    using Static = pipeline::HudLock::StaticMode;
+    if (!f.initialize(803,451,format,mode,true,false,Static::VfgHigh2x) ||
+        !f.updatePicture(0,panelPicture(f,0,true),true) ||
+        !f.updatePicture(1,panelPicture(f,4,true),false)) {
+        check(false, "VFG high: panel setup");
+        return;
+    }
+    const auto matches = [&](const auto& a,const auto& b,unsigned x,unsigned y) {
+        const size_t bytes = f.real[0].bpp, at = (y*803+x)*bytes;
+        return a.size()==b.size() && a.size()>=at+bytes && !std::memcmp(a.data()+at,b.data()+at,bytes);
+    };
+    const auto mid = f.compose(0), truth = panelPicture(f,2,true);
+    unsigned aligned = 0;
+    for (unsigned y=360; y<400; ++y)
+        for (unsigned x=64; x<144; ++x)
+            aligned += matches(mid,truth,x,y);
+    check(aligned >= 3150, "VFG high: interpolate panel texture at the true halfway position");
+    check(matches(mid,truth,80,429) && matches(mid,truth,74,428) && matches(mid,truth,86,428),
+          "VFG high: one moving marker and a clean rim at both old positions");
+    // At y=429 the new marker hides B's background and the old one hides A's.
+    check(matches(mid,f.uploaded[1],74,429) && matches(mid,f.uploaded[0],86,429),
+          "VFG high: recover each occluded pixel from the unobstructed frame");
+    check(matches(mid,truth,94,338) && matches(mid,f.placeholder,190,390),
+          "VFG high: fixed rim, no spill onto adjacent scenery");
+    const auto absent = panelPicture(f,4,false);
+    check(f.updatePicture(2,absent,false) && matches(f.compose(1),absent,89,374),
+          "VFG high: native output clears the map on the disappearance pair");
+    check(f.updatePicture(3,absent,false) && matches(f.compose(0),f.placeholder,89,374),
+          "VFG high: resume ordinary world interpolation on the first absent pair");
+    check(f.updatePicture(4,panelPicture(f,4,true),false) && matches(f.compose(1),f.uploaded[0],89,374),
+          "VFG high: a whole panel can return while the camera is still");
+    check(f.updatePicture(5,absent,true) && f.compose(0)==f.placeholder && !gpu.debugErrors(),
+          "VFG high: no stale map after reset, clean debug layer");
+}
+
 void testDynamicHud(Gpu& gpu, DXGI_FORMAT format, unsigned outputMode, bool vertical, const char* title) {
     constexpr uint32_t W = 257, H = 145;
     DynamicHudFixture fixture{gpu};
@@ -658,8 +719,11 @@ bool benchmarkHud(Gpu& gpu, uint32_t width, uint32_t height, bool staticLock, bo
                   pipeline::HudLock::StaticMode mode = pipeline::HudLock::StaticMode::ComposeOnly) {
     constexpr unsigned warmup = 64, samples = 100, frames = warmup + samples;
     DynamicHudFixture fixture{gpu};
-    if (!fixture.initialize(width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 0, staticLock, dynamic, mode) ||
-        !fixture.update(0, true, true) || !fixture.update(1, true, false)) return false;
+    if (!fixture.initialize(width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 0, staticLock, dynamic, mode)) return false;
+    if (mode == pipeline::HudLock::StaticMode::VfgHigh2x || mode == pipeline::HudLock::StaticMode::VfgPair) {
+        if (!fixture.updatePicture(0,panelPicture(fixture,0,true),true) ||
+            !fixture.updatePicture(1,panelPicture(fixture,4,true),false)) return false;
+    } else if (!fixture.update(0, true, true) || !fixture.update(1, true, false)) return false;
     UINT64 frequency = 0;
     if (FAILED(gpu.queue->GetTimestampFrequency(&frequency)) || frequency == 0) return false;
     D3D12_QUERY_HEAP_DESC desc{};
@@ -714,6 +778,7 @@ int main(int argc, char** argv) {
             const uint32_t height = width * 9 / 16;
             if (!benchmarkHud(gpu, width, height, true, false, pipeline::HudLock::StaticMode::Inpaint) ||
                 !benchmarkHud(gpu, width, height, true, false, pipeline::HudLock::StaticMode::VfgPair) ||
+                !benchmarkHud(gpu, width, height, true, false, pipeline::HudLock::StaticMode::VfgHigh2x) ||
                 !benchmarkHud(gpu, width, height, true, false) ||
                 !benchmarkHud(gpu, width, height, false, true) ||
                 !benchmarkHud(gpu, width, height, true, true)) return 1;
@@ -726,6 +791,9 @@ int main(int argc, char** argv) {
     testVfgPair(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, 0);
     testVfgPair(gpu, DXGI_FORMAT_R10G10B10A2_UNORM, 2);
     testVfgPair(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, 1);
+    testPanelMotion(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, 0);
+    testPanelMotion(gpu, DXGI_FORMAT_R10G10B10A2_UNORM, 2);
+    testPanelMotion(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, 1);
     testDynamicHud(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, 0, false, "SDR");
     testDynamicHud(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, true, "scRGB");
     testDynamicHud(gpu, DXGI_FORMAT_R10G10B10A2_UNORM, 2, false, "HDR10 PQ");

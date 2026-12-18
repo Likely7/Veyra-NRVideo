@@ -2358,8 +2358,12 @@ bool EnhanceGraph::initHudLock() {
     const bool vfgPair = !desc_.hudAllEffects &&
         (desc_.frameGenerationBackend == engine::FrameGenerationBackend::Vfg ||
          desc_.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg);
-    const auto mode = vfgPair ? HudLock::StaticMode::VfgPair :
-        (fgEnabled_ && !presentSinkFg() ? HudLock::StaticMode::Inpaint : HudLock::StaticMode::ComposeOnly);
+    using Mode = HudLock::StaticMode;
+    auto mode = fgEnabled_ && !presentSinkFg() ? Mode::Inpaint : Mode::ComposeOnly;
+    if (vfgPair) {
+        const bool high = desc_.vfgQuality == 2u || desc_.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg;
+        mode = high && desc_.fgMultiplier == 2u ? Mode::VfgHigh2x : Mode::VfgPair;
+    }
     if(!pass->initialize(context_.device(),workW_,workH_,outputFormat(),
                          hdr10Output()?2u:desc_.hdrOutput?1u:0u,desc_.hudLock,desc_.dynamicHud,!desc_.hudAllEffects,
                          shared[0]?shared:nullptr,mode)){
@@ -2370,7 +2374,7 @@ bool EnhanceGraph::initHudLock() {
     return true;
 }
 void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud,float t){
-    if(!desc_.hudAllEffects&&hudLock_&&!hudLock_->compose(list,tracker_,generatedSlot,heldParity,useNewerHud,t))
+    if(!desc_.hudAllEffects&&hudLock_&&!hudLock_->compose(list,tracker_,generatedSlot,heldParity,useNewerHud,t,amdVfgBackend_ != nullptr))
         veyra::log::warn("hud-lock",std::format("compose skipped slot={} held={}",generatedSlot,heldParity));
 }
 
@@ -6507,7 +6511,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     veyra::log::info("border-flow","border-guard flow finish after the DML VFG Run (VEYRA_TEST_BORDER_NVOF_IN_RUN=1 restores the pre-Run wait)");
             }
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-            if(!amdVfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),parity,false)){failedBackend_=engine::FailedBackend::Fg;return false;}
+            auto* hudLayout = hudLock_ ? hudLock_->vfgLayout() : nullptr;
+            if(hudLayout)tracker_.transition(flist,hudLayout,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            if(!amdVfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),parity,false,hudLayout)){failedBackend_=engine::FailedBackend::Fg;return false;}
             {
                 auto* cutResults=amdVfgBackend_->shotChangeResults();
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);

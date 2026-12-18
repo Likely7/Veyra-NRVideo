@@ -12,6 +12,8 @@ namespace {
 constexpr DXGI_FORMAT kStateFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
 constexpr DXGI_FORMAT kMaskFormat = DXGI_FORMAT_R8_UNORM;
 constexpr DXGI_FORMAT kLayoutFormat = DXGI_FORMAT_R32_UINT;
+constexpr UINT kPanelColumns = 20, kPanelRows = 12;
+constexpr UINT kPanelHeader = 6;
 // Descriptor layouts:
 //   update:  per parity { t0 current, t1 previous, u0 state }
 //   dynamic: per parity { t0 current, t1 state, t2 previous, u0 dynamicMask }
@@ -28,8 +30,8 @@ constexpr D3D12_RESOURCE_STATES kCommon = D3D12_RESOURCE_STATE_COMMON;
 }
 
 std::string HudLock::describe() const {
-    return std::format("HUD lock {}x{} mode={} static={} dynamic={} preFgInpaint={} shared={} generated={} vfgPair={}",
-                       width_, height_, outputMode_, staticLock_, dynamicActive(), prepareFgInput_, sharesInput_ ? 1 : 0, generatedCount_, layout_ != nullptr);
+    return std::format("HUD lock {}x{} mode={} static={} dynamic={} preFgInpaint={} shared={} generated={} vfgPair={} panelMotion={}",
+                       width_, height_, outputMode_, staticLock_, dynamicActive(), prepareFgInput_, sharesInput_ ? 1 : 0, generatedCount_, layout_ != nullptr, panelMotion_);
 }
 
 bool HudLock::initialize(ID3D12Device* device, uint32_t width, uint32_t height, DXGI_FORMAT format,
@@ -69,10 +71,11 @@ bool HudLock::initialize(ID3D12Device* device, uint32_t width, uint32_t height, 
     if (!update_.loadShader("HudLockUpdate.dxil", cs) || !update_.create(device, cs, 2 * kUpdateStride, 2, 1, kConstants)) return false;
 
     layout_.Reset();
-    if (staticLock_ && mode == StaticMode::VfgPair && composeGenerated) {
-        // Per corner: motion lifetime and two packed screen-space coordinates.
-        // Single-component typed loads are available on all D3D12 devices.
-        layout_ = makeTexture(device, 4, 3, kLayoutFormat, true);
+    panelMotion_ = staticLock_ && mode == StaticMode::VfgHigh2x && composeGenerated;
+    if (panelMotion_ || (staticLock_ && mode == StaticMode::VfgPair && composeGenerated)) {
+        // One compact bounds + motion table per corner, never a full-frame mask.
+        const UINT entries = kPanelHeader + (panelMotion_ ? kPanelColumns * kPanelRows : 0u);
+        layout_ = makeTexture(device, 4, entries, kLayoutFormat, true);
         if (!layout_ || !mask_.loadShader("HudLockVfgLayout.dxil", cs) ||
             !mask_.create(device, cs, 2 * kMaskStride, 2, 1, kConstants)) return false;
     } else if (staticLock_) {
@@ -215,10 +218,19 @@ bool HudLock::update(ID3D12GraphicsCommandList* list, StateTracker& tracker, uns
     tracker.queueTransition(list, state_.Get(), kRead);
     if (layout_) {
         const UINT mBase = parity * kMaskStride;
+        c[7] = std::bit_cast<float>(panelMotion_ ? kPanelHeader : 0u);
         tracker.queueUavAccess(list, layout_.Get());
         tracker.flushBarriers(list);
         mask_.bind(list, c, gpuHandleOf(mask_, mBase).ptr, gpuHandleOf(mask_, mBase + 2).ptr);
         list->Dispatch(4, 1, 1);
+        if (panelMotion_ && !reset) {
+            tracker.queueUavAccess(list, layout_.Get());
+            tracker.flushBarriers(list);
+            c[5] = std::bit_cast<float>(kPanelColumns);
+            c[6] = std::bit_cast<float>(kPanelRows);
+            mask_.bind(list, c, gpuHandleOf(mask_, mBase).ptr, gpuHandleOf(mask_, mBase + 2).ptr);
+            list->Dispatch(4, kPanelColumns, kPanelRows);
+        }
         tracker.queueTransition(list, layout_.Get(), kCommon);
     } else if (staticLock_) {
         float mc[kConstants]{};
@@ -305,17 +317,18 @@ bool HudLock::update(ID3D12GraphicsCommandList* list, StateTracker& tracker, uns
 }
 
 bool HudLock::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, unsigned slot, unsigned heldParity,
-                      bool useNewerHud, float t) {
+                      bool useNewerHud, float t, bool guardedWarp) {
     if (!list || slot >= generatedCount_ || heldParity > 1 || !generated_[slot] || !real_[0] || !real_[1]) return false;
     auto* generated = generated_[slot];
     const bool useNewer = dynamicActive() && useNewerHud;
     const bool heldIsLatest = (heldParity == lastUpdatedParity_);
-    const uint32_t flags = (prepareFgInput_ ? 1u : 0u) | (heldIsLatest ? 2u : 0u) | 4u;
+    const uint32_t flags = (prepareFgInput_ ? 1u : 0u) | (heldIsLatest ? 2u : 0u) | 4u | (guardedWarp ? 8u : 0u);
 
     float c[kConstants]{};
     c[0] = std::bit_cast<float>(width_); c[1] = std::bit_cast<float>(height_);
     c[2] = std::bit_cast<float>(uint32_t(outputMode_));
-    c[3] = std::bit_cast<float>(uint32_t(staticLock_));
+    constexpr uint32_t grid = kPanelColumns | (kPanelRows << 8) | (kPanelHeader << 16);
+    c[3] = std::bit_cast<float>(panelMotion_ ? grid : uint32_t(staticLock_ && !layout_));
     c[4] = std::bit_cast<float>(dynamicActive() ? cellSize_ : 0u);
     c[5] = std::bit_cast<float>(uint32_t(useNewer));
     c[6] = std::bit_cast<float>(flags);

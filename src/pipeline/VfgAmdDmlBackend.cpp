@@ -354,12 +354,14 @@ struct DmlTensorBuf {
 struct MergeSlotKey {
     ID3D12Resource* output = nullptr;
     uint32_t mode = 0; // parity (0/1) + (reset ? 2 : 0)
+    ID3D12Resource* hudLayout = nullptr;
     bool operator==(const MergeSlotKey&) const = default;
 };
 
 struct MergeSlotKeyHash {
     size_t operator()(const MergeSlotKey& k) const noexcept {
-        return std::hash<void*>{}(k.output) ^ (size_t(k.mode) * 0x9e3779b97f4a7c15ull);
+        return std::hash<void*>{}(k.output) ^ std::hash<void*>{}(k.hudLayout) ^
+               (size_t(k.mode) * 0x9e3779b97f4a7c15ull);
     }
 };
 
@@ -478,7 +480,7 @@ struct VfgAmdDmlBackend::Impl {
     ComPtr<ID3D12PipelineState> prePso, attnPso, medGeluPso, highDwPso, midWarpPso, mergePso, cutPso;
 
     // Fixed static shader-visible descriptor heap (ZERO per-frame overwrites!)
-    // Layout (6 descriptors per slot):
+    // Layout (up to 6 SRVs and 1 UAV per slot):
     //   [0..3]   Preprocess (4 pair modes: (0,1), (1,0), (0,0), (1,1))
     //   [4..5]   ShotChange (parity 0: prev=1 curr=0; parity 1: prev=0 curr=1)
     //   [6..9]   WindowCrossAttn Stage 4 / MedWindowAttn Stage 1 (b=0..3)
@@ -487,7 +489,7 @@ struct VfgAmdDmlBackend::Impl {
     //   [18..21] HighDwGelu Stage 4 (b=0..3) / [18..19] MedExactGelu Stage 1/2
     //   [22..25] HighDwGelu Stage 5 (b=0..3)
     //   [26..121] FinalMerge (up to 96 permanent (outputTex, pairMode+coarseSlot) slots)
-    static constexpr uint32_t kDescsPerSlot = 6u;
+    static constexpr uint32_t kDescsPerSlot = 7u;
     static constexpr uint32_t kPreSlotBase = 0u;
     static constexpr uint32_t kCutSlotBase = 4u;
     static constexpr uint32_t kAttn4SlotBase = 6u;
@@ -507,6 +509,7 @@ struct VfgAmdDmlBackend::Impl {
     struct MergeSlot {
         uint32_t index;
         ComPtr<ID3D12Resource> output;
+        ComPtr<ID3D12Resource> hudLayout;
     };
     std::unordered_map<MergeSlotKey, MergeSlot, MergeSlotKeyHash> mergeSlots;
 
@@ -784,9 +787,9 @@ struct VfgAmdDmlBackend::Impl {
         return {descHeap->GetGPUDescriptorHandleForHeapStart().ptr + UINT64(slot * kDescsPerSlot + offset) * descStride};
     }
 
-    void stageTexSrv(ID3D12Resource* tex, uint32_t slot, uint32_t offset) {
+    void stageTexSrv(ID3D12Resource* tex, uint32_t slot, uint32_t offset, DXGI_FORMAT viewFormat = DXGI_FORMAT_UNKNOWN) {
         D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
-        srv.Format = format;
+        srv.Format = viewFormat == DXGI_FORMAT_UNKNOWN ? format : viewFormat;
         srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
         srv.Texture2D.MipLevels = 1;
@@ -1902,9 +1905,10 @@ struct VfgAmdDmlBackend::Impl {
         }
     }
 
-    uint32_t resolveMergeSlot(ID3D12Resource* outputTexture, unsigned parity, bool reset, uint32_t coarseSlot) {
+    uint32_t resolveMergeSlot(ID3D12Resource* outputTexture, unsigned parity, bool reset, uint32_t coarseSlot,
+                              ID3D12Resource* hudLayout) {
         const uint32_t mode = parity + (reset ? 2u : 0u) + (coarseSlot ? 4u : 0u);
-        const MergeSlotKey key{outputTexture, mode};
+        const MergeSlotKey key{outputTexture, mode, hudLayout};
         if (const auto it = mergeSlots.find(key); it != mergeSlots.end()) return it->second.index;
         if (mergeSlots.size() >= kMaxMergeSlots) {
             log::error("amd-vfg", "exceeded maximum cached merge output texture slots");
@@ -1926,8 +1930,9 @@ struct VfgAmdDmlBackend::Impl {
             stageRawBufSrv(tMask.res.Get(), tMask.alignedBytes, slot, 3);
         }
         stageRawBufSrv(cutResults.Get(), kShotChangeBytes, slot, 4);
-        makeUav(device.Get(), outputTexture, format, slotCpu(slot, 5));
-        mergeSlots.emplace(key, MergeSlot{slot, ComPtr<ID3D12Resource>(outputTexture)});
+        if (quality == 2u) stageTexSrv(hudLayout, slot, 5, DXGI_FORMAT_R32_UINT);
+        makeUav(device.Get(), outputTexture, format, slotCpu(slot, quality == 2u ? 6 : 5));
+        mergeSlots.emplace(key, MergeSlot{slot, ComPtr<ID3D12Resource>(outputTexture), ComPtr<ID3D12Resource>(hudLayout)});
         return slot;
     }
 };
@@ -2299,7 +2304,7 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
                 !p.createPipelineFromDxil("VfgAmdWindowCrossAttnCompact.dxil", 10u, 4u, 2u, false, p.attnRootSig, p.attnPso) ||
                 !p.createPipelineFromDxil("VfgAmdHighDwGelu.dxil", 3u, 2u, 1u, false, p.highDwRootSig, p.highDwPso) ||
                 !p.createPipelineFromDxil("VfgAmdFlowMidWarpSlot.dxil", 2u, 1u, 3u, false, p.midWarpRootSig, p.midWarpPso) ||
-                !p.createPipelineFromDxil("VfgAmdFinalMergeDirect.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
+                !p.createPipelineFromDxil("VfgAmdFinalMergeDirect.dxil", 11u, 6u, 1u, true, p.mergeRootSig, p.mergePso) ||
                 !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
                 return fail();
             }
@@ -2529,7 +2534,7 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
             if (!p.createPipelineFromDxil("VfgAmdPreprocess.dxil", 6u, 2u, 1u, true, p.preRootSig, p.prePso) ||
                 !p.createPipelineFromDxil("VfgAmdWindowCrossAttn.dxil", 4u, 3u, 2u, false, p.attnRootSig, p.attnPso) ||
                 !p.createPipelineFromDxil("VfgAmdFlowMidWarp.dxil", 2u, 2u, 1u, false, p.midWarpRootSig, p.midWarpPso) ||
-                !p.createPipelineFromDxil("VfgAmdFinalMerge.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
+                !p.createPipelineFromDxil("VfgAmdFinalMerge.dxil", 11u, 6u, 1u, true, p.mergeRootSig, p.mergePso) ||
                 !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
                 return fail();
             }
@@ -3264,7 +3269,7 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
 bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
                                   ID3D12Resource* outputTexture,
                                   unsigned parity,
-                                  bool reset) {
+                                  bool reset, ID3D12Resource* hudLayout) {
     if (!created()) return false;
     auto& p = *impl_;
     if (p.failed || !list || !outputTexture || parity > 1u) return false;
@@ -3272,7 +3277,7 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
     if (desc.Width != p.width || desc.Height != p.height || desc.Format != p.format) return false;
 
     const uint32_t coarseSlot = p.useNativeDml ? p.lastCoarseSlot : 0u;
-    const uint32_t mergeSlot = p.resolveMergeSlot(outputTexture, parity, reset, coarseSlot);
+    const uint32_t mergeSlot = p.resolveMergeSlot(outputTexture, parity, reset, coarseSlot, hudLayout);
     if (mergeSlot == UINT32_MAX) { p.failed = true; return false; }
 
     ID3D12Resource* outBuf0 = (p.quality == 1u) ? p.tMedStage2.res.Get()
@@ -3296,12 +3301,12 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
     list->SetDescriptorHeaps(1, heaps);
     list->SetComputeRootSignature(p.mergeRootSig.Get());
     list->SetPipelineState(p.mergePso.Get());
-    const uint32_t consts[10] = {
+    const uint32_t consts[11] = {
         p.geo.srcW, p.geo.srcH, p.geo.flowW, p.geo.flowH,
         p.geo.padW, p.geo.padH, p.geo.padL, p.geo.padT,
-        parity, reset ? 1u : 0u
+        parity, reset ? 1u : 0u, hudLayout ? 1u : 0u
     };
-    list->SetComputeRoot32BitConstants(0, 10, consts, 0);
+    list->SetComputeRoot32BitConstants(0, p.quality == 2u ? 11u : 10u, consts, 0);
     list->SetComputeRootDescriptorTable(1, p.slotGpu(mergeSlot));
     list->Dispatch((p.width + 15u) / 16u, (p.height + 15u) / 16u, 1u);
 

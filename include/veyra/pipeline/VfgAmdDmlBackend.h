@@ -88,10 +88,11 @@ public:
     // Records VfgAmdFinalMergeCS writing directly into `outputTexture`
     // (must be in UNORDERED_ACCESS) and leaves shotChangeResults() in
     // D3D12_RESOURCE_STATE_PREDICATION for BorderGuard / FgAntiFlicker.
+    // Optional high-quality HUD layout is read as a non-pixel SRV.
     bool copyOutput(ID3D12GraphicsCommandList* list,
                     ID3D12Resource* outputTexture,
                     unsigned parity,
-                    bool reset);
+                    bool reset, ID3D12Resource* hudLayout = nullptr);
 
     // Same 256-byte predication layout as VfgBackend::shotChangeResults():
     // 64-bit cut flag per parity at byte offset (parity * 8).
