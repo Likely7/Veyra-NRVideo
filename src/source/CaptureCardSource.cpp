@@ -19,6 +19,7 @@
 #include "veyra/source/DirectShowFormatDiscovery.h"
 #include "veyra/source/CaptureCodec.h"
 #include "veyra/source/CaptureCompressedDecoder.h"
+#include "veyra/source/MjpegExtent.h"
 #include "veyra/source/AverMediaAudioSwitch.h"
 #include "veyra/source/AverMediaVendorAudio.h"
 #include "veyra/source/CaptureAudioDeliveryPolicy.h"
@@ -2365,11 +2366,24 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         p.layout.chromaOffset=size_t(p.layout.stride)*p.layout.height;
         p.layout.sampleBytes=p.layout.chromaOffset+size_t(p.layout.chromaStride)*(p.layout.height/2);
         p.layout.duration=compressedDuration;
-        AVFrame probe{};probe.format=AV_PIX_FMT_NV12;probe.width=int(p.layout.width);probe.height=int(p.layout.height);
+        wchar_t preserve422[2]{};
+        if(codec==CaptureCodec::Mjpeg && mjpegExtent(compressedWidth,compressedHeight) &&
+            GetEnvironmentVariableW(L"VEYRA_MJPEG_422",preserve422,2)==1 && preserve422[0]==L'1'){
+            // Same compressed input, preserve vertical chroma in the existing packed GPU path.
+            p.layout.format=AV_PIX_FMT_YUYV422;
+            p.layout.packing=CapturePacking::Yuy2;
+            p.layout.planes=1;
+            p.layout.stride=p.layout.rowBytes=compressedWidth*2;
+            p.layout.chromaStride=p.layout.chromaRowBytes=0;
+            p.layout.chromaOffset=0;
+            p.layout.sampleBytes=size_t(p.layout.stride)*compressedHeight;
+            log::info("capture-decode","MJPEG to YUY2 4:2:2 enabled");
+        }
+        AVFrame probe{};probe.format=p.layout.format;probe.width=int(p.layout.width);probe.height=int(p.layout.height);
         p.layout.color=pipeline::resolveFrameColor(probe);
         if(codec==CaptureCodec::Mjpeg){
             // JPEG planes are full-range by definition and our MJPEG software
-            // decoder emits full-range NV12 (the pre-MPEG colour contract).
+            // decoder preserves that range in both NV12 and YUY2.
             p.layout.color.range=pipeline::ColorRange::Full;
             p.layout.color.transfer=pipeline::TransferFunction::SRGB;
             p.layout.color.preserveSdrCodeValues=true;
@@ -2516,7 +2530,11 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         p.mjpegParallel=p.codec==CaptureCodec::Mjpeg&&cores>=4&&GetEnvironmentVariableW(L"VEYRA_TEST_MJPEG_SINGLE",nullptr,0)==0;
         p.compressedOrder=p.lastPublishedOrder=p.reorderDrops=0;
         if(p.mjpegParallel){
-            const unsigned wanted=std::clamp(cores/4,2u,4u);
+            // Keep two frames in flight with the opt-in intra-frame workers.
+            wchar_t bandFlag[2]{};
+            const bool bandMode=mjpegExtent(p.layout.width,p.layout.height) &&
+                GetEnvironmentVariableW(L"VEYRA_MJPEG_BANDS",bandFlag,2)==1 && bandFlag[0]==L'1';
+            const unsigned wanted=bandMode?2u:std::clamp(cores/4,2u,4u);
             for(unsigned i=1;i<wanted;++i){
                 auto decoder=std::make_unique<CaptureCompressedDecoder>();
                 if(!decoder->open(p.codec,p.layout.width,p.layout.height,nullptr,0,nullptr,nullptr))break;
@@ -2530,11 +2548,11 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
             unsigned uploadTargets=0;
             for(size_t i=0;i<p.extraDecoders.size()+3;++i){
                 AVFrame* frame=GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_CPU_FRAMES",nullptr,0)==0?
-                    pipeline::allocCaptureUploadFrame(static_cast<ID3D12Device*>(desc.d3d12Device),AV_PIX_FMT_NV12,p.layout.width,p.layout.height):nullptr;
+                    pipeline::allocCaptureUploadFrame(static_cast<ID3D12Device*>(desc.d3d12Device),p.layout.format,p.layout.width,p.layout.height):nullptr;
                 if(frame)++uploadTargets;
                 else{
                     frame=av_frame_alloc();if(!frame)return false;
-                    frame->format=AV_PIX_FMT_NV12;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
+                    frame->format=p.layout.format;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
                     if(av_frame_get_buffer(frame,32)<0){av_frame_free(&frame);return false;}
                 }
                 p.compressedFree.push_back(frame);
@@ -2545,10 +2563,10 @@ bool CaptureCardSource::configureDevice(const SourceOpenDesc& desc) {
         }else{
         for(int i=0;i<2;++i){
             AVFrame* frame=(p.codec==CaptureCodec::Mjpeg&&GetEnvironmentVariableW(L"VEYRA_TEST_CAPTURE_CPU_FRAMES",nullptr,0)==0)?
-                pipeline::allocCaptureUploadFrame(static_cast<ID3D12Device*>(desc.d3d12Device),AV_PIX_FMT_NV12,p.layout.width,p.layout.height):nullptr;
+                pipeline::allocCaptureUploadFrame(static_cast<ID3D12Device*>(desc.d3d12Device),p.layout.format,p.layout.width,p.layout.height):nullptr;
             if(!frame){
                 frame=av_frame_alloc();if(!frame)return false;
-                frame->format=AV_PIX_FMT_NV12;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
+                frame->format=p.layout.format;frame->width=int(p.layout.width);frame->height=int(p.layout.height);
                 if(av_frame_get_buffer(frame,32)<0){av_frame_free(&frame);return false;}
             }
             if(i==0)p.workerFrame=frame;else p.compressedFree.push_back(frame);
