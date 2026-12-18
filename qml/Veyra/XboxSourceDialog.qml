@@ -205,6 +205,20 @@ DialogLayer {
             }
         }
         VRow {
+            visible: !xbDialog.chooseForCapture && xbDialog.st.transportEngine === 1
+            label: qsTr("丢包恢复")
+            hint: qsTr("重传修复：持续请求重发丢失的数据包，只显示完整画面，避免花屏。旧版：之前的恢复方式，等待较短，丢包时可能花屏。断开后重新连接生效。")
+            hintBelow: true
+            VSelect {
+                objectName: "xbox-v1-loss-recovery"
+                implicitWidth: 170
+                title: qsTr("丢包恢复")
+                options: [{id:"1",label:qsTr("重传修复")},{id:"0",label:qsTr("旧版")}]
+                value: xbDialog.st.v1LossRecovery === 0 ? qsTr("旧版") : qsTr("重传修复")
+                onPicked: id => xbDialog.xb.set("v1LossRecovery", Number(id))
+            }
+        }
+        VRow {
             visible: !xbDialog.chooseForCapture
             label: qsTr("码率上限 (Mbps)")
             hint: qsTr("0 = 由主机决定。建议 15–30；过高可能被主机钳制。")

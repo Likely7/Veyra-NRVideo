@@ -23,15 +23,17 @@ struct IceServerConfig {
 // D3D11VA = the leased D3D11VA path (CaptureCompressedDecoder::HardwareMode::D3D11Retained),
 // clean on Intel iGPUs whose D3D12VA H.264 output is silently damaged.
 enum class DecodeBackend : uint8_t { Auto = 0, D3D11VA = 1 };
+enum class LossRecovery { Repair, Legacy };
 
 struct StreamProfile {
-    QualityTier tier = QualityTier::P1080; // default = the historical behaviour, byte for byte
+    QualityTier tier = QualityTier::P1080; // historical quality tier
     int videoBitrateKbps = 0;              // 0 = no b=AS line; the console decides
     int audioBitrateKbps = 0;
     bool useStun = false;                  // public STUN list below; off keeps host-only gathering
     bool fullTeredo = false;               // false = the historical two IPv4 candidates
     DecodeBackend decodeBackend = DecodeBackend::Auto;
     std::vector<IceServerConfig> iceServers; // user STUN/TURN, appended after the defaults
+    LossRecovery lossRecovery = LossRecovery::Repair; // V1 only. Legacy uses the previous VideoLossRecovery path.
 };
 
 inline const char* osNameForTier(QualityTier tier) {

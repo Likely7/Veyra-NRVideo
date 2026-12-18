@@ -5,6 +5,9 @@
 #include <optional>
 
 namespace veyra::xbox {
+// Filling a gap can release about 18 held pictures at 60 fps under the 300 ms repair cap.
+inline constexpr std::size_t repairDecodeQueueCapacity = 24;
+
 enum class VideoDecodeRecoveryAction { ResetHistory, ReopenHardware, UseSoftware, Stop };
 
 // A bad decoder must not be retried forever with new IDRs. Keep transient
