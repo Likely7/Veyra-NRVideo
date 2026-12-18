@@ -1,5 +1,10 @@
 # 当前工作日志
 
+## 2026-12-18　2.2.5 字幕版升级补丁
+
+- 在 `E:/项目/Veyra` 的 `tmp`、`tests`、`verify`、`logs`、`reports`、`test-packages` 下使用 `gamesub-225-to-226-20261218` 子目录。执行 `migrate.py`、`check.py` 和 `patch226.py`，核对两种显卡各 1,865 项字幕文件。只有 `GameSub/app/gamesub/update_manager.py` 有变化。2.2.5 NVIDIA 版四库迁移到新版标准便携目录后可以加载，旧更新器报 `Unsupported Veyra host`。覆盖单文件补丁后重启正常，更新器 `check` 返回 `ok`。见 `migrate.out`、`check.out`、`patch.out`、`real-update-check.log`。临时解压副本清理被环境策略拒绝，保留在该轮 `verify` 目录。
+- 经授权执行 `release-patch.py prepare upload` 和 `publish-note.py`，在 [2.2.6 正式版](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6) 增加 5,622 字节通用补丁，更新 SHA256SUMS 和页首双语升级说明。公开下载核对补丁、校验表及两枚二维码，原有十份其他附件身份不变。共 12 个附件，仍为 Latest。公开核验见 `reports/gamesub-225-to-226-20261218/verified-online.json` 和 `post-patch.json`。本地群公告仅供用户发送，程序和标签不变。
+
 ## 2026-12-18　Veyra 2.2.6 发布验收
 
 [正式版](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6) · [对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6-sources) · [本地验收记录](file:///E:/项目/Veyra/reports/release-226-publish-20261218/index.html)
