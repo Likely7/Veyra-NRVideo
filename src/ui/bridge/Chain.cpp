@@ -1461,7 +1461,7 @@ bool QmlPlayerBridge::applyPresetIndex(int index) {
 QVariantList QmlPlayerBridge::scenarioPresets() const {
     return {
         QVariantMap{{"id", "pure"}, {"label", tr("纯净原画")}, {"note", tr("零处理直通，最低延迟，适合核对原画基准")}},
-        QVariantMap{{"id", "console30"}, {"label", tr("主机 30 帧 → 流畅 60 帧")}, {"note", tr("PS5 / Switch / Xbox 推荐：固定 60→30 去重 + 2X 补帧 + 准心保护")}},
+        QVariantMap{{"id", "console30"}, {"label", tr("主机 30 帧 → 流畅 60 帧")}, {"note", tr("PS5 / Switch / Xbox 推荐：固定 60→30 去重 + 2X 补帧 + GTA6 准心/HUD 保护")}},
         QVariantMap{{"id", "consoleRemaster"}, {"label", tr("主机高清重制")}, {"note", tr("画质与流畅兼顾：4K 超分 + 1 层性能 NR + 2X 补帧")}},
         QVariantMap{{"id", "cinema"}, {"label", tr("电影 / 番剧质感增强")}, {"note", tr("适合 24/30 帧影视：4K 超分 + 1 层 NR + 柔和防闪烁")}},
         QVariantMap{{"id", "esports"}, {"label", tr("低延迟竞技采集")}, {"note", tr("无补帧零拖影：轻度超分 + 低延迟队列，极致跟手")}},

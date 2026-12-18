@@ -15,6 +15,7 @@ Item {
         property bool hudAllEffects: false
         property bool hudLock: false
         property bool dynamicHud: false
+        property bool subtitleHold: false
         property bool fgAntiFlicker: false
         property string fgBackendName: "vfg"
         property var edits: []
@@ -136,6 +137,10 @@ Item {
             const control=createTemporaryObject(protectionControl,fixture)
             verify(control)
             compare(control.label,"补帧保护")
+            compare(findChild(control,"fixture-hud-hud-lock-switch").Accessible.name, "GTA6 HUD 自动锁定")
+            compare(findChild(control,"fixture-hud-mode").Accessible.name, "GTA6 准心/HUD 保护")
+            compare(findChild(control,"fixture-hud-subtitle-hold").Accessible.name, "GTA6 游戏字幕防拖影")
+            compare(findChild(control,"fixture-hud-dynamic-hud").Accessible.name, "GTA6 动态 HUD 保护")
             const sw=findChild(control,"fixture-hud-fg-anti-flicker")
             verify(sw)
             compare(sw.checked,false)

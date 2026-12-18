@@ -19,7 +19,7 @@ VSubGroup {
         }
     }
     VRow {
-        label: qsTr("HUD 自动锁定")
+        label: qsTr("GTA6 HUD 自动锁定")
         visible: root.bridge.hudAllEffects || root.bridge.fgBackendName !== "xess"
         hint: qsTr("自动识别画面中持续静止的文字和边缘。")
         VSwitch {
@@ -29,11 +29,11 @@ VSubGroup {
         }
     }
     VRow {
-        label: qsTr("准心/HUD 保护")
+        label: qsTr("GTA6 准心/HUD 保护")
         hint: qsTr("可自动识别中心准星，也可在指定区域内识别。")
         VSelect {
             objectName: root.objectName + "-mode"
-            title: qsTr("准心/HUD 保护")
+            title: qsTr("GTA6 准心/HUD 保护")
             options: [
                 {id:"0", label:qsTr("关闭")},
                 {id:"1", label:qsTr("自动 · 画面中心")},
@@ -54,7 +54,7 @@ VSubGroup {
         }
     }
     VRow {
-        label: qsTr("游戏字幕防拖影")
+        label: qsTr("GTA6 游戏字幕防拖影")
         hint: qsTr("识别画面下方的内嵌字幕，补帧前清除字形，生成后贴回。")
         VSwitch {
             objectName: root.namePrefix + "-subtitle-hold"
