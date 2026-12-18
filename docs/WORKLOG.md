@@ -1,5 +1,15 @@
 # 当前工作日志
 
+## 2026-12-18　Veyra 2.2.6 发布验收
+
+[正式版](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6) · [对应源码](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6-sources) · [本地验收记录](file:///E:/项目/Veyra/reports/release-226-publish-20261218/index.html)
+
+- 发布时 `nrvideo/main`、`v2.2.6` 和 `v2.2.6-sources` 均指向 `c1f37dad1611def4bb9c6b5d4c31aa4727779ef7`。执行 `git merge --ff-only`、`git push nrvideo` 和双标签原子推送。主程序于 2026-12-18 13:55:26 UTC 发布为 Latest，源码页单列。本条为发布后本地记录。目录同下文，脚本在 `tmp/release-226-publish-20261218`，日志和结果分别在 `logs`、`reports` 下的同名目录。
+- `stage226.py`、`pack226.py std radio`、`installer226.py`、`smoke226.py`、`setupcheck226.py` 和 `fixture226.py` 核验两套标准安装器、标准 ZIP 与字幕分卷。每套 173 个着色器。四份便携包均首次启动成功。两份字幕包分别核验 1,865 个附加文件、四库准备、音频识别和暂停。安装器预检正确拒绝便携目录，未覆盖用户安装。未做 Authenticode 签名或 AMD 实卡验收。
+- `checks226.py` 的 27 组本地核心检查最终通过。旧节奏测试程序加载新着色器失败，重链 `veyra_presentation_pacing_tests` 后恢复 DirectML。另一播放器占用 GPU 时未通过，用户关闭试用版后重测 30 秒 4K30 回放，虚拟 60 Hz 网格 59.961 fps，丢帧 0，单次重复 1，连续重复 0。见 `bounded60-stale.log`、`bounded60-contended.log`、`bounded60.log`。同一旧格式配置执行 `compare226.py`，视频二在两版独立运行时均提交 455 张原帧和 454 张生成帧，过期、无效和评估前跳过均为 0。见 `paired-c226.json`、`paired-d225.json`。
+- [GitHub 字幕测试](https://github.com/Likely7/Veyra-NRVideo/actions/runs/50306361020) 有失败。用 `radio-tests.py allpins-complete225 allpins-complete226` 按远端 11 个依赖版本对照，两版各 423 项，失败用例集合相同，均为 36 个，涉及 numba 缺失、Windows 文件占用和旧 NPC 清单。两版更新管理 4 项通过。`npc226.py` 确认两份实际字幕包带 numba、明确指定 compact 索引、加载原生 NPC 库，分别抽查 128 个时间定位全部匹配。详见 `radio-equivalent.out` 和 `npc-check.out`。独立 Windows CI 构建在本次记录时仍在执行。
+- `sources226.py` 核对 Git 源码、FFmpeg 构建记录、PS5 补丁和对应头文件。`sign226.py`、`upgrade226.py` 使用发布密钥签名并由 2.2.5 两套更新器完成准备和复核，未切换现有安装。`upload226.py`、`publish226.py`、`verify226.py public` 通过 GitHub CLI 发布并核对两页共 16 个附件的大小、SHA-256、下载入口和两枚二维码。公开的小文件完整比对，大文件抽验开头 128 字节，在线更新清单再用旧版公钥验签。详见 `public-verify.out`、`public-links.json` 和 `public-manifest-check.json`。已清理本轮解压副本和临时依赖共 40.6 GiB，明细见 `intermediates.json`。
+
 ## 2026-12-18　Veyra 2.2.6 正式版集成
 
 - 经项目所有者授权，沿用本地主线 a903428b 的稳定性与 Antigravity 修复，纳入 5c81d54f、e5067d77、924f5be4 的固定 HUD、小地图补帧和 GTA6 标签。三段实测及局限见下方记录。同期更新中英文下载入口、对应源码和更新说明。
