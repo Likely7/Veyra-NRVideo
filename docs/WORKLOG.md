@@ -1,5 +1,18 @@
 # 当前工作日志
 
+## 2026-12-18　GTA6 HUD 与游戏字幕保护命名、小地图独立补帧
+
+[视频二逐帧对照与实测记录](file:///E:/项目/Veyra/reports/hud-map60-20261218/index.html) · [本地标准版 ZIP](file:///E:/项目/Veyra/test-packages/hud-map60-20261218/Veyra-2.2.6-NVIDIA-GTA6-HUD.zip)
+
+- 本地分支 `codex/hud-vfg2-20261218`，在前次 HUD 试用版 `bf997a46` 上增加 `e5067d77` 与 `924f5be4`。未合并、推送或发布。以下任务目录名均为 `hud-map60-20261218`，位于 `E:/项目/Veyra` 的 `tmp`、`tests`、`logs`、`reports`、`test-packages` 和 `verify` 下。沿用 `build/stability-next-20261213` 的 Release 构建。
+- 上版整块采用后一张原帧，框外的 VFG 背景仍可能采到边框或 N。高档 2× 在确认四边后用同一对原帧估算图内位移，单独平移有可靠轮廓的图标。性能优化版在合成前剔除混入 HUD 的背景取样，原生 CUDA 在输出端处理跨边标记。仅单端存在完整边框时单独处理开关帧，下一对重新判定。没有固定左下区域、额外等待下一张原帧或回读游戏像素。
+- 试验中外推背景光流使框外大误差增加，已撤回。最初局部形变拉弯餐具图标，开关测试又发现静止时漏掉出现帧。增加小图标轮廓匹配和开关双端核验，恢复固定边线，限制取样不跨边。GPU 测试中被新标记遮住的背景只能从旧帧获取，拆开验证两个位置各自可用的原帧。链接时运行旧测试占用 EXE 触发 LNK1104，进程退出后重链通过。
+- 执行 `build.cmd veyra_hud_lock_gpu_tests veyra_vfg_export_probe veyra_vfg_amd_dml_tests veyra_vfg_settings_tests veyra_qml_ui veyra_frame_analyzer`，CMake 重新生成后复用 `tmp/stability-next-20261213/fixrsp.py`。D3D12 调试层 105 项、设置 711 项、DML `--contract-only` 50 项通过，见 `highShaped.log`、`highFinal.log`、`gpu-final.log`、`settingsA.log` 和 `contractsA.log`。RTX 5070 的 `--perf` 在 4K 人工移动面板上测得 HUD 更新加合成中位用时 0.384 → 0.499 ms，P95 为 0.518 → 0.676 ms，见 `perf-final.log`。不含 VFG 推理、最终光流合成及显示耗时。
+- `finaltest.py final2 swfinal2 evenfinal2 native2 swnative2 withfinal2 final3 final1 fixoff2` 调用 `veyra_vfg_export_probe.exe <in> <out> 2 2 --vfg-high-flow 540 --bitrate-mbps 160`。按组启用 `--hud-lock`、`--native-vfg` 或叠加 `--hud-protect --subtitle-hold`。视频二 000139 的 455 张原帧生成 454 帧，尾帧保持 1 次，合计 910 帧，平均 59.85 fps。视频一、三及视频二关闭固定保护的成片分别与上版对应输出逐字节相同。详见 `fullverify.out`、各组同名 JSON 及 `findings.log`。
+- `findings.py` 和 `outside.py` 对照上个 HUD 试用版。329 组 N 标记、272 组餐具的中点位置偏差中位数分别从 6.25、4.12 降到 0.25、0.50 像素。右下稳定文字平均亮度误差 1.326 → 1.324。避开 N 的直边 1.444 → 1.425，包含移动标记的直边 1.537 → 1.966。留出 227 张真实中间帧，框外 5–24 像素绝对亮度差超过 100 的比例从 1.219% 降至 0.696%。视频二原片没有地图关闭片段，`switch.py` 与 `clean.py` 用其背景和 HUD 合成两次消失、一次重新出现，未见旧版的整张半透明地图。高速转动仍可能有局部弯曲，圆形、无框和渐隐地图尚未验证。
+- 专业页和节点页的 HUD 自动锁定、准心/HUD 保护、动态 HUD 保护、游戏字幕防拖影四项加 GTA6 前缀，状态和预设说明同步，配置键不变。`python scripts/i18n/extract.py --check` 通过，4,990 项无缺漏。执行 `build.cmd veyra_qml_ui veyra_ui_i18n_tests veyra_qml_quick_tests` 后运行语言测试及 Qt Quick 的 `tst_mask_editor.qml` 和 `tst_dynamic_hud.qml`，12 项通过，见 `gtanames.log`、`gtai18n.log` 和 `quick-*.log`。
+- `package.py stage pack` 以 2.2.6 NVIDIA 标准版为底包，替换 UI、两个 QML、四个着色器，解压复核 1,934 个清单项。执行 `live.py gtaFirst2 gtaRepeat2` 从解压副本用独立配置播放视频二。首次出现一次调度降档，原帧提交 452、生成帧提交 417、评估前跳过 33、过期 1。再播原帧提交 455、生成帧提交 454，跳过、过期和无效均为 0。详见 `portable-gta6.log`、`gtaFirst2.engine.log` 和 `gtaRepeat2.engine.log`。用 `color.py`、`publishlocal.py`、`verifyhtml.py` 生成并检查对照页及慢放，包内着色器与九组导出记录一致。已清理约 19.37 GiB 临时缓存和试验视频。批量删除解压目录被环境策略拒绝，改名前的包移至 `tmp/hud-map60-20261218/pre-naming-package`，解压测试目录保留。
+
 ## 2026-12-18　2.2.6 固定 HUD 保护 · VFG 高档 2× 本机试用
 
 [逐帧对照、慢放与原色成片](file:///E:/项目/Veyra/reports/hud-vfg2-20261218/index.html) · [NVIDIA 标准便携包](file:///E:/项目/Veyra/test-packages/hud-vfg2-20261218/Veyra-2.2.6-NVIDIA-HUD.zip)
