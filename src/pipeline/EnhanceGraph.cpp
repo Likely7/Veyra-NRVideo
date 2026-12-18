@@ -2353,10 +2353,16 @@ bool EnhanceGraph::initHudLock() {
     if((!desc_.hudLock&&!desc_.dynamicHud)||(!desc_.hudAllEffects&&(!fgEnabled_||presentSinkFg())))return true;
     auto pass=std::make_unique<HudLock>();
     ID3D12Resource* shared[2]={hudProtect_?hudProtect_->input(0):nullptr,hudProtect_?hudProtect_->input(1):nullptr};
-    const bool prepareFg=fgEnabled_&&!presentSinkFg();
+    // A VFG pair can contain different masks (a disappearing prompt, a rotating minimap).
+    // Never feed a partially erased overlay to VFG. Keep the separate all-effects policy.
+    const bool vfgPair = !desc_.hudAllEffects &&
+        (desc_.frameGenerationBackend == engine::FrameGenerationBackend::Vfg ||
+         desc_.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg);
+    const auto mode = vfgPair ? HudLock::StaticMode::VfgPair :
+        (fgEnabled_ && !presentSinkFg() ? HudLock::StaticMode::Inpaint : HudLock::StaticMode::ComposeOnly);
     if(!pass->initialize(context_.device(),workW_,workH_,outputFormat(),
                          hdr10Output()?2u:desc_.hdrOutput?1u:0u,desc_.hudLock,desc_.dynamicHud,!desc_.hudAllEffects,
-                         shared[0]?shared:nullptr,prepareFg)){
+                         shared[0]?shared:nullptr,mode)){
         veyra::log::error("hud-lock",std::format("Live HUD Lock unavailable at {}x{}; frame generation runs without it",workW_,workH_));
         return true;
     }

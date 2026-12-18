@@ -40,11 +40,12 @@ public:
     static constexpr UINT kMaxGenerated = 32;
     // outputMode: how the frames are encoded, as EffectExclusion (0 sRGB, 1 scRGB, 2 PQ).
     // sharedInput: optional pre-FG input textures owned by an upstream pass (e.g. HudProtect).
-    // prepareFgInput: when true (and staticLock is enabled), inpaint locked HUD out of input(parity) before FG.
+    // VFG uses the intact pair for motion inference and only corrects confirmed HUD on generated frames.
+    enum class StaticMode { ComposeOnly, Inpaint, VfgPair };
     bool initialize(ID3D12Device* device, uint32_t width, uint32_t height, DXGI_FORMAT format,
                     unsigned outputMode, bool staticLock = true, bool dynamicProtection = false,
                     bool composeGenerated = true, ID3D12Resource* const sharedInput[2] = nullptr,
-                    bool prepareFgInput = false);
+                    StaticMode mode = StaticMode::ComposeOnly);
     ID3D12Resource* stillState() const { return state_.Get(); }
     ID3D12Resource* dynamicMask() const { return protectionMask_.Get(); }
     ID3D12Resource* input(unsigned parity) const { return (prepareFgInput_ && parity < 2) ? input_[parity].Get() : nullptr; }
@@ -78,7 +79,7 @@ private:
     bool primed_ = false;
     DXGI_FORMAT format_ = DXGI_FORMAT_UNKNOWN;
     ComputePass update_, dynamic_, fill_, mask_, inpaint_, compose_;
-    ComPtr<ID3D12Resource> state_, coreMask_, lockMask_[2], input_[2], dynamicMask_, protectionMask_;
+    ComPtr<ID3D12Resource> state_, coreMask_, lockMask_[2], input_[2], dynamicMask_, protectionMask_, layout_;
     ID3D12Resource* real_[2]{};
     ID3D12Resource* detection_[2]{};
     ID3D12Resource* generated_[kMaxGenerated]{};
