@@ -1,5 +1,11 @@
 # 当前工作日志
 
+## 2026-12-18　Veyra 2.2.6 正式版集成
+
+- 经项目所有者授权，沿用本地主线 a903428b 的稳定性与 Antigravity 修复，纳入 5c81d54f、e5067d77、924f5be4 的固定 HUD、小地图补帧和 GTA6 标签。三段实测及局限见下方记录。同期更新中英文下载入口、对应源码和更新说明。
+- `git fetch nrvideo main --no-tags` 确认远端主线为本次版本的祖先。执行 `seed226.py NVIDIA AMD sub` 核对上版受控依赖和四库字幕，执行 `build.cmd` 增量构建播放器、分析器、虚拟摄像机、便携启动与更新工具、AMD 工作进程及 HUD、VFG 和更新测试，通过。使用 `build/stability-next-20261213` 的 2.2.6 Release 配置。
+- 本轮在 `E:/项目/Veyra` 下使用 `tmp`、`logs`、`tests`、`verify` 和 `reports` 的 `release-226-publish-20261218` 子目录。两种显卡的标准 EXE、ZIP、字幕分卷和在线更新清单输出至 `releases/Veyra-2.2.6-github-final`，源码在 `releases/Veyra-2.2.6-sources`。安装器预检使用隔离目录，保留用户现有安装和正在运行的试用版。
+
 ## 2026-12-18　GTA6 HUD 与游戏字幕保护命名、小地图独立补帧
 
 [视频二逐帧对照与实测记录](file:///E:/项目/Veyra/reports/hud-map60-20261218/index.html) · [本地标准版 ZIP](file:///E:/项目/Veyra/test-packages/hud-map60-20261218/Veyra-2.2.6-NVIDIA-GTA6-HUD.zip)

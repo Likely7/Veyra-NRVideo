@@ -19,6 +19,8 @@
 - 修复窗口拖动结束标记残留后，全屏缓冲仍停留在小窗口尺寸的问题。对应 #634。
 - 修复 NR 防闪烁档位看似已切换、实际参数未生效的问题，校正多层历史和“保留纹理”采样。对应 #521。
 - 整合 Antigravity 的固定 HUD 锁定和字幕防拖影修复。自动锁定范围收至四角，减少静止场景误锁、地图破损与字幕弹出时的闪烁。位于画面中部的固定元素不再享受同样的自动保护。对应 #604。
+- VFG 高档 2× 开启固定 HUD 保护后，稳定四角的文字笔画，减少边框和标记拖到地图外的情况。识别到完整矩形边框后，小地图内部单独补帧，30 fps 输入可生成 60 fps 的转动效果。地图消失后重新判断，避免持续锁住左下角。快速旋转时个别图标仍可能变形，圆形和无边框地图尚未验证。
+- 专业页和节点页的 HUD 自动锁定、准心/HUD 保护、动态 HUD 保护和游戏字幕防拖影加上 GTA6 前缀，已有配置与快捷操作保持不变。
 
 ## 预设与重启恢复
 
@@ -42,6 +44,8 @@
 ## English summary
 
 Veyra 2.2.6 improves frame pacing for 2× capture, bounds retained DirectML queue references on the optimized path, and restores more settings across presets and restarts. It adds a fullscreen recording timer with pause and resume, IPTV playlist import and channel switching, capture profiles, and more detailed input information. It also fixes interlaced playback, NR anti-flicker controls, HUD locking, subtitle transitions, and portable updates. Startup music has been removed.
+
+With fixed HUD protection enabled, VFG High 2× stabilizes text and interpolates the contents of detected rectangular minimaps separately. It checks for the frame again when the map disappears. Fast turns may still distort small icons. Circular and borderless maps remain untested. The four HUD and game subtitle protection controls now have a GTA6 prefix. Saved settings carry over.
 
 The player may set an NVIDIA application-specific maximum performance preference while preserving existing user overrides. Set `VEYRA_NO_NVIDIA_POWER_PROFILE=1` before launch to skip this step.
 
