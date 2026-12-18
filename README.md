@@ -32,6 +32,7 @@
 <!-- veyra-main-pr-integration -->
 **Veyra 2.2.6** · [Download and release notes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6)
 
+**Already using 2.2.5 RadioSub?** Keep your `GameSub` folder. [Upgrade without downloading the libraries again](#radiosub-upgrade).
 
 ### Real-time GPU Video Enhancement for Windows
 
@@ -121,7 +122,8 @@ Turn local video, capture cards and game streaming into one real-time GPU enhanc
 
 - VFG High 2× improves capture pacing and memory use. Fixed HUD protection steadies text and interpolates framed minimaps separately. Look for the GTA6 prefix on the HUD and game subtitle controls.
 - Capture profiles, better preset recovery, a fullscreen recording timer with pause and resume, IPTV playlists, and interlaced playback fixes are included. Startup music has been removed.
-- Choose the NVIDIA or AMD standard installer or portable ZIP. The portable RadioSub edition includes four subtitle libraries. Download both parts for your GPU into the same folder and extract `.zip.001` with 7-Zip.
+- The NVIDIA and AMD standard builds (Setup EXE and portable ZIP) now repair the original 2.2.5 subtitle updater on launch. [Keep your existing libraries](#radiosub-upgrade). Standard users without `GameSub` can update as usual.
+- **First time using RadioSub or missing the libraries?** RadioSub is portable only. Download both parts for your GPU into the same folder and open `.zip.001` with 7-Zip to extract all four libraries.
 
 [Full 2.2.6 changes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6) · [2.2.5 release](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.5)
 
@@ -143,7 +145,18 @@ Start with effects off, check picture/sound, then enable effects individually. H
 
 **The 1.4.4 UI guide is obsolete.** Version 2.0 uses separate settings. Retain the old version for rollback; do not overwrite the new package with old `veyra.ini`, an entire `runtime_local` folder or mixed DLLs.
 
-**Keep your settings when upgrading.** Close Veyra and run the matching Setup to update an existing installation in place. For a new installation or portable folder, copy `runtime_local/user-data-2.0.0` and custom `runtime_local/luts` from the old copy. Settings → About shows the data location for custom paths.
+**Keep your settings when upgrading.** If you installed Veyra with Setup, close it and run the matching installer in place. For a new folder, copy `runtime_local/user-data-2.0.0` and `runtime_local/luts` to the same locations to keep settings, presets and custom LUTs. For custom data paths, check Settings → About.
+
+### RadioSub upgrade
+
+**From 2.2.5, choose either method below.** The refreshed 2.2.6 standard build automatically repairs the original subtitle updater on launch. You can keep all four libraries without a separate patch.
+
+- **In-app update (recommended).** Open **Settings → About → Check for updates** in 2.2.5. Select **Update now**, then **Restart to finish updating**. Leave `GameSub` in place.
+- **Manual upgrade.** Close Veyra and extract the [2.2.6 standard portable ZIP](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6) for your GPU into a **new folder**. Copy the entire old `GameSub` folder next to the new `Veyra.exe`, then launch it. Do not extract over your existing portable copy.
+
+**Already on 2.2.6?** If you have the full RadioSub build, already applied the patch or can check for subtitle updates, you're done. Keep any customized scripts or independently updated plug-ins.
+
+The first 2.2.6 build won't offer another update for the same version. If it still uses the original 2.2.5 updater, follow the manual steps above or download the [5.5 KB fallback patch](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.6/Veyra-2.2.6-GameSub-updater-only.zip). Verify it against [SHA256SUMS.txt](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.6/SHA256SUMS.txt), close Veyra and extract the ZIP next to `Veyra.exe`. Merge the `GameSub` folders, replace the original script and reopen Veyra.
 
 ## Using Veyra
 

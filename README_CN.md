@@ -28,6 +28,7 @@
 <!-- veyra-main-pr-integration -->
 **Veyra 2.2.6** · [下载和完整更新](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6)
 
+**已装 2.2.5 字幕版？** 保留 `GameSub` 文件夹，[直接升级，无需重下字幕库](#字幕版升级)。
 
 <p align="center"><img src="assets/veyra-wordmark-sun.gif" alt="Veyra NR · 透明字标与太阳动效" width="480"></p>
 
@@ -60,7 +61,8 @@ Windows 视频、图片、采集卡与串流增强工具。在同一处理链组
 
 - 优化 VFG 高档 2× 采集补帧节奏与长时间运行的内存占用。固定 HUD 保护减少文字抖动和地图外拖影，对识别到的矩形小地图单独补帧。HUD 和游戏字幕保护选项新增 GTA6 前缀。
 - 新增采集配置、全屏录制计时和暂停、IPTV 播放列表，修复预设恢复和隔行视频播放问题，移除开场音乐。
-- NVIDIA 和 AMD 标准版均有安装 EXE 和免安装 ZIP。四库字幕版仅提供免安装分卷。下载同一显卡的两卷，放在同一目录，用 7-Zip 从 `.zip.001` 解压。
+- NVIDIA 和 AMD 标准版均提供安装 EXE 和便携 ZIP。新版启动时会自动修复 2.2.5 原版字幕更新器，[已有字幕库可直接沿用](#字幕版升级)。没有 `GameSub` 的标准版用户照常更新即可。
+- **首次使用字幕或旧库已丢失？** RadioSub 字幕版仅提供便携分卷。下载对应显卡的两卷，放在同一目录，用 7-Zip 打开 `.zip.001` 即可解压全部四个字幕库。
 
 [查看完整更新](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6) · [2.2.5 历史发行](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.5)
 
@@ -81,7 +83,18 @@ Windows 视频、图片、采集卡与串流增强工具。在同一处理链组
 3. 先关闭效果确认基础画面和声音，再逐项开启。8K、多层 NR 和补帧会增加显存与处理时间，不保证所有组合实时运行。
 4. **1.4.4 教程不再适用。** 2.0 使用独立配置目录，保留旧版用于回退；不要直接复制旧 `veyra.ini`、整个 `runtime_local` 或混装 DLL 覆盖新版。
 
-**升级并保留设置。** 退出 Veyra 后，同分版安装器可以在原目录覆盖。更换目录或从旧便携版迁移时，复制旧版的 `runtime_local/user-data-2.0.0` 和自定义 `runtime_local/luts` 到新的 `runtime_local`。自定义数据路径以「设置 → 关于」显示为准。
+**升级并保留设置。** 原来使用安装版的用户，退出 Veyra 后，可用对应显卡的安装器在原目录升级。更换目录时，将旧版的 `runtime_local/user-data-2.0.0` 和 `runtime_local/luts` 复制到新版相同位置，即可保留设置、预设和自定义 LUT。自定义数据路径以「设置 → 关于」显示为准。
+
+### 字幕版升级
+
+**从 2.2.5 字幕版升级，以下两种方式任选其一。** 新版 2.2.6 标准包会在启动时自动修复原版字幕更新器，四个字幕库都能继续用，无需单独打补丁。
+
+- **推荐用软件内更新。** 在 2.2.5 打开「设置 → 关于 → 检查更新」，点击「立即更新」，准备好后点「重启完成更新」。保留原目录里的 `GameSub` 即可。
+- **手动升级。** 完全退出 Veyra，把对应显卡的 [2.2.6 标准便携 ZIP](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6) 解压到**新目录**。将旧版整个 `GameSub` 文件夹复制到新版 `Veyra.exe` 旁边，再启动。请勿直接覆盖旧便携目录。
+
+**已经是 2.2.6？** 使用完整字幕版、打过补丁或字幕更新检查正常的用户无需操作。自行修改过脚本或单独升级过插件的用户，请保留现有文件。
+
+首批 2.2.6 不会再收到同版本推送。如果还在使用 2.2.5 原版字幕更新器，可以按上面的手动步骤换用新版标准包，也可以下载 [5.5 KB 备用补丁](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.6/Veyra-2.2.6-GameSub-updater-only.zip)。用 [SHA256SUMS.txt](https://github.com/Likely7/Veyra-NRVideo/releases/download/v2.2.6/SHA256SUMS.txt) 核对后，退出 Veyra，把补丁解压到 `Veyra.exe` 所在目录，合并 `GameSub` 文件夹并覆盖原版脚本，再启动。
 
 ## 新版操作
 
