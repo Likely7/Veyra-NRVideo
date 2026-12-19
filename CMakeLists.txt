@@ -1045,6 +1045,19 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
     src/source/MagewellCapture.cpp
   )
   veyra_apply_warnings(veyra_sources)
+  option(VEYRA_CUDA_MJPEG "Build experimental GPU-resident 4:2:2 capture (requires CUDA)" OFF)
+  if(VEYRA_CUDA_MJPEG)
+    enable_language(CUDA)
+    find_package(CUDAToolkit REQUIRED)
+    add_library(veyra_mjpeg_cuda STATIC src/source/CaptureMjpegCuda.cu)
+    set_target_properties(veyra_mjpeg_cuda PROPERTIES CUDA_STANDARD 20 CUDA_STANDARD_REQUIRED ON
+      CUDA_RUNTIME_LIBRARY Static CUDA_ARCHITECTURES "80-real;80-virtual")
+    target_include_directories(veyra_mjpeg_cuda PRIVATE include "${VEYRA_FFMPEG_ROOT}/include" ${FFMPEG_INCLUDE_DIRS})
+    target_compile_definitions(veyra_mjpeg_cuda PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(veyra_mjpeg_cuda PRIVATE CUDA::cudart_static d3d12 dxgi)
+    target_compile_definitions(veyra_sources PRIVATE VEYRA_CUDA_MJPEG=1)
+    target_link_libraries(veyra_sources PRIVATE veyra_mjpeg_cuda)
+  endif()
   # Optional external DeckLink SDK. Generate the official COM ABI outside the
   # source tree; Desktop Video supplies the installed COM server at run time.
   set(VEYRA_DECKLINK_SDK_DIR "" CACHE PATH "External DeckLink SDK Win IDL directory")
@@ -1153,6 +1166,20 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   target_compile_features(veyra_capture_tests PRIVATE cxx_std_20)
   target_compile_definitions(veyra_capture_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
   target_link_libraries(veyra_capture_tests PRIVATE veyra_sources)
+  add_executable(veyra_mjpeg_band_tests tests/unit/CaptureMjpegBandTests.cpp)
+  target_compile_features(veyra_mjpeg_band_tests PRIVATE cxx_std_20)
+  target_compile_definitions(veyra_mjpeg_band_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+  target_link_libraries(veyra_mjpeg_band_tests PRIVATE veyra_sources)
+  add_test(NAME veyra_mjpeg_bands COMMAND veyra_mjpeg_band_tests)
+  if(VEYRA_CUDA_MJPEG)
+    add_executable(veyra_mjpeg_cuda_tests tests/unit/CaptureMjpegCudaTests.cpp)
+    target_compile_features(veyra_mjpeg_cuda_tests PRIVATE cxx_std_20)
+    target_compile_definitions(veyra_mjpeg_cuda_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(veyra_mjpeg_cuda_tests PRIVATE veyra_sources d3d12 dxgi CUDA::cudart_static)
+    add_test(NAME veyra_mjpeg_cuda COMMAND veyra_mjpeg_cuda_tests)
+    set_tests_properties(veyra_mjpeg_cuda PROPERTIES SKIP_RETURN_CODE 77)
+  endif()
+
 
   add_executable(veyra_live_timing_tests tests/unit/LivePresentationTimingTests.cpp)
   add_executable(veyra_control_paint_tests tests/integration/ControlPaintTests.cpp)

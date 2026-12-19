@@ -4527,6 +4527,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         if(auto* upload=captureUploadFrame(frame);upload&&upload->direct&&upload->proxyValid&&upload->planes==1&&
            upload->device.Get()==context_.device()&&frame->data[0]==upload->mapped&&upload->width==srcW_&&upload->height==srcH_&&
            upload->pitch>=ingressTexels*4&&upload->pixelBytes==expectedPixelBytes)gpuDirectFrame=upload;
+        // A GPU decoder does not populate the CPU planes. Never stage stale
+        // mapped bytes after an adapter change or an incompatible layout.
+        if (auto* source = captureUploadFrame(frame); source && source->residentReady &&
+            (!gpuDirectFrame || !source->resident || !desc_.yuy2Input)) return false;
         activeGpuDirectFrame_=gpuDirectFrame;
         if(desc_.rgbInput){
             if(frame->format==AV_PIX_FMT_BGR0)rgbSrvSlot_=5;
@@ -4559,7 +4563,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         }
         tracker_.transition(list,rgbTex_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
         D3D12_TEXTURE_COPY_LOCATION dst{},src{};dst.pResource=rgbTex_.Get();dst.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-        src.pResource=gpuDirectFrame?gpuDirectFrame->resource.Get():upRgb_[parity].Get();src.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        src.pResource = gpuDirectFrame ? (gpuDirectFrame->residentReady ? gpuDirectFrame->resident.Get()
+                                                                          : gpuDirectFrame->resource.Get())
+                                        : upRgb_[parity].Get();
+        src.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
         src.PlacedFootprint.Footprint={DXGI_FORMAT_R8G8B8A8_UNORM,ingressTexels,srcH_,1,gpuDirectFrame?gpuDirectFrame->pitch:UINT(rgbPitch_)};
         list->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
         tracker_.transition(list,rgbTex_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);

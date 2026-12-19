@@ -15,9 +15,9 @@
 // callback (interleaveCaptureI420), which replaces the graph's swscale pass.
 //
 // Rules:
-//  - The frame keeps normal AVFrame semantics (data/linesize, ref-counted), so
-//    any consumer that does not know this header still works; it just reads
-//    write-combined memory, which is slow.
+//  - Ordinary upload frames have valid data/linesize. For residentReady
+//    MJPEG, the image lives only in resident. CPU planes are reserved for
+//    fallback. A clone pins the MJPEG target until its last reader releases it.
 //  - The graph stores the fence of the list that reads the buffer. While that
 //    fence is pending the callback must not write the buffer, so it fills the
 //    frame's CPU planes instead (direct=false) and the graph copies as before.
@@ -58,6 +58,10 @@ struct CaptureUploadFrame {
     uint32_t planes = 1;            // 2 = semiplanar
     uint32_t pixelBytes = 1;        // bytes per pixel of plane 0 (NV12 1, P010/YUY2/RGB565 2, BGR24 3)
     bool direct = false;            // pixels of the current frame are in the upload buffer
+    // A resident frame uses the shared DEFAULT buffer as its copy source.
+    // mapped stays owned by the regular UPLOAD buffer for next-frame fallback.
+    Microsoft::WRL::ComPtr<ID3D12Resource> resident;
+    bool residentReady = false;
     bool proxyValid = false;
     // kProxyWidth x kProxyHeight pixels of plane 0, pixelBytes each, row pitch
     // proxyPitch(): a tiny frame with the same packing as the real one.
@@ -158,6 +162,7 @@ inline void selectCaptureUploadTarget(AVFrame& frame) {
     auto* info = captureUploadFrame(&frame);
     if (!info) return;
     uint8_t* base = info->mapped;
+    info->residentReady = false;
     info->direct = true; info->proxyValid = false; info->pictureValid = false;
     if (info->gpuBusy()) {
         if (!info->cpu) { info->cpu = static_cast<uint8_t*>(av_malloc(size_t(info->bytes))); if (info->cpu) std::memset(info->cpu, 0, size_t(info->bytes)); }

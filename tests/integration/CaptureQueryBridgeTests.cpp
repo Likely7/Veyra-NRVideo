@@ -117,6 +117,29 @@ struct CaptureQueryBridgeTest {
                     "second profile restores P010, HDR10 PQ and matching audio");
         ok &= check(bridge.removeCaptureProfile("PS5") && !bridge.loadCaptureProfile("PS5") &&
                     bridge.captureProfiles().size() == 1, "removing a profile preserves the other");
+        const source::CaptureFormat mjpg{.index=3, .width=1920, .height=1080, .fps=60,
+            .label=L"1080p60 MJPG", .key=L"mjpg-1080", .pixel=L"MJPG"};
+        state.captureVideo = {{L"Device", L"video-A"}, {L"Device", L"video-B"}};
+        state.captureAudio = {audio, other};
+        choose(0, mjpg, 3);
+        const int decoder = bridge.captureMjpegCudaBuilt() ? 2 : 1;
+        bridge.setCaptureMjpegDecoder(decoder);
+        ok &= check(bridge.saveCaptureProfile("MJPEG"), "save MJPEG decoder with the profile");
+        bridge.setCaptureMjpegDecoder(0);
+        state.prefs.clear();
+        state.loadPrefs();
+        q.device = L"video-A";
+        q.formats = {nv};
+        reply("MJPEG", q);
+        ok &= check(bridge.captureMjpegDecoder() == 0, "failed profile load preserves the decoder");
+        q.formats = {mjpg};
+        reply("MJPEG", q);
+        ok &= check(bridge.captureMjpegEligible() && bridge.captureMjpegDecoder() == decoder,
+                    "MJPEG profile restores its decoder after restart");
+        q.formats = {nv};
+        reply("Switch", q);
+        ok &= check(!bridge.captureMjpegEligible() && bridge.captureMjpegDecoder() == decoder,
+                    "NV12 profile preserves the MJPEG decoder");
         if (qEnvironmentVariableIsSet("VEYRA_TEST_CAPTURE_PROFILE_REAL")) {
             const auto wait = [&] {
                 for (int i = 0; i < 3000 && bridge.captureQueryBusy(); ++i) {

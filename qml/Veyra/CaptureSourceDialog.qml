@@ -360,6 +360,25 @@ DialogLayer {
             }
         }
         VRow {
+            objectName: "capture-mjpeg-decoder-row"
+            visible: veyra.captureMjpegEligible === true
+            label: qsTr("MJPEG 解码器")
+            hint: qsTr("下次连接时生效。若 GPU 解码不可用，将自动使用 CPU。")
+            VSelect {
+                objectName: "capture-mjpeg-decoder"
+                enabled: !veyra.captureQueryBusy && !veyra.liveOpeningText.length
+                opacity: enabled ? 1 : 0.5
+                implicitWidth: 220
+                options: [
+                    { id: "0", label: qsTr("原版解码器") },
+                    { id: "1", label: qsTr("快速 CPU") },
+                    { id: "2", label: "GPU (CUDA)", disabled: !veyra.captureMjpegCudaBuilt }
+                ]
+                value: captureDialog.labelOf(options, veyra.captureMjpegDecoder, qsTr("原版解码器"))
+                onPicked: id => veyra.captureMjpegDecoder = Number(id)
+            }
+        }
+        VRow {
             objectName: "capture-legacy-entry"
             label: qsTr("旧版格式选择")
             hint: qsTr("直接查看完整格式列表，包含被常用帧率筛选隐藏的模式")

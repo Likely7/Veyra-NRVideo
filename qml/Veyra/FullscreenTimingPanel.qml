@@ -82,7 +82,11 @@ Rectangle {
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fsSmall
             }
-            VEyebrow { visible: panel.expanded; text: qsTr("GPU · 平均 / P95") }
+            VEyebrow {
+                visible: panel.expanded
+                text: panel.visible && panel.expanded && veyra.stageTimings.length && veyra.stageTimings[0].decoder
+                      ? qsTr("阶段 · 平均 / P95") : qsTr("GPU · 平均 / P95")
+            }
             Repeater {
                 model: panel.visible && panel.expanded ? veyra.stageTimings.length : 0
                 delegate: TimingRow {

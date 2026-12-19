@@ -308,6 +308,27 @@ QVariantList QmlPlayerBridge::capturePixelOptions() const {
         return captureChoiceList(source::capturePixelOptions(impl_->captureFormatList, source::captureRateSample(impl_->captureFormatList,impl_->captureResolutionChoice,impl_->captureRateChoice)));
     });
 }
+bool QmlPlayerBridge::captureMjpegEligible() const {
+    const auto& i = *impl_;
+    const auto* f = source::selectCapturePixelFormat(i.captureFormatList, i.captureResolutionChoice,
+                                                     i.captureRateChoice, i.captureFormatKey);
+    return f && source::captureMjpegDecoderAvailable(*f);
+}
+bool QmlPlayerBridge::captureMjpegCudaBuilt() const {
+    return source::CaptureCardSource::cudaMjpegBuilt();
+}
+int QmlPlayerBridge::captureMjpegDecoder() const {
+    const int mode = impl_->prefInt("captureMjpegDecoder", 0);
+    if (mode == 2 && !captureMjpegCudaBuilt()) return 1;
+    return mode >= 0 && mode <= 2 ? mode : 0;
+}
+void QmlPlayerBridge::setCaptureMjpegDecoder(int mode) {
+    if (mode < 0 || mode > 2 || (mode == 2 && !captureMjpegCudaBuilt())) return;
+    impl_->prefs["captureMjpegDecoder"] = mode;
+    if (!impl_->savePrefs()) emit notice(tr("采集设置保存失败，请检查配置目录是否可写"), true);
+    emit preferencesChanged();
+    emit captureChanged();
+}
 QString QmlPlayerBridge::capturePixelId() const {
     const auto* format = source::selectCapturePixelFormat(impl_->captureFormatList,impl_->captureResolutionChoice,impl_->captureRateChoice,impl_->captureFormatKey);
     return format ? utf8Of(format->key) : QString();
@@ -549,7 +570,7 @@ bool QmlPlayerBridge::saveCaptureProfile(const QString& input) {
     const auto& c = i.capturePrefs;
     auto profiles = i.prefs.value("captureProfiles").toMap();
     // Store stable identities, never DirectShow ordinals or translated labels.
-    profiles[name] = QVariantMap{
+    QVariantMap profile{
         {"video", utf8Of(c.videoPath)}, {"format", utf8Of(c.formatKey)},
         {"audio", utf8Of(c.audioPath)}, {"mode", c.audioMode}, {"channels", c.audioChannels},
         {"color", c.colorOverride}, {"fps", c.requestedFps}, {"captureAudioIngress", captureAudioIngress()},
@@ -557,6 +578,9 @@ bool QmlPlayerBridge::saveCaptureProfile(const QString& input) {
         {"captureFlipVertical", captureFlipVertical()}, {"captureAudioMonitor", i.prefBool("captureAudioMonitor", true)},
         {"blackmagicNativeCapture", i.prefBool("blackmagicNativeCapture", false)},
         {"magewellLowLatency", i.prefBool("magewellLowLatency", false)}};
+    if (source::captureMjpegDecoderAvailable(*format))
+        profile["captureMjpegDecoder"] = captureMjpegDecoder();
+    profiles[name] = profile;
     if (!i.writeCaptureProfiles(profiles)) {
         emit notice(tr("采集设置保存失败，请检查配置目录是否可写"), true);
         return false;
@@ -722,6 +746,12 @@ void QmlPlayerBridge::tickCapture() {
         for (const char* key : {"captureAudioIngress", "captureBufferMode", "captureForceSdr",
                                 "captureFlipVertical", "captureAudioMonitor", "blackmagicNativeCapture", "magewellLowLatency"})
             i.prefs[key] = p.value(key);
+        if (source::captureMjpegDecoderAvailable(*f) && p.contains("captureMjpegDecoder")) {
+            bool valid = false;
+            const int decoder = p.value("captureMjpegDecoder").toInt(&valid);
+            if (valid && decoder >= 0 && decoder <= 2)
+                i.prefs["captureMjpegDecoder"] = decoder;
+        }
         i.captureDevice = q.device;
         i.capturePrefs.videoPath = q.device;
         i.capturePrefs.formatKey = f->key;
@@ -876,7 +906,9 @@ bool QmlPlayerBridge::startCaptureSession(bool startupFullscreen) {
         }
     }
     const auto path = source::CaptureCardSource::makeCapturePath(unsigned(device), i.captureVideo[size_t(device)], format->index, audio,
-                                                                 audioDevice, i.captureColor, i.captureFps, format->key, i.captureAudioChannels);
+                                                                 audioDevice, i.captureColor, i.captureFps, format->key, i.captureAudioChannels,
+                                                                 captureMjpegEligible() ? static_cast<source::MjpegDecoderMode>(captureMjpegDecoder())
+                                                                                        : source::MjpegDecoderMode::Legacy);
     if (path.empty()) { emit notice(tr("无法生成采集连接参数"), true); return false; }
     if(!i.persistCaptureSelection())emit notice(tr("采集设置保存失败，请检查配置目录是否可写"),true);
     i.facade.noteCaptureSession({i.captureDevice, format->key, i.facade.presets().entries().empty() ? std::wstring{} : wideOf(currentPresetName()),
