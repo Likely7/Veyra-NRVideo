@@ -102,8 +102,8 @@ PlayerUiFacade::PlayerUiFacade(veyra::engine::EngineController& engine, std::fil
       dataDirectory_(dataDirectory.empty() ? veyra::runtime::localDataDirectory() : dataDirectory),
       chainSessionStore_(dataDirectory_ / L"chain-session.v1") {}
 
-bool PlayerUiFacade::loadChainSession(veyra::engine::ChainSession& session) {
-    const bool loaded = chainSessionStore_.load(session);
+bool PlayerUiFacade::loadChainSession(veyra::engine::ChainSession& session, veyra::engine::ChainSessionStore::StoredOptions& stored) {
+    const bool loaded = chainSessionStore_.load(session, &stored);
     error_ = chainSessionStore_.error();
     return loaded;
 }

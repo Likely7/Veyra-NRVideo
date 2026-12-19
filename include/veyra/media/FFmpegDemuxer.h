@@ -14,6 +14,7 @@
 #include <string>
 #include "veyra/media/DemuxSession.h"
 #include "veyra/media/NetworkInput.h"
+#include "veyra/media/PacketBitrate.h"
 
 struct AVFormatContext;
 struct AVCodecParameters;
@@ -94,6 +95,7 @@ public:
 
     const AVPacket* currentPacket() const { return packet_; }
     const DemuxerStats& stats() const { return stats_; }
+    uint64_t videoBits(int64_t second) const { return bitrate_.bits(second); }
 
 private:
     void notePacket();
@@ -105,6 +107,7 @@ private:
     std::deque<AVPacket*> elPending_;   // direct mode: queued enhancement-layer packets
     int videoStreamIndex_ = -1;
     DemuxerStats stats_{};
+    PacketBitrate bitrate_;
     bool havePendingPacket_ = false;
     bool packetDiscontinuity_ = false;
     InputInterrupt interrupt_;

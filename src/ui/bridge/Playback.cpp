@@ -5,6 +5,7 @@
 #include <QCollator>
 #include <QRegularExpression>
 #include <regex>
+#include "veyra/media/M3uPlaylist.h"
 #include "veyra/pipeline/NrReuse.h"
 #include "veyra/ui/NetworkHistory.h"
 
@@ -228,7 +229,7 @@ void QmlPlayerBridge::openFileDialog() {
     veyra::log::info("qml-file", "openFileDialog entered");
     const QString path = QFileDialog::getOpenFileName(
         nullptr, tr("打开视频或图片"), QString(),
-        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
+        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有文件 (*)"));
     veyra::log::info("qml-file", path.isEmpty() ? "openFileDialog cancelled" : "openFileDialog selected file");
     if (!path.isEmpty()) openPath(path);
 }
@@ -291,7 +292,7 @@ bool QmlPlayerBridge::playAdjacentTrack(int delta) {
 }
 void QmlPlayerBridge::addPlaylistFilesDialog() {
     const auto paths = QFileDialog::getOpenFileNames(nullptr, tr("添加文件到播放列表"), {},
-        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)"));
+        tr("媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有文件 (*)"));
     if (!paths.isEmpty()) { impl_->playlist->addPaths(paths); emit playlistRequested(); }
 }
 void QmlPlayerBridge::addPlaylistFolderDialog() {
@@ -390,6 +391,16 @@ void QmlPlayerBridge::openMedia(const QString& path, double startPositionSec,
 }
 
 void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
+    if (path.isEmpty()) return;
+    const bool network = media::networkMediaInput(wideOf(path));
+    if (!network && PlaylistModel::isM3uFile(path)) {
+        importM3uFileInternal(path, /*autoPlayFirst=*/true, startupFullscreen);
+        return;
+    }
+    openDirectPath(path, startupFullscreen);
+}
+
+void QmlPlayerBridge::openDirectPath(const QString& path, bool startupFullscreen) {
     if (path.isEmpty() || !acceptSourceRequest(startupFullscreen)) return;
     QString openTarget = path;
     std::wstring sidecarHint;
@@ -454,9 +465,14 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     impl_->sourceLabel = wide;
     impl_->liveKind.clear();
     impl_->liveLabel.clear();
+    const auto channelInfo = (network && impl_->playlist)
+        ? impl_->playlist->playbackInfoFor(openTarget)
+        : PlaylistModel::PlaybackInfo{};
     if(network){
         impl_->liveKind=QStringLiteral("url");
-        impl_->liveLabel=!strmDisplayName.isEmpty() ? strmDisplayName : QUrl(openTarget).host();
+        if (!strmDisplayName.isEmpty()) impl_->liveLabel = strmDisplayName;
+        else if (channelInfo.hasCustomTitle && !channelInfo.title.isEmpty()) impl_->liveLabel = channelInfo.title;
+        else impl_->liveLabel = QUrl(openTarget).host();
     }
     ++impl_->thumbnailGeneration;
     emit thumbnailSourceChanged(network?QString():openTarget);
@@ -483,6 +499,10 @@ void QmlPlayerBridge::openPath(const QString& path, bool startupFullscreen) {
     options.network.autoReconnect=impl_->prefBool("networkAutoReconnect",true);
     options.network.timeshiftSeconds=impl_->prefInt("networkTimeshift",0);
     options.network.corrupt=media::corruptPolicyFromId(impl_->prefString("networkCorrupt").toStdString());
+    // Per-channel HTTP headers / User-Agent from imported M3U playlist; always reset when absent
+    // so channel-specific headers never bleed into subsequent files or streams.
+    options.network.userAgent = network ? wideOf(channelInfo.userAgent) : std::wstring{};
+    options.network.requestHeaders = network ? wideOf(channelInfo.requestHeaders) : std::wstring{};
     // "HLG auto-detect", read at open like the options above. Stored as an int
     // preference; older builds wrote a bool, which prefInt maps to 0/1, clamped 0..2.
     options.iptvHlgMode = static_cast<source::IptvHlgMode>(iptvHlgMode());
@@ -507,7 +527,11 @@ bool QmlPlayerBridge::openNetworkAddress(const QString& address){
        ||!media::networkMediaInput(wideOf(url.scheme()+QStringLiteral(":")))){
         emit notice(tr("请输入有效的 HTTP、HTTPS、RTSP、RTP 或 UDP 视频地址"),true);return false;
     }
-    openPath(url.adjusted(QUrl::RemoveFragment).toString(QUrl::FullyEncoded));return true;
+    const QString encoded = url.adjusted(QUrl::RemoveFragment).toString(QUrl::FullyEncoded);
+    if (media::looksLikeM3uUrl(wideOf(encoded))) {
+        return importM3uUrlInternal(encoded, /*autoPlayFirst=*/true, /*fallbackDirectStream=*/true, false);
+    }
+    openDirectPath(encoded, false);return true;
 }
 
 void QmlPlayerBridge::bringToFront() {

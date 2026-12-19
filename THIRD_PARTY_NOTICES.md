@@ -1435,16 +1435,6 @@ Selecting ANR with the component missing retrieves the pinned FG V.B20 Windows A
 - License: MIT, Copyright (c) Advanced Micro Devices, Inc. (see LICENSE.txt in that tag; each header carries the MIT notice).
 - Nothing from the SDK is redistributed in Veyra packages. The AMF runtime (`amfrt64.dll`) belongs to the user's AMD driver and is loaded from the Windows system directory only.
 
-## Startup music in runnable packages (2026-11-15)
-
-The user supplied BGM.MP3 and confirmed permission to distribute the exact file
-in Veyra runnable packages. The asset is separate from Veyra source code and its
-GPL license; it is excluded from Git and corresponding source archives.
-Runtime path: `media/startup-music.mp3`, 1847011 bytes, SHA256
-`3005aa601f06a97d3968fd9fa171e870fceb4ec47586f1e950c9ed3c7875fb6a`.
-Each runnable package includes its separate notice and manifest. Windows Media
-Foundation provides decoding; no additional codec or audio SDK is bundled.
-
 # Veyra virtual camera / OBS-derived components (2026-11-17)
 
 - OBS Studio: https://github.com/obsproject/obs-studio , pinned `7e3aa99811798255bd1a13a6da7260ada76a4d95`, GPL-2.0-or-later. Adapted `plugins/win-dshow/virtualcam-module/{virtualcam-filter.cpp,virtualcam-filter.hpp,virtualcam-module.cpp,sleepto.c,sleepto.h}`, `shared/obs-shared-memory-queue` and `shared/obs-tiny-nv12-scale` into `third_party/obs_virtualcam`. `libobs/util/threading-windows.h` and `util/windows/WinHandle.hpp` preserve Lain Bailey's ISC notice.
@@ -1548,3 +1538,11 @@ redistributed in this repository; users extract them locally from their own copy
 of `nvngx_dlssnr.dll` via `tools/amd-nr-m11/setup-models.bat` / `setup-models.ps1`.
 This independent community integration is not affiliated with or endorsed by
 NVIDIA Corporation or AMD.
+
+## Microsoft DirectMLX (`third_party/directmlx`)
+
+`src/pipeline/VfgDmlGraphBuilder.cpp` uses the header-only C++ DirectML graph
+helper `DirectMLX.h` from [microsoft/DirectML](https://github.com/microsoft/DirectML)
+at commit `8700779fe7a09ea7a007cf3d7ab4293c78e41017`, MIT License. The upstream
+header and license are copied unmodified into `third_party/directmlx/` with
+provenance metadata in `third_party/directmlx/UPSTREAM.json`.

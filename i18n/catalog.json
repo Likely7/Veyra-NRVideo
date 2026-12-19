@@ -4075,6 +4075,146 @@
    "tr": "GPU aşamaları · 1 sn ortalama"
   },
   {
+   "zh": "GTA6 HUD 自动锁定",
+   "src": "qml/HudProtectControl.qml",
+   "zh-TW": "GTA6 HUD 自動鎖定",
+   "en": "GTA6 Auto HUD lock",
+   "ja": "GTA6 HUD 自動ロック",
+   "ko": "GTA6 HUD 자동 고정",
+   "es": "GTA6 Bloqueo automático del HUD",
+   "fr": "GTA6 Verrouillage automatique du HUD",
+   "de": "GTA6 HUD automatisch fixieren",
+   "pt-BR": "GTA6 Bloqueio automático do HUD",
+   "ru": "GTA6 Автофиксация HUD",
+   "tr": "GTA6 Otomatik HUD kilidi"
+  },
+  {
+   "zh": "GTA6 HUD 自动锁定 · 当前补帧方式不支持",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "GTA6 HUD 自動鎖定 · 目前補幀方式不支援",
+   "en": "GTA6 Auto HUD lock · not available with this frame generation",
+   "ja": "GTA6 HUD 自動ロック · 現在のフレーム生成方式では使えません",
+   "ko": "GTA6 HUD 자동 고정 · 현재 프레임 생성 방식에서 지원 안 됨",
+   "es": "GTA6 Cierre HUD automático · no disponible con esta generación de fotograma",
+   "fr": "GTA6 Verrouillage HUD automatique · non disponible avec cette génération d’image",
+   "de": "GTA6 Auto HUD Sperre · nicht verfügbar mit dieser Frame Generation",
+   "pt-BR": "GTA6 Auto bloqueio HUD · não disponível com esta geração de quadros",
+   "ru": "GTA6 Auto HUD замок · недоступен для этого поколения кадров",
+   "tr": "GTA6 Otomatik HUD kilidi · bu kare üretimiyle kullanılamaz"
+  },
+  {
+   "zh": "GTA6 HUD 自动锁定 · 无法启用",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "GTA6 HUD 自動鎖定 · 無法啟用",
+   "en": "GTA6 Auto HUD lock · could not start",
+   "ja": "GTA6 HUD 自動ロック · 有効にできません",
+   "ko": "GTA6 HUD 자동 고정 · 켤 수 없음",
+   "es": "GTA6 Cierre HUD automático · no puede comenzar",
+   "fr": "GTA6 Verrouillage automatique HUD · ne pouvait pas démarrer",
+   "de": "GTA6 Auto HUD Sperre · konnte nicht starten",
+   "pt-BR": "GTA6 Auto bloqueio HUD · não foi possível iniciar",
+   "ru": "GTA6 Auto HUD-блокировка не может быть запущена",
+   "tr": "GTA6 Otomatik HUD kilidi · başlatılamadı"
+  },
+  {
+   "zh": "GTA6 准心/HUD 保护",
+   "src": "qml/HudProtectControl.qml",
+   "zh-TW": "GTA6 準心/HUD 保護",
+   "en": "GTA6 Crosshair and HUD protection",
+   "ja": "GTA6 照準・HUD 保護",
+   "ko": "GTA6 조준점 및 HUD 보호",
+   "es": "GTA6 Protección de mira y HUD",
+   "fr": "GTA6 Protection du viseur et du HUD",
+   "de": "GTA6 Fadenkreuz- und HUD-Schutz",
+   "pt-BR": "GTA6 Proteção da mira e do HUD",
+   "ru": "GTA6 Защита прицела и HUD",
+   "tr": "GTA6 Nişangâh ve HUD koruması"
+  },
+  {
+   "zh": "GTA6 动态 HUD 保护",
+   "src": "qml/DynamicHudRow.qml",
+   "zh-TW": "GTA6 動態 HUD 保護",
+   "en": "GTA6 Dynamic HUD protection",
+   "ja": "GTA6 動的 HUD 保護",
+   "ko": "GTA6 동적 HUD 보호",
+   "es": "GTA6 Protección dinámica del HUD",
+   "fr": "GTA6 Protection dynamique du HUD",
+   "de": "GTA6 Dynamischer HUD-Schutz",
+   "pt-BR": "GTA6 Proteção dinâmica do HUD",
+   "ru": "GTA6 Динамическая защита HUD",
+   "tr": "GTA6 Dinamik HUD koruması"
+  },
+  {
+   "zh": "GTA6 动态 HUD 保护 · 当前补帧方式不支持",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "GTA6 動態 HUD 保護 · 目前的補幀方式不支援",
+   "en": "GTA6 Dynamic HUD protection · Unsupported by the current frame generation method",
+   "ja": "GTA6 動的 HUD 保護 · 現在のフレーム生成方式では非対応",
+   "ko": "GTA6 동적 HUD 보호 · 현재 프레임 생성 방식에서 지원되지 않음",
+   "es": "GTA6 Protección dinámica del HUD · Incompatible con el método de interpolación actual",
+   "fr": "GTA6 Protection dynamique du HUD · Non prise en charge par le mode d’interpolation actuel",
+   "de": "GTA6 Dynamischer HUD-Schutz · Von der aktuellen Zwischenbildmethode nicht unterstützt",
+   "pt-BR": "GTA6 Proteção dinâmica do HUD · Incompatível com o método atual de geração de quadros",
+   "ru": "GTA6 Динамическая защита HUD · Текущий способ генерации кадров не поддерживает защиту",
+   "tr": "GTA6 Dinamik HUD koruması · Mevcut kare üretimi yöntemi desteklemiyor"
+  },
+  {
+   "zh": "GTA6 动态 HUD 保护 · 无法启用",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "GTA6 動態 HUD 保護 · 無法啟用",
+   "en": "GTA6 Dynamic HUD protection · Unavailable",
+   "ja": "GTA6 動的 HUD 保護 · 利用不可",
+   "ko": "GTA6 동적 HUD 보호 · 사용할 수 없음",
+   "es": "GTA6 Protección dinámica del HUD · No disponible",
+   "fr": "GTA6 Protection dynamique du HUD · Indisponible",
+   "de": "GTA6 Dynamischer HUD-Schutz · Nicht verfügbar",
+   "pt-BR": "GTA6 Proteção dinâmica do HUD · Indisponível",
+   "ru": "GTA6 Динамическая защита HUD · Недоступна",
+   "tr": "GTA6 Dinamik HUD koruması · Kullanılamıyor"
+  },
+  {
+   "zh": "GTA6 动态 HUD 保护设置未生效",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "GTA6 動態 HUD 保護設定未生效",
+   "en": "GTA6 Dynamic HUD protection could not be applied",
+   "ja": "GTA6 動的 HUD 保護の設定を適用できませんでした",
+   "ko": "GTA6 동적 HUD 보호 설정을 적용하지 못했습니다",
+   "es": "No se pudo aplicar la protección dinámica del HUD de GTA6",
+   "fr": "Impossible d’appliquer la protection dynamique du HUD de GTA6",
+   "de": "Der dynamische HUD-Schutz für GTA6 konnte nicht angewendet werden",
+   "pt-BR": "Não foi possível aplicar a proteção dinâmica do HUD de GTA6",
+   "ru": "Не удалось применить динамическую защиту HUD в GTA6",
+   "tr": "GTA6 dinamik HUD koruması ayarı uygulanamadı"
+  },
+  {
+   "zh": "GTA6 游戏字幕防拖影",
+   "src": "qml/HudProtectControl.qml",
+   "zh-TW": "GTA6 遊戲字幕防殘影",
+   "en": "GTA6 Game subtitle ghosting protection",
+   "ja": "GTA6 ゲーム字幕の残像防止",
+   "ko": "GTA6 게임 자막 잔상 방지",
+   "es": "GTA6 Protección contra estelas en subtítulos",
+   "fr": "GTA6 Protection des sous-titres contre les traînées",
+   "de": "GTA6 Schutz vor Schlieren bei Spieluntertiteln",
+   "pt-BR": "GTA6 Proteção contra rastros nas legendas",
+   "ru": "GTA6 Защита игровых субтитров от шлейфов",
+   "tr": "GTA6 Oyun altyazısı gölgelenme koruması"
+  },
+  {
+   "zh": "GTA6 游戏字幕防拖影设置未生效",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "GTA6 遊戲字幕防殘影設定未生效",
+   "en": "GTA6 Game subtitle ghosting protection could not be applied",
+   "ja": "GTA6 ゲーム字幕の残像防止を適用できませんでした",
+   "ko": "GTA6 게임 자막 잔상 방지 설정을 적용하지 못했습니다",
+   "es": "No se pudo aplicar la protección contra estelas en los subtítulos de GTA6",
+   "fr": "Impossible d’appliquer la protection contre les images fantômes des sous-titres de GTA6",
+   "de": "Der Schutz vor Geisterbildern bei GTA6-Untertiteln konnte nicht angewendet werden",
+   "pt-BR": "Não foi possível aplicar a proteção contra rastros nas legendas de GTA6",
+   "ru": "Не удалось применить защиту субтитров GTA6 от шлейфов",
+   "tr": "GTA6 oyun altyazılarında gölgelenme koruması uygulanamadı"
+  },
+  {
    "zh": "GameSub 更新尚未恢复，请重启 Veyra",
    "src": "src/ui/GameSubController.cpp",
    "zh-TW": "GameSub 更新尚未復原，請重新啟動 Veyra",
@@ -4551,48 +4691,6 @@
    "tr": "HLG otomatik algılama ayarı kaydedilemedi; lütfen yapılandırma dizininin yazılabilir olduğunu kontrol edin"
   },
   {
-   "zh": "HUD 自动锁定",
-   "src": "qml/HudProtectControl.qml",
-   "zh-TW": "HUD 自動鎖定",
-   "en": "Auto HUD lock",
-   "ja": "HUD 自動ロック",
-   "ko": "HUD 자동 고정",
-   "es": "Bloqueo automático del HUD",
-   "fr": "Verrouillage automatique du HUD",
-   "de": "HUD automatisch fixieren",
-   "pt-BR": "Bloqueio automático do HUD",
-   "ru": "Автофиксация HUD",
-   "tr": "Otomatik HUD kilidi"
-  },
-  {
-   "zh": "HUD 自动锁定 · 当前补帧方式不支持",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "HUD 自動鎖定 · 目前補幀方式不支援",
-   "en": "Auto HUD lock · not available with this frame generation",
-   "ja": "HUD 自動ロック · 現在のフレーム生成方式では使えません",
-   "ko": "HUD 자동 고정 · 현재 프레임 생성 방식에서 지원 안 됨",
-   "es": "Cierre HUD automático · no disponible con esta generación de fotograma",
-   "fr": "Verrouillage HUD automatique · non disponible avec cette génération d’image",
-   "de": "Auto HUD Sperre · nicht verfügbar mit dieser Frame Generation",
-   "pt-BR": "Auto bloqueio HUD · não disponível com esta geração de quadros",
-   "ru": "Auto HUD замок · недоступен для этого поколения кадров",
-   "tr": "Otomatik HUD kilidi · bu kare üretimiyle kullanılamaz"
-  },
-  {
-   "zh": "HUD 自动锁定 · 无法启用",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "HUD 自動鎖定 · 無法啟用",
-   "en": "Auto HUD lock · could not start",
-   "ja": "HUD 自動ロック · 有効にできません",
-   "ko": "HUD 자동 고정 · 켤 수 없음",
-   "es": "Cierre HUD automático · no puede comenzar",
-   "fr": "Verrouillage automatique HUD · ne pouvait pas démarrer",
-   "de": "Auto HUD Sperre · konnte nicht starten",
-   "pt-BR": "Auto bloqueio HUD · não foi possível iniciar",
-   "ru": "Auto HUD-блокировка не может быть запущена",
-   "tr": "Otomatik HUD kilidi · başlatılamadı"
-  },
-  {
    "zh": "IP 或主机名，端口不是 47989 时写成 192.168.1.20:47989",
    "src": "qml/PcSourceDialog.qml",
    "zh-TW": "IP 或主機名，端口不是 47989 時寫成 192.168.1.20:47989",
@@ -4871,6 +4969,76 @@
    "pt-BR": "Limitado = 16–235, Total = 0–255. Se a imagem parece lavada escolha limitada; se as sombras esmagam para preto e destaques sopram para fora escolha Full",
    "ru": "Ограниченный = 16-235, полный = 0-255. Если изображение выглядит вымытым, выберите Limited; если тени раздавливаются до черного цвета, а выделения выдуваются, выберите Full",
    "tr": "Sınırlı = 16–235, Tam = 0–255. Görüntü soluk görünüyorsa Sınırlı'yı seçin; gölgeler siyaha gömülüp parlak alanlar patlıyorsa Tam'ı seçin"
+  },
+  {
+   "zh": "M3U / M3U8 播放列表",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "M3U / M3U8 播放列表",
+   "en": "M3U / M3U8 Playlists",
+   "ja": "M3U / M3U8 プレイリスト",
+   "ko": "M3U / M3U8 재생 목록",
+   "es": "Listas M3U / M3U8",
+   "fr": "Listes M3U / M3U8",
+   "de": "M3U / M3U8-Wiedergabelisten",
+   "pt-BR": "Listas M3U / M3U8",
+   "ru": "Плейлисты M3U / M3U8",
+   "tr": "M3U / M3U8 Çalma Listeleri"
+  },
+  {
+   "zh": "M3U 播放列表 (*.m3u *.m3u8);;所有文件 (*)",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "M3U 播放列表 (*.m3u *.m3u8);;所有檔案 (*)",
+   "en": "M3U Playlists (*.m3u *.m3u8);;All Files (*)",
+   "ja": "M3U プレイリスト (*.m3u *.m3u8);;すべてのファイル (*)",
+   "ko": "M3U 재생 목록 (*.m3u *.m3u8);;모든 파일 (*)",
+   "es": "Listas M3U (*.m3u *.m3u8);;Todos los archivos (*)",
+   "fr": "Listes M3U (*.m3u *.m3u8);;Tous les fichiers (*)",
+   "de": "M3U-Wiedergabelisten (*.m3u *.m3u8);;Alle Dateien (*)",
+   "pt-BR": "Listas M3U (*.m3u *.m3u8);;Todos os arquivos (*)",
+   "ru": "Плейлисты M3U (*.m3u *.m3u8);;Все файлы (*)",
+   "tr": "M3U Çalma Listeleri (*.m3u *.m3u8);;Tüm Dosyalar (*)"
+  },
+  {
+   "zh": "M3U 播放列表中未找到可播放的有效频道",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "M3U 播放列表中未找到可播放的有效頻道",
+   "en": "No playable channels found in this M3U playlist",
+   "ja": "この M3U プレイリストに再生可能なチャンネルが見つかりませんでした",
+   "ko": "이 M3U 재생 목록에서 재생 가능한 채널을 찾을 수 없습니다",
+   "es": "No se encontraron canales reproducibles en esta lista M3U",
+   "fr": "Aucune chaîne lisible trouvée dans cette liste M3U",
+   "de": "Keine abspielbaren Kanäle in dieser M3U-Wiedergabeliste gefunden",
+   "pt-BR": "Nenhum canal reproduzível encontrado nesta lista M3U",
+   "ru": "В этом плейлисте M3U не найдено воспроизводимых каналов",
+   "tr": "Bu M3U çalma listesinde oynatılabilir kanal bulunamadı"
+  },
+  {
+   "zh": "M3U 播放列表体积超过 16 MiB 上限",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "M3U 播放列表體積超過 16 MiB 上限",
+   "en": "M3U playlist exceeds the 16 MiB size limit",
+   "ja": "M3U プレイリストのサイズが上限（16 MiB）を超えています",
+   "ko": "M3U 재생 목록 크기가 16 MiB 제한을 초과했습니다",
+   "es": "La lista M3U supera el límite de 16 MiB",
+   "fr": "La liste M3U dépasse la limite de 16 MiB",
+   "de": "Die M3U-Wiedergabeliste überschreitet das Limit von 16 MiB",
+   "pt-BR": "A lista M3U excede o limite de 16 MiB",
+   "ru": "Размер плейлиста M3U превышает лимит 16 MiB",
+   "tr": "M3U çalma listesi 16 MiB boyut sınırını aşıyor"
+  },
+  {
+   "zh": "M3U 播放列表加载失败：%1",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "M3U 播放列表載入失敗：%1",
+   "en": "Failed to load M3U playlist: %1",
+   "ja": "M3U プレイリストの読み込みに失敗しました：%1",
+   "ko": "M3U 재생 목록을 불러오지 못했습니다: %1",
+   "es": "Error al cargar la lista M3U: %1",
+   "fr": "Échec du chargement de la liste M3U : %1",
+   "de": "M3U-Wiedergabeliste konnte nicht geladen werden: %1",
+   "pt-BR": "Falha ao carregar a lista M3U: %1",
+   "ru": "Не удалось загрузить плейлист M3U: %1",
+   "tr": "M3U çalma listesi yüklenemedi: %1"
   },
   {
    "zh": "MJPEG 采集的输入色彩跟随码流，可在下方单独调整色彩范围。",
@@ -5881,18 +6049,18 @@
    "tr": "PS5 / PS4 Yayını"
   },
   {
-   "zh": "PS5 / Switch / Xbox 推荐：固定 60→30 去重 + 2X 补帧 + 准心保护",
+   "zh": "PS5 / Switch / Xbox 推荐：固定 60→30 去重 + 2X 补帧 + GTA6 准心/HUD 保护",
    "src": "src/ui/bridge/Chain.cpp",
-   "zh-TW": "PS5 / Switch / Xbox 推薦：固定 60→30 去重 + 2X 補幀 + 準心保護",
-   "en": "Best for PS5 / Switch / Xbox: fixed 60→30 dedup + 2X FG + crosshair protection",
-   "ja": "PS5 / Switch / Xbox 推奨：固定 60→30 重複除去 + 2X 補間 + 照準保護",
-   "ko": "PS5 / Switch / Xbox 추천: 고정 60→30 중복 제거 + 2X 보간 + 조준점 보호",
-   "es": "Ideal para PS5 / Switch / Xbox: dedup fijo 60→30 + FG 2X + protección de mira",
-   "fr": "Idéal PS5 / Switch / Xbox : déduplication fixe 60→30 + FG 2X + protection du réticule",
-   "de": "Ideal für PS5 / Switch / Xbox: Festes 60→30-Dedup + 2X-FG + Fadenkreuzschutz",
-   "pt-BR": "Ideal para PS5 / Switch / Xbox: dedup fixo 60→30 + FG 2X + proteção de mira",
-   "ru": "Для PS5 / Switch / Xbox: фикс. 60→30 + FG 2X + защита прицела",
-   "tr": "PS5 / Switch / Xbox için önerilen: sabit 60→30 tekilleştirme + 2X FG + nişangah koruması"
+   "zh-TW": "PS5 / Switch / Xbox 推薦：固定 60→30 去重 + 2X 補幀 + GTA6 準心/HUD 保護",
+   "en": "Best for PS5 / Switch / Xbox: fixed 60→30 dedup + 2X FG + GTA6 Crosshair and HUD protection",
+   "ja": "PS5 / Switch / Xbox 推奨：固定 60→30 重複除去 + 2X 補間 + GTA6 照準・HUD 保護",
+   "ko": "PS5 / Switch / Xbox 추천: 고정 60→30 중복 제거 + 2X 보간 + GTA6 조준점 및 HUD 보호",
+   "es": "Ideal para PS5 / Switch / Xbox: dedup fijo 60→30 + FG 2X + GTA6 Protección de mira y HUD",
+   "fr": "Idéal PS5 / Switch / Xbox : déduplication fixe 60→30 + FG 2X + GTA6 Protection du viseur et du HUD",
+   "de": "Ideal für PS5 / Switch / Xbox: Festes 60→30-Dedup + 2X-FG + GTA6 Fadenkreuz- und HUD-Schutz",
+   "pt-BR": "Ideal para PS5 / Switch / Xbox: dedup fixo 60→30 + FG 2X + GTA6 Proteção da mira e do HUD",
+   "ru": "Для PS5 / Switch / Xbox: фикс. 60→30 + FG 2X + GTA6 Защита прицела и HUD",
+   "tr": "PS5 / Switch / Xbox için önerilen: sabit 60→30 tekilleştirme + 2X FG + GTA6 Nişangâh ve HUD koruması"
   },
   {
    "zh": "PS5 / Xbox 主机游戏不建议开：主机自带抗锯齿，叠加会发糊，还多占显卡",
@@ -9787,6 +9955,20 @@
    "tr": "Önceki öğe"
   },
   {
+   "zh": "上一频道",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "上一頻道",
+   "en": "Previous channel",
+   "ja": "前のチャンネル",
+   "ko": "이전 채널",
+   "es": "Canal anterior",
+   "fr": "Chaîne précédente",
+   "de": "Vorheriger Kanal",
+   "pt-BR": "Canal anterior",
+   "ru": "Предыдущий канал",
+   "tr": "Önceki kanal"
+  },
+  {
    "zh": "上屏",
    "src": "qml/FullscreenTimingPanel.qml",
    "zh-TW": "顯示",
@@ -10219,6 +10401,20 @@
    "pt-BR": "Próximo item",
    "ru": "Следующий элемент",
    "tr": "Sonraki öğe"
+  },
+  {
+   "zh": "下一频道",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "下一頻道",
+   "en": "Next channel",
+   "ja": "次のチャンネル",
+   "ko": "다음 채널",
+   "es": "Canal siguiente",
+   "fr": "Chaîne suivante",
+   "de": "Nächster Kanal",
+   "pt-BR": "Próximo canal",
+   "ru": "Следующий канал",
+   "tr": "Sonraki kanal"
   },
   {
    "zh": "下方键",
@@ -13007,6 +13203,20 @@
    "tr": "Oynatma listesinden kaldır; dosya kalsın"
   },
   {
+   "zh": "从网址导入 M3U / M3U8",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "從網址匯入 M3U / M3U8",
+   "en": "Import M3U / M3U8 from URL",
+   "ja": "URL から M3U / M3U8 をインポート",
+   "ko": "URL에서 M3U / M3U8 가져오기",
+   "es": "Importar M3U / M3U8 desde URL",
+   "fr": "Importer M3U / M3U8 depuis une URL",
+   "de": "M3U / M3U8 per URL importieren",
+   "pt-BR": "Importar M3U / M3U8 por URL",
+   "ru": "Импорт M3U / M3U8 по URL",
+   "tr": "URL'den M3U / M3U8 İçe Aktar"
+  },
+  {
    "zh": "从这张采集卡列出的分辨率里选你要用的那一档。帧率列表会随这项选择更新。",
    "src": "qml/OnboardingGuide.qml",
    "zh-TW": "從擷取卡支援的解析度中選擇要使用的項目。幀率清單會跟著更新。",
@@ -13694,7 +13904,7 @@
   },
   {
    "zh": "保存",
-   "src": "qml/ColourPanel.qml",
+   "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "儲存",
    "en": "Save",
    "ja": "保存",
@@ -13831,6 +14041,20 @@
    "pt-BR": "Gravar o erro; a reprodução é mantida e pode ser salva novamente",
    "ru": "Сохранить ошибку; воспроизведение сохранено и может быть сохранено снова",
    "tr": "Kaydetme hatası; oynatma sürüyor ve yeniden kaydedilebilir"
+  },
+  {
+   "zh": "保存当前配置",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "儲存目前設定",
+   "en": "Save current settings",
+   "ja": "現在の設定を保存",
+   "ko": "현재 설정 저장",
+   "es": "Guardar ajustes actuales",
+   "fr": "Enregistrer les réglages actuels",
+   "de": "Aktuelle Einstellungen speichern",
+   "pt-BR": "Salvar ajustes atuais",
+   "ru": "Сохранить настройки",
+   "tr": "Geçerli ayarları kaydet"
   },
   {
    "zh": "保存最近的画面和声音（%1）",
@@ -14321,20 +14545,6 @@
    "pt-BR": "Parar %1",
    "ru": "Стоп %1",
    "tr": "%1 durdur"
-  },
-  {
-   "zh": "停止本次启动音乐",
-   "src": "qml/Main.qml",
-   "zh-TW": "停止本次啟動音樂",
-   "en": "Stop music for this launch",
-   "ja": "今回の起動音楽を停止",
-   "ko": "이번 시작 음악 중지",
-   "es": "Detener la música en este inicio",
-   "fr": "Arrêter la musique pour ce lancement",
-   "de": "Musik für diesen Start stoppen",
-   "pt-BR": "Parar a música nesta execução",
-   "ru": "Остановить музыку в этот запуск",
-   "tr": "Bu açılış için müziği durdur"
   },
   {
    "zh": "停止测试",
@@ -15035,6 +15245,20 @@
    "pt-BR": "Foco global de iluminação",
    "ru": "Глобальный фокус света кадра",
    "tr": "Genel Kare Işık Odağı"
+  },
+  {
+   "zh": "全部分组 (%1)",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "全部分組 (%1)",
+   "en": "All groups (%1)",
+   "ja": "すべてのグループ (%1)",
+   "ko": "전체 그룹 (%1)",
+   "es": "Todos los grupos (%1)",
+   "fr": "Tous les groupes (%1)",
+   "de": "Alle Gruppen (%1)",
+   "pt-BR": "Todos os grupos (%1)",
+   "ru": "Все группы (%1)",
+   "tr": "Tüm gruplar (%1)"
   },
   {
    "zh": "全部归零",
@@ -16004,20 +16228,6 @@
    "tr": "Hazırlanıyor"
   },
   {
-   "zh": "准心/HUD 保护",
-   "src": "qml/HudProtectControl.qml",
-   "zh-TW": "準心/HUD 保護",
-   "en": "Crosshair and HUD protection",
-   "ja": "照準・HUD 保護",
-   "ko": "조준점 및 HUD 보호",
-   "es": "Protección de mira y HUD",
-   "fr": "Protection du viseur et du HUD",
-   "de": "Fadenkreuz- und HUD-Schutz",
-   "pt-BR": "Proteção da mira e do HUD",
-   "ru": "Защита прицела и HUD",
-   "tr": "Nişangâh ve HUD koruması"
-  },
-  {
    "zh": "减少 AI 明暗改动；1.00 为完全保留原图亮度",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "減少 AI 明暗改動；1.00 為完全保留原圖亮度",
@@ -16774,6 +16984,20 @@
    "tr": "Çevre NPC altyazı eşleştirme modunu değiştir"
   },
   {
+   "zh": "切换配置",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "切換設定檔",
+   "en": "Switch profile",
+   "ja": "プロファイルの切り替え",
+   "ko": "프로필 전환",
+   "es": "Cambiar perfil",
+   "fr": "Changer de profil",
+   "de": "Profil wechseln",
+   "pt-BR": "Trocar perfil",
+   "ru": "Сменить профиль",
+   "tr": "Profili değiştir"
+  },
+  {
    "zh": "列出离散帧率及驱动范围内的候选；设备帧率填 0 时沿用此选择，连接时验证实际值",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "列出離散影格率及驅動範圍內的候選；裝置影格率填 0 時沿用此選擇，連線時驗證實際值",
@@ -16971,7 +17195,7 @@
   },
   {
    "zh": "删除",
-   "src": "qml/ManagePresetsDialog.qml",
+   "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "刪除",
    "en": "Delete",
    "ja": "削除",
@@ -17192,6 +17416,20 @@
    "pt-BR": "Atualizar",
    "ru": "Обновить",
    "tr": "Yenile"
+  },
+  {
+   "zh": "刷新 · %1",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "刷新 · %1",
+   "en": "Refresh · %1",
+   "ja": "更新 · %1",
+   "ko": "새로고침 · %1",
+   "es": "Actualizar · %1",
+   "fr": "Actualiser · %1",
+   "de": "Aktualisieren · %1",
+   "pt-BR": "Atualizar · %1",
+   "ru": "Обновить · %1",
+   "tr": "Yenile · %1"
   },
   {
    "zh": "刷新并关闭输出文件",
@@ -17528,62 +17766,6 @@
    "pt-BR": "Nota da ação",
    "ru": "Заметка о действии",
    "tr": "Eylem notu"
-  },
-  {
-   "zh": "动态 HUD 保护",
-   "src": "qml/DynamicHudRow.qml",
-   "zh-TW": "動態 HUD 保護",
-   "en": "Dynamic HUD protection",
-   "ja": "動的 HUD 保護",
-   "ko": "동적 HUD 보호",
-   "es": "Protección dinámica del HUD",
-   "fr": "Protection dynamique du HUD",
-   "de": "Dynamischer HUD-Schutz",
-   "pt-BR": "Proteção dinâmica do HUD",
-   "ru": "Динамическая защита HUD",
-   "tr": "Dinamik HUD koruması"
-  },
-  {
-   "zh": "动态 HUD 保护 · 当前补帧方式不支持",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "動態 HUD 保護 · 目前的補幀方式不支援",
-   "en": "Dynamic HUD protection · Unsupported by the current frame generation method",
-   "ja": "動的 HUD 保護 · 現在のフレーム生成方式では非対応",
-   "ko": "동적 HUD 보호 · 현재 프레임 생성 방식에서 지원되지 않음",
-   "es": "Protección dinámica del HUD · Incompatible con el método de interpolación actual",
-   "fr": "Protection dynamique du HUD · Non prise en charge par le mode d’interpolation actuel",
-   "de": "Dynamischer HUD-Schutz · Von der aktuellen Zwischenbildmethode nicht unterstützt",
-   "pt-BR": "Proteção dinâmica do HUD · Incompatível com o método atual de geração de quadros",
-   "ru": "Динамическая защита HUD · Текущий способ генерации кадров не поддерживает защиту",
-   "tr": "Dinamik HUD koruması · Mevcut kare üretimi yöntemi desteklemiyor"
-  },
-  {
-   "zh": "动态 HUD 保护 · 无法启用",
-   "src": "src/ui/bridge/Status.cpp",
-   "zh-TW": "動態 HUD 保護 · 無法啟用",
-   "en": "Dynamic HUD protection · Unavailable",
-   "ja": "動的 HUD 保護 · 利用不可",
-   "ko": "동적 HUD 보호 · 사용할 수 없음",
-   "es": "Protección dinámica del HUD · No disponible",
-   "fr": "Protection dynamique du HUD · Indisponible",
-   "de": "Dynamischer HUD-Schutz · Nicht verfügbar",
-   "pt-BR": "Proteção dinâmica do HUD · Indisponível",
-   "ru": "Динамическая защита HUD · Недоступна",
-   "tr": "Dinamik HUD koruması · Kullanılamıyor"
-  },
-  {
-   "zh": "动态 HUD 保护设置未生效",
-   "src": "src/ui/bridge/FrameGeneration.cpp",
-   "zh-TW": "動態 HUD 保護設定未生效",
-   "en": "The dynamic HUD protection setting could not be applied",
-   "ja": "動的 HUD 保護の設定を適用できませんでした",
-   "ko": "동적 HUD 보호 설정을 적용하지 못했습니다",
-   "es": "No se pudo aplicar el ajuste de protección dinámica del HUD",
-   "fr": "Impossible d’appliquer le réglage de protection dynamique du HUD",
-   "de": "Die Einstellung für den dynamischen HUD-Schutz konnte nicht übernommen werden",
-   "pt-BR": "Não foi possível aplicar a configuração de proteção dinâmica do HUD",
-   "ru": "Не удалось применить настройку динамической защиты HUD",
-   "tr": "Dinamik HUD koruması ayarı uygulanamadı"
   },
   {
    "zh": "勾选后，高光起点同时参考每帧的平均亮度：暗场多的片子压得更积极，亮场多的保留更多高光；取消则只看峰值",
@@ -20582,20 +20764,6 @@
    "tr": "Açılışta pencere boyutu"
   },
   {
-   "zh": "启动音乐",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "啟動音樂",
-   "en": "Startup music",
-   "ja": "起動時の音楽",
-   "ko": "시작 음악",
-   "es": "Música de inicio",
-   "fr": "Musique de démarrage",
-   "de": "Startmusik",
-   "pt-BR": "Música de abertura",
-   "ru": "Музыка запуска",
-   "tr": "Açılış müziği"
-  },
-  {
    "zh": "启动默认",
    "src": "qml/ManagePresetsDialog.qml",
    "zh-TW": "啟動預設",
@@ -23186,32 +23354,32 @@
    "tr": "Her zaman etkin: GPU önceliği en fazla Yüksek, arayüz yazılımla çizilir"
   },
   {
-   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
+   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有文件 (*)",
    "src": "src/ui/bridge/Playback.cpp",
-   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
-   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;All Files (*)",
-   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;すべてのファイル (*)",
-   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;모든 파일 (*)",
-   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos los archivos (*)",
-   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tous les fichiers (*)",
-   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Alle Dateien (*)",
-   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos os arquivos (*)",
-   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Все файлы (*)",
-   "tr": "Medya Dosyaları (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tüm Dosyalar (*)"
+   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有檔案 (*)",
+   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U Playlists (*.m3u *.m3u8);;All Files (*)",
+   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U プレイリスト (*.m3u *.m3u8);;すべてのファイル (*)",
+   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 재생 목록 (*.m3u *.m3u8);;모든 파일 (*)",
+   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listas M3U (*.m3u *.m3u8);;Todos los archivos (*)",
+   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listes M3U (*.m3u *.m3u8);;Tous les fichiers (*)",
+   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U-Wiedergabelisten (*.m3u *.m3u8);;Alle Dateien (*)",
+   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listas M3U (*.m3u *.m3u8);;Todos os arquivos (*)",
+   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Плейлисты M3U (*.m3u *.m3u8);;Все файлы (*)",
+   "tr": "Medya Dosyaları (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.mts *.m4v *.wmv *.mpg *.mpeg *.vob *.flv *.ogv *.asf *.3gp *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U Çalma Listeleri (*.m3u *.m3u8);;Tüm Dosyalar (*)"
   },
   {
-   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有文件 (*)",
+   "zh": "媒体文件 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有文件 (*)",
    "src": "src/ui/bridge/Playback.cpp",
-   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;所有檔案 (*)",
-   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;All Files (*)",
-   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;すべてのファイル (*)",
-   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;모든 파일 (*)",
-   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos los archivos (*)",
-   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tous les fichiers (*)",
-   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Alle Dateien (*)",
-   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Todos os arquivos (*)",
-   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Все файлы (*)",
-   "tr": "Medya Dosyaları (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.jpg *.jpeg *.png *.bmp *.webp);;Tüm Dosyalar (*)"
+   "zh-TW": "媒體檔案 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 播放列表 (*.m3u *.m3u8);;所有檔案 (*)",
+   "en": "Media Files (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U Playlists (*.m3u *.m3u8);;All Files (*)",
+   "ja": "メディアファイル (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U プレイリスト (*.m3u *.m3u8);;すべてのファイル (*)",
+   "ko": "미디어 파일 (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U 재생 목록 (*.m3u *.m3u8);;모든 파일 (*)",
+   "es": "Archivos multimedia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listas M3U (*.m3u *.m3u8);;Todos los archivos (*)",
+   "fr": "Fichiers multimédias (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listes M3U (*.m3u *.m3u8);;Tous les fichiers (*)",
+   "de": "Mediendateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U-Wiedergabelisten (*.m3u *.m3u8);;Alle Dateien (*)",
+   "pt-BR": "Arquivos de mídia (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Listas M3U (*.m3u *.m3u8);;Todos os arquivos (*)",
+   "ru": "Медиафайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;Плейлисты M3U (*.m3u *.m3u8);;Все файлы (*)",
+   "tr": "Medya Dosyaları (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts *.strm *.m3u *.m3u8 *.jpg *.jpeg *.png *.bmp *.webp);;M3U Çalma Listeleri (*.m3u *.m3u8);;Tüm Dosyalar (*)"
   },
   {
    "zh": "字体",
@@ -23310,20 +23478,6 @@
    "pt-BR": "Legendas e tradução",
    "ru": "Субтитры и перевод",
    "tr": "Altyazı ve Çeviri"
-  },
-  {
-   "zh": "字幕保护设置未生效",
-   "src": "src/ui/bridge/FrameGeneration.cpp",
-   "zh-TW": "字幕保護設定未生效",
-   "en": "Subtitle protection could not be applied",
-   "ja": "字幕保護を適用できませんでした",
-   "ko": "자막 보호를 적용하지 못했습니다",
-   "es": "No se pudo aplicar la protección de subtítulos",
-   "fr": "Impossible d’appliquer la protection des sous-titres",
-   "de": "Untertitelschutz konnte nicht angewendet werden",
-   "pt-BR": "Não foi possível aplicar a proteção de legendas",
-   "ru": "Не удалось применить защиту субтитров",
-   "tr": "Altyazı koruması uygulanamadı"
   },
   {
    "zh": "字幕加载完毕，监听中",
@@ -24712,6 +24866,20 @@
    "tr": ".vpcolor içe aktar…"
   },
   {
+   "zh": "导入 M3U / M3U8 播放列表",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "匯入 M3U / M3U8 播放列表",
+   "en": "Import M3U / M3U8 Playlist",
+   "ja": "M3U / M3U8 プレイリストをインポート",
+   "ko": "M3U / M3U8 재생 목록 가져오기",
+   "es": "Importar lista M3U / M3U8",
+   "fr": "Importer une liste M3U / M3U8",
+   "de": "M3U / M3U8-Wiedergabeliste importieren",
+   "pt-BR": "Importar lista M3U / M3U8",
+   "ru": "Импорт плейлиста M3U / M3U8",
+   "tr": "M3U / M3U8 Çalma Listesi İçe Aktar"
+  },
+  {
    "zh": "导入 Veyra 权重配方请选择当前槽位",
    "src": "src/ui/bridge/Chain.cpp",
    "zh-TW": "匯入 Veyra 權重配方請選擇目前槽位",
@@ -24724,6 +24892,20 @@
    "pt-BR": "Selecione o slot atual para importar uma receita Veyra",
    "ru": "Выберите текущий слот для импорта рецепта Veyra",
    "tr": "Veyra ağırlık reçetesi içe aktarmak için geçerli yuvayı seçin"
+  },
+  {
+   "zh": "导入中…",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "匯入中…",
+   "en": "Importing…",
+   "ja": "インポート中…",
+   "ko": "가져오는 중…",
+   "es": "Importando…",
+   "fr": "Importation…",
+   "de": "Wird importiert…",
+   "pt-BR": "Importando…",
+   "ru": "Импорт…",
+   "tr": "İçe aktarılıyor…"
   },
   {
    "zh": "导入失败：%1",
@@ -24754,6 +24936,20 @@
    "tr": "Klasör içe aktar"
   },
   {
+   "zh": "导入文件夹 / M3U 播放列表，或将文件拖到这里\n支持子文件夹与 IPTV M3U/M3U8 · 双击播放 · 拖动左侧手柄调整顺序",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "匯入資料夾 / M3U 播放列表，或將檔案拖到這裡\n支援子資料夾與 IPTV M3U/M3U8 · 雙擊播放 · 拖曳左側手把調整順序",
+   "en": "Import a folder or M3U playlist, or drag files here\nSupports subfolders & IPTV M3U/M3U8 · Double-click to play · Drag left handle to reorder",
+   "ja": "フォルダや M3U プレイリストをインポートするか、ここにドロップしてください\nサブフォルダと IPTV M3U/M3U8 対応 · ダブルクリックで再生 · 左のハンドルで並び替え",
+   "ko": "폴더 또는 M3U 재생 목록을 가져오거나 파일을 여기로 끌어다 놓으세요\n하위 폴더 및 IPTV M3U/M3U8 지원 · 더블 클릭으로 재생 · 왼쪽 핸들로 순서 변경",
+   "es": "Importa una carpeta o lista M3U, o arrastra archivos aquí\nAdmite subcarpetas e IPTV M3U/M3U8 · Doble clic para reproducir · Arrastra el asa izquierda para reordenar",
+   "fr": "Importez un dossier ou une liste M3U, ou glissez des fichiers ici\nSous-dossiers et IPTV M3U/M3U8 pris en charge · Double-clic pour lire · Glissez la poignée gauche pour réordonner",
+   "de": "Ordner oder M3U-Liste importieren oder Dateien hierher ziehen\nUnterstützt Unterordner & IPTV M3U/M3U8 · Doppelklick zum Abspielen · Links ziehen zum Sortieren",
+   "pt-BR": "Importe uma pasta ou lista M3U, ou arraste arquivos para cá\nSuporta subpastas e IPTV M3U/M3U8 · Clique duplo para reproduzir · Arraste a alça esquerda para reordenar",
+   "ru": "Импортируйте папку или плейлист M3U либо перетащите файлы сюда\nПоддержка подпапок и IPTV M3U/M3U8 · Двойной клик для воспроизведения · Перетащите слева для сортировки",
+   "tr": "Bir klasör veya M3U listesi içe aktarın ya da dosyaları buraya sürükleyin\nAlt klasörler ve IPTV M3U/M3U8 destekli · Oynatmak için çift tıklayın · Sıralamak için sol tutamacı sürükleyin"
+  },
+  {
    "zh": "导入文件夹到播放列表",
    "src": "src/ui/bridge/Playback.cpp",
    "zh-TW": "匯入資料夾至播放清單",
@@ -24766,20 +24962,6 @@
    "pt-BR": "Importar pasta para a playlist",
    "ru": "Импорт папки в плейлист",
    "tr": "Klasörü oynatma listesine aktar"
-  },
-  {
-   "zh": "导入文件夹，或将文件 / 文件夹拖到这里\n支持子文件夹 · 双击播放 · 拖动左侧手柄调整顺序",
-   "src": "qml/PlaylistWindow.qml",
-   "zh-TW": "匯入資料夾，或將檔案 / 資料夾拖到這裡\n支援子資料夾 · 按兩下播放 · 拖曳左側把手調整順序",
-   "en": "Import a folder, or drop files / folders here\nIncludes subfolders · Double-click to play · Drag the left handle to reorder",
-   "ja": "フォルダーを追加するか、ファイル / フォルダーをドロップ\nサブフォルダー対応 · ダブルクリックで再生 · 左のハンドルで並べ替え",
-   "ko": "폴더를 불러오거나 파일·폴더를 여기에 놓으세요.\n하위 폴더도 포함합니다. 더블클릭으로 재생하고 왼쪽 손잡이를 드래그해 순서를 바꿀 수 있습니다.",
-   "es": "Importar una carpeta, o soltar archivos / carpetas aquí\nIncluye subcarpetas · Haga doble clic para jugar · Arrastre el mango izquierdo para reordenar",
-   "fr": "Importer un dossier, ou déposer des fichiers / dossiers ici\nComprend des sous-dossiers · Double-cliquez pour jouer · Faites glisser la poignée gauche pour réorganiser",
-   "de": "Einen Ordner importieren oder Dateien / Ordner hier ablegen\nEnthält Unterordner · Doppelklick zum Abspielen · Ziehen Sie den linken Handgriff zum Nachbestellen",
-   "pt-BR": "Importar uma pasta, ou soltar arquivos / pastas aqui\nInclui subpastas · Clique duas vezes para jogar · Arraste o punho esquerdo para reordenar",
-   "ru": "Импорт папки, или скачать файлы / папки здесь\nВключает подпапки · Двойной щелчок для игры · Перетащите левую ручку для переупорядочения",
-   "tr": "Bir klasörü içe aktarın ya da dosyaları / klasörleri buraya bırakın\nAlt klasörler dahil · Oynatmak için çift tıklayın · Sıralamak için sol tutamacı sürükleyin"
   },
   {
    "zh": "导入文件尾部有残余内容",
@@ -24836,6 +25018,48 @@
    "pt-BR": "O nome LUT no ficheiro importado é inválido",
    "ru": "Имя LUT в импортируемом файле является недействительным.",
    "tr": "İçe aktarılan dosyadaki LUT adı geçersiz"
+  },
+  {
+   "zh": "导入本地 M3U",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "匯入本地 M3U",
+   "en": "Import Local M3U",
+   "ja": "ローカル M3U をインポート",
+   "ko": "로컬 M3U 가져오기",
+   "es": "Importar M3U local",
+   "fr": "Importer un M3U local",
+   "de": "Lokale M3U importieren",
+   "pt-BR": "Importar M3U local",
+   "ru": "Импорт локального M3U",
+   "tr": "Yerel M3U İçe Aktar"
+  },
+  {
+   "zh": "导入本地 M3U / M3U8 文件",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "匯入本地 M3U / M3U8 檔案",
+   "en": "Import local M3U / M3U8 file",
+   "ja": "ローカルの M3U / M3U8 ファイルをインポート",
+   "ko": "로컬 M3U / M3U8 파일 가져오기",
+   "es": "Importar archivo M3U / M3U8 local",
+   "fr": "Importer un fichier M3U / M3U8 local",
+   "de": "Lokale M3U / M3U8-Datei importieren",
+   "pt-BR": "Importar arquivo M3U / M3U8 local",
+   "ru": "Импорт локального файла M3U / M3U8",
+   "tr": "Yerel M3U / M3U8 dosyası içe aktar"
+  },
+  {
+   "zh": "导入本地或网络 M3U / M3U8 频道列表",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "匯入本地或網路 M3U / M3U8 頻道列表",
+   "en": "Import local or remote M3U / M3U8 channel playlists",
+   "ja": "ローカルまたはネット上の M3U / M3U8 チャンネルリストをインポート",
+   "ko": "로컬 또는 온라인 M3U / M3U8 채널 목록 가져오기",
+   "es": "Importar listas de canales M3U / M3U8 locales o en línea",
+   "fr": "Importer des listes de chaînes M3U / M3U8 locales ou distantes",
+   "de": "Lokale oder Online-M3U / M3U8-Kanallisten importieren",
+   "pt-BR": "Importar listas de canais M3U / M3U8 locais ou remotas",
+   "ru": "Импорт локальных или сетевых списков каналов M3U / M3U8",
+   "tr": "Yerel veya çevrimiçi M3U / M3U8 kanal listelerini içe aktar"
   },
   {
    "zh": "导入的 .cube 保存在程序目录 runtime_local/luts，导出也使用同一份。",
@@ -26350,6 +26574,20 @@
    "tr": "Kayıtlı cihaz (bağlı değil)"
   },
   {
+   "zh": "已保存采集配置「%1」",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "已儲存擷取設定檔「%1」",
+   "en": "Saved capture profile “%1”",
+   "ja": "キャプチャープロファイル「%1」を保存しました",
+   "ko": "캡처 프로필 ‘%1’ 저장됨",
+   "es": "Se ha guardado el perfil de captura «%1»",
+   "fr": "Profil de capture « %1 » enregistré",
+   "de": "Aufnahmeprofil „%1“ gespeichert",
+   "pt-BR": "Perfil de captura “%1” salvo",
+   "ru": "Профиль захвата «%1» сохранён",
+   "tr": "“%1” yakalama profili kaydedildi"
+  },
+  {
    "zh": "已保存颜色预设：%1",
    "src": "src/ui/bridge/Colour.cpp",
    "zh-TW": "已儲存顏色預設：%1",
@@ -27148,6 +27386,34 @@
    "tr": "Tamamlandı"
   },
   {
+   "zh": "已导入 %1 个频道",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "已匯入 %1 個頻道",
+   "en": "Imported %1 channels",
+   "ja": "%1 件のチャンネルをインポートしました",
+   "ko": "%1개 채널을 가져왔습니다",
+   "es": "%1 canales importados",
+   "fr": "%1 chaînes importées",
+   "de": "%1 Kanäle importiert",
+   "pt-BR": "%1 canais importados",
+   "ru": "Импортировано каналов: %1",
+   "tr": "%1 kanal içe aktarıldı"
+  },
+  {
+   "zh": "已导入 %1 个频道 · 列表共 %2 项",
+   "src": "src/ui/PlaylistModel.cpp",
+   "zh-TW": "已匯入 %1 個頻道 · 列表共 %2 項",
+   "en": "Imported %1 channels · %2 items total",
+   "ja": "%1 チャンネルをインポート · 合計 %2 件",
+   "ko": "%1개 채널 가져옴 · 전체 %2개 항목",
+   "es": "%1 canales importados · %2 elementos en total",
+   "fr": "%1 chaînes importées · %2 éléments au total",
+   "de": "%1 Kanäle importiert · %2 Einträge gesamt",
+   "pt-BR": "%1 canais importados · %2 itens no total",
+   "ru": "Импортировано каналов: %1 · всего %2",
+   "tr": "%1 kanal içe aktarıldı · toplam %2 öğe"
+  },
+  {
    "zh": "已导入并使用 LUT：%1",
    "src": "src/ui/bridge/Colour.cpp",
    "zh-TW": "已匯入並使用 LUT：%1",
@@ -27174,6 +27440,20 @@
    "pt-BR": "Pré- definido importado: %1",
    "ru": "Предварительный импорт: %1",
    "tr": "Ön ayar içe aktarıldı: %1"
+  },
+  {
+   "zh": "已导入频道源",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "已匯入頻道源",
+   "en": "Imported channel sources",
+   "ja": "インポート済みのチャンネルソース",
+   "ko": "가져온 채널 소스",
+   "es": "Fuentes de canales importadas",
+   "fr": "Sources de chaînes importées",
+   "de": "Importierte Kanalquellen",
+   "pt-BR": "Fontes de canais importadas",
+   "ru": "Импортированные источники каналов",
+   "tr": "İçe aktarılan kanal kaynakları"
   },
   {
    "zh": "已导入颜色预设：%1",
@@ -28058,6 +28338,20 @@
    "tr": "Oturum açıldı ama bu hesapta konsol bulunamadı. Konsolda aynı hesapla oturum açın ve Ayarlar → Cihazlar ve bağlantılar → Uzak özellikler altında uzak özellikleri etkinleştirin."
   },
   {
+   "zh": "已移除该 M3U 频道源",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "已移除該 M3U 頻道源",
+   "en": "Removed M3U channel source",
+   "ja": "M3U チャンネルソースを削除しました",
+   "ko": "M3U 채널 소스를 제거했습니다",
+   "es": "Fuente de canales M3U eliminada",
+   "fr": "Source de chaînes M3U supprimée",
+   "de": "M3U-Kanalquelle entfernt",
+   "pt-BR": "Fonte de canais M3U removida",
+   "ru": "Источник каналов M3U удалён",
+   "tr": "M3U kanal kaynağı kaldırıldı"
+  },
+  {
    "zh": "已结束 PS5 手柄控制：PS5 同一时间只允许一个远程游玩连接",
    "src": "src/ui/bridge/RemotePlay.cpp",
    "zh-TW": "已結束 PS5 手把控制：PS5 同一時間只允許一個遠程遊玩連線",
@@ -28322,6 +28616,20 @@
    "pt-BR": "Limite de importação alcançado (10,000 itens). Os restantes ficheiros não foram adicionados.",
    "ru": "Лимит импорта достиг 10 000 единиц. Остальные файлы не были добавлены.",
    "tr": "İçe aktarma sınırına ulaşıldı (10.000 öğe). Kalan dosyalar eklenmedi."
+  },
+  {
+   "zh": "已达到导入上限（最多10000项），其余频道未添加",
+   "src": "src/ui/PlaylistModel.cpp",
+   "zh-TW": "已達到匯入上限（最多10000項），其餘頻道未添加",
+   "en": "Playlist limit reached (max 10,000 items); remaining channels were skipped",
+   "ja": "プレイリストの上限（最大 10,000 件）に達したため、残りのチャンネルは追加されませんでした",
+   "ko": "재생 목록 최대치(10,000개)에 도달하여 나머지 채널은 추가되지 않았습니다",
+   "es": "Se alcanzó el límite de la lista (máx. 10 000 elementos); los demás canales se omitieron",
+   "fr": "Limite de la liste atteinte (10 000 éléments max.) ; les chaînes restantes ont été ignorées",
+   "de": "Listenlimit erreicht (max. 10.000 Einträge); übrige Kanäle wurden übersprungen",
+   "pt-BR": "Limite da lista atingido (máx. 10.000 itens); os canais restantes não foram adicionados",
+   "ru": "Достигнут лимит списка (макс. 10 000 элементов); остальные каналы не добавлены",
+   "tr": "Liste sınırına ulaşıldı (en fazla 10.000 öğe); kalan kanallar eklenmedi"
   },
   {
    "zh": "已连接",
@@ -29640,18 +29948,18 @@
    "tr": "Motor DLSS performans modunu kabul etmedi; önceki ayar korundu"
   },
   {
-   "zh": "引擎未接受 HUD 自动锁定，原设置保留",
+   "zh": "引擎未接受 GTA6 HUD 自动锁定，原设置保留",
    "src": "src/ui/bridge/FrameGeneration.cpp",
-   "zh-TW": "引擎未接受 HUD 自動鎖定，原設定保留",
-   "en": "The engine did not accept auto HUD lock; the previous setting is kept",
-   "ja": "エンジンが HUD 自動ロックを受け付けなかったため、元の設定のままです",
-   "ko": "엔진이 HUD 자동 고정을 받아들이지 않아 이전 설정을 유지합니다",
-   "es": "El motor no aceptó la cerradura HUD automática; el ajuste anterior se mantiene",
-   "fr": "Le moteur n'a pas accepté le verrouillage automatique HUD; le réglage précédent est maintenu",
-   "de": "Der Motor hat keine automatische HUD-Sperre akzeptiert; die vorherige Einstellung wird beibehalten",
-   "pt-BR": "O motor não aceitou o bloqueio automático do HUD; a configuração anterior é mantida",
-   "ru": "Двигатель не принял автозамок HUD; предыдущая настройка сохранена",
-   "tr": "Motor otomatik HUD kilidini kabul etmedi; önceki ayar korundu"
+   "zh-TW": "引擎未接受 GTA6 HUD 自動鎖定，原設定保留",
+   "en": "The engine could not apply GTA6 Auto HUD lock. Your previous setting was kept.",
+   "ja": "GTA6 HUD 自動ロックを適用できなかったため、元の設定を保持しています。",
+   "ko": "GTA6 HUD 자동 고정을 적용할 수 없어 기존 설정을 유지합니다.",
+   "es": "No se pudo aplicar el bloqueo automático del HUD de GTA6. Se mantuvo el ajuste anterior.",
+   "fr": "Impossible d’appliquer le verrouillage automatique du HUD de GTA6. Le réglage précédent est conservé.",
+   "de": "Die automatische HUD-Sperre für GTA6 konnte nicht angewendet werden. Die vorherige Einstellung bleibt erhalten.",
+   "pt-BR": "Não foi possível aplicar o bloqueio automático do HUD de GTA6. A configuração anterior foi mantida.",
+   "ru": "Не удалось применить автофиксацию HUD в GTA6. Сохранена прежняя настройка.",
+   "tr": "GTA6 otomatik HUD kilidi uygulanamadı. Önceki ayar korundu."
   },
   {
    "zh": "引擎未接受 VFG 自动调控，原设置保留",
@@ -32048,6 +32356,20 @@
    "tr": "Ana anahtar ve genel"
   },
   {
+   "zh": "总码率",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "總位元率",
+   "en": "Total bitrate",
+   "ja": "総ビットレート",
+   "ko": "총 비트레이트",
+   "es": "Tasa total",
+   "fr": "Débit total",
+   "de": "Gesamtbitrate",
+   "pt-BR": "Taxa total",
+   "ru": "Общий битрейт",
+   "tr": "Toplam bit hızı"
+  },
+  {
    "zh": "恒定帧率供剪辑软件使用。缺帧时重复上一画面；下次录制生效。",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "恆定幀率供剪輯軟體使用。缺幀時重複上一畫面；下次錄製生效。",
@@ -32200,6 +32522,20 @@
    "pt-BR": "O backup não corresponde ao perfil atual",
    "ru": "Резервная копия не совпадает с текущим профилем",
    "tr": "Yedek mevcut profille eşleşmiyor"
+  },
+  {
+   "zh": "恢复设备、格式、色彩和音频。连接中请重新连接以切换输入。",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "還原裝置、格式、色彩及音訊。若已連線，請重新連線以切換輸入。",
+   "en": "Restores the device, format, color and audio. Reconnect to switch an active input.",
+   "ja": "デバイス、形式、色、音声を復元します。接続中は再接続して入力を切り替えてください。",
+   "ko": "장치, 형식, 색상, 오디오를 복원합니다. 연결 중에는 다시 연결해 입력을 변경하세요.",
+   "es": "Restaura dispositivo, formato, color y audio. Vuelve a conectar para cambiar una entrada activa.",
+   "fr": "Restaure le périphérique, le format, les couleurs et le son. Reconnectez-vous pour changer d’entrée active.",
+   "de": "Stellt Gerät, Format, Farbe und Ton wieder her. Für einen aktiven Eingang erneut verbinden.",
+   "pt-BR": "Restaura dispositivo, formato, cor e áudio. Reconecte para mudar a entrada ativa.",
+   "ru": "Восстанавливает устройство, формат, цвет и звук. Чтобы сменить активный вход, подключитесь заново.",
+   "tr": "Cihaz, biçim, renk ve sesi geri yükler. Etkin girişi değiştirmek için yeniden bağlanın."
   },
   {
    "zh": "恢复默认",
@@ -35101,18 +35437,18 @@
    "tr": "Geçersiz ekleme noktası"
   },
   {
-   "zh": "搜索列表中的文件名…",
+   "zh": "搜索列表中的文件名或频道…",
    "src": "qml/PlaylistWindow.qml",
-   "zh-TW": "搜尋清單中的檔案名稱…",
-   "en": "Search files in playlist…",
-   "ja": "リスト内のファイル名を検索…",
-   "ko": "재생목록 파일 이름 검색…",
-   "es": "Buscar archivos en la lista…",
-   "fr": "Rechercher dans la liste…",
-   "de": "Dateien in der Liste suchen…",
-   "pt-BR": "Pesquisar arquivos na lista…",
-   "ru": "Поиск файлов в плейлисте…",
-   "tr": "Oynatma listesindeki dosyalarda ara…"
+   "zh-TW": "搜索列表中的檔名或頻道…",
+   "en": "Search files or channels…",
+   "ja": "ファイル名またはチャンネルを検索…",
+   "ko": "파일 이름 또는 채널 검색…",
+   "es": "Buscar archivos o canales…",
+   "fr": "Rechercher un fichier ou une chaîne…",
+   "de": "Dateien oder Kanäle suchen…",
+   "pt-BR": "Pesquisar arquivos ou canais…",
+   "ru": "Поиск файлов или каналов…",
+   "tr": "Dosya veya kanal ara…"
   },
   {
    "zh": "搜索完成，未发现 PS5；确认同一局域网，或手动填写 IP。",
@@ -35701,6 +36037,20 @@
    "pt-BR": "Traduz vídeos locais e telas de consoles na placa de captura ao vivo sem trocar de janela",
    "ru": "Живой перевод локального видео и экрана консоли с карты захвата без переключения окон",
    "tr": "Pencere değiştirmeden yerel videoları ve yakalama kartı konsol ekranlarını canlı çevirir"
+  },
+  {
+   "zh": "支持直接媒体流与 M3U / M3U8 频道列表（自动区分 HLS 直播流与 IPTV 频道表）。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。",
+   "src": "qml/NetworkSourceDialog.qml",
+   "zh-TW": "支援直接媒體流與 M3U / M3U8 頻道列表（自動區分 HLS 直播流與 IPTV 頻道表）。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。",
+   "en": "Supports direct media streams and M3U / M3U8 playlists (auto-detects HLS streams vs. IPTV channel lists). RTP and UDP MPEG-TS URLs require a port.",
+   "ja": "直接メディアストリームおよび M3U / M3U8 チャンネルリストに対応（HLS ストリームと IPTV リストを自動判別）。RTP / UDP の MPEG-TS アドレスにはポート指定が必要です。",
+   "ko": "직접 미디어 스트림 및 M3U / M3U8 채널 목록을 지원합니다(HLS 스트림과 IPTV 목록 자동 구분). RTP 및 UDP MPEG-TS 주소에는 포트가 필요합니다.",
+   "es": "Admite flujos directos y listas M3U / M3U8 (distingue automáticamente HLS de listas IPTV). Las direcciones RTP y UDP MPEG-TS requieren puerto.",
+   "fr": "Prend en charge les flux directs et les listes M3U / M3U8 (distingue automatiquement HLS et listes IPTV). Les adresses MPEG-TS RTP et UDP nécessitent un port.",
+   "de": "Unterstützt direkte Medienstreams sowie M3U / M3U8-Listen (unterscheidet automatisch HLS-Streams und IPTV-Kanallisten). RTP- und UDP-MPEG-TS-Adressen erfordern einen Port.",
+   "pt-BR": "Suporta fluxos diretos e listas M3U / M3U8 (diferencia automaticamente HLS e listas IPTV). Endereços MPEG-TS RTP e UDP precisam incluir a porta.",
+   "ru": "Поддерживаются прямые потоки и плейлисты M3U / M3U8 (автоопределение HLS и списков каналов IPTV). Для RTP и UDP MPEG-TS необходимо указать порт.",
+   "tr": "Doğrudan medya akışlarını ve M3U / M3U8 kanal listelerini destekler (HLS akışı ile IPTV listesini otomatik ayırt eder). RTP ve UDP MPEG-TS adresleri port içermelidir."
   },
   {
    "zh": "收 ",
@@ -37985,6 +38335,34 @@
    "tr": "PSN kayıt dosyası çözülemedi; orijinal Windows hesabını kullanın veya tekrar oturum açın."
   },
   {
+   "zh": "无法解析 M3U 播放列表，或未包含有效播放地址",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "無法解析 M3U 播放列表，或未包含有效播放地址",
+   "en": "Unable to parse M3U playlist or no valid stream URLs found",
+   "ja": "M3U プレイリストを解析できないか、有効な再生 URL が含まれていません",
+   "ko": "M3U 재생 목록을 분석할 수 없거나 유효한 재생 주소가 없습니다",
+   "es": "No se pudo analizar la lista M3U o no contiene direcciones válidas",
+   "fr": "Impossible d'analyser la liste M3U ou aucune adresse valide trouvée",
+   "de": "M3U-Wiedergabeliste konnte nicht gelesen werden oder enthält keine gültigen Adressen",
+   "pt-BR": "Não foi possível analisar a lista M3U ou nenhum endereço válido foi encontrado",
+   "ru": "Не удалось разобрать плейлист M3U или в нём нет корректных адресов",
+   "tr": "M3U çalma listesi ayrıştırılamadı veya geçerli yayın adresi içermiyor"
+  },
+  {
+   "zh": "无法解析 M3U 播放列表，或未包含有效频道地址",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "無法解析 M3U 播放列表，或未包含有效頻道地址",
+   "en": "Unable to parse M3U playlist or no valid channel URLs found",
+   "ja": "M3U プレイリストを解析できないか、有効なチャンネル URL が含まれていません",
+   "ko": "M3U 재생 목록을 분석할 수 없거나 유효한 채널 주소가 없습니다",
+   "es": "No se pudo analizar la lista M3U o no contiene direcciones de canal válidas",
+   "fr": "Impossible d'analyser la liste M3U ou aucune adresse de chaîne valide trouvée",
+   "de": "M3U-Wiedergabeliste konnte nicht gelesen werden oder enthält keine gültigen Kanaladressen",
+   "pt-BR": "Não foi possível analisar a lista M3U ou nenhum endereço de canal válido foi encontrado",
+   "ru": "Не удалось разобрать плейлист M3U или в нём нет корректных адресов каналов",
+   "tr": "M3U çalma listesi ayrıştırılamadı veya geçerli kanal adresi içermiyor"
+  },
+  {
    "zh": "无法解码PNG/JPEG",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "無法解碼PNG/JPEG",
@@ -37997,6 +38375,20 @@
    "pt-BR": "Não foi possível decodificar o PNG/JPEG",
    "ru": "Не удалось расшифровать PNG/JPEG",
    "tr": "PNG/JPEG çözülemedi"
+  },
+  {
+   "zh": "无法读取 M3U 文件：%1",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "無法讀取 M3U 檔案：%1",
+   "en": "Unable to read M3U file: %1",
+   "ja": "M3U ファイルを読み込めません：%1",
+   "ko": "M3U 파일을 읽을 수 없습니다: %1",
+   "es": "No se puede leer el archivo M3U: %1",
+   "fr": "Impossible de lire le fichier M3U : %1",
+   "de": "M3U-Datei kann nicht gelesen werden: %1",
+   "pt-BR": "Não foi possível ler o arquivo M3U: %1",
+   "ru": "Не удалось прочитать файл M3U: %1",
+   "tr": "M3U dosyası okunamadı: %1"
   },
   {
    "zh": "无法读取 NVIDIA 驱动配置；请检查显卡和驱动是否支持此功能。",
@@ -38825,6 +39217,20 @@
    "tr": "Tam ekran kare hızını aç/kapat"
   },
   {
+   "zh": "显示全部分组",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "顯示全部分組",
+   "en": "Show all groups",
+   "ja": "すべてのグループを表示",
+   "ko": "모든 그룹 표시",
+   "es": "Mostrar todos los grupos",
+   "fr": "Afficher tous les groupes",
+   "de": "Alle Gruppen anzeigen",
+   "pt-BR": "Mostrar todos os grupos",
+   "ru": "Показать все группы",
+   "tr": "Tüm grupları göster"
+  },
+  {
    "zh": "显示全部可用帧率",
    "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "顯示全部可用幀率",
@@ -39369,6 +39775,20 @@
    "pt-BR": "Pausar exportação",
    "ru": "Приостановить экспорт",
    "tr": "Dışa aktarmayı duraklat"
+  },
+  {
+   "zh": "暂停录制",
+   "src": "qml/RecordingIndicator.qml",
+   "zh-TW": "暫停錄製",
+   "en": "Pause recording",
+   "ja": "録画を一時停止",
+   "ko": "녹화 일시 중지",
+   "es": "Pausar grabación",
+   "fr": "Mettre l’enregistrement en pause",
+   "de": "Aufnahme pausieren",
+   "pt-BR": "Pausar gravação",
+   "ru": "Приостановить запись",
+   "tr": "Kaydı duraklat"
   },
   {
    "zh": "暂无本节点计时",
@@ -40407,20 +40827,6 @@
    "tr": "Açık kaynak yok"
   },
   {
-   "zh": "未执行",
-   "src": "qml/ProPage.qml",
-   "zh-TW": "未執行",
-   "en": "Not run",
-   "ja": "未実行",
-   "ko": "실행되지 않음",
-   "es": "No ejecutado",
-   "fr": "Non exécuté",
-   "de": "Nicht ausgeführt",
-   "pt-BR": "Não executado",
-   "ru": "Не запущено",
-   "tr": "Çalıştırılmadı"
-  },
-  {
    "zh": "未找到分析器 veyra_frame_analyzer.exe，原始数据已保存",
    "src": "src/ui/PerfDiagnostics.cpp",
    "zh-TW": "未找到分析器 veyra_frame_analyzer.exe，原始資料已儲存",
@@ -40491,6 +40897,20 @@
    "tr": "Altyazı kitaplığı dosyası bulunamadı; GameSub klasörünü kontrol edin"
   },
   {
+   "zh": "未找到对应的 M3U 频道源",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "未找到對應的 M3U 頻道源",
+   "en": "M3U channel source not found",
+   "ja": "該当する M3U チャンネルソースが見つかりません",
+   "ko": "해당 M3U 채널 소스를 찾을 수 없습니다",
+   "es": "No se encontró la fuente de canales M3U",
+   "fr": "Source de chaînes M3U introuvable",
+   "de": "M3U-Kanalquelle nicht gefunden",
+   "pt-BR": "Fonte de canais M3U não encontrada",
+   "ru": "Источник каналов M3U не найден",
+   "tr": "İlgili M3U kanal kaynağı bulunamadı"
+  },
+  {
    "zh": "未找到采集设备。连接后点击刷新。",
    "src": "src/ui/bridge/Capture.cpp",
    "zh-TW": "未找到擷取裝置。連接後點擊刷新。",
@@ -40503,20 +40923,6 @@
    "pt-BR": "Nenhum dispositivo de captura encontrado. Conecte um e clique em Atualizar.",
    "ru": "Устройство захвата не найдено. Подключите один и нажмите Refresh.",
    "tr": "Yakalama cihazı bulunamadı. Birini bağlayıp Yenile'ye tıklayın."
-  },
-  {
-   "zh": "未找到音乐文件：程序目录下的 media/startup-music.mp3",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "找不到音樂檔：程式目錄下的 media/startup-music.mp3",
-   "en": "Music file not found: media/startup-music.mp3 in the program folder",
-   "ja": "音楽ファイルが見つかりません：プログラムフォルダーの media/startup-music.mp3",
-   "ko": "음악 파일을 찾을 수 없습니다: 프로그램 폴더의 media/startup-music.mp3",
-   "es": "Archivo de música no encontrado: media/startup-music.mp3 en la carpeta del programa",
-   "fr": "Fichier musical introuvable: media/startup-music.mp3 dans le dossier du programme",
-   "de": "Musikdatei nicht gefunden: media/startup-music.mp3 im Programmordner",
-   "pt-BR": "Arquivo de música não encontrado: mídia/startup-music.mp3 na pasta do programa",
-   "ru": "Музыкальный файл не найден: media/startup-music.mp3 в папке программы",
-   "tr": "Müzik dosyası bulunamadı: program klasöründe media/startup-music.mp3"
   },
   {
    "zh": "未提供",
@@ -43193,6 +43599,34 @@
    "tr": "PSN oturumu yenileniyor…"
   },
   {
+   "zh": "正在加载 M3U / M3U8 播放列表…",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "正在載入 M3U / M3U8 播放列表…",
+   "en": "Loading M3U / M3U8 playlist…",
+   "ja": "M3U / M3U8 プレイリストを読み込んでいます…",
+   "ko": "M3U / M3U8 재생 목록 불러오는 중…",
+   "es": "Cargando lista M3U / M3U8…",
+   "fr": "Chargement de la liste M3U / M3U8…",
+   "de": "M3U / M3U8-Wiedergabeliste wird geladen…",
+   "pt-BR": "Carregando lista M3U / M3U8…",
+   "ru": "Загрузка плейлиста M3U / M3U8…",
+   "tr": "M3U / M3U8 çalma listesi yükleniyor…"
+  },
+  {
+   "zh": "正在加载列表…",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "正在載入列表…",
+   "en": "Loading playlist…",
+   "ja": "リストを読み込んでいます…",
+   "ko": "목록 불러오는 중…",
+   "es": "Cargando lista…",
+   "fr": "Chargement de la liste…",
+   "de": "Liste wird geladen…",
+   "pt-BR": "Carregando lista…",
+   "ru": "Загрузка списка…",
+   "tr": "Liste yükleniyor…"
+  },
+  {
    "zh": "正在加载外部字幕：%1",
    "src": "src/ui/bridge/Subtitles.cpp",
    "zh-TW": "正在載入外部字幕：%1",
@@ -43684,7 +44118,7 @@
   },
   {
    "zh": "正在扫描文件夹…",
-   "src": "qml/PlaylistWindow.qml",
+   "src": "src/ui/PlaylistModel.cpp",
    "zh-TW": "正在掃描資料夾…",
    "en": "Scanning folders…",
    "ja": "フォルダーをスキャン中…",
@@ -44929,20 +45363,6 @@
    "tr": "Her kare · 640 px, küçük yüzleri de bulur"
   },
   {
-   "zh": "每次启动播放一次，动画结束后继续；此开关会保存，角落按钮仅停止本次",
-   "src": "qml/SettingsPage.qml",
-   "zh-TW": "每次啟動播放一次，動畫結束後繼續；此開關會儲存，角落按鈕僅停止本次",
-   "en": "Plays once per launch, continuing after the intro. This setting is saved; the corner button stops only this launch.",
-   "ja": "起動ごとに一度再生し、アニメ終了後も継続。この設定は保存され、隅のボタンは今回のみ停止します。",
-   "ko": "시작할 때마다 한 번 재생하며 애니메이션이 끝난 뒤에도 이어집니다. 이 설정은 저장되며, 모서리 버튼은 이번 재생만 멈춥니다.",
-   "es": "Juega una vez por lanzamiento, continuando después de la introducción. Este ajuste se guarda; el botón de la esquina sólo para este lanzamiento.",
-   "fr": "Joue une fois par lancement, continuant après l'intro. Ce réglage est sauvegardé; le bouton d'angle arrête seulement ce lancement.",
-   "de": "Spielt einmal pro start und geht nach dem intro weiter. Diese Einstellung wird gespeichert; der Eckknopf stoppt nur diesen Start.",
-   "pt-BR": "Joga uma vez por lançamento, continuando após a introdução. Esta configuração é salva; o botão de canto para apenas este lançamento.",
-   "ru": "Играет один раз за запуск, продолжаясь после ввода. Эта настройка сохраняется; кнопка угла останавливает только этот запуск.",
-   "tr": "Her açılışta bir kez, giriş animasyonundan sonra devam ederek çalar. Bu ayar kaydedilir; köşedeki düğme yalnızca bu açılışı durdurur."
-  },
-  {
    "zh": "比较源画面与上一帧：没有明显变化的像素沿用上一帧输出，明显变化的位置直接用新结果。",
    "src": "qml/ProPage.qml",
    "zh-TW": "比較源畫面與上一幀：沒有明顯變化的像素沿用上一幀輸出，明顯變化的位置直接用新結果。",
@@ -46159,20 +46579,6 @@
    "pt-BR": "Alternar aprimoramento de legendas de jogo",
    "ru": "Переключить улучшение игровых субтитров",
    "tr": "Oyun Altyazı Geliştirmeyi aç/kapat"
-  },
-  {
-   "zh": "游戏字幕防拖影",
-   "src": "qml/HudProtectControl.qml",
-   "zh-TW": "遊戲字幕防殘影",
-   "en": "Game subtitle ghosting protection",
-   "ja": "ゲーム字幕の残像防止",
-   "ko": "게임 자막 잔상 방지",
-   "es": "Protección contra estelas en subtítulos",
-   "fr": "Protection des sous-titres contre les traînées",
-   "de": "Schutz vor Schlieren bei Spieluntertiteln",
-   "pt-BR": "Proteção contra rastros nas legendas",
-   "ru": "Защита игровых субтитров от шлейфов",
-   "tr": "Oyun altyazısı gölgelenme koruması"
   },
   {
    "zh": "游戏帧率",
@@ -48807,18 +49213,18 @@
    "tr": "Yayın uygulamalarının oluşturduğu sanal kumandalar dahil bu PC'deki bir kumandayı kullanın."
   },
   {
-   "zh": "直接打开 HTTP、HTTPS、RTSP、RTP 或 UDP 视频流",
+   "zh": "直接打开 HTTP、HTTPS、RTSP、RTP、UDP 视频流或 IPTV M3U/M3U8 播放列表",
    "src": "qml/NetworkSourceDialog.qml",
-   "zh-TW": "直接開啟 HTTP、HTTPS、RTSP、RTP 或 UDP 影片串流",
-   "en": "Open a video stream over HTTP, HTTPS, RTSP, RTP, or UDP.",
-   "ja": "HTTP、HTTPS、RTSP、RTP、UDP の動画ストリームを開きます。",
-   "ko": "HTTP, HTTPS, RTSP, RTP 또는 UDP 영상 스트림을 엽니다.",
-   "es": "Abrir un flujo de vídeo por HTTP, HTTPS, RTSP, RTP o UDP",
-   "fr": "Ouvrir un flux vidéo via HTTP, HTTPS, RTSP, RTP ou UDP",
-   "de": "Videostream über HTTP, HTTPS, RTSP, RTP oder UDP öffnen",
-   "pt-BR": "Abrir um fluxo de vídeo via HTTP, HTTPS, RTSP, RTP ou UDP",
-   "ru": "Открыть видеопоток по HTTP, HTTPS, RTSP, RTP или UDP",
-   "tr": "HTTP, HTTPS, RTSP, RTP veya UDP üzerinden bir video akışı açın."
+   "zh-TW": "直接開啟 HTTP、HTTPS、RTSP、RTP、UDP 影片流或 IPTV M3U/M3U8 播放列表",
+   "en": "Open an HTTP, HTTPS, RTSP, RTP, or UDP stream, or an IPTV M3U/M3U8 playlist",
+   "ja": "HTTP、HTTPS、RTSP、RTP、UDP ストリームまたは IPTV M3U/M3U8 プレイリストを直接開く",
+   "ko": "HTTP, HTTPS, RTSP, RTP, UDP 스트림 또는 IPTV M3U/M3U8 재생 목록 직접 열기",
+   "es": "Abrir un flujo HTTP, HTTPS, RTSP, RTP o UDP, o una lista IPTV M3U/M3U8",
+   "fr": "Ouvrir un flux HTTP, HTTPS, RTSP, RTP ou UDP, ou une liste IPTV M3U/M3U8",
+   "de": "HTTP-, HTTPS-, RTSP-, RTP- oder UDP-Stream oder IPTV-M3U/M3U8-Liste direkt öffnen",
+   "pt-BR": "Abrir um fluxo HTTP, HTTPS, RTSP, RTP ou UDP, ou uma lista IPTV M3U/M3U8",
+   "ru": "Открыть поток HTTP, HTTPS, RTSP, RTP, UDP или плейлист IPTV M3U/M3U8",
+   "tr": "HTTP, HTTPS, RTSP, RTP, UDP video akışı veya IPTV M3U/M3U8 çalma listesi aç"
   },
   {
    "zh": "直接查看完整格式列表，包含被常用帧率筛选隐藏的模式",
@@ -49438,7 +49844,7 @@
   },
   {
    "zh": "确认删除",
-   "src": "qml/ControllerConnectionPage.qml",
+   "src": "qml/CaptureSourceDialog.qml",
    "zh-TW": "確認刪除",
    "en": "Confirm removal",
    "ja": "削除を確定",
@@ -49785,6 +50191,20 @@
    "pt-BR": "Movimento",
    "ru": "Движение",
    "tr": "Hareket"
+  },
+  {
+   "zh": "移除 · %1",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "移除 · %1",
+   "en": "Remove · %1",
+   "ja": "削除 · %1",
+   "ko": "제거 · %1",
+   "es": "Eliminar · %1",
+   "fr": "Supprimer · %1",
+   "de": "Entfernen · %1",
+   "pt-BR": "Remover · %1",
+   "ru": "Удалить · %1",
+   "tr": "Kaldır · %1"
   },
   {
    "zh": "程序启动时的页面、窗口和恢复行为。",
@@ -51479,6 +51899,20 @@
    "pt-BR": "Continuar exportação",
    "ru": "Продолжить экспорт",
    "tr": "Dışa aktarmaya devam et"
+  },
+  {
+   "zh": "继续录制",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "繼續錄製",
+   "en": "Resume recording",
+   "ja": "録画を再開",
+   "ko": "녹화 재개",
+   "es": "Reanudar grabación",
+   "fr": "Reprendre l’enregistrement",
+   "de": "Aufnahme fortsetzen",
+   "pt-BR": "Retomar gravação",
+   "ru": "Возобновить запись",
+   "tr": "Kayda devam et"
   },
   {
    "zh": "继续普通采集",
@@ -55429,6 +55863,20 @@
    "tr": "Üzerine Yaz"
   },
   {
+   "zh": "覆盖保存",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "覆寫",
+   "en": "Overwrite",
+   "ja": "上書き保存",
+   "ko": "덮어쓰기",
+   "es": "Sobrescribir",
+   "fr": "Écraser",
+   "de": "Überschreiben",
+   "pt-BR": "Substituir",
+   "ru": "Заменить",
+   "tr": "Üzerine yaz"
+  },
+  {
    "zh": "覆盖画面中",
    "src": "qml/ControllerPanelWindow.qml",
    "zh-TW": "覆蓋畫面中",
@@ -57137,6 +57585,20 @@
    "tr": "Deneyin"
   },
   {
+   "zh": "该地址为 HLS 直播流，已直接打开播放",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "該地址為 HLS 直播流，已直接開啟播放",
+   "en": "Detected an HLS live stream; opened directly for playback",
+   "ja": "HLS ライブストリームとして認識したため、直接再生を開始しました",
+   "ko": "HLS 라이브 스트림으로 감지되어 바로 재생합니다",
+   "es": "Se detectó un flujo HLS en vivo; se abrió directamente para reproducir",
+   "fr": "Flux HLS en direct détecté ; ouvert directement en lecture",
+   "de": "Als HLS-Livestream erkannt; direkt zur Wiedergabe geöffnet",
+   "pt-BR": "Fluxo HLS ao vivo detectado; aberto diretamente para reprodução",
+   "ru": "Обнаружен прямой поток HLS; открыт напрямую для воспроизведения",
+   "tr": "HLS canlı akışı algılandı; doğrudan oynatılmak üzere açıldı"
+  },
+  {
    "zh": "该地址没有视频流",
    "src": "src/media/DemuxSession.cpp",
    "zh-TW": "該位址沒有影片串流",
@@ -57191,6 +57653,20 @@
    "pt-BR": "Demasiados deste efeito",
    "ru": "Слишком много этого эффекта",
    "tr": "Bu efektten çok fazla var"
+  },
+  {
+   "zh": "该文件为 HLS 媒体流，已直接打开播放",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "該檔案為 HLS 媒體流，已直接開啟播放",
+   "en": "Detected an HLS media stream; opened directly for playback",
+   "ja": "HLS メディアストリームとして認識したため、直接再生を開始しました",
+   "ko": "HLS 미디어 스트림으로 감지되어 바로 재생합니다",
+   "es": "Se detectó un flujo multimedia HLS; se abrió directamente para reproducir",
+   "fr": "Flux multimédia HLS détecté ; ouvert directement en lecture",
+   "de": "Als HLS-Medienstream erkannt; direkt zur Wiedergabe geöffnet",
+   "pt-BR": "Fluxo de mídia HLS detectado; aberto diretamente para reprodução",
+   "ru": "Обнаружен медиапоток HLS; открыт напрямую для воспроизведения",
+   "tr": "HLS medya akışı algılandı; doğrudan oynatılmak üzere açıldı"
   },
   {
    "zh": "该文件没有可选轨道",
@@ -57345,20 +57821,6 @@
    "pt-BR": "Pague um café ao autor",
    "ru": "Угостить автора кофе",
    "tr": "Geliştiriciye bir kahve ısmarla"
-  },
-  {
-   "zh": "请使用直接媒体地址。RTP 和 UDP 的 MPEG-TS 地址需要包含端口。",
-   "src": "qml/NetworkSourceDialog.qml",
-   "zh-TW": "請使用直接媒體網址。RTP 和 UDP 的 MPEG-TS 網址需要包含連接埠。",
-   "en": "Use a direct media URL. Include a port in RTP and UDP MPEG-TS URLs.",
-   "ja": "メディアの直接 URL を入力してください。RTP と UDP の MPEG-TS URL にはポートが必要です。",
-   "ko": "직접 미디어 URL을 입력하세요. RTP 및 UDP MPEG-TS URL에는 포트가 필요합니다.",
-   "es": "Usa la URL directa del medio. Las direcciones MPEG-TS por RTP y UDP deben incluir un puerto.",
-   "fr": "Utilisez l’URL directe du média. Les adresses MPEG-TS sur RTP et UDP doivent inclure un port.",
-   "de": "Verwende eine direkte Medien-URL. MPEG-TS-Adressen über RTP oder UDP müssen einen Port enthalten.",
-   "pt-BR": "Use a URL direta da mídia. Endereços MPEG-TS via RTP ou UDP precisam incluir uma porta.",
-   "ru": "Используйте прямой URL медиа. В адресах MPEG-TS по RTP и UDP укажите порт.",
-   "tr": "Doğrudan bir medya URL'si kullanın. RTP ve UDP MPEG-TS URL'lerine bağlantı noktası ekleyin."
   },
   {
    "zh": "请保持游戏画面在动。“跳过这一套”只跳过当前方案；“停止测试”会恢复原设置。",
@@ -58073,6 +58535,20 @@
    "pt-BR": "Digite o PIN de login de 4 dígitos do console.",
    "ru": "Введите 4-значный PIN-код входа консоли.",
    "tr": "Lütfen konsolun 4 haneli giriş PIN'ini girin."
+  },
+  {
+   "zh": "请输入有效的 HTTP 或 HTTPS M3U / M3U8 地址",
+   "src": "src/ui/bridge/M3uImport.cpp",
+   "zh-TW": "請輸入有效的 HTTP 或 HTTPS M3U / M3U8 地址",
+   "en": "Please enter a valid HTTP or HTTPS M3U / M3U8 URL",
+   "ja": "有効な HTTP または HTTPS の M3U / M3U8 URL を入力してください",
+   "ko": "유효한 HTTP 또는 HTTPS M3U / M3U8 주소를 입력하세요",
+   "es": "Introduce una dirección HTTP o HTTPS M3U / M3U8 válida",
+   "fr": "Veuillez saisir une URL M3U / M3U8 HTTP ou HTTPS valide",
+   "de": "Bitte eine gültige HTTP- oder HTTPS-M3U / M3U8-Adresse eingeben",
+   "pt-BR": "Insira um endereço HTTP ou HTTPS M3U / M3U8 válido",
+   "ru": "Введите корректный HTTP или HTTPS адрес M3U / M3U8",
+   "tr": "Lütfen geçerli bir HTTP veya HTTPS M3U / M3U8 adresi girin"
   },
   {
    "zh": "请输入有效的 HTTP、HTTPS、RTSP、RTP 或 UDP 视频地址",
@@ -59977,6 +60453,20 @@
    "pt-BR": "Entrada",
    "ru": "Вход",
    "tr": "Giriş"
+  },
+  {
+   "zh": "输入 M3U / M3U8 订阅链接（https://…）",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "輸入 M3U / M3U8 訂閱連結（https://…）",
+   "en": "Enter M3U / M3U8 playlist URL (https://…)",
+   "ja": "M3U / M3U8 購読 URL を入力（https://…）",
+   "ko": "M3U / M3U8 구독 링크 입력 (https://…)",
+   "es": "Introduce la URL de la lista M3U / M3U8 (https://…)",
+   "fr": "Saisissez le lien M3U / M3U8 (https://…)",
+   "de": "M3U / M3U8-Abo-Link eingeben (https://…)",
+   "pt-BR": "Insira o link da lista M3U / M3U8 (https://…)",
+   "ru": "Введите ссылку на плейлист M3U / M3U8 (https://…)",
+   "tr": "M3U / M3U8 abonelik bağlantısını girin (https://…)"
   },
   {
    "zh": "输入 {}×{} / 底图 {}×{} / NR {}×{} / 光流 {}×{} / FG与输出 {}×{} | {}",
@@ -62317,6 +62807,20 @@
    "tr": "Parçaları seç"
   },
   {
+   "zh": "选择配置",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "選擇設定檔",
+   "en": "Choose profile",
+   "ja": "プロファイルを選択",
+   "ko": "프로필 선택",
+   "es": "Elegir perfil",
+   "fr": "Choisir un profil",
+   "de": "Profil auswählen",
+   "pt-BR": "Selecionar perfil",
+   "ru": "Выбрать профиль",
+   "tr": "Profil seç"
+  },
+  {
    "zh": "选择采集分辨率",
    "src": "qml/OnboardingGuide.qml",
    "zh-TW": "選擇擷取解析度",
@@ -62791,6 +63295,20 @@
    "pt-BR": "Modelo da receita incompatível ou declarado em duplicidade",
    "ru": "Несовпадение или повторное объявление модели в рецепте",
    "tr": "Reçete model varyantı uyuşmazlığı veya yinelenen bildirim"
+  },
+  {
+   "zh": "配置名称",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "設定檔名稱",
+   "en": "Profile name",
+   "ja": "プロファイル名",
+   "ko": "프로필 이름",
+   "es": "Nombre del perfil",
+   "fr": "Nom du profil",
+   "de": "Profilname",
+   "pt-BR": "Nome do perfil",
+   "ru": "Имя профиля",
+   "tr": "Profil adı"
   },
   {
    "zh": "配置或恢复记录发生变化，已停止本次操作。请重新检查，必要时使用 Profile Inspector 手动处理。",
@@ -63603,6 +64121,34 @@
    "pt-BR": "Capturar a seleção de entrada",
    "ru": "Выбор входного захвата",
    "tr": "Yakalama girişi seçimi"
+  },
+  {
+   "zh": "采集配置",
+   "src": "qml/CaptureSourceDialog.qml",
+   "zh-TW": "擷取設定檔",
+   "en": "Capture profiles",
+   "ja": "キャプチャープロファイル",
+   "ko": "캡처 프로필",
+   "es": "Perfiles de captura",
+   "fr": "Profils de capture",
+   "de": "Aufnahmeprofile",
+   "pt-BR": "Perfis de captura",
+   "ru": "Профили захвата",
+   "tr": "Yakalama profilleri"
+  },
+  {
+   "zh": "采集配置「%1」的设备、格式或音频输入不可用，已保留当前选择",
+   "src": "src/ui/bridge/Capture.cpp",
+   "zh-TW": "擷取設定檔「%1」的裝置、格式或音訊輸入無法使用，已保留目前選擇",
+   "en": "The device, format or audio input in “%1” is unavailable. Your current selection was kept.",
+   "ja": "「%1」のデバイス、形式または音声入力を使用できないため、現在の選択を維持しました。",
+   "ko": "‘%1’의 장치, 형식 또는 오디오 입력을 사용할 수 없어 현재 선택을 유지합니다.",
+   "es": "El dispositivo, formato o audio de «%1» no está disponible. Se mantiene la selección actual.",
+   "fr": "Périphérique, format ou entrée audio indisponible pour « %1 ». Sélection actuelle conservée.",
+   "de": "Gerät, Format oder Audioeingang für „%1“ nicht verfügbar. Aktuelle Auswahl beibehalten.",
+   "pt-BR": "Dispositivo, formato ou entrada de áudio de “%1” indisponível. Seleção atual mantida.",
+   "ru": "Для «%1» недоступно устройство, формат или аудиовход. Текущий выбор сохранён.",
+   "tr": "“%1” için cihaz, biçim veya ses girişi kullanılamıyor. Geçerli seçim korundu."
   },
   {
    "zh": "采集音频暂不可用，正在重试原音频设备",
@@ -66013,6 +66559,20 @@
    "tr": "Ön ayarlar"
   },
   {
+   "zh": "预设 VFG 分辨率或性能优化设置无效",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設的 VFG 解析度或效能最佳化設定無效",
+   "en": "The preset contains an invalid VFG resolution or performance optimization setting.",
+   "ja": "プリセットの VFG 解像度またはパフォーマンス最適化の設定が無効です。",
+   "ko": "프리셋의 VFG 해상도 또는 성능 최적화 설정이 잘못되었습니다.",
+   "es": "La resolución de VFG o el ajuste de optimización del rendimiento del preajuste no son válidos.",
+   "fr": "La résolution VFG ou le paramètre d’optimisation des performances du préréglage est incorrect.",
+   "de": "Die VFG-Auflösung oder die Einstellung zur Leistungsoptimierung in der Voreinstellung ist ungültig.",
+   "pt-BR": "A resolução do VFG ou a configuração de otimização de desempenho da predefinição é inválida.",
+   "ru": "В предустановке указано неверное разрешение VFG или значение настройки оптимизации производительности.",
+   "tr": "Ön ayardaki VFG çözünürlüğü veya performans iyileştirme ayarı geçersiz."
+  },
+  {
    "zh": "预设「%1」",
    "src": "qml/ManagePresetsDialog.qml",
    "zh-TW": "預設「%1」",
@@ -66251,6 +66811,20 @@
    "tr": "Ön ayarlar ve"
   },
   {
+   "zh": "预设增强参数无效",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設的增強參數無效",
+   "en": "The preset contains invalid enhancement settings.",
+   "ja": "プリセットの映像補正パラメーターが無効です。",
+   "ko": "프리셋의 화질 개선 설정이 잘못되었습니다.",
+   "es": "Los parámetros de mejora del preajuste no son válidos.",
+   "fr": "Les paramètres d’amélioration du préréglage sont incorrects.",
+   "de": "Die Voreinstellung enthält ungültige Werte für die Bildverbesserung.",
+   "pt-BR": "Os parâmetros de aprimoramento da predefinição são inválidos.",
+   "ru": "В предустановке указаны неверные параметры улучшения изображения.",
+   "tr": "Ön ayardaki görüntü iyileştirme parametreleri geçersiz."
+  },
+  {
    "zh": "预设已删除",
    "src": "qml/ManagePresetsDialog.qml",
    "zh-TW": "預設已刪除",
@@ -66417,6 +66991,20 @@
    "pt-BR": "Biblioteca predefinida NR os parâmetros de correcção são inválidos",
    "ru": "Предварительная библиотека NR Поправочные параметры являются недействительными",
    "tr": "Ön ayar kitaplığındaki NR düzeltme parametreleri geçersiz"
+  },
+  {
+   "zh": "预设库 NR 防闪烁策略无效",
+   "src": "src/engine/PresetLibrary.cpp",
+   "zh-TW": "預設庫 NR 防閃爍策略無效",
+   "en": "Invalid NR anti-flicker setting in the preset library",
+   "ja": "プリセットの NR ちらつき防止設定が無効です",
+   "ko": "프리셋 라이브러리의 NR 깜박임 방지 설정이 잘못되었습니다.",
+   "es": "El ajuste antiparpadeo de NR de la biblioteca de preajustes no es válido",
+   "fr": "Réglage anti-scintillement NR invalide dans la bibliothèque de préréglages",
+   "de": "Ungültige NR-Flimmerschutzeinstellung in der Voreinstellungsbibliothek",
+   "pt-BR": "Configuração antitremulação de NR inválida na biblioteca de predefinições",
+   "ru": "Неверный параметр подавления мерцания NR в библиотеке пресетов",
+   "tr": "Ön ayar kitaplığındaki NR titreme önleme ayarı geçersiz"
   },
   {
    "zh": "预设库 VFG 质量字段损坏",
@@ -67117,6 +67705,20 @@
    "pt-BR": "Predefinição: %1",
    "ru": "Пресет: %1",
    "tr": "Ön ayar: %1"
+  },
+  {
+   "zh": "频道分组",
+   "src": "qml/PlaylistWindow.qml",
+   "zh-TW": "頻道分組",
+   "en": "Channel group",
+   "ja": "チャンネルグループ",
+   "ko": "채널 그룹",
+   "es": "Grupo de canales",
+   "fr": "Groupe de chaînes",
+   "de": "Kanalgruppe",
+   "pt-BR": "Grupo de canais",
+   "ru": "Группа каналов",
+   "tr": "Kanal grubu"
   },
   {
    "zh": "颗粒质感倾向",

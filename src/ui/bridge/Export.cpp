@@ -189,6 +189,7 @@ bool QmlPlayerBridge::exportHevc() const { return impl_->exportHevc; }
 void QmlPlayerBridge::setExportHevc(bool value) {
     if (impl_->exportHevc == value) return;
     impl_->exportHevc = value;
+    impl_->rememberExportPreferences();
     emit exportChanged();
 }
 
@@ -199,6 +200,7 @@ void QmlPlayerBridge::setExportBitrateMbps(int value) {
     const uint32_t want = uint32_t(std::clamp(value, 0, 300));
     if (impl_->exportBitrateMbps == want) return;
     impl_->exportBitrateMbps = want;
+    impl_->rememberExportPreferences();
     emit exportChanged();
 }
 
@@ -208,6 +210,7 @@ void QmlPlayerBridge::setExportRateControl(int value) {
     const auto want = static_cast<sink::ExportRateControl>(value);
     if (impl_->exportRateControl == want) return;
     impl_->exportRateControl = want;
+    impl_->rememberExportPreferences();
     emit exportChanged();
 }
 
@@ -221,6 +224,7 @@ int QmlPlayerBridge::exportSrTargetIndex() const {
 void QmlPlayerBridge::setExportSrTargetIndex(int index) {
     if (index < -1 || index > 6 || impl_->exportResolutionIndex == index) return;
     impl_->exportResolutionIndex = index;
+    impl_->rememberExportPreferences();
     emit exportChanged();
 }
 

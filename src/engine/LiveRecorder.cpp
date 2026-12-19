@@ -1,6 +1,7 @@
 #include "veyra/engine/LiveRecorder.h"
 #include "veyra/engine/MicrophoneCapture.h"
 #include "veyra/engine/RecordingGrid.h"
+#include "veyra/engine/RecordingTimeline.h"
 #include "veyra/engine/ReplayBuffer.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "veyra/sink/MfLiveEncoder.h"
@@ -136,6 +137,9 @@ struct AudioLane {
     std::mutex mutex;
     std::deque<AudioBlock> blocks;
     size_t queued=0;
+    // Only while paused: wall-clock PCM scheduled by WASAPI but not yet heard.
+    std::deque<AudioBlock> upcoming;
+    size_t upcomingFrames=0;
     const void* source=nullptr;
     int64_t sourceUs=0;
     std::atomic<int64_t> arrivalUs{0};
@@ -163,14 +167,55 @@ struct AudioLane {
     // Producer thread: copy and return. One source at a time; another takes
     // over only after the current one has been quiet for half a second
     // (endpoint rebuilds).
-    void push(const float* pcm,size_t count,const sink::AudioFormat& format,int64_t atUs,const void* from){
-        const int64_t now=sink::recordingClockUs();
+    void push(const float* pcm,size_t count,const sink::AudioFormat& format,int64_t atUs,const void* from,const RecordingTimeline& timeline){
         std::lock_guard lock(mutex);
+        const int64_t now=sink::recordingClockUs();
+        if(timeline.paused()&&int64_t(count)<=RecordingTimeline::samplesBefore(atUs,now))return;
         if(source&&source!=from&&now-sourceUs<500000)return;
-        source=from;sourceUs=now;arrivalUs=now;
+        source=from;sourceUs=now;arrivalUs=timeline.timeUs(now);
         AudioBlock block;block.pcm.assign(pcm,pcm+count*format.channels);block.frames=count;block.format=format;block.atUs=atUs;
-        queued+=count;blocks.push_back(std::move(block));
+        if(timeline.paused())schedule(std::move(block),now);
+        else enqueue(std::move(block),timeline);
+    }
+    void enqueue(AudioBlock block,const RecordingTimeline& timeline){
+        const auto trim=size_t(timeline.resumeTrim(block.atUs));
+        if(trim>=block.frames)return;
+        if(trim){
+            block.pcm.erase(block.pcm.begin(),block.pcm.begin()+trim*block.format.channels);
+            block.frames-=trim;block.atUs+=int64_t(trim)*1000000/kAudioRate;
+        }
+        block.atUs=timeline.timeUs(block.atUs);
+        queued+=block.frames;blocks.push_back(std::move(block));
         while(queued>kAudioQueueFrames&&!blocks.empty()){queued-=blocks.front().frames;blocks.pop_front();++overflow;}
+    }
+    // Expire samples as they play, with the normal queue bound even if
+    // the device timestamps jump. These blocks never reach AAC while paused.
+    void schedule(AudioBlock block,int64_t now){
+        upcomingFrames+=block.frames;upcoming.push_back(std::move(block));
+        while(!upcoming.empty()){
+            const auto& front=upcoming.front();
+            if(upcomingFrames<=kAudioQueueFrames&&int64_t(front.frames)>RecordingTimeline::samplesBefore(front.atUs,now))break;
+            upcomingFrames-=front.frames;upcoming.pop_front();
+        }
+    }
+    void changePause(const RecordingTimeline& timeline,int64_t now){
+        if(!timeline.paused()){
+            for(auto& block:upcoming)enqueue(std::move(block),timeline);
+            upcoming.clear();upcomingFrames=0;
+            return;
+        }
+        const int64_t cutUs=timeline.timeUs(now);
+        for(auto& block:blocks){
+            const auto keep=std::min(block.frames,size_t(RecordingTimeline::samplesBefore(block.atUs,cutUs)));
+            if(keep==block.frames)continue;
+            // A quick resume may still need the tail of this packet.
+            AudioBlock future=block;
+            future.atUs+=now-cutUs;
+            schedule(std::move(future),now);
+            queued-=block.frames-keep;
+            block.frames=keep;
+        }
+        std::erase_if(blocks,[](const AudioBlock& b){return !b.frames;});
     }
     bool configureSwr(const sink::AudioFormat& format){
         if(swr&&format==swrFormat)return true;
@@ -222,14 +267,19 @@ struct AudioLane {
     int64_t outputPosition() const {return produced+(swr?swr_get_delay(swr,kAudioRate):0);}
     // Writer thread: the queued blocks into the fifo. final: up to the
     // picture's end (endTimeUs) and the resampler flushed.
-    bool process(bool final,int64_t endTimeUs,int64_t t0,bool limitToVideo){
+    bool process(bool final,int64_t endTimeUs,int64_t t0,bool limitToVideo,const RecordingTimeline& timeline,bool manual){
         std::deque<AudioBlock> taken;
+        int64_t now;
         {
             std::lock_guard lock(mutex);
-            if(limitToVideo&&!final&&t0){
-                // The remaining blocks stay in the bounded input queue while
-                // the writer waits for video to reach their timestamps.
-                while(!blocks.empty()&&blocks.front().atUs<t0+endTimeUs){
+            now=timeline.timeUs(sink::recordingClockUs());
+            if((limitToVideo||manual)&&!final&&t0){
+                // Don't commit future playout samples to AAC. A pause can
+                // still cut through the block waiting in this bounded queue.
+                while(!blocks.empty()){
+                    const auto& block=blocks.front();
+                    if(limitToVideo&&block.atUs>=t0+endTimeUs)break;
+                    if(manual&&int64_t(block.frames)>RecordingTimeline::samplesBefore(block.atUs,now))break;
                     queued-=blocks.front().frames;
                     taken.push_back(std::move(blocks.front()));
                     blocks.pop_front();
@@ -265,11 +315,11 @@ struct AudioLane {
             if(target>outputPosition()&&!feedSilence(target-outputPosition()))return false;
             return convertPcm(nullptr,0);
         }
-        if(taken.empty()&&sink::recordingClockUs()-std::max(arrivalUs.load(),t0)>300000){
+        if(taken.empty()&&now-std::max(arrivalUs.load(),t0)>300000){
             // No sound arrives (paused, muted source, no audio monitoring, a
             // silent or missing microphone): keep the track continuous,
             // 200 ms behind real time.
-            int64_t targetUs=sink::recordingClockUs()-t0-200000;
+            int64_t targetUs=now-t0-200000;
             if(limitToVideo)targetUs=std::min(targetUs,endTimeUs);
             const int64_t target=targetUs*kAudioRate/1000000;
             if(target>outputPosition()&&!feedSilence(target-outputPosition()))return false;
@@ -592,6 +642,20 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     // Sound: the played sound (tap) and the microphone, each on its own lane;
     // up to two AAC tracks take them (sound / sound + microphone / microphone).
     AudioLane soundLane,micLane;
+    // Readers hold their own queue lock. A pause briefly takes all three
+    // locks so video, speaker and microphone agree on exactly the same cut.
+    RecordingTimeline timeline;
+    void setPaused(bool pause,RecordingTimeline& session){
+        {
+            std::scoped_lock lock(jobMutex,soundLane.mutex,micLane.mutex);
+            const auto now=sink::recordingClockUs();
+            session.setPaused(pause,now);
+            timeline=session;
+            soundLane.changePause(timeline,now);
+            micLane.changePause(timeline,now);
+        }
+        jobCv.notify_all();
+    }
     std::array<AudioTrack,2> tracks;
     unsigned trackCount=0;
 
@@ -1016,19 +1080,22 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         while(!failed.load()){
             std::optional<unsigned> incoming;
             bool closed=false;
+            int64_t now=0;
             {
                 std::unique_lock lock(jobMutex);
-                const auto ready=[&]{return !jobs.empty()||jobsClosed;};
-                if(previous){
-                    const int64_t until=t0Us.load()+grid.deadlineUs(nextIndex)-sink::recordingClockUs();
+                const bool paused=timeline.paused();
+                const auto ready=[&]{return !jobs.empty()||jobsClosed||paused!=timeline.paused();};
+                if(previous&&!paused){
+                    const int64_t until=t0Us.load()+grid.deadlineUs(nextIndex)-timeline.timeUs(sink::recordingClockUs());
                     if(until>0)jobCv.wait_for(lock,std::chrono::microseconds(until),ready);
                 }else jobCv.wait(lock,ready);
+                now=timeline.timeUs(sink::recordingClockUs());
                 if(!jobs.empty()){incoming=jobs.front();jobs.pop_front();}
                 else closed=jobsClosed;
             }
             if(failed.load())break;
             if(previous){
-                const int64_t end=closed?std::max<int64_t>(0,endUs.load()):sink::recordingClockUs()-t0Us.load();
+                const int64_t end=closed?std::max<int64_t>(0,endUs.load()):now-t0Us.load();
                 const int64_t until=incoming?grid.indexAt(slots[*incoming].ptsUs):
                     std::max<int64_t>(closed?1:0,grid.indexAt(end));
                 if(until-nextIndex>int64_t(fps)*kCfrMaxCatchupSeconds){
@@ -1204,11 +1271,11 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     // ---- sound (audio owner and microphone threads) ----------------------------
     void renderedPcm(const float* pcm,size_t count,const sink::AudioFormat& format,int64_t playoutUs,const void* renderer) override {
         if(!sound||!audio||closing.load()||!format.valid()||!count)return;
-        soundLane.push(pcm,count,format,playoutUs,renderer);
+        soundLane.push(pcm,count,format,playoutUs,renderer,timeline);
     }
     void microphonePcm(const float* stereo,size_t count,int64_t capturedUs) override {
         if(!microphone||!audio||closing.load()||!count)return;
-        micLane.push(stereo,count,sink::AudioFormat{},capturedUs,this);
+        micLane.push(stereo,count,sink::AudioFormat{},capturedUs,this,timeline);
     }
 
     // ---- writer thread ---------------------------------------------------------
@@ -1385,8 +1452,8 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     bool processAudio(bool final,int64_t endTimeUs){
         const int64_t t0=t0Us.load();
         const bool limitToVideo=cfr||splitAfterUs||splitAfterBytes;
-        if(sound&&!soundLane.process(final,endTimeUs,t0,limitToVideo))return false;
-        if(microphone&&!micLane.process(final,endTimeUs,t0,limitToVideo))return false;
+        if(sound&&!soundLane.process(final,endTimeUs,t0,limitToVideo,timeline,!replay))return false;
+        if(microphone&&!micLane.process(final,endTimeUs,t0,limitToVideo,timeline,!replay))return false;
         if(!t0)return true;
         const bool limited=final||limitToVideo;
         const int64_t limit=limited?std::max<int64_t>(endTimeUs*kAudioRate/1000000,0):INT64_MAX;
@@ -1486,6 +1553,8 @@ struct ReplaySave {
 
 struct LiveRecorder::State {
     mutable std::mutex m;
+    RecordingTimeline timeline;
+    int64_t nowUs() const {return timeline.timeUs(sink::recordingClockUs());}
     bool replayMode=false;
     RecordingSettings settings;
     std::atomic<bool> armed{false};
@@ -1514,7 +1583,7 @@ struct LiveRecorder::State {
         detachMicrophone(segment.get());
         if(!why.empty()&&segment->noteText().empty())segment->setNote(why);
         if(const auto name=segment->encoderText();!name.empty())encoder=name;
-        segment->finish(sink::recordingClockUs());
+        segment->finish(nowUs());
         framesBase+=segment->frames.load();droppedBase+=segment->dropped.load();
         // What it buffered stays saveable until the next stretch is as long.
         if(segment->replay&&segment->replay->coverage().picture)frozen=segment->replay;
@@ -1529,7 +1598,7 @@ struct LiveRecorder::State {
                 veyra::log::warn("live-recorder",std::format("replay buffer stopped on error, retrying in 5 s: {}",utf8(error)));
             }else{
                 armed=false;
-                if(firstFrameUs)lastSeconds=double(sink::recordingClockUs()-firstFrameUs)/1e6;
+                if(firstFrameUs)lastSeconds=double(nowUs()-firstFrameUs)/1e6;
                 veyra::log::warn("live-recorder",std::format("recording stopped on error: {}",utf8(error)));
             }
             retire(current,{});current.reset();
@@ -1606,6 +1675,7 @@ bool LiveRecorder::start(const RecordingSettings& settings,std::wstring& error){
     if(GetDiskFreeSpaceExW(settings.directory.c_str(),&available,nullptr,nullptr)&&available.QuadPart<(uint64_t(1)<<30)){
         error=L"录制目录所在磁盘剩余空间不足 1 GB";return false;
     }
+    s.timeline={};
     s.settings=settings;s.armed=true;s.failed=false;s.error.clear();s.note.clear();s.encoder.clear();
     s.framesBase=s.droppedBase=0;s.files=0;s.firstFrameUs=0;s.nextDueUs=0;s.lastSeconds=0;s.audioTrack=false;
     s.baseName=L"Veyra-"+fileStamp();s.nextNumber=1;++s.started;
@@ -1615,13 +1685,26 @@ bool LiveRecorder::start(const RecordingSettings& settings,std::wstring& error){
     return true;
 }
 
+bool LiveRecorder::setPaused(bool paused){
+    auto& s=*s_;
+    std::lock_guard lock(s.m);
+    s.reap();
+    if(!s.armed||s.replayMode)return false;
+    if(s.timeline.paused()==paused)return true;
+    if(s.current)s.current->setPaused(paused,s.timeline);
+    else s.timeline.setPaused(paused,sink::recordingClockUs());
+    veyra::log::info("live-recorder",std::format("{} seconds={:.3f}",paused?"paused":"resumed",
+        s.firstFrameUs?double(s.nowUs()-s.firstFrameUs)/1e6:0.0));
+    return true;
+}
+
 void LiveRecorder::stop(const std::wstring& note){
     auto& s=*s_;
     std::lock_guard lock(s.m);
     s.reap();
     if(!s.armed)return;
     s.armed=false;
-    if(s.firstFrameUs)s.lastSeconds=double(sink::recordingClockUs()-s.firstFrameUs)/1e6;
+    if(s.firstFrameUs)s.lastSeconds=double(s.nowUs()-s.firstFrameUs)/1e6;
     if(s.current){s.retire(s.current,note);s.current.reset();}
     else if(!note.empty())s.note=note;
     // A replay buffer turned off lets go of its memory (a save in progress keeps its clip).
@@ -1638,6 +1721,7 @@ RecordingStatus LiveRecorder::status() const{
     s.reap();
     RecordingStatus out;
     out.active=s.armed;out.failed=s.failed;out.finishing=!s.finishing.empty();
+    out.paused=out.active&&s.timeline.paused();
     out.error=s.error;out.note=s.note;out.files=s.files;out.started=s.started;out.saved=s.saved;
     out.frames=s.framesBase;out.dropped=s.droppedBase;out.path=s.path;out.encoder=s.encoder;out.audio=s.audioTrack;
     if(s.current){
@@ -1665,7 +1749,7 @@ RecordingStatus LiveRecorder::status() const{
         out.finishing=out.saving;
         return out;
     }
-    out.seconds=s.armed?(s.firstFrameUs?double(sink::recordingClockUs()-s.firstFrameUs)/1e6:0.0):s.lastSeconds;
+    out.seconds=s.armed?(s.firstFrameUs?double(s.nowUs()-s.firstFrameUs)/1e6:0.0):s.lastSeconds;
     return out;
 }
 
@@ -1765,7 +1849,7 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
     if(!s.armed||!list||!frame.texture)return false;
     if(s.pendingCapture){s.pendingCapture->discardPending();s.pendingCapture.reset();}
     if(s.current&&s.current->failed.load())s.reap();
-    if(!s.armed)return false;
+    if(!s.armed||s.timeline.paused())return false;
     if(!s.replayMode&&s.settings.gameSubHud)
         s.settings.gameSubHud->extent.store(RecordingHud::pack(frame.width,frame.height));
     OverlayStack* overlayStack=s.overlays.load(std::memory_order_acquire);
@@ -1774,7 +1858,7 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
         overlayStack->subtitles.extent.store(packed,std::memory_order_relaxed);
         overlayStack->gameSubHud.extent.store(packed,std::memory_order_relaxed);
     }
-    const int64_t now=sink::recordingClockUs();
+    const int64_t now=s.nowUs();
     if(s.replayMode&&!s.current&&now<s.retryAfterUs)return false;
     // VFR keeps its original pacing. CFR selects pictures on the encoder's grid.
     if(s.settings.fpsLimit&&!s.settings.cfr){
@@ -1804,6 +1888,7 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
             return false;
         };
         auto segment=std::make_shared<Segment>();
+        segment->timeline=s.timeline;
         if(FAILED(frame.texture->GetDevice(IID_PPV_ARGS(&segment->device))))return fail(L"无法获取当前显卡");
         segment->vendor=adapterVendor(segment->device.Get());
         segment->nvenc=segment->vendor==0x10DE&&GetEnvironmentVariableW(L"VEYRA_TEST_FORCE_MF_ENCODER",nullptr,0)==0;

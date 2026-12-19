@@ -55,6 +55,61 @@ QString QmlPlayerBridge::outputSummary() const {
     if (!s.running || !plan.output.valid() || plan.settingsRevision != s.applied.revision) return {};
     return QStringLiteral("%1x%2").arg(plan.output.width).arg(plan.output.height);
 }
+
+QVariantMap QmlPlayerBridge::inputSignal() const {
+    const auto& s = impl_->snapshot;
+    if (!s.running) return {};
+    auto codec = [](const std::string& name) {
+        if (name == "h264") return QStringLiteral("H.264");
+        if (name == "mpeg2video") return QStringLiteral("MPEG-2");
+        if (name == "rawvideo") return QStringLiteral("RAW");
+        if (name.starts_with("pcm_")) return QStringLiteral("PCM");
+        return QString::fromStdString(name).toUpper();
+    };
+    auto rate = [](uint64_t bps) {
+        if (!bps) return QString{};
+        if (bps >= 1000000) return QString::number(bps / 1000000., 'f', 2) + QStringLiteral(" Mb/s");
+        return QString::number(bps / 1000., 'f', bps % 1000 ? 1 : 0) + QStringLiteral(" kb/s");
+    };
+    auto audioLabel = [](QString name, unsigned channels, bool lfe) {
+        if (channels) name += QStringLiteral(" %1.%2").arg(channels - lfe).arg(int(lfe));
+        return name;
+    };
+    QString audio;
+    for (const auto& track : s.audioTracks) {
+        if (track.streamIndex != s.selectedAudioTrack) continue;
+        audio = audioLabel(codec(track.codec), track.channels, track.hasLfe);
+        break;
+    }
+    const auto& input = s.captureAudio;
+    if (s.captureCardInput && input.inputChannels) {
+        audio = audioLabel(input.inputBitstream.empty() ? QStringLiteral("PCM") : QString::fromStdWString(input.inputBitstream),
+                           input.inputChannels, (input.inputChannelMask & SPEAKER_LOW_FREQUENCY) != 0);
+    }
+    const auto total = s.inputVideoBps && (audio.isEmpty() || s.inputAudioBps)
+        ? s.inputVideoBps + s.inputAudioBps : 0;
+    return {{QStringLiteral("videoCodec"), codec(s.sourceVideoCodec)},
+            {QStringLiteral("deinterlaced"), s.sourceDeinterlaced},
+            {QStringLiteral("audioFormat"), audio},
+            {QStringLiteral("videoBps"), qulonglong(s.inputVideoBps)},
+            {QStringLiteral("audioBps"), qulonglong(s.inputAudioBps)},
+            {QStringLiteral("totalBps"), qulonglong(total)},
+            {QStringLiteral("videoRate"), rate(s.inputVideoBps)},
+            {QStringLiteral("audioRate"), rate(s.inputAudioBps)},
+            {QStringLiteral("totalRate"), rate(total)}};
+}
+
+QString QmlPlayerBridge::previewSummary() const {
+    const auto& s = impl_->snapshot;
+    const auto size = s.metrics.resolution.output;
+    RECT client{};
+    if (!s.running || !size.valid() || !impl_->videoWindow || !GetClientRect(impl_->videoWindow, &client) ||
+        client.right < 1 || client.bottom < 1) return {};
+    // Visible picture in physical pixels, excluding letterbox bars and cropped edges.
+    const auto view = impl_->engine.previewView();
+    const auto [w,h] = view.renderedSize(float(client.right), float(client.bottom), float(size.width), float(size.height));
+    return QStringLiteral("%1x%2").arg(std::min(int(client.right), qRound(w))).arg(std::min(int(client.bottom), qRound(h)));
+}
 // Staged SR as the running plan has it. Double SR: source -> first result ->
 // reduction -> second result; supersampling: source -> SR result -> shrunk
 // output. Empty for single-step SR.
@@ -680,14 +735,14 @@ void QmlPlayerBridge::updateRunStatus() {
         else options<<tr("帧节奏修复 · 等待去重测出帧率");
     }
     if(s.running&&!s.image&&(s.applied.multiplier>1||s.applied.hudAllEffects)&&s.applied.hudLock){
-        if(s.hudLockState==1)options<<tr("HUD 自动锁定");
-        else if(s.hudLockState==2)options<<tr("HUD 自动锁定 · 无法启用");
-        else if(s.hudLockState==3)options<<tr("HUD 自动锁定 · 当前补帧方式不支持");
+        if(s.hudLockState==1)options<<tr("GTA6 HUD 自动锁定");
+        else if(s.hudLockState==2)options<<tr("GTA6 HUD 自动锁定 · 无法启用");
+        else if(s.hudLockState==3)options<<tr("GTA6 HUD 自动锁定 · 当前补帧方式不支持");
     }
     if (s.running && !s.image && (s.applied.multiplier > 1 || s.applied.hudAllEffects) && s.applied.dynamicHud) {
-        if (s.dynamicHudState == 1) options << tr("动态 HUD 保护");
-        else if (s.dynamicHudState == 2) options << tr("动态 HUD 保护 · 无法启用");
-        else if (s.dynamicHudState == 3) options << tr("动态 HUD 保护 · 当前补帧方式不支持");
+        if (s.dynamicHudState == 1) options << tr("GTA6 动态 HUD 保护");
+        else if (s.dynamicHudState == 2) options << tr("GTA6 动态 HUD 保护 · 无法启用");
+        else if (s.dynamicHudState == 3) options << tr("GTA6 动态 HUD 保护 · 当前补帧方式不支持");
     }
     if (s.running && !s.image && s.applied.multiplier > 1 && s.applied.fgAntiFlicker) {
         if (engine::presentSinkFrameGeneration(s.applied.frameGenerationBackend))

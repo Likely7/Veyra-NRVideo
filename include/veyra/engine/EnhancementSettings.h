@@ -456,10 +456,14 @@ struct EnhancementSettings {
             return false;
         if(nrModelSelection(nrRuntime,model)!=nrModelSelection(other.nrRuntime,other.model))return false;
         if(residual.correction.enabled!=other.residual.correction.enabled||usesNrTemporal()!=other.usesNrTemporal())return false;
+        // The temporal pass binds its tier at creation. LowFrequency also owns
+        // a reduce pass and two extra textures. Correction always uses Flow.
+        if(nrTemporal&&!residual.correction.enabled&&nrAntiFlicker!=other.nrAntiFlicker)return false;
         for(uint32_t i=0;i<nrLayerCount&&i<nrLayers.size();++i){
             const auto& a=nrLayers[i]; const auto& b=other.nrLayers[i];
             if(a.residualStack!=b.residualStack||a.enabled!=b.enabled)return false;
             if(a.residualStack)continue;
+            if(a.enabled&&a.temporal&&!a.residual.correction.enabled&&a.antiFlicker!=b.antiFlicker)return false;
             if(a.temporal!=b.temporal||a.usesTemporal()!=b.usesTemporal()||
                a.residual.correction.enabled!=b.residual.correction.enabled||a.runtime!=b.runtime||
                a.lowLatencyPairing!=b.lowLatencyPairing||a.sizePolicy!=b.sizePolicy||

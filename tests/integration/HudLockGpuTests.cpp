@@ -195,14 +195,16 @@ void testHudLock(Gpu& gpu) {
     ID3D12Resource* reals[2] = {real[0].texture.Get(), real[1].texture.Get()};
     ID3D12Resource* gens[1] = {generated.texture.Get()};
     lock.createViews(device, stager, reals, gens, 1);
-    // HUD: x 20..100, y 10..40, high-contrast stripes that never move. Everything else moves.
-    auto hudAt = [](uint32_t x, uint32_t y) { return x >= 20 && x < 100 && y >= 10 && y < 40; };
+    // Corner HUD: x 12..76, y 10..40 (inside top-left 32%x30% corner).
+    // Center decoy: x 100..156, y 52..92 (middle of screen — must NEVER be locked even if static!).
+    auto hudAt = [](uint32_t x, uint32_t y) { return x >= 12 && x < 76 && y >= 10 && y < 40; };
+    auto centerDecoyAt = [](uint32_t x, uint32_t y) { return x >= 100 && x < 156 && y >= 52 && y < 92; };
     auto picture = [&](int shift, bool hud) {
         std::vector<uint8_t> px(size_t(W) * H * 4);
         for (uint32_t y = 0; y < H; ++y)
             for (uint32_t x = 0; x < W; ++x) {
                 uint8_t v;
-                if (hud && hudAt(x, y)) v = ((x / 3) % 2) ? 230 : 25;
+                if ((hud && hudAt(x, y)) || centerDecoyAt(x, y)) v = ((x / 3) % 2) ? 230 : 25;
                 else {
                     uint32_t h = uint32_t(int(x) + shift) * 374761393u + uint32_t(int(y) + shift / 3) * 668265263u;
                     h = (h ^ (h >> 13)) * 1274126177u;
@@ -240,22 +242,25 @@ void testHudLock(Gpu& gpu) {
     check(ran, "hud lock: 60 real frames update the state");
     std::vector<uint8_t> out;
     check(generatedFrame(unsigned(i - 1) & 1u, out), "hud lock: a generated frame is composed");
-    int hudHeld = 0, hudTotal = 0, bgKept = 0, bgTotal = 0;
+    int hudHeld = 0, hudTotal = 0, centerKept = 0, centerTotal = 0, bgKept = 0, bgTotal = 0;
     for (uint32_t y = 0; y < H; ++y)
         for (uint32_t x = 0; x < W; ++x) {
             const size_t k = (size_t(y) * W + x) * 4;
             if (hudAt(x, y)) { ++hudTotal; hudHeld += out[k] == last[k]; }
-            else if (x >= 110 || y >= 50) { ++bgTotal; bgKept += out[k] == 128; }
+            else if (centerDecoyAt(x, y)) { ++centerTotal; centerKept += out[k] == 128; }
+            else if (x >= 88 || y >= 50) { ++bgTotal; bgKept += out[k] == 128; }
         }
-    std::printf("INFO hud lock: HUD pixels from the real frame %d/%d, moving pixels kept %d/%d\n", hudHeld, hudTotal, bgKept, bgTotal);
-    check(hudHeld >= hudTotal * 95 / 100, "hud lock: the HUD comes from the held real frame");
+    std::printf("INFO hud lock: corner HUD held %d/%d, center decoy kept %d/%d, moving pixels kept %d/%d\n",
+                hudHeld, hudTotal, centerKept, centerTotal, bgKept, bgTotal);
+    check(hudHeld >= hudTotal * 95 / 100, "hud lock: the corner HUD comes from the held real frame");
+    check(centerKept == centerTotal, "hud lock: center-screen static scenery is never locked");
     check(bgKept == bgTotal, "hud lock: the moving picture keeps the generated pixels");
     // The HUD goes away (a menu closes): released on that very frame.
     check(realFrame(i, false, false), "hud lock: a frame without the HUD runs");
     check(generatedFrame(unsigned(i) & 1u, out), "hud lock: composed after the HUD went away");
     int released = 0;
-    for (uint32_t y = 12; y < 38; ++y) for (uint32_t x = 22; x < 98; ++x) released += out[(size_t(y) * W + x) * 4] == 128;
-    check(released >= 26 * 76 * 95 / 100, "hud lock: a HUD that moves or disappears is released at once (" + std::to_string(released) + "/1976)");
+    for (uint32_t y = 12; y < 38; ++y) for (uint32_t x = 14; x < 74; ++x) released += out[(size_t(y) * W + x) * 4] == 128;
+    check(released >= 26 * 60 * 95 / 100, "hud lock: a HUD that moves or disappears is released at once (" + std::to_string(released) + "/1560)");
     // A reset starts over: nothing is locked right after it.
     ++i;
     check(realFrame(i, true, true), "hud lock: reset runs");
@@ -264,6 +269,95 @@ void testHudLock(Gpu& gpu) {
     for (size_t k = 0; k < out.size(); k += 4) afterReset += out[k] != 128;
     check(afterReset == 0, "hud lock: nothing is locked right after a reset");
     check(!gpu.debugErrors(), "hud lock: no D3D12 debug errors");
+}
+
+void testStandingStillNoFalseLock(Gpu& gpu) {
+    constexpr uint32_t W = 256, H = 144;
+    constexpr DXGI_FORMAT F = DXGI_FORMAT_R8G8B8A8_UNORM;
+    auto* device = gpu.device.Get();
+    Plane real[2]{{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4},
+                  {pipeline::makeTexture(device, W, H, F, true), F, W, H, 4}};
+    Plane generated{pipeline::makeTexture(device, W, H, F, true), F, W, H, 4};
+    pipeline::HudLock lock;
+    check(lock.initialize(device, W, H, F, 0, true, false, true, nullptr, pipeline::HudLock::StaticMode::Inpaint),
+          "standing still: HudLock with prepareFgInput created");
+    pipeline::DescriptorStager stager;
+    check(stager.initialize(device, 64), "standing still: staging heap");
+    ID3D12Resource* reals[2] = {real[0].texture.Get(), real[1].texture.Get()};
+    ID3D12Resource* gens[1] = {generated.texture.Get()};
+    lock.createViews(device, stager, reals, gens, 1);
+
+    auto cornerTreeAt = [](uint32_t x, uint32_t y) { return x >= 12 && x < 76 && y >= 10 && y < 40; };
+    auto picture = [&](int shift, int tick, bool movingBg) {
+        std::vector<uint8_t> px(size_t(W) * H * 4);
+        for (uint32_t y = 0; y < H; ++y)
+            for (uint32_t x = 0; x < W; ++x) {
+                uint8_t v;
+                if (cornerTreeAt(x, y)) {
+                    v = ((x / 3) % 2) ? 230 : 25;
+                } else {
+                    const int s = movingBg ? shift : 0;
+                    uint32_t h = uint32_t(int(x) + s) * 374761393u + uint32_t(int(y) + s / 3) * 668265263u;
+                    h = (h ^ (h >> 13)) * 1274126177u;
+                    v = uint8_t(40 + (h >> 25));
+                    // Two isolated swaying-leaf pixels in the corner must NOT trigger surround proof.
+                    if (!movingBg && ((x == 8 && y == 25) || (x == 40 && y == 56)))
+                        v = (tick % 2) ? 245 : 15;
+                }
+                uint8_t* p = px.data() + (size_t(y) * W + x) * 4;
+                p[0] = p[1] = p[2] = v; p[3] = 255;
+            }
+        return px;
+    };
+
+    pipeline::StateTracker states;
+    std::vector<uint8_t> last;
+    auto submitReal = [&](int i, bool movingBg, bool reset) {
+        const unsigned parity = unsigned(i) & 1u;
+        gpu.begin();
+        last = picture(i * 5, i, movingBg);
+        auto up = recordFill(gpu, real[parity], last, states.get(real[parity].texture.Get()), D3D12_RESOURCE_STATE_COMMON);
+        states.set(real[parity].texture.Get(), D3D12_RESOURCE_STATE_COMMON);
+        return up && lock.update(gpu.list.Get(), states, parity, reset) && gpu.submitAndWait();
+    };
+    auto checkClean = [&](unsigned parity, const std::string& phase) {
+        gpu.begin();
+        auto up = recordFill(gpu, generated, std::vector<uint8_t>(size_t(W) * H * 4, 128),
+                             states.get(generated.texture.Get()), D3D12_RESOURCE_STATE_COMMON);
+        states.set(generated.texture.Get(), D3D12_RESOURCE_STATE_COMMON);
+        const bool ok = up && lock.compose(gpu.list.Get(), states, 0, parity);
+        auto rbGen = recordRead(gpu, generated, states.get(generated.texture.Get()));
+        Plane inp{lock.input(parity), F, W, H, 4};
+        auto rbInp = recordRead(gpu, inp, states.get(lock.input(parity)));
+        if (!ok || !gpu.submitAndWait()) { check(false, phase + ": GPU run"); return; }
+        const auto genOut = mapRead(generated, rbGen.Get());
+        const auto inpOut = mapRead(inp, rbInp.Get());
+        int lockedGen = 0, preInpainted = 0;
+        for (uint32_t y = 0; y < H; ++y)
+            for (uint32_t x = 0; x < W; ++x) {
+                const size_t k = (size_t(y) * W + x) * 4;
+                if (genOut[k] != 128) ++lockedGen;
+                if (cornerTreeAt(x, y) && std::abs(int(inpOut[k]) - int(last[k])) > 1) ++preInpainted;
+            }
+        std::printf("INFO %s: lockedGen=%d preInpainted=%d\n", phase.c_str(), lockedGen, preInpainted);
+        check(lockedGen == 0, phase + ": zero pixels falsely locked while standing still");
+        check(preInpainted == 0, phase + ": zero corner pixels pre-inpainted while standing still");
+    };
+
+    // Phase 1: standing still for 25 frames with isolated swaying-leaf pixels nearby.
+    bool ran = true;
+    int i = 0;
+    for (; i < 25; ++i) ran = ran && submitReal(i, false, i == 0);
+    check(ran, "standing still: 25 idle frames ran");
+    checkClean(unsigned(i - 1) & 1u, "standing still (isolated leaf noise)");
+
+    // Phase 2: moving background locks the corner element, then player stops moving for 15 frames;
+    // proof must decay so pre-FG inpaint disarms before the next camera move.
+    for (int k = 0; k < 25; ++k, ++i) ran = ran && submitReal(i, true, false);
+    for (int k = 0; k < 15; ++k, ++i) ran = ran && submitReal(i, false, false);
+    check(ran, "standing still: move-then-stop frames ran");
+    checkClean(unsigned(i - 1) & 1u, "standing still (after stop)");
+    check(!gpu.debugErrors(), "standing still: no D3D12 debug errors");
 }
 
 void setPixel(uint8_t* pixel, DXGI_FORMAT format, float r, float g, float b, float alpha) {
@@ -295,14 +389,15 @@ struct DynamicHudFixture {
     std::vector<uint8_t> uploaded[2];
 
     bool initialize(uint32_t w, uint32_t h, DXGI_FORMAT format, unsigned outputMode,
-                    bool lockStatic = false, bool dynamic = true) {
+                    bool lockStatic = false, bool dynamic = true,
+                    pipeline::HudLock::StaticMode mode = pipeline::HudLock::StaticMode::ComposeOnly) {
         auto* device = gpu.device.Get();
         const uint32_t bpp = format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 8u : 4u;
         for (auto* plane : {&real[0], &real[1], &generated}) {
             *plane = {pipeline::makeTexture(device, w, h, format, true), format, w, h, bpp};
             if (!plane->texture) return false;
         }
-        if (!lock.initialize(device, w, h, format, outputMode, lockStatic, dynamic) ||
+        if (!lock.initialize(device, w, h, format, outputMode, lockStatic, dynamic, true, nullptr, mode) ||
             lock.dynamicActive() != dynamic) return false;
         pipeline::DescriptorStager stager;
         if (!stager.initialize(device, 64)) return false;
@@ -372,17 +467,146 @@ struct DynamicHudFixture {
         return upload && lock.update(gpu.list.Get(), states, parity, reset) && gpu.submitAndWait();
     }
 
-    std::vector<uint8_t> compose(unsigned held, bool newer = false) {
+    std::vector<uint8_t> compose(unsigned held, bool newer = false, float phase = 0.5f) {
         if (!gpu.begin()) return {};
         auto upload = recordFill(gpu, generated, placeholder, states.get(generated.texture.Get()),
                                  D3D12_RESOURCE_STATE_COMMON);
         states.set(generated.texture.Get(), D3D12_RESOURCE_STATE_COMMON);
-        if (!upload || !lock.compose(gpu.list.Get(), states, 0, held, newer)) return {};
+        if (!upload || !lock.compose(gpu.list.Get(), states, 0, held, newer, phase)) return {};
         auto result = recordRead(gpu, generated, states.get(generated.texture.Get()));
         if (!result || !gpu.submitAndWait()) return {};
         return mapRead(generated, result.Get());
     }
 };
+
+void testVfgPair(Gpu& gpu, DXGI_FORMAT format, unsigned outputMode) {
+    constexpr unsigned W = 803, H = 451; // also exercise partially populated thread groups
+    DynamicHudFixture f{gpu};
+    using Mode = pipeline::HudLock::StaticMode;
+    if (!f.initialize(W, H, format, outputMode, true, false, Mode::VfgPair)) {
+        check(false, "VFG HUD: initialize");
+        return;
+    }
+    check(!f.lock.input(0) && !f.lock.input(1), "VFG HUD: intact originals, no pre-inpaint surfaces");
+    const unsigned bpp = f.real[0].bpp;
+    const auto scene = [&](unsigned i, bool closed, bool still, bool prompt) {
+        auto pixels = f.placeholder;
+        for (unsigned y = 0; y < H; ++y) {
+            for (unsigned x = 0; x < W; ++x) {
+                // A moving game behind fixed lettering and an independently changing panel.
+                const bool local = x > 335 && x < 455 && y > 170 && y < 310;
+                float c = ((still && !local ? 0u : i) & 1u) ? .58f : .19f;
+                if (x >= 24 && x <= 176 && y >= 337 && y <= 429) {
+                    const bool border = x == 24 || x == 176 || y == 337 || (closed && y == 429);
+                    c = border ? .95f : ((i & 1u) ? .13f : .38f);
+                }
+                const unsigned marker = (i & 1u) ? 78u : 66u;
+                if (closed && x >= marker - 3 && x <= marker + 3 && y >= 426 && y <= 432) c = .02f;
+                if (prompt && x >= 690 && x < 765 && y >= 390 && y < 425)
+                    c = (x / 4u) % 2u ? .93f : .05f;
+                setPixel(pixels.data() + (size_t(y) * W + x) * bpp, format, c, c, c, 1.0f);
+            }
+        }
+        return pixels;
+    };
+    auto same = [&](const auto& actual, const auto& expected, unsigned x, unsigned y) {
+        const size_t offset = (size_t(y) * W + x) * bpp;
+        return actual.size() == expected.size() &&
+               std::equal(actual.begin() + offset, actual.begin() + offset + bpp, expected.begin() + offset);
+    };
+    for (unsigned i = 0; i < 10; ++i) {
+        if (!f.updatePicture(i, scene(i, true, false, true), i == 0)) {
+            check(false, "VFG HUD: update");
+            return;
+        }
+    }
+    const auto half = f.compose(0);
+    const auto early = f.compose(0, false, .25f);
+    bool continuous = true;
+    for (unsigned y = 345; y < 422; ++y)
+        for (unsigned x = 36; x < 164; ++x)
+            continuous &= same(half, f.uploaded[1], x, y) && same(early, f.uploaded[0], x, y);
+    check(continuous, "VFG HUD: a bordered panel has one timestamp across its entire interior");
+    check(same(half, f.uploaded[1], 78, 431) && same(half, f.uploaded[1], 66, 431) &&
+          same(early, f.uploaded[0], 66, 431) && same(half, f.placeholder, 116, 431),
+          "VFG HUD: a moving rim marker stays whole without extending the entire panel");
+    check(same(half, f.uploaded[1], 708, 407) && same(half, f.placeholder, 190, 400) &&
+          same(half, f.placeholder, 420, 235), "VFG HUD: keep the glyph, leave gameplay alone");
+    check(f.updatePicture(10, scene(10, true, true, true), false) &&
+          f.updatePicture(11, scene(11, true, true, true), false) &&
+          same(f.compose(0), f.uploaded[1], 92, 386),
+          "VFG HUD: keep the verified panel through a short camera stop");
+    check(f.updatePicture(12, scene(12, false, true, false), false) &&
+          same(f.compose(1), f.placeholder, 92, 386) && same(f.compose(1), f.placeholder, 708, 407),
+          "VFG HUD: no panel for an open shape, immediate release of disappeared text");
+    check(f.updatePicture(13, scene(13, true, true, true), true) && f.compose(1) == f.placeholder,
+          "VFG HUD: reset clears the complete layout");
+    bool ran = true;
+    for (unsigned i = 14; i < 29; ++i) ran &= f.updatePicture(i, scene(i, true, true, true), false);
+    check(ran && f.compose(1) == f.placeholder, "VFG HUD: idle camera with local animation must not lock the scene");
+    check(!gpu.debugErrors(), "VFG HUD: clean debug layer");
+}
+
+// A moving textured layer, a screen-fixed rim and an independently translating
+// marker. Generate the missing phase directly so that holding either endpoint
+// or blending two copies cannot pass the test.
+std::vector<uint8_t> panelPicture(const DynamicHudFixture& f, unsigned shift, bool visible) {
+    const auto& p = f.real[0];
+    auto pixels = f.placeholder;
+    const unsigned x0=p.w*3/100, x1=p.w*22/100, y0=p.h*75/100, y1=p.h*95/100;
+    const int radius = int(p.h/150);
+    for (unsigned y=0; y<p.h; ++y) {
+        for (unsigned x=0; x<p.w; ++x) {
+            float c = shift ? .58f : .19f;
+            if (visible && x>=x0 && x<=x1 && y>=y0 && y<=y1) {
+                const unsigned h = (x-shift)*374761393u + y*668265263u;
+                c = .24f + float(((h ^ (h>>13))*1274126177u) >> 24)/800.f;
+                if (x==x0 || x==x1 || y==y0 || y==y1) c = .95f;
+            }
+            const int dx = int(x)-int(x0+(x1-x0)/3+shift*3), dy = int(y)-int(y1);
+            if (visible && dx*dx+dy*dy <= radius*radius) c = .004f;
+            setPixel(pixels.data()+(size_t(y)*p.w+x)*p.bpp,p.format,c,c,c,1.f);
+        }
+    }
+    return pixels;
+}
+
+void testPanelMotion(Gpu& gpu, DXGI_FORMAT format, unsigned mode) {
+    DynamicHudFixture f{gpu};
+    using Static = pipeline::HudLock::StaticMode;
+    if (!f.initialize(803,451,format,mode,true,false,Static::VfgHigh2x) ||
+        !f.updatePicture(0,panelPicture(f,0,true),true) ||
+        !f.updatePicture(1,panelPicture(f,4,true),false)) {
+        check(false, "VFG high: panel setup");
+        return;
+    }
+    const auto matches = [&](const auto& a,const auto& b,unsigned x,unsigned y) {
+        const size_t bytes = f.real[0].bpp, at = (y*803+x)*bytes;
+        return a.size()==b.size() && a.size()>=at+bytes && !std::memcmp(a.data()+at,b.data()+at,bytes);
+    };
+    const auto mid = f.compose(0), truth = panelPicture(f,2,true);
+    unsigned aligned = 0;
+    for (unsigned y=360; y<400; ++y)
+        for (unsigned x=64; x<144; ++x)
+            aligned += matches(mid,truth,x,y);
+    check(aligned >= 3150, "VFG high: interpolate panel texture at the true halfway position");
+    check(matches(mid,truth,80,429) && matches(mid,truth,74,428) && matches(mid,truth,86,428),
+          "VFG high: one moving marker and a clean rim at both old positions");
+    // At y=429 the new marker hides B's background and the old one hides A's.
+    check(matches(mid,f.uploaded[1],74,429) && matches(mid,f.uploaded[0],86,429),
+          "VFG high: recover each occluded pixel from the unobstructed frame");
+    check(matches(mid,truth,94,338) && matches(mid,f.placeholder,190,390),
+          "VFG high: fixed rim, no spill onto adjacent scenery");
+    const auto absent = panelPicture(f,4,false);
+    check(f.updatePicture(2,absent,false) && matches(f.compose(1),absent,89,374),
+          "VFG high: native output clears the map on the disappearance pair");
+    check(f.updatePicture(3,absent,false) && matches(f.compose(0),f.placeholder,89,374),
+          "VFG high: resume ordinary world interpolation on the first absent pair");
+    check(f.updatePicture(4,panelPicture(f,4,true),false) && matches(f.compose(1),f.uploaded[0],89,374),
+          "VFG high: a whole panel can return while the camera is still");
+    check(f.updatePicture(5,absent,true) && f.compose(0)==f.placeholder && !gpu.debugErrors(),
+          "VFG high: no stale map after reset, clean debug layer");
+}
 
 void testDynamicHud(Gpu& gpu, DXGI_FORMAT format, unsigned outputMode, bool vertical, const char* title) {
     constexpr uint32_t W = 257, H = 145;
@@ -491,11 +715,15 @@ void testDynamicHudAnchors(Gpu& gpu) {
     check(!gpu.debugErrors(), "dynamic HUD anchors: no D3D12 debug errors");
 }
 
-bool benchmarkHud(Gpu& gpu, uint32_t width, uint32_t height, bool staticLock, bool dynamic) {
+bool benchmarkHud(Gpu& gpu, uint32_t width, uint32_t height, bool staticLock, bool dynamic,
+                  pipeline::HudLock::StaticMode mode = pipeline::HudLock::StaticMode::ComposeOnly) {
     constexpr unsigned warmup = 64, samples = 100, frames = warmup + samples;
     DynamicHudFixture fixture{gpu};
-    if (!fixture.initialize(width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 0, staticLock, dynamic) ||
-        !fixture.update(0, true, true) || !fixture.update(1, true, false)) return false;
+    if (!fixture.initialize(width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 0, staticLock, dynamic, mode)) return false;
+    if (mode == pipeline::HudLock::StaticMode::VfgHigh2x || mode == pipeline::HudLock::StaticMode::VfgPair) {
+        if (!fixture.updatePicture(0,panelPicture(fixture,0,true),true) ||
+            !fixture.updatePicture(1,panelPicture(fixture,4,true),false)) return false;
+    } else if (!fixture.update(0, true, true) || !fixture.update(1, true, false)) return false;
     UINT64 frequency = 0;
     if (FAILED(gpu.queue->GetTimestampFrequency(&frequency)) || frequency == 0) return false;
     D3D12_QUERY_HEAP_DESC desc{};
@@ -534,8 +762,8 @@ bool benchmarkHud(Gpu& gpu, uint32_t width, uint32_t height, bool staticLock, bo
     std::sort(trackUpdate.begin(), trackUpdate.end());
     std::sort(trackCompose.begin(), trackCompose.end());
     std::sort(trackBoth.begin(), trackBoth.end());
-    std::printf("BENCH %ux%u static=%d dynamic=%d samples=%u update_p50_ms=%.3f compose_p50_ms=%.3f total_p50_ms=%.3f total_p95_ms=%.3f\n",
-                width, height, staticLock, dynamic, samples, trackUpdate[49], trackCompose[49], trackBoth[49], trackBoth[94]);
+    std::printf("BENCH %ux%u static=%d dynamic=%d mode=%u samples=%u update_p50_ms=%.3f compose_p50_ms=%.3f total_p50_ms=%.3f total_p95_ms=%.3f\n",
+                width, height, staticLock, dynamic, unsigned(mode), samples, trackUpdate[49], trackCompose[49], trackBoth[49], trackBoth[94]);
     return !gpu.debugErrors();
 }
 
@@ -548,7 +776,10 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--perf") {
         for (const uint32_t width : {1920u, 3840u}) {
             const uint32_t height = width * 9 / 16;
-            if (!benchmarkHud(gpu, width, height, true, false) ||
+            if (!benchmarkHud(gpu, width, height, true, false, pipeline::HudLock::StaticMode::Inpaint) ||
+                !benchmarkHud(gpu, width, height, true, false, pipeline::HudLock::StaticMode::VfgPair) ||
+                !benchmarkHud(gpu, width, height, true, false, pipeline::HudLock::StaticMode::VfgHigh2x) ||
+                !benchmarkHud(gpu, width, height, true, false) ||
                 !benchmarkHud(gpu, width, height, false, true) ||
                 !benchmarkHud(gpu, width, height, true, true)) return 1;
         }
@@ -556,6 +787,13 @@ int main(int argc, char** argv) {
     }
     if (argc != 1) return 2;
     testHudLock(gpu);
+    testStandingStillNoFalseLock(gpu);
+    testVfgPair(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, 0);
+    testVfgPair(gpu, DXGI_FORMAT_R10G10B10A2_UNORM, 2);
+    testVfgPair(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, 1);
+    testPanelMotion(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, 0);
+    testPanelMotion(gpu, DXGI_FORMAT_R10G10B10A2_UNORM, 2);
+    testPanelMotion(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, 1);
     testDynamicHud(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, 0, false, "SDR");
     testDynamicHud(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, 1, true, "scRGB");
     testDynamicHud(gpu, DXGI_FORMAT_R10G10B10A2_UNORM, 2, false, "HDR10 PQ");

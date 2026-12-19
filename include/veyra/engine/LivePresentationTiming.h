@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include "veyra/pipeline/FramePacket.h"
 
@@ -24,6 +25,38 @@ inline int64_t capturePairInterval100ns(pipeline::Rational duration,double nomin
     if(!reset&&std::isfinite(span)&&span>=1&&span<=100)return int64_t(std::llround(span*10000));
     return liveSourceInterval100ns(duration,nominalFps);
 }
+// Admission and interpolation keep the exact A/B span. Judge sustained GPU
+// cost on a short run of near-nominal capture pairs instead: one short PTS
+// followed by a compensating long one must not disable phase learning for 2 s.
+class CapturePairBudgetClock {
+    std::array<int64_t,8> spans_{};
+    int64_t sum_=0,period_=0;
+    size_t next_=0,count_=0;
+    int64_t interval()const{return std::min(period_,sum_/int64_t(count_));}
+public:
+    void reset(){sum_=period_=0;next_=count_=0;}
+    int64_t observe(int64_t span,int64_t period){
+        if(period_!=period)reset();
+        if(period<=0||std::abs(span-period)>period/8){
+            reset();
+            return span;
+        }
+        period_=period;
+        if(count_==spans_.size())sum_-=spans_[next_];
+        else ++count_;
+        spans_[next_]=span;
+        next_=(next_+1)%spans_.size();
+        sum_+=span;
+        return interval();
+    }
+    // At 2x a sustainable pair has at most one interval of GPU work and
+    // half an interval to the midpoint. The legacy delay includes one interval
+    // and base work already. The deadline margin is added separately.
+    int64_t limit2x(int64_t allowance,int64_t base,int64_t margin)const{
+        if(!count_)return allowance;
+        return std::min(allowance,std::max<int64_t>(0,interval()/2-base-margin));
+    }
+};
 // A first-copy correction can keep two adjacent transport samples. When
 // the short pair only outputs B, place it one slot after the preceding real
 // frame using the preceding pair's presentation phase.

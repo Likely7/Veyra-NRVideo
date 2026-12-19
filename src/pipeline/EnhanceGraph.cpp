@@ -2353,10 +2353,20 @@ bool EnhanceGraph::initHudLock() {
     if((!desc_.hudLock&&!desc_.dynamicHud)||(!desc_.hudAllEffects&&(!fgEnabled_||presentSinkFg())))return true;
     auto pass=std::make_unique<HudLock>();
     ID3D12Resource* shared[2]={hudProtect_?hudProtect_->input(0):nullptr,hudProtect_?hudProtect_->input(1):nullptr};
-    const bool prepareFg=fgEnabled_&&!presentSinkFg();
+    // A VFG pair can contain different masks (a disappearing prompt, a rotating minimap).
+    // Never feed a partially erased overlay to VFG. Keep the separate all-effects policy.
+    const bool vfgPair = !desc_.hudAllEffects &&
+        (desc_.frameGenerationBackend == engine::FrameGenerationBackend::Vfg ||
+         desc_.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg);
+    using Mode = HudLock::StaticMode;
+    auto mode = fgEnabled_ && !presentSinkFg() ? Mode::Inpaint : Mode::ComposeOnly;
+    if (vfgPair) {
+        const bool high = desc_.vfgQuality == 2u || desc_.frameGenerationBackend == engine::FrameGenerationBackend::AmdVfg;
+        mode = high && desc_.fgMultiplier == 2u ? Mode::VfgHigh2x : Mode::VfgPair;
+    }
     if(!pass->initialize(context_.device(),workW_,workH_,outputFormat(),
                          hdr10Output()?2u:desc_.hdrOutput?1u:0u,desc_.hudLock,desc_.dynamicHud,!desc_.hudAllEffects,
-                         shared[0]?shared:nullptr,prepareFg)){
+                         shared[0]?shared:nullptr,mode)){
         veyra::log::error("hud-lock",std::format("Live HUD Lock unavailable at {}x{}; frame generation runs without it",workW_,workH_));
         return true;
     }
@@ -2364,7 +2374,7 @@ bool EnhanceGraph::initHudLock() {
     return true;
 }
 void EnhanceGraph::composeHudLock(ID3D12GraphicsCommandList* list,unsigned generatedSlot,unsigned heldParity,bool useNewerHud,float t){
-    if(!desc_.hudAllEffects&&hudLock_&&!hudLock_->compose(list,tracker_,generatedSlot,heldParity,useNewerHud,t))
+    if(!desc_.hudAllEffects&&hudLock_&&!hudLock_->compose(list,tracker_,generatedSlot,heldParity,useNewerHud,t,amdVfgBackend_ != nullptr))
         veyra::log::warn("hud-lock",std::format("compose skipped slot={} held={}",generatedSlot,heldParity));
 }
 
@@ -4739,10 +4749,13 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             resolved.range==ColorRange::Full?0.0f:1.0f,resolved.matrix==YuvMatrix::BT2020NCL?2.0f:resolved.matrix==YuvMatrix::BT601?0.0f:1.0f,resolved.primaries==ColorPrimaries::BT2020?1.0f:0.0f,uintBits(desc_.packedInput)};
         if(desc_.packedInput){
             c[8]=desc_.hdrWorking()?1.f:0.f;c[9]=toneMapPeakNits_;c[10]=203.f;
-            if(desc_.packedInput==8){
-                if(resolved.range==ColorRange::Limited&&resolved.fullRangeChroma)c[4]=2.f;
+            // 4/5 = UYVY/YVYU, 8 = Y210. Location 0 keeps the co-sited filter.
+            if(desc_.packedInput==4||desc_.packedInput==5||desc_.packedInput==8)
                 c[11]=uintBits(unsigned(resolved.chromaLocation));
-            }
+            if(desc_.packedInput==8&&resolved.range==ColorRange::Limited&&resolved.fullRangeChroma)c[4]=2.f;
+        }else if(desc_.yuy2Input){
+            // Yuy2ToLinear.hlsl reads the chroma site from the slot after primaries2020.
+            c[7]=uintBits(unsigned(resolved.chromaLocation));
         }
         if(grade)packColorGradeConstants(colorTables_,c+(desc_.packedInput?12:8));
         if(resolved.scRgb){c[4]=desc_.hdrWorking()?1.f:2.f;c[5]=toneMapPeakNits_;}
@@ -6292,6 +6305,17 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // the matching end follows the consumer copy. The direct-queue span
         // therefore includes actual cross-queue work, not CPU wall time.
         if(runFg){gpuTimer_.mark(list,GpuStage::FgBatch);gpuTimer_.mark(list,GpuStage::Fg1);}
+        if(subtitleHold_&&!resetFg&&prevValid_){
+            const auto z=subtitleHold_->zone();
+            if(z.w&&z.h){
+                const unsigned prevParity=1u-parity;
+                auto* prevFgFrame=fgInput(prevParity);
+                const D3D12_BOX box{z.x,z.y,0,z.x+z.w,z.y+z.h,1};
+                tracker_.transition(list,prevFgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
+                (void)vfgBackend_->refreshInputRegion(list,prevFgFrame,prevParity,box);
+                tracker_.transition(list,prevFgFrame,D3D12_RESOURCE_STATE_COMMON);
+            }
+        }
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
         using CaptureMode=VfgBackend::CaptureMode;
         const auto mode=resetFg?CaptureMode::ResetPair:
@@ -6302,6 +6326,17 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if((runFg||amdVfgRecordOnly)&&amdVfgBackend_){
         // AMD-only DirectML + HLSL VFG on this same D3D12 queue: zero CPU wait.
         if(runFg){gpuTimer_.mark(list,GpuStage::FgBatch);gpuTimer_.mark(list,GpuStage::Fg1);}
+        if(subtitleHold_&&!resetFg&&prevValid_){
+            const auto z=subtitleHold_->zone();
+            if(z.w&&z.h){
+                const unsigned prevParity=1u-parity;
+                auto* prevFgFrame=fgInput(prevParity);
+                const D3D12_BOX box{z.x,z.y,0,z.x+z.w,z.y+z.h,1};
+                tracker_.transition(list,prevFgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
+                (void)amdVfgBackend_->refreshInputRegion(list,prevFgFrame,prevParity,box);
+                tracker_.transition(list,prevFgFrame,D3D12_RESOURCE_STATE_COMMON);
+            }
+        }
         tracker_.transition(list,fgFrame,D3D12_RESOURCE_STATE_COPY_SOURCE);
         using CaptureMode=VfgAmdDmlBackend::CaptureMode;
         const auto mode=resetFg?CaptureMode::ResetPair:
@@ -6476,7 +6511,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
                     veyra::log::info("border-flow","border-guard flow finish after the DML VFG Run (VEYRA_TEST_BORDER_NVOF_IN_RUN=1 restores the pre-Run wait)");
             }
             tracker_.transition(flist,genFrame_[generatedSlot].Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-            if(!amdVfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),parity,false)){failedBackend_=engine::FailedBackend::Fg;return false;}
+            auto* hudLayout = hudLock_ ? hudLock_->vfgLayout() : nullptr;
+            if(hudLayout)tracker_.transition(flist,hudLayout,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            if(!amdVfgBackend_->copyOutput(flist,genFrame_[generatedSlot].Get(),parity,false,hudLayout)){failedBackend_=engine::FailedBackend::Fg;return false;}
             {
                 auto* cutResults=amdVfgBackend_->shotChangeResults();
                 composeBorderGuard(flist,generatedSlot,parity,sub,outputMultiplier,cutResults,UINT64(generatedSlot%2)*8u,nullptr);

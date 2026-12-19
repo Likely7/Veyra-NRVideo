@@ -26,6 +26,9 @@ Rectangle {
 
     property bool fullscreen: false
     property bool hasTimeline: veyra.timelineSeekable
+    readonly property bool canZapChannel: typeof veyra !== "undefined" && veyra
+        && veyra.sourceKind === "url"
+        && veyra.playlist && veyra.playlist.count > 1 && veyra.playlist.currentIndex >= 0
     // Set by FullscreenBar so upward menus stay within the floating window headroom.
     property real menuBottomLimit: -1
     readonly property bool menuOpen: presetMenu.visible || ccMenu.visible || audioMenu.visible
@@ -392,10 +395,10 @@ Rectangle {
 
                 BarIconBtn {
                     objectName: "cine-prev"
-                    visible: bar.hasTimeline && !bar.narrowWorkspace && !veyra.liveTimeshift.available
+                    visible: ((bar.hasTimeline && !veyra.liveTimeshift.available) || bar.canZapChannel) && !bar.narrowWorkspace
                     implicitWidth: 24; implicitHeight: 24; iconSize: 13
                     glyph: "skipback"
-                    tip: qsTr("上一集")
+                    tip: bar.canZapChannel ? qsTr("上一频道") : qsTr("上一集")
                     onTapped: veyra.playAdjacentTrack(-1)
                 }
 
@@ -424,10 +427,10 @@ Rectangle {
 
                 BarIconBtn {
                     objectName: "cine-next"
-                    visible: bar.hasTimeline && !bar.narrowWorkspace && !veyra.liveTimeshift.available
+                    visible: ((bar.hasTimeline && !veyra.liveTimeshift.available) || bar.canZapChannel) && !bar.narrowWorkspace
                     implicitWidth: 24; implicitHeight: 24; iconSize: 13
                     glyph: "skipfwd"
-                    tip: qsTr("下一集")
+                    tip: bar.canZapChannel ? qsTr("下一频道") : qsTr("下一集")
                     onTapped: veyra.playAdjacentTrack(1)
                 }
 

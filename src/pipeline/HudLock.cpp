@@ -11,6 +11,9 @@ namespace {
 // x: RGB stillness [0..1], y: live edge contrast, z: signed translucent bar stillness [-1..1], w: motion-witnessed HUD proof [0..1]
 constexpr DXGI_FORMAT kStateFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
 constexpr DXGI_FORMAT kMaskFormat = DXGI_FORMAT_R8_UNORM;
+constexpr DXGI_FORMAT kLayoutFormat = DXGI_FORMAT_R32_UINT;
+constexpr UINT kPanelColumns = 20, kPanelRows = 12;
+constexpr UINT kPanelHeader = 6;
 // Descriptor layouts:
 //   update:  per parity { t0 current, t1 previous, u0 state }
 //   dynamic: per parity { t0 current, t1 state, t2 previous, u0 dynamicMask }
@@ -27,13 +30,13 @@ constexpr D3D12_RESOURCE_STATES kCommon = D3D12_RESOURCE_STATE_COMMON;
 }
 
 std::string HudLock::describe() const {
-    return std::format("HUD lock {}x{} mode={} static={} dynamic={} preFgInpaint={} shared={} generated={}",
-                       width_, height_, outputMode_, staticLock_, dynamicActive(), prepareFgInput_, sharesInput_ ? 1 : 0, generatedCount_);
+    return std::format("HUD lock {}x{} mode={} static={} dynamic={} preFgInpaint={} shared={} generated={} vfgPair={} panelMotion={}",
+                       width_, height_, outputMode_, staticLock_, dynamicActive(), prepareFgInput_, sharesInput_ ? 1 : 0, generatedCount_, layout_ != nullptr, panelMotion_);
 }
 
 bool HudLock::initialize(ID3D12Device* device, uint32_t width, uint32_t height, DXGI_FORMAT format,
                          unsigned outputMode, bool staticLock, bool dynamicProtection, bool composeGenerated,
-                         ID3D12Resource* const sharedInput[2], bool prepareFgInput) {
+                         ID3D12Resource* const sharedInput[2], StaticMode mode) {
     if (!device || !width || !height || format == DXGI_FORMAT_UNKNOWN) return false;
     width_ = width; height_ = height; format_ = format; outputMode_ = outputMode;
     staticLock_ = staticLock;
@@ -67,14 +70,22 @@ bool HudLock::initialize(ID3D12Device* device, uint32_t width, uint32_t height, 
     if (!state_) return false;
     if (!update_.loadShader("HudLockUpdate.dxil", cs) || !update_.create(device, cs, 2 * kUpdateStride, 2, 1, kConstants)) return false;
 
-    if (staticLock_) {
+    layout_.Reset();
+    panelMotion_ = staticLock_ && mode == StaticMode::VfgHigh2x && composeGenerated;
+    if (panelMotion_ || (staticLock_ && mode == StaticMode::VfgPair && composeGenerated)) {
+        // One compact bounds + motion table per corner, never a full-frame mask.
+        const UINT entries = kPanelHeader + (panelMotion_ ? kPanelColumns * kPanelRows : 0u);
+        layout_ = makeTexture(device, 4, entries, kLayoutFormat, true);
+        if (!layout_ || !mask_.loadShader("HudLockVfgLayout.dxil", cs) ||
+            !mask_.create(device, cs, 2 * kMaskStride, 2, 1, kConstants)) return false;
+    } else if (staticLock_) {
         if (!r8UavStore) return false;
         coreMask_ = makeTexture(device, width_, height_, kMaskFormat, true);
         lockMask_[0] = makeTexture(device, width_, height_, kMaskFormat, true);
         lockMask_[1] = makeTexture(device, width_, height_, kMaskFormat, true);
         if (!coreMask_ || !lockMask_[0] || !lockMask_[1]) return false;
         if (!mask_.loadShader("HudLockMask.dxil", cs) || !mask_.create(device, cs, 3 * kMaskStride, 2, 1, kConstants)) return false;
-        if (prepareFgInput) {
+        if (mode == StaticMode::Inpaint) {
             if (inpaint_.loadShader("HudLockInpaint.dxil", cs) &&
                 inpaint_.create(device, cs, 2 * kInpaintStride, 2, 1, kConstants)) {
                 if (sharedInput && sharedInput[0] && sharedInput[1]) {
@@ -95,8 +106,8 @@ bool HudLock::initialize(ID3D12Device* device, uint32_t width, uint32_t height, 
 
     if (composeGenerated) {
         if (!supportsTypedUavLoad(device, format_) ||
-            !compose_.loadShader("HudLockCompose.dxil", cs) ||
-            !compose_.create(device, cs, kMaxGenerated * 2 * kComposeStride, 7, 1, kConstants)) return false;
+            !compose_.loadShader(layout_ ? "HudLockVfgCompose.dxil" : "HudLockCompose.dxil", cs) ||
+            !compose_.create(device, cs, kMaxGenerated * 2 * kComposeStride, layout_ ? 5 : 7, 1, kConstants)) return false;
     }
     veyra::log::info("hud-lock", std::format("created {} inPlace=1", describe()));
     return true;
@@ -121,7 +132,14 @@ void HudLock::createViews(ID3D12Device* device, DescriptorStager& stager, ID3D12
         stager.stageSrv(dynamicMask_.Get(), &maskSrv, fill_.heap.Get(), 0);
         makeUav(device, protectionMask_.Get(), kMaskFormat, cpuHandleOf(fill_, 1));
     }
-    if (staticLock_) {
+    if (layout_) {
+        for (unsigned parity = 0; parity < 2; ++parity) {
+            const UINT base = parity * kMaskStride;
+            stager.stageSrv(detection_[parity], nullptr, mask_.heap.Get(), base);
+            stager.stageSrv(detection_[1 - parity], nullptr, mask_.heap.Get(), base + 1);
+            makeUav(device, layout_.Get(), kLayoutFormat, cpuHandleOf(mask_, base + 2));
+        }
+    } else if (staticLock_) {
         // Set 0: stage 0 (core). t1 is unused by stage 0; bind null SRV so coreMask_ is never both SRV and UAV.
         stager.stageSrv(state_.Get(), nullptr, mask_.heap.Get(), 0);
         stager.stageSrv(nullptr, &maskSrv, mask_.heap.Get(), 1);
@@ -157,12 +175,18 @@ void HudLock::createViews(ID3D12Device* device, DescriptorStager& stager, ID3D12
             const UINT base = (slot * 2 + held) * kComposeStride;
             stager.stageSrv(real_[held], nullptr, compose_.heap.Get(), base + 0);
             stager.stageSrv(real_[1 - held], nullptr, compose_.heap.Get(), base + 1);
+            makeUav(device, generated_[slot], format_, cpuHandleOf(compose_, base + 7));
+            if (layout_) {
+                stager.stageSrv(state_.Get(), nullptr, compose_.heap.Get(), base + 2);
+                stager.stageSrv(layout_.Get(), nullptr, compose_.heap.Get(), base + 3);
+                stager.stageSrv(dynamicActive() ? protectionMask_.Get() : nullptr, &maskSrv, compose_.heap.Get(), base + 4);
+                continue;
+            }
             stager.stageSrv(staticLock_ ? lockMask_[held].Get() : nullptr, &maskSrv, compose_.heap.Get(), base + 2);
             stager.stageSrv(staticLock_ ? lockMask_[1 - held].Get() : nullptr, &maskSrv, compose_.heap.Get(), base + 3);
             stager.stageSrv(prepareFgInput_ ? input_[held].Get() : real_[held], nullptr, compose_.heap.Get(), base + 4);
             stager.stageSrv(prepareFgInput_ ? input_[1 - held].Get() : real_[1 - held], nullptr, compose_.heap.Get(), base + 5);
             stager.stageSrv(dynamicActive() ? protectionMask_.Get() : nullptr, &maskSrv, compose_.heap.Get(), base + 6);
-            makeUav(device, generated_[slot], format_, cpuHandleOf(compose_, base + 7));
         }
 }
 
@@ -182,6 +206,7 @@ bool HudLock::update(ID3D12GraphicsCommandList* list, StateTracker& tracker, uns
     float c[kConstants]{};
     c[0] = std::bit_cast<float>(width_); c[1] = std::bit_cast<float>(height_);
     c[2] = std::bit_cast<float>(uint32_t(reset ? 1 : 0)); c[3] = std::bit_cast<float>(uint32_t(outputMode_));
+    c[4] = std::bit_cast<float>(uint32_t(dynamicActive() ? 1 : 0));
     tracker.queueTransition(list, detection_[parity], kRead);
     tracker.queueTransition(list, detection_[1 - parity], kRead);
     tracker.queueUavAccess(list, state_.Get());
@@ -191,7 +216,23 @@ bool HudLock::update(ID3D12GraphicsCommandList* list, StateTracker& tracker, uns
     list->Dispatch(gx, gy, 1);
 
     tracker.queueTransition(list, state_.Get(), kRead);
-    if (staticLock_) {
+    if (layout_) {
+        const UINT mBase = parity * kMaskStride;
+        c[7] = std::bit_cast<float>(panelMotion_ ? kPanelHeader : 0u);
+        tracker.queueUavAccess(list, layout_.Get());
+        tracker.flushBarriers(list);
+        mask_.bind(list, c, gpuHandleOf(mask_, mBase).ptr, gpuHandleOf(mask_, mBase + 2).ptr);
+        list->Dispatch(4, 1, 1);
+        if (panelMotion_ && !reset) {
+            tracker.queueUavAccess(list, layout_.Get());
+            tracker.flushBarriers(list);
+            c[5] = std::bit_cast<float>(kPanelColumns);
+            c[6] = std::bit_cast<float>(kPanelRows);
+            mask_.bind(list, c, gpuHandleOf(mask_, mBase).ptr, gpuHandleOf(mask_, mBase + 2).ptr);
+            list->Dispatch(4, kPanelColumns, kPanelRows);
+        }
+        tracker.queueTransition(list, layout_.Get(), kCommon);
+    } else if (staticLock_) {
         float mc[kConstants]{};
         mc[0] = std::bit_cast<float>(width_);
         mc[1] = std::bit_cast<float>(height_);
@@ -276,17 +317,18 @@ bool HudLock::update(ID3D12GraphicsCommandList* list, StateTracker& tracker, uns
 }
 
 bool HudLock::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, unsigned slot, unsigned heldParity,
-                      bool useNewerHud, float t) {
+                      bool useNewerHud, float t, bool guardedWarp) {
     if (!list || slot >= generatedCount_ || heldParity > 1 || !generated_[slot] || !real_[0] || !real_[1]) return false;
     auto* generated = generated_[slot];
     const bool useNewer = dynamicActive() && useNewerHud;
     const bool heldIsLatest = (heldParity == lastUpdatedParity_);
-    const uint32_t flags = (prepareFgInput_ ? 1u : 0u) | (heldIsLatest ? 2u : 0u) | 4u;
+    const uint32_t flags = (prepareFgInput_ ? 1u : 0u) | (heldIsLatest ? 2u : 0u) | 4u | (guardedWarp ? 8u : 0u);
 
     float c[kConstants]{};
     c[0] = std::bit_cast<float>(width_); c[1] = std::bit_cast<float>(height_);
     c[2] = std::bit_cast<float>(uint32_t(outputMode_));
-    c[3] = std::bit_cast<float>(uint32_t(staticLock_));
+    constexpr uint32_t grid = kPanelColumns | (kPanelRows << 8) | (kPanelHeader << 16);
+    c[3] = std::bit_cast<float>(panelMotion_ ? grid : uint32_t(staticLock_ && !layout_));
     c[4] = std::bit_cast<float>(dynamicActive() ? cellSize_ : 0u);
     c[5] = std::bit_cast<float>(uint32_t(useNewer));
     c[6] = std::bit_cast<float>(flags);
@@ -295,7 +337,10 @@ bool HudLock::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, un
     tracker.queueUavAccess(list, generated);
     tracker.queueTransition(list, real_[0], kRead);
     tracker.queueTransition(list, real_[1], kRead);
-    if (staticLock_) {
+    if (layout_) {
+        tracker.queueTransition(list, state_.Get(), kRead);
+        tracker.queueTransition(list, layout_.Get(), kRead);
+    } else if (staticLock_) {
         tracker.queueTransition(list, lockMask_[0].Get(), kRead);
         tracker.queueTransition(list, lockMask_[1].Get(), kRead);
     }
@@ -313,7 +358,10 @@ bool HudLock::compose(ID3D12GraphicsCommandList* list, StateTracker& tracker, un
     // Keep generated in UAV for any chained post-FG pass; callers transition to COMMON once at the end.
     tracker.queueTransition(list, real_[0], kCommon);
     tracker.queueTransition(list, real_[1], kCommon);
-    if (staticLock_) {
+    if (layout_) {
+        tracker.queueTransition(list, state_.Get(), kCommon);
+        tracker.queueTransition(list, layout_.Get(), kCommon);
+    } else if (staticLock_) {
         tracker.queueTransition(list, lockMask_[0].Get(), kCommon);
         tracker.queueTransition(list, lockMask_[1].Get(), kCommon);
     }

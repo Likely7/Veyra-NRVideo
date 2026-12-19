@@ -33,7 +33,7 @@ BASE_REVISION = 1
 LICENSE_FILES = {'LICENSE-audfprint'}
 HEX = re.compile(r'[0-9a-f]{64}\Z')
 SAFE_NAME = re.compile(r'[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\Z')
-HOSTS = frozenset(('2.2.2', '2.2.4', '2.2.5'))
+HOSTS = frozenset(('2.2.2', '2.2.4', '2.2.5', '2.2.6'))
 DEVICES = {'con','prn','aux','nul',*(f'{prefix}{n}' for prefix in ('com','lpt') for n in range(10))}
 RECOVERABLE = (OSError, ValueError, BadZipFile, URLError, RuntimeError)
 

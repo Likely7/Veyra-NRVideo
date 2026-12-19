@@ -47,6 +47,95 @@ namespace veyra::ui {
 struct EnhancementHotkeyBridgeTest {
     static auto& state(QmlPlayerBridge& b) { return *b.impl_; }
 
+    static void vfgPresetRestart(engine::EngineController& controller, const QString& folder) {
+        // Keep FG off so this exercises preference precedence even without the GPU pack.
+        const std::filesystem::path dir(folder.toStdWString());
+        QDir().mkpath(folder);
+        check(writeFile(folder + "/qml-preferences.v1.json",
+                        R"({"vfgFlowResolution":1080,"vfgHighFlowResolution":480,"vfgPerfOptimized":true})"),
+              "seed the legacy manual VFG choices");
+        engine::PresetLibrary library(dir / L"presets.v1");
+        library.setIncludeBuiltins(false);
+        engine::PresetEntry entry;
+        entry.name = L"VFG A";
+        entry.contents = engine::presetContentMask(engine::PresetContent::FrameGeneration);
+        entry.fg.backend = engine::FrameGenerationBackend::Vfg;
+        auto& g = entry.globals.emplace();
+        g.fgBackend = entry.fg.backend;
+        g.vfgFlowResolution = 864; g.vfgHighFlowResolution = 448; g.vfgPerfOptimized = false;
+        check(library.load() && library.put(entry) && library.setDefault(0), "save VFG startup preset");
+        entry.name = L"VFG B";
+        g.vfgFlowResolution = 720; g.vfgHighFlowResolution = 416; g.vfgPerfOptimized = true;
+        check(library.put(entry), "save a second VFG preset");
+        {
+            QmlPlayerBridge bridge(controller, dir);
+            check(bridge.vfgFlowResolution() == 864 && bridge.vfgHighFlowResolution() == 448 &&
+                  bridge.vfgPerfOptimized() == bridge.vfgPerfOptimizedLocked(),
+                  "startup preset wins over legacy VFG preferences");
+            check(bridge.setDefaultPreset(-1) && bridge.applyPresetIndex(0) && bridge.cyclePreset(1) &&
+                  bridge.vfgFlowResolution() == 720 && bridge.vfgHighFlowResolution() == 416 && bridge.vfgPerfOptimized(),
+                  "cycling to a frame-generation preset applies both resolutions and the switch");
+        }
+        QmlPlayerBridge restarted(controller, dir);
+        check(restarted.vfgFlowResolution() == 720 && restarted.vfgHighFlowResolution() == 416 &&
+              restarted.vfgPerfOptimized(), "the cycled VFG settings survive a restart without a default preset");
+    }
+
+    static void preferenceRestart(engine::EngineController& controller, const QString& folder) {
+        const std::filesystem::path dir(folder.toStdWString());
+        QDir().mkpath(folder);
+        writeFile(folder + "/qml-preferences.v1.json", R"({"vsrStrength":67,"nisSharpness":46})");
+        const auto matches = [](const QmlPlayerBridge& b) {
+            return b.vsrStrength() == 67 && b.nisSharpness() == 46 && b.nrReuseMode() == 2 &&
+                b.fgStrict() && b.edgeRepair() && b.fgSmooth() && b.amdFlowPyramid() &&
+                b.audioSyncMode() == 1 && b.audioOffsetMs() == 93;
+        };
+        const auto change = [](QmlPlayerBridge& b) {
+            b.setVsrStrength(100); b.setNisSharpness(25); b.setNrReuseMode(0);
+            b.setFgStrict(false); b.setEdgeRepair(false); b.setContentRate(0); b.setAmdFlowPyramid(false);
+            b.setAudioSyncMode(2); b.setAudioOffsetMs(-81);
+        };
+        {
+            QmlPlayerBridge b(controller, dir);
+            b.setNrReuseMode(2); b.setFgStrict(true); b.setEdgeRepair(true); b.setFgSmooth(true);
+            b.setAmdFlowPyramid(true); b.setAudioSyncMode(1); b.setAudioOffsetMs(93);
+            check(matches(b) && b.savePresetAs("full", engine::kPresetAllContent, false) &&
+                  b.savePresetAs("FG", engine::presetContentMask(engine::PresetContent::FrameGeneration), false),
+                  "legacy manual SR choices seed the first saved presets");
+            change(b);
+            b.setExportContainer(1); b.setExportHevc(true); b.setExportRateControl(0);
+            b.setExportSrTargetIndex(0); b.setExportBitrateMbps(29);
+        }
+        {
+            QmlPlayerBridge b(controller, dir);
+            check(b.exportContainer() == 1 && b.exportHevc() && b.exportRateControl() == 0 &&
+                  b.exportSrTargetIndex() == 0 && b.exportBitrateMbps() == 29, "export options survive immediate exit");
+            check(b.applyPresetIndex(1) && b.fgStrict() && b.edgeRepair() && !b.fgSmooth() &&
+                  b.contentRate() == 0 && !b.amdFlowPyramid() && b.audioOffsetMs() == -81 && b.vsrStrength() == 100,
+                  "FG preset does not replace audio, SR or the source cadence");
+            check(b.applyPresetIndex(0) && matches(b), "manual preset restores rendering, flow, FG and audio");
+        }
+        {
+            QmlPlayerBridge b(controller, dir);
+            check(matches(b), "manual preset survives restarting without a default");
+            change(b);
+            check(b.setDefaultPreset(0), "set full startup preset");
+        }
+        {
+            QmlPlayerBridge b(controller, dir);
+            check(matches(b), "default preset wins over conflicting shell preferences");
+            check(b.setDefaultPreset(-1), "clear startup preset before testing a detached node");
+            b.setNodeMode(1);
+            b.setVsrStrength(13); b.setNisSharpness(39);
+            b.setAudioOffsetMs(45);
+        }
+        QmlPlayerBridge b(controller, dir);
+        check(b.nodeMode() == 1 && b.audioOffsetMs() == 45 && b.vsrStrength() == 13 && b.nisSharpness() == 39,
+              "global preference restore preserves detached node tuning");
+        b.setNodeMode(0);
+        check(b.vsrStrength() == 67 && b.nisSharpness() == 46, "switching back keeps independent list tuning");
+    }
+
     static void defaults(QmlPlayerBridge& bridge) {
         const auto keys = bridge.shortcuts();
         check(keys.size() == 35, "35 rebindable actions (28 upstream + 7 enhancement)");
@@ -336,7 +425,6 @@ int shell(QmlPlayerBridge& bridge) {
     engine.addImportPath(QString::fromUtf8(VEYRA_QML_DIR));
     bridge.setInitialPage("pro");
     engine.rootContext()->setContextProperty("veyra", &bridge);
-    engine.rootContext()->setContextProperty("vyMusic", QVariantMap{{"available", false}, {"muted", false}, {"state", "idle"}});
     warnings.clear();
     QQmlComponent component(&engine, QUrl::fromLocalFile(QString::fromUtf8(VEYRA_QML_DIR) + "/Veyra/Main.qml"));
     std::unique_ptr<QObject> object(component.create());
@@ -529,6 +617,8 @@ int main(int argc, char** argv) {
               bridge.shortcuts().value("srToggle").toString() == "Ctrl+Alt+S",
               "with unreadable preferences a rebind fails, says so and keeps the old key");
     }
+    T::vfgPresetRestart(*engine, root + "/vfg");
+    T::preferenceRestart(*engine, root + "/restore");
     std::printf("%s enhancement hotkey assertions=%d failures=%d skips=%d\n", failures ? "FAIL" : "PASS", assertions, failures, skips);
     return failures ? 1 : 0;
 }

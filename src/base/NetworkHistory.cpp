@@ -36,8 +36,22 @@ ProtectedNetworkAddress::ProtectedNetworkAddress(std::wstring address, std::stri
 
 std::optional<ProtectedNetworkAddress> ProtectedNetworkAddress::protect(std::wstring_view address) {
     if (!validAddress(address)) return std::nullopt;
-    DATA_BLOB input{static_cast<DWORD>(address.size() * sizeof(wchar_t)),
-                    reinterpret_cast<BYTE*>(const_cast<wchar_t*>(address.data()))};
+    auto storage = protectSecretText(address);
+    if (!storage) return std::nullopt;
+    return ProtectedNetworkAddress(std::wstring(address), std::move(*storage));
+}
+
+std::optional<ProtectedNetworkAddress> ProtectedNetworkAddress::restore(std::string_view storage) {
+    auto address = restoreSecretText(storage);
+    if (!address || !validAddress(*address)) return std::nullopt;
+    return ProtectedNetworkAddress(std::move(*address), std::string(storage));
+}
+
+std::optional<std::string> protectSecretText(std::wstring_view text) {
+    if (text.empty() || text.size() > maxAddressUnits || text.find(L'\0') != std::wstring_view::npos)
+        return std::nullopt;
+    DATA_BLOB input{static_cast<DWORD>(text.size() * sizeof(wchar_t)),
+                    reinterpret_cast<BYTE*>(const_cast<wchar_t*>(text.data()))};
     ProtectedBlob protectedBytes;
     if (!CryptProtectData(&input, L"Veyra network playback history", nullptr, nullptr, nullptr,
                           CRYPTPROTECT_UI_FORBIDDEN, &protectedBytes.data)) return std::nullopt;
@@ -50,10 +64,10 @@ std::optional<ProtectedNetworkAddress> ProtectedNetworkAddress::protect(std::wst
     std::string storage(length, '\0');
     if (!CryptBinaryToStringA(blob.pbData, blob.cbData, format, storage.data(), &length)) return std::nullopt;
     storage.resize(length);
-    return ProtectedNetworkAddress(std::wstring(address), std::move(storage));
+    return storage;
 }
 
-std::optional<ProtectedNetworkAddress> ProtectedNetworkAddress::restore(std::string_view storage) {
+std::optional<std::wstring> restoreSecretText(std::string_view storage) {
     if (storage.empty() || storage.size() > maxStorageBytes) return std::nullopt;
     constexpr DWORD format = CRYPT_STRING_BASE64 | CRYPT_STRING_STRICT;
     const auto size = static_cast<DWORD>(storage.size());
@@ -71,10 +85,10 @@ std::optional<ProtectedNetworkAddress> ProtectedNetworkAddress::restore(std::str
     const auto& blob = plaintext.data;
     const auto units = blob.cbData / sizeof(wchar_t);
     if (units == 0 || units > maxAddressUnits || blob.cbData % sizeof(wchar_t) != 0) return std::nullopt;
-    std::wstring address(units, L'\0');
-    std::memcpy(address.data(), blob.pbData, blob.cbData);
-    if (!validAddress(address)) return std::nullopt;
-    return ProtectedNetworkAddress(std::move(address), std::string(storage));
+    std::wstring text(units, L'\0');
+    std::memcpy(text.data(), blob.pbData, blob.cbData);
+    if (text.find(L'\0') != std::wstring::npos) return std::nullopt;
+    return text;
 }
 
 }

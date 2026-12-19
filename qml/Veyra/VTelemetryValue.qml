@@ -24,7 +24,11 @@ QtObject {
         if (!ready) return
         // Snap immediately when animation is disabled or change is below visible granularity
         // (prevents 60Hz software-UI repaints from tiny floating-point jitter).
-        if (!animate || duration <= 0 || Math.abs(targetValue - value) < 0.01) {
+        // A reading can return to the last published value while the internal
+        // trajectory is moving away from it. Stopping on every such return
+        // starves the timer for alternating samples faster than its interval.
+        const smallStep = !tick.running || Math.abs(targetValue - toValue) < 0.01
+        if (!animate || duration <= 0 || (smallStep && Math.abs(targetValue - value) < 0.01)) {
             tick.stop()
             value = targetValue
             return

@@ -92,10 +92,16 @@ void main(uint3 p : SV_DispatchThreadID) {
         float y, cb, cr;
         if (packing == 4) { y = second ? pair.w : pair.y; cb = pair.x; cr = pair.z; }
         else { y = second ? pair.z : pair.x; cb = pair.w; cr = pair.y; }
-        // Co-sited 4:2:2 chroma: the odd pixel averages its pair's chroma with
-        // the next pair's, as in Yuy2ToLinear.hlsl (and OBS), instead of
-        // repeating it, so coloured edges do not step in two-pixel blocks.
-        if (second) {
+        // Match the Y210 siting convention. Unknown and left tags retain
+        // the original co-sited filter, including the final pair.
+        const uint chromaLocation = asuint(reserved);
+        const bool centered = chromaLocation != 0 && (chromaLocation & 1) == 0;
+        if (centered) {
+            const int neighbor = clamp(int(p.x / 2) + (second ? 1 : -1), 0, int(width / 2) - 1);
+            const float4 samplePair = packedBytes[uint2(neighbor, p.y)];
+            cb = lerp(cb, packing == 4 ? samplePair.x : samplePair.w, 0.25);
+            cr = lerp(cr, packing == 4 ? samplePair.z : samplePair.y, 0.25);
+        } else if (second) {
             const float4 next = packedBytes[uint2(min(p.x / 2 + 1, width / 2 - 1), p.y)];
             cb = 0.5 * (cb + (packing == 4 ? next.x : next.w));
             cr = 0.5 * (cr + (packing == 4 ? next.z : next.y));

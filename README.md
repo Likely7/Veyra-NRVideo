@@ -30,7 +30,7 @@
 <!-- veyra-creator-and-tutorials:end -->
 
 <!-- veyra-main-pr-integration -->
-**Veyra 2.2.4** · [Download and release notes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4)
+**Veyra 2.2.6** · [Download and release notes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6)
 
 
 ### Real-time GPU Video Enhancement for Windows
@@ -117,13 +117,13 @@ Turn local video, capture cards and game streaming into one real-time GPU enhanc
 
 **📖 [English User Guide / GitHub Wiki](https://github.com/Likely7/Veyra-NRVideo/wiki)** — installation, software setup, capture card compatibility, troubleshooting, and community-tested solutions. [中文知识库（飞书）](https://qcnv4i7tnd7l.feishu.cn/wiki/space/7688258025282358221?ccm_open_type=lark_wiki_spaceLink&open_tab_from=wiki_home).
 
-## Latest update · 2.2.4
+## Latest update · 2.2.6
 
-- Rebuilt fixed-refresh frame pacing (`DisplayLockedPacing`) across 60/120/144/180 Hz displays, true DXGI scanout FPS + monitor-agnostic 200 ms 1% low, and eliminated false FG scheduling downgrades.
-- Unified NVIDIA and AMD under default-on DirectML + HLSL Performance Optimized VFG with Flash-LDS fused `FGX_Medium` shaders.
-- Upgrades for PS5/Xbox streaming & controllers (PS5 auto vehicle adaptive triggers, Xbox WebView2 V2 & capture control fixes), GameSub audio-fingerprint subtitles, Dolby Vision/HDR, Intel Arc FSR4, AMD NR, OBS virtual camera, CLI/IPC, and 10-language UI.
+- VFG High 2× improves capture pacing and memory use. Fixed HUD protection steadies text and interpolates framed minimaps separately. Look for the GTA6 prefix on the HUD and game subtitle controls.
+- Capture profiles, better preset recovery, a fullscreen recording timer with pause and resume, IPTV playlists, and interlaced playback fixes are included. Startup music has been removed.
+- Choose the NVIDIA or AMD standard installer or portable ZIP. The portable RadioSub edition includes four subtitle libraries. Download both parts for your GPU into the same folder and extract `.zip.001` with 7-Zip.
 
-[Full 2.2.4 changes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4) · [2.2.3 release](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.3)
+[Full 2.2.6 changes](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6) · [2.2.5 release](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.5)
 
 ## Highlights
 
@@ -137,7 +137,7 @@ Turn local video, capture cards and game streaming into one real-time GPU enhanc
 
 ## Install and upgrade
 
-Download the [Veyra 2.2.4 Setup EXE or portable ZIP](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4) for Veyra's active GPU. Run Setup, or extract the portable ZIP with Windows or 7-Zip into a new writable folder and launch **Veyra.exe**. You need one GPU package to run the application; source assets are only for rebuilding. Windows 11 x64 and DirectX 12 are required; Qt and approved runtimes are included, while GPU/capture drivers are installed separately. Backend hardware requirements vary; most local tests used an RTX 5070.
+Download the [Veyra 2.2.6 Setup EXE or portable ZIP](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6) for Veyra's active GPU. Run Setup, or extract the portable ZIP with Windows or 7-Zip into a new writable folder and launch **Veyra.exe**. You need one GPU package to run the application; source assets are only for rebuilding. Windows 11 x64 and DirectX 12 are required; Qt and approved runtimes are included, while GPU/capture drivers are installed separately. Backend hardware requirements vary; most local tests used an RTX 5070.
 
 Start with effects off, check picture/sound, then enable effects individually. High resolution, layered NR and frame generation increase GPU/VRAM requirements.
 
@@ -247,7 +247,7 @@ ANR host source is traceable; beta runtime files are excluded under upstream res
 
 Developer entry: [current documentation](docs/README.md), [build and validation](docs/DEVELOPMENT.md), [UI code responsibilities](docs/ARCHITECTURE.md). Historical task notes are indexed separately.
 
-Original code: [GPL-3.0](LICENSE) with GPL-3.0 Section 7 additional SDK linking permissions ([NOTICE.md](NOTICE.md)). The combined Chiaki streaming application is also subject to AGPL-3.0 and its OpenSSL exception (licenses/remoteplay). [Third-party notices](THIRD_PARTY_NOTICES.md), [2.2.4 corresponding source](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.4-sources). Source Git excludes proprietary runtimes/models. Release manifests audit publisher files, not hash-lock user DLL replacements.
+Original code: [GPL-3.0](LICENSE) with GPL-3.0 Section 7 additional SDK linking permissions ([NOTICE.md](NOTICE.md)). The combined Chiaki streaming application is also subject to AGPL-3.0 and its OpenSSL exception (licenses/remoteplay). [Third-party notices](THIRD_PARTY_NOTICES.md), [2.2.6 corresponding source](https://github.com/Likely7/Veyra-NRVideo/releases/tag/v2.2.6-sources). Source Git excludes proprietary runtimes/models. Release manifests audit publisher files, not hash-lock user DLL replacements.
 
 ## Support
 

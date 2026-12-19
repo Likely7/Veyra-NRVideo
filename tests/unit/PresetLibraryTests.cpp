@@ -1014,7 +1014,7 @@ __declspec(noinline) void testFlowStorage() {
         const auto upgraded=std::filesystem::path(legacyPath).concat(L".flow");
         std::filesystem::remove(legacyPath);std::filesystem::remove(upgraded);
         auto legacy=std::make_unique<PresetEntry>(old);legacy->globals=ChainGlobalSettings{};
-        if(variant){legacy->fg={2,FrameGenerationBackend::Vfg,1};legacy->globals->fgBackend=FrameGenerationBackend::Vfg;}
+        if(variant){legacy->fg={2,FrameGenerationBackend::Vfg,1};legacy->globals->fgBackend=FrameGenerationBackend::Vfg;legacy->inheritVfgOptions=true;}
         PresetLibrary prior(base);prior.setIncludeBuiltins(false);
         check(prior.load()&&prior.put(*legacy),"flow migration: create actual v6/v7 sidecar library");
         const auto originalBytes=readBytes(legacyPath);
@@ -1726,6 +1726,13 @@ __declspec(noinline) void testDisabledFrameGenerationMatch() {
     node->enabled=false;
     running.mode=ChainMode::Node;
     check(!PresetLibrary::matchesChain(saved,running),"matching stays in the selected editor mode");
+    saved.mode=ChainMode::Node; saved.nodeCount=1;
+    saved.nodes[0].type=EffectType::FrameGeneration;
+    saved.nodes[0].enabled=true; running=saved;
+    running.nodes[0].viewX+=88;
+    check(PresetLibrary::matchesChain(saved,running),"automatic node spacing does not clear the current preset name");
+    running.fgStrictAdmission=!saved.fgStrictAdmission;
+    check(!PresetLibrary::matchesChain(saved,running),"node spacing comparison still detects FG admission changes");
 }
 __declspec(noinline) void testVideoDenoiseStorage() {
     const auto path=scratch(L"video-denoise-library.v1");
@@ -1861,7 +1868,9 @@ __declspec(noinline) void testCompactSidecar() {
     constexpr size_t kMaxPath=260; // Windows MAX_PATH
     const auto probe=scratch(L"compact-probe");
     const auto dirLength=probe.parent_path().native().size();
-    if(dirLength+187+1+8+5>=kMaxPath){std::printf("SKIP compact sidecar: scratch folder too deep (%zu)\n",dirLength);return;}
+    // Reserve one separator, at least "p.v1", ".compact" and the temporary suffix.
+    // A longer directory just needs a shorter basename to reach the same limit.
+    if(dirLength+1+4+8+5>=kMaxPath){std::printf("SKIP compact sidecar: scratch folder too deep (%zu)\n",dirLength);return;}
     const auto nameLength=std::min<size_t>(195,kMaxPath-1-8-5-1-dirLength);
     const auto path=scratch((std::wstring(nameLength-3,L'p')+L".v1").c_str());
     PresetLibrary library(path);
@@ -1881,6 +1890,17 @@ __declspec(noinline) void testCompactSidecar() {
           "compact sidecar: reopening prefers the compact file");
     auto renamed=filtered;renamed.name=L"Video Denoise 2";
     check(reopened.put(renamed)&&std::filesystem::exists(compact),"compact sidecar: later saves stay in it");
+    const auto previous=readBytes(compact);
+    auto tiered=base;tiered.name=L"NR texture";
+    auto* layer=tiered.chain.firstOf(EffectType::NrEnhance);
+    check(layer!=nullptr,"compact sidecar: NR layer exists");
+    if(!layer)return;
+    layer->nr.temporal=true;
+    layer->nr.antiFlicker=NrAntiFlicker::LowFrequency;
+    PresetLibrary reader(path);reader.setIncludeBuiltins(false);
+    check(reopened.put(tiered)&&readBytes(compact)==previous&&
+          reader.load()&&reader.entries().size()==4&&reader.entries().back()==tiered,
+          "compact sidecar: a tier upgrade reopens without overwriting the previous file");
 }
 
 // Explicit FSR SR provider generation (fsrSrVersion) + Intel Arc FSR4 SR
@@ -2023,6 +2043,259 @@ __declspec(noinline) void testHdrHighlightProtectionStorage() {
           "HDR NR protection can be turned off again and stays off after reopening");
 }
 
+__declspec(noinline) void testVfgProfileStorage() {
+    EnhancementSettings a;
+    a.frameGenerationBackend=FrameGenerationBackend::Vfg;
+    a.multiplier=2; a.vfgQuality=2;
+    a.vfgFlowResolution=864; a.vfgHighFlowResolution=448; a.vfgPerfOptimized=false;
+    auto b=a;
+    b.vfgQuality=1; b.vfgFlowResolution=720; b.vfgHighFlowResolution=416; b.vfgPerfOptimized=true;
+    const auto sameOptions=[](const auto& actual, const auto& expected) {
+        return actual.vfgFlowResolution==expected.vfgFlowResolution &&
+               actual.vfgHighFlowResolution==expected.vfgHighFlowResolution &&
+               actual.vfgPerfOptimized==expected.vfgPerfOptimized;
+    };
+    const auto path=scratch(L"vfg-presets");
+    PresetLibrary writer(path); writer.setIncludeBuiltins(false);
+    PresetEntry entry;
+    entry.name=L"High"; entry.chain=toChain(a);
+    entry.fg={a.multiplier,a.frameGenerationBackend,a.vfgQuality};
+    entry.globals=ChainGlobalSettings::capture(a);
+    check(writer.load()&&writer.put(entry),"VFG: save full preset");
+    entry.name=L"Medium"; entry.contents=presetContentMask(PresetContent::FrameGeneration);
+    entry.fg.vfgQuality=b.vfgQuality; entry.globals=ChainGlobalSettings::capture(b);
+    check(writer.put(entry),"VFG: save FG-only preset");
+    entry.name=L"Defaults"; entry.globals=ChainGlobalSettings::capture(EnhancementSettings{});
+    entry.globals->fgBackend=FrameGenerationBackend::Vfg;
+    check(writer.put(entry),"VFG: save explicit defaults");
+    PresetLibrary reader(path); reader.setIncludeBuiltins(false);
+    check(reader.load()&&reader.entries().size()==3,"VFG: reload all presets");
+    if(reader.entries().size()!=3)return;
+    auto current=b;
+    auto chain=toChain(current);
+    check(PresetLibrary::applyToChain(reader.entries()[0],chain,current).accepted&&sameOptions(current,a),
+          "VFG: full preset restores both resolutions and the disabled optimization");
+    PresetLibrary::apply(reader.entries()[1],current);
+    check(sameOptions(current,b),"VFG: FG-only preset restores its settings without replacing the chain");
+    PresetLibrary::apply(reader.entries()[2],current);
+    check(sameOptions(current,EnhancementSettings{}),"VFG: explicit 540p and enabled optimization override custom values");
+    auto partial=reader.entries()[0];
+    partial.contents=presetContentMask(PresetContent::Chain);
+    current=b;
+    PresetLibrary::apply(partial,current);
+    check(sameOptions(current,b),"VFG: a chain without FG leaves the live settings alone");
+    const auto file=scratch(L"vfg-export");
+    PresetLibrary imported(scratch(L"vfg-import")); imported.setIncludeBuiltins(false);
+    std::wstring name;
+    check(reader.exportEntry(0,file)&&imported.load()&&imported.importFile(file,name)&&
+          imported.entries().size()==1&&imported.entries()[0].globals&&sameOptions(*imported.entries()[0].globals,a),
+          "VFG: standalone export and import retain the full preset");
+
+    auto session=std::make_unique<ChainSession>(ChainSession::initial(a));
+    check(session->select(ChainMode::Node),"VFG: initialize node mode");
+    auto& node=session->configurations[1];
+    static_cast<ChainGlobalSettings&>(node)=ChainGlobalSettings::capture(b);
+    auto editor=std::make_shared<NodeEditorDocument>();
+    editor->nodes=node.chain; editor->globals=ChainGlobalSettings::capture(a);
+    editor->globals->vfgHighFlowResolution=480;
+    check(editor->layout.initialize(editor->nodes).accepted,"VFG: initialize draft");
+    node.editor=editor;
+    const auto sessionPath=scratch(L"vfg-session");
+    auto restored=std::make_unique<ChainSession>();
+    check(ChainSessionStore(sessionPath).save(*session)&&ChainSessionStore(sessionPath).load(*restored)&&*session==*restored,
+          "VFG: list, accepted node settings and draft survive restart independently");
+    partial.kind=ChainMode::Node; partial.nodeConfiguration=node;
+    partial.chain=node.chain;
+    auto target=std::make_unique<NodeEditorDocument>(*editor);
+    target->globals=ChainGlobalSettings::capture(b); current=b;
+    check(PresetLibrary::applyToEditor(partial,*target,current).accepted&&sameOptions(current,b)&&
+          target->globals&&sameOptions(*target->globals,b),"VFG: partial node preset preserves the live optimization and resolutions");
+    auto invalid=reader.entries()[0];
+    invalid.globals->vfgHighFlowResolution=400;
+    check(!reader.put(invalid,true),"VFG: invalid resolution cannot overwrite a saved preset");
+
+    // Write a v7 preset, then upgrade the library by adding a current preset.
+    const auto oldPath=scratch(L"vfg-legacy");
+    PresetLibrary mixed(oldPath); mixed.setIncludeBuiltins(false);
+    auto legacy=reader.entries()[2];
+    legacy.name=L"Old"; legacy.inheritVfgOptions=true;
+    check(mixed.load()&&mixed.put(legacy),"VFG: create a preset without resolution choices");
+    const auto oldFile=std::filesystem::path(oldPath).concat(L".vfg");
+    const auto oldBytes=readBytes(oldFile);
+    PresetLibrary upgrade(oldPath); upgrade.setIncludeBuiltins(false);
+    check(oldBytes.starts_with("VEYRA_PRESET_LIBRARY 7\n")&&upgrade.load()&&upgrade.put(reader.entries()[0])&&
+          readBytes(oldFile)==oldBytes,"VFG: adding a new preset preserves the v7 file");
+    PresetLibrary reload(oldPath); reload.setIncludeBuiltins(false);
+    check(reload.load()&&reload.entries().size()==2,"VFG: reopen a library with mixed preset generations");
+    if(reload.entries().size()!=2)return;
+    current=b;
+    PresetLibrary::apply(reload.entries()[0],current);
+    check(sameOptions(current,b),"VFG: old presets inherit live choices after library upgrade");
+    PresetLibrary::apply(reload.entries()[1],current);
+    check(sameOptions(current,a),"VFG: new presets retain their own choices alongside old ones");
+}
+
+__declspec(noinline) void testPresetTuningStorage() {
+    EnhancementSettings a;
+    a.vsrStrength=61; a.nisSharpness=0; a.nrReuse=NrReuseMode::Third;
+    a.fgStrictAdmission=true; a.fgMotionRefine=false; a.fgBorderGuard=true; a.fgAntiFlicker=true;
+    a.hudLock=true; a.hudProtect=HudProtectMode::Center; a.dynamicHud=true; a.subtitleHold=true;
+    a.hudAllEffects=true; a.dlssgLite=true; a.vfgAutoRegulate=true; a.fgAdaptive=true; a.pacingRepair=true;
+    a.content=ContentRate::Capture60To30; a.fgSmooth=true; a.amdFlowPyramid=true; a.amdFlowObject=true;
+    const auto path=scratch(L"render-tuning");
+    PresetLibrary writer(path); writer.setIncludeBuiltins(false);
+    auto entry=std::make_unique<PresetEntry>();
+    entry->name=L"Legacy"; entry->globals.emplace();
+    check(writer.load()&&writer.put(*entry),"save library without SR or FG tuning");
+    entry->name=L"Custom"; entry->contents=kPresetAllContent; entry->chain=toChain(a);
+    entry->globals=ChainGlobalSettings::capture(a); entry->flow=PresetFlowSettings::capture(a);
+    entry->tuning=PresetTuning::capture(a);
+    check(writer.put(*entry),"upgrade a legacy library with tuning");
+    entry->name=L"Default"; entry->globals.emplace(); entry->tuning.emplace();
+    check(writer.put(*entry),"store explicit defaults separately from missing fields");
+    PresetLibrary reader(path); reader.setIncludeBuiltins(false);
+    check(reader.load()&&reader.entries().size()==3,"load legacy, custom and explicit default presets together");
+    if (reader.entries().size()!=3) return;
+    auto current=a;
+    PresetLibrary::apply(reader.entries()[0],current);
+    check(current.vsrStrength==61 && current.nisSharpness==0 && current.fgBorderGuard,
+          "legacy entry inherits missing values after a mixed library upgrade");
+    PresetLibrary::apply(reader.entries()[2],current);
+    check(current.vsrStrength==100 && current.nisSharpness==25 && !current.fgBorderGuard,
+          "explicit SR and FG defaults overwrite earlier custom values");
+    const auto file=scratch(L"tuning.vpreset");
+    PresetLibrary imported(scratch(L"tuning-import")); imported.setIncludeBuiltins(false);
+    std::wstring name;
+    check(reader.exportEntry(1,file)&&imported.load()&&imported.importFile(file,name)&&imported.entries().size()==1,
+          "single preset file carries the tuning snapshot");
+    if(imported.entries().size()!=1)return;
+    *entry=imported.entries()[0];
+    current={}; auto chain=std::make_unique<EffectChain>(toChain(current));
+    check(PresetLibrary::applyToChain(*entry,*chain,current).accepted && chain->fgStrictAdmission &&
+          current.vsrStrength==61 && current.nisSharpness==0 && PresetTuning::capture(current)==PresetTuning::capture(a),
+          "import restores all checked options including zero sharpness");
+    entry->contents=presetContentMask(PresetContent::Chain);
+    current={}; *chain=toChain(current);
+    check(PresetLibrary::applyToChain(*entry,*chain,current).accepted && !chain->fgStrictAdmission &&
+          current.nrReuse==a.nrReuse && !current.amdFlowPyramid && !current.hudLock && !current.fgSmooth,
+          "chain-only preset excludes FG admission, HUD and shared flow");
+    entry->contents=presetContentMask(PresetContent::FrameGeneration);
+    entry->kind=entry->chain.mode=ChainMode::Node;
+    current={};
+    auto draft=std::make_unique<NodeEditorDocument>(); draft->nodes.mode=ChainMode::Node;
+    check(draft->layout.initialize(draft->nodes).accepted && PresetLibrary::applyToEditor(*entry,*draft,current).accepted &&
+          draft->nodes.fgStrictAdmission && current.fgBorderGuard && !current.fgSmooth && current.vsrStrength==100 &&
+          !current.amdFlowPyramid && current.content==ContentRate::Transport,
+          "FG-only node preset honors admission and leaves unchecked cadence and SR intact");
+    entry->globals->vsrStrength=101;
+    check(!imported.put(*entry,true),"invalid SR tuning cannot be persisted");
+
+    const auto sessionPath=scratch(L"sr-session");
+    auto session=std::make_unique<ChainSession>(ChainSession::initial(a));
+    check(session->select(ChainMode::Node),"initialize independent SR mode");
+    auto& node=session->configurations[1]; node.vsrStrength=0; node.nisSharpness=100;
+    auto doc=std::make_shared<NodeEditorDocument>(); doc->nodes=node.chain; doc->globals.emplace();
+    doc->globals->vsrStrength=38; doc->globals->nisSharpness=94;
+    check(doc->layout.initialize(doc->nodes).accepted,"initialize independent SR draft");
+    node.editor=doc;
+    auto reopened=std::make_unique<ChainSession>(); ChainSessionStore::StoredOptions loaded;
+    check(ChainSessionStore(sessionPath).save(*session)&&ChainSessionStore(sessionPath).load(*reopened,&loaded)&&
+          loaded.sr && *session==*reopened,"list, accepted nodes and detached SR controls survive a restart");
+    *session=ChainSession::initial(EnhancementSettings{});
+    ChainSessionStore saving(sessionPath);
+    check(saving.load(*reopened)&&saving.save(*session)&&ChainSessionStore(sessionPath).load(*reopened,&loaded)&&
+          loaded.sr && *session==*reopened,"resetting SR to defaults cannot resurrect older manual values");
+}
+
+__declspec(noinline) void testNrTierStorage() {
+    const auto path=scratch(L"nr-tiers-session.v1");
+    const auto libraryPath=scratch(L"nr-tiers-library.v1");
+    EnhancementSettings settings;
+    settings.nr=true;
+    settings.nrLayerCount=2;
+    for(unsigned i=0;i<2;++i)settings.nrLayers[i].enabled=settings.nrLayers[i].temporal=true;
+    auto original=std::make_unique<ChainSession>(ChainSession::initial(settings));
+    auto restored=std::make_unique<ChainSession>();
+    ChainSessionStore writer(path);
+    PresetLibrary library(libraryPath);
+    library.setIncludeBuiltins(false);
+    PresetEntry entry;
+    entry.name=L"NR tiers";
+    entry.contents=presetContentMask(PresetContent::Chain);
+    entry.chain=original->configurations[0].chain;
+    check(writer.save(*original)&&ChainSessionStore(path).load(*restored)&&*restored==*original&&
+          library.put(entry),"NR tiers: old chains default to Flow");
+    const auto oldSession=readBytes(path),oldLibrary=readBytes(libraryPath);
+    check(!oldSession.empty()&&!oldLibrary.empty(),"NR tiers: Flow alone uses the existing formats");
+    entry.globals=ChainGlobalSettings::capture(settings);
+    for(auto tier:{NrAntiFlicker::LowFrequency,NrAntiFlicker::Static,NrAntiFlicker::FlowPlus,
+                   NrAntiFlicker::Off,NrAntiFlicker::Flow}){
+        settings.nrLayers[0].antiFlicker=tier;
+        settings.nrLayers[0].temporal=tier!=NrAntiFlicker::Off;
+        settings.nrLayers[1].antiFlicker=tier==NrAntiFlicker::Flow?NrAntiFlicker::Flow:NrAntiFlicker::FlowPlus;
+        settings.nrLayers[1].temporal=tier!=NrAntiFlicker::Static;
+        *original=ChainSession::initial(settings);
+        check(writer.save(*original)&&ChainSessionStore(path).load(*restored)&&*restored==*original,
+              "NR tiers: two layers and bypassed choices survive session reopen");
+        entry.chain=original->configurations[0].chain;
+        PresetLibrary reopened(libraryPath);
+        reopened.setIncludeBuiltins(false);
+        check(library.put(entry,true)&&reopened.load()&&reopened.entries().size()==1&&reopened.entries()[0].chain==entry.chain,
+              "NR tiers: replacing a preset preserves both layers, including return to default");
+        if(reopened.entries().empty())return;
+        auto live=settings;live.vfgFlowResolution=864;live.vfgHighFlowResolution=448;
+        PresetLibrary::apply(reopened.entries()[0],live);
+        check(live.vfgFlowResolution==864&&live.vfgHighFlowResolution==448,
+              "NR tiers: applying just the list chain leaves both VFG resolutions alone");
+    }
+    check(readBytes(path)==oldSession&&readBytes(libraryPath)==oldLibrary,"NR tiers: rollback files remain unchanged");
+    check(original->select(ChainMode::Node),"NR tiers: initialize node session");
+    auto& config=original->configurations[1];
+    auto document=std::make_shared<NodeEditorDocument>();
+    document->nodes=config.chain;
+    check(document->layout.initialize(document->nodes).accepted,"NR tiers: initialize node layout");
+    auto* node=document->nodes.firstOf(EffectType::NrEnhance);
+    check(node!=nullptr,"NR tiers: editor contains NR");
+    if(!node)return;
+    node->nr.antiFlicker=NrAntiFlicker::LowFrequency;
+    node->nr.model.hdrHighlightProtection=true;
+    document->globals=ChainGlobalSettings::capture(settings);
+    config.editor=document;
+    check(writer.save(*original)&&ChainSessionStore(path).load(*restored)&&*restored==*original,
+          "NR tiers: editor-only changes survive independently of the runtime graph");
+    entry.kind=ChainMode::Node;
+    entry.chain=config.chain;
+    entry.nodeConfiguration=config;
+    entry.name=L"Editor NR";
+    const auto file=scratch(L"nr-tiers-export.vpreset");
+    PresetLibrary imported(scratch(L"nr-tiers-import.v1"));
+    imported.setIncludeBuiltins(false);
+    std::wstring name;
+    check(library.put(entry)&&library.exportEntry(1,file)&&imported.importFile(file,name)&&
+          imported.entries().size()==1&&imported.entries()[0].nodeConfiguration==entry.nodeConfiguration,
+          "NR tiers: node preset export and import retain the editor's tier and HDR setting");
+    if(imported.entries().empty())return;
+    auto live=settings;live.vfgFlowResolution=864;live.vfgHighFlowResolution=448;
+    auto editor=std::make_unique<NodeEditorDocument>(*document);
+    editor->globals=ChainGlobalSettings::capture(live);
+    const auto applied=PresetLibrary::applyToEditor(imported.entries()[0],*editor,live);
+    check(applied.accepted,"NR tiers: imported node chain applies to the live document");
+    if(!applied.accepted)std::printf("NR tier editor rejected: %s\n",applied.message);
+    check(live.vfgFlowResolution==864&&live.vfgHighFlowResolution==448,
+          "NR tiers: applying just the node chain leaves both VFG resolutions alone");
+    const auto effective=editor->globals.value_or(ChainGlobalSettings::capture(live));
+    check(effective.vfgFlowResolution==864&&effective.vfgHighFlowResolution==448,
+          "NR tiers: the editor and runtime keep the same VFG resolutions");
+    const auto invalid=scratch(L"nr-tiers-invalid.v1");
+    PresetLibrary bad(invalid);
+    bad.setIncludeBuiltins(false);
+    entry.kind=ChainMode::List;
+    entry.nodeConfiguration.reset();
+    entry.chain=original->configurations[0].chain;
+    entry.chain.firstOf(EffectType::NrEnhance)->nr.antiFlicker=static_cast<NrAntiFlicker>(5);
+    check(!bad.put(entry),"NR tiers: invalid enum cannot be saved");
+}
+
 int main(int argc,char** argv) {
     if(argc==3&&std::string_view(argv[1])=="--nr-stack-legacy"){
         testLegacyNrResidualStackStorage(argv[2]);
@@ -2031,6 +2304,9 @@ int main(int argc,char** argv) {
     testNrResidualStackStorage();
     testFsrSrProviderStorage();
     testHdrHighlightProtectionStorage();
+    testNrTierStorage();
+    testVfgProfileStorage();
+    testPresetTuningStorage();
     testNvidiaFlowGridStorage();
     testVideoDenoiseStorage();
     testCompactSidecar();

@@ -6,8 +6,10 @@ import QtQuick.Layouts
 Rectangle {
     property string placeholder: ""
     property alias text: field.text
+    property alias maximumLength: field.maximumLength
     property alias validator: field.validator
     property alias echoMode: field.echoMode
+    readonly property alias editorFocused: field.activeFocus
     function focusEditor() {
         field.forceActiveFocus()
         field.selectAll()
@@ -16,6 +18,7 @@ Rectangle {
     // Every keystroke. editingFinished alone needs Enter or a focus change: typing a
     // value and clicking 连接 (which takes no focus) or closing the dialog lost it.
     signal typed(string text)
+    signal submitted(string text)
     implicitHeight: 30
     radius: 9
     color: Theme.tint(0.04)
@@ -33,6 +36,7 @@ Rectangle {
         selectByMouse: true
         onEditingFinished: parent.edited(text)
         onTextEdited: parent.typed(text)
+        onAccepted: parent.submitted(text)
     }
     Text {
         anchors.verticalCenter: parent.verticalCenter

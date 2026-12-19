@@ -988,6 +988,24 @@ bool VfgBackend::capture(ID3D12GraphicsCommandList* list,ID3D12Resource* texture
     (void)list;(void)texture;(void)parity;(void)mode;return false;
 #endif
 }
+bool VfgBackend::refreshInputRegion(ID3D12GraphicsCommandList* list,ID3D12Resource* texture,unsigned parity,const D3D12_BOX& box){
+#ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
+    auto& p=*impl_;if(!p.ready||p.failed.load()||!list||!texture||parity>1)return false;
+    if(box.left>=box.right||box.top>=box.bottom||box.right>p.width||box.bottom>p.height)return false;
+    const auto desc=texture->GetDesc();if(desc.Width!=p.width||desc.Height!=p.height||desc.Format!=p.format)return false;
+    auto* buffer=p.inputs[parity].resource.Get();
+    D3D12_RESOURCE_BARRIER barrier{};barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;barrier.Transition={buffer,D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_DEST};
+    list->ResourceBarrier(1,&barrier);
+    D3D12_TEXTURE_COPY_LOCATION src{};src.pResource=texture;src.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    D3D12_TEXTURE_COPY_LOCATION dst{};dst.pResource=buffer;dst.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;dst.PlacedFootprint=p.footprint;
+    list->CopyTextureRegion(&dst,box.left,box.top,0,&src,&box);
+    std::swap(barrier.Transition.StateBefore,barrier.Transition.StateAfter);
+    list->ResourceBarrier(1,&barrier);
+    return true;
+#else
+    (void)list;(void)texture;(void)parity;(void)box;return false;
+#endif
+}
 bool VfgBackend::fastReady()const{
 #ifdef VEYRA_HAVE_CUDA_DRIVER_HEADERS
     return impl_->ready&&impl_->effects[1].handle;

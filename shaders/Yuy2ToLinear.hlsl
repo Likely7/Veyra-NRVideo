@@ -4,7 +4,7 @@
 #include "ColorGrade.hlsli"
 cbuffer Params : register(b0) {
     uint width; uint height; uint transfer; uint reserved;
-    float limited; float matrix709; float primaries2020; float padding;
+    float limited; float matrix709; float primaries2020; uint chromaLocation;
     float4 colorRow0; float4 colorRow1; float4 colorRow2; float4 colorControls; float4 colorFlags;
 };
 Texture2D<float4> packedYuy2 : register(t0);
@@ -33,7 +33,16 @@ void main(uint3 p : SV_DispatchThreadID, uint3 gtid : SV_GroupThreadID, uint3 gi
     const float4 pair=sYuy2[gtid.y][pairX];
     float y=(p.x&1)?pair.z:pair.x;
     float2 cbcr=pair.yw;
-    if(p.x&1)cbcr=0.5*(cbcr+sYuy2[gtid.y][pairX+1u].yw);
+    // Centered 4:2:2 sits halfway between the two luma samples. Only
+    // the first pixel in each tile lacks its left neighbour in shared memory.
+    const bool centered=chromaLocation!=0u && (chromaLocation&1u)==0u;
+    if(centered){
+        float2 adjacent;
+        if(p.x&1u)adjacent=sYuy2[gtid.y][pairX+1u].yw;
+        else if(pairX>0u)adjacent=sYuy2[gtid.y][pairX-1u].yw;
+        else adjacent=packedYuy2[uint2(max(1u,p.x>>1u)-1u,p.y)].yw;
+        cbcr=lerp(cbcr,adjacent,0.25);
+    }else if(p.x&1)cbcr=0.5*(cbcr+sYuy2[gtid.y][pairX+1u].yw);
     float2 uv=cbcr-128.0/255.0;
     if(limited>0.5){y=(y-16.0/255.0)*(255.0/219.0);uv*=255.0/224.0;}
     // Preserve head/footroom until the final RGB gamut clamp. Clipping Y

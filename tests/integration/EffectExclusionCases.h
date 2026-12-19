@@ -93,6 +93,9 @@ static int effectExclusionCases(int argc,wchar_t** argv) {
                 bool fill=y>=49&&y<=53&&x>=92&&x<(i%2?212:160);
                 p[0]=rail?244:fill?180:14;p[1]=rail?244:fill?42:14;p[2]=rail?244:14;
             }
+            // Static corner HUD (top-left, inside 32%x30% HudLock corner) plus a static center decoy
+            // that must stay unlocked.
+            if(hudScope&&!centerHud&&!dynamicHud&&!subtitleHud&&x>=32&&x<160&&y>=20&&y<46)p[0]=p[1]=p[2]=(x%4<2)?150:35;
             if(hudScope&&!centerHud&&!dynamicHud&&!subtitleHud&&x>=240&&x<400&&y>=120&&y<146)p[0]=p[1]=p[2]=(x%4<2)?150:35;
         }
         if(hdrFrame)for(unsigned y=0;y<360;++y)for(unsigned x=0;x<640;++x){
@@ -133,7 +136,7 @@ static int effectExclusionCases(int argc,wchar_t** argv) {
                         }
                         return sum/count;
                     }
-                    if(!centerHud&&!dynamicHud)return patchError(picture,expected,.50,133./360);
+                    if(!centerHud&&!dynamicHud)return patchError(picture,expected,96./640,33./360);
                     const size_t pixel=(size_t(centerHud?180:51)*picture.width+(centerHud?320:182))*4;
                     return double(std::abs(int(picture.pixels[pixel])-int(expected.pixels[pixel])));
                 };
@@ -147,7 +150,9 @@ static int effectExclusionCases(int argc,wchar_t** argv) {
                 }
                 const double held=hudError(masked,onlySubtitleFg?enhanced:original);
                 const double changed=hudError(enhanced,original);
-                const double outside=patchError(masked,enhanced,.75,.75);
+                const double outside=(!centerHud&&!dynamicHud&&!subtitleHud)
+                    ? std::max(patchError(masked,enhanced,.75,.75), patchError(masked,enhanced,.50,133./360))
+                    : patchError(masked,enhanced,.75,.75);
                 maximumRawError=std::max(held,maximumRawError);
                 minimumChanged=std::min(changed,minimumChanged);
                 maximumOutsideError=std::max(outside,maximumOutsideError);
