@@ -92,6 +92,14 @@ float uintBits(uint32_t v) { return std::bit_cast<float>(v); }
 // Video Effects VideoSuperRes for high bitrate and streaming.
 // Under double SR (2026-11-08) each pass picks its own backend, so DLSS SR or FSR
 // may sit beside an RTX Video SR pass.
+float smartSrHdrWhite() {
+    wchar_t value[16]{};
+    if (GetEnvironmentVariableW(L"VEYRA_TEST_SMART_SR_HDR_WHITE", value, 16)) {
+        const float white = std::wcstof(value, nullptr);
+        if (white >= 100.0f && white <= 2000.0f) return white;
+    }
+    return kSmartSrHdrWhite;
+}
 std::wstring resolveVsr183Directory(const std::wstring& runtimeAbsPath) {
     static const bool legacyVfx = GetEnvironmentVariableW(L"VEYRA_TEST_VFX_SR_LEGACY", nullptr, 0) > 0;
     if (legacyVfx || runtimeAbsPath.empty()) return {};
@@ -927,6 +935,7 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     vsr183Native_ = !vsr183Directory_.empty();
     static const bool legacyHdrSr = GetEnvironmentVariableW(L"VEYRA_TEST_HDR_SR_LEGACY", nullptr, 0) > 0;
     hdrVideoSrPq10_ = desc_.hdrWorking() && vsr183Native_ && !legacyHdrSr;
+    videoSr10Bit_ = hdrVideoSrPq10_;
     if (vsr183Native_ && desc.enableSr && engine::rtxVideoSr(finalVideoSrQuality(desc_))) {
         veyra::log::info("video-sr", std::format("native D3D12 NGX v1.8.3.0 enabled (zero CUDA interop, hdrPq10={}) dir={}",
             hdrVideoSrPq10_ ? 1 : 0, utf8Of(vsr183Directory_)));
@@ -950,22 +959,40 @@ bool EnhanceGraph::initialize(const EnhanceGraphDesc& desc, const std::atomic<bo
     veyra::log::info("resolution",std::format("source={}x{} base={}x{} nr={}x{} flow={}x{} fg={}x{} output={}x{}",srcW_,srcH_,workW_,workH_,nrW_,nrH_,nvofW_,nvofH_,workW_,workH_,workW_,workH_));
     veyra::log::info("pipeline-order",desc.splitNrAcrossSr()?"NR(source) -> SR -> NR(work) -> FG (node preview)":desc.nrBeforeSr?"NR -> residual(source) -> SR -> FG (experimental preview)":"SR -> NR -> residual -> FG");
     if(!desc.videoHdr.valid()||(desc.hdrOutput&&!desc.hdrInput&&!desc.convertVideoHdr())){veyra::log::error("hdr","HDR output requires native HDR input or explicit Video HDR conversion");return false;}
-    const bool videoRestore=(vsr183Native_&&nativeDeblur)||(!desc.stillImage&&engine::ngxVideoSr(desc.videoSrQuality));
+    // Smart SR needs a per-call input rect: the standard family through NGX, high bitrate
+    // and streaming only through native NGX 1.8.3.0 (the Video Effects fallback runs on
+    // whole buffers). Those two keep the 1:1 SR stage only for smart SR.
+    // SR has to read the converted source itself (describeStages keeps it so).
+    const uint32_t smartQuality=finalVideoSrQuality(desc_);
+    const bool smartFamily=engine::ngxVideoSr(smartQuality)||(vsr183Native_&&engine::vfxVideoSr(smartQuality));
+    const bool smartRuns=desc.smartSr&&!desc.dualSr&&!(desc.hdrInput&&!desc.hdrWorking())&&!srPrescaleActive()&&!srResolveActive()&&
+        !desc.nrBeforeSr&&!desc.sourcePostActive()&&smartFamily;
+    const bool videoRestore=(vsr183Native_&&nativeDeblur)||(!desc.stillImage&&engine::ngxVideoSr(desc.videoSrQuality))||smartRuns;
     srEnabled_ = desc.enableSr && (srcW_ != workW_ || srcH_ != workH_ || videoRestore || srPrescaleActive() || srResolveActive());
     // Smart SR: a single RTX Video SR (NGX) without the double SR reduction or the
     // supersample shrink, on SDR or on HDR10 kept as HDR (SmartSrCoding per frame).
     // The detected render extent is descaled and enlarged; until a verdict settles,
     // and for native frames, SR keeps the whole source. HDR tone-mapped at ingest is
     // no longer what the source's scaler enlarged.
-    smartSrAuto_=smartSrSettled_=false;smartSrX_={};smartSrY_={};smartSrW_=smartSrH_=0;smartSrProbeAxes_.clear();
+    smartSrAuto_=smartSrSettled_=false;smartSrX_={};smartSrY_={};smartSrW_=smartSrH_=0;smartSrProbeAxes_.clear();smartSrHdrWhite_=0;
     smartSrScaler_=SmartSrScaler::Bilinear;
     smartSrProbeFrames_=smartSrProbeCount_=0;smartSrProbeTarget_={};smartSrProbeStreak_=0;smartSrVerdict_={};smartSrProbeCursor_=0;
     smartSrKeptVotes_=smartSrNoneVotes_=smartSrOtherVotes_=smartSrFlatProbes_=0;
     if(desc.smartSrBlocked)veyra::log::info("smart-sr","not running: a stage ahead of SR changes the picture (NR, denoise, anti-aliasing or beauty)");
-    // SR has to read the converted source itself (describeStages keeps it so).
-    if(srEnabled_&&desc.smartSr&&!desc.dualSr&&!(desc.hdrInput&&!desc.hdrWorking())&&!srPrescaleActive()&&!srResolveActive()&&
-       !desc.nrBeforeSr&&!desc.sourcePostActive()&&engine::ngxVideoSr(finalVideoSrQuality(desc_))){
+    if(desc.smartSr&&!smartFamily&&engine::vfxVideoSr(smartQuality))
+        veyra::log::info("smart-sr","not running: high bitrate and streaming need native nvngx_vsr 1.8.3.0");
+    if(srEnabled_&&smartRuns){
         smartSrAuto_=true;
+        // HDR10 goes through the SDR-like proxy and SmartRestore, not native PQ10: on
+        // Switch 2 HOME, SR on PQ codes left dark strokes on the page at 73-80 % of their
+        // weight, bright ones on dark at 114-136 %, and grain on the flat page.
+        // The proxy goes in 10 bits on native 1.8.3.0: in 8 bits its rounding left a
+        // 0.75-0.86 nit sd pattern on the flat page.
+        if(desc.hdrWorking()){
+            smartSrHdrWhite_=smartSrHdrWhite();hdrVideoSrPq10_=false;videoSr10Bit_=vsr183Native_;
+            veyra::log::info("smart-sr",std::format("HDR10 through the {}-bit sRGB proxy, linear to {:.0f} nits (white {:.0f})",videoSr10Bit_?10:8,
+                smartSrHdrWhite_*0.9f,smartSrHdrWhite_));
+        }
         uint32_t candidates=0;
         for(const uint32_t h:kSmartSrCandidates){
             const auto e=smartSrRenderExtent({srcW_,srcH_},h);
@@ -1300,8 +1327,8 @@ bool EnhanceGraph::createResources()
         if(!videoHdrInput_||!videoHdrOutput_)return false;
     }
     // RTX Video SR reads/writes native 10-bit PQ (R10G10B10A2_UNORM) on HDR with v1.8.3.0,
-    // or RGBA8 on SDR / legacy v1.6.0.0.
-    const DXGI_FORMAT videoSrFmt = hdrVideoSrPq10_ ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+    // the smart SR proxy in the same 10 bits there, or RGBA8 on SDR / legacy v1.6.0.0.
+    const DXGI_FORMAT videoSrFmt = videoSr10Bit_ ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
     if(srEnabled_&&engine::rtxVideoSr(finalVideoSrQuality(desc_))){videoSrInput_=makeTexture(context_.device(),srInW_,srInH_,videoSrFmt,true);videoSrOutput_=makeTexture(context_.device(),srOutW_,srOutH_,videoSrFmt,true);if(!videoSrInput_||!videoSrOutput_)return false;}
     // Three-step SR: the linear SR input after Lanczos-2 AA.
     // Smart SR keeps srIn at the source extent: its render extent is the top-left of these.
@@ -3708,7 +3735,7 @@ bool EnhanceGraph::createViews()
         stagedSrv(fgFlowSubpixel_?fgFlowSubpixel_.Get():fgFlowFilled_.Get(),DXGI_FORMAT_R16G16_FLOAT,fgFlowAdaptPass_,0);
         makeUav(context_.device(),fgBaseFlow_.Get(),DXGI_FORMAT_R16G16_FLOAT,cpu(fgFlowAdaptPass_,1));
     }
-    const DXGI_FORMAT videoSrFmt = hdrVideoSrPq10_ ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+    const DXGI_FORMAT videoSrFmt = videoSr10Bit_ ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
     if(desc_.hdrWorking()&&videoSrInput_){
         stagedSrv(srcRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,hdrVideoSrPass_,0);
         stagedSrv(videoSrInput_.Get(),videoSrFmt,hdrVideoSrPass_,1);
@@ -5067,7 +5094,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         const bool prescaled=srPrescaled_!=nullptr&&(!smartSrAuto_||smartExtent);
         const uint32_t inW=smartExtent?smartSrW_:srInW_,inH=smartExtent?smartSrH_:srInH_;
         tracker_.transition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        const float enc[8]={uintBits(inW),uintBits(inH),uintBits(inW),uintBits(inH),hdrVideoSrPq10_?2.0f:(desc_.hdrWorking()?3.0f:1.0f),0,0,0};
+        // Encode: 2 PQ10, 3 the HDR proxy, smart SR on HDR10 the white of its proxy, 1 sRGB.
+        const float enc[8]={uintBits(inW),uintBits(inH),uintBits(inW),uintBits(inH),
+                            hdrVideoSrPq10_?2.0f:(desc_.hdrWorking()?(smartSrHdrWhite_>0?smartSrHdrWhite_:3.0f):1.0f),0,0,0};
         blitPass_.bind(list,enc,gpuHandleOf(blitPass_,prescaled?21:desc_.nrBeforeSr||sourcePostOutput_?18:0).ptr,gpuHandleOf(blitPass_,16).ptr);
         list->Dispatch((inW+15)/16,(inH+15)/16,1);
         tracker_.queueTransition(list,videoSrInput_.Get(),D3D12_RESOURCE_STATE_COMMON);
@@ -5088,8 +5117,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         }else{
             const float dec[8]={uintBits(workW_),uintBits(workH_),uintBits(workW_),uintBits(workH_),hdrVideoSrPq10_?-2.0f:-1.0f,0,0,0};
             if(desc_.hdrWorking()&&!hdrVideoSrPq10_){
-                // Smart SR: the HDR base and the proxy input hold the render extent only.
-                const float hdrDec[8]={dec[0],dec[1],dec[2],dec[3],dec[4],smartExtent?uintBits(inW):0.0f,smartExtent?uintBits(inH):0.0f,0};
+                // Smart SR: the HDR base and the proxy input hold the render extent only,
+                // and [7] selects SmartRestore with the white of the proxy it encoded.
+                const float hdrDec[8]={dec[0],dec[1],dec[2],dec[3],dec[4],smartExtent?uintBits(inW):0.0f,smartExtent?uintBits(inH):0.0f,smartSrHdrWhite_};
                 hdrVideoSrPass_.bind(list,hdrDec,gpuHandleOf(hdrVideoSrPass_,restoreSet).ptr,gpuHandleOf(hdrVideoSrPass_,3).ptr);
             }else blitPass_.bind(list,dec,gpuHandleOf(blitPass_,17).ptr,gpuHandleOf(blitPass_,1).ptr);
             list->Dispatch((workW_+15)/16,(workH_+15)/16,1);

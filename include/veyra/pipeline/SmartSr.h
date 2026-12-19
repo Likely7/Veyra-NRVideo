@@ -175,6 +175,12 @@ inline constexpr uint32_t kSmartSrProbeRows=96;
 inline constexpr uint32_t kSmartSrProbeInterval=30;  // frames between probes
 inline constexpr uint32_t kSmartSrProbeStreak=3;     // equal verdicts before the render extent changes
 inline constexpr uint32_t kSmartSrOffStreak=6;       // verdicts without one before a render extent is dropped
+// HDR10 smart SR feeds RTX Video SR an sRGB proxy that is linear up to 0.9 of this many
+// nits (SmartSrProxy in HdrColor.hlsli): the Switch 2 HOME page (213 nits) and icon bar
+// (231) stay linear. With 400 or 600 the rim beside dark strokes on that page grew from
+// 45-89 to 55-120 nits above it, and 600 left grain on the flat page.
+// VEYRA_TEST_SMART_SR_HDR_WHITE overrides it (100-2000).
+inline constexpr float kSmartSrHdrWhite=280.0f;
 inline constexpr uint32_t kSmartSrReportProbes=40;   // one summary line per this many probes
 // Probed rows that vary less than this (standard deviation of the coded luma: two
 // 8-bit steps) hold only quantisation and rounding noise: no evidence either way.

@@ -2015,7 +2015,8 @@ static void testSmartSr(){
     auto on=s;on.smartSr=true;
     {
         check(on.validate().empty()&&on.activeVideoSettings().smartSr,"smart SR: standard RTX Video SR keeps the switch");
-        for(const unsigned q:{0u,kVideoSrFsr,16u,23u}){auto other=on;other.videoSrQuality=q;check(!other.activeVideoSettings().smartSr,"smart SR: other SR families leave it inactive");}
+        for(const unsigned q:{16u,19u,21u,23u}){auto vfx=on;vfx.videoSrQuality=q;check(vfx.activeVideoSettings().smartSr,"smart SR: high bitrate and streaming keep the switch");}
+        for(const unsigned q:{0u,kVideoSrFsr,13u}){auto other=on;other.videoSrQuality=q;check(!other.activeVideoSettings().smartSr,"smart SR: other SR families leave it inactive");}
         auto dual=on;dual.dualSrEnabled=true;dual.srPrescale=pipeline::SrPrescale::P1080;
         auto shrink=on;shrink.srTarget=SrTarget::Uhd8K;shrink.srOutput=SrOutput::Uhd4K;
         auto off=on;off.sr=false;
@@ -2043,6 +2044,8 @@ static void testSmartSr(){
         q=r;q.exportJob=true;describeStages(q,on,d);check(!d.smartSr,"smart SR: exports do not detect");
         q=r;q.nvidiaAdapter=false;describeStages(q,on,d);check(!d.smartSr,"smart SR: other adapters do not detect");
         auto dlss=on;dlss.videoSrQuality=0;describeStages(r,dlss,d);check(!d.enableSr&&!d.smartSr,"smart SR: DLSS SR is not changed by the switch");
+        for(const unsigned q:{17u,23u}){auto vfx=on;vfx.videoSrQuality=q;describeStages(r,vfx,d);
+            check(d.enableSr&&d.smartSr&&d.smartSrNativeCopy,"smart SR: high bitrate and streaming keep the SR stage at 1:1 and copy until a render extent is found");}
         auto dual=on;dual.dualSrEnabled=true;dual.srPrescale=pipeline::SrPrescale::P1080;describeStages(r,dual,d);
         check(d.dualSr&&!d.smartSr,"smart SR: double SR keeps its own reduction");
         auto shrink=on;shrink.srTarget=SrTarget::Uhd8K;shrink.srOutput=SrOutput::Uhd4K;describeStages(r,shrink,d);

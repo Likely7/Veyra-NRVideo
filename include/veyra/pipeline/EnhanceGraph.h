@@ -1490,6 +1490,10 @@ private:
     std::wstring vsr183Directory_;
     bool vsr183Native_ = false;
     bool hdrVideoSrPq10_ = false;
+    // Smart SR on HDR10: the white of its proxy (nits), 0 otherwise.
+    float smartSrHdrWhite_ = 0;
+    // RTX Video SR in/out as R10G10B10A2: PQ10, or the smart SR proxy on native 1.8.3.0.
+    bool videoSr10Bit_ = false;
     uint32_t nrSeh_ = 0;
     // Init1Ext succeeded: Shutdown1 is owed before the snippet DLL is unloaded.
     bool nrSnippetInitialized_ = false;

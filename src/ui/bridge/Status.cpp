@@ -150,7 +150,8 @@ QString QmlPlayerBridge::srStageNote() const {
         notes << tr("1:1 AI 去模糊运行中（同分辨率清晰度修复）");
     // Only show generic size hints when the dedicated 4K unscaled banner is not active.
     if (!srUnscaled4kNotice()) {
-        if (s.applied.sr && engine::vfxVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
+        // Smart SR runs them on the render it restores, so they are not idle then.
+        if (s.applied.sr && engine::vfxVideoSr(s.applied.videoSrQuality) && !plan.srApplied && !s.smartSrActive)
             notes << tr("高码率和强锐化只做放大：片源已达到目标尺寸，所以没有运行；同分辨率修复请切换 1:1 AI 去模糊。");
         if (s.applied.sr && engine::spatialVideoSr(s.applied.videoSrQuality) && !plan.srApplied)
             notes << tr("片源已达到目标尺寸。调高目标尺寸可启用此算法。");
@@ -164,7 +165,7 @@ bool QmlPlayerBridge::smartSrRunning() const { return impl_->snapshot.running &&
 QString QmlPlayerBridge::smartSrStatus() const {
     const auto& s = impl_->snapshot;
     if (s.running && s.smartSrBlocked)
-        return tr("超分之前有会改动画面的处理（NR、降噪、抗锯齿或美颜），智能超分未运行；请关闭，或移到超分之后。");
+        return tr("超分前有 NR、降噪、抗锯齿或美颜，智能超分未运行；移到超分之后即可。");
     if (!s.running || !s.smartSrActive) return {};
     if (s.smartSrWidth && s.smartSrHeight)
         return tr("检测到渲染分辨率 %1x%2，按此还原后超分").arg(s.smartSrWidth).arg(s.smartSrHeight);

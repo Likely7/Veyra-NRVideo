@@ -26,10 +26,13 @@ descale), and after a first SR pass there is no bilinear upscale left to invert.
 Smart SR is therefore its own switch on the single SR pass.
 
 - Setting: `EnhancementSettings::smartSr` (default off), "智能超分" switch in
-  `SrStageEditor.qml` (list card and SR node). Active only with SR on, the
-  standard RTX Video SR family (quality 1..4, NGX), no double SR and no
-  supersample shrink (`activeVideoSettings` clears it otherwise, so inactive
-  edits do not rebuild). The bridge refuses it for other SR algorithms.
+  `SrStageEditor.qml` (list card and SR node). Active only with SR on, RTX Video
+  SR standard (quality 1..4, NGX), high bitrate (16..19) or streaming (21/23),
+  no double SR and no supersample shrink (`engine::smartSrVideoSr`;
+  `activeVideoSettings` clears it otherwise, so inactive edits do not rebuild).
+  High bitrate and streaming run only through native nvngx_vsr 1.8.3.0, which
+  reads a rect per call; the Video Effects fallback does not, and the graph logs
+  that smart SR is not running. The bridge refuses it for other SR algorithms.
 - Graph description: live video on NVIDIA only (no still image, no export).
   `desc.smartSr` keeps the SR stage for raw capture at the target size;
   `desc.smartSrNativeCopy` marks that case, where a frame with no render extent
@@ -239,6 +242,74 @@ scalers: dark 0.50 and bright 1.49 of the render's strokes before, 0.96 and 1.05
 before and now. `supersample` and `dual-restore` still pass. SDR does not restore a base
 and is not changed.
 
+## Thin text in HDR again on nvngx_vsr 1.8.3.0 (2026-12-19)
+
+Report: since the native 1.8.3.0 HDR path (2.2.3+, `hdrVideoSrPq10_`) smart SR text
+is thin and soft again, and with `VEYRA_TEST_HDR_SR_LEGACY` there is no SR to see.
+Measured on the two HOME screenshots (quality 4, against the console 4K; weight =
+linear light the strokes take from the page, width = area past half way from page
+to stroke in PQ codes, halo = 99.9th percentile above the median in boxes with dark
+text, flat page = nits sd):
+
+| path | dark text weight | width | gradient | halo (console 31-126) | flat page |
+|---|---|---|---|---|---|
+| PQ10 (2.2.6) | 73-87 % | 97-104 % | x1.4-2.0 | 120-265 nits | 0.21-0.71 |
+| HDR_SR_LEGACY | 90-103 % | 99-104 % | x1.03-1.10 | 30-81 | 0 |
+| first play-test build | 86-95 % | 99-110 % | x1.3-1.9 | 37-89 | 0.05 |
+| now (bound on both sides) | 86-102 % | 98-110 % | x1.09-1.25 | 37-89 | 0.05 |
+
+PQ10 runs SR on PQ codes: its symmetric edges are asymmetric in light, so dark
+strokes on a bright page lose weight and bright ones on dark gain (114-136 %), and
+it leaves bright rims and grain on the page. Legacy goes through HdrProxy, which
+compresses from 152 nits, and HdrRestore's b*b/(b+d) and highlight gate then leave
+almost nothing of SR on a 211-nit page (gradient x1.03-1.10: no visible SR).
+
+Smart SR on HDR10 now uses its own proxy and restore, whatever the runtime:
+`SmartSrProxy` (linear to 0.9 of `kSmartSrHdrWhite` = 280 nits), in R10G10B10A2 on
+native 1.8.3.0 (8 bits left a 0.75-0.86 nit sd pattern on the flat page), and
+`SmartRestore`: what SR changed against a bilinear enlargement of its own input,
+added in light to the PQ-enlarged base, kept between the darkest and the brightest
+of the four render pixels around it. (The first play-test build capped only above;
+the floor was first dropped for lowering the gradient to x1.1-1.25, see the play
+test below.) Tried and dropped: the proxy of the PQ base as the reference (dark
+text 80-86 %), the change added as PQ codes (same weight, less gradient), whites
+240/400/600 (400 and 600 raise the halo to 55-120 nits, 600 adds grain). High
+bitrate 19 measures dark text 86-101 % at x1.19-1.36, streaming 23 85-99 % at
+x1.08-1.17. Bright text on dark is not in these screenshots beyond the pill (108-122 %
+weight, 100-104 % width).
+
+### Play test: it read as sharpening (2026-12-19)
+
+Report from the play test: with smart SR on, text is thinner than with it off and
+looks sharpened and jagged, not the smooth result VSR gives 2D pictures. Zoomed F7
+shots of the accessibility settings page show grey strokes turned into thin dark
+lines, a dark dot where strokes end or cross, and a dark outline round grey icons.
+
+Cause: the restore capped the result above (brightest render pixel) but not below.
+SR's own overshoot beside edges was cut away while its undershoot stayed, so every
+edge got a dark rim: a one-sided unsharp mask. That page also showed a second
+factor: rebuilt from the smart-SR-off F7 PNG (`res-probe/home/sdr2hdr.py` inverts
+the BT.2390 screenshot, `refit.py` makes it an exact 2x enlargement so detection
+fits), its paper is about 320 nits, above the 252-nit linear range of white 280.
+There the highlight gate keeps the base on the bright side of each edge and only
+the dark side gets SR, which made the same rim stronger.
+
+Fix: the result stays between the darkest and the brightest of the four render
+pixels. Measured on the settings page (console = 100; weight / width / gradient):
+
+| | grey note | item / menu / bold labels | flat page |
+|---|---|---|---|
+| first play test | 74 % / 97 % / x1.64, dots | 84-86 % / 108-112 % / x1.84-1.87 | 0 |
+| now | 74 % / 97 % / x1.25 | 84-86 % / 108-111 % / x1.20-1.27 | 0 |
+
+The weight stays and the extra darkness is gone; on HOME the same bound gives
+86-102 % weight at x1.09-1.25 (high bitrate x1.19-1.36, streaming x1.08-1.17).
+Tried on that page and dropped: white 600 or 1000 (weight 61-87 %, grain on the
+strokes), VSR's own output with the same bound (53-83 %), the proxy as PQ codes
+(42-82 %), and VSR's place between the four pixels mixed in PQ codes as the console
+mixes (61-86 %). The synthetic `smart-hdr` results are unchanged (q4 1.00/0.955,
+q19 0.95/0.95, q23 bright 0.914-0.918 still under 0.92).
+
 The sections below record the work on the 2.1.1 base (feature/smart-sr), where
 `VEYRA_TEST_SMART_SR_HEIGHT` was the test switch.
 
@@ -318,8 +389,8 @@ inverse. Measured on the 1080p input itself: exact inverse 7.71 / box 5.17.
 - Dynamic-resolution games change their render height from scene to scene; the
   three-probe streak (~1.5 s at 60 fps) follows settled changes only.
 - HLG and scRGB sources, HDR shown on an SDR display (tone-mapped at ingest),
-  the Video Effects SR families (high bitrate / streaming), DLSS SR and FSR are
-  not covered; neither are exports and still images.
+  high bitrate / streaming without native nvngx_vsr 1.8.3.0, deblur (1:1 only),
+  DLSS SR and FSR are not covered; neither are exports and still images.
 - Not measured: the probe's GPU cost alone; live SDR GC573 capture on main (the
   2.1.1-based build was measured live).
 

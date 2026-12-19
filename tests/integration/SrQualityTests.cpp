@@ -710,7 +710,8 @@ Frame pqFrame(const std::vector<double>& code,unsigned w,unsigned h){
     }
     return f;
 }
-int smart(const std::filesystem::path& directory,const std::filesystem::path& raw){
+// quality: the RTX Video SR value smart SR runs with (standard ultra unless given).
+int smart(const std::filesystem::path& directory,const std::filesystem::path& raw,unsigned quality=4){
     std::filesystem::create_directories(directory);Logger::instance().openFile((directory/L"engine.log").wstring());
     gfx::D3D12DeviceContext ctx;gfx::CommandSlotRing ring;Status status;
     if(!ctx.initialize({},status)||!ring.initialize(ctx.device(),ctx.directQueue(),ctx.fence(),ctx.fenceEvent(),4,status))return 2;
@@ -718,7 +719,7 @@ int smart(const std::filesystem::path& directory,const std::filesystem::path& ra
     constexpr unsigned W=3840,H=2160,w=1920,h=1080;
     struct Result{bool ok=false;pipeline::Extent extent{};SmartSrScaler scaler{};sink::RgbaImage image;double srMs=-1;};
     const auto process=[&](const AVFrame* frame){
-        Result r;auto settings=vsr(4,pipeline::SrTarget::Uhd4K);settings.smartSr=true;
+        Result r;auto settings=vsr(quality,pipeline::SrTarget::Uhd4K);settings.smartSr=true;
         engine::StageRequest request;request.width=W;request.height=H;request.sr=true;request.uncompressedSource=true;
         pipeline::EnhanceGraphDesc desc;engine::describeStages(request,settings,desc);
         desc.hdrInput=desc.hdrOutput=true;desc.outputDitherStep=0;desc.runtimeAbsPath=runtime::localRuntimeDirectory().wstring();
@@ -928,7 +929,11 @@ int wmain(int argc,wchar_t** argv){
         const int result=stage::any(argv[1],hdr,!hdr,argc==5?std::stoi(argv[3]):-1,argc==5?std::stoi(argv[4]):-1);
         CoUninitialize();return result;
     }
-    if((argc==3||argc==4)&&std::wstring_view(argv[2])==L"smart-hdr"){const int result=stage::smart(argv[1],argc==4?argv[3]:L"");CoUninitialize();return result;}
+    // smart-hdr [raw|-] [quality]: "-" keeps the synthetic strokes.
+    if(argc>=3&&argc<=5&&std::wstring_view(argv[2])==L"smart-hdr"){
+        const std::wstring raw=argc>=4&&std::wstring_view(argv[3])!=L"-"?argv[3]:L"";
+        const int result=stage::smart(argv[1],raw,argc==5?unsigned(std::stoul(argv[4])):4u);CoUninitialize();return result;
+    }
     if(argc==3&&std::wstring_view(argv[2])==L"supersample"){const int result=stage::supersample(argv[1]);CoUninitialize();return result;}
     if(argc>=11&&std::wstring_view(argv[2])==L"sr-image"){
         const int result=stage::image(argv[1],argv[3],argv[4],unsigned(std::stoi(argv[5])),argv[6],argv[7],argv[8],argv[9],unsigned(std::stoi(argv[10])),argc>11?argv[11]:L"video");

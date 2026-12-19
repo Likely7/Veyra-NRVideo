@@ -237,7 +237,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     // a lower internal console render resolution.
     desc.enableNr=request.nr&&(request.nvidiaAdapter||request.amdNr)&&(!settings.nrLayerCount||settings.activeNrLayerCount()>0);
     const bool smartSrAsked=settings.smartSr&&srRequested&&!request.stillImage&&!request.exportJob&&request.nvidiaAdapter&&
-        ngxVideoSr(settings.videoSrQuality)&&!plan.dualSrApplied&&
+        smartSrVideoSr(settings.videoSrQuality)&&!plan.dualSrApplied&&
         srOutput==pipeline::SrOutput::Target;
     desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
     const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
