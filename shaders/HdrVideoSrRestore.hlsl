@@ -19,7 +19,7 @@ float3 Decode(float3 c){return select(c<=.04045,c/12.92,pow((c+.055)/1.055,2.4))
 // The result stays between the darkest and the brightest of the four render pixels
 // around it. Past them SR rings: above, a bright rim beside dark strokes; below, a dark
 // outline round grey shapes and dark dots where strokes end or cross, which turned grey
-// settings text into thin pen lines and read as sharpening (play test 2026-12-19).
+// settings text into thin pen lines: one-sided sharpening (play test 2026-12-19).
 // Both sides of an edge must get SR: keeping the base on the bright side of strokes
 // (tried to hold grey text's weight in light) left every edge as wide as the console's,
 // and the next play test saw no SR at all. RTX Video SR's own output, used as it is,

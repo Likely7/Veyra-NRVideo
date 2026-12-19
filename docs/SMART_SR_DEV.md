@@ -244,8 +244,8 @@ and is not changed.
 
 ## Thin text in HDR again on nvngx_vsr 1.8.3.0 (2026-12-19)
 
-Report: since the native 1.8.3.0 HDR path (2.2.3+, `hdrVideoSrPq10_`) smart SR text
-is thin and soft again, and with `VEYRA_TEST_HDR_SR_LEGACY` there is no SR to see.
+Since the native 1.8.3.0 HDR path (2.2.3+, `hdrVideoSrPq10_`) smart SR text is thin
+and soft again, and `VEYRA_TEST_HDR_SR_LEGACY` leaves almost no SR.
 Measured on the two HOME screenshots (quality 4, against the console 4K; weight =
 linear light the strokes take from the page, width = area past half way from page
 to stroke in PQ codes, halo = 99.9th percentile above the median in boxes with dark
@@ -278,10 +278,10 @@ bitrate 19 measures dark text 86-101 % at x1.19-1.36, streaming 23 85-99 % at
 x1.08-1.17. Bright text on dark is not in these screenshots beyond the pill (108-122 %
 weight, 100-104 % width).
 
-### Play test: it read as sharpening (2026-12-19)
+### Play test: one-sided sharpening (2026-12-19)
 
-Report from the play test: with smart SR on, text is thinner than with it off and
-looks sharpened and jagged, not the smooth result VSR gives 2D pictures. Zoomed F7
+Play test result: with smart SR on, text was thinner than with it off, with sharpened,
+jagged edges instead of the smooth result VSR gives 2D pictures. Zoomed F7
 shots of the accessibility settings page show grey strokes turned into thin dark
 lines, a dark dot where strokes end or cross, and a dark outline round grey icons.
 
@@ -358,11 +358,11 @@ now passes (dark 1.01, bright 0.957, was 0.914-0.918); `supersample` passes. Tri
 from 1.5:1 to 3:1 over 0.35-0.65 of the range (settings grey text 79 %), 1.5:1 to
 3:1 over 0.2-0.5 (85 %), 2:1 to 4:1 over 0.5-0.8 (66 %).
 
-### Play test: no SR to see (2026-12-19)
+### Play test: no visible SR (2026-12-19)
 
-Report from the play test of the build above (HOME paper about 317 nits, white settled
-at 341-361): with smart SR on, the HOME clock looks like the 1080p picture enlarged, the
-same as off. The F7 shots of that moment (JPEG XR, decoded to `res-probe/home/pt2-off.f32`
+Play test of the build above (HOME paper about 317 nits, white settled at 341-361):
+with smart SR on, the HOME clock showed no visible SR, the same as off.
+The F7 shots of that moment (JPEG XR, decoded to `res-probe/home/pt2-off.f32`
 and `pt2-on.f32`) measure 97-100 % weight and x1.04-1.17 gradient against off.
 
 Cause: the protection. Across a clock stroke the console's 4K has 436, 135, 13 nits from
@@ -384,7 +384,7 @@ A and B look alike on black text and the clock. B turns grey strokes into near-b
 lines (darkest 1 % of the grey note 11 nits, console 60, A 48) and thin rules into a
 dotted line, and leaves 0.27 nit sd of grain on flat pages (A 0.05); A keeps their
 grey. The light riders logo on dark is 128 % with A (106 % with the protection, B
-135 %). The user picked A: `SmartRestore` adds SR's change on both sides of every edge,
+135 %). A was kept: `SmartRestore` adds SR's change on both sides of every edge,
 within the darkest and the brightest of the four render pixels, and the knee gate is
 the only gate. Grey text is lighter in light than the console's (61 %) at the same
 width; the next section takes that back.
@@ -457,10 +457,9 @@ once in groupshared memory (the same result as recomputing each neighbour: 0 nit
 difference); SR stage 4.85 ms against 4.40 ms with A (RTX 5070 Ti, 1080p -> 4K,
 quality 4).
 
-Play test (2026-12-19, play-test builds A and C side by side, C being this): the user
-found C good on HOME and the settings page, and SR clearly visible in The Witcher 3
-(render found at 1920x1080 aligned 2x; the white followed the scenes between 290 and
-941 nits).
+Play test (2026-12-19, play-test builds A and C side by side, C being this): C passed
+on HOME, the settings page and The Witcher 3 (render found at 1920x1080 aligned 2x;
+the white followed the scenes between 290 and 941 nits).
 
 The sections below record the work on the 2.1.1 base (feature/smart-sr), where
 `VEYRA_TEST_SMART_SR_HEIGHT` was the test switch.
